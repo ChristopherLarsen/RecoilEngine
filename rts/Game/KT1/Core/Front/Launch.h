@@ -100,10 +100,19 @@ inline std::string Join(const std::vector<std::string>& list) {
 	return out;
 }
 
+// PARITY:15-087 the original's "revealed" spawns draw as their plain mode and show every army's start to all
+constexpr std::string_view REVEAL = "_reveal";
+inline bool Revealed(const std::string& spawn) { return spawn.size() > REVEAL.size() && spawn.ends_with(REVEAL); }
+inline std::string SpawnMode(const std::string& spawn) { return Revealed(spawn) ? spawn.substr(0, spawn.size() - REVEAL.size()) : spawn; }
+
 // the setup screen's option names to the keys the match reads (OUT-0031)
 inline void MatchKeys(Config& cfg) {
 	auto& o = cfg.options;
-	if (const auto spawn = o.find("spawn"); spawn != o.end()) o["start_mode"] = Value(spawn->second);
+	if (const auto spawn = o.find("spawn"); spawn != o.end()) {
+		const std::string chosen = spawn->second.Text();
+		o["start_mode"] = Value(SpawnMode(chosen));
+		if (Revealed(chosen)) o["start_revealed"] = Value(1);
+	}
 	const auto positions = cfg.Option("start_positions");
 	const auto mode = cfg.Option("spawn");   // the slots' spots hold in fixed mode alone: random and balanced deal their own
 	if (!positions.empty() && (mode.empty() || mode == "fixed")) {
@@ -127,6 +136,8 @@ inline void MatchKeys(Config& cfg) {
 		else if (kind == "structures: economy") categories.push_back("economy");
 	}
 	if (!categories.empty()) o["restrict_categories"] = Value(Join(categories));
+	for (const char* key: {"restrict_presets", "restrict_codes"})   // 15-070: named presets and the per-unit picker
+		if (const auto v = cfg.Option(key); !v.empty()) o[key] = Value(v);
 }
 
 // "Random" slots get a side now; pick(n): 0 to n - 1
@@ -153,7 +164,7 @@ inline Config ForStart(const Config& cfg, const Catalog& catalog) {
 	Config out = cfg;
 	out.title.reset();
 	out.mapOptions.clear();
-	out.options["random_starts"] = Value(cfg.Option("spawn") == "random" ? 1 : 0);
+	out.options["random_starts"] = Value(SpawnMode(cfg.Option("spawn")) == "random" ? 1 : 0);
 	out.options["game_title"] = Value(PlainTitle(cfg.title.value_or("")));
 	if (cfg.Option("ai_names") == "numbered") for (auto& s: out.slots) if (s.kind == "ai") s.name.clear();
 	if (const auto* m = catalog.Find(cfg.map)) {

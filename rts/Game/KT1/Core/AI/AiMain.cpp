@@ -289,6 +289,7 @@ void Brain::UnitFinished(int unit, int def, int team) {
 	const Kind k = d.kind;
 	const float bonus = (config.cheats.count(team) != 0 ? A.cheat_income : 1.0f) * A.income_bonus;
 	if (bonus != 1 && (d.makeMass > 0 || d.makeEnergy > 0)) world.SetExtra(unit, d.makeMass * (bonus - 1), d.makeEnergy * (bonus - 1));
+	if (config.cheats.count(team) != 0 && config.lobby.buildMult != 1) world.SetBuildRate(unit, config.lobby.buildMult);   // 15-038
 	if (k == Kind::Naval) {
 		t->navPool.push_back(unit);
 		NavalGroup(*t, d);

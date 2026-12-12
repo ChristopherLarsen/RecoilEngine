@@ -147,6 +147,30 @@ KT1_CASE("MCH-CORE-RESTRICT", "a preset restricts above its tier but never a com
 	KT1_CHECK(!none.restrict && none.restricted.empty());
 }
 
+KT1_CASE("MCH-CORE-RESTRICT-PRESETS", "named presets and the per-unit picker ban unit families, never a command unit (15-070)") {
+	SetupValues mv;
+	std::vector<DefFacts> defs = {Def(1, "nuke", "3", false), Def(2, "nukesub", "3"), Def(3, "arty", "3", false), Def(4, "mex", "1", false),
+		Def(5, "boss", "4"), Def(6, "shield", "2", false)};
+	defs[0].ecoCode = "T3-STRIKE-A";
+	defs[1].ecoCode = "T3-NAV-STRIKESUB-X";
+	defs[2].ecoCode = "T3-ARTY-B-X";
+	defs[3].ecoCode = "T1-MEX-A";
+	defs[4].commandUnit = true;
+	defs[5].ecoCode = "T2-SHIELD-Z";
+	const Setup n = MakeSetup(mv, {{"restrict_presets", "nukes"}}, defs, 30);
+	KT1_CHECK(n.restrict && Restricted(n, 1) && Restricted(n, 2) && !Restricted(n, 3) && !Restricted(n, 4));
+	const Setup g = MakeSetup(mv, {{"restrict_presets", "game_enders,shields"}}, defs, 30);
+	KT1_CHECK(Restricted(g, 1) && Restricted(g, 3) && Restricted(g, 6) && !Restricted(g, 5) && !Restricted(g, 4));
+	const Setup u = MakeSetup(mv, {{"restrict_codes", "T1-MEX,T3-STRIKE"}}, defs, 30);
+	KT1_CHECK(Restricted(u, 4) && Restricted(u, 1) && !Restricted(u, 2));   // T3-STRIKE does not take T3-NAV-STRIKESUB
+	KT1_CHECK(InFamily("T3-STRIKE-A", "T3-STRIKE") && !InFamily("T3-STRIKESUB-A", "T3-STRIKE") && InFamily("T2-SHIELD-B-X", "T2-SHIELD"));
+	const Setup bad = MakeSetup(mv, {{"restrict_presets", "nonsense"}}, defs, 30);
+	KT1_CHECK(!bad.restrict);
+	int fams = 0;
+	for (const char* f : UNIT_FAMILIES) fams += FindUnitPreset(f) == nullptr ? 1 : 0;
+	KT1_CHECK(fams == static_cast<int>(sizeof(UNIT_FAMILIES) / sizeof(UNIT_FAMILIES[0])));
+}
+
 KT1_CASE("MCH-CORE-CATEGORIES", "unit_categories.Of: tier, structure kinds, movers, engineers") {
 	DefFacts d = Def(1, "x", "2", false);
 	d.ecoCode = "T2-PD-LASER-A";

@@ -4,6 +4,8 @@
 
 #include <algorithm>
 
+#include "Game/KT1/Core/MatchOptions/UnitPresets.h"
+
 namespace KT1::Front {
 
 namespace F = Core::Front;
@@ -130,6 +132,14 @@ void Skirmish::PickRestriction(const std::string& preset, const std::string& kin
 	Remember();
 	OpenRestrictions();
 }
+void Skirmish::ToggleRestriction(const std::string& key, const std::string& word) {
+	auto chosen = F::Split(setup.cfg.Option(key), ',');
+	if (std::erase(chosen, word) == 0) chosen.push_back(word);
+	setup.cfg.options[key] = Value(F::Join(chosen));
+	host.Close();
+	Remember();
+	OpenRestrictions();
+}
 void Skirmish::OpenRestrictions() {
 	const auto chosen = F::Split(setup.cfg.Option("restrict_kinds"), ',');
 	const auto now = setup.cfg.Option("restrictions");
@@ -153,7 +163,25 @@ void Skirmish::OpenRestrictions() {
 			+ "</div><div class=\"fe-value\" style=\"width: 80dp;\">" + TE(banned ? "skirmish.restr.banned" : "skirmish.restr.allowed") + "</div></div>";
 		host.box.On(id, [this, kind = std::string(kind)] { PickRestriction("", kind); });
 	}
-	d.html += "<div class=\"fe-note\">" + TE("skirmish.restr.per_unit_note") + "</div>";
+	const auto presets = F::Split(setup.cfg.Option("restrict_presets"), ',');
+	d.html += "<div class=\"fe-note\" style=\"padding: 8dp 0dp 4dp 0dp;\">" + TE("skirmish.restr.presets_note") + "</div><div class=\"tabs\">";
+	n = 0;
+	for (const auto& p: KT1::Core::MatchOptions::UNIT_PRESETS) {
+		const auto id = "rs-n" + std::to_string(++n);
+		const std::string key = p.key;
+		d.html += TabButton(id, T("skirmish.restr.p." + key), std::find(presets.begin(), presets.end(), key) != presets.end());
+		host.box.On(id, [this, key] { ToggleRestriction("restrict_presets", key); });
+	}
+	const auto units = F::Split(setup.cfg.Option("restrict_codes"), ',');
+	d.html += "</div><div class=\"fe-note\" style=\"padding: 8dp 0dp 4dp 0dp;\">" + TE("skirmish.restr.per_unit_note") + "</div><div class=\"tabs\">";
+	n = 0;
+	for (const char* f: KT1::Core::MatchOptions::UNIT_FAMILIES) {
+		const auto id = "rs-u" + std::to_string(++n);
+		const std::string code = f;
+		d.html += TabButton(id, code, std::find(units.begin(), units.end(), code) != units.end());
+		host.box.On(id, [this, code] { ToggleRestriction("restrict_codes", code); });
+	}
+	d.html += "</div>";
 	d.buttons.push_back({.label = T("skirmish.restr.done"), .primary = true, .cancel = true, .fn = [this] { Render(); }});
 	host.Open(std::move(d));
 }

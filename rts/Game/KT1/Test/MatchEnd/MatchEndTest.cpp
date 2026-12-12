@@ -108,12 +108,33 @@ KT1_CASE("MATCHEND-DRAW", "every human army offered: a draw after the delay; an 
 	KT1_CHECK(c.Draw(0, true, 5) != nullptr);
 }
 
+KT1_CASE("MATCHEND-DISCONNECT-WAIT", "an abandoned army is out only once the disconnect delay ran out; a return in time keeps it (15-056)") {
+	State s;
+	s.values = Set();
+	Fake w;
+	Book b(s, w);
+	b.Begin("command");
+	KT1_CHECK(b.Leave(1, 10, 5));
+	KT1_CHECK(b.Leaving(1));
+	b.Frame(14, false, true);
+	KT1_CHECK(b.InPlay().size() == 3);
+	b.Frame(15, false, true);
+	KT1_CHECK(b.InPlay().size() == 2 && !b.Leaving(1));
+	KT1_CHECK(b.Leave(2, 20, 5));
+	KT1_CHECK(b.Return(2));
+	b.Frame(30, false, true);
+	KT1_CHECK(b.InPlay().size() == 2);
+	KT1_CHECK(b.Leave(2, 31));   // wait 0: at once
+	KT1_CHECK(b.InPlay().size() == 1);
+}
+
 KT1_CASE("MATCHEND-SAVE", "a save that reads back to the same bytes") {
 	State s;
 	s.proposal = Proposal{{1}, {1}, 4};
 	s.votes.push_back({});
 	s.human[2] = true;
 	s.defeatHow[1] = "mode";
+	s.leaving[2] = 40;
 	Writer w;
 	WalkOut a(w);
 	a(s);

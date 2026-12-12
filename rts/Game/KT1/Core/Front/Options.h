@@ -60,7 +60,8 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	OptionRows o;
 	o.Switch("Team", "teams_locked", 1, true, {1, 0});
 	o.Named("Team", "army_control", true, {"separate", "common", "focus", "union_on_disconnect"});
-	o.Named("Team", "auto_teams", "off", true, {{"off", "off"}, {"free for all", "ffa"}, {"me and half", "half"}, {"me against all", "vsall"}});
+	o.Named("Team", "auto_teams", "off", true, {{"off", "off"}, {"free for all", "ffa"}, {"me and half", "half"}, {"me against all", "vsall"},
+		{"top vs bottom", "top_bottom"}, {"left vs right", "left_right"}, {"odd vs even", "odd_even"}});   // PARITY:15-055 the original's positional patterns
 	o.Named("Game", "m1_victory", true, {"command", "team_command", "core", "annihilation", "sandbox"});
 	o.Switch("Game", "score", 1, false, {1, 0});
 	o.Switch("Game", "start_base", 0, true, {0, 1});
@@ -83,7 +84,8 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	for (auto& c: o.rows.back().choices) c.text = "skirmish.opt.disconnect_delay.v." + std::to_string(static_cast<int>(c.value.n));
 	o.Named("Game", "game_speed", false, {"normal", "adjustable", "fast"}, "speed");
 	o.Switch("Game", "speed_host_only", 0, false, {0, 1});
-	o.Named("Game", "spawn", true, {"fixed", "random", "balanced", "balanced_flex"});
+	o.Named("Game", "spawn", true, {"fixed", "random", "balanced", "balanced_flex",
+		"random_reveal", "balanced_reveal", "balanced_flex_reveal"});   // PARITY:15-087 the original's revealed variants
 	o.Switch("Game", "random_map", 0, false, {0, 1});
 	o.Switch("Game", "defeat_observe", 1, false, {0, 1});   // 15-099: defeated players become observers (on by default)
 	o.Switch("Game", "cheats", 0, false, {0, 1});   // PARITY: a lobby row, off by default (15-040)
@@ -93,6 +95,20 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Named("AI", "ai_level", false, {"standard", "low", "hard", "mixed", "early_attack", "defensive", "tech"});
 	o.Named("AI", "ai_names", true, {"handles", "numbered"});
 	o.Switch("AI", "ai_replacement", 0, true, {0, 1});
+	{   // 15-038: the cheating AI's multipliers, 0.5 to 5.9 by tenths, 1.5 by default (PARITY:CheatMult, PARITY:BuildMult)
+		for (const char* key: {"ai_cheat_mult", "ai_build_mult"}) {
+			auto& r = o.Row("AI", key, "1.5");
+			for (int tenth = 5; tenth <= 59; ++tenth) r.choices.push_back({Value(std::to_string(tenth / 10) + "." + std::to_string(tenth % 10)), "", ""});
+		}
+		auto& tml = o.Row("AI", "ai_tml_random", "0");   // PARITY:TMLRandom percent, 0 and 2.5 to 20 by 2.5
+		for (int half = 0; half <= 40; half += 5) tml.choices.push_back({Value(half % 2 == 0 ? std::to_string(half / 2) : std::to_string(half / 2) + ".5"), "", ""});
+		for (const auto& [key, def]: {std::pair{"ai_land_expansions", "5"}, std::pair{"ai_naval_expansions", "4"}}) {   // PARITY:LandExpansionsAllowed, NavalExpansionsAllowed
+			auto& r = o.Row("AI", key, def);
+			for (int n = 0; n <= 8; ++n) r.choices.push_back({Value(std::to_string(n)), "", ""});
+			r.choices.push_back({Value("unlimited"), "skirmish.opt.ai_expansions.v.unlimited", ""});
+		}
+		o.Switch("AI", "ai_omni", 1, true, {1, 0});   // PARITY:OmniCheat on by default
+	}
 	if (development) {
 		o.rows.push_back({"Game", "dev_mode", "Dev Mode",
 			"Development: your command unit can build every unit of every faction; your builds take 2 s and cost nothing. AI armies are unchanged.",

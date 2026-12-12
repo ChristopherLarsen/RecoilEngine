@@ -325,6 +325,11 @@ void ReadValues(CA::Config& c) {
 		else c.settings.erase(std::atoi(team.c_str()));
 	}
 	for (const int t : CA::OptionNumbers(MF::Option("ai_cheat_teams"))) c.cheats.insert(t);
+	c.lobby = CA::ReadLobby([](const char* k) {   // 15-038: the lobby passes these on as opt_<key>
+		const std::string v = MF::Option(k);
+		return v.empty() ? MF::Option(std::string("opt_") + k) : v;
+	});
+	c.values.cheat_income = c.lobby.cheatMult;   // PARITY:CheatMult a cheating army's production multiplier is the lobby's
 }
 
 // the design values; outside data=design the development roster's sections in their place

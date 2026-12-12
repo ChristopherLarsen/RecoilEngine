@@ -7,6 +7,7 @@
 
 #include "Catalog.h"
 #include "Options.h"
+#include "../MatchStart/StartLayout.h"
 
 namespace KT1::Core::Front {
 
@@ -177,6 +178,7 @@ public:
 		if (s.kind == "ai") s.difficulty = label == "AI Cheating" ? "cheating" : "normal";
 	}
 	void AutoTeams(const std::string& mode) {
+		if (mode == "top vs bottom" || mode == "left vs right" || mode == "odd vs even") return SideTeams(mode);
 		const int n = cfg.Armies();
 		int k = 0;
 		for (int i = 1; i <= cfg.Count(); ++i) {
@@ -221,6 +223,31 @@ public:
 	const std::vector<OptionRow>& Options() const { return options; }
 
 private:
+	// PARITY:15-055 the original's positional auto teams: the armies by their start position's side of the map's middle
+	// (top vs bottom, left vs right) or by their slot number (odd vs even), into teams 1 and 2 (DESIGN: the two teams)
+	void SideTeams(const std::string& mode) {
+		if (mode == "odd vs even") {
+			for (int i = 1; i <= cfg.Count(); ++i) if (cfg.slots[i - 1].Army()) cfg.slots[i - 1].team = i % 2 == 1 ? 1 : 2;
+			return;
+		}
+		const Map* m = MapInfo();
+		if (m == nullptr || m->starts.empty()) return;   // no positions known: the teams stay as they are
+		std::vector<int> armies;
+		std::vector<MatchStart::Point> at;
+		float cx = 0, cz = 0;
+		for (const auto& p: m->starts) cx += p[0], cz += p[1];
+		cx /= static_cast<float>(m->starts.size()), cz /= static_cast<float>(m->starts.size());
+		if (m->size != 0) cx = cz = static_cast<float>(m->size) / 2;   // the map's middle; unknown size: the starts' mean
+		for (int i = 0; i < cfg.Count(); ++i) {
+			const auto& s = cfg.slots[i];
+			const int start = s.start == 0 ? i + 1 : s.start;
+			if (!s.Army() || start > static_cast<int>(m->starts.size())) continue;
+			armies.push_back(i);
+			at.push_back({m->starts[start - 1][0], m->starts[start - 1][1]});
+		}
+		const auto team = MatchStart::AutoTeams(mode == "top vs bottom" ? "top_bottom" : "left_right", at, cx, cz);
+		for (size_t k = 0; k < team.size(); ++k) cfg.slots[armies[k]].team = team[k];
+	}
 	Slot NewSlot(int i, const char* kind) const {
 		Slot s;
 		s.kind = kind;

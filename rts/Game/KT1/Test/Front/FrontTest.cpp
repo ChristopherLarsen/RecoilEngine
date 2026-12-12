@@ -133,6 +133,12 @@ KT1_CASE("FRONT-SCRIPT", "a skirmish's start script") {
 	KT1_CHECK(!Has(text, "[ALLYTEAM2]") && !Has(text, "Version="));
 	s.cfg.options["spawn"] = Value("balanced");   // only fixed spawn keeps the slots' spots
 	KT1_CHECK(!Has(MatchScript::Text(Resolve(ForStart(s.cfg, c), c, [](int n) { return n - 1; }), facts), "start_spots="));
+	s.cfg.options["spawn"] = Value("random_reveal");   // PARITY:15-087 a revealed spawn draws as its plain mode, starts shown
+	{
+		const auto t = MatchScript::Text(Resolve(ForStart(s.cfg, c), c, [](int n) { return n - 1; }), facts);
+		KT1_CHECK(Has(t, "start_mode=random;") && Has(t, "start_revealed=1;") && Has(t, "random_starts=1;") && !Has(t, "start_spots="));
+	}
+	KT1_CHECK(SpawnMode("balanced_flex_reveal") == "balanced_flex" && !Revealed("balanced") && !Revealed("_reveal"));
 	s.cfg.options["spawn"] = Value("fixed");
 	s.cfg.slots[1].name = "Practice";
 	const auto lesson = MatchScript::Text(s.cfg, facts, {{"unit_cap", "tutorial"}, "NullAI", "0.1"});
@@ -181,4 +187,30 @@ KT1_CASE("FRONT-AI-LEVELS", "the room's AI levels are settings the AI knows, eac
 		rooms.insert(l.room);
 	}
 	KT1_CHECK(settings == known && rooms.size() == known.size());
+}
+
+KT1_CASE("FRONT-AUTOTEAMS-SIDES", "auto teams split the armies by their start's side of the map's middle, or by odd and even slots") {
+	Catalog c = Maps();
+	Map& four = c.maps[0];                           // starts: north-west, south-east, north-east, south-west
+	four.starts = {{1000, 1000}, {7000, 7000}, {7000, 1000}, {1000, 7000}};
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh("Flat 0.0.3");
+	for (auto& slot: s.cfg.slots) if (slot.kind == "open") slot.kind = "ai";
+	s.SetOption("auto_teams", Value("top vs bottom"));
+	KT1_CHECK(s.cfg.slots[0].team == 1 && s.cfg.slots[2].team == 1 && s.cfg.slots[1].team == 2 && s.cfg.slots[3].team == 2);
+	s.SetOption("auto_teams", Value("left vs right"));
+	KT1_CHECK(s.cfg.slots[0].team == 1 && s.cfg.slots[3].team == 1 && s.cfg.slots[1].team == 2 && s.cfg.slots[2].team == 2);
+	s.Place(0, 2);                                   // slot 1 now starts south-east: the right side
+	s.AutoTeams("left vs right");
+	KT1_CHECK(s.cfg.slots[0].team == 2 && s.cfg.slots[1].team == 1);
+	s.SetOption("auto_teams", Value("odd vs even"));
+	KT1_CHECK(s.cfg.slots[0].team == 1 && s.cfg.slots[1].team == 2 && s.cfg.slots[2].team == 1 && s.cfg.slots[3].team == 2);
+	s.cfg.slots[3].kind = "closed";
+	s.cfg.slots[3].team = 9;
+	s.AutoTeams("top vs bottom");
+	KT1_CHECK(s.cfg.slots[3].team == 9);             // a closed slot keeps its team
+	bool listed = false;
+	for (const auto& row: SkirmishOptions(false))
+		if (row.key == "auto_teams") for (const auto& ch: row.choices) listed = listed || ch.text == "skirmish.opt.auto_teams.v.odd_even";
+	KT1_CHECK(listed);
 }
