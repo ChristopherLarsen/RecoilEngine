@@ -427,3 +427,84 @@ KT1_CASE("FRM-CORE-LANDBLOCK-EVEN", "03-046: an even-sized unit is barred from t
 	KT1_CHECK(Find(s, 4)->across == -8 && Find(s, 4)->behind == 0);
 	KT1_CHECK(Find(s, 5)->across == 0 && Find(s, 5)->behind == 4);
 }
+
+KT1_CASE("FRM-CORE-LANDBLOCK-OCCUPIED", "03-046 review: the parity shortening applies only to a fresh row, not one a large unit occupies") {
+	// W = 4, step 4: id 1 footprint 3 (2 cells), ids 2-6 footprint 1. Row 0 centre out (cols 1, 2, 0, 3): id 1 at col 1
+	// (0/2, block cols 1-2, rows 0-1), id 2 at col 0, id 3 at col 3. Row 1 is partly occupied by id 1, so it keeps its
+	// full length 4: id 4 at col 0 (-6/4) and id 5 at col 3 (6/4) -- shortening there would drop col 3 and defer id 5.
+	// Row 2 is fresh: one unit left of even parity shortens it to 3, and id 6 takes its centre col 1 (-2/8).
+	LayoutValues F = LandFixture();
+	F.landA = {{-1, 4}};
+	std::vector<Member> m;
+	for (UnitId id = 1; id <= 6; ++id) m.push_back(Unit(id, Role::Front, 1));
+	m[0].footprint = 3;
+	m = WithCats(m);
+	std::vector<Slot> s;
+	KT1_CHECK_EQ(Slots(m, Kind::Line, F, Sf1Width, s), static_cast<Num>(4));
+	KT1_CHECK_EQ(s.size(), size_t(6));
+	KT1_CHECK(Find(s, 1)->across == 0 && Find(s, 1)->behind == 2);
+	KT1_CHECK(Find(s, 2)->across == -6 && Find(s, 2)->behind == 0);
+	KT1_CHECK(Find(s, 3)->across == 6 && Find(s, 3)->behind == 0);
+	KT1_CHECK(Find(s, 4)->across == -6 && Find(s, 4)->behind == 4);
+	KT1_CHECK(Find(s, 5)->across == 6 && Find(s, 5)->behind == 4);
+	KT1_CHECK(Find(s, 6)->across == -2 && Find(s, 6)->behind == 8);
+}
+
+KT1_CASE("FRM-CORE-LANDBLOCK-DEFAULTS", "03-046: no land steps falls back to the median step; no land tables use the default widths") {
+	// empty steps: step = max(median * 2.78, median + 2.05); six footprint-1 units: median 1, step 1 + 2.05 = 3.05,
+	// 1 cell each, area 6: line (attack) <= 16.5 gives width 8, compact (growth) <= 12.5 gives width 4
+	LayoutValues F = LandFixture();
+	F.landSteps.clear();
+	F.landA.clear();   // landB is already empty
+	std::vector<Member> m;
+	for (UnitId id = 1; id <= 6; ++id) m.push_back(Unit(id, Role::Front, 1));
+	Block b;
+	KT1_CHECK(BlockOf(m, Kind::Line, F, b) && b.land && b.width == 8);
+	KT1_CHECK_EQ(b.step, static_cast<Num>(1) + static_cast<Num>(2.05));
+	KT1_CHECK(BlockOf(m, Kind::Compact, F, b) && b.width == 4);
+	// three footprint-4 units: median 4, step 4 * 2.78 = 11.12 (the other side of the max),
+	// cells ceil(4 * 2.28 / 11.12) = 1, area 3: line width 8, compact <= 3.5 gives width 3
+	m = {Unit(1, Role::Front, 1), Unit(2, Role::Front, 1), Unit(3, Role::Front, 1)};
+	for (Member& u: m) u.footprint = 4;
+	KT1_CHECK(BlockOf(m, Kind::Line, F, b) && b.width == 8);
+	KT1_CHECK_EQ(b.step, static_cast<Num>(4) * static_cast<Num>(2.78));
+	KT1_CHECK(BlockOf(m, Kind::Compact, F, b) && b.width == 3);
+	// seventeen footprint-1 units: area 17: line <= 30.5 gives width 10, compact <= 20.5 gives width 5
+	m.clear();
+	for (UnitId id = 1; id <= 17; ++id) m.push_back(Unit(id, Role::Front, 1));
+	KT1_CHECK(BlockOf(m, Kind::Line, F, b) && b.width == 10);
+	KT1_CHECK(BlockOf(m, Kind::Compact, F, b) && b.width == 5);
+}
+
+KT1_CASE("FRM-CORE-LANDBLOCK-COMPACT", "03-046: a Compact kind takes the land block too, at its landB width, centre out") {
+	// landB width 3, step 4, four 1-cell fronts: row 0 centre out (col 1, then 0, then 2) takes ids 1-3 at 0, -4, 4;
+	// id 4 takes the centre of row 1. (The plain compact branch would put id 1 at -4.)
+	LayoutValues F = LandFixture();
+	F.landB = {{-1, 3}};
+	std::vector<Member> m;
+	for (UnitId id = 1; id <= 4; ++id) m.push_back(Unit(id, Role::Front, 1));
+	m = WithCats(m);
+	std::vector<Slot> s;
+	KT1_CHECK_EQ(Slots(m, Kind::Compact, F, Sf1Width, s), static_cast<Num>(4));
+	KT1_CHECK_EQ(s.size(), size_t(4));
+	KT1_CHECK(Find(s, 1)->across == 0 && Find(s, 1)->behind == 0);
+	KT1_CHECK(Find(s, 2)->across == -4 && Find(s, 2)->behind == 0);
+	KT1_CHECK(Find(s, 3)->across == 4 && Find(s, 3)->behind == 0);
+	KT1_CHECK(Find(s, 4)->across == 0 && Find(s, 4)->behind == 4);
+}
+
+KT1_CASE("FRM-CORE-LANDBLOCK-FORCE", "03-046: a unit wider than the row is force-placed at column 0 of a fresh row") {
+	// W = 2, median footprint 1, step 4: id 1 footprint 4 is 3 cells, wider than the row, so every anchor skips it;
+	// id 2 (1 cell) takes col 0 of row 0 (-2/0). Row 1's scan places nothing, so id 1 is force-placed at its col 0:
+	// across (0 + 1 - 0.5) * 4 = 2, behind (1 + 1) * 4 = 8.
+	LayoutValues F = LandFixture();
+	F.landA = {{-1, 2}};
+	std::vector<Member> m = {Unit(1, Role::Front, 1), Unit(2, Role::Front, 1)};
+	m[0].footprint = 4;
+	m = WithCats(m);
+	std::vector<Slot> s;
+	KT1_CHECK_EQ(Slots(m, Kind::Line, F, Sf1Width, s), static_cast<Num>(4));
+	KT1_CHECK_EQ(s.size(), size_t(2));
+	KT1_CHECK(Find(s, 2)->across == -2 && Find(s, 2)->behind == 0);
+	KT1_CHECK(Find(s, 1)->across == 2 && Find(s, 1)->behind == 8);
+}

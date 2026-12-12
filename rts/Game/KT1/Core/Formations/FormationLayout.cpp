@@ -130,11 +130,13 @@ Num LandBlockSlots(const std::vector<Member>& members, const Block& blk, const L
 	const Category behindFirst[4] = {Category::Artillery, Category::Missile, Category::Front, Category::Support};
 	int32_t row = 0;
 	while (remainingCount() > 0) {
-		// the row-parity shortening, at this fresh row: drop one column while the remaining units are fewer than the
-		// row, of the other parity, and their cells together still fit the row
+		// the row-parity shortening, at a fresh row only (a row a large unit above already occupies keeps its full
+		// length): drop one column while the remaining units are fewer than the row, of the other parity, and their
+		// cells together still fit the row
+		const bool fresh = !rowOccupied(row);
 		int32_t rowLen = W;
 		const int32_t remaining = remainingCount();
-		if (remaining < rowLen && (remaining % 2) != (rowLen % 2) && remainingCells() < rowLen) --rowLen;
+		if (fresh && remaining < rowLen && (remaining % 2) != (rowLen % 2) && remainingCells() < rowLen) --rowLen;
 		if (rowLen < 1) rowLen = 1;
 		std::vector<int32_t> cols;
 		for (int32_t c = 0; c < rowLen; ++c) cols.push_back(c);
@@ -145,7 +147,6 @@ Num LandBlockSlots(const std::vector<Member>& members, const Block& blk, const L
 			if (da != db) return da < db;
 			return a < b;   // centre out, ties to the lower column
 		});
-		const bool fresh = !rowOccupied(row);
 		const Category* const pref = (row == 0) ? frontFirst : behindFirst;
 		bool placed = false;
 		for (size_t vi = 0; vi < cols.size(); ++vi) {
