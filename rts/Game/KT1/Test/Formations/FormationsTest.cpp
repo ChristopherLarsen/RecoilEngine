@@ -222,6 +222,87 @@ KT1_CASE("FRM-CORE-KEY", "L.Key: destination to the elmo, facing to a thousandth
 	KT1_CHECK(!(KeyOf(2, p, true) == k));
 }
 
+KT1_CASE("FRM-CORE-LAYERS", "FRM-002 v2: ground and air plan apart; each layer's slowest and its leader, the last pairing") {
+	// ground Front 1 (30), 2 (40); air Support 3 (120, fly), 4 (100, fly); all at the origin. On SF-FRM-1 (slot 4)
+	// each layer is one rank of two: across -2, 2 (x -16, 16 at mu 8); Assign pairs in id order at the origin tie,
+	// priorities 1 then 2: the leaders are 2 and 4. Centre the mean slot (0, 0); extent x the span 32, z the floor 2.1.
+	std::vector<Member> m = {Unit(1, Role::Front, 1), Unit(2, Role::Front, 1), Unit(3, Role::Support, 2), Unit(4, Role::Support, 2)};
+	m[0].speed = 30;
+	m[1].speed = 40;
+	m[2].speed = 120;
+	m[3].speed = 100;
+	m[2].fly = m[3].fly = true;
+	std::vector<Member> ground, air;
+	SplitByLayer(m, ground, air);
+	KT1_CHECK_EQ(ground.size(), size_t(2));
+	KT1_CHECK_EQ(air.size(), size_t(2));
+	KT1_CHECK(ground[0].id == 1 && ground[1].id == 2 && air[0].id == 3 && air[1].id == 4);
+	KT1_CHECK(LayerOf(m[0]) == Layer::Ground && LayerOf(m[2]) == Layer::Air);
+	Plan gp, ap;
+	MakePlan(ground, {0, 0, 0, 1, 0, 8}, Sf1(), Sf1Width, gp);
+	MakePlan(air, {0, 0, 0, 1, 0, 8}, Sf1(), Sf1Width, ap);
+	KT1_CHECK_EQ(gp.slots.size(), size_t(2));
+	KT1_CHECK_EQ(ap.slots.size(), size_t(2));
+	KT1_CHECK(Find(gp.slots, 1) != nullptr && Find(gp.slots, 2) != nullptr && Find(gp.slots, 3) == nullptr && Find(gp.slots, 4) == nullptr);
+	KT1_CHECK(Find(ap.slots, 3) != nullptr && Find(ap.slots, 4) != nullptr && Find(ap.slots, 1) == nullptr && Find(ap.slots, 2) == nullptr);
+	KT1_CHECK_EQ(Slowest(ground), static_cast<Num>(30));
+	KT1_CHECK_EQ(Slowest(air), static_cast<Num>(100));
+	KT1_CHECK(Find(gp.slots, 1)->leaderPriority == 1 && Find(gp.slots, 2)->leaderPriority == 2);
+	KT1_CHECK(Find(ap.slots, 3)->leaderPriority == 1 && Find(ap.slots, 4)->leaderPriority == 2);
+	KT1_CHECK_EQ(LeaderOf(gp.slots), static_cast<UnitId>(2));
+	KT1_CHECK_EQ(LeaderOf(ap.slots), static_cast<UnitId>(4));
+	const LayerInfo gi = InfoOfPlan(Layer::Ground, gp, ground);
+	const LayerInfo ai = InfoOfPlan(Layer::Air, ap, air);
+	KT1_CHECK(gi.layer == Layer::Ground && gi.leader == 2 && gi.slowest == 30 && gi.cx == 0 && gi.cz == 0 && gi.extentX == 32 && gi.extentZ == static_cast<Num>(2.1));
+	KT1_CHECK(ai.layer == Layer::Air && ai.leader == 4 && ai.slowest == 100 && ai.cx == 0 && ai.cz == 0);
+	KT1_CHECK(Overlap(gi, ai));
+}
+
+KT1_CASE("FRM-CORE-LEADER", "FRM-002 v2: the strictly highest leader priority over 0 leads; a tie goes to the lowest unit id") {
+	const auto slot = [](UnitId id, int32_t priority) {
+		Slot s;
+		s.id = id;
+		s.leaderPriority = priority;
+		return s;
+	};
+	const std::vector<Slot> slots = {slot(7, 5), slot(2, 5), slot(9, 1)};
+	KT1_CHECK_EQ(LeaderOf(slots), static_cast<UnitId>(2));
+	KT1_CHECK_EQ(LeaderOf(std::vector<Slot>{slot(7, 0), slot(2, 0)}), static_cast<UnitId>(-1));
+	KT1_CHECK_EQ(LeaderOf(std::vector<Slot>{}), static_cast<UnitId>(-1));
+}
+
+KT1_CASE("FRM-CORE-MERGE", "FRM-002 v2: overlapping layers merge into the ground group's; apart layers are unchanged") {
+	// ground centre (0, 0) extent 4 slowest 30 leader 2; air centre (5, 0) extent 6 slowest 100 leader 4:
+	// x intervals [-4, 4] and [-1, 11] overlap (z alike), so both take slowest 30, the air leader follows (2),
+	// both extents the larger floored at 10.5, and the air centre becomes the ground centre
+	LayerInfo ground;
+	ground.layer = Layer::Ground;
+	ground.leader = 2;
+	ground.slowest = 30;
+	ground.extentX = 4;
+	ground.extentZ = 4;
+	LayerInfo air;
+	air.layer = Layer::Air;
+	air.leader = 4;
+	air.slowest = 100;
+	air.cx = 5;
+	air.extentX = 6;
+	air.extentZ = 6;
+	KT1_CHECK(Overlap(ground, air));
+	MergeLayers(ground, air);
+	KT1_CHECK(ground.slowest == 30 && air.slowest == 30 && air.leader == 2 && ground.leader == 2);
+	KT1_CHECK(ground.extentX == static_cast<Num>(10.5) && ground.extentZ == static_cast<Num>(10.5) && air.extentX == static_cast<Num>(10.5) && air.extentZ == static_cast<Num>(10.5));
+	KT1_CHECK(air.cx == 0 && air.cz == 0 && ground.cx == 0 && ground.cz == 0);
+	air.leader = 4;   // apart again: centre (100, 0) is disjoint from the ground centre +- extent
+	air.slowest = 100;
+	air.cx = 100;
+	air.extentX = 6;
+	air.extentZ = 6;
+	KT1_CHECK(!Overlap(ground, air));
+	MergeLayers(ground, air);
+	KT1_CHECK(air.slowest == 100 && air.leader == 4 && air.cx == 100 && air.extentX == 6 && air.extentZ == 6);
+}
+
 KT1_CASE("FRM-CORE-HOLD", "frm_formations.lua: which order ends a hold, the speed cap and the route direction") {
 	HoldRecord h;
 	h.x = 100;
@@ -231,7 +312,7 @@ KT1_CASE("FRM-CORE-HOLD", "frm_formations.lua: which order ends a hold, the spee
 	KT1_CHECK(OrderEndsHold(true, true, 133, 100, h, 8, false));
 	KT1_CHECK(OrderEndsHold(true, true, 101, 100, h, 8, true));
 	KT1_CHECK(!OrderEndsHold(false, true, 900, 100, h, 8, true));
-	KT1_CHECK(CapOnMove(true, 2, false, 30, 50) && !CapOnMove(true, 1, false, 30, 50) && !CapOnMove(true, 2, true, 30, 50));
+	KT1_CHECK(CapOnMove(true, 2, false, 30, 50) && !CapOnMove(true, 1, false, 30, 50) && CapOnMove(true, 2, true, 30, 50));   // FRM-002 v2: the slots are counted per layer, either layer caps
 	KT1_CHECK(!CapOnMove(false, 2, false, 30, 50) && !CapOnMove(true, 2, false, 50, 50));
 	// centre (0/2 + 100/2, 0) = (50, 0), destination (50, 100): rl 100, direction (0, 1)
 	std::vector<Member> m = {Unit(1, Role::Front, 1, 0, 0), Unit(2, Role::Front, 1, 100, 0)};

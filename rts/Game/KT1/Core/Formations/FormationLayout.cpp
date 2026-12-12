@@ -16,6 +16,8 @@ constexpr Num TWO = 2;   // DESIGN: halving (a midpoint), as frm_layout.lua
 constexpr Num FACING_MIN = static_cast<Num>(1e-6);        // PARITY:frm_layout.lua L.Facing `l > 1e-6`
 constexpr Num CEIL_EPS = static_cast<Num>(1e-9);          // PARITY:frm_layout.lua L.Block `- 1e-9`
 constexpr Num KEY_FACING = 1000;                          // PARITY:frm_layout.lua L.Key facing to a thousandth
+constexpr Num EXTENT_MIN = static_cast<Num>(2.1);         // DESIGN (FRM-002 v2): a layer extent's floor, elmos (the original's 2)
+constexpr Num MERGED_EXTENT_MIN = static_cast<Num>(10.5); // DESIGN (FRM-002 v2): a merged extent's floor, elmos (the original's 10)
 
 // Lua 5.1 math.max(a, b) / math.min(a, b): the first unless the second is strictly beyond it
 Num LuaMax(Num a, Num b) { return (b > a) ? b : a; }
@@ -120,6 +122,27 @@ Num Slowest(std::span<const Member> members) {
 			has = true;
 		}
 	return v;
+}
+
+Layer LayerOf(const Member& m) { return m.fly ? Layer::Air : Layer::Ground; }
+
+void SplitByLayer(std::span<const Member> members, std::vector<Member>& ground, std::vector<Member>& air) {
+	ground.clear();
+	air.clear();
+	for (const Member& m: members) (LayerOf(m) == Layer::Air ? air : ground).push_back(m);
+}
+
+UnitId LeaderOf(std::span<const Slot> slots) {
+	UnitId best = -1;
+	int32_t bestPriority = 0;
+	for (const Slot& s: slots) {
+		if (s.leaderPriority <= 0 || s.id < 0) continue;
+		if (s.leaderPriority > bestPriority || (s.leaderPriority == bestPriority && s.id < best)) {
+			bestPriority = s.leaderPriority;
+			best = s.id;
+		}
+	}
+	return best;
 }
 
 Kind Shape(std::span<const Member> members, int32_t pick) {
@@ -292,6 +315,7 @@ void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Nu
 	};
 	std::vector<Unit> us;
 	std::vector<Slot*> ss;
+	int32_t nextPriority = 1;   // FRM-002 v2: per successful pairing, across the categories of this Assign
 	for (const Category c: cats) {
 		us.clear();
 		ss.clear();
@@ -309,7 +333,10 @@ void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Nu
 			if (a->behind != b->behind) return a->behind < b->behind;
 			return a->id < b->id;
 		});
-		for (size_t k = 0; k < ss.size() && k < us.size(); ++k) ss[k]->id = us[k].id;
+		for (size_t k = 0; k < ss.size() && k < us.size(); ++k) {
+			ss[k]->id = us[k].id;
+			ss[k]->leaderPriority = nextPriority++;   // FRM-002 v2: 1, 2, ... in pairing order (per layer: one Assign a plan)
+		}
 	}
 }
 
@@ -344,6 +371,57 @@ void MakePlan(std::span<const Member> members, const PlanOrder& o, const LayoutV
 	out.fz = fz;
 	out.rx = rx;
 	out.rz = rz;
+}
+
+LayerInfo InfoOfPlan(Layer layer, const Plan& plan, Num slowest) {
+	LayerInfo info;
+	info.layer = layer;
+	info.slowest = slowest;
+	info.leader = LeaderOf(plan.slots);
+	if (plan.slots.empty()) {
+		info.extentX = EXTENT_MIN;
+		info.extentZ = EXTENT_MIN;
+		return info;
+	}
+	Num minX = plan.slots[0].x, maxX = minX, minZ = plan.slots[0].z, maxZ = minZ;
+	for (const Slot& s: plan.slots) {
+		info.cx = info.cx + s.x;
+		info.cz = info.cz + s.z;
+		minX = LuaMin(minX, s.x);
+		maxX = LuaMax(maxX, s.x);
+		minZ = LuaMin(minZ, s.z);
+		maxZ = LuaMax(maxZ, s.z);
+	}
+	const Num n = static_cast<Num>(plan.slots.size());
+	info.cx = info.cx / n;
+	info.cz = info.cz / n;
+	info.extentX = LuaMax(EXTENT_MIN, maxX - minX);
+	info.extentZ = LuaMax(EXTENT_MIN, maxZ - minZ);
+	return info;
+}
+
+LayerInfo InfoOfPlan(Layer layer, const Plan& plan, std::span<const Member> members) {
+	return InfoOfPlan(layer, plan, Slowest(members));
+}
+
+bool Overlap(const LayerInfo& a, const LayerInfo& b) {
+	return std::fabs(a.cx - b.cx) <= a.extentX + b.extentX && std::fabs(a.cz - b.cz) <= a.extentZ + b.extentZ;
+}
+
+void MergeLayers(LayerInfo& ground, LayerInfo& air) {
+	if (!Overlap(ground, air)) return;
+	const Num slowest = LuaMin(ground.slowest, air.slowest);
+	const Num extentX = LuaMax(LuaMax(ground.extentX, air.extentX), MERGED_EXTENT_MIN);
+	const Num extentZ = LuaMax(LuaMax(ground.extentZ, air.extentZ), MERGED_EXTENT_MIN);
+	ground.slowest = slowest;
+	air.slowest = slowest;
+	air.leader = ground.leader;
+	ground.extentX = extentX;
+	air.extentX = extentX;
+	ground.extentZ = extentZ;
+	air.extentZ = extentZ;
+	air.cx = ground.cx;
+	air.cz = ground.cz;
 }
 
 BatchKey KeyOf(int32_t team, const FormationParams& p, bool shift) {

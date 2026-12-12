@@ -43,8 +43,8 @@ void RouteDirection(std::span<const Member> members, Num x, Num z, Num& dx, Num&
 	dz = rl > 1 ? (z - cz) / rl : 0;
 }
 
-bool CapOnMove(bool travel, int32_t slots, bool fly, Num pace, Num speed) {
-	return travel && slots > 1 && !fly && pace < speed;
+bool CapOnMove(bool travel, int32_t slots, bool, Num pace, Num speed) {
+	return travel && slots > 1 && pace < speed;   // FRM-002 v2: counted per layer by the caller, either layer caps
 }
 
 bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord& m, Num mu, bool player) {
