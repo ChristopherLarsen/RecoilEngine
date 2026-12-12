@@ -21,7 +21,7 @@ constexpr int STOP = 0, MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD =
 constexpr int MANUAL_FIRE = 105, CAPTURE = 130, FIRE_STATE = 39405, DRONE_ASSIST = 39531, TACTICAL = 39510, STRATEGIC = 39511;   // DESIGN: ids
 constexpr int TYPE_ICON = 0, TYPE_MODE = 5, TYPE_NEXT = 17, TYPE_PREV = 18;   // DESIGN: the engine's command types
 // shown elsewhere or not player orders: fire state (repeat shows as a mode tile, UI-T7), waits, self-destruct, load onto
-inline constexpr std::array<int, 8> SKIPPED{45, 5, 65, 76, 6, 7, 8, 9};   // DESIGN: ids
+inline constexpr std::array<int, 7> SKIPPED{45, 65, 76, 6, 7, 8, 9};   // DESIGN: ids
 
 struct Spec {
 	int id = 0;
@@ -29,17 +29,19 @@ struct Spec {
 	int pos = 0;                          // 0: after the known ones, in order
 	bool state = false, custom = false;
 };
+constexpr int PAUSE = 5;      // DESIGN: the engine's wait order (UI-T7)
 constexpr int REPEAT = 115;   // DESIGN: the engine's repeat order (UI-T7)
 inline const std::array<Spec, RING1>& Basic() {   // PLACEHOLDER labels
 	static const std::array<Spec, RING1> list{{{FIGHT, "Attack-move", "fight", "fight"}, {MOVE, "Move", "move", "move"}, {ATTACK, "Attack", "attack", "attack"},
 		{PATROL, "Patrol", "patrol", "patrol"}, {STOP, "Stop", "stop", "stop"}, {GUARD, "Assist", "guard", "guard"}, {RECLAIM, "Reclaim", "reclaim", "reclaim"}}};
 	return list;
 }
-inline const std::array<Spec, 8>& Extra() {       // PLACEHOLDER labels; DESIGN: the places in their sector
-	static const std::array<Spec, 8> list{{{REPAIR, "Repair", "repair", "repair", 1}, {CAPTURE, "Capture", "capture", "capture", 3},   // DESIGN: places
+inline const std::array<Spec, 9>& Extra() {       // PLACEHOLDER labels; DESIGN: the places in their sector
+	static const std::array<Spec, 9> list{{{REPAIR, "Repair", "repair", "repair", 1}, {CAPTURE, "Capture", "capture", "capture", 3},   // DESIGN: places
 		{MANUAL_FIRE, "Special", "manualfire", "manualfire", 4}, {FIRE_STATE, "Fire", "firestate", "firestate", 1, true},             // DESIGN: places
 		{MOVE_STATE, "Move state", "", "movestate", 2, true}, {TACTICAL, "Launch", "missilelaunch", "manualfire", 5},                 // DESIGN: places
-		{STRATEGIC, "Launch", "strategiclaunch", "manualfire", 5}, {REPEAT, "Repeat", "repeat", "repeat", 6, true}}};                                                                 // DESIGN: places
+		{STRATEGIC, "Launch", "strategiclaunch", "manualfire", 5}, {REPEAT, "Repeat", "repeat", "repeat", 6, true},
+		{PAUSE, "Pause", "pauseunit", "pauseunit", 7, true}}};   // UI-T7: the engine's wait order, shown as a mode tile                                                                 // DESIGN: places
 	return list;
 }
 constexpr int ONOFF = 85, TOGGLE_MAX = 9;   // DESIGN: the engine's on/off order; UI-T1: kinds shown
