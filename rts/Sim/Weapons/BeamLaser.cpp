@@ -6,6 +6,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Projectiles/BeamHit.h" // KT1 hook: beam versus projectile (07-077)
 #include "Game/KT1/Core/Projectiles/BeamLength.h" // KT1 hook: collision-beam length (07-007)
+#include "Game/KT1/Rules/Shields/ShieldsApi.h" // KT1 hook: beams stop at shields (08-058)
 #include "Game/TraceRay.h"
 #include "Lua/SupComTargeting.h" // KT1 port 07-004: retarget_on_miss beam landing (ShotLanded)
 #include "Map/Ground.h"
@@ -352,6 +353,7 @@ void CBeamLaser::FireInternal(float3 curDir)
 	bool tryAgain = true;
 	bool doDamage = true;
 	bool stoppedByProjectile = false;
+	bool stoppedByShield = false;
 
 	float maxLength = range * rangeMod;
 	float curLength = 0.0f;
@@ -485,9 +487,24 @@ void CBeamLaser::FireInternal(float3 curDir)
 				}
 			}
 
+			// KT1 hook (08-058, CMB-009 v4 R9): no repulser shield took the beam, so a KT1 bubble on the
+			// segment stops it at its surface and takes the pulse itself (no explosion below)
+			if (!shieldFound) {
+				const float from[3] = {curPos.x, curPos.y, curPos.z};
+				const float dir[3] = {curDir.x, curDir.y, curDir.z};
+				const float stop = KT1::ShieldsApi::BeamStop(owner->id, weaponDef->id, (collisionFlags & Collision::NOFRIENDLIES) == 0, from, dir, shieldLimit);
+
+				if (stop >= 0.0f) {
+					beamLength = stop;
+					hitUnit = nullptr;
+					hitFeature = nullptr;
+					stoppedByShield = true;
+				}
+			}
+
 			shieldsResolved = true;
 
-			if (!shieldFound && hitProj != nullptr) {
+			if (!shieldFound && !stoppedByShield && hitProj != nullptr) {
 				beamLength = hitDist;
 				hitUnit = nullptr;
 				hitFeature = nullptr;
@@ -609,8 +626,9 @@ void CBeamLaser::FireInternal(float3 curDir)
 		actualRange += (hitUnit->radius * weaponDef->targetBorder * (weaponDef->targetBorder > 0.0f));
 	}
 
-	// KT1 hook (07-077): a beam a projectile stopped does no damage itself (the projectile's own hit does)
-	if (!stoppedByProjectile && curLength < maxLength) {
+	// KT1 hook (07-077): a beam a projectile stopped does no damage itself (the projectile's own hit does);
+	// KT1 hook (08-058): a beam a KT1 shield stopped does none either (the shield took the pulse in BeamStop)
+	if (!stoppedByProjectile && !stoppedByShield && curLength < maxLength) {
 		// make it possible to always hit with some minimal intensity (melee weapons have use for that)
 		const float hitIntensity = std::max(weaponDef->minIntensity, 1.0f - curLength / (actualRange * 2.0f));
 

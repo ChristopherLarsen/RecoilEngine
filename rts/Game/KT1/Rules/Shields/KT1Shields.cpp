@@ -691,6 +691,13 @@ public:
 		if (take > 0) SH::Hit(state, s.unit, take, "", false, unit, gs->frameNum, world, surface);
 		return take;
 	}
+	// CMB-009 v4 R9: the nearest up bubble on the beam segment takes the pulse; the stop distance, or -1
+	float NativeBeamStop(int32_t weaponDef, int32_t attacker, bool collideFriendly, const float (&from)[3], const float (&dir)[3], float len) {
+		const SH::ShotDef* w = book.Shot(weaponDef);
+		if (w == nullptr) return -1.0f;
+		SH::ShieldBook::BeamHit hit;
+		return book.BeamStop(state, weaponDef, *w, attacker, collideFriendly, from, dir, len, gs->frameNum, world, hit) ? hit.dist : -1.0f;
+	}
 	// PORT08-2026-12-11: a raised or switched-off shield is emptied and starts its recharge
 	void Discharge(int32_t unit) {
 		SH::Shield* s = state.Find(unit);
@@ -865,6 +872,9 @@ bool Sheltered(int32_t unit, const float (&pos)[3]) { return Active() && Shields
 float CrashHit(int32_t unit, const float (&pos)[3], float damage) { return Active() ? ShieldsRule::Live()->NativeCrashHit(unit, pos, damage) : 0.0f; }
 float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float (&surface)[3], float (&normal)[3]) {
 	return Active() ? ShieldsRule::Live()->NativeCrashBounce(unit, prev, pos, damage, surface, normal) : 0.0f;
+}
+float BeamStop(int32_t weaponDef, int32_t attacker, bool collideFriendly, const float (&from)[3], const float (&dir)[3], float len) {
+	return Active() ? ShieldsRule::Live()->NativeBeamStop(weaponDef, attacker, collideFriendly, from, dir, len) : -1.0f;
 }
 float BubbleMax(int32_t unit) { return Active() ? ShieldsRule::Live()->NativeBubbleMax(unit) : 0.0f; }
 bool BubbleDown(int32_t unit) { return Active() && ShieldsRule::Live()->NativeBubbleDown(unit); }

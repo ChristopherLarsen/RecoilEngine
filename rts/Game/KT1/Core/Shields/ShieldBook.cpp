@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/KT1/Core/Projectiles/BeamHit.h"
+
 namespace KT1::Core::Shields {
 
 namespace {
@@ -135,6 +137,35 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 	}
 }
 
+// CMB-009 v4 R9: a beam stops at the surface of the nearest up bubble it enters; the shield takes the pulse
+bool ShieldBook::BeamStop(ShieldState& state, int32_t weaponDefId, const ShotDef& shot, int32_t attacker, bool collideFriendly,
+		const float (&from)[3], const float (&dir)[3], float len, int32_t step, ShieldWorld& world, BeamHit& out) {
+	if (attacker == NONE) return false;
+	BeamHit best;
+	bool found = false;
+	for (const Shield& s : state.shields) {   // ascending unit: a tie keeps the lowest id
+		const ShieldDef& d = state.defs[s.def];
+		if (!s.up || d.kind != Kind::Bubble || !(d.radius > 0)) continue;
+		if (!collideFriendly && world.TeamsAllied(attacker, s.unit)) continue;
+		float c[3];
+		if (!Centre(state, s, world, c)) continue;
+		if (Dist3(from, c) < d.radius) continue;   // the muzzle stands inside: this bubble is skipped (R9)
+		const float dist = KT1::Core::Projectiles::SegmentSphereDist(KT1::Core::Projectiles::V3{from[0], from[1], from[2]},
+			KT1::Core::Projectiles::V3{dir[0], dir[1], dir[2]}, len, KT1::Core::Projectiles::V3{c[0], c[1], c[2]}, d.radius);
+		if (!(dist > 0 && dist < len)) continue;
+		if (found && !(dist < best.dist)) continue;
+		best.unit = s.unit;
+		best.dist = dist;
+		found = true;
+	}
+	if (!found) return false;
+	const float dl = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+	for (int i = 0; i < 3; ++i) best.point[i] = from[i] + dir[i] / dl * best.dist;
+	Shields::Hit(state, best.unit, shot.OnShield(), shot.dtype, true, attacker, step, world, best.point, weaponDefId);
+	out = best;
+	return true;
+}
+
 float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int32_t step, bool& stopped, ShieldWorld& world,
 		ShotWorld& shotWorld) {
 	stopped = false;
@@ -153,18 +184,6 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 		if (b == nullptr && h.projectile >= 0 && flying.count(h.projectile) != 0) b = ProjectileBlast(state, h.projectile, step, world, shotWorld);
 		if (b != nullptr && !nuclear) damage = Shelter(state, *b, h.unit, damage, world);   // PARITY: a nuke bypasses bubble shelter (08-003)
 		if (damage <= 0) { stopped = true; return 0; }
-	}
-	// CMB-009 v3 R9: a beam that meets an up enemy bubble stops at its surface, unless the shooter stands inside it
-	float a[3], t[3];
-	if (w != nullptr && w->beam && h.attacker != NONE && world.Position(h.attacker, a) && world.MidPosition(h.unit, t)) {
-		const int32_t aAlly = world.AllyTeam(h.attacker);
-		for (const Shield& s : state.shields) {
-			if (!s.up || state.defs[s.def].kind != Kind::Bubble || world.AllyTeam(s.unit) == aAlly) continue;
-			if (!Inside(state, s.unit, t[0], t[1], t[2], world) || Inside(state, s.unit, a[0], a[1], a[2], world)) continue;
-			Shields::Hit(state, s.unit, w->OnShield(), w->dtype, true, h.attacker, step, world, t, h.weapon);
-			stopped = true;
-			return 0;
-		}
 	}
 	for (const int32_t v : {h.unit, h.carrier}) {   // CMB-012 R1: the carrier and its cargo
 		const Shield* s = v != NONE ? state.Find(v) : nullptr;

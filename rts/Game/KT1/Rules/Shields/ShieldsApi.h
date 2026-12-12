@@ -15,6 +15,7 @@ float Shelter(int32_t blast, int32_t unit, float damage);
 float CrashHit(int32_t unit, const float (&pos)[3], float damage);   // a falling unit strikes an enemy bubble: what it took
 // a falling unit whose step crosses an enemy bubble surface (MOV-014): what it took, and the surface point and outward normal there; 0: no crossing
 float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float (&surface)[3], float (&normal)[3]);
+float BeamStop(int32_t weaponDef, int32_t attacker, bool collideFriendly, const float (&from)[3], const float (&dir)[3], float len);   // a beam's stop dist, or -1; the shield takes the pulse
 void Nuclear(bool on);                                  // a strategic warhead's damage is being dealt
 // CMB-006 v5 R6, CMB-022 v4: a damage pulse or later stage of an area weapon: a blast of its own, absorbed now; the damage the
 // pulse then deals to the units in its radius is sheltered by it (UnitPreDamaged), not by the shot's first blast
