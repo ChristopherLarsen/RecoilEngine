@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
@@ -102,6 +103,7 @@ void Abilities::Destroyed(int32_t id) {
 		const auto s = state.stations.find(o);
 		if (s != state.stations.end()) {
 			Remove(s->second.drones, id);
+			s->second.given.erase(id);
 			if (CUnit* u = Doors::Unit(o)) Doors::Param(*u, "spc_drones_alive", Count(s->second.drones.size()));
 		}
 	}
@@ -139,8 +141,10 @@ void Abilities::Tend(int32_t f) {
 		const float3 c = site != nullptr ? site->pos : u->pos;
 		const std::vector<int32_t> list = s.drones;
 		for (size_t k = 1; k <= list.size(); ++k) {
+			const int32_t did = list[k - 1];
+			if (s.given.count(did) > 0) continue;   // 10-004: a tasked drone's order stands over the orbit
 			const float a = 2 * math::PI * Count(k) / Count(std::max<size_t>(1, list.size())) + static_cast<float>(f) / FPS * TURN;   // DESIGN: a whole turn
-			if (CUnit* d = Doors::Unit(list[k - 1])) Doors::Goal(*d, c.x + ORBIT * math::cos(a), c.y, c.z + ORBIT * math::sin(a), NEAR);
+			if (CUnit* d = Doors::Unit(did)) Doors::Goal(*d, c.x + ORBIT * math::cos(a), c.y, c.z + ORBIT * math::sin(a), NEAR);
 		}
 	}
 }
@@ -282,6 +286,9 @@ void Abilities::FollowOne(int32_t f, int32_t id, AB::Carrier& c) {
 	if (b != Doors::NO_UNIT) work = AB::Work{CMD_REPAIR, static_cast<float>(b)};
 	else if (first != nullptr && (first->GetID() == CMD_REPAIR || first->GetID() == CMD_RECLAIM) && first->GetNumParams() == 1)
 		work = AB::Work{first->GetID(), first->GetParam(0)};
+	const auto uit = state.units.find(id);
+	if (uit != state.units.end() && uit->second.task && static_cast<AB::Task>(uit->second.task->kind) == AB::Task::Install)
+		work = AB::Work{CMD_REPAIR, static_cast<float>(id)};   // 10-004: enhancing, its pods repair it
 	if (work != c.work) { c.work = work; c.workSince = f; }
 	const int32_t delay = static_cast<int32_t>(std::floor(state.Of(c.def).retask * FPS + 0.5f));   // DESIGN: rounds as the Lua
 	const float cx = u->pos.x, cz = u->pos.z;
@@ -332,12 +339,74 @@ void Abilities::Assist(int32_t id, float reach) {
 	if (best != Doors::NO_UNIT) state.assisting[id] = best;
 }
 
+// 10-004 (SPC-008 v2): a station drone with no order of its own takes the nearest work in reach. A unit under
+// construction or damaged is repaired itself; a finished healthy unit's own work is taken up instead (its build
+// focus, else its front repair/reclaim); a unit already being reclaimed is left alone.
+void Abilities::StationDrones(int32_t id, float reach) {
+	const auto sit = state.stations.find(id);
+	if (sit == state.stations.end()) return;
+	AB::Station& s = sit->second;
+	const auto Front = [](const CUnit& x) { const CCommandQueue& q = Doors::Queue(x); return q.empty() ? nullptr : &q.front(); };
+	const std::vector<int32_t> list = s.drones;
+	for (const int32_t d : list) {
+		CUnit* x = Doors::Unit(d);
+		if (x == nullptr) { s.given.erase(d); continue; }
+		const auto g = s.given.find(d);
+		const Command* own = Front(*x);
+		if (own != nullptr && !(g != s.given.end() && own->GetID() == g->second.id && own->GetNumParams() > 0 && own->GetParam(0) == g->second.target)) {
+			s.given.erase(d);   // its own order stands
+			continue;
+		}
+		const std::vector<int32_t> around = Doors::InCylinder(x->pos.x, x->pos.z, reach + SLACK, x->team);
+		std::set<int32_t> reclaiming;
+		for (const int32_t t : around) {
+			if (t == d) continue;
+			const CUnit* y = Doors::Living(t);
+			if (y == nullptr || y->allyteam != x->allyteam) continue;
+			const Command* f = Front(*y);
+			if (f != nullptr && f->GetID() == CMD_RECLAIM && f->GetNumParams() == 1) reclaiming.insert(static_cast<int32_t>(f->GetParam(0)));
+		}
+		std::vector<AB::PodCandidate> candidates;
+		for (const int32_t t : around) {
+			const CUnit* y = Doors::Living(t);
+			if (t == d || y == nullptr || y->allyteam != x->allyteam || y->speed.w > WALKING || reclaiming.count(t) > 0) continue;
+			std::optional<AB::Work> work;
+			if (Building(y) || y->health < y->maxHealth) {
+				work = AB::Work{CMD_REPAIR, static_cast<float>(t)};
+			} else {
+				const int32_t focus = Doors::Building(*y);
+				const Command* f = Front(*y);
+				if (focus != Doors::NO_UNIT) work = AB::Work{CMD_REPAIR, static_cast<float>(focus)};
+				else if (f != nullptr && (f->GetID() == CMD_REPAIR || f->GetID() == CMD_RECLAIM) && f->GetNumParams() == 1) work = AB::Work{f->GetID(), f->GetParam(0)};
+			}
+			if (!work) continue;
+			const CUnit* target = Doors::Unit(static_cast<int32_t>(work->target));
+			if (target == nullptr) continue;
+			const float dx = target->pos.x - x->pos.x, dz = target->pos.z - x->pos.z;
+			candidates.push_back(AB::PodCandidate{true, dx * dx + dz * dz, *work});
+		}
+		const std::optional<AB::Work> picked = AB::NearestPodWork(candidates);
+		if (picked) {
+			if (g != s.given.end() && g->second == *picked) continue;   // already on it
+			s.given[d] = *picked;
+			Doors::Order(*x, picked->id, {picked->target});
+		} else if (g != s.given.end()) {
+			s.given.erase(g);
+			Doors::Order(*x, CMD_STOP, {});
+		}
+	}
+}
+
 void Abilities::AssistWork() {   // its build rate on top of the construction's other builders, paid as ECO-004
+	std::set<int32_t> tasked;
+	for (const auto& [sid, station] : state.stations)
+		for (const auto& [d, w] : station.given) tasked.insert(static_cast<int32_t>(w.target));
 	const std::map<int32_t, int32_t> list = state.assisting;
 	for (const auto& [id, t] : list) {
 		const CUnit* u = Doors::Unit(id);
 		const CUnit* x = Doors::Unit(t);
 		if (u == nullptr || !Building(x)) { state.assisting.erase(id); continue; }
+		if (tasked.count(t) > 0) continue;   // 10-004: a drone is already on it; no second helping from the station
 		const UnitDef& ud = *x->unitDef;
 		const auto p = state.assistPend.find(t);
 		const float pend = p != state.assistPend.end() ? p->second : 0.0f;
@@ -354,7 +423,10 @@ void Abilities::Frame(int32_t f) {
 		for (const int32_t id : list) {
 			const CUnit* u = Doors::Unit(id);
 			const std::optional<float> reach = u != nullptr ? state.Of(u->unitDef->id).reach : std::nullopt;
-			if (reach && state.assistOff.count(id) == 0 && !u->beingBuilt) Assist(id, *reach);
+			if (reach && state.assistOff.count(id) == 0 && !u->beingBuilt) {
+				Assist(id, *reach);
+				StationDrones(id, *reach);
+			}
 		}
 		Tend(f);
 	}

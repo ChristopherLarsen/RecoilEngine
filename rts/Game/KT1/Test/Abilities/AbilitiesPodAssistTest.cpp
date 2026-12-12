@@ -1,0 +1,45 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Abilities core cases (10-004): the work a station drone picks from its scan's candidates (SPC-008 v2).
+
+#include "Game/KT1/Core/Abilities/AbilitiesState.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Abilities;
+
+constexpr int32_t REPAIR = 40, RECLAIM = 90;   // DESIGN: the engine's CMD_REPAIR and CMD_RECLAIM
+
+PodCandidate At(bool eligible, float distSq, int32_t cmd, int32_t target) {
+	return PodCandidate{eligible, distSq, Work{cmd, static_cast<float>(target)}};
+}
+}
+
+KT1_CASE("POD-NEAR", "a healthy idle candidate is no work; a damaged one nearer than a site under construction takes the drone (10-004)") {
+	const std::vector<PodCandidate> scan = {
+		At(false, 1.0f, 0, 0),        // finished and idle: no focus, no work
+		At(true, 25.0f, REPAIR, 7),   // damaged: repaired itself
+		At(true, 100.0f, REPAIR, 9),  // under construction, farther
+	};
+	const std::optional<Work> work = NearestPodWork(scan);
+	KT1_CHECK(work && *work == (Work{REPAIR, 7}));
+}
+
+KT1_CASE("POD-FOCUS", "a healthy candidate's own work is taken up; a unit already being reclaimed is no candidate at all (10-004)") {
+	const std::vector<PodCandidate> scan = {
+		At(true, 4.0f, RECLAIM, 12),   // finished, its front order reclaims 12
+		At(false, 1.0f, 0, 0),         // 12 itself: already being reclaimed, nearest but never picked
+	};
+	const std::optional<Work> work = NearestPodWork(scan);
+	KT1_CHECK(work && *work == (Work{RECLAIM, 12}));
+}
+
+KT1_CASE("POD-MOVE", "moving, enemy and the drone itself are no candidates, even nearest; with none eligible there is no work (10-004)") {
+	const std::vector<PodCandidate> scan = {
+		At(false, 0.0f, 0, 0),   // the drone
+		At(false, 0.5f, 0, 0),   // an enemy
+		At(false, 1.0f, 0, 0),   // walking
+	};
+	KT1_CHECK(!NearestPodWork(scan));
+	const std::vector<PodCandidate> none;
+	KT1_CHECK(!NearestPodWork(none));
+}
