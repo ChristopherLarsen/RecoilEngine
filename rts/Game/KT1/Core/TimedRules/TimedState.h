@@ -2,8 +2,8 @@
 // KT1 TimedRules core: the per-unit state of every timed row, and the decisions of stun, weapon charge and crushing
 // (LUA-FREE H01, step S21). No engine include: the adapter (Rules/TimedRules) implements TimedWorld.
 //
-// REQ CMB-023 (stun), ECO-018 (charge), CMB-017 (crushing, footfall damage). After the move, once per step, in this order
-// (the gadgets'): RunCharges, RunCrush, RunFootfall, RunDue. StunExplosion runs inside the Explosion call-in, before the damage; ChargeFire
+// REQ CMB-023 (stun), ECO-018 (charge), CMB-017 (crushing, footfall damage, tread crushing). After the move, once per step, in this order
+// (the gadgets'): RunCharges, RunCrush, RunFootfall, RunTreadCrush, RunDue. StunExplosion runs inside the Explosion call-in, before the damage; ChargeFire
 // and ChargeWind run when a unit script asks. Units are visited in ascending id. A row's end waits on one DueWheel,
 // keyed by row * maxUnits + unit, so a step's ends come out row by row in unit order.
 // Columns (check, trace, replay): rule_state and rule_due = rules.
@@ -58,6 +58,9 @@ struct UnitTimed {
 	float footfallAmount = 0;               // REQ CMB-017 v2: damage of one footfall; 0: not a footfaller
 	float footfallRadiusElmos = 0;
 	float footfallStepElmos = 0;            // travel between footfalls
+	float treadAmount = 0;                  // REQ CMB-017 v3: damage of one tread pulse; 0: not a tread crusher
+	float treadRadiusElmos = 0;
+	int32_t treadPulseSteps = 0;            // steps between pulses (at least 1: BuildDefs)
 	WeaponStun deathStun;                   // port 13-101: the stun its death gives (a stun row with weapon 0); empty: none
 };
 
@@ -164,6 +167,8 @@ struct TimedState {
 	Column<float> footfallLastZ;
 	Column<float> footfallTravelled;        // travel since the last footfall, elmos
 	Column<int32_t> footfallSide;           // 0: unseeded; else the side of the foot now planting (+1/-1)
+	SortedIdList treadCrushers;
+	Column<int32_t> treadDueStep;           // the step of the next pulse (reseeded, not saved)
 	SortedIdList charging;                  // units with a used charge slot
 	DueWheel wheel;                         // key: rule * maxUnits + unit
 	std::vector<std::string> rowIds;        // row index to id
@@ -206,6 +211,7 @@ void ChargeGrant(TimedState& state, const TimedContext& context, int32_t unit, i
 void RunCharges(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
 void RunCrush(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
 void RunFootfall(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
+void RunTreadCrush(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
 void RunDue(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);   // once per step
 
 // any row

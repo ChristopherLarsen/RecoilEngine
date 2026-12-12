@@ -72,6 +72,7 @@ void Clear(TimedState& s) {
 	for (const int32_t id : ids) s.units.RemoveUnit(id);   // each removal blanks the columns' freed slot
 	s.crushers.Clear();
 	s.footfallers.Clear();
+	s.treadCrushers.Clear();
 	s.charging.Clear();
 	s.wheel.Init(WHEEL_BUCKETS, WHEEL_PER_BUCKET, s.maxIds);
 	s.stunLog.clear();
@@ -138,6 +139,7 @@ void Save(const TimedState& s, Registry::Writer& w) {
 	Put(w, s.crushers);
 	Put(w, s.charging);
 	Put(w, s.footfallers);
+	Put(w, s.treadCrushers);
 	w.I32(s.lookStep);
 	w.I32(s.lookCount);
 	PutCount(w, s.stunLog.size());
@@ -193,7 +195,7 @@ bool Load(TimedState& s, const TimedContext& cx, Registry::Reader& r) {
 				|| cx.defs.charges[c.weaponDef].cost <= 0)) return false;
 		}
 	}
-	if (!Get(r, s.crushers, s.maxIds) || !Get(r, s.charging, s.maxIds) || !Get(r, s.footfallers, s.maxIds)) return false;
+	if (!Get(r, s.crushers, s.maxIds) || !Get(r, s.charging, s.maxIds) || !Get(r, s.footfallers, s.maxIds) || !Get(r, s.treadCrushers, s.maxIds)) return false;
 	s.lookStep = r.I32();
 	s.lookCount = r.I32();
 	if (!GetCount(r, n, STUN_LOG_BYTES)) return false;

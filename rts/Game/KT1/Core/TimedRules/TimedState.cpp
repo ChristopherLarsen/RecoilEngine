@@ -137,8 +137,10 @@ void TimedState::Init(int32_t maxUnits, const TimedRulesConfig& config) {
 	units.Own(footfallLastZ);
 	units.Own(footfallTravelled);
 	units.Own(footfallSide);
+	units.Own(treadDueStep);
 	crushers.Init(maxIds);
 	footfallers.Init(maxIds);
+	treadCrushers.Init(maxIds);
 	charging.Init(maxIds);
 	wheel.Init(WHEEL_BUCKETS, WHEEL_PER_BUCKET, maxIds);
 	rowIds.clear();
@@ -161,6 +163,8 @@ void TimedUnitCreated(TimedState& state, const TimedContext& cx, int32_t unit, i
 		state.crushers.Insert(unit);                                  // cmb_crush UnitCreated
 	if (unitDef >= 0 && unitDef < static_cast<int32_t>(cx.defs.units.size()) && cx.defs.units[unitDef].footfallAmount > 0)
 		state.footfallers.Insert(unit);
+	if (unitDef >= 0 && unitDef < static_cast<int32_t>(cx.defs.units.size()) && cx.defs.units[unitDef].treadAmount > 0)
+		state.treadCrushers.Insert(unit);
 }
 
 void TimedUnitDestroyed(TimedState& state, int32_t unit) {
@@ -168,6 +172,7 @@ void TimedUnitDestroyed(TimedState& state, int32_t unit) {
 	// The unit's wheel entries stay and are skipped when they come out (the unit is gone).
 	state.crushers.Erase(unit);
 	state.footfallers.Erase(unit);
+	state.treadCrushers.Erase(unit);
 	state.charging.Erase(unit);
 	if (state.units.index.Has(unit)) state.units.RemoveUnit(unit);
 }
@@ -425,6 +430,59 @@ void RunFootfall(TimedState& state, const TimedContext& cx, int32_t, TimedWorld&
 			float b[3];
 			if (!world.Position(victim, b) || Dist2(b, foot) > r2) continue;   // the victim's base Position against the foot (the original DamageArea's GetPosition, as RunCrush), the edge inside, no falloff; MidPosition is the unit's centre, a radius above its base, and the 8.4-elmo footfall sphere would miss a ground victim under the foot on that alone
 			const float damage = ud.footfallAmount * world.ArmourMult(world.UnitDef(victim), "ExperimentalFootfall");
+			if (damage > 0) world.DamageUnit(victim, damage, u);
+		}
+	}
+}
+
+// ---- tread crushing (REQ CMB-017 v3) ----
+
+void RunTreadCrush(TimedState& state, const TimedContext& cx, int32_t step, TimedWorld& world) {
+	const TimedParams& p = cx.params;
+	std::vector<int32_t> ids(state.treadCrushers.begin(), state.treadCrushers.end());   // a tread crusher destroyed meanwhile is skipped
+	std::vector<int32_t> list;
+	for (int32_t u : ids) {
+		if (!state.treadCrushers.Contains(u) || !world.ValidUnit(u) || world.DeadUnit(u)) continue;
+		const int32_t def = world.UnitDef(u);
+		if (def < 0 || def >= static_cast<int32_t>(cx.defs.units.size())) continue;
+		const UnitTimed& ud = cx.defs.units[def];
+		if (!(ud.treadAmount > 0) || !(ud.treadRadiusElmos > 0) || ud.treadPulseSteps <= 0) continue;
+		const DenseIndex::Slot s = state.units.index.SlotOf(u);
+		if (s == DenseIndex::NONE) continue;
+		float pos[3];
+		if (!world.Position(u, pos)) continue;
+		float v[3];
+		const bool moving = world.Velocity(u, v) && (v[0] * v[0] + v[2] * v[2]) > p.crushMoveThreshold;
+		if (!moving) {                                   // stationary: the thread is suspended; the due resets, so movement resumes firing at once
+			state.treadDueStep[s] = step;
+			continue;
+		}
+		if (step < state.treadDueStep[s]) continue;
+		state.treadDueStep[s] = step + ud.treadPulseSteps;
+		if (!world.DamageActive()) continue;   // as RunFootfall: the pulse stands down with Damage (its armour table would answer the neutral 1.0 and break the Experimental immunity)
+		const float len = std::sqrt(v[0] * v[0] + v[2] * v[2]);   // moving: len > 0
+		const float hx = v[0] / len, hz = v[2] / len;             // heading
+		const float off = 0.8f * world.Radius(u);                 // DESIGN: the four corners, heading and perpendicular alike
+		const float points[4][3] = {
+			{pos[0] + hx * off - hz * off, pos[1], pos[2] + hz * off + hx * off},
+			{pos[0] + hx * off + hz * off, pos[1], pos[2] + hz * off - hx * off},
+			{pos[0] - hx * off - hz * off, pos[1], pos[2] - hz * off + hx * off},
+			{pos[0] - hx * off + hz * off, pos[1], pos[2] - hz * off - hx * off}};
+		const int32_t team = world.UnitTeam(u);
+		list.clear();
+		world.UnitsInCylinder(pos[0], pos[2], ud.treadRadiusElmos + off * std::sqrt(2.0f), list);   // one query at the centre: every corner point lies within it
+		std::sort(list.begin(), list.end());
+		const float r2 = ud.treadRadiusElmos * ud.treadRadiusElmos;
+		for (int32_t victim : list) {
+			if (victim == u || world.DeadUnit(victim) || world.InAirLayer(victim)) continue;
+			if (!Enemy(team, victim, world)) continue;   // friendly damage off: allies (and itself) spared, neutral counts as an enemy
+			float b[3];
+			if (!world.Position(victim, b)) continue;
+			bool inside = false;
+			for (const float (&pt)[3] : points)   // at most one hit per victim per pulse, however many points cover it
+				if (Dist2(b, pt) <= r2) { inside = true; break; }   // the victim's base Position (as RunFootfall), the edge inside, no falloff
+			if (!inside) continue;
+			const float damage = ud.treadAmount * world.ArmourMult(world.UnitDef(victim), "ExperimentalFootfall");
 			if (damage > 0) world.DamageUnit(victim, damage, u);
 		}
 	}
