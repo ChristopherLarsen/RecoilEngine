@@ -17,17 +17,25 @@ struct Point {
 	float x = 0, z = 0;
 	void Describe(Data::Schema& s) { s.Field("x", x); s.Field("z", z); }
 };
-// A disc of ground with its own terrain type. speed multiplies ground and hover speed; 0 blocks them.
+// A disc of ground with its own terrain type. speed multiplies ground and hover speed; 0 blocks them. blocking
+// refuses move, patrol, fight and attack orders onto it; height_offset is added to the ground for the rules that
+// place things on it; health_per_second is a fraction of max health per second (negative hurts).
 struct Zone {
 	std::string type;
 	float x = 0, z = 0, radius = 0;
 	float speed = 1;
+	bool blocking = false;
+	float height_offset = 0;
+	float health_per_second = 0;
 	void Describe(Data::Schema& s) {
 		s.Field("type", type);
 		s.Field("x", x);
 		s.Field("z", z);
 		s.Field("radius", radius);
 		s.Field("speed", speed);
+		s.Field("blocking", blocking);
+		s.Field("height_offset", height_offset);
+		s.Field("health_per_second", health_per_second);
 	}
 };
 struct Weather {

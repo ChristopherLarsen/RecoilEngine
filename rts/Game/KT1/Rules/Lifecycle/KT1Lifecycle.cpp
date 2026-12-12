@@ -10,7 +10,8 @@
 // Rule:       02-069 a finished weapon structure turns toward the highest-value enemy it knows of in reach, else the map
 //             centre; long artillery faces the centre in quarter turns; an oblong one only turns half round.
 //             02-070 builders repairing a finished structure when it dies are told to build it again on the same spot.
-//             02-098 a ground unit on a listed terrain type gains or loses health.
+//             02-098 a ground unit on a listed terrain type gains or loses health; 05-036 reads the terrain type's
+//             Core row first (a fraction of max health), with the name list as the fallback.
 //             02-120 a listed structure on land leans with the slope it stands on.
 //             02-099 a unit counts its kills (rules param kills).
 //             02-116 a listed unit cannot be selected or ordered for some seconds after it is finished.
@@ -22,6 +23,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Phases.h"
@@ -42,6 +44,7 @@
 
 #include <algorithm>
 #include <map>
+#include <span>
 #include <vector>
 
 namespace KT1 {
@@ -160,7 +163,7 @@ private:
 			Lock(c, *u);
 		});
 		Release(c);
-		if (!config.terrain_health.empty() && terrainEvery > 0 && c.frame % terrainEvery == 0) Terrain(c);
+		if (terrainEvery > 0 && c.frame % terrainEvery == 0) Terrain(c);
 	}
 
 	void Face(const SimContext& c, CUnit& u) {
@@ -249,13 +252,19 @@ private:
 
 	void Terrain(const SimContext& c) {
 		const uint8_t* types = readMap->GetTypeMapSynced();
+		const std::span<const uint8_t> grid(types, static_cast<size_t>(mapDims.hmapx) * static_cast<size_t>(mapDims.hmapy));
+		const Core::TerrainTypes::Table& table = Core::TerrainTypes::SharedTable();
 		for (CUnit* u : unitHandler.GetActiveUnits()) {
 			if (u->isDead || u->beingBuilt || !u->IsOnGround()) continue;
-			const int x = std::clamp(static_cast<int>(u->pos.x) / TYPE_CELL, 0, mapDims.hmapx - 1);
-			const int z = std::clamp(static_cast<int>(u->pos.z) / TYPE_CELL, 0, mapDims.hmapy - 1);
-			const float perSecond = LC::ValueOf(mapInfo->terrainTypes[types[z * mapDims.hmapx + x]].name, config.terrain_health);
-			if (perSecond == 0.0f) continue;
-			const float amount = perSecond * config.terrain_period_s;
+			const int x = static_cast<int>(u->pos.x) / TYPE_CELL;
+			const int z = static_cast<int>(u->pos.z) / TYPE_CELL;
+			const uint8_t code = Core::TerrainTypes::TypeAt(grid, mapDims.hmapx, mapDims.hmapy, x, z);
+			float amount = Core::TerrainTypes::HealthDelta(Core::TerrainTypes::RowAt(table, code), u->maxHealth,
+				config.terrain_period_s);
+			if (amount == 0.0f) {   // the Core row says nothing: the name list is the fallback (health per second)
+				amount = LC::ValueOf(mapInfo->terrainTypes[code].name, config.terrain_health) * config.terrain_period_s;
+			}
+			if (amount == 0.0f) continue;
 			c.Write([u, amount]() {
 				if (amount > 0.0f) u->health = std::min(u->maxHealth, u->health + amount);   // KT1 lint: allow direct-write inside c.Write
 				else u->DoDamage(DamageArray(-amount), ZeroVector, nullptr, -CSolidObject::DAMAGE_EXTSOURCE_WATER, -1);   // KT1 lint: allow direct-write inside c.Write

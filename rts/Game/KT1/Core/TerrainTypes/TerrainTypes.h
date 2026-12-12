@@ -1,0 +1,128 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: the terrain type table. Engine-free.
+//
+// The original's table (TerrainTypes.lua, loaded by STIMap) has 59 named types keyed by a unique TypeCode in 256
+// slots; a cell's type byte picks its row, code 1 (Default) is the fallback everywhere off the grid, and a blocking
+// row admits no entry. Only the tuning our rules read lives here: whether the type blocks, the height offset Lua
+// adds to the ground (wreck placement, the seabed-sink floor), and a health rate as a fraction of max health per
+// second. Our numbers stay near the shipped ones, never equal (the example lava: offset -0.16, health -0.021/s,
+// blocking); the codes, the 256 slots and the Default fallback stay exact. Slippery and Bumpiness are table-only in
+// the original (no reader) and stay inert here.
+//
+// Coordinates here are type-map cells (the type map is at half resolution, SQUARE_SIZE * 2 world units a cell); an
+// adapter truncates world x, z to a cell before it calls (or passes the cell size to OrderAllowed, which does).
+// The one table of a game is SharedTable(): MapTerrain fills it from the map's zones on load, outside its Write gate
+// (it is rebuilt, not saved), and the other rules read it — in check mode the engine writes are skipped but this
+// shadow table is not, so check-mode readers see the zone rows too.
+
+#ifndef KT1_CORE_TERRAIN_TYPES_H
+#define KT1_CORE_TERRAIN_TYPES_H
+
+#include <array>
+#include <cstdint>
+#include <span>
+#include <string>
+
+namespace KT1::Core::TerrainTypes {
+
+constexpr int SLOT_COUNT = 256;              // DESIGN: one slot per uint8 type code
+constexpr uint8_t DEFAULT_CODE = 1;          // DESIGN: Default, the fallback off the grid
+
+struct Row {
+	std::string name;
+	uint8_t code = DEFAULT_CODE;
+	bool blocking = false;
+	float heightOffset = 0;                    // DESIGN: added to the ground height (the original's HeightOffset)
+	float healthPerSecond = 0;                 // DESIGN: fraction of max health per second (negative hurts)
+};
+
+using Table = std::array<Row, SLOT_COUNT>;
+
+inline Table DefaultTable() {
+	Table table;
+	for (int i = 0; i < SLOT_COUNT; ++i) table[static_cast<size_t>(i)].code = static_cast<uint8_t>(i);
+	table[DEFAULT_CODE].name = "Default";
+	return table;
+}
+
+// the running game's table, filled by MapTerrain from the map's zones (outside its Write gate)
+inline Table& SharedTable() {
+	static Table table = DefaultTable();
+	return table;
+}
+
+inline void ResetSharedTable() { SharedTable() = DefaultTable(); }
+
+inline const Row& RowAt(const Table& table, uint8_t code) { return table[code]; }
+inline Row& RowAt(Table& table, uint8_t code) { return table[code]; }
+
+// the type code of a cell; DEFAULT_CODE off the grid (x, z are cells, the grid is w by h)
+inline uint8_t TypeAt(std::span<const uint8_t> grid, int w, int h, int x, int z) {
+	if (x < 0 || z < 0 || x >= w || z >= h) return DEFAULT_CODE;
+	const size_t index = static_cast<size_t>(z) * static_cast<size_t>(w) + static_cast<size_t>(x);
+	return index < grid.size() ? grid[index] : DEFAULT_CODE;
+}
+
+// KT1 hot
+inline bool IsBlocking(const Row& row) { return row.blocking; }
+
+// IsBlocking(row) of the cell's row; off the grid is Default, which does not block (the playable rectangle is the
+// map-edge gate, in MapTerrain)
+// KT1 hot
+inline bool IsBlockingAt(const Table& table, std::span<const uint8_t> grid, int w, int h, int x, int z) {
+	return IsBlocking(RowAt(table, TypeAt(grid, w, h, x, z)));
+}
+
+// KT1 hot
+inline float OffsetAt(const Row& row) { return row.heightOffset; }
+
+inline float OffsetAt(const Table& table, uint8_t code) { return RowAt(table, code).heightOffset; }
+
+// the cell's height offset; 0 off the grid (Default's row has none)
+// KT1 hot
+inline float OffsetAt(const Table& table, std::span<const uint8_t> grid, int w, int h, int x, int z) {
+	return RowAt(table, TypeAt(grid, w, h, x, z)).heightOffset;
+}
+
+// the health change over one terrain period: healthPerSecond * maxHealth * periodSeconds (negative hurts, so a
+// unit whose health reaches 0 dies)
+// KT1 hot
+inline float HealthDelta(const Row& row, float maxHealth, float periodSeconds) {
+	return row.healthPerSecond * maxHealth * periodSeconds;
+}
+
+// The order gate (MapTerrain's AllowCommand check, 05-036): the pure decision, tested engine-free in
+// Test/TerrainTypes. Command ids are the engine's (Sim/Units/CommandAI/Command.h: ids below 0 are build options);
+// MapTerrain static_asserts these values against the engine's, so they cannot drift silently.
+constexpr int CMD_MOVE = 10;                 // DESIGN: engine fact
+constexpr int CMD_PATROL = 15;               // DESIGN: engine fact
+constexpr int CMD_FIGHT = 16;                // DESIGN: engine fact
+constexpr int CMD_ATTACK = 20;               // DESIGN: engine fact
+
+struct PlayableRect {
+	bool bounded = false;                    // false: the whole map
+	float x0 = 0, z0 = 0, x1 = 0, z1 = 0;      // world x, z, used only when bounded
+};
+
+// Whether an order with the given id and parameters, aimed at world (x, z), passes the gate: build orders (id < 0)
+// and the ground orders (move, patrol, fight, attack) must lie in the playable rectangle when there is one; a ground
+// order with a position (3+ params: x, y, z) onto a blocking terrain type is refused. Other commands, and orders
+// without a position (a unit target, a factory's build), always pass. cellSize is the type map's cell in world
+// units (SQUARE_SIZE * 2); world coordinates truncate to a cell, as GetTerrainTypeOffset does.
+// KT1 hot
+inline bool OrderAllowed(const Table& table, std::span<const uint8_t> grid, int w, int h, int cellSize, int commandId,
+	int numParams, float x, float z, const PlayableRect& playable) {
+	const bool ground = commandId == CMD_MOVE || commandId == CMD_PATROL || commandId == CMD_FIGHT || commandId == CMD_ATTACK;
+	if (commandId >= 0 && !ground) return true;
+	if (!playable.bounded && !ground) return true;
+	if (numParams < 3) return true;   // DESIGN: no position
+	if (playable.bounded && !(x >= playable.x0 && x <= playable.x1 && z >= playable.z0 && z <= playable.z1)) return false;
+	if (!ground) return true;         // a build order inside the rectangle: blocking terrain is not its gate
+	const int cellX = cellSize > 0 ? static_cast<int>(x) / cellSize : 0;
+	const int cellZ = cellSize > 0 ? static_cast<int>(z) / cellSize : 0;
+	return !IsBlockingAt(table, grid, w, h, cellX, cellZ);
+}
+
+} // namespace KT1::Core::TerrainTypes
+
+#endif

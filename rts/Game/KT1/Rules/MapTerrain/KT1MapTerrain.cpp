@@ -3,9 +3,10 @@
 //
 // Switch:     mod option kt1_mapterrain = 1 (default) / 0 / check
 // Config:     data/kt1/map_terrain.json (Rules/Common/MapOverlay.h), one row per map
-// Allow:      AllowCommand: a player's build, move, patrol, fight or attack order outside the playable rectangle
+// Allow:      AllowCommand: a player's build, move, patrol, fight or attack order outside the playable rectangle;
+//             a move, patrol, fight or attack order onto a blocking terrain type (05-036)
 // State:      the playable rectangle (saved; it can change in play)
-// Lua:        Spring.KT1.MapTerrain.SetPlayable(x0, z0, x1, z1) (synced), GetPlayable()
+// Lua:        Spring.KT1.MapTerrain.SetPlayable(x0, z0, x1, z1) (synced), GetPlayable(), GetTerrainOffset(x, z)
 // Rule:       05-014/05-027 orders stay inside the playable rectangle, which a script may change; it is published as
 //             game params playX0, playZ0, playX1, playZ1 (the camera reads them).
 //             05-031/05-035/05-036 zones paint their own terrain type, with a speed factor (0 blocks) and a name that
@@ -14,6 +15,7 @@
 // Doc:        game-build docs/decisions/PORT05-2026-12-11.md
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/KT1Register.h"
@@ -29,6 +31,7 @@
 #include "Sim/Units/CommandAI/Command.h"
 
 #include <algorithm>
+#include <span>
 
 namespace KT1 {
 namespace {
@@ -41,12 +44,17 @@ constexpr int FIRST_TYPE = 200;               // DESIGN: maps use the low indice
 constexpr int TYPE_CELL = SQUARE_SIZE * 2;    // DESIGN: the type map is at half resolution
 constexpr float MIDDLE = 0.5f;                // DESIGN: the centre of a cell
 constexpr int RECT = 4;                       // DESIGN: x0, z0, x1, z1
+static_assert(Core::TerrainTypes::CMD_MOVE == CMD_MOVE);       // the Core gate's ids are the engine's
+static_assert(Core::TerrainTypes::CMD_PATROL == CMD_PATROL);
+static_assert(Core::TerrainTypes::CMD_FIGHT == CMD_FIGHT);
+static_assert(Core::TerrainTypes::CMD_ATTACK == CMD_ATTACK);
 
 class MapTerrain : public Rule {
 public:
 	MapTerrain() : Rule({NAME, 1, true, "", true, true, false, Core::Registry::Persist::Saved}) {}
 
 	void Start() override {
+		FillCoreTable();   // outside the Write gate (see FillCoreTable)
 		const MapOverlay::Row& row = MapOverlay::Current();
 		std::copy(row.playable, row.playable + RECT, play);
 		painted = false;
@@ -54,6 +62,7 @@ public:
 		Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) {
 			if (!painted) {
 				painted = true;
+				FillCoreTable();   // before the Write: in check mode Write is skipped, this fill is not
 				c.Write([this]() { Paint(); });
 			}
 			if (!published) {
@@ -73,6 +82,7 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		if (version != SAVE_VERSION) return false;
 		for (float& v : play) v = in.F32();
+		FillCoreTable();   // rebuilt on load, as the painted type map is (neither is saved)
 		painted = false;   // the type table is not in a saved game
 		published = false;
 		return in.Ok();
@@ -81,18 +91,37 @@ public:
 	void PushLua(lua_State* L) override {
 		LuaPushRawNamedCFunc(L, "SetPlayable", LSetPlayable);
 		LuaPushRawNamedCFunc(L, "GetPlayable", LGetPlayable);
+		LuaPushRawNamedCFunc(L, "GetTerrainOffset", LGetTerrainOffset);
 	}
 
 private:
 	bool Bounded() const { return play[2] > play[0] && play[3] > play[1]; }
 
+	// the gate decision itself is Core::TerrainTypes::OrderAllowed (tested engine-free); this only hands it the
+	// command's id and position (params are x, y, z, read only when there are 3) and the playable rectangle
 	bool Allowed(const Command& c) const {
-		if (!Bounded()) return true;
-		const int id = c.GetID();
-		if (id >= 0 && id != CMD_MOVE && id != CMD_PATROL && id != CMD_FIGHT && id != CMD_ATTACK) return true;
-		if (c.GetNumParams() < 3) return true;   // DESIGN: no position (a unit target, or a factory's build)
-		const float x = c.GetParam(0), z = c.GetParam(2);   // DESIGN: params are x, y, z
-		return x >= play[0] && x <= play[2] && z >= play[1] && z <= play[3];
+		const int numParams = c.GetNumParams();
+		float x = 0, z = 0;
+		if (numParams >= 3) {
+			x = c.GetParam(0);
+			z = c.GetParam(2);
+		}
+		const Core::TerrainTypes::PlayableRect playable{Bounded(), play[0], play[1], play[2], play[3]};
+		return Core::TerrainTypes::OrderAllowed(Core::TerrainTypes::SharedTable(), TypeGrid(), mapDims.hmapx,
+			mapDims.hmapy, TYPE_CELL, c.GetID(), numParams, x, z, playable);
+	}
+
+	// the synced type map as a span, empty before a map is read
+	std::span<const uint8_t> TypeGrid() const {
+		if (readMap == nullptr) return {};
+		const uint8_t* types = readMap->GetTypeMapSynced();
+		if (types == nullptr) return {};
+		return {types, static_cast<size_t>(mapDims.hmapx) * static_cast<size_t>(mapDims.hmapy)};
+	}
+
+	float TerrainOffsetAt(float x, float z) const {
+		return Core::TerrainTypes::OffsetAt(Core::TerrainTypes::SharedTable(), TypeGrid(), mapDims.hmapx, mapDims.hmapy,
+			static_cast<int>(x) / TYPE_CELL, static_cast<int>(z) / TYPE_CELL);
 	}
 
 	void Publish() const {
@@ -104,6 +133,25 @@ private:
 		Doors::GameParam("playZ1", Bounded() ? play[3] : h);
 	}
 
+	// The Core terrain type table: reset, then one row per zone at the index Paint gives it (FIRST_TYPE, in file
+	// order). Called unconditionally from Start, Load and the FrameStart callback before the Write — never from
+	// inside c.Write: in check mode Write is skipped (SimContext.h), but this shadow state is what the check-mode
+	// readers (this rule's own compared AllowCommand, Lifecycle's terrain health, Wrecks' ground, GetTerrainOffset)
+	// depend on, so it must be modelled outside the Write gate. Only the engine writes stay in Paint's Write.
+	static void FillCoreTable() {
+		Core::TerrainTypes::ResetSharedTable();
+		const MapOverlay::Row& row = MapOverlay::Current();
+		int index = FIRST_TYPE;
+		for (const MapOverlay::Zone& zone : row.zones) {
+			if (index >= CMapInfo::NUM_TERRAIN_TYPES) break;
+			Core::TerrainTypes::SharedTable()[index] = {zone.type, static_cast<uint8_t>(index), zone.blocking,
+				zone.height_offset, zone.health_per_second};
+			++index;
+		}
+	}
+
+	// engine writes only (the type map cells, the painted terrain types and their speed mod): runs inside c.Write,
+	// so in check mode none of it happens — the Core table above is filled regardless
 	static void Paint() {
 		const MapOverlay::Row& row = MapOverlay::Current();
 		uint8_t* types = readMap->GetTypeMapSynced();
@@ -147,6 +195,12 @@ private:
 		if (self == nullptr || !self->Bounded()) return 0;
 		for (float v : self->play) lua_pushnumber(L, v);
 		return RECT;
+	}
+	static int LGetTerrainOffset(lua_State* L) {
+		const MapTerrain* self = Self(L);
+		const float x = luaL_checkfloat(L, 1), z = luaL_checkfloat(L, 2);   // DESIGN: world x, z, truncated to a cell
+		lua_pushnumber(L, self != nullptr ? self->TerrainOffsetAt(x, z) : 0.0f);
+		return 1;
 	}
 
 	float play[RECT] = {0, 0, 0, 0};
