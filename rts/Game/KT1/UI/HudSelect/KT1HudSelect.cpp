@@ -9,6 +9,7 @@
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
@@ -22,7 +23,7 @@ namespace U = HudUnits;
 using S::Units;
 
 constexpr char NAME[] = "HudSelect";
-constexpr float DRAG = 6.0f;              // DESIGN: UI-SPEC 11.2, pixels at scale 1
+constexpr float DRAG = 6.0f;              // DESIGN: UI-SPEC 11.2, pixels at scale 1 (the default of the three tolerance options)
 constexpr float DOUBLE_TAP = 0.35f;       // DESIGN: UI-SPEC 11.2
 constexpr float DOUBLE_CLICK = 0.35f;     // PLACEHOLDER (SEL-004 R5)
 constexpr float LOOK = 0.4f;              // REQ UI-GAP-016 v1: T
@@ -341,6 +342,12 @@ private:
 		if (!M::Selection().empty() && !inspected.empty() && !(shiftInspect && HudKit::Now() - *shiftInspect < SETTLE)) Inspect({});
 	}
 
+	// leaf 17-193: the click tolerance (pixels at scale 1) of regular play, of reclaim command mode and of a replay (options
+	// "clicktol", "clicktol_reclaim", "clicktol_replay")
+	float Tolerance() const {
+		const char* key = M::Replay() ? "clicktol_replay" : U::ActiveId().value_or(0) == Input::RECLAIM ? "clicktol_reclaim" : "clicktol";
+		return std::clamp(ProfileNumber(key, DRAG), 1.0f, 30.0f);   // DESIGN: the option's range
+	}
 	void Pointer(bool noBand) {
 		const auto m = U::Mouse();
 		if (m.left && !down) {
@@ -356,7 +363,7 @@ private:
 		const auto p = std::exchange(press, std::nullopt);
 		if (!p) return;
 		const bool armed = U::ActiveId().value_or(0) != 0;
-		if (std::max(std::abs(m.x - p->x), std::abs(m.y - p->y)) > DRAG * Scale()) {
+		if (std::max(std::abs(m.x - p->x), std::abs(m.y - p->y)) > Tolerance() * Scale()) {
 			box = Boxed{HudKit::Now(), p->shift};
 			const auto band = Boxable(U::InRectangle(L, p->x, p->y, m.x, m.y));
 			bandApplied = true;

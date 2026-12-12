@@ -34,10 +34,19 @@ protected:
 			{"action", "split_layer", "split", {"=layer"}},
 			{"action", "split_two", "split", {"=two"}},
 			{"action", "split_four", "split", {"=four"}},
+			{"action", "split_mouse", "split", {"=mouse"}},                  // leaf 17-197
+			{"action", "split_groups_3", "split", {"=groups", "=3"}},
+			{"action", "split_groups_5", "split", {"=groups", "=5"}},
+			{"action", "split_groups_6", "split", {"=groups", "=6"}},
+			{"action", "split_groups_8", "split", {"=groups", "=8"}},
 			{"action", "selall_role", "all", {"=role"}},
 			{"action", "selall_tier", "all", {"=tier"}},
 			{"action", "selall_engineers", "all", {"=engineers"}},
 			{"action", "selall_type", "all", {"=type"}},
+			{"action", "selzoom_role", "all", {"=role", "nil", "=zoom"}},   // leaf 17-186: the category, then the camera to the result
+			{"action", "selzoom_tier", "all", {"=tier", "nil", "=zoom"}},
+			{"action", "selzoom_engineers", "all", {"=engineers", "nil", "=zoom"}},
+			{"action", "selzoom_type", "all", {"=type", "nil", "=zoom"}},
 			{"action", "cmdselect", "commander"},
 			{"callin", "CommandNotify", "order", {"~3"}},
 			{"lua", "commandunit", ""},
@@ -66,7 +75,7 @@ protected:
 		if (name == "selection") splitter.Selected(M::Selection());
 		else if (name == "split") return Split(ArgString(0));
 		else if (name == "parts") return Parts();
-		else if (name == "all") return All(ArgString(0), ArgNil(1) ? U::Keys().shift : ArgBool(1));
+		else if (name == "all") return All(ArgString(0), ArgNil(1) ? U::Keys().shift : ArgBool(1), ArgBool(2));
 		else if (name == "pick") return PickKey(ArgString(0), ArgString(1) == "view");
 		else if (name == "nextextractor") return NextExtractorKey();
 		else if (name == "commander") {
@@ -123,7 +132,23 @@ private:
 		const auto mode = ModeOf(name);
 		const auto selection = Seen(M::Selection());
 		if (!mode || selection.empty()) return 0;
-		const auto part = splitter.Press(*mode, selection);
+		I::Arg arg;
+		if (*mode == I::Mode::Groups) arg.n = std::clamp(std::atoi(ArgString(1).c_str()), 2, 16);   // DESIGN: the largest N
+		else if (*mode == I::Mode::Mouse) {   // the pointer's side of the group's centre
+			float cx = 0.0f, cz = 0.0f;
+			for (const auto& m: selection) {
+				cx += m.x;
+				cz += m.z;
+			}
+			cx /= static_cast<float>(selection.size());
+			cz /= static_cast<float>(selection.size());
+			const auto pointer = Input::Mouse();
+			if (const auto hit = Input::TraceAt(pointer.x, pointer.y); hit.kind != Input::Hit::None) {
+				arg.dx = hit.at.x - cx;
+				arg.dz = hit.at.z - cz;
+			}
+		}
+		const auto part = splitter.Press(*mode, selection, arg);
 		if (!part) {
 			Call("WG.sound.UI", {std::string("denied")});
 			return 0;
@@ -152,7 +177,7 @@ private:
 		for (const char* slot: SLOTS) if (U::Rule(ref, slot).value_or(0.0f) != U::Rule(unit, slot).value_or(0.0f)) return false;
 		return true;
 	}
-	int All(const std::string& name, bool append) {
+	int All(const std::string& name, bool append, bool zoom = false) {
 		const auto category = CategoryOf(name);
 		if (!category) return 0;
 		const auto pointer = Input::Mouse();
@@ -165,6 +190,11 @@ private:
 		if (*category != I::Category::Engineers && !kind) return PushUnits(out);
 		for (const int u: U::OfTeam(M::MyTeam())) if (const auto k = KindOf(u); k && I::Matches(*category, kind ? &*kind : nullptr, *k) && (*category != I::Category::Type || SameInstalled(ref, u))) out.push_back(u);
 		U::Select(L, out, append);
+		if (zoom && !out.empty()) {            // leaf 17-186: HudSelect's camera move (option "grouptap") to the selection
+			std::vector<HudKit::Value> args;
+			for (const int u: out) args.emplace_back(static_cast<float>(u));
+			Call("WG.hudSelect.JumpTo", args);
+		}
 		return PushUnits(out);
 	}
 

@@ -150,6 +150,8 @@ int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd) {
 	const AB::Upgrade* up = state.Find(s, which);
 	if (up != nullptr && up->requires_ != 0)   // UI-SPEC 5.9.6: its prerequisite is queued ahead of it
 		for (const Command& c : Doors::Queue(*u)) if (c.GetID() == INSTALL + up->requires_) return 0;
+	if (up != nullptr)   // leaf 17-225: a removal of that slot queued ahead empties it before this install runs
+		for (const Command& c : Doors::Queue(*u)) if (c.GetID() == REMOVE + up->slot + 1) return 0;
 	LOG("[M1] upgrade %s refused for unit %d (slot %s holds %s)", Text(state, which), id, up != nullptr ? SLOT_NAMES[up->slot] : "none",
 		up != nullptr && s.slots[static_cast<size_t>(up->slot)] != 0 ? Text(state, s.slots[static_cast<size_t>(up->slot)]) : "nil");
 	LOG("[M1J] {\"tag\":\"upgrade_refused\",\"unit\":%d,\"frame\":%d,\"name\":\"%s\"}", id, gs->GetLuaSimFrame(), Text(state, which));

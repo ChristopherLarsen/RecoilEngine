@@ -7,6 +7,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Input/Ringing.h"
 #include "Game/KT1/Core/Input/Split.h"
+#include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
@@ -120,6 +121,7 @@ protected:
 		if (name == "order") {             // an engine stop goes through the same rule
 			const bool stop = !ArgNil(0) && static_cast<int>(ArgNumber(0)) == Input::STOP;
 			if (stop) Stop(M::Selection());
+			if (!stop) AutoRing();
 			return Answer(stop || Ferry());
 		}
 		if (name == "at") return PushAt();
@@ -321,7 +323,26 @@ private:
 	void RingRound(const char* kind, I::Ring shape) {   // wording PLACEHOLDER
 		const auto m = Input::Mouse();
 		const auto t = Input::TraceAt(m.x, m.y);
-		const auto base = t.kind == Input::Hit::Unit && Input::Allied(t.id) ? Input::StructureBase(t.id) : std::nullopt;
+		RingUnit(t.kind == Input::Hit::Unit && Input::Allied(t.id) ? std::optional<int>(t.id) : std::nullopt, kind, shape);
+	}
+	// port 17-036, off as in the original: an assist order on my extractor, radar or artillery rings it (storages round an
+	// extractor, power round the others)
+	void AutoRing() {
+		constexpr int ALL = 3;             // DESIGN: the order, one target, the options
+		if (!ProfileIs("autoring", true) || Args() != ALL || static_cast<int>(ArgNumber(0)) != Input::GUARD) return;
+		const int target = static_cast<int>(ArgNumber(1));
+		if (target < 0 || target >= Input::MaxUnits() || !U::Valid(target) || !Input::Allied(target)) return;
+		const int def = U::Seen(target).def;
+		const auto grows = Input::GrowsAs(def);
+		bool artillery = false;
+		const auto* d = U::Find(def);
+		if (grows == Input::Grows::No && d != nullptr && d->Param("armour_class") == "structure")
+			for (const auto& w: Input::RangesOf(def)) artillery = artillery || (w.role == "indirect" && !w.interceptor);
+		if (grows == Input::Grows::Extractor) RingUnit(target, "MSTOR", I::Ring::Sides);
+		else if (grows == Input::Grows::Radar || artillery) RingUnit(target, "PGEN", I::Ring::Perimeter);
+	}
+	void RingUnit(std::optional<int> target, const char* kind, I::Ring shape) {
+		const auto base = target ? Input::StructureBase(*target) : std::nullopt;
 		if (!base) return Echo("[HUD] Ring: point at one of your structures");
 		const bool shift = U::Keys().shift;
 		std::optional<int> lead;

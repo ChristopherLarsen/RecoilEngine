@@ -141,6 +141,7 @@ protected:
 			{"callin", "DrawScreen", "label"},
 			{"callin", "CommandNotify", "order", {"~3"}},
 			{"action", "formation_shape", "shape"},
+			{"action", "move_hard", "hard"},
 			{"api", "hudFormation.AltFight", "altfight"},
 			{"api", "hudFormation.AtPoint", "atpoint"},
 			{"api", "hudFormation.CycleShape", "shape"},
@@ -193,6 +194,7 @@ protected:
 		else if (name == "draw") Draw(ArgString(0));
 		else if (name == "label") Label();
 		else if (name == "shape") CycleShape();
+		else if (name == "hard") ToggleHard();
 		else if (name == "atpoint") AtPoint();
 		else if (name == "ping") Ping(ArgString(0));
 		return 0;
@@ -418,7 +420,7 @@ private:
 		}
 		if (d->armed && !to) return Input::Disarm();        // UI-140: a right-click cancels the armed order
 		const auto keys = U::Keys();
-		Give(Decide(d->units, d->press, to, d->cmd, keys.ctrl), d->press, keys.shift);
+		Give(hard && !to && d->cmd == Input::MOVE ? Plain(d->units, d->press) : Decide(d->units, d->press, to, d->cmd, keys.ctrl), d->press, keys.shift);
 		if (d->armed && !keys.shift) Input::Disarm();
 	}
 	void ClearPreview() {
@@ -524,6 +526,20 @@ private:
 		if (!can.empty()) Input::Give(L, can, id, {on.x, on.y, on.z}, options);
 		return true;
 	}
+	// port 17-109: while hard move is on, a plain move click sends every unit to the exact point, with no formation slots
+	void ToggleHard() {
+		hard = !hard;
+		Tell(hard ? "Hard move on: a click sends every unit to the point" : "Hard move off");   // PLACEHOLDER wording
+	}
+	I::Decision Plain(const std::vector<int>& units, const I::Point& at) const {
+		I::Decision out;
+		I::FormationOrder o;
+		o.cmd = Input::MOVE;
+		o.params = {at.x, at.y, at.z};
+		for (const int u: units) if (!U::Transporter(u).has_value()) o.units.push_back(u);
+		if (!o.units.empty()) out.orders.push_back(std::move(o));
+		return out;
+	}
 	void CycleShape() {
 		constexpr int LINE_PICK = 0, COMPACT = 1;           // DESIGN: the layout's kinds
 		pick = pick < 0 ? LINE_PICK : pick == LINE_PICK ? COMPACT : -1;
@@ -603,6 +619,7 @@ private:
 	int pick = -1, strokes = 0;
 	float labelAlpha = 0;
 	bool ribboned = false;
+	bool hard = false;                     // port 17-109: the hard move toggle
 };
 
 } // namespace
