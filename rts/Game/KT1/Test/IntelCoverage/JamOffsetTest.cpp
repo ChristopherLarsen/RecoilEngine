@@ -17,22 +17,22 @@ using KT1::Core::Registry::Writer;
 } // namespace
 
 KT1_CASE("JAMOFF-RANGE", "the radius is picked in [min,max) and the magnitude in [0,picked), no sqrt") {
-	const std::array<float, 2> atMin = JamOffset(1.3125f, 3.28125f, 8.0f, 0.0f, 0.0f, 0.5f);
+	const std::array<float, 2> atMin = JamOffset(1.3125f, 3.28125f, 8.0f, 0.0f, 0.0f, 0.5f, std::cos, std::sin);
 	KT1_CHECK_EQ(atMin[0], 5.25f);   // 0.5 * min * 8
 	KT1_CHECK_EQ(atMin[1], 0.0f);
-	const std::array<float, 2> atMid = JamOffset(1.3125f, 3.28125f, 8.0f, 0.5f, 0.0f, 1.0f);
+	const std::array<float, 2> atMid = JamOffset(1.3125f, 3.28125f, 8.0f, 0.5f, 0.0f, 1.0f, std::cos, std::sin);
 	KT1_CHECK_EQ(atMid[0], 18.375f);   // (min + (max - min) / 2) * 8
-	const std::array<float, 2> atTop = JamOffset(1.3125f, 3.28125f, 8.0f, 0.999999f, 0.25f, 1.0f);
+	const std::array<float, 2> atTop = JamOffset(1.3125f, 3.28125f, 8.0f, 0.999999f, 0.25f, 1.0f, std::cos, std::sin);
 	KT1_CHECK(std::abs(atTop[0]) < 0.001f);
 	KT1_CHECK(atTop[1] > 26.2f && atTop[1] < 26.25f);   // max exclusive
 }
 
 KT1_CASE("JAMOFF-FIXED", "min equal to max gives the same radius whatever the radius draw") {
-	const std::array<float, 2> a = JamOffset(9.1875f, 9.1875f, 8.0f, 0.0f, 0.0f, 0.5f);
-	const std::array<float, 2> b = JamOffset(9.1875f, 9.1875f, 8.0f, 0.999999f, 0.0f, 0.5f);
+	const std::array<float, 2> a = JamOffset(9.1875f, 9.1875f, 8.0f, 0.0f, 0.0f, 0.5f, std::cos, std::sin);
+	const std::array<float, 2> b = JamOffset(9.1875f, 9.1875f, 8.0f, 0.999999f, 0.0f, 0.5f, std::cos, std::sin);
 	KT1_CHECK_EQ(a[0], b[0]);
 	KT1_CHECK_EQ(a[0], 36.75f);   // 0.5 * 9.1875 * 8
-	KT1_CHECK_EQ(JamOffset(9.1875f, 9.1875f, 8.0f, 0.25f, 0.0f, 1.0f)[0], 73.5f);
+	KT1_CHECK_EQ(JamOffset(9.1875f, 9.1875f, 8.0f, 0.25f, 0.0f, 1.0f, std::cos, std::sin)[0], 73.5f);
 }
 
 KT1_CASE("JAMOFF-SAVE", "a fake's offset and the def's minimum radius save and read back") {

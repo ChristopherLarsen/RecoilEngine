@@ -58,6 +58,8 @@ float Number(const UnitDef& def, const std::string& key) {   // 0: none
 	const std::string* s = Text(def, key.c_str());
 	return s != nullptr ? std::strtof(s->c_str(), nullptr) : 0.0f;
 }
+float SyncedCos(float a) { return math::cos(a); }   // the engine's trig, as the Lua's math library takes it
+float SyncedSin(float a) { return math::sin(a); }
 size_t KindNamed(const char* name) {
 	for (size_t k = 0; k < IC::KINDS; ++k) if (std::string(IC::KIND_NAME[k]) == name) return k;
 	return IC::KINDS;
@@ -178,7 +180,8 @@ void IntelCoverage::PlaceFakes(int32_t jammer, const UnitDef& blip) {
 		const float uRadius = gsRNG.NextFloat();   // DESIGN: the original's order: radius, angle, magnitude
 		const float uAngle = gsRNG.NextFloat();
 		const float uMagnitude = gsRNG.NextFloat();
-		const std::array<float, 2> offset = IC::JamOffset(d.jamRadiusMin, d.jamRadius, elmosPerMu, uRadius, uAngle, uMagnitude);
+		const std::array<float, 2> offset = IC::JamOffset(d.jamRadiusMin, d.jamRadius, elmosPerMu, uRadius, uAngle, uMagnitude,
+			SyncedCos, SyncedSin);
 		const float ox = offset[0], oz = offset[1];
 		CUnit* b = Doors::Create(&blip, x, 0, z, 0, team);
 		if (b == nullptr) continue;
