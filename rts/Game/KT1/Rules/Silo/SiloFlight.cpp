@@ -93,23 +93,22 @@ void Silo::Damage(int32_t owner, int32_t ally, bool friendly, int32_t id, float 
 	u->DoDamage(d, ZeroVector, Unit(owner), -1, -1);   // KT1 lint: allow direct-write,number-label as Spring.AddUnitDamage; no weapon
 }
 
-// one band: a unit within the inner radius takes both zones (SPC-002 v3 R5); an area band goes through the bubbles, a ring passes them
+// one band: a unit within the inner radius takes both zones (SPC-002 v3 R5); a strategic band bypasses the bubbles and hits allies too (08-003)
 void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 	const Def& d = state.Of(w.def);
 	const SI::Zone& zone = b.inner ? d.inner : d.outer;
 	const float pos[3] = {w.x, w.y, w.z};
 	const int32_t owner = Unit(w.owner) != nullptr ? w.owner : -1;   // DESIGN: -1 none
-	const int32_t blast = b.area ? ShieldsApi::Blast(pos, b.hi * MU, *zone.d, w.ally, owner) : 0;
-	const bool friendly = d.friendly;
-	const float base = *zone.d;
 	ShieldsApi::Nuclear(true);
+	const int32_t blast = b.area ? ShieldsApi::Blast(pos, b.hi * MU, *zone.d, w.ally, owner) : 0;
+	const float base = *zone.d;
 	for (const int32_t id : InCylinder(w.x, w.z, b.hi * MU + SLACK)) {
 		const CUnit* u = Unit(id);
 		if (u == nullptr) continue;
 		const float dd = SI::Dist(u->pos.x, u->pos.z, w.x, w.z) / MU;
 		if (!(dd > b.lo + SI::EPS) || !(dd <= b.hi + SI::EPS)) continue;
 		const float damage = b.area ? ShieldsApi::Shelter(blast, id, base) : base;
-		Damage(w.owner, w.ally, friendly, id, damage);
+		Damage(w.owner, w.ally, true, id, damage);
 	}
 	ShieldsApi::Nuclear(false);
 }

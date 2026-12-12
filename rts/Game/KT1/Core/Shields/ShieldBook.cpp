@@ -48,7 +48,7 @@ Blast& ShieldBook::NewBlast(ShieldState& state, const BlastKey& key, const float
 	b.ally = ally;
 	b.attacker = attacker;
 	b.step = step;
-	BlastAbsorb(state, b, step, world);
+	if (!nuclear) BlastAbsorb(state, b, step, world);   // PARITY: a nuke bypasses bubble absorption (08-003)
 	return b;
 }
 
@@ -151,7 +151,7 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 		}
 		if (b != nullptr && b->step < step - BLAST_KEEP) b = nullptr;
 		if (b == nullptr && h.projectile >= 0 && flying.count(h.projectile) != 0) b = ProjectileBlast(state, h.projectile, step, world, shotWorld);
-		if (b != nullptr) damage = Shelter(state, *b, h.unit, damage, world);
+		if (b != nullptr && !nuclear) damage = Shelter(state, *b, h.unit, damage, world);   // PARITY: a nuke bypasses bubble shelter (08-003)
 		if (damage <= 0) { stopped = true; return 0; }
 	}
 	// CMB-009 v3 R9: a beam that meets an up enemy bubble stops at its surface, unless the shooter stands inside it
@@ -185,6 +185,7 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 }
 
 float ShieldBook::ShelterCalled(const ShieldState& state, int32_t handle, int32_t unit, float damage, ShieldWorld& world) const {
+	if (nuclear) return damage;   // PARITY: a nuke bypasses bubble shelter (08-003)
 	const auto it = blasts.find(BlastKey{BlastKey::Called, handle, 0, 0});
 	return it == blasts.end() ? damage : Shelter(state, it->second, unit, damage, world);
 }
