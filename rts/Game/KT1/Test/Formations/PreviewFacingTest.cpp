@@ -1,0 +1,58 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 preview-facing cases (03-037): the timed re-orient gate of a right-drag formation preview
+// (Core/Input/Formation.h TickPreviewFacing). finish and the press are (100, 0, 100) throughout; a far mouse
+// at (103, 0, 104) faces (3, 4) normalised, exactly (0.6, 0.8).
+
+#include "Game/KT1/Core/Input/Formation.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+using namespace KT1::Core::Input;
+
+namespace {
+
+// a press at (100, 0, 100): the countdown armed, the last accepted point at the press
+PreviewFacing AtPress() {
+	PreviewFacing s;
+	s.last = {100, 0, 100};
+	return s;
+}
+
+const Point FINISH{100, 0, 100};
+const Point FAR{103, 0, 104};
+
+} // namespace
+
+KT1_CASE("FRM-PREVIEW-GATE", "03-037: no re-orient while the 0.52 s countdown runs (0.30 + 0.21 s); the next tick accepts with facing (0.6, 0.8)") {
+	auto s = AtPress();
+	float fx = -1.0f, fz = -1.0f;
+	KT1_CHECK(!TickPreviewFacing(s, 0.30f, FINISH, FAR, fx, fz) && fx == -1.0f && fz == -1.0f);
+	KT1_CHECK(!TickPreviewFacing(s, 0.21f, FINISH, FAR, fx, fz) && fx == -1.0f && fz == -1.0f);   // 0.51 s in all
+	KT1_CHECK(s.timeLeft > 0.0f && s.last.x == 100.0f && s.last.z == 100.0f);
+	KT1_CHECK(TickPreviewFacing(s, 0.02f, FINISH, FAR, fx, fz));
+	KT1_CHECK(fx == 0.6f && fz == 0.8f);
+	KT1_CHECK(s.timeLeft == 0.0f && s.last.x == 103.0f && s.last.z == 104.0f);
+}
+
+KT1_CASE("FRM-PREVIEW-MINMOVE", "03-037: a mouse 0.04 elmos from the last accepted point (sq 0.0016 < 0.0026) is refused, last unchanged; 0.06 elmos (sq ~0.0036) accepts") {
+	auto s = AtPress();
+	float fx = -1.0f, fz = -1.0f;
+	KT1_CHECK(TickPreviewFacing(s, PREVIEW_ORIENT_S, FINISH, FAR, fx, fz));   // last = (103, 0, 104), timer spent
+	fx = -1.0f;
+	fz = -1.0f;
+	KT1_CHECK(!TickPreviewFacing(s, 0.1f, FINISH, {103.04f, 0, 104}, fx, fz));
+	KT1_CHECK(fx == -1.0f && fz == -1.0f && s.last.x == 103.0f && s.last.z == 104.0f);
+	KT1_CHECK(TickPreviewFacing(s, 0.1f, FINISH, {103.06f, 0, 104}, fx, fz));
+	KT1_CHECK(s.last.x == 103.06f && s.last.z == 104.0f && s.timeLeft == 0.0f);
+}
+
+KT1_CASE("FRM-PREVIEW-FINISH", "03-037: a mouse 0.04 elmos from the finish point is refused however far from last; a far mouse accepts at once next tick (the timer is one-shot, never re-armed)") {
+	auto s = AtPress();
+	float fx = -1.0f, fz = -1.0f;
+	KT1_CHECK(TickPreviewFacing(s, PREVIEW_ORIENT_S, FINISH, FAR, fx, fz));   // last = (103, 0, 104), timer spent
+	fx = -1.0f;
+	fz = -1.0f;
+	KT1_CHECK(!TickPreviewFacing(s, 0.01f, FINISH, {100.04f, 0, 100}, fx, fz));
+	KT1_CHECK(fx == -1.0f && fz == -1.0f && s.last.x == 103.0f && s.last.z == 104.0f);
+	KT1_CHECK(TickPreviewFacing(s, 0.01f, FINISH, {110, 0, 110}, fx, fz));   // 0.01 s << 0.52 s: not re-armed
+	KT1_CHECK(s.last.x == 110.0f && s.last.z == 110.0f && s.timeLeft == 0.0f);
+}

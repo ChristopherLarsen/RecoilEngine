@@ -190,6 +190,8 @@ private:
 		std::vector<int> units;
 		bool armed = false;
 		float at = -EVERY;
+		I::PreviewFacing orient;   // 03-037: the preview re-orient gate; last starts at the press (Press)
+		float lastTick = 0.0f;     // HudKit::Now() at the last Refresh tick, for the gate's dt
 	};
 	struct Stroke { I::Point last; bool erase = false; int n = 0; std::vector<I::Point> drawn; };
 	struct Drawn { I::Point at; float time = 0; };   // a line this player drew, for the lifetime option
@@ -336,6 +338,8 @@ private:
 			const auto p = GroundOrder(*active) && !selected.empty() ? Ground(x, y) : std::nullopt;
 			if (!p) return false;
 			drag = Drag{x, y, *p, std::nullopt, *active, selected, true};
+			drag->orient.last = *p;
+			drag->lastTick = HudKit::Now();
 			ClearPreview();
 			return true;
 		}
@@ -345,6 +349,8 @@ private:
 		if (!GroundOrder(cmd) && FactoryRally(x, y)) cmd = Input::MOVE;
 		if (!GroundOrder(cmd) || !p) return false;
 		drag = Drag{x, y, *p, std::nullopt, keys.alt ? Input::FIGHT : cmd, selected, false};   // REQ UI-141: Alt is attack-move
+		drag->orient.last = *p;
+		drag->lastTick = HudKit::Now();
 		ClearPreview();
 		return true;
 	}
@@ -353,10 +359,16 @@ private:
 		else if (drag && HudKit::Now() - drag->at >= EVERY) Refresh(x, y);
 	}
 	void Refresh(float x, float y) {
-		const auto to = Past(x, y, drag->x, drag->y, DRAG) ? Ground(x, y) : std::nullopt;
-		if (to) drag->to = to;
+		const auto mouse = Past(x, y, drag->x, drag->y, DRAG) ? Ground(x, y) : std::nullopt;
+		const float now = HudKit::Now();
+		const float dt = now - drag->lastTick;
+		drag->lastTick = now;
+		if (mouse) {   // 03-037: the gate runs only on a live drag point; drag->to (and Decide's facing) moves only on an accept
+			float fx = 0.0f, fz = 0.0f;
+			if (I::TickPreviewFacing(drag->orient, dt, drag->press, *mouse, fx, fz)) drag->to = mouse;
+		}
 		preview.reset();
-		if (to) preview = Decide(drag->units, drag->press, to, drag->cmd, U::Keys().ctrl);
+		if (mouse && drag->to) preview = Decide(drag->units, drag->press, drag->to, drag->cmd, U::Keys().ctrl);
 		if (preview && !preview->plan) preview.reset();
 		std::string key;
 		if (preview) {
@@ -366,7 +378,7 @@ private:
 		}
 		if (!key.empty() && key != heard) Sound("formation_preview");
 		heard = key;
-		drag->at = HudKit::Now();
+		drag->at = now;
 		if (!preview) ClearRibbon();
 	}
 	void Release(float x, float y) {
