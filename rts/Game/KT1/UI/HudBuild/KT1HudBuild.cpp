@@ -107,12 +107,25 @@ std::set<std::string> HudBuild::Queued(int unit) const {
 	return out;
 }
 
-void HudBuild::AddOptions(Model& model) {
+int HudBuild::OfferedTier(const std::vector<int>& sel) const {   // REQ CMD-008 v5 R2: ENG2/ENG3 installed or queued
+	if (!CanUpgrade(sel)) return B::TIERS - 1;
+	const auto queued = Queued(sel.front());
+	const auto has = [&](const char* n) {
+		if (queued.contains(n)) return true;
+		for (const char* slot: SLOTS) if (Installed(sel.front(), slot) == n) return true;
+		return false;
+	};
+	return has("ENG3") ? B::TIERS - 1 : has("ENG2") ? 1 : 0;
+}
+
+void HudBuild::AddOptions(Model& model, const std::vector<int>& sel) {
 	std::vector<Item> items;
+	const int offered = OfferedTier(sel);
 	const bool restricted = ProfileIs("showrestricted", true);
 	for (const auto& b: U::ActiveButtons()) {
 		const auto* def = b.id < 0 ? U::Find(-b.id) : nullptr;
 		if (def == nullptr || (filter && !filter->contains(def->id))) continue;
+		if (B::MenuTier(*def) > offered) continue;                  // REQ CMD-008 v5 R2: next tier once its upgrade is queued
 		if (b.disabled && b.tooltip == "Restricted in this game" && !restricted) continue;   // REQ BATCH4 #4
 		Item it;
 		it.def = def;
@@ -184,7 +197,7 @@ void HudBuild::AddUpgrades(Model& model, const std::vector<int>& sel) {
 
 HudBuild::Model HudBuild::MenuModel(const std::vector<int>& sel) {
 	Model model;
-	AddOptions(model);
+	AddOptions(model, sel);
 	for (size_t i = 0; i < templates.size(); ++i) {
 		Item it;
 		it.kind = Item::Kind::Template;

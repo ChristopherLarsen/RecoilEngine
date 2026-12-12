@@ -48,7 +48,8 @@ private:
 	std::set<std::string> Queued(int unit) const;
 	using Model = std::array<std::array<std::vector<Item>, Core::HudBuild::TIERS>, Core::HudBuild::TYPES>;
 	Model MenuModel(const std::vector<int>& sel);
-	void AddOptions(Model& model);
+	void AddOptions(Model& model, const std::vector<int>& sel);
+	int OfferedTier(const std::vector<int>& sel) const;
 	void AddChain(Model& model, const std::vector<int>& sel);
 	void AddUpgrades(Model& model, const std::vector<int>& sel);
 	void CountKinds(const std::vector<int>& sel);
