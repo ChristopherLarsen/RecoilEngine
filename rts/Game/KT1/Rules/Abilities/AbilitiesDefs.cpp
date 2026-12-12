@@ -133,7 +133,12 @@ AB::Def Abilities::DefOf(const UnitDef& ud) const {
 	if (Has(ud, "spc_drones") && ud.IsBuilderUnit()) {
 		o.exact = c != nullptr && c->reach.has_value();
 		o.reach = o.exact ? *c->reach : ud.buildDistance;
-		if (c != nullptr) o.kind = c->kind;
+		std::optional<AB::Kind> droneKind;   // SPC-016: no configured kind: the drone def's work and costs
+		const UnitDef* drone = state.droneDef != 0 ? unitDefHandler->GetUnitDefByID(state.droneDef) : nullptr;
+		if (drone != nullptr && drone->buildTime > 0)
+			droneKind = AB::Kind{drone->buildTime, drone->cost.metal, drone->cost.energy};
+		const std::optional<AB::Kind> configured = c != nullptr ? c->kind : std::nullopt;
+		o.kind = AB::StationKind(configured, droneKind);
 		o.drones = std::max(0, static_cast<int32_t>(std::floor(Num(ud, "spc_drones").value_or(0.0f))));
 	}
 	const CarrierConfig* own = c != nullptr && c->command ? c : command && commandCarrier ? &*commandCarrier : nullptr;

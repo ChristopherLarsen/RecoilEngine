@@ -185,6 +185,9 @@ float ApproachRange(const Effects& e, bool submerged);   // 11-130: the torpedo'
 float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice
 	float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE);
 std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates);   // 10-004: the nearest eligible work, else none
+std::optional<Kind> StationKind(   // SPC-016: a station's drone kind, its own else the drone def's
+	const std::optional<Kind>& configured, const std::optional<Kind>& droneDef);
+float AssistScale(int32_t alive, int32_t want);   // SPC-016: the share of a station's rate its live drones work at
 
 } // namespace KT1::Core::Abilities
 

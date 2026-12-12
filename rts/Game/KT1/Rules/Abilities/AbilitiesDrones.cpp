@@ -421,7 +421,7 @@ void Abilities::StationDrones(int32_t id, float reach) {
 	}
 }
 
-void Abilities::AssistWork() {   // its build rate on top of the construction's other builders, paid as ECO-004
+void Abilities::AssistWork() {   // its build rate, scaled by its live drones' share (SPC-016), on top of the construction's other builders, paid as ECO-004
 	std::set<int32_t> tasked;
 	for (const auto& [sid, station] : state.stations)
 		for (const auto& [d, w] : station.given) tasked.insert(static_cast<int32_t>(w.target));
@@ -437,10 +437,13 @@ void Abilities::AssistWork() {   // its build rate on top of the construction's 
 		if (u == nullptr || x == nullptr || (x->buildProgress >= 1 && x->health >= x->maxHealth)) { state.assistingWork.erase(id); continue; }
 		if (tasked.count(t) > 0) continue;   // 10-004: a drone is already on it; no second helping from the station
 		const UnitDef& ud = *x->unitDef;
+		const auto si = state.stations.find(id);
+		const float scale = si != state.stations.end() ? AB::AssistScale(static_cast<int32_t>(si->second.drones.size()), si->second.want) : 1.0f;   // no station: 1
+		if (!(scale > 0)) continue;
 		const auto p = state.assistPend.find(t);
 		const float pend = p != state.assistPend.end() ? p->second : 0.0f;
 		const float left = x->buildProgress < 1 ? 1 - x->buildProgress : 1 - x->health / x->maxHealth;   // SPC-008 v2: a complete unit repairs by missing health
-		const float part = std::min(u->unitDef->buildSpeed / std::max(1.0f, ud.buildTime) / FPS, left - pend);
+		const float part = std::min(u->unitDef->buildSpeed * scale / std::max(1.0f, ud.buildTime) / FPS, left - pend);
 		if (!(part > AB::LEAST)) continue;
 		state.assistPend[t] = pend + part;
 		Request({static_cast<int32_t>(AB::AskKind::Assist), t, 0, 0, part}, u->team, ud.cost.metal * part, ud.cost.energy * part);
