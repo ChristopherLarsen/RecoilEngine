@@ -4,6 +4,7 @@
 #ifndef KT1_MATCH_GUARD_H
 #define KT1_MATCH_GUARD_H
 
+#include <algorithm>
 #include <map>
 #include <optional>
 #include <string>
@@ -33,6 +34,24 @@ inline std::optional<int> Allowance(const std::string& timeouts, const std::stri
 	if (timeouts == "unlimited") return std::nullopt;
 	if (older == "none") return 0;
 	return older == "a few" ? std::optional<int>(few) : std::nullopt;
+}
+
+// MCH-001 R8, 15-040: may cheats stay on? param: the match's mch_cheats value ("" none, else "1" or "0"); option: the setup screen's
+// cheats row ("" none). Neither (a development or test run): yes, as before
+inline bool CheatsAllowed(const std::string& param, const std::string& option) {
+	if (!param.empty()) return param == "1";
+	if (!option.empty()) return option == "1";
+	return true;
+}
+// 15-023: a match whose setup turned cheats on opens with them on, so the cheats panel (spawning) is in the game menu
+inline bool CheatsAtStart(const std::string& param, const std::string& option) { return option == "1" && CheatsAllowed(param, option); }
+// 15-081: the disconnection delay (seconds, the match option; empty: none set). A player silent this long may be ejected; the
+// connection is dropped, and the leaver handled, at twice the delay but never under a minute and a half. Nothing: the engine's own
+inline std::optional<int> DropAfter(const std::string& delay) {
+	constexpr int DELAYS[] = {10, 30, 90};       // PARITY:DisconnectionDelay seconds (tournament, quick, regular)
+	constexpr int LEAST = 90;                    // PARITY:DisconnectionDelay the automatic eject's floor, seconds
+	for (const int d: DELAYS) if (delay == std::to_string(d)) return std::max(2 * d, LEAST);
+	return std::nullopt;
 }
 
 struct Pauses {

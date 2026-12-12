@@ -18,6 +18,7 @@
 
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/CommandHooks.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/KT1Register.h"
@@ -55,7 +56,7 @@ void SetRelation(int32_t a, int32_t b, bool on) {
 	teamHandler.SetAlly(x, y, on);
 	teamHandler.SetAlly(y, x, on);
 }
-bool Neutral(int32_t t) { return t == teamHandler.GaiaTeamID(); }
+bool GaiaArmy(int32_t t) { return t == teamHandler.GaiaTeamID(); }
 bool Out(int32_t t) { return teamHandler.Team(t)->isDead; }
 bool BuilderKind(const UnitDef& d) { return d.IsBuilderUnit() || d.builder || d.IsFactoryUnit() || !d.buildOptions.empty(); }
 bool CommandUnit(const UnitDef& d) {
@@ -93,6 +94,13 @@ void Relations::Start() {
 	notes.clear();
 	handed.clear();
 	FindWalls();
+	// 15-003: armies that stand neutral pick no targets of each other (DESIGN: an order to attack one still stands)
+	AllowChain::AddWeaponTarget(NAME, FALLBACK_ORDER, [](unsigned attacker, unsigned target, unsigned, unsigned, float*, Faked) {
+		const Relations* r = Find();
+		const CUnit* a = r != nullptr ? Doors::Unit(static_cast<int32_t>(attacker)) : nullptr;
+		const CUnit* t = a != nullptr ? Doors::Unit(static_cast<int32_t>(target)) : nullptr;
+		return t == nullptr || !r->Neutral(a->team, t->team);
+	});
 	CommandHooks::AddFallback(NAME, FALLBACK_ORDER, [](const CUnit* u, const Command& c, Faked) {
 		if (c.GetID() != RL::CMD_GIVE) return Fallback::Pass;
 		Relations* r = Find();
@@ -130,7 +138,7 @@ bool Relations::Allied(int32_t a, int32_t b) {
 
 std::vector<int32_t> Relations::Teams() {
 	std::vector<int32_t> out;
-	for (int t = 0; t < teamHandler.ActiveTeams(); ++t) if (!Neutral(t)) out.push_back(t);
+	for (int t = 0; t < teamHandler.ActiveTeams(); ++t) if (!GaiaArmy(t)) out.push_back(t);
 	return out;
 }
 
@@ -141,7 +149,7 @@ void Relations::Publish(int32_t a, int32_t b, bool on) {
 
 const char* Relations::Offer(int32_t a, int32_t b, bool& done) {
 	done = false;
-	if (a == b || Neutral(a) || Neutral(b) || !teamHandler.IsValidTeam(b)) return "no such army";
+	if (a == b || GaiaArmy(a) || GaiaArmy(b) || !teamHandler.IsValidTeam(b)) return "no such army";
 	if (state.locked) return LOCKED;
 	if (state.Offered(a, b)) return "already offered";          // one standing offer per army
 	if (state.Refuses(b, a)) {
@@ -388,7 +396,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 	if (p.share) {
 		const bool toEnemy = how == "defect" || how == "killer";   // PARITY: defectors go to an enemy; "killer" needs kill tracking: the first enemy takes it (PLACEHOLDER)
 		for (const int32_t t : MatchEndApi::InPlay())
-			if (t != p.team && !Neutral(t) && (toEnemy ? !Allied(p.team, t) : Allied(p.team, t))) { to = t; break; }
+			if (t != p.team && !GaiaArmy(t) && (toEnemy ? !Allied(p.team, t) : Allied(p.team, t))) { to = t; break; }
 		if (to < 0 && toEnemy)
 			for (const int32_t t : MatchEndApi::InPlay())
 				if (t != p.team && Allied(p.team, t)) { to = t; break; }
@@ -435,7 +443,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 	if (over > 0) LOG("[MCH] %d units over army %d's unit cap destroyed", over, to);
 	handed.push_back({"handover", {static_cast<float>(p.team), static_cast<float>(to), static_cast<float>(gs->GetLuaSimFrame()), static_cast<float>(n)}, ""});
 	LOG("[MCH] army %d's %d units handed over (%s) to %s %d, frame %d", p.team, n, p.share ? "share" : "neutral",
-		Neutral(to) ? "the neutral army" : "army", to, gs->GetLuaSimFrame());
+		GaiaArmy(to) ? "the neutral army" : "army", to, gs->GetLuaSimFrame());
 }
 
 void Relations::Handovers(int32_t f) {

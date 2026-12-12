@@ -139,6 +139,13 @@ KT1_CASE("FRONT-SCORE", "the score screen: pages, rows, lines and charts") {
 	KT1_CHECK(Score::Line(a, "mass_rate", {}, &v)[1].second == 5.0f && Score::Line(a, "score", {}, &v)[1].second == 50.0f && Score::Line(a, "units_alive", {}, &v)[1].second == 3.0f);
 	KT1_CHECK(Score::Line(a, "killed_air", {}, &v)[0].second == 2.0f && Score::Sample(Score::Line(a, "mass_spent", {}, &v), 5.0f) == 50.0f);
 	const std::vector<CommandDeath> deaths{{5.0f, 1, 0}};
+	{   // 15-073: the score line counts the fighting as it happens, not as a jump at the end
+		ScoreArmy f;
+		f.history = {{.time = 0.0f}, {.time = 10.0f, .killed = 1.0f}, {.time = 20.0f, .died = 2.0f, .killed = 2.0f}};
+		f.totals = {200.0f, 100.0f, 0.0f, 0.0f, 2.0f};
+		const auto mid = Score::FightingAt(f, f.history[1]), end = Score::FightingAt(f, f.history[2]);
+		KT1_CHECK(mid.massDestroyed == 100.0f && mid.massLost == 0.0f && mid.kills == 1.0f && end.massDestroyed == 200.0f && end.massLost == 100.0f);
+	}
 	KT1_CHECK(Score::Marks({a, b}, deaths, a) == 1 && Score::Marks({a, b}, deaths, b) == 0 && Score::Line(a, "commanders_killed", deaths, &v)[1].second == 1.0f);
 	KT1_CHECK(Score::Detail(a, "kills")[4].second == 1.0f && Score::Overview(a, "kills")[4].second == 3.0f && Score::Total(Score::Overview(a, "kills")) == 5.0f);
 	KT1_CHECK(Score::WastedRate(5.0f, 2.0f, 10.0f, 20.0f) == 0.0f && Score::Stats().size() == 30);

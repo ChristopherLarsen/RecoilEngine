@@ -16,7 +16,7 @@
 namespace KT1::Core::Relations {
 
 constexpr int32_t CMD_GIVE = 39408;    // DESIGN: the queued give order; params: the receiving army
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (3: the neutral pairs, 15-003)
 
 struct Values {
 	float giftShare = 0, shareDelay = 0, mergeElmos = 0;   // shareDelay: steps
@@ -72,12 +72,15 @@ struct State {
 	std::vector<Pending> pending;
 	std::set<int32_t> queued;
 	std::vector<Arrived> arrived;
+	std::map<int32_t, std::set<int32_t>> neutral;   // 15-003: armies that stand neutral to each other, both ways
 	template<class A> void Walk(A& a) {
 		a(values, locked, enforce, control, offers, never, focus, disconnected, overflow, books, start, lastPing, nextMark, markers, launches, signature,
-			pending, queued, arrived);
+			pending, queued, arrived, neutral);
 	}
 	bool Offered(int32_t a, int32_t b) const;
 	bool Refuses(int32_t a, int32_t b) const;                     // a takes no offer from b
+	bool Neutral(int32_t a, int32_t b) const;                     // 15-003: neither army takes the other as a target
+	void SetNeutral(int32_t a, int32_t b, bool on);               // both ways; a == b: nothing
 	const char* MayOrder(int32_t issuer, int32_t owner) const;    // of an ally: nullptr: yes, else why not
 	bool Ping(int32_t team, int32_t frame);                       // false: too soon
 	bool LaunchPing(int32_t team, float x, float z, int32_t frame);   // false: merged
@@ -89,6 +92,9 @@ struct State {
 float Gift(float giverStored, float share, float allyStored, float allyMax);   // MCH-004 R5
 // the surplus of one settle (R4), from the stores before and after: what was given and what was lost
 void Book(Books& b, size_t resource, float stored, float maxStored, float income, float drawn, float given);
+
+bool CivilianKey(const std::string& value);                  // 15-012: a start script's civilian key: 1, true or yes
+bool CivilianNeutral(const std::string& option);             // 15-025: the civilian_alliance option: neutral, else hostile
 
 } // namespace KT1::Core::Relations
 

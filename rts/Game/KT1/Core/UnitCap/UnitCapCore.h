@@ -24,11 +24,16 @@ namespace KT1::Core::UnitCap {
 using N = DetMath::LuaNumber;
 constexpr int32_t NO_GAIA = -1;   // DESIGN: Lua returns nil when Gaia is disabled
 inline N Huge() { return std::numeric_limits<N>::infinity(); }
+// Cap cost (port leaf 15-092, PARITY:GetArmyUnitCostTotal): each unit counts by its kind's cap cost, 1 unless the def says
+// otherwise (walls 0.1 in the original). Sums are kept in thousandths so ten walls make exactly one unit.
+constexpr int32_t MILLI = 1000;          // DESIGN: fixed point of the cap cost sums
+constexpr int32_t UNIT_COST = MILLI;     // PARITY:CapCost: the blueprint default, one unit
+inline int32_t ToMilli(N v) { return static_cast<int32_t>(std::lround(double(v) * MILLI)); }
 
 // What only the engine knows, asked when the Lua asks it.
 struct World {
 	std::function<std::vector<int32_t>(int32_t team)> allyTeams;   // Spring.GetTeamList(allyTeam of team), in its order
-	std::function<int32_t(int32_t team)> recount;                  // the team's counted, living units (R1, exact)
+	std::function<int32_t(int32_t team)> recount;                  // the team's counted, living units' cap cost in MILLI (R1, exact)
 };
 
 // A producer refused at the cap (R3): an order it was asked to start, put back when the count falls. A producer has one row for
@@ -57,12 +62,23 @@ public:
 	bool commonMode = false;     // army_control = common: one cap for the allyteam, kept at its first team
 	bool bypass = false;         // the game's own handovers
 	std::set<int32_t> exempt;    // defIDs with customParams.cap_exempt = "1"
+	std::map<int32_t, int32_t> costMilli;   // [defID] cap cost in MILLI where it is not UNIT_COST (customParams.cap_cost)
 	std::map<int32_t, N> cap;    // [team] (the leader's in common mode)
 	std::map<int32_t, int32_t> counted;   // [unitID] = team counted for
-	std::map<int32_t, int32_t> count;     // [team]
+	std::map<int32_t, int32_t> unitMilli; // [unitID] = cap cost it was counted with
+	std::map<int32_t, int32_t> count;     // [team] cap cost sum in MILLI
 	std::map<int32_t, std::vector<Wait>> waiting;   // [producer unitID]; no empty row lists
 
-	bool IsCounted(int32_t def) const { return exempt.count(def) == 0; }
+	int32_t CostMilli(int32_t def) const {
+		if (exempt.count(def) != 0) return 0;
+		const auto it = costMilli.find(def);
+		return it == costMilli.end() ? UNIT_COST : it->second;
+	}
+	bool IsCounted(int32_t def) const { return CostMilli(def) > 0; }
+	void SetCost(int32_t def, N cost) {
+		const int32_t m = std::max(0, ToMilli(cost));
+		if (m == UNIT_COST) costMilli.erase(def); else costMilli[def] = m;
+	}
 
 	std::vector<int32_t> Group(const World& w, int32_t team) const {
 		if (!commonMode) return {team};
@@ -72,7 +88,8 @@ public:
 		const std::vector<int32_t> g = Group(w, team);
 		return g.empty() ? -1 : g[0];   // the Lua: nil, then cap[nil] is nil -> huge
 	}
-	int32_t Count(const World& w, int32_t team) const {
+	N Count(const World& w, int32_t team) const { return N(CountMilli(w, team)) / N(MILLI); }
+	int32_t CountMilli(const World& w, int32_t team) const {
 		int32_t n = 0;
 		for (const int32_t t : Group(w, team)) {
 			const auto it = count.find(t);
@@ -84,13 +101,17 @@ public:
 		const auto it = cap.find(Leader(w, team));
 		return it == cap.end() ? Huge() : it->second;
 	}
-	bool AtCap(const World& w, int32_t team, int32_t extra = 0) {
+	// PARITY:CanBuild: refused when the cost total plus the new unit's cap cost would pass the cap. `extra` more whole
+	// units on top (the Lua's AtCap(team, extra)); need = the new unit's cost in MILLI, one unit by default.
+	bool AtCap(const World& w, int32_t team, int32_t extra = 0, int32_t need = UNIT_COST) {
 		if (!enforced || team == gaia) return false;
 		const N c = CapOf(w, team);
 		if (std::isinf(c) && c > 0) return false;
-		if (N(Count(w, team) + extra) < c) return false;
+		const int64_t limit = std::llround(double(c) * MILLI);
+		const auto over = [&] { return int64_t(CountMilli(w, team)) + int64_t(extra) * MILLI + need > limit; };
+		if (!over()) return false;
 		for (const int32_t t : Group(w, team)) count[t] = w.recount(t);   // near the cap: count exactly
-		return N(Count(w, team) + extra) >= c;
+		return over();
 	}
 	void SetCap(const World& w, int32_t team, N n) { cap[Leader(w, team)] = n; }
 
@@ -100,7 +121,7 @@ public:
 		for (const int32_t t : teams) if (t != gaia) cap[t] = hasCap ? c : Huge();
 	}
 	void Created(int32_t u, int32_t def, int32_t team) {
-		if (IsCounted(def) && team != gaia) { counted[u] = team; ++count[team]; }
+		if (IsCounted(def) && team != gaia) Count1(u, def, team);
 	}
 	void Destroyed(int32_t u) {
 		Uncount(u);
@@ -108,7 +129,7 @@ public:
 	}
 	void Given(int32_t u, int32_t def, int32_t newTeam) {
 		Uncount(u);
-		if (IsCounted(def) && newTeam != gaia) { counted[u] = newTeam; ++count[newTeam]; }
+		if (IsCounted(def) && newTeam != gaia) Count1(u, def, newTeam);
 	}
 
 	// AllowUnitCreation. flagged: the producer's mch_cap_wait param goes to 1 (true) or back to 0 (cleared).
@@ -118,7 +139,7 @@ public:
 		int32_t facing, int32_t frame, bool keep = false) {
 		CreateAnswer a;
 		if (!enforced || !IsCounted(def) || team == gaia) return a;
-		if (AtCap(w, team)) {
+		if (AtCap(w, team, 0, CostMilli(def))) {
 			if (builder >= 0 && keep) {   // the order stays where it is: the builder asks again until the cap frees
 				a.allow = false;
 				a.keep = true;
@@ -160,17 +181,17 @@ public:
 	}
 	bool AllowTransfer(const World& w, int32_t def, int32_t newTeam) {
 		if (bypass || !enforced || !IsCounted(def) || newTeam == gaia) return true;
-		return !AtCap(w, newTeam);
+		return !AtCap(w, newTeam, 0, CostMilli(def));
 	}
 	// AllowCommand CMD.CAPTURE of one unit: targetDef < 0 when the target is not valid.
 	bool AllowCapture(const World& w, int32_t team, int32_t targetDef) {
 		if (!enforced || targetDef < 0) return true;
-		return !(IsCounted(targetDef) && AtCap(w, team));
+		return !(IsCounted(targetDef) && AtCap(w, team, 0, CostMilli(targetDef)));
 	}
 	// Spring.CreateUnit wrapper: refused (false) over the cap.
 	bool AllowSpawn(const World& w, int32_t def, int32_t team) {
 		if (!(enforced && strict && !bypass && team != gaia)) return true;
-		return !(def >= 0 && IsCounted(def) && AtCap(w, team));
+		return !(def >= 0 && IsCounted(def) && AtCap(w, team, 0, CostMilli(def)));
 	}
 
 	// GameFrame: producers, in unit id order (SortedPairs), whose team is below the cap again. valid(p) is
@@ -190,7 +211,7 @@ public:
 			const auto next = std::find_if(rows.begin(), rows.end(), [](const Wait& r) { return !r.restored; });
 			if (next == rows.end()) continue;
 			const bool held = std::any_of(rows.begin(), rows.end(), [&](const Wait& r) { return r.restored && frame - r.restoredAt < settle; });
-			if (!held && !AtCap(w, teamOf(p))) {
+			if (!held && !AtCap(w, teamOf(p), 0, CostMilli(next->def))) {
 				const Wait copy = *next;
 				restore(p, copy);
 				MarkRestored(p, copy, frame);
@@ -215,12 +236,19 @@ public:
 	}
 
 private:
+	void Count1(int32_t u, int32_t def, int32_t team) {
+		const int32_t m = CostMilli(def);
+		counted[u] = team; unitMilli[u] = m; count[team] += m;
+	}
 	void Uncount(int32_t u) {
 		const auto it = counted.find(u);
 		if (it == counted.end()) return;
+		const auto mi = unitMilli.find(u);
+		const int32_t m = mi == unitMilli.end() ? UNIT_COST : mi->second;
 		int32_t& c = count[it->second];
-		c = std::max(0, c - 1);
+		c = std::max(0, c - m);
 		counted.erase(it);
+		if (mi != unitMilli.end()) unitMilli.erase(mi);
 	}
 };
 

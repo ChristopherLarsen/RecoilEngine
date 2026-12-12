@@ -59,7 +59,7 @@ private:
 inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	OptionRows o;
 	o.Switch("Team", "teams_locked", 1, true, {1, 0});
-	o.Named("Team", "army_control", true, {"separate", "common"});
+	o.Named("Team", "army_control", true, {"separate", "common", "focus", "union_on_disconnect"});
 	o.Named("Team", "auto_teams", "off", true, {{"off", "off"}, {"free for all", "ffa"}, {"me and half", "half"}, {"me against all", "vsall"}});
 	o.Named("Game", "m1_victory", true, {"command", "team_command", "core", "annihilation", "sandbox"});
 	o.Switch("Game", "score", 1, false, {1, 0});
@@ -79,14 +79,16 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Numbers("Game", "protect_time", 0, {0, 1, 2, 5, 10, 15, 20, 30, 45, 60});   // PARITY: the no-rush times the original offers, minutes
 	for (auto& c: o.rows.back().choices) c.text = std::string("skirmish.opt.protect_time.v.") + (c.value.n == 0 ? "none" : "minutes");
 	o.Named("Team", "disconnect_share", true, {"keep", "share", "neutral", "until_death", "partial", "defect", "civilian"});
-	o.Named("Game", "game_speed", false, {"normal", "adjustable"}, "speed");
-	o.Named("Team", "disconnect_share", true, {"keep", "share", "neutral"});
+	o.Numbers("Team", "disconnect_delay", 90, {10, 30, 90});   // PARITY:DisconnectionDelay seconds; regular (90) by default (15-081)
+	for (auto& c: o.rows.back().choices) c.text = "skirmish.opt.disconnect_delay.v." + std::to_string(static_cast<int>(c.value.n));
 	o.Named("Game", "game_speed", false, {"normal", "adjustable", "fast"}, "speed");
 	o.Switch("Game", "speed_host_only", 0, false, {0, 1});
 	o.Named("Game", "spawn", true, {"fixed", "random", "balanced", "balanced_flex"});
 	o.Switch("Game", "random_map", 0, false, {0, 1});
 	o.Switch("Game", "defeat_observe", 1, false, {0, 1});   // 15-099: defeated players become observers (on by default)
 	o.Switch("Game", "cheats", 0, false, {0, 1});   // PARITY: a lobby row, off by default (15-040)
+	o.Named("Team", "civilian_alliance", true, {"hostile", "neutral"});   // PARITY:15-041 the original's civilian alliance row, hostile by default
+	o.Switch("Game", "civilian_reveal", 0, true, {0, 1});   // PARITY:15-041 civilian structures shown at the start, off by default
 	o.Named("AI", "ai_difficulty", true, {"normal", "cheating"});
 	o.Named("AI", "ai_level", false, {"standard", "low", "hard", "mixed", "early_attack", "defensive", "tech"});
 	o.Named("AI", "ai_names", true, {"handles", "numbered"});

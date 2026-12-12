@@ -135,13 +135,22 @@ struct Score {
 			if (const auto f = Field(h, stat)) v = *f;
 			else if (stat == "energy_rate") v = before == nullptr ? 0.0f : (h.energyProduced - before->energyProduced) / (h.time - before->time);
 			else if (stat == "mass_rate") v = before == nullptr ? 0.0f : (h.metalProduced - before->metalProduced) / (h.time - before->time);
-			else if (stat == "score") v = values == nullptr ? 0.0f : Points3(h, i + 1 == a.history.size() ? a.totals : HudScore::Totals(), *values);   // the fighting is known at the end only
+			else if (stat == "score") v = values == nullptr ? 0.0f : Points3(h, FightingAt(a, h), *values);
 			else if (stat.starts_with("commanders_")) {
 				for (const auto& d: deaths) if (d.time <= h.time && (stat == "commanders_lost" ? d.victim == a.team : d.killer == a.team && d.victim != a.team)) v += 1.0f;
 			} else v = Final(a, stat);             // by class: recorded as a final count only
 			out.emplace_back(h.time, v);
 		}
 		return out;
+	}
+	// 15-073: the fighting totals are recorded at the end only; each sample takes its share by the kills and losses counted so far
+	// DESIGN: shared by unit counts (the statistics hold counts over time, not the value killed)
+	static HudScore::Totals FightingAt(const ScoreArmy& a, const Snapshot& h) {
+		const auto last = a.Last();
+		const auto share = [](float now, float end) { return end > 0.0f ? std::clamp(now / end, 0.0f, 1.0f) : 1.0f; };
+		const float k = share(h.killed, last.killed), d = share(h.died, last.died);
+		const auto& t = a.totals;
+		return {t.massDestroyed * k, t.massLost * d, t.energyDestroyed * k, t.energyLost * d, std::floor(t.kills * k)};
 	}
 	static float Points3(const Snapshot& h, const HudScore::Totals& t, const HudScore::ScoreValues& v) {
 		return HudScore::Score(HudScore::Stats{h.metalUsed, h.energyUsed, 0, 0}, t, v).value_or(0.0f);

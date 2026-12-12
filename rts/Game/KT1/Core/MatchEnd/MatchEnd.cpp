@@ -128,7 +128,14 @@ const char* Book::Refusal(int32_t team, float f) const {
 }
 
 void Book::PublishVote(const Vote& v, bool open) {   // 0 none, 1 open and this army has not voted, 2 open and voted
-	for (const int32_t t : v.set) w.Param(t, "mch_recall_vote", open ? (v.yes.count(t) > 0 || v.no.count(t) > 0 ? 2.0f : 1.0f) : 0.0f, false);   // DESIGN: the codes above
+	for (const int32_t t : v.set) {
+		w.Param(t, "mch_recall_vote", open ? (v.yes.count(t) > 0 || v.no.count(t) > 0 ? 2.0f : 1.0f) : 0.0f, false);   // DESIGN: the codes above
+		// 15-068: the popup's countdown and tally (PARITY: the original shows the vote's time left and its yes / no blocks)
+		w.Param(t, "mch_recall_end", open ? v.endFrame : 0.0f, false);
+		w.Param(t, "mch_recall_yes", open ? static_cast<float>(v.yes.size()) : 0.0f, false);
+		w.Param(t, "mch_recall_no", open ? static_cast<float>(v.no.size()) : 0.0f, false);
+		w.Param(t, "mch_recall_size", open ? static_cast<float>(v.set.size()) : 0.0f, false);
+	}
 }
 
 void Book::Depart(const std::vector<int32_t>& set) {
@@ -144,6 +151,7 @@ void Book::CloseVote(size_t i, int32_t f, const char* result) {
 	const std::string r = result;
 	s.votes.erase(s.votes.begin() + static_cast<std::ptrdiff_t>(i));
 	PublishVote(v, false);
+	for (const int32_t t : v.set) w.Param(t, "mch_recall_result", r);   // 15-068: the popup shows how the vote ended
 	for (const int32_t t : v.set) s.teamWait[t] = static_cast<float>(f) + s.values.teamWait;
 	if (r == "failed") s.ownWait[v.requester] = static_cast<float>(f) + s.values.requesterWait;
 	w.Log("recall vote " + r + ", frame " + Num(f));

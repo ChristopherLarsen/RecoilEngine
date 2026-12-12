@@ -19,6 +19,25 @@ bool Control(char c) { return static_cast<unsigned char>(c) < ' ' || c == '\x7f'
 
 bool State::Offered(int32_t a, int32_t b) const { return Has(offers, a, b); }
 bool State::Refuses(int32_t a, int32_t b) const { return Has(never, a, b); }
+bool State::Neutral(int32_t a, int32_t b) const { return Has(neutral, a, b); }
+
+void State::SetNeutral(int32_t a, int32_t b, bool on) {
+	if (a == b) return;
+	if (on) {
+		neutral[a].insert(b);
+		neutral[b].insert(a);
+		return;
+	}
+	for (const auto& [x, y] : {std::pair{a, b}, std::pair{b, a}}) {
+		const auto it = neutral.find(x);
+		if (it == neutral.end()) continue;
+		it->second.erase(y);
+		if (it->second.empty()) neutral.erase(it);
+	}
+}
+
+bool CivilianKey(const std::string& value) { return value == "1" || value == "true" || value == "yes"; }   // DESIGN
+bool CivilianNeutral(const std::string& option) { return option == "neutral"; }   // PARITY:15-025 the original's choices: hostile (default) or neutral
 
 const char* State::MayOrder(int32_t issuer, int32_t owner) const {
 	if (control == "common") return nullptr;

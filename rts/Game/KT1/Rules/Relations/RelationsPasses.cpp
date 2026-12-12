@@ -88,7 +88,25 @@ void Relations::Open() {   // mch_alliance.lua's Initialize
 	Doors::GameParam("mch_army_control", state.control);
 	Doors::GameParam("mch_team_lock", lock ? 1.0f : 0.0f);
 	Begin();
+	Civilians();
 }
+
+void Relations::Civilians() {   // 15-012: a start script's civilian armies; 15-025: neutral to the others when the option says so
+	std::vector<int32_t> civil, others;
+	for (const int32_t t : Teams()) {
+		const auto& keys = teamHandler.Team(t)->GetAllValues();
+		const auto it = keys.find("civilian");
+		const bool c = it != keys.end() && Core::Relations::CivilianKey(it->second);
+		(c ? civil : others).push_back(t);
+		if (c) Doors::TeamParam(t, "mch_civilian", 1.0f, Doors::PUBLIC);   // read by MatchEnd and IntelCoverage
+	}
+	if (!Core::Relations::CivilianNeutral(MatchOptionsApi::Text("civilian_alliance", "hostile"))) return;
+	for (const int32_t c : civil)
+		for (const int32_t o : others)
+			if (!teamHandler.AlliedTeams(c, o)) state.SetNeutral(c, o, true);
+}
+
+bool Relations::Neutral(int32_t a, int32_t b) const { return state.Neutral(a, b); }
 
 void Relations::RunPass(const std::string& pass, int f) {
 	if (pass == ALLIANCE) {

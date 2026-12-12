@@ -6,6 +6,7 @@
 
 #include "../HudKit/Format.h"
 
+#include <cmath>
 #include <optional>
 
 namespace KT1::Core::HudRelations {
@@ -118,6 +119,13 @@ inline Page Render(const View& v) {
 	}
 	std::erase_if(page.binds, [](const Bind& b) { return b.act == Act::None; });
 	return page;
+}
+
+// 15-068: the surrender vote's line: whole seconds left and the yes / no tally of the armies that vote
+inline std::string RecallLine(float framesLeft, float framesPerSecond, int yes, int no, int size) {
+	const int secs = framesPerSecond > 0.0f && framesLeft > 0.0f ? static_cast<int>(std::ceil(framesLeft / framesPerSecond)) : 0;
+	return "Surrender vote: leave the battle? " + std::to_string(secs) + " s left, " + std::to_string(yes) + " yes, " + std::to_string(no) +
+		" no of " + std::to_string(size) + ".";
 }
 
 // Incoming alliance offers and the recall vote (UIA-097, UI-321): arrival order, the vote first, one answer per sender.
