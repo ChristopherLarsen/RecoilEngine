@@ -360,6 +360,24 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 		if (run.lower < 0 || run.upper < 0 || run.front < 0 || run.back < 0) { out.crawlers.clear(); break; }
 		out.crawlers.push_back(run);
 	}
+	{   // ANM-001 v4: the texture scroller (scroll=thread|manual|pingpong; ping-pong only with all eight values)
+		US::ScrollerDef& S = out.scroller;
+		S.side = D.Num("scroll_side", S.side);
+		S.mult = D.Num("scroll_mult", S.mult);
+		S.manual[0] = D.Num("scroll_du", 0);
+		S.manual[1] = D.Num("scroll_dv", 0);
+		const std::string scroll = D.Str("scroll");
+		if (scroll == "thread") S.mode = US::ScrollMode::Thread;
+		else if (scroll == "manual") S.mode = US::ScrollMode::Manual;
+		else if (scroll == "pingpong" && D.Has("ping1") && D.Has("ping1_dur") && D.Has("pong1") && D.Has("pong1_dur")
+			&& D.Has("ping2") && D.Has("ping2_dur") && D.Has("pong2") && D.Has("pong2_dur")) {
+			S.mode = US::ScrollMode::PingPong;
+			S.ping[0] = D.Num("ping1", 0); S.pingDur[0] = D.Num("ping1_dur", 0);
+			S.pong[0] = D.Num("pong1", 0); S.pongDur[0] = D.Num("pong1_dur", 0);
+			S.ping[1] = D.Num("ping2", 0); S.pingDur[1] = D.Num("ping2_dur", 0);
+			S.pong[1] = D.Num("pong2", 0); S.pongDur[1] = D.Num("pong2_dur", 0);
+		}
+	}
 	U.wingL = in.P("wing_l"); U.wingR = in.P("wing_r"); U.prop = in.P("prop"); U.wakeP = in.P("wake");
 	U.wings = D.Str("fac") == "arach" && U.wingL >= 0 && U.wingR >= 0;
 	for (size_t i = 0; i < U.wheels.size(); ++i) U.wside.push_back(in.offsetX.at("wheel" + std::to_string(i + 1)) >= 0 ? 1.0f : -1.0f);

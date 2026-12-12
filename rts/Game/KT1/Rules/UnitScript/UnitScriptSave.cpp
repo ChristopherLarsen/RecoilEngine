@@ -14,7 +14,7 @@ using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::Writer;
 
 namespace {
-constexpr uint32_t VERSION = 1;        // DESIGN: bump when what Pack writes changes
+constexpr uint32_t VERSION = 2;        // DESIGN: bump when what Pack writes changes (2: the scroller track, ANM-001 v4)
 constexpr size_t SHOT_BYTES = 41, HOME_BYTES = 16, AIM_BYTES = 16;   // DESIGN: the bytes of one saved record
 
 template <typename A> void Walk(A& a, US::ShotState& s) {
@@ -57,6 +57,10 @@ std::string CKT1UnitScript::Pack() const {
 	for (const AimWait& a : s.aims) { w.I32(a.weapon); w.I32(a.frame); w.F32(a.heading); w.F32(a.pitch); }
 	w.I32(s.spinState); w.I32(s.workState); w.I32(s.workTarget); w.I32(s.deathFrame);
 	w.Bool(s.building); w.Bool(s.dead); w.Bool(s.lockMotion); w.Bool(s.started);
+	const US::ScrollerTrack& tr = s.scroller;   // ANM-001 v4: appended at VERSION 2; `sent` is draw state, not saved
+	w.F32(tr.start[0]); w.F32(tr.start[1]); w.F32(tr.end[0]); w.F32(tr.end[1]); w.F32(tr.count[0]); w.F32(tr.count[1]);
+	w.Bool(tr.dir[0]); w.Bool(tr.dir[1]);
+	w.F32(tr.prevX); w.F32(tr.prevZ); w.F32(tr.prevHeading); w.I32(tr.lastFrame); w.Bool(tr.seeded);
 	return w.Bytes();
 }
 
@@ -84,6 +88,11 @@ bool CKT1UnitScript::Unpack(const std::string& bytes) {
 	for (AimWait& a : s.aims) { a.weapon = r.I32(); a.frame = r.I32(); a.heading = r.F32(); a.pitch = r.F32(); }
 	s.spinState = r.I32(); s.workState = r.I32(); s.workTarget = r.I32(); s.deathFrame = r.I32();
 	s.building = r.Bool(); s.dead = r.Bool(); s.lockMotion = r.Bool(); s.started = r.Bool();
+	US::ScrollerTrack& tr = s.scroller;
+	tr.start[0] = r.F32(); tr.start[1] = r.F32(); tr.end[0] = r.F32(); tr.end[1] = r.F32(); tr.count[0] = r.F32(); tr.count[1] = r.F32();
+	tr.dir[0] = r.Bool(); tr.dir[1] = r.Bool();
+	tr.prevX = r.F32(); tr.prevZ = r.F32(); tr.prevHeading = r.F32(); tr.lastFrame = r.I32(); tr.seeded = r.Bool();
+	tr.sent = false;   // the draw lane is rewritten on the next frame
 	if (!r.Ok() || !r.AtEnd() || s.unit.W.size() != (s.unit.W.empty() ? 0 : s.shots.size())) return false;
 	*state = std::move(s);
 	return true;
