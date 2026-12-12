@@ -136,6 +136,54 @@ KT1_CASE("PRJ-GUIDED", "CMB-005: three draws a weave, the turn cap, a dead targe
 	KT1_CHECK(s.flights.empty());
 }
 
+KT1_CASE("PRJ-ZIG-DATA", "zigzag 1.05 mu every 0.42 s: three signed draws, held for 13 steps, then re-rolled") {
+	ProjectileState s = Make();
+	s.specs[MISSILE].zig = 8.4f;
+	s.specs[MISSILE].zigEvery = 13;
+	Field w;
+	w.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {2, {}}};
+	w.draws = {1.0f, 0.0f, 0.5f, 0.5f, 0.5f, 0.5f};
+	s.Created(10, 1, MISSILE, 1, w);
+	s.GameFrame(1, w);
+	KT1_CHECK(w.drawn == 3 && std::fabs(s.flights[10].off.x - 8.4f) < 1e-5f && std::fabs(s.flights[10].off.y + 8.4f) < 1e-5f && s.flights[10].off.z == 0);
+	KT1_CHECK(*s.flights[10].nextZig == 14 && s.flights[10].offsets == 1);
+	for (int32_t step = 2; step <= 13; ++step) s.GameFrame(step, w);
+	KT1_CHECK(w.drawn == 3);
+	s.GameFrame(14, w);
+	KT1_CHECK(w.drawn == 6 && *s.flights[10].nextZig == 27 && s.flights[10].offsets == 2);
+}
+
+KT1_CASE("PRJ-ZIG-OFF", "zigzag with no interval: no draws and no offset, however large the amplitude") {
+	ProjectileState s = Make();
+	s.specs[MISSILE].zig = 8.4f;
+	s.specs[MISSILE].zigEvery = 0;
+	Field w;
+	w.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {2, {}}};
+	w.draws = {1.0f, 0.0f, 0.5f};
+	s.Created(10, 1, MISSILE, 1, w);
+	s.GameFrame(1, w);
+	s.GameFrame(2, w);
+	s.GameFrame(3, w);
+	KT1_CHECK(w.drawn == 0 && s.flights[10].off.x == 0 && s.flights[10].off.y == 0 && s.flights[10].off.z == 0);
+	KT1_CHECK(s.flights[10].offsets == 0 && !s.flights[10].nextZig && s.flights[10].lastOff.x == 0 && s.flights[10].lastOff.y == 0 && s.flights[10].lastOff.z == 0);
+}
+
+KT1_CASE("PRJ-ZIG-TAPER", "zigzag halved at half the amplitude from the aim point: the effective offset tapers to nothing at the aim") {
+	ProjectileState s = Make();
+	s.specs[MISSILE].zig = 8.4f;
+	s.specs[MISSILE].zigEvery = 13;
+	Field w;
+	w.units[2] = {{4.2f, 50, 0}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 50, 0}, {4, 0, 0}, {2, {}}};
+	w.draws = {1.0f, 0.0f, 0.5f};
+	s.Created(10, 1, MISSILE, 1, w);
+	s.GameFrame(1, w);
+	KT1_CHECK(w.drawn == 3 && std::fabs(s.flights[10].off.x - 8.4f) < 1e-5f && std::fabs(s.flights[10].off.y + 8.4f) < 1e-5f && s.flights[10].off.z == 0);
+	KT1_CHECK(std::fabs(s.flights[10].lastOff.x - 0.525f) < 1e-5f && std::fabs(s.flights[10].lastOff.y + 0.525f) < 1e-5f && s.flights[10].lastOff.z == 0);
+}
+
 KT1_CASE("PRJ-SHELL", "CMB-014: along then across drawn, the shell gravity set and the rest made up each step") {
 	ProjectileState s = Make();
 	Field w;

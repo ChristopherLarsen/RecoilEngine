@@ -300,7 +300,7 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 		f.terminal = true;
 	const bool latched = f.terminal && !wasTerminal;
 	const float effZig = f.terminal && !climbing && !f.zig ? zig * w.termMult : zig;
-	if (zig > 0 && (!f.nextZig || step >= *f.nextZig || latched)) {
+	if (zig > 0 && every > 0 && (!f.nextZig || step >= *f.nextZig || latched)) {
 		f.off.x = Signed(world) * effZig;
 		f.off.y = Signed(world) * effZig;
 		f.off.z = Signed(world) * effZig;

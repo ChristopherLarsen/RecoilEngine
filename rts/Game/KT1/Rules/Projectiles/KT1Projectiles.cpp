@@ -183,7 +183,8 @@ private:
 			s.water = ParamIs(cp, "steer_from", "water_entry");
 			s.ground = ParamIs(cp, "aims_at", "ground_point");
 			s.zig = ParamNumber(cp, "zigzag", 0) * mu;
-			s.zigEvery = std::max(1, static_cast<int32_t>(std::floor(ParamNumber(cp, "zigzag_interval", 1) * rate + ROUND)));
+			const float zigInterval = ParamNumber(cp, "zigzag_interval", 1);
+			s.zigEvery = zigInterval <= 0 ? 0 : std::max(1, static_cast<int32_t>(std::floor(zigInterval * rate + ROUND)));
 			s.termFrac = ParamNumber(cp, "zigzag_terminal_fraction", 0.26f);   // 07-018
 			s.termMult = ParamNumber(cp, "zigzag_terminal_multiplier", 0.27f);
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
