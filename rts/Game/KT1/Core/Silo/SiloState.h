@@ -144,6 +144,14 @@ struct State {
 };
 
 float Dist(float ax, float az, float bx, float bz);
+// 11-100: one step of a launch order. Ground distance d and the band rmin..rmax in the same unit. Too close: a mobile launcher
+// backs off, a fixed one gives up; out of range: a mobile one closes, a fixed one gives up; in the band with no round: the silo
+// is set building and the order waits (gives up when the silo holds no rounds at all); otherwise it fires.
+enum class FireAt : int32_t { Fire, BackOff, Close, Wait, Fail };
+FireAt FireAtStep(float d, float rmin, float rmax, bool mobile, bool loaded, bool canBuild);
+// where a backing-off launcher heads: from the target away through the launcher, to 1.1 x rmin (PARITY:faf-re CUnitFireAtTask)
+void BackOffPoint(float ux, float uz, float tx, float tz, float rmin, float& x, float& z);
+constexpr float BACK_OFF_SHARE = 1.1f;   // PARITY:faf-re CUnitFireAtTask (110% of the minimum range)
 int32_t Frames(float seconds, float fps);                    // Lua math.floor(s * FPS + 0.5)
 // 07-018: the weave's amplitude in map units. distFrac is the share of the flight still to go (1 at launch, 0 at the hit).
 // A split child decays from 10.5 by age alone; a parent keeps zigMu, cut to 0.27x in its last 0.26 above 1.08 mu.
