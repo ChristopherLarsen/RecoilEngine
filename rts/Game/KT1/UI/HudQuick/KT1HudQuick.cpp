@@ -157,7 +157,7 @@ private:
 		if (ProfileIs("idlefacsplit", true)) return {Q::KINDS_SPLIT.begin(), Q::KINDS_SPLIT.end()};
 		return {Q::KINDS_ONE.begin(), Q::KINDS_ONE.end()};
 	}
-	bool Ours() const { return ProfileString("idleclicks") == "ours"; }
+	bool Ours() const { return ProfileString("idleclicks") == "ours" || ProfileIs("idledropdown", true); }   // UI-T16: the dropdown option implies the flyout model
 
 	void Jump(int unit) {
 		const auto at = M::Unit(L, unit);
