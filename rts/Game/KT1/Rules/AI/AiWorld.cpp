@@ -158,10 +158,11 @@ bool EngineWorld::ScriptMoved(int unit) {
 
 bool EngineWorld::InLos(int unit, int ally) {
 	const CUnit* u = Find(unit);
-	return u != nullptr && (u->losStatus[ally] & LOS_INLOS) != 0;
+	return u != nullptr && (omniscient || (u->losStatus[ally] & LOS_INLOS) != 0);
 }
 
 CA::Sight EngineWorld::Seen(int unit, int ally) {
+	if (omniscient && Find(unit) != nullptr) return CA::Sight::Seen;
 	if (IntelCoverageApi::Active()) {
 		if (!IntelCoverageApi::HasArmy(ally)) return CA::Sight::NoTable;
 		const char* name = IntelCoverageApi::StateName(ally, unit);
@@ -291,6 +292,11 @@ bool EngineWorld::Give(int unit, int cmd, const std::vector<float>& params, int 
 }
 
 void EngineWorld::SetExtra(int unit, float mass, float energy) { Economy::SetExtra(Context(), unit, {mass, energy}); }
+
+void EngineWorld::SetBuildScale(int unit, float scale) {
+	const float rate = Economy::Rate(Context(), unit);
+	if (rate > 0) Economy::SetBuildSpeed(Context(), unit, rate * scale);
+}
 
 void EngineWorld::SelectLoad(int transport, const std::vector<int>& cands, std::vector<int>& taken, std::vector<int>& left) {
 	const std::vector<int32_t> list(cands.begin(), cands.end());

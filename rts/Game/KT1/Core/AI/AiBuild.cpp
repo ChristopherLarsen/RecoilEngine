@@ -264,6 +264,21 @@ bool Brain::TaskDefences(Team& t, int unit, const Options& o, const Counts& c) {
 	return false;
 }
 
+// 14-068: one air staging pad once an air factory stands. PLACEHOLDER (Q-PORT14-AI: the original's pad rule is not read; one pad, near the generators)
+bool Brain::TaskAirPad(Team& t, int unit, const Options& o, const Counts& c) {
+	if (c[Kind::FacAir] < 1 || !o.Any(Kind::AirPad)) return false;
+	if (static_cast<float>(c.fac) < A.store_after_fac) return false;   // DESIGN: with the defences
+	if (c[Kind::AirPad] >= 1) {
+		for (const int u : world.TeamUnits(t.team))   // a started one is finished first
+			if (DefOf(u).kind == Kind::AirPad && world.BeingBuilt(u)) { Help(t, unit, u, "finish"); return true; }
+		return false;
+	}
+	Vec b;
+	if (!Spot(o.First(Kind::AirPad), t.gx, t.gz, 900, b)) return false;   // DESIGN: the stores' reach
+	Build(t, unit, o.First(Kind::AirPad), b, KindName(Kind::AirPad));
+	return true;
+}
+
 // 1d: the next tier of the land, then the air factory, then the shipyard
 bool Brain::TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time) {
 	const float f = Frame();
@@ -463,6 +478,7 @@ void Brain::Task(Team& t, int unit) {
 	if (!c.buildingFac && t.facPending < f && TaskTech(t, unit, o, c, tops, time)) return;
 	if (TaskFactory(t, unit, o, c, tops, time)) return;
 	if (TaskDefences(t, unit, o, c)) return;
+	if (TaskAirPad(t, unit, o, c)) return;
 	if (TaskStrike(t, unit, o, c, time)) return;
 	// 2b. more generators than extractors
 	if (gen && gens <= mexes + 1 && GenNear(t, unit, o, 700)) return;   // DESIGN: the Lua's

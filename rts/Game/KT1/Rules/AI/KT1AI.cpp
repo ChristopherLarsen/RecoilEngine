@@ -171,6 +171,7 @@ private:
 		playing = (!armies.empty() || Replacing()) && Able();
 		if (!playing) return;
 		AIRules::ReadConfig(data, brain.config);
+		world.omniscient = brain.config.omniscient;
 		ready = true;
 		brain.UseConfig();
 		brain.state.waiting.insert(armies.begin(), armies.end());
@@ -182,6 +183,7 @@ private:
 		if (!ready) {
 			if (!(playing = Able())) return;
 			AIRules::ReadConfig(data, brain.config);
+			world.omniscient = brain.config.omniscient;
 			ready = true;
 			brain.MatchGone();
 			brain.AfterLoad();

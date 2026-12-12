@@ -27,7 +27,7 @@ constexpr float MU = 8;    // REQ OUT-0001: elmos of a map unit
 // the unit kinds of the Lua's Kind(); None is its nil
 enum class Kind : uint8_t {
 	None, Cu, Engineer, FacLand, FacAir, FacNav, Strike, Abm, Naval, Gen, Trans, Mstor, Estor, Mfab, Aa, Pd, Mex, Scout, Arty,
-	Land, Support, Air, Other, Radar, AaDef, Count
+	Land, Support, Air, Other, Radar, AaDef, AirPad, Count
 };
 constexpr size_t KINDS = static_cast<size_t>(Kind::Count);
 constexpr size_t At(Kind k) { return static_cast<size_t>(k); }
@@ -134,6 +134,8 @@ struct Config {
 	std::map<std::string, std::vector<std::pair<std::string, float>>> levels;
 	std::map<int, std::string> settings;                        // by team
 	std::set<int> cheats;
+	bool omniscient = false;                                    // ai_omniscience: every AI army sees every unit. PLACEHOLDER (AI-010 not released)
+	float buildScale = 1;                                       // ai_build_multiplier / 100, for the cheating armies. PLACEHOLDER (AI-008 leaves build rate out)
 	JobValues jobs;
 	std::map<std::string, std::string> roles;                   // class -> role
 	std::vector<std::string> army;                              // the roles the picker chooses between
@@ -222,6 +224,7 @@ public:
 	virtual float Sin(float x) = 0;
 	virtual bool Give(int unit, int cmd, const std::vector<float>& params, int opts) = 0;
 	virtual void SetExtra(int unit, float mass, float energy) = 0;
+	virtual void SetBuildScale(int, float) {}                   // build rate x scale; engines only
 	virtual void SelectLoad(int transport, const std::vector<int>& cands, std::vector<int>& taken, std::vector<int>& left) = 0;
 	virtual float SiloStore(int unit) = 0;                      // below 0: no silo
 	virtual std::vector<int> UpgradeTasks() = 0;                // GG.EcoUpgrade.tasks, ascending

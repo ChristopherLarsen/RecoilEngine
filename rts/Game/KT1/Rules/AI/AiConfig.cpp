@@ -325,6 +325,9 @@ void ReadValues(CA::Config& c) {
 		else c.settings.erase(std::atoi(team.c_str()));
 	}
 	for (const int t : CA::OptionNumbers(MF::Option("ai_cheat_teams"))) c.cheats.insert(t);
+	const std::string omni = MF::Option("ai_omniscience");
+	c.omniscient = omni == "1" || omni == "true";
+	if (const auto v = MF::ToNumber(MF::Option("ai_build_multiplier")); v && *v > 0) c.buildScale = static_cast<float>(*v) / 100.0f;
 }
 
 // the design values; outside data=design the development roster's sections in their place

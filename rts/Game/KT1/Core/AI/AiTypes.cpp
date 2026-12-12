@@ -12,7 +12,7 @@ namespace {
 bool Has(const std::string& s, const char* part) { return s.find(part) != std::string::npos; }
 
 constexpr std::array<const char*, KINDS> NAMES = {"", "cu", "engineer", "fac_land", "fac_air", "fac_nav", "strike", "abm", "naval",
-	"gen", "trans", "mstor", "estor", "mfab", "aa", "pd", "mex", "scout", "arty", "land", "support", "air", "other", "radar", "aa_def"};
+	"gen", "trans", "mstor", "estor", "mfab", "aa", "pd", "mex", "scout", "arty", "land", "support", "air", "other", "radar", "aa_def", "air_pad"};
 
 std::string Number(float v) {
 	char b[40];
@@ -42,6 +42,7 @@ Kind KindOfCode(const std::string* code, bool commandUnit) {
 	if (Has(c, "LAND-AA") || Has(c, "LAND-FLAK")) return Kind::Aa;
 	if (Has(c, "-PD-")) return Kind::Pd;
 	if (Has(c, "-RADAR-")) return Kind::Radar;
+	if (Has(c, "AIRPAD")) return Kind::AirPad;   // the air staging pad (14-068)
 	if (Has(c, "-AA-")) return Kind::AaDef;   // after LAND-AA and -NAV-: the anti-air defence structure
 	if (Has(c, "MEX")) return Kind::Mex;
 	if (Has(c, "LAND-SCOUT")) return Kind::Scout;

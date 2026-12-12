@@ -59,6 +59,8 @@ public:
 	float Sin(float x) override;
 	bool Give(int unit, int cmd, const std::vector<float>& params, int opts) override;
 	void SetExtra(int unit, float mass, float energy) override;
+	void SetBuildScale(int unit, float scale) override;
+	bool omniscient = false;   // from the config: sight is total
 	void SelectLoad(int transport, const std::vector<int>& cands, std::vector<int>& taken, std::vector<int>& left) override;
 	float SiloStore(int unit) override;
 	std::vector<int> UpgradeTasks() override;
