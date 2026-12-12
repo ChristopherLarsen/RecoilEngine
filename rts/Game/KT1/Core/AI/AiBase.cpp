@@ -142,7 +142,7 @@ void Brain::Reserve(Team& t, int unit, int def, const Vec& p) {
 // whether a structure at (p) would strictly overlap a live reservation; the stale entries are dropped on the way
 bool Brain::Reserved(Team& t, int def, const Vec& p) {
 	for (auto it = t.reserves.begin(); it != t.reserves.end();) {
-		const Reserve& r = it->second;
+		const struct Reserve& r = it->second;
 		Order front;
 		if (!Alive(r.unit) || !world.FirstCommand(r.unit, front) || front.id != -r.def) {
 			it = t.reserves.erase(it);
