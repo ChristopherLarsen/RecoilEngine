@@ -30,6 +30,7 @@ protected:
 			{"step", "", "", {"hudTools.Open"}},
 			{"action", "rangesmil", "toggle", {"=rfs-mil"}},
 			{"action", "rangesintel", "toggle", {"=rfs-intel"}},
+			{"action", "rangesdef", "toggle", {"=rff-defence"}},   // port 18-039: the countermeasure rings on their own key
 			{"api", "hudRangeFilters.Render", "paint"},
 		}};
 	}
