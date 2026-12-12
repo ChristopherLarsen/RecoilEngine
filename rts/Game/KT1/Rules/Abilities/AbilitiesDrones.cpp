@@ -90,6 +90,11 @@ void Abilities::Given(int32_t id, int32_t team) {   // SPC-016 R5: a captured st
 		CUnit* u = Doors::Unit(d);
 		if (u != nullptr && u->team != team) Doors::Give(*u, team);
 	}
+	// PARITY:15-037 a transferred engineering station arrives paused, its drones too, so the new owner's
+	// economy is not drained by work it did not order; a wait order is the pause (Doors::Paused)
+	const auto Pause = [](CUnit* u) { if (u != nullptr && !Doors::Paused(*u)) Doors::Order(*u, CMD_WAIT, {}); };
+	Pause(Doors::Living(id));
+	for (const int32_t d : list) Pause(Doors::Living(d));
 }
 
 void Abilities::Destroyed(int32_t id) {
