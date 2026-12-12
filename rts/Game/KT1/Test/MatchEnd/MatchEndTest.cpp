@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 MatchEnd core cases (LUA-FREE S27): game_end.lua's rules, by hand from the Lua.
 
+#include <map>
 #include <string>
 
 #include "Game/KT1/Core/MatchEnd/MatchEnd.h"
@@ -28,8 +29,10 @@ struct Fake final : World {
 	void DestroyAll(int32_t t) override { told += " kill" + std::to_string(t); }
 	void Depart(int32_t t) override { alive.erase(t); }
 	void KillTeam(int32_t) override {}
-	void Param(int32_t, const char*, const std::string&) override {}
-	void Param(int32_t, const char*, float, bool) override {}
+	std::map<std::pair<int32_t, std::string>, float> nums;
+	std::map<std::pair<int32_t, std::string>, std::string> texts;
+	void Param(int32_t t, const char* k, const std::string& v) override { texts[{t, k}] = v; }
+	void Param(int32_t t, const char* k, float v, bool) override { nums[{t, k}] = v; }
 	void Log(const std::string&) override {}
 	void Say(const std::string&) override {}
 	void Event(const char* kind, int32_t f, int32_t) override { told += std::string(" ") + kind + std::to_string(f); }
@@ -79,7 +82,10 @@ KT1_CASE("MATCHEND-RECALL", "a vote of two needs both; passed, the army is out a
 	b.Begin("command");
 	KT1_CHECK(b.RequestRecall(2, 1) != nullptr);
 	KT1_CHECK(b.RequestRecall(0, 1) == nullptr && s.votes.size() == 1);
+	KT1_CHECK((w.nums[{1, "mch_recall_size"}] == 2 && w.nums[{1, "mch_recall_end"}] == s.votes[0].endFrame && w.nums[{1, "mch_recall_end"}] > 1));   // 15-068
+	KT1_CHECK((w.nums[{1, "mch_recall_yes"}] + w.nums[{1, "mch_recall_no"}] == static_cast<float>(s.votes[0].yes.size() + s.votes[0].no.size())));
 	KT1_CHECK(b.Cast(1, true, 2) == nullptr && s.votes.empty());
+	KT1_CHECK((w.texts[{1, "mch_recall_result"}] == "passed" && w.nums[{1, "mch_recall_end"}] == 0));
 	b.Frame(3, false, true);
 	KT1_CHECK(s.inPlay == std::set<int32_t>({2}) && s.defeatHow[0] == "recalled");
 	KT1_CHECK(b.EndHow({2}) == "recall");

@@ -55,3 +55,8 @@ KT1_CASE("HUD-RELATIONS-QUEUE", "offers answer in order, one per sender, and the
 	KT1_CHECK(q.Empty() && !q.Answer());
 	KT1_CHECK(!q.Scan(3, "Three", false) && q.Scan(3, "Three", true));
 }
+
+KT1_CASE("HUD-RELATIONS-RECALL-LINE", "15-068: the surrender vote shows whole seconds left and the yes / no tally") {
+	KT1_CHECK(RecallLine(31, 30, 1, 0, 2) == "Surrender vote: leave the battle? 2 s left, 1 yes, 0 no of 2.");
+	KT1_CHECK(RecallLine(-5, 30, 2, 1, 3) == "Surrender vote: leave the battle? 0 s left, 2 yes, 1 no of 3.");
+}

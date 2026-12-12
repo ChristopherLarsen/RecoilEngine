@@ -251,7 +251,13 @@ private:
 		const auto* o = queue.Front();
 		Class("offer", "hidden", o == nullptr || hidden);
 		Class("offer-never", "hidden", o != nullptr && o->recall);
-		if (o != nullptr) HudKit::Text("offer-text", o->recall ? std::string("Surrender vote: leave the battle?") : Esc(o->name) + " offers an alliance.");
+		if (o != nullptr) HudKit::Text("offer-text", o->recall ? RecallText() : Esc(o->name) + " offers an alliance.");
+	}
+	std::string RecallText() const {   // 15-068: the countdown and who has voted
+		const int me = M::MyTeam();
+		const auto Num = [&](const char* k) { return M::Float(M::TeamParam(L, me, k), 0.0f); };
+		return R::RecallLine(Num("mch_recall_end") - static_cast<float>(M::Frame()), M::FramesPerSecond(), static_cast<int>(Num("mch_recall_yes")),
+			static_cast<int>(Num("mch_recall_no")), static_cast<int>(Num("mch_recall_size")));
 	}
 	void Answer(const std::string& kind) {
 		const auto o = queue.Answer();
@@ -261,7 +267,9 @@ private:
 		ShowOffer();
 	}
 	void ScanRecallVote() {
-		if (Available() && queue.Recall(M::IsOne(M::TeamParam(L, M::MyTeam(), "mch_recall_vote")))) ShowOffer();
+		if (!Available()) return;
+		if (queue.Recall(M::IsOne(M::TeamParam(L, M::MyTeam(), "mch_recall_vote")))) ShowOffer();
+		else if (const auto* o = queue.Front(); o != nullptr && o->recall && !hidden) HudKit::Text("offer-text", RecallText());   // the countdown ticks
 	}
 	void ScanOffers() {
 		if (Locked() || !Available()) return;
