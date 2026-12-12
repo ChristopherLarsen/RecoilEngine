@@ -126,7 +126,7 @@ void ChainBlast(Step& st, const DeathRec& d, float at) {
 		Debris(st.s, st.c, st.shake, pos, Crit::CHAIN_DEBRIS, Crit::CHAIN_DEBRIS_BOUND, st.now, st.frame);
 	Smoke(st, pos, {0.0f, Crit::CHAIN_FIRE_RISE, 0.0f}, Crit::CHAIN_FIRE_S, size * Crit::CHAIN_FIRE_SIZE0,
 		size * Crit::CHAIN_FIRE_SIZE1, Crit::CHAIN_FIRE_DRAG, Colour(st.c.fire_colour, Crit::CHAIN_FIRE_ALPHA));
-	AddShake(st.s, st.env, {pos.x, d.pos.y, pos.z}, st.shake.chain_reach, st.shake.chain_strength, st.shake.chain_time,
+	AddShake(st.s, st.env, d.pos, st.shake.chain_reach, st.shake.chain_strength, st.shake.chain_time,
 		st.now);
 	st.s.stats.chains++;
 }

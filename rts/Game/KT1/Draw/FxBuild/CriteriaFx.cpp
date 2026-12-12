@@ -185,10 +185,10 @@ bool CameraOffset(ShakeState& s, const ShakeConfig& c, const Fx::Vec3& camera, f
 	std::erase_if(s.shakes, [now](const Shake& k) { return now - k.born > k.time; });
 	float amp = 0.0f;
 	for (const Shake& k : s.shakes) {
-		const float dx = camera.x - k.pos.x, dy = camera.y - k.pos.y, dz = camera.z - k.pos.z;
+		const float dx = camera.x - k.pos.x, dz = camera.z - k.pos.z;   // the distance on the ground: the eye's height does not count against the reach (recheck 02-016)
 		const float age = now - k.born;
 		if (k.time <= 0.0f) continue;
-		amp = std::max(amp, ShakeAmp(c, k, std::sqrt(dx * dx + dy * dy + dz * dz), age) * (1.0f - age / k.time));
+		amp = std::max(amp, ShakeAmp(c, k, std::sqrt(dx * dx + dz * dz), age) * (1.0f - age / k.time));
 	}
 	offset = {};
 	if (!(amp > c.threshold)) return false;

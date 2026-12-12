@@ -434,10 +434,21 @@ private:
 		idleLook = now + C::LOOP_MIN;
 		const auto camera = HudMarks::CameraPos();
 		std::vector<C::Worker> near;
-		for (const int unit: U::OfTeam(M::MyTeam())) {
+		// recheck 02-013: finished fixed structures of every army the viewer sees hum, not only its own team's; no mover and no
+		// structure still being built does
+		std::vector<int> candidates;
+		for (const auto& army: M::Armies()) {
+			if (army.gaia) continue;
+			for (const int unit: U::OfTeam(army.team)) candidates.push_back(unit);
+		}
+		for (const int unit: candidates) {
 			const auto u = SoundReads::Unit(unit);
 			const auto* d = u ? U::Find(u->def) : nullptr;
-			if (d == nullptr || working.contains(unit) || loops.contains(unit)) continue;   // a mover has its own loop
+			if (d == nullptr || working.contains(unit) || loops.contains(unit)) continue;
+			if (u->build < 1.0f) continue;   // still being built: no hum yet
+			const auto facts = SoundReads::Facts(u->def);
+			if (facts && (facts->speed > 0.0f || facts->canFly)) continue;   // the idle loop is a structure's
+			if (u->team != M::MyTeam() && !SoundReads::InLos(u->at)) continue;   // unseen enemy structures make no sound   // a mover has its own loop
 			const float x = u->at.x - camera.x, y = u->at.y - camera.y, z = u->at.z - camera.z;
 			const float distance = x * x + y * y + z * z;
 			if (distance < HUM_REACH * HUM_REACH) near.push_back({unit, distance});

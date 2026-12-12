@@ -32,6 +32,10 @@
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GlobalRendering.h"
+#include "Sim/Projectiles/Projectile.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/Config/ConfigHandler.h"
@@ -500,6 +504,7 @@ void CKardashevCamera::StartTrack(std::vector<int> set, int mode)
 
 void CKardashevCamera::StopTrack(int reason)
 {
+	trackShot = -1;
 	if (trackMode == TRACK_NONE)
 		return;
 	trackUnit = -1;
@@ -542,6 +547,43 @@ bool CKardashevCamera::TrackFocus(float dt, float3& focus)
 	float3 p;
 	if (TrackDrawPos(u, p))
 		trackLast = p;
+
+	// recheck 02-004 (the original's Display.CameraFollowsProjectile + CameraFollowTimeout): a followed unit's shot whose weapon
+	// carries kt1_cam_follow_s takes the view until it ends, then the view holds its last point for that many seconds
+	if (trackShot >= 0) {
+		const CProjectile* pr = projectileHandler.GetProjectileBySyncedID(trackShot);
+		if (pr != nullptr && !pr->deleteMe) {
+			trackShotLast = pr->drawPos;
+			trackShotHold = trackShotTimeout;
+		} else {
+			trackShotHold -= dt;
+			if (trackShotHold <= 0.0f)
+				trackShot = -1;
+		}
+	}
+	if (trackShot < 0) {
+		for (const CProjectile* pr: projectileHandler.GetActiveProjectiles(true)) {
+			if (pr == nullptr || !pr->weapon || pr->deleteMe || pr->GetOwnerID() != static_cast<uint32_t>(trackUnit))
+				continue;
+			const WeaponDef* wd = static_cast<const CWeaponProjectile*>(pr)->GetWeaponDef();
+			if (wd == nullptr)
+				continue;
+			const auto it = wd->customParams.find("kt1_cam_follow_s");
+			if (it == wd->customParams.end())
+				continue;
+			const float t = static_cast<float>(std::atof(it->second.c_str()));
+			if (!(t > 0.0f))
+				continue;
+			trackShot = pr->id;
+			trackShotTimeout = trackShotHold = t;
+			trackShotLast = pr->drawPos;
+			break;
+		}
+	}
+	if (trackShot >= 0) {
+		focus = float3(trackShotLast.x, 0.0f, trackShotLast.z);
+		return true;
+	}
 
 	focus = float3(trackLast.x, 0.0f, trackLast.z);
 	return true;

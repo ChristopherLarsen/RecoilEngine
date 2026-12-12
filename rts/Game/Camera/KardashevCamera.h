@@ -186,6 +186,10 @@ private:
 	int lastEnd = 0;              // why the last track ended (state key "trackEnd")
 	std::vector<int> trackSet;    // the followed set (unit ids, sorted); its first live unit is followed
 	float3 trackLast;             // the followed unit's last drawn position (held while it cannot be seen)
+	int trackShot = -1;           // recheck 02-004: the followed unit's shot the view rides (weapon customParams kt1_cam_follow_s); -1: none
+	float trackShotHold = 0.0f;   // seconds the view still holds the shot's last point after it ended
+	float trackShotTimeout = 0.0f;
+	float3 trackShotLast;
 	int lockUnit = -1;            // the unit the lock arms on while selected (the player's commander; set by Lua)
 	bool lockWasSelected = false;
 

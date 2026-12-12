@@ -394,7 +394,7 @@ void Carry::Ride() {   // stored aircraft ride with the carrier
 		for (const int32_t a : list) {
 			CUnit* u = Unit(a);
 			if (u == nullptr) continue;
-			u->ForcedMove(float3(x, CGround::GetHeightReal(x, z), z));
+			u->ForcedMove(float3(x, carrier->pos.y, z));   // recheck 02-014: follows the carrier's height (a ship's deck, a flying carrier), not the ground or seabed under it
 			u->SetVelocityAndSpeed(ZeroVector);
 		}
 	}

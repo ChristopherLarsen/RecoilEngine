@@ -365,7 +365,8 @@ private:
 		const bool armed = U::ActiveId().value_or(0) != 0;
 		if (std::max(std::abs(m.x - p->x), std::abs(m.y - p->y)) > Tolerance() * Scale()) {
 			box = Boxed{HudKit::Now(), p->shift};
-			const auto band = Boxable(U::InRectangle(L, p->x, p->y, m.x, m.y));
+			const auto inBox = U::InRectangle(L, p->x, p->y, m.x, m.y);
+			const auto band = p->shift ? Mine(inBox) : Boxable(inBox);   // recheck 02-008: a shift band keeps every unit, the priority filter is for the plain band
 			bandApplied = true;
 			U::Select(L, S::Band(band, p->before, p->shift));
 			return;
