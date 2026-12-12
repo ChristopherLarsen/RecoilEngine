@@ -208,6 +208,71 @@ KT1_CASE("SHD-PREDAMAGED", "R9 beams stop at the surface; CMB-012 R1 the carrier
 	KT1_CHECK(!stopped);
 }
 
+KT1_CASE("SHD-NUKE", "a nuke bypasses bubble absorption and shelter, but a personal shield still takes its part (08-003)") {
+	{	// nuclear on: a blast from just outside (104.5 elmos, bubble radius 100) is neither absorbed nor sheltered
+		ShieldState s = Make();
+		ShieldBook b = Book();
+		Field w;
+		w.units[5] = {0, 0, 0, 0};
+		w.units[6] = {90, 0, 0, 0};
+		s.UnitCreated(5, BUBBLE);
+		b.nuclear = true;
+		const float p[3] = {104.5f, 0, 0};
+		b.Exploded(s, SHELL, p, 7, 1, NONE, 10, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+		bool stopped = false;
+		KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, NONE, 7}, 104.5f, 12, stopped, w, w), 104.5f);
+		KT1_CHECK(!stopped);
+		const int32_t handle = ++b.blastSeq;
+		b.NewBlast(s, {BlastKey::Called, handle, 0, 0}, p, 30, 104.5f, "kinetic", 1, NONE, 12, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+		KT1_CHECK_EQ(b.ShelterCalled(s, handle, 6, 104.5f, w), 104.5f);
+	}
+	{	// control, nuclear off: the same blasts are absorbed (100 each) and shelter the unit in full
+		ShieldState s = Make();
+		ShieldBook b = Book();
+		Field w;
+		w.units[5] = {0, 0, 0, 0};
+		w.units[6] = {90, 0, 0, 0};
+		s.UnitCreated(5, BUBBLE);
+		const float p[3] = {104.5f, 0, 0};
+		b.Exploded(s, SHELL, p, 7, 1, NONE, 10, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 900.0f);
+		bool stopped = false;
+		KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, NONE, 7}, 104.5f, 12, stopped, w, w), 0.0f);
+		KT1_CHECK(stopped);
+		const int32_t handle = ++b.blastSeq;
+		b.NewBlast(s, {BlastKey::Called, handle, 0, 0}, p, 30, 100, "kinetic", 1, NONE, 12, w);
+		KT1_CHECK_EQ(b.ShelterCalled(s, handle, 6, 80, w), 0.0f);
+	}
+	{	// a blast recorded while nuclear was off still shelters nothing once nuclear is on
+		ShieldState s = Make();
+		ShieldBook b = Book();
+		Field w;
+		w.units[5] = {0, 0, 0, 0};
+		w.units[6] = {90, 0, 0, 0};
+		s.UnitCreated(5, BUBBLE);
+		const float p[3] = {104.5f, 0, 0};
+		b.Exploded(s, SHELL, p, 7, 1, NONE, 10, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 900.0f);
+		b.nuclear = true;
+		bool stopped = false;
+		KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, NONE, 7}, 104.5f, 12, stopped, w, w), 104.5f);
+		KT1_CHECK(!stopped);
+	}
+	{	// nuclear on against a personal shield: it still absorbs, and only the excess comes through
+		ShieldState s = Make();
+		ShieldBook b = Book();
+		Field w;
+		w.units[9] = {600, 0, 0, 0};
+		s.UnitCreated(9, PERSONAL);
+		b.nuclear = true;
+		bool stopped = false;
+		KT1_CHECK_EQ(b.PreDamaged(s, {9, NONE, SHOT, NONE, 7}, 60, 1, stopped, w, w), 10.0f);
+		KT1_CHECK(stopped && !s.Find(9)->up && s.Find(9)->collapsed);
+	}
+}
+
 KT1_CASE("SHD-SAVE", "shields, flights and blasts come back; other defs, ids past the limit and a cut chunk are refused") {
 	ShieldState s = Make();
 	ShieldBook b = Book();
