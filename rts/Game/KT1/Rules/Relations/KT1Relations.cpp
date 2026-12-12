@@ -25,6 +25,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 #include "Game/KT1/Rules/Relations/RelationsRule.h"
 #include "Game/KT1/Rules/Relations/RelationsText.h"
@@ -389,6 +390,17 @@ void Relations::Defeated(int32_t team, int32_t f, const std::string& how) {
 	state.pending.push_back({static_cast<float>(f) + state.values.shareDelay, team, how != "neutral" && how != "until_death" && how != "civilian"});
 }
 
+void Relations::Abandon(int32_t team, int32_t f, const std::string& how, const std::string& command) {
+	const RL::CommandFate fate = RL::AbandonedCommand(command);
+	const float now = static_cast<float>(f);
+	if (fate == RL::CommandFate::Explode && std::none_of(state.explode.begin(), state.explode.end(), [team](const RL::Pending& e) { return e.team == team; }))
+		state.explode.push_back({now + RL::ABANDON_EXPLODE_S * static_cast<float>(GAME_SPEED), team, false, false, std::string()});
+	if (how == "keep" || how == "until_death") { Defeated(team, f, how); return; }
+	if (!state.queued.insert(team).second) return;              // one handover per army
+	state.pending.push_back({now + RL::ABANDON_SHARE_S * static_cast<float>(GAME_SPEED), team, how != "neutral" && how != "civilian",
+		fate != RL::CommandFate::Share, how});
+}
+
 void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::string& mode) {
 	const std::string how = mode.empty() ? MatchOptionsApi::Text("share_on_defeat", "share") : mode;   // 15-054, 15-083
 	int32_t to = -1;                                            // DESIGN: no army
@@ -423,7 +435,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		if (u == nullptr || u->team != p.team) continue;        // moved once only, units under construction included
 		if (keepCommand && CommandUnit(*u->unitDef)) continue;  // MCH-002 v6 R7: destroyed after the grace
 		const bool wall = std::binary_search(walls.begin(), walls.end(), u->unitDef->id);
-		const bool cmd = CommandUnit(*u->unitDef);
+		const bool cmd = CommandUnit(*u->unitDef) && !(p.share && !p.mode.empty() && !keepCommand);   // recheck 01-019: disconnect_command share sends them too
 		const bool keepKind = how == "partial" ? (!cmd && (u->unitDef->IsImmobileUnit() || u->unitDef->builder)) : !wall && !cmd;
 		if (to == -2 || (p.share && !keepKind)) {               // PARITY: until death, partial share (only structures and engineers go) and full share (no walls, no commanders)
 			Doors::Kill(*u, false, true);
@@ -447,10 +459,20 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 }
 
 void Relations::Handovers(int32_t f) {
+	for (size_t i = state.explode.size(); i-- > 0;) {          // recheck 01-019: an abandoned army's commanders explode
+		if (static_cast<float>(f) < state.explode[i].at) continue;
+		const int32_t team = state.explode[i].team;
+		state.explode.erase(state.explode.begin() + static_cast<std::ptrdiff_t>(i));
+		if (MatchEndApi::Ending()) continue;
+		for (const int32_t id : Doors::TeamUnits(team)) {
+			CUnit* u = Doors::Unit(id);
+			if (u != nullptr && u->team == team && CommandUnit(*u->unitDef)) Doors::Kill(*u, false, false);   // PARITY: Explode
+		}
+	}
 	for (size_t i = state.pending.size(); i-- > 0;) {
 		if (i >= state.pending.size() || static_cast<float>(f) < state.pending[i].at) continue;
 		const RL::Pending p = state.pending[i];
-		Handover(p);
+		Handover(p, p.keepCommand, p.mode);
 		state.queued.erase(p.team);                             // a later defeat of the same army may queue again
 		state.pending.erase(state.pending.begin() + static_cast<std::ptrdiff_t>(i));
 	}

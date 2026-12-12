@@ -16,7 +16,17 @@
 namespace KT1::Core::Relations {
 
 constexpr int32_t CMD_GIVE = 39408;    // DESIGN: the queued give order; params: the receiving army
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (3: the neutral pairs, 15-003)
+constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (3: the neutral pairs, 15-003; 4: an abandoned army's hand-over mode and commander fate, recheck 01-019)
+constexpr float ABANDON_EXPLODE_S = 3;    // PARITY: AbandonedArmyGracePeriod, before an abandoned army's commanders explode
+constexpr float ABANDON_SHARE_S = 10;     // PARITY: EndGameGracePeriod, before an abandoned army's other units are handed over
+
+// recheck 01-019: what becomes of an abandoned army's commanders (option disconnect_command)
+enum class CommandFate { Keep, Explode, Share };
+inline CommandFate AbandonedCommand(const std::string& option) {
+	if (option == "destroy") return CommandFate::Explode;   // PARITY: the original's default, Explode
+	if (option == "share") return CommandFate::Share;       // PARITY: Permanent shares them with the rest
+	return CommandFate::Keep;                                // DESIGN: kept, destroyed after the grace (MCH-002 v6 R7)
+}
 
 struct Values {
 	float giftShare = 0, shareDelay = 0, mergeElmos = 0;   // shareDelay: steps
@@ -47,7 +57,9 @@ struct Pending {   // a defeated army's units waiting out the delay
 	float at = 0;
 	int32_t team = 0;
 	bool share = false;   // else to the neutral army
-	template<class A> void Walk(A& a) { a(at, team, share); }
+	bool keepCommand = false;   // recheck 01-019: an abandoned army's commanders stay behind
+	std::string mode;           // recheck 01-019: an abandoned army's disconnect_share; empty: share_on_defeat
+	template<class A> void Walk(A& a) { a(at, team, share, keepCommand, mode); }
 };
 
 struct Arrived {   // a unit that reached its queued give order, given at the next step
@@ -70,12 +82,13 @@ struct State {
 	std::vector<Launch> launches;
 	std::string signature;
 	std::vector<Pending> pending;
+	std::vector<Pending> explode;   // recheck 01-019: abandoned armies whose commanders explode at `at`
 	std::set<int32_t> queued;
 	std::vector<Arrived> arrived;
 	std::map<int32_t, std::set<int32_t>> neutral;   // 15-003: armies that stand neutral to each other, both ways
 	template<class A> void Walk(A& a) {
 		a(values, locked, enforce, control, offers, never, focus, disconnected, overflow, books, start, lastPing, nextMark, markers, launches, signature,
-			pending, queued, arrived, neutral);
+			pending, explode, queued, arrived, neutral);
 	}
 	bool Offered(int32_t a, int32_t b) const;
 	bool Refuses(int32_t a, int32_t b) const;                     // a takes no offer from b

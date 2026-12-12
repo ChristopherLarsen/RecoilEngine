@@ -76,6 +76,14 @@ KT1_CASE("RELATIONS-TAKEOVER", "recheck 01-019: a connected ally takes over an a
 	KT1_CHECK(!State::TakesOver(1, 3, true, true, true));    // abandoned itself
 }
 
+KT1_CASE("RELATIONS-ABANDON", "recheck 01-019: disconnect_command decides an abandoned army's commanders; they explode before the rest is handed over") {
+	KT1_CHECK(AbandonedCommand("destroy") == CommandFate::Explode);
+	KT1_CHECK(AbandonedCommand("share") == CommandFate::Share);
+	KT1_CHECK(AbandonedCommand("keep") == CommandFate::Keep);
+	KT1_CHECK(AbandonedCommand("") == CommandFate::Keep);
+	KT1_CHECK(ABANDON_EXPLODE_S < ABANDON_SHARE_S);
+}
+
 KT1_CASE("RELATIONS-NEUTRAL", "15-003: a neutral pair holds both ways and clears both ways; an army is never neutral to itself") {
 	State s;
 	KT1_CHECK(!s.Neutral(0, 1));
@@ -98,7 +106,8 @@ KT1_CASE("RELATIONS-SAVE", "a save that reads back to the same bytes; a cut one 
 	s.offers[1] = {2};
 	s.books[0].stored[1] = 4.0f;
 	s.markers[1][2] = {1, 2, "x"};
-	s.pending.push_back({4, 1, true});
+	s.pending.push_back({4, 1, true, true, "share"});
+	s.explode.push_back({3, 2, false, false, std::string()});
 	s.overflow[1] = true;
 	s.SetNeutral(1, 3, true);
 	Writer w;
