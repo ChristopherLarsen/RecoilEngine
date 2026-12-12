@@ -231,7 +231,7 @@ KT1_CASE("FRM-CORE-HOLD", "frm_formations.lua: which order ends a hold, the spee
 	KT1_CHECK(OrderEndsHold(true, true, 133, 100, h, 8, false));
 	KT1_CHECK(OrderEndsHold(true, true, 101, 100, h, 8, true));
 	KT1_CHECK(!OrderEndsHold(false, true, 900, 100, h, 8, true));
-	KT1_CHECK(CapOnMove(true, 2, false, 30, 50) && !CapOnMove(true, 1, false, 30, 50) && !CapOnMove(true, 2, true, 30, 50));
+	KT1_CHECK(CapOnMove(true, 2, false, 30, 50) && !CapOnMove(true, 1, false, 30, 50) && CapOnMove(true, 2, true, 30, 50));
 	KT1_CHECK(!CapOnMove(false, 2, false, 30, 50) && !CapOnMove(true, 2, false, 50, 50));
 	// centre (0/2 + 100/2, 0) = (50, 0), destination (50, 100): rl 100, direction (0, 1)
 	std::vector<Member> m = {Unit(1, Role::Front, 1, 0, 0), Unit(2, Role::Front, 1, 100, 0)};
@@ -290,6 +290,25 @@ KT1_CASE("FRM-CORE-LAG", "FRM-001 v8 R11 to R14: the lag along the route, the gr
 	KT1_CHECK_EQ(MemberExcess(15, true, 0, 15), static_cast<Num>(15));                               // case O, near: the slowest behind the median
 	KT1_CHECK_EQ(MemberExcess(0, false, 0, 15), static_cast<Num>(-15));                              // case O, near: the others ahead of it
 	KT1_CHECK_EQ(MemberExcess(40, false, 0, -1), static_cast<Num>(40));                              // case N: a slowest ahead of the median is not the place
+}
+
+KT1_CASE("FRM-CORE-LAW", "formation speed law, per layer: aircraft capped too, the reference lag is the midpoint, the air gain gentler") {
+	KT1_CHECK(CapOnMove(true, 2, true, 30, 50));                                                    // a flier is capped like any member
+	KT1_CHECK(!CapOnMove(true, 2, true, 50, 50));                                                   // pace at its own top speed: no cap
+	KT1_CHECK_EQ(MidpointLag(std::vector<Num>{0, 10, 30}), static_cast<Num>(15));                    // (0 + 30) / 2
+	KT1_CHECK_EQ(MidpointLag(std::vector<Num>{5}), static_cast<Num>(5));
+	KT1_CHECK_EQ(MidpointLag(std::span<const Num>{}), static_cast<Num>(0));
+	// slowest 10, own 30, reference 15: at the reference the scale is 1, so 10 x 0.84 = 8.4
+	KT1_CHECK_EQ(LawWant(15, 15, 10, 30, false), static_cast<Num>(8.4));
+	// one map unit behind: ground scale 1 + 0.104 x 3.9 = 1.4056 -> 11.807; air 1 + 0.104 x 1.53 = 1.15912 -> 9.737
+	const Num ground = LawWant(16, 15, 10, 30, false);
+	const Num air = LawWant(16, 15, 10, 30, true);
+	KT1_CHECK(ground > 11 && ground < 12);
+	KT1_CHECK(air > 9 && air < static_cast<Num>(10.5) && air < ground);
+	// far ahead: the gain clamps at -5.2, scale 1 - 0.104 x 5.2 = 0.4592 -> 3.857
+	const Num ahead = LawWant(15 - 100, 15, 10, 30, false);
+	KT1_CHECK(ahead > static_cast<Num>(3.8) && ahead < 4);
+	KT1_CHECK_EQ(LawWant(115, 15, 10, 12, false), static_cast<Num>(12));                            // far behind: its own top speed, never over
 }
 
 KT1_CASE("FRM-CORE-REST", "frm_formations.lua at rest: retry, back point, turn step and the settle time") {

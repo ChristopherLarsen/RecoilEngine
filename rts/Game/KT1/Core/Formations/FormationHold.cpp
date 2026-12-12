@@ -43,8 +43,8 @@ void RouteDirection(std::span<const Member> members, Num x, Num z, Num& dx, Num&
 	dz = rl > 1 ? (z - cz) / rl : 0;
 }
 
-bool CapOnMove(bool travel, int32_t slots, bool fly, Num pace, Num speed) {
-	return travel && slots > 1 && !fly && pace < speed;
+bool CapOnMove(bool travel, int32_t slots, bool, Num pace, Num speed) {
+	return travel && slots > 1 && pace < speed;
 }
 
 bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord& m, Num mu, bool player) {
@@ -64,9 +64,9 @@ Num LagTo(Num px, Num pz, Num ux, Num uz, Num dx, Num dz, Num mu) {
 
 Num GroupPace(Num slowest, const SpeedValues& v) { return slowest * v.paceFactor; }
 
-Num LawWant(Num lag, Num meanLag, Num slowest, Num ownSpeed, bool fly) {
+Num LawWant(Num lag, Num refLag, Num slowest, Num ownSpeed, bool fly) {
 	const Num gain = fly ? LAW_GAIN_AIR : LAW_GAIN_GROUND;
-	const Num scale = 1 + 0.1 * std::clamp(gain * (lag - meanLag), Num(-5), Num(20));
+	const Num scale = 1 + 0.104 * std::clamp(gain * (lag - refLag), Num(-5.2), Num(20.8));
 	return std::min(ownSpeed, scale * slowest * LAW_PACE);
 }
 
@@ -74,6 +74,16 @@ Num MedianLag(std::vector<Num> lags) {
 	if (lags.empty()) return 0;
 	std::sort(lags.begin(), lags.end());
 	return lags[(lags.size() - 1) / 2];
+}
+
+Num MidpointLag(std::span<const Num> lags) {
+	if (lags.empty()) return 0;
+	Num lo = lags[0], hi = lags[0];
+	for (const Num v: lags) {
+		if (v < lo) lo = v;
+		if (v > hi) hi = v;
+	}
+	return (lo + hi) / TWO;
 }
 
 bool SlowestFar(Num excess) { return excess > FAR; }

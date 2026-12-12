@@ -91,13 +91,11 @@ bool Ends(int32_t cmd) {
 	}
 }
 float Height(float x, float z) { return CGround::GetHeightReal(x, z, true); }
-// MoveCtrl.SetGroundMoveTypeData(u, "maxWantedSpeed", speed): false for any move type but ground
+// MoveCtrl.SetMoveTypeData(u, "maxWantedSpeed", speed): any move type; AMoveType::SetMemberValue divides by GAME_SPEED
 bool SetSpeed(CUnit& u, float speed) {
-	CGroundMoveType* ground = dynamic_cast<CGroundMoveType*>(u.moveType);
-	if (ground == nullptr) return false;
+	if (u.moveType == nullptr) return false;
 	float value = speed;
-	ground->SetMemberValue(spring::LiteHash(SPEED_KEY, sizeof(SPEED_KEY) - 1, 0), &value);   // KT1 lint: allow direct-write a rule without a check mode
-	return true;
+	return u.moveType->SetMemberValue(spring::LiteHash(SPEED_KEY, sizeof(SPEED_KEY) - 1, 0), &value);   // KT1 lint: allow direct-write a rule without a check mode
 }
 // on the map and passable for the def (Spring.TestMoveOrder, terrain only)
 bool CanStand(const UnitDef& def, float x, float z) {
@@ -310,8 +308,18 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 	const F::RankWidthFn rankWidth = [&values](int32_t n) { return F::RankWidthTable(values.ranks, n); };
 	F::Plan plan;
 	F::MakePlan(members, {o.x, o.z, o.fx, o.fz, o.kind, MU}, values.values, rankWidth, plan);
-	const Num slowest = F::Slowest(members);
-	const Num pace = F::GroupPace(slowest, values.values.speed);           // FRM-001 v8 R11
+	// per layer: each layer's slowest top speed paces its own layer (ground and air separately). Member.fly is not
+	// populated in Start(), so the layer is Info's fly
+	Num groundSlowest = 0, airSlowest = 0;
+	bool groundHas = false, airHas = false;
+	for (const F::Member& m: members) {
+		const CUnit* u = Doors::Living(m.id);
+		if (u == nullptr || m.speed <= 0) continue;
+		Num& layer = InfoOf(*u).fly ? airSlowest : groundSlowest;
+		bool& has = InfoOf(*u).fly ? airHas : groundHas;
+		if (!has || m.speed < layer) layer = m.speed;
+		has = true;
+	}
 	Num dx = 0, dz = 0;
 	F::RouteDirection(members, o.x, o.z, dx, dz);
 	const int32_t group = plan.slots.empty() ? 0 : state.NewGroup(dx, dz, values.values.speed, gs->GetLuaSimFrame());
@@ -334,7 +342,10 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
 		u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
-		const bool cap = F::CapOnMove(o.travel, static_cast<int32_t>(plan.slots.size()), InfoOf(*u).fly, pace, InfoOf(*u).member.speed);
+		const bool fly = InfoOf(*u).fly;
+		const Num slowest = fly ? airSlowest : groundSlowest;
+		const Num pace = F::GroupPace(slowest, values.values.speed);           // FRM-001 v8 R11, per layer
+		const bool cap = F::CapOnMove(o.travel, static_cast<int32_t>(plan.slots.size()), fly, pace, InfoOf(*u).member.speed);
 		F::HoldRecord m;
 		m.x = px;
 		m.z = pz;
@@ -349,7 +360,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		state.groups[group].ids.push_back(s.id);
 		if (const auto old = state.held.find(s.id); old != state.held.end()) Uncap(s.id, old->second);
 		if (cap && o.shift) m.capPending = true;                              // from when this order is next
-		else if (cap && SetSpeed(*u, pace)) m.capped = true;                  // FRM-004 R3, FRM-001 v8 R11; a unit of another move type refuses
+		else if (cap && SetSpeed(*u, pace)) m.capped = true;                  // FRM-004 R3, FRM-001 v8 R11; no move type or a refused member leaves it uncapped
 		state.held[s.id] = m;
 		Hold(s.id, true);
 	}
@@ -461,20 +472,33 @@ void Formations::Lags() {
 			values.push_back(lag);
 			owns.push_back(InfoOf(*u).member.speed);
 		}
-		// MOV-PAR M-10: the original's continuous law in place of the place bands, the wait (R14) and the back-up (R15)
+		// MOV-PAR M-10: the original's continuous law in place of the place bands, the wait (R14) and the back-up (R15).
+		// Per layer: ground (and ships) and air each take their own reference lag (the midpoint of their capped
+		// members' lags) and their own slowest capped member as the pace base
 		if (SupComSimSwitch::Get("SupComFormationLaw", true)) {
-			Num mean = 0, slowest = owns.empty() ? 0 : owns[0];
-			for (size_t i = 0; i < values.size(); ++i) {
-				mean = mean + values[i];
-				slowest = std::min(slowest, owns[i]);
+			std::vector<Num> groundLags, airLags;
+			Num groundSlowest = 0, airSlowest = 0;
+			bool groundHas = false, airHas = false;
+			for (size_t i = 0; i < lags.size(); ++i) {
+				const CUnit* u = Doors::Unit(lags[i].first);
+				if (InfoOf(*u).fly) {
+					airLags.push_back(lags[i].second);
+					if (!airHas || owns[i] < airSlowest) airSlowest = owns[i];
+					airHas = true;
+				} else {
+					groundLags.push_back(lags[i].second);
+					if (!groundHas || owns[i] < groundSlowest) groundSlowest = owns[i];
+					groundHas = true;
+				}
 			}
-			mean = mean / static_cast<Num>(values.size());
+			const Num groundRef = F::MidpointLag(groundLags);
+			const Num airRef = F::MidpointLag(airLags);
 			for (size_t i = 0; i < lags.size(); ++i) {
 				CUnit* u = Doors::Unit(lags[i].first);
 				F::HoldRecord& m = state.held[lags[i].first];
-				const Num want = F::LawWant(lags[i].second, mean, slowest, owns[i], InfoOf(*u).fly);
-				const CGroundMoveType* ground = dynamic_cast<const CGroundMoveType*>(u->moveType);
-				const bool inForce = ground == nullptr || ground->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;
+				const bool fly = InfoOf(*u).fly;
+				const Num want = F::LawWant(lags[i].second, fly ? airRef : groundRef, fly ? airSlowest : groundSlowest, owns[i], fly);
+				const bool inForce = u->moveType == nullptr || u->moveType->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;
 				if (m.boostSet && m.boost == want && inForce) continue;
 				m.boostSet = true;
 				m.boost = want;
@@ -516,8 +540,7 @@ void Formations::Lags() {
 			const Num want = F::PlaceWant(F::MemberExcess(lag, id == slowestId, place, slowestLag), far, id == slowestId, pace, InfoOf(*u).member.speed, g.speed, trailed);
 			// unchanged and still in force: another order step (an attack-move's own moves, a guard) can put the move type's wanted
 			// speed back to the unit's top speed, so the value in force is compared too (AI-005-F: the artillery ran uncapped)
-			const CGroundMoveType* ground = dynamic_cast<const CGroundMoveType*>(u->moveType);
-			const bool inForce = ground == nullptr || ground->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;   // the member setter divides
+			const bool inForce = u->moveType == nullptr || u->moveType->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;   // the member setter divides
 			if (m.boostSet && m.boost == want && inForce) continue;
 			m.boostSet = true;
 			m.boost = want;
