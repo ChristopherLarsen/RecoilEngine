@@ -49,6 +49,7 @@ struct Def {
 	bool canDock = false, canCall = false, canTransport = false, winged = false;
 	std::optional<float> padSize;             // slots an aircraft takes on a pad (none: 1)
 	std::optional<float> rise90, climbRate, combatTurn, idleLand;
+	std::optional<float> airSphere;         // the flying collision sphere radius, elmos (supcom_air_size_sphere, scaled at bake); none: the landed volume stands
 	float transportHoverHeight = 0;           // elmos above the reference a loading or loaded transport holds instead of landing; 0: none
 	float transportReduction = 0;             // elmos/s off a transport's max speed for one carried unit of this def; 0: none (skipped)
 };
