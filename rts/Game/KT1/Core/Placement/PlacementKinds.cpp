@@ -45,7 +45,7 @@ Kind MakeKind(const DefFacts& d, const PlacementConfig& c) {
 			if (w == "land") k.layers.land = true;
 			else if (w == "seabed" || w == "sea floor") k.layers.seaFloor = true;
 			else if (w == "water" || w == "water surface") k.layers.water = true;
-			else if (w == "sub") k.layers.sub = true;
+			else if (w == "sub" || w == "under water") k.layers.sub = true;   // recheck 02-035: "under water" names the submarine layer
 		}
 		if (comma == std::string::npos) break;
 		at = comma + 1;
