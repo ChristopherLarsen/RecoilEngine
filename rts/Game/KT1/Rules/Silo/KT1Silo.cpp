@@ -207,7 +207,9 @@ int32_t Silo::Allow(int32_t id, int32_t /*def*/, int32_t cmd, const std::vector<
 		if (shift && !u->commandAI->commandQue.empty()) return YES;
 		// 11-100: in the band with a round, carried out at once; a launcher that must move or wait for its round keeps the order (Fallback)
 		bool inBand = true;
-		switch (Plan(id, p, inBand)) {
+		const SI::FireAt step = Plan(id, p, inBand);
+		if (SI::HoldsLaunch(step, u->fireState == FIRESTATE_HOLDFIRE)) return YES;   // 06-032: held, Fallback fires it once hold is lifted
+		switch (step) {
 			case SI::FireAt::Fire: return Order(id, cmd, p, out) ? NO : REFUSE_RANGE;
 			case SI::FireAt::Fail: return inBand ? REFUSE_LAUNCH : REFUSE_RANGE;
 			default: return YES;
@@ -236,6 +238,7 @@ void Silo::Fallback(int32_t id, int32_t cmd, const std::vector<float>& p, int32_
 	CUnit* u = Unit(id);
 	bool inBand = true;
 	const SI::FireAt a = Plan(id, p, inBand);
+	if (u != nullptr && SI::HoldsLaunch(a, u->fireState == FIRESTATE_HOLDFIRE)) { remove = false; return; }   // 06-032: held on hold fire
 	if (a == SI::FireAt::Fire || a == SI::FireAt::Fail) {
 		state.queuedAt.erase(q);
 		if (u != nullptr && u->moveType != nullptr && state.Of(it->second.def).mobile && Check::MayWrite())
