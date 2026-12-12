@@ -53,15 +53,58 @@ void Places(std::span<const Num> footprints, const GuardValues& P, std::vector<R
 	}
 }
 
+void ShieldIndices(std::span<const RingPlace> places, int32_t shieldCount, const GuardValues& P, std::vector<int32_t>& out) {
+	out.clear();
+	if (shieldCount <= 0 || places.empty()) return;
+	int32_t remainingShields = std::min(shieldCount, static_cast<int32_t>(places.size()));
+	int32_t ringIndex = 0;
+	size_t start = 0;
+	while (start < places.size()) {
+		size_t end = start + 1;
+		while (end < places.size() && places[end].ring == places[start].ring) ++end;
+		const int32_t capacity = static_cast<int32_t>(end - start);
+		const int32_t remainingUnits = static_cast<int32_t>(places.size() - start);
+		const Num pool = static_cast<Num>(remainingUnits + capacity) + P.shieldPoolOffset;
+		Num shieldsInRing = 0;
+		if (ringIndex == 1 || static_cast<Num>(remainingShields) >= pool * P.shieldHalfShare)
+			shieldsInRing = std::min(static_cast<Num>(capacity) / 2, static_cast<Num>(remainingShields));
+		else if (static_cast<Num>(remainingShields) >= pool * P.shieldThirdShare)
+			shieldsInRing = std::min(static_cast<Num>(capacity) / 3, static_cast<Num>(remainingShields));
+		const Num fit = static_cast<Num>(remainingShields - (remainingUnits - capacity));   // no shield left unpackable
+		if (fit > shieldsInRing) shieldsInRing = fit;
+		if (shieldsInRing > 0) {
+			const Num unitsPerShield = static_cast<Num>(capacity) / shieldsInRing;
+			Num nextShield = unitsPerShield - P.shieldStepEpsilon;
+			for (int32_t i = 1; i <= capacity; ++i) {
+				if (static_cast<Num>(i) < nextShield) continue;
+				if (remainingShields <= 0) break;
+				out.push_back(static_cast<int32_t>(start) + i - 1);
+				--remainingShields;
+				nextShield = nextShield + unitsPerShield;
+			}
+		}
+		++ringIndex;
+		start = end;
+	}
+}
+
 void ChoosePlaces(std::span<const RingPlace> places, std::span<const Num> cosA, std::span<const Num> sinA, Num gx, Num gz,
                   std::span<const GuardUnit> units, Num mu, std::vector<GuardPlace>& out) {
-	out.clear();
+	out.assign(units.size(), {});
+	std::vector<size_t> shieldOrder, otherOrder;
+	for (size_t i = 0; i < units.size(); ++i) (units[i].shield ? shieldOrder : otherOrder).push_back(i);
+	std::sort(shieldOrder.begin(), shieldOrder.end(), [&units](size_t a, size_t b) { return units[a].id < units[b].id; });
+	std::vector<int32_t> designated;
+	ShieldIndices(places, static_cast<int32_t>(shieldOrder.size()), GuardValues{}, designated);
+	std::vector<bool> isDesignated(places.size(), false);
+	for (const int32_t d: designated)
+		if (d >= 0 && static_cast<size_t>(d) < places.size()) isDesignated[static_cast<size_t>(d)] = true;
 	std::vector<bool> free(places.size(), true);
-	for (const GuardUnit& u: units) {
+	const auto nearest = [&places, &cosA, &sinA, &free, &isDesignated, gx, gz, mu](const GuardUnit& u, bool designatedOnly) {
 		int32_t best = -1;
 		Num bd = 0;
 		for (size_t i = 0; i < places.size(); ++i) {
-			if (!free[i]) continue;
+			if (!free[i] || (designatedOnly && !isDesignated[i])) continue;
 			const Num ax = gx + cosA[i] * places[i].distance * mu - u.x;
 			const Num az = gz + sinA[i] * places[i].distance * mu - u.z;
 			const Num d = ax * ax + az * az;
@@ -70,16 +113,24 @@ void ChoosePlaces(std::span<const RingPlace> places, std::span<const Num> cosA, 
 				bd = d;
 			}
 		}
+		return best;
+	};
+	const auto assign = [&](size_t unitIndex, bool shieldsOnly) {
+		const GuardUnit& u = units[unitIndex];
+		int32_t best = nearest(u, shieldsOnly);
+		if (best < 0 && shieldsOnly) best = nearest(u, false);   // designated places spent: any free place
 		GuardPlace g;
 		g.unit = u.id;
 		g.place = best;
 		if (best >= 0) {
 			free[static_cast<size_t>(best)] = false;
-			g.dx = cosA[best] * places[best].distance * mu;
-			g.dz = sinA[best] * places[best].distance * mu;
+			g.dx = cosA[static_cast<size_t>(best)] * places[static_cast<size_t>(best)].distance * mu;
+			g.dz = sinA[static_cast<size_t>(best)] * places[static_cast<size_t>(best)].distance * mu;
 		}
-		out.push_back(g);
-	}
+		out[unitIndex] = g;
+	};
+	for (const size_t i: shieldOrder) assign(i, true);
+	for (const size_t i: otherOrder) assign(i, false);
 }
 
 bool RingsWanted(int32_t units) { return units >= MIN_GROUP; }

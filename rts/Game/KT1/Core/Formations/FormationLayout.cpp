@@ -58,6 +58,111 @@ bool RowSlots(std::vector<Member>& members, const LayoutValues& F, std::vector<S
 	return true;
 }
 
+// FRM-001 v10: the pools behind the front rank (Line) or after the first row (Compact). Each pool is taken in
+// member order; centre is the single centre artillery member of the Line path (empty for Compact).
+struct SpreadPools {
+	std::vector<const Member*> centre, missile, spare, rest, intel, antiAir, shield, support;
+	size_t centreNext = 0, missileNext = 0, spareNext = 0, restNext = 0, intelNext = 0, antiAirNext = 0, shieldNext = 0, supportNext = 0;
+	int32_t Remaining() const {
+		return static_cast<int32_t>((centre.size() - centreNext) + (missile.size() - missileNext) + (spare.size() - spareNext) +
+		                            (rest.size() - restNext) + (intel.size() - intelNext) + (antiAir.size() - antiAirNext) +
+		                            (shield.size() - shieldNext) + (support.size() - supportNext));
+	}
+};
+const Member* TakeNext(const std::vector<const Member*>& pool, size_t& next) { return next < pool.size() ? pool[next++] : nullptr; }
+// the remaining places' fallback order (FRM-001 v10): missiles, spare fronts, rest artillery, intel, anti-air, shields, supports
+const Member* TakeFallback(SpreadPools& p) {
+	if (const Member* m = TakeNext(p.missile, p.missileNext)) return m;
+	if (const Member* m = TakeNext(p.spare, p.spareNext)) return m;
+	if (const Member* m = TakeNext(p.rest, p.restNext)) return m;
+	if (const Member* m = TakeNext(p.intel, p.intelNext)) return m;
+	if (const Member* m = TakeNext(p.antiAir, p.antiAirNext)) return m;
+	if (const Member* m = TakeNext(p.shield, p.shieldNext)) return m;
+	return TakeNext(p.support, p.supportNext);
+}
+// one behind rank, k wide, built slot by slot: the ends take anti-air then intel, the quarter positions shields,
+// the centre artillery / missiles / spare fronts; the rest fill centre-out (RanksBehind's behaviour) from the
+// fallback order. With no shield/anti-air/intel this is RanksBehind's list exactly (centre first, then the
+// fallbacks in their old order), so the older layouts keep their places.
+void SpreadRank(SpreadPools& pools, int32_t k, std::vector<const Member*>& row) {
+	row.assign(static_cast<size_t>(k), nullptr);
+	if (k <= 0) return;
+	const auto isCentre = [k](int32_t i) { return (k % 2 != 0) ? (i == k / 2) : (i == k / 2 - 1 || i == k / 2); };
+	if (k > 1) {
+		for (const int32_t end : {0, k - 1}) {
+			if (row[static_cast<size_t>(end)] != nullptr) continue;
+			row[static_cast<size_t>(end)] = TakeNext(pools.antiAir, pools.antiAirNext);
+			if (row[static_cast<size_t>(end)] == nullptr) row[static_cast<size_t>(end)] = TakeNext(pools.intel, pools.intelNext);
+		}
+		for (const int32_t q : {k / 4, (3 * k) / 4}) {
+			if (q == 0 || q == k - 1 || isCentre(q) || row[static_cast<size_t>(q)] != nullptr) continue;
+			row[static_cast<size_t>(q)] = TakeNext(pools.shield, pools.shieldNext);
+		}
+	}
+	for (int32_t i = 0; i < k; ++i) {
+		if (!isCentre(i) || row[static_cast<size_t>(i)] != nullptr) continue;
+		const Member* m = TakeNext(pools.centre, pools.centreNext);
+		if (m == nullptr) m = TakeNext(pools.missile, pools.missileNext);
+		if (m == nullptr) m = TakeNext(pools.spare, pools.spareNext);
+		row[static_cast<size_t>(i)] = m;
+	}
+	std::vector<int32_t> rest;
+	for (int32_t i = 0; i < k; ++i)
+		if (row[static_cast<size_t>(i)] == nullptr) rest.push_back(i);
+	const Num centre = static_cast<Num>(k - 1) / TWO;
+	std::sort(rest.begin(), rest.end(), [centre](int32_t a, int32_t b) {
+		const Num da = std::fabs(static_cast<Num>(a) - centre);
+		const Num db = std::fabs(static_cast<Num>(b) - centre);
+		if (da != db) return da < db;
+		return a < b;
+	});
+	for (const int32_t i: rest) row[static_cast<size_t>(i)] = TakeFallback(pools);
+}
+
+constexpr int32_t CHEVRON_SIZE = 5;   // FRM-001 v10: a template dimension, kept exact
+// FRM-001 v10: an all-fly group in homogeneous chevrons (anti-air, artillery, intel, front, missile, support;
+// a shield flyer goes last, as a remainder). The chevron formula at the section-2 geometry, times the slot size;
+// the leader is at across/behind 0. False unless every member flies (BlockOf's fly refusal stands for mixed groups).
+bool ChevronSlots(const std::vector<Member>& members, Kind kind, const LayoutValues& F, Num slot, std::vector<Slot>& out) {
+	if (members.empty()) return false;
+	for (const Member& m: members)
+		if (!m.fly) return false;
+	const Category priority[] = {Category::AntiAir, Category::Artillery, Category::Intel, Category::Front, Category::Missile, Category::Support, Category::Shield};
+	const std::vector<Num>& thresholds = (kind == Kind::Line) ? F.airAttackThresholds : F.airGrowthThresholds;
+	int32_t width = 1;
+	for (const Num t: thresholds)
+		if (static_cast<Num>(members.size()) > t) width += 2;
+	int32_t chevron = 0;
+	for (const Category cat: priority) {
+		std::vector<const Member*> bucket;
+		for (const Member& m: members)
+			if (m.cat == cat) bucket.push_back(&m);
+		for (size_t start = 0; start < bucket.size(); start += static_cast<size_t>(CHEVRON_SIZE)) {
+			const int32_t col = chevron % width + 1;          // 1-based, as GetChevronPosition's currCol
+			const int32_t length = chevron / width;
+			const size_t count = std::min(bucket.size() - start, static_cast<size_t>(CHEVRON_SIZE));
+			for (size_t j = 0; j < count; ++j) {
+				const int32_t pos = static_cast<int32_t>(j) + 1;
+				const int32_t offset = pos / 2;
+				const Num intra = static_cast<Num>((pos % 2 == 0) ? -offset : offset) * F.airChevronStep;
+				const int32_t column = col / 2;
+				Num block = static_cast<Num>(column) * F.airChevronColumnOffset;
+				if (col % 2 == 1) block = -block;
+				const Num y = static_cast<Num>(-offset + column * column) * F.airChevronRowFactor -
+				              static_cast<Num>(length) * F.airChevronLengthFactor;
+				Slot s;
+				s.cat = bucket[start + j]->cat;
+				s.id = bucket[start + j]->id;
+				s.across = (intra + block) * slot;
+				s.behind = -y * slot;
+				out.push_back(s);
+			}
+			++chevron;
+		}
+	}
+	return true;
+}
+
 } // namespace
 
 // frm_values.lua V.rankWidth, table form
@@ -93,6 +198,10 @@ void Facing(Num fx, Num fz, Num& outX, Num& outZ) {
 }
 
 Category CategoryOf(const Member& m) {
+	// FRM-001 v10 (categorizeUnits.lua, exclusive): shield, anti-air, intel, then artillery, front, missile, support
+	if (m.shield) return Category::Shield;
+	if (m.antiAir) return Category::AntiAir;
+	if (m.intel) return Category::Intel;
 	if (m.role == Role::Artillery) return Category::Artillery;
 	if (m.role == Role::Front) return Category::Front;
 	if (m.missile) return Category::Missile;
@@ -176,30 +285,6 @@ bool BlockOf(std::span<const Member> members, Kind kind, const LayoutValues& F, 
 	return true;
 }
 
-// the ranks behind the front, W wide, each filled from its centre outwards (frm_layout.lua Slots, the rank loop)
-void RanksBehind(const std::vector<const Member*>& behind, int32_t W, Num gap, Num slot, std::vector<Slot>& out) {
-	size_t next = 0;
-	int32_t r = 1;
-	std::vector<int32_t> idx;
-	std::vector<const Member*> row;
-	while (next < behind.size()) {
-		const int32_t k = std::min(W, static_cast<int32_t>(behind.size() - next));
-		const Num centre = static_cast<Num>(k + 1) / TWO;
-		idx.clear();
-		for (int32_t i = 1; i <= k; ++i) idx.push_back(i);
-		std::sort(idx.begin(), idx.end(), [centre](int32_t a, int32_t b) {
-			const Num da = std::fabs(static_cast<Num>(a) - centre);
-			const Num db = std::fabs(static_cast<Num>(b) - centre);
-			if (da != db) return da < db;
-			return a < b;
-		});
-		row.assign(static_cast<size_t>(k), nullptr);
-		for (int32_t j = 0; j < k; ++j) row[idx[j] - 1] = behind[next++];
-		Row(row, static_cast<Num>(r) * gap, slot, out);
-		++r;
-	}
-}
-
 Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const RankWidthFn& rankWidth,
           std::vector<Slot>& out) {
 	out.clear();
@@ -210,19 +295,46 @@ Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const 
 	if (n == 0) return slot;
 	Num rowStep = 0;
 	if (RowSlots(members, F, out, rowStep)) return rowStep;   // PTH-006 v5: four land units of one size end in a row
+	if (ChevronSlots(members, kind, F, slot, out)) return slot;   // FRM-001 v10: an all-fly group flies in chevrons
 	Block blk;
 	const bool hasBlk = BlockOf(members, kind, F, blk);         // PTH-006 v7 R6, R7
 	if (hasBlk) slot = blk.step;
 	const Num gap = hasBlk ? blk.gap : (F.hasRankGap ? F.rankGap : slot);
 	std::vector<const Member*> row;
 	row.reserve(members.size());
-	if (kind == Kind::Compact) {   // REQ FRM-003 v1 R2
-		const int32_t w = (hasBlk && blk.width > 0) ? blk.width : F.blockWidth;
-		const int32_t rows = static_cast<int32_t>(LuaCeil(static_cast<Num>(n) / static_cast<Num>(w)));
-		for (int32_t r = 0; r < rows; ++r) {
+	if (kind == Kind::Compact) {   // REQ FRM-003 v1 R2; FRM-001 v10: front first, then the rank spread
+		const int32_t w = std::max(1, (hasBlk && blk.width > 0) ? blk.width : F.blockWidth);
+		std::vector<const Member*> fronts, arts, missiles, supports, shields, antiAirs, intels;
+		for (const Member& m: members) {
+			if (m.cat == Category::Artillery) arts.push_back(&m);
+			else if (m.cat == Category::Front) fronts.push_back(&m);
+			else if (m.cat == Category::Missile) missiles.push_back(&m);
+			else if (m.cat == Category::Shield) shields.push_back(&m);
+			else if (m.cat == Category::AntiAir) antiAirs.push_back(&m);
+			else if (m.cat == Category::Intel) intels.push_back(&m);
+			else supports.push_back(&m);
+		}
+		SpreadPools pools;
+		pools.missile = missiles;
+		pools.rest = arts;
+		pools.intel = intels;
+		pools.antiAir = antiAirs;
+		pools.shield = shields;
+		pools.support = supports;
+		int32_t r = 0;
+		if (!fronts.empty()) {   // the first row is all front; spare fronts spread behind it
+			const int32_t first = std::min(w, static_cast<int32_t>(fronts.size()));
 			row.clear();
-			for (int32_t i = r * w; i < std::min(n, (r + 1) * w); ++i) row.push_back(&members[i]);
-			Row(row, static_cast<Num>(r) * (hasBlk ? blk.gap : slot), slot, out);
+			for (int32_t i = 0; i < first; ++i) row.push_back(fronts[static_cast<size_t>(i)]);
+			Row(row, 0, slot, out);
+			for (int32_t i = first; i < static_cast<int32_t>(fronts.size()); ++i) pools.spare.push_back(fronts[static_cast<size_t>(i)]);
+			r = 1;
+		}
+		while (pools.Remaining() > 0) {
+			std::vector<const Member*> spread;
+			SpreadRank(pools, std::min(w, pools.Remaining()), spread);
+			Row(spread, static_cast<Num>(r) * (hasBlk ? blk.gap : slot), slot, out);
+			++r;
 		}
 		return slot;
 	}
@@ -236,11 +348,14 @@ Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const 
 	}
 	// W: blk.width when the table matched (min with n); a block without a width is the Lua's error, here the rank width
 	const int32_t W = (hasBlk && blk.width > 0) ? std::min(n, blk.width) : rankWidth(n);
-	std::vector<const Member*> fronts, arts, supports, missiles;
+	std::vector<const Member*> fronts, arts, supports, missiles, shields, antiAirs, intels;
 	for (const Member& m: members) {
 		if (m.cat == Category::Artillery) arts.push_back(&m);
 		else if (m.cat == Category::Front) fronts.push_back(&m);
 		else if (m.cat == Category::Missile) missiles.push_back(&m);
+		else if (m.cat == Category::Shield) shields.push_back(&m);   // FRM-001 v10: bucketed apart from supports
+		else if (m.cat == Category::AntiAir) antiAirs.push_back(&m);
+		else if (m.cat == Category::Intel) intels.push_back(&m);
 		else supports.push_back(&m);
 	}
 	// front rank: direct fire, artillery at the ends (REQ FRM-002 v2 R1, R2)
@@ -269,15 +384,31 @@ Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const 
 		for (int32_t i = 0; i < k; ++i) front.push_back(missiles[i]);
 		missiles.erase(missiles.begin(), missiles.begin() + k);
 	}
+	if (front.empty()) {                     // FRM-001 v10: only the spread categories left, in template fallback order
+		for (std::vector<const Member*>* pool: {&antiAirs, &shields, &intels}) {
+			if (!front.empty()) break;
+			const int32_t k = std::min(W, static_cast<int32_t>(pool->size()));
+			for (int32_t i = 0; i < k; ++i) front.push_back((*pool)[static_cast<size_t>(i)]);
+			pool->erase(pool->begin(), pool->begin() + k);
+		}
+	}
 	Row(front, 0, slot, out);
-	// ranks behind: centre first (artillery, missile units), then support outwards (REQ FRM-002 v2 R2, R3)
-	std::vector<const Member*> behind;
-	if (artCentre != nullptr) behind.push_back(artCentre);
-	behind.insert(behind.end(), missiles.begin(), missiles.end());
-	behind.insert(behind.end(), spare.begin(), spare.end());
-	behind.insert(behind.end(), rest.begin(), rest.end());
-	behind.insert(behind.end(), supports.begin(), supports.end());
-	RanksBehind(behind, W, gap, slot, out);
+	// ranks behind (REQ FRM-002 v2 R2, R3; FRM-001 v10 spread): ends anti-air/intel, quarters shields, centre
+	// artillery/missiles/spare fronts, the rest centre-out in the old fallback order
+	SpreadPools pools;
+	if (artCentre != nullptr) pools.centre.push_back(artCentre);
+	pools.missile = missiles;
+	pools.spare = spare;
+	pools.rest = rest;
+	pools.intel = intels;
+	pools.antiAir = antiAirs;
+	pools.shield = shields;
+	pools.support = supports;
+	for (int32_t r = 1; pools.Remaining() > 0; ++r) {
+		std::vector<const Member*> spread;
+		SpreadRank(pools, std::min(W, pools.Remaining()), spread);
+		Row(spread, static_cast<Num>(r) * gap, slot, out);
+	}
 	return slot;
 }
 
