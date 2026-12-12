@@ -1,0 +1,88 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript core: the texture scrollers (ANM-001 v4; the original's CTextureScroller, one per entity, ticked once
+// per sim tick before motion). The UV offset is two lanes, start (beat start) and end (beat end); the draw shader steps
+// at 30 Hz and uses the end lane only, so the start lane still tracks for a beat interpolation to come. No engine
+// include; the caller gives the position and heading (radians, engine convention) and dtTicks, the elapsed sim frames
+// times SCROLL_RATE over the game speed, as the original stepped once a tick.
+
+#ifndef KT1_CORE_UNITSCRIPT_SCROLLER_H
+#define KT1_CORE_UNITSCRIPT_SCROLLER_H
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace KT1::Core::UnitScript {
+
+constexpr float SCROLL_RATE = 10.5f;   // DESIGN: near the original's 10 ticks a second (ANM-001 v4)
+
+enum class ScrollMode : uint8_t { None = 0, PingPong = 1, Manual = 2, Thread = 3 };   // Thread: the motion-derived tread scroll
+
+struct ScrollerDef {
+	ScrollMode mode = ScrollMode::None;
+	float ping[2] = {}, pong[2] = {}, pingDur[2] = {}, pongDur[2] = {}, manual[2] = {};   // seconds for the durations
+	float side = 1.05f;   // DESIGN: near the original's 1.0 elmo either side of the centre
+	float mult = 0.21f;   // DESIGN: near the original's 0.2 fallback scroll multiplier
+};
+
+// what a unit keeps between steps; `sent` is the draw lane already written (Host/DrawWrites), not saved
+struct ScrollerTrack {
+	float start[2] = {}, end[2] = {};
+	float count[2] = {};          // ping-pong countdown per axis, in scroller ticks
+	bool dir[2] = {};             // per axis: true at ping, false at pong (installed cleared: tick one flips both)
+	float prevX = 0, prevZ = 0, prevHeading = 0;
+	int32_t lastFrame = 0;
+	bool seeded = false, sent = false;
+};
+
+struct ScrollerIn { float x = 0, z = 0, heading = 0; };   // heading in radians (forward is sin/cos of it in XZ)
+
+inline void Step(const ScrollerDef& def, ScrollerTrack& t, const ScrollerIn& in, float dtTicks) {
+	if (!t.seeded) { t.prevX = in.x; t.prevZ = in.z; t.prevHeading = in.heading; t.seeded = true; }
+	const float dt = std::max(0.0f, dtTicks);
+	switch (def.mode) {
+	case ScrollMode::None:
+		t.end[0] = t.start[0]; t.end[1] = t.start[1];   // installing None freezes the offset
+		break;
+	case ScrollMode::Manual:
+		t.start[0] = t.end[0]; t.start[1] = t.end[1];
+		t.end[0] += def.manual[0] * dt; t.end[1] += def.manual[1] * dt;
+		break;
+	case ScrollMode::PingPong: {
+		bool flipped = false;
+		for (int a = 0; a < 2; ++a) {
+			t.count[a] -= dt;
+			if (t.count[a] <= 0) {
+				const bool was = t.dir[a];
+				t.dir[a] = !was;
+				t.count[a] = std::floor((was ? def.pongDur[a] : def.pingDur[a]) * SCROLL_RATE);
+				flipped = true;
+			}
+		}
+		if (flipped) for (int a = 0; a < 2; ++a) { const float v = t.dir[a] ? def.ping[a] : def.pong[a]; t.start[a] = v; t.end[a] = v; }
+		break;
+	}
+	case ScrollMode::Thread: {
+		if (in.x == t.prevX && in.z == t.prevZ) { t.prevHeading = in.heading; return; }   // no motion: no scroll, heading kept
+		t.start[0] = t.end[0]; t.start[1] = t.end[1];
+		const float fx = std::sin(in.heading), fz = std::cos(in.heading);
+		const float px = std::sin(t.prevHeading), pz = std::cos(t.prevHeading);
+		const float rx = -fz, rz = fx, qx = -pz, qz = px;   // the local X (right) axes, now and last
+		float ax = fx + px, az = fz + pz;                   // the average local Z (forward) axis
+		const float len = std::sqrt(ax * ax + az * az);
+		if (len > 1e-6f) { ax /= len; az /= len; } else { ax = fx; az = fz; }   // DESIGN: a half-turn between steps leaves no average
+		const float leadX = (in.x + rx * def.side) - (t.prevX + qx * def.side);
+		const float leadZ = (in.z + rz * def.side) - (t.prevZ + qz * def.side);
+		const float trailX = (in.x - rx * def.side) - (t.prevX - qx * def.side);
+		const float trailZ = (in.z - rz * def.side) - (t.prevZ - qz * def.side);
+		t.end[0] += (leadX * ax + leadZ * az) * def.mult;
+		t.end[1] += (trailX * ax + trailZ * az) * def.mult;
+		break;
+	}
+	}
+	t.prevX = in.x; t.prevZ = in.z; t.prevHeading = in.heading;
+}
+
+} // namespace KT1::Core::UnitScript
+
+#endif

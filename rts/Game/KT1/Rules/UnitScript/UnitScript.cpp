@@ -7,6 +7,7 @@
 #include <limits>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Host/DrawWrites.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
@@ -114,6 +115,7 @@ void CKT1UnitScript::NativeFrame(int f) {
 		if (f >= s.unit.wakeAt) Tick(f);
 		if (definition->hasRam) RamFrame(f);
 		if (definition->hasRadar) RadarFrame(f);
+		Scrollers(f);   // every frame, not Tick: its idle back-off would stall manual and ping-pong
 	}
 	if (!s.aims.empty()) PollAims(f);
 }
@@ -190,6 +192,24 @@ void CKT1UnitScript::Crawlers() {
 		TurnNow(run.front, 0, phase / US::CRAWLER_RADIUS);
 		TurnNow(run.back, 0, phase / US::CRAWLER_RADIUS);
 	}
+}
+
+// ANM-001 v4: the texture scroller, stepped every frame and written to the model's user slots 0..4 on a lane
+// change (slots 12..15 stay the tint); the shader adds the end lane to uv.xy
+void CKT1UnitScript::Scrollers(int f) {
+	const US::ScrollerDef& d = definition->scroller;
+	if (d.mode == US::ScrollMode::None) return;
+	US::ScrollerTrack& tr = state->scroller;
+	const float hd = float(unit->heading) * TAU / 65536.0f;   // DESIGN: engine heading units per turn, as Sense
+	if (!tr.seeded) { tr.prevX = unit->pos.x; tr.prevZ = unit->pos.z; tr.prevHeading = hd; tr.lastFrame = f; tr.seeded = true; }
+	const int elapsed = std::max(0, f - tr.lastFrame);
+	tr.lastFrame = f;
+	const float start[2] = {tr.start[0], tr.start[1]}, end[2] = {tr.end[0], tr.end[1]};
+	US::Step(d, tr, {unit->pos.x, unit->pos.z, hd}, elapsed * US::SCROLL_RATE / GAME_SPEED);
+	if (tr.sent && tr.start[0] == start[0] && tr.start[1] == start[1] && tr.end[0] == end[0] && tr.end[1] == end[1]) return;
+	const float values[5] = {tr.start[0], tr.start[1], tr.end[0], tr.end[1], 1.0f};
+	KT1::DrawWrite::SetUnitUniforms(unit->id, 0, values);
+	tr.sent = true;
 }
 
 // pm/aim.lua Tick, R7: a weapon that unpacks before it fires

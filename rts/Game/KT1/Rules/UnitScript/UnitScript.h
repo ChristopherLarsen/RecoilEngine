@@ -20,6 +20,7 @@
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Core/UnitAnim/Work.h"
 #include "Game/KT1/Core/UnitScript/Crawler.h"
+#include "Game/KT1/Core/UnitScript/Scroller.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Sim/Units/Scripts/NullUnitScript.h"
 
@@ -115,6 +116,7 @@ private:
 		std::vector<float> spinRads;
 		int32_t craneYaw[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1}, craneArm[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1};
 		std::vector<KT1::Core::UnitScript::CrawlerRun> crawlers;   // pm/loco.lua: both belt runs, or none
+		KT1::Core::UnitScript::ScrollerDef scroller;               // ANM-001 v4: the texture scroller, or none
 		// pm/death.lua
 		int deathClass = 0, deathVariants = 0;
 	};
@@ -131,6 +133,7 @@ private:
 		KT1::Core::UnitAnim::RadarSaved radar;
 		KT1::Core::UnitAnim::LinkSaved link;
 		KT1::Core::UnitAnim::ShieldTrack shield;   // the shield look (ANM-004 v2 R5); not saved, as the Lua script kept it
+		KT1::Core::UnitScript::ScrollerTrack scroller;   // ANM-001 v4: the scroller lanes and the last position
 		std::vector<KT1::Core::UnitScript::ShotState> shots;
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
@@ -157,6 +160,7 @@ private:
 	void Tick(int frame);
 	void AimPose(int frame);
 	void Crawlers();
+	void Scrollers(int f);
 	bool AimIdle() const;
 	float NextSleep(int frame);
 	bool Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) const;
