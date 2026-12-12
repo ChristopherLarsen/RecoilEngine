@@ -229,6 +229,9 @@ void Formations::Start() {
 		i.member.missile = Custom(*def, "frm_missile") == "1";
 		i.member.footprint = Footprint(*def);
 		i.member.speed = def->speed;
+		i.member.fly = def->canfly;
+		i.member.water = def->minWaterDepth >= 1.0f;
+		i.member.sub = !Custom(*def, "supcom_submarine").empty() && Custom(*def, "supcom_submarine") != "0";
 		i.mobile = def->speed > 0;
 		i.fly = def->canfly;
 		i.turnRate = def->turnRate;
