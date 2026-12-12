@@ -117,6 +117,16 @@ float ApproachRange(const Effects& e, bool submerged) {
 	return submerged && e.torpedo ? e.torpedoRange : std::max(e.gunRange, e.shotRange);
 }
 
+std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates) {
+	std::optional<Work> best;
+	float bestSq = 0;
+	for (const PodCandidate& c : candidates) {
+		if (!c.eligible) continue;
+		if (!best || c.distSq < bestSq) { best = c.work; bestSq = c.distSq; }
+	}
+	return best;
+}
+
 float Sacrificed(float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE) {
 	std::optional<float> frac;
 	if (siteM > 0) frac = costM * shareM / siteM;

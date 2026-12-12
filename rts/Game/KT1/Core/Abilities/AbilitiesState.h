@@ -10,12 +10,13 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
 namespace KT1::Core::Abilities {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format (2: torpedo approach, 11-130; preset lists, CMD-007 v3)
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (3: station given work, 10-004; 2: torpedo approach, 11-130; preset lists, CMD-007 v3)
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
 constexpr int32_t BACK = 2;            // DESIGN: the back slot's place
@@ -63,23 +64,29 @@ struct Values {
 	}
 };
 
+struct Work {   // an order: command and target
+	int32_t id = 0;
+	float target = 0;
+	bool operator==(const Work&) const = default;
+	template<class A> void Walk(A& a) { a(id, target); }
+};
 struct Station {
 	std::vector<int32_t> drones;
 	int32_t want = 0, serial = 0;
 	std::optional<float> job;
 	float pend = 0;
-	template<class A> void Walk(A& a) { a(drones, want, serial, job, pend); }
+	std::map<int32_t, Work> given;   // 10-004: work given to each tasked drone, by drone
+	template<class A> void Walk(A& a) { a(drones, want, serial, job, pend, given); }
 };
 struct Job {
 	float progress = 0, pend = 0;
 	int32_t serial = 0;
 	template<class A> void Walk(A& a) { a(progress, pend, serial); }
 };
-struct Work {   // an order: command and target
-	int32_t id = 0;
-	float target = 0;
-	bool operator==(const Work&) const = default;
-	template<class A> void Walk(A& a) { a(id, target); }
+struct PodCandidate {   // 10-004: a scanned unit resolved to work, before the nearest is picked
+	bool eligible = false;
+	float distSq = 0;   // squared distance to the resolved target
+	Work work;
 };
 struct Carrier {
 	int32_t def = 0, upgrades = 0, serial = 0;
@@ -157,6 +164,7 @@ Effects EffectsOf(const State& s, const Upgraded& u);
 float ApproachRange(const Effects& e, bool submerged);   // 11-130: the torpedo's reach submerged with it fitted, else the guns'
 float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice
 	float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE);
+std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates);   // 10-004: the nearest eligible work, else none
 
 } // namespace KT1::Core::Abilities
 
