@@ -3786,7 +3786,9 @@ void CSupComGroundMoveType::UpdateGapQueue()
 					if (aheadOfMe != heldAhead)
 						take = aheadOfMe;
 					else
-						take = (theirs > heldDist);
+						// both ahead: the nearer this unit (the largest GapDist); both behind/level: the nearer
+						// behind (the smallest), as the equal/higher choice below picks
+						take = aheadOfMe ? (theirs > heldDist) : (theirs < heldDist);
 				}
 				if (take)
 					aheadHigher = mt;
