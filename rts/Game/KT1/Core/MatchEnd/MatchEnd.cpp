@@ -214,11 +214,19 @@ const char* Book::Cast(int32_t team, bool yes, int32_t f) {
 	return nullptr;
 }
 
-bool Book::Leave(int32_t team, int32_t f) {   // abandoned: marked defeated at once, in every mode
+// abandoned: defeated, in every mode, once the disconnect delay (15-056) has run out with nobody back; wait 0 is at once
+bool Book::Leave(int32_t team, int32_t f, int32_t wait) {
 	if (s.inPlay.count(team) == 0) return false;
+	if (wait > 0) {
+		s.leaving.emplace(team, f + wait);   // a second leaving keeps the first deadline
+		return true;
+	}
+	s.leaving.erase(team);
 	Defeat(team, f, "disconnect");
 	return true;
 }
+
+bool Book::Return(int32_t team) { return s.leaving.erase(team) > 0; }
 
 bool Book::Resign(int32_t team) {
 	if (s.inPlay.count(team) == 0) return false;
@@ -257,6 +265,12 @@ void Book::Grace(int32_t f) {   // R2: the grace, then the keep removal delay (M
 }
 
 void Book::Leavers(int32_t f) {
+	const std::map<int32_t, int32_t> gone = s.leaving;
+	for (const auto& [t, at] : gone) {   // 15-056: the disconnect delay ran out with no player back
+		if (f < at) continue;
+		s.leaving.erase(t);
+		if (s.inPlay.count(t) > 0) Defeat(t, f, "disconnect");
+	}
 	const std::vector<int32_t> out(s.recalling.begin(), s.recalling.end());
 	for (const int32_t t : out) {   // MCH-020 R1: the command units have left, the army is out in every mode
 		if (s.inPlay.count(t) > 0) Defeat(t, f, "recalled");

@@ -43,6 +43,7 @@ struct State {
 	std::vector<int32_t> kinds;        // by unit def id: UnitKind bits
 	std::set<int32_t> inPlay, resigned, offers, recalling;
 	std::map<int32_t, int32_t> defeatedAt;
+	std::map<int32_t, int32_t> leaving;   // 15-056: an abandoned army -> the step its disconnect delay runs out
 	std::map<int32_t, std::string> defeatHow;
 	std::optional<Proposal> proposal;
 	std::optional<int32_t> endingAt, drawAt;
@@ -52,7 +53,7 @@ struct State {
 	std::string mode = "command";
 	bool oneSide = false, test = false;
 	template<class A> void Walk(A& a) {
-		a(values, kinds, inPlay, resigned, offers, recalling, defeatedAt, defeatHow, proposal, endingAt, drawAt, votes, ownWait, teamWait, human, mode, oneSide, test);
+		a(values, kinds, inPlay, resigned, offers, recalling, defeatedAt, leaving, defeatHow, proposal, endingAt, drawAt, votes, ownWait, teamWait, human, mode, oneSide, test);
 	}
 };
 
@@ -90,7 +91,9 @@ public:
 	const char* RequestRecall(int32_t team, int32_t f);
 	const char* Cast(int32_t team, bool yes, int32_t f);
 	bool Resign(int32_t team);
-	bool Leave(int32_t team, int32_t f);                                 // MCH-002 v6 R7: every player of it has left
+	bool Leave(int32_t team, int32_t f, int32_t wait = 0);               // MCH-002 v6 R7: every player of it has left; out after `wait` steps (15-056)
+	bool Return(int32_t team);                                           // 15-056: a player of a leaving army is back in time
+	bool Leaving(int32_t team) const { return s.leaving.count(team) > 0; }
 	void Frame(int32_t f, bool common, bool alliedVictory);
 	std::vector<int32_t> InPlay() const { return {s.inPlay.begin(), s.inPlay.end()}; }
 
