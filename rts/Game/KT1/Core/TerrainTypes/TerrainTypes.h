@@ -10,8 +10,10 @@
 // the original (no reader) and stay inert here.
 //
 // Coordinates here are type-map cells (the type map is at half resolution, SQUARE_SIZE * 2 world units a cell); an
-// adapter truncates world x, z to a cell before it calls. The one table of a game is SharedTable(): MapTerrain's
-// Paint fills it from the map's zones on load (it is rebuilt, not saved), and the other rules read it.
+// adapter truncates world x, z to a cell before it calls (or passes the cell size to OrderAllowed, which does).
+// The one table of a game is SharedTable(): MapTerrain fills it from the map's zones on load, outside its Write gate
+// (it is rebuilt, not saved), and the other rules read it — in check mode the engine writes are skipped but this
+// shadow table is not, so check-mode readers see the zone rows too.
 
 #ifndef KT1_CORE_TERRAIN_TYPES_H
 #define KT1_CORE_TERRAIN_TYPES_H
@@ -43,7 +45,7 @@ inline Table DefaultTable() {
 	return table;
 }
 
-// the running game's table, filled by MapTerrain::Paint
+// the running game's table, filled by MapTerrain from the map's zones (outside its Write gate)
 inline Table& SharedTable() {
 	static Table table = DefaultTable();
 	return table;
@@ -87,6 +89,38 @@ inline float OffsetAt(const Table& table, std::span<const uint8_t> grid, int w, 
 // KT1 hot
 inline float HealthDelta(const Row& row, float maxHealth, float periodSeconds) {
 	return row.healthPerSecond * maxHealth * periodSeconds;
+}
+
+// The order gate (MapTerrain's AllowCommand check, 05-036): the pure decision, tested engine-free in
+// Test/TerrainTypes. Command ids are the engine's (Sim/Units/CommandAI/Command.h: ids below 0 are build options);
+// MapTerrain static_asserts these values against the engine's, so they cannot drift silently.
+constexpr int CMD_MOVE = 10;                 // DESIGN: engine fact
+constexpr int CMD_PATROL = 15;               // DESIGN: engine fact
+constexpr int CMD_FIGHT = 16;                // DESIGN: engine fact
+constexpr int CMD_ATTACK = 20;               // DESIGN: engine fact
+
+struct PlayableRect {
+	bool bounded = false;                    // false: the whole map
+	float x0 = 0, z0 = 0, x1 = 0, z1 = 0;      // world x, z, used only when bounded
+};
+
+// Whether an order with the given id and parameters, aimed at world (x, z), passes the gate: build orders (id < 0)
+// and the ground orders (move, patrol, fight, attack) must lie in the playable rectangle when there is one; a ground
+// order with a position (3+ params: x, y, z) onto a blocking terrain type is refused. Other commands, and orders
+// without a position (a unit target, a factory's build), always pass. cellSize is the type map's cell in world
+// units (SQUARE_SIZE * 2); world coordinates truncate to a cell, as GetTerrainTypeOffset does.
+// KT1 hot
+inline bool OrderAllowed(const Table& table, std::span<const uint8_t> grid, int w, int h, int cellSize, int commandId,
+	int numParams, float x, float z, const PlayableRect& playable) {
+	const bool ground = commandId == CMD_MOVE || commandId == CMD_PATROL || commandId == CMD_FIGHT || commandId == CMD_ATTACK;
+	if (commandId >= 0 && !ground) return true;
+	if (!playable.bounded && !ground) return true;
+	if (numParams < 3) return true;   // DESIGN: no position
+	if (playable.bounded && !(x >= playable.x0 && x <= playable.x1 && z >= playable.z0 && z <= playable.z1)) return false;
+	if (!ground) return true;         // a build order inside the rectangle: blocking terrain is not its gate
+	const int cellX = cellSize > 0 ? static_cast<int>(x) / cellSize : 0;
+	const int cellZ = cellSize > 0 ? static_cast<int>(z) / cellSize : 0;
+	return !IsBlockingAt(table, grid, w, h, cellX, cellZ);
 }
 
 } // namespace KT1::Core::TerrainTypes

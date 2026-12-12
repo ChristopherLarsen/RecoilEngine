@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -78,12 +79,27 @@ KT1_RATE_CASE("TERRAIN-TYPES-HEALTH", "lava takes 0.021 x maxHealth x 1.05 s per
 	KT1_CHECK_EQ(visits, 46);    // 45 periods leave 7.75 health, the 46th kills
 }
 
-KT1_CASE("TERRAIN-TYPES-ORDER", "the order gate's predicate refuses a blocking cell and allows a free one") {
+KT1_CASE("TERRAIN-TYPES-ORDER", "move, patrol, fight and attack orders onto a blocking cell are refused, onto a free cell allowed") {
 	const Table table = LavaTable();
 	const std::vector<uint8_t> grid = Grid();
-	// MapTerrain's AllowCommand refuses a move, patrol, fight or attack whose target the predicate marks blocking
-	const auto allowed = [&table, &grid](int x, int z) { return !IsBlockingAt(table, grid, W, H, x, z); };
-	KT1_CHECK(!allowed(2, 1));   // lava: refused
-	KT1_CHECK(allowed(0, 0));    // Default: allowed
-	KT1_CHECK(allowed(3, 2));    // Default: allowed
+	constexpr int CELL = 16;   // DESIGN: the type map cell in world units (SQUARE_SIZE * 2, as MapTerrain passes)
+	const PlayableRect open;   // unbounded
+	const auto allowed = [&table, &grid](int id, int params, float x, float z, const PlayableRect& rect) {
+		return OrderAllowed(table, grid, W, H, CELL, id, params, x, z, rect);
+	};
+	// the production gate MapTerrain::Allowed calls (Core::TerrainTypes::OrderAllowed): every ground command is
+	// refused on the lava cell (2, 1), allowed on a Default cell (0, 0)
+	for (const int id : std::array<int, 4>{CMD_MOVE, CMD_PATROL, CMD_FIGHT, CMD_ATTACK}) {
+		KT1_CHECK(!allowed(id, 3, 40.0f, 24.0f, open));   // lava cell centre: refused
+		KT1_CHECK(allowed(id, 3, 8.0f, 8.0f, open));      // Default cell centre: allowed
+	}
+	KT1_CHECK(!allowed(CMD_MOVE, 3, 32.0f, 16.0f, open));   // the lava cell's near corner truncates to the same cell
+	KT1_CHECK(allowed(CMD_ATTACK, 1, 40.0f, 24.0f, open));  // no position (a unit target): allowed even on lava
+	KT1_CHECK(allowed(25, 3, 40.0f, 24.0f, open));          // a non-ground command: allowed on lava
+	KT1_CHECK(allowed(-1, 3, 40.0f, 24.0f, open));          // a build order (id < 0): blocking is not its gate
+	const PlayableRect bounded{true, 0.0f, 0.0f, 63.0f, 47.0f};
+	KT1_CHECK(!allowed(-1, 3, 100.0f, 8.0f, bounded));      // a build order outside the playable rectangle
+	KT1_CHECK(!allowed(CMD_MOVE, 3, 100.0f, 8.0f, bounded));   // a ground order outside it, on free ground
+	KT1_CHECK(!allowed(CMD_MOVE, 3, 40.0f, 24.0f, bounded));   // a ground order inside it, on lava
+	KT1_CHECK(allowed(CMD_MOVE, 3, 8.0f, 8.0f, bounded));      // a ground order inside it, on free ground
 }

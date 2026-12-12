@@ -44,13 +44,17 @@ constexpr int FIRST_TYPE = 200;               // DESIGN: maps use the low indice
 constexpr int TYPE_CELL = SQUARE_SIZE * 2;    // DESIGN: the type map is at half resolution
 constexpr float MIDDLE = 0.5f;                // DESIGN: the centre of a cell
 constexpr int RECT = 4;                       // DESIGN: x0, z0, x1, z1
+static_assert(Core::TerrainTypes::CMD_MOVE == CMD_MOVE);       // the Core gate's ids are the engine's
+static_assert(Core::TerrainTypes::CMD_PATROL == CMD_PATROL);
+static_assert(Core::TerrainTypes::CMD_FIGHT == CMD_FIGHT);
+static_assert(Core::TerrainTypes::CMD_ATTACK == CMD_ATTACK);
 
 class MapTerrain : public Rule {
 public:
 	MapTerrain() : Rule({NAME, 1, true, "", true, true, false, Core::Registry::Persist::Saved}) {}
 
 	void Start() override {
-		Core::TerrainTypes::ResetSharedTable();   // no stale zone rows from a game before this one
+		FillCoreTable();   // outside the Write gate (see FillCoreTable)
 		const MapOverlay::Row& row = MapOverlay::Current();
 		std::copy(row.playable, row.playable + RECT, play);
 		painted = false;
@@ -58,6 +62,7 @@ public:
 		Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) {
 			if (!painted) {
 				painted = true;
+				FillCoreTable();   // before the Write: in check mode Write is skipped, this fill is not
 				c.Write([this]() { Paint(); });
 			}
 			if (!published) {
@@ -77,6 +82,7 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		if (version != SAVE_VERSION) return false;
 		for (float& v : play) v = in.F32();
+		FillCoreTable();   // rebuilt on load, as the painted type map is (neither is saved)
 		painted = false;   // the type table is not in a saved game
 		published = false;
 		return in.Ok();
@@ -91,15 +97,18 @@ public:
 private:
 	bool Bounded() const { return play[2] > play[0] && play[3] > play[1]; }
 
+	// the gate decision itself is Core::TerrainTypes::OrderAllowed (tested engine-free); this only hands it the
+	// command's id and position (params are x, y, z, read only when there are 3) and the playable rectangle
 	bool Allowed(const Command& c) const {
-		const int id = c.GetID();
-		const bool ground = id == CMD_MOVE || id == CMD_PATROL || id == CMD_FIGHT || id == CMD_ATTACK;
-		if (id >= 0 && !ground) return true;
-		if (!Bounded() && !ground) return true;
-		if (c.GetNumParams() < 3) return true;   // DESIGN: no position (a unit target, or a factory's build)
-		const float x = c.GetParam(0), z = c.GetParam(2);   // DESIGN: params are x, y, z
-		if (Bounded() && !(x >= play[0] && x <= play[2] && z >= play[1] && z <= play[3])) return false;
-		return !ground || !BlockingAt(x, z);   // 05-036: blocking terrain admits no entry
+		const int numParams = c.GetNumParams();
+		float x = 0, z = 0;
+		if (numParams >= 3) {
+			x = c.GetParam(0);
+			z = c.GetParam(2);
+		}
+		const Core::TerrainTypes::PlayableRect playable{Bounded(), play[0], play[1], play[2], play[3]};
+		return Core::TerrainTypes::OrderAllowed(Core::TerrainTypes::SharedTable(), TypeGrid(), mapDims.hmapx,
+			mapDims.hmapy, TYPE_CELL, c.GetID(), numParams, x, z, playable);
 	}
 
 	// the synced type map as a span, empty before a map is read
@@ -108,11 +117,6 @@ private:
 		const uint8_t* types = readMap->GetTypeMapSynced();
 		if (types == nullptr) return {};
 		return {types, static_cast<size_t>(mapDims.hmapx) * static_cast<size_t>(mapDims.hmapy)};
-	}
-
-	bool BlockingAt(float x, float z) const {
-		return Core::TerrainTypes::IsBlockingAt(Core::TerrainTypes::SharedTable(), TypeGrid(), mapDims.hmapx, mapDims.hmapy,
-			static_cast<int>(x) / TYPE_CELL, static_cast<int>(z) / TYPE_CELL);
 	}
 
 	float TerrainOffsetAt(float x, float z) const {
@@ -129,9 +133,27 @@ private:
 		Doors::GameParam("playZ1", Bounded() ? play[3] : h);
 	}
 
+	// The Core terrain type table: reset, then one row per zone at the index Paint gives it (FIRST_TYPE, in file
+	// order). Called unconditionally from Start, Load and the FrameStart callback before the Write — never from
+	// inside c.Write: in check mode Write is skipped (SimContext.h), but this shadow state is what the check-mode
+	// readers (this rule's own compared AllowCommand, Lifecycle's terrain health, Wrecks' ground, GetTerrainOffset)
+	// depend on, so it must be modelled outside the Write gate. Only the engine writes stay in Paint's Write.
+	static void FillCoreTable() {
+		Core::TerrainTypes::ResetSharedTable();
+		const MapOverlay::Row& row = MapOverlay::Current();
+		int index = FIRST_TYPE;
+		for (const MapOverlay::Zone& zone : row.zones) {
+			if (index >= CMapInfo::NUM_TERRAIN_TYPES) break;
+			Core::TerrainTypes::SharedTable()[index] = {zone.type, static_cast<uint8_t>(index), zone.blocking,
+				zone.height_offset, zone.health_per_second};
+			++index;
+		}
+	}
+
+	// engine writes only (the type map cells, the painted terrain types and their speed mod): runs inside c.Write,
+	// so in check mode none of it happens — the Core table above is filled regardless
 	static void Paint() {
 		const MapOverlay::Row& row = MapOverlay::Current();
-		Core::TerrainTypes::ResetSharedTable();   // rebuilt on load, as the painted type map is (neither is saved)
 		uint8_t* types = readMap->GetTypeMapSynced();
 		int index = FIRST_TYPE;
 		for (const MapOverlay::Zone& zone : row.zones) {
@@ -141,8 +163,6 @@ private:
 			type.tankSpeed = type.kbotSpeed = type.hoverSpeed = std::max(0.0f, zone.speed);
 			type.shipSpeed = 1.0f;
 			type.receiveTracks = true;
-			Core::TerrainTypes::SharedTable()[index] = {zone.type, static_cast<uint8_t>(index), zone.blocking,
-				zone.height_offset, zone.health_per_second};
 			const int x0 = std::max(0, static_cast<int>((zone.x - zone.radius) / TYPE_CELL));
 			const int z0 = std::max(0, static_cast<int>((zone.z - zone.radius) / TYPE_CELL));
 			const int x1 = std::min(mapDims.hmapx - 1, static_cast<int>((zone.x + zone.radius) / TYPE_CELL));
