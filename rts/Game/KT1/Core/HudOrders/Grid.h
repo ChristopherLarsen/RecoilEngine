@@ -20,8 +20,8 @@ constexpr int POSITIONS = 16, RING1 = 7, PIP_CAP = 5;   // DESIGN: the bar's til
 constexpr int STOP = 0, MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, MOVE_STATE = 50, RECLAIM = 90;   // DESIGN: ids
 constexpr int MANUAL_FIRE = 105, CAPTURE = 130, FIRE_STATE = 39405, DRONE_ASSIST = 39531, TACTICAL = 39510, STRATEGIC = 39511;   // DESIGN: ids
 constexpr int TYPE_ICON = 0, TYPE_MODE = 5, TYPE_NEXT = 17, TYPE_PREV = 18;   // DESIGN: the engine's command types
-// shown elsewhere or not player orders: fire state, repeat, waits, self-destruct, load onto
-inline constexpr std::array<int, 9> SKIPPED{45, 115, 5, 65, 76, 6, 7, 8, 9};   // DESIGN: ids
+// shown elsewhere or not player orders: fire state (repeat shows as a mode tile, UI-T7), waits, self-destruct, load onto
+inline constexpr std::array<int, 8> SKIPPED{45, 5, 65, 76, 6, 7, 8, 9};   // DESIGN: ids
 
 struct Spec {
 	int id = 0;
@@ -34,20 +34,21 @@ inline const std::array<Spec, RING1>& Basic() {   // PLACEHOLDER labels
 		{PATROL, "Patrol", "patrol", "patrol"}, {STOP, "Stop", "stop", "stop"}, {GUARD, "Assist", "guard", "guard"}, {RECLAIM, "Reclaim", "reclaim", "reclaim"}}};
 	return list;
 }
-inline const std::array<Spec, 7>& Extra() {       // PLACEHOLDER labels; DESIGN: the places in their sector
-	static const std::array<Spec, 7> list{{{REPAIR, "Repair", "repair", "repair", 1}, {CAPTURE, "Capture", "capture", "capture", 3},   // DESIGN: places
+inline const std::array<Spec, 8>& Extra() {       // PLACEHOLDER labels; DESIGN: the places in their sector
+	static const std::array<Spec, 8> list{{{REPAIR, "Repair", "repair", "repair", 1}, {CAPTURE, "Capture", "capture", "capture", 3},   // DESIGN: places
 		{MANUAL_FIRE, "Special", "manualfire", "manualfire", 4}, {FIRE_STATE, "Fire", "firestate", "firestate", 1, true},             // DESIGN: places
 		{MOVE_STATE, "Move state", "", "movestate", 2, true}, {TACTICAL, "Launch", "missilelaunch", "manualfire", 5},                 // DESIGN: places
-		{STRATEGIC, "Launch", "strategiclaunch", "manualfire", 5}}};                                                                 // DESIGN: places
+		{STRATEGIC, "Launch", "strategiclaunch", "manualfire", 5}, {REPEAT, "Repeat", "repeat", "repeat", 6, true}}};                                                                 // DESIGN: places
 	return list;
 }
+constexpr int REPEAT = 115;   // DESIGN: the engine's repeat order (UI-T7)
 constexpr int ONOFF = 85, TOGGLE_MAX = 9;   // DESIGN: the engine's on/off order; UI-T1: kinds shown
 constexpr int DIVE = 39403;               // DESIGN: the dive order's id
 constexpr int TARGET_PRIORITY = 39409;    // DESIGN: port 06-061 / 17-199 the target-priority order (0 default, 1 snipe)
 // every custom order with its label and key slot; upgrades: the command unit's upgrade names, sorted
 inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
 	std::vector<Spec> out{{39100, "Auto special shot", "cmd_shot_auto"}, {39260, "Teleport", "cmd_teleport"}, {39300, "Upgrade", "eco_upgrade"},   // DESIGN: ids
-		{39301, "Enhance", "eco_enhance"}, {39403, "Dive", "dive"}, {39404, "Attack-move", "ord_attack_move"}, {39405, "Fire state", "firestate"},   // DESIGN: ids
+		{39301, "Enhance", "eco_enhance"}, {39402, "Ferry", "ferry"}, {39403, "Dive", "dive"}, {39404, "Attack-move", "ord_attack_move"}, {39405, "Fire state", "firestate"},   // DESIGN: ids
 		{39500, "Dock", "dock"}, {39501, "Call transport", "callcarrier"}, {39510, "Launch", "missilelaunch"}, {39511, "Launch", "strategiclaunch"},   // DESIGN: ids
 		{39512, "Build missiles", "silobuild"}, {39520, "Sacrifice", "sacrifice"}, {39530, "Drone rebuild", "drone_rebuild"},                         // DESIGN: ids
 		{39531, "Drone auto-assist", "drone_assist"}};                                                                                               // DESIGN: ids

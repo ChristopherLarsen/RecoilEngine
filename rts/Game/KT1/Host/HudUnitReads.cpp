@@ -62,7 +62,7 @@ namespace OrdersCore = Core::HudOrders;
 static_assert(OrdersCore::STOP == CMD_STOP && OrdersCore::MOVE == CMD_MOVE && OrdersCore::PATROL == CMD_PATROL && OrdersCore::FIGHT == CMD_FIGHT
 	&& OrdersCore::ATTACK == CMD_ATTACK && OrdersCore::GUARD == CMD_GUARD && OrdersCore::REPAIR == CMD_REPAIR && OrdersCore::MOVE_STATE == CMD_MOVE_STATE
 	&& OrdersCore::RECLAIM == CMD_RECLAIM && OrdersCore::MANUAL_FIRE == CMD_MANUALFIRE && OrdersCore::CAPTURE == CMD_CAPTURE);
-static_assert(OrdersCore::SKIPPED == std::array<int, 9>{CMD_FIRE_STATE, CMD_REPEAT, CMD_WAIT, CMD_SELFD, CMD_LOAD_ONTO, CMD_TIMEWAIT, CMD_DEATHWAIT, CMD_SQUADWAIT, CMD_GATHERWAIT});   // DESIGN: the list's length
+static_assert(OrdersCore::SKIPPED == std::array<int, 8>{CMD_FIRE_STATE, CMD_WAIT, CMD_SELFD, CMD_LOAD_ONTO, CMD_TIMEWAIT, CMD_DEATHWAIT, CMD_SQUADWAIT, CMD_GATHERWAIT});   // DESIGN: the list's length
 static_assert(OrdersCore::TYPE_ICON == CMDTYPE_ICON && OrdersCore::TYPE_MODE == CMDTYPE_ICON_MODE && OrdersCore::TYPE_NEXT == CMDTYPE_NEXT && OrdersCore::TYPE_PREV == CMDTYPE_PREV);
 
 Def Make(const UnitDef& d) {
