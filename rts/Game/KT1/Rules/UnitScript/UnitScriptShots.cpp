@@ -152,7 +152,7 @@ bool CKT1UnitScript::HoldsFire() const { return !definition->holdExempt && unit-
 
 // 13-096, REQ CMD-006 v4 R8: a command unit on the plain script holds its gun while it builds, or stands on a work order
 bool CKT1UnitScript::CommandWorking() const {
-	const Command* c = US::FirstCommand(unit);
+	const Command* c = KT1::UnitScripts::FirstCommand(unit);
 	const int id = c != nullptr ? c->GetID() : CMD_STOP;
 	const bool work = id < 0 || id == CMD_REPAIR || id == CMD_RECLAIM || id == CMD_CAPTURE || id == CMD_RESURRECT;
 	return KT1::Core::UnitAnim::AraCommander::Working(state->building, unit->speed.SqLength() > 0.0001f, work);
