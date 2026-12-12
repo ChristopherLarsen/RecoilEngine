@@ -37,6 +37,8 @@ struct SimContext;
 namespace OrderRules {
 // the repeated queue trims of transferred factories, for Spring.KT1.Orders.Step (nothing while the system is off)
 void RepeatTrimsStep(const SimContext& context);
+// 11-052: idle factories guarding a factory take a slot of its queue (PARITY:faf-re CUnitGuardTask)
+void FactoryAssistStep(const SimContext& context);
 } // namespace OrderRules
 
 namespace Orders {

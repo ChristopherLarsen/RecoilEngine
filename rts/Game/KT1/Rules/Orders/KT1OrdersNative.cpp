@@ -286,6 +286,7 @@ void Step() {
 	RunPass(AMOVE, TimedAMove, context);
 	{ SCOPED_TIMER("KT1::Orders::Walk"); RunPass(SYSTEM, Walk, context); }
 	RunPass(ORDER_RULES, OrderRules::RepeatTrimsStep, context);
+	RunPass(ORDER_RULES, OrderRules::FactoryAssistStep, context);
 }
 
 bool Take(const Internal::TurnValues& values) {

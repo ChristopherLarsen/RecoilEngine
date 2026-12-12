@@ -124,6 +124,15 @@ bool FactoryAssistsFactory(const DefFacts& def, CommandKind kind, bool targetAll
 	return targetAlliedFactory && kind == CommandKind::Guard && def.Has(DefFlag::Factory);
 }
 
+AssistPick PickAssistSlot(std::span<const int32_t> queueDefs, std::span<const uint8_t> buildable, bool repeat) {
+	const size_t n = std::min(queueDefs.size(), buildable.size());
+	for (size_t i = 0; i < n; ++i) {
+		const bool free = i > 0 || (queueDefs.size() == 1 && repeat);
+		if (free && buildable[i] != 0) return {static_cast<int32_t>(i), !repeat};
+	}
+	return {};
+}
+
 bool DefAccepts(const DefFacts& def, CommandKind kind) {
 	AcceptWord word = AcceptWord::Count;
 	if (!def.Has(DefFlag::HasSpecAccepts) || !SpecWord(kind, word)) return true;

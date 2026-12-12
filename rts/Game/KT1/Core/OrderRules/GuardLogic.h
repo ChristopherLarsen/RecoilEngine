@@ -90,6 +90,15 @@ bool PackAccepts(const Orders::DefFacts& def, Orders::CommandKind kind, bool fac
 // (PARITY:faf-re Sim.cpp); internal orders pass
 bool RefusesUnbuilt(const Orders::DefFacts& def, bool beingBuilt, bool internal);
 bool FactoryAssistsFactory(const Orders::DefFacts& def, Orders::CommandKind kind, bool targetAlliedFactory);
+// 11-052, PARITY:faf-re CUnitGuardTask (factory assist): an idle factory guarding a factory takes one slot of the guarded
+// queue. queueDefs: the guarded queue's build defs, front first; buildable: whether the helper can build each one. A slot
+// may be taken when it is not the front (that one is being built), or it is the only one and the guarded queue repeats.
+// remove: the guarded queue loses the slot (no repeat); under repeat it keeps it.
+struct AssistPick {
+	int32_t index = -1;   // -1: nothing to take
+	bool remove = false;
+};
+AssistPick PickAssistSlot(std::span<const int32_t> queueDefs, std::span<const uint8_t> buildable, bool repeat);
 bool DefAccepts(const Orders::DefFacts& def, Orders::CommandKind kind);      // ord_edge.lua R6 (spc_accepts)
 // the fire state a game fire-state order sets: its parameter, else the next in the cycle
 Orders::FireState NextFireState(Orders::FireState current, bool hasParam, float param);
