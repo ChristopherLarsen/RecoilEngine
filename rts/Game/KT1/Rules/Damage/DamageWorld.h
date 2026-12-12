@@ -56,6 +56,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/Log/ILog.h"
+#include "System/SpringMath.h"
 #include <algorithm>
 #include <cmath>
 #include <cctype>
@@ -268,6 +269,42 @@ public:
 		params.teamID = team != NONE ? team : teamHandler.GaiaTeamID();
 		const unsigned int id = WeaponProjectileFactory::LoadProjectile(params);   // KT1 lint: allow direct-write FrameStart, as the Lua
 		return id == static_cast<unsigned int>(-1) ? NONE : static_cast<int32_t>(id);
+	}
+	// 07-019: the burst fan: the Lua cluster's seven SetVelocity directions at +4% (cycling past seven), each
+	// child scattered in a disc of scatterElmos at the impact point, spawned as SpawnChild spawns. The fan
+	// replaces the parent's velocity, as the Lua's SetVelocity overwrites the copied flight.
+	void SpawnFan(int32_t weaponDef, const float (&pos)[3], const float (&) /*velocity*/, int32_t owner, int32_t team, int32_t count,
+		float scatterElmos, std::vector<int32_t>& out) override {
+		const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(weaponDef);
+		if (wd == nullptr) return;
+		auto range = [](float lo, float hi) { return lo + gsRNG.NextFloat() * (hi - lo); };
+		for (int32_t i = 0; i < count; ++i) {
+			float v[3] = {};
+			switch (i % 7) {
+			case 0: v[1] = range(1.04f, 3.12f); v[2] = range(1.56f, 3.12f); break;
+			case 1: v[0] = range(1.04f, 2.08f); v[1] = range(1.04f, 3.12f); v[2] = range(1.04f, 2.08f); break;
+			case 2: v[1] = range(1.04f, 3.12f); v[2] = -range(1.56f, 3.12f); break;
+			case 3: v[0] = range(1.56f, 3.12f); v[1] = range(1.04f, 3.12f); break;
+			case 4: v[0] = -range(1.04f, 2.08f); v[1] = range(1.04f, 3.12f); v[2] = -range(1.04f, 2.08f); break;
+			case 5: v[0] = -range(1.56f, 2.60f); v[1] = range(1.04f, 3.12f); break;
+			default: v[0] = -range(1.04f, 2.08f); v[1] = range(1.04f, 3.12f); v[2] = range(2.08f, 4.16f); break;
+			}
+			float at[3] = {pos[0], pos[1], pos[2]};
+			if (scatterElmos > 0) {
+				const float a = gsRNG.NextFloat() * 2 * math::PI;       // SiloFlight's RedirectAngle draw
+				const float r = scatterElmos * math::sqrt(gsRNG.NextFloat());
+				at[0] += r * math::cos(a);
+				at[2] += r * math::sin(a);
+			}
+			ProjectileParams params;
+			params.weaponDef = wd;
+			params.pos = float3(at[0], at[1], at[2]);
+			params.speed = float3(v[0], v[1], v[2]);
+			params.ownerID = owner;
+			params.teamID = team != NONE ? team : teamHandler.GaiaTeamID();
+			const unsigned int id = WeaponProjectileFactory::LoadProjectile(params);   // KT1 lint: allow direct-write FrameStart, as the Lua
+			if (id != static_cast<unsigned int>(-1)) out.push_back(static_cast<int32_t>(id));
+		}
 	}
 	// Spring.SetProjectileTarget(child, ...) and the child's flight (GG.CmbProjectiles.flights)
 	void SetAim(int32_t projectile, const ProjectileAim& aim) override {

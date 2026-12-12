@@ -9,7 +9,7 @@
 // Switch:     mod option kt1_damage = 0 / 1; unset: the family's kt1_fam_combat
 // Config:     gamedata/kt1/damage.lua (it reads the tables the gadgets read), or data/kt1/damage.json
 // Hooks:      AllowChain PreDamage order 0: DamageRules, then PatternRules (the Lua layers -10 and -9); impulse factor 0.
-//             SimHooks: Explosion (SplashExplosion, then PatternImpact), ProjectileCreated, ProjectileDestroyed,
+//             SimHooks: Explosion (SplashExplosion, then PatternImpact, then ChildImpact), ProjectileCreated, ProjectileDestroyed,
 //             UnitDestroyed (the unit stops blocking; its death blast), UnitDamaged (the fall of an aircraft at its killing hit).
 // Phase:      the gadgets' GameFrame once they call Drive(): Run("dot") from cmb_damage (-10): RunDotPulses;
 //             Run("patterns") from cmb_impact_patterns (-9): RunSplits, RunPatternPulses; Run("blasts") from death_blast
@@ -179,8 +179,8 @@ public:
 		world.falling = &blast.falling;
 		Register();
 		Damage::Detail::Provide(this);
-		LOG("[KT1] %s: %d weapon defs with rules, %d split, %d splash, %d unit defs with a death blast; mode=%s", NAME, ruled,
-		    splitDefs, splashDefs, blastDefsCount, ModeName(SwitchMode()));
+		LOG("[KT1] %s: %d weapon defs with rules, %d split, %d splash, %d burst, %d unit defs with a death blast; mode=%s", NAME, ruled,
+		    splitDefs, splashDefs, burstDefs, blastDefsCount, ModeName(SwitchMode()));
 	}
 
 	// the Lua gadgets' places (game-build docs/engine/LUA-FREE-RUN-ORDER.md)
@@ -238,7 +238,7 @@ private:
 	void BuildDefs() {
 		const auto& wds = weaponDefHandler->GetWeaponDefsVec();
 		defs.weapons.assign(wds.size(), WeaponRules{});
-		ruled = splitDefs = splashDefs = 0;
+		ruled = splitDefs = splashDefs = burstDefs = 0;
 		for (const WeaponDef& wd : wds) {
 			if (wd.id < 0 || static_cast<size_t>(wd.id) >= defs.weapons.size()) continue;
 			WeaponRules& w = defs.weapons[wd.id];
@@ -281,7 +281,22 @@ private:
 					w.patternDamage = d0;
 					w.hasHitEffect = Param(cp, "fx_hit") != nullptr;
 				}
+				if (*pattern == "burst_fragments") {                     // 07-019: children spawn on impact (ChildImpact)
+					bool hasChildCount = false;
+					const float childCount = Number(cp, "child_count", 0, &hasChildCount);
+					if (hasChildCount) {
+						w.pattern = Pattern::BurstFragments;
+						w.childCount = static_cast<int32_t>(std::floor(childCount));
+						const std::string* child = Param(cp, "child_weapon");
+						const WeaponDef* cwd = child != nullptr ? weaponDefHandler->GetWeaponDef(*child) : nullptr;
+						w.childWeaponDef = cwd != nullptr ? cwd->id : wd.id;
+						w.childScatterElmos = Number(cp, "child_scatter", 0) * config.elmos_per_mu;
+						burstDefs += 1;
+					}
+				}
 			}
+			const std::string* zigzag = Param(cp, "child_zigzag");       // a leaf child weapon names its own zigzag too (07-019)
+			if (zigzag != nullptr) w.childZigzag = *zigzag == "1";
 		}
 		armour.Build(config);
 		const auto& uds = unitDefHandler->GetUnitDefsVec();
@@ -367,6 +382,9 @@ private:
 			ExplosionAt(state, defs, wdID, static_cast<int32_t>(p.projectileID), pos);   // before its damage: the pulses' centre
 			SplashExplosion(state, defs, params, wdID, pos, attacker, world);          // cmb_damage (-10)
 			PatternImpact(state, defs, params, wdID, pos, attacker, gs->frameNum);      // cmb_impact_patterns (-9)
+			const CUnit* hitUnit = p.hitObject.GetTyped<CUnit>();
+			const bool airHit = hitUnit != nullptr && hitUnit->unitDef != nullptr && hitUnit->unitDef->IsAirUnit();   // never vs Air (07-019)
+			ChildImpact(state, defs, static_cast<int32_t>(p.projectileID), wdID, pos, attacker, airHit, gs->frameNum, world);
 			return false;
 		});
 		SimHooks::AddProjectileCreated(NAME, 0, [this](const CProjectile* p) {
@@ -613,7 +631,7 @@ private:
 	BlastState blast;
 	EngineWorld world;
 	bool driven = false;                       // the gadgets call Run at their places (Drive)
-	int ruled = 0, splitDefs = 0, splashDefs = 0, blastDefsCount = 0;
+	int ruled = 0, splitDefs = 0, splashDefs = 0, burstDefs = 0, blastDefsCount = 0;
 };
 
 } // namespace

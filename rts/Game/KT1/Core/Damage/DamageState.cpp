@@ -51,6 +51,31 @@ DenseIndex::Slot SlotFor(DamageState& state, int32_t unit) {
 
 HitResult Zero(const Hit& hit, uint8_t rule) { return {0, 0, hit.paralyzer, rule}; }
 
+// 07-019: a split child's zigzag (the Lua's ZigZagThread at +4%): amplitude 10.4 map units held 9.36 steps (the
+// hold sets no frequency: the scaled default 1.04 stands), then k = 9..1 at amplitude 1.04k, frequency 0.104k,
+// redrawn every 3.12 steps, then settled at 0.52 and 1.04. Times are steps, as the Lua's WaitTicks are.
+constexpr float ZIGZAG_HOLD_STEPS = 9.36f;
+constexpr float ZIGZAG_STEP_STEPS = 3.12f;
+constexpr float ZIGZAG_START_MU = 10.4f;
+constexpr float ZIGZAG_PER_STEP_MU = 1.04f;
+constexpr float ZIGZAG_FREQ_PER_STEP = 0.104f;
+constexpr float ZIGZAG_END_MU = 0.52f;
+constexpr float ZIGZAG_END_FREQ = 1.04f;
+
+void ChildZigzagWeave(int32_t ageSteps, float& amplitudeMu, float& frequency) {
+	const float age = static_cast<float>(ageSteps);
+	if (age < ZIGZAG_HOLD_STEPS) { amplitudeMu = ZIGZAG_START_MU; frequency = ZIGZAG_END_FREQ; return; }
+	const int32_t i = static_cast<int32_t>(std::floor((age - ZIGZAG_HOLD_STEPS) / ZIGZAG_STEP_STEPS));
+	if (i >= 0 && i < 9) {
+		const float k = static_cast<float>(9 - i);
+		amplitudeMu = ZIGZAG_PER_STEP_MU * k;
+		frequency = ZIGZAG_FREQ_PER_STEP * k;
+		return;
+	}
+	amplitudeMu = ZIGZAG_END_MU;
+	frequency = ZIGZAG_END_FREQ;
+}
+
 } // namespace
 
 DamageParams MakeParams(const DamageConfig& c, int32_t stepsPerSecond) {
@@ -295,7 +320,8 @@ void ExplosionAt(DamageState& state, const DamageDefs& defs, int32_t weaponDef, 
 void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t projectile, int32_t owner, int32_t weaponDef) {
 	Erase(state.shots, projectile);                                                  // the id's earlier projectile is long gone
 	const WeaponRules* w = defs.Weapon(weaponDef);
-	if (w == nullptr || !w->split || Find(state.children, projectile) != nullptr) return;
+	const bool burst = w != nullptr && w->pattern == Pattern::BurstFragments;
+	if (w == nullptr || (!w->split && !burst) || Find(state.children, projectile) != nullptr) return;
 	SplitParent& p = Insert(state.parents, projectile);
 	p.weaponDef = weaponDef;
 	p.owner = owner;
@@ -306,6 +332,33 @@ void AdoptChild(DamageState& state, int32_t projectile, int32_t weaponDef, int32
 	SplitChild& c = Insert(state.children, projectile);
 	c.weaponDef = weaponDef;
 	c.bornStep = step;
+}
+
+int32_t ChildImpact(DamageState& state, const DamageDefs& defs, int32_t projectile, int32_t weaponDef, const float (&pos)[3], int32_t owner,
+	bool airHit, int32_t step, World& world) {
+	const WeaponRules* w = defs.Weapon(weaponDef);
+	if (w == nullptr || w->pattern != Pattern::BurstFragments || w->childCount <= 0) return 0;
+	if (Find(state.parents, projectile) == nullptr) return 0;
+	Erase(state.parents, projectile);                                       // once only, an air hit included
+	if (airHit) return 0;
+	const int32_t childWeaponDef = w->childWeaponDef != NONE ? w->childWeaponDef : weaponDef;
+	const int32_t count = w->childCount;
+	const float scatter = w->childScatterElmos;
+	const int32_t team = (owner != NONE && world.ValidUnit(owner)) ? world.UnitTeam(owner) : NONE;
+	float vel[3] = {};
+	world.ProjectileVelocity(projectile, vel);
+	std::vector<int32_t> spawned;
+	world.SpawnFan(childWeaponDef, pos, vel, owner, team, count, scatter, spawned);
+	int32_t made = 0;
+	for (const int32_t cid : spawned) {
+		if (cid == NONE) continue;
+		// no Erase of the child's parent: a burst child may itself burst (FragmentId chaining), unlike a torpedo child
+		SplitChild& c = Insert(state.children, cid);
+		c.weaponDef = childWeaponDef;
+		c.bornStep = step;
+		made += 1;
+	}
+	return made;
 }
 
 void ProjectileDestroyed(DamageState& state, int32_t projectile) {
@@ -360,8 +413,9 @@ void RunSplits(DamageState& state, const DamageDefs& defs, const DamageParams& p
 		float pos[3] = {};
 		if (!world.ProjectilePosition(pro, pos)) { Erase(state.parents, pro); continue; }
 		if (!(pos[1] < 0)) continue;
-		Erase(state.parents, pro);                                                   // R5: under the surface: it splits
 		const WeaponRules* w = defs.Weapon(p.weaponDef);
+		if (w != nullptr && w->pattern == Pattern::BurstFragments) continue;          // a burst parent waits for its impact
+		Erase(state.parents, pro);                                                   // R5: under the surface: it splits
 		float vel[3] = {};
 		world.ProjectileVelocity(pro, vel);
 		const ProjectileAim aim = world.Aim(pro);
@@ -389,7 +443,8 @@ void RunSplits(DamageState& state, const DamageDefs& defs, const DamageParams& p
 		if (w == nullptr) continue;
 		const float age = static_cast<float>(step - c.bornStep) / sps;
 		float amp = 0, freq = 0;
-		SplitWeave(params, *w, age, amp, freq);
+		if (w->childZigzag) ChildZigzagWeave(step - c.bornStep, amp, freq);           // 07-019: ahead of the torpedo weave
+		else SplitWeave(params, *w, age, amp, freq);
 		const int32_t every = std::max<int32_t>(1, static_cast<int32_t>(std::floor(sps / std::max(freq, params.weaveMinFrequency) + ROUND)));
 		world.SetWeave(cid, amp * params.elmosPerMu, every);
 		if (w->selfDestructS >= 0 && age >= w->selfDestructS) {
