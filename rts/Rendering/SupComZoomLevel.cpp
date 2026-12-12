@@ -29,7 +29,7 @@ CONFIG(int, SupComReflTexMaxLevel).defaultValue(7).minimumValue(-1).maximumValue
 
 namespace SupComZoomLevel {
 	// split points L0/L1 .. L6/L7 in elmos; the same values as LuaUI/lib/zoomlevel.lua. Index 3 is icon_zoom (no hysteresis).
-	static const float BOUNDS[MAX_LEVEL] = {450.0f, 820.0f, 930.0f, 1040.0f, 2000.0f, 4000.0f, 8000.0f};
+	static const float BOUNDS[MAX_LEVEL] = {450.0f, 820.0f, 930.0f, 1036.0f, 2000.0f, 4000.0f, 8000.0f};
 	static constexpr int ICON_INDEX = 3;
 	static constexpr float HYST = 0.05f;
 

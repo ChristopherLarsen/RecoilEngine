@@ -20,7 +20,7 @@ namespace {
 namespace H = Core::HudHost;
 using HudKit::Panel;
 
-constexpr float ICON_SWITCH = 1040.0f;   // REQ (Reference team for CAM-003 v3, 2026-11-13): elmos, camera to focus, without the icon lexicon
+constexpr float ICON_SWITCH = 1036.0f;   // REQ (Reference team for CAM-003 v3, 2026-11-13): elmos, camera to focus, without the icon lexicon
 constexpr float ICON_EVERY = 1.0f;       // DESIGN: seconds between two looks at the level-of-detail option
 constexpr float ECO_EVERY = 0.5f;        // DESIGN: seconds between two looks at the economy panel's height
 constexpr float ECO_STEP = 2.0f;         // DESIGN: dp; a smaller change of the height changes no scale
