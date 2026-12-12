@@ -206,6 +206,7 @@ struct ShotTracks {                   // by projectile id
 	Core::Column<int32_t> ribbonStep;       // step of the last point
 	Core::Column<Plan::PathState> path;
 	Core::Column<PrimSample> prim;
+	Core::Column<Plan::OrientSample> orient;   // drawn basis + seeded spin, stepped in Take only
 	Core::Column<Vec3> wake;                // the wake's last point
 	Core::Column<float> wakeTime, wakeU;
 };

@@ -107,6 +107,19 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 	t.drawTo[slot] = m.pos;
 	// Lua plans before projectile movement. The display snapshot is published after it.
 	if (r.prim.on) SamplePrim(t.prim[slot], c.in.step, shot.projectile, m.preFramePos, m.preFrameVelocity);
+	// Drawn orientation, once per sim step (WVFX-RKT-001 v7; never in RebuildPrims, which stays
+	// idempotent per draw): prim shots turn toward the sampled displacement, others toward the
+	// pre-frame velocity, the first displacement dir. Seeded on first sight, stepped after.
+	const Vec3 orientVel = r.prim.on ? t.prim[slot].displacement : m.preFrameVelocity;
+	Plan::OrientSample& orient = t.orient[slot];
+	if (!orient.seeded) {
+		orient = Plan::SeedOrient(shot.projectile, {orientVel.x, orientVel.y, orientVel.z},
+			r.rotational_deg_s, r.rotational_range_deg_s);
+	} else {
+		const Plan::OrientParams params{r.velocity_align, r.stay_upright, r.turn_rate_deg_s};
+		Plan::StepOrient(orient.basis, orient.omega, {orientVel.x, orientVel.y, orientVel.z}, params,
+			Core::Rate::StepSeconds());
+	}
 	const bool collapsed = Plan::Collapsed(c.in.overview, Has(flags, TrackFlag::OwnerIcon) && !r.layered);
 	Set(flags, TrackFlag::Collapsed, collapsed);
 	if (collapsed) ++stats.collapsed;
@@ -251,7 +264,14 @@ void Body(Ctx& c, Slot slot, const ShotRecipe& r) {
 	const bool under = b.medium == "under";
 	if (under && pos.y >= c.in.config.track.under_depth) return;
 	const float speed = Length(t.vel[slot]);
-	const Vec3 dir = speed > 0.001f ? Mul(t.vel[slot], 1.0f / speed) : Vec3{0.0f, 1.0f, 0.0f};   // DESIGN: standing still, up
+	Vec3 dir = speed > 0.001f ? Mul(t.vel[slot], 1.0f / speed) : Vec3{0.0f, 1.0f, 0.0f};   // DESIGN: standing still, up
+	const Plan::OrientSample& orient = t.orient[slot];   // the capsule rides the drawn fwd (roll about it is invisible there)
+	if (orient.seeded) {
+		const Plan::Vec3& f = orient.basis.fwd;
+		const float fl = std::sqrt(f.x * f.x + f.y * f.y + f.z * f.z);
+		if (fl > 1e-6f)
+			dir = {f.x / fl, f.y / fl, f.z / fl};
+	}
 	float fade = Plan::BodyFade(c.in.config.plan, t.d2[slot]);
 	if (under) fade *= Plan::DepthAlpha(c.in.config.plan, pos.y);
 	const KT1::FxDraw::BodyLook look = BodyLookOf(b.look);
@@ -460,11 +480,27 @@ void RebuildPrims(FollowerState& s, const FollowerConfig& config, float stepFrac
 		if (sample.step < 0 || sample.band > Plan::BAND_FAR) continue;
 		const float speed = Parts::Length(sample.displacement);
 		if (speed <= MOVING) continue;
-		const Vec3 dir = Parts::Mul(sample.displacement, 1.0f / speed);
+		Vec3 dir = Parts::Mul(sample.displacement, 1.0f / speed);   // fallback: the instant displacement dir
+		const Vec3 upRef = std::fabs(dir.y) > 0.95f ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 1.0f, 0.0f};
+		Vec3 side{dir.y * upRef.z - dir.z * upRef.y, dir.z * upRef.x - dir.x * upRef.z, dir.x * upRef.y - dir.y * upRef.x};
+		const float sideLen = Parts::Length(side);
+		side = sideLen > 1e-6f ? Parts::Mul(side, 1.0f / sideLen) : Vec3{1.0f, 0.0f, 0.0f};
+		const Plan::OrientSample& orient = t.orient[slot];   // stored fwd and side, stepped in Take only
+		if (orient.seeded) {
+			const Plan::Vec3& f = orient.basis.fwd;
+			const float fl = std::sqrt(f.x * f.x + f.y * f.y + f.z * f.z);
+			if (fl > 1e-6f) {
+				dir = {f.x / fl, f.y / fl, f.z / fl};
+				const Plan::Vec3 sp = Plan::SideOf(orient.basis);
+				const float spl = std::sqrt(sp.x * sp.x + sp.y * sp.y + sp.z * sp.z);
+				if (spl > 1e-6f)
+					side = {sp.x / spl, sp.y / spl, sp.z / spl};
+			}
+		}
 		const Vec3 centre = Parts::Add(sample.position, Parts::Mul(sample.displacement, stepFraction));
 		if (static_cast<int32_t>(s.prims.items.size()) >= s.prims.max) break;
 		s.prims.items.push_back({{centre.x, centre.y, centre.z, prim.length}, {dir.x, dir.y, dir.z, prim.radius},
-			{prim.rgba[0], prim.rgba[1], prim.rgba[2], 1.0f}});
+			{side.x, side.y, side.z, 0.0f}, {prim.rgba[0], prim.rgba[1], prim.rgba[2], 1.0f}});
 	}
 }
 

@@ -48,10 +48,11 @@ inline void SamplePrim(PrimSample& p, int32_t step, int32_t id, const Core::Fx::
 
 struct PrimInstance {
 	float centreLength[4];                 // world-space centre, total length
-	float directionRadius[4];              // unit velocity direction, radius
+	float directionRadius[4];              // unit drawn forward, radius
+	float side[4];                         // unit side vector (cross(fwd, up)); w unused
 	float colour[4];
 };
-static_assert(sizeof(PrimInstance) == 48);
+static_assert(sizeof(PrimInstance) == 64);
 
 using PrimMesh = std::array<float, PRIM_SIDES * PRIM_VERTICES_PER_SIDE * PRIM_VERTEX_FLOATS>;
 

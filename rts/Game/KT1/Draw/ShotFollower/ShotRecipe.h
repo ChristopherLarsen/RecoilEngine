@@ -291,6 +291,12 @@ struct ShotRecipe {
 	bool tiers = false;               // DATA: the far band keeps the core only
 	bool layered = false;             // DATA: parts follow only their own cut-offs
 	bool family = false;              // DATA: an energy family (arcs, waves, implosions, its own impact)
+	// projectile flight orientation (WVFX-RKT-001 v7; VFX only, sim velocity untouched)
+	bool velocity_align = true;       // DATA: turn the drawn forward toward the velocity
+	bool stay_upright = false;        // DATA: rebuild the drawn basis from fwd alone each step
+	float turn_rate_deg_s = 363.0f;   // DATA: the align cap; 0: no turn (232 for the 230 class)
+	float rotational_deg_s = 0.0f;    // DATA: spin speed; a geared look may set e.g. 505, 909, 9090
+	float rotational_range_deg_s = 0.0f;   // DATA: spin spread either side of rotational_deg_s
 	RibbonPart ribbon, dash, thread;
 	std::vector<PoolLayer> muzzle, land, unit_hit, fragments;   // DATA
 	WakePart wake;
@@ -316,6 +322,11 @@ struct ShotRecipe {
 		s.Field("tiers", tiers);
 		s.Field("layered", layered);
 		s.Field("family", family);
+		s.Field("velocity_align", velocity_align);
+		s.Field("stay_upright", stay_upright);
+		s.Field("turn_rate_deg_s", turn_rate_deg_s);
+		s.Field("rotational_deg_s", rotational_deg_s);
+		s.Field("rotational_range_deg_s", rotational_range_deg_s);
 		s.Object("ribbon", [&](auto& o) { ribbon.Describe(o); });
 		s.Object("dash", [&](auto& o) { dash.Describe(o); });
 		s.Object("thread", [&](auto& o) { thread.Describe(o); });

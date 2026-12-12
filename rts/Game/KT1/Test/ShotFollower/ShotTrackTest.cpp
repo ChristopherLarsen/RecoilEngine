@@ -356,6 +356,7 @@ KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive pose uses the Lua forward sample an
 	KT1_CHECK(Near(first.centreLength[0], 2.0f) && Near(first.centreLength[2], 4.0f)
 		&& Near(first.centreLength[3], recipe.prim.length));
 	KT1_CHECK(Near(first.directionRadius[0], -1.0f) && Near(first.directionRadius[3], recipe.prim.radius));
+	KT1_CHECK(Near(first.side[0], 0.0f) && Near(first.side[1], 0.0f) && Near(first.side[2], -1.0f) && Near(first.side[3], 0.0f));
 	KT1_CHECK(Near(first.colour[0], 0.25f) && Near(first.colour[1], 0.5f) && Near(first.colour[2], 0.75f));
 
 	RebuildPrims(rig.state, rig.config, 0.75f);
@@ -382,6 +383,7 @@ KT1_RATE_CASE("SHOTT-PRIM-STEER", "real reads derive displacement from the carri
 	recipe.prim.on = true;
 	recipe.prim.length = 4.0f;    // TEST-ONLY: visibly distinct position, forward offset and nose
 	recipe.prim.radius = 1.0f;
+	recipe.turn_rate_deg_s = 9090.0f;   // TEST-ONLY: snap within a step; the capped turn is SHOTT-ORIENT-ALIGN-CAP's
 	InitFollower(rig.state, rig.config, 1024);
 	ShotSample& shot = rig.Shot(1);     // id 1: even steps after adoption carry, odd steps read
 	shot.preFramePos = {2.0f, 100.0f, 1.0f};
@@ -397,6 +399,7 @@ KT1_RATE_CASE("SHOTT-PRIM-STEER", "real reads derive displacement from the carri
 		const PrimInstance& p = rig.state.prims.items[0];
 		KT1_CHECK(Near(p.centreLength[0], x) && Near(p.centreLength[2], z));
 		KT1_CHECK(Near(p.directionRadius[0], dirX) && Near(p.directionRadius[2], dirZ));
+		KT1_CHECK(Near(p.side[0], -dirZ) && Near(p.side[1], 0.0f) && Near(p.side[2], dirX));   // side = cross(fwd, up)
 	};
 	expect(0.0f, 2.0f, 1.0f, 1.0f, 0.0f);
 	expect(0.75f, 5.0f, 1.0f, 1.0f, 0.0f);

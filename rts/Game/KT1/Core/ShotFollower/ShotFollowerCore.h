@@ -230,6 +230,56 @@ private:
 	int64_t q;
 };
 
+// ---------------------------------------------------------------- orientation (WVFX-RKT-001 v7, port: VFX only, sim untouched)
+//
+// A shot's drawn orientation as a Vec3 basis (no quaternions): fwd is the body's local +Z in the
+// world, up its local +Y; the local +X (right) is cross(up, fwd). The prim shader's side is
+// cross(fwd, up) (the negative of right), so across = cross(side, fwd) is up, as before this port.
+// StepOrient is the original MotionTick order a->b->c, with the adapter's dt (Rate::StepSeconds,
+// not the original 0.1 s tick): a capped shortest-arc align carrying roll, an upright rebuild from
+// fwd alone, then a spin whose axis is reprojected (align: local +Z, upright-only: local +Y, else
+// the free seeded axis) at the preserved magnitude. Nothing here writes sim velocity.
+
+struct Basis {
+	Vec3 fwd{0.0f, 0.0f, 1.0f};        // identity forward (+Z)
+	Vec3 up{0.0f, 1.0f, 0.0f};
+};
+
+struct OrientParams {
+	bool velocityAlign = true;         // DESIGN (§2 default): VelocityAlign
+	bool stayUpright = false;          // DESIGN (§2 default): StayUpright
+	float turnRateDegS = 363.0f;       // DESIGN (§2: the 360 class, near and never original); 0: no turn
+};
+
+struct OrientSample {
+	Basis basis;
+	Vec3 omega{};                      // rad/s, components in the local frame (right, up, fwd)
+	bool seeded = false;               // false: blank column value, not yet seeded for this shot
+};
+
+// a world-up anchored basis from fwd alone (the StayUpright rebuild): right = (fz, 0, -fx)
+// normalised, up = fwd x right; a zero fwd is the identity; a vertical fwd takes right = +X
+// (a quarter-turn about X, the sign in up by fwd.y)
+Basis MakeBasis(const Vec3& fwd);
+// the prim shader's side vector of a basis: cross(fwd, up), unit when the basis is orthonormal
+Vec3 SideOf(const Basis& basis);
+
+// one seeded angular velocity (rad/s, local frame): a random axis (three summed Lcg draws per
+// component, near-Gaussian, normalised) scaled by (rotational + uniform(-range, range)) deg/s
+// in rad/s, the Lcg seeded by the projectile id as Arc seeds its jitter
+Vec3 SeedOmega(int32_t projectileId, float rotationalDegS, float rangeDegS);
+// a shot's first orientation: basis from its first displacement direction, omega seeded once
+OrientSample SeedOrient(int32_t projectileId, const Vec3& firstVelocity, float rotationalDegS, float rangeDegS);
+
+// one orientation step a->b->c over dtS seconds (the adapter passes Rate::StepSeconds()):
+// a: if aligning and the turn rate is over 0, rotate fwd and up together toward velocity by at
+//    most turnRateDegS x dtS (shortest arc; opposed vectors turn about +Y; roll is carried)
+// b: if staying upright, rebuild the basis from the (aligned) fwd alone, discarding roll
+// c: if |omega| > 0, reproject omega's axis (align: local fwd, else upright: local up, else the
+//    free axis), keeping its magnitude and writing it back, then rotate fwd and up about that
+//    local axis by |omega| x dtS
+void StepOrient(Basis& basis, Vec3& omega, const Vec3& velocity, const OrientParams& params, float dtS);
+
 } // namespace KT1::Core::ShotFollower
 
 #endif
