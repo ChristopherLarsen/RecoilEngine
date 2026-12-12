@@ -5,6 +5,7 @@
 
 #include "SupComTargeting.h"
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
+#include "Game/KT1/Core/Targeting/OrderFollow.h"
 
 #include <algorithm>
 #include <cmath>
@@ -303,8 +304,10 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 }
 
 // hold fire, or a player (not internal) attack / manual-fire order at the front of the queue
-void Overridden(const CUnit* u, bool& over, bool& attack, bool& hold) {
-	over = attack = hold = false;
+// orderUnit: the ordered unit (-1 for none or a ground order); orderGround: the order names a ground position
+void Overridden(const CUnit* u, bool& over, bool& attack, bool& hold, int& orderUnit, bool& orderGround) {
+	over = attack = hold = orderGround = false;
+	orderUnit = -1;
 	if (u->fireState == 0) {
 		over = true;
 		hold = true;
@@ -319,6 +322,12 @@ void Overridden(const CUnit* u, bool& over, bool& attack, bool& hold) {
 	const bool order = (c.GetID() == CMD_ATTACK || c.GetID() == CMD_MANUALFIRE) && !c.IsInternalOrder();
 	over = order;
 	attack = order && (c.GetID() == CMD_ATTACK);
+	if (order) {
+		if (c.GetNumParams() >= 3)
+			orderGround = true;
+		else if (c.GetNumParams() >= 1)
+			orderUnit = (int)c.GetParam(0);
+	}
 }
 
 void FireIntoGround(CWeapon* wp, Gun& g, bool on) {
@@ -372,7 +381,8 @@ void Visit(int uid, int f) {
 	CUnit* u = unitHandler.GetUnit(uid);
 	if (list.empty() || u == nullptr)
 		return;
-	bool haveOver = false, over = false, attack = false, hold = false;
+	bool haveOver = false, uOver = false, uAttack = false, hold = false, orderGround = false;
+	int orderUnit = -1;
 	int fo = focus[uid];
 	const CUnit* fu = U(fo);
 	if (fu == nullptr)
@@ -435,9 +445,18 @@ void Visit(int uid, int f) {
 		if (!((g.target >= 0 && ((f + uid) % HOLD_CHECK == 0 || dead)) || (g.target < 0 && f >= g.nextScan)))
 			continue;
 		if (!haveOver) {
-			Overridden(u, over, attack, hold);
+			Overridden(u, uOver, uAttack, hold, orderUnit, orderGround);
 			haveOver = true;
 		}
+		// port 06-054: only a weapon that can hit the ordered target follows the order; the others keep their own targets
+		bool canTake = false;
+		if (orderGround)
+			canTake = KT1::Core::Targeting::CanTakeGroundOrder(w.surface, w.noGround);
+		else if (const CUnit* ou = U(orderUnit))
+			canTake = Rank(g, ou) != 0 && LayerOK(w, ou);
+		const KT1::Core::Targeting::OrderRole role = KT1::Core::Targeting::WeaponOrderRole(hold, uOver && !hold, canTake);
+		const bool over = role != KT1::Core::Targeting::OrderRole::Free;
+		const bool attack = uAttack && role == KT1::Core::Targeting::OrderRole::Follow;
 		if (g.target >= 0)
 			stHolds++;
 		if (apply && w.direct && attack != g.groundOff)

@@ -80,6 +80,7 @@ private:
 		float yawRate = 0, yawRange = 0, pitchRate = 0, pitchRange = 0, pitchCentre = 0, tolerance = 0;
 		int yaw2 = -1;                   // port 06-113: a second yaw joint above the gun's (e.g. a torso), turned first
 		float yaw2Rate = 0, yaw2Range = 0;
+		float yawCentre = 0;             // port 06-085: radians from the hull's front to the middle of the heading arc (customParams yaw_center)
 		bool elevation = false;          // elev_min, elev_max, elev_rest
 		float elevMin = 0, elevMax = 0, rest = 0;
 		float rangeMin = 0;              // elmos
@@ -90,6 +91,7 @@ private:
 		Base kind = Base::Static;
 		bool animated = false;           // pm_unit.lua: a descriptor and the animation; else the plain script
 		bool holdExempt = false;         // a combat fixture's gun fires on attack orders under hold fire
+		bool commandUnit = false;        // 13-096: customParams armour_class "command"; its gun waits while it works
 		float ownDeathDelay = -1;        // customParams death_delay; -1: none
 		int base = -1, nano = -1;
 		std::vector<WeaponDef> weapons;
@@ -170,6 +172,7 @@ private:
 	void MuzzleEffect(const WeaponDef& w);
 	void Kick(const WeaponDef& w, int piece, float reload);
 	bool HoldsFire() const;
+	bool CommandWorking() const;      // 13-096
 	// UnitScriptWork.cpp
 	void WorkTick(int frame);
 	void WorkBlock(int frame);

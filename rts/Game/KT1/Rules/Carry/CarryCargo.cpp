@@ -10,7 +10,11 @@
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/SelectedUnitsHandler.h"   // KT1 lint: allow sim-draw-include as Spring.SetUnitNoSelect: a stored unit leaves the selection; nothing is read back
 #include "Map/Ground.h"
+#include "Map/ReadMap.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -34,6 +38,7 @@ constexpr float NOTE_JOIN_S = 2;          // PLACEHOLDER (spc_cargo.lua NOTE_JOI
 constexpr float LOOK_S = 0.5f;            // DESIGN (spc_cargo.lua H.Every(0.5))
 constexpr float FLIGHT_HEIGHT = 4;        // DESIGN (elmos, the height the fuel rules use; spc_cargo.lua)
 constexpr float EPS_FRAME = 1e-6f;        // DESIGN (spc_cargo.lua)
+constexpr int32_t UNLOAD_RINGS = 3;       // DESIGN (rings of footprint cells searched for a free spot; port 13-084)
 constexpr size_t QUEUE_LOOK = 64;         // DESIGN (orders looked at for refused loads; spc_cargo.lua)
 
 void SetBlocking(CUnit& u, bool on) {     // Spring.SetUnitBlocking(u, on, on, on)
@@ -60,6 +65,25 @@ void Show(int32_t a) {
 }
 
 float Sq(float x) { return x * x; }
+// port 13-084: set an unloaded unit down on free, passable ground near the transport (the original searches for room around
+// the transport, then the nearest valid spot, and warps the unit there). Stays put when no ring spot is free.
+void SetDown(CUnit& c, const CUnit& by) {
+	const float cell = std::max(c.radius * 2, static_cast<float>(SQUARE_SIZE));
+	for (const CC::Cell& o : CC::UnloadSpots(UNLOAD_RINGS)) {
+		const float x = std::clamp(by.pos.x + o.x * cell, 0.0f, static_cast<float>(mapDims.mapx * SQUARE_SIZE - 1));
+		const float z = std::clamp(by.pos.z + o.z * cell, 0.0f, static_cast<float>(mapDims.mapy * SQUARE_SIZE - 1));
+		const float3 p(x, CGround::GetHeightReal(x, z), z);
+		if (c.moveDef != nullptr && CMoveMath::GetPosSpeedMod(*c.moveDef, p) <= 0) continue;
+		QuadFieldQuery qf;
+		quadField.GetUnitsExact(qf, p, c.radius);
+		bool taken = false;
+		for (const CUnit* u : *qf.units) if (u != &c && u != &by && !u->noDraw) { taken = true; break; }
+		if (taken) continue;
+		c.ForcedMove(p);
+		return;
+	}
+}
+
 bool UnloadsAt(const Command& c) { return (c.GetID() == CMD_UNLOAD_UNIT || c.GetID() == CMD_UNLOAD_UNITS); }
 } // namespace
 
@@ -353,7 +377,10 @@ void Carry::PaceUnloads(int32_t f) {
 		}
 		CUnit* c = Unit(next);
 		CUnit* by = c != nullptr ? c->GetTransporter() : nullptr;
-		if (by != nullptr) by->DetachUnit(c);
+		if (by != nullptr) {
+			by->DetachUnit(c);
+			SetDown(*c, *by);
+		}
 		state.lastRelease[t] = f;
 		if (one) Order(*u, CMD_REMOVE, {*one});
 	}

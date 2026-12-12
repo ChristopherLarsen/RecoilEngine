@@ -54,3 +54,14 @@ KT1_CASE("COMMANDER-BACK", "saved state comes back") {
 	KT1_CHECK((b.Ok() && t.values.shot.radius == 12 && t.IsCommand(3) && t.units[9].regen == 4 && t.direct[9].since == 40));
 	KT1_CHECK(t.automatic.count(9) == 1);
 }
+
+KT1_CASE("COMMANDER-PAUSED", "13-044: the special shot is paused during its cooldown and while the store is short") {
+	CO::Shot v;
+	v.period = 50;
+	v.minStored = 4000;
+	KT1_CHECK(!CO::ShotPaused(v, 100, CO::NONE, 5000));   // never fired, enough stored
+	KT1_CHECK(CO::ShotPaused(v, 100, CO::NONE, 3999));    // short
+	KT1_CHECK(CO::ShotPaused(v, 149, 100, 5000));         // cooldown running
+	KT1_CHECK(!CO::ShotPaused(v, 150, 100, 5000));        // cooldown over
+	KT1_CHECK(CO::ShotPaused(v, 150, 100, 0));            // over, but short
+}

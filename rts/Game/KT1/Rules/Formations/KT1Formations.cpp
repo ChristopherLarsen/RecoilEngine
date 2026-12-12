@@ -284,11 +284,13 @@ void Formations::LoadConfig(const LuaTable& t) {
 	const LuaTable fixtures = t.SubTable("fixtures");
 	for (int i = 1; i <= fixtures.GetLength(); ++i) layouts[fixtures.SubTable(i).GetString("name", "")] = ReadLayout(fixtures.SubTable(i).SubTable("frm"));
 	const LuaTable g = t.SubTable("guard");
-	hasGuard = g.IsValid();
-	guard.firstRing = g.GetInt("first_ring", 1);
+	hasGuard = true;   // Q-FRM: the ring is on; a data table overrides the built values
+	guard = {};
+	if (!g.IsValid()) return;
+	guard.firstRing = g.GetInt("first_ring", guard.firstRing);
 	guard.ringPlaces = g.GetInt("ring_places", guard.ringPlaces);
-	guard.squeeze = g.GetFloat("squeeze", guard.squeeze);   // FRM-001 v10: 1.17 by default (section 2)
-	guard.spacingExtra = g.GetFloat("spacing_extra", 0);
+	guard.squeeze = g.GetFloat("squeeze", guard.squeeze);
+	guard.spacingExtra = g.GetFloat("spacing_extra", guard.spacingExtra);
 	guard.shieldHalfShare = g.GetFloat("shield_half_share", guard.shieldHalfShare);
 	guard.shieldThirdShare = g.GetFloat("shield_third_share", guard.shieldThirdShare);
 	guard.shieldPoolOffset = g.GetFloat("shield_pool_offset", guard.shieldPoolOffset);

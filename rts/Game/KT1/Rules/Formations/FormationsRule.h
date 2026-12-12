@@ -48,7 +48,7 @@ public:
 
 	Core::Formations::State state;
 	Core::Formations::GuardValues guard;
-	bool hasGuard = false;   // the data set has guard values and the mod option leaves the rings on
+	bool hasGuard = false;   // set by LoadConfig: on with the data set's guard values, else the built ones (Q-FRM)
 
 private:
 	struct Info {

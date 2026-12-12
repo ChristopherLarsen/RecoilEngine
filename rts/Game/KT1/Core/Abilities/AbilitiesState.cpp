@@ -166,6 +166,8 @@ std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates) {
 	return best;
 }
 
+bool RepairedItself(bool underConstruction, bool damaged, bool upgrading) { return underConstruction || damaged || upgrading; }
+
 float Sacrificed(float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE) {
 	std::optional<float> frac;
 	if (siteM > 0) frac = costM * shareM / siteM;

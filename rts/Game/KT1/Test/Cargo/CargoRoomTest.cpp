@@ -4,6 +4,7 @@
 
 #include "../KT1Test.h"
 
+#include <cstdlib>
 #include <vector>
 
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
@@ -105,4 +106,29 @@ KT1_CASE("CARGO-SPREAD-NEAREST", "port 11-118: inside a class the nearest units 
 
 KT1_CASE("CARGO-SPREAD-NO-CLASS", "port 11-118: a unit with no size class and a large unit no transport can take are left") {
 	KT1_CHECK(Spread({Small2()}, {{NO_SIZE, 0}, {L, 0}, {M, 0}}) == std::vector<int32_t>({-1, -1, 0}));
+}
+
+KT1_CASE("CARGO-CALL-SELECTED", "port 11-118: selected transports are used and nearby unselected ones are not") {
+	const std::vector<Candidate> c = {{1, 0, 0, false, true}, {2, 500, 0, true, false}, {3, 900, 0, true, true}};
+	KT1_CHECK(CallTransports(c, 0, 0, 1024) == std::vector<int32_t>({2, 3}));
+}
+
+KT1_CASE("CARGO-CALL-NEARBY", "port 11-118: with none selected, idle transports in the radius are called, nearest first") {
+	const std::vector<Candidate> c = {{1, 600, 0, false, true}, {2, 100, 0, false, true}, {3, 50, 0, false, false}, {4, 2000, 0, false, true}};
+	KT1_CHECK(CallTransports(c, 0, 0, 1024) == std::vector<int32_t>({2, 1}));
+}
+
+KT1_CASE("CARGO-CALL-NONE", "port 11-118: nothing selected and nothing idle near: no transports") {
+	const std::vector<Candidate> c = {{1, 5000, 0, false, true}};
+	KT1_CHECK(CallTransports(c, 0, 0, 1024).empty());
+}
+
+KT1_CASE("CARGO-UNLOAD-SPOTS", "port 13-084: the spot under the transport first, then the ring of 8 nearest-first, then the ring of 16") {
+	const std::vector<Cell> s = UnloadSpots(2);
+	KT1_CHECK(s.size() == 25u);
+	KT1_CHECK(s[0] == (Cell{0, 0}));
+	for (size_t i = 1; i <= 4; ++i) KT1_CHECK(std::abs(s[i].x) + std::abs(s[i].z) == 1);
+	for (size_t i = 5; i <= 8; ++i) KT1_CHECK(std::abs(s[i].x) == 1 && std::abs(s[i].z) == 1);
+	for (size_t i = 9; i < 25; ++i) KT1_CHECK(std::max(std::abs(s[i].x), std::abs(s[i].z)) == 2);
+	KT1_CHECK(UnloadSpots(0).size() == 1u);
 }

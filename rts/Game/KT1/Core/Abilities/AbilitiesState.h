@@ -209,6 +209,9 @@ std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates);   
 std::optional<Kind> StationKind(   // SPC-016: a station's drone kind, its own else the drone def's
 	const std::optional<Kind>& configured, const std::optional<Kind>& droneDef);
 float AssistScale(int32_t alive, int32_t want);   // SPC-016: the share of a station's rate its live drones work at
+// 11-034: a scanned unit a station drone repairs itself: under construction, damaged, or mid-upgrade (the repair
+// speeds the upgrade). PARITY:faf-re CUnitPodAssist (the assist target resolve)
+bool RepairedItself(bool underConstruction, bool damaged, bool upgrading);
 
 } // namespace KT1::Core::Abilities
 

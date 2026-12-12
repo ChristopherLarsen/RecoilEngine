@@ -222,3 +222,19 @@ KT1_CASE("ORDR-STATE", "guard state follows removals, and the re-issue guard is 
 	KT1_CHECK(!state.Reissuing(20, 5));
 	KT1_CHECK(state.Track(100) == DenseIndex::NONE);
 }
+
+KT1_CASE("ORD-RULES-FACTORY-ASSIST", "an idle guarding factory takes one slot of the guarded queue (11-052)") {
+	const std::array<int32_t, 3> q{7, 7, 9};
+	const std::array<uint8_t, 3> all{1, 1, 1};
+	AssistPick p = PickAssistSlot(q, all, false);
+	KT1_CHECK(p.index == 1 && p.remove);                 // never the front, which is being built
+	p = PickAssistSlot(q, all, true);
+	KT1_CHECK(p.index == 1 && !p.remove);                // under repeat the slot stays
+	const std::array<uint8_t, 3> onlyLast{1, 0, 1};
+	KT1_CHECK(PickAssistSlot(q, onlyLast, false).index == 2);   // only what the helper can build
+	const std::array<int32_t, 1> one{7};
+	const std::array<uint8_t, 1> yes{1};
+	KT1_CHECK(PickAssistSlot(one, yes, false).index == -1);     // a lone slot is the guarded factory's own
+	KT1_CHECK(PickAssistSlot(one, yes, true).index == 0);       // unless it repeats
+	KT1_CHECK(PickAssistSlot(std::span<const int32_t>{}, std::span<const uint8_t>{}, true).index == -1);
+}

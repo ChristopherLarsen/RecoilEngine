@@ -21,6 +21,11 @@ bool Full(int32_t transport);
 // rules params cargo_refused_n and cargo_refused_f (allied); add: joins a note given within NOTE_JOIN steps. Not written
 // in check mode. GG.SpcCargo.notes (read only by the dev cases ord_ferry and dev_ferry_test) is the Lua side's alone.
 void NoteRefused(int32_t transport, int32_t n, bool add, int32_t frame);
+// port 11-118 smart load: the riders spread over the transports by Core SpreadLoad, distances to the transports' mean
+// position; one {transport, rider} per rider placed, in loading order. Empty before Init (the room data is not read).
+struct Lift { int32_t transport = 0, rider = 0; };
+bool Ready();                              // Init has read the room data
+std::vector<Lift> Spread(std::span<const int32_t> transports, std::span<const int32_t> riders);
 
 } // namespace KT1::Cargo
 

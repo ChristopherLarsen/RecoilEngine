@@ -4,6 +4,7 @@
 #include "WeaponDefHandler.h"
 #include "WeaponMemPool.h"
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
 #include "Game/TraceRay.h"
 #include "Game/Players/Player.h"
 #include "Lua/LuaConfig.h"
@@ -116,7 +117,11 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(fastAutoRetargeting),
 	CR_MEMBER(fastQueryPointUpdate),
 	CR_MEMBER(accurateLeading),
-	CR_MEMBER(burstControlWhenOutOfArc)
+	CR_MEMBER(burstControlWhenOutOfArc),
+	CR_MEMBER(kt1SprayStill),
+	CR_MEMBER(kt1SprayMoving),
+	CR_MEMBER(kt1WasMoving),
+	CR_MEMBER(kt1SalvoStopsOnLoss)
 ))
 
 
@@ -199,7 +204,11 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	fastAutoRetargeting(false),
 	fastQueryPointUpdate(false),
 	accurateLeading(0),
-	burstControlWhenOutOfArc(0)
+	burstControlWhenOutOfArc(0),
+	kt1SprayStill(0.0f),
+	kt1SprayMoving(-1.0f),
+	kt1WasMoving(false),
+	kt1SalvoStopsOnLoss(false)
 {
 	assert(weaponMemPool.alloced(this));
 }
@@ -512,6 +521,10 @@ void CWeapon::UpdateFire()
 
 	salvoLeft = salvoSize;
 	nextSalvo = gs->frameNum + salvoWindup;
+	// KT1 hook: port 06-108 the spread widens when the unit starts moving and narrows when it stops
+	if (const float s = KT1::Core::Projectiles::MoveSpreadStep(kt1WasMoving, owner->IsMoving(), kt1SprayStill, kt1SprayMoving); s >= 0.0f)
+		sprayAngle = s;
+
 	salvoError = gsRNG.NextVector() * (owner->IsMoving()? weaponDef->movingAccuracy: accuracyError);
 
 	owner->lastMuzzleFlameSize = muzzleFlareSize;
@@ -554,6 +567,14 @@ void CWeapon::UpdateSalvo()
 
 	salvoLeft--;
 	nextSalvo = gs->frameNum + salvoDelay;
+
+	// KT1 hook: port 06-111 a marked launcher drops the rest of its salvo once its target is lost
+	if (KT1::Core::Projectiles::SalvoStops(kt1SalvoStopsOnLoss, HaveTarget())) {
+		salvoLeft = 0;
+		owner->script->EndBurst(weaponNum);
+		owner->commandAI->WeaponFired(this, currentTarget == owner->curTarget, false);
+		return;
+	}
 
 	if (burstControlWhenOutOfArc) {
 		bool haveTarget = HaveTarget();

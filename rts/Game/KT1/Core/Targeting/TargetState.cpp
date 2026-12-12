@@ -180,7 +180,19 @@ bool HasClass(const UnitTargets& u, const std::string& c, bool ownClasses) {
 }
 
 // Lua Rank: the first priority group whose classes the target all has
+bool ClassAllowed(const WeaponTargets& w, const UnitTargets& u) {
+	for (const std::string& c : w.neverClasses) {
+		if (HasClass(u, c, true)) return false;
+	}
+	if (w.onlyClasses.empty()) return true;
+	for (const std::string& c : w.onlyClasses) {
+		if (HasClass(u, c, true)) return true;
+	}
+	return false;
+}
+
 int32_t ComputeRank(const WeaponTargets& w, const UnitTargets& u) {
+	if (!ClassAllowed(w, u)) return 0;
 	for (size_t i = 0; i < w.priorities.size(); ++i) {
 		bool all = true;
 		for (const std::string& c : w.priorities[i]) {

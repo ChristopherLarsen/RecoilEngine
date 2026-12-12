@@ -36,6 +36,7 @@ constexpr int MAX_WEAPONS = 16;
 struct Weapon {
 	LuaNumber arc = 0;   // radians either side of the hull's front (customParams.yaw_range, degrees, default 180)
 	LuaNumber tol = 0;   // radians (customParams.fire_tolerance, degrees, default 2)
+	LuaNumber centre = 0;   // port 06-085: radians from the hull's front to the arc's middle (customParams.yaw_center, degrees, default 0)
 };
 
 // per unit def, made once at Start; only defs that can move, cannot fly, turn, and have a weapon with an arc under 180
@@ -185,13 +186,15 @@ inline Out Update(UnitState& r, const DefSpec& s, const View& v, const Params& p
 	const LuaNumber b = Wrap(t.atan2(ex, ez) - have, t);
 	const LuaNumber d2 = ex * ex + ez * ez;
 	bool hasNeed = false, covered = false;
-	LuaNumber need = 0;
+	LuaNumber need = 0, needOff = b;
 	for (int32_t n = 0; n < s.weapons; ++n) {
 		const LuaNumber range = (n < v.weapons) ? v.range[n] : 0;
 		if (range * range >= d2) {
-			const LuaNumber over = Abs(b) - s.w[n].arc;
+			// port 06-077: the bearing from the arc's centre; a bow arc (centre 0) keeps the Lua's numbers exactly
+			const LuaNumber off = (s.w[n].centre == 0) ? b : Wrap(b - s.w[n].centre, t);
+			const LuaNumber over = Abs(off) - s.w[n].arc;
 			if (over <= (was ? p.done : s.w[n].tol)) { covered = true; break; }
-			if (!hasNeed || over < need) { need = over; hasNeed = true; }
+			if (!hasNeed || over < need) { need = over; needOff = off; hasNeed = true; }
 		}
 	}
 	if (travelling) {
@@ -206,7 +209,7 @@ inline Out Update(UnitState& r, const DefSpec& s, const View& v, const Params& p
 	} else if (covered || !hasNeed) {
 		return o;
 	}
-	const int32_t sign = b > 0 ? 1 : -1;
+	const int32_t sign = needOff > 0 ? 1 : -1;   // port 06-077: turn the way that brings the nearest arc onto the target
 	const LuaNumber turn = (s.step < need) ? s.step : need;   // Lua math.min(s.step, need)
 	Face(have + static_cast<LuaNumber>(sign) * turn, sign, p, t, o);
 	r.turning = true;

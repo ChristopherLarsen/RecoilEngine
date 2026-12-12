@@ -449,3 +449,11 @@ KT1_CASE("SILO-FIRE-AT", "11-100 (PARITY:faf-re CUnitFireAtTask): too close back
 	BackOffPoint(0, 0, 0, 0, 10, x, z);
 	KT1_CHECK(std::fabs(x - 11.0f) < 1e-4f && z == 0.0f);
 }
+
+KT1_CASE("SILO-HOLDFIRE", "06-032: a launcher on hold fire keeps a ready launch; other steps and free fire go on") {
+	KT1_CHECK(HoldsLaunch(FireAt::Fire, true));
+	KT1_CHECK(!HoldsLaunch(FireAt::Fire, false));
+	KT1_CHECK(!HoldsLaunch(FireAt::Close, true));
+	KT1_CHECK(!HoldsLaunch(FireAt::Wait, true));
+	KT1_CHECK(!HoldsLaunch(FireAt::Fail, true));
+}

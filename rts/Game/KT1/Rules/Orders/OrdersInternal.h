@@ -37,6 +37,8 @@ struct SimContext;
 namespace OrderRules {
 // the repeated queue trims of transferred factories, for Spring.KT1.Orders.Step (nothing while the system is off)
 void RepeatTrimsStep(const SimContext& context);
+// 11-052: idle factories guarding a factory take a slot of its queue (PARITY:faf-re CUnitGuardTask)
+void FactoryAssistStep(const SimContext& context);
 } // namespace OrderRules
 
 namespace Orders {
@@ -133,7 +135,7 @@ void EndFerry(int transport);                          // removes the marker wit
 void SetDive(int unit, bool submerged);                // the move type and the button
 void SetAutoSurface(int unit, bool on);                // UI-T14: the flag and the button (not saved across a load)
 bool AutoSurface(int unit);
-void StepAutoSurface();                                // a flagged submarine with an empty queue surfaces
+void StepAutoSurface();                                // port 13-006: a flagged submerged sub attacking what it cannot hit surfaces
 void SetStayInWater(int unit, bool stayInWater);       // the move type and the button (03-120)
 void NoteLivingReclaim(int builder, int target);       // a reclaim step on a unit that may not take it
 // the transport gates (the answer of AllowUnitTransportLoad and Unload)

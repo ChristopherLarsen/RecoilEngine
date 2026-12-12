@@ -8,6 +8,7 @@
 
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
+#include "Game/KT1/Core/UnitAnim/AraCommander.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptSim.h"
@@ -16,6 +17,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Weapons/Weapon.h"
 
@@ -59,18 +61,18 @@ bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind ==
 // R3, R4: the turret stops at the edge of its arc; a bearing beyond it by more than the tolerance is out of reach
 bool CKT1UnitScript::Reach(const WeaponDef& w, float heading, float pitch, float& yaw, float& pit) const {
 	const float reachYaw = std::min(w.yawRange + w.yaw2Range, float(math::PI));   // port 06-113: both joints together
-	yaw = std::max(-reachYaw, std::min(reachYaw, heading));
+	yaw = US::ArcYaw(heading, w.yawCentre, reachYaw);   // port 06-001: the arc sits on its centre, not always the bow
 	pit = std::max(w.pitchCentre - w.pitchRange, std::min(w.pitchCentre + w.pitchRange, pitch));   // CMB-026 R1, R4
 	if (w.elevation) pit = std::max(w.elevMin, std::min(w.elevMax, pitch));
-	return !(math::fabs(heading - yaw) > w.tolerance || math::fabs(pitch - pit) > std::max(w.tolerance, PITCH_TOLERANCE));
+	return !(math::fabs(US::WrapAngle(heading - yaw)) > w.tolerance || math::fabs(pitch - pit) > std::max(w.tolerance, PITCH_TOLERANCE));
 }
 
 // port 06-113: the upper joint takes the bearing as far as its arc allows, the gun's yaw the rest
 void CKT1UnitScript::TurnYaw(const WeaponDef& w, float yaw) {
 	if (w.yaw2 >= 0) {
-		const float upper = std::max(-w.yaw2Range, std::min(w.yaw2Range, yaw));
+		const float upper = US::UpperYaw(yaw, w.yawCentre, w.yaw2Range);   // port 06-001: the centre is the upper joint's
 		Turn(w.yaw2, 1, w.yaw2Rate, upper);
-		yaw -= upper;
+		yaw = US::WrapAngle(yaw - upper);
 	}
 	if (w.yaw >= 0) Turn(w.yaw, 1, w.yawRate, yaw);
 }
@@ -148,6 +150,14 @@ void CKT1UnitScript::PollAims(int f) {
 // ORD-002 R4: hold fire, also against an explicit attack order (the combat fixtures' turrets excepted)
 bool CKT1UnitScript::HoldsFire() const { return !definition->holdExempt && unit->fireState == FIRESTATE_HOLDFIRE; }
 
+// 13-096, REQ CMD-006 v4 R8: a command unit on the plain script holds its gun while it builds, or stands on a work order
+bool CKT1UnitScript::CommandWorking() const {
+	const Command* c = KT1::UnitScripts::FirstCommand(unit);
+	const int id = c != nullptr ? c->GetID() : CMD_STOP;
+	const bool work = id < 0 || id == CMD_REPAIR || id == CMD_RECLAIM || id == CMD_CAPTURE || id == CMD_RESURRECT;
+	return KT1::Core::UnitAnim::AraCommander::Working(state->building, unit->speed.SqLength() > 0.0001f, work);
+}
+
 bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return false;
@@ -160,6 +170,8 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 		if (US::BlockAim(w->shot, s, id, f, GAME_SPEED, world, blocked)) return blocked;
 	}
 	if (HoldsFire()) return true;
+	if (weapon == 0 && definition->commandUnit && CommandWorking()) return true;   // 13-096 (REQ CMD-006 v4 R8)
+	if (US::MoveBlocks(w->shot.unpack, unit->speed.Length())) return true;   // 06-019: no fire on the move
 	if (w->rangeMin > 0 && target != nullptr) {   // CMB-003 R4: inside the minimum range
 		const float dx = target->pos.x - unit->pos.x, dz = target->pos.z - unit->pos.z;
 		if (dx * dx + dz * dz < w->rangeMin * w->rangeMin) return true;

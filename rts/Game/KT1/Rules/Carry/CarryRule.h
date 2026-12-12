@@ -130,6 +130,7 @@ private:
 	void Penalise(int32_t a);
 	void Restore(int32_t a);
 	void LowDock(int32_t a);
+	bool MayBreakOff(const CUnit& u) const;   // 11-079: its front lets it break off to a pad
 	void DamagedDock();
 	void FuelStep();
 	void FuelEvents();

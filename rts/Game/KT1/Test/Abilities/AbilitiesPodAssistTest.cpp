@@ -8,6 +8,7 @@ namespace {
 using namespace KT1::Core::Abilities;
 
 constexpr int32_t POD_REPAIR = 40, POD_RECLAIM = 90;   // DESIGN: the engine's CMD_REPAIR and CMD_RECLAIM
+constexpr int32_t REPAIR_CMD = 40, RECLAIM_CMD = 90;   // DESIGN: the engine's CMD_REPAIR and CMD_RECLAIM
 
 PodCandidate At(bool eligible, float distSq, int32_t cmd, int32_t target) {
 	return PodCandidate{eligible, distSq, Work{cmd, static_cast<float>(target)}};
@@ -42,4 +43,11 @@ KT1_CASE("POD-MOVE", "moving, enemy and the drone itself are no candidates, even
 	KT1_CHECK(!NearestPodWork(scan));
 	const std::vector<PodCandidate> none;
 	KT1_CHECK(!NearestPodWork(none));
+}
+
+KT1_CASE("POD-UPGRADE", "a finished healthy unit mid-upgrade is repaired itself, as a damaged or unfinished one is; an idle one is not (11-034)") {
+	KT1_CHECK(RepairedItself(false, false, true));
+	KT1_CHECK(RepairedItself(true, false, false));
+	KT1_CHECK(RepairedItself(false, true, false));
+	KT1_CHECK(!RepairedItself(false, false, false));
 }

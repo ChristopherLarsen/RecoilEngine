@@ -5,6 +5,8 @@
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <cmath>
+
 using namespace KT1::Core::UnitScript;
 
 namespace {
@@ -110,4 +112,30 @@ KT1_CASE("UNITSCRIPT-06", "the crawler belt advances by the way gone and wraps a
 		const float off = CrawlerPhase(travel - CrawlerPhase(i * STEP));
 		KT1_CHECK(off < 1e-3f && off > -1e-3f);
 	}
+}
+
+KT1_CASE("UNITSCRIPT-07", "port 06-001: a heading arc sits on its centre; rear and side turrets cover their own sector") {
+	const auto near = [](float a, float b) { return std::fabs(a - b) < 1e-5f; };
+	constexpr float PI = 3.14159265358979f, Q = PI / 2;
+	// a bow arc of 90 each side: the old behaviour
+	KT1_CHECK(near(ArcYaw(0.5f, 0, Q), 0.5f) && near(ArcYaw(2.0f, 0, Q), Q) && near(ArcYaw(-2.0f, 0, Q), -Q));
+	// a rear turret (centre 180, 60 each side): a target astern on either side is inside, one ahead holds at the near edge
+	const float H = PI / 3;
+	KT1_CHECK(near(ArcYaw(PI - 0.2f, PI, H), PI - 0.2f) && near(ArcYaw(-PI + 0.2f, PI, H), -PI + 0.2f));
+	KT1_CHECK(near(ArcYaw(0.3f, PI, H), PI - H) && near(ArcYaw(-0.3f, PI, H), -(PI - H)));
+	// a starboard turret (centre -90): a target to port holds at its nearer edge
+	KT1_CHECK(near(ArcYaw(-Q, -Q, 0.5f), -Q) && near(ArcYaw(Q - 0.1f, -Q, 0.5f), -Q + 0.5f) && near(ArcYaw(Q + 0.1f, -Q, 0.5f), -Q - 0.5f));
+	// all round: any centre turns straight to the bearing
+	KT1_CHECK(near(ArcYaw(3.0f, 1.0f, PI), 3.0f) && near(ArcYaw(-3.0f, 0, PI), -3.0f));
+	KT1_CHECK(near(WrapAngle(3 * PI), PI) || near(WrapAngle(3 * PI), -PI));
+	// two joints: the upper joint takes the arc around the centre, the gun the rest
+	const float up = UpperYaw(PI - 0.6f, PI, 0.4f);
+	KT1_CHECK(near(up, PI - 0.4f) && near(WrapAngle((PI - 0.6f) - up), -0.2f));
+	KT1_CHECK(near(UpperYaw(0.3f, 0, 0.4f), 0.3f));
+}
+
+KT1_CASE("UNITSCRIPT-08", "port 06-019: a weapon that must unpack does not fire while its unit moves") {
+	KT1_CHECK(MoveBlocks(true, 1.5f));
+	KT1_CHECK(!MoveBlocks(true, 0));
+	KT1_CHECK(!MoveBlocks(false, 1.5f));
 }

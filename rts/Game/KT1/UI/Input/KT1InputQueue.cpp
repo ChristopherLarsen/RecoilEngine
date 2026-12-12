@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/Input/Split.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
+#include "Map/Ground.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -75,6 +76,7 @@ protected:
 			{"api", "hudQueueEdit.CopyOrders", "copy"},
 			{"api", "hudQueueEdit.DistributeOrders", "distribute"},
 			{"api", "hudQueueEdit.AreaAttack", "area"},
+			{"api", "hudQueueEdit.LoadTransports", "load"},
 			{"api", "hudQueueEdit.WaypointAt", "at", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Hovering", "hovering", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Dragging", "dragging"},
@@ -212,11 +214,11 @@ private:
 		Input::Give(L, hurt, DOCK, {}, U::Keys().shift ? Input::SHIFT : 0);
 		Echo("[HUD] Docking " + std::to_string(hurt.size()) + " damaged aircraft");
 	}
-	// port 17-111: the selected units board the selected empty transports
+	// port 17-111, 11-118 smart load: the selected units board the selected (else nearby idle) empty transports, spread by room
 	void LoadTransports() const {
 		const bool shift = U::Keys().shift;
 		std::set<int> loading;
-		for (const auto& l: HudUnits::Lifts(L, M::Selection())) {
+		for (const auto& l: HudUnits::SmartLifts(L, M::Selection())) {
 			const bool first = loading.insert(l.transport).second;
 			Input::Give(L, {l.transport}, CMD_LOAD_UNITS, {static_cast<float>(l.rider)}, shift || !first ? Input::SHIFT : 0);
 			if (!shift) Input::Give(L, {l.rider}, Input::STOP, {});
@@ -453,7 +455,8 @@ private:
 		}
 	}
 
-	// UIA-026: the enemies in sight in the circle, nearest the centre first; none: the centre as a ground attack
+	// UIA-026: the enemies in sight in the circle, nearest the centre first; none: the centre as a ground attack, then
+	// (11-001, parity) one more ground attack per unit spread over the circle, each given to every unit
 	int Attack(const std::vector<int>& units, const I::Point& c, std::optional<float> radius, bool append) const {
 		std::vector<std::pair<float, int>> targets;
 		if (radius) for (const int u: Input::EnemiesNear(L, c.x, c.z, *radius)) {
@@ -462,7 +465,11 @@ private:
 		}
 		std::sort(targets.begin(), targets.end());
 		const unsigned char shift = append ? Input::SHIFT : 0;
-		if (targets.empty()) Input::Give(L, units, Input::ATTACK, {c.x, c.y, c.z}, shift);
+		if (targets.empty()) {
+			Input::Give(L, units, Input::ATTACK, {c.x, c.y, c.z}, shift);
+			if (radius) for (const auto& p: I::AreaSpread(c, *radius, static_cast<int>(units.size())))
+				Input::Give(L, units, Input::ATTACK, {p.x, CGround::GetHeightReal(p.x, p.z, false), p.z}, Input::SHIFT);
+		}
 		for (size_t i = 0; i < targets.size(); ++i) Input::Give(L, units, Input::ATTACK, {static_cast<float>(targets[i].second)}, i > 0 ? Input::SHIFT : shift);
 		return static_cast<int>(targets.size());
 	}

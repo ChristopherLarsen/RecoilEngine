@@ -90,6 +90,8 @@ TG::WeaponTargets ReadWeapon(const WeaponDef* wd, const TG::TargetingConfig& cfg
 	const std::string pri = Text(cp, "priorities", "any");
 	const char sep = (Text(cp, "priorities", "").find('|') != std::string::npos) ? '|' : ',';
 	for (const std::string& group : Split(pri, sep)) w.priorities.push_back(Split(group, '+'));
+	w.onlyClasses = Split(Text(cp, "target_only", ""), ',');     // port 06-053
+	w.neverClasses = Split(Text(cp, "target_never", ""), ',');
 	w.scanInterval = Num(cp, "scan_interval", 0);
 	w.track = Num(cp, "tracking_factor", cfg.tracking_factor_default);
 	w.retarget = Is1(cp, "recheck_target");

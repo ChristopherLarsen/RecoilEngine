@@ -81,6 +81,9 @@ struct OrderIssue {
 enum class FireState : uint8_t { Hold, Free, Ground, Count };
 const char* FireStateName(FireState state);
 bool ParseFireState(std::string_view name, FireState& state);   // false: not a state name
+// port 06-033: whether an idle unit may take up an attack on its own (and so chase): not on hold fire,
+// and not on hold ground, where its weapons still fire at what comes in reach but it stays put
+inline bool IdleEngages(FireState state) { return state == FireState::Free; }
 
 // the trace column front_class: what is at the front of a unit's queue at its turn
 enum class FrontClass : uint8_t { None, Plain, OwnFightOrPatrol, Guard, Assist, EngineWork };

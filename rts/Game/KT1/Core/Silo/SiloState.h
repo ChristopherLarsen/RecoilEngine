@@ -153,6 +153,9 @@ float Dist(float ax, float az, float bx, float bz);
 // is set building and the order waits (gives up when the silo holds no rounds at all); otherwise it fires.
 enum class FireAt : int32_t { Fire, BackOff, Close, Wait, Fail };
 FireAt FireAtStep(float d, float rmin, float rmax, bool mobile, bool loaded, bool canBuild);
+// port 06-032 hold fire (PARITY:faf-re EFireState, changelog 3680 fire states on launchers): a launcher on hold fire
+// keeps a launch order that is ready to fire, so several strikes can be held and released together
+inline bool HoldsLaunch(FireAt step, bool holdFire) { return holdFire && step == FireAt::Fire; }
 // where a backing-off launcher heads: from the target away through the launcher, to 1.1 x rmin (PARITY:faf-re CUnitFireAtTask)
 void BackOffPoint(float ux, float uz, float tx, float tz, float rmin, float& x, float& z);
 constexpr float BACK_OFF_SHARE = 1.1f;   // PARITY:faf-re CUnitFireAtTask (110% of the minimum range)

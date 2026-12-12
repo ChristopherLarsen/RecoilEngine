@@ -21,6 +21,7 @@
 #include "Game/KT1/Host/SyncState.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Map/Ground.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -271,7 +272,49 @@ void HashState(Table& table, Core::SimHost::StateHash& h) {
 	}
 }
 
+constexpr int ASSIST_EVERY_FRAMES = 30;   // PLACEHOLDER (11-052: how often an idle guarding factory looks for a slot)
+
+// the guarded factory of a factory's guard order for its new units, when that factory is allied
+const CUnit* GuardedFactory(const CUnit& u, const CFactoryCAI& cai) {
+	for (const Command& c : cai.newUnitCommands) {
+		if (c.GetID() != CMD_GUARD || c.GetNumParams() < 1) continue;
+		const CUnit* g = unitHandler.GetUnit(static_cast<int>(c.GetParam(0)));
+		if (g == nullptr || g == &u || dynamic_cast<const CFactory*>(g) == nullptr) return nullptr;
+		if (!teamHandler.AlliedTeams(u.team, g->team)) return nullptr;
+		return g;
+	}
+	return nullptr;
+}
+
+void FactoryAssist() {
+	std::vector<int32_t> defs;
+	std::vector<uint8_t> buildable;
+	for (CUnit* u : unitHandler.GetActiveUnits()) {
+		const CFactory* f = dynamic_cast<const CFactory*>(u);
+		CFactoryCAI* cai = dynamic_cast<CFactoryCAI*>(u->commandAI);
+		if (f == nullptr || cai == nullptr || f->curBuild != nullptr || !cai->commandQue.empty()) continue;
+		const CUnit* g = GuardedFactory(*u, *cai);
+		if (g == nullptr) continue;
+		defs.clear();
+		buildable.clear();
+		for (const Command& c : g->commandAI->commandQue) {
+			if (c.GetID() >= 0) continue;
+			defs.push_back(-c.GetID());
+			buildable.push_back(cai->buildOptions.find(-c.GetID()) != cai->buildOptions.end() ? 1 : 0);
+		}
+		const Core::OrderRules::AssistPick pick = Core::OrderRules::PickAssistSlot(defs, buildable, g->commandAI->repeatOrders);
+		if (pick.index < 0) continue;
+		const int def = defs[pick.index];
+		u->commandAI->GiveCommand(Command(-def));
+		if (pick.remove) g->commandAI->GiveCommand(Command(-def, RIGHT_MOUSE_KEY));   // the engine drops the last of that def
+	}
+}
+
 } // namespace
+
+void FactoryAssistStep(const SimContext& c) {
+	if (trimmed != nullptr && c.frame % ASSIST_EVERY_FRAMES == 0) FactoryAssist();
+}
 
 void RepeatTrimsStep(const SimContext& c) {
 	if (trimmed != nullptr) RepeatTrims(*trimmed, c);
@@ -291,7 +334,7 @@ void RegisterFrameWork(Table& table) {
 	Phases::Add(NAME, Phase::AfterUnits, Orders::PHASE_IDLE_WATER, EVENTS,
 		[&table](const SimContext& c) { TakeEvents(table, c); });
 	Phases::Add(NAME, Phase::FrameStart, Orders::PHASE_TRANSFER, 0,
-		[&table](const SimContext& c) { if (!Orders::Internal::StepTaken()) RepeatTrims(table, c); });
+		[&table](const SimContext& c) { if (!Orders::Internal::StepTaken()) { RepeatTrims(table, c); FactoryAssistStep(c); } });
 	SyncState::Add(NAME, "guards", [&table](Core::SimHost::StateHash& h) { HashState(table, h); });
 }
 

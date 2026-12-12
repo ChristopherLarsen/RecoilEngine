@@ -143,6 +143,7 @@ protected:
 	bool SkipParalyzeTarget(const CUnit* target) const;
 
 	void GiveAllowedCommand(const Command& c, bool fromSynced = true);
+	bool KT1PatrolInsert(const Command& c); // KT1 hook: 11-024
 	void GiveWaitCommand(const Command& c);
 	/**
 	 * @brief Returns the command that keeps the unit close to the path

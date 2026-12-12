@@ -426,3 +426,17 @@ KT1_CASE("ICOSET-HIT", "the topmost box under the point wins; a double click nee
 	KT1_CHECK(!IsDoubleClick(0.1f, 7.0f, 0.0f, true, 0.2f, 6.0f));
 	KT1_CHECK(!IsDoubleClick(0.1f, 0.0f, 0.0f, false, 0.2f, 6.0f));
 }
+
+KT1_CASE("ICON-IDENTIFIED-BLIP", "12-037: an identified mobile unit tracked on radar keeps its icon; lost from radar it shows none") {
+	World w;
+	const IconClass* tank = &w.classes[0];
+	IconParams past;
+	past.force = true;
+	IconUnitFacts known = w.Enemy(7, false, true);   // not in sight, in radar
+	KT1_CHECK(KindOf(tank, known, past) == IconKind::Contact);   // never identified: a grey blip
+	known.seenBefore = true;
+	KT1_CHECK(KindOf(tank, known, past) == IconKind::Full);      // identified before: its own icon
+	IconUnitFacts lost = w.Enemy(8, false, false);
+	lost.seenBefore = true;
+	KT1_CHECK(KindOf(tank, lost, past) == IconKind::None);       // not on radar: nothing (a structure alone keeps a ghost)
+}

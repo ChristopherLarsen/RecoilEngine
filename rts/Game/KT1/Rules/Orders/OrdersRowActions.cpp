@@ -18,6 +18,7 @@
 #include "Game/KT1/Core/Orders/OrdersSave.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Orders/QueueRules.h"
+#include "Game/KT1/Core/SubDive/AutoSurface.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Lua/LuaRulesParams.h"
@@ -26,6 +27,8 @@
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Weapons/Weapon.h"
+#include "Sim/Weapons/WeaponTarget.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Sim/Units/Unit.h"
@@ -254,8 +257,21 @@ void StepAutoSurface() {
 		const CUnit* u = unitHandler.GetUnit(*it);
 		if (u == nullptr || u->isDead) { it = units.erase(it); continue; }
 		const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
-		if (mt != nullptr && mt->IsSubmergedOrdered() && u->commandAI != nullptr && u->commandAI->commandQue.empty())
-			SetDive(*it, false);
+		// port 13-006: surface to attack a unit no weapon can engage from below (not when idle, as the original)
+		Core::SubDive::SurfaceAsk ask;
+		ask.modeOn = true;
+		ask.submerged = mt != nullptr && mt->IsSubmergedOrdered();
+		const CUnit* target = nullptr;
+		if (u->commandAI != nullptr && !u->commandAI->commandQue.empty()) {
+			const Command& c = u->commandAI->commandQue.front();
+			if (c.GetID() == CMD_ATTACK && c.GetNumParams() == 1) target = unitHandler.GetUnit(static_cast<int>(c.GetParam(0)));
+		}
+		ask.attacking = target != nullptr && !target->isDead;
+		if (ask.submerged && ask.attacking) {
+			const SWeaponTarget trg(target, true);
+			for (const CWeapon* w : u->weapons) if (w->TestTarget(target->pos, trg)) { ask.weaponCanHit = true; break; }
+		}
+		if (Core::SubDive::SurfacesToAttack(ask)) SetDive(*it, false);
 		++it;
 	}
 }

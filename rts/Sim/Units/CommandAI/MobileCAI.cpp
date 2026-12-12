@@ -595,6 +595,7 @@ void CMobileCAI::ExecutePatrol(Command& c)
 	Command temp(CMD_FIGHT, c.GetOpts() | INTERNAL_ORDER, c.GetPos(0));
 
 	commandQue.push_back(c);
+	commandQue.back().SetTag(c.GetTag()); // KT1 hook: 11-024 a rotated patrol point keeps its tag (its age)
 	commandQue.pop_front();
 	commandQue.push_front(temp);
 
@@ -1464,6 +1465,10 @@ bool CMobileCAI::GenerateAttackCmd()
 		return false;
 
 	if (owner->fireState == FIRESTATE_HOLDFIRE)
+		return false;
+
+	// KT1 hook: port 06-033 hold ground: no idle attack order, so no chase (its weapons still fire in reach)
+	if (!KT1::Core::Orders::IdleEngages(KT1::Orders::FireStateOf(KT1::Doors::Now(), owner->id)))
 		return false;
 
 	// MOV-PAR M-9: an aircraft landed after going idle (M-1) does not take off to engage

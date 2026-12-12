@@ -19,6 +19,7 @@
 #include "StarburstLauncher.h"
 #include "TorpedoLauncher.h"
 
+#include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-021
 #include "Game/TraceRay.h" // Collision::*
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -28,6 +29,9 @@
 #include "System/Log/ILog.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "System/SpringMath.h"
+
+#include <cstdlib>
 
 static std::vector<uint8_t> udWeaponCounts;
 
@@ -166,6 +170,21 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 
 	weapon->accuracyError = weaponDef->accuracy;
 	weapon->sprayAngle = weaponDef->sprayAngle;
+	// KT1 hook: port 06-021 firing randomness: customParams.spread (degrees) becomes the spray
+	{
+		const auto& cp = weaponDef->customParams;
+		const auto num = [&cp](const char* k) { const auto it = cp.find(k); return (it == cp.end()) ? 0.0f : (float)std::atof(it->second.c_str()); };
+		const auto arc = cp.find("arc");
+		const float deg = num("spread");
+		if (KT1::Core::Projectiles::SpreadIsAngular(deg, arc != cp.end() && arc->second == "high", num("fixed_spread_radius"), weapon->sprayAngle))
+			weapon->sprayAngle = KT1::Core::Projectiles::SprayFromSpread(math::sin(deg * math::DEG_TO_RAD));
+		// KT1 hook: port 06-108 customParams.spread_moving (degrees) is the spread while the unit moves
+		weapon->kt1SprayStill = weapon->sprayAngle;
+		if (cp.find("spread_moving") != cp.end())
+			weapon->kt1SprayMoving = KT1::Core::Projectiles::SprayFromSpread(math::sin(num("spread_moving") * math::DEG_TO_RAD));
+		// KT1 hook: port 06-111 salvo stops when the target is lost
+		weapon->kt1SalvoStopsOnLoss = (num("salvo_stops_on_target_loss") != 0.0f);
+	}
 
 	weapon->salvoSize = weaponDef->salvosize;
 	weapon->salvoDelay = int(weaponDef->salvodelay * GAME_SPEED);

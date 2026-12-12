@@ -164,6 +164,10 @@ void Commander::ShotFrame(int32_t f) {
 		const int32_t team = c->second.team;
 		const CCommandQueue& q = Doors::Queue(*u);
 		const bool armed = !q.empty() && q.front().GetID() == CMD_MANUALFIRE;
+		{   // 13-044: the Special button greys while the shot is paused (display only: orders are not refused)
+			const auto lastIt = state.lastShot.find(id);
+			Doors::EditDescDisabled(*u, CMD_MANUALFIRE, CO::ShotPaused(v, f, lastIt != state.lastShot.end() ? lastIt->second : CO::NONE, Energy(team)));
+		}
 		if (armed && Energy(team) < v.minStored) {   // R2: became impossible
 			Doors::Order(*u, CMD_REMOVE, {static_cast<float>(CMD_MANUALFIRE)}, ALT_KEY);
 			continue;
