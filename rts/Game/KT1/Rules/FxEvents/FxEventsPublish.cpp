@@ -212,13 +212,14 @@ void Publisher::Shots(int step, const CoreFx::WorldQuery& world) {
 		s.pos = ToVec(p->pos);
 		s.vel = ToVec(p->speed);
 		s.preFramePos = ToVec(p->preFrameTra.t);
+		const WeaponDef* wd = nullptr;
 		if (p->weapon) {
 			s.preFrameVelocity = s.vel;
 			if (static_cast<size_t>(p->id) < shotVelocities.size()) {
 				const ShotVelocity& before = shotVelocities[p->id];
 				if (before.step == step) s.preFrameVelocity = before.velocity;
 			}
-			const WeaponDef* wd = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
+			wd = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
 			s.weaponDef = (wd != nullptr) ? wd->id : -1;
 		}
 		const int owner = static_cast<int>(p->GetOwnerID());
@@ -228,6 +229,10 @@ void Publisher::Shots(int step, const CoreFx::WorldQuery& world) {
 			if (const CUnit* u = unitHandler.GetUnit(owner)) s.ownerAllyTeam = u->allyteam;
 		}
 		s.seen = world.seen(world.ctx, s.pos);
+		if (wd != nullptr && wd->IsHitScanWeapon()) {
+			const CoreFx::Vec3 farEnd{s.pos.x + s.vel.x, s.pos.y + s.vel.y, s.pos.z + s.vel.z};
+			s.seenEnd = world.seen(world.ctx, farEnd);
+		}
 		s.piece = p->piece;
 		shots.Put(p->id, SerialOf(shotSerial, p->id), s);
 	}

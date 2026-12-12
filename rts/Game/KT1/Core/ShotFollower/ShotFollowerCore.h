@@ -104,6 +104,7 @@ float BodyFade(const ShotFollowerConfig& c, float d2);    // 1, to 0 over the fa
 float DepthAlpha(const ShotFollowerConfig& c, float y);   // a body under water (y < 0, elmos below the surface)
 
 bool Visible(bool enemy, bool inLos, bool fullView);      // an enemy shot only in the viewer's sight; all for a full-view spectator
+bool BeamVisible(bool enemy, bool startSeen, bool endSeen, bool fullView);   // 07-006: a beam draws if either end is in sight
 bool Collapsed(bool overview, bool ownerIcon);            // drawn by the engine alone: the full-map view, or its unit is an icon
 
 struct RibbonTraits {                  // the recipe facts eligibility needs
