@@ -1,9 +1,12 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 
+#include <cstring>
+
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Factory.h"
 #include "SupComFactoryPad.h" // supcom
+#include "Game/KT1/Core/Builders/SubmergedBuild.h"
 #include "Game/GameHelper.h"
 #include "Game/WaitCommandsAI.h"
 #include "Map/Ground.h"
@@ -13,6 +16,7 @@
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
@@ -52,6 +56,20 @@ CR_REG_METADATA(CFactory, (
 	CR_MEMBER(finishedBuildCommand),
 	CR_MEMBER(nanoPieceCache)
 ))
+
+namespace {
+
+// 03-085: a settled submerged submarine cannot build. Settled is the engine layer test ("sub" with the
+// dive finished), never raw depth: a surfaced unit below y=0 in the shallows still builds.
+bool SubmergedBuildBlockedFor(const CUnit* unit)
+{
+	const auto* scmt = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
+	const bool submarine = (scmt != nullptr && scmt->IsSubmarine());
+	const bool settled = (submarine && std::strcmp(scmt->GetLayerName(), "sub") == 0 && !scmt->IsDiving());
+	return KT1::Core::Builders::SubmergedBuildBlocked(submarine, settled);
+}
+
+} // namespace
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -185,6 +203,10 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 	if (isDead)
 		return;
 
+	// 03-085: a settled submerged submarine factory cannot build (retried once it surfaces)
+	if (SubmergedBuildBlockedFor(this))
+		return;
+
 	const float3& buildPos = CalcBuildPos(script->QueryBuildInfo());
 
 	// wait until buildPos is no longer blocked (eg. by a previous buildee)
@@ -274,6 +296,12 @@ void CFactory::UpdateBuild(CUnit* buildee) {
 	const CCommandQueue& queue = commandAI->commandQue;
 
 	if (!queue.empty() && (queue.front().GetID() == CMD_WAIT)) {
+		buildee->AddBuildPower(this, 0.0f);
+		return;
+	}
+
+	// 03-085: settled submerged, the build pauses: no build power, but zero power keeps the buildee from decaying
+	if (SubmergedBuildBlockedFor(this)) {
 		buildee->AddBuildPower(this, 0.0f);
 		return;
 	}
