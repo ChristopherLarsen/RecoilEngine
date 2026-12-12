@@ -128,7 +128,7 @@ bool Get(Trace::ByteReader& b, Input& in) {
 	switch (in.op) {
 		case Op::Builder:
 		case Op::Rate: in.rate = b.Get<float>(); break;
-		case Op::Finished: EachDef(in.def, [&](float& x) { x = b.Get<float>(); }); break;
+		case Op::Finished: EachDef(in.def, [&](auto& x) { x = b.Get<std::remove_reference_t<decltype(x)>>(); }); break;
 		case Op::Destroyed: break;
 		case Op::Extra:
 		case Op::Upkeep: in.amount = GetPair(b); break;
