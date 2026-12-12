@@ -87,6 +87,10 @@ struct Fake: World {
 		f.energy = f.maxEnergy = w.energy;
 		log.push_back("finish " + std::to_string(w.unit));
 	}
+	void Remove(int id) override {
+		log.push_back("remove " + std::to_string(id));
+		features.erase(id);
+	}
 	void Shrink(int id, float m, float e, float mm, float me) override {
 		Feat& f = features[id];
 		f.metal = m;
@@ -133,11 +137,12 @@ struct Game {
 	Book book;
 	int rate;
 
-	explicit Game(int sps = 30, Values values = Fixture(), bool rateFix = true): rate(sps) {
+	explicit Game(int sps = 30, Values values = Fixture(), bool rateFix = true, int maxWrecks = 0): rate(sps) {
 		Settings s;
 		s.stepsPerSecond = sps;
 		s.rateFix = rateFix;
 		s.damageScale = 0.25f;     // our own test value
+		s.maxWrecks = maxWrecks;
 		s.poseHold = 2;
 		s.posePeriod = 1;
 		book.Reset(s, Defs(), true, -1);
@@ -569,4 +574,55 @@ KT1_CASE("WRECK-COST", "a def's cost is read at each death, as it is then, and o
 	g.Spawn(LAND + 5, 0.4f);
 	g.Kill(LAND + 5, T1, 3);
 	KT1_CHECK(g.world.costAsked.empty());
+}
+
+// port 02-041: the cap. T1 wrecks here are worth 80 metal, T2 wrecks 60 (SF-ECO-9 tier factors).
+KT1_CASE("WRECK-CAP-AGE", "over the cap, of equal worth, the wreck placed longest ago goes, not the lowest id") {
+	Game g(30, Fixture(), true, 2);
+	const int ids[3] = {5, 3, 4};            // feature ids in the order of placement: 5 is the oldest
+	for (int i = 0; i < 3; ++i) {
+		g.Spawn(LAND + i);
+		g.Kill(LAND + i, T1, i * 10);
+		g.world.nextFeature = ids[i];
+		g.Step(i * 10 + 6);
+	}
+	KT1_CHECK(!g.book.Ours(5) && g.book.Ours(3) && g.book.Ours(4));
+	KT1_CHECK(g.world.features.count(5) == 0 && g.world.features.count(3) == 1);
+}
+
+KT1_CASE("WRECK-CAP-SHRUNK", "the cap compares the metal a wreck was placed with, not what damage left of it") {
+	Game g(30, Fixture(), true, 2);
+	for (int i = 0; i < 2; ++i) {
+		g.Spawn(LAND + i);
+		g.Kill(LAND + i, T1, i * 10);
+		g.Step(i * 10 + 6);
+	}
+	g.book.FeatureDamaged(1, 150, false, g.world);          // the newer one shrinks
+	KT1_CHECK(g.world.features[1].metal < g.world.features[0].metal);
+	g.Spawn(LAND + 2);
+	g.Kill(LAND + 2, T1, 20);
+	g.Step(26);
+	KT1_CHECK(!g.book.Ours(0) && g.book.Ours(1) && g.book.Ours(2));   // equal worth: the oldest goes, not the shrunk one
+}
+
+KT1_CASE("WRECK-CAP-WORTH", "over the cap the wreck worth least goes, never the one just placed; at the cap none goes") {
+	Game g(30, Fixture(), true, 2);
+	const int defs[3] = {T1, T2, T1};
+	for (int i = 0; i < 2; ++i) {
+		g.Spawn(LAND + i);
+		g.Kill(LAND + i, defs[i], i * 10);
+		g.Step(i * 10 + 6);
+	}
+	KT1_CHECK(g.book.Ours(0) && g.book.Ours(1));            // two wrecks at a cap of two
+	g.Spawn(LAND + 2);
+	g.Kill(LAND + 2, defs[2], 20);
+	g.Step(26);
+	KT1_CHECK(g.book.Ours(0) && !g.book.Ours(1) && g.book.Ours(2));   // the T2 wreck is worth least
+	Game open;                                                          // no cap: all stay
+	for (int i = 0; i < 3; ++i) {
+		open.Spawn(LAND + i);
+		open.Kill(LAND + i, T1, i * 10);
+		open.Step(i * 10 + 6);
+	}
+	KT1_CHECK(open.book.Ours(0) && open.book.Ours(1) && open.book.Ours(2));
 }

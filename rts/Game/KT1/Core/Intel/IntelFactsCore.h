@@ -64,6 +64,7 @@ struct Row {
 	float fcx = 0, fcz = 0, ccx = 0, ccz = 0;
 	float vkey = 0, skey = 0, fk = -1, ck = -1, fb = 0, cb = 0;
 	bool sub = false, landed = false;
+	bool wet = false;   // DESIGN: any layer but land (water, sub, seabed), for the water-vision gate
 };
 
 // float helpers as the engine's Lua computes them
@@ -79,6 +80,10 @@ void Cells(const Geometry& g, float x, float z, Row& out);
 inline bool Landed(const Rules& r, float y, float groundY) {
 	return y - (groundY > 0.0f ? groundY : 0.0f) <= r.landedHeight * r.geo.MU;
 }
+
+// PARITY: Unit.lua DisableIntel WaterVision on layer Land, enabled on Seabed, Water and Sub (02-038): a unit on land has no water
+// vision; an aircraft keeps it as before.
+inline bool WaterVisionLive(bool seesSub, bool wet, bool air) { return seesSub && (wet || air); }
 
 // INT-005 v7 R3b and the facts slice: is unit u read this step. all0: every unit; fresh: new or given; same: its slot still
 // holds it; ff = step % FG.

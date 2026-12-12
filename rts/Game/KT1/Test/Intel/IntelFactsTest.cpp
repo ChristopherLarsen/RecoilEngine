@@ -158,3 +158,10 @@ KT1_CASE("INTF-SHOT-LAG", "the place detection uses is the position lagE steps a
 	KT1_CHECK_EQ(s.lcx, Snap(1.0f + 3.0f * 5, CELL));   // step 10 - 5
 	KT1_CHECK(s.hf.size() <= 7);                   // the old records are dropped
 }
+
+KT1_CASE("INTF-WATERVISION-LAYER", "02-038: water vision is live on water, seabed or sub, off on land; an aircraft keeps it") {
+	KT1_CHECK(!WaterVisionLive(true, false, false));   // observer on land
+	KT1_CHECK(WaterVisionLive(true, true, false));     // observer in water
+	KT1_CHECK(WaterVisionLive(true, false, true));     // aircraft
+	KT1_CHECK(!WaterVisionLive(false, true, false));   // the option off
+}

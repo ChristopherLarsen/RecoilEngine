@@ -163,6 +163,13 @@ KT1_RATE_CASE("TGT-LAYER", "CMB-018, CMB-019: layers and their refusal reasons")
 	KT1_CHECK(LayerCheck(torp, false, Layer::Sub, 0, 10) == Refusal::None);
 	KT1_CHECK(LayerCheck(ground, false, Layer::Water, 0, 10) == Refusal::None);
 	KT1_CHECK(LayerCheck(ground, false, Layer::Unknown, -30, 10) == Refusal::TargetBelowWater);   // the height rule
+	// 02-040: an above-water-only weapon takes a seabed structure with a point above the water, not a wholly submerged one
+	LayerReach top; top.surface = true; top.above = true;
+	KT1_CHECK(LayerCheck(top, false, Layer::Seabed, -5, 10) == Refusal::None);
+	KT1_CHECK(LayerCheck(top, false, Layer::Seabed, -30, 10) == Refusal::TargetBelowWater);
+	KT1_CHECK(LayerCheck(ground, false, Layer::Seabed, -5, 10) == Refusal::TargetBelowWater);   // a plain gun: seabed needs seafloor or under
+	LayerReach floorGun; floorGun.seafloor = true;
+	KT1_CHECK(LayerCheck(floorGun, false, Layer::Seabed, -30, 10) == Refusal::None);
 	LayerReach aa; aa.air = true; aa.noGround = true;
 	KT1_CHECK(LayerCheck(aa, false, Layer::Land, 0, 10) == Refusal::AirToAirOnly);
 	KT1_CHECK_EQ(std::string(RefusalName(Refusal::CannotTarget)), std::string("cannot_target"));

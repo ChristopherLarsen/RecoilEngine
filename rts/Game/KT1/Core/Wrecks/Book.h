@@ -113,6 +113,8 @@ private:
 	std::vector<uint8_t> ours, noWreck, noOverkill;
 	std::vector<MadeRecord> made;                   // by unit id
 	std::vector<Lying> posed;                       // by feature id, ascending
+	std::vector<int32_t> placedAt;                  // by feature id: the order it was placed in, 0 none (port 02-041 cap tie-break)
+	int32_t placeSerial = 0;                        // the last placement number given
 
 	// the pass under way
 	Stage stage = Stage::Done;

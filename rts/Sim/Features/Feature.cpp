@@ -406,6 +406,9 @@ void CFeature::DoDamage(
 		return;
 	if (IsInVoid())
 		return;
+	// 02-044: an indestructible feature (a fixed prop) takes no damage and no impulse; the kill below is gated the same way
+	if (!def->destructable)
+		return;
 
 	// features have no armor-type, so use default damage
 	float baseDamage = damages.GetDefault();

@@ -230,7 +230,7 @@ private:
 	struct Read { const CUnit* unit = nullptr; float x = 0, y = 0, z = 0, gh = 0; int fl = 0; };
 
 	// the sensor kinds of one source (F.SrcLua's loop for the four kinds), before vision
-	void SensorKinds(Src& s, int u, int d, int a, float x, float z, bool built, bool carried, bool landed, int fl,
+	void SensorKinds(Src& s, int u, int d, int a, float x, float z, bool built, bool carried, bool landed, int fl, bool wet,
 	                 float f, int stamp, bool shadow) {
 		const bool sShadow = shadow || cfg.sensors == SENS_SHADOW;
 		const bool on = (!Flag(cfg.onoff, d) || (fl & FL_ACTIVE) != 0) && !s.upOff;
@@ -243,7 +243,7 @@ private:
 			float r = c.r;
 			if (SENS_POWER[k]) r = r * s.scale;
 			if (k == WATER_VISION && air && landed) r = r * R.landedVision;
-			if (k == WATER_VISION) live = live && cfg.waterSeesSub;
+			if (k == WATER_VISION) live = live && C::WaterVisionLive(cfg.waterSeesSub, wet, air);   // PARITY: 02-038
 			c.hasDr = live && r > 0.0f; c.dr = c.hasDr ? r : 0.0f;
 			if (c.pc.a != NONE && (c.pc.a != a || !c.hasDr)) { if (sShadow) { c.pc = Placed{}; c.trail = false; } else FreeSens(c, k, u); }
 			if (!c.hasDr) continue;
@@ -369,6 +369,7 @@ private:
 		C::Cells(cfg.rules.geo, x, z, row);
 		row.py = y; row.def = unit->unitDef->id; row.own = unit->allyteam;
 		row.sub = Submerged(unit, y, layer);
+		row.wet = layer != LAYER_NONE || row.sub;   // seabed reads LAYER_NONE: the submerged flag stands for it
 		const bool air = Flag(cfg.air, row.def);
 		row.landed = air && C::Landed(cfg.rules, y, gh);
 		sr.hasRow = true;
@@ -387,7 +388,7 @@ private:
 		if (!un.built) un.built = (fl & FL_BUILDING) == 0;
 		const bool carried = (fl & FL_CARRIED) != 0;
 		if (cfg.sensors != SENS_LUA && s.anySens)
-			SensorKinds(s, u, row.def, row.own, row.px, row.pz, un.built, carried, row.landed, fl, f, stamp, shadow);
+			SensorKinds(s, u, row.def, row.own, row.px, row.pz, un.built, carried, row.landed, fl, row.wet, f, stamp, shadow);
 		if (!s.hasV) {                                                     // a sensor-only source: no vision part
 			if (cfg.sensors == SENS_ON) { un.nv = true; s.calm = false; }
 			return;

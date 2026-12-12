@@ -234,7 +234,11 @@ Refusal LayerCheck(const LayerReach& w, bool targetAir, Layer layer, float y, fl
 	if (w.noGround) return Refusal::AirToAirOnly;
 	if (layer == Layer::Unknown) layer = (y + height < 0) ? Layer::Sub : Layer::Land;   // the fallback height rule
 	switch (layer) {
-		case Layer::Seabed: return (!w.above && (w.seafloor || w.under)) ? Refusal::None : Refusal::TargetBelowWater;
+		case Layer::Seabed:
+			if (!w.above && (w.seafloor || w.under)) return Refusal::None;
+			// PARITY: UnitWeapon.cpp, an above-water-only weapon takes a seabed target with a point above the water
+			if (w.above && !w.below && w.surface && y + height > 0) return Refusal::None;
+			return Refusal::TargetBelowWater;
 		case Layer::Sub: return (!w.above && w.under) ? Refusal::None : Refusal::TargetBelowWater;
 		case Layer::Water: return w.surface ? Refusal::None : Refusal::NoSurfaceTarget;
 		default: break;

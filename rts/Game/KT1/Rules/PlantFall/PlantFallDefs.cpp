@@ -14,6 +14,7 @@
 #include "Lua/LuaParser.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -93,6 +94,11 @@ void PlantFall::LuaPasses(std::vector<LuaPass>& out) const {
 }
 void PlantFall::RunPass(const std::string&, int frame) {
 	ScopedTimer t(hashString("KT1::PlantFall"));
+	if (!mapSeen) {   // 02-049: the map's own plants were made before this rule was set up; register each once (R7)
+		mapSeen = true;
+		const std::vector<int> ids(featureHandler.GetActiveFeatureIDs().begin(), featureHandler.GetActiveFeatureIDs().end());
+		for (const int id : ids) Created(id);
+	}
 	Frame(frame, PlantsApi::Active() ? PlantsApi::TakePlants() : std::vector<int32_t>());
 }
 int PlantFall::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
