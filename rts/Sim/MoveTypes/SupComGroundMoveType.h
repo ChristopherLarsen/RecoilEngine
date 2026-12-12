@@ -6,12 +6,13 @@
 
 #include "Game/KT1/Core/Recoil/RecoilTilt.h"   // after GroundMoveType.h: its creg chain defines USING_CREG for Tilt
 #include "Game/KT1/Core/Move/Priority.h"       // 03-023 unit priority rules
+#include "Game/KT1/Core/Move/HoverLean.h"      // after GroundMoveType.h: its creg chain defines USING_CREG for State
 
 #include <array>
 #include <cstdint>
 
 /// the words of the footprint water line step (CSupComGroundMoveType::SnapWaterLine)
-using SupComWaterLineWords = std::array<std::uint32_t, 35>;
+using SupComWaterLineWords = std::array<std::uint32_t, 48>;
 
 /**
  * @brief Ground movement with continuous-time speed rules.
@@ -123,8 +124,10 @@ public:
 
 protected:
 	bool ArrivalAllowed() const override;
-	// SupComHalfRate::PlanOffTick: also no coast poll, make-way or walk-back pending
-	bool SupComPlanQuiet() const override { return CGroundMoveType::SupComPlanQuiet() && !DepthMoving() && !wpCoast && !scYielding && !yieldReturning && yieldMover < 0 && !gqHeld; }
+	// SupComHalfRate::PlanOffTick: also no coast poll, make-way or walk-back pending; a wobble unit (03-064) is
+	// never plan-quiet: its re-roll is gated on the frame number, and the half-rate parity (id + frame odd) would
+	// skip every re-roll tick of an odd-id unit, freezing its wobble while idle
+	bool SupComPlanQuiet() const override { return CGroundMoveType::SupComPlanQuiet() && !DepthMoving() && hoverLeanWobbleFactor == 0.0f && !wpCoast && !scYielding && !yieldReturning && yieldMover < 0 && !gqHeld; }
 	bool HoldLastLeg() override;
 	bool WantBackTurn() const;
 	bool WantReverse(const float3& wpDir, const float3& ffDir) const override;
@@ -418,6 +421,11 @@ private:
 	int priorityLead = 0;
 	int priorityOrder = 0;
 	float priorityDistance = 0.0f;
+	KT1::Core::Move::HoverLean::State hoverLean;   ///< hover lean + wobble (03-064; saved, stepped in AdjustCornersToWaterLine, hover only)
+	float hoverLeanSlope = 0.0f;         ///< supcom_banking_slope; 0 = no lean (03-064, saved)
+	float hoverLeanWobbleFactor = 0.0f;  ///< supcom_wobble_factor; 0 = wobble target stays 0 (03-064, saved)
+	float hoverLeanWobbleSpeed = 0.0f;   ///< supcom_wobble_speed; 0 = wobble velocity stays 0 (03-064, saved)
+	float hoverLeanMaxAccel = 0.0f;      ///< the def's maxAcc; <= 0 = no lean (03-064, saved)
 
 	// SupComRouteFollow state (saved)
 	std::vector<float3> rfPts;   ///< the route being followed (start to end)

@@ -46,6 +46,9 @@
 CR_BIND(KT1::Core::Recoil::Tilt, )
 CR_REG_METADATA(KT1::Core::Recoil::Tilt, (CR_MEMBER(rx), CR_MEMBER(rz), CR_MEMBER(vx), CR_MEMBER(vz)))
 
+CR_BIND(KT1::Core::Move::HoverLean::State, )
+CR_REG_METADATA(KT1::Core::Move::HoverLean::State, (CR_MEMBER(tiltX), CR_MEMBER(tiltZ), CR_MEMBER(wobOffX), CR_MEMBER(wobOffZ), CR_MEMBER(wobVelX), CR_MEMBER(wobVelZ), CR_MEMBER(wobTgtX), CR_MEMBER(wobTgtZ), CR_MEMBER(prevVelX), CR_MEMBER(prevVelZ), CR_MEMBER(rng)))
+
 CR_BIND_DERIVED(CSupComGroundMoveType, CGroundMoveType, (nullptr))
 CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(baseTurnRate),
@@ -202,6 +205,12 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_IGNORED(priorityLead),
 	CR_IGNORED(priorityOrder),
 	CR_IGNORED(priorityDistance),
+	// 03-064: appended so the members above keep their saved places
+	CR_MEMBER(hoverLean),
+	CR_MEMBER(hoverLeanSlope),
+	CR_MEMBER(hoverLeanWobbleFactor),
+	CR_MEMBER(hoverLeanWobbleSpeed),
+	CR_MEMBER(hoverLeanMaxAccel),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -512,6 +521,14 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	{
 		const bool hoverClass = (md->speedModClass == MoveDef::Hover);
 		hoverHeight = std::max(0.0f, CustomParam(ud, "supcom_hover_height", hoverClass? HOVER_HEIGHT_DEFAULT: 0.0f));
+		// hover lean + wobble (03-064): the banking slope and wobble factor/speed beside the hover height, the max
+		// acceleration from the def (ud->maxAcc); absent or 0 = off, as the original's defaults. The wobble LCG is
+		// seeded from the unit id so synced runs stay deterministic.
+		hoverLeanSlope = CustomParam(ud, "supcom_banking_slope", 0.0f);
+		hoverLeanWobbleFactor = CustomParam(ud, "supcom_wobble_factor", 0.0f);
+		hoverLeanWobbleSpeed = CustomParam(ud, "supcom_wobble_speed", 0.0f);
+		hoverLeanMaxAccel = ud->maxAcc;
+		hoverLean.rng = 0x9E3779B9u + unsigned(owner->id) * 2654435761u;
 		// MOV-PAR M-11: sideways grip, map units per second squared (default HOVER_STEER_DEFAULT for hover units, none for the rest)
 		const float grip = CustomParam(ud, "supcom_max_steer_force", hoverClass? HOVER_STEER_DEFAULT: 0.0f);
 		steerForce = std::max(0.0f, grip) * SQUARE_SIZE / (GAME_SPEED * GAME_SPEED);
@@ -3352,8 +3369,11 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 	SnapWaterLine(pre, hover);
 	const float reach = 0.5f * std::sqrt(footprintX * footprintX + footprintZ * footprintZ);   // the corners' distance
 	const float3& p0 = owner->pos;
+	// 03-064: a wobble re-roll tick must take the step even at a fixed point, where every word is unchanged: the
+	// memo key has no tick phase, so without this the target would never re-roll while the unit stays put
 	const bool hit = wlMemo.valid && pre == wlMemo.words
-		&& SupComHeightStamp::Latest(p0.x - reach, p0.z - reach, p0.x + reach, p0.z + reach) <= wlMemo.stamp;
+		&& SupComHeightStamp::Latest(p0.x - reach, p0.z - reach, p0.x + reach, p0.z + reach) <= wlMemo.stamp
+		&& !(hover && hoverLeanWobbleFactor != 0.0f && gs->frameNum % KT1::Core::Move::HoverLean::WOBBLE_REROLL_TICKS == 0);
 	if (hit && !SupComExactVerify::On())
 		return;
 	const std::uint64_t stamp = SupComHeightStamp::Now();
@@ -3382,6 +3402,11 @@ void CSupComGroundMoveType::SnapWaterLine(WaterLineWords& w, bool hover) const
 	V(owner->relMidPos); V(owner->relAimPos);
 	F(contactLift); F(footprintX); F(footprintZ); F(uprightSink); F(hoverHeight);
 	F(recoilTilt.rx); F(recoilTilt.rz); F(recoilTilt.vx); F(recoilTilt.vz);   // 03-068: the wobble is an input of the step
+	F(hoverLean.tiltX); F(hoverLean.tiltZ); F(hoverLean.wobOffX); F(hoverLean.wobOffZ);   // 03-064: lean + wobble are inputs of the step
+	F(hoverLean.wobVelX); F(hoverLean.wobVelZ); F(hoverLean.wobTgtX); F(hoverLean.wobTgtZ);
+	F(hoverLean.prevVelX); F(hoverLean.prevVelZ);
+	F(owner->speed.x); F(owner->speed.z);   // 03-064: the lean step's dv is against the current speed
+	w[i++] = hoverLean.rng;
 	w[i++] = std::uint32_t(std::uint16_t(static_cast<short>(owner->heading)));
 	w[i++] = (owner->upright ? 1u : 0u) | (sinkLower ? 2u : 0u) | (hover ? 4u : 0u);
 }
@@ -3397,6 +3422,16 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 	// recoil tilt (03-068): one motion step of the wobble, before it is applied below (its y part is zero by
 	// construction in the 2D state); stepped even where the tilt is not applied (upright, degenerate normal)
 	KT1::Core::Recoil::Step(recoilTilt, KT1::Core::Recoil::DAMPING, KT1::Core::Recoil::STABILITY);
+
+	// hover lean + wobble (03-064): one motion step, hover only, before it is applied below; dv is this step's
+	// velocity change against the stored previous velocity, which then takes the current one
+	if (hover) {
+		const float dvx = owner->speed.x - hoverLean.prevVelX;
+		const float dvz = owner->speed.z - hoverLean.prevVelZ;
+		KT1::Core::Move::HoverLean::Step(hoverLean, dvx, dvz, gs->frameNum, hoverLeanSlope, hoverLeanMaxAccel, hoverLeanWobbleFactor, hoverLeanWobbleSpeed);
+		hoverLean.prevVelX = owner->speed.x;
+		hoverLean.prevVelZ = owner->speed.z;
+	}
 
 	// footprint corners: front right, front left, rear right, rear left
 	float3 corners[4] = {pos + fOff + rOff, pos + fOff - rOff, pos - fOff + rOff, pos - fOff - rOff};
@@ -3462,6 +3497,15 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 	float3 upDir = normal.Normalize();
 	if (recoilTilt.rx != 0.0f || recoilTilt.rz != 0.0f)
 		upDir = (upDir + float3{recoilTilt.rx, 0.0f, recoilTilt.rz}).Normalize();
+
+	// hover lean + wobble (03-064, skipped for upright above): bank with the acceleration and drift with the
+	// wobble offset, added beside the recoil tilt; a zero offset keeps the existing path bitwise
+	if (hover) {
+		const float hx = hoverLean.tiltX + hoverLean.wobOffX;
+		const float hz = hoverLean.tiltZ + hoverLean.wobOffZ;
+		if (hx != 0.0f || hz != 0.0f)
+			upDir = (upDir + float3{hx, 0.0f, hz}).Normalize();
+	}
 
 	owner->UpdateDirVectors(upDir);
 	owner->UpdateMidAndAimPos();
