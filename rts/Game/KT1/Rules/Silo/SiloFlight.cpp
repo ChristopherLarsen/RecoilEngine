@@ -164,7 +164,7 @@ void Silo::Hit(const Missile& m) {
 // SPC-011 R2: the direction a redirected missile is turned to: one synced draw, radians in [0, 2 pi)
 float Silo::RedirectAngle() { return gsRNG.NextFloat() * 2 * math::PI; }
 
-// SPC-011: a redirector turns an enemy missile of an affected kind aside once it is within its range
+// SPC-011 v2 (07-003): a redirector sends an enemy missile of an affected kind back at its launcher once within range
 void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
 	std::erase_if(state.redirectReady, [](const auto& x) { return Unit(x.first) == nullptr; });
 	const bool tactical = m.kind == static_cast<int32_t>(SI::Kind::Tactical);
@@ -177,14 +177,12 @@ void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
 		float mx, mz;
 		SI::PositionAt(m, f, mx, mz);
 		if (SI::Dist(u->pos.x, u->pos.z, mx, mz) / MU > *r.redirectRange) continue;
-		const float a = RedirectAngle();                                        // DESIGN: a random direction (R2)
-		const float nx = m.x + r.redirectOffset * MU * math::cos(a), nz = m.z + r.redirectOffset * MU * math::sin(a);
-		redirected.push_back({u->id, id, mx, mz, m.x, m.z, nx, nz});
-		m.sx = mx; m.sz = mz;
-		m.launchFrame = f;                                                      // the flight carries on from here to the new point
-		m.x = nx; m.z = nz;
-		m.target = -1;                                                          // DESIGN: -1 none
-		m.redirected = true;
+		const CUnit* launcher = Unit(m.owner);
+		if (launcher == nullptr || launcher->isDead) continue;   // no launcher: the missile flies on
+		const float fromX = m.x, fromZ = m.z;
+		const float speed = tactical ? state.values.tacticalSpeed : state.values.strategicSpeed;
+		if (!SI::RedirectBack(m, r, f, mx, mz, u->pos.x, u->pos.z, launcher->pos.x, launcher->pos.z, speed, FPS, MU)) continue;
+		redirected.push_back({u->id, id, mx, mz, fromX, fromZ, launcher->pos.x, launcher->pos.z});
 		state.redirectReady[u->id] = f + SI::Frames(r.redirectPeriod, FPS);     // R3, R4
 		return;
 	}

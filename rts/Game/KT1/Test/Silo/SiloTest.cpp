@@ -169,3 +169,126 @@ KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at onc
 	KT1_CHECK(t.defs[1].splitRadius && *t.defs[1].splitRadius == 0.11f);
 	KT1_CHECK_EQ(SAVE_VERSION, 2u);
 }
+
+KT1_CASE("SILO-REDIRECT-BACK", "07-003: a tactical missile turned within range flies back to its launcher's point, keeping owner, team, ally, def and kind") {
+	Def rd;
+	rd.redirectRange = 14.5f;
+	rd.redirectTactical = true;
+	Missile m;
+	m.kind = static_cast<int32_t>(Kind::Tactical);
+	m.owner = 7; m.team = 3; m.ally = 2; m.def = 5;
+	m.sx = 0; m.sz = 0; m.x = 800; m.z = 0;
+	m.launchFrame = 0; m.hitFrame = 200; m.target = 9;
+	KT1_CHECK(RedirectBack(m, rd, 100, 400, 0, 410, 0, 0, 0, 8, 10, 8));   // 400 elmos back: 50 MU at 8 MU/s, 63 steps at 10 fps
+	KT1_CHECK_EQ(m.sx, 400.0f);
+	KT1_CHECK_EQ(m.sz, 0.0f);
+	KT1_CHECK_EQ(m.x, 0.0f);
+	KT1_CHECK_EQ(m.z, 0.0f);
+	KT1_CHECK_EQ(m.dist, 50.0f);
+	KT1_CHECK_EQ(m.launchFrame, 100);
+	KT1_CHECK_EQ(m.hitFrame, 163);
+	KT1_CHECK(m.redirected);
+	KT1_CHECK_EQ(m.target, -1);
+	KT1_CHECK_EQ(m.owner, 7);
+	KT1_CHECK_EQ(m.team, 3);
+	KT1_CHECK_EQ(m.ally, 2);
+	KT1_CHECK_EQ(m.def, 5);
+	KT1_CHECK_EQ(m.kind, static_cast<int32_t>(Kind::Tactical));
+	float x, z;
+	PositionAt(m, 100, x, z);
+	KT1_CHECK(x == 400.0f && z == 0.0f);
+	PositionAt(m, 163, x, z);
+	KT1_CHECK(x == 0.0f && z == 0.0f);
+}
+
+KT1_CASE("SILO-REDIRECT-GATE", "07-003: an already redirected missile, a kind the redirector does not take and a turn outside its range each stay unchanged; speed 0 hits at once") {
+	Def rd;
+	rd.redirectRange = 14.5f;
+	rd.redirectTactical = true;
+	rd.redirectStrategic = false;
+	Missile done;
+	done.kind = static_cast<int32_t>(Kind::Tactical);
+	done.sx = 0; done.sz = 0; done.x = 800; done.z = 0;
+	done.launchFrame = 0; done.hitFrame = 200; done.target = 9; done.redirected = true;
+	KT1_CHECK(!RedirectBack(done, rd, 100, 400, 0, 410, 0, 0, 0, 8, 10, 8));
+	KT1_CHECK_EQ(done.sx, 0.0f);
+	KT1_CHECK_EQ(done.x, 800.0f);
+	KT1_CHECK_EQ(done.launchFrame, 0);
+	KT1_CHECK_EQ(done.hitFrame, 200);
+	KT1_CHECK_EQ(done.target, 9);
+	KT1_CHECK(done.redirected);
+	Missile strategic;
+	strategic.kind = static_cast<int32_t>(Kind::Strategic);
+	strategic.sx = 0; strategic.sz = 0; strategic.x = 800; strategic.z = 0;
+	strategic.launchFrame = 0; strategic.hitFrame = 200; strategic.target = 9;
+	KT1_CHECK(!RedirectBack(strategic, rd, 100, 400, 0, 410, 0, 0, 0, 8, 10, 8));
+	KT1_CHECK_EQ(strategic.sx, 0.0f);
+	KT1_CHECK_EQ(strategic.x, 800.0f);
+	KT1_CHECK_EQ(strategic.launchFrame, 0);
+	KT1_CHECK_EQ(strategic.hitFrame, 200);
+	KT1_CHECK_EQ(strategic.target, 9);
+	KT1_CHECK(!strategic.redirected);
+	Missile far;
+	far.kind = static_cast<int32_t>(Kind::Tactical);
+	far.sx = 0; far.sz = 0; far.x = 800; far.z = 0;
+	far.launchFrame = 0; far.hitFrame = 200; far.target = 9;
+	KT1_CHECK(!RedirectBack(far, rd, 100, 600, 0, 410, 0, 0, 0, 8, 10, 8));   // 190 elmos: 23.75 MU, beyond 14.5
+	KT1_CHECK_EQ(far.sx, 0.0f);
+	KT1_CHECK_EQ(far.x, 800.0f);
+	KT1_CHECK_EQ(far.launchFrame, 0);
+	KT1_CHECK_EQ(far.hitFrame, 200);
+	KT1_CHECK_EQ(far.target, 9);
+	KT1_CHECK(!far.redirected);
+	Missile still;
+	still.kind = static_cast<int32_t>(Kind::Tactical);
+	still.sx = 0; still.sz = 0; still.x = 800; still.z = 0;
+	still.launchFrame = 0; still.hitFrame = 200; still.target = 9;
+	KT1_CHECK(RedirectBack(still, rd, 100, 400, 0, 410, 0, 0, 0, 0, 10, 8));
+	KT1_CHECK_EQ(still.sx, 400.0f);
+	KT1_CHECK_EQ(still.x, 0.0f);
+	KT1_CHECK_EQ(still.launchFrame, 100);
+	KT1_CHECK_EQ(still.hitFrame, 100);
+	KT1_CHECK(still.redirected);
+}
+
+KT1_CASE("SILO-REDIRECT-SAVE", "07-003: a redirected missile saves and reads back byte for byte") {
+	Def rd;
+	rd.redirectRange = 14.5f;
+	rd.redirectPeriod = 1.05f;
+	rd.redirectTactical = true;
+	Missile m;
+	m.kind = static_cast<int32_t>(Kind::Tactical);
+	m.owner = 7; m.team = 3; m.ally = 2; m.def = 5;
+	m.sx = 0; m.sz = 0; m.x = 800; m.z = 0;
+	m.launchFrame = 0; m.hitFrame = 200; m.target = 9;
+	KT1_CHECK(RedirectBack(m, rd, 100, 400, 0, 410, 0, 0, 0, 8, 10, 8));
+	State s;
+	s.defs.resize(2);
+	s.defs[1] = rd;
+	s.all[9] = m;
+	s.missiles = {9};
+	Writer w;
+	WalkOut a(w);
+	a(s);
+	Reader r(w.Bytes());
+	State t;
+	WalkIn in(r);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd());
+	KT1_CHECK(t.all.at(9).redirected);
+	KT1_CHECK_EQ(t.all.at(9).sx, 400.0f);
+	KT1_CHECK_EQ(t.all.at(9).sz, 0.0f);
+	KT1_CHECK_EQ(t.all.at(9).x, 0.0f);
+	KT1_CHECK_EQ(t.all.at(9).z, 0.0f);
+	KT1_CHECK_EQ(t.all.at(9).dist, 50.0f);
+	KT1_CHECK_EQ(t.all.at(9).launchFrame, 100);
+	KT1_CHECK_EQ(t.all.at(9).hitFrame, 163);
+	KT1_CHECK_EQ(t.all.at(9).target, -1);
+	KT1_CHECK_EQ(t.all.at(9).owner, 7);
+	KT1_CHECK_EQ(t.all.at(9).def, 5);
+	Writer again;
+	WalkOut b(again);
+	b(t);
+	KT1_CHECK(again.Bytes() == w.Bytes());
+	KT1_CHECK_EQ(SAVE_VERSION, 2u);
+}
