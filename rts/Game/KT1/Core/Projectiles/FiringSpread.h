@@ -1,0 +1,31 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Projectiles core: firing randomness (port 06-021). A weapon's data "spread" is the original's
+// firing randomness: degrees of arc, drawn per shot with a normal spread. The engine scatters a shot by a
+// vector drawn evenly from a ball of radius sprayAngle, so the conversion matches the spread per axis:
+// a ball of radius r has a per-axis spread of r / sqrt(5). Script reads and sets the result through the
+// weapon state "sprayAngle". Engine-free; the loader passes sin(degrees) in.
+
+#ifndef KT1_CORE_PROJECTILES_FIRINGSPREAD_H
+#define KT1_CORE_PROJECTILES_FIRINGSPREAD_H
+
+#include <algorithm>
+
+namespace KT1::Core::Projectiles {
+
+// DESIGN: ball radius per unit of normal per-axis spread (sqrt 5), so the shot cone's spread matches
+constexpr float kSpreadBallPerSigma = 2.2360680f;
+
+// whether a weapon's "spread" turns into an angular spray: high-arc shells use it as a ground scatter
+// (ProjectileState), a fixed_spread_radius weapon has its own rule (06-110), and a stock sprayAngle wins
+inline bool SpreadIsAngular(float spreadDeg, bool highArc, float fixedSpreadRadius, float stockSpray) {
+	return spreadDeg > 0.0f && !highArc && fixedSpreadRadius <= 0.0f && stockSpray <= 0.0f;
+}
+
+// spray (the engine's ball radius) from sin(spread degrees)
+inline float SprayFromSpread(float sinSpread) {
+	return std::max(0.0f, sinSpread) * kSpreadBallPerSigma;
+}
+
+} // namespace KT1::Core::Projectiles
+
+#endif
