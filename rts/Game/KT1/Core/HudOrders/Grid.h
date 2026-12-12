@@ -115,6 +115,7 @@ struct Input {
 	std::optional<int> active;            // the armed order
 	bool mobile = false;                  // something selected moves and is no factory (UI-124)
 	bool droneMixed = false, accents = true;
+	std::function<std::string(const std::string&)> letter;   // UI-T5: an action's key as a short text; empty function: no key letters
 	std::vector<Toggle> toggles;          // UI-T1: one per kind among the selection, in order
 };
 struct Slot { std::optional<Cmd> cmd; std::optional<Spec> spec; std::string sector; };
@@ -213,6 +214,10 @@ inline Grid Build(const Input& in) {
 			}
 		}
 		const std::string action = spec ? spec->action : "";
+		if (in.letter && !action.empty()) {
+			const auto k = in.letter(action);
+			if (!k.empty()) extra += "<div class=\"tk\">" + HudKit::Esc(k) + "</div>";
+		}
 		const std::string tip = action.empty() ? std::string() : "tip=\"" + HudKit::Esc(label) + "\" tipaction=\"" + action + "\" ";   // port 18-118
 		out.rml += "<div " + tip + "class=\"" + cls + "\" id=\"ob-" + std::to_string(i + 1) + "\" data-name=\"" + HudKit::Esc(label) + "\" data-action=\"" + action
 			+ "\"><div class=\"tc\"><div class=\"ti ic-" + (icon.empty() ? "other" : icon) + "\"" + (in.accents ? Accent(action, disabled) : "") + "></div>" + extra + "</div></div>";

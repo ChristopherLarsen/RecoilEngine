@@ -4,6 +4,8 @@
 // count, "watch" order and units; "buttons", "mode", "firepopup", "lastrefusal", "silotile" read it.
 
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include <cstring>
+#include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -202,6 +204,14 @@ private:
 		in.mode = [this](int id) { return ModeOf(id); };
 		for (size_t i = 0; i < FIRE.size(); ++i) in.fire[i] = FireLabel(i);
 		in.active = U::ActiveId();
+		if (ProfileIs("keyletters", false)) in.letter = [](const std::string& action) -> std::string {   // UI-T5: the option, off by default
+			const auto* a = HudActions::Map().Find(action);
+			if (a == nullptr || a->keys.empty()) return {};
+			std::string k = a->keys[0];
+			for (auto& c: k) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+			for (const auto& [from, to]: {std::pair<const char*, const char*>{"CTRL+", "C+"}, {"SHIFT+", "S+"}, {"ALT+", "A+"}}) for (size_t p; (p = k.find(from)) != std::string::npos;) k.replace(p, std::strlen(from), to);
+			return k;
+		};
 		const auto scheme = M::Config("HudActionScheme");
 		in.accents = scheme.empty() || scheme == "1";
 		grid = O::Build(in);
