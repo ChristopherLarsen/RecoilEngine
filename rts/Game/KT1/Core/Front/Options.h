@@ -95,6 +95,20 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Named("AI", "ai_level", false, {"standard", "low", "hard", "mixed", "early_attack", "defensive", "tech"});
 	o.Named("AI", "ai_names", true, {"handles", "numbered"});
 	o.Switch("AI", "ai_replacement", 0, true, {0, 1});
+	{   // 15-038: the cheating AI's multipliers, 0.5 to 5.9 by tenths, 1.5 by default (PARITY:CheatMult, PARITY:BuildMult)
+		for (const char* key: {"ai_cheat_mult", "ai_build_mult"}) {
+			auto& r = o.Row("AI", key, "1.5");
+			for (int tenth = 5; tenth <= 59; ++tenth) r.choices.push_back({Value(std::to_string(tenth / 10) + "." + std::to_string(tenth % 10)), "", ""});
+		}
+		auto& tml = o.Row("AI", "ai_tml_random", "0");   // PARITY:TMLRandom percent, 0 and 2.5 to 20 by 2.5
+		for (int half = 0; half <= 40; half += 5) tml.choices.push_back({Value(half % 2 == 0 ? std::to_string(half / 2) : std::to_string(half / 2) + ".5"), "", ""});
+		for (const auto& [key, def]: {std::pair{"ai_land_expansions", "5"}, std::pair{"ai_naval_expansions", "4"}}) {   // PARITY:LandExpansionsAllowed, NavalExpansionsAllowed
+			auto& r = o.Row("AI", key, def);
+			for (int n = 0; n <= 8; ++n) r.choices.push_back({Value(std::to_string(n)), "", ""});
+			r.choices.push_back({Value("unlimited"), "skirmish.opt.ai_expansions.v.unlimited", ""});
+		}
+		o.Switch("AI", "ai_omni", 1, true, {1, 0});   // PARITY:OmniCheat on by default
+	}
 	if (development) {
 		o.rows.push_back({"Game", "dev_mode", "Dev Mode",
 			"Development: your command unit can build every unit of every faction; your builds take 2 s and cost nothing. AI armies are unchanged.",

@@ -38,6 +38,7 @@
 #include "Lua/LuaUtils.h"
 #include "Game/KT1/Core/AI/AiPicks.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
@@ -189,6 +190,8 @@ private:
 		}
 		if (brain.NeedsMatch(frame)) {
 			AIRules::ReadMatch(brain.config);
+			if (brain.config.lobby.omni)   // 15-038: a cheating army sees the whole map (PARITY:OmniCheat on by default)
+				for (const int t : brain.config.cheats) if (teamHandler.IsValidTeam(t)) losHandler->SetGlobalLOS(teamHandler.AllyTeam(t), true);
 			brain.MatchGiven();
 		}
 		run(brain);

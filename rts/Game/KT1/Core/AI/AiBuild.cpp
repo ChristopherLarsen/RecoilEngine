@@ -133,7 +133,7 @@ bool Brain::Assist(Team& t, int unit) {
 float Brain::ExpandersWanted(const Team& t) {
 	if (t.threatUntil > Frame() || Frame() < F(A.expand_more_at)) return 1;
 	const float income = world.Income(t.team, true);
-	return std::min(A.expanders_max, 1 + std::floor(income / A.expand_income));
+	return ExpandCap(std::min(A.expanders_max, 1 + std::floor(income / A.expand_income)), config.lobby.land);   // 15-038: the lobby's land count
 }
 
 Brain::Eco Brain::Economy(Team& t) {
