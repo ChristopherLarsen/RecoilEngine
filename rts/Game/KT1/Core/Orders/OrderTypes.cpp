@@ -12,7 +12,7 @@ namespace {
 constexpr std::array KINDS = {"other", "stop", "wait", "move", "patrol", "fight", "attack", "area_attack", "manual_fire",
 	"guard", "repair", "reclaim", "capture", "resurrect", "load_units", "load_onto", "unload_unit", "unload_units",
 	"fire_state", "move_state", "idle_mode", "self_destruct", "insert", "remove", "build", "waypoint", "ferry", "dive",
-	"attack_move", "game_fire_state", "pickup", "stay_in_water", "target_priority"};
+	"attack_move", "game_fire_state", "pickup", "stay_in_water", "target_priority", "auto_surface"};
 static_assert(KINDS.size() == static_cast<size_t>(CommandKind::Count));
 static_assert(static_cast<size_t>(CommandKind::Count) <= sizeof(CommandMask) * 8);   // KT1 lint: allow number-label bits in a byte
 

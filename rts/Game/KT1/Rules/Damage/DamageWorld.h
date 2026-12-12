@@ -273,7 +273,7 @@ public:
 	// 07-019: the burst fan: the Lua cluster's seven SetVelocity directions at +4% (cycling past seven), each
 	// child scattered in a disc of scatterElmos at the impact point, spawned as SpawnChild spawns. The fan
 	// replaces the parent's velocity, as the Lua's SetVelocity overwrites the copied flight.
-	void SpawnFan(int32_t weaponDef, const float (&pos)[3], const float (&) /*velocity*/, int32_t owner, int32_t team, int32_t count,
+	void SpawnFan(int32_t weaponDef, const float (&pos)[3], const float (&)[3] /*velocity*/, int32_t owner, int32_t team, int32_t count,
 		float scatterElmos, std::vector<int32_t>& out) override {
 		const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(weaponDef);
 		if (wd == nullptr) return;
