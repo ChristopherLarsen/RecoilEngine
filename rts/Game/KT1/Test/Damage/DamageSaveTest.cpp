@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Damage/DamageSave.h"
 
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <initializer_list>
 #include <map>
@@ -218,6 +219,7 @@ void Busy(Run& r, const Game& g) {
 	w.proPos[50] = {0, -1, 0};                               // under water: it splits
 	w.proPos[51] = {0, 5, 0};                                // above: it stays a parent
 	RunSplits(r.damage, g.defs, g.params, 1, w);
+	r.damage.children[0].share = 0.26f;   // a cluster child's share (07-061): not the -1 sentinel, so the roundtrip must carry it
 	BlastUnitDamaged(r.blast, g.Cx(), {4, PLANE, 1, 9, 0, false}, 1, w);   // its fall starts
 	MarkNoBlast(r.blast, 7);
 	BlastUnitDestroyed(r.blast, g.Cx(), {6, TANK, 1, NONE, false, false}, 2, w);       // a beat later
@@ -271,6 +273,8 @@ KT1_CASE("DMG-SAVE-ROUNDTRIP", "a loaded damage state writes the same bytes and 
 	Run b;
 	KT1_CHECK(LoadInto(b, bytes));
 	KT1_CHECK(Saved(b) == bytes);
+	KT1_CHECK_EQ(static_cast<int>(b.damage.children.size()), 3);
+	KT1_CHECK_EQ(b.damage.children[0].share, 0.26f);   // the cluster child's share survived the save, bit for bit
 	KT1_CHECK(b.adapter.driven && b.adapter.luaLog && b.adapter.hooked && b.adapter.hooks[1] == 4 && b.adapter.deadDef.size() == 3);
 
 	b.world = a.world;   // the engine's side of a load: the same units and projectiles
@@ -283,6 +287,9 @@ KT1_CASE("DMG-SAVE-ROUNDTRIP", "a loaded damage state writes the same bytes and 
 	KT1_CHECK(std::memcmp(a.world.trace.data(), b.world.trace.data(), a.world.trace.size() * sizeof(float)) == 0);
 	KT1_CHECK(a.blast.falling.Empty() && a.blast.beats.empty() && a.blast.falls.empty());   // everything came due
 	KT1_CHECK(Saved(a) == Saved(b));
+	HitResult in; in.damage = 100;
+	const HitResult scaled = PatternRules(b.damage, g.defs, g.params, H(2, 1, 100, TORP, b.damage.children[0].projectile, NONE), in);
+	KT1_CHECK(std::fabs(scaled.damage - 26.0f) < 0.01f);   // the loaded child's share scales its hit (07-061)
 }
 
 KT1_CASE("DMG-SAVE-REFUSE", "a chunk cut short, with bytes past its end, of another unit limit, or into a used state, is refused") {

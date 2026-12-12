@@ -213,7 +213,10 @@ HitResult PatternRules(DamageState& state, const DamageDefs& defs, const DamageP
 	const SplitChild* c = hit.projectile >= 0 ? Find(state.children, hit.projectile) : nullptr;
 	const WeaponRules* cw = c != nullptr ? defs.Weapon(c->weaponDef) : nullptr;
 	const WeaponRules* w = defs.Weapon(hit.weaponDef);
-	if (cw != nullptr && cw->splitCount > 0) {                                                    // CMB-022 R5: a child carries 1 / split_count
+	if (c != nullptr && c->share >= 0) {                                                           // 07-061: a cluster child's share replaces 1 / split_count (0: visual)
+		r.damage = in.damage * c->share;
+		r.rules |= RULE_PATTERN;
+	} else if (cw != nullptr && cw->splitCount > 0) {                                                    // CMB-022 R5: a child carries 1 / split_count
 		r.damage = in.damage / static_cast<float>(cw->splitCount);
 		r.rules |= RULE_PATTERN;
 	} else if (w != nullptr && w->pattern == Pattern::TwoStage && !state.inStage && params.twoStageFirst >= 0) {
@@ -328,7 +331,8 @@ void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t proje
 	Erase(state.shots, projectile);                                                  // the id's earlier projectile is long gone
 	const WeaponRules* w = defs.Weapon(weaponDef);
 	if (w == nullptr || Find(state.children, projectile) != nullptr) return;
-	const bool track = w->split || (w->pattern == Pattern::Fragment && w->fragCount > 0)
+	const bool cluster = w->clusterTrigger == ClusterTrigger::Impact && w->clusterChildWeapon >= 0 && w->clusterCount > 0;   // 07-061
+	const bool track = w->split || cluster || (w->pattern == Pattern::Fragment && w->fragCount > 0)
 		|| (w->pattern == Pattern::ClusterVisual && w->clusterCount > 0);
 	if (!track) return;
 	SplitParent& p = Insert(state.parents, projectile);
@@ -350,6 +354,44 @@ void ProjectileDestroyed(DamageState& state, int32_t projectile) {
 	// R6); a new projectile under this id clears it (ProjectileCreated)
 	Erase(state.parents, projectile);
 	Erase(state.children, projectile);
+}
+
+// 07-061, generalizing RunSplits: the parent's impact bursts it into clusterCount children of
+// clusterChildWeapon. The parent record is the once-only latch, taken even on an air hit (then: no children).
+void ClusterImpact(DamageState& state, const DamageDefs& defs, int32_t projectile, const float (&pos)[3], bool airHit, int32_t step, World& world) {
+	SplitParent* pp = Find(state.parents, projectile);
+	if (pp == nullptr) return;
+	const SplitParent parent = *pp;
+	Erase(state.parents, projectile);
+	if (airHit) return;
+	const WeaponRules* w = defs.Weapon(parent.weaponDef);
+	if (w == nullptr || w->clusterTrigger != ClusterTrigger::Impact || w->clusterChildWeapon < 0 || w->clusterCount <= 0) return;
+	float parentVel[3] = {};
+	if (w->clusterVelMode == ClusterVelMode::Inherit) world.ProjectileVelocity(projectile, parentVel);
+	const ProjectileAim aim = world.Aim(projectile);
+	const int32_t team = (parent.owner != NONE && world.ValidUnit(parent.owner)) ? world.UnitTeam(parent.owner) : NONE;
+	constexpr float TAU = 6.2831855f;
+	for (int32_t k = 0; k < w->clusterCount; ++k) {
+		float vel[3] = {};
+		if (w->clusterVelMode == ClusterVelMode::Inherit) {
+			vel[0] = parentVel[0]; vel[1] = parentVel[1]; vel[2] = parentVel[2];
+		} else {   // Scatter: vy then the horizontal magnitude, from Random, per child in k order
+			const float vy = w->clusterVyMin + (w->clusterVyMax - w->clusterVyMin) * world.Random();
+			const float vh = w->clusterVhMin + (w->clusterVhMax - w->clusterVhMin) * world.Random();
+			const float azimuth = TAU * static_cast<float>(k) / static_cast<float>(w->clusterCount);
+			vel[0] = vh * std::cos(azimuth);
+			vel[1] = vy;
+			vel[2] = vh * std::sin(azimuth);
+		}
+		const int32_t cid = world.SpawnChild(w->clusterChildWeapon, pos, vel, parent.owner, team);
+		if (cid == NONE) continue;
+		Erase(state.parents, cid);   // ProjectileCreated ran inside the spawn: a child never clusters
+		SplitChild& c = Insert(state.children, cid);
+		c.weaponDef = w->clusterChildWeapon;
+		c.bornStep = step;
+		c.share = w->clusterDamageShare;
+		if (aim.present) world.SetAim(cid, aim);
+	}
 }
 
 // ---- after the move: cmb_damage's GameFrame, then cmb_impact_patterns' (splits, then pulses) ----

@@ -17,7 +17,7 @@ constexpr size_t SHOT_BYTES = 11;     // DESIGN: ShotMemory with no units hit
 constexpr size_t DOT_BYTES = 33;      // DESIGN: DotPulse as written below
 constexpr size_t STAGE_BYTES = 32;    // DESIGN: PatternPulse as written below
 constexpr size_t PARENT_BYTES = 16;   // DESIGN: SplitParent as written below (incl. stage)
-constexpr size_t SPLIT_BYTES = 12;    // DESIGN: SplitChild as written below
+constexpr size_t CHILD_BYTES = 16;    // DESIGN: SplitChild (with its share)
 constexpr size_t MARK_BYTES = 72;     // DESIGN: a marked slot as written below
 constexpr size_t QUEUED_BYTES = 29;   // DESIGN: QueuedBlast as written below
 constexpr size_t RECORD_BYTES = 41;   // DESIGN: BlastRecord with no hits
@@ -171,7 +171,7 @@ void SaveDamage(const DamageState& s, Writer& w) {
 	PutCount(w, s.parents.size());
 	for (const SplitParent& p : s.parents) { w.I32(p.projectile); w.I32(p.weaponDef); w.I32(p.owner); w.I32(p.stage); }
 	PutCount(w, s.children.size());
-	for (const SplitChild& c : s.children) { w.I32(c.projectile); w.I32(c.weaponDef); w.I32(c.bornStep); }
+	for (const SplitChild& c : s.children) { w.I32(c.projectile); w.I32(c.weaponDef); w.I32(c.bornStep); w.F32(c.share); }
 	w.I32(s.splits);
 }
 
@@ -211,9 +211,9 @@ bool LoadDamage(DamageState& s, Reader& r, const SaveLimits& l) {
 		return r.Ok() && Ascending(p.projectile, last) && InWeapons(p.weaponDef, l) && UnitOrNone(p.owner, l) && (p.stage == 0 || p.stage == 1);
 	})) return false;
 	last = NONE;
-	if (!GetList(r, s.children, SPLIT_BYTES, [&](SplitChild& c) {
-		c.projectile = r.I32(); c.weaponDef = r.I32(); c.bornStep = r.I32();
-		return r.Ok() && Ascending(c.projectile, last) && InWeapons(c.weaponDef, l);
+	if (!GetList(r, s.children, CHILD_BYTES, [&](SplitChild& c) {
+		c.projectile = r.I32(); c.weaponDef = r.I32(); c.bornStep = r.I32(); c.share = r.F32();
+		return r.Ok() && Ascending(c.projectile, last) && InWeapons(c.weaponDef, l) && c.share >= -1.0f;
 	})) return false;
 	s.splits = r.I32();
 	s.inDot = s.inSplash = s.inStage = false;                                         // within one call only

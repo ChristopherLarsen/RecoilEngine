@@ -15,7 +15,7 @@ using namespace KT1::Core::Damage;
 
 namespace {
 
-constexpr int32_t RIFLE = 0, BOMB = 1, FIRE = 2, TWO = 3, TORP = 4, PLAIN = 5, ADOT = 6;   // weapon defs
+constexpr int32_t RIFLE = 0, BOMB = 1, FIRE = 2, TWO = 3, TORP = 4, PLAIN = 5, ADOT = 6, CLUSTER = 7, CLUSTER_CHILD = 8;   // weapon defs
 constexpr int32_t TANK = 0, WALL = 1, ROCK = 2;                                  // unit defs: profiled, unprofiled, not damageable
 
 struct FakeUnit { int32_t team = 0; float hp = 100, maxHp = 100; float pos[3] = {}; bool dead = false; };
@@ -32,7 +32,11 @@ struct FakeWorld : World {
 	int hitFx = 0;
 	std::map<int32_t, std::array<float, 3>> proPos;
 	int32_t nextId = 100;
-	std::vector<int32_t> spawned, deleted, burst;
+	std::vector<int32_t> spawned, deleted, burst, aimed;
+	struct Spawn { int32_t wd; float pos[3]; float vel[3]; int32_t owner; int32_t team; };
+	std::vector<Spawn> spawns;
+	std::vector<float> randoms;   // queued Random() answers, in order (07-061)
+	size_t randomNext = 0;
 	DamageState* state = nullptr;
 	const DamageDefs* defs = nullptr;
 	std::map<int32_t, int32_t> unitDef;
@@ -79,13 +83,15 @@ struct FakeWorld : World {
 	}
 	void ProjectileVelocity(int32_t, float (&v)[3]) override { v[0] = 1; v[1] = -1; v[2] = 0; }
 	ProjectileAim Aim(int32_t) override { ProjectileAim a; a.present = true; a.id = 7; return a; }
-	int32_t SpawnChild(int32_t wd, const float (&)[3], const float (&)[3], int32_t owner, int32_t) override {
+	int32_t SpawnChild(int32_t wd, const float (&pos)[3], const float (&vel)[3], int32_t owner, int32_t team) override {
 		const int32_t id = nextId++;
 		spawned.push_back(id);
+		spawns.push_back({wd, {pos[0], pos[1], pos[2]}, {vel[0], vel[1], vel[2]}, owner, team});
 		if (state && defs) ProjectileCreated(*state, *defs, id, owner, wd);   // the engine calls ProjectileCreated inside the spawn
 		return id;
 	}
-	void SetAim(int32_t, const ProjectileAim&) override {}
+	float Random() override { return randomNext < randoms.size() ? randoms[randomNext++] : 0.0f; }
+	void SetAim(int32_t p, const ProjectileAim&) override { aimed.push_back(p); }
 	bool SetWeave(int32_t, float, int32_t) override { return true; }
 	void DeleteProjectile(int32_t p) override { deleted.push_back(p); }
 	void BurstProjectile(int32_t p) override { burst.push_back(p); }
@@ -93,7 +99,7 @@ struct FakeWorld : World {
 
 DamageDefs Defs() {
 	DamageDefs d;
-	d.weapons.resize(7);
+	d.weapons.resize(9);
 	WeaponRules& rifle = d.weapons[RIFLE];
 	rifle.rules = true; rifle.damage = 10; rifle.initial = 5;
 	WeaponRules& bomb = d.weapons[BOMB];
@@ -109,6 +115,11 @@ DamageDefs Defs() {
 	plain.rules = true; plain.damage = 6; plain.dotTime = 1; plain.dotPulses = 3;
 	WeaponRules& adot = d.weapons[ADOT];
 	adot.rules = true; adot.damage = 10; adot.initial = 30; adot.radius = 24; adot.dotTime = 2; adot.dotPulses = 5;
+	WeaponRules& cluster = d.weapons[CLUSTER];   // 07-061: scatter defaults (vy 1.04..3.12, vh 1.56..4.16) are the struct's
+	cluster.clusterChildWeapon = CLUSTER_CHILD; cluster.clusterCount = 4; cluster.clusterTrigger = ClusterTrigger::Impact;
+	cluster.clusterDamageShare = 0; cluster.clusterVelMode = ClusterVelMode::Scatter;
+	WeaponRules& cchild = d.weapons[CLUSTER_CHILD];
+	cchild.rules = true; cchild.damage = 10;
 	d.units.resize(3);
 	d.units[TANK].profiled = true;
 	d.units[ROCK].damageable = false;
@@ -496,4 +507,96 @@ KT1_RATE_CASE("DMG-ADOPT", "check mode: a child the Lua spawned takes 1 / n of a
 	KT1_CHECK_EQ(Chain(s, d, p, H(1, WALL, 0, 30, TORP, 200, NONE), 0, w).damage, 10.0f);
 	RunSplits(s, d, p, 3 + sps, w);
 	KT1_CHECK_EQ(static_cast<int>(w.burst.size()), 1);
+}
+
+KT1_CASE("DMG-CLUSTER-IMPACT", "07-061: a cluster parent's impact spawns count scatter children at the impact, parent owner, azimuth 2 pi k / count; a second impact spawns none; share 0 children deal nothing") {
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	w.state = &s; w.defs = &d;
+	w.units[1] = {};   // the firing unit
+	w.randoms = {0.0f, 0.0f, 0.5f, 0.5f, 1.0f, 1.0f, 0.25f, 0.75f};   // vy then vh, per child in k order
+	ProjectileCreated(s, d, 50, 1, CLUSTER);
+	KT1_CHECK_EQ(static_cast<int>(s.parents.size()), 1);
+	w.proPos[50] = {10, -1, 20};   // ended the step under the surface over water: a FrameStart pass runs before its impact
+	RunSplits(s, d, Params(30), 6, w);
+	KT1_CHECK_EQ(static_cast<int>(s.parents.size()), 1);   // a pure cluster parent survives RunSplits
+	KT1_CHECK(w.spawns.empty() && w.deleted.empty());
+	KT1_CHECK_EQ(s.splits, 0);
+	const float pos[3] = {10, 2, 20};
+	ClusterImpact(s, d, 50, pos, false, 7, w);   // ... and it still clusters on impact
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 4);
+	KT1_CHECK(s.parents.empty());
+	KT1_CHECK_EQ(static_cast<int>(s.children.size()), 4);
+	KT1_CHECK_EQ(static_cast<int>(w.aimed.size()), 4);   // the parent's aim, set on each child
+	const float wantVy[4] = {1.04f, 2.08f, 3.12f, 1.56f};        // 1.04 + 2.08 * queued
+	const float wantVh[4] = {1.56f, 2.86f, 4.16f, 3.51f};        // 1.56 + 2.60 * queued
+	for (int i = 0; i < 4; ++i) {
+		const FakeWorld::Spawn& sp = w.spawns[static_cast<size_t>(i)];
+		KT1_CHECK_EQ(sp.wd, CLUSTER_CHILD);
+		KT1_CHECK_EQ(sp.owner, 1);
+		KT1_CHECK_EQ(sp.pos[0], pos[0]); KT1_CHECK_EQ(sp.pos[1], pos[1]); KT1_CHECK_EQ(sp.pos[2], pos[2]);
+		KT1_CHECK(std::fabs(sp.vel[1] - wantVy[i]) < 0.001f);
+		KT1_CHECK(sp.vel[1] >= 1.04f && sp.vel[1] <= 3.12f);
+		const float vh = std::sqrt(sp.vel[0] * sp.vel[0] + sp.vel[2] * sp.vel[2]);
+		KT1_CHECK(std::fabs(vh - wantVh[i]) < 0.001f);
+		KT1_CHECK(vh >= 1.56f && vh <= 4.16f);
+		// azimuths 0, 90, 180, 270 degrees: one horizontal axis, the other ~0, with these signs
+		KT1_CHECK(std::fabs(sp.vel[0]) < 0.001f || std::fabs(sp.vel[2]) < 0.001f);
+		if (i == 0) KT1_CHECK(sp.vel[0] > 0);
+		if (i == 1) KT1_CHECK(sp.vel[2] > 0);
+		if (i == 2) KT1_CHECK(sp.vel[0] < 0);
+		if (i == 3) KT1_CHECK(sp.vel[2] < 0);
+	}
+	KT1_CHECK_EQ(static_cast<int>(w.randomNext), 8);
+	ClusterImpact(s, d, 50, pos, false, 8, w);   // the latch is spent
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 4);
+	w.units[2] = {}; w.units[2].hp = 1000;
+	KT1_CHECK_EQ(Chain(s, d, Params(30), H(2, WALL, 0, 100, CLUSTER_CHILD, w.spawned[0], NONE), 0, w).damage, 0.0f);   // share 0: visual
+}
+
+KT1_CASE("DMG-CLUSTER-AIR", "07-061: an air hit spawns no cluster children but consumes the parent's once-only latch") {
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	w.state = &s; w.defs = &d;
+	w.units[1] = {};
+	w.randoms = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
+	ProjectileCreated(s, d, 50, 1, CLUSTER);
+	const float pos[3] = {10, 2, 20};
+	ClusterImpact(s, d, 50, pos, true, 7, w);
+	KT1_CHECK(w.spawns.empty());
+	KT1_CHECK(s.parents.empty());   // consumed even on the air hit
+	KT1_CHECK(s.children.empty());
+	KT1_CHECK_EQ(static_cast<int>(w.randomNext), 0);
+	ClusterImpact(s, d, 50, pos, false, 8, w);   // a later ground impact: still nothing
+	KT1_CHECK(w.spawns.empty());
+}
+
+KT1_CASE("DMG-CLUSTER-INHERIT", "07-061: inherit children take the parent's velocity, carry share 0.26 of a hit, and never cluster themselves") {
+	DamageState s; s.Init(64); DamageDefs d = Defs(); FakeWorld w;
+	d.weapons[CLUSTER].clusterVelMode = ClusterVelMode::Inherit;
+	d.weapons[CLUSTER].clusterDamageShare = 0.26f;
+	// the child weapon is cluster-capable too: its spawn makes a parent record that must be erased
+	d.weapons[CLUSTER_CHILD].clusterTrigger = ClusterTrigger::Impact;
+	d.weapons[CLUSTER_CHILD].clusterChildWeapon = CLUSTER_CHILD;
+	d.weapons[CLUSTER_CHILD].clusterCount = 2;
+	d.weapons[CLUSTER_CHILD].clusterVelMode = ClusterVelMode::Inherit;
+	d.weapons[CLUSTER_CHILD].clusterDamageShare = 0.26f;
+	w.state = &s; w.defs = &d;
+	w.units[1] = {};
+	w.randoms = {0.5f, 0.5f};
+	ProjectileCreated(s, d, 50, 1, CLUSTER);
+	const float pos[3] = {10, 2, 20};
+	ClusterImpact(s, d, 50, pos, false, 7, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 4);
+	KT1_CHECK_EQ(static_cast<int>(w.randomNext), 0);   // inherit draws no scatter randomness
+	for (const FakeWorld::Spawn& sp : w.spawns) {   // FakeWorld's parent velocity is {1, -1, 0}
+		KT1_CHECK_EQ(sp.wd, CLUSTER_CHILD);
+		KT1_CHECK_EQ(sp.owner, 1);
+		KT1_CHECK_EQ(sp.vel[0], 1.0f); KT1_CHECK_EQ(sp.vel[1], -1.0f); KT1_CHECK_EQ(sp.vel[2], 0.0f);
+	}
+	KT1_CHECK(s.parents.empty());   // no child kept a parent record
+	KT1_CHECK_EQ(static_cast<int>(s.children.size()), 4);
+	w.units[2] = {}; w.units[2].hp = 1000;
+	const float dmg = Chain(s, d, Params(30), H(2, WALL, 0, 100, CLUSTER_CHILD, w.spawned[0], NONE), 0, w).damage;
+	KT1_CHECK(std::fabs(dmg - 26.0f) < 0.01f);   // 26% of the input
+	ClusterImpact(s, d, w.spawned[0], pos, false, 9, w);   // the child's own impact: no grandchildren
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 4);
 }

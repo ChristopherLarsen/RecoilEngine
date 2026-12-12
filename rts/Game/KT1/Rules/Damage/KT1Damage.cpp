@@ -9,7 +9,7 @@
 // Switch:     mod option kt1_damage = 0 / 1; unset: the family's kt1_fam_combat
 // Config:     gamedata/kt1/damage.lua (it reads the tables the gadgets read), or data/kt1/damage.json
 // Hooks:      AllowChain PreDamage order 0: DamageRules, then PatternRules (the Lua layers -10 and -9); impulse factor 0.
-//             SimHooks: Explosion (SplashExplosion, then PatternImpact), ProjectileCreated, ProjectileDestroyed,
+//             SimHooks: Explosion (SplashExplosion, then PatternImpact, then ClusterImpact, 07-061), ProjectileCreated, ProjectileDestroyed,
 //             UnitDestroyed (the unit stops blocking; its death blast), UnitDamaged (the fall of an aircraft at its killing hit).
 // Phase:      the gadgets' GameFrame once they call Drive(): Run("dot") from cmb_damage (-10): RunDotPulses;
 //             Run("patterns") from cmb_impact_patterns (-9): RunSplits, RunPatternPulses; Run("blasts") from death_blast
@@ -302,6 +302,23 @@ private:
 					splitDefs += 1;
 				}
 			}
+			if (const std::string* childName = Param(cp, "cluster_child_weapon")) {   // 07-061: cluster munitions
+				const WeaponDef* childWd = weaponDefHandler->GetWeaponDef(*childName);
+				if (childWd != nullptr) {   // an unresolved name disables the cluster
+					w.clusterChildWeapon = childWd->id;
+					w.clusterCount = static_cast<int32_t>(std::floor(Number(cp, "cluster_count", 0)));
+					const std::string* trigger = Param(cp, "cluster_trigger");
+					w.clusterTrigger = trigger != nullptr && *trigger == "impact" ? ClusterTrigger::Impact
+						: trigger != nullptr && *trigger == "water" ? ClusterTrigger::Water : ClusterTrigger::None;
+					w.clusterDamageShare = Number(cp, "cluster_damage_share", -1);
+					const std::string* mode = Param(cp, "cluster_vel_mode");
+					w.clusterVelMode = mode != nullptr && *mode == "scatter" ? ClusterVelMode::Scatter : ClusterVelMode::Inherit;
+					w.clusterVyMin = Number(cp, "cluster_vy_min", w.clusterVyMin);
+					w.clusterVyMax = Number(cp, "cluster_vy_max", w.clusterVyMax);
+					w.clusterVhMin = Number(cp, "cluster_vh_min", w.clusterVhMin);
+					w.clusterVhMax = Number(cp, "cluster_vh_max", w.clusterVhMax);
+				}
+			}
 		}
 		armour.Build(config);
 		const auto& uds = unitDefHandler->GetUnitDefsVec();
@@ -387,7 +404,10 @@ private:
 			ExplosionAt(state, defs, wdID, static_cast<int32_t>(p.projectileID), pos);   // before its damage: the pulses' centre
 			SplashExplosion(state, defs, params, wdID, pos, attacker, world);          // cmb_damage (-10)
 			PatternImpact(state, defs, params, wdID, pos, attacker, gs->frameNum);      // cmb_impact_patterns (-9)
-			ClusterExplosion(state, defs, params, wdID, pos, attacker, static_cast<int32_t>(p.projectileID), world);
+			ClusterExplosion(state, defs, params, wdID, pos, attacker, static_cast<int32_t>(p.projectileID), world);   // takes a cluster_visual parent first
+			const CUnit* hitUnit = p.hitObject.GetTyped<CUnit>();
+			const bool airHit = hitUnit != nullptr && hitUnit->IsInAir();   // 07-061: an air hit spawns no cluster (latch taken)
+			ClusterImpact(state, defs, static_cast<int32_t>(p.projectileID), pos, airHit, gs->frameNum, world);
 			return false;
 		});
 		SimHooks::AddProjectileCreated(NAME, 0, [this](const CProjectile* p) {
