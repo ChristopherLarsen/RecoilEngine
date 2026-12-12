@@ -111,7 +111,6 @@ struct ShotSample {                            // keyed by projectile id: every 
 	int32_t weaponDef = -1;                    // -1: none (a piece)
 	int32_t owner = -1, ownerAllyTeam = -1;
 	SeenMask seen = 0;
-	SeenMask seenEnd = 0;                        // hitscan only: who had the far end (pos + vel) in sight
 	uint8_t piece = 0;
 };
 

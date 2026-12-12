@@ -66,8 +66,7 @@ void Look(Ctx& c, const FollowWorld& world, Slot slot, const Core::Fx::ShotSampl
 	t.checkAt[slot] = c.in.step + Core::Rate::Every(c.in.config.track.check_every_s);
 	uint16_t& flags = t.flags[slot];
 	const bool enemy = Has(flags, TrackFlag::Enemy);
-	Set(flags, TrackFlag::InLos, Plan::BeamVisible(enemy, Core::Fx::Sees(m.seen, c.in.allyTeam, c.in.fullView),
-		Core::Fx::Sees(m.seenEnd, c.in.allyTeam, c.in.fullView), c.in.fullView));
+	Set(flags, TrackFlag::InLos, !enemy || Core::Fx::Sees(m.seen, c.in.allyTeam, c.in.fullView));
 	Set(flags, TrackFlag::OwnerIcon,
 		t.owner[slot] >= 0 && world.ownerIcon != nullptr && world.ownerIcon(world.ctx, t.owner[slot]));
 }
