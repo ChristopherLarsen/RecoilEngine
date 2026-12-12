@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/SimHost/CheckPairs.h"
 #include "Game/KT1/Core/SimHost/CheckTally.h"
 #include "Game/KT1/Core/SimHost/DisplayQueue.h"
+#include "Game/KT1/Core/SimHost/EngineSync.h"
 #include "Game/KT1/Core/SimHost/Ordered.h"
 #include "Game/KT1/Core/SimHost/Phase.h"
 #include "Game/KT1/Core/SimHost/SimEventLog.h"
@@ -394,6 +395,18 @@ KT1_CASE("SIMHOST-HASH", "the state hash sees order, ids and every bit") {
 	KT1_CHECK(h({{1, 2.0f}, {3, 4.0f}}) != h({{3, 4.0f}, {1, 2.0f}}));
 	KT1_CHECK(h({{1, 0.0f}}) != h({{1, -0.0f}}));
 	KT1_CHECK(h({{1, 2.0f}}) != h({{2, 2.0f}}));
+}
+
+KT1_CASE("SIMHOST-SYNC-RNG", "the step's RNG hash sees the state and the stream word (recheck 01-005)") {
+	const auto h = [](uint64_t state, uint64_t sequence) {
+		StateHash s;
+		HashRng(s, state, sequence);
+		return s.Get();
+	};
+	KT1_CHECK(h(0x1234u, 7u) == h(0x1234u, 7u));
+	KT1_CHECK(h(0x1234u, 7u) != h(0x1235u, 7u));   // one extra draw on one client
+	KT1_CHECK(h(0x1234u, 7u) != h(0x1234u, 9u));
+	KT1_CHECK(h(1u, 2u) != h(2u, 1u));
 }
 
 KT1_CASE("SIMHOST-DISPLAY", "display events: after publish, in emit order, once") {

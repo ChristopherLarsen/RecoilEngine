@@ -6,6 +6,7 @@
 //   KT1::SyncState::Add("Census", "teams", [this](StateHash& h) { ... });    anything else: id, fields, fixed order
 // At every step's end each column is hashed in (system, column) order and fed to the engine's sync checksum, so two
 // clients whose columns differ report a desync in that frame. ForEachHash() names the column that differs (S3).
+// Close() also feeds engine-owned synced state every step, registered or not: "Engine/rng" (recheck 01-005).
 
 #ifndef KT1_HOST_SYNC_STATE_H
 #define KT1_HOST_SYNC_STATE_H
@@ -35,7 +36,7 @@ public:
 			}
 		});
 	}
-	static void Close();   // the step's end (Phases): nothing is fed when nothing is registered
+	static void Close();   // the step's end (Phases): the registered columns, then the engine-owned ones
 	// The last closed step's hash of every column, as "system/column".
 	static void ForEachHash(const std::function<void(const std::string&, uint32_t)>& fn);
 	static void Reset();   // game shutdown

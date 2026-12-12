@@ -13,6 +13,7 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/Projectile.h"
@@ -40,7 +41,7 @@ namespace {
 
 	struct FrameRec {
 		int frame = -1;
-		uint32_t units = 0, features = 0, projectiles = 0, teams = 0;
+		uint32_t units = 0, features = 0, projectiles = 0, teams = 0, rng = 0;
 		std::vector<std::pair<int, uint32_t>> perUnit; // ascending unit id
 	};
 
@@ -106,11 +107,19 @@ namespace {
 			}
 			r.teams = th.Get();
 		}
+		{
+			// recheck 01-005: the synced generator, so an RNG-only divergence shows here too
+			decltype(gsRNG.GetGenState()) state = 0, sequence = 0, initSeed = 0, lastSeed = 0;
+			gsRNG.GetFullState(state, sequence, initSeed, lastSeed);
+			Hasher rh;
+			rh.Add(state); rh.Add(sequence);
+			r.rng = rh.Get();
+		}
 	}
 
 	void LogRec(const FrameRec& r) {
-		LOG("[SYSHASH] f=%d units=%08x features=%08x projectiles=%08x teams=%08x n=%u",
-			r.frame, r.units, r.features, r.projectiles, r.teams, unsigned(r.perUnit.size()));
+		LOG("[SYSHASH] f=%d units=%08x features=%08x projectiles=%08x teams=%08x n=%u rng=%08x",
+			r.frame, r.units, r.features, r.projectiles, r.teams, unsigned(r.perUnit.size()), r.rng);
 	}
 }
 
