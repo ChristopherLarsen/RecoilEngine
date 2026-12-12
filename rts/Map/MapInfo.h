@@ -131,6 +131,22 @@ public:
 	/** settings read from "MAP\WATER" section
 	    prefix their name with "Water" to get the TDF variable */
 	struct water_t {
+		/** a map-placed wave generator (05-044): only from the map's water table, parsed in ReadWater */
+		struct WaveGenerator {
+			std::string texture;        ///< primary texture
+			std::string rampTexture;
+			float3 position;
+			float angle;
+			float3 direction;
+			float minLifetime, maxLifetime;
+			float minInterval, maxInterval;   ///< update interval range, seconds
+			float beginSize, endSize;
+			float rampValueScale;
+			float minFramerate, maxFramerate;
+			float textureSelectionRange;
+		};
+		std::vector<WaveGenerator> waveGenerators;
+
 		float  fluidDensity;      ///< in kg/m^3
 		float  repeatX;           ///< (calculated default is in IWater)
 		float  repeatY;           ///< (calculated default is in IWater)

@@ -280,6 +280,36 @@ void CMapInfo::ReadWater()
 
 	water.shoreWaves = wt.GetBool("shoreWaves", true);
 
+	// map-placed wave generators (05-044): a Lua array of tables under water.waveGenerators; the defaults are the
+	// near values (1.05 for the original 1.0s, legacy maxFramerate 0), as in Core/ViewSettings/WaveGen.h
+	{
+		const LuaTable& waveGens = wt.SubTable("waveGenerators");
+		if (waveGens.IsValid()) {
+			for (int i = 1; ; i++) {
+				const LuaTable& genTable = waveGens.SubTable(i);
+				if (!genTable.IsValid())
+					break;
+				water_t::WaveGenerator gen;
+				gen.texture               = genTable.GetString("texture", "");
+				gen.rampTexture           = genTable.GetString("rampTexture", "");
+				gen.position              = genTable.GetFloat3("position", ZeroVector);
+				gen.angle                 = genTable.GetFloat("angle", 0.0f);
+				gen.direction             = genTable.GetFloat3("direction", ZeroVector);
+				gen.minLifetime           = genTable.GetFloat("minLifetime", 0.0f);
+				gen.maxLifetime           = genTable.GetFloat("maxLifetime", 0.0f);
+				gen.minInterval           = genTable.GetFloat("minInterval", 0.0f);
+				gen.maxInterval           = genTable.GetFloat("maxInterval", 0.0f);
+				gen.beginSize             = genTable.GetFloat("beginSize", 0.0f);
+				gen.endSize               = genTable.GetFloat("endSize", 0.0f);
+				gen.rampValueScale        = genTable.GetFloat("rampValueScale", 1.05f);
+				gen.minFramerate          = genTable.GetFloat("minFramerate", 1.05f);
+				gen.maxFramerate          = genTable.GetFloat("maxFramerate", 0.0f);
+				gen.textureSelectionRange = genTable.GetFloat("textureSelectionRange", 1.05f);
+				water.waveGenerators.push_back(gen);
+			}
+		}
+	}
+
 	water.forceRendering = wt.GetBool("forceRendering", false);
 
 	// use 'resources.lua' for missing fields  (our the engine defaults)
