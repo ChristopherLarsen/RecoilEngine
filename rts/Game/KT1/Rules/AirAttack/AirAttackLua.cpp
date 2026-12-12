@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule AirAttack: Spring.KT1.AirAttack, synced callers only (mov_gunship_circle.lua, mov_air_pass.lua).
 //   Values(lead, near share, smallest extra, radius band, air share, height share, period, window, idle steps)
-//   CircleDef(def, range, height, re-roll steps, reacquire steps)   height below 0: none      PassDef(def, swing, mult, trigger, hold)
+//   CircleDef(def, range, height, re-roll steps, reacquire steps, start turn, may flip direction)   height below 0: none      PassDef(def, swing, mult, trigger, hold)
 //   CircleCreated(u)  CircleDestroyed(u)  CircleFrame(f)  PassCreated(u)  PassDestroyed(u)  PassOrdered(u)  PassFrame(f)
 //   Circle(u) -> target, radius, side, goal x, goal z | nil   Tracked(u) -> bool   Hold(u) -> target, until | nil   Grounded(u) -> bool
 //   Count(u) -> passes, break-offs, resumed | nil

@@ -88,7 +88,7 @@ void AirAttack::CircleCreated(int32_t id) {
 void AirAttack::CircleDestroyed(int32_t id) {
 	if (state.circles.empty()) return;
 	for (auto& [g, s] : state.circles) {
-		if (s.target != id) continue;
+		if (s.target != id || s.mode != static_cast<int32_t>(AA::CircleMode::Attack)) continue;   // a work focus re-picks in CircleFrame
 		s.nextAfter = gs->GetLuaSimFrame() + 1;   // the dead target's order leaves the queue first
 		s.diedAt = gs->GetLuaSimFrame();
 	}
@@ -96,6 +96,8 @@ void AirAttack::CircleDestroyed(int32_t id) {
 }
 
 void AirAttack::TakeNext(CUnit& g, AA::Circle& s) {
+	const auto d = state.circleDefs.find(g.unitDef->id);
+	if (d == state.circleDefs.end() || d->second.range <= 0) return;   // MOV-016 v10: a builder with no weapon does not re-acquire
 	const CCommandQueue& q = Doors::Queue(g);
 	if (!q.empty()) {                  // the player's own orders go first
 		const Command& o = q.front();
@@ -105,25 +107,26 @@ void AirAttack::TakeNext(CUnit& g, AA::Circle& s) {
 	CUnit* e = CGameHelper::GetClosestEnemyUnit(&g, g.pos, static_cast<float>(g.losRadius), g.allyteam);
 	if (e == nullptr || !Grounded(*e)) return;
 	Doors::Order(g, CMD_ATTACK, {static_cast<float>(e->id)});
-	const auto d = state.circleDefs.find(g.unitDef->id);
-	if (d == state.circleDefs.end() || d->second.reacquire == 0 || s.diedAt == AA::NONE) return;
+	if (d->second.reacquire == 0 || s.diedAt == AA::NONE) return;
 	s.holdTarget = e->id;              // MOV-016 R9: no weapon is ready before the delay is over
 	s.holdUntil = s.diedAt + d->second.reacquire;
 	for (CWeapon* w : g.weapons) if (w->reloadStatus < s.holdUntil) w->reloadStatus = s.holdUntil;
 }
 
-void AirAttack::Turn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, CUnit& t, int32_t f) {
+void AirAttack::Turn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, CUnit& centre, AA::CircleMode mode, int32_t f) {
 	const AA::Values& v = state.values;
-	const float tx = t.pos.x, tz = t.pos.z, ux = u.pos.x, uz = u.pos.z;
-	const bool fresh = s.target != t.id;
+	const bool attack = mode == AA::CircleMode::Attack;
+	const float tx = centre.pos.x, tz = centre.pos.z, ux = u.pos.x, uz = u.pos.z;
+	const bool fresh = s.target != centre.id || s.mode != static_cast<int32_t>(mode);
 	if (fresh) {
-		s.target = t.id;
+		s.target = centre.id;
+		s.mode = static_cast<int32_t>(mode);
 		s.dir = AA::Side(tx, tz, ux, uz, u.speed.x, u.speed.z);   // the first circle goes the way it already moves
 		s.since = f;
 	}
 	if (fresh || s.rollAt == AA::NONE || f >= s.rollAt) {   // MOV-PAR M-7: radius, direction and height re-rolled every 1 to 2 periods
-		s.radius = AA::CircleRadius(d.range, gsRNG.NextFloat(), !Grounded(t), v);
-		if (!fresh) s.dir = gsRNG.NextFloat() < 0.5f ? -1.0f : 1.0f;   // DESIGN: a coin flip
+		s.radius = AA::CircleRadius(attack ? d.range : d.startTurn, gsRNG.NextFloat(), attack && !Grounded(centre), v);
+		if (!fresh) s.dir = AA::NextDir(s.dir, gsRNG.NextFloat(), d.dirChange);   // MOV-016 v10: the def may keep its direction
 		s.height = AA::CircleHeight(d.height >= 0 ? d.height : u.unitDef->wantedHeight, gsRNG.NextFloat(), v);
 		s.rollAt = f + d.every + static_cast<int32_t>(gsRNG.NextInt(static_cast<uint32_t>(std::max<int32_t>(1, d.every))));
 	}
@@ -142,10 +145,12 @@ void AirAttack::Turn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, CUnit& t, 
 void AirAttack::StopTurn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t f) {
 	if (s.ownGoal) SetMove(u, "supcomLuaAttackGoal", false);
 	if (s.target != AA::NONE) {
-		if (Doors::Living(s.target) == nullptr) s.nextAfter = f;   // the order went with the dying target
+		// MOV-016 v10: only a dead attack target re-acquires; a dead build or repair focus just ends the circle
+		if (s.mode == static_cast<int32_t>(AA::CircleMode::Attack) && Doors::Living(s.target) == nullptr) s.nextAfter = f;
 		SetMove(u, "wantedHeight", u.unitDef->wantedHeight);
 	}
 	s.target = AA::NONE;
+	s.mode = static_cast<int32_t>(AA::CircleMode::None);
 	s.ownGoal = false;
 	s.rollAt = AA::NONE;
 }
@@ -169,8 +174,14 @@ void AirAttack::CircleFrame(int32_t f) {
 		const CCommandQueue& q = Doors::Queue(*u);
 		const bool attack = !q.empty() && q.front().GetID() == CMD_ATTACK && q.front().GetNumParams() == 1;
 		CUnit* t = attack ? Doors::Unit(static_cast<int32_t>(q.front().GetParam(0))) : nullptr;
-		if (t != nullptr) Turn(*u, it->second, d->second, *t, f);   // MOV-PAR M-7: aircraft targets too
-		else StopTurn(*u, it->second, d->second, f);
+		const int32_t b = Doors::Building(*u);
+		CUnit* focus = b != Doors::NO_UNIT ? Doors::Unit(b) : nullptr;
+		if (focus == nullptr && !q.empty() && q.front().GetID() == CMD_REPAIR && q.front().GetNumParams() == 1)
+			focus = Doors::Unit(static_cast<int32_t>(q.front().GetParam(0)));
+		// MOV-016 v10: a build or repair focus circles too, and wins the centre; the defs have no winged or hover-over-attack unit
+		const AA::CircleMode mode = AA::CircleModeOf(false, t != nullptr, focus != nullptr);
+		if (mode == AA::CircleMode::None) StopTurn(*u, it->second, d->second, f);
+		else Turn(*u, it->second, d->second, mode == AA::CircleMode::Work ? *focus : *t, mode, f);   // MOV-PAR M-7: aircraft targets too
 	}
 }
 

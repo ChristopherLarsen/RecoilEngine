@@ -51,13 +51,20 @@ void AirAttack::BuildDefs() {
 	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
 		if (ud.id <= 0 || !DefParams::Is(ud, "supcom_air", "1")) continue;
 		const bool winged = DefParams::Is(ud, "supcom_air_winged", "1");
+		const bool transport = DefParams::Is(ud, "air_transport", "1");
 		const auto share = DefParams::Num(ud, "air_attack_circle_share"), fixed = DefParams::Num(ud, "air_attack_circle_radius");
-		const float range = (share || fixed) && !winged && !DefParams::Is(ud, "air_transport", "1") ? GroundRange(ud) : 0.0f;
-		if (range > 0) {                   // MOV-PAR M-7: the radius is drawn from the range (KT1AirAttack.cpp); the old share and fixed radius only mark a gunship
+		// MOV-PAR M-7: the radius is drawn from the range (KT1AirAttack.cpp); the old share and fixed radius only mark a gunship
+		const float range = (share || fixed) && !winged && !transport ? GroundRange(ud) : 0.0f;
+		const bool builder = ud.IsBuilderUnit() && !winged && !transport;
+		// MOV-016 v10: a builder circles its build or repair focus, and hover-over-attack units never circle
+		if (!DefParams::Is(ud, "supcom_air_hover_over_attack", "1") && (range > 0 || builder)) {
 			// air_attack_circle_every_s (default about 2): seconds between re-rolls, at least (at most twice this)
 			const float every = std::max(1.0f / FPS, DefParams::Num(ud, "air_attack_circle_every_s").value_or(1.95f));
+			// air_attack_circle_start_turn (default 41 elmos, near the original's 5 units): the build/repair circle base
+			const float startTurn = DefParams::Num(ud, "air_attack_circle_start_turn").value_or(41.0f);
 			state.circleDefs[ud.id] = {range, DefParams::Num(ud, "air_attack_circle_height").value_or(-1.0f), static_cast<int32_t>(math::floor(every * FPS + 0.5f)),
-				static_cast<int32_t>(math::floor(std::max(0.0f, DefParams::Num(ud, "air_reacquire_delay_s").value_or(0.0f)) * FPS + 0.5f))};   // DESIGN: rounds to whole steps
+				static_cast<int32_t>(math::floor(std::max(0.0f, DefParams::Num(ud, "air_reacquire_delay_s").value_or(0.0f)) * FPS + 0.5f)),
+				startTurn, DefParams::Num(ud, "air_attack_circle_dir_change").value_or(1.0f) != 0.0f};   // DESIGN: rounds to whole steps
 		}
 		const auto swing = DefParams::Num(ud, "supcom_air_pass_swing"), mult = DefParams::Num(ud, "air_break_off_random_mult");
 		if (combatStates || DefParams::Num(ud, "supcom_air_pass_random_mult") || !winged || !swing || !(*swing > 0) || !mult || !(*mult >= 1)) continue;
