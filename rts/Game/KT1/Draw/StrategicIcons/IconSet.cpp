@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "IconRuntime.h"
+#include "Game/KT1/Core/IconLexicon/IconForce.h"
 
 #include "Game/KT1/Draw/Common/FrameFacts.h"
 #include "Game/KT1/Draw/FarView/KT1FarView.h"
@@ -152,7 +153,7 @@ void Runtime::ReadParams(const FrameFacts& frame) {
 	const float zoom = frame.ZoomDist() >= 0.0f ? SupComZoomLevel::ViewWidth() * lod : 0.0f;
 	const float clampZoom = maxWidth > 0.0f ? config.view.switch_clamp * maxWidth : 0.0f;
 	// the far map view forces icons on at any distance (icon_lex FarViewOn), as does the always-show option
-	const bool force = FarView::IsFar() || options.alwaysIcons;
+	const bool force = IL::IconsForced(options, FarView::IsFar());   // 19-053
 	const bool off = options.iconsOff;
 	int nowBand = 0;
 	for (const float z: switchZooms) {
