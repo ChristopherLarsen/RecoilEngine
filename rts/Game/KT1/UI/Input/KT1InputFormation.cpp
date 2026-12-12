@@ -74,7 +74,7 @@ I::FormationValues Values() {
 	const auto* blocks = Child(f, "blocks");
 	if (blocks == nullptr) return out;
 	v.hasBlocks = true;
-	v.separation = Num(blocks->Find("separation"), 2.25f);  // DESIGN: the layout's own
+	v.separation = Num(blocks->Find("separation"), 2.28f);  // DESIGN (03-046): near the layout's own 2.25
 	if (const auto* b = Child(blocks, "land")) {
 		v.hasLand = true;
 		Rows(b->Find("steps"), v.landSteps, step);

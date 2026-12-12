@@ -356,3 +356,74 @@ KT1_CASE("FRM-CORE-RINGPICK", "frm_guard_rings.lua: in id order each unit takes 
 	KT1_CHECK(out[3].place == 3 && out[3].dz == -16);
 	KT1_CHECK(out[4].place == -1);
 }
+
+namespace {
+
+// 03-046 land block fixture: separation 2.28, land steps {{1, 4}, {5, 10}}, one line width of 5
+LayoutValues LandFixture() {
+	LayoutValues F;
+	F.hasBlocks = true;
+	F.separation = static_cast<Num>(2.28);
+	F.hasLand = true;
+	F.landSteps = {{1, 4}, {5, 10}};
+	F.landA = {{-1, 5}};
+	return F;
+}
+
+} // namespace
+
+KT1_CASE("FRM-CORE-LANDBLOCK-BIG", "03-046: a 3-cell front unit takes the centre anchor and its whole 3x3 block; the rest fill around it") {
+	// median footprint 1: step 4; cells ceil(4 * 2.28 / 4) = 3 for id 1, 1 for the rest; W = 5. Centre anchor (col 2)
+	// takes id 1: across (2 + 1 - 2) * 4 = 4, behind (0 + 1) * 4 = 4, occupying cols 2-4, rows 0-2. Cols 1 and 0 of
+	// row 0 take id 2 and id 3; col 1 of rows 1 and 2 take id 4 and id 6, col 0 of row 1 takes id 5.
+	std::vector<Member> m;
+	for (UnitId id = 1; id <= 6; ++id) m.push_back(Unit(id, Role::Front, 1));
+	m[0].footprint = 4;
+	m = WithCats(m);
+	std::vector<Slot> s;
+	KT1_CHECK_EQ(Slots(m, Kind::Line, LandFixture(), Sf1Width, s), static_cast<Num>(4));
+	KT1_CHECK_EQ(s.size(), size_t(6));
+	KT1_CHECK(Find(s, 1)->across == 4 && Find(s, 1)->behind == 4);
+	KT1_CHECK(Find(s, 2)->across == -4 && Find(s, 2)->behind == 0);
+	KT1_CHECK(Find(s, 3)->across == -8 && Find(s, 3)->behind == 0);
+	KT1_CHECK(Find(s, 4)->across == -4 && Find(s, 4)->behind == 4);
+	KT1_CHECK(Find(s, 5)->across == -8 && Find(s, 5)->behind == 4);
+	KT1_CHECK(Find(s, 6)->across == -4 && Find(s, 6)->behind == 8);
+	for (const Slot& x: s)
+		if (x.id != 1) KT1_CHECK(!(x.across >= 0 && x.across <= 8 && x.behind <= 8));   // inside id 1's block (across 0, 4, 8; behind 0, 4, 8)
+}
+
+KT1_CASE("FRM-CORE-LANDBLOCK-ROLES", "03-046: row 0 prefers front, then support at the ends; the 3-cell artillery waits for row 1") {
+	// Front 1-3 and Support 5-6 footprint 1 (1 cell), Artillery 4 footprint 4 (3 cells); W = 5, step 4. Row 0 centre out:
+	// front id 1 centre, id 2 left, id 3 right; at col 0 the artillery's block (cols 0-2) hits id 1 and id 2, so support
+	// id 5 takes it, and support id 6 takes col 4 (where the artillery would overflow). Row 1 takes the artillery at its
+	// centre anchor (col 2): across (2 + 1 - 2) * 4 = 4, behind (1 + 1) * 4 = 8.
+	std::vector<Member> m = WithCats({Unit(1, Role::Front, 1), Unit(2, Role::Front, 1), Unit(3, Role::Front, 1),
+	                                  Unit(4, Role::Artillery, 2), Unit(5, Role::Support, 3), Unit(6, Role::Support, 3)});
+	m[3].footprint = 4;
+	std::vector<Slot> s;
+	KT1_CHECK_EQ(Slots(m, Kind::Line, LandFixture(), Sf1Width, s), static_cast<Num>(4));
+	KT1_CHECK_EQ(s.size(), size_t(6));
+	KT1_CHECK(Find(s, 1)->across == 0 && Find(s, 1)->behind == 0);
+	KT1_CHECK(Find(s, 5)->across == -8 && Find(s, 5)->behind == 0);
+	KT1_CHECK(Find(s, 6)->across == 8 && Find(s, 6)->behind == 0);
+	KT1_CHECK(Find(s, 4)->across == 4 && Find(s, 4)->behind == 8);
+}
+
+KT1_CASE("FRM-CORE-LANDBLOCK-EVEN", "03-046: an even-sized unit is barred from the centre of an odd row; the next unit takes it") {
+	// Front id 1 footprint 3 (2 cells), ids 2-5 footprint 1; W = 5, step 4. At the centre anchor id 1 (even size, not the
+	// last unit) is skipped and id 2 takes 0/0; id 3 takes col 1. At col 3 id 1 fits (cols 3-4): across (3 + 0.5 - 2) * 4
+	// = 6, behind (0 + 0.5) * 4 = 2. Id 5, the last, takes the centre of row 1: 0/4.
+	std::vector<Member> m;
+	for (UnitId id = 1; id <= 5; ++id) m.push_back(Unit(id, Role::Front, 1));
+	m[0].footprint = 3;
+	m = WithCats(m);
+	std::vector<Slot> s;
+	KT1_CHECK_EQ(Slots(m, Kind::Line, LandFixture(), Sf1Width, s), static_cast<Num>(4));
+	KT1_CHECK_EQ(s.size(), size_t(5));
+	KT1_CHECK(Find(s, 2)->across == 0 && Find(s, 2)->behind == 0);
+	KT1_CHECK(Find(s, 3)->across == -4 && Find(s, 3)->behind == 0);
+	KT1_CHECK(Find(s, 1)->across == 6 && Find(s, 1)->behind == 2);
+	KT1_CHECK(Find(s, 4)->across == -8 && Find(s, 4)->behind == 0);
+	KT1_CHECK(Find(s, 5)->across == 0 && Find(s, 5)->behind == 4);
+}
