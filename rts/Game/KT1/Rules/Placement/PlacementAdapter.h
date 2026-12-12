@@ -65,7 +65,6 @@ struct DefRow {
 	float placeX = 0, placeZ = 0;
 	int upgradeTo = -1;
 	float buildDistance = 0;
-	bool hydro = false;   // a hydrocarbon plant: only on a hydrocarbon spot, where the map has any (port 02-064/066)
 };
 
 using P::Blocking;

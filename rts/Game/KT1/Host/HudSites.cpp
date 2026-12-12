@@ -4,6 +4,7 @@
 
 #include "Game/KT1/Core/Placement/PlacementRules.h"
 #include "Game/KT1/Data/Json.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "DrawShape.h"
 #include "HudData.h"
 #include "HudMatchReads.h"
@@ -52,28 +53,34 @@ bool Is(int def, const char* key) {
 	return d != nullptr && d->Param(key) == "1";
 }
 bool NeedsPoint(int def) { return Is(def, "eco_needs_point"); }
+bool NeedsHydrocarbon(int def) { return !NeedsPoint(def) && Is(def, "eco_needs_hydrocarbon"); }
 C::Half HalfOf(P::Size s) { return {s.w * HALF, s.h * HALF}; }
 
-// the map's deposits, read once a match
-const std::vector<C::Deposit>& Deposits() {
-	static std::vector<C::Deposit> points;
+struct MapDeposits {
+	std::vector<C::Deposit> mass, hydrocarbon;
+};
+// the map's deposits, read once a match; hydrocarbon spots as the match rules read them (MapOverlay and m2)
+const MapDeposits& Deposits() {
+	static MapDeposits points;
 	static const void* match = nullptr;
 	static std::string map;
 	const void* now = unitDefHandler->GetUnitDefsVec().data();
 	if (match == now && map == gameSetup->mapName) return points;   // the menu's map, reloaded into the match, can leave the same defs address
 	match = now;
 	map = gameSetup->mapName;
-	points.clear();
+	points = {};
 	CFileHandler file("mapconfig/m2_resource_points.json", SPRING_VFS_MAP);
 	std::string text, error;
 	Data::Node root;
-	if (!file.FileExists() || !file.LoadStringData(text) || !Data::ReadObject(text, root, error)) return points;
-	if (const auto* list = root.Find("points"); list != nullptr) {
-		for (const auto& p: list->items) {
-			if (p.items.size() < 2) continue;                                       // DESIGN: x, z
-			points.push_back({std::strtof(p.items[0].text.c_str(), nullptr), std::strtof(p.items[1].text.c_str(), nullptr)});
+	if (file.FileExists() && file.LoadStringData(text) && Data::ReadObject(text, root, error)) {
+		if (const auto* list = root.Find("points"); list != nullptr) {
+			for (const auto& p: list->items) {
+				if (p.items.size() < 2) continue;                                       // DESIGN: x, z
+				points.mass.push_back({std::strtof(p.items[0].text.c_str(), nullptr), std::strtof(p.items[1].text.c_str(), nullptr)});
+			}
 		}
 	}
+	points.hydrocarbon = MatchFacts::MapHydroPoints();
 	return points;
 }
 
@@ -145,10 +152,11 @@ float Cell() {
 Site Snap(int def, float x, float z, int facing) {
 	const auto half = HalfOf(Footprint(def, facing));
 	const float cell = Cell();
-	const bool point = NeedsPoint(def), fine = !point && Is(def, "supcom_footprint_squares");
+	const bool point = NeedsPoint(def), hydro = NeedsHydrocarbon(def);
+	const bool fine = !point && !hydro && Is(def, "supcom_footprint_squares");
 	Site out{x, 0.0f, z, def, facing};
-	if (point) {                                                                      // gamedata/deposit_cells.lua Place
-		const auto& all = Deposits();
+	if (point || hydro) {                                                             // gamedata/deposit_cells.lua Place
+		const auto& all = hydro ? Deposits().hydrocarbon : Deposits().mass;
 		if (const int k = C::OnCell(all, x, z, cell, PICK_TOL); k >= 0) {
 			const auto r = C::DepositRect(all[k], cell);
 			x = (r.x1 + r.x2) * HALF;
@@ -196,8 +204,8 @@ P::Verdict Check(lua_State* L, const Site& s) {
 			for (float z = site.z1 + HALF_SQUARE; z <= site.z2 - HALF_SQUARE; z += SQUARE) f.wet = f.wet || HudUnits::Height(x, z) < 0.0f;
 		f.water = def->floatOnWater || def->minWaterDepth > 0.0f;
 	}
-	f.needsPoint = NeedsPoint(s.def);
-	f.deposit = !f.needsPoint || C::Find(Deposits(), site, Cell()) >= 0;
+	f.needsPoint = NeedsPoint(s.def) || NeedsHydrocarbon(s.def);
+	f.deposit = !f.needsPoint || C::Find(NeedsHydrocarbon(s.def) ? Deposits().hydrocarbon : Deposits().mass, site, Cell()) >= 0;
 	return P::Judge(f);
 }
 
@@ -219,7 +227,7 @@ std::vector<int> Builders(lua_State* L) {
 	return out;
 }
 
-const std::vector<C::Deposit>& Points() { return Deposits(); }
+const std::vector<C::Deposit>& Points() { return Deposits().mass; }
 
 int Facing() { return guihandler == nullptr ? 0 : guihandler->buildFacing; }
 void SetFacing(int facing) { if (guihandler != nullptr) guihandler->SetBuildFacing(facing); }

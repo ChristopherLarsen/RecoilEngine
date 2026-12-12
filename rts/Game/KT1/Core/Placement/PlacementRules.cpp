@@ -147,6 +147,7 @@ const char* ReasonText(Reason r) {
 		case Reason::WRONG_TERRAIN: return "wrong terrain";
 		case Reason::TOO_STEEP: return "too steep";
 		case Reason::OVERLAPS: return "overlaps structure";
+		case Reason::ON_DEPOSIT: return "on a deposit";
 		case Reason::NO_DEPOSIT: return "no deposit";
 		case Reason::NONE: break;
 	}

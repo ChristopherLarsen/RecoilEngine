@@ -29,6 +29,7 @@ void Walk::Init(int32_t maxUnits, int32_t teamCount, const Values& v, std::vecto
 	pairHold.clear();
 	idealClear.clear();
 	points.clear();
+	hydroPoints.clear();
 	jobs.clear();
 	events.clear();
 	drained = 0;
@@ -166,6 +167,7 @@ void Walk::Apply(const Input& in) {
 			break;
 		case Op::Facts: TakeFacts(in.facts); break;
 		case Op::Points: points = in.points; break;
+		case Op::HydroPoints: hydroPoints = in.points; break;
 	}
 }
 

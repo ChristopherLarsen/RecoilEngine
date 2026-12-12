@@ -37,7 +37,7 @@ void PutInput(Trace::Bytes& bytes, const Input& in) {
 bool GetInput(Trace::ByteReader& bytes, Input& in) {
 	in = {};
 	const uint8_t op = bytes.Get<uint8_t>();
-	if (op > static_cast<uint8_t>(Op::Points)) return false;
+	if (op > static_cast<uint8_t>(Op::HydroPoints)) return false;
 	in.op = static_cast<Op>(op);
 	Fields::Get get{bytes};
 	Fields::Input(get, in);

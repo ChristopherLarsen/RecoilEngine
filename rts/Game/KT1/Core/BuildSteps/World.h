@@ -75,7 +75,8 @@ struct DefFacts {
 	bool canFly = false;
 	bool capturable = false;
 	bool reclaimable = false;      // the unit data's flag (REQ ECO-019 v2 R1)
-	bool needsPoint = false;       // goes on a resource point
+	bool needsPoint = false;       // goes on a mass deposit
+	bool needsHydrocarbon = false; // goes on a hydrocarbon deposit
 	bool fine = false;             // the 8-elmo build grid
 	bool hasGap = false;           // eco_fac_gap given
 	bool hasPad = false;           // eco_pad_free_fraction given
@@ -86,7 +87,7 @@ struct DefFacts {
 	template<class S> void Visit(S&& s) {
 		s(buildSpeed); s(buildDistance); s(buildTime); s(metal); s(energy); s(padFree); s(extraHold); s(clearDistance);
 		s(rolloff); s(reclaimMult); s(xsize); s(zsize); s(builder); s(factory); s(command); s(canFly); s(capturable);
-		s(reclaimable); s(needsPoint); s(fine); s(hasGap); s(hasPad); s(hasClear); s(hasReclaimMult);
+		s(reclaimable); s(needsPoint); s(needsHydrocarbon); s(fine); s(hasGap); s(hasPad); s(hasClear); s(hasReclaimMult);
 	}
 };
 

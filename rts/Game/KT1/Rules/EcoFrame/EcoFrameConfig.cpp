@@ -139,6 +139,9 @@ void EcoFrame::HandBuildValues() {
 	points.points = MatchFacts::MapPoints();
 	Placement::SetPoints(points.points, config.build.cell);
 	build->Do(points);
+	CB::Input hydro = BuildSteps::System::Change(CB::Op::HydroPoints, CB::NONE);
+	hydro.points = MatchFacts::MapHydroPoints();
+	build->Do(hydro);
 	Placement::PaysFeatureEnergy(true);   // map props pay their energy
 	economy->SetValues(config.window, config.fieldRestart, config.stallRestart >= 0 ? config.stallRestart : economy->Core().Values().stallRestartSeconds);
 	economy->Facts().overflowDefault = MatchOptionsApi::Yes("overflow_default");

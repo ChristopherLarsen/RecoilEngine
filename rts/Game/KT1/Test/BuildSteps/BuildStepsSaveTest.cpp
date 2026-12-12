@@ -150,6 +150,9 @@ void Busy(Walk& w, World& world) {
 	in = Change(Op::Points, NONE);
 	in.points = {{160, 320, 2, 4}};
 	w.Apply(in);
+	in = Change(Op::HydroPoints, NONE);
+	in.points = {{320, 160}};
+	w.Apply(in);
 	in = Change(Op::Facts, NONE);
 	in.facts.carriers = {CAPTOR};
 	in.facts.fixed = {{1, 2.0f}};

@@ -425,6 +425,18 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 		drop = true;
 		return false;
 	}
+	// BLD-001 R7, as the start-time gate: the kind still needs its own deposit (a map without any: never)
+	const P::Kind& kind = defs[def].kind;
+	if (kind.deposit != P::DepositKind::NONE) {
+		const P::Half h = P::FootprintHalf(kind.xsize, kind.zsize, facing);
+		const bool on = kind.deposit == P::DepositKind::HYDROCARBON
+			? OnHydro(x, z, h.x, h.z, kind.fine) : OnPoint(x, z, h.x, h.z, kind.fine);
+		if (!on) {
+			Refuse(team, builder, def, P::Reason::NO_DEPOSIT, x, z);
+			drop = true;
+			return false;
+		}
+	}
 	const P::Rect site = PlaceRect(def, bx, bz, facing);
 	if (ReclaimProps(def, site, builder)) return false;   // BLD-001 v13 R3, R4
 	const Cleared c = ClearUnits(team, def, bx, bz, facing, unitHandler.GetUnit(builder));

@@ -4,7 +4,8 @@
 // Saved between steps (the engine saves between frames; a walk saved inside a step is refused at load): the values as the
 // Lua last handed them in, every unit's and army's record, the id lists, the set-up clocks, the factories' holds, what each
 // target was paid, the capture ledger, the reclaim and wreck orders, the wreck values and multipliers, the pair holds and
-// ideal clearances, the resource points, the last settle's jobs (the economy may still grant them) and the last step's events.
+// ideal clearances, the resource and hydrocarbon points, the last settle's jobs (the economy may still grant them) and
+// the last step's events.
 // Not saved: the def facts and command ids (rebuilt), the roll-off times and the capture grace (from the values), and what a
 // step builds and clears (walk, nearby, cursor, the unit a pause is about).
 // Load needs a walk made by Init with the same unit, team and def counts, and refuses another.
@@ -17,7 +18,7 @@
 
 namespace KT1::Core::BuildSteps {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what BuildStepsSave or the rule's System writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what BuildStepsSave or the rule's System writes changes
 
 struct SaveAccess {
 	static void Save(const Walk& walk, Registry::Writer& out);

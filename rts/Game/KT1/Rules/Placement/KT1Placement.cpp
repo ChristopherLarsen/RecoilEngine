@@ -262,6 +262,7 @@ void PlacementRule::ReadDefs() {
 		f.buildOn = Param(*ud, "build_on");
 		f.maxGroundVariation = Param(*ud, "max_ground_variation");
 		f.needsPoint = Param(*ud, "eco_needs_point") == "1";
+		f.needsHydrocarbon = Param(*ud, "eco_needs_hydrocarbon") == "1";
 		f.fine = Param(*ud, "supcom_footprint_squares") == "1";
 		f.mobileBuild = Param(*ud, "need_mobile_build") == "1";
 		DefRow& d = defs[id];
@@ -273,7 +274,6 @@ void PlacementRule::ReadDefs() {
 		d.placeX = px;
 		d.placeZ = pz;
 		d.buildDistance = ud->buildDistance;
-		d.hydro = ud->name.find("_hydro_") != std::string::npos;
 		if (const std::string to = Param(*ud, "eco_upgrade_to"); !to.empty()) {
 			if (const UnitDef* t = unitDefHandler->GetUnitDefByName(to); t != nullptr) d.upgradeTo = t->id;
 		}
@@ -362,9 +362,7 @@ bool PlacementRule::OnHydro(float x, float z, float hx, float hz, bool fine) con
 P::Reason PlacementRule::Check(int team, int def, float x, float z, int facing, const CUnit* builder, bool known) {
 	const bool listed = builder == nullptr || Listed(*builder, def);
 	float bx = 0, bz = 0;
-	P::Kind kind = defs[def].kind;
-	const bool hydro = defs[def].hydro && !hydroPoints.empty();
-	if (hydro) kind.depositOnly = true;
+	const P::Kind kind = defs[def].kind;
 	return P::CheckSite(kind, x, z, facing, listed, siteValues,
 		[](float hx, float hz) { return CGround::GetHeightReal(hx, hz); },
 		[&](float sx, float sz) {
@@ -372,7 +370,13 @@ P::Reason PlacementRule::Check(int team, int def, float x, float z, int facing, 
 			if (o != nullptr) placementState.lastOccupant = o->id;
 			return o != nullptr;
 		},
-		[&](float ox, float oz, float hx, float hz, bool fine) { return hydro ? OnHydro(ox, oz, hx, hz, fine) : OnPoint(ox, oz, hx, hz, fine); }, bx, bz);
+		[&](P::DepositKind want, float ox, float oz, float hx, float hz, bool fine) {
+			switch (want) {
+				case P::DepositKind::MASS: return OnPoint(ox, oz, hx, hz, fine);
+				case P::DepositKind::HYDROCARBON: return OnHydro(ox, oz, hx, hz, fine);
+				default: return (placementState.havePoints && OnPoint(ox, oz, hx, hz, fine)) || OnHydro(ox, oz, hx, hz, fine);
+			}
+		}, bx, bz);
 }
 
 // the team rules params build_refused and build_refused_frame, the log; check: the refusal column only
