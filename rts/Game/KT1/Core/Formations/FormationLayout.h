@@ -129,6 +129,7 @@ struct LayoutValues {
 	// F.blocks (PTH-006 v7 R6, R7)
 	bool hasBlocks = false;
 	Num separation = static_cast<Num>(2.28);   // the default BlockOf separation when the table has none (FRM-001 v10 section 2)
+	Num separation = 0;                    // set by the reader: 2.28 when the table has none
 	bool hasLand = false;
 	std::vector<StepPoint> landSteps;
 	std::vector<LandBlockRow> landA, landB;
@@ -179,6 +180,7 @@ struct Block {
 	Num step = 0;
 	int32_t width = 0;     // 0: no row of the table matched (the Lua's nil width)
 	Num gap = 0;
+	bool land = false;
 };
 bool BlockOf(std::span<const Member> members, Kind kind, const LayoutValues& F, Block& out);   // false: the Lua's nil
 

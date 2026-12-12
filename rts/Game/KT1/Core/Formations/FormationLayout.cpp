@@ -15,6 +15,14 @@ namespace {
 constexpr Num TWO = 2;   // DESIGN: halving (a midpoint), as frm_layout.lua
 constexpr Num FACING_MIN = static_cast<Num>(1e-6);        // PARITY:frm_layout.lua L.Facing `l > 1e-6`
 constexpr Num CEIL_EPS = static_cast<Num>(1e-9);          // PARITY:frm_layout.lua L.Block `- 1e-9`
+constexpr Num LAND_STEP_FRACTION = static_cast<Num>(2.78);   // DESIGN (03-046): the land step fallback, max(median * this, median + LAND_STEP_ABSOLUTE)
+constexpr Num LAND_STEP_ABSOLUTE = static_cast<Num>(2.05);
+// DESIGN (03-046): the land block tables when the chosen one is empty (cutoffs near the original's, widths exact):
+// the line (attack) widths and the compact (growth) widths, each ending in its catch-all row
+constexpr LandBlockRow LAND_LINE_DEFAULTS[] = {{static_cast<Num>(16.5), 8}, {static_cast<Num>(30.5), 10}, {static_cast<Num>(48.5), 12},
+                                               {static_cast<Num>(70.5), 14}, {static_cast<Num>(96.5), 16}, {static_cast<Num>(126.5), 18}, {-1, 20}};
+constexpr LandBlockRow LAND_COMPACT_DEFAULTS[] = {{static_cast<Num>(3.5), 3}, {static_cast<Num>(12.5), 4}, {static_cast<Num>(20.5), 5},
+                                                  {static_cast<Num>(30.5), 6}, {static_cast<Num>(42.5), 7}, {-1, 8}};
 constexpr Num KEY_FACING = 1000;                          // PARITY:frm_layout.lua L.Key facing to a thousandth
 constexpr Num AIR_SMALL = static_cast<Num>(2.08);         // FRM-001 v10: other air (and the T1 cap)
 constexpr Num AIR_MEDIUM = static_cast<Num>(3.12);        // FRM-001 v10: gunship (and the T2 cap)
@@ -354,6 +362,127 @@ bool ChevronSlots(const std::vector<Member>& members, Kind kind, const LayoutVal
 		}
 	}
 	return true;
+// a land unit's size in block cells: ceil(footprint * separation / step - 1e-9), at least one (03-046)
+int32_t LandCells(const Member& m, Num separation, Num step) {
+	return static_cast<int32_t>(LuaMax(1, LuaCeil(RowFootprint(m) * separation / step - CEIL_EPS)));
+}
+
+// the land block builder (03-046; the original's BlockBuilderLand, simplified to our categories and anchors): rows
+// front to back, columns centre out, each anchor taking the first unit its row prefers whose cells-by-cells block
+// (down and right from the anchor) is free. A fresh row whose whole scan places nothing force-places the preferred
+// head unit at column 0, so a unit wider than the row (or barred everywhere) still gets a place.
+Num LandBlockSlots(const std::vector<Member>& members, const Block& blk, const LayoutValues& F, std::vector<Slot>& out) {
+	const int32_t W = blk.width;
+	const Num step = blk.step;
+	struct Queued {
+		const Member* member;
+		int32_t cells;
+	};
+	std::vector<Queued> queues[4];   // by Category: Front, Artillery, Missile, Support
+	for (const Member& m: members) queues[static_cast<size_t>(m.cat)].push_back({&m, LandCells(m, F.separation, step)});
+	for (auto& q: queues) {
+		std::sort(q.begin(), q.end(), [](const Queued& a, const Queued& b) {
+			if (a.cells != b.cells) return a.cells > b.cells;   // larger cells first, then the unit id
+			return a.member->id < b.member->id;
+		});
+	}
+	const auto remainingCount = [&queues]() {
+		int32_t n = 0;
+		for (const auto& q: queues) n += static_cast<int32_t>(q.size());
+		return n;
+	};
+	const auto remainingCells = [&queues]() {
+		int32_t n = 0;
+		for (const auto& q: queues)
+			for (const Queued& item: q) n += item.cells;
+		return n;
+	};
+	std::vector<std::vector<char>> occupied;
+	const auto occupiedAt = [&occupied](int32_t r, int32_t c) {
+		return r >= 0 && r < static_cast<int32_t>(occupied.size()) && c >= 0 && c < static_cast<int32_t>(occupied[r].size()) && occupied[r][c] != 0;
+	};
+	const auto rowOccupied = [&occupied](int32_t r) {
+		if (r < 0 || r >= static_cast<int32_t>(occupied.size())) return false;
+		for (const char cell: occupied[r])
+			if (cell != 0) return true;
+		return false;
+	};
+	const auto placeAt = [&occupied, &queues, &out, W, step, TWO](size_t cat, size_t at, int32_t col, int32_t row, int32_t cells) {
+		const Queued item = queues[cat][at];
+		Slot s;
+		s.cat = item.member->cat;
+		s.id = item.member->id;
+		s.across = (static_cast<Num>(col) + static_cast<Num>(cells - 1) / TWO - static_cast<Num>(W - 1) / TWO) * step;
+		s.behind = (static_cast<Num>(row) + static_cast<Num>(cells - 1) / TWO) * step;
+		out.push_back(s);
+		if (static_cast<int32_t>(occupied.size()) < row + cells) occupied.resize(static_cast<size_t>(row + cells));
+		for (int32_t r = row; r < row + cells; ++r) {
+			if (static_cast<int32_t>(occupied[r].size()) < col + cells) occupied[r].resize(static_cast<size_t>(col + cells), 0);
+			for (int32_t c = col; c < col + cells; ++c) occupied[r][c] = 1;
+		}
+		queues[cat].erase(queues[cat].begin() + static_cast<std::ptrdiff_t>(at));
+	};
+	const Category frontFirst[4] = {Category::Front, Category::Artillery, Category::Missile, Category::Support};
+	const Category behindFirst[4] = {Category::Artillery, Category::Missile, Category::Front, Category::Support};
+	int32_t row = 0;
+	while (remainingCount() > 0) {
+		// the row-parity shortening, at a fresh row only (a row a large unit above already occupies keeps its full
+		// length): drop one column while the remaining units are fewer than the row, of the other parity, and their
+		// cells together still fit the row
+		const bool fresh = !rowOccupied(row);
+		int32_t rowLen = W;
+		const int32_t remaining = remainingCount();
+		if (fresh && remaining < rowLen && (remaining % 2) != (rowLen % 2) && remainingCells() < rowLen) --rowLen;
+		if (rowLen < 1) rowLen = 1;
+		std::vector<int32_t> cols;
+		for (int32_t c = 0; c < rowLen; ++c) cols.push_back(c);
+		const Num centre = static_cast<Num>(rowLen - 1) / TWO;
+		std::sort(cols.begin(), cols.end(), [centre](int32_t a, int32_t b) {
+			const Num da = std::fabs(static_cast<Num>(a) - centre);
+			const Num db = std::fabs(static_cast<Num>(b) - centre);
+			if (da != db) return da < db;
+			return a < b;   // centre out, ties to the lower column
+		});
+		const Category* const pref = (row == 0) ? frontFirst : behindFirst;
+		bool placed = false;
+		for (size_t vi = 0; vi < cols.size(); ++vi) {
+			const int32_t col = cols[vi];
+			if (occupiedAt(row, col)) continue;
+			bool anchorPlaced = false;
+			for (int32_t pi = 0; pi < 4 && !anchorPlaced; ++pi) {
+				const size_t cat = static_cast<size_t>(pref[pi]);
+				auto& q = queues[cat];
+				for (size_t qi = 0; qi < q.size(); ++qi) {
+					const int32_t cells = q[qi].cells;
+					if (cells > W || col + cells > rowLen) continue;   // wider than the row: the force below takes it
+					if ((rowLen % 2) != 0 && col == (rowLen - 1) / 2 && (cells % 2) == 0 && remainingCount() > 1) continue;   // an even size is barred from the centre of an odd row, unless it is the last unit
+					const int32_t whichCol = static_cast<int32_t>(vi) + 1;   // centre-out place, as the original's
+					if (whichCol > rowLen - (cells / 2) * 2 && cells <= rowLen / 2) continue;   // a large unit is barred near the row's ends
+					bool blocked = false;
+					for (int32_t r = row; r < row + cells && !blocked; ++r)
+						for (int32_t c = col; c < col + cells; ++c)
+							if (occupiedAt(r, c)) blocked = true;
+					if (blocked) continue;
+					placeAt(cat, qi, col, row, cells);
+					anchorPlaced = true;
+					placed = true;
+					break;
+				}
+			}
+		}
+		if (!placed && fresh) {
+			bool forced = false;
+			for (int32_t pi = 0; pi < 4 && !forced; ++pi) {
+				const size_t cat = static_cast<size_t>(pref[pi]);
+				if (queues[cat].empty()) continue;
+				placeAt(cat, 0, 0, row, queues[cat][0].cells);
+				forced = true;
+			}
+			if (!forced) break;   // nothing left (the loop condition says otherwise)
+		}
+		++row;
+	}
+	return step;
 }
 
 } // namespace
@@ -513,21 +642,30 @@ bool BlockOf(std::span<const Member> members, Kind kind, const LayoutValues& F, 
 	std::sort(fps.begin(), fps.end());
 	const Num f = fps[(fps.size() + 1) / 2 - 1];   // median: fps[math.floor((#fps + 1) / 2)]
 	Num step = 0;
+	Num area = 0;
 	if (land) {
-		if (!F.hasLand || F.landSteps.empty()) return false;
-		step = RowStep(F.landSteps, f);
+		if (!F.landSteps.empty()) step = RowStep(F.landSteps, f);
+		if (!(step > 0)) step = LuaMax(f * LAND_STEP_FRACTION, f + LAND_STEP_ABSOLUTE);   // DESIGN (03-046): no step table (the median-sized step)
+		for (const Member& m: members) {
+			const Num cells = static_cast<Num>(LandCells(m, F.separation, step));
+			area = area + cells * cells;
+		}
 	} else {
 		if (!F.hasNaval) return false;
 		step = LuaMax(F.navalStepFraction * f, f + F.navalStepAbsolute);
+		const Num across = LuaMax(1, LuaCeil(f * F.separation / step - CEIL_EPS));
+		for (size_t i = 0; i < members.size(); ++i) area = area + across * across;
 	}
-	const Num across = LuaMax(1, LuaCeil(f * F.separation / step - CEIL_EPS));
-	Num area = 0;
-	for (size_t i = 0; i < members.size(); ++i) area = area + across * across;
 	out = {};
 	out.step = step;
 	out.gap = step;
+	out.land = land;
 	if (land) {
-		const std::vector<LandBlockRow>& t = (kind == Kind::Compact) ? F.landB : F.landA;
+		const std::vector<LandBlockRow>& chosen = (kind == Kind::Compact) ? F.landB : F.landA;
+		std::span<const LandBlockRow> t;
+		if (!chosen.empty()) t = std::span<const LandBlockRow>(chosen.data(), chosen.size());
+		else if (kind == Kind::Compact) t = std::span<const LandBlockRow>(LAND_COMPACT_DEFAULTS);
+		else t = std::span<const LandBlockRow>(LAND_LINE_DEFAULTS);
 		for (const LandBlockRow& row: t)
 			if (row.areaUpTo < 0 || area <= row.areaUpTo) { out.width = row.width; break; }
 	} else {
@@ -581,6 +719,7 @@ Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const 
 	Block blk;
 	const bool hasBlk = BlockOf(members, kind, F, blk);         // PTH-006 v7 R6, R7
 	if (hasBlk) slot = blk.step;
+	if (hasBlk && blk.land && blk.width > 0 && blk.step > 0) return LandBlockSlots(members, blk, F, out);   // 03-046: the land block, both kinds
 	const Num gap = hasBlk ? blk.gap : (F.hasRankGap ? F.rankGap : slot);
 	std::vector<const Member*> row;
 	row.reserve(members.size());

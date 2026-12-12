@@ -207,6 +207,7 @@ std::vector<F::NavalBlockRow> Naval(const LuaTable& t) {
 }
 // gamedata/frm_values.lua's frm (the rank width as its table)
 Formations::Layout ReadLayout(const LuaTable& t) {
+	constexpr float SEPARATION = 2.28f;      // DESIGN (03-046): near the layout's own 2.25
 	Formations::Layout out;
 	F::LayoutValues& v = out.values;
 	v.spacingExtra = t.GetFloat("spacing_extra", 0);

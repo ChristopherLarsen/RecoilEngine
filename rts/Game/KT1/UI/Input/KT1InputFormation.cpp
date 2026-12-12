@@ -105,6 +105,7 @@ I::FormationValues Values() {
 	if (blocks == nullptr) return out;
 	v.hasBlocks = true;
 	v.separation = Num(blocks->Find("separation"), v.separation);  // FRM-001 v10: 2.28 by default (section 2)
+	v.separation = Num(blocks->Find("separation"), 2.28f);  // DESIGN (03-046): near the layout's own 2.25
 	if (const auto* b = Child(blocks, "land")) {
 		v.hasLand = true;
 		Rows(b->Find("steps"), v.landSteps, step);
