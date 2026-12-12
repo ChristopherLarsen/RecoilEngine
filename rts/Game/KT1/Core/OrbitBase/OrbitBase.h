@@ -2,7 +2,7 @@
 // KT1 OrbitBase core (port leaf 12-065): a base that keeps one child unit (the satellite). No engine include.
 //
 // The base holds at most one child. With none it orders one built (when finished and idle); the child it builds is its
-// own. The base's death kills the child; the base given to another army takes the child with it.
+// own. A satellite ordered by hand is refused while one exists or is already ordered. The base's death kills the child; the base given to another army takes the child with it.
 
 #ifndef KT1_CORE_ORBIT_BASE_H
 #define KT1_CORE_ORBIT_BASE_H
@@ -25,6 +25,11 @@ struct State {
 		int32_t& c = child.try_emplace(base, NONE).first->second;
 		if (!childAlive) c = NONE;
 		return c == NONE && idle;
+	}
+	// a satellite order given by hand: refused while the base has a living satellite or one already ordered (queued or in
+	// the build); `ordered` counts the base's queued and current satellite orders
+	bool RefusesManual(int32_t base, bool childAlive, int ordered) const {
+		return childAlive || ordered > 0 || Of(base) != NONE;
 	}
 	void Adopt(int32_t base, int32_t unit) { child[base] = unit; }
 	// the base is gone: its child (NONE: none)

@@ -12,6 +12,10 @@
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "Lua/SupComTargeting.h"
+#include "Game/KT1/Core/Targeting/PreferredClass.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
 
 namespace KT1 {
 namespace {
@@ -59,6 +63,8 @@ protected:
 			{"api", "hudOrders.WatchAttack", "watched"},
 			{"action", "dive_all", "diveall"},        // port leaf 17-106
 			{"action", "undive_all", "surfaceall"},
+			{"action", "target_prefer_hover", "preferhover"},   // port leaf 17-199
+			{"action", "target_prefer_reset", "preferreset"},
 		}};
 	}
 	void Taken() override {
@@ -92,6 +98,8 @@ protected:
 			const auto at = std::find(grid.toggleKinds.begin(), grid.toggleKinds.end(), name.substr(7));
 			if (at != grid.toggleKinds.end()) ClickToggle(static_cast<int>(at - grid.toggleKinds.begin()));
 		} else if (name == "diveall" || name == "surfaceall") U::Give(L, M::Selection(), O::DIVE, {name == "diveall" ? 1.0f : 0.0f});   // DESIGN: the order's parameter
+		else if (name == "preferhover") PreferHovered();
+		else if (name == "preferreset") U::Give(L, M::Selection(), O::TARGET_PRIORITY, {0.0f});   // mode 0: the defaults
 		else if (name == "commanded") Commanded(static_cast<int>(ArgNumber(0)), static_cast<int>(ArgNumber(1)));
 		else if (name == "notified") {        // the call-in: the order, its parameters, its options
 			int params = 0;
@@ -256,6 +264,21 @@ private:
 			if (s == 1) on = true; else if (s == 0) off = true;
 		}
 		return on ? (off ? 2 : 1) : (off ? 0 : -1);
+	}
+	// port 17-199: the selection prefers the class of the unit under the pointer; nothing under it: no change
+	void PreferHovered() {
+		const auto m = U::Mouse();
+		const auto hit = U::UnitAt(static_cast<int>(m.x), static_cast<int>(m.y));
+		if (!hit) return;
+		const CUnit* t = unitHandler.GetUnit(*hit);
+		if (t == nullptr || t->unitDef == nullptr) return;
+		const unsigned mask = SupComTargeting::ClassMaskOf(t->unitDef->id);
+		for (int c = 1; c < static_cast<int>(Core::Targeting::PREFERRED_CLASS_COUNT); ++c)
+			if (mask & (1u << c)) {   // the first class the type is in (the order of the enum)
+				U::Give(L, M::Selection(), O::TARGET_PRIORITY, {2.0f, static_cast<float>(c)});   // mode 2 and the class
+				dirty = true;
+				return;
+			}
 	}
 	void TogglePriorities() {   // the original: on goes to the defaults, off or mixed to the snipe list
 		const int s = PrioritiesState();

@@ -41,6 +41,12 @@ namespace SupComTargeting {
 	void SetSnipeRank(int unitDefID, int rank);
 	// mode 0: the default priorities; 1: the snipe list first, then the defaults
 	void SetPriorities(int unitID, int mode, int frame);
+	// port 17-199: the preferred class (KT1::Targeting::PreferredClass, 0 none). A type's class bits are set at load; the class is
+	// per unit, synced and saved; the guns of the unit pick targets of that class first
+	void SetClassMask(int unitDefID, unsigned mask);
+	unsigned ClassMaskOf(int unitDefID);
+	void SetPreferred(int unitID, int cls, int frame);
+	int PreferredOf(int unitID);
 	int PrioritiesOf(int unitID);   // 0 or 1; -1: no guns
 	void AddGun(int unitID, int weaponIndex0, int weaponDefID, int firstScanFrame);
 	void WakeUnit(int unitID, int frame);

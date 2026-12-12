@@ -3,6 +3,7 @@
 // read once at Start from the unit and weapon defs (LUA-FREE S19).
 
 #include "KT1TargetingDefs.h"
+#include "Game/KT1/Core/Targeting/PreferredClass.h"
 
 #include <cstdlib>
 #include <string>
@@ -186,6 +187,10 @@ void FeedEngineStep(const TG::TargetingDefs& defs, const TG::TargetingParams& p,
 	}
 	for (int id = 1; id <= unitDefHandler->NumUnitDefs(); ++id)   // port 06-061
 		if (const UnitDef* ud = unitDefHandler->GetUnitDefByID(id)) SupComTargeting::SetSnipeRank(id, SnipeRankOf(ud));
+	{   // port 17-199: each type's class bits
+		const std::vector<uint16_t> masks = Core::Targeting::BuildClassMasks(defs.units);
+		for (size_t ud = 0; ud < masks.size(); ++ud) SupComTargeting::SetClassMask(static_cast<int>(ud), masks[ud]);
+	}
 	(void)cfg;
 }
 
