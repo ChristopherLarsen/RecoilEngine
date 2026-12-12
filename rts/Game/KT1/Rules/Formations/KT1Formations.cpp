@@ -234,6 +234,7 @@ void Formations::Start() {
 		i.member.missile = Custom(*def, "frm_missile") == "1";
 		i.member.footprint = Footprint(*def);
 		i.member.speed = def->speed;
+		i.member.fly = def->canfly;   // FRM-002 v2: the layer SplitByLayer reads (Info::fly below carries the same fact)
 		i.mobile = def->speed > 0;
 		i.fly = def->canfly;
 		i.turnRate = def->turnRate;
