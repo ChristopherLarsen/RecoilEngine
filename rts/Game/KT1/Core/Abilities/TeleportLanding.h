@@ -1,0 +1,23 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Abilities core: where a teleport lands (port 13-064). PARITY-VALUES
+// The asked spot when the unit can stand there; else the first free spot on growing square rings around it.
+#ifndef KT1_CORE_ABILITIES_TELEPORT_LANDING_H
+#define KT1_CORE_ABILITIES_TELEPORT_LANDING_H
+
+#include <functional>
+
+namespace KT1::Core::Abilities {
+
+constexpr int LANDING_PROBES = 900;    // PARITY:G0-CMD (the original gives up after this many tries)
+constexpr float LANDING_STEP = 8;      // DESIGN: elmos between tries, one map square
+
+struct Landing { bool found = false; float x = 0, z = 0; };
+
+// free(x, z): the unit may stand there (on the map, ground it can use, nothing in the way). Tries the spot, then
+// ring 1 (8 spots), ring 2 (16), ... in a fixed order, so every client picks the same spot.
+Landing FindLanding(float x, float z, const std::function<bool(float, float)>& free,
+	int probes = LANDING_PROBES, float step = LANDING_STEP);
+
+}
+
+#endif

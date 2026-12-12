@@ -1,0 +1,37 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 teleport landing cases (port 13-064).
+
+#include <cmath>
+
+#include "Game/KT1/Core/Abilities/TeleportLanding.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Abilities;
+
+KT1_CASE("13-064", "a free asked spot is used as given") {
+	const Landing l = FindLanding(100, 200, [](float, float) { return true; });
+	KT1_CHECK(l.found);
+	KT1_CHECK_EQ(l.x, 100.0f);
+	KT1_CHECK_EQ(l.z, 200.0f);
+}
+
+KT1_CASE("13-064", "a blocked spot moves to the nearest free ring, never onto the block") {
+	const auto free = [](float x, float z) { return std::fabs(x - 100) > 12 || std::fabs(z - 100) > 12; };   // 3x3 squares blocked
+	const Landing l = FindLanding(100, 100, free);
+	KT1_CHECK(l.found);
+	KT1_CHECK(free(l.x, l.z));
+	KT1_CHECK(std::fabs(l.x - 100) <= 16 && std::fabs(l.z - 100) <= 16);   // ring 2
+}
+
+KT1_CASE("13-064", "the search is the same every time and stops after the probe limit") {
+	int calls = 0;
+	const Landing none = FindLanding(0, 0, [&](float, float) { ++calls; return false; });
+	KT1_CHECK(!none.found);
+	KT1_CHECK_EQ(calls, LANDING_PROBES);
+	const auto edge = [](float x, float) { return x >= 30; };
+	const Landing a = FindLanding(0, 0, edge), b = FindLanding(0, 0, edge);
+	KT1_CHECK(a.found && a.x == b.x && a.z == b.z);
+}
+
+}

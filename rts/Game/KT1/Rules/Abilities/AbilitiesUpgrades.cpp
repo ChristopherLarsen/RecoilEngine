@@ -7,9 +7,14 @@
 #include <set>
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Map/Ground.h"
+#include "Map/ReadMap.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -238,14 +243,28 @@ void Abilities::Cancel(int32_t f, int32_t id, Upgraded& s) {   // no refund (CMD
 	if (static_cast<AB::Task>(t.kind) == AB::Task::Teleport) Note("teleport_cancel", {static_cast<float>(id)});
 }
 
+namespace {
+// port 13-064: on the map, ground the unit's move class can use, no structure or unit in the way
+bool CanLand(const CUnit& u, float x, float z) {
+	if (x < 0 || z < 0 || x > static_cast<float>(mapDims.mapx * SQUARE_SIZE) || z > static_cast<float>(mapDims.mapy * SQUARE_SIZE)) return false;
+	const MoveDef* md = u.moveDef;
+	if (md == nullptr) return true;   // no move class (air): the bounds are the only rule
+	const float3 pos(x, CGround::GetHeightReal(x, z), z);
+	MoveTypes::CheckCollisionQuery query(md, pos);
+	return md->TestMoveSquare(query, pos, ZeroVector, true, true, false);
+}
+}
+
 void Abilities::Teleport(int32_t id, const TaskNow& t) {
 	const AB::Values& v = state.values;
 	CUnit* u = Doors::Unit(id);
 	const float me = static_cast<float>(id);
-	Note("teleport_jump", {me, u->pos.x, u->pos.z, t.x, t.z, v.arrivalRadius});
-	Doors::Place(*u, t.x, t.z);
-	LOG("[M1] unit %d teleported to %.0f, %.0f, frame %d", id, t.x, t.z, gs->GetLuaSimFrame());
-	for (const int32_t x : Doors::InCylinder(t.x, t.z, v.arrivalRadius)) {   // CMD-008 v5 R5: own units included
+	const AB::Landing land = AB::FindLanding(t.x, t.z, [u](float x, float z) { return CanLand(*u, x, z); });
+	const float lx = land.found ? land.x : t.x, lz = land.found ? land.z : t.z;   // no free spot: the asked one, as before
+	Note("teleport_jump", {me, u->pos.x, u->pos.z, lx, lz, v.arrivalRadius});
+	Doors::Place(*u, lx, lz);
+	LOG("[M1] unit %d teleported to %.0f, %.0f, frame %d", id, lx, lz, gs->GetLuaSimFrame());
+	for (const int32_t x : Doors::InCylinder(lx, lz, v.arrivalRadius)) {   // CMD-008 v5 R5: own units included
 		CUnit* hit = Doors::Unit(x);
 		if (x == id || hit == nullptr) continue;
 		Doors::Damage(*hit, v.arrivalDamage, u);
