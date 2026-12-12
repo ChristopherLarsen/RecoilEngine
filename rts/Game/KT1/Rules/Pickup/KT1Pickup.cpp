@@ -16,7 +16,9 @@
 #include <cstdlib>
 #include <limits>
 
+#include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/Pickup/AssistMove.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -41,6 +43,7 @@
 namespace KT1 {
 
 namespace PK = Core::Pickup;
+namespace CO = Core::Orders;
 
 namespace {
 constexpr const char* NAME = "Pickup";
@@ -52,6 +55,7 @@ constexpr int FULL_FILL = 1000000;         // DESIGN (ord_pickup.lua): squares, 
 constexpr int32_t DIVE = 39403, FIRE = 39405;   // DESIGN: ord_orders' dive and fire state
 constexpr float FERRY_BOARD_REACH = 4.0f;  // DESIGN (UI-GAP-024 v6 case H, ferry_board_done): a ferry rider is handed over within this many pickup reaches
                                            // (the walk's last map unit is a slow creep; 18 s on train-4, 8.1 s against 8 on train-5)
+constexpr float ASSIST_UNLOAD_RADIUS = 100.0f;   // PLACEHOLDER (11-101): elmos round the move goal the carried units are set down in
 constexpr float FERRY_STILL = 0.05f;       // DESIGN: elmos a frame; slower than this a ferry transport stands waiting
 
 bool Keeps(int32_t c) {   // states and toggles: they do not take a unit out of a load (R5)
@@ -294,6 +298,32 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		Orders::UseFerry(Doors::Now(), id, other->id);
 		return true;
 	}
+	// port 11-079 (PARITY:faf-re CUnitGuardTask): an air transport's guard of a ferry beacon, or of a transport that runs
+	// a ferry, is the order to run that ferry too
+	if (cmd == CMD_GUARD && p.size() == 1 && other != nullptr) {
+		CO::FerryJoinFacts jf;
+		jf.airTransport = KindOf(u) != nullptr && u->unitDef->canfly;
+		jf.sameTeam = other->team == team;
+		jf.self = other->id == id;
+		jf.targetMarker = jf.airTransport && Orders::IsFerryMarker(Doors::Now(), other->id);
+		jf.targetFerrying = jf.airTransport && Orders::HasFerry(Doors::Now(), other->id);
+		const CO::FerryJoin join = CO::FerryJoinOf(jf);
+		const int marker = join == CO::FerryJoin::Marker ? other->id
+		                 : join == CO::FerryJoin::Transport ? Orders::FerryMarker(Doors::Now(), other->id) : -1;
+		if (marker >= 0 && Orders::JoinFerry(Doors::Now(), id, marker)) return false;
+	}
+	// port 11-101 (ORD-007 R5): a move to transports and land units together; the pass at the next frame pairs them
+	if (cmd == CMD_MOVE && p.size() >= 3 && !internal && !ferry && u->GetTransporter() == nullptr) {
+		AssistOrder a;
+		a.unit = id;
+		a.team = team;
+		a.x = p[0];
+		a.y = p[1];
+		a.z = p[2];
+		a.shift = shift;
+		a.transport = KindOf(u) != nullptr && u->unitDef->canfly;
+		assistOrders.push_back(a);
+	}
 	if (cmd == CMD_LOAD_ONTO && p.size() == 1) {               // R1: the cargo's own order
 		if (other == nullptr || KindOf(other) == nullptr || u->unitDef->canfly || other->team != team || !Fits(*other, *u)) return true;
 		// UI-GAP-024 v6: a queued load onto a ferrying transport waits behind its ferry order and never runs (R8); a load
@@ -444,7 +474,53 @@ void Pickup::Step(int32_t id, int32_t f) {
 	}
 }
 
+// port 11-101 (ORD-007 R5; PARITY:faf-re AssistMove / CallTransport): the moves given since the last frame, grouped by
+// team, goal and queueing (one player order). A group with transports and land units: the transports pick the land units
+// up (PairAssist) and unload them at the goal. A land unit no transport takes keeps walking.
+void Pickup::Assist() {
+	if (assistOrders.empty()) return;
+	std::vector<AssistOrder> orders;
+	orders.swap(assistOrders);
+	std::vector<bool> done(orders.size(), false);
+	for (size_t i = 0; i < orders.size(); ++i) {
+		if (done[i]) continue;
+		const AssistOrder& g = orders[i];
+		std::vector<PK::AssistCarrier> carriers;
+		std::vector<int32_t> land;
+		for (size_t j = i; j < orders.size(); ++j) {
+			const AssistOrder& o = orders[j];
+			if (o.team != g.team || o.shift != g.shift || o.x != g.x || o.z != g.z) continue;
+			done[j] = true;
+			const CUnit* u = Doors::Unit(o.unit);
+			if (u == nullptr) continue;
+			if (o.transport) {
+				// DESIGN: one land unit per transport capacity point; Fits (Carry) still refuses what the kind cannot take
+				carriers.push_back({o.unit, std::max(0, u->unitDef->transportCapacity)});
+			} else if (!u->unitDef->canfly) {
+				land.push_back(o.unit);
+			}
+		}
+		if (carriers.empty() || land.empty()) continue;
+		const auto pairs = PK::PairAssist(carriers, land, [](int32_t t, int32_t c) {
+			const CUnit* tu = Doors::Unit(t);
+			const CUnit* cu = Doors::Unit(c);
+			return tu != nullptr && cu != nullptr && cu->GetTransporter() == nullptr && Fits(*tu, *cu);
+		});
+		std::vector<int32_t> used;
+		for (const auto& [t, c] : pairs) {
+			const bool first = std::find(used.begin(), used.end(), t) == used.end();
+			if (first) used.push_back(t);
+			Take(t, c, first ? g.shift : true);
+		}
+		for (const int32_t t : used) {
+			if (CUnit* tu = Doors::Unit(t))
+				Give(*tu, CMD_UNLOAD_UNITS, {g.x, g.y, g.z, ASSIST_UNLOAD_RADIUS}, SHIFT_KEY);
+		}
+	}
+}
+
 void Pickup::Frame(int32_t f) {
+	Assist();
 	std::vector<int32_t> keys;
 	for (const auto& [t, job] : state.jobs) keys.push_back(t);
 	for (const int32_t t : keys) {

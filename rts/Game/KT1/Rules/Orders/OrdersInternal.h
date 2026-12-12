@@ -131,6 +131,7 @@ void NoteGiven(int unit, const ::Command& command);    // RecordGiven
 void ToggleSelfDestruct(int unit, int frame, bool now = false);   // starts the countdown, or cancels a running one; now: kill-selected
 void CancelSelfDestruct(int unit);                     // a stop
 void SetFerryRoute(int transport, std::span<const float> params, int team, int frame);   // marker, route, stop, OrderAck
+bool JoinFerry(int transport, int marker);              // port 11-079: runs the route on `marker` too; stop
 void EndFerry(int transport);                          // removes the marker without a blast
 void SetDive(int unit, bool submerged);                // the move type and the button
 void SetAutoSurface(int unit, bool on);                // UI-T14: the flag and the button (not saved across a load)

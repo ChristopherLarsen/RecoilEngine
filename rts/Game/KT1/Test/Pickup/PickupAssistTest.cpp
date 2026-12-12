@@ -1,0 +1,82 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Pickup and ferry core cases (port-partial-11d): the assisted move's pairing (11-101), a transport joining a ferry
+// route (11-079) and the loose-cluster travel of Q-FIELD (FRM-001 R5).
+
+#include <utility>
+#include <vector>
+
+#include "Game/KT1/Core/Formations/FormationHold.h"
+#include "Game/KT1/Core/Orders/FerryJoin.h"
+#include "Game/KT1/Core/Pickup/AssistMove.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+using namespace KT1::Core;
+
+KT1_CASE("ASSIST-PAIR", "11-101: each land unit goes to the first transport with room that fits it; the rest walk") {
+	const auto all = [](int32_t, int32_t) { return true; };
+	const auto p = Pickup::PairAssist({{20, 1}, {10, 2}}, {7, 5, 6, 5, 8}, all);
+	KT1_CHECK(p.size() == 3);
+	KT1_CHECK(p[0] == std::make_pair(10, 5) && p[1] == std::make_pair(10, 6) && p[2] == std::make_pair(20, 7));   // 8 walks
+	const auto some = Pickup::PairAssist({{10, 4}}, {1, 2}, [](int32_t, int32_t c) { return c != 1; });
+	KT1_CHECK(some.size() == 1 && some[0] == std::make_pair(10, 2));                                             // 1 does not fit
+	KT1_CHECK(Pickup::PairAssist({}, {1}, all).empty());
+	KT1_CHECK(Pickup::PairAssist({{10, 2}}, {}, all).empty());
+}
+
+KT1_CASE("FERRY-JOIN-KIND", "11-079: an air transport's guard of a beacon or a ferrying transport joins that ferry") {
+	Orders::FerryJoinFacts f;
+	f.airTransport = true;
+	f.sameTeam = true;
+	f.targetMarker = true;
+	KT1_CHECK(Orders::FerryJoinOf(f) == Orders::FerryJoin::Marker);
+	f.targetMarker = false;
+	f.targetFerrying = true;
+	KT1_CHECK(Orders::FerryJoinOf(f) == Orders::FerryJoin::Transport);
+	f.targetFerrying = false;
+	KT1_CHECK(Orders::FerryJoinOf(f) == Orders::FerryJoin::None);                // a plain guard
+	f.targetMarker = true;
+	f.sameTeam = false;
+	KT1_CHECK(Orders::FerryJoinOf(f) == Orders::FerryJoin::None);                // another team's beacon
+	f.sameTeam = true;
+	f.airTransport = false;
+	KT1_CHECK(Orders::FerryJoinOf(f) == Orders::FerryJoin::None);                // a land unit's guard stays UI-GAP-024's
+	f.airTransport = true;
+	f.self = true;
+	KT1_CHECK(Orders::FerryJoinOf(f) == Orders::FerryJoin::None);
+}
+
+KT1_CASE("FERRY-JOIN-ROUTE", "11-079: the joiner copies beacon, end and riders, starts its own trip; the beacon stays while shared") {
+	Orders::FerryRoute src;
+	src.active = true;
+	src.marker = 42;
+	src.ex = 100;
+	src.ez = 200;
+	src.riders = {3, 9};
+	src.waiting = {9};
+	src.onTrip = true;
+	src.loaded = 2;
+	Orders::FerryRoute dst;
+	dst.trip = {1};
+	Orders::JoinRoute(dst, src);
+	KT1_CHECK(dst.active && dst.marker == 42 && dst.ex == 100 && dst.ez == 200 && dst.riders == src.riders);
+	KT1_CHECK(dst.waiting.empty() && dst.trip.empty() && !dst.onTrip && dst.loaded == 0);
+	Orders::FerryRoute other;
+	const std::vector<const Orders::FerryRoute*> rs = {&src, &dst, &other, nullptr};
+	KT1_CHECK(Orders::MarkerShared(rs, 42, 0));
+	KT1_CHECK(!Orders::MarkerShared(rs, 7, -1));
+	dst.active = false;
+	KT1_CHECK(!Orders::MarkerShared(rs, 42, 0));                                 // the last route on it: the beacon goes
+}
+
+KT1_CASE("QFIELD-LOOSE-PACE", "Q-FIELD (FRM-001 R5): a group travels at one common pace, capped, and forms at the goal") {
+	using namespace KT1::Core::Formations;
+	SpeedValues v;   // SF-FRM-8 values, as FRM-CORE cases K to O
+	v.paceFactor = static_cast<Num>(0.8);
+	v.aheadShare = static_cast<Num>(0.6);
+	v.waitingShare = static_cast<Num>(0.55);
+	const Num pace = GroupPace(40, v);
+	KT1_CHECK(pace <= static_cast<Num>(40));                                                  // never faster than the slowest
+	KT1_CHECK_EQ(PlaceWant(0, false, false, pace, 80, v), pace);                              // a fast member at its place: the common pace
+	KT1_CHECK_EQ(PlaceWant(0, false, true, pace, 40, v), pace);                               // the slowest too
+	KT1_CHECK(CapOnMove(true, 3, false, pace, 80) && !CapOnMove(true, 1, false, pace, 80));   // capped while travelling, alone free
+}

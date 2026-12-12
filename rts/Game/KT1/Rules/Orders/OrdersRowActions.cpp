@@ -14,6 +14,7 @@
 
 #include "OrdersInternal.h"
 #include "Game/KT1/Rules/OrderRules/OrderRulesAdapter.h"
+#include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/OrderEvents.h"
 #include "Game/KT1/Core/Orders/OrdersSave.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
@@ -210,6 +211,30 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int) 
 	state->givingFerryOrder = false;
 }
 
+bool JoinFerry(int transport, int marker) {
+	CO::State* state = nullptr;
+	Slot slot{};
+	if (marker < 0 || !Tracked(transport, state, slot)) return false;
+	const CO::FerryRoute* src = nullptr;
+	for (const int32_t t : state->ferryUnits.Ids()) {
+		const Slot s = state->SlotOf(t);
+		if (t != transport && s != Core::DenseIndex::NONE && state->ferry[s].active && state->ferry[s].marker == marker) {
+			src = &state->ferry[s];
+			break;
+		}
+	}
+	if (src == nullptr) return false;
+	if (state->ferry[slot].active && state->ferry[slot].marker != marker) EndFerry(transport);
+	const CO::FerryRoute copy = *src;   // EndFerry above may not move the column, but copy before writing our own slot
+	CO::JoinRoute(state->ferry[slot], copy);
+	state->ferryUnits.Insert(transport);
+	if (!Check::MayWrite()) return true;
+	state->givingFerryOrder = true;
+	Give(transport, CMD_STOP, {}, 0);
+	state->givingFerryOrder = false;
+	return true;
+}
+
 void EndFerry(int transport) {
 	CO::State* state = State();
 	if (state == nullptr) return;
@@ -217,7 +242,15 @@ void EndFerry(int transport) {
 	state->ferryUnits.Erase(transport);
 	if (slot == Core::DenseIndex::NONE || !state->ferry[slot].active) return;
 	CUnit* marker = unitHandler.GetUnit(state->ferry[slot].marker);
+	const CO::UnitId markerId = state->ferry[slot].marker;
 	state->ferry[slot] = CO::FerryRoute{};
+	// port 11-079: a beacon other transports still ferry from stays (PARITY:faf-re CUnitFerryTask, a shared beacon)
+	std::vector<const CO::FerryRoute*> others;
+	for (const int32_t t : state->ferryUnits.Ids()) {
+		const Slot s = state->SlotOf(t);
+		if (s != Core::DenseIndex::NONE) others.push_back(&state->ferry[s]);
+	}
+	if (CO::MarkerShared(others, markerId, -1)) return;
 	// removed, not destroyed: no wreck
 	if (marker != nullptr && !marker->isDead && Check::MayWrite())
 		marker->ForcedKillUnit(nullptr, false, true, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write MayWrite is asked
