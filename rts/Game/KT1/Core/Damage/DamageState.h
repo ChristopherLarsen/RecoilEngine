@@ -30,7 +30,7 @@ namespace KT1::Core::Damage {
 
 // per weapon def, made at Start from def data
 struct WeaponRules {
-	bool rules = false;            // customParams.scan_interval: cmb_damage's rules apply
+	bool rules = false;            // WeaponRuled's gate: cmb_damage's rules apply
 	bool friendlyFire = false;     // customParams.friendly_fire
 	bool selfDamage = false;       // customParams.self_damage
 	bool patternDot = false;       // incendiary: the pulses are the pattern's, not cmb_damage's
@@ -88,6 +88,11 @@ struct DamageParams {
 };
 
 DamageParams MakeParams(const DamageConfig& config, int32_t stepsPerSecond);
+
+// cmb_damage's WD gate (REQ CMB-006 R5, R6): a weapon is on the rules path when it has a scan interval, a
+// damage-over-time stream (time over 0 and at least two pulses), or initial damage. The adapter reads the
+// customParams and asks here; DamageRules ignores weapons off the path.
+bool WeaponRuled(bool scanInterval, float dotTime, float dotPulses, float initial);
 
 // customParams-class and damage-type multipliers (CMB-007); also read by shields and the death blast
 class ArmourTable {
