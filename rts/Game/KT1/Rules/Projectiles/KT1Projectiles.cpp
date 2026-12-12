@@ -19,6 +19,8 @@
 //   ProjectileCreated(pro, owner, wd) -> v, R, x0, y0, z0, aimX, aimZ, along, across of a high-arc shell (nothing otherwise)
 //   ProjectileDestroyed(pro) -> peak, backFrame, bx, bz of a high-arc shell; GameFrame(f); Watched() -> the weapon defs
 //   SetAim(pro, unit | nil, x, y, z), SetWeave(pro, zig, every) -> whether it has a flight (a split torpedo's own)
+//   ChangeMaxZigZag(pro, mu), ChangeZigZagFrequency(pro, seconds) -> whether it has a flight; GetMaxZigZag(pro) -> mu,
+//   GetZigZagFrequency(pro) -> seconds (a flight's override, else its weapon def's)
 //   Flight(pro) -> what the tests read of it, as a table; Flights() -> the ids in flight, ascending
 //   SetRules(waterClearance, groundClearance, margin, spreadUnit, spreadGround, zeroTurn, gravity, highArc): a dev fixture's
 //   values, in the config's units
@@ -139,6 +141,10 @@ public:
 		LuaPushRawNamedCFunc(L, "Watched", LWatched);
 		LuaPushRawNamedCFunc(L, "SetAim", LSetAim);
 		LuaPushRawNamedCFunc(L, "SetWeave", LSetWeave);
+		LuaPushRawNamedCFunc(L, "ChangeMaxZigZag", LChangeMaxZigZag);
+		LuaPushRawNamedCFunc(L, "ChangeZigZagFrequency", LChangeZigZagFrequency);
+		LuaPushRawNamedCFunc(L, "GetMaxZigZag", LGetMaxZigZag);
+		LuaPushRawNamedCFunc(L, "GetZigZagFrequency", LGetZigZagFrequency);
 		LuaPushRawNamedCFunc(L, "Flight", LFlight);
 		LuaPushRawNamedCFunc(L, "Flights", LFlights);
 		LuaPushRawNamedCFunc(L, "SetRules", LSetRules);
@@ -300,6 +306,41 @@ private:
 		return 1;
 	}
 
+	static int LChangeMaxZigZag(lua_State* L) {
+		PR::Flight* f = FlightOf(L);
+		if (f != nullptr) f->zig = luaL_checkfloat(L, 2) * Self(L)->state.values.elmosPerMu;
+		lua_pushboolean(L, f != nullptr);
+		return 1;
+	}
+
+	static int LChangeZigZagFrequency(lua_State* L) {
+		PR::Flight* f = FlightOf(L);
+		if (f != nullptr) {
+			const float rate = static_cast<float>(Self(L)->state.values.stepsPerSecond);
+			f->zigEvery = std::max(1, static_cast<int32_t>(std::floor(luaL_checkfloat(L, 2) * rate + ROUND)));
+		}
+		lua_pushboolean(L, f != nullptr);
+		return 1;
+	}
+
+	static int LGetMaxZigZag(lua_State* L) {
+		ProjectilesRule* r = Self(L);
+		const PR::Flight* f = FlightOf(L);
+		if (r == nullptr || f == nullptr) return 0;
+		const float fallback = (f->def >= 0 && static_cast<size_t>(f->def) < r->state.specs.size()) ? r->state.specs[f->def].zig : 0;
+		lua_pushnumber(L, f->zig.value_or(fallback) / r->state.values.elmosPerMu);
+		return 1;
+	}
+
+	static int LGetZigZagFrequency(lua_State* L) {
+		ProjectilesRule* r = Self(L);
+		const PR::Flight* f = FlightOf(L);
+		if (r == nullptr || f == nullptr) return 0;
+		const int32_t fallback = (f->def >= 0 && static_cast<size_t>(f->def) < r->state.specs.size()) ? r->state.specs[f->def].zigEvery : 0;
+		lua_pushnumber(L, static_cast<float>(f->zigEvery.value_or(fallback)) / static_cast<float>(r->state.values.stepsPerSecond));
+		return 1;
+	}
+
 	static void Field(lua_State* L, const char* key, float v) {
 		lua_pushnumber(L, v);
 		lua_setfield(L, -2, key);
@@ -385,6 +426,18 @@ bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) {
 	PR::Flight* f = Of(projectile);
 	if (f == nullptr) return false;
 	f->zig = amplitude;
+	f->zigEvery = everySteps;
+	return true;
+}
+bool SetZigZagAmplitude(int32_t projectile, float amplitude) {
+	PR::Flight* f = Of(projectile);
+	if (f == nullptr) return false;
+	f->zig = amplitude;
+	return true;
+}
+bool SetZigZagInterval(int32_t projectile, int32_t everySteps) {
+	PR::Flight* f = Of(projectile);
+	if (f == nullptr) return false;
 	f->zigEvery = everySteps;
 	return true;
 }
