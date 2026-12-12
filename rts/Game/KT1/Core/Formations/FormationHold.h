@@ -82,8 +82,6 @@ Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpee
 constexpr Num LAW_PACE = 0.84;
 constexpr Num LAW_GAIN_GROUND = 3.9;
 constexpr Num LAW_GAIN_AIR = 1.52;   // DESIGN (FRM-002 v2): near the original's 1.5
-Num LawWant(Num lag, Num meanLag, Num slowest, Num ownSpeed, bool fly);
-constexpr Num LAW_GAIN_AIR = 1.53;
 Num LawWant(Num lag, Num refLag, Num slowest, Num ownSpeed, bool fly);
 // R16: a member faster than the group's slowest, far enough behind the median lag to hold the front back
 bool Trails(Num lag, Num median, bool faster);

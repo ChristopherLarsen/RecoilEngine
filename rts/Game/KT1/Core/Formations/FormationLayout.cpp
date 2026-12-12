@@ -260,6 +260,8 @@ void AirChevronFill(std::vector<const Member*> pool, const std::vector<int32_t>&
 		}
 		++chevronPos;
 	}
+}
+
 // FRM-001 v10: the pools behind the front rank (Line) or after the first row (Compact). Each pool is taken in
 // member order; centre is the single centre artillery member of the Line path (empty for Compact).
 struct SpreadPools {
@@ -363,6 +365,8 @@ bool ChevronSlots(const std::vector<Member>& members, Kind kind, const LayoutVal
 		}
 	}
 	return true;
+}
+
 // a land unit's size in block cells: ceil(footprint * separation / step - 1e-9), at least one (03-046)
 int32_t LandCells(const Member& m, Num separation, Num step) {
 	return static_cast<int32_t>(LuaMax(1, LuaCeil(RowFootprint(m) * separation / step - CEIL_EPS)));

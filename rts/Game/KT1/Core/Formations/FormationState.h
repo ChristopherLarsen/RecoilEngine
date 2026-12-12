@@ -14,8 +14,7 @@
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2)
-constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10)
+constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2; 5: a group's centre, facing, right and kind and a hold's offset, FRM-001 v10)
 
 struct Group {                         // the Lua's grp: one formation move's units in slot order, and the route
 	std::vector<int32_t> ids;
@@ -25,19 +24,16 @@ struct Group {                         // the Lua's grp: one formation move's un
 	bool backedUp = false;             // R15: at most once an order
 	UnitId leader = -1;                // FRM-002 v2: the layer's leader (the air group's follows the ground's when merged)
 	Layer layer = Layer::Ground;       // FRM-002 v2: this group's layer
-	template<class A> void Walk(A& a) {
-		int32_t layerInt = static_cast<int32_t>(layer);   // the save walks numbers: the layer as its code (0/1)
-		a(ids, dx, dz, speed.paceFactor, speed.aheadShare, speed.waitingShare, speed.backupPeakShare, speed.backupDistance, speed.backupEndS,
-		  orderFrame, backedUp, leader, layerInt);
-		layer = static_cast<Layer>(layerInt);
 	Num cx = 0, cz = 0;                // the centre the slots were laid around, elmos (FRM-001 v10)
 	Num fx = 0, fz = 1;                // the facing, normalised
 	Num rx = 1, rz = 0;                // right of the facing
 	Kind kind = Kind::Line;
 	template<class A> void Walk(A& a) {
-		int32_t k = static_cast<int32_t>(kind);   // DESIGN: the save's code for kind
+		int32_t layerInt = static_cast<int32_t>(layer);   // the save walks numbers: the layer as its code (0/1)
+		int32_t k = static_cast<int32_t>(kind);           // DESIGN: the save's code for kind
 		a(ids, dx, dz, speed.paceFactor, speed.aheadShare, speed.waitingShare, speed.backupPeakShare, speed.backupDistance, speed.backupEndS,
-		  orderFrame, backedUp, cx, cz, fx, fz, rx, rz, k);
+		  orderFrame, backedUp, leader, layerInt, cx, cz, fx, fz, rx, rz, k);
+		layer = static_cast<Layer>(layerInt);
 		kind = static_cast<Kind>(k);
 	}
 };
