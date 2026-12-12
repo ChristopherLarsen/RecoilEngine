@@ -6,6 +6,7 @@
 #ifndef KT1_DECAL_DRESSING_H
 #define KT1_DECAL_DRESSING_H
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <optional>
@@ -16,6 +17,24 @@
 namespace KT1::FxDecals {
 
 enum class DressingType : uint8_t { Dirt, Gravel, Erosion, Shore, Outcrop, Tracks, Count };
+
+// The types a map's terrain decals carry (TER-008), in the original order 0..9. Their names are "Undefined", "Albedo",
+// "Normals", "Water Mask", "Water Albedo", "Water Normals", "Glow", "Alpha Normals", "Glow Mask" and "AlbedoXP".
+enum class TerrainDecalType : uint8_t {
+	Undefined = 0,
+	Albedo = 1,
+	Normals = 2,
+	WaterMask = 3,
+	WaterAlbedo = 4,
+	WaterNormals = 5,
+	Glow = 6,
+	AlphaNormals = 7,
+	GlowMask = 8,
+	AlbedoXP = 9,
+};
+
+// The type of a name: "" is Albedo; the names above are matched exactly; any other text is Undefined.
+TerrainDecalType LookupTerrainDecalType(const std::string& name);
 
 struct DressingTypeRow {
 	std::string name;                 // DESIGN
@@ -78,6 +97,13 @@ struct DressingConfig {
 	int per_biome = 12;               // DESIGN: textures per biome, 2 per type
 	int lunar_biome = 6;              // DESIGN: its place after the five scorch biomes
 	std::string texture_format = "mainscar_%d";   // DESIGN
+	float albedo_factor = 15.8f;      // DESIGN (TER-008): a computed cut-off is this times the decal's diagonal, for Albedo, Water Albedo and Glow Mask
+	float normal_factor = 6.3f;       // DESIGN (TER-008): and this times it for every other type, Glow included
+	float fade_fraction = 0.52f;      // DESIGN (TER-008): share of the cut-off (and of a near cut-off) where the fade starts
+	float min_alpha = 0.0041f;        // DESIGN (TER-008): a terrain decal under this alpha is not drawn
+	int fidelity_index = 0;           // DESIGN (TER-008): decile 0..9 of LodThresholds a map decal's fidelity is held to
+	float flat_tolerance = 0.052f;    // DESIGN (TER-008): deferred with the splat batching it belongs to
+	int splat_cap = 2600;             // DESIGN (TER-008): deferred with the splat budget it belongs to
 	std::vector<DressingTypeRow> types = {   // DESIGN
 		{"dirt", 24.0f, 3.0f, 0.0f, 0.0f, 0.10f, {80.0f, 180.0f}, {80.0f, 180.0f}},
 		{"gravel", 17.0f, 3.0f, 0.0f, 0.0f, 0.18f, {60.0f, 140.0f}, {0.0f, 0.0f}},
@@ -109,6 +135,13 @@ struct DressingConfig {
 		s.Field("per_biome", per_biome);
 		s.Field("lunar_biome", lunar_biome);
 		s.Field("texture_format", texture_format);
+		s.Field("albedo_factor", albedo_factor);
+		s.Field("normal_factor", normal_factor);
+		s.Field("fade_fraction", fade_fraction);
+		s.Field("min_alpha", min_alpha);
+		s.Field("fidelity_index", fidelity_index);
+		s.Field("flat_tolerance", flat_tolerance);
+		s.Field("splat_cap", splat_cap);
 		s.List("types", types, [](auto& o, DressingTypeRow& r) { r.Describe(o); });
 		s.List("cutoffs", cutoffs, [](auto& o, QuantileRow& r) { r.Describe(o); });
 	}
@@ -148,6 +181,31 @@ void SeedDressing(WichmannHill& rng, const DressingIn& in, const DressingWorld& 
 float NextUnit(WichmannHill& rng);                              // [0, 1)
 float CutoffElmos(const DressingConfig& c, float quantile);     // geometric interpolation between the rows
 float CutoffQuantile(float x, float z, float cell);             // a hash of the position's cell (a square of `cell` elmos)
+// TER-008: the diagonal of a terrain decal's rotated bounding box: sides are twice the half sizes, turned by `rotation`.
+float TerrainDiagonal(float halfW, float halfL, float rotation);
+// TER-008: a terrain decal's cut-off distance: `explicitCutoff` over 0 wins for every type; else the diagonal times the
+// type's factor (albedo_factor for Albedo, Water Albedo and Glow Mask; normal_factor for all the others).
+float TerrainCutoffLOD(TerrainDecalType type, float diag, float explicitCutoff, const DressingConfig& cfg);
+// TER-008: a terrain decal's alpha at camera distance `dist`, from one lane alone: when `nearCutoff` is over 0, 0 until
+// fade_fraction of it then linear to 1 at it; else 1 until fade_fraction of the cut-off then linear to 0 at the cut-off. Clamped 0..1.
+float TerrainLodAlpha(float dist, float cutoff, float nearCutoff, const DressingConfig& cfg);
+// TER-008: whether TerrainLodAlpha's alpha reaches the config's min_alpha.
+bool TerrainDecalDrawn(float dist, float cutoff, float nearCutoff, const DressingConfig& cfg);
+// TER-008: the fidelity thresholds of a set of decal areas: slot 0 is 0, and slot i (1..9) is the element at
+// floor(count x i x 0.1) of the distinct areas in increasing order, where count is their number.
+std::array<float, 10> LodThresholds(const std::vector<float>& areas);
+
+struct TerrainDecalGroup {
+	std::string name;
+	std::vector<int> members;         // indices into the names, in file order
+};
+struct TerrainDecalGroups {
+	std::vector<TerrainDecalGroup> groups;   // in first-seen order
+	std::vector<int> ungrouped;              // the indices whose name is ""
+};
+// TER-008: the groups of a map's decals by their group names, as the map saved them: first-seen order, file-order
+// members, "" ungrouped.
+TerrainDecalGroups TerrainGroups(const std::vector<std::string>& names);
 int32_t DressingCount(const DressingConfig& c, const DressingWorld& world, float scale);
 // The rate rows of a game's drawing values (gamedata/render_values.lua SIZE_CLASSES, DECAL_RATE): one per size class
 // in the classes' order, with the class's own rate where `given` has one, else `fallback` (gfx_terrain_decals.lua

@@ -28,6 +28,8 @@ struct DecalRequest {
 	uint32_t handle = 0;              // the logic's name for the mark
 	char texture[TEXTURE_NAME] = {0}; // Create
 	uint8_t normalMap = 0;            // Create: also <texture>_normal
+	char normalTexture[TEXTURE_NAME] = {0}; // Create: an explicit normal image; beats <texture>_normal when set (TER-008)
+	uint8_t terrainType = 0;          // Create: a TerrainDecalType value (Dressing.h); 0: not a terrain decal
 	float x = 0.0f, z = 0.0f;
 	float halfX = 0.0f, halfZ = 0.0f; // the engine's decal size values
 	float rotation = 0.0f;            // radians
@@ -37,6 +39,8 @@ struct DecalRequest {
 	uint8_t zoomFade = 0;             // fades at strategic zoom (decal user data)
 	float cutoff = 0.0f;              // camera zoom distance, elmos, at which it is no longer drawn; 0: none. It fades from
 	                                  // farview.decal_fade x this (SupComDecalCut::fade) against the camera zoom (RND-006 R3)
+	float fadeFraction = 0.0f;        // Create: share of the cut-off where its fade starts; 0: the engine global (TER-008)
+	float glow = 0.0f;                // Create: its glow; Glow and Glow Mask terrain types get 1
 	float lifeS = 0.0f;               // Create: its lifetime, seconds, for the reads (Spring.KT1.FxDecals.Info); 0: until removed
 };
 

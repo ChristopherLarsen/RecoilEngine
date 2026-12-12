@@ -243,7 +243,8 @@ void main() {
 		vec2 cutMid = (posTL + posTR + posBL + posBR) * 0.25;
 		vec3 cutCam = (gl_ModelViewMatrixInverse * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 		float cutDist = (userDefined0.z > 0.5 && cutZoom >= 0.0) ? cutZoom : distance(cutCam, vec3(cutMid.x, HeightAtWorldPos(cutMid), cutMid.y));
-		float cut = 1.0 - smoothstep(userDefined0.y * cutFade, userDefined0.y, cutDist);
+		float fadeFrac = userDefined0.w > 0.0 ? userDefined0.w : cutFade; // KT1 (TER-008): a decal's own fade start, else the global
+		float cut = 1.0 - smoothstep(userDefined0.y * fadeFrac, userDefined0.y, cutDist);
 		alphaMax *= cut;
 		vAlpha   *= cut;
 	}
