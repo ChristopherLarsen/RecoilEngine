@@ -21,6 +21,7 @@ namespace KT1::Core::Formations {
 // frm_formations.lua moving[u]: one held member (the Lua's m)
 struct HoldRecord {
 	Num x = 0, z = 0;              // the slot, elmos
+	Num across = 0, behind = 0;    // the slot's stored offset from the group centre, map units (FRM-001 v10)
 	Num fx = 0, fz = 1;            // the facing
 	bool front = false;
 	bool queued = false;           // Shift: the formation order was queued
@@ -36,7 +37,7 @@ struct HoldRecord {
 	int32_t group = -1;            // the group record's index (the Lua's grp table)
 	Num slowest = 0;
 	template<class A> void Walk(A& a) {
-		a(x, z, fx, fz, front, queued, order, capped, capPending, retries, retryAt, settledSet, settled, boostSet, boost, group, slowest);
+		a(x, z, across, behind, fx, fz, front, queued, order, capped, capPending, retries, retryAt, settledSet, settled, boostSet, boost, group, slowest);
 	}
 };
 

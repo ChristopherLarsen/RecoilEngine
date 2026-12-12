@@ -16,6 +16,7 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 #include "Game/KT1/Core/Common/Rate.h"
@@ -308,18 +309,97 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 	}
 	const Layout& values = layouts[layout];
 	const F::RankWidthFn rankWidth = [&values](int32_t n) { return F::RankWidthTable(values.ranks, n); };
-	F::Plan plan;
-	F::MakePlan(members, {o.x, o.z, o.fx, o.fz, o.kind, MU}, values.values, rankWidth, plan);
 	const Num slowest = F::Slowest(members);
 	const Num pace = F::GroupPace(slowest, values.values.speed);           // FRM-001 v8 R11
-	Num dx = 0, dz = 0;
-	F::RouteDirection(members, o.x, o.z, dx, dz);
-	const int32_t group = plan.slots.empty() ? 0 : state.NewGroup(dx, dz, values.values.speed, gs->GetLuaSimFrame());
-	for (const F::Slot& s : plan.slots) {
+	std::vector<F::Slot> slots;
+	Num faceX = 0, faceZ = 1;
+	int32_t group = 0;
+	// FRM-001 v10 (CAiFormationInstance::SetCoords): the centre alone moves. Every requested unit is already held
+	// in one group (and no other held unit is of it), the normalised facing and the kind are unchanged and only the
+	// centre differs, so the unit-to-slot assignment is kept and no plan is laid. Any other change lays a new plan.
+	int32_t heldGroup = -1;
+	bool oneGroup = !members.empty();
+	for (const F::Member& m : members) {
+		const auto it = state.held.find(m.id);
+		if (it == state.held.end() || it->second.group < 0) { oneGroup = false; break; }
+		if (heldGroup < 0) heldGroup = it->second.group;
+		else if (it->second.group != heldGroup) { oneGroup = false; break; }
+	}
+	if (oneGroup) {
+		const auto git = state.groups.find(heldGroup);
+		size_t heldCount = 0;
+		for (const auto& kv : state.held) if (kv.second.group == heldGroup) ++heldCount;
+		Num nfx = 0, nfz = 1;
+		F::Facing(o.fx, o.fz, nfx, nfz);
+		if (git != state.groups.end() && heldCount == members.size() && nfx == git->second.fx && nfz == git->second.fz
+		    && F::KindOf(o.kind) == git->second.kind && !std::isnan(o.x) && !std::isnan(o.z)
+		    && (o.x != git->second.cx || o.z != git->second.cz) && state.SetGroupCentre(heldGroup, o.x, o.z, MU)) {
+			F::Group& g = state.groups[heldGroup];
+			Num dx = 0, dz = 0;   // the move itself is new, as on the plan path below
+			F::RouteDirection(members, o.x, o.z, dx, dz);
+			g.dx = dx;
+			g.dz = dz;
+			g.speed = values.values.speed;
+			g.orderFrame = gs->GetLuaSimFrame();
+			g.backedUp = false;
+			g.ids.clear();   // the loop below puts the members back, in slot order
+			std::vector<F::Member> ordered = members;
+			std::sort(ordered.begin(), ordered.end(), [](const F::Member& a, const F::Member& b) { return a.id < b.id; });
+			for (const F::Member& m : ordered) {
+				const F::HoldRecord& h = state.held[m.id];
+				F::Slot s;
+				s.cat = F::CategoryOf(m);
+				s.id = m.id;
+				s.across = h.across;
+				s.behind = h.behind;
+				F::SlotWorld(g.cx, g.cz, g.fx, g.fz, g.rx, g.rz, s.across, s.behind, MU, s.x, s.z);
+				s.front = s.behind == 0;
+				slots.push_back(s);
+			}
+			faceX = g.fx;
+			faceZ = g.fz;
+			group = heldGroup;
+		}
+	}
+	if (group == 0) {
+		F::Plan plan;
+		F::MakePlan(members, {o.x, o.z, o.fx, o.fz, o.kind, MU}, values.values, rankWidth, plan);
+		slots = std::move(plan.slots);
+		faceX = plan.fx;
+		faceZ = plan.fz;
+		Num dx = 0, dz = 0;
+		F::RouteDirection(members, o.x, o.z, dx, dz);
+		group = slots.empty() ? 0 : state.NewGroup(dx, dz, values.values.speed, gs->GetLuaSimFrame());
+		if (group != 0) {
+			F::Group& g = state.groups[group];
+			g.cx = o.x;
+			g.cz = o.z;
+			g.fx = plan.fx;
+			g.fz = plan.fz;
+			g.rx = plan.rx;
+			g.rz = plan.rz;
+			g.kind = plan.kind;
+		}
+	}
+	std::vector<F::AssignedSlot> assigned;   // the slots this move has handed out, for the spiral below
+	for (const F::Slot& s : slots) {
 		CUnit* u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
 		float px = s.x, pz = s.z;
-		const bool fallback = !CanStand(*u->unitDef, px, pz);
+		const bool fly = InfoOf(*u).fly;
+		bool fallback = !CanStand(*u->unitDef, px, pz);
+		if (fallback && !fly) {   // FRM-001 v10 (CAiFormationInstance::FindSlotFor): the first free cell round a blocked slot; air keeps its slot as it stands
+			const Num sizeMu = InfoOf(*u).member.footprint;
+			const F::FreeSlotFn isFree = [&u, &assigned, sizeMu](Num x, Num z) {
+				return CanStand(*u->unitDef, static_cast<float>(x), static_cast<float>(z)) && F::PosIsFree(assigned, x, z, sizeMu, MU, false);
+			};
+			Num qx = px, qz = pz;
+			if (F::FindFreeSlot(px, pz, MU, isFree, qx, qz)) {
+				px = static_cast<float>(qx);
+				pz = static_cast<float>(qz);
+				fallback = false;
+			}
+		}
 		if (fallback) {                     // section F item 6: to the destination; the HUD tells the player
 			px = o.x;
 			pz = o.z;
@@ -327,6 +407,8 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			const auto it = params.find("frm_unplaced");
 			const float* n = it != params.end() ? std::get_if<float>(&it->second.value) : nullptr;
 			Doors::TeamParam(u->team, "frm_unplaced", (n != nullptr ? *n : 0.0f) + 1, Doors::ALLIED);
+		} else {
+			assigned.push_back({px, pz, InfoOf(*u).member.footprint, fly});
 		}
 		const bool started = order == CMD_PATROL && PatrolStart(*u, o.shift);   // R25
 		if (started) u = Doors::Unit(s.id);
@@ -334,12 +416,14 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
 		u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
-		const bool cap = F::CapOnMove(o.travel, static_cast<int32_t>(plan.slots.size()), InfoOf(*u).fly, pace, InfoOf(*u).member.speed);
+		const bool cap = F::CapOnMove(o.travel, static_cast<int32_t>(slots.size()), InfoOf(*u).fly, pace, InfoOf(*u).member.speed);
 		F::HoldRecord m;
 		m.x = px;
 		m.z = pz;
-		m.fx = plan.fx;
-		m.fz = plan.fz;
+		m.across = s.across;
+		m.behind = s.behind;
+		m.fx = faceX;
+		m.fz = faceZ;
 		m.front = s.front;
 		m.queued = o.shift;
 		m.order = order;
@@ -354,7 +438,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		Hold(s.id, true);
 	}
 	state.DropEmptyGroups();
-	return plan.slots;
+	return slots;
 }
 
 bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t player) {
