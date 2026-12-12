@@ -7,9 +7,12 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Core/SimHost/EngineSync.h"
+#include "Game/KT1/Host/SyncState.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -140,8 +143,13 @@ void KT1::SysHash::Frame(int frameNum)
 	HashFrame(r, frameNum);
 
 	const int every = std::max(1, int(periodS * GAME_SPEED + 0.5f));
-	if ((frameNum % every) == 0)
+	if ((frameNum % every) == 0) {
 		LogRec(r);
+		// recheck 01-005: the sync checker's columns (Engine/rng, Engine/economy, registered ones) for sync_columns.py
+		std::string line = KT1::Core::SimHost::SyncStateLineBegin(frameNum);
+		KT1::SyncState::ForEachHash([&line](const std::string& c, uint32_t h) { KT1::Core::SimHost::SyncStateLineAdd(line, c, h); });
+		LOG("%s", line.c_str());
+	}
 }
 
 void KT1::SysHash::DumpRing(int desyncFrame)

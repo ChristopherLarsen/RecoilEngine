@@ -409,6 +409,13 @@ KT1_CASE("SIMHOST-SYNC-RNG", "the step's RNG hash sees the state and the stream 
 	KT1_CHECK(h(1u, 2u) != h(2u, 1u));
 }
 
+KT1_CASE("SIMHOST-SYNCSTATE-LINE", "the [SYNCSTATE] log line matches tools/net/sync_columns.py (recheck 01-005)") {
+	std::string line = SyncStateLineBegin(600);
+	SyncStateLineAdd(line, "Engine/economy", 0x00ab12cdu);
+	SyncStateLineAdd(line, "Engine/rng", 0xffffffffu);
+	KT1_CHECK(line == "[SYNCSTATE] f=600 Engine/economy=00ab12cd Engine/rng=ffffffff");
+}
+
 KT1_CASE("SIMHOST-SYNC-ECONOMY", "the step's economy hash sees every field of every pack, and the team (recheck 01-005)") {
 	struct Pack {
 		float res[2];
