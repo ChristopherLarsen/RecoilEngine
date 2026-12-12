@@ -26,7 +26,9 @@ struct DefEconomy {
 	float sonar = 0;
 	float restartDelay = -1;       // customParams.eco_restart_delay in seconds; below 0: the shared one
 	bool converter = false;        // turns spare energy into mass: switched off and on by the army's energy
-	bool Produces() const { return production.m > 0 || production.e > 0 || engineMake.m != 0 || engineMake.e != 0; }
+	bool infinite = false;         // SPC-014: output is reset to the army's demand each settle, up to productionCap
+	Amounts productionCap;         // infinite only: the per-second output caps
+	bool Produces() const { return infinite || production.m > 0 || production.e > 0 || engineMake.m != 0 || engineMake.e != 0; }
 	bool Upkeeps() const { return upkeep.m > 0 || upkeep.e > 0; }
 	bool Field() const { return radar > 0 || sonar > 0; }
 };
@@ -43,6 +45,7 @@ struct UnitEconomy {
 	DefEconomy def;                // of the unit as it finished
 	Upkeep upkeep;
 	Amounts extra;
+	Amounts dynamicProduction;     // infinite only: this settle's demand share, per second
 	Factors adjacency;
 	float rate = 0;                // build work per second
 	float fraction = 0;            // the field fraction last applied

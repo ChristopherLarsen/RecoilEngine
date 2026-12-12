@@ -60,6 +60,9 @@ template<class D, class Fn> void EachDef(D& d, Fn&& fn) {
 	fn(d.radar);
 	fn(d.sonar);
 	fn(d.restartDelay);
+	fn(d.infinite);
+	fn(d.productionCap.m);
+	fn(d.productionCap.e);
 }
 
 } // namespace
@@ -88,7 +91,7 @@ void Put(Trace::Bytes& b, const Input& in) {
 	switch (in.op) {
 		case Op::Builder:
 		case Op::Rate: b.Put(in.rate); break;
-		case Op::Finished: EachDef(in.def, [&](const float& x) { b.Put(x); }); break;
+		case Op::Finished: EachDef(in.def, [&](const auto& x) { b.Put(x); }); break;
 		case Op::Destroyed: break;
 		case Op::Extra:
 		case Op::Upkeep: PutPair(b, in.amount); break;

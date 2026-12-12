@@ -42,6 +42,8 @@ float Param(const UnitDef& def, const char* key, float fallback) {
 CE::DefEconomy Read(const UnitDef& def) {
 	CE::DefEconomy d;
 	d.production = {Param(def, "eco_production_mass", 0), Param(def, "eco_production_energy", 0)};
+	d.infinite = Param(def, "eco_infinite_production", 0) == 1;
+	d.productionCap = {std::max(0.0f, Param(def, "eco_production_cap_mass", 0)), std::max(0.0f, Param(def, "eco_production_cap_energy", 0))};
 	d.engineMake = {def.resourceMake.metal, def.resourceMake.energy};
 	d.upkeep = {Param(def, "eco_upkeep_mass", 0), Param(def, "eco_upkeep_energy", 0)};
 	d.radar = std::max(0.0f, Param(def, "eco_radar", 0));
