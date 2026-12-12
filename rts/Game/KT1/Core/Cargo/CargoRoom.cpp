@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace KT1::Core::Cargo {
 
@@ -89,6 +90,20 @@ std::vector<int32_t> SpreadLoad(std::span<const Transport> ts, std::span<const L
 			}
 		}
 	}
+	return out;
+}
+
+std::vector<int32_t> CallTransports(std::span<const Candidate> cands, float x, float z, float radius) {
+	std::vector<int32_t> out;
+	for (const Candidate& c : cands) if (c.selected) out.push_back(c.id);
+	if (!out.empty()) return out;
+	std::vector<std::pair<float, int32_t>> near;
+	for (const Candidate& c : cands) {
+		const float dx = c.x - x, dz = c.z - z, d2 = dx * dx + dz * dz;
+		if (c.idle && d2 <= radius * radius) near.emplace_back(d2, c.id);
+	}
+	std::stable_sort(near.begin(), near.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+	for (const auto& n : near) out.push_back(n.second);
 	return out;
 }
 

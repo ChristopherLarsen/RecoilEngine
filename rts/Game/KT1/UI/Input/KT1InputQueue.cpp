@@ -73,6 +73,7 @@ protected:
 			{"api", "hudQueueEdit.CopyOrders", "copy"},
 			{"api", "hudQueueEdit.DistributeOrders", "distribute"},
 			{"api", "hudQueueEdit.AreaAttack", "area"},
+			{"api", "hudQueueEdit.LoadTransports", "load"},
 			{"api", "hudQueueEdit.WaypointAt", "at", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Hovering", "hovering", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Dragging", "dragging"},
@@ -189,11 +190,11 @@ private:
 		Input::Give(L, hurt, DOCK, {}, U::Keys().shift ? Input::SHIFT : 0);
 		Echo("[HUD] Docking " + std::to_string(hurt.size()) + " damaged aircraft");
 	}
-	// port 17-111: the selected units board the selected empty transports
+	// port 17-111, 11-118 smart load: the selected units board the selected (else nearby idle) empty transports, spread by room
 	void LoadTransports() const {
 		const bool shift = U::Keys().shift;
 		std::set<int> loading;
-		for (const auto& l: HudUnits::Lifts(L, M::Selection())) {
+		for (const auto& l: HudUnits::SmartLifts(L, M::Selection())) {
 			const bool first = loading.insert(l.transport).second;
 			Input::Give(L, {l.transport}, CMD_LOAD_UNITS, {static_cast<float>(l.rider)}, shift || !first ? Input::SHIFT : 0);
 			if (!shift) Input::Give(L, {l.rider}, Input::STOP, {});

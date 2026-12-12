@@ -118,6 +118,38 @@ bool Full(int32_t transport) {
 	return Known(t) && CC::Full(ViewOf(t), model);
 }
 
+bool Ready() { return !defs.empty(); }
+
+std::vector<Lift> Spread(std::span<const int32_t> transports, std::span<const int32_t> riders) {
+	std::vector<Lift> out;
+	std::vector<const CUnit*> ts;
+	std::vector<CC::Transport> views;
+	float mx = 0, mz = 0;
+	for (const int32_t id : transports) {
+		const CUnit* t = unitHandler.GetUnit(id);
+		if (!Known(t)) continue;
+		ts.push_back(t);
+		views.push_back(ViewOf(t));
+		mx += t->pos.x;
+		mz += t->pos.z;
+	}
+	if (ts.empty()) return out;
+	mx /= static_cast<float>(ts.size());
+	mz /= static_cast<float>(ts.size());
+	std::vector<const CUnit*> us;
+	std::vector<CC::LoadUnit> loads;
+	for (const int32_t id : riders) {
+		const CUnit* u = unitHandler.GetUnit(id);
+		if (!Known(u)) continue;
+		const float dx = u->pos.x - mx, dz = u->pos.z - mz;
+		us.push_back(u);
+		loads.push_back({defs[u->unitDef->id].size, dx * dx + dz * dz});
+	}
+	const std::vector<int32_t> at = CC::SpreadLoad(views, loads, model);
+	for (size_t i = 0; i < at.size(); ++i) if (at[i] >= 0) out.push_back({ts[at[i]]->id, us[i]->id});
+	return out;
+}
+
 // Lua GG.SpcCargo.NoteRefused(t, n, add)
 void NoteRefused(int32_t transport, int32_t n, bool add, int32_t frame) {
 	CUnit* t = unitHandler.GetUnit(transport);

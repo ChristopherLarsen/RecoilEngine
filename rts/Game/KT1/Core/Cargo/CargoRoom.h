@@ -56,6 +56,16 @@ struct LoadUnit {
 };
 std::vector<int32_t> SpreadLoad(std::span<const Transport> ts, std::span<const LoadUnit> units, const RoomModel& m);
 
+// port 11-118: which empty transports a smart load uses. The selected ones when any is selected (the original's rule); else
+// the idle ones within `radius` of the riders' mean position (x, z), nearest first (ties keep the given order).
+struct Candidate {
+	int32_t id = 0;
+	float x = 0, z = 0;
+	bool selected = false;
+	bool idle = false;
+};
+std::vector<int32_t> CallTransports(std::span<const Candidate> cands, float x, float z, float radius);
+
 } // namespace KT1::Core::Cargo
 
 #endif
