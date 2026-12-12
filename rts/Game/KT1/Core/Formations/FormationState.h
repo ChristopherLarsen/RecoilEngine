@@ -13,7 +13,7 @@
 
 namespace KT1::Core::Formations {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15)
+constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (2: a group's speed values, FRM-001 v8; 3: the back-up, v9 R15; 4: a group's leader and layer, FRM-002 v2)
 
 struct Group {                         // the Lua's grp: one formation move's units in slot order, and the route
 	std::vector<int32_t> ids;
@@ -21,9 +21,13 @@ struct Group {                         // the Lua's grp: one formation move's un
 	SpeedValues speed;                 // the layout's, when the move was given (FRM-001 v8 R11 to R14, v9 R15)
 	int32_t orderFrame = 0;            // the frame the move was given
 	bool backedUp = false;             // R15: at most once an order
+	UnitId leader = -1;                // FRM-002 v2: the layer's leader (the air group's follows the ground's when merged)
+	Layer layer = Layer::Ground;       // FRM-002 v2: this group's layer
 	template<class A> void Walk(A& a) {
+		int32_t layerInt = static_cast<int32_t>(layer);   // the save walks numbers: the layer as its code (0/1)
 		a(ids, dx, dz, speed.paceFactor, speed.aheadShare, speed.waitingShare, speed.backupPeakShare, speed.backupDistance, speed.backupEndS,
-		  orderFrame, backedUp);
+		  orderFrame, backedUp, leader, layerInt);
+		layer = static_cast<Layer>(layerInt);
 	}
 };
 struct Batch {                         // the units that got the same order in one frame
@@ -46,8 +50,8 @@ struct State {
 	std::map<int32_t, Guards> guards;     // by guarded unit
 	template<class A> void Walk(A& a) { a(held, groups, lastGroup, served, batches, guards); }
 
-	int32_t NewGroup(Num dx, Num dz, const SpeedValues& speed = {}, int32_t frame = 0) {
-		groups[++lastGroup] = {{}, dx, dz, speed, frame, false};
+	int32_t NewGroup(Num dx, Num dz, const SpeedValues& speed = {}, int32_t frame = 0, UnitId leader = -1, Layer layer = Layer::Ground) {
+		groups[++lastGroup] = {{}, dx, dz, speed, frame, false, leader, layer};
 		return lastGroup;
 	}
 	// a group that no held unit is of any more goes

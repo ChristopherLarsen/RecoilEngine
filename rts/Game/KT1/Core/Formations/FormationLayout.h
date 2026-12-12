@@ -31,6 +31,8 @@ enum class Kind : uint8_t { Line = 0, Compact = 1 };
 enum class Category : uint8_t { Front, Artillery, Missile, Support };
 // REQ FRM-002 v2 roles (customParams frm_role); Other: a role string that is none of these (Cat: support)
 enum class Role : uint8_t { Front, Artillery, Support, Other };
+// REQ FRM-002 v2 layers: 0 ground (everything but air, naval included), 1 air; a formation move plans each apart
+enum class Layer : uint8_t { Ground = 0, Air = 1 };
 
 // one member (frm_layout.lua L.Plan members; L.DefInfo fields)
 struct Member {
@@ -56,6 +58,7 @@ struct Slot {
 	Num across = 0, behind = 0;   // map units
 	Num x = 0, z = 0;             // elmos (L.Plan)
 	bool front = false;
+	int32_t leaderPriority = 0;   // FRM-002 v2: its place in Assign's pairing order within its layer (0: none)
 	bool operator==(const Slot&) const = default;
 };
 
@@ -145,6 +148,11 @@ void ChevronPoint(int32_t pos, int32_t col, int32_t len, const AirValues& A, Num
 void ChevronPoint(int32_t pos, int32_t col, int32_t len, const LayoutValues& F, Num& across, Num& behind);   // over F.air
 Num Slowest(std::span<const Member> members);         // L.Slowest; 0: none (the Lua's nil; the gadget reads `or 0`)
 Kind Shape(std::span<const Member> members, int32_t pick);   // L.Shape; pick < 0: none
+Layer LayerOf(const Member& m);                       // FRM-002 v2: fly ? Air : Ground
+// FRM-002 v2: the members of each layer, in the order given (each output cleared first)
+void SplitByLayer(std::span<const Member> members, std::vector<Member>& ground, std::vector<Member>& air);
+// FRM-002 v2: the unit with the strictly highest leader priority over 0 (a tie: the lowest unit id); -1: none
+UnitId LeaderOf(std::span<const Slot> slots);
 
 // L.Block's result
 struct Block {
@@ -177,6 +185,23 @@ struct PlanOrder {
 // L.Plan: a member listed twice counts once
 void MakePlan(std::span<const Member> members, const PlanOrder& o, const LayoutValues& F, const RankWidthFn& rankWidth,
               Plan& out);
+
+// FRM-002 v2: one layer's group facts: its leader, slowest top speed, slot centre and extent (elmos, slot x/z)
+struct LayerInfo {
+	Layer layer = Layer::Ground;
+	UnitId leader = -1;
+	Num slowest = 0;
+	Num cx = 0, cz = 0;
+	Num extentX = 0, extentZ = 0;   // floored at 2.1 (InfoOfPlan), at 10.5 when merged (MergeLayers)
+};
+// FRM-002 v2: a layer plan's facts: centre the mean slot position, extent the slot span floored at 2.1 per axis
+LayerInfo InfoOfPlan(Layer layer, const Plan& plan, Num slowest);
+LayerInfo InfoOfPlan(Layer layer, const Plan& plan, std::span<const Member> members);
+// FRM-002 v2: do the two layers' centres +- extents overlap on both axes?
+bool Overlap(const LayerInfo& a, const LayerInfo& b);
+// FRM-002 v2: on overlap the layers merge into the ground group's: both take the slower speed, the air leader
+// follows the ground leader, both extents the larger floored at 10.5 and the air centre the ground centre
+void MergeLayers(LayerInfo& ground, LayerInfo& air);
 
 // L.Key: the batch key of one formation order (team, shift, rounded destination and facing, kind, travel, order)
 struct BatchKey {

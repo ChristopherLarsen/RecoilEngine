@@ -45,6 +45,8 @@ void RouteDirection(std::span<const Member> members, Num x, Num z, Num& dx, Num&
 
 // GG.Frm.Move: FRM-004 R3 speed cap for one slot; `pace` is the group pace (FRM-001 v8 R11). `fly` is kept for the
 // call sites; MOV-012 v7 caps aircraft too
+// GG.Frm.Move: FRM-004 R3 speed cap for one slot; `pace` is the group pace (FRM-001 v8 R11). `slots` is
+// the count in the unit's own layer (FRM-002 v2); `fly` no longer excludes it (either layer may cap)
 bool CapOnMove(bool travel, int32_t slots, bool fly, Num pace, Num speed);
 
 // AllowCommand: does an order to a held member end its hold? `ends`: ENDS[cmd] or a build order (cmd < 0);
@@ -71,7 +73,7 @@ Num PlaceWant(Num excess, bool slowestFar, bool isSlowest, Num pace, Num ownSpee
 // units, > 0 behind), never above its own top speed. gain: LAW_GAIN_GROUND or LAW_GAIN_AIR. Values near the original's.
 constexpr Num LAW_PACE = 0.84;
 constexpr Num LAW_GAIN_GROUND = 3.9;
-constexpr Num LAW_GAIN_AIR = 1.5;
+constexpr Num LAW_GAIN_AIR = 1.52;   // DESIGN (FRM-002 v2): near the original's 1.5
 Num LawWant(Num lag, Num meanLag, Num slowest, Num ownSpeed, bool fly);
 // R16: a member faster than the group's slowest, far enough behind the median lag to hold the front back
 bool Trails(Num lag, Num median, bool faster);

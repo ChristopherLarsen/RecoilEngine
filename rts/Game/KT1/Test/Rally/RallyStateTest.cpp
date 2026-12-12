@@ -86,14 +86,27 @@ KT1_CASE("PICKUP-SAVE", "the loads and why a cargo left its load come back from 
 }
 
 KT1_CASE("FORMSTATE-SAVE", "held slots, groups, batches and guards come back; a group no held unit is of goes") {
+	using Layer = KT1::Core::Formations::Layer;
 	KT1::Core::Formations::State s;
 	const int32_t a = s.NewGroup(1, 0), b = s.NewGroup(0, 1);
 	s.groups[a].ids = {7, 8};
 	s.groups[b].ids = {9};
+	s.groups[a].leader = 7;                                // FRM-002 v2: non-default leader/layer, through the save
+	s.groups[b].leader = 9;
+	s.groups[b].layer = Layer::Air;
 	s.held[8].group = a;
 	s.held[9].group = a;                                   // moved on to the first group
 	s.batches.push_back({1, true, {1, 2, 3}, {7, 8}});
 	s.guards[10] = {30, {11}};
+	KT1_CHECK(KT1::Core::Formations::SAVE_VERSION == 4u);
+	Writer w;
+	WalkOut out(w);
+	out(s);
+	Reader rd(w.Bytes());
+	KT1::Core::Formations::State t;
+	WalkIn in(rd);
+	in(t);
+	KT1_CHECK(in.Ok() && rd.AtEnd() && t.groups[a].leader == 7 && t.groups[a].layer == Layer::Ground && t.groups[b].leader == 9 && t.groups[b].layer == Layer::Air);
 	KT1_CHECK(Same(s));
 	s.DropEmptyGroups();
 	KT1_CHECK(s.groups.size() == 1 && s.groups.count(a) == 1);
