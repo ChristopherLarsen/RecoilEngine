@@ -6,7 +6,7 @@
 // Each step, for each finished base: the unit it is building of its child def becomes its child; with no living child and
 // an empty queue it orders one built (the factory then sends it to its rally point, as any factory does). The base's death
 // kills the child; the base given to another army gives the child too.
-// Not done: refusing a second child ordered by hand (PLACEHOLDER: the queue may hold more; only the newest is linked).
+// A child ordered by hand is refused (AllowCommand) while the base has a living child, one in the build or one in its queue.
 // Determinism: bases in id order; synced reads only. Saved game: Persist::Saved, Core/OrbitBase/OrbitBase.h.
 
 #include <algorithm>
@@ -14,11 +14,13 @@
 #include <vector>
 
 #include "Game/KT1/Core/OrbitBase/OrbitBase.h"
+#include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1UnitData.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -46,6 +48,17 @@ public:
 			any = any || childDef[d] != 0;
 		}
 		if (!any) return;
+		AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const Command& c, int, bool, bool, Faked) {
+			if (u == nullptr || u->unitDef->id >= (int)childDef.size() || childDef[u->unitDef->id] == 0) return true;
+			const int cd = childDef[u->unitDef->id];
+			if (c.GetID() != -cd) return true;
+			int ordered = 0;
+			const CFactory* fac = dynamic_cast<const CFactory*>(u);
+			if (fac != nullptr && fac->curBuild != nullptr && fac->curBuild->unitDef->id == cd) ++ordered;
+			if (u->commandAI != nullptr)
+				for (const Command& q : u->commandAI->commandQue) if (q.GetID() == -cd) ++ordered;
+			return !state.RefusesManual(u->id, Doors::Living(state.Of(u->id)) != nullptr, ordered);
+		});
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) {
 			const int32_t c = state.Gone(u->id);
 			if (c != OB::NONE) doomed.push_back(c);

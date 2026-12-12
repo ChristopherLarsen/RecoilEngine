@@ -37,3 +37,14 @@ KT1_CASE("ORB-SAVE", "the saved pairs come back and write the same bytes; a cut 
 	State c;
 	KT1_CHECK(!c.Load(cut));
 }
+
+KT1_CASE("ORB-MANUAL", "a satellite ordered by hand is refused while one lives or is already ordered") {
+	State s;
+	KT1_CHECK(!s.RefusesManual(10, false, 0));   // none, none ordered: allowed
+	KT1_CHECK(s.RefusesManual(10, true, 0));     // a living satellite
+	KT1_CHECK(s.RefusesManual(10, false, 1));    // one queued or in the build
+	s.Adopt(10, 20);
+	KT1_CHECK(s.RefusesManual(10, false, 0));    // linked child still recorded
+	s.Gone(10);
+	KT1_CHECK(!s.RefusesManual(10, false, 0));
+}

@@ -23,6 +23,7 @@
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Lua/SupComTargeting.h"
+#include "Game/KT1/Core/Targeting/PreferredClass.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -270,8 +271,16 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 			return false;
 		}
 		case Condition::TargetPriority:   // port 06-061: the order only sets the priorities; it is never queued
-			SupComTargeting::SetPriorities(u.id, (c.GetNumParams() > 0 && c.GetParam(X) >= 0.5f) ? 1 : 0, gs->frameNum);
+		{   // port 17-199: params [mode, class]; mode 2 sets the preferred class, mode 0 resets both
+			const auto po = KT1::Core::Targeting::ParsePriorityOrder(c.GetNumParams(), c.GetNumParams() > 0 ? c.GetParam(0) : 0.0f, c.GetNumParams() > 1 ? c.GetParam(1) : 0.0f);
+			if (po.mode == 2) {
+				SupComTargeting::SetPreferred(u.id, po.cls, gs->frameNum);
+			} else {
+				SupComTargeting::SetPriorities(u.id, po.mode, gs->frameNum);
+				if (po.mode == 0) SupComTargeting::SetPreferred(u.id, 0, gs->frameNum);
+			}
 			return false;
+		}
 		case Condition::AutoSurface: {   // UI-T14: the flag only; the frame step surfaces the unit
 			const bool has = c.GetNumParams() > 0;
 			Internal::SetAutoSurface(u.id, has ? c.GetParam(X) >= 0.5f : !Internal::AutoSurface(u.id));
