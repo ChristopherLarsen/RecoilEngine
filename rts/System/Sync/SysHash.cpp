@@ -7,12 +7,16 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Core/SimHost/EngineSync.h"
+#include "Game/KT1/Host/SyncState.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/Projectile.h"
@@ -40,7 +44,7 @@ namespace {
 
 	struct FrameRec {
 		int frame = -1;
-		uint32_t units = 0, features = 0, projectiles = 0, teams = 0;
+		uint32_t units = 0, features = 0, projectiles = 0, teams = 0, rng = 0;
 		std::vector<std::pair<int, uint32_t>> perUnit; // ascending unit id
 	};
 
@@ -103,14 +107,25 @@ namespace {
 				const CTeam* t = teamHandler.Team(a);
 				for (const float v: t->res) th.Add(v);
 				for (const float v: t->resStorage) th.Add(v);
+				// recheck 01-005: the flows too, so an income/pull-only divergence at full storage shows
+				for (const SResourcePack* p: {&t->resPull, &t->resIncome, &t->resExpense, &t->resShare, &t->resSent, &t->resReceived})
+					for (const float v: *p) th.Add(v);
 			}
 			r.teams = th.Get();
+		}
+		{
+			// recheck 01-005: the synced generator, so an RNG-only divergence shows here too
+			decltype(gsRNG.GetGenState()) state = 0, sequence = 0, initSeed = 0, lastSeed = 0;
+			gsRNG.GetFullState(state, sequence, initSeed, lastSeed);
+			Hasher rh;
+			rh.Add(state); rh.Add(sequence);
+			r.rng = rh.Get();
 		}
 	}
 
 	void LogRec(const FrameRec& r) {
-		LOG("[SYSHASH] f=%d units=%08x features=%08x projectiles=%08x teams=%08x n=%u",
-			r.frame, r.units, r.features, r.projectiles, r.teams, unsigned(r.perUnit.size()));
+		LOG("[SYSHASH] f=%d units=%08x features=%08x projectiles=%08x teams=%08x n=%u rng=%08x",
+			r.frame, r.units, r.features, r.projectiles, r.teams, unsigned(r.perUnit.size()), r.rng);
 	}
 }
 
@@ -128,8 +143,13 @@ void KT1::SysHash::Frame(int frameNum)
 	HashFrame(r, frameNum);
 
 	const int every = std::max(1, int(periodS * GAME_SPEED + 0.5f));
-	if ((frameNum % every) == 0)
+	if ((frameNum % every) == 0) {
 		LogRec(r);
+		// recheck 01-005: the sync checker's columns (Engine/rng, Engine/economy, registered ones) for sync_columns.py
+		std::string line = KT1::Core::SimHost::SyncStateLineBegin(frameNum);
+		KT1::SyncState::ForEachHash([&line](const std::string& c, uint32_t h) { KT1::Core::SimHost::SyncStateLineAdd(line, c, h); });
+		LOG("%s", line.c_str());
+	}
 }
 
 void KT1::SysHash::DumpRing(int desyncFrame)
