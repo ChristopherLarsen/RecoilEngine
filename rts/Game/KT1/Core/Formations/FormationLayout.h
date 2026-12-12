@@ -41,6 +41,8 @@ struct Member {
 	Num footprint = 2;         // map units
 	Num speed = 0;
 	bool fly = false;
+	int32_t airPriority = 8;   // frm_air_priority: 0 AA, 1 experimental, 2 anti-navy, 3 ground-attack, 4 bomber, 5 intel, 6 transport, 7 engineer, 8 remainder
+	bool stratBomber = false;  // frm_strat_bomber == "1": a T3 bomber, laid first by the Compact (Growth) air layout
 	bool water = false;
 	bool sub = false;
 	Num x = 0, z = 0;          // elmos
@@ -75,6 +77,21 @@ struct NavalBlockRow {
 struct RankPoint {
 	Num n = 0, width = 0;
 };
+// F.air (FRM-001 v10 air chevrons; formations.lua BlockBuilderAir / GetChevronPosition, our values near the Lua's)
+struct AirValues {
+	bool hasAir = false;
+	Num halfStep = static_cast<Num>(0.52);        // was 0.5
+	Num rowStep = static_cast<Num>(0.87);         // was 0.86603
+	Num depthStep = static_cast<Num>(1.74);       // was 1.73205
+	Num blockStep = static_cast<Num>(2.55);       // was 2.5
+	Num stratFactor = static_cast<Num>(1.23);     // was 1.2
+	Num gridFraction = static_cast<Num>(1.32);    // was 1.3
+	Num gridAbsolute = static_cast<Num>(2.1);     // was 2
+	int32_t chevronSize = 5;
+	int32_t stratWideOver = 20;
+	std::vector<int32_t> attackWidths;   // chevron columns per row (AttackChevronBlock)
+	std::vector<int32_t> growthWidths;   // chevron columns per row (GrowthChevronBlock)
+};
 
 // frm_values.lua frm (or a fixture overlay). Absent tables are false/nil in the Lua: has* false.
 // FRM-001 v8 R11 to R14 (gamedata/frm_values.lua frm.speed); 1, 1, 1 without the table: the pace is the slowest member's top speed
@@ -108,6 +125,7 @@ struct LayoutValues {
 	bool hasNaval = false;
 	Num navalStepFraction = 0, navalStepAbsolute = 0, navalLineBreak = 0;
 	std::vector<NavalBlockRow> navalA, navalB;
+	AirValues air;
 };
 
 // frm_values.lua V.rankWidth(t, n): the rank width for n units (a fixture's function form: the caller's own callable)
@@ -120,6 +138,10 @@ void Facing(Num fx, Num fz, Num& outX, Num& outZ);    // L.Facing
 Category CategoryOf(const Member& m);                 // Cat
 Num RowFootprint(const Member& m);                    // L.RowFootprint
 Num RowStep(std::span<const StepPoint> steps, Num f); // L.RowStep
+// GetChevronPosition, in formation units: across is signed floor(pos/2) by halfStep (negative on an even pos) plus
+// signed floor(col/2) by blockStep (negative on an odd col); behind is -y ((colFloor^2 - offset) by rowStep, less len by depthStep)
+void ChevronPoint(int32_t pos, int32_t col, int32_t len, const AirValues& A, Num& across, Num& behind);
+void ChevronPoint(int32_t pos, int32_t col, int32_t len, const LayoutValues& F, Num& across, Num& behind);   // over F.air
 Num Slowest(std::span<const Member> members);         // L.Slowest; 0: none (the Lua's nil; the gadget reads `or 0`)
 Kind Shape(std::span<const Member> members, int32_t pick);   // L.Shape; pick < 0: none
 
