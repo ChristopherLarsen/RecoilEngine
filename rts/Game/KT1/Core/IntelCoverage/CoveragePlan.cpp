@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace KT1::Core::IntelCoverage {
 
@@ -30,6 +31,14 @@ int32_t Round(float x) { return static_cast<int32_t>(std::floor(x + HALF)); }
 const char* ValueName(size_t i) { return NAMES[i]; }
 
 int32_t Steps(float seconds, int32_t stepsPerSecond) { return Round(seconds * static_cast<float>(stepsPerSecond)); }
+
+std::array<float, 2> JamOffset(float minMu, float maxMu, float elmosPerMu, float uRadius, float uAngle, float uMagnitude,
+                               float (*cos)(float), float (*sin)(float)) {
+	const float picked = minMu + (maxMu - minMu) * uRadius;   // [min, max): max exclusive
+	const float magnitude = uMagnitude * picked * elmosPerMu;
+	const float angle = uAngle * 2.0f * std::numbers::pi_v<float>;
+	return {magnitude * cos(angle), magnitude * sin(angle)};
+}
 
 Plan Plan::From(const Values& v, int32_t stepsPerSecond) {
 	const float fps = static_cast<float>(stepsPerSecond);

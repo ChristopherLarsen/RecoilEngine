@@ -63,6 +63,7 @@ private:
 	Core::IntelCoverage::Def DefOf(const UnitDef& ud) const;
 	void HandDefs();
 	void PlaceFakes(int32_t jammer, const UnitDef& blip);
+	void FollowFakes();
 	void RemoveFakes(int32_t jammer);
 	static void Hide(int32_t fake);
 	void Destroyed(int32_t unit);

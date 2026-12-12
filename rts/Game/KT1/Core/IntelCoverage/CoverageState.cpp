@@ -64,6 +64,7 @@ void State::UnitGone(int32_t u) {
 	spoof.erase(u);
 	error.erase(u);
 	fakeOf.erase(u);
+	jamOffset.erase(u);
 }
 
 namespace {
@@ -73,12 +74,12 @@ using Registry::Writer;
 
 void Put(Writer& w, const Def& d) {
 	for (const bool b : {d.floater, d.canMove, d.onoff, d.cloak, d.mayCloak, d.air, d.hover, d.spoofs, d.spoofAsJammer}) w.Bool(b);
-	w.F32(d.jamRadius); w.I32(d.fakes); w.F32(d.spoof);
+	w.F32(d.jamRadius); w.F32(d.jamRadiusMin); w.I32(d.fakes); w.F32(d.spoof);
 	for (const float r : d.r) w.F32(r);
 }
 bool Get(Reader& r, Def& d) {
 	for (bool* b : {&d.floater, &d.canMove, &d.onoff, &d.cloak, &d.mayCloak, &d.air, &d.hover, &d.spoofs, &d.spoofAsJammer}) *b = r.Bool();
-	d.jamRadius = r.F32(); d.fakes = r.I32(); d.spoof = r.F32();
+	d.jamRadius = r.F32(); d.jamRadiusMin = r.F32(); d.fakes = r.I32(); d.spoof = r.F32();
 	for (float& v : d.r) v = r.F32();
 	return r.Ok();
 }
@@ -192,6 +193,7 @@ void Save(const State& s, Writer& w) {
 	const auto pair = [&w](const std::array<float, 2>& v) { w.F32(v[0]); w.F32(v[1]); };
 	Registry::PutMap(w, s.spoof, pair);
 	Registry::PutMap(w, s.error, pair);
+	Registry::PutMap(w, s.jamOffset, pair);
 	Registry::PutMap(w, s.groupKey, [&w](const std::string& v) { w.Str(v); });
 	Registry::PutCount(w, s.cloaked.size());
 	for (const uint8_t v : s.cloaked) w.U8(v);
@@ -227,6 +229,7 @@ bool Load(State& s, size_t maxUnits, Reader& r) {
 	if (!Registry::GetMap(r, s.jamGap, number) || !Registry::GetMap(r, s.jamSlot, number)) return false;
 	const auto pair = [&r](int32_t, std::array<float, 2>& v) { v[0] = r.F32(); v[1] = r.F32(); return true; };
 	if (!Registry::GetMap(r, s.spoof, pair) || !Registry::GetMap(r, s.error, pair)) return false;
+	if (!Registry::GetMap(r, s.jamOffset, pair)) return false;
 	if (!Registry::GetMap(r, s.groupKey, [&r](int32_t, std::string& v) { v = r.Str(); return true; })) return false;
 	if (!Registry::GetCount(r, n, 1)) return false;
 	s.cloaked.assign(n, 0);

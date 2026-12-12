@@ -520,7 +520,7 @@ KT1_CASE("ECOR-UP-SONAR", "a finished T2 sonar starts the mobile ship upgrade at
 	w.units[1].built = 1;
 	a = up.Command(1, SONAR2, UP, false, false, std::nullopt, w);
 	KT1_CHECK(!a.allowed && a.refusal == Refusal::None && up.Count() == 1);
-	KT1_CHECK(w.Take({"started 1 10 1260 1050 12600", "state 1 0 2", "suspend 1 1", "state 1 1 0"}));
+	KT1_CHECK(w.Take({"started 1 " + std::to_string(SONARSHIP) + " 1260 1050 12600", "state 1 0 2", "suspend 1 1", "state 1 1 0"}));
 	const Task* t = up.Find(1);
 	KT1_CHECK(t != nullptr && t->kind == Kind::Upgrade && t->target == SONARSHIP && t->work == 1260 && t->m == 1050 &&
 		t->e == 12600 && t->progress == 0 && !t->chainTo);
@@ -544,7 +544,8 @@ KT1_CASE("ECOR-UP-SONAR-CHAIN", "a T1 sonar ordered to the ship chains through t
 	const Task* t = up.Find(2);
 	KT1_CHECK(t != nullptr && t->target == SONARSHIP && t->work == 1260 && t->m == 1050 && t->e == 12600 &&
 		t->chainTo && *t->chainTo == static_cast<float>(SONARSHIP));
-	KT1_CHECK(w.Take({"started 2 10 1260 1050 12600", "state 2 0 2", "suspend 2 1", "state 2 1 0", "chained 2 10"}));
+	KT1_CHECK(w.Take({"started 2 " + std::to_string(SONARSHIP) + " 1260 1050 12600", "state 2 0 2", "suspend 2 1", "state 2 1 0",
+		"chained 2 " + std::to_string(SONARSHIP)}));
 	const Granted second = up.Grant(2, t->serial, 1.0f, 1.0f, w);
 	KT1_CHECK(second.live && second.done && second.task.target == SONARSHIP);
 	w.did.clear();
