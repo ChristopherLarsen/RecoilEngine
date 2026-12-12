@@ -182,3 +182,29 @@ KT1_CASE("FRONT-AI-LEVELS", "the room's AI levels are settings the AI knows, eac
 	}
 	KT1_CHECK(settings == known && rooms.size() == known.size());
 }
+
+KT1_CASE("FRONT-AUTOTEAMS-SIDES", "auto teams split the armies by their start's side of the map's middle, or by odd and even slots") {
+	Catalog c = Maps();
+	Map& four = c.maps[0];                           // starts: north-west, south-east, north-east, south-west
+	four.starts = {{1000, 1000}, {7000, 7000}, {7000, 1000}, {1000, 7000}};
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh("Flat 0.0.3");
+	for (auto& slot: s.cfg.slots) if (slot.kind == "open") slot.kind = "ai";
+	s.SetOption("auto_teams", Value("top vs bottom"));
+	KT1_CHECK(s.cfg.slots[0].team == 1 && s.cfg.slots[2].team == 1 && s.cfg.slots[1].team == 2 && s.cfg.slots[3].team == 2);
+	s.SetOption("auto_teams", Value("left vs right"));
+	KT1_CHECK(s.cfg.slots[0].team == 1 && s.cfg.slots[3].team == 1 && s.cfg.slots[1].team == 2 && s.cfg.slots[2].team == 2);
+	s.Place(0, 2);                                   // slot 1 now starts south-east: the right side
+	s.AutoTeams("left vs right");
+	KT1_CHECK(s.cfg.slots[0].team == 2 && s.cfg.slots[1].team == 1);
+	s.SetOption("auto_teams", Value("odd vs even"));
+	KT1_CHECK(s.cfg.slots[0].team == 1 && s.cfg.slots[1].team == 2 && s.cfg.slots[2].team == 1 && s.cfg.slots[3].team == 2);
+	s.cfg.slots[3].kind = "closed";
+	s.cfg.slots[3].team = 9;
+	s.AutoTeams("top vs bottom");
+	KT1_CHECK(s.cfg.slots[3].team == 9);             // a closed slot keeps its team
+	bool listed = false;
+	for (const auto& row: SkirmishOptions(false))
+		if (row.key == "auto_teams") for (const auto& ch: row.choices) listed = listed || ch.text == "skirmish.opt.auto_teams.v.odd_even";
+	KT1_CHECK(listed);
+}
