@@ -13,7 +13,7 @@
 
 namespace KT1::Core::AI {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what SaveState writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what SaveState writes changes
 constexpr float NEVER = -1;            // DESIGN: no frame (the Lua's nil)
 
 struct TeamJob { float start = 0; std::string what; int target = NONE; };
@@ -35,6 +35,8 @@ struct Wave {
 };
 
 struct Carried { float x = 0, z = 0, tx = 0, tz = 0; int transport = NONE; float from = 0, again = NEVER; };
+
+struct Reserve { int unit = NONE; int def = NONE; float x = 0, z = 0; };
 
 struct Team {
 	int team = 0;
@@ -70,6 +72,7 @@ struct Team {
 	std::set<int> noCarry, carryBusy;
 	std::map<int, Carried> carried;
 	std::vector<int> navPool;
+	std::map<std::tuple<int, int>, Reserve> reserves;           // by trunc x/z: a builder's queued build (BLD-005 v3)
 };
 
 struct Sighting { std::string kind; float frame = 0, first = 0, x = 0, z = 0, cost = 0; };

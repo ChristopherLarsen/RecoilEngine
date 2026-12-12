@@ -134,8 +134,33 @@ bool Brain::FreePoint(float x, float z) {
 	return true;
 }
 
+// a build order a builder holds on its front is a claim on the cell (the original's per-brain build reserves; BLD-005 v3)
+void Brain::Reserve(Team& t, int unit, int def, const Vec& p) {
+	t.reserves[{static_cast<int>(p.x), static_cast<int>(p.z)}] = {unit, def, p.x, p.z};
+}
+
+// whether a structure at (p) would strictly overlap a live reservation; the stale entries are dropped on the way
+bool Brain::Reserved(Team& t, int def, const Vec& p) {
+	for (auto it = t.reserves.begin(); it != t.reserves.end();) {
+		const Reserve& r = it->second;
+		Order front;
+		if (!Alive(r.unit) || !world.FirstCommand(r.unit, front) || front.id != -r.def) {
+			it = t.reserves.erase(it);
+			continue;
+		}
+		++it;
+	}
+	const float half = config.DefAt(def).size * 0.5f;
+	const Placement::Rect want = Placement::Around(p.x, p.z, {half, half});
+	for (const auto& e : t.reserves) {
+		const float h = config.DefAt(e.second.def).size * 0.5f;
+		if (Placement::Overlap(want, Placement::Around(e.second.x, e.second.z, {h, h}))) return true;
+	}
+	return false;
+}
+
 // a spot near (ax, az) on the placement grid, clear of other structures; the search goes on at the ring of the last one
-bool Brain::Spot(int def, float ax, float az, float maxR, Vec& out) {
+bool Brain::Spot(Team& t, int def, float ax, float az, float maxR, Vec& out) {
 	const Def& d = config.DefAt(def);
 	const float gap = d.place ? 0.0f : A.structure_gap * MU;
 	float step = d.size + gap;
@@ -156,6 +181,7 @@ bool Brain::Spot(int def, float ax, float az, float maxR, Vec& out) {
 		if (!world.TestBuild(def, b) || world.PlacementRefuses(def, b)) return false;
 		for (const int o : world.UnitsIn(b.x, b.z, cyl - 1, NONE))
 			if (!DefOf(o).canMove) return false;
+		if (Reserved(t, def, b)) return false;
 		out = b;
 		return true;
 	};

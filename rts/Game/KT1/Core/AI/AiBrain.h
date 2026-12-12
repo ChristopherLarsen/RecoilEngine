@@ -78,7 +78,9 @@ private:
 	void Emit(const Event& e) { world.Emit(e); }
 	Options OptionsOf(int unit);
 	bool FreePoint(float x, float z);
-	bool Spot(int def, float ax, float az, float maxR, Vec& out);
+	bool Spot(Team& t, int def, float ax, float az, float maxR, Vec& out);
+	bool Reserved(Team& t, int def, const Vec& p);
+	void Reserve(Team& t, int unit, int def, const Vec& p);
 	static Point2 Toward(float ax, float az, float bx, float bz, float d);
 	struct Way { std::shared_ptr<const Route> r; bool pending = false; bool noApi = false; explicit operator bool() const { return r != nullptr; } };
 	Way FindRoute(const std::string& move, float x0, float z0, float x1, float z1);

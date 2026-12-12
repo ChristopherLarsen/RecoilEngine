@@ -103,6 +103,7 @@ template<class Io> void Fields(Io& io, Sighting& s) { io(s.kind); io(s.frame); i
 template<class Io> void Fields(Io& io, AllySeen& s) { io(s.frame); io(s.units); }
 template<class Io> void Fields(Io& io, Claim& c) { io(c.team); io(c.until); }
 template<class Io> void Fields(Io& io, PointClaim& c) { io(c.unit); io(c.until); }
+template<class Io> void Fields(Io& io, Reserve& r) { io(r.unit); io(r.def); io(r.x); io(r.z); }
 template<class Io> void Fields(Io& io, Route& r) { io(r.frame); io(r.len); io(r.ok); io(r.pts); }
 template<class Io> void Fields(Io& io, Paths& p) {
 	io(p.frame); io(p.used); io(p.size); io(p.queries); io(p.hits); io(p.pending); io(p.cache);
@@ -120,7 +121,7 @@ template<class Io> void Fields(Io& io, Team& t) {
 	io(t.landSeq); io(t.airSeq); io(t.navSeq);
 	io(t.engOrder); io(t.defenders); io(t.defendUntil); io(t.landedUnits); io(t.roleSeq);
 	io(t.hasTplBase); io(t.tplBase); io(t.hasEff); io(t.effMass); io(t.effEnergy); io(t.effFrame);
-	io(t.noCarry); io(t.carryBusy); io(t.carried); io(t.navPool);
+	io(t.noCarry); io(t.carryBusy); io(t.carried); io(t.navPool); io(t.reserves);
 }
 template<class Io> void Fields(Io& io, State& s) {
 	io(s.started); io(s.waiting); io(s.usingTeam); io(s.nextWave); io(s.teams); io(s.seen); io(s.claims); io(s.points); io(s.paths);
