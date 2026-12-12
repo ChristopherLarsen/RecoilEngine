@@ -5,6 +5,7 @@
 #include "WeaponDef.h"
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Projectiles/BeamHit.h" // KT1 hook: beam versus projectile (07-077)
+#include "Game/KT1/Core/Projectiles/BeamLength.h" // KT1 hook: collision-beam length (07-007)
 #include "Game/TraceRay.h"
 #include "Lua/SupComTargeting.h" // KT1 port 07-004: retarget_on_miss beam landing (ShotLanded)
 #include "Map/Ground.h"
@@ -40,6 +41,8 @@ CR_REG_METADATA(CBeamLaser,(
 	CR_MEMBER(salvoDamageMult),
 	CR_MEMBER(cadence),
 	CR_MEMBER(beamOn),
+	CR_MEMBER(lastBeamLength),
+	CR_MEMBER(collisionTick),
 	CR_MEMBER(sweepFireState)
 ))
 
@@ -97,6 +100,8 @@ float CBeamLaser::SweepFireState::GetTargetDist2D() const {
 CBeamLaser::CBeamLaser(CUnit* owner, const WeaponDef* def)
 	: CWeapon(owner, def)
 	, salvoDamageMult(1.0f)
+	, lastBeamLength(0.0f)
+	, collisionTick(-1) // no collision check yet; the first opted-in shot preloads it to the interval (07-007)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// null happens when loading
@@ -508,6 +513,53 @@ void CBeamLaser::FireInternal(float3 curDir)
 					hitFeature = nullptr;
 					hitShield = sd.rep;
 					break;
+				}
+			}
+		}
+
+		// KT1 hook (07-007): collision-beam length (CMB-013 partial). An opted-in weapon
+		// (supcom_collision_beam) re-traces to its swept reach on the collision interval and
+		// stores the resolved length; the damage and visual paths below are untouched, and
+		// sweeping beams are excluded as in the projectile hook above. The counter advances
+		// once per shot: beamburst shots are one per tick, so this tracks the tick gate
+		// while the weapon fires.
+		if (tries == 0 && !sweepFireState.IsSweepFiring() && weaponDef != nullptr) {
+			const auto customOn = [](const WeaponDef* def, const char* key) {
+				const auto it = def->customParams.find(key);
+				return it != def->customParams.end() && (it->second == "1" || it->second == "true");
+			};
+			const auto customNum = [](const WeaponDef* def, const char* key, float fallback) {
+				const auto it = def->customParams.find(key);
+				return (it == def->customParams.end()) ? fallback : (float)std::atof(it->second.c_str());
+			};
+
+			if (customOn(weaponDef, "supcom_collision_beam")) {
+				const float reach = KT1::Core::Projectiles::ResolveReach(customNum(weaponDef, "supcom_max_beam_length", 0.0f), range);
+				const int interval = std::max(0, int(customNum(weaponDef, "supcom_beam_collision_delay", 0.0f) * GAME_SPEED + 0.5f));
+				const bool alive = (owner != nullptr && !owner->isDead);
+
+				if (collisionTick < 0)
+					collisionTick = interval; // enabling preloads the counter, so the first check is immediate
+
+				const int prevTick = collisionTick;
+				const bool due = KT1::Core::Projectiles::Due(interval, prevTick, true, alive);
+				collisionTick = prevTick + 1;
+
+				if (due) {
+					const float sweep = KT1::Core::Projectiles::SweepLength(
+						KT1::Core::Projectiles::V3{curPos.x, curPos.y, curPos.z},
+						KT1::Core::Projectiles::V3{curDir.x, curDir.y, curDir.z}, reach);
+
+					CUnit* entityUnit = nullptr;
+					CFeature* entityFeature = nullptr;
+					const float entityLen = TraceRay::TraceRay(curPos, curDir, sweep, collisionFlags | Collision::NOGROUND, owner, entityUnit, entityFeature);
+					const float entityDist = ((entityUnit != nullptr || entityFeature != nullptr) && entityLen >= 0.0f && entityLen < sweep) ? entityLen : -1.0f;
+
+					const float groundWaterLen = CGround::LineGroundWaterCol(curPos, curDir, sweep, true);
+					const float surfaceDist = (groundWaterLen >= 0.0f && groundWaterLen < sweep) ? groundWaterLen : -1.0f;
+
+					lastBeamLength = KT1::Core::Projectiles::ResolveLength(entityDist, surfaceDist, reach);
+					collisionTick = 0;
 				}
 			}
 		}

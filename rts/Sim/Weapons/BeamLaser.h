@@ -37,6 +37,8 @@ private:
 
 	KT1::Core::Projectiles::BeamCadence cadence; // KT1 port 07-004 (CMB-013): intervalSteps < 0 = no beam_interval, cadence off
 	bool beamOn = false;                         // a salvo is running (first shot enables the cadence)
+	float lastBeamLength;
+	int collisionTick;
 
 	struct SweepFireState {
 	public:
