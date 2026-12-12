@@ -84,8 +84,8 @@ namespace SupComZoomLevel {
 	int Get() { return curLevel; }
 	float Dist() { return curDist; }
 
-	// the controller's zoom measure (GetSupComDist) is the visible width at the focus in elmos: KardashevCamera's
-	// distance at its fixed field of view (tan(hfov/2) = 0.5), and its width itself once the field of view varies
+	// the controller's zoom measure (GetSupComDist) is the eye distance from the focus in elmos (KardashevCamera:
+	// EyeOfWidth of its width and fov curve); ViewWidth is that distance in map units
 	float ViewWidth() { return curDist / float(SQUARE_SIZE); }
 	float MaxViewWidth() {
 		const float d = camHandler->GetCurrentController().GetSupComMaxDist();

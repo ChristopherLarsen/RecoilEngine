@@ -158,10 +158,10 @@ private:
 	float tgtW = -1.0f;           // where the glide goes (notches accumulate here)
 	float curDist = 1000.0f;      // the eye's distance from the focus (elmos)
 public:
-	// the zoom measure the draw passes switch on (SupComZoomLevel, view settings): the visible width at the focus, in
-	// elmos; on a landscape view it equals the old eye distance of the constant-fov camera, so their thresholds hold
-	float GetSupComDist() const override { return curW; }
-	float GetSupComMaxDist() const override { return lim.wMax; }   // PARITY (icons I-2): the switch clamp, the widest view
+	// the zoom measure the draw passes switch on (SupComZoomLevel, view settings): the eye distance from the focus, in
+	// elmos (the original's measure; the visible width differs from it once the field of view varies)
+	float GetSupComDist() const override { return curDist; }   // PARITY: the original's thresholds are the eye distance (with the fov curve the width is not it)
+	float GetSupComMaxDist() const override { return EyeOf(lim.wMax); }   // PARITY (icons I-2): the switch clamp, the eye distance at the widest view
 	bool SupComIconsHidden() const override { return IconsHidden(); }   // PARITY (icons I-12, camera C-7): look key or free camera
 private:
 	bool rotated = false;         // the view is turned or tilted off the zoom's own north and angle (C-7)
