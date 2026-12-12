@@ -68,10 +68,10 @@ constexpr VisionFog::Tint OUTSIDE = {0.70f, 0.70f, 0.67f};   // PARITY away batc
 const std::string LOS_MODE = "los";
 
 float LandedShare() {
-	float share = 1.0f;
+	float share = 0.52f;   // DESIGN near-parity (MOV-015 v5): the landed share, as in gamedata/hud_values' landed_vision and intelcoverage's landed_vision
 	const Data::Node* values = HudData::Table("gamedata/hud_values");
 	const Data::Node* landed = values == nullptr ? nullptr : values->Find("landed_vision");
-	return landed != nullptr && Data::ReadNumber(landed->text, share) == Data::NumberError::Ok ? share : 1.0f;
+	return landed != nullptr && Data::ReadNumber(landed->text, share) == Data::NumberError::Ok ? share : 0.52f;
 }
 
 std::string Option(const char* key) {

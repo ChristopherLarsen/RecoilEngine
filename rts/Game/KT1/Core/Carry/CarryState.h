@@ -17,9 +17,20 @@
 
 namespace KT1::Core::Carry {
 
-constexpr uint32_t SAVE_VERSION = 2;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor)
+constexpr uint32_t SAVE_VERSION = 3;        // DESIGN: the save's format (3: landed state: Def.airSphere, State.airPhase)
 constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
 constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
+constexpr float LANDED_VISION = 0.52f;      // DESIGN near-parity (MOV-015 v5): a landed aircraft keeps this share of its vision and water vision (the original's half); the same value in gamedata/kt1/intelcoverage.lua's landed_vision
+
+// one aircraft's place in its landing cycle, as the move type reports it each step
+enum class AirPhase : uint8_t { Flying, Landing, Landed, TakeOff };
+// what an edge between two phases asks the adapter to do, once
+enum class AirAction : uint8_t { None, StopLoop, Land, TakeOff };
+struct AirEdge {
+	AirAction action = AirAction::None;
+	std::optional<float> sphere;            // TakeOff only: the def's flying sphere, none: leave the volume as it stands
+	float visionShare = 1.0f;               // Land: LANDED_VISION; TakeOff and the rest: whole again
+};
 
 // one unit def, as the gadgets read it
 struct Def {
@@ -38,6 +49,7 @@ struct Def {
 	bool canDock = false, canCall = false, canTransport = false, winged = false;
 	std::optional<float> padSize;             // slots an aircraft takes on a pad (none: 1)
 	std::optional<float> rise90, climbRate, combatTurn, idleLand;
+	std::optional<float> airSphere;         // the flying collision sphere's radius, elmos (supcom_air_size_sphere, already scaled at bake); none: the landed volume stands
 	float transportReduction = 0;             // elmos/s off a transport's max speed for one carried unit of this def; 0: none (skipped)
 };
 
@@ -77,6 +89,7 @@ struct State {
 	std::map<int32_t, float> cargoFactor;                // the cargo speed multiplier in force, per transport
 	std::map<int32_t, Ask> asks;
 	int32_t nextAsk = 1;
+	std::map<int32_t, AirPhase> airPhase;   // each aircraft's last reported phase, for the landing edges
 
 	const Def& Of(int32_t def) const;
 	int32_t StoredCount(int32_t carrier) const;
@@ -90,6 +103,8 @@ struct State {
 	float RepairPart(int32_t aircraft, float health, float maxHealth, float perFrame) const;
 	void Asked(int32_t aircraft, float amount);
 	void Settled(const Ask& ask, int32_t stepsPerSecond);
+	// one step of an aircraft's landing cycle (MOV-015 v5): the edge from its last phase to now, once; the first sighting only sets the phase
+	AirEdge AirStep(int32_t unit, int32_t def, AirPhase now);
 };
 
 // SPC-012 v13 R1: one waiting aircraft as the queue ranks it

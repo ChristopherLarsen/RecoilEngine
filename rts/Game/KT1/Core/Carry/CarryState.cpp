@@ -86,6 +86,7 @@ void State::ForgetCargo(int32_t u) {
 	notes.erase(u);
 	speedBase.erase(u);
 	cargoFactor.erase(u);
+	airPhase.erase(u);
 	const auto c = carrierOf.find(u);
 	if (c != carrierOf.end()) {
 		const int32_t carrier = c->second;
@@ -113,6 +114,24 @@ void State::Settled(const Ask& ask, int32_t stepsPerSecond) {
 	const float v = it->second - ask.rate * ask.part / static_cast<float>(stepsPerSecond);
 	if (v > EPS_PEND) it->second = v;
 	else repPend.erase(it);
+}
+
+// MOV-015 v5 (AirUnit.lua OnMotionVertEventChange): entering the descent stops the ambient loop; touchdown (any entry to
+// Landed) takes the landed share and the ground volume; leaving the ground (any step out of Landed) restores whole vision
+// and, where the def has a flying sphere, that sphere. An aborted descent (Landing back to Flying) restores nothing.
+AirEdge State::AirStep(int32_t u, int32_t def, AirPhase now) {
+	const auto it = airPhase.find(u);
+	if (it == airPhase.end()) {
+		airPhase[u] = now;
+		return {};
+	}
+	const AirPhase was = it->second;
+	if (was == now) return {};
+	it->second = now;
+	if (was == AirPhase::Landed) return {AirAction::TakeOff, Of(def).airSphere, 1.0f};
+	if (now == AirPhase::Landed) return {AirAction::Land, std::nullopt, LANDED_VISION};
+	if (now == AirPhase::Landing && (was == AirPhase::Flying || was == AirPhase::TakeOff)) return {AirAction::StopLoop, std::nullopt, 1.0f};
+	return {};
 }
 
 bool Before(const Waiting& a, const Waiting& b) {
