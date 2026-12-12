@@ -27,6 +27,8 @@ public:
 	// the game ends: only what outlives it goes back (the water's reflection values and the saved water setting)
 	void EndGame();
 
+public:
+	void DrawWaves(const FrameFacts& facts);     // the WorldPreUnit phase: the wave quads gathered in UpdateWater
 private:
 	void WriteRow(int row);
 	void ApplyFeatureDistance(float longest, int propCount);
@@ -36,7 +38,6 @@ private:
 	void UpdateReflection(const ViewNow& now);
 	void SetReflection(float s);
 	void UpdateWater(const ViewNow& now);
-	void DrawWaves(const FrameFacts& facts);     // the WorldPreUnit phase: the wave quads gathered in UpdateWater
 	void ResetWaves();
 	void RestoreWater();                     // the player's mode back after the far cut
 	void UpdateLook(const ViewNow& now);
