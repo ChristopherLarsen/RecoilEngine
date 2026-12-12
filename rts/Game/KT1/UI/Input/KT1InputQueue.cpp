@@ -358,6 +358,7 @@ private:
 		std::optional<I::Point> dest;
 		if (hit && hit->kind == I::Drop::Kind::Ground) dest = hit->at;
 		else if (!d->w.target) dest = d->to;
+		if (!hit && !d->to) return DeleteWaypoint(d->w);       // UI-T13: dropped off the map, the waypoint goes
 		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
 		MoveWaypoint(d->w, dest, hit);
 	}
@@ -374,6 +375,15 @@ private:
 		insert.insert(insert.end(), params.begin(), params.end());
 		Input::Give(L, {unit}, Input::INSERT, insert, Input::ALT);
 		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)});
+	}
+	// UI-T13: the shared order is removed from every own unit's queue
+	void DeleteWaypoint(const Waypoint& w) const {
+		for (const int u: OwnUnits()) {
+			const auto queue = QueueOf(L, u);
+			if (w.target) {
+				for (const auto& c: queue) if (c.id == w.cmd && c.params.size() == 1 && c.params[0] == *w.target) { Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(c.tag)}); break; }
+			} else if (const auto i = I::WaypointIn(queue, w.pos)) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
+		}
 	}
 	// the shared order moves on every own unit: a point order to dest, a target order to what was hit
 	void MoveWaypoint(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit) const {
