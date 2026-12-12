@@ -18,6 +18,7 @@
 // Determinism: units in active-list or id order; std::map by id.
 // Doc:        game-build docs/engine/rules/lifecycle.md
 
+#include "Game/KT1/Data/Check.h"
 #include "LifecycleConfig.h"
 
 #include "Game/KT1/Core/Common/Rate.h"

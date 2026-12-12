@@ -27,6 +27,7 @@
 // Determinism: flights ascending projectile id; the synced random draws in the Lua's order; the engine's own trig.
 // Doc:        game-build docs/engine/rules/projectiles.md
 
+#include "Game/KT1/Data/Check.h"
 #include "ProjectilesWorld.h"
 
 #include <algorithm>

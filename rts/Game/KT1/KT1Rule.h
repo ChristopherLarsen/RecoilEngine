@@ -33,14 +33,15 @@
 #include <vector>
 #include <string_view>
 
-#include "Core/Registry/Persist.h"
-#include "Core/Registry/SaveChunks.h"
-#include "Core/Registry/Switch.h"
-#include "Data/Check.h"
-#include "Data/Report.h"
+#include "Core/Registry/RuleEnums.h"
 
 class LuaTable;
 struct lua_State;
+
+// declared only: a rule .cpp includes Core/Registry/SaveChunks.h, Switch.h, Persist.h, Data/Check.h or Data/Report.h
+// when it uses them, so a change there rebuilds those files alone
+namespace KT1::Core::Registry { class Writer; class Reader; }
+namespace KT1::Data { class Values; struct Report; enum class Strictness; }
 
 namespace KT1 {
 	struct RuleInfo {
@@ -74,7 +75,7 @@ namespace KT1 {
 		// Enabled() also includes required work scheduled independently of the optional switch.
 		using Mode = Core::Registry::SwitchMode;
 		Mode SwitchMode() const { return mode; }
-		static const char* ModeName(Mode m) { return Core::Registry::SwitchName(m); }
+		static const char* ModeName(Mode m);   // "off", "on", "check"
 		const std::string& Family() const { return family; }       // "orders"; empty: in no family
 
 		// The .lua config's table (empty when there is no file). Sets every value the rule takes from its config. A rule that

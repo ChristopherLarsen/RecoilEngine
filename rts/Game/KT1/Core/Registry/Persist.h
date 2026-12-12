@@ -19,11 +19,11 @@
 #include <string>
 #include <vector>
 
+#include "RuleEnums.h"
 #include "Switch.h"
 
 namespace KT1::Core::Registry {
 
-enum class Persist : uint8_t { Unknown, Stateless, Saved };
 
 struct PersistRow {
 	std::string name;

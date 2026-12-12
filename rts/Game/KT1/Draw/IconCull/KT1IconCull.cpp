@@ -17,6 +17,7 @@
 //             are compared with the icon handler's (a few hundred string compares); a changed one is checked again.
 // Determinism: draw only.
 
+#include "Game/KT1/Data/Check.h"
 #include "KT1IconCull.h"
 
 #include <memory>

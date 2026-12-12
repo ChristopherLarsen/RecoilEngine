@@ -54,6 +54,8 @@
 // Doc:        game-build docs/engine/rules/unitanim.md
 
 #include <limits>
+#include "Game/KT1/Core/Registry/Switch.h"
+#include "Game/KT1/Data/Check.h"
 #include "streflop_cond.h"   // math:: as the Lua math library (lmathlib): a pose is the same float either way
 #include <algorithm>
 #include <cmath>

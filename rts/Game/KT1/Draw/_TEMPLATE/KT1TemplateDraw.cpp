@@ -26,6 +26,7 @@
 
 #include <cstddef>
 
+#include "Game/KT1/Data/Check.h"
 #include "TemplateDrawConfig.h"
 
 #include "Game/KT1/Core/_TEMPLATE/TemplateDrawCore.h"

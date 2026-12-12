@@ -5,6 +5,7 @@
 #include <cctype>
 #include <string>
 
+#include "Game/KT1/Data/Check.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/PassDoors.h"

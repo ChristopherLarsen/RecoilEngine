@@ -38,6 +38,7 @@
 // Determinism: due ids ascending (DueWheel); events in raise order; float maths in Core in the Lua's order.
 // Doc:        game-build docs/engine/rules/<system>.md
 
+#include "Game/KT1/Data/Check.h"
 #include "TemplateRuleConfig.h"
 
 #include "Game/KT1/Core/Common/Rate.h"

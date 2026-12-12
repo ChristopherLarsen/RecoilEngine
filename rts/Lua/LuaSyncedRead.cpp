@@ -65,6 +65,7 @@
 #include "Sim/Units/BuildInfo.h"
 #include "Sim/Units/QueuedBuildOverlap.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/CommandAI/BuilderCAI.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitDefHandler.h"

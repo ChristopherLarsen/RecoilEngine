@@ -27,6 +27,7 @@
 #include <memory>
 #include <vector>
 
+#include "Game/KT1/Data/Report.h"
 #include "KT1OrdersTrack.h"
 #include "KT1OrdersTurn.h"
 #include "OrdersBridge.h"

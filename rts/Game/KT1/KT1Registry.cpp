@@ -19,6 +19,7 @@
 //   Spring.KT1.SetEnabled(name, on) -> unsynced Lua only, unsynced rules only (capture A/B); true when done
 //   Spring.KT1.<Name>         the rule's own table (its PushLua)
 
+#include "Game/KT1/Core/Registry/SaveBlock.h"
 #include "KT1Registry.h"
 #include "KT1Register.h"
 #include "KT1Systems.h"
@@ -62,6 +63,7 @@ static std::string Lower(const char* s) {
 }
 
 Rule::Rule(const RuleInfo& i) : info(i), key(Lower(i.name)), option("kt1_" + Lower(i.name)), timer(std::string("KT1::") + i.name) {}
+const char* Rule::ModeName(Mode m) { return Core::Registry::SwitchName(m); }
 
 Data::Report Rule::ReadConfig(std::string_view text, Data::Strictness strictness) {
 	struct NoKeys { void Describe(Data::Schema&) {} } none;

@@ -34,6 +34,8 @@
 #include <memory>
 #include <vector>
 
+#include "Game/KT1/Core/Registry/Switch.h"
+#include "Game/KT1/Data/Check.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"

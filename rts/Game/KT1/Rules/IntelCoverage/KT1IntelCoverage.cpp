@@ -16,6 +16,7 @@
 //             that starts, in slice order, as the Lua.
 // Doc:        game-build docs/engine/rules/intel-coverage.md
 
+#include "Game/KT1/Data/Check.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
 
 #include <algorithm>

@@ -30,6 +30,7 @@
 //             reaches a result; float maths in Core in one fixed order
 // Doc:        game-build docs/engine/rules/offmap.md
 
+#include "Game/KT1/Data/Check.h"
 #include "OffMapConfig.h"
 
 #include <map>

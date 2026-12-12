@@ -18,9 +18,10 @@
 #include <string_view>
 #include <vector>
 
+#include "RuleEnums.h"
+
 namespace KT1::Core::Registry {
 
-enum class SwitchMode : uint8_t { Off, On, Check };
 
 inline constexpr bool Runs(SwitchMode mode, bool runWhenOff = false) {
 	return mode != SwitchMode::Off || runWhenOff;

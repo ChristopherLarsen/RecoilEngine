@@ -41,6 +41,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Game/KT1/Data/Check.h"
 #include "Game/Camera.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Game/GlobalUnsynced.h"

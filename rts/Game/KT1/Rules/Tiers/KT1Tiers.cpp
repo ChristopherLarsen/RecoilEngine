@@ -21,6 +21,7 @@
 #include <memory>
 #include <vector>
 
+#include "Game/KT1/Data/Check.h"
 #include "KT1Tiers.h"
 #include "KT1TiersCore.h"
 

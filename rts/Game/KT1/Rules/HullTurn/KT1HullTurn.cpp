@@ -20,6 +20,7 @@
 //             unit's heading and reads no other unit's); maths in Core in the Lua's order, trig from the engine.
 // Doc:        game-build docs/engine/rules/hullturn.md
 
+#include "Game/KT1/Data/Check.h"
 #include "HullTurnConfig.h"
 
 #include <algorithm>

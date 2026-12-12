@@ -2,6 +2,7 @@
 // KT1 UnitScript: the unit's life and its tick (scripts/pm/anim.lua Attach and Loop, m2_builder.lua, m2_factory.lua).
 #pragma GCC optimize("fp-contract=off")
 
+#include "Sim/Units/Scripts/NullUnitScript.h"
 #include "streflop_cond.h"
 #include <algorithm>
 #include <limits>

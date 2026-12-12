@@ -18,6 +18,7 @@
 // Lua:        Spring.KT1.SimProbe.Take / Commands / State / Counts / DenyCommand (KT1SimProbeLua.cpp)
 // Determinism: events in raise order; float sum in the order raised; no id walk outside DenseIndex::AscendingIds.
 
+#include "Sim/Units/BuildInfo.h"
 #include "KT1SimProbe.h"
 
 #include <cstdio>

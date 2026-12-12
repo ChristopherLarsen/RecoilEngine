@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Core/Registry/Switch.h"
 #include "Game/KT1/UI/HudHost/HudProfile.h"
 #include "FrontLoading.h"
 

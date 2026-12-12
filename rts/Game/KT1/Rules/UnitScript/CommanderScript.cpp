@@ -1,4 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+#include "Sim/Units/Scripts/NullUnitScript.h"
 #include "Game/KT1/Rules/UnitScript/CommanderScript.h"
 
 #include <algorithm>

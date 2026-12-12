@@ -15,17 +15,24 @@
 // Added only to calculate the size of unit memory buffers.
 // change as appropriate if the largest type changes.
 
-// for amtMemBuffer: a fixed size, so that the move type headers stay out of Unit.h (MoveTypeStorage.h)
-#include "Sim/MoveTypes/MoveTypeStorage.h"
+// for amtMemBuffer: a fixed size, so that the move type headers stay out of Unit.h. Must equal
+// MOVETYPE_BUFFER_BYTES/ALIGN in Sim/MoveTypes/MoveTypeStorage.h (MoveTypeFactory.cpp static_asserts it).
+constexpr size_t UNIT_AMT_BUFFER_BYTES = 1472;
+constexpr size_t UNIT_AMT_BUFFER_ALIGN = 16;
 
-// for smtMemBuffer
-#include "Sim/MoveTypes/ScriptMoveType.h"
-
-// for caiMemBuffer
-#include "Sim/Units/CommandAI/BuilderCAI.h"
-
-// for usMemBuffer
-#include "Sim/Units/Scripts/LuaUnitScript.h"
+// smtMemBuffer, caiMemBuffer and usMemBuffer use fixed sizes so that ScriptMoveType.h,
+// BuilderCAI.h and LuaUnitScript.h stay out of Unit.h; Unit.cpp static_asserts each fit.
+constexpr size_t UNIT_SMT_BUFFER_BYTES = 376; // sizeof(CScriptMoveType)
+constexpr size_t UNIT_CAI_BUFFER_BYTES = 712; // sizeof(CBuilderCAI)
+constexpr size_t UNIT_US_BUFFER_BYTES  = 352; // sizeof(CLuaUnitScript)
+constexpr size_t UNIT_OBJ_BUFFER_ALIGN = 8;
+class CScriptMoveType;
+class CBuilderCAI;
+class CLuaUnitScript;
+// the base types, still needed by most includers of Unit.h
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/Scripts/UnitScript.h"
+#include "Sim/MoveTypes/MoveType.h"
 
 
 class CPlayer;
@@ -305,15 +312,15 @@ public:
 
 
 	// sufficient for the largest UnitScript (CLuaUnitScript)
-	uint8_t usMemBuffer[sizeof(CLuaUnitScript)];
+	alignas(UNIT_OBJ_BUFFER_ALIGN) uint8_t usMemBuffer[UNIT_US_BUFFER_BYTES];
 	// sufficient for the largest AMoveType (CGroundMoveType)
 	// need two buffers since ScriptMoveType might be enabled
-	alignas(MOVETYPE_BUFFER_ALIGN) uint8_t amtMemBuffer[MOVETYPE_BUFFER_BYTES];
-	uint8_t smtMemBuffer[sizeof(CScriptMoveType)];
+	alignas(UNIT_AMT_BUFFER_ALIGN) uint8_t amtMemBuffer[UNIT_AMT_BUFFER_BYTES];
+	alignas(UNIT_OBJ_BUFFER_ALIGN) uint8_t smtMemBuffer[UNIT_SMT_BUFFER_BYTES];
 	// sufficient for the largest CommandAI type (CBuilderCAI)
 	// knowing the exact CAI object size here is not required;
 	// static asserts will catch any overflow
-	uint8_t caiMemBuffer[sizeof(CBuilderCAI)];
+	alignas(UNIT_OBJ_BUFFER_ALIGN) uint8_t caiMemBuffer[UNIT_CAI_BUFFER_BYTES];
 
 
 	std::vector<CWeapon*> weapons;
