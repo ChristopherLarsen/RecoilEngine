@@ -128,10 +128,15 @@ void Flag(uint32_t& flags, uint32_t bit, bool on) {
 	if (on) flags |= bit;
 }
 
-// a beam lane's near value where the def carries <= 0 (unset) or exactly the old default `original` (the engine's
-// own default, indistinguishable from unset once WeaponDef has filled it); an authored value passes through
+// a beam lane's near value where the def carries <= 0 (unset) or exactly an old default `original` (a blueprint
+// default, or the engine tag default once WeaponDef has filled it: either way indistinguishable from unset);
+// an authored value passes through
 float BeamFallback(float value, float original, float fallback) {
 	return value <= 0.0f || value == original ? fallback : value;
+}
+// thickness has two old defaults to recognise: the blueprint's 1 and the engine tag's 2 (WeaponDef.cpp thickness)
+float BeamThickness(float value) {
+	return value <= 0.0f || value == 1.0f || value == 2.0f ? 1.05f : value;
 }
 float BeamCoreThickness(float value) {   // the 0.25 engine default nudged, then clamped to [0, 1]
 	return value <= 0.0f || value == 0.25f ? 0.26f : std::clamp(value, 0.0f, 1.0f);
@@ -140,6 +145,7 @@ float BeamLodCutoff(float value) {       // <= 0 stays 0 (no cull); the old defa
 	if (value <= 0.0f) return 0.0f;
 	if (value == 200.0f) return 210.0f;   // the blueprint default
 	if (value == 150.0f) return 160.0f;   // the create-params path's
+	if (value == 1000.0f) return 210.0f;  // the engine lodDistance tag default (FxDefsBuild sources lodCutoff from it)
 	return value;
 }
 bool SameColour(const float (&rgb)[3], float r, float g, float b) {
@@ -289,7 +295,7 @@ WeaponFx FxDefsPlan::SampleWeapon(const FxWeaponFacts& weapon) const {
 	out.flags |= WeaponFlag::BeamColour;       // every engine weapon has a visual colour
 	if (out.type == WeaponType::BeamLaser) {
 		Flag(out.flags, WeaponFlag::BeamFx, true);
-		out.beamThickness = BeamFallback(weapon.thickness, 1.0f, 1.05f);
+		out.beamThickness = BeamThickness(weapon.thickness);
 		out.beamCoreThickness = BeamCoreThickness(weapon.coreThickness);
 		out.beamFlareSize = BeamFallback(weapon.flareSize, 15.0f, 15.5f);
 		out.beamTileLength = BeamFallback(weapon.tileLength, 200.0f, 210.0f);

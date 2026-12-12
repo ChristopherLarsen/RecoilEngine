@@ -188,4 +188,10 @@ KT1_CASE("FXBM-CLAMPS", "clamps and the no-cull zero, old lod defaults nudged") 
 	FxWeaponFacts lodNeg = Weapon("lodneg", "BeamLaser");
 	lodNeg.lodCutoff = -5.0f;
 	KT1_CHECK_EQ(p.plan.SampleWeapon(lodNeg).beamLodCutoff, 0.0f);
+	FxWeaponFacts lod1000 = Weapon("lod1000", "BeamLaser");
+	lod1000.lodCutoff = 1000.0f;   // the engine lodDistance tag default FxDefsBuild passes for an unauthored lodDistance
+	KT1_CHECK_EQ(p.plan.SampleWeapon(lod1000).beamLodCutoff, 210.0f);
+	FxWeaponFacts thick2 = Weapon("thick2", "BeamLaser");
+	thick2.thickness = 2.0f;       // the engine thickness tag default FxDefsBuild passes for an unauthored thickness
+	KT1_CHECK_EQ(p.plan.SampleWeapon(thick2).beamThickness, 1.05f);
 }
