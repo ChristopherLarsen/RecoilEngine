@@ -59,6 +59,10 @@ struct WeaponTargets {
 	LayerReach reach;              // customParams.targets
 	LayerReach manualReach;        // the same, "land,water surface" when the list is empty
 	std::vector<std::vector<std::string>> priorities;   // groups of classes a target must all have ("any": one group)
+	// port 06-053: category limits on top of the layer check. A target must have one class of onlyClasses (when it is not
+	// empty) and none of neverClasses, or the weapon cannot take it at all (PARITY:faf-re UnitWeapon target restrictions)
+	std::vector<std::string> onlyClasses;
+	std::vector<std::string> neverClasses;
 };
 
 // per unit def
@@ -118,6 +122,8 @@ int32_t ScanSteps(const TargetingParams& params, float intervalSeconds);
 int32_t FirstScan(const TargetingParams& params, int32_t unit, int32_t weapon, int32_t scanSteps, int32_t step);
 // REQ CMB-004 R4: the first priority group whose classes the def all has, from 1; 0: none
 int32_t ComputeRank(const WeaponTargets& weapon, const UnitTargets& unit);
+// port 06-053: whether the weapon's category limits let it take the def at all
+bool ClassAllowed(const WeaponTargets& weapon, const UnitTargets& unit);
 void BuildRanks(TargetingDefs& defs);
 // unit_cmd_gun.lua: the command gun's rank of every unit def, the first class of its list the def has (the project's own
 // class names only; unknown names never match)

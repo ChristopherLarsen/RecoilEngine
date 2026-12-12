@@ -430,3 +430,22 @@ KT1_RATE_CASE("TGT-QUEUED-ATTACK", "11-127: while the first attack order leads, 
 	w.u[1].cmd.options = 8;                             // an internal attack leads: no queue override
 	KT1_CHECK(!AllowTarget(s, c, 1, 12, 1, 1, 0, w));
 }
+
+KT1_CASE("TGT-CLASS-LIMITS", "06-053: a weapon's only/never class lists keep a def off its targets whatever its priorities") {
+	WeaponTargets w;
+	w.priorities = {{"any"}};
+	UnitTargets plane; plane.mobile = true; plane.air = true; plane.classes = {"air", "high"};
+	UnitTargets gunship; gunship.mobile = true; gunship.air = true; gunship.classes = {"air"};
+	UnitTargets tank; tank.mobile = true;
+	KT1_CHECK(ClassAllowed(w, plane));                  // no lists: every class
+	w.neverClasses = {"high"};                          // gunship-hunting AA that may not take high-flying planes
+	KT1_CHECK(!ClassAllowed(w, plane));
+	KT1_CHECK_EQ(ComputeRank(w, plane), 0);
+	KT1_CHECK_EQ(ComputeRank(w, gunship), 1);
+	w.neverClasses.clear();
+	w.onlyClasses = {"air"};
+	KT1_CHECK_EQ(ComputeRank(w, gunship), 1);
+	KT1_CHECK_EQ(ComputeRank(w, tank), 0);              // not of an allowed class
+	w.neverClasses = {"high"};
+	KT1_CHECK_EQ(ComputeRank(w, plane), 0);             // never wins over only
+}
