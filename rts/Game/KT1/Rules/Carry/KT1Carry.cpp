@@ -49,6 +49,8 @@ Carry* Carry::Find() {
 void Carry::Start() {
 	CTimeProfiler::RegisterTimer("KT1::Carry");
 	state = State{};
+	hoverHeld.clear();
+	hoverRebuild = false;
 	const Rule* eco = Registry::Get().Find("Economy");
 	const Rule* fuel = Registry::Get().Find("Fuel");
 	if (eco == nullptr || eco->SwitchMode() != Mode::On || fuel == nullptr || !fuel->Enabled()) {
@@ -64,7 +66,9 @@ void Carry::Start() {
 
 void Carry::Save(Core::Registry::Writer& w) const { Core::Carry::Save(state, w); }
 bool Carry::Load(Core::Registry::Reader& r, uint32_t version) {
-	return version == Core::Carry::SAVE_VERSION && Core::Carry::Load(state, unitHandler.MaxUnits(), r);
+	const bool ok = version == Core::Carry::SAVE_VERSION && Core::Carry::Load(state, unitHandler.MaxUnits(), r);
+	if (ok) hoverRebuild = true;   // MOV-015 v5: the tracked transports are found again on the next cargo frame
+	return ok;
 }
 
 namespace CarryWorld {

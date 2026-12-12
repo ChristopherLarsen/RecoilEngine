@@ -242,6 +242,7 @@ void Carry::Pend(int32_t c, int32_t a) {
 		}
 	}
 	list.push_back(a);
+	HoverHold(c);   // MOV-015 v5: a pending load is loading (it may idle before the first one arrives)
 }
 
 // false: the order is taken here
@@ -286,7 +287,12 @@ bool Carry::PreDamaged(int32_t id, float damage) {
 	return false;
 }
 
-void Carry::CargoDestroyed(int32_t u) { state.ForgetCargo(u); }
+void Carry::CargoDestroyed(int32_t u) {
+	const auto c = state.carrierOf.find(u);
+	const int32_t carrier = c != state.carrierOf.end() ? c->second : -1;
+	state.ForgetCargo(u);
+	if (carrier >= 0) HoverHold(carrier);   // MOV-015 v5: a destroyed stored aircraft may be the last
+}
 
 void Carry::Launches(int32_t f) {
 	std::vector<int32_t> keys;
@@ -304,6 +310,7 @@ void Carry::Launches(int32_t f) {
 		Orbit(a, 0);
 		state.DropStored(c, a);
 		state.carrierOf.erase(a);
+		HoverHold(c);   // MOV-015 v5: the last stored aircraft launched
 		Show(a);
 		CUnit* u = Unit(a);
 		if (u != nullptr && l.hasZ) Order(*u, CMD_MOVE, {l.x, l.y, l.z});
@@ -458,6 +465,7 @@ void Carry::CargoFrame(int32_t f) {
 	Ride();
 	if (f % Core::Rate::Every(LOOK_S) == 0) DropRefused();
 	Loads(f);
+	HoverRefresh();   // MOV-015 v5: a hover height ends as soon as its books say so, not only on a reported event
 }
 
 } // namespace KT1

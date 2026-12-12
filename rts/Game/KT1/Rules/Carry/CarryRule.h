@@ -122,6 +122,7 @@ private:
 
 	bool IdleLand(int32_t a, float seconds);
 	void HoverHold(int32_t t);   // MOV-015 v5: push the transport hover height the move type holds in the idle lowering (0: land)
+	void HoverRefresh();         // MOV-015 v5: re-run HoverHold for every transport whose height may be held (once a cargo frame)
 	void ApplyCargoSpeed(int32_t t);   // recompute a transport's speeds from its cargo (CarryCargo.cpp)
 	float CargoFactorOf(int32_t a) const;   // the cargo multiplier in force, 1: none (CarryCargo.cpp)
 	std::array<float, 2> SpeedBase(const CUnit& u);   // the unaided max/wanted speeds, captured once (CarryAir.cpp)
@@ -139,6 +140,8 @@ private:
 	static void Granted(void* self, const SimContext& context, int unit, uint32_t tag, float share);
 	Allow Call(const OrderIn& o);
 	Economy::ConsumerId consumer = 0;
+	std::set<int32_t> hoverHeld;   // MOV-015 v5: transports whose hover height the move type holds (refreshed each cargo frame)
+	bool hoverRebuild = false;     // the next refresh finds them among the units again (after a load)
 };
 
 // engine doors shared by the files
