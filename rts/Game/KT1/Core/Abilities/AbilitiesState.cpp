@@ -136,6 +136,22 @@ std::optional<AssistPick> PickAssist(const std::vector<Fact>& facts, float reach
 	return work ? work : reclaim;
 }
 
+// CMD-008 v5: hide every bone the set's upgrades name, then show the installed upgrades' own (unit.lua
+// ShowEnhancementBones). A bone two installed upgrades share stays shown while either of them is.
+void BonesOf(const State& s, const Upgraded& u, std::vector<BoneCall>& out) {
+	out.clear();
+	if (u.set < 0 || static_cast<size_t>(u.set) >= s.sets.size()) return;
+	for (const auto& entry : s.sets[static_cast<size_t>(u.set)]) {
+		for (const std::string& bone : entry.second.showBones) out.push_back({bone, false});
+		for (const std::string& bone : entry.second.hideBones) out.push_back({bone, false});
+	}
+	for (const int32_t name : u.installed) {
+		const Upgrade* up = s.Find(u, name);
+		if (up == nullptr) continue;
+		for (const std::string& bone : up->showBones) out.push_back({bone, true});
+	}
+}
+
 float ApproachRange(const Effects& e, bool submerged) {
 	return submerged && e.torpedo ? e.torpedoRange : std::max(e.gunRange, e.shotRange);
 }

@@ -17,9 +17,10 @@
 namespace KT1::Core::Abilities {
 
 // DESIGN: the save's format (2: torpedo approach, 11-130; preset lists, CMD-007 v3; 3: station given work, 10-004;
-// 4: enhancement bones, 10-040; 5: assist work, SPC-008 v2). Loads 3 too (LEGACY_VERSION).
+// 4: enhancement bones, 10-040; 5: assist work, SPC-008 v2). Loads 4 and 3 too.
 constexpr uint32_t SAVE_VERSION = 5;
-constexpr uint32_t LEGACY_VERSION = 3;   // DESIGN: train 24's format, its station -> construction assist map
+constexpr uint32_t LEGACY_V4 = 4;        // DESIGN: the train 23 stack's format, its station walk with given second
+constexpr uint32_t LEGACY_VERSION = 3;   // DESIGN: train 24's format, its station -> construction assist map, no bones
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
 constexpr int SLOTS = 3;               // DESIGN: left, right, back (unit_cmd_upgrades.lua)
 constexpr int32_t BACK = 2;            // DESIGN: the back slot's place
@@ -50,8 +51,9 @@ struct Upgrade {
 	std::optional<float> rate, rangeUp;
 	int32_t requires_ = 0;                 // a name's place, 0: none
 	std::vector<int32_t> removes;
+	std::vector<std::string> showBones, hideBones;   // CMD-008 v5: the model's enhancement pieces
 	template<class A> void Walk(A& a) {
-		a(name, slot, drone, work, mass, energy, healthAdd, regenAdd, damageAdd, massAdd, energyAdd, rate, rangeUp, requires_, removes);
+		a(name, slot, drone, work, mass, energy, healthAdd, regenAdd, damageAdd, massAdd, energyAdd, rate, rangeUp, requires_, removes, showBones, hideBones);
 	}
 };
 enum Role : int32_t { ENG2, ENG3, REPAIR, GUN, RES, TELE, DRONE1, DRONE2, TORP, ROLES };   // DESIGN: the command unit's upgrades by name
@@ -140,6 +142,13 @@ struct Ask {
 	template<class A> void Walk(A& a) { a(kind, unit, serial, job, part); }
 };
 
+struct UpgradeV3 : Upgrade {   // LEGACY_VERSION's upgrade: no bones
+	template<class A> void Walk(A& a) { a(name, slot, drone, work, mass, energy, healthAdd, regenAdd, damageAdd, massAdd, energyAdd, rate, rangeUp, requires_, removes); }
+};
+struct StationV4 : Station {   // LEGACY_V4's station: given second
+	template<class A> void Walk(A& a) { a(drones, given, want, serial, job, pend); }
+};
+
 struct State {
 	std::vector<Def> defs;                 // by unit def id
 	Values values;
@@ -159,9 +168,14 @@ struct State {
 		a(defs, values, sets, names, stationUnits, assistOff, assistingWork, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
 			nextSerial, nextAsk, droneDef);
 	}
-	// LEGACY_VERSION's walk: its station -> construction map in place of assistingWork; the rule turns it into repair work
-	template<class A> void WalkLegacy(A& a, std::map<int32_t, int32_t>& assisting) {
-		a(defs, values, sets, names, stationUnits, assistOff, assisting, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
+	// LEGACY_VERSION's walk: upgrades without bones and its station -> construction map in place of assistingWork
+	template<class A> void WalkV3(A& a, std::vector<std::map<int32_t, UpgradeV3>>& oldSets, std::map<int32_t, int32_t>& assisting) {
+		a(defs, values, oldSets, names, stationUnits, assistOff, assisting, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
+			nextSerial, nextAsk, droneDef);
+	}
+	// LEGACY_V4's walk: its stations with given second
+	template<class A> void WalkV4(A& a, std::map<int32_t, StationV4>& oldStations) {
+		a(defs, values, sets, names, stationUnits, assistOff, assistingWork, assistPend, oldStations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
 			nextSerial, nextAsk, droneDef);
 	}
 	const Def& Of(int32_t def) const;
@@ -174,6 +188,13 @@ struct State {
 	int32_t DroneUpgrades(const Upgraded& u) const;
 };
 int32_t InstallPreset(State& s, Upgraded& u, const Def& def);   // CMD-007 v3: InstallPreset above, by the state
+
+struct BoneCall {   // CMD-008 v5: one model piece's visibility, in the order it is applied
+	std::string name;
+	bool show = false;
+	bool operator==(const BoneCall&) const = default;
+};
+void BonesOf(const State& s, const Upgraded& u, std::vector<BoneCall>& out);   // unit.lua's ShowEnhancementBones
 
 struct Effects {   // CMD-008 R1 to R4 of the installed set
 	float healthAdd = 0, regen = 0, rate = 0, gunDamage = 0, gunRange = 0, shotRange = 0, torpedoRange = 0, mass = 0, energy = 0;

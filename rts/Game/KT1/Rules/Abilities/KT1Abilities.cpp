@@ -61,9 +61,18 @@ bool Abilities::Load(Core::Registry::Reader& r, uint32_t version) {
 	Core::Registry::WalkIn a(r);
 	if (version == AB::SAVE_VERSION) {
 		a(state);
-	} else if (version == AB::LEGACY_VERSION) {   // a train 24 save: each station's construction becomes its repair work
+	} else if (version == AB::LEGACY_V4) {   // a train 23 stack save: the stations walked in their old order
+		std::map<int32_t, AB::StationV4> stations;
+		state.WalkV4(a, stations);
+		state.stations.clear();
+		for (const auto& [id, s] : stations) state.stations[id] = s;
+	} else if (version == AB::LEGACY_VERSION) {   // a train 24 save: no bones; each station's construction becomes its repair work
+		std::vector<std::map<int32_t, AB::UpgradeV3>> sets;
 		std::map<int32_t, int32_t> assisting;
-		state.WalkLegacy(a, assisting);
+		state.WalkV3(a, sets, assisting);
+		state.sets.assign(sets.size(), {});
+		for (size_t k = 0; k < sets.size(); ++k)
+			for (const auto& [n, u] : sets[k]) state.sets[k][n] = u;
 		state.assistingWork.clear();
 		for (const auto& [id, t] : assisting) state.assistingWork[id] = AB::Work{CMD_REPAIR, static_cast<float>(t)};
 	} else {
