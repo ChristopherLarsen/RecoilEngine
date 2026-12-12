@@ -3,6 +3,7 @@
 // plan (Planning/docs/plans/parity/PARITY-PLAN-1-UNIT-ICONS.md) the original's switch, runs, badges and blink.
 
 #include "IconState.h"
+#include "GenericIcon.h"
 
 #include <algorithm>
 #include <cmath>
@@ -161,7 +162,7 @@ bool MakeInstance(const IconConfig& config, const IconParams& params, const Icon
 	const bool contact = kind == IconKind::Contact;
 	Shape shape = Shape::Diamond;
 	if (cls != nullptr) shape = cls->shape;
-	else if (LayerOf(unit.pos[1], unit.groundHeight, config.view) == ContactLayer::Air) shape = Shape::Triangle;
+	else shape = GenericShape(GenericLayerOf(false, LayerOf(unit.pos[1], unit.groundHeight, config.view)));   // 19-049
 	float scale = params.scale;
 	if (!contact && cls->wall && config.style.wall_px > 0.0f) {   // PARITY (icons I-8): walls show a small icon
 		float body[2] = {0.0f, 0.0f};

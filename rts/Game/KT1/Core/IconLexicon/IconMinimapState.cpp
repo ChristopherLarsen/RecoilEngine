@@ -2,6 +2,7 @@
 // KT1 core: the minimap's unit layer (see IconMinimapState.h). A port of icon_minimap's Static, PutContact and Rebuild.
 
 #include "IconMinimapState.h"
+#include "GenericIcon.h"
 
 #include <algorithm>
 
@@ -30,8 +31,7 @@ const float* CellOf(const IconAtlasEntry& e, int level) {
 
 // a radar contact: the grey class shape the sensor's layer gives (air: the fighter's triangle, else the mobile diamond)
 void Contact(const IconConfig& config, const IconUnitFacts& unit, MinimapInstance& out) {
-	const bool air = LayerOf(unit.pos[1], unit.groundHeight, config.view) == ContactLayer::Air;
-	out.cell[0] = static_cast<float>(air ? Shape::Triangle : Shape::Diamond);
+	out.cell[0] = static_cast<float>(GenericShape(GenericLayerOf(false, LayerOf(unit.pos[1], unit.groundHeight, config.view))));   // 19-049
 	out.cell[3] = 1.0f;   // DESIGN (icon_lex): the shape's scale on the minimap
 	for (int i = 0; i < AXES; ++i) out.colour[i] = config.style.contact_grey[i];
 	out.mode = static_cast<float>(MM_CONTACT);
