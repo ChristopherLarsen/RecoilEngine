@@ -44,7 +44,7 @@ const float* HealthColour(const BarConfig& c, const IconLexicon::HudOptions& o, 
 }
 
 // Lua: enemyOk = team and (own or (hud.profile.enemybars and seen)); own = the viewer's ally team
-bool Allowed(const IconLexicon::HudOptions& o, const BarUnitFacts& u) { return u.allied || (o.enemyBars && u.seen); }
+bool Allowed(const IconLexicon::HudOptions& o, const BarUnitFacts& u) { return u.allied || ((o.enemyBars || u.hovered) && u.seen); }   // port 18-045: hover shows an enemy bar with the option off
 
 // Lua: show = (team == myTeam) or selected or hovered or hp < maxHp or building or upgrading
 bool HealthStack(const BarUnitFacts& u) {

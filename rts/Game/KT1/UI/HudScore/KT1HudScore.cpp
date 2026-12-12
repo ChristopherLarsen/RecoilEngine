@@ -3,6 +3,7 @@
 // the panel keeps it. Event "setup": score shown, its five values, the sharing rule, the map's name and size, ranked, the
 // observer row's heights (live, replay) and the slider's inset. Event "badges", (side, markup)...; "winners", teams "1,2".
 
+#include "Game/Game.h"
 #include "Game/KT1/Core/HudScore/Quick.h"
 #include "Game/KT1/Host/HudClockbarReads.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -26,6 +27,15 @@ namespace {
 
 namespace Score = Core::HudScore;
 namespace M = HudMatch;
+
+std::string GameId() {   // port 18-103: the match id as hex, "" before it is known
+	if (game == nullptr) return {};
+	static const char* hex = "0123456789abcdef";
+	std::string s;
+	bool any = false;
+	for (const unsigned char c: game->gameID) { s += hex[c >> 4]; s += hex[c & 15]; any = any || c != 0; }
+	return any ? s : std::string();
+}
 using Core::HudKit::Esc;
 using HudKit::Class;
 constexpr char NAME[] = "HudScore";
@@ -224,7 +234,8 @@ private:
 		HudKit::Text("sb-units", "units " + Whole(view->count) + (view->cap && *view->cap >= 0 ? " / " + Whole(*view->cap) : ""));
 		const auto fall = M::ModOption("share_on_defeat");   // port 18-103: what happens to a defeated army's units
 		HudKit::Text("sb-match", Score::MatchLine(gift, map, sizeX, sizeZ, ranked) + "  on defeat: "
-			+ (fall == "keep" ? "destroyed" : fall == "neutral" ? "neutral" : "to allies"));
+			+ (fall == "keep" ? "destroyed" : fall == "neutral" ? "neutral" : "to allies")
+			+ (GameId().empty() ? std::string() : "  id " + GameId().substr(0, 8)));   // port 18-103: the replay id
 		ObserverRow();
 		std::string markup;
 		for (const auto& row: view->rows) markup += Row(row, look, badges[row.side]);

@@ -10,6 +10,8 @@
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/UI/MouseHandler.h"
+#include "System/Config/ConfigHandler.h"
 #include "Rendering/GlobalRendering.h"
 
 namespace KT1 {
@@ -51,6 +53,7 @@ const HudDraw::Rgba HIGH{1.0f, 0.85f, 0.4f, 0.9f};        // DESIGN
 const HudDraw::Rgba SPLASH{1.0f, 0.45f, 0.3f, 0.9f};      // DESIGN
 constexpr int SPLASH_DOTS = 24;                           // DESIGN: round the circle
 constexpr float TURN = 6.2831853f;
+constexpr float JUMP_X = 24.0f, JUMP_Y = 8.0f, JUMP_SIZE = 16.0f;   // PLACEHOLDER: pixels, the jump readout's place and size
 constexpr int UPGRADE_ORDER = 39300;                      // DESIGN (order id), as UI/HudBuild
 
 class InputCursor final: public InputPanel {
@@ -72,14 +75,29 @@ protected:
 			{"api", "hudCursor.HoverMark", "mark"},
 		}};
 	}
+	// leaf 17-063: the hardware cursor and clip-to-window options, put on the engine's HardwareCursor setting and window input grab
+	void SyncDevice() {
+		const bool hw = ProfileIs("hwcursor", true), clip = ProfileIs("cursorclip", true);
+		if (hw != hwOn) {
+			hwOn = hw;
+			mouse->ToggleHwCursor(hw);
+			configHandler->Set("HardwareCursor", hw);
+		}
+		if (clip != clipOn) {
+			clipOn = clip;
+			globalRendering->SetWindowInputGrabbing(clip);
+		}
+	}
 	void Taken() override {
 		size = 0;
 		mark.reset();
 		ReadShot();
+		ReadJump();
 	}
 	void Update(float) override {
 		constexpr int MODE = 1, DRAGGING = 2, HOVERING = 3;                    // DESIGN: pass places
 		if (size != Wanted()) Apply(false);
+		SyncDevice();
 		mark.reset();
 		I::CursorFacts s;
 		s.forced = ArgString(0);
@@ -279,6 +297,7 @@ private:
 	// a lone selected bomber flies at
 	void Aids() const {
 		Splash();
+		Jump();
 		const auto choice = Profile("depthcursor");
 		const auto* depth = std::get_if<std::string>(&choice);
 		const bool bomber = ProfileIs("bombercursor", true);
@@ -305,6 +324,36 @@ private:
 			HudDraw::Rect(colour, {at.x - h, at.y - h, at.x + h, at.y + h});
 		}
 		HudDraw::End();
+	}
+	// port 17-072: while the teleport order is armed, the energy and time of the jump from the first selected unit to the pointer,
+	// worked out as the abilities rule does when the jump starts (CMD-008 v4 R5)
+	void Jump() const {
+		constexpr int TELEPORT = 39260;    // DESIGN: the abilities rule's order id (Abilities::TELEPORT)
+		if (!jump || U::ActiveId().value_or(0) != TELEPORT || HudKit::OverHud()) return;
+		const auto selected = M::Selection();
+		const auto g = Input::GroundAt(Input::Mouse().x, Input::Mouse().y);
+		const auto from = selected.empty() ? std::nullopt : HudSites::Place(L, selected.front());
+		if (!g || !from) return;
+		const float dx = g->x - from->x, dz = g->z - from->z;
+		const float d = std::sqrt(dx * dx + dz * dz) / Core::HudKit::ELMOS_PER_MU;
+		const float energy = std::min(jump->flat + jump->kE * std::pow(d, jump->exponent), jump->capE);
+		const float time = std::min(jump->delay + jump->kT * std::pow(d, jump->exponent), jump->capT);
+		const auto m = Input::Mouse();
+		const float s = Scale();
+		HudDraw::Text("Jump: " + HudKit::Number(energy, "%.0f") + " energy, " + HudKit::Number(time, "%.1f") + " s", m.x + JUMP_X * s, m.y - JUMP_Y * s, JUMP_SIZE * s, {1.0f, 1.0f, 1.0f, 1.0f});   // PLACEHOLDER wording
+		HudDraw::End();
+	}
+	void ReadJump() {                      // gamedata/cmd_values upgrades.TELE: the jump's cost and time
+		jump.reset();
+		const auto* table = HudData::Table("gamedata/cmd_values");
+		const auto* ups = table == nullptr ? nullptr : table->Find("upgrades");
+		const auto* t = ups == nullptr ? nullptr : ups->Find("TELE");
+		if (t == nullptr) return;
+		const auto num = [&](const char* key) {
+			const auto* n = t->Find(key);
+			return n == nullptr ? 0.0f : std::strtof(n->text.c_str(), nullptr);
+		};
+		jump = JumpValues{num("flat"), num("k_e"), num("exponent"), num("cap_e"), num("delay"), num("k_t"), num("cap_t")};
 	}
 	// port 17-071, off as in the original: while an attack is being aimed, a ring shows how wide the selection's shot lands
 	void Splash() const {
@@ -359,11 +408,14 @@ private:
 		HudDraw::End();
 	}
 
+	struct JumpValues { float flat, kE, exponent, capE, delay, kT, capT; };
+	std::optional<JumpValues> jump;
 	std::optional<I::ShotValues> shot;
 	std::optional<Mark> mark;
 	Under over;
 	unsigned hoverFrame = ~0u;
 	int size = 0;
+	bool hwOn = false, clipOn = false;   // what SyncDevice last applied
 };
 
 } // namespace

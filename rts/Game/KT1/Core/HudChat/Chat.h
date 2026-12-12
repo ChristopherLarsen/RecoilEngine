@@ -123,6 +123,12 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 			return {K::Engine, Fmt("setmaxspeed %.2f", speed), Fmt("setminspeed %.2f", speed)};
 		}
 		if (word == "to-engineers") return {K::ToEngineers};
+		// port 18-001: the engine's own save, load, restart, end-mission and debug commands, as one-word chat commands
+		if (word == "save" || word == "load") return rest.empty() ? Action{K::Error, "Give a name, as /" + word + " name."} : Action{K::Engine, (word == "save" ? "save " : "load ") + rest};
+		if (word == "restart") return {K::Engine, "reloadgame"};
+		if (word == "end-mission") return {K::Engine, "kill"};
+		if (word == "debug") return {K::Engine, "debug"};
+
 		if (word == "taunt") return {K::Taunt, rest.empty() ? TAUNTS[static_cast<size_t>(ctx.roll - 1) % TAUNTS.size()] : rest};
 		if (word == "recall" || word == "surrender") return {K::Recall};   // surrender: the on-screen name (owner 2026-11-08)
 	}
@@ -149,17 +155,22 @@ inline std::string TargetLabel(const Target& t) {
 }
 
 struct Command { const char *name, *args, *desc; };
-constexpr std::array<Command, 15> COMMANDS = {{   // DESIGN (original text), sorted by name
+constexpr std::array<Command, 20> COMMANDS = {{   // DESIGN (original text), sorted by name
 	{"all", "[message]", "Chat goes to everyone"},
 	{"allies", "[message]", "Chat goes to your team"},
 	{"clear", "", "Empty the chat window"},
 	{"gift-resources", "<player> [percent]", "Give a share of your stored resources"},
 	{"gift-units", "<player>", "Give the selection to an ally"},
+	{"debug", "", "Show the engine debug overlay"},
+	{"end-mission", "", "End the mission"},
 	{"help", "", "List the commands"},
+	{"load", "<name>", "Load a saved game"},
 	{"mute", "<player>", "Mute a player for this game"},
 	{"pause", "", "Pause the game"},
 	{"recall", "", "Vote yes on a team recall vote"},
+	{"restart", "", "Restart the game"},
 	{"resume", "", "End a pause"},
+	{"save", "<name>", "Save the game"},
 	{"speed", "<factor>", "Set the game speed"},
 	{"taunt", "", "Send a taunt"},
 	{"to-engineers", "", "Keep only the engineers of the selection"},   // port 17-113

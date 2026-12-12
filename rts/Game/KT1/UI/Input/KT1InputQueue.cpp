@@ -7,6 +7,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Input/Ringing.h"
 #include "Game/KT1/Core/Input/Split.h"
+#include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
@@ -55,6 +56,8 @@ protected:
 			{"action", "killselected", "kill"},
 			{"action", "assisthighest", "assist"},
 			{"action", "softstop", "softstop"},
+			{"action", "abortnav", "abortnav"},
+			{"action", "upgradehover", "upgradehover"},
 			{"action", "dockdamaged", "dockdamaged"},
 			{"action", "loadtransports", "load"},
 			{"action", "toggleabilities", "abilities"},
@@ -118,6 +121,7 @@ protected:
 		if (name == "order") {             // an engine stop goes through the same rule
 			const bool stop = !ArgNil(0) && static_cast<int>(ArgNumber(0)) == Input::STOP;
 			if (stop) Stop(M::Selection());
+			if (!stop) AutoRing();
 			return Answer(stop || Ferry());
 		}
 		if (name == "at") return PushAt();
@@ -132,6 +136,8 @@ protected:
 		else if (name == "kill") Input::Give(L, M::Selection(), Input::SELFD, {Core::Orders::SELFD_NOW});   // ORD-010 v10 R4 kill-selected
 		else if (name == "assist") AssistHighest();
 		else if (name == "softstop") SoftStop();
+		else if (name == "abortnav") AbortNav();
+		else if (name == "upgradehover") UpgradeHovered();
 		else if (name == "dockdamaged") DockDamaged();
 		else if (name == "load") LoadTransports();
 		else if (name == "abilities") ToggleAbilities();
@@ -161,6 +167,24 @@ private:
 		std::vector<int> others;
 		for (const auto& m: seen) if (m.kind.engineer && m.id != *lead) others.push_back(m.id);
 		if (!others.empty()) Input::Give(L, others, Input::GUARD, {static_cast<float>(*lead)}, U::Keys().shift ? Input::SHIFT : 0);
+	}
+	// port 17-103: ask the abort-navigation rule to drop the selection's current path
+	void AbortNav() const {
+		std::string ids;
+		for (const int u: M::Selection()) ids += (ids.empty() ? "" : ",") + std::to_string(u);
+		if (!ids.empty()) RulesMsg("kt1_abortnav " + ids);
+	}
+	// port 17-118: the own structure under the pointer gets the upgrade order; none there: the selected structures that offer it
+	void UpgradeHovered() {
+		constexpr int CMD_UPGRADE = 39300;   // DESIGN: eco_upgrade.lua's order (ECO-011)
+		const auto m = Input::Mouse();
+		const auto t = Input::TraceAt(m.x, m.y);
+		std::vector<int> targets;
+		if (t.kind == Input::Hit::Unit && U::TeamOf(t.id) == M::MyTeam()) targets.push_back(t.id);
+		else targets = M::Selection();
+		std::erase_if(targets, [this](int u) { return !U::HasButton(L, u, CMD_UPGRADE); });
+		if (targets.empty()) return Echo("[HUD] Upgrade: point at one of your structures that can be upgraded");
+		Input::Give(L, targets, CMD_UPGRADE, {}, U::Keys().shift ? Input::SHIFT : 0);
 	}
 	// port 17-140: a factory keeps only the job it is on; everything else stops
 	void SoftStop() const {
@@ -299,7 +323,26 @@ private:
 	void RingRound(const char* kind, I::Ring shape) {   // wording PLACEHOLDER
 		const auto m = Input::Mouse();
 		const auto t = Input::TraceAt(m.x, m.y);
-		const auto base = t.kind == Input::Hit::Unit && Input::Allied(t.id) ? Input::StructureBase(t.id) : std::nullopt;
+		RingUnit(t.kind == Input::Hit::Unit && Input::Allied(t.id) ? std::optional<int>(t.id) : std::nullopt, kind, shape);
+	}
+	// port 17-036, off as in the original: an assist order on my extractor, radar or artillery rings it (storages round an
+	// extractor, power round the others)
+	void AutoRing() {
+		constexpr int ALL = 3;             // DESIGN: the order, one target, the options
+		if (!ProfileIs("autoring", true) || Args() != ALL || static_cast<int>(ArgNumber(0)) != Input::GUARD) return;
+		const int target = static_cast<int>(ArgNumber(1));
+		if (target < 0 || target >= Input::MaxUnits() || !U::Valid(target) || !Input::Allied(target)) return;
+		const int def = U::Seen(target).def;
+		const auto grows = Input::GrowsAs(def);
+		bool artillery = false;
+		const auto* d = U::Find(def);
+		if (grows == Input::Grows::No && d != nullptr && d->Param("armour_class") == "structure")
+			for (const auto& w: Input::RangesOf(def)) artillery = artillery || (w.role == "indirect" && !w.interceptor);
+		if (grows == Input::Grows::Extractor) RingUnit(target, "MSTOR", I::Ring::Sides);
+		else if (grows == Input::Grows::Radar || artillery) RingUnit(target, "PGEN", I::Ring::Perimeter);
+	}
+	void RingUnit(std::optional<int> target, const char* kind, I::Ring shape) {
+		const auto base = target ? Input::StructureBase(*target) : std::nullopt;
 		if (!base) return Echo("[HUD] Ring: point at one of your structures");
 		const bool shift = U::Keys().shift;
 		std::optional<int> lead;
@@ -459,7 +502,8 @@ private:
 	void Distribute(bool append) {
 		const auto m = Input::Mouse();
 		const auto at = Ground(m.x, m.y);
-		if (!at) return Echo("[HUD] Distribute orders: point at the ground");
+		const auto under = Input::TraceAt(m.x, m.y);   // port 17-145: a unit under the pointer is the source of the orders
+		if (!at && under.kind != Input::Hit::Unit) return Echo("[HUD] Distribute orders: point at the ground");
 		std::vector<int> units;
 		std::optional<std::pair<float, int>> source;
 		for (const int u: M::Selection()) {
@@ -467,11 +511,12 @@ private:
 			if (d != nullptr && d->factory) continue;
 			units.push_back(u);
 			const auto p = HudSites::Place(L, u);
-			const float distance = p ? SquareTo(p->x, p->z, at->x, at->z) : 0.0f;
+			const float distance = p && at ? SquareTo(p->x, p->z, at->x, at->z) : 0.0f;
 			if (p && (!source || distance < source->first)) source = {distance, u};
 		}
 		if (!source) return Echo("[HUD] Distribute orders: select units (factories are left out)");
-		const auto queue = QueueOf(L, source->second);
+		const bool pointed = under.kind == Input::Hit::Unit && std::find(units.begin(), units.end(), under.id) != units.end();
+		const auto queue = QueueOf(L, pointed ? under.id : source->second);
 		if (queue.empty()) return Echo("[HUD] Distribute orders: the unit nearest the pointer has no orders");
 		GiveAll(I::CopyPlan(queue, units, true, append));
 		Echo("[HUD] Distributed " + std::to_string(queue.size()) + " orders over " + std::to_string(units.size()) + " units");

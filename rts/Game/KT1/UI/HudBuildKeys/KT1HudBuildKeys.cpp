@@ -21,6 +21,7 @@ namespace U = HudUnits;
 
 constexpr int BATCH = 5;                  // DESIGN: the factory batch with Shift
 constexpr const char* PREVIEW = "cyclepv";
+constexpr const char* TEMPLATE_GROUP = "template";   // leaf 17-082: the group id in build_groups.toml
 
 class HudBuildKeys final: public HudKit::Panel {
 public:
@@ -117,6 +118,10 @@ private:
 		return out;
 	}
 	int Press(const std::string& group, bool back, bool shift) {
+		if (group == TEMPLATE_GROUP) {                     // leaf 17-082: the template group cycles saved templates
+			Call("WG.hudTemplates.Cycle", {back});
+			return 0;
+		}
 		const auto* g = table.Find(group);
 		if (g == nullptr) return 0;
 		const auto sel = M::Selection();

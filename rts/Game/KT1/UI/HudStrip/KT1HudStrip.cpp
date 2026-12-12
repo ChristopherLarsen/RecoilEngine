@@ -104,7 +104,7 @@ protected:
 	}
 
 private:
-	struct Tile { std::vector<int> units; int def = 0; };
+	struct Tile { std::vector<int> units; int def = 0; bool split = false, busy = false; };   // 17-090: split: an engineer kind told apart by idle or busy
 	bool all = false;                     // UI-T9: every kind shown, not the first TILES
 
 	static std::vector<int> Selection() {
@@ -113,18 +113,25 @@ private:
 		return out;
 	}
 	// Q101: tiles are rebuilt only when their set changes: the units when one tile each, the kinds when grouped
-	static std::string Key(const std::vector<int>& units) {
+	std::string Key(const std::vector<int>& units) const {
 		std::string out;
 		if (static_cast<int>(units.size()) <= TILES) {
 			for (const int u: units) out += std::to_string(u) + ",";
 			return out;
 		}
-		std::set<int> kinds;
-		for (const int u: units) if (const int def = U::Seen(u).def) kinds.insert(def);
+		std::set<std::pair<int, bool>> kinds;
+		for (const int u: units) if (const int def = U::Seen(u).def) kinds.emplace(def, Split(u) && Busy(u));
 		out = "g:";
-		for (const int def: kinds) out += std::to_string(def) + ",";
+		for (const auto& [def, busy]: kinds) out += std::to_string(def) + (busy ? "b," : ",");
 		return out;
 	}
+	// port 17-090: option idlebusysplit: engineers (builders that move, not factories) are grouped by idle or busy
+	bool Split(int unit) const {
+		if (!ProfileIs("idlebusysplit", true)) return false;
+		const auto* d = U::Of(L, unit);
+		return d != nullptr && d->builder && d->canMove && !d->factory;
+	}
+	bool Busy(int unit) const { return !U::Orders(L, unit, 1).empty(); }
 	void Tiles(const std::vector<int>& units) {
 		grouped = static_cast<int>(units.size()) > TILES;
 		if (!grouped) {                 // one tile a unit: in selection order within each tech (17-189)
@@ -132,18 +139,20 @@ private:
 			std::stable_sort(tiles.begin(), tiles.end(), [](const Tile& a, const Tile& b) { return Tech(a.def) < Tech(b.def); });
 			return;
 		}
-		std::map<int, size_t> place;
+		std::map<std::pair<int, bool>, size_t> place;
 		for (const int u: units) {
 			const int def = U::Seen(u).def;
 			if (def == 0) continue;
-			const auto [at, fresh] = place.emplace(def, tiles.size());
-			if (fresh) tiles.push_back({{}, def});
+			const bool split = Split(u), busy = split && Busy(u);
+			const auto [at, fresh] = place.emplace(std::make_pair(def, busy), tiles.size());
+			if (fresh) tiles.push_back({{}, def, split, busy});
 			tiles[at->second].units.push_back(u);
 		}
 		std::sort(tiles.begin(), tiles.end(), [](const Tile& a, const Tile& b) {   // lowest tech first (17-189), then the most
 			const int ta = Tech(a.def), tb = Tech(b.def);
 			if (ta != tb) return ta < tb;
-			return a.units.size() != b.units.size() ? a.units.size() > b.units.size() : a.def < b.def;
+			if (a.units.size() != b.units.size()) return a.units.size() > b.units.size();
+			return a.def != b.def ? a.def < b.def : a.busy < b.busy;
 		});
 	}
 	static int Tech(int def) {
@@ -151,10 +160,10 @@ private:
 		return d == nullptr ? 5 : Core::HudBuild::TechRank(*d);
 	}
 	void Counts(const std::vector<int>& units) {     // deaths in a big group change counts, which are text
-		std::map<int, std::vector<int>> of;
-		for (const int u: units) of[U::Seen(u).def].push_back(u);
+		std::map<std::pair<int, bool>, std::vector<int>> of;
+		for (const int u: units) of[{U::Seen(u).def, Split(u) && Busy(u)}].push_back(u);
 		for (size_t i = 0; i < tiles.size(); ++i) {
-			tiles[i].units = of[tiles[i].def];
+			tiles[i].units = of[{tiles[i].def, tiles[i].busy}];
 			if (i < Shown()) HudKit::Text(Id("ss-n", i), std::to_string(tiles[i].units.size()));
 		}
 	}
@@ -170,7 +179,8 @@ private:
 		for (size_t i = 0; i < Shown(); ++i) {
 			const auto& t = tiles[i];
 			const auto* def = U::Find(t.def);
-			const auto title = def == nullptr ? std::string() : Esc(def->title.empty() ? def->name : def->title);
+			auto title = def == nullptr ? std::string() : Esc(def->title.empty() ? def->name : def->title);
+			if (t.split) title += t.busy ? " (busy)" : " (idle)";   // PLACEHOLDER wording
 			const int n = static_cast<int>(i) + 1;   // the count first: a zero-width float over the face
 			const auto count = grouped || t.units.size() > 1 ? Fmt("<span class=\"ss-n\" id=\"ss-n%d\">%d</span>", n, static_cast<int>(t.units.size())) : std::string();
 			rml += Fmt("<div class=\"ss-tile\" id=\"ss-t%d\" tip=\"%s\">", n, title.c_str()) + count + Face(t)

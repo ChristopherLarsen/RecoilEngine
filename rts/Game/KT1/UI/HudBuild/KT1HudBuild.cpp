@@ -23,6 +23,7 @@ namespace {
 constexpr char NAME[] = "HudBuild";
 constexpr int UPGRADE_ORDER = 39300;      // eco_upgrade.lua CMD_UPGRADE: DESIGN (order id)
 constexpr int INSTALL_FROM = 39200, INSTALL_TO = 39249;   // DESIGN (order ids): unit_cmd_upgrades.lua
+constexpr int REMOVE_BASE = 39250;                         // DESIGN (order ids): the removal orders follow the installs, one per slot
 constexpr int CHAIN_MOST = 8;             // DESIGN: upgrade_chain.lua's loop guard
 constexpr int CELL_ICON = 40;             // DESIGN: a tile's icon size, dp
 constexpr float QUEUE_EVERY = 0.25f;      // DESIGN: seconds, as the Lua
@@ -122,6 +123,9 @@ void HudBuild::AddOptions(Model& model, const std::vector<int>& sel) {
 	std::vector<Item> items;
 	const int offered = OfferedTier(sel);
 	const bool restricted = ProfileIs("showrestricted", true);
+	// leaf 17-221: a selection of factories alone lists the upgrade and builder items on the tab one tier lower; a mixed selection
+	// splits plainly by tier. DESIGN: the rule is on the tab only, what is offered stays as REQ CMD-008 sets it
+	const bool factoryOnly = !sel.empty() && Producers().size() == sel.size();
 	for (const auto& b: U::ActiveButtons()) {
 		const auto* def = b.id < 0 ? U::Find(-b.id) : nullptr;
 		if (def == nullptr || (filter && !filter->contains(def->id))) continue;
@@ -144,7 +148,8 @@ void HudBuild::AddOptions(Model& model, const std::vector<int>& sel) {
 		for (const auto& run: Runs(producers.front())) queued[run.def] += static_cast<int>(run.tags.size());
 	for (auto& it: items) {
 		it.count = queued[it.def->id];
-		auto& list = model[(it.def->Structure() || it.def->Placed()) ? B::BUILDINGS : B::UNITS][B::MenuTier(*it.def)];
+		const int tab = factoryOnly && B::MenuTier(*it.def) > 0 && (it.def->factory || it.def->builder) ? B::MenuTier(*it.def) - 1 : B::MenuTier(*it.def);
+		auto& list = model[(it.def->Structure() || it.def->Placed()) ? B::BUILDINGS : B::UNITS][tab];
 		list.push_back(std::move(it));
 	}
 }
@@ -358,6 +363,7 @@ void HudBuild::Grid(std::vector<Item> items) {
 	pages = at.pages;
 	Pager();
 	std::string rml;
+	const bool keyLetters = ProfileIs("keyletters", true);   // leaf 17-081: the option (values [true, false], default false)
 	for (int k = 1; k <= barSize; ++k) {
 		const int i = at.first + k - 1;
 		B::Cell c;
@@ -369,6 +375,16 @@ void HudBuild::Grid(std::vector<Item> items) {
 			c.count = it.count;
 			c.label = it.label;
 			c.image = Image(it.def, CELL_ICON, it.builder);
+			c.tpl = it.kind == Item::Kind::Template;
+			if (c.tpl) {   // leaf 17-032: option tplnamecut, a whole number of characters; empty or 0: the whole name
+				const auto cut = ProfileString("tplnamecut");
+				c.nameCut = cut.empty() ? 0 : std::max(0, std::atoi(cut.c_str()));
+			}
+			if (keyLetters && it.builder && it.def != nullptr && it.kind == Item::Kind::Option)   // leaf 17-081: UI-T5's option
+				if (const auto* key = Ask("key", it.def->id)) if (!key->front().empty()) {
+					c.letter = key->front();
+					for (auto& ch: c.letter) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+				}
 			if (it.def != nullptr) {
 				const auto n = kindCount.find(it.def->id);
 				c.some = n != kindCount.end() && n->second < kinds;
@@ -526,12 +542,20 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 	dirty = true;
 }
 
-void HudBuild::Install(int unit, const std::string& name, bool shift) {
+void HudBuild::Install(int unit, const std::string& name, bool shift, bool removeFirst) {
 	const auto* u = upgrades.Find(name);
 	if (u == nullptr) return;
 	const auto buttons = U::Buttons(unit);
 	int n = 0;
-	for (const auto& step: upgrades.Steps(name, Installed(unit, u->slot), Queued(unit))) {
+	if (removeFirst) {   // leaf 17-225: the held upgrade's removal is queued ahead of the new one
+		const auto gone = std::find_if(buttons.begin(), buttons.end(),
+			[&](const U::Button& b) { return b.name == "Remove " + u->slot && b.id > REMOVE_BASE && b.id < INSTALL_FROM + 100; });
+		if (gone != buttons.end()) {
+			U::Give(L, {unit}, gone->id, {}, shift ? U::SHIFT : U::NONE);
+			++n;
+		}
+	}
+	for (const auto& step: upgrades.Steps(name, removeFirst && n > 0 ? std::string() : Installed(unit, u->slot), Queued(unit))) {
 		const auto found = std::find_if(buttons.begin(), buttons.end(),
 			[&](const U::Button& b) { return b.name == step && b.id >= INSTALL_FROM && b.id <= INSTALL_TO; });
 		if (found == buttons.end()) continue;
@@ -565,7 +589,7 @@ void HudBuild::Replace(const std::string& packed) {
 	const auto name = packed.substr(end + 1);
 	for (size_t at = packed.find(','); at < end;) {
 		const auto next = std::min(packed.find(',', at + 1), end);
-		Install(std::atoi(packed.substr(at + 1, next - at - 1).c_str()), name, packed.front() == '1');
+		Install(std::atoi(packed.substr(at + 1, next - at - 1).c_str()), name, packed.front() == '1', true);   // leaf 17-225: Yes queues the removal, then the upgrade
 		at = next;
 	}
 	dirty = true;

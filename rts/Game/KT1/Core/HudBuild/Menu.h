@@ -174,9 +174,17 @@ inline bool SplitDomains(const std::vector<const Def*>& defs) {
 	for (const auto* d: defs) (d->canFly ? fly : Naval(*d) ? sea : land) = true;
 	return fly + sea + land > 1;
 }
+// leaf 17-220: a structure's place within its tier: construction, economy, defence, strategic, intel, other, uncategorised last
+inline int RoleRank(const Def& def) {
+	constexpr std::array ORDER{"construction", "economy", "defence", "strategic", "intel", "other"};
+	const auto role = def.Param("ui_role");
+	for (size_t i = 0; i < ORDER.size(); ++i) if (role == ORDER[i]) return static_cast<int>(i);
+	return static_cast<int>(ORDER.size());
+}
 inline bool Before(const Def& a, const Def& b, bool split) {
 	const int ga = GroupRank(a, split), gb = GroupRank(b, split);
 	if (ga != gb) return ga < gb;
+	if (a.Structure() && b.Structure() && RoleRank(a) != RoleRank(b)) return RoleRank(a) < RoleRank(b);
 	const float sa = a.Number("sort_priority").value_or(0.0f), sb = b.Number("sort_priority").value_or(0.0f);
 	if (sa != sb) return sa > sb;
 	return a.id < b.id;
@@ -244,16 +252,31 @@ struct Cell {
 	bool empty = true, grouped = false, off = false, some = false, option = false;
 	int count = 0;
 	std::string label, image, edge;              // image: markup; edge: a decor's colour
+	std::string letter;                          // leaf 17-081: the bound group key, shown on the tile; empty: none
+	bool tpl = false;                            // leaf 17-032: a template: its name shows under the icon
+	int nameCut = 0;                             // leaf 17-032: most characters of a template's name; 0: whole name
 };
+// leaf 17-032: a name cut to `most` characters (UTF-8 aware), with an ellipsis when cut
+inline std::string CutName(const std::string& name, int most) {
+	if (most <= 0) return name;
+	int chars = 0;
+	for (size_t i = 0; i < name.size(); ++i) {
+		if ((static_cast<unsigned char>(name[i]) & 0xC0) == 0x80) continue;
+		if (chars++ == most) return name.substr(0, i) + "...";
+	}
+	return name;
+}
 inline std::string CellRml(const Cell& c, int index, int place) {
 	if (c.empty) return HudKit::Fmt("<div class=\"bcell empty\" id=\"bc-e%d\"></div>", place);
 	std::string image = c.image;
 	if (image.empty()) image = "<div class=\"blabel\">" + HudKit::Esc(c.label) + "</div>";
+	else if (c.tpl) { if (!c.label.empty()) image += "<div class=\"plabel\">" + HudKit::Esc(CutName(c.label, c.nameCut)) + "</div>"; }
 	else if (c.option && image.find("class=\"bicon pic\"") == std::string::npos) image += "<div class=\"plabel\">" + HudKit::Esc(c.label) + "</div>";
 	constexpr int LAST_KEY = 9;                  // REQ (brief A): tiles past 9 have no number
 	return std::string("<div class=\"bcell") + (c.grouped ? " grp" : "") + (c.edge.empty() ? "" : " fac") + (c.off ? " off" : "")
 		+ "\" id=\"bc-" + std::to_string(index) + "\"" + (c.edge.empty() ? std::string() : " style=\"border-color: " + c.edge + ";\"") + ">"
 		+ (index <= LAST_KEY ? HudKit::Fmt("<span class=\"gkey\">%d</span>", index) : std::string())
+		+ (c.letter.empty() ? std::string() : "<span class=\"klet\">" + HudKit::Esc(c.letter) + "</span>")
 		+ (c.count > 1 ? HudKit::Fmt("<span class=\"count\">%d</span>", c.count) : std::string())
 		+ (c.some ? "<span class=\"some\"></span>" : "") + image + "</div>";
 }

@@ -72,7 +72,7 @@ private:
 	void ClickItem(const Item& item, int button, int forced);
 	void ClickOption(const Item& item, int button, int forced);
 	void Upgrade(const std::string& name);
-	void Install(int unit, const std::string& name, bool shift);
+	void Install(int unit, const std::string& name, bool shift, bool removeFirst = false);
 	void Replace(const std::string& packed);
 	void ToggleRepeat();
 	void TogglePause();

@@ -47,6 +47,8 @@ protected:
 			{"action", "fac_air", "domain", {"=air"}},
 			{"action", "fac_naval", "domain", {"=naval"}},
 			{"action", "nearestidleb", "nearest"},
+			{"action", "nearestfac", "nearestfac"},
+			{"action", "addnearestfac", "nearestfac", {"=yes"}},
 			{"action", "addnearestidleb", "nearest", {"=yes"}},
 			{"api", "hudQuick.Flyout", "flyout"},
 			{"api", "hudQuick.FlyClick", "flyclick"},
@@ -100,6 +102,7 @@ protected:
 		} else if (name == "key") return Push(KeyCycle(ArgString(0), ArgBool(1)));
 		else if (name == "domain") return Push(DomainCycle(ArgString(0)));
 		else if (name == "nearest") return Push(Nearest(ArgBool(0)));
+		else if (name == "nearestfac") return Push(NearestFactory(ArgBool(0)));
 		else if (name == "goidle") {           // #20: the camera only, the selection stays
 			const auto before = M::Selection();
 			if (KeyCycle("builders", true)) U::Select(L, before);
@@ -222,6 +225,26 @@ private:
 		const auto unit = Next(ByCreation(list), "fac_" + domain);
 		if (unit) U::Select(L, {*unit});
 		return unit;
+	}
+	// port 17-152: the own factory (idle or not) nearest the cursor's ground point, else the view centre's; add: it joins the selection
+	std::optional<int> NearestFactory(bool add) {
+		const auto mouse = U::Mouse();
+		auto at = U::Ground(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
+		if (!at) {
+			const auto view = HudKit::ViewSize();
+			at = U::Ground(static_cast<int>(view.width / 2.0f), static_cast<int>(view.height) - 1 - static_cast<int>(view.height / 2.0f));   // DESIGN: the middle
+		}
+		if (!at) return std::nullopt;
+		Q::RankedChoice best;
+		for (const int u: U::OfTeam(M::MyTeam())) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr || !d->factory || d->CommandUnit()) continue;
+			const auto p = M::Unit(L, u);
+			if (p.valid && p.build >= 1.0f) best.Consider(u, -((p.x - at->x) * (p.x - at->x) + (p.z - at->z) * (p.z - at->z)));
+		}
+		if (!best.best) return std::nullopt;
+		U::Select(L, {*best.best}, add);
+		return best.best;
 	}
 	// R7, R8: the nearest idle builder to the cursor's ground point, else to the view centre's
 	std::optional<int> Nearest(bool add) {

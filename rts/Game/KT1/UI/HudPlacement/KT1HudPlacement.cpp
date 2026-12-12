@@ -153,9 +153,17 @@ private:
 	Sites StampSites(P::Point p) const {
 		const auto reach = H::Reach(L);
 		Sites out;
+		const int turns = H::Facing() & 3;                                            // DESIGN: quarter turns of build facing; 0 keeps the stored layout
 		for (const auto& e: *stamp) {
-			out.push_back(H::Snap(e.def, p.x + e.x, p.z + e.z, e.facing));
-			Judge(out.back(), H::Footprint(e.def, e.facing), reach);
+			float dx = e.x, dz = e.z;
+			for (int t = 0; t < turns; ++t) {
+				const float nx = dz;                                                  // one clockwise quarter turn (south to east)
+				dz = -dx;
+				dx = nx;
+			}
+			const int facing = (e.facing + turns) & 3;
+			out.push_back(H::Snap(e.def, p.x + dx, p.z + dz, facing));
+			Judge(out.back(), H::Footprint(e.def, facing), reach);
 		}
 		return out;
 	}

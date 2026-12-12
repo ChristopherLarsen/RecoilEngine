@@ -8,6 +8,7 @@
 #include "Game/KT1/Host/HudMarks.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
+#include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Rendering/GL/myGL.h"
@@ -154,6 +155,7 @@ protected:
 			scanAt = f + std::max(1, static_cast<int>(std::floor(SCAN_SECONDS * M::FramesPerSecond() + C::HALF)));
 			Scan();
 		}
+		HoverExtractor();
 	}
 	int Event(const std::string& name) override {
 		if (!loaded) Load();
@@ -205,6 +207,38 @@ private:
 				if (u.mine) p.taken = Taken::Own;
 				else if (p.taken == Taken::No) p.taken = Taken::Enemy;
 			}
+		}
+	}
+	// leaf 17-230 (option "extractorhover", off by default): with a mobile builder selected, the pointer over a free mass deposit
+	// arms the first extractor the builder offers, so the site ghost follows and one click places it; leaving the deposit
+	// disarms what this armed
+	void HoverExtractor() {
+		const auto active = U::ActiveId().value_or(0);
+		const auto off = [&] {
+			if (hoverId != 0 && active == hoverId) Input::Disarm();
+			hoverId = 0;
+		};
+		const auto option = Profile("extractorhover");
+		const auto* on = std::get_if<bool>(&option);
+		const auto mouse = U::Mouse();
+		if (on == nullptr || !*on || mouse.left || HudKit::OverHud() || (active != 0 && active != hoverId)) return off();
+		bool builder = false;
+		for (const int u: HudSites::Builders(L)) if (const auto* d = U::Of(L, u); d != nullptr && d->canMove && !d->factory) builder = true;
+		const auto at = builder ? U::Ground(static_cast<int>(mouse.x), static_cast<int>(mouse.y)) : std::nullopt;
+		bool free = false;
+		if (at) for (const auto& p: points) {
+			if (p.hydro || p.taken != Taken::No || !P::Nested({at->x - 1.0f, at->z - 1.0f, at->x + 1.0f, at->z + 1.0f}, p.rect)) continue;
+			free = true;
+			break;
+		}
+		if (!free) return off();
+		if (active == hoverId && hoverId != 0) return;
+		for (const auto& b: U::ActiveButtons()) {
+			const auto* d = b.id < 0 && !b.disabled ? U::Find(-b.id) : nullptr;
+			if (d == nullptr || d->extracts <= 0.0f || !NeedsPoint(d->id)) continue;
+			U::Arm(b.index);
+			hoverId = b.id;
+			return;
 		}
 	}
 	// the site under the pointer while a deposit kind is armed, as the placement panel snaps it
@@ -294,7 +328,7 @@ private:
 
 	std::vector<Point> points;
 	bool loaded = false, shown = true;
-	int scanAt = -1;
+	int scanAt = -1, hoverId = 0;                  // hoverId: the order id the hover armed, 0: none
 	float cell = 16.0f;                            // PLACEHOLDER: until read
 };
 

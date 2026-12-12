@@ -62,8 +62,14 @@ inline std::optional<int> LeadEngineer(const Members& units) {
 	return best == nullptr ? std::nullopt : std::optional<int>(best->id);
 }
 
-enum class Mode { Next, Long, Short, Tier, Layer, Two, Four, Count };
-inline constexpr std::array<const char*, static_cast<size_t>(Mode::Count)> MODES{"next", "long", "short", "tier", "layer", "two", "four"};
+// Mouse: two halves along the line from the group's centre to the pointer (the half nearest the pointer first); Groups: n equal
+// groups along the longer side (leaf 17-197)
+enum class Mode { Next, Long, Short, Tier, Layer, Two, Four, Mouse, Groups, Count };
+inline constexpr std::array<const char*, static_cast<size_t>(Mode::Count)> MODES{"next", "long", "short", "tier", "layer", "two", "four", "mouse", "groups"};
+struct Arg {
+	float dx = 0, dz = 0;   // Mouse: where the pointer is from the group's centre
+	int n = 2;              // Groups: how many parts
+};
 
 namespace SplitDetail {
 
@@ -85,6 +91,27 @@ inline std::array<Members, 2> Halves(Members units, bool alongX) {
 	});
 	const auto middle = units.begin() + static_cast<long>((units.size() + 1) / 2);
 	return {Members(units.begin(), middle), Members(middle, units.end())};
+}
+// the units in order of their position along (dx, dz), the largest first
+inline Members AlongPointer(Members units, float dx, float dz) {
+	std::sort(units.begin(), units.end(), [dx, dz](const Member& a, const Member& b) {
+		const float va = a.x * dx + a.z * dz, vb = b.x * dx + b.z * dz;
+		return va != vb ? va > vb : a.id < b.id;
+	});
+	return units;
+}
+// n parts of near-equal size from a sorted list; the first parts take the extra units
+inline std::vector<Members> Chunks(const Members& sorted, int n) {
+	std::vector<Members> out;
+	const size_t count = sorted.size(), parts = static_cast<size_t>(std::max(n, 1));
+	size_t at = 0;
+	for (size_t i = 0; i < parts && at < count; ++i) {
+		const size_t take = count / parts + (i < count % parts ? 1 : 0);
+		if (take == 0) continue;
+		out.emplace_back(sorted.begin() + static_cast<long>(at), sorted.begin() + static_cast<long>(at + take));
+		at += take;
+	}
+	return out;
 }
 inline Units Ids(const Members& list) {
 	Units out;
@@ -113,7 +140,7 @@ Parts Grouped(const Members& units, KeyOf keyOf, Before before) {
 
 } // namespace SplitDetail
 
-inline Parts PartsOf(Mode mode, const Members& units) {
+inline Parts PartsOf(Mode mode, const Members& units, const Arg& arg = {}) {
 	using namespace SplitDetail;
 	const auto byKey = [](const auto& a, const auto& b) { return a.first < b.first; };
 	switch (mode) {
@@ -125,6 +152,21 @@ inline Parts PartsOf(Mode mode, const Members& units) {
 	}
 	const bool longX = LongIsX(units);
 	Parts out;
+	if (mode == Mode::Mouse) {
+		if (units.empty() || (arg.dx == 0.0f && arg.dz == 0.0f)) return out;   // no pointer direction: no split
+		for (const auto& half: Chunks(AlongPointer(units, arg.dx, arg.dz), 2)) out.push_back(Ids(half));
+		return out;
+	}
+	if (mode == Mode::Groups) {
+		if (arg.n < 2) return out;
+		Members sorted = units;
+		std::sort(sorted.begin(), sorted.end(), [longX](const Member& a, const Member& b) {
+			const float va = longX ? a.x : a.z, vb = longX ? b.x : b.z;
+			return va != vb ? va < vb : a.id < b.id;
+		});
+		for (const auto& part: Chunks(sorted, arg.n)) out.push_back(Ids(part));
+		return out;
+	}
 	if (mode == Mode::Four) {
 		for (const auto& half: Halves(units, longX)) for (const auto& quarter: Halves(half, !longX)) if (!quarter.empty()) out.push_back(Ids(quarter));
 		return out;
@@ -138,13 +180,13 @@ inline bool SameUnits(const Units& a, const Units& b) { return a.size() == b.siz
 // the part pressed for: the same split again while its part is selected steps on; nothing: no part
 class Splitter {
 public:
-	std::optional<Units> Press(Mode mode, const Members& selection) {
+	std::optional<Units> Press(Mode mode, const Members& selection, const Arg& arg = {}) {
 		if (selection.empty()) return std::nullopt;
-		if (active && active->mode == mode && SameUnits(SplitDetail::Ids(selection), active->parts[active->at])) active->at = (active->at + 1) % active->parts.size();
+		if (active && active->mode == mode && active->n == arg.n && SameUnits(SplitDetail::Ids(selection), active->parts[active->at])) active->at = (active->at + 1) % active->parts.size();
 		else {
-			auto parts = PartsOf(mode, selection);
+			auto parts = PartsOf(mode, selection, arg);
 			if (parts.empty()) return std::nullopt;
-			active = Cycle{mode, std::move(parts), 0};
+			active = Cycle{mode, std::move(parts), 0, arg.n};
 		}
 		return active->parts[active->at];
 	}
@@ -157,6 +199,7 @@ private:
 		Mode mode;
 		Parts parts;
 		size_t at = 0;
+		int n = 2;
 	};
 	std::optional<Cycle> active;
 };

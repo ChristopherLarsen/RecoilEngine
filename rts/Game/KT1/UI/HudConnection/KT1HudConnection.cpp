@@ -38,6 +38,7 @@ protected:
 			{"callin", "AddConsoleLine", "console"},
 			{"api", "hudConnection.Refresh", "refresh"},
 			{"api", "hudConnection.Shown", "shown"},
+			{"action", "connection", "askkey"},   // port 18-040: the disconnect screen on its own key
 			{"api", "hudConnection.Feed", "feed"},
 			{"callin", "RecvLuaMsg", "message"},
 			{"callin", "DrawWorld", "cursors"},
@@ -90,6 +91,9 @@ protected:
 				desyncSeen = true;
 				Refresh();
 			}
+		} else if (name == "askkey") {
+			S::ConnectionAsk::open = !S::ConnectionAsk::open;
+			Refresh();
 		} else if (name == "refresh") {
 			Refresh();
 		} else if (name == "shown") {

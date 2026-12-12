@@ -13,6 +13,7 @@
 // Timer:      KT1::UnitBars
 // Doc:        game-build docs/engine/rules/unitbars.md
 
+#include "Game/KT1/Host/UnitWork.h"
 #include "BarInstance.h"
 
 #include <algorithm>
@@ -338,6 +339,7 @@ private:
 				u.fuelFlash = u.fuel <= 0.0f && static_cast<int>(step / (GAME_FPS * HALF)) % 2 == 0;   // DESIGN (2026-12-11): twice a second
 			}
 			if (view.UnitRulesParam(id, "spc_silo_progress", v) && v > 0.0f && v < 1.0f) u.work = v;
+			else if (u.allied && UnitWorkProgress(id, v)) u.work = v;   // port 18-143: factory production and capture
 			float fill = 0.0f;
 			if (d != nullptr && (d->massStore || d->energyStore) && u.buildProgress >= 1.0f &&
 			    view.TeamStorageFill(st.team, d->energyStore, fill))

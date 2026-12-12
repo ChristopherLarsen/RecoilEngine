@@ -11,19 +11,35 @@ namespace KT1::Core::Input {
 enum class Pick {
 	All, Land, Air, Naval, NavalSonar, NavalNoSonar, AirNoTransport, Transports,
 	Engineers, IdleEngineers, BuildingEngineers, Factories, Consumers,
-	Extractors, IdleExtractors, UpgradingExtractors, Radars, Count
+	Extractors, IdleExtractors, UpgradingExtractors, Radars,
+	AirGunships, AirBombers, AirTorpedo, AirFighters, IdleAirScouts,   // port 17-147
+	ExpLand, ExpAir, Indirect, Direct, Subs, Battleships, T1Engineers,   // port 17-149
+	Count
 };
 inline constexpr std::array<const char*, static_cast<size_t>(Pick::Count)> PICKS{
 	"all", "land", "air", "naval", "naval_sonar", "naval_nosonar", "air_notransport", "transports",
 	"engineers", "idle_engineers", "building_engineers", "factories", "consumers",
-	"extractors", "idle_extractors", "upgrading_extractors", "radars"};
+	"extractors", "idle_extractors", "upgrading_extractors", "radars",
+	"air_gunships", "air_bombers", "air_torpedo", "air_fighters", "air_idle_scouts",
+	"exp_land", "exp_air", "indirect", "direct", "subs", "battleships", "t1_engineers"};
 
 // what the keys read of one unit
 struct PickFacts {
 	Kind kind;
 	bool factory = false, command = false, transport = false, sonar = false, radar = false, extractor = false;
 	bool idle = false, working = false, upgrading = false, spending = false;
+	std::string code;                     // the unit's eco_code, e.g. "T2-AIR-GUN-A"
 };
+
+// whether a dash-separated word of the unit code is exactly this token
+inline bool HasToken(const std::string& code, const char* token) {
+	for (size_t at = 0; at <= code.size();) {
+		const auto end = std::min(code.find('-', at), code.size());
+		if (code.compare(at, end - at, token) == 0 && end - at == std::char_traits<char>::length(token)) return true;
+		at = end + 1;
+	}
+	return false;
+}
 
 // DESIGN: the land, air and naval keys pick the army: mobile units without engineers and the command unit
 inline bool Picked(Pick p, const PickFacts& u) {
@@ -47,6 +63,19 @@ inline bool Picked(Pick p, const PickFacts& u) {
 		case Pick::IdleExtractors: return u.extractor && !u.upgrading;
 		case Pick::UpgradingExtractors: return u.extractor && u.upgrading;
 		case Pick::Radars: return u.radar && u.kind.immobile;
+		// DESIGN: the class keys read the code's words (GUN, BOMB, TORP, FIGHT, SCOUT, MEGA, ARTY, SUB, BATT ...)
+		case Pick::AirGunships: return air && HasToken(u.code, "GUN");
+		case Pick::AirBombers: return air && (HasToken(u.code, "BOMB") || HasToken(u.code, "HBOMB"));
+		case Pick::AirTorpedo: return air && HasToken(u.code, "TORP");
+		case Pick::AirFighters: return air && HasToken(u.code, "FIGHT");
+		case Pick::IdleAirScouts: return air && HasToken(u.code, "SCOUT") && u.idle;
+		case Pick::ExpLand: return army && u.kind.layer == Layer::Land && HasToken(u.code, "MEGA");
+		case Pick::ExpAir: return air && (HasToken(u.code, "MEGA") || HasToken(u.code, "ORBIT"));
+		case Pick::Indirect: return army && u.kind.layer == Layer::Land && (HasToken(u.code, "ARTY") || HasToken(u.code, "MML") || HasToken(u.code, "MSL"));
+		case Pick::Direct: return army && u.kind.layer == Layer::Land && (HasToken(u.code, "TANK") || HasToken(u.code, "ASSAULT") || HasToken(u.code, "BOT"));
+		case Pick::Subs: return naval && (HasToken(u.code, "SUB") || HasToken(u.code, "STRIKESUB"));
+		case Pick::Battleships: return naval && HasToken(u.code, "BATT");
+		case Pick::T1Engineers: return u.kind.engineer && u.kind.tier == 1;
 		default: return false;
 	}
 }
