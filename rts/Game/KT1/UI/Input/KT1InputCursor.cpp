@@ -42,7 +42,7 @@ constexpr const char* OWN[] = {"select", "attack_ground_red", "reclaim_unavailab
 	"buildline_bad", "guard_ally", "repair_ally", "grab", "waypoint_hover", "waypoint_drag", "draw", "erase", "ping", "busy", "notallowed", "scroll_n", "scroll_ne", "scroll_e",
 	"scroll_se", "scroll_s", "scroll_sw", "scroll_w", "scroll_nw"};
 // an armed order's action -> its cursor
-constexpr Pair ACTIONS[] = {{"missilelaunch", "SpReticleRed"}, {"strategiclaunch", "SpReticleRed"}, {"sacrifice", "SpRepairAlly"}, {"dock", "SpGuardAlly"}, {"callcarrier", "SpGuardAlly"}};
+constexpr Pair ACTIONS[] = {{"missilelaunch", "SpReticleRed"}, {"strategiclaunch", "SpReticleRed"}, {"sacrifice", "SpRepairAlly"}, {"dock", "SpGuardAlly"}, {"callcarrier", "SpGuardAlly"}, {"ferry", "SpGuardAlly"}};   // UI-T6: the ferry order takes a friendly beacon target
 
 constexpr int DOTS = 6;                                  // DESIGN: the aid's dots, and half their size in pixels
 constexpr float DOT = 1.5f, END_DOT = 3.0f;
