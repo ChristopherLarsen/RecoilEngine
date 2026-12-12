@@ -141,7 +141,8 @@ void GatedMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 }
 
 // WVFX-BEAM-001 R7: a beam end on land leaves a mark at the class's interval, and only when the end has moved the class's distance since the last
-// one; none on water, in the air (a shield, an air unit) or for a class without the row. The size is within the class's range by a place hash.
+// one or a stationary end has waited the fallback since it; none on water, in the air (a shield, an air unit) or for a class without the row. The
+// size is within the class's range by a place hash.
 void BeamScorchMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	const BeamScorch& b = w.beamScorch;
 	if (!b.on || in.owner < 0) return;
@@ -153,7 +154,10 @@ void BeamScorchMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in)
 	const bool found = at != last.end() && at->key == key;
 	if (found) {
 		const float dx = in.pos.x - at->x, dz = in.pos.z - at->z;
-		if (env.step - at->step < b.everySteps || dx * dx + dz * dz < b.moveMin * b.moveMin) return;
+		const int32_t elapsed = env.step - at->step;
+		const bool moved = dx * dx + dz * dz >= b.moveMin * b.moveMin;
+		const bool stale = b.fallbackSteps > 0 && elapsed >= b.fallbackSteps;
+		if (elapsed < b.everySteps || !(moved || stale)) return;
 	}
 	if (!Mapped(env.config, "Explosion", "Scorch")) return;
 	const float k = DetMath::Mod(in.pos.x * LEAVE_X + in.pos.z * LEAVE_Z + F(env.step), LEAVE_MOD) / LEAVE_MOD;

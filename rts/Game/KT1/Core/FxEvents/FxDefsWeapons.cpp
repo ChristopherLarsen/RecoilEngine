@@ -129,6 +129,7 @@ void FxDefsPlan::Marks(const FxTextMap& params, SynWeapon& out) const {
 		BeamScorch& b = out.beamScorch;
 		b.on = true;
 		b.everySteps = Rate::Every(beam->beamEveryS);
+		b.fallbackSteps = Rate::Every(103.0f);   // DESIGN: a stationary beam re-marks after ~103 s (the original's ~99 s)
 		b.moveMin = beam->beamMove * config.core.gate_radius_unit;
 		b.size = beam->beamSize * config.core.gate_radius_unit;
 		b.sizePlus = beam->beamSizePlus * config.core.gate_radius_unit;
