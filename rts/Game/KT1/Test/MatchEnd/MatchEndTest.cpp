@@ -1,11 +1,13 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 MatchEnd core cases (LUA-FREE S27): game_end.lua's rules, by hand from the Lua.
 
+#include <algorithm>
 #include <map>
 #include <string>
 
 #include "Game/KT1/Core/MatchEnd/MatchEnd.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -40,6 +42,7 @@ struct Fake final : World {
 	void Defeated(int32_t, int32_t) override {}
 	void Over(const std::vector<int32_t>& won, const std::string& how) override { told += " over" + std::to_string(won.size()) + how; }
 };
+int In(const std::vector<int32_t>& v, int32_t t) { return static_cast<int>(std::count(v.begin(), v.end(), t)); }
 Values Set() {
 	Values v;
 	v.check = 1; v.confirm = 2; v.endDelay = 3; v.grace = 100;
@@ -147,4 +150,36 @@ KT1_CASE("MATCHEND-SAVE", "a save that reads back to the same bytes") {
 	WalkOut b(again);
 	b(t);
 	KT1_CHECK(again.Bytes() == w.Bytes());
+}
+
+KT1_CASE("MATCHEND-LEAVE", "recheck 01-019: a player leaves: under union_on_disconnect the ally may order the army while it waits, the army is out after the delay; a return in time ends the hand-over") {
+	namespace Rel = KT1::Core::Relations;
+	State s;
+	s.values = Set();
+	Fake w;
+	w.friends = {{0, 1}};
+	Book b(s, w);
+	b.Begin("command");
+	Rel::State r;
+	r.control = "union_on_disconnect";
+	KT1_CHECK(r.MayOrder(0, 1) != nullptr);   // before the leave: army 1 is not ally 0's to order
+	// army 1's only player leaves
+	KT1_CHECK(b.Leave(1, 10, 5));
+	r.disconnected.insert(1);
+	KT1_CHECK(b.Leaving(1) && r.HandedOver(1));
+	KT1_CHECK(r.MayOrder(0, 1) == nullptr);   // the ally orders the abandoned army's units
+	KT1_CHECK(r.MayOrder(2, 1) == nullptr);   // MayOrder asks among allies only; the engine checks alliance first
+	b.Frame(14, false, true);
+	KT1_CHECK(In(b.InPlay(), 1) == 1);
+	b.Frame(15, false, true);
+	KT1_CHECK(In(b.InPlay(), 1) == 0 && !b.Leaving(1));
+	// army 0's player leaves and comes back in time: play and the hand-over both end
+	KT1_CHECK(b.Leave(0, 20, 5));
+	r.disconnected.insert(0);
+	KT1_CHECK(r.MayOrder(1, 0) == nullptr);
+	KT1_CHECK(b.Return(0));
+	r.disconnected.erase(0);
+	KT1_CHECK(!r.HandedOver(0) && r.MayOrder(1, 0) != nullptr);
+	b.Frame(30, false, true);
+	KT1_CHECK(In(b.InPlay(), 0) == 1);
 }
