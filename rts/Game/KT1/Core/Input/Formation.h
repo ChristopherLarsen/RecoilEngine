@@ -14,6 +14,31 @@ namespace F = Formations;
 
 constexpr int CMD_FORMATION = 39410;      // DESIGN: the formation order's id
 constexpr float TRAVEL_DRAG = 24.0f;      // DESIGN (2026-10-27): map units; a longer drag moves the group as one
+constexpr float PREVIEW_ORIENT_S = 0.52f;         // DESIGN (03-037): seconds the drag preview keeps the press facing (original 0.5 s)
+constexpr float PREVIEW_ORIENT_MIN_SQ = 0.0026f;  // DESIGN (03-037): elmos^2, the least move that re-orients the preview (original 0.0025)
+
+struct PreviewFacing {
+	float timeLeft = PREVIEW_ORIENT_S;   // the one-shot countdown; never re-armed on an accept
+	Point last;                          // the last accepted mouse point; the press at first
+};
+
+// The timed preview re-orient (03-037, from CFormation/CWldSession): ticked only while a drag is live. While time
+// remains there is no re-orient; once it expires a cursor too close to the last accepted point or to the finish
+// point also leaves the facing unchanged (the timer stays at zero). Otherwise the cursor becomes the last accepted
+// point and the facing is cursor minus finish on XZ, normalised by F::Facing. True only on an accept.
+inline bool TickPreviewFacing(PreviewFacing& state, float dt, const Point& finish, const Point& mouse, float& fx, float& fz) {
+	state.timeLeft -= dt;
+	if (state.timeLeft < 0.0f) state.timeLeft = 0.0f;
+	if (state.timeLeft > 0.0f) return false;
+	const auto sq = [](const Point& a, const Point& b) {
+		const float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+		return dx * dx + dy * dy + dz * dz;
+	};
+	if (sq(mouse, state.last) < PREVIEW_ORIENT_MIN_SQ || sq(mouse, finish) < PREVIEW_ORIENT_MIN_SQ) return false;
+	state.last = mouse;
+	F::Facing(mouse.x - finish.x, mouse.z - finish.z, fx, fz);
+	return true;
+}
 
 struct FormationValues {
 	F::LayoutValues layout;
