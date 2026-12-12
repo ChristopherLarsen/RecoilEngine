@@ -617,8 +617,8 @@ void CSupComAirMoveType::UpdateFlight()
 		float response = speedResponse;
 
 		if (!idle && kMove > 0.0f) {
-			const float desiredLen = GAME_SPEED * std::min(goalDist, topSpeed);
 			const float formationTop = GAME_SPEED * topSpeed;
+			const float desiredLen = KT1::Core::AirMove::DesiredLen(goalDist, topSpeed, GAME_SPEED);
 			const float factor = KT1::Core::AirMove::DampingFactor(desiredLen, formationTop, kMove, kMoveDamping, targetChaser);
 			response = speedResponse * std::clamp(kMove / factor, 0.52f, 1.95f);
 		}

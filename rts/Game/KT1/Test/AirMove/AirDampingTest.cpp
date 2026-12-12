@@ -22,3 +22,16 @@ KT1_CASE("AIRMOVE-DAMPING-FLOOR", "MOV-012 v7: the control length's denominator 
 	// top 1 is not over the floor: KMove
 	KT1_CHECK(AM::DampingFactor(0.5f, 1.0f, 1.05f, 10.0f, false) == 1.05f);
 }
+
+KT1_CASE("AIRMOVE-DAMPING-LEN", "MOV-012 v7: the goal distance (elmos) is held to the formation top speed (elmos/s), and the factor follows the held length") {
+	// 7.5 elmos out at a 15 elmos/s top speed (0.5 elmos/frame at GAME_SPEED 30): desired 7.5, factor 2.0
+	const float topSpeed = 15.0f / 30.0f;
+	const float formationTop = 30.0f * topSpeed;
+	const float nearLen = AM::DesiredLen(7.5f, topSpeed, 30.0f);
+	KT1_CHECK(nearLen == 7.5f);
+	KT1_CHECK(AM::DampingFactor(nearLen, formationTop, 1.05f, 2.1f, false) == 2.0f);
+	// far out: the length is the formation top speed, so the factor is KMove
+	const float farLen = AM::DesiredLen(500.0f, topSpeed, 30.0f);
+	KT1_CHECK(farLen == formationTop);
+	KT1_CHECK(AM::DampingFactor(farLen, formationTop, 1.05f, 2.1f, false) == 1.05f);
+}
