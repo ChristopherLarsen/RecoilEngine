@@ -31,7 +31,7 @@
 namespace KT1::Core::UnitAnim {
 
 constexpr uint32_t MIN_REGISTRY_SAVE_VERSION = 6;   // DESIGN: oldest released UnitAnim format covered by the registry migration
-constexpr uint32_t SAVE_VERSION = 9;   // DESIGN: bump when what UnitAnimSave writes changes (2: the ram and radar looks, 3: the link looks, 4: the build stages, 5: the function parts, 6: the work block, 7: ram wake ownership, 8: radar wake ownership, LUA-FREE S36; 9: the foot-plant rolls plantHip/kneeAng, 03-051)
+constexpr uint32_t SAVE_VERSION = 10;   // DESIGN: bump when what UnitAnimSave writes changes (2: the ram and radar looks, 3: the link looks, 4: the build stages, 5: the function parts, 6: the work block, 7: ram wake ownership, 8: radar wake ownership, LUA-FREE S36; 9: the foot-plant rolls plantHip/kneeAng, 03-051; 10: the transform pose fields in the unit record, MOV-009)
 // the fewest bytes one saved unit takes (its id and a record with every list empty is far more): a bound for Reader::Fits
 constexpr size_t MIN_UNIT_BYTES = 4 + 100 + 2 * 4;   // DESIGN: an I32 id, a lower bound of the record, and the two plant lists' counts
 
@@ -59,7 +59,7 @@ struct Saved {
 
 void Save(const Saved& s, Registry::Writer& out);
 // idLimit: the unit id limit of this game (ids are below it); s is left empty when false
-// version 1 (before S36) has no ram or radar looks
+// version 1 (before S36) has no ram or radar looks; versions before 10 have no transform pose fields in the unit record
 bool Load(Saved& s, Registry::Reader& in, int32_t idLimit, uint32_t version = SAVE_VERSION);
 
 } // namespace KT1::Core::UnitAnim

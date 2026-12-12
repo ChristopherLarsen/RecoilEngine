@@ -115,6 +115,11 @@ KT1_CASE("ANM-RADAR-SCRIPT-RESUME", "the saved script wait resumes the current m
 
 	constexpr int RADARS = 6;   // DESIGN: enough records for a too-large per-record minimum to reject an intact v6 chunk
 	Saved saved;
+	saved.ids = {2};   // one unit, so the v10 and v9 unit-record layouts below are genuinely absent from the older bytes
+	UnitState unit;
+	unit.loco = L_WHEELS; unit.locoWater = L_WAKE; unit.layer = Y_SURFACE;
+	unit.transWant = true; unit.transP = 0.4f; unit.transDeg = 58; unit.transTime = 3.1f;
+	saved.units = {unit};
 	saved.ramIds = {4};
 	saved.rams.resize(1);
 	saved.rams.front().orderedWake = true;
@@ -128,7 +133,60 @@ KT1_CASE("ANM-RADAR-SCRIPT-RESUME", "the saved script wait resumes the current m
 	using namespace KT1::Core::Registry;
 	Writer writer;
 	Save(saved, writer);
-	const std::string v8 = writer.Bytes();
+	const std::string v10 = writer.Bytes();
+	// genuine v9 bytes: the v10 bytes with the unit record's five transform fields removed, their places found by reading
+	// the record exactly as Put wrote it (the header, the events, the one unit, up to hoverH)
+	std::string v9 = v10;
+	{
+		Reader r(v10);
+		const auto at = [&] { return v10.size() - r.Left(); };
+		const auto listI = [&] { const uint32_t n = r.U32(); for (uint32_t i = 0; i < n; ++i) r.I32(); };
+		const auto listF = [&] { const uint32_t n = r.U32(); for (uint32_t i = 0; i < n; ++i) r.F32(); };
+		const auto listC = [&] { const uint32_t n = r.U32(); for (uint32_t i = 0; i < n; ++i) r.U8(); };
+		const auto bools = [&](int n) { for (int i = 0; i < n; ++i) r.Bool(); };
+		const auto floats = [&](int n) { for (int i = 0; i < n; ++i) r.F32(); };
+		r.Bool(); r.I32(); r.I32(); r.I64();
+		listF();   // events
+		KT1_CHECK(r.U32() == 1);   // one saved unit
+		r.I32();   // its id
+		r.I32();   // loco
+		const size_t locoWaterAt = at();
+		r.I32();   // locoWater (v10 only)
+		r.I32();   // body
+		bools(8);   // spin..wings
+		r.I32(); r.I32();   // trails, trailOn
+		listI(); listI();   // rotors, jets
+		bools(2);   // gear, gearDown
+		listI();   // gears
+		listF(); listF(); listC(); listC();   // rotSpun, jetSpun, rotSet, jetSet
+		r.I32(); r.I32();   // wingL, wingR
+		floats(2);   // vmax, washAgl
+		listI(); listF(); listC();   // fans, fanSpun, fanSet
+		r.I32(); r.I32();   // prop, wakeP
+		r.F32(); r.U8();   // propSpun, propSet
+		floats(2);   // rockAmp, hoverH
+		const size_t transAt = at();
+		KT1_CHECK(r.Ok());
+		v9.erase(transAt, 1 + 4 * 3);   // transWant, transP, transDeg, transTime (v10 only)
+		v9.erase(locoWaterAt, 4);   // locoWater (v10 only)
+	}
+	// genuine v8 bytes: the v9 bytes without the foot-plant rolls (03-051), two empty lists at the unit record's end. The
+	// record ends where the part after the units begins: the bytes a save with no unit carries after its unit count.
+	std::string v8 = v9;
+	{
+		Saved noUnit = saved;
+		noUnit.ids.clear(); noUnit.units.clear();
+		Writer w0;
+		Save(noUnit, w0);
+		const std::string none = w0.Bytes();
+		Reader r(none);
+		r.Bool(); r.I32(); r.I32(); r.I64();
+		{ const uint32_t n = r.U32(); for (uint32_t i = 0; i < n; ++i) r.F32(); }   // events
+		KT1_CHECK(r.U32() == 0 && r.Ok());   // no saved unit
+		const size_t recordEnd = v9.size() - r.Left();
+		KT1_CHECK(recordEnd >= 8 && v9.compare(recordEnd - 8, 8, std::string(8, '\0')) == 0);   // plantHip, kneeAng: empty (no legs)
+		v8.erase(recordEnd - 8, 8);
+	}
 	const std::string v7 = v8.substr(0, v8.size() - RADARS);   // v7 ended before the radar ownership trailer
 	const std::string v6 = v7.substr(0, v7.size() - saved.rams.size());   // v6 ended before the ram ownership trailer
 
@@ -140,22 +198,34 @@ KT1_CASE("ANM-RADAR-SCRIPT-RESUME", "the saved script wait resumes the current m
 			[&result](Reader& in, uint32_t v) { return Load(result, in, 100, v); });
 	};
 	Saved result;
-	const bool restored = restore(8, v8, result).empty() && result.radarIds == saved.radarIds;
+	const bool restored = restore(10, v10, result).empty() && result.radarIds == saved.radarIds;
 	KT1_CHECK(restored);
 	if (!restored) return;
 	KT1_CHECK(result.radars.back().scriptWake && result.radars.back().s.wait == DW_MOVE);
 	KT1_CHECK(result.rams.front().orderedWake);
-	Saved old7, old6, refused;
+	KT1_CHECK(result.units.size() == 1 && result.units[0].locoWater == L_WAKE && result.units[0].transWant
+		&& result.units[0].transP == 0.4f && result.units[0].transDeg == 58 && result.units[0].transTime == 3.1f);
+	Saved old9, old8, old7, old6, refused;
+	const bool read9 = restore(9, v9, old9).empty() && old9.radarIds == saved.radarIds;
+	const bool read8 = restore(8, v8, old8).empty() && old8.radarIds == saved.radarIds;
 	const bool read7 = restore(7, v7, old7).empty() && old7.radarIds == saved.radarIds;
 	const bool read6 = restore(6, v6, old6).empty() && old6.radarIds == saved.radarIds;
-	KT1_CHECK(read7 && read6);
-	if (read7 && read6) {
+	KT1_CHECK(read9 && read8 && read7 && read6);
+	if (read9 && read8 && read7 && read6) {
+		KT1_CHECK(old9.radars.back().scriptWake && old9.rams.front().orderedWake);
+		// the v9 layout has no transform fields: the water locomotion is the base one, wanted from the saved surface layer, the pose unfolded
+		KT1_CHECK(old9.units.size() == 1 && old9.units[0].locoWater == L_WHEELS && old9.units[0].transWant
+			&& old9.units[0].transP == 0 && old9.units[0].transDeg == 0 && old9.units[0].transTime == 4.2f);
+		KT1_CHECK(old8.radars.back().scriptWake && old8.rams.front().orderedWake);
+		// v8 has neither the plant rolls nor the transform fields: the water locomotion is the base one, wanted from the saved surface layer, the pose unfolded
+		KT1_CHECK(old8.units.size() == 1 && old8.units[0].locoWater == L_WHEELS && old8.units[0].transWant
+			&& old8.units[0].transP == 0 && old8.units[0].transDeg == 0 && old8.units[0].transTime == 4.2f);
 		KT1_CHECK(!old7.radars.back().scriptWake && old7.rams.front().orderedWake);
 		KT1_CHECK(!old6.radars.back().scriptWake && !old6.rams.front().orderedWake);
 		KT1_CHECK(old6.radars.back().s.at == DA_MAST_UP && old6.radars.back().s.wait == DW_MOVE);
 	}
-	KT1_CHECK(restore(5, v6, refused) == "UnitAnim: save version 5, this engine reads 6 through 9");
-	KT1_CHECK(restore(10, v8, refused) == "UnitAnim: save version 10, this engine reads 6 through 9");
+	KT1_CHECK(restore(5, v6, refused) == "UnitAnim: save version 5, this engine reads 6 through 10");
+	KT1_CHECK(restore(11, v10, refused) == "UnitAnim: save version 11, this engine reads 6 through 10");
 	KT1_CHECK(restore(6, v6 + "x", refused) == "UnitAnim: its chunk did not read back");
 
 	Sim resumed;

@@ -40,7 +40,7 @@ struct Weapon {
 };
 
 struct UnitState {
-	int loco = L_FIXED, body = B_STATIC;
+	int loco = L_FIXED, locoWater = L_FIXED, body = B_STATIC;   // locoWater: the folded pose's locomotion (a_loco_water, else loco)
 	bool spin = false, dust = false, quiet = false, canIdle = true, slowIdle = false;
 	bool air = false, pfwd = false, wings = false;   // air: the unit can fly (pm/anim.lua landedOnly idle; layer "air" above 3 elmos)
 	int trails = 0, trailOn = 0;                     // kinds the descriptor lists; kinds active at the last tick (probe trail.active)
@@ -54,6 +54,7 @@ struct UnitState {
 	int prop = -1, wakeP = -1;                        // ship propeller and wake piece (loco.lua R7)
 	float propSpun = 0; char propSet = 0;
 	float rockAmp = 0, hoverH = 0.5f;                 // ROCK[band] degrees; hover_h (PLACEHOLDER: loco.lua default 0.5)
+	bool transWant = false; float transP = 0, transDeg = 0, transTime = 4.2f;   // DESIGN: the transform pose's shared duration (Transform::DEFAULT_TIME); wanted folded, progress [0,1], fold degrees
 	bool tilt = false; float tiltWant = 0, tiltDeg = 0; bool tiltDegSet = false, tiltStill = true;   // descriptor tilt=x:<deg>
 	int layer = Y_LAND, wakes = 0, bubbles = 0;      // probes trail.wakes, trail.bubbles
 	int base = -1;

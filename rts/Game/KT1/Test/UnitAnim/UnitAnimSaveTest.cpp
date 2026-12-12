@@ -22,6 +22,7 @@ constexpr int32_t ID_LIMIT = 100;
 UnitState Tank() {
 	UnitState u;
 	u.loco = L_TREADS; u.body = B_TERRAIN; u.spin = true; u.dust = true;
+	u.locoWater = L_WAKE; u.transWant = true; u.transP = 0.4f; u.transDeg = 58; u.transTime = 3.1f;   // distinct, so a transposition in Put/Get cannot round-trip silently
 	u.trails = T_DUST | T_TREADS; u.trailOn = T_DUST;
 	u.wheels = {3, 4, 5}; u.wside = {1, -1, 1}; u.wang = {0.25f, -1.5f, 7.125f};
 	u.base = 1; u.stride = 12.5f; u.wr = 2; u.h = 6;
@@ -88,6 +89,7 @@ KT1_CASE("UNITANIM-SAVE-ROUNDTRIP", "a loaded save writes the same bytes, field 
 	KT1_CHECK(b.ids == a.ids);
 	KT1_CHECK(b.luaDriven && b.tickMs == 140 && b.unitCount == 350 && b.ticks == a.ticks);
 	KT1_CHECK(b.units[0].W.size() == 2 && b.units[0].W[0].aimFrame == 1234 && b.units[0].W[0].charging);
+	KT1_CHECK(b.units[0].locoWater == L_WAKE && b.units[0].transWant && b.units[0].transP == 0.4f && b.units[0].transDeg == 58 && b.units[0].transTime == 3.1f);
 	KT1_CHECK(std::signbit(b.units[0].pz));   // the NaN pitch is covered by the byte compare (the build may assume no NaN)
 	KT1_CHECK(b.units[1].wakeAt == std::numeric_limits<int>::max() && b.units[1].gears.size() == 2);
 	// an empty rule (no unit registered yet) reads back too
@@ -133,6 +135,9 @@ KT1_CASE("UNITANIM-SAVE-REFUSE", "an id out of range or order, a kind out of ran
 	Saved loco = Busy();
 	loco.units[0].loco = N_LOCO;
 	KT1_CHECK(!Reads(Bytes(loco), s));
+	Saved locoWater = Busy();
+	locoWater.units[0].locoWater = N_LOCO;
+	KT1_CHECK(!Reads(Bytes(locoWater), s));
 	Saved body = Busy();
 	body.units[1].body = -1;
 	KT1_CHECK(!Reads(Bytes(body), s));

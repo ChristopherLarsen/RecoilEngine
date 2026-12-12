@@ -8,6 +8,7 @@
 #include <map>
 
 #include "Game/KT1/Core/UnitAnim/Death.h"
+#include "Game/KT1/Core/UnitAnim/Transform.h"
 #include "Game/KT1/Core/UnitScript/Desc.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
@@ -358,7 +359,12 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	UA::UnitState& U = out.unit;
 	out.builder = def.IsBuilderUnit();
 	out.size = SizeOf(D.Num("w", 4), D.Num("l", 8));                     // PLACEHOLDER: anim.lua's defaults, elmos
-	U.loco = LocoOf(D.Str("a_loco", "fixed"), out.submarine);
+	const std::string locoName = D.Str("a_loco", "fixed");
+	U.loco = LocoOf(locoName, out.submarine);
+	bool waterSubmarine = false;   // a water locomotion is visual only here: it never makes the unit a submarine
+	U.locoWater = LocoOf(D.Str("a_loco_water", locoName.c_str()), waterSubmarine);
+	U.transDeg = D.Num("a_trans_deg", 0);
+	U.transTime = D.Num("a_trans_time", UA::Transform::DEFAULT_TIME);
 	U.body = BodyOf(D.Str("a_body", "static"));
 	U.base = out.base;
 	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");

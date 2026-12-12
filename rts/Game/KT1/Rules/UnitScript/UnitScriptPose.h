@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/KT1/Core/UnitAnim/Transform.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Core/UnitScript/FootPlant.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
@@ -46,7 +47,8 @@ struct Pose {
 	}
 
 	// takeoff, landing, submerging and surfacing each throw up one burst
-	void LayerChange(const UnitState& U, int was) const {
+	void LayerChange(UnitState& U, int was) const {
+		U.transWant = Transform::WantForLayer(U.layer);   // MOV-009 v9: a layer change re-aims the fold pose from wherever it has reached
 		const bool wet = U.layer == Y_UNDER || U.layer == Y_FLOOR;
 		const bool wasWet = was == Y_UNDER || was == Y_FLOOR;
 		if (U.layer == Y_AIR || was == Y_AIR) {
@@ -85,6 +87,7 @@ struct Pose {
 		// below that, y < -2.5 is "sea floor" (agl < 3) or "under water", else "water surface"; DESIGN: layer thresholds of scripts/pm/anim.lua Sense
 		U.layer = U.inAir ? Y_AIR : (U.land ? Y_LAND : (y < -2.5f ? (U.agl < 3 ? Y_FLOOR : Y_UNDER) : Y_SURFACE));
 		if (known && U.layer != was) LayerChange(U, was);
+		else if (!known) { U.transP = 0; U.transWant = Transform::WantForLayer(U.layer); }   // first sense (built in water): the pose starts unfolded, wanted from the starting layer
 	}
 
 	void GroundTilt(UnitState& U, float& p, float& r) {
@@ -139,6 +142,9 @@ struct Pose {
 	void Loco(UnitState& U, CUnitScript* S, const CUnit* u, bool lock, bool submarine) {
 		const float dt = U.dt;
 		U.t += dt;
+		U.transP = Transform::Step(U.transP, U.transWant, dt, U.transTime);   // MOV-009 v9: the fold pose steps toward its wanted end, reversing from the current pose
+		const bool folding = U.transDeg != 0 && U.transP > 0;   // no fold degrees (no transform clip): the cycle below is untouched
+		const float foldRad = Rad(U.transDeg);
 		const bool moving = math::fabs(U.vs) > 0.3f;   // DESIGN: animation tuning of scripts/pm/loco.lua
 		const bool turning = math::fabs(U.turn) > 0.05f;   // DESIGN: animation tuning of scripts/pm/loco.lua
 		const bool rolling = U.loco == L_TREADS || U.loco == L_WHEELS;
@@ -156,13 +162,14 @@ struct Pose {
 			if (rolling) {
 				for (size_t i = 0; i < U.wheels.size(); ++i) {
 					const float side = U.wside[i] > 0 ? sl : sr;
-					if (side == 0) continue;
+					if (side == 0 && !folding) continue;
 					U.wang[i] = U.wang[i] + side * dt * (U.stride / U.wr);
-					S->Turn(U.wheels[i], 0, 40.0f, (float)(-U.wang[i]));   // DESIGN: animation tuning of scripts/pm/loco.lua
+					const float dest = Transform::BlendAngle(-U.wang[i], foldRad, U.transP);   // the wheel turn, wrapped, blended toward the fold by the pose
+					S->Turn(U.wheels[i], 0, 40.0f, (float)dest);   // DESIGN: animation tuning of scripts/pm/loco.lua
 				}
 			} else {
 				float bobAmp = 0;
-				if (rate != 0) {
+				if (rate != 0 || folding) {
 					if (U.plantHip.size() != U.legs.size()) U.plantHip.assign(U.legs.size(), 0.0f);
 					if (U.kneeAng.size() != U.legs.size()) U.kneeAng.assign(U.legs.size(), 0.0f);
 					for (size_t i = 0; i < U.legs.size(); ++i) {
@@ -175,7 +182,11 @@ struct Pose {
 						// StraightLegs is effectively always true in the original.
 						const bool hasKnee = i < U.knees.size() && U.knees[i] >= 0 && i < U.feet.size() && U.feet[i] >= 0;
 						bool planted = false;
-						if (U.land && hasKnee) {
+						if (rate == 0) {
+							// folding at rest (MOV-009): no gait step, so the plant rolls hold as they were, as before the fold pose
+							a += U.plantHip[i];
+							planted = true;
+						} else if (U.land && hasKnee) {
 							Core::UnitScript::FootPoint hip, knee, foot;
 							if (PiecePos(u, U.legs[i], hip) && PiecePos(u, U.knees[i], knee) && PiecePos(u, U.feet[i], foot)) {
 								const float groundY = (float)CGround::GetHeightReal(foot.x, foot.z, true);
@@ -195,14 +206,15 @@ struct Pose {
 							if (hasKnee && wasKnee != 0.0f)
 								S->Turn(U.knees[i], 0, (float)std::max(1.0f, math::fabs(wasKnee) / dt * 1.5f), 0.0f);   // DESIGN: animation tuning of scripts/pm/loco.lua
 						}
-						S->Turn(U.legs[i], 0, (float)std::max(1.0f, math::fabs(a - U.legAng[i]) / dt * 1.2f), (float)a);   // DESIGN: animation tuning of scripts/pm/loco.lua
-						U.legAng[i] = a;
-						if (i < U.feet.size() && U.feet[i] >= 0) {
+						const float dest = Transform::BlendAngle(a, foldRad, U.transP);   // blend the leg swing toward the fold by the pose (as Carry folds a carried walker)
+						S->Turn(U.legs[i], 0, (float)std::max(1.0f, math::fabs(dest - U.legAng[i]) / dt * 1.2f), (float)dest);   // DESIGN: animation tuning of scripts/pm/loco.lua
+						U.legAng[i] = dest;
+						if (rate != 0 && i < U.feet.size() && U.feet[i] >= 0) {
 							const float l = std::max(0.0f, math::cos(ph * 2.0f * PI)) * U.lift;   // Gait.Lift: cos(ph * 2 * math.pi), two roundings; DESIGN: animation tuning of scripts/pm/loco.lua
 							S->Turn(U.feet[i], 0, (float)std::max(1.0f, math::fabs(l) / dt * 1.5f), (float)l);   // DESIGN: animation tuning of scripts/pm/loco.lua
 						}
 					}
-					bobAmp = U.bob * U.h * math::fabs(math::sin(U.phase * TAU * U.bobMul));
+					if (rate != 0) bobAmp = U.bob * U.h * math::fabs(math::sin(U.phase * TAU * U.bobMul));
 				}
 				if (U.base >= 0) S->Move(U.base, 1, 20.0f, (float)bobAmp);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			}
@@ -234,11 +246,12 @@ struct Pose {
 			}
 		}
 		// parts per kind (loco.lua Tick): hover (R5), rotor and jet aircraft (R6), ships (R7)
-		if (U.loco == L_HOVER) {
+		const int effLoco = Transform::EffectiveLoco(U.loco, U.locoWater, U.transWant, U.transP);   // wet and folded: the water locomotion's parts run
+		if (effLoco == L_HOVER) {
 			if (U.base >= 0) S->Move(U.base, 1, 6.0f, (float)(U.hoverH * (1 + 0.5f * math::sin(U.t * (moving ? 5.0f : 2.4f)))));   // DESIGN: animation tuning of scripts/pm/loco.lua
 			for (size_t i = 0; i < U.fans.size(); ++i)
 				SpinTo(S, U.fans[i], 1, moving ? 40.0f : 14.0f, 10.0f, U.fanSpun[i], U.fanSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
-		} else if (U.loco == L_WAKE) {
+		} else if (effLoco == L_WAKE) {
 			if (U.base >= 0 && U.body != B_ROCK)
 				S->Turn(U.base, 2, 1.0f, (float)Rad((submarine ? 0.2f : 0.8f) * math::sin(U.t * 1.3f)));   // the wake sway 0.8; DESIGN: animation tuning of scripts/pm/loco.lua
 			if (U.prop >= 0)

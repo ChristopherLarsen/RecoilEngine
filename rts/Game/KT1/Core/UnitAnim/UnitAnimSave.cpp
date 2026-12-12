@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 UnitAnim core: the rule's part of a saved game (UnitAnimSave.h). No engine include.
 
+#include "Game/KT1/Core/UnitAnim/Transform.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimSave.h"
 
 #include <cassert>
@@ -61,7 +62,7 @@ constexpr size_t WEAPON_BYTES = 11 * 4 + 2;   // DESIGN: what Put(Weapon) writes
 
 // every field of UnitState, in its declaration order
 void Put(Writer& w, const UnitState& u) {
-	w.I32(u.loco); w.I32(u.body);
+	w.I32(u.loco); w.I32(u.locoWater); w.I32(u.body);
 	w.Bool(u.spin); w.Bool(u.dust); w.Bool(u.quiet); w.Bool(u.canIdle); w.Bool(u.slowIdle);
 	w.Bool(u.air); w.Bool(u.pfwd); w.Bool(u.wings);
 	w.I32(u.trails); w.I32(u.trailOn);
@@ -75,6 +76,7 @@ void Put(Writer& w, const UnitState& u) {
 	w.I32(u.prop); w.I32(u.wakeP);
 	w.F32(u.propSpun); w.U8(static_cast<uint8_t>(u.propSet));
 	w.F32(u.rockAmp); w.F32(u.hoverH);
+	w.Bool(u.transWant); w.F32(u.transP); w.F32(u.transDeg); w.F32(u.transTime);
 	w.Bool(u.tilt); w.F32(u.tiltWant); w.F32(u.tiltDeg); w.Bool(u.tiltDegSet); w.Bool(u.tiltStill);
 	w.I32(u.layer); w.I32(u.wakes); w.I32(u.bubbles);
 	w.I32(u.base);
@@ -97,8 +99,11 @@ void Put(Writer& w, const UnitState& u) {
 	Put(w, u.plantHip); Put(w, u.kneeAng);   // version 9: appended at the record's end (03-051)
 }
 
+// version 10 added the transform pose fields (locoWater, transWant/transP/transDeg/transTime) to the unit record
 bool Get(Reader& r, UnitState& u, uint32_t version) {
-	u.loco = r.I32(); u.body = r.I32();
+	u.loco = r.I32();
+	if (version >= 10) u.locoWater = r.I32();
+	u.body = r.I32();
 	u.spin = r.Bool(); u.dust = r.Bool(); u.quiet = r.Bool(); u.canIdle = r.Bool(); u.slowIdle = r.Bool();
 	u.air = r.Bool(); u.pfwd = r.Bool(); u.wings = r.Bool();
 	u.trails = r.I32(); u.trailOn = r.I32();
@@ -112,6 +117,7 @@ bool Get(Reader& r, UnitState& u, uint32_t version) {
 	u.prop = r.I32(); u.wakeP = r.I32();
 	u.propSpun = r.F32(); u.propSet = static_cast<char>(r.U8());
 	u.rockAmp = r.F32(); u.hoverH = r.F32();
+	if (version >= 10) { u.transWant = r.Bool(); u.transP = r.F32(); u.transDeg = r.F32(); u.transTime = r.F32(); }
 	u.tilt = r.Bool(); u.tiltWant = r.F32(); u.tiltDeg = r.F32(); u.tiltDegSet = r.Bool(); u.tiltStill = r.Bool();
 	u.layer = r.I32(); u.wakes = r.I32(); u.bubbles = r.I32();
 	u.base = r.I32();
@@ -139,8 +145,13 @@ bool Get(Reader& r, UnitState& u, uint32_t version) {
 		u.plantHip.assign(u.legs.size(), 0.0f); u.kneeAng.assign(u.legs.size(), 0.0f);
 	}
 	if (!r.Ok()) return false;
+	if (version < 10) {   // before the transform pose fields: the water locomotion is the base one, wanted from the saved layer, the pose unfolded
+		u.locoWater = u.loco;
+		u.transWant = Transform::WantForLayer(u.layer);
+		u.transP = 0; u.transDeg = 0; u.transTime = Transform::DEFAULT_TIME;
+	}
 	// what Add and the tick always make: kinds in range, one entry per piece in every per-piece list, counts not negative
-	if (u.loco < 0 || u.loco >= N_LOCO || u.body < 0 || u.body >= N_BODY || u.layer < 0 || u.layer >= N_LAYER) return false;
+	if (u.loco < 0 || u.loco >= N_LOCO || u.locoWater < 0 || u.locoWater >= N_LOCO || u.body < 0 || u.body >= N_BODY || u.layer < 0 || u.layer >= N_LAYER) return false;
 	if (u.rotSpun.size() != u.rotors.size() || u.rotSet.size() != u.rotors.size()) return false;
 	if (u.jetSpun.size() != u.jets.size() || u.jetSet.size() != u.jets.size()) return false;
 	if (u.fanSpun.size() != u.fans.size() || u.fanSet.size() != u.fans.size()) return false;
