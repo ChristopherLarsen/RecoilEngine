@@ -122,6 +122,17 @@ void FrontPanel::LoadOutside() {
 		if (own || live) hud.Set(++huds, std::move(row));
 		else sound.Set(++sounds, std::move(row));
 	}
+	HudCore::PushWg(L, {"cameraOptions", "schema"});   // UI-T18: the camera's rows, kept in the HUD's profile like the others
+	const Value camera = lua_istable(L, -1) ? ReadLua(L, -1) : Value::Table();
+	for (int i = 1;; ++i) {
+		Value row = camera.At(Value(i));
+		if (!row.IsTable()) break;
+		lua_getfield(L, profile, row.At("id").Str().c_str());
+		const Value now = lua_istable(L, profile) ? ReadLua(L, -1) : Value();
+		lua_pop(L, 1);
+		row.Set("now", now.IsNil() ? row.At("default") : now);
+		hud.Set(++huds, std::move(row));
+	}
 	lua_settop(L, top);
 	host->outside = Value::Table();
 	host->outside.Set("hud", std::move(hud));

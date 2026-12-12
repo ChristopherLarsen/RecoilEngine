@@ -13,7 +13,7 @@
 namespace KT1::Front {
 namespace {
 
-constexpr const char* TABS[] = {"Gameplay", "Interface", "Accessibility", "Video", "Sound", "Controls", "Diagnostics"};
+constexpr const char* TABS[] = {"Gameplay", "Interface", "Accessibility", "Camera", "Video", "Sound", "Controls", "Diagnostics"};
 constexpr float REVERT_SECONDS = 15.0f;       // DESIGN (2026-10-25): placeholder
 constexpr float TOAST = 2.5f;                 // DESIGN: dialogs.lua's
 
