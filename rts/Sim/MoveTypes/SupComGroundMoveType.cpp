@@ -3171,7 +3171,7 @@ bool CSupComGroundMoveType::SetHeadingFree(bool on)
 
 void CSupComGroundMoveType::AddRecoil(float x, float y, float z)
 {
-	// synced callers only (03-068): the wobble enters the synced orientation in AdjustCornersToWaterLine
+	// synced callers only (03-068): the wobble enters the synced orientation in AdjustCornersToWaterLine (and, for surface ships, AdjustPosToWaterLine: 03-089)
 	KT1::Core::Recoil::Add(recoilTilt, x, y, z, owner->frontdir.x, owner->frontdir.y, owner->frontdir.z, KT1::Core::Recoil::BLEND);
 }
 
@@ -3301,7 +3301,26 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 
 	const bool hover = (owner->moveDef->speedModClass == MoveDef::Hover && hoverHeight > 0.0f);
 
-	if ((owner->FloatOnWater() && !hover) || footprintX <= 0.0f || footprintZ <= 0.0f) {
+	if (owner->FloatOnWater() && !hover) {
+		// a ship's ride height comes from the base step (moveDef waterline; Y only). After it, a surface ship
+		// (non-submarine: submarines returned above) steps the recoil wobble once and hangs it on the hull up
+		// normal here, as the water snap's roll did (03-089), so a stopped hull keeps settling. A zero tilt
+		// keeps the existing path bitwise. UpdateDirVectors rebuilds frontdir/rightdir from heading, so the
+		// heading (and the front direction's course) survive the roll; only the up vector leans.
+		CGroundMoveType::AdjustPosToWaterLine();
+		if (!submarine) {
+			KT1::Core::Recoil::Step(recoilTilt, KT1::Core::Recoil::DAMPING, KT1::Core::Recoil::STABILITY);
+			if (recoilTilt.rx != 0.0f || recoilTilt.rz != 0.0f) {
+				float up[3];
+				KT1::Core::Recoil::UpNormal(recoilTilt, up);
+				owner->UpdateDirVectors(float3{up[0], up[1], up[2]});
+				owner->UpdateMidAndAimPos();
+			}
+		}
+		return;
+	}
+
+	if (footprintX <= 0.0f || footprintZ <= 0.0f) {
 		CGroundMoveType::AdjustPosToWaterLine();
 		return;
 	}

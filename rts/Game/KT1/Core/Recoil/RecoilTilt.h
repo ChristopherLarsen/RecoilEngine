@@ -5,22 +5,27 @@
 // which the 2D state below has by construction) the recoil vector is damped, added to the tilt offset, and pulled
 // back by the tilt offset times the stability. The hull up-direction is (0,1,0) plus the tilt offset, normalised,
 // so the hull wobbles and settles level; there is no position push. Our values: blend 0.105, damping 0.52
-// (retention 0.48 per step), stability 0.21; the projection and spring rules are the original's.
+// (retention 0.48 per step), stability 0.21; the projection and spring rules are the original's. 03-089 adds the
+// hull up normal (UpNormal) for the surface-ship water snap and the turn bank (TurnRoll, the B_BANK rule of
+// UnitAnim) for the piece rock; the turn deadband is ours at 0.0105.
 
 #ifndef KT1_CORE_RECOIL_RECOIL_TILT_H
 #define KT1_CORE_RECOIL_RECOIL_TILT_H
+
+#include <cmath>
 
 namespace KT1::Core::Recoil {
 
 inline constexpr float BLEND = 0.105f;
 inline constexpr float DAMPING = 0.52f;
 inline constexpr float STABILITY = 0.21f;
+inline constexpr float TURN_DEADBAND = 0.0105f;   // the turn rate under which TurnRoll banks nothing
 
 // the wobble state, x/z only (the y parts are the ones each step zeroes)
 struct Tilt {
 #if defined(USING_CREG)
 	// engine builds only (SupComGroundMoveType.h includes this after creg): creg like float3, bound in
-	// SupComGroundMoveType.cpp. Engine-free tests see the plain struct; this header includes nothing.
+	// SupComGroundMoveType.cpp. Engine-free tests see the plain struct; this header includes only <cmath>.
 	CR_DECLARE_STRUCT(Tilt)
 #endif
 	float rx = 0, rz = 0;   // tilt offset: added to the hull up-direction
@@ -51,6 +56,28 @@ inline void Step(Tilt& t, float damping, float stability) {
 	t.rz += t.vz;
 	t.vx -= t.rx * stability;
 	t.vz -= t.rz * stability;
+}
+
+// the hull up normal: (rx, 1, rz) normalised. The length is at least 1, so no zero guard is needed; a zero tilt
+// gives exactly (0, 1, 0)
+inline void UpNormal(const Tilt& t, float out[3]) {
+	const float len = std::sqrt(t.rx * t.rx + 1.0f + t.rz * t.rz);
+	out[0] = t.rx / len;
+	out[1] = 1.0f / len;
+	out[2] = t.rz / len;
+}
+
+// the turn bank of UnitAnim's B_BANK body: a share of cap growing with the turn rate up to bankRate, banked
+// against the turn (a positive turn rolls negative), and nothing under the deadband. A bankRate that is not
+// positive banks in full, as the division in the original rule would saturate at the cap
+inline float TurnRoll(float turn, float cap, float bankRate) {
+	const float mag = turn < 0.0f ? -turn : turn;
+	if (mag < TURN_DEADBAND)
+		return 0.0f;
+	float share = bankRate > 0.0f ? mag / bankRate : 1.0f;
+	if (share > 1.0f)
+		share = 1.0f;
+	return (turn > 0.0f ? -1.0f : 1.0f) * cap * share;
 }
 
 } // namespace KT1::Core::Recoil
