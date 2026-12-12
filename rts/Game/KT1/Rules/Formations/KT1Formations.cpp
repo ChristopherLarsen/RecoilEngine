@@ -207,10 +207,27 @@ std::vector<F::NavalBlockRow> Naval(const LuaTable& t) {
 }
 // gamedata/frm_values.lua's frm (the rank width as its table)
 Formations::Layout ReadLayout(const LuaTable& t) {
-	constexpr float SEPARATION = 2.25f;      // DESIGN: the layout's own
 	Formations::Layout out;
 	F::LayoutValues& v = out.values;
 	v.spacingExtra = t.GetFloat("spacing_extra", 0);
+	v.airChevronStep = t.GetFloat("air_chevron_step", v.airChevronStep);                 // FRM-001 v10 section 2
+	v.airChevronColumnOffset = t.GetFloat("air_chevron_column", v.airChevronColumnOffset);
+	v.airChevronRowFactor = t.GetFloat("air_chevron_row", v.airChevronRowFactor);
+	v.airChevronLengthFactor = t.GetFloat("air_chevron_length", v.airChevronLengthFactor);
+	const LuaTable attackAir = t.SubTable("air_attack_thresholds");
+	if (attackAir.IsValid() && attackAir.GetLength() > 0) {
+		v.airAttackThresholds.clear();
+		for (int i = 1; i <= attackAir.GetLength(); ++i) v.airAttackThresholds.push_back(attackAir.GetFloat(i, 0));
+	}
+	const LuaTable growthAir = t.SubTable("air_growth_thresholds");
+	if (growthAir.IsValid() && growthAir.GetLength() > 0) {
+		v.airGrowthThresholds.clear();
+		for (int i = 1; i <= growthAir.GetLength(); ++i) v.airGrowthThresholds.push_back(growthAir.GetFloat(i, 0));
+	}
+	v.guardShieldHalfShare = t.GetFloat("guard_shield_half", v.guardShieldHalfShare);
+	v.guardShieldThirdShare = t.GetFloat("guard_shield_third", v.guardShieldThirdShare);
+	v.guardShieldPoolOffset = t.GetFloat("guard_shield_pool", v.guardShieldPoolOffset);
+	v.guardShieldStepEpsilon = t.GetFloat("guard_shield_epsilon", v.guardShieldStepEpsilon);
 	const LuaTable speed = t.SubTable("speed");                 // FRM-001 v8 R11 to R14; 1, 1, 1 without it
 	v.speed.paceFactor = speed.GetFloat("pace_factor", 1);
 	v.speed.aheadShare = speed.GetFloat("ahead_share", 1);
@@ -232,7 +249,7 @@ Formations::Layout ReadLayout(const LuaTable& t) {
 	v.rowSteps = Steps(row.SubTable("steps"));
 	const LuaTable blocks = t.SubTable("blocks");
 	v.hasBlocks = blocks.IsValid();
-	v.separation = blocks.GetFloat("separation", SEPARATION);
+	v.separation = blocks.GetFloat("separation", v.separation);   // FRM-001 v10: 2.28 by default (section 2)
 	const LuaTable land = blocks.SubTable("land");
 	v.hasLand = land.IsValid();
 	v.landSteps = Steps(land.SubTable("steps"));
@@ -240,9 +257,9 @@ Formations::Layout ReadLayout(const LuaTable& t) {
 	v.landB = Land(land.SubTable("B"));
 	const LuaTable naval = blocks.SubTable("naval");
 	v.hasNaval = naval.IsValid();
-	v.navalStepFraction = naval.GetFloat("step_fraction", 0);
-	v.navalStepAbsolute = naval.GetFloat("step_absolute", 0);
-	v.navalLineBreak = naval.GetFloat("line_break", 0);
+	v.navalStepFraction = naval.GetFloat("step_fraction", v.navalStepFraction);   // FRM-001 v10 section 2 defaults
+	v.navalStepAbsolute = naval.GetFloat("step_absolute", v.navalStepAbsolute);
+	v.navalLineBreak = naval.GetFloat("line_break", v.navalLineBreak);
 	v.navalA = Naval(naval.SubTable("A"));
 	v.navalB = Naval(naval.SubTable("B"));
 	const LuaTable air = t.SubTable("air");   // FRM-001 v10: absent table, hasAir false, the older layouts
@@ -279,8 +296,12 @@ void Formations::LoadConfig(const LuaTable& t) {
 	hasGuard = g.IsValid();
 	guard.firstRing = g.GetInt("first_ring", 1);
 	guard.ringPlaces = g.GetInt("ring_places", guard.ringPlaces);
-	guard.squeeze = g.GetFloat("squeeze", 0);
+	guard.squeeze = g.GetFloat("squeeze", guard.squeeze);   // FRM-001 v10: 1.17 by default (section 2)
 	guard.spacingExtra = g.GetFloat("spacing_extra", 0);
+	guard.shieldHalfShare = g.GetFloat("shield_half_share", guard.shieldHalfShare);
+	guard.shieldThirdShare = g.GetFloat("shield_third_share", guard.shieldThirdShare);
+	guard.shieldPoolOffset = g.GetFloat("shield_pool_offset", guard.shieldPoolOffset);
+	guard.shieldStepEpsilon = g.GetFloat("shield_step_epsilon", guard.shieldStepEpsilon);
 }
 
 void Formations::Start() {
@@ -304,6 +325,15 @@ void Formations::Start() {
 		i.member.fly = def->canfly;
 		i.member.water = def->minWaterDepth >= 1.0f;
 		i.member.sub = !Custom(*def, "supcom_submarine").empty() && Custom(*def, "supcom_submarine") != "0";
+		i.member.shield = Custom(*def, "frm_shield") == "1";       // FRM-001 v10
+		i.member.antiAir = Custom(*def, "frm_antiair") == "1";
+		i.member.intel = Custom(*def, "frm_intel") == "1";
+		i.member.footprint = Footprint(*def);
+		i.member.speed = def->speed;
+		i.member.fly = def->canfly;
+		i.member.water = def->minWaterDepth >= 1.0f;
+		const std::string submarine = Custom(*def, "supcom_submarine");
+		i.member.sub = !submarine.empty() && submarine != "0";
 		i.mobile = def->speed > 0;
 		i.fly = def->canfly;
 		i.turnRate = def->turnRate;
@@ -845,7 +875,7 @@ void Formations::Rings(const CUnit& target, std::vector<int32_t> units) {
 	std::vector<Num> footprints;
 	for (const int32_t id : units) {
 		const CUnit* u = Doors::Unit(id);
-		list.push_back({id, u->pos.x, u->pos.z});
+		list.push_back({id, u->pos.x, u->pos.z, InfoOf(*u).member.shield});
 		footprints.push_back(Footprint(*u->unitDef));
 	}
 	std::vector<F::RingPlace> places;

@@ -31,6 +31,8 @@ enum class Kind : uint8_t { Line = 0, Compact = 1 };
 enum class FormationType : uint8_t { Surface = 0, Air = 1, Mixed = 2 };
 // frm_layout.lua Cat(m)
 enum class Category : uint8_t { Front, Artillery, Missile, Support };
+// frm_layout.lua Cat(m); FRM-001 v10: shield / anti-air / intel (categorizeUnits.lua), appended
+enum class Category : uint8_t { Front, Artillery, Missile, Support, Shield, AntiAir, Intel };
 // REQ FRM-002 v2 roles (customParams frm_role); Other: a role string that is none of these (Cat: support)
 enum class Role : uint8_t { Front, Artillery, Support, Other };
 // REQ FRM-002 v2 layers: 0 ground (everything but air, naval included), 1 air; a formation move plans each apart
@@ -42,6 +44,9 @@ struct Member {
 	int32_t def = -1;          // the unit def id (m.kind); -1: none (m.kind == nil)
 	Role role = Role::Support;
 	bool missile = false;
+	bool shield = false;       // FRM-001 v10: customParams frm_shield / frm_antiair / frm_intel == "1"
+	bool antiAir = false;
+	bool intel = false;
 	Num footprint = 2;         // map units
 	Num speed = 0;
 	bool fly = false;
@@ -123,14 +128,26 @@ struct LayoutValues {
 	std::vector<StepPoint> rowSteps;
 	// F.blocks (PTH-006 v7 R6, R7)
 	bool hasBlocks = false;
-	Num separation = 0;                    // set by the reader: 2.25 when the table has none (frm_layout.lua `or 2.25`)
+	Num separation = static_cast<Num>(2.28);   // the default BlockOf separation when the table has none (FRM-001 v10 section 2)
 	bool hasLand = false;
 	std::vector<StepPoint> landSteps;
 	std::vector<LandBlockRow> landA, landB;
 	bool hasNaval = false;
-	Num navalStepFraction = 0, navalStepAbsolute = 0, navalLineBreak = 0;
+	Num navalStepFraction = static_cast<Num>(1.78), navalStepAbsolute = static_cast<Num>(4.1), navalLineBreak = static_cast<Num>(0.52);
 	std::vector<NavalBlockRow> navalA, navalB;
 	AirValues air;
+	// FRM-001 v10 air chevrons (section 2; the readers' tables override, the defaults stand when absent)
+	Num airChevronStep = static_cast<Num>(0.51);            // intra-chevron step
+	Num airChevronColumnOffset = static_cast<Num>(2.54);    // per-column block offset
+	Num airChevronRowFactor = static_cast<Num>(0.871);
+	Num airChevronLengthFactor = static_cast<Num>(1.739);
+	std::vector<Num> airAttackThresholds = {static_cast<Num>(20.5), static_cast<Num>(60.5), static_cast<Num>(170.5), static_cast<Num>(390.5), static_cast<Num>(760.5)};
+	std::vector<Num> airGrowthThresholds = {static_cast<Num>(25.5), static_cast<Num>(95.5), static_cast<Num>(255.5), static_cast<Num>(545.5)};
+	// FRM-001 v10 guard shield shares (section 2; GuardValues carries the same for ShieldIndices)
+	Num guardShieldHalfShare = static_cast<Num>(0.193);
+	Num guardShieldThirdShare = static_cast<Num>(0.133);
+	Num guardShieldPoolOffset = static_cast<Num>(6.1);
+	Num guardShieldStepEpsilon = static_cast<Num>(0.011);
 };
 
 // frm_values.lua V.rankWidth(t, n): the rank width for n units (a fixture's function form: the caller's own callable)

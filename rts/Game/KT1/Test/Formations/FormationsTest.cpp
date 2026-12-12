@@ -3,6 +3,7 @@
 // guard rings (frm_guard.lua, frm_guard_rings.lua). Each expected value is worked by hand from the Lua named in the case
 // text; the working is in the comment above the checks.
 
+#include <algorithm>
 #include <vector>
 
 #include "Game/KT1/Core/Formations/FormationHold.h"
@@ -43,6 +44,24 @@ Member Unit(UnitId id, Role role, int32_t def, Num x = 0, Num z = 0) {
 std::vector<Member> WithCats(std::vector<Member> v) {
 	for (Member& m: v) m.cat = CategoryOf(m);
 	return v;
+}
+
+// FRM-001 v10 fixture: 5 front (1-5), 2 shield (6-7), 2 anti-air (8-9), 1 intel (10), 2 artillery (11-12)
+std::vector<Member> MixedMembers() {
+	std::vector<Member> m;
+	for (UnitId id = 1; id <= 5; ++id) m.push_back(Unit(id, Role::Front, 1));
+	for (UnitId id = 6; id <= 9; ++id) {
+		Member u = Unit(id, Role::Support, id <= 7 ? 2 : 3);
+		if (id <= 7) u.shield = true;
+		else u.antiAir = true;
+		m.push_back(u);
+	}
+	Member intel = Unit(10, Role::Support, 4);
+	intel.intel = true;
+	m.push_back(intel);
+	m.push_back(Unit(11, Role::Artillery, 5));
+	m.push_back(Unit(12, Role::Artillery, 5));
+	return WithCats(m);
 }
 
 const Slot* Find(const std::vector<Slot>& s, UnitId id) {
@@ -559,4 +578,97 @@ KT1_CASE("FRM-AIR-FP-SLOT", "FRM-001 v10 on SF-FRM-1: a T3 bomber's 4.16 spaces 
 	std::vector<Member> fighters = WithCats({Unit(1, Role::Front, 2), Unit(2, Role::Front, 2)});
 	for (Member& u: fighters) u.footprint = AirFootprint(false, false, 3, false, 1);
 	KT1_CHECK_EQ(Slots(fighters, Kind::Line, Sf1(), Sf1Width, s), static_cast<Num>(5.08));
+KT1_CASE("FRM-TYPE-ATTACK", "FRM-001 v10 attack (Line): the front rank holds no shield/anti-air/intel; anti-air ends, shields quarters, intel behind") {
+	// Slot 4 (footprint 1 + spacing_extra 3), W = 7 for 12 units. Front rank: [artillery 11, fronts 1-5] at behind 0,
+	// across -10..10. Behind rank of 6 at behind 4, across -10,-6,-2,2,6,10: anti-air 8,9 at the ends (-10, 10),
+	// shields 6,7 at the quarters (-6, 6), the artillery centre and the intel filling the middle places.
+	std::vector<Member> m = MixedMembers();
+	std::vector<Slot> s;
+	KT1_CHECK_EQ(Slots(m, Kind::Line, Sf1(), Sf1Width, s), static_cast<Num>(4));
+	KT1_CHECK_EQ(s.size(), size_t(12));
+	for (const UnitId id: {6, 7, 8, 9, 10}) KT1_CHECK(Find(s, id)->behind > 0);
+	KT1_CHECK(Find(s, 6)->across == -6 && Find(s, 7)->across == 6);
+	KT1_CHECK(Find(s, 8)->behind == Find(s, 9)->behind && Find(s, 8)->across < 0 && Find(s, 9)->across > 0);
+	KT1_CHECK(Find(s, 10)->behind > 0);
+}
+
+KT1_CASE("FRM-TYPE-GROWTH-AIR", "FRM-001 v10 growth (Compact): front row first, shields spread behind; an all-fly group flies in homogeneous chevrons") {
+	{
+		// block_width 3: row 0 is fronts 1-3 at behind 0; the shields end in the last row at across -4 and 4, behind 12
+		std::vector<Member> m = MixedMembers();
+		std::vector<Slot> s;
+		Slots(m, Kind::Compact, Sf1(), Sf1Width, s);
+		KT1_CHECK_EQ(s.size(), size_t(12));
+		int32_t frontRow = 0;
+		for (const Slot& x: s)
+			if (x.behind == 0) {
+				++frontRow;
+				KT1_CHECK(x.cat == Category::Front);
+			}
+		KT1_CHECK_EQ(frontRow, 3);
+		KT1_CHECK(Find(s, 6)->behind > 0 && Find(s, 7)->behind > 0 && Find(s, 6)->across != Find(s, 7)->across);
+	}
+	{
+		// 7 flyers, growth width 1: chevrons of 2 anti-air (ids 1-2), 2 intel (6-7), 3 front (3-5), in that priority
+		std::vector<Member> fly;
+		for (UnitId id = 1; id <= 2; ++id) {
+			Member u = Unit(id, Role::Support, 1);
+			u.antiAir = true;
+			u.fly = true;
+			fly.push_back(u);
+		}
+		for (UnitId id = 3; id <= 5; ++id) {
+			Member u = Unit(id, Role::Front, 2);
+			u.fly = true;
+			fly.push_back(u);
+		}
+		for (UnitId id = 6; id <= 7; ++id) {
+			Member u = Unit(id, Role::Support, 3);
+			u.intel = true;
+			u.fly = true;
+			fly.push_back(u);
+		}
+		fly = WithCats(fly);
+		std::vector<Slot> s;
+		Slots(fly, Kind::Compact, Sf1(), Sf1Width, s);
+		KT1_CHECK_EQ(s.size(), size_t(7));
+		KT1_CHECK(s[0].across == 0 && s[0].behind == 0);                 // the leader
+		KT1_CHECK(s[0].cat == Category::AntiAir && s[1].cat == Category::AntiAir);   // the first chevron
+		for (size_t i = 1; i < s.size(); ++i) KT1_CHECK(s[i].behind > 0);
+		for (const Slot& x: s) {                                         // symmetric in across
+			bool paired = false;
+			for (const Slot& y: s) paired = paired || y.across == -x.across;
+			KT1_CHECK(paired);
+		}
+	}
+}
+
+KT1_CASE("FRM-TYPE-GUARD", "FRM-001 v10 guard rings: the second ring always takes shields, stepped two apart; shield units take exactly those places") {
+	// ring_places 6, squeeze 1.17: 12 places, ring 1 indices 0-5, ring 2 (squeezed) 6-11. Ring 1: 3 shields is under
+	// both pool shares (0.193 / 0.133 of 12 + 6 + 6.1), so none; ring 2 always qualifies for half: min(3, 3) = 3,
+	// stepped every 6/3 = 2 places from index 7: 7, 9, 11.
+	const GuardValues G{1, 6, static_cast<Num>(1.17), 0};
+	std::vector<RingPlace> places;
+	Places(std::vector<Num>(12, 1), G, places);
+	KT1_CHECK_EQ(places.size(), size_t(12));
+	std::vector<int32_t> designated;
+	ShieldIndices(places, 3, G, designated);
+	KT1_CHECK_EQ(designated.size(), size_t(3));
+	bool inRing2 = false;
+	for (const int32_t d: designated) inRing2 = inRing2 || places[static_cast<size_t>(d)].ring == 2;
+	KT1_CHECK(inRing2);
+	for (size_t i = 1; i < designated.size(); ++i)
+		if (places[static_cast<size_t>(designated[i])].ring == places[static_cast<size_t>(designated[i - 1])].ring)
+			KT1_CHECK(designated[i] - designated[i - 1] >= 2);
+	const std::vector<Num> c(12, 1), sn(12, 0);   // every place at (distance * mu, 0): ring 1 nearer than ring 2
+	std::vector<GuardUnit> units;
+	for (UnitId id = 1; id <= 12; ++id) units.push_back({id, 0, 0, id >= 10});
+	std::vector<GuardPlace> out;
+	ChoosePlaces(places, c, sn, 0, 0, units, 8, out);
+	KT1_CHECK_EQ(out.size(), size_t(12));
+	for (const GuardPlace& g: out) {
+		const bool designatedPlace = std::find(designated.begin(), designated.end(), g.place) != designated.end();
+		if (g.unit >= 10) KT1_CHECK(designatedPlace);
+		else KT1_CHECK(!designatedPlace);
+	}
 }

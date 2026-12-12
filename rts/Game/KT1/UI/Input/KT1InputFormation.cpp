@@ -59,6 +59,22 @@ I::FormationValues Values() {
 	const auto land = [](const Data::Node& r) { return F::LandBlockRow{Cell(r, 0), static_cast<int32_t>(Cell(r, 1))}; };
 	const auto naval = [](const Data::Node& r) { return F::NavalBlockRow{Cell(r, 0), Cell(r, 1), static_cast<int32_t>(Cell(r, THIRD)), static_cast<int32_t>(Cell(r, FOURTH))}; };
 	v.spacingExtra = Num(f->Find("spacing_extra"));
+	v.airChevronStep = Num(f->Find("air_chevron_step"), v.airChevronStep);                 // FRM-001 v10 section 2
+	v.airChevronColumnOffset = Num(f->Find("air_chevron_column"), v.airChevronColumnOffset);
+	v.airChevronRowFactor = Num(f->Find("air_chevron_row"), v.airChevronRowFactor);
+	v.airChevronLengthFactor = Num(f->Find("air_chevron_length"), v.airChevronLengthFactor);
+	if (const auto* th = f->Find("air_attack_thresholds"); th != nullptr && !th->items.empty()) {
+		v.airAttackThresholds.clear();
+		Rows(th, v.airAttackThresholds, [](const Data::Node& r) { return Num(&r); });
+	}
+	if (const auto* th = f->Find("air_growth_thresholds"); th != nullptr && !th->items.empty()) {
+		v.airGrowthThresholds.clear();
+		Rows(th, v.airGrowthThresholds, [](const Data::Node& r) { return Num(&r); });
+	}
+	v.guardShieldHalfShare = Num(f->Find("guard_shield_half"), v.guardShieldHalfShare);
+	v.guardShieldThirdShare = Num(f->Find("guard_shield_third"), v.guardShieldThirdShare);
+	v.guardShieldPoolOffset = Num(f->Find("guard_shield_pool"), v.guardShieldPoolOffset);
+	v.guardShieldStepEpsilon = Num(f->Find("guard_shield_epsilon"), v.guardShieldStepEpsilon);
 	const auto* gap = f->Find("rank_gap");
 	v.hasRankGap = gap != nullptr && gap->kind == Data::Node::Kind::Number;
 	v.rankGap = Num(gap);
@@ -88,7 +104,7 @@ I::FormationValues Values() {
 	const auto* blocks = Child(f, "blocks");
 	if (blocks == nullptr) return out;
 	v.hasBlocks = true;
-	v.separation = Num(blocks->Find("separation"), 2.25f);  // DESIGN: the layout's own
+	v.separation = Num(blocks->Find("separation"), v.separation);  // FRM-001 v10: 2.28 by default (section 2)
 	if (const auto* b = Child(blocks, "land")) {
 		v.hasLand = true;
 		Rows(b->Find("steps"), v.landSteps, step);
@@ -97,9 +113,9 @@ I::FormationValues Values() {
 	}
 	if (const auto* b = Child(blocks, "naval")) {
 		v.hasNaval = true;
-		v.navalStepFraction = Num(b->Find("step_fraction"));
-		v.navalStepAbsolute = Num(b->Find("step_absolute"));
-		v.navalLineBreak = Num(b->Find("line_break"));
+		v.navalStepFraction = Num(b->Find("step_fraction"), v.navalStepFraction);   // FRM-001 v10 section 2 defaults
+		v.navalStepAbsolute = Num(b->Find("step_absolute"), v.navalStepAbsolute);
+		v.navalLineBreak = Num(b->Find("line_break"), v.navalLineBreak);
 		Rows(b->Find("A"), v.navalA, naval);
 		Rows(b->Find("B"), v.navalB, naval);
 	}
@@ -246,6 +262,10 @@ private:
 			footprint = F::AirFootprint(bomber, gunship, tech, excluded, fallback);
 		}
 		m.footprint = footprint;
+		m.shield = d.Param("frm_shield") == "1";       // FRM-001 v10
+		m.antiAir = d.Param("frm_antiair") == "1";
+		m.intel = d.Param("frm_intel") == "1";
+		m.footprint = d.Number("frm_footprint").value_or(static_cast<float>(Input::XSize(d.id)));
 		m.speed = d.speed;
 		m.fly = d.canFly;
 		m.stratBomber = d.Param("frm_strat_bomber") == "1";
