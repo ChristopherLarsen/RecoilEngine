@@ -12,7 +12,7 @@
 
 namespace KT1::Core::Projectiles {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what SaveProjectiles writes changes
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what SaveProjectiles writes changes (3: launchDist/terminal, 07-018)
 
 void SaveProjectiles(const ProjectileState& state, Registry::Writer& w);
 bool LoadProjectiles(ProjectileState& state, Registry::Reader& r);

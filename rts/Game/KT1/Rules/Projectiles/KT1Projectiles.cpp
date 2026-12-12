@@ -7,7 +7,8 @@
 // Switch:     mod option kt1_projectiles = 0 / 1; on by the archive marker; family combat. No check mode: it feeds back into what it reads
 // Config:     gamedata/kt1/projectiles.lua
 // Unit data:  customParams eco_code (walls); per weapon scan_interval, steer, arc, underwater, beam_interval, lead_target,
-//             zigzag, zigzag_interval, turn_rate, spread, speed, steer_from, aims_at, ground_point_spread, ground_point_margin
+//             zigzag, zigzag_interval, zigzag_terminal_fraction, zigzag_terminal_multiplier, turn_rate, spread, speed,
+//             steer_from, aims_at, ground_point_spread, ground_point_margin
 // Phases:     none: the gadget's call-ins drive it
 // State:      Core/Projectiles/ProjectileState.h
 // Saved game: Persist::Saved, Core/Projectiles/ProjectileSave.h
@@ -182,6 +183,8 @@ private:
 			s.ground = ParamIs(cp, "aims_at", "ground_point");
 			s.zig = ParamNumber(cp, "zigzag", 0) * mu;
 			s.zigEvery = std::max(1, static_cast<int32_t>(std::floor(ParamNumber(cp, "zigzag_interval", 1) * rate + ROUND)));
+			s.termFrac = ParamNumber(cp, "zigzag_terminal_fraction", 0.26f);   // 07-018
+			s.termMult = ParamNumber(cp, "zigzag_terminal_multiplier", 0.27f);
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
 			s.spread = ParamNumber(cp, "spread", 0) * mu;
 			s.speed = ParamNumber(cp, "speed", DEFAULT_SPEED) * mu / rate;

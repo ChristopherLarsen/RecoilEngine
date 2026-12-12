@@ -28,6 +28,8 @@ struct Spec {
 	bool low = false, straight = false, direct = false;
 	float zig = 0;                 // elmos
 	int32_t zigEvery = 1;          // steps
+	float termFrac = 0.26f;        // 07-018: share of the launch distance still to go where the terminal shrink starts
+	float termMult = 0.27f;        // 07-018: the terminal shrink's multiplier on zig
 	float turn = 0;                // radians a step
 	float spread = 0;              // elmos
 	float speed = 0;               // elmos a step
@@ -73,6 +75,8 @@ struct Flight {
 	std::optional<int32_t> nextZig;
 	std::optional<float> zig;      // a split torpedo's own weave
 	std::optional<int32_t> zigEvery;
+	float launchDist = 0;          // 07-018: elmos to the aim point at launch
+	bool terminal = false;         // 07-018: latched terminal shrink (once on, stays on)
 	// the tests read these
 	std::optional<float> peak, minClear, maxDepth;
 	std::optional<int32_t> backFrame;

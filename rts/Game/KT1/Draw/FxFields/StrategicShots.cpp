@@ -24,7 +24,6 @@ constexpr float PEAK_FRACTION = 0.4f;        // DESIGN: peak height / path lengt
 constexpr float PEAK_CAP = 80.0f * MAP_UNIT; // DESIGN
 constexpr float ARC_POWER = 0.7f;            // DESIGN
 constexpr float LAUNCH_HEIGHT = 2.0f * MAP_UNIT;    // DESIGN
-constexpr float WEAVE = 1.0f * MAP_UNIT, WEAVE_LENGTH = 240.0f;   // DESIGN
 constexpr float MID = 3500.0f, FAR = 6000.0f;       // DESIGN: the shot follower's bands
 constexpr float PI_F = 3.14159265358979323846f;     // DESIGN
 float Length(const Vec3& a, const Vec3& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
@@ -173,14 +172,7 @@ void StrategicRule::OnTacticalPos(const Core::Fx::TacticalPos& e, int step) {
 	if (fresh) {
 		m.ally = e.allyTeam;
 		m.trailOn = May(StrategicEffect::Trail);
-	} else if (m.known) {
-		const float dx = e.gx - m.gx, dz = e.gz - m.gz, n = std::hypot(dx, dz);
-		if (n > 1e-3f) {                                        // DESIGN: it moved
-			m.hx = dx / n;
-			m.hz = dz / n;
-		}
 	}
-	float hx = m.hx, hz = m.hz;
 	m.known = true;
 	m.gx = e.gx;
 	m.gz = e.gz;
@@ -191,7 +183,6 @@ void StrategicRule::OnTacticalPos(const Core::Fx::TacticalPos& e, int step) {
 	m.before = m.vis;
 	m.hasBefore = m.hasVis;
 	const float p = e.progress, D = e.pathLength;
-	const float weave = WEAVE * std::sin(2.0f * PI_F * p * D / WEAVE_LENGTH) * std::min(1.0f, p * 10.0f) * std::pow(1.0f - p, 1.5f);   // DESIGN
 	float height = 0.0f;
 	if (large.tactical.on) {
 		height = large.tactical.Height(p, D, LAUNCH_HEIGHT);
@@ -199,7 +190,7 @@ void StrategicRule::OnTacticalPos(const Core::Fx::TacticalPos& e, int step) {
 		const float s = std::max(0.0f, std::sin(PI_F * std::clamp(p, 0.0f, 1.0f)));
 		height = std::min(PEAK_FRACTION * D, PEAK_CAP) * std::pow(s, ARC_POWER) + LAUNCH_HEIGHT * (1.0f - p);
 	}
-	m.vis = {e.gx - hz * weave, view->GroundHeight(e.gx, e.gz) + height, e.gz + hx * weave};
+	m.vis = {e.gx, view->GroundHeight(e.gx, e.gz) + height, e.gz};   // 07-018: the weave is in the sim position now (Silo PositionAt)
 	m.hasVis = true;
 	if (seesMissile) {
 		TacticalPuffs(m);

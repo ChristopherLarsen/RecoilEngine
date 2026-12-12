@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/Silo/SiloState.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 namespace KT1::Core::Silo {
@@ -22,6 +23,34 @@ void State::Purge(int32_t frame) {
 	});
 }
 
+namespace {
+
+constexpr float TERM_ZIGMU = 1.08f, TERM_FRACTION = 0.26f, TERM_MULT = 0.27f;   // DESIGN (07-018): near the original's, never equal
+constexpr float WEAVE_HOLD_S = 0.95f, WEAVE_STEP_S = 0.31f, WEAVE_START_MU = 10.5f, WEAVE_END_MU = 0.52f, WEAVE_END_FREQ = 1.04f;   // DESIGN (07-018)
+constexpr float WEAVE_FREQ_PER_AMP = 0.104f;   // DESIGN (07-018): redraws a second per mu of amplitude; the end phase runs at WEAVE_END_FREQ
+
+// 07-018 review 3: the weave oscillator's cycles, integrated over the piecewise frequency, so the phase is continuous
+// when the amplitude steps (split decay, terminal shrink). termAgeS is a parent's terminal-phase start in seconds.
+float WeaveCycles(float ageS, bool splitChild, float zigMu, float termAgeS) {
+	if (!(ageS > 0)) return 0;
+	if (splitChild) {
+		float cycles = WEAVE_FREQ_PER_AMP * WEAVE_START_MU * std::min(ageS, WEAVE_HOLD_S);
+		float rest = ageS - WEAVE_HOLD_S;
+		for (int32_t i = 0; i < 9 && rest > 0; ++i) {
+			const float seg = std::min(rest, WEAVE_STEP_S);
+			cycles += WEAVE_FREQ_PER_AMP * (9.5f - static_cast<float>(i)) * seg;
+			rest -= seg;
+		}
+		if (rest > 0) cycles += WEAVE_END_FREQ * rest;
+		return cycles;
+	}
+	if (zigMu > TERM_ZIGMU && ageS > termAgeS)
+		return WEAVE_FREQ_PER_AMP * zigMu * termAgeS + WEAVE_FREQ_PER_AMP * (zigMu * TERM_MULT) * (ageS - termAgeS);
+	return WEAVE_FREQ_PER_AMP * zigMu * ageS;
+}
+
+} // namespace
+
 float Dist(float ax, float az, float bx, float bz) {
 	const float dx = ax - bx, dz = az - bz;
 	return std::sqrt(dx * dx + dz * dz);
@@ -29,11 +58,41 @@ float Dist(float ax, float az, float bx, float bz) {
 
 int32_t Frames(float seconds, float fps) { return static_cast<int32_t>(std::floor(seconds * fps + 0.5f)); }   // DESIGN: rounds as the Lua
 
-void PositionAt(const Missile& m, int32_t f, float& x, float& z) {
-	float t = static_cast<float>(f - m.launchFrame) / static_cast<float>(std::max(1, m.hitFrame - m.launchFrame));
+// 07-018, after Damage SplitWeave's hold/steps/end: a split child starts at 10.5 mu, holds, steps down, ends at 0.52 mu
+float WeaveAmp(float ageS, float distFrac, bool splitChild, float zigMu) {
+	if (splitChild) {
+		if (ageS < WEAVE_HOLD_S) return WEAVE_START_MU;
+		const int32_t i = static_cast<int32_t>(std::floor((ageS - WEAVE_HOLD_S) / WEAVE_STEP_S));   // the first step applies at the hold's end
+		return i >= 0 && i < 9 ? 9.5f - static_cast<float>(i) : WEAVE_END_MU;   // 9.5, 8.5, ..., 1.5 mu, then the end value
+	}
+	if (zigMu > TERM_ZIGMU && distFrac <= TERM_FRACTION) return zigMu * TERM_MULT;   // at/below the threshold: jitter only, categorical
+	return zigMu;
+}
+
+void PositionAt(const Missile& m, int32_t f, float zigMu, float fps, float mu, SinFn sine, float& x, float& z) {
+	const float span = static_cast<float>(std::max(1, m.hitFrame - m.launchFrame));
+	float t = static_cast<float>(f - m.launchFrame) / span;
 	t = std::max(0.0f, std::min(1.0f, t));
 	x = m.sx + (m.x - m.sx) * t;
 	z = m.sz + (m.z - m.sz) * t;
+	// 07-018: the weave, laterally in sim (was draw-only). The phase is derived from launchFrame/def/start, so no new
+	// saved state; it vanishes at launch and at the hit, so Velocity (the straight mean) stays endpoints-consistent.
+	// The sine is handed in (review 4): synced positions must not call libm directly.
+	if (t <= 0.0f || t >= 1.0f || !(fps > 0) || !(mu > 0)) return;
+	const float ageS = static_cast<float>(f - m.launchFrame) / fps;
+	const float ampMu = WeaveAmp(ageS, 1.0f - t, m.splitChild, zigMu);
+	const float dx = m.x - m.sx, dz = m.z - m.sz, len = std::sqrt(dx * dx + dz * dz);
+	if (!(ampMu > 0) || len <= EPS || sine == nullptr) return;
+	constexpr float TWO_PI = 6.2831853f, PI = 3.14159265f;
+	const float termAgeS = (1.0f - TERM_FRACTION) * span / fps;   // a parent's terminal phase starts here in seconds
+	uint32_t h = std::bit_cast<uint32_t>(m.sx) * 2654435761u;      // DESIGN: the phase seed, deterministic
+	h ^= std::bit_cast<uint32_t>(m.sz) * 40503u;
+	h ^= static_cast<uint32_t>(m.launchFrame) * 97531u;
+	h ^= static_cast<uint32_t>(m.def) * 2654435761u;
+	const float phase = static_cast<float>(h % 6283u) / 1000.0f;
+	const float lat = ampMu * mu * sine(TWO_PI * WeaveCycles(ageS, m.splitChild, zigMu, termAgeS) + phase) * sine(PI * t);
+	x += -dz / len * lat;
+	z += dx / len * lat;
 }
 
 void Velocity(const Missile& m, float& vx, float& vz) {
@@ -118,17 +177,20 @@ bool Hittable(const Missile& m, int32_t f, int32_t after) {
 	return m.kind == static_cast<int32_t>(Kind::Strategic) && m.icpt == 0 && m.Alive() && !m.redirected && f >= m.launchFrame + after;
 }
 
-void Lead(const Missile& m, const Icpt& i, int32_t f, float accel, float vmax, float mu, float fps, float& x, float& z) {
+void Lead(const Missile& m, const Icpt& i, int32_t f, float accel, float vmax, float mu, float fps, float zigMu, SinFn sine, float& x, float& z) {
 	constexpr int REFINE = 3;   // DESIGN: the meeting time, refined on the predicted point
-	float mx, mz, vx, vz, t = 0;
-	PositionAt(m, f, mx, mz);
-	Velocity(m, vx, vz);
+	// review 2: predict the woven place at the meeting frame itself; carrying today's weave forward by the straight
+	// mean velocity would err by weave(now) - weave(future). The meeting frame is clamped to the flight.
+	const int32_t lo = std::min(m.launchFrame, m.hitFrame), hi = std::max(m.launchFrame, m.hitFrame);
+	const auto atFrame = [&](float t) { return std::clamp(f + static_cast<int32_t>(std::floor(t + 0.5f)), lo, hi); };
+	float t = 0, px = 0, pz = 0;
 	for (int n = 0; n < REFINE; ++n) {
-		const float px = mx + vx * t, pz = mz + vz * t;
+		PositionAt(m, atFrame(t), zigMu, fps, mu, sine, px, pz);
 		t = std::min(ReachFrames(Dist(i.x, i.z, px, pz), i.speed, accel, vmax, mu, fps), std::max(0.0f, static_cast<float>(m.hitFrame - f)));
 	}
-	x = mx + vx * t;
-	z = mz + vz * t;
+	PositionAt(m, atFrame(t), zigMu, fps, mu, sine, px, pz);
+	x = px;
+	z = pz;
 }
 
 } // namespace KT1::Core::Silo
