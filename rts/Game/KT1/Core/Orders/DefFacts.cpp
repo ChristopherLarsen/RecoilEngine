@@ -3,7 +3,9 @@
 
 #include "DefFacts.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 
 #include "OrdersConfig.h"
 
@@ -47,6 +49,23 @@ bool AcceptWordOf(CommandKind kind, AcceptWord& word) {
 		case CommandKind::Fight: word = AcceptWord::AttackMove; return true;
 		default: return false;
 	}
+}
+
+float GuardScanRadiusMu(const GuardScanFacts& f) {
+	constexpr float BUILDER_MU = 26.0f;       // PARITY:fa-lua blueprints-units.lua (mobile builders)
+	constexpr float ANTI_AIR_SHARE = 0.80f;   // PARITY:fa-lua blueprints-units.lua (land anti-air)
+	constexpr float ARMED_SHARE = 1.10f;      // PARITY:fa-lua blueprints-units.lua (other armed units)
+	constexpr float CAP_MU[4] = {40.0f, 80.0f, 120.0f, 160.0f};   // PARITY:fa-lua blueprints-units.lua (tier caps)
+	if (f.handed) return f.handedMu;
+	if (f.structure) return 0;
+	if (f.mobileBuilder) return BUILDER_MU;
+	float r = 0;
+	if (f.armed) r = f.primaryRangeMu * ((f.land && f.antiAir) ? ANTI_AIR_SHARE : ARMED_SHARE);
+	// the cap steps: naval units sit one step above land units of their tier; experimentals take the top step
+	int32_t step = f.experimental ? 3 : std::clamp<int32_t>(f.tier, 1, 3) - 1 + (f.naval ? 1 : 0);
+	step = std::min<int32_t>(step, 3);
+	if (f.tier >= 1 && r > CAP_MU[step]) r = CAP_MU[step];
+	return std::floor(r);
 }
 
 FireState DefaultFireState(const DefFacts& def, const FireConfig& config) {

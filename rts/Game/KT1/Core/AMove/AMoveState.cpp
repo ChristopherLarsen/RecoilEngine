@@ -92,7 +92,7 @@ float GuardRadius(const Orders::DefFacts& def, const Params& p) {
 	// with no halt radius set, the factor-of-primary strip is the pointer's scan radius, as the original derived it
 	// 11-003: a value set on the unit is used as it is, uncapped; an engineer keeps its own (the derived one stands in
 	// only when none is set)
-	if (def.guardScan > 0) return def.guardScan;
+	if (def.amoveStrip > 0) return def.amoveStrip;
 	float g = 0;
 	if (def.Has(Orders::DefFlag::PointerOnly))
 		g = def.escortHalt > 0 ? def.escortHalt : p.guardFactor * def.primaryRange;

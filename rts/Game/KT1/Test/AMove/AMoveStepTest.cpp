@@ -305,6 +305,6 @@ KT1_RATE_CASE("AM-GUARDSCAN", "11-003: a set strip is used uncapped; land anti-a
 	ship.Set(Ord::DefFlag::Naval, true);
 	KT1_CHECK_EQ(GuardRadius(ship, run.params), run.params.tierCap[1]);
 	Ord::DefFacts set = ship;
-	set.guardScan = 2000;
+	set.amoveStrip = 2000;
 	KT1_CHECK_EQ(GuardRadius(set, run.params), 2000.0f);
 }

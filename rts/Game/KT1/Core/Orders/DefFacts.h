@@ -58,9 +58,10 @@ bool AcceptWordOf(CommandKind kind, AcceptWord& word);   // false: no accepted-o
 struct DefFacts {
 	float reach = 0;              // the longest non-interceptor weapon range, elmos; 0: unarmed
 	float escortHalt = 0;         // PointerOnly: an armed enemy this close (elmos) halts an attack-move; 0: none
-	float guardScan = 0;          // 11-003: customParams ord_guard_scan (map units) as elmos: the attack-move strip as set; 0: derived
+	float amoveStrip = 0;         // 11-003: customParams ord_guard_scan (map units) as elmos: the attack-move strip as set; 0: derived
 	float primaryRange = 0;       // weapon 1's range, elmos; 0: no weapon (the attack-move strip is a factor of it)
 	float vision = 0;             // elmos: customParams int_vision (map units) or sightDistance
+	float guardScan = 0;          // elmos: how far a guard of this def looks for enemies (11-078, GuardScanRadiusMu)
 	float buildReach = 0;         // buildDistance, elmos
 	float speed = 0;              // UnitDef speed, elmos per second
 	float halfX = 0;              // half footprint, elmos
@@ -81,6 +82,25 @@ struct DefFacts {
 	bool Air() const { return Has(DefFlag::CanFly); }
 	bool GroundMover() const { return Has(DefFlag::CanMove) && !Has(DefFlag::CanFly); }
 };
+
+// 11-078: a def's guard scan radius, map units. A handed value (customParams guard_scan_radius) is used as it is;
+// otherwise structures look nowhere, mobile builders a fixed short way, armed units a share of their first weapon's
+// range (less for a land unit whose first weapon only shoots air), capped by tier and floored to whole map units.
+// PARITY:fa-lua lua/system/blueprints-units.lua (the guard scan default).
+struct GuardScanFacts {
+	bool handed = false;          // the def names its own radius
+	float handedMu = 0;
+	bool structure = false;
+	bool mobileBuilder = false;
+	bool armed = false;           // a first weapon that deals damage
+	bool antiAir = false;         // that weapon cannot shoot the ground
+	bool land = false;            // a ground mover that is not naval
+	bool naval = false;
+	bool experimental = false;
+	int32_t tier = 1;
+	float primaryRangeMu = 0;
+};
+float GuardScanRadiusMu(const GuardScanFacts& f);
 
 // ORD-010 v6 R1: a new unit's fire state (cannot move; then experimental tier; then command unit; then any other)
 FireState DefaultFireState(const DefFacts& def, const FireConfig& config);

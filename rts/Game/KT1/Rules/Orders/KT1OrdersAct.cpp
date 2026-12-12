@@ -182,6 +182,11 @@ bool EngineActPort::Seen(int32_t ally, CO::UnitId enemy) {
 	return u != nullptr && ally >= 0 && (u->losStatus[ally] & LOS_INLOS) != 0;
 }
 
+bool EngineActPort::Blip(int32_t ally, CO::UnitId enemy) {
+	const CUnit* u = U(enemy);
+	return u != nullptr && ally >= 0 && (u->losStatus[ally] & (LOS_INLOS | LOS_INRADAR)) != 0;
+}
+
 CO::UnitId EngineActPort::Building(CO::UnitId builder) {
 	const CUnit* u = U(builder);
 	if (u == nullptr) return CO::NO_UNIT;

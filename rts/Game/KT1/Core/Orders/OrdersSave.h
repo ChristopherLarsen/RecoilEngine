@@ -27,7 +27,7 @@
 
 namespace KT1::Core::Orders {
 
-constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: bump when what OrdersSave writes changes (4: DefFacts.escortHalt; 5: DefFacts.guardScan)
+constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: bump when what OrdersSave writes changes (4: DefFacts.escortHalt; 5: DefFacts.amoveStrip)
 
 // Spring.KT1.Orders.Native's values as Orders' shared config took them (Rules/Orders OrdersInternal.h HandedValues)
 struct HandedSave {
