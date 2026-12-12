@@ -40,6 +40,7 @@ enum class DefFlag : uint32_t {
 	HasSpecAccepts,    // customParams spc_accepts is set
 	StayInWater,       // customParams supcom_stay_in_water "1"
 	PointerOnly,       // every non-interceptor weapon deals 0 damage (a harmless pointer: its range is not reach)
+	LandAntiAir,       // customParams frm_antiair "1" on a unit that is not an aircraft (11-003: its strip is the lower factor)
 };
 constexpr uint32_t BitOf(DefFlag flag) { return uint32_t(1) << static_cast<unsigned>(flag); }
 
@@ -57,6 +58,7 @@ bool AcceptWordOf(CommandKind kind, AcceptWord& word);   // false: no accepted-o
 struct DefFacts {
 	float reach = 0;              // the longest non-interceptor weapon range, elmos; 0: unarmed
 	float escortHalt = 0;         // PointerOnly: an armed enemy this close (elmos) halts an attack-move; 0: none
+	float guardScan = 0;          // 11-003: customParams ord_guard_scan (map units) as elmos: the attack-move strip as set; 0: derived
 	float primaryRange = 0;       // weapon 1's range, elmos; 0: no weapon (the attack-move strip is a factor of it)
 	float vision = 0;             // elmos: customParams int_vision (map units) or sightDistance
 	float buildReach = 0;         // buildDistance, elmos

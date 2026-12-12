@@ -354,6 +354,7 @@ struct AMoveConfig {
 	float pick_every_s = 0.6f;           // the least time between picks (the weapon's scan interval when longer)
 	int group_speed_cap = 0;             // 1: units sent to one point share the slowest one's speed (the original has no cap)
 	int back_to_route = 0;               // 1: after a fight, back to where the unit left the route first; 0: on to the leg end
+	float land_aa_factor = 0.8f;         // PARITY:11-003 (blueprints-units.lua): a land anti-air unit's strip = this x primary range
 	float tier_cap_elmo[4] = {320.0f, 632.0f, 952.0f, 1264.0f};   // strip half width at most, by tier 1-4 (about 40/79/119/158 map units); 0: none
 
 	template<class S> void Describe(S& s) {
@@ -375,6 +376,7 @@ struct AMoveConfig {
 		s.Field("pick_every_s", pick_every_s);
 		s.Field("group_speed_cap", group_speed_cap);
 		s.Field("back_to_route", back_to_route);
+		s.Field("land_aa_factor", land_aa_factor);
 		s.Field("tier1_cap_elmo", tier_cap_elmo[0]);
 		s.Field("tier2_cap_elmo", tier_cap_elmo[1]);
 		s.Field("tier3_cap_elmo", tier_cap_elmo[2]);

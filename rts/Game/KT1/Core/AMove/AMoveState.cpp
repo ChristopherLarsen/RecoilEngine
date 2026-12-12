@@ -83,21 +83,27 @@ Params MakeParams(const Orders::OrdersConfig& config, const Orders::AMoveConfig&
 	p.groupCap = amove.group_speed_cap != 0;
 	p.backToRoute = amove.back_to_route != 0;
 	for (int i = 0; i < 4; ++i) p.tierCap[i] = amove.tier_cap_elmo[i];
+	p.landAaFactor = amove.land_aa_factor;
 	return p;
 }
 
 float GuardRadius(const Orders::DefFacts& def, const Params& p) {
 	// a pointer-only escort is unarmed, but its halt radius is its strip: without it the tick only drives (11-129);
 	// with no halt radius set, the factor-of-primary strip is the pointer's scan radius, as the original derived it
+	// 11-003: a value set on the unit is used as it is, uncapped; an engineer keeps its own (the derived one stands in
+	// only when none is set)
+	if (def.guardScan > 0) return def.guardScan;
 	float g = 0;
 	if (def.Has(Orders::DefFlag::PointerOnly))
 		g = def.escortHalt > 0 ? def.escortHalt : p.guardFactor * def.primaryRange;
 	else if (!def.Armed() || def.primaryRange <= 0)
 		return 0;
 	else
-		g = p.guardFactor * def.primaryRange;
+		g = (def.Has(Orders::DefFlag::LandAntiAir) ? p.landAaFactor : p.guardFactor) * def.primaryRange;
 	if (g <= 0) return 0;
-	const float cap = p.tierCap[std::clamp(def.tier, 1, 4) - 1];   // MOV-PAR M-8: the tier's cap
+	// MOV-PAR M-8: the tier's cap; 11-003: a ship takes the next tier's cap
+	const int row = std::clamp(def.tier + (def.Has(Orders::DefFlag::Naval) ? 1 : 0), 1, 4) - 1;
+	const float cap = p.tierCap[row];
 	return cap > 0 ? std::min(g, cap) : g;
 }
 

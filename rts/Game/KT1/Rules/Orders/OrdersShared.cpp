@@ -197,6 +197,10 @@ DefFacts FactsOf(const UnitDef& ud, const OrdersConfig& config) {
 	float seen = 0, tier = 0;
 	d.vision = NumberOf(ud.customParams, "int_vision", seen) ? seen * config.elmos_per_mu : ud.losRadius;
 	if (NumberOf(ud.customParams, "tier", tier)) d.tier = static_cast<int32_t>(tier);
+	float guardScan = 0;   // 11-003: an attack-move strip set on the unit, map units
+	if (NumberOf(ud.customParams, "ord_guard_scan", guardScan) && guardScan > 0) d.guardScan = guardScan * config.elmos_per_mu;
+	const std::string* aa = Param(ud.customParams, "frm_antiair");
+	d.Set(DefFlag::LandAntiAir, aa != nullptr && *aa == "1" && !d.Has(DefFlag::CanFly));
 	d.buildReach = ud.buildDistance;
 	d.speed = ud.speed;
 	d.halfX = ud.xsize * HALF_FOOTPRINT;
