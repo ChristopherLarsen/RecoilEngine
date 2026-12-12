@@ -604,6 +604,7 @@ public:
 	// share; the surface point and its outward normal are returned for the bounce. Inside is not a crossing:
 	// that strike is NativeCrashHit's
 	float NativeCrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float (&surface)[3], float (&normal)[3]) {
+		if (!(damage > 0)) return 0;   // nothing left to transfer: no hit on the shield (Absorb would still reset its regen)
 		constexpr float SHARE = 0.18f;   // DESIGN (2026-12-11), as NativeCrashHit
 		float dir[3];
 		for (int i = 0; i < 3; ++i) dir[i] = pos[i] - prev[i];
@@ -642,7 +643,7 @@ public:
 			normal[i] = (bestSurface[i] - bestCentre[i]) / bestRadius;
 		}
 		const float take = std::min(damage, d.max * SHARE);
-		SH::Hit(state, s.unit, take, "", false, unit, gs->frameNum, world, surface);
+		if (take > 0) SH::Hit(state, s.unit, take, "", false, unit, gs->frameNum, world, surface);
 		return take;
 	}
 	// PORT08-2026-12-11: a raised or switched-off shield is emptied and starts its recharge
