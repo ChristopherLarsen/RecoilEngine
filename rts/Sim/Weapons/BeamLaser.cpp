@@ -6,6 +6,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Projectiles/BeamHit.h" // KT1 hook: beam versus projectile (07-077)
 #include "Game/TraceRay.h"
+#include "Lua/SupComTargeting.h" // KT1 port 07-004: retarget_on_miss beam landing (ShotLanded)
 #include "Map/Ground.h"
 #include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -22,9 +23,13 @@
 
 #include "System/Misc/TracyDefs.h"
 
+#include <cstdlib>
 #include <vector>
 
 #define SWEEPFIRE_ENABLED 1
+
+CR_BIND(KT1::Core::Projectiles::BeamCadence, )
+CR_REG_METADATA(KT1::Core::Projectiles::BeamCadence, (CR_MEMBER(intervalSteps), CR_MEMBER(counter), CR_MEMBER(enabled)))
 
 CR_BIND_DERIVED(CBeamLaser, CWeapon, )
 
@@ -33,6 +38,8 @@ CR_REG_METADATA(CBeamLaser,(
 	CR_MEMBER(oldDir),
 
 	CR_MEMBER(salvoDamageMult),
+	CR_MEMBER(cadence),
+	CR_MEMBER(beamOn),
 	CR_MEMBER(sweepFireState)
 ))
 
@@ -111,6 +118,14 @@ void CBeamLaser::Init()
 
 		// multiply damage with this on each shot so the total damage done is correct
 		salvoDamageMult = 1.0f / salvoSize;
+
+		// KT1 port 07-004 (CMB-013): customParams beam_interval (a delay in seconds) puts this beam on a
+		// collision cadence; each due shot then carries the skipped steps' share, so the salvo total is
+		// unchanged. No beam_interval means no cadence (intervalSteps stays < 0). Beamburst keeps cadence off.
+		if (const auto it = weaponDef->customParams.find("beam_interval"); it != weaponDef->customParams.end()) {
+			cadence.intervalSteps = KT1::Core::Projectiles::BeamIntervalSteps((float)std::atof(it->second.c_str()));
+			salvoDamageMult = (cadence.intervalSteps + 1) / (float)salvoSize; // periodSteps / salvoSize
+		}
 	}
 
 	CWeapon::Init();
@@ -204,6 +219,13 @@ void CBeamLaser::Update()
 	RECOIL_DETAILED_TRACY_ZONE;
 	UpdatePosAndMuzzlePos();
 	CWeapon::Update();
+
+	// KT1 port 07-004 (CMB-013): the salvo is over; the next salvo's first shot re-enables the cadence
+	if (salvoLeft == 0) {
+		beamOn = false;
+		cadence.Disable();
+	}
+
 	UpdateSweep();
 }
 
@@ -288,6 +310,23 @@ bool CBeamLaser::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 void CBeamLaser::FireInternal(float3 curDir)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+
+	// KT1 port 07-004 (CMB-013): beam collision cadence, non-sweep only (the 07-077 hook's exclusion).
+	// The first shot of a salvo enables the cadence, which primes it, so that shot checks at once;
+	// steps that are not due fire nothing (their damage rides on the due shots, see Init).
+	const bool cadenceOn = (cadence.intervalSteps >= 0 && !sweepFireState.IsSweepFiring());
+	bool due = true;
+
+	if (cadenceOn) {
+		if (!beamOn) {
+			cadence.Enable();
+			beamOn = true;
+		}
+		due = cadence.Tick();
+		if (!due)
+			return;
+	}
+
 	float actualRange = range;
 
 	/* FPS mode targeting essentially behaves as if with targetBorder=1,
@@ -545,5 +584,16 @@ void CBeamLaser::FireInternal(float3 curDir)
 		};
 
 		helper->Explosion(params);
+	}
+
+	// KT1 port 07-004 (CMB-013): a due, non-sweep shot of a retarget_on_miss weapon reports how it landed
+	// (the acquire-task listener: Hit/Miss only; Irrelevant has no cooldown lane of ours to clear)
+	if (due && !sweepFireState.IsSweepFiring() &&
+			weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end()) {
+		const bool hitTarget = (hitUnit == GetCurrentTarget().unit);
+		const auto landed = KT1::Core::Projectiles::BeamEventOf(hitTarget, stoppedByProjectile || hitShield != nullptr);
+
+		if (landed != KT1::Core::Projectiles::BeamEvent::Irrelevant)
+			SupComTargeting::ShotLanded(owner->id, weaponNum, hitUnit ? hitUnit->id : -1, gs->frameNum);
 	}
 }
