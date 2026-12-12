@@ -27,6 +27,8 @@ using UnitId = int32_t;
 
 // frm_layout.lua L.LINE, L.COMPACT
 enum class Kind : uint8_t { Line = 0, Compact = 1 };
+// FRM-001 v10: the formation type by layer; a flier is Air, every other unit (land, water, sub) counts as Surface
+enum class FormationType : uint8_t { Surface = 0, Air = 1, Mixed = 2 };
 // frm_layout.lua Cat(m)
 enum class Category : uint8_t { Front, Artillery, Missile, Support };
 // REQ FRM-002 v2 roles (customParams frm_role); Other: a role string that is none of these (Cat: support)
@@ -153,6 +155,7 @@ Layer LayerOf(const Member& m);                       // FRM-002 v2: fly ? Air :
 void SplitByLayer(std::span<const Member> members, std::vector<Member>& ground, std::vector<Member>& air);
 // FRM-002 v2: the unit with the strictly highest leader priority over 0 (a tie: the lowest unit id); -1: none
 UnitId LeaderOf(std::span<const Slot> slots);
+FormationType TypeOf(std::span<const Member> members);       // FRM-001 v10: by Member::fly; empty and no flier: Surface
 
 // L.Block's result
 struct Block {
@@ -171,6 +174,7 @@ void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Nu
 
 // L.Plan's result
 struct Plan {
+	FormationType type = FormationType::Surface;
 	Kind kind = Kind::Line;
 	Num fx = 0, fz = 1, rx = 1, rz = 0;
 	Num slot = 0;

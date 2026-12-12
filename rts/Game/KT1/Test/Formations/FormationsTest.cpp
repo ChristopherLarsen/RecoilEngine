@@ -192,6 +192,66 @@ KT1_CASE("FRM-CORE-BLOCK", "PTH-006 v7 R6, R7: the land block's width by area, t
 	KT1_CHECK(!BlockOf(m, Kind::Line, F, b));
 }
 
+KT1_CASE("FRM-CORE-TYPEOF", "FRM-001 v10: by layer; only a flier counts as air, every other unit as surface") {
+	KT1_CHECK(TypeOf(std::vector<Member>{}) == FormationType::Surface);
+	std::vector<Member> land = {Unit(1, Role::Front, 1), Unit(2, Role::Front, 1)};
+	KT1_CHECK(TypeOf(land) == FormationType::Surface);
+	std::vector<Member> water = land;
+	for (Member& m: water) m.water = true;
+	KT1_CHECK(TypeOf(water) == FormationType::Surface);
+	std::vector<Member> landWater = {land[0], water[1]};
+	KT1_CHECK(TypeOf(landWater) == FormationType::Surface);
+	std::vector<Member> fly = land;
+	for (Member& m: fly) m.fly = true;
+	KT1_CHECK(TypeOf(fly) == FormationType::Air);
+	std::vector<Member> flyLand = {land[0], fly[1]};
+	KT1_CHECK(TypeOf(flyLand) == FormationType::Mixed);
+	std::vector<Member> flyWater = {water[0], fly[1]};
+	KT1_CHECK(TypeOf(flyWater) == FormationType::Mixed);
+}
+
+KT1_CASE("FRM-CORE-TYPEOF-PLAN", "FRM-001 v10: MakePlan carries the type of the deduped members, one slot a member") {
+	const Member land = Unit(1, Role::Front, 1);
+	Member fly = Unit(2, Role::Front, 2);
+	fly.fly = true;
+	const std::vector<Member> mixed = {land, fly};
+	Plan p;
+	MakePlan(mixed, {100, 200, 0, 1, 0, 8}, Sf1(), Sf1Width, p);
+	KT1_CHECK(p.type == FormationType::Mixed);
+	KT1_CHECK_EQ(p.slots.size(), size_t(2));
+	const std::vector<Member> reversed = {fly, land};
+	Plan q;
+	MakePlan(reversed, {100, 200, 0, 1, 0, 8}, Sf1(), Sf1Width, q);
+	KT1_CHECK(q.type == FormationType::Mixed);
+	KT1_CHECK_EQ(q.slots.size(), size_t(2));
+}
+
+KT1_CASE("FRM-CORE-TYPEOF-BLOCK", "FRM-001 v10 with PTH-006 v7: no air block table; pure land and pure water keep theirs, fliers and mixed land+water have none") {
+	LayoutValues F = Sf1();
+	F.hasBlocks = true;
+	F.separation = static_cast<Num>(2.25);
+	F.hasLand = true;
+	F.landSteps = {{1, 4}, {5, 10}};
+	F.landA = {{4, 2}, {-1, 5}};
+	F.landB = {{-1, 3}};
+	F.hasNaval = true;
+	F.navalStepFraction = static_cast<Num>(1.75);
+	F.navalStepAbsolute = 4;
+	F.navalLineBreak = static_cast<Num>(0.5);
+	F.navalA = {{-1, -1, 4, 2}};
+	Block b;
+	std::vector<Member> land = {Unit(1, Role::Front, 1), Unit(2, Role::Front, 1)};
+	KT1_CHECK(BlockOf(land, Kind::Line, F, b));
+	std::vector<Member> water = land;
+	for (Member& m: water) { m.water = true; m.footprint = 2; }
+	KT1_CHECK(BlockOf(water, Kind::Line, F, b));
+	std::vector<Member> fly = land;
+	for (Member& m: fly) m.fly = true;
+	KT1_CHECK(!BlockOf(fly, Kind::Line, F, b));
+	const std::vector<Member> mixed = {land[0], water[1]};
+	KT1_CHECK(!BlockOf(mixed, Kind::Line, F, b));
+}
+
 KT1_CASE("FRM-CORE-SHAPE", "L.Shape and L.Slowest: the pick wins; direct fire or one kind is a line; mixed support a block") {
 	std::vector<Member> m = {Unit(1, Role::Support, 3), Unit(2, Role::Support, 3)};
 	KT1_CHECK(Shape(m, 1) == Kind::Compact && Shape(m, -1) == Kind::Line);

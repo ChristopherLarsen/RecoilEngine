@@ -379,6 +379,17 @@ Kind Shape(std::span<const Member> members, int32_t pick) {
 	return single ? Kind::Line : Kind::Compact;
 }
 
+FormationType TypeOf(std::span<const Member> members) {
+	bool fly = false, rest = false;
+	for (const Member& m: members) {
+		if (m.fly) fly = true;
+		else rest = true;
+	}
+	if (fly && rest) return FormationType::Mixed;
+	if (fly) return FormationType::Air;
+	return FormationType::Surface;
+}
+
 bool BlockOf(std::span<const Member> members, Kind kind, const LayoutValues& F, Block& out) {
 	if (!F.hasBlocks || members.empty()) return false;
 	bool land = true, naval = true, subs = true;
@@ -607,6 +618,7 @@ void MakePlan(std::span<const Member> members, const PlanOrder& o, const LayoutV
 		list.push_back(c);
 	}
 	std::sort(list.begin(), list.end(), ById);
+	out.type = TypeOf(list);
 	out.slots.clear();
 	out.slot = Slots(list, kind, F, rankWidth, out.slots);
 	Assign(out.slots, list, o.x, o.z, rx, rz);
