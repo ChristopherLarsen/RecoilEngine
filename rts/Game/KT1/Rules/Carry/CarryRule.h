@@ -81,6 +81,7 @@ public:
 	float CarrierRefuel(int32_t c) const;
 	float CarrierRepairRate(int32_t c) const;
 	void PadsFrame(int32_t f);
+	void LandedFrame();   // MOV-015 v5: landed collision shape and descent edges (CarryAir.cpp)
 	void Created(int32_t u, int32_t def);
 	void Damaged(int32_t u, float damage);
 	void Ordered(int32_t u, int32_t cmd);

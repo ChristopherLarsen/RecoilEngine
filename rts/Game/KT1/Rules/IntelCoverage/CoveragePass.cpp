@@ -73,6 +73,7 @@ bool Targeted(int32_t cmd) { return cmd == CMD_ATTACK || cmd == CMD_MANUALFIRE |
 void IntelCoverage::ReadValues(const LuaTable& t) {
 	const LuaTable v = t.SubTable("values");
 	for (size_t i = 0; i < IC::VALUES; ++i) configValues.v[i] = v.GetFloat(std::string(IC::ValueName(i)), 0);
+	configValues.v[static_cast<size_t>(IC::V::LandedVision)] = 0.52f;   // DESIGN near-parity (gamedata/kt1/intelcoverage.lua's landed_vision; MOV-015 v5): a landed aircraft keeps 0.52 of its vision and water vision, not the original's half
 	const LuaTable off = t.SubTable("jam_off");
 	for (int i = 1; i <= off.GetLength(); ++i) jamOff.insert(off.GetString(i, ""));
 	const LuaTable spoof = t.SubTable("spoof_of");

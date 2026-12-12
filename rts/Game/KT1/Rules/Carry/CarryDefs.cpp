@@ -163,6 +163,7 @@ CY::Def Carry::DefOf(const UnitDef& ud) const {
 	d.winged = Is(ud, "supcom_air_winged", "1");
 	d.idleLand = Num(ud, "air_idle_land_delay");
 	d.rise90 = Num(ud, "supcom_air_rise_90");
+	d.airSphere = Num(ud, "supcom_air_size_sphere");   // MOV-015 v5: the flying sphere's radius, elmos (already scaled at bake)
 	d.climbRate = Num(ud, "supcom_air_climb_rate");
 	d.combatTurn = Num(ud, "supcom_air_combat_turn_rate");
 	{   // the speed this unit takes off a transport that carries it, map units a second in the config and the customparam
@@ -202,7 +203,10 @@ void Carry::LuaPasses(std::vector<LuaPass>& out) const {
 }
 void Carry::RunPass(const std::string& name, int frame) {
 	ScopedTimer t(hashString("KT1::Carry"));
-	if (name == STAGING) PadsFrame(frame);
+	if (name == STAGING) {
+		LandedFrame();   // MOV-015 v5: the landed-state edges, each step
+		PadsFrame(frame);
+	}
 	else CargoFrame(frame);
 }
 

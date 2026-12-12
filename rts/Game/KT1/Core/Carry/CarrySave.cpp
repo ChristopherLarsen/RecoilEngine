@@ -35,6 +35,12 @@ template<class A> void F(A& a, bool& v) { a.N(v); }
 template<class A> void F(A& a, Launching& v) { a.N(v.next); a.N(v.hasZ); a.N(v.x); a.N(v.y); a.N(v.z); }
 template<class A> void F(A& a, Note& v) { a.N(v.n); a.N(v.frame); }
 template<class A> void F(A& a, Ask& v) { a.N(v.unit); a.N(v.rate); a.N(v.part); a.N(v.maxHealth); }
+template<class A> void F(A& a, AirPhase& v) {
+	int32_t x = static_cast<int32_t>(v);
+	a.N(x);
+	if (x < 0 || x > 3) { a.ok = false; return; }   // DESIGN: a phase outside the four is a cut or corrupt save
+	v = static_cast<AirPhase>(x);
+}
 template<class A, class T> void F(A& a, std::optional<T>& v) {
 	bool has = v.has_value();
 	a.N(has);
@@ -53,7 +59,7 @@ template<class A> void F(A& a, Def& d) {
 	F(a, d.hasSlots); F(a, d.slots); F(a, d.unloadInterval); F(a, d.storage); F(a, d.naval); F(a, d.loadRate); F(a, d.size);
 	F(a, d.spacing); F(a, d.loadTime); F(a, d.padSlots); F(a, d.refuel); F(a, d.repairAmount); F(a, d.repairEnergy); F(a, d.fuelCap);
 	F(a, d.canDock); F(a, d.canCall); F(a, d.canTransport); F(a, d.winged); F(a, d.padSize); F(a, d.rise90); F(a, d.climbRate);
-	F(a, d.combatTurn); F(a, d.idleLand); F(a, d.transportReduction);
+	F(a, d.combatTurn); F(a, d.idleLand); F(a, d.airSphere); F(a, d.transportReduction);
 }
 void F(Out& a, std::set<int32_t>& v) { Registry::PutIds(a.w, v); }
 void F(In& a, std::set<int32_t>& v) {
@@ -85,7 +91,7 @@ template<class A> void All(A& a, State& s) {
 	F(a, s.firstDue); F(a, s.lastRelease); F(a, s.unloading); F(a, s.alloc); F(a, s.launching); F(a, s.refused); F(a, s.notes);
 	F(a, s.occupants); F(a, s.waiting); F(a, s.padOf); F(a, s.slotOf); F(a, s.dockSince); F(a, s.repPend); F(a, s.dockSent);
 	F(a, s.repairDue); F(a, s.extraDue); F(a, s.idleFallback); F(a, s.callBusy); F(a, s.callDue); F(a, s.emptied);
-	F(a, s.restoring); F(a, s.speedBase); F(a, s.cargoFactor); F(a, s.asks); F(a, s.nextAsk);
+	F(a, s.restoring); F(a, s.speedBase); F(a, s.cargoFactor); F(a, s.asks); F(a, s.nextAsk); F(a, s.airPhase);
 }
 
 } // namespace

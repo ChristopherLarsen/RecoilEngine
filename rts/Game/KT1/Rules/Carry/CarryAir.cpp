@@ -13,6 +13,7 @@
 #include "Sim/Misc/CategoryHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Misc/QuadField.h"
+#include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/HoverAirMoveType.h"
@@ -23,6 +24,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/StringHash.h"
+#include "System/float4.h"
 
 namespace KT1 {
 
@@ -105,6 +107,16 @@ bool Landed(const CUnit& u) {
 	return a != nullptr && a->aircraftState == AAirMoveType::AIRCRAFT_LANDED;
 }
 
+// MOV-015 v5: an aircraft's landing-cycle phase from its move type (hovering and crashing count as flying)
+CY::AirPhase PhaseOf(const AAirMoveType& a) {
+	switch (a.aircraftState) {
+		case AAirMoveType::AIRCRAFT_LANDING: return CY::AirPhase::Landing;
+		case AAirMoveType::AIRCRAFT_LANDED: return CY::AirPhase::Landed;
+		case AAirMoveType::AIRCRAFT_TAKEOFF: return CY::AirPhase::TakeOff;
+		default: return CY::AirPhase::Flying;
+	}
+}
+
 
 template<class Map> std::vector<int32_t> KeysOf(const Map& m) {
 	std::vector<int32_t> keys;
@@ -130,6 +142,40 @@ float Carry::CarrierRepairRate(int32_t c) const {
 	const CUnit* u = Unit(c);
 	const float r = u != nullptr ? state.Of(u->unitDef->id).repairAmount : 0.0f;
 	return r > 0 ? r : CARRIER_REPAIR_AMOUNT;
+}
+
+// MOV-015 v5 (AirUnit.lua OnMotionVertEventChange): poll each aircraft's move type and act on the landing-cycle edges the
+// Core hands back. Touchdown reverts the collision volume to the def's ground shape (KT1Commander.cpp's quad-field dance);
+// leaving the ground restores the def's flying sphere where it has one. Entering the descent only records the stop-loop
+// intent: KT1 has no per-unit loop door and no air def defines one, so no sound is added here.
+void Carry::LandedFrame() {
+	for (const CUnit* active : unitHandler.GetActiveUnits()) {
+		if (!active->unitDef->canfly || active->UsingScriptMoveType()) continue;
+		const auto* a = dynamic_cast<const AAirMoveType*>(active->moveType);
+		if (a == nullptr) continue;
+		CUnit* u = Unit(active->id);
+		if (u == nullptr) continue;
+		const CY::AirEdge edge = state.AirStep(u->id, u->unitDef->id, PhaseOf(*a));
+		switch (edge.action) {
+			case CY::AirAction::StopLoop: break;   // Core only, see above
+			case CY::AirAction::Land: {
+				quadField.RemoveUnit(u);
+				u->collisionVolume = u->unitDef->collisionVolume;   // KT1 lint: allow direct-write the landed shape is the def's ground volume
+				u->collisionVolume.InitDefault(float4(u->model != nullptr ? u->model->radius : u->radius, u->model != nullptr ? u->model->height : u->height,
+					static_cast<float>(u->xsize * SQUARE_SIZE), static_cast<float>(u->zsize * SQUARE_SIZE)));   // KT1 lint: allow direct-write as Unit.cpp specialises the def's defaults at creation
+				quadField.MovedUnit(u);
+				break;
+			}
+			case CY::AirAction::TakeOff:
+				if (edge.sphere) {
+					quadField.RemoveUnit(u);
+					u->collisionVolume.InitSphere(*edge.sphere);   // KT1 lint: allow direct-write the flying shape is the def's sphere
+					quadField.MovedUnit(u);
+				}
+				break;
+			case CY::AirAction::None: break;
+		}
+	}
 }
 
 // MOV-015 R3: the fork's idle landing delay, else the engine's idle mode (idleFallback)
