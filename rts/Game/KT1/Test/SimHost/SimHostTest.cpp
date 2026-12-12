@@ -409,6 +409,25 @@ KT1_CASE("SIMHOST-SYNC-RNG", "the step's RNG hash sees the state and the stream 
 	KT1_CHECK(h(1u, 2u) != h(2u, 1u));
 }
 
+KT1_CASE("SIMHOST-SYNC-ECONOMY", "the step's economy hash sees every field of every pack, and the team (recheck 01-005)") {
+	struct Pack {
+		float res[2];
+		const float* begin() const { return res; }
+		const float* end() const { return res + 2; }
+	};
+	const auto h = [](int team, Pack stored, Pack income) {
+		StateHash s;
+		HashEconomy<Pack>(s, team, {&stored, &income});
+		return s.Get();
+	};
+	const Pack full{{500.0f, 2000.0f}};
+	KT1_CHECK(h(0, full, Pack{{3.0f, 20.0f}}) == h(0, full, Pack{{3.0f, 20.0f}}));
+	KT1_CHECK(h(0, full, Pack{{3.0f, 20.0f}}) != h(0, full, Pack{{3.5f, 20.0f}}));   // income only, storage capped
+	KT1_CHECK(h(0, full, Pack{{3.0f, 20.0f}}) != h(0, full, Pack{{3.0f, 21.0f}}));
+	KT1_CHECK(h(0, full, Pack{{3.0f, 20.0f}}) != h(1, full, Pack{{3.0f, 20.0f}}));
+	KT1_CHECK(h(0, full, Pack{{3.0f, 20.0f}}) != h(0, Pack{{3.0f, 20.0f}}, full));   // pack order counts
+}
+
 KT1_CASE("SIMHOST-DISPLAY", "display events: after publish, in emit order, once") {
 	DisplayQueue q;
 	const auto emit = [&](int id) { DisplayEvent d; d.kind = DisplayKind::Sound; d.id = id; q.Emit(d); };

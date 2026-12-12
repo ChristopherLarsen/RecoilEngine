@@ -104,6 +104,9 @@ namespace {
 				const CTeam* t = teamHandler.Team(a);
 				for (const float v: t->res) th.Add(v);
 				for (const float v: t->resStorage) th.Add(v);
+				// recheck 01-005: the flows too, so an income/pull-only divergence at full storage shows
+				for (const SResourcePack* p: {&t->resPull, &t->resIncome, &t->resExpense, &t->resShare, &t->resSent, &t->resReceived})
+					for (const float v: *p) th.Add(v);
 			}
 			r.teams = th.Get();
 		}
