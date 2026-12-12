@@ -673,6 +673,8 @@ KT1_CASE("FRM-TYPE-GUARD", "FRM-001 v10 guard rings: the second ring always take
 		if (g.unit >= 10) KT1_CHECK(designatedPlace);
 		else KT1_CHECK(!designatedPlace);
 	}
+}
+
 namespace {
 
 // 03-046 land block fixture: separation 2.28, land steps {{1, 4}, {5, 10}}, one line width of 5
