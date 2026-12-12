@@ -71,6 +71,20 @@ I::FormationValues Values() {
 		Rows(row->Find("slot_x"), v.rowSlotX, [](const Data::Node& r) { return Num(&r); });
 		Rows(row->Find("steps"), v.rowSteps, step);
 	}
+	if (const auto* air = Child(f, "air")) {
+		v.air.hasAir = true;
+		v.air.halfStep = Num(air->Find("half_step"), v.air.halfStep);
+		v.air.rowStep = Num(air->Find("row_step"), v.air.rowStep);
+		v.air.depthStep = Num(air->Find("depth_step"), v.air.depthStep);
+		v.air.blockStep = Num(air->Find("block_step"), v.air.blockStep);
+		v.air.stratFactor = Num(air->Find("strat_factor"), v.air.stratFactor);
+		v.air.gridFraction = Num(air->Find("grid_fraction"), v.air.gridFraction);
+		v.air.gridAbsolute = Num(air->Find("grid_absolute"), v.air.gridAbsolute);
+		v.air.chevronSize = static_cast<int32_t>(Num(air->Find("chevron_size"), static_cast<float>(v.air.chevronSize)));
+		v.air.stratWideOver = static_cast<int32_t>(Num(air->Find("strat_wide_over"), static_cast<float>(v.air.stratWideOver)));
+		Rows(air->Find("attack_widths"), v.air.attackWidths, [](const Data::Node& r) { return static_cast<int32_t>(Num(&r)); });
+		Rows(air->Find("growth_widths"), v.air.growthWidths, [](const Data::Node& r) { return static_cast<int32_t>(Num(&r)); });
+	}
 	const auto* blocks = Child(f, "blocks");
 	if (blocks == nullptr) return out;
 	v.hasBlocks = true;
@@ -232,6 +246,9 @@ private:
 		m.footprint = footprint;
 		m.speed = d.speed;
 		m.fly = d.canFly;
+		m.stratBomber = d.Param("frm_strat_bomber") == "1";
+		const auto airPriority = d.Number("frm_air_priority");
+		m.airPriority = airPriority ? std::max(0, std::min(8, static_cast<int32_t>(*airPriority))) : 8;
 		m.water = d.minWaterDepth >= 1.0f;
 		m.sub = d.params.contains("supcom_submarine") && d.Param("supcom_submarine") != "0";
 		u.mobile = d.speed > 0.0f;

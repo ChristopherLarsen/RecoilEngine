@@ -181,6 +181,11 @@ std::vector<F::LandBlockRow> Land(const LuaTable& t) {
 	for (int i = 1; i <= t.GetLength(); ++i) out.push_back({t.SubTable(i).GetFloat(1, 0), t.SubTable(i).GetInt(2, 0)});   // DESIGN: columns
 	return out;
 }
+std::vector<int32_t> Widths(const LuaTable& t) {
+	std::vector<int32_t> out;
+	for (int i = 1; i <= t.GetLength(); ++i) out.push_back(t.GetInt(i, 0));
+	return out;
+}
 std::vector<F::NavalBlockRow> Naval(const LuaTable& t) {
 	std::vector<F::NavalBlockRow> out;
 	for (int i = 1; i <= t.GetLength(); ++i) {
@@ -229,6 +234,19 @@ Formations::Layout ReadLayout(const LuaTable& t) {
 	v.navalLineBreak = naval.GetFloat("line_break", 0);
 	v.navalA = Naval(naval.SubTable("A"));
 	v.navalB = Naval(naval.SubTable("B"));
+	const LuaTable air = t.SubTable("air");   // FRM-001 v10: absent table, hasAir false, the older layouts
+	v.air.hasAir = air.IsValid();
+	v.air.halfStep = air.GetFloat("half_step", v.air.halfStep);
+	v.air.rowStep = air.GetFloat("row_step", v.air.rowStep);
+	v.air.depthStep = air.GetFloat("depth_step", v.air.depthStep);
+	v.air.blockStep = air.GetFloat("block_step", v.air.blockStep);
+	v.air.stratFactor = air.GetFloat("strat_factor", v.air.stratFactor);
+	v.air.gridFraction = air.GetFloat("grid_fraction", v.air.gridFraction);
+	v.air.gridAbsolute = air.GetFloat("grid_absolute", v.air.gridAbsolute);
+	v.air.chevronSize = air.GetInt("chevron_size", v.air.chevronSize);
+	v.air.stratWideOver = air.GetInt("strat_wide_over", v.air.stratWideOver);
+	v.air.attackWidths = Widths(air.SubTable("attack_widths"));
+	v.air.growthWidths = Widths(air.SubTable("growth_widths"));
 	return out;
 }
 
@@ -265,6 +283,10 @@ void Formations::Start() {
 		i.member.def = static_cast<int32_t>(id);
 		i.member.role = role.empty() ? (def->NumWeapons() > 0 ? F::Role::Front : F::Role::Support) : RoleOf(role);
 		i.member.missile = Custom(*def, "frm_missile") == "1";
+		i.member.fly = def->canfly;
+		i.member.stratBomber = Custom(*def, "frm_strat_bomber") == "1";
+		const std::string airPriority = Custom(*def, "frm_air_priority");
+		i.member.airPriority = airPriority.empty() ? 8 : std::max(0, std::min(8, std::atoi(airPriority.c_str())));
 		i.member.footprint = Footprint(*def);
 		i.member.speed = def->speed;
 		i.mobile = def->speed > 0;
