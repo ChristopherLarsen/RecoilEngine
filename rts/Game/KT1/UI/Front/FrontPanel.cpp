@@ -150,6 +150,13 @@ void FrontPanel::Option(const std::string& id, const Value& value) {
 	const auto v = ToKit(value);
 	if (Session(id)) return Call("WG.hudDiag.Set", {HudKit::Value(id), v});
 	if (id == "uiscale") return Call("WG.hud.SetScale", {v});
+	if (id == "layout") {                          // UI-T19: a preset sets the two scales
+		const auto name = value.Str();
+		const float ui = name == "compact" ? 75.0f : name == "large" ? 150.0f : 100.0f, icon = name == "large" ? 1.5f : 1.0f;   // DESIGN: as HudOptions
+		Call("WG.hud.SetScale", {HudKit::Value(ui)});
+		SetProfile("iconscale", HudKit::Value(icon));
+		Command("iconscaleui " + HudKit::Number(icon, "%.2f"));
+	}
 	SetProfile(id.c_str(), v);
 	if (id == "iconscale") Command("iconscaleui " + HudKit::Number(value.n, "%.2f"));
 }
