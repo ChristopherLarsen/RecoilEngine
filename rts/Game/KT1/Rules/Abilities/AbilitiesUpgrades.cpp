@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
@@ -156,12 +157,22 @@ int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd) {
 	return REFUSE;
 }
 
-float Abilities::AssistRate(int32_t id) const {   // R9: builders guarding the command unit add their build rate
+float Abilities::AssistRate(int32_t id) const {   // R9: builders guarding (11-034: or drones repairing) the command unit add their build rate
 	const CUnit* u = Doors::Unit(id);
+	// 11-034: drones given the repair of the upgrading unit (its own pods, a station's) help as a guard does; the
+	// engine ends a repair of a healthy unit at once, so the work given counts, not the queue
+	// (PARITY:faf-re CUnitPodAssist: pods repair a host that is upgrading)
+	const AB::Work mend{CMD_REPAIR, static_cast<float>(id)};
+	std::set<int32_t> mending;
+	for (const auto& [cid, c] : state.carriers)
+		for (const auto& [d, w] : c.given) if (w == mend) mending.insert(d);
+	for (const auto& [sid, st] : state.stations)
+		for (const auto& [d, w] : st.given) if (w == mend) mending.insert(d);
 	float total = 0;
 	for (const int32_t b : Doors::InCylinder(u->pos.x, u->pos.z, HELPERS, u->team)) {
 		const CUnit* x = Doors::Unit(b);
 		if (b == id || x == nullptr) continue;
+		if (mending.count(b) > 0) { total = total + x->unitDef->buildSpeed; continue; }
 		const CCommandQueue& q = Doors::Queue(*x);
 		for (size_t i = 0; i < std::min<size_t>(2, q.size()); ++i) {   // DESIGN (unit_cmd_upgrades.lua): the guard may sit behind an assist step
 			const Command& c = q.at(i);

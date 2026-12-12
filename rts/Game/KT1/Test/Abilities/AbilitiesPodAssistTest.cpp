@@ -7,7 +7,7 @@
 namespace {
 using namespace KT1::Core::Abilities;
 
-constexpr int32_t REPAIR = 40, RECLAIM = 90;   // DESIGN: the engine's CMD_REPAIR and CMD_RECLAIM
+constexpr int32_t REPAIR_CMD = 40, RECLAIM_CMD = 90;   // DESIGN: the engine's CMD_REPAIR and CMD_RECLAIM
 
 PodCandidate At(bool eligible, float distSq, int32_t cmd, int32_t target) {
 	return PodCandidate{eligible, distSq, Work{cmd, static_cast<float>(target)}};
@@ -17,20 +17,20 @@ PodCandidate At(bool eligible, float distSq, int32_t cmd, int32_t target) {
 KT1_CASE("POD-NEAR", "a healthy idle candidate is no work; a damaged one nearer than a site under construction takes the drone (10-004)") {
 	const std::vector<PodCandidate> scan = {
 		At(false, 1.0f, 0, 0),        // finished and idle: no focus, no work
-		At(true, 25.0f, REPAIR, 7),   // damaged: repaired itself
-		At(true, 100.0f, REPAIR, 9),  // under construction, farther
+		At(true, 25.0f, REPAIR_CMD, 7),   // damaged: repaired itself
+		At(true, 100.0f, REPAIR_CMD, 9),  // under construction, farther
 	};
 	const std::optional<Work> work = NearestPodWork(scan);
-	KT1_CHECK(work && *work == (Work{REPAIR, 7}));
+	KT1_CHECK(work && *work == (Work{REPAIR_CMD, 7}));
 }
 
 KT1_CASE("POD-FOCUS", "a healthy candidate's own work is taken up; a unit already being reclaimed is no candidate at all (10-004)") {
 	const std::vector<PodCandidate> scan = {
-		At(true, 4.0f, RECLAIM, 12),   // finished, its front order reclaims 12
+		At(true, 4.0f, RECLAIM_CMD, 12),   // finished, its front order reclaims 12
 		At(false, 1.0f, 0, 0),         // 12 itself: already being reclaimed, nearest but never picked
 	};
 	const std::optional<Work> work = NearestPodWork(scan);
-	KT1_CHECK(work && *work == (Work{RECLAIM, 12}));
+	KT1_CHECK(work && *work == (Work{RECLAIM_CMD, 12}));
 }
 
 KT1_CASE("POD-MOVE", "moving, enemy and the drone itself are no candidates, even nearest; with none eligible there is no work (10-004)") {
@@ -42,4 +42,11 @@ KT1_CASE("POD-MOVE", "moving, enemy and the drone itself are no candidates, even
 	KT1_CHECK(!NearestPodWork(scan));
 	const std::vector<PodCandidate> none;
 	KT1_CHECK(!NearestPodWork(none));
+}
+
+KT1_CASE("POD-UPGRADE", "a finished healthy unit mid-upgrade is repaired itself, as a damaged or unfinished one is; an idle one is not (11-034)") {
+	KT1_CHECK(RepairedItself(false, false, true));
+	KT1_CHECK(RepairedItself(true, false, false));
+	KT1_CHECK(RepairedItself(false, true, false));
+	KT1_CHECK(!RepairedItself(false, false, false));
 }

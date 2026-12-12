@@ -340,7 +340,7 @@ void Abilities::Assist(int32_t id, float reach) {
 }
 
 // 10-004 (SPC-008 v2): a station drone with no order of its own takes the nearest work in reach. A unit under
-// construction or damaged is repaired itself; a finished healthy unit's own work is taken up instead (its build
+// construction, damaged or upgrading (11-034) is repaired itself; a finished healthy unit's own work is taken up instead (its build
 // focus, else its front repair/reclaim); a unit already being reclaimed is left alone.
 void Abilities::StationDrones(int32_t id, float reach) {
 	const auto sit = state.stations.find(id);
@@ -371,7 +371,9 @@ void Abilities::StationDrones(int32_t id, float reach) {
 			const CUnit* y = Doors::Living(t);
 			if (t == d || y == nullptr || y->allyteam != x->allyteam || y->speed.w > WALKING || reclaiming.count(t) > 0) continue;
 			std::optional<AB::Work> work;
-			if (Building(y) || y->health < y->maxHealth) {
+			const auto up = state.units.find(t);
+			const bool upgrading = up != state.units.end() && up->second.task && static_cast<AB::Task>(up->second.task->kind) == AB::Task::Install;
+			if (AB::RepairedItself(Building(y), y->health < y->maxHealth, upgrading)) {   // 11-034: an upgrade is helped too
 				work = AB::Work{CMD_REPAIR, static_cast<float>(t)};
 			} else {
 				const int32_t focus = Doors::Building(*y);

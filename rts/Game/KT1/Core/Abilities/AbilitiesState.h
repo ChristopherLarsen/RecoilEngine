@@ -165,6 +165,9 @@ float ApproachRange(const Effects& e, bool submerged);   // 11-130: the torpedo'
 float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice
 	float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE);
 std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates);   // 10-004: the nearest eligible work, else none
+// 11-034: a scanned unit a station drone repairs itself: under construction, damaged, or mid-upgrade (the repair
+// speeds the upgrade). PARITY:faf-re CUnitPodAssist (the assist target resolve)
+bool RepairedItself(bool underConstruction, bool damaged, bool upgrading);
 
 } // namespace KT1::Core::Abilities
 
