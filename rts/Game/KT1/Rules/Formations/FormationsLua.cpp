@@ -83,6 +83,15 @@ int LRing(lua_State* L) {
 	return A3;
 }
 
+// dev reader (FRM-005 v1): do the two units share a formation lane? A missing unit shares none
+int LShareLane(lua_State* L) {
+	Formations* r = Self(L);
+	const CUnit* a = Doors::Unit(luaL_checkint(L, A1));
+	const CUnit* b = Doors::Unit(luaL_checkint(L, A2));
+	lua_pushboolean(L, a != nullptr && b != nullptr && r->ShareLane(*a, *b));
+	return 1;
+}
+
 // dev reader (DIAG AI-005-F): the unit's hold record: group, capped, cap pending, the speed it was last set to (elmos a second)
 int LHeld(lua_State* L) {
 	Formations* r = Self(L);
@@ -120,7 +129,7 @@ int Formations::PassCallIn(const std::string& name, const std::string& callin, l
 }
 
 void Formations::PushLua(lua_State* L) {
-	static constexpr luaL_Reg DOORS[] = {{"Move", LMove}, {"UseFixture", LUseFixture}, {"GuardValues", LGuardValues}, {"Ring", LRing}, {"Held", LHeld}};
+	static constexpr luaL_Reg DOORS[] = {{"Move", LMove}, {"UseFixture", LUseFixture}, {"GuardValues", LGuardValues}, {"Ring", LRing}, {"Held", LHeld}, {"ShareLane", LShareLane}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 

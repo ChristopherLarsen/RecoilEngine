@@ -44,6 +44,7 @@ public:
 	// GG.Frm.Move: gives the units their slots
 	std::vector<Core::Formations::Slot> Move(const std::vector<int32_t>& units, const MoveOrder& o);
 	void UseFixture(const std::string& name);   // "": the running data set's (tests)
+	bool ShareLane(const CUnit& a, const CUnit& b) const;   // FRM-005 v1: same formation lane (dev reader)
 
 	Core::Formations::State state;
 	Core::Formations::GuardValues guard;
