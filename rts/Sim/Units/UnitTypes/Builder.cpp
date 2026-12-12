@@ -324,7 +324,8 @@ bool CBuilder::AssistTerraform(const Command&)
 	}
 
 	// 03-085: a settled submerged submarine does not help level ground for another builder's build
-	if (SubmergedBuildBlockedFor(this)) {
+	// (terrain restore and repair levelling are not building, as in UpdateTerraform)
+	if (helpTerraformee->terraformType == Terraform_Building && helpTerraformee->curBuild != nullptr && helpTerraformee->curBuild->beingBuilt && SubmergedBuildBlockedFor(this)) {
 		StopBuild();
 		return true;
 	}
