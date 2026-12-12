@@ -45,6 +45,7 @@ private:
 	void LoadFilter();
 	void OpenRestrictions();
 	void PickRestriction(const std::string& preset, const std::string& kind);
+	void ToggleRestriction(const std::string& key, const std::string& word);   // 15-070: a named preset or a unit family
 
 	// markup (SkirmishView.cpp)
 	void Render();

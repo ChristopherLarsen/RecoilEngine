@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Common/DetMath.h"
+#include "Game/KT1/Core/MatchOptions/UnitPresets.h"
 
 namespace KT1::Core::MatchOptions {
 
@@ -435,10 +436,18 @@ inline Setup MakeSetup(const SetupValues& mv, const ModOptions& opts, const std:
 	std::set<std::string> cats, names;
 	for (const std::string& w : Words(Raw(opts, "restrict_categories", raw) ? raw : "")) cats.insert(w);
 	for (const std::string& w : Words(Raw(opts, "restrict_units", raw) ? raw : "")) names.insert(Lower(w));
-	if (!cats.empty() || !names.empty()) {
+	std::set<std::string> codes;   // 15-070: unit families, picked one by one or through a named preset
+	for (const std::string& w : Words(Raw(opts, "restrict_codes", raw) ? raw : "")) codes.insert(w);
+	for (const std::string& w : Words(Raw(opts, "restrict_presets", raw) ? raw : ""))
+		if (const UnitPreset* p = FindUnitPreset(w)) {
+			for (const std::string& c : Words(p->cats)) cats.insert(c);
+			for (const std::string& c : Words(p->codes)) codes.insert(c);
+		}
+	if (!cats.empty() || !names.empty() || !codes.empty()) {
 		for (const DefFacts& d : defs) {
 			if (d.commandUnit) continue;
 			if (names.count(d.name) != 0) s.restricted.insert(d.id);
+			for (const std::string& f : codes) if (InFamily(d.ecoCode, f)) s.restricted.insert(d.id);
 			for (const std::string& c : Categories(d, format)) if (cats.count(c) != 0) s.restricted.insert(d.id);
 		}
 		s.restrict = true;   // RESTRICT or { max_tier = math.huge }

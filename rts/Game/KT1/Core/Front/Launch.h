@@ -136,6 +136,8 @@ inline void MatchKeys(Config& cfg) {
 		else if (kind == "structures: economy") categories.push_back("economy");
 	}
 	if (!categories.empty()) o["restrict_categories"] = Value(Join(categories));
+	for (const char* key: {"restrict_presets", "restrict_codes"})   // 15-070: named presets and the per-unit picker
+		if (const auto v = cfg.Option(key); !v.empty()) o[key] = Value(v);
 }
 
 // "Random" slots get a side now; pick(n): 0 to n - 1
