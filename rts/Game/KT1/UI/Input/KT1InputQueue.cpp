@@ -55,6 +55,7 @@ protected:
 			{"action", "killselected", "kill"},
 			{"action", "assisthighest", "assist"},
 			{"action", "softstop", "softstop"},
+			{"action", "abortnav", "abortnav"},
 			{"action", "dockdamaged", "dockdamaged"},
 			{"action", "loadtransports", "load"},
 			{"action", "toggleabilities", "abilities"},
@@ -132,6 +133,7 @@ protected:
 		else if (name == "kill") Input::Give(L, M::Selection(), Input::SELFD, {Core::Orders::SELFD_NOW});   // ORD-010 v10 R4 kill-selected
 		else if (name == "assist") AssistHighest();
 		else if (name == "softstop") SoftStop();
+		else if (name == "abortnav") AbortNav();
 		else if (name == "dockdamaged") DockDamaged();
 		else if (name == "load") LoadTransports();
 		else if (name == "abilities") ToggleAbilities();
@@ -161,6 +163,12 @@ private:
 		std::vector<int> others;
 		for (const auto& m: seen) if (m.kind.engineer && m.id != *lead) others.push_back(m.id);
 		if (!others.empty()) Input::Give(L, others, Input::GUARD, {static_cast<float>(*lead)}, U::Keys().shift ? Input::SHIFT : 0);
+	}
+	// port 17-103: ask the abort-navigation rule to drop the selection's current path
+	void AbortNav() const {
+		std::string ids;
+		for (const int u: M::Selection()) ids += (ids.empty() ? "" : ",") + std::to_string(u);
+		if (!ids.empty()) RulesMsg("kt1_abortnav " + ids);
 	}
 	// port 17-140: a factory keeps only the job it is on; everything else stops
 	void SoftStop() const {
