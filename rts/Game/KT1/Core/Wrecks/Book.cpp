@@ -63,6 +63,8 @@ void Book::Reset(const Settings& s, std::vector<DefFacts> facts, bool wreckFeatu
 	noOverkill.clear();
 	made.clear();
 	posed.clear();
+	placedAt.clear();
+	placeSerial = 0;
 	stage = Stage::Done;
 	passFrame = 0;
 	begun = false;
@@ -254,7 +256,8 @@ float Book::FeatureDamaged(int feature, float damage, bool byWeapon, World& worl
 	return damage;
 }
 
-// port 02-041: over the cap the wreck worth least goes (then the lowest id), never the one just placed
+// port 02-041: over the cap the wreck worth least goes (then the oldest placed), never the one just placed. Worth is the
+// metal it was placed with (maxMetal), not what damage has since shrunk it to.
 void Book::Cap(int newest, World& world) {
 	if (settings.maxWrecks <= 0) return;
 	int count = 0;
@@ -262,13 +265,16 @@ void Book::Cap(int newest, World& world) {
 	while (count > settings.maxWrecks) {
 		int least = NONE;
 		float worth = 0;
+		int32_t leastAt = 0;
 		for (int id = 0; id < static_cast<int>(ours.size()); ++id) {
 			if (id == newest || !Ours(id)) continue;
 			const FeatureFacts f = world.Feature(id);
-			const float metal = f.valid ? f.metal : 0.0f;
-			if (least == NONE || metal < worth) {
+			const float metal = f.valid ? f.maxMetal : 0.0f;
+			const int32_t at = static_cast<size_t>(id) < placedAt.size() ? placedAt[id] : 0;
+			if (least == NONE || metal < worth || (metal == worth && at < leastAt)) {
 				least = id;
 				worth = metal;
+				leastAt = at;
 			}
 		}
 		if (least == NONE) return;
@@ -280,6 +286,7 @@ void Book::Cap(int newest, World& world) {
 
 void Book::FeatureDestroyed(int feature) {
 	Set(ours, feature, false);
+	if (feature >= 0 && static_cast<size_t>(feature) < placedAt.size()) placedAt[feature] = 0;
 	const auto it = std::lower_bound(posed.begin(), posed.end(), feature, [](const Lying& l, int id) { return l.feature < id; });
 	if (it != posed.end() && it->feature == feature) posed.erase(it);
 }

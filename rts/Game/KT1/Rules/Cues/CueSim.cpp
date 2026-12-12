@@ -22,6 +22,7 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -264,6 +265,14 @@ void CueSim::Moves(int step, const std::vector<int>* order) {   // KT1 hot
 		if (slot == Core::DenseIndex::NONE || (order == nullptr && !Cue::MoveDue(params, id, step)) || state.mobile[slot] == 0) continue;
 		const CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr) continue;
+		// 02-038: the dive and surface cue; the first sight of a unit stays silent (LayerStep gives None)
+		if (const auto* gm = dynamic_cast<const CSupComGroundMoveType*>(u->moveType)) {
+			const char* layer = gm->GetLayerName();
+			const bool submerged = layer != nullptr && std::string_view(layer) == "sub";
+			const Cue::LayerCue lc = Cue::LayerStep(state, id, submerged);
+			if (lc != Cue::LayerCue::None && !u->isDead)
+				Trigger(lc == Cue::LayerCue::Dive ? "dive" : "surface", Of(u), ClassOf(u->unitDef), {});
+		}
 		// with the unit pass's move step, what it decided after the last move types (the events the gadget read); else the speed now
 		const bool moving = movesFromPass ? u->supcomState->supcomPassMoving : u->speed.w > params.movingSpeed;
 		if (!Cue::MoveChanged(state, id, moving)) continue;

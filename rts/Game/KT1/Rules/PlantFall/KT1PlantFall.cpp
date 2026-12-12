@@ -273,7 +273,7 @@ void PlantFall::Impact(float x, float z, float radius, int32_t weaponDef, bool d
 std::vector<int32_t> PlantFall::Break(int32_t id) {
 	std::vector<int32_t> out;
 	CFeature* t = At(id);
-	if (t == nullptr) return out;
+	if (t == nullptr || t->deleteMe) return out;   // 02-049: already broken this frame (deleteMe set, the slot still held)
 	const PF::Def* d = state.DefOf(t->def->id);
 	const std::vector<int32_t> list = state.Singles(d != nullptr ? d->biome : std::string());
 	const float3 at = t->pos;
@@ -293,6 +293,7 @@ std::vector<int32_t> PlantFall::Break(int32_t id) {
 
 void PlantFall::Contact(float x, float z, int32_t id, int32_t f) {
 	const CFeature* t = At(id);
+	if (t != nullptr && t->deleteMe) return;   // 02-049: broken already this frame, not broken a second time
 	const PF::Def* d = t != nullptr ? state.DefOf(t->def->id) : nullptr;
 	if (d == nullptr) return;
 	int32_t falls = id;

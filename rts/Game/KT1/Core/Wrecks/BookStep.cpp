@@ -119,6 +119,10 @@ void Book::Pose(const DeathPose& pose, World& world) {
 	}
 	world.Finish(feature, w);
 	Set(ours, feature, true);
+	if (feature >= 0) {   // port 02-041: placement order, the cap's tie-break after worth
+		if (static_cast<size_t>(feature) >= placedAt.size()) placedAt.resize(static_cast<size_t>(feature) + 1, 0);
+		placedAt[feature] = ++placeSerial;
+	}
 	Record(w.unit, Made::Placed, feature);
 	Cap(feature, world);
 	stage = Stage::Report;

@@ -92,6 +92,8 @@ void SaveAccess::Save(const Book& s, Writer& w) {
 		[&w](const Book::MadeRecord& m) { w.U8(static_cast<uint8_t>(m.kind)); w.I32(m.feature); });
 	PutCount(w, s.posed.size());
 	for (const Book::Lying& l : s.posed) { w.I32(l.feature); w.I32(l.born); w.Bool(l.young); }
+	w.I32(s.placeSerial);   // port 02-041: the cap's tie-break
+	PutSparse(w, s.placedAt, [](int32_t n) { return n != 0; }, [&w](int32_t n) { w.I32(n); });
 	w.I32(s.passFrame);
 	w.Bool(s.begun);
 }
@@ -149,6 +151,17 @@ bool SaveAccess::Load(Book& s, int maxUnits, int maxFeatures, int frame, Reader&
 			l.feature = feature; l.born = r.I32(); l.young = r.Bool();
 			s.posed.push_back(l);
 			return r.Ok() && InRange(feature, static_cast<size_t>(maxFeatures));
+		})) return false;
+	s.placeSerial = r.I32();
+	if (!r.Ok() || s.placeSerial < 0) return false;
+	s.placedAt.clear();
+	if (!GetIds(r, [&](int feature) {
+			if (!InRange(feature, static_cast<size_t>(maxFeatures))) return false;
+			const int32_t n = r.I32();
+			if (n < 1 || n > s.placeSerial) return false;
+			s.placedAt.resize(static_cast<size_t>(feature) + 1, 0);
+			s.placedAt[feature] = n;
+			return r.Ok();
 		})) return false;
 	s.passFrame = r.I32();
 	s.begun = r.Bool();

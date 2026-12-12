@@ -147,9 +147,15 @@ bool LayerOK(const WDef& w, const CUnit* t) {
 	std::string l;
 	if (const auto* scmt = dynamic_cast<const CSupComGroundMoveType*>(t->moveType))
 		l = scmt->GetLayerName();
+	else if (CGround::GetHeightReal(t->pos.x, t->pos.z, true) >= 0.0f)   // PARITY: 02-040, a static structure takes the layer of its spot
+		l = "land";
 	else
-		l = (((double)t->pos.y + (double)t->height) < 0.0)? "sub": "land";
-	if (l == "seabed") return (!w.above && (w.seafloor || w.under));
+		l = t->unitDef->floatOnWater ? "water" : "seabed";
+	if (l == "seabed") {
+		if (!w.above && (w.seafloor || w.under)) return true;
+		// PARITY: UnitWeapon.cpp, an above-water-only weapon takes a seabed target with a point above the water
+		return (w.above && !w.below && w.surface && ((double)t->pos.y + (double)t->height) > 0.0);
+	}
 	if (l == "sub") return (!w.above && w.under);
 	if (l == "water") return w.surface;
 	return (!w.below && w.surface);

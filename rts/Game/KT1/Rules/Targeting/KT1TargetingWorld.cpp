@@ -118,6 +118,12 @@ float EngineWorld::Radius(int32_t unit) { const CUnit* u = U(unit); return u ? u
 TG::Layer EngineWorld::MovementLayer(int32_t unit) {
 	const CUnit* u = U(unit);
 	const auto* mt = (u != nullptr) ? dynamic_cast<const CSupComGroundMoveType*>(u->moveType) : nullptr;
+	if (u != nullptr && mt == nullptr) {
+		// PARITY: 02-040, a static structure has the layer of its spot: afloat on water, else on the sea floor, else land
+		const float ground = CGround::GetHeightReal(u->pos.x, u->pos.z, true);
+		if (ground >= 0.0f) return TG::Layer::Land;
+		return u->unitDef->floatOnWater ? TG::Layer::Water : TG::Layer::Seabed;
+	}
 	if (mt == nullptr) return TG::Layer::Unknown;
 	const char* name = mt->GetLayerName();
 	if (std::strcmp(name, "seabed") == 0) return TG::Layer::Seabed;
