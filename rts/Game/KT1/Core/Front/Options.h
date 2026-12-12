@@ -87,6 +87,8 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Switch("Game", "random_map", 0, false, {0, 1});
 	o.Switch("Game", "defeat_observe", 1, false, {0, 1});   // 15-099: defeated players become observers (on by default)
 	o.Switch("Game", "cheats", 0, false, {0, 1});   // PARITY: a lobby row, off by default (15-040)
+	o.Named("Team", "civilian_alliance", true, {"hostile", "neutral"});   // PARITY:15-041 the original's civilian alliance row, hostile by default
+	o.Switch("Game", "civilian_reveal", 0, true, {0, 1});   // PARITY:15-041 civilian structures shown at the start, off by default
 	o.Named("AI", "ai_difficulty", true, {"normal", "cheating"});
 	o.Named("AI", "ai_level", false, {"standard", "low", "hard", "mixed", "early_attack", "defensive", "tech"});
 	o.Named("AI", "ai_names", true, {"handles", "numbered"});
