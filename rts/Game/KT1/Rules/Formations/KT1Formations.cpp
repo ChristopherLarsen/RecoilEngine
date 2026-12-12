@@ -493,6 +493,10 @@ void Formations::Lags() {
 			for (size_t i = 0; i < values.size(); ++i) {
 				mean = mean + values[i];
 				slowest = std::min(slowest, owns[i]);
+				// FRM-002 v2: the group's held slowest (the merged one, for a merged layer) drives the law too,
+				// as the PlaceWant branch's pace does; the capped members' own minimum alone would undo a merge
+				const Num held = state.held[ids[i]].slowest;
+				if (held > 0) slowest = std::min(slowest, held);
 			}
 			mean = mean / static_cast<Num>(values.size());
 			for (size_t i = 0; i < lags.size(); ++i) {
