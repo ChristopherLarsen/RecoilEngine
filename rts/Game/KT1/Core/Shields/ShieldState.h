@@ -181,8 +181,9 @@ float Shelter(const ShieldState& state, const Blast& b, int32_t unit, float dama
 bool Room(const ShieldState& state, int32_t unit, float& room, float& max);
 float TopUp(ShieldState& state, int32_t unit, float amount, int32_t step);   // what it added
 
-// a personal shield's hit at UnitPreDamaged (CMB-011 R1, R2): returns the excess that reaches the owner
-float PersonalHit(ShieldState& state, Shield& s, float damage, int32_t step, const float* mid = nullptr);
+// a personal shield's hit at UnitPreDamaged (CMB-011 R1, R2): returns the overkill that reaches the owner
+float PersonalHit(ShieldState& state, Shield& s, float amount, const std::string& dtype, int32_t step, int32_t attacker,
+	ShieldWorld& world, const float* mid = nullptr);
 
 // one step of a shield's state (CMB-009 R2, R4, R6, R7, R8, R10), from GameFrame's walk
 struct StepInputs {
