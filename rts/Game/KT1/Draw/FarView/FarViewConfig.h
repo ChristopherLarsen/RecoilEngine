@@ -27,7 +27,7 @@ struct FarViewConfig {
 	float rampDark[3] = {0.31f, 0.63f, 0.21f};   // DESIGN: dark end of the height ramp (a per-map ramp still wins)
 	float rampLight[3] = {0.99f, 0.99f, 0.98f};   // DESIGN: light end of the height ramp
 	float contourStep = 0.0476f;      // DESIGN: contour spacing as a share of the height range (21 bands)
-	float edgeGain = 16.0f;         // DESIGN: sharpness of a contour line
+	float edgeGain = 16.8f;         // DESIGN: sharpness of a contour line
 	bool drawModels = true;         // DESIGN (owner 2026-11-27; RND-005 withdrawn): the cartographic frame draws unit and feature meshes
 	bool drawFx = true;             // DESIGN: projectiles, particles and ground flashes draw in the far view
 	float fxCutoff = -1.0f;         // DESIGN: a value > 0 culls effects past this view depth

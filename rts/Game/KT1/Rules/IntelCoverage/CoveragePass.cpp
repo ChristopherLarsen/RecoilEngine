@@ -102,8 +102,10 @@ IC::Def IntelCoverage::DefOf(const UnitDef& ud) const {
 	const bool jams = Text(ud, "spc_jam_radius") != nullptr;
 	if (jams && fakes > 0) {
 		d.jamRadius = Number(ud, "spc_jam_radius");
-		d.jamRadiusMin = std::clamp(Number(ud, "spc_jam_radius_min"), 0.0f, std::max(0.0f, d.jamRadius));
-		d.fakes = fakes;
+		if (d.jamRadius > 0) {
+			d.jamRadiusMin = std::clamp(Number(ud, "spc_jam_radius_min"), 0.0f, d.jamRadius);
+			d.fakes = fakes;
+		}
 	}
 	d.spoof = IC::NONE;
 	if (const float spoof = Number(ud, "int_spoof"); spoof > 0) {
