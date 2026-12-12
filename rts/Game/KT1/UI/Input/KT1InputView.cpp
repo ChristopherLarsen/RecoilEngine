@@ -60,6 +60,7 @@ protected:
 			{"action", "cam_recall_prev", "previous"},
 			{"action", "cam_listadd", "listadd"},
 			{"action", "cam_listnext", "listnext"},
+			{"action", "cam_listremove", "listremove"},
 			{"action", "ranges", "ranges", {"inputView.Filters"}},
 			{"callin", "CommandNotify", "given", {"~3"}},
 			{"callin", "UnitCommand", "ordered", {"~6"}},
@@ -139,6 +140,12 @@ protected:
 			if (list.size() > LIST) list.erase(list.begin());
 		} else if (name == "listnext") {
 			if (!list.empty()) Jump(list[at++ % list.size()]);
+		} else if (name == "listremove") {   // UI-T15: the entry the last "next" went to (else the newest)
+			if (!list.empty()) {
+				const size_t last = at == 0 ? list.size() - 1 : (at - 1) % list.size();
+				list.erase(list.begin() + static_cast<std::ptrdiff_t>(last));
+				at = list.empty() ? 0 : last % list.size();
+			}
 		} else if (name == "ranges") {     // UI-SPEC 6.9.1: not with every filter off
 			if (ranges || I::Filters{ArgString(0)}.Any()) ranges = !ranges;
 		} else if (name == "setranges") ranges = ArgBool(0);

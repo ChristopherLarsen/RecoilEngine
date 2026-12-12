@@ -139,6 +139,7 @@ public:
 	void RunPass(const std::string&, int) override {
 		Take();
 		OI::StepTurn();
+		OI::StepAutoSurface();
 	}
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		Take();
@@ -199,6 +200,10 @@ private:
 			d.tooltip = "Dive or surface (ORD-008)";
 			d.params = {Custom(def, "supcom_start_submerged") == "1" ? "1" : "0", "Surfaced", "Submerged"};
 			Buttons::Add(u, std::move(d));
+			SCommandDescription a = Buttons::Make(CO::CUSTOM_AUTO_SURFACE, CMDTYPE_ICON_MODE, "Auto-surface", "auto_surface");
+			a.tooltip = "Surface when the orders run out (UI-T14)";
+			a.params = {"0", "Stay down", "Auto-surface"};
+			Buttons::Add(u, std::move(a));
 		}
 		// the button only where the engine can honour it: the move type is capable exactly when both
 		// customParams are set, the def has supcom_move, and the water def resolves with the primary footprint

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,6 +24,7 @@
 #include "Map/Ground.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
@@ -228,6 +230,34 @@ void SetDive(int unit, bool submerged) {
 	// as Spring.MoveCtrl.SetGroundMoveTypeData
 	u->moveType->SetMemberValue(spring::LiteHash(DIVE_KEY, sizeof(DIVE_KEY) - 1, 0), &value);   // KT1 lint: allow direct-write MayWrite is asked above
 	SetButton(*u, CO::CUSTOM_DIVE, submerged ? "1" : "0");
+}
+
+namespace {
+std::set<int>& AutoSurfaceUnits() {   // ordered: the step runs in the same order on every machine
+	static std::set<int> units;
+	return units;
+}
+}
+
+void SetAutoSurface(int unit, bool on) {
+	CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr || !Check::MayWrite()) return;
+	if (on) AutoSurfaceUnits().insert(unit); else AutoSurfaceUnits().erase(unit);
+	SetButton(*u, CO::CUSTOM_AUTO_SURFACE, on ? "1" : "0");
+}
+
+bool AutoSurface(int unit) { return AutoSurfaceUnits().count(unit) != 0; }
+
+void StepAutoSurface() {
+	auto& units = AutoSurfaceUnits();
+	for (auto it = units.begin(); it != units.end();) {
+		const CUnit* u = unitHandler.GetUnit(*it);
+		if (u == nullptr || u->isDead) { it = units.erase(it); continue; }
+		const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+		if (mt != nullptr && mt->IsSubmergedOrdered() && u->commandAI != nullptr && u->commandAI->commandQue.empty())
+			SetDive(*it, false);
+		++it;
+	}
 }
 
 void SetStayInWater(int unit, bool stayInWater) {

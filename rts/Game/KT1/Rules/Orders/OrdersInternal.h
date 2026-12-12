@@ -131,6 +131,9 @@ void CancelSelfDestruct(int unit);                     // a stop
 void SetFerryRoute(int transport, std::span<const float> params, int team, int frame);   // marker, route, stop, OrderAck
 void EndFerry(int transport);                          // removes the marker without a blast
 void SetDive(int unit, bool submerged);                // the move type and the button
+void SetAutoSurface(int unit, bool on);                // UI-T14: the flag and the button (not saved across a load)
+bool AutoSurface(int unit);
+void StepAutoSurface();                                // a flagged submarine with an empty queue surfaces
 void SetStayInWater(int unit, bool stayInWater);       // the move type and the button (03-120)
 void NoteLivingReclaim(int builder, int target);       // a reclaim step on a unit that may not take it
 // the transport gates (the answer of AllowUnitTransportLoad and Unload)
