@@ -35,19 +35,28 @@ struct Weather {
 	float x = 0, z = 0, radius = 0;
 	void Describe(Data::Schema& s) { s.Field("look", look); s.Field("x", x); s.Field("z", z); s.Field("radius", radius); }
 };
-// A decal the map's author placed. cutoff: the camera distance past which it is hidden (0 = never).
+// A decal the map's author placed. cutoff: the camera distance past which it is hidden (0 = computed from its size and
+// type, TER-008). type: a terrain decal type's name ("" = Albedo); group: its decal group's name ("" = none).
 struct Decal {
 	std::string texture, normal;
+	std::string type;
+	std::string group;
 	float x = 0, z = 0, width = 0, length = 0, rotation = 0, cutoff = 0;
+	float near_cutoff = 0;
+	int fidelity = 1;
 	void Describe(Data::Schema& s) {
 		s.Field("texture", texture);
 		s.Field("normal", normal);
+		s.Field("type", type);
+		s.Field("group", group);
 		s.Field("x", x);
 		s.Field("z", z);
 		s.Field("width", width);
 		s.Field("length", length);
 		s.Field("rotation", rotation);
 		s.Field("cutoff", cutoff);
+		s.Field("near_cutoff", near_cutoff);
+		s.Field("fidelity", fidelity);
 	}
 };
 struct Row {

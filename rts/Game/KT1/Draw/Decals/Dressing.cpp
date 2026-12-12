@@ -209,6 +209,93 @@ float CutoffQuantile(float x, float z, float cell) {
 	return Mod(ix * 73856093.0f + iz * 19349663.0f, 1000003.0f) / 1000003.0f;   // DESIGN: a position hash
 }
 
+TerrainDecalType LookupTerrainDecalType(const std::string& name) {
+	if (name.empty() || name == "Albedo") return TerrainDecalType::Albedo;
+	if (name == "Undefined") return TerrainDecalType::Undefined;
+	if (name == "Normals") return TerrainDecalType::Normals;
+	if (name == "Water Mask" || name == "WaterMask") return TerrainDecalType::WaterMask;
+	if (name == "Water Albedo" || name == "WaterAlbedo") return TerrainDecalType::WaterAlbedo;
+	if (name == "Water Normals" || name == "WaterNormals") return TerrainDecalType::WaterNormals;
+	if (name == "Glow") return TerrainDecalType::Glow;
+	if (name == "Alpha Normals" || name == "AlphaNormals") return TerrainDecalType::AlphaNormals;
+	if (name == "Glow Mask" || name == "GlowMask") return TerrainDecalType::GlowMask;
+	if (name == "AlbedoXP") return TerrainDecalType::AlbedoXP;
+	return TerrainDecalType::Undefined;
+}
+
+float TerrainDiagonal(float halfW, float halfL, float rotation) {
+	const float sideW = std::fabs(2.0f * halfW), sideL = std::fabs(2.0f * halfL);     // the full sides
+	const float ca = std::fabs(std::cos(rotation)), sa = std::fabs(std::sin(rotation));
+	const float boxW = sideW * ca + sideL * sa, boxL = sideW * sa + sideL * ca;     // the rotated bounding box
+	return std::sqrt(boxW * boxW + boxL * boxL);
+}
+
+float TerrainCutoffLOD(TerrainDecalType type, float diag, float explicitCutoff, const DressingConfig& cfg) {
+	if (explicitCutoff > 0.0f) return explicitCutoff;
+	if (diag <= 0.0f) return 0.0f;
+	const bool albedo = type == TerrainDecalType::Albedo || type == TerrainDecalType::WaterAlbedo
+		|| type == TerrainDecalType::GlowMask;     // DESIGN (TER-008): the long-faded types
+	return diag * (albedo ? cfg.albedo_factor : cfg.normal_factor);
+}
+
+float TerrainLodAlpha(float dist, float cutoff, float nearCutoff, const DressingConfig& cfg) {
+	const float d = std::max(dist, 0.0f);
+	const float fade = std::clamp(cfg.fade_fraction, 0.0f, 1.0f);     // DESIGN (TER-008): where a fade starts, as a share
+	float alpha = 1.0f;
+	if (cutoff > 0.0f) {
+		const float farStart = fade * cutoff;
+		if (d >= cutoff) alpha = 0.0f;
+		else if (d > farStart && cutoff > farStart) alpha = (cutoff - d) / (cutoff - farStart);
+	}
+	if (nearCutoff > 0.0f) {
+		const float nearStart = fade * nearCutoff;
+		float nearAlpha = 1.0f;
+		if (nearCutoff <= nearStart) nearAlpha = d >= nearCutoff ? 1.0f : 0.0f;     // a fade of 1 or more: a step at the near cut-off
+		else if (d <= nearStart) nearAlpha = 0.0f;
+		else if (d < nearCutoff) nearAlpha = (d - nearStart) / (nearCutoff - nearStart);
+		alpha *= nearAlpha;
+	}
+	return std::clamp(alpha, 0.0f, 1.0f);
+}
+
+bool TerrainDecalDrawn(float dist, float cutoff, float nearCutoff, const DressingConfig& cfg) {
+	return TerrainLodAlpha(dist, cutoff, nearCutoff, cfg) >= cfg.min_alpha;
+}
+
+std::array<float, 10> LodThresholds(const std::vector<float>& areas) {
+	std::array<float, 10> thresholds{};     // slot 0 stays 0: every decal clears it
+	if (areas.empty()) return thresholds;
+	std::vector<float> distinct = areas;
+	std::sort(distinct.begin(), distinct.end());
+	distinct.erase(std::unique(distinct.begin(), distinct.end()), distinct.end());
+	const size_t count = distinct.size();
+	for (size_t i = 1; i < thresholds.size(); ++i) {
+		size_t index = count * i / 10;     // floor(count x i x 0.1)
+		if (index >= count) index = count - 1;
+		thresholds[i] = distinct[index];
+	}
+	return thresholds;
+}
+
+TerrainDecalGroups TerrainGroups(const std::vector<std::string>& names) {
+	TerrainDecalGroups result;
+	for (size_t i = 0; i < names.size(); ++i) {
+		if (names[i].empty()) {
+			result.ungrouped.push_back(static_cast<int>(i));
+			continue;
+		}
+		TerrainDecalGroup* group = nullptr;
+		for (TerrainDecalGroup& g : result.groups)
+			if (g.name == names[i]) { group = &g; break; }
+		if (group == nullptr) {
+			result.groups.push_back({names[i], {}});
+			group = &result.groups.back();
+		}
+		group->members.push_back(static_cast<int>(i));
+	}
+	return result;
+}
+
 std::vector<RateRow> RateRows(const std::vector<int>& classes, const std::vector<RateRow>& given, float fallback) {
 	std::vector<RateRow> rows;
 	rows.reserve(classes.size());

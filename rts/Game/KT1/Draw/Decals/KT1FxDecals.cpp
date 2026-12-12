@@ -182,18 +182,47 @@ void System::PlaceTerrain() {
 	if (laid.rates.empty()) laid.rates = Engine::GameRates(laid.rate_default);     // the config's rows, else the game's
 	PlaceDressing(dressing, laid, in, world, out);
 	// 05-004: the decals the map's author placed (data/kt1/map_terrain.json), over the scattered ones
-	for (const MapOverlay::Decal& d : MapOverlay::Current().decals) {
-		DecalRequest r;
-		std::snprintf(r.texture, sizeof(r.texture), "%s", d.texture.c_str());
-		r.normalMap = d.normal.empty() ? 0 : 1;     // the normal image is <texture>_normal
-		r.x = d.x;
-		r.z = d.z;
-		r.halfX = d.width;
-		r.halfZ = d.length;
-		r.rotation = d.rotation;
-		r.alpha = in.alpha;
-		r.cutoff = d.cutoff > 0.0f ? d.cutoff : NEVER_CUT;
-		AddCutDecal(dressing, r, out);
+	{
+		const std::vector<MapOverlay::Decal>& mapDecals = MapOverlay::Current().decals;
+		std::vector<float> areas;     // every map decal's area, for the fidelity thresholds
+		areas.reserve(mapDecals.size());
+		for (const MapOverlay::Decal& d : mapDecals) areas.push_back((2.0f * d.width) * (2.0f * d.length));
+		const std::array<float, 10> thresholds = LodThresholds(areas);
+		const int fidelityIndex = std::clamp(laid.fidelity_index, 0, 9);
+		bool skipWarned = false;
+		for (const MapOverlay::Decal& d : mapDecals) {
+			const TerrainDecalType type = LookupTerrainDecalType(d.type);
+			if (type == TerrainDecalType::Undefined || type == TerrainDecalType::WaterMask) {
+				if (!skipWarned) {
+					skipWarned = true;
+					LOG_L(L_WARNING, "[KT1] FxDecals: a terrain decal of type Undefined or Water Mask is skipped");
+				}
+				continue;
+			}
+			if (d.width <= 0.0f || d.length <= 0.0f) continue;
+			if (d.fidelity != 0 && (2.0f * d.width) * (2.0f * d.length) < thresholds[static_cast<size_t>(fidelityIndex)]) continue;
+			DecalRequest r;
+			std::snprintf(r.texture, sizeof(r.texture), "%s", d.texture.c_str());
+			r.terrainType = static_cast<uint8_t>(type);
+			if (!d.normal.empty()) {
+				std::snprintf(r.normalTexture, sizeof(r.normalTexture), "%s", d.normal.c_str());     // explicit beats <texture>_normal
+				r.normalMap = 1;
+			} else if (type == TerrainDecalType::Normals || type == TerrainDecalType::WaterNormals
+					|| type == TerrainDecalType::AlphaNormals)
+				r.normalMap = 1;     // the normal image is <texture>_normal
+			r.glow = type == TerrainDecalType::Glow || type == TerrainDecalType::GlowMask ? 1.0f : 0.0f;
+			r.fadeFraction = laid.fade_fraction;
+			r.x = d.x;
+			r.z = d.z;
+			r.halfX = d.width;
+			r.halfZ = d.length;
+			r.rotation = d.rotation;
+			r.alpha = in.alpha;
+			const float cutoff = d.cutoff > 0.0f ? d.cutoff
+				: TerrainCutoffLOD(type, TerrainDiagonal(d.width, d.length, d.rotation), 0.0f, laid);
+			r.cutoff = cutoff > 0.0f ? cutoff : NEVER_CUT;
+			AddCutDecal(dressing, r, out);
+		}
 	}
 	if (dressing.missing) LOG_L(L_WARNING, "[KT1] FxDecals: a decal kind has no texture: terrain decals are off");
 	LOG("[KT1] FxDecals: terrain decals %u of %u on %s", dressing.created, dressing.wanted,

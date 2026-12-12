@@ -512,3 +512,66 @@ KT1_CASE("DEC-TEXTURES", "a kind with one known texture takes it twice; a kind w
 	PlaceDressing(none, c, in, world, empty);
 	KT1_CHECK(none.missing && empty.requests.empty() && none.done);
 }
+
+// TER-008: a terrain decal's cut-off is its diagonal times its type's factor, unless the map gave one of its own
+KT1_CASE("DEC-TERRAIN-CUTOFF", "terrain cut-offs: the long fade for Albedo, Water Albedo and Glow Mask, an explicit one wins") {
+	const DressingConfig cfg;
+	KT1_CHECK(Near(cfg.albedo_factor, 15.8f) && Near(cfg.normal_factor, 6.3f));
+	const float diag = TerrainDiagonal(30.0f, 40.0f, 0.0f);     // sides 60 and 80
+	KT1_CHECK(Near(diag, 100.0f));
+	const float quarter = 1.57079632679489661923f;     // pi / 2: a quarter turn
+	KT1_CHECK(Near(TerrainDiagonal(30.0f, 40.0f, quarter), diag, 0.01f));
+	for (const TerrainDecalType type : {TerrainDecalType::Albedo, TerrainDecalType::WaterAlbedo, TerrainDecalType::GlowMask})
+		KT1_CHECK(Near(TerrainCutoffLOD(type, diag, 0.0f, cfg), 1580.0f, 0.05f));
+	for (const TerrainDecalType type : {TerrainDecalType::Normals, TerrainDecalType::WaterNormals, TerrainDecalType::Glow})
+		KT1_CHECK(Near(TerrainCutoffLOD(type, diag, 0.0f, cfg), 630.0f, 0.05f));
+	KT1_CHECK(Near(TerrainCutoffLOD(LookupTerrainDecalType("Albedo"), diag, 0.0f, cfg), 1580.0f, 0.05f));
+	KT1_CHECK(Near(TerrainCutoffLOD(LookupTerrainDecalType("Water Albedo"), diag, 0.0f, cfg), 1580.0f, 0.05f));
+	KT1_CHECK(Near(TerrainCutoffLOD(LookupTerrainDecalType("Glow Mask"), diag, 0.0f, cfg), 1580.0f, 0.05f));
+	KT1_CHECK(Near(TerrainCutoffLOD(LookupTerrainDecalType("Normals"), diag, 0.0f, cfg), 630.0f, 0.05f));
+	KT1_CHECK(Near(TerrainCutoffLOD(LookupTerrainDecalType("Water Normals"), diag, 0.0f, cfg), 630.0f, 0.05f));
+	KT1_CHECK(Near(TerrainCutoffLOD(LookupTerrainDecalType("Glow"), diag, 0.0f, cfg), 630.0f, 0.05f));
+	for (int value = 0; value <= 9; ++value) {
+		const TerrainDecalType type = static_cast<TerrainDecalType>(value);
+		KT1_CHECK(Near(TerrainCutoffLOD(type, diag, 999.0f, cfg), 999.0f));
+	}
+	KT1_CHECK(LookupTerrainDecalType("") == TerrainDecalType::Albedo);
+	KT1_CHECK(LookupTerrainDecalType("no such type") == TerrainDecalType::Undefined);
+}
+
+// TER-008: the far fade runs from fade_fraction of the cut-off, the near fade up to the near cut-off, both linear
+KT1_CASE("DEC-TERRAIN-LOD", "terrain decal alpha: the far and near fades, and drawn down to min_alpha") {
+	const DressingConfig cfg;
+	KT1_CHECK(Near(cfg.fade_fraction, 0.52f) && Near(cfg.min_alpha, 0.0041f));
+	const float cutoff = 1580.0f;     // 0.52 of it is 821.6; the midpoint of the fade is 1200.8
+	KT1_CHECK(Near(TerrainLodAlpha(0.0f, cutoff, 0.0f, cfg), 1.0f));
+	KT1_CHECK(Near(TerrainLodAlpha(821.6f, cutoff, 0.0f, cfg), 1.0f));
+	KT1_CHECK(Near(TerrainLodAlpha(1200.8f, cutoff, 0.0f, cfg), 0.5f));
+	KT1_CHECK(Near(TerrainLodAlpha(1580.0f, cutoff, 0.0f, cfg), 0.0f));
+	KT1_CHECK(Near(TerrainLodAlpha(3000.0f, cutoff, 0.0f, cfg), 0.0f));
+	const float nearCutoff = 1000.0f;     // 0.52 of it is 520; the midpoint of the near fade is 760; no far cut-off here
+	KT1_CHECK(Near(TerrainLodAlpha(520.0f, 0.0f, nearCutoff, cfg), 0.0f));
+	KT1_CHECK(Near(TerrainLodAlpha(760.0f, 0.0f, nearCutoff, cfg), 0.5f));
+	KT1_CHECK(Near(TerrainLodAlpha(1000.0f, 0.0f, nearCutoff, cfg), 1.0f));
+	KT1_CHECK(Near(TerrainLodAlpha(1500.0f, 0.0f, nearCutoff, cfg), 1.0f));
+	const float atMin = cutoff - cfg.min_alpha * (cutoff - cfg.fade_fraction * cutoff);     // where the far alpha reaches min_alpha
+	KT1_CHECK(Near(TerrainLodAlpha(atMin, cutoff, 0.0f, cfg), cfg.min_alpha, 0.0005f));
+	KT1_CHECK(TerrainDecalDrawn(atMin - 0.1f, cutoff, 0.0f, cfg));
+	KT1_CHECK(!TerrainDecalDrawn(atMin + 0.1f, cutoff, 0.0f, cfg));
+	KT1_CHECK(TerrainDecalDrawn(atMin - 0.1f, cutoff, 0.0f, cfg) == (TerrainLodAlpha(atMin - 0.1f, cutoff, 0.0f, cfg) >= cfg.min_alpha));
+}
+
+KT1_CASE("DEC-TERRAIN-GROUPS-HIST", "terrain groups in first-seen order and the fidelity deciles of the areas") {
+	const TerrainDecalGroups groups = TerrainGroups({"a", "", "a", "b", "a"});
+	KT1_CHECK_EQ(static_cast<int>(groups.groups.size()), 2);
+	KT1_CHECK(groups.groups[0].name == "a" && groups.groups[0].members == std::vector<int>({0, 2, 4}));
+	KT1_CHECK(groups.groups[1].name == "b" && groups.groups[1].members == std::vector<int>({3}));
+	KT1_CHECK(groups.ungrouped == std::vector<int>({1}));
+	const std::vector<float> areas = {900.0f, 100.0f, 400.0f, 100.0f, 1600.0f};
+	const auto thresholds = LodThresholds(areas);
+	KT1_CHECK(Near(thresholds[0], 0.0f));
+	for (size_t i = 1; i < thresholds.size(); ++i) KT1_CHECK(thresholds[i] >= thresholds[i - 1]);
+	KT1_CHECK(Near(thresholds[9], 1600.0f));     // distinct areas 100, 400, 900, 1600: slot 9 is the last of them
+	KT1_CHECK(Near(thresholds[static_cast<size_t>(std::clamp(-3, 0, 9))], thresholds[0]));
+	KT1_CHECK(Near(thresholds[static_cast<size_t>(std::clamp(99, 0, 9))], thresholds[9]));
+}
