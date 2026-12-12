@@ -94,6 +94,9 @@ void OpenCheats(Host& host) {
 	}
 	d.html = t + "</div>";
 	d.buttons.push_back({.label = T("cheats.no_damage"), .fn = [&host] { host.Ask("command", {Value("nodamage")}); }});
+	// 27-013: the engine's destroy (death sequence) and remove (none) act on my selection; the engine refuses both unless cheats are on
+	d.buttons.push_back({.label = T("cheats.kill_selected"), .fn = [&host] { host.Ask("command", {Value("destroy")}); }});
+	d.buttons.push_back({.label = T("cheats.remove_selected"), .fn = [&host] { host.Ask("command", {Value("remove")}); }});
 	d.buttons.push_back({.label = T("cheats.kill_army"), .fn = [&host] {
 		host.Confirm(T("cheats.kill_army"), T("cheats.kill_army_text"), T("cheats.kill_army"), [&host] {
 			host.Ask("command", {Value("killall " + std::to_string(picks.team))});
