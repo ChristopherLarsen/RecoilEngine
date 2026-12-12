@@ -63,7 +63,7 @@ protected:
 		return {-29, {   // DESIGN: the widget's layer
 			{"flag", "minimapAlways"},
 			{"action", "ping_alert", "ping", {"=alert"}}, {"action", "ping_move", "ping", {"=move"}}, {"action", "ping_attack", "ping", {"=attack"}},
-			{"action", "marker", "marker"},
+			{"action", "marker", "marker"}, {"action", "rename_unit", "renameunit"},   // UI-T17
 			{"api", "hudPings.Ping", "ping"}, {"api", "hudPings.Marker", "marker"}, {"api", "hudPings.Goto", "goto"},
 			{"api", "hudPings.Markers", "markers"}, {"api", "hudPings.Pings", "pings"}, {"api", "hudPings.Rename", "rename"},
 			{"api", "hudPings.Move", "move"}, {"api", "hudPings.Delete", "delete"}, {"api", "hudPings.Renew", "renew"},
@@ -92,7 +92,10 @@ protected:
 			return 1;
 		} else if (name == "release") Drop(ArgNumber(0), ArgNumber(1));
 		else if (name == "map") for (const auto& p: pings) S::MapRing(Colour(p.kind, 1.0f), p.place.x, p.place.z, 150.0f, 12);   // DESIGN: ring
-		else if (name == "ping" || name == "marker" || name == "goto") {
+		else if (name == "renameunit") {
+			lua_pushboolean(L, NameSelected());
+			return 1;
+		} else if (name == "ping" || name == "marker" || name == "goto") {
 			lua_pushboolean(L, name == "ping" ? SendPing(ArgString(0)) : name == "marker" ? Marker() : Goto());
 			return 1;
 		} else if (name == "markers") return PushMarkers();
@@ -166,6 +169,17 @@ private:
 		edited = near.value_or(0);
 		Call("WG.hudNative.Prompt", {std::string(near ? "Rename:" : "Marker:"), std::string(NAME), std::string("named")});
 		return true;
+	}
+	bool NameSelected() {                          // UI-T17: the same dialog, for the first selected unit of mine (a panel button or a key)
+		if (!CanSend()) return false;
+		for (const int id: M::Selection()) {
+			if (U::TeamOf(id) != M::MyTeam()) continue;
+			asked = "unm:" + std::to_string(id) + ":";
+			edited = 0;
+			Call("WG.hudNative.Prompt", {std::string("Unit name:"), std::string(NAME), std::string("named")});
+			return true;
+		}
+		return false;
 	}
 	static void Rename(int id, const std::string& text) {   // an empty name deletes it
 		RulesMsg(text.empty() ? "mrk:del:" + std::to_string(id) : "mrk:rename:" + std::to_string(id) + ":" + text);
