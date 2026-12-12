@@ -79,6 +79,7 @@ public:
 		return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<MatchObservers*>(r) : nullptr;
 	}
 	void Defeated(int32_t team, int32_t f) {
+		if (MatchOptionsApi::Text("defeat_observe", "1") == "0") return;   // 15-099: the defeated may be refused the observer view (PARITY: victory.lua)
 		for (const int32_t p : MO::OnDefeat(state, team)) {
 			changes.push_back({p, f});
 			LOG("[MCH] observers: player %d becomes an observer (army %d defeated), frame %d", p, team, f);
