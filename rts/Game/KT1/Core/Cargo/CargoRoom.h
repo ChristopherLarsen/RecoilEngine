@@ -66,6 +66,15 @@ struct Candidate {
 };
 std::vector<int32_t> CallTransports(std::span<const Candidate> cands, float x, float z, float radius);
 
+// port 13-084: where an unloaded unit may be set down. Grid offsets (in cells of the unit's footprint) to try in order: the
+// spot under the transport first, then square rings outward up to `rings`, nearest first; ties keep a fixed order. The
+// original looks for free room around the transport and else the nearest valid spot; the caller tests each offset.
+struct Cell {
+	int32_t x = 0, z = 0;
+	bool operator==(const Cell& o) const { return x == o.x && z == o.z; }
+};
+std::vector<Cell> UnloadSpots(int32_t rings);
+
 } // namespace KT1::Core::Cargo
 
 #endif

@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <utility>
 
 namespace KT1::Core::Cargo {
@@ -104,6 +105,19 @@ std::vector<int32_t> CallTransports(std::span<const Candidate> cands, float x, f
 	}
 	std::stable_sort(near.begin(), near.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
 	for (const auto& n : near) out.push_back(n.second);
+	return out;
+}
+
+std::vector<Cell> UnloadSpots(int32_t rings) {
+	std::vector<Cell> out{Cell{}};
+	for (int32_t k = 1; k <= rings; ++k) {
+		std::vector<Cell> ring;
+		for (int32_t z = -k; z <= k; ++z)
+			for (int32_t x = -k; x <= k; ++x)
+				if (std::max(std::abs(x), std::abs(z)) == k) ring.push_back(Cell{x, z});
+		std::stable_sort(ring.begin(), ring.end(), [](const Cell& a, const Cell& b) { return a.x * a.x + a.z * a.z < b.x * b.x + b.z * b.z; });
+		out.insert(out.end(), ring.begin(), ring.end());
+	}
 	return out;
 }
 
