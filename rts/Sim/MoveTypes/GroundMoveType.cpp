@@ -3122,6 +3122,23 @@ void CGroundMoveType::HandleUnitCollisions(
 		pushCollidee = pushCollidee && (!collidee->beingBuilt && !collidee->UsingScriptMoveType() && !collidee->moveType->IsPushResistant());
 		pushCollider = pushCollider && !collider->moveType->HoldsAgainstPush();
 		pushCollidee = pushCollidee && !collidee->moveType->HoldsAgainstPush();   // supcom: SupComGoRound (an idle unit is never displaced)
+		// recheck 03-109 #1/#2 (PARITY: Sim DoCollisionsFor, CollisionImpulseAllowed and kMinPushFactor 0.1): a unit takes a push
+		// only when its footprint has no flags, or both footprints ignore structures (IgnoreStructures); and only when its
+		// mass share of the pair, other / (own + other), is above 0.1, so a unit about nine times heavier is not shoved.
+		// Synced mod option SupComPushGate, default 1 (0 = the old rule)
+		static const bool pushGate = SupComSimSwitch::Get("SupComPushGate", true);
+		if (pushGate) {
+			constexpr float MIN_PUSH_SHARE = 0.1f; // PARITY: kMinPushFactor
+			const auto ignores = [](const CUnit* u) { return (u->moveDef != nullptr && u->moveDef->supcomIgnoreStructures); };
+			const auto allowed = [&](const CUnit* pushed, const CUnit* against) {
+				if (ignores(pushed) && !ignores(against))
+					return false;
+				const float mSum = pushed->mass + against->mass;
+				return (mSum <= 0.0f || (against->mass / mSum) > MIN_PUSH_SHARE);
+			};
+			pushCollider = pushCollider && allowed(collider, collidee);
+			pushCollidee = pushCollidee && allowed(collidee, collider);
+		}
 		// MOV-PAR M-12 (parity plan 3): ships never push ships: the collision is met as an obstacle, with a repath (mod option
 		// SupComShipsHold, default 1)
 		static const bool shipsHold = SupComSimSwitch::Get("SupComShipsHold", true);

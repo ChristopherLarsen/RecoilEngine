@@ -202,6 +202,8 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_IGNORED(priorityLead),
 	CR_IGNORED(priorityOrder),
 	CR_IGNORED(priorityDistance),
+	// recheck 03-119 #1: appended so the members above keep their saved places
+	CR_MEMBER(liftDepth),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -2500,7 +2502,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				const float arrival = std::max(goalRadius, float(SQUARE_SIZE));
 				const float sec1 = 1.0f / std::max(math::cos(d * 0.5f), 0.05f) - 1.0f;
 				const float r = std::max(arrival / std::max(sec1, 1e-3f), MIN_CORNER_RADIUS);
-				const float w = turnRate * math::TWOPI / SPRING_CIRCLE_DIVS;
+				// PARITY: CAiPathSpline caps from the travel turn rate (mTurnRate), not the hover facing rate (recheck 03-102 #1)
+				const float w = baseTurnRate * math::TWOPI / SPRING_CIRCLE_DIVS;
 				const float cap = w * r;
 				const float allow = math::sqrt(cap * cap + 2.0f * decRate * std::max(toPoint - arrival, 0.0f));
 
@@ -2523,8 +2526,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		// has a huge circle, so no cap in effect).
 		{
 			const float3 here = owner->pos * XZVector;
-			const float3 fwd = (flatFrontDir * XZVector).SafeNormalize2D();
-			const float w = turnRate * math::TWOPI / SPRING_CIRCLE_DIVS;
+			// PARITY: the circle is tangent to the travel direction and turned at the travel rate (CAiPathSpline mTurnRate);
+			// a hover's body facing rate applies only to the body afterwards (recheck 03-102 #1)
+			const float3 fwd = (MotionDir() * XZVector).SafeNormalize2D();
+			const float w = baseTurnRate * math::TWOPI / SPRING_CIRCLE_DIVS;
 			const float arrival = std::max(goalRadius, float(SQUARE_SIZE));
 			const auto CircleCap = [&](const float3& target) {
 				const float3 rel = (target * XZVector) - here;
@@ -2988,6 +2993,11 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 
 float CSupComGroundMoveType::CurrentDepth() const
 {
+	// PARITY: CUnitMotion SnapToWater stores the floor-clamped elevation in mSubElevation, so a shallow-floor lift is
+	// kept after the water deepens again, until the next dive order (recheck 03-119 #1)
+	if (liftDepth >= 0.0f && !IsDiving())
+		return std::min(liftDepth, depthTo);
+
 	if (depthFrames <= 0.0f)
 		return depthTo;
 
@@ -3018,6 +3028,7 @@ void CSupComGroundMoveType::StartDive(bool submerge)
 	// proportional frames below then smoothstep that depth to 0 (03-119)
 	const float from = (!submerge && seabedDepth > 0.0f)? seabedDepth: CurrentDepth();
 	seabedDepth = 0.0f;
+	liftDepth = -1.0f;
 	const float to = submerge? diveDepth: 0.0f;
 
 	subOrdered = submerge;
@@ -3308,6 +3319,8 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 		const float height = KT1::Core::SubDive::TargetHeight(floor, -CurrentDepth(), floorClearance, following);
 		if (following)
 			seabedDepth = -height;
+		else if (subOrdered && !IsDiving() && height > -CurrentDepth())
+			liftDepth = std::max(0.0f, -height);
 		owner->Move(UpVector * (height - owner->pos.y), true);
 		return;
 	}

@@ -34,6 +34,19 @@
 #include "System/SpringHash.h"
 
 // the per-frame approach rate to the top speed that reaches 90 % of it in rise90 seconds
+// PARITY: Unit.cpp speed-through (recheck 03-101 #2): the current command and the next are both movement ones (move,
+// attack, patrol, fight, guard), so the unit flies through its goal at top speed instead of slowing into it
+static bool HoverSpeedThrough(const CUnit* owner)
+{
+	if (owner->commandAI == nullptr)
+		return false;
+	const CCommandQueue& q = owner->commandAI->commandQue;
+	if (q.size() <= 1)
+		return false;
+	const auto busy = [](int id) { return (id == CMD_MOVE || id == CMD_ATTACK || id == CMD_PATROL || id == CMD_FIGHT || id == CMD_GUARD); };
+	return busy(q[0].GetID()) && busy(q[1].GetID());
+}
+
 static float RiseRate(float rise90)
 {
 	return (math::log(10.0f) / std::max(1.0f / GAME_SPEED, rise90) / GAME_SPEED);
@@ -669,7 +682,8 @@ void CSupComAirMoveType::UpdateFlight()
 			float3 flatSpeed = owner->speed * XZVector;
 			dir = (flatSpeed.SqLength2D() > 0.0f)? flatSpeed.SafeNormalize2D(): ZeroVector;
 		} else {
-			horSpeed = std::min(horSpeed, response * goalDist);
+			if (!HoverSpeedThrough(owner))
+				horSpeed = std::min(horSpeed, response * goalDist);
 			dir = (goalDist > 0.0f)? (toGoal / goalDist): ZeroVector;
 
 			if (goalDist > 1.0f)
@@ -1085,7 +1099,9 @@ void CSupComAirMoveType::UpdateFall()
 	step.y = fallVelocity.y - 0.5f * fallGravity;
 	fallVelocity.y -= fallGravity;
 
-	const float groundHeight = CGround::GetHeightReal(pos.x + step.x, pos.z + step.z);
+	// PARITY: CUnitMotion ballistic step clips a non-amphibious body at the water surface (recheck 03-097 #2): the
+	// contact height is the reference height (ground or water, whichever is higher), so a wreck crashes on the water
+	const float groundHeight = ReferenceHeight(pos.x + step.x, pos.z + step.z);
 
 	if (pos.y + step.y <= groundHeight) {
 		// ground contact: the unit crashes where it hits
@@ -1123,7 +1139,11 @@ void CSupComAirMoveType::BounceFall(const float3& surfacePos, const float3& norm
 
 bool CSupComAirMoveType::AirPassThrough(const CUnit* owner, const CUnit* other)
 {
-	if (owner == nullptr || other == nullptr || dynamic_cast<const CSupComAirMoveType*>(owner->moveType) == nullptr)
+	// recheck 03-114 #2 (PARITY: Sim.cpp skips every airborne air candidate): either side being a SupCom aircraft is
+	// enough, so a plain hover drone no longer shoves a SupCom aircraft it overlaps
+	if (owner == nullptr || other == nullptr)
+		return false;
+	if (dynamic_cast<const CSupComAirMoveType*>(owner->moveType) == nullptr && dynamic_cast<const CSupComAirMoveType*>(other->moveType) == nullptr)
 		return false;
 	if (!owner->IsInAir() || !other->IsInAir())
 		return false;
