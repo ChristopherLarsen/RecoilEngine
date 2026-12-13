@@ -192,6 +192,7 @@ void PlantFall::Burn(int32_t f) {   // R5b: a burning plant that still stands fa
 
 // 16-053: a hit kicks the plant; broken, the swing speeds up like gravity, else a spring brings it back
 static constexpr float WHACK = 0.01f;   // DESIGN: the kick a felling hit gives, radians a tick
+static constexpr float SWAY_KICK = 0.052f;   // 20-002, DESIGN: the kick a standing plant's brush gives, radians a tick
 static void Tip(CFeature& t, const PF::Fall& f) {
 	float3 up;
 	PF::TiltUp(math::sin(f.fallAngle), math::cos(f.fallAngle), math::sin(f.fallDir), math::cos(f.fallDir), up.x, up.y, up.z);
@@ -202,6 +203,7 @@ static void Tip(CFeature& t, const PF::Fall& f) {
 }
 
 void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
+	state.swaying.erase(id);   // 20-002: felled, any sway is over
 	CFeature* t = At(id);
 	if (t == nullptr || state.fallen.count(id) != 0) return;
 	const PF::Values& v = state.values;
@@ -330,7 +332,11 @@ void PlantFall::Contact(float x, float z, int32_t id, int32_t f) {
 	if (t == nullptr || state.fallen.count(falls) != 0) return;
 	float ux = 0, uz = 0;
 	PF::Direction(t->pos.x, t->pos.z, x, z, falls, ux, uz);
-	Fall(falls, ux, uz, f);
+	if (d->kind == PF::SINGLE && state.swaying.count(falls) == 0) {   // 20-002: a brush sways a standing single (a cluster's singles still fall, below)
+		PF::Whack(state.swaying[falls], ux, uz, SWAY_KICK, false, math::atan2(ux, uz));
+		return;
+	}
+	Fall(falls, ux, uz, f);   // already swaying: pushing through fells it (Fall drops the sway entry and starts the breaking swing)
 }
 
 void PlantFall::Topple(int32_t f) {    // 16-053: the swing, a tick at a time, until it lies flat
@@ -356,6 +362,27 @@ void PlantFall::Topple(int32_t f) {    // 16-053: the swing, a tick at a time, u
 			const int32_t delay = s.sinkAt - s.at;
 			s.sinkAt = f + delay;
 			s.goneAt = s.sinkAt + static_cast<int32_t>(v.remove);
+		}
+	}
+}
+
+void PlantFall::SwayStep(int32_t f) {    // 20-002: the sway, a tick at a time, until settled upright; the base never moves
+	(void)f;   // sway is a per-tick step like the swing's, with no timed sink to schedule
+	const PF::Values& v = state.values;
+	for (auto it = state.swaying.begin(); it != state.swaying.end(); ) {
+		CFeature* t = At(it->first);
+		if (t == nullptr) {
+			it = state.swaying.erase(it);
+			continue;
+		}
+		PF::Fall& s = it->second;
+		PF::StepFall(s, v);
+		if (PF::Settled(s)) {
+			Tip(*t, PF::Fall{});   // one upright tip, then it stands again
+			it = state.swaying.erase(it);
+		} else {
+			Tip(*t, s);
+			++it;
 		}
 	}
 }
@@ -397,6 +424,7 @@ void PlantFall::Frame(int32_t f, const std::vector<int32_t>& contacts) {
 	for (const int32_t id : met) Break(id);
 	for (size_t i = 0; i + 1 < contacts.size(); i += 2)   // DESIGN: pairs
 		if (const CUnit* u = Doors::Unit(contacts[i])) Contact(u->pos.x, u->pos.z, contacts[i + 1], f);
+	if (!state.swaying.empty()) SwayStep(f);   // 20-002: after the contacts that push the plants
 	if (!state.burning.empty()) Burn(f);
 	if (!state.sinking.empty()) {
 		Topple(f);

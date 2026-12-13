@@ -114,6 +114,43 @@ KT1_CASE("PLANTFALL-FLIP", "16-053: a negative angle flips the swing and turns t
 	KT1_CHECK(f.fallAngle > 0.0f && f.angVel > 0.0f);
 	KT1_CHECK(std::fabs(f.fallDir - (0.5f + 3.14159265f)) < 1e-4f);
 }
+KT1_CASE("PLANTFALL-SWAY-SETTLE", "20-002: a brush at the sway kick peaks near it and settles upright, unbroken, within 60 ticks") {
+	PF::Fall f;
+	PF::Values v;
+	PF::Whack(f, 0.0f, 1.0f, 0.052f, false, std::atan2(0.0f, 1.0f));
+	KT1_CHECK(!f.broken && f.hit && !PF::Settled(f));
+	float peak = 0.0f;
+	int ticks = 0;
+	while (!PF::Settled(f) && ticks < 60) {
+		PF::StepFall(f, v);
+		++ticks;
+		if (f.fallAngle > peak) peak = f.fallAngle;
+	}
+	KT1_CHECK(PF::Settled(f) && ticks <= 60 && peak > 0.04f && peak < 0.06f && !f.broken && std::fabs(f.fallAngle) < 0.002f);
+}
+KT1_CASE("PLANTFALL-SWAY-LATCH", "20-002: until broken a whack re-aims and sets the latch; once broken only the kick adds") {
+	PF::Fall f;
+	const float dirA = std::atan2(0.0f, 1.0f);
+	const float dirB = std::atan2(1.0f, 0.0f);
+	const float dirC = std::atan2(0.0f, -1.0f);
+	PF::Whack(f, 0.0f, 1.0f, 0.02f, false, dirA);
+	KT1_CHECK(!f.broken && f.hit && std::fabs(f.fallDir - dirA) < 1e-6f && std::fabs(f.angVel - 0.02f) < 1e-6f);
+	PF::Whack(f, 1.0f, 0.0f, 0.03f, true, dirB);
+	KT1_CHECK(f.broken && f.hit && std::fabs(f.fallDir - dirB) < 1e-6f && std::fabs(f.angVel - 0.05f) < 1e-5f);
+	PF::Whack(f, 0.0f, -1.0f, 0.04f, true, dirC);
+	KT1_CHECK(f.broken && std::fabs(f.fallDir - dirB) < 1e-6f && std::fabs(f.angVel - 0.09f) < 1e-5f);
+}
+KT1_CASE("PLANTFALL-SWAY-SAVE", "20-002: a swaying plant round-trips through the save walker") {
+	PF::State s, t;
+	PF::Fall sway;
+	sway.fallAngle = 0.03f;
+	sway.angVel = -0.01f;
+	sway.fallDir = 0.5f;
+	sway.broken = false;
+	sway.hit = true;
+	s.swaying[7] = sway;
+	KT1_CHECK(Back(s, t) && t.swaying.size() == 1 && t.swaying[7].fallAngle == 0.03f && t.swaying[7].angVel == -0.01f && t.swaying[7].fallDir == 0.5f && !t.swaying[7].broken && t.swaying[7].hit);
+}
 KT1_CASE("PLANTFALL-SINGLES", "a cluster breaks into its biome's single plants, else any") {
 	PF::State s, t;
 	s.singlesOf.push_back({"a", {4, 5}});
