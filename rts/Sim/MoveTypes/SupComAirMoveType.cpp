@@ -274,7 +274,8 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	// draw per aircraft (none for a cruise height too low to take it); MOV-013 v4 keeps the draw apart from the lane so
 	// a script elevation can replace the def's
 	cruiseHeight = ud->wantedHeight;
-	if (cruiseHeight > 2.0f * CRUISE_JITTER)
+	// supcom_air_cruise_jitter 0 (a test fixture) takes no draw and no offset: DESIGN, a def switch, default on (recheck 03-008)
+	if (cruiseHeight > 2.0f * CRUISE_JITTER && CustomParam(ud, "supcom_air_cruise_jitter", 1.0f) != 0.0f)
 		jitterOffset = (gsRNG.NextFloat() * 2.0f - 1.0f) * CRUISE_JITTER;
 	wantedHeight = EffectiveCruise();
 	orgWantedHeight = wantedHeight;
