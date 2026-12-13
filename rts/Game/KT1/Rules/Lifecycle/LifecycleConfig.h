@@ -19,6 +19,7 @@ struct LifecycleConfig {
 	float aim_min_radius = 320.0f;     // PLACEHOLDER: the least search radius, elmos
 	float aim_range_factor = 1.1f;     // PLACEHOLDER: search radius over weapon range
 	bool rebuild = true;               // DESIGN (port 02-070): repairers of a structure that dies rebuild it
+	float rebuild_overkill = 1.0f;     // PARITY:02-070 overkill ratio above which no wreck is left, so no rebuild
 	std::vector<std::string> terrain_health;   // DESIGN (port 02-098): "terrain type name:health per second"; our maps have none
 	float terrain_period_s = 1.05f;    // DESIGN (port 05-036: near the original's 1.0 s, never equal)
 	std::vector<std::string> activation;       // DESIGN (port 02-116): "unit code:seconds"; no roster unit has an activation yet
@@ -31,6 +32,7 @@ struct LifecycleConfig {
 		s.Field("aim_min_radius", aim_min_radius, Data::AtLeast(0));
 		s.Field("aim_range_factor", aim_range_factor, Data::AtLeast(0));
 		s.Field("rebuild", rebuild);
+		s.Field("rebuild_overkill", rebuild_overkill, Data::AtLeast(0));
 		s.Field("terrain_health", terrain_health);
 		s.Field("terrain_period_s", terrain_period_s, Data::AtLeast(0));
 		s.Field("activation", activation);

@@ -189,7 +189,7 @@ void GiantDeath(const FxEnv& env, const UnitGoneIn& in) {
 
 // gfx_criteria_fx: the death for the criteria effects; a land death's wreck waits for the main blast
 void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in) {
-	if (!env.config.core.criteria_owns_hits || in.now.beingBuilt) return;   // crit_fx_off: the gadget is off
+	if (!env.config.core.criteria_owns_hits) return;   // crit_fx_off: the gadget is off; port 02-078 #5: a killed construction site still gets the main blast and debris (PARITY: 02-078)
 	const CriteriaTimingConfig& c = env.config.criteria;
 	const Vec3& p = in.now.pos;
 	const DeathMedium medium = MediumOfDeath(c, p.y, env.world.groundHeight(env.world.ctx, p.x, p.z));
