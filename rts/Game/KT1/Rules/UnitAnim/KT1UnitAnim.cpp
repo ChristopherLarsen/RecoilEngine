@@ -686,7 +686,7 @@ private:
 		const bool rolling = U.loco == L_TREADS || U.loco == L_WHEELS;
 		if (rolling || U.loco == L_LEGS) {
 			float rate = 0, sl = 0, sr = 0;
-			if (moving) { rate = U.vs / U.stride; sl = rate; sr = rate; }
+			if (moving) { rate = (U.loco == L_LEGS ? math::fabs(U.vs) : U.vs) / U.stride; sl = rate; sr = rate; }   // recheck 03-061 #2: unsigned speed for the leg cycle
 			else if (U.spin && turning) {
 				const float s = U.turn > 0 ? 1 : -1;
 				rate = s * spinRate; sl = -s * spinRate; sr = s * spinRate;
