@@ -64,6 +64,7 @@ protected:
 			{"api", "hudOrders.PickFire", "pickfire"},
 			{"api", "hudOrders.ModeState", "mode"},
 			{"api", "hudOrders.WatchAttack", "watched"},
+			{"action", "select_drones", "selectdrones"},   // port 17-131
 			{"action", "dive_all", "diveall"},        // port leaf 17-106
 			{"action", "undive_all", "surfaceall"},
 			{"action", "target_prefer_hover", "preferhover"},   // port leaf 17-199
@@ -100,7 +101,8 @@ protected:
 		else if (name.rfind("toggle_", 0) == 0) {
 			const auto at = std::find(grid.toggleKinds.begin(), grid.toggleKinds.end(), name.substr(7));
 			if (at != grid.toggleKinds.end()) ClickToggle(static_cast<int>(at - grid.toggleKinds.begin()));
-		} else if (name == "diveall" || name == "surfaceall") U::Give(L, M::Selection(), O::DIVE, {name == "diveall" ? 1.0f : 0.0f});   // DESIGN: the order's parameter
+		} else if (name == "selectdrones") SelectDrones();
+		else if (name == "diveall" || name == "surfaceall") U::Give(L, M::Selection(), O::DIVE, {name == "diveall" ? 1.0f : 0.0f});   // DESIGN: the order's parameter
 		else if (name == "preferhover") PreferHovered();
 		else if (name == "preferreset") U::Give(L, M::Selection(), O::TARGET_PRIORITY, {0.0f});   // mode 0: the defaults
 		else if (name == "commanded") Commanded(static_cast<int>(ArgNumber(0)), static_cast<int>(ArgNumber(1)));
@@ -311,6 +313,17 @@ private:
 		e->SetClass("prio-mixed", s == 2);
 	}
 
+	void SelectDrones() {                  // port 17-131: the drones of the selected stations and carriers replace the selection
+		const auto owners = M::Selection();
+		if (owners.empty()) return;
+		std::vector<int> drones;
+		for (const int unit: U::OfTeam(U::TeamOf(owners.front()))) {
+			const auto owner = U::Rule(unit, "spc_drone_owner");
+			if (owner && std::find(owners.begin(), owners.end(), static_cast<int>(*owner)) != owners.end()) drones.push_back(unit);
+		}
+		if (!drones.empty()) U::Select(L, drones);
+	}
+
 	void Click(int position) {
 		const O::Slot* slot = nullptr;
 		if (position >= O::POSITIONS) {
@@ -324,6 +337,7 @@ private:
 			return;
 		}
 		ClosePopup();
+		if (c.id == O::DRONE_ASSIST && U::Keys().ctrl) { SelectDrones(); return; }   // port 17-131: ctrl-click the drone tile selects the drones
 		if (c.id == O::STOP) Call("WG.hudOrders.Stop");   // one Stop rule for every unit (hud_queueedit.lua)
 		else if (c.type == O::TYPE_ICON) U::Give(L, M::Selection(), c.id, {}, U::Keys().shift ? U::SHIFT : U::NONE);
 		else if (c.type == O::TYPE_MODE) U::Give(L, M::Selection(), c.id, {O::NextState(c, ModeOf(c.id))});

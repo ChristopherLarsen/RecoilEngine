@@ -2,6 +2,7 @@
 // Split commands, category selection and the command unit's select and order path (code/LuaUI/Widgets/hud_split.lua,
 // ui_select_command_unit.lua).
 
+#include "Game/KT1/Core/Input/CatExpr.h"
 #include "Game/KT1/Core/Input/Pick.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Host/InputReads.h"
@@ -57,6 +58,7 @@ protected:
 			{"api", "hudSplit.Parts", "parts"},
 			{"action", "pick_nextextractor", "nextextractor"},
 			{"api", "hudSplit.Category", "all"},
+			{"api", "hudSplit.CatSelect", "catexpr"},   // ports 17-181, 17-198: (expression)
 		}};
 		struct Names { std::string map, view, pass; };
 		static const auto names = [] {   // a door keeps pointers to its words
@@ -68,6 +70,12 @@ protected:
 			doors.doors.push_back({"action", n.map.c_str(), "pick", {n.pass.c_str(), "=map"}});
 			doors.doors.push_back({"action", n.view.c_str(), "pick", {n.pass.c_str(), "=view"}});
 		}
+		static const auto slots = [] {   // catselect_<n>: the expression the player saved in profile catexpr<n> (17-198)
+			std::array<std::pair<std::string, std::string>, 8> out;
+			for (size_t i = 0; i < out.size(); ++i) out[i] = {"catselect_" + std::to_string(i + 1), "=" + std::to_string(i + 1)};
+			return out;
+		}();
+		for (const auto& n: slots) doors.doors.push_back({"action", n.first.c_str(), "catslot", {n.second.c_str()}});
 		return doors;
 	}
 	void Update(float) override {}
@@ -78,6 +86,8 @@ protected:
 		else if (name == "all") return All(ArgString(0), ArgNil(1) ? U::Keys().shift : ArgBool(1), ArgBool(2));
 		else if (name == "pick") return PickKey(ArgString(0), ArgString(1) == "view");
 		else if (name == "nextextractor") return NextExtractorKey();
+			else if (name == "catexpr") return CatSelect(ArgString(0));
+			else if (name == "catslot") return CatSelect(ProfileString(("catexpr" + ArgString(0)).c_str()));
 		else if (name == "commander") {
 			Choose();
 			return Number(chosen);
@@ -226,6 +236,18 @@ private:
 			if (I::Picked(static_cast<I::Pick>(at), FactsOf(u, *d))) out.push_back(u);
 		}
 		U::Select(L, out, U::Keys().shift);
+		return PushUnits(out);
+	}
+	// ports 17-181, 17-198: select own units matching a category expression ("AIR MOBILE +idle -TRANSPORTATION")
+	int CatSelect(const std::string& text) {
+		const auto expr = I::ParseCatExpr(text);
+		I::Units out;
+		if (expr.valid) for (const int u: U::OfTeam(M::MyTeam())) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr || (expr.inView && !U::OnScreen(L, u))) continue;
+			if (I::Matches(expr, FactsOf(u, *d))) out.push_back(u);
+		}
+		if (!out.empty()) U::Select(L, out, expr.add || U::Keys().shift);
 		return PushUnits(out);
 	}
 	int NextExtractorKey() {

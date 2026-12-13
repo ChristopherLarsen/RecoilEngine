@@ -3,7 +3,11 @@
 // form; the game side (hud_native_data.lua, templates) hands them over and writes them back.
 
 #include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Core/HudTemplates/ContextTemplates.h"
 #include "Game/KT1/Core/HudTemplates/Templates.h"
+#include "Game/KT1/Host/DrawOrderReads.h"
+#include "Game/KT1/Host/InputReads.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -60,6 +64,8 @@ protected:
 			{"api", "hudTemplates.Save", "save"},
 			{"action", "savetemplate", "save"},     // port leaf 17-028
 			{"api", "hudTemplates.SaveQueue", "savequeue"},
+			{"api", "hudTemplates.ContextCycle", "ctxcycle"},   // port leaves 17-051/052: the context template key
+			{"action", "context_template", "ctxcycle"},
 			{"api", "hudTemplates.Cycle", "cycle"},   // port leaf 17-082: the template group key
 		}};
 	}
@@ -107,6 +113,7 @@ protected:
 		} else if (name == "save") Save();
 		else if (name == "savequeue") SaveQueue();
 		else if (name == "cycle") Cycle(ArgBool(0));
+		else if (name == "ctxcycle") ContextCycle();
 		else if (name == "message") {              // the call-in: text, player
 			const auto msg = ArgString(0);
 			if (!msg.starts_with(T::PREFIX + "|")) return 0;
@@ -375,6 +382,67 @@ private:
 		cycled = list[at].handle;
 		Arm(cycled);
 	}
+	// leaves 17-051/052: each press arms the next template that fits what the player points at (or has armed); PARITY: the list is
+	// made on the first press and kept while the player keeps cycling, the step wraps
+	void ContextCycle() {
+		bool builder = false;
+		const auto can = Buildable(M::Selection(), builder);
+		if (!builder) {
+			Call("WG.sound.UI", {std::string("denied")});
+			return;
+		}
+		T::CtxContext c;
+		const auto armed = DrawOrderReads::ActiveCommandId();
+		const U::Def* unit = armed < 0 ? U::Find(-armed) : nullptr;
+		c.fromCommand = unit != nullptr;
+		const auto pointer = Input::Mouse();
+		const auto under = Input::TraceAt(pointer.x, pointer.y);
+		if (unit == nullptr && under.kind == Input::Hit::Unit) unit = U::Of(L, under.id);
+		if (unit != nullptr) {
+			c.unitBase = T::Base(unit->Param("eco_code"));
+			c.family = T::FamilyOf(unit->Param("eco_code"));
+		}
+		if (const auto ground = Input::GroundAt(pointer.x, pointer.y)) {
+			constexpr float MASS_REACH = 2.0f, HYDRO_REACH = 6.0f, ZOOM_FROM = 200.0f, ZOOM_SCALE = 0.005f;   // PARITY: reaches, in elmos, grow with the camera height above 200; PLACEHOLDER: the hydro spot's own radius (4)
+			const float zoom = std::max(1.0f, Input::CameraPosition().y * ZOOM_SCALE), floorY = ZOOM_FROM * ZOOM_SCALE;
+			const float scale = Input::CameraPosition().y > ZOOM_FROM ? zoom / floorY : 1.0f;
+			const auto near = [&](const std::vector<Core::Placement::Deposit>& spots, float reach) {
+				int n = 0;
+				for (const auto& d: spots) if (std::hypot(d.x - ground->x, d.z - ground->z) <= reach * scale) ++n;
+				return n;
+			};
+			c.mass = near(MatchFacts::MapPoints(), MASS_REACH);
+			c.hydro = near(MatchFacts::MapHydroPoints(), HYDRO_REACH);
+			c.onLand = U::Height(ground->x, ground->z) + 0.1f >= ground->y;   // PARITY: the ground's height at the point, not below the pointed height
+		}
+		const std::string key = c.family + "|" + std::to_string(c.mass) + std::to_string(c.hydro) + (c.onLand ? "L" : "W") + (c.fromCommand ? "C" : "H");
+		if (key != ctxKey || ctxList.empty()) {
+			ctxKey = key;
+			ctxStep = 0;
+			ctxList.clear();
+			const auto& all = T::CtxBuiltIn();
+			if (!c.fromCommand && !c.unitBase.empty()) {          // PARITY: the pointed unit alone first
+				const auto single = T::CtxSingleton(c.unitBase);
+				if (auto parts = T::CtxResolve(single.parts, can, CodeOf)) ctxList.push_back({"Single", std::move(*parts)});
+			}
+			for (const size_t i: T::CtxCandidates(c, all))
+				if (auto parts = T::CtxResolve(all[i].parts, can, CodeOf)) ctxList.push_back({all[i].name, std::move(*parts)});
+		}
+		if (ctxList.empty()) {
+			Call("WG.sound.UI", {std::string("denied")});
+			return;
+		}
+		const int n = static_cast<int>(ctxList.size()), at = T::CtxStep(ctxStep++, n);
+		std::vector<HudKit::Value> args = {std::string("HudPlacement"), std::string("armstamp")};
+		for (const auto& p: ctxList[at].parts) {
+			const auto* d = U::Named(p.name);
+			if (d == nullptr) return;
+			for (const int v: {d->id, p.dx, p.dz, p.facing}) args.emplace_back(static_cast<float>(v));
+		}
+		Call("WG.hudNative.Send", args);
+		HudKit::Text("tpl-notice", Core::HudKit::Esc("(" + std::to_string(at + 1) + "/" + std::to_string(n) + ") " + ctxList[at].name));   // PARITY: "(i/n) name"
+		notice = NOTICE_TIME;
+	}
 	bool KeyPress(const std::string& tab, int key) {
 		const auto mods = U::Keys();
 		if (managing != 0 || mods.ctrl || mods.alt || tab != "T") return false;
@@ -390,6 +458,10 @@ private:
 	T::List all;                                   // both kinds, each in its list's order
 	int handles = 0, managing = 0;                 // managing: the dialog's template
 	float notice = 0.0f;
+	struct CtxOffer { std::string name; std::vector<T::Part> parts; };
+	std::vector<CtxOffer> ctxList;                 // leaves 17-051/052: this cycle's candidates
+	std::string ctxKey;
+	int ctxStep = 0;
 	int cycled = 0;                                // leaf 17-082: the handle the group key armed last
 };
 
