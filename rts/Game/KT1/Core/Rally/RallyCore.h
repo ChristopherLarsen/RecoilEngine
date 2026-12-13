@@ -103,8 +103,18 @@ bool EngineStepsOnly(std::span<const QueuedView> queue, Num fx, Num fz);
 // the orders to give, in order (y left 0: the rule reads the ground height)
 void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out);
 
+// SeaFactoryUnit.lua CalculateRollOffPoint: a naval factory's roll-off. The side point takes the build point's lateral, and
+// its forward is scaled by NAVAL_BASE + NAVAL_STEP * sizeZ before ranking; no correction: the base exit points
+struct ExitCorrection {
+	bool naval = false;
+	Num lateral = 0;   // map units: the build point's offset along the factory's side axis
+	int32_t sizeZ = 0; // the built unit's footprint depth, squares
+};
+
 // air and naval units: R3d's side point (the world point of the exit point nearest the first rally point); false: none
 bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points, const RallyOrder& first, Num& x, Num& z);
+bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points, const RallyOrder& first,
+               const ExitCorrection& correction, Num& x, Num& z);
 
 // Rebuild: which of the unit's queued orders are the engine's steps to drop (by tag)
 struct QueueEntry {

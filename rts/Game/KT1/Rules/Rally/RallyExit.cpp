@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <string>
 
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
@@ -32,6 +33,8 @@ constexpr int32_t WAYPOINT = 39401; // DESIGN: the orders rule's waypoint step
 constexpr size_t POINT = 3;         // DESIGN: a point order's parameters
 
 bool IsPoint(const Command& c) { return c.GetNumParams() >= POINT; }
+
+bool Has(const std::string& s, const char* part) { return s.find(part) != std::string::npos; }
 
 bool SetSpeed(CUnit& u, float value) {   // Spring.MoveCtrl.SetGroundMoveTypeData(u, "maxSpeed", value)
 	static constexpr char KEY[] = "maxSpeed";
@@ -147,9 +150,21 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	p.at = gs->GetLuaSimFrame() + REBUILD_F;
 	p.till = gs->GetLuaSimFrame() + WATCH_F;
 	p.fx = fac->pos.x; p.fz = fac->pos.z;
-	// ECO-012 v10 R3d: first to the exit point nearest the rally
+	// ECO-012 v10 R3d: first to the exit point nearest the rally. A naval factory's point takes the build point's lateral
+	// (u->pos is still the build point here) and grows its forward with the built unit's length (SeaFactoryUnit.lua)
 	const std::vector<RA::ExitPoint> points = ExitPoints(*fac);
-	p.hasSide = RA::SidePoint(p.fx, p.fz, fac->buildFacing, points, CoreOf(list[0]), p.x, p.z);
+	RA::ExitCorrection roll;
+	roll.sizeZ = u->unitDef->zsize;
+	const auto& cp = fac->unitDef->customParams;
+	const auto code = cp.find("eco_code");
+	roll.naval = code != cp.end() && Has(code->second, "FAC-NAV") && !u->unitDef->canfly;
+	if (roll.naval) {
+		RA::Num f1 = 0, f2 = 1;
+		RA::Forward(fac->buildFacing, f1, f2);
+		const RA::Num dx = u->pos.x - fac->pos.x, dz = u->pos.z - fac->pos.z;
+		roll.lateral = (dx * f2 + dz * (-f1)) / static_cast<RA::Num>(SQUARE_SIZE);   // map units
+	}
+	p.hasSide = RA::SidePoint(p.fx, p.fz, fac->buildFacing, points, CoreOf(list[0]), roll, p.x, p.z);
 	if (p.hasSide) p.y = CGround::GetHeightReal(p.x, p.z);
 	state.leaving[id] = p;
 }
