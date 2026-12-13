@@ -122,7 +122,8 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1SprayMoving),
 	CR_MEMBER(kt1WasMoving),
 	CR_MEMBER(kt1SalvoStopsOnLoss),
-	CR_MEMBER(kt1Off)
+	CR_MEMBER(kt1Off),
+	CR_MEMBER(kt1Mode)
 ))
 
 
@@ -210,7 +211,8 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	kt1SprayMoving(-1.0f),
 	kt1WasMoving(false),
 	kt1SalvoStopsOnLoss(false),
-	kt1Off(false)
+	kt1Off(false),
+	kt1Mode(-1)
 {
 	assert(weaponMemPool.alloced(this));
 }
@@ -447,7 +449,7 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRequestedDir) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (kt1Off)   // KT1 port 06-075: a switched-off weapon never fires
+	if (kt1Off || !Kt1ModeOn())   // KT1 port 06-075/06-047: a switched-off or other-mode weapon never fires
 		return false;
 
 	if (!ignoreAngleGood && !angleGood)
@@ -703,6 +705,12 @@ bool CWeapon::HaveDeniedInterceptTarget() const
 }
 
 
+// KT1 port 06-047: PARITY: XSL0305/URL0104 scripts, the toggle swaps which weapon set is enabled
+bool CWeapon::Kt1ModeOn() const
+{
+	return kt1Mode < 0 || owner->activated == (kt1Mode == 1);
+}
+
 bool CWeapon::AllowWeaponAutoTarget() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -764,7 +772,7 @@ bool CWeapon::AllowWeaponAutoTarget() const
 bool CWeapon::AutoTarget()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (kt1Off || !AllowWeaponAutoTarget())   // KT1 port 06-075: a switched-off weapon picks no target
+	if (kt1Off || !Kt1ModeOn() || !AllowWeaponAutoTarget())   // KT1 port 06-075/06-047: a switched-off or other-mode weapon picks no target
 		return false;
 
 	// search for other in-range targets
