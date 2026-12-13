@@ -79,6 +79,30 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 		glLineWidth(3.0f);   // DESIGN
 		DrawStrategic(ctx);
 		DrawInterceptors(cam);
+		for (const Blast& b: blasts) {
+			if (b.bodies == nullptr) continue;
+			for (const NukeBodyNow& at: BodiesAt(b.plan, now - b.t0)) {
+				const NukeBody& body = *at.body;
+				if (at.alpha <= 0.0f || at.radius <= 0.0f) continue;
+				const Rgba colour{body.color[0], body.color[1], body.color[2], at.alpha};
+				if (body.shape == "ring") {
+					Blend(false);
+					GroundRing(Ground(), b.at.x, b.at.z, at.radius, std::max(8.0f * b.scale, at.radius * 0.06f), colour, 5.0f);   // DESIGN
+					Blend(true);
+				} else if (body.shape == "crater" || body.shape == "disc") {
+					Blend(false);
+					GroundDisc(Ground(), b.at.x, b.at.z, at.radius, colour, 0.0f, 4.0f);   // DESIGN
+					Blend(true);
+				} else if (body.shape == "stem" || body.shape == "column") {
+					for (const float k: {0.2f, 0.5f, 0.8f})   // DESIGN: a column of glows up the stem
+						Glow(cam, {b.at.x, b.at.y + at.height * k, b.at.z}, at.radius * (1.0f - 0.25f * k), colour, DISC);
+				} else if (body.shape == "cap" || body.shape == "sphere" || body.shape == "distortion") {
+					Glow(cam, {b.at.x, b.at.y + at.height, b.at.z}, at.radius, colour, DISC);
+				} else {   // dome and any other body: a glow disc at its centre height
+					Glow(cam, {b.at.x, b.at.y + at.height * 0.5f, b.at.z}, at.radius, colour, DISC);
+				}
+			}
+		}
 		for (const Burst& b: bursts) {
 			if (!b.on) continue;
 			const float k = (now - b.t0) / look.burst_time;

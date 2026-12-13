@@ -42,10 +42,18 @@ NukeConfig Set() {
 	c.shock = {"shock"};
 	c.decalSets = {{"soot", {{}}}};
 	c.lights = {{"big", 1.0f, 100.0f}};
+	NukeBody dome; dome.name = "dome"; dome.shape = "dome"; dome.t0 = 0.0f; dome.growS = 0.94f; dome.life = 2.73f; dome.r0 = 120.0f; dome.r1 = 1470.0f;
+	NukeBody ring; ring.name = "shock"; ring.shape = "ring"; ring.growS = 2.73f; ring.life = 2.73f; ring.r0 = 140.0f; ring.r1 = 1680.0f;
+	NukeBody stem; stem.name = "stem"; stem.shape = "stem"; stem.growS = 4.7f; stem.life = 9.45f; stem.r0 = 100.0f; stem.r1 = 441.0f; stem.h = 945.0f;
+	NukeBody cap; cap.name = "cap"; cap.shape = "cap"; cap.t0 = 4.7f; cap.growS = 1.5f; cap.life = 4.75f; cap.r0 = 441.0f; cap.r1 = 735.0f; cap.h = 945.0f;
+	NukeBody sphere; sphere.name = "distortion"; sphere.shape = "sphere"; sphere.growS = 0.3f; sphere.life = 1.26f; sphere.r0 = 50.0f; sphere.r1 = 336.0f;
+	sphere.h = 168.0f; sphere.color[3] = 0.18f;
+	c.bodySets = {{"main", {dome, ring, stem, cap, sphere}}};
 	NukeVariant v;
 	v.name = "big";
 	v.decals = "soot";
 	v.light = "big";
+	v.bodies = "main";
 	v.layers = {0, 1, 2, 3, 4, 5};
 	v.pulse = true;
 	c.variants = {v};
@@ -71,6 +79,12 @@ std::vector<ParticleAdd> Emitted(const NukePlan& p, float seed, NukeEmitted& out
 	std::vector<ParticleAdd> list;
 	out = EmitNuke(p, {0.0f, 0.0f, 0.0f}, 5.0f, seed, [&](const NukeLayer&, const ParticleAdd& a) { list.push_back(a); });
 	return list;
+}
+
+const NukeBodyNow* FindBody(const std::vector<NukeBodyNow>& list, const char* name) {
+	for (const NukeBodyNow& b: list)
+		if (b.body != nullptr && b.body->name == name) return &b;
+	return nullptr;
 }
 
 } // namespace
@@ -164,4 +178,75 @@ KT1_CASE("NUKE-WAVE", "a damage zone in bands paces the shock ring; at once, it 
 	const auto list = Emitted(p, 12345.0f, out);
 	const ParticleAdd& ring = list[1];
 	KT1_CHECK(Near(std::hypot(ring.vel.x, ring.vel.z), 108.0f) && Near(ring.life, 1.9f) && Near(ring.drag, 0.0f) && Near(ring.birth, 5.0f));
+}
+
+KT1_CASE("NUKE-BODIES-GROW", "the dome grows over 0.94s and is gone at its life; a scale of 2 doubles the radii") {
+	const NukeConfig c = Set();
+	NukePlan p;
+	PlanNuke(c, "big", {}, p);
+	KT1_CHECK(p.ok && p.bodies != nullptr);
+	const std::vector<NukeBodyNow> start = BodiesAt(p, 0.0f);
+	const NukeBodyNow* dome0 = FindBody(start, "dome");
+	KT1_CHECK(dome0 != nullptr && Near(dome0->radius, 120.0f));
+	const std::vector<NukeBodyNow> mid = BodiesAt(p, 0.47f);
+	const NukeBodyNow* dome = FindBody(mid, "dome");
+	KT1_CHECK(dome != nullptr && Near(dome->radius, 795.0f) && Near(dome->alpha, 1.0f));
+	const std::vector<NukeBodyNow> rising = BodiesAt(p, 2.35f);
+	const NukeBodyNow* stem = FindBody(rising, "stem");
+	KT1_CHECK(stem != nullptr && Near(stem->height, 472.5f) && Near(stem->radius, 270.5f));
+	KT1_CHECK(FindBody(BodiesAt(p, 2.73f), "dome") == nullptr && FindBody(BodiesAt(p, 4.6f), "cap") == nullptr);
+	const std::vector<NukeBodyNow> topping = BodiesAt(p, 4.7f);
+	const NukeBodyNow* cap = FindBody(topping, "cap");
+	KT1_CHECK(cap != nullptr && Near(cap->height, 945.0f) && Near(cap->radius, 441.0f));
+	NukeConfig twice = Set();
+	twice.variants[0].scale = 2.0f;
+	NukePlan wide;
+	PlanNuke(twice, "big", {}, wide);
+	const std::vector<NukeBodyNow> grown = BodiesAt(wide, 0.47f);
+	const NukeBodyNow* big = FindBody(grown, "dome");
+	KT1_CHECK(big != nullptr && Near(big->radius, 1590.0f));
+}
+
+KT1_CASE("NUKE-BODIES-GATE", "water, far, fog, the overview and reduced keep the bodies; a tiered blast past its far tier is nothing") {
+	const NukeConfig c = Set();
+	NukePlan p;
+	NukeState s;
+	Planned(c, s, p);
+	KT1_CHECK(p.bodies != nullptr);
+	s.water = true;
+	Planned(c, s, p);
+	KT1_CHECK(p.ok && p.bodies == nullptr && BodiesAt(p, 0.5f).empty());
+	s = {};
+	s.fogged = true;
+	Planned(c, s, p);
+	KT1_CHECK(p.bodies == nullptr);
+	s = {};
+	s.reduced = true;
+	Planned(c, s, p);
+	KT1_CHECK(p.bodies == nullptr);
+	s = {};
+	s.dist = 9001.0f;
+	Planned(c, s, p);
+	KT1_CHECK(p.ok && p.bodies == nullptr && p.far);
+	s = {};
+	s.overview = true;
+	Planned(c, s, p);
+	KT1_CHECK(p.ok && p.bodies == nullptr);
+	s.dist = 7000.0f;
+	s.overview = false;
+	Planned(c, s, p, "tiered");
+	KT1_CHECK(!p.ok && p.bodies == nullptr);
+}
+
+KT1_CASE("NUKE-BODIES-ENDS", "the plan ends with its last body, unless a decal outlives it") {
+	const NukeConfig c = Set();
+	NukePlan p;
+	PlanNuke(c, "big", {}, p);
+	KT1_CHECK(Near(BodyEnds(p), 9.45f));
+	NukeConfig crater = Set();
+	crater.decalSets[0].decals[0].life = 157.5f;
+	PlanNuke(crater, "big", {}, p);
+	KT1_CHECK(Near(BodyEnds(p), 157.5f));
+	PlanNuke(c, "none", {}, p);
+	KT1_CHECK(Near(BodyEnds(p), 0.0f));
 }

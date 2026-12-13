@@ -81,6 +81,7 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 		out.layers.push_back({&l, std::max(1, static_cast<int32_t>(std::floor(n + HALF))), waved});
 	}
 	if (!v->decals.empty() && !out.water && state.decals && !out.far && !out.fogged) out.decals = ByName(c.decalSets, v->decals);
+	if (!v->bodies.empty() && !out.water && !out.far && !out.fogged && !state.overview && !state.reduced) out.bodies = ByName(c.bodySets, v->bodies);
 	if (!v->light.empty() && state.lights && !state.reduced) out.light = ByName(c.lights, v->light);
 	out.pulse = v->pulse && state.shake && !state.reduceMotion && !state.reduced && !out.fogged;
 	if (state.reduceMotion) out.flashScale = c.flashDim;
@@ -144,6 +145,37 @@ NukeEmitted EmitNuke(const NukePlan& plan, const Core::Fx::Vec3& at, float now, 
 		}
 	}
 	return out;
+}
+
+std::vector<NukeBodyNow> BodiesAt(const NukePlan& plan, float age) {
+	std::vector<NukeBodyNow> out;
+	if (!plan.ok || plan.bodies == nullptr) return out;
+	for (const NukeBody& b: plan.bodies->bodies) {
+		const float local = age - b.t0;
+		if (local < 0.0f || local >= b.life) continue;
+		const float grown = b.growS > 0.0f ? std::clamp(local / b.growS, 0.0f, 1.0f) : 1.0f;
+		const bool placed = b.shape == "cap" || b.shape == "sphere";   // DESIGN: its h is where it sits, not how far it has risen
+		NukeBodyNow now;
+		now.body = &b;
+		now.radius = (b.r0 + (b.r1 - b.r0) * grown) * plan.scale;
+		now.height = (placed ? b.h : b.h * grown) * plan.scale;
+		const float fadeIn = std::clamp(local / 0.3f, 0.0f, 1.0f);                       // DESIGN: as the decals fade in
+		const float fadeS = b.life * 0.25f;                                              // DESIGN: gone over its last quarter
+		const float fadeOut = fadeS > 0.0f ? std::clamp((b.life - local) / fadeS, 0.0f, 1.0f) : 1.0f;
+		now.alpha = b.color[3] * fadeIn * fadeOut;
+		if (b.shape == "dome" || b.shape == "flash") now.alpha *= plan.flashScale;       // DESIGN: a flash, dimmed under reduce motion
+		out.push_back(now);
+	}
+	return out;
+}
+
+float BodyEnds(const NukePlan& plan) {
+	float ends = 0.0f;
+	if (plan.bodies != nullptr)
+		for (const NukeBody& b: plan.bodies->bodies) ends = std::max(ends, b.t0 + b.life);
+	if (plan.decals != nullptr)
+		for (const NukeDecal& d: plan.decals->decals) ends = std::max(ends, d.life);
+	return ends;
 }
 
 } // namespace KT1::FxFields

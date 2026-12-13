@@ -45,8 +45,16 @@ struct NukeDecal {
 struct NukeDecalSet { std::string name; std::vector<NukeDecal> decals; };
 struct NukeLight { std::string name; float life = 0.0f, radius = 0.0f; float color[3] = {1.0f, 1.0f, 1.0f}; };
 
+// one growing mesh body of the dummy's blast (UEFNukeFlavorPlume01's parts): its radius grows r0->r1 over growS from t0, and it is gone at t0+life.
+struct NukeBody {
+	std::string name, shape;          // shape: dome, ring, stem, cap, sphere, crater or disc
+	float t0 = 0.0f, growS = 0.0f, life = 0.0f, r0 = 0.0f, r1 = 0.0f, h = 0.0f;   // h: height reached (stem, dome), or centre height (cap, sphere)
+	float color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+};
+struct NukeBodySet { std::string name; std::vector<NukeBody> bodies; };
+
 struct NukeVariant {
-	std::string name, decals, light;  // sets by name; empty: none
+	std::string name, decals, light, bodies;  // sets by name; empty: none
 	std::vector<int> layers;          // into NukeConfig::layers, ascending
 	float scale = 1.0f, count = 1.0f;
 	float tierMid = 0.0f, tierFar = 0.0f;   // flash only past mid, nothing past far; 0: no tiers
@@ -59,6 +67,7 @@ struct NukeConfig {
 	std::vector<NukeVariant> variants;
 	std::vector<NukeDecalSet> decalSets;
 	std::vector<NukeLight> lights;
+	std::vector<NukeBodySet> bodySets;
 	std::vector<std::string> shock;   // the outer shock rings: paced with the damage bands
 	float farDist = 9000.0f;          // DESIGN: at scale 1
 	float reduced = 0.4f;             // DESIGN: count factor while reduced
@@ -84,9 +93,16 @@ struct NukePlan {
 	bool water = false, far = false, fogged = false, pulse = false;
 	const NukeDecalSet* decals = nullptr;
 	const NukeLight* light = nullptr;
+	const NukeBodySet* bodies = nullptr;
 	NukeWave wave;
 	std::vector<NukePlanLayer> layers;
 };
+
+struct NukeBodyNow {                  // one body at one age: radius and height already scaled by the plan
+	const NukeBody* body = nullptr;
+	float radius = 0.0f, height = 0.0f, alpha = 0.0f;
+};
+using NukeBodyAt = NukeBodyNow;
 
 struct NukeEmitted { int32_t total = 0; float last = 0.0f; };   // last: the latest birth plus life, seconds after now
 using NukeAdd = std::function<void(const NukeLayer&, const KT1::FxDraw::ParticleAdd&)>;
@@ -105,6 +121,10 @@ float NukeSeed(float x, float z, int32_t step);
 NukeWave WaveOf(float radius, int32_t steps, float spreadS, float delayS);
 void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& state, NukePlan& out);
 NukeEmitted EmitNuke(const NukePlan& plan, const Core::Fx::Vec3& pos, float now, float seed, const NukeAdd& add);
+// the plan's bodies alive at `age` seconds after the blast: before t0 and at t0+life they are absent
+std::vector<NukeBodyNow> BodiesAt(const NukePlan& plan, float age);
+// when the plan is over: the last body end (t0+life), or the decals' life if that is later; 0: neither
+float BodyEnds(const NukePlan& plan);
 
 } // namespace KT1::FxFields
 

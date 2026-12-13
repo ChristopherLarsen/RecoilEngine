@@ -112,7 +112,8 @@ void StrategicRule::PlayBlast(const std::string& variant, const Vec3& at, bool f
 	b.at = base;
 	b.t0 = now;
 	b.scale = b.plan.scale;
-	b.ends = now + std::max(out.last, b.plan.decals != nullptr && !b.plan.decals->decals.empty() ? b.plan.decals->decals[0].life : 0.0f);
+	b.bodies = b.plan.bodies;
+	b.ends = now + std::max(out.last, BodyEnds(b.plan));
 	if (b.plan.light != nullptr) ShineLight(*b.plan.light, base, b.scale);
 	blasts.push_back(std::move(b));
 }

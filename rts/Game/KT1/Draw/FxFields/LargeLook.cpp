@@ -173,6 +173,8 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 		Get(n, "count", v.count);
 		Get(n, "decals", v.decals);
 		Get(n, "light", v.light);
+		Get(n, "bodies", v.bodies);
+		if (v.bodies.empty()) Get(n, "body_set", v.bodies);   // DESIGN: either spelling of the set's name
 		Get(n, "pulse", v.pulse);
 		Get(n, "tier_mid", v.tierMid);
 		Get(n, "tier_far", v.tierFar);
@@ -200,6 +202,31 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 		});
 		c.decalSets.push_back(s);
 	});
+	const auto readSets = [&](const char* key) {
+		Each(t, key, [&](const Node& n) {
+			NukeBodySet s;
+			Get(n, "name", s.name);
+			Each(n, "bodies", [&](const Node& d) {
+				NukeBody body;
+				Get(d, "name", body.name);
+				Get(d, "shape", body.shape);
+				Get(d, "t0", body.t0);
+				Get(d, "grow", body.growS);
+				if (body.growS == 0.0f) Get(d, "grow_s", body.growS);   // DESIGN: either spelling of the growth time
+				Get(d, "life", body.life);
+				Get(d, "r0", body.r0);
+				if (body.r0 == 0.0f) Get(d, "radius0", body.r0);        // DESIGN: either spelling of the radii
+				Get(d, "r1", body.r1);
+				if (body.r1 == 0.0f) Get(d, "radius1", body.r1);
+				Get(d, "h", body.h);
+				Get(d, "color", body.color);
+				s.bodies.push_back(body);
+			});
+			c.bodySets.push_back(s);
+		});
+	};
+	readSets("body_sets");
+	if (c.bodySets.empty()) readSets("bodies");   // DESIGN: the other spelling of the sets' key
 	Each(t, "lights", [&](const Node& n) {
 		NukeLight l;
 		Get(n, "name", l.name);
