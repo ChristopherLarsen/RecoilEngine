@@ -108,10 +108,11 @@ Num Footprint(const UnitDef& def) {
 }
 // what a slot can be given
 bool Positional(int32_t cmd) { return cmd == CMD_MOVE || cmd == CMD_FIGHT || cmd == CMD_PATROL || cmd == Core::Orders::CUSTOM_AMOVE; }
-// player orders that end a member's hold (state toggles keep it)
+// player orders that end a member's hold (state toggles keep it). 11-049: a plain attack keeps it (FormAttack); only
+// an area attack ends it
 bool Ends(int32_t cmd) {
 	switch (cmd) {
-		case CMD_STOP: case CMD_ATTACK: case CMD_AREA_ATTACK: case CMD_GUARD: case CMD_REPAIR: case CMD_RECLAIM: case CMD_RESURRECT:
+		case CMD_STOP: case CMD_AREA_ATTACK: case CMD_GUARD: case CMD_REPAIR: case CMD_RECLAIM: case CMD_RESURRECT:
 		case CMD_CAPTURE: case CMD_LOAD_UNITS: case CMD_LOAD_ONTO: case CMD_UNLOAD_UNITS: case CMD_UNLOAD_UNIT: case CMD_MANUALFIRE:
 		case CMD_RESTORE: return true;
 		default: return Positional(cmd) || cmd < 0;
@@ -808,7 +809,7 @@ void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 	const Num off = F::OffSlot(m, u->pos.x, u->pos.z);
 	if (!F::OnSlot(off, MU)) m.settledSet = false;
 	const int32_t front = q.empty() ? 0 : q.front().GetID();
-	const bool own = F::FirstIsOwn(front, static_cast<int32_t>(m.order), CMD_MOVE, Core::Orders::CUSTOM_WAYPOINT, CMD_FIGHT, Core::Orders::CUSTOM_AMOVE);
+	const bool own = F::FirstIsOwn(front, static_cast<int32_t>(m.order), CMD_MOVE, Core::Orders::CUSTOM_WAYPOINT, CMD_FIGHT, Core::Orders::CUSTOM_AMOVE, CMD_ATTACK);
 	switch (F::AtRest(m, Live(q) == 0, F::Stopped(u->speed.x, u->speed.z), off, MU, !q.empty(), own)) {
 		case F::RestStep::Retry: Retry(*u, m, off, f); break;
 		case F::RestStep::Turn: Turn(*u, m, f); break;
