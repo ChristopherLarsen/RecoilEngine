@@ -3,6 +3,7 @@
 #include "DemoReader.h"
 
 #include "Game/GameVersion.h"
+#include "Game/KT1/Core/Front/Demo.h" // KT1 MCH-008 v1: the replay version decision
 #include "Sim/Misc/GlobalConstants.h"
 
 #include "DemoFileExtension.h"
@@ -51,13 +52,8 @@ static bool CheckDemoHeader(const DemoFileHeader& fileHeader)
 			return false;
 	}
 
-	// do not compare Spring version in debug mode: we do not want to make
-	// debugging dev-version demos impossible (because the version differs
-	// each build)
-	#ifndef _DEBUG
-	return (!SpringVersion::IsRelease() || strcmp(fileHeader.versionString, SpringVersion::GetSync().c_str()) == 0);
-	#endif
-
+	// KT1 MCH-008 v1: the version stamp itself is judged by the front-end decision (KT1::Core::Front::Decide) in the
+	// constructor; the format checks above (magic, version, header/stat sizes, rate) are never clamped
 	return true;
 }
 
@@ -76,25 +72,33 @@ CDemoReader::CDemoReader(const std::string& filename, float curTime): playbackDe
 	playbackDemo->Read((char*)&fileHeader, sizeof(fileHeader));
 	fileHeader.swab();
 
-	if (!CheckDemoHeader(fileHeader)) {
-			char buf[1024];
-			const char* fmt = "[%s] demo-file \"%s\" (%d bytes, magic \"%s\") corrupt or created by a different Spring version, expected \"%s\"";
+#ifndef TOOLS
+	const bool disableCheck = configHandler->GetBool("DisableDemoVersionCheck");
+#else
+	const bool disableCheck = false;
+#endif
+	// KT1 MCH-008 v1: a development build plays a demo of another build with a warning, as it did under MCH-008-G;
+	// the recorded game is not in the header, so only the engine stamp is judged here (the browser checks both)
+	using DemoDecision = KT1::Core::Front::DemoDecision;
+	const bool allowMismatch = disableCheck || !SpringVersion::IsRelease();
+	const auto verdict = KT1::Core::Front::Decide(fileHeader.versionString, "", SpringVersion::GetSync(), "", allowMismatch);
 
-			memset(buf, 0, sizeof(buf));
-			snprintf(buf, sizeof(buf) - 1, fmt, __func__, filename.c_str(), playbackDemo->FileSize(), fileHeader.magic, fileHeader.versionString);
+	if (!CheckDemoHeader(fileHeader) || verdict.outcome == DemoDecision::Outcome::Refuse) {
+		char buf[1024];
+		const char* fmt = "[%s] demo-file \"%s\" (%d bytes, magic \"%s\") corrupt or created by a different Spring version, expected \"%s\"";
+
+		memset(buf, 0, sizeof(buf));
+		snprintf(buf, sizeof(buf) - 1, fmt, __func__, filename.c_str(), playbackDemo->FileSize(), fileHeader.magic, fileHeader.versionString);
 
 #ifndef TOOLS
-			if (!configHandler->GetBool("DisableDemoVersionCheck"))
-				throw std::runtime_error(buf);
+		if (!disableCheck)
+			throw std::runtime_error(buf);
 #endif
-			LOG_L(L_WARNING, "%s", buf);
+		LOG_L(L_WARNING, "%s", buf);
+	} else if (verdict.outcome == DemoDecision::Outcome::PlayAsCurrent) {
+		LOG_L(L_WARNING, "[%s] demo-file \"%s\": version stamp mismatch, recorded by \"%s\", played as \"%s\" (source: %s)", __func__, filename.c_str(),
+			fileHeader.versionString, verdict.played.c_str(), disableCheck ? "DisableDemoVersionCheck" : "development build");
 	}
-
-	// KT1 MCH-008-G: a development build plays a demo of another build (CheckDemoHeader skips the compare there) but reports the
-	// mismatch of the version stamp here, before the first simulation step; a release build has already refused it above
-	if (!SpringVersion::IsRelease() && strcmp(fileHeader.versionString, SpringVersion::GetSync().c_str()) != 0)
-		LOG_L(L_WARNING, "[%s] demo-file \"%s\": version stamp mismatch, recorded by \"%s\", this build is \"%s\"", __func__, filename.c_str(),
-			fileHeader.versionString, SpringVersion::GetSync().c_str());
 
 	if (fileHeader.scriptSize != 0) {
 		setupScript.resize(fileHeader.scriptSize, 0);

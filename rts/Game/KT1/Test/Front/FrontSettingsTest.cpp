@@ -78,11 +78,12 @@ namespace {
 void Put(std::string& s, size_t at, int v) {
 	for (int i = 0; i < 4; ++i) s[at + i] = static_cast<char>(v >> (8 * i));
 }
-std::string Demo(int gameTime, int winners) {
+std::string Demo(int gameTime, int winners, const std::string& stamp = {}) {
 	const std::string script = "[game]\n{\ngametype=K 1;\nmapname=Flat 0.0.3;\n[player0]\n{\nname=Me;\nteam=0;\n}\n[player1]{\nname=Eye;\nspectator=1;\n}\n[ai0]\n{\nname=Bot;\nteam=1;\n}\n"
 		"[team0]{\nallyteam=0;\n}\n[team1]{\nallyteam=1;\n}\n}\n";
 	std::string s(352, '\0');
 	s.replace(0, 15, "spring demofile");
+	if (!stamp.empty()) s.replace(24, stamp.size(), stamp);
 	Put(s, 20, 352);
 	Put(s, 296, 1000);
 	Put(s, 304, static_cast<int>(script.size()));
@@ -108,6 +109,24 @@ KT1_CASE("FRONT-DEMO", "a recording's start script, length and result") {
 	const auto n = DemoName::Read("2026-11-30_12-34-56-789_Iron_Badlands 0.0.4_2026.09.01-5-gabc supcom.sdfz");
 	KT1_CHECK(n.date == "2026-11-30 12:34:56" && n.map == "Iron_Badlands 0.0.4" && n.version == "2026.09.01-5-gabc supcom");
 	KT1_CHECK(DemoName::Read("odd.sdfz").date == "odd.sdfz" && DemoName::Read("odd.sdfz").version == "?");
+	const std::string mine = "2026.09.01-5-gabc supcom", other = "2026.08.01-1-g000 supcom";
+	const auto stamped = DemoReader::Read(Demo(90, 1, mine));
+	KT1_CHECK(stamped && stamped->engine == mine);
+	const auto play = stamped ? Decide(stamped->engine, stamped->game, mine, "K 1", false) : DemoDecision();
+	KT1_CHECK(play.outcome == DemoDecision::Outcome::Play && play.played == mine && play.failed.empty());
+	KT1_CHECK(Decide(mine, "", mine, "K 1", false).outcome == DemoDecision::Outcome::Play);   // an unknown game passes, as before
+	const auto wrongEngine = Decide(other, "K 1", mine, "K 1", false), asCurrent = Decide(other, "K 1", mine, "K 1", true);
+	KT1_CHECK(wrongEngine.outcome == DemoDecision::Outcome::Refuse && wrongEngine.failed == "engine");
+	KT1_CHECK(asCurrent.outcome == DemoDecision::Outcome::PlayAsCurrent && asCurrent.played == mine && asCurrent.failed == "engine");
+	const auto wrongGame = Decide(mine, "Other 2", mine, "K 1", false), asCurrentGame = Decide(mine, "Other 2", mine, "K 1", true);
+	KT1_CHECK(wrongGame.outcome == DemoDecision::Outcome::Refuse && wrongGame.failed == "game");
+	KT1_CHECK(asCurrentGame.outcome == DemoDecision::Outcome::PlayAsCurrent && asCurrentGame.played == mine && asCurrentGame.failed == "game");
+	const auto empty = DemoReader::Read(Demo(90, 1));
+	KT1_CHECK(empty && empty->engine.empty() && Decide("", "K 1", mine, "K 1", true).outcome == DemoDecision::Outcome::Refuse);
+	const auto fast = DemoReader::Read(Demo(90, 1, mine + " gs31"));
+	KT1_CHECK(fast && fast->engine == mine + " gs31");
+	const auto rate = Decide(mine + " gs31", "K 1", mine, "K 1", true);
+	KT1_CHECK(rate.outcome == DemoDecision::Outcome::Refuse && rate.failed == "rate");
 }
 
 KT1_CASE("FRONT-SAVES", "saved games: names and the note of the build") {
