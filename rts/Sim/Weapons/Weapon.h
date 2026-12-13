@@ -225,8 +225,8 @@ public:
 	float kt1SprayMoving;
 	bool kt1WasMoving;
 	bool kt1SalvoStopsOnLoss;               // KT1 port 06-111: customParams.salvo_stops_on_target_loss
-	bool kt1Off;
-	signed char kt1Mode;                    // KT1 port 06-047: -1 any; 0 fires only while the unit is off, 1 only while on (on/off toggle)                            // KT1 port 06-075/06-047: switched off (no aim, no fire) until a rule turns it on
+	bool kt1Off;                            // KT1 port 06-075/06-047: switched off (no aim, no fire) until a rule turns it on
+	signed char kt1Mode;                    // KT1 port 06-047: -1 any; 0 fires only while the unit is off, 1 only while on (on/off toggle)
 	bool kt1Kamikaze;                       // KT1 port 06-044: firing kills the owner (suicide attack)
 
 protected:
