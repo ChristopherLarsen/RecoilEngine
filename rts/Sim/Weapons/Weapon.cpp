@@ -124,7 +124,8 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1SalvoStopsOnLoss),
 	CR_MEMBER(kt1Off),
 	CR_MEMBER(kt1Mode),
-	CR_MEMBER(kt1Kamikaze)
+	CR_MEMBER(kt1Kamikaze),
+	CR_MEMBER(kt1TargetBeam)
 ))
 
 
@@ -214,7 +215,8 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	kt1SalvoStopsOnLoss(false),
 	kt1Off(false),
 	kt1Mode(-1),
-	kt1Kamikaze(false)
+	kt1Kamikaze(false),
+	kt1TargetBeam(false)
 {
 	assert(weaponMemPool.alloced(this));
 }
