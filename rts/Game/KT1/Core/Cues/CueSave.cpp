@@ -82,8 +82,10 @@ bool GetSlot(Reader& r, CueState& s, DenseIndex::Slot i) {
 	s.captureGrew[i] = r.I32();
 	s.captureState[i] = r.U8();
 	s.lane[i] = r.U8();
+	// loopOn and the lane's build bit are one flag kept in sync (CueState.cpp): a chunk that split them loads wedged
 	return r.Ok() && s.layer[i] >= LAYER_LOW && s.layer[i] <= LAYER_HIGH && StepOk(s.shieldHitStep[i], s.step) &&
-		StepOk(s.captureGrew[i], s.step) && s.captureState[i] <= CAPTURE_PHASES && (s.lane[i] & ~LANE_ALL) == 0;
+		StepOk(s.captureGrew[i], s.step) && s.captureState[i] <= CAPTURE_PHASES && (s.lane[i] & ~LANE_ALL) == 0 &&
+		((s.loopOn[i] != 0) == ((s.lane[i] & LANE_BUILD) != 0));
 }
 
 // a list of steps whose length Init set from the config: the same length, every step in range
@@ -150,6 +152,9 @@ bool LoadState(CueState& s, Reader& r, const SaveLimits& l) {
 	if (!GetCount(r, n, 1) || n != s.beamOn.size()) return false;
 	for (uint8_t& on : s.beamOn)
 		if (!GetFlag(r, on)) return false;
+	// DESIGN (review 23-001): a beam loop on with no admitted impact step wedges BeamLaneStep (it can never stop)
+	for (size_t i = 0; i < s.beamOn.size(); ++i)
+		if (s.beamOn[i] != 0 && s.beamStep[i] < 0) return false;
 	if (!GetCount(r, n, STEP_BYTES) || n != s.beamUnit.size()) return false;
 	for (int32_t& unit : s.beamUnit) {
 		unit = r.I32();

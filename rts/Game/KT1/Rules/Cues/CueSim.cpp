@@ -386,7 +386,12 @@ void CueSim::Impact(int weaponDef, const CUnit* owner, const float3& pos, bool h
 			// one keeping that def firing, its loop hands over to that unit (the old owner's stops)
 			const int prev = state.beamUnit[weaponDef];
 			state.beamUnit[weaponDef] = owner->id;
-			if (const CUnit* before = unitHandler.GetUnit(prev)) ApplyLane(before, Cue::LANE_BEAM, false);
+			if (const CUnit* before = unitHandler.GetUnit(prev)) {
+				ApplyLane(before, Cue::LANE_BEAM, false);
+				Subject ps = Of(before);
+				ps.weapon = weaponDef;
+				Send("beam_stop", ps);
+			}
 			LoopKind(prev, static_cast<uint8_t>(Cue::Lane::Beam), false);
 			ApplyLane(owner, Cue::LANE_BEAM, true);
 			LoopKind(owner->id, static_cast<uint8_t>(Cue::Lane::Beam), true);
