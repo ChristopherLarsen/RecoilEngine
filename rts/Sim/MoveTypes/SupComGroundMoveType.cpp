@@ -528,6 +528,9 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	footprintX = std::max(0.0f, CustomParam(ud, "supcom_footprint_x", md->xsize * SQUARE_SIZE));
 	footprintZ = std::max(0.0f, CustomParam(ud, "supcom_footprint_z", md->zsize * SQUARE_SIZE));
 	backUpDist = CustomParam(ud, "supcom_backup_distance", -1.0f);
+	// PARITY:03-111 the def's baked supcom_reverse_dist (the blueprint's back-up distance) is used when no supcom_backup_distance is given
+	if (backUpDist < 0.0f && reverseDist > 0.0f)
+		backUpDist = reverseDist;
 	if (backUpDist < 0.0f)
 		backUpDist = std::max(BACKUP_DEPTHS * footprintZ, BACKUP_MIN);
 	sinkLower = (CustomParam(ud, "supcom_sink_lower", 0.0f) != 0.0f);
@@ -3120,11 +3123,9 @@ float CSupComGroundMoveType::GoalAlign(float& d) const
 
 bool CSupComGroundMoveType::ReverseMayStart() const
 {
-	// already backing (a reverse or a three-point turn under way) or slow enough; a radius-dominant unit (its turn radius
-	// lifts its turn rate above the def's at top speed) may start at any speed
-	if (scDir < 0 || math::fabs(scSpeed) < REVERSE_START_SHARE * maxSpeed)
-		return true;
-	return (turnRadius > 0.0f && (maxSpeed / turnRadius) * (SPRING_CIRCLE_DIVS / math::TWOPI) > baseTurnRate);
+	// already backing (a reverse or a three-point turn under way) or slow enough. PARITY:03-111 the radius clause (any speed when
+	// the turn radius lifts the rate above the def's) is gone: it held for every baked tank, so full-speed units braked to reverse
+	return (scDir < 0 || math::fabs(scSpeed) < REVERSE_START_SHARE * maxSpeed);
 }
 
 bool CSupComGroundMoveType::NoRoomAhead(float align) const
