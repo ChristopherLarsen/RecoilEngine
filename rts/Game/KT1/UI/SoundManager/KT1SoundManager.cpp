@@ -283,7 +283,8 @@ private:
 		const int def = static_cast<int>(ArgNumber(2)), team = static_cast<int>(ArgNumber(3));   // DESIGN: argument places
 		const auto* d = U::Find(def);
 		if ((blastOwnsCommanders && d != nullptr && d->CommandUnit()) || Sounds::RemovedWithoutBlast(unit)) return;
-		if (facts && facts->build >= 1.0f) player.Play("death", {0, def, team, facts->at});
+		// (recheck 02-080 #3) PARITY: Unit.lua plays the killed cue for every death, finished or not; only the animation is gated
+		if (facts) player.Play("death", {0, def, team, facts->at});
 	}
 	void Selected() {
 		std::set<int> now;

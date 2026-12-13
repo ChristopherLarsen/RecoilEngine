@@ -140,6 +140,8 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 		Set(noOverkill, death.unit, false);
 	}
 	if (overkill > values.overkillLimit) return Outcome::Overkill;
+	// PARITY: Unit.lua CreateWreckage makes nothing at an overkill ratio above 1, whatever the limit (recheck 02-081)
+	if (overkill > 1.0f) return Outcome::Overkill;
 	const float build = u.progress;
 	if (build < values.minBuilt) return Outcome::HalfBuilt;
 	if (build < 1 && def.structure) return Outcome::UnfinishedStructure;
@@ -199,7 +201,7 @@ Result Book::Died(const Death& death, World& world) {
 	const DefFacts& def = defs[death.def];
 	int delay = 0;
 	if (death.cargo.kind != Cargo::Kind::Absent) delay = CargoSteps();
-	else if (def.ship) delay = ShipSteps();
+	else if (def.ship || (def.floats && w.water)) delay = ShipSteps();   // (recheck 02-082 #2) PARITY: Unit.lua sinks it too
 	if (delay == 0) delay = DeathSteps(def);
 	w.at = death.frame + delay;
 	Add(w);                                                         // the record of an earlier unit of this id stays, as the Lua's

@@ -347,6 +347,11 @@ bool CKT1UnitScript::SilentCargo() const {   // ORD-014 v3 R2: its death sequenc
 	return it != rule->state.fate.end() && (it->second.kind == KT1::Core::CargoDeath::HOLD || it->second.kind == KT1::Core::CargoDeath::REMOVE);
 }
 
+// (recheck 02-082 #2) a hover or floating-amphibious unit rides the water layer over water
+static bool FloatsOnWater(const UnitDef* def) {
+	return def->floatOnWater && !def->IsImmobileUnit() && !def->canfly;
+}
+
 // CMB-008 R5: the unit is removed this long after the killing hit; a fixture's own delay comes first
 float CKT1UnitScript::DeathDelay() const {
 	constexpr float DEFAULT_S = 0.2f;   // PARITY: death.lua, with no combat values
@@ -368,8 +373,10 @@ void CKT1UnitScript::Killed() {
 	// (02-077 #2) PARITY: Unit.lua StartSinking, a mobile unit over water with no death animation still sinks, 4 s * clamp(scale, 2, 7)
 	const bool sinks = !d.animated && overWater && !unit->unitDef->IsImmobileUnit();
 	if (!d.animated && d.kind != Base::Combat && !sinks) { unit->KilledScriptFinished(0); return; }
-	const float delay = d.animated ? UA::Death::Duration(d.deathClass, overWater, DeathDelay(), state->unit.h) : DeathDelay();
+	const int32_t cls = UA::Death::ClassNow(d.deathClass, overWater, FloatsOnWater(unit->unitDef));
+	const float delay = d.animated ? UA::Death::Duration(cls, overWater, DeathDelay(), state->unit.h) : DeathDelay();
 	float wait = sinks ? std::max(delay, UA::Death::SinkSeconds(state->unit.h)) : delay;
+	const bool sinksOverWater = overWater && (sinks || (d.animated && cls == UA::DC_SINK));
 	probe.deathT0 = f;
 	probe.deathDelay = delay;
 	if (d.animated) {
@@ -379,13 +386,16 @@ void CKT1UnitScript::Killed() {
 		DeathPlay(played);
 		if (d.kind != Base::Combat) wait = played;   // R4: the sequence fills the delay
 	}
+	wait = UA::Death::HoldSeconds(wait, sinksOverWater, KT1::Damage::ShipDeathToWreckSeconds());   // (recheck 02-082 #1)
 	s.deathFrame = f + US::SleepFrames(wait * MS, GAME_SPEED);
 }
 
 void CKT1UnitScript::DeathPlay(float delay) {
 	const Definition& d = *definition;
 	UA::DeathIn in;
-	in.cls = d.deathClass;
+	const float ground = CGround::GetHeightReal(unit->pos.x, unit->pos.z);
+	in.cls = UA::Death::ClassNow(d.deathClass, ground < 0.0f, FloatsOnWater(unit->unitDef));   // (recheck 02-082 #2)
+	if (in.cls == UA::DC_SINK && ground < 0.0f) in.depth = std::max(0.0f, unit->pos.y - ground);   // (recheck 02-082 #1) to the sea floor
 	in.variant = d.deathVariants > 0 ? std::min(static_cast<int>(gsRNG.NextFloat() * d.deathVariants), d.deathVariants - 1) : 0;   // math.random's draw
 	in.delay = delay;
 	in.base = d.base;
