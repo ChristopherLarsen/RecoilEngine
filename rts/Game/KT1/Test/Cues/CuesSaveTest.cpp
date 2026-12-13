@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 sound cues core cases (LUA-FREE H06 part 2): a state saved in a busy fight (units added and swap-removed, the
-// limit full, limited rows, beam gaps, movement, loops, fuel, capture, layers, shields, names first raised mid-game) and
+// limit full, limited rows, beam gaps and loops, movement, loops, fuel, capture, layers, shields, names first raised mid-game) and
 // loaded into a fresh state writes the same bytes and runs on bit for bit as the unbroken one; another unit limit or
 // config, a used state, a value out of range, and every cut of the chunk are refused.
 
@@ -43,13 +43,21 @@ std::string Run(CueState& st, const CueParams& p, const CueConfig& c, int32_t s)
 	const auto put = [&out](int v) { out += std::to_string(v); out += ','; };
 	st.log.clear();                                          // as CueSim::Step
 	BeginStep(st, p, s);
-	if (s % 3 == 0) st.AddUnit((s * 7 + 3) % MAX_UNITS, {s % 2 == 0, s % 4 != 1, s % 3 == 0});
+	if (s % 3 == 0) st.AddUnit((s * 7 + 3) % MAX_UNITS, {s % 2 == 0, s % 4 != 1, s % 3 == 0, s % 6 == 0});   // some units active (port 23-001)
 	if (s % 5 == 4) put(st.RemoveUnit((s * 11) % MAX_UNITS) ? 1 : 0);   // swap-remove: slots leave id order
 	if (s % 7 == 6) put(st.RemoveUnit((s * 7 + 3 - 21) % MAX_UNITS) ? 1 : 0);
 	for (int k = 0; k < 20; ++k) put(Admit(st) ? 1 : 0);    // over the limit: counted as cut
 	for (int32_t row = 0; row < static_cast<int32_t>(c.rows.size()); ++row) put(RowAdmit(st, c, row) ? 1 : 0);
-	put(BeamAdmit(st, p, s % WEAPONS) ? 1 : 0);
-	put(BeamAdmit(st, p, (s * 3) % WEAPONS) ? 1 : 0);
+	// a beam weapon's admitted hit and its loop, as CueSim drives them: the saved chunk carries beamOn and beamUnit
+	const auto beam = [&st, &p, &put](int32_t wd) {
+		put(BeamAdmit(st, p, wd) ? 1 : 0);
+		const BeamCue bc = BeamLaneStep(st, p, wd);
+		put(static_cast<int>(bc));
+		if (bc == BeamCue::Start) st.beamUnit[wd] = wd;   // in range as a unit id here (wd < WEAPONS < MAX_UNITS)
+		else if (bc == BeamCue::Stop) st.beamUnit[wd] = -1;
+	};
+	beam(s % WEAPONS);
+	beam((s * 3) % WEAPONS);
 	const auto live = st.units.AscendingIds();
 	const std::vector<int32_t> ids(live.begin(), live.end());
 	for (const int32_t id : ids) {

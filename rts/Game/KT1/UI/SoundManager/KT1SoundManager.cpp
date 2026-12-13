@@ -38,7 +38,7 @@ constexpr float SHOT_GAP = 1.0f, CAP_GAP = 60.0f;   // DESIGN: without the roste
 constexpr float SUMMARY = 10.0f;           // DESIGN: seconds between the debug lines
 constexpr int RIGHT = 16;                  // DESIGN: the order option's coded bit
 constexpr float LANE_REACH = 1575.0f;        // DESIGN (port 23-001): elmos from the camera a lane pass is heard at (the old hum reach +5%)
-constexpr size_t LANE_MOST = 264;            // DESIGN (port 23-001): lane kinds started at once, the rest dropped (the old pool, +8)
+constexpr size_t LANE_MOST = 264;            // DESIGN (port 23-001): lane kinds started per viewer across all lanes at once, the rest dropped (the old pool, +8)
 constexpr float SHARED_ONE = 0.7f;         // DESIGN (port 23-031): a shared loop's loudness for one unit
 constexpr float SHARED_FULL = 8.0f;        // DESIGN: the further units that bring it to full
 constexpr float EXPERIMENTAL = 4.0f;       // DESIGN (port 23-024): the experimentals' tier
@@ -401,8 +401,9 @@ private:
 	}
 
 	// port 23-031: units of a kind share one pass of a loop, from the one nearest the camera; its loudness says how many.
-	// A reach over 0 (the lane passes) also bounds the actors and caps the kinds started, the nearest first.
-	void Shared(std::map<int, float>& next, const std::vector<int>& units, const std::string& event, float now, float reach = 0.0f) {
+	// A reach over 0 (the lane passes) also bounds the actors, nearest first; a budget over 0 kinds started (one
+	// shared across a LaneLoops() sweep) caps what the viewer is started on, per kind actually started.
+	void Shared(std::map<int, float>& next, const std::vector<int>& units, const std::string& event, float now, float reach = 0.0f, int* budget = nullptr) {
 		const auto camera = HudMarks::CameraPos();
 		struct Group { C::Worker near; int count = 0; };
 		std::map<int, Group> kinds;            // by definition
@@ -416,17 +417,18 @@ private:
 			if (g.count++ == 0 || distance < g.near.distance) g.near = {unit, distance};
 		}
 		std::vector<std::pair<const int, Group>> ordered(kinds.begin(), kinds.end());
-		if (reach > 0.0f) {
+		if (reach > 0.0f)
 			std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) { return a.second.near.distance < b.second.near.distance; });
-			if (ordered.size() > LANE_MOST) ordered.resize(LANE_MOST);
-		}
 		for (const auto& [def, g]: ordered) {
 			if (const auto at = next.find(def); at != next.end() && now < at->second) continue;
+			if (budget != nullptr && *budget <= 0) continue;   // the viewer's lane kinds are all started: this one is dropped
 			Options o;
 			o.volume = SHARED_ONE + (1.0f - SHARED_ONE) * std::min(1.0f, static_cast<float>(g.count - 1) / SHARED_FULL);
 			if (event == "build_loop")
 				if (const auto* key = player.BuildLoopKey(def)) o.cueKey = *key;
-			next[def] = C::NextPass(now, player.Play(event, {g.near.unit, 0, -1, {}}, o).value_or(1.0f));   // DESIGN: a dropped pass
+			const auto length = player.Play(event, {g.near.unit, 0, -1, {}}, o);
+			if (budget != nullptr && length) --*budget;   // one kind started, whoever's sweep it was in
+			next[def] = C::NextPass(now, length.value_or(1.0f));   // DESIGN: a dropped pass
 		}
 	}
 	// moving units' loops: short passes, each after the last, until they stop
@@ -456,13 +458,15 @@ private:
 		}
 		return units;
 	}
-	// one shared pass per lane, exactly like the build loops were; the sim's lanes replace the old structure scan
+	// one shared pass per lane, exactly like the build loops were; the sim's lanes replace the old structure scan.
+	// One kind budget for the whole sweep, so the viewer gets at most LANE_MOST lane kinds started in all.
 	void LaneLoops(float now) {
 		static constexpr const char* EVENTS[] = {"", "active_loop", "build_loop", "capture_loop",
 		                                         "reclaim_loop", "enhance_loop", "teleport_loop"};
+		int budget = static_cast<int>(LANE_MOST);
 		for (uint8_t kind = 1; kind <= 6; ++kind)
-			Shared(laneNext[kind], LaneUnits(kind), EVENTS[kind], now, LANE_REACH);
-		Shared(laneNext[7], BeamUnits(), "beam_loop", now, LANE_REACH);
+			Shared(laneNext[kind], LaneUnits(kind), EVENTS[kind], now, LANE_REACH, &budget);
+		Shared(laneNext[7], BeamUnits(), "beam_loop", now, LANE_REACH, &budget);
 	}
 
 	std::string Caption(const std::string& key) const {
