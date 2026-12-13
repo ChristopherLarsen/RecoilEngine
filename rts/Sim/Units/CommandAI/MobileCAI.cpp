@@ -2313,7 +2313,18 @@ void CMobileCAI::UnloadLand(Command& c)
 				return;
 			}
 		} else {
-			owner->DetachUnit(transportee);
+			// a supcom transport holding its load height releases the cargo in the air (it falls to the ground), not
+			// hanging at that height as DetachUnit would leave it (recheck 03-025)
+			const auto* scmt = dynamic_cast<const CSupComAirMoveType*>(owner->moveType);
+			const bool dropFromAir = (scmt != nullptr && scmt->HoldsLoadHeight());
+			const auto release = [&](CUnit* u) {
+				if (dropFromAir)
+					owner->DetachUnitFromAir(u, wantedPos);
+				else
+					owner->DetachUnit(u);
+			};
+
+			release(transportee);
 
 			// supcom: customParams.supcom_unload_all = "1" sets all the cargo down at this first set-down, at the same
 			// moment (each still asks AllowUnitTransportUnload); without the key, one unit per landing as before
@@ -2326,7 +2337,7 @@ void CMobileCAI::UnloadLand(Command& c)
 				for (CUnit* u: rest) {
 					if (!eventHandler.AllowUnitTransportUnload(owner, u, wantedPos, true))
 						continue;
-					owner->DetachUnit(u);
+					release(u);
 				}
 			}
 
