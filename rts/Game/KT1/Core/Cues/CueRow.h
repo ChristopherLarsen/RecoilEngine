@@ -64,6 +64,7 @@ struct CueConfig {
 	float moving_speed = 9.0f;                // DESIGN: not read (the threshold is a step's); kept so data files that give it load
 	int32_t beam_gap_steps = 6;               // DESIGN: sim steps between impact cues of one beam weapon (snd_events BEAM_GAP, frames)
 	float beam_gap_s = 0.2f;                  // DESIGN: not read (the gap is counted in steps); kept so data files that give it load
+	int32_t beam_loop_stop_steps = 12;        // DESIGN (port 23-001): sim steps after a beam weapon's last admitted impact until its loop stops
 	std::string beam_weapon_type = "BeamLaser";   // DESIGN: the weapon type the beam gap applies to
 	float fuel_low_fraction = 0.19f;          // DESIGN (2026-11-10): where the unit sets none (spc_fuel_low_fraction)
 	float fuel_fall_epsilon = 0.000001f;      // DESIGN: fuel seconds below which a change counts as none (low, full)
@@ -96,6 +97,7 @@ struct CueConfig {
 		s.Field("moving_speed", moving_speed);
 		s.Field("beam_gap_steps", beam_gap_steps);
 		s.Field("beam_gap_s", beam_gap_s);
+		s.Field("beam_loop_stop_steps", beam_loop_stop_steps);
 		s.Field("beam_weapon_type", beam_weapon_type);
 		s.Field("fuel_low_fraction", fuel_low_fraction);
 		s.Field("fuel_fall_epsilon", fuel_fall_epsilon);

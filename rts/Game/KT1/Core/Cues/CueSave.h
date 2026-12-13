@@ -5,8 +5,9 @@
 // with every value the rules keep per unit. Kept, in this order:
 //   CueState (CueState.h)  the unit index in slot order (so every unit keeps its slot) with every column of each slot;
 //                          the step, the budget left in it and the totals sent and cut; by weapon def the last beam
-//                          impact step; by row the last raise and the raises in its second; the cue names in the order
-//                          first seen (the ids the log uses); the step's log.
+//                          impact step, whether its beam loop is on and the unit it sounds on; by row the last raise
+//                          and the raises in its second; the cue names in the order first seen (the ids the log uses);
+//                          the step's log.
 //   SimSave                what the sim adapter (Rules/Cues/CueSim.h) keeps between calls: movement and build loops still
 //                          due this step, the movement changes not yet raised, and whether the gadget restarts the count
 //                          itself (Spring.KT1.Cues.Refill was called: the one fact the saved Lua handed over and will not
@@ -26,7 +27,7 @@
 
 namespace KT1::Core::Cues {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what CueSave writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what CueSave writes changes (2: lane/active columns, beam loop state)
 
 // a movement change read and not yet raised (CueSim's Move)
 struct MoveSave {

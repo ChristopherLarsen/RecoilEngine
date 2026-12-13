@@ -27,6 +27,7 @@ struct CueParams {
 	float movingSpeed = 0.0f;        // elmos per step
 	int32_t moveCheckSteps = 1;
 	int32_t beamGapSteps = 0;
+	int32_t beamLoopStopSteps = 12;  // DESIGN (port 23-001): steps after the last admitted beam impact until its loop stops
 	int32_t captureStallSteps = 1;
 	int32_t buildCheckSteps = 1;
 	int32_t shieldHitGapSteps = 0;
@@ -50,6 +51,7 @@ struct CueUnitKind {
 	bool mobile = false;             // speed over 0 and not a building
 	bool fuelled = false;            // it has a fuel capacity
 	bool builder = false;            // a builder with a build speed
+	bool active = false;             // DESIGN (port 23-001): the def gives it an entity (ActiveLoop) loop
 };
 
 struct FuelFacts {
@@ -65,13 +67,28 @@ constexpr uint8_t FUEL_LOW = 1, FUEL_EMPTY = 2, FUEL_REFUEL = 4, FUEL_REPAIR = 8
 enum class CaptureCue : uint8_t { None, Start, Stall };
 enum class LayerCue : uint8_t { None, Dive, Surface };
 enum class ShieldCue : uint8_t { None, Up, Break, Fall };
+enum class BeamCue : uint8_t { None, Start, Stop };
+
+// DESIGN (port 23-001): the entity's one ambient lane, as bits in CueState::lane; a lane event's kind is Lane's number
+// (the beam rides a separate lane, kind 7, and never suppresses the entity's lane)
+constexpr uint8_t LANE_ACTIVE = 1u << 0;
+constexpr uint8_t LANE_BUILD = 1u << 1;
+constexpr uint8_t LANE_CAPTURE = 1u << 2;
+constexpr uint8_t LANE_RECLAIM = 1u << 3;
+constexpr uint8_t LANE_ENHANCE = 1u << 4;
+constexpr uint8_t LANE_TELEPORT = 1u << 5;
+constexpr uint8_t LANE_BEAM = 1u << 6;
+constexpr uint8_t LANE_ALL = LANE_ACTIVE | LANE_BUILD | LANE_CAPTURE | LANE_RECLAIM | LANE_ENHANCE | LANE_TELEPORT | LANE_BEAM;
+
+enum class Lane : uint8_t { None = 0, Active = 1, Build = 2, Capture = 3, Reclaim = 4, Enhance = 5, Teleport = 6, Beam = 7 };
 
 constexpr int8_t SHIELD_UNSEEN = -2;   // DESIGN: no state seen of this shield yet
 
 struct CueState {
 	DenseIndex units;
-	Column<uint8_t> mobile, fuelled, builder;
+	Column<uint8_t> mobile, fuelled, builder, active;
 	Column<uint8_t> moving, loopOn;
+	Column<uint8_t> lane;            // LANE_ bits on (the single ambient lane's claimants)
 	Column<uint8_t> fuelSeen, fuelLow, fuelEmpty, refuel, repair, healthSeen;
 	Column<float> fuelValue, healthValue;
 	Column<int8_t> layer;            // -1 not seen, 0 surface or other, 1 submerged
@@ -82,7 +99,9 @@ struct CueState {
 	Column<int32_t> captureGrew;     // step of the last growth
 	Column<uint8_t> captureState;    // 0 none, 1 growing, 2 stalled
 
-	std::vector<int32_t> beamStep;           // by weapon def: step of its last beam impact cue
+	std::vector<int32_t> beamStep;           // by weapon def: step of its last admitted beam impact
+	std::vector<uint8_t> beamOn;             // by weapon def: its beam loop is on
+	std::vector<int32_t> beamUnit;           // by weapon def: the unit whose beam loop it is; -1: none
 	std::vector<int32_t> rowStep;            // by row: step of its last raise
 	std::vector<int32_t> rowCount;           // by row: raises in the current second
 	std::vector<std::string> cueNames;       // cue id -> name, in the order first seen (config rows first)
@@ -94,7 +113,7 @@ struct CueState {
 
 	void Init(int32_t maxUnits, int32_t weaponDefs, const CueConfig& config);
 	void AddUnit(int32_t id, const CueUnitKind& kind);
-	bool RemoveUnit(int32_t id);     // true: its build loop was on and a stop is to be sent
+	bool RemoveUnit(int32_t id);     // true: a loop was on (build or any lane) and a stop is to be sent
 };
 
 int32_t CueId(CueState& state, std::string_view name);
@@ -106,9 +125,17 @@ bool RowFits(const CueRow& row, std::string_view on, std::string_view unitClass,
 bool RowMatches(const CueRow& row, std::string_view on, std::string_view unitClass, std::string_view weapon, TeamRelation relation);
 bool RowAdmit(CueState& state, const CueConfig& config, int32_t row);
 bool BeamAdmit(CueState& state, const CueParams& params, int32_t weaponDef);
+// the beam loop of one weapon def, from its last admitted impact (BeamAdmit): Start on the first, Stop once the stop
+// delay has run since the last; call it on an admitted hit and again while it is on to catch the expiry
+BeamCue BeamLaneStep(CueState& state, const CueParams& params, int32_t weaponDef);
 bool MoveDue(const CueParams& params, int32_t id, int32_t step);   // this step's share of the units
 bool MoveChanged(CueState& state, int32_t id, bool moving);        // true: send move_start or move_stop
 bool LoopChanged(CueState& state, int32_t id, bool on);            // true: send the loop event
+// one lane bit on or off; true: the bit changed (an unknown unit is a no-op). The build bit also drives loopOn.
+bool LaneStep(CueState& state, int32_t id, uint8_t lane, bool on);
+// the lane a bitmask sounds: a work lane (capture, reclaim, enhance, teleport) over build over active; the beam
+// bit never suppresses. Returns a Lane kind number (0: none, never the beam's 7).
+uint8_t TopLane(uint8_t bits);
 uint8_t FuelStep(CueState& state, const CueParams& params, int32_t id, const FuelFacts& facts);   // FUEL_ bits
 void FuelForget(CueState& state, int32_t id);                      // the unit has no fuel entry any more
 CaptureCue CaptureStep(CueState& state, const CueParams& params, int32_t target, int32_t captor, float progress);

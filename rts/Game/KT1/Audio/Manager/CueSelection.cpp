@@ -16,7 +16,9 @@ constexpr std::array abilities{
 	"dock"sv, "undock"sv, "cargo_load"sv, "cargo_unload"sv, "launch_tactical"sv, "launch_strategic"sv,
 	"silo_ready"sv, "jam_on"sv, "jam_off"sv, "sacrifice"sv, "carrier_launch"sv, "carrier_land"sv,
 	"fuel_low"sv, "fuel_empty"sv, "refuel"sv, "repair"sv, "capture_start"sv, "capture_stall"sv,
-	"capture_complete"sv, "dive"sv, "surface"sv,
+	"capture_complete"sv, "capture_stop"sv, "capture_fail"sv, "dive"sv, "surface"sv,
+	"enhance_start"sv, "enhance_end"sv, "enhance_fail"sv, "teleport_start"sv, "teleport_end"sv, "teleport_fail"sv,
+	"reclaim_start"sv, "reclaim_stop"sv,
 };
 constexpr std::array builderEvents{"build_start"sv, "build_end"sv, "build_tick"sv, "build_loop"sv};
 
@@ -128,8 +130,9 @@ std::optional<CueSelection> Lookup(const CueMap& cues, std::string_view event,
 	if (alias != aliases.end())
 		names.emplace_back(alias->second);
 
-	if (event == "fire") {
-		names = FireNames(variant.value_or("medium"));
+	if (event == "fire" || event == "fire_underwater") {
+		// DESIGN (port 23-001): underwater fire resolves like fire, with the torpedo kind first
+		names = FireNames(event == "fire_underwater" ? "torpedo" : variant.value_or("medium"));
 	} else if (event == "impact") {
 		const auto kind = ImpactKind(variant.value_or("light"));
 		family = "impact";

@@ -6,6 +6,7 @@
 #ifndef KT1_RULES_CUE_SIM_H
 #define KT1_RULES_CUE_SIM_H
 
+#include <cstdint>
 #include <string_view>
 #include <vector>
 
@@ -64,6 +65,10 @@ public:
 	bool Send(std::string_view cue, const Subject& subject);
 	void Emit(std::string_view cue, const Subject& subject);      // outside the limit (shields, as before)
 	void Loop(int unit, bool on);                                 // a builder's loop: outside the limit
+	void LoopKind(int unit, uint8_t kind, bool on);               // a lane (or the beam's 7) on or off: outside the limit
+	// one lane bit of a unit on or off, with its gain/loss one-shots; the loop event goes out when the lane that
+	// sounds changes. Outside the limit, like Loop.
+	void Lane(int unit, uint8_t laneBit, bool on);
 	void Trigger(std::string_view on, const Subject& subject, std::string_view unitClass, std::string_view weapon);
 
 	Core::Cues::CueState& State() { return state; }
@@ -83,6 +88,9 @@ private:
 
 	void Moves(int step, const std::vector<int>* order);
 	void Loops();
+	// one lane bit, with its reclaim/capture gain or loss one-shot (the loop event itself is Lane's, or Loops' once
+	// the pass has set every bit); true: the bit changed
+	bool ApplyLane(const CUnit* unit, uint8_t laneBit, bool on);
 
 	Core::Cues::CueConfig config;
 	Core::Cues::CueParams params;

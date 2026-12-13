@@ -18,6 +18,7 @@
 #include "lib/lua/include/LuaInclude.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <set>
@@ -36,8 +37,8 @@ constexpr float CHECK = 0.25f;             // DESIGN: seconds between the looks 
 constexpr float SHOT_GAP = 1.0f, CAP_GAP = 60.0f;   // DESIGN: without the roster's own values
 constexpr float SUMMARY = 10.0f;           // DESIGN: seconds between the debug lines
 constexpr int RIGHT = 16;                  // DESIGN: the order option's coded bit
-constexpr float HUM_REACH = 1500.0f;       // DESIGN (port 02-013): elmos from the camera
-constexpr size_t HUM_MOST = 2;             // DESIGN: structures heard at once
+constexpr float LANE_REACH = 1575.0f;        // DESIGN (port 23-001): elmos from the camera a lane pass is heard at (the old hum reach +5%)
+constexpr size_t LANE_MOST = 264;            // DESIGN (port 23-001): lane kinds started at once, the rest dropped (the old pool, +8)
 constexpr float SHARED_ONE = 0.7f;         // DESIGN (port 23-031): a shared loop's loudness for one unit
 constexpr float SHARED_FULL = 8.0f;        // DESIGN: the further units that bring it to full
 constexpr float EXPERIMENTAL = 4.0f;       // DESIGN (port 23-024): the experimentals' tier
@@ -87,8 +88,14 @@ public:
 		player.Play(event, s, o);
 	}
 	void Loop(const Core::Cues::CueLoopEvent& e) override {
-		if (e.on != 0) working.insert(e.unit);
-		else working.erase(e.unit);
+		// DESIGN (port 23-001): the unit's lane as it now sounds (a new kind replaces the old); the beam is its own set
+		if (e.kind == static_cast<uint8_t>(Core::Cues::Lane::Beam)) {
+			if (e.on != 0) beamUnits.insert(e.unit);
+			else beamUnits.erase(e.unit);
+			return;
+		}
+		if (e.on != 0) laneOf[e.unit] = e.kind;
+		else laneOf.erase(e.unit);
 	}
 	void Alert(const Core::Cues::CueAlertEvent& e) override {
 		if (!M::FullView() && e.allyTeam != M::MyAllyTeam()) return;
@@ -160,8 +167,7 @@ protected:
 		queue->Step();
 		player.Ambience(now);
 		MoveLoops(now);
-		BuildLoops(now);
-		IdleLoops(now);
+		LaneLoops(now);
 		Subtitles();
 		if (player.debug && now - summary > SUMMARY) {
 			summary = now;
@@ -268,7 +274,8 @@ private:
 	// The unit's death cue; a command unit's goes with its blast's flash, one removed by a script is not heard.
 	void Destroyed(bool blastOwnsCommanders, int unit) {
 		loops.erase(unit);
-		working.erase(unit);
+		laneOf.erase(unit);
+		beamUnits.erase(unit);
 		spotted.erase(unit);
 		const auto facts = SoundReads::Unit(unit);
 		const int def = static_cast<int>(ArgNumber(2)), team = static_cast<int>(ArgNumber(3));   // DESIGN: argument places
@@ -393,8 +400,9 @@ private:
 		Request({"experimental", {}, Audio::AlertPosition{u->at.x, u->at.z}});
 	}
 
-	// port 23-031: units of a kind share one pass of a loop, from the one nearest the camera; its loudness says how many
-	void Shared(std::map<int, float>& next, const std::vector<int>& units, const std::string& event, float now) {
+	// port 23-031: units of a kind share one pass of a loop, from the one nearest the camera; its loudness says how many.
+	// A reach over 0 (the lane passes) also bounds the actors and caps the kinds started, the nearest first.
+	void Shared(std::map<int, float>& next, const std::vector<int>& units, const std::string& event, float now, float reach = 0.0f) {
 		const auto camera = HudMarks::CameraPos();
 		struct Group { C::Worker near; int count = 0; };
 		std::map<int, Group> kinds;            // by definition
@@ -403,10 +411,16 @@ private:
 			if (!u || !player.Visible(u->at, u->team)) continue;
 			const float x = u->at.x - camera.x, y = u->at.y - camera.y, z = u->at.z - camera.z;
 			const float distance = x * x + y * y + z * z;
+			if (reach > 0.0f && distance > reach * reach) continue;
 			Group& g = kinds[u->def];
 			if (g.count++ == 0 || distance < g.near.distance) g.near = {unit, distance};
 		}
-		for (const auto& [def, g]: kinds) {
+		std::vector<std::pair<const int, Group>> ordered(kinds.begin(), kinds.end());
+		if (reach > 0.0f) {
+			std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) { return a.second.near.distance < b.second.near.distance; });
+			if (ordered.size() > LANE_MOST) ordered.resize(LANE_MOST);
+		}
+		for (const auto& [def, g]: ordered) {
 			if (const auto at = next.find(def); at != next.end() && now < at->second) continue;
 			Options o;
 			o.volume = SHARED_ONE + (1.0f - SHARED_ONE) * std::min(1.0f, static_cast<float>(g.count - 1) / SHARED_FULL);
@@ -422,39 +436,33 @@ private:
 		for (const auto& [unit, from]: loops) if (now >= from) moving.push_back(unit);
 		Shared(moveNext, moving, "move_loop", now);
 	}
-	// builders at work in sight are heard
-	void BuildLoops(float now) {
-		std::erase_if(working, [](int unit) { return !SoundReads::Unit(unit); });
-		Shared(buildNext, {working.begin(), working.end()}, "build_loop", now);
+	// port 23-001: the units sounding one lane (a unit gone from the world leaves its lane here; a late joiner
+	// starts with none, as with the build loops before)
+	std::vector<int> LaneUnits(uint8_t kind) {
+		std::vector<int> units;
+		for (auto it = laneOf.begin(); it != laneOf.end(); ) {
+			if (!SoundReads::Unit(it->first)) { it = laneOf.erase(it); continue; }
+			if (it->second == kind) units.push_back(it->first);
+			++it;
+		}
+		return units;
 	}
-
-	// port 02-013, 23-005: the nearest own units and structures at rest hum while the camera is close
-	void IdleLoops(float now) {
-		if (now < idleLook) return;
-		idleLook = now + C::LOOP_MIN;
-		const auto camera = HudMarks::CameraPos();
-		std::vector<C::Worker> near;
-		// recheck 02-013: finished fixed structures of every army the viewer sees hum, not only its own team's; no mover and no
-		// structure still being built does
-		std::vector<int> candidates;
-		for (const auto& army: M::Armies()) {
-			if (army.gaia) continue;
-			for (const int unit: U::OfTeam(army.team)) candidates.push_back(unit);
+	std::vector<int> BeamUnits() {
+		std::vector<int> units;
+		for (auto it = beamUnits.begin(); it != beamUnits.end(); ) {
+			if (!SoundReads::Unit(*it)) { it = beamUnits.erase(it); continue; }
+			units.push_back(*it);
+			++it;
 		}
-		for (const int unit: candidates) {
-			const auto u = SoundReads::Unit(unit);
-			const auto* d = u ? U::Find(u->def) : nullptr;
-			if (d == nullptr || working.contains(unit) || loops.contains(unit)) continue;
-			if (u->build < 1.0f) continue;   // still being built: no hum yet
-			const auto facts = SoundReads::Facts(u->def);
-			if (facts && (facts->speed > 0.0f || facts->canFly)) continue;   // the idle loop is a structure's
-			if (u->team != M::MyTeam() && !SoundReads::InLos(u->at)) continue;   // unseen enemy structures make no sound   // a mover has its own loop
-			const float x = u->at.x - camera.x, y = u->at.y - camera.y, z = u->at.z - camera.z;
-			const float distance = x * x + y * y + z * z;
-			if (distance < HUM_REACH * HUM_REACH) near.push_back({unit, distance});
-		}
-		for (const int unit: C::LoopDue(idleNext, std::move(near), now, HUM_MOST))
-			idleNext[unit] = C::NextPass(now, player.Play("idle_loop", {unit, 0, -1, {}}).value_or(1.0f));   // DESIGN: a dropped pass
+		return units;
+	}
+	// one shared pass per lane, exactly like the build loops were; the sim's lanes replace the old structure scan
+	void LaneLoops(float now) {
+		static constexpr const char* EVENTS[] = {"", "active_loop", "build_loop", "capture_loop",
+		                                         "reclaim_loop", "enhance_loop", "teleport_loop"};
+		for (uint8_t kind = 1; kind <= 6; ++kind)
+			Shared(laneNext[kind], LaneUnits(kind), EVENTS[kind], now, LANE_REACH);
+		Shared(laneNext[7], BeamUnits(), "beam_loop", now, LANE_REACH);
 	}
 
 	std::string Caption(const std::string& key) const {
@@ -489,11 +497,13 @@ private:
 	std::vector<Sounds::Voice> lines;
 	std::map<std::string, std::string> captions;
 	std::vector<std::string> steps;            // the tutorial's
-	std::map<int, float> loops, idleNext;      // unit -> when its loop starts, its next pass
-	std::map<int, float> moveNext, buildNext;  // definition -> the shared loop's next pass
+	std::map<int, float> loops;                // unit -> when its move loop starts
+	std::map<int, float> moveNext;             // definition -> the move loop's next pass
+	std::array<std::map<int, float>, 8> laneNext;   // lane kind -> definition -> its next pass
+	std::map<int, uint8_t> laneOf;             // unit -> the lane kind it sounds (the beam has its own set)
+	std::set<int> beamUnits;
 	std::set<int> spotted;                     // enemy experimentals already announced
-	float idleLook = 0.0f;
-	std::set<int> working, selection;
+	std::set<int> selection;
 	std::map<std::string, float> applied, unmuted;   // by slider; unmuted: before a pause
 	C::Modals modals;
 	std::string prompt;

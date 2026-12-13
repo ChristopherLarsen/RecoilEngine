@@ -85,14 +85,27 @@ void CaptureProgress(int targetId, int captorId, float progress) {
 	const CaptureCue cue = Core::Cues::CaptureStep(sim->State(), sim->Params(), targetId, captorId, progress);
 	if (cue == CaptureCue::None) return;
 	// the capturing side hears these: the captor is the subject while it lives
-	Raise(cue == CaptureCue::Start ? "capture_start" : "capture_stall", Live(captorId) != nullptr ? captorId : targetId);
+	const int subject = Live(captorId) != nullptr ? captorId : targetId;
+	Raise(cue == CaptureCue::Start ? "capture_start" : "capture_stall", subject);
+	// DESIGN (port 23-001): work lost at progress 0 while it was growing also fails, beside the stall
+	if (cue == CaptureCue::Stall && progress <= 0.0f) Raise("capture_fail", subject);
 }
 
 void CaptureDone(int oldUnitId, int newUnitId) {
 	CueSim* sim = ActiveSim();
 	if (sim == nullptr) return;
+	// DESIGN (port 23-001): the captor's capture lane ends with the capture (CaptureEnd forgets who it was)
+	const auto slot = sim->State().units.SlotOf(oldUnitId);
+	if (slot != Core::DenseIndex::NONE && sim->State().captor[slot] >= 0)
+		UnitLoop(sim->State().captor[slot], Core::Cues::LANE_CAPTURE, false);
 	Core::Cues::CaptureEnd(sim->State(), oldUnitId);
 	Raise("capture_complete", newUnitId);
+}
+
+void UnitLoop(int unitId, uint8_t lane, bool on) {
+	CueSim* sim = ActiveSim();
+	if (sim == nullptr || Live(unitId) == nullptr) return;
+	sim->Lane(unitId, lane, on);
 }
 
 } // namespace KT1::Cues

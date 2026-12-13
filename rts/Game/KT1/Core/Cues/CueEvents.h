@@ -48,11 +48,13 @@ struct CueAlertEvent {
 	char severity[SEVERITY_TEXT] = {0};   // empty: the kind's own
 };
 
-// a builder's construction loop starts or stops; not counted against the cue limit, so a stop is never lost
+// an entity's ambient lane starts (on, kind = its Lane number) or stops (kind 0); a beam is kind 7, on its own
+// lane. Not counted against the cue limit, so a stop is never lost.
 struct CueLoopEvent {
 	static constexpr int32_t TYPE = Core::DisplayRange::FRAME + 2;
 	int32_t unit = 0;
 	uint8_t on = 0;
+	uint8_t kind = 0;                // 0 none, 1..6 the lanes (CueState.h Lane), 7 beam
 };
 
 static_assert(sizeof(CueEvent) <= Core::SimHost::DISPLAY_TEXT);
