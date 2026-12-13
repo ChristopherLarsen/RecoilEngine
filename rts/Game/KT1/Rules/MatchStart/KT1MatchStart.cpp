@@ -120,7 +120,10 @@ bool MatchStart::Allow(int32_t team, int32_t cmd, const std::vector<float>& para
 	const auto it = state.positions.find(team);
 	if (it == state.positions.end()) return true;
 	const float x = (target != nullptr) ? target->pos.x : params[0], z = (target != nullptr) ? target->pos.z : params[2];   // DESIGN: x, y, z
-	const float dx = x - it->second.x, dz = z - it->second.z;
+	const auto point = state.pointOf.find(team);   // PARITY:15-060 the map's offset for the army's start point moves the centre
+	const size_t k = point != state.pointOf.end() && point->second > 0 ? static_cast<size_t>(point->second - 1) : protectOffsets.size();
+	const float ox = k < protectOffsets.size() ? protectOffsets[k].x : 0, oz = k < protectOffsets.size() ? protectOffsets[k].z : 0;
+	const float dx = x - (it->second.x + ox), dz = z - (it->second.z + oz);
 	return math::sqrt(dx * dx + dz * dz) <= state.protectRadius;
 }
 
