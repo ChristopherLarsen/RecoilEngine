@@ -65,7 +65,7 @@ using Core::SimHost::Phase;
 namespace OM = Core::OffMap;
 
 constexpr const char* NAME = "OffMap";
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when the saved fields change
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when the saved fields change
 
 bool Bomber(const UnitDef& ud) {
 	if (DefParams::Is(ud, "bomber", "1")) return true;
@@ -135,6 +135,7 @@ public:
 			out.I32(id);
 			out.I32(w.onSeconds);
 			out.I32(w.offSeconds);
+			out.F32(w.allowedS);
 		}
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
@@ -146,6 +147,7 @@ public:
 			OM::Begin(w, params);
 			w.onSeconds = in.I32();
 			w.offSeconds = in.I32();
+			w.allowedS = in.F32();
 			if (in.Ok()) watchers[id] = w;
 		}
 		return in.Ok();
