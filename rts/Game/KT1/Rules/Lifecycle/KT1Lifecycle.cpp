@@ -86,7 +86,7 @@ public:
 		rebuilds.clear();
 		locked.clear();
 		terrainEvery = Core::Rate::Every(config.terrain_period_s);
-		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitFinished), [this](const SimContext& c) { Step(c); });
+		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitCreated, EventType::UnitFinished), [this](const SimContext& c) { Step(c); });
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit* by, int) {
 			Count(u, by);
 			if (config.rebuild) Died(u);
@@ -158,7 +158,8 @@ private:
 		c.events.ForEachRaised([this, &c](const Event& e) {
 			CUnit* u = unitHandler.GetUnit(e.id);
 			if (u == nullptr || u->isDead) return;
-			Face(c, *u);
+			Face(c, *u);   // port 02-069: the original faces a structure as it is created, not only when finished
+			if (e.type != EventType::UnitFinished) return;
 			Tilt(c, *u);
 			Lock(c, *u);
 		});
