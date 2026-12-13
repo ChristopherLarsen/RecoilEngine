@@ -112,7 +112,7 @@ void System::FeatureDestroyed(int feature) {
 void System::Step(int frame) {
 	EnsureReady();
 	const Check::Running scope(NAME, false);
-	if (frame == 1) ScaleProps(book);   // DESIGN: the first step, every map prop is placed
+	if (frame == 1 && Check::MayWrite()) ScaleProps(book);   // DESIGN: the first step, every map prop is placed; port 02-053: not in check mode
 	book.Begin(frame);
 	CW::DeathPose pose;
 	for (CW::Pause pause = book.Next(world); pause.kind != CW::Pause::Kind::None; pause = book.Next(world)) {
