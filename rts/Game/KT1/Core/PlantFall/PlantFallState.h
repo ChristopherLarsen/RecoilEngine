@@ -11,7 +11,7 @@
 
 namespace KT1::Core::PlantFall {
 
-constexpr uint32_t SAVE_VERSION = 4;   // 2: fire (MAP-002 v7 R5a/R5b); 3: felling (R3b); 4: motor fall swing (16-053)   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 5;   // 2: fire (MAP-002 v7 R5a/R5b); 3: felling (R3b); 4: motor fall swing (16-053); 5: sway (20-002)   // DESIGN: the save's format
 
 enum KindCode : int32_t { SINGLE = 1, CLUSTER = 2 };   // DESIGN: codes
 enum DamageKind : int32_t { OTHER = 0, FORCE = 1, FIRE = 2, NUKE = 3 };   // R5a: by the weapon's damage_type
@@ -60,13 +60,14 @@ struct State {
 	std::vector<Biome> singlesOf;      // the single plants of each, in their list's order
 	std::vector<int32_t> anySingles;
 	std::map<int32_t, Fallen> fallen;
+	std::map<int32_t, Fall> swaying;     // 20-002: standing plants swinging back upright, not broken
 	std::vector<int32_t> sinking;      // in the order of falling
 	std::vector<int32_t> toBreak;      // clusters a shot met
 	int32_t fell = 0, broken = 0;
 	std::map<int32_t, int32_t> burning;   // R5a: from ignition until removed; the step its fire ends, 0 once ended
 	float lastFellX = 0, lastFellZ = 0;   // R3b: the last impact that felled, map-wide; the map origin before any
 	uint32_t fellDraws = 0;               // R3b: felling-chance draws so far (their own stream: FellDraw)
-	template<class A> void Walk(A& a) { a(values, defs, singlesOf, anySingles, fallen, sinking, toBreak, fell, broken, burning, lastFellX, lastFellZ, fellDraws); }
+	template<class A> void Walk(A& a) { a(values, defs, singlesOf, anySingles, fallen, swaying, sinking, toBreak, fell, broken, burning, lastFellX, lastFellZ, fellDraws); }
 	const Def* DefOf(int32_t def) const;
 	void SetSingles(const std::string& biome, std::vector<int32_t> list);   // handed again, it takes the old one's place
 	const std::vector<int32_t>& Singles(const std::string& biome) const;   // a cluster's
@@ -77,6 +78,7 @@ float FellDraw(uint32_t n);   // R3b: the n-th felling draw in [0, 1): an intege
 void Direction(float fx, float fz, float x, float z, int32_t feature, float& ux, float& uz);   // away from (x, z)
 void Whack(Fall& f, float nx, float nz, float force, bool breakFlag, float dir);   // dir = the caller's atan2(nx, nz)   // 16-053: a hit sets the way and kicks the swing
 void StepFall(Fall& f, const Values& v);                                // 16-053: one sim tick of the swing
+bool Settled(const Fall& f);                                            // 20-002: upright and still, close enough to stop swaying
 // recheck 02-043: the plant's up vector at swing angle a toward heading d, from the caller's engine trig (sin/cos of a and d)
 void TiltUp(float sinA, float cosA, float sinD, float cosD, float& x, float& y, float& z);
 

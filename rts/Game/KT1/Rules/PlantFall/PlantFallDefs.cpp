@@ -159,6 +159,7 @@ int PlantFall::PassCallIn(const std::string&, const std::string& callin, lua_Sta
 	if (callin == "FeatureCreated") Created(feature);
 	if (callin == "FeatureDestroyed") {
 		state.fallen.erase(feature);
+		state.swaying.erase(feature);   // 20-002: destroyed mid-sway
 		state.burning.erase(feature);   // R5a: burning until removed
 	}
 	if (callin != "FeaturePreDamaged" || !Hit(feature, lua_toint(L, first + 1))) return 0;

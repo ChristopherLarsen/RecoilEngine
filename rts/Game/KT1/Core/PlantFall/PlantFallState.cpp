@@ -63,7 +63,7 @@ void Direction(float fx, float fz, float x, float z, int32_t feature, float& ux,
 }
 
 void Whack(Fall& f, float nx, float nz, float force, bool breakFlag, float dir) {
-	if (!f.hit) {                       // the first hit chooses the way; the rest only add
+	if (!f.broken) {                    // 20-002: until it breaks, a hit (re)aims it and sets the latch; once broken, only the kick adds
 		f.fallDir = dir;   // recheck 02-043: the caller passes math::atan2(nx, nz), the engine's own trig
 		f.broken = breakFlag;
 		f.hit = true;
@@ -95,6 +95,10 @@ void StepFall(Fall& f, const Values& v) {
 		f.fallAngle = HALFPI;
 		f.angVel = 0.0f;
 	}
+}
+
+bool Settled(const Fall& f) {
+	return std::fabs(f.fallAngle) < 0.002f && std::fabs(f.angVel) < 0.002f;   // 20-002, DESIGN: close enough to upright and still
 }
 
 } // namespace KT1::Core::PlantFall
