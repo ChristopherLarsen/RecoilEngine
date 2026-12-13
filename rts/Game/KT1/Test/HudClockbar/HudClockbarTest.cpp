@@ -35,6 +35,7 @@ KT1_CASE("HUD-CLOCKBAR-STEPS", "who may change the speed, the steps, the command
 	KT1_CHECK(MayChange({2, false, true, false, false}) && !MayChange({2, false, true, true, false}) && MayChange({2, false, true, true, true}));
 	KT1_CHECK(NextStep(1.0f, 1) == 1.5f && NextStep(1.0f, -1) == 0.5f && !NextStep(8.0f, 1) && !NextStep(0.25f, -1));
 	KT1_CHECK(Commands("2", true).size() == 3 && Commands("2", false).back() == "setmaxspeed 20");
+	KT1_CHECK(Commands("2", false, false) == std::vector<std::string>{"setspeed 2"});   // 01-068: a non-host sends no pins
 	Pending p;
 	KT1_CHECK(p.Tick(1.0f, 1.0f) == Pending::Act::None);
 	p.Start(1, 1.0f);

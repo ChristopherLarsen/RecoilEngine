@@ -105,14 +105,17 @@ protected:
 
 private:
 	static bool HostOnly() { return M::IsOne(M::GameParam("mch_speed_host_only")); }
+	static bool IsHost() {
+		const auto me = M::Player(M::MyPlayer());
+		return me && me->name == M::ModOption("host_name");
+	}
 	static bool MayChange() {
 		C::Match m;
 		for (const auto& p: M::Players()) m.humans += p.active && !p.spectator;
 		m.cheats = M::Cheating();
 		m.adjustable = M::String(M::GameParam("mch_game_speed")) == "adjustable";
 		m.hostOnly = HostOnly();
-		const auto me = M::Player(M::MyPlayer());
-		m.isHost = me && me->name == M::ModOption("host_name");
+		m.isHost = IsHost();
 		return C::MayChange(m);
 	}
 
@@ -130,7 +133,7 @@ private:
 			return;
 		}
 		const float now = M::WantedSpeed();
-		for (const auto& command: C::Commands(HudKit::Number(target, "%.14g"), HostOnly())) Command(command);
+		for (const auto& command: C::Commands(HudKit::Number(target, "%.14g"), HostOnly(), IsHost())) Command(command);
 		pending.Start(dir, now);
 	}
 	void Retry(float dt) {
