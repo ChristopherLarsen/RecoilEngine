@@ -3,6 +3,8 @@
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "SupComGroundMoveType.h"
 #include "Game/KT1/Core/SubDive/SubDiveHeight.h"   // KT1 hook: seabed-following dive height (03-119)
+#include "Game/KT1/Core/SubDive/DiveState.h"   // KT1 hook: shallow dive end (03-071)
+#include "Game/KT1/Core/Move/UprightSink.h"   // KT1 hook: upright sink (03-076/078)
 #include "System/SupComExactVerify.h"
 #include "System/SupComSimSwitch.h"
 #include "Sim/Units/UnitHandler.h"
@@ -3459,6 +3461,12 @@ void CSupComGroundMoveType::SnapToLayer()
 		// A seabed-following submarine (03-119), once fully dived (the GetLayerName "sub" test), instead rides
 		// floorClearance above the floor at any depth; seabedDepth records that depth for smooth surfacing.
 		const float floor = CGround::GetHeightReal(owner->pos.x, owner->pos.z);
+		// PARITY: CUnitMotion HandleDivingAndSurfacing commits the dive once the floor-limited depth is reached; a
+		// dive over a shallow floor ends there and counts as dived, holding that depth (03-071/081/084)
+		if (subOrdered && IsDiving() && KT1::Core::SubDive::FloorEndsDive(true, CurrentDepth(), depthTo, floor, floorClearance)) {
+			liftDepth = KT1::Core::SubDive::AvailableDepth(floor, floorClearance);
+			depthFrames = 0.0f;
+		}
 		const bool following = seabedFollow && subOrdered && !IsDiving() && depthTo >= diveDepth;
 		const float height = KT1::Core::SubDive::TargetHeight(floor, -CurrentDepth(), floorClearance, following);
 		if (following)
@@ -3621,8 +3629,8 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 
 	if (hover) {
 		height += hoverHeight;
-	} else if (owner->upright || sinkLower) {
-		height -= uprightSink * (hMax - hMin);
+	} else {
+		height -= KT1::Core::Move::UprightSinkDrop(false, owner->upright, sinkLower, uprightSink, hMin, hMax);   // 03-076/078
 	}
 
 	owner->Move(UpVector * (height - pos.y), true);

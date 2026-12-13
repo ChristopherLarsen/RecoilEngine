@@ -30,6 +30,11 @@ struct Def {   // a unit def's, elmos
 	template<class A> void Walk(A& a) { a(builder, command, buildDistance, sideX, sideZ, hover); }
 };
 
+// a def's hover height: the ground-hover key first, else a transport's air load height, else the fallback (03-090)
+inline float PickHover(const float* hoverKey, const float* loadKey, float fallback) {
+	return hoverKey != nullptr ? *hoverKey : (loadKey != nullptr ? *loadKey : fallback);
+}
+
 struct State {
 	Values values;
 	std::map<int32_t, Def> defs;          // by unit def

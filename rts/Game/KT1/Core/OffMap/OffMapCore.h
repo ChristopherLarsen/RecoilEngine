@@ -11,8 +11,16 @@
 #define KT1_CORE_OFFMAP_H
 
 #include <algorithm>
+#include <string_view>
 
 namespace KT1::Core::OffMap {
+
+// a bomber by its eco code: bombers, heavy bombers and fighter-bombers (PARITY: the original's fighter-bombers carry
+// the BOMBER category, so they get the bomber off-map time; 03-072 #4)
+inline bool BomberCode(std::string_view code) {
+	return code.find("-BOMB-") != std::string_view::npos || code.find("-HBOMB-") != std::string_view::npos
+		|| code.find("-FB-") != std::string_view::npos;
+}
 
 // the config in sim units, made once at game setup (Rules/OffMap/OffMapConfig.h holds the file's keys)
 struct Params {

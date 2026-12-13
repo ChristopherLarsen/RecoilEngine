@@ -70,7 +70,7 @@ constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when the saved fields cha
 bool Bomber(const UnitDef& ud) {
 	if (DefParams::Is(ud, "bomber", "1")) return true;
 	const std::string code = DefParams::Text(ud, "eco_code");
-	return code.find("-BOMB-") != std::string::npos || code.find("-HBOMB-") != std::string::npos;
+	return OM::BomberCode(code);
 }
 
 bool Transport(const UnitDef& ud) {
