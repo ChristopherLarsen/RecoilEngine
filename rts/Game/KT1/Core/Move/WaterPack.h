@@ -32,11 +32,13 @@ inline bool WaterBlocksLand(float depth, float wadeDepth) {
 	return depth > 0.0f && depth > wadeDepth;
 }
 
-// the factor on the top speed: the def's factor in the water layer for a unit that is neither ship nor submarine, else 1
+// the factor on the top speed: the def's factor (squared below 1) in the water layer for a unit that is neither ship nor submarine, else 1
 inline float WaterSpeedFactor(bool inWaterLayer, bool shipOrSub, float factor) {
 	if (!inWaterLayer || shipOrSub)
 		return 1.0f;
-	return (factor < WATER_SPEED_FACTOR_MIN)? WATER_SPEED_FACTOR_MIN: factor;
+	// recheck 03-062: a factor below 1 acts twice in the original (once in the unit attributes, once more in the steering cap), so it squares
+	const float applied = (factor < 1.0f)? factor * factor: factor;
+	return (applied < WATER_SPEED_FACTOR_MIN)? WATER_SPEED_FACTOR_MIN: applied;
 }
 
 } // namespace KT1::Core::Move
