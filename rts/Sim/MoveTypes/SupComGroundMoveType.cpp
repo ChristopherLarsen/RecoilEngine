@@ -123,8 +123,6 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(submarine),
 	CR_MEMBER(subOrdered),
 	CR_MEMBER(diveDepth),
-	CR_MEMBER(seabedFollow),
-	CR_MEMBER(seabedDepth),
 	CR_MEMBER(diveFrames),
 	CR_MEMBER(depthFrom),
 	CR_MEMBER(depthTo),
@@ -202,6 +200,9 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_IGNORED(priorityLead),
 	CR_IGNORED(priorityOrder),
 	CR_IGNORED(priorityDistance),
+	// save order is append-only: 03-119 seabed members moved here (recheck 03-119 #3)
+	CR_MEMBER(seabedFollow),
+	CR_MEMBER(seabedDepth),
 	// recheck 03-119 #1: appended so the members above keep their saved places
 	CR_MEMBER(liftDepth),
 
