@@ -686,7 +686,7 @@ private:
 		const bool rolling = U.loco == L_TREADS || U.loco == L_WHEELS;
 		if (rolling || U.loco == L_LEGS) {
 			float rate = 0, sl = 0, sr = 0;
-			if (moving) { rate = U.vs / U.stride; sl = rate; sr = rate; }
+			if (moving) { rate = (U.loco == L_LEGS ? math::fabs(U.vs) : U.vs) / U.stride; sl = rate; sr = rate; }   // recheck 03-061 #2: unsigned speed for the leg cycle
 			else if (U.spin && turning) {
 				const float s = U.turn > 0 ? 1 : -1;
 				rate = s * spinRate; sl = -s * spinRate; sr = s * spinRate;
@@ -715,6 +715,14 @@ private:
 						}
 					}
 					bobAmp = U.bob * U.h * math::fabs(math::sin(U.phase * TAU * U.bobMul));
+				} else {
+					// recheck 03-061 #1: stopped: the legs and feet settle back to rest (the original drops the walk animator)
+					for (size_t i = 0; i < U.legs.size(); ++i) {
+						if (U.legAng[i] == 0.0f) continue;
+						S->Turn(U.legs[i], 0, Rad(120.0f), 0.0f);   // DESIGN: how fast a stopped walker's legs settle to rest
+						if (i < U.feet.size() && U.feet[i] >= 0) S->Turn(U.feet[i], 0, Rad(120.0f), 0.0f);   // DESIGN: same
+						U.legAng[i] = 0.0f;
+					}
 				}
 				if (U.base >= 0) S->Move(U.base, 1, 20.0f, (float)bobAmp);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			}

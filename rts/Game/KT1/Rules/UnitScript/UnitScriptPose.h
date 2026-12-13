@@ -151,7 +151,7 @@ struct Pose {
 		if (rolling || U.loco == L_LEGS) {
 			float rate = 0, sl = 0, sr = 0;
 			if (lock) rate = 0;   // a weapon unpacks: the cycle stops (pm/aim.lua lockMotion)
-			else if (moving) { rate = U.vs / U.stride; sl = rate; sr = rate; }
+			else if (moving) { rate = (U.loco == L_LEGS ? math::fabs(U.vs) : U.vs) / U.stride; sl = rate; sr = rate; }   // recheck 03-061 #2: the original walk clip runs on the unsigned speed, so a backward step does not run the cycle backwards
 			else if (U.spin && turning) {
 				const float s = U.turn > 0 ? 1 : -1;
 				rate = s * spinRate; sl = -s * spinRate; sr = s * spinRate;
@@ -215,6 +215,21 @@ struct Pose {
 						}
 					}
 					if (rate != 0) bobAmp = U.bob * U.h * math::fabs(math::sin(U.phase * TAU * U.bobMul));
+				} else {
+					// recheck 03-061 #1: stopped or held (no gait step, no fold): the original drops the walk animator and every bone
+					// returns to its rest transform, so the legs, feet and knees settle back instead of keeping the last swing
+					constexpr float REST_DEG_S = 120;   // DESIGN: how fast a stopped walker's legs settle to rest
+					for (size_t i = 0; i < U.legs.size(); ++i) {
+						const bool hasKnee = i < U.knees.size() && U.knees[i] >= 0;
+						const float wasKnee = i < U.kneeAng.size() ? U.kneeAng[i] : 0.0f;
+						if (U.legAng[i] == 0.0f && wasKnee == 0.0f) continue;
+						S->Turn(U.legs[i], 0, Rad(REST_DEG_S), 0.0f);
+						if (i < U.feet.size() && U.feet[i] >= 0) S->Turn(U.feet[i], 0, Rad(REST_DEG_S), 0.0f);
+						if (hasKnee) S->Turn(U.knees[i], 0, Rad(REST_DEG_S), 0.0f);
+						U.legAng[i] = 0.0f;
+						if (i < U.kneeAng.size()) U.kneeAng[i] = 0.0f;
+						if (i < U.plantHip.size()) U.plantHip[i] = 0.0f;
+					}
 				}
 				if (U.base >= 0) S->Move(U.base, 1, 20.0f, (float)bobAmp);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			}
