@@ -117,7 +117,12 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	const CUnit* fac = Doors::Unit(facId);
 	if (u == nullptr || fac == nullptr) return;
 	const bool land = !u->unitDef->canfly && u->unitDef->minWaterDepth <= 0;
-	const int32_t assisted = Of(facId);                             // FAC-002 v5 R10: its units rest in the assisted factory's area
+	int32_t assisted = Of(facId);                                   // FAC-002 v5 R10: its units rest in the assisted factory's area
+	for (int hop = 0; assisted != Doors::NO_UNIT && hop < 8; ++hop) { // 03-031: follow an assist chain to its root; DESIGN: 8 hops bounds a cycle
+		const int32_t next = Of(assisted);
+		if (next == Doors::NO_UNIT || next == facId) break;
+		assisted = next;
+	}
 	const int32_t home = assisted != Doors::NO_UNIT ? assisted : facId;
 	const auto it = state.rally.find(home);
 	const std::vector<Kept> list = it != state.rally.end() ? it->second : std::vector<Kept>();

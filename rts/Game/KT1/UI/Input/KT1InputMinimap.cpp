@@ -146,7 +146,9 @@ private:
 		const auto r = std::exchange(right, std::nullopt);
 		if (!r) return;
 		if (Past(x, y, r->x, r->y, DRAG) && r->units.size() > 1) {       // the formation's own path for a click with Ctrl
-			std::vector<HudKit::Value> args{r->at.x, r->at.y, r->at.z, static_cast<float>(r->options)};
+			// 03-033/03-040: the release point goes too, so the drag branch faces press-to-release (as the main view)
+			const U::Spot to = ToWorld(x, y).value_or(r->at);
+			std::vector<HudKit::Value> args{r->at.x, r->at.y, r->at.z, static_cast<float>(r->options), to.x, to.y, to.z};
 			for (const int u: r->units) args.emplace_back(static_cast<float>(u));
 			Call("WG.hudFormation.AtPoint", args);
 			Log("formation", r->at);
