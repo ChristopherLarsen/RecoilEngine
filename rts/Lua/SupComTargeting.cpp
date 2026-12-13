@@ -755,6 +755,14 @@ int SetGunRanks(lua_State* L) {
 		g.nextScan = f;
 		if (g.n >= 0 && g.n < (int)u->weapons.size()) u->weapons[g.n]->DropCurrentTarget();
 	}
+	// the unit's own internal attack order (the idle search's) would hand the old target back at the weapon's next slow update
+	// (CWeapon::SlowUpdate: the owner's target has priority): end it. A player's order stays.
+	if (CUnit* mu = unitHandler.GetUnit(uid); mu != nullptr && mu->commandAI != nullptr && mu->curTarget.type == Target_Unit && !mu->curTarget.isUserTarget) {   // KT1 lint: allow direct-write the unit's internal order is ours to end
+		const CCommandQueue& q = mu->commandAI->commandQue;
+		if (!q.empty() && q.front().GetID() == CMD_ATTACK && q.front().IsInternalOrder())
+			mu->commandAI->FinishCommand();
+		mu->DropCurrentAttackTarget();
+	}
 	Wake(uid, f);
 	return 0;
 }
