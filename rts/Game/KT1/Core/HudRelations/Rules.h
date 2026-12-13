@@ -33,13 +33,14 @@ struct View {
 	bool locked = false, giftsOff = false;
 	bool share = false, alliedVictory = true, draw = false;
 	std::string control;                // the mch_army_control value
+	int focus = -1;                     // 15-084: the ally whose army I order, -1 none
 	bool recallPending = false;
 	std::string recallRefused;          // empty: the control is offered
 	std::optional<Giving> giving;
 };
 
 // what a control does; the panel carries it out
-enum class Act { Overflow, AlliedVictory, Recall, GiveUnits, GiveResources, Break, GiveConfirm, GiveCancel, Draw, Accept, OfferAlliance, None };
+enum class Act { Overflow, AlliedVictory, Recall, GiveUnits, GiveResources, Break, GiveConfirm, GiveCancel, Draw, Accept, OfferAlliance, Focus, Unfocus, None };
 struct Bind { std::string id; Act act; int team = -1; };
 struct Page { std::string rml; std::vector<Bind> binds; };
 
@@ -89,6 +90,11 @@ inline Page Render(const View& v) {
 			if (v.giftsOff) b.push_back({"units", "Give units (off)", Act::None});
 			else b.push_back({"units", "Give units", Act::GiveUnits});
 			b.push_back({"res", "Give resources", Act::GiveResources});
+		}
+		// PARITY:15-084: with common control (focus, or union once an ally has left) a living ally's army can be taken over
+		if (!a.dead && (v.control == "focus" || v.control == "union_on_disconnect")) {
+			if (v.focus == a.team) b.push_back({"focus", "Release control", Act::Unfocus});
+			else b.push_back({"focus", "Take control", Act::Focus});
 		}
 		if (!a.dead && !v.locked && a.otherAllyTeam) b.push_back({"break", "Break", Act::Break});   // AI allies too (REL-BREAK-AI)
 		row(a, b);

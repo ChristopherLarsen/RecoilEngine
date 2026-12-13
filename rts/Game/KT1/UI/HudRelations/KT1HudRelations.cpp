@@ -178,6 +178,7 @@ private:
 		if (!v.recallRefused.empty()) recallPending = false;   // the simulation has answered
 		v.recallPending = recallPending;
 		v.giving = giving;
+		v.focus = focus;
 		for (const auto& army: M::Armies()) {
 			if (army.team == me || army.gaia) continue;
 			R::Army row;
@@ -244,6 +245,8 @@ private:
 			case R::Act::GiveCancel: giving.reset(); break;
 			case R::Act::Accept: Message("accept", team); break;
 			case R::Act::OfferAlliance: Message("offer", team); break;
+			case R::Act::Focus: Message("focus", team); focus = bind.team; break;   // the sim refuses if not allowed
+			case R::Act::Unfocus: Message("focus", "-1"); focus = -1; break;
 			case R::Act::None: break;
 		}
 	}
@@ -293,6 +296,7 @@ private:
 	float since = 0.0f;
 	std::optional<std::string> lastRml;
 	std::optional<R::Giving> giving;
+	int focus = -1;   // 15-084: the ally I asked to order (local; the sim holds the truth)
 	R::OfferQueue queue;
 };
 
