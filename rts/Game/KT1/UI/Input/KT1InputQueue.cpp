@@ -406,6 +406,20 @@ private:
 		if (!hit && !d->to) return DeleteWaypoint(d->w);       // UI-T13: dropped off the map, the waypoint goes
 		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
 		MoveWaypoint(d->w, dest, hit);
+		if (d->w.cmd == Input::ATTACK) Coordinate(d->w, dest, hit);
+	}
+	// port 17-074 (CWldSession CoordinatedAttack): the selected units without the dragged attack queued join it, so the
+	// whole selection attacks the one target together
+	void Coordinate(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit) const {
+		std::vector<int> joining;
+		for (const int u: M::Selection()) {
+			bool has = false;
+			for (const auto& c: QueueOf(L, u)) has = has || (c.id == w.cmd && (w.target ? c.params.size() == 1 && c.params[0] == *w.target : c.params.size() >= 3));
+			if (!has) joining.push_back(u);
+		}
+		if (joining.empty()) return;
+		if (hit && hit->kind == I::Drop::Kind::Unit && !hit->own) Input::Give(L, joining, Input::ATTACK, {static_cast<float>(hit->id)}, Input::SHIFT);
+		else if (dest) Input::Give(L, joining, Input::ATTACK, {dest->x, dest->y, dest->z}, Input::SHIFT);
 	}
 	static std::optional<I::Drop> HitAt(float x, float y) {
 		const auto t = Input::TraceAt(x, y);
