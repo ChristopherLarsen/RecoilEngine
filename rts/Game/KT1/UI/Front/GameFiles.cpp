@@ -5,6 +5,7 @@
 #include "FrontScreens.h"
 
 #include "Game/GameVersion.h"
+#include "Game/KT1/Core/Front/Demo.h"
 #include "Game/KT1/Core/Front/Saves.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 // KT1 lint: allow draw-sim-include the game's name, fixed before the match
@@ -286,10 +287,19 @@ void GameFiles::Watch() {
 	const auto file = files[sel].path;
 	const auto info = ReadDemo(file);
 	if (!info) return Say("game.load_replay", T("replays.cannot_watch_game", One("?")));
-	if (!info->game.empty() && info->game != modInfo.humanName + " " + modInfo.version) return Say("game.load_replay", T("replays.cannot_watch_game", One(info->game)));
+	// MCH-008 v1: the recorded stamps decide, as in the replay browser
+	const auto allowText = M::Config("DisableDemoVersionCheck");
+	const bool allow = allowText == "1" || F::Lower(allowText) == "true";
+	const auto verdict = F::Decide(info->engine, info->game, SpringVersion::GetSync(), modInfo.humanName + " " + modInfo.version, allow);
+	if (verdict.outcome == F::DemoDecision::Outcome::Refuse) {
+		if (verdict.failed == "game") return Say("game.load_replay", T("replays.cannot_watch_game", One(info->game)));
+		const std::string stamp = info->engine.empty() ? "?" : info->engine;
+		return Say("game.load_replay", T("replays.cannot_watch", One(stamp)));
+	}
 	if (!info->map.empty() && !Facts::Installed(info->map)) return Say("game.load_replay", T("replays.cannot_watch_map", One(info->map)));
 	M::SetConfig("KardashevReplayFile", file);
 	M::SetConfig("KardashevReplayPath", host.InFolder(file));
+	M::SetConfig("KardashevReplayVersion", verdict.played);
 	RestartReplay(-1, false);
 }
 

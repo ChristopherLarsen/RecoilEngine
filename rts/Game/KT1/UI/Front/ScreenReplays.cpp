@@ -227,14 +227,21 @@ private:
 		}
 		if (Selected() == nullptr) sel = 0;
 	}
-	// why it cannot be watched; empty: it can (MCH-008 R7)
+	// why it cannot be watched; empty: it can (MCH-008 R7, v1: the recorded stamps decide, the file name is display only)
+	static std::string MineGame() { return modInfo.humanName + " " + modInfo.version; }
+	static bool MismatchAllowed() {
+		const auto text = HudMatch::Config("DisableDemoVersionCheck");
+		return text == "1" || F::Lower(text) == "true";
+	}
 	static std::string Cannot(const Replay& r) {
-		const auto mine = SpringVersion::GetFull();
-		if (r.is.version == "?") return {};
-		if (!mine.empty() && mine.find(r.is.version) == std::string::npos) return T("replays.cannot_watch", One(r.is.version));
-		if (!r.info) return {};
-		const bool other = !r.info->game.empty() && r.info->game != modInfo.humanName + " " + modInfo.version;
-		if (other || !r.hasGame) return T("replays.cannot_watch_game", One(r.info->game));
+		if (!r.info) return {};              // past the read heads: the engine reader decides when watched
+		const auto verdict = F::Decide(r.info->engine, r.info->game, SpringVersion::GetSync(), MineGame(), MismatchAllowed());
+		if (verdict.outcome == F::DemoDecision::Outcome::Refuse) {
+			if (verdict.failed == "game") return T("replays.cannot_watch_game", One(r.info->game));
+			const std::string stamp = r.info->engine.empty() ? "?" : r.info->engine;
+			return T("replays.cannot_watch", One(stamp));
+		}
+		if (!r.hasGame) return T("replays.cannot_watch_game", One(r.info->game));
 		return r.hasMap ? std::string() : T("replays.cannot_watch_map", One(r.info->map));
 	}
 	static std::string Game(const Replay& r) { return r.info && !r.info->game.empty() ? r.info->game : "?"; }
@@ -376,10 +383,16 @@ private:
 	void Watch(const Replay& r) {
 		host.Echo("watching replay " + r.name);
 		host.Toast(T("replays.opening"), OPENING);
-		// the replay bar reads the demo it plays from these
+		// the replay bar reads the demo it plays from these; the version is the stamp played as (MCH-008 v1)
 		const auto path = Path(r.file);
+		std::string playedAs = SpringVersion::GetSync();
+		if (r.info) {
+			const auto verdict = F::Decide(r.info->engine, r.info->game, playedAs, MineGame(), MismatchAllowed());
+			if (!verdict.played.empty()) playedAs = verdict.played;
+		}
 		HudMatch::SetConfig("KardashevReplayFile", r.file);
 		HudMatch::SetConfig("KardashevReplayPath", path);
+		HudMatch::SetConfig("KardashevReplayVersion", playedAs);
 		HudMatch::SetConfig("KardashevReplaySeek", "");
 		host.Restart("replay", "app.loading_replay", "[GAME]\n{\n\tDemoFile=" + path + ";\n}\n");
 	}

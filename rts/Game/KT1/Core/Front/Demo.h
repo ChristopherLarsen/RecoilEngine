@@ -14,7 +14,7 @@ namespace KT1::Core::Front {
 
 struct DemoInfo {
 	int startTime = 0, length = 0;           // unix time, seconds; 0: not known
-	std::string game, map;
+	std::string game, map, engine;           // engine: the version stamp at offset 24, "" when not known
 	std::vector<std::string> players, winners;
 	std::string outcome;                     // "won", "none" (ended without a winner), "unfinished"
 	std::string Result() const { return outcome == "won" ? "won:" + Names(winners) : outcome; }   // as the profile keeps it
@@ -25,12 +25,33 @@ struct DemoInfo {
 	}
 };
 
+// MCH-008 v1: whether a recording may be played, and as which engine stamp
+struct DemoDecision {
+	enum class Outcome { Play, PlayAsCurrent, Refuse };
+	Outcome outcome = Outcome::Refuse;
+	std::string played;                      // the engine stamp played as; empty when refused
+	std::string failed;                      // "", "engine", "game" or "rate": the stamp that did not fit
+};
+// an empty recorded game is unknown and passes, as before; an empty recorded engine, or a recorded rate other
+// than the default 30 (an absent " gs<N>" suffix), is refused even when a mismatch is allowed
+inline DemoDecision Decide(const std::string& recordedEngine, const std::string& recordedGame, const std::string& myEngine, const std::string& myGame, bool allowMismatch) {
+	if (recordedEngine.empty()) return {DemoDecision::Outcome::Refuse, "", "engine"};
+	if (const size_t gs = recordedEngine.find(" gs"); gs != std::string::npos && std::atoi(recordedEngine.c_str() + gs + 3) != 30)
+		return {DemoDecision::Outcome::Refuse, "", "rate"};
+	const bool engineFits = recordedEngine == myEngine;
+	const bool gameFits = recordedGame.empty() || recordedGame == myGame;
+	if (engineFits && gameFits) return {DemoDecision::Outcome::Play, recordedEngine, ""};
+	const std::string failed = engineFits ? "game" : "engine";
+	return allowMismatch ? DemoDecision{DemoDecision::Outcome::PlayAsCurrent, myEngine, failed} : DemoDecision{DemoDecision::Outcome::Refuse, "", failed};
+}
+
 class DemoReader {
 public:
 	static std::optional<DemoInfo> Read(std::string_view data) {
 		if (!data.starts_with("spring demofile")) return std::nullopt;
 		DemoReader r(data);
 		DemoInfo out;
+		out.engine = r.Stamp();
 		out.startTime = r.Int(296);
 		const size_t header = r.Int(20), script = r.Int(304);
 		if (script > 0 && script < 65536 && header + script <= data.size()) r.Script(std::string(data.substr(header, script)), out);
@@ -41,6 +62,12 @@ public:
 
 private:
 	explicit DemoReader(std::string_view d): data(d) {}
+	std::string Stamp() const {             // DemoFileHeader::versionString: offset 24, 256 bytes, NUL-terminated
+		if (data.size() <= 24) return {};
+		size_t length = 0;
+		while (24 + length < data.size() && length < 256 && data[24 + length] != '\0') ++length;
+		return std::string(data.substr(24, length));
+	}
 	int Int(size_t at) const {                // little-endian
 		if (at + 4 > data.size()) return 0;
 		uint32_t v = 0;
