@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
+#include "Game/KT1/Core/Buffs/BuffLayer.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
@@ -79,6 +80,7 @@ private:
 	std::map<std::string, CarrierConfig> carrierConfigs;     // codes in lower case
 	std::optional<CarrierConfig> commandCarrier;
 	std::vector<std::map<int32_t, std::string>> tips;        // by set and name's place: the install order's tooltip
+	std::vector<std::map<int32_t, std::vector<Core::Buffs::Buff>>> buffs;   // 13-008: by set and name's place; config, not saved
 	void BuildDefs();
 	Core::Abilities::Def DefOf(const UnitDef& ud) const;
 	void Do(const Doors::Note& n);

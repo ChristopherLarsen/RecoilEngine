@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
+#include "Game/KT1/Rules/Buffs/BuffApply.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Map/ReadMap.h"
@@ -88,7 +89,7 @@ void Abilities::UpgradeCreated(int32_t id, int32_t def, int32_t team) {
 	state.units[id].carrier = Register(id, def, true);
 }
 
-void Abilities::UpgradeDestroyed(int32_t u) { state.units.erase(u); }
+void Abilities::UpgradeDestroyed(int32_t u) { state.units.erase(u); Rules::Buffs::Forget(u); }
 
 // CMD-008 v5: the model's enhancement pieces follow the installed set (unit.lua's ShowEnhancementBones)
 void Abilities::Bones(int32_t id, const Upgraded& s) {
@@ -139,6 +140,15 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 		s.bonusHealth = e.healthAdd;
 	}
 	Doors::Param(*u, "cmd_regen", e.regen);
+	{   // 13-008: vision, radar, omni, splash and rate of fire from the installed upgrades' buffs
+		std::vector<Core::Buffs::Buff> on;
+		if (s.set >= 0 && static_cast<size_t>(s.set) < buffs.size()) {
+			const auto& set = buffs[static_cast<size_t>(s.set)];
+			for (const int32_t n : s.installed)
+				if (const auto it = set.find(n); it != set.end()) on.insert(on.end(), it->second.begin(), it->second.end());
+		}
+		Rules::Buffs::Set(*u, Rules::Buffs::UPGRADES, on);
+	}
 	s.rate = e.rate;
 	const float approach = AB::ApproachRange(e, CGround::GetHeightReal(u->pos) < 0.0f);   // 11-130: submerged torpedo reach, else the guns'
 	s.approachRange = approach;

@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 namespace KT1::Core::Buffs {
 
@@ -49,11 +50,22 @@ inline float Apply(float base, const Sum& s) {
 	return v > 0.0f ? v : 0.0f;
 }
 
-// rate of fire: firing speeds up by shortening the reload, so the reload is divided by the summed rate
+// rate of fire: the summed value scales the time between shots (PARITY: lua sim/Buff.lua, the weapon's fire rate is
+// divided by it), so above 1 fires slower and below 1 faster
 inline float ApplyReload(float reload, const Sum& s) {
-	const float rate = Apply(1.0f, s);
-	return rate > 0.0f ? reload / rate : reload;
+	return reload * Apply(1.0f, s);
 }
+
+// the affect named in data (lower case), else Count
+inline Affect AffectNamed(std::string_view n) {
+	constexpr std::string_view NAMES[AFFECT_COUNT] = {"max_health", "regen", "build_rate", "damage", "range", "rate_of_fire",
+		"splash", "vision", "radar", "omni", "output", "upkeep"};   // DESIGN: data keys
+	for (size_t i = 0; i < AFFECT_COUNT; ++i)
+		if (NAMES[i] == n) return static_cast<Affect>(i);
+	return Affect::Count;
+}
+
+inline bool Neutral(const Sum& s) { return s.add == 0.0f && s.mult == 1.0f; }
 
 }
 
