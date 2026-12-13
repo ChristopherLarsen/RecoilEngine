@@ -85,7 +85,7 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Named("Game", "game_speed", false, {"normal", "adjustable", "fast"}, "speed");
 	o.Switch("Game", "speed_host_only", 0, false, {0, 1});
 	o.Named("Game", "spawn", true, {"fixed", "random", "balanced", "balanced_flex",
-		"random_reveal", "balanced_reveal", "balanced_flex_reveal"});   // PARITY:15-087 the original's revealed variants
+		"random_reveal", "balanced_reveal", "balanced_reveal_mirrored", "balanced_flex_reveal"});   // PARITY:15-087 the original's revealed variants
 	o.Switch("Game", "random_map", 0, false, {0, 1});
 	o.Switch("Game", "defeat_observe", 1, false, {0, 1});   // 15-099: defeated players become observers (on by default)
 	o.Switch("Game", "cheats", 0, false, {0, 1});   // PARITY: a lobby row, off by default (15-040)

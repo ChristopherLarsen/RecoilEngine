@@ -99,7 +99,7 @@ std::optional<HudScoreView> ReadHudScore(lua_State* L, Score::Mode mode, bool sc
 
 		auto& row = out.rows.emplace_back();
 		row.team = id;
-		row.ally = teamHandler.AllyTeam(id) == gu->myAllyTeam;
+		row.ally = teamHandler.AlliedTeams(gu->myTeam, id);   // 15-006: split allyteams
 		row.dead = team->isDead;
 		for (size_t channel = 0; channel < row.color.size(); ++channel) {
 			// DESIGN: stock GetTeamColor returns byte / 255.0f and Lua floors the rescaled channel.

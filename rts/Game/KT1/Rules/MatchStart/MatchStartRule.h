@@ -48,6 +48,9 @@ private:
 	std::vector<std::vector<std::string>> PrebuiltLists(size_t points) const;
 	std::vector<int32_t> Teams() const;   // without the neutral one, ascending
 	void Base(const StartArmy& army, float x, float z, const std::vector<Core::MatchStart::Point>& points);
+	// PARITY:15-060 the map's no-rush offsets by start point (from 1, index point - 1), elmos; read from the map list at
+	// every Initialize, so not saved
+	std::vector<Core::MatchStart::Place> protectOffsets;
 };
 
 } // namespace KT1

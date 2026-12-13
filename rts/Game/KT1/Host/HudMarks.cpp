@@ -51,7 +51,7 @@ Relation RelationOf(lua_State* L, int id) {
 	if (unit == nullptr || (!LuaUtils::IsAllyUnit(L, unit) && !LuaUtils::IsUnitVisible(L, unit))) return Relation::None;
 	if (unit->team == gu->myTeam) return Relation::Own;
 	if (unit->team == teamHandler.GaiaTeamID()) return Relation::Neutral;
-	return unit->allyteam == gu->myAllyTeam ? Relation::Allied : Relation::Enemy;
+	return teamHandler.AlliedTeams(gu->myTeam, unit->team) ? Relation::Allied : Relation::Enemy;   // 15-006
 }
 bool InSight(lua_State* L, int id) {
 	const auto* unit = Unit(id);

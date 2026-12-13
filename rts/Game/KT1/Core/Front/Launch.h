@@ -102,8 +102,12 @@ inline std::string Join(const std::vector<std::string>& list) {
 
 // PARITY:15-087 the original's "revealed" spawns draw as their plain mode and show every army's start to all
 constexpr std::string_view REVEAL = "_reveal";
-inline bool Revealed(const std::string& spawn) { return spawn.size() > REVEAL.size() && spawn.ends_with(REVEAL); }
-inline std::string SpawnMode(const std::string& spawn) { return Revealed(spawn) ? spawn.substr(0, spawn.size() - REVEAL.size()) : spawn; }
+constexpr std::string_view MIRRORED = "balanced_reveal_mirrored";   // PARITY:15-087 the one revealed mode named mid-word
+inline bool Revealed(const std::string& spawn) { return spawn == MIRRORED || (spawn.size() > REVEAL.size() && spawn.ends_with(REVEAL)); }
+inline std::string SpawnMode(const std::string& spawn) {
+	if (spawn == MIRRORED) return "balanced_mirrored";
+	return Revealed(spawn) ? spawn.substr(0, spawn.size() - REVEAL.size()) : spawn;
+}
 
 // the setup screen's option names to the keys the match reads (OUT-0031)
 inline void MatchKeys(Config& cfg) {
