@@ -8,6 +8,7 @@
 #include <tuple>
 #include <vector>
 
+#include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
 #include "Game/KT1/Rules/Plants/PlantsApi.h"
@@ -24,6 +25,58 @@
 namespace KT1 {
 
 namespace PF = Core::PlantFall;
+
+namespace {
+// the json keys, the same as the .lua table's (recheck 02-057: the default reader read none of them)
+struct PFConfig {
+	float sinkLow = 0, sinkHigh = 0, fireLow = 0, fireHigh = 0, removeS = 0, spread = 0, depth = 0, tip = 0;
+	float accel = 0, spring = 0, damp = 0, uproot = 0;
+	int singles = 0, sinkEvery = 1;
+	float damageIgnite = 0, fireIgnite = 0, nukeIgnite = 0, burningCap = 0, burnLow = 0, burnHigh = 0;
+	float fellFraction = 0, fellChance = 0, fellFarSq = 0, deathFellRadius = 0;
+	std::string forceTypes, fireTypes, nukeTypes;
+	template<class S> void Describe(S& s) {
+		s.Field("sink_low_s", sinkLow); s.Field("sink_high_s", sinkHigh);
+		s.Field("no_fire_low_s", fireLow); s.Field("no_fire_high_s", fireHigh);
+		s.Field("remove_s", removeS); s.Field("spread", spread); s.Field("depth", depth); s.Field("tip", tip);
+		s.Field("fall_accel", accel); s.Field("fall_spring", spring); s.Field("fall_damp", damp); s.Field("uproot", uproot);
+		s.Field("singles", singles); s.Field("sink_every", sinkEvery);
+		s.Field("damage_ignite_chance", damageIgnite); s.Field("fire_ignite_chance", fireIgnite); s.Field("nuke_ignite_chance", nukeIgnite);
+		s.Field("burning_cap", burningCap); s.Field("burn_low_s", burnLow); s.Field("burn_high_s", burnHigh);
+		s.Field("splash_fell_radius_fraction", fellFraction); s.Field("splash_fell_chance", fellChance);
+		s.Field("splash_fell_far_sq_ratio", fellFarSq); s.Field("death_fell_radius_default", deathFellRadius);
+		s.Field("force_types", forceTypes); s.Field("fire_types", fireTypes); s.Field("nuke_types", nukeTypes);
+	}
+};
+}
+
+Data::Report PlantFall::ReadConfig(std::string_view text, Data::Strictness strictness) {
+	constexpr float FPS = static_cast<float>(GAME_SPEED);
+	PF::Values& v = state.values;
+	PFConfig c;
+	c.accel = v.accel; c.spring = v.spring; c.damp = v.damp; c.uproot = v.uproot;
+	const Data::Report report = Data::ParseInto(text, strictness, c);
+	v.sinkLow = c.sinkLow; v.sinkHigh = c.sinkHigh; v.fireLow = c.fireLow; v.fireHigh = c.fireHigh;
+	v.remove = math::floor(c.removeS * FPS + 0.5f);
+	v.spread = c.spread; v.depth = c.depth; v.tip = c.tip;
+	v.accel = c.accel; v.spring = c.spring; v.damp = c.damp; v.uproot = c.uproot;
+	v.stepsPerSecond = FPS;
+	v.singles = c.singles; v.sinkEvery = c.sinkEvery;
+	v.damageIgnite = c.damageIgnite; v.fireIgnite = c.fireIgnite; v.nukeIgnite = c.nukeIgnite;
+	v.burningCap = c.burningCap; v.burnLow = c.burnLow; v.burnHigh = c.burnHigh;
+	v.fellFraction = c.fellFraction; v.fellChance = c.fellChance; v.fellFarSq = c.fellFarSq; v.deathFellRadius = c.deathFellRadius;
+	kinds.clear();
+	const std::pair<const std::string*, PF::DamageKind> LISTS[] = {{&c.forceTypes, PF::FORCE}, {&c.fireTypes, PF::FIRE}, {&c.nukeTypes, PF::NUKE}};
+	for (const auto& [list, kind] : LISTS) {
+		size_t at = 0;
+		while (at <= list->size()) {
+			const size_t end = std::min(list->find(',', at), list->size());
+			if (end > at) kinds[list->substr(at, end - at)] = kind;
+			at = end + 1;
+		}
+	}
+	return report;
+}
 
 void PlantFall::LoadConfig(const LuaTable& t) {
 	constexpr float FPS = static_cast<float>(GAME_SPEED);
