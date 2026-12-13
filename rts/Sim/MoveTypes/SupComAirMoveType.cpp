@@ -803,6 +803,13 @@ bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, f
 	const float effDist = KT1::Core::AirAttack::BomberScale(breakOffDist, bomberDistMult, bomber);
 	const float effMaxSpeed = KT1::Core::AirAttack::BomberScale(maxSpeed, bomberSpeedShare, bomber);
 
+	// the return to the map is entered from any state, at any distance (recheck 03-007)
+	{
+		const float mX = mapDims.mapx * SQUARE_SIZE, mZ = mapDims.mapy * SQUARE_SIZE;
+		if (airTarget && combatState != ACS_RETURN && !(pos.x >= 0.0f && pos.z >= 0.0f && pos.x <= mX && pos.z <= mZ))
+			combatState = ACS_RETURN;
+	}
+
 	// beyond the engage distance: plain steering at the target (a break-off or the return to the map runs on)
 	if (dist > engageDist && combatState != ACS_BREAK_OFF && combatState != ACS_RETURN) {
 		ResetCombat();
