@@ -10,6 +10,7 @@
 #include <deque>
 #include <limits>
 #include <map>
+#include <set>
 #include <optional>
 
 namespace KT1::Core::HudSession {
@@ -54,6 +55,7 @@ struct Client { int id = 0; std::string name; float ping = 0.0f; bool active = f
 
 constexpr float SLOW_LOAD = 0.9f;     // PLACEHOLDER: share of a frame's time spent simulating that counts as slow
 constexpr float SLOW_PACE = 0.9f;     // PLACEHOLDER: the game runs this far under its set speed
+constexpr float GONE_S = 10.0f;       // PLACEHOLDER: seconds the overlay stays open naming a peer that just disconnected (18-109)
 constexpr float SLOW_S = 5.0f;        // PLACEHOLDER: seconds of both before the overlay names the computer
 
 // what other parts of the interface ask of the overlay
@@ -126,7 +128,11 @@ public:
 			if (c.active) past.Add(c.ping);
 			past.longest = std::max(past.longest, seconds);
 						const bool slow = Slow(c, now, behind && !silent);
-			page.lagging += silent || slow;
+			// PARITY (18-109, UpdateDisconnectDialog): a live peer that drops out opens the dialog and names who left
+			bool gone = false;
+			if (c.active) wasActive.insert(c.id);
+			else if (!c.dead && wasActive.count(c.id) != 0) gone = now - goneSince.try_emplace(c.id, now).first->second < GONE_S;
+			page.lagging += silent || slow || gone;
 			page.canDrop.push_back(drop);
 			const std::string state = !c.active ? "<span class=\"cn-gone\">not connected</span>"
 				: silent ? HudKit::Fmt("<span class=\"cn-lag\">silent %d s</span>", static_cast<int>(std::floor(seconds)))
@@ -140,6 +146,8 @@ public:
 	}
 	void Clear() {
 		since.clear();
+		wasActive.clear();
+		goneSince.clear();
 		history.clear();
 		slowSince.clear();
 	}
@@ -156,6 +164,8 @@ private:
 	std::map<int, float> since;       // player -> first seen silent
 	std::map<int, PingHistory> history;
 	std::map<int, float> slowSince;   // player -> first seen holding the game back
+	std::set<int> wasActive;          // players seen connected
+	std::map<int, float> goneSince;   // player -> first seen disconnected after being connected
 };
 
 } // namespace KT1::Core::HudSession
