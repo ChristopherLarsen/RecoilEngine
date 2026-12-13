@@ -1,9 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // U06: alerts and the notification manager (code/LuaUI/Widgets/hud_alerts.lua).
 
+#include <set>
+
 #include "Game/KT1/Core/HudAlerts/Alerts.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/HudStores.h"
 #include "Game/KT1/KT1Register.h"
 #include "System/Log/ILog.h"
@@ -38,6 +41,7 @@ protected:
 			{"callin", "UnitDamaged", "unitdamaged"},
 			{"callin", "UnitFinished", "finished"},
 			{"callin", "UnitDestroyed", "destroyed"},
+			{"callin", "UnitGiven", "given"},   // 17-201: unit transferred
 		}};
 	}
 	void Attach() override {
@@ -59,6 +63,7 @@ protected:
 				const auto* f = std::get_if<float>(&v);
 				return f == nullptr ? std::optional<float>() : std::optional<float>(*f);
 			};
+			Enhancements(team);
 			if (alerts.Cap(number(count), number(cap), HudKit::Now())) Raise("unit_cap", "limits", "Unit cap reached", "caution");
 		}
 		if (alerts.Expire(HudKit::Now())) dirty = true;
@@ -78,6 +83,7 @@ protected:
 		else if (name == "unitdamaged") Damaged(unit, def, team, ArgNumber(3), ArgNil(9) ? -1 : static_cast<int>(ArgNumber(9)));   // DESIGN: the call-in's argument places
 		else if (name == "finished") Finished(unit, def, team);
 		else if (name == "destroyed") Destroyed(unit, def, team);
+		else if (name == "given") Given(unit, def, team);
 		else if (name == "economy") Economy();
 		else if (name == "raise") {
 			std::optional<A::Pos> pos;
@@ -148,6 +154,26 @@ private:
 		if (team != M::MyTeam()) return;
 		const auto facts = M::Def(def);
 		if (facts.valid && facts.fixed) Raise("built", "built", "Construction complete: " + facts.title, "", Place(unit));
+	}
+	// 17-201 (UI-339): the original's unit notify messages
+	void Given(int unit, int def, int team) {
+		if (team != M::MyTeam()) return;
+		const auto facts = M::Def(def);
+		Raise("transferred", "built", "Unit transferred: " + (facts.valid ? facts.title : std::string("unit")), "", Place(unit));
+	}
+	// an enhancement finishing sets cmd_upgrade_done (Abilities::Complete); announce each once
+	void Enhancements(int team) {
+		std::set<int> now;
+		for (int unit : HudUnits::OfTeam(team)) {
+			const auto done = HudUnits::Rule(unit, "cmd_upgrade_done");
+			if (!done || *done < 1.0f) continue;
+			now.insert(unit);
+			if (announced.count(unit) != 0) continue;
+			const auto name = HudUnits::TextParam(unit, "cmd_upgrade_name");
+			const bool structure = M::Def(HudUnits::Seen(unit).def).fixed;
+			Raise("enhanced", "built", std::string(structure ? "Upgrade complete" : "Enhancement complete") + (name.empty() ? "" : ": " + name), "", Place(unit));
+		}
+		announced.swap(now);
 	}
 	void Destroyed(int unit, int def, int team) {
 		alerts.Forget(unit);
@@ -274,6 +300,7 @@ private:
 	A::Alerts alerts;
 	bool dirty = false, managerOpen = false;
 	float since = 0.0f;
+	std::set<int> announced;   // units whose finished enhancement was announced
 };
 
 } // namespace
