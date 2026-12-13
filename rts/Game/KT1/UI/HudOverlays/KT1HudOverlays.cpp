@@ -126,7 +126,9 @@ private:
 		C::AddEdgePing(pings, {ArgNumber(X - skip), ArgNumber(Y - skip), ArgNumber(Z - skip), HudKit::Now(), text == nullptr ? std::string() : *text});
 	}
 	bool Shown() const {
-		return reclaim || (ArgNil(0) ? HudUnits::Keys().shift : ArgBool(0));
+		// port 02-052 #1: the momentary labels need Control held inside the Shift order view, not Shift alone (PARITY: 02-052)
+		const auto keys = HudUnits::Keys();
+		return reclaim || ((ArgNil(0) ? keys.shift : ArgBool(0)) && keys.ctrl);
 	}
 
 	// ---- relation colours ----

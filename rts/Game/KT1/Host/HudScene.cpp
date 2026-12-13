@@ -88,7 +88,8 @@ std::vector<Wreck> WrecksInView() {
 	const float width = static_cast<float>(mapDims.mapx * SQUARE_SIZE), depth = static_cast<float>(mapDims.mapy * SQUARE_SIZE);
 	for (const int id: featureHandler.GetActiveFeatureIDs()) {
 		const auto* f = featureHandler.GetFeature(id);
-		if (f == nullptr || f->noDraw || f->def->geoThermal || f->resources.metal < MIN_RECLAIM) continue;
+		// port 02-052 #3: unreclaimable or indestructible features carry no label (PARITY: 02-052)
+		if (f == nullptr || f->noDraw || f->def->geoThermal || !f->def->reclaimable || !f->def->destructable || f->resources.metal < MIN_RECLAIM) continue;
 		if (!gu->spectatingFullView && !f->IsInLosForAllyTeam(gu->myAllyTeam)) continue;
 		const auto& pl = MapOverlay::Current().playable;   // port 02-052: labels only inside the playable rectangle (all 0 = whole map)
 		const bool rect = pl[2] > pl[0] && pl[3] > pl[1];

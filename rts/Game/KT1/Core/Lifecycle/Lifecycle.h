@@ -37,6 +37,13 @@ inline short SnapHeading(short from, short want, int step) {
 	return static_cast<short>(from + turns * step);
 }
 
+// port 02-070 #3: a dead structure leaves a wreck (and is rebuilt) only when it has a wreck def and the
+// overkill (damage past zero health, as a share of max health) is at most `limit`
+inline bool LeavesWreck(bool hasWreck, float health, float maxHealth, float limit) {
+	if (!hasWreck || maxHealth <= 0.0f) return false;
+	return (health < 0.0f ? -health : 0.0f) / maxHealth <= limit;
+}
+
 } // namespace KT1::Core::Lifecycle
 
 #endif

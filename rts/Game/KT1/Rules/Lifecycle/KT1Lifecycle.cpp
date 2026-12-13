@@ -144,10 +144,20 @@ private:
 		int def;
 		float3 pos;
 		int facing;
+		int guard = -1;   // port 02-070 #4: >= 0: an assister that cannot build it guards this rebuilder instead
 	};
 
 	void Step(const SimContext& c) {
 		for (const Rebuild& r : rebuilds) {
+			if (r.guard >= 0) {
+				Command g(CMD_INSERT, ALT_KEY);   // at the front
+				g.PushParam(0);
+				g.PushParam(CMD_GUARD);
+				g.PushParam(0);
+				g.PushParam(r.guard);
+				c.Order(r.builder, g);
+				continue;
+			}
 			Command cmd(CMD_INSERT, ALT_KEY);   // at the front
 			cmd.PushParam(0);
 			cmd.PushParam(-r.def);
@@ -221,6 +231,10 @@ private:
 
 	void Died(const CUnit* dead) {
 		if (dead == nullptr || dead->beingBuilt || !dead->unitDef->IsImmobileUnit()) return;
+		// port 02-070 #3: only a death that leaves a wreck is rebuilt: none without a wreck def, none past the overkill limit
+		if (!Core::Lifecycle::LeavesWreck(!dead->unitDef->wreckName.empty(), dead->health, dead->maxHealth, config.rebuild_overkill)) return;
+		std::vector<int> assisters;
+		const size_t first = rebuilds.size();
 		for (const CUnit* b : unitHandler.GetActiveUnits()) {
 			if (b == dead || b->isDead || !b->unitDef->builder || !teamHandler.Ally(b->allyteam, dead->allyteam)) continue;
 			const auto& queue = b->commandAI->commandQue;
@@ -233,7 +247,10 @@ private:
 			const auto& options = b->unitDef->buildOptions;
 			const bool can = std::any_of(options.begin(), options.end(), [dead](const auto& o) { return o.second == dead->unitDef->name; });
 			if (can) rebuilds.push_back({b->id, dead->unitDef->id, dead->pos, dead->buildFacing});
+			else assisters.push_back(b->id);
 		}
+		if (rebuilds.size() == first) return;   // no rebuilder: nobody stays
+		for (const int a : assisters) rebuilds.push_back({a, dead->unitDef->id, dead->pos, dead->buildFacing, rebuilds[first].builder});
 	}
 
 	void Lock(const SimContext& c, CUnit& u) {
