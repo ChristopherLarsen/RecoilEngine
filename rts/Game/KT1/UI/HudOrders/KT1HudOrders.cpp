@@ -12,6 +12,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "Lua/SupComTargeting.h"
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
@@ -179,17 +180,21 @@ private:
 		const int bit = Core::Toggles::BitIndex(Core::Toggles::MaskFromKinds(kind));
 		if (bit < 0) return;
 		std::vector<int> units;
-		bool anyOff = false;
+		bool anyOff = false, anyParam = false;
 		const std::string key = "spc_toggle_" + kind;
 		for (const int u: M::Selection()) {
 			const auto kinds = O::ToggleKinds(M::String(U::Param(L, u, "spc_toggles")));
 			if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) continue;
 			units.push_back(u);
 			const auto v = U::Rule(u, key.c_str());
+			anyParam = anyParam || v.has_value();
 			const bool on = v ? *v > 0.0f : U::ButtonState(L, u, O::ONOFF).value_or(0.0f) > 0.0f;
 			if (!on) anyOff = true;
 		}
-		if (!units.empty()) U::Give(L, units, Core::Orders::CUSTOM_TOGGLE, {static_cast<float>(bit), anyOff ? 1.0f : 0.0f});
+		if (!units.empty()) {
+			if (!Toggles::Active() || !anyParam) U::Give(L, units, O::ONOFF, {anyOff ? 1.0f : 0.0f});
+			else U::Give(L, units, Core::Orders::CUSTOM_TOGGLE, {static_cast<float>(bit), anyOff ? 1.0f : 0.0f});
+		}
 		dirty = true;
 	}
 	static std::string FireLabel(size_t i) { return HudData::T(std::string("hud.fire.") + FIRE[i]); }

@@ -23,6 +23,13 @@ std::string Lower(std::string_view text) {
 	return out;
 }
 
+std::string KindName(std::string_view text) {
+	std::string name = Lower(text);
+	if (name.starts_with("ruleutc_")) name.erase(0, 8);
+	if (name.size() > 6 && name.ends_with("toggle")) name.erase(name.size() - 6);
+	return name;
+}
+
 } // namespace
 
 uint32_t Value(Cap cap) { return static_cast<uint32_t>(cap); }
@@ -58,19 +65,24 @@ uint32_t MaskFromKinds(std::string_view kinds) {
 	for (const char ch: kinds) {
 		if (!Separator(ch)) { token += ch; continue; }
 		if (token.empty()) continue;
-		std::string name = Lower(token);
+		const std::string name = KindName(token);
 		token.clear();
-		if (name.starts_with("ruleutc_")) name.erase(0, 8);
 		for (const Cap cap: CAPS)
 			if (name == Name(cap)) mask |= Value(cap);
 	}
 	if (!token.empty()) {
-		std::string name = Lower(token);
-		if (name.starts_with("ruleutc_")) name.erase(0, 8);
+		const std::string name = KindName(token);
 		for (const Cap cap: CAPS)
 			if (name == Name(cap)) mask |= Value(cap);
 	}
 	return mask;
+}
+
+Cap KindFrom(std::string_view kinds) {
+	const uint32_t mask = MaskFromKinds(kinds);
+	for (const Cap cap: CAPS)
+		if (mask == Value(cap)) return cap;
+	return Cap::None;
 }
 
 bool Test(uint32_t blueprint, Cap cap) { return (blueprint & Value(cap)) != 0; }

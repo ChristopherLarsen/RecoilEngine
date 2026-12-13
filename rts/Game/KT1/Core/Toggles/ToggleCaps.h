@@ -30,7 +30,8 @@ enum class Cap : uint32_t {
 uint32_t Value(Cap cap);
 const char* Name(Cap cap);                 // "shield", "stealth"; "" for None
 int BitIndex(uint32_t value);              // highest set bit: 1 -> 0 ... 256 -> 8; -1 outside 1..256
-uint32_t MaskFromKinds(std::string_view kinds);   // "shield, stealth" or "RULEUTC_Shield"
+uint32_t MaskFromKinds(std::string_view kinds);   // "shield, stealth", "RULEUTC_ShieldToggle"
+Cap KindFrom(std::string_view kinds);              // one kind or one RULEUTC_*Toggle; None when none or more
 
 bool Test(uint32_t blueprint, Cap cap);           // the def names the cap
 bool Allowed(uint32_t runtime, Cap cap);          // the runtime mask still has it

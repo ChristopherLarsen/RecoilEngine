@@ -3,6 +3,7 @@
 
 #include <string>
 
+#include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Toggles/ToggleCaps.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -26,8 +27,15 @@ KT1_CASE("TOGGLES-WEIGHT", "the cap weights are exact and each names its bit 0 t
 	KT1_CHECK_EQ(BitIndex(257), -1);
 	KT1_CHECK_EQ(MaskFromKinds("shield, stealth"), 33u);
 	KT1_CHECK_EQ(MaskFromKinds("RULEUTC_Cloak"), 256u);
+	KT1_CHECK_EQ(MaskFromKinds("RULEUTC_CloakToggle"), 256u);
+	KT1_CHECK_EQ(MaskFromKinds("RULEUTC_ShieldToggle, RULEUTC_IntelToggle"), 9u);
 	KT1_CHECK_EQ(MaskFromKinds("RULEUTC_Shield RULEUTC_Intel"), 9u);
 	KT1_CHECK_EQ(MaskFromKinds("nonsense shield"), 1u);
+	KT1_CHECK(KindFrom("RULEUTC_ShieldToggle") == Cap::Shield);
+	KT1_CHECK(KindFrom("RULEUTC_CloakToggle") == Cap::Cloak);
+	KT1_CHECK(KindFrom("stealth") == Cap::Stealth);
+	KT1_CHECK(KindFrom("shield, stealth") == Cap::None);
+	KT1_CHECK(KindFrom("nonsense") == Cap::None);
 }
 
 KT1_CASE("TOGGLES-CAPS", "Add and Remove edit the runtime mask only; Restore copies the blueprint; a carrier may not flip") {
@@ -80,4 +88,13 @@ KT1_CASE("TOGGLES-ORDER", "the toggle command is 39412 and parses as toggle") {
 	KT1_CHECK_EQ(KT1::Core::Orders::CustomId(CommandKind::Toggle), 39412);
 	KT1_CHECK(KT1::Core::Orders::ParseCommandKind("toggle") == CommandKind::Toggle);
 	KT1_CHECK_EQ(std::string(KT1::Core::Orders::CommandKindName(CommandKind::Toggle)), std::string("toggle"));
+}
+
+KT1_CASE("TOGGLES-KINDS", "a kind's RULEUTC_*Toggle spelling and capitals normalise to the short tile name") {
+	const auto kinds = KT1::Core::HudOrders::ToggleKinds("RULEUTC_ShieldToggle, RULEUTC_IntelToggle;STEALTH");
+	KT1_CHECK_EQ(kinds.size(), 3u);
+	KT1_CHECK_EQ(kinds[0], std::string("shield"));
+	KT1_CHECK_EQ(kinds[1], std::string("intel"));
+	KT1_CHECK_EQ(kinds[2], std::string("stealth"));
+	KT1_CHECK(KT1::Core::HudOrders::ToggleKinds("nonsense").empty());
 }
