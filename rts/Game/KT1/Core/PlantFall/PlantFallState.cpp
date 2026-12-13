@@ -62,9 +62,9 @@ void Direction(float fx, float fz, float x, float z, int32_t feature, float& ux,
 	uz = 0;
 }
 
-void Whack(Fall& f, float nx, float nz, float force, bool breakFlag) {
+void Whack(Fall& f, float nx, float nz, float force, bool breakFlag, float dir) {
 	if (!f.hit) {                       // the first hit chooses the way; the rest only add
-		f.fallDir = std::atan2(nx, nz);
+		f.fallDir = dir;   // recheck 02-043: the caller passes math::atan2(nx, nz), the engine's own trig
 		f.broken = breakFlag;
 		f.hit = true;
 	}

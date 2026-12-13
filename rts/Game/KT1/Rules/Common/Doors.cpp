@@ -149,7 +149,7 @@ float ParamOf(const CUnit& u, const char* name, float none) {
 	return v != nullptr ? *v : none;
 }
 
-void Health(CUnit& u, float value) { u.health = std::min(u.maxHealth, value); }   // KT1 lint: allow direct-write the users have no check mode
+void Health(CUnit& u, float value) { u.health = std::clamp(value, 0.0f, u.maxHealth); }   // recheck 02-024: the original clamps every adjust into [0,max]   // KT1 lint: allow direct-write the users have no check mode
 void HealthAndBuild(CUnit& u, float health, float build) {
 	Health(u, health);
 	u.buildProgress = build;   // KT1 lint: allow direct-write the users have no check mode

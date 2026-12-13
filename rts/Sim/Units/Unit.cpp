@@ -15,6 +15,8 @@
 #include "UnitTypes/ExtractorBuilding.h"
 #include "Scripts/NullUnitScript.h"
 #include "Scripts/UnitScriptFactory.h"
+#include "UnitTypes/Factory.h"
+#include "UnitTypes/Builder.h"
 #include "Scripts/CobInstance.h" // for TAANG2RAD
 
 #include "CommandAI/CommandAI.h"
@@ -493,6 +495,16 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (isDead)
 		return;
+
+	// recheck 02-025: a forced kill tears down the build and the queue like the original's Kill
+	if (auto* fac = dynamic_cast<CFactory*>(this); fac != nullptr && fac->curBuild != nullptr) {
+		CUnit* buildee = fac->curBuild;
+		fac->curBuild = nullptr;
+		buildee->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_KILLED);
+	} else if (auto* bld = dynamic_cast<CBuilder*>(this); bld != nullptr) {
+		bld->StopBuild(false);
+	}
+	commandAI->GiveCommand(Command(CMD_STOP));
 
 	isDead = true;
 

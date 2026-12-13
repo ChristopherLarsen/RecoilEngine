@@ -176,8 +176,8 @@ void PlantFall::Burn(int32_t f) {   // R5b: a burning plant that still stands fa
 // 16-053: a hit kicks the plant; broken, the swing speeds up like gravity, else a spring brings it back
 static constexpr float WHACK = 0.01f;   // DESIGN: the kick a felling hit gives, radians a tick
 static void Tip(CFeature& t, const PF::Fall& f) {
-	const float s = std::sin(f.fallAngle);
-	const float3 up(s * std::sin(f.fallDir), std::cos(f.fallAngle), s * std::cos(f.fallDir));   // upright tilted toward the fall
+	const float s = math::sin(f.fallAngle);
+	const float3 up(s * math::sin(f.fallDir), math::cos(f.fallAngle), s * math::cos(f.fallDir));   // upright tilted toward the fall
 	t.UpdateDirVectors(up);
 	t.SetHeadingFromDirection();
 	t.SetFacingFromHeading();
@@ -198,7 +198,7 @@ void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
 	s.dy = d != nullptr ? d->depth : v.depth;
 	s.ux = ux;
 	s.uz = uz;
-	PF::Whack(s.fall, ux, uz, WHACK, true);   // 16-053: the felling hit starts the swing
+	PF::Whack(s.fall, ux, uz, WHACK, true, math::atan2(ux, uz));   // 16-053: the felling hit starts the swing
 	s.sinkY0 = s.y0;
 	if (felling) {                     // R5a: felled by felling damage, it can no longer burn
 		s.noFire = true;
