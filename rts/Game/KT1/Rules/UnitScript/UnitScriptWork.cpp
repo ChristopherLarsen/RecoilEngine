@@ -364,10 +364,12 @@ void CKT1UnitScript::Killed() {
 	s.dead = true;
 	ClearDeathPose(unit->id);
 	if (d.animated && SilentCargo()) { unit->KilledScriptFinished(0); return; }
-	if (!d.animated && d.kind != Base::Combat) { unit->KilledScriptFinished(0); return; }
 	const bool overWater = CGround::GetHeightReal(unit->pos.x, unit->pos.z) < 0.0f;
+	// (02-077 #2) PARITY: Unit.lua StartSinking, a mobile unit over water with no death animation still sinks, 4 s * clamp(scale, 2, 7)
+	const bool sinks = !d.animated && overWater && !unit->unitDef->IsImmobileUnit();
+	if (!d.animated && d.kind != Base::Combat && !sinks) { unit->KilledScriptFinished(0); return; }
 	const float delay = d.animated ? UA::Death::Duration(d.deathClass, overWater, DeathDelay(), state->unit.h) : DeathDelay();
-	float wait = delay;
+	float wait = sinks ? std::max(delay, UA::Death::SinkSeconds(state->unit.h)) : delay;
 	probe.deathT0 = f;
 	probe.deathDelay = delay;
 	if (d.animated) {
