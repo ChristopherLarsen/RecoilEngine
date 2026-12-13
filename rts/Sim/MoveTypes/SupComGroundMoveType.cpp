@@ -32,6 +32,7 @@
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Units/UnitDef.h"
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
+#include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
 #include "Game/KT1/Core/Move/RaisedPlatform.h" // KT1 hook: 03-056 raised platforms
 #include "Game/KT1/Core/Move/Priority.h" // KT1 hook: 03-023 unit priority rules
@@ -2576,6 +2577,40 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			}
 		}
 
+		// path corner (recheck 03-100 #2): the unit steers at the engine's path waypoint, so a bend in the path short of the
+		// goal is a corner as well, with no queued point to key it to. PARITY: the original makes each path waypoint the
+		// destination of its steering spline and caps the speed by the turn circle and the stop toward that destination on
+		// every step; here, while steering at a path waypoint more than a square short of the goal, that waypoint gets the
+		// queued corner's arc cap and braking shape (turning onto the leg to the next path waypoint) and the turn-circle cap.
+		bool steerAtPathWp = false;
+		float3 w0;
+		float pathFloor = 0.0f; // the path corner arc speed below which the turn-circle cap to w0 must not go
+		if (earlyCurrWayPoint.y != -1.0f && scDetourSide == 0 && !GetDirectSteer() && !(RouteFollowOn() && rfActive && rfAimIdx >= 0)) {
+			w0 = earlyCurrWayPoint * XZVector;
+			steerAtPathWp = (w0.distance2D(p0) > SQUARE_SIZE);
+		}
+		if (steerAtPathWp && earlyNextWayPoint.y != -1.0f) {
+			const float3 w1 = earlyNextWayPoint * XZVector;
+			if (w1.distance2D(w0) > SQUARE_SIZE) {
+				const float3 here = owner->pos * XZVector;
+				const float3 in = (w0 - here).SafeNormalize2D();
+				const float3 out = (w1 - w0).SafeNormalize2D();
+				const float arrival = std::max(goalRadius, float(SQUARE_SIZE));
+				// PARITY: capped from the travel turn rate, as the queued corner (CAiPathSpline mTurnRate, recheck 03-102 #1)
+				const float w = baseTurnRate * math::TWOPI / SPRING_CIRCLE_DIVS;
+				const float cap = KT1::Core::Move::PathCornerCap(in.x, in.z, out.x, out.z, arrival, w);
+				if (cap > 0.0f) {
+					const float allow = KT1::Core::Move::BrakeAllow(cap, decRate, (w0 - here).Length2D() - arrival);
+					// MOV-020 R4: as at a queued corner, no slower than the waypoint dip speed
+					const float dipFloor = (wpDip > 0.0f && wpDipFrames > 0)? wpDip * maxSpeed: 0.0f;
+					if (CornerLog() && (gs->frameNum + owner->id) % 5 == 0)
+						LOG("[SupComCorner] f=%d u=%d path corner (%.0f,%.0f) cap %.3f allow %.3f top %.3f speed %.3f", gs->frameNum, owner->id, w0.x, w0.z, cap, allow, topSpeed, scSpeed);
+					topSpeed = std::min(topSpeed, std::max({allow, cap, dipFloor}));
+					pathFloor = std::max(cap, dipFloor);
+				}
+			}
+		}
+
 		// turn circle (courses trace L5070: a tank arriving on the heading its last turn left it with, 16 deg against a 60 deg
 		// leg, had the next point inside its turn circle and looped round it at full speed): a target at distance D and angle
 		// phi off the heading lies inside the circle of radius R tangent to the heading when D < 2 R sin(phi), so the speed
@@ -2609,6 +2644,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// corner instead of slowing to under 3 elmos/s and turning on the spot.
 			if (haveNext)
 				circ = std::max(circ, std::min(cornerFloor, topSpeed));
+			// recheck 03-100 #2: the path waypoint being steered at is a destination too, kept above its corner arc speed
+			if (steerAtPathWp)
+				circ = std::min(circ, std::max(CircleCap(w0), std::min(pathFloor, topSpeed)));
 			if (CornerLog() && circ < topSpeed && (gs->frameNum + owner->id) % 5 == 0)
 				LOG("[SupComCorner] f=%d u=%d circle cap %.3f (top %.3f, speed %.3f)", gs->frameNum, owner->id, circ, topSpeed, scSpeed);
 			topSpeed = std::min(topSpeed, circ);
@@ -2717,17 +2755,22 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		scRestart = false;
 
 	// MOV-PAR M-11: with a facing rate the path direction turns at the def's turn rate towards the way while the body yaws
-	// after it at the facing rate; at rest the path direction is the body's
-	if (facingRate > 0.0f && !HeadingLocked()) {
+	// after it at the facing rate; at rest the path direction is the body's. Recheck 03-100 #3: heading-free (a hover body
+	// handed to the hull-turn rule) the path direction turns the same way while the body faces elsewhere. PARITY: the
+	// original's spline turns its travel at max(turn rate, speed / turn radius) whatever the body does.
+	if (facingRate > 0.0f || HeadingLocked()) {
 		const float3 w = waypointDir * XZVector;
 		if (dist <= 0.0f && scSpeed <= 0.0f) {
 			travelHeading = owner->heading;
 		} else if (w.SqLength2D() > 1e-6f) {
 			const short want = GetHeadingFromVector(w.x, w.z);
-			const int limit = std::max(1, int(baseTurnRate));
-			const int delta = std::clamp(int(short(want - short(travelHeading))), -limit, limit);
-			travelHeading = short(travelHeading + delta);
+			const float rate = KT1::Core::Move::TravelTurnLimit(baseTurnRate, scSpeed, turnRadius, SPRING_CIRCLE_DIVS / math::TWOPI);
+			const int limit = std::max(1, int(rate));
+			travelHeading = KT1::Core::Move::TurnHeadingToward(short(travelHeading), want, limit);
 		}
+	} else {
+		// the path direction is the body's, so a switch to heading-free starts from where the unit faces
+		travelHeading = owner->heading;
 	}
 
 	const float3 motionDir = MotionDir();
@@ -3235,17 +3278,11 @@ bool CSupComGroundMoveType::HeadingLocked() const
 float3 CSupComGroundMoveType::MotionDir() const
 {
 	// MOV-PAR M-11: a unit with a facing rate moves along its path direction, not its body's
-	if (facingRate > 0.0f && !HeadingLocked())
+	// recheck 03-100 #3: heading-free too, along the turn-limited path direction (was the raw way, never turn-limited)
+	if (facingRate > 0.0f || HeadingLocked())
 		return GetVectorFromHeading(short(travelHeading));
-	if (!HeadingLocked())
-		return flatFrontDir;
 
-	float3 d = waypointDir * XZVector;
-
-	if (d.SqLength2D() <= 1e-6f)
-		return flatFrontDir;
-
-	return d.SafeNormalize2D();
+	return flatFrontDir;
 }
 
 bool CSupComGroundMoveType::SetHeadingFree(bool on)
