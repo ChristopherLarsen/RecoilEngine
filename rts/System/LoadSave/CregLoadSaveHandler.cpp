@@ -504,6 +504,9 @@ void CCregLoadSaveHandler::LoadGame()
 		// sight for one frame (a gun dropped its held target as unseen, Q73). Rebuilt now from the loaded units, as the
 		// saving run's maps were at the end of the saved frame (the LOS update runs after all movement).
 		losHandler->Update();
+
+		// 01-039: the drawers learn of the loaded projectiles (createMe is saved false for a live one)
+		projectileHandler.RenderLoadedProjectiles();
 		}
 
 		KT1::Registry::LoadState(iss); // KT1 hook: load state (LUA-FREE H06), after every rule's Start (Game.cpp Setup)

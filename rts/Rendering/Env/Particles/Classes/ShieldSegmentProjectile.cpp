@@ -246,6 +246,7 @@ void ShieldSegmentProjectile::Reload(ShieldSegmentCollection* collection_, int x
 	assert(!deleteMe);
 
 	collection = collection_;
+	mtDrawSafe = false; // 01-039: set in the constructor only; it is not saved, so a loaded segment needs it again
 
 	if (xpart < 0 && ypart < 0)
 		return;
