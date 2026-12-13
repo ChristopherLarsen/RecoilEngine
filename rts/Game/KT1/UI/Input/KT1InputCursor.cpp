@@ -300,6 +300,7 @@ private:
 	void Aids() const {
 		Splash();
 		Jump();
+		Capture();
 		const auto choice = Profile("depthcursor");
 		const auto* depth = std::get_if<std::string>(&choice);
 		const bool bomber = ProfileIs("bombercursor", true);
@@ -343,6 +344,31 @@ private:
 		const auto m = Input::Mouse();
 		const float s = Scale();
 		HudDraw::Text("Jump: " + HudKit::Number(energy, "%.0f") + " energy, " + HudKit::Number(time, "%.1f") + " s", m.x + JUMP_X * s, m.y - JUMP_Y * s, JUMP_SIZE * s, {1.0f, 1.0f, 1.0f, 1.0f});   // PLACEHOLDER wording
+		HudDraw::End();
+	}
+	// port 17-066: while the capture order is armed over another army's unit, its energy cost and the capture time, worked out as
+	// the original's capture cost does: time = build time / (the selected capturers' summed capture rate) / 2, energy as built
+	void Capture() const {
+		constexpr int CMD_CAPTURE = 130;   // DESIGN: the engine's id
+		if (U::ActiveId().value_or(0) != CMD_CAPTURE || HudKit::OverHud()) return;
+		const auto m = Input::Mouse();
+		const auto target = U::UnitAt(m.x, m.y);
+		if (!target || Input::Allied(*target)) return;
+		const auto* d = U::Find(U::Seen(*target).def);
+		if (d == nullptr) return;
+		float rate = 0.0f;
+		for (const int u: M::Selection()) {
+			const auto* c = U::Find(U::Seen(u).def);
+			if (c != nullptr) rate += c->captureSpeed;
+		}
+		if (rate <= 0.0f) return;
+		const float time = (d->buildTime > 0.0f ? d->buildTime : 10.0f) / rate / 2.0f;   // DESIGN: the original's fallbacks
+		const float energy = d->energyCost > 0.0f ? d->energyCost : 100.0f;
+		const int secs = static_cast<int>(std::ceil(time));
+		const float s = Scale();
+		const std::string clock = std::to_string(secs / 60) + ":" + (secs % 60 < 10 ? "0" : "") + std::to_string(secs % 60);
+		HudDraw::Text(HudKit::Number(energy, "%.0f") + " (-" + HudKit::Number(energy / std::max(time, 0.001f), "%.0f") + ")  " + clock,
+			m.x + JUMP_X * s, m.y - JUMP_Y * s, JUMP_SIZE * s, {1.0f, 0.9f, 0.2f, 1.0f});   // DESIGN: the original's yellow
 		HudDraw::End();
 	}
 	void ReadJump() {                      // gamedata/cmd_values upgrades.TELE: the jump's cost and time
