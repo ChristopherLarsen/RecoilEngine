@@ -109,6 +109,7 @@ static const DefaultBinding defaultBindings[] = {
 	{ "Alt+-",       "slowdown" },
 	{ "Alt+numpad+", "speedup"  },
 	{ "Alt+numpad-", "slowdown" },
+	{ "numpad*",     "resetspeed" },   // 01-068: the original binds reset_game_speed to NumStar
 
 	{       ",", "prevmenu" },
 	{       ".", "nextmenu" },

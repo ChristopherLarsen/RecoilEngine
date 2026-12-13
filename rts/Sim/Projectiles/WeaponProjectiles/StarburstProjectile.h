@@ -22,6 +22,7 @@ public:
 	void Collision(CUnit* unit) override;
 	void Collision(CFeature* feature) override;
 	void Collision() override;
+	void PostLoad();
 	void Update() override;
 	void Draw() override;
 

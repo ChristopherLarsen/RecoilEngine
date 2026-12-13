@@ -145,6 +145,8 @@ public:
 		gen.restore(val, seq); initSeed = init; lastSeed = last;
 		pending = {val, seq, init, last}; hasPending = true;
 	}
+	// 01-036: a new session drops a loaded game's state that was never applied
+	void ClearPendingState() { hasPending = false; }
 	// a loaded game's state wins over the start-up seed the server sends (NETMSG_RANDSEED), which arrives after loading
 	bool ApplyPendingState() {
 		if (!hasPending)

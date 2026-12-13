@@ -86,6 +86,7 @@ void CGlobalSynced::ResetState() {
 	useLuaGaia      = true;
 
 	gsRNG.SetSeed(18655, true);
+	gsRNG.ClearPendingState();   // 01-036: no stale loaded state leaks into the next match
 	log_framePrefixer_setFrameNumReference(&frameNum);
 }
 

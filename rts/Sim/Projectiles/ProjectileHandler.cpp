@@ -301,6 +301,19 @@ void CProjectileHandler::CreateProjectile(CProjectile* p)
 	eventHandler.RenderProjectileCreated(p);
 }
 
+void CProjectileHandler::RenderLoadedProjectiles()
+{
+	// a projectile still flagged createMe goes through CreateProjectile in the next update: skip those
+	for (const bool synced: {false, true}) {
+		auto& pc = projectiles[synced];
+		for (size_t i = 0; i < pc.size(); ++i) {
+			CProjectile* p = pc[i];
+			if (p != nullptr && !p->createMe && !p->deleteMe)
+				eventHandler.RenderProjectileCreated(p);
+		}
+	}
+}
+
 void CProjectileHandler::DestroyProjectile(CProjectile* p)
 {
 	RECOIL_DETAILED_TRACY_ZONE;

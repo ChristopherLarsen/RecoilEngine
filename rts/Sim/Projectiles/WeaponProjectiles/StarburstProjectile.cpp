@@ -55,7 +55,8 @@ CR_REG_METADATA(CStarburstProjectile, (
 	CR_MEMBER(turnToTarget),
 
 	CR_MEMBER(tracerParts),
-	CR_MEMBER(smokeTrail)
+	CR_MEMBER(smokeTrail),
+	CR_POSTLOAD(PostLoad)
 ))
 
 
@@ -93,6 +94,13 @@ CStarburstProjectile::CStarburstProjectile(const ProjectileParams& params): CWea
 	leaveSmokeTrail = (weaponDef != nullptr && weaponDef->visuals.smokeTrail);
 
 	InitTracerParts();
+}
+
+
+void CStarburstProjectile::PostLoad()
+{
+	// 01-039: not in the creg list (that would change the save layout); it is a function of the weapon def
+	leaveSmokeTrail = (weaponDef != nullptr && weaponDef->visuals.smokeTrail);
 }
 
 

@@ -72,6 +72,8 @@ public:
 	void SetMaxNanoParticles(int value) { maxNanoParticles = std::max(0, value); }
 
 	void Update();
+	// 01-039: after a load, tell the drawers about the loaded projectiles (their createMe is saved false)
+	void RenderLoadedProjectiles();
 
 	float GetParticleSaturation(bool randomized = true) const;
 	float GetNanoParticleSaturation(float priority) const {

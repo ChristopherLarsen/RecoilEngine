@@ -32,8 +32,10 @@ inline std::optional<float> NextStep(float now, int dir) {
 	}
 	return std::nullopt;
 }
-// pinned when only the host may change it, opened again otherwise
-inline std::vector<std::string> Commands(const std::string& target, bool hostOnly) {
+// pinned when only the host may change it, opened again otherwise. 01-068: the server accepts setminspeed/setmaxspeed from
+// the host only, so another player sends the plain speed request (the server bounds it by the open range).
+inline std::vector<std::string> Commands(const std::string& target, bool hostOnly, bool isHost = true) {
+	if (!isHost) return {"setspeed " + target};
 	std::vector<std::string> out{"setmaxspeed 20", "setminspeed " + target, "setmaxspeed " + target};
 	if (!hostOnly) {
 		out.push_back("setminspeed 0.1");
