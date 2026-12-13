@@ -59,3 +59,10 @@ KT1_CASE("ABORTNAV-DROP", "a stopped unloading transport close to its order poin
 	KT1_CHECK(!TransportMayDrop(v, 0, 170, 20, 70, 48));     // too far from the order point
 	KT1_CHECK(!TransportMayDrop(v, 0, 160, 22, 70, 48));     // too far from the navigator goal
 }
+
+KT1_CASE("ABORTNAV-HOVER-KEY", "the hover height is the ground-hover key, else the air load height, else the fallback (03-090)") {
+	const float hover = 3.0f, load = 12.0f;   // DESIGN: test values, elmos
+	KT1_CHECK(KT1::Core::AbortNav::PickHover(&hover, &load, 49.0f) == 3.0f);
+	KT1_CHECK(KT1::Core::AbortNav::PickHover(nullptr, &load, 49.0f) == 12.0f);
+	KT1_CHECK(KT1::Core::AbortNav::PickHover(nullptr, nullptr, 49.0f) == 49.0f);   // DESIGN (§2): the Def fallback
+}

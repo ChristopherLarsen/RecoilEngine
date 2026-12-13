@@ -233,7 +233,9 @@ void SetDive(int unit, bool submerged) {
 	bool value = submerged;
 	// as Spring.MoveCtrl.SetGroundMoveTypeData
 	u->moveType->SetMemberValue(spring::LiteHash(DIVE_KEY, sizeof(DIVE_KEY) - 1, 0), &value);   // KT1 lint: allow direct-write MayWrite is asked above
-	SetButton(*u, CO::CUSTOM_DIVE, submerged ? "1" : "0");
+	// the move type ignores the order mid-transition (03-084): the button shows the order it actually holds
+	const auto* sub = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+	SetButton(*u, CO::CUSTOM_DIVE, (sub != nullptr ? sub->IsSubmergedOrdered() : submerged) ? "1" : "0");
 }
 
 namespace {

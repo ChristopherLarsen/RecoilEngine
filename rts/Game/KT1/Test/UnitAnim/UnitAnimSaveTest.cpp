@@ -192,3 +192,16 @@ KT1_CASE("UNITANIM-SAVE-PRESENTATION", "ram and link keep their state with no op
 	KT1_CHECK(restored.rams.size() == 1 && restored.rams[0].s.wakeAt == 200 && restored.rams[0].s.cycles == 2);
 	KT1_CHECK(restored.links.size() == 1 && restored.links[0].cell == 32.0f && restored.links[0].s.on[0]);
 }
+
+KT1_CASE("UNITANIM-SAVE-ROCK", "a rocking hull (B_ROCK) keeps its body kind and rock amplitude through a save (03-086)") {
+	Saved a;
+	a.ids = {0};
+	UnitState u;
+	u.body = B_ROCK; u.rockAmp = 2.5f;   // DESIGN: test value, degrees
+	a.units = {u};
+	const std::string bytes = Bytes(a);
+	Saved b;
+	KT1_CHECK(Reads(bytes, b));
+	KT1_CHECK(b.units.size() == 1 && b.units[0].body == B_ROCK && b.units[0].rockAmp == 2.5f);
+	KT1_CHECK(Bytes(b) == bytes);
+}
