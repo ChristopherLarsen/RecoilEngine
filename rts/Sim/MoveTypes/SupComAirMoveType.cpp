@@ -940,7 +940,7 @@ float CSupComAirMoveType::UpdateIdleHeight()
 {
 	// MOV-PAR M-1: a descent speed per frame: a share of the height left, between the descent floor and the climb rate
 	// (idleHeight is then the height left, updated each frame)
-	if (landDescent > 0.0f && landHoldHeight <= 0.0f) {
+	if (landDescent > 0.0f && (landHoldHeight <= 0.0f || landDecay <= 0.0f)) {
 		const float want = idleHeight * LAND_DESCENT_SHARE * (10.0f / GAME_SPEED);
 		const float fall = std::clamp(want, landDescent, std::max(landDescent, climbRate));
 		idleHeight = std::max(0.0f, idleHeight - fall);
