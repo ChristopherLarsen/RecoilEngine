@@ -220,7 +220,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	targetChaser = (ud->category & CCategoryHandler::Instance()->GetCategory("TARGETCHASER")) != 0;
 
 	// per second -> per frame
-	speedResponse = std::max(0.0f, CustomParam(ud, "supcom_air_speed_response", 0.0f)) / GAME_SPEED;
+	speedResponse = std::max(0.0f, CustomParam(ud, "supcom_air_speed_response", 3.0f)) / GAME_SPEED;   // PLACEHOLDER default: 0 never lifts the speed off rest (recheck 03-027)
 	riseRate = RiseRate(CustomParam(ud, "supcom_air_rise_90", 1.0f));
 	climbRate = std::max(0.0f, CustomParam(ud, "supcom_air_climb_rate", 0.0f)) / GAME_SPEED;
 	fallGravity = std::max(0.0f, CustomParam(ud, "supcom_air_fall_gravity", 0.0f)) / (GAME_SPEED * GAME_SPEED);
@@ -940,7 +940,7 @@ float CSupComAirMoveType::UpdateIdleHeight()
 {
 	// MOV-PAR M-1: a descent speed per frame: a share of the height left, between the descent floor and the climb rate
 	// (idleHeight is then the height left, updated each frame)
-	if (landDescent > 0.0f && landHoldHeight <= 0.0f) {
+	if (landDescent > 0.0f && (landHoldHeight <= 0.0f || landDecay <= 0.0f)) {
 		const float want = idleHeight * LAND_DESCENT_SHARE * (10.0f / GAME_SPEED);
 		const float fall = std::clamp(want, landDescent, std::max(landDescent, climbRate));
 		idleHeight = std::max(0.0f, idleHeight - fall);

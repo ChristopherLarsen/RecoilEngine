@@ -641,8 +641,11 @@ public:
 			if (s.unit == unit || !s.up || d.kind != SH::Kind::Bubble || !(d.radius > 0) || world.TeamsAllied(unit, s.unit)) continue;
 			if (!SH::Inside(state, s.unit, p[0], p[1], p[2], world)) continue;
 			const float take = std::min(damage, d.max * SHARE);
+			const float before = s.health;
 			SH::Hit(state, s.unit, take, "", false, unit, gs->frameNum, world);
-			return take;
+			const SH::Shield* after = state.Find(s.unit);
+			// the health the shield actually lost (it cannot absorb more than it has): the share the wreck is charged
+			return (after != nullptr) ? std::min(take, std::max(0.0f, before - after->health)) : take;
 		}
 		return 0;
 	}
