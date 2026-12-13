@@ -269,6 +269,7 @@ void Carry::Pend(int32_t c, int32_t a) {
 
 // false: the order is taken here
 bool Carry::AllowCargoOrder(const OrderIn& o) {
+	if (o.id == CMD_LOAD_UNITS && state.Of(o.def).hasSlots && !LoadRoom(o)) return false;
 	if (!state.Of(o.def).storage) return true;
 	if (o.id == CMD_LOAD_UNITS) {                                            // ORD-009 R5: a carrier takes own aircraft
 		const CUnit* a = o.params.size() == 1 ? Unit(static_cast<int32_t>(o.params[0])) : nullptr;
@@ -284,6 +285,35 @@ bool Carry::AllowCargoOrder(const OrderIn& o) {
 		state.launching[o.unit] = l;
 	}
 	state.pending.erase(o.unit);
+	return false;
+}
+
+// port 13-077 (PARITY:CAiTransportImpl reserves a place for each unit as it is ordered aboard): a load order for one unit is
+// checked against the room left after the cargo aboard and the single-unit loads already queued (a fresh, unshifted order
+// replaces the queue, so only the cargo aboard counts). A unit that would not fit is refused at once and counted in the
+// refusal note, instead of walking to the transport and being turned away there (AllowLoad, DropRefused).
+bool Carry::LoadRoom(const OrderIn& o) {
+	if (o.params.size() != 1) return true;   // DESIGN: an area load picks its own units (SelectLoad)
+	const CUnit* t = Unit(o.unit);
+	const CUnit* c = Unit(static_cast<int32_t>(o.params[0]));
+	if (t == nullptr || c == nullptr || c->GetTransporter() == t) return true;
+	std::vector<int32_t> cands;
+	if (o.shift) {
+		size_t looked = 0;
+		for (const Command& q : t->commandAI->commandQue) {
+			if (looked++ >= QUEUE_LOOK) break;
+			if (q.GetID() != CMD_LOAD_UNITS || q.GetNumParams() != 1) continue;
+			const int32_t id = static_cast<int32_t>(q.GetParam(0));
+			if (id == c->id) return true;   // already queued: the queue decides
+			const CUnit* x = Unit(id);
+			if (x != nullptr && x->GetTransporter() == nullptr) cands.push_back(id);
+		}
+	}
+	cands.push_back(c->id);
+	std::vector<int32_t> taken, left;
+	SelectLoad(o.unit, cands, taken, left);
+	if (std::find(left.begin(), left.end(), c->id) == left.end()) return true;
+	NoteRefused(o.unit, 1, true);   // DESIGN: one refused unit per order
 	return false;
 }
 

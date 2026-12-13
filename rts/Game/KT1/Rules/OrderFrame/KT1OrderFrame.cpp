@@ -201,9 +201,12 @@ private:
 			d.params = {Custom(def, "supcom_start_submerged") == "1" ? "1" : "0", "Surfaced", "Submerged"};
 			Buttons::Add(u, std::move(d));
 			SCommandDescription a = Buttons::Make(CO::CUSTOM_AUTO_SURFACE, CMDTYPE_ICON_MODE, "Auto-surface", "auto_surface");
-			a.tooltip = "Surface when the orders run out (UI-T14)";
-			a.params = {"0", "Stay down", "Auto-surface"};
+			a.tooltip = "Surface to attack what the sub cannot hit from below; off: drop that order (13-006)";
+			// port 13-006: the mode a sub starts in is its def's customParams auto_surface_to_attack (absent: off)
+			const bool autoOn = Custom(def, "auto_surface_to_attack") == "1";
+			a.params = {autoOn ? "1" : "0", "Stay down", "Auto-surface"};
 			Buttons::Add(u, std::move(a));
+			OI::SetAutoSurface(u.id, autoOn);
 		}
 		// the button only where the engine can honour it: the move type is capable exactly when both
 		// customParams are set, the def has supcom_move, and the water def resolves with the primary footprint

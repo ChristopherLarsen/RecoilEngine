@@ -272,7 +272,10 @@ int Carry::CargoCallIn(const std::string& callin, lua_State* L, int first) {
 	} else if (callin == "AllowCommand") {
 		const int32_t cmd = lua_toint(L, first + 3);                      // DESIGN: the call-in's arguments
 		const bool cargo = cmd == CMD_LOAD_UNITS || cmd == CMD_UNLOAD_UNITS || cmd == CMD_UNLOAD_UNIT;
-		return Yes(L, !cargo || AllowCargoOrder(OrderAt(L, first)));
+		if (!cargo) return Yes(L, true);
+		OrderIn o = OrderAt(L, first);
+		o.shift = Shift(L, first + SHIFT_OPTS);
+		return Yes(L, AllowCargoOrder(o));
 	} else if (callin == "AllowUnitTransportLoad") {
 		return Yes(L, AllowLoad(unit, lua_toint(L, first + 3)));          // DESIGN: the call-in's arguments
 	} else if (callin == "AllowUnitTransportUnload") {

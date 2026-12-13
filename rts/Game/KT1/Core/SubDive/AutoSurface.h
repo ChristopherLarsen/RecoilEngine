@@ -16,6 +16,9 @@ struct SurfaceAsk {
 
 inline bool SurfacesToAttack(const SurfaceAsk& a) { return a.modeOn && a.submerged && a.attacking && !a.weaponCanHit; }
 
+// port 13-006, PARITY: with the mode off the original's sub does not come up: it drops the attack order it cannot carry out
+inline bool DropsAttack(const SurfaceAsk& a) { return !a.modeOn && a.submerged && a.attacking && !a.weaponCanHit; }
+
 }
 
 #endif
