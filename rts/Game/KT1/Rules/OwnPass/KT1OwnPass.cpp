@@ -60,6 +60,7 @@
 #include "Lua/LuaUtils.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -147,9 +148,13 @@ public:
 		ground.assign(n + 1, 0);
 		mass.assign(n + 1, 0.0f);
 		size.assign(n + 1, 0.0f);
+		mclass.assign(n + 1, 0);
 		for (int d = 1; d <= n; ++d) {
 			const UnitDef* ud = unitDefHandler->GetUnitDefByID(d);
 			if (ud == nullptr || !ud->canmove || ud->canfly) continue;
+			// DESIGN: ships and submarines never pass (no passing lane on water); a pair needs the same move class
+			if (ud->moveDef != nullptr && ud->moveDef->speedModClass == MoveDef::Ship) continue;
+			mclass[d] = (ud->moveDef != nullptr) ? 1 + static_cast<int>(ud->moveDef->speedModClass) : 0;
 			ground[d] = 1;
 			mass[d] = ud->mass;
 			size[d] = OwnPassApi::SizeOf(*ud);
@@ -192,7 +197,7 @@ public:
 			const int t = u->team;
 			if (t < 0 || t >= nt) continue;
 			heaviest[t] = std::max(heaviest[t], mass[d]);
-			movers.push_back({id, t, mass[d], size[d], u->pos.x, u->pos.z});
+			movers.push_back({id, t, mass[d], size[d], u->pos.x, u->pos.z, u->speed.x, u->speed.z, mclass[d]});
 		}
 
 		// pass 2: standing light units on their slice frame look for a heavier moving unit of their team. A walk over the movers
@@ -211,9 +216,11 @@ public:
 			const float ls = size[d];
 			int first = -1;
 			for (const Mover& h : movers) {
-				if (h.team != t || !(h.mass > mass[d])) continue;
+				if (h.team != t || !(h.mass > mass[d]) || h.mclass != mclass[d]) continue;
 				if (first >= 0 && listed[h.id] > listed[first]) continue;
 				const float dx = light->pos.x - h.x, dz = light->pos.z - h.z;
+				// DESIGN: only a heavy one closing on the light one (velocity toward it) opens a pair; one moving away or across does not
+				if (h.vx * -dx + h.vz * -dz <= 0.0f) continue;
 				const float dd = dx * dx + dz * dz;
 				const float rr = h.size + ls + ahead;
 				const float rh = h.size + ahead + margin;
@@ -307,6 +314,7 @@ private:
 	int slice = 3;   // DESIGN: fallback of gamedata/kt1/ownpass.lua slice, a frame count (SIM-10HZ stage 0)
 	float ahead = 24.0f, margin = 64.0f, idleSpeed = 0.05f;   // DESIGN: fallbacks of gamedata/kt1/ownpass.lua
 	std::vector<char> ground;             // per def id
+	std::vector<int> mclass;              // per def id: 1 + move speed class, 0 none
 	std::vector<float> mass, size;        // per def id
 	std::vector<CUnit*> owner;            // per unit id: who the state below belongs to (an id is reused)
 	std::vector<char> moveRead, isOpen;   // per unit id
@@ -315,7 +323,7 @@ private:
 	int appeared = 0;                     // units listed so far
 	std::vector<int> walk;                // the listed unit ids, in the Lua list's order
 	std::vector<int> walkAt;              // per unit id: its index in walk + 1, 0: not in it
-	struct Mover { int id, team; float mass, size, x, z; };
+	struct Mover { int id, team; float mass, size, x, z, vx, vz; int mclass; };
 	std::vector<Mover> movers;            // this frame
 	std::vector<int> late;                // scratch: ground movers not listed yet
 	std::vector<float> heaviest;          // per team, this frame
