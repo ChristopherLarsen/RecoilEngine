@@ -236,8 +236,9 @@ private:
 	                 float f, int stamp, bool shadow) {
 		const bool sShadow = shadow || cfg.sensors == SENS_SHADOW;
 		bool on = (!Flag(cfg.onoff, d) || (fl & FL_ACTIVE) != 0) && !s.upOff;
-		if (cfg.reactTicks > 0) {                                          // PLACEHOLDER 12-057: re-enabled intel waits before it works
-			if (on && s.prevOn == 0) s.holdUntil = gs->frameNum + cfg.reactTicks;
+		const int rt = (d >= 0 && d < (int)cfg.reactDef.size() && cfg.reactDef[d] >= 0) ? cfg.reactDef[d] : cfg.reactTicks;
+		if (rt > 0) {                                                      // PLACEHOLDER 12-057/12-015: re-enabled intel waits before it works
+			if (on && s.prevOn == 0) s.holdUntil = gs->frameNum + rt;
 			s.prevOn = on ? 1 : 0;
 			if (on && gs->frameNum < s.holdUntil) { on = false; s.calm = false; }
 		}
@@ -419,7 +420,8 @@ private:
 		if (s.hasW && liveV && s.under != uv) { s.under = uv; OutEv(L, EV, n.ev, u, EV_UNDER, uv); }
 		const bool other = s.nv || s.anySens;
 		un.nv = other;
-		s.calm = !other && un.built && !carried && !Flag(cfg.cloak, row.def) && s.hasDr && s.st.fresh != 0;
+		// DESIGN: a growing circle never settles; the calm skip reads no switch change (design note, 12-066)
+		s.calm = !other && un.built && !carried && !Flag(cfg.cloak, row.def) && !Flag(cfg.grow, row.def) && s.hasDr && s.st.fresh != 0;
 	}
 
 	void Sweep(int stamp) {                                                // all0: circles not written this pass (VI.Sweep)
@@ -475,7 +477,17 @@ int IntelFacts::LInit(lua_State* L) {
 	c.sensors = (int)Num(L, 1, "sensors", 0);
 	for (int k = 0; k < NSENS; ++k) c.sensCell[k] = Num(L, 1, (std::string("cell_") + SENS_NAME[k]).c_str(), 0);
 	c.reactTicks = (int)(Num(L, 1, "react_s", 0) * GAME_SPEED);
-	c.growStep = Num(L, 1, "grow_step", 0.1f); c.growMin = Num(L, 1, "grow_min", 0.2f);
+	c.growStep = Num(L, 1, "grow_step", 0.1f);                           // PLACEHOLDER 12-066: share per pass until data sets it
+	c.growMin = Num(L, 1, "grow_min", 0.2f);                             // PLACEHOLDER 12-066: lowest share until data sets it
+	c.reactDef.assign(unitDefHandler->NumUnitDefs() + 1, -1);            // 12-015: react_def[defId] = seconds (DESIGN: -1 none)
+	lua_getfield(L, 1, "react_def");
+	if (lua_istable(L, -1))
+		for (size_t d = 0; d < c.reactDef.size(); ++d) {
+			lua_rawgeti(L, -1, (int)d);
+			if (lua_isnumber(L, -1)) c.reactDef[d] = (int)(lua_tofloat(L, -1) * GAME_SPEED);
+			lua_pop(L, 1);
+		}
+	lua_pop(L, 1);
 	DefFlags(L, 1, "grow", c.grow); DefFlags(L, 1, "def_off", c.defOff); DefFlags(L, 1, "human_ally", c.human);
 	DefFlags(L, 1, "air", c.air); DefFlags(L, 1, "lua", c.lua); DefFlags(L, 1, "cloak", c.cloak); DefFlags(L, 1, "onoff", c.onoff); DefFlags(L, 1, "full", c.full);
 	const bool noHeight = Num(L, 1, "hk", 0) == 0.0f;                    // the production rule has no height term

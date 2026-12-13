@@ -81,6 +81,7 @@ struct Cfg {
 	float sensCell[NSENS] = {0, 0, 0, 0};
 	std::vector<uint8_t> air, lua, cloak, onoff, full;   // per def
 	int reactTicks = 0;                                  // 12-057: frames before re-enabled intel works (0: none)
+	std::vector<int> reactDef;                           // 12-015: per def reactivate frames (-1: use reactTicks)
 	float growStep = 0, growMin = 1;                     // 12-066: share gained or lost per pass, lowest share
 	std::vector<uint8_t> grow, defOff, human;            // per def, per def, per ally team
 };
