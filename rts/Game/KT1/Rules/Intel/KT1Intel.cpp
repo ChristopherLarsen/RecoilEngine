@@ -57,6 +57,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
@@ -264,9 +265,11 @@ private:
 					const bool inCl = SeesAny("cloak_field", ol, 1, x, z);
 					const bool cloak = r.cloak || inCl;
 					// KT1 hook: INTEL_RadarStealth (12-027) personal radar stealth read here
+					const bool stealth = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Stealth) ?
+						Toggles::Working(u->id, Core::Toggles::Cap::Stealth) : u->activated;
 					if (!sub || df.floater) {
 						vok = !cloak;
-						rok = !inStR && !df.radarStealth && (df.jam || !inJam);   // 12-027: a unit with its own radar stealth is no radar contact; omni still sees it (seen is decided apart)
+						rok = !inStR && !(df.radarStealth && stealth) && (df.jam || !inJam);   // 12-027: a unit with its own radar stealth is no radar contact; omni still sees it (seen is decided apart)
 					}
 					if (sonarCase < 0) sonarCase = (sub || (rules.sonarShips && OnWaterSurface(u, df))) ? 1 : 0;
 					if (sonarCase != 0)

@@ -14,6 +14,7 @@
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
 #include "Lua/LuaRulesParams.h"
 #include "Lua/SupComIntIndex.h"
@@ -256,7 +257,9 @@ bool IntelCoverage::IsCloaked(const CUnit& u, const IC::Def& d) const {
 	if (u.isCloaked) return true;
 	const auto it = u.modParams.find("int_cloak");
 	if (it != u.modParams.end() && std::holds_alternative<float>(it->second.value) && std::get<float>(it->second.value) == 1.0f) return true;
-	return d.cloak && u.activated && !Economy::UpkeepBlocksWork(Context(gs->GetLuaSimFrame()), u.id);
+	const bool cloak = Toggles::Active() && Toggles::Test(u.id, Core::Toggles::Cap::Cloak) ?
+		Toggles::Working(u.id, Core::Toggles::Cap::Cloak) : u.activated;
+	return d.cloak && cloak && !Economy::UpkeepBlocksWork(Context(gs->GetLuaSimFrame()), u.id);
 }
 
 // F.SrcLua and the loop around it
@@ -537,7 +540,9 @@ void IntelCoverage::SpoofAndSnap(int32_t slot) {
 	bool spoofs = d.spoofs;
 	if (spoofs && d.spoofAsJammer && !v.On(V::JamSpoof)) { spoofs = false; state.spoof.erase(unit); }   // REQ SPC-006 v3 R4
 	if (spoofs) {
-		const bool live = !u->beingBuilt && (!d.onoff || u->activated);
+		const bool active = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Intel) ?
+			Toggles::Working(u->id, Core::Toggles::Cap::Intel) : u->activated;
+		const bool live = !u->beingBuilt && (!d.onoff || active);
 		if (!live) state.spoof.erase(unit);
 		else if (state.spoof.count(unit) == 0) {
 			const float dist = (d.spoof >= 0 ? d.spoof : v[V::SpoofDistance]) * elmosPerMu;

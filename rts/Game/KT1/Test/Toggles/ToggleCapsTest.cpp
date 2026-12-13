@@ -1,0 +1,83 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Toggles core cases (port leaf 11-021): the cap weights and indices, the runtime mask, and the script-bit polarity.
+
+#include <string>
+
+#include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/Toggles/ToggleCaps.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Toggles;
+
+constexpr Cap ORDER[] = {Cap::Shield, Cap::Weapon, Cap::Jamming, Cap::Intel, Cap::Production, Cap::Stealth, Cap::Generic,
+	Cap::Special, Cap::Cloak};
+constexpr uint32_t WEIGHT[] = {1, 2, 4, 8, 16, 32, 64, 128, 256};
+}
+
+KT1_CASE("TOGGLES-WEIGHT", "the cap weights are exact and each names its bit 0 to 8; 0 and 257 are invalid") {
+	for (size_t i = 0; i < 9; ++i) {
+		KT1_CHECK_EQ(Value(ORDER[i]), WEIGHT[i]);
+		KT1_CHECK_EQ(BitIndex(WEIGHT[i]), static_cast<int>(i));
+	}
+	KT1_CHECK_EQ(BitIndex(3), 1);        // the highest set bit
+	KT1_CHECK_EQ(BitIndex(255), 7);
+	KT1_CHECK_EQ(BitIndex(0), -1);
+	KT1_CHECK_EQ(BitIndex(257), -1);
+	KT1_CHECK_EQ(MaskFromKinds("shield, stealth"), 33u);
+	KT1_CHECK_EQ(MaskFromKinds("RULEUTC_Cloak"), 256u);
+	KT1_CHECK_EQ(MaskFromKinds("RULEUTC_Shield RULEUTC_Intel"), 9u);
+	KT1_CHECK_EQ(MaskFromKinds("nonsense shield"), 1u);
+}
+
+KT1_CASE("TOGGLES-CAPS", "Add and Remove edit the runtime mask only; Restore copies the blueprint; a carrier may not flip") {
+	const uint32_t blueprint = MaskFromKinds("shield, stealth");
+	KT1_CHECK(Test(blueprint, Cap::Shield) && Test(blueprint, Cap::Stealth));
+	KT1_CHECK(!Test(blueprint, Cap::Weapon) && !Test(blueprint, Cap::Cloak));
+
+	uint32_t runtime = blueprint;
+	KT1_CHECK(Allowed(runtime, Cap::Shield) && Allowed(runtime, Cap::Stealth));
+	runtime = RemoveCap(runtime, Cap::Stealth);
+	KT1_CHECK(!Allowed(runtime, Cap::Stealth));
+	KT1_CHECK(Test(blueprint, Cap::Stealth));        // the blueprint is untouched
+	runtime = AddCap(runtime, Cap::Jamming);
+	KT1_CHECK(Allowed(runtime, Cap::Jamming));
+	runtime = RestoreCaps(blueprint);
+	KT1_CHECK_EQ(runtime, blueprint);
+
+	KT1_CHECK(MayFlip(blueprint, Cap::Shield, false));
+	KT1_CHECK(!MayFlip(blueprint, Cap::Shield, true));
+	KT1_CHECK(!MayFlip(blueprint, Cap::Weapon, false));
+}
+
+KT1_CASE("TOGGLES-WORKING", "on, off and absent flips; shield set is on while generic set is paused; weapon is raw") {
+	KT1_CHECK(Wanted(true, 1.0f, false));
+	KT1_CHECK(!Wanted(true, 0.0f, true));
+	KT1_CHECK(Wanted(false, 0.0f, false));
+	KT1_CHECK(!Wanted(false, 0.0f, true));
+
+	KT1_CHECK(Working(Set(0, Cap::Shield, true), Cap::Shield));
+	KT1_CHECK(!Working(0, Cap::Shield));
+	KT1_CHECK(Working(0, Cap::Generic));
+	KT1_CHECK(!Working(Set(0, Cap::Generic, true), Cap::Generic));
+	KT1_CHECK(Working(0, Cap::Jamming));
+	KT1_CHECK(!Working(Set(0, Cap::Jamming, true), Cap::Jamming));
+	KT1_CHECK(Working(Set(0, Cap::Weapon, true), Cap::Weapon));
+	KT1_CHECK(!Working(0, Cap::Weapon));
+	KT1_CHECK(Working(Set(0, Cap::Special, true), Cap::Special));
+
+	KT1_CHECK(!Inverted(Cap::Shield) && !Inverted(Cap::Weapon) && !Inverted(Cap::Special));
+	KT1_CHECK(Inverted(Cap::Generic) && Inverted(Cap::Stealth) && Inverted(Cap::Cloak));
+	KT1_CHECK_EQ(Flip(0, Cap::Shield), 1u);
+	KT1_CHECK_EQ(Flip(1u, Cap::Shield), 0u);
+	KT1_CHECK_EQ(Set(1u, Cap::Shield, false), 0u);
+}
+
+KT1_CASE("TOGGLES-ORDER", "the toggle command is 39412 and parses as toggle") {
+	using KT1::Core::Orders::CommandKind;
+	KT1_CHECK_EQ(KT1::Core::Orders::CUSTOM_TOGGLE, 39412);
+	KT1_CHECK(KT1::Core::Orders::CustomKind(39412) == CommandKind::Toggle);
+	KT1_CHECK_EQ(KT1::Core::Orders::CustomId(CommandKind::Toggle), 39412);
+	KT1_CHECK(KT1::Core::Orders::ParseCommandKind("toggle") == CommandKind::Toggle);
+	KT1_CHECK_EQ(std::string(KT1::Core::Orders::CommandKindName(CommandKind::Toggle)), std::string("toggle"));
+}

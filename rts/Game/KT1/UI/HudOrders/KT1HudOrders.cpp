@@ -5,6 +5,8 @@
 
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include <cstring>
+#include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/Toggles/ToggleCaps.h"
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -154,17 +156,18 @@ private:
 		std::sort(names.begin(), names.end());
 		return O::Customs(names);
 	}
-	// UI-T1: one tile per toggle kind among the selected units; a unit's state is its on/off order's
+	// UI-T1: one tile per toggle kind among the selected units; a unit's state is spc_toggle_<kind>, else its on/off order
 	std::vector<O::Toggle> Toggles() const {
 		std::vector<O::Toggle> out;
 		for (const int u: M::Selection()) {
 			for (const auto& kind: O::ToggleKinds(M::String(U::Param(L, u, "spc_toggles")))) {
 				auto it = std::find_if(out.begin(), out.end(), [&](const O::Toggle& t) { return t.kind == kind; });
 				if (it == out.end()) it = out.insert(out.end(), O::Toggle{kind, {}});
-				const auto v = U::ButtonState(L, u, O::ONOFF);
-				if (!v) continue;
-				if (!it->mode.value) it->mode.value = v;
-				else if (it->mode.value != v) it->mode.mixed = true;
+				const auto v = U::Rule(u, ("spc_toggle_" + kind).c_str());
+				const auto state = v ? v : U::ButtonState(L, u, O::ONOFF);
+				if (!state) continue;
+				if (!it->mode.value) it->mode.value = state;
+				else if (it->mode.value != state) it->mode.mixed = true;
 			}
 		}
 		if (out.size() > static_cast<size_t>(O::TOGGLE_MAX)) out.resize(O::TOGGLE_MAX);
@@ -173,15 +176,20 @@ private:
 	void ClickToggle(int i) {              // flips every selected unit that has the kind: mixed goes on
 		if (i < 0 || i >= static_cast<int>(grid.toggleKinds.size())) return;
 		const auto& kind = grid.toggleKinds[i];
+		const int bit = Core::Toggles::BitIndex(Core::Toggles::MaskFromKinds(kind));
+		if (bit < 0) return;
 		std::vector<int> units;
 		bool anyOff = false;
+		const std::string key = "spc_toggle_" + kind;
 		for (const int u: M::Selection()) {
 			const auto kinds = O::ToggleKinds(M::String(U::Param(L, u, "spc_toggles")));
 			if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) continue;
 			units.push_back(u);
-			if (U::ButtonState(L, u, O::ONOFF).value_or(0.0f) <= 0.0f) anyOff = true;
+			const auto v = U::Rule(u, key.c_str());
+			const bool on = v ? *v > 0.0f : U::ButtonState(L, u, O::ONOFF).value_or(0.0f) > 0.0f;
+			if (!on) anyOff = true;
 		}
-		if (!units.empty()) U::Give(L, units, O::ONOFF, {anyOff ? 1.0f : 0.0f});
+		if (!units.empty()) U::Give(L, units, Core::Orders::CUSTOM_TOGGLE, {static_cast<float>(bit), anyOff ? 1.0f : 0.0f});
 		dirty = true;
 	}
 	static std::string FireLabel(size_t i) { return HudData::T(std::string("hud.fire.") + FIRE[i]); }

@@ -1,0 +1,101 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Toggles core (ToggleCaps.h). No engine include.
+
+#include "Game/KT1/Core/Toggles/ToggleCaps.h"
+
+#include <string>
+
+namespace KT1::Core::Toggles {
+
+namespace {
+
+constexpr Cap CAPS[] = {Cap::Shield, Cap::Weapon, Cap::Jamming, Cap::Intel, Cap::Production, Cap::Stealth, Cap::Generic,
+	Cap::Special, Cap::Cloak};
+
+bool Separator(char ch) {
+	return ch == ',' || ch == ' ' || ch == ';' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '|' || ch == '+';
+}
+
+std::string Lower(std::string_view text) {
+	std::string out(text);
+	for (char& ch: out)
+		if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+	return out;
+}
+
+} // namespace
+
+uint32_t Value(Cap cap) { return static_cast<uint32_t>(cap); }
+
+const char* Name(Cap cap) {
+	switch (cap) {
+		case Cap::Shield: return "shield";
+		case Cap::Weapon: return "weapon";
+		case Cap::Jamming: return "jamming";
+		case Cap::Intel: return "intel";
+		case Cap::Production: return "production";
+		case Cap::Stealth: return "stealth";
+		case Cap::Generic: return "generic";
+		case Cap::Special: return "special";
+		case Cap::Cloak: return "cloak";
+		default: return "";
+	}
+}
+
+int BitIndex(uint32_t value) {
+	if (value == 0 || value > 256) return -1;
+	int bit = 0;
+	while (value > 1) {
+		value >>= 1;
+		++bit;
+	}
+	return bit;
+}
+
+uint32_t MaskFromKinds(std::string_view kinds) {
+	uint32_t mask = 0;
+	std::string token;
+	for (const char ch: kinds) {
+		if (!Separator(ch)) { token += ch; continue; }
+		if (token.empty()) continue;
+		std::string name = Lower(token);
+		token.clear();
+		if (name.starts_with("ruleutc_")) name.erase(0, 8);
+		for (const Cap cap: CAPS)
+			if (name == Name(cap)) mask |= Value(cap);
+	}
+	if (!token.empty()) {
+		std::string name = Lower(token);
+		if (name.starts_with("ruleutc_")) name.erase(0, 8);
+		for (const Cap cap: CAPS)
+			if (name == Name(cap)) mask |= Value(cap);
+	}
+	return mask;
+}
+
+bool Test(uint32_t blueprint, Cap cap) { return (blueprint & Value(cap)) != 0; }
+bool Allowed(uint32_t runtime, Cap cap) { return (runtime & Value(cap)) != 0; }
+bool MayFlip(uint32_t runtime, Cap cap, bool carried) { return !carried && Allowed(runtime, cap); }
+
+uint32_t Set(uint32_t bits, Cap cap, bool on) { return on ? bits | Value(cap) : bits & ~Value(cap); }
+uint32_t Flip(uint32_t bits, Cap cap) { return bits ^ Value(cap); }
+uint32_t AddCap(uint32_t runtime, Cap cap) { return runtime | Value(cap); }
+uint32_t RemoveCap(uint32_t runtime, Cap cap) { return runtime & ~Value(cap); }
+uint32_t RestoreCaps(uint32_t blueprint) { return blueprint; }
+
+bool Inverted(Cap cap) {
+	switch (cap) {
+		case Cap::Jamming: case Cap::Intel: case Cap::Production: case Cap::Stealth: case Cap::Generic: case Cap::Cloak:
+			return true;
+		default: return false;
+	}
+}
+
+bool Working(uint32_t bits, Cap cap) {
+	const bool set = Test(bits, cap);
+	return Inverted(cap) ? !set : set;
+}
+
+bool Wanted(bool hasParam, float param, bool current) { return hasParam ? param >= 0.5f : !current; }
+
+} // namespace KT1::Core::Toggles

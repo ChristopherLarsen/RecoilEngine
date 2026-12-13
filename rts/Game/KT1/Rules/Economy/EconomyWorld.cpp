@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -55,7 +56,10 @@ void AddStats(CTeam& team, const CE::Army& a) {
 
 bool EngineWorld::Active(int32_t unit) const {
 	const CUnit* u = unitHandler.GetUnit(unit);
-	return u == nullptr || u->activated;
+	if (u == nullptr) return true;
+	const bool production = Toggles::Active() && Toggles::Test(unit, Core::Toggles::Cap::Production) ?
+		Toggles::Working(unit, Core::Toggles::Cap::Production) : u->activated;
+	return production;
 }
 
 int32_t EngineWorld::Team(int32_t unit) const {
