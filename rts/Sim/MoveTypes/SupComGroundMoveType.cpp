@@ -29,6 +29,7 @@
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Misc/DamageArray.h"
 #include "Sim/Units/UnitDef.h"
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
@@ -3581,6 +3582,11 @@ bool CSupComGroundMoveType::Update()
 
 		onSeabed = KT1::Core::Move::NextOnSeabed(onSeabed, depth, seabedSwitchDepth); // KT1 hook: Q-WATERPACK
 	}
+
+	// a ship on dry ground is on a layer its movement cannot use: 1% of its max health per tick (03-078/083)
+	if (owner->moveDef != nullptr && owner->moveDef->speedModClass == MoveDef::Ship && !submarine &&
+	    CGround::GetHeightReal(owner->pos.x, owner->pos.z) > 0.0f && !owner->isDead)
+		owner->DoDamage(DamageArray(owner->maxHealth * 0.01f), ZeroVector, nullptr, -CSolidObject::DAMAGE_EXTSOURCE_WATER, -1);
 
 	// arrived (or stopped) after making way: an ordinary idle unit again
 	if (scYielding && progressState != Active) {
