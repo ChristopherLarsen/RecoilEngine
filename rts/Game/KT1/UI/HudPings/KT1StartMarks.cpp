@@ -54,12 +54,13 @@ public:
 protected:
 	HudKit::Entry Doors() const override {
 		return {-28, {   // DESIGN: just above HudPings' layer
-			{"callin", "DrawScreen", "screen"}, {"callin", "MousePress", "press"},
+			{"callin", "DrawScreen", "screen"}, {"callin", "MousePress", "press"}, {"callin", "DrawWorldPreUnit", "world"},
 		}};
 	}
 	void Update(float) override {}
 	int Event(const std::string& name) override {
 		if (name == "screen") Screen();
+		else if (name == "world") Rings();
 		else if (name == "press") {
 			lua_pushboolean(L, Press(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));
 			return 1;
@@ -103,6 +104,25 @@ private:
 			shown.push_back(one);
 		}
 		built = true;
+	}
+	// PARITY:15-060 while the no-rush time runs, the circle an army may not leave is drawn on the ground around its start:
+	// mine and my allies' (an observer sees every army's), in the army's colour
+	void Rings() {
+		constexpr float ALPHA = 0.8f, WIDTH = 3.0f;   // DESIGN: the ring
+		constexpr int PARTS = 96;                     // DESIGN
+		const bool observer = M::Spectating() || M::Replay();
+		bool drawn = false;
+		for (const auto& army : M::Armies()) {
+			if (army.gaia || (!observer && !M::Allied(M::MyTeam(), army.team))) continue;
+			float x = 0, z = 0, radius = 0;
+			if (!MatchStartApi::Protection(army.team, x, z, radius)) continue;
+			if (!drawn) S::DepthTest(false);
+			drawn = true;
+			S::GroundCircle({static_cast<float>(army.rgb[0]) / FULL, static_cast<float>(army.rgb[1]) / FULL, static_cast<float>(army.rgb[2]) / FULL, ALPHA}, WIDTH, {x, 0.0f, z}, radius, PARTS);
+		}
+		if (!drawn) return;
+		S::End();
+		S::DepthTest(true);
 	}
 	void Screen() {
 		Build();

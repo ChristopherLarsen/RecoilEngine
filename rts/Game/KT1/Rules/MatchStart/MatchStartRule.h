@@ -35,6 +35,7 @@ public:
 	// the layout (mch_start): the armies in team order; spec without points
 	Core::MatchStart::Layout MakeLayout(Core::MatchStart::Spec spec);
 	int32_t Prebuilt(int32_t team, const std::vector<int32_t>& defs);   // R7: how many were made
+	bool ProtectCentre(int32_t team, float& x, float& z) const;   // the no-rush circle's centre (spawn + the map's offset); false: no spot
 	bool Allow(int32_t team, int32_t cmd, const std::vector<float>& params) const;   // R9
 	// the armies (game_spawn): where each starts, then its units
 	void Positions(const std::string& mode, const std::vector<int32_t>& chosen, const std::vector<Core::MatchStart::Place>& spots);   // chosen: team, spot from 0
