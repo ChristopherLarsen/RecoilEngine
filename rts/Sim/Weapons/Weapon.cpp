@@ -1503,6 +1503,11 @@ float3 CWeapon::GetUnitLeadTargetPos(const CUnit* unit) const
 	aimPos.y = std::max(aimPos.y, CGround::GetApproximateHeight(aimPos.x, aimPos.z) + 2.0f);
 	aimPos.y = std::max(aimPos.y, aimPos.y * weaponDef->waterweapon);
 
+	// 06-072: a water weapon aims at the target's below-water point (PARITY: faf-re Unit.h
+	// BelowWaterTargetPoint); depth is a fraction of the target height (PLACEHOLDER: 0.25)
+	if (weaponDef->waterweapon && unit->IsInWater() && aimPos.y > 0.0f)
+		aimPos.y = -std::max(1.0f, unit->height * 0.25f);
+
 	return aimPos;
 }
 

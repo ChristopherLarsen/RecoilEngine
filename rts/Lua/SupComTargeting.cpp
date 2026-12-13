@@ -67,6 +67,7 @@ struct Gun {
 	int misses = 0;          // port 06-063: shots in a row that missed a still target from a still unit
 	int snipe = 0;           // port 06-061: 0 the default priorities; 1 the snipe list without commanders; 2 with them
 	int pref = 0;            // port 17-199: the preferred class (KT1::Targeting::PreferredClass), 0 none
+	std::vector<unsigned char> own;   // port 06-069: a script's own rank per unit def for this gun; empty: the def's ranks
 };
 
 int mode = 0;
@@ -116,7 +117,7 @@ void Wake(int u, int frame) {
 }
 
 int Rank(const Gun& g, const CUnit* t) {
-	const auto& r = ranks[g.wd];
+	const auto& r = g.own.empty()? ranks[g.wd]: g.own;   // port 06-069: a replaced list wins
 	const int ud = t->unitDef->id;
 	int r0 = (ud >= 0 && ud < (int)r.size())? r[ud]: 0;
 	if (g.pref != 0 && r0 != 0) {   // port 17-199: the preferred class goes first; the rest keep their order behind it
@@ -729,6 +730,35 @@ int Add(lua_State* L) {
 	return 0;
 }
 
+// port 06-069 (PARITY:faf-re UnitWeapon SetTargetingPriorities): Spring.SupComTgtSetGunRanks(unitID, weaponNum (1-based),
+// {[unitDefID] = rank, ...} or nil, frame). A table replaces that gun's ranks (1 the first; 0 or missing: not a target);
+// nil puts the weapon def's ranks back. The old target is dropped and the gun scans again at the frame.
+int SetGunRanks(lua_State* L) {
+	const int uid = luaL_checkint(L, 1), n = luaL_checkint(L, 2) - 1, f = luaL_checkint(L, 4);
+	const CUnit* u = U(uid);
+	if (u == nullptr || uid >= (int)guns.size()) return 0;
+	for (Gun& g: guns[uid]) {
+		if (g.n != n) continue;
+		g.own.clear();
+		if (lua_istable(L, 3)) {
+			g.own.assign(ranks[g.wd].size(), 0);
+			for (lua_pushnil(L); lua_next(L, 3) != 0; lua_pop(L, 1)) {
+				const int ud = lua_tointeger(L, -2);
+				if (ud < 0 || ud > 65535) continue;
+				if ((int)g.own.size() <= ud) g.own.resize(ud + 1, 0);
+				g.own[ud] = (unsigned char)std::clamp((int)lua_tointeger(L, -1), 0, 255);
+			}
+			if (g.own.empty()) g.own.push_back(0);   // an empty table: nothing is a target (keeps it apart from "def ranks")
+		}
+		g.target = -1;
+		g.noticing = false;
+		g.nextScan = f;
+		if (g.n >= 0 && g.n < (int)u->weapons.size()) u->weapons[g.n]->DropCurrentTarget();
+	}
+	Wake(uid, f);
+	return 0;
+}
+
 // Spring.SupComTgtWake(unitID, frame)
 int WakeL(lua_State* L) { Wake(luaL_checkint(L, 1), luaL_checkint(L, 2)); return 0; }
 
@@ -966,6 +996,7 @@ void SupComTargeting::PushSyncedCtrl(lua_State* L)
 	LuaPushRawNamedCFunc(L, "SupComTgtWake", WakeL);
 	LuaPushRawNamedCFunc(L, "SupComTgtDestroyed", Destroyed);
 	LuaPushRawNamedCFunc(L, "SupComTgtFireState", FireState);
+	LuaPushRawNamedCFunc(L, "SupComTgtSetGunRanks", SetGunRanks);
 	LuaPushRawNamedCFunc(L, "SupComTgtFocus", Focus);
 	LuaPushRawNamedCFunc(L, "SupComTgtInflight", Inflight);
 	LuaPushRawNamedCFunc(L, "SupComTgtGet", Get);
@@ -975,15 +1006,16 @@ void SupComTargeting::PushSyncedCtrl(lua_State* L)
 
 namespace {
 namespace SIO = HAPFS::StateIO;   // qualified: the file's own Lua Get(lua_State*) would win an unqualified lookup
-constexpr std::uint32_t TARGETING_STATE_VERSION = 5;   // DESIGN: bump when SaveState writes something else
+constexpr std::uint32_t TARGETING_STATE_VERSION = 6;   // 6: Gun.own, 06-069
+constexpr std::uint32_t TARGETING_STATE_VERSION_UNUSED_PREV = 5;   // DESIGN: bump when SaveState writes something else
 
 void PutGun(std::ostream& os, const Gun& g) {
 	SIO::Put(os, g.n); SIO::Put(os, g.wd); SIO::Put(os, g.target); SIO::Put(os, g.nextScan); SIO::Put(os, g.nextBetter); SIO::Put(os, g.reg);
-	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd); SIO::Put(os, g.noticing); SIO::Put(os, g.misses); SIO::Put(os, g.snipe); SIO::Put(os, g.pref);
+	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd); SIO::Put(os, g.noticing); SIO::Put(os, g.misses); SIO::Put(os, g.snipe); SIO::Put(os, g.pref); SIO::PutVec(os, g.own);
 }
 void GetGun(std::istream& is, Gun& g) {
 	SIO::Get(is, g.n); SIO::Get(is, g.wd); SIO::Get(is, g.target); SIO::Get(is, g.nextScan); SIO::Get(is, g.nextBetter); SIO::Get(is, g.reg);
-	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing); SIO::Get(is, g.misses); SIO::Get(is, g.snipe); SIO::Get(is, g.pref);
+	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing); SIO::Get(is, g.misses); SIO::Get(is, g.snipe); SIO::Get(is, g.pref); SIO::GetVec(is, g.own);
 }
 void PutWDef(std::ostream& os, const WDef& w) {
 	SIO::Put(os, w.used); SIO::Put(os, w.scan); SIO::Put(os, w.notice); SIO::Put(os, w.track); SIO::Put(os, w.retarget); SIO::Put(os, w.direct); SIO::Put(os, w.rangeMin);
