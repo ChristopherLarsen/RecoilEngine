@@ -157,7 +157,7 @@ private:
 		int n = 0;
 		for (size_t i = 0; i < list.size(); ++i) {
 			const auto& s = *list[i].s;
-			allyOf.try_emplace(list[i].Alliance(), static_cast<int>(allyOf.size()));
+			if (allyOf.try_emplace(Group(i), static_cast<int>(allyOf.size())).second) lobbyOf.push_back(list[i].Alliance());
 			if (s.kind == "me" || (s.kind == "human" && !s.password.empty())) continue;
 			t.Open("AI" + std::to_string(n++));
 			t.Set("Name", s.name.empty() ? "Opponent" + std::to_string(i) : s.name);
@@ -174,14 +174,17 @@ private:
 			const int team = plan.teamOf[owner];
 			t.Open("TEAM" + std::to_string(team));
 			t.Set("TeamLeader", leaderOf.contains(team) ? leaderOf[team] : 0);
-			t.Set("AllyTeam", allyOf[army.Alliance()]);
+			t.Set("AllyTeam", allyOf[Group(owner)]);
 			t.Set("Side", army.s->faction);
 			t.Set("RGBColor", ColourOf(army.s->colour, army.slot).rgb);
 			t.Close();
 		}
 		for (size_t a = 0; a < allyOf.size(); ++a) {
 			t.Open("ALLYTEAM" + std::to_string(a));
-			t.Set("NumAllies", 0);
+			int n = 0;   // unlocked teams: lobby teammates start allied, each in its own allyteam so they may break it (15-006)
+			for (size_t b = 0; b < allyOf.size(); ++b)
+				if (b != a && lobbyOf[b] == lobbyOf[a]) t.Set("Ally" + std::to_string(n++), static_cast<int>(b));
+			t.Set("NumAllies", n);
 			t.Close();
 		}
 	}
@@ -195,6 +198,9 @@ private:
 	ScriptText t;
 	int players = 0;
 	std::map<int, int> leaderOf, allyOf;
+	std::vector<int> lobbyOf;   // allyteam index -> lobby alliance
+	// PARITY:15-006 with teams_locked off an army is its own allyteam (keyed past any lobby team number), so alliances can break in game
+	int Group(size_t i) const { return cfg.Option("teams_locked") == "0" ? (1 << 20) + plan.teamOf[i] : list[i].Alliance(); }
 };
 
 inline std::string JoinScript(const std::string& host, const std::string& port, const std::string& name, const std::string& password) {
