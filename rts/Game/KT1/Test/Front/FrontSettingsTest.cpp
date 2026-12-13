@@ -127,6 +127,13 @@ KT1_CASE("FRONT-DEMO", "a recording's start script, length and result") {
 	KT1_CHECK(fast && fast->engine == mine + " gs31");
 	const auto rate = Decide(mine + " gs31", "K 1", mine, "K 1", true);
 	KT1_CHECK(rate.outcome == DemoDecision::Outcome::Refuse && rate.failed == "rate");
+	// the engine reader has no game from the header: it judges the engine stamp alone
+	KT1_CHECK(Decide(mine, "", mine, "", false).outcome == DemoDecision::Outcome::Play);
+	KT1_CHECK(Decide(other, "", mine, "", true).outcome == DemoDecision::Outcome::PlayAsCurrent);
+	std::string capped = Demo(90, 1, std::string(256, 'x'));
+	capped[280] = 'y';                        // the game id follows the version field
+	const auto wide = DemoReader::Read(capped);
+	KT1_CHECK(wide && wide->engine == std::string(256, 'x'));
 }
 
 KT1_CASE("FRONT-SAVES", "saved games: names and the note of the build") {
