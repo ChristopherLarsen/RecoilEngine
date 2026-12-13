@@ -2,7 +2,8 @@
 // KT1 Core: when a repair order holds on and when it is refused (port 10-069, REQ ECO-007 R5, R6). No engine include:
 // tested engine-free (Test/Builders).
 // PARITY:10-069 (owner 2026-12-13): a repair at full health still holds while the target uses fuel and is not full, or is a
-// shield unit whose shield is damaged; a flying unit that is airborne cannot be repaired. The caller owns every input.
+// shield unit whose shield is damaged; a flying unit that is airborne cannot be repaired and a ground unit (or one still
+// being built) that moved cannot be repaired in place. The caller owns every input.
 
 #ifndef KT1_CORE_BUILDERS_REPAIRHOLD_H
 #define KT1_CORE_BUILDERS_REPAIRHOLD_H
@@ -16,6 +17,7 @@ struct RepairFacts {
 	bool flyer = false;          // a unit that can fly
 	bool airborne = false;       // in the air now
 	bool beingBuilt = false;
+	bool moved = false;          // changed position since the last repair tick
 };
 
 // the target still wants the repair (health, fuel or shield)
@@ -23,9 +25,9 @@ inline bool RepairWanted(const RepairFacts& f) {
 	return f.damaged || f.fuelShort || f.shieldDamaged;
 }
 
-// an airborne flyer is refused; a flyer still being built is not
+// an airborne flyer (not being built) is refused; otherwise a target that moved is refused.
 inline bool RepairRefused(const RepairFacts& f) {
-	return f.flyer && f.airborne && !f.beingBuilt;
+	return (f.flyer && !f.beingBuilt) ? f.airborne : f.moved;
 }
 
 } // namespace KT1::Core::Builders

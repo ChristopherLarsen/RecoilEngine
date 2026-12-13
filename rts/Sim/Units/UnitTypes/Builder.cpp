@@ -114,7 +114,9 @@ CBuilder::CBuilder():
 	tz1(0),
 	tz2(0),
 	terraformCenter(ZeroVector),
-	terraformRadius(0)
+	terraformRadius(0),
+	repairLastPos(ZeroVector),
+	repairPosSeen(false)
 {
 }
 
@@ -346,7 +348,15 @@ bool CBuilder::UpdateBuild(const Command& fCommand)
 	CUnit* curBuildee = curBuild;
 	CBuilderCAI* cai = static_cast<CBuilderCAI*>(commandAI);
 
-	if (curBuildee == nullptr || !cai->IsInBuildRange(curBuildee))
+	if (curBuildee == nullptr)
+		return false;
+
+	// KT1 hook (port 10-069): did the target move since the previous repair tick? (transient cache, not saved)
+	const bool kt1RepairMoved = repairPosSeen && curBuildee->pos != repairLastPos;
+	repairLastPos = curBuildee->pos;
+	repairPosSeen = true;
+
+	if (!cai->IsInBuildRange(curBuildee))
 		return false;
 
 	if (fCommand.GetID() == CMD_WAIT) {
@@ -371,6 +381,15 @@ bool CBuilder::UpdateBuild(const Command& fCommand)
 	if (curBuildee->beingBuilt && SubmergedBuildBlockedFor(this)) {
 		StopBuild();
 		return true;
+	}
+
+	// KT1 hook (port 10-069): take-off or movement ends a repair before any work is added (construction keeps its behavior)
+	if (!curBuildee->beingBuilt) {
+		if (const KT1::Core::Builders::RepairFacts kt1Repair = KT1::Builders::RepairFactsOf(*curBuildee, kt1RepairMoved);
+			KT1::Core::Builders::RepairRefused(kt1Repair)) {
+			StopBuild();
+			return true;
+		}
 	}
 
 	// NOTE:
@@ -641,6 +660,10 @@ void CBuilder::SetRepairTarget(CUnit* target)
 	curBuild = target;
 	AddDeathDependence(curBuild, DEPENDENCE_BUILD);
 
+	// KT1 hook (port 10-069): remember where the repair target started; movement ends the repair
+	repairLastPos = target->pos;
+	repairPosSeen = true;
+
 	if (!target->groundLevelled) {
 		// resume levelling the ground
 		tx1 = (int)std::max(0.0f, (target->pos.x - (target->xsize * 0.5f * SQUARE_SIZE)) / SQUARE_SIZE);
@@ -785,6 +808,9 @@ void CBuilder::StopBuild(bool callScript)
 	helpTerraform = nullptr;
 	curResurrect = nullptr;
 	curCapture = nullptr;
+
+	// KT1 hook (port 10-069): forget the repair target's last position
+	repairPosSeen = false;
 
 	if (terraforming) {
 		constexpr int tsr = TERRA_SMOOTHING_RADIUS;

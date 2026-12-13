@@ -12,7 +12,8 @@
 
 namespace KT1::Builders {
 
-inline Core::Builders::RepairFacts RepairFactsOf(const CUnit& u) {
+// moved: the target changed position since the previous repair tick; callers without a cached position pass false.
+inline Core::Builders::RepairFacts RepairFactsOf(const CUnit& u, bool moved = false) {
 	Core::Builders::RepairFacts f;
 	float room = 0, max = 0;
 	f.damaged = u.health < u.maxHealth;
@@ -21,6 +22,7 @@ inline Core::Builders::RepairFacts RepairFactsOf(const CUnit& u) {
 	f.flyer = u.unitDef->canfly;
 	f.airborne = u.IsInAir();
 	f.beingBuilt = u.beingBuilt;
+	f.moved = moved;
 	return f;
 }
 

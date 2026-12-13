@@ -11,14 +11,17 @@ using KT1::Core::Builders::RepairWanted;
 KT1_CASE("BLDR-REPAIR-HOLD", "a full-health target still holds a repair while short of fuel or with a damaged shield") {
 	RepairFacts f;
 	KT1_CHECK(!RepairWanted(f));             // full health, full tank, shield whole: the repair ends
+	KT1_CHECK(!RepairRefused(f));
 	f.damaged = true;
 	KT1_CHECK(RepairWanted(f));
 	f = {};
 	f.fuelShort = true;
 	KT1_CHECK(RepairWanted(f));              // refuelling keeps it
+	KT1_CHECK(!RepairRefused(f));
 	f = {};
 	f.shieldDamaged = true;
 	KT1_CHECK(RepairWanted(f));              // a damaged shield keeps it
+	KT1_CHECK(!RepairRefused(f));
 }
 
 KT1_CASE("BLDR-REPAIR-AIRBORNE", "an airborne flyer is refused; landed, unbuilt or ground units are not") {
@@ -34,4 +37,22 @@ KT1_CASE("BLDR-REPAIR-AIRBORNE", "an airborne flyer is refused; landed, unbuilt 
 	f = {};
 	f.airborne = true;
 	KT1_CHECK(!RepairRefused(f));            // not a flyer
+}
+
+KT1_CASE("BLDR-REPAIR-MOVED", "a moved ground unit or moved being-built target is refused; a landed flyer is not") {
+	RepairFacts f;
+	f.moved = true;
+	KT1_CHECK(RepairRefused(f));             // a ground unit that moved
+	f = {};
+	KT1_CHECK(!RepairRefused(f));            // an unmoved unit
+	f.flyer = true;
+	f.moved = true;
+	KT1_CHECK(!RepairRefused(f));            // a landed flyer is not stopped by movement
+	f.airborne = true;
+	KT1_CHECK(RepairRefused(f));             // an airborne one is
+	f = {};
+	f.flyer = true;
+	f.beingBuilt = true;
+	f.moved = true;
+	KT1_CHECK(RepairRefused(f));             // a being-built flyer follows the movement test
 }
