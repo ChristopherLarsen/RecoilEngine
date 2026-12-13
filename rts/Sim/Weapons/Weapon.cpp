@@ -33,6 +33,7 @@
 #include "System/Sound/ISoundChannels.h"
 #include "System/Log/ILog.h"
 #include "Lua/SupComTargeting.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 
 #include "System/Misc/TracyDefs.h"
 
@@ -1332,6 +1333,15 @@ void CWeapon::Fire(bool scriptCall)
 		qfHasUnit = quadField.InsertUnitIf(currentTarget.unit, currentTargetPos);
 
 	FireImpl(scriptCall);
+
+	// synced recoil impulse into the ground move type's tilt wobble (03-068); the weapon's supcom_recoil_impulse, none if absent
+	if (const auto it = weaponDef->customParams.find("supcom_recoil_impulse"); it != weaponDef->customParams.end()) {
+		if (auto* gm = dynamic_cast<CSupComGroundMoveType*>(owner->moveType)) {
+			const float imp = static_cast<float>(atof(it->second.c_str()));
+			if (imp > 0.0f)
+				gm->AddRecoil(-weaponDir.x * imp, -weaponDir.y * imp, -weaponDir.z * imp);
+		}
+	}
 
 	if (qfHasUnit)
 		quadField.RemoveUnitIf(currentTarget.unit, currentTargetPos);
