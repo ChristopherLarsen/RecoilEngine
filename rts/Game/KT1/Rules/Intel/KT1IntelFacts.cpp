@@ -233,7 +233,7 @@ private:
 	void SensorKinds(Src& s, int u, int d, int a, float x, float z, bool built, bool carried, bool landed, int fl, bool wet,
 	                 float f, int stamp, bool shadow) {
 		const bool sShadow = shadow || cfg.sensors == SENS_SHADOW;
-		const bool on = (!Flag(cfg.onoff, d) || (fl & FL_ACTIVE) != 0) && !s.upOff;
+		const bool on = (!Flag(cfg.onoff, d) || (fl & FL_ACTIVE) != 0) && !s.upOff && (fl & FL_STUNNED) == 0;   // 12-055: stun is an off reason
 		const bool air = Flag(cfg.air, d);
 		const C::Rules& R = cfg.rules;
 		for (int k = 0; k < NSENS; ++k) {

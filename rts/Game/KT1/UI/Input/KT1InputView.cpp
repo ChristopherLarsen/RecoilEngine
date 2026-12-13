@@ -372,11 +372,29 @@ private:
 	void Sources(const U::Def& d, const U::Spot& p, float alpha, float width) {
 		for (const auto& [role, r]: IntelOf(d)) if (Ring(p, r, {looks[role].colour, alpha, width}, role, d.title)) ++intel;
 	}
+	void SelectedIntel() {
+		const auto zoom = ZoomNow();
+		const float focus = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true);
+		if (!I::FadeShown(focus)) return;
+		for (const int u: M::Selection()) {
+			const auto seen = U::Seen(u);
+			const auto* d = Input::SameAllyTeam(u) ? U::Find(seen.def) : nullptr;
+			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
+			if (!p || seen.beingBuilt || (Input::Switchable(d->id) && !Input::Active(u))) continue;   // a source that is off covers nothing
+			Sources(*d, *p, INTEL_BRIGHT * focus, I::RingWidth(INTEL_WIDTH, zoom.iconAlpha));
+		}
+	}
 	void Draw(const std::string& text) {
 		KT1::minimapWeaponRings = Truthy("minimaprings");
 		drawn.clear();
 		weapons = intel = 0;
-		if (!ranges || hidden) return;
+		if (hidden) return;
+		if (!ranges) {   // 12-013: without the toggle the selection still shows its intel rings (DESIGN, Q-PORT12P-B)
+			if (M::Config("HudRingsOnSelect") != "0") SelectedIntel();
+			glLineWidth(1.0f);
+			glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+			return;
+		}
 		filters = {text};
 		std::set<int> units;
 		if (filters.When("selected")) for (const int u: M::Selection()) units.insert(u);
