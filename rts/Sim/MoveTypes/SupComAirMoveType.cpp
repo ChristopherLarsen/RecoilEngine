@@ -170,35 +170,26 @@ static bool AirOnlyWeapons(const UnitDef* ud)
 	return true;
 }
 
-// MOV-016 v10: a fighter-bomber carries both an air-only weapon and a weapon that can hit the ground
+// MOV-016 v10: a fighter-bomber carries weapons that between them hit air and the ground. PARITY:03-118 the baked fighter-bomber's
+// weapons are "AIR SURFACE", so a weapon counts toward both sides by any of its categories (an all-air weapon was required: never true)
 static bool HasAirAndGroundWeapons(const UnitDef* ud)
 {
-	bool airOnly = false;
+	bool air = false;
 	bool ground = false;
 
 	for (const UnitDefWeapon& w: ud->weapons) {
 		if (w.def == nullptr)
 			continue;
 
-		const std::vector<std::string> cats = CCategoryHandler::Instance()->GetCategoryNames(w.onlyTargetCat);
-
-		if (cats.empty())
-			continue;
-
-		bool onlyAir = true;
-
-		for (const std::string& c: cats) {
-			if (c != "air" && c != "AIR")
-				onlyAir = false;
+		for (const std::string& c: CCategoryHandler::Instance()->GetCategoryNames(w.onlyTargetCat)) {
+			if (c == "air" || c == "AIR")
+				air = true;
+			else
+				ground = true;
 		}
-
-		if (onlyAir)
-			airOnly = true;
-		else
-			ground = true;
 	}
 
-	return (airOnly && ground);
+	return (air && ground);
 }
 
 static float CustomParam(const UnitDef* ud, const char* key, float def)
