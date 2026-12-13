@@ -78,6 +78,25 @@ void Balance(std::vector<MS::Place>& spots, std::vector<int32_t>& rest) {
 	});
 }
 
+// PARITY:15-087 balanced_reveal_mirrored (lobby.lua, the mirrored branch): two equal teams; the k-th of the first
+// team and the k-th of the second stand on mirrored spots (either end of the balance line), and the pairs are
+// shuffled with one shared swap so each pair stays mirrored. DESIGN: no ratings here, so pairs go by army number.
+void Mirror(std::vector<MS::Place>& spots, std::vector<int32_t>& rest) {
+	if (rest.empty() || rest.size() % 2 != 0 || spots.size() < rest.size()) return;
+	const size_t n = rest.size() / 2;
+	const int first = teamHandler.AllyTeam(rest[0]);
+	for (size_t i = 0; i < rest.size(); ++i) if ((teamHandler.AllyTeam(rest[i]) == first) != (i < n)) return;   // not two equal teams
+	std::vector<MS::Place> mine(spots.begin(), spots.begin() + n), theirs;
+	for (size_t k = 0; k < n; ++k) theirs.push_back(spots[spots.size() - 1 - k]);   // the mirror of mine[k]
+	for (size_t i = 0; i < n; ++i) {   // one swap on both teams
+		const size_t r = static_cast<size_t>(gsRNG.NextInt(static_cast<int>(n)));
+		std::swap(mine[i], mine[r]);
+		std::swap(theirs[i], theirs[r]);
+	}
+	spots.assign(mine.begin(), mine.end());
+	spots.insert(spots.end(), theirs.begin(), theirs.end());
+}
+
 } // namespace
 
 void MatchStart::Positions(const std::string& mode, const std::vector<int32_t>& chosen, const std::vector<MS::Place>& spots) {
@@ -103,6 +122,9 @@ void MatchStart::Positions(const std::string& mode, const std::vector<int32_t>& 
 		for (size_t i = free.size(); i >= 2; --i) std::swap(free[i - 1], free[gsRNG.NextInt(static_cast<int>(i))]);   // DESIGN: down to the second
 	} else if (mode == "balanced" || mode == "balanced_flex") {
 		Balance(free, rest);
+	} else if (mode == "balanced_mirrored") {
+		Balance(free, rest);
+		Mirror(free, rest);
 	}
 	for (size_t i = 0; i < rest.size(); ++i) {
 		const float3& p = teamHandler.Team(rest[i])->GetStartPos();
