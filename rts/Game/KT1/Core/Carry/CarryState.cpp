@@ -92,6 +92,16 @@ void State::DropStored(int32_t carrier, int32_t aircraft) {
 	if (it != stored.end()) Remove(it->second, aircraft);
 }
 
+// 11-046: the waiting list is gone without a store (carrier destroyed, unload ordered, no room); an aircraft
+// still stored elsewhere keeps the marker its dock stands on
+void State::DropPending(int32_t carrier) {
+	const auto it = pending.find(carrier);
+	if (it == pending.end()) return;
+	for (const int32_t a : it->second)
+		if (carrierOf.count(a) == 0) dockOrdered.erase(a);
+	pending.erase(it);
+}
+
 // 11-046: the aircraft leaves every book a docked carrier aircraft can be in; the empty list goes too
 void State::Undock(int32_t carrier, int32_t aircraft) {
 	const auto it = stored.find(carrier);
@@ -113,7 +123,7 @@ void State::ForgetCargo(int32_t u) {
 	runCount.erase(u);
 	firstDue.erase(u);
 	refused.erase(u);
-	pending.erase(u);
+	DropPending(u);   // 11-046: a destroyed carrier's inbound aircraft leave their markers with its list
 	nextNaval.erase(u);
 	unloading.erase(u);
 	loadSeq.erase(u);

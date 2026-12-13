@@ -105,6 +105,7 @@ struct State {
 	void LeaveQueue(int32_t pad, int32_t unit);
 	int32_t FreeSlot(int32_t pad, int32_t aircraft) const;  // the lowest slot no other occupant has
 	void DropStored(int32_t carrier, int32_t aircraft);
+	void DropPending(int32_t carrier);                       // 11-046: an inbound list ends without a store; its Dock markers go too
 	void Undock(int32_t carrier, int32_t aircraft);          // 11-046: a docked aircraft leaves the carrier's books
 	void DropOccupant(int32_t pad, int32_t aircraft);
 	void ForgetCargo(int32_t unit);                          // spc_cargo UnitDestroyed

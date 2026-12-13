@@ -59,3 +59,16 @@ KT1_CASE("CARRY-UNDOCK-MARK", "only a marked aircraft is released, an unmarked l
 	KT1_CHECK(t.StoredCount(5) == 1 && t.stored.at(5).front() == 10);   // the unmarked load is still aboard
 	KT1_CHECK(t.carrierOf.count(10) != 0 && t.dockOrdered.empty());
 }
+
+KT1_CASE("CARRY-UNDOCK-STALE", "a destroyed carrier's inbound and stored aircraft leave their Dock markers with its lists (11-046)") {
+	State s;
+	s.defs.resize(2);
+	s.defs[1].storage = 2.0f;
+	s.stored[5] = {11};
+	s.carrierOf = {{11, 5}};
+	s.pending[5] = {10};
+	s.dockOrdered = {10, 11};
+	s.ForgetCargo(5);
+	KT1_CHECK(s.stored.count(5) == 0 && s.pending.count(5) == 0);
+	KT1_CHECK(s.carrierOf.empty() && s.dockOrdered.empty());
+}

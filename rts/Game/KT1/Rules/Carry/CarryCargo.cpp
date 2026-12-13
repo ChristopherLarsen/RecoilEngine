@@ -240,7 +240,7 @@ int32_t Carry::Release(int32_t c) {
 	const auto it = state.stored.find(c);
 	if (it != state.stored.end()) list = it->second;
 	state.stored.erase(c);
-	state.pending.erase(c);
+	state.DropPending(c);   // 11-046: inbound aircraft leave their Dock markers here too
 	for (const int32_t a : list) {
 		state.carrierOf.erase(a);
 		state.dockOrdered.erase(a);
@@ -281,7 +281,10 @@ bool Carry::AllowCargoOrder(const OrderIn& o) {
 	if (!state.Of(o.def).storage) return true;
 	if (o.id == CMD_LOAD_UNITS) {                                            // ORD-009 R5: a carrier takes own aircraft
 		const CUnit* a = o.params.size() == 1 ? Unit(static_cast<int32_t>(o.params[0])) : nullptr;
-		if (a != nullptr && a->team == o.team && a->unitDef->canfly) Pend(o.unit, a->id);
+		if (a != nullptr && a->team == o.team && a->unitDef->canfly) {
+			state.dockOrdered.erase(a->id);   // 11-046: a plain load replaces any Dock intent the aircraft carried
+			Pend(o.unit, a->id);
+		}
 		return false;
 	}
 	if (o.id != CMD_UNLOAD_UNITS && o.id != CMD_UNLOAD_UNIT) return true;
@@ -292,7 +295,7 @@ bool Carry::AllowCargoOrder(const OrderIn& o) {
 		if (l.hasZ) { l.x = o.params[0]; l.y = o.params[1]; l.z = o.params[2]; }
 		state.launching[o.unit] = l;
 	}
-	state.pending.erase(o.unit);
+	state.DropPending(o.unit);   // 11-046: the unload order ends every inbound Dock marker
 	return false;
 }
 
@@ -557,13 +560,21 @@ void Carry::Loads(int32_t f) {
 		if (it == state.pending.end()) continue;
 		CUnit* carrier = Unit(c);
 		if (carrier == nullptr) {
-			state.pending.erase(it);
+			state.DropPending(c);   // 11-046: the carrier is gone; so are its inbound Dock markers
 			continue;
 		}
 		std::vector<int32_t>& own = it->second;
 		const float room = std::max(0.0f, FreePlaces(c));
-		std::erase_if(own, [this](int32_t a) { return Unit(a) == nullptr || state.carrierOf.count(a) != 0; });
-		if (static_cast<float>(own.size()) > room) own.resize(static_cast<size_t>(room));   // ORD-011 R1: the first ones that fit
+		std::erase_if(own, [this](int32_t a) {
+			if (state.carrierOf.count(a) != 0) return true;   // stored elsewhere: the marker stands with its dock
+			if (Unit(a) != nullptr) return false;
+			state.dockOrdered.erase(a);                       // 11-046: a dead aircraft's Dock marker goes too
+			return true;
+		});
+		if (static_cast<float>(own.size()) > room) {
+			for (size_t i = static_cast<size_t>(room); i < own.size(); ++i) state.dockOrdered.erase(own[i]);   // 11-046: no room, no way in
+			own.resize(static_cast<size_t>(room));   // ORD-011 R1: the first ones that fit
+		}
 		std::vector<int32_t> list = own;                                       // orders below may come back here: a copy is walked
 		LoadOne(f, c, *carrier, list);
 		if (list.empty()) state.pending.erase(c);
