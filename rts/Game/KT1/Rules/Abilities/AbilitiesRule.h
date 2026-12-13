@@ -68,6 +68,7 @@ public:
 	void UpgradeCreated(int32_t u, int32_t def, int32_t team);
 	void UpgradeDestroyed(int32_t u);
 	void UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed);
+	void AurasFrame(int32_t f);                              // 13-049 / 13-010: the regen aura's buffs
 	void Now(int32_t u, int32_t name, bool remove);
 	int32_t AllowUpgrade(int32_t u, int32_t cmd);            // 0 yes, 1 no, 2 refuse
 	static bool Banned(const std::string& upgrade);          // port 10-042: named in the match's restrict_units

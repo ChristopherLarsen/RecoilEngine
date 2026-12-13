@@ -20,6 +20,7 @@ void ChargeGrant(int32_t, int32_t, float, float) {}
 
 bool Stunned(int32_t) { return false; }
 void SetStunEnabled(int32_t, bool) {}
+void SetPulse(int32_t unit, bool on) { if (ChargeActive()) answers->OnSetPulse(unit, on); }
 
 int32_t RuleIndex(std::string_view) { return -1; }
 void SetEffect(std::string_view, Core::TimedRules::EffectFn, void*) {}

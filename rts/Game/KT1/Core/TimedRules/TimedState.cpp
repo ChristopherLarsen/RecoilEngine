@@ -138,6 +138,10 @@ void TimedState::Init(int32_t maxUnits, const TimedRulesConfig& config) {
 	units.Own(footfallTravelled);
 	units.Own(footfallSide);
 	units.Own(treadDueStep);
+	units.Own(pulseReady);
+	units.Own(pulseProtected);
+	pulsers.Init(maxIds);
+	pulses.clear();
 	crushers.Init(maxIds);
 	footfallers.Init(maxIds);
 	treadCrushers.Init(maxIds);
@@ -174,6 +178,8 @@ void TimedUnitDestroyed(TimedState& state, int32_t unit) {
 	state.footfallers.Erase(unit);
 	state.treadCrushers.Erase(unit);
 	state.charging.Erase(unit);
+	state.pulsers.Erase(unit);
+	std::erase_if(state.pulses, [unit](const ActivePulse& p) { return p.unit == unit; });   // the pulse stops with its unit
 	if (state.units.index.Has(unit)) state.units.RemoveUnit(unit);
 }
 
@@ -254,6 +260,74 @@ void StunDeath(TimedState& state, const TimedContext& cx, int32_t unitDef, int32
 				&& Passes(cx.defs, e, world.UnitDef(u)) && !world.InAirLayer(u))
 				Stun(state, cx, u, e, NONE, step, world);
 		}
+	}
+}
+
+// ---- stun pulse (port 13-094) ----
+
+void SetPulse(TimedState& state, int32_t unit, bool on) {
+	if (!state.units.index.Has(unit)) return;
+	if (on) state.pulsers.Insert(unit);
+	else state.pulsers.Erase(unit);
+}
+
+namespace {
+bool PulseTarget(const TimedContext& cx, int32_t team, int32_t u, TimedWorld& world) {
+	return Enemy(team, u, world) && Passes(cx.defs, cx.defs.pulse, world.UnitDef(u)) && !world.InAirLayer(u);
+}
+
+// one slice: every eligible unprotected enemy within its radius of the unit's centre, stunned and then protected
+void PulseSlice(TimedState& state, const TimedContext& cx, const ActivePulse& p, int32_t step, TimedWorld& world) {
+	const StunPulseConfig& c = cx.defs.pulseConfig;
+	float pos[3];
+	if (!world.MidPosition(p.unit, pos)) return;
+	std::vector<int32_t> list;
+	world.UnitsInSphere(pos, SliceRadius(c, p.slice) + cx.params.stunAreaPad, list);
+	std::sort(list.begin(), list.end());
+	StunEntry e = cx.defs.pulse;
+	e.seconds = SliceSeconds(c, p.slice);
+	e.steps = static_cast<int32_t>(std::floor(e.seconds * static_cast<float>(cx.params.stepsPerSecond) + 0.5f));
+	e.radius = SliceRadius(c, p.slice);
+	for (int32_t u : list) {
+		float m[3];
+		const DenseIndex::Slot us = state.units.index.SlotOf(u);
+		const int32_t guard = us != DenseIndex::NONE ? state.pulseProtected[us] : 0;
+		if (!world.MidPosition(u, m) || !SliceHits(c, p.slice, Dist2(m, pos), step, guard)) continue;
+		if (!PulseTarget(cx, p.team, u, world)) continue;
+		Stun(state, cx, u, e, NONE, step, world);
+		if (us != DenseIndex::NONE) state.pulseProtected[us] = step + c.protectFrames;
+	}
+}
+}
+
+void RunPulses(TimedState& state, const TimedContext& cx, int32_t step, TimedWorld& world) {
+	const StunPulseConfig& c = cx.defs.pulseConfig;
+	std::vector<int32_t> list;
+	for (int32_t unit : state.pulsers.Ids()) {   // ascending id
+		const DenseIndex::Slot ps = state.units.index.SlotOf(unit);
+		if (ps == DenseIndex::NONE || step < state.pulseReady[ps] || world.DeadUnit(unit)) continue;
+		const int32_t team = world.UnitTeam(unit);
+		float pos[3];
+		if (team == NONE || !world.MidPosition(unit, pos)) continue;
+		list.clear();
+		world.UnitsInSphere(pos, PulseReach(c) + cx.params.stunAreaPad, list);
+		std::sort(list.begin(), list.end());
+		const float r2 = PulseReach(c) * PulseReach(c);
+		bool any = false;
+		for (int32_t u : list) {
+			float m[3];
+			if (world.MidPosition(u, m) && Dist2(m, pos) <= r2 && PulseTarget(cx, team, u, world)) { any = true; break; }
+		}
+		if (!any) continue;
+		state.pulseReady[ps] = step + c.reloadFrames;
+		state.pulses.push_back({unit, team, step, 1});
+	}
+	for (size_t i = 0; i < state.pulses.size(); ) {
+		ActivePulse& p = state.pulses[i];
+		if (world.DeadUnit(p.unit) || !world.ValidUnit(p.unit)) { state.pulses.erase(state.pulses.begin() + static_cast<std::ptrdiff_t>(i)); continue; }
+		while (p.slice <= c.slices && SliceFrame(c, p.fireStep, p.slice) <= step) { PulseSlice(state, cx, p, step, world); ++p.slice; }
+		if (p.slice > c.slices) { state.pulses.erase(state.pulses.begin() + static_cast<std::ptrdiff_t>(i)); continue; }
+		++i;
 	}
 }
 

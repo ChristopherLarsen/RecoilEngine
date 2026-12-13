@@ -22,6 +22,7 @@
 #include "Game/KT1/Core/Common/SortedIdList.h"
 #include "Game/KT1/Core/Damage/CombatEvents.h"
 #include "Game/KT1/Core/SimHost/UnitColumns.h"
+#include "Game/KT1/Core/TimedRules/StunPulse.h"
 #include "Game/KT1/Core/TimedRules/TimedRule.h"
 
 namespace KT1::Core::TimedRules {
@@ -69,6 +70,8 @@ struct TimedDefs {
 	std::vector<WeaponStun> stuns;          // by weapon def id
 	std::vector<ChargeSpec> charges;        // by weapon def id
 	std::vector<UnitTimed> units;           // by unit def id
+	StunEntry pulse;                        // port 13-094: the stun pulse's classes (allow, deny); its seconds come by slice
+	StunPulseConfig pulseConfig;
 };
 
 // the config in sim units
@@ -145,6 +148,15 @@ struct ShotLogEntry {
 	int32_t unit = NONE;
 };
 
+// port 13-094: a stun pulse growing outward from its unit
+struct ActivePulse {
+	int32_t unit = NONE;
+	int32_t team = NONE;
+	int32_t fireStep = 0;
+	int32_t slice = 1;                      // the next slice to run
+	template<class A> void Walk(A& a) { a(unit, team, fireStep, slice); }
+};
+
 // what a row does to a unit at its start and its end, for a row whose effect another system registers
 using EffectFn = void (*)(void* context, int32_t unit, int32_t rule, bool start);
 
@@ -170,6 +182,10 @@ struct TimedState {
 	SortedIdList treadCrushers;
 	Column<int32_t> treadDueStep;           // the step of the next pulse (reseeded, not saved)
 	SortedIdList charging;                  // units with a used charge slot
+	SortedIdList pulsers;                   // port 13-094: units with the stun pulse fitted (save 4)
+	Column<int32_t> pulseReady;             // the step its pulse may fire again (save 4)
+	Column<int32_t> pulseProtected;         // the step pulses may stun it again (save 4)
+	std::vector<ActivePulse> pulses;        // save 4, in firing order
 	DueWheel wheel;                         // key: rule * maxUnits + unit
 	std::vector<std::string> rowIds;        // row index to id
 	std::vector<RegisteredEffect> effects;
@@ -212,6 +228,9 @@ void RunCharges(TimedState& state, const TimedContext& context, int32_t step, Ti
 void RunCrush(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
 void RunFootfall(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
 void RunTreadCrush(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
+// port 13-094: fire ready pulses with an eligible enemy in reach, and run the due slices of the growing ones
+void RunPulses(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);
+void SetPulse(TimedState& state, int32_t unit, bool on);
 void RunDue(TimedState& state, const TimedContext& context, int32_t step, TimedWorld& world);   // once per step
 
 // any row

@@ -12,17 +12,47 @@ struct RegenFieldDef {
 	float perSecond;       // fraction of the target's max health per second
 	float floor;           // hp/s minimum
 	float ceiling[(int)Tech::COUNT];   // hp/s maximum by target tech
+	float healthMult;      // the target's max health while buffed (no fill)
 };
 
-// PARITY:G0-CMD RegenAura: radius 30, 2%/s, floor 3, ceilings T1 10 T2 15 T3 25 T4 40 SCU 30
-inline constexpr RegenFieldDef REGEN_AURA{30.0f, 0.02f, 3.0f, {10.0f, 15.0f, 25.0f, 40.0f, 30.0f}};
-// PARITY:G0-CMD AdvancedRegenAura: radius 35, 3.5%/s, floor 15, ceilings T1 20 T2 50 T3 120 T4 240 SCU 140
-inline constexpr RegenFieldDef ADVANCED_REGEN_AURA{35.0f, 0.035f, 15.0f, {20.0f, 50.0f, 120.0f, 240.0f, 140.0f}};
+// PARITY:G0-CMD RegenAura: radius 30, 2%/s, floor 3, ceilings T1 10 T2 15 T3 25 T4 40 SCU 30, max health x1.1
+inline constexpr RegenFieldDef REGEN_AURA{30.0f, 0.02f, 3.0f, {10.0f, 15.0f, 25.0f, 40.0f, 30.0f}, 1.1f};
+// PARITY:G0-CMD AdvancedRegenAura: radius 35, 3.5%/s, floor 15, ceilings T1 20 T2 50 T3 120 T4 240 SCU 140, max health x1.2
+inline constexpr RegenFieldDef ADVANCED_REGEN_AURA{35.0f, 0.035f, 15.0f, {20.0f, 50.0f, 120.0f, 240.0f, 140.0f}, 1.2f};
 
 // hp/s the aura gives a target: max(min(perSecond * maxHealth, ceiling[tech]), floor).
 inline float RegenFromField(const RegenFieldDef& d, float targetMaxHealth, Tech tech) {
 	const float raw = d.perSecond * targetMaxHealth;
 	return std::max(std::min(raw, d.ceiling[(int)tech]), d.floor);
+}
+
+// PARITY:G0-CMD the aura's pulse every 51 ticks (frames at 10 Hz), each buff lasting 5 s = 50 frames
+inline constexpr int AURA_PERIOD_FRAMES = 51;
+inline constexpr int AURA_BUFF_FRAMES = 50;
+
+// Tech from a def's tier number (1..3, 4 experimental); an SCU apart. DESIGN: our defs carry no categories (OUTBOX)
+inline Tech TechOfTier(float tier, bool scu) {
+	if (scu) return Tech::SCU;
+	if (tier >= 4.0f) return Tech::T4;
+	if (tier >= 3.0f) return Tech::T3;
+	if (tier >= 2.0f) return Tech::T2;
+	return Tech::T1;
+}
+
+// the max health change of a buff now `mult` (1: none) on a target whose max health holds `added` from the last buff;
+// `added` becomes the new buff's part
+inline float AuraHealthDelta(float maxHealth, float& added, float mult) {
+	const float base = maxHealth - added;
+	const float now = base * (mult - 1.0f);
+	const float delta = now - added;
+	added = now;
+	return delta;
+}
+
+// one frame's regen, never past max health
+inline float AuraHealed(float health, float maxHealth, float regenPerSecond, float framesPerSecond) {
+	if (health >= maxHealth) return health;
+	return std::min(maxHealth, health + regenPerSecond / framesPerSecond);
 }
 
 } // namespace KT1::Core::Abilities

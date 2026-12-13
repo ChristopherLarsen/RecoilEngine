@@ -17,8 +17,10 @@
 namespace KT1::Core::Abilities {
 
 // DESIGN: the save's format (2: torpedo approach, 11-130; preset lists, CMD-007 v3; 3: station given work, 10-004;
-// 4: enhancement bones, 10-040; 5: assist work, SPC-008 v2). Loads 4 and 3 too.
-constexpr uint32_t SAVE_VERSION = 5;
+// 4: enhancement bones, 10-040; 5: assist work, SPC-008 v2; 6: regen aura and stun pulse roles and the aura buffs, 13-010/
+// 13-049/13-094). Loads 5, 4 and 3 too.
+constexpr uint32_t SAVE_VERSION = 6;
+constexpr uint32_t LEGACY_V5 = 5;        // DESIGN: train 27's format, no extra roles or aura buffs
 constexpr uint32_t LEGACY_V4 = 4;        // DESIGN: the train 23 stack's format, its station walk with given second
 constexpr uint32_t LEGACY_VERSION = 3;   // DESIGN: train 24's format, its station -> construction assist map, no bones
 constexpr float LEAST = 1e-12f, DONE = 1e-9f;   // DESIGN: the Lua's least request and slack at completion
@@ -57,6 +59,14 @@ struct Upgrade {
 	}
 };
 enum Role : int32_t { ENG2, ENG3, REPAIR, GUN, RES, TELE, DRONE1, DRONE2, TORP, ROLES };   // DESIGN: the command unit's upgrades by name
+// DESIGN: the roles save 6 added, kept apart from Values so the older walks stand; config roles ROLES+1.. in this order
+enum ExtraRole : int32_t { AURA, AURA_ADV, PULSE, EXTRA_ROLES };
+struct AuraBuff {   // 13-010/13-049: one ally's regen aura buff (the original's REPLACE buff: the latest stands)
+	int32_t until = 0;     // the frame it ends
+	float regen = 0;       // hp/s
+	float added = 0;       // max health it added
+	template<class A> void Walk(A& a) { a(until, regen, added); }
+};
 struct Values {
 	float regen = 0, gunDamage = 0, gunRange = 0, shotRange = 0, torpedoRange = 0, buildRate = 0;
 	float removeWork = 0, removeMass = 0, removeEnergy = 0;
@@ -164,7 +174,14 @@ struct State {
 	std::map<int32_t, Upgraded> units;
 	std::map<int32_t, Ask> asks;
 	int32_t nextSerial = 1, nextAsk = 1, droneDef = 0;
+	std::array<int32_t, EXTRA_ROLES> extraRoles{};   // save 6: a name's place by ExtraRole, 0: none
+	std::map<int32_t, AuraBuff> auras;               // save 6: by buffed unit
 	template<class A> void Walk(A& a) {
+		a(defs, values, sets, names, stationUnits, assistOff, assistingWork, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
+			nextSerial, nextAsk, droneDef, extraRoles, auras);
+	}
+	// LEGACY_V5's walk: no extra roles, no aura buffs
+	template<class A> void WalkV5(A& a) {
 		a(defs, values, sets, names, stationUnits, assistOff, assistingWork, assistPend, stations, droneOwner, cmdDroneOwner, handing, carriers, units, asks,
 			nextSerial, nextAsk, droneDef);
 	}

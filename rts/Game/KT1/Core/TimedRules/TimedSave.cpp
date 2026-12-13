@@ -25,6 +25,8 @@ constexpr size_t ROW_BYTES = 5;             // DESIGN: state, due
 constexpr size_t CHARGE_BYTES = 19;         // DESIGN: used, started, charging, drawn, pending, sent, weapon def
 constexpr size_t STUN_LOG_BYTES = 16;       // DESIGN: step, unit, weapon def, seconds
 constexpr size_t SHOT_LOG_BYTES = 8;        // DESIGN: step, unit
+constexpr size_t PULSE_ROW_BYTES = 12;      // DESIGN: id, ready, protected
+constexpr size_t PULSE_BYTES = 16;          // DESIGN: unit, team, fire step, slice
 static_assert(MAX_RULES < 32 && MAX_UNIT_WEAPONS < 32, "the slot masks are one U32");   // DESIGN: U32 bits
 
 bool SameBits(float a, float b) { return std::memcmp(&a, &b, sizeof a) == 0; }
@@ -74,6 +76,8 @@ void Clear(TimedState& s) {
 	s.footfallers.Clear();
 	s.treadCrushers.Clear();
 	s.charging.Clear();
+	s.pulsers.Clear();
+	s.pulses.clear();
 	s.wheel.Init(WHEEL_BUCKETS, WHEEL_PER_BUCKET, s.maxIds);
 	s.stunLog.clear();
 	s.shotLog.clear();
@@ -140,6 +144,19 @@ void Save(const TimedState& s, Registry::Writer& w) {
 	Put(w, s.charging);
 	Put(w, s.footfallers);
 	Put(w, s.treadCrushers);
+	Put(w, s.pulsers);                                                   // save 4
+	std::vector<size_t> rows;                                            // slot order, as the units above
+	for (size_t slot = 0; slot < ids.size(); ++slot) {
+		const DenseIndex::Slot sl = static_cast<DenseIndex::Slot>(slot);
+		if (s.pulseReady[sl] != 0 || s.pulseProtected[sl] != 0) rows.push_back(slot);
+	}
+	PutCount(w, rows.size());
+	for (const size_t slot : rows) {
+		const DenseIndex::Slot sl = static_cast<DenseIndex::Slot>(slot);
+		w.I32(ids[slot]); w.I32(s.pulseReady[sl]); w.I32(s.pulseProtected[sl]);
+	}
+	PutCount(w, s.pulses.size());
+	for (const ActivePulse& p : s.pulses) { w.I32(p.unit); w.I32(p.team); w.I32(p.fireStep); w.I32(p.slice); }
 	w.I32(s.lookStep);
 	w.I32(s.lookCount);
 	PutCount(w, s.stunLog.size());
@@ -149,7 +166,7 @@ void Save(const TimedState& s, Registry::Writer& w) {
 	w.Bool(s.keepShots);
 }
 
-bool Load(TimedState& s, const TimedContext& cx, Registry::Reader& r) {
+bool Load(TimedState& s, const TimedContext& cx, Registry::Reader& r, uint32_t version) {
 	Clear(s);
 	if (r.I32() != s.maxIds || !r.Ok()) return false;                   // another unit limit: the wheel keys differ
 	size_t n = 0;
@@ -196,6 +213,24 @@ bool Load(TimedState& s, const TimedContext& cx, Registry::Reader& r) {
 		}
 	}
 	if (!Get(r, s.crushers, s.maxIds) || !Get(r, s.charging, s.maxIds) || !Get(r, s.footfallers, s.maxIds) || !Get(r, s.treadCrushers, s.maxIds)) return false;
+	if (version >= 4) {   // save 4: the stun pulse (a save 3 has none)
+		if (!Get(r, s.pulsers, s.maxIds)) return false;
+		for (const SortedIdList::Id id : s.pulsers) if (!s.units.index.Has(id)) return false;
+		if (!GetCount(r, n, PULSE_ROW_BYTES)) return false;
+		for (size_t i = 0; i < n; ++i) {
+			const int32_t id = r.I32(), ready = r.I32(), guard = r.I32();
+			const DenseIndex::Slot slot = r.Ok() && s.units.index.InRange(id) && s.units.index.Has(id) ? s.units.index.SlotOf(id) : DenseIndex::NONE;
+			if (slot == DenseIndex::NONE || (ready == 0 && guard == 0)) return false;
+			s.pulseReady[slot] = ready;
+			s.pulseProtected[slot] = guard;
+		}
+		if (!GetCount(r, n, PULSE_BYTES)) return false;
+		s.pulses.assign(n, {});
+		for (ActivePulse& p : s.pulses) {
+			p.unit = r.I32(); p.team = r.I32(); p.fireStep = r.I32(); p.slice = r.I32();
+			if (!r.Ok() || !s.units.index.InRange(p.unit) || p.slice < 1) return false;
+		}
+	}
 	s.lookStep = r.I32();
 	s.lookCount = r.I32();
 	if (!GetCount(r, n, STUN_LOG_BYTES)) return false;
