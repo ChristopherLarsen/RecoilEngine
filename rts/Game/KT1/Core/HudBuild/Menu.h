@@ -133,13 +133,16 @@ inline std::vector<int> DragOrder(int n, int from, int over) {   // from 1
 }
 
 // groups and tiers
-inline int MenuTier(const Def& def) {            // 0..2; the super-unit tier shows on the third
-	auto t = def.Number("tier");
-	if (!def.params.contains("tier")) t = def.Number("eco_tier");
-	if (!def.params.contains("tier") && !def.params.contains("eco_tier")) t = def.Number("techlevel");
+inline int MenuTab(std::optional<float> t) {     // a tier's menu tab, 0..2; the super-unit tier shows on the third
 	if (t && *t == 4.0f) return TIERS - 1;       // REQ RE UI-209: tier 4 is the super-unit tier
 	if (t && *t >= 1.0f && *t <= 3.0f) return static_cast<int>(*t) - 1;   // REQ RE UI-209: tech tiers 1-3
 	return 0;
+}
+inline int MenuTier(const Def& def) {            // 0..2
+	auto t = def.Number("tier");
+	if (!def.params.contains("tier")) t = def.Number("eco_tier");
+	if (!def.params.contains("tier") && !def.params.contains("eco_tier")) t = def.Number("techlevel");
+	return MenuTab(t);
 }
 // the selection panel's order (port leaf 17-189, as the reference): tech 1, 2, 3, the super-unit tier 4, then units with no tier
 inline int TechRank(const Def& def) {
