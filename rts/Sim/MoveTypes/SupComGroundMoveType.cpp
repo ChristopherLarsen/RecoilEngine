@@ -131,6 +131,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(seabedDepth),
 	CR_MEMBER(diveFrames),
 	CR_MEMBER(depthFrom),
+	CR_MEMBER(diveFromSub),
 	CR_MEMBER(depthTo),
 	CR_MEMBER(depthFrames),
 	CR_MEMBER(depthStartFrame),
@@ -3026,6 +3027,10 @@ void CSupComGroundMoveType::StartDive(bool submerge)
 	seabedDepth = 0.0f;
 	const float to = submerge? diveDepth: 0.0f;
 
+	// the layer a transition reports is the one it left from; a reversal part-way keeps it (03-071/081)
+	if (!IsDiving())
+		diveFromSub = (diveDepth > 0.0f && depthTo >= diveDepth);
+
 	subOrdered = submerge;
 	depthFrom = from;
 	depthTo = to;
@@ -3229,6 +3234,10 @@ bool CSupComGroundMoveType::SetMemberValue(unsigned int memberHash, void* member
 
 		const bool submerge = *(reinterpret_cast<bool*>(memberValue));
 
+		// a dive order is ignored while the depth is still changing (03-084)
+		if (IsDiving())
+			return true;
+
 		if (submerge != subOrdered)
 			StartDive(submerge);
 
@@ -3269,7 +3278,7 @@ const char* CSupComGroundMoveType::GetLayerName() const
 	// a dive or surfacing keeps the layer it started in until it ends (Sub only at full depth)
 	if (submarine) {
 		if (IsDiving())
-			return ((diveDepth > 0.0f && depthFrom >= diveDepth)? "sub": "water");
+			return (diveFromSub? "sub": "water");
 
 		return ((subOrdered && diveDepth > 0.0f && depthTo >= diveDepth)? "sub": "water");
 	}
