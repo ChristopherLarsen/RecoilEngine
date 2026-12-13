@@ -161,6 +161,7 @@ public:
 	void Created(UnitId unit, int def, World& world);         // the buttons of its def
 	void Destroyed(UnitId unit) { tasks.erase(unit); }
 	bool Taken(UnitId unit, World& world);                    // an army change loses the task, unrefunded
+	bool Carried(UnitId unit, World& world);                  // 15-037: an army change keeps the task, done at its next step
 	Answer Command(UnitId unit, int def, int command, bool right, bool internal, std::optional<float> want,
 		World& world, bool shift = false);
 

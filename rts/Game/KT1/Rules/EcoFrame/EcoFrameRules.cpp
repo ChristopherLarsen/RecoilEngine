@@ -125,7 +125,7 @@ int EcoFrame::UpgradeCallIn(const std::string& callin, lua_State* L, int first) 
 	const int unit = luaL_checkint(L, first);
 	if (callin == "UnitCreated") rules->upgrades.Created(unit, luaL_checkint(L, first + DEF), rules->upgradeWorld);
 	else if (callin == "UnitDestroyed") rules->upgrades.Destroyed(unit);
-	else if (callin == "UnitTaken") rules->upgrades.Taken(unit, rules->upgradeWorld);
+	else if (callin == "UnitTaken") rules->upgrades.Carried(unit, rules->upgradeWorld);   // 15-037
 	if (callin != "AllowCommand") return 0;
 	const ::Command c = PlacedAsk::ReadCommand(L, first);
 	const CR::Upgrade::Settings& s = rules->upgrades.Values();

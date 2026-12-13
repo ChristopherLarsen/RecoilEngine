@@ -298,6 +298,10 @@ KT1_CASE("ECOR-UP-LOSE", "a gone unit and an army change lose the task with no r
 	w.did.clear();
 	KT1_CHECK(up.Taken(1, w) && !up.Taken(1, w) && up.Count() == 2);
 	KT1_CHECK(w.Take({"state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
+	KT1_CHECK(up.Carried(3, w) && up.Grant(3, up.Find(3)->serial, 0.0f, 1.0f, w).done && up.Count() == 1);   // 15-037
+	w.did.clear();
+	up.Command(3, MEX1, UP, false, false, std::nullopt, w);
+	w.did.clear();
 	up.Destroyed(2);
 	KT1_CHECK(up.Count() == 1 && up.Visit(3, w) != nullptr && up.Visit(2, w) == nullptr);
 	w.units[3].dead = true;

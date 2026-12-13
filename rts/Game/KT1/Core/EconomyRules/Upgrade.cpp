@@ -151,6 +151,16 @@ bool Upgrades::Taken(UnitId unit, World& world) {
 	return true;
 }
 
+bool Upgrades::Carried(UnitId unit, World& world) {
+	// PARITY:15-037 a structure given away mid-upgrade keeps the upgrade and completes it for the new owner
+	// (SimUtils re-issues and finishes it); here the task's progress is set full, so its next step completes it
+	const auto it = tasks.find(unit);
+	if (it == tasks.end()) return false;
+	it->second.progress = DONE_AT;
+	world.State(unit, Param::Progress, it->second.progress);
+	return true;
+}
+
 Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool internal, std::optional<float> want,
 	World& world, bool shift) {
 	Answer a;
