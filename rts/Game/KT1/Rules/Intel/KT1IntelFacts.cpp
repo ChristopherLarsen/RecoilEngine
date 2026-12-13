@@ -235,7 +235,7 @@ private:
 	void SensorKinds(Src& s, int u, int d, int a, float x, float z, bool built, bool carried, bool landed, int fl, bool wet,
 	                 float f, int stamp, bool shadow) {
 		const bool sShadow = shadow || cfg.sensors == SENS_SHADOW;
-		bool on = (!Flag(cfg.onoff, d) || (fl & FL_ACTIVE) != 0) && !s.upOff;
+		bool on = (!Flag(cfg.onoff, d) || (fl & FL_ACTIVE) != 0) && !s.upOff && (fl & FL_STUNNED) == 0;   // 12-055: stun is an off reason
 		const int rt = (d >= 0 && d < (int)cfg.reactDef.size() && cfg.reactDef[d] >= 0) ? cfg.reactDef[d] : cfg.reactTicks;
 		if (rt > 0) {                                                      // PLACEHOLDER 12-057/12-015: re-enabled intel waits before it works
 			if (on && s.prevOn == 0) s.holdUntil = gs->frameNum + rt;
