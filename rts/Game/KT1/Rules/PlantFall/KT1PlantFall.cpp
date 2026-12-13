@@ -85,6 +85,7 @@ PlantFall* PlantFall::Find() {
 void PlantFall::Start() {
 	CTimeProfiler::RegisterTimer("KT1::PlantFall");
 	BuildDefs();
+	for (const int id: featureHandler.GetActiveFeatureIDs()) Created(id);   // port 02-055: map props were placed before this rule started
 	SimHooks::AddExplosion(NAME, 1, [this](int, const WeaponDef* wd, const CExplosionParams& p) {   // R3b, in the explosion (after Damage, order 0)
 		if (wd == nullptr) return false;   // debris
 		const CUnit* o = p.owner;
