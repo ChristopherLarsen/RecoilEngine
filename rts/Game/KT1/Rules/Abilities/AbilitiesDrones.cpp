@@ -61,6 +61,7 @@ void Abilities::SpawnDrone(int32_t id) {
 	if (d == nullptr) return;
 	state.stations[id].drones.push_back(d->id);
 	state.droneOwner[d->id] = id;
+	if (CUnit* du = Doors::Unit(d->id)) Doors::Param(*du, "spc_drone_owner", static_cast<float>(id));   // port 17-131: the panel's select-drones tile finds them by it
 	Note("no_wreck", {static_cast<float>(d->id)});
 }
 
@@ -73,7 +74,10 @@ void Abilities::Finished(int32_t id, int32_t def) {
 	if (state.handing) {   // SPC-016 R5: the old station's drones; the missing ones under R3
 		s.drones = *state.handing;
 		state.handing.reset();
-		for (const int32_t d : s.drones) state.droneOwner[d] = id;
+		for (const int32_t d : s.drones) {
+			state.droneOwner[d] = id;
+			if (CUnit* du = Doors::Unit(d)) Doors::Param(*du, "spc_drone_owner", static_cast<float>(id));   // port 17-131: the new owner
+		}
 	} else {
 		for (int32_t k = 0; k < n; ++k) SpawnDrone(id);
 	}
@@ -196,6 +200,7 @@ void Abilities::SpawnCmdDrone(int32_t id) {
 	state.carriers[id].drones.push_back(d->id);
 	state.carriers[id].spawned = gs->GetLuaSimFrame();
 	state.cmdDroneOwner[d->id] = id;
+	if (CUnit* du = Doors::Unit(d->id)) Doors::Param(*du, "spc_drone_owner", static_cast<float>(id));   // port 17-131
 	Note("no_wreck", {static_cast<float>(d->id)});   // R9
 	Doors::Param(*u, "spc_drones_alive", Count(state.carriers[id].drones.size()));
 }
