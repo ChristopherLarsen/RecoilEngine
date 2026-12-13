@@ -184,6 +184,8 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 			weapon->kt1SprayMoving = KT1::Core::Projectiles::SprayFromSpread(math::sin(num("spread_moving") * math::DEG_TO_RAD));
 		// KT1 hook: port 06-111 salvo stops when the target is lost
 		weapon->kt1SalvoStopsOnLoss = (num("salvo_stops_on_target_loss") != 0.0f);
+		// KT1 hook: port 06-075 customParams.enhancement names the upgrade that fits this weapon: off until installed
+		weapon->kt1Off = (cp.find("enhancement") != cp.end() && !cp.find("enhancement")->second.empty());
 	}
 
 	weapon->salvoSize = weaponDef->salvosize;

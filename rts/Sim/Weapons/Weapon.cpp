@@ -121,7 +121,8 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1SprayStill),
 	CR_MEMBER(kt1SprayMoving),
 	CR_MEMBER(kt1WasMoving),
-	CR_MEMBER(kt1SalvoStopsOnLoss)
+	CR_MEMBER(kt1SalvoStopsOnLoss),
+	CR_MEMBER(kt1Off)
 ))
 
 
@@ -208,7 +209,8 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	kt1SprayStill(0.0f),
 	kt1SprayMoving(-1.0f),
 	kt1WasMoving(false),
-	kt1SalvoStopsOnLoss(false)
+	kt1SalvoStopsOnLoss(false),
+	kt1Off(false)
 {
 	assert(weaponMemPool.alloced(this));
 }
@@ -445,6 +447,9 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRequestedDir) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (kt1Off)   // KT1 port 06-075: a switched-off weapon never fires
+		return false;
+
 	if (!ignoreAngleGood && !angleGood)
 		return false;
 
@@ -759,7 +764,7 @@ bool CWeapon::AllowWeaponAutoTarget() const
 bool CWeapon::AutoTarget()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!AllowWeaponAutoTarget())
+	if (kt1Off || !AllowWeaponAutoTarget())   // KT1 port 06-075: a switched-off weapon picks no target
 		return false;
 
 	// search for other in-range targets

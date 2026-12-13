@@ -224,6 +224,7 @@ public:
 	float kt1SprayMoving;
 	bool kt1WasMoving;
 	bool kt1SalvoStopsOnLoss;               // KT1 port 06-111: customParams.salvo_stops_on_target_loss
+	bool kt1Off;                            // KT1 port 06-075/06-047: switched off (no aim, no fire) until a rule turns it on
 
 protected:
 	SWeaponTarget currentTarget;

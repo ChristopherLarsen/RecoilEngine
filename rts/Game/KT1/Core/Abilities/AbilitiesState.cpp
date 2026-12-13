@@ -87,6 +87,13 @@ int32_t State::DroneUpgrades(const Upgraded& u) const {
 	return n;
 }
 
+bool GatedOn(const State& s, const Upgraded& u, const std::string& gate) {
+	if (gate.empty()) return true;
+	for (const int32_t n : u.installed)
+		if (n >= 1 && static_cast<size_t>(n) <= s.names.size() && s.names[static_cast<size_t>(n) - 1] == gate) return true;
+	return false;
+}
+
 Effects EffectsOf(const State& s, const Upgraded& u) {
 	const Values& v = s.values;
 	const auto Has = [&](Role r) -> const Upgrade* {

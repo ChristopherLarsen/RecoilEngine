@@ -126,3 +126,15 @@ KT1_CASE("ABILITIES-EFFECT-VALUES", "the audited near values: health, regen, rat
 	KT1_CHECK_EQ(EffectsOf(s, u).energy, 2625.0f);
 	KT1_CHECK_EQ(EffectsOf(s, u).mass, 14.7f);
 }
+
+KT1_CASE("ABILITIES-GATED-WEAPON", "a weapon gated by an upgrade is on only while that upgrade is installed; removal turns it off (port 06-075)") {
+	State s = Set();
+	Upgraded u;
+	KT1_CHECK(GatedOn(s, u, ""));          // ungated: always on
+	KT1_CHECK(!GatedOn(s, u, "GUN"));
+	u.installed.insert(4);
+	KT1_CHECK(GatedOn(s, u, "GUN"));
+	KT1_CHECK(!GatedOn(s, u, "RAS"));
+	u.installed.erase(4);                  // removal is symmetric
+	KT1_CHECK(!GatedOn(s, u, "GUN"));
+}

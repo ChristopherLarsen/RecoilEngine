@@ -21,6 +21,8 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Weapons/Weapon.h"
+#include "Sim/Weapons/WeaponDef.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 
@@ -123,6 +125,10 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	const AB::Effects e = AB::EffectsOf(state, s);
 	CUnit* u = Doors::Unit(id);
 	if (u == nullptr) return;
+	for (CWeapon* w : u->weapons) {   // 06-075: weapons a fitted upgrade brings, on while it is installed
+		const auto it = w->weaponDef->customParams.find("enhancement");
+		if (it != w->weaponDef->customParams.end()) w->kt1Off = !AB::GatedOn(state, s, it->second);   // KT1 lint: allow direct-write the rule has no check mode
+	}
 	const float delta = e.healthAdd - s.bonusHealth;   // R1: maximum and current health move by the same amount
 	if (delta != 0) {
 		const float hp = u->health;
