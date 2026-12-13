@@ -48,6 +48,15 @@ protected:
 			});
 			OnClick("ke-pno", [this] { Prompt(""); });
 		});
+		OnClick("ke-hotbuild", [this] {   // port 17-098: the reference's hot-build layout, same confirm
+			Prompt("The Hotbuild preset replaces all your key edits. <span class=\"ksmall\" id=\"ke-hyes\">Apply preset</span>"
+				"<span class=\"ksmall\" id=\"ke-hno\">Keep my keys</span>");
+			OnClick("ke-hyes", [this] {
+				Prompt("");
+				Change("WG.actions.ApplyPreset", {std::string("hotbuild")});
+			});
+			OnClick("ke-hno", [this] { Prompt(""); });
+		});
 		On("ke-search", "change", [this](const Rml::Dictionary& d) {
 			query = Rml::Get(d, "value", Rml::String());
 			Render();
