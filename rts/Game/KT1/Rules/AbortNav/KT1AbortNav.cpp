@@ -74,6 +74,7 @@ void AbortNav::Start() {
 		d.sideX = ud.xsize * SQUARE_SIZE;
 		d.sideZ = ud.zsize * SQUARE_SIZE;
 		if (const auto hover = DefParams::Num(ud, "supcom_hover_height"); hover.has_value()) d.hover = *hover;
+		else if (const auto load = DefParams::Num(ud, "supcom_air_load_height"); load.has_value()) d.hover = *load;   // a transport's hover height (03-090)
 		state.defs[ud.id] = d;
 	}
 }

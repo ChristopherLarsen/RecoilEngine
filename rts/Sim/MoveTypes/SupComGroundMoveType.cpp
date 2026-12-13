@@ -637,8 +637,10 @@ bool CSupComGroundMoveType::ExactGoalEnabled() { return ExactGoalOn(); }
 
 void CSupComGroundMoveType::ExactGoalRadius()
 {
-	if (ExactGoalOn() && extraRadius > 0.0f && FootprintFitsAt(goalPos))
+	if (ExactGoalOn() && extraRadius > 0.0f && FootprintFitsAt(goalPos)) {
 		extraRadius = 0.0f;
+		atGoal = (goalPos.SqDistance2D(owner->pos) < Square(goalRadius));   // the smaller stop radius decides arrival again (03-091)
+	}
 
 	// supcom_goal_radius: a plain move order (the command AI's default radius, one square or less) to ground the footprint fits
 	// on ends within this radius of the ordered point (no footprint widening); orders with a wider radius (build range, guard) keep theirs
