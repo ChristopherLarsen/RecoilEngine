@@ -2125,6 +2125,17 @@ public:
 	}
 };
 
+class ResetSpeedActionExecutor : public IUnsyncedActionExecutor {
+public:
+	// 01-068: the original's reset_game_speed (NumStar) puts the game back at normal speed
+	ResetSpeedActionExecutor() : IUnsyncedActionExecutor("ResetSpeed", "Set the simulation speed back to 1.0") {}
+
+	bool Execute(const UnsyncedAction& action) const final {
+		clientNet->Send(CBaseNetProtocol::Get().SendUserSpeed(gu->myPlayerNum, 1.0f));
+		return true;
+	}
+};
+
 class SetGamespeedActionExecutor : public IUnsyncedActionExecutor {
 public:
 	SetGamespeedActionExecutor() : IUnsyncedActionExecutor(
@@ -4230,6 +4241,7 @@ void UnsyncedGameCommands::AddDefaultActionExecutors()
 	AddActionExecutor(AllocActionExecutor<FeatureDrawDistActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<SpeedUpActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<SlowDownActionExecutor>());
+	AddActionExecutor(AllocActionExecutor<ResetSpeedActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<SetGamespeedActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<ControlUnitActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<ShowStandardActionExecutor>());

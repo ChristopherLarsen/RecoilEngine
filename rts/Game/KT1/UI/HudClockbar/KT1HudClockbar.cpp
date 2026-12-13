@@ -65,7 +65,7 @@ protected:
 			for (const auto& k: keyBindings.GetHotkeys(action)) out += (out.empty() ? "" : ", ") + k;
 			return out.empty() ? std::string("none") : out;
 		};
-		const std::string tip = "Slower: " + keys("slowdown") + ". Faster: " + keys("speedup") + ". Click the speed for normal. Single player only.";
+		const std::string tip = "Slower: " + keys("slowdown") + ". Faster: " + keys("speedup") + ". Normal: " + keys("resetspeed") + " or click the speed.";
 		for (const char* id: {"cb-slower", "cb-speed", "cb-faster"})
 			if (auto* e = HudKit::El(id)) e->SetAttribute("tipdesc", tip);
 		if (auto* bar = HudKit::El("clockbar")) bar->SetAttribute(OWNER, true);
