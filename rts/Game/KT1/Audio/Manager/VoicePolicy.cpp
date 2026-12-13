@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Christopher Larsen
 // SPDX-License-Identifier: GPL-2.0-or-later
+// KT1 engine-free
 #include "VoicePolicy.h"
 
 namespace KT1::Audio {
