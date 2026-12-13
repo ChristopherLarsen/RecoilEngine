@@ -240,7 +240,9 @@ bool EcoFrame::PlayerMessage(const std::string& msg, int player) {
 	if (id.empty() || id.size() > DIGITS || !std::all_of(id.begin(), id.end(), [](unsigned char c) { return std::isdigit(c) != 0; })) return false;
 	const int unit = std::atoi(id.c_str());
 	if (Doors::Unit(unit) == nullptr) return false;
-	CancelSite(unit, playerHandler.Player(player)->team);
+	const CPlayer* p = playerHandler.IsValidPlayer(player) ? playerHandler.Player(player) : nullptr;
+	if (p == nullptr || p->spectator) return true;   // 01-095: a spectator cancels nothing (SimCallbacks gate)
+	CancelSite(unit, p->team);
 	return true;
 }
 
