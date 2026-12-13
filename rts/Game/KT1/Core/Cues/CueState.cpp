@@ -13,7 +13,7 @@ namespace {
 constexpr int32_t NEVER = -1;            // DESIGN: no step yet
 
 template<typename F> void ForColumns(CueState& s, F f) {
-	f(s.mobile); f(s.fuelled); f(s.builder); f(s.moving); f(s.loopOn);
+	f(s.mobile); f(s.fuelled); f(s.builder); f(s.active); f(s.moving); f(s.loopOn); f(s.lane);
 	f(s.fuelSeen); f(s.fuelLow); f(s.fuelEmpty); f(s.refuel); f(s.repair); f(s.healthSeen);
 	f(s.fuelValue); f(s.healthValue); f(s.layer); f(s.shieldUp); f(s.shieldHitStep);
 	f(s.captor); f(s.captureProgress); f(s.captureGrew); f(s.captureState);
@@ -59,6 +59,7 @@ CueParams MakeParams(const CueConfig& c) {
 	p.movingSpeed = c.moving_speed_per_step;
 	p.moveCheckSteps = Rate::Every(c.move_check_s);
 	p.beamGapSteps = c.beam_gap_steps;
+	p.beamLoopStopSteps = std::max<int32_t>(1, c.beam_loop_stop_steps);   // DESIGN: a period is at least one step
 	p.captureStallSteps = std::max<int32_t>(1, c.capture_stall_steps);   // DESIGN: a period is at least one step
 	p.buildCheckSteps = std::max<int32_t>(1, c.build_check_steps);       // DESIGN: divided by
 	p.shieldHitGapSteps = Rate::Steps(c.shield_hit_gap_s);
@@ -78,6 +79,8 @@ void CueState::Init(int32_t maxUnits, int32_t weaponDefs, const CueConfig& confi
 	shieldHitStep.Init(units, NEVER);
 	captor.Init(units, NEVER);
 	beamStep.assign(static_cast<size_t>(std::max<int32_t>(0, weaponDefs)) + 1, NEVER);   // DESIGN: weapon def ids start at 0 or 1
+	beamOn.assign(beamStep.size(), 0);
+	beamUnit.assign(beamStep.size(), NEVER);
 	rowStep.assign(config.rows.size(), NEVER);
 	rowCount.assign(config.rows.size(), 0);
 	cueNames.clear();
@@ -95,12 +98,13 @@ void CueState::AddUnit(int32_t id, const CueUnitKind& kind) {
 	mobile[i] = kind.mobile ? 1 : 0;
 	fuelled[i] = kind.fuelled ? 1 : 0;
 	builder[i] = kind.builder ? 1 : 0;
+	active[i] = kind.active ? 1 : 0;
 }
 
 bool CueState::RemoveUnit(int32_t id) {
 	const DenseIndex::Slot i = units.SlotOf(id);
 	if (i == DenseIndex::NONE) return false;
-	const bool loop = loopOn[i] != 0;
+	const bool loop = loopOn[i] != 0 || lane[i] != 0;   // DESIGN (port 23-001): any lane on stops with the unit
 	const DenseIndex::Move move = units.Remove(id);
 	ForColumns(*this, [&move](auto& column) { column.Apply(move); });
 	return loop;
@@ -172,13 +176,59 @@ bool BeamAdmit(CueState& state, const CueParams& params, int32_t weaponDef) {
 	return true;
 }
 
+BeamCue BeamLaneStep(CueState& state, const CueParams& params, int32_t weaponDef) {
+	if (weaponDef < 0 || weaponDef >= static_cast<int32_t>(state.beamStep.size())) return BeamCue::None;
+	const int32_t last = state.beamStep[weaponDef];
+	uint8_t& on = state.beamOn[weaponDef];
+	if (on != 0) {
+		if (last < 0 || state.step - last < params.beamLoopStopSteps) return BeamCue::None;
+		on = 0;
+		state.beamStep[weaponDef] = NEVER;   // the next admitted hit starts anew
+		return BeamCue::Stop;
+	}
+	if (last < 0) return BeamCue::None;
+	if (state.step - last >= params.beamLoopStopSteps) {   // a stale impact nobody started a loop for
+		state.beamStep[weaponDef] = NEVER;
+		return BeamCue::None;
+	}
+	on = 1;
+	return BeamCue::Start;
+}
+
 bool MoveDue(const CueParams& params, int32_t id, int32_t step) {
 	return id % params.moveCheckSteps == step % params.moveCheckSteps;
 }
 
 bool MoveChanged(CueState& state, int32_t id, bool moving) { return Flip(state.moving, Slot(state, id), moving); }
 
-bool LoopChanged(CueState& state, int32_t id, bool on) { return Flip(state.loopOn, Slot(state, id), on); }
+bool LoopChanged(CueState& state, int32_t id, bool on) {
+	const DenseIndex::Slot i = Slot(state, id);
+	const bool changed = Flip(state.loopOn, i, on);
+	if (changed && i != DenseIndex::NONE) state.lane[i] = on ? (state.lane[i] | LANE_BUILD) : (state.lane[i] & ~LANE_BUILD);
+	return changed;
+}
+
+bool LaneStep(CueState& state, int32_t id, uint8_t lane, bool on) {
+	const DenseIndex::Slot i = Slot(state, id);
+	if (i == DenseIndex::NONE || lane == 0 || (lane & (lane - 1)) != 0 || (lane & ~LANE_ALL) != 0) return false;
+	const bool before = (state.lane[i] & lane) != 0;
+	if (before == on) return false;
+	state.lane[i] = on ? (state.lane[i] | lane) : (state.lane[i] & ~lane);
+	if (lane == LANE_BUILD) state.loopOn[i] = on ? 1 : 0;   // the build bit and the old build-loop flag are one
+	return true;
+}
+
+uint8_t TopLane(uint8_t bits) {
+	// DESIGN (port 23-001): a work lane over build over active; among the work lanes capture, reclaim, enhance,
+	// teleport (in that order); the beam bit (and any bit that is no lane) never suppresses
+	if (bits & LANE_CAPTURE) return static_cast<uint8_t>(Lane::Capture);
+	if (bits & LANE_RECLAIM) return static_cast<uint8_t>(Lane::Reclaim);
+	if (bits & LANE_ENHANCE) return static_cast<uint8_t>(Lane::Enhance);
+	if (bits & LANE_TELEPORT) return static_cast<uint8_t>(Lane::Teleport);
+	if (bits & LANE_BUILD) return static_cast<uint8_t>(Lane::Build);
+	if (bits & LANE_ACTIVE) return static_cast<uint8_t>(Lane::Active);
+	return static_cast<uint8_t>(Lane::None);
+}
 
 uint8_t FuelStep(CueState& state, const CueParams& params, int32_t id, const FuelFacts& facts) {
 	const DenseIndex::Slot i = Slot(state, id);

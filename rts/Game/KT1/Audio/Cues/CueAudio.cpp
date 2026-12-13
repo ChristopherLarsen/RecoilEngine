@@ -58,9 +58,13 @@ void Deliver(const Cue::CueEvent& e) {
 void Deliver(const Cue::CueLoopEvent& e) {
 	if (native != nullptr) return native->Loop(e);
 	if (luaUI == nullptr) return;
-	luaUI->KT1CallGlobal("SoundBuildLoop", [&e](lua_State* L) {
+	// DESIGN (port 23-001): the Lua fallback knows only the build loop, so a lane event says whether the build lane
+	// is the one sounding; the beam's own lane never touches it
+	if (e.kind == static_cast<uint8_t>(Cue::Lane::Beam)) return;
+	const bool build = e.on != 0 && e.kind == static_cast<uint8_t>(Cue::Lane::Build);
+	luaUI->KT1CallGlobal("SoundBuildLoop", [&build, &e](lua_State* L) {
 		lua_pushinteger(L, e.unit);
-		lua_pushboolean(L, e.on != 0);
+		lua_pushboolean(L, build);
 		return 2;   // DESIGN: SoundBuildLoop's arguments
 	});
 }

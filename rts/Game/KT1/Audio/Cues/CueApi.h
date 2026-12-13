@@ -12,6 +12,8 @@
 
 #include <string_view>
 
+#include "Game/KT1/Core/Cues/CueState.h"   // KT1 lint: allow sim-draw-include cue API (the LANE_ bits UnitLoop takes)
+
 class float3;
 
 namespace KT1::Cues {
@@ -29,6 +31,9 @@ void ShieldHit(int unitId, const float3& pos);
 void ShieldState(int unitId, int up, std::string_view reason, float height);   // up: 1 up, 0 down, -1 gone
 void CaptureProgress(int targetId, int captorId, float progress);
 void CaptureDone(int oldUnitId, int newUnitId);                                // plays capture_complete at the new unit
+// one lane bit of a unit on or off (a LANE_ bit; the beam's is CueSim's own): the loop event goes out on a change
+// of the lane that sounds, outside the cue limit
+void UnitLoop(int unitId, uint8_t lane, bool on);
 
 } // namespace KT1::Cues
 

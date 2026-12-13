@@ -16,7 +16,7 @@ using Registry::Writer;
 constexpr size_t MOST = 1u << 22;     // DESIGN: far above any list Cues keeps (units, weapon defs, rows, names, log)
 constexpr size_t STEP_BYTES = 4;      // DESIGN: an I32
 constexpr size_t NAME_BYTES = 4;      // DESIGN: an empty Str
-constexpr size_t UNIT_BYTES = 42;     // DESIGN: a unit slot as written below
+constexpr size_t UNIT_BYTES = 44;     // DESIGN: a unit slot as written below (id, flags incl. active, lane, floats and steps)
 constexpr size_t LOG_BYTES = 24;      // DESIGN: CueLogEntry as written below
 constexpr size_t MOVE_BYTES = 29;     // DESIGN: MoveSave as written below
 constexpr int AXES = 3;               // DESIGN: x, y, z
@@ -54,7 +54,7 @@ void GetPos(Reader& r, float (&p)[3]) { for (int i = 0; i < AXES; ++i) p[i] = r.
 
 void PutSlot(Writer& w, const CueState& s, DenseIndex::Slot i) {
 	for (const Column<uint8_t>* c : {&s.mobile, &s.fuelled, &s.builder, &s.moving, &s.loopOn, &s.fuelSeen, &s.fuelLow,
-	                                 &s.fuelEmpty, &s.refuel, &s.repair, &s.healthSeen})
+	                                 &s.fuelEmpty, &s.refuel, &s.repair, &s.healthSeen, &s.active})
 		w.U8((*c)[i]);
 	w.F32(s.fuelValue[i]);
 	w.F32(s.healthValue[i]);
@@ -65,11 +65,12 @@ void PutSlot(Writer& w, const CueState& s, DenseIndex::Slot i) {
 	w.F32(s.captureProgress[i]);
 	w.I32(s.captureGrew[i]);
 	w.U8(s.captureState[i]);
+	w.U8(s.lane[i]);
 }
 
 bool GetSlot(Reader& r, CueState& s, DenseIndex::Slot i) {
 	for (Column<uint8_t>* c : {&s.mobile, &s.fuelled, &s.builder, &s.moving, &s.loopOn, &s.fuelSeen, &s.fuelLow,
-	                           &s.fuelEmpty, &s.refuel, &s.repair, &s.healthSeen})
+	                           &s.fuelEmpty, &s.refuel, &s.repair, &s.healthSeen, &s.active})
 		if (!GetFlag(r, (*c)[i])) return false;
 	s.fuelValue[i] = r.F32();
 	s.healthValue[i] = r.F32();
@@ -80,8 +81,11 @@ bool GetSlot(Reader& r, CueState& s, DenseIndex::Slot i) {
 	s.captureProgress[i] = r.F32();
 	s.captureGrew[i] = r.I32();
 	s.captureState[i] = r.U8();
+	s.lane[i] = r.U8();
+	// loopOn and the lane's build bit are one flag kept in sync (CueState.cpp): a chunk that split them loads wedged
 	return r.Ok() && s.layer[i] >= LAYER_LOW && s.layer[i] <= LAYER_HIGH && StepOk(s.shieldHitStep[i], s.step) &&
-		StepOk(s.captureGrew[i], s.step) && s.captureState[i] <= CAPTURE_PHASES;
+		StepOk(s.captureGrew[i], s.step) && s.captureState[i] <= CAPTURE_PHASES && (s.lane[i] & ~LANE_ALL) == 0 &&
+		((s.loopOn[i] != 0) == ((s.lane[i] & LANE_BUILD) != 0));
 }
 
 // a list of steps whose length Init set from the config: the same length, every step in range
@@ -114,6 +118,10 @@ void SaveState(const CueState& s, Writer& w) {
 		PutSlot(w, s, static_cast<DenseIndex::Slot>(i));
 	}
 	PutSteps(w, s.beamStep);
+	PutCount(w, s.beamOn.size());
+	for (const uint8_t on : s.beamOn) w.U8(on);
+	PutCount(w, s.beamUnit.size());
+	for (const int32_t unit : s.beamUnit) w.I32(unit);
 	PutSteps(w, s.rowStep);
 	PutCount(w, s.rowCount.size());
 	for (const int32_t n : s.rowCount) w.I32(n);
@@ -140,7 +148,19 @@ bool LoadState(CueState& s, Reader& r, const SaveLimits& l) {
 		const DenseIndex::Slot slot = s.units.Add(id);
 		if (slot != static_cast<DenseIndex::Slot>(i) || !GetSlot(r, s, slot)) return false;
 	}
-	if (!GetSteps(r, s.beamStep, s.step) || !GetSteps(r, s.rowStep, s.step)) return false;
+	if (!GetSteps(r, s.beamStep, s.step)) return false;
+	if (!GetCount(r, n, 1) || n != s.beamOn.size()) return false;
+	for (uint8_t& on : s.beamOn)
+		if (!GetFlag(r, on)) return false;
+	// DESIGN (review 23-001): a beam loop on with no admitted impact step wedges BeamLaneStep (it can never stop)
+	for (size_t i = 0; i < s.beamOn.size(); ++i)
+		if (s.beamOn[i] != 0 && s.beamStep[i] < 0) return false;
+	if (!GetCount(r, n, STEP_BYTES) || n != s.beamUnit.size()) return false;
+	for (int32_t& unit : s.beamUnit) {
+		unit = r.I32();
+		if (!r.Ok() || unit < NEVER || unit >= l.maxUnits) return false;
+	}
+	if (!GetSteps(r, s.rowStep, s.step)) return false;
 	if (!GetCount(r, n, STEP_BYTES) || n != s.rowCount.size()) return false;
 	for (int32_t& c : s.rowCount) {
 		c = r.I32();

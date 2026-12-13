@@ -15,6 +15,7 @@
 #include "Game/GameSetup.h"
 #include "Game/KT1/Audio/Cues/CueAudio.h"   // KT1 lint: allow sim-draw-include cue delivery
 #include "Game/KT1/Core/Cues/CueEvents.h"
+#include "Game/KT1/KT1UnitData.h"
 #include "Game/KT1/Core/Cues/CueSave.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -124,25 +125,33 @@ const CCommandQueue* CurrentQueue(const CUnit* u) {
 	return factory == nullptr ? &u->commandAI->commandQue : &factory->newUnitCommands;
 }
 
-bool BeamOn(const CUnit* u) {
+// the work lane a builder is on (port 23-001): build or repair is the build lane, reclaim and capture their own;
+// a target out of reach is no work, as the build loop always asked
+uint8_t BeamOn(const CUnit* u) {
 	const CBuilder* builder = dynamic_cast<const CBuilder*>(u);
-	if (builder != nullptr && builder->curBuild != nullptr) return true;
+	if (builder != nullptr && builder->curBuild != nullptr) return Cue::LANE_BUILD;
 	const CFactory* factory = dynamic_cast<const CFactory*>(u);
-	if (factory != nullptr && factory->curBuild != nullptr) return true;
+	if (factory != nullptr && factory->curBuild != nullptr) return Cue::LANE_BUILD;
 	const CCommandQueue* queue = CurrentQueue(u);
-	if (queue == nullptr || queue->empty()) return false;
+	if (queue == nullptr || queue->empty()) return 0;
 	const CSolidObject* target = OrderTarget(queue->front());
-	if (target == nullptr) return false;
+	if (target == nullptr) return 0;
 	const float dx = target->pos.x - u->pos.x, dz = target->pos.z - u->pos.z;
-	return std::sqrt(dx * dx + dz * dz) <= u->unitDef->buildDistance + target->radius + RANGE_SLACK;
+	if (std::sqrt(dx * dx + dz * dz) > u->unitDef->buildDistance + target->radius + RANGE_SLACK) return 0;
+	const int cmd = queue->front().GetID();
+	if (cmd == CMD_RECLAIM) return Cue::LANE_RECLAIM;
+	if (cmd == CMD_CAPTURE) return Cue::LANE_CAPTURE;
+	return Cue::LANE_BUILD;   // a repair, like a construction
 }
 
-// port 23-001: a builder on a capture order reports the target's progress for the start and stall sounds
-void Capturing(const CUnit* u) {
+// port 23-001: a builder on a capture order reports the target's progress for the start and stall sounds; its kind
+uint8_t Capturing(const CUnit* u) {
 	const CCommandQueue* queue = CurrentQueue(u);
-	if (queue == nullptr || queue->empty() || queue->front().GetID() != CMD_CAPTURE) return;
+	if (queue == nullptr || queue->empty() || queue->front().GetID() != CMD_CAPTURE) return 0;
 	const CSolidObject* target = OrderTarget(queue->front());
-	if (target != nullptr) CaptureProgress(target->id, u->id, static_cast<const CUnit*>(target)->captureProgress);
+	if (target == nullptr) return 0;
+	CaptureProgress(target->id, u->id, static_cast<const CUnit*>(target)->captureProgress);
+	return Cue::LANE_CAPTURE;
 }
 
 constexpr float WATER_SPLASH = 8.0f;   // DESIGN: an impact this close above the sea sounds as a splash
@@ -244,11 +253,18 @@ void CueSim::EndStep() {
 // a unit as the gadget's UnitCreated sorted it, from the call-in, so one made mid-step counts from then on
 void CueSim::Created(const CUnit* u) {
 	const UnitDef* d = u->unitDef;
-	state.AddUnit(u->id, {d->speed > 0.0f && !d->IsBuildingUnit(), false, d->builder && d->buildSpeed > 0.0f});
+	state.AddUnit(u->id, {d->speed > 0.0f && !d->IsBuildingUnit(), false, d->builder && d->buildSpeed > 0.0f,
+	                    DefBool(d, "cues", "entity_loop", true)});   // DESIGN (port 23-001): the def's entity-loop flag
 }
 
 // a unit that left: its loop stops in the step it died, as in the gadget's UnitDestroyed
 void CueSim::Forget(int unit) {
+	// DESIGN (review 23-001): a captured unit is destroyed before CaptureDone runs and its slot (with its captor)
+	// is gone by then, so the captor's capture lane ends here, while the slot is still readable — before the
+	// capture_complete cue, not a Loops() pass after it
+	const auto slot = state.units.SlotOf(unit);
+	if (slot != Core::DenseIndex::NONE && state.captor[slot] >= 0 && state.captor[slot] != unit)
+		Lane(state.captor[slot], Cue::LANE_CAPTURE, false);
 	if (state.RemoveUnit(unit)) Loop(unit, false);
 }
 
@@ -297,12 +313,35 @@ void CueSim::Loops() {   // KT1 hot
 	const auto live = state.units.AscendingIds();
 	ids.assign(live.begin(), live.end());
 	for (const int id : ids) {
-		if (state.builder[state.units.SlotOf(id)] == 0) continue;
+		const auto slot = state.units.SlotOf(id);
+		if (slot == Core::DenseIndex::NONE) continue;
 		const CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr || u->isDead) continue;   // killed by an earlier GameFrame handler: Forget stops its loop
-		const bool on = BeamOn(u);
-		if (on) Capturing(u);
-		if (Cue::LoopChanged(state, id, on)) Loop(id, on);
+		const uint8_t before = Cue::TopLane(state.lane[slot]);
+		// port 23-001: every live unit has its active lane (finished, and the def gives it one) under its work lane
+		ApplyLane(u, Cue::LANE_ACTIVE, state.active[slot] != 0 && u->buildProgress >= 1.0f);
+		const uint8_t work = state.builder[slot] != 0 ? BeamOn(u) : 0;
+		if (work == Cue::LANE_CAPTURE) Capturing(u);
+		ApplyLane(u, Cue::LANE_RECLAIM, work == Cue::LANE_RECLAIM);
+		ApplyLane(u, Cue::LANE_CAPTURE, work == Cue::LANE_CAPTURE);
+		ApplyLane(u, Cue::LANE_BUILD, work == Cue::LANE_BUILD);
+		const uint8_t now = Cue::TopLane(state.lane[slot]);
+		if (now != before) LoopKind(id, now, now != 0);
+	}
+	// DESIGN (port 23-001): a beam whose last admitted impact is older than the stop delay loses its loop here
+	for (int32_t wd = 0; wd < static_cast<int32_t>(state.beamOn.size()); ++wd) {
+		if (state.beamOn[wd] == 0) continue;
+		if (Cue::BeamLaneStep(state, params, wd) != Cue::BeamCue::Stop) continue;
+		const int beamUnit = wd < static_cast<int32_t>(state.beamUnit.size()) ? state.beamUnit[wd] : -1;
+		state.beamUnit[wd] = -1;
+		if (beamUnit < 0) continue;
+		if (const CUnit* u = unitHandler.GetUnit(beamUnit)) {
+			ApplyLane(u, Cue::LANE_BEAM, false);
+			Subject s = Of(u);
+			s.weapon = wd;
+			Send("beam_stop", s);
+		}
+		LoopKind(beamUnit, static_cast<uint8_t>(Cue::Lane::Beam), false);
 	}
 }
 
@@ -321,13 +360,46 @@ void CueSim::Shot(int weaponDef, int ownerId, const float3& pos) {   // KT1 hot
 	Subject s = Of(owner);
 	s.weapon = weaponDef;
 	s.pos = pos;
-	Trigger("ProjectileCreated", s, ClassOf(owner->unitDef), wd->name);
+	// port 23-001: a shot fired from the water sounds underwater, as the original chose FireUnderWater over Fire
+	if (CGround::GetHeightReal(owner->pos.x, owner->pos.z) < 0.0f) Send("fire_underwater", s);
+	else Trigger("ProjectileCreated", s, ClassOf(owner->unitDef), wd->name);
 }
 
 void CueSim::Impact(int weaponDef, const CUnit* owner, const float3& pos, bool hitUnit) {   // KT1 hot
 	const WeaponDef* wd = weaponDef < 0 ? nullptr : weaponDefHandler->GetWeaponDefByID(weaponDef);
 	if (wd == nullptr) return;
-	if (config.beam_weapon_type == wd->type.c_str() && !Cue::BeamAdmit(state, params, weaponDef)) return;
+	const bool beam = config.beam_weapon_type == wd->type.c_str();
+	if (beam && !Cue::BeamAdmit(state, params, weaponDef)) return;
+	if (beam && owner != nullptr) {
+		const Cue::BeamCue bc = Cue::BeamLaneStep(state, params, weaponDef);
+		if (bc == Cue::BeamCue::Start) {
+			// port 23-001: the beam's loop starts on its first admitted impact (its stop is Loops')
+			state.beamUnit[weaponDef] = owner->id;
+			ApplyLane(owner, Cue::LANE_BEAM, true);
+			LoopKind(owner->id, static_cast<uint8_t>(Cue::Lane::Beam), true);
+			Subject bs = Of(owner);
+			bs.weapon = weaponDef;
+			Send("beam_start", bs);
+		} else if (bc == Cue::BeamCue::None && state.beamOn[weaponDef] != 0 && state.beamUnit[weaponDef] >= 0 &&
+		           state.beamUnit[weaponDef] != owner->id) {
+			// DESIGN (review 23-001): the beam state is per weapon def, so when another unit's admitted hit is the
+			// one keeping that def firing, its loop hands over to that unit (the old owner's stops)
+			const int prev = state.beamUnit[weaponDef];
+			state.beamUnit[weaponDef] = owner->id;
+			if (const CUnit* before = unitHandler.GetUnit(prev)) {
+				ApplyLane(before, Cue::LANE_BEAM, false);
+				Subject ps = Of(before);
+				ps.weapon = weaponDef;
+				Send("beam_stop", ps);
+			}
+			LoopKind(prev, static_cast<uint8_t>(Cue::Lane::Beam), false);
+			ApplyLane(owner, Cue::LANE_BEAM, true);
+			LoopKind(owner->id, static_cast<uint8_t>(Cue::Lane::Beam), true);
+			Subject bs = Of(owner);
+			bs.weapon = weaponDef;
+			Send("beam_start", bs);
+		}
+	}
 	Subject s;                          // an impact is at a point: no unit, no def
 	s.team = owner == nullptr ? 0 : owner->team;
 	s.weapon = weaponDef;
@@ -390,15 +462,40 @@ void CueSim::Emit(std::string_view cue, const Subject& s) {
 	CueAudio::Deliver(e);   // at once, as the gadget's SendToUnsynced did
 }
 
-void CueSim::Loop(int unit, bool on) {
+void CueSim::Loop(int unit, bool on) { LoopKind(unit, on ? static_cast<uint8_t>(Cue::Lane::Build) : 0, on); }
+
+void CueSim::LoopKind(int unit, uint8_t kind, bool on) {
 	if (check) {
-		Check::Native(NAME, "loop", unit, 0, 0, on ? 1.0f : 0.0f);
+		// the build lane keeps the gadget's 1/0 answer; another lane reports its kind, an off 0
+		const float value = !on ? 0.0f : kind == static_cast<uint8_t>(Cue::Lane::Build) ? 1.0f : static_cast<float>(kind);
+		Check::Native(NAME, "loop", unit, 0, 0, value);
 		return;
 	}
 	Cue::CueLoopEvent e;
 	e.unit = unit;
 	e.on = on ? 1 : 0;
+	e.kind = on ? kind : static_cast<uint8_t>(Cue::Lane::None);
+	if (!on && kind == static_cast<uint8_t>(Cue::Lane::Beam)) e.kind = kind;   // a beam stop is its own lane's off
 	CueAudio::Deliver(e);
+}
+
+bool CueSim::ApplyLane(const CUnit* unit, uint8_t laneBit, bool on) {
+	if (unit == nullptr || !Cue::LaneStep(state, unit->id, laneBit, on)) return false;
+	// DESIGN (port 23-001): the gain and loss one-shots of the work lanes, at the bit's own change
+	if (laneBit == Cue::LANE_RECLAIM) Send(on ? "reclaim_start" : "reclaim_stop", Of(unit));
+	else if (laneBit == Cue::LANE_CAPTURE && !on) Send("capture_stop", Of(unit));
+	return true;
+}
+
+void CueSim::Lane(int unit, uint8_t laneBit, bool on) {
+	const auto slot = state.units.SlotOf(unit);
+	if (slot == Core::DenseIndex::NONE) return;
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr) return;
+	const uint8_t before = Cue::TopLane(state.lane[slot]);
+	if (!ApplyLane(u, laneBit, on)) return;
+	const uint8_t now = Cue::TopLane(state.lane[slot]);
+	if (now != before) LoopKind(unit, now, now != 0);
 }
 
 } // namespace KT1::Cues

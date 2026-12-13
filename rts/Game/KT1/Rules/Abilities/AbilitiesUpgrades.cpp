@@ -7,6 +7,7 @@
 #include <set>
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Abilities/RegenField.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
@@ -272,6 +273,14 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		Note("teleport_start", {me, u->pos.x, u->pos.z, t.x, t.z, t.time});
 	}
 	s.task = t;
+	// port 23-001: the task's start one-shot and lane (an install or removal is an enhancement)
+	if (kind == AB::Task::Teleport) {
+		Cues::Raise("teleport_start", id);
+		Cues::UnitLoop(id, Core::Cues::LANE_TELEPORT, true);
+	} else {
+		Cues::Raise("enhance_start", id);
+		Cues::UnitLoop(id, Core::Cues::LANE_ENHANCE, true);
+	}
 	LOG("[M1J] {\"tag\":\"task_start\",\"unit\":%d,\"frame\":%d,\"kind\":\"%s\",\"name\":\"%s\"}", id, f, KINDS[t.kind], Of(state, t));
 }
 
@@ -280,6 +289,14 @@ void Abilities::Cancel(int32_t f, int32_t id, Upgraded& s) {   // no refund (CMD
 	LOG("[M1J] {\"tag\":\"task_cancelled\",\"unit\":%d,\"frame\":%d,\"kind\":\"%s\",\"name\":\"%s\",\"progress\":%.6f,\"spent_mass\":%.3f,\"spent_energy\":%.3f,\"why\":\"order replaced\"}",
 		id, f, KINDS[t.kind], Of(state, t), t.progress, t.spentM, t.spentE);
 	s.task.reset();
+	// port 23-001: a cancelled task fails its one-shot and loses its lane
+	if (static_cast<AB::Task>(t.kind) == AB::Task::Teleport) {
+		Cues::Raise("teleport_fail", id);
+		Cues::UnitLoop(id, Core::Cues::LANE_TELEPORT, false);
+	} else {
+		Cues::Raise("enhance_fail", id);
+		Cues::UnitLoop(id, Core::Cues::LANE_ENHANCE, false);
+	}
 	if (CUnit* u = Doors::Unit(id)) Doors::Param(*u, "cmd_upgrading", 0, Doors::INLOS);
 	if (static_cast<AB::Task>(t.kind) == AB::Task::Teleport) Note("teleport_cancel", {static_cast<float>(id)});
 }
@@ -336,6 +353,14 @@ void Abilities::Complete(int32_t id, Upgraded& s) {
 	CUnit* u = Doors::Unit(id);
 	if (u == nullptr) return;
 	Doors::Order(*u, CMD_REMOVE, {static_cast<float>(t.tag)});
+	// port 23-001: the task's end one-shot and lane off (a teleport's after Teleport() has placed the unit)
+	if (static_cast<AB::Task>(t.kind) == AB::Task::Teleport) {
+		Cues::Raise("teleport_end", id);
+		Cues::UnitLoop(id, Core::Cues::LANE_TELEPORT, false);
+	} else {
+		Cues::Raise("enhance_end", id);
+		Cues::UnitLoop(id, Core::Cues::LANE_ENHANCE, false);
+	}
 	s.task.reset();
 	Doors::Param(*u, "cmd_upgrading", 0, Doors::INLOS);
 }
