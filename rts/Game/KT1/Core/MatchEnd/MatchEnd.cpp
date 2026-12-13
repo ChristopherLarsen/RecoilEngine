@@ -32,9 +32,13 @@ void Book::Reset() {
 
 void Book::Begin(const std::string& mode) {
 	s.mode = mode;
-	std::set<int32_t> sides;
-	for (const int32_t t : w.Teams()) { s.inPlay.insert(t); sides.insert(w.AllyTeam(t)); }
-	s.oneSide = sides.size() < 2;   // DESIGN: a match begun with one side: nobody to beat, no victory
+	const std::vector<int32_t> teams = w.Teams();
+	bool together = true;   // 15-006: split allyteams count as one side while all are allied both ways
+	for (size_t i = 0; i < teams.size(); ++i) {
+		s.inPlay.insert(teams[i]);
+		for (size_t j = i + 1; j < teams.size(); ++j) together = together && w.Allied(teams[i], teams[j]);
+	}
+	s.oneSide = together;   // DESIGN: a match begun with one side: nobody to beat, no victory
 }
 
 bool Book::Human(int32_t t) const {

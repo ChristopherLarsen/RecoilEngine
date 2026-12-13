@@ -64,13 +64,13 @@ bool FriendsClear(const TargetingContext& c, TargetingWorld& world, int32_t u, i
 	const float l2 = dx * dx + dz * dz;
 	if (l2 <= 0) return true;
 	const float pad = p.lineFriendPad;
-	const int32_t ally = world.AllyTeam(u);
+	const int32_t team = world.UnitTeam(u);
 	static thread_local std::vector<int32_t> near;   // reused: no allocation per call (KT1 hot)
 	near.clear();
 	world.UnitsInRectangle(std::min(a[0], b[0]) - pad, std::min(a[2], b[2]) - pad, std::max(a[0], b[0]) + pad,
 		std::max(a[2], b[2]) + pad, near);
 	for (const int32_t o : near) {
-		if (o == u || o == t || world.AllyTeam(o) != ally) continue;
+		if (o == u || o == t || !world.Allied(team, world.UnitTeam(o))) continue;   // 15-006: allied allyteams are friends
 		const int32_t od = world.UnitDef(o);
 		if (od >= 0 && static_cast<size_t>(od) < c.defs.units.size() && c.defs.units[od].air) continue;
 		float q[3];

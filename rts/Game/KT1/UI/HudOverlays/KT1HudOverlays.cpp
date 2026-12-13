@@ -158,7 +158,7 @@ private:
 		for (const auto& army: M::Armies()) {
 			const auto part = [&](int i) { return (static_cast<float>(army.rgb[i]) + 0.5f) / FULL; };   // DESIGN: half a step
 			saved.try_emplace(army.team, Rgb{part(0), part(1), part(2)});   // DESIGN: red, green, blue
-			const std::string role = army.team == M::MyTeam() ? "self" : army.allyTeam == M::MyAllyTeam() ? "ally" : "enemy";
+			const std::string role = army.team == M::MyTeam() ? "self" : M::Allied(M::MyTeam(), army.team) ? "ally" : "enemy";   // 15-006
 			const Rgb c = Chosen(role, roles[role]);
 			Call("Spring.SetTeamColor", {static_cast<float>(army.team), c[0], c[1], c[2]});   // DESIGN: red, green, blue
 		}
@@ -267,7 +267,7 @@ private:
 		if (M::Spectating()) { upgrading.clear(); }
 		constexpr float HALF = 40.0f, FROM = 52.0f, TO = 58.0f, TEXT = 11.0f;   // DESIGN (2026-12-11): interface pixels over the unit
 		for (const auto& army: M::Armies()) {
-			if (army.gaia || army.team == M::MyTeam() || army.allyTeam != M::MyAllyTeam()) continue;
+			if (army.gaia || army.team == M::MyTeam() || !M::Allied(M::MyTeam(), army.team)) continue;   // 15-006
 			for (const int u: U::OfTeam(army.team)) {
 				const auto* d = U::Find(U::Seen(u).def);
 				if (d == nullptr || !d->CommandUnit()) continue;
