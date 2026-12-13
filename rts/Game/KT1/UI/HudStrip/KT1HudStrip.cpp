@@ -104,7 +104,7 @@ protected:
 	}
 
 private:
-	struct Tile { std::vector<int> units; int def = 0; bool split = false, busy = false; };   // 17-090: split: an engineer kind told apart by idle or busy
+	struct Tile { std::vector<int> units; int def = 0; bool split = false, busy = false, low = false; };   // 17-226: low: air units low on fuel, their own tile   // 17-090: split: an engineer kind told apart by idle or busy
 	bool all = false;                     // UI-T9: every kind shown, not the first TILES
 
 	static std::vector<int> Selection() {
@@ -119,10 +119,10 @@ private:
 			for (const int u: units) out += std::to_string(u) + ",";
 			return out;
 		}
-		std::set<std::pair<int, bool>> kinds;
-		for (const int u: units) if (const int def = U::Seen(u).def) kinds.emplace(def, Split(u) && Busy(u));
+		std::set<std::pair<int, int>> kinds;
+		for (const int u: units) if (const int def = U::Seen(u).def) kinds.emplace(def, Sub(u));
 		out = "g:";
-		for (const auto& [def, busy]: kinds) out += std::to_string(def) + (busy ? "b," : ",");
+		for (const auto& [def, sub]: kinds) out += std::to_string(def) + ":" + std::to_string(sub) + ",";
 		return out;
 	}
 	// port 17-090: option idlebusysplit: engineers (builders that move, not factories) are grouped by idle or busy
@@ -132,6 +132,15 @@ private:
 		return d != nullptr && d->builder && d->canMove && !d->factory;
 	}
 	bool Busy(int unit) const { return !U::Orders(L, unit, 1).empty(); }
+	// 17-226 (UI-271): a unit with a fuel tank below its low fraction
+	bool Low(int unit) const {
+		constexpr float LOW = 0.19f;         // DESIGN (2026-11-10): the measured low-fuel fraction, as the unit bar uses
+		const auto* d = U::Of(L, unit);
+		if (d == nullptr) return false;
+		const float tank = d->Number("spc_fuel_capacity").value_or(0.0f);
+		return tank > 0.0f && std::clamp(U::Rule(unit, "spc_fuel").value_or(tank) / tank, 0.0f, 1.0f) < d->Number("spc_fuel_low_fraction").value_or(LOW);
+	}
+	int Sub(int unit) const { return Low(unit) ? 2 : Split(unit) && Busy(unit) ? 1 : 0; }   // a kind's tile: 0 idle or plain, 1 busy, 2 low fuel
 	void Tiles(const std::vector<int>& units) {
 		grouped = static_cast<int>(units.size()) > TILES;
 		if (!grouped) {                 // one tile a unit: in selection order within each tech (17-189)
@@ -139,20 +148,20 @@ private:
 			std::stable_sort(tiles.begin(), tiles.end(), [](const Tile& a, const Tile& b) { return Tech(a.def) < Tech(b.def); });
 			return;
 		}
-		std::map<std::pair<int, bool>, size_t> place;
+		std::map<std::pair<int, int>, size_t> place;
 		for (const int u: units) {
 			const int def = U::Seen(u).def;
 			if (def == 0) continue;
-			const bool split = Split(u), busy = split && Busy(u);
-			const auto [at, fresh] = place.emplace(std::make_pair(def, busy), tiles.size());
-			if (fresh) tiles.push_back({{}, def, split, busy});
+			const int sub = Sub(u);
+			const auto [at, fresh] = place.emplace(std::make_pair(def, sub), tiles.size());
+			if (fresh) tiles.push_back({{}, def, sub != 2 && Split(u), sub == 1, sub == 2});
 			tiles[at->second].units.push_back(u);
 		}
 		std::sort(tiles.begin(), tiles.end(), [](const Tile& a, const Tile& b) {   // lowest tech first (17-189), then the most
 			const int ta = Tech(a.def), tb = Tech(b.def);
 			if (ta != tb) return ta < tb;
 			if (a.units.size() != b.units.size()) return a.units.size() > b.units.size();
-			return a.def != b.def ? a.def < b.def : a.busy < b.busy;
+			return a.def != b.def ? a.def < b.def : a.busy + 2 * a.low < b.busy + 2 * b.low;
 		});
 	}
 	static int Tech(int def) {
@@ -160,10 +169,10 @@ private:
 		return d == nullptr ? 5 : Core::HudBuild::TechRank(*d);
 	}
 	void Counts(const std::vector<int>& units) {     // deaths in a big group change counts, which are text
-		std::map<std::pair<int, bool>, std::vector<int>> of;
-		for (const int u: units) of[{U::Seen(u).def, Split(u) && Busy(u)}].push_back(u);
+		std::map<std::pair<int, int>, std::vector<int>> of;
+		for (const int u: units) of[{U::Seen(u).def, Sub(u)}].push_back(u);
 		for (size_t i = 0; i < tiles.size(); ++i) {
-			tiles[i].units = of[{tiles[i].def, tiles[i].busy}];
+			tiles[i].units = of[{tiles[i].def, tiles[i].low ? 2 : tiles[i].busy ? 1 : 0}];
 			if (i < Shown()) HudKit::Text(Id("ss-n", i), std::to_string(tiles[i].units.size()));
 		}
 	}
@@ -180,7 +189,8 @@ private:
 			const auto& t = tiles[i];
 			const auto* def = U::Find(t.def);
 			auto title = def == nullptr ? std::string() : Esc(def->title.empty() ? def->name : def->title);
-			if (t.split) title += t.busy ? " (busy)" : " (idle)";   // PLACEHOLDER wording
+			if (t.low) title += " (low fuel)";   // PLACEHOLDER wording
+			else if (t.split) title += t.busy ? " (busy)" : " (idle)";   // PLACEHOLDER wording
 			const int n = static_cast<int>(i) + 1;   // the count first: a zero-width float over the face
 			const auto count = grouped || t.units.size() > 1 ? Fmt("<span class=\"ss-n\" id=\"ss-n%d\">%d</span>", n, static_cast<int>(t.units.size())) : std::string();
 			rml += Fmt("<div class=\"ss-tile\" id=\"ss-t%d\" tip=\"%s\">", n, title.c_str()) + count + Face(t)
@@ -259,9 +269,12 @@ private:
 		HudKit::Text("ss-sum", Fmt("units<span>%d</span>types<span>%d</span>health<span>%d</span>", static_cast<int>(all.size()), static_cast<int>(kinds.size()),
 			Whole(whole.health)) + (whole.shieldMost > 0.0f ? Fmt("shield<span>%d</span>", Whole(whole.shield)) : std::string()));
 		Fills(whole, "ss-hp", "ss-shwrap", "ss-sh");
+		pulse = !pulse;
 		for (size_t i = 0; i < Shown(); ++i) {
 			Fills(Sum(tiles[i].units), Id("ss-hp", i), Id("ss-shw", i), Id("ss-sh", i));
-			HudKit::Text(Id("ss-b", i), Badge(tiles[i]));
+			const auto badge = Badge(tiles[i]);
+			HudKit::Text(Id("ss-b", i), badge);
+			HudKit::Class(Id("ss-b", i), "dim", badge == "low fuel" && pulse);   // 17-226: the low-fuel warning pulses, one beat a refresh
 		}
 	}
 	// UI-T9: a tile's badge: low fuel first, else idle (a mobile unit with nothing queued); empty when neither
@@ -293,7 +306,7 @@ private:
 	std::optional<std::string> key;
 	std::optional<bool> narrow;
 	float since = EVERY;
-	bool grouped = false, canSave = false;
+	bool grouped = false, canSave = false, pulse = false;
 };
 
 } // namespace
