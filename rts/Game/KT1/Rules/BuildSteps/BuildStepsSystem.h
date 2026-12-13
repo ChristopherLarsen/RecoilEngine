@@ -50,6 +50,7 @@ public:
 	void SetCapture(CB::UnitId unit, float progress) override;
 	void Destroy(CB::UnitId unit) override;
 	CB::UnitId Create(int32_t def, const CB::Place& place, int32_t facing, int32_t team) override;
+	bool MayCreate(int32_t def, int32_t team) override;
 	void DestroyFeature(int32_t feature) override;
 	void SetFeature(int32_t feature, CB::Amounts left, float progress, CB::Amounts maxima) override;
 	void Request(int32_t team, CB::Amounts amount, CB::UnitId unit, uint32_t tag) override;

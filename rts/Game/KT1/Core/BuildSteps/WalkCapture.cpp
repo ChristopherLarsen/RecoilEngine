@@ -64,7 +64,7 @@ bool Walk::NextCapture(int32_t now, World& world, Pending& out) {
 void Walk::CaptureDestroy(World& world, Pending& out) {
 	const UnitFacts u = world.Unit(waiting);
 	successor = NONE;
-	if (u.exists) {
+	if (u.exists && world.MayCreate(u.def, waitingTeam)) {   // 02-074: over the cap the target stays as it is
 		const Place place = world.Where(waiting);
 		oldHealth = u.health;
 		oldMaxHealth = u.maxHealth;

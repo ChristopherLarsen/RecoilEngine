@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
+#include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Factory.h"
 #include "SupComFactoryPad.h" // supcom
 #include "Game/KT1/Core/Builders/SubmergedBuild.h"
@@ -215,6 +216,10 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 	// or died right after completion and left some wreckage, but that is up
 	// to players to fix
 	if (SupComFactoryPad::Blocked(this, buildPos)) // supcom (stock test without customParams.supcom_pad_clear)
+		return;
+
+	// 02-074: the unit cap is asked again where the unit is made; over it the order waits and is retried
+	if (!KT1::UnitCapApi::AllowBuild(buildeeDef->id, team))
 		return;
 
 	UnitLoadParams buildeeParams = {buildeeDef, this, buildPos, ZeroVector, -1, team, buildFacing, true, false};
