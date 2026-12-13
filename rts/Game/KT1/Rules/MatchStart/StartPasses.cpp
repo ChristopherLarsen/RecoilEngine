@@ -288,6 +288,14 @@ bool MatchStartApi::Spawned(int32_t team, float& x, float& y, float& z) {
 	return true;
 }
 
+bool MatchStartApi::Protection(int32_t team, float& x, float& z, float& radius) {
+	const MatchStart* r = MatchStart::Find();
+	if (r == nullptr || r->state.protectSteps <= 0 || r->state.protectRadius <= 0) return false;
+	if (static_cast<float>(gs->GetLuaSimFrame()) >= r->state.protectSteps) return false;
+	radius = r->state.protectRadius;
+	return r->ProtectCentre(team, x, z);
+}
+
 bool MatchStartApi::Revealed() {
 	const MatchStart* r = MatchStart::Find();
 	return r != nullptr && r->state.revealed;

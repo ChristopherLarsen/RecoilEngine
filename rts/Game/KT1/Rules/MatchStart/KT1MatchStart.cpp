@@ -111,19 +111,26 @@ int32_t MatchStart::Prebuilt(int32_t team, const std::vector<int32_t>& defs) {
 	return made;
 }
 
+bool MatchStart::ProtectCentre(int32_t team, float& x, float& z) const {
+	const auto it = state.positions.find(team);
+	if (it == state.positions.end()) return false;
+	const auto point = state.pointOf.find(team);   // PARITY:15-060 the map's offset for the army's start point moves the centre
+	const size_t k = point != state.pointOf.end() && point->second > 0 ? static_cast<size_t>(point->second - 1) : protectOffsets.size();
+	x = it->second.x + (k < protectOffsets.size() ? protectOffsets[k].x : 0);
+	z = it->second.z + (k < protectOffsets.size() ? protectOffsets[k].z : 0);
+	return true;
+}
+
 bool MatchStart::Allow(int32_t team, int32_t cmd, const std::vector<float>& params) const {
 	if (state.protectSteps <= 0 || static_cast<float>(gs->GetLuaSimFrame()) >= state.protectSteps) return true;
 	// orders that would take a unit out: moving, fighting, patrolling, attacking and building
 	if (cmd >= 0 && cmd != CMD_MOVE && cmd != CMD_FIGHT && cmd != CMD_PATROL && cmd != CMD_ATTACK) return true;
 	const CUnit* target = (cmd == CMD_ATTACK && params.size() == 1) ? Doors::Unit(static_cast<int32_t>(params[0])) : nullptr;
 	if (target == nullptr && params.size() < POINT) return true;
-	const auto it = state.positions.find(team);
-	if (it == state.positions.end()) return true;
+	float cx = 0, cz = 0;
+	if (!ProtectCentre(team, cx, cz)) return true;
 	const float x = (target != nullptr) ? target->pos.x : params[0], z = (target != nullptr) ? target->pos.z : params[2];   // DESIGN: x, y, z
-	const auto point = state.pointOf.find(team);   // PARITY:15-060 the map's offset for the army's start point moves the centre
-	const size_t k = point != state.pointOf.end() && point->second > 0 ? static_cast<size_t>(point->second - 1) : protectOffsets.size();
-	const float ox = k < protectOffsets.size() ? protectOffsets[k].x : 0, oz = k < protectOffsets.size() ? protectOffsets[k].z : 0;
-	const float dx = x - (it->second.x + ox), dz = z - (it->second.z + oz);
+	const float dx = x - cx, dz = z - cz;
 	return math::sqrt(dx * dx + dz * dz) <= state.protectRadius;
 }
 
