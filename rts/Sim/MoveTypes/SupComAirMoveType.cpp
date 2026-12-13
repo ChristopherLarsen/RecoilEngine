@@ -220,7 +220,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	targetChaser = (ud->category & CCategoryHandler::Instance()->GetCategory("TARGETCHASER")) != 0;
 
 	// per second -> per frame
-	speedResponse = std::max(0.0f, CustomParam(ud, "supcom_air_speed_response", 0.0f)) / GAME_SPEED;
+	speedResponse = std::max(0.0f, CustomParam(ud, "supcom_air_speed_response", 3.0f)) / GAME_SPEED;   // PLACEHOLDER default: 0 never lifts the speed off rest (recheck 03-027)
 	riseRate = RiseRate(CustomParam(ud, "supcom_air_rise_90", 1.0f));
 	climbRate = std::max(0.0f, CustomParam(ud, "supcom_air_climb_rate", 0.0f)) / GAME_SPEED;
 	fallGravity = std::max(0.0f, CustomParam(ud, "supcom_air_fall_gravity", 0.0f)) / (GAME_SPEED * GAME_SPEED);
