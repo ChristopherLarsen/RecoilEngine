@@ -153,8 +153,9 @@ public:
 			const UnitDef* ud = unitDefHandler->GetUnitDefByID(d);
 			if (ud == nullptr || !ud->canmove || ud->canfly) continue;
 			// DESIGN: ships and submarines never pass (no passing lane on water); a pair needs the same move class
-			if (ud->moveDef != nullptr && ud->moveDef->speedModClass == MoveDef::Ship) continue;
-			mclass[d] = (ud->moveDef != nullptr) ? 1 + static_cast<int>(ud->moveDef->speedModClass) : 0;
+			const MoveDef* md = (ud->pathType != -1U) ? moveDefHandler.GetMoveDefByPathType(ud->pathType) : nullptr;
+			if (md != nullptr && md->speedModClass == MoveDef::Ship) continue;
+			mclass[d] = (md != nullptr) ? 1 + static_cast<int>(md->speedModClass) : 0;
 			ground[d] = 1;
 			mass[d] = ud->mass;
 			size[d] = OwnPassApi::SizeOf(*ud);
