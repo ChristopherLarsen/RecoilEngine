@@ -714,6 +714,12 @@ UnitDef::UnitDef(const LuaTable& udTable, const std::string& unitName, int id)
 		// custom parameters table
 		paramsTable.GetMap(customParams);
 
+		// 06-076: fire from a transport (PARITY: faf-re unit blueprint flag, per carried unit)
+		{
+			const auto it = customParams.find("fire_from_transport");
+			kt1FireFromTransport = (it != customParams.end() && it->second != "0" && !it->second.empty());
+		}
+
 		// raised platforms (03-056): customParams.supcom_raised_platforms, comma floats (elmos),
 		// 12 per quad ((x,z,y) x 4); an incomplete tail quad is dropped
 		{

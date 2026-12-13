@@ -1047,7 +1047,7 @@ void CUnit::SlowUpdate()
 		static_cast<AMoveType*>(moveType)->SlowUpdate();
 
 		const bool notStunned = (paralyzeDamage <= (modInfo.paralyzeOnMaxHealth? maxHealth: health));
-		const bool inFireBase = (transporter == nullptr || !transporter->unitDef->IsTransportUnit() || transporter->unitDef->isFirePlatform);
+		const bool inFireBase = (transporter == nullptr || !transporter->unitDef->IsTransportUnit() || transporter->unitDef->isFirePlatform || unitDef->kt1FireFromTransport); // 06-076
 
 		// de-stun only if we are not (still) inside a non-firebase transport
 		if (notStunned && inFireBase)
@@ -2653,7 +2653,7 @@ bool CUnit::AttachUnit(CUnit* unit, int piece, bool force)
 
 	unit->SetTransporter(this);
 	unit->loadingTransportId = -1;
-	unit->SetStunned(!unitDef->isFirePlatform && unitDef->IsTransportUnit());
+	unit->SetStunned(!unitDef->isFirePlatform && unitDef->IsTransportUnit() && !unit->unitDef->kt1FireFromTransport); // 06-076
 	unit->UpdateVoidState(piece < 0);
 	SupComSelect::AfterAttach(unit); // supcom
 

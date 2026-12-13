@@ -229,7 +229,7 @@ void CKT1UnitScript::AimPose(int f) {
 		const bool want = f - s.unit.W[i].aimFrame < US::Frames(PACK_S, GAME_SPEED);
 		deploy = want ? std::min(1.0f, deploy + s.unit.dt / DEPLOY_S) : std::max(0.0f, deploy - s.unit.dt / DEPLOY_S);
 		if (w.lid >= 0) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
-		if (w.unpackLocks && deploy > 0 && deploy < 1) s.lockMotion = true;
+		if (w.unpackLocks && deploy > 0) s.lockMotion = true;   // 06-029: held from unpack start until fully repacked
 	}
 }
 

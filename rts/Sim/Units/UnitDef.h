@@ -243,6 +243,9 @@ public:
 	///< customParams.supcom_raised_platforms; ground units stand and drive on them
 	std::vector<float> raisedPlatforms;
 
+	///< 06-076: customParams.fire_from_transport (non-"0"): weapons stay live while carried
+	bool kt1FireFromTransport = false;
+
 	///< buildingMask used to disallow construction on certain map squares
 	std::uint16_t buildingMask;
 
