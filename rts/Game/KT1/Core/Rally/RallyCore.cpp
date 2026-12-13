@@ -19,6 +19,8 @@ constexpr Num LAUNCH_NEAR = 160;             // DESIGN (ord_rally.lua LAUNCH_NEA
 constexpr Num EXIT_CLEAR = 4;                // PLACEHOLDER (ord_rally.lua EXIT_CLEAR, elmos past the factory's front edge)
 constexpr Num DEFAULT_RALLY_AHEAD = static_cast<Num>(5.0);   // PARITY G0-FACEXIT [default_rally].offset_ahead (map units, FAC-002 v7 R8a)
 constexpr Num MOVE_OFF_END = static_cast<Num>(2.5);         // PARITY G0-FACEXIT [exit_leg].move_off_end_offset (map units from the centre, FAC-002 v7 R8b)
+constexpr Num NAVAL_BASE = static_cast<Num>(1.01);    // DESIGN: our value near the original's 1.0 (SeaFactoryUnit.lua modz)
+constexpr Num NAVAL_STEP = static_cast<Num>(0.105);   // DESIGN: our value near the original's 0.1 per SizeZ (modz = 1.0 + 0.1 * SizeZ)
 constexpr int32_t WAYPOINT_CMD = 39401;      // DESIGN (the orders gadget's waypoint step, ord_rally.lua 39401)
 
 Num LuaMax(Num a, Num b) { return (b > a) ? b : a; }
@@ -151,15 +153,23 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 }
 
 bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points, const RallyOrder& first, Num& x, Num& z) {
+	return SidePoint(fx, fz, facing, points, first, ExitCorrection{}, x, z);
+}
+
+bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points, const RallyOrder& first,
+               const ExitCorrection& correction, Num& x, Num& z) {
 	if (points.empty() || !first.point) return false;
 	Num f1 = 0, f2 = 1;
 	Forward(facing, f1, f2);
 	const Num sx = f2, sz = -f1;
+	const Num scale = correction.naval ? NAVAL_BASE + NAVAL_STEP * static_cast<Num>(correction.sizeZ) : static_cast<Num>(1);
 	bool has = false;
 	Num best = 0;
 	for (const ExitPoint& pt: points) {
-		const Num wx = fx + (sx * pt.side + f1 * pt.fwd) * SQUARE;
-		const Num wz = fz + (sz * pt.side + f2 * pt.fwd) * SQUARE;
+		const Num side = correction.naval ? correction.lateral : pt.side;
+		const Num fwd = correction.naval ? pt.fwd * scale : pt.fwd;
+		const Num wx = fx + (sx * side + f1 * fwd) * SQUARE;
+		const Num wz = fz + (sz * side + f2 * fwd) * SQUARE;
 		const Num d = Sq(wx - first.x) + Sq(wz - first.z);
 		if (!has || d < best) {
 			has = true;
