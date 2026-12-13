@@ -2,6 +2,8 @@
 // The chat line, feed and window (code/LuaUI/Widgets/hud_chat.lua; UI-SPEC 5.12). Commands go out as effects, after this panel's
 // call: a console line the command writes comes back as an event.
 
+#include <cctype>
+
 #include "Game/KT1/Core/HudChat/Chat.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -543,6 +545,15 @@ private:
 		return true;
 	}
 	float Option(const char* key, float low, float high, float def) const { return std::clamp(ProfileNumber(key, def), low, high); }
+	// PARITY (18-002, ChatConfigModel): the player's colour for a message kind ("chatcolor_<kind>", "#rrggbb"); empty:
+	// the skin's colour
+	std::string KindColour(const std::string& kind) const {
+		const std::string v = ProfileString(("chatcolor_" + kind).c_str());
+		if (v.size() != 7 || v[0] != '#') return {};
+		for (size_t i = 1; i < v.size(); ++i) if (std::isxdigit(static_cast<unsigned char>(v[i])) == 0) return {};
+		return " color: " + v + ";";
+	}
+
 	void Render() {
 		auto* feed = HudKit::El("chatfeed");
 		const float now = HudKit::Now();
@@ -560,8 +571,9 @@ private:
 		for (size_t i = end > static_cast<size_t>(most) ? end - most : 0; i < end; ++i) {
 			const auto& l = lines[i];
 			if ((!open && now - l.at >= fade) || !C::Shown(l.link, linksOn)) continue;
+			if (ProfileIs(("chatshow_" + l.kind).c_str(), false)) continue;   // PARITY (18-002): the player's filter hides this kind
 			const bool linked = l.link.kind != C::Link::Kind::None;
-			rml += Fmt("<div class=\"chatmsg %s%s\" id=\"chatln%d\" style=\"font-size: %ddp; height: auto;\">", l.kind.c_str(), linked ? " link" : "", l.id, static_cast<int>(font));
+			rml += Fmt("<div class=\"chatmsg %s%s\" id=\"chatln%d\" style=\"font-size: %ddp; height: auto;%s\">", l.kind.c_str(), linked ? " link" : "", l.id, static_cast<int>(font), linked ? "" : KindColour(l.kind).c_str());
 			bool first = true;
 			for (const auto& r: C::Rows(l.text, cols, linked, l.sender)) {
 				rml += Fmt("<div class=\"chatrow\" style=\"height: %ddp;\">", static_cast<int>(font + ROW_PADDING));
