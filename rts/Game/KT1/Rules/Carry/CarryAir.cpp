@@ -333,7 +333,7 @@ void Carry::DamagedDock() {
 	for (const int32_t a : hurt) {
 		const CUnit* u = Unit(a);
 		const int32_t pad = NearestPad(a);
-		if (pad < 0 || u->pos.distance2D(Unit(pad)->pos) > config.patrolDockRadius * MU) continue;
+		if (pad < 0) continue;   // PARITY: NearestPad keeps to the scan radius (faf-re Unit::FindPlatform)
 		QuadFieldQuery q;
 		quadField.GetUnitsExact(q, u->pos - float3(u->losRadius, 0.0f, u->losRadius), u->pos + float3(u->losRadius, 0.0f, u->losRadius));
 		const bool enemy = std::any_of(q.units->begin(), q.units->end(), [u](const CUnit* o) {
