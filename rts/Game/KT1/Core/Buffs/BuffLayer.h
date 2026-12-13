@@ -8,10 +8,15 @@
 #define KT1_CORE_BUFFS_BUFF_LAYER_H
 
 #include <array>
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace KT1::Core::Buffs {
 
@@ -63,6 +68,45 @@ inline Affect AffectNamed(std::string_view n) {
 	for (size_t i = 0; i < AFFECT_COUNT; ++i)
 		if (NAMES[i] == n) return static_cast<Affect>(i);
 	return Affect::Count;
+}
+
+// damage: the same, rounded down (PARITY: lua sim/Buff.lua floors the damage value)
+inline float ApplyDamage(float base, const Sum& s) { return std::floor(Apply(base, s)); }
+
+// a buff a weapon gives its unit when it fires, for a time
+struct TimedBuff {
+	Buff buff;
+	int32_t frames = 1;
+};
+
+// DESIGN: a weapon def's customParams on_fire_buff: entries split by ';', each "<affect> <add> <mult> <seconds>"
+// (affect named as in AffectNamed); an entry that does not read is dropped. Sim steps per second: GAME_SPEED (30).
+inline std::vector<TimedBuff> ParseOnFire(const std::string& text, int stepsPerSecond = 30) {
+	std::vector<TimedBuff> out;
+	size_t from = 0;
+	while (from <= text.size()) {
+		size_t to = text.find(';', from);
+		if (to == std::string::npos) to = text.size();
+		const std::string entry = text.substr(from, to - from);
+		from = to + 1;
+		const char* p = entry.c_str();
+		while (*p == ' ') ++p;
+		const char* nameEnd = p;
+		while (*nameEnd != '\0' && *nameEnd != ' ') ++nameEnd;
+		const Affect a = AffectNamed(std::string_view(p, static_cast<size_t>(nameEnd - p)));
+		if (a == Affect::Count) continue;
+		char* e = nullptr;
+		const float add = std::strtof(nameEnd, &e);
+		if (e == nameEnd) continue;
+		const char* q = e;
+		const float mult = std::strtof(q, &e);
+		if (e == q) continue;
+		q = e;
+		const float seconds = std::strtof(q, &e);
+		if (e == q || seconds <= 0.0f) continue;
+		out.push_back({{a, add, mult}, std::max(1, static_cast<int>(std::lround(seconds * static_cast<float>(stepsPerSecond))))});
+	}
+	return out;
 }
 
 inline bool Neutral(const Sum& s) { return s.add == 0.0f && s.mult == 1.0f; }

@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
+#include "Game/KT1/Rules/Buffs/BuffApply.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
@@ -46,13 +47,7 @@ SCommandDescription Desc(int32_t id, int type, const char* name, const char* act
 std::vector<std::string> Switch(bool on, const char* offText, const char* onText) { return {on ? "1" : "0", offText, onText}; }
 
 void Strength(CUnit& u, size_t weapon, float damage, float range) {   // SetUnitWeaponDamages, SetUnitWeaponState range; damage below 0: as it is
-	if (weapon >= u.weapons.size()) return;
-	CWeapon& w = *u.weapons[weapon];
-	if (damage >= 0) {
-		DynDamageArray* d = DynDamageArray::GetMutable(w.damages);
-		for (int i = 0; i < d->GetNumTypes(); ++i) d->Set(i, damage);
-	}
-	w.UpdateRange(range);
+	Rules::Buffs::Strength(u, weapon, damage, range);   // 06-081: the buff layer keeps it as the base its damage and range buffs stack on
 }
 void BuildRate(CUnit& u, float rate) {   // SetUnitBuildSpeed
 	EcoFrameApi::BuildSpeed(u.id, rate);
@@ -109,7 +104,7 @@ void Abilities::LuaPasses(std::vector<LuaPass>& out) const {   // DESIGN: the la
 void Abilities::RunPass(const std::string& name, int frame) {
 	ScopedTimer t(hashString("KT1::Abilities"));
 	if (name == SPECIAL) Frame(frame);
-	if (name == UPGRADES) { UpgradesFrame(frame, fixed); AurasFrame(frame); }
+	if (name == UPGRADES) { UpgradesFrame(frame, fixed); AurasFrame(frame); Rules::Buffs::Frame(frame); }
 	Flush();
 }
 
