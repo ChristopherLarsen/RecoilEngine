@@ -375,6 +375,16 @@ int LResetKeys(lua_State* L) {                            // none: all
 	Changed(L);
 	return 0;
 }
+int LApplyPreset(lua_State* L) {                          // port 17-098: a named [preset.<name>] table replaces the edits
+	const std::string name = Text(L, 1);
+	Map().overrides.clear();
+	if (const auto* root = HudData::Table("gamedata/input_actions"))
+		if (const auto* presets = root->Find("preset"))
+			if (const auto* p = presets->Find(name.c_str()))
+				for (size_t i = 0; i < p->keys.size(); ++i) Map().overrides[p->keys[i]] = KeysOf(&p->items[i]);
+	Changed(L);
+	return 0;
+}
 int LDuplicates(lua_State* L) {
 	lua_newtable(L);
 	int n = 0;
@@ -437,7 +447,7 @@ int LActions(lua_State* L) {
 	HudActions::SetLive(false);
 	HudActions::Map() = {};
 	HudCore::PushTable(L, {{"Register", LRegister}, {"Run", LRun}, {"LastTaken", LLastTaken}, {"HasHandler", LHasHandler}, {"BoundAt", LBoundAt},
-		{"Keys", LKeys}, {"Defaults", LDefaults}, {"List", LList}, {"Owner", LOwner}, {"SetKeys", LSetKeys}, {"Swap", LSwap}, {"ResetKeys", LResetKeys},
+		{"Keys", LKeys}, {"Defaults", LDefaults}, {"List", LList}, {"Owner", LOwner}, {"SetKeys", LSetKeys}, {"Swap", LSwap}, {"ResetKeys", LResetKeys}, {"ApplyPreset", LApplyPreset},
 		{"Duplicates", LDuplicates}, {"TwinConflicts", LTwinConflicts}, {"TestBind", LTestBind}, {"TestUnbind", LTestBind}, {"Capture", LCapture},
 		{"Intercept", LIntercept}});
 	lua_setfield(L, 1, "actions");
