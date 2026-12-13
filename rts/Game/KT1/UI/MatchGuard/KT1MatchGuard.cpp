@@ -50,6 +50,7 @@ public:
 	void Start() override {
 		pauses = {};
 		driven = G::Driven(M::ModOptions());
+		shift = -1;
 		const auto table = MatchFacts::Table("gamedata/match_times");
 		const auto* setup = MatchFacts::At(table ? &*table : nullptr, "setup");
 		if (setup == nullptr) throw content_error("MatchGuard has no [setup] in gamedata/match_times");
@@ -77,7 +78,9 @@ private:
 			LOG("[MCH] cheats are off for this match: cheat switch cleared");
 			HudKit::Panel::RunCommand("cheat 0");
 		}
-		if (f == OPENING) {                       // 15-081: the disconnection delay sets how long a silent player's connection is kept
+		if (shift < 0) shift = f > OPENING ? f - OPENING : 0;   // 01-068: a loaded game opens at its saved frame, not frame 1
+		const int g = f - shift;                  // the frame counted from this run's opening
+		if (g == OPENING) {                       // 15-081: the disconnection delay sets how long a silent player's connection is kept
 			std::string delay = M::ModOption("disconnect_delay");
 			if (delay.empty()) delay = M::ModOption("opt_disconnect_delay");
 			if (const auto drop = G::DropAfter(delay)) {
@@ -86,7 +89,7 @@ private:
 			}
 		}
 		if (driven) return;
-		if (f == OPENING) {
+		if (g == OPENING) {
 			// 15-045: "fast" pins everyone to the fast speed (PLACEHOLDER 1.5, the original's value is unread)
 			const std::string pin = M::String(M::GameParam("mch_game_speed")) == "fast" ? "1.5" : "1";
 			HudKit::Panel::RunCommand("setmaxspeed " + pin);
@@ -94,7 +97,7 @@ private:
 		}
 		// any player may change the speed (owner ruling 2026-11-10). With speed_host_only on the range stays pinned at 1: the engine clamps
 		// everyone's speed requests, and only the host's top bar re-pins it (HudScore)
-		else if (f == LIMITS && M::IsOne(M::GameParam("mch_set_game_speed")) && M::String(M::GameParam("mch_game_speed")) == "adjustable"
+		else if (g == LIMITS && M::IsOne(M::GameParam("mch_set_game_speed")) && M::String(M::GameParam("mch_game_speed")) == "adjustable"
 			&& !M::IsOne(M::GameParam("mch_speed_host_only"))) {
 			HudKit::Panel::RunCommand("setminspeed " + slowest);
 			HudKit::Panel::RunCommand("setmaxspeed " + fastest);
@@ -113,6 +116,7 @@ private:
 	G::Pauses pauses;
 	std::string slowest, fastest;
 	bool driven = false;
+	int shift = -1;                            // 01-068: unset until the first frame of this run
 	int few = 0, every = 1;
 };
 
