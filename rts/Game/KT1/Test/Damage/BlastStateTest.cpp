@@ -319,6 +319,35 @@ KT1_CASE("CRASH-BOUNCE-ABSORB", "a bubble taking all of a falling plane's crash 
 	KT1_CHECK(f.world.adds.empty());
 }
 
+KT1_CASE("CRASH-CONTACT-SHIELD", "02-051: the contact of a crash a shield took whole records that damage, so a felling hit sees none left; a partial shield leaves the rest") {
+	Fixture f(30);
+	f.Add(1, PLANE, 0, 0, 50); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
+	BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 10, f.world);
+	f.world.shield = 25;   // takes all 10 of the crash damage
+	RunBlasts(f.state, f.Cx(), 11, f.world);
+	f.world.units[1].pos[1] = 0; f.world.ground = -5;
+	RunBlasts(f.state, f.Cx(), 40, f.world);
+	const CrashContact& c = f.state.crashContact[f.state.marked.SlotOf(1)];
+	const BlastDef* e = f.blasts.Unit(PLANE);
+	KT1_CHECK(c.set);
+	KT1_CHECK_EQ(c.step, 40);
+	KT1_CHECK_EQ(c.shielded, 10.0f);
+	KT1_CHECK(e != nullptr && e->present);
+	KT1_CHECK(c.shielded >= e->zone.damage);   // the check KT1PlantFall's felling guard makes
+	Fixture g(30);   // the shield takes part: crash damage is left, so the crash still fells
+	g.Add(1, PLANE, 0, 0, 50); g.world.units[1].air = AirState::Flying; g.world.units[1].hp = 0;
+	BlastUnitDamaged(g.state, g.Cx(), {1, PLANE, 0, 9, 1, false}, 10, g.world);
+	g.world.shield = 4;
+	RunBlasts(g.state, g.Cx(), 11, g.world);
+	g.world.units[1].pos[1] = 0; g.world.ground = -5;
+	RunBlasts(g.state, g.Cx(), 40, g.world);
+	const CrashContact& d = g.state.crashContact[g.state.marked.SlotOf(1)];
+	const BlastDef* ge = g.blasts.Unit(PLANE);
+	KT1_CHECK(d.set);
+	KT1_CHECK_EQ(d.shielded, 4.0f);
+	KT1_CHECK(ge != nullptr && d.shielded < ge->zone.damage);
+}
+
 KT1_CASE("CRASH-BOUNCE-REMAINING", "a wreck that struck a bubble from inside and then crosses a surface (MOV-014): the bounce charge is capped by the crash damage remaining and adds to the first strike") {
 	Fixture f(30);
 	f.Add(1, PLANE, 0, 0, 25); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;   // inside the bubble below
