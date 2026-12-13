@@ -502,7 +502,7 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 		const float a = CustomParam(ud, "supcom_turn_go_angle", 0.0f);
 		turnGoCos = (a > 0.0f && a < 180.0f)? math::cos(a * math::DEG_TO_RAD): 2.0f;
 	}
-	uprightSink = std::max(0.0f, CustomParam(ud, "supcom_upright_sink", 0.0f));
+	uprightSink = std::max(0.0f, CustomParam(ud, "supcom_upright_sink", 0.24f)); // near the original: an upright unit sinks a quarter of the corner spread unless the unit says otherwise (03-076/078)
 	turnRadius = std::max(0.0f, CustomParam(ud, "supcom_turn_radius", 0.0f));
 	inPlaceRate = std::max(0.0f, CustomParam(ud, "supcom_turn_in_place_rate", 0.0f)) * (SPRING_CIRCLE_DIVS / 360.0f) / GAME_SPEED;
 	// MOV-020 R3: moving on to a new point while driving, the speed dips to this fraction of the top speed for this many frames, then
