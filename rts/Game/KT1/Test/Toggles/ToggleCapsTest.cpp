@@ -70,12 +70,21 @@ KT1_CASE("TOGGLES-WORKING", "on, off and absent flips; shield set is on while ge
 	KT1_CHECK(!Working(Set(0, Cap::Generic, true), Cap::Generic));
 	KT1_CHECK(Working(0, Cap::Jamming));
 	KT1_CHECK(!Working(Set(0, Cap::Jamming, true), Cap::Jamming));
+	KT1_CHECK(Working(0, Cap::Intel));
+	KT1_CHECK(!Working(Set(0, Cap::Intel, true), Cap::Intel));
+	KT1_CHECK(Working(0, Cap::Production));
+	KT1_CHECK(!Working(Set(0, Cap::Production, true), Cap::Production));
+	KT1_CHECK(Working(0, Cap::Stealth));
+	KT1_CHECK(!Working(Set(0, Cap::Stealth, true), Cap::Stealth));
+	KT1_CHECK(Working(0, Cap::Cloak));
+	KT1_CHECK(!Working(Set(0, Cap::Cloak, true), Cap::Cloak));
 	KT1_CHECK(Working(Set(0, Cap::Weapon, true), Cap::Weapon));
 	KT1_CHECK(!Working(0, Cap::Weapon));
 	KT1_CHECK(Working(Set(0, Cap::Special, true), Cap::Special));
 
 	KT1_CHECK(!Inverted(Cap::Shield) && !Inverted(Cap::Weapon) && !Inverted(Cap::Special));
-	KT1_CHECK(Inverted(Cap::Generic) && Inverted(Cap::Stealth) && Inverted(Cap::Cloak));
+	KT1_CHECK(Inverted(Cap::Jamming) && Inverted(Cap::Intel) && Inverted(Cap::Production) && Inverted(Cap::Stealth));
+	KT1_CHECK(Inverted(Cap::Generic) && Inverted(Cap::Cloak));
 	KT1_CHECK_EQ(Flip(0, Cap::Shield), 1u);
 	KT1_CHECK_EQ(Flip(1u, Cap::Shield), 0u);
 	KT1_CHECK_EQ(Set(1u, Cap::Shield, false), 0u);
