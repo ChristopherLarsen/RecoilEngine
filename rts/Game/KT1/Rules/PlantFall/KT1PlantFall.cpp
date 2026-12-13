@@ -273,7 +273,7 @@ void PlantFall::Impact(float x, float z, float radius, int32_t weaponDef, bool d
 std::vector<int32_t> PlantFall::Break(int32_t id) {
 	std::vector<int32_t> out;
 	CFeature* t = At(id);
-	if (t == nullptr) return out;
+	if (t == nullptr || t->deleteMe) return out;   // already broken this frame: it stays listed until the handler's update
 	const PF::Def* d = state.DefOf(t->def->id);
 	const std::vector<int32_t> list = state.Singles(d != nullptr ? d->biome : std::string());
 	const float3 at = t->pos;
