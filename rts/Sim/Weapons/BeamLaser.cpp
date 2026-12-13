@@ -492,7 +492,7 @@ void CBeamLaser::FireInternal(float3 curDir)
 			if (!shieldFound) {
 				const float from[3] = {curPos.x, curPos.y, curPos.z};
 				const float dir[3] = {curDir.x, curDir.y, curDir.z};
-				const float stop = KT1::ShieldsApi::BeamStop(owner->id, weaponDef->id, (collisionFlags & Collision::NOFRIENDLIES) == 0, from, dir, shieldLimit);
+				const float stop = KT1::ShieldsApi::BeamStop(weaponDef->id, owner->id, (collisionFlags & Collision::NOFRIENDLIES) == 0, from, dir, shieldLimit);
 
 				if (stop >= 0.0f) {
 					beamLength = stop;
