@@ -350,6 +350,12 @@ void HudBuild::Pager() {
 // a build option's render (unitpics/), else its icon
 std::string HudBuild::Image(const Def* def, int px, bool option) {
 	if (def == nullptr) return {};
+	// 17-015 (UI-208): option buildstrategic shows the strategic icon, larger, in place of the portrait
+	if (option && ProfileIs("buildstrategic", true)) {
+		constexpr float BIG = 1.5f;   // DESIGN: the strategic icon's size against a lexicon cell's
+		const auto big = HudIcons::Lexicon(def->id, static_cast<int>(px * BIG));
+		if (!big.empty()) return "<div class=\"bicon strat\">" + big + "</div>";
+	}
 	if (option) {
 		const std::string path = "unitpics/" + def->name + ".png";
 		if (U::FileExists(path)) return "<img class=\"bicon pic\" src=\"../../" + path + "\"/>";
