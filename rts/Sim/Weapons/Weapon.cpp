@@ -123,7 +123,8 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1WasMoving),
 	CR_MEMBER(kt1SalvoStopsOnLoss),
 	CR_MEMBER(kt1Off),
-	CR_MEMBER(kt1Mode)
+	CR_MEMBER(kt1Mode),
+	CR_MEMBER(kt1Kamikaze)
 ))
 
 
@@ -212,7 +213,8 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	kt1WasMoving(false),
 	kt1SalvoStopsOnLoss(false),
 	kt1Off(false),
-	kt1Mode(-1)
+	kt1Mode(-1),
+	kt1Kamikaze(false)
 {
 	assert(weaponMemPool.alloced(this));
 }
@@ -1334,6 +1336,10 @@ void CWeapon::Fire(bool scriptCall)
 
 	if (salvoLeft == (salvoSize - 1) || !weaponDef->soundTrigger)
 		Channels::Battle->PlayRandomSample(weaponDef->fireSound, owner);
+
+	// KT1 port 06-044: PARITY: lua sim/weapons/KamikazeWeapon.lua OnFire, the shot is the unit's death
+	if (kt1Kamikaze && !owner->isDead)
+		owner->KillUnit(nullptr, false, false);
 }
 
 
