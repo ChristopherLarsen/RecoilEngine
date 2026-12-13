@@ -61,8 +61,8 @@ bool TestMoveOrder(const UnitDef* ud, float x, float y, float z) {
 // game_placement Prop: position and the half sizes of a blocking prop's footprint, else none
 P::Prop PropOf(const CFeature& f) {
 	const bool blocking = f.def != nullptr && f.def->collidable;
-	return {f.id, f.pos.x, f.pos.z, blocking ? static_cast<float>(f.def->xsize * HALF_PER_SQUARE) : 0.0f,
-		blocking ? static_cast<float>(f.def->zsize * HALF_PER_SQUARE) : 0.0f};
+	return {f.id, f.pos.x, f.pos.z, blocking ? static_cast<float>(f.xsize * HALF_PER_SQUARE) : 0.0f,   // port 02-058: the instance's rotated size, as the blocking map uses
+		blocking ? static_cast<float>(f.zsize * HALF_PER_SQUARE) : 0.0f};
 }
 
 bool OptField(lua_State* L, int index, const char* key) {
@@ -236,7 +236,7 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 // something in it the army can take
 bool PlacementRule::Reclaimable(const CFeature& f) const {
 	if (!f.def->reclaimable) return false;
-	return f.def->cost.metal > 0 || (f.def->cost.energy > 0 && placementState.paysFeatureEnergy);
+	return f.resources.metal > 0 || (f.resources.energy > 0 && placementState.paysFeatureEnergy);   // port 02-058: what this wreck holds now
 }
 
 // the builder reclaims the props under the site itself, one after another, before it starts; true: not clear yet.
