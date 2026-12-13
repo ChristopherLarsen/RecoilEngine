@@ -63,7 +63,7 @@ public:
 	std::vector<MemoryRecord> Memory(int) override { return memory; }
 	bool TestBuild(int, const Vec&) override { return true; }
 	Vec BuildPos(int, const Vec& p) override { return p; }
-	bool PlacementRefuses(int, const Vec&) override { return false; }
+	bool PlacementRefuses(int, const Vec&, int) override { return false; }
 	bool RequestPath(const std::string&, const Vec& a, const Vec& b, float, std::vector<Vec>& out) override {
 		++paths;
 		out = {a, b};

@@ -260,6 +260,7 @@ public:
 		return true;
 	}
 	void NativeSet(int id, float v) { if (Tracked(id)) fuel[id] = std::max(0.0f, std::min(cap[owners.Of(id)->unitDef->id], v)); }
+	bool NativeShort(int id) { return Tracked(id) && fuel[id] < cap[owners.Of(id)->unitDef->id]; }
 	void NativeDock(int id, float m) { if (Tracked(id)) mult[id] = m < 0.0f ? -1.0f : m; }
 	void NativeLowDefault(float f) { lowDefault = f; }
 	void NativeDrive() { luaDriven = true; }
@@ -472,6 +473,7 @@ namespace FuelApi {
 bool Active() { return Fuel::Live() != nullptr; }
 bool Get(int unit, float& v) { Fuel* r = Fuel::Live(); return r != nullptr && r->NativeGet(unit, v); }
 void Set(int unit, float v) { if (Fuel* r = Fuel::Live()) r->NativeSet(unit, v); }
+bool Short(int unit) { Fuel* r = Fuel::Live(); return r != nullptr && r->NativeShort(unit); }
 void Dock(int unit, float m) { if (Fuel* r = Fuel::Live()) r->NativeDock(unit, m); }
 void SetLowDefault(float f) { if (Fuel* r = Fuel::Live()) r->NativeLowDefault(f); }
 void Drive() { if (Fuel* r = Fuel::Live()) r->NativeDrive(); }

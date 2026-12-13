@@ -178,7 +178,7 @@ bool Brain::Spot(Team& t, int def, float ax, float az, float maxR, Vec& out) {
 		if (!(x > 64 && z > 64 && x < config.mapX - 64 && z < config.mapZ - 64)) return false;   // DESIGN: the Lua's map border
 		if (Placement::OnCell(config.points, x, z, config.pointCell) >= 0) return false;
 		const Vec b = world.BuildPos(def, {x, world.Height(x, z), z});
-		if (!world.TestBuild(def, b) || world.PlacementRefuses(def, b)) return false;
+		if (!world.TestBuild(def, b) || world.PlacementRefuses(def, b, t.team)) return false;
 		for (const int o : world.UnitsIn(b.x, b.z, cyl - 1, NONE))
 			if (!DefOf(o).canMove) return false;
 		if (Reserved(t, def, b)) return false;

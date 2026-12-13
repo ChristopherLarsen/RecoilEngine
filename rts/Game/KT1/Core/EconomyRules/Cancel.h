@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 EconomyRules core, cancel and decay (eco_cancel.lua, ported as it is; REQ ECO-016, BLD-REFUND). No engine include.
+// KT1 EconomyRules core, cancel and decay (eco_cancel.lua, ported as it is; REQ ECO-016 v2). No engine include.
 //
 // Kept: the builders and the units under construction (from the unit events), what a factory's order cancelled, the
 // sites that are abandoned or cancelled by a player, and each army's total of refunds. game_eco.lua asks NoRefund and
@@ -110,7 +110,7 @@ public:
 	void DecayBegin(std::span<const UnitId> targets, World& world);
 	bool DecayOne(UnitId unit, World& world);                  // true: it lost progress
 
-	bool NoRefund(UnitId unit) const;                          // REQ ECO-016 R3, R4
+	bool NoRefund(UnitId unit) const;                          // REQ ECO-016 v2 R3, R5
 	void Forget(UnitId unit);
 	bool Has(Flag flag, UnitId unit) const { return flags[Index(flag)].count(unit) != 0; }
 

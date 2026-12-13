@@ -16,6 +16,7 @@
 #include "Game/KT1/Rules/EcoFrame/EcoFrameRule.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
+#include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/Relations/RelationsRule.h"
@@ -129,6 +130,7 @@ void EcoFrame::Pause(const CB::Pending& p) {
 			carried.silo = SiloApi::Store(p.a);   // port 10-038: missiles and shield charge survive capture
 			carried.siloProg = SiloApi::Progress(p.a);
 			carried.shield = ShieldsApi::Fraction(p.a);
+			if (!FuelApi::Get(p.a, carried.fuel)) carried.fuel = -1;   // PARITY:10-038: fuel survives capture too
 			carrying = true;
 			NoRemains(p.a, true);
 			break;
@@ -143,6 +145,7 @@ void EcoFrame::Pause(const CB::Pending& p) {
 			if (carrying && Doors::Unit(p.b) != nullptr) {
 				if (carried.silo >= 0) SiloApi::Carry(p.b, carried.silo, carried.siloProg);
 				if (carried.shield < 1) ShieldsApi::SetFraction(p.b, carried.shield);
+				if (carried.fuel >= 0) FuelApi::Set(p.b, carried.fuel);
 			}
 			if (Doors::Unit(p.b) != nullptr) Cues::CaptureDone(p.a, p.b);
 			carrying = false;
@@ -218,8 +221,8 @@ void EcoFrame::Settle() {
 
 // ---- the call-ins
 
-// BLD-REFUND: an unfinished target that leaves without an attacker is a cancel: what it was paid goes back (the reference refunds a
-// cancel, not a kill). ECO-016 R3: an abandoned site returns nothing
+// An unfinished target that leaves without an attacker gets back what it was paid, unless it is marked no-refund: REQ ECO-016 R3
+// (abandoned) and R5 (a cancelled site; PARITY:10-089 owner 2026-12-13, the reference pays nothing for a cancelled site)
 void EcoFrame::Destroyed(int unit, int team, int attacker) {
 	Economy::Live()->Destroyed(unit);
 	BuildSteps::System* build = BuildSteps::Live();

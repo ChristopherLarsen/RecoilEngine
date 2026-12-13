@@ -5,6 +5,7 @@
 #include "BuilderCAI.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol work (ORD-004 R3, R5)
+#include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/GameHelper.h"
 #include "Game/SupComBuildSnap.h"
@@ -921,7 +922,10 @@ void CBuilderCAI::ExecuteRepair(Command& c)
 		// do not consider units under construction irreparable
 		// even if they can be repaired
 		bool canRepairUnit = true;
-		canRepairUnit &= ((unit->beingBuilt) || (unit->unitDef->repairable && (unit->health < unit->maxHealth)));
+		// KT1 hook (port 10-069): refuelling or a damaged shield keeps the order; an airborne flyer refuses it
+		const KT1::Core::Builders::RepairFacts kt1Repair = KT1::Builders::RepairFactsOf(*unit);
+		canRepairUnit &= ((unit->beingBuilt) || (unit->unitDef->repairable && KT1::Core::Builders::RepairWanted(kt1Repair)));
+		canRepairUnit &= !KT1::Core::Builders::RepairRefused(kt1Repair);
 		canRepairUnit &= ((unit != owner) || owner->unitDef->canSelfRepair);
 		canRepairUnit &= (!unit->soloBuilder || (unit->soloBuilder == owner));
 		canRepairUnit &= (!c.IsInternalOrder() || (c.GetOpts() & CONTROL_KEY) || !CBuilderCaches::IsUnitBeingReclaimed(unit, owner));

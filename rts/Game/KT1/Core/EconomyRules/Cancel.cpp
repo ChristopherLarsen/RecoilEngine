@@ -97,7 +97,7 @@ bool Cancels::DecayOne(UnitId unit, World& world) {
 	Health h;
 	if (!world.Read(unit, h) || !(h.build > 0 && h.build < 1) || worked.count(unit) != 0) return false;
 	const DefInput* d = Def(world.Def(unit));
-	if (d == nullptr || d->factory) return false;                         // port 10-089: abandoned mobile units decay too
+	if (d == nullptr) return false;   // PARITY:10-089 (owner 2026-12-13): every unfinished unit not worked on decays, factories included
 	flags[Index(Flag::Abandoned)].insert(unit);
 	// port 02-110
 	const float rate = h.build < d->fastBelow ? std::max(d->fastPerSecond, settings.decayPerSecond) : settings.decayPerSecond;
@@ -114,7 +114,8 @@ void Cancels::Decay(std::span<const UnitId> targets, World& world) {
 
 bool Cancels::NoRefund(UnitId unit) const {
 	if (Has(Flag::FactoryCancel, unit)) return true;                     // REQ ECO-016 R4
-	return Has(Flag::Abandoned, unit) && !Has(Flag::Cancelled, unit);    // R3
+	// REQ ECO-016 R3, R5 (PARITY:10-089, owner 2026-12-13): an abandoned site and a player's cancelled site return nothing
+	return Has(Flag::Abandoned, unit) || Has(Flag::Cancelled, unit);
 }
 
 void Cancels::Forget(UnitId unit) {
@@ -158,11 +159,11 @@ UnitRefund Cancels::RefundUnit(UnitId unit, bool tracked, bool apply, World& wor
 	if (!world.Read(unit, h) || h.build <= 0 || h.build >= 1) return r;
 	const DefInput* d = Def(world.Def(unit));
 	if (d == nullptr) return r;
-	r.answer = r.pays = true;
+	// REQ ECO-016 R5 (PARITY:10-089, owner 2026-12-13; replaces BLD-REFUND progress x cost): a cancelled site returns
+	// nothing, so the answer is yes and nothing is paid
+	r.answer = true;
 	r.team = world.Team(unit);
-	r.m = d->metal * h.build;                            // REQ BLD-REFUND: progress x cost
-	r.e = d->energy * h.build;
-	if (apply) Credit(r.team, r.m, r.e, world);
+	(void)apply;
 	return r;
 }
 

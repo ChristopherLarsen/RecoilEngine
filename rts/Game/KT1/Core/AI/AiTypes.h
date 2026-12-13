@@ -204,7 +204,7 @@ public:
 	virtual std::vector<MemoryRecord> Memory(int ally) = 0;     // ascending unit id
 	virtual bool TestBuild(int def, const Vec& p) = 0;
 	virtual Vec BuildPos(int def, const Vec& p) = 0;
-	virtual bool PlacementRefuses(int def, const Vec& p) = 0;
+	virtual bool PlacementRefuses(int def, const Vec& p, int team) = 0;   // PARITY:10-019 also refuses a site over a builder's queued one
 	virtual bool RequestPath(const std::string& move, const Vec& from, const Vec& to, float radius, std::vector<Vec>& out) = 0;
 	virtual bool CanStand(int def, const Vec& p) = 0;
 	virtual Store Mass(int team) = 0;

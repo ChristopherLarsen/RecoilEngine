@@ -310,7 +310,7 @@ KT1_CASE("ECOR-SAVE-CANCELS", "settings, builders, sites, cancelled items, flags
 	a.Count(1, 10, 1.0f / 3.0f, w);
 	KT1_CHECK(RoundTrip(a, b, [](Cancel::Cancels& c) { c.Reset({}, CancelDefs()); }));
 	KT1_CHECK(b.Pending() == 1 && b.Unfinished() == 3 && b.Abandoned() == 3);
-	KT1_CHECK(b.NoRefund(4) && b.NoRefund(5) && !b.NoRefund(6));
+	KT1_CHECK(b.NoRefund(4) && b.NoRefund(5) && b.NoRefund(6));   // ECO-016 R5: a cancelled site returns nothing
 	KT1_CHECK(b.TotalOf(1) != nullptr && b.TotalOf(1)->e == a.TotalOf(1)->e);
 	KT1_CHECK(b.Confirm(4, 102, w) == Cancel::Outcome::NotDue);
 	KT1_CHECK(b.Confirm(4, 103, w) == Cancel::Outcome::Kept);

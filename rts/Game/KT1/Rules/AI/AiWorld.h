@@ -39,7 +39,7 @@ public:
 	std::vector<CA::MemoryRecord> Memory(int ally) override;
 	bool TestBuild(int def, const CA::Vec& p) override;
 	CA::Vec BuildPos(int def, const CA::Vec& p) override;
-	bool PlacementRefuses(int def, const CA::Vec& p) override;
+	bool PlacementRefuses(int def, const CA::Vec& p, int team) override;
 	bool RequestPath(const std::string& move, const CA::Vec& from, const CA::Vec& to, float radius, std::vector<CA::Vec>& out) override;
 	bool CanStand(int def, const CA::Vec& p) override;
 	CA::Store Mass(int team) override;

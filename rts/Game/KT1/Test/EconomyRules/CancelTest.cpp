@@ -178,7 +178,7 @@ KT1_CASE("ECOR-CANCEL-CONFIRM", "a kept item is removed a moment later, with the
 	KT1_CHECK(c.Pending() == 0);
 }
 
-KT1_CASE("ECOR-CANCEL-DECAY", "an abandoned site or mobile unit loses progress; a worked one and a factory do not") {
+KT1_CASE("ECOR-CANCEL-DECAY", "an abandoned site, mobile unit or factory loses progress; a worked one does not (PARITY:10-089)") {
 	Cancels c;
 	Fake w;
 	c.Reset(Values(), Inputs());
@@ -194,10 +194,10 @@ KT1_CASE("ECOR-CANCEL-DECAY", "an abandoned site or mobile unit loses progress; 
 	const UnitId targets[] = {4};
 	c.Decay(targets, w);                                         // the units there already are taken up
 	const float build = 0.5f - 0.125f * 4 / 10;
-	KT1_CHECK(w.Take({"decay 3 45 " + Num(build), "decay 6 45 " + Num(build), "decay 9 0 0"}));
-	KT1_CHECK(c.Abandoned() == 3 && c.Has(Flag::Abandoned, 3) && c.Unfinished() == 7);
+	KT1_CHECK(w.Take({"decay 3 45 " + Num(build), "decay 5 45 " + Num(build), "decay 6 45 " + Num(build), "decay 9 0 0"}));
+	KT1_CHECK(c.Abandoned() == 4 && c.Has(Flag::Abandoned, 3) && c.Unfinished() == 7);
 	c.Decay(targets, w);
-	KT1_CHECK(w.did.size() == 2 && w.units[3].h.health == w.units[3].h.build * 100);   // never above the progress's share
+	KT1_CHECK(w.did.size() == 3 && w.units[3].h.health == w.units[3].h.build * 100);   // never above the progress's share
 	w.did.clear();
 	w.units[1].building = 3;                                     // worked again: no longer abandoned
 	c.Decay(targets, w);
@@ -224,7 +224,7 @@ KT1_RATE_CASE("ECOR-CANCEL-DECAY-RATE", "a pass takes the decay rate times the h
 	KT1_CHECK(w.units[3].h.build == 0.5f - 0.125f * 4 / static_cast<float>(sps));
 }
 
-KT1_CASE("ECOR-CANCEL-REFUND", "progress times cost goes to the stores, what does not fit is lost; the totals are written") {
+KT1_CASE("ECOR-CANCEL-REFUND", "a cancelled site pays nothing (ECO-016 R5); Credit fills the stores to their cap; the totals are written") {
 	Cancels c;
 	Fake w;
 	c.Reset(Values(), Inputs());
@@ -234,11 +234,11 @@ KT1_CASE("ECOR-CANCEL-REFUND", "progress times cost goes to the stores, what doe
 	r = c.RefundUnit(3, true, true, w);                          // the economy returns it
 	KT1_CHECK(r.answer && !r.pays && w.did.empty());
 	r = c.RefundUnit(3, false, false, w);                        // the check: computed, not paid
-	KT1_CHECK(r.answer && r.pays && r.team == 2 && r.m == 25 && r.e == 200 && w.did.empty() && c.TotalOf(2) == nullptr);
+	KT1_CHECK(r.answer && !r.pays && r.team == 2 && r.m == 0 && r.e == 0 && w.did.empty() && c.TotalOf(2) == nullptr);
 	r = c.RefundUnit(3, false, true, w);
-	KT1_CHECK(w.Take({"store 2 0 35", "store 2 1 100", "total 2 25 200"}));
-	c.Credit(2, 5, 0, w);
-	KT1_CHECK(w.Take({"store 2 0 40", "total 2 30 200"}));
+	KT1_CHECK(r.answer && !r.pays && w.did.empty() && c.TotalOf(2) == nullptr);
+	c.Credit(2, 30, 200, w);
+	KT1_CHECK(w.Take({"store 2 0 40", "store 2 1 100", "total 2 30 200"}));
 	c.Count(2, 1, 1, w);
 	KT1_CHECK(w.Take({"total 2 31 201"}) && c.TotalOf(2)->m == 31 && c.TotalOf(2)->e == 201 && c.TotalOf(0) == nullptr);
 	c.CreditStore(2, 0, -1, w);
@@ -251,7 +251,7 @@ KT1_CASE("ECOR-CANCEL-REFUND", "progress times cost goes to the stores, what doe
 	KT1_CHECK(w.did.empty());
 }
 
-KT1_CASE("ECOR-CANCEL-SITE", "a player's cancel of its own started structure; it then refunds where an abandoned one does not") {
+KT1_CASE("ECOR-CANCEL-SITE", "a player's cancel of its own started structure; neither it nor an abandoned one refunds (ECO-016 R3, R5)") {
 	Cancels c;
 	Fake w;
 	c.Reset(Values(), Inputs());
@@ -265,10 +265,10 @@ KT1_CASE("ECOR-CANCEL-SITE", "a player's cancel of its own started structure; it
 	w.units[3].h.build = 0.25f;
 	c.Decay({}, w);
 	KT1_CHECK(c.NoRefund(3));                                    // abandoned
-	KT1_CHECK(c.CancelSite(3, 2, false, w) && c.Has(Flag::Cancelled, 3) && !c.NoRefund(3));
+	KT1_CHECK(c.CancelSite(3, 2, false, w) && c.Has(Flag::Cancelled, 3) && c.NoRefund(3));
 	w.did.clear();
 	c.Forget(3);
-	KT1_CHECK(!c.Has(Flag::Abandoned, 3) && !c.Has(Flag::Cancelled, 3) && !c.NoRefund(3));
+	KT1_CHECK(!c.Has(Flag::Abandoned, 3) && !c.Has(Flag::Cancelled, 3) && c.NoRefund(3));
 	// a factory's cancel returns nothing
 	Factory(w, 1);
 	c.Command(1, FACTORY, ITEM_ORDER, true, false, false, false, w);

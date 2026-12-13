@@ -8,6 +8,7 @@
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Builders/SubmergedBuild.h"
+#include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "Map/Ground.h"
 #include "Map/MapDamage.h"
 #include "Map/SupComTerrain.h"
@@ -154,7 +155,9 @@ bool CBuilder::CanRepairUnit(const CUnit* u) const
 		return false;
 	if (u->beingBuilt)
 		return false;
-	if (u->health >= u->maxHealth)
+	// KT1 hook (port 10-069): fuel or a damaged shield still wants a repair; an airborne flyer cannot have one
+	const KT1::Core::Builders::RepairFacts kt1Repair = KT1::Builders::RepairFactsOf(*u);
+	if (!KT1::Core::Builders::RepairWanted(kt1Repair) || KT1::Core::Builders::RepairRefused(kt1Repair))
 		return false;
 
 	return (u->unitDef->repairable);
@@ -404,7 +407,11 @@ bool CBuilder::UpdateBuild(const Command& fCommand)
 	}
 
 	// check if buildee finished construction
-	if (curBuildee->beingBuilt || curBuildee->health < curBuildee->maxHealth)
+	if (curBuildee->beingBuilt)
+		return true;
+	// KT1 hook (port 10-069): the repair holds while the target refuels or its shield is damaged, and ends once it is airborne
+	if (const KT1::Core::Builders::RepairFacts kt1Repair = KT1::Builders::RepairFactsOf(*curBuildee);
+		KT1::Core::Builders::RepairWanted(kt1Repair) && !KT1::Core::Builders::RepairRefused(kt1Repair))
 		return true;
 
 	StopBuild();

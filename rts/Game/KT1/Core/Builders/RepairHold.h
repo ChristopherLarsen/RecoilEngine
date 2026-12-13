@@ -1,0 +1,33 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: when a repair order holds on and when it is refused (port 10-069, REQ ECO-007 R5, R6). No engine include:
+// tested engine-free (Test/Builders).
+// PARITY:10-069 (owner 2026-12-13): a repair at full health still holds while the target uses fuel and is not full, or is a
+// shield unit whose shield is damaged; a flying unit that is airborne cannot be repaired. The caller owns every input.
+
+#ifndef KT1_CORE_BUILDERS_REPAIRHOLD_H
+#define KT1_CORE_BUILDERS_REPAIRHOLD_H
+
+namespace KT1::Core::Builders {
+
+struct RepairFacts {
+	bool damaged = false;        // health below its maximum
+	bool fuelShort = false;      // uses fuel and its tank is not full
+	bool shieldDamaged = false;  // has a shield and that shield is below its maximum
+	bool flyer = false;          // a unit that can fly
+	bool airborne = false;       // in the air now
+	bool beingBuilt = false;
+};
+
+// the target still wants the repair (health, fuel or shield)
+inline bool RepairWanted(const RepairFacts& f) {
+	return f.damaged || f.fuelShort || f.shieldDamaged;
+}
+
+// an airborne flyer is refused; a flyer still being built is not
+inline bool RepairRefused(const RepairFacts& f) {
+	return f.flyer && f.airborne && !f.beingBuilt;
+}
+
+} // namespace KT1::Core::Builders
+
+#endif

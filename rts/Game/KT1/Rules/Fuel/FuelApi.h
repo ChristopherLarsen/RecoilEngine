@@ -12,6 +12,7 @@ namespace KT1::FuelApi {
 bool Active();
 bool Get(int unit, float& fuel);          // false: uses no fuel (or no such unit); a unit not seen yet is taken up full
 void Set(int unit, float fuel);
+bool Short(int unit);                     // uses fuel and its tank is not full (port 10-069)
 void Dock(int unit, float multiplier);    // below 0: not docked
 void SetLowDefault(float fraction);
 void Drive();

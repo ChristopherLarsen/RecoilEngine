@@ -202,7 +202,12 @@ CA::Vec EngineWorld::BuildPos(int def, const CA::Vec& p) {
 	return Of(CGameHelper::Pos2BuildPos({Def(def), To(p), FACING_SOUTH}, true));
 }
 
-bool EngineWorld::PlacementRefuses(int def, const CA::Vec& p) { return Placement::SiteRefused(def, p.x, p.z, 0); }
+// PARITY:10-019: the original's AI skips a site that overlaps one already queued by any of its builders
+// (the same structure at the same spot is a shared build, not a clash)
+bool EngineWorld::PlacementRefuses(int def, const CA::Vec& p, int team) {
+	if (Placement::SiteRefused(def, p.x, p.z, 0)) return true;
+	return Placement::OverQueuedSite(def, p.x, p.z, 0, team, [](int) { return false; }) != nullptr;
+}
 
 bool EngineWorld::RequestPath(const std::string& move, const CA::Vec& from, const CA::Vec& to, float radius, std::vector<CA::Vec>& out) {
 	const MoveDef* md = moveDefHandler.GetMoveDefByName(move);
