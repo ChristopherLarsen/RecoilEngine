@@ -457,8 +457,8 @@ bool CSupComAirMoveType::Update()
 
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::AHeading);
-	// with an attack target the combat turn rate limits the turn (MOV-016 v5 R3)
-	if (combatTurnRate > 0.0f && AttackTarget() != nullptr) {
+	// with an attack target the combat turn rate limits the turn, in the combat-turn phase only (MOV-016 v5 R3, v11 D; recheck 03-016)
+	if (combatTurnRate > 0.0f && combatState == ACS_TURN && AttackTarget() != nullptr) {
 		const float defTurnRate = turnRate;
 		turnRate = combatTurnRate;
 		UpdateHeading();
