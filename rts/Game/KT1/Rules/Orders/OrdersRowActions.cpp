@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
@@ -236,8 +237,9 @@ void SetDive(int unit, bool submerged) {
 }
 
 namespace {
-std::set<int>& AutoSurfaceUnits() {   // ordered: the step runs in the same order on every machine
-	static std::set<int> units;
+// unit id -> auto-surface mode; ordered: the step runs in the same order on every machine
+std::map<int, bool>& AutoSurfaceUnits() {
+	static std::map<int, bool> units;
 	return units;
 }
 }
@@ -245,33 +247,44 @@ std::set<int>& AutoSurfaceUnits() {   // ordered: the step runs in the same orde
 void SetAutoSurface(int unit, bool on) {
 	CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr || !Check::MayWrite()) return;
-	if (on) AutoSurfaceUnits().insert(unit); else AutoSurfaceUnits().erase(unit);
+	AutoSurfaceUnits()[unit] = on;   // port 13-006: every sub is stepped, the mode only picks surface or drop
 	SetButton(*u, CO::CUSTOM_AUTO_SURFACE, on ? "1" : "0");
 }
 
-bool AutoSurface(int unit) { return AutoSurfaceUnits().count(unit) != 0; }
+bool AutoSurface(int unit) {
+	const auto it = AutoSurfaceUnits().find(unit);
+	return it != AutoSurfaceUnits().end() && it->second;
+}
 
 void StepAutoSurface() {
 	auto& units = AutoSurfaceUnits();
 	for (auto it = units.begin(); it != units.end();) {
-		const CUnit* u = unitHandler.GetUnit(*it);
+		CUnit* u = unitHandler.GetUnit(it->first);
 		if (u == nullptr || u->isDead) { it = units.erase(it); continue; }
 		const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
 		// port 13-006: surface to attack a unit no weapon can engage from below (not when idle, as the original)
 		Core::SubDive::SurfaceAsk ask;
-		ask.modeOn = true;
+		ask.modeOn = it->second;
 		ask.submerged = mt != nullptr && mt->IsSubmergedOrdered();
 		const CUnit* target = nullptr;
+		unsigned int tag = 0;
 		if (u->commandAI != nullptr && !u->commandAI->commandQue.empty()) {
 			const Command& c = u->commandAI->commandQue.front();
-			if (c.GetID() == CMD_ATTACK && c.GetNumParams() == 1) target = unitHandler.GetUnit(static_cast<int>(c.GetParam(0)));
+			if (c.GetID() == CMD_ATTACK && c.GetNumParams() == 1) {
+				target = unitHandler.GetUnit(static_cast<int>(c.GetParam(0)));
+				tag = c.GetTag();
+			}
 		}
 		ask.attacking = target != nullptr && !target->isDead;
 		if (ask.submerged && ask.attacking) {
 			const SWeaponTarget trg(target, true);
 			for (const CWeapon* w : u->weapons) if (w->TestTarget(target->pos, trg)) { ask.weaponCanHit = true; break; }
 		}
-		if (Core::SubDive::SurfacesToAttack(ask)) SetDive(*it, false);
+		if (Core::SubDive::SurfacesToAttack(ask)) SetDive(it->first, false);
+		else if (Core::SubDive::DropsAttack(ask)) {
+			const std::array<float, 1> remove{static_cast<float>(tag)};
+			Give(it->first, CMD_REMOVE, remove, 0);
+		}
 		++it;
 	}
 }

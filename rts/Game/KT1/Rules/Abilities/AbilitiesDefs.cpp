@@ -106,16 +106,29 @@ void Abilities::LoadConfig(const LuaTable& t) {
 	state.names.clear();
 	state.sets.clear();
 	tips.clear();
+	buffs.clear();
 	for (int i = 1; i <= names.GetLength(); ++i) state.names.push_back(names.GetString(i, ""));
 	for (int i = 1; i <= sets.GetLength(); ++i) {
 		const LuaTable set = sets.SubTable(i);
 		state.sets.emplace_back();
 		tips.emplace_back();
+		buffs.emplace_back();
 		for (int k = 1; k <= set.GetLength(); ++k) {
 			const LuaTable row = set.SubTable(k);
 			const AB::Upgrade u = UpgradeAt(row);
 			state.sets.back()[u.name] = u;
 			tips.back()[u.name] = row.GetString("tip", "");
+			// 13-008: optional buffs = {{affect = "vision", add = 0, mult = 1}, ...}; kinds in Core/Buffs/BuffLayer.h
+			const LuaTable list = row.SubTable("buffs");
+			for (int b = 1; list.IsValid() && b <= list.GetLength(); ++b) {
+				const LuaTable e = list.SubTable(b);
+				Core::Buffs::Buff buff;
+				buff.affect = Core::Buffs::AffectNamed(e.GetString("affect", ""));
+				if (buff.affect == Core::Buffs::Affect::Count) continue;
+				buff.add = e.GetFloat("add", 0.0f);     // DESIGN: no add
+				buff.mult = e.GetFloat("mult", 1.0f);   // DESIGN: no mult
+				buffs.back()[u.name].push_back(buff);
+			}
 		}
 	}
 	setCodes.clear();
