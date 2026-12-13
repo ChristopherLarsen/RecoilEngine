@@ -420,7 +420,7 @@ private:
 			Group& g = kinds[u->def];
 			if (g.count++ == 0 || distance < g.near.distance) g.near = {unit, distance};
 		}
-		std::vector<std::pair<const int, Group>> ordered(kinds.begin(), kinds.end());
+		std::vector<std::pair<int, Group>> ordered(kinds.begin(), kinds.end());
 		if (reach > 0.0f)
 			std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) { return a.second.near.distance < b.second.near.distance; });
 		for (const auto& [def, g]: ordered) {
