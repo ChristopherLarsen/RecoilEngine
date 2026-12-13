@@ -33,6 +33,6 @@ float FirstHitAmount(int32_t weaponDef, float engineDamage) { return Active() ? 
 float DeathThreshold() { return 0; }
 float DeathDelaySeconds() { return Active() ? answers->DeathDelay() : -1; }
 float LandDeathToWreckSeconds() { return Active() ? answers->LandDeathToWreck() : 0; }
-float ShipDeathToWreckSeconds() { return 0; }
+float ShipDeathToWreckSeconds() { return Active() ? answers->ShipDeathToWreck() : 0; }
 
 } // namespace KT1::Damage

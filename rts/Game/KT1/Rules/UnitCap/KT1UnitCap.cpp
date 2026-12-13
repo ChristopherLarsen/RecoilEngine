@@ -378,6 +378,7 @@ public:
 		return r != nullptr && r->SwitchMode() == Mode::On && r->initialized ? r : nullptr;
 	}
 	bool AtCapNow(int team, int extra) { return cap.AtCap(world, team, extra); }
+	bool AllowNow(int def, int team) { return cap.AllowTransfer(world, def, team); }
 	void SetBypass(bool on) { cap.bypass = on; }
 
 private:
@@ -443,6 +444,10 @@ void Defeated(int32_t team, const std::vector<int32_t>& left) {
 	if (UnitCap* r = UnitCap::Live()) r->Defeated(team, left);
 }
 bool AllowSpawn(int def, int team) { return UnitCap::NativeSpawn(def, team); }
+bool AllowBuild(int def, int team) {
+	UnitCap* r = UnitCap::Live();
+	return r == nullptr || r->AllowNow(def, team);
+}
 bool AtCap(int team, int extra) {
 	UnitCap* r = UnitCap::Live();
 	return r != nullptr && r->AtCapNow(team, extra);

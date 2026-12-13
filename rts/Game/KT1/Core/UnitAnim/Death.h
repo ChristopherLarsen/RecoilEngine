@@ -45,13 +45,21 @@ namespace Death {
 	constexpr float COLLAPSE_TILT_SPEED = 0.1f;   // PARITY: death.lua
 	constexpr float SINK_TILT = 0.5f;    // PARITY: death.lua sink tilt, radians
 	constexpr float SINK_DROP = 1.2f;    // PARITY: death.lua sink drop, share of the height
-	constexpr float SINK_WATER_S = 7.0f;   // DESIGN: port 02-077/082, a unit dying over water goes down slowly
+	constexpr float SINK_PER_SCALE_S = 4.0f;   // near the original: a sinking unit takes about 4 s per unit of scale
+	constexpr float SINK_SCALE_MIN = 2.0f, SINK_SCALE_MAX = 7.0f;   // near the original: scale clamp, so 8-28 s
+	constexpr float SCALE_PER_HEIGHT = 0.125f;   // DESIGN: scale from the unit's height in elmos (8 elmos per scale step)
 	constexpr int ODD_VARIANT = 2;       // DESIGN: death.lua, even variants turn +, odd -
 	constexpr int Z_VARIANT = 2;         // DESIGN: death.lua, variants from 2 turn about z
 
 	// how long the death plays: a sinking unit over water takes at least SINK_WATER_S
-	inline float Duration(int32_t cls, bool overWater, float delay) {
-		return (cls == DC_SINK && overWater && delay < SINK_WATER_S) ? SINK_WATER_S : delay;
+	// (02-077) the water sink scales with the unit: 4 s * clamp(scale, 2, 7)
+	inline float SinkSeconds(float height) {
+		const float s = height * SCALE_PER_HEIGHT;
+		return SINK_PER_SCALE_S * (s < SINK_SCALE_MIN ? SINK_SCALE_MIN : (s > SINK_SCALE_MAX ? SINK_SCALE_MAX : s));
+	}
+	inline float Duration(int32_t cls, bool overWater, float delay, float height) {
+		const float sink = SinkSeconds(height);
+		return (cls == DC_SINK && overWater && delay < sink) ? sink : delay;
 	}
 
 	inline void Play(const DeathIn& in, std::vector<DeathCall>& out) {
