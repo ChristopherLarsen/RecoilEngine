@@ -141,9 +141,12 @@ void State::ForgetCargo(int32_t u) {
 		carrierOf.erase(c);
 		DropStored(carrier, u);
 	}
-	const auto s = stored.find(u);   // a destroyed carrier's docked aircraft leave the marker behind with its list
+	const auto s = stored.find(u);   // a destroyed carrier's docked aircraft leave the marker and their carrier behind with its list
 	if (s != stored.end()) {
-		for (const int32_t a : s->second) dockOrdered.erase(a);
+		for (const int32_t a : s->second) {
+			dockOrdered.erase(a);
+			carrierOf.erase(a);
+		}
 		stored.erase(s);
 	}
 }
