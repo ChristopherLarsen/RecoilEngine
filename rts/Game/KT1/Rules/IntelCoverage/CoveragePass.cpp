@@ -203,7 +203,7 @@ void IntelCoverage::PlaceFakes(int32_t jammer, const UnitDef& blip) {
 			b->SetRadiusAndHeight(radius, height);            // KT1 lint: allow direct-write the jammer's size
 			if (moved) quadField.MovedUnit(b);
 		}
-		Doors::Place(*b, x + ox, z + oz);
+		Doors::PlaceAt(*b, x + ox, j->pos.y, z + oz);   // at the jammer's height, so an air jammer's decoys fly (recheck 02-061)
 		state.jamOffset[b->id] = offset;
 		state.blips[jammer].push_back(b->id);
 	}
@@ -220,8 +220,8 @@ void IntelCoverage::FollowFakes() {
 			const auto offset = state.jamOffset.find(fake);
 			if (b == nullptr || offset == state.jamOffset.end()) continue;
 			const float x = j->pos.x + offset->second[0], z = j->pos.z + offset->second[1];
-			if (b->pos.x == x && b->pos.z == z) continue;
-			Doors::Place(*b, x, z);
+			if (b->pos.x == x && b->pos.z == z && b->pos.y == j->pos.y) continue;
+			Doors::PlaceAt(*b, x, j->pos.y, z);
 		}
 	}
 }

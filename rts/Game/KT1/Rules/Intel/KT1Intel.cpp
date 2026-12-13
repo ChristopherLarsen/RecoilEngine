@@ -447,7 +447,7 @@ public:
 		// KT1 lint: allow direct-write,check-write as LosApply; only IntelCoverage (no check mode) calls it
 		u->SetLosStatus(a, u->CalcLosStatus(a));
 		// KT1 lint: allow direct-write,check-write as LosApply; only IntelCoverage (no check mode) calls it
-		u->SetLosStatus(a, (u->losStatus[a] & LOS_ALL_MASK_BITS) | LOS_PREVLOS);
+		u->SetLosStatus(a, (u->losStatus[a] & LOS_ALL_MASK_BITS) | LOS_PREVLOS | LOS_CONTRADAR);   // port 02-060: the ghost test wants both
 	}
 	void NativeTurn(bool on, int a) { turns = on; turn = on ? a : -1; }
 	const std::vector<int>& NativeRun() {

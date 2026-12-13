@@ -5,6 +5,7 @@
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/UI/MiniMap.h"
+#include "Game/KT1/Rules/Common/MapOverlay.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GL/glExtra.h"
@@ -89,7 +90,9 @@ std::vector<Wreck> WrecksInView() {
 		const auto* f = featureHandler.GetFeature(id);
 		if (f == nullptr || f->noDraw || f->def->geoThermal || f->resources.metal < MIN_RECLAIM) continue;
 		if (!gu->spectatingFullView && !f->IsInLosForAllyTeam(gu->myAllyTeam)) continue;
-		if (f->pos.x < 0.0f || f->pos.z < 0.0f || f->pos.x > width || f->pos.z > depth || !camera->InView(f->drawMidPos, 0.0f)) continue;
+		const auto& pl = MapOverlay::Current().playable;   // port 02-052: labels only inside the playable rectangle (all 0 = whole map)
+		const bool rect = pl[2] > pl[0] && pl[3] > pl[1];
+		if (f->pos.x < (rect ? pl[0] : 0.0f) || f->pos.z < (rect ? pl[1] : 0.0f) || f->pos.x > (rect ? pl[2] : width) || f->pos.z > (rect ? pl[3] : depth) || !camera->InView(f->drawMidPos, 0.0f)) continue;
 		out.push_back({{f->pos.x, f->pos.y, f->pos.z}, f->resources.metal});
 	}
 	return out;
