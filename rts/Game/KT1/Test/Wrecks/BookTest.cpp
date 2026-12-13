@@ -278,13 +278,14 @@ KT1_CASE("WRECK-FACTORS", "the unit's own factors, a tier the list does not hold
 	KT1_CHECK(Near(g.Kill(LAND + 1, T2, 0).wreck.metal, 80));
 }
 
-KT1_CASE("WRECK-NEGATIVE", "an overkill above 1 under a limit above 1 gives negative values, as the Lua computes them") {
+KT1_CASE("WRECK-OVERKILL-ABOVE-ONE", "an overkill above 1 leaves no wreck even under a limit above 1 (ECO-009 v2 R1, case E)") {
 	Values v = Fixture();
-	v.overkillLimit = 2;
+	v.overkillLimit = 2;   // the design data's limit
 	Game g(30, v);
 	g.Spawn(LAND);
-	const Result r = g.Kill(LAND, T1, 0, 1.5f);
-	KT1_CHECK(r.outcome == Outcome::Pending && Near(r.wreck.metal, -40) && Near(r.wreck.energy, -50));
+	KT1_CHECK(g.Kill(LAND, T1, 0, 1.5f).outcome == Outcome::Overkill);
+	g.Spawn(LAND + 1);
+	KT1_CHECK(g.Kill(LAND + 1, T1, 0, 1.0f).outcome == Outcome::Pending);   // exactly 1 still makes one, as the original's > test
 }
 
 KT1_CASE("WRECK-HIT", "overkill is the last damaging hit's; a paralyzer is no hit; the hit is forgotten at the death") {
@@ -625,4 +626,23 @@ KT1_CASE("WRECK-CAP-WORTH", "over the cap the wreck worth least goes, never the 
 		open.Step(i * 10 + 6);
 	}
 	KT1_CHECK(open.book.Ours(0) && open.book.Ours(1) && open.book.Ours(2));
+}
+
+KT1_CASE("WRECK-FLOAT-SINKS", "recheck 02-082: a hover or floating-amphibious unit dying over water gets the ship's sea-floor delay, on land the land delay") {
+	Values v = Fixture();      // wreck_delay 0.2 s
+	v.shipDelay = 3;           // our own test value
+	const auto run = [&](float ground) {
+		Game g(30, v);
+		std::vector<DefFacts> defs = Defs();
+		defs[T1].floats = true;
+		Settings s;
+		s.stepsPerSecond = 30;
+		g.book.Reset(s, defs, true, -1);
+		g.book.SetValues(v);
+		g.world.ground = ground;
+		g.Spawn(LAND);
+		return g.Kill(LAND, T1, 10).wreck.at - 10;
+	};
+	KT1_CHECK_EQ(run(-40.0f), 90);   // 3 s at 30 steps
+	KT1_CHECK_EQ(run(0.0f), 6);      // 0.2 s
 }

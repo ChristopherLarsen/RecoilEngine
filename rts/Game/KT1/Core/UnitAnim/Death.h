@@ -34,6 +34,7 @@ struct DeathIn {
 	float h = 0;
 	bool crit = true;    // CRIT_ON: the criteria effects are on (no shatter)
 	int32_t shatterFlags = 0, throwFlags = 0;
+	float depth = 0;     // sink over water: the drop to the sea floor below the unit, elmos (0: none, the pose drops SINK_DROP * h)
 };
 
 namespace Death {
@@ -62,6 +63,22 @@ namespace Death {
 		return (cls == DC_SINK && overWater && delay < sink) ? sink : delay;
 	}
 
+	// (recheck 02-082 #2) PARITY: Unit.lua sinks every mobile non-structure unit that dies on the water layer, and a hover or
+	// floating-amphibious unit takes that layer over water, so over water it plays the sink whatever its own class
+	inline int32_t ClassNow(int32_t cls, bool overWater, bool floats) {
+		return (overWater && floats) ? static_cast<int32_t>(DC_SINK) : cls;
+	}
+	// (recheck 02-082 #1) PARITY: Unit.lua's sink runs until the hull reaches the sea floor, so over water the pose drops to
+	// the floor; on land (no depth) it keeps death.lua's SINK_DROP share of the height
+	inline float SinkDrop(float h, float depth) {
+		return depth > 0 ? depth : h * SINK_DROP;
+	}
+	// (recheck 02-082 #1) the hull is held until its wreck is due on the sea floor (Unit.lua makes the wreck as the sinking
+	// hull is removed, never after it)
+	inline float HoldSeconds(float wait, bool sinksOverWater, float wreckDue) {
+		return (sinksOverWater && wreckDue > wait) ? wreckDue : wait;
+	}
+
 	inline void Play(const DeathIn& in, std::vector<DeathCall>& out) {
 		for (const int32_t p : in.pieces) out.push_back({DTH_STOP_SPIN, p, 1, 0, STOP_DECEL});
 		const float sign = (in.variant % ODD_VARIANT == 0) ? 1.0f : -1.0f;
@@ -81,9 +98,11 @@ namespace Death {
 			case DC_COLLAPSE:
 				if (b >= 0) { out.push_back({DTH_MOVE, b, 1, -h * COLLAPSE_DROP, h * COLLAPSE_DROP / delay}); out.push_back({DTH_TURN, b, 2, sign * COLLAPSE_TILT, COLLAPSE_TILT_SPEED}); }
 				break;
-			default:   // sink
-				if (b >= 0) { out.push_back({DTH_TURN, b, 2, sign * SINK_TILT, SINK_TILT / delay}); out.push_back({DTH_MOVE, b, 1, -h * SINK_DROP, h * SINK_DROP / delay}); }
+			default: {   // sink
+				const float drop = SinkDrop(h, in.depth);
+				if (b >= 0) { out.push_back({DTH_TURN, b, 2, sign * SINK_TILT, SINK_TILT / delay}); out.push_back({DTH_MOVE, b, 1, -drop, drop / delay}); }
 				break;
+			}
 		}
 		for (const int32_t p : in.thrown) { out.push_back({DTH_EXPLODE, p, 0, 0, 0, in.throwFlags}); out.push_back({DTH_HIDE, p}); }
 	}
