@@ -179,7 +179,7 @@ void Carry::Fallback(const OrderIn& o, bool& remove) {
 	const auto in = state.carrierOf.find(o.unit);
 	if (in != state.carrierOf.end() && in->second == pad) return;
 	remove = false;
-	if (IsCarrier(pad)) { Pend(pad, o.unit); return; }                        // ORD-009 R5
+	if (IsCarrier(pad)) { MarkDocked(o.unit); Pend(pad, o.unit); return; }    // ORD-009 R5; 11-046: a Dock, not a load
 	const CUnit* p = Unit(pad);
 	const float d2 = Dist2(*p, *u), reach = DOCK_REACH * MU;
 	const auto since = state.dockSince.find(o.unit);
@@ -243,6 +243,7 @@ void Carry::PadsDestroyed(int32_t u) {
 	state.repairDue.erase(u);
 	state.dockSent.erase(u);
 	state.airPhase.erase(u);
+	state.dockOrdered.erase(u);   // 11-046
 	FuelApi::Destroyed(u);
 	state.dockSince.erase(u);
 	Leave(u);

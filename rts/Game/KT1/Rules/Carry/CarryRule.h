@@ -54,6 +54,7 @@ public:
 	void Store(int32_t c, int32_t a);
 	int32_t Release(int32_t c);
 	void Pend(int32_t c, int32_t a);
+	void MarkDocked(int32_t a);   // 11-046: a Dock that reaches a carrier shares the load path; this tells them apart
 	bool IsCarrier(int32_t c) const;
 	float FreePlaces(int32_t c) const;
 	bool AllowCargoOrder(const OrderIn& o);
@@ -114,6 +115,7 @@ private:
 	int CargoCallIn(const std::string& callin, lua_State* L, int first);
 	void Publish(const CUnit& t);
 	void Launches(int32_t f);
+	void CarrierUndocks();   // 11-046: a marked stored aircraft leaves once fuelled and whole (CarryCargo.cpp)
 	void PaceUnloads(int32_t f);
 	void Ride();
 	void DropRefused();

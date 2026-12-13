@@ -88,7 +88,7 @@ template<class A> void All(A& a, State& s) {
 	F(a, s.navalInterval); F(a, s.lowFuel); F(a, s.repairSteps); F(a, s.cargoCap); F(a, s.cargoDies); F(a, s.autoDock); F(a, s.fuelTold);
 	F(a, s.idleLandFailures);
 	F(a, s.stored); F(a, s.pending); F(a, s.loadSeq); F(a, s.carrierOf); F(a, s.nextNaval); F(a, s.runStart); F(a, s.runCount);
-	F(a, s.firstDue); F(a, s.lastRelease); F(a, s.unloading); F(a, s.alloc); F(a, s.launching); F(a, s.refused); F(a, s.notes);
+	F(a, s.dockOrdered); F(a, s.firstDue); F(a, s.lastRelease); F(a, s.unloading); F(a, s.alloc); F(a, s.launching); F(a, s.refused); F(a, s.notes);
 	F(a, s.occupants); F(a, s.waiting); F(a, s.padOf); F(a, s.slotOf); F(a, s.dockSince); F(a, s.repPend); F(a, s.dockSent);
 	F(a, s.repairDue); F(a, s.extraDue); F(a, s.idleFallback); F(a, s.callBusy); F(a, s.callDue); F(a, s.emptied);
 	F(a, s.restoring); F(a, s.speedBase); F(a, s.cargoFactor); F(a, s.asks); F(a, s.nextAsk); F(a, s.airPhase);
