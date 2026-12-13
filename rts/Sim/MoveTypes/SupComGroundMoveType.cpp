@@ -127,8 +127,6 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(submarine),
 	CR_MEMBER(subOrdered),
 	CR_MEMBER(diveDepth),
-	CR_MEMBER(seabedFollow),
-	CR_MEMBER(seabedDepth),
 	CR_MEMBER(diveFrames),
 	CR_MEMBER(depthFrom),
 	CR_MEMBER(depthTo),
@@ -212,6 +210,11 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(hoverLeanWobbleFactor),
 	CR_MEMBER(hoverLeanWobbleSpeed),
 	CR_MEMBER(hoverLeanMaxAccel),
+	// save order is append-only: 03-119 seabed members moved here (recheck 03-119 #3)
+	CR_MEMBER(seabedFollow),
+	CR_MEMBER(seabedDepth),
+	// recheck 03-119 #1: appended so the members above keep their saved places
+	CR_MEMBER(liftDepth),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -326,16 +329,16 @@ static constexpr float LINEUP_STEP = 0.25f;
 static constexpr float YIELD_LOOKAHEAD_FRAMES = 20.0f;
 
 CONFIG(bool, SupComPathSmooth).defaultValue(false).description("supcom: 1 makes SupComGroundMoveType units steer to the furthest waypoint ahead they reach in a straight line over open ground, clear of walls and structures, not the engine's 8-direction grid path (PTH-001 B and I); default 0 (off: it still costs PTH-002-A and PTH-004-D) follows the waypoints as before.");
-static bool PathSmoothOn() { static const bool on = configHandler->GetBool("SupComPathSmooth"); return on; }
+static bool PathSmoothOn() { static const bool on = SupComSimSwitch::Get("SupComPathSmooth", false); return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
 // path smoothing: waypoints looked ahead, and frames between re-checks of the target (PLACEHOLDER)
 static constexpr int SMOOTH_LOOKAHEAD = 32;
 static constexpr int SMOOTH_RECHECK_FRAMES = 8;
 
 CONFIG(bool, SupComExactGoal).defaultValue(true).description("supcom: a SupComGroundMoveType unit's move ends at its goal when its own footprint fits there; the engine widens the arrival radius by the footprint radius whenever its wider move class does not fit (PTH-001-F, PTH-003); 0 widens as before.");
-static bool ExactGoalOn() { static const bool on = configHandler->GetBool("SupComExactGoal"); return on; }
+static bool ExactGoalOn() { static const bool on = SupComSimSwitch::Get("SupComExactGoal", true); return on; }  // recheck 03-115/03-117: synced mod option, not the per-machine setting (desync)
 
 CONFIG(bool, SupComCrowdArrive).defaultValue(true).description("supcom: a SupComGroundMoveType unit in a crowd keeps driving to its goal for a while before its order counts as arrived outside the goal radius (the engine ends it when it touches a unit near the goal, or widens the radius while it waits) (PTH-004 A and B); 0 arrives as before.");
-static bool CrowdArriveOn() { static const bool on = configHandler->GetBool("SupComCrowdArrive"); return on; }
+static bool CrowdArriveOn() { static const bool on = SupComSimSwitch::Get("SupComCrowdArrive", true); return on; }  // recheck 03-115/03-117: synced mod option, not the per-machine setting (desync)
 // the longest an order's early arrivals are held back in all (PLACEHOLDER: under PTH-004's stuck.time plus stuck.recover)
 static constexpr int CROWD_MAX_FRAMES = GAME_SPEED * 5;
 
@@ -373,7 +376,7 @@ static void FootHalf(const CUnit* u, float& hx, float& hz)
 static float CrowdHalfWidth(const CUnit* u) { return std::max(u->xsize, u->zsize) * SQUARE_SIZE * 0.5f; }
 
 CONFIG(bool, SupComGapQueue).defaultValue(true).description("supcom: at a gap their own width, SupComGroundMoveType units pass one at a time in the order they arrive: each keeps a footprint of room behind the unit queued before it instead of pushing in beside it (PTH-002 R2, case A; PTH-004-A); 0 crowds the gap as before.");
-static bool GapQueueOn() { static const bool on = configHandler->GetBool("SupComGapQueue"); return on; }
+static bool GapQueueOn() { static const bool on = SupComSimSwitch::Get("SupComGapQueue", true); return on; }  // recheck 03-115/03-117: synced mod option, not the per-machine setting (desync)
 
 // PTH-002 v8 R9: of two movers crossing, the second to arrive slows and lets the first by, whatever their weights
 static bool CrossYieldOn() { static const bool on = SupComSimSwitch::Get("SupComCrossYield", true); return on; }
@@ -388,7 +391,7 @@ CONFIG(bool, SupComYieldReturn).defaultValue(false).description("supcom: an idle
 static bool YieldReturnOn() { static const bool on = SupComSimSwitch::Get("SupComYieldReturn", false); return on; }
 static constexpr int YIELD_RETURN_DELAY_FRAMES = 30;   // DESIGN: PTH-002 v2 traffic.return_delay_max default 30 ticks: the mover has been at rest this long
 CONFIG(bool, SupComTurnGo).defaultValue(true).description("supcom: SupComGroundMoveType units with customParams.supcom_reverse_dist reverse to a goal behind them within that distance (else drive forwards), and units with customParams.supcom_turn_go_angle turn on the spot from rest until their heading is within that angle of their way before they move off; 0 (or no keys) keeps the engine's own reverse choice and moves off while turning, as before.");
-static bool TurnGoOn() { static const bool on = configHandler->GetBool("SupComTurnGo"); return on; }
+static bool TurnGoOn() { static const bool on = SupComSimSwitch::Get("SupComTurnGo", true); return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
 // a unit joins the queue this far before the gap along its axis, elmos (PLACEHOLDER: SF-PTH-002 counts arrival 2 cells
 // before the wall face, 2.5 cells from the gap's centre)
 static constexpr float GAPQ_REACH = SQUARE_SIZE * 5.0f;
@@ -435,7 +438,7 @@ CONFIG(bool, SupComParityReverse).defaultValue(true).description("supcom: MOV-PA
 static bool ParityReverseOn() { static const bool on = SupComSimSwitch::Get("SupComParityReverse", true); return on; }
 
 CONFIG(bool, SupComDirectCost).defaultValue(true).description("supcom: a straight line to the goal is driven directly only if no square on it is slower than open ground (PTH-001-D: costly areas are left to the path); 0 checks only impassable squares, as before.");
-static bool DirectCostOn() { static const bool on = configHandler->GetBool("SupComDirectCost"); return on; }
+static bool DirectCostOn() { static const bool on = SupComSimSwitch::Get("SupComDirectCost", true); return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
 static bool YieldLog() { static const bool on = configHandler->GetBool("SupComYieldLog"); return on; }
 
 // a spot made way to: up to this many footprints ahead along the mover's direction and to either side
@@ -579,6 +582,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 	scBraking = false;
 	scStopNow = false;
 	scBlockedFrames = 0;
+	scRestart = false;  // recheck 03-113: a fresh order accelerates from rest, not at a pending restart speed
 	smoothPathID = 0;
 	smoothFrame = -1;
 	smoothPts.clear();
@@ -766,10 +770,21 @@ bool CSupComGroundMoveType::HoldLastLeg()
 	return true;
 }
 
+// recheck 03-101/03-102: the original drives through a goal at top speed only when the current command and the next are both
+// movement ones (move, attack, patrol, fight, guard); a build, reclaim or other work order queued behind a move still brakes into it
+static bool IsBusyMoveCmd(int id) { return (id == CMD_MOVE || id == CMD_ATTACK || id == CMD_PATROL || id == CMD_FIGHT || id == CMD_GUARD); }
+static bool SpeedThroughQueued(const CUnit* owner)
+{
+	const CCommandQueue& q = owner->commandAI->commandQue;
+	if (q.size() <= 1)
+		return false;
+	return IsBusyMoveCmd(q[0].GetID()) && IsBusyMoveCmd(q[1].GetID());
+}
+
 bool CSupComGroundMoveType::ArrivalAllowed() const
 {
 	// the order is complete once the unit is at rest; queued waypoints are passed through
-	return (scSpeed <= 0.0f || owner->commandAI->commandQue.size() > 1);
+	return (scSpeed <= 0.0f || SpeedThroughQueued(owner));
 }
 
 
@@ -2528,7 +2543,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 				const float arrival = std::max(goalRadius, float(SQUARE_SIZE));
 				const float sec1 = 1.0f / std::max(math::cos(d * 0.5f), 0.05f) - 1.0f;
 				const float r = std::max(arrival / std::max(sec1, 1e-3f), MIN_CORNER_RADIUS);
-				const float w = turnRate * math::TWOPI / SPRING_CIRCLE_DIVS;
+				// PARITY: CAiPathSpline caps from the travel turn rate (mTurnRate), not the hover facing rate (recheck 03-102 #1)
+				const float w = baseTurnRate * math::TWOPI / SPRING_CIRCLE_DIVS;
 				const float cap = w * r;
 				const float allow = math::sqrt(cap * cap + 2.0f * decRate * std::max(toPoint - arrival, 0.0f));
 
@@ -2551,8 +2567,10 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		// has a huge circle, so no cap in effect).
 		{
 			const float3 here = owner->pos * XZVector;
-			const float3 fwd = (flatFrontDir * XZVector).SafeNormalize2D();
-			const float w = turnRate * math::TWOPI / SPRING_CIRCLE_DIVS;
+			// PARITY: the circle is tangent to the travel direction and turned at the travel rate (CAiPathSpline mTurnRate);
+			// a hover's body facing rate applies only to the body afterwards (recheck 03-102 #1)
+			const float3 fwd = (MotionDir() * XZVector).SafeNormalize2D();
+			const float w = baseTurnRate * math::TWOPI / SPRING_CIRCLE_DIVS;
 			const float arrival = std::max(goalRadius, float(SQUARE_SIZE));
 			const auto CircleCap = [&](const float3& target) {
 				const float3 rel = (target * XZVector) - here;
@@ -2588,7 +2606,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	// for move orders, the goal radius for orders that only need to come within reach
 	float stopDist = NO_STOP;
 
-	if (!stop && owner->commandAI->commandQue.size() <= 1) {
+	if (!stop && !SpeedThroughQueued(owner)) {
 		const float stopRadius = ((goalRadius > SQUARE_SIZE)? goalRadius: 0.0f) + extraRadius;
 
 		stopDist = goalPos.distance2D(owner->pos) - stopRadius;
@@ -2650,7 +2668,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	if (deadHold) {
 		scSpeed = 0.0f;
 		dist = 0.0f;
-	} else if (scRestart && !stop && !scBraking) {
+	} else if (scRestart && blockedRestart > 0.0f && !stop && !scBraking) {
+		// recheck 03-113: with no restart speed (the default 0) a blocked step is followed by the ordinary advance from rest
 		// the step after a blocked one is taken at the restart speed, once any turn on the spot from rest is done
 		scDir = wantDir;
 		if (scSpeed <= 0.0f && !backTurn && HoldForTurn(wantDir)) {
@@ -2676,7 +2695,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	}
 
 	// a pending restart waits through frames at rest (turning on the spot, the edge dead time) for the first step taken
-	if (dist > 0.0f || stop || scBraking)
+	if (dist > 0.0f || stop || scBraking || blockedRestart <= 0.0f)
 		scRestart = false;
 
 	// MOV-PAR M-11: with a facing rate the path direction turns at the def's turn rate towards the way while the body yaws
@@ -3015,6 +3034,11 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 
 float CSupComGroundMoveType::CurrentDepth() const
 {
+	// PARITY: CUnitMotion SnapToWater stores the floor-clamped elevation in mSubElevation, so a shallow-floor lift is
+	// kept after the water deepens again, until the next dive order (recheck 03-119 #1)
+	if (liftDepth >= 0.0f && !IsDiving())
+		return std::min(liftDepth, depthTo);
+
 	if (depthFrames <= 0.0f)
 		return depthTo;
 
@@ -3045,6 +3069,7 @@ void CSupComGroundMoveType::StartDive(bool submerge)
 	// proportional frames below then smoothstep that depth to 0 (03-119)
 	const float from = (!submerge && seabedDepth > 0.0f)? seabedDepth: CurrentDepth();
 	seabedDepth = 0.0f;
+	liftDepth = -1.0f;
 	const float to = submerge? diveDepth: 0.0f;
 
 	subOrdered = submerge;
@@ -3335,6 +3360,8 @@ void CSupComGroundMoveType::AdjustPosToWaterLine()
 		const float height = KT1::Core::SubDive::TargetHeight(floor, -CurrentDepth(), floorClearance, following);
 		if (following)
 			seabedDepth = -height;
+		else if (subOrdered && !IsDiving() && height > -CurrentDepth())
+			liftDepth = std::max(0.0f, -height);
 		owner->Move(UpVector * (height - owner->pos.y), true);
 		return;
 	}

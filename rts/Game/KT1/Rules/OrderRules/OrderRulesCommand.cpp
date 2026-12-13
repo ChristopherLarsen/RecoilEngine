@@ -99,11 +99,19 @@ bool Held(const CUnit& transport, float x, float z, float query) {
 bool UnloadGap(Table& table, const CompiledRow& row, const CommandAsk& ask) {
 	const ::Command& c = ask.command;
 	const float x = c.GetParam(X), z = c.GetParam(Z);
-	if (!Held(ask.unit, x, z, table.config.values.unload_query_elmo)) return true;
+	// recheck 03-114 #3: an unload that takes no short set-down drops any earlier set-down point, so later cargo of
+	// this transport unloads at the transport's goal (PARITY: CUnitUnloadUnits) instead of a stale point
+	const auto clearPending = [&]() {
+		const auto old = table.state.SlotOf(ask.unit.id);
+		if (old != Core::DenseIndex::NONE) table.state.unload[old] = {};
+	};
+	if (!Held(ask.unit, x, z, table.config.values.unload_query_elmo)) { clearPending(); return true; }
 	Rows::UnloadPoints points;
 	if (!Rows::PlanUnloadPoints(ask.unit.pos.x, ask.unit.pos.z, x, z, ask.def.landShortGap, ask.def.cargoShortGap,
-			table.config.values.unload_same_elmo, points))
+			table.config.values.unload_same_elmo, points)) {
+		clearPending();
 		return true;
+	}
 	std::array<float, Core::Orders::ISSUE_PARAMS> params{};
 	const size_t n = std::min<size_t>(c.GetNumParams(), params.size());
 	for (size_t i = 0; i < n; ++i) params[i] = c.GetParam(i);

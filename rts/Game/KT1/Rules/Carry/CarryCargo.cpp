@@ -314,6 +314,21 @@ void Carry::CargoDestroyed(int32_t u) {
 	const int32_t carrier = c != state.carrierOf.end() ? c->second : -1;
 	state.ForgetCargo(u);
 	if (carrier >= 0) HoverHold(carrier);   // MOV-015 v5: a destroyed stored aircraft may be the last
+	// recheck 03-105: cargo killed aboard leaves its transport's load (the engine raises no UnitUnloaded for it), and the
+	// transport's speed is worked out again from what is left, as the original's detach on death restores it
+	std::vector<int32_t> lighter;
+	for (auto& [t, seq] : state.loadSeq) {
+		const auto at = std::find(seq.begin(), seq.end(), u);
+		if (at == seq.end()) continue;
+		seq.erase(at);
+		lighter.push_back(t);
+	}
+	if (lighter.empty()) return;
+	state.alloc.erase(u);
+	for (const int32_t t : lighter) {
+		if (const CUnit* tu = Unit(t)) Publish(*tu);
+		ApplyCargoSpeed(t);
+	}
 }
 
 void Carry::Launches(int32_t f) {
