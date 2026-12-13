@@ -8,6 +8,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/SelectedUnitsHandler.h"   // KT1 lint: allow sim-draw-include as Spring.SetUnitNoSelect: a stored unit leaves the selection; nothing is read back
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
@@ -239,11 +240,15 @@ int32_t Carry::Release(int32_t c) {
 	state.pending.erase(c);
 	for (const int32_t a : list) {
 		state.carrierOf.erase(a);
+		state.dockOrdered.erase(a);
 		Show(a);
 	}
 	HoverHold(c);   // MOV-015 v5: nothing stored any more
 	return static_cast<int32_t>(list.size());
 }
+
+// 11-046: a Dock order on a carrier takes the same load path as a load order; the marker lets the undock walk tell them apart
+void Carry::MarkDocked(int32_t a) { state.dockOrdered.insert(a); }
 
 void Carry::Pend(int32_t c, int32_t a) {
 	std::vector<int32_t>& list = state.pending[c];
@@ -380,6 +385,36 @@ void Carry::Launches(int32_t f) {
 		Show(a);
 		CUnit* u = Unit(a);
 		if (u != nullptr && l.hasZ) Order(*u, CMD_MOVE, {l.x, l.y, l.z});
+	}
+}
+
+// 11-046 (CUnitRefuel.cpp): a carrier releases a docked aircraft once its tank is past the gate and it is whole; a dived
+// carrier keeps its deck shut, as it keeps aircraft from landing (port 13-013). A load-ordered aircraft has no marker and
+// stays until it is launched or unloaded.
+void Carry::CarrierUndocks() {
+	std::vector<int32_t> keys;
+	for (const auto& [c, list] : state.stored) keys.push_back(c);
+	for (const int32_t c : keys) {
+		const CUnit* carrier = Unit(c);
+		if (carrier == nullptr || carrier->IsUnderWater()) continue;
+		const auto it = state.stored.find(c);
+		if (it == state.stored.end()) continue;
+		const std::vector<int32_t> list = it->second;
+		for (const int32_t a : list) {
+			if (state.dockOrdered.count(a) == 0) continue;
+			CUnit* u = Unit(a);
+			if (u == nullptr) {
+				state.dockOrdered.erase(a);
+				continue;
+			}
+			float ratio = 1.0f;   // DESIGN: no tank, no wait
+			float fuel = 0;
+			if (const float cap = state.Of(u->unitDef->id).fuelCap; cap > 0 && FuelApi::Get(a, fuel)) ratio = fuel / cap;
+			if (!CY::ReadyToUndock(ratio, u->health, u->maxHealth)) continue;
+			state.Undock(c, a);
+			Show(a);
+			HoverHold(c);
+		}
 	}
 }
 
@@ -530,6 +565,7 @@ void Carry::Loads(int32_t f) {
 void Carry::CargoFrame(int32_t f) {
 	Launches(f);
 	PaceUnloads(f);
+	CarrierUndocks();   // 11-046: before Ride, so a released aircraft flies free this frame
 	Ride();
 	if (f % Core::Rate::Every(LOOK_S) == 0) DropRefused();
 	Loads(f);

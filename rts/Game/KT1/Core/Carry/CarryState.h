@@ -17,9 +17,10 @@
 
 namespace KT1::Core::Carry {
 
-constexpr uint32_t SAVE_VERSION = 5;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval)
+constexpr uint32_t SAVE_VERSION = 6;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered)
 constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
 constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
+constexpr float UNDOCK_FUEL = 0.992f;       // DESIGN near-parity (11-046): the original's 0.99, strictly greater
 constexpr float LANDED_VISION = 0.52f;      // DESIGN near-parity (MOV-015 v5): a landed aircraft keeps this share of its vision and water vision (the original's half); the same value in gamedata/kt1/intelcoverage.lua's landed_vision
 
 // one aircraft's place in its landing cycle, as the move type reports it each step
@@ -80,6 +81,7 @@ struct State {
 	std::map<int32_t, Launching> launching;
 	std::map<int32_t, std::set<int32_t>> refused;
 	std::map<int32_t, Note> notes;
+	std::set<int32_t> dockOrdered;            // 11-046: stored aircraft whose way in was a Dock order, not a load
 	// pads
 	std::map<int32_t, std::vector<int32_t>> occupants, waiting;
 	std::map<int32_t, int32_t> padOf, slotOf, dockSince;
@@ -103,6 +105,7 @@ struct State {
 	void LeaveQueue(int32_t pad, int32_t unit);
 	int32_t FreeSlot(int32_t pad, int32_t aircraft) const;  // the lowest slot no other occupant has
 	void DropStored(int32_t carrier, int32_t aircraft);
+	void Undock(int32_t carrier, int32_t aircraft);          // 11-046: a docked aircraft leaves the carrier's books
 	void DropOccupant(int32_t pad, int32_t aircraft);
 	void ForgetCargo(int32_t unit);                          // spc_cargo UnitDestroyed
 	float RepairPart(int32_t aircraft, float health, float maxHealth, float perFrame) const;
@@ -131,6 +134,10 @@ bool BreaksOffToPad(DockFront front, bool patrolQueued);
 bool HoverInsteadOfLand(float hoverHeight, bool loading, int32_t loaded);
 // the idle lowering's target height: never below the transport hover height
 float IdleTargetHeight(float height, float hoverHeight);
+
+// 11-046 (CUnitRefuel.cpp): a docked aircraft may leave once its tank is strictly past UNDOCK_FUEL and it is whole; the
+// health gate is categorical, as the original's == (>= with FAF patch #169)
+bool ReadyToUndock(float fuelRatio, float health, float maxHealth);
 
 void Save(const State& s, Registry::Writer& w);
 bool Load(State& s, size_t maxUnits, Registry::Reader& r);

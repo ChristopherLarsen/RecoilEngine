@@ -42,6 +42,7 @@ int32_t State::LaunchFront(int32_t carrier, int32_t frame, float interval, int32
 	const int32_t aircraft = list->second.front();
 	list->second.erase(list->second.begin());
 	carrierOf.erase(aircraft);
+	dockOrdered.erase(aircraft);
 	if (list->second.empty()) {
 		stored.erase(list);
 		launching.erase(carrier);
@@ -91,6 +92,17 @@ void State::DropStored(int32_t carrier, int32_t aircraft) {
 	if (it != stored.end()) Remove(it->second, aircraft);
 }
 
+// 11-046: the aircraft leaves every book a docked carrier aircraft can be in; the empty list goes too
+void State::Undock(int32_t carrier, int32_t aircraft) {
+	const auto it = stored.find(carrier);
+	if (it != stored.end()) {
+		Remove(it->second, aircraft);
+		if (it->second.empty()) stored.erase(it);
+	}
+	carrierOf.erase(aircraft);
+	dockOrdered.erase(aircraft);
+}
+
 void State::DropOccupant(int32_t pad, int32_t aircraft) {
 	const auto it = occupants.find(pad);
 	if (it != occupants.end()) Remove(it->second, aircraft);
@@ -112,13 +124,18 @@ void State::ForgetCargo(int32_t u) {
 	speedBase.erase(u);
 	cargoFactor.erase(u);
 	airPhase.erase(u);
+	dockOrdered.erase(u);
 	const auto c = carrierOf.find(u);
 	if (c != carrierOf.end()) {
 		const int32_t carrier = c->second;
 		carrierOf.erase(c);
 		DropStored(carrier, u);
 	}
-	stored.erase(u);
+	const auto s = stored.find(u);   // a destroyed carrier's docked aircraft leave the marker behind with its list
+	if (s != stored.end()) {
+		for (const int32_t a : s->second) dockOrdered.erase(a);
+		stored.erase(s);
+	}
 }
 
 float State::RepairPart(int32_t a, float health, float maxHealth, float perFrame) const {
@@ -192,6 +209,10 @@ bool HoverInsteadOfLand(float hoverHeight, bool loading, int32_t loaded) {
 }
 
 float IdleTargetHeight(float height, float hoverHeight) { return std::max(height, hoverHeight); }
+
+bool ReadyToUndock(float fuelRatio, float health, float maxHealth) {
+	return fuelRatio > UNDOCK_FUEL && health >= maxHealth;
+}
 
 bool BreaksOffToPad(DockFront front, bool patrolQueued) {
 	if (front == DockFront::Guard) return true;
