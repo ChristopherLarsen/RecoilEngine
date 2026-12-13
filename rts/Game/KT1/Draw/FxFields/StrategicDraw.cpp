@@ -2,6 +2,7 @@
 // KT1 StrategicFx: the drawing (gfx_strategic.lua, gfx_tactical.lua). Every figure is the look's own (DESIGN).
 
 #include "Game/KT1/Draw/FxFields/StrategicSystem.h"
+#include "Game/KT1/Draw/FxFields/TargetBeams.h"
 
 #include <algorithm>
 #include <cmath>
@@ -69,6 +70,7 @@ void StrategicRule::DrawDecals() {
 }
 
 void StrategicRule::DrawWorld(const DrawContext& ctx) {
+	KT1::DrawTargetBeams();   // KT1 port 06-046
 	const CameraFacts& cam = ctx.facts.Camera();
 	{
 		State state;

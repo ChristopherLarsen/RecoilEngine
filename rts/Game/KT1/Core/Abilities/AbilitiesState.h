@@ -202,6 +202,9 @@ struct Effects {   // CMD-008 R1 to R4 of the installed set
 	int32_t drones = 0;
 };
 Effects EffectsOf(const State& s, const Upgraded& u);
+// 06-075: a weapon gated by an upgrade name is on while that upgrade is installed; ungated (empty) always on.
+// PARITY: lua sim/weapon.lua SetWeaponEnabled (Blueprint.EnabledByEnhancement)
+bool GatedOn(const State& s, const Upgraded& u, const std::string& gate);
 float ApproachRange(const Effects& e, bool submerged);   // 11-130: the torpedo's reach submerged with it fitted, else the guns'
 float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice
 	float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE);
