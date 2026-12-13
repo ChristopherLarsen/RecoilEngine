@@ -47,6 +47,7 @@
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/SupComFogMask.h"
 #include "Rendering/Shaders/ShaderHandler.h"
+#include "System/Config/ConfigHandler.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
@@ -151,7 +152,7 @@ public:
 private:
 	struct Loc { GLint lightDir = -1, ambient = -1, diffuse = -1, density = -1, cameraPos = -1, shadowsOn = -1, mapSize = -1,
 	             shadowTex = -1, shadowMat = -1, waterBase = -1, waterMin = -1, waterAbsorb = -1, infoTex = -1, infoGen = -1,
-	             infoMul = -1, infoOn = -1; bool mapSizeVec4 = false; };
+	             infoMul = -1, infoOn = -1, fidelity = -1; bool mapSizeVec4 = false; };
 
 	static int LInfo(lua_State* L);
 
@@ -243,6 +244,7 @@ private:
 		uniforms.infoGen = loc("infoTexGen");
 		uniforms.infoMul = loc("infoTexIntensityMul");
 		uniforms.infoOn = loc("infoTexOn");
+		uniforms.fidelity = loc("fidelity");             // RND-001 20-070: the level-of-detail tier (Tier())
 		// mapSize: the WIP stage declares vec2; SupComLuaMapShadows sets a vec4 one (size, 1 / size)
 		GLint count = 0;
 		glGetProgramiv(id, GL_ACTIVE_UNIFORMS, &count);
@@ -291,15 +293,29 @@ private:
 		if (u.infoGen >= 0) glUniform2f(u.infoGen, 1.0f / (mapDims.pwr2mapx * SQUARE_SIZE), 1.0f / (mapDims.pwr2mapy * SQUARE_SIZE));
 		if (u.infoMul >= 0) glUniform1f(u.infoMul, float(infoTextureHandler->InMetalMode()) + 1.0f);
 		if (u.infoOn >= 0) glUniform1f(u.infoOn, infoTextureHandler->IsEnabled() ? 1.0f : 0.0f);
+		if (u.fidelity >= 0) glUniform1i(u.fidelity, s->Tier());
 		if (shadows) {     // SupComLuaMapShadows bound the depth texture to unit 4 with compare on
 			if (u.shadowTex >= 0) glUniform1i(u.shadowTex, UNIT_SHADOW);
 			if (u.shadowMat >= 0) glUniformMatrix4fv(u.shadowMat, 1, GL_FALSE, shadowHandler.GetShadowMatrixRaw());
 		}
 	}
 
+	// 20-070: the shader path by the level-of-detail setting (RND-002 v3 R8: GroundDetail 30 / 60 / 120 = lowest / middle /
+	// highest). 0 full path, 1 medium (one albedo sample per layer), 2 low (also no layer normal). The setting is read again
+	// every 64th ground draw, not on every one, to keep the per-frame cost small.
+	int Tier() {
+		if ((tierDraws++ & 63u) == 0) {      // DESIGN: 64 draws, about one second
+			const int gd = configHandler->GetInt("GroundDetail");
+			tier = gd < 60 ? 2 : (gd < 120 ? 1 : 0);   // PARITY:RND-002 v3 R8 (the three option values 30 / 60 / 120)
+		}
+		return tier;
+	}
+
 	Stack stack;
 	Textures tex;
 	Loc uniforms;
+	unsigned tierDraws = 0;
+	int tier = 1;
 	Shader::IProgramObject* program = nullptr;
 	bool tried = false;
 	bool active = false;
