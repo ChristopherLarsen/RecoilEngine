@@ -31,6 +31,7 @@
 #include "Game/KT1/Core/Intel/IntelFactsState.h"
 #include "Game/KT1/Rules/Intel/IntelFactsApi.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Lua/LuaHandle.h"
@@ -235,7 +236,9 @@ private:
 	void SensorKinds(Src& s, int u, int d, int a, float x, float z, bool built, bool carried, bool landed, int fl, bool wet,
 	                 float f, int stamp, bool shadow) {
 		const bool sShadow = shadow || cfg.sensors == SENS_SHADOW;
-		bool on = (!Flag(cfg.onoff, d) || (fl & FL_ACTIVE) != 0) && !s.upOff && (fl & FL_STUNNED) == 0;   // 12-055: stun is an off reason
+		const bool active = Toggles::Active() && Toggles::Test(u, Core::Toggles::Cap::Intel) ?
+			Toggles::Working(u, Core::Toggles::Cap::Intel) : (fl & FL_ACTIVE) != 0;
+		bool on = (!Flag(cfg.onoff, d) || active) && !s.upOff && (fl & FL_STUNNED) == 0;   // 12-055: stun is an off reason
 		const int rt = (d >= 0 && d < (int)cfg.reactDef.size() && cfg.reactDef[d] >= 0) ? cfg.reactDef[d] : cfg.reactTicks;
 		if (rt > 0) {                                                      // PLACEHOLDER 12-057/12-015: re-enabled intel waits before it works
 			if (on && s.prevOn == 0) s.holdUntil = gs->frameNum + rt;
@@ -409,7 +412,9 @@ private:
 		}
 		const bool liveV = !carried && (un.built || cfg.unfinished);
 		if (Flag(cfg.grow, row.def)) {                                     // PLACEHOLDER 12-066: the circle grows step by step while powered
-			const bool pw = (!Flag(cfg.onoff, row.def) || (fl & FL_ACTIVE) != 0) && !s.upOff && liveV;
+			const bool active = Toggles::Active() && Toggles::Test(u, Core::Toggles::Cap::Intel) ?
+				Toggles::Working(u, Core::Toggles::Cap::Intel) : (fl & FL_ACTIVE) != 0;
+			const bool pw = (!Flag(cfg.onoff, row.def) || active) && !s.upOff && liveV;
 			const float tg = pw ? 1.0f : cfg.growMin;
 			float g = s.grow;
 			if (g < tg) g = std::min(tg, g + cfg.growStep); else if (g > tg) g = std::max(tg, g - cfg.growStep);

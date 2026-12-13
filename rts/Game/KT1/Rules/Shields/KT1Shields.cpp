@@ -48,6 +48,7 @@
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -329,7 +330,8 @@ private:
 		if (u == nullptr) return;   // (its UnitDestroyed takes the shield first)
 		const SH::ShieldDef& d = state.defs[s.def];
 		SH::StepInputs in;
-		in.active = u->activated;
+		in.active = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Shield) ?
+			Toggles::Working(u->id, Core::Toggles::Cap::Shield) : u->activated;
 		in.carried = u->GetTransporter() != nullptr;
 		in.upkeepRequested = d.upkeep > 0 || d.paidUpkeep;
 		if (in.active && !in.carried && in.upkeepRequested) {

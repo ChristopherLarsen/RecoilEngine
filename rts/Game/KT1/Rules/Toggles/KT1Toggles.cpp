@@ -1,0 +1,271 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 rule: Toggles (version 1). The unit blueprint's toggle caps and the unit's runtime script bits (port leaf 11-021).
+//
+// Replaces:   the Lua script bits of lua/sim/Unit.lua (ToggleCaps and SetScriptBit/ToggleScriptBit/TestToggleCaps)
+// Switch:     mod option kt1_toggles (default on)
+// Unit data:  customParams spc_toggles, the caps a def has (Core/Toggles/ToggleCaps.h parses the names and RULEUTC_* spellings)
+// State:      per unit: the runtime cap mask and the script bits
+// Command:    CUSTOM_TOGGLE [bitIndex, optional working on]: non-queued; a CMD_ONOFF on a unit with one cap maps into it
+// Saved game: Persist::Saved, version 1; an old save seeds shield from activated and leaves the other bits clear
+// ORDER: 4002, with the after-move range (IntelFacts 4000, IntelLos 4001, StillHide 4003).
+//
+// A unit's lane starts at its def's blueprint mask and, for a shield-capable def, bit 0 on, as the Lua scripts did. Reads
+// of a missing lane answer the def's default; GameFrame makes the lane and prunes the dead ids.
+
+#include <algorithm>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/Registry/SaveChunks.h"
+#include "Game/KT1/Core/Toggles/ToggleCaps.h"
+#include "Game/KT1/Host/AllowChain.h"
+#include "Game/KT1/Host/Check.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
+
+namespace KT1 {
+
+namespace TC = Core::Toggles;
+using TC::Cap;
+
+namespace {
+constexpr const char* NAME = "Toggles";
+constexpr uint32_t SAVE_VERSION = 1;
+constexpr Cap CAPS[] = {Cap::Shield, Cap::Weapon, Cap::Jamming, Cap::Intel, Cap::Production, Cap::Stealth, Cap::Generic,
+	Cap::Special, Cap::Cloak};
+} // namespace
+
+class TogglesRule : public Rule {
+public:
+	TogglesRule() : Rule({NAME, SAVE_VERSION, true, "", true, false, false, Core::Registry::Persist::Saved}) {}
+
+	void Start() override {
+		const int n = unitDefHandler->NumUnitDefs();
+		defCaps.assign(n + 1, 0);
+		for (int d = 1; d <= n; ++d) {
+			const UnitDef* ud = unitDefHandler->GetUnitDefByID(d);
+			if (ud == nullptr) continue;
+			if (const std::string* kinds = DefParams::Find(*ud, "spc_toggles")) defCaps[d] = TC::MaskFromKinds(*kinds);
+		}
+		caps.clear();
+		bits.clear();
+		RegisterValidators();
+	}
+
+	void GameFrame(int frame) override {
+		for (CUnit* u : unitHandler.GetActiveUnits()) {
+			if (u == nullptr || u->unitDef == nullptr) continue;
+			const int def = u->unitDef->id;
+			if (def < 0 || def >= static_cast<int>(defCaps.size()) || DefCaps(def) == 0) continue;
+			const bool fresh = caps.find(u->id) == caps.end() || bits.find(u->id) == bits.end();
+			EnsureLane(u->id, def);
+			if (fresh) Publish(*u, bits[u->id]);
+		}
+		std::erase_if(caps, [](const auto& p) { return unitHandler.GetUnit(p.first) == nullptr; });
+		std::erase_if(bits, [](const auto& p) { return unitHandler.GetUnit(p.first) == nullptr; });
+	}
+
+	uint32_t SaveVersion() const override { return SAVE_VERSION; }
+	void Save(Core::Registry::Writer& out) const override {
+		out.U32(static_cast<uint32_t>(caps.size()));
+		for (const auto& [id, mask] : caps) { out.I32(id); out.U32(mask); }
+		out.U32(static_cast<uint32_t>(bits.size()));
+		for (const auto& [id, mask] : bits) { out.I32(id); out.U32(mask); }
+	}
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		if (version != SAVE_VERSION || !ReadMap(in, caps) || !ReadMap(in, bits)) return false;
+		for (CUnit* u : unitHandler.GetActiveUnits())
+			if (u != nullptr && u->unitDef != nullptr) Publish(*u, BitsOf(u->id));
+		return true;
+	}
+	bool LoadWithoutChunk() override {
+		caps.clear();
+		bits.clear();
+		for (CUnit* u : unitHandler.GetActiveUnits()) {
+			if (u == nullptr || u->unitDef == nullptr) continue;
+			const int def = u->unitDef->id;
+			if (def < 0 || def >= static_cast<int>(defCaps.size())) continue;
+			caps[u->id] = DefCaps(def);
+			bits[u->id] = u->activated ? TC::Value(Cap::Shield) : 0;
+			Publish(*u, bits[u->id]);
+		}
+		return true;
+	}
+
+	static TogglesRule* Find() {
+		Rule* r = Registry::Get().Find(NAME);
+		return r != nullptr && r->SwitchMode() == Mode::On ? static_cast<TogglesRule*>(r) : nullptr;
+	}
+
+	bool Test(int32_t unit, Cap cap) const { return TC::Test(DefCaps(DefOf(unit)), cap); }
+	bool Allowed(int32_t unit, Cap cap) const { return TC::Allowed(CapsOf(unit), cap); }
+	bool Working(int32_t unit, Cap cap) const { return TC::Working(BitsOf(unit), cap); }
+
+	bool Set(int32_t unit, Cap cap, bool on) {
+		CUnit* u = unitHandler.GetUnit(unit);
+		if (u == nullptr || u->unitDef == nullptr || !Check::MayWrite()) return false;
+		EnsureLane(unit, u->unitDef->id);
+		if (!TC::MayFlip(caps[unit], cap, u->GetTransporter() != nullptr)) return false;
+		bits[unit] = TC::Set(bits[unit], cap, on);
+		Publish(*u, bits[unit]);
+		return true;
+	}
+	bool Toggle(int32_t unit, Cap cap) {
+		CUnit* u = unitHandler.GetUnit(unit);
+		if (u == nullptr || u->unitDef == nullptr || !Check::MayWrite()) return false;
+		EnsureLane(unit, u->unitDef->id);
+		if (!TC::MayFlip(caps[unit], cap, u->GetTransporter() != nullptr)) return false;
+		bits[unit] = TC::Flip(bits[unit], cap);
+		Publish(*u, bits[unit]);
+		return true;
+	}
+	bool AddCap(int32_t unit, Cap cap) {
+		CUnit* u = unitHandler.GetUnit(unit);
+		if (u == nullptr || u->unitDef == nullptr || !Check::MayWrite()) return false;
+		EnsureLane(unit, u->unitDef->id);
+		caps[unit] = TC::AddCap(caps[unit], cap);
+		Publish(*u, bits[unit]);
+		return true;
+	}
+	bool RemoveCap(int32_t unit, Cap cap) {
+		CUnit* u = unitHandler.GetUnit(unit);
+		if (u == nullptr || u->unitDef == nullptr || !Check::MayWrite()) return false;
+		EnsureLane(unit, u->unitDef->id);
+		caps[unit] = TC::RemoveCap(caps[unit], cap);
+		Publish(*u, bits[unit]);
+		return true;
+	}
+	bool RestoreCaps(int32_t unit) {
+		CUnit* u = unitHandler.GetUnit(unit);
+		if (u == nullptr || u->unitDef == nullptr || !Check::MayWrite()) return false;
+		EnsureLane(unit, u->unitDef->id);
+		caps[unit] = TC::RestoreCaps(DefCaps(u->unitDef->id));
+		Publish(*u, bits[unit]);
+		return true;
+	}
+
+private:
+	int DefOf(int32_t unit) const {
+		const CUnit* u = unitHandler.GetUnit(unit);
+		return u != nullptr && u->unitDef != nullptr ? u->unitDef->id : -1;
+	}
+	uint32_t DefCaps(int def) const {
+		return def >= 0 && def < static_cast<int>(defCaps.size()) ? defCaps[def] : 0;
+	}
+	uint32_t DefBits(int def) const {
+		return TC::Allowed(DefCaps(def), Cap::Shield) ? TC::Value(Cap::Shield) : 0;
+	}
+	uint32_t CapsOf(int32_t unit) const {
+		const auto it = caps.find(unit);
+		return it != caps.end() ? it->second : DefCaps(DefOf(unit));
+	}
+	uint32_t BitsOf(int32_t unit) const {
+		const auto it = bits.find(unit);
+		return it != bits.end() ? it->second : DefBits(DefOf(unit));
+	}
+	void EnsureLane(int32_t unit, int def) {
+		if (caps.find(unit) == caps.end()) caps[unit] = DefCaps(def);
+		if (bits.find(unit) == bits.end()) bits[unit] = DefBits(def);
+	}
+	static std::string Key(Cap cap) { return std::string("spc_toggle_") + TC::Name(cap); }
+	void Publish(CUnit& u, uint32_t mask) {
+		const uint32_t blueprint = DefCaps(DefOf(u.id));
+		const uint32_t runtime = CapsOf(u.id);
+		for (const Cap cap : CAPS) {
+			if (!TC::Test(blueprint, cap)) continue;
+			const bool on = TC::Allowed(runtime, cap) && TC::Working(mask, cap);
+			Doors::Param(u, Key(cap).c_str(), on ? 1.0f : 0.0f, Doors::ALLIED);
+		}
+	}
+	static bool ReadMap(Core::Registry::Reader& in, std::map<int32_t, uint32_t>& out) {
+		out.clear();
+		const uint32_t n = in.U32();
+		if (!in.Ok() || !in.Fits(n, 8)) return false;
+		for (uint32_t i = 0; i < n; ++i) {
+			const int32_t id = in.I32();
+			const uint32_t mask = in.U32();
+			if (!in.Ok() || out.count(id) != 0) return false;
+			out[id] = mask;
+		}
+		return in.Ok();
+	}
+
+	static int OnlyCap(uint32_t runtime) {
+		int n = 0;
+		Cap only = Cap::None;
+		for (const Cap cap : CAPS) {
+			if (!TC::Allowed(runtime, cap)) continue;
+			++n;
+			only = cap;
+		}
+		return n == 1 ? static_cast<int>(only) : 0;
+	}
+	bool ApplyWorking(CUnit& u, Cap cap, bool hasParam, float param) {
+		if (!Check::MayWrite()) return false;
+		EnsureLane(u.id, u.unitDef->id);
+		if (!TC::MayFlip(caps[u.id], cap, u.GetTransporter() != nullptr)) return false;
+		const bool current = TC::Working(bits[u.id], cap);
+		const bool wanted = TC::Wanted(hasParam, param, current);
+		const bool raw = TC::Inverted(cap) ? !wanted : wanted;
+		bits[u.id] = TC::Set(bits[u.id], cap, raw);
+		Publish(u, bits[u.id]);
+		return true;
+	}
+	bool ToggleOrder(CUnit& u, const Command& c) {
+		if (c.GetNumParams() < 1) return false;
+		const float value = c.GetParam(0);
+		const int index = static_cast<int>(value);
+		if (value != static_cast<float>(index) || index < 0 || index > 8) return false;
+		ApplyWorking(u, static_cast<Cap>(1u << index), c.GetNumParams() > 1, c.GetNumParams() > 1 ? c.GetParam(1) : 0.0f);
+		return false;
+	}
+	bool OnOffOrder(CUnit& u, const Command& c) {
+		const int only = OnlyCap(CapsOf(u.id));
+		if (only == 0) return true;   // not one cap: the engine's own on/off
+		const bool has = c.GetNumParams() > 0;
+		ApplyWorking(u, static_cast<Cap>(only), has, has ? c.GetParam(0) : 0.0f);
+		return false;
+	}
+	void RegisterValidators() {
+		AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const ::Command& c, int, bool, bool, Faked) {
+			if (u == nullptr) return true;
+			CUnit* unit = unitHandler.GetUnit(u->id);
+			if (unit == nullptr) return true;
+			if (c.GetID() == Core::Orders::CUSTOM_TOGGLE) return ToggleOrder(*unit, c);
+			if (c.GetID() == CMD_ONOFF) return OnOffOrder(*unit, c);
+			return true;
+		});
+	}
+
+	std::vector<uint32_t> defCaps;              // by def id
+	std::map<int32_t, uint32_t> caps;           // runtime mask, ascending
+	std::map<int32_t, uint32_t> bits;           // script bits, ascending
+};
+
+namespace Toggles {
+
+bool Active() { return TogglesRule::Find() != nullptr; }
+bool Test(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Test(unit, cap); }
+bool Allowed(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Allowed(unit, cap); }
+bool Working(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Working(unit, cap); }
+bool Set(int32_t unit, Cap cap, bool on) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Set(unit, cap, on); }
+bool Toggle(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Toggle(unit, cap); }
+bool AddCap(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->AddCap(unit, cap); }
+bool RemoveCap(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->RemoveCap(unit, cap); }
+bool RestoreCaps(int32_t unit) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->RestoreCaps(unit); }
+
+} // namespace Toggles
+
+KT1_REGISTER_SYSTEM(Toggles, 4002, TogglesRule)
+
+} // namespace KT1

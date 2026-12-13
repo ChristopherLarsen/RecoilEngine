@@ -6,6 +6,7 @@
 #define KT1_CORE_HUD_ORDERS_GRID_H
 
 #include "../HudKit/Format.h"
+#include "../Toggles/ToggleCaps.h"
 
 #include <algorithm>
 #include <array>
@@ -96,13 +97,17 @@ inline std::string ToggleLabel(const std::string& kind) {
 	if (!kind.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));
 	return out;
 }
-// kinds in a unit's spc_toggles string (comma or space separated), "generic" when none is named
+// kinds in a unit's spc_toggles string (comma or space separated), "generic" when none is named; names are the short
+// lower-case ones the rule publishes, so a RULEUTC_*Toggle spelling and a capitalised name still match a tile
 inline std::vector<std::string> ToggleKinds(const std::string& list) {
 	std::vector<std::string> out;
 	std::string cur;
 	for (const char ch: list + ",") {
 		if (ch == ',' || ch == ' ' || ch == ';') {
-			if (!cur.empty() && std::find(out.begin(), out.end(), cur) == out.end()) out.push_back(cur);
+			if (!cur.empty()) {
+				const std::string name = KT1::Core::Toggles::Name(KT1::Core::Toggles::KindFrom(cur));
+				if (!name.empty() && std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name);
+			}
 			cur.clear();
 		} else cur += ch;
 	}

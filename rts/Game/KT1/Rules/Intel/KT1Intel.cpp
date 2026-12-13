@@ -57,6 +57,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
@@ -157,7 +158,7 @@ private:
 
 	// ---- the exact skip of unchanged pairs (perf 2026-12-06; mod option supcomintelskip, default on) ----
 	// A (unit, army) pair outside the army's group is not decided again when everything its last decision read is as it was:
-	// the unit's x and z, owner, def, sub, sonar case and cloak flag, the rules, defs and groups (epoch), and no circle change in
+	// the unit's x and z, owner, def, sub, sonar case, cloak flag and stealth, the rules, defs and groups (epoch), and no circle change in
 	// any bucket the decision can read (SupComIntIndex::Latest over every kind Decide asks). Decide is idempotent on unchanged
 	// inputs: its leave lags read only the state it wrote, and seen/contact from that state give the same state again, so the
 	// skipped decision would have sent no event, written no LOS and changed nothing. Memos are not saved: after a load or Start
@@ -166,7 +167,7 @@ private:
 	// applies at every visit (coordinator ruling 2026-12-07). Mod option supcomexactverify = 1 decides every skipped pair in full
 	// and checks that nothing changed (SupComExactVerify.h).
 	struct Memo { unsigned long long at = 0, sg = 0, ep = 0; float x = 0.0f, z = 0.0f; int owner = -1, def = -1; unsigned char bits = 0; };
-	static constexpr unsigned char M_SUB = 1, M_SONAR = 2, M_CLOAK = 4;   // DESIGN: Memo bits
+	static constexpr unsigned char M_SUB = 1, M_SONAR = 2, M_CLOAK = 4, M_STEALTH = 8;   // DESIGN: Memo bits
 	static bool SkipOn() { static const bool on = SupComSimSwitch::Get("SupComIntelSkip", true); return on; }
 	static bool SkipLog() { static const bool on = SupComSimSwitch::Get("SupComIntelSkipLog", false); return on; }
 	Memo& MemoOf(int a, int id) {
@@ -220,6 +221,8 @@ private:
 		const float x = u->pos.x, z = u->pos.z;   // float sim maths (LUA-FREE-PLAN r7); SupComIntIndex widens them exactly
 		bool fieldsRead = false, vok = false, rok = false, sok = false;
 		const bool sub = IsSub(u);
+		const bool stealth = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Stealth) ?
+			Toggles::Working(u->id, Core::Toggles::Cap::Stealth) : u->activated;
 		const bool skipOn = SkipOn();
 		int sonarCase = -1;                                           // sub || (sonar ships and on the water surface), read once
 		for (auto& p : armies) {
@@ -240,7 +243,7 @@ private:
 			size_t evWas = 0, lcWas = 0;
 			if (!ally && skipOn) {
 				if (sonarCase < 0) sonarCase = (sub || (rules.sonarShips && OnWaterSurface(u, df))) ? 1 : 0;
-				bits = (sub ? M_SUB : 0) | (sonarCase != 0 ? M_SONAR : 0) | (r.cloak ? M_CLOAK : 0);
+				bits = (sub ? M_SUB : 0) | (sonarCase != 0 ? M_SONAR : 0) | (r.cloak ? M_CLOAK : 0) | (stealth ? M_STEALTH : 0);
 				m = &MemoOf(a, u->id);
 				unsigned long long latest = 0;
 				if (s.set && m->at != 0 && m->ep == epoch && m->x == x && m->z == z && m->owner == owner && m->def == d
@@ -266,7 +269,7 @@ private:
 					// KT1 hook: INTEL_RadarStealth (12-027) personal radar stealth read here
 					if (!sub || df.floater) {
 						vok = !cloak;
-						rok = !inStR && !df.radarStealth && (df.jam || !inJam);   // 12-027: a unit with its own radar stealth is no radar contact; omni still sees it (seen is decided apart)
+						rok = !inStR && !(df.radarStealth && stealth) && (df.jam || !inJam);   // 12-027: a unit with its own radar stealth is no radar contact; omni still sees it (seen is decided apart)
 					}
 					if (sonarCase < 0) sonarCase = (sub || (rules.sonarShips && OnWaterSurface(u, df))) ? 1 : 0;
 					if (sonarCase != 0)

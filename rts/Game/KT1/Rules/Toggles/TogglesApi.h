@@ -1,0 +1,27 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Toggles: the runtime cap mask and the script bits of a unit. Every call does nothing while rule Toggles is not on.
+
+#ifndef KT1_RULES_TOGGLES_API_H
+#define KT1_RULES_TOGGLES_API_H
+
+#include <cstdint>
+
+#include "Game/KT1/Core/Toggles/ToggleCaps.h"
+
+namespace KT1::Toggles {
+
+bool Active();
+
+bool Test(int32_t unit, Core::Toggles::Cap cap);       // the def names the cap
+bool Allowed(int32_t unit, Core::Toggles::Cap cap);    // the runtime mask still has it
+bool Working(int32_t unit, Core::Toggles::Cap cap);    // shield set=on, the rest clear=on
+
+bool Set(int32_t unit, Core::Toggles::Cap cap, bool on);   // the script bit itself; false: refused
+bool Toggle(int32_t unit, Core::Toggles::Cap cap);         // flip the script bit
+bool AddCap(int32_t unit, Core::Toggles::Cap cap);
+bool RemoveCap(int32_t unit, Core::Toggles::Cap cap);
+bool RestoreCaps(int32_t unit);                            // the def's blueprint mask
+
+} // namespace KT1::Toggles
+
+#endif

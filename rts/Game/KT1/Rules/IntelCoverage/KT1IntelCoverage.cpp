@@ -32,6 +32,7 @@
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Lua/LuaParser.h"
 #include "Lua/SupComIntIndex.h"
 #include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include the army's remembered structures, told that one is gone
@@ -238,7 +239,9 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 		if (gap != state.jamGap.end() && f >= gap->second && state.jamming.count(j) == 0) state.jamGap.erase(gap);
 		const CUnit* u = unitHandler.GetUnit(j);
 		if (u == nullptr) continue;
-		const bool on = u->activated && !u->beingBuilt && u->GetTransporter() == nullptr && !Economy::UpkeepBlocksWork(c, j) && state.jamGap.count(j) == 0;
+		const bool active = Toggles::Active() && Toggles::Test(j, Core::Toggles::Cap::Jamming) ?
+			Toggles::Working(j, Core::Toggles::Cap::Jamming) : u->activated;
+		const bool on = active && !u->beingBuilt && u->GetTransporter() == nullptr && !Economy::UpkeepBlocksWork(c, j) && state.jamGap.count(j) == 0;
 		const bool placed = state.jamming.count(j) != 0;
 		if (on == placed) continue;
 		actions.push_back({j, on});
