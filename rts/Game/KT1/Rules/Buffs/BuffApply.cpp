@@ -1,20 +1,27 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 buff layer on live units (port 13-008). See BuffApply.h.
+// KT1 buff layer on live units (port 13-008, 06-081). See BuffApply.h.
 // PARITY: lua sim/Buff.lua: vision, radar and omni radii and each weapon's damage radius are (blueprint value + add) *
 // mult; the weapon's reload is its blueprint reload times the rate-of-fire value; a radius at 0 turns that intel off.
+// Damage is the blueprint damage with the same formula, rounded down, on every weapon but the death weapons; range is
+// the blueprint max radius with it. lua weapon.lua DoOnFireBuffs: a weapon's on-fire buffs go on its unit each time it
+// fires, timed.
 
 #include "Game/KT1/Rules/Buffs/BuffApply.h"
 
 #include <algorithm>
+#include <cctype>
 #include <map>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/IntelCoverage/CoverageState.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 
@@ -23,12 +30,25 @@ namespace {
 namespace CB = Core::Buffs;
 namespace IC = Core::IntelCoverage;
 
+struct Base {   // what the command upgrades set on one weapon
+	float damage = -1.0f;   // below 0: the def's
+	float range = -1.0f;    // below 0: the def's
+};
+struct Timed {
+	int32_t key = 0;       // weapon def id * 64 + entry
+	CB::Buff buff;
+	int32_t expires = 0;   // frame
+};
 struct Held {
 	std::map<int32_t, std::vector<CB::Buff>> bySource;
+	std::map<size_t, Base> strength;
+	std::vector<Timed> timed;
 	CB::Sums applied{};   // what the unit carries now; neutral: untouched
 };
 std::map<int32_t, Held> held;   // by unit id; unsaved (see the header)
+std::map<int32_t, std::vector<CB::TimedBuff>> onFireOf;   // by weapon def id: parsed once
 
+const CB::Sum& Of(const CB::Sums& s, CB::Affect a) { return s[static_cast<size_t>(a)]; }
 bool Changed(const CB::Sum& a, const CB::Sum& b) { return a.add != b.add || a.mult != b.mult; }
 
 void Intel(CUnit& u, IC::Kind kind, const CB::Sum& s) {
@@ -59,24 +79,117 @@ void Reload(CUnit& u, const CB::Sum& s) {
 		w->reloadTime = static_cast<int>(std::max(LEAST_TICKS, ticks));   // KT1 lint: allow direct-write the buff layer owns reload
 	}
 }
+
+// PARITY: lua sim/Buff.lua skips the weapons labelled DeathWeapon and DeathImpact
+bool IsDeathWeapon(const CWeapon& w) {
+	std::string n = w.weaponDef->name;
+	std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+	return n.find("death") != std::string::npos;
 }
 
-void Set(CUnit& u, Source source, std::span<const CB::Buff> buffs) {
-	Held& h = held[u.id];
-	if (buffs.empty()) h.bySource.erase(source);
-	else h.bySource[source].assign(buffs.begin(), buffs.end());
+void Damage(CWeapon& w, const Base* b, const CB::Sum& s) {
+	if (IsDeathWeapon(w)) return;
+	DynDamageArray* d = DynDamageArray::GetMutable(w.damages);
+	for (int i = 0; i < d->GetNumTypes(); ++i) {
+		const float base = b != nullptr && b->damage >= 0.0f ? b->damage : w.weaponDef->damages.Get(i);
+		d->Set(i, CB::Neutral(s) ? base : CB::ApplyDamage(base, s));
+	}
+}
+
+void Range(CWeapon& w, const Base* b, const CB::Sum& s) {
+	const float base = b != nullptr && b->range >= 0.0f ? b->range : w.weaponDef->range;
+	w.UpdateRange(CB::Neutral(s) ? base : CB::Apply(base, s));
+}
+
+const Base* BaseOf(const Held& h, size_t weapon) {
+	const auto it = h.strength.find(weapon);
+	return it == h.strength.end() ? nullptr : &it->second;
+}
+
+bool Idle(const Held& h) { return h.bySource.empty() && h.strength.empty() && h.timed.empty(); }
+
+void Recompute(CUnit& u, Held& h) {
 	std::vector<CB::Buff> all;
 	for (const auto& [_, list] : h.bySource) all.insert(all.end(), list.begin(), list.end());
 	const CB::Sums now = CB::Total(all);
-	const auto Of = [](const CB::Sums& s, CB::Affect a) -> const CB::Sum& { return s[static_cast<size_t>(a)]; };
 	const auto Moved = [&](CB::Affect a) { return Changed(Of(now, a), Of(h.applied, a)); };
 	if (Moved(CB::Affect::Vision)) Vision(u, Of(now, CB::Affect::Vision));
 	if (Moved(CB::Affect::Radar)) Intel(u, IC::RADAR, Of(now, CB::Affect::Radar));
 	if (Moved(CB::Affect::Omni)) Intel(u, IC::OMNI, Of(now, CB::Affect::Omni));
 	if (Moved(CB::Affect::Splash)) Splash(u, Of(now, CB::Affect::Splash));
 	if (Moved(CB::Affect::RateOfFire)) Reload(u, Of(now, CB::Affect::RateOfFire));
+	const bool dmg = Moved(CB::Affect::Damage), rng = Moved(CB::Affect::Range);
+	for (size_t i = 0; (dmg || rng) && i < u.weapons.size(); ++i) {
+		if (dmg) Damage(*u.weapons[i], BaseOf(h, i), Of(now, CB::Affect::Damage));
+		if (rng) Range(*u.weapons[i], BaseOf(h, i), Of(now, CB::Affect::Range));
+	}
 	h.applied = now;
-	if (h.bySource.empty()) held.erase(u.id);
+}
+
+void Finish(CUnit& u, Held& h) {
+	Recompute(u, h);
+	if (Idle(h)) held.erase(u.id);
+}
+
+const std::vector<CB::TimedBuff>& OnFireBuffs(const CWeapon& w) {
+	const auto it = onFireOf.find(w.weaponDef->id);
+	if (it != onFireOf.end()) return it->second;
+	const auto p = w.weaponDef->customParams.find("on_fire_buff");
+	return onFireOf[w.weaponDef->id] = CB::ParseOnFire(p == w.weaponDef->customParams.end() ? std::string() : p->second);
+}
+}
+
+void Set(CUnit& u, Source source, std::span<const CB::Buff> buffs) {
+	Held& h = held[u.id];
+	if (buffs.empty()) h.bySource.erase(source);
+	else h.bySource[source].assign(buffs.begin(), buffs.end());
+	Finish(u, h);
+}
+
+void Strength(CUnit& u, size_t weapon, float damage, float range) {
+	if (weapon >= u.weapons.size()) return;
+	Held& h = held[u.id];
+	Base& b = h.strength[weapon];
+	if (damage >= 0.0f) b.damage = damage;
+	b.range = range;
+	CWeapon& w = *u.weapons[weapon];
+	if (damage >= 0.0f) Damage(w, &b, Of(h.applied, CB::Affect::Damage));
+	Range(w, &b, Of(h.applied, CB::Affect::Range));   // the upgrades always set the range, as before the layer
+}
+
+void OnFire(CUnit& u, const CWeapon& w) {
+	const std::vector<CB::TimedBuff>& list = OnFireBuffs(w);
+	if (list.empty()) return;
+	Held& h = held[u.id];
+	for (size_t i = 0; i < list.size(); ++i) {
+		const int32_t key = w.weaponDef->id * 64 + static_cast<int32_t>(i);
+		const int32_t expires = gs->frameNum + list[i].frames;
+		const auto it = std::find_if(h.timed.begin(), h.timed.end(), [key](const Timed& t) { return t.key == key; });
+		if (it != h.timed.end()) it->expires = expires;   // refresh, not stack
+		else h.timed.push_back({key, list[i].buff, expires});
+	}
+	std::vector<CB::Buff> on;
+	for (const Timed& t : h.timed) on.push_back(t.buff);
+	h.bySource[ON_FIRE] = std::move(on);
+	Finish(u, h);
+}
+
+void Frame(int32_t frame) {
+	std::vector<int32_t> due;
+	for (const auto& [id, h] : held)
+		for (const Timed& t : h.timed)
+			if (t.expires <= frame) { due.push_back(id); break; }
+	for (const int32_t id : due) {
+		CUnit* u = unitHandler.GetUnit(id);
+		Held& h = held[id];
+		std::erase_if(h.timed, [frame](const Timed& t) { return t.expires <= frame; });
+		std::vector<CB::Buff> on;
+		for (const Timed& t : h.timed) on.push_back(t.buff);
+		if (on.empty()) h.bySource.erase(ON_FIRE);
+		else h.bySource[ON_FIRE] = std::move(on);
+		if (u != nullptr) Finish(*u, h);
+		else held.erase(id);
+	}
 }
 
 void Forget(int32_t unit) { held.erase(unit); }

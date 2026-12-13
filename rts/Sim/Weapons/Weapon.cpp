@@ -5,6 +5,7 @@
 #include "WeaponMemPool.h"
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
+#include "Game/KT1/Rules/Buffs/BuffApply.h" // KT1 port 06-081
 #include "Game/TraceRay.h"
 #include "Game/Players/Player.h"
 #include "Lua/LuaConfig.h"
@@ -536,6 +537,9 @@ void CWeapon::UpdateFire()
 	// KT1 hook: port 06-108 the spread widens when the unit starts moving and narrows when it stops
 	if (const float s = KT1::Core::Projectiles::MoveSpreadStep(kt1WasMoving, owner->IsMoving(), kt1SprayStill, kt1SprayMoving); s >= 0.0f)
 		sprayAngle = s;
+
+	// KT1 hook: port 06-081 a weapon with on-fire buffs gives them to its unit as it fires
+	KT1::Rules::Buffs::OnFire(*owner, *this);
 
 	salvoError = gsRNG.NextVector() * (owner->IsMoving()? weaponDef->movingAccuracy: accuracyError);
 

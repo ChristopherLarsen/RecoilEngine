@@ -1,0 +1,37 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 buff layer core cases (13-008, 06-081): damage rounding and a weapon's on-fire buff data.
+
+#include "Game/KT1/Core/Buffs/BuffLayer.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Buffs;
+
+KT1_CASE("BUFFS-DMG", "damage is (base + add) * mult, rounded down; neutral leaves the base") {
+	Sum s;
+	s.add = 5.0f;
+	s.mult = 1.5f;
+	KT1_CHECK_EQ(ApplyDamage(100.0f, s), 157.0f);   // 105 * 1.5 = 157.5
+	KT1_CHECK(Neutral(Sum{}));
+	KT1_CHECK_EQ(ApplyDamage(10.0f, Sum{-20.0f, 1.0f}), 0.0f);   // never below 0
+}
+
+KT1_CASE("BUFFS-ONFIRE", "on_fire_buff reads entries of affect add mult seconds") {
+	const auto v = ParseOnFire("rate_of_fire 0 0.5 4; damage 10 1 2.5");
+	KT1_CHECK_EQ(v.size(), size_t(2));
+	KT1_CHECK(v[0].buff.affect == Affect::RateOfFire);
+	KT1_CHECK_EQ(v[0].buff.mult, 0.5f);
+	KT1_CHECK_EQ(v[0].frames, 120);
+	KT1_CHECK(v[1].buff.affect == Affect::Damage);
+	KT1_CHECK_EQ(v[1].buff.add, 10.0f);
+	KT1_CHECK_EQ(v[1].frames, 75);
+}
+
+KT1_CASE("BUFFS-ONFIRE-BAD", "an entry that does not read is dropped, the rest kept") {
+	KT1_CHECK(ParseOnFire("").empty());
+	KT1_CHECK(ParseOnFire("nothing 1 1 1").empty());
+	KT1_CHECK(ParseOnFire("damage 1 1").empty());      // no seconds
+	KT1_CHECK(ParseOnFire("damage 1 1 0").empty());    // no time
+	KT1_CHECK_EQ(ParseOnFire("bad; range 0 2 1").size(), size_t(1));
+}
+}
