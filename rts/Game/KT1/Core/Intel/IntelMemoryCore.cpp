@@ -110,7 +110,9 @@ void Memory::Sweep(int a, std::span<const int> group, int mod, int rem, bool dro
 		const UnitNow now = units.Unit(u);
 		// also a record whose unit is gone or now an ally's, though no destroy reached it
 		const bool gone = !now.exists || In(group, now.allyTeam);
-		if (r.dead || gone) out.push_back({u, r.dead && dropDead && !now.exists, r.x, r.z});
+		// 02-059: a record whose unit is now an ally's is retired at once (sure), with or without the dead-ghost drop
+		const bool allied = now.exists && In(group, now.allyTeam);
+		if (r.dead || gone) out.push_back({u, (r.dead && dropDead && !now.exists) || allied, r.x, r.z});
 	}
 }
 

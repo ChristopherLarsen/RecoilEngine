@@ -125,6 +125,7 @@ private:
 	float EffectiveCruise() const;
 	void ApplyStep(const float3& step);
 	void UpdateBank(short oldHeading);
+	void UpdateHoverBank();      ///< 03-065 #2: non-winged velocity-change bank
 	const CUnit* AttackTarget() const;
 	/// MOV-016 v10: the fighter-bomber bomb pass is on (a fighter-bomber attack on a non-air unit, front order not a move)
 	bool BomberActive() const;
@@ -162,6 +163,8 @@ private:
 	float jitterOffset = 0.0f;
 	float passSwing = 0.0f;      ///< elmos; 0 = plain steering (winged)
 	float maxBank = 0.0f;        ///< radians (winged, presentation)
+	float bankFactor = 0.0f;     ///< supcom_air_bank_factor; 0 = level (non-winged, 03-065, saved)
+	float3 bankLastSpeed;        ///< last frame's velocity for the bank (03-065, saved)
 	float transportDescent = 0.0f; ///< elmos per frame; 0 = the climb rate
 	float loadHeight = 0.0f;     ///< elmos above the reference while loading and unloading; 0 = the command AI's
 	float transportHoverHeight = 0.0f; ///< elmos above the reference the idle lowering holds instead of landing (a loading or loaded transport); 0 = land

@@ -35,6 +35,7 @@
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
 #include "Game/KT1/Core/Move/RaisedPlatform.h" // KT1 hook: 03-056 raised platforms
 #include "Game/KT1/Core/Move/Priority.h" // KT1 hook: 03-023 unit priority rules
+#include "Game/KT1/Core/Move/LayerTransition.h" // KT1 hook: 03-070 timed layer transition
 #include "System/SpringHash.h"
 #include "System/SpringMath.h"
 #include "System/Threading/ThreadPool.h"
@@ -217,6 +218,13 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(seabedDepth),
 	// recheck 03-119 #1: appended so the members above keep their saved places
 	CR_MEMBER(liftDepth),
+	// 03-070, 03-075: timed layer transition, appended so the members above keep their saved places
+	CR_MEMBER(layerTransFrames),
+	CR_MEMBER(layerChangeOffset),
+	CR_MEMBER(layerTransWet),
+	CR_MEMBER(layerTransStart),
+	CR_MEMBER(layerTransFromY),
+	CR_MEMBER(layerTransFromUp),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -548,6 +556,9 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	seabedFollow = (CustomParam(ud, "supcom_seabed_follow", 0.0f) != 0.0f);
 	floorClearance = std::max(0.0f, CustomParam(ud, "supcom_floor_clearance", seabedFollow? 0.26f: 0.0f));
 	seabedSwitchDepth = std::max(0.0f, CustomParam(ud, "supcom_seabed_switch_depth", 0.0f));
+	// 03-070, 03-075: seconds of blend between the land and water heights (0 = snap) and the flip point's shift (elmos)
+	layerTransFrames = std::max(0, int(CustomParam(ud, "supcom_layer_transition_time", 0.0f) * GAME_SPEED + 0.5f));
+	layerChangeOffset = CustomParam(ud, "supcom_layer_change_offset", 0.0f);
 
 	// submarine: depth in elmos, dive time in seconds
 	submarine = (CustomParam(ud, "supcom_submarine", 0.0f) != 0.0f);
@@ -3354,7 +3365,49 @@ bool CSupComGroundMoveType::OnSeabed() const
 	return onSeabed;
 }
 
+bool CSupComGroundMoveType::LayerTransitionActive() const
+{
+	return (layerTransFrames > 0 && layerTransStart >= 0 && KT1::Core::Move::LayerTransition::Share(gs->frameNum - layerTransStart, layerTransFrames) < 1.0f);
+}
+
 void CSupComGroundMoveType::AdjustPosToWaterLine()
+{
+	// 03-070, 03-075: a def with a transition time blends its height and up vector from the last layer's snap to the
+	// new one's over that time when the layer flips (the drive is held meanwhile, Update); without one the snap is as before
+	if (layerTransFrames <= 0 || submarine || owner->IsFalling() || owner->IsFlying()) {
+		SnapToLayer();
+		return;
+	}
+	namespace LT = KT1::Core::Move::LayerTransition;
+	const float fromY = owner->pos.y;
+	const float3 fromUp = owner->updir;
+	const int wet = LT::Wet(CGround::GetHeightReal(owner->pos.x, owner->pos.z), layerChangeOffset)? 1: 0;
+	SnapToLayer();
+	if (layerTransWet < 0) {
+		layerTransWet = wet;
+		return;
+	}
+	if (wet != layerTransWet) {
+		layerTransWet = wet;
+		layerTransStart = gs->frameNum;
+		layerTransFromY = fromY;
+		layerTransFromUp = fromUp;
+	}
+	if (layerTransStart < 0)
+		return;
+	const float share = LT::Share(gs->frameNum - layerTransStart, layerTransFrames);
+	if (share >= 1.0f) {
+		layerTransStart = -1;
+		return;
+	}
+	const float y = LT::Blend(layerTransFromY, owner->pos.y, share);
+	const float3 up = (layerTransFromUp + (owner->updir - layerTransFromUp) * share).SafeNormalize();
+	owner->Move(UpVector * (y - owner->pos.y), true);
+	owner->UpdateDirVectors(up);
+	owner->UpdateMidAndAimPos();
+}
+
+void CSupComGroundMoveType::SnapToLayer()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 
@@ -3602,6 +3655,13 @@ bool CSupComGroundMoveType::Update()
 	// collidees counts (switch SupComPushFromMovers, default 1)
 	if (PushFromMoversOn())
 		scPushLen = std::min(scPushLen, supcomPushFromMovers.Length2D());
+
+	// 03-070, 03-075: the drive is held while a timed layer transition runs; only the blend steps
+	if (LayerTransitionActive()) {
+		owner->SetVelocityAndSpeed(ZeroVector);
+		AdjustPosToWaterLine();
+		return false;
+	}
 
 	const bool moved = CGroundMoveType::Update();
 

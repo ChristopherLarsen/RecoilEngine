@@ -154,6 +154,8 @@ public:
 protected:
 	bool CoverCrossing() const;
 	void AdjustPosToWaterLine() override;
+	void SnapToLayer();                  ///< the land/water snap without the timed transition (03-070)
+	bool LayerTransitionActive() const;  ///< a timed layer transition is blending (03-070)
 	void AdjustCornersToWaterLine(bool hover);
 	// exact reuse of the footprint water line step (SupComGroundMoveType.cpp, AdjustPosToWaterLine): every input and output of
 	// the step, bitwise, except the heights, which SupComHeightStamp guards
@@ -466,6 +468,13 @@ private:
 	float subSpeedMult = 1.0f;   ///< 03-121: top-speed fraction while submerged and settled (supcom_sub_speed_mult)
 	bool seabedFollow = false;   ///< seabed-following dive (03-119; customParams supcom_seabed_follow)
 	float seabedDepth = 0.0f;    ///< following depth below the surface (elmos; 0 = not following, for smooth surfacing)
+	// 03-070, 03-075: timed layer transition (saved)
+	int layerTransFrames = 0;      ///< supcom_layer_transition_time in frames; 0 = snap
+	float layerChangeOffset = 0.0f;///< supcom_layer_change_offset: the flip point's shift from the water surface (elmos)
+	int layerTransWet = -1;        ///< the last layer (1 wet, 0 dry, -1 not yet seen)
+	int layerTransStart = -1;      ///< frame the running transition started (-1 = none)
+	float layerTransFromY = 0.0f;  ///< height when it started
+	float3 layerTransFromUp = UpVector; ///< up vector when it started
 	float liftDepth = -1.0f;     ///< recheck 03-119 #1: dive depth carried after a shallow-floor lift (elmos; < 0 = none)
 	float diveFrames = 0.0f;     ///< frames for a full dive or surfacing
 	float depthFrom = 0.0f;

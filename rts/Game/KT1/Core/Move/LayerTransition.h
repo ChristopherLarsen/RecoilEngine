@@ -1,0 +1,33 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: the timed layer transition (03-070, 03-075). No engine include: tested engine-free (Test/Move).
+// A unit whose def sets a transition time does not snap between the land and water heights when its
+// layer flips: its height and up vector blend from where they were to the new layer's over that many
+// frames, and its drive is held meanwhile. The flip point is the water surface shifted by the def's
+// change offset (negative = the flip happens over deeper water).
+
+#ifndef KT1_CORE_MOVE_LAYERTRANSITION_H
+#define KT1_CORE_MOVE_LAYERTRANSITION_H
+
+namespace KT1::Core::Move::LayerTransition {
+
+// wet: the terrain under the unit is below the shifted water surface
+inline bool Wet(float terrainHeight, float changeOffset) {
+	return (terrainHeight < changeOffset);
+}
+
+// share of the blend done after `elapsed` frames of `frames` (0..1); frames <= 0 = no transition (1)
+inline float Share(int elapsed, int frames) {
+	if (frames <= 0 || elapsed >= frames)
+		return 1.0f;
+	if (elapsed <= 0)
+		return 0.0f;
+	return float(elapsed) / float(frames);
+}
+
+inline float Blend(float from, float to, float share) {
+	return from + (to - from) * share;
+}
+
+} // namespace KT1::Core::Move::LayerTransition
+
+#endif

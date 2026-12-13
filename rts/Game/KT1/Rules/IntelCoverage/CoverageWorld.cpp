@@ -449,7 +449,8 @@ void IntelCoverage::Detect(int32_t f, int32_t turn) {
 		if (code >= ALSO) army.also.insert(u);
 		else army.also.erase(u);
 		if (army.Of(u) != now) OnState(a, u, *row, now, f, true);
-		memory->Watch(a, u, now == IC::Seen::Sight && !state.DefOf(row->def).canMove);
+		// 02-059: a structure seen by sight or only by contact is watched, so its record (and ghost) outlives the contact
+		memory->Watch(a, u, (now == IC::Seen::Sight || now == IC::Seen::Contact) && !state.DefOf(row->def).canMove);
 	}
 }
 
