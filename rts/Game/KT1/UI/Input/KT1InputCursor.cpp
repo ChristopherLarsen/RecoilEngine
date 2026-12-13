@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/Input/Cursor.h"
+#include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/InputWorld.h"
@@ -287,6 +288,7 @@ private:
 			Input::Give(L, M::Selection(), cmd, {static_cast<float>(Input::Carrier(target, HOPS))}, static_cast<unsigned char>(ArgNumber(2)));   // DESIGN: argument place
 			return true;
 		}
+		if (cmd == Input::GUARD && CopyAssist(target, static_cast<unsigned char>(ArgNumber(2)))) return true;
 		if (cmd == Input::GUARD || cmd == Input::REPAIR) Unpause(target);
 		if (cmd == Input::GUARD) Upgrade(target);
 		if (cmd == Input::CAPTURE && U::Seen(target).def > 0 && Valid(cmd, -1, I::HoverKind::Unit, target) == false)
@@ -385,6 +387,20 @@ private:
 		if (most == nullptr || *most == "off" || d == nullptr) return;
 		const int tier = Core::HudBuild::MenuTier(*d);       // 0 is tech 1
 		if (tier == 0 || (tier == 1 && *most == "t2")) U::Give(L, {target}, UPGRADE_ORDER);   // a running upgrade ignores it
+	}
+	// port 17-037, off as in the original: with ctrl held, assisting an engineer of mine copies its queue instead
+	bool CopyAssist(int target, unsigned char options) const {
+		if (!ProfileIs("assistcopy", true) || !U::Keys().ctrl || U::Seen(target).team != M::MyTeam()) return false;
+		const auto* d = U::Find(U::Seen(target).def);
+		if (d == nullptr || !Input::CanAssist(d->id)) return false;
+		I::Queue queue;
+		for (auto& o: U::Orders(L, target)) queue.push_back({o.id, o.tag, std::move(o.params)});
+		auto units = M::Selection();
+		std::erase(units, target);
+		if (queue.empty() || units.empty()) return false;
+		for (const auto& g: I::CopyPlan(queue, units, false, (options & Input::SHIFT) != 0))
+			for (const auto& o: g.orders) Input::Give(L, {g.unit}, o.order.id, o.order.params, o.shift ? Input::SHIFT : 0);
+		return true;
 	}
 	// port 17-038, off as in the original: assisting a paused structure of mine lets it work again
 	void Unpause(int target) const {
