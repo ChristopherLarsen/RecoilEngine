@@ -223,6 +223,20 @@ Effects EffectsOf(const State& s, const Upgraded& u);
 // PARITY: lua sim/weapon.lua SetWeaponEnabled (Blueprint.EnabledByEnhancement)
 bool GatedOn(const State& s, const Upgraded& u, const std::string& gate);
 float ApproachRange(const Effects& e, bool submerged);   // 11-130: the torpedo's reach submerged with it fitted, else the guns'
+// 10-096: the engineering suite's tab: base is 0, ENG2 1, ENG3 2 (the higher suite's tab includes the lower's)
+inline int SuiteTab(bool eng2, bool eng3) { return eng3 ? 2 : eng2 ? 1 : 0; }
+// 10-096: a build target's tab needs the suite to reach it: 0 always, 1 ENG2, 2 ENG3 (the menu's tabs)
+inline bool BuildTabAllowed(int target, int suite) { return target <= suite; }
+// 10-096: the suite a command queue reaches from `installed`: an ENG2 install (+1) or ENG3 install (+2) extends it,
+// a removal of either (-1) drops it to the base, other orders leave it (unit_cmd_upgrades.lua)
+inline int ReachTab(int installed, std::span<const int> steps) {
+	int tab = installed < 0 ? 0 : installed > 2 ? 2 : installed;
+	for (const int step : steps) {
+		if (step < 0) tab = 0;
+		else if (step > tab) tab = step > 2 ? 2 : step;
+	}
+	return tab;
+}
 float Sacrificed(   // SPC-007 R2, R3: the site's built fraction after the sacrifice
 	float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE);
 std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates);   // 10-004: the nearest eligible work, else none

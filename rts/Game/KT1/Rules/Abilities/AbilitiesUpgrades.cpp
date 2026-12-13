@@ -10,6 +10,7 @@
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Abilities/RegenField.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
+#include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
@@ -27,6 +28,7 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Log/ILog.h"
@@ -65,6 +67,38 @@ const char* Text(const Abilities::State& s, int32_t name) {
 const char* Of(const Abilities::State& s, const AB::TaskNow& t) {
 	if (static_cast<AB::Task>(t.kind) == AB::Task::Install) return Text(s, t.name);
 	return static_cast<AB::Task>(t.kind) == AB::Task::Remove ? SLOT_NAMES[t.slot] : "";
+}
+// 10-096: a build target's menu tab, by the tier keys the HUD reads (Core/HudBuild/Menu.h)
+int32_t BuildTabOf(int32_t target) {
+	const UnitDef* ud = unitDefHandler->GetUnitDefByID(target);
+	if (ud == nullptr) return 0;
+	std::optional<float> tier = DefParams::Num(*ud, "tier");
+	if (!tier && !DefParams::Has(*ud, "tier")) {
+		tier = DefParams::Num(*ud, "eco_tier");
+		if (!tier && !DefParams::Has(*ud, "eco_tier")) tier = DefParams::Num(*ud, "techlevel");
+	}
+	return Core::HudBuild::MenuTab(tier);
+}
+// 10-096: what a queued command does to the suite's reach; the slot copy walks the queue in order, so a removal
+// after a queued install still drops the reach to the base
+int SuiteStep(const Abilities::State& state, const AB::Upgraded& s, const Command& c, std::array<int32_t, AB::SLOTS>& slots) {
+	const int32_t cmd = c.GetID();
+	if (cmd > Abilities::INSTALL && cmd <= Abilities::INSTALL + static_cast<int32_t>(state.names.size())) {
+		const int32_t which = cmd - Abilities::INSTALL;
+		const AB::Upgrade* up = state.Find(s, which);
+		if (up == nullptr || up->slot < 0 || up->slot >= AB::SLOTS) return 0;
+		slots[static_cast<size_t>(up->slot)] = which;
+		if (which == state.values.roles[AB::ENG2]) return 1;
+		if (which == state.values.roles[AB::ENG3]) return 2;
+		return 0;
+	}
+	if (cmd > Abilities::REMOVE && cmd <= Abilities::REMOVE + AB::SLOTS) {
+		const int32_t slot = cmd - Abilities::REMOVE - 1;
+		const int32_t held = slots[static_cast<size_t>(slot)];
+		slots[static_cast<size_t>(slot)] = 0;
+		if (held != 0 && (held == state.values.roles[AB::ENG2] || held == state.values.roles[AB::ENG3])) return -1;
+	}
+	return 0;
 }
 } // namespace
 
@@ -202,6 +236,55 @@ int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd) {
 		up != nullptr && s.slots[static_cast<size_t>(up->slot)] != 0 ? Text(state, s.slots[static_cast<size_t>(up->slot)]) : "nil");
 	LOG("[M1J] {\"tag\":\"upgrade_refused\",\"unit\":%d,\"frame\":%d,\"name\":\"%s\"}", id, gs->GetLuaSimFrame(), Text(state, which));
 	return REFUSE;
+}
+
+// 10-096: a build order's target tab against the installed suite and, for a shifted order, the queue's reach
+bool Abilities::BuildCommandAllowed(int32_t id, int32_t target, bool shifted) const {
+	const auto it = state.units.find(id);
+	if (it == state.units.end() || it->second.other) return true;
+	const CUnit* u = Doors::Unit(id);
+	if (u == nullptr) return true;
+	const int32_t tab = BuildTabOf(target);
+	if (tab <= 0) return true;
+	const auto installed = [&](AB::Role role) {
+		const int32_t name = state.values.roles[static_cast<size_t>(role)];
+		return name != 0 && it->second.installed.count(name) != 0;
+	};
+	std::vector<int> steps;
+	if (shifted) {
+		std::array<int32_t, AB::SLOTS> slots = it->second.slots;
+		for (const Command& c : Doors::Queue(*u)) {
+			const int step = SuiteStep(state, it->second, c, slots);
+			if (step != 0) steps.push_back(step);
+		}
+	}
+	return AB::BuildTabAllowed(tab, AB::ReachTab(AB::SuiteTab(installed(AB::ENG2), installed(AB::ENG3)), steps));
+}
+
+// 10-096: a command unit's queue after a suite change: a build order past the reach at its place is dropped
+// (PARITY:faf-re PruneQueuedCommandsInvalidatedByUpgradeChange)
+void Abilities::PruneSuiteBuilds(const CUnit& u, const Upgraded& s) {
+	if (u.commandAI == nullptr) return;
+	CCommandQueue& q = u.commandAI->commandQue;
+	const auto installed = [&](AB::Role role) {
+		const int32_t name = state.values.roles[static_cast<size_t>(role)];
+		return name != 0 && s.installed.count(name) != 0;
+	};
+	const int32_t suite = AB::SuiteTab(installed(AB::ENG2), installed(AB::ENG3));
+	std::array<int32_t, AB::SLOTS> slots = s.slots;
+	std::vector<int> steps;
+	for (auto it = q.begin(); it != q.end(); ) {
+		const int32_t cmd = it->GetID();
+		if (cmd < 0 && !AB::BuildTabAllowed(BuildTabOf(-cmd), AB::ReachTab(suite, steps))) {
+			const UnitDef* target = unitDefHandler->GetUnitDefByID(-cmd);
+			LOG("[M1] queued build of %s dropped for unit %d: beyond the engineering suite", target != nullptr ? target->name.c_str() : "?", u.id);
+			it = q.erase(it);   // KT1 lint: allow direct-write the rule has no check mode
+			continue;
+		}
+		const int step = SuiteStep(state, s, *it, slots);
+		if (step != 0) steps.push_back(step);
+		++it;
+	}
 }
 
 float Abilities::AssistRate(int32_t id) const {   // R9: builders guarding (11-034: or drones repairing) the command unit add their build rate
@@ -432,6 +515,7 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 			if (state.units.count(id) == 0) continue;
 		}
 		if (!s.other) {   // 11-130: the approach follows the layer and the fitted upgrades
+			PruneSuiteBuilds(*u, s);   // 10-096: a queued build past the suite's reach goes
 			const float approach = AB::ApproachRange(AB::EffectsOf(state, s), CGround::GetHeightReal(u->pos) < 0.0f);
 			if (approach != s.approachRange) {
 				s.approachRange = approach;

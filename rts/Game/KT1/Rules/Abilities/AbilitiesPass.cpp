@@ -190,6 +190,7 @@ const char* Abilities::UpgradeReason(int32_t cmd) const {   // nullptr: none of 
 int Abilities::UpgradeCallIn(const std::string& callin, lua_State* L, int first) {
 	const int32_t unit = lua_toint(L, first), def = lua_toint(L, first + 1), cmd = lua_toint(L, first + 3);   // DESIGN: the call-in's arguments
 	if (callin == "AllowCommand") {
+		if (cmd < 0) return Yes(L, BuildCommandAllowed(unit, -cmd, PassDoors::Shift(L, first + 5)));   // 10-096: a build target's tab
 		const char* reason = UpgradeReason(cmd);
 		if (reason == nullptr) return Yes(L, true);
 		const int32_t r = AllowUpgrade(unit, cmd);

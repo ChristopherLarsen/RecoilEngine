@@ -1,0 +1,42 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 engineering suite cases (10-096): the suite's tabs, the build gate and the reach of a command queue.
+
+#include <vector>
+
+#include "Game/KT1/Core/Abilities/AbilitiesState.h"
+#include "Game/KT1/Core/HudBuild/Menu.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Abilities;
+using KT1::Core::HudBuild::MenuTab;
+}
+
+KT1_CASE("ENGINEERING-SUITE-TAB", "SuiteTab 0/1/2 and MenuTab(1..4) -> 0/1/2/2 (10-096)") {
+	KT1_CHECK_EQ(SuiteTab(false, false), 0);
+	KT1_CHECK_EQ(SuiteTab(true, false), 1);
+	KT1_CHECK_EQ(SuiteTab(true, true), 2);
+	KT1_CHECK_EQ(MenuTab(1.0f), 0);
+	KT1_CHECK_EQ(MenuTab(2.0f), 1);
+	KT1_CHECK_EQ(MenuTab(3.0f), 2);
+	KT1_CHECK_EQ(MenuTab(4.0f), 2);
+}
+
+KT1_CASE("ENGINEERING-SUITE-GATE", "BuildTabAllowed refusals: tab 2 needs ENG3, tab 1 needs ENG2, tab 0 always (10-096)") {
+	KT1_CHECK(!BuildTabAllowed(2, SuiteTab(false, false)));
+	KT1_CHECK(!BuildTabAllowed(2, SuiteTab(true, false)));
+	KT1_CHECK(BuildTabAllowed(2, SuiteTab(true, true)));
+	KT1_CHECK(!BuildTabAllowed(1, SuiteTab(false, false)));
+	KT1_CHECK(BuildTabAllowed(1, SuiteTab(true, false)));
+	KT1_CHECK(BuildTabAllowed(0, SuiteTab(false, false)));
+}
+
+KT1_CASE("ENGINEERING-SUITE-REACH", "ReachTab: {1}->1, {1,2}->2, {2,-1}->0, {1,-1,2}->2 (10-096)") {
+	const std::vector<int> none, one{1}, both{1, 2}, removed{2, -1}, mixed{1, -1, 2};
+	KT1_CHECK_EQ(ReachTab(0, one), 1);
+	KT1_CHECK_EQ(ReachTab(0, both), 2);
+	KT1_CHECK_EQ(ReachTab(0, removed), 0);
+	KT1_CHECK_EQ(ReachTab(0, mixed), 2);
+	KT1_CHECK_EQ(ReachTab(1, none), 1);
+	KT1_CHECK_EQ(ReachTab(2, removed), 0);
+}
