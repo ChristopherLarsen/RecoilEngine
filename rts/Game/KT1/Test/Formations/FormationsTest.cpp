@@ -500,9 +500,10 @@ KT1_CASE("FRM-CORE-REST", "frm_formations.lua at rest: retry, back point, turn s
 	KT1_CHECK(AtRest(h, false, false, 5, 8, true, false) == RestStep::OtherOrder);
 	KT1_CHECK(AtRest(h, false, false, 5, 8, true, true) == RestStep::None);
 	// 11-048: a fight order rewritten to the game's attack-move stays the hold's own (ids: move 10, waypoint 50, fight 16, amove 39404)
-	KT1_CHECK(FirstIsOwn(39404, 16, 10, 50, 16, 39404) && FirstIsOwn(16, 39404, 10, 50, 16, 39404));
-	KT1_CHECK(FirstIsOwn(10, 15, 10, 50, 16, 39404) && FirstIsOwn(50, 15, 10, 50, 16, 39404));
-	KT1_CHECK(!FirstIsOwn(39404, 15, 10, 50, 16, 39404) && !FirstIsOwn(20, 16, 10, 50, 16, 39404));
+	// 11-049: an attack (20) is the hold's own too
+	KT1_CHECK(FirstIsOwn(39404, 16, 10, 50, 16, 39404, 20) && FirstIsOwn(16, 39404, 10, 50, 16, 39404, 20));
+	KT1_CHECK(FirstIsOwn(10, 15, 10, 50, 16, 39404, 20) && FirstIsOwn(50, 15, 10, 50, 16, 39404, 20));
+	KT1_CHECK(!FirstIsOwn(39404, 15, 10, 50, 16, 39404, 20) && FirstIsOwn(20, 16, 10, 50, 16, 39404, 20));
 	h.retries = 10;
 	KT1_CHECK(AtRest(h, true, true, 20, 8, false, false) == RestStep::Turn);              // retries spent
 	h.retries = 0;
@@ -521,6 +522,21 @@ KT1_CASE("FRM-CORE-REST", "frm_formations.lua at rest: retry, back point, turn s
 	const Num w = TurnStep(3, -3, 0);   // diff wraps to 6 - 2 pi < 0: turns down through -pi
 	KT1_CHECK(w < -3);
 	KT1_CHECK(!SettleEnds(h, 0, 30) && !SettleEnds(h, 300, 30) && SettleEnds(h, 301, 30));
+}
+
+KT1_CASE("FRM-PORT-FORMATTACK", "11-049 FormAttack: an attack keeps the hold while the member fights; an area attack still ends it") {
+	// engine ids: move 10, patrol 15, fight 16, attack 20, area attack 21; the waypoint 50 and amove 39404 literals as FRM-CORE-REST
+	KT1_CHECK(FirstIsOwn(20, 15, 10, 50, 16, 39404, 20));    // an attack front over a held patrol: the hold's own
+	KT1_CHECK(FirstIsOwn(20, 16, 10, 50, 16, 39404, 20));    // 11-048's fight/amove pair still, the attack on top
+	KT1_CHECK(!FirstIsOwn(21, 15, 10, 50, 16, 39404, 20));   // an area attack is another order
+	HoldRecord h;
+	h.x = 100;
+	h.z = 100;
+	// at rest with the queue's first order an attack: no other-order step, the hold is kept while the unit fights
+	KT1_CHECK(AtRest(h, false, false, 5, 8, true, FirstIsOwn(20, 15, 10, 50, 16, 39404, 20)) == RestStep::None);
+	// an attack no longer ends the hold (Ends(CMD_ATTACK) false, so neither far nor the player); an area attack still does
+	KT1_CHECK(!OrderEndsHold(false, false, 999, 999, h, 8, true));
+	KT1_CHECK(OrderEndsHold(true, false, 999, 999, h, 8, true));
 }
 
 KT1_CASE("FRM-CORE-RINGS", "FRM-005 v1 R3 on SF-FRM-5 (cases A, B): ring 1 holds 4 at 2, ring 2 4 at 4; 5 units squeeze into ring 1") {

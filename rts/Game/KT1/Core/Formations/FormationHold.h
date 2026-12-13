@@ -105,7 +105,9 @@ enum class RestStep : uint8_t { None, Retry, Turn, OtherOrder };
 RestStep AtRest(const HoldRecord& m, bool none, bool stopped, Num off, Num mu, bool hasQueue, bool firstIsOwn);
 // 11-048: the queue's first order belongs to the hold: the held order, a move, the waypoint step, or the game's
 // attack-move that an armed member's fight order is rewritten to (FRM-001 R5: the group keeps its ranks)
-bool FirstIsOwn(int32_t front, int32_t held, int32_t move, int32_t waypoint, int32_t fight, int32_t amove);
+// 11-049: a plain attack is the hold's own too (FormAttack: the member fights while it keeps formation); an area
+// attack is not, and still ends the hold
+bool FirstIsOwn(int32_t front, int32_t held, int32_t move, int32_t waypoint, int32_t fight, int32_t amove, int32_t attack);
 // a retry is due at frame f (sets retries and retryAt)
 bool RetryDue(HoldRecord& m, int32_t f, int32_t fps);
 // the retry: true: the waypoint step to the slot; false: the back point (out), then the slot
