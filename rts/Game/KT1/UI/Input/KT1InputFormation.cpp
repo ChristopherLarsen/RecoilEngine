@@ -336,11 +336,13 @@ private:
 		}
 		unplaced = n;
 	}
-	void AtPoint() {                       // the overview map's drag: (x, y, z, options, units...)
-		constexpr int OPTIONS = 3, UNITS = 4;               // DESIGN: argument places
+	void AtPoint() {                       // the overview map's drag: (press x, y, z, options, release x, y, z, units...)
+		constexpr int OPTIONS = 3, RELEASE = 4, UNITS = 7;  // DESIGN: argument places
 		const I::Point p{ArgNumber(0), ArgNumber(1), ArgNumber(2)};             // DESIGN: argument places
+		const I::Point to{ArgNumber(RELEASE), ArgNumber(RELEASE + 1), ArgNumber(RELEASE + 2)};
 		const bool shift = (static_cast<int>(ArgNumber(OPTIONS)) & Input::SHIFT) != 0;
-		Give(Decide(Listed(UNITS), p, std::nullopt, Input::MOVE, true), p, shift);
+		// 03-033/03-040: a drag on the overview map is the main view's drag (press-to-release facing, travel)
+		Give(Decide(Listed(UNITS), p, to, Input::MOVE, true), p, shift);
 	}
 
 	// a selection of factories only: a right click on the ground is their rally order (ORD-010 R7)

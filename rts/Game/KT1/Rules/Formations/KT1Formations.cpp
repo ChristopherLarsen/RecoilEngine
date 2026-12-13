@@ -141,6 +141,7 @@ bool SetSpeed(CUnit& u, float speed) {
 // on the map and passable for the def (Spring.TestMoveOrder, terrain only)
 bool CanStand(const UnitDef& def, float x, float z) {
 	if (x < 0 || z < 0 || x > static_cast<float>(mapDims.mapx * SQUARE_SIZE) || z > static_cast<float>(mapDims.mapy * SQUARE_SIZE)) return false;
+	if (def.canfly) return true;   // 03-040/03-035: a flier has no MoveDef (pathType -1); on the map, its slot stands (as the HUD preview)
 	if (def.pathType == -1u) return false;
 	const MoveDef* md = moveDefHandler.GetMoveDefByPathType(def.pathType);
 	if (md == nullptr) return !def.IsImmobileUnit();
@@ -708,6 +709,18 @@ void Formations::Lags() {
 				m.boostSet = true;
 				m.boost = want;
 				SetSpeed(*u, want);
+			}
+			// 03-041: the law sets the pace, but the formed part still backs up once for a faster member trailing far just
+			// after the order (FRM-001 v9 R15; the original's spline reverses toward a goal behind). Ground members only
+			if (!groundLags.empty()) {
+				std::vector<std::pair<int32_t, Num>> groundPairs;
+				std::vector<Num> groundOwns;
+				for (size_t i = 0; i < lags.size(); ++i) {
+					if (InfoOf(*Doors::Unit(lags[i].first)).fly) continue;
+					groundPairs.push_back(lags[i]);
+					groundOwns.push_back(owns[i]);
+				}
+				Backup(g, groundPairs, groundOwns, groundSlowest, F::MedianLag(groundLags));
 			}
 			continue;
 		}
