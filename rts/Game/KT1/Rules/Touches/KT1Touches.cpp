@@ -190,8 +190,8 @@ private:
 			f->UpdateTransform(f->pos, true);
 			f->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
 			f->UnBlock();
-			f->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, true);
-			f->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, true);
+			f->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);   // 02-050: a felled tree stops no shot (proptree OnCollisionCheck = not Fallen)
+			f->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, false);   // 02-050: nor a ray
 			f->modParams["tree_felled"].value.emplace<float>(1.0f);
 		}
 	}
