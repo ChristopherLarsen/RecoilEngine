@@ -15,16 +15,14 @@ namespace KT1::Core::Move {
 
 inline constexpr float WATER_SPEED_FACTOR_MIN = 0.01f;   // DESIGN: a bad factor can never stop the unit
 
-// the unit's layer after this step: Seabed from depth >= switchDepth, Land again once the depth falls to zero.
+// the unit's layer after this step: Seabed from depth >= switchDepth, Land again below it (one threshold, like the
+// original's raised water surface; no latch).
 // switchDepth <= 0: the unit has no own depth and follows the water line (the caller keeps that stock rule).
 inline bool NextOnSeabed(bool onSeabed, float depth, float switchDepth) {
 	if (switchDepth <= 0.0f)
 		return depth > 0.0f;
-	if (!onSeabed && depth >= switchDepth)
-		return true;
-	if (onSeabed && depth <= 0.0f)
-		return false;
-	return onSeabed;
+	(void)onSeabed;
+	return depth >= switchDepth;
 }
 
 // does water of this depth block a land unit with this wade depth (0: blocked at the shoreline)

@@ -79,6 +79,7 @@ struct Watcher {
 	int onSeconds = 0;        // consecutive whole seconds on the map
 	int offSeconds = 0;       // whole seconds off the map since the last on-map second
 	float onLimitS = 0.0f;    // seconds on the map that end the watcher (Params::onMapS at Begin)
+	float allowedS = -1.0f;   // allowed off-map seconds, fixed at the first step (the original computes it once before its loop)
 	bool active = false;
 };
 
@@ -86,15 +87,16 @@ inline void Begin(Watcher& w, const Params& p) { w = Watcher{0, 0, p.onMapS, tru
 
 enum class StepResult { None, Order };
 
-// One watcher second. On the map: counts up (the off-map time resets) and ends the watcher, counters cleared,
-// once the count exceeds onLimitS. Off the map: the on-map count resets and the off-map time grows; past the
+// One watcher second. On the map: counts up (the off-map time is kept) and ends the watcher, counters cleared,
+// once the count exceeds onLimitS. Off the map: the off-map time grows (the on-map count is kept); past the
 // allowed time it reports Order, and keeps reporting it every second while the unit stays off.
 // KT1 hot
 inline StepResult Step(Watcher& w, bool onMap, float allowedS) {
 	if (!w.active) return StepResult::None;
+	if (w.allowedS < 0.0f) w.allowedS = allowedS;
+	allowedS = w.allowedS;
 	if (onMap) {
 		++w.onSeconds;
-		w.offSeconds = 0;
 		if (w.onSeconds > w.onLimitS) {
 			w.onSeconds = 0;
 			w.offSeconds = 0;
@@ -102,7 +104,6 @@ inline StepResult Step(Watcher& w, bool onMap, float allowedS) {
 		}
 		return StepResult::None;
 	}
-	w.onSeconds = 0;
 	++w.offSeconds;
 	return (w.offSeconds > allowedS) ? StepResult::Order : StepResult::None;
 }

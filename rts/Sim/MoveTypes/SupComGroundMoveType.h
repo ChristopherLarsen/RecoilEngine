@@ -469,6 +469,7 @@ private:
 	float liftDepth = -1.0f;     ///< recheck 03-119 #1: dive depth carried after a shallow-floor lift (elmos; < 0 = none)
 	float diveFrames = 0.0f;     ///< frames for a full dive or surfacing
 	float depthFrom = 0.0f;
+	bool diveFromSub = false;    ///< the transition left from the Sub layer (kept across a reversal)
 	float depthTo = 0.0f;
 	float depthFrames = 0.0f;    ///< frames for the current transition
 	int depthStartFrame = 0;

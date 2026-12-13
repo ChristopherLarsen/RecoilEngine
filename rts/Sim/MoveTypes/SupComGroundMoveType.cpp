@@ -29,6 +29,7 @@
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Misc/DamageArray.h"
 #include "Sim/Units/UnitDef.h"
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
@@ -129,6 +130,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(diveDepth),
 	CR_MEMBER(diveFrames),
 	CR_MEMBER(depthFrom),
+	CR_MEMBER(diveFromSub),
 	CR_MEMBER(depthTo),
 	CR_MEMBER(depthFrames),
 	CR_MEMBER(depthStartFrame),
@@ -505,7 +507,7 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 		const float a = CustomParam(ud, "supcom_turn_go_angle", 0.0f);
 		turnGoCos = (a > 0.0f && a < 180.0f)? math::cos(a * math::DEG_TO_RAD): 2.0f;
 	}
-	uprightSink = std::max(0.0f, CustomParam(ud, "supcom_upright_sink", 0.0f));
+	uprightSink = std::max(0.0f, CustomParam(ud, "supcom_upright_sink", 0.24f)); // near the original: an upright unit sinks a quarter of the corner spread unless the unit says otherwise (03-076/078)
 	turnRadius = std::max(0.0f, CustomParam(ud, "supcom_turn_radius", 0.0f));
 	inPlaceRate = std::max(0.0f, CustomParam(ud, "supcom_turn_in_place_rate", 0.0f)) * (SPRING_CIRCLE_DIVS / 360.0f) / GAME_SPEED;
 	// MOV-020 R3: moving on to a new point while driving, the speed dips to this fraction of the top speed for this many frames, then
@@ -641,8 +643,10 @@ bool CSupComGroundMoveType::ExactGoalEnabled() { return ExactGoalOn(); }
 
 void CSupComGroundMoveType::ExactGoalRadius()
 {
-	if (ExactGoalOn() && extraRadius > 0.0f && FootprintFitsAt(goalPos))
+	if (ExactGoalOn() && extraRadius > 0.0f && FootprintFitsAt(goalPos)) {
 		extraRadius = 0.0f;
+		atGoal = (goalPos.SqDistance2D(owner->pos) < Square(goalRadius));   // the smaller stop radius decides arrival again (03-091)
+	}
 
 	// supcom_goal_radius: a plain move order (the command AI's default radius, one square or less) to ground the footprint fits
 	// on ends within this radius of the ordered point (no footprint widening); orders with a wider radius (build range, guard) keep theirs
@@ -3072,6 +3076,10 @@ void CSupComGroundMoveType::StartDive(bool submerge)
 	liftDepth = -1.0f;
 	const float to = submerge? diveDepth: 0.0f;
 
+	// the layer a transition reports is the one it left from; a reversal part-way keeps it (03-071/081)
+	if (!IsDiving())
+		diveFromSub = (diveDepth > 0.0f && depthTo >= diveDepth);
+
 	subOrdered = submerge;
 	depthFrom = from;
 	depthTo = to;
@@ -3275,6 +3283,10 @@ bool CSupComGroundMoveType::SetMemberValue(unsigned int memberHash, void* member
 
 		const bool submerge = *(reinterpret_cast<bool*>(memberValue));
 
+		// a dive order is ignored while the depth is still changing (03-084)
+		if (IsDiving())
+			return true;
+
 		if (submerge != subOrdered)
 			StartDive(submerge);
 
@@ -3315,7 +3327,7 @@ const char* CSupComGroundMoveType::GetLayerName() const
 	// a dive or surfacing keeps the layer it started in until it ends (Sub only at full depth)
 	if (submarine) {
 		if (IsDiving())
-			return ((diveDepth > 0.0f && depthFrom >= diveDepth)? "sub": "water");
+			return (diveFromSub? "sub": "water");
 
 		return ((subOrdered && diveDepth > 0.0f && depthTo >= diveDepth)? "sub": "water");
 	}
@@ -3620,6 +3632,11 @@ bool CSupComGroundMoveType::Update()
 
 		onSeabed = KT1::Core::Move::NextOnSeabed(onSeabed, depth, seabedSwitchDepth); // KT1 hook: Q-WATERPACK
 	}
+
+	// a ship on dry ground is on a layer its movement cannot use: 1% of its max health per tick (03-078/083)
+	if (owner->moveDef != nullptr && owner->moveDef->speedModClass == MoveDef::Ship && !submarine &&
+	    CGround::GetHeightReal(owner->pos.x, owner->pos.z) > 0.0f && !owner->isDead)
+		owner->DoDamage(DamageArray(owner->maxHealth * 0.01f), ZeroVector, nullptr, -CSolidObject::DAMAGE_EXTSOURCE_WATER, -1);
 
 	// arrived (or stopped) after making way: an ordinary idle unit again
 	if (scYielding && progressState != Active) {
