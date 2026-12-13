@@ -35,7 +35,7 @@ using Sounds::Options;
 using Sounds::Subject;
 
 constexpr float CHECK = 0.25f;             // DESIGN: seconds between the looks for a ready shot and a full army
-constexpr float SHOT_GAP = 1.0f, CAP_GAP = 60.0f;   // DESIGN: without the roster's own values
+constexpr float SHOT_GAP = 1.05f, CAP_GAP = 60.5f;   // DESIGN: without the roster's own values
 constexpr float SUMMARY = 10.0f;           // DESIGN: seconds between the debug lines
 constexpr int RIGHT = 16;                  // DESIGN: the order option's coded bit
 constexpr float LANE_REACH = 1575.0f;        // DESIGN (port 23-001): elmos from the camera a lane pass is heard at (the old hum reach +5%)
@@ -375,6 +375,7 @@ private:
 	void HudAlert(const HudAlertRow& row) {
 		const auto kind = C::AlertOfText(row.text);
 		if (kind.empty()) return;
+		if (!throttle->Lock(M::MyTeam(), kind, player.Now())) return;
 		Audio::AlertRequest r{kind, {}, {}};
 		if (const auto s = C::SeverityOfLevel(row.level); !s.empty()) r.severity = s;
 		if (row.placed) r.position = Audio::AlertPosition{row.x, row.z};
@@ -399,6 +400,7 @@ private:
 		const auto u = SoundReads::Unit(unit);
 		if (d == nullptr || !u || M::Allied(facts.team, M::MyTeam())) return;
 		if ((Core::HudQuick::Tier(*d) < EXPERIMENTAL && d->Param("tier") != "S") || !spotted.insert(unit).second) return;
+		if (!throttle->Lock(M::MyTeam(), "experimental", player.Now())) return;
 		Request({"experimental", {}, Audio::AlertPosition{u->at.x, u->at.z}});
 	}
 

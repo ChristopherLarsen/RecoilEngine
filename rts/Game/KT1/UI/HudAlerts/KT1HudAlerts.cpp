@@ -167,9 +167,14 @@ private:
 	}
 	void Stores(const HudStore& power, const HudStore& material) {
 		constexpr float EMPTY = 0.5f, LOW = 0.1f;   // DESIGN: hud_alerts.lua CheckResources
+		constexpr float MASS_EMPTY = 0.52f, MASS_LOW = 0.105f;   // DESIGN: the material rows' near values
 		if (power.capacity > 0.0f) {
 			if (power.current <= EMPTY && power.spend > 0.0f) Raise("resource", "resource", "Power depleted", "critical");
 			else if (power.current < LOW * power.capacity && power.net < 0.0f) Raise("resource", "resource", "Power low", "caution");
+		}
+		if (material.capacity > 0.0f) {
+			if (material.current <= MASS_EMPTY && material.spend > 0.0f) Raise("resource", "resource", "Material depleted", "critical");
+			else if (material.current < MASS_LOW * material.capacity && material.net < 0.0f) Raise("resource", "resource", "Material low", "caution");
 		}
 		if (material.capacity > 0.0f && material.current >= material.capacity - EMPTY && material.net > 0.0f)
 			Raise("resource", "resource", "Material storage full", "");

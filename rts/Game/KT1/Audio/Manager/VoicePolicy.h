@@ -3,9 +3,12 @@
 #pragma once
 
 #include <limits>
+#include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 namespace KT1::Audio {
 
@@ -18,6 +21,7 @@ public:
 
 	bool Shot(int army, bool ready, float now);
 	bool Cap(int army, float count, std::optional<float> cap, float now);
+	bool Lock(int army, std::string_view kind, float now);   // true: the line may play (and is stamped)
 
 private:
 	struct ShotState {
@@ -34,6 +38,7 @@ private:
 	float capGapSeconds;
 	std::unordered_map<int, ShotState> shots;
 	std::unordered_map<int, CapState> caps;
+	std::map<std::pair<int, std::string>, float> lines;   // army + kind -> last played
 };
 
 bool MutedWhenPaused(std::string_view configName);

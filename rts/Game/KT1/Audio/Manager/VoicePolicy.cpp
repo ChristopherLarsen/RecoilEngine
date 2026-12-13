@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Christopher Larsen
 // SPDX-License-Identifier: GPL-2.0-or-later
+// KT1 engine-free
 #include "VoicePolicy.h"
 
 namespace KT1::Audio {
@@ -32,6 +33,25 @@ bool VoiceThrottle::Cap(int army, float count, std::optional<float> cap, float n
 		return true;
 	}
 	return false;
+}
+
+bool VoiceThrottle::Lock(int army, std::string_view kind, float now)
+{
+	float gap = 0.0f;   // DESIGN: the lines' repeats; unlisted kinds play every time
+	if (kind == "commander_attack")
+		gap = 15.5f;
+	else if (kind == "unit_cap")
+		gap = 10.5f;
+	else if (kind == "experimental")
+		gap = 5.2f;
+	else if (kind == "shot_ready")
+		gap = 1.05f;
+	const auto key = std::make_pair(army, std::string(kind));
+	const auto found = lines.find(key);
+	if (found != lines.end() && now - found->second < gap)
+		return false;
+	lines[key] = now;
+	return true;
 }
 
 bool MutedWhenPaused(std::string_view configName)
