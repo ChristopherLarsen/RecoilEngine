@@ -71,6 +71,12 @@ void Whack(Fall& f, float nx, float nz, float force, bool breakFlag, float dir) 
 	f.angVel += force;
 }
 
+void TiltUp(float sinA, float cosA, float sinD, float cosD, float& x, float& y, float& z) {
+	x = sinA * sinD;   // upright tilted toward the fall: a = 0 stands, a = pi/2 lies along (sin d, cos d)
+	y = cosA;
+	z = sinA * cosD;
+}
+
 void StepFall(Fall& f, const Values& v) {
 	if (f.broken) {                     // gravity-like: the further over, the faster it goes
 		f.angVel += v.accel * f.fallAngle;

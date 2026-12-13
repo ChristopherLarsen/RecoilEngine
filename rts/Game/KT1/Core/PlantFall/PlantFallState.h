@@ -77,6 +77,8 @@ float FellDraw(uint32_t n);   // R3b: the n-th felling draw in [0, 1): an intege
 void Direction(float fx, float fz, float x, float z, int32_t feature, float& ux, float& uz);   // away from (x, z)
 void Whack(Fall& f, float nx, float nz, float force, bool breakFlag, float dir);   // dir = the caller's atan2(nx, nz)   // 16-053: a hit sets the way and kicks the swing
 void StepFall(Fall& f, const Values& v);                                // 16-053: one sim tick of the swing
+// recheck 02-043: the plant's up vector at swing angle a toward heading d, from the caller's engine trig (sin/cos of a and d)
+void TiltUp(float sinA, float cosA, float sinD, float cosD, float& x, float& y, float& z);
 
 } // namespace KT1::Core::PlantFall
 
