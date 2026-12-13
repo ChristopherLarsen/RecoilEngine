@@ -57,6 +57,7 @@ void Show(int32_t a) {
 	CUnit* u = Unit(a);
 	if (u == nullptr) return;
 	SetHidden(*u, false);
+	u->allowUseWeapons = true;   // recheck 02-093
 	u->DisableScriptMoveType();
 }
 
@@ -201,6 +202,7 @@ void Carry::Store(int32_t c, int32_t a) {
 	if (u == nullptr) return;
 	Order(*u, CMD_STOP, {});
 	SetHidden(*u, true);
+	u->allowUseWeapons = false;   // recheck 02-093: a stored aircraft fires nothing (the original disables its weapons)
 	u->EnableScriptMoveType();   // its own move type stops while it rides inside
 }
 
@@ -272,6 +274,7 @@ bool Carry::PreDamaged(int32_t id, float damage) {
 	CUnit* u = Unit(id);
 	if (u == nullptr) return false;
 	if (u->GetTransporter() != nullptr) return true;
+	if (state.carrierOf.find(id) != state.carrierOf.end()) return true;   // recheck 02-093: a stored aircraft takes no damage
 	if (u->transportedUnits.empty() || damage < u->health || state.cargoDies) return false;
 	if (u->pos.y - CGround::GetHeightReal(u->pos.x, u->pos.z) > FLIGHT_HEIGHT) return false;
 	std::vector<CUnit*> aboard;

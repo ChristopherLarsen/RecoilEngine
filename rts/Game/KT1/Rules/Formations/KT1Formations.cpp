@@ -102,7 +102,7 @@ bool SetSpeed(CUnit& u, float speed) {
 // on the map and passable for the def (Spring.TestMoveOrder, terrain only)
 bool CanStand(const UnitDef& def, float x, float z) {
 	if (x < 0 || z < 0 || x > static_cast<float>(mapDims.mapx * SQUARE_SIZE) || z > static_cast<float>(mapDims.mapy * SQUARE_SIZE)) return false;
-	if (def.pathType == -1u) return false;
+	if (def.pathType == -1u) return def.canfly;   // recheck 04-012: a flier has no move def and stands anywhere on the map
 	const MoveDef* md = moveDefHandler.GetMoveDefByPathType(def.pathType);
 	if (md == nullptr) return !def.IsImmobileUnit();
 	const float3 pos(x, Height(x, z), z);

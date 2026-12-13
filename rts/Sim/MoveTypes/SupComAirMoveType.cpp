@@ -559,10 +559,13 @@ void CSupComAirMoveType::UpdateFlight()
 		}
 	} else {
 		// exponential approach to the top speed, and to rest at the goal
-		const float target = idle? 0.0f: topSpeed;
+		// recheck 04-008: a hovering aircraft whose only queued order is the waypoint step flies it (the step ends a cut move);
+		// idling in place, it coasted to rest short of the point
+		const bool holdStill = idle && owner->commandAI->commandQue.empty();
+		const float target = holdStill? 0.0f: topSpeed;
 		horSpeed = target - (target - horSpeed) * math::exp(-speedResponse);
 
-		if (idle) {
+		if (holdStill) {
 			float3 flatSpeed = owner->speed * XZVector;
 			dir = (flatSpeed.SqLength2D() > 0.0f)? flatSpeed.SafeNormalize2D(): ZeroVector;
 		} else {

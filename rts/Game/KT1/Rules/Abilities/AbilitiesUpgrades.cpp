@@ -106,7 +106,12 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 		Doors::Health(*u, hp + delta);
 		s.bonusHealth = e.healthAdd;
 	}
-	Doors::Param(*u, "cmd_regen", e.regen);
+	// recheck 02-095: the unit's own base (its cmd_regen param, as the Commander rule reads it) replaces the global one, so an
+	// upgrade adds to its own regeneration
+	float regen = e.regen;
+	if (const auto own = u->unitDef->customParams.find("cmd_regen"); own != u->unitDef->customParams.end() && !own->second.empty())
+		regen += std::strtof(own->second.c_str(), nullptr) - state.values.regen;
+	Doors::Param(*u, "cmd_regen", regen);
 	s.rate = e.rate;
 	Note("effects", {static_cast<float>(id), e.rate, e.gunDamage, e.gunRange, e.shotRange, e.mass, e.energy, e.teleport ? 1.0f : 0.0f});
 	if (s.carrier) SetUpgrades(id, e.drones);

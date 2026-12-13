@@ -831,7 +831,10 @@ static float KT1AttackStop(const CUnit* owner, const Command& c, bool tempOrder)
 {
 	if (owner->unitDef->canfly || tempOrder || c.IsInternalOrder())
 		return 0.0f;
-	return KT1::Orders::AttackStopDistance(KT1::Doors::Now());
+	// PARITY: the original stops its navigator only once the target is within weapon range (CUnitAttackTargetTask), so the
+	// fixed stop never exceeds the unit's own reach (recheck 04-010: a 14-MU unit rested at 16.5 MU and never fired)
+	const float stop = KT1::Orders::AttackStopDistance(KT1::Doors::Now());
+	return (stop > 0.0f && owner->maxRange > 0.0f) ? std::min(stop, owner->maxRange) : stop;
 }
 
 void CMobileCAI::ExecuteObjectAttack(Command& c)
