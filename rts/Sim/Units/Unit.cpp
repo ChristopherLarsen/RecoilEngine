@@ -13,6 +13,8 @@
 #include "UnitToolTipMap.hpp"
 #include "UnitTypes/Building.h"
 #include "UnitTypes/ExtractorBuilding.h"
+#include "UnitTypes/Factory.h"
+#include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Scripts/NullUnitScript.h"
 #include "Scripts/UnitScriptFactory.h"
 #include "UnitTypes/Factory.h"
@@ -507,6 +509,15 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 	commandAI->GiveCommand(Command(CMD_STOP));
 
 	isDead = true;
+
+	// KT1 hook: recheck 02-091, a forced kill (self-destruct, Spring.DestroyUnit, team exit) of a factory kills the unit it is
+	// building as CFactory::KillUnit does; the original kills the buildee with the instigator (FactoryUnit.lua)
+	if (CFactory* factory = dynamic_cast<CFactory*>(this); factory != nullptr && factory->curBuild != nullptr) {
+		if (attacker != nullptr) KT1::Veterancy::CreditCargo(id, team, attacker->id, attacker->team);
+		CUnit* buildee = factory->curBuild;
+		factory->curBuild = nullptr;
+		buildee->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_KILLED);
+	}
 
 	// release attached units
 	ReleaseTransportees(attacker, selfDestruct, reclaimed);

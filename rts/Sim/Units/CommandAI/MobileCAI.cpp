@@ -871,7 +871,9 @@ static float KT1AttackStop(const CUnit* owner, const Command& c, bool tempOrder)
 	if (stop <= 0.0f) return stop;
 	// 11-130: past the global stop on its torpedo approach, the stock approach to that reach governs; the Api gives it only where the torpedo governs
 	const float approach = KT1::AbilitiesApi::ApproachRangeOf(KT1::Doors::Now(), owner->id);
-	return (approach > stop) ? 0.0f : stop;
+	if (approach > stop) return 0.0f;
+	// recheck 04-010: the stop never exceeds the unit's own reach (PARITY: the original stops once the target is in weapon range)
+	return (owner->maxRange > 0.0f) ? std::min(stop, owner->maxRange) : stop;
 }
 
 void CMobileCAI::ExecuteObjectAttack(Command& c)
