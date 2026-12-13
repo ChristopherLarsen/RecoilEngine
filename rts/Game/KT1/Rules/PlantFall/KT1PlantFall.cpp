@@ -38,6 +38,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "System/Matrix44f.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
@@ -97,6 +98,11 @@ void PlantFall::Start() {
 			const auto& cps = o->unitDef->customParams;
 			const auto it = cps.find("supcom_death_fell_radius");
 			const float r = (it != cps.end())? std::atof(it->second.c_str()): 0.0f;
+			// 02-051: a crash a shield took whole fells nothing (PARITY: the original's crash fells only while crash damage is left)
+			Core::Damage::CrashContact cc;
+			const Core::Damage::BlastDef* e = Damage::EffectOf(o->unitDef->id);
+			if (e != nullptr && e->present && Damage::CrashContactOf(o->id, cc) && cc.step == gs->frameNum && cc.shielded >= e->zone.damage)
+				return false;
 			if (r > 0.0f) Impact(p.pos.x, p.pos.z, r, wd->id, true, gs->GetLuaSimFrame());
 			return false;
 		}

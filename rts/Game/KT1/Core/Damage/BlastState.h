@@ -158,6 +158,7 @@ struct CrashContact {
 	int32_t step = 0;
 	int32_t from = 0;
 	float pos[3] = {};
+	float shielded = 0;    // 02-051: the crash damage a shield took this fall; DESIGN: not saved, read only in the contact's own step
 };
 
 struct QueuedBlast {

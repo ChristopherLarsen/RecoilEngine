@@ -134,7 +134,7 @@ void Contact(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int3
 	if (a.contact != NONE) return;
 	a.contact = step;
 	CrashContact& c = s.crashContact[slot];
-	c.set = true; c.step = step; c.from = a.from;
+	c.set = true; c.step = step; c.from = a.from; c.shielded = a.shielded;
 	for (int i = 0; i < AXES; ++i) c.pos[i] = pos[i];
 	const BlastDef* e = cx.blasts.Unit(def);
 	if (e != nullptr && e->present) Blast(s, cx, u, def, team, pos, BlastKind::FallImpact, step, world, a.shielded);
