@@ -127,6 +127,10 @@ public:
 		out = blast.crashContact[s];
 		return true;
 	}
+	const Core::Damage::BlastDef* BlastDefOf(int32_t unitDef) const override {
+		const Core::Damage::BlastDef* e = blastDefs.Unit(unitDef);
+		return (e != nullptr && e->present) ? e : nullptr;
+	}
 	float ArmourMultOf(int32_t def, const char* type) const override { return UnitDefArmourMult(armour, defs, def, type); }
 
 	float DeathDelay() const override { return config.death_delay_s; }

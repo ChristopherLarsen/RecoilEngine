@@ -268,7 +268,7 @@ KT1_CASE("ECOR-CANCEL-SITE", "a player's cancel of its own started structure; ne
 	KT1_CHECK(c.CancelSite(3, 2, false, w) && c.Has(Flag::Cancelled, 3) && c.NoRefund(3));
 	w.did.clear();
 	c.Forget(3);
-	KT1_CHECK(!c.Has(Flag::Abandoned, 3) && !c.Has(Flag::Cancelled, 3) && c.NoRefund(3));
+	KT1_CHECK(!c.Has(Flag::Abandoned, 3) && !c.Has(Flag::Cancelled, 3) && !c.NoRefund(3));
 	// a factory's cancel returns nothing
 	Factory(w, 1);
 	c.Command(1, FACTORY, ITEM_ORDER, true, false, false, false, w);

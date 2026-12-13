@@ -57,6 +57,7 @@ struct Answers {
 	virtual bool CrashKillAt(int32_t unit, Core::Damage::CrashKill& out) const = 0;
 	virtual int32_t CrashingSinceOf(int32_t unit) const = 0;
 	virtual bool CrashContactAt(int32_t unit, Core::Damage::CrashContact& out) const = 0;
+	virtual const Core::Damage::BlastDef* BlastDefOf(int32_t unitDef) const = 0;   // by unit def id; nullptr: none
 	virtual float DeathDelay() const = 0;                            // death_delay_s
 	virtual float LandDeathToWreck() const = 0;                      // land_death_to_wreck_s
 	virtual float ShipDeathToWreck() const = 0;                      // ship_death_to_wreck_s

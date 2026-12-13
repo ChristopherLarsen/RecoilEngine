@@ -261,7 +261,12 @@ public:
 			LOG_L(L_WARNING, "not enough arguments (\"/%s <amount> <unitID:int...>\")", this->GetCommand().c_str());
 			return false;
 		}
-		const float amount = StringToInt<int>(args[0]);
+		bool failed = false;
+		const float amount = StringToFloat(args[0], &failed);
+		if (failed) {
+			LOG_L(L_WARNING, "invalid amount \"%s\" (\"/%s <amount> <unitID:int...>\")", args[0].c_str(), this->GetCommand().c_str());
+			return false;
+		}
 
 		for (size_t i = 1; i < args.size(); ++i) {
 			CUnit* unit = unitHandler.GetUnit(StringToInt<int>(args[i]));
