@@ -7,7 +7,7 @@
 
 using namespace KT1::Core::Move;
 
-KT1_CASE("MOVE-WATERPACK-SWITCH", "an amphibious unit goes to the seabed at its own depth and back to land at depth zero") {
+KT1_CASE("MOVE-WATERPACK-SWITCH", "an amphibious unit goes to the seabed at its own depth and back to land below it") {
 	const float sw = 0.3f;
 	bool on = false;
 	on = NextOnSeabed(on, 0.2f, sw);
@@ -15,7 +15,7 @@ KT1_CASE("MOVE-WATERPACK-SWITCH", "an amphibious unit goes to the seabed at its 
 	on = NextOnSeabed(on, 0.3f, sw);
 	KT1_CHECK(on);                        // at its depth: Seabed
 	on = NextOnSeabed(on, 0.1f, sw);
-	KT1_CHECK(on);                        // stays on the seabed while any water remains
+	KT1_CHECK(!on);                       // back above its depth: Land again (one threshold, no latch)
 	on = NextOnSeabed(on, 0.0f, sw);
 	KT1_CHECK(!on);                       // ashore: Land
 	bool deep = NextOnSeabed(false, 0.5f, 0.95f);
