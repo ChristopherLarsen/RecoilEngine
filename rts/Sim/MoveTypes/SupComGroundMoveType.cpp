@@ -3267,9 +3267,9 @@ const char* CSupComGroundMoveType::GetLayerName() const
 	// a dive or surfacing keeps the layer it started in until it ends (Sub only at full depth)
 	if (submarine) {
 		if (IsDiving())
-			return ((depthFrom >= diveDepth)? "sub": "water");
+			return ((diveDepth > 0.0f && depthFrom >= diveDepth)? "sub": "water");
 
-		return ((subOrdered && depthTo >= diveDepth)? "sub": "water");
+		return ((subOrdered && diveDepth > 0.0f && depthTo >= diveDepth)? "sub": "water");
 	}
 
 	const MoveDef* md = owner->moveDef;
