@@ -14,6 +14,7 @@ enum class Pick {
 	Extractors, IdleExtractors, UpgradingExtractors, Radars,
 	AirGunships, AirBombers, AirTorpedo, AirFighters, IdleAirScouts,   // port 17-147
 	ExpLand, ExpAir, Indirect, Direct, Subs, Battleships, T1Engineers,   // port 17-149
+	MissileLaunchers, DroneStations,   // port 17-155 (NOT COMPILED)
 	Count
 };
 inline constexpr std::array<const char*, static_cast<size_t>(Pick::Count)> PICKS{
@@ -21,7 +22,8 @@ inline constexpr std::array<const char*, static_cast<size_t>(Pick::Count)> PICKS
 	"engineers", "idle_engineers", "building_engineers", "factories", "consumers",
 	"extractors", "idle_extractors", "upgrading_extractors", "radars",
 	"air_gunships", "air_bombers", "air_torpedo", "air_fighters", "air_idle_scouts",
-	"exp_land", "exp_air", "indirect", "direct", "subs", "battleships", "t1_engineers"};
+	"exp_land", "exp_air", "indirect", "direct", "subs", "battleships", "t1_engineers",
+	"missile_launchers", "drone_stations"};
 
 // what the keys read of one unit
 struct PickFacts {
@@ -76,6 +78,9 @@ inline bool Picked(Pick p, const PickFacts& u) {
 		case Pick::Subs: return naval && (HasToken(u.code, "SUB") || HasToken(u.code, "STRIKESUB"));
 		case Pick::Battleships: return naval && HasToken(u.code, "BATT");
 		case Pick::T1Engineers: return u.kind.engineer && u.kind.tier == 1;
+		// DESIGN (17-155): the tactical missile launchers and the drone (pod) stations are read from the code's words
+		case Pick::MissileLaunchers: return u.kind.immobile && HasToken(u.code, "TML");
+		case Pick::DroneStations: return u.kind.immobile && HasToken(u.code, "ENGSTN");
 		default: return false;
 	}
 }
