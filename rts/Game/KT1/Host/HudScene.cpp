@@ -87,7 +87,7 @@ std::vector<Wreck> WrecksInView() {
 	const float width = static_cast<float>(mapDims.mapx * SQUARE_SIZE), depth = static_cast<float>(mapDims.mapy * SQUARE_SIZE);
 	for (const int id: featureHandler.GetActiveFeatureIDs()) {
 		const auto* f = featureHandler.GetFeature(id);
-		if (f == nullptr || f->noDraw || f->def->geoThermal || !f->def->reclaimable || f->resources.metal < MIN_RECLAIM) continue;
+		if (f == nullptr || f->noDraw || f->def->geoThermal || f->resources.metal < MIN_RECLAIM) continue;
 		if (!gu->spectatingFullView && !f->IsInLosForAllyTeam(gu->myAllyTeam)) continue;
 		if (f->pos.x < 0.0f || f->pos.z < 0.0f || f->pos.x > width || f->pos.z > depth || !camera->InView(f->drawMidPos, 0.0f)) continue;
 		out.push_back({{f->pos.x, f->pos.y, f->pos.z}, f->resources.metal});
