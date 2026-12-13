@@ -225,6 +225,8 @@ private:
 			if (queue.empty()) continue;
 			const Command& cmd = queue.front();
 			if (cmd.GetID() != CMD_REPAIR || cmd.GetNumParams() < 1 || static_cast<int>(cmd.GetParam(0)) != dead->id) continue;
+			if (b->curBuild != dead) continue;   // only a builder actually repairing it, not one walking to it
+			if (std::any_of(queue.begin(), queue.end(), [](const Command& q) { return q.GetID() == CMD_GUARD; })) continue;   // assisting is not repairing
 			const auto& options = b->unitDef->buildOptions;
 			const bool can = std::any_of(options.begin(), options.end(), [dead](const auto& o) { return o.second == dead->unitDef->name; });
 			if (can) rebuilds.push_back({b->id, dead->unitDef->id, dead->pos, dead->buildFacing});

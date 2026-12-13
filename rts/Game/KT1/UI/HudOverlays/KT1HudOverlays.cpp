@@ -38,7 +38,7 @@ namespace S = HudScene;
 namespace U = HudUnits;
 
 constexpr char NAME[] = "HudOverlays";
-constexpr size_t LABELS = 60;             // PLACEHOLDER: most drawn
+constexpr size_t LABELS = 1000;           // near the original: most drawn
 constexpr float PING_LIFE = 6.0f;         // UI-SPEC 11.2 starting value, PLACEHOLDER
 constexpr float GLIDE = 0.3f;             // DESIGN: seconds
 using Rgb = std::array<float, 3>;

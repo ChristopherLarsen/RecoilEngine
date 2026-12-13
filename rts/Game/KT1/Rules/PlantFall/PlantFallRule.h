@@ -18,6 +18,7 @@ class PlantFall : public Rule {
 public:
 	PlantFall();
 	void LoadConfig(const LuaTable& t) override;
+	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override;   // recheck 02-057: the json keys
 	void Start() override;
 	void LuaPasses(std::vector<LuaPass>& out) const override;
 	void RunPass(const std::string& name, int frame) override;
