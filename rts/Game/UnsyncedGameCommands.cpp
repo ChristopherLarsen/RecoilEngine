@@ -3652,6 +3652,8 @@ public:
 				const float3& pos = camera->GetPos();
 				const float3& dir = mouse->dir;
 				const float dist = CGround::LineGroundCol(pos, pos + (dir * 30000.0f));
+				if (dist < 0.0f)   // port 02-073: a ground miss gives nothing, never a spot behind the camera
+					return false;
 				givePos = pos + (dir * dist);
 			}
 

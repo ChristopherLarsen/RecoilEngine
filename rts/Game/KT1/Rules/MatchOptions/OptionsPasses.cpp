@@ -103,6 +103,7 @@ void List(std::vector<Rule::LuaPass>& out) {
 }
 
 void Publish(const std::string& id, const MO::Value& v) {
+	if (id == "cheats" && v.kind == MO::Value::Kind::Bool) gs->cheatEnabled = v.b;   // port 02-073: the match option fixes the cheat flag at launch, as the original's lobby does
 	switch (v.kind) {
 		case MO::Value::Kind::Bool: Doors::GameParam("mch_" + id, v.b ? 1.0f : 0.0f); break;
 		case MO::Value::Kind::Number: Doors::GameParam("mch_" + id, v.n); break;
