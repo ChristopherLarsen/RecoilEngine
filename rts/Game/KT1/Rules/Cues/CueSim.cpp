@@ -259,6 +259,12 @@ void CueSim::Created(const CUnit* u) {
 
 // a unit that left: its loop stops in the step it died, as in the gadget's UnitDestroyed
 void CueSim::Forget(int unit) {
+	// DESIGN (review 23-001): a captured unit is destroyed before CaptureDone runs and its slot (with its captor)
+	// is gone by then, so the captor's capture lane ends here, while the slot is still readable — before the
+	// capture_complete cue, not a Loops() pass after it
+	const auto slot = state.units.SlotOf(unit);
+	if (slot != Core::DenseIndex::NONE && state.captor[slot] >= 0 && state.captor[slot] != unit)
+		Lane(state.captor[slot], Cue::LANE_CAPTURE, false);
 	if (state.RemoveUnit(unit)) Loop(unit, false);
 }
 
@@ -364,14 +370,30 @@ void CueSim::Impact(int weaponDef, const CUnit* owner, const float3& pos, bool h
 	if (wd == nullptr) return;
 	const bool beam = config.beam_weapon_type == wd->type.c_str();
 	if (beam && !Cue::BeamAdmit(state, params, weaponDef)) return;
-	if (beam && owner != nullptr && Cue::BeamLaneStep(state, params, weaponDef) == Cue::BeamCue::Start) {
-		// port 23-001: the beam's loop starts on its first admitted impact (its stop is Loops')
-		state.beamUnit[weaponDef] = owner->id;
-		ApplyLane(owner, Cue::LANE_BEAM, true);
-		LoopKind(owner->id, static_cast<uint8_t>(Cue::Lane::Beam), true);
-		Subject bs = Of(owner);
-		bs.weapon = weaponDef;
-		Send("beam_start", bs);
+	if (beam && owner != nullptr) {
+		const Cue::BeamCue bc = Cue::BeamLaneStep(state, params, weaponDef);
+		if (bc == Cue::BeamCue::Start) {
+			// port 23-001: the beam's loop starts on its first admitted impact (its stop is Loops')
+			state.beamUnit[weaponDef] = owner->id;
+			ApplyLane(owner, Cue::LANE_BEAM, true);
+			LoopKind(owner->id, static_cast<uint8_t>(Cue::Lane::Beam), true);
+			Subject bs = Of(owner);
+			bs.weapon = weaponDef;
+			Send("beam_start", bs);
+		} else if (bc == Cue::BeamCue::None && state.beamOn[weaponDef] != 0 && state.beamUnit[weaponDef] >= 0 &&
+		           state.beamUnit[weaponDef] != owner->id) {
+			// DESIGN (review 23-001): the beam state is per weapon def, so when another unit's admitted hit is the
+			// one keeping that def firing, its loop hands over to that unit (the old owner's stops)
+			const int prev = state.beamUnit[weaponDef];
+			state.beamUnit[weaponDef] = owner->id;
+			if (const CUnit* before = unitHandler.GetUnit(prev)) ApplyLane(before, Cue::LANE_BEAM, false);
+			LoopKind(prev, static_cast<uint8_t>(Cue::Lane::Beam), false);
+			ApplyLane(owner, Cue::LANE_BEAM, true);
+			LoopKind(owner->id, static_cast<uint8_t>(Cue::Lane::Beam), true);
+			Subject bs = Of(owner);
+			bs.weapon = weaponDef;
+			Send("beam_start", bs);
+		}
 	}
 	Subject s;                          // an impact is at a point: no unit, no def
 	s.team = owner == nullptr ? 0 : owner->team;

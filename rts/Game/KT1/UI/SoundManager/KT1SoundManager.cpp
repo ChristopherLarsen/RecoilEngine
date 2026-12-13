@@ -5,6 +5,7 @@
 #include "Game/KT1/Audio/Cues/CueAudio.h"
 #include "Game/KT1/Audio/Manager/VoicePolicy.h"
 #include "Game/KT1/Audio/Manager/ZoomGate.h"
+#include "Game/KT1/Core/Cues/CueState.h"
 #include "Game/KT1/Core/HudQuick/Strip.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudDraw.h"
@@ -88,10 +89,11 @@ public:
 		player.Play(event, s, o);
 	}
 	void Loop(const Core::Cues::CueLoopEvent& e) override {
-		// DESIGN (port 23-001): the unit's lane as it now sounds (a new kind replaces the old); the beam is its own set
+		// DESIGN (port 23-001): the unit's lane as it now sounds (a new kind replaces the old); the beam is its own
+		// count per unit (DESIGN review 23-001: one beam def expiring must not silence another still firing)
 		if (e.kind == static_cast<uint8_t>(Core::Cues::Lane::Beam)) {
-			if (e.on != 0) beamUnits.insert(e.unit);
-			else beamUnits.erase(e.unit);
+			if (e.on != 0) ++beamUnits[e.unit];
+			else if (auto at = beamUnits.find(e.unit); at != beamUnits.end() && --at->second <= 0) beamUnits.erase(at);
 			return;
 		}
 		if (e.on != 0) laneOf[e.unit] = e.kind;
@@ -452,18 +454,22 @@ private:
 	std::vector<int> BeamUnits() {
 		std::vector<int> units;
 		for (auto it = beamUnits.begin(); it != beamUnits.end(); ) {
-			if (!SoundReads::Unit(*it)) { it = beamUnits.erase(it); continue; }
-			units.push_back(*it);
+			if (!SoundReads::Unit(it->first)) { it = beamUnits.erase(it); continue; }
+			units.push_back(it->first);
 			++it;
 		}
 		return units;
 	}
 	// one shared pass per lane, exactly like the build loops were; the sim's lanes replace the old structure scan.
-	// One kind budget for the whole sweep, so the viewer gets at most LANE_MOST lane kinds started in all.
+	// The budget is the viewer's pool: kinds still sounding (a pass time still in the future, in any lane) are
+	// charged against it first, so at most LANE_MOST lane kinds sound at once however often the sweep retries.
 	void LaneLoops(float now) {
 		static constexpr const char* EVENTS[] = {"", "active_loop", "build_loop", "capture_loop",
 		                                         "reclaim_loop", "enhance_loop", "teleport_loop"};
-		int budget = static_cast<int>(LANE_MOST);
+		int sounding = 0;
+		for (uint8_t kind = 1; kind <= 7; ++kind)
+			for (const auto& pass : laneNext[kind]) sounding += pass.second > now ? 1 : 0;
+		int budget = std::max(0, static_cast<int>(LANE_MOST) - sounding);
 		for (uint8_t kind = 1; kind <= 6; ++kind)
 			Shared(laneNext[kind], LaneUnits(kind), EVENTS[kind], now, LANE_REACH, &budget);
 		Shared(laneNext[7], BeamUnits(), "beam_loop", now, LANE_REACH, &budget);
@@ -505,7 +511,7 @@ private:
 	std::map<int, float> moveNext;             // definition -> the move loop's next pass
 	std::array<std::map<int, float>, 8> laneNext;   // lane kind -> definition -> its next pass
 	std::map<int, uint8_t> laneOf;             // unit -> the lane kind it sounds (the beam has its own set)
-	std::set<int> beamUnits;
+	std::map<int, int> beamUnits;              // unit -> beam loops sounding on it (one per firing beam def)
 	std::set<int> spotted;                     // enemy experimentals already announced
 	std::set<int> selection;
 	std::map<std::string, float> applied, unmuted;   // by slider; unmuted: before a pause
