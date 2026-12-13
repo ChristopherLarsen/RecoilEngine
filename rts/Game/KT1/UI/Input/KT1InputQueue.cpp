@@ -87,6 +87,24 @@ protected:
 		area.reset();
 	}
 	void Update(float) override {}
+	// port 17-045 (commandmode.lua post-issue): an assist (guard or repair) on an own unit unpauses it when it is paused, and
+	// a factory set to assist another factory copies its repeat setting
+	void AssistHooks() const {
+		constexpr int ID_AND_TARGET = 3;   // DESIGN: id, target, options
+		if (Args() != ID_AND_TARGET || ArgNil(0) || ArgNil(1)) return;
+		const int id = static_cast<int>(ArgNumber(0));
+		if (id != U::CMD_GUARD_ID && id != U::CMD_REPAIR_ID) return;
+		const int target = static_cast<int>(ArgNumber(1));
+		if (target >= Input::MaxUnits() || U::TeamOf(target) != M::MyTeam()) return;
+		const auto queue = QueueOf(L, target);
+		if (!queue.empty() && queue.front().id == U::CMD_WAIT_ID) Input::Give(L, {target}, U::CMD_WAIT_ID, {});
+		const auto* t = U::Of(L, target);
+		if (id != U::CMD_GUARD_ID || t == nullptr || !t->factory) return;
+		const bool repeat = U::Repeating(L, target);
+		for (const int u: M::Selection())
+			if (const auto* d = U::Of(L, u); d != nullptr && d->factory && u != target && U::Repeating(L, u) != repeat)
+				Input::Give(L, {u}, U::CMD_REPEAT_ID, {repeat ? 1.0f : 0.0f});
+	}
 	// port 11-035: an unload order given to empty transports and land units together: they pick the units up, then fly them there
 	bool Ferry() {
 		const int n = Args();
@@ -124,6 +142,7 @@ protected:
 			const bool stop = !ArgNil(0) && static_cast<int>(ArgNumber(0)) == Input::STOP;
 			if (stop) Stop(M::Selection());
 			if (!stop) AutoRing();
+			if (!stop) AssistHooks();
 			return Answer(stop || Ferry());
 		}
 		if (name == "at") return PushAt();
