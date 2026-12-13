@@ -1264,6 +1264,20 @@ static bool SupComOwnMover(const CUnit* u, const CUnit* owner)
 	return (u->speed.SqLength2D() >= 0.01f);
 }
 
+// recheck 03-019: the line a mover travels along is its velocity, not its facing (a reversing unit or a facing-rate hover
+// moves along another line); the facing stands in at rest or while it differs from the velocity by under about 45 degrees
+// (DESIGN: keeps the normal driving case unchanged)
+static float3 TravelDirOf(const CUnit* u)
+{
+	const float3 facing = (u->frontdir * XZVector).SafeNormalize2D();
+
+	if (u->speed.SqLength2D() < 0.01f)
+		return facing;
+
+	const float3 vel = (u->speed * XZVector).SafeNormalize2D();
+	return (vel.dot(facing) < 0.7f)? vel: facing;
+}
+
 // 03-023: one unit's facts for KT1::Core::Move::ComparePriority; mt (may be null) supplies the cached role, the
 // supcom footprint and the live formation
 KT1::Core::Move::PriorityFacts CSupComGroundMoveType::PriorityFactsOf(const CUnit* u, const CSupComGroundMoveType* mt) const
@@ -1329,7 +1343,10 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 	if (goalPos.SqDistance2D(opos) < Square(fp * 4.0f))
 		return aim;
 
-	const float3 front = (flatFrontDir * XZVector).SafeNormalize2D();
+	const float3 flatFront = (flatFrontDir * XZVector).SafeNormalize2D();
+	const float3 ownVel = (owner->speed * XZVector).SafeNormalize2D();
+	// recheck 03-019: the own line of travel (see TravelDirOf)
+	const float3 front = (owner->speed.SqLength2D() >= 0.01f && ownVel.dot(flatFront) < 0.7f)? ownVel: flatFront;
 	const float3 right = float3(-front.z, 0.0f, front.x);
 
 	QuadFieldQuery qfQuery;
@@ -1381,7 +1398,13 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 		if (!FootprintBlocked(p))
 			return p;
 
-		return (u->pos - udir * fp);
+		// recheck 03-020: fall in behind the leader at the spacing of both extents (+ 0.5 elmo, DESIGN) and only where the
+		// footprint fits there; a blocked spot is left to the stock steering
+		const float otherHalf = std::max(u->moveDef->xsize, u->moveDef->zsize) * SQUARE_SIZE * 0.5f;
+		const float3 behind = u->pos - udir * (HalfSize() + otherHalf + 0.5f);
+
+		if (!FootprintBlocked(behind))
+			return behind;
 	}
 
 	return aim;
@@ -3996,7 +4019,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 		return;
 
 	const float3 pos = owner->pos * XZVector;
-	const float3 dir = (owner->frontdir * XZVector).SafeNormalize2D();
+	const float3 dir = TravelDirOf(owner);   // recheck 03-019: along the velocity
 	const float reach = CROSS_LOOK + HalfSize() * 4.0f + SQUARE_SIZE * 8.0f;
 
 	QuadFieldQuery q;
@@ -4017,7 +4040,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 		if (u->speed.SqLength2D() < Square(mt->maxSpeed * CROSS_CREEP * 0.5f) && mt->crossYieldTo < 0)
 			continue;
 
-		const float3 odir = (u->frontdir * XZVector).SafeNormalize2D();
+		const float3 odir = TravelDirOf(u);
 
 		if (math::fabs(dir.dot(odir)) > CROSS_MAX_COS)
 			continue;
@@ -4029,6 +4052,10 @@ void CSupComGroundMoveType::UpdateCrossing()
 		const float b = (rel.x * dir.z - rel.z * dir.x) / det;
 		const float need = HalfSize() + mt->HalfSize() + CROSS_MARGIN;
 		const float room = a - need;  // this unit's way to the conflict
+
+		// recheck 03-019: a mover whose path ends before the conflict never reaches it, and takes no part in it
+		if (((goalPos - owner->pos) * XZVector).Length2D() < a || ((mt->goalPos - u->pos) * XZVector).Length2D() < b)
+			continue;
 
 		// not this unit's turn to act: in or past the conflict, still far from it, or the other one is through
 		if (room <= 0.0f || room > CROSS_LOOK || b <= -need)

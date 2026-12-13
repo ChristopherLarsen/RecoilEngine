@@ -97,6 +97,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(idleHeight),
 	CR_MEMBER(hoverHold),
 	CR_MEMBER(falling),
+	CR_MEMBER(fallLanded),
 	CR_MEMBER(fallVelocity),
 	CR_MEMBER(passOut),
 	CR_MEMBER(passLeg),
@@ -273,7 +274,8 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	// draw per aircraft (none for a cruise height too low to take it); MOV-013 v4 keeps the draw apart from the lane so
 	// a script elevation can replace the def's
 	cruiseHeight = ud->wantedHeight;
-	if (cruiseHeight > 2.0f * CRUISE_JITTER)
+	// supcom_air_cruise_jitter 0 (a test fixture) takes no draw and no offset: DESIGN, a def switch, default on (recheck 03-008)
+	if (cruiseHeight > 2.0f * CRUISE_JITTER && CustomParam(ud, "supcom_air_cruise_jitter", 1.0f) != 0.0f)
 		jitterOffset = (gsRNG.NextFloat() * 2.0f - 1.0f) * CRUISE_JITTER;
 	wantedHeight = EffectiveCruise();
 	orgWantedHeight = wantedHeight;
@@ -432,8 +434,10 @@ bool CSupComAirMoveType::Update()
 			return false;
 		}
 		case AIRCRAFT_CRASHING: {
+			// a fall that has touched the ground no longer moves the unit (recheck 03-026)
+			const bool wasLanded = fallLanded;
 			UpdateFall();
-			return true;
+			return !wasLanded;
 		}
 		case AIRCRAFT_TAKEOFF: {
 			// a hovering aircraft leaving the ground climbs past the cruise height first (supcom_air_takeoff_overshoot)
@@ -457,8 +461,8 @@ bool CSupComAirMoveType::Update()
 
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::AHeading);
-	// with an attack target the combat turn rate limits the turn (MOV-016 v5 R3)
-	if (combatTurnRate > 0.0f && AttackTarget() != nullptr) {
+	// with an attack target the combat turn rate limits the turn, in the combat-turn phase only (MOV-016 v5 R3, v11 D; recheck 03-016)
+	if (combatTurnRate > 0.0f && combatState == ACS_TURN && AttackTarget() != nullptr) {
 		const float defTurnRate = turnRate;
 		turnRate = combatTurnRate;
 		UpdateHeading();
@@ -803,6 +807,13 @@ bool CSupComAirMoveType::UpdateCombat(const float3& tpos, const CUnit* target, f
 	const float effDist = KT1::Core::AirAttack::BomberScale(breakOffDist, bomberDistMult, bomber);
 	const float effMaxSpeed = KT1::Core::AirAttack::BomberScale(maxSpeed, bomberSpeedShare, bomber);
 
+	// the return to the map is entered from any state, at any distance (recheck 03-007)
+	{
+		const float mX = mapDims.mapx * SQUARE_SIZE, mZ = mapDims.mapy * SQUARE_SIZE;
+		if (airTarget && combatState != ACS_RETURN && !(pos.x >= 0.0f && pos.z >= 0.0f && pos.x <= mX && pos.z <= mZ))
+			combatState = ACS_RETURN;
+	}
+
 	// beyond the engage distance: plain steering at the target (a break-off or the return to the map runs on)
 	if (dist > engageDist && combatState != ACS_BREAK_OFF && combatState != ACS_RETURN) {
 		ResetCombat();
@@ -1068,6 +1079,10 @@ void CSupComAirMoveType::UpdateBank(short oldHeading)
 
 void CSupComAirMoveType::UpdateFall()
 {
+	// the body stays where it hit the ground until the death delay ends (recheck 03-026)
+	if (fallLanded)
+		return;
+
 	// ballistic: the horizontal velocity at death, constant downward acceleration
 	if (!falling) {
 		falling = true;
@@ -1086,6 +1101,9 @@ void CSupComAirMoveType::UpdateFall()
 		// ground contact: the unit crashes where it hits
 		step.y = groundHeight - pos.y;
 		ApplyStep(step);
+		fallLanded = true;
+		falling = false;
+		fallVelocity = ZeroVector;
 		owner->ForcedKillUnit(nullptr, true, false, -CSolidObject::DAMAGE_AIRCRAFT_CRASHED);
 		return;
 	}

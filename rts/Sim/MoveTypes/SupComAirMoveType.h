@@ -223,6 +223,7 @@ private:
 	float idleHeight = 0.0f;     ///< height above the ground when the current lowering stage started
 	bool hoverHold = false;      ///< the lowering was held at transportHoverHeight; it resumes from the held height when that clears
 	bool falling = false;
+	bool fallLanded = false;     ///< the fall touched the ground: no further movement (recheck 03-026)
 	bool takeoffPeak = false;    ///< climbing to the take-off overshoot height
 	bool passOut = false;        ///< past the target, running out before turning back
 	bool passLeg = false;           ///< flying an internal (game-inserted) move leg: supcom_air_pass_speed_factor applies, then passTurn

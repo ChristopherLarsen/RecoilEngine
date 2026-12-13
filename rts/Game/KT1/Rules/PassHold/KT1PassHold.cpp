@@ -123,7 +123,7 @@ private:
 	}
 	// true: the heavy one still overlaps and has been sent just beside; the light one stays held meanwhile
 	bool StepBeside(CUnit& heavy, const CUnit& light) const {
-		const float need = static_cast<float>(std::max(heavy.xsize, heavy.zsize) + std::max(light.xsize, light.zsize)) * SQUARE_SIZE * 0.5f;
+		const float need = SizeOf(heavy) + SizeOf(light);   // the def sizes the pair was opened by, not the move class footprint
 		float3 away = heavy.pos - light.pos;
 		away.y = 0.0f;
 		const float d = away.Length2D();
