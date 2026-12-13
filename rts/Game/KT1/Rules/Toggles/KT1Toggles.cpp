@@ -237,8 +237,10 @@ private:
 	void RegisterValidators() {
 		AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const ::Command& c, int, bool, bool, Faked) {
 			if (u == nullptr) return true;
-			if (c.GetID() == Core::Orders::CUSTOM_TOGGLE) return ToggleOrder(*u, c);
-			if (c.GetID() == CMD_ONOFF) return OnOffOrder(*u, c);
+			CUnit* unit = unitHandler.GetUnit(u->id);
+			if (unit == nullptr) return true;
+			if (c.GetID() == Core::Orders::CUSTOM_TOGGLE) return ToggleOrder(*unit, c);
+			if (c.GetID() == CMD_ONOFF) return OnOffOrder(*unit, c);
 			return true;
 		});
 	}
