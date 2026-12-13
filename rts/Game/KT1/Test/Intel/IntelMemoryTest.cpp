@@ -120,7 +120,7 @@ KT1_CASE("INTMEM-DIED", "destroyed in sight the record goes; out of sight it is 
 	KT1_CHECK(!Of(m, 0, 6)->dead);
 }
 
-KT1_CASE("INTMEM-SWEEP", "a gone or now allied unit is a candidate; a slice looks at its ids only") {
+KT1_CASE("INTMEM-SWEEP", "a gone or now allied unit is a candidate (allied: sure); a slice looks at its ids only") {
 	World w;
 	w.Put(4, 1, 1.0f, 1.0f);
 	w.Put(5, 0, 2.0f, 2.0f);
@@ -131,6 +131,7 @@ KT1_CASE("INTMEM-SWEEP", "a gone or now allied unit is a candidate; a slice look
 	auto c = Sweep(m, w);
 	KT1_CHECK_EQ(c.size(), size_t(2));
 	KT1_CHECK_EQ(c[0].unit, 5);
+	KT1_CHECK(c[0].sure);   // 02-059: now allied = retired at once
 	KT1_CHECK_EQ(c[1].unit, 6);
 	KT1_CHECK(!c[1].sure);
 	c = Sweep(m, w, true, 3, 0);

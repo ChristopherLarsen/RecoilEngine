@@ -13,6 +13,7 @@
 // KT1 lint: allow direct-write the gadget's writes; the rule has no check mode
 #pragma GCC optimize("fp-contract=off")
 
+#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -90,7 +91,16 @@ void PlantFall::Start() {
 		if (wd == nullptr) return false;   // debris
 		const CUnit* o = p.owner;
 		const bool death = o != nullptr && o->isDead && o->unitDef != nullptr && (wd == o->unitDef->deathExpWeaponDef || wd == o->unitDef->selfdExpWeaponDef);
-		Impact(p.pos.x, p.pos.z, p.damageAreaOfEffect, wd->id, death, gs->GetLuaSimFrame());
+		if (death) {
+			// 02-051: a death fells plants only inside the unit's death weapon blast (the roster death_blast radius, given by
+			// supcom_death_fell_radius); the explosion look's own radius never fells, and a unit without a death blast fells none
+			const auto& cps = o->unitDef->customParams;
+			const auto it = cps.find("supcom_death_fell_radius");
+			const float r = (it != cps.end())? std::atof(it->second.c_str()): 0.0f;
+			if (r > 0.0f) Impact(p.pos.x, p.pos.z, r, wd->id, true, gs->GetLuaSimFrame());
+			return false;
+		}
+		Impact(p.pos.x, p.pos.z, p.damageAreaOfEffect, wd->id, false, gs->GetLuaSimFrame());
 		return false;
 	});
 }

@@ -117,6 +117,9 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(passTurn),
 	CR_MEMBER(passSpeedFactor),
 	CR_MEMBER(lastAimDist),
+	// 03-065 #2: appended so the members above keep their saved places
+	CR_MEMBER(bankFactor),
+	CR_MEMBER(bankLastSpeed),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -259,6 +262,8 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 
 	passSwing = std::max(0.0f, CustomParam(ud, "supcom_air_pass_swing", 0.0f));
 	maxBank = std::max(0.0f, CustomParam(ud, "supcom_air_max_bank", 0.0f)) * math::DEG_TO_RAD;
+	// 03-065 #2: the non-winged velocity-change bank's scale (0 = flies level, as before)
+	bankFactor = std::max(0.0f, CustomParam(ud, "supcom_air_bank_factor", 0.0f));
 	transportDescent = std::max(0.0f, CustomParam(ud, "supcom_air_transport_descent", 0.0f)) / GAME_SPEED;
 	loadHeight = std::max(0.0f, CustomParam(ud, "supcom_air_load_height", 0.0f));
 	earlyDescent = (CustomParam(ud, "supcom_air_early_descent", 0.0f) != 0.0f);
@@ -491,6 +496,8 @@ bool CSupComAirMoveType::Update()
 
 	if (winged)
 		UpdateBank(oldHeading);
+	else if (bankFactor > 0.0f)
+		UpdateHoverBank();
 	}
 
 	SupComMoveTimers::Section st(SupComMoveTimers::ACollisions);
@@ -1076,6 +1083,22 @@ float CSupComAirMoveType::TransportHeight(const float3& pos, float engineHeight)
 		return engineHeight;
 
 	return (ReferenceHeight(pos.x, pos.z) + loadHeight);
+}
+
+void CSupComAirMoveType::UpdateHoverBank()
+{
+	// 03-065 #2: a non-winged aircraft leans into its change of velocity: the up vector takes the horizontal velocity
+	// change per frame times the bank factor, faded in with the climb to its cruise height, against a small fixed
+	// downward share (PARITY: the original's gravity * 0.1 term; GRAVITY_SHARE below)
+	static constexpr float GRAVITY_SHARE = 0.1f;   // PARITY: CUnitMotion hover bank, gravity scaled by 0.1
+	const float3 dv = owner->speed - bankLastSpeed;
+	bankLastSpeed = owner->speed;
+	const float height = owner->pos.y - ReferenceHeight(owner->pos.x, owner->pos.z);
+	const float fade = std::clamp(height / std::max(1.0f, wantedHeight), 0.0f, 1.0f);
+	const float k = bankFactor * fade;
+	const float3 up = float3{dv.x * k, 1.0f + GRAVITY_SHARE, dv.z * k}.SafeNormalize();
+	owner->UpdateDirVectors(up);
+	owner->UpdateMidAndAimPos();
 }
 
 void CSupComAirMoveType::UpdateBank(short oldHeading)
