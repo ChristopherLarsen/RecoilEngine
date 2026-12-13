@@ -59,6 +59,7 @@ struct Answers {
 	virtual bool CrashContactAt(int32_t unit, Core::Damage::CrashContact& out) const = 0;
 	virtual float DeathDelay() const = 0;                            // death_delay_s
 	virtual float LandDeathToWreck() const = 0;                      // land_death_to_wreck_s
+	virtual float ShipDeathToWreck() const = 0;                      // ship_death_to_wreck_s
 	virtual float FirstHitAmountOf(int32_t weaponDef, float engineDamage) const = 0;
 };
 void Provide(const Answers* answers);

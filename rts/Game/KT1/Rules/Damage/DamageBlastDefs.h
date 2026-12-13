@@ -135,6 +135,7 @@ inline void LoadBlastConfig(const LuaTable& t, DamageConfig& c) {
 	// the death blast (death_blast.lua, spc_death.lua, cmb_values.lua, t4_values.lua)
 	c.death_delay_s = t.GetFloat("death_delay_s", c.death_delay_s);
 	c.land_death_to_wreck_s = t.GetFloat("land_death_to_wreck_s", c.land_death_to_wreck_s);
+	c.ship_death_to_wreck_s = t.GetFloat("ship_death_to_wreck_s", c.ship_death_to_wreck_s);
 	c.death_blast_beat_s = t.GetFloat("death_blast_beat_s", c.death_blast_beat_s);
 	c.fall_gravity_mu_s2 = t.GetFloat("fall_gravity_mu_s2", c.fall_gravity_mu_s2);
 	c.crash_bounce_retain = t.GetFloat("crash_bounce_retain", c.crash_bounce_retain);

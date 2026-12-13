@@ -366,7 +366,7 @@ void CKT1UnitScript::Killed() {
 	if (d.animated && SilentCargo()) { unit->KilledScriptFinished(0); return; }
 	if (!d.animated && d.kind != Base::Combat) { unit->KilledScriptFinished(0); return; }
 	const bool overWater = CGround::GetHeightReal(unit->pos.x, unit->pos.z) < 0.0f;
-	const float delay = d.animated ? UA::Death::Duration(d.deathClass, overWater, DeathDelay()) : DeathDelay();
+	const float delay = d.animated ? UA::Death::Duration(d.deathClass, overWater, DeathDelay(), state->unit.h) : DeathDelay();
 	float wait = delay;
 	probe.deathT0 = f;
 	probe.deathDelay = delay;
@@ -391,6 +391,8 @@ void CKT1UnitScript::DeathPlay(float delay) {
 	probe.deathPlayed = true;
 	in.h = state->unit.h;
 	for (int p = 0; p < static_cast<int>(pieces.size()); ++p) in.pieces.push_back(p);
+	// (02-077/078) a ground unit's pieces are thrown when it falls apart; a sinking one keeps them
+	if (in.cls != UA::DC_SINK && CGround::GetHeightReal(unit->pos.x, unit->pos.z) >= 0.0f) in.thrown = in.pieces;
 	// the pose the death ends in, for the wreck
 	const float sign = in.variant % 2 == 0 ? 1.0f : -1.0f;   // even variants turn +, odd -; DESIGN: even and odd
 	const bool aboutZ = in.variant >= UA::Death::Z_VARIANT;
