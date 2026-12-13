@@ -185,6 +185,9 @@ private:
 			s.hover = (md != nullptr && md->name.find("hover") != std::string::npos)
 				|| ud->customParams.find("supcom_hover_height") != ud->customParams.end();
 			s.step = ud->turnRate * tau / ANGLE_UNITS;
+			// recheck 03-112: a hover hull yaws at its facing rate (deg/s) when the def has one, as the move type turns its body
+			const float facingDeg = ParamNum(ud->customParams, "supcom_turn_facing_rate", 0.0f);
+			if (s.hover && facingDeg > 0.0f) s.step = facingDeg * math::DEG_TO_RAD / GAME_SPEED;
 			if (limited) { specs[d] = s; has[d] = 1; }
 		}
 	}
@@ -240,7 +243,8 @@ private:
 			Unit& r = units[id];
 			if (!HT::Due(r.s, c.frame, id, checkSteps)) continue;
 			CUnit* u = unitHandler.GetUnit(id);
-			if (u == nullptr || u->isDead) continue;   // Lua UnitDestroyed: Drop(u) at once (a lower layer may kill it this step)
+			if (u == nullptr || u->isDead) continue;
+			if (u->IsStunned()) continue;   // recheck 03-112: a stunned unit keeps its hull where it is   // Lua UnitDestroyed: Drop(u) at once (a lower layer may kill it this step)
 			const HT::DefSpec& s = specs[r.def];
 			HT::View v;
 			Read(u, s, v);

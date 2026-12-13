@@ -104,7 +104,9 @@ namespace Detail {
 	// Lua SetFree(r, on)
 	inline void SetFree(UnitState& r, bool on, const View& v, Shared& sh, Out& o) {
 		if (!sh.switchOK) return;
-		if (!v.groundMoveType) { sh.switchOK = false; return; }
+		// recheck 03-112: a unit without a ground move type now (stored, held by script) is skipped for this visit only; it no
+		// longer turns the switch off for every unit for the rest of the match
+		if (!v.groundMoveType) return;
 		o.free[o.freeWrites++] = on;
 		r.free = on;
 	}

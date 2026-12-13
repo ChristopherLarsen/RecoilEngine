@@ -162,14 +162,20 @@ KT1_RATE_CASE("HULL-R7-OTHER-ORDER", "any other order hands the hull back at onc
 	KT1_CHECK(!r.free);
 }
 
-KT1_RATE_CASE("HULL-SWITCH-LATCH", "a move type that is not a ground one stops every heading-free write, as the Lua's pcall did") {
+KT1_RATE_CASE("HULL-SWITCH-LATCH", "recheck 03-112: a unit without a ground move type is skipped for that visit; the switch stays on for the others") {
 	UnitState r; Shared sh;
 	View v = Idle(100, 0);
 	v.cmd = Cmd::Moving;
 	v.groundMoveType = false;
 	Update(r, Fixed(true), v, P(), TRIG, sh);
-	KT1_CHECK(!sh.switchOK);
+	KT1_CHECK(sh.switchOK);
 	KT1_CHECK(!r.free);
+	UnitState r2;
+	View v2 = Idle(100, 0);
+	v2.cmd = Cmd::Moving;
+	const Out o2 = Update(r2, Fixed(true), v2, P(), TRIG, sh);
+	KT1_CHECK_EQ(o2.freeWrites, 1);
+	KT1_CHECK(r2.free);
 }
 
 KT1_RATE_CASE("HULL-DUE", "a resting unit is visited every 0.1 s, phased by id; a turning one every step") {

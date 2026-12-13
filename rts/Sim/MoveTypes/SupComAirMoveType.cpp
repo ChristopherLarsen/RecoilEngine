@@ -204,6 +204,11 @@ bool CSupComAirMoveType::IsWantedBy(const UnitDef* ud)
 	return (it != ud->customParams.end() && it->second == "1");
 }
 
+// recheck 03-097: a def without supcom_air_fall_gravity still falls (the original applies one global gravity to every
+// crashing unit); a value of 0 no longer leaves a crashing aircraft hanging, unkillable.
+// PARITY:G0-MOVE [air] (MOV-014) 4.9 map units/s^2 x REQ OUT-0001 8 elmos per map unit = 39.2 elmos/s^2
+static constexpr float FALL_GRAVITY_DEFAULT = 4.9f * 8.0f;
+
 CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 {
 	// creg
@@ -223,7 +228,7 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	speedResponse = std::max(0.0f, CustomParam(ud, "supcom_air_speed_response", 0.0f)) / GAME_SPEED;
 	riseRate = RiseRate(CustomParam(ud, "supcom_air_rise_90", 1.0f));
 	climbRate = std::max(0.0f, CustomParam(ud, "supcom_air_climb_rate", 0.0f)) / GAME_SPEED;
-	fallGravity = std::max(0.0f, CustomParam(ud, "supcom_air_fall_gravity", 0.0f)) / (GAME_SPEED * GAME_SPEED);
+	fallGravity = (CustomParam(ud, "supcom_air_fall_gravity", FALL_GRAVITY_DEFAULT) > 0.0f? CustomParam(ud, "supcom_air_fall_gravity", FALL_GRAVITY_DEFAULT): FALL_GRAVITY_DEFAULT) / (GAME_SPEED * GAME_SPEED);
 	tumbleRate = CustomParam(ud, "supcom_air_tumble_rate", 0.0f) / GAME_SPEED * SPRING_CIRCLE_DIVS / 360.0f;
 	combatTurnRate = std::max(0.0f, CustomParam(ud, "supcom_air_combat_turn_rate", 0.0f)) / GAME_SPEED * SPRING_CIRCLE_DIVS / 360.0f;
 
