@@ -93,22 +93,22 @@ int32_t Carry::PickWaiting(int32_t pad) const {
 	return best.unit;
 }
 
-// REQ SPC-012 R2: the nearest own or allied staging structure with a free slot; if none has one, the nearest
+// PARITY: faf-re Unit::FindPlatform (port-partial-13c3): the original takes the first staging platform of the unit's own
+// army, in unit id order, that is finished and alive, within that platform's scan radius, and has room for the unit (a pad
+// a free spot that fits it, a carrier free storage). Not the nearest, and no fallback to a full one: none gives -1.
 int32_t Carry::NearestPad(int32_t a) const {
 	const CUnit* u = Unit(a);
 	if (u == nullptr) return -1;   // DESIGN: -1 none
-	const float size = Size(a);
-	int32_t best = -1, bestFree = -1;   // DESIGN: -1 none
-	float bd = 0, bdFree = 0;
+	const float scan = config.patrolDockRadius * MU;   // PARITY:G0-SPC staging scan radius (patrol_dock_radius)
+	int32_t first = -1;            // DESIGN: -1 none
 	for (const CUnit* p : unitHandler.GetActiveUnits()) {
-		const Def& d = state.Of(p->unitDef->id);
-		if (p->allyteam != u->allyteam || (!d.padSlots && !d.storage) || p->beingBuilt) continue;
-		if (d.padSlots && size > Capacity(p->id)) continue;                    // T45: a pad it can never fit
-		const float dist = Dist2(*p, *u);
-		if (best < 0 || dist < bd) { best = p->id; bd = dist; }
-		if ((bestFree < 0 || dist < bdFree) && Fits(p->id, a)) { bestFree = p->id; bdFree = dist; }
+		if (p->team != u->team || p->isDead || p->beingBuilt || !IsPad(p->id)) continue;   // PARITY: own army only
+		if (first >= 0 && p->id > first) continue;                            // PARITY: entity order, lowest id first
+		if (u->pos.distance2D(p->pos) > scan) continue;                       // PARITY: the platform's scan radius
+		if (!Fits(p->id, a)) continue;                                        // PARITY: TransportHasSpaceFor / available storage
+		first = p->id;
 	}
-	return bestFree >= 0 ? bestFree : best;
+	return first;
 }
 
 bool Carry::Needs(int32_t a) const {
