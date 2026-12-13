@@ -16,7 +16,14 @@ CONFIG(int, SupComModelCutoff).defaultValue(1).minimumValue(0).maximumValue(1).d
 	"Kardashev: unit models are hidden once the view's zoom width passes the def's model cutoff (custom parameter "
 	"model_cutoff_zoom, map units; default by size). 0: the stock icon test. Presentation only.");
 
+CONFIG(int, SupComMeshDissolve).defaultValue(1).minimumValue(0).maximumValue(1).description(
+	"Kardashev: unit models fade out over a zoom band below their model cutoff instead of popping (ren_MeshDissolve).");
+CONFIG(float, SupComMeshDissolveBand).defaultValue(30.0f).minimumValue(0.0f).description(
+	"Kardashev: zoom width band (map units) below a unit's model cutoff over which its model fades out.");
+
 namespace SupComModelCutoff {
+	static bool dissolveOn = true;
+	static float dissolveBand = 30.0f;  // PLACEHOLDER: map units; the original's ren_MeshDissolveCutoff band not measured
 	// PARITY (icons I-10): near the original's last mesh LOD cutoffs plus their dissolve band (small units about 235,
 	// factories and large units about 520)
 	static constexpr float SMALL_CUTOFF = 230.0f;
@@ -64,9 +71,20 @@ namespace SupComModelCutoff {
 		on = configHandler->GetInt("SupComModelCutoff") != 0;
 		width = SupComZoomLevel::ViewWidth();
 		SizeCutoffs();
+		dissolveOn = configHandler->GetInt("SupComMeshDissolve") != 0;
+		dissolveBand = configHandler->GetFloat("SupComMeshDissolveBand");
 	}
 
 	bool HideModel(const CUnit* unit) {
 		return unit->unitDef != nullptr && width > CutoffOf(unit);
+	}
+
+	float DissolveAlpha(const CUnit* unit) {
+		if (unit->unitDef == nullptr || !on) return 1.0f;
+		const float cutoff = CutoffOf(unit);
+		if (width > cutoff) return 0.0f;
+		if (!dissolveOn || dissolveBand <= 0.0f) return 1.0f;
+		const float t = (cutoff - width) / dissolveBand;
+		return t >= 1.0f ? 1.0f : (t <= 0.0f ? 0.0f : t);
 	}
 }

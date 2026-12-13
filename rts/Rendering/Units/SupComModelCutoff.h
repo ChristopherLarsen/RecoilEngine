@@ -11,4 +11,8 @@ namespace SupComModelCutoff {
 	bool Enabled();                     // read once per drawn frame by Update
 	void Update();                      // per drawn frame: the switch and the zoom width
 	bool HideModel(const CUnit* unit);  // the zoom is past this unit's def cutoff
+	// PARITY (20-037, ren_MeshDissolve / ren_MeshDissolveCutoff): the model dissolves out over a band below its cutoff
+	// instead of popping. 1 fully drawn .. 0 gone (HideModel). Springsettings SupComMeshDissolve (0/1),
+	// SupComMeshDissolveBand (map units). Worker-thread safe.
+	float DissolveAlpha(const CUnit* unit);
 }
