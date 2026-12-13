@@ -888,6 +888,13 @@ void CUnit::TransporteeKilled(const CObject* o)
 
 	*iter = transportedUnits.back();
 	transportedUnits.pop_back();
+
+	// recheck 03-013 #2: the load set the sticky no-land flag and only the stock unload clears it; cargo killed
+	// aboard is the other way the hold empties, so an emptied air transport may land again (the original's idle
+	// land check reads only whether cargo is aboard)
+	if (transportedUnits.empty())
+		if (CHoverAirMoveType* am = dynamic_cast<CHoverAirMoveType*>(moveType))
+			am->SetAllowLanding(true);
 }
 
 void CUnit::UpdateResources()

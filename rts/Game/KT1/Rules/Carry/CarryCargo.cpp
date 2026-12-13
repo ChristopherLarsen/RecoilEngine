@@ -13,6 +13,7 @@
 #include "Map/ReadMap.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
+#include "Sim/MoveTypes/HoverAirMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -425,6 +426,11 @@ void Carry::PaceUnloads(int32_t f) {
 		if (by != nullptr) {
 			by->DetachUnit(c);
 			SetDown(*c, *by);
+			// recheck 03-013 #2: a paced unload bypasses the stock unload that clears the load's sticky no-land flag;
+			// the last release clears it here, so the emptied transport's idle landing works again
+			if (by->transportedUnits.empty())
+				if (CHoverAirMoveType* am = dynamic_cast<CHoverAirMoveType*>(by->moveType))
+					am->SetAllowLanding(true);
 		}
 		state.lastRelease[t] = f;
 		if (one) Order(*u, CMD_REMOVE, {*one});
