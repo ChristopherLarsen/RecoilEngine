@@ -18,8 +18,8 @@ namespace {
 static_assert(std::is_same_v<lua_Number, float>, "Voice timing must use the same precision as Recoil Lua");
 
 struct VoiceGaps {
-	float shot = 1.0f; // DESIGN: shipped snd_throttle.lua default.
-	float cap = 60.0f; // DESIGN: shipped snd_throttle.lua default.
+	float shot = 1.05f; // DESIGN: shipped snd_throttle.lua default.
+	float cap = 60.5f; // DESIGN: shipped snd_throttle.lua default.
 };
 
 constexpr char StateType[] = "KT1.VoiceThrottle";
