@@ -25,7 +25,7 @@
 
 namespace KT1::IntelFactsCore {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what SaveState writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what SaveState writes changes
 
 constexpr int NONE = INT_MIN;          // DESIGN: no ally team
 constexpr int NSENS = 4;               // DESIGN: the sensor kinds (the adapter's SENS_NAME order)
@@ -56,6 +56,9 @@ struct Src {
 	bool trail = false; float tlx = 0, tlz = 0;
 	bool calm = false;
 	bool upOff = false; float scale = 1.0f;
+	int prevOn = -1; int holdUntil = 0;   // 12-057: last seen switch state (-1 unseen), frame its hold ends
+	float grow = 1.0f;                    // 12-066: share of the vision radius now reached
+	bool defDone = false;                 // 12-067: default switch state applied
 	Sens sens[NSENS];
 };
 
@@ -77,6 +80,9 @@ struct Cfg {
 	bool waterSeesSub = false, unfinished = false, ok = false;
 	float sensCell[NSENS] = {0, 0, 0, 0};
 	std::vector<uint8_t> air, lua, cloak, onoff, full;   // per def
+	int reactTicks = 0;                                  // 12-057: frames before re-enabled intel works (0: none)
+	float growStep = 0, growMin = 1;                     // 12-066: share gained or lost per pass, lowest share
+	std::vector<uint8_t> grow, defOff, human;            // per def, per def, per ally team
 };
 
 struct State {

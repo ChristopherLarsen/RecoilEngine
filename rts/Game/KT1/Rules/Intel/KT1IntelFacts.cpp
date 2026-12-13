@@ -24,6 +24,7 @@
 
 #pragma GCC optimize("fp-contract=off")
 
+#include <algorithm>
 #include <climits>
 #include <utility>
 #include "Game/KT1/Core/Intel/IntelFactsCore.h"
@@ -37,6 +38,7 @@
 #include "Lua/SupComIntIndex.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/StringHash.h"
@@ -233,7 +235,12 @@ private:
 	void SensorKinds(Src& s, int u, int d, int a, float x, float z, bool built, bool carried, bool landed, int fl, bool wet,
 	                 float f, int stamp, bool shadow) {
 		const bool sShadow = shadow || cfg.sensors == SENS_SHADOW;
-		const bool on = (!Flag(cfg.onoff, d) || (fl & FL_ACTIVE) != 0) && !s.upOff;
+		bool on = (!Flag(cfg.onoff, d) || (fl & FL_ACTIVE) != 0) && !s.upOff;
+		if (cfg.reactTicks > 0) {                                          // PLACEHOLDER 12-057: re-enabled intel waits before it works
+			if (on && s.prevOn == 0) s.holdUntil = gs->frameNum + cfg.reactTicks;
+			s.prevOn = on ? 1 : 0;
+			if (on && gs->frameNum < s.holdUntil) { on = false; s.calm = false; }
+		}
 		const bool air = Flag(cfg.air, d);
 		const C::Rules& R = cfg.rules;
 		for (int k = 0; k < NSENS; ++k) {
@@ -281,6 +288,7 @@ private:
 			if (s.landed != lv) { s.landed = lv; OutEv(L, EV, nEv, u, EV_LANDED, lv); }
 		}
 		if (sub) r = s.hasW ? s.wr : r;
+		r = r * s.grow;
 		s.hasDr = liveV && r > 0.0f; s.dr = s.hasDr ? r : 0.0f;
 		if (s.rda != NONE && (s.rda != a || !s.hasDr)) {
 			if (s.slotA == s.rda) FreeVision(s, u);
@@ -359,6 +367,11 @@ private:
 		}
 		const float x = unit->pos.x, y = unit->pos.y, z = unit->pos.z;
 		Src& s = srcs[u];
+		if (!s.defDone && !unit->beingBuilt) {                             // PLACEHOLDER 12-067: switchable stealth starts off for humans
+			s.defDone = true;
+			const int ad = unit->allyteam;
+			if (Flag(cfg.defOff, unit->unitDef->id) && Flag(cfg.human, ad) && unit->activated) const_cast<CUnit*>(unit)->Deactivate();
+		}
 		const bool calm = s.present && s.calm;
 		const C::Row& o = sr.row;
 		if (!all0 && same && !fresh && calm && sr.hasRow && x == o.px && z == o.pz && y == o.py) { n.st += 1; return; }
@@ -394,6 +407,13 @@ private:
 			return;
 		}
 		const bool liveV = !carried && (un.built || cfg.unfinished);
+		if (Flag(cfg.grow, row.def)) {                                     // PLACEHOLDER 12-066: the circle grows step by step while powered
+			const bool pw = (!Flag(cfg.onoff, row.def) || (fl & FL_ACTIVE) != 0) && !s.upOff && liveV;
+			const float tg = pw ? 1.0f : cfg.growMin;
+			float g = s.grow;
+			if (g < tg) g = std::min(tg, g + cfg.growStep); else if (g > tg) g = std::max(tg, g - cfg.growStep);
+			if (g != s.grow) { s.grow = g; s.calm = false; }
+		}
 		if (Vision(s, u, row.own, row.px, row.pz, liveV, row.landed, air, row.sub, all0, f, stamp, shadow, L, EV, n.ev)) n.sh += 1;
 		const int uv = row.sub ? 1 : 0;                                    // the engine's sight radius follows the water radius
 		if (s.hasW && liveV && s.under != uv) { s.under = uv; OutEv(L, EV, n.ev, u, EV_UNDER, uv); }
@@ -454,6 +474,9 @@ int IntelFacts::LInit(lua_State* L) {
 	c.unfinished = Bool(L, 1, "unfinished"); c.waterSeesSub = Bool(L, 1, "waterSeesSub");
 	c.sensors = (int)Num(L, 1, "sensors", 0);
 	for (int k = 0; k < NSENS; ++k) c.sensCell[k] = Num(L, 1, (std::string("cell_") + SENS_NAME[k]).c_str(), 0);
+	c.reactTicks = (int)(Num(L, 1, "react_s", 0) * GAME_SPEED);
+	c.growStep = Num(L, 1, "grow_step", 0.1f); c.growMin = Num(L, 1, "grow_min", 0.2f);
+	DefFlags(L, 1, "grow", c.grow); DefFlags(L, 1, "def_off", c.defOff); DefFlags(L, 1, "human_ally", c.human);
 	DefFlags(L, 1, "air", c.air); DefFlags(L, 1, "lua", c.lua); DefFlags(L, 1, "cloak", c.cloak); DefFlags(L, 1, "onoff", c.onoff); DefFlags(L, 1, "full", c.full);
 	const bool noHeight = Num(L, 1, "hk", 0) == 0.0f;                    // the production rule has no height term
 	c.ok = g.fe > 0.0f && g.ce > 0.0f && c.rules.cell > 0.0f && noHeight;
