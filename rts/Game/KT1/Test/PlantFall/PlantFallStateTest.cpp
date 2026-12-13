@@ -69,6 +69,28 @@ KT1_CASE("PLANTFALL-SWING", "16-053: a broken whack reaches lying flat over seve
 	}
 	KT1_CHECK(ticks > 1 && ticks < 1000 && f.fallAngle >= 1.57f && f.fallAngle <= 1.5708f && f.angVel == 0.0f);
 }
+KT1_CASE("PLANTFALL-TILT", "recheck 02-043: during a broken swing the plant leans toward the whack tick by tick, never away, never in one snap") {
+	PF::Fall f;
+	PF::Values v;
+	const float nx = 0.6f, nz = 0.8f;                        // the whack's way (unit length)
+	PF::Whack(f, nx, nz, 0.01f, true, std::atan2(nx, nz));
+	float lastLean = 0.0f, lastY = 1.0f;
+	int mid = 0, ticks = 0;
+	while (f.fallAngle < 1.57f && ticks < 1000) {
+		PF::StepFall(f, v);
+		++ticks;
+		float x = 0, y = 0, z = 0;
+		PF::TiltUp(std::sin(f.fallAngle), std::cos(f.fallAngle), std::sin(f.fallDir), std::cos(f.fallDir), x, y, z);
+		const float lean = x * nx + z * nz;                  // how far the up vector leans along the whack
+		KT1_CHECK(lean >= lastLean - 1e-6f && y <= lastY + 1e-6f);   // monotone toward the fall
+		KT1_CHECK(std::fabs(x * nz - z * nx) < 1e-4f);       // no sideways lean: the tip axis is the whack's
+		KT1_CHECK(std::fabs(x * x + y * y + z * z - 1.0f) < 1e-4f);
+		if (lean > 0.05f && lean < 0.95f) ++mid;             // a sample part-way down
+		lastLean = lean;
+		lastY = y;
+	}
+	KT1_CHECK(mid >= 2 && lastLean > 0.999f && lastY < 0.01f);   // several tilted frames, then flat along the whack
+}
 KT1_CASE("PLANTFALL-SWAY", "16-053: an unbroken small whack swings back toward upright") {
 	PF::Fall f;
 	PF::Values v;

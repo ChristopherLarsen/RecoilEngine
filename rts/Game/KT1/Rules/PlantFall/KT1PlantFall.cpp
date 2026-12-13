@@ -176,8 +176,8 @@ void PlantFall::Burn(int32_t f) {   // R5b: a burning plant that still stands fa
 // 16-053: a hit kicks the plant; broken, the swing speeds up like gravity, else a spring brings it back
 static constexpr float WHACK = 0.01f;   // DESIGN: the kick a felling hit gives, radians a tick
 static void Tip(CFeature& t, const PF::Fall& f) {
-	const float s = math::sin(f.fallAngle);
-	const float3 up(s * math::sin(f.fallDir), math::cos(f.fallAngle), s * math::cos(f.fallDir));   // upright tilted toward the fall
+	float3 up;
+	PF::TiltUp(math::sin(f.fallAngle), math::cos(f.fallAngle), math::sin(f.fallDir), math::cos(f.fallDir), up.x, up.y, up.z);
 	t.UpdateDirVectors(up);
 	t.SetHeadingFromDirection();
 	t.SetFacingFromHeading();

@@ -231,7 +231,8 @@ private:
 			unsigned char now;
 			bool also;
 			St& s = StOf(ar, u->id);
-			const bool ally = InGroup(g, owner);
+			// PARITY:02-031 a neutral (Gaia) unit is shown to every army with no intel test, as the original renders neutrals
+			const bool ally = owner == gaia || InGroup(g, owner);
 			Memo* m = nullptr;
 			unsigned char bits = 0;
 			bool verify = false;                                   // supcomexactverify: a skip decided in full, then checked

@@ -5,7 +5,7 @@
 //   Spring.GetUnitsInCylinderSorted(x, z, radius [, filter]) -> ids, dists
 //     the units Spring.GetUnitsInCylinder(x, z, radius) returns (midPos inside the circle), kept by filter = { team =, allyTeam =,
 //     enemyOf = allyTeam, alive = true (not isDead), air = bool (UnitDef IsAirUnit), defs = { [defID] = true }, category = mask
-//     (any bit of UnitDef category), maxCount = n }, sorted nearest first by the 2D distance from (x, z) to the unit position
+//     (any bit of UnitDef category; a present 0 matches none), maxCount = n }, sorted nearest first by the 2D distance from (x, z) to the unit position
 //     (pos, computed in double as Lua would), ties by unit id; dists are those distances
 // All answer full-read handles only (synced gadgets); other handles get nil.
 
@@ -94,6 +94,7 @@ namespace {
 
 		int team = -1, allyTeam = -1, enemyOf = -1, air = -1, maxCount = -1;
 		unsigned int category = 0;
+		bool useCategory = false;   // PARITY:02-017 a category field that is present filters, even when empty (an empty mask matches no unit)
 		bool alive = false;
 		static std::vector<char> defs;
 		bool useDefs = false;
@@ -103,6 +104,7 @@ namespace {
 			allyTeam = OptField(L, 4, "allyTeam", -1);
 			enemyOf = OptField(L, 4, "enemyOf", -1);
 			maxCount = OptField(L, 4, "maxCount", -1);
+			lua_getfield(L, 4, "category"); useCategory = lua_isnumber(L, -1); lua_pop(L, 1);
 			category = (unsigned int)OptField(L, 4, "category", 0);
 			lua_getfield(L, 4, "alive"); alive = lua_toboolean(L, -1); lua_pop(L, 1);
 			lua_getfield(L, 4, "air"); if (lua_isboolean(L, -1)) air = lua_toboolean(L, -1)? 1: 0; lua_pop(L, 1);
@@ -136,7 +138,7 @@ namespace {
 			if (enemyOf >= 0 && u->allyteam == enemyOf) continue;
 			if (alive && u->isDead) continue;
 			if (air >= 0 && (u->unitDef->IsAirUnit()? 1: 0) != air) continue;
-			if (category != 0 && (u->unitDef->category & category) == 0) continue;
+			if (useCategory && (u->unitDef->category & category) == 0) continue;
 			if (useDefs && (u->unitDef->id >= (int)defs.size() || !defs[u->unitDef->id])) continue;
 
 			const double dx = x - double(u->pos.x), dz = z - double(u->pos.z);
