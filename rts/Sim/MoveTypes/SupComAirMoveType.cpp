@@ -97,6 +97,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(idleHeight),
 	CR_MEMBER(hoverHold),
 	CR_MEMBER(falling),
+	CR_MEMBER(fallLanded),
 	CR_MEMBER(fallVelocity),
 	CR_MEMBER(passOut),
 	CR_MEMBER(passLeg),
@@ -432,8 +433,10 @@ bool CSupComAirMoveType::Update()
 			return false;
 		}
 		case AIRCRAFT_CRASHING: {
+			// a fall that has touched the ground no longer moves the unit (recheck 03-026)
+			const bool wasLanded = fallLanded;
 			UpdateFall();
-			return true;
+			return !wasLanded;
 		}
 		case AIRCRAFT_TAKEOFF: {
 			// a hovering aircraft leaving the ground climbs past the cruise height first (supcom_air_takeoff_overshoot)
@@ -1075,6 +1078,10 @@ void CSupComAirMoveType::UpdateBank(short oldHeading)
 
 void CSupComAirMoveType::UpdateFall()
 {
+	// the body stays where it hit the ground until the death delay ends (recheck 03-026)
+	if (fallLanded)
+		return;
+
 	// ballistic: the horizontal velocity at death, constant downward acceleration
 	if (!falling) {
 		falling = true;
@@ -1093,6 +1100,9 @@ void CSupComAirMoveType::UpdateFall()
 		// ground contact: the unit crashes where it hits
 		step.y = groundHeight - pos.y;
 		ApplyStep(step);
+		fallLanded = true;
+		falling = false;
+		fallVelocity = ZeroVector;
 		owner->ForcedKillUnit(nullptr, true, false, -CSolidObject::DAMAGE_AIRCRAFT_CRASHED);
 		return;
 	}
