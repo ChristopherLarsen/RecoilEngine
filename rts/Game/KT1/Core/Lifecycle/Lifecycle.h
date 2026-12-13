@@ -32,7 +32,8 @@ inline float ValueOf(const std::string& name, const std::vector<std::string>& en
 inline short SnapHeading(short from, short want, int step) {
 	if (step <= 0) return want;
 	const int delta = static_cast<short>(want - from);
-	const int turns = (delta >= 0 ? delta + step / 2 : delta - step / 2) / step;
+	const int sum = delta + step / 2;
+	const int turns = (sum >= 0 ? sum : sum - (step - 1)) / step;   // floors, as the original does
 	return static_cast<short>(from + turns * step);
 }
 
