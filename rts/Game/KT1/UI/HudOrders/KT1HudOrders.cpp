@@ -192,7 +192,7 @@ private:
 			if (!on) anyOff = true;
 		}
 		if (!units.empty()) {
-			if (!Toggles::Active() || !anyParam) U::Give(L, units, O::ONOFF, {anyOff ? 1.0f : 0.0f});
+			if (!KT1::Toggles::Active() || !anyParam) U::Give(L, units, O::ONOFF, {anyOff ? 1.0f : 0.0f});
 			else U::Give(L, units, Core::Orders::CUSTOM_TOGGLE, {static_cast<float>(bit), anyOff ? 1.0f : 0.0f});
 		}
 		dirty = true;

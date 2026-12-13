@@ -66,7 +66,7 @@ public:
 		for (CUnit* u : unitHandler.GetActiveUnits()) {
 			if (u == nullptr || u->unitDef == nullptr) continue;
 			const int def = u->unitDef->id;
-			if (def < 0 || def >= static_cast<int>(defCaps.size())) continue;
+			if (def < 0 || def >= static_cast<int>(defCaps.size()) || DefCaps(def) == 0) continue;
 			const bool fresh = caps.find(u->id) == caps.end() || bits.find(u->id) == bits.end();
 			EnsureLane(u->id, def);
 			if (fresh) Publish(*u, bits[u->id]);
@@ -179,8 +179,10 @@ private:
 	}
 	static std::string Key(Cap cap) { return std::string("spc_toggle_") + TC::Name(cap); }
 	void Publish(CUnit& u, uint32_t mask) {
+		const uint32_t blueprint = DefCaps(DefOf(u.id));
 		const uint32_t runtime = CapsOf(u.id);
 		for (const Cap cap : CAPS) {
+			if (!TC::Test(blueprint, cap)) continue;
 			const bool on = TC::Allowed(runtime, cap) && TC::Working(mask, cap);
 			Doors::Param(u, Key(cap).c_str(), on ? 1.0f : 0.0f, Doors::ALLIED);
 		}
