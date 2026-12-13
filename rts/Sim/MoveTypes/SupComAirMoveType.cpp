@@ -1060,9 +1060,18 @@ void CSupComAirMoveType::UpdateBank(short oldHeading)
 	const float c = math::cos(bank);
 	const float s = math::sin(bank);
 
-	owner->frontdir = front;
-	owner->rightdir = right * c + UpVector * s;
-	owner->updir = UpVector * c - right * s;
+	// pitch follows the climb angle of the flight path, so the nose rises and dips (03-073); PLACEHOLDER limit
+	const float horiz = std::max(1.0f, math::sqrt(owner->speed.x * owner->speed.x + owner->speed.z * owner->speed.z));
+	const float pitch = std::clamp(math::atan2(owner->speed.y, horiz), -0.5f, 0.5f);
+	const float cp = math::cos(pitch);
+	const float sp = math::sin(pitch);
+
+	const float3 rightB = right * c + UpVector * s;
+	const float3 upB = UpVector * c - right * s;
+
+	owner->frontdir = front * cp + upB * sp;
+	owner->rightdir = rightB;
+	owner->updir = upB * cp - front * sp;
 	owner->UpdateMidAndAimPos();
 }
 
