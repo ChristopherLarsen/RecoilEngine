@@ -378,7 +378,8 @@ void BlastUnitDestroyed(BlastState& s, const BlastContext& cx, const UnitDeath& 
 	float p[3];
 	if (!world.Position(u, p)) return;
 	if (!e->crash) {
-		if (e->kind == BlastKind::Death) QueueBlast(s, cx, u, d.unitDef, d.team, p, e->kind, step, world);   // CMB-008 R5
+		if (e->kind == BlastKind::Death || (e->kind == BlastKind::Ground && e->beatS >= 0))   // 13-022: a giant waits its own beat
+			QueueBlast(s, cx, u, d.unitDef, d.team, p, e->kind, step, world);   // CMB-008 R5
 		else Blast(s, cx, u, d.unitDef, d.team, p, e->kind, step, world);                                   // SPC-014 R2, R5
 	} else if (fell != NONE || d.aircraftCrashed) {
 		Blast(s, cx, u, d.unitDef, d.team, p, BlastKind::Crash, step, world);                               // R3: where it landed
