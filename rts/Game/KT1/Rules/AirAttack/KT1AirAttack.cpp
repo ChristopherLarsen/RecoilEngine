@@ -28,6 +28,7 @@
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Weapons/Weapon.h"
 #include "System/SpringHash.h"
@@ -64,9 +65,11 @@ void AirAttack::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool AirAttack::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != AA::SAVE_VERSION) return false;
 	Core::Registry::WalkIn a(r);
-	a(state);
+	if (version == AA::SAVE_VERSION) a(state);
+	else if (version == 3) state.LoadV3(a);   // MOV-016 v10 saves: no orbit band
+	else if (version == 2) state.LoadV2(a);   // M-7 saves: no build/repair circling
+	else return false;
 	return a.Ok();
 }
 void AirAttack::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options) {
@@ -114,20 +117,26 @@ void AirAttack::TakeNext(CUnit& g, AA::Circle& s) {
 }
 
 void AirAttack::Turn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, CUnit& centre, AA::CircleMode mode, int32_t f) {
+	TurnAt(u, s, d, centre.id, centre.pos.x, centre.pos.z, !Grounded(centre), mode, f);
+}
+void AirAttack::TurnAt(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_t id, float tx, float tz, bool air, AA::CircleMode mode, int32_t f) {
 	const AA::Values& v = state.values;
 	const bool attack = mode == AA::CircleMode::Attack;
-	const float tx = centre.pos.x, tz = centre.pos.z, ux = u.pos.x, uz = u.pos.z;
-	const bool fresh = s.target != centre.id || s.mode != static_cast<int32_t>(mode);
+	const float ux = u.pos.x, uz = u.pos.z;
+	const bool fresh = s.target != id || s.mode != static_cast<int32_t>(mode);
 	if (fresh) {
-		s.target = centre.id;
+		s.target = id;
 		s.mode = static_cast<int32_t>(mode);
 		s.dir = AA::Side(tx, tz, ux, uz, u.speed.x, u.speed.z);   // the first circle goes the way it already moves
 		s.since = f;
 	}
 	if (fresh || s.rollAt == AA::NONE || f >= s.rollAt) {   // MOV-PAR M-7: radius, direction and height re-rolled every 1 to 2 periods
-		s.radius = AA::CircleRadius(attack ? d.range : d.startTurn, gsRNG.NextFloat(), attack && !Grounded(centre), v);
+		const float rd = gsRNG.NextFloat();
+		s.radius = d.orbitHi > 0 ? AA::BandRadius(d.orbitLo, d.orbitHi, rd)   // RECHECK 03-005: a fixed band first
+			: AA::CircleRadius(attack ? d.range : d.startTurn, rd, attack && air, v);
 		if (!fresh) s.dir = AA::NextDir(s.dir, gsRNG.NextFloat(), d.dirChange);   // MOV-016 v10: the def may keep its direction
-		s.height = AA::CircleHeight(d.height >= 0 ? d.height : u.unitDef->wantedHeight, gsRNG.NextFloat(), v);
+		const float hd = gsRNG.NextFloat();
+		s.height = d.orbitHi > 0 && d.height >= 0 ? d.height : AA::CircleHeight(d.height >= 0 ? d.height : u.unitDef->wantedHeight, hd, v);   // a fixed band keeps its height
 		s.rollAt = f + d.every + static_cast<int32_t>(gsRNG.NextInt(static_cast<uint32_t>(std::max<int32_t>(1, d.every))));
 	}
 	if (!s.ownGoal) s.ownGoal = SetMove(u, "supcomLuaAttackGoal", true);
@@ -180,8 +189,14 @@ void AirAttack::CircleFrame(int32_t f) {
 			focus = Doors::Unit(static_cast<int32_t>(q.front().GetParam(0)));
 		// MOV-016 v10: a build or repair focus circles too, and wins the centre; the defs have no winged or hover-over-attack unit
 		const AA::CircleMode mode = AA::CircleModeOf(false, t != nullptr, focus != nullptr);
-		if (mode == AA::CircleMode::None) StopTurn(*u, it->second, d->second, f);
-		else Turn(*u, it->second, d->second, mode == AA::CircleMode::Work ? *focus : *t, mode, f);   // MOV-PAR M-7: aircraft targets too
+		if (mode != AA::CircleMode::None) { Turn(*u, it->second, d->second, mode == AA::CircleMode::Work ? *focus : *t, mode, f); continue; }   // MOV-PAR M-7: aircraft targets too
+		// RECHECK 03-005 (PARITY: CUnitMotion builders circle the focus of reclaiming, capturing and resurrecting too)
+		const CBuilder* cb = dynamic_cast<const CBuilder*>(u);
+		const CWorldObject* w = nullptr;
+		if (cb != nullptr) w = cb->curCapture != nullptr ? static_cast<const CWorldObject*>(cb->curCapture)
+			: cb->curReclaim != nullptr ? static_cast<const CWorldObject*>(cb->curReclaim) : static_cast<const CWorldObject*>(cb->curResurrect);
+		if (w != nullptr) TurnAt(*u, it->second, d->second, AA::FOCUS, w->pos.x, w->pos.z, false, AA::CircleMode::Work, f);
+		else StopTurn(*u, it->second, d->second, f);
 	}
 }
 

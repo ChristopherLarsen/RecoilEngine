@@ -49,6 +49,13 @@ KT1_CASE("AIRATTACK-BUILD-BASE", "MOV-016 v10: the build/repair circle sits on t
 		KT1_CHECK(r >= 20.9f && r <= 28.3f);
 	}
 }
+KT1_CASE("AIRATTACK-ORBIT-BAND", "RECHECK 03-005: a fixed band keeps the radius inside it") {
+	for (float draw = 0; draw < 1; draw += 0.125f) {
+		const float r = AA::BandRadius(96, 160, draw);
+		KT1_CHECK(r >= 96 && r < 160);
+	}
+	KT1_CHECK(AA::BandRadius(48, 72, 0) == 48);
+}
 KT1_CASE("AIRATTACK-PASS", "MOV-016 R4: a close pass, and the drawn factor") {
 	KT1_CHECK(AA::Passed(10, 11, 10) && !AA::Passed(10, 10, 10) && !AA::Passed(11, 12, 10));
 	KT1_CHECK(AA::Draw(0.5f, 3) == 2 && AA::Draw(0.9f, 1) == 1);
@@ -77,7 +84,7 @@ KT1_CASE("AIRATTACK-BOMBER-OFF", "MOV-016 v10: under a move order, with no targe
 }
 KT1_CASE("AIRATTACK-SAVE", "the saved state comes back") {
 	AA::State s, t;
-	s.circleDefs[3] = {50, -1, 4, 9, 41, false};
+	s.circleDefs[3] = {50, -1, 4, 9, 41, false, 96, 160};
 	s.circles[7].target = 8;
 	s.circles[7].mode = 2;
 	s.passDefs[4] = {1, 2, 3, true};
@@ -88,6 +95,34 @@ KT1_CASE("AIRATTACK-SAVE", "the saved state comes back") {
 	Registry::Reader r(w.Bytes());
 	Registry::WalkIn b(r);
 	b(t);
-	KT1_CHECK(b.Ok() && t.circleDefs[3].reacquire == 9 && t.circleDefs[3].startTurn == 41 && !t.circleDefs[3].dirChange);
+	KT1_CHECK(b.Ok() && t.circleDefs[3].reacquire == 9 && t.circleDefs[3].startTurn == 41 && !t.circleDefs[3].dirChange && t.circleDefs[3].orbitHi == 160);
 	KT1_CHECK(t.circles[7].target == 8 && t.circles[7].mode == 2 && t.passDefs[4].hold && t.passes[9].tag == 12);
+}
+KT1_CASE("AIRATTACK-SAVE-OLD", "saves 2 and 3 still load: no orbit band, and a save-2 circle is round an attack target") {
+	AA::State s;
+	std::map<int32_t, AA::State::CircleDefV3> d3;
+	d3[3].d = {50, -1, 4, 9, 30, false};
+	s.circles[7].target = 8;
+	s.circles[7].mode = 2;
+	Registry::Writer w3;
+	Registry::WalkOut a3(w3);
+	a3(s.values, d3, s.passDefs, s.circles, s.passes);
+	AA::State t;
+	Registry::Reader r3(w3.Bytes());
+	Registry::WalkIn b3(r3);
+	t.LoadV3(b3);
+	KT1_CHECK(b3.Ok() && t.circleDefs[3].startTurn == 30 && !t.circleDefs[3].dirChange && t.circleDefs[3].orbitHi == 0 && t.circles[7].mode == 2);
+	std::map<int32_t, AA::State::CircleDefV2> d2;
+	d2[3].d = {50, -1, 4, 9};
+	std::map<int32_t, AA::State::CircleV2> c2;
+	c2[7].c.target = 8;
+	Registry::Writer w2;
+	Registry::WalkOut a2(w2);
+	a2(s.values, d2, s.passDefs, c2, s.passes);
+	AA::State u;
+	Registry::Reader r2(w2.Bytes());
+	Registry::WalkIn b2(r2);
+	u.LoadV2(b2);
+	KT1_CHECK(b2.Ok() && u.circleDefs[3].reacquire == 9 && u.circleDefs[3].startTurn == 41 && u.circleDefs[3].dirChange);
+	KT1_CHECK(u.circles[7].target == 8 && u.circles[7].mode == static_cast<int32_t>(AA::CircleMode::Attack));
 }
