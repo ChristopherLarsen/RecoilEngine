@@ -9,6 +9,10 @@
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Host/HudActions.h"
+#include "Game/KT1/Rules/Common/PortLeavesTest.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "System/Log/ILog.h"
 #include "Rendering/GL/myGL.h"
 
 #include <set>
@@ -107,6 +111,7 @@ protected:
 		const int id = U::ActiveId().value_or(0);
 		if (armed != 0 && id != armed) queued = false;      // R6: a mode ended or replaced: count again
 		armed = id;
+		PortLeavesTest();
 	}
 	int Event(const std::string& name) override {
 		if (name == "given" || name == "ordered") return Given(name == "ordered");
@@ -140,13 +145,7 @@ protected:
 			if (list.size() > LIST) list.erase(list.begin());
 		} else if (name == "listnext") {
 			if (!list.empty()) Jump(list[at++ % list.size()]);
-		} else if (name == "listremove") {   // UI-T15: the entry the last "next" went to (else the newest)
-			if (!list.empty()) {
-				const size_t last = at == 0 ? list.size() - 1 : (at - 1) % list.size();
-				list.erase(list.begin() + static_cast<std::ptrdiff_t>(last));
-				at = list.empty() ? 0 : last % list.size();
-			}
-		} else if (name == "ranges") {     // UI-SPEC 6.9.1: not with every filter off
+		} else if (name == "listremove") ListRemove(); else if (name == "ranges") {     // UI-SPEC 6.9.1: not with every filter off
 			if (ranges || I::Filters{ArgString(0)}.Any()) ranges = !ranges;
 		} else if (name == "setranges") ranges = ArgBool(0);
 		else if (name == "shiftup") ShiftReleased();
@@ -170,6 +169,51 @@ private:
 		lua_pushlstring(L, text.data(), text.size());
 		return 1;
 	}
+	// UI-T15, port 19-025: removes the entry the last "next" went to (else the newest)
+	void ListRemove() {
+		if (list.empty()) return;
+		const size_t last = at == 0 ? list.size() - 1 : (at - 1) % list.size();
+		list.erase(list.begin() + static_cast<std::ptrdiff_t>(last));
+		at = list.empty() ? 0 : last % list.size();
+	}
+	// test only (mod option kt1_portleavestest 19-025 / 19-026): the list's remove takes one entry; slots 5-10 and
+	// restore-previous have actions with keys, a saved slot 10 is kept and the previous view is used up by its restore
+	void PortLeavesTest() {
+		if (testDone || gs->frameNum <= 0) return;
+		testDone = true;
+		if (PortLeaves::Wanted("19-025")) {
+			const auto keptList = list;
+			const size_t keptAt = at;
+			list = {Now(), Now(), Now()};
+			at = 2;                           // a "next" went to entry 1
+			ListRemove();
+			const bool once = list.size() == 2 && at == 1;
+			ListRemove();
+			ListRemove();
+			ListRemove();                     // on an empty list: nothing
+			const bool ok = once && list.empty() && at == 0;
+			list = keptList;
+			at = keptAt;
+			LOG("[PL19] 19-025 position list remove %s", ok ? "ok" : "FAIL");
+		}
+		if (PortLeaves::Wanted("19-026")) {
+			bool ok = !HudActions::KeyName("cam_recall_prev").empty();
+			for (int n = 5; n <= SLOTS; ++n) {
+				const auto id = std::to_string(n);
+				ok = ok && !HudActions::KeyName("cam_recall_" + id).empty() && !HudActions::KeyName("cam_save_" + id).empty();
+			}
+			const bool had = slots.contains(SLOTS);
+			const auto keptSlot = had ? slots[SLOTS] : State{};
+			slots[SLOTS] = Now();
+			ok = ok && slots.contains(SLOTS);
+			if (had) slots[SLOTS] = keptSlot; else slots.erase(SLOTS);
+			previous = Now();
+			Previous();
+			ok = ok && previous.empty();
+			LOG("[PL19] 19-026 saved positions %s", ok ? "ok" : "FAIL");
+		}
+	}
+	bool testDone = false;
 	int Slot() const {
 		const auto v = Arg(0);
 		const auto* s = std::get_if<std::string>(&v);

@@ -8,6 +8,9 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/UI/SupComMiniMapZoom.h"
 #include "Rendering/GL/myGL.h"
+#include "Game/KT1/Rules/Common/PortLeavesTest.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "System/Log/ILog.h"
 
 #include <array>
 #include <cmath>
@@ -31,6 +34,7 @@ constexpr float MAP_ZOOM_MAX = 4.0f;      // DESIGN: the overview map's closer l
 constexpr int LOGGED = 40;                // DESIGN: log lines a game
 constexpr float FLASH_SHARE = 40.0f;      // DESIGN: a flash's radius is the map's longer side over this
 constexpr int FLASH_SIDES = 16;           // DESIGN
+constexpr float TRACK_ZOOM = 2.0f;        // DESIGN: the overview map's least zoom while it follows a unit (port 19-060)
 
 class InputMinimap final: public InputPanel {
 public:
@@ -57,6 +61,7 @@ protected:
 			{"api", "hudMinimapInput.Order", "order"},
 			{"api", "hudMinimapInput.RightRelease", "right"},
 			{"lua", "minimapalerts", ""},
+			{"action", "track_minimap", "trackmm"},   // port 19-060: the original's UI_TrackUnit MiniMap (Ctrl+Shift+T)
 		}};
 	}
 	void Taken() override {
@@ -64,7 +69,10 @@ protected:
 		right.reset();
 		lastClick.reset();
 	}
-	void Update(float) override {}
+	void Update(float) override {
+		Follow();
+		PortLeavesTest();
+	}
 	int Event(const std::string& name) override {
 		const float x = ArgNumber(0), y = ArgNumber(1);
 		if (name == "press") return Answer(Press(x, y, ArgNil(2) ? Input::LEFT_BUTTON : static_cast<int>(ArgNumber(2))));   // DESIGN: argument place
@@ -81,6 +89,7 @@ protected:
 			else if (std::exchange(drag, false)) Look(ToWorld(x, y));
 		} else if (name == "reset") lastClick.reset();
 		else if (name == "draw") Flashes();
+		else if (name == "trackmm") ToggleTrack();
 		return 0;
 	}
 
@@ -196,6 +205,49 @@ private:
 		SupComMiniMapZoom::Set(cx, cz, to);
 		return true;
 	}
+
+	// port 19-060: the overview map (not the main view) centres on the first selected unit while it lives; again stops
+	void ToggleTrack() {
+		if (std::exchange(tracked, -1) >= 0) return;
+		const auto units = M::Selection();
+		if (units.empty()) return;
+		tracked = units.front();
+		Follow();
+	}
+	void Follow() {
+		if (tracked < 0) return;
+		const auto unit = M::Unit(L, tracked);
+		if (!unit.valid) { tracked = -1; return; }
+		SupComMiniMapZoom::Set(unit.x, unit.z, std::max(SupComMiniMapZoom::Zoom(), TRACK_ZOOM));
+	}
+	// test only (mod option kt1_portleavestest 19-060): a selected unit of the player's is followed by the map's centre
+	void PortLeavesTest() {
+		if (testStep < 0) return;
+		if (testStep == 0 && !PortLeaves::Wanted("19-060")) { testStep = -1; return; }
+		if (gs->frameNum <= 0) return;
+		const auto team = U::OfTeam(M::MyTeam());
+		if (team.empty()) {
+			if (gs->frameNum > TEST_WAIT) { LOG("[PL19] 19-060 minimap track FAIL (no unit)"); testStep = -1; }
+			return;
+		}
+		testStep = -1;
+		U::Select(L, {team.front()});
+		tracked = -1;
+		ToggleTrack();
+		const auto unit = M::Unit(L, team.front());
+		float cx = 0.0f, cz = 0.0f;
+		SupComMiniMapZoom::Centre(cx, cz);
+		const auto size = Input::MapSize();
+		const float zoom = SupComMiniMapZoom::Zoom(), hx = size.x * 0.5f / zoom, hz = size.z * 0.5f / zoom;
+		bool ok = tracked == team.front() && zoom >= TRACK_ZOOM && unit.valid
+			&& std::abs(cx - std::clamp(unit.x, hx, size.x - hx)) < 1.0f && std::abs(cz - std::clamp(unit.z, hz, size.z - hz)) < 1.0f;
+		ToggleTrack();
+		ok = ok && tracked < 0;
+		SupComMiniMapZoom::Set(size.x * 0.5f, size.z * 0.5f, 1.0f);
+		LOG("[PL19] 19-060 minimap track %s", ok ? "ok" : "FAIL");
+	}
+	static constexpr int TEST_WAIT = 900;  // DESIGN: frames to wait for a unit
+	int tracked = -1, testStep = 0;
 
 	// R5; arguments: x, z of the live alerts. Coordinates: 0..1 across the map
 	void Flashes() const {

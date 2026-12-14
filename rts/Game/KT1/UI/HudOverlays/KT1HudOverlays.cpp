@@ -20,6 +20,9 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/UI/ZoomFar.h"
+#include "Game/UI/Groups/Group.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitHandler.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <algorithm>
@@ -239,9 +242,16 @@ private:
 		}
 		HudDraw::End();
 	}
+	// the selection set (control group) a unit of the player's is in, -1: none
+	static int SetOf(int id) {
+		const CUnit* owner = unitHandler.GetUnit(id);
+		const CGroup* g = owner != nullptr ? owner->GetGroup() : nullptr;
+		return g != nullptr ? g->id : -1;
+	}
 	void Names() {
 		const bool players = !ProfileIs("playernames", false), given = ProfileIs("unitnames", true);   // the options' defaults: on, off
-		if (!players && !given) return;
+		const bool sets = ProfileIs("setnames", true);                   // port 19-058: selection-set numbers, DESIGN default off
+		if (!players && !given && !sets) return;
 		constexpr float OVER = 36.0f, UNDER = 20.0f, PLAYER = 14.0f;     // DESIGN (2026-12-11): interface pixels
 		const float size = ProfileNumber("unitnamesize", 12.0f) * Scale();   // DESIGN (2026-12-11): the option's default
 		const auto chosen = ProfileString("unitnamecolor");
@@ -255,13 +265,15 @@ private:
 				const auto* d = U::Find(U::Seen(u).def);
 				const bool commander = players && d != nullptr && d->CommandUnit();
 				const auto name = given ? U::GivenName(u) : std::string();
-				if (!commander && name.empty()) continue;
+				const int set = sets && army.team == M::MyTeam() ? SetOf(u) : -1;
+				if (!commander && name.empty() && set < 0) continue;
 				const auto unit = M::Unit(L, u);
 				const auto at = S::OnScreen({unit.x, unit.y, unit.z});
 				if (!unit.valid || at.z >= 1.0f) continue;
 				if (commander) HudDraw::Text(army.name, at.x, at.y + OVER * Scale(), PLAYER * Scale(),
 					{static_cast<float>(army.rgb[0]) / FULL, static_cast<float>(army.rgb[1]) / FULL, static_cast<float>(army.rgb[2]) / FULL, 1.0f}, HudDraw::Align::Middle);   // DESIGN: red, green, blue
 				if (!name.empty()) HudDraw::Text(name, at.x, at.y - UNDER * Scale(), size, colour, HudDraw::Align::Middle);
+				if (set >= 0) HudDraw::Text(std::to_string(set), at.x, at.y + (commander ? OVER + PLAYER : OVER) * Scale(), size, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Middle);   // DESIGN: white, over the unit
 			}
 		}
 		HudDraw::End();
