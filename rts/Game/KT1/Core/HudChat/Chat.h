@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <deque>
 #include <map>
 #include <optional>
 #include <string>
@@ -174,6 +175,42 @@ inline Target NextTarget(const Target& cur, const std::vector<std::string>& play
 inline std::string TargetLabel(const Target& t) {
 	return t.kind == Target::Kind::All ? "All:" : t.kind == Target::Kind::Allies ? "Allies:" : "To " + t.name + ":";
 }
+
+// port 27-023: the console's typed lines, newest last. Up goes to older lines, Down to newer ones and back to the line being typed.
+constexpr size_t CONSOLE_HISTORY = 50;    // DESIGN: lines kept (owner brief 2026-12-14)
+struct History {
+	std::deque<std::string> lines = {};
+	int at = -1;                          // -1: the line being typed
+	std::string draft = {};
+
+	void Push(const std::string& line) {
+		at = -1;
+		draft.clear();
+		const auto t = Trim(line);
+		if (t.empty() || (!lines.empty() && lines.back() == t)) return;
+		lines.push_back(t);
+		while (lines.size() > CONSOLE_HISTORY) lines.pop_front();
+	}
+	// Up: the next older line, kept at the oldest; the line typed so far is kept for the way back
+	std::optional<std::string> Older(const std::string& current) {
+		if (lines.empty()) return std::nullopt;
+		if (at < 0) {
+			draft = current;
+			at = static_cast<int>(lines.size());
+		}
+		at = std::max(0, at - 1);
+		return lines[static_cast<size_t>(at)];
+	}
+	// Down: the next newer line, then the draft
+	std::optional<std::string> Newer() {
+		if (at < 0) return std::nullopt;
+		if (++at >= static_cast<int>(lines.size())) {
+			at = -1;
+			return draft;
+		}
+		return lines[static_cast<size_t>(at)];
+	}
+};
 
 struct Command { const char *name, *args, *desc; };
 constexpr std::array<Command, 21> COMMANDS = {{   // DESIGN (original text), sorted by name
