@@ -15,6 +15,7 @@
 #include "Rendering/GL/myGL.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "System/Log/ILog.h"
+#include "Sim/Misc/GlobalSynced.h"
 
 #include <set>
 
@@ -639,7 +640,8 @@ private:
 	// "dropped" in place must restart the rest as patrols (17-160) and the cursor text must last 3 s (17-060)
 	void PortLeavesTest(float dt) {
 		if (testStep < 0) return;
-		if (testStep == 0 && !(HudMatch::ModOption("kt1_portleavestest") == "1")) { testStep = -1; return; }
+		if (testStep == 0) { const auto v = HudMatch::ModOption("kt1_portleavestest"); if (!(v == "1" || v == "17-160" || v == "17-060")) { testStep = -1; return; } }
+		if (gs->frameNum <= 0) return;   // units exist once the game runs
 		testAge += dt;
 		constexpr float GIVE_AT = 5.0f, DROP_AT = 8.0f, CHECK_AT = 9.0f, EXPIRE_AT = 11.5f;   // DESIGN: test seconds
 		if (testStep == 0 && testAge >= GIVE_AT) {

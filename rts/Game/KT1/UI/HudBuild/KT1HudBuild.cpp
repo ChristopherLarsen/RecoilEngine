@@ -9,6 +9,7 @@
 #include "System/Log/ILog.h"
 
 #include "lib/lua/include/LuaInclude.h"
+#include "Sim/Misc/GlobalSynced.h"
 
 #include <cmath>
 
@@ -91,13 +92,15 @@ bool HudBuild::CommanderSelection(const std::vector<int>& sel) const {
 
 // test only (mod option kt1_portleavestest): cmd_values.unit_upgrades reached the panel as non-empty sets, and a unit of a code
 // with a set may upgrade (17-009)
+static bool PlOn(const char* leaf) { const auto v = HudMatch::ModOption("kt1_portleavestest"); return v == "1" || v == leaf; }   // test only
 void HudBuild::PortLeavesTest(float dt) {
 	if (testDone) return;
+	if (gs->frameNum <= 0) return;   // tables arrive once the game runs
 	testAge += dt;
 	constexpr float AFTER = 10.0f;   // DESIGN: test seconds, the tables are sent at start
 	if (testAge < AFTER) return;
 	testDone = true;
-	if (!(HudMatch::ModOption("kt1_portleavestest") == "1")) return;
+	if (!PlOn("17-009")) return;
 	bool ok = !unitUpgrades.empty();
 	for (const auto& [code, set]: unitUpgrades) ok = ok && !set.all.empty();
 	int deputies = 0;

@@ -13,6 +13,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
+#include "Sim/Misc/GlobalSynced.h"
 
 #include <cmath>
 #include <deque>
@@ -616,7 +617,9 @@ private:
 	// test only (mod option kt1_portleavestest): one [PL18] line a leaf, for the broker cases pl-18*
 	void PortLeavesTest(float dt) {
 		if (testDone == 2) return;
-		if (testDone == 0 && !(HudMatch::ModOption("kt1_portleavestest") == "1")) { testDone = 2; return; }
+		const auto on = [](const char* leaf) { const auto v = HudMatch::ModOption("kt1_portleavestest"); return v == "1" || v == leaf; };
+		if (testDone == 0 && !(on("18-115") || on("18-109") || on("18-072") || on("18-002") || on("18-027"))) { testDone = 2; return; }
+		if (gs->frameNum <= 0) return;
 		testAge += dt;
 		if (testDone == 0) {
 			testDone = 1;
@@ -627,30 +630,30 @@ private:
 				const auto a = HC::Taunt(std::to_string(n), 0);
 				taunts = taunts && a.kind == HC::Action::Kind::Taunt && a.text == HC::TAUNTS[n - 1];
 			}
-			LOG("[PL18] 18-115 taunt numbering %s", taunts ? "ok" : "FAIL");
+			if (on("18-115")) LOG("[PL18] 18-115 taunt numbering %s", taunts ? "ok" : "FAIL");
 			Core::HudSession::EjectVotes votes;
 			const std::vector<int> voters{1, 2, 3};
 			const bool first = votes.Vote(1, 0, voters).counted;
 			votes.Forget(0);                                  // the target answered: earlier votes lapse
 			const auto t = votes.Vote(2, 0, voters);
 			const bool lapse = first && t.yes == 1 && !t.passed && votes.Vote(3, 0, voters).passed;
-			LOG("[PL18] 18-109 eject votes lapse %s", lapse ? "ok" : "FAIL");
+			if (on("18-109")) LOG("[PL18] 18-109 eject votes lapse %s", lapse ? "ok" : "FAIL");
 			const std::string rml = Core::HudAlerts::MessagesRml([](const char*) { return std::string("x"); },
 				[](const char* key) { return std::string_view(key) == "unit_cap"; });
 			const bool notify = Core::HudAlerts::MESSAGES.size() == 7 && rml.find("id=\"nt-7\"") != std::string::npos
 				&& rml.find("id=\"na-1\">Me<") != std::string::npos && rml.find("id=\"na-7\">Allies<") != std::string::npos;
-			LOG("[PL18] 18-072 notify messages %s", notify ? "ok" : "FAIL");
+			if (on("18-072")) LOG("[PL18] 18-072 notify messages %s", notify ? "ok" : "FAIL");
 			Render();
 			const auto* line = HudKit::El("chatline");
 			const bool lift = line != nullptr && line->GetAttribute<Rml::String>("style", "").find("margin-bottom:") != Rml::String::npos;
-			LOG("[PL18] 18-002 chat lift %s", lift ? "ok" : "FAIL");
+			if (on("18-002")) LOG("[PL18] 18-002 chat lift %s", lift ? "ok" : "FAIL");
 		}
 		constexpr float STATS_AFTER = 20.0f;   // DESIGN: seconds of samples before the class series is read
 		if (testAge < STATS_AFTER) return;
 		testDone = 2;
 		std::vector<int32_t> series;
 		const bool stats = MatchStatsApi::ClassSeries(HudMatch::MyTeam(), series) && !series.empty();
-		LOG("[PL18] 18-027 class series %s (%d values)", stats ? "ok" : "FAIL", static_cast<int>(series.size()));
+		if (on("18-027")) LOG("[PL18] 18-027 class series %s (%d values)", stats ? "ok" : "FAIL", static_cast<int>(series.size()));
 	}
 	int testDone = 0;
 	float testAge = 0.0f;
