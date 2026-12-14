@@ -96,6 +96,8 @@ IC::Def IntelCoverage::DefOf(const UnitDef& ud) const {
 	d.air = ud.canfly;
 	d.onoff = ud.onoffable;
 	d.react = std::max(0.0f, Number(ud, "kt1_intel_reactivate_s"));   // PARITY:12-057 seconds, the def's ReactivateTime
+	d.radarStealth = Yes(ud, "int_stealth_radar_self");   // 12-013 DESIGN: our own key names, set by the unit data
+	d.sonarStealth = Yes(ud, "int_stealth_sonar_self");
 	d.cloak = Yes(ud, "int_cloak");
 	d.mayCloak = ud.canCloak || d.cloak || Yes(ud, "int_cloak_param");
 	const std::string* code = Text(ud, "eco_code");

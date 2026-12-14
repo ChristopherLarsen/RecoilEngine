@@ -32,6 +32,7 @@ enum class Seen : int8_t { Nothing = -1, None = 0, Contact = 1, Sight = 2 };   /
 
 struct Def {                              // from the gadget's tables, per unit def
 	bool floater = false, canMove = false, onoff = false, cloak = false, mayCloak = false, air = false, hover = false;
+	bool sonarStealth = false;            // 12-013: the unit hides itself from enemy sonar (customParams int_stealth_sonar_self)
 	bool radarStealth = false;            // 12-027: the unit hides itself from enemy radar (INTEL_RadarStealth); data key radarStealth
 	float jamRadius = 0;                  // map units; fakes 0: no jammer
 	float jamRadiusMin = 0;               // map units; the picked radius is in [min, max)

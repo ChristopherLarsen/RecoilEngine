@@ -61,7 +61,7 @@ void Save(const State& s, Writer& w) {
 	w.F32(s.rules.cell); w.I32(s.rules.rate);
 	w.Bool(s.turns); w.I32(s.turn);
 	PutCount(w, s.defs.size());
-	for (const Def& d : s.defs) { w.Bool(d.floater); w.Bool(d.jam); w.Bool(d.canMove); w.Bool(d.hover); w.Bool(d.layered); w.Bool(d.radarStealth); }
+	for (const Def& d : s.defs) { w.Bool(d.floater); w.Bool(d.jam); w.Bool(d.canMove); w.Bool(d.hover); w.Bool(d.layered); w.Bool(d.radarStealth); w.Bool(d.sonarStealth); }
 	PutSparse(w, s.recs, [&](const UnitRec& u) { w.Bool(u.seen); w.I32(u.ally); w.Bool(u.cloak); w.Bool(u.fake); });
 	PutCount(w, s.armies.size());
 	for (const auto& [a, ar] : s.armies) {
@@ -80,7 +80,7 @@ bool Load(State& s, Reader& r) {
 	size_t n = 0;
 	if (!GetCount(r, n, DEF_BYTES)) return false;
 	got.defs.assign(n, Def{});
-	for (Def& d : got.defs) { d.floater = r.Bool(); d.jam = r.Bool(); d.canMove = r.Bool(); d.hover = r.Bool(); d.layered = r.Bool(); d.radarStealth = r.Bool(); }
+	for (Def& d : got.defs) { d.floater = r.Bool(); d.jam = r.Bool(); d.canMove = r.Bool(); d.hover = r.Bool(); d.layered = r.Bool(); d.radarStealth = r.Bool(); d.sonarStealth = r.Bool(); }
 	if (!GetSparse(r, got.recs, REC_BYTES,
 	               [&](UnitRec& u) { u.seen = r.Bool(); u.ally = r.I32(); u.cloak = r.Bool(); u.fake = r.Bool(); }))
 		return false;

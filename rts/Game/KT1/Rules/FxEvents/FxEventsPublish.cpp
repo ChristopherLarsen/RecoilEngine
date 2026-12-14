@@ -9,6 +9,7 @@
 
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
@@ -164,6 +165,8 @@ CoreFx::UnitFxSample Publisher::SampleOf(const CUnit& u, const CoreFx::UnitNeed&
 	if (u.isCloaked || (need.mayCloak && ParamIs(u.modParams, CLOAK_PARAM, 1.0f))) s.flags |= CoreFx::UnitFlag::Cloaked;
 	if (u.beingBuilt) s.flags |= CoreFx::UnitFlag::BeingBuilt;
 	if (u.GetTransporter() != nullptr) s.flags |= CoreFx::UnitFlag::Carried;
+	if (IntelCoverageApi::SonarWorks(u.id)) s.flags |= CoreFx::UnitFlag::SonarWorks;       // 12-053
+	if (IntelCoverageApi::InCloakField(u.id)) s.flags |= CoreFx::UnitFlag::InCloakField;   // 12-006
 	s.facing = static_cast<uint8_t>(static_cast<int>(u.buildFacing));
 	return s;
 }

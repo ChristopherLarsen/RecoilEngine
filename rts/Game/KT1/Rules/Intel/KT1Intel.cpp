@@ -54,6 +54,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Intel/IntelDetectState.h"
+#include "Game/KT1/Core/Intel/IntelContact.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
@@ -187,7 +188,7 @@ private:
 		if (a.size() != b.size()) return false;
 		for (size_t i = 0; i < a.size(); ++i)
 			if (a[i].floater != b[i].floater || a[i].jam != b[i].jam || a[i].canMove != b[i].canMove || a[i].hover != b[i].hover
-				|| a[i].layered != b[i].layered || a[i].radarStealth != b[i].radarStealth) return false;
+				|| a[i].layered != b[i].layered || a[i].radarStealth != b[i].radarStealth || a[i].sonarStealth != b[i].sonarStealth) return false;
 		return true;
 	}
 	St& StOf(Army& ar, int id) {
@@ -269,11 +270,11 @@ private:
 					// KT1 hook: INTEL_RadarStealth (12-027) personal radar stealth read here
 					if (!sub || df.floater) {
 						vok = !cloak;
-						rok = !inStR && !(df.radarStealth && stealth) && (df.jam || !inJam);   // 12-027: a unit with its own radar stealth is no radar contact; omni still sees it (seen is decided apart)
+						rok = RadarOk(inStR, df.radarStealth && stealth, df.jam, inJam);   // 12-027: a unit with its own radar stealth is no radar contact; omni still sees it (seen is decided apart)
 					}
 					if (sonarCase < 0) sonarCase = (sub || (rules.sonarShips && OnWaterSurface(u, df))) ? 1 : 0;
 					if (sonarCase != 0)
-						sok = !inStS;
+						sok = SonarOk(inStS, df.sonarStealth && stealth);   // 12-013: personal sonar stealth like the radar one
 					fieldsRead = true;
 				}
 				const int* gl = g.data();
@@ -385,7 +386,7 @@ private:
 			const int id = lua_toint(L, -2);
 			if (id < 0 || id >= (int)d.size()) continue;
 			const int t = lua_gettop(L);
-			d[id] = Def{ Bool(L, t, "floater"), Bool(L, t, "jam"), Bool(L, t, "canMove"), Bool(L, t, "hover"), Has(L, t, "hover"), Bool(L, t, "radarStealth") };
+			d[id] = Def{ Bool(L, t, "floater"), Bool(L, t, "jam"), Bool(L, t, "canMove"), Bool(L, t, "hover"), Has(L, t, "hover"), Bool(L, t, "radarStealth"), Bool(L, t, "sonarStealth") };
 		}
 		r->NativeDefs(d);
 		return 0;

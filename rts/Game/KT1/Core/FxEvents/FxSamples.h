@@ -121,6 +121,8 @@ constexpr uint16_t Active = 1u << 0;
 constexpr uint16_t Cloaked = 1u << 1;          // the engine's cloak or rules param int_cloak
 constexpr uint16_t BeingBuilt = 1u << 2;
 constexpr uint16_t Carried = 1u << 3;
+constexpr uint16_t SonarWorks = 1u << 4;       // a sonar that is on, built and not carried (12-053): it pulses
+constexpr uint16_t InCloakField = 1u << 5;     // inside a live cloak field of its own army (12-006)
 }
 
 struct UnitFxSample {                          // keyed by unit id: every unit
