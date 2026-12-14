@@ -72,3 +72,19 @@ KT1_CASE("HUD-CHAT-VIEW", "a camera view as a message, a place, an area, a whisp
 	const auto w = DecodeWhisper("chw:12:a:b");
 	KT1_CHECK(w && w->to == 12 && w->text == "a:b" && !DecodeWhisper("chw::x"));
 }
+
+KT1_CASE("HUD-CHAT-CONSOLE-HISTORY", "console lines: older and newer, no repeats, the last 50, the typed draft kept") {
+	History h;
+	KT1_CHECK(!h.Older("x") && !h.Newer());
+	h.Push("pause 1");
+	h.Push("pause 1");
+	h.Push("  ");
+	h.Push("speed 3");
+	KT1_CHECK(h.lines.size() == 2);
+	KT1_CHECK(h.Older("dra") == "speed 3" && h.Older("") == "pause 1" && h.Older("") == "pause 1");
+	KT1_CHECK(h.Newer() == "speed 3" && h.Newer() == "dra" && !h.Newer());
+	for (int i = 0; i < 70; ++i) h.Push("c" + std::to_string(i));
+	KT1_CHECK(h.lines.size() == CONSOLE_HISTORY && h.lines.front() == "c20" && h.lines.back() == "c69");
+	const auto c = Parse("pause 1", {{}, false, {}, 1, true});
+	KT1_CHECK(c.kind == Action::Kind::Engine && c.text == "pause 1" && Parse("/console", {{}, false, {}, 1, true}).kind == Action::Kind::Console);
+}

@@ -94,7 +94,10 @@ protected:
 				Tab();
 			} else if (key == Rml::Input::KI_PRIOR) Scroll(C::WINDOW_LINES);   // port 18-005: page and line up and down
 			else if (key == Rml::Input::KI_NEXT) Scroll(-C::WINDOW_LINES);
-			else if (key == Rml::Input::KI_UP) hints.empty() ? Scroll(1) : MoveHint(-1);
+			else if (console && (key == Rml::Input::KI_UP || key == Rml::Input::KI_DOWN)) {   // port 27-023: history, last 50 lines
+				const auto line = key == Rml::Input::KI_UP ? history.Older(Typed()) : history.Newer();
+				if (line) SetTyped(*line);
+			} else if (key == Rml::Input::KI_UP) hints.empty() ? Scroll(1) : MoveHint(-1);
 			else if (key == Rml::Input::KI_DOWN) hints.empty() ? Scroll(-1) : MoveHint(1);
 		});
 		On("chat-view", "mousedown", [this](const Rml::Dictionary&) {   // port 18-173: whether a line carries my view
@@ -282,7 +285,10 @@ private:
 		RefreshHint(s);
 	}
 	void ShowCamera() { HudKit::Text("chat-view", camera ? "View on" : "View off"); }
-	void ShowTarget() { HudKit::Text("chat-to", console ? "Console:" : Esc(prompt ? *prompt : C::TargetLabel(target))); }   // port 27-023
+	void ShowTarget() {   // port 27-023: console mode shows "Console:" and marks the chat line
+		HudKit::Text("chat-to", console ? "Console:" : Esc(prompt ? *prompt : C::TargetLabel(target)));
+		HudKit::Class("chatline", "console", console);
+	}
 
 	void Open(bool allies, std::optional<std::string> ask) {
 		if (hidden) return;
@@ -443,6 +449,7 @@ private:
 				break;
 			case K::Console:
 				console = !console;
+				history.at = -1;
 				System(console ? "Console on: lines run as engine commands. /console ends it." : "Console off.");
 				ShowTarget();
 				break;
@@ -460,6 +467,7 @@ private:
 			return;
 		}
 		const auto a = C::Parse(text, {target, Observing(), Players(), ++roll, console});
+		if (console && a.kind == C::Action::Kind::Engine) history.Push(a.text);   // port 27-023
 		Do(a);
 		Close();
 	}
@@ -667,6 +675,7 @@ private:
 	std::deque<Line> lines;
 	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;
 	C::Target target;
+	C::History history;                            // port 27-023: console lines
 	bool open = false, dirty = true, hintOff = false, refocus = false, camera = true, console = false;
 	std::optional<std::string> prompt;             // the label while the line is a name dialog
 	std::set<std::string> muted;                   // this match only
