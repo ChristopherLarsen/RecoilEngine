@@ -306,7 +306,7 @@ private:
 	int Tier() {
 		if ((tierDraws++ & 63u) == 0) {      // DESIGN: 64 draws, about one second
 			const int gd = configHandler->GetInt("GroundDetail");
-			tier = gd < 60 ? 2 : (gd < 120 ? 1 : 0);   // PARITY:RND-002 v3 R8 (the three option values 30 / 60 / 120)
+			tier = FidelityTier(gd);
 		}
 		return tier;
 	}
