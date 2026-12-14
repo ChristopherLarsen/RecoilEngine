@@ -14,6 +14,7 @@
 #include "Game/UI/MouseHandler.h"
 #include "System/Config/ConfigHandler.h"
 #include "Rendering/GlobalRendering.h"
+#include "Sim/Misc/GlobalSynced.h"
 
 namespace KT1 {
 namespace {
