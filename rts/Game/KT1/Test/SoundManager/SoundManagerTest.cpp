@@ -4,6 +4,7 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Audio/Manager/CueSelection.h"
 #include "Game/KT1/Audio/Manager/VoicePolicy.h"
 #include "Game/KT1/Audio/Sounds/Classify.h"
 #include "Game/KT1/Audio/Sounds/Policy.h"
@@ -146,9 +147,33 @@ KT1_CASE("SOUND-VOICE-LOCK", "a line is locked per army and kind for its gap") {
 	KT1_CHECK(t.Lock(1, "commander_attack", 0.0f) && !t.Lock(1, "commander_attack", 10.0f) && t.Lock(1, "commander_attack", 16.0f));
 	KT1_CHECK(t.Lock(2, "commander_attack", 10.0f));   // the other army is unaffected
 	KT1_CHECK(t.Lock(1, "unit_cap", 0.0f) && !t.Lock(1, "unit_cap", 10.0f) && t.Lock(1, "unit_cap", 11.0f));
+	KT1_CHECK(t.Lock(1, "staging", 0.0f) && !t.Lock(1, "staging", 5.0f) && t.Lock(1, "staging", 5.3f));
 	KT1_CHECK(t.Lock(1, "experimental", 0.0f) && !t.Lock(1, "experimental", 5.0f) && t.Lock(1, "experimental", 6.0f));
+	KT1_CHECK(t.Lock(1, "transport_full", 0.0f) && !t.Lock(1, "transport_full", 0.5f) && t.Lock(1, "transport_full", 1.1f));
+	KT1_CHECK(t.Lock(1, "nuke", 0.0f) && !t.Lock(1, "nuke", 0.5f) && t.Lock(1, "nuke", 1.1f));
 	KT1_CHECK(t.Lock(1, "shot_ready", 0.0f) && !t.Lock(1, "shot_ready", 0.5f) && t.Lock(1, "shot_ready", 1.1f));
+	KT1_CHECK(t.Lock(1, "overcharge", 0.0f) && !t.Lock(1, "overcharge", 0.5f) && t.Lock(1, "overcharge", 1.1f));
 	KT1_CHECK(t.Lock(1, "attack", 0.0f) && t.Lock(1, "attack", 0.0f));   // no gap: every time
+}
+
+KT1_CASE("SOUND-VOICE-CUE", "the new alert rows reach their cue names through the faction ladder") {
+	const KT1::Audio::CueMap cues{{"uef.alert.unit_cap", {"uef_unit_cap"}}, {"human.alert.material_low", {"human_mass_low"}},
+		{"shared.alert.experimental_detected", {"shared_experimental"}}, {"shared.alert.shot_ready", {"shared_shot_ready"}}};
+	KT1::Audio::CueQuery q;
+	q.classification.family = "alert";
+	q.faction = "uef";
+	q.event = "alert_unit_cap";
+	const auto cap = KT1::Audio::SelectMappedCue(cues, {}, q, {});
+	KT1_CHECK(cap && cap->item == "uef_unit_cap" && cap->key == "uef.alert.unit_cap");
+	q.event = "alert_mass_low";
+	const auto mass = KT1::Audio::SelectMappedCue(cues, {}, q, {});
+	KT1_CHECK(mass && mass->item == "human_mass_low" && mass->key == "human.alert.material_low");
+	q.event = "alert_experimental";
+	const auto experimental = KT1::Audio::SelectMappedCue(cues, {}, q, {});
+	KT1_CHECK(experimental && experimental->item == "shared_experimental");
+	q.event = "alert_shot_ready";
+	const auto shot = KT1::Audio::SelectMappedCue(cues, {}, q, {});
+	KT1_CHECK(shot && shot->item == "shared_shot_ready");
 }
 
 KT1_CASE("SOUND-VOICE-KINDS", "every requested alert kind has its row") {

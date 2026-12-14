@@ -42,9 +42,9 @@ bool VoiceThrottle::Lock(int army, std::string_view kind, float now)
 		gap = 15.5f;
 	else if (kind == "unit_cap")
 		gap = 10.5f;
-	else if (kind == "experimental")
+	else if (kind == "staging" || kind == "experimental")
 		gap = 5.2f;
-	else if (kind == "shot_ready")
+	else if (kind == "transport_full" || kind == "nuke" || kind == "shot_ready" || kind == "overcharge")
 		gap = 1.05f;
 	const auto key = std::make_pair(army, std::string(kind));
 	const auto found = lines.find(key);

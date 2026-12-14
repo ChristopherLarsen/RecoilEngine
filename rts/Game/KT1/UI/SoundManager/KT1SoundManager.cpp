@@ -400,8 +400,9 @@ private:
 		const auto* d = U::Find(facts.def);
 		const auto u = SoundReads::Unit(unit);
 		if (d == nullptr || !u || M::Allied(facts.team, M::MyTeam())) return;
-		if ((Core::HudQuick::Tier(*d) < EXPERIMENTAL && d->Param("tier") != "S") || !spotted.insert(unit).second) return;
+		if ((Core::HudQuick::Tier(*d) < EXPERIMENTAL && d->Param("tier") != "S") || spotted.contains(unit)) return;
 		if (!throttle->Lock(M::MyTeam(), "experimental", player.Now())) return;
+		spotted.insert(unit);
 		Request({"experimental", {}, Audio::AlertPosition{u->at.x, u->at.z}});
 	}
 
