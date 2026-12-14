@@ -560,6 +560,9 @@ public:
 private:
 	// if we are stunned by a weapon or for other reason, access via IsStunned/SetStunned(bool)
 	bool stunned = false;
+public:
+	// KT1 06-029: an unpack weapon is deployed; the ground move type holds the unit still (stun's brake)
+	bool kt1MotionLock = false;
 };
 
 struct GlobalUnitParams {

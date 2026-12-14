@@ -231,6 +231,7 @@ void CKT1UnitScript::AimPose(int f) {
 		if (w.lid >= 0) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
 		if (w.unpackLocks && deploy > 0) s.lockMotion = true;   // 06-029: held from unpack start until fully repacked
 	}
+	unit->kt1MotionLock = s.lockMotion;   // 06-029: the sim hold; the pose's rate 0 alone left the unit walking
 }
 
 bool CKT1UnitScript::AimIdle() const {
