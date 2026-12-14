@@ -7,6 +7,7 @@
 #include "Game.h"
 #include "Game/KT1/Data/DefsBakeEngine.h" // KT1 hook (T07)
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
+#include "Game/KT1/Host/LuaGate.h"
 #include "Game/KT1/Host/PassHost.h"
 #include "Game/KT1/Host/RunPlan.h"
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
@@ -894,6 +895,7 @@ void CGame::LoadLua(bool dryRun, bool onlyUnsynced)
 	CLuaHandle::SetDevMode(gameSetup->luaDevMode);
 	LOG("[Game::%s] Lua developer mode %sabled", __func__, (CLuaHandle::GetDevMode()? "en": "dis"));
 
+	if (!dryRun) KT1::LuaGate::Log(); // KT1 hook: player's game or dev run, and the game's zero_lua switch (no state is skipped yet)
 	if (!onlyUnsynced) KT1::PassHost::Begin(); // KT1 hook: the passes' Initialize, as LuaRules' gadgets
 
 	const std::string prefix = (dryRun ? "Synced " : (onlyUnsynced ? "Unsynced " : ""));
