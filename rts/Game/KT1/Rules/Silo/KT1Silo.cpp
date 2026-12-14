@@ -18,7 +18,9 @@
 #include <cstdlib>
 #include <map>
 
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Cues/AbilityCue.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Core/Orders/OrderEvents.h"
 #include "Game/KT1/Data/Config.h"
@@ -138,6 +140,7 @@ bool Silo::Launch(int32_t id, float x, float y, float z, int32_t target, Launche
 	const float speed = strategic ? E.strategicSpeed : E.tacticalSpeed;
 	s.store = s.store - 1;
 	Publish(id);
+	Cues::Raise(KT1::Core::Cues::LaunchCue(strategic), id);
 	Missile m;
 	m.kind = static_cast<int32_t>(strategic ? SI::Kind::Strategic : SI::Kind::Tactical);
 	m.owner = id;

@@ -20,6 +20,7 @@
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Core/Toggles/ToggleCaps.h"
+#include "Game/KT1/Core/Cues/AbilityCue.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/KT1Register.h"
@@ -27,6 +28,7 @@
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -116,8 +118,10 @@ public:
 		if (u == nullptr || u->unitDef == nullptr || !Check::MayWrite()) return false;
 		EnsureLane(unit, u->unitDef->id);
 		if (!TC::MayFlip(caps[unit], cap, u->GetTransporter() != nullptr)) return false;
+		const bool was = TC::Working(bits[unit], cap);
 		bits[unit] = TC::Set(bits[unit], cap, on);
 		Publish(*u, bits[unit]);
+		if (cap == Cap::Jamming) if (const char* cue = Core::Cues::JamCue(was, TC::Working(bits[unit], cap))) Cues::Raise(cue, unit);
 		return true;
 	}
 	bool Toggle(int32_t unit, Cap cap) {
@@ -125,8 +129,10 @@ public:
 		if (u == nullptr || u->unitDef == nullptr || !Check::MayWrite()) return false;
 		EnsureLane(unit, u->unitDef->id);
 		if (!TC::MayFlip(caps[unit], cap, u->GetTransporter() != nullptr)) return false;
+		const bool was = TC::Working(bits[unit], cap);
 		bits[unit] = TC::Flip(bits[unit], cap);
 		Publish(*u, bits[unit]);
+		if (cap == Cap::Jamming) if (const char* cue = Core::Cues::JamCue(was, TC::Working(bits[unit], cap))) Cues::Raise(cue, unit);
 		return true;
 	}
 	bool AddCap(int32_t unit, Cap cap) {

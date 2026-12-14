@@ -78,6 +78,8 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Core/Cues/AbilityCue.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -230,6 +232,7 @@ public:
 			const float c = cap[d];
 			const float fdt = (float)dt;
 			float v = fuel[id];
+			const bool wasLow = v < (low[d] >= 0.0f ? low[d] : lowDefault) * c;
 			// the operation order is the Lua's, so the floats are its floats
 			if (mult[id] >= 0.0f) {
 				v = std::min(c, v + recharge[d] * mult[id] * fdt / GAME_SPEED);
@@ -245,10 +248,10 @@ public:
 				Push(4, id, v);   // DESIGN: event code of this rule's Lua pull protocol
 				sent[id] = v;
 			}
-			if (v <= 0.0f && !empty[id]) { empty[id] = 1; Push(1, id, 0.0f); }
-			else if (v > 0.0f && empty[id]) { empty[id] = 0; Push(2, id, v); }   // DESIGN: event code of this rule's Lua pull protocol
+			if (v <= 0.0f && !empty[id]) { empty[id] = 1; Push(1, id, 0.0f); Cues::Raise(Core::Cues::FuelCue(1, wasLow), id); }
+			else if (v > 0.0f && empty[id]) { empty[id] = 0; Push(2, id, v); Cues::Raise(Core::Cues::FuelCue(2, wasLow), id); }   // DESIGN: event code of this rule's Lua pull protocol
 			const float lf = low[d] >= 0.0f ? low[d] : lowDefault;
-			if (v < lf * c) Push(3, id, v);   // DESIGN: event code of this rule's Lua pull protocol
+			if (v < lf * c) { Push(3, id, v); if (const char* cue = Core::Cues::FuelCue(3, wasLow)) Cues::Raise(cue, id); }   // DESIGN: event code of this rule's Lua pull protocol
 		}
 	}
 
