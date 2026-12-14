@@ -219,6 +219,7 @@ void RelationsApi::Disconnected(int32_t team) {
 	Relations* r = Relations::Find();
 	if (r == nullptr) return;
 	r->state.disconnected.insert(team);
+	Doors::TeamParam(team, "mch_disconnected", 1.0f, Doors::PUBLIC);   // 15-084: the allies' HUD offers take control
 	CPlayer::UpdateControlledTeams();   // recheck 01-019: the hand-over is real control, not only a focus flag
 }
 

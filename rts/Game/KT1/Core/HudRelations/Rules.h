@@ -25,6 +25,7 @@ struct Army {
 	bool ai = false, dead = false, otherAllyTeam = false;
 	std::string color;
 	Offer offer = Offer::None;          // enemies
+	bool abandoned = false;             // 15-084: its last player has left (team param mch_disconnected)
 };
 struct Giving { int team = -1; float metal = GIVE_DEFAULT, energy = GIVE_DEFAULT; };
 
@@ -43,6 +44,15 @@ struct View {
 enum class Act { Overflow, AlliedVictory, Recall, GiveUnits, GiveResources, Break, GiveConfirm, GiveCancel, Draw, Accept, OfferAlliance, Focus, Unfocus, None };
 struct Bind { std::string id; Act act; int team = -1; };
 struct Page { std::string rml; std::vector<Bind> binds; };
+
+// PARITY:15-084 (ShareControlWithAllies): who may take control of an ally's army. focus: any living ally, one at a time;
+// union_on_disconnect: only an ally whose players have all left (the original's union share mode); separate and common: never
+inline bool TakeControlShown(const View& v, const Army& a) {
+	if (a.dead) return false;
+	if (v.control == "focus") return true;
+	if (v.control == "union_on_disconnect") return a.abandoned || v.focus == a.team;   // a held focus can always be released
+	return false;
+}
 
 // R5: a draw is possible only when every other army still in play is human
 inline bool DrawShown(const View& v) {
@@ -91,8 +101,8 @@ inline Page Render(const View& v) {
 			else b.push_back({"units", "Give units", Act::GiveUnits});
 			b.push_back({"res", "Give resources", Act::GiveResources});
 		}
-		// PARITY:15-084: with common control (focus, or union once an ally has left) a living ally's army can be taken over
-		if (!a.dead && (v.control == "focus" || v.control == "union_on_disconnect")) {
+		// PARITY:15-084: the take-control action sends mch:focus (KT1HudRelations); the sim checks it again (MayOrder)
+		if (TakeControlShown(v, a)) {
 			if (v.focus == a.team) b.push_back({"focus", "Release control", Act::Unfocus});
 			else b.push_back({"focus", "Take control", Act::Focus});
 		}

@@ -186,6 +186,7 @@ private:
 			row.name = army.name;
 			row.ai = army.ai;
 			row.dead = army.dead;
+			row.abandoned = M::IsOne(M::TeamParam(L, army.team, "mch_disconnected"));   // 15-084
 			row.otherAllyTeam = army.allyTeam != M::MyAllyTeam();
 			row.color = Core::HudKit::Hex(army.rgb);
 			if (!row.otherAllyTeam || army.mutual) {
