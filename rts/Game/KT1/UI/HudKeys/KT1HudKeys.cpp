@@ -68,6 +68,17 @@ protected:
 			HudKit::Class("ke-conf", "on", conflicts);
 			Render();
 		});
+		// port 17-098: the reference's alternative layout (input_actions [preset.alternative]), behind the same confirm as the
+		// Standard preset; WG.actions.ApplyPreset puts it over Standard as the player's key edits
+		OnClick("ke-alternative", [this] {
+			Prompt("The Alternative preset replaces all your key edits. <span class=\"ksmall\" id=\"ke-ayes\">Apply preset</span>"
+				"<span class=\"ksmall\" id=\"ke-ano\">Keep my keys</span>");
+			OnClick("ke-ayes", [this] {
+				Prompt("");
+				Change("WG.actions.ApplyPreset", {std::string("alternative")});
+			});
+			OnClick("ke-ano", [this] { Prompt(""); });
+		});
 	}
 	void Update(float) override {}
 	int Event(const std::string& name) override {
