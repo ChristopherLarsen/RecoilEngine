@@ -11,6 +11,7 @@
 #include "Game/KT1/Draw/Decals/DecalsApi.h"
 #include "Game/KT1/Host/DrawPause.h"
 #include "Game/KT1/Host/DrawSight.h"
+#include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 
 namespace KT1::FxBuild {
@@ -60,7 +61,9 @@ void System::Shake(const DrawContext& ctx) {
 	const ShakeWrite write = ShakeStep(criteria.shake, config.shake, {eye.x, eye.y, eye.z}, now.now, DrawPause::Paused(),
 		shaking, offset);
 	if (write == ShakeWrite::Hold) return;
-	camera->posOffset = write == ShakeWrite::Set ? float3(offset.x, offset.y, offset.z) : float3(ZeroVector);
+	// 19-006: the player's shake strength (KardashevFxShakeStrength, 0 to 2, 1 as designed); the on/off switch stays the shake switch
+	const float strength = std::clamp(configHandler->GetFloatSafe("KardashevFxShakeStrength", 1.0f), 0.0f, 2.0f);   // DESIGN: option bounds
+	camera->posOffset = write == ShakeWrite::Set ? float3(offset.x, offset.y, offset.z) * strength : float3(ZeroVector);
 	camera->tiltOffset = ZeroVector;
 }
 
