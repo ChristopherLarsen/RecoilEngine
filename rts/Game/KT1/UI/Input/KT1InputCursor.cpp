@@ -23,7 +23,6 @@ namespace M = HudMatch;
 namespace U = HudUnits;
 
 constexpr char NAME[] = "InputCursor";
-constexpr float FAR_HEIGHT = 2600.0f;     // DESIGN (UI-143 v5 F): elmos above ground
 constexpr float SLACK = 1.2f, PICK = 48.0f;                // PLACEHOLDER: shield bubble share; elmos
 constexpr int HOPS = 4;                   // PLACEHOLDER: transports inside transports
 constexpr float BOX = 26.0f, FRAME = 1.5f;                 // PLACEHOLDER (playtest): dp; px
@@ -263,10 +262,7 @@ private:
 			break;
 		}
 		s.valid = Valid(cmd, type, kind, id);
-		if (cmd == Input::RECLAIM) {
-			const auto c = Input::CameraPosition();
-			s.reclaimFar = c.y - std::max(0.0f, U::Height(c.x, c.z)) > FAR_HEIGHT;
-		}
+		if (cmd == Input::RECLAIM) s.reclaimFar = ReclaimFar();
 		if (cmd == Input::MANUALFIRE) {    // UI-143 v5 G
 			auto target = I::ShotTarget::None;
 			const auto seen = kind == I::HoverKind::Unit ? U::Seen(id) : U::Facts{};
@@ -279,8 +275,13 @@ private:
 	}
 
 	// an order on cargo goes to its transport; a capture that the rules will refuse says so
+	static bool ReclaimFar() {
+		const auto c = Input::CameraPosition();
+		return I::ReclaimTooFar(c.y - std::max(0.0f, U::Height(c.x, c.z)));
+	}
 	bool Order() {
 		constexpr int ALL = 3;             // DESIGN: the order, one target, the options
+		if (Args() >= 1 && static_cast<int>(ArgNumber(0)) == Input::RECLAIM && ReclaimFar()) return true;   // 19-071: refused zoomed far out
 		if (Args() != ALL) return false;
 		const int cmd = static_cast<int>(ArgNumber(0)), target = static_cast<int>(ArgNumber(1));
 		if (target < 0 || target >= Input::MaxUnits() || !U::Valid(target)) return false;

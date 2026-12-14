@@ -16,6 +16,11 @@ namespace KT1::Core::Input {
 
 enum class HoverKind { None, Unit, Contact, Feature };
 
+// 19-071: reclaim is not taken with the camera this high over the ground (UI-143 v5 F); the cursor shows it unavailable and a
+// reclaim order given there is dropped, as in the original
+constexpr float RECLAIM_FAR_HEIGHT = 2600.0f;   // DESIGN (UI-143 v5 F): elmos above ground
+inline bool ReclaimTooFar(float cameraAboveGround) { return cameraAboveGround > RECLAIM_FAR_HEIGHT; }
+
 struct HoverFacts { bool transported = false, fullView = false, allied = false, los = false, radar = false, cloaked = false; };
 inline HoverKind Classify(const HoverFacts& f) {
 	if (f.transported) return HoverKind::None;
