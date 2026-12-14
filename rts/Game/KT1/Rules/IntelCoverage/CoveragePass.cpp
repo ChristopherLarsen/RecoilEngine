@@ -95,6 +95,7 @@ IC::Def IntelCoverage::DefOf(const UnitDef& ud) const {
 	d.canMove = ud.canmove && !ud.IsBuildingUnit();
 	d.air = ud.canfly;
 	d.onoff = ud.onoffable;
+	d.react = std::max(0.0f, Number(ud, "kt1_intel_reactivate_s"));   // PARITY:12-057 seconds, the def's ReactivateTime
 	d.cloak = Yes(ud, "int_cloak");
 	d.mayCloak = ud.canCloak || d.cloak || Yes(ud, "int_cloak_param");
 	const std::string* code = Text(ud, "eco_code");

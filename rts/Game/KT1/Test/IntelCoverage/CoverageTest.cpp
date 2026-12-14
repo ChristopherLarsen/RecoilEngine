@@ -95,6 +95,26 @@ KT1_CASE("INTCOV-RESET", "the jammer's countdown: two samples, then off for the 
 	KT1_CHECK(s.jamReset.empty());
 }
 
+KT1_CASE("INTCOV-REACT", "switched back on, a source waits its reactivate time before its fields and fakes (12-057)") {
+	State s;
+	const int32_t hold = 90;   // PARITY:12-057 3 s ReactivateTime at 30 steps a second
+	KT1_CHECK(s.React(7, true, 0, hold));          // never switched off: no hold
+	KT1_CHECK(!s.React(7, false, 10, hold));
+	KT1_CHECK(!s.React(7, false, 40, hold));
+	KT1_CHECK(!s.React(7, true, 50, hold));        // on at 50: dark until 140
+	KT1_CHECK(!s.React(7, true, 50, hold));        // a second caller the same step agrees
+	KT1_CHECK(!s.React(7, true, 139, hold));
+	KT1_CHECK(s.React(7, true, 140, hold));
+	KT1_CHECK(s.React(7, true, 141, hold));
+	KT1_CHECK(s.reactUntil.empty() && s.reactOff.empty());
+	KT1_CHECK(!s.React(8, false, 0, 0));
+	KT1_CHECK(s.React(8, true, 1, 0));              // no reactivate time: on at once
+	s.React(9, false, 0, hold);
+	s.React(9, true, 5, hold);
+	s.UnitGone(9);
+	KT1_CHECK(s.reactUntil.empty() && s.reactOff.empty());
+}
+
 KT1_CASE("INTCOV-STATE", "contact counts over armies, and a save that reads back to the same bytes") {
 	State s;
 	s.values = Production();
@@ -111,6 +131,10 @@ KT1_CASE("INTCOV-STATE", "contact counts over armies, and a save that reads back
 	s.blips[5] = {20, 21};
 	s.fakeOf[20] = s.fakeOf[21] = 5;
 	s.defs.resize(4);
+	s.defs[2].react = 3.0f;
+	s.React(3, false, 10, 90);
+	s.React(4, false, 10, 90);
+	s.React(4, true, 11, 90);
 	Writer w;
 	Save(s, w);
 	State t;
@@ -121,6 +145,7 @@ KT1_CASE("INTCOV-STATE", "contact counts over armies, and a save that reads back
 	Save(t, again);
 	KT1_CHECK(again.Bytes() == w.Bytes());
 	KT1_CHECK(t.blips == s.blips);
+	KT1_CHECK(t.reactOff == s.reactOff && t.reactUntil == s.reactUntil && t.defs[2].react == 3.0f);
 	t.UnitGone(3);
 	KT1_CHECK(t.ArmyOf(0).Of(3) == Seen::Nothing);
 }
