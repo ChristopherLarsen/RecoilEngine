@@ -1608,6 +1608,10 @@ void CCommandAI::SlowUpdate()
 	if (!eventHandler.CommandFallback(owner, c))
 		return;
 
+	// KT1: a fallback may kill its unit (SPC-007 sacrifice); the forced kill clears the queue, so nothing is left to finish
+	if (commandQue.empty())
+		return;
+
 	FinishCommand();
 }
 

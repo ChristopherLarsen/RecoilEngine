@@ -312,7 +312,8 @@ void IntelCoverage::Finish(int32_t f, int32_t slot, int32_t flags) {
 	if ((flags & IntelFactsLua::FL_BUILDING) == 0) state.built.insert(unit);
 	const bool built = state.built.count(unit) != 0, carried = (flags & IntelFactsLua::FL_CARRIED) != 0;
 	const bool on = (!d.onoff || (flags & IntelFactsLua::FL_ACTIVE) != 0) && !Economy::UpkeepBlocksWork(c, unit)
-	                 && (flags & IntelFactsLua::FL_STUNNED) == 0;   // 12-055: a stunned source's fields are off
+	                 && (flags & IntelFactsLua::FL_STUNNED) == 0   // 12-055: a stunned source's fields are off
+	                 && !(d.fakes > 0 && state.jamGap.count(unit) != 0 && state.jamming.count(unit) == 0);   // 12-015: a jammer's fields wait out its gap
 	for (size_t k = 0; k < IC::FIELDS; ++k) {
 		IC::Field& field = s.field[k];
 		if (!field.has) continue;
