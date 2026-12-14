@@ -34,6 +34,7 @@ public:
 	Screen(): start(HudKit::Now()), shell(M::ModOption("frontend") == "1") {
 		scale = B::UiScale(Facts::Read(HudProfile::File(), SPRING_VFS_RAW).value_or(""));
 		hideTips = HudProfile::Flag("hidetips");
+		LOG("[LOAD] tips %s", hideTips ? "hidden" : "shown");
 		stamp = T("main.stamp", {{"1", Facts::GameVersion()}});
 		build = Facts::BuildLine();
 		map = M::MapName();

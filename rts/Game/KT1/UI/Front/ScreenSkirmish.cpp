@@ -3,6 +3,7 @@
 #include "ScreenSkirmish.h"
 
 #include <algorithm>
+#include "System/Log/ILog.h"
 
 #include "Game/KT1/Core/MatchOptions/UnitPresets.h"
 
@@ -57,6 +58,7 @@ void Skirmish::SetFilter(const std::string& key, const std::string& value) {
 	saved.Set("ai", filter.ai);
 	saved.Set("kind", filter.kind);
 	host.Remember("mapFilter", saved);
+	LOG("[SKIRM] kind=%s maps=%d", filter.kind.c_str(), static_cast<int>(Rows().size()));
 	Render();
 }
 
