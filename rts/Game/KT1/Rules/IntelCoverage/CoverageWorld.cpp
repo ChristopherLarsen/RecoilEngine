@@ -311,9 +311,11 @@ void IntelCoverage::Finish(int32_t f, int32_t slot, int32_t flags) {
 	const SimContext c = Context(f);
 	if ((flags & IntelFactsLua::FL_BUILDING) == 0) state.built.insert(unit);
 	const bool built = state.built.count(unit) != 0, carried = (flags & IntelFactsLua::FL_CARRIED) != 0;
-	const bool on = (!d.onoff || (flags & IntelFactsLua::FL_ACTIVE) != 0) && !Economy::UpkeepBlocksWork(c, unit)
+	// 12-015 / 12-057: switched back on, every field (stealth, cloak, jam) waits its def's reactivate time (State::React)
+	const bool ready = state.React(unit, !d.onoff || (flags & IntelFactsLua::FL_ACTIVE) != 0, f, IC::Steps(d.react, stepsPerSecond));
+	const bool on = ready && !Economy::UpkeepBlocksWork(c, unit)
 	                 && (flags & IntelFactsLua::FL_STUNNED) == 0   // 12-055: a stunned source's fields are off
-	                 && !(d.fakes > 0 && state.jamGap.count(unit) != 0 && state.jamming.count(unit) == 0);   // 12-015: a jammer's fields wait out its gap
+	                 && !(d.fakes > 0 && state.jamGap.count(unit) != 0 && state.jamming.count(unit) == 0);   // REQ SPC-006: a jammer's fields wait out its reset gap
 	for (size_t k = 0; k < IC::FIELDS; ++k) {
 		IC::Field& field = s.field[k];
 		if (!field.has) continue;

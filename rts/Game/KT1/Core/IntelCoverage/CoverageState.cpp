@@ -45,6 +45,25 @@ bool State::ResetStep(int32_t u, int32_t step, int32_t sps) {
 	return off;
 }
 
+bool State::React(int32_t u, bool switchedOn, int32_t step, int32_t reactSteps) {
+	if (reactSteps <= 0) {
+		reactOff.erase(u);
+		reactUntil.erase(u);
+		return switchedOn;
+	}
+	if (!switchedOn) {
+		reactOff.insert(u);
+		reactUntil.erase(u);
+		return false;
+	}
+	if (reactOff.erase(u) != 0) reactUntil[u] = step + reactSteps;
+	const auto it = reactUntil.find(u);
+	if (it == reactUntil.end()) return true;
+	if (step < it->second) return false;
+	reactUntil.erase(it);
+	return true;
+}
+
 void State::UnitGiven(int32_t u) {
 	fresh.insert(u);
 	for (auto& [a, army] : armies)
@@ -61,6 +80,8 @@ void State::UnitGone(int32_t u) {
 	contacts.erase(u);
 	jamReset.erase(u);
 	jamGap.erase(u);
+	reactUntil.erase(u);
+	reactOff.erase(u);
 	spoof.erase(u);
 	error.erase(u);
 	fakeOf.erase(u);
@@ -74,12 +95,12 @@ using Registry::Writer;
 
 void Put(Writer& w, const Def& d) {
 	for (const bool b : {d.floater, d.canMove, d.onoff, d.cloak, d.mayCloak, d.air, d.hover, d.spoofs, d.spoofAsJammer}) w.Bool(b);
-	w.F32(d.jamRadius); w.F32(d.jamRadiusMin); w.I32(d.fakes); w.F32(d.spoof);
+	w.F32(d.jamRadius); w.F32(d.jamRadiusMin); w.I32(d.fakes); w.F32(d.spoof); w.F32(d.react);
 	for (const float r : d.r) w.F32(r);
 }
 bool Get(Reader& r, Def& d) {
 	for (bool* b : {&d.floater, &d.canMove, &d.onoff, &d.cloak, &d.mayCloak, &d.air, &d.hover, &d.spoofs, &d.spoofAsJammer}) *b = r.Bool();
-	d.jamRadius = r.F32(); d.jamRadiusMin = r.F32(); d.fakes = r.I32(); d.spoof = r.F32();
+	d.jamRadius = r.F32(); d.jamRadiusMin = r.F32(); d.fakes = r.I32(); d.spoof = r.F32(); d.react = r.F32();
 	for (float& v : d.r) v = r.F32();
 	return r.Ok();
 }
@@ -189,6 +210,8 @@ void Save(const State& s, Writer& w) {
 	PutIds(w, s.jamming);
 	Registry::PutMap(w, s.jamReset, [&w](const Reset& v) { w.I32(v.n); w.I32(v.at); });
 	Registry::PutMap(w, s.jamGap, number);
+	Registry::PutMap(w, s.reactUntil, number);
+	PutIds(w, s.reactOff);
 	Registry::PutMap(w, s.jamSlot, number);
 	const auto pair = [&w](const std::array<float, 2>& v) { w.F32(v[0]); w.F32(v[1]); };
 	Registry::PutMap(w, s.spoof, pair);
@@ -226,7 +249,8 @@ bool Load(State& s, size_t maxUnits, Reader& r) {
 	})) return false;
 	if (!GetIds(r, s.jammers) || !GetIds(r, s.jamming)) return false;
 	if (!Registry::GetMap(r, s.jamReset, [&r](int32_t, Reset& v) { v.n = r.I32(); v.at = r.I32(); return true; })) return false;
-	if (!Registry::GetMap(r, s.jamGap, number) || !Registry::GetMap(r, s.jamSlot, number)) return false;
+	if (!Registry::GetMap(r, s.jamGap, number) || !Registry::GetMap(r, s.reactUntil, number) || !GetIds(r, s.reactOff)) return false;
+	if (!Registry::GetMap(r, s.jamSlot, number)) return false;
 	const auto pair = [&r](int32_t, std::array<float, 2>& v) { v[0] = r.F32(); v[1] = r.F32(); return true; };
 	if (!Registry::GetMap(r, s.spoof, pair) || !Registry::GetMap(r, s.error, pair)) return false;
 	if (!Registry::GetMap(r, s.jamOffset, pair)) return false;
