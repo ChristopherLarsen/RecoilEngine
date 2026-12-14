@@ -35,17 +35,28 @@ bool VoiceThrottle::Cap(int army, float count, std::optional<float> cap, float n
 	return false;
 }
 
+float VoiceGap(std::string_view kind)
+{
+	// The original locks each voice key per army while a thread waits out its timeout, then clears it
+	// (lua/aibrain.lua VOSounds + PlayVOSoundThread). We add a margin so a repeat on the boundary waits for the next one.
+	if (kind == "commander_attack")
+		return 15.5f;   // PARITY: lua/aibrain.lua VOSounds OnPlayCommanderUnderAttackVO timeout 15 s; DESIGN +0.5 s margin
+	if (kind == "unit_cap" || kind == "transfer_failed")
+		return 10.5f;   // PARITY: lua/aibrain.lua VOSounds OnFailedUnitTransfer (the unit-cap line) timeout 10 s; DESIGN +0.5 s
+	if (kind == "staging" || kind == "experimental")
+		return 5.2f;    // PARITY: lua/aibrain.lua VOSounds staging-platform lines timeout 5 s; DESIGN +0.2 s
+	if (kind == "transport_full" || kind == "nuke" || kind == "shot_ready" || kind == "overcharge")
+		return 1.05f;   // PARITY: lua/aibrain.lua VOSounds OnTransportFull / NuclearLaunchDetected timeout 1 s; DESIGN +0.05 s
+	if (kind == "mass_low" || kind == "energy_low" || kind == "mass_critical" || kind == "energy_critical" || kind == "storage_full")
+		return 10.5f;   // DESIGN: the original's economy lines are engine-side with no timeout in its Lua; same as the unit-cap line
+	if (kind == "base_attack")
+		return 15.5f;   // DESIGN: as the commander line, so a long siege does not repeat it
+	return 0.0f;        // DESIGN: unlisted kinds play every time (the HUD alert rows already merge repeats)
+}
+
 bool VoiceThrottle::Lock(int army, std::string_view kind, float now)
 {
-	float gap = 0.0f;   // DESIGN: the lines' repeats; unlisted kinds play every time
-	if (kind == "commander_attack")
-		gap = 15.5f;
-	else if (kind == "unit_cap")
-		gap = 10.5f;
-	else if (kind == "staging" || kind == "experimental")
-		gap = 5.2f;
-	else if (kind == "transport_full" || kind == "nuke" || kind == "shot_ready" || kind == "overcharge")
-		gap = 1.05f;
+	const float gap = VoiceGap(kind);
 	const auto key = std::make_pair(army, std::string(kind));
 	const auto found = lines.find(key);
 	if (found != lines.end() && now - found->second < gap)

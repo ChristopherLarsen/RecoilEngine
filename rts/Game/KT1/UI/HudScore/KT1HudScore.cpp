@@ -278,7 +278,7 @@ private:
 		if (!truceSeen || truceOver) return;     // a game joined or a replay opened after the end says nothing
 		truceOver = true;
 		Call("WG.hudAlerts.Raise", {std::string("norush_end"), std::string("match"), std::string("No-rush period over"), std::string("caution")});
-		if (Sounds::Current() != nullptr) Sounds::Current()->Warn("norush_end");   // PLACEHOLDER (leaf 18-174): no voice asset yet; a kind with no sound is silent
+		if (Sounds::Current() != nullptr) Sounds::Current()->Warn("norush_end");   // PLACEHOLDER (row 23-023): placeholder tone alert_norush_end until a voice line exists
 	}
 	void Attribute(const char* id, const char* key, const char* text) {
 		auto* e = HudKit::El(id);

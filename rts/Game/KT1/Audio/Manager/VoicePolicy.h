@@ -41,6 +41,9 @@ private:
 	std::map<std::pair<int, std::string>, float> lines;   // army + kind -> last played
 };
 
+// seconds a computer line stays locked per army and kind after it plays (0: every time)
+float VoiceGap(std::string_view kind);
+
 bool MutedWhenPaused(std::string_view configName);
 float EffectiveVolume(std::string_view configName, float sliderValue, bool paused);
 
