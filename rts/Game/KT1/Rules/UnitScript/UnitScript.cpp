@@ -9,6 +9,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/DrawWrites.h"
+#include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
@@ -200,8 +201,8 @@ void CKT1UnitScript::Crawlers() {
 	}
 }
 
-// ANM-001 v4: the texture scroller, stepped every frame and written to the model's user slots 0..4 on a lane
-// change (slots 12..15 stay the tint); the shader adds the end lane to uv.xy
+// ANM-001 v4: the texture scroller, stepped every frame and written to the model's user slots 0..5 on a lane
+// change (slots 12..15 stay the tint); the shader adds start..end mixed by the beat offset to uv.xy (20-015)
 void CKT1UnitScript::Scrollers(int f) {
 	const US::ScrollerDef& d = definition->scroller;
 	if (d.mode == US::ScrollMode::None) return;
@@ -213,7 +214,9 @@ void CKT1UnitScript::Scrollers(int f) {
 	const float start[2] = {tr.start[0], tr.start[1]}, end[2] = {tr.end[0], tr.end[1]};
 	US::Step(d, tr, {unit->pos.x, unit->pos.z, hd}, elapsed * US::SCROLL_RATE / GAME_SPEED);
 	if (tr.sent && tr.start[0] == start[0] && tr.start[1] == start[1] && tr.end[0] == end[0] && tr.end[1] == end[1]) return;
-	const float values[5] = {tr.start[0], tr.start[1], tr.end[0], tr.end[1], 1.0f};
+	const bool treads = d.mode == US::ScrollMode::Thread && d.treadMask != 0;   // 20-015: slot 4 mode, slot 5 the tread pieces
+	const float values[6] = {tr.start[0], tr.start[1], tr.end[0], tr.end[1], treads ? US::SCROLL_TREADS : US::SCROLL_ALL,
+		static_cast<float>(treads ? d.treadMask : 0u)};
 	KT1::DrawWrite::SetUnitUniforms(unit->id, 0, values);
 	tr.sent = true;
 }

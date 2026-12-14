@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 UnitScript core: the texture scrollers (ANM-001 v4; the original's CTextureScroller, one per entity, ticked once
-// per sim tick before motion). The UV offset is two lanes, start (beat start) and end (beat end); the draw shader steps
-// at 30 Hz and uses the end lane only, so the start lane still tracks for a beat interpolation to come. No engine
+// per sim tick before motion). The UV offset is two lanes, start (beat start) and end (beat end); the draw shader mixes
+// them by the draw frame's offset into the beat (20-015, TreadScroll.h). No engine
 // include; the caller gives the position and heading (radians, engine convention) and dtTicks, the elapsed sim frames
 // times SCROLL_RATE over the game speed, as the original stepped once a tick.
 
@@ -23,6 +23,7 @@ struct ScrollerDef {
 	float ping[2] = {}, pong[2] = {}, pingDur[2] = {}, pongDur[2] = {}, manual[2] = {};   // seconds for the durations
 	float side = 1.05f;   // DESIGN: near the original's 1.0 elmo either side of the centre
 	float mult = 0.21f;   // DESIGN: near the original's 0.2 fallback scroll multiplier
+	uint32_t treadMask = 0;   // 20-015: thread mode, the tread pieces (TreadScroll.h); 0: the whole model
 };
 
 // what a unit keeps between steps; `sent` is the draw lane already written (Host/DrawWrites), not saved
@@ -63,7 +64,9 @@ inline void Step(const ScrollerDef& def, ScrollerTrack& t, const ScrollerIn& in,
 		break;
 	}
 	case ScrollMode::Thread: {
-		if (in.x == t.prevX && in.z == t.prevZ) { t.prevHeading = in.heading; return; }   // no motion: no scroll, heading kept
+		if (in.x == t.prevX && in.z == t.prevZ) {   // no motion: no scroll, heading kept; the lanes settle (20-015: no drawn drift)
+			t.start[0] = t.end[0]; t.start[1] = t.end[1]; t.prevHeading = in.heading; return;
+		}
 		t.start[0] = t.end[0]; t.start[1] = t.end[1];
 		const float fx = std::sin(in.heading), fz = std::cos(in.heading);
 		const float px = std::sin(t.prevHeading), pz = std::cos(t.prevHeading);

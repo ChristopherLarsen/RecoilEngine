@@ -9,6 +9,7 @@
 
 #include "Game/KT1/Core/UnitAnim/Death.h"
 #include "Game/KT1/Core/UnitAnim/Transform.h"
+#include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Desc.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
@@ -392,7 +393,17 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 		S.manual[0] = D.Num("scroll_du", 0);
 		S.manual[1] = D.Num("scroll_dv", 0);
 		const std::string scroll = D.Str("scroll");
-		if (scroll == "thread") S.mode = US::ScrollMode::Thread;
+		if (scroll == "thread") {
+			S.mode = US::ScrollMode::Thread;
+			std::vector<int> treads;   // 20-015: scroll_tread, the tread piece names; none: the whole model scrolls
+			for (const std::string& n : US::SplitNames(D.Str("scroll_tread"))) {
+				const int p = in.P(n);
+				if (p < 0) LOG_L(L_WARNING, "[KT1] UnitScript: scroll_tread names no piece %s", n.c_str());
+				else treads.push_back(p);
+			}
+			if (US::Dropped(treads) > 0) LOG_L(L_WARNING, "[KT1] UnitScript: scroll_tread pieces past index %d do not scroll", US::TREAD_MAX_PIECE - 1);
+			S.treadMask = US::TreadMask(treads);
+		}
 		else if (scroll == "manual") S.mode = US::ScrollMode::Manual;
 		else if (scroll == "pingpong" && D.Has("ping1") && D.Has("ping1_dur") && D.Has("pong1") && D.Has("pong1_dur")
 			&& D.Has("ping2") && D.Has("ping2_dur") && D.Has("pong2") && D.Has("pong2_dur")) {

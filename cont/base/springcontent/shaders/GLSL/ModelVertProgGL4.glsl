@@ -385,7 +385,7 @@ void main(void)
 	teamCol.a = teamColorAlpha;
 
 	uvCoord = uv;
-	{ if (kt1Uni[instData.y].v[5].x > 0.5) uvCoord.xy += kt1Uni[instData.y].v[4].zw; } // KT1 hook: texture scroller (ANM-001 v4: userDefined[0..3] is v[4], the end lane; slot 4, v[5].x, on)
+	{ vec4 s5 = kt1Uni[instData.y].v[5]; uint b = GetUnpackedValue(bonesInfo.x, 0u) + (GetUnpackedValue(bonesInfo.z, 0u) << 8u); if (s5.x > 0.5 && (s5.x < 1.5 || (b < 24u && ((uint(s5.y) >> b) & 1u) != 0u))) uvCoord.xy += mix(kt1Uni[instData.y].v[4].xy, kt1Uni[instData.y].v[4].zw, clamp(timeInfo.w, 0.0, 1.0)); } // KT1 hook: texture scroller (ANM-001 v4, 20-015: userDefined[0..3] is v[4], start and end lanes mixed by the beat offset; slot 4 v[5].x: 1 all, 2 the tread pieces in the slot 5 mask)
 
 	shadowVertexPos = shadowView * worldPos;
 	shadowVertexPos.xy += vec2(0.5);  //no need for shadowParams anymore
