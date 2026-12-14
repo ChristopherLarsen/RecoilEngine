@@ -12,6 +12,9 @@
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/UI/KeyCodes.h"
+#include "Game/KT1/Rules/Common/PortLeavesTest.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "System/Log/ILog.h"
 
 namespace KT1 {
 namespace {
@@ -51,7 +54,6 @@ protected:
 			{"callin", "SelectionChanged", "selected"},
 			{"shutdown", "", "end"},
 			{"action", "track", "command", {"=track", "=-1"}},
-			{"action", "track_minimap", "command", {"=track", "=-1"}},   // port 19-060: the view follows the first selected unit; the overview map shows that view
 			{"action", "cam_reset", "command", {"=reset", "=1"}},
 			{"action", "cam_pop", "pop"},
 			{"action", "cam_look", "look", {"camLook.Key"}},
@@ -115,6 +117,7 @@ protected:
 		Playable();
 		Look();
 		SpinKeys(dt);
+		PortLeavesTest();
 		Label(c);
 		if (const float g = Glide(1.0f); glide != g) {
 			glide = g;
@@ -328,6 +331,15 @@ private:
 		const auto plus = spec.rfind('+');
 		return keyCodes.GetCode(plus == std::string::npos ? spec : spec.substr(plus + 1));
 	}
+	// test only (mod option kt1_portleavestest 19-012): both keyboard turn actions have a key that reaches a key code
+	void PortLeavesTest() {
+		if (testDone || gs->frameNum <= 0) return;
+		testDone = true;
+		if (!PortLeaves::Wanted("19-012")) return;
+		const bool ok = KeyCodeOf("cam_turn_left") > 0 && KeyCodeOf("cam_turn_right") > 0;
+		LOG("[PL19] 19-012 rotate keys %s", ok ? "ok" : "FAIL");
+	}
+	bool testDone = false;
 	void StartSpinKey(int dir) {
 		const int key = KeyCodeOf(dir < 0 ? "cam_turn_left" : "cam_turn_right");
 		if (key > 0) spinKey = Spin{key, static_cast<float>(dir)};
