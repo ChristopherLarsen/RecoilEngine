@@ -95,6 +95,7 @@ protected:
 		ReadJump();
 	}
 	void Update(float) override {
+		CaptureTest();
 		constexpr int MODE = 1, DRAGGING = 2, HOVERING = 3;                    // DESIGN: pass places
 		if (size != Wanted()) Apply(false);
 		SyncDevice();
@@ -362,15 +363,37 @@ private:
 			const auto* c = U::Find(U::Seen(u).def);
 			if (c != nullptr) rate += c->captureSpeed;
 		}
-		if (rate <= 0.0f) return;
+		const std::string text = CaptureText(d, rate);
+		if (text.empty()) return;
+		const float s = Scale();
+		HudDraw::Text(text, m.x + JUMP_X * s, m.y - JUMP_Y * s, JUMP_SIZE * s, {1.0f, 0.9f, 0.2f, 1.0f});   // DESIGN: the original's yellow
+		HudDraw::End();
+	}
+	// the readout: energy, energy a second, then the capture time as m:ss; empty without a capturer
+	template <class D> static std::string CaptureText(const D* d, float rate) {
+		if (d == nullptr || rate <= 0.0f) return {};
 		const float time = (d->buildTime > 0.0f ? d->buildTime : 10.0f) / rate / 2.0f;   // DESIGN: the original's fallbacks
 		const float energy = d->energyCost > 0.0f ? d->energyCost : 100.0f;
 		const int secs = static_cast<int>(std::ceil(time));
-		const float s = Scale();
 		const std::string clock = std::to_string(secs / 60) + ":" + (secs % 60 < 10 ? "0" : "") + std::to_string(secs % 60);
-		HudDraw::Text(HudKit::Number(energy, "%.0f") + " (-" + HudKit::Number(energy / std::max(time, 0.001f), "%.0f") + ")  " + clock,
-			m.x + JUMP_X * s, m.y - JUMP_Y * s, JUMP_SIZE * s, {1.0f, 0.9f, 0.2f, 1.0f});   // DESIGN: the original's yellow
-		HudDraw::End();
+		return HudKit::Number(energy, "%.0f") + " (-" + HudKit::Number(energy / std::max(time, 0.001f), "%.0f") + ")  " + clock;
+	}
+	// test only (mod option kt1_portleavestest 17-066): the readout for one of the player's own defs at rate 1 and rate 2 halves the time
+	bool capTestDone = false;
+	void CaptureTest() {
+		if (capTestDone || gs->frameNum < 60) return;   // DESIGN: test frame, units are in
+		capTestDone = true;
+		const auto v = HudMatch::ModOption("kt1_portleavestest");
+		if (!(v == "1" || v == "17-066")) return;
+		const auto team = U::OfTeam(M::MyTeam());
+		const auto* d = team.empty() ? nullptr : U::Find(U::Seen(team.front()).def);
+		bool ok = d != nullptr && CaptureText(d, 0.0f).empty();
+		const std::string one = ok ? CaptureText(d, 1.0f) : std::string(), two = ok ? CaptureText(d, 2.0f) : std::string();
+		const float base = d == nullptr ? 0.0f : (d->buildTime > 0.0f ? d->buildTime : 10.0f) / 2.0f;
+		const int secs = static_cast<int>(std::ceil(base));
+		const std::string clock = std::to_string(secs / 60) + ":" + (secs % 60 < 10 ? "0" : "") + std::to_string(secs % 60);
+		ok = ok && !one.empty() && one != two && one.size() >= clock.size() && one.compare(one.size() - clock.size(), clock.size(), clock) == 0;
+		LOG("[PL17] 17-066 capture readout %s (%s | %s)", ok ? "ok" : "FAIL", one.c_str(), two.c_str());
 	}
 	void ReadJump() {                      // gamedata/cmd_values upgrades.TELE: the jump's cost and time
 		jump.reset();
