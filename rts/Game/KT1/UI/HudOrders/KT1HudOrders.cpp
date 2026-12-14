@@ -303,7 +303,7 @@ private:
 		std::vector<int> out;
 		for (const int u: M::Selection()) {
 			const auto flag = M::String(U::Param(L, u, "spc_auto_deploy"));
-			if (!flag.empty() && flag != "0" && flag != "false") out.push_back(u);
+			if (flag == "1" || flag == "true") out.push_back(u);   // as Rules/Exp reads it
 		}
 		return out;
 	}
