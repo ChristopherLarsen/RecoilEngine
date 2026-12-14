@@ -299,6 +299,13 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		// UI-GAP-024 v6: a queued load onto a ferrying transport waits behind its ferry order and never runs (R8); a load
 		// that replaces the queue ends the route (R10)
 		if (Orders::FerryLoadHeld(Doors::Now(), other->id, id, shift)) return false;
+		// port 13-077: the units already ordered aboard hold their places; one past the room is refused, not sent
+		if (Carry* r = Carry::Find()) {
+			std::vector<int32_t> pending;
+			const auto job = state.jobs.find(other->id);
+			if (job != state.jobs.end()) for (const PK::Member& m : job->second.seq) if (m.unit != id) pending.push_back(m.unit);
+			if (!r->Reserve(other->id, pending, id)) return false;
+		}
 		Take(other->id, id, state.jobs.count(other->id) > 0);
 		return false;
 	}

@@ -57,6 +57,13 @@ void SelectLoad(const Transport& t, std::span<const int32_t> sizes, const RoomMo
 	}
 }
 
+bool Reserve(const Transport& t, std::span<const int32_t> pending, int32_t size, const RoomModel& m) {
+	std::vector<int32_t> sizes(pending.begin(), pending.end()), taken, left;
+	sizes.push_back(size);
+	SelectLoad(t, sizes, m, taken, left);
+	return std::find(taken.begin(), taken.end(), static_cast<int32_t>(sizes.size()) - 1) != taken.end();
+}
+
 bool Full(const Transport& t, const RoomModel& m) {
 	if (!t.hasSlots) return static_cast<int32_t>(t.aboard.size()) >= t.capacity;
 	const Room u = Used(t, m);
