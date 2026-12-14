@@ -642,7 +642,6 @@ void Carry::CargoFrame(int32_t f) {
 	HoverRefresh();   // MOV-015 v5: a hover height ends as soon as its books say so, not only on a reported event
 }
 
-} // namespace KT1
 
 // A13 13-069: cargo glides from its boarding spot to the attach point instead of snapping. Runs after Ride, which
 // has set the attach position; we pull the cargo back along the line until the glide ends. Uncompiled: frame order
@@ -661,3 +660,5 @@ void Carry::Board(int32_t f) {
 		++it;
 	}
 }
+
+} // namespace KT1
