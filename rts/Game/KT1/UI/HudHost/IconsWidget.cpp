@@ -143,6 +143,8 @@ void SendOptions(lua_State* L) {          // the engine remakes its set only for
 		o.minimapHidden = hud.Flag("minimapHidden");
 		o.bars = hud.Flag("bars", true, true);
 		o.enemyBars = hud.Flag("enemybars");
+		o.iconsOff = hud.Flag("iconsOff");
+		o.alwaysIcons = hud.Flag("alwaysIcons");
 	}
 	o.paletteChosen = StatusColour(L, "healthy", o.healthy);
 	if (o.paletteChosen) {
