@@ -69,6 +69,7 @@ protected:
 		screens["skirmish"] = Front::MakeSkirmish(*host);
 		screens["credits"] = Front::MakeCredits(*host);
 		screens["licence"] = Front::MakeLicence(*host);
+		screens["extras"] = Front::MakeExtras(*host);
 		screens["options"] = Front::MakeOptions(*host);
 		screens["replays"] = Front::MakeReplays(*host);
 		screens["firstrun"] = Front::MakeFirstRun(*host);
