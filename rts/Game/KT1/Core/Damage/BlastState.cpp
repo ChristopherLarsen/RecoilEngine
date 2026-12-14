@@ -144,7 +144,7 @@ void Contact(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int3
 
 void QueueBlast(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int32_t team, const float (&pos)[3], BlastKind kind,
 	int32_t step, BlastWorld& world) {
-	const int32_t n = cx.params.beatSteps;
+	const int32_t n = BeatStepsFor(cx.params, cx.blasts.Unit(def));
 	if (n <= 0) { Blast(s, cx, u, def, team, pos, kind, step, world); return; }
 	QueuedBlast q;
 	q.atStep = step + n; q.unit = u; q.unitDef = def; q.team = team; q.kind = kind;
@@ -224,6 +224,8 @@ BlastDef MakeBlastDef(const BlastDefSource& src, const DamageConfig& c, const Ar
 	d.fall = src.fallGravity > 0;
 	d.shield = src.shield;
 	d.mass = src.mass;
+	d.beatS = src.deathBeat;
+	d.delayS = src.deathDelay;
 	const float mu = c.elmos_per_mu;
 	if (src.command) { d.air = d.air && !d.crash; return d; }
 	const bool giant = src.tier == c.giant_tier;
@@ -283,8 +285,10 @@ BlastParams MakeBlastParams(const DamageConfig& c, int32_t stepsPerSecond, int32
 	BlastParams p;
 	const float sps = static_cast<float>(std::max<int32_t>(1, stepsPerSecond));
 	const float delay = c.death_delay_s >= 0 ? c.death_delay_s : c.land_death_to_wreck_s;
-	p.beatSteps = std::max<int32_t>(0, std::min(static_cast<int32_t>(std::floor(c.death_blast_beat_s * sps + ROUND)),
-		static_cast<int32_t>(std::floor(delay * sps)) - 1));
+	p.stepsPerSecond = static_cast<int32_t>(sps);
+	p.delayS = delay;
+	p.beatS = c.death_blast_beat_s;
+	p.beatSteps = BeatSteps(c.death_blast_beat_s, delay, p.stepsPerSecond);
 	p.landingBoundSteps = static_cast<int32_t>(c.landing_bound_s * sps);
 	p.weaponDef = blastWeaponDef;
 	p.queryPad = c.blast_query_pad;
@@ -292,6 +296,18 @@ BlastParams MakeBlastParams(const DamageConfig& c, int32_t stepsPerSecond, int32
 	p.fallGravity = c.fall_gravity_mu_s2 * c.elmos_per_mu / (sps * sps);
 	p.crashBounceRetain = c.crash_bounce_retain;
 	return p;
+}
+
+int32_t BeatSteps(float beatS, float delayS, int32_t stepsPerSecond) {
+	const float sps = static_cast<float>(std::max<int32_t>(1, stepsPerSecond));
+	return std::max<int32_t>(0, std::min(static_cast<int32_t>(std::floor(beatS * sps + ROUND)),
+		static_cast<int32_t>(std::floor(delayS * sps)) - 1));
+}
+
+int32_t BeatStepsFor(const BlastParams& p, const BlastDef* d) {
+	if (d == nullptr || (d->beatS < 0 && d->delayS < 0)) return p.beatSteps;
+	const float delay = d->delayS >= 0 ? d->delayS : p.delayS;
+	return BeatSteps(d->beatS >= 0 ? d->beatS : p.beatS, delay, p.stepsPerSecond);
 }
 
 void BlastState::Init(int32_t maxUnits) {
