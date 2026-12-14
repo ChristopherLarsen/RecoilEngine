@@ -305,7 +305,8 @@ KT1_CASE("FRM-CORE-KEY", "L.Key: destination to the elmo, facing to a thousandth
 
 KT1_CASE("FRM-CORE-LAYERS", "FRM-002 v2: ground and air plan apart; each layer's slowest and its leader, the last pairing") {
 	// ground Front 1 (30), 2 (40); air Support 3 (120, fly), 4 (100, fly); all at the origin. On SF-FRM-1 (slot 4)
-	// each layer is one rank of two: across -2, 2 (x -16, 16 at mu 8); Assign pairs in id order at the origin tie,
+	// the ground layer is one rank of two: across -2, 2 (x -16, 16 at mu 8); the all-fly air layer flies a chevron (FRM-001 v10)
+	// with the leader at the origin and the second unit back left, so its centre is (-8.16, -13.936); Assign pairs in id order at the origin tie,
 	// priorities 1 then 2: the leaders are 2 and 4. Centre the mean slot (0, 0); extent x the span 32, z the floor 2.1.
 	std::vector<Member> m = {Unit(1, Role::Front, 1), Unit(2, Role::Front, 1), Unit(3, Role::Support, 2), Unit(4, Role::Support, 2)};
 	m[0].speed = 30;
@@ -335,7 +336,10 @@ KT1_CASE("FRM-CORE-LAYERS", "FRM-002 v2: ground and air plan apart; each layer's
 	const LayerInfo gi = InfoOfPlan(Layer::Ground, gp, ground);
 	const LayerInfo ai = InfoOfPlan(Layer::Air, ap, air);
 	KT1_CHECK(gi.layer == Layer::Ground && gi.leader == 2 && gi.slowest == 30 && gi.cx == 0 && gi.cz == 0 && gi.extentX == 32 && gi.extentZ == static_cast<Num>(2.1));
-	KT1_CHECK(ai.layer == Layer::Air && ai.leader == 4 && ai.slowest == 100 && ai.cx == 0 && ai.cz == 0);
+	KT1_CHECK_EQ(ai.leader, 4);
+	KT1_CHECK_EQ(ai.slowest, static_cast<Num>(100));
+	KT1_CHECK(ai.layer == Layer::Air);
+	KT1_CHECK(std::fabs(ai.cx - static_cast<Num>(-8.16)) < 1e-3 && std::fabs(ai.cz - static_cast<Num>(-13.936)) < 1e-3);
 	KT1_CHECK(Overlap(gi, ai));
 }
 

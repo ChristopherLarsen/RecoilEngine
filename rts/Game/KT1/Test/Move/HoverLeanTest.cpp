@@ -18,7 +18,7 @@ KT1_CASE("HOVER-LEAN", "slope 0.525 over maxAccel 10.5 with dv (2,-1): tilt (0.1
 	KT1_CHECK(std::fabs(s.tiltX - 0.3611f) < 1e-4f);
 }
 
-KT1_CASE("HOVER-WOBBLE", "factor 0.1, speed 0.01: no re-roll on tick 1, re-roll on tick 6 inside [-0.1, 0.1]; over 120 steps the velocity stays within the speed and moves by at most the capped acceleration each step, everything finite") {
+KT1_CASE("HOVER-LEAN-WOBBLE", "factor 0.1, speed 0.01: no re-roll on tick 1, re-roll on tick 6 inside [-0.1, 0.1]; over 120 steps the velocity stays within the speed and moves by at most the capped acceleration each step, everything finite") {
 	State s;
 	s.rng = 12345u;
 	for (int tick = 1; tick <= 120; ++tick) {

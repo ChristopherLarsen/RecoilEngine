@@ -92,7 +92,7 @@ KT1_RATE_CASE("FXEV-DEATH-ORDER", "a giant's death raises Death, FogDeath, its b
 	KT1_CHECK_EQ(r.Get<Death>().finished, 1);
 }
 
-KT1_RATE_CASE("FXEV-DEATH-SITE", "an unfinished site raises only Death, marked unfinished") {
+KT1_RATE_CASE("FXEV-DEATH-SITE", "an unfinished site raises Death marked unfinished and the crit death, no fog death") {
 	Rig r;
 	r.AllRows();
 	Units(r);
@@ -102,7 +102,7 @@ KT1_RATE_CASE("FXEV-DEATH-SITE", "an unfinished site raises only Death, marked u
 	site.build = 0.4f;
 	site.beingBuilt = true;
 	OnUnitDestroyed(r.Env(10), {7, site});
-	KT1_CHECK((r.Types() == std::vector<int>{Kind<Death>()}));
+	KT1_CHECK((r.Types() == std::vector<int>{Kind<Death>(), Kind<CritDeath>()}));   // 02-078: a killed site still gets the crit death
 	KT1_CHECK_EQ(r.Get<Death>().finished, 0);
 	KT1_CHECK(r.out.spawns.empty());
 }

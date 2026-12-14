@@ -9,7 +9,7 @@ namespace {
 bool Near(float a, float b) { return a - b < 1e-4f && b - a < 1e-4f; }
 } // namespace
 
-KT1_CASE("UNITSCRIPT-07", "manual: start takes the old end, end advances by the speeds over 30 frames") {
+KT1_CASE("UNITSCRIPT-SCROLL-MANUAL", "manual: start takes the old end, end advances by the speeds over 30 frames") {
 	ScrollerDef d; d.mode = ScrollMode::Manual; d.manual[0] = 0.5f; d.manual[1] = -0.25f;
 	ScrollerTrack t;
 	const float dt = 30 * SCROLL_RATE / 30;   // 30 elapsed frames at the game speed: 10.5 scroller ticks
@@ -21,7 +21,7 @@ KT1_CASE("UNITSCRIPT-07", "manual: start takes the old end, end advances by the 
 	KT1_CHECK(Near(t.end[0], 10.5f) && Near(t.end[1], -5.25f));
 }
 
-KT1_CASE("UNITSCRIPT-08", "ping-pong: tick one snaps to ping, the pong after the ping duration, axes independently") {
+KT1_CASE("UNITSCRIPT-SCROLL-PINGPONG", "ping-pong: tick one snaps to ping, the pong after the ping duration, axes independently") {
 	ScrollerDef d; d.mode = ScrollMode::PingPong;
 	d.ping[0] = d.ping[1] = 0.006f; d.pong[0] = d.pong[1] = 0.039f;
 	d.pingDur[0] = d.pingDur[1] = d.pongDur[0] = d.pongDur[1] = 2.5f;

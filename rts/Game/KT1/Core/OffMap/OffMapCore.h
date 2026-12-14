@@ -91,7 +91,7 @@ struct Watcher {
 	bool active = false;
 };
 
-inline void Begin(Watcher& w, const Params& p) { w = Watcher{0, 0, p.onMapS, true}; }
+inline void Begin(Watcher& w, const Params& p) { w = Watcher{0, 0, p.onMapS, -1.0f, true}; }
 
 enum class StepResult { None, Order };
 

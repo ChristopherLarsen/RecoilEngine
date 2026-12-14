@@ -37,10 +37,11 @@ KT1_CASE("ECOB-LATENCY", "work starts a latency after the builder stands at it; 
 	KT1_CHECK(l.Done(1, At(10, 5)));          // a gap of one settle and a step is still the same work
 	KT1_CHECK(!l.Done(1, At(15, 5)));         // a longer gap is new work
 	KT1_CHECK(!l.Done(1, At(18, 5, true)));   // moving restarts the clock
-	KT1_CHECK(!l.Done(1, At(21, 5)));
-	KT1_CHECK(l.Done(1, At(24, 5)));
-	KT1_CHECK(!l.Done(1, At(27, 6)));         // another target
-	Latency::Call factory = At(30, 7, true);
+	KT1_CHECK(!l.Done(1, At(21, 5)));         // the first standing settle after the move is the start (ORD-006 v3 R2)
+	KT1_CHECK(!l.Done(1, At(24, 5)));
+	KT1_CHECK(l.Done(1, At(27, 5)));
+	KT1_CHECK(!l.Done(1, At(30, 6)));         // another target
+	Latency::Call factory = At(33, 7, true);
 	factory.anySpeed = true;
 	factory.immediate = true;
 	KT1_CHECK(l.Done(1, factory));

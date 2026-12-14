@@ -65,7 +65,7 @@ KT1_JSON_CASES("matchoptions") {
 	SetupValues mv;
 	std::string error;
 	KT1_CHECK_MSG(ReadConfig(data["config"], reg, mv, error), error);
-	KT1_CHECK_EQ(reg.options.size(), size_t(35));
+	KT1_CHECK_EQ(reg.options.size(), size_t(37));
 	for (simdjson::dom::element run : simdjson::dom::array(data["runs"])) {
 		const std::string name = Str(run["name"]);
 		ModOptions opts;

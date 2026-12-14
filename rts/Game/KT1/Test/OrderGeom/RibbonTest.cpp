@@ -190,19 +190,18 @@ KT1_CASE("RIBBON-EMIT", "one tank, move then fight, flat ground: node, a piece p
 	w.units[1].legs[1].id = 16; w.units[1].legs[1].fam = Fam::Hostile; w.units[1].legs[1].shape = ShapeOf(16);
 	RibbonBook b(PW);
 	KT1_CHECK(b.Frame({1}, false, w));
-	KT1_CHECK_EQ(b.instances, 5);
+	KT1_CHECK_EQ(b.instances, 4);                                               // UI-153 v11 R23: no start node at the unit
 	KT1_CHECK_EQ(b.lines, 2);
-	const Instance& node = b.inst[0];
-	KT1_CHECK(node[0] == 100 && node[1] == 5 && node[13] == 1 && node[15] == 1 && node[16] == -1 && node[17] == SHAPE_DOT);
-	const Instance& p1 = b.inst[1];
+	const Instance& p1 = b.inst[0];
 	KT1_CHECK(p1[13] == 0 && p1[15] == 1 && p1[16] == 1 && Near(p1[12], 4));   // follow, leg 1, half width ThinHalf(20) = 4
 	KT1_CHECK(p1[4] == 400 && Near(p1[7], 300));                                // to the waypoint, u = 300 elmos
 	KT1_CHECK(p1[17] == SHAPE_MOVE_LINE);                                       // UI-153 v10 R18: a move leg's piece is marked
-	const Instance& m1 = b.inst[2];
+	const Instance& m1 = b.inst[1];
 	KT1_CHECK(m1[13] == 1 && m1[17] == 120 && Near(m1[12], 8.5f) && m1[4] == 401);  // move decal, heading +x in p1
-	KT1_CHECK(b.inst[3][15] == 0 && b.inst[3][16] == 2 && b.inst[4][17] == 122); // fight: not followed, leg 2, attack-move decal
+	KT1_CHECK(b.inst[2][15] == 0 && b.inst[2][16] == 2 && b.inst[3][17] == 122); // fight: not followed, leg 2, attack-move decal
 	KT1_CHECK(b.inst[0][19] == -1.0f);                                          // key: slot 0 + 1, not selected
-	KT1_CHECK(b.unitOf[3] == 1 && b.slots.high == 8);
+	KT1_CHECK(b.unitOf[2] == 1);
+	KT1_CHECK_EQ(b.slots.high, 8);
 	KT1_CHECK_EQ(b.uploads.size(), static_cast<size_t>(1));                     // the slot (nothing to clear yet)
 }
 
@@ -292,8 +291,8 @@ KT1_CASE("RIBBON-BOOK", "shared line from the centre, wider; selection re-keys; 
 	RibbonBook b(PW);
 	b.Frame({1, 2}, false, w);
 	KT1_CHECK_EQ(b.groups, 1);
-	KT1_CHECK(b.inst[0][0] == 20 && b.inst[0][15] == 0);                        // the node at the centre, not riding a unit
-	KT1_CHECK(Near(b.inst[1][12], 4 * std::sqrt(2.0f)) && b.inst[1][15] == 1);  // sqrt(2) wider; the first leg is eaten by its leader
+	KT1_CHECK(b.inst[0][0] == 20 && b.inst[0][15] == 1);                        // the line starts at the centre (no start node); the first leg is eaten by its leader
+	KT1_CHECK(Near(b.inst[0][12], 4 * std::sqrt(2.0f)));                        // sqrt(2) wider
 	b.uploads.clear();
 	w.sel[2] = true;
 	b.SelectionChanged();

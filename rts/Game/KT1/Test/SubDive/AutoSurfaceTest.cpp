@@ -11,7 +11,7 @@ KT1_CASE("13-006", "a submerged sub in auto-surface mode surfaces to attack what
 	KT1_CHECK(SurfacesToAttack({true, true, true, false}));
 }
 
-KT1_CASE("13-006", "it stays down when a weapon can engage, when idle, when already up, or when the mode is off") {
+KT1_CASE("13-006-B", "it stays down when a weapon can engage, when idle, when already up, or when the mode is off") {
 	KT1_CHECK(!SurfacesToAttack({true, true, true, true}));
 	KT1_CHECK(!SurfacesToAttack({true, true, false, false}));
 	KT1_CHECK(!SurfacesToAttack({true, false, true, false}));
