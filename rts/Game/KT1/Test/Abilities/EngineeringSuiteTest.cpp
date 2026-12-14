@@ -29,6 +29,12 @@ KT1_CASE("ENGINEERING-SUITE-GATE", "BuildTabAllowed refusals: tab 2 needs ENG3, 
 	KT1_CHECK(!BuildTabAllowed(1, SuiteTab(false, false)));
 	KT1_CHECK(BuildTabAllowed(1, SuiteTab(true, false)));
 	KT1_CHECK(BuildTabAllowed(0, SuiteTab(false, false)));
+	// a queued install lifts the reach the new order sees; a queued removal drops it (10-096)
+	const std::vector<int> eng2{1}, eng3{2}, gone{1, -1};
+	KT1_CHECK(BuildTabAllowed(1, ReachTab(SuiteTab(false, false), eng2)));
+	KT1_CHECK(!BuildTabAllowed(2, ReachTab(SuiteTab(false, false), eng2)));
+	KT1_CHECK(BuildTabAllowed(2, ReachTab(SuiteTab(false, false), eng3)));
+	KT1_CHECK(!BuildTabAllowed(1, ReachTab(SuiteTab(true, false), gone)));
 }
 
 KT1_CASE("ENGINEERING-SUITE-REACH", "ReachTab: {1}->1, {1,2}->2, {2,-1}->0, {1,-1,2}->2 (10-096)") {
