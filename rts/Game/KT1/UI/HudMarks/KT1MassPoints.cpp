@@ -12,6 +12,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Rendering/GL/myGL.h"
+#include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 
 #include <array>
@@ -156,6 +157,7 @@ protected:
 			Scan();
 		}
 		HoverExtractor();
+		SelfTest();
 	}
 	int Event(const std::string& name) override {
 		if (!loaded) Load();
@@ -168,6 +170,16 @@ protected:
 	}
 
 private:
+	void SelfTest() {   // test only (mod option kt1_portleavestest 18-083): the map's hydrocarbon spots are marked, in their own colour
+		if (testDone || M::Frame() <= 0) return;
+		testDone = true;
+		if (M::ModOption("kt1_portleavestest") != "18-083") return;
+		int hydro = 0, mass = 0;
+		for (const auto& p: points) (p.hydro ? hydro : mass)++;
+		const bool ok = hydro > 0 && hydro == static_cast<int>(MatchFacts::MapHydroPoints().size()) && AMBER != GREEN;
+		LOG("[PL18] 18-083 hydro markers %s (%d hydrocarbon, %d mass)", ok ? "ok" : "FAIL", hydro, mass);
+	}
+	bool testDone = false;
 	void Load() {
 		loaded = true;
 		scanAt = -1;
