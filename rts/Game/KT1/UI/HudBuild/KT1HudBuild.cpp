@@ -89,15 +89,31 @@ bool HudBuild::CommanderSelection(const std::vector<int>& sel) const {
 	return any;
 }
 
-bool HudBuild::CanUpgrade(const std::vector<int>& sel) const {   // one command unit type (RE UI-204)
-	if (sel.empty() || upgrades.all.empty()) return false;
+bool HudBuild::CanUpgrade(const std::vector<int>& sel) const {   // one upgradable unit type (RE UI-204; leaf 17-009: deputies too)
+	if (sel.empty()) return false;
 	const auto* first = U::Of(L, sel.front());
-	if (first == nullptr || !first->CommandUnit()) return false;
+	if (first == nullptr || SetOf(sel.front()).all.empty()) return false;
 	return std::all_of(sel.begin(), sel.end(), [&](int u) { return U::Of(L, u) == first; });
+}
+const Core::HudBuild::Upgrades& HudBuild::SetOf(int unit) const {
+	static const Core::HudBuild::Upgrades NONE;
+	const auto* def = U::Of(L, unit);
+	if (def == nullptr) return NONE;
+	if (def->CommandUnit()) return upgrades;
+	const auto found = unitUpgrades.find(def->Param("eco_code"));
+	return found == unitUpgrades.end() ? NONE : found->second;
+}
+void HudBuild::NameUpgrades() {   // as gamedata/kt1/abilities.lua orders names: a slot rules param is a place in it
+	upgradeNames.clear();
+	for (const auto& u: upgrades.all) upgradeNames.push_back(u.name);
+	std::set<std::string> extra;
+	for (const auto& entry: unitUpgrades)
+		for (const auto& u: entry.second.all) if (upgrades.Find(u.name) == nullptr) extra.insert(u.name);
+	upgradeNames.insert(upgradeNames.end(), extra.begin(), extra.end());
 }
 std::string HudBuild::Installed(int unit, const std::string& slot) const {
 	const int i = static_cast<int>(M::Float(U::Param(L, unit, "cmd_slot_" + slot), 0.0f));
-	return i > 0 && i <= static_cast<int>(upgrades.all.size()) ? upgrades.all[i - 1].name : std::string();
+	return i > 0 && i <= static_cast<int>(upgradeNames.size()) ? upgradeNames[i - 1] : std::string();
 }
 std::set<std::string> HudBuild::Queued(int unit) const {
 	std::set<std::string> out;
@@ -110,7 +126,7 @@ std::set<std::string> HudBuild::Queued(int unit) const {
 }
 
 int HudBuild::OfferedTier(const std::vector<int>& sel) const {   // REQ CMD-008 v5 R2: ENG2/ENG3 installed or queued
-	if (!CanUpgrade(sel)) return B::TIERS - 1;
+	if (!CanUpgrade(sel) || SetOf(sel.front()).Find("ENG2") == nullptr) return B::TIERS - 1;
 	const auto queued = Queued(sel.front());
 	const auto has = [&](const char* n) {
 		if (queued.contains(n)) return true;
@@ -191,7 +207,7 @@ void HudBuild::AddUpgrades(Model& model, const std::vector<int>& sel) {
 	const auto queued = Queued(sel.front());
 	for (const char* slot: SLOTS) {
 		const auto installed = Installed(sel.front(), slot);
-		for (const auto& name: upgrades.Listed(slot)) {
+		for (const auto& name: SetOf(sel.front()).Listed(slot)) {
 			Item it;
 			it.kind = Item::Kind::Upgrade;
 			it.name = name;
@@ -463,9 +479,9 @@ void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why) 
 	Call("WG.hudBuildData.Detail", {static_cast<float>(def.id), builder});
 }
 void HudBuild::ShowUpgrade(const std::string& name) {   // UI-171
-	const auto* u = upgrades.Find(name);
 	const auto sel = M::Selection();
-	if (u == nullptr || sel.empty()) return;
+	const auto* u = sel.empty() ? nullptr : SetOf(sel.front()).Find(name);
+	if (u == nullptr) return;
 	float speed = 0.0f;
 	for (const int unit: sel) if (const auto* d = U::Of(L, unit)) speed = std::max(speed, d->buildSpeed);
 	const bool removal = Installed(sel.front(), u->slot) == name;
@@ -550,7 +566,8 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 }
 
 void HudBuild::Install(int unit, const std::string& name, bool shift, bool removeFirst) {
-	const auto* u = upgrades.Find(name);
+	const auto& set = SetOf(unit);
+	const auto* u = set.Find(name);
 	if (u == nullptr) return;
 	const auto buttons = U::Buttons(unit);
 	int n = 0;
@@ -562,7 +579,7 @@ void HudBuild::Install(int unit, const std::string& name, bool shift, bool remov
 			++n;
 		}
 	}
-	for (const auto& step: upgrades.Steps(name, removeFirst && n > 0 ? std::string() : Installed(unit, u->slot), Queued(unit))) {
+	for (const auto& step: set.Steps(name, removeFirst && n > 0 ? std::string() : Installed(unit, u->slot), Queued(unit))) {
 		const auto found = std::find_if(buttons.begin(), buttons.end(),
 			[&](const U::Button& b) { return b.name == step && b.id >= INSTALL_FROM && b.id <= INSTALL_TO; });
 		if (found == buttons.end()) continue;
@@ -572,13 +589,14 @@ void HudBuild::Install(int unit, const std::string& name, bool shift, bool remov
 }
 // a different upgrade in the slot that is no prerequisite asks first; No skips just those units (RE UI-252)
 void HudBuild::Upgrade(const std::string& name) {
-	const auto* u = upgrades.Find(name);
+	const auto sel = M::Selection();
+	const auto* u = sel.empty() ? nullptr : SetOf(sel.front()).Find(name);
 	if (u == nullptr) return;
 	const bool shift = U::Keys().shift;
 	std::string held, conflict;
-	for (const int unit: M::Selection()) {
+	for (const int unit: sel) {
 		const auto installed = Installed(unit, u->slot);
-		if (!upgrades.NeedsConfirm(installed, name)) {
+		if (!SetOf(unit).NeedsConfirm(installed, name)) {
 			Install(unit, name, shift);
 			continue;
 		}

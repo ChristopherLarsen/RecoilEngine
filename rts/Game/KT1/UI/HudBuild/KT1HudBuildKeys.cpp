@@ -324,6 +324,21 @@ int HudBuild::Event(const std::string& name) {
 			u.shield = ArgNumber(i + 8);
 			upgrades.all.push_back(std::move(u));
 		}
+		NameUpgrades();
+	} else if (name == "unitupgrades") {          // leaf 17-009: a unit code, then its upgrades as "upgrades" has them
+		constexpr int FIELDS = 9;                 // DESIGN: fields a row (UI/HudHost/GlueData.cpp BuildTables)
+		auto& set = unitUpgrades[ArgString(0)];
+		set.all.clear();
+		for (int i = 1; !ArgNil(i); i += FIELDS) {
+			Core::HudBuild::Upgrade u{ArgString(i), ArgString(i + 1), ArgString(i + 2), ArgString(i + 3), ArgString(i + 4)};   // DESIGN: field places
+			u.work = ArgNumber(i + 5);
+			u.mass = ArgNumber(i + 6);
+			u.energy = ArgNumber(i + 7);
+			u.shield = ArgNumber(i + 8);
+			set.all.push_back(std::move(u));
+		}
+		NameUpgrades();
+		dirty = true;
 	} else if (name == "values") {
 		values.commandRegen = ArgNumber(0);
 		values.reqWater = ArgBool(1);
