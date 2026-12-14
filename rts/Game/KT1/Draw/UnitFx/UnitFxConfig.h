@@ -253,6 +253,14 @@ struct TrailRules {
 	int max_pieces = 64;              // DESIGN
 	int max_wrecks = 32;              // DESIGN
 	int max_air = 48;                 // DESIGN
+	// 03-006: engine exhaust and thruster glow of every flying aircraft (the original beams it from the exhaust bones,
+	// longer with speed): a glow behind the hull, sized from idle to full by speed
+	float exhaust_every_s = 0.1f;     // DESIGN
+	float exhaust_min_height = 4.0f;  // DESIGN: elmos above ground or water; a landed aircraft shows none
+	float exhaust_full_speed = 150.0f;    // DESIGN: elmos per s at which the glow is full size
+	float exhaust_idle = 0.35f;       // DESIGN: the size at hover or idle, of full
+	float exhaust_back = 0.8f;        // DESIGN: of the radius behind the centre
+	int max_exhaust = 96;             // DESIGN
 	template<class S> void Describe(S& s) {
 		s.Field("piece_every_s", piece_every_s);
 		s.Field("wreck_every_s", wreck_every_s);
@@ -263,6 +271,12 @@ struct TrailRules {
 		s.Field("max_pieces", max_pieces);
 		s.Field("max_wrecks", max_wrecks);
 		s.Field("max_air", max_air);
+		s.Field("exhaust_every_s", exhaust_every_s);
+		s.Field("exhaust_min_height", exhaust_min_height);
+		s.Field("exhaust_full_speed", exhaust_full_speed);
+		s.Field("exhaust_idle", exhaust_idle);
+		s.Field("exhaust_back", exhaust_back);
+		s.Field("max_exhaust", max_exhaust);
 	}
 };
 

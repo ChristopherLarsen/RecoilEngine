@@ -34,7 +34,7 @@ int LStats(lua_State* L) {
 		{"remnants", c.remnants}, {"ambUnits", c.ambUnits}, {"ambient", c.ambient}, {"craters", c.craters}, {"crashes", c.crashes},
 		{"trail", c.trail}, {"unitWrecks", c.unitWrecks}, {"chargeGlows", c.chargeGlows}, {"chargeFires", c.chargeFires},
 		{"dotTicks", c.dotTicks}, {"chargedHits", c.chargedHits}, {"xlBeamHits", c.xlBeamHits}, {"pieceTrail", c.pieceTrail},
-		{"wreckTrail", c.wreckTrail}, {"contrail", c.contrail}, {"treesLit", c.treesLit}, {"treeFire", c.treeFire},
+		{"wreckTrail", c.wreckTrail}, {"contrail", c.contrail}, {"exhaust", c.exhaust}, {"treesLit", c.treesLit}, {"treeFire", c.treeFire},
 		{"charred", c.charred}, {"spawned", s->Particles()}, {"requested", s->Particles() + skipped(Skip::Budget)}};
 	for (const auto& row : rows) LuaPushNamedNumber(L, row.name, row.value);
 	LuaPushNamedNumber(L, "craterNoTex", 0);

@@ -37,7 +37,7 @@ struct Counters {
 	uint32_t units = 0, smoke = 0, fire = 0, sparks = 0, glows = 0, bursts = 0, wreck = 0, foot = 0, footUnits = 0,
 		charges = 0, chargeMotes = 0, departs = 0, arrivals = 0, lines = 0, sacrifices = 0, remnants = 0, ambUnits = 0,
 		ambient = 0, craters = 0, craterWater = 0, craterAir = 0, crashes = 0, trail = 0, unitWrecks = 0, chargeGlows = 0,
-		chargeFires = 0, dotTicks = 0, chargedHits = 0, xlBeamHits = 0, pieceTrail = 0, wreckTrail = 0, contrail = 0,
+		chargeFires = 0, dotTicks = 0, chargedHits = 0, xlBeamHits = 0, pieceTrail = 0, wreckTrail = 0, contrail = 0, exhaust = 0,
 		treesLit = 0, treeFire = 0, charred = 0;
 	std::array<uint32_t, static_cast<size_t>(Skip::Count)> skipped{};
 };
@@ -127,6 +127,7 @@ void EmitPieceTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<con
 	std::span<const int32_t> ids);
 void EmitWreckTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const Core::Fx::FeatureFxSample> wrecks);
 void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft);
+void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft);     // 03-006
 void OnBlast(UnitFxState& s, const Frame& f, const Env& e, const BlastIn& in, std::span<const BurnCandidate> plants,
 	DecalOut& out);
 void ExpireCraters(UnitFxState& s, const Frame& f, DecalOut& out);

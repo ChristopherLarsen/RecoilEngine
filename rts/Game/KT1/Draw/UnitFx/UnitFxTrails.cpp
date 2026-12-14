@@ -143,4 +143,34 @@ void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const
 	}
 }
 
+// 03-006: the exhaust and thruster glow of flying aircraft, behind the hull along the motion, larger with speed
+void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft) {
+	const TrailRules& t = f.config.trails;
+	const Recipe& recipe = e.book->exhaust;
+	if (!e.gates.Open(Gate::Damage) || f.time.step % Core::Rate::Every(t.exhaust_every_s) != 0 || recipe.parts.empty()) return;
+	const float perSecond = static_cast<float>(Core::Rate::StepsPerSecond());
+	int32_t n = 0;
+	for (size_t i = 0; i < aircraft.size() && n < t.max_exhaust; i++) {
+		const SeenUnit& u = aircraft[i];
+		if (u.def == nullptr || u.sample == nullptr || (u.def->flags & Core::Fx::UnitDefFlag::CanFly) == 0) continue;
+		if (!f.fullView && !u.visible) continue;
+		if (u.icon || u.dist > f.config.near_dist) continue;
+		if (u.pos.y - std::max(GroundAt(e, u.pos.x, u.pos.z), 0.0f) < t.exhaust_min_height) continue;
+		const Vec3 v = u.sample->vel;     // elmos per step
+		const float flat = std::sqrt(v.x * v.x + v.z * v.z);
+		const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) * perSecond;
+		const float full = std::max(t.exhaust_full_speed, 1.0f);
+		const float mul = t.exhaust_idle + (1.0f - t.exhaust_idle) * std::min(speed / full, 1.0f);
+		Vec3 at = u.pos;
+		if (flat > 1e-4f) {
+			const float back = u.radius * t.exhaust_back / flat;
+			at = {u.pos.x - v.x * back, u.pos.y, u.pos.z - v.z * back};
+		}
+		n++;
+		Reseed(s, Seed::Exhaust, u.unit, f.time.step);
+		for (const Part& p : recipe.parts) EmitPart(s, f, p, at, PartColour(f, Faction::Human, p), mul);
+		Count(e, &Counters::exhaust);
+	}
+}
+
 } // namespace KT1::UnitFx

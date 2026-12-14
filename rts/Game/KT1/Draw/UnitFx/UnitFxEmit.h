@@ -60,7 +60,7 @@ constexpr float TINT_R = 0.6f, TINT_R_ADD = 0.4f, TINT_G = 0.5f, TINT_B = 0.3f; 
 
 // what a random draw is about: with the id and the step it seeds the generator, so a held capture repeats
 enum class Seed : uint32_t { Damage = 1, Lingering, Ambient, Teleport, Sacrifice, Remnant, Falling, Charge, Dot, Foot,
-	Piece, Wreck, Contrail, Blast, Tree, Char };
+	Piece, Wreck, Contrail, Blast, Tree, Char, Exhaust };
 inline void Reseed(UnitFxState& s, Seed what, int32_t id, int32_t step) {
 	s.random.SeedFrom(static_cast<uint32_t>(what), static_cast<uint32_t>(id), static_cast<uint32_t>(step));
 }
