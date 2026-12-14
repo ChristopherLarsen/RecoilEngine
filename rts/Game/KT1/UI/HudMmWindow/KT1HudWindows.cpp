@@ -62,7 +62,7 @@ protected:
 		Commit(w);
 		Window back{w.id, w.table, {}, {}};
 		Load(back);
-		const auto* e = HudKit::El(w.id);
+		auto* e = HudKit::El(w.id);
 		const auto* left = e == nullptr ? nullptr : e->GetLocalProperty("left");
 		const bool ok = back.x == TX && back.y == TY && left != nullptr;
 		Reset(w);
