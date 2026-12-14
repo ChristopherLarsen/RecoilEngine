@@ -47,6 +47,11 @@ Hit HitOf(const Shot& v, float energy, float split, float wanted) {
 	return out;
 }
 
+float BubbleWanted(const Shot& v, float bubble, bool structure, float wanted) {
+	if (!(bubble > 0)) return wanted;
+	return structure ? v.dmgMin : bubble;
+}
+
 float Wrap(float d) {
 	constexpr float HALF = 32768.0f, FULL = 65536.0f;    // DESIGN: the engine's heading units
 	const float a = d + HALF;

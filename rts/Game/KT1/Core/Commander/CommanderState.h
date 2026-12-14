@@ -90,6 +90,9 @@ struct Hit {
 };
 // R5, R6: the shot's damage and cost from the stored energy, shared between split shells
 Hit HitOf(const Shot& v, float energy, float split, float wanted);
+// 13-092: the damage wanted at a unit under its own raised bubble of `bubble` (none: 0) - enough to break it, a structure's
+// the minimum; with no bubble the wanted damage stands
+float BubbleWanted(const Shot& v, float bubble, bool structure, float wanted);
 float Wrap(float headingDifference);
 // 13-044 (PARITY: the original pauses the special shot): paused while the cooldown since `lastShot` runs or the store is
 // below the minimum; the order panel greys the Special button while it holds. lastShot NONE: never fired.

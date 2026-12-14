@@ -35,6 +35,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "Game/KT1/Rules/Common/PortLeavesTest.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
@@ -105,9 +106,37 @@ static bool NoSlot(const EX::State& s, int32_t carrier) {
 
 // port 13-093: a carrier flagged spc_auto_deploy acts as the original's: with its switch on (the unit active), or with no
 // place left, an aircraft it finishes leaves at once instead of being stored; its builds never wait for a place
-static bool AutoDeploys(const CUnit& c) {
-	const auto it = c.unitDef->customParams.find("spc_auto_deploy");
-	return it != c.unitDef->customParams.end() && (it->second == "1" || it->second == "true");
+static bool AutoDeploys(const UnitDef& d) {
+	const auto it = d.customParams.find("spc_auto_deploy");
+	return it != d.customParams.end() && (it->second == "1" || it->second == "true");
+}
+static bool AutoDeploys(const CUnit& c) { return AutoDeploys(*c.unitDef); }
+
+// test only (mod option kt1_portleavestest): the defs flagged spc_auto_deploy read as auto-deploying builders, at least one
+// of which builds an aircraft, and no unflagged def does (13-093)
+void Exp::GameFrame(int frame) {
+	if (portLeavesDone || frame <= 0 || gs->frameNum <= 0) return;
+	portLeavesDone = true;
+	if (!PortLeaves::Wanted("13-093")) return;
+	int flagged = 0, flierBuilders = 0;
+	bool ok = true;
+	for (const UnitDef& d : unitDefHandler->GetUnitDefsVec()) {
+		if (d.id <= 0) continue;
+		const auto it = d.customParams.find("spc_auto_deploy");
+		const bool flag = it != d.customParams.end() && (it->second == "1" || it->second == "true");
+		ok = ok && AutoDeploys(d) == flag;
+		if (!flag) continue;
+		flagged += 1;
+		ok = ok && state.Of(d.id).builder;
+		bool flier = false;
+		for (const auto& [slot, name] : d.buildOptions) {
+			const UnitDef* b = unitDefHandler->GetUnitDefByName(name);
+			flier = flier || (b != nullptr && state.Of(b->id).flies);
+		}
+		flierBuilders += flier ? 1 : 0;
+	}
+	ok = ok && flagged > 0 && flierBuilders > 0;
+	LOG("[PL13] 13-093 carrier auto-deploy %s (%d flagged, %d build aircraft)", ok ? "ok" : "FAIL", flagged, flierBuilders);
 }
 
 bool Exp::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector<float>& params, bool shift) {

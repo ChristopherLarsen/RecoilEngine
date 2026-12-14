@@ -39,6 +39,8 @@ public:
 	void Finished(int32_t u, int32_t def, int32_t team);
 	void Destroyed(int32_t u, int32_t def, int32_t team, bool removed, bool reclaimed);
 	void Frame(int32_t f);
+	void GameFrame(int frame) override;   // test only: port leaf 13-093 (mod option kt1_portleavestest)
+	bool portLeavesDone = false;
 
 	Core::Exp::State state;
 	std::vector<Doors::Note> notes;

@@ -23,6 +23,9 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "System/Log/ILog.h"
+#include "Game/KT1/Rules/Common/PortLeavesTest.h"
 
 namespace KT1 {
 
@@ -109,8 +112,36 @@ bool Param1(const UnitDef& ud, const char* key) {
 }
 
 // port 13-091: a command unit boards only a transport flagged to carry one (spc_carries_command)
-bool Carry::CommandBarred(const CUnit& t, const CUnit& c) const {
-	return Param1(*c.unitDef, "command_unit") && !Param1(*t.unitDef, "spc_carries_command");
+bool Carry::CommandBarred(const UnitDef& t, const UnitDef& c) {
+	return Param1(c, "command_unit") && !Param1(t, "spc_carries_command");
+}
+bool Carry::CommandBarred(const CUnit& t, const CUnit& c) const { return CommandBarred(*t.unitDef, *c.unitDef); }
+
+// test only (mod option kt1_portleavestest): every transport def bars a command unit unless flagged spc_carries_command,
+// and bars no other cargo (13-091)
+void Carry::GameFrame(int frame) {
+	if (portLeavesDone || frame <= 0 || gs->frameNum <= 0) return;
+	portLeavesDone = true;
+	if (!PortLeaves::Wanted("13-091")) return;
+	const auto& defs = unitDefHandler->GetUnitDefsVec();
+	const UnitDef* command = nullptr;
+	const UnitDef* plain = nullptr;
+	for (const UnitDef& d : defs) {
+		if (d.id <= 0) continue;
+		if (Param1(d, "command_unit")) { if (command == nullptr) command = &d; }
+		else if (plain == nullptr && !d.IsTransportUnit()) plain = &d;
+	}
+	int flagged = 0, barring = 0;
+	bool ok = command != nullptr && plain != nullptr;
+	for (const UnitDef& t : defs) {
+		if (!ok) break;
+		if (t.id <= 0 || !t.IsTransportUnit()) continue;
+		const bool carries = Param1(t, "spc_carries_command");
+		ok = CommandBarred(t, *command) == !carries && !CommandBarred(t, *plain);
+		(carries ? flagged : barring) += 1;
+	}
+	ok = ok && flagged > 0;
+	LOG("[PL13] 13-091 command transport bar %s (%d carry a command unit, %d bar it)", ok ? "ok" : "FAIL", flagged, barring);
 }
 
 bool Carry::FitsCargo(const CUnit& t, const CUnit& c) const {

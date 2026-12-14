@@ -54,6 +54,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/Log/ILog.h"
+#include "Game/KT1/Rules/Common/PortLeavesTest.h"
 
 #include <cctype>
 #include <cmath>
@@ -224,6 +225,51 @@ private:
 	std::vector<CUnit*> scratch;
 };
 
+// test only (port leaf 13-101): four units around a death at the origin; 1 an enemy in reach, 2 an ally in reach, 3 an enemy
+// out of reach, 4 an enemy in the air; every unit of def 1, team 0 the dying unit's
+class DeathStunWorld : public TimedWorld {
+public:
+	static constexpr int32_t COUNT = 4;
+	float at[COUNT + 1][3] = {{0, 0, 0}, {50, 0, 0}, {50, 0, 0}, {500, 0, 0}, {50, 0, 0}};
+	int32_t team[COUNT + 1] = {0, 1, 0, 1, 1};
+	bool air[COUNT + 1] = {false, false, false, false, true};
+	static bool In(int32_t u) { return u >= 1 && u <= COUNT; }
+	bool ValidUnit(int32_t u) override { return In(u); }
+	bool DeadUnit(int32_t) override { return false; }
+	int32_t UnitTeam(int32_t u) override { return In(u) ? team[u] : NONE; }
+	int32_t UnitDef(int32_t u) override { return In(u) ? 1 : NONE; }
+	bool Allied(int32_t a, int32_t b) override { return a == b; }
+	bool Neutral(int32_t) override { return false; }
+	bool Health(int32_t u, float& h, float& m) override { h = m = 100; return In(u); }
+	bool Position(int32_t u, float (&p)[3]) override { return MidPosition(u, p); }
+	bool MidPosition(int32_t u, float (&p)[3]) override {
+		if (!In(u)) return false;
+		p[0] = at[u][0]; p[1] = at[u][1]; p[2] = at[u][2];
+		return true;
+	}
+	bool Velocity(int32_t, float (&v)[3]) override { v[0] = v[1] = v[2] = 0; return true; }
+	float Radius(int32_t) override { return 10; }
+	bool InAirLayer(int32_t u) override { return In(u) && air[u]; }
+	bool HasOrder(int32_t) override { return false; }
+	void UnitsInSphere(const float (&p)[3], float r, std::vector<int32_t>& out) override {
+		for (int32_t u = 1; u <= COUNT; ++u) {
+			const float dx = at[u][0] - p[0], dy = at[u][1] - p[1], dz = at[u][2] - p[2];
+			if (dx * dx + dy * dy + dz * dz <= r * r) out.push_back(u);
+		}
+	}
+	void UnitsInCylinder(float, float, float, std::vector<int32_t>&) override {}
+	void SetParalyze(int32_t, float) override {}
+	void Destroy(int32_t, int32_t) override {}
+	void DamageUnit(int32_t, float, int32_t) override {}
+	bool DamageActive() override { return false; }
+	float ArmourMult(int32_t, const char*) override { return 1.0f; }
+	bool StunParam(int32_t) override { return false; }
+	void WriteStunParam(int32_t, bool) override {}
+	void RequestEnergy(int32_t, float, int32_t, int32_t) override {}
+	void Show(const ChargeProgress&) override {}
+	void Show(const ChargeFired&) override {}
+};
+
 constexpr const char* STUN_PASS = "Combat stun";
 constexpr const char* CRUSH_PASS = "Crushing";
 
@@ -245,6 +291,35 @@ public:
 
 	// TimedRulesApi.h (the native unit scripts), given in Start
 	bool Live() const override { return Enabled(); }
+
+	// test only (mod option kt1_portleavestest): a death stun (13-101) reaches the enemy in its radius and no ally, no unit
+	// beyond it and no unit in the air; the game's defs give at least one unit a death stun
+	void GameFrame(int frame) override {
+		if (portLeavesDone || frame <= 0 || gs->frameNum <= 0) return;
+		portLeavesDone = true;
+		if (!PortLeaves::Wanted("13-101")) return;
+		TimedDefs d;
+		d.units.resize(2);
+		StunEntry e;
+		e.steps = 30;
+		e.seconds = 1;
+		e.radius = 100;
+		d.units[0].deathStun.entries.push_back(e);
+		const TimedRulesConfig c{};
+		const TimedParams p = MakeTimedParams(c, GAME_SPEED);
+		TimedState s;
+		s.Init(64, c);
+		DeathStunWorld w;
+		const float pos[3] = {0, 0, 0};
+		StunDeath(s, TimedContext{d, p}, 0, 0, pos, 10, w);
+		const bool hits = Stunned(s, 1) && !Stunned(s, 2) && !Stunned(s, 3) && !Stunned(s, 4);
+		int withStun = 0;
+		for (const UnitTimed& u : defs.units) withStun += u.deathStun.entries.empty() ? 0 : 1;
+		const bool ok = hits && withStun > 0;
+		LOG("[PL13] 13-101 stun on death %s (stunned %d%d%d%d, %d defs with a death stun)", ok ? "ok" : "FAIL",
+			Stunned(s, 1) ? 1 : 0, Stunned(s, 2) ? 1 : 0, Stunned(s, 3) ? 1 : 0, Stunned(s, 4) ? 1 : 0, withStun);
+	}
+	bool portLeavesDone = false;
 	bool OnChargeFire(int32_t u, int32_t n) override { return ChargeFire(state, Cx(), u, n, gs->frameNum, world); }
 	void OnChargeWind(int32_t u, int32_t n, float progress) override { ChargeWind(state, Cx(), u, n, progress, gs->frameNum, world); }
 	void OnSetPulse(int32_t u, bool on) override { Core::TimedRules::SetPulse(state, u, on); }
