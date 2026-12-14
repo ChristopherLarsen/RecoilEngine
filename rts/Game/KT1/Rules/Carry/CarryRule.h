@@ -62,7 +62,8 @@ public:
 	float FreePlaces(int32_t c) const;
 	bool AllowCargoOrder(const OrderIn& o);
 	bool AllowLoad(int32_t t, int32_t c);
-	bool LoadRoom(const OrderIn& o);   // port 13-077: false: the queued loads already fill the transport
+	bool LoadRoom(const OrderIn& o);
+	bool Reserve(int32_t t, const std::vector<int32_t>& pending, int32_t c);   // port 13-077: c still fits beside pending   // port 13-077: false: the queued loads already fill the transport
 	bool PreDamaged(int32_t u, float damage);   // true: the unit rides a transport and takes none
 	void CargoFrame(int32_t f);
 	void CargoDestroyed(int32_t u);

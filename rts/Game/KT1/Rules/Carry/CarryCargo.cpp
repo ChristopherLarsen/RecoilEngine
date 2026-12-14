@@ -359,6 +359,23 @@ bool Carry::LoadRoom(const OrderIn& o) {
 	return false;
 }
 
+// port 13-077: the cargo-side load (LOAD_ONTO) reserves its place: a unit fits only beside the cargo aboard and the
+// units already ordered aboard (`pending`, those not yet loaded); else it is refused and counted in the refusal note
+bool Carry::Reserve(int32_t t, const std::vector<int32_t>& pending, int32_t c) {
+	const CUnit* tu = Unit(t);
+	const CUnit* cu = Unit(c);
+	if (tu == nullptr || cu == nullptr || !state.Of(tu->unitDef->id).hasSlots) return true;
+	if (CommandBarred(*tu, *cu)) return false;
+	std::vector<int32_t> sizes;
+	for (const int32_t p : pending) {
+		const CUnit* x = Unit(p);
+		if (x != nullptr && x != cu && x->GetTransporter() == nullptr) sizes.push_back(state.Of(x->unitDef->id).size);
+	}
+	if (CC::Reserve(View(*tu), sizes, state.Of(cu->unitDef->id).size, state.room)) return true;
+	NoteRefused(t, 1, true);   // DESIGN: one refused unit per order
+	return false;
+}
+
 bool Carry::AllowLoad(int32_t t, int32_t c) {
 	const CUnit* tu = Unit(t);
 	const CUnit* cu = Unit(c);

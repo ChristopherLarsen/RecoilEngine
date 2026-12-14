@@ -42,6 +42,9 @@ int32_t Place(const Transport& t, int32_t size, const Room& extra, const RoomMod
 // Lua GG.SpcCargo.SelectLoad(t, cands): indices into `sizes` taken and left, each in the given order
 void SelectLoad(const Transport& t, std::span<const int32_t> sizes, const RoomModel& m, std::vector<int32_t>& taken,
 	std::vector<int32_t>& left);
+// port 13-077 (PARITY: the original reserves a transport's slots for each unit ordered aboard): true if a unit of `size`
+// still fits once every unit in `pending` (ordered aboard, not yet loaded, in the given order) has its place
+bool Reserve(const Transport& t, std::span<const int32_t> pending, int32_t size, const RoomModel& m);
 // Lua GG.SpcCargo.Full(t)
 bool Full(const Transport& t, const RoomModel& m);
 

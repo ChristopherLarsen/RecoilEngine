@@ -132,3 +132,13 @@ KT1_CASE("CARGO-UNLOAD-SPOTS", "port 13-084: the spot under the transport first,
 	for (size_t i = 9; i < 25; ++i) KT1_CHECK(std::max(std::abs(s[i].x), std::abs(s[i].z)) == 2);
 	KT1_CHECK(UnloadSpots(0).size() == 1u);
 }
+
+KT1_CASE("CARGO-RESERVE", "port 13-077: units ordered aboard hold their places; one past the room is refused") {
+	const int32_t three[] = {S, S, S};
+	const int32_t four[] = {S, S, S, S};
+	KT1_CHECK(Reserve(Sf11(), three, S, Roster()));          // three ordered, the fourth small fits
+	KT1_CHECK(!Reserve(Sf11(), four, S, Roster()));          // four ordered: the fifth is refused
+	KT1_CHECK(!Reserve(Sf11({S, S}), std::vector<int32_t>{S, S}, S, Roster()));   // aboard and ordered count together
+	KT1_CHECK(Reserve(Sf11(), std::span<const int32_t>{}, L, Roster()));         // none ordered: a large fits
+	KT1_CHECK(!Reserve(Sf11(), std::vector<int32_t>{S}, L, Roster()));           // a small ordered first: the large no longer fits
+}
