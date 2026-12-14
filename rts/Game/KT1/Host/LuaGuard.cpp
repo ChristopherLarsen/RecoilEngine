@@ -4,6 +4,7 @@
 
 #include "Game/KT1/Core/LuaGuard/LuaGuardCore.h"
 #include "lib/lua/include/LuaUser.h" // spring_lua_alloc_get_stats
+#include "Lua/LuaAllocState.h"
 #include "System/Log/ILog.h"
 
 #include <atomic>
