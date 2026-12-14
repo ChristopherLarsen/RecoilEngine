@@ -261,6 +261,8 @@ bool LuaParser::Execute()
 		}
 	}
 
+	if (guardHook != nullptr) guardHook(fileName.empty() ? "text chunk" : fileName.c_str()); // KT1 hook: LuaGuard (Lua runs)
+
 	std::string code;
 	std::string codeLabel;
 

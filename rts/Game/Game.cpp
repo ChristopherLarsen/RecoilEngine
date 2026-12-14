@@ -8,6 +8,8 @@
 #include "Game/KT1/Data/DefsBakeEngine.h" // KT1 hook (T07)
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
 #include "Game/KT1/Host/LuaGate.h"
+#include "Game/KT1/Host/LuaGuard.h"
+#include "Game/KT1/Host/LuaRun.h"
 #include "Game/KT1/Host/PassHost.h"
 #include "Game/KT1/Host/RunPlan.h"
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
@@ -288,6 +290,7 @@ CGame::CGame(const std::string& mapFileName, const std::string& modFileName, ILo
 	envResHandler.ResetState();
 
 	LuaParser::bakedHooks = {&KT1::Data::LoadBakedRoot, &KT1::Data::DumpIfAsked, "gamedata/baked/index.json"}; // KT1 hook (T07)
+	LuaParser::guardHook = &KT1::LuaGuard::Parse; // KT1 hook: LuaGuard
 	modInfo.Init(modFileName);
 
 	// needed for LuaIntro (pushes LuaConstGame)
@@ -320,6 +323,7 @@ CGame::~CGame()
 	RmlGui::Shutdown();
 	helper->Kill();
 	KillLua(true);
+	KT1::LuaGuard::Reset(); KT1::LuaRun::Reset(); // KT1 hook: LuaGuard, LuaRun
 	KT1::PassHost::Reset(); // KT1 hook: an event client may not outlive the event handler
 	KT1::RunPlan::Reset();
 	KillMisc();
@@ -896,6 +900,7 @@ void CGame::LoadLua(bool dryRun, bool onlyUnsynced)
 	LOG("[Game::%s] Lua developer mode %sabled", __func__, (CLuaHandle::GetDevMode()? "en": "dis"));
 
 	if (!dryRun) KT1::LuaGate::Log(); // KT1 hook: player's game or dev run, and the game's kt1_hud_native switch (no state is skipped yet)
+	if (!dryRun) KT1::LuaRun::Begin(); // KT1 hook: LuaRun, one answer per match ([LUARUN] off|dev|test)
 	if (!onlyUnsynced) KT1::PassHost::Begin(); // KT1 hook: the passes' Initialize, as LuaRules' gadgets
 
 	const std::string prefix = (dryRun ? "Synced " : (onlyUnsynced ? "Unsynced " : ""));
@@ -999,6 +1004,7 @@ void CGame::KillLua(bool dtor)
 	// if LoadingMT=1, a reload-request might be seen by SpringApp::Run
 	// while the loading thread is still alive so this must go first
 	assert((!dtor) || (loadscreen == nullptr));
+	KT1::LuaGuard::MatchEnd(); // KT1 hook: LuaGuard, the summary if GameEnd did not log it (a run that quits)
 
 	LOG("[Game::%s][0] dtor=%d loadscreen=%p", __func__, dtor, loadscreen);
 	CLoadScreen::DeleteInstance();
@@ -1736,6 +1742,7 @@ void CGame::StartPlaying()
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(!playing);
 	playing = true;
+	KT1::LuaGuard::MatchStart(KT1::LuaRun::Wanted()); // KT1 hook: LuaGuard, the window opens at frame 0
 
 	{
 		lastReadNetTime = spring_gettime();
@@ -1945,6 +1952,7 @@ void CGame::GameEnd(const std::vector<unsigned char>& winningAllyTeams, bool tim
 	}
 
 
+	KT1::LuaGuard::MatchEnd(); // KT1 hook: LuaGuard
 	gameOver = true;
 	eventHandler.GameOver(winningAllyTeams);
 
