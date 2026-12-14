@@ -15,4 +15,8 @@ namespace SupComModelCutoff {
 	// instead of popping. 1 fully drawn .. 0 gone (HideModel). Springsettings SupComMeshDissolve (0/1),
 	// SupComMeshDissolveBand (map units). Worker-thread safe.
 	float DissolveAlpha(const CUnit* unit);
+	// 20-037: the dissolve amount (1 - DissolveAlpha) into the unit's model uniforms, userDefined[8] (v[6].x in
+	// ModelVertProgGL4.glsl), where the GL4 model shaders dither the model out. Per drawn frame, the drawer's update.
+	constexpr int DISSOLVE_SLOT = 8;
+	void WriteDissolve(const CUnit* unit);
 }

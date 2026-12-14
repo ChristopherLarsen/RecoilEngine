@@ -6,6 +6,8 @@
 #include <memory>
 #include <string>
 
+#include "Game/KT1/Core/MeshDissolve/MeshDissolve.h"
+#include "Rendering/Models/ModelsMemStorage.h"
 #include "Rendering/SupComZoomLevel.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -18,12 +20,12 @@ CONFIG(int, SupComModelCutoff).defaultValue(1).minimumValue(0).maximumValue(1).d
 
 CONFIG(int, SupComMeshDissolve).defaultValue(1).minimumValue(0).maximumValue(1).description(
 	"Kardashev: unit models fade out over a zoom band below their model cutoff instead of popping (ren_MeshDissolve).");
-CONFIG(float, SupComMeshDissolveBand).defaultValue(30.0f).minimumValue(0.0f).description(
-	"Kardashev: zoom width band (map units) below a unit's model cutoff over which its model fades out.");
+CONFIG(float, SupComMeshDissolveBand).defaultValue(20.0f).minimumValue(0.0f).description(
+	"Kardashev: zoom width band (map units) below a unit's model cutoff over which its model fades out (ren_MeshDissolve).");
 
 namespace SupComModelCutoff {
 	static bool dissolveOn = true;
-	static float dissolveBand = 30.0f;  // PLACEHOLDER: map units; the original's ren_MeshDissolveCutoff band not measured
+	static float dissolveBand = KT1::Core::MeshDissolve::BAND;  // PARITY: ren_MeshDissolve 20, map units
 	// PARITY (icons I-10): near the original's last mesh LOD cutoffs plus their dissolve band (small units about 235,
 	// factories and large units about 520)
 	static constexpr float SMALL_CUTOFF = 230.0f;
@@ -76,15 +78,20 @@ namespace SupComModelCutoff {
 	}
 
 	bool HideModel(const CUnit* unit) {
-		return unit->unitDef != nullptr && width > CutoffOf(unit);
+		if (unit->unitDef == nullptr) return false;
+		if (!dissolveOn) return width > CutoffOf(unit);
+		return KT1::Core::MeshDissolve::Alpha(width, CutoffOf(unit), dissolveBand) <= 0.0f;   // 20-037: below 0.2 skipped
 	}
 
 	float DissolveAlpha(const CUnit* unit) {
 		if (unit->unitDef == nullptr || !on) return 1.0f;
 		const float cutoff = CutoffOf(unit);
 		if (width > cutoff) return 0.0f;
-		if (!dissolveOn || dissolveBand <= 0.0f) return 1.0f;
-		const float t = (cutoff - width) / dissolveBand;
-		return t >= 1.0f ? 1.0f : (t <= 0.0f ? 0.0f : t);
+		if (!dissolveOn) return 1.0f;
+		return KT1::Core::MeshDissolve::Alpha(width, cutoff, dissolveBand);
+	}
+
+	void WriteDissolve(const CUnit* unit) {
+		modelUniformsStorage.GetObjUniformsArray(unit).userDefined[DISSOLVE_SLOT] = 1.0f - DissolveAlpha(unit);
 	}
 }

@@ -241,6 +241,7 @@ void CUnitDrawerData::Update()
 			UpdateUnitIconState(u);
 
 		UpdateCommon(u);
+		SupComModelCutoff::WriteDissolve(u); // KT1 hook: 20-037 dissolve near the model cutoff (ren_MeshDissolve)
 	};
 
 	if (mtModelDrawer) {
