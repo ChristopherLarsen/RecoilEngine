@@ -127,6 +127,8 @@ inline BlastDefSource BlastSource(const UnitDef& ud, const std::string* code) {
 	s.shield = ud.shieldWeaponDef != nullptr;
 	s.fallGravity = Number(cp, "supcom_air_fall_gravity", 0);
 	s.mass = ud.cost.metal;
+	s.deathBeat = Number(cp, "spc_death_beat", -1);
+	s.deathDelay = Number(cp, "death_delay", -1);
 	return s;
 }
 

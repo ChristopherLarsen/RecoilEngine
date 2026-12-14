@@ -194,6 +194,25 @@ KT1_RATE_CASE("CMB-008-R5", "a death blast goes off a beat after the kill, hits 
 	KT1_CHECK_EQ(static_cast<int>(f.state.lastBlast.hits.size()), 2);
 }
 
+KT1_RATE_CASE("13-022-BEAT", "a def's own beat and death delay (T4DEATH): the blast waits its own beat, capped one step before its own removal") {
+	const int sps = testCase.StepsPerSecond();
+	Fixture f(sps);
+	BlastDefSource own; own.deathBlast = "40, 1.5"; own.mobile = true; own.deathBeat = 2.3f; own.deathDelay = 3.9f;
+	f.blasts.units[TANK] = MakeBlastDef(own, f.config, f.armour);
+	const int beat = std::min(static_cast<int>(std::floor(2.3f * sps + 0.5f)), static_cast<int>(std::floor(3.9f * sps)) - 1);
+	KT1_CHECK_EQ(BeatStepsFor(f.params, &f.blasts.units[TANK]), beat);
+	KT1_CHECK_EQ(BeatStepsFor(f.params, nullptr), f.params.beatSteps);
+	BlastDefSource capped; capped.deathBlast = "40, 1.5"; capped.mobile = true; capped.deathBeat = 2.3f;   // the config's delay caps it
+	const BlastDef cd = MakeBlastDef(capped, f.config, f.armour);
+	KT1_CHECK_EQ(BeatStepsFor(f.params, &cd), std::max(0, static_cast<int>(std::floor(0.3f * sps)) - 1));
+	f.Add(1, TANK, 0, 0); f.Add(2, TANK, 1, 6);
+	BlastUnitDestroyed(f.state, f.Cx(), {1, TANK, 0, NONE, false, false}, 100, f.world);
+	RunBlasts(f.state, f.Cx(), 100 + beat - 1, f.world);
+	KT1_CHECK(f.world.adds.empty());
+	RunBlasts(f.state, f.Cx(), 100 + beat, f.world);
+	KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
+}
+
 KT1_CASE("CMB-008-NOBLAST", "no blast for a unit removed, an unfinished unit or a removal") {
 	Fixture f(30);
 	f.params.beatSteps = 0;

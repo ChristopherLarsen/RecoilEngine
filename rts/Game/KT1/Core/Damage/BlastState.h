@@ -42,6 +42,8 @@ struct BlastDef {
 	BlastKind kind = BlastKind::Death;
 	BlastZone zone, also;
 	float mass = 0;                // metal cost: the kill credit of a crash
+	float beatS = -1;              // customParams.spc_death_beat (13-022): its own beat in seconds; below 0: the config's
+	float delayS = -1;             // customParams.death_delay: its own death delay in seconds; below 0: the config's
 };
 
 // the def data MakeBlastDef reads (spc_death.lua ForDef)
@@ -58,6 +60,8 @@ struct BlastDefSource {
 	bool shield = false;
 	float fallGravity = 0;         // customParams.supcom_air_fall_gravity
 	float mass = 0;
+	float deathBeat = -1;          // customParams.spc_death_beat (seconds)
+	float deathDelay = -1;         // customParams.death_delay (seconds)
 };
 
 // def parameters first, else the config's roster values by code; the armour table gives the damage type's index
@@ -74,6 +78,9 @@ struct BlastDefs {
 struct BlastParams {
 	int32_t beatSteps = 0;         // max(0, min(floor(beat * rate + 0.5), floor(death delay * rate) - 1))
 	int32_t landingBoundSteps = 0;
+	int32_t stepsPerSecond = 1;
+	float beatS = 0;               // the config's beat (seconds)
+	float delayS = 0;              // the config's death delay (seconds): a def's own beat is capped by it unless it has its own
 	int32_t weaponDef = NONE;      // the blast weapon
 	float queryPad = 0;
 	float inFlightHeight = 0;
@@ -82,6 +89,11 @@ struct BlastParams {
 };
 
 BlastParams MakeBlastParams(const DamageConfig& config, int32_t stepsPerSecond, int32_t blastWeaponDef);
+
+// max(0, min(floor(beat * rate + 0.5), floor(delay * rate) - 1)): the blast goes off before the unit is removed
+int32_t BeatSteps(float beatS, float delayS, int32_t stepsPerSecond);
+// the def's own beat (13-022), else the config's
+int32_t BeatStepsFor(const BlastParams& params, const BlastDef* def);
 
 enum class AirState : uint8_t { NotAircraft, Landed, Flying, Crashing };
 
