@@ -50,7 +50,13 @@ struct NukeBody {
 	std::string name, shape;          // shape: dome, ring, stem, cap, sphere, crater or disc
 	float t0 = 0.0f, growS = 0.0f, life = 0.0f, r0 = 0.0f, r1 = 0.0f, h = 0.0f;   // h: height reached (stem, dome), or centre height (cap, sphere)
 	float color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+	// a mesh body (port 21-037): its scale follows the original's script in stages instead of r0->r1. k0: the scale at t0, as a share
+	// of r0; stages: [t, xz, y, vy, ay] each, from t seconds after t0: scale rates per second as shares of r0 (across, up), and the
+	// rise speed (elmos/s) and its acceleration (elmos/s^2). Empty: the plain growth above.
+	float k0 = 1.0f;
+	std::vector<float> stages;
 };
+struct NukeMeshScale { float xz = 1.0f, y = 1.0f, rise = 0.0f; };   // shares of r0, never below 0; rise in elmos
 struct NukeBodySet { std::string name; std::vector<NukeBody> bodies; };
 
 struct NukeVariant {
@@ -101,6 +107,7 @@ struct NukePlan {
 struct NukeBodyNow {                  // one body at one age: radius and height already scaled by the plan
 	const NukeBody* body = nullptr;
 	float radius = 0.0f, height = 0.0f, alpha = 0.0f;
+	float vert = 0.0f;                // the vertical half axis: the radius, unless a mesh body's stages stretch it
 };
 using NukeBodyAt = NukeBodyNow;
 
@@ -123,6 +130,8 @@ void PlanNuke(const NukeConfig& c, std::string_view variant, const NukeState& st
 NukeEmitted EmitNuke(const NukePlan& plan, const Core::Fx::Vec3& pos, float now, float seed, const NukeAdd& add);
 // the plan's bodies alive at `age` seconds after the blast: before t0 and at t0+life they are absent
 std::vector<NukeBodyNow> BodiesAt(const NukePlan& plan, float age);
+// a staged mesh body's scale `local` seconds after its t0 (port 21-037); a body without stages: k0, k0, 0
+NukeMeshScale MeshScaleAt(const NukeBody& b, float local);
 // when the plan is over: the last body end (t0+life), or the decals' life if that is later; 0: neither
 float BodyEnds(const NukePlan& plan);
 

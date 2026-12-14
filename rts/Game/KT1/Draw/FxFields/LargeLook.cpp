@@ -220,6 +220,10 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 				if (body.r1 == 0.0f) Get(d, "radius1", body.r1);
 				Get(d, "h", body.h);
 				Get(d, "color", body.color);
+				Get(d, "k0", body.k0);
+				if (body.k0 == 0.0f) body.k0 = 1.0f;   // DESIGN: not given, the full r0
+				body.stages = Floats(d.Find("stages"));
+				body.stages.resize(body.stages.size() / 5 * 5);   // DESIGN: whole stages only
 				s.bodies.push_back(body);
 			});
 			c.bodySets.push_back(s);
