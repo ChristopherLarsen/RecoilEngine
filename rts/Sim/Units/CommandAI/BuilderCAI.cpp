@@ -390,6 +390,10 @@ bool CBuilderCAI::IsBuildPosBlocked(const BuildInfo& bi, const CUnit** nanoFrame
 
 			// figure out if object is soft- or hard-blocking
 			if (u->beingBuilt) {
+				// KT1 (BLD-005-B3): another army's nanoframe holds the site; the order drops at its start time
+				if (!teamHandler.Ally(owner->allyteam, u->allyteam))
+					return true;
+
 				// we can't or don't want assist finishing the nanoframe
 				// if a mobile unit blocks the position, wait until it is
 				// finished & moved
