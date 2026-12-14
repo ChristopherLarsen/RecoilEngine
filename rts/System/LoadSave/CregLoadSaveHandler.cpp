@@ -7,6 +7,7 @@
 #include "ExternalAI/EngineOutHandler.h"
 #include "CregLoadSaveHandler.h"
 #include "Game/KT1/KT1Registry.h" // KT1 hook: save state
+#include "Game/KT1/Core/Registry/SaveFormat.h" // KT1: whole-save format version
 #include "Map/MapDamage.h"
 #include "Map/ReadMap.h"
 #include "Game/Game.h"
@@ -307,7 +308,8 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 		std::stringstream oss;
 
 		// write our own header. SavePackage() will add its own
-		const std::string& sync = SpringVersion::GetSync();
+		// KT1: the sync version carries the whole-save format stamp (SaveFormat.h)
+		const std::string sync = SpringVersion::GetSync() + KT1::Core::Registry::SaveFormatStamp();
 		const std::string& gameArchive = gameSetup->modName;
 		const char* seal = KT1::Core::Registry::RequiredPackageSaveSeal(gameArchive);
 		WriteString(oss, seal != nullptr ? RequiredPackageSaveVersion(sync, seal, gameArchive, gameSetup->mapName) : sync);
@@ -419,7 +421,7 @@ bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path, const CGam
 
 	std::stringbuf* sbuf = iss.rdbuf();
 	std::string saveVersion;
-	std::string syncVersion = SpringVersion::GetSync();
+	std::string syncVersion = SpringVersion::GetSync() + KT1::Core::Registry::SaveFormatStamp();
 
 	char buf[4096];
 	int len;
@@ -427,6 +429,12 @@ bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path, const CGam
 		sbuf->sputn(buf, len);
 
 	ReadString(iss, saveVersion);
+
+	// KT1: an older (pre zero-Lua) or newer save format is refused with a readable message, even with LoadBadSaves
+	if (const std::string refusal = KT1::Core::Registry::SaveFormatRefusal(saveVersion); !refusal.empty()) {
+		LOG_L(L_ERROR, "[LSH::%s] file \"%s\": %s", __func__, path.c_str(), refusal.c_str());
+		throw content_error(refusal);
+	}
 
 	// Read the exact archive names PreGame will use, from the saved script.
 	// The old auxiliary modName field is historically another copy of mapName.
