@@ -7,6 +7,7 @@
 //   State(a, u) -> "seen" | "contact" | "none" | nil    Also(a, u)    Known(a, fake)    HasArmy(a)
 //   Spoof(u) -> ox, oz    Source(u) -> { [kind] = { r, dr }, vision = { r, landed, under } }    JamReset(u) -> n, at    JamGap(u) -> frame
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -78,6 +79,7 @@ int LDefs(lua_State* L) {
 			d.fakes = static_cast<int32_t>(Number(L, t, "fakes", 0));
 			d.spoofs = Flag(L, t, "spoofs"); d.spoofAsJammer = Flag(L, t, "spoofAsJammer");
 			d.spoof = Number(L, t, "spoof", IC::NONE);
+			d.react = std::max(0.0f, Number(L, t, "react", 0.0f));   // PARITY:12-057 seconds, the def's ReactivateTime; 0 none
 			for (size_t k = 0; k < IC::KINDS; ++k) d.r[k] = Number(L, t, IC::KIND_NAME[k], 0);
 		}
 		lua_pop(L, 1);
