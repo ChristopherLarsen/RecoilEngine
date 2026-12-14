@@ -78,6 +78,7 @@ public:
 
 private:
 	void Open();
+	void BreakTest();
 	void FindWalls();
 	bool AllowOrder(lua_State* L, int first) const;
 	void Tell(const Doors::Note& n);                             // the interface's, and a test's
