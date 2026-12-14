@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace PF = KT1::Core::PlantFall;
@@ -166,4 +167,36 @@ KT1_CASE("PASSHOLD-SAVE", "the saved holds come back") {
 	s.open[4] = {9, true, false};
 	s.sizes[1] = 12;
 	KT1_CHECK(Back(s, t) && t.open[4].heavy == 9 && t.open[4].blocking && !t.open[4].solid && t.sizes[1] == 12);
+}
+
+KT1_CASE("PLANT-SWAY-SPRING", "20-002: a bend under the threshold springs back: it leans, swings back toward upright, overshoots less each time, and settles upright unbroken") {
+	PF::Fall f;
+	PF::Values v;
+	KT1_CHECK(PF::Push(f, 1.0f, 0.0f, 0.052f, std::atan2(1.0f, 0.0f), 0.07f));
+	KT1_CHECK(!f.broken && f.hit);
+	float peak = 0.0f;
+	int ticks = 0;
+	while (!PF::Settled(f) && ticks < 200) {
+		PF::StepFall(f, v);
+		++ticks;
+		KT1_CHECK(f.fallAngle >= 0.0f && f.fallAngle < 0.2f && !f.broken);
+		peak = std::max(peak, f.fallAngle);
+	}
+	KT1_CHECK(peak > 0.03f && ticks > 1 && ticks < 60 && PF::Settled(f));
+}
+KT1_CASE("PLANT-SWAY-UPROOT", "20-002: one brush bends, a push held into the next tick crosses the uproot threshold; a hard push uproots at once") {
+	PF::Fall f;
+	PF::Values v;
+	const float dir = std::atan2(0.0f, 1.0f);
+	KT1_CHECK(PF::Push(f, 0.0f, 1.0f, 0.052f, dir, 0.07f));   // under: bends
+	PF::StepFall(f, v);
+	const PF::Fall before = f;
+	KT1_CHECK(!PF::Push(f, 0.0f, 1.0f, 0.052f, dir, 0.07f));  // over: uprooted, the bend left as it was
+	KT1_CHECK(f.angVel == before.angVel && f.fallAngle == before.fallAngle && !f.broken);
+	PF::Fall g;
+	KT1_CHECK(!PF::Push(g, 0.0f, 1.0f, 0.08f, dir, 0.07f) && !g.hit);   // one push over the threshold
+	PF::Fall h;                                                          // a settled plant takes a brush again
+	KT1_CHECK(PF::Push(h, 0.0f, 1.0f, 0.052f, dir, 0.07f));
+	for (int i = 0; i < 100 && !PF::Settled(h); ++i) PF::StepFall(h, v);
+	KT1_CHECK(PF::Settled(h) && PF::Push(h, 0.0f, 1.0f, 0.052f, dir, 0.07f));
 }

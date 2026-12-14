@@ -97,6 +97,12 @@ void StepFall(Fall& f, const Values& v) {
 	}
 }
 
+bool Push(Fall& f, float nx, float nz, float force, float dir, float uprootAt) {
+	if (f.angVel + force >= uprootAt) return false;   // pushed past what the trunk takes: uprooted
+	Whack(f, nx, nz, force, false, dir);
+	return true;
+}
+
 bool Settled(const Fall& f) {
 	return std::fabs(f.fallAngle) < 0.002f && std::fabs(f.angVel) < 0.002f;   // 20-002, DESIGN: close enough to upright and still
 }

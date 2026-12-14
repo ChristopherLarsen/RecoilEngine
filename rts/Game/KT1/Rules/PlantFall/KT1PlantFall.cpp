@@ -193,6 +193,9 @@ void PlantFall::Burn(int32_t f) {   // R5b: a burning plant that still stands fa
 // 16-053: a hit kicks the plant; broken, the swing speeds up like gravity, else a spring brings it back
 static constexpr float WHACK = 0.01f;   // DESIGN: the kick a felling hit gives, radians a tick
 static constexpr float SWAY_KICK = 0.052f;   // 20-002, DESIGN: the kick a standing plant's brush gives, radians a tick
+static constexpr float SWAY_UPROOT = 0.07f;   // 20-002, DESIGN (cf. the original's tree_UprootFactor): a push that would swing a standing
+                                             // plant faster than this, radians a tick, uproots it; one brush (SWAY_KICK) does not,
+                                             // a push held over the next tick does
 static void Tip(CFeature& t, const PF::Fall& f) {
 	float3 up;
 	PF::TiltUp(math::sin(f.fallAngle), math::cos(f.fallAngle), math::sin(f.fallDir), math::cos(f.fallDir), up.x, up.y, up.z);
@@ -332,11 +335,14 @@ void PlantFall::Contact(float x, float z, int32_t id, int32_t f) {
 	if (t == nullptr || state.fallen.count(falls) != 0) return;
 	float ux = 0, uz = 0;
 	PF::Direction(t->pos.x, t->pos.z, x, z, falls, ux, uz);
-	if (d->kind == PF::SINGLE && state.swaying.count(falls) == 0) {   // 20-002: a brush sways a standing single (a cluster's singles still fall, below)
-		PF::Whack(state.swaying[falls], ux, uz, SWAY_KICK, false, math::atan2(ux, uz));
-		return;
+	if (d->kind == PF::SINGLE) {   // 20-002: a push below the uproot threshold sways a standing single (a cluster's singles still fall, below)
+		PF::Fall bend = state.swaying.count(falls) != 0 ? state.swaying[falls] : PF::Fall{};
+		if (PF::Push(bend, ux, uz, SWAY_KICK, math::atan2(ux, uz), SWAY_UPROOT)) {
+			state.swaying[falls] = bend;
+			return;
+		}
 	}
-	Fall(falls, ux, uz, f);   // already swaying: pushing through fells it (Fall drops the sway entry and starts the breaking swing)
+	Fall(falls, ux, uz, f);   // over the threshold: uprooted (Fall drops the sway entry and starts the breaking swing)
 }
 
 void PlantFall::Topple(int32_t f) {    // 16-053: the swing, a tick at a time, until it lies flat
