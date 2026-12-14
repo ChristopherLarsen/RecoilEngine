@@ -398,7 +398,7 @@ void Dev(lua_State* L) {                                    // the development b
 	constexpr const char* FILE = "LuaUI/dev_main.lua";
 	state.dev = LUA_NOREF;
 	if (M::ModOption("luaui_lite") == "1" || !HudUnits::FileExists(FILE)) return;
-	if (LuaGate::Decide().zeroLua) { LOG("[KT1] LuaUI: %s not loaded (zero_lua, player's game)", FILE); return; }
+	if (LuaGate::Decide().hudNative) { LOG("[KT1] LuaUI: %s not loaded (kt1_hud_native, player's game)", FILE); return; }
 	Global(L, {"VFS", "Include"});
 	lua_pushstring(L, FILE);
 	if (lua_pcall(L, 1, 1, 0) != 0) {
@@ -463,7 +463,7 @@ void Widgets(lua_State* L) {
 	if (lua_isfunction(L, -1)) {
 		Ref(L, state.wg);
 		Ref(L, state.spring);
-		if (HudUnits::FileExists(DATA) && !LuaGate::Decide().zeroLua) {   // zero_lua: never read (the file left the game 2026-12-03)
+		if (HudUnits::FileExists(DATA) && !LuaGate::Decide().hudNative) {   // kt1_hud_native: never read (the file left the game 2026-12-03)
 			Global(L, {"VFS", "Include"});
 			lua_pushstring(L, DATA);
 			lua_call(L, 1, 1);

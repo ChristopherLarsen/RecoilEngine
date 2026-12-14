@@ -895,7 +895,7 @@ void CGame::LoadLua(bool dryRun, bool onlyUnsynced)
 	CLuaHandle::SetDevMode(gameSetup->luaDevMode);
 	LOG("[Game::%s] Lua developer mode %sabled", __func__, (CLuaHandle::GetDevMode()? "en": "dis"));
 
-	if (!dryRun) KT1::LuaGate::Log(); // KT1 hook: player's game or dev run, and the game's zero_lua switch (no state is skipped yet)
+	if (!dryRun) KT1::LuaGate::Log(); // KT1 hook: player's game or dev run, and the game's kt1_hud_native switch (no state is skipped yet)
 	if (!onlyUnsynced) KT1::PassHost::Begin(); // KT1 hook: the passes' Initialize, as LuaRules' gadgets
 
 	const std::string prefix = (dryRun ? "Synced " : (onlyUnsynced ? "Unsynced " : ""));

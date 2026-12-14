@@ -68,16 +68,16 @@ Answer Decide() {
 	const auto get = [&](const char* k) { const auto it = options.find(k); return it != options.end() && it->second == "1"; };
 	const bool shell = CFileHandler::FileExists(SHELL, SPRING_VFS_ZIP) || (get("frontend") && get("setup_menu"));
 	const auto v = R::Classify(options, defaults, l, shell);
-	const Node* sw = lists.Find("zero_lua");
+	const Node* sw = lists.Find("kt1_hud_native");
 	a.dev = v.dev;
 	a.why = v.why;
-	a.zeroLua = !v.dev && sw != nullptr && sw->kind == Node::Kind::Bool && sw->boolean;
+	a.hudNative = !v.dev && sw != nullptr && sw->kind == Node::Kind::Bool && sw->boolean;
 	return a;
 }
 
 void Log() {
 	const auto a = Decide();
-	LOG("[KT1] lua gate: %s (%s), zero_lua %s", a.dev ? "dev" : "player", a.why.c_str(), a.zeroLua ? "on" : "off");
+	LOG("[KT1] lua gate: %s (%s), kt1_hud_native %s", a.dev ? "dev" : "player", a.why.c_str(), a.hudNative ? "on" : "off");
 }
 
 } // namespace KT1::LuaGate

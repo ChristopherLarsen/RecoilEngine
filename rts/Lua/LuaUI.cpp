@@ -97,8 +97,8 @@ CLuaUI::CLuaUI()
 	std::string code = LoadFile(file, mode);
 
 	// KT1: a game whose HUD is the engine's has no LuaUI/main.lua (Game/KT1/UI/HudHost/Handler.h)
-	// KT1: with the game's zero_lua switch on in a player's game (Game/KT1/Host/LuaGate.h) the HUD starts by a C call, no Lua chunk
-	const bool nativeHud = code.empty() && CFileHandler::FileExists("data/tables/gamedata/hud_options.json", SPRING_VFS_ZIP) && KT1::LuaGate::Decide().zeroLua;
+	// KT1: with the game's kt1_hud_native switch on in a player's game (Game/KT1/Host/LuaGate.h) the HUD starts by a C call, no Lua chunk
+	const bool nativeHud = code.empty() && CFileHandler::FileExists("data/tables/gamedata/hud_options.json", SPRING_VFS_ZIP) && KT1::LuaGate::Decide().hudNative;
 	if (nativeHud)
 		code = "-- KT1 HudHandler::LMain, called from C";
 	else if (code.empty() && CFileHandler::FileExists("data/tables/gamedata/hud_options.json", SPRING_VFS_ZIP))
@@ -166,7 +166,7 @@ CLuaUI::CLuaUI()
 
 	lua_settop(L, 0);
 	if (nativeHud) {
-		LOG("[KT1] LuaUI: the engine's HUD started from C (zero_lua), no Lua chunk loaded");
+		LOG("[KT1] LuaUI: the engine's HUD started from C (kt1_hud_native), no Lua chunk loaded");
 		const LuaUtils::ScopedDebugTraceBack traceBack(L);
 		lua_pushcfunction(L, KT1::HudHandler::LMain);
 		static const LuaHashString cmdStr("LoadCode");
