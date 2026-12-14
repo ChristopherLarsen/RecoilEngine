@@ -14,6 +14,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/ZoomFar.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <cmath>
@@ -239,6 +240,7 @@ private:
 		const float now = HudKit::Now();
 		S::DepthTest(false);
 		for (const auto& p: pings) {
+			if (HudZoom::FarOut()) break;   // 19-071: no ping rings zoomed far out
 			const float age = now - p.at;
 			const auto c = Colour(p.kind, std::max(0.0f, 1.0f - age / p.Life()));
 			S::GroundCircle(c, 3.0f, p.place, 40.0f + std::fmod(age, 1.0f) * 80.0f, 32);   // PLACEHOLDER: ring size and pulse

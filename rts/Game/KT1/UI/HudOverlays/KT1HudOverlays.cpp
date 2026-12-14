@@ -19,6 +19,7 @@
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/UI/ZoomFar.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <algorithm>
@@ -223,7 +224,7 @@ private:
 	}
 	void Labels() {
 		drawn = 0;
-		if (!Shown()) return;
+		if (!Shown() || HudZoom::FarOut()) return;   // 19-071: no reclaim labels zoomed far out
 		auto list = S::WrecksInView();
 		std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.metal > b.metal; });
 		const auto heaps = Heaps(list);
