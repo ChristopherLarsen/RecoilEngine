@@ -1,0 +1,28 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: why a unit's sensors are off, one bit per reason (12-055). Engine-free.
+// A switched sensor (radar, sonar, omni) is off while any reason holds; vision and water vision are not switched and
+// ignore every reason here (DESIGN: stun, a toggle and an upgrade swap never blind a unit's eyes).
+// The reasons are kept apart so the UI can say which one it is (the lowest bit that holds is the one named).
+
+#ifndef KT1_CORE_INTEL_REASONS_H
+#define KT1_CORE_INTEL_REASONS_H
+
+#include <cstdint>
+
+namespace KT1::Core::IntelReasons {
+
+enum Why : uint8_t { WHY_NONE = 0, WHY_TOGGLE = 1, WHY_UPGRADE = 2, WHY_STUN = 4, WHY_HOLD = 8 };   // DESIGN
+
+constexpr uint8_t Collect(bool toggledOff, bool upgradeOff, bool stunned, bool held) {
+	return uint8_t((toggledOff ? WHY_TOGGLE : 0) | (upgradeOff ? WHY_UPGRADE : 0) | (stunned ? WHY_STUN : 0) | (held ? WHY_HOLD : 0));
+}
+
+// does the sensor of this kind work for these reasons; switched: the kind is one the reasons can switch off
+constexpr bool Works(bool switched, uint8_t why) { return !switched || why == WHY_NONE; }
+
+// the reason to show: the lowest bit that holds, WHY_NONE when none
+constexpr uint8_t Shown(uint8_t why) { return uint8_t(why & -why); }
+
+} // namespace KT1::Core::IntelReasons
+
+#endif

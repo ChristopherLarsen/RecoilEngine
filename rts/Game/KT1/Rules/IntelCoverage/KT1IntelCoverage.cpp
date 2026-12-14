@@ -109,7 +109,7 @@ void IntelCoverage::SetDefs(std::vector<IC::Def> defs) {
 	state.defs = std::move(defs);
 	needInit = true;
 	std::vector<Core::IntelDetect::Def> d;
-	for (const IC::Def& x : state.defs) d.push_back({x.floater, x.fakes > 0, x.canMove, x.hover, true, x.radarStealth});
+	for (const IC::Def& x : state.defs) d.push_back({x.floater, x.fakes > 0, x.canMove, x.hover, true, x.radarStealth, x.sonarStealth});
 	IntelDetectApi::Defs(d);
 }
 

@@ -28,6 +28,7 @@
 #include <climits>
 #include <utility>
 #include "Game/KT1/Core/Intel/IntelFactsCore.h"
+#include "Game/KT1/Core/Intel/IntelReasons.h"
 #include "Game/KT1/Core/Intel/IntelFactsState.h"
 #include "Game/KT1/Rules/Intel/IntelFactsApi.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
@@ -238,19 +239,20 @@ private:
 		const bool sShadow = shadow || cfg.sensors == SENS_SHADOW;
 		const bool active = Toggles::Active() && Toggles::Test(u, Core::Toggles::Cap::Intel) ?
 			Toggles::Working(u, Core::Toggles::Cap::Intel) : (fl & FL_ACTIVE) != 0;
-		bool on = (!Flag(cfg.onoff, d) || active) && !s.upOff && (fl & FL_STUNNED) == 0;   // 12-055: stun is an off reason
+		uint8_t why = Core::IntelReasons::Collect(Flag(cfg.onoff, d) && !active, s.upOff, (fl & FL_STUNNED) != 0, false);   // 12-055: stun is an off reason
+		bool on = why == Core::IntelReasons::WHY_NONE;
 		const int rt = (d >= 0 && d < (int)cfg.reactDef.size() && cfg.reactDef[d] >= 0) ? cfg.reactDef[d] : cfg.reactTicks;
 		if (rt > 0) {                                                      // PLACEHOLDER 12-057/12-015: re-enabled intel waits before it works
 			if (on && s.prevOn == 0) s.holdUntil = gs->frameNum + rt;
 			s.prevOn = on ? 1 : 0;
-			if (on && gs->frameNum < s.holdUntil) { on = false; s.calm = false; }
+			if (on && gs->frameNum < s.holdUntil) { on = false; why |= Core::IntelReasons::WHY_HOLD; s.calm = false; }
 		}
 		const bool air = Flag(cfg.air, d);
 		const C::Rules& R = cfg.rules;
 		for (int k = 0; k < NSENS; ++k) {
 			Sens& c = s.sens[k];
 			if (!c.has) continue;
-			bool live = !carried && (built || (cfg.unfinished && k == WATER_VISION)) && (on || !SENS_SWITCHED[k]);
+			bool live = !carried && (built || (cfg.unfinished && k == WATER_VISION)) && Core::IntelReasons::Works(SENS_SWITCHED[k], why);
 			float r = c.r;
 			if (SENS_POWER[k]) r = r * s.scale;
 			if (k == WATER_VISION && air && landed) r = r * R.landedVision;
