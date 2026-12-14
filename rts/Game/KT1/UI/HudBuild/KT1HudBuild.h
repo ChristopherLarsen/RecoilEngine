@@ -44,6 +44,8 @@ private:
 	bool CommanderSelection(const std::vector<int>& sel) const;
 	bool CanUpgrade(const std::vector<int>& sel) const;
 	std::string Installed(int unit, const std::string& slot) const;
+	const Core::HudBuild::Upgrades& SetOf(int unit) const;   // leaf 17-009: the command unit's, or a unit code's own (unit_upgrades)
+	void NameUpgrades();
 	void ShowUpgrade(const std::string& name);   // UI-171: the hover card of a command-unit upgrade
 	std::set<std::string> Queued(int unit) const;
 	using Model = std::array<std::array<std::vector<Item>, Core::HudBuild::TIERS>, Core::HudBuild::TYPES>;
@@ -148,6 +150,8 @@ private:
 	bool canSaveQueue = false;
 	bool queueAll = false;               // UI-T11: every queued group shown
 	Core::HudBuild::Upgrades upgrades;
+	std::map<std::string, Core::HudBuild::Upgrades> unitUpgrades;   // leaf 17-009: by unit code, as the Abilities rule has them
+	std::vector<std::string> upgradeNames;                          // the rule's names: the command unit's sorted, then the rest sorted
 	Core::HudKit::UnitValues values;
 	std::optional<std::set<int>> filter;
 	std::map<std::string, std::vector<std::string>> answers;

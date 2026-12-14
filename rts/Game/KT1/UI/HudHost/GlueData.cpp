@@ -304,6 +304,22 @@ void BuildTables(lua_State* L) {                   // the command unit's upgrade
 		}
 		Send(L, "HudBuild", "upgrades", static_cast<int>(names.size()) * FIELDS);
 	}
+	if (const auto* codes = At(HudData::Table("gamedata/cmd_values"), {"unit_upgrades"})) {   // leaf 17-009: deputies' sets, by unit code
+		for (const auto& code: codes->keys) {
+			const auto* set = codes->Find(code);
+			if (set == nullptr) continue;
+			std::vector<std::string> names = set->keys;
+			std::sort(names.begin(), names.end());
+			lua_checkstack(L, static_cast<int>(names.size()) * FIELDS + 1 + LUA_MINSTACK);
+			Push(L, code);
+			for (const auto& n: names) {
+				const auto* u = set->Find(n);
+				for (const auto& text: {n, Word(u, "slot"), Word(u, "requires"), Word(u, "kind"), UpgradeEffect(u)}) Push(L, text);
+				for (const char* key: {"work", "mass", "energy", "shield"}) lua_pushnumber(L, Number(At(u, {key}), 0.0f));
+			}
+			Send(L, "HudBuild", "unitupgrades", static_cast<int>(names.size()) * FIELDS + 1);
+		}
+	}
 	UnitValues(L);
 }
 
