@@ -601,7 +601,11 @@ private:
 		}
 		const float alpha = open ? Option("chatopacity", 0.0f, 1.0f, WINDOW_ALPHA) : ProfileIs("chatfeedbg", true) ? FEED_ALPHA : 0.0f;
 		constexpr float BYTE = 255.0f;             // DESIGN: byte range
-		feed->SetAttribute("style", Fmt("background-color: #0c1014%02x;", static_cast<unsigned>(std::floor(alpha * BYTE))));
+		// 18-002 (ChatConfigModel window position): "chatlift" raises the feed, the hint rows and the line together, in dp
+		constexpr float LIFT_MAX = 400.0f;         // DESIGN: the largest lift the option offers
+		const std::string lift = Fmt(" margin-bottom: %.0fdp;", Option("chatlift", 0.0f, LIFT_MAX, 0.0f));
+		feed->SetAttribute("style", Fmt("background-color: #0c1014%02x;", static_cast<unsigned>(std::floor(alpha * BYTE))) + lift);
+		for (const char* part: {"chatline", "chat-hint"}) if (auto* e = HudKit::El(part)) e->SetAttribute("style", lift);
 	}
 
 	std::deque<Line> lines;
