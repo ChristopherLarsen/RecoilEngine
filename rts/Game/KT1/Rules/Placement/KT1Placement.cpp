@@ -513,6 +513,15 @@ bool StartBlocked(int def, int builder, int team, float x, float z, int facing) 
 	float bx = 0, bz = 0;
 	r->Snap(def, x, z, facing, bx, bz);
 	const CUnit* occ = r->Occupant(def, bx, bz, facing, -1);
+	if (occ == nullptr) {
+		// another army's frame of the same kind on the same site is no assist target (BLD-005-B3)
+		const P::Rect nb = r->Rect(def, bx, bz, facing), np = r->PlaceRect(def, bx, bz, facing);
+		const int ally = teamHandler.AllyTeam(team);
+		for (const CUnit* u : UnitsNear(np)) {
+			if (u->isDead || u->allyteam == ally || !r->IsStructure(u->unitDef->id)) continue;
+			if (P::SiteClash(nb, np, r->UnitRect(*u), r->UnitPlaceRect(*u))) { occ = u; break; }
+		}
+	}
 	if (occ == nullptr) return false;
 	r->placementState.lastOccupant = occ->id;
 	r->Refuse(team, builder, def, P::Reason::OVERLAPS, x, z);
