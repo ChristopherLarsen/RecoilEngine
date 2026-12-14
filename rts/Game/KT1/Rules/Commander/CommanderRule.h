@@ -50,6 +50,9 @@ public:
 	// the death blast (unit_cmd_death)
 	void Died(int32_t unit);
 
+	void GameFrame(int frame) override;   // test only: port leaf 13-092 (mod option kt1_portleavestest)
+	bool portLeavesDone = false;
+
 	Core::Commander::State state;
 	bool takes = false;               // a development gadget takes the notes
 	bool playerOrder = false;         // an order from a player's message

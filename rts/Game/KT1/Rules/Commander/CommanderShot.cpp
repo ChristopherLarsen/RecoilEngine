@@ -19,6 +19,9 @@
 #include "Sim/Units/CommandAI/CommandQueue.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "System/Log/ILog.h"
+#include "Game/KT1/Rules/Common/PortLeavesTest.h"
 #include "System/SpringMath.h"
 
 namespace KT1 {
@@ -29,6 +32,10 @@ namespace {
 float Sq(float v) { return math::pow(v, 2.0f); }   // DESIGN: Lua's ^ 2
 float Energy(int32_t team) { return teamHandler.IsValidTeam(team) ? teamHandler.Team(team)->res.energy : 0.0f; }
 bool Refused(int32_t unit, int32_t target) { return Targeting::ManualFireRefusal(unit, target) != Core::Targeting::Refusal::None; }
+bool ShieldDies(const UnitDef& d) {   // 13-097
+	const auto flag = d.customParams.find("spc_oc_shield_dies");
+	return flag != d.customParams.end() && (flag->second == "true" || flag->second == "1");
+}
 bool AtWork(const CUnit& u, const CCommandQueue& q) {   // R2: no shot while building, repairing, reclaiming or upgrading
 	if (Doors::Building(u) != Doors::NO_UNIT || Doors::ParamOf(u, "cmd_upgrading", 0.0f) == 1.0f) return true;
 	if (q.empty()) return false;
@@ -99,9 +106,8 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 		const float bubble = ShieldsApi::BubbleMax(aimed->id);
 		if (bubble > 0) {
 			const CO::Def* d = state.DefOf(aimed->unitDef->id);
-			wanted = (d != nullptr && d->structure) ? v.dmgMin : bubble;
-			const auto flag = aimed->unitDef->customParams.find("spc_oc_shield_dies");
-			dies = d != nullptr && d->mobile && flag != aimed->unitDef->customParams.end() && (flag->second == "true" || flag->second == "1");
+			wanted = CO::BubbleWanted(v, bubble, d != nullptr && d->structure, wanted);
+			dies = d != nullptr && d->mobile && ShieldDies(*aimed->unitDef);
 		}
 	}
 	const CO::Hit hit = CO::HitOf(v, energy, static_cast<float>(split), wanted);
@@ -150,6 +156,33 @@ int32_t Commander::NearestInReach(const CUnit& u, int32_t team) const {
 		bestD = d;
 	}
 	return best;
+}
+
+// test only (mod option kt1_portleavestest): a shot at a mobile unit under its bubble is sized to the bubble, a
+// structure's to the minimum, no bubble leaves the wanted damage; with ample energy the hit is that size within the bounds;
+// the defs flagged spc_oc_shield_dies are mobile (13-092)
+void Commander::GameFrame(int frame) {
+	if (portLeavesDone || frame <= 0 || gs->frameNum <= 0) return;
+	portLeavesDone = true;
+	if (!PortLeaves::Wanted("13-092")) return;
+	const CO::Shot& v = state.values.shot;
+	const float bubble = std::max(v.dmgMin, 1.0f) * 1.5f, wanted = v.dmgMin + 1.0f;
+	bool ok = v.dmgMax >= v.dmgMin && v.dmgMax > 0;
+	ok = ok && CO::BubbleWanted(v, bubble, false, wanted) == bubble;
+	ok = ok && CO::BubbleWanted(v, bubble, true, wanted) == v.dmgMin;
+	ok = ok && CO::BubbleWanted(v, 0.0f, false, wanted) == wanted;
+	const float ample = (v.minStored + 1.0f) * 1.0e6f;
+	const CO::Hit hit = CO::HitOf(v, ample, 1.0f, CO::BubbleWanted(v, bubble, false, wanted));
+	ok = ok && hit.damage == std::max(v.dmgMin, std::min(v.dmgMax, bubble));
+	int flagged = 0, mobile = 0;
+	for (const UnitDef& d : unitDefHandler->GetUnitDefsVec()) {
+		if (d.id <= 0 || !ShieldDies(d)) continue;
+		flagged += 1;
+		const CO::Def* cd = state.DefOf(d.id);
+		mobile += (cd != nullptr && cd->mobile) ? 1 : 0;
+	}
+	ok = ok && flagged > 0 && mobile == flagged;
+	LOG("[PL13] 13-092 overcharge vs shields %s (damage %.0f vs bubble %.0f, %d of %d flagged mobile)", ok ? "ok" : "FAIL", hit.damage, bubble, mobile, flagged);
 }
 
 void Commander::ShotFrame(int32_t f) {

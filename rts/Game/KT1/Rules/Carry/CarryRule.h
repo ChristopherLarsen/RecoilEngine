@@ -46,6 +46,9 @@ public:
 	Core::Cargo::Transport View(const CUnit& t) const;
 	bool FitsCargo(const CUnit& t, const CUnit& c) const;
 	bool CommandBarred(const CUnit& t, const CUnit& c) const;   // port 13-091
+	static bool CommandBarred(const UnitDef& t, const UnitDef& c);   // port 13-091, by def
+	void GameFrame(int frame) override;   // test only: port leaf 13-091 (mod option kt1_portleavestest)
+	bool portLeavesDone = false;
 	void SelectLoad(int32_t t, const std::vector<int32_t>& cands, std::vector<int32_t>& taken, std::vector<int32_t>& left) const;
 	bool Full(const CUnit& t) const;
 	void NoteRefused(int32_t t, int32_t n, bool add);
