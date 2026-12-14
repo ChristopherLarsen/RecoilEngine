@@ -58,6 +58,11 @@ bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord&
 // FRM-005 v1: do two units share a formation lane? `a`/`b` are hold groups (issued from 1; absent is -1, never shared);
 // an attacking unit shares no lane
 bool SameFormationLayer(int32_t a, int32_t b, bool attackingA, bool attackingB);
+// 03-036 (CAiFormationInstance lane membership): a capped member that starts attacking leaves its lane: its cap and
+// lane facts are dropped (the hold stays) so it is free to fight; a loose member re-joins (re-capped) once its target
+// clears and it moves off its slot. What one Lags pass does with a held member:
+enum class LaneStep { Keep, Leave, Rejoin, Out };
+LaneStep LaneStepOf(bool capped, bool capPending, bool attacking, bool offSlotMoving);
 
 // The lag of one member along the route (what is left to its slot), map units
 Num Lag(const HoldRecord& m, Num ux, Num uz, Num dx, Num dz, Num mu);

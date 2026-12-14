@@ -931,3 +931,73 @@ KT1_CASE("FRM-CORE-GUARD-DEFAULTS", "Q-FRM: with no guard table the ring runs on
 	KT1_CHECK(d.firstRing == 2 && d.ringPlaces == 6);
 	KT1_CHECK(d.squeeze == static_cast<Num>(1.167) && d.spacingExtra == 2);
 }
+
+KT1_CASE("FRM-LAYER-GROUPS", "03-035: ground and air planned apart, each its own leader; overlapping layers merge, air follows the ground leader at the slower speed") {
+	// four tanks (speed 50) and two fliers (speed 200) ordered to (0, 0): each layer gets its own slot grid around the
+	// destination, so both centres are there and the layers overlap -> merged
+	std::vector<Member> m;
+	for (UnitId id = 1; id <= 4; ++id) m.push_back(Unit(id, Role::Front, id, 0, -40));
+	for (UnitId id = 5; id <= 6; ++id) {
+		Member a = Unit(id, Role::Front, id, 0, -40);
+		a.fly = true;
+		a.speed = 200;
+		m.push_back(a);
+	}
+	LayerPlans lp;
+	const bool merged = PlanLayers(m, {0, 0, 0, 1, 0, 8}, Sf1(), Sf1Width, lp);
+	KT1_CHECK(lp.hasGround && lp.hasAir);
+	KT1_CHECK_EQ(lp.ground.slots.size(), size_t(4));
+	KT1_CHECK_EQ(lp.air.slots.size(), size_t(2));
+	for (const Slot& s : lp.ground.slots) KT1_CHECK(s.id >= 1 && s.id <= 4);   // no flier in the ground grid
+	for (const Slot& s : lp.air.slots) KT1_CHECK(s.id >= 5 && s.id <= 6);
+	KT1_CHECK(lp.groundInfo.leader >= 1 && lp.groundInfo.leader <= 4);
+	KT1_CHECK(merged && lp.merged);
+	KT1_CHECK_EQ(lp.airInfo.leader, lp.groundInfo.leader);   // the fliers follow the ground leader
+	KT1_CHECK(lp.airInfo.slowest == 50 && lp.groundInfo.slowest == 50);   // and keep the army's pace
+	// air alone: one layer, its own leader, nothing merged
+	std::vector<Member> air(m.begin() + 4, m.end());
+	LayerPlans la;
+	KT1_CHECK(!PlanLayers(air, {0, 0, 0, 1, 0, 8}, Sf1(), Sf1Width, la));
+	KT1_CHECK(!la.hasGround && la.hasAir && la.airInfo.leader >= 5 && la.airInfo.slowest == 200);
+}
+
+KT1_CASE("FRM-LANE-ATTACK", "03-036: a capped member that attacks leaves its lane; once the target clears and it moves off its slot it re-joins") {
+	KT1_CHECK(LaneStepOf(true, false, false, true) == LaneStep::Keep);
+	KT1_CHECK(LaneStepOf(true, false, true, true) == LaneStep::Leave);     // attacking: out of the formation
+	KT1_CHECK(LaneStepOf(false, false, true, true) == LaneStep::Out);      // still attacking: stays out
+	KT1_CHECK(LaneStepOf(false, false, false, true) == LaneStep::Rejoin);  // target clear, moving off its slot: back in
+	KT1_CHECK(LaneStepOf(false, false, false, false) == LaneStep::Out);    // on its slot or stopped: nothing to pace
+	KT1_CHECK(LaneStepOf(false, true, false, true) == LaneStep::Out);      // a queued cap waits for its order
+	KT1_CHECK(!SameFormationLayer(1, 1, true, false) && SameFormationLayer(1, 1, false, false));
+}
+
+KT1_CASE("FRM-REPLAN-CENTRE", "03-047: slots paired again around the live centre; units the route swapped across trade slots, a second pass changes nothing") {
+	// two front slots across -4 and +4 (unit 1 left, unit 2 right); on the way unit 1 drifted to x = +20, unit 2 to
+	// x = -20 around the live centre (0, 0), right = +x: Assign pairs by across, so they trade
+	std::vector<Slot> slots(2);
+	slots[0].cat = slots[1].cat = Category::Front;
+	slots[0].id = 1; slots[0].across = -4;
+	slots[1].id = 2; slots[1].across = 4;
+	std::vector<Member> m{Unit(1, Role::Front, 1, 20, 0), Unit(2, Role::Front, 2, -20, 0)};
+	for (Member& u : m) u.cat = Category::Front;
+	const std::vector<UnitId> changed = Replan(slots, m, 0, 0, 1, 0);
+	KT1_CHECK_EQ(changed.size(), size_t(2));
+	KT1_CHECK(slots[0].id == 2 && slots[1].id == 1);
+	KT1_CHECK(Replan(slots, m, 0, 0, 1, 0).empty());
+	KT1_CHECK(!ReplanDue(0, 0, 30) && !ReplanDue(89, 0, 30) && ReplanDue(90, 0, 30) && ReplanDue(190, 10, 30));
+}
+
+KT1_CASE("FRM-CAT-AA-SHIELD", "03-049: anti-air from the weapons (every one air-only), shields from the def; each its own category") {
+	const uint32_t AIR = 1u << 3, LAND = 1u << 4;
+	const std::vector<uint32_t> flak{AIR, AIR}, mixed{AIR, AIR | LAND}, none{}, any{0};
+	KT1_CHECK(AntiAirByWeapons(flak, AIR));
+	KT1_CHECK(!AntiAirByWeapons(mixed, AIR));   // one weapon hits ground: not AA
+	KT1_CHECK(!AntiAirByWeapons(none, AIR));    // unarmed
+	KT1_CHECK(!AntiAirByWeapons(any, AIR));     // no target restriction
+	Member s = Unit(1, Role::Support, 1);
+	s.shield = true;
+	Member a = Unit(2, Role::Front, 2);
+	a.antiAir = true;
+	KT1_CHECK(CategoryOf(s) == Category::Shield && CategoryOf(a) == Category::AntiAir);
+	KT1_CHECK(CategoryOf(Unit(3, Role::Front, 3)) == Category::Front);
+}

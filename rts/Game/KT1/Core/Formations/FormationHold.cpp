@@ -168,4 +168,10 @@ bool SettleEnds(HoldRecord& m, int32_t f, int32_t fps) {
 	return f - m.settled > SETTLE_S * fps;
 }
 
+LaneStep LaneStepOf(bool capped, bool capPending, bool attacking, bool offSlotMoving) {
+	if (capped) return attacking ? LaneStep::Leave : LaneStep::Keep;
+	if (capPending || attacking) return LaneStep::Out;
+	return offSlotMoving ? LaneStep::Rejoin : LaneStep::Out;
+}
+
 } // namespace KT1::Core::Formations
