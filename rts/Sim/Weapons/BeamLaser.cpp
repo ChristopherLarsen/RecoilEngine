@@ -661,7 +661,7 @@ void CBeamLaser::FireInternal(float3 curDir)
 	if (due && !sweepFireState.IsSweepFiring() &&
 			weaponDef->customParams.find("retarget_on_miss") != weaponDef->customParams.end()) {
 		const bool hitTarget = (hitUnit == GetCurrentTarget().unit);
-		const auto landed = KT1::Core::Projectiles::BeamEventOf(hitTarget, stoppedByProjectile || hitShield != nullptr);
+		const auto landed = KT1::Core::Projectiles::BeamEventOf(hitTarget, stoppedByProjectile || stoppedByShield || hitShield != nullptr);
 
 		if (landed != KT1::Core::Projectiles::BeamEvent::Irrelevant)
 			SupComTargeting::ShotLanded(owner->id, weaponNum, hitUnit ? hitUnit->id : -1, gs->frameNum);
