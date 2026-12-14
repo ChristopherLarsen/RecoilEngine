@@ -337,7 +337,9 @@ private:
 		if (!Input::KeyDown(spinKey->key)) return spinKey.reset();
 		const auto keys = U::Keys();
 		if (keys.alt) return;
-		const float rate = pace.keySpin * (keys.ctrl ? pace.keySpinFast : 1.0f) * std::numbers::pi_v<float> / 180.0f;   // DESIGN: degrees to radians
+		// 19-012: the player scales the key turn (cam_keyspin) and the Ctrl acceleration (cam_keyspinfast), both 1 by default
+		const float speed = std::clamp(ProfileNumber("cam_keyspin", 1.0f), 0.1f, 4.0f), fast = std::clamp(ProfileNumber("cam_keyspinfast", 1.0f), 0.25f, 4.0f);   // DESIGN: option bounds
+		const float rate = pace.keySpin * speed * (keys.ctrl ? pace.keySpinFast * fast : 1.0f) * std::numbers::pi_v<float> / 180.0f;   // DESIGN: degrees to radians
 		Input::SetCamera({{"turn", spinKey->dir * rate * dt}});
 	}
 
