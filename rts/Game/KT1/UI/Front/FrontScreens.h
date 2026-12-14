@@ -12,6 +12,7 @@ namespace KT1::Front {
 
 std::unique_ptr<Screen> MakeMain(Host& host);
 std::unique_ptr<Screen> MakeCredits(Host& host);
+std::unique_ptr<Screen> MakeLicence(Host& host);
 std::unique_ptr<Screen> MakeSkirmish(Host& host);
 std::unique_ptr<Screen> MakeOptions(Host& host);
 std::unique_ptr<Screen> MakeReplays(Host& host);
