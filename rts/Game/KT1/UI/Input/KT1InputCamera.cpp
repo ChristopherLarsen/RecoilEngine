@@ -50,6 +50,7 @@ protected:
 			{"callin", "SelectionChanged", "selected"},
 			{"shutdown", "", "end"},
 			{"action", "track", "command", {"=track", "=-1"}},
+			{"action", "track_minimap", "command", {"=track", "=-1"}},   // port 19-060: the view follows the first selected unit; the overview map shows that view
 			{"action", "cam_reset", "command", {"=reset", "=1"}},
 			{"action", "cam_pop", "pop"},
 			{"action", "cam_look", "look", {"camLook.Key"}},
