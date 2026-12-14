@@ -252,15 +252,15 @@ private:
 		wide = Now();
 		Remember();
 		if (M::CameraState().name == "kardashev") return Input::SetCamera({{"wide", 1.0f}}, 0.0f);
-		constexpr float OUT = 1.15f, DOWN = 2.677f;         // DESIGN: the stock camera's
+		constexpr float kOutFactor = 1.15f, kDownPitch = 2.677f;         // DESIGN: the stock camera's
 		const auto map = Input::MapSize();
 		auto c = wide;
 		c["px"] = map.x * 0.5f;            // DESIGN: the middle
 		c["pz"] = map.z * 0.5f;            // DESIGN: the middle
 		c["py"] = U::Height(c["px"], c["pz"]);
-		c["dist"] = c["height"] = std::max(map.x, map.z) * OUT;
+		c["dist"] = c["height"] = std::max(map.x, map.z) * kOutFactor;
 		if (M::CameraState().name == "spring") {
-			c["rx"] = DOWN;
+			c["rx"] = kDownPitch;
 			c["ry"] = 0.0f;
 		}
 		Go(c);
