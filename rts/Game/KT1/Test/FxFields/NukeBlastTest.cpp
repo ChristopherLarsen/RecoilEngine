@@ -254,3 +254,65 @@ KT1_CASE("NUKE-BODIES-ENDS", "the plan ends with its last body, unless a decal o
 	PlanNuke(c, "none", {}, p);
 	KT1_CHECK(Near(BodyEnds(p), 0.0f));
 }
+
+namespace {
+// the strategic warhead's fireball dome (port 21-037), as fx_nuke.lua gives it: UniformScale 17 x 8 elmos, Lifetime 45, three
+// stages of UEFNukeEffect01's script (ticks 0, 40, 90 of 0.1 s)
+NukeConfig MeshSet(float scale) {
+	NukeConfig c;
+	NukeBody dome; dome.name = "dome"; dome.shape = "dome"; dome.t0 = 0.2f; dome.life = 45.0f; dome.r0 = 136.0f; dome.h = -40.0f;
+	dome.stages = {0.0f, 0.3f, 0.3f, 2.0f, 0.0f,   4.0f, -0.01f, -0.12f, 24.0f, -4.0f,   9.0f, -0.1f, -0.1f, 4.0f, -4.0f};
+	NukeBody plume; plume.name = "plume"; plume.shape = "plume"; plume.life = 26.0f; plume.r0 = 49.832f; plume.k0 = 0.229f;
+	plume.stages = {0.0f, 0.223f, 0.223f, 4.28f, 0.0f,   2.4f, 0.086f, 0.086f, 4.28f, 0.0f};
+	c.bodySets = {{"mesh", {dome, plume}}};
+	NukeVariant v; v.name = "mesh"; v.bodies = "mesh"; v.scale = scale;
+	c.variants = {v};
+	return c;
+}
+}
+
+KT1_CASE("NUKE-MESH-STAGES", "the dome swells 0.3 a second to 2.2 x at 4 s, flattens to 2.15 x 1.6 by 9 s, then shrinks to nothing") {
+	NukeBody dome = MeshSet(1.0f).bodySets[0].bodies[0];
+	NukeMeshScale m = MeshScaleAt(dome, 0.0f);
+	KT1_CHECK(Near(m.xz, 1.0f) && Near(m.y, 1.0f) && Near(m.rise, 0.0f));
+	m = MeshScaleAt(dome, 2.0f);
+	KT1_CHECK(Near(m.xz, 1.6f) && Near(m.y, 1.6f) && Near(m.rise, 4.0f));
+	m = MeshScaleAt(dome, 4.0f);
+	KT1_CHECK(Near(m.xz, 2.2f) && Near(m.y, 2.2f) && Near(m.rise, 8.0f));
+	m = MeshScaleAt(dome, 9.0f);
+	KT1_CHECK(Near(m.xz, 2.15f) && Near(m.y, 1.6f) && Near(m.rise, 8.0f + 120.0f - 50.0f));
+	m = MeshScaleAt(dome, 20.0f);
+	KT1_CHECK(Near(m.xz, 1.05f) && Near(m.y, 0.5f));
+	m = MeshScaleAt(dome, 30.0f);
+	KT1_CHECK(Near(m.xz, 0.05f) && Near(m.y, 0.0f));
+	KT1_CHECK(Near(MeshScaleAt(dome, 40.0f).xz, 0.0f));
+}
+
+KT1_CASE("NUKE-MESH-PLAN", "a planned mesh body: absent before its t0, r0 times its stage scale, the plan's scale on top, gone at its life") {
+	const NukeConfig c = MeshSet(1.0f);
+	NukePlan p;
+	PlanNuke(c, "mesh", {}, p);
+	KT1_CHECK(p.ok && p.bodies != nullptr);
+	KT1_CHECK(FindBody(BodiesAt(p, 0.1f), "dome") == nullptr);
+	const std::vector<NukeBodyNow> swollen = BodiesAt(p, 4.2f);
+	const NukeBodyNow* dome = FindBody(swollen, "dome");
+	KT1_CHECK(dome != nullptr && Near(dome->radius, 299.2f) && Near(dome->vert, 299.2f) && Near(dome->height, -32.0f));
+	const std::vector<NukeBodyNow> flat = BodiesAt(p, 9.2f);
+	dome = FindBody(flat, "dome");
+	KT1_CHECK(dome != nullptr && Near(dome->radius, 292.4f) && Near(dome->vert, 217.6f));
+	KT1_CHECK(FindBody(BodiesAt(p, 45.2f), "dome") == nullptr && FindBody(BodiesAt(p, 45.1f), "dome") != nullptr);
+	NukePlan wide;
+	const NukeConfig twice = MeshSet(2.0f);   // the plan points into its config
+	PlanNuke(twice, "mesh", {}, wide);
+	const std::vector<NukeBodyNow> big = BodiesAt(wide, 4.2f);
+	KT1_CHECK(FindBody(big, "dome") != nullptr && Near(FindBody(big, "dome")->radius, 598.4f));
+	KT1_CHECK(Near(BodyEnds(p), 45.2f));
+}
+
+KT1_CASE("NUKE-MESH-PLUME", "a plume starts at its set factor 0.229 and steps its rate at 2.4 s") {
+	const NukeBody plume = MeshSet(1.0f).bodySets[0].bodies[1];
+	KT1_CHECK(Near(MeshScaleAt(plume, 0.0f).xz, 0.229f));
+	KT1_CHECK(Near(MeshScaleAt(plume, 2.4f).xz, 0.229f + 0.223f * 2.4f));
+	KT1_CHECK(Near(MeshScaleAt(plume, 4.4f).xz, 0.229f + 0.223f * 2.4f + 0.086f * 2.0f));
+	KT1_CHECK(Near(MeshScaleAt(plume, 2.4f).rise, 4.28f * 2.4f));
+}

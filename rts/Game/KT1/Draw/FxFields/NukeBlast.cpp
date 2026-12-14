@@ -159,6 +159,13 @@ std::vector<NukeBodyNow> BodiesAt(const NukePlan& plan, float age) {
 		now.body = &b;
 		now.radius = (b.r0 + (b.r1 - b.r0) * grown) * plan.scale;
 		now.height = (placed ? b.h : b.h * grown) * plan.scale;
+		now.vert = now.radius;
+		if (!b.stages.empty()) {   // a mesh body: the original's scale stages (port 21-037)
+			const NukeMeshScale m = MeshScaleAt(b, local);
+			now.radius = b.r0 * m.xz * plan.scale;
+			now.vert = b.r0 * m.y * plan.scale;
+			now.height = (b.h + m.rise) * plan.scale;
+		}
 		const float fadeIn = std::clamp(local / 0.3f, 0.0f, 1.0f);                       // DESIGN: as the decals fade in
 		const float fadeS = b.life * 0.25f;                                              // DESIGN: gone over its last quarter
 		const float fadeOut = fadeS > 0.0f ? std::clamp((b.life - local) / fadeS, 0.0f, 1.0f) : 1.0f;
@@ -167,6 +174,24 @@ std::vector<NukeBodyNow> BodiesAt(const NukePlan& plan, float age) {
 		out.push_back(now);
 	}
 	return out;
+}
+
+NukeMeshScale MeshScaleAt(const NukeBody& b, float local) {
+	NukeMeshScale m;
+	m.xz = m.y = b.k0;
+	const size_t n = b.stages.size() / 5;
+	for (size_t i = 0; i < n; ++i) {
+		const float* s = &b.stages[i * 5];
+		const float until = i + 1 < n ? std::min(local, b.stages[(i + 1) * 5]) : local;
+		if (until <= s[0]) break;
+		const float dt = until - s[0];
+		m.xz += s[1] * dt;
+		m.y += s[2] * dt;
+		m.rise += s[3] * dt + 0.5f * s[4] * dt * dt;
+	}
+	m.xz = std::max(0.0f, m.xz);
+	m.y = std::max(0.0f, m.y);
+	return m;
 }
 
 float BodyEnds(const NukePlan& plan) {

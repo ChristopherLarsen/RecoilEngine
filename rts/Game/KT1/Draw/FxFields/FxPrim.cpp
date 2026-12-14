@@ -18,6 +18,7 @@ constexpr int CIRCLE_SEGMENTS = 24;              // DESIGN
 constexpr int SIDES = 8;                         // DESIGN: the hull's
 constexpr float NOSE_AT = 0.78f;                 // DESIGN: share of the length
 constexpr int FINS = 4;                          // DESIGN
+constexpr int MESH_SIDES = 24, MESH_BANDS = 12;  // DESIGN: the mesh body's segments around and pole to pole
 
 float At(const GroundAt& g, float x, float z) { return g.height(g.ctx, x, z); }
 void Vertex(const Vec3& v) { glVertex3f(v.x, v.y, v.z); }
@@ -40,6 +41,26 @@ void Glow(const CameraFacts& cam, const Vec3& at, float radius, const Rgba& c, i
 	}
 	glEnd();
 	glEnable(GL_DEPTH_TEST);
+}
+
+void MeshBody(const Vec3& at, float rx, float ry, const Rgba& c, bool hemi) {
+	constexpr float HALF_TURN = TAU * 0.5f;
+	const int first = hemi ? MESH_BANDS / 2 : 0;
+	glDepthMask(GL_FALSE);
+	for (int band = first; band < MESH_BANDS; ++band) {
+		glBegin(GL_TRIANGLE_STRIP);
+		for (int i = 0; i <= MESH_SIDES; ++i) {
+			const float a = static_cast<float>(i) / static_cast<float>(MESH_SIDES) * TAU;
+			for (const int k: {band, band + 1}) {
+				const float lat = static_cast<float>(k) / static_cast<float>(MESH_BANDS) * HALF_TURN - HALF_TURN * 0.5f;
+				const float up = std::sin(lat), across = std::cos(lat);
+				glColor4f(c.r, c.g, c.b, c.a * (0.35f + 0.65f * std::max(0.0f, up)));   // DESIGN: lit from above
+				glVertex3f(at.x + rx * across * std::cos(a), at.y + ry * up, at.z + rx * across * std::sin(a));
+			}
+		}
+		glEnd();
+	}
+	glDepthMask(GL_TRUE);
 }
 
 void Trail(const TrailLine& points, float now, float life, const Rgba& c) {

@@ -86,7 +86,11 @@ void StrategicRule::DrawWorld(const DrawContext& ctx) {
 				const NukeBody& body = *at.body;
 				if (at.alpha <= 0.0f || at.radius <= 0.0f) continue;
 				const Rgba colour{body.color[0], body.color[1], body.color[2], at.alpha};
-				if (body.shape == "ring") {
+				if (!body.stages.empty() || body.shape == "plume") {   // a mesh body (port 21-037): the dome's upper half, else whole
+					Blend(false);
+					MeshBody({b.at.x, b.at.y + at.height, b.at.z}, at.radius, at.vert, colour, body.shape == "dome");
+					Blend(true);
+				} else if (body.shape == "ring") {
 					Blend(false);
 					GroundRing(Ground(), b.at.x, b.at.z, at.radius, std::max(8.0f * b.scale, at.radius * 0.06f), colour, 5.0f);   // DESIGN
 					Blend(true);
