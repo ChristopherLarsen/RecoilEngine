@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildGl.h"
