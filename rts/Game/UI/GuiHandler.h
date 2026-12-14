@@ -115,7 +115,6 @@ public:
 private:
 	void GiveCommand(const Command& cmd, bool fromUser = true);
 	void GiveCommandsNow();
-	bool LayoutCustomIcons(bool useSelectionPage);
 	void ResizeIconArray(size_t size);
 	void AppendPrevAndNext(std::vector<SCommandDescription>& cmds);
 	void ConvertCommands(std::vector<SCommandDescription>& cmds);

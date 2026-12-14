@@ -271,8 +271,7 @@ void CGameHelper::Explosion(const CExplosionParams& params) {
 	// NOTE: event triggers before damage is applied to objects
 	const bool noGfx = eventHandler.Explosion(weaponDefID, weaponDef, params);
 
-	if (luaUI != nullptr && weaponDef != nullptr)
-		luaUI->ShockFront(params.pos, weaponDef->cameraShake, damageAOE);
+	// ZL-6: no LuaUI ShockFront; camera shake is native (KT1 FxBuild criteria)
 
 	if (params.impactOnly) {
 		if (params.hitObject.HasStored<CUnit>()) {
