@@ -82,6 +82,7 @@ private:
 	std::optional<CarrierConfig> commandCarrier;
 	std::vector<std::map<int32_t, std::string>> tips;        // by set and name's place: the install order's tooltip
 	std::vector<std::map<int32_t, std::vector<Core::Buffs::Buff>>> buffs;   // 13-008: by set and name's place; config, not saved
+	std::vector<std::map<int32_t, uint32_t>> toggleCaps;   // 11-115: toggle caps an installed upgrade grants, by set and name; config, not saved
 	void BuildDefs();
 	Core::Abilities::Def DefOf(const UnitDef& ud) const;
 	void Do(const Doors::Note& n);

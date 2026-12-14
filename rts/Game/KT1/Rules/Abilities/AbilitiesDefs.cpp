@@ -9,6 +9,7 @@
 
 #include "Game/KT1/Data/Check.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Toggles/ToggleCaps.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
@@ -108,17 +109,21 @@ void Abilities::LoadConfig(const LuaTable& t) {
 	state.sets.clear();
 	tips.clear();
 	buffs.clear();
+	toggleCaps.clear();
 	for (int i = 1; i <= names.GetLength(); ++i) state.names.push_back(names.GetString(i, ""));
 	for (int i = 1; i <= sets.GetLength(); ++i) {
 		const LuaTable set = sets.SubTable(i);
 		state.sets.emplace_back();
 		tips.emplace_back();
 		buffs.emplace_back();
+		toggleCaps.emplace_back();
 		for (int k = 1; k <= set.GetLength(); ++k) {
 			const LuaTable row = set.SubTable(k);
 			const AB::Upgrade u = UpgradeAt(row);
 			state.sets.back()[u.name] = u;
 			tips.back()[u.name] = row.GetString("tip", "");
+			// 11-115: optional toggles = "shield, stealth": caps the upgrade grants while installed (as the original's enhancements add toggle caps)
+			if (const uint32_t caps = Core::Toggles::MaskFromKinds(row.GetString("toggles", "")); caps != 0) toggleCaps.back()[u.name] = caps;
 			// 13-008: optional buffs = {{affect = "vision", add = 0, mult = 1}, ...}; kinds in Core/Buffs/BuffLayer.h
 			const LuaTable list = row.SubTable("buffs");
 			for (int b = 1; list.IsValid() && b <= list.GetLength(); ++b) {
