@@ -54,7 +54,7 @@ protected:
 	void Update(float) override {   // test only (mod option kt1_portleavestest): the chat window's place saves and loads
 		if (testDone) return;
 		testDone = true;
-		if (!(HudMatch::ModOption("kt1_portleavestest") == "1")) return;
+		{ const auto v = HudMatch::ModOption("kt1_portleavestest"); if (!(v == "1" || v == "18-037")) return; }
 		auto& w = windows[0];
 		constexpr float TX = 40.0f, TY = 50.0f;   // DESIGN: test pixels
 		w.x = TX;
