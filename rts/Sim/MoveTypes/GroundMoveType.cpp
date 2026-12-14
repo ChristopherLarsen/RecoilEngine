@@ -869,7 +869,7 @@ bool CGroundMoveType::Update()
 void CGroundMoveType::UpdateOwnerAccelAndHeading()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (owner->IsStunned() || owner->beingBuilt) {
+	if (owner->IsStunned() || owner->beingBuilt || owner->kt1MotionLock) {
 		setHeading = HEADING_CHANGED_STUN;
 		return;
 	}
@@ -1224,7 +1224,7 @@ void CGroundMoveType::SupComPlanPart(int part) {
 }
 
 void CGroundMoveType::UpdateObstacleAvoidance() {
-	if (owner->IsStunned() || owner->beingBuilt)
+	if (owner->IsStunned() || owner->beingBuilt || owner->kt1MotionLock)
 		return;
 
 	if (owner->UnderFirstPersonControl())
