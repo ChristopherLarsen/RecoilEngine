@@ -58,7 +58,7 @@ void Exp::BuildDefs() {
 	for (const UnitDef& ud : unitDefHandler->GetUnitDefsVec()) {
 		if (ud.id <= 0 || static_cast<size_t>(ud.id) >= state.defs.size()) continue;
 		EX::Def& d = state.defs[static_cast<size_t>(ud.id)];
-		d.builder = Is(ud, "spc_unit_builder", "1");
+		d.builder = Is(ud, "spc_unit_builder", "1") || Is(ud, "spc_unit_builder", "true");   // design data bakes flags as "true"
 		d.flies = ud.canfly;
 		d.pod = DefId(Text(ud, "spc_pod_unit"));
 		d.spawn = DefId(Text(ud, "spc_death_spawn"));
