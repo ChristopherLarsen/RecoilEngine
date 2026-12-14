@@ -14,6 +14,7 @@
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "System/Log/ILog.h"
 
 #include <set>
 
@@ -92,7 +93,7 @@ protected:
 		area.reset();
 		patrolText.reset();
 	}
-	void Update(float) override {}
+	void Update(float dt) override { PortLeavesTest(dt); }
 	// port 17-045 (commandmode.lua post-issue): an assist (guard or repair) on an own unit unpauses it when it is paused, and
 	// a factory set to assist another factory copies its repeat setting
 	void AssistHooks() const {
@@ -633,6 +634,56 @@ private:
 	std::optional<Drag> drag;
 	std::optional<AreaDrag> area;
 	std::optional<CursorText> patrolText;   // port 17-060
+
+	// test only (mod option kt1_portleavestest): the first unit of the player's team gets three moves; the middle waypoint
+	// "dropped" in place must restart the rest as patrols (17-160) and the cursor text must last 3 s (17-060)
+	void PortLeavesTest(float dt) {
+		if (testStep < 0) return;
+		if (testStep == 0 && !(HudMatch::ModOption("kt1_portleavestest") == "1")) { testStep = -1; return; }
+		testAge += dt;
+		constexpr float GIVE_AT = 5.0f, DROP_AT = 8.0f, CHECK_AT = 9.0f, EXPIRE_AT = 11.5f;   // DESIGN: test seconds
+		if (testStep == 0 && testAge >= GIVE_AT) {
+			testStep = 1;
+			const auto team = U::OfTeam(M::MyTeam());
+			if (team.empty()) { LOG("[PL17] 17-160 patrol restart FAIL (no unit)"); testStep = -1; return; }
+			testUnit = team.front();
+			HudUnits::Select(L, {testUnit});
+			constexpr float X0 = 600.0f, STEP = 150.0f, Z = 600.0f;                      // DESIGN: elmos on a test map
+			Input::Give(L, {testUnit}, Input::STOP, {});
+			for (int i = 0; i < 3; ++i) {
+				const float x = X0 + STEP * static_cast<float>(i);
+				Input::Give(L, {testUnit}, Input::MOVE, {x, CGround::GetHeightReal(x, Z), Z}, Input::SHIFT);
+			}
+		} else if (testStep == 1 && testAge >= DROP_AT) {
+			testStep = 2;
+			const auto queue = QueueOf(L, testUnit);
+			bool ok = queue.size() == 3 && queue[1].params.size() >= 3;
+			if (ok) {
+				const Waypoint w{{queue[1].params[0], queue[1].params[1], queue[1].params[2]}, Input::MOVE, std::nullopt};
+				const Waypoint last{{queue[2].params[0], queue[2].params[1], queue[2].params[2]}, Input::MOVE, std::nullopt};
+				ok = CanRestartAsPatrol(w) && !CanRestartAsPatrol(last);
+				if (ok) {
+					RestartAsPatrol(w);
+					patrolText = CursorText{0.0f, 0.0f, HudKit::Now()};
+				}
+			}
+			if (!ok) { LOG("[PL17] 17-160 patrol restart FAIL (queue %d)", static_cast<int>(queue.size())); testStep = -1; }
+		} else if (testStep == 2 && testAge >= CHECK_AT) {
+			testStep = 3;
+			const auto queue = QueueOf(L, testUnit);
+			const bool ok = queue.size() == 3 && queue[0].id == Input::MOVE && queue[1].id == Input::PATROL && queue[2].id == Input::PATROL;
+			LOG("[PL17] 17-160 patrol restart %s", ok ? "ok" : "FAIL");
+			testShown = patrolText && HudKit::Now() - patrolText->at < PATROL_S;
+		} else if (testStep == 3 && testAge >= EXPIRE_AT) {
+			testStep = -1;
+			const bool gone = patrolText && HudKit::Now() - patrolText->at >= PATROL_S;
+			if (gone) patrolText.reset();
+			LOG("[PL17] 17-060 patrol text %s", testShown && gone && std::string_view(PATROL_TEXT) == "Patrol Initiated to location!" ? "ok" : "FAIL");
+		}
+	}
+	int testStep = 0, testUnit = -1;
+	float testAge = 0.0f;
+	bool testShown = false;
 };
 
 } // namespace

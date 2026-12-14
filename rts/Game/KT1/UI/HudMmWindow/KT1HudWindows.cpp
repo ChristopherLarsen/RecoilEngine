@@ -8,6 +8,8 @@
 // Lua:        WG.hudWindows { Reset }
 
 #include "Game/KT1/Host/HudKit.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "System/Log/ILog.h"
 #include "Game/KT1/KT1Register.h"
 #include "System/Input/KeyInput.h"
 #include "lib/lua/include/LuaInclude.h"
@@ -49,7 +51,24 @@ protected:
 			Apply(w);
 		}
 	}
-	void Update(float) override {}
+	void Update(float) override {   // test only (mod option kt1_portleavestest): the chat window's place saves and loads
+		if (testDone) return;
+		testDone = true;
+		if (!(HudMatch::ModOption("kt1_portleavestest") == "1")) return;
+		auto& w = windows[0];
+		constexpr float TX = 40.0f, TY = 50.0f;   // DESIGN: test pixels
+		w.x = TX;
+		w.y = TY;
+		Commit(w);
+		Window back{w.id, w.table, {}, {}};
+		Load(back);
+		const auto* e = HudKit::El(w.id);
+		const auto* left = e == nullptr ? nullptr : e->GetLocalProperty("left");
+		const bool ok = back.x == TX && back.y == TY && left != nullptr;
+		Reset(w);
+		LOG("[PL18] 18-037 hud windows %s", ok ? "ok" : "FAIL");
+	}
+	bool testDone = false;
 	int Event(const std::string& name) override {
 		enum { X, Y, BUTTON };            // DESIGN: argument places
 		if (name == "reset") {

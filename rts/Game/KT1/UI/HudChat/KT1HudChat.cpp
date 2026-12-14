@@ -5,6 +5,10 @@
 #include <cctype>
 
 #include "Game/KT1/Core/HudChat/Chat.h"
+#include "Game/KT1/Core/HudAlerts/Alerts.h"
+#include "Game/KT1/Core/HudSession/Eject.h"
+#include "Game/KT1/Rules/MatchStats/MatchStatsApi.h"
+#include "System/Log/ILog.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -110,6 +114,7 @@ protected:
 		open = false;
 	}
 	void Update(float dt) override {
+		PortLeavesTest(dt);
 		since += dt;
 		if (!dirty && since < REDRAW) return;
 		since = 0.0f;
@@ -607,6 +612,48 @@ private:
 		feed->SetAttribute("style", Fmt("background-color: #0c1014%02x;", static_cast<unsigned>(std::floor(alpha * BYTE))) + lift);
 		for (const char* part: {"chatline", "chat-hint"}) if (auto* e = HudKit::El(part)) e->SetAttribute("style", lift);
 	}
+
+	// test only (mod option kt1_portleavestest): one [PL18] line a leaf, for the broker cases pl-18*
+	void PortLeavesTest(float dt) {
+		if (testDone == 2) return;
+		if (testDone == 0 && !(HudMatch::ModOption("kt1_portleavestest") == "1")) { testDone = 2; return; }
+		testAge += dt;
+		if (testDone == 0) {
+			testDone = 1;
+			namespace HC = Core::HudChat;
+			bool taunts = HC::Taunt("0", 0).kind == HC::Action::Kind::Error && HC::Taunt("5", 0).kind == HC::Action::Kind::Error
+				&& HC::Taunt("5", 0).text == "Taunts are numbered 1 to 4.";
+			for (int n = 1; n <= 4; ++n) {
+				const auto a = HC::Taunt(std::to_string(n), 0);
+				taunts = taunts && a.kind == HC::Action::Kind::Taunt && a.text == HC::TAUNTS[n - 1];
+			}
+			LOG("[PL18] 18-115 taunt numbering %s", taunts ? "ok" : "FAIL");
+			Core::HudSession::EjectVotes votes;
+			const std::vector<int> voters{1, 2, 3};
+			const bool first = votes.Vote(1, 0, voters).counted;
+			votes.Forget(0);                                  // the target answered: earlier votes lapse
+			const auto t = votes.Vote(2, 0, voters);
+			const bool lapse = first && t.yes == 1 && !t.passed && votes.Vote(3, 0, voters).passed;
+			LOG("[PL18] 18-109 eject votes lapse %s", lapse ? "ok" : "FAIL");
+			const std::string rml = Core::HudAlerts::MessagesRml([](const char*) { return std::string("x"); },
+				[](const char* key) { return std::string_view(key) == "unit_cap"; });
+			const bool notify = Core::HudAlerts::MESSAGES.size() == 7 && rml.find("id=\"nt-7\"") != std::string::npos
+				&& rml.find("id=\"na-1\">Me<") != std::string::npos && rml.find("id=\"na-7\">Allies<") != std::string::npos;
+			LOG("[PL18] 18-072 notify messages %s", notify ? "ok" : "FAIL");
+			Render();
+			const auto* line = HudKit::El("chatline");
+			const bool lift = line != nullptr && line->GetAttribute<Rml::String>("style", "").find("margin-bottom:") != Rml::String::npos;
+			LOG("[PL18] 18-002 chat lift %s", lift ? "ok" : "FAIL");
+		}
+		constexpr float STATS_AFTER = 20.0f;   // DESIGN: seconds of samples before the class series is read
+		if (testAge < STATS_AFTER) return;
+		testDone = 2;
+		std::vector<int32_t> series;
+		const bool stats = MatchStatsApi::ClassSeries(HudMatch::MyTeam(), series) && !series.empty();
+		LOG("[PL18] 18-027 class series %s (%d values)", stats ? "ok" : "FAIL", static_cast<int>(series.size()));
+	}
+	int testDone = 0;
+	float testAge = 0.0f;
 
 	std::deque<Line> lines;
 	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;

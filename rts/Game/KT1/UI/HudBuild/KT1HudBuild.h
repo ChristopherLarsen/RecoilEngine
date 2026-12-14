@@ -46,6 +46,9 @@ private:
 	std::string Installed(int unit, const std::string& slot) const;
 	const Core::HudBuild::Upgrades& SetOf(int unit) const;   // leaf 17-009: the command unit's, or a unit code's own (unit_upgrades)
 	void NameUpgrades();
+	void PortLeavesTest(float dt);   // test only: mod option kt1_portleavestest
+	bool testDone = false;
+	float testAge = 0.0f;
 	void ShowUpgrade(const std::string& name);   // UI-171: the hover card of a command-unit upgrade
 	std::set<std::string> Queued(int unit) const;
 	using Model = std::array<std::array<std::vector<Item>, Core::HudBuild::TIERS>, Core::HudBuild::TYPES>;

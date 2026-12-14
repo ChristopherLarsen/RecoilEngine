@@ -89,6 +89,24 @@ bool HudBuild::CommanderSelection(const std::vector<int>& sel) const {
 	return any;
 }
 
+// test only (mod option kt1_portleavestest): cmd_values.unit_upgrades reached the panel as non-empty sets, and a unit of a code
+// with a set may upgrade (17-009)
+void HudBuild::PortLeavesTest(float dt) {
+	if (testDone) return;
+	testAge += dt;
+	constexpr float AFTER = 10.0f;   // DESIGN: test seconds, the tables are sent at start
+	if (testAge < AFTER) return;
+	testDone = true;
+	if (!(HudMatch::ModOption("kt1_portleavestest") == "1")) return;
+	bool ok = !unitUpgrades.empty();
+	for (const auto& [code, set]: unitUpgrades) ok = ok && !set.all.empty();
+	int deputies = 0;
+	for (const int u: HudUnits::OfTeam(HudMatch::MyTeam())) {
+		const auto* def = U::Of(L, u);
+		if (def != nullptr && !def->CommandUnit() && !SetOf(u).all.empty()) ok = ok && CanUpgrade({u}) && ++deputies > 0;
+	}
+	LOG("[PL17] 17-009 unit upgrade sets %s (%d codes, %d deputies)", ok ? "ok" : "FAIL", static_cast<int>(unitUpgrades.size()), deputies);
+}
 bool HudBuild::CanUpgrade(const std::vector<int>& sel) const {   // one upgradable unit type (RE UI-204; leaf 17-009: deputies too)
 	if (sel.empty()) return false;
 	const auto* first = U::Of(L, sel.front());
@@ -659,6 +677,7 @@ void HudBuild::SelectionChanged() {
 
 // arguments: a placement drag is held; a text field or a dialog has the keys
 void HudBuild::Update(float dt) {
+	PortLeavesTest(dt);
 	DragWatch();
 	textOrModal = ArgBool(1) || ArgBool(2);       // DESIGN: argument places
 	MarkKeys();
