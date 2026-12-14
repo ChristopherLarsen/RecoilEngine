@@ -42,6 +42,15 @@ void ForgetPaid(const SimContext&, int target) {
 	if (system != nullptr && Check::MayWrite()) system->Do(System::Change(CB::Op::ForgetPaid, target));
 }
 
+void SetCheatFixed(int team, float seconds) {
+	System* system = Live();
+	if (system == nullptr || !Check::MayWrite()) return;
+	CB::Input in = System::Change(CB::Op::CheatFixed, -1);
+	in.other = team;
+	in.value = seconds;
+	system->Do(in);
+}
+
 std::span<const StepEvent> Events(const SimContext&) {
 	System* system = Live();
 	return system != nullptr ? system->Events() : std::span<const StepEvent>{};

@@ -1,0 +1,154 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 interface system: HudSpawn, the cheat spawn menu (ports 27-011 and 27-017). A popup lists the cheat switch and the unit
+// definitions a page at a time; picking a unit enters spawn mode, where each left click on the ground gives that unit there
+// (the engine's /give with a position, a cheat command) and a right click ends it. The cheat switch only turns cheats on when
+// the match allows them (the same test MatchGuard clears them by). Drawn flat, no document element.
+//
+// Replaces:   the original's cheat menu and click-to-place spawn (no widget)
+// Switch:     mod option kt1_hudspawn. Unsynced
+// Reads:      HudMatch::Cheating, HudUnits::Find/Count, HudScene::Ground, the match's cheats option
+// Lua:        none; the DrawScreen and MousePress call-ins only
+// Doors:      action kt1_spawnmenu toggles the menu; api hudSpawn.Open / hudSpawn.Close for the game menu
+
+#include "Game/KT1/Core/MatchGuard/Guard.h"
+#include "Game/KT1/Host/HudDraw.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudScene.h"
+#include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Common/MatchFacts.h"
+#include "lib/lua/include/LuaInclude.h"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace KT1 {
+namespace {
+
+namespace M = HudMatch;
+namespace G = Core::MatchGuard;
+namespace U = HudUnits;
+
+constexpr char NAME[] = "HudSpawn";
+constexpr float ROW = 22.0f, WIDTH = 260.0f, LEFT = 40.0f, TOP_GAP = 90.0f, TEXT = 14.0f, PAD = 8.0f;   // DESIGN: popup layout, pixels
+constexpr size_t PAGE = 12;                                                                              // DESIGN: unit rows a page
+constexpr int LEFT_BUTTON = 1, RIGHT_BUTTON = 3;                                                         // DESIGN: the call-in's button numbers
+
+class HudSpawn final: public HudKit::Panel {
+public:
+	HudSpawn(): Panel(PanelInfo(NAME, "lua/ui/game/cheats.lua")) {}
+
+protected:
+	HudKit::Entry Doors() const override {
+		return {-27, {   // DESIGN: above the start marks
+			{"callin", "DrawScreen", "screen"}, {"callin", "MousePress", "press"},
+			{"action", "kt1_spawnmenu", "toggle"}, {"api", "hudSpawn.Open", "open"}, {"api", "hudSpawn.Close", "close"},
+		}};
+	}
+	void Update(float) override {}
+	int Event(const std::string& name) override {
+		if (name == "screen") Screen();
+		else if (name == "toggle") Show(!menu);
+		else if (name == "open") Show(true);
+		else if (name == "close") { Show(false); unit.clear(); }
+		else if (name == "press") {
+			lua_pushboolean(L, Press(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));
+			return 1;
+		}
+		return 0;
+	}
+
+private:
+	enum Row { SWITCH, PREVIOUS, NEXT, FIRST_UNIT };   // the rows above the unit names
+
+	static bool Allowed() {   // the test MatchGuard clears cheats by
+		const float value = M::Float(M::GameParam("mch_cheats"), -1.0f);   // DESIGN: -1, no value
+		const std::string param = value < 0 ? "" : (value == 1.0f ? "1" : "0");
+		return G::CheatsAllowed(param, MatchFacts::Given("cheats").value_or(""));
+	}
+	void Show(bool on) {
+		menu = on;
+		if (on) Load();
+	}
+	void Load() {   // the unit names, once
+		if (!names.empty()) return;
+		for (int id = 1; id <= U::Count(); ++id)
+			if (const auto* def = U::Find(id); def != nullptr && !def->name.empty()) names.push_back(def->name);
+		std::sort(names.begin(), names.end());
+		names.erase(std::unique(names.begin(), names.end()), names.end());
+	}
+	size_t Pages() const { return std::max<size_t>(1, (names.size() + PAGE - 1) / PAGE); }
+	size_t Rows() const { return FIRST_UNIT + (M::Cheating() ? std::min(PAGE, names.size() - std::min(names.size(), page * PAGE)) : 0); }
+	HudDraw::Box RowBox(size_t i) const {   // GL pixels, row 0 under the title
+		const auto view = HudKit::ViewSize();
+		const float top = view.height - TOP_GAP - ROW * static_cast<float>(i + 1);
+		return {LEFT, top - ROW, LEFT + WIDTH, top};
+	}
+	std::string RowText(size_t i) const {
+		if (i == SWITCH) return !Allowed() ? "Cheats: not allowed in this match" : (M::Cheating() ? "Cheats: on (click: off)" : "Cheats: off (click: on)");
+		if (i == PREVIOUS) return "< Previous page";
+		if (i == NEXT) return "Next page > (" + std::to_string(page + 1) + "/" + std::to_string(Pages()) + ")";
+		return names[page * PAGE + (i - FIRST_UNIT)];
+	}
+	void Screen() {
+		if (hidden) return;
+		const auto view = HudKit::ViewSize();
+		if (!unit.empty())
+			HudDraw::Text("Spawning " + unit + ": left click places it, right click ends", LEFT, view.height - TOP_GAP + ROW, TEXT, {1.0f, 0.9f, 0.4f, 1.0f});
+		if (!menu) return;
+		const size_t rows = M::Cheating() ? Rows() : 1;
+		HudDraw::Rect({0.0f, 0.0f, 0.0f, 0.75f}, {LEFT - PAD, RowBox(rows - 1).y0 - PAD, LEFT + WIDTH + PAD, view.height - TOP_GAP + PAD});
+		for (size_t i = 0; i < rows; ++i) {
+			const auto box = RowBox(i);
+			HudDraw::Text(RowText(i), box.x0 + PAD, box.y0 + (ROW - TEXT) * 0.5f, TEXT, {1.0f, 1.0f, 1.0f, 1.0f});
+		}
+		HudDraw::End();
+	}
+	bool Press(float x, float y, int button) {
+		const auto view = HudKit::ViewSize();
+		if (!unit.empty() && button == RIGHT_BUTTON) {
+			unit.clear();
+			return true;
+		}
+		if (menu && button == LEFT_BUTTON) {
+			const size_t rows = M::Cheating() ? Rows() : 1;
+			for (size_t i = 0; i < rows; ++i) {
+				const auto box = RowBox(i);
+				if (x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1) continue;
+				Pick(i);
+				return true;
+			}
+		}
+		if (!unit.empty() && button == LEFT_BUTTON && M::Cheating()) {
+			const auto at = HudScene::Ground(x, view.height - y);   // the point as from the view's top left
+			if (!at) return true;
+			RunCommand("give " + unit + " @" + std::to_string(static_cast<int>(at->x)) + "," + std::to_string(static_cast<int>(at->y))
+				+ "," + std::to_string(static_cast<int>(at->z)));
+			return true;
+		}
+		return false;
+	}
+	void Pick(size_t i) {
+		if (i == SWITCH) {
+			if (Allowed()) RunCommand(M::Cheating() ? "cheat 0" : "cheat 1");
+			if (M::Cheating()) unit.clear();
+		} else if (i == PREVIOUS) page = (page + Pages() - 1) % Pages();
+		else if (i == NEXT) page = (page + 1) % Pages();
+		else {
+			unit = names[page * PAGE + (i - FIRST_UNIT)];
+			menu = false;   // spawn mode: the menu steps aside
+		}
+	}
+
+	std::vector<std::string> names;
+	std::string unit;       // empty: not spawning
+	size_t page = 0;
+	bool menu = false;
+};
+
+} // namespace
+
+KT1_REGISTER_SYSTEM(HudSpawn, 8113, HudSpawn)
+
+} // namespace KT1

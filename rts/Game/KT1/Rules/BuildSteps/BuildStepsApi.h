@@ -38,6 +38,7 @@ bool CaptureProgress(const SimContext& context, int target, float& out);
 int BuiltBy(const SimContext& context, int target);                // the factory building it; -1: none
 bool Paid(const SimContext& context, int target, Core::Economy::Amounts& out);   // spent on an unfinished target
 void ForgetPaid(const SimContext& context, int target);
+void SetCheatFixed(int team, float seconds);   // 27-015: a team builds, repairs and reclaims in this many seconds, free; <= 0 ends it
 std::span<const StepEvent> Events(const SimContext& context);      // this step's, in the order they happened
 
 } // namespace BuildSteps

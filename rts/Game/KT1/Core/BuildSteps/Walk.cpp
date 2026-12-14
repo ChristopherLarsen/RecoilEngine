@@ -168,6 +168,13 @@ void Walk::Apply(const Input& in) {
 		case Op::Facts: TakeFacts(in.facts); break;
 		case Op::Points: points = in.points; break;
 		case Op::HydroPoints: hydroPoints = in.points; break;
+		case Op::CheatFixed: {   // 27-015: the cheat's fixed-time army, the same one Dev Mode sets
+			if (in.other < 0 || static_cast<size_t>(in.other) >= teams.size()) break;
+			Team& t = TeamAt(in.other);
+			t.isFixed = in.value > 0.0f;
+			t.fixed = in.value > 0.0f ? in.value : 0.0f;
+			break;
+		}
 	}
 }
 
