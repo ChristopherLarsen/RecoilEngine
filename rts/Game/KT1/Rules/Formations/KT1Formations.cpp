@@ -31,6 +31,7 @@
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
+#include "Sim/Misc/CategoryHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -320,8 +321,20 @@ void Formations::Start() {
 		i.member.fly = def->canfly;
 		i.member.water = def->minWaterDepth >= 1.0f;
 		i.member.sub = !Custom(*def, "supcom_submarine").empty() && Custom(*def, "supcom_submarine") != "0";
-		i.member.shield = Custom(*def, "frm_shield") == "1";       // FRM-001 v10
-		i.member.antiAir = Custom(*def, "frm_antiair") == "1";
+		// FRM-001 v10; 03-049: with no frm_shield / frm_antiair the flags come from the def itself, so AA and mobile
+		// shields get their own formation categories (shields spread in the block) without per-def data
+		const std::string shield = Custom(*def, "frm_shield");
+		i.member.shield = shield.empty() ? !Custom(*def, "shd_kind").empty() : shield == "1";
+		const std::string antiAir = Custom(*def, "frm_antiair");
+		if (antiAir.empty()) {
+			std::vector<uint32_t> masks;
+			for (unsigned n = 0; n < def->NumWeapons(); ++n)
+				masks.push_back(static_cast<uint32_t>(def->GetWeapon(n).onlyTargetCat));
+			i.member.antiAir = F::AntiAirByWeapons(masks, CCategoryHandler::Instance()->GetCategory("AIR"));
+			if (i.member.antiAir && def->canfly && airPriority.empty()) i.member.airPriority = 0;   // interceptors lead
+		} else {
+			i.member.antiAir = antiAir == "1";
+		}
 		i.member.intel = Custom(*def, "frm_intel") == "1";
 		i.member.footprint = Footprint(*def);
 		i.member.speed = def->speed;
@@ -480,17 +493,18 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			group = heldGroup;
 		}
 	}
+	std::vector<int32_t> slotGroup(slots.size(), group);   // the group of each slot (03-035: one per layer)
+	Num mergedSlowest = -1;                                   // 03-035: when the layers merge, both pace to this
 	if (group == 0) {
-		F::Plan plan;
-		F::MakePlan(members, {o.x, o.z, o.fx, o.fz, o.kind, MU}, values.values, rankWidth, plan);
-		slots = std::move(plan.slots);
-		faceX = plan.fx;
-		faceZ = plan.fz;
+		// 03-035 (CAiFormationInstance, FRM-002 v2): ground and air laid apart, each its own group and leader; on
+		// overlap the air group follows the ground leader at the slower layer's speed
+		F::LayerPlans lp;
+		F::PlanLayers(members, {o.x, o.z, o.fx, o.fz, o.kind, MU}, values.values, rankWidth, lp);
 		Num dx = 0, dz = 0;
 		F::RouteDirection(members, o.x, o.z, dx, dz);
-		group = slots.empty() ? 0 : state.NewGroup(dx, dz, values.values.speed, gs->GetLuaSimFrame());
-		if (group != 0) {
-			F::Group& g = state.groups[group];
+		const auto addLayer = [&](const F::Plan& plan, const F::LayerInfo& info, F::Layer layer) {
+			const int32_t gid = state.NewGroup(dx, dz, values.values.speed, gs->GetLuaSimFrame(), info.leader, layer);
+			F::Group& g = state.groups[gid];
 			g.cx = o.x;
 			g.cz = o.z;
 			g.fx = plan.fx;
@@ -498,10 +512,22 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 			g.rx = plan.rx;
 			g.rz = plan.rz;
 			g.kind = plan.kind;
-		}
+			for (const F::Slot& s: plan.slots) {
+				slots.push_back(s);
+				slotGroup.push_back(gid);
+			}
+			faceX = plan.fx;
+			faceZ = plan.fz;
+			if (group == 0) group = gid;
+		};
+		if (lp.hasGround) addLayer(lp.ground, lp.groundInfo, F::Layer::Ground);
+		if (lp.hasAir) addLayer(lp.air, lp.airInfo, F::Layer::Air);
+		if (lp.merged) mergedSlowest = std::min(groundSlowest, airSlowest);
 	}
 	std::vector<F::AssignedSlot> assigned;   // the slots this move has handed out, for the spiral below
-	for (const F::Slot& s : slots) {
+	for (size_t si = 0; si < slots.size(); ++si) {
+		const F::Slot& s = slots[si];
+		const int32_t sg = slotGroup[si];
 		CUnit* u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
 		float px = s.x, pz = s.z;
@@ -535,7 +561,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
 		u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
-		const Num slowest = fly ? airSlowest : groundSlowest;
+		const Num slowest = mergedSlowest >= 0 ? mergedSlowest : (fly ? airSlowest : groundSlowest);
 		const Num pace = F::GroupPace(slowest, values.values.speed);           // FRM-001 v8 R11, per layer
 		const bool cap = F::CapOnMove(o.travel, static_cast<int32_t>(slots.size()), fly, pace, InfoOf(*u).member.speed);
 		F::HoldRecord m;
@@ -549,9 +575,9 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		m.queued = o.shift;
 		m.order = order;
 		m.retries = fallback ? NO_RETRY : 0;
-		m.group = group;
+		m.group = sg;
 		m.slowest = slowest;
-		state.groups[group].ids.push_back(s.id);
+		state.groups[sg].ids.push_back(s.id);
 		if (const auto old = state.held.find(s.id); old != state.held.end()) Uncap(s.id, old->second);
 		if (cap && o.shift) m.capPending = true;                              // from when this order is next
 		else if (cap && SetSpeed(*u, pace)) m.capped = true;                  // FRM-004 R3, FRM-001 v8 R11; no move type or a refused member leaves it uncapped
@@ -631,10 +657,12 @@ void Formations::Lags() {
 			const auto it = state.held.find(id);
 			const CUnit* u = Doors::Unit(id);
 			if (it == state.held.end() || it->second.group != key || u == nullptr) continue;
-			// FRM-005 v1: an attacking member shares no lane, so it is out of this pass (centre, median, speed); it stays capped
-			if (it->second.capped) {
-				if (F::SameFormationLayer(it->second.group, key, u->HaveTarget(), false)) ids.push_back(id);
-			} else if (!it->second.capPending) loose.push_back(id);
+			// FRM-005 v1, 03-036: an attacking member shares no lane: it leaves the formation (uncapped, out of this pass,
+			// its hold kept) and re-joins through the loose path below once its target clears
+			const F::LaneStep step = F::LaneStepOf(it->second.capped, it->second.capPending, u->HaveTarget(), true);
+			if (step == F::LaneStep::Keep) ids.push_back(id);
+			else if (step == F::LaneStep::Leave) Uncap(id, it->second);
+			else if (!it->second.capPending) loose.push_back(id);
 		}
 		if (ids.empty()) continue;
 		// a member of a travelling group that lost its cap on the way (an at-rest step while it stood to fire on an attack-move, AI-005-F)
@@ -650,6 +678,9 @@ void Formations::Lags() {
 			m.boostSet = false;
 			ids.push_back(id);
 		}
+		// 03-047 (CAiFormationInstance::Update): every REPLAN_S while the group travels, its slots are paired to its
+		// units again around their live centre, so a member the route swapped across takes the slot on its side
+		if (F::ReplanDue(gs->GetLuaSimFrame(), g.orderFrame, GAME_SPEED) && ids.size() > 1) Replan(g, ids);
 		Num cx = 0, cz = 0;
 		for (const int32_t id : ids) {
 			cx = cx + state.held[id].x;
@@ -677,7 +708,8 @@ void Formations::Lags() {
 			if (mover == nullptr) continue;
 			const auto slot = std::find(g.ids.begin(), g.ids.end(), id);
 			if (slot == g.ids.end()) continue;
-			mover->SetFormationPriority(state.held[id].group, g.ids.front(), static_cast<int>(slot - g.ids.begin()), static_cast<float>(lag));
+			const int32_t lead = std::find(ids.begin(), ids.end(), g.leader) != ids.end() ? g.leader : ids.front();   // 03-035: the layer's leader
+			mover->SetFormationPriority(state.held[id].group, lead, static_cast<int>(slot - g.ids.begin()), static_cast<float>(lag));
 		}
 		// MOV-PAR M-10: the original's continuous law in place of the place bands, the wait (R14) and the back-up (R15).
 		// Per layer: ground (and ships) and air each take their own reference lag (the midpoint of their capped
@@ -690,7 +722,9 @@ void Formations::Lags() {
 				const CUnit* u = Doors::Unit(lags[i].first);
 				if (InfoOf(*u).fly) {
 					airLags.push_back(lags[i].second);
-					if (!airHas || owns[i] < airSlowest) airSlowest = owns[i];
+					// 03-035: a merged air layer paces to the ground's slower speed, held on its members
+					const Num base = std::min(owns[i], state.held[lags[i].first].slowest > 0 ? state.held[lags[i].first].slowest : owns[i]);
+					if (!airHas || base < airSlowest) airSlowest = base;
 					airHas = true;
 				} else {
 					groundLags.push_back(lags[i].second);
@@ -765,6 +799,50 @@ void Formations::Lags() {
 			m.boost = want;
 			SetSpeed(*u, want);
 		}
+	}
+}
+
+// 03-047: the group's slot set (from its members' holds) paired again around the members' live centre; a member whose
+// slot changed takes the new slot's hold and a move to it (a queued hold keeps its order)
+void Formations::Replan(F::Group& g, const std::vector<int32_t>& ids) {
+	std::vector<F::Slot> slots;
+	std::vector<F::Member> members;
+	Num cx = 0, cz = 0;
+	for (const int32_t id : ids) {
+		const CUnit* u = Doors::Unit(id);
+		const F::HoldRecord& h = state.held[id];
+		F::Member m = InfoOf(*u).member;
+		m.id = id;
+		m.x = u->pos.x;
+		m.z = u->pos.z;
+		m.cat = F::CategoryOf(m);
+		members.push_back(m);
+		F::Slot s;
+		s.cat = m.cat;
+		s.id = id;
+		s.across = h.across;
+		s.behind = h.behind;
+		slots.push_back(s);
+		cx = cx + m.x;
+		cz = cz + m.z;
+	}
+	cx = cx / static_cast<Num>(ids.size());
+	cz = cz / static_cast<Num>(ids.size());
+	for (const int32_t id : F::Replan(slots, members, cx, cz, g.rx, g.rz)) {
+		const auto s = std::find_if(slots.begin(), slots.end(), [id](const F::Slot& t) { return t.id == id; });
+		CUnit* u = Doors::Unit(id);
+		if (s == slots.end() || u == nullptr) continue;
+		F::HoldRecord& h = state.held[id];
+		if (h.queued) continue;
+		Num x = 0, z = 0;
+		F::SlotWorld(g.cx, g.cz, g.fx, g.fz, g.rx, g.rz, s->across, s->behind, MU, x, z);
+		if (!CanStand(*u->unitDef, static_cast<float>(x), static_cast<float>(z))) continue;
+		h.across = s->across;
+		h.behind = s->behind;
+		h.front = s->behind == 0;
+		h.x = x;
+		h.z = z;
+		Give(*u, h.order, {static_cast<float>(x), Height(static_cast<float>(x), static_cast<float>(z)), static_cast<float>(z)}, 0);
 	}
 }
 

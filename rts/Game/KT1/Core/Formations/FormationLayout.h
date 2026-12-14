@@ -238,6 +238,28 @@ bool PosIsFree(std::span<const AssignedSlot> assigned, Num x, Num z, Num sizeMu,
 using FreeSlotFn = std::function<bool(Num x, Num z)>;
 bool FindFreeSlot(Num reqX, Num reqZ, Num mu, const FreeSlotFn& isFree, Num& outX, Num& outZ);
 
+// 03-035 (CAiFormationInstance, FRM-002 v2): one formation order planned per layer. Ground (land, naval) and air are
+// laid apart around the destination, each with its own slot grid and its own leader (LeaderOf; none: its lowest id).
+// When the two layers overlap they merge (MergeLayers): the air group follows the ground leader and both take the
+// slower top speed, so the fliers keep pace with the army instead of flying ahead. Returns whether merged.
+struct LayerPlans {
+	Plan ground, air;
+	LayerInfo groundInfo, airInfo;
+	bool hasGround = false, hasAir = false, merged = false;
+};
+bool PlanLayers(std::span<const Member> members, const PlanOrder& o, const LayoutValues& F, const RankWidthFn& rankWidth,
+                LayerPlans& out);
+// 03-047 (CAiFormationInstance::Update): slots re-planned as the formation centre moves. The slot set (category,
+// across, behind) stays; the units are paired to it again by Assign around the live centre and right vector, so a
+// unit the route has swapped across takes the slot on its own side. Returns the ids whose slot changed (sorted).
+std::vector<UnitId> Replan(std::vector<Slot>& slots, std::span<const Member> members, Num cx, Num cz, Num rx, Num rz);
+// 03-047: a re-plan is due every REPLAN_S seconds after the order frame
+constexpr Num REPLAN_S = 3;
+bool ReplanDue(int32_t frame, int32_t orderFrame, int32_t fps);
+// 03-049: a def's anti-air flag when its customParams give none: it has weapons and every one may only target air
+// (each onlyTargetCategory mask non-zero and within the air mask)
+bool AntiAirByWeapons(std::span<const uint32_t> onlyTargetMasks, uint32_t airMask);
+
 // L.Key: the batch key of one formation order (team, shift, rounded destination and facing, kind, travel, order)
 struct BatchKey {
 	int32_t team = 0, shift = 0;

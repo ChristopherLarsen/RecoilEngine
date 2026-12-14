@@ -993,6 +993,62 @@ void MergeLayers(LayerInfo& ground, LayerInfo& air) {
 	air.cz = ground.cz;
 }
 
+bool PlanLayers(std::span<const Member> members, const PlanOrder& o, const LayoutValues& F, const RankWidthFn& rankWidth,
+                LayerPlans& out) {
+	std::vector<Member> ground, air;
+	SplitByLayer(members, ground, air);
+	out = LayerPlans{};
+	const auto leaderOr = [](const Plan& p) {
+		UnitId l = LeaderOf(p.slots);
+		if (l < 0 && !p.slots.empty()) l = p.slots.front().id;   // slots are in id order: the lowest id
+		return l;
+	};
+	if (!ground.empty()) {
+		MakePlan(ground, o, F, rankWidth, out.ground);
+		out.groundInfo = InfoOfPlan(Layer::Ground, out.ground, std::span<const Member>(ground));
+		out.groundInfo.leader = leaderOr(out.ground);
+		out.hasGround = !out.ground.slots.empty();
+	}
+	if (!air.empty()) {
+		MakePlan(air, o, F, rankWidth, out.air);
+		out.airInfo = InfoOfPlan(Layer::Air, out.air, std::span<const Member>(air));
+		out.airInfo.leader = leaderOr(out.air);
+		out.hasAir = !out.air.slots.empty();
+	}
+	if (out.hasGround && out.hasAir && Overlap(out.groundInfo, out.airInfo)) {
+		MergeLayers(out.groundInfo, out.airInfo);
+		out.merged = true;
+	}
+	return out.merged;
+}
+
+std::vector<UnitId> Replan(std::vector<Slot>& slots, std::span<const Member> members, Num cx, Num cz, Num rx, Num rz) {
+	std::vector<std::pair<UnitId, std::pair<Num, Num>>> before;
+	for (const Slot& s: slots) before.push_back({s.id, {s.across, s.behind}});
+	for (Slot& s: slots) s.id = -1;
+	Assign(slots, members, cx, cz, rx, rz);
+	std::vector<UnitId> changed;
+	for (const Slot& s: slots) {
+		if (s.id < 0) continue;
+		const auto it = std::find_if(before.begin(), before.end(), [&s](const auto& b) { return b.first == s.id; });
+		if (it == before.end() || it->second.first != s.across || it->second.second != s.behind) changed.push_back(s.id);
+	}
+	std::sort(changed.begin(), changed.end());
+	return changed;
+}
+
+bool ReplanDue(int32_t frame, int32_t orderFrame, int32_t fps) {
+	const int32_t every = std::max<int32_t>(1, static_cast<int32_t>(REPLAN_S * static_cast<Num>(fps)));
+	return frame > orderFrame && (frame - orderFrame) % every == 0;
+}
+
+bool AntiAirByWeapons(std::span<const uint32_t> onlyTargetMasks, uint32_t airMask) {
+	if (onlyTargetMasks.empty() || airMask == 0) return false;
+	for (const uint32_t m: onlyTargetMasks)
+		if (m == 0 || (m & ~airMask) != 0) return false;
+	return true;
+}
+
 BatchKey KeyOf(int32_t team, const FormationParams& p, bool shift) {
 	Num fx = 0, fz = 1;
 	Facing(p.fx, p.fz, fx, fz);
