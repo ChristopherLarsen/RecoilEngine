@@ -7,6 +7,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Input/Ringing.h"
 #include "Game/KT1/Core/Input/Split.h"
+#include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Map/Ground.h"
@@ -32,6 +33,9 @@ constexpr SColor AREA(0.95f, 0.3f, 0.2f, 0.85f);                                
 constexpr HudSites::P::Colour HANDLE{0.95f, 0.9f, 0.6f, 0.9f};                  // PLACEHOLDER: the formation slots' sand
 constexpr float LIFT = 4.0f, HANDLE_R = 12.0f, LINE = 2.0f;                     // DESIGN: elmos, pixels
 constexpr int AREA_SIDES = 48, HANDLE_SIDES = 16;                               // DESIGN
+constexpr char PATROL_TEXT[] = "Patrol Initiated to location!";                // PARITY: the original's cursor text (Engine0012)
+constexpr float PATROL_S = 3.0f;                                                 // PARITY: the original's cursor text seconds
+constexpr float PATROL_SIZE = 14.0f, PATROL_UP = 20.0f;                         // PLACEHOLDER: pixels
 
 struct Waypoint {
 	I::Point pos;
@@ -70,6 +74,7 @@ protected:
 			{"callin", "MouseRelease", "release"},
 			{"callin", "CommandNotify", "order", {"~3"}},
 			{"callin", "DrawWorld", "draw"},
+			{"callin", "DrawScreen", "label"},
 			{"api", "hudQueueEdit.Stop", "stop"},
 			{"api", "hudQueueEdit.ToEngineers", "engineers"},
 			{"api", "hudQueueEdit.StopClear", "stop"},
@@ -85,6 +90,7 @@ protected:
 	void Taken() override {
 		drag.reset();
 		area.reset();
+		patrolText.reset();
 	}
 	void Update(float) override {}
 	// port 17-045 (commandmode.lua post-issue): an assist (guard or repair) on an own unit unpauses it when it is paused, and
@@ -150,6 +156,7 @@ protected:
 		if (name == "move") Move(ArgNumber(0), ArgNumber(1));
 		else if (name == "release") Release(ArgNumber(0), ArgNumber(1));
 		else if (name == "draw") Draw();
+		else if (name == "label") PatrolText();
 		else if (name == "stopall") Stop(M::Selection());
 		else if (name == "stop") Stop(Listed(0));
 		else if (name == "copy") Copy(ArgBool(0));
@@ -172,6 +179,7 @@ protected:
 private:
 	struct Drag { Waypoint w; std::optional<I::Point> to; };
 	struct AreaDrag { float x = 0, y = 0; I::Point centre; std::optional<float> radius; };
+	struct CursorText { float x = 0, y = 0, at = 0; };
 
 	static I::Queue QueueOf(lua_State* L, int unit) {
 		I::Queue out;
@@ -423,9 +431,53 @@ private:
 		if (hit && hit->kind == I::Drop::Kind::Ground) dest = hit->at;
 		else if (!d->w.target) dest = d->to;
 		if (!hit && !d->to) return DeleteWaypoint(d->w);       // UI-T13: dropped off the map, the waypoint goes
+		if (CanRestartAsPatrol(d->w)) {                         // port 17-160: the queue turns into a patrol instead
+			RestartAsPatrol(d->w);
+			patrolText = CursorText{x, y, HudKit::Now()};       // port 17-060
+			return;
+		}
 		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
 		MoveWaypoint(d->w, dest, hit);
 		if (d->w.cmd == Input::ATTACK) Coordinate(d->w, dest, hit);
+	}
+	// port 17-160 (CWldSession CanRestartMoveCommandAsPatrol): a dragged move waypoint restarts as a patrol when every live
+	// selected unit (none a POD) has it queued, not last, in a queue of moves only
+	bool CanRestartAsPatrol(const Waypoint& w) const {
+		if (w.target || w.cmd != Input::MOVE) return false;
+		const auto selected = M::Selection();
+		if (selected.empty()) return false;
+		for (const int u: selected) {
+			if (Input::Dead(u)) continue;
+			if (Input::InCategory(u, "POD")) return false;
+			const auto queue = QueueOf(L, u);
+			const auto i = I::WaypointIn(queue, w.pos);
+			if (queue.size() <= 1 || !i || *i + 1 >= queue.size()) return false;
+			for (const auto& c: queue) if (c.id != Input::MOVE) return false;
+		}
+		return true;
+	}
+	// port 17-160 (RestartMoveCommandAsPatrol): every move from the dragged one on is given again in place as a patrol
+	void RestartAsPatrol(const Waypoint& w) const {
+		for (const int u: M::Selection()) {
+			if (Input::Dead(u)) continue;
+			const auto queue = QueueOf(L, u);
+			const auto i = I::WaypointIn(queue, w.pos);
+			if (!i) continue;
+			for (size_t j = *i; j < queue.size(); ++j) {
+				if (queue[j].id != Input::MOVE) continue;
+				I::Order patrol = queue[j];
+				patrol.id = Input::PATROL;
+				Replace(u, patrol, j, queue[j].params);
+			}
+		}
+	}
+	// port 17-060: the original's green cursor text where the waypoint was dropped, for a few seconds
+	void PatrolText() {
+		if (!patrolText) return;
+		if (HudKit::Now() - patrolText->at >= PATROL_S) return patrolText.reset();
+		const float s = Scale();
+		HudDraw::Text(PATROL_TEXT, patrolText->x, patrolText->y + PATROL_UP * s, PATROL_SIZE * s, {0.0f, 1.0f, 0.0f, 1.0f}, HudDraw::Align::Centre);
+		HudDraw::End();
 	}
 	// port 17-074 (CWldSession CoordinatedAttack): the selected units without the dragged attack queued join it, so the
 	// whole selection attacks the one target together
@@ -580,6 +632,7 @@ private:
 
 	std::optional<Drag> drag;
 	std::optional<AreaDrag> area;
+	std::optional<CursorText> patrolText;   // port 17-060
 };
 
 } // namespace

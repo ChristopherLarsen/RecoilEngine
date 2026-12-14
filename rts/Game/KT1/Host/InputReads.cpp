@@ -34,9 +34,11 @@
 #include "Sim/Units/UnitHandler.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/GlobalConfig.h"
+#include "System/StringUtil.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <SDL_mouse.h>
+#include <sstream>
 
 namespace KT1::Input {
 
@@ -108,6 +110,14 @@ bool IsProp(int id) {
 bool Allied(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	return unit != nullptr && teamHandler.AlliedTeams(unit->team, gu->myTeam);
+}
+bool InCategory(int id, const char* category) {
+	const auto* unit = unitHandler.GetUnit(id);   // the def's own words: the category handler would add an unknown name
+	if (unit == nullptr || unit->unitDef == nullptr) return false;
+	const std::string want = StringToLower(std::string(category));
+	std::istringstream words(StringToLower(unit->unitDef->categoryString));
+	for (std::string w; words >> w;) if (w == want) return true;
+	return false;
 }
 static std::vector<int> Around(lua_State* L, float x, float z, float radius, bool enemies) {
 	const int ally = CLuaHandle::GetHandleReadAllyTeam(L);
