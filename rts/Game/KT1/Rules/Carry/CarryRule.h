@@ -24,7 +24,7 @@ class Carry : public Rule {
 public:
 	using State = Core::Carry::State;
 	using Def = Core::Carry::Def;
-	struct OrderIn { int32_t unit, def, team, id; std::vector<float> params; bool shift; };
+	struct OrderIn { int32_t unit, def, team, id; std::vector<float> params; bool shift; bool player = false; };
 	enum class Allow { Yes, No, Refuse };   // Refuse: with the order's reason
 
 	Carry();

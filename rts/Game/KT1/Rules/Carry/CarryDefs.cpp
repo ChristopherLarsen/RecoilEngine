@@ -32,6 +32,7 @@ constexpr const char* STAGING = "Air staging";
 constexpr const char* CARGO = "Cargo capacity";
 constexpr int32_t CMD_DOCK = 39500, CMD_CALL = 39501;   // DESIGN: the game's order ids
 constexpr int SHIFT_OPTS = 5;          // DESIGN: AllowCommand's options
+constexpr int PLAYER_ARG = 7;          // DESIGN: AllowCommand's playerID (negative: not a player's order, e.g. the rule's own)
 
 std::vector<float> Numbers(const LuaTable& t) {
 	std::vector<float> out;
@@ -255,6 +256,7 @@ int Carry::StagingCallIn(const std::string& callin, lua_State* L, int first) {
 	} else if (callin == "AllowCommand") {
 		OrderIn o = OrderAt(L, first);
 		o.shift = Shift(L, first + SHIFT_OPTS);
+		o.player = lua_toint(L, first + PLAYER_ARG) >= 0;
 		const Allow r = AllowOrder(o);
 		CUnit* u = r == Allow::Refuse ? Doors::Unit(unit) : nullptr;
 		if (u != nullptr) Doors::Refuse(*u, o.id == CMD_CALL ? "callcarrier" : "dock");

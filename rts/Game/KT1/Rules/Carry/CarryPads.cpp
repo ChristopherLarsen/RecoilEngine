@@ -217,6 +217,8 @@ Carry::Allow Carry::Call(const OrderIn& o) {
 }
 
 Carry::Allow Carry::AllowOrder(const OrderIn& o) {
+	// 11-046: a player's new front order ends an un-boarded Dock intent; a stowed aircraft keeps the way in its dock gave it
+	if (o.player && o.id != CMD_DOCK && !o.shift && state.carrierOf.count(o.unit) == 0) state.dockOrdered.erase(o.unit);
 	if (o.id == CMD_CALL_CARRIER) return Call(o);
 	if (state.padOf.count(o.unit) != 0 && o.id != CMD_DOCK && !Neutral(o.id)) {
 		if (Needs(o.unit) && !o.shift) return Allow::No;                         // SPC-012 R4: not released for orders until full
