@@ -98,3 +98,20 @@ KT1_CASE("CARRY-BREAKOFF-GUARD", "11-079: a guarding aircraft breaks off to a pa
 	KT1_CHECK(!BreaksOffToPad(DockFront::Fight, false));   // a plain fight order
 	KT1_CHECK(!BreaksOffToPad(DockFront::Other, true));
 }
+
+KT1_CASE("CARRY-PAD-COST", "11-046: a pad's own per-aircraft size wins; the staging cruiser takes a fighter, bomber or class-2 fighter in its one slot") {
+	Def cruiser;
+	cruiser.padSlots = 1.0f;     // PARITY:G0-SPC the original cruiser's one docking slot
+	cruiser.padEach = 1.0f;      // PARITY:G0-SPC its class 1, 2 and 3 attach sizes are all 1
+	Def pad;
+	pad.padSlots = 4.0f;         // PARITY:G0-SPC an air staging platform
+	Def fighter, bomber, heavy, none;
+	fighter.padSize = 2.0f;      // PARITY:REF-ANSWERS-2026-11-10 slot_size fight
+	bomber.padSize = 2.0f;       // PARITY:REF-ANSWERS-2026-11-10 slot_size bomb
+	heavy.padSize = 4.0f;        // PARITY:REF-ANSWERS-2026-11-10 slot_size hbomb
+	for (const Def* a : {&fighter, &bomber, &heavy, &none}) KT1_CHECK(PadCost(cruiser, *a) <= *cruiser.padSlots);
+	KT1_CHECK(PadCost(pad, fighter) == 2.0f);
+	KT1_CHECK(PadCost(pad, heavy) == 4.0f);
+	KT1_CHECK(PadCost(pad, none) == 1.0f);
+	KT1_CHECK(PadCost(cruiser, heavy) == 1.0f);
+}
