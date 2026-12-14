@@ -46,6 +46,7 @@
 #include "System/ScopedResource.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "Game/KT1/Core/Intel/BeamSight.h"
 
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
 CONFIG(float, ProjectileReflectionMinRadius).defaultValue(0.0f).minimumValue(0.0f).description("Alpha particles with a draw radius (in elmos) smaller than this are skipped in water reflection passes; 0 draws all of them. Small particles are barely visible in reflections, so culling them there is cheap visually and saves a large part of the reflection pass on effect-heavy frames.");
@@ -713,7 +714,15 @@ bool CProjectileDrawer::CanDrawProjectile(const CProjectile* pro, int allyTeam)
 	RECOIL_DETAILED_TRACY_ZONE;
 	auto& th = teamHandler;
 	auto& lh = losHandler;
-	return (gu->spectatingFullView || (th.IsValidAllyTeam(allyTeam) && th.Ally(allyTeam, gu->myAllyTeam)) || lh->InLos(pro, gu->myAllyTeam));
+	if (gu->spectatingFullView || (th.IsValidAllyTeam(allyTeam) && th.Ally(allyTeam, gu->myAllyTeam)))
+		return true;
+	if (!pro->hitscan)
+		return lh->InLos(pro, gu->myAllyTeam);
+	// 07-006: a beam is drawn by sight of its far end (pos + speed) only
+	const int a = gu->myAllyTeam;
+	const float3 end = pro->pos + pro->speed;
+	const bool endSeen = pro->alwaysVisible || (pro->useAirLos ? lh->InAirLos(end, a) : lh->InLos(end, a));
+	return KT1::Core::Intel::ShotSeen(true, false, endSeen);
 }
 
 bool CProjectileDrawer::ShouldDrawProjectile(const CProjectile* p, uint8_t thisPassMask)
