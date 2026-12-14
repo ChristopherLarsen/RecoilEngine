@@ -160,6 +160,9 @@ bool LoadState(CueState& s, Reader& r, const SaveLimits& l) {
 		unit = r.I32();
 		if (!r.Ok() || unit < NEVER || unit >= l.maxUnits) return false;
 	}
+	// DESIGN (review 23-001): a beam loop on with no unit to sound it has no lane event to stop it in Loops()
+	for (size_t i = 0; i < s.beamOn.size(); ++i)
+		if (s.beamOn[i] != 0 && s.beamUnit[i] < 0) return false;
 	if (!GetSteps(r, s.rowStep, s.step)) return false;
 	if (!GetCount(r, n, STEP_BYTES) || n != s.rowCount.size()) return false;
 	for (int32_t& c : s.rowCount) {
