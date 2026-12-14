@@ -217,6 +217,7 @@ void Carry::ApplyCargoSpeed(int32_t t) {
 void Carry::Loaded(int32_t c, int32_t cDef, int32_t t) {
 	const CUnit* u = Unit(t);
 	if (u == nullptr) return;
+	if (const CUnit* cu = Unit(c)) boarding[c] = Boarding{-1, cu->pos};   // A13 13-069
 	if (state.Of(u->unitDef->id).hasSlots) {
 		state.alloc[c] = std::max(0, state.Of(cDef).size);   // Lua: sizeOf[cDef] or "small"
 		state.loadSeq[t].push_back(c);
@@ -635,9 +636,28 @@ void Carry::CargoFrame(int32_t f) {
 	PaceUnloads(f);
 	CarrierUndocks();   // 11-046: before Ride, so a released aircraft flies free this frame
 	Ride();
+	Board(f);
 	if (f % Core::Rate::Every(LOOK_S) == 0) DropRefused();
 	Loads(f);
 	HoverRefresh();   // MOV-015 v5: a hover height ends as soon as its books say so, not only on a reported event
 }
 
 } // namespace KT1
+
+// A13 13-069: cargo glides from its boarding spot to the attach point instead of snapping. Runs after Ride, which
+// has set the attach position; we pull the cargo back along the line until the glide ends. Uncompiled: frame order
+// against the engine's transportee update needs a train check.
+void Carry::Board(int32_t f) {
+	constexpr float GLIDE_S = 1.5f;   // PLACEHOLDER (A13 13-069): boarding glide time
+	const int32_t frames = std::max(1, Core::Rate::Every(GLIDE_S));
+	for (auto it = boarding.begin(); it != boarding.end();) {
+		CUnit* u = CarryWorld::Unit(it->first);
+		if (u == nullptr || u->GetTransporter() == nullptr) { it = boarding.erase(it); continue; }
+		if (it->second.start < 0) it->second.start = f;
+		const float k = static_cast<float>(f - it->second.start) / frames;
+		if (k >= 1.0f) { it = boarding.erase(it); continue; }
+		const float3 at = it->second.from + (u->pos - it->second.from) * k;
+		u->Move(at, false);
+		++it;
+	}
+}

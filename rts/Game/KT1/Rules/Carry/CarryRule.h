@@ -150,6 +150,9 @@ private:
 	Allow Call(const OrderIn& o);
 	Economy::ConsumerId consumer = 0;
 	std::set<int32_t> hoverHeld;   // MOV-015 v5: transports whose hover height the move type holds (refreshed each cargo frame)
+	void Board(int32_t f);   // A13 13-069: lerp new cargo from where it stood to its attach point
+	struct Boarding { int32_t start = -1; float3 from; };
+	std::map<int32_t, Boarding> boarding;
 	bool hoverRebuild = false;     // the next refresh finds them among the units again (after a load)
 };
 
