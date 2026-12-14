@@ -6,6 +6,7 @@
 #include "SupComTargeting.h"
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
 #include "Game/KT1/Core/Targeting/OrderFollow.h"
+#include "Game/KT1/Core/Targeting/Blacklist.h"
 
 #include <algorithm>
 #include <cmath>
@@ -68,6 +69,7 @@ struct Gun {
 	int snipe = 0;           // port 06-061: 0 the default priorities; 1 the snipe list without commanders; 2 with them
 	int pref = 0;            // port 17-199: the preferred class (KT1::Targeting::PreferredClass), 0 none
 	std::vector<unsigned char> own;   // port 06-069: a script's own rank per unit def for this gun; empty: the def's ranks
+	KT1::Core::Targeting::Blacklist black;   // port 06-066: targets given up after repeated misses, (target, agings left)
 };
 
 int mode = 0;
@@ -288,7 +290,7 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 		const double d = HDist(u, t);
 		if (!(d <= reach && d >= w.rangeMin))
 			continue;
-		if (Skipped(g, t->id, f))
+		if (Skipped(g, t->id, f) || KT1::Core::Targeting::Blacklisted(g.black, t->id))   // port 06-066
 			continue;
 		// overkill: a target the shots in flight already kill ranks after every other one
 		const bool doomed = (t->id == avoid) || Doomed(t->id);
@@ -381,6 +383,16 @@ int SniperMode(const CWeapon* wp) {
 	const auto it = cp.find("sniper_mode");
 	return it == cp.end() ? -1 : (it->second == "1" ? 1 : 0);
 }
+constexpr float STILL_SQ = 0.01f;  // DESIGN: elmos per frame, squared, below which a unit counts as still
+// port 06-066: the gun took a new target since `seen`: its blacklist ages (an entry whose target moved or is gone leaves)
+void AgeOnNewTarget(Gun& g, int& seen) {
+	if (g.target >= 0 && g.target != seen && !g.black.empty())
+		KT1::Core::Targeting::BlacklistAge(g.black, [](int32_t t) {
+			const CUnit* tu = U(t);
+			return tu != nullptr && tu->speed.SqLength() <= STILL_SQ;
+		});
+	seen = g.target;
+}
 constexpr int MODE_HOLD = 30;   // DESIGN: frames a gun of the other mode is held from firing between visits
 
 void Visit(int uid, int f) {
@@ -414,6 +426,7 @@ void Visit(int uid, int f) {
 			if (sm == 1 && wp->reloadStatus > f && wp->reloadStatus <= f + (int)wp->reloadTime) sniping = true;   // after a shot, until it reloads
 		}
 		const WDef& w = wdefs[g.wd];
+		int seen = g.target;   // port 06-066
 		bool failed;
 		// attack-move focus: a weapon that can take it and reaches it holds it
 		if (fo >= 0 && g.target != fo && (f + uid) % 3 == 0 && Rank(g, fu) != 0 && Acceptable(u, w, fo, false, failed)
@@ -448,6 +461,7 @@ void Visit(int uid, int f) {
 					&& HDist(u, pu) <= (double)wp->range && HDist(u, pu) >= (double)w.rangeMin)
 				g.target = pu->id;
 		}
+		AgeOnNewTarget(g, seen);
 		const bool dead = (g.target >= 0 && g.target < (int)deadFlag.size() && deadFlag[g.target]);
 		if (!((g.target >= 0 && ((f + uid) % HOLD_CHECK == 0 || dead)) || (g.target < 0 && f >= g.nextScan)))
 			continue;
@@ -525,6 +539,7 @@ void Visit(int uid, int f) {
 				g.nextScan = f + w.scan;   // R1
 			}
 		}
+		AgeOnNewTarget(g, seen);
 		if (apply && g.target >= 0) {
 			const SWeaponTarget& cur = wp->GetCurrentTarget();
 			const int curId = (cur.type == Target_Unit && cur.unit != nullptr)? cur.unit->id: -1;
@@ -893,23 +908,15 @@ int SupComTargeting::PrioritiesOf(int uid) {
 	return guns[uid].front().snipe > 0 ? 1 : 0;
 }
 void SupComTargeting::ShotLanded(int owner, int n0, int hit, int f) {
-	constexpr int MISS_LIMIT = 9;      // PARITY:06-063: misses in a row before the target is given up (the original's 10)
-	constexpr int MISS_SKIP = 32;      // PARITY:06-063: frames the given-up target is skipped (the original's 1 s)
-	constexpr float STILL_SQ = 0.01f;  // DESIGN: elmos per frame, squared, below which a unit counts as still
+	// port 06-063 counts the misses; port 06-066: past the limit the target is blacklisted for the gun and dropped
 	Gun* g = const_cast<Gun*>(GunOf(owner, n0));
 	const CUnit* u = U(owner);
 	if (g == nullptr || u == nullptr) return;
 	if (hit >= 0 && hit == g->target) { g->misses = 0; return; }
 	const CUnit* t = U(g->target);
 	if (t == nullptr || t->unitDef->canfly || u->speed.SqLength() > STILL_SQ || t->speed.SqLength() > STILL_SQ) return;
-	if (++g->misses <= MISS_LIMIT) return;
-	g->misses = 0;
-	bool found = false;
-	for (auto& s: g->skip)
-		if (s.first == g->target) { s.second = f + MISS_SKIP; found = true; }
-	if (!found) g->skip.emplace_back(g->target, f + MISS_SKIP);
-	g->skipEnd = g->hasSkip ? std::max(g->skipEnd, f + MISS_SKIP) : f + MISS_SKIP;
-	g->hasSkip = true;
+	if (!KT1::Core::Targeting::CountMiss(g->misses)) return;
+	KT1::Core::Targeting::BlacklistAdd(g->black, g->target);
 	g->target = -1;
 	g->nextScan = f;
 	if (n0 >= 0 && n0 < (int)u->weapons.size()) u->weapons[n0]->DropCurrentTarget();
@@ -1014,16 +1021,16 @@ void SupComTargeting::PushSyncedCtrl(lua_State* L)
 
 namespace {
 namespace SIO = HAPFS::StateIO;   // qualified: the file's own Lua Get(lua_State*) would win an unqualified lookup
-constexpr std::uint32_t TARGETING_STATE_VERSION = 6;   // 6: Gun.own, 06-069
-constexpr std::uint32_t TARGETING_STATE_VERSION_UNUSED_PREV = 5;   // DESIGN: bump when SaveState writes something else
+constexpr std::uint32_t TARGETING_STATE_VERSION = 7;   // 7: Gun.black, 06-066
+constexpr std::uint32_t TARGETING_STATE_VERSION_UNUSED_PREV = 6;   // DESIGN: bump when SaveState writes something else
 
 void PutGun(std::ostream& os, const Gun& g) {
 	SIO::Put(os, g.n); SIO::Put(os, g.wd); SIO::Put(os, g.target); SIO::Put(os, g.nextScan); SIO::Put(os, g.nextBetter); SIO::Put(os, g.reg);
-	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd); SIO::Put(os, g.noticing); SIO::Put(os, g.misses); SIO::Put(os, g.snipe); SIO::Put(os, g.pref); SIO::PutVec(os, g.own);
+	SIO::Put(os, g.groundOff); SIO::Put(os, g.avoid0); SIO::PutVec(os, g.skip); SIO::Put(os, g.hasSkip); SIO::Put(os, g.skipEnd); SIO::Put(os, g.noticing); SIO::Put(os, g.misses); SIO::Put(os, g.snipe); SIO::Put(os, g.pref); SIO::PutVec(os, g.own); SIO::PutVec(os, g.black);
 }
 void GetGun(std::istream& is, Gun& g) {
 	SIO::Get(is, g.n); SIO::Get(is, g.wd); SIO::Get(is, g.target); SIO::Get(is, g.nextScan); SIO::Get(is, g.nextBetter); SIO::Get(is, g.reg);
-	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing); SIO::Get(is, g.misses); SIO::Get(is, g.snipe); SIO::Get(is, g.pref); SIO::GetVec(is, g.own);
+	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing); SIO::Get(is, g.misses); SIO::Get(is, g.snipe); SIO::Get(is, g.pref); SIO::GetVec(is, g.own); SIO::GetVec(is, g.black);
 }
 void PutWDef(std::ostream& os, const WDef& w) {
 	SIO::Put(os, w.used); SIO::Put(os, w.scan); SIO::Put(os, w.notice); SIO::Put(os, w.track); SIO::Put(os, w.retarget); SIO::Put(os, w.direct); SIO::Put(os, w.rangeMin);

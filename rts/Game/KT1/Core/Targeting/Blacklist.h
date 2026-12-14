@@ -1,0 +1,63 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Targeting core: a weapon's target blacklist (port 06-066). No engine include.
+//
+// A weapon that keeps missing a still ground target counts its misses; past the limit the target goes on the weapon's
+// blacklist and the weapon drops it. The weapon's target choice passes over a blacklisted target. Each time the weapon
+// takes a new target the list ages: every entry loses one, and an entry goes when it reaches zero, its target is gone, or
+// its target has moved (PARITY:faf-re CAcquireTargetTask::HandleRetargetProbeOnListenerTick, AddWeaponBlacklistEntry;
+// UnitWeapon::AgeBlacklist, SetTarget; CAiAttackerImpl target pick).
+
+#ifndef KT1_CORE_TARGET_BLACKLIST_H
+#define KT1_CORE_TARGET_BLACKLIST_H
+
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+namespace KT1::Core::Targeting {
+
+// PARITY:faf-re CAcquireTargetTask kAcquireTargetRetargetReprobeThresholdSecondary: blacklisted when the count passes 10
+constexpr int32_t BLACKLIST_MISS_LIMIT = 10;
+// PARITY:faf-re CAcquireTargetTask kAcquireTargetBlacklistTicks: an entry lasts 10 agings (new targets taken)
+constexpr int32_t BLACKLIST_AGES = 10;
+
+using BlackEntry = std::pair<int32_t, int32_t>;   // (target unit id, agings left); a pair so the save writes it flat
+using Blacklist = std::vector<BlackEntry>;
+
+// one more miss; true when the target is to be blacklisted now (the count starts again)
+inline bool CountMiss(int32_t& misses) {
+	if (++misses <= BLACKLIST_MISS_LIMIT)
+		return false;
+	misses = 0;
+	return true;
+}
+
+// the target's entry is set to `ages`, or added
+inline void BlacklistAdd(Blacklist& list, int32_t target, int32_t ages = BLACKLIST_AGES) {
+	for (BlackEntry& e: list)
+		if (e.first == target) { e.second = ages; return; }
+	list.emplace_back(target, ages);
+}
+
+inline bool Blacklisted(const Blacklist& list, int32_t target) {
+	for (const BlackEntry& e: list)
+		if (e.first == target) return true;
+	return false;
+}
+
+// the weapon took a new target. stays(target): the target still exists and has not moved
+template<typename Stays> void BlacklistAge(Blacklist& list, Stays stays) {
+	size_t k = 0;
+	for (size_t i = 0; i < list.size(); ++i) {
+		BlackEntry e = list[i];
+		--e.second;
+		if (e.second <= 0 || !stays(e.first))
+			continue;
+		list[k++] = e;
+	}
+	list.resize(k);
+}
+
+} // namespace KT1::Core::Targeting
+
+#endif
