@@ -72,15 +72,19 @@ public:
 	void Cue(const Core::Cues::CueEvent& e) override {
 		player.CueIn();
 		const std::string event = e.cue;
+		Options o;
+		o.variant = e.variant;
+		const bool weaponCue = event == "fire" || event == "impact" || event == "weapon_charge" || event == "barrel_start"
+			|| event == "barrel_loop" || event == "barrel_stop" || event == "beam_start" || event == "beam_loop" || event == "beam_stop";
+		if (o.variant.empty() && weaponCue) {
+			const auto facts = SoundReads::Weapon(e.weapon);
+			o.variant = C::WeaponVariant(e.weapon > 0 && facts ? &*facts : nullptr);
+		}
 		if (e.unit != 0) {
 			if (event == "move_start") loops[e.unit] = player.Now() + C::LOOP_DELAY;
 			else if (event == "move_stop") loops.erase(e.unit);
-		}
-		Options o;
-		o.variant = e.variant;
-		if (o.variant.empty() && (event == "fire" || event == "impact")) {
-			const auto facts = SoundReads::Weapon(e.weapon);
-			o.variant = C::WeaponVariant(e.weapon > 0 && facts ? &*facts : nullptr);
+			else if (event == "barrel_start") barrelLoops[e.unit] = {player.Now() + C::LOOP_DELAY, o.variant};   // port 23-007: the tracking loop, its variant remembered for its passes
+			else if (event == "barrel_stop") barrelLoops.erase(e.unit);
 		}
 		o.at = At{e.pos[0], e.pos[1], e.pos[2]};   // DESIGN: x, y, z
 		Subject s;
@@ -170,6 +174,7 @@ protected:
 		player.Ambience(now);
 		MoveLoops(now);
 		LaneLoops(now);
+		BarrelLoops(now);
 		Subtitles();
 		if (player.debug && now - summary > SUMMARY) {
 			summary = now;
@@ -278,6 +283,7 @@ private:
 		loops.erase(unit);
 		laneOf.erase(unit);
 		beamUnits.erase(unit);
+		barrelLoops.erase(unit);
 		spotted.erase(unit);
 		const auto facts = SoundReads::Unit(unit);
 		const int def = static_cast<int>(ArgNumber(2)), team = static_cast<int>(ArgNumber(3));   // DESIGN: argument places
@@ -409,7 +415,9 @@ private:
 	// port 23-031: units of a kind share one pass of a loop, from the one nearest the camera; its loudness says how many.
 	// A reach over 0 (the lane passes) also bounds the actors, nearest first; a budget over 0 kinds started (one
 	// shared across a LaneLoops() sweep) caps what the viewer is started on, per kind actually started.
-	void Shared(std::map<int, float>& next, const std::vector<int>& units, const std::string& event, float now, float reach = 0.0f, int* budget = nullptr) {
+	// variants (23-007): a unit's own variant for its passes, where its start derived one
+	void Shared(std::map<int, float>& next, const std::vector<int>& units, const std::string& event, float now, float reach = 0.0f, int* budget = nullptr,
+	            const std::map<int, std::string>* variants = nullptr) {
 		const auto camera = HudMarks::CameraPos();
 		struct Group { C::Worker near; int count = 0; };
 		std::map<int, Group> kinds;            // by definition
@@ -430,6 +438,8 @@ private:
 			if (budget != nullptr && *budget <= 0) continue;   // the viewer's lane kinds are all started: this one is dropped
 			Options o;
 			o.volume = SHARED_ONE + (1.0f - SHARED_ONE) * std::min(1.0f, static_cast<float>(g.count - 1) / SHARED_FULL);
+			if (variants != nullptr)
+				if (const auto v = variants->find(g.near.unit); v != variants->end()) o.variant = v->second;
 			if (event == "build_loop")
 				if (const auto* key = player.BuildLoopKey(def)) o.cueKey = *key;
 			const auto length = player.Play(event, {g.near.unit, 0, -1, {}}, o);
@@ -478,6 +488,15 @@ private:
 			Shared(laneNext[kind], LaneUnits(kind), EVENTS[kind], now, LANE_REACH, &budget);
 		Shared(laneNext[7], BeamUnits(), "beam_loop", now, LANE_REACH, &budget);
 	}
+	// port 23-007: units tracking a target are heard while they track
+	void BarrelLoops(float now) {
+		std::erase_if(barrelLoops, [](const auto& l) { return !U::Valid(l.first); });
+		std::vector<int> tracking;
+		std::map<int, std::string> variants;
+		for (const auto& [unit, start] : barrelLoops)
+			if (now >= start.from) { tracking.push_back(unit); variants[unit] = start.variant; }
+		Shared(barrelNext, tracking, "barrel_loop", now, 0.0f, nullptr, &variants);
+	}
 
 	std::string Caption(const std::string& key) const {
 		const auto found = captions.find(key);
@@ -516,6 +535,9 @@ private:
 	std::array<std::map<int, float>, 8> laneNext;   // lane kind -> definition -> its next pass
 	std::map<int, uint8_t> laneOf;             // unit -> the lane kind it sounds (the beam has its own set)
 	std::map<int, int> beamUnits;              // unit -> beam loops sounding on it (one per firing beam def)
+	struct LoopUnit { float from = 0.0f; std::string variant; };   // port 23-007: a tracking unit's start and its derived variant
+	std::map<int, LoopUnit> barrelLoops;      // port 23-007: tracking units -> when their loop starts, with the variant
+	std::map<int, float> barrelNext;          // definition -> the barrel loop's next pass
 	std::set<int> spotted;                     // enemy experimentals already announced
 	std::set<int> selection;
 	std::map<std::string, float> applied, unmuted;   // by slider; unmuted: before a pause

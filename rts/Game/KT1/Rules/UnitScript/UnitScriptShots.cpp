@@ -6,6 +6,7 @@
 #include "streflop_cond.h"
 #include <algorithm>
 
+#include "Game/KT1/Rules/Cues/CueSim.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
@@ -32,7 +33,10 @@ constexpr float PITCH_TOLERANCE = 0.02f;   // PLACEHOLDER: aim.lua's floor of th
 struct World final : US::ShotWorld {
 	World(const CUnit* u, int w) : unit(u), weapon(w) {}
 	bool HasCharge() override { return KT1::TimedRules::ChargeActive(); }
-	void Wind(float progress) override { KT1::TimedRules::ChargeWind(unit->id, weapon + 1, progress); }   // numbered from 1, as in Lua
+	void Wind(float progress) override {
+		KT1::TimedRules::ChargeWind(unit->id, weapon + 1, progress);   // numbered from 1, as in Lua
+		if (KT1::Cues::CueSim* sim = KT1::Cues::ActiveSim()) sim->ChargeWind(unit->id, weapon + 1, progress);   // the charge's sound (23-007)
+	}
 	bool Fire() override { return KT1::TimedRules::ChargeFire(unit->id, weapon + 1); }
 	bool Pay(float energy) override { return teamHandler.Team(unit->team)->UseResources({0.0f, energy}); }
 	const CUnit* unit;

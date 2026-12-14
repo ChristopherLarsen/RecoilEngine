@@ -100,6 +100,21 @@ std::string_view ImpactKind(std::string_view variant)
 	return FindFireKind(variant) != nullptr ? variant : "light";
 }
 
+constexpr std::string_view WATER_SUFFIX = "_water";   // the suffix a water fire carries on its variant
+
+std::string_view StripWater(std::string_view variant)
+{
+	return variant.ends_with(WATER_SUFFIX) ? variant.substr(0, variant.size() - WATER_SUFFIX.size()) : variant;
+}
+
+// the weapon sounds a shot's own fire items stand in for, until the data gives them their own
+bool IsWeaponSound(std::string_view event)
+{
+	constexpr std::array kinds{"weapon_charge"sv, "barrel_start"sv, "barrel_loop"sv, "barrel_stop"sv,
+		"beam_start"sv, "beam_loop"sv, "beam_stop"sv};
+	return std::find(kinds.begin(), kinds.end(), event) != kinds.end();
+}
+
 std::optional<std::string_view> OtherSize(std::optional<std::string_view> size)
 {
 	if (size == "s" || size == "c")
@@ -134,14 +149,27 @@ std::optional<CueSelection> Lookup(const CueMap& cues, std::string_view event,
 	if (alias != aliases.end())
 		names.emplace_back(alias->second);
 
-	if (event == "fire" || event == "fire_underwater") {
+	if (event == "fire_underwater") {
 		// DESIGN (port 23-001): underwater fire resolves like fire, with the torpedo kind first
-		names = FireNames(event == "fire_underwater" ? "torpedo" : variant.value_or("medium"));
+		names = FireNames("torpedo");
+	} else if (event == "fire") {
+		const auto v = variant.value_or("medium");
+		const auto base = StripWater(v);
+		names = FireNames(base);
+		if (base.size() != v.size() && !base.empty())
+			names.insert(names.begin(), "fire_" + std::string(v));   // its water fire, where the data has one
 	} else if (event == "impact") {
 		const auto kind = ImpactKind(variant.value_or("light"));
 		family = "impact";
 		names = {"impact_" + std::string(kind), "impact_shell", "impact_light"};
 		size = kind == "heavy" || kind == "missile" ? "l" : "s";
+	} else if (IsWeaponSound(event)) {
+		const std::string v(variant.value_or("medium"));
+		const auto base = StripWater(v);
+		names = {std::string(event) + "_" + v};
+		if (base.size() != v.size())
+			names.push_back(std::string(event) + "_" + std::string(base));
+		for (const auto& name : FireNames(base)) names.push_back(name);   // the fire items, until the data has its own
 	} else if (std::find(abilities.begin(), abilities.end(), event) != abilities.end()) {
 		family = "ability";
 		size.reset();

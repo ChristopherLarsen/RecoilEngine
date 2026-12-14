@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 sound cues core cases (LUA-FREE H06 part 2): a state saved in a busy fight (units added and swap-removed, the
-// limit full, limited rows, beam gaps and loops, movement, loops, fuel, capture, layers, shields, names first raised mid-game) and
+// limit full, limited rows, beam gaps and loops, movement, loops, fuel, capture, layers, shields, barrel tracking, charge
+// episodes, names first raised mid-game) and
 // loaded into a fresh state writes the same bytes and runs on bit for bit as the unbroken one; another unit limit or
 // config, a used state, a value out of range, and every cut of the chunk are refused.
 
@@ -72,6 +73,8 @@ std::string Run(CueState& st, const CueParams& p, const CueConfig& c, int32_t s)
 		put(static_cast<int>(LayerStep(st, id, (s / 4 + id) % 3 == 0)));
 		put(static_cast<int>(ShieldStateStep(st, id, (s + id) % 3 - 1, s % 2 == 0)));
 		put(ShieldHitAdmit(st, p, id) ? 1 : 0);
+		put(static_cast<int>(BarrelStep(st, id, (id + s) % 4 < 2)));   // 23-007
+		put(static_cast<int>(ChargeStep(st, id, static_cast<float>((s + id) % 5) / 4.0f)));   // 23-007: 0, .25, .5, .75, complete
 		const int32_t cue = CueId(st, "cue_" + std::to_string((s + id) % 11));   // names first heard mid-game
 		const float pos[3] = {static_cast<float>(id) * 0.37f, static_cast<float>(s) * 1.5f, -static_cast<float>(id + s) / 7.0f};
 		Log(st, id, cue, pos);

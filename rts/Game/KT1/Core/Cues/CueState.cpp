@@ -17,6 +17,7 @@ template<typename F> void ForColumns(CueState& s, F f) {
 	f(s.fuelSeen); f(s.fuelLow); f(s.fuelEmpty); f(s.refuel); f(s.repair); f(s.healthSeen);
 	f(s.fuelValue); f(s.healthValue); f(s.layer); f(s.shieldUp); f(s.shieldHitStep);
 	f(s.captor); f(s.captureProgress); f(s.captureGrew); f(s.captureState);
+	f(s.barrelOn); f(s.chargeOn); f(s.chargeProgress);
 }
 
 DenseIndex::Slot Slot(const CueState& s, int32_t id) { return s.units.SlotOf(id); }
@@ -228,6 +229,34 @@ uint8_t TopLane(uint8_t bits) {
 	if (bits & LANE_BUILD) return static_cast<uint8_t>(Lane::Build);
 	if (bits & LANE_ACTIVE) return static_cast<uint8_t>(Lane::Active);
 	return static_cast<uint8_t>(Lane::None);
+}
+
+BarrelCue BarrelStep(CueState& state, int32_t id, bool tracking) {
+	if (!Flip(state.barrelOn, Slot(state, id), tracking)) return BarrelCue::None;
+	return tracking ? BarrelCue::Start : BarrelCue::Stop;
+}
+
+ChargeCue ChargeStep(CueState& state, int32_t id, float progress) {
+	const DenseIndex::Slot i = Slot(state, id);
+	if (i == DenseIndex::NONE) return ChargeCue::None;
+	uint8_t& on = state.chargeOn[i];
+	float& prev = state.chargeProgress[i];
+	if (progress <= 0.0f) {                    // reset: no charge under way
+		on = 0;
+		prev = 0.0f;
+		return ChargeCue::None;
+	}
+	prev = progress;
+	// DESIGN: the state is per unit, so two weapons winding in turn must not re-raise the cue: only a
+	// progress-0 reset starts a new episode. A charge already complete at its first look (a one-frame
+	// charge at this step rate) still raises here; held complete afterwards stays silent.
+	if (on != 0) return ChargeCue::None;
+	on = 1;
+	return ChargeCue::Start;
+}
+
+std::string WaterVariant(std::string_view base, bool underwater, bool optIn) {
+	return underwater && optIn ? std::string(base) + "_water" : std::string(base);
 }
 
 uint8_t FuelStep(CueState& state, const CueParams& params, int32_t id, const FuelFacts& facts) {

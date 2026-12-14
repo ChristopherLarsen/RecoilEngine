@@ -11,8 +11,10 @@
 #define KT1_CORE_CUE_STATE_H
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/Common/Column.h"
@@ -81,6 +83,8 @@ constexpr uint8_t LANE_BEAM = 1u << 6;
 constexpr uint8_t LANE_ALL = LANE_ACTIVE | LANE_BUILD | LANE_CAPTURE | LANE_RECLAIM | LANE_ENHANCE | LANE_TELEPORT | LANE_BEAM;
 
 enum class Lane : uint8_t { None = 0, Active = 1, Build = 2, Capture = 3, Reclaim = 4, Enhance = 5, Teleport = 6, Beam = 7 };
+enum class BarrelCue : uint8_t { None, Start, Stop };
+enum class ChargeCue : uint8_t { None, Start };
 
 constexpr int8_t SHIELD_UNSEEN = -2;   // DESIGN: no state seen of this shield yet
 
@@ -98,6 +102,9 @@ struct CueState {
 	Column<float> captureProgress;
 	Column<int32_t> captureGrew;     // step of the last growth
 	Column<uint8_t> captureState;    // 0 none, 1 growing, 2 stalled
+	Column<uint8_t> barrelOn;        // the aim controller is tracking a target
+	Column<uint8_t> chargeOn;        // this charge episode has raised its cue
+	Column<float> chargeProgress;    // the last charge progress seen
 
 	std::vector<int32_t> beamStep;           // by weapon def: step of its last admitted beam impact
 	std::vector<uint8_t> beamOn;             // by weapon def: its beam loop is on
@@ -136,6 +143,10 @@ bool LaneStep(CueState& state, int32_t id, uint8_t lane, bool on);
 // the lane a bitmask sounds: a work lane (capture, reclaim, enhance, teleport) over build over active; the beam
 // bit never suppresses. Returns a Lane kind number (0: none, never the beam's 7).
 uint8_t TopLane(uint8_t bits);
+BarrelCue BarrelStep(CueState& state, int32_t id, bool tracking);  // start and stop of the barrel tracking sound
+ChargeCue ChargeStep(CueState& state, int32_t id, float progress); // once per charge episode: first progress over 0 after a reset
+// the variant of a shot fired underwater by a weapon that opts in: the base with the water suffix, else the base
+std::string WaterVariant(std::string_view base, bool underwater, bool optIn);
 uint8_t FuelStep(CueState& state, const CueParams& params, int32_t id, const FuelFacts& facts);   // FUEL_ bits
 void FuelForget(CueState& state, int32_t id);                      // the unit has no fuel entry any more
 CaptureCue CaptureStep(CueState& state, const CueParams& params, int32_t target, int32_t captor, float progress);

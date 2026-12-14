@@ -7,7 +7,9 @@
 #define KT1_RULES_CUE_SIM_H
 
 #include <cstdint>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/Cues/CueState.h"
@@ -55,6 +57,9 @@ public:
 	void Unlisten();
 	void Shot(int weaponDef, int owner, const float3& pos);
 	void Impact(int weaponDef, const CUnit* owner, const float3& pos, bool hitUnit);
+	// a weapon's charge wind (UnitScriptShots' Wind): weapon is 1-based, as the charge rule numbers it; a weapon whose
+	// charge is over 0 raises weapon_charge once per charge episode (ChargeStep)
+	void ChargeWind(int unit, int weapon, float progress);
 	void Created(const CUnit* unit);
 	void Forget(int unit);
 	// check mode: the gadget sent a cue the engine does not hear of (an ability cue); it takes its place under the limit
@@ -91,10 +96,12 @@ private:
 	// one lane bit, with its reclaim/capture gain or loss one-shot (the loop event itself is Lane's, or Loops' once
 	// the pass has set every bit); true: the bit changed
 	bool ApplyLane(const CUnit* unit, uint8_t laneBit, bool on);
+	void Barrels();       // the barrel tracking sounds of weapons that opt in (snd_barrel)
 
 	Core::Cues::CueConfig config;
 	Core::Cues::CueParams params;
 	Core::Cues::CueState state;
+	std::string fireVariant;            // scratch: a shot's variant, read by Trigger as it sends
 	std::vector<int> ids;             // scratch: the tracked units, ascending
 	std::vector<Move> moves;          // this step's movement changes, not yet raised
 	bool movesDue = false;            // the movement of this step is still to be read

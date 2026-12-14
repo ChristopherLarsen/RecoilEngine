@@ -5,6 +5,7 @@
 
 #include <initializer_list>
 #include <string>
+#include <utility>
 
 namespace KT1::Core::Cues {
 
@@ -16,7 +17,7 @@ using Registry::Writer;
 constexpr size_t MOST = 1u << 22;     // DESIGN: far above any list Cues keeps (units, weapon defs, rows, names, log)
 constexpr size_t STEP_BYTES = 4;      // DESIGN: an I32
 constexpr size_t NAME_BYTES = 4;      // DESIGN: an empty Str
-constexpr size_t UNIT_BYTES = 44;     // DESIGN: a unit slot as written below (id, flags incl. active, lane, floats and steps)
+constexpr size_t UNIT_BYTES = 50;     // DESIGN: a unit slot as written below (id, flags incl. active, lane, barrel, charge, floats and steps)
 constexpr size_t LOG_BYTES = 24;      // DESIGN: CueLogEntry as written below
 constexpr size_t MOVE_BYTES = 29;     // DESIGN: MoveSave as written below
 constexpr int AXES = 3;               // DESIGN: x, y, z
@@ -66,6 +67,9 @@ void PutSlot(Writer& w, const CueState& s, DenseIndex::Slot i) {
 	w.I32(s.captureGrew[i]);
 	w.U8(s.captureState[i]);
 	w.U8(s.lane[i]);
+	w.U8(s.barrelOn[i]);
+	w.U8(s.chargeOn[i]);
+	w.F32(s.chargeProgress[i]);
 }
 
 bool GetSlot(Reader& r, CueState& s, DenseIndex::Slot i) {
@@ -83,6 +87,8 @@ bool GetSlot(Reader& r, CueState& s, DenseIndex::Slot i) {
 	s.captureState[i] = r.U8();
 	s.lane[i] = r.U8();
 	// loopOn and the lane's build bit are one flag kept in sync (CueState.cpp): a chunk that split them loads wedged
+	if (!GetFlag(r, s.barrelOn[i]) || !GetFlag(r, s.chargeOn[i])) return false;
+	s.chargeProgress[i] = r.F32();
 	return r.Ok() && s.layer[i] >= LAYER_LOW && s.layer[i] <= LAYER_HIGH && StepOk(s.shieldHitStep[i], s.step) &&
 		StepOk(s.captureGrew[i], s.step) && s.captureState[i] <= CAPTURE_PHASES && (s.lane[i] & ~LANE_ALL) == 0 &&
 		((s.loopOn[i] != 0) == ((s.lane[i] & LANE_BUILD) != 0));

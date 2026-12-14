@@ -6,9 +6,11 @@
 #include "Sim/Units/SupComUnitState.h"
 #include "CueSim.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
+#include "Game/KT1/Audio/Sounds/Classify.h"   // KT1 lint: allow sim-draw-include weapon variant, the draw side's twin (Host/SoundReads.cpp Weapon)
 #include "Map/Ground.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <string>
 
 #include "Game/GameHelper.h"
@@ -33,6 +35,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Units/UnitTypes/Factory.h"
+#include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/EventClient.h"
@@ -105,6 +108,39 @@ std::string ClassOf(const UnitDef* def) {
 	if (def == nullptr) return {};
 	const auto it = def->customParams.find("unit_class");
 	return it == def->customParams.end() ? std::string() : std::string(it->second.c_str());
+}
+
+// a weapon def opt-in (customParams snd_fire_underwater, snd_barrel)
+bool CustomOn(const WeaponDef* wd, const char* key) {
+	if (wd == nullptr) return false;
+	const auto it = wd->customParams.find(key);
+	return it != wd->customParams.end() && (it->second == "1" || it->second == "true");
+}
+
+std::string CustomText(const WeaponDef* wd, const char* key) {
+	if (wd == nullptr) return {};
+	const auto it = wd->customParams.find(key);
+	return it == wd->customParams.end() ? std::string() : std::string(it->second.c_str());
+}
+
+float CustomNumber(const WeaponDef* wd, const char* key) {
+	if (wd == nullptr) return 0.0f;
+	const auto it = wd->customParams.find(key);
+	return it == wd->customParams.end() ? 0.0f : std::strtof(it->second.c_str(), nullptr);
+}
+
+// the unit is in the water layer (CSupComGroundMoveType::GetLayerName, as the dive and surface cues read it)
+bool UnderWater(const CUnit* u) {
+	const auto* gm = u == nullptr ? nullptr : dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+	const char* layer = gm == nullptr ? nullptr : gm->GetLayerName();
+	return layer != nullptr && std::string_view(layer) == "water";
+}
+
+// the weapon is tracking a target (KT1Drop's WeaponTarget): a live unit, a ground point or an intercept
+bool Tracking(const CWeapon* w) {
+	const SWeaponTarget& t = w->GetCurrentTarget();
+	if (t.type == Target_Unit) return t.unit != nullptr && !t.unit->isDead;
+	return t.type == Target_Pos || t.type == Target_Intercept;
 }
 
 // the target of a repair, reclaim or capture order; nullptr: none in the world
@@ -265,7 +301,25 @@ void CueSim::Forget(int unit) {
 	const auto slot = state.units.SlotOf(unit);
 	if (slot != Core::DenseIndex::NONE && state.captor[slot] >= 0 && state.captor[slot] != unit)
 		Lane(state.captor[slot], Cue::LANE_CAPTURE, false);
+	const bool barrel = slot != Core::DenseIndex::NONE && state.barrelOn[slot] != 0;
 	if (state.RemoveUnit(unit)) Loop(unit, false);
+	if (barrel) {   // its tracking sound stops with it, outside the limit as a loop stop does
+		Subject s;
+		s.unit = unit;
+		if (const CUnit* u = unitHandler.GetUnit(unit)) {
+			s.def = u->unitDef->id;
+			s.team = u->team;
+			s.pos = u->pos;
+			int weapon = -1;   // the tracking weapon if it tracks, else its first snd_barrel weapon: the stop's variant
+			for (const CWeapon* w : u->weapons) {
+				if (w == nullptr || w->weaponDef == nullptr || !CustomOn(w->weaponDef, "snd_barrel")) continue;
+				if (Tracking(w)) { weapon = w->weaponDef->id; break; }
+				if (weapon < 0) weapon = w->weaponDef->id;
+			}
+			if (weapon >= 0) s.weapon = weapon;
+		}
+		Emit("barrel_stop", s);
+	}
 }
 
 void CueSim::Moves(int step, const std::vector<int>* order) {   // KT1 hot
@@ -305,6 +359,7 @@ void CueSim::FlushMoves(const std::vector<int>* order) {   // KT1 hot
 		Trigger(m.moving ? "move_start" : "move_stop", m.subject, ClassOf(u->unitDef), {});
 	}
 	moves.clear();
+	Barrels();
 	if (loopsDue) Loops();             // after the other gadgets' GameFrame, as the gadget read them
 	loopsDue = false;
 }
@@ -345,6 +400,32 @@ void CueSim::Loops() {   // KT1 hot
 	}
 }
 
+// the barrel tracking sounds: a weapon that opts in (snd_barrel) sounds while it tracks a target
+void CueSim::Barrels() {   // KT1 hot
+	const auto live = state.units.AscendingIds();
+	ids.assign(live.begin(), live.end());
+	for (const int id : ids) {
+		const CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->isDead) continue;
+		int weapon = -1;
+		bool tracking = false;
+		for (const CWeapon* w : u->weapons) {
+			if (w == nullptr || w->weaponDef == nullptr || !CustomOn(w->weaponDef, "snd_barrel")) continue;
+			if (Tracking(w)) {
+				tracking = true;
+				weapon = w->weaponDef->id;
+			} else if (weapon < 0) weapon = w->weaponDef->id;
+		}
+		if (weapon < 0) continue;   // no weapon of this unit opts in
+		const Cue::BarrelCue cue = Cue::BarrelStep(state, id, tracking);
+		if (cue == Cue::BarrelCue::None) continue;
+		Subject s = Of(u);
+		s.weapon = weapon;
+		// both outside the limit: the state has already flipped, so a cut stop would leave the loop running in the manager, as Loop does
+		Emit(cue == Cue::BarrelCue::Start ? "barrel_start" : "barrel_stop", s);
+	}
+}
+
 void CueSim::Spend() {
 	if (!check) return;
 	// the gadget answers 1 for every cue it sent: a 0 here is a step where the engine's limit was already full
@@ -361,8 +442,28 @@ void CueSim::Shot(int weaponDef, int ownerId, const float3& pos) {   // KT1 hot
 	s.weapon = weaponDef;
 	s.pos = pos;
 	// port 23-001: a shot fired from the water sounds underwater, as the original chose FireUnderWater over Fire
-	if (CGround::GetHeightReal(owner->pos.x, owner->pos.z) < 0.0f) Send("fire_underwater", s);
-	else Trigger("ProjectileCreated", s, ClassOf(owner->unitDef), wd->name);
+	if (CGround::GetHeightReal(owner->pos.x, owner->pos.z) < 0.0f) { Send("fire_underwater", s); return; }
+	// a shot fired underwater by a weapon that opts in sounds its water fire (the draw side's twin reads the same facts)
+	if (UnderWater(owner) && CustomOn(wd, "snd_fire_underwater")) {
+		const Audio::Rules::WeaponFacts facts{wd->type, CustomText(wd, "fx_class"), CustomText(wd, "fx_variant"), wd->damages.Get(0)};
+		fireVariant = Cue::WaterVariant(Audio::Rules::WeaponVariant(&facts), true, true);
+		s.variant = fireVariant;
+	}
+	Trigger("ProjectileCreated", s, ClassOf(owner->unitDef), wd->name);
+}
+
+void CueSim::ChargeWind(int unitId, int weapon, float progress) {
+	const CUnit* u = (unitId >= 0 && unitId < static_cast<int>(unitHandler.MaxUnits())) ? unitHandler.GetUnit(unitId) : nullptr;
+	if (u == nullptr || weapon < 1 || weapon > static_cast<int>(u->weapons.size())) return;
+	const CWeapon* w = u->weapons[weapon - 1];
+	if (w == nullptr || w->weaponDef == nullptr) return;
+	const WeaponDef* wd = w->weaponDef;
+	// the charge the shot rules read (UnitScriptDef): charge_time is the rack charge, muzzle_charge_delay the muzzle's
+	if (CustomNumber(wd, "charge_time") + CustomNumber(wd, "muzzle_charge_delay") <= 0.0f) return;
+	if (Cue::ChargeStep(state, unitId, progress) != Cue::ChargeCue::Start) return;
+	Subject s = Of(u);
+	s.weapon = wd->id;
+	Send("weapon_charge", s);
 }
 
 void CueSim::Impact(int weaponDef, const CUnit* owner, const float3& pos, bool hitUnit) {   // KT1 hot
@@ -429,7 +530,7 @@ void CueSim::Trigger(std::string_view on, const Subject& subject, std::string_vi
 		if (!Cue::RowFits(row, on, unitClass, weapon)) continue;
 		if (!Cue::RowAdmit(state, config, static_cast<int32_t>(i))) continue;
 		Subject s = subject;
-		s.variant = row.variant;
+		if (!row.variant.empty()) s.variant = row.variant;   // a caller's own variant (a water fire) stands where the row gives none
 		Send(row.cue, s);
 	}
 }

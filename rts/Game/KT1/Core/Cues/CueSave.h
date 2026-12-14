@@ -9,9 +9,10 @@
 //                          and the raises in its second; the cue names in the order first seen (the ids the log uses);
 //                          the step's log.
 //   SimSave                what the sim adapter (Rules/Cues/CueSim.h) keeps between calls: movement and build loops still
-//                          due this step, the movement changes not yet raised, and whether the gadget restarts the count
+//                          due this step, the movement changes not yet raised, whether the gadget restarts the count
 //                          itself (Spring.KT1.Cues.Refill was called: the one fact the saved Lua handed over and will not
-//                          hand again before the first step after a load).
+//                          hand again before the first step after a load), and a started beam's last impact subject,
+//                          where its beam_stop is sent.
 // Not kept (made again at Start from the same config and mod options): the config, the params, check, logSent,
 // movesFromPass; the scratch id list. Load needs a state made by Init with the same unit limit, weapon def count and
 // config, and refuses another, a value out of range, and a cut chunk.
@@ -27,7 +28,7 @@
 
 namespace KT1::Core::Cues {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what CueSave writes changes (2: lane/active columns, beam loop state)
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what CueSave writes changes (2: lane/active columns, beam loop state; 3: barrel and charge columns)
 
 // a movement change read and not yet raised (CueSim's Move)
 struct MoveSave {
