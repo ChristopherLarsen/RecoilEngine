@@ -277,13 +277,17 @@ void CKT1UnitScript::AnimFinished(AnimType type, int piece, int axis) {
 	if (waits && r.pieces[r.s.waitSlot] == piece) RadarAdvance(gs->GetLuaSimFrame(), false);
 }
 
-// named pieces: cargo on attach_point_NN, bay doors; a model without them keeps the engine's piece 0 and no doors
+// named pieces: cargo on attach_point_NN, bay doors; a model without them keeps no doors
+// port 13-067: cargo hangs on a piece, so it is drawn under the transport (the engine voids cargo given -1). A transport
+// with internal storage (spc_carry_storage_slots) keeps -1: its cargo is inside. No attach point free or none in the
+// model: the root piece 0 (DESIGN fallback until every transport model has attach_point_NN pieces).
 int CKT1UnitScript::QueryTransport(const CUnit*) {
+	if (unit->unitDef->customParams.find("spc_carry_storage_slots") != unit->unitDef->customParams.end()) return -1;
 	const auto& points = definition->attachPoints;
-	if (points.empty()) return -1;
+	if (points.empty()) return 0;   // DESIGN: the root piece
 	std::vector<int> used;
 	for (const auto& t : unit->transportedUnits) used.push_back(t.piece);
-	return KT1::Core::UnitScript::FreeAttachPoint(points, used);
+	return std::max(0, KT1::Core::UnitScript::FreeAttachPoint(points, used));   // DESIGN: all taken, the root piece
 }
 
 void CKT1UnitScript::BayDoors(bool open) {
