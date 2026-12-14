@@ -6,6 +6,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
 #include "Game/KT1/Rules/Buffs/BuffApply.h" // KT1 port 06-081
+#include "Game/KT1/Rules/AimBones/AimBonesApply.h" // KT1 port 06-072
 #include "Game/TraceRay.h"
 #include "Game/Players/Player.h"
 #include "Lua/LuaConfig.h"
@@ -124,6 +125,7 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1SprayMoving),
 	CR_MEMBER(kt1WasMoving),
 	CR_MEMBER(kt1SalvoStopsOnLoss),
+	CR_MEMBER(kt1AimPiece),
 	CR_MEMBER(kt1Off),
 	CR_MEMBER(kt1Mode),
 	CR_MEMBER(kt1Kamikaze),
@@ -215,6 +217,7 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	kt1SprayMoving(-1.0f),
 	kt1WasMoving(false),
 	kt1SalvoStopsOnLoss(false),
+	kt1AimPiece(-1),
 	kt1Off(false),
 	kt1Mode(-1),
 	kt1Kamikaze(false),
@@ -843,6 +846,7 @@ void CWeapon::SlowUpdate()
 	RECOIL_DETAILED_TRACY_ZONE;
 	errorVectorAdd = (gsRNG.NextVector() - errorVector) * (1.0f / UNIT_SLOWUPDATE_RATE);
 	predictSpeedMod = 1.0f + (gsRNG.NextFloat() - 0.5f) * 2 * ExperienceErrorScale();
+	kt1AimPiece = KT1::Rules::AimBones::Pick(currentTarget.unit, *weaponDef); // KT1 hook: port 06-072 aim at a random target piece
 
 	UpdateWeaponPieces();
 	UpdateWeaponVectors();
@@ -1528,7 +1532,8 @@ float3 CWeapon::GetUnitPositionWithError(const CUnit* unit) const
 float3 CWeapon::GetUnitLeadTargetPos(const CUnit* unit) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float3 tmpTargetPos = GetUnitPositionWithError(unit) + GetLeadVec(unit);
+	const float3 tmpTargetPos = GetUnitPositionWithError(unit) + GetLeadVec(unit)
+		+ KT1::Rules::AimBones::Offset(unit == currentTarget.unit ? unit : nullptr, kt1AimPiece); // KT1 hook: port 06-072
 	const float3 tmpTargetDir = (tmpTargetPos - aimFromPos).SafeNormalize();
 
 	float3 aimPos = GetTargetBorderPos(unit, tmpTargetPos, tmpTargetDir);
