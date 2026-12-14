@@ -6,18 +6,24 @@
 
 #include "Game/GameVersion.h"
 #include "Game/KT1/Core/Front/Demo.h"
+#include "Game/KT1/Core/Front/ReplayStamp.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 // KT1 lint: allow draw-sim-include the game's name, fixed before the match
 #include "Sim/Misc/ModInfo.h"
+#include "System/Config/ConfigHandler.h"
+#include "System/FileSystem/DataDirLocater.h"
 #include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/FileQueryFlags.h"
 #include "System/FileSystem/FileSystem.h"
+#include "System/Platform/Misc.h"
 
 #include <zlib.h>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
+#include <fstream>
 
 namespace KT1::Front {
 namespace {
@@ -40,6 +46,7 @@ struct Replay {
 	int length = 0;                           // 0: not known
 	std::string result;
 	bool unreadable = false, hasGame = true, hasMap = true;
+	std::optional<std::string> engineFolder;  // an installed engine of its recorded version (25-004)
 };
 
 // the start of a gzip stream, up to `most` bytes; what a cut file holds is kept
@@ -59,6 +66,22 @@ std::string Unpack(const std::string& data, size_t most) {
 		if (z.avail_out == block.size()) break;
 	}
 	inflateEnd(&z);
+	return out;
+}
+// the engines installed beside this one (engine/recoil-fork-<commit>), with their version files; this one left out
+std::vector<F::EngineFolder> InstalledEngines() {
+	namespace fs = std::filesystem;
+	std::vector<F::EngineFolder> out;
+	std::error_code ec;
+	const fs::path mine = fs::path(Platform::GetProcessExecutablePath()).lexically_normal();
+	const fs::path here = mine.has_filename() ? mine : mine.parent_path();
+	for (const auto& e: fs::directory_iterator(here.parent_path(), ec)) {
+		if (!e.is_directory(ec) || fs::equivalent(e.path(), here, ec)) continue;
+		F::EngineFolder f{e.path().filename().string(), ""};
+		std::ifstream version(e.path() / F::VERSION_FILE);
+		if (version) std::getline(version, f.version);
+		out.push_back(std::move(f));
+	}
 	return out;
 }
 std::string Clock(int seconds) {
@@ -213,6 +236,7 @@ private:
 		host.Remember("replayResults", results);
 		std::erase_if(list, [](const Replay& r) { return r.unreadable; });
 		const auto marks = Marks();
+		const auto engines = InstalledEngines();
 		for (auto& r: list) {
 			if (!r.info) continue;
 			int best = NEAR + 1;
@@ -224,6 +248,7 @@ private:
 			}
 			r.hasGame = r.info->game.empty() || Facts::Installed(r.info->game);
 			r.hasMap = r.info->map.empty() || Facts::Installed(r.info->map);
+			if (const auto stamp = F::ReplayStamp::Of(*r.info)) r.engineFolder = F::ResolveEngine(*stamp, engines);
 		}
 		if (Selected() == nullptr) sel = 0;
 	}
@@ -235,14 +260,20 @@ private:
 	}
 	static std::string Cannot(const Replay& r) {
 		if (!r.info) return {};              // past the read heads: the engine reader decides when watched
-		const auto verdict = F::Decide(r.info->engine, r.info->game, SpringVersion::GetSync(), MineGame(), MismatchAllowed());
-		if (verdict.outcome == F::DemoDecision::Outcome::Refuse) {
-			if (verdict.failed == "game") return T("replays.cannot_watch_game", One(r.info->game));
+		const auto plan = Plan(r);
+		if (plan.kind == F::ReplayPlan::Kind::Refuse) {
+			if (plan.failed == "game") return T("replays.cannot_watch_game", One(r.info->game));
 			const std::string stamp = r.info->engine.empty() ? "?" : r.info->engine;
 			return T("replays.cannot_watch", One(stamp));
 		}
 		if (!r.hasGame) return T("replays.cannot_watch_game", One(r.info->game));
 		return r.hasMap ? std::string() : T("replays.cannot_watch_map", One(r.info->map));
+	}
+	// here, with the engine of its version, or not at all (25-004)
+	static F::ReplayPlan Plan(const Replay& r) {
+		if (!r.info) return {F::ReplayPlan::Kind::Here, "", ""};
+		const auto verdict = F::Decide(r.info->engine, r.info->game, SpringVersion::GetSync(), MineGame(), MismatchAllowed());
+		return F::PlanReplay(verdict, r.engineFolder, r.hasGame);
 	}
 	static std::string Game(const Replay& r) { return r.info && !r.info->game.empty() ? r.info->game : "?"; }
 	static std::string Presence(const Replay& r) {
@@ -385,6 +416,10 @@ private:
 		host.Toast(T("replays.opening"), OPENING);
 		// the replay bar reads the demo it plays from these; the version is the stamp played as (MCH-008 v1)
 		const auto path = Path(r.file);
+		if (const auto plan = Plan(r); plan.kind == F::ReplayPlan::Kind::Relaunch) {
+			Relaunch(r, plan.folder, path);
+			return;
+		}
 		std::string playedAs = SpringVersion::GetSync();
 		if (r.info) {
 			const auto verdict = F::Decide(r.info->engine, r.info->game, playedAs, MineGame(), MismatchAllowed());
@@ -395,6 +430,33 @@ private:
 		HudMatch::SetConfig("KardashevReplayVersion", playedAs);
 		HudMatch::SetConfig("KardashevReplaySeek", "");
 		host.Restart("replay", "app.loading_replay", "[GAME]\n{\n\tDemoFile=" + path + ";\n}\n");
+	}
+
+	// starts the installed engine of the replay's version with it, then this one ends (25-004)
+	void Relaunch(const Replay& r, const std::string& folder, const std::string& path) {
+		namespace fs = std::filesystem;
+		const fs::path exe = fs::path(Platform::GetProcessExecutablePath()).parent_path().parent_path() / folder / fs::path(Platform::GetProcessExecutableFile()).filename();
+		const std::string writeDir = dataDirLocater.GetWriteDirPath();
+		const std::string script = writeDir + "kt1-replay-relaunch.txt";
+		{
+			std::ofstream out(script, std::ios::binary);
+			out << "[GAME]\n{\n\tDemoFile=" << path << ";\n}\n";
+			if (!out) {
+				host.Echo("replay relaunch: cannot write " + script);
+				return;
+			}
+		}
+		const auto stamp = F::ReplayStamp::Of(*r.info);
+		host.Echo("replay relaunch: " + (stamp ? stamp->Write() : std::string("?")) + " with " + exe.string());
+		std::array<std::string, 32> args;
+		std::string dir = writeDir;
+		while (dir.size() > 1 && (dir.back() == '/' || dir.back() == '\\')) dir.pop_back();   // a quoted "C:\x\" would end in \"
+		const auto list = F::RelaunchArgs(exe.string(), dir, configHandler->GetConfigFile(), script);
+		for (size_t i = 0; i < list.size() && i < args.size(); ++i)
+			args[i] = i > 0 && list[i].find(' ') != std::string::npos ? "\"" + list[i] + "\"" : list[i];   // the command line is flat
+		Platform::ExecuteProcess(args, true);
+		host.Echo("replay relaunch: started; closing this engine");
+		host.Quit();
 	}
 
 	Host& host;

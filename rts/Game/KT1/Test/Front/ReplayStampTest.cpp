@@ -1,0 +1,54 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+
+#include "../KT1Test.h"
+#include "Game/KT1/Core/Front/ReplayStamp.h"
+
+using namespace KT1::Core::Front;
+
+KT1_CASE("REPLAY-STAMP-RW", "a replay's stamp is taken from its header and written and read back as one line") {
+	DemoInfo info;
+	info.engine = "2026.09.01-2010-g8cb6d67 supcom";
+	info.game = "Kardashev 0.4.1";
+	const auto s = ReplayStamp::Of(info);
+	KT1_CHECK((s && s->engine == info.engine && s->game == info.game));
+	KT1_CHECK((s->Write() == "kt1-replay-stamp/1|2026.09.01-2010-g8cb6d67 supcom|Kardashev 0.4.1"));
+	KT1_CHECK((ReplayStamp::Read(s->Write()) == s && ReplayStamp::Read(s->Write() + "\r\n") == s));
+	KT1_CHECK((s->Commit() == "8cb6d67"));
+	KT1_CHECK((ReplayStamp{"2026.09.01-5-gABCDEF0", ""}.Commit() == "abcdef0" && ReplayStamp{"2026.07.04", ""}.Commit().empty()));
+	const ReplayStamp noGame{"x-1-g1234567", ""};
+	KT1_CHECK((ReplayStamp::Read(noGame.Write()) == noGame));
+	DemoInfo unknown;
+	KT1_CHECK((!ReplayStamp::Of(unknown)));                       // no version in the header: no stamp
+	KT1_CHECK((!ReplayStamp::Read("") && !ReplayStamp::Read("kt1-replay-stamp/2|a|b") && !ReplayStamp::Read("kt1-replay-stamp/1|a")));
+	KT1_CHECK((!ReplayStamp::Read("kt1-replay-stamp/1||b") && !ReplayStamp::Read("kt1-replay-stamp/1|a|b|c")));
+}
+
+KT1_CASE("REPLAY-STAMP-RESOLVE", "the installed engine folder of a recorded version is found, and the plan uses it") {
+	const ReplayStamp s{"2026.09.01-2010-g8cb6d67 supcom", "K 1"};
+	const std::vector<EngineFolder> installed = {{"recoil-2026.07.04", ""}, {"recoil-fork-ea0b652e12", ""}, {"recoil-fork-8cb6d67a01", ""}};
+	KT1_CHECK((ResolveEngine(s, installed) == std::optional<std::string>("recoil-fork-8cb6d67a01")));
+	// a version file decides over the name, both ways
+	KT1_CHECK((ResolveEngine(s, {{"recoil-fork-8cb6d67a01", "2026.09.01-2010-g8cb6d67 other"}}) == std::nullopt));
+	KT1_CHECK((ResolveEngine(s, {{"my-engine", "2026.09.01-2010-g8cb6d67 supcom\n"}, {"recoil-fork-8cb6d67a01", ""}}) == std::optional<std::string>("my-engine")));
+	// nothing installed, an ambiguous pair, a stamp without a commit, a folder name too short
+	KT1_CHECK((ResolveEngine(s, {{"recoil-fork-ea0b652e12", ""}}) == std::nullopt));
+	KT1_CHECK((ResolveEngine(s, {{"recoil-fork-8cb6d67a01", ""}, {"recoil-fork-8cb6d67b02", ""}}) == std::nullopt));
+	KT1_CHECK((ResolveEngine({"2026.07.04", ""}, installed) == std::nullopt));
+	KT1_CHECK((ResolveEngine(s, {{"recoil-fork-8cb6", ""}}) == std::nullopt));
+	KT1_CHECK((ResolveEngine(s, {{"recoil-fork-8CB6D67A01", ""}}) == std::optional<std::string>("recoil-fork-8CB6D67A01")));
+
+	using K = ReplayPlan::Kind;
+	const std::string mine = "2026.09.01-2100-gea0b652 supcom";
+	const auto other = Decide(s.engine, "K 1", mine, "K 1", false);
+	KT1_CHECK((PlanReplay(other, ResolveEngine(s, installed), true).kind == K::Relaunch && PlanReplay(other, ResolveEngine(s, installed), true).folder == "recoil-fork-8cb6d67a01"));
+	KT1_CHECK((PlanReplay(other, std::nullopt, true).kind == K::Refuse && PlanReplay(other, std::nullopt, true).failed == "engine"));
+	KT1_CHECK((PlanReplay(other, std::string("recoil-fork-8cb6d67a01"), false).kind == K::Refuse));   // its game is missing
+	KT1_CHECK((PlanReplay(Decide(mine, "K 1", mine, "K 1", false), std::nullopt, true).kind == K::Here));
+	const auto oldGame = Decide(mine, "K 0", mine, "K 1", false);   // same engine, an older game that is installed
+	KT1_CHECK((PlanReplay(oldGame, std::nullopt, true).kind == K::Here && PlanReplay(oldGame, std::nullopt, false).failed == "game"));
+	KT1_CHECK((PlanReplay(Decide(mine + " gs31", "K 1", mine, "K 1", false), std::string("x"), true).failed == "rate"));
+
+	const auto args = RelaunchArgs("E/spring.exe", "D", "D/springsettings.cfg", "D/replay-relaunch.txt");
+	KT1_CHECK((args.size() == 7 && args[1] == "--isolation" && args[3] == "D" && args[5] == "D/springsettings.cfg" && args[6] == "D/replay-relaunch.txt"));
+	KT1_CHECK((RelaunchArgs("E", "D", "", "S").size() == 5));
+}
