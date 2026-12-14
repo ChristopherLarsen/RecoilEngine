@@ -9,6 +9,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/DrawWrites.h"
+#include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
@@ -273,4 +274,20 @@ void CKT1UnitScript::AnimFinished(AnimType type, int piece, int axis) {
 	const UA::RadarSaved& r = state->radar;
 	const bool waits = (type == AMove && r.s.wait == UA::DW_MOVE) || (type == ATurn && r.s.wait == UA::DW_TURN);
 	if (waits && r.pieces[r.s.waitSlot] == piece) RadarAdvance(gs->GetLuaSimFrame(), false);
+}
+
+// named pieces: cargo on attach_point_NN, bay doors; a model without them keeps the engine's piece 0 and no doors
+int CKT1UnitScript::QueryTransport(const CUnit*) {
+	const auto& points = definition->attachPoints;
+	if (points.empty()) return -1;
+	std::vector<int> used;
+	for (const auto& t : unit->transportedUnits) used.push_back(t.piece);
+	return KT1::Core::UnitScript::FreeAttachPoint(points, used);
+}
+
+void CKT1UnitScript::BayDoors(bool open) {
+	namespace NP = KT1::Core::UnitScript;
+	const float a = open ? NP::BAY_DOOR_ANGLE : 0;
+	if (definition->bayDoorL >= 0) Turn(definition->bayDoorL, 2, NP::BAY_DOOR_SPEED, a);    // z: swing out to the left
+	if (definition->bayDoorR >= 0) Turn(definition->bayDoorR, 2, NP::BAY_DOOR_SPEED, -a);   // and to the right
 }

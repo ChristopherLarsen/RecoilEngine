@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/UnitAnim/Death.h"
 #include "Game/KT1/Core/UnitAnim/Transform.h"
 #include "Game/KT1/Core/UnitScript/Desc.h"
+#include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
@@ -213,6 +214,10 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	d.ownDeathDelay = Param(cp, "death_delay", -1);
 	d.base = in.P("base");
 	d.nano = d.base;
+	// named pieces by exact name only, so placeholder_* pieces are never chosen or turned (owner)
+	d.attachPoints = KT1::Core::UnitScript::NumberedList("attach_point", [&](const std::string& n) { return in.P(n); });
+	d.bayDoorL = in.P("bay_door_l");
+	d.bayDoorR = in.P("bay_door_r");
 	if (d.animated) {
 		const auto desc = cp.find("pm_desc");
 		if (desc != cp.end()) in.desc = US::Parse(desc->second);
@@ -235,7 +240,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		const std::string n = std::to_string(i + 1);
 		// a fixture has one unnumbered turret
 		const int t = in.First({in.P("turret" + n), fixture ? in.P("turret") : -1});
-		const int b = in.First({in.P("barrel" + n), fixture ? in.P("barrel_pitch") : -1}), m = in.First({in.P("muzzle" + n), fixture ? in.P("muzzle") : -1});
+		const int b = in.First({in.P("barrel" + n), fixture ? in.P("barrel_pitch") : -1}), m = in.First({in.P("muzzle" + n), fixture ? in.P("muzzle") : -1, in.P("muzzle_launcher")});
 		WeaponDef w;
 		w.mount = static_cast<int>(i) + 1;
 		w.turret = in.First({t, out.base});
@@ -310,7 +315,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		w.yaw = (aim == "traverse_only" || aim == "traverse_elevate") ? w.turret : -1;
 		w.pitch = (aim == "traverse_elevate" || aim == "elevate_only") ? w.barrel : -1;
 		w.aimFrom = in.First({w.turret, in.P("turret" + p), out.base});
-		w.muzzle = in.First({in.P("muzzle" + n), in.P("barrel" + p), in.P("turret" + p), out.base});
+		w.muzzle = in.First({in.P("muzzle" + n), in.P("muzzle_launcher"), in.P("barrel" + p), in.P("turret" + p), out.base});
 		w.barrels.clear();
 		if (t.dual) {   // a Lua list ends at its first missing piece
 			for (const int b : {w.barrel, w.barrelb}) { if (b < 0) break; w.barrels.push_back(b); }
