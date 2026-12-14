@@ -17,7 +17,7 @@
 
 namespace KT1::Core::Carry {
 
-constexpr uint32_t SAVE_VERSION = 6;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered)
+constexpr uint32_t SAVE_VERSION = 7;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered; 7: Def.padEach)
 constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
 constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
 constexpr float UNDOCK_FUEL = 0.992f;       // DESIGN near-parity (11-046): the original's 0.99, strictly greater
@@ -50,6 +50,7 @@ struct Def {
 	float repairAmount = 0, repairEnergy = 0, fuelCap = 0;   // 0: none
 	bool canDock = false, canCall = false, canTransport = false, winged = false;
 	std::optional<float> padSize;             // slots an aircraft takes on a pad (none: 1)
+	std::optional<float> padEach;             // as a pad: the slots every aircraft takes here, whatever its size (carry config pad_size_each; none: the aircraft's padSize)
 	std::optional<float> rise90, climbRate, combatTurn, idleLand;
 	std::optional<float> airSphere;         // the flying collision sphere radius, elmos (supcom_air_size_sphere, scaled at bake); none: the landed volume stands
 	float transportHoverHeight = 0;           // elmos above the reference a loading or loaded transport holds instead of landing; 0: none
@@ -140,6 +141,9 @@ float IdleTargetHeight(float height, float hoverHeight);
 // health gate is categorical, as the original's == (>= with FAF patch #169)
 bool ReadyToUndock(float fuelRatio, float health, float maxHealth);
 
+// The slots an aircraft takes on a pad: the pad's own per-aircraft size when it has one (the original's staging cruiser
+// takes any aircraft class in its one slot, 11-046), else the aircraft's padSize, else 1.
+float PadCost(const Def& pad, const Def& aircraft);
 void Save(const State& s, Registry::Writer& w);
 bool Load(State& s, size_t maxUnits, Registry::Reader& r);
 

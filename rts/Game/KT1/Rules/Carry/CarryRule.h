@@ -70,6 +70,7 @@ public:
 
 	// CarryPads.cpp: spc_staging.lua's pads and orders
 	float Size(int32_t a) const;
+	float Size(int32_t pad, int32_t a) const;   // on this pad (PadCost)
 	bool IsPad(int32_t p) const;
 	float Capacity(int32_t pad) const;
 	float FreeSlots(int32_t pad) const;
@@ -109,6 +110,7 @@ private:
 		std::map<int32_t, int32_t> sizeOfClass;
 		std::map<std::string, float> slotSize;
 		std::set<std::string> noPadUse;
+		std::map<std::string, float> padEach;   // pad code: the slots every aircraft takes on it (pad_size_each)
 		std::map<std::string, std::vector<float>> spacing, loadTime;
 	};
 	Config config;

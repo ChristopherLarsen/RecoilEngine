@@ -232,4 +232,8 @@ bool BreaksOffToPad(DockFront front, bool patrolQueued) {
 	return (front == DockFront::Patrol || front == DockFront::Fight) && patrolQueued;
 }
 
+float PadCost(const Def& pad, const Def& aircraft) {
+	if (pad.padEach) return *pad.padEach;
+	return aircraft.padSize.value_or(1.0f);
+}
 } // namespace KT1::Core::Carry

@@ -97,7 +97,7 @@ void Carry::LoadConfig(const LuaTable& t) {
 	config.cargoT3 = t.GetFloat("cargo_reduction_t3", 0.62f);
 	config.cargoCommander = t.GetFloat("cargo_reduction_commander", 1.05f);
 	config.cargoOther = t.GetFloat("cargo_reduction_other", 1.05f);
-	const LuaTable classes = t.SubTable("size_of_class"), slots = t.SubTable("slot_size"), none = t.SubTable("no_pad_use");
+	const LuaTable classes = t.SubTable("size_of_class"), slots = t.SubTable("slot_size"), none = t.SubTable("no_pad_use"), each = t.SubTable("pad_size_each");
 	std::vector<int> ids;
 	classes.GetKeys(ids);
 	for (const int c : ids) config.sizeOfClass[c] = classes.GetInt(c, 0) - 1;   // DESIGN: 1 small, 2 medium, 3 large
@@ -107,6 +107,9 @@ void Carry::LoadConfig(const LuaTable& t) {
 	keys.clear();
 	none.GetKeys(keys);
 	for (const std::string& k : keys) if (none.GetBool(k, false)) config.noPadUse.insert(k);
+	keys.clear();
+	each.GetKeys(keys);
+	for (const std::string& k : keys) config.padEach[k] = each.GetFloat(k, 1);
 	config.spacing = Lists(t.SubTable("load_spacing"));
 	config.loadTime = Lists(t.SubTable("load_time"));
 }
@@ -151,6 +154,7 @@ CY::Def Carry::DefOf(const UnitDef& ud) const {
 		if (d.loadTime.size() < 2) d.loadTime.clear();   // DESIGN: two points
 	}
 	d.padSlots = Num(ud, "spc_dock_slots");
+	if (const auto it = config.padEach.find(code); it != config.padEach.end()) d.padEach = it->second;
 	d.refuel = Num(ud, "spc_refuel_rate");
 	d.repairAmount = Above0(Num(ud, "spc_dock_repair_amount"));
 	d.repairEnergy = Above0(Num(ud, "spc_dock_repair_energy"));

@@ -45,6 +45,13 @@ float Carry::Size(int32_t a) const {
 	return u != nullptr ? state.Of(u->unitDef->id).padSize.value_or(1.0f) : 1.0f;
 }
 
+float Carry::Size(int32_t pad, int32_t a) const {
+	const CUnit* p = Unit(pad);
+	const CUnit* u = Unit(a);
+	if (p == nullptr || u == nullptr) return Size(a);
+	return CY::PadCost(state.Of(p->unitDef->id), state.Of(u->unitDef->id));
+}
+
 bool Carry::IsPad(int32_t p) const {
 	const CUnit* u = Unit(p);
 	if (u == nullptr) return false;
@@ -66,14 +73,14 @@ float Carry::FreeSlots(int32_t pad) const {
 	float used = 0;
 	const auto it = state.occupants.find(pad);
 	if (it != state.occupants.end())
-		for (const int32_t a : it->second) used = used + (slots ? Size(a) : 1.0f);
+		for (const int32_t a : it->second) used = used + (slots ? Size(pad, a) : 1.0f);
 	return Capacity(pad) - used;
 }
 
 bool Carry::Fits(int32_t pad, int32_t a) const {
 	const CUnit* u = Unit(pad);
 	if (u == nullptr || !state.Of(u->unitDef->id).padSlots) return FreeSlots(pad) > 0;
-	return FreeSlots(pad) >= Size(a);
+	return FreeSlots(pad) >= Size(pad, a);
 }
 
 int32_t Carry::PickWaiting(int32_t pad) const {
@@ -235,7 +242,7 @@ Carry::Allow Carry::AllowOrder(const OrderIn& o) {
 		const int32_t pad = static_cast<int32_t>(o.params[0]);
 		const CUnit* p = Unit(pad);
 		if (!IsPad(pad) || p->team != o.team) return Allow::Refuse;
-		if (state.Of(p->unitDef->id).padSlots && Size(o.unit) > Capacity(pad)) return Allow::Refuse;   // T45: too big for this pad
+		if (state.Of(p->unitDef->id).padSlots && Size(pad, o.unit) > Capacity(pad)) return Allow::Refuse;   // T45: too big for this pad (11-046: the pad's own size first)
 	}
 	state.dockSince[o.unit] = gs->GetLuaSimFrame();
 	return Allow::Yes;
