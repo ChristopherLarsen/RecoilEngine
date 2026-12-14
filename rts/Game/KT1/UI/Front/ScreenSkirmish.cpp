@@ -47,13 +47,15 @@ void Skirmish::LoadFilter() {
 	filter.players = saved.At("players").Str(filter.players);
 	filter.size = saved.At("size").Str(filter.size);
 	filter.ai = saved.At("ai").Str(filter.ai);
+	filter.kind = saved.At("kind").Str(filter.kind);
 }
 void Skirmish::SetFilter(const std::string& key, const std::string& value) {
-	(key == "players" ? filter.players : key == "size" ? filter.size : filter.ai) = value;
+	(key == "players" ? filter.players : key == "size" ? filter.size : key == "kind" ? filter.kind : filter.ai) = value;
 	Value saved = Value::Table();
 	saved.Set("players", filter.players);
 	saved.Set("size", filter.size);
 	saved.Set("ai", filter.ai);
+	saved.Set("kind", filter.kind);
 	host.Remember("mapFilter", saved);
 	Render();
 }
@@ -211,6 +213,7 @@ std::vector<Value> Skirmish::Call(const std::string& name, const std::vector<Val
 		f.Set("players", filter.players);
 		f.Set("size", filter.size);
 		f.Set("ai", filter.ai);
+		f.Set("kind", filter.kind);
 		return {f};
 	}
 	if (!made) return {};

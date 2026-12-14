@@ -82,6 +82,7 @@ std::string Skirmish::MapColumn() {
 	t += Chips("size", "sk-fs", {{"Any", T("skirmish.filter.size_any")}, {"Small", T("skirmish.size.small")}, {"Medium", T("skirmish.size.medium")},
 		{"Large", T("skirmish.size.large")}, {"Huge", T("skirmish.size.huge")}}, filter.size);
 	t += Chips("ai", "sk-fa", {{"Any", T("skirmish.filter.ai_all")}, {"AI-ready", T("skirmish.filter.ai_ready")}}, filter.ai);
+	t += Chips("kind", "sk-fk", {{"Any", T("skirmish.filter.kind_any")}, {"Official", T("skirmish.filter.kind_official")}, {"Custom", T("skirmish.filter.kind_custom")}}, filter.kind);
 	t += "<div class=\"th-label sk-count\" id=\"sk-count\"></div><div class=\"sk-list\" id=\"sk-maplist\"></div>";
 	th.Focusable("sk-maplist");
 	t += th.Btn("sk-random", T("skirmish.random_map"), "wide sk-rnd") + "</div></div>";

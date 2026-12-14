@@ -45,7 +45,9 @@ std::string Title(const char* key, int page) {
 		{"2", std::to_string(std::size(PAGES))}, {"3", T("firstrun." + word)}}) + "</div>";
 }
 
+class LicenceView;
 class FirstRun final: public Screen {
+	friend class LicenceView;
 public:
 	explicit FirstRun(Host& h): host(h) {}
 
@@ -237,6 +239,27 @@ private:
 	int scale = PERCENT, page = LICENCE;
 };
 
+// the licences again, reopened from the main menu (26-023, 26-024): the same blocks as the first run's first page
+class LicenceView final: public Screen {
+public:
+	explicit LicenceView(Host& h): host(h) {}
+	void Enter() override {
+		host.screen.On("lic-back", [this] { host.Back(); });
+		host.screen.Html("<div class=\"th-screen th\" id=\"lic-root\"><div class=\"fe-page narrow\"><div class=\"fe-title\">" + TE("licence.title")
+			+ "</div><div class=\"dlg-list\" id=\"lic-text\" style=\"height: 300dp;\">" + FirstRun::Block("firstrun.block.eula", T("firstrun.eula"))
+			+ FirstRun::Licence("firstrun.block.license", "LICENSE") + FirstRun::Licence("firstrun.block.assets", "ASSETS-LICENSE")
+			+ FirstRun::Licence("firstrun.block.notice", "NOTICE") + "</div><div class=\"fe-foot\">" + Button("lic-back", T("licence.back"), "primary") + "</div></div></div>");
+	}
+	bool Key(int key, bool) override {
+		if (key != Key::ENTER) return false;
+		host.Back();
+		return true;
+	}
+
+private:
+	Host& host;
+};
+
 } // namespace
 
 bool FirstRunDone(const Host& host) {
@@ -245,5 +268,6 @@ bool FirstRunDone(const Host& host) {
 }
 
 std::unique_ptr<Screen> MakeFirstRun(Host& host) { return std::make_unique<FirstRun>(host); }
+std::unique_ptr<Screen> MakeLicence(Host& host) { return std::make_unique<LicenceView>(host); }
 
 } // namespace KT1::Front

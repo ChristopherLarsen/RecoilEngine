@@ -25,6 +25,7 @@ struct Map {
 	int maxOpponents = 1, size = 0, sizeKm = 0;                // 0: not given
 	std::vector<std::array<float, 2>> starts, resources;
 	std::vector<MapOption> options;
+	bool official = false;                                     // listed in the game's own map list, not found as an archive
 };
 struct Race {
 	std::string key, display, side;
@@ -69,7 +70,7 @@ inline std::string SizeClass(const Map* m) {
 }
 
 struct MapFilter {
-	std::string players = "Any", size = "Any", ai = "Any", text;
+	std::string players = "Any", size = "Any", ai = "Any", kind = "Any", text;   // kind: Any, Official, Custom
 	bool Pass(const Map& m) const {
 		const int n = m.maxOpponents + 1;
 		if (players == "2" && n != 2) return false;
@@ -77,6 +78,7 @@ struct MapFilter {
 		if (players == "5+" && n < 5) return false;
 		if (size != "Any" && SizeClass(&m) != size) return false;
 		if (ai == "AI-ready" && !m.aiReady) return false;
+		if ((kind == "Official" && !m.official) || (kind == "Custom" && m.official)) return false;
 		return text.empty() || Lower(ShortName(m.name) + " " + m.biome).find(Lower(text)) != std::string::npos;
 	}
 };

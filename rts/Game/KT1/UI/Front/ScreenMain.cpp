@@ -19,7 +19,7 @@ namespace F = Core::Front;
 struct Entry { const char* id; const char* word; const char* target; };
 constexpr Entry ENTRIES[] = {{"mm-skirmish", "skirmish", "skirmish"}, {"mm-multi", "multiplayer", "lobby"}, {"mm-load", "load", "load"}, {"mm-replays", "replays", "replays"},
 	{"mm-tutorial", "tutorial", "tutorial"}, {"mm-showcase", "showcase", "showcase"}, {"mm-options", "options", "options"},
-	{"mm-credits", "credits", "credits"}, {"mm-quit", "quit", "quit"}};
+	{"mm-credits", "credits", "credits"}, {"mm-licence", "licence", "licence"}, {"mm-quit", "quit", "quit"}};
 constexpr int COUNT = static_cast<int>(std::size(ENTRIES));
 
 F::Slot Army(const std::string& kind, const std::string& side, int number) {
@@ -59,6 +59,10 @@ public:
 			return true;
 		}
 		if (th.Key(key, shift)) return true;
+		if (key == Key::ESC) {               // the root has nothing to go back to: Esc asks to leave (26-007)
+			Leave();
+			return true;
+		}
 		if (key != Key::ENTER) return false;
 		host.Go("skirmish");
 		return true;

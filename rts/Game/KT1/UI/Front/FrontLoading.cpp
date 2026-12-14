@@ -33,6 +33,7 @@ class Screen {
 public:
 	Screen(): start(HudKit::Now()), shell(M::ModOption("frontend") == "1") {
 		scale = B::UiScale(Facts::Read(HudProfile::File(), SPRING_VFS_RAW).value_or(""));
+		hideTips = HudProfile::Flag("hidetips");
 		stamp = T("main.stamp", {{"1", Facts::GameVersion()}});
 		build = Facts::BuildLine();
 		map = M::MapName();
@@ -47,7 +48,7 @@ public:
 		paint.Title();
 		if (shell) Shell();
 		else Match();
-		paint.Tip(Front::Launch::Tip(static_cast<int>((HudKit::Now() - start) / B::TIP_SECONDS)));   // a cut, no fade
+		if (!hideTips) paint.Tip(Front::Launch::Tip(static_cast<int>((HudKit::Now() - start) / B::TIP_SECONDS)));   // a cut, no fade; the option "hidetips" turns it off (26-019)
 		paint.Credit();
 		paint.End();
 	}
@@ -124,7 +125,7 @@ private:
 
 	Front::LaunchPaint paint;
 	float start, scale = 1.0f;
-	bool shell;
+	bool shell, hideTips = false;
 	std::string stamp, build, map, title;
 	int drawn = 0;
 };

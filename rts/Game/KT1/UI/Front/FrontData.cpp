@@ -215,7 +215,10 @@ void Facts::Load() {
 			catalog.AddRevision(Text(r, "legacy"), Text(r, "name"), previous);
 		}
 	}
-	for (auto& m: Packaged()) catalog.maps.push_back(std::move(m));
+	for (auto& m: Packaged()) {
+		m.official = true;
+		catalog.maps.push_back(std::move(m));
+	}
 	auto known = catalog.owned;
 	for (const auto& m: catalog.maps) known.insert(m.name);
 	for (const auto& name: archiveScanner->GetMaps()) {
