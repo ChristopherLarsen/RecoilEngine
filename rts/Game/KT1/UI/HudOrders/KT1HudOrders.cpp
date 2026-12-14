@@ -234,6 +234,7 @@ private:
 		}
 		in.droneMixed = on && off;
 		if (any) in.toggles = Toggles();
+		if (any) in.autoDeploy = AutoDeployOf();   // port 13-093
 		launch = in.launch = O::LaunchOf(silos);
 		in.mode = [this](int id) { return ModeOf(id); };
 		for (size_t i = 0; i < FIRE.size(); ++i) in.fire[i] = FireLabel(i);
@@ -265,6 +266,8 @@ private:
 			if (grid.slots[i] && grid.slots[i]->cmd) On("ob-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& p) {
 				// port 17-199: the right button on the attack tile switches the selection's target priorities (snipe / default)
 				if (Rml::Get<int>(p, "button", 0) == 1 && grid.slots[i]->cmd->id == O::ATTACK) TogglePriorities();
+				// port 13-093: the right button on the transport tile switches the selected carriers' auto-deploy
+				else if (Rml::Get<int>(p, "button", 0) == 1 && grid.slots[i]->cmd->id == O::TRANSPORT) ToggleAutoDeploy();
 				else Click(i);
 			});
 		MarkPriorities();
@@ -294,6 +297,32 @@ private:
 				dirty = true;
 				return;
 			}
+	}
+	// port 13-093: the selected units flagged spc_auto_deploy, and their switch state (on: Rules/Exp launches at once)
+	std::vector<int> Carriers() const {
+		std::vector<int> out;
+		for (const int u: M::Selection()) {
+			const auto flag = M::String(U::Param(L, u, "spc_auto_deploy"));
+			if (flag == "1" || flag == "true") out.push_back(u);   // as Rules/Exp reads it
+		}
+		return out;
+	}
+	std::optional<O::Mode> AutoDeployOf() const {
+		const auto units = Carriers();
+		if (units.empty()) return std::nullopt;
+		O::Mode out;
+		for (const int u: units) {
+			const float v = U::ButtonState(L, u, O::ONOFF).value_or(0.0f);
+			if (!out.value) out.value = v;
+			else if (*out.value != v) out.mixed = true;
+		}
+		return out;
+	}
+	void ToggleAutoDeploy() {
+		const auto m = AutoDeployOf();
+		if (!m) return;
+		U::Give(L, Carriers(), O::ONOFF, {O::AutoDeployNext(*m)});
+		dirty = true;
 	}
 	void TogglePriorities() {   // the original: on goes to the defaults, off or mixed to the snipe list
 		const int s = PrioritiesState();

@@ -51,7 +51,7 @@ inline const std::array<Spec, 11>& Extra() {       // PLACEHOLDER labels; DESIGN
 constexpr int ONOFF = 85, TOGGLE_MAX = 9;   // DESIGN: the engine's on/off order; UI-T1: kinds shown
 constexpr int DIVE = 39403;               // DESIGN: the dive order's id
 constexpr int TARGET_PRIORITY = 39409;    // DESIGN: port 06-061 / 17-199 the target-priority order (0 default, 1 snipe)
-// every custom order with its label and key slot; upgrades: the command unit's upgrade names, sorted
+constexpr int TRANSPORT = 81;             // DESIGN: the engine's unload order, the transport tile (port 13-093)// every custom order with its label and key slot; upgrades: the command unit's upgrade names, sorted
 inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
 	std::vector<Spec> out{{39100, "Auto special shot", "cmd_shot_auto"}, {39260, "Teleport", "cmd_teleport"}, {39300, "Upgrade", "eco_upgrade"},   // DESIGN: ids
 		{39301, "Enhance", "eco_enhance"}, {FERRY, "Ferry", "ferry", "ferry", FERRY_PLACE}, {39403, "Dive", "dive"}, {39411, "Auto-surface", "autosurface"}, {39404, "Attack-move", "ord_attack_move"}, {39405, "Fire state", "firestate"},   // DESIGN: ids
@@ -128,6 +128,7 @@ struct Input {
 	bool droneMixed = false, accents = true;
 	std::function<std::string(const std::string&)> letter;   // UI-T5: an action's key as a short text; empty function: no key letters
 	std::vector<Toggle> toggles;          // UI-T1: one per kind among the selection, in order
+	std::optional<Mode> autoDeploy;       // port 13-093: the selected carriers' auto-deploy; nothing: no carrier selected
 };
 struct Slot { std::optional<Cmd> cmd; std::optional<Spec> spec; std::string sector; };
 struct Grid {
@@ -198,6 +199,8 @@ inline Grid Build(const Input& in) {
 		bool disabled = !c || c->disabled;
 		if (disabled) cls += " disabled";
 		if (c && in.active == c->id) cls += " armed";
+		if (c && c->id == TRANSPORT && in.autoDeploy)     // port 13-093: the ring marks auto-deploy on
+			cls += in.autoDeploy->mixed ? " deploy-mixed" : in.autoDeploy->value.value_or(0.0f) > 0.0f ? " deploy-on" : "";
 		if (c && c->type == TYPE_MODE) {
 			const auto m = in.mode(c->id);
 			if (m.mixed) cls += " mixed";
@@ -241,6 +244,9 @@ inline float NextState(const Cmd& c, const Mode& m) {
 	const int n = std::max(1, static_cast<int>(c.params.size()) - 1);
 	return m.mixed ? 1.0f : static_cast<float>((static_cast<int>(m.value.value_or(0.0f)) + 1) % n);
 }
+// port 13-093: a right-click on the transport tile flips the selected carriers' auto-deploy (their on/off switch, which
+// Rules/Exp reads); all on goes off, anything else (off, mixed) goes on
+inline float AutoDeployNext(const Mode& m) { return !m.mixed && m.value.value_or(0.0f) > 0.0f ? 0.0f : 1.0f; }   // DESIGN: off / on
 
 } // namespace KT1::Core::HudOrders
 
