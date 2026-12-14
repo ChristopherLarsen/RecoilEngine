@@ -11,6 +11,8 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/UI/SoundManager/Sounds.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "System/Log/ILog.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "lib/lua/include/LuaUser.h"
 
@@ -75,7 +77,7 @@ std::string Row(const HudScoreRow& row, const Look& look, const std::string& bad
 	std::string html = std::string("<div class=\"sb-row") + relation + (row.dead ? " dead" : "") + "\" id=\"sb-t" + team
 		+ "\"><div class=\"sb-swatch\" style=\"background-color: " + color + ";\"></div>" + badge;
 	html += Cell("sb-name", team, Esc(row.name) + (row.dead ? " (defeated)" : ""));
-	if (look.score) html += Cell("sb-score", team, Format(Score::Score(row.stats, row.totals, look.values)));
+	html += Cell("sb-score", team, Format(Score::Score(row.stats, row.totals, look.values)));
 	html += Cell("sb-r1", team, Format(Score::Figure(row.resources[0], look.mode, true)));
 	html += Cell("sb-r2", team, Format(Score::Figure(row.resources[1], look.mode, false)));
 	// DESIGN: Lua tostring uses its general single-precision formatter on the published count.
@@ -139,6 +141,7 @@ protected:
 	}
 
 	void Update(float dt) override {
+		PortLeavesTest();
 		own = ArgNil(0);
 		const auto text = own ? modeText : ArgString(0);
 		const auto now = text == "stored" ? Score::Mode::Stored : text == "net" ? Score::Mode::Net : Score::Mode::Income;
@@ -147,6 +150,27 @@ protected:
 		modeText = text;
 		if (since >= REFRESH && Visible()) Refresh();
 	}
+
+	// test only (mod option kt1_portleavestest "18-104"): an enemy's score is read live with the score option on and
+	// withheld with it off, while the player's own stays readable; each row carries a score cell
+	void PortLeavesTest() {
+		if (testDone) return;
+		const auto v = M::ModOption("kt1_portleavestest");
+		if (v != "1" && v != "18-104") { testDone = true; return; }
+		if (gs->frameNum <= 0) return;
+		testDone = true;
+		const auto on = ReadHudScore(L, Score::Mode::Income, true, false), off = ReadHudScore(L, Score::Mode::Income, false, false);
+		bool ok = on && off && on->rows.size() == off->rows.size(), enemy = false;
+		for (size_t i = 0; ok && i < on->rows.size(); ++i) {
+			const auto &a = on->rows[i], &b = off->rows[i];
+			const bool mine = a.team == on->playerTeam;
+			enemy = enemy || !a.ally;
+			ok = a.stats.has_value() && (a.ally || mine ? b.stats.has_value() : !b.stats.has_value())
+				&& Row(a, look, "").find("sb-score-" + std::to_string(a.team)) != std::string::npos;
+		}
+		LOG("[PL18] 18-104 scoreboard enemy scores %s", ok && enemy ? "ok" : "FAIL");
+	}
+	bool testDone = false;
 
 	int Event(const std::string& name) override {
 		if (name == "setup") Setup();
