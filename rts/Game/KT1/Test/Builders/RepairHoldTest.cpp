@@ -55,4 +55,8 @@ KT1_CASE("BLDR-REPAIR-MOVED", "a moved ground unit or moved being-built target i
 	f.beingBuilt = true;
 	f.moved = true;
 	KT1_CHECK(RepairRefused(f));             // a being-built flyer follows the movement test
+	f = {};
+	f.beingBuilt = true;
+	f.moved = true;
+	KT1_CHECK(RepairRefused(f));             // a being-built ground unit follows it too
 }
