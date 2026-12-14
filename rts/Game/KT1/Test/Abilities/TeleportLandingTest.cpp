@@ -16,7 +16,7 @@ KT1_CASE("13-064", "a free asked spot is used as given") {
 	KT1_CHECK_EQ(l.z, 200.0f);
 }
 
-KT1_CASE("13-064", "a blocked spot moves to the nearest free ring, never onto the block") {
+KT1_CASE("13-064-B", "a blocked spot moves to the nearest free ring, never onto the block") {
 	const auto free = [](float x, float z) { return std::fabs(x - 100) > 12 || std::fabs(z - 100) > 12; };   // 3x3 squares blocked
 	const Landing l = FindLanding(100, 100, free);
 	KT1_CHECK(l.found);
@@ -24,7 +24,7 @@ KT1_CASE("13-064", "a blocked spot moves to the nearest free ring, never onto th
 	KT1_CHECK(std::fabs(l.x - 100) <= 16 && std::fabs(l.z - 100) <= 16);   // ring 2
 }
 
-KT1_CASE("13-064", "the search is the same every time and stops after the probe limit") {
+KT1_CASE("13-064-C", "the search is the same every time and stops after the probe limit") {
 	int calls = 0;
 	const Landing none = FindLanding(0, 0, [&](float, float) { ++calls; return false; });
 	KT1_CHECK(!none.found);
