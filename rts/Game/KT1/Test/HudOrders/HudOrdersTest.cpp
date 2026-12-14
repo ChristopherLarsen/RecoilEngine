@@ -29,17 +29,17 @@ KT1_CASE("HUD-ORDERS-BASIC", "the basic set keeps its places, disabled without i
 	KT1_CHECK(Build(in).slots[0]->cmd.has_value());
 }
 
-KT1_CASE("HUD-ORDERS-RING2", "abilities, then states, known orders first; skipped orders and interceptor launches leave") {
+KT1_CASE("HUD-ORDERS-RING2", "abilities, then states, known orders first, the repeat mode tile among the states; skipped orders and interceptor launches leave") {
 	auto in = Base();
 	in.cmds = {Of(39403), Of(MOVE_STATE, TYPE_MODE, {"1", "a", "b"}), Of(CAPTURE), Of(FIRE_STATE, TYPE_MODE), Of(115, TYPE_MODE), Of(TACTICAL), Of(-12),
 		Of(39512, TYPE_MODE, {"1", "Off", "On"})};
 	in.mode = [](int id) { return id == FIRE_STATE ? Mode{0.0f, false} : Mode{1.0f, false}; };
 	const auto g = Build(in);
-	const int ids[] = {CAPTURE, 39403, FIRE_STATE, MOVE_STATE, 39512};
-	for (int i = 0; i < 5; ++i) KT1_CHECK(g.slots[RING1 + i] && g.slots[RING1 + i]->cmd->id == ids[i]);
-	KT1_CHECK(!g.slots[RING1 + 5]);
+	const int ids[] = {CAPTURE, 39403, FIRE_STATE, MOVE_STATE, REPEAT, 39512};   // UI-T7: the repeat order is a mode tile
+	for (int i = 0; i < 6; ++i) KT1_CHECK(g.slots[RING1 + i] && g.slots[RING1 + i]->cmd->id == ids[i]);
+	KT1_CHECK(!g.slots[RING1 + 6]);
 	KT1_CHECK(g.rml.find("data-name=\"Hold\" data-action=\"firestate\"><div class=\"tc\"><div class=\"ti ic-holdfire\"") != std::string::npos);
-	KT1_CHECK(g.rml.find("sec-state on\" id=\"ob-12\" data-name=\"On\"") != std::string::npos);
+	KT1_CHECK(g.rml.find("sec-state on\" id=\"ob-13\" data-name=\"On\"") != std::string::npos);
 }
 
 KT1_CASE("HUD-ORDERS-LAUNCH", "the launch tile shows its missiles as pips and is off without one") {

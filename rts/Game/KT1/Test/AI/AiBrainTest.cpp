@@ -85,7 +85,11 @@ public:
 	float Exp(float x) override { return std::exp(x); }
 	float Cos(float x) override { return std::cos(x); }
 	float Sin(float x) override { return std::sin(x); }
-	bool Give(int u, int cmd, const std::vector<float>& p, int opts) override { given.push_back({u, cmd, p, opts}); return true; }
+	bool Give(int u, int cmd, const std::vector<float>& p, int opts) override {
+		given.push_back({u, cmd, p, opts});
+		if (cmd == CMD_FIGHT && units.count(u) != 0) units[u].commands = 1;   // a move order is queued until the test says it is over
+		return true;
+	}
 	void SetExtra(int, float, float) override {}
 	void SelectLoad(int, const std::vector<int>&, std::vector<int>&, std::vector<int>&) override {}
 	float SiloStore(int) override { return -1; }
@@ -252,6 +256,7 @@ KT1_CASE("AI-WAVE-GATHER", "AI-005 v2 R3 (case E): a unit out of gather_radius: 
 	for (const Given& g : w.given) fights += g.cmd == CMD_FIGHT && g.params[0] == 1000.0f && g.params[2] == 1015.0f ? 1 : 0;
 	KT1_CHECK(fights == 2);   // to the group's own position
 	w.units[6].commands = 1;   // one tank still moving (unit 7 has arrived): no share of units ends the wait
+	w.units[7].commands = 0;
 	w.frame = 30 + static_cast<int>(10 * fps);
 	b.GameFrame(w.frame);
 	KT1_CHECK(!w.Had("set_off"));

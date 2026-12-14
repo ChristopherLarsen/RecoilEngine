@@ -51,7 +51,7 @@ KT1_CASE("OFFMAP-WATCHER", "the watcher orders past the allowed seconds off the 
 		KT1_CHECK(Step(w, true, 2.1f) == StepResult::None);
 		KT1_CHECK(w.active);
 	}
-	KT1_CHECK(w.offSeconds == 3);   // kept across the on-map seconds, as in the original
+	KT1_CHECK(w.offSeconds == 4);   // four off-map seconds, kept across the on-map seconds, as in the original
 	KT1_CHECK(Step(w, true, 2.1f) == StepResult::None);
 	KT1_CHECK(!w.active && w.onSeconds == 0 && w.offSeconds == 0);
 	KT1_CHECK(Step(w, false, 2.1f) == StepResult::None && !w.active);

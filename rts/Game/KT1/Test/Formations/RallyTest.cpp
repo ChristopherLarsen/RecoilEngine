@@ -101,8 +101,8 @@ KT1_CASE("RALLY-CORE-EXIT", "FAC-002 v7 R8, no rally: to the footprint edge on t
 	KT1_CHECK(out[2].order.x == 2032 && out[2].order.z == 500 + (-1) * side && !out[2].internal);
 }
 
-KT1_CASE("RALLY-CORE-EXITRALLY", "ord_rally.lua GroundExit with a rally: R3d's exit point only past the front step; rally orders after") {
-	// land points (3, 0), (-3, 0): (1024, 1000) is nearest a rally at (1500, 1000) but lies 0 ahead (not > 48): left out
+KT1_CASE("RALLY-CORE-EXITRALLY", "ord_rally.lua GroundExit with a rally: R3d's exit point kept inside the front step; rally orders after") {
+	// land points (3, 0), (-3, 0): (1024, 1000) is nearest a rally at (1500, 1000) and lies 0 ahead: kept (ECO-012 v13 case O)
 	GroundExitFacts f;
 	f.fx = 1000;
 	f.fz = 1000;
@@ -124,8 +124,8 @@ KT1_CASE("RALLY-CORE-EXITRALLY", "ord_rally.lua GroundExit with a rally: R3d's e
 	f.guardValid = valid;
 	std::vector<ExitOrder> out;
 	GroundExit(f, out);
-	KT1_CHECK_EQ(out.size(), size_t(3));   // step out, move, patrol (the guard's target is gone)
-	KT1_CHECK(out[0].internal && !out[1].internal && out[1].order.x == 1500 && out[2].order.kind == Kind::Patrol);
+	KT1_CHECK_EQ(out.size(), size_t(4));   // step out, the side point (kept inside the front step since ECO-012 v13 case O), move, patrol (the guard's target is gone)
+	KT1_CHECK(out[0].internal && out[1].order.x == 1024 && !out[2].internal && out[2].order.x == 1500 && out[3].order.kind == Kind::Patrol);
 	// naval points (-2.5, -8), (-2.5, 8): (980, 936) and (980, 1064); a rally at (1000, 3000) takes (980, 1064), 64 ahead > 48
 	const std::vector<ExitPoint> naval = {{static_cast<Num>(-2.5), -8}, {static_cast<Num>(-2.5), 8}};
 	const std::vector<RallyOrder> far = {Point(Kind::Move, 1000, 3000)};

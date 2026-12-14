@@ -277,6 +277,13 @@ KT1_CASE("DMG-SAVE-ROUNDTRIP", "a loaded damage state writes the same bytes and 
 	KT1_CHECK_EQ(b.damage.children[0].share, 0.26f);   // the cluster child's share survived the save, bit for bit
 	KT1_CHECK(b.adapter.driven && b.adapter.luaLog && b.adapter.hooked && b.adapter.hooks[1] == 4 && b.adapter.deadDef.size() == 3);
 
+	{   // the loaded child's share scales its hit (07-061); checked on a copy before the steps, which end the child by its self-destruct age
+		DamageState copy = b.damage;
+		HitResult in; in.damage = 100;
+		const HitResult scaled = PatternRules(copy, g.defs, g.params, H(2, 1, 100, TORP, copy.children[0].projectile, NONE), in);
+		KT1_CHECK(std::fabs(scaled.damage - 26.0f) < 0.01f);
+	}
+
 	b.world = a.world;   // the engine's side of a load: the same units and projectiles
 	b.Bind(g);
 	a.world.trace.clear();
@@ -287,9 +294,6 @@ KT1_CASE("DMG-SAVE-ROUNDTRIP", "a loaded damage state writes the same bytes and 
 	KT1_CHECK(std::memcmp(a.world.trace.data(), b.world.trace.data(), a.world.trace.size() * sizeof(float)) == 0);
 	KT1_CHECK(a.blast.falling.Empty() && a.blast.beats.empty() && a.blast.falls.empty());   // everything came due
 	KT1_CHECK(Saved(a) == Saved(b));
-	HitResult in; in.damage = 100;
-	const HitResult scaled = PatternRules(b.damage, g.defs, g.params, H(2, 1, 100, TORP, b.damage.children[0].projectile, NONE), in);
-	KT1_CHECK(std::fabs(scaled.damage - 26.0f) < 0.01f);   // the loaded child's share scales its hit (07-061)
 }
 
 KT1_CASE("DMG-SAVE-REFUSE", "a chunk cut short, with bytes past its end, of another unit limit, or into a used state, is refused") {

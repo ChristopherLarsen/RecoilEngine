@@ -440,7 +440,7 @@ KT1_CASE("ECOR-UP-ONLY", "upgrade-only: an upgrade target no builder lists; a li
 		in[MEX3].listed = true;
 		up.Reset(Values(), in);
 		KT1_CHECK(up.UpgradeOnly(MEX2) && !up.UpgradeOnly(MEX3) && !up.UpgradeOnly(MEX1) && !up.UpgradeOnly(PLANT));
-		KT1_CHECK(up.UpgradeOnlyDefs() == std::vector<int>{MEX2});  // the sole upgrade-only def
+		KT1_CHECK((up.UpgradeOnlyDefs() == std::vector<int>{MEX2, HIVE2, HIVE3, SONAR2, SONARSHIP}));  // mex2 and the hive and sonar chains' unlisted steps
 	}
 	{
 		std::vector<DefInput> in(4);                                // nothing listed
