@@ -12,6 +12,8 @@
 #include "System/Input/KeyInput.h"
 #include "lib/lua/include/LuaInclude.h"
 
+#include <SDL_keycode.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
