@@ -211,6 +211,16 @@ KT1_RATE_CASE("13-022-BEAT", "a def's own beat and death delay (T4DEATH): the bl
 	KT1_CHECK(f.world.adds.empty());
 	RunBlasts(f.state, f.Cx(), 100 + beat, f.world);
 	KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
+	BlastDefSource giant = own; giant.tier = 4;                                 // a walking giant (Ground blast) waits its own beat too
+	f.blasts.units[TANK] = MakeBlastDef(giant, f.config, f.armour);
+	KT1_CHECK(f.blasts.units[TANK].kind == BlastKind::Ground);
+	f.world.adds.clear();
+	f.Add(5, TANK, 0, 40); f.Add(6, TANK, 1, 46);
+	BlastUnitDestroyed(f.state, f.Cx(), {5, TANK, 0, NONE, false, false}, 200, f.world);
+	RunBlasts(f.state, f.Cx(), 200 + beat - 1, f.world);
+	KT1_CHECK(f.world.adds.empty());
+	RunBlasts(f.state, f.Cx(), 200 + beat, f.world);
+	KT1_CHECK(!f.world.adds.empty());
 }
 
 KT1_CASE("CMB-008-NOBLAST", "no blast for a unit removed, an unfinished unit or a removal") {
