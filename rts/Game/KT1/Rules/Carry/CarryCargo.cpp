@@ -663,7 +663,10 @@ void Carry::Board(int32_t f) {
 
 bool Carry::GlideAt(int32_t c, float3& attach) const {
 	const auto it = boarding.find(c);
-	if (it == boarding.end() || it->second.start < 0) return false;
+	if (it == boarding.end()) return false;
+	// L19220: a cargo loaded since Board last ran (start < 0) stays on its boarding spot; returning false here let the
+	// first transportee update snap it to the piece (0 elmos at load) before the glide began
+	if (it->second.start < 0) { attach = it->second.from; return true; }
 	const float k = static_cast<float>(boardFrame - it->second.start) / std::max(1, Core::Rate::Every(GLIDE_S));
 	if (k >= 1.0f) return false;
 	attach = it->second.from + (attach - it->second.from) * std::max(0.0f, k);
