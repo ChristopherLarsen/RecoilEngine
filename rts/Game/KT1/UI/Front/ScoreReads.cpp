@@ -7,6 +7,8 @@
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Core/MatchStats/StatsState.h"
+#include "Game/KT1/Rules/MatchStats/MatchStatsApi.h"
 #include "Lua/LuaUtils.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 // KT1 lint: allow draw-sim-include the recorded statistics
@@ -92,6 +94,20 @@ void Fill(F::ScoreArmy& a, const CTeam& team, bool allied, float seconds, const 
 	}
 }
 
+// 18-027: the recorder's per-class counts over time
+void ClassHistory(F::ScoreArmy& a) {
+	namespace NS = Core::MatchStats;
+	std::vector<int32_t> flat;
+	if (!MatchStatsApi::ClassSeries(a.team, flat)) return;
+	for (size_t i = 0; i + NS::State::SAMPLE <= flat.size(); i += NS::State::SAMPLE) {
+		std::map<std::string, float> counts;
+		for (int32_t k = 0; k < NS::KINDS; ++k)
+			for (int32_t c = 0; c < NS::CLASSES; ++c)
+				counts[std::string(NS::KIND_NAMES[k]) + "_" + NS::CLASS_NAMES[c]] = static_cast<float>(flat[i + 1 + k * NS::CLASSES + c]);
+		a.classHistory.emplace_back(std::floor(static_cast<float>(flat[i]) / M::FramesPerSecond()), std::move(counts));
+	}
+}
+
 F::ScoreArmy ReadArmy(lua_State* L, const Host& host, const HudArmy& from, const std::vector<int>& winners) {
 	F::ScoreArmy a;
 	a.team = from.team, a.ally = from.allyTeam, a.me = from.team == M::MyTeam();
@@ -101,6 +117,7 @@ F::ScoreArmy ReadArmy(lua_State* L, const Host& host, const HudArmy& from, const
 	a.result = Result(L, from, winners);
 	const auto param = [L, &a](const std::string& key) { return M::Float(M::TeamParam(L, a.team, key), 0.0f); };
 	for (const std::string kind: {"built_", "lost_", "kills_"}) for (const char* c: F::Score::CLASSES) a.classes[kind + c] = param("st_" + kind + c);
+	ClassHistory(a);
 	a.totals = {param("mch_score_md"), param("mch_score_ml"), param("mch_score_ed"), param("mch_score_el"), param("mch_score_kills")};
 	a.history = History(*teamHandler.Team(a.team), LuaUtils::IsAlliedTeam(L, a.team));
 	const size_t stored = teamHandler.Team(a.team)->statHistory.size();

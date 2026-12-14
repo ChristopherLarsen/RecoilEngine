@@ -7,10 +7,11 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <vector>
 
 namespace KT1::Core::MatchStats {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format (2: the counts over time)
 constexpr int32_t KINDS = 3, CLASSES = 6;   // DESIGN (stats_recorder.lua)
 enum Kind : int32_t { Built, Lost, Kills };
 enum Class : int32_t { Commander, Super, Air, Naval, Structure, Land };
@@ -41,7 +42,20 @@ struct State {
 		n = n + 1;
 		return n;
 	}
-	template<class A> void Walk(A& a) { a(begun, commandDeaths, counts); }
+	// 18-027: the counts over time, per team: one sample is the step, then KINDS * CLASSES counts (kind major)
+	static constexpr int32_t SAMPLE = 1 + KINDS * CLASSES;
+	std::map<int32_t, std::vector<int32_t>> series;
+	void Sample(int32_t team, int32_t step) {
+		auto& s = series[team];
+		s.push_back(step);
+		for (int32_t k = 0; k < KINDS; ++k)
+			for (int32_t c = 0; c < CLASSES; ++c) {
+				const auto it = counts.find(Key(team, static_cast<Kind>(k), static_cast<Class>(c)));
+				s.push_back(it != counts.end() ? it->second : 0);
+			}
+	}
+	template<class A> void Walk(A& a) { a(begun, commandDeaths, counts, series); }
+	template<class A> void WalkV1(A& a) { a(begun, commandDeaths, counts); }
 };
 
 } // namespace KT1::Core::MatchStats

@@ -1159,8 +1159,10 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 		case NETMSG_KEYFRAME: {
 			const int frameNum = *(int*) &inbuf[1];
 
-			if (frameNum <= serverFrameNum && frameNum > players[a].lastFrameResponse)
+			if (frameNum <= serverFrameNum && frameNum > players[a].lastFrameResponse) {
 				players[a].lastFrameResponse = frameNum;
+				kt1Eject.Forget(a); // KT1 18-109: it answers again, the votes to drop it lapse
+			}
 			break;
 		}
 
@@ -1477,8 +1479,10 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				p.syncResponse[frameNum] = checkSum;
 
 			// update player's ping (if !defined(SYNCCHECK) this is done in NETMSG_KEYFRAME)
-			if (frameNum <= serverFrameNum && frameNum > p.lastFrameResponse)
+			if (frameNum <= serverFrameNum && frameNum > p.lastFrameResponse) {
 				p.lastFrameResponse = frameNum;
+				kt1Eject.Forget(a); // KT1 18-109: as at NETMSG_KEYFRAME
+			}
 
 			// send player <a>'s sync-response back to everybody
 			// (the only purpose of this is to allow a client to

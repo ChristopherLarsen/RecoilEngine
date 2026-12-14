@@ -32,6 +32,7 @@ struct ScoreArmy {
 	std::vector<Snapshot> history;
 	size_t snapshots = 0;                          // the stored statistics snapshots, the running entry not counted (UI-380 R10)
 	std::map<std::string, float> classes;         // "built_air": the recorder's counts
+	std::vector<std::pair<float, std::map<std::string, float>>> classHistory;   // 18-027: the same counts over time (seconds)
 	HudScore::Totals totals;                      // of the fighting
 	std::map<std::string, float> values;          // "general/count/score"
 	Snapshot Last() const { return history.empty() ? Snapshot() : history.back(); }
@@ -138,9 +139,23 @@ struct Score {
 			else if (stat == "score") v = values == nullptr ? 0.0f : Points3(h, FightingAt(a, h), *values);
 			else if (stat.starts_with("commanders_")) {
 				for (const auto& d: deaths) if (d.time <= h.time && (stat == "commanders_lost" ? d.victim == a.team : d.killer == a.team && d.victim != a.team)) v += 1.0f;
-			} else v = Final(a, stat);             // by class: recorded as a final count only
+			} else if (!a.classHistory.empty()) return ClassLine(a, stat);
+			else v = Final(a, stat);               // by class without the recorder's samples: the final count only
 			out.emplace_back(h.time, v);
 		}
+		return out;
+	}
+	// 18-027: a class's line from the recorder's samples, ending on the final count
+	static Points ClassLine(const ScoreArmy& a, const std::string& stat) {
+		Points out;
+		const std::string key = stat.starts_with("killed_") ? "kills_" + stat.substr(7) : stat;
+		for (const auto& [time, counts]: a.classHistory) {
+			const auto c = counts.find(key);
+			out.emplace_back(time, c == counts.end() ? 0.0f : c->second);
+		}
+		const float end = std::max(a.Last().time, out.back().first);
+		if (end > out.back().first) out.emplace_back(end, Final(a, stat));
+		else out.back().second = Final(a, stat);
 		return out;
 	}
 	// 15-073: the fighting totals are recorded at the end only; each sample takes its share by the kills and losses counted so far
