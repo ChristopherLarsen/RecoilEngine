@@ -54,7 +54,8 @@ struct Event {
 };
 
 enum class Op : uint8_t { Created, Existing, Finished, Destroyed, Given, BuildSpeed, BuiltBy, ReclaimStep, FeatureStep,
-	CaptureStep, ForgetPaid, WreckMult, WreckMade, PairHold, IdealClear, Values, Facts, Points, HydroPoints };
+	CaptureStep, ForgetPaid, WreckMult, WreckMade, PairHold, IdealClear, Values, Facts, Points, HydroPoints,
+	CheatFixed };   // CheatFixed: other = team, value = seconds (<= 0 clears); 27-015 instant free build
 
 // one change from outside; only the fields its op names are used
 struct Input {

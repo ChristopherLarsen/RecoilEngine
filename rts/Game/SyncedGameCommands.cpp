@@ -32,6 +32,8 @@
 #include "System/Log/ILog.h"
 #include "System/SafeUtil.h"
 
+#include "Game/KT1/Rules/BuildSteps/BuildStepsApi.h"
+#include <set>
 #include <string>
 #include <vector>
 #include <stdexcept>
@@ -248,6 +250,29 @@ public:
 		LogSystemStatus("No damage", gs->noDamage);
 		return true;
 	}
+};
+
+
+// KT1 hook: 27-015 instant and free build, a cheat; /instabuild [0|1] for the issuing player's team
+class InstaBuildActionExecutor : public ISyncedActionExecutor {
+public:
+	InstaBuildActionExecutor() : ISyncedActionExecutor("InstaBuild", "Your team builds instantly and free (on/off)", true) {}
+
+	bool Execute(const SyncedAction& action) const final {
+		if (!playerHandler.IsValidPlayer(action.GetPlayerID()))
+			return false;
+		const int team = playerHandler.Player(action.GetPlayerID())->team;
+		bool on = !instaBuildTeams.contains(team);
+		InverseOrSetBool(on, action.GetArgs());
+		if (on) instaBuildTeams.insert(team); else instaBuildTeams.erase(team);
+		KT1::BuildSteps::SetCheatFixed(team, on ? INSTA_BUILD_SECONDS : 0.0f);
+		LogSystemStatus("Instant build", on);
+		return true;
+	}
+
+private:
+	static constexpr float INSTA_BUILD_SECONDS = 0.1f;   // DESIGN: one sim step at 10 Hz, the shortest a build can take
+	static inline std::set<int> instaBuildTeams;
 };
 
 
@@ -688,6 +713,7 @@ void SyncedGameCommands::AddDefaultActionExecutors()
 	AddActionExecutor(AllocActionExecutor<DestroyActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<RemoveActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<NoDamageActionExecutor>());
+	AddActionExecutor(AllocActionExecutor<InstaBuildActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<DamageUnitActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<TeleportActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<KillAllActionExecutor>());
