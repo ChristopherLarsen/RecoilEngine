@@ -52,7 +52,8 @@ constexpr int FULL_FILL = 1000000;         // DESIGN (ord_pickup.lua): squares, 
 constexpr int32_t DIVE = 39403, FIRE = 39405;   // DESIGN: ord_orders' dive and fire state
 constexpr float FERRY_BOARD_REACH = 4.0f;  // DESIGN (UI-GAP-024 v6 case H, ferry_board_done): a ferry rider is handed over within this many pickup reaches
                                            // (the walk's last map unit is a slow creep; 18 s on train-4, 8.1 s against 8 on train-5)
-constexpr float FERRY_STILL = 0.05f;       // DESIGN: elmos a frame; slower than this a ferry transport stands waiting
+constexpr float FERRY_STILL = 0.1f;        // DESIGN: elmos a frame; slower than this a ferry transport stands waiting (UI-GAP-024 v6 case I:
+                                           // 0.05 missed a transport still settling as the order came; the case's own waiting bound)
 
 bool Keeps(int32_t c) {   // states and toggles: they do not take a unit out of a load (R5)
 	return c == CMD_FIRE_STATE || c == CMD_MOVE_STATE || c == CMD_ONOFF || c == CMD_REPEAT || c == CMD_CLOAK || c == CMD_TRAJECTORY
@@ -158,7 +159,8 @@ void Pickup::EndIfEmpty(int32_t t) {
 	if (it != state.jobs.end() && !it->second.seq.empty()) return;
 	state.jobs.erase(t);
 	CUnit* u = Doors::Unit(t);
-	if (u != nullptr && Doors::Queue(*u).empty()) Give(*u, CMD_STOP, {});   // idle, the move goal cleared
+	// UI-GAP-024 v6 R9 (case L): a ferry transport keeps its route when its last rider is aboard; the route gives its own next order
+	if (u != nullptr && Doors::Queue(*u).empty() && !Orders::HasFerry(Doors::Now(), t)) Give(*u, CMD_STOP, {});   // idle, the move goal cleared
 }
 
 void Pickup::Drop(int32_t t, int32_t c, const char* why, bool stop) {
