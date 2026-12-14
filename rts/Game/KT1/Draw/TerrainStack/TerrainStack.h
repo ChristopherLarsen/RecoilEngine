@@ -64,6 +64,12 @@ void FreeTextures(Textures& t);
 // binds the textures to their units (UNIT_*), or unbinds them
 void BindTextures(const Textures& t, bool bind);
 
+// 20-070: the terrain_stack.frag shader path ("fidelity") for an engine GroundDetail value (RND-002 v3 R8: the option's
+// 30 / 60 / 120 are low / medium / high). 0 full path, 1 medium (one albedo sample per layer), 2 low (also no layer normal).
+inline int FidelityTier(int groundDetail) {
+	return groundDetail < 60 ? 2 : (groundDetail < 120 ? 1 : 0);   // PARITY:RND-002 v3 R8 (the three option values 30 / 60 / 120)
+}
+
 } // namespace TerrainStack
 } // namespace KT1
 
