@@ -643,22 +643,37 @@ void Carry::CargoFrame(int32_t f) {
 }
 
 
-// A13 13-069: cargo glides from its boarding spot to the attach point instead of snapping. Runs after Ride, which
-// has set the attach position; we pull the cargo back along the line until the glide ends. Uncompiled: frame order
-// against the engine's transportee update needs a train check.
+// A13 13-069: cargo glides from its boarding spot to the attach point instead of snapping. The engine's transportee
+// update (CUnit::UpdateTransportees) moves cargo to its piece every frame after this rule runs, so moving it here is
+// overwritten (L19166: 0 elmos from the piece at load). Board only starts and ends the glide; UpdateTransportees asks
+// GlideAt for the point between.
+constexpr float GLIDE_S = 1.5f;   // PLACEHOLDER (A13 13-069): boarding glide time
+
 void Carry::Board(int32_t f) {
-	constexpr float GLIDE_S = 1.5f;   // PLACEHOLDER (A13 13-069): boarding glide time
+	boardFrame = f;
 	const int32_t frames = std::max(1, Core::Rate::Every(GLIDE_S));
 	for (auto it = boarding.begin(); it != boarding.end();) {
-		CUnit* u = CarryWorld::Unit(it->first);
+		const CUnit* u = CarryWorld::Unit(it->first);
 		if (u == nullptr || u->GetTransporter() == nullptr) { it = boarding.erase(it); continue; }
 		if (it->second.start < 0) it->second.start = f;
-		const float k = static_cast<float>(f - it->second.start) / frames;
-		if (k >= 1.0f) { it = boarding.erase(it); continue; }
-		const float3 at = it->second.from + (u->pos - it->second.from) * k;
-		u->Move(at, false);
+		if (f - it->second.start >= frames) { it = boarding.erase(it); continue; }
 		++it;
 	}
 }
+
+bool Carry::GlideAt(int32_t c, float3& attach) const {
+	const auto it = boarding.find(c);
+	if (it == boarding.end() || it->second.start < 0) return false;
+	const float k = static_cast<float>(boardFrame - it->second.start) / std::max(1, Core::Rate::Every(GLIDE_S));
+	if (k >= 1.0f) return false;
+	attach = it->second.from + (attach - it->second.from) * std::max(0.0f, k);
+	return true;
+}
+
+namespace CarryGlide {
+void At(int32_t unit, float3& attach) {
+	if (const Carry* r = Carry::Find()) r->GlideAt(unit, attach);
+}
+} // namespace CarryGlide
 
 } // namespace KT1

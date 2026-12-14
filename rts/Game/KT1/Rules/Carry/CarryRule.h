@@ -42,6 +42,8 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static const char* MoveKey(size_t k);   // the move type value's name
 	static Carry* Find();   // the running rule, else nullptr
+	// A13 13-069: where a boarding cargo stands this frame, between its boarding spot and `attach`; false when it is not gliding
+	bool GlideAt(int32_t c, float3& attach) const;
 
 	// CarryCargo.cpp: spc_cargo.lua
 	Core::Cargo::Transport View(const CUnit& t) const;
@@ -153,8 +155,9 @@ private:
 	Allow Call(const OrderIn& o);
 	Economy::ConsumerId consumer = 0;
 	std::set<int32_t> hoverHeld;   // MOV-015 v5: transports whose hover height the move type holds (refreshed each cargo frame)
-	void Board(int32_t f);   // A13 13-069: lerp new cargo from where it stood to its attach point
+	void Board(int32_t f);   // A13 13-069: starts and ends each cargo's glide; the engine's transportee update reads GlideAt
 	struct Boarding { int32_t start = -1; float3 from; };
+	int32_t boardFrame = 0;   // the cargo frame Board last ran
 	std::map<int32_t, Boarding> boarding;
 	bool hoverRebuild = false;     // the next refresh finds them among the units again (after a load)
 };
