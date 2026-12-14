@@ -59,6 +59,10 @@ public:
 			return true;
 		}
 		if (th.Key(key, shift)) return true;
+		if (key == Key::ESC) {               // the root has nothing to go back to: Esc asks to leave (26-007)
+			Leave();
+			return true;
+		}
 		if (key != Key::ENTER) return false;
 		host.Go("skirmish");
 		return true;
