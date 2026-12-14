@@ -17,6 +17,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
+#include "System/Log/ILog.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <algorithm>
@@ -33,6 +34,7 @@ namespace U = HudUnits;
 constexpr char NAME[] = "HudSpawn";
 constexpr float ROW = 22.0f, WIDTH = 260.0f, LEFT = 40.0f, TOP_GAP = 90.0f, TEXT = 14.0f, PAD = 8.0f;   // DESIGN: popup layout, pixels
 constexpr size_t PAGE = 12;                                                                              // DESIGN: unit rows a page
+constexpr int TEST_START = 60, TEST_GIVE_WAIT = 100;                                                      // DESIGN: self-test frames: open, then most frames to wait for the unit
 constexpr int LEFT_BUTTON = 1, RIGHT_BUTTON = 3;                                                         // DESIGN: the call-in's button numbers
 
 class HudSpawn final: public HudKit::Panel {
@@ -46,7 +48,7 @@ protected:
 			{"action", "kt1_spawnmenu", "toggle"}, {"api", "hudSpawn.Open", "open"}, {"api", "hudSpawn.Close", "close"},
 		}};
 	}
-	void Update(float) override {}
+	void Update(float) override { if (M::ModOption("kt1_hudspawn_test") == "1") Test(); }
 	int Event(const std::string& name) override {
 		if (name == "screen") Screen();
 		else if (name == "toggle") Show(!menu);
@@ -70,6 +72,8 @@ private:
 	void Show(bool on) {
 		menu = on;
 		if (on) Load();
+		if (on) LOG("[HUDSPAWN] menu open rows=%zu", M::Cheating() ? Rows() : size_t(1));
+		else LOG("[HUDSPAWN] menu close");
 	}
 	void Load() {   // the unit names, once
 		if (!names.empty()) return;
@@ -109,6 +113,7 @@ private:
 		const auto view = HudKit::ViewSize();
 		if (!unit.empty() && button == RIGHT_BUTTON) {
 			unit.clear();
+			LOG("[HUDSPAWN] spawn ended");
 			return true;
 		}
 		if (menu && button == LEFT_BUTTON) {
@@ -123,11 +128,46 @@ private:
 		if (!unit.empty() && button == LEFT_BUTTON && M::Cheating()) {
 			const auto at = HudScene::Ground(x, view.height - y);   // the point as from the view's top left
 			if (!at) return true;
-			RunCommand("give " + unit + " @" + std::to_string(static_cast<int>(at->x)) + "," + std::to_string(static_cast<int>(at->y))
-				+ "," + std::to_string(static_cast<int>(at->z)));
+			Place(*at);
 			return true;
 		}
 		return false;
+	}
+	void Place(const HudScene::Spot& at) {
+		const std::string where = std::to_string(static_cast<int>(at.x)) + "," + std::to_string(static_cast<int>(at.y)) + "," + std::to_string(static_cast<int>(at.z));
+		LOG("[HUDSPAWN] place %s @%s", unit.c_str(), where.c_str());
+		RunCommand("give " + unit + " @" + where);
+	}
+	int Count(int def) const {   // my units of this kind
+		int n = 0;
+		for (const int id: U::OfTeam(M::MyTeam())) if (U::Seen(id).def == def) ++n;
+		return n;
+	}
+	void Fail(const char* why) { LOG("[HUDSPAWN] test failed: %s", why); step = 99; }
+	void Test() {   // self-test, mod option kt1_hudspawn_test=1: open, pick, place, find the unit, end
+		const int frame = M::Frame();
+		if (step == 0 && frame >= TEST_START) {
+			Show(true);
+			if (!M::Cheating() || names.empty()) return Fail("cheats off or no units");
+			Pick(FIRST_UNIT);
+			const auto* def = U::Named(unit);
+			if (def == nullptr) return Fail("unit unknown");
+			before = Count(def->id);
+			const auto at = HudScene::Ground(static_cast<int>(HudKit::ViewSize().width * 0.5f), static_cast<int>(HudKit::ViewSize().height * 0.5f));
+			if (!at) return Fail("no ground point");
+			Place(*at);
+			placed = frame;
+			step = 1;
+		} else if (step == 1) {
+			const auto* def = U::Named(unit);
+			if (def != nullptr && Count(def->id) > before) {
+				LOG("[HUDSPAWN] unit exists");
+				unit.clear();
+				LOG("[HUDSPAWN] spawn ended");
+				LOG("[HUDSPAWN] test ok");
+				step = 2;
+			} else if (frame - placed > TEST_GIVE_WAIT) Fail("unit did not appear");
+		}
 	}
 	void Pick(size_t i) {
 		if (i == SWITCH) {
@@ -136,6 +176,7 @@ private:
 		} else if (i == PREVIOUS) page = (page + Pages() - 1) % Pages();
 		else if (i == NEXT) page = (page + 1) % Pages();
 		else {
+			LOG("[HUDSPAWN] pick %s", names[page * PAGE + (i - FIRST_UNIT)].c_str());
 			unit = names[page * PAGE + (i - FIRST_UNIT)];
 			menu = false;   // spawn mode: the menu steps aside
 		}
@@ -145,6 +186,7 @@ private:
 	std::string unit;       // empty: not spawning
 	size_t page = 0;
 	bool menu = false;
+	int step = 0, before = 0, placed = 0;   // the self-test
 };
 
 } // namespace
