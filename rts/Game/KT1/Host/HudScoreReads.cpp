@@ -111,9 +111,9 @@ std::optional<HudScoreView> ReadHudScore(lua_State* L, Score::Mode mode, bool sc
 		row.count = count;
 		row.resources = {Resource(*team, mask, true, readable, mode), Resource(*team, mask, false, readable, mode)};
 		const auto& history = team->statHistory;
-		// PARITY (18-104, score.lua): with the score option on every army's score shows live, an enemy's too; with it off a
-		// player still sees their own and allied scores, an enemy's stays blank until the game ends; observers see all
-		if ((score || readable || gameOver) && !history.empty()) {
+		// PARITY (18-104, sim/score.lua): with the score option on every army's score shows live, an enemy's too; with it off
+		// every score is withheld from a player (own and allies' too) until the game ends; observers and replays see all
+		if ((score || observer || gameOver) && !history.empty()) {
 			const auto& stats = history[Score::StatsIndex(history.size())];
 			row.stats = Score::Stats{stats.metalUsed, stats.energyUsed, stats.unitsKilled, stats.unitsDied};
 		}

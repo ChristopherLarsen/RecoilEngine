@@ -152,7 +152,7 @@ protected:
 	}
 
 	// test only (mod option kt1_portleavestest "18-104"): an enemy's score is read live with the score option on and
-	// withheld with it off, while the player's own stays readable; each row carries a score cell
+	// withheld with it off (own and allies' too) until the game ends; each row carries a score cell
 	void PortLeavesTest() {
 		if (testDone) return;
 		const auto v = M::ModOption("kt1_portleavestest");
@@ -163,9 +163,8 @@ protected:
 		bool ok = on && off && on->rows.size() == off->rows.size(), enemy = false;
 		for (size_t i = 0; ok && i < on->rows.size(); ++i) {
 			const auto &a = on->rows[i], &b = off->rows[i];
-			const bool mine = a.team == on->playerTeam;
 			enemy = enemy || !a.ally;
-			ok = a.stats.has_value() && (a.ally || mine ? b.stats.has_value() : !b.stats.has_value())
+			ok = a.stats.has_value() && (game->IsGameOver() ? b.stats.has_value() : !b.stats.has_value())
 				&& Row(a, look, "").find("sb-score-" + std::to_string(a.team)) != std::string::npos;
 		}
 		LOG("[PL18] 18-104 scoreboard enemy scores %s", ok && enemy ? "ok" : "FAIL");
