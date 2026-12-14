@@ -124,6 +124,7 @@ private:
 	bool OnHydro(float x, float z, float hx, float hz, bool fine) const;
 	std::vector<P::Deposit> hydroPoints;   // map data, read at Start
 	friend bool SiteRefused(int def, float x, float z, int facing);   // PlacementApi.h
+	friend bool StartBlocked(int def, int builder, int team, float x, float z, int facing);   // PlacementApi.h
 	P::Reason Check(int team, int def, float x, float z, int facing, const CUnit* builder, bool known);
 	void Refuse(int team, int builder, int def, P::Reason reason, float x, float z);
 	static PlacementRule* Self(lua_State* L);

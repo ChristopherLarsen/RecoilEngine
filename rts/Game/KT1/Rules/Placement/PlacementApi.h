@@ -15,6 +15,9 @@ namespace KT1::Placement {
 
 // whether the structure may not stand there, for any army; false: not a structure, or the rule is off
 bool SiteRefused(int def, float x, float z, int facing);
+// BLD-004 R3, R4: the core drops a build order whose site is blocked at its start time; a structure in the way (of any
+// army) is the refusal "overlaps structure". True: refused and recorded; false: no structure, or the rule is off
+bool StartBlocked(int def, int builder, int team, float x, float z, int facing);
 void SetPoints(const std::vector<Core::Placement::Deposit>& points, float cell);   // the resource points (Spring.KT1.Placement.Points)
 void GetPoints(std::vector<Core::Placement::Deposit>& points, float& cell);       // as set; the rule off: left as they are
 void PaysFeatureEnergy(bool on);
