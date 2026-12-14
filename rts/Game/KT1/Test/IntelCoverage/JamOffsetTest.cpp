@@ -32,7 +32,8 @@ KT1_CASE("JAMOFF-FIXED", "min equal to max gives the same radius whatever the ra
 	const std::array<float, 2> b = JamOffset(9.1875f, 9.1875f, 8.0f, 0.999999f, 0.0f, 0.5f, std::cos, std::sin);
 	KT1_CHECK_EQ(a[0], b[0]);
 	KT1_CHECK_EQ(a[0], 36.75f);   // 0.5 * 9.1875 * 8
-	KT1_CHECK_EQ(JamOffset(9.1875f, 9.1875f, 8.0f, 0.25f, 0.0f, 1.0f, std::cos, std::sin)[0], 73.5f);
+	const std::array<float, 2> c = JamOffset(9.1875f, 9.1875f, 8.0f, 0.25f, 0.0f, 1.0f, std::cos, std::sin);   // named: KT1_CHECK_EQ binds a reference, a temporary's element would dangle
+	KT1_CHECK_EQ(c[0], 73.5f);
 }
 
 KT1_CASE("JAMOFF-SAVE", "a fake's offset and the def's minimum radius save and read back") {
