@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Common/DetMath.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <limits>
 
@@ -180,7 +181,20 @@ bool HasClass(const UnitTargets& u, const std::string& c, bool ownClasses) {
 }
 
 // Lua Rank: the first priority group whose classes the target all has
+namespace {
+std::string Upper(std::string s) { for (char& ch : s) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch))); return s; }
+// port 06-094: the def is in the category by its engine categories or by one of its target classes
+bool InCategory(const UnitTargets& u, const std::string& cat) {
+	for (const std::string& c : u.categories) if (c == cat) return true;
+	for (const std::string& c : u.classes) if (Upper(c) == cat) return true;
+	return false;
+}
+} // namespace
+
 bool ClassAllowed(const WeaponTargets& w, const UnitTargets& u) {
+	for (const std::string& cat : w.notCategories) {
+		if (InCategory(u, cat)) return false;
+	}
 	for (const std::string& c : w.neverClasses) {
 		if (HasClass(u, c, true)) return false;
 	}
