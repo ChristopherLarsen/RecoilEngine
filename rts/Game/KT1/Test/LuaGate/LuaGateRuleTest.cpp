@@ -10,7 +10,7 @@ using namespace KT1::Core::LuaGate;
 namespace {
 Lists Sample() {
 	Lists l;
-	l.player = {"fog", "unit_cap", "rng_seed", "kt1_run_end", "luaui_lite"};
+	l.player = {"fog", "unit_cap", "rng_seed", "kt1_run_end", "luaui_lite", "m0_autotest"};  // m0_autotest is a run key (game/kt1_dev_run.json)
 	l.knobs = {"^m0_scenario", "_test$", "probe"};
 	return l;
 }
