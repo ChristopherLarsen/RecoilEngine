@@ -3,9 +3,11 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include <algorithm>
+#include <cstring>
 
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
+#include "Game/KT1/Rules/Common/PortLeavesTest.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
@@ -14,6 +16,8 @@
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "System/Log/ILog.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
@@ -40,6 +44,36 @@ constexpr float SHARE_DELAY_S = 6;               // DESIGN: match_times.toml's v
 
 int32_t SettleSteps() { return std::max(1, static_cast<int32_t>(static_cast<float>(GAME_SPEED) / static_cast<float>(SETTLES) + 0.5f)); }   // DESIGN: rounds
 std::string GiftMode() { return MatchOptionsApi::Text("gift_units", "all"); }
+bool testDone = false;                           // test only: the 15-006 self-test ran
+
+} // namespace
+
+// test only (mod option kt1_portleavestest "15-006"): lobby teammates break their alliance while teams are unlocked, and
+// cannot while locked; the alliance is put back after, so the match goes on as set up
+void Relations::BreakTest() {
+	if (testDone || gs->frameNum <= 0 || !PortLeaves::Wanted("15-006")) return;
+	testDone = true;
+	int32_t a = -1, b = -1;
+	const std::vector<int32_t> teams = Teams();
+	for (const int32_t x : teams)
+		for (const int32_t y : teams)
+			if (a < 0 && x < y && Allied(x, y)) { a = x; b = y; }
+	if (a < 0) { LOG("[PL15] 15-006 break alliance FAIL (no lobby teammates)"); return; }
+	const bool wasLocked = state.locked;
+	bool done = false;
+	state.locked = true;
+	const char* why = Break(a, b, done);
+	const bool lockHolds = !done && why != nullptr && std::strcmp(why, "teams are locked") == 0 && Allied(a, b);
+	state.locked = false;
+	Break(a, b, done);
+	const bool broke = done && !Allied(a, b) && !Allied(b, a) && !teamHandler.AlliedTeams(a, b) && !teamHandler.AlliedTeams(b, a);
+	teamHandler.SetAlly(teamHandler.AllyTeam(a), teamHandler.AllyTeam(b), true);
+	teamHandler.SetAlly(teamHandler.AllyTeam(b), teamHandler.AllyTeam(a), true);
+	state.locked = wasLocked;
+	LOG("[PL15] 15-006 break alliance %s", lockHolds && broke ? "ok" : "FAIL");
+}
+
+namespace {
 
 } // namespace
 
@@ -112,6 +146,7 @@ bool Relations::Neutral(int32_t a, int32_t b) const { return state.Neutral(a, b)
 void Relations::RunPass(const std::string& pass, int f) {
 	if (pass == ALLIANCE) {
 		Enforce();
+		BreakTest();
 		Arrivals(f, GiftMode());
 		if (f % SettleSteps() == 0) Settle(static_cast<float>(GAME_SPEED) / static_cast<float>(SettleSteps()));
 	} else if (pass == DEFEAT) {
