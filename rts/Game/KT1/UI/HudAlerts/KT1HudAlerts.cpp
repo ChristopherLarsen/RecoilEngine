@@ -64,7 +64,7 @@ protected:
 				return f == nullptr ? std::optional<float>() : std::optional<float>(*f);
 			};
 			Enhancements(team);
-			if (alerts.Cap(number(count), number(cap), HudKit::Now())) Raise("unit_cap", "limits", "Unit cap reached", "caution");
+			if (alerts.Cap(number(count), number(cap), HudKit::Now())) Raise("unit_cap", "limits", Say("unit_cap"), "caution", std::nullopt, "unit_cap");
 		}
 		if (alerts.Expire(HudKit::Now())) dirty = true;
 		if (!dirty) return;
@@ -113,9 +113,26 @@ private:
 		return b == nullptr ? std::holds_alternative<std::monostate>(off) : !*b;
 	}
 	void SetOff(const char* category, bool off) { SetProfileField("alertsOff", category, off ? HudKit::Value(true) : HudKit::Value()); }
+	// 18-072: the player's wording of a message, kept in the profile; empty: the default
+	std::string Custom(const char* key) const {
+		const auto v = ProfileField("alertText", key);
+		const auto* s = std::get_if<std::string>(&v);
+		return s == nullptr ? std::string() : *s;
+	}
+	std::string Say(const char* key) const {
+		const std::string custom = Custom(key);
+		if (!custom.empty()) return custom;
+		for (const auto& m: A::MESSAGES) if (std::string_view(m.key) == key) return m.text;
+		return key;
+	}
+	bool ToAllies(const char* key) const {
+		const auto v = ProfileField("alertAllies", key);
+		const auto* b = std::get_if<bool>(&v);
+		return b != nullptr && *b;
+	}
 
 	void Raise(const std::string& kind, const std::string& category, const std::string& text, const std::string& level,
-		std::optional<A::Pos> pos = std::nullopt) {
+		std::optional<A::Pos> pos = std::nullopt, const char* message = nullptr) {
 		if (!Enabled(category.c_str())) return;
 		if (category == "resource" && ProfileIs("ecowarn", false)) return;   // OPT-ECOWARN
 		const float now = HudKit::Now();
@@ -125,6 +142,7 @@ private:
 		}
 		if (!alerts.Raise(kind, text, level, pos, now)) return;
 		LOG("[Alert] %s", text.c_str());
+		if (message != nullptr && ToAllies(message) && !M::Replay()) Command("say a:" + text);   // 18-072: allies hear it as chat
 		constexpr size_t MOST = 64;   // DESIGN: kept while no sound manager takes them
 		if (hudAlertFeed.size() < MOST) hudAlertFeed.push_back({text, level, pos.has_value(), pos ? pos->x : 0.0f, pos ? pos->z : 0.0f});
 		dirty = true;
@@ -141,10 +159,11 @@ private:
 		const auto facts = M::Def(def);
 		const auto pos = Place(unit);
 		if (!facts.commandUnit) {
-			Raise("attack", "attack", facts.valid && facts.fixed ? "Base under attack" : "Units under attack", "caution", pos);
+			const char* key = facts.valid && facts.fixed ? "base_attack" : "units_attack";
+			Raise("attack", "attack", Say(key), "caution", pos, key);
 			return;
 		}
-		Raise("commander_attack", "commander", "Commander under attack", "caution", pos);
+		Raise("commander_attack", "commander", Say("commander_attack"), "caution", pos, "commander_attack");
 		const auto u = M::Unit(L, unit);
 		if (!u.valid || u.maxHealth <= 0.0f) return;
 		if (const auto percent = alerts.CommanderStep(unit, u.health / u.maxHealth))
@@ -171,7 +190,8 @@ private:
 			if (announced.count(unit) != 0) continue;
 			const auto name = HudUnits::TextParam(unit, "cmd_upgrade_name");
 			const bool structure = M::Def(HudUnits::Seen(unit).def).fixed;
-			Raise("enhanced", "built", std::string(structure ? "Upgrade complete" : "Enhancement complete") + (name.empty() ? "" : ": " + name), "", Place(unit));
+			const char* key = structure ? "upgraded" : "enhanced";
+			Raise("enhanced", "built", Say(key) + (name.empty() ? "" : ": " + name), "", Place(unit), key);
 		}
 		announced.swap(now);
 	}
@@ -179,7 +199,7 @@ private:
 		alerts.Forget(unit);
 		if (team != M::MyTeam()) return;
 		if (M::Def(def).commandUnit) {
-			Raise("commander_lost", "commander", "Commander destroyed", "critical", Place(unit));
+			Raise("commander_lost", "commander", Say("commander_lost"), "critical", Place(unit), "commander_lost");
 			return;
 		}
 		const auto u = M::Unit(L, unit);   // never from a unit under construction
@@ -285,6 +305,19 @@ private:
 		for (size_t i = 0; i < A::CATEGORIES.size(); ++i) {
 			OnClick("nm-" + std::to_string(i + 1), [this, i] {
 				SetOff(A::CATEGORIES[i].id, Enabled(A::CATEGORIES[i].id));
+				RenderManager();
+			});
+		}
+		// 18-072: reword a message, and choose whether allies hear it
+		if (auto* e = HudKit::El("nm-texts")) e->SetInnerRML(A::MessagesRml([this](const char* k) { return Custom(k); }, [this](const char* k) { return ToAllies(k); }));
+		for (size_t i = 0; i < A::MESSAGES.size(); ++i) {
+			const std::string n = std::to_string(i + 1);
+			On("nt-" + n, "change", [this, i](const Rml::Dictionary& d) {
+				const Rml::String text = Rml::Get(d, "value", Rml::String());
+				SetProfileField("alertText", A::MESSAGES[i].key, text.empty() ? HudKit::Value() : HudKit::Value(std::string(text)));
+			});
+			OnClick("na-" + n, [this, i] {
+				SetProfileField("alertAllies", A::MESSAGES[i].key, ToAllies(A::MESSAGES[i].key) ? HudKit::Value() : HudKit::Value(true));
 				RenderManager();
 			});
 		}

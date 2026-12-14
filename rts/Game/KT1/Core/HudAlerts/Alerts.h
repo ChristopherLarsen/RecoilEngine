@@ -141,6 +141,27 @@ private:
 	bool capAnnounced = false;
 };
 
+// 18-072: the messages a player may reword and send to allies too (the original's notify customiser); key, default text
+struct Message { const char* key; const char* text; };
+inline constexpr std::array<Message, 7> MESSAGES{{
+	{"units_attack", "Units under attack"}, {"base_attack", "Base under attack"}, {"commander_attack", "Commander under attack"},
+	{"commander_lost", "Commander destroyed"}, {"enhanced", "Enhancement complete"}, {"upgraded", "Upgrade complete"},
+	{"unit_cap", "Unit cap reached"},
+}};
+
+// the manager's message rows: the text (empty: the default) and whether allies hear it
+template<class Text, class Allies>
+std::string MessagesRml(Text text, Allies allies) {
+	std::string out;
+	for (size_t i = 0; i < MESSAGES.size(); ++i) {
+		const std::string n = std::to_string(i + 1);
+		out += "<div class=\"orow\"><input type=\"text\" class=\"otext\" id=\"nt-" + n + "\" value=\"" + HudKit::Esc(text(MESSAGES[i].key))
+			+ "\" placeholder=\"" + HudKit::Esc(MESSAGES[i].text) + "\"/><div class=\"obtn-s\" id=\"na-" + n + "\">"
+			+ (allies(MESSAGES[i].key) ? "Allies" : "Me") + "</div></div>";
+	}
+	return out;
+}
+
 // the notification manager's rows
 template<class Enabled>
 std::string ManagerRml(Enabled enabled) {
