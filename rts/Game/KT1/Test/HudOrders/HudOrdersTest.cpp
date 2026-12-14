@@ -61,6 +61,23 @@ KT1_CASE("HUD-ORDERS-NEXT", "a click cycles a mode order; mixed goes on") {
 	KT1_CHECK(NextState(c, {2.0f, false}) == 0.0f && NextState(c, {0.0f, false}) == 1.0f && NextState(c, {2.0f, true}) == 1.0f);
 }
 
+KT1_CASE("HUD-ORDERS-AUTODEPLOY", "port 13-093: the transport tile shows the carriers' auto-deploy; a right-click turns all-on off, else on") {
+	KT1_CHECK(AutoDeployNext({1.0f, false}) == 0.0f && AutoDeployNext({0.0f, false}) == 1.0f && AutoDeployNext({1.0f, true}) == 1.0f
+		&& AutoDeployNext({}) == 1.0f);
+	auto in = Base();
+	in.cmds = {Of(TRANSPORT)};
+	KT1_CHECK(Build(in).rml.find("deploy-") == std::string::npos);   // no carrier selected: no mark
+	in.autoDeploy = Mode{1.0f, false};
+	KT1_CHECK(Build(in).rml.find("obtn r2t sec-unit deploy-on\"") != std::string::npos);
+	in.autoDeploy = Mode{0.0f, true};
+	KT1_CHECK(Build(in).rml.find("obtn r2t sec-unit deploy-mixed\"") != std::string::npos);
+	in.autoDeploy = Mode{0.0f, false};
+	KT1_CHECK(Build(in).rml.find("deploy-") == std::string::npos);
+	in.cmds = {Of(MOVE)};
+	in.autoDeploy = Mode{1.0f, false};
+	KT1_CHECK(Build(in).rml.find("deploy-") == std::string::npos);   // only the transport tile carries it
+}
+
 KT1_CASE("HUD-TEXT-LOOKUP", "language, then English, then the key; plurals and arguments") {
 	using namespace KT1::Core::HudKit;
 	TextTable en, de;
