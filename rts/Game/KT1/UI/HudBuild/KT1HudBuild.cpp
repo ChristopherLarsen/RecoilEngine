@@ -100,6 +100,18 @@ void HudBuild::PortLeavesTest(float dt) {
 	constexpr float AFTER = 10.0f;   // DESIGN: test seconds, the tables are sent at start
 	if (testAge < AFTER) return;
 	testDone = true;
+	if (PlOn("17-015")) {   // option buildstrategic swaps a build cell's portrait for the larger strategic icon, and back
+		const auto team = HudUnits::OfTeam(HudMatch::MyTeam());
+		const auto* def = team.empty() ? nullptr : U::Of(L, team.front());
+		const bool before = ProfileIs("buildstrategic", true);
+		SetProfile("buildstrategic", true);
+		const std::string on = Image(def, 64, true);
+		SetProfile("buildstrategic", false);
+		const std::string off = Image(def, 64, true);
+		SetProfile("buildstrategic", before);
+		const bool ok = on.find("strat") != std::string::npos && off.find("strat") == std::string::npos;
+		LOG("[PL17] 17-015 build strategic icon %s", ok ? "ok" : "FAIL");
+	}
 	if (!PlOn("17-009")) return;
 	bool ok = !unitUpgrades.empty();
 	for (const auto& [code, set]: unitUpgrades) ok = ok && !set.all.empty();
