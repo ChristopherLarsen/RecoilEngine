@@ -423,9 +423,44 @@ private:
 		if (hit && hit->kind == I::Drop::Kind::Ground) dest = hit->at;
 		else if (!d->w.target) dest = d->to;
 		if (!hit && !d->to) return DeleteWaypoint(d->w);       // UI-T13: dropped off the map, the waypoint goes
+		if (CanRestartAsPatrol(d->w)) {                         // port 17-160: the queue turns into a patrol instead
+			RestartAsPatrol(d->w);
+			return;
+		}
 		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
 		MoveWaypoint(d->w, dest, hit);
 		if (d->w.cmd == Input::ATTACK) Coordinate(d->w, dest, hit);
+	}
+	// port 17-160 (CWldSession CanRestartMoveCommandAsPatrol): a dragged move waypoint restarts as a patrol when every live
+	// selected unit (none a POD) has it queued, not last, in a queue of moves only
+	bool CanRestartAsPatrol(const Waypoint& w) const {
+		if (w.target || w.cmd != Input::MOVE) return false;
+		const auto selected = M::Selection();
+		if (selected.empty()) return false;
+		for (const int u: selected) {
+			if (Input::Dead(u)) continue;
+			if (Input::InCategory(u, "POD")) return false;
+			const auto queue = QueueOf(L, u);
+			const auto i = I::WaypointIn(queue, w.pos);
+			if (queue.size() <= 1 || !i || *i + 1 >= queue.size()) return false;
+			for (const auto& c: queue) if (c.id != Input::MOVE) return false;
+		}
+		return true;
+	}
+	// port 17-160 (RestartMoveCommandAsPatrol): every move from the dragged one on is given again in place as a patrol
+	void RestartAsPatrol(const Waypoint& w) const {
+		for (const int u: M::Selection()) {
+			if (Input::Dead(u)) continue;
+			const auto queue = QueueOf(L, u);
+			const auto i = I::WaypointIn(queue, w.pos);
+			if (!i) continue;
+			for (size_t j = *i; j < queue.size(); ++j) {
+				if (queue[j].id != Input::MOVE) continue;
+				I::Order patrol = queue[j];
+				patrol.id = Input::PATROL;
+				Replace(u, patrol, j, queue[j].params);
+			}
+		}
 	}
 	// port 17-074 (CWldSession CoordinatedAttack): the selected units without the dragged attack queued join it, so the
 	// whole selection attacks the one target together
