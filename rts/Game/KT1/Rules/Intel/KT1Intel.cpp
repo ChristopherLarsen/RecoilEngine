@@ -270,11 +270,11 @@ private:
 					// KT1 hook: INTEL_RadarStealth (12-027) personal radar stealth read here
 					if (!sub || df.floater) {
 						vok = !cloak;
-						rok = RadarOk(inStR, df.radarStealth && stealth, df.jam, inJam);   // 12-027: a unit with its own radar stealth is no radar contact; omni still sees it (seen is decided apart)
+						rok = Core::IntelDetect::RadarOk(inStR, df.radarStealth && stealth, df.jam, inJam);   // 12-027: a unit with its own radar stealth is no radar contact; omni still sees it (seen is decided apart)
 					}
 					if (sonarCase < 0) sonarCase = (sub || (rules.sonarShips && OnWaterSurface(u, df))) ? 1 : 0;
 					if (sonarCase != 0)
-						sok = SonarOk(inStS, df.sonarStealth && stealth);   // 12-013: personal sonar stealth like the radar one
+						sok = Core::IntelDetect::SonarOk(inStS, df.sonarStealth && stealth);   // 12-013: personal sonar stealth like the radar one
 					fieldsRead = true;
 				}
 				const int* gl = g.data();
