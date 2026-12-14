@@ -4,6 +4,7 @@
 #ifndef KT1_RULES_CARRY_RULE_H
 #define KT1_RULES_CARRY_RULE_H
 
+#include "System/float3.h"
 #include <array>
 #include <cstdint>
 #include <map>
