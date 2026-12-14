@@ -17,12 +17,12 @@ bool Near(float a, float b, float within = 0.001f) { return std::fabs(a - b) <= 
 
 } // namespace
 
-KT1_CASE("UNITSCRIPT-07", "foot planting: a bent leg already on the ground needs no roll at hip or knee") {
+KT1_CASE("FOOTPLANT-07", "foot planting: a bent leg already on the ground needs no roll at hip or knee") {
 	const FootPlantDelta d = FootPlant({0, 20, 0}, {5, 12, 0}, {10, 0, 0}, 0.0f, -2.1f, true, 0.0f, 1.0f);
 	KT1_CHECK(Near(d.hipDelta, 0.0f) && Near(d.kneeDelta, 0.0f));
 }
 
-KT1_CASE("UNITSCRIPT-08", "foot planting: MaxFootFall caps the fall, so ground far below plants no further than the cap") {
+KT1_CASE("FOOTPLANT-08", "foot planting: MaxFootFall caps the fall, so ground far below plants no further than the cap") {
 	const FootPoint hip{0, 20, 0}, knee{5, 12, 0}, foot{10, 0, 0};
 	const FootPlantDelta far = FootPlant(hip, knee, foot, -100.0f, -2.1f, true, 0.0f, 1.0f);
 	const FootPlantDelta atCap = FootPlant(hip, knee, foot, -2.1f, -2.1f, true, 0.0f, 1.0f);
@@ -31,7 +31,7 @@ KT1_CASE("UNITSCRIPT-08", "foot planting: MaxFootFall caps the fall, so ground f
 	KT1_CHECK_EQ(far.kneeDelta, atCap.kneeDelta);
 }
 
-KT1_CASE("UNITSCRIPT-09", "foot planting: with the foot ahead, straight legs roll the knee the mirrored way, bent the other") {
+KT1_CASE("FOOTPLANT-09", "foot planting: with the foot ahead, straight legs roll the knee the mirrored way, bent the other") {
 	const FootPoint hip{0, 20, 0}, knee{0, 12, 4}, foot{0, 0, 12};   // the foot ahead of the hip along +z
 	const FootPlantDelta straight = FootPlant(hip, knee, foot, -10.0f, -2.0f, true, 0.0f, 1.0f);
 	const FootPlantDelta bent = FootPlant(hip, knee, foot, -10.0f, -2.0f, false, 0.0f, 1.0f);
@@ -39,7 +39,7 @@ KT1_CASE("UNITSCRIPT-09", "foot planting: with the foot ahead, straight legs rol
 	KT1_CHECK(bent.kneeDelta > straight.kneeDelta);   // the shin halves roll opposite ways: fold forward vs mirrored
 }
 
-KT1_CASE("UNITSCRIPT-10", "a footfall shake: reach 21 / strength 0.32 / time 0.26 shakes 1.28 elmos at the foot, none past reach or at reach 0") {
+KT1_CASE("FOOTPLANT-10", "a footfall shake: reach 21 / strength 0.32 / time 0.26 shakes 1.28 elmos at the foot, none past reach or at reach 0") {
 	const ShakeConfig c;
 	CriteriaState s;
 	CriteriaEnv env;
@@ -59,7 +59,7 @@ KT1_CASE("UNITSCRIPT-10", "a footfall shake: reach 21 / strength 0.32 / time 0.2
 	KT1_CHECK(none.shake.shakes.empty());                                      // the shake switch gates inside
 }
 
-KT1_CASE("UNITSCRIPT-11", "foot planting: a knee above the hip still pitches by the drop's magnitude, as the original") {
+KT1_CASE("FOOTPLANT-11", "foot planting: a knee above the hip still pitches by the drop's magnitude, as the original") {
 	// hip y20, knee y25 (above the hip), foot at 0, target 2 below the foot: half the gap (1) on a thigh of
 	// length sqrt(50) and drop |20-25| = 5, so the hip roll is acos(5/sqrt(50)) - acos(6/sqrt(50))
 	const FootPlantDelta d = FootPlant({0, 20, 0}, {5, 25, 0}, {10, 0, 0}, -10.0f, -2.0f, true, 0.0f, 1.0f);
@@ -67,7 +67,7 @@ KT1_CASE("UNITSCRIPT-11", "foot planting: a knee above the hip still pitches by 
 	KT1_CHECK(Near(d.hipDelta, want));
 }
 
-KT1_CASE("UNITSCRIPT-12", "foot planting: the fold lane follows the shin, so a backward shin rolls mirrored even with the foot ahead") {
+KT1_CASE("FOOTPLANT-12", "foot planting: the fold lane follows the shin, so a backward shin rolls mirrored even with the foot ahead") {
 	const FootPoint hip{0, 20, 0}, knee{0, 12, 10}, foot{0, 0, 4};   // foot ahead of the hip, shin pointing back
 	const FootPlantDelta straight = FootPlant(hip, knee, foot, -10.0f, -2.0f, true, 0.0f, 1.0f);
 	const FootPlantDelta bent = FootPlant(hip, knee, foot, -10.0f, -2.0f, false, 0.0f, 1.0f);
