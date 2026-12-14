@@ -58,6 +58,8 @@ CONFIG(float, KardashevCamRotateSpeed).defaultValue(1.0f).minimumValue(0.1f).max
 CONFIG(bool,  KardashevCamInvertPan).defaultValue(false).description("supcom: KardashevCamera middle-drag pans the other way.");
 CONFIG(bool,  KardashevCamEdgePan).defaultValue(true).description("supcom: KardashevCamera screen-edge panning of the main view; 0 turns it off.");
 CONFIG(bool,  KardashevCamArrowPan).defaultValue(true).description("supcom: KardashevCamera arrow-key panning of the main view; 0 turns it off.");
+CONFIG(float, KardashevCamPanFastScale).defaultValue(1.0f).minimumValue(0.25f).maximumValue(4.0f).description("supcom: KardashevCamera accelerated pan (the fast modifier held): the pan speed multiplier is scaled by this.");
+CONFIG(float, KardashevCamEdgeSpeed).defaultValue(1.0f).minimumValue(0.1f).maximumValue(4.0f).description("supcom: KardashevCamera screen-edge pan speed, times the pan speed.");
 CONFIG(float, KardashevCamEdgeBand).defaultValue(KT1::Core::Input::BAND_PX).minimumValue(1.0f).maximumValue(100.0f).description("supcom: KardashevCamera edge scroll within this many pixels of the screen border.");
 
 // The fixed numbers of the camera. DESIGN (2026-10-29): chosen by us and tuned by feel and screenshots (docs/ui/camera.md
@@ -117,7 +119,7 @@ CKardashevCamera::CKardashevCamera()
 	pos = float3(playRect.x + playRect.z, 0.0f, playRect.y + playRect.w) * 0.5f;
 	fov = feel.fovNear;
 
-	configHandler->NotifyOnChange(this, {"KardashevCamera", "KardashevCamWheelSensitivity", "KardashevCamPanSpeed", "KardashevCamRotateSpeed", "KardashevCamInvertPan", "KardashevCamEdgePan", "KardashevCamArrowPan", "KardashevCamEdgeBand", "ScrollWheelSpeed"});
+	configHandler->NotifyOnChange(this, {"KardashevCamera", "KardashevCamWheelSensitivity", "KardashevCamPanSpeed", "KardashevCamRotateSpeed", "KardashevCamInvertPan", "KardashevCamEdgePan", "KardashevCamArrowPan", "KardashevCamEdgeBand", "KardashevCamPanFastScale", "KardashevCamEdgeSpeed", "ScrollWheelSpeed"});
 	ConfigUpdate();
 }
 
@@ -137,6 +139,8 @@ void CKardashevCamera::ConfigUpdate()
 	edgePan = configHandler->GetBool("KardashevCamEdgePan");
 	arrowPan = configHandler->GetBool("KardashevCamArrowPan");
 	edgeBand = configHandler->GetFloat("KardashevCamEdgeBand");
+	panFastScale = configHandler->GetFloat("KardashevCamPanFastScale");
+	edgeSpeed = configHandler->GetFloat("KardashevCamEdgeSpeed");
 	scrollWheelSpeed = std::max(std::abs(configHandler->GetFloat("ScrollWheelSpeed")), 0.001f);
 }
 
@@ -293,7 +297,7 @@ float CKardashevCamera::KeyRate() const
 	const bool* ms = camHandler->GetActiveCamera()->GetMovState();
 	// Ctrl is the engine's slow modifier, Shift its fast one
 	const bool fast = ms[(feel.ctrlFast > 0.0f)? CCamera::MOVE_STATE_SLW: CCamera::MOVE_STATE_FST];
-	const float mult = fast? feel.keyFast: 1.0f;
+	const float mult = fast? feel.keyFast * panFastScale: 1.0f;   // 19-010: the player scales the accelerated pan
 
 	if (feel.panPx > 0.0f)
 		return CI::PanRatePx(feel.panPx, curW, float(globalRendering->viewSizeX), panSpeed, mult);
@@ -357,7 +361,7 @@ void CKardashevCamera::ScreenEdgeMove(float3 move)
 	if (dx == 0.0f && dy == 0.0f)
 		return;
 
-	const float rate = KeyRate() * globalRendering->lastFrameTime * 0.001f;
+	const float rate = KeyRate() * edgeSpeed * globalRendering->lastFrameTime * 0.001f;   // 19-010: edge speed option
 	Pan(dx * rate, dy * rate);
 	Update();
 }

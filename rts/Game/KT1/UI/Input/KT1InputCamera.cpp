@@ -32,6 +32,7 @@ struct Row { const char* id; const char* config; bool number; bool defaultOn = f
 constexpr Row ROWS[] = {{"cam_wheel", "KardashevCamWheelSensitivity", true}, {"cam_pan", "KardashevCamPanSpeed", true},
 	{"cam_rotate", "KardashevCamRotateSpeed", true}, {"cam_invertpan", "KardashevCamInvertPan", false},
 	{"cam_edgepan", "KardashevCamEdgePan", false, true}, {"cam_arrowpan", "KardashevCamArrowPan", false, true},
+	{"cam_panfast", "KardashevCamPanFastScale", true}, {"cam_edgespeed", "KardashevCamEdgeSpeed", true},
 	{"replay_select", "KardashevReplaySelectScale", true}};
 
 class InputCamera final: public InputPanel {

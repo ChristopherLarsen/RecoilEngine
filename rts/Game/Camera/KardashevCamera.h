@@ -202,6 +202,8 @@ private:
 	bool invertPan = false;
 	bool edgePan = true;
 	bool arrowPan = true;
+	float panFastScale = 1.0f;    // KardashevCamPanFastScale
+	float edgeSpeed = 1.0f;       // KardashevCamEdgeSpeed
 	float edgeBand = 1.0f;        // KardashevCamEdgeBand (pixels)
 	float scrollWheelSpeed = 25.0f;
 
