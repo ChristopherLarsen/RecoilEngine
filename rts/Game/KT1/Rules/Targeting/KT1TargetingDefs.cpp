@@ -5,6 +5,7 @@
 #include "KT1TargetingDefs.h"
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
 
+#include <cctype>
 #include <cstdlib>
 #include <string>
 
@@ -92,6 +93,10 @@ TG::WeaponTargets ReadWeapon(const WeaponDef* wd, const TG::TargetingConfig& cfg
 	for (const std::string& group : Split(pri, sep)) w.priorities.push_back(Split(group, '+'));
 	w.onlyClasses = Split(Text(cp, "target_only", ""), ',');     // port 06-053
 	w.neverClasses = Split(Text(cp, "target_never", ""), ',');
+	for (std::string c : Split(Text(cp, "not_target_categories", ""), ',')) {   // port 06-094
+		for (char& ch : c) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+		w.notCategories.push_back(c);
+	}
 	w.scanInterval = Num(cp, "scan_interval", 0);
 	w.track = Num(cp, "tracking_factor", cfg.tracking_factor_default);
 	w.retarget = Is1(cp, "recheck_target");
@@ -104,6 +109,10 @@ TG::UnitTargets ReadUnit(const UnitDef* ud, const TG::TargetingConfig& cfg) {
 	TG::UnitTargets u;
 	const Params& cp = ud->customParams;
 	u.classes = Split(Text(cp, "target_classes", ""), ',');
+	for (std::string c : CCategoryHandler::Instance()->GetCategoryNames(ud->category)) {   // port 06-094; read only, adds none
+		for (char& ch : c) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+		u.categories.push_back(c);
+	}
 	for (size_t n = 0; n < ud->weapons.size() && n < static_cast<size_t>(TG::MAX_UNIT_WEAPONS); ++n)
 		u.weapons[n] = (ud->weapons[n].def != nullptr) ? ud->weapons[n].def->id : 0;
 	u.armorType = ud->armorType;

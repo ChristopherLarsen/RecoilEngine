@@ -456,3 +456,18 @@ KT1_CASE("TGT-CLASS-LIMITS", "06-053: a weapon's only/never class lists keep a d
 	w.neverClasses = {"high"};
 	KT1_CHECK_EQ(ComputeRank(w, plane), 0);             // never wins over only
 }
+
+KT1_CASE("TGT-NOT-CATEGORIES", "06-094: a weapon's not_target_categories keep defs of those categories off its targets") {
+	WeaponTargets w;
+	w.priorities = {{"any"}};
+	UnitTargets wall; wall.categories = {"STRUCTURE", "LAND"};
+	UnitTargets sat; sat.mobile = true; sat.air = true; sat.categories = {"MOBILE", "AIR"}; sat.classes = {"satellite"};
+	UnitTargets tank; tank.mobile = true; tank.categories = {"MOBILE", "LAND"};
+	KT1_CHECK_EQ(ComputeRank(w, wall), 1);              // no list: every def
+	w.notCategories = {"STRUCTURE"};
+	KT1_CHECK_EQ(ComputeRank(w, wall), 0);              // by engine category
+	KT1_CHECK_EQ(ComputeRank(w, tank), 1);
+	w.notCategories = {"SATELLITE"};
+	KT1_CHECK(!ClassAllowed(w, sat));                   // by target class, case ignored
+	KT1_CHECK(ClassAllowed(w, tank));
+}

@@ -63,11 +63,15 @@ struct WeaponTargets {
 	// empty) and none of neverClasses, or the weapon cannot take it at all (PARITY:faf-re UnitWeapon target restrictions)
 	std::vector<std::string> onlyClasses;
 	std::vector<std::string> neverClasses;
+	// port 06-094: customParams.not_target_categories, upper case. A def in any of them (its engine categories or its
+	// target classes, case ignored) is never a target (PARITY:faf-re weapon bp TargetRestrictDisallow)
+	std::vector<std::string> notCategories;
 };
 
 // per unit def
 struct UnitTargets {
 	std::vector<std::string> classes;   // customParams.target_classes
+	std::vector<std::string> categories;   // port 06-094: the def's engine category names, upper case
 	std::array<int32_t, MAX_UNIT_WEAPONS> weapons{};    // weapon def by weapon number - 1; 0: no weapon
 	int32_t armorType = 0;
 	bool command = false, mobile = false, defence = false, constructor = false, plant = false, generator = false,
