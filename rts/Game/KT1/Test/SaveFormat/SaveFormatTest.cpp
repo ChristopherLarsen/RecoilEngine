@@ -1,0 +1,40 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/Registry SaveFormat, engine-free: the zero-Lua save version bump refuses older saves with a readable message.
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/Registry/SaveFormat.h"
+#include "Game/KT1/Core/Registry/ArchiveDefaults.h"
+
+using namespace KT1::Core::Registry;
+
+KT1_CASE("SAVEFMT-STAMP", "the stamp written now reads back as the current version and loads") {
+	const std::string v = "2025.04.11-kt1 HEAD" + SaveFormatStamp();
+	KT1_CHECK_EQ(SAVE_FORMAT_VERSION, 2);
+	KT1_CHECK_EQ(SaveFormatOf(v), SAVE_FORMAT_VERSION);
+	KT1_CHECK(SaveFormatRefusal(v).empty());
+}
+
+KT1_CASE("SAVEFMT-OLD", "a save with no stamp (made before the bump) is format 1 and refused with a readable message") {
+	const std::string v = "2025.04.11-kt1 HEAD";
+	KT1_CHECK_EQ(SaveFormatOf(v), 1);
+	const std::string why = SaveFormatRefusal(v);
+	KT1_CHECK(!why.empty());
+	KT1_CHECK(why.find("older version") != std::string::npos);
+	KT1_CHECK(why.find("can no longer be loaded") != std::string::npos);
+}
+
+KT1_CASE("SAVEFMT-SEALED", "a sealed (required-package) save keeps the stamp before its seal and still parses") {
+	const std::string sealed = "engine HEAD" + SaveFormatStamp() + UNIT_CAP_SAVE_SEAL + "abc:def";
+	KT1_CHECK_EQ(SaveFormatOf(sealed), SAVE_FORMAT_VERSION);
+	KT1_CHECK(SaveFormatRefusal(sealed).empty());
+	KT1_CHECK(HasRequiredPackageSaveSeal(sealed));
+	const std::string oldSealed = std::string("engine HEAD") + UNIT_CAP_SAVE_SEAL + "abc:def";
+	KT1_CHECK(!SaveFormatRefusal(oldSealed).empty());
+}
+
+KT1_CASE("SAVEFMT-NEWER", "a newer format or a malformed stamp is refused, never loaded") {
+	KT1_CHECK(SaveFormatRefusal("engine HEAD kt1-save-v3").find("newer version") != std::string::npos);
+	KT1_CHECK_EQ(SaveFormatOf("engine HEAD kt1-save-vX"), 1);
+	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v1").empty());
+}
