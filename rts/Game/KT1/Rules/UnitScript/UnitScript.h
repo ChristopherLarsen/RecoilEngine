@@ -58,10 +58,17 @@ public:
 	void FireWeapon(int weapon) override;
 	void AnimFinished(AnimType type, int piece, int axis) override;
 	void Killed() override;
+	int QueryTransport(const CUnit* unit) override;   // the first free attach_point_NN; -1 without them (piece 0, as before)
+	void BeginTransport(const CUnit*) override { BayDoors(true); }
+	void TransportPickup(const CUnit*) override { BayDoors(false); }
+	void StartUnload() override { BayDoors(true); }
+	void TransportDrop(const CUnit*, const float3&) override { BayDoors(true); }
+	void EndTransport() override { BayDoors(false); }
 
 	void Probe(lua_State* L) const;   // UnitScriptProbe.cpp: Spring.KT1.UnitScript.Probe, a development read
 
 private:
+	void BayDoors(bool open);   // turns bay_door_l/r if the model has them; nothing otherwise
 	// a kicked piece: where its axis goes, how fast, how long it holds (pm/aim.lua Kick, KickGun)
 	struct KickDef { float back = 0, out = 0, home = 0, angle = 0, holdMs = 0; };
 	struct WeaponDef {
@@ -94,6 +101,8 @@ private:
 		bool commandUnit = false;        // 13-096: customParams armour_class "command"; its gun waits while it works
 		float ownDeathDelay = -1;        // customParams death_delay; -1: none
 		int base = -1, nano = -1;
+		std::vector<int> attachPoints;   // attach_point_01..: one carried unit each; empty: piece 0, as before
+		int bayDoorL = -1, bayDoorR = -1;   // bay_door_l/r: open while loading and unloading, if the model has them
 		std::vector<WeaponDef> weapons;
 		// the animation
 		KT1::Core::UnitAnim::UnitState unit;       // the fixed part and the first state

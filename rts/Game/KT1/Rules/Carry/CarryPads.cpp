@@ -7,6 +7,7 @@
 #include <string>
 
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"   // KT1 lint: allow sim-draw-include the pad pieces are sim geometry
@@ -141,10 +142,14 @@ void Carry::Attach(int32_t pad, int32_t a) {
 	state.padOf[a] = pad;
 	const int32_t k = state.FreeSlot(pad, a);
 	state.slotOf[a] = k;
-	const std::string name = "pad" + std::to_string(k);
+	// dock_NN first (named pieces, slot k is 1-based), then padK, then the pad centre
+	const std::string dock = KT1::Core::UnitScript::DockName(k), name = "pad" + std::to_string(k);
 	const LocalModelPiece* piece = nullptr;
 	for (const LocalModelPiece& lp : p->localModel.pieces)
-		if (lp.original->name == name) piece = &lp;                             // the last of its name, as the Lua's map
+		if (lp.original->name == dock) piece = &lp;
+	if (piece == nullptr)
+		for (const LocalModelPiece& lp : p->localModel.pieces)
+			if (lp.original->name == name) piece = &lp;                         // the last of its name, as the Lua's map
 	float3 pos(p->pos.x, CGround::GetHeightReal(p->pos.x, p->pos.z), p->pos.z);
 	u->EnableScriptMoveType();
 	if (piece != nullptr) {
