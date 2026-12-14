@@ -5,6 +5,7 @@
 #include "BuilderCAI.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol work (ORD-004 R3, R5)
+#include "Game/KT1/Rules/Placement/PlacementApi.h"  // KT1 hook: start-time refusal (BLD-004 R3, R4)
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/GameHelper.h"
@@ -765,6 +766,7 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 
 		// One-time early check: if repeating the order (or first run), skip immediately if now blocked
 		if (IsBuildPosBlocked(build)) {
+			KT1::Placement::StartBlocked(build.def->id, owner->id, owner->team, build.pos.x, build.pos.z, build.buildFacing);   // KT1 hook: BLD-004 R3, R4
 			StopMoveAndFinishCommand();
 			return;
 		}
@@ -798,6 +800,7 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 	// keep moving until 3D distance to buildPos is LEQ our buildDistance
 	if (MoveInBuildRange(build.pos = CGameHelper::Pos2BuildPos(build, true), objRadius, true)) {
 		if (IsBuildPosBlocked(build)) {
+			KT1::Placement::StartBlocked(build.def->id, owner->id, owner->team, build.pos.x, build.pos.z, build.buildFacing);   // KT1 hook: BLD-004 R3, R4
 			StopMoveAndFinishCommand();
 			return;
 		}
@@ -865,6 +868,7 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 	// the buildpos with another building (skip our buildcmd then)
 	if ((++randomCounter % 5) == 0) {
 		if (IsBuildPosBlocked(build)) {
+			KT1::Placement::StartBlocked(build.def->id, owner->id, owner->team, build.pos.x, build.pos.z, build.buildFacing);   // KT1 hook: BLD-004 R3, R4
 			StopMoveAndFinishCommand();
 			return;
 		}

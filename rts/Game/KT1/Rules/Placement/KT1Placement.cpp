@@ -507,6 +507,18 @@ bool SiteRefused(int def, float x, float z, int facing) {
 	return r != nullptr && r->Enabled() && r->IsStructure(def) && r->Check(-1, def, x, z, facing, nullptr, false) != P::Reason::NONE;
 }
 
+bool StartBlocked(int def, int builder, int team, float x, float z, int facing) {
+	auto* r = static_cast<PlacementRule*>(Registry::Get().Find(NAME));
+	if (r == nullptr || !r->Enabled() || !r->IsStructure(def)) return false;
+	float bx = 0, bz = 0;
+	r->Snap(def, x, z, facing, bx, bz);
+	const CUnit* occ = r->Occupant(def, bx, bz, facing, -1);
+	if (occ == nullptr) return false;
+	r->placementState.lastOccupant = occ->id;
+	r->Refuse(team, builder, def, P::Reason::OVERLAPS, x, z);
+	return true;
+}
+
 } // namespace KT1::PlacementImpl
 
 namespace KT1 {
@@ -524,6 +536,9 @@ void Placement::DropRecords() {
 	if (PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live()) r->DropRecords();
 }
 bool Placement::SiteRefused(int def, float x, float z, int facing) { return PlacementImpl::SiteRefused(def, x, z, facing); }
+bool Placement::StartBlocked(int def, int builder, int team, float x, float z, int facing) {
+	return PlacementImpl::StartBlocked(def, builder, team, x, z, facing);
+}
 const ::Command* Placement::OverQueuedSite(int def, float x, float z, int facing, int team, const std::function<bool(int)>& skip) {
 	const PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live();
 	return r != nullptr ? r->QueuedOver(def, x, z, facing, team, skip) : nullptr;
