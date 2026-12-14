@@ -3,6 +3,7 @@
 #include "LuaHandle.h"
 #include "SupComCallinBatch.h" // supcom: fight call-in batching
 #include "Game/KT1/Host/LuaLeft/KT1LuaLeft.h" // KT1 hook: LuaLeft
+#include "Game/KT1/Host/LuaGuard.h" // KT1 hook: LuaGuard
 #include "Game/KT1/Host/PassHost.h"
 #include "Game/KT1/KT1Registry.h" // KT1 hook: player message
 #include "Game/SupComLocalView.h"
@@ -368,6 +369,7 @@ int CLuaHandle::RunCallInTraceback(
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (SupComCib::pending > 0) SupComCib::BeforeCallIn(this); // supcom: queued fight call-ins first
 	KT1::LuaLeft::CallScope luaLeft(this, L, hs); // KT1 hook: LuaLeft
+	KT1::LuaGuard::Call(GetName().c_str(), (hs != nullptr) ? hs->GetString() : "?"); // KT1 hook: LuaGuard
 	// do not signal floating point exceptions in user Lua code
 	ScopedDisableFpuExceptions fe;
 

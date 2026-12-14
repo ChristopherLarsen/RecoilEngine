@@ -186,6 +186,7 @@ public:
 		const char* index = "";   // the index a parser uses that was given none
 	};
 	static BakedHooks bakedHooks;
+	static inline void (*guardHook)(const char* file) = nullptr; // KT1 hook: LuaGuard (set by Game.cpp; unset in unitsync)
 
 	void SetLowerCppKeys(bool state) { lowerCppKeys = state; }
 
