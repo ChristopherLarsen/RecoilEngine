@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 audio: CueAudio.h. The same three LuaUI calls snd_events made, with the same arguments.
+// KT1 audio: CueAudio.h. Cues go to the native sound manager only (ZL-3); the LuaUI fallback is gone.
 
 #include "CueAudio.h"
 
@@ -9,9 +9,7 @@
 #include "Game/Camera.h"
 #include "Game/KT1/Core/Cues/CueEvents.h"
 #include "Game/KT1/Core/Cues/CueState.h"
-#include "Lua/LuaUI.h"
 #include "Map/Ground.h"
-#include "lib/lua/include/LuaInclude.h"
 
 namespace KT1::CueAudio {
 namespace {
@@ -40,46 +38,19 @@ bool Held(std::string_view cue) {
 
 } // namespace
 
+// ZL-3: native only. With no sound manager installed (headless, or before the panel starts) the cue is dropped:
+// no LuaUI fallback, so a running match never calls into Lua for sound.
 void Deliver(const Cue::CueEvent& e) {
-	if ((native == nullptr && luaUI == nullptr) || Held(e.cue)) return;
-	if (native != nullptr) return native->Cue(e);
-	luaUI->KT1CallGlobal("SoundCue", [&e](lua_State* L) {
-		lua_pushstring(L, e.cue);
-		lua_pushinteger(L, e.unit);
-		lua_pushinteger(L, e.def);
-		lua_pushinteger(L, e.team);
-		for (const float p : e.pos) lua_pushnumber(L, p);
-		lua_pushstring(L, e.variant);
-		lua_pushinteger(L, e.weapon);
-		return 9;   // DESIGN: SoundCue's arguments
-	});
+	if (native == nullptr || Held(e.cue)) return;
+	native->Cue(e);
 }
 
 void Deliver(const Cue::CueLoopEvent& e) {
-	if (native != nullptr) return native->Loop(e);
-	if (luaUI == nullptr) return;
-	// DESIGN (port 23-001): the Lua fallback knows only the build loop, so a lane event says whether the build lane
-	// is the one sounding; the beam's own lane never touches it
-	if (e.kind == static_cast<uint8_t>(Cue::Lane::Beam)) return;
-	const bool build = e.on != 0 && e.kind == static_cast<uint8_t>(Cue::Lane::Build);
-	luaUI->KT1CallGlobal("SoundBuildLoop", [&build, &e](lua_State* L) {
-		lua_pushinteger(L, e.unit);
-		lua_pushboolean(L, build);
-		return 2;   // DESIGN: SoundBuildLoop's arguments
-	});
+	if (native != nullptr) native->Loop(e);
 }
 
 void Deliver(const Cue::CueAlertEvent& e) {
-	if (native != nullptr) return native->Alert(e);
-	if (luaUI == nullptr) return;
-	luaUI->KT1CallGlobal("SoundAlert", [&e](lua_State* L) {
-		lua_pushstring(L, e.kind);
-		lua_pushstring(L, e.severity);
-		lua_pushnumber(L, e.x);
-		lua_pushnumber(L, e.z);
-		lua_pushinteger(L, e.allyTeam);
-		return 5;   // DESIGN: SoundAlert's arguments
-	});
+	if (native != nullptr) native->Alert(e);
 }
 
 void SetManager(Manager* manager) { native = manager; }
