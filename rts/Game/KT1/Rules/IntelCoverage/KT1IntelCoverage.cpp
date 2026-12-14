@@ -37,6 +37,7 @@
 #include "Lua/SupComIntIndex.h"
 #include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include the army's remembered structures, told that one is gone
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
 
@@ -241,7 +242,14 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 		if (u == nullptr) continue;
 		const bool active = Toggles::Active() && Toggles::Test(j, Core::Toggles::Cap::Jamming) ?
 			Toggles::Working(j, Core::Toggles::Cap::Jamming) : u->activated;
-		const bool on = active && !u->beingBuilt && u->GetTransporter() == nullptr && !Economy::UpkeepBlocksWork(c, j) && state.jamGap.count(j) == 0;
+		// 12-015 / 12-057: switched off, the jammer's gap ends its reactivate time after the last step it was off, so a
+		// switch back on jams (fakes and its jam field) only after that time. The gap is saved state already.
+		if (!active && !u->beingBuilt) {
+			const auto rp = u->unitDef->customParams.find("kt1_intel_reactivate_s");   // PARITY:12-057 seconds, the def's ReactivateTime
+			const float react = rp != u->unitDef->customParams.end() ? std::strtof(rp->second.c_str(), nullptr) : 0.0f;
+			if (react > 0.0f) state.jamGap[j] = f + std::max<int32_t>(1, static_cast<int32_t>(react * static_cast<float>(stepsPerSecond)));
+		}
+		const bool on =active && !u->beingBuilt && u->GetTransporter() == nullptr && !Economy::UpkeepBlocksWork(c, j) && state.jamGap.count(j) == 0;
 		const bool placed = state.jamming.count(j) != 0;
 		if (on == placed) continue;
 		actions.push_back({j, on});
