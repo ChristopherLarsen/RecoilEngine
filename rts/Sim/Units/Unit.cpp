@@ -15,6 +15,7 @@
 #include "UnitTypes/ExtractorBuilding.h"
 #include "UnitTypes/Factory.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
+#include "Game/KT1/Rules/Carry/CarryGlide.h" // KT1 hook: A13 13-069 boarding glide
 #include "Scripts/NullUnitScript.h"
 #include "Scripts/UnitScriptFactory.h"
 #include "UnitTypes/Factory.h"
@@ -798,6 +799,7 @@ void CUnit::UpdateTransportees()
 			transportee->rightdir = rightdir;
 		}
 
+		KT1::CarryGlide::At(transportee->id, absPiecePos);   // KT1 hook: A13 13-069, a new cargo glides to its piece
 		transportee->Move(absPiecePos, false);
 		transportee->UpdateMidAndAimPos();
 		transportee->SetHeadingFromDirection();
