@@ -343,6 +343,7 @@ void CFactory::FinishBuild(CUnit* buildee) {
 	CFactoryCAI* factoryCAI = static_cast<CFactoryCAI*>(commandAI);
 	factoryCAI->FactoryFinishBuild(finishedBuildCommand);
 
+	KT1::PickupApi::FromFactory(buildee->id, id);   // Q-PORT11D-A: a transport guarding this factory may ferry it
 	eventHandler.UnitFromFactory(buildee, this, !buildeeIdle);
 	StopBuild();
 }
