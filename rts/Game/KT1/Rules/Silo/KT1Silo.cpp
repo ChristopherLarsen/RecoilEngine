@@ -67,6 +67,11 @@ CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_c
 // memory of the last step, so the cues need no state of their own.
 constexpr int MISSILE_LOOP_FRAMES = 120;   // DESIGN: the length of the strike_charge_loop take (4 s)
 
+// Frame of each building silo's last strike_build_loop raise (the build start counts as one). Silo::Frame does not run
+// every frame, so the loop fires once 120 or more frames have passed rather than on exact multiples. Cue timing is
+// presentation only: not sim state, not saved; after a load the first loop simply restarts its count.
+std::map<int32_t, int32_t> loopRaisedAt;
+
 void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f) {
 	CUnit* u = Unit(id);
 	if (u == nullptr || u->script == nullptr) return;
@@ -82,9 +87,18 @@ void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f) {
 		S->MoveNow(p, 1, now);
 		if (s.store >= 1) {
 			Cues::Raise("strike_build_ready", id);
+			loopRaisedAt.erase(id);
 		} else if (s.prog > 0) {
-			if (was <= -drop) Cues::Raise("strike_build_start", id);
-			if (f % MISSILE_LOOP_FRAMES == 0) Cues::Raise("strike_build_loop", id);
+			const auto last = loopRaisedAt.find(id);
+			if (was <= -drop) {
+				Cues::Raise("strike_build_start", id);
+				loopRaisedAt[id] = f;
+			} else if (last == loopRaisedAt.end()) {
+				loopRaisedAt[id] = f;   // building with no record (e.g. after a load): count from now
+			} else if (f - last->second >= MISSILE_LOOP_FRAMES) {
+				Cues::Raise("strike_build_loop", id);
+				last->second = f;
+			}
 		}
 		return;
 	}
@@ -150,6 +164,7 @@ bool Silo::Created(int32_t u, int32_t def) {
 void Silo::Destroyed(int32_t u) {
 	state.silos.erase(u);
 	state.queuedAt.erase(u);
+	loopRaisedAt.erase(u);
 	DefenceApi::ForgetAbm(u);
 }
 
