@@ -66,6 +66,18 @@ CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_c
 // 13-039: a model piece "missile" rises as its silo builds (model rest pose: fully up). The piece's own height is the
 // memory of the last step, so the cues need no state of their own.
 constexpr int MISSILE_LOOP_FRAMES = 120;   // DESIGN: the length of the strike_charge_loop take (4 s)
+constexpr float MISSILE_DOOR_SLIDE = 3.0f;   // DESIGN: elmos each half moves out, past the T4-STRIKE-Z missile's fins
+constexpr float MISSILE_DOOR_SPEED = 3.0f;   // DESIGN: elmos per second
+
+// the hatch halves over the missile (door1, lid1) stand apart while a missile is building or stored
+void SlideDoors(CUnitScript* S, bool open) {
+	for (int p = 0; p < static_cast<int>(S->pieces.size()); ++p) {
+		const LocalModelPiece* piece = S->pieces[p];
+		if (piece == nullptr || (piece->original->name != "door1" && piece->original->name != "lid1")) continue;
+		const float dest = open ? std::copysign(MISSILE_DOOR_SLIDE, piece->original->offset.x) : 0.0f;
+		if (piece->GetPosition().x - piece->original->offset.x != dest) S->Move(p, 0, MISSILE_DOOR_SPEED, dest);   // KT1 lint: allow direct-write the rule has no check mode
+	}
+}
 
 void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f) {
 	CUnit* u = Unit(id);
@@ -78,6 +90,7 @@ void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f) {
 		for (const S3DModelPiece* m = piece->original; m != nullptr; m = m->parent) drop += m->offset.y;
 		const float was = piece->GetPosition().y - piece->original->offset.y;
 		const float now = s.store >= 1 ? 0.0f : -drop * (1.0f - std::clamp(s.prog, 0.0f, 1.0f));
+		SlideDoors(S, s.store >= 1 || s.prog > 0);
 		if (now == was) return;
 		S->MoveNow(p, 1, now);
 		if (s.store >= 1) {
