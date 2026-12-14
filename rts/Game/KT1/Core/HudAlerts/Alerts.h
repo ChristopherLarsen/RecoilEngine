@@ -34,6 +34,7 @@ inline float Throttle(std::string_view kind) {   // PLACEHOLDER: seconds between
 	if (kind == "commander_attack") return 10.0f;   // PLACEHOLDER
 	if (kind == "resource") return 30.0f;           // PLACEHOLDER; KT1 lint: allow frame-literal (not frames)
 	if (kind == "unit_lost") return 3.0f;           // PLACEHOLDER
+	if (kind == "transport_full") return 5.0f;      // PLACEHOLDER (A13 13-082): once per 5 s
 	return 0.0f;
 }
 inline bool Indicated(std::string_view kind, std::string_view category) {   // R5: marked on the overview map

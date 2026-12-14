@@ -64,6 +64,7 @@ protected:
 				return f == nullptr ? std::optional<float>() : std::optional<float>(*f);
 			};
 			Enhancements(team);
+			Refused(team);
 			if (alerts.Cap(number(count), number(cap), HudKit::Now())) Raise("unit_cap", "limits", Say("unit_cap"), "caution", std::nullopt, "unit_cap");
 		}
 		if (alerts.Expire(HudKit::Now())) dirty = true;
@@ -194,6 +195,18 @@ private:
 			Raise("enhanced", "built", Say(key) + (name.empty() ? "" : ": " + name), "", Place(unit), key);
 		}
 		announced.swap(now);
+	}
+	// A13 13-082: Carry::NoteRefused bumps cargo_refused_f on the transport; voice each new refusal of our own team
+	void Refused(int team) {
+		std::map<int, float> now;
+		for (int unit : HudUnits::OfTeam(team)) {
+			const auto f = HudUnits::Rule(unit, "cargo_refused_f");
+			if (!f) continue;
+			now[unit] = *f;
+			const auto was = refusedSeen.find(unit);
+			if (was != refusedSeen.end() && *f > was->second) Raise("transport_full", "limits", "Transport full", "caution", Place(unit));
+		}
+		refusedSeen.swap(now);
 	}
 	void Destroyed(int unit, int def, int team) {
 		alerts.Forget(unit);
@@ -338,6 +351,7 @@ private:
 	A::Alerts alerts;
 	bool dirty = false, managerOpen = false;
 	float since = 0.0f;
+	std::map<int, float> refusedSeen;   // A13 13-082: last cargo_refused_f per own transport
 	std::set<int> announced;   // units whose finished enhancement was announced
 };
 
