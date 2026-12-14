@@ -24,10 +24,13 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
+#include "Game/KT1/Rules/MatchStats/MatchStatsApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Misc/TeamStatistics.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -42,11 +45,19 @@ constexpr const char* NAME = "MatchStats";
 constexpr const char* PASS = "Statistics recorder";   // the gadget's own name: its place in its layer
 constexpr double LAYER = 300;                         // KT1 lint: allow double,number-label the gadget's layer
 
+class MatchStats;
+const MatchStats* live = nullptr;   // 18-027: the running recorder, for the score screen's lines
+
 class MatchStats : public Rule {
 public:
+	~MatchStats() override {
+		if (live == this) live = nullptr;
+	}
+	const NS::State& Counts() const { return state; }
 	MatchStats() : Rule({NAME, 1, true, "LuaRules/Gadgets/stats_recorder.lua", false, false, true, Core::Registry::Persist::Saved}) {}
 
 	void Start() override {
+		live = this;
 		classOf.assign(static_cast<size_t>(unitDefHandler->NumUnitDefs()) + 1, NS::Land);
 		for (int id = 1; id <= static_cast<int>(unitDefHandler->NumUnitDefs()); ++id) {
 			const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
@@ -54,9 +65,14 @@ public:
 		}
 	}
 	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({PASS, LAYER, {"GameFrame", "UnitFinished", "UnitDestroyed"}}); }
-	void RunPass(const std::string&, int) override {
-		if (state.begun) return;
+	void RunPass(const std::string&, int frame) override {
+		constexpr int PERIOD = TeamStatistics::statsPeriod * GAME_SPEED;   // DESIGN: with the engine's statistics history
+		if (state.begun) {
+			if (frame % PERIOD == 0) Sample(frame);
+			return;
+		}
 		state.begun = true;
+		Sample(frame);
 		for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t) {
 			if (t == teamHandler.GaiaTeamID()) continue;
 			for (int32_t c = 0; c < NS::CLASSES; ++c)
@@ -85,9 +101,10 @@ public:
 		a(copy);
 	}
 	bool Load(Core::Registry::Reader& r, uint32_t version) override {
-		if (version != NS::SAVE_VERSION) return false;
+		if (version != NS::SAVE_VERSION && version != 1) return false;
 		Core::Registry::WalkIn a(r);
-		a(state);
+		if (version == 1) state.WalkV1(a);   // a save before 18-027: no counts over time
+		else a(state);
 		return a.Ok();
 	}
 
@@ -115,6 +132,10 @@ private:
 	static void Show(int32_t team, NS::Kind k, NS::Class c, int32_t n) {
 		const std::string key = std::string("st_") + NS::KIND_NAMES[static_cast<size_t>(k)] + "_" + NS::CLASS_NAMES[static_cast<size_t>(c)];
 		Doors::TeamParam(team, key.c_str(), static_cast<float>(n), Doors::PUBLIC);
+	}
+	void Sample(int frame) {
+		for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t)
+			if (t != teamHandler.GaiaTeamID()) state.Sample(t, frame);
 	}
 	void Bump(int32_t team, NS::Kind k, NS::Class c) { Show(team, k, c, state.Bump(team, k, c)); }
 
@@ -145,6 +166,16 @@ private:
 };
 
 } // namespace
+
+bool MatchStatsApi::ClassSeries(int32_t team, std::vector<int32_t>& out) {
+	out.clear();
+	if (live == nullptr) return false;
+	const auto& series = live->Counts().series;
+	const auto it = series.find(team);
+	if (it == series.end()) return false;
+	out = it->second;
+	return true;
+}
 
 // ORDER: 4830, no phase: an H07 pass
 KT1_REGISTER_SYSTEM(MatchStats, 4830, MatchStats)
