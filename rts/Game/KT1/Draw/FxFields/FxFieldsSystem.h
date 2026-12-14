@@ -64,6 +64,9 @@ private:
 	struct Shock { float x, y, z, radius, born, life; };
 	void AddShock(const Core::Fx::Blast& m);
 	bool GatherShocks();                            // true: one is drawn
+	struct Ping { float x, y, z, born; };
+	void ScanPings(const DrawContext& ctx);         // 12-053: a ring for each working sonar whose pulse is due this step
+	bool GatherPings();                             // true: one is drawn
 
 	FxFieldsConfig config;
 	KT1::FxDraw::RosterConfig roster;
@@ -72,6 +75,10 @@ private:
 	std::vector<Shock> shocks;
 	static constexpr size_t MAX_SHOCKS = 24;        // DESIGN: live at once
 	static constexpr float SHOCK_MODE = 4.0f;       // DESIGN: the cloak shader's mode
+	std::vector<Ping> pings;
+	static constexpr size_t MAX_PINGS = 48;         // DESIGN: live at once
+	static constexpr float PING_MODE = 5.0f;        // DESIGN: the cloak shader's ping ring mode
+	static constexpr float PING_RADIUS = 260.0f;    // PLACEHOLDER: elmos, the ring's largest radius until the sonar's range is read
 	std::vector<uint8_t> mayCloak;                  // by unit def id
 	static constexpr int BLAST_POOLS = 4;           // DESIGN: smoke, fire, bubble, spark
 	KT1::FxDraw::ParticleRenderer blastRenderers[BLAST_POOLS], depthRenderers[static_cast<int>(DepthPool::Count)];

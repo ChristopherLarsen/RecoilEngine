@@ -176,6 +176,15 @@ KT1_CASE("SOUND-VOICE-CUE", "the new alert rows reach their cue names through th
 	KT1_CHECK(shot && shot->item == "shared_shot_ready");
 }
 
+KT1_CASE("SOUND-SONAR-PING", "12-053 the sonar ping resolves to the faction's intel_sonar ping, small size") {
+	const KT1::Audio::CueMap cues{{"human.intel_sonar.ping.s", {"human_intel_sonar_ping"}}};
+	KT1::Audio::CueQuery q;
+	q.faction = "human";
+	q.event = "sonar_ping";
+	const auto ping = KT1::Audio::SelectMappedCue(cues, {}, q, {});
+	KT1_CHECK(ping && ping->item == "human_intel_sonar_ping" && ping->key == "human.intel_sonar.ping.s");
+}
+
 KT1_CASE("SOUND-VOICE-KINDS", "every requested alert kind has its row") {
 	const auto d = Read();
 	KT1_CHECK(d.alerts.kinds.size() == 19);

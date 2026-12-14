@@ -259,6 +259,9 @@ void main() {
 		} else {
 			frag = vec4(vColor.rgb * rim * 0.3 * amt, 0.0);
 		}
+	} else if (mode == 5) {                                 // sonar ping: a thin ring where the flat shell's side is vertical
+		float band = 1.0 - smoothstep(0.0, 0.3, abs(n.y));   // DESIGN
+		frag = vec4(vColor.rgb * band * 1.2 * amt, 0.0);
 	} else if (mode == 2) {                                 // ally: a faint outline
 		frag = vec4(vColor.rgb * rim * 0.45 * amt, 0.0);
 	} else {                                                // decloak flash

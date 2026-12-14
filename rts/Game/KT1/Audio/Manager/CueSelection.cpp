@@ -173,6 +173,10 @@ std::optional<CueSelection> Lookup(const CueMap& cues, std::string_view event,
 	} else if (std::find(abilities.begin(), abilities.end(), event) != abilities.end()) {
 		family = "ability";
 		size.reset();
+	} else if (event == "sonar_ping") {
+		family = "intel_sonar";   // 12-053: the cue id is <faction>.intel_sonar.ping.s
+		names = {"ping"};
+		size = "s";
 	} else if (event.substr(0, 3) == "ui_") {
 		family = "ui";
 		names = {std::string(event.substr(3))};

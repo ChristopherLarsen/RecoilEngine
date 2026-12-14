@@ -9,6 +9,8 @@ namespace KT1::IntelCoverageApi {
 bool Active();
 bool HasArmy(int allyTeam);
 const char* StateName(int allyTeam, int unit);   // "seen", "contact", "none"; nullptr: none yet
+bool SonarWorks(int unit);                       // 12-053: a working sonar, which pulses
+bool InCloakField(int unit);                     // 12-006: inside a live cloak field of its own army
 
 } // namespace KT1::IntelCoverageApi
 

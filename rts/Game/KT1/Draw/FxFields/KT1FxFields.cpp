@@ -23,6 +23,8 @@
 #include "Game/Camera.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/FxEvents/FxSamples.h"
+#include "Game/KT1/Core/IntelCoverage/FieldReach.h"
+#include "Game/KT1/Core/UnitAnim/SonarPulse.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
@@ -207,6 +209,7 @@ void System::Genesis(const DrawContext& ctx) {
 	lastStep = step;
 	FollowCharges(ctx);
 	ScanCloaks(ctx);
+	ScanPings(ctx);
 }
 
 void System::On(const Core::Fx::Blast& m, const DrawContext& ctx) {
@@ -241,6 +244,37 @@ bool System::GatherShocks() {
 		const float r = s.radius * (0.15f + 0.85f * age);   // DESIGN: starts small
 		if (!camera->InView(float3(s.x, s.y, s.z), r)) continue;
 		list.items.push_back({{s.x, s.y, s.z, r}, {r * 0.6f, SHOCK_MODE, 1.0f - age, 0.0f}, {1.0f, 0.85f, 0.65f, 1.0f}});   // DESIGN: flat, warm
+		any = true;
+	}
+	return any;
+}
+
+// a working sonar's pulse leaves on the step Core::SonarPulse::Due says (the rules raise the sound on the same step)
+void System::ScanPings(const DrawContext& ctx) {
+	const auto* samples = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
+	if (samples == nullptr || !cloaksOn) return;
+	const int32_t period = Core::SonarPulse::PeriodSteps(Core::Rate::StepsPerSecond());
+	UnitView u;
+	for (const int id: ctx.view.UnitIds()) {
+		if (pings.size() >= MAX_PINGS) break;
+		const Core::Fx::UnitFxSample* s = samples->Current(id);
+		if (s == nullptr || (s->flags & Core::Fx::UnitFlag::SonarWorks) == 0 || !Core::SonarPulse::Due(lastStep, id, true, period)) continue;
+		if (!ctx.view.Unit(id, u) || !u.inLos) continue;
+		pings.push_back({u.drawPos.x, u.drawPos.y, u.drawPos.z, clock.now});
+	}
+}
+
+bool System::GatherPings() {
+	std::erase_if(pings, [&](const Ping& p) { return clock.now - p.born >= Core::SonarPulse::RING_LIFE_S; });
+	auto& list = cloaks.instances;
+	bool any = false;
+	for (const Ping& p: pings) {
+		if (!cloaksOn || static_cast<int32_t>(list.items.size()) >= list.max) break;
+		const float age = Core::SonarPulse::RingAge(clock.now - p.born, Core::SonarPulse::RING_LIFE_S);
+		const float r = Core::SonarPulse::RingRadius(PING_RADIUS, age);
+		if (!camera->InView(float3(p.x, p.y, p.z), r)) continue;
+		list.items.push_back({{p.x, p.y, p.z, r}, {Core::SonarPulse::RING_HEIGHT, PING_MODE, Core::SonarPulse::RingAmount(age), 0.0f},
+			{0.55f, 0.85f, 1.0f, 1.0f}});   // DESIGN: flat, cool blue-green
 		any = true;
 	}
 	return any;
@@ -382,12 +416,17 @@ void System::ScanCloaks(const DrawContext& ctx) {
 	for (const int id: gone) ForgetCloak(cloaks, id);
 	UnitView u;
 	for (const int id: ctx.view.UnitIds()) {
-		if (!ctx.view.Unit(id, u) || u.defId < 0 || u.defId >= static_cast<int>(mayCloak.size()) || mayCloak[u.defId] == 0) continue;
+		if (!ctx.view.Unit(id, u) || u.defId < 0) continue;
 		const Core::Fx::UnitFxSample* sample = samples->Current(id);
-		const Core::Fx::UnitDefFx* def = defs->Current(u.defId);
-		if (sample == nullptr || def == nullptr) continue;
-		const bool cloaked = (sample->flags & Core::Fx::UnitFlag::Cloaked) != 0
-			|| ((def->flags & Core::Fx::UnitDefFlag::CloakByDef) != 0 && (sample->flags & Core::Fx::UnitFlag::Active) != 0);
+		if (sample == nullptr) continue;
+		const bool inField = (sample->flags & Core::Fx::UnitFlag::InCloakField) != 0;   // 12-006: the field's look on any unit in it
+		const bool mayOwn = u.defId < static_cast<int>(mayCloak.size()) && mayCloak[u.defId] != 0;
+		if (!mayOwn && !inField && cloaks.units.SlotOf(id) == Core::DenseIndex::NONE) continue;   // a unit that left the field is still tracked, to fade
+		const Core::Fx::UnitDefFx* def = mayOwn ? defs->Current(u.defId) : nullptr;
+		if (mayOwn && def == nullptr) continue;
+		const bool own = mayOwn && ((sample->flags & Core::Fx::UnitFlag::Cloaked) != 0
+			|| ((def->flags & Core::Fx::UnitDefFlag::CloakByDef) != 0 && (sample->flags & Core::Fx::UnitFlag::Active) != 0));
+		const bool cloaked = Core::IntelCoverage::CloakShown(own, inField);
 		const Core::DenseIndex::Slot at = cloaks.units.SlotOf(id);
 		if (at == Core::DenseIndex::NONE) {
 			TrackCloak(cloaks, id, cloaked, clock.simNow, config.cloak);
@@ -468,6 +507,7 @@ void System::World(const DrawContext& ctx) {
 	}
 	bool haze = GatherCloaks(ctx);
 	haze = GatherShocks() || haze;
+	GatherPings();
 	const bool refract = haze && !KT1::FxDraw::View().State(Switch::Cloak).limiting;
 	if (refract) ++cloaks.stats.refract;
 	cloakRenderer.Draw(cloaks.instances, ctx.facts, clock.now, refract);

@@ -23,7 +23,10 @@
 #include <cstdlib>
 #include <utility>
 
+#include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/IntelCoverage/FieldReach.h"
+#include "Game/KT1/Core/UnitAnim/SonarPulse.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -252,7 +255,34 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 		if (on) state.jamming.insert(j);
 		else state.jamming.erase(j);
 	}
+	// 12-006: this step's cloak circles, for the units inside them. 12-053: a working sonar's pulse sounds when it is due
+	// (the draw side asks the same Due() for the ring).
+	cloakCircles.clear();
+	const int32_t period = Core::SonarPulse::PeriodSteps(stepsPerSecond);
+	for (const auto& [id, src] : state.sources) {
+		const IC::Field& cf = src.field[IC::CLOAK_FIELD - IC::FIELD0];
+		if (cf.live && cf.drawnFor != NONE) {
+			if (const CUnit* cu = unitHandler.GetUnit(id)) cloakCircles.push_back({cu->pos.x, cu->pos.z, cf.dr * elmosPerMu, cf.drawnFor});
+		}
+		if (src.has[IC::SONAR] && Core::SonarPulse::Due(f, id, true, period) && SonarWorks(id)) Cues::Raise("sonar_ping", id);
+	}
 	return actions;
+}
+
+bool IntelCoverage::SonarWorks(int32_t unit) const {
+	const auto it = state.sources.find(unit);
+	if (it == state.sources.end() || !it->second.has[IC::SONAR]) return false;
+	const CUnit* u = unitHandler.GetUnit(unit);
+	return u != nullptr && u->activated && !u->beingBuilt && u->GetTransporter() == nullptr && !u->IsStunned();
+}
+
+bool IntelCoverage::InCloakField(int32_t unit) const {
+	if (cloakCircles.empty()) return false;
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr) return false;
+	for (const CloakCircle& c : cloakCircles)
+		if (c.army == u->allyteam && IC::InCircle(u->pos.x, u->pos.z, c.x, c.z, c.r)) return true;
+	return false;
 }
 
 const char* IntelCoverageApi::StateName(int allyTeam, int unit) {
@@ -269,6 +299,14 @@ const char* IntelCoverageApi::StateName(int allyTeam, int unit) {
 	return nullptr;
 }
 bool IntelCoverageApi::Active() { return IntelCoverage::Find() != nullptr; }
+bool IntelCoverageApi::SonarWorks(int unit) {
+	const IntelCoverage* r = IntelCoverage::Find();
+	return r != nullptr && r->SonarWorks(unit);
+}
+bool IntelCoverageApi::InCloakField(int unit) {
+	const IntelCoverage* r = IntelCoverage::Find();
+	return r != nullptr && r->InCloakField(unit);
+}
 bool IntelCoverageApi::HasArmy(int allyTeam) {
 	const IntelCoverage* r = IntelCoverage::Find();
 	return r != nullptr && r->state.armies.count(allyTeam) != 0;

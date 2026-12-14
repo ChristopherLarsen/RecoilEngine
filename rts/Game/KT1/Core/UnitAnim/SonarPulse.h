@@ -17,6 +17,21 @@ constexpr bool Due(int frame, int unitId, bool sonarWorks, int period = PERIOD_F
 	return sonarWorks && period > 0 && frame >= 0 && (frame + Phase(unitId, period)) % period == 0;
 }
 
+// The pulse's period in steps at the sim's rate (the period above is in 30 per second frames); the rules and the draw
+// side both use it, so the sound and the ring leave on the same step.
+constexpr int PeriodSteps(int stepsPerSecond) { return stepsPerSecond > 0 ? PERIOD_FRAMES * stepsPerSecond / 30 : PERIOD_FRAMES; }   // DESIGN: 30 per second frames
+
+// The ping ring the draw side shows (12-053): it grows from RING_START of its largest radius to all of it over RING_LIFE_S
+// and fades out; age is 0 at birth and 1 at the end.
+constexpr float RING_LIFE_S = 1.6f;    // PLACEHOLDER: seconds, a little over the sound's length
+constexpr float RING_START = 0.1f;     // DESIGN: fraction of the largest radius at birth
+constexpr float RING_HEIGHT = 5.0f;    // DESIGN: elmos, the ring's thickness
+constexpr float RingAge(float since, float life) { return life > 0.0f ? since / life : 1.0f; }
+constexpr float RingRadius(float largest, float age) {
+	return largest * (RING_START + (1.0f - RING_START) * (age < 0.0f ? 0.0f : age > 1.0f ? 1.0f : age));
+}
+constexpr float RingAmount(float age) { return age < 0.0f || age >= 1.0f ? 0.0f : 1.0f - age; }
+
 } // namespace KT1::Core::SonarPulse
 
 #endif
