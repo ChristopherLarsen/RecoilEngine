@@ -178,12 +178,23 @@ void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
 		float mx, mz;
 		SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
 		if (SI::Dist(u->pos.x, u->pos.z, mx, mz) / MU > *r.redirectRange) continue;
-		const CUnit* launcher = Unit(m.owner);
-		if (launcher == nullptr || launcher->isDead) continue;   // no launcher: the missile flies on
-		const float fromX = m.x, fromZ = m.z;
-		const float speed = tactical ? state.values.tacticalSpeed : state.values.strategicSpeed;
-		if (!SI::RedirectBack(m, r, f, mx, mz, u->pos.x, u->pos.z, launcher->pos.x, launcher->pos.z, speed, FPS, MU)) continue;
-		redirected.push_back({u->id, id, mx, mz, fromX, fromZ, launcher->pos.x, launcher->pos.z});
+		if (r.redirectOffset > 0) {   // SPC-011 v2 R2: aim point moved redirect_offset away, a seeded random direction
+			const float a = RedirectAngle();                                    // DESIGN: a random direction (R2)
+			const float nx = m.x + r.redirectOffset * MU * math::cos(a), nz = m.z + r.redirectOffset * MU * math::sin(a);
+			redirected.push_back({u->id, id, mx, mz, m.x, m.z, nx, nz});
+			m.sx = mx; m.sz = mz;
+			m.launchFrame = f;                                                  // the flight carries on from here to the new point
+			m.x = nx; m.z = nz;
+			m.target = -1;                                                      // DESIGN: -1 none
+			m.redirected = true;
+		} else {                      // 07-003: offset 0 sends it back at its launcher
+			const CUnit* launcher = Unit(m.owner);
+			if (launcher == nullptr || launcher->isDead) continue;   // no launcher: the missile flies on
+			const float fromX = m.x, fromZ = m.z;
+			const float speed = tactical ? state.values.tacticalSpeed : state.values.strategicSpeed;
+			if (!SI::RedirectBack(m, r, f, mx, mz, u->pos.x, u->pos.z, launcher->pos.x, launcher->pos.z, speed, FPS, MU)) continue;
+			redirected.push_back({u->id, id, mx, mz, fromX, fromZ, launcher->pos.x, launcher->pos.z});
+		}
 		state.redirectReady[u->id] = f + SI::Frames(r.redirectPeriod, FPS);     // R3, R4
 		return;
 	}
