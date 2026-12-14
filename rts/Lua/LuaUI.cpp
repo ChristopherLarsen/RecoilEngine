@@ -25,6 +25,9 @@
 #include "LuaScream.h"
 #include "LuaOpenGL.h"
 #include "LuaUtils.h"
+#include "LuaHashString.h"
+#include "Game/KT1/Host/LuaGate.h"
+#include "Game/KT1/UI/HudHost/Handler.h"
 #include "LuaVFS.h"
 #include "LuaVFSDownload.h"
 #include "LuaZip.h"
@@ -94,7 +97,11 @@ CLuaUI::CLuaUI()
 	std::string code = LoadFile(file, mode);
 
 	// KT1: a game whose HUD is the engine's has no LuaUI/main.lua (Game/KT1/UI/HudHost/Handler.h)
-	if (code.empty() && CFileHandler::FileExists("data/tables/gamedata/hud_options.json", SPRING_VFS_ZIP))
+	// KT1: with the game's kt1_hud_native switch on in a player's game (Game/KT1/Host/LuaGate.h) the HUD starts by a C call, no Lua chunk
+	const bool nativeHud = code.empty() && CFileHandler::FileExists("data/tables/gamedata/hud_options.json", SPRING_VFS_ZIP) && KT1::LuaGate::Decide().hudNative;
+	if (nativeHud)
+		code = "-- KT1 HudHandler::LMain, called from C";
+	else if (code.empty() && CFileHandler::FileExists("data/tables/gamedata/hud_options.json", SPRING_VFS_ZIP))
 		code = "local k = Spring.KT1 and Spring.KT1.HudHost if k and k.Main then k.Main() else Spring.Log('LuaUI', LOG.ERROR, '[HUD] Spring.KT1.HudHost.Main is missing: no HUD') end";
 
 	LOG("LuaUI Entry Point: \"%s\"", file.c_str());
@@ -158,7 +165,16 @@ CLuaUI::CLuaUI()
 	watchExplosionDefs.resize(weaponDefHandler->NumWeaponDefs(), false);
 
 	lua_settop(L, 0);
-	if (!LoadCode(L, std::move(code), file)) {
+	if (nativeHud) {
+		LOG("[KT1] LuaUI: the engine's HUD started from C (kt1_hud_native), no Lua chunk loaded");
+		const LuaUtils::ScopedDebugTraceBack traceBack(L);
+		lua_pushcfunction(L, KT1::HudHandler::LMain);
+		static const LuaHashString cmdStr("LoadCode");
+		if (!RunCallInTraceback(L, cmdStr, 0, 0, traceBack.GetErrFuncIdx(), false)) {
+			KillLua();
+			return;
+		}
+	} else if (!LoadCode(L, std::move(code), file)) {
 		KillLua();
 		return;
 	}
