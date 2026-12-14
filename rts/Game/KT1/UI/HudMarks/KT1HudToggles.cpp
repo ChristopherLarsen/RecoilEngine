@@ -25,6 +25,7 @@ protected:
 			{"action", "toggle_unitnames", "names"},
 		}};
 	}
+	void Update(float) override {}
 	int Event(const std::string& name) override {
 		const bool names = name == "names";
 		const char* key = names ? "unitnames" : name == "always" ? "alwaysIcons" : "iconsOff";
