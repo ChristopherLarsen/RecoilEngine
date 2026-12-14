@@ -105,16 +105,19 @@ void FerryWaiting(const SimContext&, int transport, std::vector<int>& units) {
 bool UseFerry(const SimContext&, int unit, int marker) {
 	CO::State* s = Internal::State();
 	if (s == nullptr || marker < 0) return false;
+	bool used = false;
 	for (const int32_t t : s->ferryUnits.Ids()) {
 		const Core::DenseIndex::Slot slot = s->SlotOf(t);
 		if (slot == Core::DenseIndex::NONE || !s->ferry[slot].active || s->ferry[slot].marker != marker) continue;
 		std::vector<CO::UnitId>& r = s->ferry[slot].riders;
 		const auto it = std::lower_bound(r.begin(), r.end(), unit);
 		if (it == r.end() || *it != unit) r.insert(it, unit);
-		return true;
+		used = true;   // port 11-079: every route on a shared beacon may carry it; the first to load it takes it
 	}
-	return false;
+	return used;
 }
+
+bool JoinFerry(const SimContext&, int transport, int marker) { return Internal::JoinFerry(transport, marker); }
 
 bool IsFerryMarker(const SimContext&, int unit) {
 	const CO::State* s = Internal::State();
