@@ -71,6 +71,7 @@ private:
 	void Push(int32_t unit);
 	void SyncIndex(bool& made);
 	void InitFacts();
+	void FactsDefData(IntelFactsCore::Cfg& c, size_t n) const;   // 12-015, 12-057, 12-066, 12-067
 	void FirstPass();
 	void FreeFields(Core::IntelCoverage::Source& s, int32_t unit);
 	void FreeAllFields(int32_t keepStamp);

@@ -9,6 +9,7 @@
 #include <string>
 #include <variant>
 
+#include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
@@ -101,6 +102,38 @@ void IntelCoverage::SyncIndex(bool& made) {
 	state.fieldCell = want;
 }
 
+// 12-015 / 12-057 / 12-066 / 12-067: the per-def facts data the Lua init (LInit) used to pass; native init left it empty
+namespace {
+float DefNum(const UnitDef& def, const char* key) {   // 0: none
+	const auto it = def.customParams.find(key);
+	return it != def.customParams.end() ? std::strtof(it->second.c_str(), nullptr) : 0.0f;
+}
+}
+void IntelCoverage::FactsDefData(FC::Cfg& c, size_t n) const {
+	c.reactDef.assign(n, -1);                                                 // DESIGN: -1 = the global reactTicks
+	c.grow.assign(n, 0); c.defOff.assign(n, 0);
+	bool growSet = false;
+	for (size_t d = 0; d < n; ++d) {
+		const UnitDef* def = unitDefHandler->GetUnitDefByID(static_cast<int>(d));
+		if (def == nullptr) continue;
+		const float react = DefNum(*def, "kt1_intel_reactivate_s");           // PARITY:12-057 seconds, the def's ReactivateTime
+		if (react > 0.0f) c.reactDef[d] = static_cast<int>(react * stepsPerSecond);
+		c.defOff[d] = DefNum(*def, "kt1_intel_default_off_human") > 0.0f;     // PARITY:12-067
+		const float mx = DefNum(*def, "kt1_intel_expand_max");                // PARITY:12-066 radii in MU
+		if (mx <= 0.0f) continue;
+		c.grow[d] = 1;
+		if (growSet) continue;                                                // PLACEHOLDER 12-066: one step and floor for all growers (one in data)
+		growSet = true;
+		c.growStep = DefNum(*def, "kt1_intel_expand_step") / mx;             // share per pass
+		c.growMin = DefNum(*def, "kt1_intel_expand_min") / mx;
+	}
+	c.human.assign(teamHandler.ActiveAllyTeams(), 0);                         // PARITY:12-067 an ally team with a team no AI runs
+	for (int t = 0; t < teamHandler.ActiveTeams(); ++t) {
+		const int a = teamHandler.AllyTeam(t);
+		if (a >= 0 && static_cast<size_t>(a) < c.human.size() && !teamHandler.Team(t)->gaia && !skirmishAIHandler.HasSkirmishAIsInTeam(t)) c.human[a] = 1;
+	}
+}
+
 // F.EngInit
 void IntelCoverage::InitFacts() {
 	if (!needInit) return;
@@ -134,6 +167,7 @@ void IntelCoverage::InitFacts() {
 		c.air.push_back(x.air); c.cloak.push_back(x.mayCloak); c.onoff.push_back(x.onoff); c.lua.push_back(finish);
 		c.full.push_back(finish || (blip != nullptr && static_cast<size_t>(blip->id) == d));
 	}
+	FactsDefData(c, n);
 	IntelFactsApi::Init(c);
 }
 
