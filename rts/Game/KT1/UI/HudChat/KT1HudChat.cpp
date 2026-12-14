@@ -632,7 +632,7 @@ private:
 	void PortLeavesTest(float dt) {
 		if (testDone == 2) return;
 		const auto on = [](const char* leaf) { const auto v = HudMatch::ModOption("kt1_portleavestest"); return v == "1" || v == leaf; };
-		if (testDone == 0 && !(on("18-115") || on("18-109") || on("18-072") || on("18-002") || on("18-027"))) { testDone = 2; return; }
+		if (testDone == 0 && !(on("18-115") || on("18-109") || on("18-072") || on("18-002") || on("18-027") || on("27-023"))) { testDone = 2; return; }
 		if (gs->frameNum <= 0) return;
 		testAge += dt;
 		if (testDone == 0) {
@@ -661,6 +661,21 @@ private:
 			const auto* line = HudKit::El("chatline");
 			const bool lift = line != nullptr && line->GetAttribute<Rml::String>("style", "").find("margin-bottom:") != Rml::String::npos;
 			if (on("18-002")) LOG("[PL18] 18-002 chat lift %s", lift ? "ok" : "FAIL");
+			if (on("27-023")) {
+				const auto verdict = [](bool ok) { return ok ? "ok" : "FAIL"; };
+				const auto con = HC::Parse("/console", {});
+				LOG("[PL27] 27-023 console parse %s", verdict(con.kind == HC::Action::Kind::Console));
+				HC::Context cctx;
+				cctx.console = true;
+				const auto plain = HC::Parse("fps 1", cctx);
+				LOG("[PL27] 27-023 console line %s", verdict(plain.kind == HC::Action::Kind::Engine));
+				HC::History h;
+				for (int n = 1; n <= 51; ++n) h.Push("cmd" + std::to_string(n));
+				const auto newest = h.Older("");
+				const auto next = h.Older("");
+				bool hist = h.lines.size() == 50 && newest && *newest == "cmd51" && next && *next == "cmd50" && h.lines.front() == "cmd2";
+				LOG("[PL27] 27-023 console history %s", verdict(hist));
+			}
 		}
 		constexpr float STATS_AFTER = 20.0f;   // DESIGN: seconds of samples before the class series is read
 		if (testAge < STATS_AFTER) return;
