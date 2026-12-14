@@ -19,7 +19,7 @@ namespace F = Core::Front;
 struct Entry { const char* id; const char* word; const char* target; };
 constexpr Entry ENTRIES[] = {{"mm-skirmish", "skirmish", "skirmish"}, {"mm-multi", "multiplayer", "lobby"}, {"mm-load", "load", "load"}, {"mm-replays", "replays", "replays"},
 	{"mm-tutorial", "tutorial", "tutorial"}, {"mm-showcase", "showcase", "showcase"}, {"mm-options", "options", "options"},
-	{"mm-credits", "credits", "credits"}, {"mm-licence", "licence", "licence"}, {"mm-quit", "quit", "quit"}};
+	{"mm-extras", "extras", "extras"}, {"mm-credits", "credits", "credits"}, {"mm-licence", "licence", "licence"}, {"mm-quit", "quit", "quit"}};
 constexpr int COUNT = static_cast<int>(std::size(ENTRIES));
 
 F::Slot Army(const std::string& kind, const std::string& side, int number) {
@@ -187,6 +187,34 @@ private:
 	Host& host;
 };
 
+// the extras page (26-024): the pages that need no art or sound, listed in one place; each button opens the page the main menu also reaches
+class Extras final: public Screen {
+public:
+	explicit Extras(Host& h): host(h) {}
+
+	void Enter() override {
+		std::string t = "<div class=\"th-screen th\" id=\"ex-root\"><div class=\"fe-page narrow\"><div class=\"fe-title\">" + TE("extras.title") + "</div><div class=\"fe-sub\">"
+			+ TE("extras.sub") + "</div><div class=\"dlg-list\">";
+		for (const auto& e: PAGES) {
+			t += "<div class=\"mm-item\">" + Button(e.id, T(std::string("extras.") + e.word), "wide") + "<div class=\"th-help mm-hint\">" + TE(std::string("extras.") + e.word + "_help") + "</div></div>";
+			host.screen.On(e.id, [this, target = std::string(e.target)] { host.Go(target); });
+		}
+		t += "</div><div class=\"fe-foot\">" + Button("ex-back", T("extras.back"), "primary") + "</div></div></div>";
+		host.screen.On("ex-back", [this] { host.Back(); });
+		host.screen.Html(t);
+	}
+	bool Key(int key, bool) override {
+		if (key != Key::ESC) return false;
+		host.Back();
+		return true;
+	}
+
+private:
+	struct Page { const char* id; const char* word; const char* target; };
+	static constexpr Page PAGES[] = {{"ex-credits", "credits", "credits"}, {"ex-licence", "licence", "licence"}};
+	Host& host;
+};
+
 } // namespace
 
 void StartTutorial(Host& host) {
@@ -217,5 +245,6 @@ void StartShowcase(Host& host) {
 
 std::unique_ptr<Screen> MakeMain(Host& host) { return std::make_unique<Main>(host); }
 std::unique_ptr<Screen> MakeCredits(Host& host) { return std::make_unique<Credits>(host); }
+std::unique_ptr<Screen> MakeExtras(Host& host) { return std::make_unique<Extras>(host); }
 
 } // namespace KT1::Front
