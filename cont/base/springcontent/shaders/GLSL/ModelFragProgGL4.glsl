@@ -62,6 +62,7 @@ uniform int shadingMode = 0; //NORMAL_SHADING
 uniform vec4 alphaCtrl = vec4(0.0, 0.0, 0.0, 1.0); //always pass
 uniform vec4 colorMult = vec4(1.0);
 flat in vec3 kt1Tint; // KT1 hook: model tint (ModelVertProgGL4.glsl)
+flat in float kt1Dissolve; // KT1 hook: 20-037 dissolve (ModelVertProgGL4.glsl)
 uniform vec4 nanoColor = vec4(0.0);
 
 bool AlphaDiscard(float a) {
@@ -165,6 +166,7 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 
 void main(void)
 {
+	if (kt1Dissolve > 0.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < kt1Dissolve) discard; // KT1 hook: 20-037 dissolve (dithered)
 	vec4 texColor1 = texture(tex1, uvCoord.xy);
 	vec4 texColor2 = texture(tex2, uvCoord.xy);
 
