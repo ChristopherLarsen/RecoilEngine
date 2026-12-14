@@ -23,6 +23,7 @@ CircleMode CircleModeOf(bool hoverOverAttack, bool hasAttack, bool hasFocus) {
 	if (hasFocus) return CircleMode::Work;
 	return hasAttack ? CircleMode::Attack : CircleMode::None;
 }
+float BandRadius(float lo, float hi, float draw) { return lo + (hi - lo) * draw; }
 bool Passed(float minD, float d, float trigger) { return minD <= trigger && d > minD; }
 float Draw(float random, float mult) { return 1 + (mult - 1) * random; }
 bool BomberOn(bool fighterBomber, bool hasTarget, bool airTarget, bool moveOrder) {

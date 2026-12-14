@@ -22,6 +22,7 @@ public:
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	uint32_t SaveVersion() const override { return Core::AirAttack::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return 2; }   // LoadV2 / LoadV3
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static AirAttack* Find();   // the running rule, else nullptr
@@ -40,6 +41,9 @@ private:
 	void BuildDefs();                 // the gunships and winged attackers, from the unit defs
 	void TakeNext(CUnit& g, Core::AirAttack::Circle& s);
 	void Turn(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, CUnit& centre, Core::AirAttack::CircleMode mode, int32_t f);
+	// RECHECK 03-005: circle a point; id is the centre unit, or FOCUS for a builder's work that is not a unit
+	void TurnAt(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, int32_t id, float tx, float tz, bool air,
+		Core::AirAttack::CircleMode mode, int32_t f);
 	void StopTurn(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, int32_t f);
 	void PassStep(CUnit& u, Core::AirAttack::Pass& t, const Core::AirAttack::PassDef& d, int32_t f);
 	void Resume(CUnit& u, Core::AirAttack::Pass& t, int32_t f);

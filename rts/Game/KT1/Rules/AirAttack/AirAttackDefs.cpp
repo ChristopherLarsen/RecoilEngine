@@ -58,13 +58,17 @@ void AirAttack::BuildDefs() {
 		const bool builder = ud.IsBuilderUnit() && !winged && !transport;
 		// MOV-016 v10: a builder circles its build or repair focus, and hover-over-attack units never circle
 		if (!DefParams::Is(ud, "supcom_air_hover_over_attack", "1") && (range > 0 || builder)) {
+			// RECHECK 03-005: air_orbit_min/max (elmos, both set) give a fixed radius band in place of the drawn radius
+			const auto orbitMin = DefParams::Num(ud, "air_orbit_min"), orbitMax = DefParams::Num(ud, "air_orbit_max");
+			const bool band = orbitMin && orbitMax && *orbitMax > 0 && *orbitMin <= *orbitMax;
 			// air_attack_circle_every_s (default about 2): seconds between re-rolls, at least (at most twice this)
 			const float every = std::max(1.0f / FPS, DefParams::Num(ud, "air_attack_circle_every_s").value_or(1.95f));
 			// air_attack_circle_start_turn (default 41 elmos, near the original's 5 units): the build/repair circle base
 			const float startTurn = DefParams::Num(ud, "air_attack_circle_start_turn").value_or(41.0f);
 			state.circleDefs[ud.id] = {range, DefParams::Num(ud, "air_attack_circle_height").value_or(-1.0f), static_cast<int32_t>(math::floor(every * FPS + 0.5f)),
 				static_cast<int32_t>(math::floor(std::max(0.0f, DefParams::Num(ud, "air_reacquire_delay_s").value_or(0.0f)) * FPS + 0.5f)),
-				startTurn, DefParams::Num(ud, "air_attack_circle_dir_change").value_or(1.0f) != 0.0f};   // DESIGN: rounds to whole steps
+				startTurn, DefParams::Num(ud, "air_attack_circle_dir_change").value_or(1.0f) != 0.0f,
+				band ? *orbitMin : 0.0f, band ? *orbitMax : 0.0f};   // DESIGN: rounds to whole steps
 		}
 		const auto swing = DefParams::Num(ud, "supcom_air_pass_swing"), mult = DefParams::Num(ud, "air_break_off_random_mult");
 		if (combatStates || DefParams::Num(ud, "supcom_air_pass_random_mult") || !winged || !swing || !(*swing > 0) || !mult || !(*mult >= 1)) continue;

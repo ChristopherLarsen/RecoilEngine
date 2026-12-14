@@ -63,6 +63,8 @@ public:
 	void StartMoving(float3 pos, float goalRadius, float speed) override { StartMoving(pos, goalRadius); }
 	void StopMoving(bool callScript = false, bool hardStop = false, bool cancelRaw = false) override;
 	void KeepPointingTo(float3 pos, float distance, bool aggressive) override;
+	// RECHECK 04-008 #2: arrival tolerance, PARITY: CAiSteeringImpl ai_SteeringAirTolerance 4.0 elmos (Hover's 64 elmos stopped far short)
+	float GetGoalRadius(float s = 0.0f) const override { return 4.0f; }
 
 	/// Lua (Spring.MoveCtrl.SetGunshipMoveTypeData): supcomRise90 (winged: seconds to 90 % of the top speed),
 	/// supcomSpeedResponse (hovering: speed response per second) and supcomClimbRate (elmos per second), so the game

@@ -9,8 +9,11 @@
 
 namespace KT1::Core::AirAttack {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (3: MOV-016 v10 build and repair circles)
+// DESIGN: the save's format (2: MOV-PAR M-7 circles re-roll; 3: MOV-016 v10 build and repair circles; 4: RECHECK 03-005
+// orbit bands). Loads of 2 and 3 still read (LoadV2 / LoadV3 below)
+constexpr uint32_t SAVE_VERSION = 4;
 constexpr int32_t NONE = -1;           // DESIGN: no unit, no frame
+constexpr int32_t FOCUS = -2;          // DESIGN: the target of a builder's circle round a work that is not a unit (a reclaim of a feature)
 
 struct CircleDef {                     // a gunship or builder def, elmos; below 0: none
 	float range = 0, height = NONE;    // range: its weapons' reach; height: its attack height (none: its cruise height)
@@ -18,7 +21,8 @@ struct CircleDef {                     // a gunship or builder def, elmos; below
 	int32_t reacquire = 0;             // steps; 0: none
 	float startTurn = 0;               // MOV-016 v10: the radius base while building or repairing
 	bool dirChange = true;             // MOV-016 v10: a re-roll may flip the direction
-	template<class A> void Walk(A& a) { a(range, height, every, reacquire, startTurn, dirChange); }
+	float orbitLo = 0, orbitHi = 0;    // RECHECK 03-005: a fixed radius band (elmos) in place of the drawn radius; 0: none
+	template<class A> void Walk(A& a) { a(range, height, every, reacquire, startTurn, dirChange, orbitLo, orbitHi); }
 };
 struct Circle {                        // a gunship or builder
 	int32_t target = NONE, since = 0, nextAfter = NONE, diedAt = NONE, holdTarget = NONE, holdUntil = NONE;
@@ -58,6 +62,38 @@ struct State {
 	std::map<int32_t, Circle> circles;
 	std::map<int32_t, Pass> passes;
 	template<class A> void Walk(A& a) { a(values, circleDefs, passDefs, circles, passes); }
+
+	// older saves: their defs lack the later fields, which keep their defaults
+	struct CircleDefV3 {               // save 3: no orbit band
+		CircleDef d;
+		template<class A> void Walk(A& a) { a(d.range, d.height, d.every, d.reacquire, d.startTurn, d.dirChange); }
+	};
+	struct CircleDefV2 {               // save 2: gunships only, no build circle fields
+		CircleDef d;
+		template<class A> void Walk(A& a) { a(d.range, d.height, d.every, d.reacquire); d.startTurn = 41.0f; }   // the defs' start-turn default
+	};
+	struct CircleV2 {                  // save 2: no mode; every circle was round an attack target
+		Circle c;
+		template<class A> void Walk(A& a) {
+			a(c.target, c.since, c.nextAfter, c.diedAt, c.holdTarget, c.holdUntil, c.dir, c.gx, c.gz, c.ownGoal, c.radius, c.height, c.rollAt);
+			c.mode = 1;                // CircleMode::Attack
+		}
+	};
+	template<class A> void LoadV3(A& a) {
+		std::map<int32_t, CircleDefV3> defs;
+		a(values, defs, passDefs, circles, passes);
+		circleDefs.clear();
+		for (const auto& [id, x] : defs) circleDefs[id] = x.d;
+	}
+	template<class A> void LoadV2(A& a) {
+		std::map<int32_t, CircleDefV2> defs;
+		std::map<int32_t, CircleV2> old;
+		a(values, defs, passDefs, old, passes);
+		circleDefs.clear();
+		circles.clear();
+		for (const auto& [id, x] : defs) circleDefs[id] = x.d;
+		for (const auto& [id, x] : old) circles[id] = x.c;
+	}
 };
 
 // +1 or -1: the way the unit already moves round the target; +1 when it is still
@@ -72,7 +108,10 @@ float CircleHeight(float base, float draw, const Values& v);
 float NextDir(float dir, float draw, bool change);
 // MOV-016 v10: what the unit circles: a build or repair focus wins over an attack target; hover-over-attack units never circle
 enum class CircleMode { None, Attack, Work };
+static_assert(static_cast<int32_t>(CircleMode::Attack) == 1, "State::CircleV2 loads old circles as mode 1");
 CircleMode CircleModeOf(bool hoverOverAttack, bool hasAttack, bool hasFocus);
+// RECHECK 03-005: a radius drawn in a fixed band [lo, hi] for a draw in [0, 1)
+float BandRadius(float lo, float hi, float draw);
 bool Passed(float minD, float d, float trigger);   // the distance rises again after its lowest point within the trigger
 float Draw(float random, float mult);              // R4: the break-off distance as a multiple, 1 to mult
 // MOV-016 v10: a fighter-bomber lining up a bomb pass on a ground or naval (non-air) target, not under a move order
