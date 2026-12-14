@@ -36,12 +36,14 @@
 #include "Game/KT1/Rules/Silo/SiloRule.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaRulesParams.h"
+#include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
+#include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -60,6 +62,33 @@ constexpr float EPS_DONE = 1e-9f;        // DESIGN (spc_silo.lua)
 enum Answer : int32_t { YES, NO, REFUSE_LAUNCH, REFUSE_RANGE, REFUSE_BUILD, STOPPED, SWITCHED };
 bool IsLaunch(int32_t cmd) { return cmd == CMD_TACTICAL || cmd == CMD_STRATEGIC; }
 CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_cast<unsigned>(id)); }
+
+// 13-039: a model piece "missile" rises as its silo builds (model rest pose: fully up). The piece's own height is the
+// memory of the last step, so the cues need no state of their own.
+constexpr int MISSILE_LOOP_FRAMES = 120;   // DESIGN: the length of the strike_charge_loop take (4 s)
+
+void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f) {
+	CUnit* u = Unit(id);
+	if (u == nullptr || u->script == nullptr) return;
+	CUnitScript* S = u->script;
+	for (int p = 0; p < static_cast<int>(S->pieces.size()); ++p) {
+		const LocalModelPiece* piece = S->pieces[p];
+		if (piece == nullptr || piece->original->name != "missile") continue;
+		float drop = piece->original->maxs.y;   // down far enough that the tip is at the model's ground
+		for (const S3DModelPiece* m = piece->original; m != nullptr; m = m->parent) drop += m->offset.y;
+		const float was = piece->GetPosition().y - piece->original->offset.y;
+		const float now = s.store >= 1 ? 0.0f : -drop * (1.0f - std::clamp(s.prog, 0.0f, 1.0f));
+		if (now == was) return;
+		S->MoveNow(p, 1, now);
+		if (s.store >= 1) {
+			Cues::Raise("strike_build_ready", id);
+		} else if (s.prog > 0) {
+			if (was <= -drop) Cues::Raise("strike_build_start", id);
+			if (f % MISSILE_LOOP_FRAMES == 0) Cues::Raise("strike_build_loop", id);
+		}
+		return;
+	}
+}
 } // namespace
 
 Silo::Silo() : Rule({NAME, 1, true, "LuaRules/Gadgets/spc_silo.lua", false, false, true, Core::Registry::Persist::Saved}) {}
@@ -366,6 +395,7 @@ void Silo::Frame(int32_t f) {
 	ended.clear();
 	state.Purge(f);
 	Build(f);
+	for (const auto& [id, s] : state.silos) ShowMissile(id, s, f);
 	Waves(f);
 	if (!state.missiles.empty()) { PickAim(f); Engage(f); }
 	if (!state.interceptors.empty()) Fly(f);
