@@ -1,7 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/Front/Options.h"
 #include "Game/KT1/Core/HudRelations/Rules.h"
+
+#include <algorithm>
 
 using namespace KT1::Core::HudRelations;
 
@@ -59,4 +62,34 @@ KT1_CASE("HUD-RELATIONS-QUEUE", "offers answer in order, one per sender, and the
 KT1_CASE("HUD-RELATIONS-RECALL-LINE", "15-068: the surrender vote shows whole seconds left and the yes / no tally") {
 	KT1_CHECK(RecallLine(31, 30, 1, 0, 2) == "Surrender vote: leave the battle? 2 s left, 1 yes, 0 no of 2.");
 	KT1_CHECK(RecallLine(-5, 30, 2, 1, 3) == "Surrender vote: leave the battle? 0 s left, 2 yes, 1 no of 3.");
+}
+KT1_CASE("SHARE-UNION-OPTION", "15-084: setup offers union on disconnect and focus beside separate and common; separate is the default") {
+	const auto rows = KT1::Core::Front::SkirmishOptions(false);
+	const auto it = std::find_if(rows.begin(), rows.end(), [](const KT1::Core::Front::OptionRow& r) { return r.key == "army_control"; });
+	KT1_CHECK(it != rows.end());
+	std::vector<std::string> ids;
+	for (const auto& c: it->choices) ids.push_back(c.value.s);
+	KT1_CHECK(ids == (std::vector<std::string>{"separate", "common", "focus", "union_on_disconnect"}));
+	KT1_CHECK_EQ(it->def.s, std::string("separate"));
+}
+KT1_CASE("SHARE-UNION-ELIGIBLE", "15-084: take control of an ally is offered under union only once the ally is abandoned, under focus always, never otherwise") {
+	auto v = Two();
+	Army& a = v.allies[0];
+	for (const char* c: {"separate", "common"}) { v.control = c; KT1_CHECK(!TakeControlShown(v, a) && !Binds(Render(v), Act::Focus)); }
+	v.control = "union_on_disconnect";
+	KT1_CHECK(!TakeControlShown(v, a) && !Binds(Render(v), Act::Focus));
+	a.abandoned = true;
+	KT1_CHECK(TakeControlShown(v, a) && Binds(Render(v), Act::Focus) && Has(Render(v).rml, "Take control"));
+	v.focus = a.team;
+	KT1_CHECK(Binds(Render(v), Act::Unfocus));
+	a.abandoned = false;   // the player came back: a held focus can still be released
+	KT1_CHECK(Binds(Render(v), Act::Unfocus) && !Binds(Render(v), Act::Focus));
+	v.focus = -1;
+	a.dead = true;
+	a.abandoned = true;
+	KT1_CHECK(!TakeControlShown(v, a));
+	a.dead = false;
+	a.abandoned = false;
+	v.control = "focus";
+	KT1_CHECK(TakeControlShown(v, a) && Binds(Render(v), Act::Focus));
 }

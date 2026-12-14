@@ -114,6 +114,7 @@ int LDisconnected(lua_State* L) {
 	if (!lua_isnoneornil(L, A2)) {
 		if (lua_toboolean(L, A2)) r->state.disconnected.insert(t);
 		else r->state.disconnected.erase(t);
+		Doors::TeamParam(t, "mch_disconnected", lua_toboolean(L, A2) ? 1.0f : 0.0f, Doors::PUBLIC);   // 15-084
 		CPlayer::UpdateControlledTeams();   // recheck 01-019: the hand-over grants or ends real control
 	}
 	return Yes(L, r->state.disconnected.count(t) > 0);
