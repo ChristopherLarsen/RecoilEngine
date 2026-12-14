@@ -120,7 +120,7 @@ Folder `UI/<Name>`, switch `kt1_<name>` (unsynced), family in brackets; name(ord
 - HudBuild(8024)[hud], HudInfoCard(8030)[hud], HudUnitDetail(8031)[hud], HudTooltips(8041)[hud]
 - HudSession(8050)[hud], HudConnection(8051)[hud], HudAlerts(8052)[hud], HudChat(8053)[hud], HudRelations(8070)[hud]
 - HudHelp(8080)[hud], HudAccess(8081)[hud], HudOptions(8082)[hud], HudKeys(8083)[hud], HudDevMode(8084)[hud]
-- HudFps(8085)[hud], HudQuiet(8086)[hud], HudTools(8087)[hud], HudMmWindow(8088)[hud], HudStrip(8089)[hud]
+- HudFps(8085)[hud], HudQuiet(8086)[hud], HudTools(8087)[hud], HudMmWindow(8088)[hud], HudStrip(8089)[hud], HudWindows(8312)[hud]
 - NetPace(8090)[hud], ReplayMark(8091)[hud], MassPoints(8092)[hud], UnitMarks(8093)[hud], SoundManager(8094)[hud]
 - StrategicBridge(8095)[hud], HudPings(8096)[hud], HudOverlays(8097)[hud], HudCapture(8098)[hud]
 - HudTutorial(8099)[hud], HudTerrain(8100)[hud], HudBars(8101)[hud], HudRally(8102)[hud], MatchGuard(8110)[match]
