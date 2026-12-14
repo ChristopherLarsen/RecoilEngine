@@ -276,7 +276,7 @@ private:
 		RefreshHint(s);
 	}
 	void ShowCamera() { HudKit::Text("chat-view", camera ? "View on" : "View off"); }
-	void ShowTarget() { HudKit::Text("chat-to", Esc(prompt ? *prompt : C::TargetLabel(target))); }
+	void ShowTarget() { HudKit::Text("chat-to", console ? "Console:" : Esc(prompt ? *prompt : C::TargetLabel(target))); }   // port 27-023
 
 	void Open(bool allies, std::optional<std::string> ask) {
 		if (hidden) return;
@@ -435,7 +435,13 @@ private:
 			case K::Help:
 				for (const auto& h: C::COMMANDS) System(std::string("/") + h.name + " " + h.args + ": " + h.desc);
 				break;
+			case K::Console:
+				console = !console;
+				System(console ? "Console on: lines run as engine commands. /console ends it." : "Console off.");
+				ShowTarget();
+				break;
 			case K::Engine:
+				if (console) System("> " + a.text);   // port 27-023: the typed command, echoed
 				command(a.text);
 				if (!a.name.empty()) command(a.name);
 				break;
@@ -447,7 +453,7 @@ private:
 			Call("WG.hudChatData.Answer", {Core::HudKit::Trim(text)});
 			return;
 		}
-		const auto a = C::Parse(text, {target, Observing(), Players(), ++roll});
+		const auto a = C::Parse(text, {target, Observing(), Players(), ++roll, console});
 		Do(a);
 		Close();
 	}
@@ -607,7 +613,7 @@ private:
 	std::deque<Line> lines;
 	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;
 	C::Target target;
-	bool open = false, dirty = true, hintOff = false, refocus = false, camera = true;
+	bool open = false, dirty = true, hintOff = false, refocus = false, camera = true, console = false;
 	std::optional<std::string> prompt;             // the label while the line is a name dialog
 	std::set<std::string> muted;                   // this match only
 	std::map<std::string, C::Link> sent;           // a sender's view for their next line

@@ -37,7 +37,7 @@ struct Target {
 	bool operator==(const Target&) const = default;
 };
 struct Action {
-	enum class Kind { None, Say, Whisper, GiftUnits, GiftResources, Mute, Unmute, Clear, Taunt, Recall, ToEngineers, Error, Help, Engine } kind = Kind::None;
+	enum class Kind { None, Say, Whisper, GiftUnits, GiftResources, Mute, Unmute, Clear, Taunt, Recall, ToEngineers, Error, Help, Engine, Console } kind = Kind::None;
 	std::string text = {}, name = {};
 	bool allies = false;
 	std::optional<float> share = {};
@@ -47,6 +47,7 @@ struct Context {
 	bool spectator = false;
 	std::vector<std::string> players = {};
 	int roll = 1;
+	bool console = false;   // port 27-023: console mode, every line is an engine command
 };
 
 // an exact name, else a prefix only one name has; case is nothing
@@ -96,8 +97,14 @@ inline std::optional<float> Share(const std::string& word) {      // "50" or "0.
 
 // one typed line as an action; an unknown /command is sent as chat (parity)
 inline Action Parse(const std::string& typed, const Context& ctx) {
-	const auto text = Trim(typed);
+	auto text = Trim(typed);
 	if (text.empty()) return {};
+	if (ctx.console) {   // port 27-023: console mode runs the line as an engine command, but these words stay chat's own
+		const auto bare = text[0] == '/' ? text.substr(1) : text;
+		const auto word = Lower(FirstWord(bare).first);
+		if (word == "console" || word == "clear" || word == "help") text = "/" + bare;
+		else return {Action::Kind::Engine, Trim(bare)};
+	}
 	if (text[0] == '/') {
 		size_t i = 1;
 		while (i < text.size() && (std::isalpha(static_cast<unsigned char>(text[i])) != 0 || text[i] == '-')) ++i;
@@ -114,6 +121,7 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 		}
 		if (word == "mute") return Named(K::Mute, ctx, rest);
 		if (word == "unmute") return Named(K::Unmute, ctx, rest);
+		if (word == "console") return {K::Console};   // port 27-023: toggles console mode
 		if (word == "clear") return {K::Clear};
 		if (word == "help") return {K::Help};
 		if (word == "pause" || word == "resume") return {K::Engine, word == "pause" ? "pause 1" : "pause 0"};
@@ -155,10 +163,11 @@ inline std::string TargetLabel(const Target& t) {
 }
 
 struct Command { const char *name, *args, *desc; };
-constexpr std::array<Command, 20> COMMANDS = {{   // DESIGN (original text), sorted by name
+constexpr std::array<Command, 21> COMMANDS = {{   // DESIGN (original text), sorted by name
 	{"all", "[message]", "Chat goes to everyone"},
 	{"allies", "[message]", "Chat goes to your team"},
 	{"clear", "", "Empty the chat window"},
+	{"console", "", "Toggle console mode: lines run as engine commands"},   // port 27-023
 	{"gift-resources", "<player> [percent]", "Give a share of your stored resources"},
 	{"gift-units", "<player>", "Give the selection to an ally"},
 	{"debug", "", "Show the engine debug overlay"},
