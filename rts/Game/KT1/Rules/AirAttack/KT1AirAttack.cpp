@@ -23,6 +23,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/AirAttack/AirAttackRule.h"
 #include "Map/Ground.h"
+#include "Sim/Features/Feature.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/HoverAirMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
