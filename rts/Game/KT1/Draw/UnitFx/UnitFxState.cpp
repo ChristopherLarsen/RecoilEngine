@@ -105,6 +105,11 @@ void EmitContrails(UnitFxState& s, const Frame& f, std::span<const SeenUnit> air
 	EmitContrails(s, f, p.env, aircraft);
 }
 
+void EmitExhaust(UnitFxState& s, const Frame& f, std::span<const SeenUnit> aircraft) {
+	Plain p(f);
+	EmitExhaust(s, f, p.env, aircraft);
+}
+
 void Footfall(UnitFxState& s, const Frame& f, const Vec3& foot, float groundY, Core::Fx::SizeBucket size, int32_t legs,
 	int32_t step, const float biomeRgb[3]) {
 	Plain p(f);

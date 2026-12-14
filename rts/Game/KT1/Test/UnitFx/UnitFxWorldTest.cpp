@@ -88,6 +88,23 @@ KT1_CASE("UFXW-TRAILS", "pieces smoke every other step and spark on even ids; wr
 	KT1_CHECK(Near(p.posBirth[0], 100 - 6, 0.01f) && Coloured(p, 0.92f, 0.94f, 0.96f));
 }
 
+KT1_CASE("PORT-03-006-EXHAUST", "flying aircraft draw an exhaust glow behind the hull, larger with speed; landed ones none") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	std::vector<Seen> air{Seen(1, 100), Seen(2, 100), Seen(3, 100)};
+	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly, u.view.pos.y = 50, u.view.radius = 10;
+	air[0].sample.vel = {5, 0, 0};     // 150 elmos/s: full size
+	air[1].sample.vel = {0, 0, 0};     // hovering: idle glow
+	air[2].view.pos.y = 1;             // landed
+	EmitExhaust(rig.s, rig.At(6), e, Views(air));
+	KT1_CHECK_EQ(rig.counters.exhaust, 2u);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 2u);
+	const auto& fast = rig.P(Pool::Glow).slots[0];
+	const auto& idle = rig.P(Pool::Glow).slots[1];
+	KT1_CHECK(Near(fast.posBirth[0], 100 - 8, 0.01f));     // 0.8 of the radius behind, along the motion
+	KT1_CHECK(fast.shape[0] > idle.shape[0]);
+}
+
 KT1_CASE("UFXW-PIECE-PLACE", "a piece's smoke starts where the step began: the sample's place less one step of flight") {
 	Rig rig(testCase, 30);
 	const Env e = rig.Ask();

@@ -64,6 +64,7 @@ constexpr const char* CONFIG = R"({
  {"name": "trail.piece", "parts": [{"pool": "smoke", "rgb": [0.16, 0.15, 0.14], "size0": 2.5, "life": 1.1}, {"pool": "spark", "role": "spark", "size0": 1.2, "life": 0.35}]},
  {"name": "trail.wreck", "parts": [{"pool": "smoke", "rgb": [0.3, 0.28, 0.26], "size0": 4, "life": 1.4}]},
  {"name": "trail.contrail", "parts": [{"pool": "smoke", "rgb": [0.92, 0.94, 0.96], "size0": 1.5, "life": 2.5}]},
+ {"name": "trail.exhaust", "parts": [{"pool": "glow", "rgb": [1.0, 0.7, 0.35], "size0": 4, "life": 0.2}]},
  {"name": "teleport.arrive_spark", "parts": [{"pool": "spark", "size0": 2, "size1": 1, "life": 0.5, "spread": 120, "gravity": -200, "drag": 0.6}]},
  {"name": "ambient.power", "period_s": 1.3333333333333333, "parts": [
   {"pool": "glow", "role": "main", "size0": 14, "life": 1.1, "at": "top"},

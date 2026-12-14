@@ -40,7 +40,7 @@ struct Book {
 	Recipe damage[FACTIONS][2];       // light, heavy
 	Recipe burst[FACTIONS];
 	Recipe dotTick, crashTrail, footDust, footRing, footSpray, footSilt, treeFire, treeSmoulder, pieceTrail, wreckTrail,
-		contrail, arriveSpark;
+		contrail, exhaust, arriveSpark;
 	Recipe ambient[AMBIENT_KINDS];    // by AmbientKind - 1
 	std::vector<std::string> missing; // recipe names the config lacks or left without parts
 };

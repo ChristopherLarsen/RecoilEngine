@@ -192,6 +192,10 @@ void System::Trails(const DrawContext& ctx, const Frame& f, const Env& e) {
 		Gather(ctx);
 		EmitContrails(state, f, e, seen);
 	}
+	if (Due(f.time.step, t.exhaust_every_s)) {
+		Gather(ctx);
+		EmitExhaust(state, f, e, seen);
+	}
 }
 
 // burning plants; one that is gone stops, and its id may burn again

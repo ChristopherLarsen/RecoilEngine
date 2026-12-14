@@ -91,6 +91,7 @@ void EmitTimed(UnitFxState& s, const Frame& f);              // lingering, charg
 void EmitPieceTrails(UnitFxState& s, const Frame& f, std::span<const Core::Fx::ShotSample> pieces);
 void EmitWreckTrails(UnitFxState& s, const Frame& f, std::span<const Core::Fx::FeatureFxSample> wrecksInAir);
 void EmitContrails(UnitFxState& s, const Frame& f, std::span<const SeenUnit> aircraft);
+void EmitExhaust(UnitFxState& s, const Frame& f, std::span<const SeenUnit> aircraft);     // 03-006
 
 void Footfall(UnitFxState& s, const Frame& f, const Vec3& foot, float groundY, Core::Fx::SizeBucket size, int32_t legs,
 	int32_t step, const float biomeRgb[3]);
