@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <map>
@@ -94,6 +95,18 @@ inline std::optional<float> Share(const std::string& word) {      // "50" or "0.
 	return std::clamp(s > 1.0f ? s / PERCENT : s, 0.0f, 1.0f);
 }
 
+// port 18-115 (taunt.lua): "/taunt" a preset by the roll, "/taunt N" preset N (1-based; out of range: an error), any other
+// text as typed
+inline Action Taunt(const std::string& rest, int roll) {
+	if (rest.empty()) return {Action::Kind::Taunt, TAUNTS[static_cast<size_t>(roll - 1) % TAUNTS.size()]};
+	if (std::all_of(rest.begin(), rest.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; })) {
+		const long n = rest.size() > 3 ? 0 : std::strtol(rest.c_str(), nullptr, 10);   // DESIGN: more than three digits is out of range
+		if (n < 1 || n > static_cast<long>(TAUNTS.size())) return {Action::Kind::Error, Fmt("Taunts are numbered 1 to %d.", static_cast<int>(TAUNTS.size()))};
+		return {Action::Kind::Taunt, TAUNTS[static_cast<size_t>(n - 1)]};
+	}
+	return {Action::Kind::Taunt, rest};
+}
+
 // one typed line as an action; an unknown /command is sent as chat (parity)
 inline Action Parse(const std::string& typed, const Context& ctx) {
 	const auto text = Trim(typed);
@@ -129,7 +142,7 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 		if (word == "end-mission") return {K::Engine, "kill"};
 		if (word == "debug") return {K::Engine, "debug"};
 
-		if (word == "taunt") return {K::Taunt, rest.empty() ? TAUNTS[static_cast<size_t>(ctx.roll - 1) % TAUNTS.size()] : rest};
+		if (word == "taunt") return Taunt(rest, ctx.roll);
 		if (word == "recall" || word == "surrender") return {K::Recall};   // surrender: the on-screen name (owner 2026-11-08)
 	}
 	if (ctx.target.kind == Target::Kind::Player) return Whisper(ctx, ctx.target.name, text);

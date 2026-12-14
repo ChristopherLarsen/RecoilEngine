@@ -18,6 +18,7 @@ KT1_CASE("HUD-CHAT-PARSE", "a typed line as one action") {
 	KT1_CHECK(Parse("/w an hi", ctx).text == "No player an." && Parse("/w ann hi", ctx).name == "Ann");
 	KT1_CHECK(Parse("/w bob hi", {{}, true, {"Bob"}, 1}).kind == K::Error);
 	KT1_CHECK(Parse("/taunt", ctx).text == TAUNTS[1] && Parse("/taunt ha", ctx).text == "ha");
+	KT1_CHECK(Parse("/taunt 3", ctx).text == TAUNTS[2] && Parse("/taunt 9", ctx).kind == Action::Kind::Error);   // 18-115
 	KT1_CHECK(Parse("/gift-resources bob 50", ctx).share == 0.5f && !Parse("/gift-resources bob", ctx).share);
 	KT1_CHECK(Parse("/mute bob", ctx).kind == K::Mute && Parse("/surrender", ctx).kind == K::Recall && Parse("/clear", ctx).kind == K::Clear);
 	KT1_CHECK(Parse("hi", {{Target::Kind::Player, "Bob"}, false, {"Bob"}, 1}).kind == K::Whisper);
