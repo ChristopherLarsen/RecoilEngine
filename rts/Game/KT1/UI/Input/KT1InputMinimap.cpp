@@ -231,6 +231,7 @@ private:
 			return;
 		}
 		if (testStep == 0) { U::Select(L, {team.front()}); tracked = -1; testStep = 1; return; }   // the selection lands a frame later
+		if (testStep == 1 && M::Selection().empty() && ++testWait < 90) return;   // DESIGN: frames to wait for the selection
 		testStep = -1;
 		ToggleTrack();
 		const auto unit = M::Unit(L, team.front());
@@ -243,10 +244,10 @@ private:
 		ToggleTrack();
 		ok = ok && tracked < 0;
 		SupComMiniMapZoom::Set(size.x * 0.5f, size.z * 0.5f, 1.0f);
-		LOG("[PL19] 19-060 minimap track %s", ok ? "ok" : "FAIL");
+		LOG("[PL19] 19-060 minimap track %s (sel %d tracked %d zoom %.2f cx %.0f cz %.0f unit %d,%.0f,%.0f)", ok ? "ok" : "FAIL", (int)M::Selection().size(), tracked, zoom, cx, cz, (int)unit.valid, unit.x, unit.z);
 	}
 	static constexpr int TEST_WAIT = 900;  // DESIGN: frames to wait for a unit
-	int tracked = -1, testStep = 0;
+	int tracked = -1, testStep = 0, testWait = 0;
 
 	// R5; arguments: x, z of the live alerts. Coordinates: 0..1 across the map
 	void Flashes() const {
