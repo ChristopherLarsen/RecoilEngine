@@ -143,8 +143,6 @@ void SendOptions(lua_State* L) {          // the engine remakes its set only for
 		o.minimapHidden = hud.Flag("minimapHidden");
 		o.bars = hud.Flag("bars", true, true);
 		o.enemyBars = hud.Flag("enemybars");
-		o.alwaysIcons = hud.Flag("alwaysIcons");   // port 19-058/059
-		o.iconsOff = hud.Flag("iconsOff");
 		o.iconsOff = hud.Flag("iconsOff");
 		o.alwaysIcons = hud.Flag("alwaysIcons");
 	}

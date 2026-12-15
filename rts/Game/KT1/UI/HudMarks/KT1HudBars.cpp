@@ -29,10 +29,6 @@ protected:
 		return {-46, {   // DESIGN: the widget's layer: over the order lines and the placement, under the panels above
 			{"action", "bars", "toggle"},
 			{"action", "enemybars", "enemy"},      // port 18-039
-			{"action", "toggle_icons", "t_icons"},              // port 19-058: the keys of the original's render toggles
-			{"action", "toggle_icons_always", "t_always"},
-			{"action", "toggle_unitnames", "t_names"},
-			{"action", "toggle_setnames", "t_sets"},
 			{"callin", "DrawScreen", "draw"},
 			{"api", "hudBars.Drawn", "drawn"},
 			{"api", "hudBars.Count", "drawn"},
@@ -56,10 +52,6 @@ protected:
 		const auto& state = UnitBars::State();
 		if (name == "toggle") {
 			SetProfile("bars", !On());
-			Call("WG.hud.SaveProfile");
-		} else if (name.rfind("t_", 0) == 0) {
-			const char* key = name == "t_icons" ? "iconsOff" : name == "t_always" ? "alwaysIcons" : name == "t_names" ? "unitnames" : "setnames";
-			SetProfile(key, !ProfileIs(key, true));   // each key's own default is in hud_options.toml; ProfileIs reads it
 			Call("WG.hud.SaveProfile");
 		} else if (name == "enemy") {
 			SetProfile("enemybars", !ProfileIs("enemybars", true));
