@@ -126,11 +126,11 @@ void CBeamLaser::Init()
 		salvoDamageMult = 1.0f / salvoSize;
 
 		// KT1 port 07-004 (CMB-013): customParams beam_interval (a delay in seconds) puts this beam on a
-		// collision cadence; each due shot then carries the skipped steps' share, so the salvo total is
-		// unchanged. No beam_interval means no cadence (intervalSteps stays < 0). Beamburst keeps cadence off.
+		// collision cadence; each due shot deals full damage (CMB-013 R1), so damage per second is
+		// damage / beam_interval. No beam_interval means no cadence (intervalSteps stays < 0). Beamburst keeps cadence off.
 		if (const auto it = weaponDef->customParams.find("beam_interval"); it != weaponDef->customParams.end()) {
 			cadence.intervalSteps = KT1::Core::Projectiles::BeamIntervalSteps((float)std::atof(it->second.c_str()));
-			salvoDamageMult = (cadence.intervalSteps + 1) / (float)salvoSize; // periodSteps / salvoSize
+			salvoDamageMult = 1.0f; // CMB-013 R1: each due hit deals full wpn.damage once per beam_interval
 		}
 	}
 
