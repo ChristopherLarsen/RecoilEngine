@@ -580,7 +580,7 @@ std::optional<Flow> Spending(lua_State* L, int id, bool metal) {
 // The stock union takes the first descriptor for each id. For a mixed
 // selection an enabled member must win regardless of selection order.
 void KT1::HudHandler::PreferEnabled(std::vector<SCommandDescription>& commands) {
-	if (selectedUnitsHandler.selectedUnits.size() < 2) return;
+	if (selectedUnitsHandler.selectedUnits.size() <= 1) return;
 	std::map<int, SCommandDescription*> disabled;
 	for (auto& cmd: commands) if (cmd.disabled) disabled.emplace(cmd.id, &cmd);
 	for (const int id: selectedUnitsHandler.selectedUnits) {

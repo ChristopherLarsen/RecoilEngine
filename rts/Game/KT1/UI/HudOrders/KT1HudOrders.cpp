@@ -277,16 +277,23 @@ private:
 		const auto box = P::Box(rows.columns - P::BASIC);
 		const auto dp = [](int n) { return std::to_string(n) + "dp"; };
 		panel->SetProperty("width", dp(box.width));
-		panel->SetProperty("margin-left", dp(box.marginLeft));
-		panel->SetProperty("height", dp(rows.Height()));
-		if (auto* hint = HudKit::El("arc-hint")) hint->SetProperty("bottom", dp(rows.Height() + 12));
+		panel->SetProperty("left", dp(rows.origin));
+		panel->SetProperty("margin-left", "0dp");
+		// The panel itself stays in its bottom band. Only the extra buttons
+		// extend above it, so the side panels retain their pixels and input.
+		constexpr int hintGap = 12, popupTop = 116; // DESIGN: layout-c offsets in dp
+		const int rise = rows.above * P::STEP;
+		constexpr int stripBottom = 60; // DESIGN: layout-c selection strip
+		if (auto* strip = HudKit::El("selstrip")) strip->SetProperty("bottom", dp(stripBottom + rise));
+		if (auto* hint = HudKit::El("arc-hint")) hint->SetProperty("bottom", dp(rows.Height() + hintGap));
+		if (auto* pop = HudKit::El("firepop")) pop->SetProperty("top", dp(-popupTop - rise));
 		for (int i = 0; i < tiles->GetNumChildren(); ++i) {
 			auto* tile = tiles->GetChild(i);
-			if (i >= P::BASIC) {
-				tile->SetProperty("left", dp(rows.Left(i)));
-				tile->SetClass("pl", true);
-			}
-			tile->SetProperty("top", dp(rows.Top(i)));
+			constexpr int basicSlots[P::BASIC] = {2, 0, 1, 3, 6, 4, 5}; // DESIGN: layout-c basic order
+			const int slot = i < P::BASIC ? basicSlots[i] : i;
+			if (i >= P::BASIC) tile->SetClass("pl", true);
+			tile->SetProperty("left", dp(rows.Left(slot)));
+			tile->SetProperty("top", dp(rows.Top(slot) - rise));
 		}
 	}
 

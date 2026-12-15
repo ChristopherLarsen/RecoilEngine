@@ -104,11 +104,9 @@ KT1_CASE("HUD-ORDERS-FIT", "all command and toggle hit boxes fit without overlap
 			KT1_CHECK(box.width <= width && rows.Height() <= 450);
 			for (int i = 0; i < count; ++i) {
 				const int x = rows.Left(i), y = rows.Top(i);
-				KT1_CHECK(x >= 0 && x + 38 <= box.width && y >= 0 && y + 38 <= rows.Height());
-				if (i >= rows.columns) {
-					const int screen = x + (width - box.width) / 2;
-					KT1_CHECK(screen >= 220 && screen + 38 <= width - 304);
-				}
+				const int screen = rows.origin + x;
+				KT1_CHECK(y >= 0 && y + 38 <= rows.Height());
+				KT1_CHECK(screen >= (i < rows.columns ? 316 : 224) && screen + 38 <= width - 308);
 				for (int k = 0; k < i; ++k)
 					KT1_CHECK(std::abs(x - rows.Left(k)) >= 38 || std::abs(y - rows.Top(k)) >= 38);
 			}

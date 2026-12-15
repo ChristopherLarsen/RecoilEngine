@@ -17,13 +17,15 @@ inline BarBox Box(int tiles) {
 	return {width, -(width / 2)};                             // DESIGN: centred
 }
 
-// DESIGN: the first row sits below both side panels. Keep overflow between
-// the build and unit cards, growing upward without moving the basic buttons.
+// The queue projects below the build grid. Keep the order bar between
+// it and the unit card, using extra space beside the grid on narrow views.
 struct Rows {
-	int columns, upperColumns, upperLeft, above;
+	int columns, upperColumns, origin, upperOrigin, above, count;
 	int Left(int i) const {
 		if (i < columns) return PAD + i * STEP;
-		return upperLeft + (i - columns) % upperColumns * STEP;
+		const int index = (i - columns) % upperColumns;
+		const int length = std::min(upperColumns, count - i + index);
+		return upperOrigin - origin + PAD + (upperColumns - length) * STEP / 2 + index * STEP;
 	}
 	int Top(int i) const {
 		const int row = i < columns ? 0 : 1 + (i - columns) / upperColumns;
@@ -32,11 +34,13 @@ struct Rows {
 	int Height() const { return 44 + above * STEP; }
 };
 inline Rows Fit(int count, int viewDp) {
-	constexpr int EDGE = 8, BUILD = 220, CARD = 304; // DESIGN: side panels with margins, dp
-	const int columns = std::clamp((viewDp - 2 * (EDGE + PAD)) / STEP, BASIC, std::max(BASIC, count));
-	const int upper = std::clamp((viewDp - BUILD - CARD - 2 * PAD) / STEP, 1, columns);
-	const int left = std::max(PAD, PAD + (columns - upper) * STEP / 2 - (CARD - BUILD) / 2);
-	return {columns, upper, left, (std::max(0, count - columns) + upper - 1) / upper};
+	constexpr int FOOT = 316, BUILD = 224, CARD = 308; // DESIGN: layout-c panel extents with gaps, dp
+	const int space = viewDp - CARD - FOOT;
+	const int columns = std::clamp((space - 2 * PAD) / STEP, 1, std::max(BASIC, count));
+	const int upper = std::max(columns, std::min(BASIC, (viewDp - BUILD - CARD - 2 * PAD) / STEP));
+	const int origin = FOOT + (space - Box(columns - BASIC).width) / 2;
+	const int upperOrigin = upper == columns ? origin : viewDp - CARD - Box(upper - BASIC).width;
+	return {columns, upper, origin, upperOrigin, (std::max(0, count - columns) + upper - 1) / upper, count};
 }
 
 } // namespace KT1::Core::HudUnitPanel
