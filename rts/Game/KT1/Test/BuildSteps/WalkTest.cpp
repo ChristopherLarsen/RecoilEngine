@@ -75,6 +75,9 @@ struct Small: World {
 	std::vector<Noted> notes;
 	bool mayCreate = true;
 	bool allies = false;
+	bool paused = false;
+	bool deferDeletion = false;
+	Amounts stored;
 	CaptureCargo cargo;
 	std::map<UnitId, float> shown;
 
@@ -84,13 +87,13 @@ struct Small: World {
 	UnitFacts Unit(UnitId id) override { return units.count(id) ? units[id] : UnitFacts{}; }
 	Place Where(UnitId) override { return {}; }
 	UnitId Building(UnitId id) override { return building.count(id) ? building[id] : NONE; }
-	bool Paused(UnitId) override { return false; }
+	bool Paused(UnitId) override { return paused; }
 	bool Queued(UnitId) override { return false; }
 	bool HasOrders(UnitId) override { return true; }
 	Guards GuardsOf(UnitId) override { return {}; }
 	CommandFacts Order(UnitId id) override { return orders[id]; }
 	FeatureFacts Feature(int32_t id) override { return features.count(id) ? features[id] : FeatureFacts{}; }
-	Amounts Stored(int32_t) override { return {0, 0}; }
+	Amounts Stored(int32_t) override { return stored; }
 	Amounts Storage(int32_t) override { return {1000, 1000}; }
 	float TeamValue(int32_t, Param) override { return 0; }
 	void Near(const KT1::Core::Placement::Rect&, std::vector<NearUnit>&) override {}
@@ -124,7 +127,7 @@ struct Small: World {
 		done.push_back("create 7");
 		return 7;
 	}
-	void DestroyFeature(int32_t id) override { features.erase(id); }
+	void DestroyFeature(int32_t id) override { if (!deferDeletion) features.erase(id); }
 	void SetFeature(int32_t id, Amounts left, float, Amounts) override { features[id].left = left; }
 	void Request(int32_t, Amounts a, UnitId, uint32_t tag) override {
 		asked.insert(asked.end(), {static_cast<float>(tag), a.m, a.e});
@@ -219,6 +222,39 @@ KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the 
 	r.Step(3);
 	KT1_CHECK((r.pauses == std::vector<Await>{Await::Shields, Await::Shields, Await::Remove}));
 	KT1_CHECK(r.world.Did("destroy 3") && r.world.gained.m > before);
+}
+
+KT1_CASE("ECOB-RECLAIM-ONCE", "a deferred feature deletion pays its last slice only once across several builders") {
+	for (const bool prop : {false, true}) {
+		Run r;
+		r.world.deferDeletion = true;
+		r.world.features[5] = {true, prop, {2, 1}, {2, 1}};
+		r.world.Add(3, BUILDER, 0, 1, 100);
+		r.walk.Apply(Change(Op::Existing, 3, NONE, BUILDER));
+		r.walk.Apply(Change(Op::FeatureStep, 3, 5));
+		r.walk.Apply(Change(Op::FeatureStep, 1, 5));
+		r.Step(0);
+		KT1_CHECK_EQ(r.world.gained.m, 2.0f);
+		KT1_CHECK_EQ(r.world.gained.e, 1.0f);
+		KT1_CHECK_EQ(r.walk.Events().size(), size_t(1));
+	}
+}
+
+KT1_CASE("ECOB-RECLAIM-PAUSE", "a queued reclaim step cannot run through pause, and full stores still offer gains to settlement") {
+	Run r;
+	r.world.features[5] = {true, false, {8, 4}, {8, 4}};
+	r.world.stored = {1000, 1000};
+	r.world.paused = true;
+	r.walk.Apply(Change(Op::FeatureStep, 1, 5));
+	r.Step(0);
+	KT1_CHECK_EQ(r.world.features[5].left.m, 8.0f);
+	KT1_CHECK_EQ(r.world.gained.e, 0.0f);
+	r.world.paused = false;
+	r.walk.Apply(Change(Op::FeatureStep, 1, 5));
+	r.Step(3);
+	KT1_CHECK_EQ(r.world.features[5].left.m, 4.0f);
+	KT1_CHECK_EQ(r.world.gained.m, 4.0f);
+	KT1_CHECK_EQ(r.world.gained.e, 2.0f);
 }
 
 KT1_CASE("ECOB-WALK-RECLAIM-UNFINISHED", "an unfinished unit goes to a guard's step and to a one-target order") {

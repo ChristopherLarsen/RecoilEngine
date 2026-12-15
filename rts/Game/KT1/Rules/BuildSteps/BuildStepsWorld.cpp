@@ -141,7 +141,7 @@ CB::CommandFacts EngineWorld::Order(CB::UnitId unit) {
 CB::FeatureFacts EngineWorld::Feature(int32_t feature) {
 	CB::FeatureFacts f;
 	const CFeature* o = featureHandler.GetFeature(feature);
-	if (o == nullptr) return f;
+	if (o == nullptr || o->deleteMe) return f;
 	f.exists = true;
 	f.prop = o->def->customParams.find("prop_class") != o->def->customParams.end();
 	f.left = {o->resources.metal, o->resources.energy};

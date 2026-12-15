@@ -74,6 +74,8 @@ KT1_CASE("ECOB-WRECK", "a wreck is used up mass and energy evenly; the last step
 	KT1_CHECK(Near(t.progress, 0.9f));
 	t = WreckStep(value, {10, 5}, 25, 4, 1, 10);
 	KT1_CHECK(t.gone && t.gain.m == 10.0f && t.gain.e == 5.0f);
+	t = WreckStep(value, {0, 0.0001f}, 25, 4, 1, 10);
+	KT1_CHECK(t.gone && t.gain.e == 0.0001f);
 	t = WreckStep({0, 0}, {0, 0}, 25, 4, 1, 10);
 	KT1_CHECK(t.gone && t.gain.m == 0.0f);
 }

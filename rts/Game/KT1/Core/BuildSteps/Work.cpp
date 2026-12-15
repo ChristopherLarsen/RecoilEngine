@@ -11,7 +11,6 @@ namespace {
 
 constexpr float NOTHING = 1e-9f;     // DESIGN: the Lua's "none left" bound for a value
 constexpr float USED_UP = 1e-6f;     // DESIGN: the Lua's "used up" bound
-constexpr float TRACE = 1e-12f;      // DESIGN: the Lua's bound for a step's mass
 
 } // namespace
 
@@ -65,9 +64,9 @@ Taken WreckStep(Amounts value, Amounts left, float rate, float factor, float mul
 	const float wantM = value.m * part;
 	const float wantE = value.e * part;
 	const float gainM = std::min(m0, wantM);
-	const float share = wantM > TRACE ? gainM / wantM : 1.0f;
-	const float gainE = std::min(e0, wantE * share);
-	if (gainM <= 0 && gainE <= 0) return t;
+	// REQ ECO-008 R2: each balance is capped by what remains. Float rounding
+	// can exhaust the mass first, which must not strand the last energy.
+	const float gainE = std::min(e0, wantE);
 	const float m1 = m0 - gainM;
 	const float e1 = e0 - gainE;
 	if (m1 <= USED_UP && e1 <= USED_UP) {       // used up: the rest, exactly
@@ -75,6 +74,7 @@ Taken WreckStep(Amounts value, Amounts left, float rate, float factor, float mul
 		t.gone = true;
 		return t;
 	}
+	if (gainM <= 0 && gainE <= 0) return t;
 	t.gain = {gainM, gainE};
 	t.left = {m1, e1};
 	t.progress = std::max(m1 / std::max(value.m, NOTHING), e1 / std::max(value.e, NOTHING));
