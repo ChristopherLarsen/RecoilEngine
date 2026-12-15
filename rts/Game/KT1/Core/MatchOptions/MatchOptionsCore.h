@@ -8,8 +8,7 @@
 //   LuaRules/Gadgets/game_mapopts   which scenery features a props density keeps
 // Values follow the engine's Lua: nil, boolean, number (lua_Number is float in Recoil) or string; == as Lua has it.
 
-#ifndef KT1_MATCH_OPTIONS_CORE_H
-#define KT1_MATCH_OPTIONS_CORE_H
+#pragma once
 
 #include <algorithm>
 #include <cmath>
@@ -365,7 +364,8 @@ inline std::set<std::string> Categories(const DefFacts& d, FormatNumber format =
 	const std::string& mode = d.ecoMode;
 	if (!mobile) {
 		s.insert("structure");
-		if (d.isFactory || Has(code, "FAC-")) s.insert("factory");
+		// REQ SPC-008 R2: an engineering station assists builds despite its engine factory flag.
+		if (Has(code, "FAC-") || (d.isFactory && !Has(code, "-ENGSTN-"))) s.insert("factory");
 		if (Has(code, "-PD-") || Has(code, "-AA-") || Has(code, "TORP") || Has(code, "SHIELD") || Has(code, "ABM")) s.insert("defence");
 		if (Has(code, "MEX") || Has(code, "PGEN") || Has(code, "STOR") || Has(code, "MFAB") || Has(code, "HYDRO")) s.insert("economy");
 		if (Has(code, "RADAR") || Has(code, "SONAR")) s.insert("intel");
@@ -517,5 +517,3 @@ inline bool PropRemoved(DetMath::LuaNumber x, DetMath::LuaNumber z, DetMath::Lua
 inline bool IsScenery(const std::string& name) { return name.rfind("ta_", 0) == 0 || name.rfind("bf_", 0) == 0; }
 
 } // namespace KT1::Core::MatchOptions
-
-#endif

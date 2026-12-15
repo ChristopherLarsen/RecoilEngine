@@ -9,6 +9,7 @@
 
 namespace KT1::EcoFrameApi {
 bool Active();
+bool CanStartFactoryBuild(int32_t unit, int32_t team);
 bool RemovesPausedBuild(int order, bool waiting, std::size_t position);
 bool FactoryCancelled(int32_t item);        // true when KT1 handles cancellation and the engine must skip its metal refund
 void SetCheatFixed(int32_t team, float seconds);

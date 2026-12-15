@@ -147,6 +147,19 @@ KT1_CASE("MCH-CORE-RESTRICT", "a preset restricts above its tier but never a com
 	KT1_CHECK(!none.restrict && none.restricted.empty());
 }
 
+KT1_CASE("MCH-CORE-RESTRICT-FACTORY", "factory and engineering station restrictions act independently") {
+	std::vector<DefFacts> defs = {Def(1, "station", "2", false), Def(2, "primary", "2", false), Def(3, "secondary", "2", false)};
+	for (auto& d : defs) d.isFactory = true;
+	defs[0].ecoCode = "T2-ENGSTN-B-X";
+	defs[1].ecoCode = "T2-FAC-LAND-X";
+	defs[2].ecoCode = "T2-SFAC-LAND-X";
+	const Setup factories = MakeSetup({}, {{"restrict_categories", "factory"}}, defs, 30);
+	KT1_CHECK(AllowCommand(factories, 9, -1) && AllowUnitCreation(factories, 1));
+	KT1_CHECK(!AllowCommand(factories, 9, -2) && !AllowUnitCreation(factories, 3));
+	const Setup stations = MakeSetup({}, {{"restrict_presets", "engineering_stations"}}, defs, 30);
+	KT1_CHECK(!AllowUnitCreation(stations, 1) && AllowUnitCreation(stations, 2) && AllowUnitCreation(stations, 3));
+}
+
 KT1_CASE("MCH-CORE-RESTRICT-PRESETS", "named presets and the per-unit picker ban unit families, never a command unit (15-070)") {
 	SetupValues mv;
 	std::vector<DefFacts> defs = {Def(1, "nuke", "3", false), Def(2, "nukesub", "3"), Def(3, "arty", "3", false), Def(4, "mex", "1", false),

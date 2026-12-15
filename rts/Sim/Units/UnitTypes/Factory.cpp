@@ -219,6 +219,8 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 	if (SupComFactoryPad::Blocked(this, buildPos)) // supcom (stock test without customParams.supcom_pad_clear)
 		return;
 
+	if (!KT1::EcoFrameApi::CanStartFactoryBuild(id, team)) return; // KT1 hook: ECO-013 R3, primary lost while waiting for the pad
+
 	// 02-074: the unit cap is asked again where the unit is made; over it the order waits and is retried
 	if (!KT1::UnitCapApi::AllowBuild(buildeeDef->id, team))
 		return;
