@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/BuildSteps/BuildStepsSave.h"
 #include "Game/KT1/Core/BuildSteps/Replay.h"
 #include "Game/KT1/Test/KT1Test.h"
 #include "Game/KT1/Test/KT1TraceCase.h"
@@ -222,6 +223,34 @@ KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the 
 	r.Step(3);
 	KT1_CHECK((r.pauses == std::vector<Await>{Await::Shields, Await::Shields, Await::Remove}));
 	KT1_CHECK(r.world.Did("destroy 3") && r.world.gained.m > before);
+}
+
+KT1_CASE("ECOB-RECLAIM-RATE", "an uninterrupted wreck keeps its starting build rate through a speed change and a save") {
+	Run r;
+	r.world.features[5] = {true, false, {100, 0}, {100, 0}};
+	r.walk.Apply(Change(Op::FeatureStep, 1, 5));
+	r.Step(0);
+	Input faster = Change(Op::BuildSpeed, 1);
+	faster.value = 20;
+	r.walk.Apply(faster);
+	KT1::Core::Registry::Writer out;
+	SaveAccess::Save(r.walk, out);
+	for (const uint32_t version : {MIN_SAVE_VERSION, SAVE_VERSION}) {
+		// The single reclaimer's starting rate is the only field missing from a v2 save.
+		std::string bytes = out.Bytes();
+		if (version == 2) bytes.resize(bytes.size() - sizeof(float));
+		KT1::Core::Registry::Reader in(bytes);
+		Run resume;
+		KT1_CHECK(SaveAccess::Load(resume.walk, in, version) && in.AtEnd());
+		resume.world.features[5] = r.world.features[5];
+		resume.walk.Apply(Change(Op::FeatureStep, 1, 5));
+		resume.Step(3);
+		KT1_CHECK_EQ(resume.world.features[5].left.m, version == 2 ? 88.0f : 92.0f);
+		resume.world.features[6] = {true, false, {100, 0}, {100, 0}};
+		resume.walk.Apply(Change(Op::FeatureStep, 1, 6));
+		resume.Step(6);
+		KT1_CHECK_EQ(resume.world.features[6].left.m, 92.0f);
+	}
 }
 
 KT1_CASE("ECOB-RECLAIM-ONCE", "a deferred feature deletion pays its last slice only once across several builders") {

@@ -103,10 +103,10 @@ void System::Save(Core::Registry::Writer& out) const {
 }
 
 // a loaded save runs no gadget code, so no Reset came: it registers the consumer, which the economy's saved requests name
-bool System::Load(Core::Registry::Reader& in) {
+bool System::Load(Core::Registry::Reader& in, uint32_t version) {
 	if (!in.Bool()) return in.Ok();
 	Reset();
-	return in.U32() == consumer && in.Ok() && CB::SaveAccess::Load(walk, in);
+	return in.U32() == consumer && in.Ok() && CB::SaveAccess::Load(walk, in, version);
 }
 
 void System::Send() {

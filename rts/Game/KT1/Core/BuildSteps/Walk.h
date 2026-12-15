@@ -132,6 +132,7 @@ private:
 	};
 	struct Unit {
 		float rate = 0;            // build work per second
+		float wreckRate = 0;       // REQ ECO-008 v4 R1: build rate when work on the current wreck started
 		int32_t exitSince = -1;    // the step a factory's wait for its exit began; below 0: none
 		UnitId builtBy = NONE;
 		int32_t fixedStep = -1;

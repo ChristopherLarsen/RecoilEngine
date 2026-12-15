@@ -51,7 +51,7 @@ bool Walk::ReclaimWreck(UnitId builder, int32_t feature, const FeatureFacts& f, 
 	} else {
 		const auto own = wreckMult.find(feature);
 		const float mult = (own != wreckMult.end()) ? own->second : values.wreckMult;
-		t = WreckStep(worth, f.left, At(builder).rate, values.reclaimFactor, mult, values.settlesPerSecond);
+		t = WreckStep(worth, f.left, At(builder).wreckRate, values.reclaimFactor, mult, values.settlesPerSecond);
 		if (t.gone) {
 			world.DestroyFeature(feature);
 			wreckValue.erase(feature);
@@ -114,6 +114,10 @@ void Walk::FeatureWalk(int32_t now, World& world) {
 		const FeatureFacts f = world.Feature(feature);
 		if (!f.exists || !(At(b).rate > 0)) continue;
 		if (!SetupDone(b, {WorkKind::Feature, feature}, false, now, world)) continue;
+		// REQ ECO-008 v4 R1: a change to build speed applies to the next job.
+		Unit& u = At(b);
+		if (!u.workedFeature || u.workedTarget != feature || u.workedStep != now - values.settleSteps)
+			u.wreckRate = u.rate;
 		MarkWorking(b, now, feature, true, world);
 		const bool gone = f.prop ? ReclaimProp(b, feature, f, now, world) : ReclaimWreck(b, feature, f, now, world);
 		if (gone) depleted = feature;
