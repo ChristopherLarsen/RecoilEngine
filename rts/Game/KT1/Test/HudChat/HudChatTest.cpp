@@ -91,13 +91,14 @@ KT1_CASE("HUD-CHAT-CONSOLE-HISTORY", "console lines: older and newer, no repeats
 
 KT1_CASE("HUD-CHAT-FEED", "keep developer output in scrollback and leave the HUD clear") {
 	for (const auto* tag: {"[GiveUnits] spawned", "[UI139E] note", "[FXGUARD] limiting", "[START-COVER] off",
-	                        "Warning: [KT1] shading", "[KT1 defs] loaded", "[~ScopedOnceTimer] game", "Warning: [CCEG::Load] fields",
+	                        "GameID: 1234", " -> Version: test", " -> Connection established", "Connection attempt from Owner",
+	                        "[EOH::CreateSkirmishAI(id=0)]", "Warning: [KT1] shading", "[KT1 defs] loaded", "[~ScopedOnceTimer] game", "Warning: [CCEG::Load] fields",
 	                        "Set UnitIconFadeStart to 1024", "[KT1 mapinfo] native load", "CTextureRenderAtlas::CreateAtlasTexture()",
 	                        "Reloaded cmdcolors from file: test", "small digital clock is disabled!"}) {
 		KT1_CHECK(!ShowLine(IsLog(tag), false));
 		KT1_CHECK(ShowLine(IsLog(tag), true));
 	}
-	for (const auto* msg: {"<Ann> hi", "<Bob> Spectators: go", "[MCH] Ann sent 2 units", "Game paused", "Warning: enemy nearby", "Cheating is enabled!", "<Ann> Set UnitIconScaleUI to 1"})
+	for (const auto* msg: {"<Ann> hi", "<Bob> Spectators: go", "[MCH] Ann sent 2 units", "Game paused", "Player Owner finished loading and is now ingame", "Warning: enemy nearby", "Cheating is enabled!", "<Ann> Set UnitIconScaleUI to 1"})
 		KT1_CHECK(ShowLine(IsLog(msg), false));
 	for (const int height: {720, 900, 1080, 2160})
 		for (const int lift: {0, 100, 400})

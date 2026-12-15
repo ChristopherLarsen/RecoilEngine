@@ -274,11 +274,14 @@ inline bool IsLog(std::string_view msg) {
 	// Some renderer and LuaUI startup messages have no standard log tag.
 	// Match the raw prefix only so player chat and gameplay alerts still pass.
 	static constexpr std::string_view diagnostics[] = {
+		"GameID:", "Connection attempt from ", "-> Version:", "-> Connection established",
+		"[EOH::", "Path cache (", "InfoTexture:", "Loaded DecalsDrawer:", "Switching to ROAM Mesh Renderer",
 		"Set UnitIcon", "Draw unit icons as UI:", "Hide unit icons with UI:",
 		"Reloaded cmdcolors from file:", "EndGame Graph ", "small digital clock is ",
 		"CTextureRenderAtlas::", "Warning: /ScreenShot: quality =",
 		"LuaUI Entry Point:", "LuaSocket Support:", "Loaded UNSYNCED gadget:", "Loaded SYNCED gadget:",
 	};
+	msg.remove_prefix(std::min(msg.find_first_not_of(" \t"), msg.size()));
 	for (const auto prefix: diagnostics)
 		if (msg.starts_with(prefix)) return true;
 	// The logger can decorate tagged lines, including KT1 subsystem names
