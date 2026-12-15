@@ -32,9 +32,9 @@ constexpr int OUT_TRIES = 20;             // DESIGN
 constexpr float SPREAD = 1.25f, WITHIN = 0.95f, ENOUGH = 1.29f;                 // DESIGN: the far plane's hold
 
 struct Row { const char* id; const char* config; bool number; bool defaultOn = false; };
-constexpr Row ROWS[] = {{"cam_wheel", "KardashevCamWheelSensitivity", true}, {"cam_pan", "KardashevCamPanSpeed", true},
-	{"cam_rotate", "KardashevCamRotateSpeed", true}, {"cam_invertpan", "KardashevCamInvertPan", false},
-	{"cam_edgepan", "KardashevCamEdgePan", false, true}, {"cam_arrowpan", "KardashevCamArrowPan", false, true},
+constexpr Row ROWS[] = {
+	{"cam_rotate", "KardashevCamRotateSpeed", true}, {"cam_invert", "KardashevCamInvertPan", false},
+	{"cam_edgepans", "KardashevCamEdgePan", false, true}, {"cam_arrowpan", "KardashevCamArrowPan", false, true},
 	{"cam_panfast", "KardashevCamPanFastScale", true}, {"cam_edgespeed", "KardashevCamEdgeSpeed", true},
 	{"replay_select", "KardashevReplaySelectScale", true}};
 
@@ -254,6 +254,7 @@ private:
 		if (!part.empty()) Steer(part);
 		zoomLocked = false;   // CAM-002 R8: lock_zoom is session-only, starts unlocked
 		Steer({{"wheelLock", 0.0f}});
+		LoadCameraOptions();
 		Options();
 		if (Truthy("cam_lock")) Lock();
 	}
@@ -264,7 +265,52 @@ private:
 		if (std::holds_alternative<std::monostate>(v)) return std::nullopt;
 		return true;
 	}
+	// Gameplay stores slider values. The controller uses multiples of the
+	// default. Read the same defaults and steps the dialog actually presents.
+	struct Slider {
+		const char* id;
+		const char* legacy;
+		float base = 0.0f;
+	};
+	Slider wheel{"cam_wheelsens", "cam_wheel"}, pan{"cam_panspeed", "cam_pan"}, pop{"cam_zoompop", "cam_pop"};
+	void LoadCameraOptions() {
+		const auto* table = HudData::Table("gamedata/hud_options");
+		const auto* rows = table ? table->Find("rows") : nullptr;
+		if (!rows) return;
+		for (const auto& row: rows->items) {
+			const auto* id = row.Find("id");
+			const auto* def = row.Find("default");
+			const auto* steps = row.Find("values");
+			if (!id || !def || !steps || steps->items.empty()) continue;
+			for (Slider* slider: {&wheel, &pan, &pop}) {
+				if (id->text != slider->id) continue;
+				slider->base = std::strtof(def->text.c_str(), nullptr);
+				if (!std::holds_alternative<std::monostate>(Profile(slider->id))) continue;
+				const float old = ProfileNumber(slider->legacy, 0.0f);
+				if (old <= 0.0f) continue;
+				// The old wheel id was shared by the absolute slider and the
+				// multiplier row. Above the latter's maximum only the slider fits.
+				const float target = I::LegacyCameraValue(old, slider->base, slider == &wheel);
+				float nearest = std::strtof(steps->items.front().text.c_str(), nullptr);
+				for (const auto& step: steps->items) {
+					const float value = std::strtof(step.text.c_str(), nullptr);
+					if (std::abs(target - value) < std::abs(target - nearest)) nearest = value;
+				}
+				SetProfile(slider->id, nearest);
+			}
+		}
+		for (const auto& [id, old]: {std::pair{"cam_invert", "cam_invertpan"}, std::pair{"cam_edgepans", "cam_edgepan"}}) {
+			if (Channel(id).has_value()) continue;
+			if (const auto v = Channel(old)) SetProfile(id, *v);
+		}
+	}
+	float Scale(const Slider& slider) const {
+		if (slider.base <= 0.0f) return ProfileNumber(slider.legacy, 1.0f);
+		return ProfileNumber(slider.id, slider.base) / slider.base;
+	}
 	void Options() {
+		Input::SetFloat("KardashevCamWheelSensitivity", Scale(wheel));
+		Input::SetFloat("KardashevCamPanSpeed", Scale(pan));
 		for (const auto& row: ROWS) {
 			if (row.number) Input::SetFloat(row.config, ProfileNumber(row.id, 1.0f));
 			else if (row.defaultOn) Input::SetInt(row.config, I::PanChannelOn(Channel(row.id)) ? 1 : 0);
@@ -299,7 +345,7 @@ private:
 	}
 	// C-8: from far out the close view at the pointer, from closer in the whole map; at once (the controller's own)
 	void Pop(const M::Camera&) {
-		Input::SetCamera({{"pop", ProfileNumber("cam_pop", 1.0f)}}, 0.0f);
+		Input::SetCamera({{"pop", Scale(pop)}}, 0.0f);
 	}
 
 	// C-7: the look key, held: the mouse turns and tilts the view (the controller allows it below its gate zoom or in the

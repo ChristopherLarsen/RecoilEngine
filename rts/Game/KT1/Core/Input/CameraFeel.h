@@ -32,6 +32,12 @@ inline CamLimits LimitsOf(const CamValues& v, float width, float height, float m
 	out.dMax = v.limitFactor * (side + v.limitMargin) / (2.0f * tanV) * ELMOS_A_UNIT;           // CAM-001 R5
 	return out;
 }
+// The retired wheel multiplier went up to 2x. In the ambiguous 1 and 2
+// cases preserve the old Camera tab's setting. Other sliders had unique ids.
+inline float LegacyCameraValue(float old, float base, bool sharedWheel) {
+	constexpr float OLD_MAX = 2.0f;   // DESIGN: last legacy wheel choice
+	return sharedWheel && old > OLD_MAX ? old : old * base;
+}
 // CAM-002 R3: the target distance after a zoom key (dir -1 in, 1 out)
 inline float KeyZoom(const CamValues& v, float dMin, float dMax, float u, int dir, bool fast) {
 	const float t = dMin * std::pow(dMax / dMin, u);

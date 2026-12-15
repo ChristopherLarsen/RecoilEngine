@@ -102,6 +102,12 @@ KT1_CASE("INPUT-CAMERA", "limits follow the view and the map; keys and the turn 
 	KT1_CHECK(!FadeShown(FadeAlpha(1, 1, false)) && FadeShown(FadeAlpha(1, 1, true)));
 }
 
+KT1_CASE("INPUT-CAMERA-OPTIONS", "migrate old multipliers without multiplying an absolute wheel setting twice") {
+	KT1_CHECK(LegacyCameraValue(1.0f, 40, true) == 40 && LegacyCameraValue(2.0f, 40, true) == 80);
+	KT1_CHECK(LegacyCameraValue(0.75f, 40, true) == 30 && LegacyCameraValue(75, 40, true) == 75);
+	KT1_CHECK(LegacyCameraValue(2.0f, 90, false) == 180 && LegacyCameraValue(1.5f, 80, false) == 120);
+}
+
 KT1_CASE("INPUT-ZOOMLOCK", "lock_zoom gates wheel notches only; keys pass and a second toggle restores the wheel") {
 	ZoomLock lock;
 	KT1_CHECK(!lock.on && lock.Gate(-1, true) == -1 && lock.Gate(1, true) == 1);   // 1: unlocked, the wheel passes

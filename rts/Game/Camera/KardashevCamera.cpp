@@ -52,8 +52,8 @@
 #include <cmath>
 
 CONFIG(bool,  KardashevCamera).defaultValue(true).description("supcom: start in our own camera (KardashevCamera); 0 starts the stock spring camera (CamMode) as in Recoil.");
-CONFIG(float, KardashevCamWheelSensitivity).defaultValue(1.0f).minimumValue(0.1f).maximumValue(4.0f).description("supcom: KardashevCamera wheel notch size, times the default.");
-CONFIG(float, KardashevCamPanSpeed).defaultValue(1.0f).minimumValue(0.1f).maximumValue(4.0f).description("supcom: KardashevCamera pan speed (keys, edge, middle-drag), times the default.");
+CONFIG(float, KardashevCamWheelSensitivity).defaultValue(1.0f).minimumValue(0.01f).maximumValue(4.0f).description("supcom: KardashevCamera wheel notch size, times the default.");
+CONFIG(float, KardashevCamPanSpeed).defaultValue(1.0f).minimumValue(0.1f).maximumValue(5.0f).description("supcom: KardashevCamera pan speed (keys, edge, middle-drag), times the default.");
 CONFIG(float, KardashevCamRotateSpeed).defaultValue(1.0f).minimumValue(0.1f).maximumValue(4.0f).description("supcom: KardashevCamera rotation speed, times the default.");
 CONFIG(bool,  KardashevCamInvertPan).defaultValue(false).description("supcom: KardashevCamera middle-drag pans the other way.");
 CONFIG(bool,  KardashevCamEdgePan).defaultValue(true).description("supcom: KardashevCamera screen-edge panning of the main view; 0 turns it off.");

@@ -111,15 +111,10 @@ int LFilters(lua_State* L) {
 
 // ---- the camera ----
 struct CameraRow { const char* id; const char* label; std::vector<float> values; bool defaultOn = false; };   // without values: No and Yes
+// Only extensions belong here. The standard controls already come from hud_options.
 const std::vector<CameraRow>& CameraRows() {
 	static const auto* rows = new std::vector<CameraRow>{                              // kept: statics of other files may still read it at exit
-		{"cam_wheel", "Wheel zoom step", {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f}},      // DESIGN: the choices, here and below
-		{"cam_pan", "Pan speed", {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f}},              // DESIGN
 		{"cam_rotate", "Rotation speed", {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f}},      // DESIGN
-		{"cam_invertpan", "Invert middle-drag pan", {}},
-		{"cam_edgepan", "Screen edge pans the view", {}, true},
-		{"cam_arrowpan", "Arrow keys pan the view", {}, true},
-		{"cam_pop", "Zoom pop distance", {0.6f, 0.8f, 1.0f, 1.5f, 2.0f, 3.0f}},        // DESIGN
 		{"cam_free", "Free camera: keep turns and tilts (Ctrl+V)", {}},
 		{"cam_lock", "Commander lock: selecting the commander follows it", {}},
 		{"cam_northup", "Return to north up after a turn", {}},
