@@ -7,6 +7,7 @@
 #include <array>
 #include <cctype>
 #include <cstdlib>
+#include <string_view>
 
 namespace KT1::Core::FxGuard {
 namespace {
@@ -176,6 +177,8 @@ std::string Ladder::Step(const SettingsIo& io) {
 	const Engine now = expect ? *expect : ReadEngine(io);
 	for (const StepRow& step: STEPS) {
 		if (std::find(taken.begin(), taken.end(), step.id) != taken.end() || !step.applies(now)) continue;
+		// Ultra still steps down the shadow map and water, but retains the player's ground shadows.
+		if (std::string_view(step.id) == "shadows_off" && io.get("KardashevGfxPreset") == "ultra") continue;
 		if (saved.empty()) {
 			saved = Encode({std::to_string(Int(io.get("Water"), 1)), std::to_string(Int(io.get("Shadows"), 1)),
 				std::to_string(Int(io.get("ShadowMapSize"), SMALL_MAP))});

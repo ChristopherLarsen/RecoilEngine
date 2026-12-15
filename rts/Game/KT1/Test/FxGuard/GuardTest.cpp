@@ -94,3 +94,20 @@ KT1_CASE("FXG-LADDER", "steps down in order, once each, and puts back what the p
 	Ladder late;
 	for (int t = 0; t < 30; ++t) KT1_CHECK(late.Update(1.0f, 40.0f, 181.0f, f.Io()).empty());
 }
+
+KT1_CASE("FXG-ULTRA", "Ultra retains the player's shadow choice under sustained load") {
+	for (const std::string shadows: {"0", "1"}) {
+		Fake f;
+		f.set = {{"Water", "4"}, {"Shadows", shadows}, {"ShadowMapSize", "8192"}, {"KardashevGfxPreset", "ultra"}};
+		Ladder l;
+		for (int t = 0; t < 60; ++t) {
+			l.Update(1.0f, 40.0f, static_cast<float>(t), f.Io());
+			KT1_CHECK_EQ(f.set["Shadows"], shadows);
+		}
+		KT1_CHECK_EQ(f.set["Water"], "0");
+		KT1_CHECK_EQ(f.set["ShadowMapSize"], shadows == "1" ? "2048" : "8192");
+		l.Restore(f.Io());
+		KT1_CHECK_EQ(f.set["Shadows"], shadows);
+		KT1_CHECK_EQ(f.set["Water"], "4");
+	}
+}
