@@ -38,6 +38,13 @@ inline float LegacyCameraValue(float old, float base, bool sharedWheel) {
 	constexpr float OLD_MAX = 2.0f;   // DESIGN: last legacy wheel choice
 	return sharedWheel && old > OLD_MAX ? old : old * base;
 }
+// 19-012: speed is relative to the normal rotation rate. The Ctrl row
+// stores a scale of the accelerated rate, with its default labelled 2x.
+inline float KeyboardTurnRate(float degrees, float boost, float speed, float fast, bool ctrl) {
+	const float normal = degrees * std::clamp(speed, 0.1f, 10.0f);   // DESIGN: 10% to 1000%
+	const float accel = std::max(1.0f, boost * std::clamp(fast, 0.5f, 5.0f));   // DESIGN: nominal 1x through 10x
+	return normal * (ctrl ? accel : 1.0f) * std::numbers::pi_v<float> / 180.0f;
+}
 // CAM-002 R3: the target distance after a zoom key (dir -1 in, 1 out)
 inline float KeyZoom(const CamValues& v, float dMin, float dMax, float u, int dir, bool fast) {
 	const float t = dMin * std::pow(dMax / dMin, u);

@@ -108,6 +108,15 @@ KT1_CASE("INPUT-CAMERA-OPTIONS", "migrate old multipliers without multiplying an
 	KT1_CHECK(LegacyCameraValue(2.0f, 90, false) == 180 && LegacyCameraValue(1.5f, 80, false) == 120);
 }
 
+KT1_CASE("INPUT-KEY-TURN", "normal speed, neutral Ctrl and acceleration cover the whole rotation menu") {
+	const float turn = KeyboardTurnRate(90, 2, 1, 1, false);
+	KT1_CHECK(Near(turn, std::numbers::pi_v<float> / 2));
+	KT1_CHECK(Near(KeyboardTurnRate(90, 1.98f, 1, 0.5f, true), turn));
+	KT1_CHECK(Near(KeyboardTurnRate(90, 2, 1, 1, true), turn * 2));
+	KT1_CHECK(Near(KeyboardTurnRate(90, 2, 10, 5, true), turn * 100, 0.001f));
+	KT1_CHECK(Near(KeyboardTurnRate(90, 2, 0.1f, 5, false), turn * 0.1f));
+}
+
 KT1_CASE("INPUT-ZOOMLOCK", "lock_zoom gates wheel notches only; keys pass and a second toggle restores the wheel") {
 	ZoomLock lock;
 	KT1_CHECK(!lock.on && lock.Gate(-1, true) == -1 && lock.Gate(1, true) == 1);   // 1: unlocked, the wheel passes

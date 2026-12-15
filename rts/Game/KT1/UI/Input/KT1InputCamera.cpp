@@ -371,11 +371,13 @@ private:
 		}
 	}
 	// C-7: the rotate keys turn the view while held, at any zoom, and the turn is kept (Ctrl: faster)
-	static int KeyCodeOf(const char* id) {
-		const auto spec = HudActions::KeyName(id);
-		if (spec.empty()) return 0;
-		const auto plus = spec.rfind('+');
-		return keyCodes.GetCode(plus == std::string::npos ? spec : spec.substr(plus + 1));
+	static int KeyCodeOf(const char* id, bool held = false) {
+		for (const auto& spec: HudActions::Map().Keys(id)) {
+			const auto plus = spec.rfind('+');
+			const int code = keyCodes.GetCode(plus == std::string::npos ? spec : spec.substr(plus + 1));
+			if (code > 0 && (!held || Input::KeyDown(code))) return code;
+		}
+		return 0;
 	}
 	// test only (mod option kt1_portleavestest 19-012): both keyboard turn actions have a key that reaches a key code
 	void PortLeavesTest() {
@@ -387,7 +389,7 @@ private:
 	}
 	bool testDone = false;
 	void StartSpinKey(int dir) {
-		const int key = KeyCodeOf(dir < 0 ? "cam_turn_left" : "cam_turn_right");
+		const int key = KeyCodeOf(dir < 0 ? "cam_turn_left" : "cam_turn_right", true);
 		if (key > 0) spinKey = Spin{key, static_cast<float>(dir)};
 	}
 	void SpinKeys(float dt) {
@@ -395,9 +397,10 @@ private:
 		if (!Input::KeyDown(spinKey->key)) return spinKey.reset();
 		const auto keys = U::Keys();
 		if (keys.alt) return;
-		// 19-012: the player scales the key turn (cam_keyspin) and the Ctrl acceleration (cam_keyspinfast), both 1 by default
-		const float speed = std::clamp(ProfileNumber("cam_keyspin", 1.0f), 0.1f, 4.0f), fast = std::clamp(ProfileNumber("cam_keyspinfast", 1.0f), 0.25f, 4.0f);   // DESIGN: option bounds
-		const float rate = pace.keySpin * speed * (keys.ctrl ? pace.keySpinFast * fast : 1.0f) * std::numbers::pi_v<float> / 180.0f;   // DESIGN: degrees to radians
+		// The two settings are stored relative to the tuned speeds. With
+		// the lowest Ctrl setting a press should never slow the camera.
+		const float rate = I::KeyboardTurnRate(pace.keySpin, pace.keySpinFast, ProfileNumber("cam_keyspin", 1.0f),
+			ProfileNumber("cam_keyspinfast", 1.0f), keys.ctrl);
 		Input::SetCamera({{"turn", spinKey->dir * rate * dt}});
 	}
 
