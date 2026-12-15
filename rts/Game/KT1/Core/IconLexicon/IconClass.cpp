@@ -17,7 +17,7 @@ namespace {
 constexpr float HALF = 0.5f;       // DESIGN: a centre is half a size in
 constexpr float SIDES = 2.0f;      // REQ UI-424 v5 R2: the rim is on every side
 constexpr int AXES = 2;            // DESIGN: width and height
-constexpr int MAX_BARS = 3;        // REQ UI-424 v5 R7: one, two or three bars; an experimental shows three
+constexpr int MAX_BARS = 3;        // REQ UI-424 v5 R7: one, two or three bars; special icons have no bars
 
 // icon_tier: "X" is experimental, a number is itself, anything else is 1 (icon_lex Fields)
 int TierOf(std::string_view text) {
@@ -69,8 +69,12 @@ std::string_view GroupName(Shape shape, const IconSizeConfig& sizes) {
 	switch (shape) {
 		case Shape::Diamond: return "land_vehicle";
 		case Shape::Square: return "structure";
+		case Shape::Gunship:
 		case Shape::Rect: return "factory";
 		case Shape::Circle: return "commander";
+		case Shape::Experimental: return "super_unit";
+		case Shape::Bomber: return "bomber";
+		case Shape::Naval: return "naval";
 		default: return sizes.unmeasured;
 	}
 }
@@ -98,11 +102,16 @@ bool ParseNumber(std::string_view text, float& out) {
 }
 
 Shape ShapeFor(std::string_view outline, std::string_view glyph, int tier, bool command) {
-	if (command || tier == TIER_EXPERIMENTAL) return Shape::Circle;
-	if (glyph == "facLand" || glyph == "facAir" || glyph == "facSea") return Shape::Rect;
-	const std::string_view o = Or(outline, "land");
-	if (o == "square" || o == "circle" || o == "wall") return Shape::Square;
-	if (o == "intercept" || o == "bomber" || o == "fbomber" || o == "gunship" || o == "transport") return Shape::Triangle;
+	if (command) return Shape::Circle;
+	if (tier == TIER_EXPERIMENTAL) return Shape::Experimental;
+	if (glyph == "facLand" || glyph == "facAir" || glyph == "facSea" ||
+	    glyph == "facLandA" || glyph == "facAirA" || glyph == "facSeaA") return Shape::Rect;
+	if (outline == "wall") return Shape::Wall;
+	if (outline == "square" || outline == "circle") return Shape::Square;
+	if (outline == "gunship" || outline == "transport") return Shape::Gunship;
+	if (outline == "bomber") return Shape::Bomber;
+	if (outline == "intercept" || outline == "fbomber") return Shape::Triangle;
+	if (DomainOf(outline) == Domain::Sea) return Shape::Naval;
 	return Shape::Diamond;
 }
 
@@ -126,8 +135,9 @@ IconClass ClassFor(const IconDefFacts& def, const IconConfig& config) {
 	cls.command = !def.command.empty();
 	cls.domain = DomainOf(outline);
 	cls.shape = ShapeFor(outline, glyph, tier, cls.command);
+	if (def.walker && cls.shape == Shape::Diamond) cls.shape = Shape::Rect;
 	cls.tier = static_cast<uint8_t>(std::clamp(tier, 0, static_cast<int>(UINT8_MAX)));
-	cls.bars = static_cast<uint8_t>(std::clamp(tier, 1, MAX_BARS));
+	cls.bars = (cls.command || tier == TIER_EXPERIMENTAL || outline == "wall") ? 0 : static_cast<uint8_t>(std::clamp(tier, 1, MAX_BARS));
 	cls.drawGroup = DrawGroupOf(def, outline, cls.domain);
 	cls.mark = glyph != "none" || cls.command;
 	cls.wall = outline == "wall";
@@ -167,6 +177,10 @@ float NearestStep(const IconSizeConfig& sizes, float value) {
 }
 
 void BodyOf(Shape shape, const IconConfig& config, float (&body)[2]) {
+	if (shape == Shape::Wall && config.style.wall_px > 0.0f) {
+		body[0] = body[1] = config.style.wall_px;
+		return;
+	}
 	const IconGroupSize* group = FindGroup(config.sizes, GroupName(shape, config.sizes));
 	if (group == nullptr) group = FindGroup(config.sizes, config.sizes.unmeasured);
 	for (int axis = 0; axis < AXES; ++axis) body[axis] = group != nullptr ? group->body[axis] : 0.0f;
@@ -178,16 +192,18 @@ IconBox BoxFor(Shape shape, float scale, const IconConfig& config) {
 	const IconGroupSize* group = FindGroup(sizes, GroupName(shape, sizes));
 	if (group == nullptr) group = unmeasured;
 	if (group == nullptr) return {};
+	float body[AXES];
+	BodyOf(shape, config, body);
 	float extent[AXES] = {group->extent[0], group->extent[1]};
-	if (extent[0] <= 0.0f && extent[1] <= 0.0f) {
+	if (shape == Shape::Wall || (extent[0] <= 0.0f && extent[1] <= 0.0f)) {
 		// no measured extent (OPEN-UI424-1): the body plus the unmeasured group's bar strip
 		for (int axis = 0; axis < AXES; ++axis) {
 			float strip = 0.0f;
 			if (unmeasured != nullptr && unmeasured->extent[axis] > 0.0f) strip = unmeasured->extent[axis] - unmeasured->body[axis];
-			extent[axis] = group->body[axis] + strip;
+			extent[axis] = body[axis] + strip;
 		}
 	}
-	const float bodyH = group->body[1] * scale;
+	const float bodyH = body[1] * scale;
 	const float rim = sizes.selected_rim_px * scale;   // UI-424 v5 R4: the rim scales with the icon
 	IconBox box;
 	box.w = extent[0] * scale + SIDES * rim;

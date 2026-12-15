@@ -37,13 +37,13 @@ KT1_CASE("ICOCLS-SHAPE", "the class sets the shape, command and experimental fir
 	KT1_CHECK(ShapeFor("", "", 1, false) == Shape::Diamond);
 	KT1_CHECK(ShapeFor("hover", "none", 3, false) == Shape::Diamond);
 	KT1_CHECK(ShapeFor("square", "bolt", 2, false) == Shape::Square);
-	KT1_CHECK(ShapeFor("wall", "none", 1, false) == Shape::Square);
+	KT1_CHECK(ShapeFor("wall", "none", 1, false) == Shape::Wall);
 	KT1_CHECK(ShapeFor("circle", "none", 1, false) == Shape::Square);
 	KT1_CHECK(ShapeFor("square", "facAir", 2, false) == Shape::Rect);
 	KT1_CHECK(ShapeFor("fbomber", "none", 2, false) == Shape::Triangle);
-	KT1_CHECK(ShapeFor("transport", "none", 1, false) == Shape::Triangle);
+	KT1_CHECK(ShapeFor("transport", "none", 1, false) == Shape::Gunship);
 	KT1_CHECK(ShapeFor("land", "star", 1, true) == Shape::Circle);
-	KT1_CHECK(ShapeFor("square", "facLand", TIER_EXPERIMENTAL, false) == Shape::Circle);
+	KT1_CHECK(ShapeFor("square", "facLand", TIER_EXPERIMENTAL, false) == Shape::Experimental);
 }
 
 KT1_CASE("ICOCLS-KEY", "the atlas key of a def: shape, mark, direct-fire bars, double outline") {
@@ -87,7 +87,7 @@ KT1_CASE("ICOCLS-FIELDS", "tier bars, mark, domain, draw group and size follow t
 	KT1_CHECK_EQ(static_cast<int>(commander.drawGroup), 4);
 	KT1_CHECK_EQ(commander.size, 1.45f);
 	const IconClass experimental = ClassFor(Def("land", "guns", "X"), config);
-	KT1_CHECK_EQ(static_cast<int>(experimental.bars), 3);
+	KT1_CHECK_EQ(static_cast<int>(experimental.bars), 0);
 	KT1_CHECK_EQ(static_cast<int>(experimental.tier), TIER_EXPERIMENTAL);
 	KT1_CHECK_EQ(static_cast<int>(experimental.drawGroup), 4);
 	IconDefFacts sized = Def("land", "guns", "1");
@@ -123,6 +123,25 @@ KT1_CASE("ICOCLS-STEP", "a stored scale reads as its nearest step, a tie going u
 	KT1_CHECK_EQ(NearestStep(sizes, 1.75f), 2.0f);
 	KT1_CHECK_EQ(NearestStep(sizes, 9.0f), 2.0f);
 	KT1_CHECK_EQ(NearestStep(sizes, -3.0f), 1.0f);
+}
+
+KT1_CASE("ICOCLS-BODIES", "World and minimap use filled pixels before the outline and selection") {
+	const IconConfig config;
+	const struct { const char* outline; const char* glyph; const char* tier; bool walker; int w, h, bars; } rows[] = {
+		{"land", "guns", "1", false, 11, 11, 1}, {"land", "guns", "1", true, 13, 7, 1},
+		{"square", "facLandA", "3", false, 13, 7, 3}, {"gunship", "none", "2", false, 13, 7, 2},
+		{"bomber", "none", "3", false, 15, 8, 3}, {"ship", "none", "2", false, 11, 8, 2},
+		{"sub", "none", "1", false, 11, 8, 1}, {"carrier", "deck", "3", false, 11, 8, 3},
+		{"wall", "none", "1", false, 5, 5, 0}, {"amph", "none", "X", false, 9, 9, 0},
+	};
+	for (const auto& row: rows) {
+		auto def = Def(row.outline, row.glyph, row.tier);
+		def.walker = row.walker;
+		const auto cls = ClassFor(def, config);
+		float body[2];
+		BodyOf(cls.shape, config, body);
+		KT1_CHECK(body[0] == row.w && body[1] == row.h && cls.bars == row.bars);
+	}
 }
 
 KT1_CASE("ICOCLS-BOX", "the box is the extent plus the rim on every side; unmeasured groups take the land bar strip") {

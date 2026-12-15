@@ -30,6 +30,10 @@ KT1_CASE("ICONGEN-CONTACT", "19-049: an unidentified contact is drawn grey in th
 		KT1_CHECK(MakeInstance(config, params, nullptr, unit, paint, IconKind::Contact, out));
 		KT1_CHECK_EQ(out.shape, static_cast<float>(r.shape));
 		KT1_CHECK_EQ(out.colour[0], config.style.contact_grey[0]);
+		IconClass hidden;
+		hidden.shape = Shape::Bomber;
+		KT1_CHECK(MakeInstance(config, params, &hidden, unit, paint, IconKind::Contact, out));
+		KT1_CHECK_EQ(out.shape, static_cast<float>(r.shape));
 	}
 }
 

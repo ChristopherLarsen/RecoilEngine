@@ -30,7 +30,9 @@ struct IconSizeConfig {
 		{"land_vehicle", {11.0f, 11.0f}, {16.0f, 16.0f}},   // REQ UI-424 v4 R1 (design layer, owner review 2026-11-13)
 		{"structure", {9.0f, 9.0f}, {0.0f, 0.0f}},          // REQ UI-424 v4 R1 (design)
 		{"commander", {10.0f, 10.0f}, {0.0f, 0.0f}},        // REQ UI-424 v4 R1 (design)
-		{"super_unit", {10.0f, 10.0f}, {0.0f, 0.0f}},       // REQ UI-424 v4 R1 (design)
+		{"super_unit", {9.0f, 9.0f}, {0.0f, 0.0f}},         // DESIGN: experimental
+		{"naval", {11.0f, 8.0f}, {0.0f, 0.0f}},             // DESIGN: ships and submarines
+		{"bomber", {15.0f, 8.0f}, {0.0f, 0.0f}},            // DESIGN: bomber
 		{"factory", {13.0f, 7.0f}, {0.0f, 0.0f}},           // REQ UI-424 v4 R1 (design)
 	};
 	std::string unmeasured = "land_vehicle";   // DESIGN: the group of a shape with no measured size; its bar strip serves groups without extent
@@ -62,7 +64,7 @@ struct IconStyleConfig {
 	float cloak_alpha = 0.35f;             // DESIGN: fill alpha of a cloaked unit
 	float halo_px = 0.0f;                  // PARITY (icons I-5): extra room around a selected icon beyond its ring
 	float alt_min_px = 0.0f;               // PARITY (icons I-12): 0 = off (the original has no Alt enlarge); > 0: with Alt every icon is at least this large
-	float wall_px = 8.0f;                  // PARITY (icons I-8): a wall's icon, px at scale one (the original shows walls small, never hides them)
+	float wall_px = 5.0f;                  // PARITY (icons I-8): a wall's icon, px at scale one (the original shows walls small, never hides them)
 	float badge_px[2] = {9.0f, 9.0f};      // PARITY (icons I-7): the pause badge, px at scale one
 	float stun_px[2] = {7.0f, 9.0f};       // PARITY (icons I-7): the stun badge
 	float badge_rise = 6.0f;               // PARITY (icons I-7): px from the icon centre up to the badge centre

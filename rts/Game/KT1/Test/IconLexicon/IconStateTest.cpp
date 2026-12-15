@@ -198,7 +198,7 @@ KT1_CASE("ICOSET-WALL", "parity I-8: a wall shows a small icon; Alt enlarges not
 	World w;
 	IconInstance out;
 	KT1_CHECK(MakeInstance(w.config, w.params, &w.classes[2], w.Own(1, 2), w.paints[0], IconKind::Full, out));
-	KT1_CHECK(out.width < 20.0f && out.scale < 1.0f && out.scale > 0.8f);   // an 8 px body against the 9 px structure
+	KT1_CHECK(out.width == 14.0f && out.scale == 1.0f && out.bars == 0.0f);
 	w.params.alt = true;
 	KT1_CHECK(MakeInstance(w.config, w.params, &w.classes[0], w.Own(2), w.paints[0], IconKind::Full, out));
 	KT1_CHECK_EQ(out.width, 20.0f);

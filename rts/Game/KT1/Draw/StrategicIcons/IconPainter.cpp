@@ -3,10 +3,8 @@
 // frame, no depth, view pixels. One instance per place of the draw order, so the buffer order is the draw order.
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include "IconPainter.h"
-#include "IconShader.h"
 #include "IconShaderText.h"
 
 #include "Game/Camera.h"
@@ -33,26 +31,8 @@ bool IconPainter::Fail(const std::string& reason) {
 
 bool IconPainter::Init(const IL::IconConfig& config) {
 	Kill();
-	const std::string units = UnitBlock();
-	if (units.empty()) return Fail("no engine unit uniform block with drawPos");
-	std::string vertex = ICON_VS;
-	Replace(vertex, "@UNITS@", units);
-	Replace(vertex, "@HALO@", Literal(config.style.halo_px));
-	// room above the box for a badge: its top less half the box, rounded up, plus 1 px
-	const float badgeTop = config.style.badge_rise + 0.5f * std::max(config.style.badge_px[1], config.style.stun_px[1]);
-	Replace(vertex, "@BADGE_PAD@", Literal(std::ceil(std::max(0.0f, badgeTop - 6.0f)) + 1.0f));
-	// room outside the box for an underlay ring: its farthest edge past the box at scale one, rounded up, plus 1 px
-	float underlayPad = 0.0f;
-	const float expand = config.style.underlay_expand * config.style.underlay_scale;
-	for (const IL::Shape shape: {IL::Shape::Diamond, IL::Shape::Square, IL::Shape::Rect, IL::Shape::Circle, IL::Shape::Triangle}) {
-		float body[2] = {0.0f, 0.0f};
-		IL::BodyOf(shape, config, body);
-		const IL::IconBox box = IL::BoxFor(shape, 1.0f, config);
-		const float cy = box.h * 0.5f - config.sizes.selected_rim_px - body[1] * 0.5f;   // the body's centre in the box (FS)
-		const float ox = body[0] * 0.5f * expand, oy = body[1] * 0.5f * expand;
-		underlayPad = std::max({underlayPad, ox - box.w * 0.5f, cy + oy - box.h * 0.5f, oy - cy - box.h * 0.5f});
-	}
-	Replace(vertex, "@UNDERLAY_PAD@", Literal(std::ceil(std::max(0.0f, underlayPad)) + 1.0f));
+	const std::string vertex = VertexSource(config);
+	if (vertex.empty()) return Fail("no engine unit uniform block with drawPos");
 	const std::string fragment = FragmentSource(config, "", "");
 	shader = shaderHandler->CreateProgramObject("[KT1]", NAME);
 	shader->AttachShaderObject(shaderHandler->CreateShaderObject(vertex, "", GL_VERTEX_SHADER));

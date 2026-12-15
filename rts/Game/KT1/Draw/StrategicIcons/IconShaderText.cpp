@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 draw: the icon shaders' text (see IconShaderText.h).
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include "IconShader.h"
@@ -29,8 +31,8 @@ std::string Body(IL::Shape shape, const IL::IconConfig& config) {
 // the body size by shape number, the diamond last (icon_lex ShaderText)
 std::string BodyChain(const IL::IconConfig& config) {
 	std::string chain;
-	for (const IL::Shape shape: {IL::Shape::Square, IL::Shape::Rect, IL::Shape::Circle, IL::Shape::Triangle})
-		chain += "sh == " + std::to_string(static_cast<int>(shape)) + " ? " + Body(shape, config) + " : ";
+	for (int i = 1; i < static_cast<int>(IL::Shape::Count); ++i)
+		chain += "sh == " + std::to_string(i) + " ? " + Body(static_cast<IL::Shape>(i), config) + " : ";
 	return chain + Body(IL::Shape::Diamond, config);
 }
 
@@ -59,6 +61,31 @@ std::string UnitBlock() {
 	if (members.find("drawPos") == std::string::npos) return {};
 	return "struct UnitUniforms " + members
 	       + ";\nlayout (std140, binding = 1) readonly buffer UnitUniformsBuffer { UnitUniforms uni[]; };\n";
+}
+
+std::string VertexSource(const IL::IconConfig& config) {
+	const std::string units = UnitBlock();
+	if (units.empty()) return {};
+	std::string vertex = ICON_VS;
+	Replace(vertex, "@UNITS@", units);
+	Replace(vertex, "@HALO@", Literal(config.style.halo_px));
+	// room above the box for a badge: its top less half the box, rounded up, plus 1 px
+	const float badgeTop = config.style.badge_rise + 0.5f * std::max(config.style.badge_px[1], config.style.stun_px[1]);
+	Replace(vertex, "@BADGE_PAD@", Literal(std::ceil(std::max(0.0f, badgeTop - 6.0f)) + 1.0f));
+	// room outside the box for an underlay ring: its farthest edge past the box at scale one, rounded up, plus 1 px
+	float underlayPad = 0.0f;
+	const float expand = config.style.underlay_expand * config.style.underlay_scale;
+	for (int i = 0; i < static_cast<int>(IL::Shape::Count); ++i) {
+		const IL::Shape shape = static_cast<IL::Shape>(i);
+		float body[2] = {0.0f, 0.0f};
+		IL::BodyOf(shape, config, body);
+		const IL::IconBox box = IL::BoxFor(shape, 1.0f, config);
+		const float cy = box.h * 0.5f - config.sizes.selected_rim_px - body[1] * 0.5f;   // the body's centre in the box (FS)
+		const float ox = body[0] * 0.5f * expand, oy = body[1] * 0.5f * expand;
+		underlayPad = std::max({underlayPad, ox - box.w * 0.5f, cy + oy - box.h * 0.5f, oy - cy - box.h * 0.5f});
+	}
+	Replace(vertex, "@UNDERLAY_PAD@", Literal(std::ceil(std::max(0.0f, underlayPad)) + 1.0f));
+	return vertex;
 }
 
 std::string FragmentSource(const IL::IconConfig& config, const std::string& decl, const std::string& branch) {

@@ -161,15 +161,9 @@ bool MakeInstance(const IconConfig& config, const IconParams& params, const Icon
 	if (kind == IconKind::None || (kind != IconKind::Contact && cls == nullptr)) return false;
 	const bool contact = kind == IconKind::Contact;
 	Shape shape = Shape::Diamond;
-	if (cls != nullptr) shape = cls->shape;
+	if (!contact) shape = cls->shape;
 	else shape = GenericShape(GenericLayerOf(false, LayerOf(unit.pos[1], unit.groundHeight, config.view)));   // 19-049
-	float scale = params.scale;
-	if (!contact && cls->wall && config.style.wall_px > 0.0f) {   // PARITY (icons I-8): walls show a small icon
-		float body[2] = {0.0f, 0.0f};
-		BodyOf(shape, config, body);
-		const float most = std::max(body[0], body[1]);
-		if (most > 0.0f) scale *= config.style.wall_px / most;
-	}
+	const float scale = params.scale;
 	const IconBox box = BoxFor(shape, scale, config);
 	float w = box.w, h = box.h;
 	const float px = std::max(w, h);

@@ -1,8 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 draw: the strategic icon shader (LUA-FREE D01): icon_lex's VS_GPU and the procedural branch of its FS, line for line,
-// so the pixels are the same. The words between @ signs are the config's numbers, written in as literals. The vertex
-// shader turns the batch's corner (-1..1) into the corner and the diagonal of the Lua's triangle strip. Private to this
-// folder.
+// Shared world and minimap icon shaders. Dimensions are framebuffer pixels at the chosen icon scale.
 
 #ifndef KT1_DRAW_ICON_SHADER_H
 #define KT1_DRAW_ICON_SHADER_H
@@ -33,14 +30,14 @@ const float UNDERLAY_PAD = @UNDERLAY_PAD@;
 void main() {
 	vec2 corner = vec2(0.5 - 0.5 * quad.x, 0.5 + 0.5 * quad.y);
 	int fl = int(uvr.z + 0.5);
-	float pad = ((fl & 1) != 0) ? HALO + 1.0 : 0.0;                 // selected: room for the halo (screen px)
+	float pad = ((fl & 1) != 0) ? HALO + uvr.w + 1.0 : 0.0;         // selected: outline beyond the body and pixel snapping
 	if ((fl & 24) != 0) pad = max(pad, BADGE_PAD * uvr.w);          // a pause or stun badge sits above the icon
 	if ((fl & 64) != 0) pad = max(pad, UNDERLAY_PAD * uvr.w);       // the underlay ring sits outside the body
 	vec2 l = (corner - 0.5) * (rect.zw + 2.0 * pad);
 	lp = l; vshape = uvr; vbox = rect.zw; vcol = col; vfade = par.y; vunder = par.z;
 	vec4 cp = camProj * camView * vec4(wpos.w > 0.5 ? wpos.xyz : uni[uint(rect.y + 0.5)].drawPos.xyz, 1.0);
 	if (cp.w <= 0.0 || rect.z <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // behind the camera, or hidden
-	vec2 c = floor((cp.xy / cp.w * 0.5 + 0.5) * viewSize - vec2(0.0, rect.x)) + 0.5;   // on a pixel centre: the 1 px outline and rim fall on whole pixels on every side
+	vec2 c = floor((cp.xy / cp.w * 0.5 + 0.5) * viewSize) + 0.5 - vec2(0.0, rect.x);   // on a pixel centre: the 1 px outline and rim fall on whole pixels on every side
 	float cs = cos(par.x), sn = sin(par.x);
 	vec2 p = c + vec2(cs * l.x - sn * l.y, sn * l.x + cs * l.y);
 	gl_Position = vec4(p / viewSize * 2.0 - 1.0, 0.0, 1.0);
@@ -60,11 +57,14 @@ out vec4 frag;
 // signed distance (px, < 0 inside) of the body shape about its centre
 float body(vec2 p, int sh, vec2 b) {
 	vec2 h = b * 0.5;
+	if (sh == 8) {   // naval: flat ends where the two centre rows meet
+		return abs(p.x) / h.x + max(0.0, abs(p.y) - 0.5) / (h.y - 0.5) - 1.0;
+	}
 	if (sh == 0) return (abs(p.x) / h.x + abs(p.y) / h.y - 1.0) * min(h.x, h.y) * 0.7071;   // diamond
-	if (sh == 3) return length(p) - h.x;                                                    // circle
-	if (sh == 4) {                                                                           // triangle, point up
-		vec2 n = normalize(vec2(2.0 * h.y, h.x));
-		return max(-h.y - p.y, dot(vec2(abs(p.x), p.y - h.y), n));
+	if (sh == 3 || sh == 5) return length(p) - h.x;                                                    // circle
+	if (sh == 4 || sh == 6 || sh == 7) {   // fighter, bomber, gunship: the base spans the last pixel row
+		float halfWidth = h.x * clamp((h.y - 0.5 - p.y) / max(1.0, b.y - 1.0), 0.0, 1.0);
+		return max(abs(p.y) - h.y, abs(p.x) - max(0.5, halfWidth));
 	}
 	vec2 d = abs(p) - h; return max(d.x, d.y);                                               // square, wide rectangle
 }
@@ -76,23 +76,29 @@ void main() {
 	int tier = int(vshape.y + 0.5);
 	int fl = int(vshape.z + 0.5);
 	vec2 bsz = @BODY@;
-	bsz *= sc;
-	float rim = @RIM@ * sc;
-	vec2 c = vec2(0.0, vbox.y * 0.5 - rim - bsz.y * 0.5);       // body centre in box px
-	vec2 p = lp - c;
-	float d = body(p, sh, bsz);
+	// Sample one logical pixel lattice at every scale. Even spans straddle the anchor pixel.
+	float rim = @RIM@;
+	vec2 c = vec2(0.0, vbox.y * 0.5 - (rim + bsz.y * 0.5) * sc);
+	vec2 parity = 0.5 * mod(bsz, 2.0);
+	vec2 p = floor((lp - c) / sc + parity + 0.001) + (0.5 - parity);
+	bool selected = (fl & 1) != 0;
+	bool fighter = sh == 4;
+	vec2 outline = bsz + vec2(2.0);
+	// Fighters have one additional row at the base of the outline.
+	vec2 edgeP = p;
+	if (fighter) { outline.y += 1.0; edgeP.y += 0.5; }
 	vec3 rgb = vcol.rgb;
 	bool hovered = (fl & 2) != 0;
 	if (hovered) rgb = mix(rgb, vec3(1.0), @HOVER@);              // hovered: lighter body (0: off)
 	bool base = (fl & 32) == 0;                                   // PARITY (icons I-7): 32: the badge alone
-	float aIn = base ? clamp(0.5 - (d + 1.0 * sc), 0.0, 1.0) : 0.0;   // inside the 1 px outline
-	float aShape = base ? clamp(0.5 - d, 0.0, 1.0) : 0.0;         // the shape with its outline
+	float aIn = base && body(p, sh, bsz) < 0.0 ? 1.0 : 0.0;
+	float aShape = base && body(edgeP, sh, outline) < 0.0 ? 1.0 : 0.0;
 	vec4 col = vec4(0.0);
 	if (base && (fl & 64) != 0) {                                 // DESIGN: the script-set underlay, first and untinted
 		int uk = int(vunder + 0.5);
 		if (uk >= 1 && uk <= 3) {
 			vec3 urg = uk == 1 ? @UNDERLAY_PRIMARY_RGB@ : uk == 2 ? @UNDERLAY_SECONDARY_RGB@ : @UNDERLAY_BONUS_RGB@;
-			float ud = body(p, sh, bsz * (@UNDERLAY_EXPAND@ * @UNDERLAY_SCALE@));
+			float ud = body(lp - c, sh, bsz * (sc * @UNDERLAY_EXPAND@ * @UNDERLAY_SCALE@));
 			float uband = @UNDERLAY_RING@ * sc;
 			float uring = clamp(0.5 - ud, 0.0, 1.0) * (1.0 - clamp(0.5 - (ud + uband), 0.0, 1.0));
 			col = mix(col, vec4(urg, 1.0), uring);
@@ -102,22 +108,30 @@ void main() {
 	col = mix(col, vec4(edge, 1.0), aShape);                      // the outline (and under the fill)
 	col = mix(col, vec4(rgb * vcol.a, vcol.a), aIn);              // the team colour body (faded when cloaked)
 	if (base && (fl & 4) != 0) {                                  // the role mark: a small black dot
-		float m = clamp(0.5 - (length(p) - @MARK@ * sc), 0.0, 1.0);
+		float m = clamp(0.5 - (length(p) - @MARK@), 0.0, 1.0);
 		col = mix(col, vec4(0.0, 0.0, 0.0, 1.0), m * aIn);
 	}
-	if (base && (fl & 1) != 0) {                                  // selected: a hard white ring just outside the outline
-		float dpx = d / max(length(vec2(dFdx(d), dFdy(d))), 1e-4);   // distance outside the shape in screen px
-		float r = (dpx > 0.0 && dpx <= rim) ? 1.0 : 0.0;        // hard band, no blur
-		r *= 1.0 - aShape;
-		col = col + vec4(1.0) * r;
-	}
-	float top = c.y - bsz.y * 0.5;                                // the bars: below the body's outline
-	for (int i = 0; i < @BARS@; i++) {
-		if (i >= tier || !base) break;
-		float yc = top - (@PITCH@ * float(i) + 0.5) * sc;
-		vec2 q = abs(lp - vec2(0.0, yc)) - vec2(@BAR_HALF_W@ * sc, @BAR_HALF_H@ * sc);
-		float a = clamp(0.5 - max(q.x, q.y), 0.0, 1.0);
-		col = mix(col, vec4(0.0, 0.0, 0.0, 1.0), a);
+	// A wider copy of the outline gives pointed shapes the same outside dimensions as rectangles.
+	float band = sh == 3 ? 0.5 * rim : rim;
+	if (base && selected && aShape == 0.0 && body(edgeP, sh, outline + 2.0 * band) < 0.0)
+		col = vec4(1.0);
+
+	// One row of tier marks below the outline, so tier count cannot make the icon taller.
+	if (base && tier > 0) {
+		float below = -edgeP.y - outline.y * 0.5;
+		float depth = sh == 0 && tier == 2 ? 2.0 : 3.0;
+		float halfWidth = @BAR_HALF_W@;
+		if (selected && below >= 0.0 && below < 3.0 + (fighter ? rim : 0.5 * rim) && abs(p.x) < halfWidth + band)
+			col = vec4(1.0);
+		if (below >= 0.0 && below < depth && abs(p.x) < halfWidth) {
+			col = vec4(0.0, 0.0, 0.0, 1.0);
+			for (int i = 0; i < @BARS@; i++) {
+				if (i >= tier) break;
+				float x = (float(i) - 0.5 * float(tier - 1)) * @PITCH@;
+				if (abs(p.x - x) < @BAR_HALF_H@ && abs(below - 1.5) < @BAR_HALF_H@)
+					col = vec4(rgb, 1.0);
+			}
+		}
 	}
 	// PARITY (icons I-7): the pause badge (our own red with two white strokes) and the stun badge (our own yellow) above
 	// the icon, each in a 1 px black frame; side by side when both show

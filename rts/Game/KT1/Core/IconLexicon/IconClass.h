@@ -17,7 +17,7 @@
 namespace KT1::Core::IconLexicon {
 
 // the values are the icon shader's shape numbers
-enum class Shape : uint8_t { Diamond = 0, Square = 1, Rect = 2, Circle = 3, Triangle = 4 };
+enum class Shape : uint8_t { Diamond = 0, Square = 1, Rect = 2, Circle = 3, Triangle = 4, Experimental, Bomber, Gunship, Naval, Wall, Count };
 enum class Domain : uint8_t { Land, Sea, Air, Build };
 
 constexpr int TIER_EXPERIMENTAL = 4;   // DESIGN: the tier "X"
@@ -42,7 +42,7 @@ struct IconClass {
 	Shape shape = Shape::Diamond;
 	Domain domain = Domain::Land;
 	uint8_t tier = 1;                  // 1..4 (4: experimental)
-	uint8_t bars = 1;                  // tier bars drawn, 1..3
+	uint8_t bars = 1;                  // tier bars drawn, 0..3
 	uint8_t drawGroup = 2;             // 0 walls, 1 structures, 2 ground and naval, 3 air, 4 experimentals and commanders
 	bool mark = false;                 // a role mark is drawn
 	bool command = false;
