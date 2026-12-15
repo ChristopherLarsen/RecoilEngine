@@ -1,4 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// PARITY-VALUES
 // Selection, control groups, the group bar and the start selection (code/LuaUI/Widgets/hud_select.lua). Step argument: a press
 // now is no selection (over a panel, an order or a structure armed). The widget answers "face" (a unit kind's tile), mirrors the
 // inspected units for the Lua that reads the selection, and refuses orders to them.
@@ -24,7 +25,7 @@ using S::Units;
 
 constexpr char NAME[] = "HudSelect";
 constexpr float DRAG = 6.0f;              // DESIGN: UI-SPEC 11.2, pixels at scale 1 (the default of the three tolerance options)
-constexpr float DOUBLE_TAP = 0.35f;       // DESIGN: UI-SPEC 11.2
+constexpr float DOUBLE_TAP_MS = 1000.0f;  // hud_options.toml grouptapdecay default, PARITY:26-037
 constexpr float DOUBLE_CLICK = 0.35f;     // PLACEHOLDER (SEL-004 R5)
 constexpr float LOOK = 0.4f;              // REQ UI-GAP-016 v1: T
 constexpr float BAR_REFRESH = 0.5f;       // PLACEHOLDER (RE UI-113)
@@ -142,7 +143,7 @@ protected:
 		Tick();
 		barSince += dt;
 		if (barSince > BAR_REFRESH) {
-			barSince = 0.0f;
+			barSince = 0.0f;   // DESIGN: restart the bar refresh interval
 			RefreshBar();
 		}
 	}
@@ -182,11 +183,12 @@ protected:
 			if (const auto was = groups.Forget(a); !was.empty()) lost[a] = {was, 0};
 		} else if (name == "created") fresh.push_back(a);
 		else if (name == "fromfactory") {
-			if (ProfileIs("facgroup", true) && (ArgNil(1) || ArgNumber(1) == static_cast<float>(M::MyTeam())))
-				groups.Join(a, groups.Of(static_cast<int>(ArgNumber(2))));                      // DESIGN: argument place
+			const bool own = ArgNil(1) || ArgNumber(1) == static_cast<float>(M::MyTeam());
+			groups.Produced(a, static_cast<int>(ArgNumber(2)), own, ProfileIs("facgroup", true));   // DESIGN: argument place
 		} else if (name == "made") {               // the call-in: the unit, its kind and team, the factory
 			enum Place { UNIT, KIND, TEAM, FACTORY };  // DESIGN: argument places
-			if (ProfileIs("facgroup", true) && static_cast<int>(ArgNumber(TEAM)) == M::MyTeam()) groups.Join(a, groups.Of(static_cast<int>(ArgNumber(FACTORY))));
+			const bool own = static_cast<int>(ArgNumber(TEAM)) == M::MyTeam();
+			groups.Produced(a, static_cast<int>(ArgNumber(FACTORY)), own, ProfileIs("facgroup", true));
 		} else if (name == "refuse") {             // a right press with enemies alone selected is no order
 			const bool refused = static_cast<int>(ArgNumber(4)) == RIGHT && EnemyOnly() && !NoBand();   // DESIGN: argument place
 			if (refused) Note();
@@ -244,7 +246,7 @@ private:
 	}
 
 	struct Boxed { float at = 0.0f; bool shift = false; };
-	struct Press { float x = 0, y = 0; bool shift = false, ctrl = false; Units before; };
+	struct Press { float x = 0, y = 0; Units before; };
 	struct Lost { Units groups; int age = 0; };
 	struct Entry { int group = 0, def = 0; };
 
@@ -303,13 +305,8 @@ private:
 		for (const int u: inspected) args.emplace_back(static_cast<float>(u));
 		Call("WG.hudSelect.Mirror", args);
 	}
-	Units Mine(const Units& list) const {
-		Units out;
-		for (const int u: list) if (U::TeamOf(u) == M::MyTeam() && U::Of(L, u) != nullptr) out.push_back(u);
-		return out;
-	}
-	Units Boxable(const Units& list) const {
-		return S::Preferred(Mine(list), [this](int u) { return S::Rank(*U::Of(L, u)); });
+	Units Boxable(Units list) const {
+		return S::Boxable(std::move(list), [this](int u) { return U::TeamOf(u) == M::MyTeam() && U::Of(L, u) != nullptr; });
 	}
 	Units OfKind(const U::Def* def, bool inView) const {
 		Units out;
@@ -320,18 +317,18 @@ private:
 	// port 17-167: a selection change that is no box drops the low-priority units (scouts) from a mixed selection
 	void DropLow() {
 		const auto own = M::Selection();
-		Units keep;
-		for (const int u: own) {
+		const auto keep = S::NonBox(own, [this](int u) {
 			const auto* d = U::Of(L, u);
-			if (d == nullptr || d->Param("low_priority") != "1") keep.push_back(u);
-		}
-		if (!keep.empty() && keep.size() != own.size()) U::Select(L, keep);
+			return d != nullptr && d->Param("low_priority") == "1";
+		});
+		if (keep.size() != own.size()) U::Select(L, keep);
 	}
 	void SelectionChanged() {
 		const bool boxed = box && HudKit::Now() - box->at < SETTLE && !box->shift;
 		const bool anyBox = box && HudKit::Now() - box->at < SETTLE;
 		box.reset();
-		if (std::exchange(bandApplied, false)) return;
+		// A band that left the selection unchanged produces no callback. Never exempt a later hotkey selection.
+		if (const auto applied = std::exchange(bandApplied, std::nullopt); applied && *applied == M::Selection()) return;
 		const auto seen = Seen();
 		if (boxed) {                      // a box the engine applied: SEL-001
 			const auto out = Boxable(seen);
@@ -353,41 +350,40 @@ private:
 		if (m.left && !down) {
 			down = true;
 			if (noBand) return;
-			const auto keys = U::Keys();
-			press = Press{m.x, m.y, keys.shift, keys.ctrl, M::Selection()};
-			bandApplied = false;
+			press = Press{m.x, m.y, M::Selection()};
+			bandApplied.reset();
 			return;
 		}
 		if (m.left || !down) return;
 		down = false;
 		const auto p = std::exchange(press, std::nullopt);
 		if (!p) return;
+		const auto keys = U::Keys();   // 17-163: modifiers at release apply to the selection at press.
 		const bool armed = U::ActiveId().value_or(0) != 0;
 		if (std::max(std::abs(m.x - p->x), std::abs(m.y - p->y)) > Tolerance() * Scale()) {
-			box = Boxed{HudKit::Now(), p->shift};
-			const auto inBox = U::InRectangle(L, p->x, p->y, m.x, m.y);
-			const auto band = p->shift ? Mine(inBox) : Boxable(inBox);   // recheck 02-008: a shift band keeps every unit, the priority filter is for the plain band
-			bandApplied = true;
-			U::Select(L, S::Band(band, p->before, p->shift));
+			const auto band = Boxable(U::InRectangle(L, p->x, p->y, m.x, m.y));
+			if (!keys.shift) Inspect({});
+			U::Select(L, S::Band(band, p->before, keys.shift));
+			bandApplied = M::Selection();
 			return;
 		}
 		const auto u = U::UnitAt(static_cast<int>(p->x), static_cast<int>(p->y));
 		if (u && !armed && U::TeamOf(*u) != M::MyTeam()) {
 			lastClick.reset();
 			Seen();
-			Inspect(p->shift ? S::Toggled(inspected, *u) : Units{*u});
-			if (p->shift) shiftInspect = HudKit::Now();
+			Inspect(keys.shift ? S::Toggled(inspected, *u) : Units{*u});
+			if (keys.shift) shiftInspect = HudKit::Now();
 			else U::Select(L, {});        // the enemy is the selection now
 		} else if (u && !armed) {
-			if (!p->shift) Inspect({});
+			if (!keys.shift) Inspect({});
 			const float now = HudKit::Now();
 			const bool twice = lastClick && lastClick->first == *u && now - lastClick->second <= DOUBLE_CLICK;
 			if (twice) lastClick.reset();
 			else lastClick = {*u, now};
 			const auto* def = U::Of(L, *u);
-			U::Select(L, S::Click(p->before, *u, {p->shift, p->ctrl}, twice, [this](int v) { return U::Of(L, v); }, OfKind(def, false), OfKind(def, true)));
+			U::Select(L, S::Click(p->before, *u, {keys.shift, keys.ctrl}, twice, [this](int v) { return U::Of(L, v); }, OfKind(def, false), OfKind(def, true)));
 		}
-		if (!u && !p->shift && !armed) Inspect({});
+		if (!u && !keys.shift && !armed) Inspect({});
 	}
 
 	void SameAll() {
@@ -416,11 +412,8 @@ private:
 			U::Select(L, pick, true);
 			return;
 		}
-		const float now = HudKit::Now();
-		if (lastRecall && lastRecall->first == g && now - lastRecall->second <= DOUBLE_TAP) {
-			JumpTo(pick);                 // INT-13: a double tap moves the camera to the group
-			lastRecall.reset();
-		} else lastRecall = {g, now};
+		if (recallTaps.Tap(g, HudKit::Now(), ProfileNumber("grouptapdecay", DOUBLE_TAP_MS)))
+			JumpTo(pick);
 		previous = Seen();
 		U::Select(L, pick);
 	}
@@ -570,10 +563,12 @@ private:
 	std::optional<std::string> markup;
 	std::optional<Press> press;
 	std::optional<Boxed> box;
-	std::optional<std::pair<int, float>> lastClick, lastRecall;
+	std::optional<Units> bandApplied;
+	std::optional<std::pair<int, float>> lastClick;
+	S::RecallTaps recallTaps;
 	std::optional<float> shiftInspect, noted;
 	float barSince = 0.0f;
-	bool down = false, bandApplied = false, autoDone = false;
+	bool down = false, autoDone = false;
 };
 
 } // namespace
