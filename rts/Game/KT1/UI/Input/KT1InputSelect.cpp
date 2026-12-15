@@ -218,7 +218,8 @@ private:
 		f.radar = d.radar > 0;
 		f.extractor = d.extracts > 0.0f;
 		f.code = d.Param("eco_code");
-		f.idle = U::Orders(L, unit, 1).empty();
+		// A stationary factory's ordinary orders are rally orders. Check the production queue for idle selection.
+		f.idle = d.factory ? U::FactoryOrders(L, unit, 1).empty() : U::Orders(L, unit, 1).empty();
 		f.working = U::Building(L, unit).has_value();
 		f.upgrading = M::Float(U::Param(L, unit, "eco_upgrade_state"), 0.0f) == 2.0f;   // DESIGN: eco_upgrade's running state
 		const auto flows = U::Resources(L, unit);

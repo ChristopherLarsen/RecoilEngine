@@ -7,6 +7,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "System/Log/ILog.h"
 
 #include "lib/lua/include/LuaInclude.h"
@@ -38,6 +39,8 @@ protected:
 	HudKit::Entry Doors() const override {
 		return {-42, {   // DESIGN: the widget's layer
 			{"callin", "ViewResize", "resize"},
+			{"callin", "UnitCreated", "created"},
+			{"callin", "UnitDestroyed", "destroyed"},
 			{"action", "idleb", "key", {"=builders", "=yes"}},
 			{"action", "goidleb", "goidle"},
 			{"action", "selidlet1", "tier1"},
@@ -66,13 +69,14 @@ protected:
 		lastTop.reset();
 		limit.reset();
 		since = REFRESH;
-		Ranks();
+		for (const int u: U::OfTeam(M::MyTeam())) if (U::Valid(u)) order.Observe(u);
 		if (auto* strip = HudKit::El("quick")) strip->SetAttribute("data-kt1-hud-quick-owner", "native");
 	}
 	void Update(float dt) override {
-		Ranks();
 		since += dt;
-		if (since < REFRESH) return;
+		const int frame = M::Frame();
+		if (frame == lastFrame && since < REFRESH) return;   // UI-173: refresh each simulation step, keep blinking when paused
+		lastFrame = frame;
 		since = 0.0f;
 		Scan();
 		const auto& cmd = lists["cmd"];
@@ -82,6 +86,9 @@ protected:
 	}
 	int Event(const std::string& name) override {
 		if (name == "resize") lastTop.reset();
+		else if (name == "created") {
+			if (static_cast<int>(ArgNumber(2)) == M::MyTeam()) order.Observe(static_cast<int>(ArgNumber(0)));   // DESIGN: unit, definition, team
+		} else if (name == "destroyed") order.Forget(static_cast<int>(ArgNumber(0)));
 		else if (name == "render") Render();
 		else if (name == "click") {
 			Press p{static_cast<int>(ArgNumber(1)), !ArgNil(2), ArgBool(2), ArgBool(3)};   // DESIGN: argument place
@@ -90,7 +97,7 @@ protected:
 			flyout = ArgString(0);
 			lastMarkup.reset();
 			Render();
-		} else if (name == "flyclick") FlyClick(ArgString(0), static_cast<int>(ArgNumber(1)));
+		} else if (name == "flyclick") FlyClick(ArgString(0), static_cast<int>(ArgNumber(1)), U::Keys().shift);
 		else if (name == "band") {
 			band.reset();
 			if (!ArgNil(0)) band = ArgNumber(0);
@@ -121,17 +128,8 @@ private:
 		return 1;
 	}
 
-	// creation order: the team's units as they appear (those present at the start as listed)
-	void Ranks() {
-		for (const int u: U::OfTeam(M::MyTeam())) if (ranks.emplace(u, next + 1).second) ++next;
-	}
-	int Rank(int unit) {
-		const auto [at, fresh] = ranks.emplace(unit, next + 1);
-		if (fresh) ++next;
-		return at->second;
-	}
 	std::vector<int> ByCreation(std::vector<int> list) {
-		std::sort(list.begin(), list.end(), [this](int a, int b) { return Rank(a) < Rank(b); });
+		std::sort(list.begin(), list.end(), [this](int a, int b) { return order.Rank(a) < order.Rank(b); });
 		return list;
 	}
 
@@ -143,11 +141,11 @@ private:
 
 	void Scan() {
 		for (auto& [id, list]: lists) list.clear();
-		auto units = U::OfTeam(M::MyTeam());
-		std::sort(units.begin(), units.end());
-		for (const int u: units) {
+		for (const int u: U::OfTeam(M::MyTeam())) {
+			if (!U::Valid(u)) continue;
 			const auto* d = U::Of(L, u);
 			if (d == nullptr || !Q::Relevant(*d) || M::Unit(L, u).build < 1.0f) continue;
+			order.Observe(u);   // units received from another team may have no creation event
 			if (d->CommandUnit()) lists["cmd"].push_back(u);
 			else if (d->ProductionFactory()) {
 				if (!Idle(u) || Q::Excluded(*d)) continue;
@@ -155,6 +153,7 @@ private:
 				lists["fac_" + std::string(Domain(*d))].push_back(u);
 			} else if (Q::Builder(*d) && Idle(u)) lists["builders"].push_back(u);
 		}
+		for (auto& [id, list]: lists) std::sort(list.begin(), list.end());
 	}
 	std::vector<Q::Kind> Kinds() const {
 		if (ProfileIs("idlefacsplit", true)) return {Q::KINDS_SPLIT.begin(), Q::KINDS_SPLIT.end()};
@@ -173,6 +172,7 @@ private:
 	}
 
 	void Click(const std::string& kind, const Press& press) {
+		Scan();
 		const auto list = lists[kind];
 		if (list.empty()) return;
 		const auto keys = U::Keys();
@@ -181,24 +181,26 @@ private:
 		auto& last = clicks[kind];
 		const bool twice = last.on && last.button == press.button && now - last.t < DOUBLE;
 		last = {true, press.button, now};
-		const bool original = !Ours() && kind != "cmd";
+		const bool ours = Ours();
+		const bool original = !ours && kind != "cmd";
 		Q::Cursor cursor;
-		for (const int u: list) cursor.Consider(u, u, cursors[kind]);
+		const int after = cursors.contains(kind) ? cursors.at(kind) : -1;   // unit zero is selectable too
+		for (const int u: list) cursor.Consider(u, u, after);
 		const auto button = press.button == LEFT ? Q::Button::Left : press.button == RIGHT ? Q::Button::Right : Q::Button::Middle;
 		const auto plan = Q::Click(cursor, button, original, twice, shift, ProfileIs("midclickidle", true));
 		if (!plan) return;
 		if (plan->advance) cursors[kind] = plan->focus;
 		auto pick = plan->all ? list : std::vector<int>{plan->focus};
 		if (plan->screen) std::erase_if(pick, [this](int u) { return !U::OnScreen(L, u); });
-		U::Select(L, pick, original ? shift : ctrl);
+		U::Select(L, pick, ours ? ctrl : shift);
 		if (plan->zoom) Jump(plan->focus);
 	}
 
 	std::optional<int> Next(const std::vector<int>& list, const std::string& key) {
 		Q::Cursor cursor;
-		for (const int u: list) cursor.Consider(u, Rank(u), keyed[key]);
+		for (const int u: list) cursor.Consider(u, order.Rank(u), keyed[key]);
 		if (!cursor.First()) return std::nullopt;
-		keyed[key] = Rank(cursor.Next());
+		keyed[key] = order.Rank(cursor.Next());
 		return cursor.Next();
 	}
 	std::optional<int> KeyCycle(const std::string& kind, bool camera) {
@@ -210,7 +212,7 @@ private:
 			return std::nullopt;
 		}
 		int left = 0;
-		for (const int u: list) left += Rank(u) > keyed[kind];
+		for (const int u: list) left += order.Rank(u) > keyed[kind];
 		U::Select(L, {*unit});
 		if (camera) Jump(*unit);
 		LOG("[HUD] idle %s: %d more after this one", kind.c_str(), left);
@@ -220,7 +222,9 @@ private:
 		std::vector<int> list;
 		for (const int u: U::OfTeam(M::MyTeam())) {
 			const auto* d = U::Of(L, u);
-			if (d != nullptr && d->ProductionFactory() && Domain(*d) == domain) list.push_back(u);
+			if (!U::Valid(u) || d == nullptr || !d->ProductionFactory() || Domain(*d) != domain) continue;
+			order.Observe(u);
+			list.push_back(u);
 		}
 		const auto unit = Next(ByCreation(list), "fac_" + domain);
 		if (unit) U::Select(L, {*unit});
@@ -238,7 +242,7 @@ private:
 		Q::RankedChoice best;
 		for (const int u: U::OfTeam(M::MyTeam())) {
 			const auto* d = U::Of(L, u);
-			if (d == nullptr || !d->ProductionFactory() || d->CommandUnit()) continue;
+			if (!U::Valid(u) || d == nullptr || !d->ProductionFactory() || d->CommandUnit()) continue;
 			const auto p = M::Unit(L, u);
 			if (p.valid && p.build >= 1.0f) best.Consider(u, -((p.x - at->x) * (p.x - at->x) + (p.z - at->z) * (p.z - at->z)));
 		}
@@ -273,26 +277,44 @@ private:
 	}
 
 	std::vector<Q::Entry> Entries(const std::string& kind) {
-		auto out = Q::FlyEntries(kind);
+		constexpr int EXPERIMENTAL = 4;   // DESIGN: the roster's fourth tier
+		int tiers = Q::FLY_TIERS;
+		bool field = false, support = false;
 		for (const int u: lists[kind]) {
 			const auto* d = U::Of(L, u);
 			if (d == nullptr) continue;
-			const auto key = (kind == "builders" ? std::string("t") : std::string(Domain(*d))) + Q::TierText(Q::Tier(*d));
+			if (Q::Tier(*d) == EXPERIMENTAL) tiers = EXPERIMENTAL;
+			if (kind != "builders") continue;
+			const auto special = Q::SpecialBuilder(*d);
+			field |= special == "field";
+			support |= special == "support";
+		}
+		auto out = Q::FlyEntries(kind, tiers, field, support);
+		for (const int u: lists[kind]) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr) continue;
+			const auto special = kind == "builders" ? Q::SpecialBuilder(*d) : std::string_view{};
+			const auto key = special.empty() ? (kind == "builders" ? std::string("t") : std::string(Domain(*d))) + Q::TierText(Q::Tier(*d)) : std::string(special);
 			for (auto& e: out) if (e.key == key) e.units.push_back(u);
 		}
 		return out;
 	}
-	void FlyClick(const std::string& key, int button) {
+	void FlyClick(const std::string& key, int button, bool shift) {
+		Scan();
 		for (const auto& e: Entries(flyout)) {
-			if (e.key != key) continue;
+			if (e.key != key || e.units.empty()) continue;
 			if (button != MIDDLE) {
-				U::Select(L, e.units, U::Keys().shift);
+				U::Select(L, e.units, shift);
 				return;
 			}
 			std::vector<int> keep;        // middle: keep that tier of the on-screen selection
 			for (const int u: M::Selection()) {
 				const auto* d = U::Of(L, u);
 				if (d == nullptr || !U::OnScreen(L, u)) continue;
+				if (key == "support" || key == "field") {
+					if (Q::SpecialBuilder(*d) == key) keep.push_back(u);
+					continue;
+				}
 				const auto tier = Q::TierText(Q::Tier(*d));
 				if ("t" + tier == key || (tier.size() == 1 && key.back() == tier.front())) keep.push_back(u);
 			}
@@ -312,11 +334,14 @@ private:
 		Q::RankedChoice best;
 		for (const int u: list) {
 			const auto* d = U::Of(L, u);
-			const bool factories = kind == "factories";
-			if (d == nullptr && factories) continue;
-			const float tier = d == nullptr ? 0.0f : Q::Tier(*d);
-			const bool big = factories && (tier >= 4.0f || d->Param("tier") == "S");   // DESIGN: the experimental tiers
-			best.Consider(u, Q::FacePriority(tier, factories ? Domain(*d) : std::string_view(), big, factories));
+			if (d == nullptr) continue;
+			if (kind == "builders") {
+				best.Consider(u, Q::BuilderPriority(*d));
+				continue;
+			}
+			const float tier = Q::Tier(*d);
+			const bool big = tier >= 4.0f || d->Param("tier") == "S";   // DESIGN: the experimental tiers
+			best.Consider(u, Q::FacePriority(tier, Domain(*d), big, true));
 		}
 		return best.best.value_or(list.front());
 	}
@@ -338,6 +363,9 @@ private:
 				const float age = idleSince ? HudKit::Now() - *idleSince : 0.0f;
 				const bool lit = idle && idleSince && (Reduced() || age > BLINK || static_cast<int>(std::floor(age * BLINK_RATE)) % 2 == 0);   // DESIGN: the half-cycles
 				inner = Q::HealthBar(at.maxHealth > 0.0f ? std::max(0.0f, at.health / at.maxHealth) : 0.0f, lit);
+				const int commander = list.front();
+				if (const auto* d = U::Of(L, commander))
+					inner += Q::ShieldBar(*d, Toggles::Allowed(commander, Core::Toggles::Cap::Shield), U::Rule(commander, "shield_health"), U::Rule(commander, "shield_up") == 1.0f);
 				if (!idle) tip.title += " (busy)";
 			} else {
 				inner = "<div class=\"qcount\">" + Q::Count(list.size()) + "</div>";
@@ -361,7 +389,7 @@ private:
 			if (p.button == RIGHT && Ours()) p.button = LEFT;   // the original's right is its own gesture
 			Click(kind, p);
 		});
-		On("qb-" + kind, "mouseout", [this, kind](const Rml::Dictionary&) { cursors[kind] = 0; });   // the cycle resets on leaving
+		On("qb-" + kind, "mouseout", [this, kind](const Rml::Dictionary&) { cursors.erase(kind); });
 	}
 
 	void Render() {
@@ -380,7 +408,9 @@ private:
 				int i = 0;
 				for (const auto& e: Entries(flyout)) {
 					++i;
-					if (!e.units.empty()) On("qf-" + std::to_string(i), "mousedown", [this, key = e.key](const Rml::Dictionary& ev) { FlyClick(key, Rml::Get(ev, "button", 0)); });
+					if (!e.units.empty()) On("qf-" + std::to_string(i), "mousedown", [this, key = e.key](const Rml::Dictionary& ev) {
+						FlyClick(key, Rml::Get(ev, "button", 0), Rml::Get(ev, "shift_key", 0) != 0);
+					});
 				}
 			}
 		}
@@ -421,8 +451,8 @@ private:
 	std::map<std::string, std::vector<int>> lists;
 	std::map<std::string, int> cursors, keyed;
 	std::map<std::string, Clicked> clicks;
-	std::map<int, int> ranks;             // unit -> creation order
-	int next = 0;
+	Q::CreationOrder order;
+	int lastFrame = -1;
 	std::optional<std::string> lastMarkup;
 	std::optional<float> lastTop, limit, band, idleSince;
 	std::string flyout;

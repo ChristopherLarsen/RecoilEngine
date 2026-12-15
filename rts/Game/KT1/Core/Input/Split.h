@@ -1,8 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Split commands and category selection (LuaUI/Widgets/hud_split.lua; owner design 2026-10-26). No engine include.
 
-#ifndef KT1_CORE_INPUT_SPLIT_H
-#define KT1_CORE_INPUT_SPLIT_H
+#pragma once
 
 #include "../HudKit/UnitText.h"
 
@@ -41,7 +40,7 @@ inline Kind KindOf(const HudKit::Def& d, const DefExtra& extra) {
 	if (!tier) if (const auto code = d.Param("eco_code"); code.size() > 1 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9') tier = static_cast<float>(code[1] - '0');
 	if (!tier) tier = d.Number("icon_tier");
 	k.tier = static_cast<int>(tier.value_or(1.0f));
-	k.engineer = (d.builder || extra.canAssist) && !d.factory && (d.canMove || d.canFly) && !d.CommandUnit();
+	k.engineer = (d.builder || extra.canAssist) && !d.factory && !d.MobileFactory() && (d.canMove || d.canFly) && !d.CommandUnit();
 	return k;
 }
 
@@ -214,5 +213,3 @@ inline bool Matches(Category c, const Kind* ref, const Kind& k) {
 }
 
 } // namespace KT1::Core::Input
-
-#endif

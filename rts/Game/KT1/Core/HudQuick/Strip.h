@@ -2,10 +2,9 @@
 // The quick strip (code/LuaUI/Widgets/hud_quick.lua, hud/idle_rules.lua, hud/idle_face.lua): its kinds, which units count, the
 // flyout's entries and the markup. No engine include.
 
-#ifndef KT1_CORE_HUD_QUICK_STRIP_H
-#define KT1_CORE_HUD_QUICK_STRIP_H
+#pragma once
 
-#include "Game/KT1/Core/HudKit/UnitText.h"
+#include "Game/KT1/Core/HudKit/UnitInfo.h"
 
 #include <cctype>
 
@@ -21,11 +20,14 @@ inline constexpr std::array<std::string_view, 3> DOMAINS{"land", "air", "naval"}
 
 // #15: gates and orbital factories never count as idle
 inline bool Excluded(const Def& d) {
-	if (d.Param("idle_exclude") == "1") return true;
+	if (d.Param("idle_exclude") == "1" || d.params.contains("kt1_orbitbase_child")) return true;
 	const auto name = HudKit::Lower(d.name);
 	return name.find("gate") != std::string::npos || name.find("orbital") != std::string::npos;
 }
-inline bool Builder(const Def& d) { return d.builder && d.speed > 0.0f && d.options > 0; }   // a mobile one
+inline bool Builder(const Def& d) {
+	// UI-177: a support commander can assist even with no build menu of its own.
+	return d.builder && d.speed > 0.0f && (d.options > 0 || d.Param("icon_cmd") == "support") && !d.MobileFactory();
+}
 inline bool Relevant(const Def& d) { return d.CommandUnit() || d.ProductionFactory() || Builder(d); }
 
 // a factory's own code or placement, else the domain of its first option
@@ -47,19 +49,31 @@ inline float Tier(const Def& d) {
 }
 inline std::string TierText(float tier) { return HudKit::Fmt("%d", static_cast<int>(tier)); }
 
+// REQ BATCH4 #13, UI-177. Special builders have their own rows and outrank their ordinary tier.
+inline std::string_view SpecialBuilder(const Def& d) {
+	if (d.Param("icon_cmd") == "support") return "support";
+	if (d.Param("eco_code").find("-ENG-B-") != std::string::npos) return "field";
+	return {};
+}
+inline float BuilderPriority(const Def& d) {
+	return Tier(d) + (SpecialBuilder(d).empty() ? 0.0f : 0.5f);   // REQ BATCH4 #13: between adjacent tiers
+}
+
 struct Entry { std::string key, label; std::vector<int> units; };
 constexpr int FLY_TIERS = 3;              // DESIGN: the flyout's tiers
-inline std::vector<Entry> FlyEntries(std::string_view kind) {
+inline std::vector<Entry> FlyEntries(std::string_view kind, int tiers = FLY_TIERS, bool field = false, bool support = false) {
 	std::vector<Entry> out;
 	if (kind == "builders") {
-		for (int t = 1; t <= FLY_TIERS; ++t) out.push_back({"t" + std::to_string(t), "Tier " + std::to_string(t), {}});
+		for (int t = 1; t <= tiers; ++t) out.push_back({"t" + std::to_string(t), "Tier " + std::to_string(t), {}});
+		if (field) out.push_back({"field", "Field", {}});
+		if (support) out.push_back({"support", "Support", {}});
 		return out;
 	}
 	for (const auto domain: DOMAINS) {
 		if (kind != "factories" && kind != "fac_" + std::string(domain)) continue;
 		std::string name(domain);
 		name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
-		for (int t = 1; t <= FLY_TIERS; ++t) out.push_back({std::string(domain) + std::to_string(t), name + " " + std::to_string(t), {}});
+		for (int t = 1; t <= tiers; ++t) out.push_back({std::string(domain) + std::to_string(t), name + " " + std::to_string(t), {}});
 	}
 	return out;
 }
@@ -80,6 +94,14 @@ inline std::string HealthBar(float share, bool lit) {
 	return HudKit::Fmt("<div class=\"qhp\"><div class=\"ic-bar-fill %s\" style=\"width: %d%%;\"></div></div>", role, static_cast<int>(std::floor(100.0f * share)))   // DESIGN: percent
 		+ "<div class=\"qbadge" + (lit ? " lit" : "") + "\">Z</div>";
 }
+// REQ UI-HANDOFF v7 UI-174: a commander with a shield has a second bar, empty when down.
+inline std::string ShieldBar(const Def& d, bool granted, std::optional<float> health, bool up) {
+	if (d.Param("shd_by_upgrade") == "1" && !granted) return {};
+	const auto fill = HudKit::ShieldFill(health, d.Number("shd_max_health").value_or(0.0f), up);
+	if (!fill) return {};
+	// DESIGN: just below the health bar, using the info card's shield colour.
+	return HudKit::Fmt("<div class=\"qhp\" style=\"top: 7dp;\"><div class=\"ic-bar-fill\" style=\"width: %d%%; background-color: #cdd0d9;\"></div></div>", HudKit::Percent(*fill));
+}
 inline std::string Flyout(const std::vector<Entry>& entries) {
 	std::string out = "<div class=\"qfly\" id=\"qfly\">";
 	int i = 0;
@@ -98,5 +120,3 @@ inline std::string Button(const Kind& kind, const Tip& tip, bool busy, const std
 }
 
 } // namespace KT1::Core::HudQuick
-
-#endif
