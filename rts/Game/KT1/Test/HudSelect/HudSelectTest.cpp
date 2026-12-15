@@ -80,6 +80,8 @@ KT1_CASE("HUD-SELECT-CLICK", "plain, Shift, Ctrl, both, and a double click") {
 	KT1_CHECK(Click({1, 2, 3}, 1, {true, true}, false, kind, all, shown) == Units({2}));
 	KT1_CHECK(Click({2, 3}, 1, {true, true}, false, kind, all, shown) == Units({2, 3, 1, 5}));
 	KT1_CHECK(Click({2}, 1, {}, true, kind, all, shown) == shown);
+	KT1_CHECK(Click({2, 1}, 1, {true, false}, true, kind, all, shown) == Units({2, 1, 3}));
+	KT1_CHECK(Click({2}, 1, {true, false}, true, kind, all, shown) == Units({2, 3}));
 }
 
 KT1_CASE("HUD-SELECT-GROUPS", "membership of several groups, stealing, deaths and joins") {

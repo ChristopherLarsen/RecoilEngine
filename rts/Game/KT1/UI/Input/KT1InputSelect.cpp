@@ -200,7 +200,7 @@ private:
 		if (*category != I::Category::Engineers && !kind) return PushUnits(out);
 		for (const int u: U::OfTeam(M::MyTeam())) if (const auto k = KindOf(u); k && I::Matches(*category, kind ? &*kind : nullptr, *k) && (*category != I::Category::Type || SameInstalled(ref, u))) out.push_back(u);
 		U::Select(L, out, append);
-		if (zoom && !out.empty()) {            // leaf 17-186: HudSelect's camera move (option "grouptap") to the selection
+		if (zoom && !out.empty()) {            // leaf 17-186: explicit zoom to the selection, independent of group taps
 			std::vector<HudKit::Value> args;
 			for (const int u: out) args.emplace_back(static_cast<float>(u));
 			Call("WG.hudSelect.JumpTo", args);

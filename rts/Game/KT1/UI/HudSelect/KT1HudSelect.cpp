@@ -4,7 +4,9 @@
 // now is no selection (over a panel, an order or a structure armed). The widget answers "face" (a unit kind's tile), mirrors the
 // inspected units for the Lua that reads the selection, and refuses orders to them.
 
+#include <algorithm>
 #include <array>
+#include "SameInView.h"
 #include <cstdlib>
 #include "Game/KT1/Host/HudData.h"
 #include <string_view>
@@ -231,7 +233,7 @@ protected:
 		else if (name == "tick") Tick();
 		else if (name == "box") box = Boxed{HudKit::Now(), ArgBool(0)};
 		else if (name == "inspect") Inspect(Listed(0));
-		else if (name == "jump") JumpTo(Listed(0));
+		else if (name == "jump") JumpTo(Listed(0), "movezoom");
 		else if (name == "members") return Push(Members(a));
 		else if (name == "groupsof") return Push(groups.Of(a));
 		else if (name == "entries") {
@@ -343,9 +345,9 @@ private:
 			return ranks.Rank(*d);
 		});
 	}
-	Units OfKind(const U::Def* def, bool inView) const {
+	Units OfKind(const U::Def* def) const {
 		Units out;
-		for (const int u: U::OfTeam(M::MyTeam())) if (U::Of(L, u) == def && (!inView || (U::Drawn(u) && !U::Transporter(u)))) out.push_back(u);
+		for (const int u: U::OfTeam(M::MyTeam())) if (U::Of(L, u) == def) out.push_back(u);
 		return out;
 	}
 
@@ -396,6 +398,7 @@ private:
 		const auto keys = U::Keys();   // 17-163: modifiers at release apply to the selection at press.
 		const bool armed = U::ActiveId().value_or(0) != 0;
 		if (std::max(std::abs(m.x - p->x), std::abs(m.y - p->y)) > Tolerance() * Scale()) {
+			lastClick.reset();
 			const auto band = Boxable(U::InRectangle(L, p->x, p->y, m.x, m.y), keys.shift);
 			if (!keys.shift) Inspect({});
 			U::Select(L, S::Band(band, p->before, keys.shift));
@@ -415,10 +418,14 @@ private:
 			const bool twice = lastClick && lastClick->first == *u && now - lastClick->second <= DOUBLE_CLICK;
 			if (twice) lastClick.reset();
 			else lastClick = {*u, now};
-			const auto* def = U::Of(L, *u);
-			U::Select(L, S::Click(p->before, *u, {keys.shift, keys.ctrl}, twice, [this](int v) { return U::Of(L, v); }, OfKind(def, false), OfKind(def, true)));
+			const auto all = keys.ctrl ? OfKind(U::Of(L, *u)) : Units{};
+			const auto shown = twice && !keys.ctrl ? U::SameInView(L, M::MyTeam(), *u) : Units{};
+			U::Select(L, S::Click(p->before, *u, {keys.shift, keys.ctrl}, twice, [this](int v) { return U::Of(L, v); }, all, shown));
 		}
-		if (!u && !keys.shift && !armed) Inspect({});
+		if (!u) {
+			lastClick.reset();
+			if (!keys.shift && !armed) Inspect({});
+		}
 	}
 
 	void SameAll() {
@@ -445,49 +452,54 @@ private:
 			return;
 		}
 		if (recallTaps.Tap(g, HudKit::Now(), ProfileNumber("grouptapdecay", DOUBLE_TAP_MS)))
-			JumpTo(pick);
+			JumpTo(pick, ProfileString("grouptap"));
 		previous = Seen();
 		U::Select(L, pick);
 	}
-	void JumpTo(const Units& units) {     // OPT-GROUPTAP (owner design 2026-10-26)
-		auto mode = ProfileString("grouptap");
+	void JumpTo(const Units& units, std::string mode) {
 		if (mode.empty()) mode = "movezoom";
 		if (mode == "none") return;
-		std::vector<M::UnitFacts> at;
-		for (const int u: units) if (const auto f = M::Unit(L, u); f.valid) at.push_back(f);
-		if (at.empty()) return;
-		float x = 0.0f, z = 0.0f;
-		for (const auto& f: at) {
-			x += f.x;
-			z += f.z;
+		float x0 = 0, x1 = 0, z0 = 0, z1 = 0;
+		bool found = false;
+		for (const int id: units) {
+			const auto f = M::Unit(L, id);
+			if (!f.valid) continue;
+			if (!found) {
+				x0 = x1 = f.x;
+				z0 = z1 = f.z;
+				found = true;
+			}
+			x0 = std::min(x0, f.x);
+			x1 = std::max(x1, f.x);
+			z0 = std::min(z0, f.z);
+			z1 = std::max(z1, f.z);
 		}
-		x /= static_cast<float>(at.size());
-		z /= static_cast<float>(at.size());
-		const auto radius = [&](float cx, float cz) {
-			float r = 0.0f;
-			for (const auto& f: at) r = std::max(r, std::hypot(f.x - cx, f.z - cz));
-			return r;
-		};
+		if (!found) return;
+		const float x = (x0 + x1) * 0.5f, z = (z0 + z1) * 0.5f;
 		const auto camera = M::CameraState();
-		const auto field = [&](const char* key) {
-			const auto found = camera.state.find(key);
-			return found == camera.state.end() ? std::optional<float>() : std::optional<float>(found->second);
-		};
-		auto dist = field("dist") ? field("dist") : field("height");
-		if (mode == "movezoom") dist = std::max(CLOSEST, radius(x, z) * FIT);
-		else if (mode == "zoomout") {
-			x = field("px").value_or(x);
-			z = field("pz").value_or(z);
-			dist = std::max(dist.value_or(0.0f), radius(x, z) * FIT);
-		}
 		auto state = std::make_shared<HudKit::Table>();
-		state->fields = {{"px", x}, {"py", U::Height(x, z)}, {"pz", z}, {"ry", 0.0f}};   // UI-112: north up
-		if (dist && field("dist")) state->fields["dist"] = *dist;
-		if (dist && field("height")) state->fields["height"] = *dist;
+		state->fields = {{"px", x}, {"py", U::Height(x, z)}, {"pz", z}, {"ry", 0.0f}, {"track", 0.0f}};
+		if (mode != "move") {
+			if (camera.name == "kardashev") {
+				// C-9: the camera owns the map-unit margin and width limits.
+				state->fields["frameX0"] = x0;
+				state->fields["frameZ0"] = z0;
+				state->fields["frameX1"] = x1;
+				state->fields["frameZ1"] = z1;
+				if (mode == "zoomout") state->fields["frameOutOnly"] = 1.0f;
+			} else {
+				const float fit = std::max(CLOSEST, std::hypot(x1 - x, z1 - z) * FIT);
+				for (const char* key: {"dist", "height"}) {
+					const auto it = camera.state.find(key);
+					if (it != camera.state.end()) state->fields[key] = mode == "zoomout" ? std::max(it->second, fit) : fit;
+				}
+			}
+		}
 		Call("Spring.SetCameraState", {state, Glide(GLIDE)});
 		auto jump = std::make_shared<HudKit::Table>();
 		jump->fields = {{"x", x}, {"z", z}, {"mode", mode}};
-		if (dist) jump->fields["dist"] = *dist;
+		const auto after = M::CameraState();
+		if (const auto it = after.state.find("dist"); it != after.state.end()) jump->fields["dist"] = it->second;
 		Call("WG.hudSelect.NoteJump", {jump});
 	}
 

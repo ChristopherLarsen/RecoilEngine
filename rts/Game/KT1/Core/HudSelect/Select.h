@@ -91,7 +91,12 @@ Units NonBox(const Units& list, Low low) {
 struct Mods { bool shift = false, ctrl = false; };
 template<class Kind>
 Units Click(const Units& before, int u, Mods mods, bool twice, Kind kind, const Units& all, const Units& shown) {
-	if (twice && !mods.shift && !mods.ctrl) return shown;         // SEL-004
+	if (twice && !mods.ctrl) {
+		if (!mods.shift) return shown;
+		Units out = before;   // the first Shift click already toggled u
+		for (const int v: shown) if (v != u && !Has(before, v)) out.push_back(v);
+		return out;
+	}
 	if (mods.ctrl && mods.shift) {
 		Units out;
 		if (Has(before, u)) {                                     // R4

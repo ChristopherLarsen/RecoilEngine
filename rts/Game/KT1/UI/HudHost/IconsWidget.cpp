@@ -5,6 +5,7 @@
 // Mod option icon_lex=0 (no icons from the lexicon, the engine's own icons show) holds the icons paused.
 
 #include "IconsWidget.h"
+#include "Game/KT1/UI/HudSelect/SameInView.h"
 #include "HudCoreState.h"
 
 #include "Game/GlobalUnsynced.h"
@@ -203,7 +204,7 @@ std::vector<int> Selection(lua_State* L) {   // Spring.GetSelectedUnits, as the 
 	lua_settop(L, top);
 	return out;
 }
-// a click on a box selects its unit (Shift adds or removes); a double click, every drawn icon of its type the player owns
+// a click on a box selects its unit (Shift adds or removes); a double click expands to the same on-screen units as a model click
 void Click(lua_State* L, const Press& p, int x, int y, bool shift) {
 	constexpr float MS = 1000.0f;         // DESIGN: milliseconds in a second
 	constexpr int GAP_MS = 200;           // DESIGN: the engine's own default
@@ -212,9 +213,9 @@ void Click(lua_State* L, const Press& p, int x, int y, bool shift) {
 	auto& last = state->click;
 	if (last && def != 0 && last->def == def && now - last->t <= gap && std::abs(x - last->x) <= DOUBLE_PX && std::abs(y - last->y) <= DOUBLE_PX) {
 		last.reset();
-		std::vector<int> same{p.unit};    // the clicked one first, then in draw order (owner follow-up 2026-11-04)
-		for (const auto& r: Icons::Rects())
-			if (r.unit != p.unit && Mine(r.unit) && HudUnits::Seen(r.unit).def == def) same.push_back(r.unit);
+		if (!Mine(p.unit)) return;
+		auto same = HudUnits::SameInView(L, gu->myTeam, p.unit);
+		if (shift) std::erase(same, p.unit);   // the first click already toggled this unit
 		HudUnits::Select(L, same, shift);
 		return;
 	}
@@ -231,7 +232,10 @@ bool OnRelease(lua_State* L, int x, int y) {
 	const bool shift = HudUnits::Keys().shift;
 	if (std::abs(x - p.x) > DRAG_PX || std::abs(y - p.y) > DRAG_PX) Drag(L, p, x, y, shift);
 	else if (p.unit >= 0) Click(L, p, x, y, shift);
-	else if (!shift) HudUnits::Select(L, {});
+	else {
+		state->click.reset();
+		if (!shift) HudUnits::Select(L, {});
+	}
 	return true;
 }
 

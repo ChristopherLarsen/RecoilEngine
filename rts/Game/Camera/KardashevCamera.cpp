@@ -856,7 +856,7 @@ void CKardashevCamera::GetState(StateMap& sm) const
 //   horizon), spinX spinY (look-key mouse movement, pixels; only where the zoom allows), look (0: the look key let go),
 //   turn (radians, as the rotate keys), rotate (the same), revert (turn back to north and the curve's angle),
 //   reset (north and the curve's angle, gliding), wide (the whole map at once), pop (the zoom pop; its value scales the
-//   close zoom), frameX0 frameZ0 frameX1 frameZ1 (frame a box, elmos),
+//   close zoom), frameX0 frameZ0 frameX1 frameZ1 (frame a box, elmos), frameOutOnly (never zoom in),
 //   panR panF (view heights right and forward, as a player's pan: ends tracking),
 //   track (unit id: follow it; 0: stop; -1: toggle on the first selected unit), commander (unit id the lock arms on
 //   when selected: arms now if it is selected; -1: none),
@@ -1005,8 +1005,12 @@ bool CKardashevCamera::SetState(const StateMap& sm)
 		Wide();
 	if (Has("pop"))
 		ZoomPop((sm["pop"] > 0.0f)? sm["pop"]: 1.0f);
-	if (Has("frameX0") && Has("frameZ0") && Has("frameX1") && Has("frameZ1"))
+	if (Has("frameX0") && Has("frameZ0") && Has("frameX1") && Has("frameZ1")) {
+		const float previousWidth = curW;
 		Frame(sm["frameX0"], sm["frameZ0"], sm["frameX1"], sm["frameZ1"]);
+		if (Has("frameOutOnly") && sm["frameOutOnly"] > 0.0f)
+			curW = tgtW = std::max(previousWidth, curW);
+	}
 
 	if (Has("track")) {
 		const int id = int(sm["track"]);
