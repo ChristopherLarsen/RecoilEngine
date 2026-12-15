@@ -36,11 +36,12 @@ constexpr float EXIT = 4;                            // DESIGN default (ord_rall
 constexpr float ASSIST_S = 0.5f;                     // DESIGN default (fac_guard.lua), seconds
 const std::string SET = "rally_set:", CLEAR = "rally_clear:";
 
-// the player's own unit
-const CUnit* Mine(int unit, int player) {
-	const CUnit* u = Doors::Unit(unit);
+// PARITY: 01-095. After a handover the factory keeps its team. Use the same current
+// controller set as ordinary orders, including the ally now commanding the abandoned army.
+const CUnit* ControlledUnit(int unit, int player) {
+	const CUnit* u = Doors::Living(unit);
 	const CPlayer* p = playerHandler.IsValidPlayer(player) ? playerHandler.Player(player) : nullptr;
-	return u != nullptr && p != nullptr && !p->spectator && p->team == u->team ? u : nullptr;
+	return u != nullptr && p != nullptr && p->active && p->CanControlTeam(u->team) ? u : nullptr;
 }
 
 } // namespace
@@ -136,13 +137,13 @@ bool Rally::PlayerMessage(const std::string& msg, int player) {
 	if (body.empty() || body.find_first_not_of("0123456789.:-") != std::string::npos) return true;
 	int fac = 0, cmd = 0, add = 0, used = 0;
 	if (!set) {
-		if (std::sscanf(body.c_str(), "%9d%n", &fac, &used) == 1 && used == static_cast<int>(body.size()) && Mine(fac, player) != nullptr) Clear(fac);
+		if (std::sscanf(body.c_str(), "%9d%n", &fac, &used) == 1 && used == static_cast<int>(body.size()) && ControlledUnit(fac, player) != nullptr) Clear(fac);
 		return true;
 	}
 	float x = 0, y = 0, z = 0;
 	constexpr int FIELDS = 6;   // DESIGN: the message's numbers
 	if (std::sscanf(body.c_str(), "%9d:%9d:%f:%f:%f:%1d%n", &fac, &cmd, &x, &y, &z, &add, &used) != FIELDS || used != static_cast<int>(body.size())) return true;
-	const CUnit* u = Mine(fac, player);
+	const CUnit* u = ControlledUnit(fac, player);
 	if (u != nullptr && Factory(*u) && cmd != CMD_GUARD && KindOf(cmd) != RallyKind::Other) Set(fac, cmd, {x, y, z}, add == 1);
 	return true;
 }
