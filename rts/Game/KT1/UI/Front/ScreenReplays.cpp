@@ -45,7 +45,7 @@ struct Replay {
 	std::optional<F::DemoInfo> info;
 	int length = 0;                           // 0: not known
 	std::string result;
-	bool unreadable = false, hasGame = true, hasMap = true;
+	bool inspected = false, unreadable = false, hasGame = true, hasMap = true;
 	std::optional<std::string> engineFolder;  // an installed engine of its recorded version (25-004)
 };
 
@@ -138,7 +138,10 @@ public:
 		}
 		if (access == "SetLabel" && given != nullptr && args.size() > 1) SetLabel(*given, args[1].Text());
 		if (access == "RenameDialog" && given != nullptr) Rename(*given);
-		if (access == "Watch" && given != nullptr) Watch(*given);
+		if (access == "Watch" && given != nullptr) {
+			Inspect(*given);
+			if (Cannot(*given).empty()) Watch(*given);
+		}
 		if (access == "CopyAs" && given != nullptr && args.size() > 1) CopyAs(*given, args[1].Text());
 		if (access == "Rendered") Render();
 		if (access == "Focused" && !th.focus.empty()) return {Value(th.focus)};
@@ -188,6 +191,7 @@ private:
 
 	// unpacking a whole recording is slow: its length and result are kept by file name and size
 	void ReadHead(Replay& r, Value& lengths, Value& results) {
+		r.inspected = true;
 		const auto data = Facts::Read(r.file, SPRING_VFS_RAW);
 		if (!data || data->empty()) {          // the demo of a session still open has no bytes
 			if (!data) host.Echo("replay header: cannot read " + r.file);
@@ -218,6 +222,30 @@ private:
 		}
 		return out;
 	}
+	static void Resolve(Replay& r, const std::vector<std::pair<int, int>>& marks, const std::vector<F::EngineFolder>& engines) {
+		if (!r.info) return;
+		if (r.length <= 0) {
+			int best = NEAR + 1;
+			for (const auto& [start, seconds]: marks) {
+				const int d = std::abs(start - r.info->startTime);
+				if (d >= best) continue;
+				best = d;
+				r.length = seconds;
+			}
+		}
+		r.hasGame = r.info->game.empty() || Facts::Installed(r.info->game);
+		r.hasMap = r.info->map.empty() || Facts::Installed(r.info->map);
+		if (const auto stamp = F::ReplayStamp::Of(*r.info)) r.engineFolder = F::ResolveEngine(*stamp, engines);
+	}
+	// The scan budget limits startup work only. Older recordings need the same checks before playback.
+	void Inspect(Replay& r) {
+		if (r.inspected) return;
+		Value lengths = Kept("replayLengths"), results = Kept("replayResults");
+		ReadHead(r, lengths, results);
+		host.Remember("replayLengths", lengths);
+		host.Remember("replayResults", results);
+		Resolve(r, Marks(), InstalledEngines());
+	}
 	void Scan() {
 		list.clear();
 		const Value labels = Kept("replayNames");
@@ -237,19 +265,7 @@ private:
 		std::erase_if(list, [](const Replay& r) { return r.unreadable; });
 		const auto marks = Marks();
 		const auto engines = InstalledEngines();
-		for (auto& r: list) {
-			if (!r.info) continue;
-			int best = NEAR + 1;
-			for (const auto& [start, seconds]: marks) {
-				const int d = std::abs(start - r.info->startTime);
-				if (r.length > 0 || d >= best) continue;
-				best = d;
-				r.length = seconds;
-			}
-			r.hasGame = r.info->game.empty() || Facts::Installed(r.info->game);
-			r.hasMap = r.info->map.empty() || Facts::Installed(r.info->map);
-			if (const auto stamp = F::ReplayStamp::Of(*r.info)) r.engineFolder = F::ResolveEngine(*stamp, engines);
-		}
+		for (auto& r: list) Resolve(r, marks, engines);
 		if (Selected() == nullptr) sel = 0;
 	}
 	// why it cannot be watched; empty: it can (MCH-008 R7, v1: the recorded stamps decide, the file name is display only)
@@ -259,7 +275,8 @@ private:
 		return text == "1" || F::Lower(text) == "true";
 	}
 	static std::string Cannot(const Replay& r) {
-		if (!r.info) return {};              // past the read heads: the engine reader decides when watched
+		if (!r.inspected) return {};
+		if (!r.info) return T("replays.cannot_watch_game", One("?"));
 		const auto plan = Plan(r);
 		if (plan.kind == F::ReplayPlan::Kind::Refuse) {
 			if (plan.failed == "game") return T("replays.cannot_watch_game", One(r.info->game));
@@ -320,6 +337,7 @@ private:
 			+ Field("replays.col_present", missing.empty() ? T("replays.present") : missing) + Field("replays.col_engine", engine) + Field("replays.col_result", Result(*r));
 	}
 	void Render() {
+		if (auto* selected = Selected()) Inspect(*selected);
 		th.Begin();
 		std::string t = "<div class=\"th-screen th\" id=\"rp-root\"><div class=\"rp-head\"><span class=\"th-h1\">" + T("replays.title") + "</span><span class=\"th-brand rp-brand\">"
 			+ TE("main.game_name") + "</span><div class=\"th-help\">" + T("replays.subtitle") + "</div></div><div class=\"th-glass rp-listp\"><div class=\"rp-thead\">";
