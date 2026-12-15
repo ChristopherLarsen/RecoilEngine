@@ -14,6 +14,13 @@
 
 namespace KT1::Core::MatchEnd {
 
+// PARITY: 01-019, MCH-002 R7. A confirmed departure ends control immediately.
+// NETMSG_PLAYERLEFT from GameServer: 0 connection lost, 1 quit, 2 kicked.
+// A later departure must not shorten another army's pending reconnect window.
+inline int32_t DepartureWait(uint8_t reason, bool alreadyWaiting, int32_t reconnectSteps) {
+	return !alreadyWaiting && (reason == 1 || reason == 2) ? 0 : reconnectSteps;
+}
+
 constexpr uint32_t SAVE_VERSION = 1;          // DESIGN: the save's format
 constexpr int32_t NEVER = INT32_MAX;          // DESIGN: the Lua's math.huge
 enum UnitKind : int32_t { COMMAND = 1, STRUCTURE = 2, BUILDER = 4, WALL = 8 };   // DESIGN: the bits of Kinds

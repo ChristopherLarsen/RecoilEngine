@@ -80,7 +80,7 @@ public:
 	void UseValues(const std::string& fixture, bool roster);
 	void UseKinds();
 	bool AlliedVictory(int32_t team, bool on);
-	void Left();
+	void Left(uint8_t reason);
 	bool Message(int32_t team, const std::string& msg);
 	void Note(Event e) { if (events.size() < EVENTS) events.push_back(std::move(e)); }
 	void PushLua(lua_State* L) override;
@@ -265,7 +265,7 @@ int32_t DisconnectWait() {
 // MCH-002 v6 R7: an army is abandoned when its last player has left. With the disconnect army-control choice and an
 // allied human still in, the allies take it over and it lives on; otherwise it is defeated at once. Every army is asked
 // again at each leaving, so a taken-over army falls when its last ally leaves too
-void MatchEnd::Left() {
+void MatchEnd::Left(uint8_t reason) {
 	if (gs->GetLuaSimFrame() <= 0 || state.endingAt) return;   // before the start the lobby decides; a decided match stays
 	const std::vector<int32_t> teams(state.inPlay.begin(), state.inPlay.end());
 	for (const int32_t team : teams) {
@@ -290,8 +290,12 @@ void MatchEnd::Left() {
 		} else if (AiApi::Takeover(team)) {
 			LOG("[MCH] army %d left: the computer takes it over, frame %d", team, gs->GetLuaSimFrame());
 		} else {
-			Asked(*this).book.Leave(team, gs->GetLuaSimFrame(), DisconnectWait());   // 15-056: out once the delay runs out
-			LOG("[MCH] army %d left: out unless a player is back within %d steps, frame %d", team, DisconnectWait(), gs->GetLuaSimFrame());
+			const int32_t wait = Core::MatchEnd::DepartureWait(reason, state.leaving.contains(team), DisconnectWait());
+			Asked(*this).book.Leave(team, gs->GetLuaSimFrame(), wait);
+			if (wait > 0)
+				LOG("[MCH] army %d left: out unless a player is back within %d steps, frame %d", team, wait, gs->GetLuaSimFrame());
+			else
+				LOG("[MCH] army %d left: defeated, frame %d", team, gs->GetLuaSimFrame());
 		}
 	}
 }
@@ -524,8 +528,8 @@ bool Ending() {
 	const MatchEnd* r = MatchEnd::Find();
 	return r != nullptr && r->state.endingAt.has_value();
 }
-void PlayerLeft() {
-	if (MatchEnd* r = MatchEnd::Find()) r->Left();
+void PlayerLeft(uint8_t reason) {
+	if (MatchEnd* r = MatchEnd::Find()) r->Left(reason);
 }
 } // namespace MatchEndApi
 
