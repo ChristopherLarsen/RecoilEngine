@@ -222,6 +222,7 @@ private:
 		if (loc("normalTiles") >= 0) glUniform2f(loc("normalTiles"), static_cast<float>(stack.normalTiles[0]), static_cast<float>(stack.normalTiles[1]));
 		if (loc("topTile") >= 0) glUniform1f(loc("topTile"), stack.topTile);
 		if (loc("topStrength") >= 0) glUniform1f(loc("topStrength"), stack.topStrength);
+		if (loc("topMode") >= 0) glUniform1i(loc("topMode"), stack.topMode);
 		glValidateProgram(id);
 		GLint valid = 0;
 		glGetProgramiv(id, GL_VALIDATE_STATUS, &valid);

@@ -154,6 +154,8 @@ bool ReadStack(const std::string& stem, Stack& out, std::string& why) {
 		out.top = Text(top->Find("file"));
 		if (!Num(top->Find("tile"), out.topTile) || !Num(top->Find("strength"), out.topStrength)) out.top.clear();
 	}
+	if (const Data::Node* top = root.Find("top"); top != nullptr && top->kind == Data::Node::Kind::Object)
+		out.topMode = (Text(top->Find("mode")) == "alpha") ? 1 : 0;
 	if (out.top.empty()) out.topTile = 0.0f;     // DESIGN: the shader's "no top layer"
 	out.water = Text(root.Find("water"));
 	Pair(root.Find("water_size"), out.waterSize);

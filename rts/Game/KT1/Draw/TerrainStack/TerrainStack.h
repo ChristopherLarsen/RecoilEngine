@@ -47,6 +47,7 @@ struct Stack {
 	float secondScale = 1.0f;
 	std::string top, water;
 	float topTile = 0.0f, topStrength = 0.0f;
+	int topMode = 0;                  // stack top.mode: 0 multiply (default), 1 alpha (the original: lerp(colour, top.rgb, top.a))
 	std::string vertPath, fragPath;     // the shader stages in the game archive
 };
 
