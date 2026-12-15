@@ -204,7 +204,9 @@ KT1_RATE_CASE("13-022-BEAT", "a def's own beat and death delay (T4DEATH): the bl
 	KT1_CHECK_EQ(BeatStepsFor(f.params, nullptr), f.params.beatSteps);
 	BlastDefSource capped; capped.deathBlast = "40, 1.5"; capped.mobile = true; capped.deathBeat = 2.3f;   // the config's delay caps it
 	const BlastDef cd = MakeBlastDef(capped, f.config, f.armour);
-	KT1_CHECK_EQ(BeatStepsFor(f.params, &cd), std::max(0, static_cast<int>(std::floor(0.3f * sps)) - 1));
+	// std::max returns a reference to an argument. Keep the value alive across KT1_CHECK_EQ's statements.
+	const int cappedBeat = std::max(0, static_cast<int>(std::floor(0.3f * sps)) - 1);
+	KT1_CHECK_EQ(BeatStepsFor(f.params, &cd), cappedBeat);
 	f.Add(1, TANK, 0, 0); f.Add(2, TANK, 1, 6);
 	BlastUnitDestroyed(f.state, f.Cx(), {1, TANK, 0, NONE, false, false}, 100, f.world);
 	RunBlasts(f.state, f.Cx(), 100 + beat - 1, f.world);
