@@ -252,16 +252,11 @@ private:
 		const auto scheme = M::Config("HudActionScheme");
 		in.accents = scheme.empty() || scheme == "1";
 		grid = O::Build(in);
-		if (auto* e = HudKit::El("orders-toggles")) {
-			if (grid.toggleRml != toggleMarkup) {
-				toggleMarkup = grid.toggleRml;
-				e->SetInnerRML(grid.toggleRml);
-				for (int i = 0; i < static_cast<int>(grid.toggleKinds.size()); ++i) On("tg-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary&) { ClickToggle(i); });
-			}
-		}
 		if (grid.rml == markup) { MarkPriorities(); return; }       // unchanged: keep the elements (hover state, no flicker)
 		markup = grid.rml;
 		if (auto* e = HudKit::El("orders-grid")) e->SetInnerRML(grid.rml);
+		for (int i = 0; i < static_cast<int>(grid.toggleKinds.size()); ++i)
+			On("tg-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary&) { ClickToggle(i); });
 		PlaceTiles();
 		for (int i = 0; i < grid.Size(); ++i) {
 			const auto* slot = grid.At(i);
@@ -500,7 +495,6 @@ private:
 	O::Grid grid;
 	std::optional<O::Launch> launch;
 	std::optional<std::string> markup;
-	std::string toggleMarkup;
 	std::optional<int> lastActive;
 	std::optional<Watched> watch;
 	std::optional<Refusal> refusal;
