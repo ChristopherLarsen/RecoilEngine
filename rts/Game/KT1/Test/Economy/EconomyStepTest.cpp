@@ -203,6 +203,58 @@ KT1_RATE_CASE("ECOS-STEP-FIELD", "a radar short of energy shrinks its range, and
 	KT1_CHECK(Near(e.Store(0).e, 100 - 1 - 8));   // at full supply the army's standing sum is drawn whole, as the Lua
 }
 
+KT1_RATE_CASE("ECOS-FIELD-POWER", "radar shrinks through a zero grant, but a manual pause or upgrade cuts range at once") {
+	const int sps = testCase.StepsPerSecond();
+	const int tick = sps / 10;
+	EconomyStep e;
+	e.Init(10, 1, At(sps));
+	Game game;
+	game.team[3] = 0;
+	game.stored[0] = {};
+	e.Units().Finished(3, Radar());
+	Settle(e, game, 0);
+	KT1_CHECK(!e.Units().UpkeepOn(3));
+	KT1_CHECK(e.FieldScale(3) > 0 && e.FieldScale(3) < 1);
+	game.off.insert(3);
+	Settle(e, game, tick);
+	KT1_CHECK_EQ(e.FieldScale(3), 0.0f);
+	game.off.clear();
+	game.stored[0].e = 100;
+	e.Units().SetWorkSuspended(3, true);
+	Settle(e, game, tick * 2);
+	KT1_CHECK_EQ(e.FieldScale(3), 0.0f);
+	e.Units().SetWorkSuspended(3, false);
+	Settle(e, game, tick * 3);
+	KT1_CHECK(e.FieldScale(3) > 0);
+}
+
+KT1_RATE_CASE("ECOS-CONTINUOUS-UPKEEP", "a shield keeps requesting power during recovery and stops only when switched off") {
+	const int sps = testCase.StepsPerSecond();
+	const int tick = sps / 10;
+	EconomyStep e;
+	e.Init(10, 1, At(sps));
+	Game game;
+	game.team[7] = 0;
+	DefEconomy shield;
+	shield.upkeep.e = 100;   // PARITY: T2-SHIELD-X
+	shield.restartDelay = 0;   // REQ CMB-009 R2b
+	e.Units().Finished(7, shield);
+	game.stored[0].e = 0;
+	Settle(e, game, 0);
+	KT1_CHECK_EQ(e.ArmyOf(0).request.e, 10.0f);
+	KT1_CHECK(!e.Units().UpkeepOn(7));
+	game.stored[0].e = 100;
+	for (int i = 1; i <= 3; ++i) {
+		Settle(e, game, tick * i);
+		KT1_CHECK(e.Units().UpkeepOn(7));
+		KT1_CHECK_EQ(e.ArmyOf(0).drawn.e, 10.0f);
+	}
+	game.off.insert(7);
+	Settle(e, game, 4 * tick);
+	KT1_CHECK_EQ(e.ArmyOf(0).request.e, 0.0f);
+	KT1_CHECK_EQ(game.stored[0].e, 70.0f);
+}
+
 KT1_CASE("ECOS-STEP-SWITCH", "a unit switched off pays nothing and produces nothing") {
 	EconomyStep e;
 	e.Init(100, 2, At(30));
@@ -249,4 +301,42 @@ KT1_CASE("ECOS-CONVERTER", "a converter goes off when energy runs low and comes 
 	Settle(e, game, 3);
 	KT1_CHECK(!e.Units().At(7).idled);
 	KT1_CHECK(e.Units().UpkeepOn(7));
+}
+
+KT1_RATE_CASE("ECOS-CONVERTER-CAPACITY", "a large fabricator shuts down after storage loss and respects a manual pause on recovery") {
+	const int sps = testCase.StepsPerSecond();
+	const int tick = sps / 10;
+	EconomyStep e;
+	e.Init(10, 1, At(sps));
+	Game game;
+	game.team[7] = 0;
+	DefEconomy fab;
+	fab.converter = true;
+	fab.production.m = 16;   // PARITY: T3-MFAB-A
+	fab.upkeep.e = 1500;
+	e.Units().Finished(7, fab);
+	game.stored[0].e = 1000;
+	Settle(e, game, 0);
+	KT1_CHECK_EQ(game.stored[0].e, 850.0f);
+	game.storage[0].e = 100;   // less than a single draw
+	game.stored[0].e = 20;
+	const float mass = game.stored[0].m;
+	Settle(e, game, tick);
+	KT1_CHECK(e.Units().At(7).idled);
+	KT1_CHECK_EQ(game.stored[0].e, 20.0f);
+	KT1_CHECK_EQ(game.stored[0].m, mass);
+	game.stored[0].e = 100;
+	Settle(e, game, tick * 2);
+	KT1_CHECK(e.Units().At(7).idled);
+	game.storage[0].e = game.stored[0].e = 1000;
+	game.off.insert(7);
+	Settle(e, game, tick * 3);
+	KT1_CHECK_EQ(game.stored[0].m, mass);
+	KT1_CHECK_EQ(game.stored[0].e, 1000.0f);
+	game.off.clear();
+	Settle(e, game, tick * 4);
+	KT1_CHECK(e.Units().UpkeepOn(7));
+	KT1_CHECK_EQ(game.stored[0].e, 850.0f);
+	Settle(e, game, tick * 5);
+	KT1_CHECK(Near(game.stored[0].m - mass, 1.6f));
 }

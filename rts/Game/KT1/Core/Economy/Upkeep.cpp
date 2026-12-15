@@ -46,7 +46,7 @@ void EndUpkeep(Upkeep& k, float share, Step now, bool isField, Step restartSteps
 	}
 	if (k.stalled) {
 		k.stalled = false;
-		if (!isField) k.restartAt = now + restartSteps;
+		if (!isField && restartSteps > 0) k.restartAt = now + restartSteps;
 	}
 	k.on = k.restartAt == NO_STEP;
 }

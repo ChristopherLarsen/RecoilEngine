@@ -57,7 +57,7 @@ using C::NSENS;                                                            // th
 const char* const SENS_NAME[NSENS] = { "radar", "sonar", "omni", "water_vision" };
 constexpr bool SENS_SWITCHED[NSENS] = { true, true, true, false };          // DESIGN: int_coverage SWITCHED (on/off-able)
 constexpr bool SENS_POWER[NSENS] = { true, true, false, false };            // DESIGN: int_coverage POWER_FIELD (ECO-003 v7 R5)
-constexpr int RADAR = 0, WATER_VISION = 3;                                  // DESIGN: indices of SENS_NAME
+constexpr int RADAR = 0, SONAR = 1, WATER_VISION = 3;                       // DESIGN: indices of SENS_NAME
 constexpr float EV_LANDED = 1.0f, EV_UNDER = 2.0f;                          // DESIGN: event codes of ev (int_landed, under water)
 
 // the state (Core/Intel/IntelFactsState.h; saved with the game, LUA-FREE H06 part 2)
@@ -239,7 +239,9 @@ private:
 		const bool sShadow = shadow || cfg.sensors == SENS_SHADOW;
 		const bool active = Toggles::Active() && Toggles::Test(u, Core::Toggles::Cap::Intel) ?
 			Toggles::Working(u, Core::Toggles::Cap::Intel) : (fl & FL_ACTIVE) != 0;
-		uint8_t why = Core::IntelReasons::Collect(Flag(cfg.onoff, d) && !active, s.upOff, (fl & FL_STUNNED) != 0, false);   // 12-055: stun is an off reason
+		// REQ ECO-003 R5: radar and sonar still have range while their averaged power is positive.
+		const bool powered = s.scale > 0 && (s.sens[RADAR].has || s.sens[SONAR].has);
+		uint8_t why = Core::IntelReasons::Collect(Flag(cfg.onoff, d) && !active, s.upOff && !powered, (fl & FL_STUNNED) != 0, false);
 		bool on = why == Core::IntelReasons::WHY_NONE;
 		const int rt = (d >= 0 && d < (int)cfg.reactDef.size() && cfg.reactDef[d] >= 0) ? cfg.reactDef[d] : cfg.reactTicks;
 		if (rt > 0) {                                                      // PLACEHOLDER 12-057/12-015: re-enabled intel waits before it works
@@ -255,6 +257,7 @@ private:
 			bool live = !carried && (built || (cfg.unfinished && k == WATER_VISION)) && Core::IntelReasons::Works(SENS_SWITCHED[k], why);
 			float r = c.r;
 			if (SENS_POWER[k]) r = r * s.scale;
+			else if (SENS_SWITCHED[k] && s.upOff) live = false;   // omni uses the unaveraged switch
 			if (k == WATER_VISION && air && landed) r = r * R.landedVision;
 			if (k == WATER_VISION) live = live && C::WaterVisionLive(cfg.waterSeesSub, wet, air);   // PARITY: 02-038
 			c.hasDr = live && r > 0.0f; c.dr = c.hasDr ? r : 0.0f;
