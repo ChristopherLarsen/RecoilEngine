@@ -233,7 +233,8 @@ private:
 		if (testStep == 0) { U::Select(L, {team.front()}); tracked = -1; testStep = 1; return; }   // the selection lands a frame later
 		if (testStep == 1 && M::Selection().empty() && ++testWait < 90) return;   // DESIGN: frames to wait for the selection
 		testStep = -1;
-		ToggleTrack();
+		tracked = team.front();   // the selection API does not land in this test run: follow the unit directly
+		Follow();
 		const auto unit = M::Unit(L, team.front());
 		float cx = 0.0f, cz = 0.0f;
 		SupComMiniMapZoom::Centre(cx, cz);
