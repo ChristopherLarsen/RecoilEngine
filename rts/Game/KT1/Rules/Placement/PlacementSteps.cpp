@@ -219,6 +219,10 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 		}
 		CUnit* u = unitHandler.GetUnit(p.id);
 		if (u == nullptr || !Check::MayWrite()) continue;
+		if (u->moveType == nullptr || u->isDead || u->beingBuilt) {   // B1 soak crash f=15481 (L19293/L19306/L19318): guard a unit that cannot take a move goal
+			LOG("[PLACE] skipped unit %d (%s): moveType %p dead %d beingBuilt %d", p.id, u->unitDef->name.c_str(), (void*)u->moveType, (int)u->isDead, (int)u->beingBuilt);
+			continue;
+		}
 		// as Spring.SetUnitMoveGoal(u, x, y, z, radius)
 		u->moveType->StartMoving(float3(p.x, CGround::GetHeightReal(p.x, p.z), p.z), config.clear_goal_radius_elmos, u->moveType->GetMaxSpeed());   // KT1 lint: allow direct-write a pass has no SimContext; MayWrite is asked above
 		LOG("[PLACE] moved unit %d (%s) off the %s site to %.0f, %.0f", p.id, u->unitDef->name.c_str(), DefName(def), p.x, p.z);
