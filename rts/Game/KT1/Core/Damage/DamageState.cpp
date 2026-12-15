@@ -331,7 +331,7 @@ void ProjectileCreated(DamageState& state, const DamageDefs& defs, int32_t proje
 	Erase(state.shots, projectile);                                                  // the id's earlier projectile is long gone
 	const WeaponRules* w = defs.Weapon(weaponDef);
 	if (w == nullptr || Find(state.children, projectile) != nullptr) return;
-	const bool cluster = w->clusterTrigger == ClusterTrigger::Impact && w->clusterChildWeapon >= 0 && w->clusterCount > 0;   // 07-061
+	const bool cluster = w->clusterTrigger != ClusterTrigger::None && w->clusterChildWeapon >= 0 && w->clusterCount > 0;   // 07-061, 07-019
 	const bool track = w->split || cluster || (w->pattern == Pattern::Fragment && w->fragCount > 0)
 		|| (w->pattern == Pattern::ClusterVisual && w->clusterCount > 0);
 	if (!track) return;
@@ -356,6 +356,44 @@ void ProjectileDestroyed(DamageState& state, int32_t projectile) {
 	Erase(state.children, projectile);
 }
 
+// 07-019 / 07-061: one parent's children, the general path for every cluster trigger. Inherit: the parent's
+// velocity; Scatter: vy then vh from Random, azimuth 2 pi k / count; Rows: child k draws x, y, z from its own
+// row (Random in x, y, z order), times clusterVelScale. Each child gets the parent's aim and owner, never splits again.
+static void SpawnClusterChildren(DamageState& state, const WeaponRules& w, const SplitParent& parent, int32_t projectile,
+	const float (&pos)[3], int32_t step, World& world) {
+	float parentVel[3] = {};
+	if (w.clusterVelMode == ClusterVelMode::Inherit) world.ProjectileVelocity(projectile, parentVel);
+	const ProjectileAim aim = world.Aim(projectile);
+	const int32_t team = (parent.owner != NONE && world.ValidUnit(parent.owner)) ? world.UnitTeam(parent.owner) : NONE;
+	const size_t rows = w.clusterVelRows.size() / 6;
+	constexpr float TAU = 6.2831855f;
+	for (int32_t k = 0; k < w.clusterCount; ++k) {
+		float vel[3] = {};
+		if (w.clusterVelMode == ClusterVelMode::Inherit) {
+			vel[0] = parentVel[0]; vel[1] = parentVel[1]; vel[2] = parentVel[2];
+		} else if (w.clusterVelMode == ClusterVelMode::Rows && rows > 0) {
+			const float* r = &w.clusterVelRows[(static_cast<size_t>(k) % rows) * 6];
+			for (int a = 0; a < 3; ++a)
+				vel[a] = (r[2 * a] + (r[2 * a + 1] - r[2 * a]) * world.Random()) * w.clusterVelScale;
+		} else {   // Scatter: vy then the horizontal magnitude, from Random, per child in k order
+			const float vy = w.clusterVyMin + (w.clusterVyMax - w.clusterVyMin) * world.Random();
+			const float vh = w.clusterVhMin + (w.clusterVhMax - w.clusterVhMin) * world.Random();
+			const float azimuth = TAU * static_cast<float>(k) / static_cast<float>(w.clusterCount);
+			vel[0] = vh * std::cos(azimuth);
+			vel[1] = vy;
+			vel[2] = vh * std::sin(azimuth);
+		}
+		const int32_t cid = world.SpawnChild(w.clusterChildWeapon, pos, vel, parent.owner, team);
+		if (cid == NONE) continue;
+		Erase(state.parents, cid);   // ProjectileCreated ran inside the spawn: a child never clusters
+		SplitChild& c = Insert(state.children, cid);
+		c.weaponDef = w.clusterChildWeapon;
+		c.bornStep = step;
+		c.share = w.clusterDamageShare;
+		if (aim.present) world.SetAim(cid, aim);
+	}
+}
+
 // 07-061, generalizing RunSplits: the parent's impact bursts it into clusterCount children of
 // clusterChildWeapon. The parent record is the once-only latch, taken even on an air hit (then: no children).
 void ClusterImpact(DamageState& state, const DamageDefs& defs, int32_t projectile, const float (&pos)[3], bool airHit, int32_t step, World& world) {
@@ -366,32 +404,7 @@ void ClusterImpact(DamageState& state, const DamageDefs& defs, int32_t projectil
 	if (airHit) return;
 	const WeaponRules* w = defs.Weapon(parent.weaponDef);
 	if (w == nullptr || w->clusterTrigger != ClusterTrigger::Impact || w->clusterChildWeapon < 0 || w->clusterCount <= 0) return;
-	float parentVel[3] = {};
-	if (w->clusterVelMode == ClusterVelMode::Inherit) world.ProjectileVelocity(projectile, parentVel);
-	const ProjectileAim aim = world.Aim(projectile);
-	const int32_t team = (parent.owner != NONE && world.ValidUnit(parent.owner)) ? world.UnitTeam(parent.owner) : NONE;
-	constexpr float TAU = 6.2831855f;
-	for (int32_t k = 0; k < w->clusterCount; ++k) {
-		float vel[3] = {};
-		if (w->clusterVelMode == ClusterVelMode::Inherit) {
-			vel[0] = parentVel[0]; vel[1] = parentVel[1]; vel[2] = parentVel[2];
-		} else {   // Scatter: vy then the horizontal magnitude, from Random, per child in k order
-			const float vy = w->clusterVyMin + (w->clusterVyMax - w->clusterVyMin) * world.Random();
-			const float vh = w->clusterVhMin + (w->clusterVhMax - w->clusterVhMin) * world.Random();
-			const float azimuth = TAU * static_cast<float>(k) / static_cast<float>(w->clusterCount);
-			vel[0] = vh * std::cos(azimuth);
-			vel[1] = vy;
-			vel[2] = vh * std::sin(azimuth);
-		}
-		const int32_t cid = world.SpawnChild(w->clusterChildWeapon, pos, vel, parent.owner, team);
-		if (cid == NONE) continue;
-		Erase(state.parents, cid);   // ProjectileCreated ran inside the spawn: a child never clusters
-		SplitChild& c = Insert(state.children, cid);
-		c.weaponDef = w->clusterChildWeapon;
-		c.bornStep = step;
-		c.share = w->clusterDamageShare;
-		if (aim.present) world.SetAim(cid, aim);
-	}
+	SpawnClusterChildren(state, *w, parent, projectile, pos, step, world);
 }
 
 // ---- after the move: cmb_damage's GameFrame, then cmb_impact_patterns' (splits, then pulses) ----
@@ -431,6 +444,26 @@ void RunSplits(DamageState& state, const DamageDefs& defs, const DamageParams& p
 	if (state.parents.empty() && state.children.empty()) return;
 	std::vector<int32_t> ids;
 	for (const SplitParent& p : state.parents) ids.push_back(p.projectile);         // ascending, before any spawn
+	for (const int32_t pro : ids) {                                                  // 07-019: mid-flight cluster triggers
+		SplitParent* pp = Find(state.parents, pro);
+		if (pp == nullptr) continue;
+		if (pp->seenStep < 0) pp->seenStep = step;
+		const SplitParent p = *pp;
+		const WeaponRules* w = defs.Weapon(p.weaponDef);
+		if (w == nullptr || w->clusterChildWeapon < 0 || w->clusterCount <= 0) continue;
+		if (w->clusterTrigger != ClusterTrigger::Water && w->clusterTrigger != ClusterTrigger::Time) continue;
+		float pos[3] = {};
+		if (!world.ProjectilePosition(pro, pos)) { Erase(state.parents, pro); continue; }
+		const bool due = w->clusterTrigger == ClusterTrigger::Water ? pos[1] < 0
+			: (w->clusterTimeS >= 0 && step >= After(p.seenStep, w->clusterTimeS, params.stepsPerSecond));
+		if (!due) continue;
+		Erase(state.parents, pro);                                                   // once: the parent becomes its children
+		SpawnClusterChildren(state, *w, p, pro, pos, step, world);
+		world.DeleteProjectile(pro);
+		state.splits += 1;
+	}
+	ids.clear();
+	for (const SplitParent& p : state.parents) ids.push_back(p.projectile);
 	for (const int32_t pro : ids) {
 		SplitParent* pp = Find(state.parents, pro);
 		if (pp == nullptr) continue;
