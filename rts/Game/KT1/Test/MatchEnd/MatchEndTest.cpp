@@ -131,6 +131,23 @@ KT1_CASE("MATCHEND-DISCONNECT-WAIT", "an abandoned army is out only once the dis
 	KT1_CHECK(b.InPlay().size() == 1);
 }
 
+KT1_CASE("MATCHEND-EXIT-REASON", "01-019: confirmed exits end control now, connection losses allow return") {
+	State s;
+	s.values = Set();
+	Fake w;
+	Book b(s, w);
+	b.Begin("command");
+	KT1_CHECK(b.Leave(1, 10, DepartureWait(0, false, 300)));
+	KT1_CHECK(b.Leaving(1) && s.leaving.at(1) == 310 && s.inPlay.contains(1));
+	KT1_CHECK(b.Leave(1, 20, DepartureWait(1, b.Leaving(1), 300)));
+	KT1_CHECK(s.leaving.at(1) == 310 && s.inPlay.contains(1));
+	KT1_CHECK(b.Leave(2, 20, DepartureWait(1, false, 300)));
+	KT1_CHECK(!b.Leaving(2) && !s.inPlay.contains(2) && s.defeatedAt.at(2) == 20 && s.defeatHow.at(2) == "disconnect");
+	KT1_CHECK(b.Return(1) && !b.Leaving(1) && s.inPlay.contains(1));
+	KT1_CHECK(b.Leave(1, 22, DepartureWait(2, false, 300)));
+	KT1_CHECK(!s.inPlay.contains(1) && s.defeatedAt.at(1) == 22);
+}
+
 KT1_CASE("MATCHEND-SAVE", "a save that reads back to the same bytes") {
 	State s;
 	s.proposal = Proposal{{1}, {1}, 4};

@@ -348,7 +348,7 @@ void CGame::ClientReadNet()
 				}
 
 				playerHandler.PlayerLeft(playerNum, inbuf[2]);
-				KT1::MatchEndApi::PlayerLeft();   // synced: PlayerRemoved reaches only unsynced clients
+				KT1::MatchEndApi::PlayerLeft(inbuf[2]);   // synced: PlayerRemoved reaches only unsynced clients
 				KT1::MatchObserversApi::PlayerRemoved(playerNum);
 				eventHandler.PlayerRemoved(playerNum, inbuf[2]);
 
