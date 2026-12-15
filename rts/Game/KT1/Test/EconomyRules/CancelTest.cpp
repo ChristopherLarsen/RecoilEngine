@@ -140,6 +140,20 @@ KT1_CASE("ECOR-CANCEL-ORDER", "a factory's right click takes the running item wh
 	KT1_CHECK(c.Pending() == 0);
 }
 
+KT1_CASE("ECOR-CANCEL-TAG", "removing the current build behind WAIT stops it and never refunds it") {
+	KT1_CHECK(RemovesPausedBuild(ITEM_ORDER, true, 1));
+	KT1_CHECK(!RemovesPausedBuild(ITEM_ORDER, true, 2));
+	KT1_CHECK(!RemovesPausedBuild(ITEM_ORDER, false, 1));
+	KT1_CHECK(!RemovesPausedBuild(0, true, 1));
+	Cancels c;
+	c.Reset(Values(), Inputs());
+	c.FactoryCancelled(2);   // StopBuild after a tagged removal, with no right-click command to confirm
+	c.Destroyed(2);
+	KT1_CHECK(c.NoRefund(2) && !c.NoRefund(3) && c.Pending() == 0);
+	c.Forget(2);
+	KT1_CHECK(!c.NoRefund(2));
+}
+
 KT1_CASE("ECOR-CANCEL-CONFIRM", "a kept item is removed a moment later, with the call-ins asking meanwhile") {
 	Cancels c;
 	Fake w;

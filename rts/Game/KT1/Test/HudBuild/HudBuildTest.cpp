@@ -35,6 +35,29 @@ KT1_CASE("HUD-BUILD-QUEUE", "adding behind a run, moving a run and the drag's or
 	KT1_CHECK(Decrease(false, true, 4) == 4 && Decrease(true, true, 4) == 10 && Decrease(false, false, 4) == 1);   // BLD-007 v5 fixture step
 	KT1_CHECK(StepOf("4") == 4 && StepOf("") == 5 && StepOf("0") == 5 && StepOf("10") == 5 && StepOf("x") == 5 && StepOf("-3") == 5);
 }
+KT1_CASE("HUD-BUILD-QUEUE-TAGS", "a cell targets its own tail, a build icon only the last matching run") {
+	std::vector<TaggedRun> runs;
+	AppendBuild(runs, 5, 10);   // WAIT
+	AppendBuild(runs, -1, 11);
+	AppendBuild(runs, -1, 12);
+	AppendBuild(runs, -2, 13);
+	AppendBuild(runs, -1, 14);
+	KT1_CHECK(runs.size() == 3);
+	KT1_CHECK(ClearTags(runs) == std::vector<float>({14, 13, 12, 11}));
+	KT1_CHECK(RemoveTags(runs, 1, 1) == std::vector<float>({12}));
+	const int step = Decrease(false, true, 4);
+	KT1_CHECK(RemoveTags(runs, 1, step) == std::vector<float>({12, 11}));
+	KT1_CHECK(RemoveTags(runs, LastRun(runs, 1), step) == std::vector<float>({14}));
+	KT1_CHECK(RemoveTags(runs, LastRun(runs, 2), step) == std::vector<float>({13}));
+	KT1_CHECK(RemoveTags(runs, LastRun(runs, 3), step).empty() && RemoveTags(runs, 4, step).empty());
+	// REQ BLD-007 v5 R9: deleting a separator makes the two runs one, even across a voided order.
+	runs.clear();
+	AppendBuild(runs, -1, 11);
+	AppendBuild(runs, -1, 12);
+	AppendBuild(runs, 0, 0);
+	AppendBuild(runs, -1, 14);
+	KT1_CHECK(runs.size() == 1 && RemoveTags(runs, 1, 2) == std::vector<float>({14, 12}));
+}
 KT1_CASE("HUD-BUILD-UPGRADES", "chains, prerequisites, the confirmation and the skipped steps") {
 	Upgrades u;
 	u.all = {{"Arm", "left", ""}, {"Big arm", "left", "Arm"}, {"Gun", "left", ""}};

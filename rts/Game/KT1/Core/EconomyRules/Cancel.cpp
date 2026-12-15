@@ -55,7 +55,7 @@ UnitId Cancels::Command(UnitId factory, int def, int command, bool right, bool s
 	const int take = (shift ? settings.takeShift : 1) * (ctrl ? settings.takeCtrl : 1);
 	if (!alt && queued > take) return NONE;
 	cancelling[item] = {factory, world.Frame()};
-	flags[Index(Flag::FactoryCancel)].insert(item);      // REQ ECO-016 R4: nothing is returned for it
+	FactoryCancelled(item);      // REQ ECO-016 R4: nothing is returned for it
 	return item;
 }
 
