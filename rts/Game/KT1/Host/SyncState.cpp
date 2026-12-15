@@ -9,6 +9,8 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitHandler.h"
 #ifdef SYNCCHECK
 #include "System/Sync/SyncChecker.h"
 #endif
@@ -28,6 +30,7 @@ Core::SimHost::Ordered<Column> columns;
 // the team economy (stored, storage, income, pull, expense, share, sent, received) to the checksum.
 uint32_t rngHash = 0;
 uint32_t economyHash = 0;
+uint32_t unitsHash = 0;
 
 void Feed(uint32_t hash) {
 #ifdef SYNCCHECK
@@ -35,6 +38,18 @@ void Feed(uint32_t hash) {
 #else
 	(void)hash;
 #endif
+}
+
+// PARITY: 01-005. SysHash is optional diagnostics. Feed the real checksum even when it is off.
+// The slot table gives stable ID order without sorting or allocating each step.
+uint32_t HashEngineUnits() {
+	Core::SimHost::StateHash h;
+	const unsigned count = unitHandler.MaxUnits();
+	for (unsigned id = 0; id < count; ++id) {
+		if (const CUnit* u = unitHandler.GetUnit(id))
+			Core::SimHost::HashUnit(h, *u);
+	}
+	return h.Get();
 }
 
 uint32_t HashEngineRng() {
@@ -78,18 +93,22 @@ void SyncState::Close() {
 	Feed(rngHash);
 	economyHash = HashEngineEconomy();
 	Feed(economyHash);
+	unitsHash = HashEngineUnits();
+	Feed(unitsHash);
 }
 
 void SyncState::ForEachHash(const std::function<void(const std::string&, uint32_t)>& fn) {
 	for (const auto& item : columns) fn(item.name, item.value.hash);
 	fn("Engine/economy", economyHash);
 	fn("Engine/rng", rngHash);
+	fn("Engine/units", unitsHash);
 }
 
 void SyncState::Reset() {
 	columns.Clear();
 	rngHash = 0;
 	economyHash = 0;
+	unitsHash = 0;
 }
 
 } // namespace KT1
