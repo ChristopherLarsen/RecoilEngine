@@ -57,8 +57,17 @@ void SetContact(IconState& state, int32_t place, bool contact) {
 	if (!contact && listed) state.contacts.erase(it);
 }
 
+// Private status bits above ICON_OWN and below QUEUED. The two underlay
+// bits distinguish a change of objective type as well as addition/removal.
+constexpr uint16_t STATUS_MASK = 0x0fc0;
+uint16_t StatusBits(const IconUnitFacts& unit) {
+	return (unit.paused ? 0x40 : 0) | (unit.stunned ? 0x80 : 0)
+		| (unit.carried ? 0x100 : 0) | (unit.beingBuilt ? 0x200 : 0)
+		| ((unit.underlay & 3u) << 10);
+}
+
 uint16_t BitsOf(const IconStyleConfig& style, const IconParams& params, const IconUnitFacts& unit, IconKind kind) {
-	uint16_t bits = 0;
+	uint16_t bits = StatusBits(unit);
 	if (unit.selected) bits |= ICON_SELECTED;
 	if (unit.id == params.hovered) bits |= ICON_HOVERED;
 	if (kind == IconKind::Contact) bits |= ICON_CONTACT;
@@ -297,6 +306,10 @@ void IconMark(IconState& state, int32_t id) {
 	if (slot == DenseIndex::NONE || (state.bits[slot] & QUEUED) != 0) return;
 	state.bits[slot] = static_cast<uint16_t>(state.bits[slot] | QUEUED);
 	state.pending.push_back(id);
+}
+
+void RefreshIconStatus(IconState& state, int32_t slot, const IconUnitFacts& unit) {
+	if ((state.bits[slot] & STATUS_MASK) != StatusBits(unit)) IconMark(state, unit.id);
 }
 
 void IconMarkAll(IconState& state) { state.rebuild = true; }

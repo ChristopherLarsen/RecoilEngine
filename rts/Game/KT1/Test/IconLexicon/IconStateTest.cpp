@@ -307,6 +307,38 @@ KT1_CASE("ICOSET-RUNS", "parity I-4: ground, air, priority, selected, hovered, l
 	KT1_CHECK(w.state.rebuild);
 }
 
+KT1_CASE("ICOSET-STATUS", "script markers, pause, stun and transport refresh without selection or camera input") {
+	World w;
+	auto unit = w.Own(1);
+	w.Rebuild({unit});
+	const auto slot = w.state.units.SlotOf(1);
+	const auto change = [&] {
+		RefreshIconStatus(w.state, slot, unit);
+		RefreshIconStatus(w.state, slot, unit);
+		KT1_CHECK_EQ(w.state.pending.size(), size_t(1));
+		w.state.pending.clear();
+		if (!w.Apply(unit)) w.Rebuild({unit});
+		RefreshIconStatus(w.state, slot, unit);
+		KT1_CHECK(w.state.pending.empty());
+	};
+	for (const int kind : {1, 2, 3, 0}) {
+		unit.underlay = static_cast<uint8_t>(kind);
+		change();
+		KT1_CHECK_EQ(w.At(0).unused[0], static_cast<float>(kind));
+	}
+	unit.paused = true;
+	change();
+	unit.stunned = true;
+	change();
+	KT1_CHECK_EQ(static_cast<int>(w.At(0).flags), SHADE_PAUSED | SHADE_STUNNED);
+	unit.carried = true;
+	change();
+	KT1_CHECK_EQ(w.state.kind[slot], static_cast<uint8_t>(IconKind::None));
+	unit.carried = unit.paused = unit.stunned = false;
+	change();
+	KT1_CHECK_EQ(w.state.kind[slot], static_cast<uint8_t>(IconKind::Full));
+}
+
 KT1_CASE("ICOSET-BLINK", "parity I-9: a hit blinks the icon off and on for its window, over rewrites, then it stays") {
 	World w;
 	IconCreated(w.state, 1);

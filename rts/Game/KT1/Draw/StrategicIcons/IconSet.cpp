@@ -124,7 +124,8 @@ bool Runtime::ReadUnit(const DrawView& from, const ViewerView& who, int id, IL::
 	out.paused = s.paused;                          // PARITY (icons I-7)
 	out.stunned = s.stunned;
 	std::string underlay;
-	if (from.UnitRulesParamText(id, "kt1_icon_underlay", underlay))
+	static const std::string key = "kt1_icon_underlay";
+	if (from.UnitRulesParamText(id, key, underlay))
 		out.underlay = IL::UnderlayKindFor(underlay);   // script-set ({public=true}); "": cleared, on a rewrite
 	return true;
 }
@@ -239,7 +240,17 @@ void Runtime::Update(const DrawContext& ctx) {
 	ReadParams(ctx.facts);
 	Hover(ctx.facts);
 	if (++age >= config.view.refresh_frames) IL::IconMarkAll(state);   // a change no event named
-	if (!state.rebuild) Apply(ctx);
+	// Pause, stun, transport and script markers can change without a draw
+	// event. Spread reads over eight frames and leave unchanged GPU data alone.
+	if (!state.rebuild) {
+		constexpr int SLICES = 8;   // DESIGN: at 60 fps, at most 133 ms
+		IL::IconUnitFacts unit;
+		for (int slot = (age - 1) % SLICES; slot < state.units.Size(); slot += SLICES) {
+			if (ReadUnit(ctx.view, viewer, state.units.IdOf(slot), unit))
+				IL::RefreshIconStatus(state, slot, unit);
+		}
+		Apply(ctx);
+	}
 	if (!state.rebuild) ApplyContacts(ctx);
 	if (state.rebuild) Rebuild(ctx);
 	IL::BlinkStep(state, config.view, Seconds(ctx.facts));

@@ -112,7 +112,7 @@ struct IconState {
 	Column<uint8_t> kind;              // IconKind as drawn
 	Column<int32_t> place;             // index into order; -1: no instance
 	Column<uint8_t> run;               // Run as drawn
-	Column<float> blinkUntil;          // draw seconds; 0: not blinking (PARITY icons I-9)
+	Column<float> blinkUntil;          // simulation seconds; 0: not blinking (PARITY icons I-9)
 	Column<float> ownWidth;            // the instance's width while it is not blinked off
 	std::vector<int32_t> lit;          // the units whose blink window is open
 	int32_t limit = 0;                 // instances at most
@@ -136,6 +136,8 @@ void IconSeen(IconState& state, int32_t id);        // one at first sight, when 
 void IconDying(IconState& state, int32_t id);       // its creation number is forgotten; it keeps its place until the next rebuild
 void IconGone(IconState& state, int32_t id);        // its instance leaves at once, its creation number is forgotten
 void IconMark(IconState& state, int32_t id);        // rewrite this unit at the next apply
+// Queue only changed overlay or transport state. Some changes have no draw event.
+void RefreshIconStatus(IconState& state, int32_t slot, const IconUnitFacts& unit);
 void IconMarkAll(IconState& state);                 // selection, players, options, switch: rebuild
 // makes the whole set from the facts of every candidate unit
 void RebuildIcons(IconState& state, const IconConfig& config, const IconParams& params,
