@@ -29,6 +29,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Rule.h"
+#include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Lua/LuaHandle.h"
 #include "Net/Protocol/NetProtocol.h"
 #include "System/FileSystem/ArchiveScanner.h"
@@ -87,6 +88,8 @@ public:
 		LOG("[NETMISMATCH] player %s runs a different game or engine version than player %d. Theirs: %s Other: %s. The game ends; install the same version and join again.",
 			name.c_str(), state.player, theirs.c_str(), state.signature.c_str());
 		game->GameEnd({});
+		// PARITY: 01-056. GameEnd notifies the clients. Freeze the simulation as MatchEnd::Over does.
+		MatchFreezeApi::Freeze();
 		return true;
 	}
 
