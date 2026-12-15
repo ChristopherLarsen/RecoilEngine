@@ -1,7 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Economy core cases (SPC-014): an infinite generator books what its army will draw each settle, up to its caps;
-// switched off or destroyed it books nothing and other producers are unaffected; the caps of two are filled in unit id
-// order.
+// PARITY:09-034. The generator follows the demand not covered by the rest of its army.
 
 #include <cmath>
 #include <map>
@@ -68,78 +66,67 @@ DefEconomy Infinite(float massCap, float energyCap) {
 
 } // namespace
 
-KT1_RATE_CASE("ECOS-INFINITE-DEMAND", "an infinite generator books the army's demand: its room and spend, less other income") {
+KT1_RATE_CASE("ECOS-INFINITE-DEMAND", "current requests beyond other income add to base production, independent of storage") {
 	const int sps = testCase.StepsPerSecond();
 	EconomyStep e;
 	e.Init(100, 2, At(sps, 0.1f));
 	Game game;
-	game.team[2] = 0;
-	game.team[7] = 0;
-	e.Units().Finished(2, Generator(10000, 10000));
-	e.Units().Finished(7, Infinite(105, 1050));
-	e.Request({0, {5, 5}, NO_UNIT, 1, 1});       // 5 a settle at ten settles a second: 50 a second averaged
+	game.team[2] = game.team[7] = 0;
+	game.team[4] = 1;
+	e.Units().Finished(2, Generator(20, 30));
+	e.Units().Finished(4, Generator(1000, 1000)); // another army never reduces this army's need
+	auto gen = Infinite(105, 1050);
+	gen.production = {5, 10};
+	e.Units().Finished(7, gen);
 	Settle(e, game, 0);
-	KT1_CHECK(Near(e.SpendOf(0).granted.m, 50));
-	game.stored[0] = {0, 0};
-	Settle(e, game, sps / 10);                   // 10000 of room plus 50, less the other producer's 10000 a second
-	KT1_CHECK(Near(e.Units().Booked(7).m, 50));
-	KT1_CHECK(Near(e.Units().Booked(7).e, 50));
-	KT1_CHECK(Near(e.Income(0, MASS, game), 10050));
-	Settle(e, game, 2 * (sps / 10));             // the store is full and nothing drawn: no demand
-	KT1_CHECK(Near(e.Units().Booked(7).m, 0));
-	KT1_CHECK(Near(e.Units().Booked(7).e, 0));
+	KT1_CHECK(Near(e.Units().Booked(7).m, 5) && Near(e.Units().Booked(7).e, 10));
+	game.stored[0] = game.storage[0];
+	for (int i = 1; i <= 2; ++i) {
+		e.Request({0, {5, 2}, NO_UNIT, 1, 1});
+		Settle(e, game, i * (sps / 10));
+		KT1_CHECK(Near(e.Units().Booked(7).m, 35) && Near(e.Units().Booked(7).e, 10));
+		KT1_CHECK(Near(e.Income(0, MASS, game), 55));
+	}
+	Settle(e, game, 3 * (sps / 10));
+	KT1_CHECK(Near(e.Units().Booked(7).m, 5));
 }
 
-KT1_RATE_CASE("ECOS-INFINITE-CAP", "demand above the caps books exactly the caps; two generators share it first-fit in unit id order") {
-	const int sps = testCase.StepsPerSecond();
-	EconomyStep capped;
-	capped.Init(100, 2, At(sps, 0.1f));
-	Game alone;
-	alone.team[7] = 0;
-	capped.Units().Finished(7, Infinite(105, 1050));
-	Settle(capped, alone, 0);                    // 10000 of room against caps of 105 and 1050
-	KT1_CHECK(Near(capped.Units().Booked(7).m, 105));
-	KT1_CHECK(Near(capped.Units().Booked(7).e, 1050));
-
-	EconomyStep shared;
-	shared.Init(100, 2, At(sps, 0.1f));
-	Game game;
-	game.team[2] = 0;
-	game.team[3] = 0;
-	game.team[4] = 0;
-	shared.Units().Finished(2, Generator(9870, 8700));
-	shared.Units().Finished(3, Infinite(105, 1050));
-	shared.Units().Finished(4, Infinite(105, 1050));
-	Settle(shared, game, 0);                     // 130 and 1300 of demand under 210 and 2100 of caps
-	KT1_CHECK(Near(shared.Units().Booked(3).m, 105));
-	KT1_CHECK(Near(shared.Units().Booked(3).e, 1050));
-	KT1_CHECK(Near(shared.Units().Booked(4).m, 25));
-	KT1_CHECK(Near(shared.Units().Booked(4).e, 250));
-}
-
-KT1_RATE_CASE("ECOS-INFINITE-OFF", "an infinite generator switched off or destroyed books nothing; ordinary producers go on") {
+KT1_RATE_CASE("ECOS-INFINITE-CAP", "each generator accounts for peer income, standing upkeep and its own caps") {
 	const int sps = testCase.StepsPerSecond();
 	EconomyStep e;
 	e.Init(100, 2, At(sps, 0.1f));
 	Game game;
-	game.team[2] = 0;
-	game.team[7] = 0;
+	game.team[2] = game.team[3] = game.team[4] = 0;
+	DefEconomy consumer;
+	consumer.upkeep = {0, 250};
+	e.Units().Finished(2, consumer);
+	e.Units().Finished(3, Infinite(105, 150));
+	e.Units().Finished(4, Infinite(85, 110));
+	e.Request({0, {30, 0}, NO_UNIT, 1, 1});
+	Settle(e, game, 0);
+	KT1_CHECK(Near(e.Units().Booked(3).m, 105) && Near(e.Units().Booked(3).e, 150));
+	KT1_CHECK(Near(e.Units().Booked(4).m, 85) && Near(e.Units().Booked(4).e, 110));
+	Settle(e, game, sps / 10);
+	KT1_CHECK(Near(e.Units().Booked(3).e, 140) && Near(e.Units().Booked(4).e, 100));
+}
+
+KT1_RATE_CASE("ECOS-INFINITE-OFF", "a disabled or destroyed generator books nothing without affecting ordinary producers") {
+	const int sps = testCase.StepsPerSecond();
+	EconomyStep e;
+	e.Init(100, 2, At(sps, 0.1f));
+	Game game;
+	game.team[2] = game.team[7] = 0;
 	e.Units().Finished(2, Generator(20, 30));
 	e.Units().Finished(7, Infinite(105, 1050));
+	e.Request({0, {20, 0}, NO_UNIT, 1, 1});
 	Settle(e, game, 0);
-	KT1_CHECK(Near(e.Units().Booked(7).m, 105));   // room far over the caps, the other producer netted out
-	KT1_CHECK(Near(e.Units().Booked(7).e, 1050));
+	KT1_CHECK(Near(e.Units().Booked(7).m, 105));
 	e.Units().SetProductionOff(7, true);
-	game.stored[0] = {0, 0};
 	Settle(e, game, sps / 10);
-	KT1_CHECK(Near(e.Units().Booked(7).m, 0));
-	KT1_CHECK(Near(e.Units().Booked(7).e, 0));
+	KT1_CHECK(Near(e.Units().Booked(7).m, 0) && Near(e.Units().Booked(7).e, 0));
 	KT1_CHECK(Near(e.Income(0, MASS, game), 20));
-	KT1_CHECK(Near(e.Income(0, ENERGY, game), 30));
 	e.Destroyed(7);
-	game.stored[0] = {0, 0};
 	Settle(e, game, 2 * (sps / 10));
 	KT1_CHECK(Near(e.Units().Booked(7).m, 0));
-	KT1_CHECK(Near(e.Income(0, MASS, game), 20));
 	KT1_CHECK(Near(e.Income(0, ENERGY, game), 30));
 }

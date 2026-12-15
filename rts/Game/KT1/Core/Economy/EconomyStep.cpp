@@ -92,43 +92,38 @@ void EconomyStep::ToggleConverters(const World& world) {
 	}
 }
 
-// SPC-014: an infinite generator books its army's demand share this settle, up to its caps, first-fit in unit id order
+// PARITY:09-034. Each active generator supplies its base output plus demand beyond
+// the other producers' income. Read the prior output of its peers before updating any of them.
 // KT1 hot
 void EconomyStep::UpdateInfiniteGenerators(const World& world) {
+	const auto& producers = ledger.Producers();
+	if (std::none_of(producers.begin(), producers.end(), [&](UnitId id) {
+		const auto& u = ledger.At(id);
+		return u.def.infinite && !u.productionOff;
+	})) return;
 	for (int32_t team = 0; team < Teams(); ++team) {
-		Amounts other;
-		Amounts caps;
+		Amounts income;
+		bool active = false;
 		for (const UnitId unit : ledger.Producers()) {
-			if (world.Team(unit) != team || !ledger.Produces(unit)) continue;
+			if (!ledger.Produces(unit) || world.Team(unit) != team) continue;
 			const UnitEconomy& u = ledger.At(unit);
-			if (u.def.infinite) {
-				if (u.productionOff) continue;
-				caps.m = caps.m + std::max(0.0f, u.def.productionCap.m);
-				caps.e = caps.e + std::max(0.0f, u.def.productionCap.e);
-				continue;
-			}
+			if (u.def.infinite && !u.productionOff) active = true;
 			const Amounts booked = ledger.Booked(unit);
-			other.m = other.m + booked.m;
-			other.e = other.e + booked.e;
+			income.m += booked.m;
+			income.e += booked.e;
 		}
-		const Amounts stored = world.Stored(team);
-		const Amounts storage = world.Storage(team);
-		const Spend& spend = armies[static_cast<size_t>(team)].spend;
-		Amounts demand;
-		demand.m = std::clamp((storage.m - stored.m) / values.spendSeconds + spend.granted.m - other.m, 0.0f, caps.m);
-		demand.e = std::clamp((storage.e - stored.e) / values.spendSeconds + spend.granted.e - other.e, 0.0f, caps.e);
+		if (!active) continue;
+		const Army& a = settlement.ArmyOf(team);
+		const auto output = [&](float Amounts::*resource, const UnitEconomy& u) {
+			const float needed = (a.request.*resource + a.standingSum.*resource) * values.settlesPerSecond;
+			const float others = income.*resource - u.dynamicProduction.*resource;
+			return std::min(u.def.productionCap.*resource, u.def.production.*resource + std::max(0.0f, needed - others));
+		};
 		for (const UnitId unit : ledger.Producers()) {
-			if (world.Team(unit) != team || !ledger.Produces(unit)) continue;
+			if (!ledger.Produces(unit) || world.Team(unit) != team) continue;
 			UnitEconomy& u = ledger.At(unit);
-			if (!u.def.infinite) continue;
-			Amounts share;
-			if (!u.productionOff) {
-				share.m = std::min(demand.m, std::max(0.0f, u.def.productionCap.m));
-				share.e = std::min(demand.e, std::max(0.0f, u.def.productionCap.e));
-				demand.m = demand.m - share.m;
-				demand.e = demand.e - share.e;
-			}
-			u.dynamicProduction = share;
+			if (u.def.infinite && !u.productionOff)
+				u.dynamicProduction = {output(&Amounts::m, u), output(&Amounts::e, u)};
 		}
 	}
 }
@@ -182,11 +177,11 @@ void EconomyStep::Open(Step now, const World& world) {
 		settlement.SetStore(team, world.Stored(team), world.Storage(team));
 		armies[static_cast<size_t>(team)].requested = {};
 	}
-	UpdateInfiniteGenerators(world);
-	OpenIncome(world);
 	current.swap(pending);
 	pending.clear();
 	settlement.AddRequests(current);
+	UpdateInfiniteGenerators(world);
+	OpenIncome(world);
 	settlement.Share();
 	cursor = 0;
 	taken = false;
