@@ -1,10 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 draw: the GPU half of the minimap's unit layer (LUA-FREE D02, icon_minimap's gpu path): atlas silhouettes placed
-// from the engine's per-unit uniforms and the radar contacts' shapes at their points, in one instanced draw in draw
-// order. Private to this folder.
+// KT1 draw: one instanced draw of the world icons in the minimap's view. Private to this folder.
 
-#ifndef KT1_DRAW_MINIMAP_PAINTER_H
-#define KT1_DRAW_MINIMAP_PAINTER_H
+#pragma once
 
 #include <string>
 
@@ -26,18 +23,15 @@ public:
 	const std::string& Why() const { return why; }
 
 	// copies the layer (what is unchanged is not uploaded) and draws it; `check`: also count the GPU's differences
-	void Draw(const Core::IconLexicon::MinimapState& state, const Core::IconLexicon::IconConfig& config,
-	          const Core::IconLexicon::MinimapView& view, bool check);
+	void Draw(const Core::IconLexicon::MinimapState& state, const Core::IconLexicon::MinimapView& view, bool check);
 	const InstanceBatchStats& Stats() const { return batch.Stats(); }
 
 private:
 	bool Fail(const std::string& reason);
 
-	InstanceBatch<Core::IconLexicon::MinimapInstance> batch;
+	InstanceBatch<Core::IconLexicon::IconInstance> batch;
 	Shader::IProgramObject* shader = nullptr;
 	std::string why;
 };
 
 } // namespace KT1::MinimapUnits
-
-#endif
