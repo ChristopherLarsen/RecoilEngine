@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/Front/Profile.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
 
 using namespace KT1::Core::HudSelect;
@@ -55,6 +56,50 @@ KT1_CASE("HUD-SELECT-GROUPS", "membership of several groups, stealing, deaths an
 	KT1_CHECK(g.Of(7) == Units({1, 4}));
 	g.Assign(1, {}, false);
 	KT1_CHECK(g.Members(1, alive).empty());
+}
+
+KT1_CASE("HUD-SELECT-GROUP-PANEL", "the bar routes left, Shift, Ctrl+Shift and right clicks like the group keys") {
+	KT1_CHECK(BarAction(0, {}) == "recall");
+	KT1_CHECK(BarAction(0, {true, false}) == "add");
+	KT1_CHECK(BarAction(0, {true, true}) == "factories");
+	KT1_CHECK(BarAction(1, {}) == "append");
+	KT1_CHECK(BarAction(1, {true, true}) == "append");
+}
+
+KT1_CASE("HUD-SELECT-GROUP-FACTORIES", "a drone station stays with ordinary units on recall, a tier-4 factory stays last on the bar") {
+	enum Unit { Tank, Station, Plant, Uplink };
+	KT1::Core::HudKit::Def defs[4];
+	for (const int u: {Station, Plant, Uplink}) defs[u].immobile = defs[u].factory = true;
+	defs[Station].params["spc_drones"] = "2";
+	defs[Uplink].params["tier"] = "4";
+	const auto kind = [&](int u) { return &defs[u]; };
+	const Units mixed{Tank, Plant, Uplink, Station};
+	KT1_CHECK(RecallUnits(mixed, true, kind) == Units({Plant, Uplink}));
+	KT1_CHECK(RecallUnits(mixed, false, kind) == Units({Tank, Station}));
+	KT1_CHECK(RecallUnits({Plant, Uplink}, false, kind) == Units({Plant, Uplink}));
+	KT1_CHECK(RecallUnits({Station}, true, kind).empty());
+	KT1_CHECK(FaceScore(defs[Station]) > FaceScore(defs[Plant]));
+	KT1_CHECK(FaceScore(defs[Tank]) > FaceScore(defs[Uplink]));
+}
+
+KT1_CASE("HUD-SELECT-GROUP-STEAL-PROFILE", "group stealing survives a profile round trip and affects both set and append") {
+	using KT1::Core::Front::Profile;
+	using KT1::Core::Front::Value;
+	Profile profile;
+	KT1_CHECK(profile.data.At("groupsteal").IsNil());
+	for (const bool steal: {true, false}) {
+		profile.data.Set("groupsteal", Value(steal));
+		const auto loaded = Profile::Read(profile.Write());
+		const auto option = loaded.data.At("groupsteal");
+		KT1_CHECK(!loaded.keep && option == Value(steal));
+		Groups groups;
+		groups.Assign(1, {5, 6, 7}, false);
+		groups.Assign(2, {5}, option.b);
+		groups.Add(2, {6}, option.b);
+		const auto alive = [](int) { return true; };
+		KT1_CHECK(groups.Members(1, alive) == (steal ? Units{7} : Units{5, 6, 7}));
+		KT1_CHECK(groups.Members(2, alive) == Units({5, 6}));
+	}
 }
 
 KT1_CASE("HUD-SELECT-FACTORY", "only own production with inheritance enabled joins all factory groups") {

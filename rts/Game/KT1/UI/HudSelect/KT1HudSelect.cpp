@@ -5,6 +5,7 @@
 // inspected units for the Lua that reads the selection, and refuses orders to them.
 
 #include <array>
+#include <string_view>
 
 #include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Host/HudIcons.h"
@@ -172,7 +173,8 @@ protected:
 		} else if (name == "assign") groups.Assign(a, Listed(1), Steal());
 		else if (name == "add") groups.Add(a, Listed(1), Steal());
 		else if (name == "bar") {
-			Bar(a, static_cast<int>(ArgNumber(1)));
+			const auto keys = U::Keys();
+			Bar(a, static_cast<int>(ArgNumber(1)), {keys.shift, keys.ctrl});
 			RefreshBar();
 		} else if (name == "refresh") RefreshBar();
 		else if (name == "sameall") SameAll();
@@ -394,20 +396,17 @@ private:
 		U::Select(L, out);
 	}
 
-	static bool StaticFactory(const U::Def* d) { return d != nullptr && d->factory && (d->immobile || d->speed == 0.0f); }
-	void Recall(int g, const std::string& mode) {
+	void Recall(int g, std::string_view mode) {
 		const auto units = Members(g);
 		if (units.empty()) {
 			groups.Assign(g, {}, false);  // INT-11: an emptied group is cleared
 			return;
 		}
-		Units mobile, factories;
-		for (const int u: units) (StaticFactory(U::Of(L, u)) ? factories : mobile).push_back(u);
+		const auto pick = S::RecallUnits(units, mode == "factories", [this](int u) { return U::Of(L, u); });
 		if (mode == "factories") {
-			U::Select(L, factories);
+			U::Select(L, pick);
 			return;
 		}
-		const auto& pick = mobile.empty() ? factories : mobile;
 		if (mode == "add") {
 			U::Select(L, pick, true);
 			return;
@@ -476,10 +475,10 @@ private:
 		if (look || again) if (const auto f = M::Unit(L, list.front()); f.valid) Call("Spring.SetCameraTarget", {f.x, f.y, f.z, Glide(GLIDE)});
 	}
 
-	void Bar(int g, int button) {
-		const auto keys = U::Keys();
-		if (button == 1) groups.Add(g, Seen(), Steal());   // right: the selection joins that group
-		else Recall(g, keys.ctrl && keys.shift ? "factories" : keys.shift ? "add" : "recall");
+	void Bar(int g, int button, S::Mods mods) {
+		const auto action = S::BarAction(button, mods);
+		if (action == "append") groups.Add(g, Seen(), Steal());
+		else Recall(g, action);
 	}
 	void RefreshBar() {
 		entries.clear();
@@ -504,9 +503,9 @@ private:
 		if (rml == markup) return;
 		markup = rml;
 		if (auto* e = HudKit::El("groups")) e->SetInnerRML(rml);
-		for (size_t i = 0; i < entries.size(); ++i) On("gb-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& d) {
-			const auto found = d.find("button");
-			if (i < entries.size()) Bar(entries[i].group, found == d.end() ? 0 : found->second.Get<int>());
+		// HudKit queues the callback. A refresh may reorder tiles and keys may be released before it runs.
+		for (size_t i = 0; i < entries.size(); ++i) On("gb-" + std::to_string(i + 1), "mousedown", [this, group = entries[i].group](const Rml::Dictionary& d) {
+			Bar(group, Rml::Get(d, "button", 0), {Rml::Get(d, "shift_key", 0) != 0, Rml::Get(d, "ctrl_key", 0) != 0});
 			RefreshBar();
 		});
 	}

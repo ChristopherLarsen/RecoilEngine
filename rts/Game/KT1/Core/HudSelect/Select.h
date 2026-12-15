@@ -7,6 +7,7 @@
 
 #include <optional>
 #include <set>
+#include <string_view>
 
 namespace KT1::Core::HudSelect {
 
@@ -64,6 +65,29 @@ Units Click(const Units& before, int u, Mods mods, bool twice, Kind kind, const 
 	}
 	if (mods.ctrl) return all;                                    // R3
 	return mods.shift ? Toggled(before, u) : Units{u};            // R2, R1
+}
+
+// REQ UI-HANDOFF v7 UI-109/110: drone stations are stationary builders too, but do not produce units.
+inline bool GroupFactory(const HudKit::Def& d) {
+	return d.factory && d.Structure() && !d.params.contains("spc_drones");
+}
+
+template<class Kind>
+Units RecallUnits(const Units& members, bool factoriesOnly, Kind kind) {
+	Units others, factories;
+	for (const int u: members) {
+		const auto* d = kind(u);
+		(d != nullptr && GroupFactory(*d) ? factories : others).push_back(u);
+	}
+	if (factoriesOnly || others.empty()) return factories;
+	return others;
+}
+
+// REQ UI-HANDOFF v7 UI-114. The right button appends even when a modifier is down.
+inline std::string_view BarAction(int button, Mods mods) {
+	if (button == 1) return "append";   // DESIGN: RmlUi right button
+	if (!mods.shift) return "recall";
+	return mods.ctrl ? "factories" : "add";
 }
 
 class Groups {
@@ -129,12 +153,13 @@ private:
 // the group tile's face: command unit, then an experimental, then the highest tier, then a factory (owner 2026-10-26)
 inline float FaceScore(const HudKit::Def& d) {
 	constexpr float COST = 10000.0f;      // DESIGN: cost breaks a tie
+	if (d.CommandUnit()) return 1000.0f;                                                       // DESIGN: first
+	if (GroupFactory(d)) return 0.0f;                                                         // REQ UI-HANDOFF v7 UI-113: factories last, even at tier 4
 	int tier = 1;
 	if (const auto own = d.params.contains("tier") ? d.Number("tier") : d.Number("eco_tier")) tier = static_cast<int>(*own);
 	else if (const auto code = d.Param("eco_code"); code.size() > 1 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9') tier = code[1] - '0';
-	if (d.CommandUnit()) return 1000.0f;                                                       // DESIGN: first
 	if (d.Param("experimental") == "1" || tier >= 4) return 500.0f + d.metalCost / COST;       // DESIGN: second
-	return d.factory ? 0.0f : 10.0f * static_cast<float>(tier) + d.metalCost / COST;           // DESIGN: by tier
+	return 10.0f * static_cast<float>(tier) + d.metalCost / COST;                             // DESIGN: by tier
 }
 
 } // namespace KT1::Core::HudSelect
