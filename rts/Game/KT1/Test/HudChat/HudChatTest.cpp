@@ -88,3 +88,19 @@ KT1_CASE("HUD-CHAT-CONSOLE-HISTORY", "console lines: older and newer, no repeats
 	const auto c = Parse("pause 1", {{}, false, {}, 1, true});
 	KT1_CHECK(c.kind == Action::Kind::Engine && c.text == "pause 1" && Parse("/console", {{}, false, {}, 1, true}).kind == Action::Kind::Console);
 }
+
+KT1_CASE("HUD-CHAT-FEED", "keep developer output in scrollback and leave the HUD clear") {
+	for (const auto* tag: {"[GiveUnits] spawned", "[UI139E] note", "[FXGUARD] limiting", "[START-COVER] off"}) {
+		KT1_CHECK(!ShowLine(IsLog(tag), false));
+		KT1_CHECK(ShowLine(IsLog(tag), true));
+	}
+	for (const auto* msg: {"<Ann> hi", "<Bob> Spectators: go", "[MCH] Ann sent 2 units", "Game paused"})
+		KT1_CHECK(ShowLine(IsLog(msg), false));
+	for (const int height: {720, 900, 1080, 2160})
+		for (const int lift: {0, 100, 400})
+			for (const bool open: {true, false}) {
+				const auto page = ChatPage(height, 23, lift, open);
+				KT1_CHECK(page.rows >= 1 && page.rows <= (open ? WINDOW_LINES : FEED_LINES));
+				KT1_CHECK(page.rows * 23 + page.lift + 344 + 210 <= height);
+			}
+}

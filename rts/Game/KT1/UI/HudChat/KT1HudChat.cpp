@@ -92,8 +92,8 @@ protected:
 			if (key == Rml::Input::KI_TAB) {
 				refocus = true;
 				Tab();
-			} else if (key == Rml::Input::KI_PRIOR) Scroll(C::WINDOW_LINES);   // port 18-005: page and line up and down
-			else if (key == Rml::Input::KI_NEXT) Scroll(-C::WINDOW_LINES);
+			} else if (key == Rml::Input::KI_PRIOR) Scroll(pageRows);   // port 18-005: page and line up and down
+			else if (key == Rml::Input::KI_NEXT) Scroll(-pageRows);
 			else if (console && (key == Rml::Input::KI_UP || key == Rml::Input::KI_DOWN)) {   // port 27-023: history, last 50 lines
 				const auto line = key == Rml::Input::KI_UP ? history.Older(Typed()) : history.Newer();
 				if (line) SetTyped(*line);
@@ -166,7 +166,7 @@ private:
 		C::Link link;
 		std::optional<int> team;
 		std::optional<std::string> sender;
-		bool observer = false;
+		bool observer = false, diagnostic = false;
 	};
 
 	static bool OverFeed() {
@@ -175,8 +175,7 @@ private:
 		return r && m.x >= r->x && m.x <= r->x + r->width && m.y >= r->y && m.y <= r->y + r->height;
 	}
 	void Scroll(int older) {                      // lines back from the newest
-		const int most = std::max(0, static_cast<int>(lines.size()) - C::WINDOW_LINES);
-		back = std::clamp(back + older, 0, most);
+		back = std::max(0, back + older);
 		dirty = true;
 	}
 
@@ -244,9 +243,9 @@ private:
 	}
 	static bool Observing() { return M::Spectating() || M::Replay(); }
 
-	void Add(const std::string& text, const std::string& kind, C::Link link = {}, std::optional<int> team = {}, std::optional<std::string> sender = {}, bool observer = false) {
+	void Add(const std::string& text, const std::string& kind, C::Link link = {}, std::optional<int> team = {}, std::optional<std::string> sender = {}, bool observer = false, bool diagnostic = false) {
 		lines.push_back({++lastId, text, kind, Core::HudKit::Clock(static_cast<int>(static_cast<float>(M::Frame()) / M::FramesPerSecond())),
-			HudKit::Now(), std::move(link), team, std::move(sender), observer});
+			HudKit::Now(), std::move(link), team, std::move(sender), observer, diagnostic});
 		while (lines.size() > C::SCROLLBACK) lines.pop_front();
 		dirty = true;
 	}
@@ -521,7 +520,8 @@ private:
 			showLog = ProfileIs("showlog", true);
 			for (const auto& [key, value]: M::ModOptions()) showLog = *showLog || C::LogOption(key, value);
 		}
-		if (!*showLog && C::IsLog(msg)) return;    // owner 2026-11-11: no engine or debug log over the game
+		const bool diagnostic = C::IsLog(msg);
+		if (diagnostic && !*showLog && !console) return;
 		auto [kind, name] = C::Classify(msg);
 		if (!name.empty() && muted.contains(name)) return;
 		if (!name.empty() && ProfileIs("taunts", false) && Taunted(msg)) return;   // port 18-115: preset taunts switched off
@@ -543,7 +543,7 @@ private:
 			observer = kind == "spec" || (p && p->spectator);
 		}
 		auto [line, sender] = C::Head(text);        // UI-GAP-027 v3 R2
-		Add(line, kind, std::move(link), team, std::move(sender), observer);
+		Add(line, kind, std::move(link), team, std::move(sender), observer, diagnostic);
 	}
 
 	std::string Badge(const Line& l) const {       // UI-GAP-027 R1
@@ -584,25 +584,43 @@ private:
 		const int cols = std::max(LEAST_COLUMNS, static_cast<int>(std::floor(width / (font * dp * CHARACTER))) - BADGE_ROOM);
 		columns = Fmt("%d (width %.1f, dp %.3f)", cols, width, dp);
 		const bool linksOn = !ProfileIs("chatlinks", false);
-		const int most = open ? C::WINDOW_LINES : C::FEED_LINES;
+		constexpr float LIFT_MAX = 400.0f;         // DESIGN: the largest lift the option offers
+		const int rowHeight = static_cast<int>(font + ROW_PADDING);
+		const auto page = C::ChatPage(static_cast<int>(HudKit::ViewSize().height / dp), rowHeight,
+			static_cast<int>(Option("chatlift", 0.0f, LIFT_MAX, 0.0f)), open);
+		pageRows = page.rows;
+		if (!open) back = 0;
+		// Filter before counting. A burst of trace messages must not displace
+		// the latest player message or become an invisible click target.
+		struct MessageRows { const Line* line; std::vector<C::Row> rows; };
+		std::vector<MessageRows> window;
+		int count = 0;
+		for (auto it = lines.rbegin(); it != lines.rend() && count < back + pageRows; ++it) {
+			const auto& l = *it;
+			if (!C::ShowLine(l.diagnostic, open) || (!open && now - l.at >= fade) || !C::Shown(l.link, linksOn)) continue;
+			if (ProfileIs(("chatshow_" + l.kind).c_str(), false)) continue;
+			auto rows = C::Rows(l.text, cols, l.link.kind != C::Link::Kind::None, l.sender);
+			count += static_cast<int>(rows.size());
+			window.push_back({&l, std::move(rows)});
+		}
+		back = std::min(back, std::max(0, count - pageRows));
+		int skip = std::max(0, count - back - pageRows), remaining = pageRows;
 		std::string rml;
 		std::vector<int> shown;
-		const size_t end = lines.size() - std::min(lines.size(), static_cast<size_t>(open ? back : 0));
-		for (size_t i = end > static_cast<size_t>(most) ? end - most : 0; i < end; ++i) {
-			const auto& l = lines[i];
-			if ((!open && now - l.at >= fade) || !C::Shown(l.link, linksOn)) continue;
-			if (ProfileIs(("chatshow_" + l.kind).c_str(), false)) continue;   // PARITY (18-002): the player's filter hides this kind
+		for (auto it = window.rbegin(); it != window.rend() && remaining > 0; ++it) {
+			const auto& l = *it->line;
 			const bool linked = l.link.kind != C::Link::Kind::None;
 			rml += Fmt("<div class=\"chatmsg %s%s\" id=\"chatln%d\" style=\"font-size: %ddp; height: auto;%s\">", l.kind.c_str(), linked ? " link" : "", l.id, static_cast<int>(font), linked ? "" : KindColour(l.kind).c_str());
-			bool first = true;
-			for (const auto& r: C::Rows(l.text, cols, linked, l.sender)) {
-				rml += Fmt("<div class=\"chatrow\" style=\"height: %ddp;\">", static_cast<int>(font + ROW_PADDING));
-				if (first && open) rml += "<span class=\"chatstamp\">" + l.stamp + "</span> ";
+			for (const auto& r: it->rows) {
+				if (skip > 0) { --skip; continue; }
+				if (remaining == 0) break;
+				--remaining;
+				rml += Fmt("<div class=\"chatrow\" style=\"height: %ddp;\">", rowHeight);
+				if (r.badge && open) rml += "<span class=\"chatstamp\">" + l.stamp + "</span> ";
 				if (r.badge) rml += Badge(l);
 				if (!r.name.empty()) rml += Fmt("<span id=\"chatname%d\">", l.id) + Esc(r.name) + "</span> ";
 				if (r.camera) rml += Fmt("<span class=\"chatcam\" id=\"chatcam%d\">cam</span> ", l.id);
 				rml += Esc(r.text) + "</div>";
-				first = false;
 			}
 			rml += "</div>";
 			shown.push_back(l.id);
@@ -622,8 +640,7 @@ private:
 		const float alpha = open ? Option("chatopacity", 0.0f, 1.0f, WINDOW_ALPHA) : ProfileIs("chatfeedbg", true) ? FEED_ALPHA : 0.0f;
 		constexpr float BYTE = 255.0f;             // DESIGN: byte range
 		// 18-002 (ChatConfigModel window position): "chatlift" raises the feed, the hint rows and the line together, in dp
-		constexpr float LIFT_MAX = 400.0f;         // DESIGN: the largest lift the option offers
-		const std::string lift = Fmt(" margin-bottom: %.0fdp;", Option("chatlift", 0.0f, LIFT_MAX, 0.0f));
+		const std::string lift = Fmt(" margin-bottom: %ddp;", page.lift);
 		feed->SetAttribute("style", Fmt("background-color: #0c1014%02x;", static_cast<unsigned>(std::floor(alpha * BYTE))) + lift);
 		for (const char* part: {"chatline", "chat-hint"}) if (auto* e = HudKit::El(part)) e->SetAttribute("style", lift);
 	}
@@ -688,6 +705,7 @@ private:
 	float testAge = 0.0f;
 
 	std::deque<Line> lines;
+	int pageRows = C::WINDOW_LINES;
 	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;
 	C::Target target;
 	C::History history;                            // port 27-023: console lines

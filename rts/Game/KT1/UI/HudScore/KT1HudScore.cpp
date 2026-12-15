@@ -85,7 +85,9 @@ std::string Row(const HudScoreRow& row, const Look& look, const std::string& bad
 	if (row.count) lua_number2str(number, *row.count);
 	html += Cell("sb-u", team, number);
 	if (look.observer) {
+		html += "<div class=\"sb-stat-label sb-kills\">Kills</div>";
 		html += Cell("sb-k", team, std::to_string(row.stats ? row.stats->unitsKilled : 0));
+		html += "<div class=\"sb-stat-label\">Losses</div>";
 		html += Cell("sb-l", team, std::to_string(row.stats ? row.stats->unitsDied : 0));
 		const char* result = look.winners ? (look.winners->contains(row.team) ? "Won" : "Lost") : (row.dead ? "Defeated" : "Playing");
 		html += Cell("sb-res", team, result);
@@ -256,9 +258,11 @@ private:
 		HudKit::Text("sb-speed", "speed " + Decimal(M::WantedSpeed()) + " / " + Decimal(M::ActualSpeed()));
 		HudKit::Text("sb-units", "units " + Whole(view->count) + (view->cap && *view->cap >= 0 ? " / " + Whole(*view->cap) : ""));
 		const auto fall = M::ModOption("share_on_defeat");   // port 18-103: what happens to a defeated army's units
-		HudKit::Text("sb-match", Score::MatchLine(gift, map, sizeX, sizeZ, ranked) + "  on defeat: "
+		const auto match = Score::MatchLine(gift, map, sizeX, sizeZ, ranked) + "  on defeat: "
 			+ (fall == "keep" ? "destroyed" : fall == "neutral" ? "neutral" : "to allies")
-			+ (GameId().empty() ? std::string() : "  id " + GameId().substr(0, 8)));   // port 18-103: the replay id
+			+ (GameId().empty() ? std::string() : "  id " + GameId().substr(0, 8));   // port 18-103: the replay id
+		HudKit::Text("sb-match", match);
+		Attribute("sb-match", "tip", match.c_str());
 		ObserverRow();
 		std::string markup;
 		for (const auto& row: view->rows) markup += Row(row, look, badges[row.side]);
@@ -311,7 +315,12 @@ private:
 	void ObserverRow() {
 		const bool observer = look.observer, replay = M::Replay();
 		Class("score", "observer", observer);
-		Class("rcol", "observer", observer);   // the column holds the board: it widens with it, from the right
+		Class("rcol", "observer", observer);
+		// Leave space for the five idle groups above the unit card at large UI scales.
+		constexpr float COMPACT = 800.0f, TALL = 1080.0f;   // DESIGN: layout C, dp
+		const float height = HudKit::ViewSize().height, dp = HudKit::DpRatio();
+		Class("score", "compact", !observer && height < COMPACT * dp);
+		Class("rcol", "tall", height >= TALL * dp);
 		obsSeen = obsSeen || observer;
 		Class("sb-obs", "hidden", !obsSeen);
 		if (auto* e = HudKit::El("sb-obs")) e->SetProperty("height", Dp(replay ? rowReplay : rowLive));
@@ -324,6 +333,7 @@ private:
 
 	void Wire(const HudScoreRow& row) {
 		const auto team = std::to_string(row.team);
+		Attribute(("sb-name-" + team).c_str(), "tip", row.name.c_str());
 		OnClick("sb-t" + team, [this, id = row.team] { View(id); });
 		if (!row.ally || row.team == look.player || look.observer) return;
 		for (const auto& [cell, prefix]: {std::pair{Score::Cell::Material, "sb-r1-"}, {Score::Cell::Power, "sb-r2-"}, {Score::Cell::Units, "sb-u-"}})
