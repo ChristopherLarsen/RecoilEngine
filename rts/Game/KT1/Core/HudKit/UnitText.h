@@ -2,8 +2,7 @@
 // Unit facts as the player reads them: the plain unit definition the HUD panels share, the class line
 // (config/unit_class.lua) and the stat lines in map units (config/unit_stats.lua, gamedata/int_radii.lua). No engine include.
 
-#ifndef KT1_CORE_HUD_KIT_UNIT_TEXT_H
-#define KT1_CORE_HUD_KIT_UNIT_TEXT_H
+#pragma once
 
 #include "Format.h"
 
@@ -49,8 +48,13 @@ struct Def {                              // a unit definition's fields, named a
 		return *end == '\0' ? std::optional<float>(v) : std::nullopt;
 	}
 	bool Structure() const { return immobile || building || speed == 0.0f; }
+	// REQ SPC-015 v11 R1/R2: mobile producers use builder commands. ExpDefs reads the same marker.
+	bool MobileFactory() const {
+		const auto it = params.find("spc_unit_builder");
+		return it != params.end() && (it->second == "1" || it->second == "true");
+	}
 	// REQ UI-109, UI-110: engineering stations have factory command queues but only deploy their own drones.
-	bool ProductionFactory() const { return factory && !params.contains("spc_drones"); }
+	bool ProductionFactory() const { return (factory && !params.contains("spc_drones")) || MobileFactory(); }
 	bool Placed() const { return Param("need_mobile_build") == "1"; }
 	bool CommandUnit() const { return Param("command_unit") == "1"; }
 };
@@ -158,5 +162,3 @@ inline std::vector<std::string> MetaLines(const Def& def, const UnitValues& valu
 }
 
 } // namespace KT1::Core::HudKit
-
-#endif

@@ -3,9 +3,75 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudQuick/Actions.h"
 #include "Game/KT1/Core/HudQuick/Strip.h"
+#include "Game/KT1/Core/Input/Pick.h"
 #include <array>
 
 using namespace KT1::Core::HudQuick;
+
+KT1_CASE("HUD-QUICK-CREATION", "cycle past removed entries and put a reused ID after older survivors") {
+	CreationOrder order;
+	for (const int u: {12, 8, 3}) order.Observe(u);
+	const int after = order.Rank(8);
+	order.Forget(8);
+	order.Observe(8);
+	order.Observe(3);
+	KT1_CHECK(order.Rank(12) < after && after < order.Rank(3) && order.Rank(3) < order.Rank(8));
+	Cursor next, wrap;
+	for (const int u: {12, 3, 8}) {
+		next.Consider(u, order.Rank(u), after);
+		wrap.Consider(u, order.Rank(u), order.Rank(8));
+	}
+	KT1_CHECK(next.Next() == 3 && wrap.Next() == 12);
+}
+
+KT1_CASE("HUD-QUICK-PRODUCERS", "mobile production appears with factories, and the orbital uplink never counts as idle") {
+	namespace I = KT1::Core::Input;
+	Def uplink;
+	uplink.name = "t4_fac_air_a";
+	uplink.factory = true;
+	uplink.params["kt1_orbitbase_child"] = "orbiter";
+	KT1_CHECK(uplink.ProductionFactory() && Excluded(uplink));
+	Def walker;
+	walker.builder = walker.canMove = true;
+	walker.speed = 1.0f;
+	walker.options = 2;
+	KT1_CHECK(Builder(walker) && !walker.ProductionFactory());
+	for (const char* enabled: {"1", "true"}) {
+		walker.params["spc_unit_builder"] = enabled;
+		KT1_CHECK(!Builder(walker) && walker.ProductionFactory() && !Excluded(walker));
+		I::PickFacts facts;
+		facts.kind = I::KindOf(walker, {true});
+		facts.factory = walker.ProductionFactory();
+		facts.idle = true;
+		KT1_CHECK(I::Picked(I::Pick::Factories, facts) && !I::Picked(I::Pick::IdleEngineers, facts));
+	}
+	KT1_CHECK(FlyEntries("fac_land", 4).back().key == "land4");
+	KT1_CHECK(FlyEntries("builders", 4).back().key == "t4");
+}
+
+KT1_CASE("HUD-QUICK-SPECIAL-BUILDERS", "field engineers and support commanders get separate rows and win tier ties") {
+	Def field, support;
+	field.params["eco_code"] = "T2-ENG-B-A";
+	support.builder = true;
+	support.speed = 1.0f;
+	support.params["tier"] = "3";
+	support.params["icon_cmd"] = "support";
+	KT1_CHECK(Builder(support) && SpecialBuilder(support) == "support");
+	KT1_CHECK(SpecialBuilder(field) == "field");
+	KT1_CHECK(BuilderPriority(field) > 2 && BuilderPriority(field) < 3 && BuilderPriority(support) > 3);
+	const auto rows = FlyEntries("builders", 3, true, true);
+	KT1_CHECK(rows.size() == 5 && rows[3].key == "field" && rows[4].key == "support");
+}
+
+KT1_CASE("HUD-QUICK-COMMANDER-SHIELD", "the commander bar tracks a granted shield including its down state") {
+	Def commander;
+	commander.params["shd_by_upgrade"] = "1";
+	commander.params["shd_max_health"] = "400";
+	KT1_CHECK(ShieldBar(commander, false, 200.0f, false).empty());
+	KT1_CHECK(ShieldBar(commander, true, std::nullopt, false).empty());
+	KT1_CHECK(ShieldBar(commander, true, 200.0f, true).find("width: 50%") != std::string::npos);
+	KT1_CHECK(ShieldBar(commander, true, 200.0f, false).find("width: 0%") != std::string::npos);
+}
 
 KT1_CASE("HUD-QUICK-GESTURES", "the published and alternate profiles retain separate wrap and gesture policies") {
 	const std::array units{11, 31, 48};

@@ -1,14 +1,27 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-#ifndef KT1_CORE_HUD_QUICK_ACTIONS_H
-#define KT1_CORE_HUD_QUICK_ACTIONS_H
+#pragma once
 
 #include "Game/KT1/Core/Common/DetMath.h"
 
 #include <algorithm>
+#include <map>
 #include <optional>
 #include <string_view>
 
 namespace KT1::Core::HudQuick {
+
+// REQ UI-GAP-014 v2 R1-R6. A recycled unit ID must receive a new place at the end of the cycle.
+class CreationOrder {
+public:
+	void Observe(int unit) {
+		if (ranks.try_emplace(unit, next).second) ++next;
+	}
+	void Forget(int unit) { ranks.erase(unit); }
+	int Rank(int unit) const { return ranks.at(unit); }
+private:
+	std::map<int, int> ranks;
+	int next = 1;   // DESIGN: the cursor starts before the first rank
+};
 
 class Cursor {
 public:
@@ -80,4 +93,3 @@ inline Placement Place(float height, float scale, float lo, float hi, int kinds)
 }
 
 } // namespace KT1::Core::HudQuick
-#endif
