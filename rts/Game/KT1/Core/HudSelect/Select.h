@@ -31,20 +31,20 @@ inline Units Band(const Units& own, const Units& before, bool shift) {
 	return out;
 }
 
-// port 02-008: a band holding units of several ranks takes the lowest rank only
-inline int Rank(const HudKit::Def& d) { return d.immobile ? 2 : d.builder ? 1 : 0; }
-template<class Of>
-Units Preferred(const Units& list, Of rank) {
-	Units out;
-	int best = 0;
-	for (const int u: list) {
-		const int r = rank(u);
-		if (!out.empty() && r > best) continue;
-		if (out.empty() || r < best) out.clear();
-		best = r;
-		out.push_back(u);
-	}
-	return out;
+// REQ SEL-001 v4 R1-R5, SEL-003 v3 R1: every own candidate, irrespective of kind or build state.
+template<class Own>
+Units Boxable(Units list, Own own) {
+	std::erase_if(list, [&](int u) { return !own(u); });
+	return list;
+}
+
+// REQ UI-HANDOFF v7 UI-104: only a mixed, non-box selection loses low-priority units.
+template<class Low>
+Units NonBox(const Units& list, Low low) {
+	Units keep;
+	for (const int u: list) if (!low(u)) keep.push_back(u);
+	if (keep.empty()) return list;
+	return keep;
 }
 
 // SEL-002 v1, SEL-004 v1: a click on an own unit. kind(unit): its kind; all, shown: own units of the clicked kind, everywhere and in view

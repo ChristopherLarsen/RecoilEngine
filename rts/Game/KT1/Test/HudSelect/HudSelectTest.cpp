@@ -12,11 +12,22 @@ KT1_CASE("HUD-SELECT-BAND", "a band replaces; a Shift band adds what is missing,
 	KT1_CHECK(Band({}, {7}, true) == Units({7}) && Band({}, {7}, false).empty());
 }
 
-KT1_CASE("HUD-SELECT-PRIORITY", "a mixed band takes fighters, else builders, else structures") {
-	const auto rank = [](int u) { return u / 10; };
-	KT1_CHECK(Preferred({21, 1, 11, 2, 22}, rank) == Units({1, 2}));
-	KT1_CHECK(Preferred({21, 11, 12}, rank) == Units({11, 12}));
-	KT1_CHECK(Preferred({21, 22}, rank) == Units({21, 22}) && Preferred({}, rank).empty());
+KT1_CASE("HUD-SELECT-PRIORITY", "plain and Shift bands use every own unit, including scouts and unfinished structures") {
+	enum Unit { Tank, Builder, Scout, Unfinished, Upgrading, Ally, Enemy };
+	const auto own = [](int u) { return u != Ally && u != Enemy; };
+	const auto mixed = Boxable({Tank, Ally, Builder, Scout, Unfinished, Enemy, Upgrading}, own);
+	KT1_CHECK(Band(mixed, {Tank}, false) == Units({Tank, Builder, Scout, Unfinished, Upgrading}));
+	KT1_CHECK(Band(mixed, {Tank}, true) == mixed);
+	KT1_CHECK(Band(mixed, mixed, true).empty());
+	KT1_CHECK(Band(Boxable({Ally, Enemy}, own), {Tank}, false).empty());
+	KT1_CHECK(Band(Boxable({Ally, Enemy}, own), {Tank}, true) == Units({Tank}));
+}
+
+KT1_CASE("HUD-SELECT-NONBOX", "only mixed non-box selections drop scouts") {
+	const auto scout = [](int u) { return u == 1 || u == 2; };
+	KT1_CHECK(NonBox({1, 3, 2, 4}, scout) == Units({3, 4}));
+	KT1_CHECK(NonBox({1, 2}, scout) == Units({1, 2}));
+	KT1_CHECK(NonBox({3, 4}, scout) == Units({3, 4}));
 }
 
 KT1_CASE("HUD-SELECT-CLICK", "plain, Shift, Ctrl, both, and a double click") {
