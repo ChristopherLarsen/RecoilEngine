@@ -218,6 +218,7 @@ float Settlement::ShareOfStanding(size_t index) {
 void Settlement::Overflow(const OverflowRules& rules) {
 	for (Army& a : armies) {
 		if (a.active) a.after = {a.available.m - a.drawn.m, a.available.e - a.drawn.e};
+		else a.after = a.stored;   // REQ MCH-004 R4: even an idle ally can receive surplus
 	}
 	for (int32_t team = 0; team < Teams(); ++team) {
 		Army& a = armies[static_cast<size_t>(team)];
@@ -228,13 +229,13 @@ void Settlement::Overflow(const OverflowRules& rules) {
 			room.clear();
 			for (int32_t other = 0; other < Teams(); ++other) {
 				const Army& w = armies[static_cast<size_t>(other)];
-				if (other != team && w.active && rules.Takes(team, other) && Of(w.after, res) < Of(w.max, res)) room.push_back(other);
+				if (other != team && Of(w.after, res) < Of(w.max, res) && rules.Takes(team, other)) room.push_back(other);
 			}
 			while (surplus > SURPLUS_LEFT && !room.empty()) {
 				const float each = surplus / static_cast<float>(room.size());
 				size_t kept = 0;
 				for (const int32_t other : room) {
-					Army& w = armies[static_cast<size_t>(other)];
+					Army& w = Active(other);   // write both stores back, including any untouched balance
 					const float give = std::min(each, Of(w.max, res) - Of(w.after, res));
 					Of(w.after, res) = Of(w.after, res) + give;
 					surplus = surplus - give;

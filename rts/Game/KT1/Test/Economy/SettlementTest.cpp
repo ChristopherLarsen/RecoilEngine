@@ -168,6 +168,29 @@ KT1_CASE("ECOS-OVERFLOW", "a surplus goes to allies with room in equal parts up 
 	KT1_CHECK_EQ(s.Store(3).m, 0.0f);
 }
 
+KT1_CASE("ECOS-OVERFLOW-IDLE", "an idle ally keeps its balances and accepts only the surplus that fits") {
+	Settlement s;
+	s.Init(3, 0, 0);
+	Rules rules = NoOverflow(3);
+	rules.side[2] = 1;
+	for (const bool sharing : {false, true}) {
+		s.Begin();
+		s.SetStore(0, {7, 8}, {10, 10});
+		s.SetStore(1, {10, 10}, {10, 10});
+		s.SetStore(2, {}, {10, 10});
+		s.AddIncome(1, ENERGY, 5);
+		s.Share();
+		rules.pass[1] = sharing;
+		DrawAll(s, 0, rules);
+		KT1_CHECK_EQ(s.ArmyOf(0).active, sharing);
+		KT1_CHECK_EQ(s.Store(0).m, 7.0f);
+		KT1_CHECK_EQ(s.Store(0).e, sharing ? 10.0f : 8.0f);
+		KT1_CHECK_EQ(s.ArmyOf(1).given.e, sharing ? 2.0f : 0.0f);
+		KT1_CHECK_EQ(s.Store(1).e, 10.0f);
+		KT1_CHECK(!s.ArmyOf(2).active);
+	}
+}
+
 KT1_CASE("ECOS-UPKEEP", "a stalled unit waits its restart delay once supply returns; a field does not") {
 	Upkeep unit, field;
 	unit.perSecond = field.perSecond = {0, 20};
