@@ -1,8 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 interface system: HudStrip, the selection strip (layout C): two thin bars for the whole selection (health, shield), then a tile
-// per unit with its own bars; above the tiles' room, one tile per kind with a count. Left click: select only that unit or kind; right
-// click or Shift+left: remove it (UI-SPEC 5.9.9). It also sets the body class c-narrow (the bottom-centre group's place).
-//
+// Mixed selection: one compact portrait and count per type, including idle/busy and low fuel groups.
+// Left click keeps the type, right click or Shift+left drops it.
 // Replaces:   code/LuaUI/Widgets/hud_strip.lua
 // Switch:     mod option kt1_hudstrip. Unsynced
 // Reads:      the selection, the units' health and shield rules parameters, unit definitions, the icon lexicon's markup
@@ -29,9 +27,9 @@ using Core::HudKit::Fmt;
 using HudKit::Class;
 
 constexpr float LEFT_MIN = 320.0f, WIDTH = 640.0f;   // DESIGN: dp, the strip's least left edge and its width (tools/ui/hudstyle/gen_hud_skin.py)
-constexpr float EDGES = 20.0f, TILE = 93.0f;         // DESIGN: dp, the strip's padding and a tile with its margin (hud_glass.rcss .ss-tile)
-constexpr int TILES = static_cast<int>((WIDTH - EDGES) / TILE);
-constexpr int FACE_PX = 42;               // DESIGN: v3 icons reach about 25 % past their box: 42 px draws about 63 dp
+constexpr int TILES = 12;                 // DESIGN: first row
+constexpr int PITCH = 44, SIDE = 112;     // DESIGN: portrait pitch and summary with frame padding, dp
+constexpr int FACE_PX = 27;               // DESIGN: strategic fallback for defs without a portrait
 constexpr float EVERY = 0.25f;            // DESIGN: seconds
 constexpr float HEALTHY = 0.6f, CRITICAL = 0.3f;     // PLACEHOLDER (UI-SPEC 5.7 names no values), as the info card
 constexpr const char* SHIELD_DIM = "0.4"; // DESIGN (2026-10-30, shields-review): a shield bar whose shields are all down
@@ -57,7 +55,6 @@ protected:
 		}};
 	}
 	void Taken() override {
-		all = false;
 		narrow.reset();
 		key.reset();
 		since = EVERY;
@@ -80,7 +77,7 @@ protected:
 				Render();
 				Call("WG.hudNative.Ask", {std::string(Info().name), std::string("save"), std::string("panel"), std::string("HudTemplates"), std::string("cansave")});
 			}
-		} else if (grouped) Counts(units);
+		} else if (!tiles.empty()) Counts(units);
 		if (!tiles.empty()) Bars();
 	}
 	int Event(const std::string& name) override {
@@ -105,20 +102,16 @@ protected:
 
 private:
 	struct Tile { std::vector<int> units; int def = 0; bool split = false, busy = false, low = false; };   // 17-226: low: air units low on fuel, their own tile   // 17-090: split: an engineer kind told apart by idle or busy
-	bool all = false;                     // UI-T9: every kind shown, not the first TILES
 
 	static std::vector<int> Selection() {
 		auto out = M::Selection();
 		for (const int u: hudInspected) if (U::Valid(u)) out.push_back(u);
 		return out;
 	}
-	// Q101: tiles are rebuilt only when their set changes: the units when one tile each, the kinds when grouped
+	// Changing quantities only updates the text. A new kind or status changes the grid.
 	std::string Key(const std::vector<int>& units) const {
 		std::string out;
-		if (static_cast<int>(units.size()) <= TILES) {
-			for (const int u: units) out += std::to_string(u) + ",";
-			return out;
-		}
+
 		std::set<std::pair<int, int>> kinds;
 		for (const int u: units) if (const int def = U::Seen(u).def) kinds.emplace(def, Sub(u));
 		out = "g:";
@@ -142,12 +135,6 @@ private:
 	}
 	int Sub(int unit) const { return Low(unit) ? 2 : Split(unit) && Busy(unit) ? 1 : 0; }   // a kind's tile: 0 idle or plain, 1 busy, 2 low fuel
 	void Tiles(const std::vector<int>& units) {
-		grouped = static_cast<int>(units.size()) > TILES;
-		if (!grouped) {                 // one tile a unit: in selection order within each tech (17-189)
-			for (const int u: units) tiles.push_back({{u}, U::Seen(u).def});
-			std::stable_sort(tiles.begin(), tiles.end(), [](const Tile& a, const Tile& b) { return Tech(a.def) < Tech(b.def); });
-			return;
-		}
 		std::map<std::pair<int, int>, size_t> place;
 		for (const int u: units) {
 			const int def = U::Seen(u).def;
@@ -173,41 +160,47 @@ private:
 		for (const int u: units) of[{U::Seen(u).def, Sub(u)}].push_back(u);
 		for (size_t i = 0; i < tiles.size(); ++i) {
 			tiles[i].units = of[{tiles[i].def, tiles[i].low ? 2 : tiles[i].busy ? 1 : 0}];
-			if (i < Shown()) HudKit::Text(Id("ss-n", i), std::to_string(tiles[i].units.size()));
+			HudKit::Text(Id("ss-n", i), std::to_string(tiles[i].units.size()));
 		}
 	}
-	size_t Shown() const { return all ? tiles.size() : std::min(tiles.size(), static_cast<size_t>(TILES)); }   // UI-T9: all: the "+N" opened the rest
 	static std::string Face(const Tile& t) {
-		std::string rml = t.units.size() == 1 ? HudIcons::OfUnit(t.units[0], FACE_PX) : HudIcons::Lexicon(t.def, FACE_PX);
+		if (const auto* def = U::Find(t.def)) {
+			const auto file = "unitpics/" + def->name + ".png";
+			if (U::FileExists(file)) return "<img class=\"face\" src=\"../../" + Esc(file) + "\"/>";
+		}
+		std::string rml = HudIcons::Lexicon(t.def, FACE_PX);
 		if (rml.empty() && t.def != 0) rml = HudIcons::Image(t.def, "class=\"face\"");
 		return rml;
 	}
 	void Render() {
-		std::string rml = "<div class=\"ss-bars\"><div class=\"ss-bar\"><div class=\"ss-fill\" id=\"ss-hp\"></div></div>"
-			"<div class=\"ss-bar\" id=\"ss-shwrap\"><div class=\"ss-fill shield\" id=\"ss-sh\"></div></div></div><div class=\"ss-tiles\">";
-		for (size_t i = 0; i < Shown(); ++i) {
+		auto* strip = HudKit::El("selstrip");
+		if (strip == nullptr) return;
+		const int columns = std::min(static_cast<int>(tiles.size()), TILES);
+		const int width = SIDE + PITCH * columns;
+		strip->SetProperty("width", std::to_string(width) + "dp");
+		strip->SetProperty("margin-left", std::to_string(-width / 2) + "dp");
+		strip->SetProperty("left", "50%");
+		std::string rml = "<div class=\"ss-side\" id=\"ss-side\"><div class=\"ss-sum\" id=\"ss-sum\"></div>"
+			"<div class=\"ss-bar\"><div class=\"ss-fill\" id=\"ss-hp\"></div></div>"
+			"<div class=\"ss-bar\" id=\"ss-shwrap\"><div class=\"ss-fill shield\" id=\"ss-sh\"></div></div></div>"
+			"<div class=\"ss-tiles\">";
+		for (size_t i = 0; i < tiles.size(); ++i) {
 			const auto& t = tiles[i];
 			const auto* def = U::Find(t.def);
 			auto title = def == nullptr ? std::string() : Esc(def->title.empty() ? def->name : def->title);
-			if (t.low) title += " (low fuel)";   // PLACEHOLDER wording
-			else if (t.split) title += t.busy ? " (busy)" : " (idle)";   // PLACEHOLDER wording
-			const int n = static_cast<int>(i) + 1;   // the count first: a zero-width float over the face
-			const auto count = grouped || t.units.size() > 1 ? Fmt("<span class=\"ss-n\" id=\"ss-n%d\">%d</span>", n, static_cast<int>(t.units.size())) : std::string();
-			rml += Fmt("<div class=\"ss-tile\" id=\"ss-t%d\" tip=\"%s\">", n, title.c_str()) + count + Face(t)
+			if (t.low) title += " (low fuel)";
+			else if (t.split) title += t.busy ? " (busy)" : " (idle)";
+			const int n = static_cast<int>(i) + 1;
+			rml += Fmt("<div class=\"ss-tile\" id=\"ss-t%d\" tip=\"%s\">", n, title.c_str()) + Face(t)
+				+ Fmt("<span class=\"ss-n\" id=\"ss-n%d\">%d</span><span class=\"ss-bdg\" id=\"ss-b%d\"></span>", n, static_cast<int>(t.units.size()), n)
 				+ Fmt("<div class=\"ss-bar\"><div class=\"ss-fill\" id=\"ss-hp%d\"></div></div><div class=\"ss-bar sh\" id=\"ss-shw%d\">"
-					"<div class=\"ss-fill shield\" id=\"ss-sh%d\"></div></div><div class=\"ss-nm\">%s</div><span class=\"ss-bdg\" id=\"ss-b%d\"></span></div>", n, n, n, title.c_str(), n);
+					"<div class=\"ss-fill shield\" id=\"ss-sh%d\"></div></div></div>", n, n, n);
 		}
-		if (tiles.size() > static_cast<size_t>(TILES)) rml += all ? std::string("<div class=\"ss-more\" id=\"ss-more\">less</div>")
-			: Fmt("<div class=\"ss-more\" id=\"ss-more\">+%d</div>", static_cast<int>(tiles.size() - Shown()));
-		rml += "</div><div class=\"ss-sum\" id=\"ss-sum\"></div>";
-		// Save template (owner 2026-10-30, docs/ui/build-bar/PLAN.md 0): at the strip's right end while the selection makes a template
+		rml += "</div>";
 		if (canSave) rml += "<div class=\"ss-tplrow\"><span class=\"cbtn ss-tpl\" id=\"ss-tpl\" tip=\"Save these structures as a build template\">Save template</span></div>";
-		auto* strip = HudKit::El("selstrip");
-		if (strip == nullptr) return;
 		strip->SetInnerRML(rml);
-		if (tiles.size() > static_cast<size_t>(TILES)) OnClick("ss-more", [this] { all = !all; Render(); });   // UI-T9
 		if (canSave) OnClick("ss-tpl", [this] { Call("WG.hudTemplates.Save"); });   // it checks the selection itself
-		for (size_t i = 0; i < Shown(); ++i)
+		for (size_t i = 0; i < tiles.size(); ++i)
 			On(Id("ss-t", i), "mousedown", [this, i](const Rml::Dictionary& event) {
 				const auto found = event.find("button");
 				Click(i, found == event.end() ? 0 : found->second.Get<int>(0));
@@ -266,14 +259,19 @@ private:
 			if (t.def != 0) kinds.insert(t.def);
 		}
 		const auto whole = Sum(all);
-		HudKit::Text("ss-sum", Fmt("units<span>%d</span>types<span>%d</span>health<span>%d</span>", static_cast<int>(all.size()), static_cast<int>(kinds.size()),
-			Whole(whole.health)) + (whole.shieldMost > 0.0f ? Fmt("shield<span>%d</span>", Whole(whole.shield)) : std::string()));
+		HudKit::Text("ss-sum", Fmt("<span>%d</span> units", static_cast<int>(all.size())));
+		if (auto* side = HudKit::El("ss-side")) {
+			auto tip = Fmt("%d types   Health %d / %d", static_cast<int>(kinds.size()), Whole(whole.health), Whole(whole.most));
+			if (whole.shieldMost > 0.0f) tip += Fmt("   Shield %d / %d", Whole(whole.shield), Whole(whole.shieldMost));
+			side->SetAttribute("tip", tip);
+		}
 		Fills(whole, "ss-hp", "ss-shwrap", "ss-sh");
 		pulse = !pulse;
-		for (size_t i = 0; i < Shown(); ++i) {
+		for (size_t i = 0; i < tiles.size(); ++i) {
 			Fills(Sum(tiles[i].units), Id("ss-hp", i), Id("ss-shw", i), Id("ss-sh", i));
 			const auto badge = Badge(tiles[i]);
-			HudKit::Text(Id("ss-b", i), badge);
+			HudKit::Class(Id("ss-b", i), "idle", badge == "idle");
+			HudKit::Class(Id("ss-b", i), "fuel", badge == "low fuel");
 			HudKit::Class(Id("ss-b", i), "dim", badge == "low fuel" && pulse);   // 17-226: the low-fuel warning pulses, one beat a refresh
 		}
 	}
@@ -306,7 +304,7 @@ private:
 	std::optional<std::string> key;
 	std::optional<bool> narrow;
 	float since = EVERY;
-	bool grouped = false, canSave = false, pulse = false;
+	bool canSave = false, pulse = false;
 };
 
 } // namespace
