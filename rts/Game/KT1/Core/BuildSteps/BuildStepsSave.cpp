@@ -207,9 +207,14 @@ void SaveAccess::Save(const Walk& s, Writer& w) {
 	PutCount(w, s.events.size());
 	for (const Event& e : s.events) Put(w, e);
 	PutCount(w, s.drained);
+	for (const UnitId b : s.builders) {
+		const Walk::Unit& u = s.At(b);
+		if (u.workedFeature) w.F32(u.wreckRate);
+	}
 }
 
-bool SaveAccess::Load(Walk& s, Reader& r) {
+bool SaveAccess::Load(Walk& s, Reader& r, uint32_t version) {
+	if (version < MIN_SAVE_VERSION || version > SAVE_VERSION) return false;
 	if (r.Bool() || s.stage != Walk::Stage::Idle) return false;
 	const uint32_t units = r.U32();
 	const uint32_t teams = r.U32();
@@ -281,6 +286,10 @@ bool SaveAccess::Load(Walk& s, Reader& r) {
 		s.events.push_back(e);
 	}
 	s.drained = r.U32();
+	for (const UnitId b : s.builders) {
+		Walk::Unit& u = s.At(b);
+		if (u.workedFeature) u.wreckRate = version == 2 ? u.rate : r.F32();
+	}
 	return r.Ok() && s.drained <= s.events.size();
 }
 

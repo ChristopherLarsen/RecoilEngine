@@ -33,6 +33,10 @@ constexpr float LOOK_S = 0.5f;       // DESIGN (spc_abilities.lua H.Every(0.5))
 constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
 
 bool Building(const CUnit* u) { return u != nullptr && u->buildProgress < 1; }
+// SPC-007: ownership or the unit behind a queued target id can change while the donor approaches.
+bool SacrificeSite(const AB::Def& donor, const CUnit* u, const CUnit* site) {
+	return site != nullptr && site != u && AB::CanSacrifice(donor, site->allyteam == u->allyteam, site->unitDef->IsAirUnit(), Building(site));
+}
 int32_t OrderOf(AB::AssistKind kind) { return kind == AB::AssistKind::Reclaim ? CMD_RECLAIM : CMD_REPAIR; }
 void Remove(std::vector<int32_t>& list, int32_t d) {
 	const auto it = std::find(list.begin(), list.end(), d);
@@ -503,17 +507,16 @@ int32_t Abilities::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector
 	if (cmd != SACRIFICE) return 0;
 	const AB::Def& d = state.Of(def);
 	const CUnit* site = p.empty() ? nullptr : Doors::Unit(static_cast<int32_t>(p[0]));
-	if (!d.shareM || !d.shareE) return REFUSE;   // SPC-007 v2: both shares, or the donor dies for nothing
-	if (site == nullptr || site == u || site->allyteam != u->allyteam) return REFUSE;
-	if (site->unitDef->IsAirUnit()) return REFUSE;   // the original aborts a recipient on the air layer
-	return Building(site) ? 0 : REFUSE;   // a site under construction only
+	return SacrificeSite(d, u, site) ? 0 : REFUSE;
 }
 
 bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, float& after) {
 	remove = true;
 	CUnit* u = Doors::Unit(id);
 	CUnit* site = Doors::Unit(static_cast<int32_t>(target));
-	if (u == nullptr || !Building(site)) return false;
+	if (u == nullptr) return false;
+	const AB::Def& d = state.Of(u->unitDef->id);
+	if (!SacrificeSite(d, u, site)) return false;
 	const float reach = u->unitDef->buildDistance > 0 ? u->unitDef->buildDistance : REACH_MU * MU;
 	const float r = reach + site->radius;
 	const float dx = u->pos.x - site->pos.x, dz = u->pos.z - site->pos.z;
@@ -522,7 +525,6 @@ bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, 
 		remove = false;
 		return false;
 	}
-	const AB::Def& d = state.Of(u->unitDef->id);
 	const auto& a = u->unitDef->cost;
 	const auto& b = site->unitDef->cost;
 	before = site->buildProgress;

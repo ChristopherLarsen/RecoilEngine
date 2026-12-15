@@ -132,6 +132,7 @@ private:
 	};
 	struct Unit {
 		float rate = 0;            // build work per second
+		float wreckRate = 0;       // REQ ECO-008 v4 R1: build rate when work on the current wreck started
 		int32_t exitSince = -1;    // the step a factory's wait for its exit began; below 0: none
 		UnitId builtBy = NONE;
 		int32_t fixedStep = -1;
@@ -207,8 +208,8 @@ private:
 	void WorkShare(UnitId builder, float share, int32_t now, World& world);
 	// WalkReclaim.cpp
 	void FeatureWalk(int32_t now, World& world);
-	void ReclaimWreck(UnitId builder, int32_t feature, const FeatureFacts& f, int32_t now, World& world);
-	void ReclaimProp(UnitId builder, int32_t feature, const FeatureFacts& f, int32_t now, World& world);
+	bool ReclaimWreck(UnitId builder, int32_t feature, const FeatureFacts& f, int32_t now, World& world);
+	bool ReclaimProp(UnitId builder, int32_t feature, const FeatureFacts& f, int32_t now, World& world);
 	void Full(UnitId builder, int32_t team);
 	void AddGain(int32_t team, float amount);
 	void AddGainE(int32_t team, float amount);

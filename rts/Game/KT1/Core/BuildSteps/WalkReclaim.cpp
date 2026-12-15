@@ -34,8 +34,8 @@ void Walk::Full(UnitId builder, int32_t team) {
 	++TeamAt(team).full;
 }
 
-// REQ ECO-008 v2 R1 to R3: a wreck is used up on schedule, mass and energy evenly; mass that does not fit is lost
-void Walk::ReclaimWreck(UnitId builder, int32_t feature, const FeatureFacts& f, int32_t now, World& world) {
+// REQ ECO-008 v4 R1 to R3: bank both resources before settlement decides what can be shared.
+bool Walk::ReclaimWreck(UnitId builder, int32_t feature, const FeatureFacts& f, int32_t now, World& world) {
 	const int32_t team = world.Unit(builder).team;
 	const float stored = world.Stored(team).m;
 	const float room = std::max(0.0f, world.Storage(team).m - stored - TeamAt(team).gain);
@@ -51,7 +51,7 @@ void Walk::ReclaimWreck(UnitId builder, int32_t feature, const FeatureFacts& f, 
 	} else {
 		const auto own = wreckMult.find(feature);
 		const float mult = (own != wreckMult.end()) ? own->second : values.wreckMult;
-		t = WreckStep(worth, f.left, At(builder).rate, values.reclaimFactor, mult, values.settlesPerSecond);
+		t = WreckStep(worth, f.left, At(builder).wreckRate, values.reclaimFactor, mult, values.settlesPerSecond);
 		if (t.gone) {
 			world.DestroyFeature(feature);
 			wreckValue.erase(feature);
@@ -62,14 +62,15 @@ void Walk::ReclaimWreck(UnitId builder, int32_t feature, const FeatureFacts& f, 
 			world.SetFeature(feature, t.left, t.progress, worth);
 		}
 	}
-	if (t.gain.m > 0) AddGain(team, std::min(t.gain.m, room));      // only what fits is banked
+	if (t.gain.m > 0) AddGain(team, t.gain.m);
 	if (t.gain.e > 0) AddGainE(team, t.gain.e);
-	world.Reclaimed(builder, std::max(0.0f, std::min(t.gain.m, room)), std::max(0.0f, t.gain.e));
+	world.Reclaimed(builder, t.gain.m, t.gain.e);
 	if (t.gone) Push({EventKind::Reclaimed, feature, builder, NONE, false, now});
+	return t.gone;
 }
 
 // MAP-001 R3: a map prop gives mass at the reclaim rate and energy in proportion; one without mass pays its energy
-void Walk::ReclaimProp(UnitId builder, int32_t feature, const FeatureFacts& f, int32_t now, World& world) {
+bool Walk::ReclaimProp(UnitId builder, int32_t feature, const FeatureFacts& f, int32_t now, World& world) {
 	const int32_t team = world.Unit(builder).team;
 	const float stored = world.Stored(team).m;
 	const float room = std::max(0.0f, world.Storage(team).m - stored - TeamAt(team).gain);
@@ -79,7 +80,7 @@ void Walk::ReclaimProp(UnitId builder, int32_t feature, const FeatureFacts& f, i
 	const Taken t = PropStep(f.left, f.maxima, rate, values.reclaimFactor, values.settlesPerSecond, room);
 	if (mass) {
 		if (room <= NOTHING) Full(builder, team);
-		if (!(std::min(step, f.left.m) > 0)) return;
+		if (!(std::min(step, f.left.m) > 0)) return false;
 		AddGain(team, t.gain.m);
 	}
 	if (t.gain.e > 0) AddGainE(team, t.gain.e);
@@ -87,11 +88,12 @@ void Walk::ReclaimProp(UnitId builder, int32_t feature, const FeatureFacts& f, i
 	if (t.gone) {
 		world.DestroyFeature(feature);
 		Push({EventKind::Reclaimed, feature, builder, NONE, false, now});
-		return;
+		return true;
 	}
 	world.Note(Column::ReclaimLeft, feature, 0, t.left.m);
 	world.Note(Column::ReclaimLeft, feature, 1, t.left.e);
 	world.SetFeature(feature, t.left, t.progress, f.maxima);
+	return false;
 }
 
 // reclaimers by ascending feature, ties by unit id: with little room the lowest feature gives up its mass first
@@ -103,15 +105,22 @@ void Walk::FeatureWalk(int32_t now, World& world) {
 		const int32_t fb = At(b).reclaimStep;
 		return (fa != fb) ? fa < fb : a < b;
 	});
+	// REQ ECO-008 R2: deletions are deferred. In this sorted walk the last
+	// depleted feature cannot pay another builder during the same settle.
+	int32_t depleted = NONE;
 	for (const UnitId b : walk) {
 		const int32_t feature = At(b).reclaimStep;
-		if (feature == NONE) continue;
+		if (feature == NONE || feature == depleted || world.Paused(b)) continue;   // REQ ECO-008 R5
 		const FeatureFacts f = world.Feature(feature);
 		if (!f.exists || !(At(b).rate > 0)) continue;
 		if (!SetupDone(b, {WorkKind::Feature, feature}, false, now, world)) continue;
+		// REQ ECO-008 v4 R1: a change to build speed applies to the next job.
+		Unit& u = At(b);
+		if (!u.workedFeature || u.workedTarget != feature || u.workedStep != now - values.settleSteps)
+			u.wreckRate = u.rate;
 		MarkWorking(b, now, feature, true, world);
-		if (f.prop) ReclaimProp(b, feature, f, now, world);
-		else ReclaimWreck(b, feature, f, now, world);
+		const bool gone = f.prop ? ReclaimProp(b, feature, f, now, world) : ReclaimWreck(b, feature, f, now, world);
+		if (gone) depleted = feature;
 	}
 }
 

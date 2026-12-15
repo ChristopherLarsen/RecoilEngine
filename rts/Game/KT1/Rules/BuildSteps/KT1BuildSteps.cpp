@@ -58,9 +58,10 @@ public:
 	void PushLua(lua_State* L) override { BuildSteps::PushBuildStepsBridge(L); }
 
 	uint32_t SaveVersion() const override { return Core::BuildSteps::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::BuildSteps::MIN_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { if (system) system->Save(out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		return system && version == Core::BuildSteps::SAVE_VERSION && SwitchMode() == Rule::Mode::On && system->Load(in);
+		return system && version >= MinLoadVersion() && version <= SaveVersion() && SwitchMode() == Rule::Mode::On && system->Load(in, version);
 	}
 
 	BuildSteps::System* State() { return system.get(); }

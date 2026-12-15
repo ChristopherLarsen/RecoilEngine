@@ -75,7 +75,7 @@ public:
 	void Reset();                                  // the Lua side was loaded afresh: nothing is kept
 	bool Checking() const;
 	void Save(Core::Registry::Writer& out) const;
-	bool Load(Core::Registry::Reader& in);   // false: the saved game is refused
+	bool Load(Core::Registry::Reader& in, uint32_t version);   // false: the saved game is refused
 
 	// the one way the walk is changed from outside: applied, and recorded when the run is traced
 	void Do(const CB::Input& in);
