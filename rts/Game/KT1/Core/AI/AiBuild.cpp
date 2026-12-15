@@ -451,7 +451,7 @@ void Brain::Task(Team& t, int unit) {
 	// 1b. a naval factory on a map with water near the start
 	Tiers tops = FacTiers(t.team);
 	const int navDef = o.FacAt(Kind::FacNav, 1);
-	if (navDef != NONE && t.hasWater && c[Kind::FacNav] < 1 && !c.buildingFac && t.facPending < f && static_cast<float>(c.fac) >= A.naval_after) {
+	if (navDef != NONE && t.hasWater && c[Kind::FacNav] < 1 && NavalBaseAllowed(0, config.lobby.naval) && !c.buildingFac && t.facPending < f && static_cast<float>(c.fac) >= A.naval_after) {
 		Vec b;
 		if (Spot(t, navDef, t.water.x, t.water.z, 30 * MU, b)) {   // KT1 lint: allow frame-literal,number-label DESIGN: the Lua's number, not a frame count
 			t.facPending = f + F(10);   // DESIGN: the Lua's

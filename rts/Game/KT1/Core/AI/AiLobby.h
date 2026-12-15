@@ -57,6 +57,8 @@ inline float TmlMiss(float percent, float u, float elmosPerMapUnit) { return (u 
 
 // the expanders cap after the lobby's land count
 inline float ExpandCap(float cap, int land) { return land == UNLIMITED ? cap : std::min(cap, static_cast<float>(land)); }
+// PARITY: NavalExpansionsAllowed, NavalBaseCheck - a naval base only while the AI has fewer than the lobby's count (0: none)
+inline bool NavalBaseAllowed(int bases, int naval) { return naval == UNLIMITED || bases < naval; }
 
 } // namespace KT1::Core::AI
 
