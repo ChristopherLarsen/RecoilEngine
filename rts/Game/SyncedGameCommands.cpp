@@ -33,6 +33,7 @@
 #include "System/SafeUtil.h"
 
 #include "Game/KT1/Rules/BuildSteps/BuildStepsApi.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 
 #include <string>
 #include <vector>
@@ -265,7 +266,7 @@ public:
 		// The saved team state is authoritative, including after reload or a new match.
 		bool on = KT1::BuildSteps::FixedTime(team);
 		InverseOrSetBool(on, action.GetArgs());
-		KT1::BuildSteps::SetCheatFixed(team, on ? INSTA_BUILD_SECONDS : 0.0f);
+		KT1::EcoFrameApi::SetCheatFixed(team, on ? INSTA_BUILD_SECONDS : 0.0f);
 		LogSystemStatus("Instant build", on);
 		return true;
 	}

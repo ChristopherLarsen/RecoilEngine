@@ -9,6 +9,7 @@
 
 namespace KT1::EcoFrameApi {
 bool Active();
+void SetCheatFixed(int32_t team, float seconds);
 void RequestCharge(int32_t team, float energy, int32_t unit, int32_t weapon);   // answered by TimedRules::ChargeGranted
 void NoBlast(int32_t unit, bool on);       // GG.RemoveWithoutBlast[unit]
 bool HasNoBlast(int32_t unit);

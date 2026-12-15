@@ -19,6 +19,7 @@
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/BuildSteps/BuildStepsApi.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameRule.h"
@@ -121,6 +122,14 @@ int EcoFrame::PassCallIn(const std::string& name, const std::string& callin, lua
 
 namespace EcoFrameApi {
 bool Active() { return EcoFrame::Find() != nullptr; }
+void SetCheatFixed(int32_t team, float seconds) {
+	// The next settlement replaces BuildSteps' fixed teams from this saved map.
+	if (EcoFrame* r = EcoFrame::Find()) {
+		if (seconds > 0.0f) r->state.fixed[team] = seconds;
+		else r->state.fixed.erase(team);
+	}
+	BuildSteps::SetCheatFixed(team, seconds);
+}
 void RequestCharge(int32_t team, float energy, int32_t unit, int32_t weapon) {
 	if (EcoFrame* r = EcoFrame::Find()) r->Ask(team, {0, energy}, {EF::CHARGE, unit, weapon, energy});
 }
