@@ -32,6 +32,11 @@ struct Game: World {
 	bool Takes(int32_t, int32_t) const override { return false; }
 };
 
+struct Allies: Game {
+	bool Passes(int32_t) const override { return true; }
+	bool Takes(int32_t, int32_t) const override { return true; }
+};
+
 StepValues At(int stepsPerSecond) {
 	StepValues v;
 	v.stepsPerSecond = static_cast<float>(stepsPerSecond);
@@ -101,6 +106,46 @@ KT1_RATE_CASE("ECOS-STEP-STALL-BONUS", "a producer's bonus follows its upkeep sh
 	Settle(e, game, sps / 10);
 	KT1_CHECK(Near(game.stored[0].m - before, 0.4f));
 	KT1_CHECK_EQ(e.Income(0, MASS, game), 0.0f);
+}
+
+KT1_CASE("ECOS-STORAGE-LOSS", "resources displaced by a capacity loss cannot pay requests or overflow to an ally") {
+	Allies game;
+	EconomyStep e;
+	e.Init(10, 2, At(10));
+	game.stored[0] = {100, 100};
+	game.storage[0] = {40, 60};
+	e.Request({0, {80, 0}, NO_UNIT, 1, 1});
+	Settle(e, game, 0);
+	KT1_CHECK_EQ(e.ArmyOf(0).drawn.m, 40.0f);
+	KT1_CHECK_EQ(game.stored[0].m, 0.0f);
+	KT1_CHECK_EQ(game.stored[0].e, 60.0f);
+	KT1_CHECK_EQ(e.OverflowGiven(0).e, 0.0f);
+	KT1_CHECK_EQ(game.stored[1].e, 0.0f);
+}
+
+KT1_CASE("ECOS-STORAGE-GRANT", "storage completed or removed during a grant changes room before surplus sharing") {
+	Allies game;
+	EconomyStep e;
+	e.Init(10, 2, At(10));
+	game.storage[0] = {100, 100};
+	game.storage[1] = {0, 100};
+	e.Gain(0, MASS, 20);
+	e.Gain(0, ENERGY, 5);
+	e.Request({0, {0, 1}, NO_UNIT, 1, 1});
+	e.Open(0, game);
+	Grant grant;
+	KT1_CHECK(e.Next(grant));
+	game.storage[0] = {115, 70};
+	game.storage[1] = {3, 100};
+	e.Done(true);
+	e.Close(0, game);
+	KT1_CHECK_EQ(e.Store(0).m, 115.0f);
+	KT1_CHECK_EQ(e.Store(0).e, 70.0f);
+	KT1_CHECK_EQ(e.OverflowGiven(0).m, 3.0f);
+	KT1_CHECK_EQ(e.OverflowGiven(0).e, 4.0f);   // five made less one spent, no displaced storage
+	KT1_CHECK(e.ArmyOf(1).active);
+	KT1_CHECK_EQ(e.Store(1).m, 3.0f);
+	KT1_CHECK_EQ(e.Store(1).e, 4.0f);
 }
 
 KT1_CASE("ECOS-STEP-GRANT", "grants come one at a time in the order asked; a failed one is not charged; later asks wait") {

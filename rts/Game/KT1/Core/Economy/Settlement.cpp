@@ -68,7 +68,8 @@ Army& Settlement::Active(int32_t team) {
 
 void Settlement::SetStore(int32_t team, Amounts stored, Amounts max) {
 	if (!Valid(team)) return;
-	armies[static_cast<size_t>(team)].stored = stored;
+	// REQ ECO-001 R6: a reduced capacity cannot fund work or become shareable income.
+	armies[static_cast<size_t>(team)].stored = {std::min(stored.m, max.m), std::min(stored.e, max.e)};
 	armies[static_cast<size_t>(team)].max = max;
 }
 
@@ -232,9 +233,19 @@ float Settlement::ShareOfStanding(size_t index) {
 // MCH-004 v4 R4: a full store's surplus goes to allies with room, split equally, each up to its free capacity; the rest is
 // wasted. Armies are taken in ascending team id, so a later one sees what it was given.
 void Settlement::Overflow(const OverflowRules& rules) {
-	for (Army& a : armies) {
+	for (int32_t team = 0; team < Teams(); ++team) {
+		Army& a = armies[static_cast<size_t>(team)];
 		if (a.active) a.after = {a.available.m - a.drawn.m, a.available.e - a.drawn.e};
 		else a.after = a.stored;   // REQ MCH-004 R4: even an idle ally can receive surplus
+		// REQ ECO-001 R3/R6: grants can finish or remove storage. A loss cuts the
+		// stored balance, leaving only the surplus that already exceeded the old cap.
+		const Amounts capacity = rules.Storage(team);
+		for (int res = 0; res < RESOURCES; ++res) {
+			const float old = Of(a.max, res), cap = Of(capacity, res);
+			float& balance = Of(a.after, res);
+			if (cap < old && balance > cap) balance = cap + std::max(0.0f, balance - old);
+		}
+		a.max = capacity;
 	}
 	for (int32_t team = 0; team < Teams(); ++team) {
 		Army& a = armies[static_cast<size_t>(team)];

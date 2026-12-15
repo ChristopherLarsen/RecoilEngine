@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
+#include "Game/KT1/Rules/Economy/EconomyApi.h" // KT1 hook: storage transfers
 #include "System/RangesCompat.h"
 #include "UnitDef.h"
 #include "Unit.h"
@@ -1621,6 +1622,7 @@ bool CUnit::ChangeTeam(int newteam, ChangeType type)
 	if (!beingBuilt) {
 		teamHandler.Team(oldteam)->resStorage -= storage;
 		teamHandler.Team(newteam)->resStorage += storage;
+		if (!storage.empty() && KT1::Economy::Active()) teamHandler.Team(oldteam)->res.cap_at(teamHandler.Team(oldteam)->resStorage); // KT1 hook: REQ ECO-001 R6
 	}
 
 
