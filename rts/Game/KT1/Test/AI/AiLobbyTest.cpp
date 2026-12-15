@@ -20,5 +20,6 @@ KT1_CASE("AI-LOBBY", "the AI rows read with their defaults, ranges and unlimited
 	KT1_CHECK(l.cheatMult == 5.9f && l.buildMult == MULT_MAX && l.tmlRandom == 12.5f && l.land == UNLIMITED && l.naval == 0 && !l.omni);
 	KT1_CHECK(LobbyMult("0.1", 1.5f) == MULT_MIN && LobbyMult("x", 2.0f) == 2.0f);
 	KT1_CHECK(ExpandCap(6, UNLIMITED) == 6 && ExpandCap(6, 3) == 3);
+	KT1_CHECK(!NavalBaseAllowed(0, 0) && NavalBaseAllowed(0, 4) && !NavalBaseAllowed(4, 4) && NavalBaseAllowed(9, UNLIMITED));
 	KT1_CHECK(TmlMiss(0, 0.7f, 8) == 0 && TmlMiss(20, 0, 8) == -16 && TmlMiss(20, 1, 8) == 16);
 }
