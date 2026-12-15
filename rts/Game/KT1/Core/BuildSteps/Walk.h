@@ -105,6 +105,9 @@ public:
 	bool AllowCreation(const CreationAsk& ask, World& world);
 
 	const Core::BuildSteps::Values& ActiveValues() const { return values; }
+	bool FixedTime(int32_t team) const {
+		return team >= 0 && static_cast<size_t>(team) < teams.size() && teams[static_cast<size_t>(team)].isFixed;
+	}
 	bool Working(UnitId builder, int32_t now, int32_t& target, bool& feature) const;   // a step in the last settle
 	UnitId BuiltBy(UnitId target) const;               // the factory building it; NONE
 	void BuiltTargets(std::vector<UnitId>& out) const;

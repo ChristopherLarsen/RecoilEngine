@@ -4339,6 +4339,10 @@ void UnsyncedGameCommands::AddDefaultActionExecutors()
 
 	// XXX are these redirects really required?
 	AddActionExecutor(AllocActionExecutor<RedirectToSyncedActionExecutor>("ATM"));
+	// KT1: forward the issuing player and arguments. The synced executors check cheat permission.
+	AddActionExecutor(AllocActionExecutor<RedirectToSyncedActionExecutor>("InstaBuild"));
+	AddActionExecutor(AllocActionExecutor<RedirectToSyncedActionExecutor>("NoDamage"));
+	AddActionExecutor(AllocActionExecutor<RedirectToSyncedActionExecutor>("KillAll"));
 #ifdef DEBUG
 	AddActionExecutor(AllocActionExecutor<RedirectToSyncedActionExecutor>("Desync"));
 #endif

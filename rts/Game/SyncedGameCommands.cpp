@@ -33,7 +33,7 @@
 #include "System/SafeUtil.h"
 
 #include "Game/KT1/Rules/BuildSteps/BuildStepsApi.h"
-#include <set>
+
 #include <string>
 #include <vector>
 #include <stdexcept>
@@ -262,9 +262,9 @@ public:
 		if (!playerHandler.IsValidPlayer(action.GetPlayerID()))
 			return false;
 		const int team = playerHandler.Player(action.GetPlayerID())->team;
-		bool on = !instaBuildTeams.contains(team);
+		// The saved team state is authoritative, including after reload or a new match.
+		bool on = KT1::BuildSteps::FixedTime(team);
 		InverseOrSetBool(on, action.GetArgs());
-		if (on) instaBuildTeams.insert(team); else instaBuildTeams.erase(team);
 		KT1::BuildSteps::SetCheatFixed(team, on ? INSTA_BUILD_SECONDS : 0.0f);
 		LogSystemStatus("Instant build", on);
 		return true;
@@ -272,7 +272,6 @@ public:
 
 private:
 	static constexpr float INSTA_BUILD_SECONDS = 0.1f;   // DESIGN: one sim step at 10 Hz, the shortest a build can take
-	static inline std::set<int> instaBuildTeams;
 };
 
 

@@ -42,6 +42,11 @@ void ForgetPaid(const SimContext&, int target) {
 	if (system != nullptr && Check::MayWrite()) system->Do(System::Change(CB::Op::ForgetPaid, target));
 }
 
+bool FixedTime(int team) {
+	const System* system = Live();
+	return system != nullptr && system->Core().FixedTime(team);
+}
+
 void SetCheatFixed(int team, float seconds) {
 	System* system = Live();
 	if (system == nullptr || !Check::MayWrite()) return;

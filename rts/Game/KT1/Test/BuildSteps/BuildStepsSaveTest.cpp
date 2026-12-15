@@ -186,6 +186,24 @@ bool Loads(const std::string& bytes, int32_t units = UNITS, int32_t teams = TEAM
 
 } // namespace
 
+KT1_CASE("BST-SAVE-FIXED", "instant build follows the saved team and resets on a new match") {
+	Walk a, b;
+	Init(a);
+	Input in = Change(Op::CheatFixed, NONE, 1);
+	in.value = 0.1f;
+	a.Apply(in);
+	const auto bytes = Saved(a);
+	Init(b);
+	Reader r(bytes);
+	KT1_CHECK(SaveAccess::Load(b, r));
+	KT1_CHECK(!b.FixedTime(0) && b.FixedTime(1));
+	in.value = 0.0f;
+	b.Apply(in);
+	KT1_CHECK(!b.FixedTime(1));
+	Init(a);
+	KT1_CHECK(!a.FixedTime(1));
+}
+
 KT1_CASE("BST-SAVE-ROUNDTRIP", "a loaded walk writes the same bytes and goes on as the saved one") {
 	Walk a;
 	Plain wa;
