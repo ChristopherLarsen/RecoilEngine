@@ -1,10 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 BuildSteps core: the capture ledger (ECO-010), as game_eco.lua has it: progress per target, what each captor added,
-// the army that gets a finished capture, and the grace before unattended work is lost. Targets and captors are walked in
-// ascending id. No engine include.
+// KT1 BuildSteps core: independent capture counters, shared energy and unattended work (ECO-010 v3).
 
-#ifndef KT1_CORE_BUILD_STEPS_CAPTURE_H
-#define KT1_CORE_BUILD_STEPS_CAPTURE_H
+#pragma once
 
 #include <cstdint>
 #include <map>
@@ -22,7 +19,7 @@ enum class CaptureEnd : uint8_t { Done, Lost, Running };
 struct CaptureResult {
 	UnitId target = -1;
 	CaptureEnd end = CaptureEnd::Running;
-	int32_t team = -1;          // Done: the army that did most of the work, a tie to the lower number
+	int32_t team = -1;          // Done: a finishing captor's army
 	float progress = 0;         // Running: what the target shows
 };
 
@@ -31,11 +28,11 @@ public:
 	void Init(int32_t maxUnits, int32_t graceSteps);
 	void SetGrace(int32_t steps) { grace = steps; }
 
-	// the share of `target` a captor adds this settle (the room left is shared in call order); 0: none
-	float Offer(UnitId captor, int32_t captorTeam, UnitId target, int32_t now, float wanted);
-	// the economy granted `share` of the step offered; nothing when the captor dropped the target meanwhile
-	void Grant(UnitId captor, UnitId target, float step, float share);
-	void EndOffers();                       // the room is per settle
+	// A captor advances by the number working on its target, up to its own total tick count.
+	float Offer(UnitId captor, int32_t captorTeam, UnitId target, int32_t now, float count, float ticks, float& next);
+	float Prepaid(UnitId target) const;
+	bool Fund(UnitId target, float needed, float paid);
+	void Grant(UnitId captor, UnitId target, float step);
 
 	// the targets with progress, in ascending id: what a settle visits
 	void Targets(std::vector<UnitId>& out) const {
@@ -53,21 +50,19 @@ public:
 		const Target& t = it->second;
 		r = {};
 		r.target = id;
-		if (t.progress >= Full()) {
-			std::map<int32_t, float> byTeam;
+		if (t.progress >= 1.0f) {
 			for (const auto& [captor, added] : t.by) {
 				int32_t army = -1;
-				if (team(captor, army)) byTeam[army] = byTeam[army] + added;
+				if (added >= 1.0f && team(captor, army) && (r.team < 0 || army < r.team)) r.team = army;
 			}
-			r.end = CaptureEnd::Done;
-			r.team = Best(byTeam, t.team);
+			r.end = r.team < 0 ? CaptureEnd::Lost : CaptureEnd::Done;
 		} else if (now - (t.seen >= 0 ? t.seen : now) > grace) {
 			r.end = CaptureEnd::Lost;
 		} else {
 			r.progress = t.progress;
 		}
 		if (r.end != CaptureEnd::Running) {
-			Release(t);
+			Release(id, t);
 			targets.erase(it);
 		}
 		return true;
@@ -96,15 +91,12 @@ private:
 	struct Target {
 		std::map<UnitId, float> by;
 		float progress = 0;
-		float room = 0;
+		float prepaid = 0;     // fraction of target cost paid towards the next step (CMD-006 v5 R7)
 		int32_t seen = -1;
 		int32_t team = -1;
 		bool hasProgress = false;
-		bool hasRoom = false;
 	};
-	static float Full();
-	static int32_t Best(const std::map<int32_t, float>& byTeam, int32_t fallback);
-	void Release(const Target& t);
+	void Release(UnitId target, const Target& t);
 
 	std::map<UnitId, Target> targets;
 	std::vector<UnitId> of;                 // by captor: the target it is capturing
@@ -113,5 +105,3 @@ private:
 };
 
 } // namespace KT1::Core::BuildSteps
-
-#endif

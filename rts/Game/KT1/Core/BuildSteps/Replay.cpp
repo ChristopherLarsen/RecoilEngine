@@ -89,6 +89,9 @@ template<class T> T Recorder::Answer(Read which, int32_t argument, T answer) {
 }
 
 UnitFacts Recorder::Unit(UnitId unit) { return Answer(Read::Unit, unit, inner.Unit(unit)); }
+CaptureCargo Recorder::CargoOf(UnitId unit) { return Answer(Read::CargoOf, unit, inner.CargoOf(unit)); }
+bool Recorder::Allied(int32_t team, int32_t other) { return Answer(Read::Allied, team, inner.Allied(team, other)); }
+bool Recorder::MayCreate(int32_t def, int32_t team) { return Answer(Read::MayCreate, def, inner.MayCreate(def, team)); }
 Place Recorder::Where(UnitId unit) { return Answer(Read::Where, unit, inner.Where(unit)); }
 UnitId Recorder::Building(UnitId unit) { return Answer(Read::Building, unit, inner.Building(unit)); }
 bool Recorder::Paused(UnitId unit) { return Answer(Read::Paused, unit, inner.Paused(unit)); }

@@ -49,6 +49,20 @@ bool Paused(const CUnit& unit) {
 	return (factory != nullptr && Waits(factory->commandQue)) || Waits(Own(unit));
 }
 
+CB::CaptureCargo EngineWorld::CargoOf(CB::UnitId unit) {
+	CB::CaptureCargo result;
+	if (const CUnit* u = unitHandler.GetUnit(unit)) {
+		for (const auto& cargo : u->transportedUnits) {
+			if (cargo.unit != nullptr && !cargo.unit->isDead) result.defs.push_back(cargo.unit->unitDef->id);
+		}
+	}
+	return result;
+}
+
+bool EngineWorld::Allied(int32_t team, int32_t other) {
+	return teamHandler.IsValidTeam(team) && teamHandler.IsValidTeam(other) && teamHandler.AlliedTeams(team, other);
+}
+
 CB::UnitFacts EngineWorld::Unit(CB::UnitId unit) {
 	CB::UnitFacts f;
 	const CUnit* u = unitHandler.GetUnit(unit);

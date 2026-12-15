@@ -141,7 +141,7 @@ bool SaveAccess::Load(Paid& s, Reader& r) {
 void SaveAccess::Save(const Capture& s, Writer& w) {
 	PutMap(w, s.targets, [&w](const Capture::Target& t) {
 		PutMap(w, t.by, [&w](float added) { w.F32(added); });
-		w.F32(t.progress); w.F32(t.room); w.I32(t.seen); w.I32(t.team); w.Bool(t.hasProgress); w.Bool(t.hasRoom);
+		w.F32(t.progress); w.F32(t.prepaid); w.I32(t.seen); w.I32(t.team); w.Bool(t.hasProgress); w.Bool(t.prepaid > 0);
 	});
 	PutSparse(w, s.of, [](UnitId target) { return target != NONE; }, [&w](UnitId target) { w.I32(target); });
 }
@@ -153,7 +153,11 @@ bool SaveAccess::Load(Capture& s, Reader& r) {
 			added = r.F32();
 			return InRange(captor, units);
 		});
-		t.progress = r.F32(); t.room = r.F32(); t.seen = r.I32(); t.team = r.I32(); t.hasProgress = r.Bool(); t.hasRoom = r.Bool();
+		t.progress = r.F32();
+		const float prepaid = r.F32();
+		t.seen = r.I32(); t.team = r.I32(); t.hasProgress = r.Bool();
+		// Legacy v2 saves always cleared hasRoom between steps, leaving an unused room value behind.
+		t.prepaid = r.Bool() ? prepaid : 0.0f;
 		return captors && InRange(id, units);
 	});
 	return targets && GetSparse(r, s.of, [&](UnitId& target) {
@@ -263,7 +267,7 @@ bool SaveAccess::Load(Walk& s, Reader& r) {
 	for (size_t i = 0; i < n; ++i) {
 		Walk::Job j;
 		const uint8_t kind = r.U8();
-		if (kind > static_cast<uint8_t>(Walk::JobKind::Capture)) return false;
+		if (kind > static_cast<uint8_t>(Walk::JobKind::CaptureGroup)) return false;
 		j.kind = static_cast<Walk::JobKind>(kind);
 		j.builder = r.I32(); j.target = r.I32(); j.part = r.F32(); j.gain = r.F32(); Get(r, j.cost);
 		if (!r.Ok() || !s.Valid(j.builder) || !s.Valid(j.target)) return false;

@@ -347,8 +347,19 @@ void Walk::Grant(uint32_t tag, float share, int32_t now, World& world) {
 		world.Note(Column::Health, job.target, 0, health);
 		world.SetHealth(job.target, health);
 	} else {
-		if (!world.Unit(job.target).exists || capture.Of(job.builder) != job.target) return;
-		capture.Grant(job.builder, job.target, job.part, share);
+		if (!world.Unit(job.target).exists) return;
+		if (job.kind == JobKind::CaptureGroup) {
+			if (!capture.Fund(job.target, job.gain, job.cost.e * share)) return;
+			// One request per target. Its consecutive jobs hold the independent counters of this step's captors.
+			for (size_t i = tag; i < jobs.size(); ++i) {
+				const Job& worker = jobs[i];
+				if (worker.kind != JobKind::CaptureGroup || worker.target != job.target) break;
+				capture.Grant(worker.builder, worker.target, worker.part);
+			}
+		} else {
+			// Older v2 saves can have an individual request still awaiting its grant.
+			capture.Grant(job.builder, job.target, job.part * share);
+		}
 		float progress = 0;
 		if (capture.Progress(job.target, progress)) world.Note(Column::CaptureProgress, job.target, 0, progress);
 	}

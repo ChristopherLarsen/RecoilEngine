@@ -73,6 +73,10 @@ struct Small: World {
 	Amounts gained;
 	std::function<void(const Input&)> changed;
 	std::vector<Noted> notes;
+	bool mayCreate = true;
+	bool allies = false;
+	CaptureCargo cargo;
+	std::map<UnitId, float> shown;
 
 	void Add(int32_t id, int32_t def, int32_t team, float progress, float health) {
 		units[id] = {true, false, progress < 1, def, team, 0, health, 100, progress};
@@ -103,7 +107,10 @@ struct Small: World {
 		}
 	}
 	void SetMaxHealth(UnitId id, float h) override { units[id].maxHealth = h; }
-	void SetCapture(UnitId, float) override {}
+	void SetCapture(UnitId id, float progress) override { shown[id] = progress; }
+	bool MayCreate(int32_t, int32_t) override { return mayCreate; }
+	bool Allied(int32_t team, int32_t other) override { return allies || team == other; }
+	CaptureCargo CargoOf(UnitId) override { return cargo; }
 	void Destroy(UnitId id) override {
 		done.push_back("destroy " + std::to_string(id));
 		units.erase(id);
@@ -263,6 +270,93 @@ KT1_CASE("ECOB-WALK-CAPTURE", "a captor pays energy for its step; a complete cap
 	KT1_CHECK(events.size() == 1 && events[0].kind == EventKind::Captured && events[0].other == 7 && events[0].team == 0);
 }
 
+KT1_CASE("ECOB-WALK-CAPTURE-MULTI", "unequal captors finish in half the faster unit's time at one target cost") {
+	Run r;
+	auto defs = Defs();
+	defs[SITE].buildTime = 400;
+	defs[SITE].energy = 600;
+	Values values = Active();
+	values.captureFactor = 1.5f;
+	r.walk.Init(16, 2, values, defs, {CAPTURE_COMMAND});
+	r.world.Add(3, SITE, 1, 1, 60);
+	r.world.Add(4, BUILDER, 0, 1, 100);
+	for (const int32_t id : {1, 4}) {
+		Input speed = Change(Op::BuildSpeed, id);
+		speed.value = id == 1 ? 4.0f : 8.0f;
+		r.walk.Apply(speed);
+	}
+	float energy = 0;
+	for (int i = 0; i < 167; ++i) {
+		r.world.asked.clear();
+		for (const int32_t id : {1, 4}) r.walk.Apply(Change(Op::CaptureStep, id, 3));
+		r.Step(3 * i);
+		KT1_CHECK(r.world.asked.size() == 3 && r.world.asked[1] == 0 && !r.world.Did("destroy 3"));
+		energy += r.world.asked[2];
+		r.walk.Grant(0, 1, 3 * i, r.world);
+	}
+	KT1_CHECK(std::fabs(energy - 600) < 0.01f);
+	r.Step(501);
+	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("create 7"));
+}
+
+KT1_CASE("ECOB-WALK-CAPTURE-CARGO", "cargo adds time and cost, partial grants accumulate and zero supply halts work") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1, 60);
+	r.world.cargo.defs.push_back(SITE);
+	float progress = 0;
+	for (const int i : {0, 1, 2}) {
+		r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+		r.Step(3 * i);
+		KT1_CHECK(!r.world.asked.empty() && std::fabs(r.world.asked.back() - 8) < 1e-4f);
+		r.walk.Grant(0, i == 1 ? 0.0f : 0.5f, 3 * i, r.world);
+		KT1_CHECK(r.walk.CaptureProgress(3, progress));
+		KT1_CHECK(progress == (i == 2 ? 0.01f : 0.0f));
+	}
+}
+
+KT1_CASE("ECOB-WALK-CAPTURE-CAP", "a blocked transfer leaves the target intact without a carry pause or success event") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1, 60);
+	r.world.mayCreate = false;
+	Input speed = Change(Op::BuildSpeed, 1);
+	speed.value = 1000;
+	r.walk.Apply(speed);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(0);
+	r.walk.Grant(0, 1, 0, r.world);
+	r.pauses.clear();
+	r.Step(3);
+	KT1_CHECK(r.pauses == std::vector<Await>{Await::Shields});
+	KT1_CHECK(r.world.units[3].team == 1 && r.world.shown.at(3) == 0 && r.walk.Drain().empty());
+}
+
+KT1_CASE("ECOB-WALK-CAPTURE-ALLIED", "capture refuses allied orders and in-progress requests after an alliance change") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1, 60);
+	const CommandAsk ask{1, CAPTURE_COMMAND, false, 1, {3.0f, 0, 0, 0}};
+	KT1_CHECK(r.walk.AllowCommand(ask, r.world));
+	r.world.allies = true;
+	KT1_CHECK(!r.walk.AllowCommand(ask, r.world));
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(0);
+	KT1_CHECK(r.world.asked.empty());
+}
+
+KT1_CASE("ECOB-WALK-CAPTURE-PENDING", "a stop, death or transfer before the first settle cancels the pending step") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1, 60);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	KT1_CHECK(r.walk.AllowCommand({1, 10, false, 0, {}}, r.world));
+	r.Step(0);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.walk.Apply(Change(Op::Given, 3));
+	r.Step(3);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.walk.Apply(Change(Op::Destroyed, 3));
+	r.Step(6);
+	KT1_CHECK(r.world.asked.empty());
+}
+
 KT1_CASE("ECOB-WALK-ALLOW", "another order drops a captor's work; a queued one keeps it; capture and deposit orders are judged") {
 	Run r;
 	r.world.Add(3, SITE, 1, 1, 60);
@@ -271,12 +365,13 @@ KT1_CASE("ECOB-WALK-ALLOW", "another order drops a captor's work; a queued one k
 	r.walk.Grant(0, 1, 0, r.world);
 	float progress = 0;
 	KT1_CHECK(r.walk.CaptureProgress(3, progress) && progress > 0);
+	r.world.Add(4, BUILDER, 1, 1, 60);         // not capturable
+	KT1_CHECK(!r.walk.AllowCommand({1, CAPTURE_COMMAND, false, 1, {4.0f, 0, 0, 0}}, r.world));
+	KT1_CHECK(r.walk.CaptureProgress(3, progress) && progress > 0);
 	CommandAsk ask{1, 10, true, 0, {}};
 	KT1_CHECK(r.walk.AllowCommand(ask, r.world) && r.walk.CaptureProgress(3, progress));
 	ask.queued = false;
 	KT1_CHECK(r.walk.AllowCommand(ask, r.world) && !r.walk.CaptureProgress(3, progress));
-	r.world.Add(4, BUILDER, 1, 1, 60);         // not capturable
-	KT1_CHECK(!r.walk.AllowCommand({1, CAPTURE_COMMAND, false, 1, {4.0f, 0, 0, 0}}, r.world));
 	const CreationAsk site{VICTIM, true, 40, 40, 0};
 	KT1_CHECK(!r.walk.AllowCreation(site, r.world));      // no deposit there
 	Input points = Change(Op::Points, NONE);

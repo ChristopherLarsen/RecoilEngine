@@ -5,6 +5,7 @@
 #include "Walk.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace KT1::Core::BuildSteps {
 
@@ -34,7 +35,7 @@ void Walk::BeginCaptureSettle() {
 bool Walk::NextCapture(int32_t now, World& world, Pending& out) {
 	const auto army = [&world](UnitId captor, int32_t& team) {
 		const UnitFacts u = world.Unit(captor);
-		if (!u.exists) return false;
+		if (!u.exists || u.dead) return false;
 		team = u.team;
 		return true;
 	};
@@ -42,15 +43,18 @@ bool Walk::NextCapture(int32_t now, World& world, Pending& out) {
 		const UnitId target = walk[cursor];
 		CaptureResult r;
 		if (capture.Resolve(target, now, army, r)) {
-			if (r.end == CaptureEnd::Done) {
+			const UnitFacts u = world.Unit(target);
+			// 02-074: preflight before the pause marks the old unit for destruction without remains.
+			if (r.end == CaptureEnd::Done && u.exists && !u.dead && !world.Allied(r.team, u.team)
+					&& world.MayCreate(u.def, r.team)) {
 				waiting = target;
 				waitingTeam = r.team;
 				stage = Stage::CaptureDestroy;
 				out = {Await::Capture, target, NONE};
 				return true;
 			}
-			if (world.Unit(target).exists) {
-				const float shown = (r.end == CaptureEnd::Lost) ? 0.0f : r.progress;
+			if (u.exists && !u.dead) {
+				const float shown = r.end == CaptureEnd::Running ? r.progress : 0.0f;
 				world.Note(Column::CaptureProgress, target, 0, shown);
 				world.SetCapture(target, shown);
 			}
@@ -64,7 +68,7 @@ bool Walk::NextCapture(int32_t now, World& world, Pending& out) {
 void Walk::CaptureDestroy(World& world, Pending& out) {
 	const UnitFacts u = world.Unit(waiting);
 	successor = NONE;
-	if (u.exists && world.MayCreate(u.def, waitingTeam)) {   // 02-074: over the cap the target stays as it is
+	if (u.exists && !u.dead) {
 		const Place place = world.Where(waiting);
 		oldHealth = u.health;
 		oldMaxHealth = u.maxHealth;
@@ -81,42 +85,79 @@ void Walk::CaptureCarry(int32_t now, World& world) {
 		world.SetMaxHealth(successor, oldMaxHealth);
 		world.Note(Column::Health, successor, 0, oldHealth);
 		world.SetHealth(successor, oldHealth);
+		world.Note(Column::Captured, waiting, 0, static_cast<float>(successor));
+		world.Note(Column::Captured, waiting, 1, static_cast<float>(waitingTeam));
+		Push({EventKind::Captured, waiting, successor, waitingTeam, false, now});
 	}
-	world.Note(Column::Captured, waiting, 0, static_cast<float>(successor));
-	world.Note(Column::Captured, waiting, 1, static_cast<float>(waitingTeam));
-	Push({EventKind::Captured, waiting, successor, waitingTeam, false, now});
 	++cursor;
 	stage = Stage::CaptureSettle;
 }
 
-// REQ ECO-010 R1 to R4: this step's captors, in captor order (it decides who takes the last room); the progress costs
-// the target's energy evenly and is an economy request with no unit
+// REQ ECO-010 v3 R1 to R4: independent counters, one energy request for the target's progress.
 // KT1 hot
 void Walk::CaptureWalk(int32_t now, World& world) {
-	capture.EndOffers();
-	walk.assign(captors.begin(), captors.end());
-	for (const UnitId b : walk) {
+	walk.clear();
+	for (const UnitId b : captors) {
 		const UnitId target = At(b).captureStep;
 		if (target == NONE) continue;
 		const float rate = At(b).rate;
-		if (!Valid(target)) continue;
+		if (!Valid(target) || !(rate > 0) || !(values.captureFactor > 0)) continue;
 		const UnitFacts u = world.Unit(target);
-		if (!u.exists || u.dead || !(rate > 0) || !Def(u.def).capturable) continue;
+		const UnitFacts worker = world.Unit(b);
+		if (!u.exists || u.dead || !worker.exists || worker.dead || !Def(u.def).capturable
+				|| world.Allied(worker.team, u.team)) continue;
 		if (!SetupDone(b, {WorkKind::Capture, target}, false, now, world)) continue;
-		const DefFacts& d = Def(u.def);
-		const int32_t team = world.Unit(b).team;
-		const float wanted = values.captureFactor * rate / d.buildTime / values.settlesPerSecond;
-		const float step = capture.Offer(b, team, target, now, wanted);
-		world.Note(Column::CaptureTeam, target, 0, static_cast<float>(team));
-		if (step > 0) {
-			// a fixed-time army (a development gadget's) pays nothing for any consumer
-			const float energy = TeamAt(team).isFixed ? 0.0f : d.energy * step;
-			Ask(team, {0, energy}, NONE, {JobKind::Capture, b, target, step, 0, {}}, world);
+		walk.push_back(b);
+	}
+	std::sort(walk.begin(), walk.end(), [this](UnitId a, UnitId b) {
+		const UnitId left = At(a).captureStep;
+		const UnitId right = At(b).captureStep;
+		return left == right ? a < b : left < right;
+	});
+	for (size_t i = 0; i < walk.size();) {
+		const UnitId target = At(walk[i]).captureStep;
+		size_t end = i + 1;
+		while (end < walk.size() && At(walk[end]).captureStep == target) ++end;
+		const float count = static_cast<float>(end - i);
+		const int32_t targetDef = world.Unit(target).def;
+		const CaptureCargo cargo = world.CargoOf(target);
+		float cost = Def(targetDef).energy;
+		for (const int32_t def : cargo.defs) cost += Def(def).energy;
+		const auto tag = static_cast<uint32_t>(jobs.size());
+		float current = 0;
+		capture.Progress(target, current);
+		float best = -1;
+		int32_t team = NONE;
+		for (; i < end; ++i) {
+			const UnitId b = walk[i];
+			const int32_t army = world.Unit(b).team;
+			// REQ CMD-006 v5 R7: round each carried unit separately, at least one tick apiece.
+			const float rate = values.captureFactor * At(b).rate;
+			const auto duration = [&](int32_t def) {
+				return std::max(1.0f, std::floor(Def(def).buildTime * values.settlesPerSecond / rate));
+			};
+			float ticks = duration(targetDef);
+			for (const int32_t def : cargo.defs) ticks += duration(def);
+			float next = 0;
+			const float step = capture.Offer(b, army, target, now, count, ticks, next);
+			jobs.push_back({JobKind::CaptureGroup, b, target, step, 0, {}});
+			if (next > best || (next == best && army < team)) {
+				best = next;
+				team = army;
+			}
 		}
+		// The leading army pays for the advance once. Keep a full step's demand under shortage,
+		// trimming the last request so prepaid energy never takes the total over the unit cost.
+		const float advance = std::max(0.0f, best - current);
+		const float request = std::clamp(1.0f - current - capture.Prepaid(target), 0.0f, advance);
+		jobs[tag].gain = advance;
+		jobs[tag].cost.e = request;
+		world.Note(Column::CaptureTeam, target, 0, static_cast<float>(team));
+		const float energy = TeamAt(team).isFixed ? 0.0f : cost * request;
+		world.Request(team, {0, energy}, NONE, tag);
 	}
 	for (const UnitId b : captors) At(b).captureStep = NONE;
 	captors.Clear();
-	capture.EndOffers();
 }
 
 void Walk::GiveGains(World& world) {
@@ -127,13 +168,17 @@ void Walk::GiveGains(World& world) {
 	}
 }
 
-// REQ ECO-010 v2 R6: a captor given another order loses the progress it made
+// REQ ECO-010 v3 R6: a captor given another order loses the progress it made
 void Walk::DropCaptor(UnitId captor, UnitId target, World& world) {
 	if (captors.Erase(captor)) At(captor).captureStep = NONE;   // the engine's last step of this frame must not count
 	latency.Forget(captor);                     // REQ ORD-006 R2: a new capture order waits its start latency again
-	if (capture.Drop(captor, target) && world.Unit(target).exists) {
-		world.Note(Column::CaptureProgress, target, 0, 0);
-		world.SetCapture(target, 0);
+	if (capture.Of(captor) == target && target != NONE) {
+		capture.Drop(captor, target);
+		if (!world.Unit(target).exists) return;
+		float progress = 0;
+		capture.Progress(target, progress);
+		world.Note(Column::CaptureProgress, target, 0, progress);
+		world.SetCapture(target, progress);
 	}
 }
 
@@ -164,18 +209,22 @@ bool Walk::PointFree(int32_t def, float x, float z, int32_t facing, World& world
 }
 
 bool Walk::AllowCommand(const CommandAsk& ask, World& world) {
-	const UnitId captured = Valid(ask.unit) ? capture.Of(ask.unit) : NONE;
-	const bool same = ask.command == commands.capture && ask.params >= 1 && ask.p[0] == static_cast<float>(captured);
-	if (captured != NONE && !ask.queued && !same) DropCaptor(ask.unit, captured, world);
 	bool allow = true;
 	if (ask.command == commands.capture && ask.params == 1) {
 		// REQ ECO-010 case E: a unit that cannot be captured is refused
 		const UnitFacts u = world.Unit(static_cast<UnitId>(ask.p[0]));
-		allow = !u.exists || Def(u.def).capturable;
+		allow = !u.exists || (Def(u.def).capturable && !world.Allied(world.Unit(ask.unit).team, u.team));
 	} else if (ask.command < 0 && NeedsPoint(Def(-ask.command)) && ask.params >= FACING_PARAM) {
 		const float turn = (ask.params > FACING_PARAM) ? ask.p[FACING_PARAM] : 0.0f;
 		const int facing = (turn == EAST) ? EAST_FACING : ((turn == WEST) ? WEST_FACING : 0);
 		allow = PointFree(-ask.command, ask.p[0], ask.p[2], facing, world);
+	}
+	if (allow && !ask.queued && Valid(ask.unit)) {
+		const UnitId active = capture.Of(ask.unit);
+		const UnitId pending = At(ask.unit).captureStep;
+		const UnitId target = active != NONE ? active : pending;
+		const bool same = ask.command == commands.capture && ask.params == 1 && ask.p[0] == static_cast<float>(target);
+		if (target != NONE && !same) DropCaptor(ask.unit, target, world);
 	}
 	world.Note(Column::AllowAnswer, ask.unit, ask.command, allow ? 1.0f : 0.0f);
 	return allow;
