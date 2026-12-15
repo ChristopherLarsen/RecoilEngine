@@ -250,3 +250,41 @@ KT1_CASE("ECOS-CONVERTER", "a converter goes off when energy runs low and comes 
 	KT1_CHECK(!e.Units().At(7).idled);
 	KT1_CHECK(e.Units().UpkeepOn(7));
 }
+
+KT1_RATE_CASE("ECOS-CONVERTER-CAPACITY", "a large fabricator shuts down after storage loss and respects a manual pause on recovery") {
+	const int sps = testCase.StepsPerSecond();
+	const int tick = sps / 10;
+	EconomyStep e;
+	e.Init(10, 1, At(sps));
+	Game game;
+	game.team[7] = 0;
+	DefEconomy fab;
+	fab.converter = true;
+	fab.production.m = 16;   // PARITY: T3-MFAB-A
+	fab.upkeep.e = 1500;
+	e.Units().Finished(7, fab);
+	game.stored[0].e = 1000;
+	Settle(e, game, 0);
+	KT1_CHECK_EQ(game.stored[0].e, 850.0f);
+	game.storage[0].e = 100;   // less than a single draw
+	game.stored[0].e = 20;
+	const float mass = game.stored[0].m;
+	Settle(e, game, tick);
+	KT1_CHECK(e.Units().At(7).idled);
+	KT1_CHECK_EQ(game.stored[0].e, 20.0f);
+	KT1_CHECK_EQ(game.stored[0].m, mass);
+	game.stored[0].e = 100;
+	Settle(e, game, tick * 2);
+	KT1_CHECK(e.Units().At(7).idled);
+	game.storage[0].e = game.stored[0].e = 1000;
+	game.off.insert(7);
+	Settle(e, game, tick * 3);
+	KT1_CHECK_EQ(game.stored[0].m, mass);
+	KT1_CHECK_EQ(game.stored[0].e, 1000.0f);
+	game.off.clear();
+	Settle(e, game, tick * 4);
+	KT1_CHECK(e.Units().UpkeepOn(7));
+	KT1_CHECK_EQ(game.stored[0].e, 850.0f);
+	Settle(e, game, tick * 5);
+	KT1_CHECK(Near(game.stored[0].m - mass, 1.6f));
+}

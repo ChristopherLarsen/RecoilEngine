@@ -81,10 +81,12 @@ void EconomyStep::ToggleConverters(const World& world) {
 		const float usage = armies[static_cast<size_t>(team)].spend.granted.e;
 		const float room = storage - usage / values.settlesPerSecond;      // what is left above one settle's use
 		const float draw = u.upkeep.perSecond.e * u.adjacency.upkeep / values.settlesPerSecond;
-		const bool off = room < 0 || (stored < storage * OFF_FILL && stored < OFF_STORED && stored < room * OFF_FILL);
+		const bool off = room <= 0 || (stored < storage * OFF_FILL && stored < OFF_STORED && stored < room * OFF_FILL);
 		const bool on = !off && (stored >= storage * ON_FILL || stored > ON_STORED
 			|| (stored >= room && Income(team, ENERGY, world) - usage >= ON_TREND));
-		if (u.idled ? !(on && draw <= room) : !(off && (room <= 0 || draw <= room))) continue;
+		// PARITY: 09-033. Only restarting needs room for another draw. A large
+		// converter must still shut down when the army loses storage.
+		if (u.idled ? !(on && draw <= room) : !off) continue;
 		u.idled = !u.idled;
 		toggled[static_cast<size_t>(team)] = true;
 	}
