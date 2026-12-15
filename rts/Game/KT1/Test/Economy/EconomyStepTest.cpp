@@ -203,6 +203,33 @@ KT1_RATE_CASE("ECOS-STEP-FIELD", "a radar short of energy shrinks its range, and
 	KT1_CHECK(Near(e.Store(0).e, 100 - 1 - 8));   // at full supply the army's standing sum is drawn whole, as the Lua
 }
 
+KT1_RATE_CASE("ECOS-CONTINUOUS-UPKEEP", "a shield keeps requesting power during recovery and stops only when switched off") {
+	const int sps = testCase.StepsPerSecond();
+	const int tick = sps / 10;
+	EconomyStep e;
+	e.Init(10, 1, At(sps));
+	Game game;
+	game.team[7] = 0;
+	DefEconomy shield;
+	shield.upkeep.e = 100;   // PARITY: T2-SHIELD-X
+	shield.restartDelay = 0;   // REQ CMB-009 R2b
+	e.Units().Finished(7, shield);
+	game.stored[0].e = 0;
+	Settle(e, game, 0);
+	KT1_CHECK_EQ(e.ArmyOf(0).request.e, 10.0f);
+	KT1_CHECK(!e.Units().UpkeepOn(7));
+	game.stored[0].e = 100;
+	for (int i = 1; i <= 3; ++i) {
+		Settle(e, game, tick * i);
+		KT1_CHECK(e.Units().UpkeepOn(7));
+		KT1_CHECK_EQ(e.ArmyOf(0).drawn.e, 10.0f);
+	}
+	game.off.insert(7);
+	Settle(e, game, 4 * tick);
+	KT1_CHECK_EQ(e.ArmyOf(0).request.e, 0.0f);
+	KT1_CHECK_EQ(game.stored[0].e, 70.0f);
+}
+
 KT1_CASE("ECOS-STEP-SWITCH", "a unit switched off pays nothing and produces nothing") {
 	EconomyStep e;
 	e.Init(100, 2, At(30));
