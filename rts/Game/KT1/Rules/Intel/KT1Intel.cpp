@@ -224,6 +224,9 @@ private:
 		const bool sub = IsSub(u);
 		const bool stealth = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Stealth) ?
 			Toggles::Working(u->id, Core::Toggles::Cap::Stealth) : u->activated;
+		// 11-115: stealth an installed upgrade granted (the def has none of its own): on while its toggle is on
+		const bool grantStealth = Toggles::Active() && !Toggles::Test(u->id, Core::Toggles::Cap::Stealth)
+			&& Toggles::Allowed(u->id, Core::Toggles::Cap::Stealth) && Toggles::Working(u->id, Core::Toggles::Cap::Stealth);
 		const bool skipOn = SkipOn();
 		int sonarCase = -1;                                           // sub || (sonar ships and on the water surface), read once
 		for (auto& p : armies) {
@@ -270,11 +273,11 @@ private:
 					// KT1 hook: INTEL_RadarStealth (12-027) personal radar stealth read here
 					if (!sub || df.floater) {
 						vok = !cloak;
-						rok = Core::IntelDetect::RadarOk(inStR, df.radarStealth && stealth, df.jam, inJam);   // 12-027: a unit with its own radar stealth is no radar contact; omni still sees it (seen is decided apart)
+						rok = Core::IntelDetect::RadarOk(inStR, ((df.radarStealth && stealth) || grantStealth), df.jam, inJam);   // 12-027: a unit with its own radar stealth is no radar contact; omni still sees it (seen is decided apart)
 					}
 					if (sonarCase < 0) sonarCase = (sub || (rules.sonarShips && OnWaterSurface(u, df))) ? 1 : 0;
 					if (sonarCase != 0)
-						sok = Core::IntelDetect::SonarOk(inStS, df.sonarStealth && stealth);   // 12-013: personal sonar stealth like the radar one
+						sok = Core::IntelDetect::SonarOk(inStS, ((df.sonarStealth && stealth) || grantStealth));   // 12-013: personal sonar stealth like the radar one
 					fieldsRead = true;
 				}
 				const int* gl = g.data();
