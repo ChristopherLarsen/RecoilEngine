@@ -397,6 +397,42 @@ KT1_CASE("SIMHOST-HASH", "the state hash sees order, ids and every bit") {
 	KT1_CHECK(h({{1, 2.0f}}) != h({{2, 2.0f}}));
 }
 
+KT1_CASE("SIMHOST-SYNC-UNITS", "the step sees unit identity, stationary health, translation and orientation (01-005)") {
+	struct V { float x, y, z; };
+	struct Unit {
+		int id, heading;
+		float health;
+		V pos, frontdir, rightdir, updir;
+	};
+	const Unit base{15665, 0, 11894.5f, {700, 32, 700}, {0, 0, 1}, {-1, 0, 0}, {0, 1, 0}};
+	const auto digest = [](const Unit& u) {
+		StateHash h;
+		HashUnit(h, u);
+		return h.Get();
+	};
+	const auto ref = digest(base);
+	Unit u = base;
+	KT1_CHECK(digest(u) == ref);
+	u.health = 11898.5f;
+	KT1_CHECK(digest(u) != ref);
+	u = base;
+	++u.id;
+	KT1_CHECK(digest(u) != ref);
+	u = base;
+	++u.heading;
+	KT1_CHECK(digest(u) != ref);
+	u = base;
+	for (V* v : {&u.pos, &u.frontdir, &u.rightdir, &u.updir}) {
+		for (float* field : {&v->x, &v->y, &v->z}) {
+			const float saved = *field;
+			*field += 0.125f;
+			KT1_CHECK(digest(u) != ref);
+			*field = saved;
+		}
+	}
+	KT1_CHECK(digest(u) == ref);
+}
+
 KT1_CASE("SIMHOST-SYNC-RNG", "the step's RNG hash sees the state and the stream word (recheck 01-005)") {
 	const auto h = [](uint64_t state, uint64_t sequence) {
 		StateHash s;

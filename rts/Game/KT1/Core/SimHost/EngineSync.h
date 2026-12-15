@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Core/SimHost: engine-owned synced state that every step feeds to the sync checksum (SyncState::Close), so a
 // divergence in it is a desync in that frame even when no unit has moved yet (recheck 01-005).
+//   HashUnit     identity, health and simulation transform, including stationary units
 //   HashRng      the synced generator: its state word and its stream (sequence) word
 //   HashEconomy  one team's resource packs, every field of every pack, in the caller's fixed order
 //   SyncStateLine  the "[SYNCSTATE] f=<frame> <column>=<hex> ..." log line the game's tools/net/sync_columns.py parses
@@ -17,6 +18,22 @@
 #include "StateHash.h"
 
 namespace KT1::Core::SimHost {
+
+// PARITY: 01-005. Only simulation fields, in ID order at the call site. Never read draw positions.
+template<class Unit> inline void HashUnit(StateHash& h, const Unit& u) {
+	h.Add(static_cast<int32_t>(u.id));
+	h.Add(static_cast<float>(u.health));
+	const auto vector = [&h](const auto& v) {
+		h.Add(static_cast<float>(v.x));
+		h.Add(static_cast<float>(v.y));
+		h.Add(static_cast<float>(v.z));
+	};
+	vector(u.pos);
+	vector(u.frontdir);
+	vector(u.rightdir);
+	vector(u.updir);
+	h.Add(static_cast<int32_t>(u.heading));
+}
 
 template<class Word> inline void HashRng(StateHash& h, Word state, Word sequence) {
 	h.Add(state);
