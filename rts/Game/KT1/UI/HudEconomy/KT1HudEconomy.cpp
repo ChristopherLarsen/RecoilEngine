@@ -25,7 +25,6 @@ constexpr float REFRESH = 1.0f / 10.0f;   // DESIGN: seconds, UI-SPEC 5.2 E6
 constexpr char OWNER[] = "data-kt1-hud-economy";
 constexpr char DOT[] = " \xC2\xB7 ";
 constexpr float SLIDE_TIME = 0.32f;       // DESIGN (2026-12-11): seconds for the bar to slide fully in or out (UI-308)
-constexpr float BAR_HEIGHT_DP = 68.0f;    // the bar's height in hud.rcss (#eco); the edge tab hangs below it
 
 constexpr const char* WARNING_NAMES[] = {"clear", "caution", "alert", "full"};
 constexpr const char* STATUS_NAMES[] = {"ok", "caution", "alert", "full"};
@@ -37,6 +36,7 @@ struct CardElements {
 	Rml::Element* capacity;
 	Rml::Element* fill;
 	Rml::Element* rate;
+	Rml::Element* unit;
 	Rml::Element* income;
 	Rml::Element* expense;
 	Rml::Element* reclaim;
@@ -51,7 +51,7 @@ std::optional<CardElements> FindCard(Rml::Element& panel, const Rml::String& id)
 	auto* card = panel.GetElementById(id);
 	if (card == nullptr) return std::nullopt;
 	const auto part = [&](const char* suffix) { return card->GetElementById(id + suffix); };
-	const CardElements row{card, part("-cur"), part("-max"), part("-fill"), part("-rate"),
+	const CardElements row{card, part("-cur"), part("-max"), part("-fill"), part("-rate"), part("-unit"),
 		part("-inc"), part("-exp"), part("-recl"), part("-balin"), part("-balout"), part("-status"), part("-eta"), part("-word")};
 	if (!row.store || !row.capacity || !row.fill || !row.rate || !row.income || !row.expense || !row.reclaim
 		|| !row.balanceIn || !row.balanceOut || !row.status || !row.eta || !row.word)
@@ -69,9 +69,27 @@ std::string ReclaimNumber(float value) {
 	return std::abs(value) >= 100.0f ? E::PlainInt(value) : Decimal(value);   // DESIGN: economy-panel reclaim precision
 }
 
+// Whole values stay exact in the inspector. Abbreviate only the face of the card.
+std::string Amount(float value, bool compact = true) {
+	if (value < 0.0f) return "-" + Amount(-value, compact);
+	if (compact && value >= 100000.0f) {
+		const bool billion = value >= 999500000.0f, million = value >= 999500.0f;
+		const float scaled = value / (billion ? 1e9f : million ? 1e6f : 1e3f);
+		return (scaled >= 100.0f ? E::PlainInt(scaled) : Decimal(scaled)) + (billion ? "B" : million ? "M" : "k");
+	}
+	auto digits = E::PlainInt(value);
+	for (size_t i = digits.size(); i > 3; i -= 3) digits.insert(i - 3, ",");
+	return digits;
+}
+
+std::string Net(float value, bool compact = true) {
+	if (std::abs(value) < 1000.0f) return E::SignedNet(value);
+	return (value > 0.0f ? "+" : "") + Amount(value, compact);
+}
+
 std::string Flow(float value, const char* maxText, float maxValue) {
 	if (maxText != nullptr && value >= maxValue) return maxText;
-	return E::PlainInt(std::max(0.0f, value));
+	return Amount(std::max(0.0f, value));
 }
 
 void Text(Rml::Element* element, const Rml::String& text) {
@@ -82,9 +100,6 @@ void Width(Rml::Element* element, float width) {
 	if (element != nullptr) element->SetProperty("width", Decimal(width) + "%");
 }
 
-void Attribute(Rml::Element* element, const char* key, const Rml::String& text) {
-	if (element != nullptr && element->GetAttribute<Rml::String>(key, {}) != text) element->SetAttribute(key, text);
-}
 
 template <size_t N>
 void Role(Rml::Element* element, const char* prefix, const char* const (&names)[N], size_t current) {
@@ -94,49 +109,37 @@ void Role(Rml::Element* element, const char* prefix, const char* const (&names)[
 }
 
 std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Readout& row,
-		bool material, bool efficiency, bool warningsOff, const char* forcedEta, const char* maxText, float maxValue,
-		bool bothLimiting) {
-	const std::string name = material ? "Material" : "Power";
-	const std::string other = material ? "Power" : "Material";
-	Text(el.store, E::PlainInt(row.store));
-	Text(el.capacity, E::PlainInt(row.capacity));
+		bool efficiency, bool warningsOff, const char* forcedEta, const char* maxText, float maxValue) {
+	const bool dense = std::max({row.store, row.capacity, row.spend, row.income, row.reclaim, std::abs(row.net)}) >= 10000.0f;
+	el.card->SetClass("dense", dense);
+	Text(el.store, Amount(row.store));
+	Text(el.capacity, Amount(row.capacity));
 	Width(el.fill, row.fill);
-	Text(el.rate, efficiency ? E::PlainInt(100.0f * row.efficiency) + "%" : E::SignedNet(row.net));   // DESIGN: percent
+	Text(el.rate, efficiency ? E::PlainInt(100.0f * row.efficiency) + "%" : Net(row.net));
+	Text(el.unit, efficiency ? "eff." : "/s");
 	Role(el.rate, "r-", RATE_NAMES, static_cast<size_t>(row.rateRole));
-
 	const auto spend = Flow(row.spend, maxText, maxValue);
 	Text(el.income, "+" + Flow(row.income, maxText, maxValue));
-	Text(el.expense, spend == "0" ? spend : "-" + spend);
+	Text(el.expense, std::string(row.requested ? "REQ " : "") + (spend == "0" ? spend : "-" + spend));
 	el.expense->SetClass("requested", row.requested);
-	const auto reclaimFigures = E::ReclaimFigures(ReclaimNumber(raw.reclaim), ReclaimNumber(raw.reclaimed), raw.fullReclaimers > 0.0f);
-	const std::string reclaim = "reclaim " + reclaimFigures;
-	Text(el.reclaim, reclaim);
-	Attribute(el.income, "tipdesc", name + " produced per second, reclaim not counted. Reclaim: " + reclaimFigures + ".");
+	Text(el.reclaim, "+" + (raw.reclaim < 100.0f ? Decimal(raw.reclaim) : Amount(raw.reclaim)));
 	Width(el.balanceIn, row.balanceIn);
 	Width(el.balanceOut, row.balanceOut);
-
 	Role(el.status, "s-", STATUS_NAMES, static_cast<size_t>(row.status));
 	el.status->SetClass("plain", warningsOff);
-	const std::string etaText = forcedEta != nullptr ? forcedEta : (row.limiting ? "" : row.eta.value_or(""));
-	Text(el.eta, etaText);
-	el.eta->SetClass("hidden", forcedEta == nullptr && (row.limiting || !row.showEta || etaText == "full"));
-	if (row.limiting) {
-		const std::string work = "work at " + std::to_string(E::WorkPercent(*row.limiting)) + " %";
-		Text(el.word, row.word + DOT + work);
-		Attribute(el.card, "tip", name + " is limiting: " + work);
-		const std::string description = bothLimiting
-			? name + " and " + other + " stores are both empty. Only work that uses a short resource slows down; "
-			  "work that uses both runs at the smaller of the two shares."
-			: "The " + name + " store is empty, so its consumers share the income: they " + work + ". Only consumers of "
-			  + name + " slow down; work that uses only " + other + " keeps full speed (a shield on Power keeps working "
-			  "through a Material shortage).";
-		Attribute(el.card, "tipdesc", description);
-	} else {
-		Text(el.word, row.word);
-		el.card->RemoveAttribute("tip");
-		el.card->RemoveAttribute("tipdesc");
+	auto word = row.word;
+	auto eta = forcedEta != nullptr ? std::string(forcedEta) : row.eta.value_or("");
+	if (!forcedEta && (!row.showEta || eta == "full")) eta.clear();
+	if (row.limiting) word = "Stalling" + std::string(DOT) + "work " + std::to_string(E::WorkPercent(*row.limiting)) + "%";
+	else if (word.starts_with("WASTING ")) word = "Wasting " + Amount(row.net) + "/s";
+	else if (!eta.empty()) {
+		if (word == "OK") word.clear();
+		if (word == "STALL" && eta.starts_with("empty in ")) eta.erase(0, 6);
 	}
-	return reclaim;
+	Text(el.word, word);
+	Text(el.eta, eta);
+	el.eta->SetClass("hidden", eta.empty());
+	return "reclaim " + E::ReclaimFigures(ReclaimNumber(raw.reclaim), ReclaimNumber(raw.reclaimed), raw.fullReclaimers > 0.0f);
 }
 
 void PushReadout(lua_State* L, const E::Readout& row, const std::string& reclaim) {
@@ -161,16 +164,56 @@ void PushReadout(lua_State* L, const E::Readout& row, const std::string& reclaim
 	str("reclText", reclaim.c_str());
 }
 
-struct Tip { const char* part; const char* title; const char* before; const char* after; };   // the resource's name between
-constexpr Tip TIPS[] = {
-	{"store", "Storage", "", " in store and the most the store holds."},
-	{"rate", "Rate", "Income plus reclaim minus spending, per second. Click to show efficiency (income and reclaim as a share of spending) instead.", nullptr},
-	{"inc", "Income", "", " produced per second, reclaim not counted."},
-	{"bal", "Income against spending", "Green: ", " coming in, left of the mark. Red: going out, right of it. The longer side wins."},
-	{"status", "Status", "OK, or the warning that matters: STALL (running out, with the time left), STALLING (the store is empty and work slows), WASTING (the store is full and income is lost), FULL.", nullptr},
-	{"exp", "Spending", "", " spent per second on building, repair, upkeep and the like. Red while the store is empty: what the work asks for."},
-	{"recl", "Reclaim", "", " gained per second by reclaiming, and the total so far."},
+struct Field { const char* id; const char* title; };
+constexpr Field FIELDS[] = {{"status", "Status"}, {"store", "Storage"}, {"gauge", "Storage"}, {"net", "Rate"},
+	{"inc", "Income"}, {"rec", "Reclaim"}, {"bal", "Balance"}, {"exp", "Spending"}};
+struct Focus {
+	size_t resource, field;
+	bool operator==(const Focus&) const = default;
 };
+
+std::string Inspector(const Focus& focus, const E::Resource& raw, const E::Readout& row, const E::Readout& other, bool efficiency) {
+	const auto& field = FIELDS[focus.field];
+	const std::string_view key(field.id);
+	std::string result = std::string("<div class=\"eco-detail-title ") + (focus.resource ? "power\">Power" : "material\">Material") + DOT + field.title + "</div>";
+	const auto line = [&](const char* label, const std::string& value) {
+		result += std::string("<div class=\"eco-detail-line\"><span>") + value + "</span>" + label + "</div>";
+	};
+	const auto rate = [](float n) { return Amount(n, false) + "/s"; };
+	std::string note;
+	if (key == "store" || key == "gauge" || key == "status") {
+		line("Stored", Amount(row.store, false));
+		line("Capacity", Amount(row.capacity, false));
+		if (key != "status") line("Fill", E::PlainInt(row.fill) + "%");
+		line("Net", Net(row.net, false) + "/s");
+		if (row.limiting) {
+			line("Work share", std::to_string(E::WorkPercent(*row.limiting)) + "%");
+			if (other.limiting) line("Combined share", std::to_string(E::WorkPercent(std::min(*row.limiting, *other.limiting))) + "%");
+			note = "Only work using a depleted resource slows down.";
+		} else note = row.word + (row.eta && row.showEta ? DOT + *row.eta : "");
+	} else if (key == "exp") {
+		const float request = raw.request.value_or(0.0f), grant = raw.granted.value_or(0.0f);
+		line("Requested", rate(request));
+		line("Granted", rate(grant));
+		line("Shortfall", rate(std::max(0.0f, request - grant)));
+		note = row.requested ? "REQ shows demand before rationing." : "Includes construction, repairs and upkeep.";
+	} else {
+		if (key != "rec") line("Production", rate(row.income));
+		line("Reclaim", ReclaimNumber(row.reclaim) + "/s");
+		if (key != "rec") line("Gross", rate(row.income + row.reclaim));
+		if (key == "inc" || key == "rec") {
+			line("Total reclaimed", ReclaimNumber(raw.reclaimed));
+			note = raw.fullReclaimers > 0.0f ? "Storage full. Reclaimers are waiting." : "Production excludes reclaim.";
+		} else {
+			line(row.requested ? "Requested" : "Spending", rate(row.spend));
+			line("Net", Net(row.net, false) + "/s");
+			line("Efficiency", E::PlainInt(100.0f * row.efficiency) + "%");
+			note = key == "bal" ? "Income extends left. Spending extends right." :
+				(efficiency ? "Click to show net income." : "Click to show efficiency.");
+		}
+	}
+	return result + "<div class=\"eco-detail-note\">" + note + "</div>";
+}
 constexpr std::array<const char*, 2> KEYS{"r1", "r2"};
 
 class HudEconomy final: public HudKit::Panel {
@@ -184,6 +227,7 @@ protected:
 			{"api", "hudEconomy.ToggleRateMode", "toggle"},
 			{"api", "hudEconomy.RateMode", "ratemode"},
 			{"take", "economy"},
+			{"callin", "KeyPress", "key"},
 			{"action", "ecopanel", "collapse"},   // UI-308: the bar hides and shows from a key as well as its tab
 		}};
 	}
@@ -191,17 +235,33 @@ protected:
 		for (size_t i = 0; i < KEYS.size(); ++i) {
 			const std::string id = std::string("eco-") + KEYS[i], name = i == 0 ? "Material" : "Power";
 			HudKit::Text(id + "-name", name);
-			OnClick(id + "-rate", [this, key = std::string(KEYS[i])] { Call("WG.hudEconomy.ToggleRateMode", {key}); });
-			for (const auto& t: TIPS) {
-				auto* e = HudKit::El(id + "-" + t.part);
-				if (e == nullptr) continue;
-				e->SetAttribute("tip", std::string(t.title));
-				e->SetAttribute("tipdesc", t.after == nullptr ? std::string(t.before) : t.before + name + t.after);
+			for (size_t j = 0; j < std::size(FIELDS); ++j) {
+				auto target = id + "-" + FIELDS[j].id;
+				const bool toggle = std::string_view(FIELDS[j].id) == "net";
+				if (toggle && !HudKit::El(target)) target = id + "-rate";
+				if (!HudKit::El(target)) continue;
+				const Focus focus{i, j};
+				On(target, "mouseover", [this, focus](const Rml::Dictionary&) { hover = focus; since = REFRESH; });
+				On(target, "mouseout", [this, focus](const Rml::Dictionary&) {
+					if (hover == focus) hover.reset();
+					since = REFRESH;
+				});
+				OnClick(target, [this, toggle, focus] {
+					if (toggle) Call("WG.hudEconomy.ToggleRateMode", {std::string(KEYS[focus.resource])});
+					else if (pinned == focus) pinned.reset();
+					else pinned = focus;
+					Call("WG.sound.UI", {std::string("click")});
+					since = REFRESH;
+				});
 			}
 		}
-		OnClick("eco-tab", [this] { open = !open; });
+		OnClick("eco-tab", [this] { open = !open; Call("WG.sound.UI", {std::string("click")}); });
 	}
 	void Taken() override {
+		lastDetail.clear();
+		hover.reset();
+		pinned.reset();
+		drawn = -1.0f;
 		since = REFRESH;
 		for (auto& row: rows) row.warning = E::Level::Clear;
 		if (auto* panel = HudKit::El("eco")) panel->SetAttribute(OWNER, true);
@@ -224,6 +284,15 @@ protected:
 		if (since >= REFRESH) Refresh();
 	}
 	int Event(const std::string& name) override {   // "state", key -> the row's figures
+		if (name == "key") {
+			constexpr int ESCAPE = 27;   // DESIGN: dismiss a pinned readout
+			if (!pinned || static_cast<int>(ArgNumber(0)) != ESCAPE) return 0;
+			pinned.reset();
+			hover.reset();
+			since = REFRESH;
+			lua_pushboolean(L, true);
+			return 1;
+		}
 		if (name == "collapse") open = !open;
 		if (name == "limit") limit = ArgNil(0) ? std::optional<std::string>() : ArgString(0);
 		else if (name == "toggle" || name == "ratemode") {
@@ -251,10 +320,17 @@ private:
 		else shown = target > shown ? std::min(target, shown + dt / SLIDE_TIME) : std::max(target, shown - dt / SLIDE_TIME);
 		auto* panel = HudKit::El("eco");
 		if (panel == nullptr) return;
-		if (shown != drawn) {
-			drawn = shown;
-			panel->SetProperty("top", Decimal(-BAR_HEIGHT_DP * (1.0f - shown)) + "dp");
+		// Measure after text scaling. A relative slide keeps the expanded footprint in the left column.
+		const float ratio = HudKit::DpRatio();
+		const float height = panel->GetOffsetHeight();
+		if (height > 0.0f && ratio > 0.0f) {
+			const float top = -(height + 16.0f * ratio) * (1.0f - shown);
+			if (top != drawn) {
+				drawn = top;
+				panel->SetProperty("top", Decimal(top) + "px");
+			}
 		}
+		if (!open) { hover.reset(); pinned.reset(); }
 		panel->SetClass("sliding", shown < 1.0f);
 		if (auto* tab = HudKit::El("eco-tab")) {
 			tab->SetClass("open", open);
@@ -273,7 +349,17 @@ private:
 		const auto viewed = ReadViewedHudEconomy(L);
 		if (panel == nullptr || !viewed) return;
 		for (size_t i = 0; i < KEYS.size(); ++i) rows[i] = E::Read(viewed->resources[i], i == 0, rows[i].warning);
-		const bool both = rows[0].limiting.has_value() && rows[1].limiting.has_value();
+		const auto focus = hover && !ProfileIs("tooltips", false) ? hover : pinned;
+		const bool inspect = open && !viewed->hidden && focus && shown >= 1.0f;
+		if (auto* detail = HudKit::El("eco-detail")) {
+			detail->SetClass("hidden", !inspect);
+			HudKit::Class("converter", "eco-covered", inspect);
+			if (inspect) {
+				const auto i = focus->resource;
+				auto content = Inspector(*focus, viewed->resources[i], rows[i], rows[1 - i], efficiency[i]);
+				if (content != lastDetail) detail->SetInnerRML(lastDetail = std::move(content));
+			}
+		}
 		panel->SetClass("viewhidden", viewed->hidden);
 		if (!ArgNil(0)) limit = ArgNil(4) ? std::optional<std::string>() : ArgString(4);   // DESIGN: argument place
 		hudStores.emplace();
@@ -281,8 +367,8 @@ private:
 		for (size_t i = 0; i < KEYS.size(); ++i) {
 			const auto card = FindCard(*panel, std::string("eco-") + KEYS[i]);
 			if (!card) continue;
-			reclaim[i] = ApplyRow(*card, viewed->resources[i], rows[i], i == 0, efficiency[i], ProfileIs("ecowarn", false),
-				forced[i] ? forced[i]->c_str() : nullptr, limit ? limit->c_str() : nullptr, limit ? std::strtof(limit->c_str(), nullptr) : 0.0f, both);
+			reclaim[i] = ApplyRow(*card, viewed->resources[i], rows[i], efficiency[i], ProfileIs("ecowarn", false),
+				forced[i] ? forced[i]->c_str() : nullptr, limit ? limit->c_str() : nullptr, limit ? std::strtof(limit->c_str(), nullptr) : 0.0f);
 		}
 	}
 
@@ -294,6 +380,8 @@ private:
 	float since = REFRESH;
 	bool open = true;                           // the player's choice: the bar on screen
 	float shown = 0.0f;                         // how much of the bar is on screen, 0..1; 0 at the start so it slides in
+	std::optional<Focus> hover, pinned;
+	std::string lastDetail;
 	float drawn = -1.0f;                        // the last value applied to the document
 };
 
