@@ -224,6 +224,7 @@ private:
 	bool invertQueueKey = false;
 	bool activeMousePress = false;
 	bool forceLayoutUpdate = false;
+	bool hudCommandPanel = false; // KT1 hook: actual owner at last layout
 
 	bool dropShadows = true;
 	bool useOptionLEDs = true;

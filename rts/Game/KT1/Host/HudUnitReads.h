@@ -43,7 +43,7 @@ std::vector<Order> FactoryOrders(lua_State* L, int unit, int most = -1);   // Sp
 std::optional<int> Building(lua_State* L, int unit);                       // Spring.GetUnitIsBuilding
 bool Repeating(lua_State* L, int unit);
 struct Button { int index = 0, id = 0; bool disabled = false; std::string name, tooltip; int type = 0; std::string action; std::vector<std::string> params; };   // index from 1
-std::vector<Button> ActiveButtons();                    // Spring.GetActiveCmdDescs
+std::vector<Button> ActiveButtons(bool visibleOnly = false);                    // Spring.GetActiveCmdDescs
 std::vector<Button> Buttons(int unit);                  // Spring.GetUnitCmdDescs of a unit of mine
 std::optional<int> ActiveId();                          // the armed order's id
 std::optional<float> MoveState(lua_State* L, int unit);

@@ -49,6 +49,7 @@ inline const std::array<Spec, 11>& Extra() {       // PLACEHOLDER labels; DESIGN
 	return list;
 }
 constexpr int ONOFF = 85, TOGGLE_MAX = 9;   // DESIGN: the engine's on/off order; UI-T1: kinds shown
+constexpr int AUTO_SHOT = 39100, AUTO_SURFACE = 39411; // DESIGN: secondary mode orders
 constexpr int DIVE = 39403;               // DESIGN: the dive order's id
 constexpr int TARGET_PRIORITY = 39409;    // DESIGN: port 06-061 / 17-199 the target-priority order (0 default, 1 snipe)
 constexpr int TRANSPORT = 81;             // DESIGN: the engine's unload order, the transport tile (port 13-093)// every custom order with its label and key slot; upgrades: the command unit's upgrade names, sorted
@@ -132,6 +133,12 @@ struct Input {
 };
 struct Slot { std::optional<Cmd> cmd; std::optional<Spec> spec; std::string sector; };
 struct Grid {
+	int Size() const { return POSITIONS + static_cast<int>(extra.size()); }
+	const Slot* At(int i) const {
+		if (i < 0 || i >= Size()) return nullptr;
+		if (i >= POSITIONS) return &extra[i - POSITIONS];
+		return slots[i] ? &*slots[i] : nullptr;
+	}
 	std::array<std::optional<Slot>, POSITIONS> slots;
 	std::vector<Slot> extra;              // UI-T2: orders past the 16 tiles, never dropped; ids ob-17 and up
 	std::vector<std::string> toggleKinds; // UI-T1: the toggle row's tiles, ids tg-1 and up
@@ -188,8 +195,8 @@ inline Grid Build(const Input& in) {
 			+ "\" data-action=\"toggle_" + t.kind + "\"><div class=\"tc\"><div class=\"ti ic-toggle-" + t.kind + "\"></div></div></div>";
 		out.toggleKinds.push_back(t.kind);
 	}
-	for (int i = 0; i < POSITIONS + static_cast<int>(out.extra.size()); ++i) {
-		const Slot* sp = i < POSITIONS ? (out.slots[i] ? &*out.slots[i] : nullptr) : &out.extra[i - POSITIONS];
+	for (int i = 0; i < out.Size(); ++i) {
+		const Slot* sp = out.At(i);
 		if (sp == nullptr) continue;
 		const auto& [c, spec, sector] = *sp;
 		std::string cls = i < RING1 ? "obtn" : "obtn r2t sec-" + sector;

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
+#include "Game/KT1/UI/HudHost/Handler.h"
 #include "GuiHandler.h"
 #include "SupComBuildPreview.h"
 #include "Game/SupComLocalView.h"
@@ -623,6 +624,8 @@ void CGuiHandler::LayoutIcons(bool useSelectionPage)
 
 	// get the commands to process
 	CSelectedUnitsHandler::AvailableCommandsStruct ac = selectedUnitsHandler.GetAvailableCommands();
+	hudCommandPanel = KT1::HudHandler::OwnsCommandPanel();
+	if (hudCommandPanel) KT1::HudHandler::PreferEnabled(ac.commands);
 	ConvertCommands(ac.commands);
 
 	std::vector<SCommandDescription> hidden;
@@ -643,7 +646,9 @@ void CGuiHandler::LayoutIcons(bool useSelectionPage)
 	// assign extra icons for internal commands
 	const int extraIcons = int(deadIconSlot >= 0) + int(prevPageSlot >= 0) + int(nextPageSlot >= 0);
 
-	const int cmdCount        = (int)commands.size();
+	// KT1 hook: keep command descriptors and indices for bindings and targeting,
+	// but allocate no stock pages, icon hit boxes or selection caption.
+	const int cmdCount        = hudCommandPanel ? 0 : (int)commands.size();
 	const int cmdIconsPerPage = (iconsPerPage - extraIcons);
 	const int pageCount       = ((cmdCount + (cmdIconsPerPage - 1)) / cmdIconsPerPage);
 
@@ -726,6 +731,7 @@ void CGuiHandler::LayoutIcons(bool useSelectionPage)
 	}
 
 	activePage = std::min(maxPage, activePage);
+	if (hudCommandPanel) KT1::HudHandler::CommandsChanged();
 }
 
 
@@ -825,7 +831,7 @@ void CGuiHandler::Update()
 		LayoutIcons(true);
 		return;
 	}
-	if (forceLayoutUpdate) {
+	if (forceLayoutUpdate || hudCommandPanel != KT1::HudHandler::OwnsCommandPanel()) { // KT1 hook: takeover or release
 		LayoutIcons(false);
 	}
 }
@@ -1488,8 +1494,8 @@ int CGuiHandler::GetDefaultCommand(int x, int y, const float3& cameraPos, const 
 bool CGuiHandler::ProcessLocalActions(const Action& action)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	// do not process these actions if the control panel is not visible
-	if (iconsCount <= 0)
+	// KT1 hook: build facing, spacing and queue modifiers still apply while targeting.
+	if (iconsCount <= 0 && !hudCommandPanel)
 		return false;
 
 	// only process the build options while building

@@ -182,7 +182,7 @@ void HudBuild::AddOptions(Model& model, const std::vector<int>& sel) {
 	// leaf 17-221: a selection of factories alone lists the upgrade and builder items on the tab one tier lower; a mixed selection
 	// splits plainly by tier. DESIGN: the rule is on the tab only, what is offered stays as REQ CMD-008 sets it
 	const bool factoryOnly = !sel.empty() && Producers().size() == sel.size();
-	for (const auto& b: U::ActiveButtons()) {
+	for (const auto& b: U::ActiveButtons(true)) {
 		const auto* def = b.id < 0 ? U::Find(-b.id) : nullptr;
 		if (def == nullptr || (filter && !filter->contains(def->id))) continue;
 		if (B::MenuTier(*def) > offered) continue;                  // REQ CMD-008 v5 R2: next tier once its upgrade is queued
@@ -191,8 +191,7 @@ void HudBuild::AddOptions(Model& model, const std::vector<int>& sel) {
 		it.def = def;
 		it.builder = true;
 		it.label = def->title;
-		it.button = b.index;
-		if (b.disabled) it.why = b.tooltip;
+		if (b.disabled) it.why = b.tooltip.empty() ? "Unavailable" : b.tooltip;
 		items.push_back(std::move(it));
 	}
 	std::vector<const Def*> defs;
@@ -587,8 +586,15 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 	}
 	const auto mods = U::Keys();
 	const auto sel = M::Selection();
-	const auto producers = Producers();
 	const int id = -it.def->id;
+	// A selected factory does not turn a builder's structure into a queue order.
+	// Only producers offering this item may have their queues edited or cleared.
+	auto producers = Producers();
+	const auto unavailable = [&](int u) {
+		for (const auto& b: U::Buttons(u)) if (b.id == id) return button != 1 && b.disabled;
+		return true;
+	};
+	std::erase_if(producers, unavailable);
 	if (button == 1) {                            // reduce the last queued run of that item on every producer (RE UI-219; BLD-QTY)
 		const int n = forced > 0 ? forced : B::Decrease(mods.ctrl, mods.shift, B::StepOf(M::ModOption("hud_queue_step")));
 		for (const int f: producers) {
@@ -596,11 +602,19 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 			RemoveRun(f, runs, B::LastRun(runs, it.def->id), n);
 		}
 	} else if ((it.def->Structure() || it.def->Placed()) && producers.empty()) {
-		U::Arm(it.button);                        // placement mode; the engine draws the preview
+		// A command refresh can move the item between press and release.
+		for (const auto& b: U::ActiveButtons(true)) {
+			if (b.id != id || b.disabled) continue;
+			U::Arm(b.index);
+			break;
+		}
 	} else {
 		const int n = forced > 0 ? forced : B::Decrease(mods.ctrl, mods.shift, B::StepOf(M::ModOption("hud_queue_step")));
+		auto recipients = producers.empty() ? sel : producers;
+		if (producers.empty()) std::erase_if(recipients, unavailable);
+		if (recipients.empty()) return;
 		if (mods.alt) ClearProduction(producers);   // REQ UI-218: replace
-		for (int k = 0; k < n; ++k) U::Give(L, producers.empty() ? sel : producers, id);
+		for (int k = 0; k < n; ++k) U::Give(L, recipients, id);
 	}
 	dirty = true;
 }

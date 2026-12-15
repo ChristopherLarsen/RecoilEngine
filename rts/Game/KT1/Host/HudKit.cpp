@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "HudKit.h"
+#include "Game/KT1/UI/HudHost/Handler.h"
 
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/KT1Registry.h"
@@ -26,6 +27,14 @@ namespace KT1::HudKit {
 namespace {
 
 constexpr const char* HUD = "hud";
+
+// Track the actual controllers, not mod options. A LuaUI reload can destroy
+// the document without releasing every widget. Observer pointers then expire.
+Rml::ObserverPtr<Rml::Element> ordersDocument, buildDocument;
+void CommandOwner(const std::string& key, Rml::ObserverPtr<Rml::Element> doc) {
+	if (key == "hudorders") ordersDocument = doc;
+	if (key == "hudbuild") buildDocument = doc;
+}
 
 class Listener final: public Rml::EventListener {
 public:
@@ -222,6 +231,7 @@ bool Panel::Enter(lua_State* state) {
 	if (fresh || !owned) {
 		owned = true;
 		Taken();
+		CommandOwner(Key(), document);
 	}
 	return true;
 }
@@ -283,7 +293,10 @@ int Panel::DoDoors(lua_State* state) const {
 }
 
 void Panel::DoRelease() {
-	if (owned) Released();
+	if (owned) {
+		CommandOwner(Key(), {});
+		Released();
+	}
 	owned = false;
 	bus->live = false;
 	bus->queue.clear();
@@ -413,3 +426,11 @@ void Panel::RulesMsg(const std::string& message) { SendLua(LUA_HANDLE_ORDER_RULE
 void Panel::UiMsg(const std::string& message) { SendLua(LUA_HANDLE_ORDER_UI, message); }
 
 } // namespace KT1::HudKit
+
+bool KT1::HudHandler::OwnsCommandPanel() {
+	const auto* orders = HudKit::ordersDocument.get();
+	const auto* build = HudKit::buildDocument.get();
+	if (orders == nullptr && build == nullptr) return false;
+	const auto* current = HudKit::Document();
+	return current != nullptr && (current == orders || current == build);
+}

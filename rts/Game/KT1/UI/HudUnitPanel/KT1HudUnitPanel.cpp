@@ -4,7 +4,6 @@
 // action's first key).
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
-#include "Game/KT1/Core/HudUnitPanel/Tiles.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -30,7 +29,6 @@ constexpr char NAME[] = "HudUnitPanel";
 constexpr char OWNER[] = "data-kt1-hud-unit-panel";
 constexpr char DOT[] = " \xC2\xB7 ";
 constexpr std::array<const char*, 3> BAND_NAMES{"hp", "sh", "job"};
-constexpr std::array<const char*, 2> SECTORS{"sec-unit", "sec-state"};
 constexpr float REFRESH = 0.25f;          // DESIGN: seconds, as the Lua
 constexpr size_t PREFIX = 4;              // DESIGN: the length of "key:"
 
@@ -51,7 +49,6 @@ protected:
 			{"on", "selection", "selection"},
 			{"on", "layout", "layout"},
 			{"on", "hidden", "hidden"},
-			{"on", "ring2", "ring2"},
 			{"api", "hudUnitPanel.Hint", "hint"},
 			{"api", "hudUnitPanel.Lead", "lead"},
 			{"api", "hudUnitPanel.RefreshEpoch", "epoch"},
@@ -71,7 +68,6 @@ protected:
 		keys.clear();
 		since = REFRESH;
 		segments = 0;                     // the bands are built again
-		lastTiles.reset();
 		if (auto* card = HudKit::El("ucard")) card->SetAttribute(OWNER, true);
 	}
 	void Released() override {
@@ -100,7 +96,6 @@ protected:
 		}
 		// something else may have shown the card since
 		if (const auto* card = HudKit::El("ucard"); card != nullptr && sig.empty() && !card->IsClassSet("hidden")) Show("ucard", false);
-		PlaceTiles(false);
 		Condition(selection);
 		++epoch;
 	}
@@ -111,7 +106,6 @@ protected:
 			since = REFRESH;
 			SetHint(std::nullopt);
 		} else if (name == "hidden") SetHint(std::nullopt);
-		else if (name == "ring2") PlaceTiles(true);
 		else if (name == "segments") wanted = static_cast<int>(ArgNumber(0));
 		else if (name == "answer") Answer();
 		else if (name == "lead") {
@@ -268,33 +262,6 @@ private:
 		}
 	}
 
-	// the tiles the selection adds, after the basic set (Unit, then State); force: the controllers rewrote their tiles
-	void PlaceTiles(bool force) {
-		auto* panel = HudKit::El("orders");
-		auto* grid = HudKit::El("orders-grid");
-		std::vector<Rml::Element*> tiles;
-		std::string sig;
-		if (panel != nullptr && grid != nullptr && !panel->IsClassSet("hidden") && !panel->IsClassSet("ghost")) {
-			for (const char* sector: SECTORS) for (int i = 0; i < grid->GetNumChildren(); ++i) {
-				auto* e = grid->GetChild(i);
-				if (!e->IsClassSet("r2t") || !e->IsClassSet(sector)) continue;
-				tiles.push_back(e);
-				sig += e->GetId() + ",";
-			}
-		}
-		if (!force && sig == lastTiles) return;
-		lastTiles = sig;
-		int at = 0;
-		for (auto* e: tiles) {
-			e->SetProperty("left", std::to_string(P::TileLeft(at++)) + "dp");
-			e->SetClass("pl", true);
-		}
-		if (panel == nullptr) return;
-		const auto box = P::Box(at);
-		panel->SetProperty("width", std::to_string(box.width) + "dp");
-		panel->SetProperty("margin-left", std::to_string(box.marginLeft) + "dp");
-	}
-
 	// the hovered tile's name and its first key
 	void Hint() {
 		if (ProfileIs("tooltips", false)) return SetHint(std::nullopt);
@@ -324,7 +291,7 @@ private:
 
 	std::array<int, 3> lit{-1, -1, -1};   // lit segments a band; -1: hidden
 	std::map<std::string, std::string> keys;
-	std::optional<std::string> shownSig, lastVeteran, lastTiles, hint;
+	std::optional<std::string> shownSig, lastVeteran, hint;
 	std::string hintName, hintAction;
 	std::optional<int> lead;
 	std::optional<bool> alt;

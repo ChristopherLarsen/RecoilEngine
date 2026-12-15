@@ -4,6 +4,7 @@
 // count, "watch" order and units; "buttons", "mode", "firepopup", "lastrefusal", "silotile" read it.
 
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Core/HudUnitPanel/Tiles.h"
 #include <cstring>
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Toggles/ToggleCaps.h"
@@ -58,6 +59,7 @@ protected:
 			{"on", "layout", "redraw"},
 			{"callin", "CommandNotify", "notified"},
 			{"callin", "CommandsChanged", "dirty"},
+			{"callin", "ViewResize", "redraw"},
 			{"api", "hudOrders.Buttons", "buttons"},
 			{"api", "hudOrders.Click", "click"},
 			{"api", "hudOrders.FirePopupOpen", "firepopup"},
@@ -96,7 +98,7 @@ protected:
 		else if (name == "redraw") {
 			markup.reset();
 			dirty = true;
-		} else if (name == "click") Click(static_cast<int>(ArgNumber(0)) - 1);
+		} else if (name == "click") Click(static_cast<int>(ArgNumber(0)) - 1, ArgNumber(1) == 1);
 		else if (name == "pickfire") PickFire(static_cast<int>(ArgNumber(0)) - 1);
 		else if (name.rfind("toggle_", 0) == 0) {
 			const auto at = std::find(grid.toggleKinds.begin(), grid.toggleKinds.end(), name.substr(7));
@@ -219,11 +221,11 @@ private:
 					if (const auto* n = shot->Find("min_stored")) need = std::strtof(n->text.c_str(), nullptr);
 			const auto stored = M::Resources(L, M::MyTeam(), false);
 			const bool low = stored && stored->current < need;
-			for (const auto& b: U::ActiveButtons()) in.cmds.push_back({b.id, b.type, b.disabled || (low && b.id == O::MANUAL_FIRE), b.name, b.action, b.params});
+			for (const auto& b: U::ActiveButtons(true)) in.cmds.push_back({b.id, b.type, b.disabled || (low && b.id == O::MANUAL_FIRE), b.name, b.action, b.params});
 			for (const int u: M::Selection()) {
 				const auto* d = U::Of(L, u);
 				if (d == nullptr) continue;
-				if (!d->factory && d->speed > 0.0f) in.mobile = true;
+				if (!d->factory && d->speed > 0.0f && (d->builder || !d->weapons.empty())) in.mobile = true; // UI-124
 				if (d->params.contains("spc_silo_kind"))
 					silos.push_back({d->Param("spc_silo_manual") == "true", d->Param("spc_silo_kind") == "missile interceptor",
 						U::Rule(u, "spc_silo_store").value_or(d->Number("spc_silo_storage_start").value_or(0.0f))});
@@ -260,18 +262,37 @@ private:
 		if (grid.rml == markup) { MarkPriorities(); return; }       // unchanged: keep the elements (hover state, no flicker)
 		markup = grid.rml;
 		if (auto* e = HudKit::El("orders-grid")) e->SetInnerRML(grid.rml);
-		for (size_t k = 0; k < grid.extra.size(); ++k)    // UI-T2
-			if (grid.extra[k].cmd) On("ob-" + std::to_string(O::POSITIONS + k + 1), "mousedown", [this, k](const Rml::Dictionary&) { Click(O::POSITIONS + static_cast<int>(k)); });
-		for (int i = 0; i < O::POSITIONS; ++i)
-			if (grid.slots[i] && grid.slots[i]->cmd) On("ob-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& p) {
-				// port 17-199: the right button on the attack tile switches the selection's target priorities (snipe / default)
-				if (Rml::Get<int>(p, "button", 0) == 1 && grid.slots[i]->cmd->id == O::ATTACK) TogglePriorities();
-				// port 13-093: the right button on the transport tile switches the selected carriers' auto-deploy
-				else if (Rml::Get<int>(p, "button", 0) == 1 && grid.slots[i]->cmd->id == O::TRANSPORT) ToggleAutoDeploy();
-				else Click(i);
+		PlaceTiles();
+		for (int i = 0; i < grid.Size(); ++i) {
+			const auto* slot = grid.At(i);
+			if (slot == nullptr || !slot->cmd) continue;
+			On("ob-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& p) {
+				Click(i, Rml::Get<int>(p, "button", 0) == 1);
 			});
+		}
 		MarkPriorities();
-		Call("WG.hud.emit", {std::string("ring2")});   // hud_unitpanel places the ring 2 tiles
+	}
+
+	void PlaceTiles() const {
+		namespace P = Core::HudUnitPanel;
+		auto* panel = HudKit::El("orders");
+		auto* tiles = HudKit::El("orders-grid");
+		if (!panel || !tiles) return;
+		const auto rows = P::Fit(tiles->GetNumChildren(), static_cast<int>(HudKit::ViewSize().width / HudKit::DpRatio()));
+		const auto box = P::Box(rows.columns - P::BASIC);
+		const auto dp = [](int n) { return std::to_string(n) + "dp"; };
+		panel->SetProperty("width", dp(box.width));
+		panel->SetProperty("margin-left", dp(box.marginLeft));
+		panel->SetProperty("height", dp(rows.Height()));
+		if (auto* hint = HudKit::El("arc-hint")) hint->SetProperty("bottom", dp(rows.Height() + 12));
+		for (int i = 0; i < tiles->GetNumChildren(); ++i) {
+			auto* tile = tiles->GetChild(i);
+			if (i >= P::BASIC) {
+				tile->SetProperty("left", dp(rows.Left(i)));
+				tile->SetClass("pl", true);
+			}
+			tile->SetProperty("top", dp(rows.Top(i)));
+		}
 	}
 
 	// port 06-061 / 17-199: 1 every selected unit with guns on the snipe list, 0 none, 2 mixed, -1 no unit with guns
@@ -353,14 +374,25 @@ private:
 		if (!drones.empty()) U::Select(L, drones);
 	}
 
-	void Click(int position) {
-		const O::Slot* slot = nullptr;
-		if (position >= O::POSITIONS) {
-			if (position - O::POSITIONS < static_cast<int>(grid.extra.size())) slot = &grid.extra[position - O::POSITIONS];
-		} else if (position >= 0 && grid.slots[position]) slot = &*grid.slots[position];
+	void ToggleMode(int id) {
+		for (const auto& b: U::ActiveButtons(true)) {
+			if (b.id != id || b.disabled || b.type != O::TYPE_MODE) continue;
+			const auto mode = ModeOf(id);
+			U::Give(L, M::Selection(), id, {mode.mixed || mode.value.value_or(0) == 0 ? 1.0f : 0.0f});
+			dirty = true;
+			break;
+		}
+	}
+
+	void Click(int position, bool right) {
+		const auto* slot = grid.At(position);
 		if (slot == nullptr || !slot->cmd) return;
 		const auto c = *slot->cmd;
+		if (right && c.id == O::MANUAL_FIRE) return ToggleMode(O::AUTO_SHOT);
+		if (right && c.id == O::DIVE) return ToggleMode(O::AUTO_SURFACE);
 		if (c.disabled || (O::IsLaunch(c.id) && !(launch && launch->Enabled()))) return;   // no missile ready
+		if (right && c.id == O::ATTACK) return TogglePriorities();
+		if (right && c.id == O::TRANSPORT) return ToggleAutoDeploy();
 		if (c.id == O::FIRE_STATE) {
 			if (popup) ClosePopup(); else OpenPopup();
 			return;
@@ -442,9 +474,9 @@ private:
 
 	int PushButtons() const {                 // { position = { desc = { id, disabled, name, type }, spec = { label, action } } }, for the checks
 		lua_newtable(L);
-		for (int i = 0; i < O::POSITIONS; ++i) {
-			if (!grid.slots[i]) continue;
-			const auto& s = *grid.slots[i];
+		for (int i = 0; i < grid.Size(); ++i) {
+			if (!grid.At(i)) continue;
+			const auto& s = *grid.At(i);
 			auto row = std::make_shared<HudKit::Table>();
 			if (s.cmd) {
 				auto desc = std::make_shared<HudKit::Table>();

@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/HudUnitPanel/Tiles.h"
 #include "Game/KT1/Core/HudKit/Strings.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
 
@@ -76,6 +77,43 @@ KT1_CASE("HUD-ORDERS-AUTODEPLOY", "port 13-093: the transport tile shows the car
 	in.cmds = {Of(MOVE)};
 	in.autoDeploy = Mode{1.0f, false};
 	KT1_CHECK(Build(in).rml.find("deploy-") == std::string::npos);   // only the transport tile carries it
+}
+
+KT1_CASE("HUD-ORDERS-OVERFLOW", "the last mode and transport stay addressable after command changes") {
+	auto in = Base();
+	in.cmds = {Of(MOVE), Of(-20), Of(0, TYPE_NEXT), Of(0, TYPE_PREV)};
+	for (int id = 40000; id < 40030; ++id) in.cmds.push_back(Of(id));
+	in.cmds.push_back(Of(TRANSPORT));
+	in.cmds.push_back(Of(FIRE_STATE, TYPE_MODE));
+	auto g = Build(in);
+	KT1_CHECK(g.Size() == RING1 + 32);
+	KT1_CHECK(!g.At(-1) && !g.At(g.Size()));
+	KT1_CHECK(g.At(g.Size() - 1)->cmd->id == FIRE_STATE);
+	KT1_CHECK(g.At(g.Size() - 2)->cmd->id == TRANSPORT);
+	in.cmds = {Of(MOVE)};
+	g = Build(in);
+	KT1_CHECK(!g.At(POSITIONS) && !g.At(RING1) && g.At(1)->cmd->id == MOVE);
+}
+
+KT1_CASE("HUD-ORDERS-FIT", "all command and toggle hit boxes fit without overlap across resolutions and UI scales") {
+	namespace P = KT1::Core::HudUnitPanel;
+	for (int width: {800, 1024, 1280, 1920, 2560}) {
+		for (int count: {7, 16, 35, 52, 64}) {
+			const auto rows = P::Fit(count, width);
+			const auto box = P::Box(rows.columns - P::BASIC);
+			KT1_CHECK(box.width <= width && rows.Height() <= 450);
+			for (int i = 0; i < count; ++i) {
+				const int x = rows.Left(i), y = rows.Top(i);
+				KT1_CHECK(x >= 0 && x + 38 <= box.width && y >= 0 && y + 38 <= rows.Height());
+				if (i >= rows.columns) {
+					const int screen = x + (width - box.width) / 2;
+					KT1_CHECK(screen >= 220 && screen + 38 <= width - 304);
+				}
+				for (int k = 0; k < i; ++k)
+					KT1_CHECK(std::abs(x - rows.Left(k)) >= 38 || std::abs(y - rows.Top(k)) >= 38);
+			}
+		}
+	}
 }
 
 KT1_CASE("HUD-TEXT-LOOKUP", "language, then English, then the key; plurals and arguments") {

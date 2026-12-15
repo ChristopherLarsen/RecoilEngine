@@ -27,6 +27,7 @@ enum Mode { ALL, UNIT, UNTIL_TRUE, FIRST, DEV };            // UNIT: none about 
 
 struct State {
 	int widgets = LUA_NOREF, lists = LUA_NOREF, wg = LUA_NOREF, spring = LUA_NOREF, mouseOwner = LUA_NOREF, dev = LUA_NOREF;
+	bool commandsChanged = false;
 	std::vector<int> selected;                              // sorted, as last told
 };
 State state;
@@ -239,6 +240,12 @@ void Selection(lua_State* L) {
 int LUpdate(lua_State* L) {
 	const int count = lua_gettop(L);
 	Selection(L);
+	// Deliver after the engine finishes rebuilding the command indices, never
+	// re-enter Lua from LayoutIcons (which can itself be called by a widget).
+	if (state.commandsChanged) {
+		state.commandsChanged = false;
+		Each(L, "CommandsChanged", 0, false, NEVER);
+	}
 	Each(L, "Update", count, false, NEVER);
 	return 0;
 }
@@ -289,15 +296,6 @@ int LMouseRelease(lua_State* L) {
 	if (lua_istable(L, count + 1) && Call(L, count + 1, "MouseRelease", 1, count) && !lua_isnil(L, -1)) return 1;
 	lua_pushinteger(L, -1);                                 // DESIGN: no order
 	return 1;
-}
-// The engine's own command panel is replaced by the HUD's: an empty custom layout keeps every command available but places no button
-int LLayoutButtons(lua_State* L) {                          // xIcons, yIcons, count, commands
-	constexpr int TABLES = 8, RESULTS = TABLES + 3;         // DESIGN: the engine's result list
-	lua_settop(L, 2);                                       // DESIGN: the icon counts
-	lua_pushstring(L, "");
-	lua_insert(L, 1);
-	for (int i = 0; i < TABLES; ++i) lua_newtable(L);
-	return RESULTS;
 }
 int LShutdown(lua_State* L) {
 	lua_settop(L, 0);
@@ -509,13 +507,15 @@ void CallIns(lua_State* L) {
 	for (const char* name: {"KeyRelease", "TextInput", "CommandNotify", "MouseWheel", "IsAbove"}) SetForward(L, name, UNTIL_TRUE);
 	SetForward(L, "DefaultCommand", FIRST);
 	for (const auto& [name, fn]: {std::pair<const char*, lua_CFunction>{"Update", LUpdate}, {"KeyPress", LKeyPress}, {"AllowQuit", LAllowQuit}, {"MousePress", LMousePress},
-		{"MouseMove", LMouseMove}, {"MouseRelease", LMouseRelease}, {"LayoutButtons", LLayoutButtons}, {"Shutdown", LShutdown}}) {
+		{"MouseMove", LMouseMove}, {"MouseRelease", LMouseRelease}, {"Shutdown", LShutdown}}) {
 		lua_pushcfunction(L, fn);
 		lua_setglobal(L, name);
 	}
 }
 
 } // namespace
+
+void CommandsChanged() { state.commandsChanged = true; }
 
 int LMain(lua_State* L) {
 	if (CLuaHandle::GetHandleSynced(L)) return 0;

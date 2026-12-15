@@ -2,6 +2,7 @@
 
 #include "Game/KT1/Host/InputReads.h"
 #include "HudUnitReads.h"
+#include "Game/KT1/UI/HudHost/Handler.h"
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
@@ -309,11 +310,14 @@ bool Repeating(lua_State* L, int id) {
 	return unit != nullptr && unit->commandAI->repeatOrders;
 }
 
-std::vector<Button> ActiveButtons() {
+std::vector<Button> ActiveButtons(bool visibleOnly) {
 	std::vector<Button> out;
 	if (guihandler == nullptr) return out;
 	int index = 0;
-	for (const auto& d: guihandler->commands) out.push_back({++index, d.id, d.disabled, d.name, d.tooltip, d.type, d.action, d.params});
+	for (const auto& d: guihandler->commands) {
+		++index;
+		if (!visibleOnly || !d.hidden) out.push_back({index, d.id, d.disabled, d.name, d.tooltip, d.type, d.action, d.params});
+	}
 	return out;
 }
 std::vector<int> BuildOptions(int id) {
@@ -572,3 +576,23 @@ std::optional<Flow> Spending(lua_State* L, int id, bool metal) {
 }
 
 } // namespace KT1::HudUnits
+
+// The stock union takes the first descriptor for each id. For a mixed
+// selection an enabled member must win regardless of selection order.
+void KT1::HudHandler::PreferEnabled(std::vector<SCommandDescription>& commands) {
+	if (selectedUnitsHandler.selectedUnits.size() < 2) return;
+	std::map<int, SCommandDescription*> disabled;
+	for (auto& cmd: commands) if (cmd.disabled) disabled.emplace(cmd.id, &cmd);
+	for (const int id: selectedUnitsHandler.selectedUnits) {
+		if (disabled.empty()) break;
+		const auto* unit = unitHandler.GetUnit(id);
+		if (unit == nullptr) continue;
+		for (const auto* desc: unit->commandAI->GetPossibleCommands()) {
+			if (desc->disabled || desc->showUnique) continue;
+			const auto it = disabled.find(desc->id);
+			if (it == disabled.end()) continue;
+			*it->second = *desc;
+			disabled.erase(it);
+		}
+	}
+}

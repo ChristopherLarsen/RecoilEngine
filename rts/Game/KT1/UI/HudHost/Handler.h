@@ -7,9 +7,18 @@
 #ifndef KT1_UI_HUD_HANDLER_H
 #define KT1_UI_HUD_HANDLER_H
 
+#include <vector>
+
+struct SCommandDescription;
 struct lua_State;
 
 namespace KT1::HudHandler {
+
+// Called by the engine when it lays out the selection. A document with no live
+// command panels (e.g. a restricted test harness) keeps the engine's own UI.
+bool OwnsCommandPanel();
+void CommandsChanged();
+void PreferEnabled(std::vector<SCommandDescription>& commands);
 
 int LMain(lua_State* L);                // LuaUI's whole start (Lua/LuaUI.cpp, when the game has no LuaUI/main.lua)
 

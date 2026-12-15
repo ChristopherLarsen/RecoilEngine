@@ -30,7 +30,7 @@ private:
 		const Def* def = nullptr;
 		bool builder = false;          // the card shows this builder's cost and time
 		std::string label, why, name;  // name: an upgrade's
-		int count = 0, button = 0, index = 0;   // button: the order's place; index: a template's place
+		int count = 0, index = 0;   // index: a template slot
 	};
 	struct QueueCell { int unit = 0, run = 0, def = 0, tag = -1; };
 	using Run = Core::HudBuild::TaggedRun;
