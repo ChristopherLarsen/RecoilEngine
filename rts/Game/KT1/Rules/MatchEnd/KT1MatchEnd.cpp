@@ -292,10 +292,11 @@ void MatchEnd::Left(uint8_t reason) {
 		} else {
 			const int32_t wait = Core::MatchEnd::DepartureWait(reason, state.leaving.contains(team), DisconnectWait());
 			Asked(*this).book.Leave(team, gs->GetLuaSimFrame(), wait);
-			if (wait > 0)
+			if (wait > 0) {
 				LOG("[MCH] army %d left: out unless a player is back within %d steps, frame %d", team, wait, gs->GetLuaSimFrame());
-			else
+			} else {
 				LOG("[MCH] army %d left: defeated, frame %d", team, gs->GetLuaSimFrame());
+			}
 		}
 	}
 }
