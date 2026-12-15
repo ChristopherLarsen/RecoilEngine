@@ -203,6 +203,31 @@ KT1_RATE_CASE("ECOS-STEP-FIELD", "a radar short of energy shrinks its range, and
 	KT1_CHECK(Near(e.Store(0).e, 100 - 1 - 8));   // at full supply the army's standing sum is drawn whole, as the Lua
 }
 
+KT1_RATE_CASE("ECOS-FIELD-POWER", "radar shrinks through a zero grant, but a manual pause or upgrade cuts range at once") {
+	const int sps = testCase.StepsPerSecond();
+	const int tick = sps / 10;
+	EconomyStep e;
+	e.Init(10, 1, At(sps));
+	Game game;
+	game.team[3] = 0;
+	game.stored[0] = {};
+	e.Units().Finished(3, Radar());
+	Settle(e, game, 0);
+	KT1_CHECK(!e.Units().UpkeepOn(3));
+	KT1_CHECK(e.FieldScale(3) > 0 && e.FieldScale(3) < 1);
+	game.off.insert(3);
+	Settle(e, game, tick);
+	KT1_CHECK_EQ(e.FieldScale(3), 0.0f);
+	game.off.clear();
+	game.stored[0].e = 100;
+	e.Units().SetWorkSuspended(3, true);
+	Settle(e, game, tick * 2);
+	KT1_CHECK_EQ(e.FieldScale(3), 0.0f);
+	e.Units().SetWorkSuspended(3, false);
+	Settle(e, game, tick * 3);
+	KT1_CHECK(e.FieldScale(3) > 0);
+}
+
 KT1_RATE_CASE("ECOS-CONTINUOUS-UPKEEP", "a shield keeps requesting power during recovery and stops only when switched off") {
 	const int sps = testCase.StepsPerSecond();
 	const int tick = sps / 10;

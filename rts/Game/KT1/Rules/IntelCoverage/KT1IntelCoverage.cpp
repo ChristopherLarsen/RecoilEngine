@@ -248,7 +248,7 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 		// 12-015 / 12-057: switched back on, a jammer places its fakes only after its reactivate time (State::React, the
 		// same hold its fields get in Finish); the jam gap is the lost-sight reset's only (REQ SPC-006).
 		const bool ready = state.React(j, active, f, IC::Steps(state.DefOf(u->unitDef->id).react, stepsPerSecond));
-		const bool on = ready && !u->beingBuilt && u->GetTransporter() == nullptr && !Economy::UpkeepBlocksWork(c, j) && state.jamGap.count(j) == 0;
+		const bool on = ready && !u->beingBuilt && u->GetTransporter() == nullptr && Economy::FieldScale(c, j) > 0 && state.jamGap.count(j) == 0;
 		const bool placed = state.jamming.count(j) != 0;
 		if (on == placed) continue;
 		actions.push_back({j, on});

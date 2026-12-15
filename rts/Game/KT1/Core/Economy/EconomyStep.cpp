@@ -268,7 +268,7 @@ void EconomyStep::CloseFields() {
 	for (const UnitId unit : ledger.Upkeeps()) {
 		UnitEconomy& u = ledger.At(unit);
 		if (!u.def.Field()) continue;
-		const float fraction = (u.upkeep.pay && !u.productionOff) ? FieldFraction(u.team) : 0.0f;
+		const float fraction = (u.upkeep.pay && !u.productionOff && !u.workSuspended) ? FieldFraction(u.team) : 0.0f;
 		if (u.hasFraction && fraction == u.fraction) continue;
 		u.hasFraction = true;
 		u.fraction = fraction;
@@ -311,6 +311,9 @@ float EconomyStep::PowerScale(int32_t team) const {
 float EconomyStep::FieldScale(UnitId unit) const {
 	if (!ledger.Valid(unit)) return 1;
 	const UnitEconomy& u = ledger.At(unit);
+	// REQ ECO-003 R5: a zero grant still contributes to the moving average.
+	// A manual switch or an upgrade suspension turns the field off immediately.
+	if (u.workSuspended || u.productionOff || (u.hasUpkeep && !u.upkeep.on && !u.upkeep.pay)) return 0;
 	if (!(u.hasUpkeep && u.team >= 0 && u.upkeep.pay)) return 1;
 	return PowerScale(u.team);
 }
