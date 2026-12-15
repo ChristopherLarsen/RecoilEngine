@@ -43,7 +43,6 @@ protected:
 			Prompt("The Standard preset replaces all your key edits. <span class=\"ksmall\" id=\"ke-pyes\">Apply preset</span>"
 				"<span class=\"ksmall\" id=\"ke-pno\">Keep my keys</span>");
 			OnClick("ke-pyes", [this] {
-				Prompt("");
 				Change("WG.actions.ResetKeys");
 			});
 			OnClick("ke-pno", [this] { Prompt(""); });
@@ -52,17 +51,20 @@ protected:
 			Prompt("The Hotbuild preset replaces all your key edits. <span class=\"ksmall\" id=\"ke-hyes\">Apply preset</span>"
 				"<span class=\"ksmall\" id=\"ke-hno\">Keep my keys</span>");
 			OnClick("ke-hyes", [this] {
-				Prompt("");
 				Change("WG.actions.ApplyPreset", {std::string("hotbuild")});
 			});
 			OnClick("ke-hno", [this] { Prompt(""); });
 		});
 		On("ke-search", "change", [this](const Rml::Dictionary& d) {
+			if (Rml::Get(d, "linebreak", false)) {
+				if (open) Close();
+				return;
+			}
 			query = Rml::Get(d, "value", Rml::String());
 			Render();
 		});
-		On("ke-search", "focus", [this](const Rml::Dictionary&) { Call("WG.hudNative.TextFocus", {std::string("ke-search")}); });
-		On("ke-search", "blur", [this](const Rml::Dictionary&) { Call("WG.hudNative.TextFocus"); });
+		On("ke-search", "focus", [this](const Rml::Dictionary&) { if (open) Call("WG.hudNative.TextFocus", {std::string("ke-search")}); });
+		On("ke-search", "blur", [this](const Rml::Dictionary&) { if (open) Call("WG.hudNative.TextFocus"); });
 		OnClick("ke-conf", [this] {
 			conflicts = !conflicts;
 			HudKit::Class("ke-conf", "on", conflicts);
@@ -74,13 +76,15 @@ protected:
 			Prompt("The Alternative preset replaces all your key edits. <span class=\"ksmall\" id=\"ke-ayes\">Apply preset</span>"
 				"<span class=\"ksmall\" id=\"ke-ano\">Keep my keys</span>");
 			OnClick("ke-ayes", [this] {
-				Prompt("");
 				Change("WG.actions.ApplyPreset", {std::string("alternative")});
 			});
 			OnClick("ke-ano", [this] { Prompt(""); });
 		});
 	}
-	void Update(float) override {}
+	void Update(float) override {
+		if (!open || !assigning.empty()) return;
+		if (auto* e = HudKit::El("ke-search"); e != nullptr && !e->IsPseudoClassSet("focus")) e->Focus();
+	}
 	int Event(const std::string& name) override {
 		if (name == "toggle") {
 			if (ArgString(0) == "keyeditor") Close();
@@ -106,9 +110,20 @@ protected:
 	}
 
 private:
-	void Prompt(const std::string& rml) { if (auto* e = HudKit::El("ke-prompt")) e->SetInnerRML(rml); }
+	void Prompt(const std::string& rml) {
+		if (!assigning.empty()) {
+			assigning.clear();
+			Call("WG.actions.Capture");
+		}
+		if (auto* e = HudKit::El("ke-prompt")) {
+			if (rml.empty()) e->RemoveProperty("height");
+			else e->SetProperty("height", "auto");   // a reset may name several conflicting actions
+			e->SetInnerRML(rml);
+		}
+	}
 	// a change of the key map, then the list again
 	void Change(const char* path, const std::vector<HudKit::Value>& args = {}) {
+		Prompt("");
 		Call(path, args);
 		Call("WG.hudNative.Send", {std::string(NAME), std::string("render")});
 	}
@@ -119,33 +134,40 @@ private:
 	}
 	void Assign(const std::string& id) {
 		const auto* a = HudActions::Map().Find(id);
-		assigning = id;
 		Prompt("Press the new key for " + Esc(a == nullptr ? id : a->desc) + " (Esc cancels)");
+		if (auto* e = HudKit::El("ke-search")) e->Blur();
+		assigning = id;
 		Call("WG.hudNative.Capture", {std::string(NAME), std::string("captured")});
 	}
 	void Captured(const std::string& spec) {
-		const auto& map = HudActions::Map();
 		const auto id = assigning;
-		const auto* other = spec.empty() ? nullptr : map.Owner(spec, id);
-		if (other == nullptr) {
-			Prompt("");
-			if (!spec.empty()) SetKeys(id, spec);
-			return;
-		}
-		// bound elsewhere: ask, naming the key, the other action and its group; with no other key there, offer a swap (R5)
-		const bool swap = map.KeysOf(*other).size() == 1;
-		Prompt(Core::HudKit::PrettyKey(spec) + " is used by " + Esc(other->desc) + " (" + (other->cat.empty() ? "?" : other->cat)
-			+ "). <span class=\"ksmall\" id=\"ke-yes\">Replace</span>" + (swap ? "<span class=\"ksmall\" id=\"ke-swap\">Swap</span>" : "")
-			+ "<span class=\"ksmall\" id=\"ke-no\">Keep</span>");
+		assigning.clear();
+		if (spec.empty()) Prompt("");
+		else if (!id.empty()) Confirm(id, spec);
+	}
+	// UI-624, UI-GAP-018 R5/R7: reset can reclaim several keys, including keys taken by a preset.
+	void Confirm(const std::string& id, const std::string& spec = {}) {
+		const auto& map = HudActions::Map();
+		const auto* a = map.Find(id);
+		if (a == nullptr) return;
+		const bool reset = spec.empty();
+		const auto clashes = map.Conflicts(id, reset ? a->keys : Core::HudActions::Specs{spec});
+		if (reset && clashes.empty()) return Change("WG.actions.ResetKeys", {id});
+		const bool swap = !reset && clashes.size() == 1 && map.KeysOf(*clashes.front().owner).size() == 1;
+		std::string message;
+		if (clashes.empty()) message = "Assign " + Esc(Core::HudKit::PrettyKey(spec)) + " to " + Esc(a->desc) + "?";
+		for (const auto& [key, other]: clashes)
+			message += Esc(Core::HudKit::PrettyKey(key)) + " is used by " + Esc(other->desc) + " (" + Esc(other->cat.empty() ? "Interface" : other->cat) + "). ";
+		Prompt(message + "<span class=\"ksmall\" id=\"ke-yes\">" + (clashes.empty() ? "Assign" : "Replace") + "</span>"
+			+ (swap ? "<span class=\"ksmall\" id=\"ke-swap\">Swap</span>" : "") + "<span class=\"ksmall\" id=\"ke-no\">Cancel</span>");
 		if (swap) {
-			OnClick("ke-swap", [this, id, with = other->id] {
-				Prompt("");
+			OnClick("ke-swap", [this, id, with = clashes.front().owner->id] {
 				Change("WG.actions.Swap", {id, with});
 			});
 		}
 		OnClick("ke-yes", [this, id, spec] {
-			Prompt("");
-			SetKeys(id, spec);
+			if (spec.empty()) Change("WG.actions.ResetKeys", {id});
+			else SetKeys(id, spec);
 		});
 		OnClick("ke-no", [this] { Prompt(""); });
 	}
@@ -154,6 +176,16 @@ private:
 		std::set<std::string> shared;
 		for (const auto& d: map.Duplicates()) shared.insert(d.ids.begin(), d.ids.end());
 		std::string rml;
+		// UI-GAP-018 R1: an explicit key has displaced a queued variant. Keep this separate from duplicate rows.
+		if (query.empty() && !conflicts) {
+			for (const auto& t: map.TwinConflicts()) {
+				const auto* owner = map.Find(t.owner);
+				const auto* order = map.Find(t.twinOf);
+				if (owner == nullptr || order == nullptr) continue;
+				rml += "<div>" + Esc(Core::HudKit::PrettyKey(t.spec)) + " stays with " + Esc(owner->desc)
+					+ ". Queued " + Esc(order->desc) + " cannot use it.</div>";
+			}
+		}
 		std::vector<std::string> ids;
 		std::vector<std::string> cats(std::begin(CATS), std::end(CATS));   // then any other group, e.g. the special orders (17-110)
 		for (const auto& a: map.actions)
@@ -166,7 +198,7 @@ private:
 				const auto& keys = map.KeysOf(a);
 				++total;
 				if (!keys.empty()) ++bound;
-				if (!H::Matches(query, a.desc + " " + a.cat + " " + H::Joined(keys, " ")) || (conflicts && !shared.contains(a.id))) continue;
+				if (!H::Matches(query, a.id + " " + a.desc + " " + cat + " " + H::Joined(keys, " ")) || (conflicts && !shared.contains(a.id))) continue;
 				ids.push_back(a.id);
 				const auto n = std::to_string(ids.size());
 				rows += "<div class=\"krow" + std::string(shared.contains(a.id) ? " kconf" : "") + "\"><div class=\"kdesc\">" + Esc(a.desc) + "</div><div class=\"kkeys\">"
@@ -187,21 +219,24 @@ private:
 			const auto id = ids[i];
 			OnClick("ka-" + n, [this, id] { Assign(id); });
 			OnClick("ku-" + n, [this, id] { SetKeys(id); });
-			OnClick("kr-" + n, [this, id] { Change("WG.actions.ResetKeys", {id}); });
+			OnClick("kr-" + n, [this, id] { Confirm(id); });
 		}
 	}
 	void Open() {
 		Render();
+		open = true;
 		Call("WG.hudNative.OpenModal", {std::string(NAME), std::string("keyeditor"), std::string("close")});
 	}
 	void Close() {
-		Call("WG.actions.Capture");
+		open = false;
+		if (auto* e = HudKit::El("ke-search")) e->Blur();
+		Call("WG.hudNative.TextFocus");
 		Prompt("");
 		Call("WG.hudModal.Closed", {std::string("keyeditor")});
 	}
 
 	std::string query, assigning;
-	bool conflicts = false;
+	bool conflicts = false, open = false;
 };
 
 } // namespace
