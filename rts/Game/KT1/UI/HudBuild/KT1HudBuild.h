@@ -2,8 +2,7 @@
 // U07: the build panel (code/LuaUI/Widgets/hud_build.lua). What stays in Lua parts comes by event: the templates, the
 // upgrade table, a cell's icon markup, Dev Mode's filter and decoration.
 
-#ifndef KT1_UI_HUD_BUILD_H
-#define KT1_UI_HUD_BUILD_H
+#pragma once
 
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Host/HudKit.h"
@@ -34,7 +33,7 @@ private:
 		int count = 0, button = 0, index = 0;   // button: the order's place; index: a template's place
 	};
 	struct QueueCell { int unit = 0, run = 0, def = 0, tag = -1; };
-	struct Run { int def = 0; std::vector<float> tags; };
+	using Run = Core::HudBuild::TaggedRun;
 	struct Template { std::string label; int count = 0, icon = 0; };
 
 	// selection and menu
@@ -96,7 +95,9 @@ private:
 	int Assisting(int factory) const;
 	std::vector<std::string> Stalled(int factory);
 	void Controls();
-	void ClickQueue(int unit, int run, int button);
+	void ClickQueue(const QueueCell& cell, int button);
+	void RemoveRun(int unit, const std::vector<Run>& runs, int index, int n);
+	void ClearProduction(const std::vector<int>& producers);
 	void Reorder(int unit, int from, int to);
 	void Apply(int unit, const Core::HudBuild::Plan& plan);
 	void DragPress(int i);
@@ -166,5 +167,3 @@ private:
 };
 
 } // namespace KT1
-
-#endif

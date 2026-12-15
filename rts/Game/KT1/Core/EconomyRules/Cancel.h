@@ -6,8 +6,7 @@
 // Forget inside UnitDestroyed, also while Confirm or the Lua's own destroys are running, so no walk here holds an
 // iterator across a write that raises call-ins.
 
-#ifndef KT1_CORE_ECONOMY_RULES_CANCEL_H
-#define KT1_CORE_ECONOMY_RULES_CANCEL_H
+#pragma once
 
 #include <array>
 #include <cstddef>
@@ -46,6 +45,11 @@ struct Settings {
 
 enum class Flag : uint8_t { Abandoned, Cancelled, FactoryCancel };
 constexpr int FLAGS = 3;             // DESIGN: the number of flags
+
+// REQ ECO-016 R4: WAIT shifts the current build one place behind the queue head.
+inline bool RemovesPausedBuild(int order, bool waiting, size_t position) {
+	return waiting && position == 1 && order < 0;
+}
 
 // what Confirm did with an entry; the numbers are the check's
 enum class Outcome : int8_t { NotDue = -1, Gone = 0, Destroyed = 1, Kept = 2 };
@@ -101,6 +105,8 @@ public:
 
 	// a factory's right-clicked build order; the unit whose item it takes, else NONE
 	UnitId Command(UnitId factory, int def, int command, bool right, bool shift, bool ctrl, bool alt, World& world);
+	// A tagged removal also reaches StopBuild, without a preceding right-click order.
+	void FactoryCancelled(UnitId item) { flags[Index(Flag::FactoryCancel)].insert(item); }
 	// one cancelled item, a moment later: the unit the engine kept is removed
 	Outcome Confirm(UnitId unit, int frame, World& world);
 
@@ -156,5 +162,3 @@ private:
 };
 
 } // namespace KT1::Core::EconomyRules::Cancel
-
-#endif

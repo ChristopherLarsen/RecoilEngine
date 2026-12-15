@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Factory.h"
 #include "SupComFactoryPad.h" // supcom
@@ -382,7 +383,8 @@ void CFactory::StopBuild()
 
 	if (curBuild) {
 		if (curBuild->beingBuilt) {
-			AddResources({curBuild->cost.metal * curBuild->buildProgress, 0.0f}, false);
+			if (!KT1::EcoFrameApi::FactoryCancelled(curBuild->id)) // KT1 hook: ECO-016 R4
+				AddResources({curBuild->cost.metal * curBuild->buildProgress, 0.0f}, false);
 			curBuild->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_CANCEL);
 		}
 		DeleteDeathDependence(curBuild, DEPENDENCE_BUILD);

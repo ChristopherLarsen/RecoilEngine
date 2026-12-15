@@ -122,6 +122,15 @@ int EcoFrame::PassCallIn(const std::string& name, const std::string& callin, lua
 
 namespace EcoFrameApi {
 bool Active() { return EcoFrame::Find() != nullptr; }
+bool RemovesPausedBuild(int order, bool waiting, std::size_t position) {
+	return Core::EconomyRules::Cancel::RemovesPausedBuild(order, waiting, position) && Active();
+}
+bool FactoryCancelled(int32_t item) {
+	if (!Active()) return false;
+	// REQ ECO-016 R4: suppress both the engine metal credit and the tracked payment in EcoFrame::Destroyed.
+	EconomyRules::Running()->cancels.FactoryCancelled(item);
+	return true;
+}
 void SetCheatFixed(int32_t team, float seconds) {
 	// The next settlement replaces BuildSteps' fixed teams from this saved map.
 	if (EcoFrame* r = EcoFrame::Find()) {

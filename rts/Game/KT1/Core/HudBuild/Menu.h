@@ -2,14 +2,14 @@
 // U07 build menu: the menu's rules (hud/menu_logic.lua), the quantities and queue edits (lib/build_qty.lua), the card's
 // rules (hud/card_rules.lua), the unit groups and the markup of hud_build.lua. No engine include.
 
-#ifndef KT1_CORE_HUD_BUILD_MENU_H
-#define KT1_CORE_HUD_BUILD_MENU_H
+#pragma once
 
 #include "../HudKit/UnitText.h"
 
 #include <algorithm>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace KT1::Core::HudBuild {
 
@@ -85,6 +85,30 @@ inline int StepOf(const std::string& text) {
 	if (text.empty() || text.size() > 2 || !std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; })) return SMALL;   // DESIGN: two digits
 	const int n = std::stoi(text);
 	return n >= 1 && n < BIG ? n : SMALL;
+}
+// REQ UI-219, UI-222, UI-225: keep each run's own order tags, even when the type occurs again.
+struct TaggedRun { int def = 0; std::vector<float> tags; };
+inline void AppendBuild(std::vector<TaggedRun>& runs, int order, unsigned tag) {
+	if (order >= 0) return;   // WAIT and voided entries are not builds
+	if (runs.empty() || runs.back().def != -order) runs.push_back({-order, {}});
+	runs.back().tags.push_back(static_cast<float>(tag));
+}
+inline int LastRun(const std::vector<TaggedRun>& runs, int def) {
+	for (int i = static_cast<int>(runs.size()); i > 0; --i)
+		if (runs[i - 1].def == def) return i;
+	return 0;
+}
+inline std::vector<float> RemoveTags(const std::vector<TaggedRun>& runs, int index, int n) {
+	if (index < 1 || index > static_cast<int>(runs.size()) || n <= 0) return {};
+	const auto& tags = runs[index - 1].tags;
+	// Take the tail first so a partial decrement keeps the job in progress.
+	return {tags.rbegin(), tags.rbegin() + std::min(n, static_cast<int>(tags.size()))};
+}
+inline std::vector<float> ClearTags(const std::vector<TaggedRun>& runs) {
+	std::vector<float> tags;
+	for (auto it = runs.rbegin(); it != runs.rend(); ++it)
+		tags.insert(tags.end(), it->tags.rbegin(), it->tags.rend());
+	return tags;
 }
 struct Run { int def = 0, n = 0; };
 struct Plan { std::map<int, int> drop; std::vector<int> requeue; };
@@ -385,5 +409,3 @@ inline std::string Card(const Def& def, const CardContext& c) {
 }
 
 } // namespace KT1::Core::HudBuild
-
-#endif

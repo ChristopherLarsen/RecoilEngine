@@ -581,18 +581,15 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 	const int id = -it.def->id;
 	if (button == 1) {                            // reduce the last queued run of that item on every producer (RE UI-219; BLD-QTY)
 		const int n = forced > 0 ? forced : B::Decrease(mods.ctrl, mods.shift, B::StepOf(M::ModOption("hud_queue_step")));
-		for (int k = 0; k < n; ++k) U::Give(L, producers, id, {}, U::RIGHT);
+		for (const int f: producers) {
+			const auto runs = Runs(f);
+			RemoveRun(f, runs, B::LastRun(runs, it.def->id), n);
+		}
 	} else if ((it.def->Structure() || it.def->Placed()) && producers.empty()) {
 		U::Arm(it.button);                        // placement mode; the engine draws the preview
 	} else {
 		const int n = forced > 0 ? forced : B::Decrease(mods.ctrl, mods.shift, B::StepOf(M::ModOption("hud_queue_step")));
-		if (mods.alt) {                           // Alt: replace, clearing the selected producers' queues first (RE UI-218)
-			for (const int f: producers) {
-				std::vector<float> tags;
-				for (const auto& o: U::FactoryOrders(L, f)) if (o.id < 0) tags.push_back(static_cast<float>(o.tag));
-				if (!tags.empty()) U::Give(L, {f}, U::CMD_REMOVE_ID, tags, U::CTRL);   // Ctrl: the build queue, not the rally orders
-			}
-		}
+		if (mods.alt) ClearProduction(producers);   // REQ UI-218: replace
 		for (int k = 0; k < n; ++k) U::Give(L, producers.empty() ? sel : producers, id);
 	}
 	dirty = true;

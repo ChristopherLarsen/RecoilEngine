@@ -32,11 +32,7 @@ int MouseButton(const Rml::Dictionary& parameters) { return Rml::Get<int>(parame
 
 std::vector<HudBuild::Run> HudBuild::Runs(int factory) const {
 	std::vector<Run> out;
-	for (const auto& o: U::FactoryOrders(L, factory)) {
-		if (o.id >= 0) continue;
-		if (out.empty() || out.back().def != -o.id) out.push_back({-o.id, {}});
-		out.back().tags.push_back(static_cast<float>(o.tag));
-	}
+	for (const auto& o: U::FactoryOrders(L, factory)) B::AppendBuild(out, o.id, o.tag);
 	return out;
 }
 std::vector<B::Run> HudBuild::Counts(const std::vector<Run>& runs) {
@@ -194,7 +190,7 @@ void HudBuild::QueueListeners() {
 			}
 			const int button = MouseButton(parameters);
 			if (button == 0 && ProfileIs("dragqueue", true)) DragPress(i);   // OPT-DRAGQUEUE: click or drag on release
-			else ClickQueue(q.unit, q.run, button);
+			else ClickQueue(q, button);
 		});
 		On(CellId(i), "mouseup", [this](const Rml::Dictionary&) {
 			if (drag) DragRelease();
@@ -226,8 +222,7 @@ void HudBuild::Controls() {
 	lastControls = rml;
 	e->SetInnerRML(rml);
 	OnClick("bk-clear", [this] {
-		if (Producers().empty()) return;
-		Call("WG.hudBuildData.Stop");
+		ClearProduction(Producers());   // the dedicated queue control, distinct from Stop (UI-228)
 		dirty = true;
 	});
 	OnClick("bk-repeat", [this] { ToggleRepeat(); });
@@ -239,22 +234,35 @@ void HudBuild::Controls() {
 	});
 }
 
-// A factory only appends and drops from the back (CMD.REMOVE does not reach its queue): drops first, then the entries again
+// Rebuild a changed suffix by dropping its counts from the back, then appending the new order.
 void HudBuild::Apply(int unit, const B::Plan& plan) {
 	for (const auto& [def, n]: plan.drop) for (int k = 0; k < n; ++k) U::Give(L, {unit}, -def, {}, U::RIGHT);
 	for (const int def: plan.requeue) U::Give(L, {unit}, -def);
 }
-// BLD-007 v3 R3: a left press adds the step to the run, a right press removes it
-void HudBuild::ClickQueue(int unit, int index, int button) {
-	const auto runs = Runs(unit);
-	if (index < 1 || index > static_cast<int>(runs.size())) return;
-	const auto& run = runs[index - 1];
+void HudBuild::RemoveRun(int unit, const std::vector<Run>& runs, int index, int n) {
+	const auto tags = B::RemoveTags(runs, index, n);
+	if (!tags.empty()) U::Give(L, {unit}, U::CMD_REMOVE_ID, tags, U::CTRL);   // Ctrl selects production, leaving rally orders intact
+}
+void HudBuild::ClearProduction(const std::vector<int>& producers) {
+	constexpr size_t batch = 1024;   // DESIGN: stay below SendCommandsToUnits' 8192-byte packet limit
+	for (const int unit: producers) {
+		const auto tags = B::ClearTags(Runs(unit));
+		for (size_t i = 0; i < tags.size(); i += batch) {
+			const auto end = tags.begin() + std::min(i + batch, tags.size());
+			U::Give(L, {unit}, U::CMD_REMOVE_ID, {tags.begin() + i, end}, U::CTRL);
+		}
+	}
+}
+// REQ BLD-007 v5 R3: a left press adds the step to the run, a right press removes it
+void HudBuild::ClickQueue(const QueueCell& cell, int button) {
+	const auto runs = Runs(cell.unit);
+	if (cell.run < 1 || cell.run > static_cast<int>(runs.size()) || runs[cell.run - 1].def != cell.def) return;
 	const auto mods = U::Keys();
 	const int n = B::Decrease(mods.ctrl, mods.shift, B::StepOf(M::ModOption("hud_queue_step")));
 	if (button == 1) {
-		for (int k = 0; k < std::min(n, static_cast<int>(run.tags.size())); ++k) U::Give(L, {unit}, -run.def, {}, U::RIGHT);
+		RemoveRun(cell.unit, runs, cell.run, n);
 	} else {
-		Apply(unit, B::Add(Counts(runs), index, n));
+		Apply(cell.unit, B::Add(Counts(runs), cell.run, n));
 	}
 	dirty = true;
 }
@@ -302,7 +310,7 @@ void HudBuild::DragRelease() {                    // no move is the normal add
 	DragEnd();
 	if (from > static_cast<int>(queue.size())) return;
 	const auto q = queue[from - 1];
-	if (over == from) ClickQueue(q.unit, q.run, 0);
+	if (over == from) ClickQueue(q, 0);
 	else Reorder(q.unit, from, over);
 }
 // release on the row places the item, anywhere else ends the drag

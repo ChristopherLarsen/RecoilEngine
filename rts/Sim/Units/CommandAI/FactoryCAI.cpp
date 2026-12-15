@@ -3,6 +3,7 @@
 
 #include "FactoryCAI.h"
 #include "ExternalAI/EngineOutHandler.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
@@ -325,6 +326,7 @@ bool CFactoryCAI::RemoveBuildCommand(CCommandQueue::iterator& it)
 		return true;
 	}
 
+	if (KT1::EcoFrameApi::RemovesPausedBuild(cmd.GetID(), commandQue.front().GetID() == CMD_WAIT, it - commandQue.begin())) static_cast<CFactory*>(owner)->StopBuild(); // KT1 hook: ECO-016 R4
 	if (cmd.GetID() < 0) {
 		// build command, convert into a stop command
 		cmd = Command(CMD_STOP);
