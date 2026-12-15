@@ -79,6 +79,30 @@ KT1_RATE_CASE("ECOS-STEP-INCOME", "a second of settles books a second of product
 	KT1_CHECK_EQ(e.Income(0, ENERGY, game), 20.0f);
 }
 
+KT1_RATE_CASE("ECOS-STEP-STALL-BONUS", "a producer's bonus follows its upkeep share without an adjacency multiplier") {
+	const int sps = testCase.StepsPerSecond();
+	StepValues values = At(sps);
+	values.accountingUnit = 0.125f;
+	EconomyStep e;
+	e.Init(10, 1, values);
+	Game game;
+	game.team[7] = 0;
+	game.stored[0] = {0, 1};
+	DefEconomy mex;
+	mex.production = {4, 0};
+	mex.upkeep = {0, 20};
+	e.Units().Finished(7, mex);
+	e.Units().SetAdjacency(7, {.mass = 1.5f});
+	e.Units().SetExtra(7, {2, 0});
+	KT1_CHECK_EQ(e.Income(0, MASS, game), 8.0f);
+	Settle(e, game, 0);   // one energy covers half of this settle's upkeep
+	KT1_CHECK_EQ(e.Income(0, MASS, game), 4.0f);
+	const float before = game.stored[0].m;
+	Settle(e, game, sps / 10);
+	KT1_CHECK(Near(game.stored[0].m - before, 0.4f));
+	KT1_CHECK_EQ(e.Income(0, MASS, game), 0.0f);
+}
+
 KT1_CASE("ECOS-STEP-GRANT", "grants come one at a time in the order asked; a failed one is not charged; later asks wait") {
 	EconomyStep e;
 	e.Init(100, 2, At(30));

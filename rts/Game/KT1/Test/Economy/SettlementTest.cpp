@@ -102,6 +102,48 @@ KT1_CASE("ECOS-ROTATE", "the units left over go one each in unit id order, from 
 	KT1_CHECK_EQ(topped[3], topped[0]);
 }
 
+KT1_CASE("ECOS-ROTATE-MIXED", "a rotating remainder must fit both budgets, including when their shares tie") {
+	for (const bool swap : {false, true}) {
+		const auto costs = [swap](float a, float b) { return swap ? Amounts{b, a} : Amounts{a, b}; };
+		for (const float supply : {0.0f, 1.0f}) {
+			for (const float other : {51.0f, 52.0f, 100.0f}) {
+				Settlement s;
+				s.Init(1, 2, 0, 1.0f);
+				for (int tick = 0; tick < 2; ++tick) {
+					s.Begin();
+					s.SetStore(0, costs(supply, other), {200, 200});
+					std::vector<Request> list = {{0, costs(1, 100), 10}, {0, costs(1, 2), 20}};
+					s.AddRequests(list);
+					s.Share();
+					const auto grants = DrawAll(s, list.size(), NoOverflow(1));
+					const Army& a = s.ArmyOf(0);
+					KT1_CHECK(a.drawn.m <= a.available.m);
+					KT1_CHECK(a.drawn.e <= a.available.e);
+					if (supply == 0) KT1_CHECK(grants[0] == 0 && grants[1] == 0);
+					else if (other == 100) KT1_CHECK_EQ(grants[tick], 1.0f);
+					else KT1_CHECK(grants[0] + grants[1] > 0);
+				}
+			}
+		}
+	}
+}
+
+KT1_CASE("ECOS-ROTATE-TINY", "small mixed builds all advance when only one mass unit can rotate per settle") {
+	Settlement s;
+	s.Init(1, 3, 0, 1.0f);
+	std::vector<Request> list = {{0, {1, 2}, 10}, {0, {1, 0.5f}, 20}, {0, {1, 0.5f}, 30}};
+	for (int tick = 0; tick < 12; ++tick) {
+		s.Begin();
+		s.SetStore(0, {1, 1.5f}, {10, 10});
+		s.AddRequests(list);
+		s.Share();
+		const auto grants = DrawAll(s, list.size(), NoOverflow(1));
+		KT1_CHECK(grants[tick % list.size()] > 0);
+		KT1_CHECK(s.ArmyOf(0).drawn.m <= 1.0f);
+		KT1_CHECK(s.ArmyOf(0).drawn.e <= 1.5f);
+	}
+}
+
 KT1_CASE("ECOS-REFUND", "a failed grant is not charged") {
 	Settlement s;
 	s.Init(1, 2, 0);
@@ -166,6 +208,49 @@ KT1_CASE("ECOS-OVERFLOW", "a surplus goes to allies with room in equal parts up 
 	KT1_CHECK_EQ(s.Store(1).m, 100.0f);
 	KT1_CHECK_EQ(s.Store(2).m, 19.0f);
 	KT1_CHECK_EQ(s.Store(3).m, 0.0f);
+}
+
+KT1_CASE("ECOS-OVERFLOW-IDLE", "an idle ally keeps its balances and accepts only the surplus that fits") {
+	Settlement s;
+	s.Init(3, 0, 0);
+	Rules rules = NoOverflow(3);
+	rules.side[2] = 1;
+	for (const bool sharing : {false, true}) {
+		s.Begin();
+		s.SetStore(0, {7, 8}, {10, 10});
+		s.SetStore(1, {10, 10}, {10, 10});
+		s.SetStore(2, {}, {10, 10});
+		s.AddIncome(1, ENERGY, 5);
+		s.Share();
+		rules.pass[1] = sharing;
+		DrawAll(s, 0, rules);
+		KT1_CHECK_EQ(s.ArmyOf(0).active, sharing);
+		KT1_CHECK_EQ(s.Store(0).m, 7.0f);
+		KT1_CHECK_EQ(s.Store(0).e, sharing ? 10.0f : 8.0f);
+		KT1_CHECK_EQ(s.ArmyOf(1).given.e, sharing ? 2.0f : 0.0f);
+		KT1_CHECK_EQ(s.Store(1).e, 10.0f);
+		KT1_CHECK(!s.ArmyOf(2).active);
+	}
+}
+
+KT1_CASE("ECOS-UPKEEP-TOGGLES", "ability switches control upkeep even when engine activation stays on") {
+	namespace TC = KT1::Core::Toggles;
+	using TC::Cap;
+	const auto active = [](uint32_t caps, uint32_t bits, bool activated) {
+		return UpkeepActive(7, activated,
+			[caps](UnitId, Cap cap) { return TC::Test(caps, cap); },
+			[bits](UnitId, Cap cap) { return TC::Working(bits, cap); });
+	};
+	for (const Cap cap : {Cap::Shield, Cap::Intel, Cap::Jamming, Cap::Stealth, Cap::Cloak, Cap::Production}) {
+		const uint32_t on = TC::Set(0, cap, !TC::Inverted(cap));
+		KT1_CHECK(active(TC::Value(cap), on, true));
+		KT1_CHECK(!active(TC::Value(cap), TC::Flip(on, cap), true));
+	}
+	const uint32_t pair = TC::Value(Cap::Stealth) | TC::Value(Cap::Jamming);
+	KT1_CHECK(active(pair, TC::Value(Cap::Stealth), true));
+	KT1_CHECK(!active(pair, pair, true));
+	KT1_CHECK(active(0, 0, true));
+	KT1_CHECK(!active(0, 0, false));
 }
 
 KT1_CASE("ECOS-UPKEEP", "a stalled unit waits its restart delay once supply returns; a field does not") {

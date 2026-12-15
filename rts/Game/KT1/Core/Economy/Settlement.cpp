@@ -117,8 +117,11 @@ void Settlement::Share() {
 		Pool(a);
 	}
 	for (int32_t team = 0; team < Teams(); ++team) {
-		if (!armies[static_cast<size_t>(team)].active) continue;
-		for (int res = 0; res < RESOURCES; ++res) Rotate(team, res);
+		const Army& a = armies[static_cast<size_t>(team)];
+		if (!a.active) continue;
+		const int low = a.share[MASS] < a.share[ENERGY] ? MASS : ENERGY;
+		Rotate(team, low);
+		Rotate(team, 1 - low);
 	}
 }
 
@@ -131,38 +134,50 @@ void Settlement::Rotate(int32_t team, int res) {
 	const float other = a.share[static_cast<size_t>(1 - res)];
 	if (!(share < 1 && share > 0)) return;
 	parts.clear();
-	float otherDraw = 0;
-	const auto binds = [&](Amounts amount) { return !(Of(amount, 1 - res) > 0 && other < share); };
-	const auto add = [&](UnitId unit, float asked, float* granted) {
-		parts.push_back({unit, static_cast<uint32_t>(parts.size()), asked, 0, granted});
-	};
-	const auto slowed = [&](Amounts amount) { if (!binds(amount)) otherDraw = otherDraw + Of(amount, res) * other; };
-	if (requests != nullptr) {
-		for (Request& r : *requests) {
-			if (r.team != team) continue;
-			const float asked = Of(r.amount, res);
-			slowed(r.amount);
-			if (!(asked > 0) || !binds(r.amount)) continue;
-			if (r.unit != NO_UNIT) add(r.unit, asked, &r.granted);
-			else otherDraw = otherDraw + asked * share;
+	float fixed = 0;
+	float rounded = 0;
+	float unbound = 0;
+	const auto add = [&](UnitId id, Amounts amount, float& granted) {
+		const float asked = Of(amount, res);
+		if (!(asked > 0)) return;
+		const float target = ShareFor(a, amount);
+		if (!(target > 0)) return;
+		if (id == NO_UNIT || (granted >= 0 && granted <= target)) {
+			fixed += asked * (granted >= 0 ? granted : target);
+			return;
 		}
+		if (granted >= 0) rounded += asked * granted;
+		else unbound += asked * share;
+		parts.push_back({id, static_cast<uint32_t>(parts.size()), asked, 0, &granted});
+	};
+	if (requests != nullptr) {
+		for (Request& r : *requests)
+			if (r.team == team) add(r.unit, r.amount, r.granted);
 	}
-	for (Standing& s : standing) {
-		if (s.team != team) continue;
-		const float asked = Of(s.amount, res);
-		slowed(s.amount);
-		if (asked > 0 && binds(s.amount)) add(s.unit, asked, &s.granted);
+	for (Standing& s : standing)
+		if (s.team == team) add(s.unit, s.amount, s.granted);
+
+	// REQ ECO-003 R6, R9: reserve the actual cost of mixed jobs rounded by the scarcer resource.
+	// When that extra work would overspend this resource, give it its own limit too.
+	const bool limitMixed = rounded > 0 && fixed + rounded + unbound > Of(a.available, res);
+	if (rounded > 0 && !limitMixed) {
+		fixed += rounded;
+		std::erase_if(parts, [](const Part& p) { return *p.granted >= 0; });
 	}
 	const size_t n = parts.size();
 	if (n == 0) return;
 	std::sort(parts.begin(), parts.end(), [](const Part& x, const Part& y) { return x.unit != y.unit ? x.unit < y.unit : x.seq < y.seq; });
-	const float units = std::floor((Of(a.available, res) - otherDraw) / unit + UNIT_SLACK);
+	const float units = std::floor((Of(a.available, res) - fixed) / unit + UNIT_SLACK);
 	float given = 0;
 	for (Part& p : parts) {
-		p.units = std::floor(share * p.request / unit + UNIT_SLACK);
+		const float target = *p.granted >= 0 ? other : share;
+		p.units = std::floor(target * p.request / unit + UNIT_SLACK);
 		given = given + p.units;
 	}
-	const size_t left = static_cast<size_t>(std::max(0.0f, std::min(static_cast<float>(n - 1), units - given)));
+	// A mixed job can be the only one rounded up in the first pass. Let it use
+	// a spare unit here too, or sub-unit shares could never advance.
+	const float limit = static_cast<float>(limitMixed ? n : n - 1);
+	const size_t left = static_cast<size_t>(std::max(0.0f, std::min(limit, units - given)));
 	uint32_t& counter = turn[static_cast<size_t>(team) * RESOURCES + static_cast<size_t>(res)];
 	const size_t start = counter % n;
 	++counter;
@@ -170,7 +185,8 @@ void Settlement::Rotate(int32_t team, int res) {
 		Part& p = parts[(start + j) % n];
 		p.units = p.units + 1;
 	}
-	for (const Part& p : parts) *p.granted = std::min(1.0f, p.units * unit / p.request);
+	for (const Part& p : parts)
+		*p.granted = std::min(*p.granted >= 0 ? *p.granted : 1.0f, p.units * unit / p.request);
 }
 
 // KT1 hot
@@ -218,6 +234,7 @@ float Settlement::ShareOfStanding(size_t index) {
 void Settlement::Overflow(const OverflowRules& rules) {
 	for (Army& a : armies) {
 		if (a.active) a.after = {a.available.m - a.drawn.m, a.available.e - a.drawn.e};
+		else a.after = a.stored;   // REQ MCH-004 R4: even an idle ally can receive surplus
 	}
 	for (int32_t team = 0; team < Teams(); ++team) {
 		Army& a = armies[static_cast<size_t>(team)];
@@ -228,13 +245,13 @@ void Settlement::Overflow(const OverflowRules& rules) {
 			room.clear();
 			for (int32_t other = 0; other < Teams(); ++other) {
 				const Army& w = armies[static_cast<size_t>(other)];
-				if (other != team && w.active && rules.Takes(team, other) && Of(w.after, res) < Of(w.max, res)) room.push_back(other);
+				if (other != team && Of(w.after, res) < Of(w.max, res) && rules.Takes(team, other)) room.push_back(other);
 			}
 			while (surplus > SURPLUS_LEFT && !room.empty()) {
 				const float each = surplus / static_cast<float>(room.size());
 				size_t kept = 0;
 				for (const int32_t other : room) {
-					Army& w = armies[static_cast<size_t>(other)];
+					Army& w = Active(other);   // write both stores back, including any untouched balance
 					const float give = std::min(each, Of(w.max, res) - Of(w.after, res));
 					Of(w.after, res) = Of(w.after, res) + give;
 					surplus = surplus - give;

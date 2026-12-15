@@ -57,9 +57,8 @@ void AddStats(CTeam& team, const CE::Army& a) {
 bool EngineWorld::Active(int32_t unit) const {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return true;
-	const bool production = Toggles::Active() && Toggles::Test(unit, Core::Toggles::Cap::Production) ?
-		Toggles::Working(unit, Core::Toggles::Cap::Production) : u->activated;
-	return production;
+	if (!Toggles::Active()) return u->activated;
+	return CE::UpkeepActive(unit, u->activated, Toggles::Test, Toggles::Working);
 }
 
 int32_t EngineWorld::Team(int32_t unit) const {
