@@ -26,6 +26,7 @@
 #include "Game/KT1/Rules/Commander/CommanderApi.h"
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/CollisionVolume.h"
@@ -239,6 +240,8 @@ void Commander::Step(int32_t id, CO::Unit& c, int32_t f, float incomeTick, float
 }
 
 void Commander::Frame(int32_t f, float incomeTick, float extraMass, float extraEnergy) {
+	// PARITY: 01-056. A pending arrival must neither start nor unhide the commander after game over.
+	if (MatchFreezeApi::Frozen()) return;
 	std::vector<int32_t> keys;
 	for (const auto& [id, c] : state.units) keys.push_back(id);
 	for (const int32_t id : keys) {

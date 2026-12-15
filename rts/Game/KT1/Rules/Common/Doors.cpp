@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaUtils.h"
@@ -158,6 +159,8 @@ void HealthAndBuild(CUnit& u, float health, float build) {
 }
 
 CUnit* Create(const UnitDef* def, float x, float y, float z, int32_t facing, int32_t team) {
+	// PARITY: 01-056, MatchFreeze F4. Native spawns use LoadUnit directly, bypassing AllowUnitCreation.
+	if (MatchFreezeApi::Frozen()) return nullptr;
 	if (def == nullptr || !teamHandler.IsValidTeam(team) || !UnitCapApi::AllowSpawn(def->id, team) || !unitHandler.CanBuildUnit(def, team)) return nullptr;
 	UnitLoadParams params;
 	params.unitDef = def;
