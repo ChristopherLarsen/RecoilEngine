@@ -2,8 +2,7 @@
 // KT1 EconomyRules core, tech progression (eco_tech.lua, ported as it is; REQ ECO-013): each army's finished primary
 // factories per domain, and whether a secondary factory is frozen for want of one of its tier. No engine include.
 
-#ifndef KT1_CORE_ECONOMY_RULES_TECH_H
-#define KT1_CORE_ECONOMY_RULES_TECH_H
+#pragma once
 
 #include <map>
 #include <optional>
@@ -35,6 +34,12 @@ struct DefTech {
 	float tier = 1;
 };
 
+// REQ ECO-013 R3/R4: a missing primary is temporary. A refusal must keep the queued order.
+struct Creation { bool allow, drop; };
+inline Creation Start(bool frozen, bool freeBuild) {
+	return frozen && !freeBuild ? Creation{false, false} : Creation{true, true};
+}
+
 class Tech {
 public:
 	// nothing is kept; the defs are by unit def id
@@ -59,5 +64,3 @@ private:
 };
 
 } // namespace KT1::Core::EconomyRules::Tech
-
-#endif

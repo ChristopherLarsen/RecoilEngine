@@ -148,9 +148,12 @@ int EcoFrame::TechCallIn(const std::string& callin, lua_State* L, int first) {
 	if (callin == "AllowUnitCreation") {
 		if (!lua_isnumber(L, first + DEF)) return Yes(L, true);
 		const int builder = lua_toint(L, first + DEF);
-		const bool allowed = !rules->Frozen(builder) || state.Free(luaL_checkint(L, first + TEAM));
-		CR::ReportCreationAnswer(builder, allowed, EconomyRules::Reporter(false));
-		return Yes(L, allowed);
+		const auto answer = CR::Tech::Start(rules->Frozen(builder), state.Free(luaL_checkint(L, first + TEAM)));
+		CR::ReportCreationAnswer(builder, answer.allow, EconomyRules::Reporter(false));
+		if (answer.allow) return Yes(L, true);
+		lua_pushboolean(L, false);
+		lua_pushboolean(L, answer.drop);   // PassHost defaults to discarding an order on a bare false
+		return 2;   // DESIGN: allow and drop
 	}
 	const int unit = luaL_checkint(L, first), def = luaL_checkint(L, first + DEF), team = luaL_checkint(L, first + TEAM);
 	if (callin == "UnitFinished") {

@@ -30,7 +30,9 @@ void Tech::Reset(const std::vector<DefInput>& inputs) {
 	for (size_t i = 0; i < inputs.size(); ++i) {
 		const DefInput& in = inputs[i];
 		const std::string code = Normal(in.code);
-		const bool factory = in.factory || Has(code, "FAC-");
+		// REQ ECO-013 R3, SPC-008 R2: static builders with a yard map also pass IsFactoryUnit().
+		// Neither a drone station nor a deputy command gate unlocks land production.
+		const bool factory = Has(code, "FAC-") || (in.factory && !Has(code, "-ENGSTN-") && !Has(code, "-GATE-"));
 		DefTech& d = defs[i];
 		d.tier = in.tier;
 		if (in.role) {
