@@ -6,6 +6,7 @@
 #include "System/Log/ILog.h"
 #include "InputPanel.h"
 
+#include "Game/KT1/Core/Input/CameraPositions.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
@@ -28,7 +29,7 @@ namespace U = HudUnits;
 constexpr char NAME[] = "InputView";
 constexpr float GLIDE = 0.3f;             // DESIGN: seconds, camera back
 constexpr int SLOTS = 10;                 // parity plan 2 C-9: bookmarks
-constexpr size_t BACK = 10, LIST = 20;    // DESIGN: kept states
+constexpr size_t BACK = 10;    // DESIGN: kept states
 constexpr float KEY_SHIFT_L = 1073742049.0f, KEY_SHIFT_R = 1073742053.0f;       // DESIGN: the key codes, as Lua's numbers hold them
 constexpr int SEGMENTS = 72;              // DESIGN: of a ring
 constexpr float LIFT = 3.0f;              // DESIGN: elmos
@@ -118,7 +119,16 @@ protected:
 		if (name == "iswide") return Answer(!wide.empty());
 		if (name == "shown") return Answer(ranges);
 		if (name == "queued") return Answer(queued);
-		if (name == "bookmark") return Answer(slots.contains(Slot()));
+		if (name == "bookmark") {
+			const auto found = slots.find(Slot());
+			if (found == slots.end()) return 0;
+			lua_createtable(L, 0, static_cast<int>(found->second.size()));
+			for (const auto& [key, value]: found->second) {
+				lua_pushnumber(L, value);
+				lua_setfield(L, -2, key.c_str());
+			}
+			return 1;
+		}
 		if (name == "saved") return PushText(Saved());
 		if (name == "drawn") {
 			lua_pushnumber(L, weapons);
@@ -140,12 +150,11 @@ protected:
 				previous = Now();
 				Jump(found->second);
 			}
-		} else if (name == "listadd") {
-			list.push_back(Now());
-			if (list.size() > LIST) list.erase(list.begin());
-		} else if (name == "listnext") {
-			if (!list.empty()) Jump(list[at++ % list.size()]);
-		} else if (name == "listremove") ListRemove(); else if (name == "ranges") {     // UI-SPEC 6.9.1: not with every filter off
+		} else if (name == "listadd") list.Add(Now());
+		else if (name == "listnext") {
+			if (const auto* view = list.Next()) Jump(*view);
+		} else if (name == "listremove") list.Remove();
+		else if (name == "ranges") {     // UI-SPEC 6.9.1: not with every filter off
 			if (ranges || I::Filters{ArgString(0)}.Any()) ranges = !ranges;
 		} else if (name == "setranges") ranges = ArgBool(0);
 		else if (name == "shiftup") ShiftReleased();
@@ -169,47 +178,39 @@ private:
 		lua_pushlstring(L, text.data(), text.size());
 		return 1;
 	}
-	// UI-T15, port 19-025: removes the entry the last "next" went to (else the newest)
-	void ListRemove() {
-		if (list.empty()) return;
-		const size_t last = at == 0 ? list.size() - 1 : (at - 1) % list.size();
-		list.erase(list.begin() + static_cast<std::ptrdiff_t>(last));
-		at = list.empty() ? 0 : last % list.size();
-	}
-	// test only (mod option kt1_portleavestest 19-025 / 19-026): the list's remove takes one entry; slots 5-10 and
+	// test only (mod option kt1_portleavestest 19-025 / 19-026): the list's remove takes one entry; all slots and
 	// restore-previous have actions with keys, a saved slot 10 is kept and the previous view is used up by its restore
 	void PortLeavesTest() {
 		if (testDone || gs->frameNum <= 0) return;
 		testDone = true;
 		if (PortLeaves::Wanted("19-025")) {
-			const auto keptList = list;
-			const size_t keptAt = at;
-			list = {Now(), Now(), Now()};
-			at = 2;                           // a "next" went to entry 1
-			ListRemove();
-			const bool once = list.size() == 2 && at == 1;
-			ListRemove();
-			ListRemove();
-			ListRemove();                     // on an empty list: nothing
-			const bool ok = once && list.empty() && at == 0;
-			list = keptList;
-			at = keptAt;
+			const auto saved = Saved();
+			list = {};
+			for (const float x: {1.0f, 2.0f, 3.0f}) list.Add({{"px", x}});
+			const auto* view = list.Next();
+			const bool second = view && view->at("px") == 2.0f;
+			list.Remove();
+			Restore(Saved());
+			view = list.Next();
+			const bool ok = second && list.saved.size() == 2 && view && view->at("px") == 3.0f;
+			Restore(saved);
 			LOG("[PL19] 19-025 position list remove %s", ok ? "ok" : "FAIL");
 		}
 		if (PortLeaves::Wanted("19-026")) {
+			const auto saved = Saved();
 			bool ok = !HudActions::KeyName("cam_recall_prev").empty();
-			for (int n = 5; n <= SLOTS; ++n) {
+			for (int n = 1; n <= SLOTS; ++n) {
 				const auto id = std::to_string(n);
 				ok = ok && !HudActions::KeyName("cam_recall_" + id).empty() && !HudActions::KeyName("cam_save_" + id).empty();
 			}
-			const bool had = slots.contains(SLOTS);
-			const auto keptSlot = had ? slots[SLOTS] : State{};
-			slots[SLOTS] = Now();
-			ok = ok && slots.contains(SLOTS);
-			if (had) slots[SLOTS] = keptSlot; else slots.erase(SLOTS);
+			slots[SLOTS] = {{"px", 10.0f}};
 			previous = Now();
+			const auto before = previous;
+			Restore(Saved());
+			ok = ok && slots.contains(SLOTS) && slots.at(SLOTS).at("px") == 10.0f && !previous.empty() && previous == before;
 			Previous();
 			ok = ok && previous.empty();
+			Restore(saved);
 			LOG("[PL19] 19-026 saved positions %s", ok ? "ok" : "FAIL");
 		}
 	}
@@ -228,7 +229,15 @@ private:
 	// C-9: a saved view at once, then (outside the free camera) its turn eases back to north and the zoom's angle, as
 	// the original's restore
 	void SetView(State state) const {
-		if (M::CameraState().name == "kardashev" && !Truthy("cam_free")) state["revert"] = 1.0f;
+		if (M::CameraState().name == "kardashev") {
+			// A saved view is an explicit jump, even if the wheel is gliding away
+			// from that exact width. Its cached eye distance can lag by a frame.
+			if (state.contains("zoom")) {
+				state.erase("dist");
+				state["restoreView"] = 1.0f;
+			}
+			if (!Truthy("cam_free")) state["revert"] = 1.0f;
+		}
 		Input::SetCamera(state, 0.0f);
 	}
 	void Jump(const State& state) {
@@ -276,7 +285,9 @@ private:
 		std::ostringstream out;
 		for (const auto& [n, state]: slots) Line(out, "slot", n, state);
 		for (const auto& state: history) Line(out, "back", 0, state);
-		for (const auto& state: list) Line(out, "list", 0, state);
+		for (const auto& state: list.saved) Line(out, "list", 0, state);
+		if (list.cursor != 0) out << "cursor " << list.cursor << '\n';
+		if (!previous.empty()) Line(out, "previous", 0, previous);
 		if (!wide.empty()) Line(out, "wide", 0, wide);
 		if (!ranges) out << "ranges 0\n";
 		return out.str();
@@ -284,11 +295,10 @@ private:
 	void Restore(const std::string& text) {
 		slots.clear();
 		history.clear();
-		list.clear();
+		list = {};
 		wide.clear();
 		previous.clear();
 		ranges = true;
-		at = 0;
 		std::istringstream in(text);
 		for (std::string line; std::getline(in, line);) {
 			std::istringstream row(line);
@@ -299,7 +309,9 @@ private:
 			while (row >> field) if (const auto eq = field.find('='); eq != std::string::npos) state[field.substr(0, eq)] = std::strtof(field.c_str() + eq + 1, nullptr);
 			if (kind == "slot") slots[n] = state;
 			else if (kind == "back") history.push_back(state);
-			else if (kind == "list") list.push_back(state);
+			else if (kind == "list") list.Add(std::move(state));
+			else if (kind == "cursor" && n >= 0) list.cursor = static_cast<size_t>(n);
+			else if (kind == "previous") previous = std::move(state);
 			else if (kind == "wide") wide = state;
 			else if (kind == "ranges") ranges = n == 1;
 		}
@@ -500,9 +512,9 @@ private:
 	}
 
 	std::map<int, State> slots;
-	std::vector<State> history, list;
+	std::vector<State> history;
+	I::CameraPositions<State> list;
 	State wide, previous;
-	size_t at = 0;
 	bool ranges = true, queued = false, held = false, shiftWas = false;
 	int armed = 0;
 	std::map<std::string, I::RingLook> looks;

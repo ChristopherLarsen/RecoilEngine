@@ -850,6 +850,7 @@ void CKardashevCamera::GetState(StateMap& sm) const
 //                                      the rotate modifier with drag or keys turns and the tilt modifier with the wheel tilts)
 //   glide                              1 normal, 0 every zoom instant (reduced motion)
 // Commands (never in GetState):
+//   restoreView (cancel any pending zoom when restoring a saved width)
 //   zoomTo (eye distance, glides), zoomAt (map units of width, glides, zooming in follows the pointer: the zoom keys),
 //   wheel (notches; < 0 in: follows the pointer), zoomKey (notches, never anchored), tilt (notches; < 0 toward the
 //   horizon), spinX spinY (look-key mouse movement, pixels; only where the zoom allows), look (0: the look key let go),
@@ -948,7 +949,7 @@ bool CKardashevCamera::SetState(const StateMap& sm)
 			w = sm["zoom"] * kcam::ELMOS_A_UNIT;
 		else if (Has("dist") && std::abs(sm["dist"] - curDist) > curDist * 0.005f)
 			w = WidthOfDist(sm["dist"]);
-		if (w > 0.0f && std::abs(w - curW) > curW * 0.001f) {
+		if (w > 0.0f && (Has("restoreView") || std::abs(w - curW) > curW * 0.001f)) {
 			curW = tgtW = std::clamp(w, lim.wMin, lim.wMax);
 			diveOn = false;
 		}
