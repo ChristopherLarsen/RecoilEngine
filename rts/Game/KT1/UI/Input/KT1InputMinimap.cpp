@@ -230,9 +230,8 @@ private:
 			if (gs->frameNum > TEST_WAIT) { LOG("[PL19] 19-060 minimap track FAIL (no unit)"); testStep = -1; }
 			return;
 		}
+		if (testStep == 0) { U::Select(L, {team.front()}); tracked = -1; testStep = 1; return; }   // the selection lands a frame later
 		testStep = -1;
-		U::Select(L, {team.front()});
-		tracked = -1;
 		ToggleTrack();
 		const auto unit = M::Unit(L, team.front());
 		float cx = 0.0f, cz = 0.0f;
