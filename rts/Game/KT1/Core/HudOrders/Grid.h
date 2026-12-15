@@ -2,8 +2,7 @@
 // PNL-OP: the orders panel's tiles (code/LuaUI/Widgets/hud_orders.lua, LuaUI/config/custom_orders.lua, action_colours.lua,
 // silo_state.lua's launch tile). No engine include.
 
-#ifndef KT1_CORE_HUD_ORDERS_GRID_H
-#define KT1_CORE_HUD_ORDERS_GRID_H
+#pragma once
 
 #include "../HudKit/Format.h"
 #include "../Toggles/ToggleCaps.h"
@@ -57,7 +56,7 @@ inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
 		{39301, "Enhance", "eco_enhance"}, {FERRY, "Ferry", "ferry", "ferry", FERRY_PLACE}, {39403, "Dive", "dive"}, {39411, "Auto-surface", "autosurface"}, {39404, "Attack-move", "ord_attack_move"}, {39405, "Fire state", "firestate"},   // DESIGN: ids
 		{39500, "Dock", "dock"}, {39501, "Call transport", "callcarrier"}, {39510, "Launch", "missilelaunch"}, {39511, "Launch", "strategiclaunch"},   // DESIGN: ids
 		{39512, "Build missiles", "silobuild"}, {39520, "Sacrifice", "sacrifice"}, {39530, "Drone rebuild", "drone_rebuild"},                         // DESIGN: ids
-		{39531, "Drone auto-assist", "drone_assist"}};                                                                                               // DESIGN: ids
+		{39531, "Drone auto-assist", "drone_assist"}, {39560, "Discharge shield", "shielddischarge"}, {39407, "Stay in water", "stay_in_water"}};   // DESIGN: Shields and OrderFrame button ids
 	int id = 39200;                       // DESIGN: the install orders' base
 	for (const auto& name: upgrades) out.push_back({++id, "Install " + name, "cmd_upgrade_" + HudKit::Lower(name)});
 	id = 39250;                           // DESIGN: the remove orders' base
@@ -249,5 +248,3 @@ inline float NextState(const Cmd& c, const Mode& m) {
 inline float AutoDeployNext(const Mode& m) { return !m.mixed && m.value.value_or(0.0f) > 0.0f ? 0.0f : 1.0f; }   // DESIGN: off / on
 
 } // namespace KT1::Core::HudOrders
-
-#endif

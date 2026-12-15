@@ -4,7 +4,6 @@
 
 #include "InputActions.h"
 
-#include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Input/ActionList.h"
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudData.h"
@@ -115,9 +114,7 @@ std::vector<A::Action> Actions() {
 	if (const auto* values = HudData::Table("gamedata/cmd_values"))
 		if (const auto* table = values->Find("upgrades")) upgrades = table->keys;
 	std::sort(upgrades.begin(), upgrades.end());
-	for (const auto& o: Core::HudOrders::Customs(upgrades)) parts.specials.push_back({o.action, o.label});
-	for (const char* kind: Core::HudOrders::ToggleKindList())   // UI-T3: a toggle per kind is bindable too
-		parts.specials.push_back({std::string("toggle_") + kind, Core::HudOrders::ToggleLabel(kind) + " toggle"});
+	parts.specials = Core::Input::SpecialOrders(upgrades);
 	return Core::Input::ActionList(parts);
 }
 A::KeyMap& Map() {                                        // another match starts with a new map

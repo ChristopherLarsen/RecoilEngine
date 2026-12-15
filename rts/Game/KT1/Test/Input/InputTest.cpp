@@ -186,6 +186,51 @@ KT1_CASE("INPUT-ACTIONS", "the action list: the table, the build groups with the
 	KT1_CHECK(list[4].id == "silobuild" && list[4].keys.empty());
 }
 
+KT1_CASE("INPUT-ORDER-KEYS", "shield discharge and transport keys reach the engine, auto-surface keeps its saved id, and switches use the HUD") {
+	ActionParts parts;
+	parts.specials = SpecialOrders({});
+	parts.table = {{"firestate", "Orders", "firestate", "Cycle fire state", {"ctrl+["}}};
+	KT1::Core::HudActions::KeyMap map;
+	map.actions = ActionList(parts);
+	KT1_CHECK(map.Keys("firestate") == Specs({"ctrl+["}));
+	KT1_CHECK(std::ranges::count(map.actions, "firestate", &Action::id) == 1);
+	for (const auto* id: {"shielddischarge", "loadunits", "unloadunits", "stay_in_water"})
+		KT1_CHECK(map.Find(id) && map.Find(id)->engine == id && map.Keys(id).empty());
+	map.SetKeys("shielddischarge", {"j"});
+	map.SetKeys("autosurface", {"o"});
+	map.SetKeys("toggle_shield", {"ctrl+x"});
+	const auto commands = map.Build();
+	for (const auto* command: {"bind j shielddischarge", "bind Shift+j shielddischarge", "bind o auto_surface", "bind Shift+o auto_surface"})
+		KT1_CHECK(std::ranges::find(commands, command) != commands.end());
+	KT1_CHECK(map.Pressed('x', {true, false, false}, 27) == Specs({"toggle_shield"}));
+	KT1_CHECK(std::ranges::find(commands, "bind Ctrl+x toggle_shield") == commands.end());
+}
+
+KT1_CASE("INPUT-HELPER-SHIFT", "HUD order shortcuts receive Shift to append, yield to explicit bindings and lose their twin when unbound") {
+	ActionParts parts;
+	for (const auto* id: {"assisthighest", "dockdamaged", "loadtransports", "ringstorage", "ringfab", "ringpower", "upgradehover", "menu"})
+		parts.table.push_back({id, "Orders", "", id, {}});
+	KT1::Core::HudActions::KeyMap map;
+	map.actions = ActionList(parts);
+	for (const auto& action: map.actions) {
+		map.SetKeys(action.id, {"ctrl+x"});
+		map.Build();
+		const auto queued = map.Pressed('x', {true, true, false}, 27);
+		KT1_CHECK(queued == (action.id == "menu" ? Specs{} : Specs{action.id}));
+	}
+	map.SetKeys("loadtransports", {"x"});
+	map.SetKeys("menu", {"shift+x"});
+	map.Build();
+	KT1_CHECK(map.Pressed('x', {false, true, false}, 27) == Specs({"menu"}));
+	KT1_CHECK(map.TwinConflicts().size() == 1 && map.TwinConflicts().front().twinOf == "loadtransports");
+	map.SetKeys("menu", {});
+	map.Build();
+	KT1_CHECK(map.Pressed('x', {false, true, false}, 27) == Specs({"loadtransports"}));
+	map.SetKeys("loadtransports", {});
+	map.Build();
+	KT1_CHECK(map.Pressed('x', {false, true, false}, 27).empty());
+}
+
 KT1_CASE("INPUT-TEXTS", "the localised lookup: plural forms, named and ordered arguments, the English text, a missing key") {
 	using namespace KT1::Core::HudKit;
 	const TextTable english{{"cap", {"{1} of {2} used", "", {}}}, {"count", {"", "", {{"one", "{n} unit"}, {"other", "{n} units"}}}}, {"pct", {"100%{x}", "", {}}}};
@@ -306,8 +351,25 @@ KT1_CASE("INPUT-ASSIST-LEAD", "the selection's lead engineer is the highest tier
 		m.kind.engineer = engineer;
 		return m;
 	};
-	KT1_CHECK(!I::LeadEngineer({member(1, 3, false)}));
-	KT1_CHECK(I::LeadEngineer({member(5, 1, true), member(9, 2, true), member(7, 2, true), member(2, 3, false)}) == 7);
+	const auto empty = I::FilterEngineers({member(1, 3, false)});
+	KT1_CHECK(empty.keep.empty() && empty.assist.empty());
+	const auto plan = I::FilterEngineers({member(5, 1, true), member(9, 2, true), member(7, 2, true), member(2, 3, false)});
+	KT1_CHECK(plan.keep == Units({7, 9}) && plan.assist == Units({5, 2}));
+}
+
+KT1_CASE("INPUT-ASSIST-FACTION", "only top-tier engineers vote for the faction, ties follow the lowest id and other units assist") {
+	const auto engineer = [](int id, const char* code) {
+		KT1::Core::HudKit::Def d;
+		d.canMove = d.builder = true;
+		d.params["eco_code"] = code;
+		return Member{id, 0, 0, KindOf(d, {})};
+	};
+	Members units{engineer(1, "T3-ENG-A"), engineer(5, "T3-ENG-X"), engineer(4, "T3-ENG-X"), engineer(2, "T1-ENG-A"), engineer(3, "T1-ENG-A")};
+	const auto majority = FilterEngineers(units);
+	KT1_CHECK(majority.keep == Units({4, 5}) && majority.assist == Units({1, 2, 3}));
+	units.push_back(engineer(8, "T3-ENG-A"));
+	const auto tie = FilterEngineers(units);
+	KT1_CHECK(tie.keep == Units({1, 8}) && tie.assist == Units({5, 4, 2, 3}));
 }
 
 KT1_CASE("INPUT-WRECK-NAME", "port 10-081: a unit's own wreck is named after its model file") {

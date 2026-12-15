@@ -6,6 +6,7 @@
 #include "../HudKit/UnitText.h"
 
 #include <array>
+#include <map>
 #include <set>
 
 namespace KT1::Core::Input {
@@ -21,6 +22,7 @@ struct Kind {
 	std::string role;
 	int tier = 1;
 	bool engineer = false, immobile = false;
+	std::string faction = {};
 };
 struct DefExtra { bool canAssist = false; };   // fields HudKit::Def has not
 
@@ -41,6 +43,7 @@ inline Kind KindOf(const HudKit::Def& d, const DefExtra& extra) {
 	if (!tier) tier = d.Number("icon_tier");
 	k.tier = static_cast<int>(tier.value_or(1.0f));
 	k.engineer = (d.builder || extra.canAssist) && !d.factory && !d.MobileFactory() && (d.canMove || d.canFly) && !d.CommandUnit();
+	if (k.engineer) k.faction = HudKit::ClassOf(d).faction;
 	return k;
 }
 
@@ -51,14 +54,36 @@ struct Member {
 };
 using Members = std::vector<Member>;
 
-// PARITY: the engineer the rest of a selection assists (port 10-015): the highest tier. DESIGN: a tie goes to the lowest id.
-inline std::optional<int> LeadEngineer(const Members& units) {
-	const Member* best = nullptr;
+// REQ UI-194: count factions only among the highest-tier engineers. DESIGN: the lowest id breaks a tie
+// between factions and identifies the engineer everyone outside that group assists.
+struct AssistPlan { Units keep, assist; };
+inline AssistPlan FilterEngineers(const Members& units) {
+	std::optional<int> tier;
+	std::map<std::string, size_t> counts;
 	for (const auto& u: units) {
 		if (!u.kind.engineer) continue;
-		if (best == nullptr || u.kind.tier > best->kind.tier || (u.kind.tier == best->kind.tier && u.id < best->id)) best = &u;
+		if (!tier || u.kind.tier > *tier) {
+			tier = u.kind.tier;
+			counts.clear();
+		}
+		if (u.kind.tier == *tier) ++counts[u.kind.faction];
 	}
-	return best == nullptr ? std::nullopt : std::optional<int>(best->id);
+	if (!tier) return {};
+	const auto top = [&](const Member& u) { return u.kind.engineer && u.kind.tier == *tier; };
+	const Member* lead = nullptr;
+	for (const auto& u: units) {
+		if (!top(u)) continue;
+		if (!lead || counts.at(u.kind.faction) > counts.at(lead->kind.faction)
+			|| (counts.at(u.kind.faction) == counts.at(lead->kind.faction) && u.id < lead->id)) lead = &u;
+	}
+	AssistPlan plan;
+	plan.keep.push_back(lead->id);
+	for (const auto& u: units) {
+		if (u.id == lead->id) continue;
+		if (top(u) && u.kind.faction == lead->kind.faction) plan.keep.push_back(u.id);
+		else plan.assist.push_back(u.id);
+	}
+	return plan;
 }
 
 // Mouse: two halves along the line from the group's centre to the pointer (the half nearest the pointer first); Groups: n equal

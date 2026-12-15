@@ -188,16 +188,17 @@ private:
 		for (auto& o: U::Orders(L, unit)) out.push_back({o.id, o.tag, std::move(o.params)});
 		return out;
 	}
-	// port 10-015: the other selected engineers get a guard order on the highest-tier one
-	void AssistHighest() const {
+	// UI-194, port 10-015/17-108: retain the top engineers and send the rest to one of them.
+	void AssistHighest() {
 		I::Members seen;
 		for (const int u: M::Selection())
 			if (const auto* d = U::Of(L, u)) seen.push_back({u, 0.0f, 0.0f, I::KindOf(*d, {Input::CanAssist(d->id)})});
-		const auto lead = I::LeadEngineer(seen);
-		if (!lead) return;
-		std::vector<int> others;
-		for (const auto& m: seen) if (m.kind.engineer && m.id != *lead) others.push_back(m.id);
-		if (!others.empty()) Input::Give(L, others, Input::GUARD, {static_cast<float>(*lead)}, U::Keys().shift ? Input::SHIFT : 0);
+		auto plan = I::FilterEngineers(seen);
+		if (plan.keep.empty()) return Echo("No engineers in the selection.");
+		std::erase_if(plan.assist, [this](int u) { return !U::HasButton(L, u, Input::GUARD); });
+		Input::Give(L, plan.assist, Input::GUARD, {static_cast<float>(plan.keep.front())}, U::Keys().shift ? Input::SHIFT : 0);
+		U::Select(L, plan.keep);
+		Echo("[HUD] Kept " + std::to_string(plan.keep.size()) + " top engineers. Sent " + std::to_string(plan.assist.size()) + " to assist.");
 	}
 	// port 17-103: ask the abort-navigation rule to drop the selection's current path
 	void AbortNav() const {
