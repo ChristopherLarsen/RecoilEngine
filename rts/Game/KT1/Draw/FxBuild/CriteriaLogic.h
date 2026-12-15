@@ -131,8 +131,7 @@ constexpr float GHOST_CULL_RADII = 3.0f;     // DESIGN
 constexpr size_t MARKS_WAITING_MAX = 800;    // DESIGN: gfx_scorch.lua's cap of marks at its highest setting (400 x 2)
 // camera shake wobble (gfx_criteria_shake.lua)
 constexpr float SHAKE_RATE = 37.0f;          // DESIGN: radians per second times the axis rate
-constexpr float SHAKE_UP_SHARE = 0.6f;       // DESIGN
-constexpr float SHAKE_UP_PHASE = 1.0f;       // DESIGN
+constexpr float SHAKE_SIDE_SHARE = 0.48f;    // DESIGN: less movement across than along the blast direction
 constexpr float SHAKE_Z_PHASE = 2.0f;        // DESIGN
 }
 
@@ -191,7 +190,7 @@ enum class ShakeWrite : uint8_t { Hold, Set, End };
 // time steps back when the game pauses). Set: write `offset`. End: our own shake is over, write none. `shaking` is
 // whether the offset written last is ours; with no shake of ours nothing is written (others set the offset too).
 ShakeWrite ShakeStep(ShakeState& s, const ShakeConfig& c, const Core::Fx::Vec3& camera, float now, bool paused,
-	bool& shaking, Core::Fx::Vec3& offset);
+	bool& shaking, Core::Fx::Vec3& offset, bool ortho = false, float strength = 1.0f);
 
 } // namespace KT1::FxBuild
 

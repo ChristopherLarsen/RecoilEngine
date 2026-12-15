@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/ViewSettings/CameraShake.h"
 #include "Game/KT1/Core/FxEvents/FxCriteria.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Core/FxEvents/FxSamples.h"
@@ -163,8 +164,8 @@ struct ShakeConfig {                  // "shake"
 	}
 };
 
-struct Shake { Core::Fx::Vec3 pos; float reach = 0.0f, strength = 0.0f, time = 0.0f, born = 0.0f; };   // reach, strength: U
-struct ShakeState { std::vector<Shake> shakes; };
+using Core::ViewSettings::Shake;
+using Core::ViewSettings::ShakeState;
 
 enum class DeathBand : uint8_t { Small, Medium, Large, AirSmall, AirMedium, AirLarge, WaterSmall, WaterMedium };
 
@@ -204,7 +205,7 @@ void OnDeath(CriteriaState& s, const CriteriaConfig& c, const Core::Fx::Criteria
 void StepCriteria(CriteriaState& s, const CriteriaConfig& c, const ShakeConfig& shake, float now, uint32_t frame,
 	std::vector<DeathMarkAsk>& marks);
 float ShakeAmp(const ShakeConfig& c, const Shake& shake, float distance, float age);       // elmos
-// the camera offset of all live shakes; false: none above the threshold
+// the camera offset of the active shake; false: none above the threshold
 bool CameraOffset(ShakeState& s, const ShakeConfig& c, const Core::Fx::Vec3& camera, float now, Core::Fx::Vec3& offset);
 
 } // namespace KT1::FxBuild

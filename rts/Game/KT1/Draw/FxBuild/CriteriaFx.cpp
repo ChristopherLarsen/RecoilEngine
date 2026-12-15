@@ -84,7 +84,7 @@ void InitCriteria(CriteriaState& s, CriteriaBook& book, const CriteriaConfig& c)
 	s.queue.clear();
 	s.dying.clear();
 	s.plumes.clear();
-	s.shake.shakes.clear();
+	s.shake.reset();
 	s.random.Seed(1);
 	s.frame = 0;
 	s.frameDebris = 0;
@@ -113,8 +113,8 @@ void Flash(CriteriaState& s, const CriteriaConfig& c, const Fx::Vec3& pos, float
 
 void AddShake(CriteriaState& s, const CriteriaEnv& env, const Fx::Vec3& pos, float reach, float strength, float time,
 	float now) {
-	if (!env.shakeOn || reach <= 0.0f) return;
-	s.shake.shakes.push_back({pos, reach, strength, time, now});
+	if (!env.shakeOn || reach <= 0.0f || strength <= 0.0f || time <= 0.0f) return;
+	Core::ViewSettings::StartShake(s.shake, {pos, reach, strength, time, now});
 	s.stats.shakes++;
 }
 
@@ -180,34 +180,37 @@ float ShakeAmp(const ShakeConfig& c, const Shake& shake, float distance, float a
 	return shake.strength * c.strength_elmos * (1.0f - distance / reach);
 }
 
-// the strongest live shake, fading over its time, as a wobble from the clock
+// The ground distance determines the falloff. The eye height has no effect.
 bool CameraOffset(ShakeState& s, const ShakeConfig& c, const Fx::Vec3& camera, float now, Fx::Vec3& offset) {
-	std::erase_if(s.shakes, [now](const Shake& k) { return now - k.born > k.time; });
-	float amp = 0.0f;
-	for (const Shake& k : s.shakes) {
-		const float dx = camera.x - k.pos.x, dz = camera.z - k.pos.z;   // the distance on the ground: the eye's height does not count against the reach (recheck 02-016)
-		const float age = now - k.born;
-		if (k.time <= 0.0f) continue;
-		amp = std::max(amp, ShakeAmp(c, k, std::sqrt(dx * dx + dz * dz), age) * (1.0f - age / k.time));
-	}
 	offset = {};
+	if (!s) return false;
+	if (now >= s->born + s->time) s.reset();
+	if (!s || !s->Live(now)) return false;
+	const float dx = s->pos.x - camera.x, dz = s->pos.z - camera.z;
+	const float distance = std::sqrt(dx * dx + dz * dz);
+	const float age = now - s->born;
+	const float amp = ShakeAmp(c, *s, distance, age) * (1.0f - age / s->time);
 	if (!(amp > c.threshold)) return false;
 	const float t = now * Crit::SHAKE_RATE;
-	offset.x = amp * std::sin(t * c.wobble[0]);
-	offset.y = amp * Crit::SHAKE_UP_SHARE * std::sin(t * c.wobble[1] + Crit::SHAKE_UP_PHASE);
-	offset.z = amp * std::sin(t * c.wobble[2] + Crit::SHAKE_Z_PHASE);   // DESIGN: the third axis
+	const float radial = amp * std::sin(t * c.wobble[0]);
+	const float side = amp * Crit::SHAKE_SIDE_SHARE * std::sin(t * c.wobble[2] + Crit::SHAKE_Z_PHASE);
+	offset = Core::ViewSettings::ShakeOffset(dx, dz, distance, radial, side);
 	return true;
 }
 
 ShakeWrite ShakeStep(ShakeState& s, const ShakeConfig& c, const Fx::Vec3& camera, float now, bool paused,
-	bool& shaking, Fx::Vec3& offset) {
-	if (paused) return ShakeWrite::Hold;
-	if (CameraOffset(s, c, camera, now, offset)) {
+	bool& shaking, Fx::Vec3& offset, bool ortho, float strength) {
+	const bool enabled = !ortho && strength > 0.0f;
+	if (paused && enabled) return ShakeWrite::Hold;
+	if (!paused && CameraOffset(s, c, camera, now, offset) && enabled) {
+		offset.x *= strength;
+		offset.z *= strength;
 		shaking = true;
 		return ShakeWrite::Set;
 	}
 	if (!shaking) return ShakeWrite::Hold;
 	shaking = false;
+	offset = {};
 	return ShakeWrite::End;
 }
 

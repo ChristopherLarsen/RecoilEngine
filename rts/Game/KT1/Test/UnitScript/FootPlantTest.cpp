@@ -44,19 +44,19 @@ KT1_CASE("FOOTPLANT-10", "a footfall shake: reach 21 / strength 0.32 / time 0.26
 	CriteriaState s;
 	CriteriaEnv env;
 	AddShake(s, env, {0, 0, 0}, 21.0f, 0.32f, 0.26f, 1.0f);
-	KT1_CHECK_EQ(s.shake.shakes.size(), size_t(1));
-	KT1_CHECK(Near(s.shake.shakes[0].reach, 21.0f) && Near(s.shake.shakes[0].strength, 0.32f) &&
-		Near(s.shake.shakes[0].time, 0.26f));
-	KT1_CHECK(Near(ShakeAmp(c, s.shake.shakes[0], 0.0f, 0.0f), 1.28f));       // 0.32 x 4 elmos per strength
-	KT1_CHECK(Near(ShakeAmp(c, s.shake.shakes[0], 168.0f, 0.0f), 0.0f));       // 21 map units x 8 elmos
-	KT1_CHECK(Near(ShakeAmp(c, s.shake.shakes[0], 200.0f, 0.0f), 0.0f));
+	KT1_CHECK(s.shake.has_value());
+	KT1_CHECK(Near(s.shake->reach, 21.0f) && Near(s.shake->strength, 0.32f) &&
+		Near(s.shake->time, 0.26f));
+	KT1_CHECK(Near(ShakeAmp(c, *s.shake, 0.0f, 0.0f), 1.28f));       // 0.32 x 4 elmos per strength
+	KT1_CHECK(Near(ShakeAmp(c, *s.shake, 168.0f, 0.0f), 0.0f));       // 21 map units x 8 elmos
+	KT1_CHECK(Near(ShakeAmp(c, *s.shake, 200.0f, 0.0f), 0.0f));
 	CriteriaState none;
 	AddShake(none, env, {0, 0, 0}, 0.0f, 0.32f, 0.26f, 1.0f);
-	KT1_CHECK(none.shake.shakes.empty() && none.stats.shakes == 0u);           // reach 0: no shake
+	KT1_CHECK(!none.shake && none.stats.shakes == 0u);           // reach 0: no shake
 	CriteriaEnv off;
 	off.shakeOn = false;
 	AddShake(none, off, {0, 0, 0}, 21.0f, 0.32f, 0.26f, 1.0f);
-	KT1_CHECK(none.shake.shakes.empty());                                      // the shake switch gates inside
+	KT1_CHECK(!none.shake);                                      // the shake switch gates inside
 }
 
 KT1_CASE("FOOTPLANT-11", "foot planting: a knee above the hip still pitches by the drop's magnitude, as the original") {

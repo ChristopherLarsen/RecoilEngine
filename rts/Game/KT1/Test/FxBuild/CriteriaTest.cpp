@@ -106,11 +106,11 @@ KT1_CASE("FXC-HIT-KINDS", "missiles and shells flash a quarter as wide; a gauss 
 	KT1_CHECK(rim.velLife[3] >= 0.3f && rim.velLife[3] <= 0.45f);
 	const Fx::WeaponFx gauss = Weapon("beam", Fx::WeaponFlag::Gauss);
 	rig.Hit(&gauss, 1.0f);
-	KT1_CHECK_EQ(rig.s.shake.shakes.size(), size_t(1));
-	KT1_CHECK(Near(rig.s.shake.shakes[0].reach, 20) && Near(rig.s.shake.shakes[0].strength, 1));
+	KT1_CHECK(rig.s.shake.has_value() && rig.s.stats.shakes == 1u);
+	KT1_CHECK(Near(rig.s.shake->reach, 20) && Near(rig.s.shake->strength, 1));
 	rig.env.shakeOn = false;
 	rig.Hit(&gauss, 1.0f);
-	KT1_CHECK_EQ(rig.s.shake.shakes.size(), size_t(1));
+	KT1_CHECK(rig.s.shake.has_value() && rig.s.stats.shakes == 1u);
 }
 
 KT1_CASE("FXC-SHAKE", "the shake falls with distance and time and ends; its offset wobbles by the clock") {
@@ -119,28 +119,28 @@ KT1_CASE("FXC-SHAKE", "the shake falls with distance and time and ends; its offs
 	KT1_CHECK(Near(ShakeAmp(c, k, 0, 0), 4.0f) && Near(ShakeAmp(c, k, 80, 0.5f), 2.0f));
 	KT1_CHECK(Near(ShakeAmp(c, k, 160, 0), 0) && Near(ShakeAmp(c, k, 0, 1.1f), 0));
 	ShakeState s;
-	s.shakes.push_back(k);
+	s = k;
 	Fx::Vec3 offset;
 	KT1_CHECK(CameraOffset(s, c, {0, 0, 0}, 10.5f, offset));
 	const float amp = 2.0f, t = 10.5f * 37.0f;
-	KT1_CHECK(At(offset, amp * std::sin(t * 1.7f), amp * 0.6f * std::sin(t * 2.3f + 1.0f),
-		amp * std::sin(t * 1.3f + 2.0f), 0.01f));
+	KT1_CHECK(At(offset, amp * std::sin(t * 1.7f), 0.0f,
+		amp * 0.48f * std::sin(t * 1.3f + 2.0f), 0.01f));
 	KT1_CHECK(!CameraOffset(s, c, {0, 0, 0}, 11.5f, offset));
-	KT1_CHECK_EQ(s.shakes.size(), size_t(0));
+	KT1_CHECK(!s);
 }
 
 KT1_CASE("FXC-SHAKE-PAUSED", "a paused game holds the offset: nothing is computed or dropped, even at an earlier time") {
 	const ShakeConfig c;
 	ShakeState s;
-	s.shakes.push_back({{0, 0, 0}, 20, 1, 1.0f, 10.0f});     // born at 10 s
+	s = Shake{{0, 0, 0}, 20, 1, 1.0f, 10.0f};     // born at 10 s
 	bool shaking = false;
 	Fx::Vec3 offset;
 	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 10.02f, false, shaking, offset) == ShakeWrite::Set && shaking);
 	const Fx::Vec3 held = offset;
 	// the pause steps the drawn time back to before the shake was born
 	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 9.99f, true, shaking, offset) == ShakeWrite::Hold);
-	KT1_CHECK(shaking && At(offset, held.x, held.y, held.z, 0.0f) && s.shakes.size() == size_t(1));
-	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 12.0f, true, shaking, offset) == ShakeWrite::Hold && s.shakes.size() == size_t(1));
+	KT1_CHECK(shaking && At(offset, held.x, held.y, held.z, 0.0f) && s.has_value());
+	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 12.0f, true, shaking, offset) == ShakeWrite::Hold && s.has_value());
 	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 12.0f, false, shaking, offset) == ShakeWrite::End && !shaking);
 	KT1_CHECK(ShakeStep(s, c, {0, 0, 0}, 12.1f, false, shaking, offset) == ShakeWrite::Hold);
 }
@@ -186,9 +186,8 @@ KT1_CASE("FXC-DEATH-MAIN", "the main blast flashes, throws debris, shakes, asks 
 	const int32_t own = static_cast<int32_t>(rig.s.stats.debris) - chainDebris;
 	KT1_CHECK(own >= 25 && own <= 60);          // 4 U: 25 to 60 pieces
 	KT1_CHECK_EQ(rig.s.stats.shakes, static_cast<uint32_t>(plan.count) + 1u);
-	const auto main = std::find_if(rig.s.shake.shakes.begin(), rig.s.shake.shakes.end(),
-		[](const Shake& k) { return Near(k.reach, 120); });
-	KT1_CHECK(main != rig.s.shake.shakes.end() && Near(main->strength, 4) && Near(main->time, 0.5f));
+	const auto& main = rig.s.shake;
+	KT1_CHECK(main && Near(main->reach, 120) && Near(main->strength, 4) && Near(main->time, 0.5f));
 	KT1_CHECK_EQ(rig.s.plumes.size(), size_t(3));          // the cloud, and 8 U of wreck over 5, plus 1
 	KT1_CHECK_EQ(rig.s.stats.plumes, 2u);
 	KT1_CHECK(rig.book.plumes.size() == 3 && rig.book.plumes[0].kind == PlumeKind::Cloud &&

@@ -57,13 +57,12 @@ void System::Shake(const DrawContext& ctx) {
 	if (!prepared) return;
 	const KT1::FxDraw::FxTime now = KT1::FxDraw::TimeOf(ctx.facts, {});
 	const float3 eye = ctx.facts.Camera().pos;
+	const float strength = std::clamp(configHandler->GetFloatSafe("KardashevFxShakeStrength", 1.0f), 0.0f, 2.0f);   // DESIGN: option bounds
 	Vec3 offset;
 	const ShakeWrite write = ShakeStep(criteria.shake, config.shake, {eye.x, eye.y, eye.z}, now.now, DrawPause::Paused(),
-		shaking, offset);
+		shaking, offset, camera->GetProjType() == CCamera::PROJTYPE_ORTHO, strength);
 	if (write == ShakeWrite::Hold) return;
-	// 19-006: the player's shake strength (KardashevFxShakeStrength, 0 to 2, 1 as designed); the on/off switch stays the shake switch
-	const float strength = std::clamp(configHandler->GetFloatSafe("KardashevFxShakeStrength", 1.0f), 0.0f, 2.0f);   // DESIGN: option bounds
-	camera->posOffset = write == ShakeWrite::Set ? float3(offset.x, offset.y, offset.z) * strength : float3(ZeroVector);
+	camera->posOffset = write == ShakeWrite::Set ? float3(offset.x, offset.y, offset.z) : float3(ZeroVector);
 	camera->tiltOffset = ZeroVector;
 }
 
