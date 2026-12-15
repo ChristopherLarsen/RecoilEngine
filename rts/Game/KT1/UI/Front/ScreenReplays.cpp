@@ -259,7 +259,12 @@ private:
 		}
 		std::stable_sort(list.begin(), list.end(), [](const Replay& a, const Replay& b) { return a.is.date > b.is.date; });
 		Value lengths = Kept("replayLengths"), results = Kept("replayResults");
-		for (size_t i = 0; i < std::min(list.size(), HEADERS); ++i) ReadHead(list[i], lengths, results);
+		size_t visible = 0;
+		for (auto& r: list) {
+			if (visible == HEADERS) break;
+			ReadHead(r, lengths, results);
+			if (!r.unreadable) ++visible; // the current session's empty file is removed below
+		}
 		host.Remember("replayLengths", lengths);
 		host.Remember("replayResults", results);
 		std::erase_if(list, [](const Replay& r) { return r.unreadable; });
