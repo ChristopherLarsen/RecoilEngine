@@ -277,6 +277,20 @@ inline bool IsLog(const std::string& msg) {
 	const bool plain = std::all_of(tag.begin(), tag.end(), [](unsigned char c) { return std::isalnum(c) != 0 || c == '_' || c == ':' || c == '-' || c == '.'; });
 	return plain && tag != "MCH";
 }
+// Developer output belongs in the open history only. Observer names have
+// already been converted to player lines by the host.
+inline bool ShowLine(bool diagnostic, bool open) { return open || !diagnostic; }
+
+// A page counts wrapped rows, not messages. Keep it clear of the controls
+// below and the newest alert above even with a raised chat window.
+struct Page { int rows, lift; };
+inline Page ChatPage(int height, int fontHeight, int lift, bool open) {
+	constexpr int controls = 344, alerts = 210;   // DESIGN: layout C, dp
+	const int available = std::max(fontHeight, height - controls - alerts);
+	const int offset = std::clamp(lift, 0, std::max(0, available - fontHeight));
+	return {std::min(open ? WINDOW_LINES : FEED_LINES, (available - offset) / fontHeight), offset};
+}
+
 // dev and test runs keep the log lines
 inline bool LogOption(const std::string& key, const std::string& value) {
 	return !value.empty() && value != "0" && (key.ends_with("_test") || key.starts_with("dev") || key == "e2e" || key.starts_with("ui_test"));
