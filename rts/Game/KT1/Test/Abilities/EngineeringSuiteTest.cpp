@@ -10,16 +10,21 @@
 namespace {
 using namespace KT1::Core::Abilities;
 using KT1::Core::HudBuild::MenuTab;
+using KT1::Core::HudBuild::RequiredSuite;
 }
 
-KT1_CASE("ENGINEERING-SUITE-TAB", "SuiteTab 0/1/2 and MenuTab(1..4) -> 0/1/2/2 (10-096)") {
+KT1_CASE("ENGINEERING-SUITE-TAB", "T3 and T4 use distinct tabs and share the final engineering suite (10-096)") {
 	KT1_CHECK_EQ(SuiteTab(false, false), 0);
 	KT1_CHECK_EQ(SuiteTab(true, false), 1);
 	KT1_CHECK_EQ(SuiteTab(true, true), 2);
 	KT1_CHECK_EQ(MenuTab(1.0f), 0);
 	KT1_CHECK_EQ(MenuTab(2.0f), 1);
 	KT1_CHECK_EQ(MenuTab(3.0f), 2);
-	KT1_CHECK_EQ(MenuTab(4.0f), 2);
+	KT1_CHECK_EQ(MenuTab(4.0f), 3);
+	KT1_CHECK_EQ(RequiredSuite(1.0f), 0);
+	KT1_CHECK_EQ(RequiredSuite(2.0f), 1);
+	KT1_CHECK_EQ(RequiredSuite(3.0f), 2);
+	KT1_CHECK_EQ(RequiredSuite(4.0f), 2);
 }
 
 KT1_CASE("ENGINEERING-SUITE-GATE", "BuildTabAllowed refusals: tab 2 needs ENG3, tab 1 needs ENG2, tab 0 always (10-096)") {
@@ -35,6 +40,11 @@ KT1_CASE("ENGINEERING-SUITE-GATE", "BuildTabAllowed refusals: tab 2 needs ENG3, 
 	KT1_CHECK(!BuildTabAllowed(2, ReachTab(SuiteTab(false, false), eng2)));
 	KT1_CHECK(BuildTabAllowed(2, ReachTab(SuiteTab(false, false), eng3)));
 	KT1_CHECK(!BuildTabAllowed(1, ReachTab(SuiteTab(true, false), gone)));
+	const int superUnit = RequiredSuite(4.0f);
+	KT1_CHECK(!BuildTabAllowed(superUnit, SuiteTab(true, false)));
+	KT1_CHECK(BuildTabAllowed(superUnit, SuiteTab(true, true)));
+	KT1_CHECK(BuildTabAllowed(superUnit, ReachTab(SuiteTab(true, false), eng3)));
+	KT1_CHECK(!BuildTabAllowed(superUnit, ReachTab(SuiteTab(true, true), gone)));
 }
 
 KT1_CASE("ENGINEERING-SUITE-REACH", "ReachTab: {1}->1, {1,2}->2, {2,-1}->0, {1,-1,2}->2 (10-096)") {

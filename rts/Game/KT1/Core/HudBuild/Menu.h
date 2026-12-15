@@ -170,6 +170,12 @@ inline int MenuTab(std::optional<float> t) {     // a tier's menu tab, 0..3
 	if (t && *t >= 1.0f && *t <= 3.0f) return static_cast<int>(*t) - 1;   // REQ RE UI-209: tech tiers 1-3
 	return 0;
 }
+// 10-096: the super-unit tab is separate in the HUD. A buildable T4
+// design still needs the same final engineering suite as T3.
+inline int RequiredSuite(std::optional<float> tier) {
+	const int tab = MenuTab(tier);
+	return tab == SUPER ? T3 : tab;
+}
 inline int MenuTier(const Def& def) {            // 0..3
 	auto t = def.Number("tier");
 	if (!def.params.contains("tier")) t = def.Number("eco_tier");

@@ -69,7 +69,7 @@ const char* Of(const Abilities::State& s, const AB::TaskNow& t) {
 	if (static_cast<AB::Task>(t.kind) == AB::Task::Install) return Text(s, t.name);
 	return static_cast<AB::Task>(t.kind) == AB::Task::Remove ? SLOT_NAMES[t.slot] : "";
 }
-// 10-096: a build target's menu tab, by the tier keys the HUD reads (Core/HudBuild/Menu.h)
+// 10-096: a build target's required engineering suite, by the tier keys the HUD reads (Core/HudBuild/Menu.h)
 int32_t BuildTabOf(int32_t target) {
 	const UnitDef* ud = unitDefHandler->GetUnitDefByID(target);
 	if (ud == nullptr) return 0;
@@ -78,7 +78,7 @@ int32_t BuildTabOf(int32_t target) {
 		tier = DefParams::Num(*ud, "eco_tier");
 		if (!tier && !DefParams::Has(*ud, "eco_tier")) tier = DefParams::Num(*ud, "techlevel");
 	}
-	return Core::HudBuild::MenuTab(tier);
+	return Core::HudBuild::RequiredSuite(tier);
 }
 // 10-096: what a queued command does to the suite's reach; the slot copy walks the queue in order, so a removal
 // after a queued install still drops the reach to the base
