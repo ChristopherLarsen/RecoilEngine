@@ -65,6 +65,12 @@ KT1_CASE("HUD-BUILD-UPGRADES", "chains, prerequisites, the confirmation and the 
 	KT1_CHECK(u.NeedsConfirm("Gun", "Arm") && !u.NeedsConfirm("Arm", "Big arm") && !u.NeedsConfirm("", "Arm"));
 	KT1_CHECK(u.Steps("Big arm", "Arm", {}) == std::vector<std::string>({"Big arm"}));
 	KT1_CHECK(u.Listed("left") == std::vector<std::string>({"Arm", "Big arm", "Gun"}));
+	KT1_CHECK(u.Offered("Big arm", {"Arm", "Big arm"}));
+	KT1_CHECK(!u.Offered("Big arm", {"Big arm"}) && !u.Offered("Big arm", {"Arm"}));
+	KT1_CHECK(u.Conflict("Gun", {"Arm"}) && u.Conflict("Arm", {"Arm"}));
+	KT1_CHECK(!u.Conflict("Big arm", {"Arm"}));
+	u.all.push_back({"Radar", "back", ""});
+	KT1_CHECK(!u.Conflict("Radar", {"Arm"}));
 }
 KT1_CASE("HUD-STRIP-TECH", "the selection panel's tech rank: tiers 1-4 from tier, eco_tier or techlevel; none last") {
 	HK::Def a, b, c, d;

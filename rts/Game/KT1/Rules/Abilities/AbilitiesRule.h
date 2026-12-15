@@ -1,8 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule Abilities: the rule class, shared by its files (KT1Abilities.cpp says what it does).
 
-#ifndef KT1_RULES_ABILITIES_RULE_H
-#define KT1_RULES_ABILITIES_RULE_H
+#pragma once
 
 #include <cstdint>
 #include <map>
@@ -70,7 +69,8 @@ public:
 	void UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed);
 	void AurasFrame(int32_t f);                              // 13-049 / 13-010: the regen aura's buffs
 	void Now(int32_t u, int32_t name, bool remove);
-	int32_t AllowUpgrade(int32_t u, int32_t cmd);            // 0 yes, 1 no, 2 refuse
+	void RestoreUpgrades(int32_t unit, const Core::Abilities::CarriedUpgrades& carried);
+	int32_t AllowUpgrade(int32_t u, int32_t cmd, bool shifted);            // 0 yes, 1 no, 2 refuse
 	static bool Banned(const std::string& upgrade);          // port 10-042: named in the match's restrict_units
 
 	State state;
@@ -132,5 +132,3 @@ public:
 };
 
 } // namespace KT1
-
-#endif

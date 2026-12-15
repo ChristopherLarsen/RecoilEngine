@@ -193,7 +193,7 @@ int Abilities::UpgradeCallIn(const std::string& callin, lua_State* L, int first)
 		if (cmd < 0) return Yes(L, BuildCommandAllowed(unit, -cmd, PassDoors::Shift(L, first + 5)));   // 10-096: a build target's tab
 		const char* reason = UpgradeReason(cmd);
 		if (reason == nullptr) return Yes(L, true);
-		const int32_t r = AllowUpgrade(unit, cmd);
+		const int32_t r = AllowUpgrade(unit, cmd, PassDoors::Shift(L, first + 5));   // DESIGN: options table
 		CUnit* u = r == 2 ? Doors::Unit(unit) : nullptr;   // DESIGN: refused, with the reason
 		if (u != nullptr) Doors::Refuse(*u, reason);
 		return Yes(L, r == 0);

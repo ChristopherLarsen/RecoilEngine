@@ -27,9 +27,25 @@ int32_t State::Want(const Carrier& c) const {
 
 bool State::CanInstall(const Upgraded& u, int32_t name) const {
 	const Upgrade* up = Find(u, name);
-	if (up == nullptr) return false;
+	if (up == nullptr || up->slot < 0 || up->slot >= SLOTS) return false;
 	const int32_t cur = u.slots[static_cast<size_t>(up->slot)];
 	return up->requires_ != 0 ? cur == up->requires_ : cur == 0;
+}
+
+bool State::CanStart(const Upgraded& u, Task kind, int32_t which) const {
+	if (kind == Task::Install) return CanInstall(u, which);
+	if (kind == Task::Remove) return which >= 0 && which < SLOTS && u.slots[static_cast<size_t>(which)] != 0;
+	return values.roles[TELE] != 0 && u.installed.count(values.roles[TELE]) != 0;
+}
+
+void State::Project(Upgraded& u, Task kind, int32_t which) const {
+	if (!CanStart(u, kind, which)) return;
+	if (kind == Task::Install) Install(u, *Find(u, which));
+	if (kind == Task::Remove) {
+		int32_t& held = u.slots[static_cast<size_t>(which)];
+		if (const Upgrade* up = Find(u, held)) Empty(u, *up);
+		held = 0;
+	}
 }
 
 void State::Install(Upgraded& u, const Upgrade& up) const {

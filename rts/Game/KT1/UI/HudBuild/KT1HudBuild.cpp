@@ -39,6 +39,12 @@ bool Upgradable(int unit) {
 	for (const auto& b: U::Buttons(unit)) if (b.id == UPGRADE_ORDER) return true;
 	return false;
 }
+std::set<std::string> InstallNames(const std::vector<U::Button>& buttons) {
+	std::set<std::string> names;
+	for (const auto& b: buttons)
+		if (b.id > INSTALL_FROM && b.id <= INSTALL_TO && !b.disabled) names.insert(b.name);
+	return names;
+}
 } // namespace
 
 HudBuild::HudBuild(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_build.lua")) {}
@@ -238,12 +244,16 @@ void HudBuild::AddChain(Model& model, const std::vector<int>& sel) {
 void HudBuild::AddUpgrades(Model& model, const std::vector<int>& sel) {
 	if (!CanUpgrade(sel)) return;
 	const auto queued = Queued(sel.front());
+	const auto offered = InstallNames(U::Buttons(sel.front()));
+	const auto& set = SetOf(sel.front());
 	for (const char* slot: SLOTS) {
 		const auto installed = Installed(sel.front(), slot);
-		for (const auto& name: SetOf(sel.front()).Listed(slot)) {
+		for (const auto& name: set.Listed(slot)) {
+			if (!set.Offered(name, offered)) continue;
 			Item it;
 			it.kind = Item::Kind::Upgrade;
 			it.name = name;
+			if (sel.size() == 1 && set.Conflict(name, queued)) it.why = "Upgrade already queued in this slot";
 			it.label = name + (installed == name ? " (installed)" : queued.contains(name) ? " (queued)" : "");
 			model[B::OTHER][0].push_back(std::move(it));
 		}
@@ -554,7 +564,7 @@ void HudBuild::ClickItem(const Item& it, int button, int forced) {
 	switch (it.kind) {
 		case Item::Kind::Option: ClickOption(it, button, forced); return;
 		case Item::Kind::Template: Call("WG.hudBuildData.Template", {static_cast<float>(it.index), static_cast<float>(button)}); return;
-		case Item::Kind::Upgrade: Upgrade(it.name); return;
+		case Item::Kind::Upgrade: if (it.why.empty()) Upgrade(it.name); return;
 		case Item::Kind::Arrow: return;
 		case Item::Kind::TierUp:
 		case Item::Kind::Step: {
@@ -600,16 +610,20 @@ void HudBuild::Install(int unit, const std::string& name, bool shift, bool remov
 	const auto* u = set.Find(name);
 	if (u == nullptr) return;
 	const auto buttons = U::Buttons(unit);
+	const auto queued = Queued(unit);
+	if (!set.Offered(name, InstallNames(buttons)) || set.Conflict(name, queued)) return;
+	// UI-253: preserve the active task and any queued prerequisites when extending its chain.
+	shift = shift || M::Float(U::Param(L, unit, "cmd_upgrading"), 0.0f) == 1.0f;
+	for (const auto& step: queued) if (set.PrerequisiteOf(step, name)) shift = true;
 	int n = 0;
 	if (removeFirst) {   // leaf 17-225: the held upgrade's removal is queued ahead of the new one
 		const auto gone = std::find_if(buttons.begin(), buttons.end(),
 			[&](const U::Button& b) { return b.name == "Remove " + u->slot && b.id > REMOVE_BASE && b.id < INSTALL_FROM + 100; });
-		if (gone != buttons.end()) {
-			U::Give(L, {unit}, gone->id, {}, shift ? U::SHIFT : U::NONE);
-			++n;
-		}
+		if (gone == buttons.end() || gone->disabled) return;
+		U::Give(L, {unit}, gone->id, {}, shift ? U::SHIFT : U::NONE);
+		++n;
 	}
-	for (const auto& step: set.Steps(name, removeFirst && n > 0 ? std::string() : Installed(unit, u->slot), Queued(unit))) {
+	for (const auto& step: set.Steps(name, removeFirst ? std::string() : Installed(unit, u->slot), queued)) {
 		const auto found = std::find_if(buttons.begin(), buttons.end(),
 			[&](const U::Button& b) { return b.name == step && b.id >= INSTALL_FROM && b.id <= INSTALL_TO; });
 		if (found == buttons.end()) continue;
@@ -625,6 +639,8 @@ void HudBuild::Upgrade(const std::string& name) {
 	const bool shift = U::Keys().shift;
 	std::string held, conflict;
 	for (const int unit: sel) {
+		const auto& set = SetOf(unit);
+		if (!set.Offered(name, InstallNames(U::Buttons(unit))) || set.Conflict(name, Queued(unit))) continue;
 		const auto installed = Installed(unit, u->slot);
 		if (!SetOf(unit).NeedsConfirm(installed, name)) {
 			Install(unit, name, shift);

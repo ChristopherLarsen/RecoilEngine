@@ -42,6 +42,54 @@ KT1_CASE("ABILITIES-UPGRADES", "an extending suite needs the one below, replaces
 	KT1_CHECK(u.installed.empty() && EffectsOf(s, u).rate == 10.0f);
 }
 
+KT1_CASE("ABILITIES-QUEUE", "queued prerequisites, removals and teleport are checked in order against their actual slot") {
+	State s = Set();
+	s.values.roles[TELE] = 1;
+	Upgraded actual;
+	Upgraded queued = actual;
+	KT1_CHECK(!s.CanStart(queued, Task::Remove, 0) && !s.CanStart(queued, Task::Teleport, 0));
+	s.Project(queued, Task::Install, 2);   // missing its prerequisite
+	KT1_CHECK(queued.installed.empty());
+	s.Project(queued, Task::Install, 1);
+	KT1_CHECK(s.CanStart(queued, Task::Install, 2) && s.CanStart(queued, Task::Teleport, 0));
+	KT1_CHECK(!s.CanStart(actual, Task::Install, 2));   // replacing loses the pending prerequisite
+	s.Project(queued, Task::Install, 2);
+	KT1_CHECK(!s.CanStart(queued, Task::Install, 2) && s.CanStart(queued, Task::Remove, 0));
+	s.Project(queued, Task::Remove, 0);
+	KT1_CHECK(s.CanStart(queued, Task::Install, 1) && !s.CanStart(queued, Task::Install, 2));
+	KT1_CHECK(!s.CanStart(queued, Task::Remove, 0) && !s.CanStart(queued, Task::Teleport, 0));
+}
+
+KT1_CASE("ABILITIES-CAPTURE", "a successor keeps paid and preset enhancements without restarting its old task or preset") {
+	const State s = Set();
+	Def base;
+	base.preset = {1};
+	Upgraded original;
+	original.team = 1;
+	KT1_CHECK(s.InstallPreset(original, base) == 1);
+	s.Install(original, *s.Find(original, 2));   // manual extension, counted towards unit value
+	original.task.emplace();
+	original.task->progress = 0.5f;
+	const CarriedUpgrades carried(original);
+	Upgraded successor;
+	successor.team = 2;
+	successor.baseRate = 10;
+	successor.presetPending = base.preset;
+	carried.Restore(successor);
+	KT1_CHECK(successor.team == 2 && !successor.task && successor.presetPending.empty());
+	KT1_CHECK(successor.slots[0] == 2 && successor.installed.size() == 2 && successor.presetDone.size() == 1);
+	KT1_CHECK(successor.presetDone.count(1) && !successor.presetDone.count(2));
+	KT1_CHECK(EffectsOf(s, successor).rate == 40 && EffectsOf(s, successor).healthAdd == 300);
+	s.Project(original, Task::Remove, 0);
+	successor.presetPending = base.preset;
+	CarriedUpgrades(original).Restore(successor);
+	KT1_CHECK(successor.presetPending.empty() && successor.installed.empty() && successor.presetDone.empty());
+	KT1_CHECK(successor.slots[0] == 0 && EffectsOf(s, successor).rate == 10);
+	original.presetPending = base.preset;   // captured between UnitFinished and the preset's first frame
+	CarriedUpgrades(original).Restore(successor);
+	KT1_CHECK(successor.presetPending == base.preset);
+}
+
 KT1_CASE("ABILITIES-PRESET", "a gate preset installs its upgrades free at completion, prerequisites included, all or nothing (CMD-007 v3)") {
 	State s = Set();
 	Def d1;

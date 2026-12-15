@@ -1,8 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule EcoFrame: the rule class, shared by its files (KT1EcoFrame.cpp says what it does).
 
-#ifndef KT1_RULES_ECOFRAME_RULE_H
-#define KT1_RULES_ECOFRAME_RULE_H
+#pragma once
 
 #include <cstdint>
 #include <optional>
@@ -15,6 +14,7 @@
 #include "Game/KT1/Core/EconomyRules/T36.h"
 #include "Game/KT1/Core/EconomyRules/Upgrade.h"
 #include "Game/KT1/KT1Rule.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/BuildSteps/BuildStepsSystem.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 
@@ -108,10 +108,14 @@ private:
 	Economy::ConsumerId consumer = 0;
 	std::vector<float> ownRate;                   // by unit def: an upgrading structure's own build rate
 	std::vector<uint8_t> isFactory;               // by unit def: a factory or a plant
-	struct { int level = 0; bool hasXp = false; float xp = 0, maxHealth = 0, silo = -1, siloProg = 0, shield = 1, fuel = -1; } carried;   // a captured unit's, within the call
+	struct {
+		int level = 0;
+		bool hasXp = false;
+		float xp = 0, maxHealth = 0, silo = -1, siloProg = 0, shield = 1, fuel = -1;
+		std::optional<bool> shieldOn;
+		std::optional<Core::Abilities::CarriedUpgrades> upgrades;
+	} carried;   // a captured unit's, within the call
 	bool carrying = false;
 };
 
 } // namespace KT1
-
-#endif

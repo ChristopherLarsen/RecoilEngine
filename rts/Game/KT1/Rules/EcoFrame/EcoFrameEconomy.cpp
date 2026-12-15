@@ -23,6 +23,7 @@
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 #include "Lua/LuaUtils.h"
@@ -130,12 +131,19 @@ void EcoFrame::Pause(const CB::Pending& p) {
 			carried.silo = SiloApi::Store(p.a);   // port 10-038: missiles and shield charge survive capture
 			carried.siloProg = SiloApi::Progress(p.a);
 			carried.shield = ShieldsApi::Fraction(p.a);
+			carried.shieldOn.reset();
+			if (Toggles::Allowed(p.a, Core::Toggles::Cap::Shield))
+				carried.shieldOn = Toggles::Working(p.a, Core::Toggles::Cap::Shield);
+			carried.upgrades = AbilitiesApi::CaptureUpgrades(p.a);
 			if (!FuelApi::Get(p.a, carried.fuel)) carried.fuel = -1;   // PARITY:10-038: fuel survives capture too
 			carrying = true;
 			NoRemains(p.a, true);
 			break;
 		}
 		case CB::Await::Captured:
+			if (carrying && carried.upgrades && Doors::Unit(p.b) != nullptr)
+				AbilitiesApi::RestoreUpgrades(p.b, *carried.upgrades);
+			carried.upgrades.reset();
 			if (CUnit* u = carrying ? Doors::Unit(p.b) : nullptr; u != nullptr && Veterancy::Active() && (carried.level > 0 || carried.hasXp)) {
 				Veterancy::Carry(p.b, carried.hasXp, carried.xp, carried.level);   // VET-001/002: level and experience carry over
 				Veterancy::SetBase(p.b, carried.maxHealth / (1 + static_cast<float>(carried.level) * config.healthStep));
@@ -144,6 +152,8 @@ void EcoFrame::Pause(const CB::Pending& p) {
 			}
 			if (carrying && Doors::Unit(p.b) != nullptr) {
 				if (carried.silo >= 0) SiloApi::Carry(p.b, carried.silo, carried.siloProg);
+				// ORD-012 R2: an enhancement may supply the toggle, so restore its state after the upgrades.
+				if (carried.shieldOn.has_value()) Toggles::Set(p.b, Core::Toggles::Cap::Shield, *carried.shieldOn);
 				if (carried.shield < 1) ShieldsApi::SetFraction(p.b, carried.shield);
 				if (carried.fuel >= 0) FuelApi::Set(p.b, carried.fuel);
 			}
