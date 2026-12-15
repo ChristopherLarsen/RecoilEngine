@@ -32,6 +32,7 @@ enum class Reason : uint8_t { None, Collapsed, Off, Carried, Drained };
 struct ShieldDef {
 	Kind kind = Kind::Other;
 	float max = 0;                 // shd_max_health
+	bool byUpgrade = false;        // shd_by_upgrade: up only while an installed upgrade grants the shield toggle (11-115)
 	float radius = 0;              // elmos (shd_radius x elmos per map unit)
 	float height = 0;              // elmos above the unit's position (shd_center_height)
 	float decay = -1;              // seconds, shd_decay_time or the values' shd.decay_time; < 0: none (DECAY_TIME)

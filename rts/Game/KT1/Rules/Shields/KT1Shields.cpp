@@ -223,6 +223,7 @@ private:
 			SH::ShieldDef& d = state.defs[id];
 			d.kind = SH::KindOf(*kind);
 			d.max = ParamNumber(cp, "shd_max_health", 0);
+			d.byUpgrade = ParamNumber(cp, "shd_by_upgrade", 0) > 0;
 			d.radius = ParamNumber(cp, "shd_radius", 0) * elmosPerMu;
 			d.height = ParamNumber(cp, "shd_center_height", 0) * elmosPerMu;
 			d.decay = ParamNumber(cp, "shd_decay_time", NONE);
@@ -330,8 +331,12 @@ private:
 		if (u == nullptr) return;   // (its UnitDestroyed takes the shield first)
 		const SH::ShieldDef& d = state.defs[s.def];
 		SH::StepInputs in;
-		in.active = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Shield) ?
-			Toggles::Working(u->id, Core::Toggles::Cap::Shield) : u->activated;
+		if (d.byUpgrade)   // 11-115: the shield an installed upgrade grants: up while granted and toggled on
+			in.active = Toggles::Active() && Toggles::Allowed(u->id, Core::Toggles::Cap::Shield)
+				&& Toggles::Working(u->id, Core::Toggles::Cap::Shield);
+		else
+			in.active = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Shield) ?
+				Toggles::Working(u->id, Core::Toggles::Cap::Shield) : u->activated;
 		in.carried = u->GetTransporter() != nullptr;
 		in.upkeepRequested = d.upkeep > 0 || d.paidUpkeep;
 		if (in.active && !in.carried && in.upkeepRequested) {

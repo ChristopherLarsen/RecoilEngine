@@ -293,7 +293,10 @@ bool IntelCoverage::IsCloaked(const CUnit& u, const IC::Def& d) const {
 	if (it != u.modParams.end() && std::holds_alternative<float>(it->second.value) && std::get<float>(it->second.value) == 1.0f) return true;
 	const bool cloak = Toggles::Active() && Toggles::Test(u.id, Core::Toggles::Cap::Cloak) ?
 		Toggles::Working(u.id, Core::Toggles::Cap::Cloak) : u.activated;
-	return d.cloak && cloak && !Economy::UpkeepBlocksWork(Context(gs->GetLuaSimFrame()), u.id);
+	// 11-115: cloak an installed upgrade granted (the def has none of its own); the def needs mayCloak (int_cloak_param)
+	const bool grant = Toggles::Active() && !Toggles::Test(u.id, Core::Toggles::Cap::Cloak)
+		&& Toggles::Allowed(u.id, Core::Toggles::Cap::Cloak) && Toggles::Working(u.id, Core::Toggles::Cap::Cloak);
+	return ((d.cloak && cloak) || grant) && !Economy::UpkeepBlocksWork(Context(gs->GetLuaSimFrame()), u.id);
 }
 
 // F.SrcLua and the loop around it
