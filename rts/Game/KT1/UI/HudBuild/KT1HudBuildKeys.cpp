@@ -28,12 +28,15 @@ void HudBuild::MarkKeys() {
 	Class("hud", "bkeys", on);
 }
 bool HudBuild::BuildKeys() {
-	if (hidden || M::Selection().empty() || !shown) return false;
+	if (hidden || M::Selection().empty() || !shown || !OpenType(B::BUILD)) return false;
 	keys = ProfileString("buildkeyscheme") == "ours" ? Keys::Types : Keys::Tiers;   // REQ BATCH4 #12: the original starts at the tier
 	return true;
 }
 bool HudBuild::OpenType(int t) {
 	if (!B::TypeUsable(usable, t)) return false;
+	if (type == t) return true;
+	HideDetail();
+	if (t == B::SELECTION) keys = Keys::Off;
 	type = t;
 	tier.reset();
 	page = 1;
@@ -41,14 +44,14 @@ bool HudBuild::OpenType(int t) {
 	return true;
 }
 bool HudBuild::OpenTier(int t) {
-	if (!type || t < 0 || t >= B::TIERS || usable[*type][t] == 0) return false;
+	if (!type || type == B::SELECTION || t < 0 || t >= B::TIERS || usable[*type][t] == 0) return false;
 	tier = t;
 	page = 1;
 	dirty = true;
 	return true;
 }
 void HudBuild::NextType() {
-	if (hidden || M::Selection().empty()) return;
+	if (!shown || hidden || M::Selection().empty()) return;
 	const int from = type.value_or(-1);
 	for (int k = 1; k <= B::TYPES; ++k) if (OpenType((from + k) % B::TYPES)) return;
 }
@@ -62,7 +65,7 @@ bool HudBuild::PickItem(int n, bool shift) {      // the n-th cell of the shown 
 void HudBuild::Number(int d, bool shift) {
 	if (keys == Keys::Types) {
 		if (d < 1 || d > B::TYPES) return;
-		if (OpenType(d - 1)) keys = Keys::Tiers;
+		if (OpenType(d - 1)) keys = type == B::SELECTION ? Keys::Off : Keys::Tiers;
 		else Denied();
 	} else if (keys == Keys::Tiers) {
 		if (d < 1 || d > B::TIERS) return;
@@ -93,7 +96,7 @@ bool HudBuild::OriginalKey(int key, bool shift) {
 		if (dirty) Rebuild();
 		keys = Keys::Items;
 		const int i = (page - 1) * barSize + got->item;
-		if (i <= static_cast<int>(cells.size()) && cells[i - 1].kind != Item::Kind::Arrow) {
+		if (got->item <= barSize && i <= static_cast<int>(cells.size()) && cells[i - 1].kind != Item::Kind::Arrow) {
 			ClickItem(Item(cells[i - 1]), 0, 0);
 			if (!shift) keys = Keys::Off;
 		} else Denied();
@@ -115,15 +118,15 @@ bool HudBuild::Key(int key, bool ctrl, bool alt, bool shift, bool blocked) {
 		return true;
 	}
 	if (ctrl || alt) return false;
+	if (key == '[' || key == ']') {
+		TurnPage(key == '[' ? -1 : 1);
+		return true;
+	}
 	if (ProfileString("buildkeyscheme") != "ours") return OriginalKey(key, shift);
 	const bool letter = key >= 'a' && key <= 'z';
 	if (key >= '0' && key <= '9' && !shift) {     // a digit never reaches the group keys while build keys are on
 		Number(key - '0', false);
 		MarkKeys();
-		return true;
-	}
-	if (key == '[' || key == ']') {
-		TurnPage(key == '[' ? -1 : 1);
 		return true;
 	}
 	if (key == 'b') {                             // B again: off
@@ -135,7 +138,7 @@ bool HudBuild::Key(int key, bool ctrl, bool alt, bool shift, bool blocked) {
 	const auto place = letter ? B::KEYS.find(static_cast<char>(key)) : std::string_view::npos;
 	if (place == std::string_view::npos) return letter;
 	if (keys == Keys::Types) {
-		if (place < static_cast<size_t>(B::TYPES) && OpenType(static_cast<int>(place))) keys = Keys::Items;
+		if (place < static_cast<size_t>(B::TYPES) && OpenType(static_cast<int>(place)) && type != B::SELECTION) keys = Keys::Items;
 	} else if (Live(blocked)) {
 		PickItem(static_cast<int>(place) + 1, shift);
 	}
@@ -165,8 +168,10 @@ void HudBuild::Load(const std::string& packed) {
 		const auto colon = row.find(':'), equals = row.find('=');
 		if (colon == std::string::npos || equals == std::string::npos) continue;
 		const int tr = std::atoi(row.substr(equals + 1).c_str());
-		for (int ty = 0; ty < B::TYPES; ++ty)
-			if (row.substr(colon + 1, equals - colon - 1) == B::TYPE_ID[ty] && tr >= 1 && tr <= B::TIERS) commanderTier[std::atoi(row.c_str())][ty] = tr - 1;
+		const auto category = row.substr(colon + 1, equals - colon - 1);
+		if (tr < 1 || tr > B::TIERS) continue;
+		if (category == B::TYPE_ID[B::BUILD] || category == "buildings")
+			commanderTier[std::atoi(row.c_str())][B::BUILD] = tr - 1;
 	}
 }
 
@@ -175,7 +180,6 @@ void HudBuild::Layout() {
 	for (const char* id: {"build", "detail", "cyclepv", "build-queue"}) if (auto* e = HudKit::El(id)) e->RemoveAttribute("style");
 	dragging = false;
 	Class("hud", "placing-drag", false);
-	for (int k = B::MIN_ROWS; k <= B::MAX_ROWS; ++k) Class("hud", ("menu-r" + std::to_string(k)).c_str(), false);
 	Class("build-foot", "hidden", false);
 	Class("build-tabs", "icons", false);
 }
@@ -228,8 +232,8 @@ void HudBuild::Answered() {                       // after the questions of one 
 
 int HudBuild::Query(const std::string& name) {    // what still-Lua parts and the checks read
 	if (name == "tier") {                         // "T": the template keys live
-		if (type == B::OTHER) lua_pushstring(L, "T");
-		else if (tier) lua_pushstring(L, std::to_string(*tier + 1).c_str());
+		if (type == B::BUILD && tier == B::TEMPLATES) lua_pushstring(L, "T");
+		else if (type == B::BUILD && tier) lua_pushstring(L, std::to_string(*tier + 1).c_str());
 		else lua_pushnil(L);
 	} else if (name == "type") {
 		if (type) lua_pushstring(L, B::TYPE_ID[*type]);
@@ -349,7 +353,11 @@ int HudBuild::Event(const std::string& name) {
 		lastGrid.reset();
 		dirty = true;
 	} else if (name == "settype") {
-		for (int t = 0; t < B::TYPES; ++t) if (ArgString(0) == B::TYPE_ID[t]) type = t;
+		const auto id = ArgString(0);
+		if (id == "units" || id == "buildings") OpenType(B::BUILD);
+		else if (id == "other") {
+			if (!OpenType(B::UPGRADES) && OpenType(B::BUILD)) OpenTier(B::TEMPLATES);
+		} else for (int t = 0; t < B::TYPES; ++t) if (id == B::TYPE_ID[t]) OpenType(t);
 		page = 1;
 		dirty = true;
 	} else if (name == "setpage") {

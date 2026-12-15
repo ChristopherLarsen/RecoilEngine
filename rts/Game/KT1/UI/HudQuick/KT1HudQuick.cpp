@@ -369,6 +369,7 @@ private:
 				if (!idle) tip.title += " (busy)";
 			} else {
 				inner = "<div class=\"qcount\">" + Q::Count(list.size()) + "</div>";
+				inner += "<div class=\"qexpand\" id=\"qe-" + id + "\" tip=\"Show idle groups\">" + (flyout == id ? "&gt;" : "&lt;") + "</div>";
 				if (flyout == id) inner += Q::Flyout(Entries(id));
 			}
 			out += Q::Button(kind, tip, cmd && !idle, Face(Shown(id)), inner);
@@ -376,11 +377,14 @@ private:
 		return out;
 	}
 
+	bool expandPressed = false;
 	void Wire(const std::string& kind) {
+		// The small edge button opens the list without changing the selection.
+		if (kind != "cmd") On("qe-" + kind, "mousedown", [this](const Rml::Dictionary&) { expandPressed = true; });
 		On("qb-" + kind, "mousedown", [this, kind](const Rml::Dictionary& ev) {
 			if (std::exchange(inFlyout, false)) return;   // a press in the flyout is the flyout's
 			Press p{Rml::Get(ev, "button", 0), ev.find("shift_key") != ev.end() || ev.find("ctrl_key") != ev.end(), Rml::Get(ev, "shift_key", 0) != 0, Rml::Get(ev, "ctrl_key", 0) != 0};
-			if (p.button == RIGHT && kind != "cmd" && Ours()) {
+			if (std::exchange(expandPressed, false) || (p.button == RIGHT && kind != "cmd" && Ours())) {
 				flyout = flyout == kind ? std::string() : kind;
 				lastMarkup.reset();
 				Render();
@@ -428,7 +432,7 @@ private:
 		const auto above = [&](Rml::Element* e) { if (over(e)) top = std::max(top, e->GetAbsoluteTop() + e->GetOffsetHeight()); };
 		above(HudKit::El("minimap"));
 		if (auto* column = HudKit::El("rcol")) for (int i = 0; i < column->GetNumChildren(); ++i) above(column->GetChild(i));
-		for (const char* id: {"chatfeed", "chatline"}) if (auto* e = HudKit::El(id); over(e)) bottom = std::min(bottom, e->GetAbsoluteTop());
+		for (const char* id: {"chatfeed", "chatline", "ucard", "info"}) if (auto* e = HudKit::El(id); over(e)) bottom = std::min(bottom, e->GetAbsoluteTop());
 		return {top, bottom};
 	}
 	// the pin (owner 2026-10-30): the strip's top stays put while kinds come and go

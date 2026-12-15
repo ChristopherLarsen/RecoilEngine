@@ -3,6 +3,7 @@
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudUnitPanel/Tiles.h"
 #include "Game/KT1/Test/KT1Test.h"
+#include <set>
 
 using namespace KT1::Core::HudKit;
 
@@ -42,9 +43,18 @@ KT1_CASE("HUD-INFO-03", "silo text, ages, name lists and shields") {
 	KT1_CHECK(!ShieldFill(50.0f, 0.0f, true) && ShieldFill(50.0f, 100.0f, true) == 0.5f && ShieldFill(50.0f, 100.0f, false) == 0.0f);
 }
 
-KT1_CASE("HUD-INFO-04", "the order bar fits its tiles, centred") {
+KT1_CASE("HUD-INFO-04", "commands keep their places and overflow only the contextual row") {
 	using namespace KT1::Core::HudUnitPanel;
-	KT1_CHECK(TileLeft(0) == 284 && TileLeft(1) == 324);
-	KT1_CHECK(Box(0).width == 286 && Box(0).marginLeft == -143);
-	KT1_CHECK(Box(2).width == 366 && Box(2).marginLeft == -183);
+	const auto slots = Arrange({"repair", "guard", "move", "toggle_shield", "manualfire", "firestate", "reclaim", "capture", "extra", "other", "last", "more"});
+	KT1_CHECK(slots[0] == 13 && slots[1] == 5 && slots[2] == 1 && slots[5] == 6);
+	KT1_CHECK(slots[6] == 11 && slots[7] == 12);
+	KT1_CHECK(slots[3] != slots[4] && slots[11] >= 14);
+	KT1_CHECK(PageCount(slots) == 2);
+	for (int page = 0; page < 2; ++page) {
+		std::set<int> occupied;
+		for (int slot: slots) {
+			const int cell = VisibleCell(slot, page);
+			if (cell >= 0) KT1_CHECK(cell < 14 && occupied.insert(cell).second);
+		}
+	}
 }

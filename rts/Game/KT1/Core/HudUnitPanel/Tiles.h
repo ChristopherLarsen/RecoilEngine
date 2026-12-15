@@ -1,44 +1,62 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// The order bar's second set of tiles, packed after the basic set (code/LuaUI/Widgets/hud_unitpanel.lua). No engine include.
-
-#ifndef KT1_CORE_HUD_UNIT_PANEL_TILES_H
-#define KT1_CORE_HUD_UNIT_PANEL_TILES_H
+// PARITY-VALUES. Preferred command positions from lua/ui/game/orders.lua and layouts/orders_mini.lua.
+#pragma once
 
 #include <algorithm>
+#include <array>
+#include <string>
+#include <vector>
 
 namespace KT1::Core::HudUnitPanel {
 
-constexpr int STEP = 40, PAD = 4, BASIC = 7;   // DESIGN: dp, gen_hud_skin.py ORD_STEP and ORD_PAD; the basic set's tiles
+constexpr int COLUMNS = 7; // PARITY:UI-ORDERS
+constexpr int PITCH = 42, INSET = 8, TOP = 52; // DESIGN: glass tile pitch, frame and heading in dp
 
-inline int TileLeft(int index) { return PAD + (BASIC + index) * STEP; }   // from 0; dp
-struct BarBox { int width, marginLeft; };
-inline BarBox Box(int tiles) {
-	const int width = 2 * PAD + (BASIC + tiles) * STEP - 2;   // DESIGN: the tile's own gap
-	return {width, -(width / 2)};                             // DESIGN: centred
+inline int Preferred(const std::string& action) {
+	constexpr std::array common{"fight", "move", "attack", "patrol", "stop", "guard", "firestate"};
+	const auto it = std::find(common.begin(), common.end(), action);
+	if (it != common.end()) return static_cast<int>(it - common.begin());
+	if (action == "ord_attack_move") return 0; // PARITY:UI-ORDERS
+	if (action == "manualfire" || action == "toggle_shield" || action == "toggle_weapon") return 7; // PARITY:UI-ORDERS
+	if (action == "silobuild" || action == "unloadunits" || action == "toggle_intel" || action == "toggle_jamming") return 8; // PARITY:UI-ORDERS
+	if (action == "cmd_teleport" || action == "missilelaunch" || action == "strategiclaunch" || action == "ferry"
+			|| action == "sacrifice" || action == "toggle_stealth" || action == "toggle_production") return 9; // PARITY:UI-ORDERS
+	if (action == "dive" || action == "toggle_generic") return 10; // PARITY:UI-ORDERS
+	if (action == "reclaim" || action == "toggle_cloak" || action == "toggle_special") return 11; // PARITY:UI-ORDERS
+	if (action == "capture") return 12; // PARITY:UI-ORDERS
+	if (action == "repair" || action == "dock") return 13; // PARITY:UI-ORDERS
+	return -1;
 }
 
-// DESIGN: the first row sits below both side panels. Keep overflow between
-// the build and unit cards, growing upward without moving the basic buttons.
-struct Rows {
-	int columns, upperColumns, upperLeft, above;
-	int Left(int i) const {
-		if (i < columns) return PAD + i * STEP;
-		return upperLeft + (i - columns) % upperColumns * STEP;
+// Reserve preferred places first. A collision takes the next free contextual button,
+// then another page. Preserve native command ids and the order of unranked actions.
+inline std::vector<int> Arrange(const std::vector<std::string>& actions) {
+	std::array<bool, 2 * COLUMNS> taken{};
+	std::vector<int> slots;
+	for (const auto& action: actions) {
+		const int at = Preferred(action);
+		if (at >= 0 && !taken[at]) {
+			taken[at] = true;
+			slots.push_back(at);
+		} else slots.push_back(-1);
 	}
-	int Top(int i) const {
-		const int row = i < columns ? 0 : 1 + (i - columns) / upperColumns;
-		return 3 + (above - row) * STEP;
+	int next = COLUMNS;
+	for (int& slot: slots) {
+		if (slot >= 0) continue;
+		while (next < int(taken.size()) && taken[next]) ++next;
+		slot = next++;
 	}
-	int Height() const { return 44 + above * STEP; }
-};
-inline Rows Fit(int count, int viewDp) {
-	constexpr int EDGE = 8, BUILD = 220, CARD = 304; // DESIGN: side panels with margins, dp
-	const int columns = std::clamp((viewDp - 2 * (EDGE + PAD)) / STEP, BASIC, std::max(BASIC, count));
-	const int upper = std::clamp((viewDp - BUILD - CARD - 2 * PAD) / STEP, 1, columns);
-	const int left = std::max(PAD, PAD + (columns - upper) * STEP / 2 - (CARD - BUILD) / 2);
-	return {columns, upper, left, (std::max(0, count - columns) + upper - 1) / upper};
+	return slots;
 }
+
+inline int PageCount(const std::vector<int>& slots) {
+	return slots.empty() ? 1 : std::max(1, *std::max_element(slots.begin(), slots.end()) / COLUMNS);
+}
+inline int VisibleCell(int slot, int page) {
+	if (slot < COLUMNS) return slot;
+	return slot / COLUMNS == page + 1 ? COLUMNS + slot % COLUMNS : -1;
+}
+inline int Left(int cell) { return INSET + cell % COLUMNS * PITCH; }
+inline int Top(int cell) { return TOP + cell / COLUMNS * PITCH; }
 
 } // namespace KT1::Core::HudUnitPanel
-
-#endif

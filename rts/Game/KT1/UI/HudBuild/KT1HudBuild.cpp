@@ -4,6 +4,7 @@
 #include "KT1HudBuild.h"
 
 #include "Game/KT1/Host/HudIcons.h"
+#include "Game/KT1/Core/HudOrders/Grid.h"
 
 #include "Game/KT1/KT1Register.h"
 #include "System/Log/ILog.h"
@@ -27,7 +28,7 @@ constexpr int UPGRADE_ORDER = 39300;      // eco_upgrade.lua CMD_UPGRADE: DESIGN
 constexpr int INSTALL_FROM = 39200, INSTALL_TO = 39249;   // DESIGN (order ids): unit_cmd_upgrades.lua
 constexpr int REMOVE_BASE = 39250;                         // DESIGN (order ids): the removal orders follow the installs, one per slot
 constexpr int CHAIN_MOST = 8;             // DESIGN: upgrade_chain.lua's loop guard
-constexpr int CELL_ICON = 40;             // DESIGN: a tile's icon size, dp
+constexpr int CELL_ICON = 30;             // DESIGN: a tile's icon size, dp
 constexpr float QUEUE_EVERY = 0.25f;      // DESIGN: seconds, as the Lua
 constexpr float CARD_GAP = 8.0f, CARD_WIDTH = 260.0f;   // DESIGN: dp, hud_build.lua PlaceCard
 inline constexpr std::array SLOTS{"left", "right", "back"};
@@ -61,7 +62,6 @@ void HudBuild::Taken() {
 	lastPager.reset();
 	lastQueue.reset();
 	lastControls.reset();
-	lastRows.reset();
 	answers.clear();
 	asked.clear();
 	dirty = true;
@@ -165,14 +165,14 @@ std::set<std::string> HudBuild::Queued(int unit) const {
 }
 
 int HudBuild::OfferedTier(const std::vector<int>& sel) const {   // REQ CMD-008 v5 R2: ENG2/ENG3 installed or queued
-	if (!CanUpgrade(sel) || SetOf(sel.front()).Find("ENG2") == nullptr) return B::TIERS - 1;
+	if (!CanUpgrade(sel) || SetOf(sel.front()).Find("ENG2") == nullptr) return B::SUPER;
 	const auto queued = Queued(sel.front());
 	const auto has = [&](const char* n) {
 		if (queued.contains(n)) return true;
 		for (const char* slot: SLOTS) if (Installed(sel.front(), slot) == n) return true;
 		return false;
 	};
-	return has("ENG3") ? B::TIERS - 1 : has("ENG2") ? 1 : 0;
+	return has("ENG3") ? B::SUPER : has("ENG2") ? 1 : 0;
 }
 
 void HudBuild::AddOptions(Model& model, const std::vector<int>& sel) {
@@ -204,7 +204,7 @@ void HudBuild::AddOptions(Model& model, const std::vector<int>& sel) {
 	for (auto& it: items) {
 		it.count = queued[it.def->id];
 		const int tab = factoryOnly && B::MenuTier(*it.def) > 0 && (it.def->factory || it.def->builder) ? B::MenuTier(*it.def) - 1 : B::MenuTier(*it.def);
-		auto& list = model[(it.def->Structure() || it.def->Placed()) ? B::BUILDINGS : B::UNITS][tab];
+		auto& list = model[B::BUILD][tab];
 		list.push_back(std::move(it));
 	}
 }
@@ -218,7 +218,7 @@ void HudBuild::AddChain(Model& model, const std::vector<int>& sel) {
 		Item it;
 		it.kind = Item::Kind::TierUp;
 		it.label = "Upgrade";
-		model[B::OTHER][t].push_back(std::move(it));
+		model[B::BUILD][t].push_back(std::move(it));
 		return;
 	}
 	// REQ BATCH4 #6: the whole chain after the buildable list, an arrow cell before each step
@@ -229,13 +229,13 @@ void HudBuild::AddChain(Model& model, const std::vector<int>& sel) {
 		if (step == nullptr) break;
 		Item arrow;
 		arrow.kind = Item::Kind::Arrow;
-		arrow.label = "\f";
-		model[B::BUILDINGS][t].push_back(std::move(arrow));
+		arrow.label = ">";
+		model[B::BUILD][t].push_back(std::move(arrow));
 		Item it;
 		it.kind = Item::Kind::Step;
 		it.def = step;
 		it.label = step->title;
-		model[B::BUILDINGS][t].push_back(std::move(it));
+		model[B::BUILD][t].push_back(std::move(it));
 		next = step->Param("eco_upgrade_to");
 	}
 }
@@ -245,7 +245,8 @@ void HudBuild::AddUpgrades(Model& model, const std::vector<int>& sel) {
 	const auto queued = Queued(sel.front());
 	const auto offered = InstallNames(U::Buttons(sel.front()));
 	const auto& set = SetOf(sel.front());
-	for (const char* slot: SLOTS) {
+	for (size_t slotIndex = 0; slotIndex < SLOTS.size(); ++slotIndex) {
+		const char* slot = SLOTS[slotIndex];
 		const auto installed = Installed(sel.front(), slot);
 		for (const auto& name: set.Listed(slot)) {
 			if (!set.Offered(name, offered)) continue;
@@ -254,7 +255,7 @@ void HudBuild::AddUpgrades(Model& model, const std::vector<int>& sel) {
 			it.name = name;
 			if (sel.size() == 1 && set.Conflict(name, queued)) it.why = "Upgrade already queued in this slot";
 			it.label = name + (installed == name ? " (installed)" : queued.contains(name) ? " (queued)" : "");
-			model[B::OTHER][0].push_back(std::move(it));
+			model[B::UPGRADES][slotIndex].push_back(std::move(it));
 		}
 	}
 }
@@ -262,7 +263,9 @@ void HudBuild::AddUpgrades(Model& model, const std::vector<int>& sel) {
 HudBuild::Model HudBuild::MenuModel(const std::vector<int>& sel) {
 	Model model;
 	AddOptions(model, sel);
-	for (size_t i = 0; i < templates.size(); ++i) {
+	AddChain(model, sel);
+	const bool builder = std::any_of(model[B::BUILD].begin(), model[B::BUILD].end(), [](const auto& choices) { return !choices.empty(); });
+	for (size_t i = 0; builder && i < templates.size(); ++i) {
 		Item it;
 		it.kind = Item::Kind::Template;
 		it.label = templates[i].label;
@@ -270,9 +273,8 @@ HudBuild::Model HudBuild::MenuModel(const std::vector<int>& sel) {
 		it.def = templates[i].icon > 0 ? U::Find(templates[i].icon) : nullptr;
 		it.builder = it.def != nullptr;
 		it.index = static_cast<int>(i) + 1;
-		model[B::OTHER][0].push_back(std::move(it));
+		model[B::BUILD][B::TEMPLATES].push_back(std::move(it));
 	}
-	AddChain(model, sel);
 	AddUpgrades(model, sel);
 	return model;
 }
@@ -292,21 +294,15 @@ void HudBuild::CountKinds(const std::vector<int>& sel) {
 	}
 }
 
-void HudBuild::PlaceBar(bool visible, bool hasQueue) {
-	if (lastRows != menuRows) {
-		for (int k = B::MIN_ROWS; k <= B::MAX_ROWS; ++k) Class("hud", ("menu-r" + std::to_string(k)).c_str(), k == menuRows);
-		lastRows = menuRows;
-		lastGrid.reset();
-		barSize = B::PageSize(menuRows);
-	}
-	Class("build-foot", "hidden", !(visible && hasQueue));
-}
-
 void HudBuild::ChooseTier(const std::vector<int>& sel) {
 	const bool commander = CommanderSelection(sel);
 	const auto before = type;
 	const int count = type ? B::TierCount(usable, *type) : 0;
-	if (count != lastTierCount) tier.reset();     // REQ BATCH4 #1: tier tabs changed: the start tier again
+	// UI-210: keep templates open while available construction tiers change.
+	if (count != lastTierCount && tier != B::TEMPLATES) {
+		tier.reset();
+		page = 1;
+	}
 	if (!tier) {
 		const auto ty = B::Pick(usable, type, std::nullopt).type;
 		std::optional<int> remembered;
@@ -319,7 +315,7 @@ void HudBuild::ChooseTier(const std::vector<int>& sel) {
 	const auto pick = B::Pick(usable, type, tier);
 	type = pick.type;
 	tier = pick.tier;
-	if (commander && type && tier) for (const int u: sel) commanderTier[u][*type] = *tier;
+	if (commander && type == B::BUILD && tier && tier != B::TEMPLATES) for (const int u: sel) commanderTier[u][*type] = *tier;
 	lastTierCount = type ? B::TierCount(usable, *type) : 0;
 	if (before != type) page = 1;
 }
@@ -329,25 +325,25 @@ void HudBuild::Rebuild() {
 	const auto sel = M::Selection();
 	const bool any = !sel.empty() && !M::Spectating();   // observers never see these panels (INT-09, L2)
 	Call("WG.hudBuildData.Templates");
-	Model model;
-	int largest = 0;
-	if (any) {
-		model = MenuModel(sel);
-		for (int ty = 0; ty < B::TYPES; ++ty)
-			for (int tr = 0; tr < B::TIERS; ++tr) usable[ty][tr] = static_cast<int>(model[ty][tr].size());
-		largest = B::Largest(usable);
-	}
-	shown = any && largest > 0;
-	if (shown) menuRows = B::Rows(largest);
+	shown = any;
 	Show("build", shown);
-	PlaceBar(shown, shown && (!Producers().empty() || CommandQueueUnit().has_value()));
 	if (!shown) {
+		usable = {};
+		type.reset();
+		tier.reset();
+		queueAll = false;
 		HideDetail();
 		keys = Keys::Off;
-		selectionKnown = false;                   // owner 2026-11-14: selecting the same builder again is a new selection
+		selectionKnown = false;
 		return;
 	}
+	auto model = MenuModel(sel);
+	for (int ty = 0; ty < B::TYPES; ++ty)
+		for (int tr = 0; tr < B::TIERS; ++tr) usable[ty][tr] = static_cast<int>(model[ty][tr].size());
+	usable[B::SELECTION][0] = static_cast<int>(sel.size());
 	if (!selectionKnown || sel != lastSelection) {
+		HideDetail();
+		queueAll = false;
 		selectionKnown = true;
 		lastSelection = sel;
 		tier.reset();
@@ -357,6 +353,17 @@ void HudBuild::Rebuild() {
 	}
 	ChooseTier(sel);
 	Tabs();
+	const bool selection = type == B::SELECTION;
+	Class("build", "show-selection", selection);
+	const bool queueVisible = !selection && (!Producers().empty() || CommandQueueUnit().has_value());
+	Class("build-foot", "hidden", !queueVisible);
+	if (selection) {
+		keys = Keys::Off;
+		cells.clear();
+		pages = 1;
+		Pager();
+		return;
+	}
 	if (type && tier) Grid(std::move(model[*type][*tier]));
 	Queue();
 	Controls();
@@ -365,10 +372,17 @@ void HudBuild::Rebuild() {
 // the tabs are rewritten only when the markup changes (FAC-03: a press must land on a live element)
 void HudBuild::Tabs() {
 	std::string types, tiers;
-	for (int t = 0; t < B::TYPES; ++t) types += B::Tab(TypeId(t), t == type, B::TypeUsable(usable, t), B::TYPE_LABEL[t], nullptr);
-	for (int t = 0; t < B::TIERS; ++t) {
+	for (int t = 0; t < B::TYPES; ++t) {
+		const bool can = B::TypeUsable(usable, t);
+		const char* reason = t == B::BUILD ? "No construction options for this selection" : "Select a unit with upgrade slots";
+		types += B::Tab(TypeId(t), t == type, can, B::TYPE_LABEL[t], can ? "Cycle views with Tab" : reason);
+	}
+	const bool slots = type == B::UPGRADES;
+	const int count = slots ? static_cast<int>(B::SLOT_LABEL.size()) : int(B::TIERS);
+	for (int t = 0; type != B::SELECTION && t < count; ++t) {
 		const bool can = type && usable[*type][t] > 0;
-		tiers += B::Tab(TierId(t), t == tier, can, "T" + std::to_string(t + 1), can ? nullptr : B::LOCKED_TIP);
+		const char* reason = slots ? "No upgrades in this slot" : t == B::TEMPLATES ? "No saved templates" : "No options at this tier";
+		tiers += B::Tab(TierId(t), t == tier, can, slots ? B::SLOT_LABEL[t] : B::TIER_LABEL[t], can ? nullptr : reason);
 	}
 	const auto set = [](const char* id, std::optional<std::string>& last, const std::string& rml) {
 		auto* e = HudKit::El(id);
@@ -381,12 +395,7 @@ void HudBuild::Tabs() {
 		for (int t = 0; t < B::TYPES; ++t) OnClick(TypeId(t), [this, t] { OpenType(t); });
 	}
 	if (!set("build-tierbar", lastTiers, tiers)) return;
-	for (int t = 0; t < B::TIERS; ++t) OnClick(TierId(t), [this, t] {
-		if (!type || usable[*type][t] == 0) return;
-		tier = t;
-		page = 1;
-		dirty = true;
-	});
+	for (int t = 0; type != B::SELECTION && t < count; ++t) OnClick(TierId(t), [this, t] { OpenTier(t); });
 }
 
 void HudBuild::Pager() {
@@ -428,6 +437,7 @@ void HudBuild::Grid(std::vector<Item> items) {
 	pages = at.pages;
 	Pager();
 	std::string rml;
+	const bool original = ProfileString("buildkeyscheme") != "ours";
 	const bool keyLetters = ProfileIs("keyletters", true);   // leaf 17-081: the option (values [true, false], default false)
 	for (int k = 1; k <= barSize; ++k) {
 		const int i = at.first + k - 1;
@@ -435,11 +445,17 @@ void HudBuild::Grid(std::vector<Item> items) {
 		if (i <= at.last) {
 			const auto& it = items[i - 1];
 			c.empty = false;
+			c.shortcut = B::Shortcut(k, original);
 			c.off = !it.why.empty();
+			c.divider = it.kind == Item::Kind::Arrow;
 			c.option = it.builder && it.def != nullptr;
 			c.count = it.count;
 			c.label = it.label;
 			c.image = Image(it.def, CELL_ICON, it.builder);
+			if (it.kind == Item::Kind::Upgrade) {
+				const auto icon = Core::HudOrders::InstallIcon(Core::HudKit::Lower(it.name));
+				c.image = "<div class=\"ti ic-" + icon + "\"></div><div class=\"plabel\">" + Core::HudKit::Esc(it.label) + "</div>";
+			}
 			c.tpl = it.kind == Item::Kind::Template;
 			if (c.tpl) {   // leaf 17-032: option tplnamecut, a whole number of characters; empty or 0: the whole name
 				const auto cut = ProfileString("tplnamecut");
@@ -460,6 +476,7 @@ void HudBuild::Grid(std::vector<Item> items) {
 	}
 	cells = std::move(items);
 	if (lastGrid == rml) return;
+	HideDetail();
 	lastGrid = rml;
 	if (auto* e = HudKit::El("build-grid")) e->SetInnerRML(rml);
 	for (int i = at.first; i <= at.last; ++i) {
@@ -516,6 +533,7 @@ void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why) 
 	cardWhy = why;
 	if (auto* e = HudKit::El("detail")) e->SetInnerRML(rml);
 	detail = true;
+	Class("hud", "build-detail", true);
 	Show("detail", true);
 	Call("WG.hud.emit", {std::string("detail"), true});
 	Call("WG.hudBuildData.Detail", {static_cast<float>(def.id), builder});
@@ -534,12 +552,14 @@ void HudBuild::ShowUpgrade(const std::string& name) {   // UI-171
 	cardDef = nullptr;
 	if (auto* e = HudKit::El("detail")) e->SetInnerRML(rml);
 	detail = true;
+	Class("hud", "build-detail", true);
 	Show("detail", true);
 	Call("WG.hud.emit", {std::string("detail"), true});
 }
 void HudBuild::HideDetail() {
 	if (!detail) return;
 	detail = false;
+	Class("hud", "build-detail", false);
 	cardDef = nullptr;
 	Call("WG.hudBuildData.Detail");
 	Show("detail", false);
@@ -739,7 +759,7 @@ void HudBuild::Update(float dt) {
 	progress += dt;
 	if (progress > QUEUE_EVERY) {
 		progress = 0.0f;
-		if (shown && !hidden) {
+		if (shown && !hidden && type != B::SELECTION) {
 			Queue();
 			Controls();
 		}

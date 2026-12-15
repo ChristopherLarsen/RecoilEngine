@@ -141,7 +141,7 @@ std::string HudBuild::CommandQueue() {
 	const auto buttons = U::Buttons(*unit);
 	for (int i = 1; i <= static_cast<int>(orders.size()); ++i) {
 		const auto& o = orders[i - 1];
-		if (i > B::QUEUE_MAX) {
+		if (!queueAll && i > B::QUEUE_MAX) {
 			rml += Fmt("<div class=\"qmore\" id=\"bq-more\">(...) + %d</div>", static_cast<int>(orders.size()) - B::QUEUE_MAX);
 			break;
 		}
@@ -154,13 +154,15 @@ std::string HudBuild::CommandQueue() {
 			+ Esc(upgrade ? name + " \xC2\xB7 click: remove" : name) + "\"><div class=\"blabel\">" + Esc(upgrade ? name : std::string()) + "</div></div>";
 		queue.push_back({*unit, 0, 0, static_cast<int>(o.tag)});
 	}
+	if (queueAll && orders.size() > B::QUEUE_MAX) rml += "<div class=\"qmore\" id=\"bq-more\">less</div>";
 	return rml;
 }
 
 void HudBuild::Queue() {
 	const auto producers = Producers();
 	queue.clear();
-	const auto rml = producers.empty() ? CommandQueue() : FactoryQueue(producers.front(), producers.size());
+	auto rml = producers.empty() ? CommandQueue() : FactoryQueue(producers.front(), producers.size());
+	if (rml.empty() && !producers.empty()) rml = "<div class=\"qnote\">Queue empty</div>";
 	if (lastQueue != rml && !drag) {              // a drag keeps its cells until the release
 		lastQueue = rml;
 		if (auto* e = HudKit::El("build-queue")) e->SetInnerRML(rml);

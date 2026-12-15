@@ -97,22 +97,24 @@ KT1_CASE("HUD-ORDERS-OVERFLOW", "the last mode and transport stay addressable af
 
 KT1_CASE("HUD-ORDERS-FIT", "all command and toggle hit boxes fit without overlap across resolutions and UI scales") {
 	namespace P = KT1::Core::HudUnitPanel;
-	for (int width: {800, 1024, 1280, 1920, 2560}) {
-		for (int count: {7, 16, 35, 52, 64}) {
-			const auto rows = P::Fit(count, width);
-			const auto box = P::Box(rows.columns - P::BASIC);
-			KT1_CHECK(box.width <= width && rows.Height() <= 450);
+	for (int count: {7, 16, 35, 52, 64}) {
+		std::vector<std::string> actions{"fight", "move", "attack", "patrol", "stop", "guard", "reclaim"};
+		actions.resize(count, "toggle_shield");
+		const auto slots = P::Arrange(actions);
+		std::vector<int> visits(count);
+		for (int page = 0; page < P::PageCount(slots); ++page) {
+			std::array<bool, 14> taken{};
 			for (int i = 0; i < count; ++i) {
-				const int x = rows.Left(i), y = rows.Top(i);
-				KT1_CHECK(x >= 0 && x + 38 <= box.width && y >= 0 && y + 38 <= rows.Height());
-				if (i >= rows.columns) {
-					const int screen = x + (width - box.width) / 2;
-					KT1_CHECK(screen >= 220 && screen + 38 <= width - 304);
-				}
-				for (int k = 0; k < i; ++k)
-					KT1_CHECK(std::abs(x - rows.Left(k)) >= 38 || std::abs(y - rows.Top(k)) >= 38);
+				const int cell = P::VisibleCell(slots[i], page);
+				if (cell < 0) continue;
+				++visits[i];
+				KT1_CHECK(P::Left(cell) >= 0 && P::Left(cell) + 40 <= 308);
+				KT1_CHECK(P::Top(cell) >= 42 && P::Top(cell) + 40 <= 154);
+				KT1_CHECK(!taken.at(cell));
+				taken.at(cell) = true;
 			}
 		}
+		for (int i = 0; i < count; ++i) KT1_CHECK(visits[i] == (slots[i] < P::COLUMNS ? P::PageCount(slots) : 1));
 	}
 }
 

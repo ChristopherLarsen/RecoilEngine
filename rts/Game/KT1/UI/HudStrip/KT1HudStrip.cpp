@@ -28,7 +28,6 @@ using HudKit::Class;
 
 constexpr float LEFT_MIN = 320.0f, WIDTH = 640.0f;   // DESIGN: dp, the strip's least left edge and its width (tools/ui/hudstyle/gen_hud_skin.py)
 constexpr int TILES = 12;                 // DESIGN: first row
-constexpr int PITCH = 44, SIDE = 112;     // DESIGN: portrait pitch and summary with frame padding, dp
 constexpr int FACE_PX = 27;               // DESIGN: strategic fallback for defs without a portrait
 constexpr float EVERY = 0.25f;            // DESIGN: seconds
 constexpr float HEALTHY = 0.6f, CRITICAL = 0.3f;     // PLACEHOLDER (UI-SPEC 5.7 names no values), as the info card
@@ -71,8 +70,8 @@ protected:
 			key = now;
 			tiles.clear();
 			canSave = false;
-			Show("selstrip", units.size() > 1);      // one unit: the unit card shows it (Q39 coverage)
-			if (units.size() > 1) {
+			Show("selstrip", !units.empty());
+			if (!units.empty()) {
 				Tiles(units);
 				Render();
 				Call("WG.hudNative.Ask", {std::string(Info().name), std::string("save"), std::string("panel"), std::string("HudTemplates"), std::string("cansave")});
@@ -175,11 +174,6 @@ private:
 	void Render() {
 		auto* strip = HudKit::El("selstrip");
 		if (strip == nullptr) return;
-		const int columns = std::min(static_cast<int>(tiles.size()), TILES);
-		const int width = SIDE + PITCH * columns;
-		strip->SetProperty("width", std::to_string(width) + "dp");
-		strip->SetProperty("margin-left", std::to_string(-width / 2) + "dp");
-		strip->SetProperty("left", "50%");
 		std::string rml = "<div class=\"ss-side\" id=\"ss-side\"><div class=\"ss-sum\" id=\"ss-sum\"></div>"
 			"<div class=\"ss-bar\"><div class=\"ss-fill\" id=\"ss-hp\"></div></div>"
 			"<div class=\"ss-bar\" id=\"ss-shwrap\"><div class=\"ss-fill shield\" id=\"ss-sh\"></div></div></div>"
@@ -259,7 +253,7 @@ private:
 			if (t.def != 0) kinds.insert(t.def);
 		}
 		const auto whole = Sum(all);
-		HudKit::Text("ss-sum", Fmt("<span>%d</span> units", static_cast<int>(all.size())));
+		HudKit::Text("ss-sum", Fmt("<span>%d</span> %s", static_cast<int>(all.size()), all.size() == 1 ? "unit" : "units"));
 		if (auto* side = HudKit::El("ss-side")) {
 			auto tip = Fmt("%d types   Health %d / %d", static_cast<int>(kinds.size()), Whole(whole.health), Whole(whole.most));
 			if (whole.shieldMost > 0.0f) tip += Fmt("   Shield %d / %d", Whole(whole.shield), Whole(whole.shieldMost));

@@ -52,7 +52,7 @@ protected:
 		return {-80, {   // DESIGN: the widget's layer
 			{"lua", "orders", ""},
 			{"step", "", "", {"#hud.Selection"}},
-			{"on", "selection", "dirty"},
+			{"on", "selection", "selection"},
 			{"on", "hidden", "dirty"},
 			{"on", "keys", "redraw"},
 			{"on", "options", "redraw"},
@@ -73,7 +73,12 @@ protected:
 			{"action", "target_prefer_reset", "preferreset"},
 		}};
 	}
+	void Attach() override {
+		OnClick("orders-prev", [this] { --orderPage; PlaceTiles(); });
+		OnClick("orders-next", [this] { ++orderPage; PlaceTiles(); });
+	}
 	void Taken() override {
+		orderPage = 0;
 		dirty = true;
 		markup.reset();
 		popup = false;
@@ -94,7 +99,11 @@ protected:
 		Watch();
 	}
 	int Event(const std::string& name) override {
-		if (name == "dirty") dirty = true;
+		if (name == "selection") {
+			orderPage = 0;
+			markup.reset();
+			dirty = true;
+		} else if (name == "dirty") dirty = true;
 		else if (name == "redraw") {
 			markup.reset();
 			dirty = true;
@@ -268,26 +277,30 @@ private:
 		MarkPriorities();
 	}
 
-	void PlaceTiles() const {
+	int orderPage = 0;
+	void PlaceTiles() {
 		namespace P = Core::HudUnitPanel;
-		auto* panel = HudKit::El("orders");
 		auto* tiles = HudKit::El("orders-grid");
-		if (!panel || !tiles) return;
-		const auto rows = P::Fit(tiles->GetNumChildren(), static_cast<int>(HudKit::ViewSize().width / HudKit::DpRatio()));
-		const auto box = P::Box(rows.columns - P::BASIC);
-		const auto dp = [](int n) { return std::to_string(n) + "dp"; };
-		panel->SetProperty("width", dp(box.width));
-		panel->SetProperty("margin-left", dp(box.marginLeft));
-		panel->SetProperty("height", dp(rows.Height()));
-		if (auto* hint = HudKit::El("arc-hint")) hint->SetProperty("bottom", dp(rows.Height() + 12));
+		if (!tiles) return;
+		std::vector<std::string> actions;
+		for (int i = 0; i < tiles->GetNumChildren(); ++i)
+			actions.push_back(tiles->GetChild(i)->GetAttribute<Rml::String>("data-action", ""));
+		const auto positions = P::Arrange(actions);
+		const int pages = P::PageCount(positions);
+		orderPage = std::clamp(orderPage, 0, pages - 1);
 		for (int i = 0; i < tiles->GetNumChildren(); ++i) {
 			auto* tile = tiles->GetChild(i);
-			if (i >= P::BASIC) {
-				tile->SetProperty("left", dp(rows.Left(i)));
-				tile->SetClass("pl", true);
-			}
-			tile->SetProperty("top", dp(rows.Top(i)));
+			const int cell = P::VisibleCell(positions[i], orderPage);
+			tile->SetClass("pl", cell >= 0);
+			tile->SetClass("offpage", cell < 0);
+			if (cell < 0) continue;
+			tile->SetProperty("left", std::to_string(P::Left(cell)) + "dp");
+			tile->SetProperty("top", std::to_string(P::Top(cell)) + "dp");
 		}
+		Class("orders-pages", "hidden", pages == 1);
+		Class("orders-prev", "disabled", orderPage == 0);
+		Class("orders-next", "disabled", orderPage + 1 == pages);
+		HudKit::Text("orders-page", std::to_string(orderPage + 1) + " / " + std::to_string(pages));
 	}
 
 	// port 06-061 / 17-199: 1 every selected unit with guns on the snipe list, 0 none, 2 mixed, -1 no unit with guns
