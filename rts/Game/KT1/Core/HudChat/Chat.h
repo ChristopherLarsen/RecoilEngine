@@ -276,11 +276,15 @@ inline bool IsLog(std::string_view msg) {
 	static constexpr std::string_view diagnostics[] = {
 		"Set UnitIcon", "Draw unit icons as UI:", "Hide unit icons with UI:",
 		"Reloaded cmdcolors from file:", "EndGame Graph ", "small digital clock is ",
-		"CTextureRenderAtlas::", "[KT1 mapinfo]", "Warning: /ScreenShot: quality =",
+		"CTextureRenderAtlas::", "Warning: /ScreenShot: quality =",
 		"LuaUI Entry Point:", "LuaSocket Support:", "Loaded UNSYNCED gadget:", "Loaded SYNCED gadget:",
 	};
 	for (const auto prefix: diagnostics)
 		if (msg.starts_with(prefix)) return true;
+	// The logger can decorate tagged lines, including KT1 subsystem names
+	// with spaces and destructor timing entries, before forwarding to chat.
+	if (msg.starts_with("Warning: [")) msg.remove_prefix(sizeof("Warning: ") - 1);
+	if (msg.starts_with("[KT1 ") || msg.starts_with("[~")) return true;
 	if (msg.size() < 2 || msg[0] != '[') return false;   // DESIGN: an opening bracket and a character
 	const auto end = msg.find(']');
 	if (end == std::string::npos || end == 1) return false;
