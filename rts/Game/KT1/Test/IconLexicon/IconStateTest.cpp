@@ -312,23 +312,51 @@ KT1_CASE("ICOSET-BLINK", "parity I-9: a hit blinks the icon off and on for its w
 	IconCreated(w.state, 1);
 	w.Rebuild({w.Own(1)});
 	w.state.dirty.clear();
-	BlinkStart(w.state, w.config.view, 1, 2.0f);
-	BlinkStep(w.state, w.config.view, 2.0f);           // the first half cycle is off
+	BlinkStart(w.state, w.config.view, 1, 0.0f);
+	BlinkStep(w.state, w.config.view, 0.0f);           // the first half cycle is off
 	KT1_CHECK_EQ(w.At(0).width, 0.0f);
 	KT1_CHECK_EQ(w.state.dirty.size(), size_t(1));
 	const float half = 0.5f / w.config.view.blink_hz;
-	BlinkStep(w.state, w.config.view, 2.0f + half * 1.5f);
+	BlinkStep(w.state, w.config.view, 0.0f + half * 1.5f);
 	KT1_CHECK_EQ(w.At(0).width, 20.0f);
 	w.Rebuild({w.Own(1)});                              // a rewrite shows it; the next step hides it again
-	BlinkStep(w.state, w.config.view, 2.0f + half * 2.5f);
+	BlinkStep(w.state, w.config.view, 0.0f + half * 2.5f);
 	KT1_CHECK_EQ(w.At(0).width, 0.0f);
-	BlinkStep(w.state, w.config.view, 2.0f + w.config.view.blink_s + 0.01f);
+	BlinkStep(w.state, w.config.view, 0.0f + w.config.view.blink_s + 0.01f);
 	KT1_CHECK_EQ(w.At(0).width, 20.0f);
 	KT1_CHECK(w.state.lit.empty());
 	BlinkStart(w.state, w.config.view, 1, 3.0f);
 	IconGone(w.state, 1);
 	KT1_CHECK(w.state.lit.empty());
 	KT1_CHECK(!BlinkHidden(w.config.view, 1.0f, 2.0f));
+}
+
+KT1_CASE("ICOSET-BLINK-ZOOM", "an own hit survives a zoom change, repeated hits keep phase and a transfer ends it") {
+	World w;
+	IconCreated(w.state, 1);
+	w.params.force = false;
+	w.Rebuild({w.Own(1)});
+	KT1_CHECK(w.state.instances.empty());
+	const auto& view = w.config.view;
+	const float cycle = 1.0f / view.blink_hz;
+	BlinkStart(w.state, view, 1, 0.0f);
+	BlinkStep(w.state, view, 0.1f * cycle);
+	w.params.force = true;
+	w.Rebuild({w.Own(1)});
+	BlinkStep(w.state, view, 0.2f * cycle);
+	KT1_CHECK_EQ(w.At(0).width, 0.0f);
+	BlinkStart(w.state, view, 1, 0.6f * cycle);
+	for (int frame = 0; frame < 3; ++frame) {
+		BlinkStep(w.state, view, 0.7f * cycle);   // paused
+		KT1_CHECK_EQ(w.At(0).width, 20.0f);
+	}
+	KT1_CHECK_EQ(w.state.lit.size(), size_t(1));
+	BlinkStep(w.state, view, 1.2f * cycle);
+	KT1_CHECK_EQ(w.At(0).width, 0.0f);
+	w.Rebuild({w.Enemy(1, true, true)});
+	BlinkStep(w.state, view, 1.2f * cycle);
+	KT1_CHECK(w.state.lit.empty());
+	KT1_CHECK(w.At(0).width > 0.0f);
 }
 
 KT1_CASE("ICOSET-STEADY", "no allocation after the first frames") {

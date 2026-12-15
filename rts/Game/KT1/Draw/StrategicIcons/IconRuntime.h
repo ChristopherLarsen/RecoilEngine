@@ -13,7 +13,6 @@
 
 #include "Game/KT1/Draw/Common/DrawFeed.h"
 #include "Game/KT1/Host/DrawPhases.h"
-#include "System/Misc/SpringTime.h"
 #include "System/float3.h"
 
 namespace KT1::Icons {
@@ -50,13 +49,12 @@ struct Runtime {
 	bool paused = false;
 	bool failed = false;                     // the shader did not build
 	std::string why;
-	spring_time epoch;
 
 	void Init(const IL::IconConfig& with);   // def classes and the set (Start, and a reloaded config)
 	void Update(const DrawContext& ctx);     // once per drawn frame, before the draw
 	void OnEvent(const DrawFeed::Event& event, bool running);
 	void SwapEngineIcons();
-	float Seconds() const { return (spring_gettime() - epoch).toSecsf(); }
+	static float Seconds(const FrameFacts& facts);
 
 	// what the set reads of one unit; false: dead or not seen (out then names the unit only, and it shows nothing)
 	bool ReadUnit(const DrawView& from, const ViewerView& who, int id, IL::IconUnitFacts& out) const;

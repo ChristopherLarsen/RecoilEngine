@@ -54,7 +54,6 @@ public:
 
 	void Start() override {
 		runtime = std::make_unique<Icons::Runtime>();
-		runtime->epoch = spring_gettime();
 		runtime->Init(config);
 		Icons::SetCurrent(runtime.get());
 		using Kind = DrawFeed::Kind;

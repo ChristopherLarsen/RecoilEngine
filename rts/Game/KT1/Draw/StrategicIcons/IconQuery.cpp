@@ -110,7 +110,7 @@ bool FlickerTest(int unitId) {
 	if (current == nullptr || !current->state.units.Has(unitId)) return false;
 	const int32_t slot = current->state.units.SlotOf(unitId);
 	if (current->state.kind[slot] != static_cast<uint8_t>(IL::IconKind::Full)) return false;
-	IL::BlinkStart(current->state, current->config.view, unitId, current->Seconds());
+	IL::BlinkStart(current->state, current->config.view, unitId, Runtime::Seconds(DrawPhases::Facts()));
 	return true;
 }
 

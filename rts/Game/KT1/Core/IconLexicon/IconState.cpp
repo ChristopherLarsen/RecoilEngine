@@ -404,8 +404,8 @@ bool ApplyIcon(IconState& state, const IconConfig& config, const IconParams& par
 
 bool BlinkHidden(const IconViewConfig& view, float until, float seconds) {
 	if (seconds >= until) return false;
-	const float since = seconds - (until - view.blink_s);
-	const float cycle = since * view.blink_hz;
+	// Repeated hits extend the window without restarting the hidden half.
+	const float cycle = seconds * view.blink_hz;
 	return cycle - std::floor(cycle) < HALF;   // the first half of each cycle is off
 }
 
@@ -420,7 +420,7 @@ void BlinkStep(IconState& state, const IconViewConfig& view, float seconds) {
 	for (size_t i = 0; i < state.lit.size();) {
 		const int32_t slot = state.units.SlotOf(state.lit[i]);
 		const float until = state.blinkUntil[slot];
-		const bool over = seconds >= until;
+		const bool over = seconds >= until || (state.bits[slot] & ICON_OWN) == 0;
 		const int32_t at = state.place[slot];
 		if (at != GONE && state.kind[slot] == static_cast<uint8_t>(IconKind::Full)) {
 			IconInstance& instance = state.instances[at];

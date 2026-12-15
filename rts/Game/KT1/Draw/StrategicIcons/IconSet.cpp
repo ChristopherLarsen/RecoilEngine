@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "IconRuntime.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/IconLexicon/IconForce.h"
 
 #include "Game/KT1/Draw/Common/FrameFacts.h"
@@ -229,6 +230,10 @@ void Runtime::Rebuild(const DrawContext& ctx) {
 	age = 0;
 }
 
+float Runtime::Seconds(const FrameFacts& facts) {
+	return (static_cast<float>(facts.Step()) + facts.StepFraction()) * Core::Rate::StepSeconds();
+}
+
 void Runtime::Update(const DrawContext& ctx) {
 	ReadViewer(ctx.view);
 	ReadParams(ctx.facts);
@@ -237,7 +242,7 @@ void Runtime::Update(const DrawContext& ctx) {
 	if (!state.rebuild) Apply(ctx);
 	if (!state.rebuild) ApplyContacts(ctx);
 	if (state.rebuild) Rebuild(ctx);
-	IL::BlinkStep(state, config.view, Seconds());
+	IL::BlinkStep(state, config.view, Seconds(ctx.facts));
 }
 
 // creation order is kept while the system is switched off too, so a set remade later draws in the same order
@@ -256,13 +261,12 @@ void Runtime::OnEvent(const DrawFeed::Event& e, bool running) {
 			break;
 		case Kind::UnitEnteredLos:
 		case Kind::UnitEnteredRadar: IL::IconSeen(state, e.id); break;
-		case Kind::UnitDamaged: {
-			if (!running || e.damage <= 0.0f || !state.units.Has(e.id)) break;
-			const int32_t slot = state.units.SlotOf(e.id);   // PARITY (icons I-9): only the viewer's own units blink
-			if (state.kind[slot] == static_cast<uint8_t>(IL::IconKind::Full) && (state.bits[slot] & IL::ICON_OWN) != 0)
-				IL::BlinkStart(state, config.view, e.id, Seconds());
+		case Kind::UnitDamaged:
+			// Record a health hit even below the switch zoom. A queued hit keeps
+			// its simulation time, independent of drawing, pausing or replay speed.
+			if (running && !e.paralyzer && e.damage > 0.0f && e.team == viewer.team)
+				IL::BlinkStart(state, config.view, e.id, static_cast<float>(e.step) * Core::Rate::StepSeconds());
 			break;
-		}
 		case Kind::PlayerChanged: IL::IconMarkAll(state); break;
 		default:
 			if (state.units.Has(e.id)) IL::IconMark(state, e.id);
