@@ -191,6 +191,26 @@ KT1_CASE("ECOS-OVERFLOW-IDLE", "an idle ally keeps its balances and accepts only
 	}
 }
 
+KT1_CASE("ECOS-UPKEEP-TOGGLES", "ability switches control upkeep even when engine activation stays on") {
+	namespace TC = KT1::Core::Toggles;
+	using TC::Cap;
+	const auto active = [](uint32_t caps, uint32_t bits, bool activated) {
+		return UpkeepActive(7, activated,
+			[caps](UnitId, Cap cap) { return TC::Test(caps, cap); },
+			[bits](UnitId, Cap cap) { return TC::Working(bits, cap); });
+	};
+	for (const Cap cap : {Cap::Shield, Cap::Intel, Cap::Jamming, Cap::Stealth, Cap::Cloak, Cap::Production}) {
+		const uint32_t on = TC::Set(0, cap, !TC::Inverted(cap));
+		KT1_CHECK(active(TC::Value(cap), on, true));
+		KT1_CHECK(!active(TC::Value(cap), TC::Flip(on, cap), true));
+	}
+	const uint32_t pair = TC::Value(Cap::Stealth) | TC::Value(Cap::Jamming);
+	KT1_CHECK(active(pair, TC::Value(Cap::Stealth), true));
+	KT1_CHECK(!active(pair, pair, true));
+	KT1_CHECK(active(0, 0, true));
+	KT1_CHECK(!active(0, 0, false));
+}
+
 KT1_CASE("ECOS-UPKEEP", "a stalled unit waits its restart delay once supply returns; a field does not") {
 	Upkeep unit, field;
 	unit.perSecond = field.perSecond = {0, 20};

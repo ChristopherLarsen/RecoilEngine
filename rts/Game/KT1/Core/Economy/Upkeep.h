@@ -3,13 +3,13 @@
 // ranges that follow it (ECO-003 v6 R5 a, CMB-009 R2), and a producer's booked output (ECO-014 R3). As game_eco.lua, in
 // its float order. Config gives seconds; the caller converts them to steps (Core/Common/Rate.h). No engine include.
 
-#ifndef KT1_CORE_ECONOMY_UPKEEP_H
-#define KT1_CORE_ECONOMY_UPKEEP_H
+#pragma once
 
 #include <cstdint>
 #include <vector>
 
 #include "Game/KT1/Core/Economy/EconomyTypes.h"
+#include "Game/KT1/Core/Toggles/ToggleCaps.h"
 
 namespace KT1::Core::Registry { class Writer; class Reader; }   // Core/Registry/SaveChunks.h (LUA-FREE H06)
 
@@ -17,6 +17,22 @@ namespace KT1::Core::Economy {
 
 using Step = int32_t;
 constexpr Step NO_STEP = -1;
+
+// REQ SPC-005 R1, ECO-002 R5: one upkeep request per unit. Shared upkeep continues
+// while any of the unit's upkeep abilities is on. Untagged units use engine activation.
+template<class Has, class Working>
+bool UpkeepActive(UnitId unit, bool activated, Has has, Working working)
+{
+	using Toggles::Cap;
+	constexpr Cap caps[] = {Cap::Production, Cap::Shield, Cap::Intel, Cap::Stealth, Cap::Jamming, Cap::Cloak};
+	bool controlled = false;
+	for (const Cap cap : caps) {
+		if (!has(unit, cap)) continue;
+		if (working(unit, cap)) return true;
+		controlled = true;
+	}
+	return !controlled && activated;
+}
 
 struct Upkeep {
 	Amounts perSecond;             // the def's, plus installed enhancements
@@ -66,5 +82,3 @@ private:
 bool FieldRange(float full, float fraction, bool hasHad, float had, float step, float& range);
 
 } // namespace KT1::Core::Economy
-
-#endif
