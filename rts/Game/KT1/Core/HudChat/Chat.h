@@ -15,6 +15,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -269,7 +270,17 @@ inline std::optional<Cycle> Complete(const std::string& text, const std::vector<
 }
 
 // owner 2026-11-11: a line starting with a bracketed tag is a log line; MCH lines are the player's
-inline bool IsLog(const std::string& msg) {
+inline bool IsLog(std::string_view msg) {
+	// Some renderer and LuaUI startup messages have no standard log tag.
+	// Match the raw prefix only so player chat and gameplay alerts still pass.
+	static constexpr std::string_view diagnostics[] = {
+		"Set UnitIcon", "Draw unit icons as UI:", "Hide unit icons with UI:",
+		"Reloaded cmdcolors from file:", "EndGame Graph ", "small digital clock is ",
+		"CTextureRenderAtlas::", "[KT1 mapinfo]", "Warning: /ScreenShot: quality =",
+		"LuaUI Entry Point:", "LuaSocket Support:", "Loaded UNSYNCED gadget:", "Loaded SYNCED gadget:",
+	};
+	for (const auto prefix: diagnostics)
+		if (msg.starts_with(prefix)) return true;
 	if (msg.size() < 2 || msg[0] != '[') return false;   // DESIGN: an opening bracket and a character
 	const auto end = msg.find(']');
 	if (end == std::string::npos || end == 1) return false;
