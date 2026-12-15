@@ -3,8 +3,7 @@
 // everything it reads from the game and writes to it, in the order the walk reaches it, so a trace can answer the same
 // reads again (Replay.h). Unit, feature, team and def ids; float as the Lua's numbers. No engine include.
 
-#ifndef KT1_CORE_BUILD_STEPS_WORLD_H
-#define KT1_CORE_BUILD_STEPS_WORLD_H
+#pragma once
 
 #include <array>
 #include <cstdint>
@@ -116,6 +115,11 @@ struct UnitFacts {
 	}
 };
 
+struct CaptureCargo {
+	std::vector<int32_t> defs;
+	template<class S> void Visit(S&& s) { s.List(defs); }
+};
+
 struct Place {
 	float x = 0;
 	float y = 0;
@@ -196,6 +200,8 @@ public:
 	virtual ~World() = default;
 
 	virtual UnitFacts Unit(UnitId unit) = 0;
+	virtual CaptureCargo CargoOf(UnitId) { return {}; }
+	virtual bool Allied(int32_t team, int32_t other) { return team == other; }
 	virtual Place Where(UnitId unit) = 0;
 	virtual UnitId Building(UnitId unit) = 0;          // what a builder or factory builds now; NONE
 	virtual bool Paused(UnitId unit) = 0;              // REQ ORD-008 R2: a WAIT in front
@@ -229,5 +235,3 @@ public:
 };
 
 } // namespace KT1::Core::BuildSteps
-
-#endif

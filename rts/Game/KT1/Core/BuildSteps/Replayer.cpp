@@ -115,6 +115,9 @@ Trace::ByteReader Replayer::Returned() {
 }
 
 UnitFacts Replayer::Unit(UnitId unit) { return Answered<UnitFacts>(Read::Unit, unit); }
+CaptureCargo Replayer::CargoOf(UnitId unit) { return Answered<CaptureCargo>(Read::CargoOf, unit); }
+bool Replayer::Allied(int32_t team, int32_t) { return Answered<bool>(Read::Allied, team); }
+bool Replayer::MayCreate(int32_t def, int32_t) { return Answered<bool>(Read::MayCreate, def); }
 Place Replayer::Where(UnitId unit) { return Answered<Place>(Read::Where, unit); }
 UnitId Replayer::Building(UnitId unit) { return Answered<UnitId>(Read::Building, unit); }
 bool Replayer::Paused(UnitId unit) { return Answered<bool>(Read::Paused, unit); }

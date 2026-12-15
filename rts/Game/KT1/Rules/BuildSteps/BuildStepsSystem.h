@@ -2,8 +2,7 @@
 // KT1 BuildSteps, the adapter's own header (other systems use BuildStepsApi.h): the system's state around the Core walk,
 // the engine's answers and writes (the walk's World), and the Lua bridge.
 
-#ifndef KT1_RULES_BUILD_STEPS_SYSTEM_H
-#define KT1_RULES_BUILD_STEPS_SYSTEM_H
+#pragma once
 
 #include <cstdint>
 #include <span>
@@ -31,6 +30,8 @@ public:
 	void SetConsumer(Economy::ConsumerId id) { consumer = id; }
 
 	CB::UnitFacts Unit(CB::UnitId unit) override;
+	CB::CaptureCargo CargoOf(CB::UnitId unit) override;
+	bool Allied(int32_t team, int32_t other) override;
 	CB::Place Where(CB::UnitId unit) override;
 	CB::UnitId Building(CB::UnitId unit) override;
 	bool Paused(CB::UnitId unit) override;
@@ -115,5 +116,3 @@ System* Running();
 System* Live();
 
 } // namespace KT1::BuildSteps
-
-#endif

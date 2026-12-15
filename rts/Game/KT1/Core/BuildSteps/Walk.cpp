@@ -114,6 +114,12 @@ void Walk::TakeFacts(const Facts& facts) {
 
 void Walk::Apply(const Input& in) {
 	const bool valid = Valid(in.unit);
+	if (valid && (in.op == Op::Given || in.op == Op::Destroyed)) {
+		// An engine step reported just before a transfer or death must not start a new capture afterwards.
+		for (const UnitId b : captors) {
+			if (b == in.unit || At(b).captureStep == in.unit) At(b).captureStep = NONE;
+		}
+	}
 	switch (in.op) {
 		case Op::Created: Created(in); break;
 		case Op::Existing:

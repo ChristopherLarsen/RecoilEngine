@@ -186,6 +186,29 @@ bool Loads(const std::string& bytes, int32_t units = UNITS, int32_t teams = TEAM
 
 } // namespace
 
+KT1_CASE("BST-SAVE-CAPTURE", "unused room in an older save gives no free energy and a partial grant survives a save") {
+	Writer old;
+	old.U32(1); old.I32(TARGET);
+	old.U32(1); old.I32(CAPTOR); old.F32(0.25f);
+	old.F32(0.25f); old.F32(0.75f); old.I32(3); old.I32(0); old.Bool(true); old.Bool(false);
+	old.U32(1); old.I32(CAPTOR); old.I32(TARGET);
+	Capture c;
+	c.Init(UNITS, 90);
+	const auto legacy = old.Bytes();
+	Reader input(legacy);
+	KT1_CHECK(SaveAccess::Load(c, input) && input.AtEnd() && c.Prepaid(TARGET) == 0);
+	KT1_CHECK(!c.Fund(TARGET, 0.25f, 0.125f));
+	Writer saved;
+	SaveAccess::Save(c, saved);
+	const auto bytes = saved.Bytes();
+	Reader resume(bytes);
+	Capture restored;
+	restored.Init(UNITS, 90);
+	KT1_CHECK(SaveAccess::Load(restored, resume) && resume.AtEnd());
+	KT1_CHECK(restored.Prepaid(TARGET) == 0.125f && restored.Fund(TARGET, 0.25f, 0.125f));
+	KT1_CHECK(restored.Prepaid(TARGET) == 0);
+}
+
 KT1_CASE("BST-SAVE-FIXED", "instant build follows the saved team and resets on a new match") {
 	Walk a, b;
 	Init(a);

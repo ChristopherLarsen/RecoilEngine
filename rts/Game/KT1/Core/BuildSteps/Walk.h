@@ -7,8 +7,7 @@
 //   Step(now, world, pending) each step before the economy's settle: true: the caller does `pending` and calls again;
 //   Grant(tag, share, now, world) for each request the economy grants.
 
-#ifndef KT1_CORE_BUILD_STEPS_WALK_H
-#define KT1_CORE_BUILD_STEPS_WALK_H
+#pragma once
 
 #include <map>
 #include <span>
@@ -122,14 +121,14 @@ private:
 	friend struct SaveAccess;   // a saved game (BuildStepsSave.h)
 	enum class Stage : uint8_t { Idle, AfterBuild, UnitReclaim, UnitDestroy, Wrecks, CaptureSettle, CaptureDestroy,
 		CaptureCarry };
-	enum class JobKind : uint8_t { Build, Repair, Capture };
+	enum class JobKind : uint8_t { Build, Repair, Capture, CaptureGroup };
 	struct Job {
 		JobKind kind = JobKind::Build;
 		UnitId builder = NONE;
 		UnitId target = NONE;
 		float part = 0;            // build: progress asked. capture: the step
-		float gain = 0;            // repair: health asked
-		Amounts cost;              // build: the target's
+		float gain = 0;            // repair: health asked. capture group: advance to fund
+		Amounts cost;              // build: the target's. capture group: fraction of target energy requested
 	};
 	struct Unit {
 		float rate = 0;            // build work per second
@@ -280,5 +279,3 @@ private:
 };
 
 } // namespace KT1::Core::BuildSteps
-
-#endif

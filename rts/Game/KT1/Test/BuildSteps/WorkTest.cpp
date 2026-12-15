@@ -136,17 +136,17 @@ KT1_CASE("ECOB-ROLLOFF", "a factory holds until the finished unit is clear, then
 	KT1_CHECK(r.Holding(3, 150, where) && !r.Holding(3, 151, where));
 }
 
-KT1_CASE("ECOB-CAPTURE", "captors share the room left; the army with most work gets the unit, a tie the lower number") {
+KT1_CASE("ECOB-CAPTURE", "each captor advances its own counter and the first finisher wins") {
 	Capture c;
 	c.Init(16, 90);
-	const float a = c.Offer(1, 1, 9, 0, 0.75f);
-	const float b = c.Offer(2, 0, 9, 0, 0.75f);
-	KT1_CHECK(a == 0.75f && b == 0.25f);
-	c.Grant(1, 9, a, 0.5f);
-	c.Grant(2, 9, b, 1.0f);
-	c.EndOffers();
+	float next = 0;
+	const float a = c.Offer(1, 1, 9, 0, 2, 4, next);
+	const float b = c.Offer(2, 0, 9, 0, 2, 8, next);
+	KT1_CHECK(a == 0.5f && b == 0.25f);
+	c.Grant(1, 9, a);
+	c.Grant(2, 9, b);
 	float p = 0;
-	KT1_CHECK(c.Progress(9, p) && p == 0.625f);
+	KT1_CHECK(c.Progress(9, p) && p == 0.5f);
 	std::vector<CaptureResult> seen;
 	auto team = [](UnitId captor, int32_t& out) {
 		out = captor == 1 ? 1 : 0;
@@ -154,8 +154,8 @@ KT1_CASE("ECOB-CAPTURE", "captors share the room left; the army with most work g
 	};
 	auto apply = [&](const CaptureResult& r) { seen.push_back(r); };
 	c.Settle(3, team, apply);
-	KT1_CHECK(seen.size() == 1 && seen[0].end == CaptureEnd::Running && seen[0].progress == 0.625f);
-	c.Grant(1, 9, c.Offer(1, 1, 9, 3, 1), 1);      // the room: 0.375
+	KT1_CHECK(seen.size() == 1 && seen[0].end == CaptureEnd::Running && seen[0].progress == 0.5f);
+	c.Grant(1, 9, c.Offer(1, 1, 9, 3, 2, 4, next));
 	seen.clear();
 	c.Settle(6, team, apply);
 	KT1_CHECK(seen.size() == 1 && seen[0].end == CaptureEnd::Done && seen[0].team == 1);
@@ -166,12 +166,13 @@ KT1_CASE("ECOB-CAPTURE", "captors share the room left; the army with most work g
 KT1_CASE("ECOB-CAPTURE-LOSS", "a captor given another order takes its work back; unattended work is lost after the grace") {
 	Capture c;
 	c.Init(16, 90);
-	c.Grant(1, 9, c.Offer(1, 0, 9, 0, 0.25f), 1);
-	c.Grant(2, 9, c.Offer(2, 0, 9, 0, 0.25f), 1);
+	float next = 0;
+	c.Grant(1, 9, c.Offer(1, 0, 9, 0, 2, 4, next));
+	c.Grant(2, 9, c.Offer(2, 0, 9, 0, 2, 8, next));
 	KT1_CHECK(!c.Drop(1, 9));
 	float p = 0;
 	KT1_CHECK(c.Progress(9, p) && p == 0.25f);
-	c.Grant(1, 9, 0.25f, 1);                       // dropped: its grant counts for nothing
+	c.Grant(1, 9, 0.25f);                       // dropped: its grant counts for nothing
 	KT1_CHECK(c.Progress(9, p) && p == 0.25f);
 	CaptureEnd end = CaptureEnd::Done;
 	auto team = [](UnitId, int32_t& out) {
@@ -183,6 +184,26 @@ KT1_CASE("ECOB-CAPTURE-LOSS", "a captor given another order takes its work back;
 	KT1_CHECK(end == CaptureEnd::Running);
 	c.Settle(91, team, apply);
 	KT1_CHECK(end == CaptureEnd::Lost && !c.Progress(9, p));
-	c.Grant(2, 9, c.Offer(2, 0, 9, 100, 0.25f), 1);
+	c.Grant(2, 9, c.Offer(2, 0, 9, 100, 1, 4, next));
 	KT1_CHECK(c.Drop(2, 9));                       // none left
+}
+
+KT1_CASE("ECOB-CAPTURE-OWNER", "transfer or death releases pending capture grants and both sides of the ledger") {
+	Capture c;
+	c.Init(16, 90);
+	float next = 0;
+	float progress = 0;
+	const float step = c.Offer(1, 0, 9, 0, 1, 4, next);
+	c.Given(9);
+	c.Grant(1, 9, step);
+	KT1_CHECK(c.Of(1) == -1 && !c.Progress(9, progress));
+	c.Grant(1, 9, c.Offer(1, 0, 9, 3, 1, 4, next));
+	c.Destroyed(1);
+	KT1_CHECK(!c.Progress(9, progress));
+	c.Offer(1, 0, 9, 6, 1, 4, next);
+	c.Offer(1, 0, 8, 9, 1, 4, next);
+	c.Destroyed(9);
+	KT1_CHECK(c.Of(1) == 8);
+	c.Given(1);
+	KT1_CHECK(!c.Progress(8, progress));
 }

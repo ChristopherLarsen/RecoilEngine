@@ -8,90 +8,83 @@
 
 namespace KT1::Core::BuildSteps {
 
-namespace {
-
-constexpr float NOTHING = 1e-9f;     // DESIGN: the Lua's bound for "complete" and "none left"
-constexpr float TIE = 1e-12f;        // DESIGN: the Lua's bound for equal work
-
-} // namespace
-
 void Capture::Init(int32_t maxUnits, int32_t graceSteps) {
 	targets.clear();
 	of.assign(static_cast<size_t>(maxUnits), -1);
 	grace = graceSteps;
 }
 
-float Capture::Full() { return 1.0f - NOTHING; }
-
-float Capture::Offer(UnitId captor, int32_t captorTeam, UnitId target, int32_t now, float wanted) {
+float Capture::Offer(UnitId captor, int32_t captorTeam, UnitId target, int32_t now, float count, float ticks, float& next) {
+	if (Of(captor) >= 0 && Of(captor) != target) Drop(captor, Of(captor));
 	Target& t = targets[target];
-	if (!t.hasRoom) {
-		t.room = 1.0f - (t.hasProgress ? t.progress : 0.0f);
-		t.hasRoom = true;
-	}
-	const float step = std::min(wanted, std::max(0.0f, t.room));
-	t.room = t.room - step;
+	const float current = t.by[captor];
 	t.seen = now;
 	t.team = captorTeam;
+	t.hasProgress = true;
 	of[static_cast<size_t>(captor)] = target;
-	return step;
+	next = std::min(1.0f, (std::round(current * ticks) + count) / ticks);
+	return next - current;
 }
 
-void Capture::Grant(UnitId captor, UnitId target, float step, float share) {
+float Capture::Prepaid(UnitId target) const {
+	const auto it = targets.find(target);
+	return it != targets.end() ? it->second.prepaid : 0.0f;
+}
+
+bool Capture::Fund(UnitId target, float needed, float paid) {
+	const auto it = targets.find(target);
+	if (it == targets.end()) return false;
+	Target& t = it->second;
+	const float balance = needed - t.prepaid;
+	if (paid < balance) {
+		t.prepaid += paid;
+		return false;
+	}
+	t.prepaid = paid - balance;
+	return true;
+}
+
+void Capture::Grant(UnitId captor, UnitId target, float step) {
 	if (of[static_cast<size_t>(captor)] != target) return;
 	Target& t = targets[target];
-	const float added = step * share;
-	t.progress = (t.hasProgress ? t.progress : 0.0f) + added;
-	t.hasProgress = true;
-	t.by[captor] = t.by[captor] + added;
+	t.by[captor] += step;
+	t.progress = std::max(t.progress, t.by[captor]);
 }
 
-void Capture::EndOffers() {
-	for (auto& entry : targets) entry.second.hasRoom = false;
-}
-
-int32_t Capture::Best(const std::map<int32_t, float>& byTeam, int32_t fallback) {
-	float best = -1;
-	int32_t army = fallback;
-	for (const auto& [team, work] : byTeam) {
-		if (work > best + TIE || (std::fabs(work - best) <= TIE && team < army)) {
-			best = work;
-			army = team;
-		}
+void Capture::Release(UnitId target, const Target& t) {
+	for (const auto& entry : t.by) {
+		if (Of(entry.first) == target) of[static_cast<size_t>(entry.first)] = -1;
 	}
-	return army;
-}
-
-void Capture::Release(const Target& t) {
-	for (const auto& entry : t.by) of[static_cast<size_t>(entry.first)] = -1;
 }
 
 bool Capture::Drop(UnitId captor, UnitId target) {
+	if (Of(captor) != target) return false;
 	of[static_cast<size_t>(captor)] = -1;
 	const auto it = targets.find(target);
 	if (it == targets.end()) return false;
 	Target& t = it->second;
 	const auto mine = t.by.find(captor);
 	if (mine == t.by.end()) return false;
-	t.progress = std::max(0.0f, t.progress - mine->second);
 	t.by.erase(mine);
-	if (t.progress > NOTHING) return false;
+	if (!t.by.empty()) {
+		t.progress = 0;
+		for (const auto& entry : t.by) t.progress = std::max(t.progress, entry.second);
+		return false;
+	}
 	targets.erase(it);
 	return true;
 }
 
 void Capture::Given(UnitId target) {
+	if (Of(target) >= 0) Drop(target, Of(target));
 	const auto it = targets.find(target);
 	if (it == targets.end()) return;
-	it->second.hasProgress = false;
-	it->second.progress = 0;
-	it->second.by.clear();
-	it->second.seen = -1;
+	Release(target, it->second);
+	targets.erase(it);
 }
 
 void Capture::Destroyed(UnitId unit) {
-	targets.erase(unit);
-	of[static_cast<size_t>(unit)] = -1;
+	Given(unit);
 }
 
 bool Capture::Progress(UnitId target, float& out) const {

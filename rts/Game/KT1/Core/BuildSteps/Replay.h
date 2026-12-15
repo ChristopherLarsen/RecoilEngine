@@ -11,8 +11,7 @@
 // replay feeds Core what the engine fed it. The columns are what the walk notes (World::Note); a replayed walk that
 // writes anything else than the recorded one did fails the replay. No engine include.
 
-#ifndef KT1_CORE_BUILD_STEPS_REPLAY_H
-#define KT1_CORE_BUILD_STEPS_REPLAY_H
+#pragma once
 
 #include <deque>
 #include <functional>
@@ -26,7 +25,7 @@ namespace KT1::Core::BuildSteps {
 
 enum class Row : uint8_t { Init, Input, Step, Grant, AllowCommand, AllowCreation, Read, Return };
 enum class Read : uint8_t { Unit, Where, Building, Paused, Queued, HasOrders, GuardsOf, Order, Feature, Stored, Storage,
-	TeamValue, Near };
+	TeamValue, Near, CargoOf, Allied, MayCreate };
 enum class Write : uint8_t { Health, Build, MaxHealth, Capture, Destroy, Create, DestroyFeature, SetFeature, Request,
 	Gain, ReclaimOrder, UnitValue, TeamValue };
 
@@ -46,6 +45,9 @@ public:
 	Recorder(World& inner, Sink sink): inner(inner), sink(std::move(sink)) {}
 
 	UnitFacts Unit(UnitId unit) override;
+	CaptureCargo CargoOf(UnitId unit) override;
+	bool Allied(int32_t team, int32_t other) override;
+	bool MayCreate(int32_t def, int32_t team) override;
 	Place Where(UnitId unit) override;
 	UnitId Building(UnitId unit) override;
 	bool Paused(UnitId unit) override;
@@ -103,6 +105,9 @@ public:
 	const Walk& Replayed() const { return walk; }
 
 	UnitFacts Unit(UnitId unit) override;
+	CaptureCargo CargoOf(UnitId unit) override;
+	bool Allied(int32_t team, int32_t other) override;
+	bool MayCreate(int32_t def, int32_t team) override;
 	Place Where(UnitId unit) override;
 	UnitId Building(UnitId unit) override;
 	bool Paused(UnitId unit) override;
@@ -153,5 +158,3 @@ private:
 };
 
 } // namespace KT1::Core::BuildSteps
-
-#endif

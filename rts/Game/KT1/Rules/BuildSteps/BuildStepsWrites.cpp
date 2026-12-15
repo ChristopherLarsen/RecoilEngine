@@ -75,7 +75,11 @@ void EngineWorld::Destroy(CB::UnitId unit) {
 		u->ForcedKillUnit(nullptr, false, true, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write Writable asks MayWrite
 }
 
-bool EngineWorld::MayCreate(int32_t defID, int32_t team) { return UnitCapApi::AllowBuild(defID, team); }
+bool EngineWorld::MayCreate(int32_t defID, int32_t team) {
+	const UnitDef* def = unitDefHandler->GetUnitDefByID(defID);
+	return def != nullptr && teamHandler.IsValidTeam(team) && unitHandler.CanBuildUnit(def, team)
+		&& UnitCapApi::AllowBuild(defID, team);
+}
 
 CB::UnitId EngineWorld::Create(int32_t defID, const CB::Place& place, int32_t facing, int32_t team) {
 	const UnitDef* def = unitDefHandler->GetUnitDefByID(defID);
