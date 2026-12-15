@@ -135,7 +135,7 @@ private:
 		return 0;
 	}
 	bool Shift() const { return ArgBool(2) || KeyInput::GetKeyModState(KMOD_SHIFT); }   // DESIGN: the argument place
-	// arguments: a HUD dialog on top, a text field, Shift, the key, a repeat
+	// arguments: a HUD dialog on top, a text field, Shift, the key, the modifiers, a repeat
 	bool Key() {
 		if (!ArgNil(0)) return false;
 		const int key = static_cast<int>(ArgNumber(3));   // DESIGN: the arguments' places
@@ -146,7 +146,7 @@ private:
 			host->DialogKey(key);
 			return true;
 		}
-		if (ArgBool(4) || host->DialogKey(key)) return true;   // DESIGN: the arguments' places
+		if (ArgBool(5) || host->DialogKey(key)) return true;   // DESIGN: the arguments' places
 		auto* screen = Find(current);
 		if (screen != nullptr && screen->Key(key, Shift())) return true;
 		if (key == Front::Key::ESC) Back();

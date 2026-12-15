@@ -119,10 +119,10 @@ private:
 		return 0;
 	}
 	bool Shift() const { return ArgBool(2) || KeyInput::GetKeyModState(KMOD_SHIFT); }   // DESIGN: the argument place
-	// arguments: a HUD dialog on top, a text field, Shift, the key, a repeat
+	// arguments: a HUD dialog on top, a text field, Shift, the key, the modifiers, a repeat
 	bool Key() {
 		if ((!host->DialogOpen() && !menu->Page()) || !ArgNil(0) || !ArgNil(1)) return false;
-		if (ArgBool(4)) return true;   // DESIGN: the arguments' places
+		if (ArgBool(5)) return true;   // DESIGN: the arguments' places
 		return menu->Key(static_cast<int>(ArgNumber(3)), Shift());   // DESIGN: the arguments' places
 	}
 	int State(const std::string& key) {
