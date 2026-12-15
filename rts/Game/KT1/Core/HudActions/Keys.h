@@ -2,8 +2,7 @@
 // The key map: actions with their keys and the player's changes, the engine binds they need, and what a key press means
 // (code/LuaUI/Widgets/ui_input.lua). No engine include.
 
-#ifndef KT1_CORE_HUD_ACTIONS_KEYS_H
-#define KT1_CORE_HUD_ACTIONS_KEYS_H
+#pragma once
 
 #include <algorithm>
 #include <cctype>
@@ -25,24 +24,43 @@ struct Mods {
 
 constexpr int ESCAPE = 27;                // DESIGN: SDL's key codes and scancodes from here on
 constexpr int SCANCODE_KEY = 0x40000000;  // DESIGN: a key code without a character is this plus its scancode
-constexpr int SCAN_F1 = 58, SCAN_F13 = 104, SCAN_PAUSE = 72, SCAN_HOME = 74, SCAN_PAGEUP = 75, SCAN_PAGEDOWN = 78;   // DESIGN
+constexpr int SCAN_F1 = 58, SCAN_F13 = 104;         // DESIGN
 constexpr int FIRST_MOD = 0x400000E0, LAST_MOD = 0x400000E6, NO_MOD = 0x400000E3;                                     // DESIGN: left ctrl to right alt, without left gui
 constexpr int PRINT_FROM = 33, PRINT_TO = 126;                                                                        // DESIGN: ASCII with a glyph
 constexpr int ROW = 12, KEYS_F = 24;                                                                                  // DESIGN: F keys in a block, and all
 
 inline const std::vector<std::pair<std::string, int>>& Named() {
 	static const std::vector<std::pair<std::string, int>> names{{"enter", 13}, {"tab", 9}, {"backspace", 8}, {"space", 32}, {"delete", 127}, {"escape", ESCAPE},   // DESIGN
-		{"home", SCANCODE_KEY + SCAN_HOME}, {"pause", SCANCODE_KEY + SCAN_PAUSE}, {"pageup", SCANCODE_KEY + SCAN_PAGEUP}, {"pagedown", SCANCODE_KEY + SCAN_PAGEDOWN}};
+		// DESIGN: SDL scancodes with the names accepted by CKeyCodes (UI-SPEC 10.1).
+		{"pause", SCANCODE_KEY + 72}, {"insert", SCANCODE_KEY + 73}, {"home", SCANCODE_KEY + 74}, {"pageup", SCANCODE_KEY + 75},
+		{"end", SCANCODE_KEY + 77}, {"pagedown", SCANCODE_KEY + 78}, {"right", SCANCODE_KEY + 79}, {"left", SCANCODE_KEY + 80},
+		{"down", SCANCODE_KEY + 81}, {"up", SCANCODE_KEY + 82}, {"numpad/", SCANCODE_KEY + 84}, {"numpad*", SCANCODE_KEY + 85},
+		{"numpad-", SCANCODE_KEY + 86}, {"numpad+", SCANCODE_KEY + 87}, {"numpad_enter", SCANCODE_KEY + 88},
+		{"numpad1", SCANCODE_KEY + 89}, {"numpad2", SCANCODE_KEY + 90}, {"numpad3", SCANCODE_KEY + 91},
+		{"numpad4", SCANCODE_KEY + 92}, {"numpad5", SCANCODE_KEY + 93}, {"numpad6", SCANCODE_KEY + 94},
+		{"numpad7", SCANCODE_KEY + 95}, {"numpad8", SCANCODE_KEY + 96}, {"numpad9", SCANCODE_KEY + 97},
+		{"numpad0", SCANCODE_KEY + 98}, {"numpad.", SCANCODE_KEY + 99}, {"numpad=", SCANCODE_KEY + 103}};
 	return names;
 }
 inline int KeyOfF(int n) { return SCANCODE_KEY + (n <= ROW ? SCAN_F1 + n - 1 : SCAN_F13 + n - ROW - 1); }
-inline bool ModKey(int key) { return key >= FIRST_MOD && key <= LAST_MOD && key != NO_MOD; }
+// CLuaHandle::KeyPress sends an SDL1 keysym and an SDL2 scancode. Keep layout-dependent characters,
+// but recover non-character keys (including Pause and keys without an SDL1 equivalent) from the scan.
+inline int PressCode(int key, int scan) {
+	constexpr int PAUSE = 19, DELETE_KEY = 127;   // DESIGN: SDL1 keysyms
+	if (scan > 0 && scan < SCANCODE_KEY && (key == 0 || key == PAUSE || key > DELETE_KEY)) return SCANCODE_KEY + scan;
+	return key;
+}
+inline bool ModKey(int key, int scan = 0) {
+	const int code = PressCode(key, scan);
+	return code >= FIRST_MOD && code <= LAST_MOD && code != NO_MOD;
+}
 
 // 0: a key with no code
 inline int KeyCode(const std::string& name) {
 	for (const auto& [n, code]: Named()) if (n == name) return code;
-	if (name.size() > 1 && name[0] == 'f' && std::all_of(name.begin() + 1, name.end(), [](unsigned char c) { return std::isdigit(c) != 0; }))
-		return KeyOfF(std::stoi(name.substr(1)));
+	if (name.size() > 1 && name[0] == 'f') {
+		for (int n = 1; n <= KEYS_F; ++n) if (name == "f" + std::to_string(n)) return KeyOfF(n);
+	}
 	return name.size() == 1 ? static_cast<unsigned char>(name[0]) : 0;
 }
 struct Parsed { int code = 0; Mods mods; std::string name; };
@@ -57,7 +75,7 @@ inline Parsed Parse(const std::string& spec) {
 		part.clear();
 	};
 	for (const char c: spec) {
-		if (c == '+') take();
+		if (c == '+' && (part == "ctrl" || part == "shift" || part == "alt")) take();   // '+' and 'numpad+' are base keys too
 		else part += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 	}
 	take();
@@ -72,9 +90,10 @@ inline std::string ScanName(int scan) {
 }
 // empty: a key that has no name
 inline std::string Spec(int key, Mods mods, int scan) {
-	std::string name = key >= SCANCODE_KEY ? ScanName(scan) : std::string();
-	if (name.empty()) for (const auto& [n, code]: Named()) if (code == key) name = n;
-	if (name.empty() && key >= SCANCODE_KEY) name = ScanName(key - SCANCODE_KEY);
+	key = PressCode(key, scan);
+	std::string name;
+	if (key >= SCANCODE_KEY) name = ScanName(key - SCANCODE_KEY);
+	else for (const auto& [n, code]: Named()) if (code == key) name = n;
 	if (name.empty() && key >= PRINT_FROM && key <= PRINT_TO) name = std::string(1, static_cast<char>(std::tolower(key)));
 	if (name.empty()) return {};
 	return std::string(mods.ctrl ? "ctrl+" : "") + (mods.shift ? "shift+" : "") + (mods.alt ? "alt+" : "") + name;
@@ -93,6 +112,21 @@ inline std::string Twin(const std::string& spec) {
 
 struct Duplicate { std::string spec; Specs ids; };
 struct TwinConflict { std::string spec, twinOf, owner; };
+struct KeyConflict { std::string spec; const Action* owner; };
+
+// Rml has already received the key and will receive text independently. A focused field must consume
+// the key even when it did not stop Rml propagation, or CGameInputReceiver can still issue an order.
+enum class KeyRoute { Actions, Consume, CancelText, CloseModal };
+inline KeyRoute Route(int key, bool focused, const std::string& modal, const Specs& actions) {
+	constexpr int ENTER = 13;   // DESIGN: SDL return
+	if (modal == "keyeditor") {
+		if (key == ESCAPE || key == ENTER || std::ranges::find(actions, "keyeditor") != actions.end()) return KeyRoute::CloseModal;
+		return KeyRoute::Consume;
+	}
+	if (focused) return key == ESCAPE ? KeyRoute::CancelText : KeyRoute::Consume;
+	if (key == ESCAPE && !modal.empty()) return KeyRoute::CloseModal;
+	return KeyRoute::Actions;
+}
 
 class KeyMap {
 public:
@@ -115,6 +149,15 @@ public:
 		for (const auto& a: actions) if (a.id != except && std::ranges::find(KeysOf(a), spec) != KeysOf(a).end()) return &a;
 		return nullptr;
 	}
+	std::vector<KeyConflict> Conflicts(const std::string& id, const Specs& keys) const {
+		std::vector<KeyConflict> out;
+		for (const auto& a: actions) {
+			if (a.id == id) continue;
+			for (const auto& spec: keys)
+				if (std::ranges::find(KeysOf(a), spec) != KeysOf(a).end()) out.push_back({spec, &a});
+		}
+		return out;
+	}
 	// UI-GAP-018 R2, R4: keys bound to more than one action
 	std::vector<Duplicate> Duplicates() const {
 		std::map<std::string, Specs> owners;
@@ -124,15 +167,21 @@ public:
 		return out;
 	}
 	// a key used elsewhere is taken away there
-	void SetKeys(const std::string& id, const Specs& keys) {
-		for (const auto& spec: keys) {
-			const auto* other = Owner(spec, id);
-			if (other == nullptr) continue;
-			Specs rest;
-			for (const auto& k: KeysOf(*other)) if (k != spec) rest.push_back(k);
-			overrides[other->id] = rest;
+	void SetKeys(const std::string& id, Specs keys) {
+		for (const auto& a: actions) {
+			if (a.id == id) continue;
+			const auto& current = KeysOf(a);
+			const auto claimed = [&](const auto& k) { return std::ranges::find(keys, k) != keys.end(); };
+			if (std::ranges::none_of(current, claimed)) continue;
+			auto rest = current;
+			std::erase_if(rest, claimed);
+			overrides[a.id] = std::move(rest);
 		}
-		overrides[id] = keys;
+		overrides[id] = std::move(keys);
+	}
+	void ResetKeys(const std::string& id) {
+		if (const auto* a = Find(id)) SetKeys(id, a->keys);
+		overrides.erase(id);
 	}
 	void Swap(const std::string& a, const std::string& b) {
 		const auto ka = Keys(a), kb = Keys(b);
@@ -157,7 +206,7 @@ public:
 				const auto p = Parse(spec);
 				if (a.engine.empty()) {
 					if (p.code == 0) continue;
-					bound.push_back({p.code, p.mods, p.name, a.id});
+					bound.push_back({p.code, p.mods, a.id});
 					out.push_back("unbindkeyset " + EngineSpec(spec));                       // no engine default on it
 					continue;
 				}
@@ -174,21 +223,19 @@ public:
 	}
 	// the actions of a press, in map order; scan 0: none given
 	Specs Pressed(int key, Mods mods, int scan) const {
-		const auto name = key >= SCANCODE_KEY && scan != 0 ? ScanName(scan) : std::string();
+		const int code = PressCode(key, scan);
 		Specs out;
-		for (const auto& b: bound) if (b.mods == mods && (name.empty() ? b.code == key : b.name == name)) out.push_back(b.action);
+		for (const auto& b: bound) if (b.mods == mods && b.code == code) out.push_back(b.action);
 		return out;
 	}
 	int BoundAt(int key) const { return static_cast<int>(std::ranges::count_if(bound, [&](const Bound& b) { return b.code == key; })); }
 	const std::vector<TwinConflict>& TwinConflicts() const { return twins; }
 
 private:
-	struct Bound { int code = 0; Mods mods; std::string name, action; };
+	struct Bound { int code = 0; Mods mods; std::string action; };
 	std::vector<Bound> bound;
 	Specs engineBound;
 	std::vector<TwinConflict> twins;
 };
 
 } // namespace KT1::Core::HudActions
-
-#endif

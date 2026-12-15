@@ -191,19 +191,18 @@ void Captured(lua_State* L, const std::string& spec) {    // empty: cancelled
 	else lua_pushstring(L, spec.c_str());
 	lua_call(L, 1, 0);
 }
-bool Focus(lua_State* L, bool escape) {                   // UIA-090: a text field has the keyboard, no key reaches an action
+bool Focus(lua_State* L) {                                // UIA-090: a text field has the keyboard, no key reaches an action
 	const int top = lua_gettop(L);
 	Ref(L, state->wg);
 	lua_getfield(L, -1, "textFocus");
 	const bool focus = lua_toboolean(L, -1) != 0;
-	if (focus && escape && PushFunction(L, "textFocus", "cancel")) lua_call(L, 0, 0);
 	lua_settop(L, top);
 	return focus;
 }
-bool Modal(lua_State* L) {                                // a dialog is open
-	if (!PushFunction(L, "hudModal", "Top")) return false;
+std::string Modal(lua_State* L) {
+	if (!PushFunction(L, "hudModal", "Top")) return {};
 	lua_call(L, 0, 1);
-	const bool open = lua_toboolean(L, -1) != 0;
+	const auto open = Text(L, -1);
 	lua_pop(L, 1);
 	return open;
 }
@@ -212,19 +211,19 @@ bool Press(lua_State* L, const Pressed& p) {
 	auto& taken = state->taken;
 	if (state->capture != LUA_NOREF) {
 		taken = "capture";
-		if (!A::ModKey(p.key)) Captured(L, p.key == A::ESCAPE ? std::string() : A::Spec(p.key, p.mods, p.scan));
+		if (!A::ModKey(p.key, p.scan)) Captured(L, p.key == A::ESCAPE ? std::string() : A::Spec(p.key, p.mods, p.scan));
 		return true;
 	}
-	const bool escape = p.key == A::ESCAPE;
-	if (Focus(L, escape)) {
-		taken = "text focus";
-		return escape;
-	}
-	if (escape && Modal(L)) {                             // INT-90
-		if (PushFunction(L, "hudModal", "CloseTop")) lua_call(L, 0, 0);
+	const auto actions = Map().Pressed(p.key, p.mods, p.scan);
+	const bool focused = Focus(L);
+	const auto route = A::Route(p.key, focused, Modal(L), actions);
+	if (route != A::KeyRoute::Actions) {
+		taken = focused ? "text focus" : "modal";
+		if (route == A::KeyRoute::CancelText && PushFunction(L, "textFocus", "cancel")) lua_call(L, 0, 0);
+		if (route == A::KeyRoute::CloseModal && !p.repeat && PushFunction(L, "hudModal", "CloseTop")) lua_call(L, 0, 0);
 		return true;
 	}
-	for (const auto& id: Map().Pressed(p.key, p.mods, p.scan)) {
+	for (const auto& id: actions) {
 		const bool lua = PushHandler(L, id);
 		if (p.repeat) {
 			if (lua) lua_pop(L, 1);
@@ -371,7 +370,7 @@ int LSwap(lua_State* L) {
 int LResetKeys(lua_State* L) {                            // none: all
 	lua_settop(L, 1);
 	if (lua_isnil(L, 1)) Map().overrides.clear();
-	else Map().overrides.erase(Text(L, 1));
+	else Map().ResetKeys(Text(L, 1));
 	Changed(L);
 	return 0;
 }
