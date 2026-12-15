@@ -231,25 +231,25 @@ bool Abilities::Banned(const std::string& upgrade) {
 	return false;
 }
 
-int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd) {
+int32_t Abilities::AllowUpgrade(int32_t id, int32_t cmd, bool shifted) {
 	AB::Task kind;
 	int32_t which;
 	if (!Task(cmd, state.names.size(), kind, which)) return 0;
 	const auto it = state.units.find(id);
 	const CUnit* u = Doors::Unit(id);
 	if (it == state.units.end() || u == nullptr) return 1;
-	const Upgraded& s = it->second;
-	if (kind == AB::Task::Remove) return s.slots[static_cast<size_t>(which)] != 0 ? 0 : REFUSE;
-	if (kind == AB::Task::Teleport) return s.installed.count(state.values.roles[AB::TELE]) > 0 ? 0 : REFUSE;
-	if (Banned(Text(state, which))) return REFUSE;
-	if (state.CanInstall(s, which)) return 0;
-	const AB::Upgrade* up = state.Find(s, which);
-	if (up != nullptr && up->requires_ != 0)   // UI-SPEC 5.9.6: its prerequisite is queued ahead of it
-		for (const Command& c : Doors::Queue(*u)) if (c.GetID() == INSTALL + up->requires_) return 0;
-	if (up != nullptr)   // leaf 17-225: a removal of that slot queued ahead empties it before this install runs
-		for (const Command& c : Doors::Queue(*u)) if (c.GetID() == REMOVE + up->slot + 1) return 0;
-	LOG("[M1] upgrade %s refused for unit %d (slot %s holds %s)", Text(state, which), id, up != nullptr ? SLOT_NAMES[up->slot] : "none",
-		up != nullptr && s.slots[static_cast<size_t>(up->slot)] != 0 ? Text(state, s.slots[static_cast<size_t>(up->slot)]) : "nil");
+	if (kind == AB::Task::Install && Banned(Text(state, which))) return REFUSE;
+	// UI-253/254: a replacement discards the queue. Only an appended task inherits preceding slot changes.
+	Upgraded projected = it->second;
+	if (shifted) {
+		for (const Command& c : Doors::Queue(*u)) {
+			AB::Task prior;
+			int32_t index;
+			if (Task(c.GetID(), state.names.size(), prior, index)) state.Project(projected, prior, index);
+		}
+	}
+	if (state.CanStart(projected, kind, which)) return 0;
+	if (kind != AB::Task::Install) return REFUSE;
 	LOG("[M1J] {\"tag\":\"upgrade_refused\",\"unit\":%d,\"frame\":%d,\"name\":\"%s\"}", id, gs->GetLuaSimFrame(), Text(state, which));
 	return REFUSE;
 }
@@ -335,11 +335,9 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 	int32_t which;
 	Task(cmd, state.names.size(), kind, which);
 	CUnit* u = Doors::Unit(id);
-	if (kind == AB::Task::Install && !state.CanInstall(s, which)) {   // queued ahead of its prerequisite
-		const AB::Upgrade* up = state.Find(s, which);
-		const int32_t held = up != nullptr ? s.slots[static_cast<size_t>(up->slot)] : 0;
-		LOG("[M1] upgrade %s dropped for unit %d at its start (slot %s holds %s)", Text(state, which), id, up != nullptr ? SLOT_NAMES[up->slot] : "none",
-			held != 0 ? Text(state, held) : "nil");
+	// A prior command may have been removed after admission. Recheck before charging for any task.
+	if (!state.CanStart(s, kind, which) || (kind == AB::Task::Install && Banned(Text(state, which)))) {
+		LOG("[M1] upgrade task %d dropped for unit %d at its start", cmd, id);
 		Doors::Order(*u, CMD_REMOVE, {static_cast<float>(tag)});
 		return;
 	}
@@ -396,7 +394,10 @@ void Abilities::Cancel(int32_t f, int32_t id, Upgraded& s) {   // no refund (CMD
 		Cues::Raise("enhance_fail", id);
 		Cues::UnitLoop(id, Core::Cues::LANE_ENHANCE, false);
 	}
-	if (CUnit* u = Doors::Unit(id)) Doors::Param(*u, "cmd_upgrading", 0, Doors::INLOS);
+	if (CUnit* u = Doors::Unit(id)) {
+		Doors::Param(*u, "cmd_upgrading", 0, Doors::INLOS);
+		if (static_cast<AB::Task>(t.kind) == AB::Task::Install) Doors::Param(*u, "cmd_upgrade_progress", 0);
+	}
 	if (static_cast<AB::Task>(t.kind) == AB::Task::Teleport) Note("teleport_cancel", {static_cast<float>(id)});
 }
 

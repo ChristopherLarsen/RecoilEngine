@@ -96,6 +96,8 @@ void Abilities::HandOver(int32_t u) {
 }
 
 void Abilities::Given(int32_t id, int32_t team) {   // SPC-016 R5: a captured station's drones change side with it
+	// CMD-007 R4: subsequent upgrade requests draw from the unit's current army.
+	if (auto upgraded = state.units.find(id); upgraded != state.units.end()) upgraded->second.team = team;
 	const auto it = state.stations.find(id);
 	if (it == state.stations.end()) return;
 	const std::vector<int32_t> list = it->second.drones;

@@ -247,6 +247,21 @@ public:
 	bool NeedsConfirm(const std::string& installed, const std::string& name) const {
 		return !installed.empty() && installed != name && !PrerequisiteOf(installed, name);
 	}
+	// UI-252: a restricted item has no install button. Never start a replacement that cannot finish.
+	bool Offered(const std::string& name, const std::set<std::string>& buttons) const {
+		const auto chain = Chain(name);
+		return !chain.empty() && chain.size() <= all.size() && std::all_of(chain.begin(), chain.end(),
+			[&](const std::string& step) { return buttons.contains(step); });
+	}
+	bool Conflict(const std::string& name, const std::set<std::string>& queued) const {
+		const Upgrade* target = Find(name);
+		if (target == nullptr) return true;
+		for (const auto& step: queued) {
+			const Upgrade* other = Find(step);
+			if (other != nullptr && other->slot == target->slot && !PrerequisiteOf(step, name)) return true;
+		}
+		return false;
+	}
 	std::vector<std::string> Steps(const std::string& name, const std::string& installed, const std::set<std::string>& queued) const {
 		std::vector<std::string> out;
 		for (const auto& step: Chain(name)) {

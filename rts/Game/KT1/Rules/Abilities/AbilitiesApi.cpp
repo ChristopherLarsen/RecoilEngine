@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Abilities: AbilitiesApi.h. The torpedo approach another family reads (11-130).
+// KT1 Abilities: torpedo approach (11-130) and the upgrades a captured unit keeps (ORD-012 R2).
 #pragma GCC optimize("fp-contract=off")
 
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
@@ -26,7 +26,31 @@ float ApproachRangeOf(const SimContext&, int32_t unit) {
 	return e.torpedo && CGround::GetHeightReal(u->pos) < 0.0f ? e.torpedoRange : 0.0f;   // 11-130 review: torpedo-governed only, else no exemption
 }
 
+std::optional<AB::CarriedUpgrades> CaptureUpgrades(int32_t unit) {
+	const Abilities* r = Abilities::Find();
+	if (r == nullptr) return std::nullopt;
+	const auto it = r->state.units.find(unit);
+	if (it == r->state.units.end()) return std::nullopt;
+	return AB::CarriedUpgrades(it->second);
+}
+
+void RestoreUpgrades(int32_t unit, const AB::CarriedUpgrades& carried) {
+	if (Abilities* r = Abilities::Find()) r->RestoreUpgrades(unit, carried);
+}
+
 } // namespace AbilitiesApi
+
+void Abilities::RestoreUpgrades(int32_t unit, const AB::CarriedUpgrades& carried) {
+	const auto it = state.units.find(unit);
+	if (it == state.units.end()) return;
+	Upgraded& u = it->second;
+	carried.Restore(u);
+	PublishSlots(unit, u);
+	if (!u.installed.empty()) {
+		Effects(unit, u);
+		Flush();
+	}
+}
 
 float Abilities::ApproachRangeOf(const SimContext& context, int32_t unit) {
 	return AbilitiesApi::ApproachRangeOf(context, unit);

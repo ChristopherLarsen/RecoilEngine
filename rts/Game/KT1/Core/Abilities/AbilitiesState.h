@@ -2,8 +2,7 @@
 // KT1 Core: special abilities and command unit upgrades (spc_abilities.lua, unit_cmd_upgrades.lua): what the rule keeps and the pure
 // sums and book-keeping on it. Float maths in the Lua's order. No engine include.
 
-#ifndef KT1_CORE_ABILITIES_STATE_H
-#define KT1_CORE_ABILITIES_STATE_H
+#pragma once
 
 #include <array>
 #include <cstdint>
@@ -145,6 +144,21 @@ struct Upgraded {
 	std::set<int32_t> presetDone;          // CMD-007 v3: the upgrades its preset installed
 	template<class A> void Walk(A& a) { a(team, set, slots, installed, bonusHealth, baseRate, rate, approachRange, other, carrier, task, presetPending, presetDone); }
 };
+// ORD-012 R2: capture preserves installed upgrades and which ones were included in the unit price.
+// The successor has its own team, base stats, carrier registration and empty order queue.
+struct CarriedUpgrades {
+	std::array<int32_t, SLOTS> slots{};
+	std::set<int32_t> installed, presetDone;
+	std::vector<int32_t> presetPending;
+	explicit CarriedUpgrades(const Upgraded& u)
+		: slots(u.slots), installed(u.installed), presetDone(u.presetDone), presetPending(u.presetPending) {}
+	void Restore(Upgraded& u) const {
+		u.slots = slots;
+		u.installed = installed;
+		u.presetDone = presetDone;
+		u.presetPending = presetPending;   // override the fresh UnitFinished preset even when the original removed it
+	}
+};
 enum class AskKind : int32_t { Station = 0, Carrier = 1, Assist = 2, Task = 3 };   // DESIGN: the save's codes
 struct Ask {
 	int32_t kind = 0, unit = 0, serial = 0, job = 0;
@@ -199,6 +213,8 @@ struct State {
 	const Upgrade* Find(const Upgraded& u, int32_t name) const;   // nullptr: not its upgrade
 	int32_t Want(const Carrier& c) const;
 	bool CanInstall(const Upgraded& u, int32_t name) const;       // CMD-007 R2
+	bool CanStart(const Upgraded& u, Task kind, int32_t which) const;
+	void Project(Upgraded& u, Task kind, int32_t which) const;   // UI-253: apply earlier orders to a copy
 	void Install(Upgraded& u, const Upgrade& up) const;
 	void Empty(Upgraded& u, const Upgrade& up) const;             // removes it and what goes with it, its slot left as is
 	int32_t InstallPreset(Upgraded& u, const Def& def) const;     // CMD-007 v3: all or nothing, prerequisites included; 0: refused
@@ -249,5 +265,3 @@ float AssistScale(int32_t alive, int32_t want);   // SPC-016: the share of a sta
 bool RepairedItself(bool underConstruction, bool damaged, bool upgrading);
 
 } // namespace KT1::Core::Abilities
-
-#endif
