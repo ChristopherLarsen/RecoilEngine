@@ -126,11 +126,7 @@ struct KT1ModelUniforms { vec4 v[8]; };
 layout(std140, binding = 1) readonly buffer KT1ModelUniformBuffer { KT1ModelUniforms kt1Uni[]; };
 flat out vec3 kt1Tint;
 flat out float kt1Dissolve; // KT1 hook: 20-037 dissolve (SupComModelCutoff::WriteDissolve, userDefined[8])
-uniform int kt1ArtShading = 0; // KT1 hook: D06b (our unit shading, ModelFragProgGL4.glsl)
-out vec3 kt1EyePos; // KT1 hook: D06b
-out vec3 kt1EyeNormal; // KT1 hook: D06b
-flat out vec3 kt1CamPos; // KT1 hook: D06b
-out vec4 kt1ArtShadow; // KT1 hook: D06b
+// KT1 hook: D06b uses worldNormal, worldCameraDir and shadowVertexPos from the shared model pass.
 
 #line 1122
 
@@ -375,13 +371,6 @@ void main(void)
 
 	{ vec4 t = kt1Uni[instData.y].v[7]; kt1Tint = (t.w > 0.5) ? t.rgb : vec3(1.0); } // KT1 hook: model tint
 	kt1Dissolve = kt1Uni[instData.y].v[6].x; // KT1 hook: 20-037 dissolve
-	if (kt1ArtShading != 0) { // KT1 hook: D06b: the Lua unit material's inputs, in the pass's eye space
-		kt1EyePos = (cameraView * worldPos).xyz; // the player's pass only: reflections keep the stock shading
-		kt1EyeNormal = mat3(cameraView) * worldNormal;
-		kt1CamPos = cameraViewInv[3].xyz;
-		kt1ArtShadow = shadowView * vec4(kt1EyePos, 1.0);
-		kt1ArtShadow.xy += vec2(0.5);
-	} // KT1 hook: D06b end
 	uint paletteIndex = instData.z & 0x07FFu; // mask 11 bits: 0..254 = team, 256..2047 = custom
 	teamCol = teamColor[paletteIndex];
 	teamCol.a = teamColorAlpha;

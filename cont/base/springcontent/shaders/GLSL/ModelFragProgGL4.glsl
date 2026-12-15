@@ -89,17 +89,12 @@ vec3 GetShadowMult(vec3 shadowCoord, float NdotL) {
 	out vec4 fragColor;
 #endif
 
-// KT1 hook: D06b begin: our unit shading, game-build code/shaders/art_unit.frag (texture contract 1.0) on this pass's
-// inputs. As there, position and normal are in eye space while the sun, camera position and shadow matrix are in world
-// space (game-build correction note UNITDRAW 6, kept so the engine's picture is the Lua material's).
+// KT1 hook: D06b begin: texture contract 1.0. Use the same world-space lighting inputs
+// and shadow coordinates as the normal model pass (UNITDRAW correction 6).
 #if (DEFERRED_MODE == 0)
 layout(binding = 6) uniform sampler2D kt1NormalTex;
 uniform float kt1ArtEmissive = 2.0;
 uniform float kt1ArtEnv = 1.0;
-in vec3 kt1EyePos;
-in vec3 kt1EyeNormal;
-flat in vec3 kt1CamPos;
-in vec4 kt1ArtShadow;
 #endif
 uniform int kt1ArtShading = 0;
 
@@ -125,16 +120,17 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 	float ao = t2.b;
 	float metal = t2.a;
 
-	vec3 Ng = normalize(kt1EyeNormal);
-	vec3 N = kt1PerturbNormal(Ng, kt1EyePos, vec2(uvCoord.x, 1.0 - uvCoord.y), nm);
-	vec3 V = normalize(kt1CamPos - kt1EyePos);
+	vec3 Ng = normalize(worldNormal);
+	// The camera is constant across the triangle, so dFdx/dFdy of -worldCameraDir give world position derivatives.
+	vec3 N = kt1PerturbNormal(Ng, -worldCameraDir, vec2(uvCoord.x, 1.0 - uvCoord.y), nm);
+	vec3 V = normalize(worldCameraDir);
 	vec3 L = normalize(sunDir.xyz);
 
 	vec3 albedo = mix(t1.rgb, teamCol.rgb, t1.a);
 
 	float shadow = 1.0;
 	#if (USE_SHADOWS == 1)
-		shadow = mix(1.0 - shadowDensity.y, 1.0, textureProj(shadowTex, kt1ArtShadow));
+		shadow = mix(1.0 - shadowDensity.y, 1.0, textureProj(shadowTex, shadowVertexPos));
 	#endif
 	float ndl = max(dot(N, L), 0.0);
 	float facing = smoothstep(0.0, 0.25, dot(Ng, L));
