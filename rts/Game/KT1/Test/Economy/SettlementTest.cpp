@@ -16,18 +16,14 @@ using namespace KT1::Core::Economy;
 bool Near(float a, float b, float slack = 0.001f) { return std::fabs(a - b) <= slack; }
 
 struct Rules: OverflowRules {
+	explicit Rules(const Settlement& s): opening(s), pass(static_cast<size_t>(s.Teams())), side(pass.size()) {}
+	const Settlement& opening;
 	std::vector<int> pass;
 	std::vector<int> side;
+	Amounts Storage(int32_t team) const override { return opening.ArmyOf(team).max; }
 	bool Passes(int32_t team) const override { return pass[static_cast<size_t>(team)] != 0; }
 	bool Takes(int32_t from, int32_t to) const override { return side[static_cast<size_t>(from)] == side[static_cast<size_t>(to)]; }
 };
-
-Rules NoOverflow(int teams) {
-	Rules r;
-	r.pass.assign(static_cast<size_t>(teams), 0);
-	r.side.assign(static_cast<size_t>(teams), 0);
-	return r;
-}
 
 // every request drawn in order, then the standing units: the shares, requests first
 std::vector<float> DrawAll(Settlement& s, size_t requests, const Rules& rules) {
@@ -50,7 +46,7 @@ KT1_CASE("ECOS-SHARE", "a shortage gives every consumer of the resource the same
 	std::vector<Request> list = {{0, {10, 0}}, {0, {10, 5}}, {0, {0, 20}}};
 	s.AddRequests(list);
 	s.Share();
-	const std::vector<float> shares = DrawAll(s, list.size(), NoOverflow(1));
+	const std::vector<float> shares = DrawAll(s, list.size(), Rules(s));
 	KT1_CHECK_EQ(s.ArmyOf(0).share[MASS], 0.5f);
 	KT1_CHECK_EQ(s.ArmyOf(0).share[ENERGY], 1.0f);
 	KT1_CHECK_EQ(shares[0], 0.5f);
@@ -70,7 +66,7 @@ KT1_CASE("ECOS-IDLE", "an army with nothing produced, gained or asked is not act
 	std::vector<Request> list;
 	s.AddRequests(list);
 	s.Share();
-	DrawAll(s, 0, NoOverflow(2));
+	DrawAll(s, 0, Rules(s));
 	KT1_CHECK(s.ArmyOf(0).active);
 	KT1_CHECK(!s.ArmyOf(1).active);
 	KT1_CHECK_EQ(s.Store(0).e, 6.0f);
@@ -86,7 +82,7 @@ KT1_CASE("ECOS-ROTATE", "the units left over go one each in unit id order, from 
 		std::vector<Request> list = {{0, {1, 0}, 30}, {0, {1, 0}, 10}, {0, {1, 0}, 20}};
 		s.AddRequests(list);
 		s.Share();
-		const std::vector<float> shares = DrawAll(s, list.size(), NoOverflow(1));
+		const std::vector<float> shares = DrawAll(s, list.size(), Rules(s));
 		int mask = 0;
 		for (size_t i = 0; i < shares.size(); ++i) {
 			KT1_CHECK(Near(shares[i], 2.0f / 3.0f, 0.0015f));
@@ -115,7 +111,7 @@ KT1_CASE("ECOS-ROTATE-MIXED", "a rotating remainder must fit both budgets, inclu
 					std::vector<Request> list = {{0, costs(1, 100), 10}, {0, costs(1, 2), 20}};
 					s.AddRequests(list);
 					s.Share();
-					const auto grants = DrawAll(s, list.size(), NoOverflow(1));
+					const auto grants = DrawAll(s, list.size(), Rules(s));
 					const Army& a = s.ArmyOf(0);
 					KT1_CHECK(a.drawn.m <= a.available.m);
 					KT1_CHECK(a.drawn.e <= a.available.e);
@@ -137,7 +133,7 @@ KT1_CASE("ECOS-ROTATE-TINY", "small mixed builds all advance when only one mass 
 		s.SetStore(0, {1, 1.5f}, {10, 10});
 		s.AddRequests(list);
 		s.Share();
-		const auto grants = DrawAll(s, list.size(), NoOverflow(1));
+		const auto grants = DrawAll(s, list.size(), Rules(s));
 		KT1_CHECK(grants[tick % list.size()] > 0);
 		KT1_CHECK(s.ArmyOf(0).drawn.m <= 1.0f);
 		KT1_CHECK(s.ArmyOf(0).drawn.e <= 1.5f);
@@ -156,7 +152,7 @@ KT1_CASE("ECOS-REFUND", "a failed grant is not charged") {
 	s.Refund(0);
 	s.Draw(1);
 	s.DrawStanding();
-	s.Overflow(NoOverflow(1));
+	s.Overflow(Rules(s));
 	KT1_CHECK_EQ(s.Store(0).m, 99.0f);
 	KT1_CHECK_EQ(s.Store(0).e, 99.0f);
 }
@@ -172,7 +168,7 @@ KT1_CASE("ECOS-STANDING", "upkeep is drawn in one sum at full supply and unit by
 		std::vector<Request> list;
 		s.AddRequests(list);
 		s.Share();
-		const std::vector<float> shares = DrawAll(s, 0, NoOverflow(1));
+		const std::vector<float> shares = DrawAll(s, 0, Rules(s));
 		if (stored > 6) {
 			KT1_CHECK(s.ArmyOf(0).standingFull);
 			KT1_CHECK_EQ(s.Store(0).e, 94.0f);
@@ -199,7 +195,7 @@ KT1_CASE("ECOS-OVERFLOW", "a surplus goes to allies with room in equal parts up 
 	std::vector<Request> list;
 	s.AddRequests(list);
 	s.Share();
-	Rules rules = NoOverflow(4);
+	Rules rules(s);
 	rules.pass[0] = 1;
 	rules.side[3] = 1;
 	DrawAll(s, 0, rules);
@@ -213,7 +209,7 @@ KT1_CASE("ECOS-OVERFLOW", "a surplus goes to allies with room in equal parts up 
 KT1_CASE("ECOS-OVERFLOW-IDLE", "an idle ally keeps its balances and accepts only the surplus that fits") {
 	Settlement s;
 	s.Init(3, 0, 0);
-	Rules rules = NoOverflow(3);
+	Rules rules(s);
 	rules.side[2] = 1;
 	for (const bool sharing : {false, true}) {
 		s.Begin();

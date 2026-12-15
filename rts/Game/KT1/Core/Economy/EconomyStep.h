@@ -6,8 +6,7 @@
 //
 // After Close the caller writes: stores of active armies, the overflow figures, field ranges (FieldWrites), HUD figures.
 
-#ifndef KT1_CORE_ECONOMY_STEP_H
-#define KT1_CORE_ECONOMY_STEP_H
+#pragma once
 
 #include <cstdint>
 #include <span>
@@ -26,7 +25,6 @@ public:
 	virtual bool Free(int32_t team) const = 0;             // a fixed-time army (dev): pays nothing
 	virtual float IncomeScale(int32_t) const { return 1; } // the army's handicap: times what its producers make
 	virtual Amounts Stored(int32_t team) const = 0;
-	virtual Amounts Storage(int32_t team) const = 0;
 };
 
 // the config's values in the units the step works in (a test fixture may change them at run time)
@@ -133,5 +131,3 @@ private:
 };
 
 } // namespace KT1::Core::Economy
-
-#endif

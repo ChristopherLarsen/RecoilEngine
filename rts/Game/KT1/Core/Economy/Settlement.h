@@ -8,8 +8,7 @@
 //   per request, in order: share = Draw(i), the grant, Refund(i) if the grant failed;
 //   DrawStanding(); per standing unit still alive: ShareOfStanding(i); Overflow(...); Store(team).
 
-#ifndef KT1_CORE_ECONOMY_SETTLEMENT_H
-#define KT1_CORE_ECONOMY_SETTLEMENT_H
+#pragma once
 
 #include <cstdint>
 #include <span>
@@ -26,6 +25,7 @@ namespace KT1::Core::Economy {
 class OverflowRules {
 public:
 	virtual ~OverflowRules() = default;
+	virtual Amounts Storage(int32_t team) const = 0;                  // current capacity, including work just finished
 	virtual bool Passes(int32_t team) const = 0;                       // the army's overflow switch
 	virtual bool Takes(int32_t from, int32_t to) const = 0;            // allied and alive (to != from)
 };
@@ -77,5 +77,3 @@ private:
 };
 
 } // namespace KT1::Core::Economy
-
-#endif
