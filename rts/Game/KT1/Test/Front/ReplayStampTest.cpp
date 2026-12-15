@@ -42,7 +42,8 @@ KT1_CASE("REPLAY-STAMP-RESOLVE", "the installed engine folder of a recorded vers
 	const auto other = Decide(s.engine, "K 1", mine, "K 1", false);
 	KT1_CHECK((PlanReplay(other, ResolveEngine(s, installed), true).kind == K::Relaunch && PlanReplay(other, ResolveEngine(s, installed), true).folder == "recoil-fork-8cb6d67a01"));
 	KT1_CHECK((PlanReplay(other, std::nullopt, true).kind == K::Refuse && PlanReplay(other, std::nullopt, true).failed == "engine"));
-	KT1_CHECK((PlanReplay(other, std::string("recoil-fork-8cb6d67a01"), false).kind == K::Refuse));   // its game is missing
+	const auto missingGame = PlanReplay(other, ResolveEngine(s, installed), false);
+	KT1_CHECK((missingGame.kind == K::Refuse && missingGame.failed == "game"));
 	KT1_CHECK((PlanReplay(Decide(mine, "K 1", mine, "K 1", false), std::nullopt, true).kind == K::Here));
 	const auto oldGame = Decide(mine, "K 0", mine, "K 1", false);   // same engine, an older game that is installed
 	KT1_CHECK((PlanReplay(oldGame, std::nullopt, true).kind == K::Here && PlanReplay(oldGame, std::nullopt, false).failed == "game"));
