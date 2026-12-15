@@ -26,7 +26,7 @@ inline bool Excluded(const Def& d) {
 	return name.find("gate") != std::string::npos || name.find("orbital") != std::string::npos;
 }
 inline bool Builder(const Def& d) { return d.builder && d.speed > 0.0f && d.options > 0; }   // a mobile one
-inline bool Relevant(const Def& d) { return d.CommandUnit() || d.factory || Builder(d); }
+inline bool Relevant(const Def& d) { return d.CommandUnit() || d.ProductionFactory() || Builder(d); }
 
 // a factory's own code or placement, else the domain of its first option
 inline std::string_view Domain(const Def& d, const Def* first) {

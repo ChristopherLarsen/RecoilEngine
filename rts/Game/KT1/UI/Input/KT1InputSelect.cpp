@@ -211,7 +211,7 @@ private:
 	I::PickFacts FactsOf(int unit, const Core::HudKit::Def& d) const {
 		I::PickFacts f;
 		f.kind = I::KindOf(d, {Input::CanAssist(d.id)});
-		f.factory = d.factory;
+		f.factory = d.ProductionFactory();
 		f.command = d.CommandUnit();
 		f.transport = d.transportCapacity > 0;
 		f.sonar = d.sonar > 0;

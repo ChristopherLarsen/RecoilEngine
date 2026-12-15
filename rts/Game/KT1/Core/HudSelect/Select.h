@@ -69,7 +69,7 @@ Units Click(const Units& before, int u, Mods mods, bool twice, Kind kind, const 
 
 // REQ UI-HANDOFF v7 UI-109/110: drone stations are stationary builders too, but do not produce units.
 inline bool GroupFactory(const HudKit::Def& d) {
-	return d.factory && d.Structure() && !d.params.contains("spc_drones");
+	return d.ProductionFactory() && d.Structure();
 }
 
 template<class Kind>

@@ -48,6 +48,11 @@ KT1_CASE("HUD-QUICK-PLACEMENT", "an occupied band cannot move the fixed pin up a
 KT1_CASE("HUD-QUICK-STRIP", "the kinds, a unit's domain and tier, the flyout and the badge") {
 	Def nav;
 	nav.factory = true;
+	KT1_CHECK(Relevant(nav));
+	Def station = nav;
+	station.builder = true;
+	station.params["spc_drones"] = "2";
+	KT1_CHECK(!station.ProductionFactory() && !Relevant(station));
 	nav.params["eco_code"] = "T2-FAC-NAV-A";
 	KT1_CHECK(Domain(nav, nullptr) == "naval" && Tier(nav) == 2.0f);
 	Def land, ship;

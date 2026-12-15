@@ -49,6 +49,8 @@ struct Def {                              // a unit definition's fields, named a
 		return *end == '\0' ? std::optional<float>(v) : std::nullopt;
 	}
 	bool Structure() const { return immobile || building || speed == 0.0f; }
+	// REQ UI-109, UI-110: engineering stations have factory command queues but only deploy their own drones.
+	bool ProductionFactory() const { return factory && !params.contains("spc_drones"); }
 	bool Placed() const { return Param("need_mobile_build") == "1"; }
 	bool CommandUnit() const { return Param("command_unit") == "1"; }
 };

@@ -149,7 +149,7 @@ private:
 			const auto* d = U::Of(L, u);
 			if (d == nullptr || !Q::Relevant(*d) || M::Unit(L, u).build < 1.0f) continue;
 			if (d->CommandUnit()) lists["cmd"].push_back(u);
-			else if (d->factory) {
+			else if (d->ProductionFactory()) {
 				if (!Idle(u) || Q::Excluded(*d)) continue;
 				lists["factories"].push_back(u);
 				lists["fac_" + std::string(Domain(*d))].push_back(u);
@@ -220,7 +220,7 @@ private:
 		std::vector<int> list;
 		for (const int u: U::OfTeam(M::MyTeam())) {
 			const auto* d = U::Of(L, u);
-			if (d != nullptr && d->factory && Domain(*d) == domain) list.push_back(u);
+			if (d != nullptr && d->ProductionFactory() && Domain(*d) == domain) list.push_back(u);
 		}
 		const auto unit = Next(ByCreation(list), "fac_" + domain);
 		if (unit) U::Select(L, {*unit});
@@ -238,7 +238,7 @@ private:
 		Q::RankedChoice best;
 		for (const int u: U::OfTeam(M::MyTeam())) {
 			const auto* d = U::Of(L, u);
-			if (d == nullptr || !d->factory || d->CommandUnit()) continue;
+			if (d == nullptr || !d->ProductionFactory() || d->CommandUnit()) continue;
 			const auto p = M::Unit(L, u);
 			if (p.valid && p.build >= 1.0f) best.Consider(u, -((p.x - at->x) * (p.x - at->x) + (p.z - at->z) * (p.z - at->z)));
 		}
