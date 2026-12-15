@@ -48,7 +48,8 @@ protected:
 			Commit();
 		});
 		Load();
-		if (win.place || win.closed || win.expanded) Apply();
+		// A default-sized window still needs to reconcile the panel with the engine after a menu restart.
+		Apply();
 	}
 	void Update(float) override {}
 	int Event(const std::string& name) override {
@@ -92,10 +93,10 @@ private:
 			const auto* b = std::get_if<bool>(&v);
 			return b != nullptr && *b;
 		};
-		const auto has = [this](const char* key) { return !ArgNilProfile(key); };
-		// REQ UI-HANDOFF v7 UI-433: on a fresh profile (no saved window and no saved show or hide state) the overview map starts hidden
-		if (!has(TABLE)) {
-			win.closed = !has("minimapHidden");
+		// UI-433: fresh profiles start closed. A legacy profile can have just the boolean,
+		// including true: its presence alone does not mean the map should be open.
+		if (ArgNilProfile(TABLE)) {
+			win.closed = !ProfileIs("minimapHidden", false);
 			return;
 		}
 		const auto x = number("x"), y = number("y"), w = number("w"), h = number("h");
