@@ -59,7 +59,6 @@ private:
 	void CountKinds(const std::vector<int>& sel);
 	void Rebuild();
 	void ChooseTier(const std::vector<int>& sel);
-	void PlaceBar(bool shown, bool queue);
 	void Tabs();
 	void Grid(std::vector<Item> items);
 	void Pager();
@@ -131,9 +130,8 @@ private:
 	int Query(const std::string& name);
 
 	std::optional<int> type, tier;
-	int menuRows = Core::HudBuild::MIN_ROWS, barSize = Core::HudBuild::PageSize(Core::HudBuild::MIN_ROWS);
+	static constexpr int barSize = Core::HudBuild::PAGE_SIZE;
 	Core::HudBuild::Usable usable{};
-	std::optional<int> lastRows;
 	int page = 1, pages = 1, lastTierCount = 0;
 	Keys keys = Keys::Off;
 	bool dirty = true, textOrModal = false, shown = false, dragging = false, altReplace = false, liveShown = false, keysShown = false;

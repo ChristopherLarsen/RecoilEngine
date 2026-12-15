@@ -15,16 +15,16 @@ namespace KT1::Core::HudBuild {
 
 using HudKit::Def;
 
-constexpr int COLS = 3, MIN_ROWS = 3, MAX_ROWS = 5;      // REQ (brief A): 3 wide, 3 rows at minimum, up to 5
-constexpr int QUEUE_MAX = 3;                             // REQ (brief B): queue items shown before "(...) + N"
-constexpr int TYPES = 3, TIERS = 3;                      // REQ (brief E, A): keys 1, 2, 3
-enum Type { BUILDINGS, UNITS, OTHER };
-inline constexpr std::array TYPE_ID{"buildings", "units", "other"};
-inline constexpr std::array TYPE_LABEL{"Buildings", "Units", "Other"};   // placeholder wording (brief A)
+constexpr int COLS = 10, ROWS = 2, QUEUE_MAX = 6; // DESIGN: KT1 glass grid and compact queue
+enum Type { BUILD, SELECTION, UPGRADES, TYPES };  // REQ UI-202
+enum Tier { T1, T2, T3, SUPER, TEMPLATES, TIERS }; // REQ UI-209, UI-210
+inline constexpr std::array TYPE_ID{"build", "selection", "upgrades"};
+inline constexpr std::array TYPE_LABEL{"Build", "Selection", "Upgrades"};
+inline constexpr std::array TIER_LABEL{"T1", "T2", "T3", "T4", "Templates"};
+inline constexpr std::array SLOT_LABEL{"Left", "Right", "Back"};
 constexpr int SMALL = 5, BIG = 10;                       // UI-SPEC 11.2 starting value; BLD-QTY: Shift and Ctrl together
 inline constexpr std::string_view KEYS = "qwertyuiop";   // the letters after B, by place (owner 2026-10-30)
 inline constexpr std::string_view ORIG_LETTERS = "acdefghijklmnopqrstuvwxyz";   // REQ BATCH4 #12
-inline constexpr const char* LOCKED_TIP = "Unit's tech level is insufficient. Unable to access this technology.";   // REQ BATCH4 #11
 
 using Usable = std::array<std::array<int, TIERS>, TYPES>;   // item counts
 inline bool TypeUsable(const Usable& u, int type) {
@@ -43,22 +43,30 @@ inline Choice Pick(const Usable& u, std::optional<int> type, std::optional<int> 
 	}
 	if (!type) return {};
 	if (tier && u[*type][*tier] > 0) return {type, tier};
-	for (int t = TIERS - 1; t >= 0; --t) if (u[*type][t] > 0) return {type, t};
+	// UI-210: prefer a normal tier. Slot choices open from the left.
+	if (type == BUILD) {
+		for (int t = T3; t >= T1; --t) if (u[*type][t] > 0) return {type, t};
+	}
+	for (int t = 0; t < TIERS; ++t) if (u[*type][t] > 0) return {type, t};
 	return {};
 }
 // owner 2026-11-14: a commander opens on its remembered tier, else its lowest; others on the highest (nothing here)
 inline std::optional<int> StartTier(const Usable& u, std::optional<int> type, bool commander, std::optional<int> remembered) {
 	if (!commander || !type) return std::nullopt;
-	if (remembered && u[*type][*remembered] > 0) return remembered;
+	if (remembered && *remembered != TEMPLATES && u[*type][*remembered] > 0) return remembered;
 	for (int t = 0; t < TIERS; ++t) if (u[*type][t] > 0) return t;
 	return std::nullopt;
 }
 inline int TierCount(const Usable& u, int type) {
 	return static_cast<int>(std::count_if(u[type].begin(), u[type].end(), [](int n) { return n > 0; }));
 }
-inline int Rows(int largest) { return std::max(MIN_ROWS, std::min(MAX_ROWS, (largest + COLS - 1) / COLS)); }
-inline int PageSize(int rows) { return COLS * rows; }
+inline constexpr int PAGE_SIZE = COLS * ROWS;
 struct PageOf { int page = 1, pages = 1, first = 1, last = 0; };   // from 1
+inline std::string Shortcut(int place, bool original) {
+	const auto letters = original ? ORIG_LETTERS : KEYS;
+	if (place < 1 || static_cast<size_t>(place) > letters.size()) return {};
+	return std::string(1, static_cast<char>(letters[place - 1] - 'a' + 'A'));
+}
 inline PageOf Page(int total, int n, int page) {
 	PageOf out;
 	out.pages = std::max(1, (total + n - 1) / n);
@@ -157,12 +165,12 @@ inline std::vector<int> DragOrder(int n, int from, int over) {   // from 1
 }
 
 // groups and tiers
-inline int MenuTab(std::optional<float> t) {     // a tier's menu tab, 0..2; the super-unit tier shows on the third
-	if (t && *t == 4.0f) return TIERS - 1;       // REQ RE UI-209: tier 4 is the super-unit tier
+inline int MenuTab(std::optional<float> t) {     // a tier's menu tab, 0..3
+	if (t && *t == 4.0f) return SUPER;       // REQ RE UI-209: tier 4 is the super-unit tier
 	if (t && *t >= 1.0f && *t <= 3.0f) return static_cast<int>(*t) - 1;   // REQ RE UI-209: tech tiers 1-3
 	return 0;
 }
-inline int MenuTier(const Def& def) {            // 0..2
+inline int MenuTier(const Def& def) {            // 0..3
 	auto t = def.Number("tier");
 	if (!def.params.contains("tier")) t = def.Number("eco_tier");
 	if (!def.params.contains("tier") && !def.params.contains("eco_tier")) t = def.Number("techlevel");
@@ -291,6 +299,8 @@ inline std::string Tab(const std::string& id, bool current, bool usable, const s
 		+ (tip == nullptr ? std::string() : " tip=\"" + HudKit::Esc(tip) + "\"") + ">" + HudKit::Esc(text) + "</div>";
 }
 struct Cell {
+	bool divider = false;
+	std::string shortcut;
 	bool empty = true, grouped = false, off = false, some = false, option = false;
 	int count = 0;
 	std::string label, image, edge;              // image: markup; edge: a decor's colour
@@ -310,14 +320,14 @@ inline std::string CutName(const std::string& name, int most) {
 }
 inline std::string CellRml(const Cell& c, int index, int place) {
 	if (c.empty) return HudKit::Fmt("<div class=\"bcell empty\" id=\"bc-e%d\"></div>", place);
+	if (c.divider) return HudKit::Fmt("<div class=\"bcell chain-step\" id=\"bc-%d\">&gt;</div>", index);
 	std::string image = c.image;
 	if (image.empty()) image = "<div class=\"blabel\">" + HudKit::Esc(c.label) + "</div>";
 	else if (c.tpl) { if (!c.label.empty()) image += "<div class=\"plabel\">" + HudKit::Esc(CutName(c.label, c.nameCut)) + "</div>"; }
 	else if (c.option && image.find("class=\"bicon pic\"") == std::string::npos) image += "<div class=\"plabel\">" + HudKit::Esc(c.label) + "</div>";
-	constexpr int LAST_KEY = 9;                  // REQ (brief A): tiles past 9 have no number
-	return std::string("<div class=\"bcell") + (c.grouped ? " grp" : "") + (c.edge.empty() ? "" : " fac") + (c.off ? " off" : "")
+	return std::string("<div class=\"bcell") + (c.count > 1 || !c.letter.empty() || c.tpl ? " captioned" : "") + (c.grouped ? " grp" : "") + (c.edge.empty() ? "" : " fac") + (c.off ? " off" : "")
 		+ "\" id=\"bc-" + std::to_string(index) + "\"" + (c.edge.empty() ? std::string() : " style=\"border-color: " + c.edge + ";\"") + ">"
-		+ (index <= LAST_KEY ? HudKit::Fmt("<span class=\"gkey\">%d</span>", index) : std::string())
+		+ (c.shortcut.empty() ? std::string() : "<span class=\"gkey\">" + HudKit::Esc(c.shortcut) + "</span>")
 		+ (c.letter.empty() ? std::string() : "<span class=\"klet\">" + HudKit::Esc(c.letter) + "</span>")
 		+ (c.count > 1 ? HudKit::Fmt("<span class=\"count\">%d</span>", c.count) : std::string())
 		+ (c.some ? "<span class=\"some\"></span>" : "") + image + "</div>";
