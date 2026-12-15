@@ -229,7 +229,15 @@ private:
 	// C-9: a saved view at once, then (outside the free camera) its turn eases back to north and the zoom's angle, as
 	// the original's restore
 	void SetView(State state) const {
-		if (M::CameraState().name == "kardashev" && !Truthy("cam_free")) state["revert"] = 1.0f;
+		if (M::CameraState().name == "kardashev") {
+			// A saved view is an explicit jump, even if the wheel is gliding away
+			// from that exact width. Its cached eye distance can lag by a frame.
+			if (state.contains("zoom")) {
+				state.erase("dist");
+				state["restoreView"] = 1.0f;
+			}
+			if (!Truthy("cam_free")) state["revert"] = 1.0f;
+		}
 		Input::SetCamera(state, 0.0f);
 	}
 	void Jump(const State& state) {
