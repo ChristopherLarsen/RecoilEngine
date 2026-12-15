@@ -50,7 +50,12 @@ void GetValues(Trace::ByteReader& b, StepValues& v) {
 	EachValue(v, [&](auto& x) { x = b.Get<std::remove_reference_t<decltype(x)>>(); });
 }
 
-template<class D, class Fn> void EachDef(D& d, Fn&& fn) {
+// Keep the former infinite flag byte compatible with recordings made before
+// the converter switch was recorded. A converter must replay its auto-pause.
+constexpr uint8_t INFINITE_PRODUCTION = 1;
+constexpr uint8_t CONVERTER = 2;
+
+template<class D, class Fn> void EachDefValue(D& d, Fn&& fn) {
 	fn(d.production.m);
 	fn(d.production.e);
 	fn(d.engineMake.m);
@@ -60,9 +65,6 @@ template<class D, class Fn> void EachDef(D& d, Fn&& fn) {
 	fn(d.radar);
 	fn(d.sonar);
 	fn(d.restartDelay);
-	fn(d.infinite);
-	fn(d.productionCap.m);
-	fn(d.productionCap.e);
 }
 
 } // namespace
@@ -91,7 +93,11 @@ void Put(Trace::Bytes& b, const Input& in) {
 	switch (in.op) {
 		case Op::Builder:
 		case Op::Rate: b.Put(in.rate); break;
-		case Op::Finished: EachDef(in.def, [&](const auto& x) { b.Put(x); }); break;
+		case Op::Finished:
+			EachDefValue(in.def, [&](const auto& x) { b.Put(x); });
+			b.Put(static_cast<uint8_t>((in.def.infinite ? INFINITE_PRODUCTION : 0) | (in.def.converter ? CONVERTER : 0)));
+			PutPair(b, in.def.productionCap);
+			break;
 		case Op::Destroyed: break;
 		case Op::Extra:
 		case Op::Upkeep: PutPair(b, in.amount); break;
@@ -128,7 +134,14 @@ bool Get(Trace::ByteReader& b, Input& in) {
 	switch (in.op) {
 		case Op::Builder:
 		case Op::Rate: in.rate = b.Get<float>(); break;
-		case Op::Finished: EachDef(in.def, [&](auto& x) { x = b.Get<std::remove_reference_t<decltype(x)>>(); }); break;
+		case Op::Finished: {
+			EachDefValue(in.def, [&](auto& x) { x = b.Get<std::remove_reference_t<decltype(x)>>(); });
+			const uint8_t flags = b.Get<uint8_t>();
+			in.def.infinite = (flags & INFINITE_PRODUCTION) != 0;
+			in.def.converter = (flags & CONVERTER) != 0;
+			in.def.productionCap = GetPair(b);
+			break;
+		}
 		case Op::Destroyed: break;
 		case Op::Extra:
 		case Op::Upkeep: in.amount = GetPair(b); break;
