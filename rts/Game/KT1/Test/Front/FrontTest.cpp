@@ -113,6 +113,23 @@ KT1_CASE("FRONT-CHECK", "why a match cannot start") {
 	KT1_CHECK(Check(s.cfg, c).key == "launch.need_self");
 }
 
+KT1_CASE("FRONT-RESTRICTIONS", "the skirmish summary and script both keep named and per-unit bans") {
+	const auto c = Maps();
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh("Flat 0.0.3");
+	KT1_CHECK(!s.cfg.CustomRestrictions());
+	for (const auto& [key, value]: std::map<std::string, std::string>{{"restrict_presets", "shields,hover"}, {"restrict_codes", "T1-HOVER-TANK,T3-LAND-LTANK"}}) {
+		s.cfg.options[key] = Value(value);
+		const auto saved = Config::FromValue(s.cfg.ToValue());
+		KT1_CHECK(saved.CustomRestrictions());
+		const auto match = Resolve(ForStart(saved, c), c, [](int) { return 0; });
+		const auto script = MatchScript::Text(match, {"Game 1", {}, {}});
+		KT1_CHECK(Has(script, "\t\t" + key + "=" + value + ";"));
+		s.cfg.options[key] = Value("");
+		KT1_CHECK(!s.cfg.CustomRestrictions());
+	}
+}
+
 KT1_CASE("FRONT-SCRIPT", "a skirmish's start script") {
 	const auto c = Maps();
 	Setup s(c, SkirmishOptions(false));

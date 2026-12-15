@@ -136,18 +136,20 @@ void Skirmish::PickRestriction(const std::string& preset, const std::string& kin
 	Remember();
 	OpenRestrictions();
 }
-void Skirmish::ToggleRestriction(const std::string& key, const std::string& word) {
+void Skirmish::ToggleRestriction(const std::string& id, const std::string& key, const std::string& word) {
 	auto chosen = F::Split(setup.cfg.Option(key), ',');
-	if (std::erase(chosen, word) == 0) chosen.push_back(word);
+	const bool selected = std::erase(chosen, word) == 0;
+	if (selected) chosen.push_back(word);
 	setup.cfg.options[key] = Value(F::Join(chosen));
-	host.Close();
+	// Keep the scrolled list in place while several choices are toggled.
+	host.Class(id, "current", selected);
 	Remember();
-	OpenRestrictions();
 }
 void Skirmish::OpenRestrictions() {
 	const auto chosen = F::Split(setup.cfg.Option("restrict_kinds"), ',');
 	const auto now = setup.cfg.Option("restrictions");
 	Dialog d;
+	d.wide = true;
 	d.title = T("skirmish.restr.title");
 	d.html = "<div class=\"fe-note\" style=\"padding: 4dp 0dp;\">" + TE("skirmish.restr.preset") + "</div><div class=\"tabs\">";
 	int n = 0;
@@ -156,34 +158,34 @@ void Skirmish::OpenRestrictions() {
 		d.html += TabButton(id, RestrictionLabel(p), p == now);
 		host.box.On(id, [this, p] { PickRestriction(p, ""); });
 	}
-	d.html += "</div><div class=\"fe-note\" style=\"padding: 8dp 0dp 4dp 0dp;\">" + TE("skirmish.restr.kinds_note") + "</div>";
+	d.html += "</div><div class=\"fe-note\" style=\"padding: 8dp 0dp 4dp 0dp;\">" + TE("skirmish.restr.kinds_note") + "</div><div id=\"rs-kinds\">";
 	n = 0;
 	static constexpr std::pair<const char*, const char*> KINDS[] = {{"air", "air"}, {"naval", "naval"}, {"land vehicles", "land_vehicles"},
 		{"structures: defence", "structures_defence"}, {"structures: economy", "structures_economy"}};
 	for (const auto& [kind, word]: KINDS) {
 		const auto id = "rs-k" + std::to_string(++n);
 		const bool banned = std::find(chosen.begin(), chosen.end(), kind) != chosen.end();
-		d.html += "<div class=\"fe-row\" id=\"" + id + "\"><div class=\"fe-label\" style=\"width: 300dp;\">" + TE(std::string("skirmish.kind.") + word)
+		d.html += "<div class=\"fe-row\" id=\"" + id + "\"><div class=\"fe-label\" style=\"width: 230dp;\">" + TE(std::string("skirmish.kind.") + word)
 			+ "</div><div class=\"fe-value\" style=\"width: 80dp;\">" + TE(banned ? "skirmish.restr.banned" : "skirmish.restr.allowed") + "</div></div>";
 		host.box.On(id, [this, kind = std::string(kind)] { PickRestriction("", kind); });
 	}
 	const auto presets = F::Split(setup.cfg.Option("restrict_presets"), ',');
-	d.html += "<div class=\"fe-note\" style=\"padding: 8dp 0dp 4dp 0dp;\">" + TE("skirmish.restr.presets_note") + "</div><div class=\"tabs\">";
+	d.html += "</div><div class=\"fe-note\" style=\"padding: 8dp 0dp 4dp 0dp;\">" + TE("skirmish.restr.presets_note") + "</div><div id=\"rs-groups\">";
 	n = 0;
 	for (const auto& p: KT1::Core::MatchOptions::UNIT_PRESETS) {
 		const auto id = "rs-n" + std::to_string(++n);
 		const std::string key = p.key;
 		d.html += TabButton(id, T("skirmish.restr.p." + key), std::find(presets.begin(), presets.end(), key) != presets.end());
-		host.box.On(id, [this, key] { ToggleRestriction("restrict_presets", key); });
+		host.box.On(id, [this, id, key] { ToggleRestriction(id, "restrict_presets", key); });
 	}
 	const auto units = F::Split(setup.cfg.Option("restrict_codes"), ',');
-	d.html += "</div><div class=\"fe-note\" style=\"padding: 8dp 0dp 4dp 0dp;\">" + TE("skirmish.restr.per_unit_note") + "</div><div class=\"tabs\">";
+	d.html += "</div><div class=\"fe-note\" style=\"padding: 8dp 0dp 4dp 0dp;\">" + TE("skirmish.restr.per_unit_note") + "</div><div id=\"rs-units\">";
 	n = 0;
 	for (const char* f: KT1::Core::MatchOptions::UNIT_FAMILIES) {
 		const auto id = "rs-u" + std::to_string(++n);
 		const std::string code = f;
 		d.html += TabButton(id, code, std::find(units.begin(), units.end(), code) != units.end());
-		host.box.On(id, [this, code] { ToggleRestriction("restrict_codes", code); });
+		host.box.On(id, [this, id, code] { ToggleRestriction(id, "restrict_codes", code); });
 	}
 	d.html += "</div>";
 	d.buttons.push_back({.label = T("skirmish.restr.done"), .primary = true, .cancel = true, .fn = [this] { Render(); }});

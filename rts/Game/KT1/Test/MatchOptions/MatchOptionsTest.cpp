@@ -164,6 +164,11 @@ KT1_CASE("MCH-CORE-RESTRICT-PRESETS", "named presets and the per-unit picker ban
 	const Setup u = MakeSetup(mv, {{"restrict_codes", "T1-MEX,T3-STRIKE"}}, defs, 30);
 	KT1_CHECK(Restricted(u, 4) && Restricted(u, 1) && !Restricted(u, 2));   // T3-STRIKE does not take T3-NAV-STRIKESUB
 	KT1_CHECK(InFamily("T3-STRIKE-A", "T3-STRIKE") && !InFamily("T3-STRIKESUB-A", "T3-STRIKE") && InFamily("T2-SHIELD-B-X", "T2-SHIELD"));
+	// The named preset and the unit picker can both be active. A family includes the second variant.
+	defs[3].ecoCode = "T1-HOVER-TANK-B-A";
+	const Setup both = MakeSetup(mv, {{"restrict_presets", "shields"}, {"restrict_codes", "T1-HOVER-TANK"}}, defs, 30);
+	KT1_CHECK(!AllowUnitCreation(both, 4) && !AllowCommand(both, 5, -4) && !AllowCommand(both, 5, -6));
+	KT1_CHECK(AllowUnitCreation(both, 3) && AllowCommand(both, 5, -3));
 	const Setup bad = MakeSetup(mv, {{"restrict_presets", "nonsense"}}, defs, 30);
 	KT1_CHECK(!bad.restrict);
 	int fams = 0;

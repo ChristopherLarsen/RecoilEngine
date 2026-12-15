@@ -300,7 +300,7 @@ std::string Skirmish::Armies() {
 
 std::string Skirmish::RestrictionControl(const std::string& id, const Value& v) {
 	const auto label = RestrictionLabel(v.Text());
-	const auto shown = setup.cfg.Option("restrict_kinds").empty() ? label : T("skirmish.restr.shown_custom", One(label));
+	const auto shown = !setup.cfg.CustomRestrictions() ? label : v.Text() == "none" ? T("skirmish.filter.custom") : T("skirmish.restr.shown_custom", One(label));
 	host.screen.On(id, [this] { OpenRestrictions(); });
 	return "<span class=\"sk-shown\">" + Esc(shown) + "</span>" + th.Btn(id, T("skirmish.restr.choose"));
 }
@@ -311,7 +311,7 @@ std::string Skirmish::OptionRowMarkup(int number, const Row& o) {
 	std::string control;
 	if (o.choices.empty()) {
 		control = RestrictionControl(id, v);
-		changed = v.Text() != "none" || !setup.cfg.Option("restrict_kinds").empty();
+		changed = v.Text() != "none" || setup.cfg.CustomRestrictions();
 	} else {
 		DropSpec d;
 		for (const auto& c: o.choices) d.values.push_back(c.value);

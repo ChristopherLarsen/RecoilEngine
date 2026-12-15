@@ -69,6 +69,10 @@ struct Config {
 		const auto o = options.find(key);
 		return o == options.end() ? std::string() : o->second.Text();
 	}
+	bool CustomRestrictions() const {
+		return !Option("restrict_kinds").empty() || !Option("restrict_presets").empty() || !Option("restrict_codes").empty()
+			|| !Option("restrict_categories").empty() || !Option("restrict_units").empty();
+	}
 	Value ToValue() const {
 		Value out = Value::Table(), list = Value::Table();
 		out.Set("map", map);
