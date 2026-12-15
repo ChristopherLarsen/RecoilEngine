@@ -2,6 +2,7 @@
 // Port 10-013, 10-014: where the pieces of a ring go around a structure. Offsets are from the structure's centre, elmos;
 // a half size is half a footprint's width (x) or depth (z).
 #pragma once
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -14,6 +15,21 @@ enum class Ring {
 };
 
 struct Half { float x = 0, z = 0; };
+
+// UI-195: suppress accidental repeats and append the outer fabricators on a quick second storage press.
+// Only a successfully issued ring counts as the previous press.
+struct RingPress { int target; Ring shape; float at; };
+struct RingRequest { Ring shape; bool append; };
+inline std::optional<RingRequest> RingShortcut(const std::optional<RingPress>& previous, int target, Ring shape, bool extractor, bool shift, float now) {
+	constexpr float GUARD = 0.05f, QUICK = 0.35f;   // DESIGN: seconds of input debounce and the HUD double-click window
+	if (previous && previous->target == target) {
+		const float elapsed = now - previous->at;
+		if (elapsed >= 0 && elapsed < GUARD) return std::nullopt;
+		if (elapsed >= GUARD && elapsed <= QUICK && extractor && previous->shape == Ring::Sides && shape != Ring::Perimeter)
+			return RingRequest{Ring::Second, true};
+	}
+	return RingRequest{shape, shift};
+}
 
 inline std::vector<std::pair<float, float>> RingSpots(Ring ring, Half target, Half piece) {
 	const float x = target.x + piece.x, z = target.z + piece.z;

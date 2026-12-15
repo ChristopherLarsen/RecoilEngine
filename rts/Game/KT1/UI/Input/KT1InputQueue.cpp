@@ -93,6 +93,7 @@ protected:
 		drag.reset();
 		area.reset();
 		patrolText.reset();
+		lastRing.reset();
 	}
 	void Update(float dt) override { PortLeavesTest(dt); }
 	// port 17-045 (commandmode.lua post-issue): an assist (guard or repair) on an own unit unpauses it when it is paused, and
@@ -172,9 +173,9 @@ protected:
 		else if (name == "load") LoadTransports();
 		else if (name == "abilities") ToggleAbilities();
 		else if (name == "engineers") ToEngineers();
-		else if (name == "ringstorage") RingRound("MSTOR", I::Ring::Sides);
-		else if (name == "ringfab") RingRound("MFAB", I::Ring::Second);
-		else if (name == "ringpower") RingRound("PGEN", I::Ring::Perimeter);
+		else if (name == "ringstorage") RingRound(I::Ring::Sides);
+		else if (name == "ringfab") RingRound(I::Ring::Second);
+		else if (name == "ringpower") RingRound(I::Ring::Perimeter);
 		return 0;
 	}
 
@@ -352,10 +353,14 @@ private:
 	}
 	// port 10-013, 10-014: the first selected unit that can build the kind rings the own structure under the pointer; the
 	// other selected builders assist it
-	void RingRound(const char* kind, I::Ring shape) {   // wording PLACEHOLDER
+	void RingRound(I::Ring shape) {
 		const auto m = Input::Mouse();
 		const auto t = Input::TraceAt(m.x, m.y);
-		RingUnit(t.kind == Input::Hit::Unit && Input::Allied(t.id) ? std::optional<int>(t.id) : std::nullopt, kind, shape);
+		if (t.kind != Input::Hit::Unit || U::TeamOf(t.id) != M::MyTeam()) return Echo("[HUD] Ring: point at one of your structures");
+		const auto* d = U::Of(L, t.id);
+		const float now = HudKit::Now();
+		const auto next = I::RingShortcut(lastRing, t.id, shape, d != nullptr && d->extracts > 0.0f, U::Keys().shift, now);
+		if (next && RingUnit(t.id, next->shape, next->append)) lastRing = I::RingPress{t.id, next->shape, now};
 	}
 	// port 17-036, off as in the original: an assist order on my extractor, radar or artillery rings it (storages round an
 	// extractor, power round the others)
@@ -370,13 +375,17 @@ private:
 		const auto* d = U::Find(def);
 		if (grows == Input::Grows::No && d != nullptr && d->Param("armour_class") == "structure")
 			for (const auto& w: Input::RangesOf(def)) artillery = artillery || (w.role == "indirect" && !w.interceptor);
-		if (grows == Input::Grows::Extractor) RingUnit(target, "MSTOR", I::Ring::Sides);
-		else if (grows == Input::Grows::Radar || artillery) RingUnit(target, "PGEN", I::Ring::Perimeter);
+		if (grows == Input::Grows::Extractor) RingUnit(target, I::Ring::Sides, U::Keys().shift);
+		else if (grows == Input::Grows::Radar || artillery) RingUnit(target, I::Ring::Perimeter, U::Keys().shift);
 	}
-	void RingUnit(std::optional<int> target, const char* kind, I::Ring shape) {
-		const auto base = target ? Input::StructureBase(*target) : std::nullopt;
-		if (!base) return Echo("[HUD] Ring: point at one of your structures");
-		const bool shift = U::Keys().shift;
+	bool RingUnit(int target, I::Ring shape, bool shift) {
+		const auto base = Input::StructureBase(target);
+		if (!base) {
+			Echo("[HUD] Ring: point at one of your structures");
+			return false;
+		}
+		const char* kind = shape == I::Ring::Sides ? "MSTOR" : shape == I::Ring::Second ? "MFAB" : "PGEN";
+		int sent = 0;
 		std::optional<int> lead;
 		for (const int u: M::Selection()) {
 			const auto piece = Input::PieceOf(u, kind);
@@ -386,16 +395,22 @@ private:
 			for (const auto& [dx, dz]: I::RingSpots(shape, {base->halfX, base->halfZ}, {piece->halfX, piece->halfZ})) {
 				Input::Give(L, {u}, -piece->def, {base->at.x + dx, base->at.y, base->at.z + dz, 0.0f}, options);
 				options = Input::SHIFT;
+				++sent;
 			}
 			break;
 		}
-		if (!lead) return Echo("[HUD] Ring: no selected unit can build that");
+		if (!lead || sent == 0) {
+			Echo("[HUD] Ring: no selected unit can build that");
+			return false;
+		}
 		std::vector<int> helpers;
 		for (const int u: M::Selection()) {
 			const auto* d = U::Of(L, u);
 			if (u != *lead && d != nullptr && d->builder && !d->factory && Input::CanAssist(d->id)) helpers.push_back(u);
 		}
 		Input::Give(L, helpers, Input::GUARD, {static_cast<float>(*lead)}, shift ? Input::SHIFT : 0);
+		Echo("[HUD] Ring: issued " + std::to_string(sent) + " build orders.");
+		return true;
 	}
 	// port 10-081: a repair order on a structure's wreck is the order to build that structure there again
 	bool Rebuild(float x, float y) const {
@@ -636,6 +651,7 @@ private:
 	std::optional<Drag> drag;
 	std::optional<AreaDrag> area;
 	std::optional<CursorText> patrolText;   // port 17-060
+	std::optional<I::RingPress> lastRing;
 
 	// test only (mod option kt1_portleavestest): the first unit of the player's team gets three moves; the middle waypoint
 	// "dropped" in place must restart the rest as patrols (17-160) and the cursor text must last 3 s (17-060)

@@ -378,6 +378,21 @@ KT1_CASE("INPUT-WRECK-NAME", "port 10-081: a unit's own wreck is named after its
 	KT1_CHECK(KT1::Wrecks::OwnWreckName(".s3o").empty());
 }
 
+KT1_CASE("INPUT-RING-SHORTCUT", "ignore an immediate repeat, then add fabricators without dropping the storage ring on the same extractor") {
+	const RingPress inner{4, Ring::Sides, 1.0f};
+	KT1_CHECK(!RingShortcut(inner, 4, Ring::Sides, true, false, 1.02f));
+	const auto second = RingShortcut(inner, 4, Ring::Sides, true, false, 1.2f);
+	KT1_CHECK(second && second->shape == Ring::Second && second->append);
+	const auto power = RingShortcut(inner, 4, Ring::Perimeter, true, false, 1.2f);
+	KT1_CHECK(power && power->shape == Ring::Perimeter && !power->append);
+	const auto other = RingShortcut(inner, 5, Ring::Sides, true, true, 1.02f);
+	KT1_CHECK(other && other->shape == Ring::Sides && other->append);
+	const auto later = RingShortcut(inner, 4, Ring::Sides, true, false, 2.0f);
+	KT1_CHECK(later && later->shape == Ring::Sides && !later->append);
+	const auto plain = RingShortcut(inner, 4, Ring::Sides, false, false, 1.2f);
+	KT1_CHECK(plain && plain->shape == Ring::Sides && !plain->append);
+}
+
 KT1_CASE("INPUT-RING", "port 10-013, 10-014: a ring's pieces touch the structure and each other without overlap") {
 	namespace I = KT1::Core::Input;
 	const auto apart = [](const std::vector<std::pair<float, float>>& spots, I::Half h) {
