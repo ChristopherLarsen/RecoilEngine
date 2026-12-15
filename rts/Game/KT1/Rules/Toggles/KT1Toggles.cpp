@@ -75,6 +75,7 @@ public:
 		}
 		std::erase_if(caps, [](const auto& p) { return unitHandler.GetUnit(p.first) == nullptr; });
 		std::erase_if(bits, [](const auto& p) { return unitHandler.GetUnit(p.first) == nullptr; });
+		std::erase_if(granted, [](const auto& p) { return unitHandler.GetUnit(p.first) == nullptr; });
 	}
 
 	uint32_t SaveVersion() const override { return SAVE_VERSION; }
@@ -86,6 +87,11 @@ public:
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		if (version != SAVE_VERSION || !ReadMap(in, caps) || !ReadMap(in, bits)) return false;
+		granted.clear();
+		for (const auto& [id, mask] : caps) {   // 11-115: what the runtime mask holds beyond the def counts as granted
+			const CUnit* gu = unitHandler.GetUnit(id);
+			if (gu != nullptr && gu->unitDef != nullptr) granted[id] = mask & ~DefCaps(gu->unitDef->id);
+		}
 		for (CUnit* u : unitHandler.GetActiveUnits())
 			if (u != nullptr && u->unitDef != nullptr) Publish(*u, BitsOf(u->id));
 		return true;
@@ -139,7 +145,10 @@ public:
 		CUnit* u = unitHandler.GetUnit(unit);
 		if (u == nullptr || u->unitDef == nullptr || !Check::MayWrite()) return false;
 		EnsureLane(unit, u->unitDef->id);
+		// 11-115: a cap the def lacks and an upgrade grants starts working (shield bit set, the inverted bits clear)
+		if (!TC::Allowed(caps[unit], cap) && !TC::Test(DefCaps(u->unitDef->id), cap)) bits[unit] = TC::Set(bits[unit], cap, !TC::Inverted(cap));
 		caps[unit] = TC::AddCap(caps[unit], cap);
+		granted[unit] |= TC::Value(cap);
 		Publish(*u, bits[unit]);
 		return true;
 	}
@@ -187,8 +196,10 @@ private:
 	void Publish(CUnit& u, uint32_t mask) {
 		const uint32_t blueprint = DefCaps(DefOf(u.id));
 		const uint32_t runtime = CapsOf(u.id);
+		const auto g = granted.find(u.id);
+		const uint32_t named = blueprint | (g != granted.end() ? g->second : 0u);   // 11-115: a granted cap publishes too, and its 0 after the upgrade goes
 		for (const Cap cap : CAPS) {
-			if (!TC::Test(blueprint, cap)) continue;
+			if (!TC::Test(named, cap)) continue;
 			const bool on = TC::Allowed(runtime, cap) && TC::Working(mask, cap);
 			Doors::Param(u, Key(cap).c_str(), on ? 1.0f : 0.0f, Doors::ALLIED);
 		}
@@ -256,6 +267,7 @@ private:
 	std::vector<uint32_t> defCaps;              // by def id
 	std::map<int32_t, uint32_t> caps;           // runtime mask, ascending
 	std::map<int32_t, uint32_t> bits;           // script bits, ascending
+	std::map<int32_t, uint32_t> granted;        // caps an upgrade ever granted the unit (not in the def); publish only, not saved
 };
 
 namespace Toggles {
