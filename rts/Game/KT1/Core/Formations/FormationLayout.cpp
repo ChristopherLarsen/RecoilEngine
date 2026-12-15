@@ -384,7 +384,7 @@ Num LandBlockSlots(const std::vector<Member>& members, const Block& blk, const L
 		int32_t cells;
 	};
 	std::vector<Queued> queues[4];   // by Category: Front, Artillery, Missile, Support
-	for (const Member& m: members) queues[static_cast<size_t>(m.cat)].push_back({&m, LandCells(m, F.separation, step)});
+	for (const Member& m: members) queues[std::min<size_t>(static_cast<size_t>(m.cat), 3)].push_back({&m, LandCells(m, F.separation, step)});
 	for (auto& q: queues) {
 		std::sort(q.begin(), q.end(), [](const Queued& a, const Queued& b) {
 			if (a.cells != b.cells) return a.cells > b.cells;   // larger cells first, then the unit id
