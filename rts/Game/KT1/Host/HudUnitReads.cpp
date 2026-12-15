@@ -534,7 +534,7 @@ std::vector<int> InRectangle(lua_State* L, float x1, float y1, float x2, float y
 	const float low = std::min(gl(y1), gl(y2)), high = std::max(gl(y1), gl(y2));
 	std::vector<int> out;
 	for (const auto* unit: unitHandler.GetUnitsByTeam(gu->myTeam)) {
-		if (!LuaUtils::IsUnitVisible(L, unit)) continue;
+		if (unit->noSelect || unit->isDead || unit->GetTransporter() != nullptr || !LuaUtils::IsUnitVisible(L, unit)) continue;
 		const float3 at = camera->CalcViewPortCoordinates(unit->drawPos);
 		if (at.x < left || at.x > right || at.y < low || at.y > high || at.z < 0.0f || at.z > 1.0f) continue;
 		out.push_back(unit->id);

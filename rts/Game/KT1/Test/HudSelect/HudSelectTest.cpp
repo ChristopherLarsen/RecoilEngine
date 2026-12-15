@@ -13,15 +13,54 @@ KT1_CASE("HUD-SELECT-BAND", "a band replaces; a Shift band adds what is missing,
 	KT1_CHECK(Band({}, {7}, true) == Units({7}) && Band({}, {7}, false).empty());
 }
 
-KT1_CASE("HUD-SELECT-PRIORITY", "plain and Shift bands use every own unit, including scouts and unfinished structures") {
-	enum Unit { Tank, Builder, Scout, Unfinished, Upgrading, Ally, Enemy };
-	const auto own = [](int u) { return u != Ally && u != Enemy; };
-	const auto mixed = Boxable({Tank, Ally, Builder, Scout, Unfinished, Enemy, Upgrading}, own);
-	KT1_CHECK(Band(mixed, {Tank}, false) == Units({Tank, Builder, Scout, Unfinished, Upgrading}));
-	KT1_CHECK(Band(mixed, {Tank}, true) == mixed);
-	KT1_CHECK(Band(mixed, mixed, true).empty());
-	KT1_CHECK(Band(Boxable({Ally, Enemy}, own), {Tank}, false).empty());
-	KT1_CHECK(Band(Boxable({Ally, Enemy}, own), {Tank}, true) == Units({Tank}));
+KT1_CASE("HUD-SELECT-PRIORITY", "rank ties survive a plain band, Shift adds or removes the full group") {
+	enum Unit { Tank, Builder, Scout, Unfinished, Upgrading, Ally, Enemy, Transport };
+	const BandRanks ranks;
+	const auto select = [&](const Units& list, bool shift = false) {
+		return Boxable(list, shift, [&](int u) -> std::optional<int> {
+			if (u == Ally || u == Enemy || (!shift && u == Unfinished)) return {};
+			if (u == Builder) return ranks.builder;
+			if (u == Upgrading) return ranks.structure;
+			if (u == Transport) return ranks.transport;
+			return u == Scout ? ranks.scout : ranks.combat;
+		});
+	};
+	const Units mixed{Upgrading, Ally, Builder, Tank, Unfinished, Enemy, Scout};
+	KT1_CHECK(select(mixed) == Units({Tank, Scout}));
+	KT1_CHECK(select({Builder, Transport, Upgrading}) == Units({Transport}));
+	KT1_CHECK(select({Upgrading, Builder}) == Units({Builder}));
+	KT1_CHECK(select({Upgrading, Unfinished}) == Units({Upgrading}));
+	KT1_CHECK(select({Unfinished, Enemy, Ally}).empty());
+	const auto shifted = select(mixed, true);
+	KT1_CHECK(shifted == Units({Upgrading, Builder, Tank, Unfinished, Scout}));
+	KT1_CHECK(Band(shifted, {Tank}, true) == Units({Tank, Upgrading, Builder, Unfinished, Scout}));
+	KT1_CHECK(Band(shifted, shifted, true).empty());
+}
+
+KT1_CASE("HUD-SELECT-KINDS", "classify mobile producers, transports, workers and aliases before using engine flags") {
+	BandRanks ranks;
+	KT1::Core::HudKit::Def d;
+	d.speed = 1;
+	d.builder = true;
+	d.transportCapacity = 10;
+	auto& code = d.params["eco_code"];
+	code = "T3-NAV-CARR-X";
+	KT1_CHECK(ranks.Rank(d) == ranks.combat);
+	code = "T1-AIR-TRANS-X";
+	KT1_CHECK(ranks.Rank(d) == ranks.transport);
+	code = "T2-ENG-B-A";
+	KT1_CHECK(ranks.Rank(d) == ranks.builder);
+	code = "T3-LAND-DEPUTY-X";
+	KT1_CHECK(ranks.Rank(d) == ranks.combat);
+	code = "T4-LAND-MEGA-X";
+	KT1_CHECK(ranks.Rank(d) == ranks.structure);
+	code = "T2-AIR-DRONE-A";
+	KT1_CHECK(ranks.Rank(d) == ranks.builder);
+	ranks.kinds[code] = ranks.combat;
+	KT1_CHECK(ranks.Rank(d) == ranks.combat);
+	d.params["parity_code"] = code;
+	code.clear();
+	KT1_CHECK(ranks.Rank(d) == ranks.combat);
 }
 
 KT1_CASE("HUD-SELECT-NONBOX", "only mixed non-box selections drop scouts") {

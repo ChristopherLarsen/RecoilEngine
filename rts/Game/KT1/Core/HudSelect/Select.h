@@ -20,7 +20,7 @@ inline Units Toggled(const Units& list, int u) {
 	return out;
 }
 
-// SEL-001 v4, SEL-003 v3: a plain band replaces; a Shift band adds what is missing, or removes it when nothing is
+// SEL-003: Shift adds the missing units, or removes the group if all are already selected.
 inline Units Band(const Units& own, const Units& before, bool shift) {
 	if (!shift) return own;
 	if (own.empty()) return before;
@@ -32,11 +32,50 @@ inline Units Band(const Units& own, const Units& before, bool shift) {
 	return out;
 }
 
-// REQ SEL-001 v4 R1-R5, SEL-003 v3 R1: every own candidate, irrespective of kind or build state.
-template<class Own>
-Units Boxable(Units list, Own own) {
-	std::erase_if(list, [&](int u) { return !own(u); });
-	return list;
+// SEL-001 and SEL-003. A normal drag keeps ties at the best rank. Shift operates
+// on the entire eligible set, before any rank filtering.
+struct BandRanks {
+	// DESIGN: relative ordering for builds without the internal rank table.
+	int combat = 0, scout = 0, transport = 1, builder = 2, structure = 3, drone = 4;
+	std::map<std::string, int> kinds;
+
+	int Rank(const HudKit::Def& d) const {
+		const auto code = d.Param("eco_code");
+		const auto alias = d.Param("parity_code");
+		for (const auto* key: {&code, &alias}) {
+			if (const auto kind = kinds.find(*key); kind != kinds.end()) return kind->second;
+		}
+		if (d.Structure()) return structure;
+		if (d.CommandUnit() || d.Param("spc_eng_drone") == "1") return builder;
+		if (d.Param("low_priority") == "1") return scout;
+		// The ship roster omits the reference table. Use KT1 roles before engine
+		// flags: carriers have cargo slots, and mobile factories can build.
+		if (code.find("-LAND-DEPUTY-") != std::string::npos) return combat;
+		if (code == "T4-LAND-MEGA-X") return structure;
+		if (code == "T3-AIR-DRONE-A" || alias == "T3-AIR-DRONE-A" || alias == "T0-AIR-POD-A") return drone;
+		if (code.find("-AIR-TRANS-") != std::string::npos) return transport;
+		if (code.find("-ENG-") != std::string::npos || code.find("-AIR-DRONE-") != std::string::npos) return builder;
+		if (d.MobileFactory() || (!code.empty() && code.front() == 'T')) return combat;
+		if (d.transportCapacity > 0) return transport;
+		return d.builder ? builder : combat;
+	}
+};
+
+template<class EligibleRank>
+Units Boxable(const Units& list, bool shift, EligibleRank rank) {
+	Units out;
+	int best = 0;
+	for (const int u: list) {
+		const auto r = rank(u);
+		if (!r) continue;
+		if (!shift) {
+			if (!out.empty() && *r > best) continue;
+			if (out.empty() || *r < best) out.clear();
+			best = *r;
+		}
+		out.push_back(u);
+	}
+	return out;
 }
 
 // REQ UI-HANDOFF v7 UI-104: only a mixed, non-box selection loses low-priority units.

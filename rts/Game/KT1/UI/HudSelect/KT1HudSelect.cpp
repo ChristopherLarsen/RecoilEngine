@@ -5,6 +5,8 @@
 // inspected units for the Lua that reads the selection, and refuses orders to them.
 
 #include <array>
+#include <cstdlib>
+#include "Game/KT1/Host/HudData.h"
 #include <string_view>
 
 #include "Game/KT1/Core/HudSelect/Select.h"
@@ -23,6 +25,29 @@ namespace S = Core::HudSelect;
 namespace M = HudMatch;
 namespace U = HudUnits;
 using S::Units;
+
+// PARITY:G0-PFC. Read the current match's ranks once when this panel takes ownership.
+S::BandRanks ReadRanks() {
+	S::BandRanks out;
+	const auto* table = HudData::Table("gamedata/sel_rank_roster");
+	if (!table) return out;
+	if (const auto* defaults = table->Find("default")) {
+		const auto set = [&](const char* key, int& rank) {
+			if (const auto* value = defaults->Find(key)) rank = std::atoi(value->text.c_str());
+		};
+		set("combat", out.combat);
+		set("scout", out.scout);
+		set("transport", out.transport);
+		set("builder", out.builder);
+		set("structure", out.structure);
+		out.drone = out.structure + 1;
+	}
+	if (const auto* byKind = table->Find("kind")) {
+		for (size_t i = 0; i < byKind->keys.size(); ++i)
+			out.kinds.emplace(byKind->keys[i], std::atoi(byKind->items[i].text.c_str()));
+	}
+	return out;
+}
 
 constexpr char NAME[] = "HudSelect";
 constexpr float DRAG = 6.0f;              // DESIGN: UI-SPEC 11.2, pixels at scale 1 (the default of the three tolerance options)
@@ -133,6 +158,7 @@ protected:
 		return entry;
 	}
 	void Taken() override {
+		ranks = ReadRanks();
 		markup.reset();
 		barSince = BAR_REFRESH;
 		press.reset();
@@ -307,8 +333,15 @@ private:
 		for (const int u: inspected) args.emplace_back(static_cast<float>(u));
 		Call("WG.hudSelect.Mirror", args);
 	}
-	Units Boxable(Units list) const {
-		return S::Boxable(std::move(list), [this](int u) { return U::TeamOf(u) == M::MyTeam() && U::Of(L, u) != nullptr; });
+	Units Boxable(const Units& list, bool shift = false) const {
+		return S::Boxable(list, shift, [this, shift](int u) -> std::optional<int> {
+			if (U::TeamOf(u) != M::MyTeam() || !U::Valid(u) || U::Transporter(u)) return {};
+			const auto* d = U::Of(L, u);
+			if (d == nullptr) return {};
+			if (shift) return 0;
+			if (d->Structure() && M::Unit(L, u).build < 1.0f) return {};
+			return ranks.Rank(*d);
+		});
 	}
 	Units OfKind(const U::Def* def, bool inView) const {
 		Units out;
@@ -363,7 +396,7 @@ private:
 		const auto keys = U::Keys();   // 17-163: modifiers at release apply to the selection at press.
 		const bool armed = U::ActiveId().value_or(0) != 0;
 		if (std::max(std::abs(m.x - p->x), std::abs(m.y - p->y)) > Tolerance() * Scale()) {
-			const auto band = Boxable(U::InRectangle(L, p->x, p->y, m.x, m.y));
+			const auto band = Boxable(U::InRectangle(L, p->x, p->y, m.x, m.y), keys.shift);
 			if (!keys.shift) Inspect({});
 			U::Select(L, S::Band(band, p->before, keys.shift));
 			bandApplied = M::Selection();
@@ -554,6 +587,7 @@ private:
 	}
 
 	S::Groups groups;
+	S::BandRanks ranks;
 	Units inspected, fresh;               // inspected: clicked units that are not mine, in click order
 	std::optional<Units> previous;
 	std::map<int, Lost> lost;
