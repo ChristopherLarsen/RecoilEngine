@@ -1,12 +1,12 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 draw system: MinimapUnits (version 1). The minimap's unit layer: every unit the viewer sees as a small silhouette
-// of its class, radar contacts as grey shapes, in the world icons' order and colours.
+// KT1 draw system: MinimapUnits (version 1). The minimap's unit layer uses world icons at the player's
+// icon scale. Radar contacts use the viewer's reported position.
 //
 // Replaces:   the drawing of LuaUI/Widgets/icon_minimap.lua (WG.iconMinimap.SetEnabled and Enabled become
 //             Spring.KT1.MinimapUnits.SetShown and Shown). Stand-down (game side): KT1.StandDown.
 // Switch:     mod option kt1_minimapunits = 0 (default) / 1 / check, family kt1_fam_unitdraw. Unsynced: draw only.
 //             It draws from the icon set: with the system Icons off, it draws nothing and the engine's icons stay.
-// Config:     the icon set's, data/kt1/icons.json ("minimap": sizes and refresh_hz)
+// Config:     the icon set's, data/kt1/icons.json (shared sizes and minimap.refresh_hz)
 // Reads:      DrawView; the icon set's creation order, classes and HUD options (Draw/StrategicIcons/IconSet.h)
 // Writes:     this session's SupComMiniMapUnitIcons (0 while it draws) and MiniMapRefreshRate (refresh_hz, or mod
 //             option mm_rate; 0: the engine's choice); both given back when the game ends
@@ -31,6 +31,8 @@
 #include "Game/KT1/Draw/StrategicIcons/IconSet.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/UI/MiniMap.h"
+#include "Game/UI/SupComMiniMapZoom.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaOpenGL.h"
 #include "Lua/LuaUtils.h"
@@ -86,8 +88,12 @@ public:
 			EngineIcons(true);
 			return;
 		}
-		view = {float3::maxxpos + 1.0f, float3::maxzpos + 1.0f, static_cast<float>(ctx.miniMapW),
-		        static_cast<float>(ctx.miniMapH)};
+		view.w = static_cast<float>(ctx.miniMapW);
+		view.h = static_cast<float>(ctx.miniMapH);
+		float cx = 0.5f, cy = 0.5f;
+		SupComMiniMapZoom::Unzoom(cx, cy);
+		view.SetMap(float3::maxxpos + 1.0f, float3::maxzpos + 1.0f, minimap->GetRotationOption(),
+		            SupComMiniMapZoom::Zoom(), cx, cy);
 		waiting = &ctx.view;
 		if (!hostedByLua) Paint();
 		EngineIcons(false);
@@ -96,9 +102,9 @@ public:
 	// the layer of this minimap redraw, once: from the phase, or from the hosting widget's call-in after it
 	void Paint() {
 		if (waiting == nullptr || !Enabled()) return;
-		Build(*waiting, view);
+		Build(*waiting, DrawPhases::Facts());
 		waiting = nullptr;
-		painter.Draw(state, Icons::Config(), view, SwitchMode() == Mode::Check);
+		painter.Draw(state, view, SwitchMode() == Mode::Check);
 		paintedFrame = globalRendering->drawFrame;
 	}
 
@@ -116,6 +122,7 @@ public:
 	}
 
 	const IL::MinimapState& State() const { return state; }
+	const IL::MinimapView& View() const { return view; }
 
 private:
 	// built at the first draw; a failure is logged once
@@ -135,7 +142,7 @@ private:
 	}
 
 	// KT1 hot
-	void Build(const DrawView& from, const IL::MinimapView& view) {
+	void Build(const DrawView& from, const FrameFacts& frame) {
 		const ViewerView who = from.Viewer();
 		paints.resize(from.TeamCount());
 		for (int team = 0; team < static_cast<int>(paints.size()); ++team)
@@ -143,9 +150,11 @@ private:
 		facts.clear();
 		IL::IconUnitFacts unit;
 		for (const int id : from.UnitIds()) {
-			if (Icons::ReadUnit(from, who, id, unit)) facts.push_back(unit);
+			if (!Icons::ReadUnit(from, who, id, unit)) continue;
+			unit.selected = frame.IsSelected(id);
+			facts.push_back(unit);
 		}
-		IL::BuildMinimap(state, Icons::Config(), Icons::Set(), facts, Icons::Classes(), paints, view);
+		IL::BuildMinimap(state, Icons::Config(), Icons::Set(), facts, Icons::Classes(), paints, Icons::Options().iconScale);
 	}
 
 	// the engine's own minimap icons: transparent quads while this layer draws, so their pass is skipped
@@ -214,16 +223,20 @@ int LDraw(lua_State* L) {
 	return 0;
 }
 
-// one instance a row: unit, slot, at x, at y, at w, cell 1..4, red, green, blue, alpha, mode, size, turns
+// One instance a row. Preserve the contact point and colour columns. The old cell now holds the world
+// shader's shape, bars, flags and scale. After mode (0: full, 3: contact), report width, angle, height and lift.
 int LInstances(lua_State* L) {
 	if (current == nullptr || !current->PaintedThisFrame()) return 0;
 	const IL::MinimapState& state = current->State();
 	lua_createtable(L, static_cast<int>(state.instances.size()), 0);
 	for (size_t place = 0; place < state.instances.size(); ++place) {
-		const IL::MinimapInstance& in = state.instances[place];
-		const float row[] = {static_cast<float>(state.order[place]), in.unitSlot, in.at[0], in.at[1], in.at[3], in.cell[0],
-		                     in.cell[1], in.cell[2], in.cell[3], in.colour[0], in.colour[1], in.colour[2], in.colour[3],
-		                     in.mode, in.size, in.turns};
+		const IL::IconInstance& in = state.instances[place];
+		const bool contact = in.world[3] != 0.0f;
+		float x = 0.0f, y = 0.0f;
+		if (contact) current->View().Point(in.world, x, y);
+		const float row[] = {static_cast<float>(state.order[place]), in.unitSlot, x, y, in.world[3], in.shape, in.bars,
+		                     in.flags, in.scale, in.colour[0], in.colour[1], in.colour[2], in.colour[3],
+		                     contact ? 3.0f : 0.0f, in.width, in.angle, in.height, in.lift};
 		lua_createtable(L, static_cast<int>(std::size(row)), 0);
 		for (int i = 0; i < static_cast<int>(std::size(row)); ++i) {
 			lua_pushnumber(L, row[i]);
