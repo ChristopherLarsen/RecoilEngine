@@ -29,8 +29,9 @@
 namespace KT1::Core::Damage {
 
 // cluster munitions (07-061): a parent projectile that bursts into children
-enum class ClusterTrigger : uint8_t { None, Impact, Water };
-enum class ClusterVelMode : uint8_t { Inherit, Scatter };
+// 07-019 (WVFX-CLS-001): Water and Time split the parent mid-flight (RunSplits); Rows gives child k its own ranges
+enum class ClusterTrigger : uint8_t { None, Impact, Water, Time };
+enum class ClusterVelMode : uint8_t { Inherit, Scatter, Rows };
 
 // per weapon def, made at Start from def data
 struct WeaponRules {
@@ -58,6 +59,9 @@ struct WeaponRules {
 	ClusterVelMode clusterVelMode = ClusterVelMode::Inherit;   // customParams.cluster_vel_mode
 	float clusterVyMin = 1.04f, clusterVyMax = 3.12f;        // customParams.cluster_vy_min / _max (07-061 defaults)
 	float clusterVhMin = 1.56f, clusterVhMax = 4.16f;        // customParams.cluster_vh_min / _max
+	std::vector<float> clusterVelRows;      // customParams.cluster_vel_rows: 6 per child (x, y, z min/max), data units
+	float clusterVelScale = 1;              // customParams.cluster_vel_scale: data units to elmos per frame
+	float clusterTimeS = -1;                // customParams.cluster_time_s: Time trigger, seconds after launch
 	float childWeaveMu = 0;        // customParams.split_child_weave
 	float childWeaveFrequency = 0;
 	float selfDestructS = -1;      // below 0: none
@@ -198,6 +202,7 @@ struct SplitParent {
 	int32_t weaponDef = NONE;
 	int32_t owner = NONE;
 	int32_t stage = 0;             // fragment shells: 0 first fragmentation, 1 the second (terminals untracked)
+	int32_t seenStep = -1;         // the first RunSplits step that saw it (the Time trigger's clock)
 };
 
 struct SplitChild {

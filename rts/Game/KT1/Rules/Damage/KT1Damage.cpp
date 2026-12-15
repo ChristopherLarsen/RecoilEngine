@@ -314,10 +314,26 @@ private:
 					w.clusterCount = static_cast<int32_t>(std::floor(Number(cp, "cluster_count", 0)));
 					const std::string* trigger = Param(cp, "cluster_trigger");
 					w.clusterTrigger = trigger != nullptr && *trigger == "impact" ? ClusterTrigger::Impact
-						: trigger != nullptr && *trigger == "water" ? ClusterTrigger::Water : ClusterTrigger::None;
+						: trigger != nullptr && *trigger == "water" ? ClusterTrigger::Water
+						: trigger != nullptr && *trigger == "time" ? ClusterTrigger::Time : ClusterTrigger::None;
+					w.clusterTimeS = Number(cp, "cluster_time_s", -1);   // 07-019: the Time trigger
 					w.clusterDamageShare = Number(cp, "cluster_damage_share", -1);
 					const std::string* mode = Param(cp, "cluster_vel_mode");
-					w.clusterVelMode = mode != nullptr && *mode == "scatter" ? ClusterVelMode::Scatter : ClusterVelMode::Inherit;
+					w.clusterVelMode = mode != nullptr && *mode == "scatter" ? ClusterVelMode::Scatter
+						: mode != nullptr && *mode == "rows" ? ClusterVelMode::Rows : ClusterVelMode::Inherit;
+					w.clusterVelScale = Number(cp, "cluster_vel_scale", 1);
+					if (const std::string* rows = Param(cp, "cluster_vel_rows")) {   // 07-019: "a,b,c,d,e,f;..." per child
+						std::string cell;
+						for (const char ch : *rows + ";") {
+							if (ch == ',' || ch == ';') {
+								if (!cell.empty()) w.clusterVelRows.push_back(std::strtof(cell.c_str(), nullptr));
+								cell.clear();
+							} else if (ch != ' ') {
+								cell += ch;
+							}
+						}
+						if (w.clusterVelRows.size() % 6 != 0) w.clusterVelRows.clear();   // malformed: Rows falls back to Scatter
+					}
 					w.clusterVyMin = Number(cp, "cluster_vy_min", w.clusterVyMin);
 					w.clusterVyMax = Number(cp, "cluster_vy_max", w.clusterVyMax);
 					w.clusterVhMin = Number(cp, "cluster_vh_min", w.clusterVhMin);

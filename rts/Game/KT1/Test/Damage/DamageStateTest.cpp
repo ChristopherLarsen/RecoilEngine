@@ -600,3 +600,57 @@ KT1_CASE("DMG-CLUSTER-INHERIT", "07-061: inherit children take the parent's velo
 	ClusterImpact(s, d, w.spawned[0], pos, false, 9, w);   // the child's own impact: no grandchildren
 	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 4);
 }
+
+KT1_CASE("DMG-CLUSTER-ROWS", "07-019: Rows mode gives child k its own x, y, z ranges (Random in x, y, z order) times the scale; once only; no children on an air hit") {
+	DamageState s; s.Init(64); DamageDefs d = Defs(); FakeWorld w;
+	w.state = &s; w.defs = &d;
+	w.units[1] = {};
+	WeaponRules& c = d.weapons[CLUSTER];
+	c.clusterCount = 3; c.clusterVelMode = ClusterVelMode::Rows; c.clusterVelScale = 2;
+	c.clusterVelRows = {0, 0, 1, 3, 1.5f, 3,   1, 2, 1, 3, 1, 2};   // two rows: child 2 takes row 0 again
+	w.randoms = {0.5f, 0.5f, 0.5f,  0.0f, 1.0f, 0.0f,  1.0f, 0.0f, 1.0f};
+	ProjectileCreated(s, d, 50, 1, CLUSTER);
+	const float pos[3] = {10, 2, 20};
+	ClusterImpact(s, d, 50, pos, false, 7, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 3);
+	const float want[3][3] = {{0, 4, 4.5f}, {2, 6, 2}, {0, 2, 6}};
+	for (int i = 0; i < 3; ++i)
+		for (int a = 0; a < 3; ++a)
+			KT1_CHECK(std::fabs(w.spawns[static_cast<size_t>(i)].vel[a] - want[i][a]) < 0.001f);
+	ClusterImpact(s, d, 50, pos, false, 8, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 3);
+	ProjectileCreated(s, d, 51, 1, CLUSTER);
+	ClusterImpact(s, d, 51, pos, true, 9, w);   // an air hit: none, latch spent
+	ClusterImpact(s, d, 51, pos, false, 10, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 3);
+}
+
+KT1_CASE("DMG-CLUSTER-MIDFLIGHT", "07-019: Time and Water triggers split the parent mid-flight in RunSplits, once, deleting it; Impact parents wait") {
+	DamageState s; s.Init(64); DamageDefs d = Defs(); FakeWorld w;
+	w.state = &s; w.defs = &d;
+	w.units[1] = {};
+	WeaponRules& c = d.weapons[CLUSTER];
+	c.clusterTrigger = ClusterTrigger::Time; c.clusterTimeS = 1; c.clusterVelMode = ClusterVelMode::Inherit;
+	const DamageParams p = Params(10);
+	ProjectileCreated(s, d, 50, 1, CLUSTER);
+	w.proPos[50] = {0, 100, 0};
+	RunSplits(s, d, p, 5, w);    // first seen at 5
+	RunSplits(s, d, p, 14, w);
+	KT1_CHECK(w.spawns.empty());
+	RunSplits(s, d, p, 15, w);   // 1 s later
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 4);
+	KT1_CHECK_EQ(static_cast<int>(w.deleted.size()), 1);
+	KT1_CHECK_EQ(w.spawns[0].vel[0], 1.0f); KT1_CHECK_EQ(w.spawns[0].vel[1], -1.0f);   // inherited
+	KT1_CHECK(s.parents.empty());
+	RunSplits(s, d, p, 16, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 4);
+	c.clusterTrigger = ClusterTrigger::Water;
+	ProjectileCreated(s, d, 60, 1, CLUSTER);
+	w.proPos[60] = {0, 5, 0};
+	RunSplits(s, d, p, 20, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 4);
+	w.proPos[60] = {0, -1, 0};
+	RunSplits(s, d, p, 21, w);
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 8);
+	KT1_CHECK_EQ(static_cast<int>(w.deleted.size()), 2);
+}
