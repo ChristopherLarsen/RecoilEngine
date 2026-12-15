@@ -24,7 +24,7 @@ KT1_CASE("HUD-ORDERS-BASIC", "the basic set keeps its places, disabled without i
 	auto g = Build(in);
 	KT1_CHECK(g.slots[0] && !g.slots[0]->cmd && g.slots[1]->cmd && !g.slots[RING1]);   // no mobile unit: no attack-move
 	KT1_CHECK(g.rml.find("class=\"obtn armed\" id=\"ob-2\" data-name=\"Move\" data-action=\"move\"") != std::string::npos);
-	KT1_CHECK(g.rml.find("id=\"ob-1\" data-name=\"Attack-move\" data-action=\"fight\"><div class=\"tc\"><div class=\"ti ic-fight\" style=\"image-color: #FF5A4D66;\">") != std::string::npos);
+	KT1_CHECK(g.rml.find("id=\"ob-1\" data-name=\"Attack-move\" data-action=\"fight\"><div class=\"tc\"><div class=\"ti ic-fight\" style=\"image-color: #FF5A4D;\">") != std::string::npos);
 	in.mobile = true;
 	KT1_CHECK(Build(in).slots[0]->cmd.has_value());
 }
@@ -89,4 +89,61 @@ KT1_CASE("HUD-TEXT-LOOKUP", "language, then English, then the key; plurals and a
 	KT1_CHECK(s.T("n", {{"n", "1"}}) == "1 unit" && s.T("n", {{"n", "3"}}) == "3 units");
 	KT1_CHECK(Strings("en", {}, en, true).T("a", {{"x", "y"}}) == "one y {2}");
 	KT1_CHECK(PluralCategory("ru", 22) == "few" && PluralCategory("ru", 11) == "many" && PluralCategory("pl", 1) == "one" && PluralCategory("fr", 1.5) == "one");
+}
+
+KT1_CASE("HUD-ORDERS-ICONS", "install actions, overflow and capability toggles retain their individual marks") {
+	auto in = Base();
+	in.customs = Customs({"AURA", "DRONE2", "ENG3", "PULSE", "SHIELD", "TELE"});
+	for (const auto& spec: in.customs) {
+		KT1_CHECK(!spec.icon.empty());
+		in.cmds.push_back(Of(spec.id));
+	}
+	in.launch = Launch{3};
+	in.cmds.push_back(Of(LOAD));
+	in.cmds.push_back(Of(UNLOAD));
+	in.cmds.push_back(Of(PAUSE));
+	in.cmds.push_back(Of(ONOFF));
+	for (const char* kind: ToggleKindList()) in.toggles.push_back({kind, {1.0f, false}});
+	const auto g = Build(in);
+	KT1_CHECK(!g.extra.empty());
+	KT1_CHECK(g.toggleKinds.size() == ToggleKindList().size());
+	for (const char* kind: ToggleKindList()) KT1_CHECK(g.rml.find(std::string("ic-toggle-") + kind) != std::string::npos);
+	KT1_CHECK(g.rml.find("r2t sec-state tgl on") != std::string::npos);
+	for (const char* name: {"mod-aura", "mod-drone2", "mod-eng3", "mod-pulse", "mod-shield", "mod-tele", "remove-left", "remove-right",
+			"remove-back", "pauseunit", "load", "unload", "tactical", "strategiclaunch"})
+		KT1_CHECK(g.rml.find(std::string("ic-") + name + '"') != std::string::npos);
+	for (const char* missing: {"ic-other", "ic-command", "ic-mode", "ic-\""}) KT1_CHECK(g.rml.find(missing) == std::string::npos);
+	auto live = Of(39201);
+	live.action = "cmd_upgrade_eng2";
+	KT1_CHECK(Icon(live, std::nullopt) == "mod-eng2");
+	live.action = "cmd_upgrade_unlisted";
+	KT1_CHECK(Icon(live, std::nullopt) == "upgrade");
+	KT1_CHECK(Icon(Of(99999), std::nullopt) == "command");
+	KT1_CHECK(Icon(Of(99999, TYPE_MODE), std::nullopt) == "mode");
+}
+
+KT1_CASE("HUD-ORDERS-ICON-MODES", "selection modes, mixed state and monochrome scheme") {
+	auto in = Base();
+	in.accents = false;
+	for (int id: {MOVE_STATE, FIRE_STATE, DIVE, 135, 145}) in.cmds.push_back(Of(id, TYPE_MODE));
+	for (int n = 0; n < 4; ++n) {
+		in.mode = [n](int) { return Mode{static_cast<float>(n), false}; };
+		const auto rml = Build(in).rml;
+		KT1_CHECK(rml.find("image-color") == std::string::npos);
+		KT1_CHECK(rml.find("ic-autorepair" + std::to_string(n)) != std::string::npos);
+		if (n < 3) {
+			const char* moves[] = {"ic-holdposition", "ic-movestate", "ic-roam"};
+			const char* fire[] = {"ic-holdfire", "ic-firestate", "ic-groundfire"};
+			KT1_CHECK(rml.find(moves[n]) != std::string::npos);
+			KT1_CHECK(rml.find(fire[n]) != std::string::npos);
+		}
+		if (n < 2) {
+			KT1_CHECK(rml.find(n ? "ic-land" : "ic-idle") != std::string::npos);
+			KT1_CHECK(rml.find(n ? "ic-dive" : "ic-surface") != std::string::npos);
+		}
+	}
+	in.mode = [](int) { return Mode{0.0f, true}; };
+	const auto rml = Build(in).rml;
+	KT1_CHECK(rml.find("sec-state mixed") != std::string::npos);
+	KT1_CHECK(rml.find("ic-holdfire") == std::string::npos && rml.find("ic-holdposition") == std::string::npos);
 }
