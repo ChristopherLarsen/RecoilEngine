@@ -46,6 +46,28 @@ KT1_CASE("HUD-SELECT-GROUPS", "membership of several groups, stealing, deaths an
 	KT1_CHECK(g.Members(1, alive).empty());
 }
 
+KT1_CASE("HUD-SELECT-FACTORY", "only own production with inheritance enabled joins all factory groups") {
+	Groups groups;
+	groups.Assign(0, {1, 2}, false);
+	groups.Assign(5, {1}, false);
+	groups.Produced(3, 1, true, false);
+	groups.Produced(4, 1, false, true);
+	groups.Produced(5, 1, true, true);
+	groups.Produced(6, 7, true, true);
+	KT1_CHECK(groups.Of(3).empty() && groups.Of(4).empty() && groups.Of(6).empty());
+	KT1_CHECK(groups.Of(5) == Units({0, 5}) && groups.Of(1) == groups.Of(5));
+}
+
+KT1_CASE("HUD-SELECT-RECALL-TAPS", "the configured window is in milliseconds and a jump consumes the pair") {
+	RecallTaps taps;
+	KT1_CHECK(!taps.Tap(1, 0.0f, 100));
+	KT1_CHECK(!taps.Tap(1, 0.25f, 100));
+	KT1_CHECK(taps.Tap(1, 0.75f, 500));
+	KT1_CHECK(!taps.Tap(1, 0.8f, 1000));
+	KT1_CHECK(!taps.Tap(0, 1.0f, 1000));
+	KT1_CHECK(taps.Tap(0, 1.75f, 1000));
+}
+
 KT1_CASE("HUD-SELECT-FACE", "command unit, experimental, tier, factory") {
 	KT1::Core::HudKit::Def c, x, t, f;
 	c.params["command_unit"] = "1";

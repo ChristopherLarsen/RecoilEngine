@@ -1,4 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// PARITY-VALUES
 // Selection, control groups, the group bar and the start selection (code/LuaUI/Widgets/hud_select.lua). Step argument: a press
 // now is no selection (over a panel, an order or a structure armed). The widget answers "face" (a unit kind's tile), mirrors the
 // inspected units for the Lua that reads the selection, and refuses orders to them.
@@ -24,7 +25,7 @@ using S::Units;
 
 constexpr char NAME[] = "HudSelect";
 constexpr float DRAG = 6.0f;              // DESIGN: UI-SPEC 11.2, pixels at scale 1 (the default of the three tolerance options)
-constexpr float DOUBLE_TAP = 0.35f;       // DESIGN: UI-SPEC 11.2
+constexpr float DOUBLE_TAP_MS = 1000.0f;  // hud_options.toml grouptapdecay default, PARITY:26-037
 constexpr float DOUBLE_CLICK = 0.35f;     // PLACEHOLDER (SEL-004 R5)
 constexpr float LOOK = 0.4f;              // REQ UI-GAP-016 v1: T
 constexpr float BAR_REFRESH = 0.5f;       // PLACEHOLDER (RE UI-113)
@@ -142,7 +143,7 @@ protected:
 		Tick();
 		barSince += dt;
 		if (barSince > BAR_REFRESH) {
-			barSince = 0.0f;
+			barSince = 0.0f;   // DESIGN: restart the bar refresh interval
 			RefreshBar();
 		}
 	}
@@ -182,11 +183,12 @@ protected:
 			if (const auto was = groups.Forget(a); !was.empty()) lost[a] = {was, 0};
 		} else if (name == "created") fresh.push_back(a);
 		else if (name == "fromfactory") {
-			if (ProfileIs("facgroup", true) && (ArgNil(1) || ArgNumber(1) == static_cast<float>(M::MyTeam())))
-				groups.Join(a, groups.Of(static_cast<int>(ArgNumber(2))));                      // DESIGN: argument place
+			const bool own = ArgNil(1) || ArgNumber(1) == static_cast<float>(M::MyTeam());
+			groups.Produced(a, static_cast<int>(ArgNumber(2)), own, ProfileIs("facgroup", true));   // DESIGN: argument place
 		} else if (name == "made") {               // the call-in: the unit, its kind and team, the factory
 			enum Place { UNIT, KIND, TEAM, FACTORY };  // DESIGN: argument places
-			if (ProfileIs("facgroup", true) && static_cast<int>(ArgNumber(TEAM)) == M::MyTeam()) groups.Join(a, groups.Of(static_cast<int>(ArgNumber(FACTORY))));
+			const bool own = static_cast<int>(ArgNumber(TEAM)) == M::MyTeam();
+			groups.Produced(a, static_cast<int>(ArgNumber(FACTORY)), own, ProfileIs("facgroup", true));
 		} else if (name == "refuse") {             // a right press with enemies alone selected is no order
 			const bool refused = static_cast<int>(ArgNumber(4)) == RIGHT && EnemyOnly() && !NoBand();   // DESIGN: argument place
 			if (refused) Note();
@@ -416,11 +418,8 @@ private:
 			U::Select(L, pick, true);
 			return;
 		}
-		const float now = HudKit::Now();
-		if (lastRecall && lastRecall->first == g && now - lastRecall->second <= DOUBLE_TAP) {
-			JumpTo(pick);                 // INT-13: a double tap moves the camera to the group
-			lastRecall.reset();
-		} else lastRecall = {g, now};
+		if (recallTaps.Tap(g, HudKit::Now(), ProfileNumber("grouptapdecay", DOUBLE_TAP_MS)))
+			JumpTo(pick);
 		previous = Seen();
 		U::Select(L, pick);
 	}
@@ -570,7 +569,8 @@ private:
 	std::optional<std::string> markup;
 	std::optional<Press> press;
 	std::optional<Boxed> box;
-	std::optional<std::pair<int, float>> lastClick, lastRecall;
+	std::optional<std::pair<int, float>> lastClick;
+	S::RecallTaps recallTaps;
 	std::optional<float> shiftInspect, noted;
 	float barSince = 0.0f;
 	bool down = false, bandApplied = false, autoDone = false;

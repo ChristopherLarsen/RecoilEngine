@@ -1,11 +1,11 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Selection rules and control groups (LuaUI/lib/sel_rank.lua, ctrl_groups.lua, hud_select.lua). No engine include.
 
-#ifndef KT1_CORE_HUD_SELECT_SELECT_H
-#define KT1_CORE_HUD_SELECT_SELECT_H
+#pragma once
 
 #include "../HudKit/UnitText.h"
 
+#include <optional>
 #include <set>
 
 namespace KT1::Core::HudSelect {
@@ -98,11 +98,32 @@ public:
 		return was;
 	}
 	void Join(int u, const Units& groups) { for (const int n: groups) sets[n].insert(u); }
+	// REQ UI-HANDOFF v7 UI-111. Inheritance copies all memberships without stealing from the factory.
+	void Produced(int unit, int factory, bool own, bool inherit) {
+		if (own && inherit) Join(unit, Of(factory));
+	}
 	const std::map<int, std::set<int>>& All() const { return sets; }
 	void Clear() { sets.clear(); }
 
 private:
 	std::map<int, std::set<int>> sets;
+};
+
+// REQ UI-HANDOFF v7 UI-112. Both the bar and the number keys use this timer.
+class RecallTaps {
+public:
+	bool Tap(int group, float now, float windowMs) {
+		if (last && last->group == group && now - last->at <= windowMs / 1000.0f) {
+			last.reset();
+			return true;
+		}
+		last = Press{group, now};
+		return false;
+	}
+
+private:
+	struct Press { int group; float at; };
+	std::optional<Press> last;
 };
 
 // the group tile's face: command unit, then an experimental, then the highest tier, then a factory (owner 2026-10-26)
@@ -117,5 +138,3 @@ inline float FaceScore(const HudKit::Def& d) {
 }
 
 } // namespace KT1::Core::HudSelect
-
-#endif
