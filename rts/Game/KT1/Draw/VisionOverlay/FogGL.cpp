@@ -13,7 +13,9 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/UnitMaterial/ArtTable.h"
 #include "Game/KT1/Draw/StrategicIcons/IconShaderText.h"
+#include "Game/KT1/Draw/UnitMaterial/NormalTexture.h"
 #include "Game/KT1/Host/DrawShape.h"
 #include "Lua/LuaOpenGLUtils.h"
 #include "Rendering/Env/ISky.h"
@@ -315,11 +317,7 @@ const std::string& Renderer::NormalMap(const DrawView& view, int defId) {
 		base = modelLoader.FindModelPath(std::string(def.modelName));
 		if (base.empty()) base = def.modelName;
 	}
-	constexpr std::string_view FOLDER = "objects3d/", END = ".s3o";
-	if (base.starts_with(FOLDER)) base.erase(0, FOLDER.size());
-	if (base.ends_with(END)) base.resize(base.size() - END.size());
-	std::string path = "unittextures/" + base + "_normal.tga";
-	if (!CFileHandler::FileExists(path, SPRING_VFS_ZIP)) path.clear();
+	const auto path = KT1::UnitMaterial::ResolveNormalTexture(KT1::Core::UnitMaterial::NormalMapPath(base, {}));
 	return normals.emplace(defId, path).first->second;
 }
 
