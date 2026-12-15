@@ -102,6 +102,48 @@ KT1_CASE("ECOS-ROTATE", "the units left over go one each in unit id order, from 
 	KT1_CHECK_EQ(topped[3], topped[0]);
 }
 
+KT1_CASE("ECOS-ROTATE-MIXED", "a rotating remainder must fit both budgets, including when their shares tie") {
+	for (const bool swap : {false, true}) {
+		const auto costs = [swap](float a, float b) { return swap ? Amounts{b, a} : Amounts{a, b}; };
+		for (const float supply : {0.0f, 1.0f}) {
+			for (const float other : {51.0f, 52.0f, 100.0f}) {
+				Settlement s;
+				s.Init(1, 2, 0, 1.0f);
+				for (int tick = 0; tick < 2; ++tick) {
+					s.Begin();
+					s.SetStore(0, costs(supply, other), {200, 200});
+					std::vector<Request> list = {{0, costs(1, 100), 10}, {0, costs(1, 2), 20}};
+					s.AddRequests(list);
+					s.Share();
+					const auto grants = DrawAll(s, list.size(), NoOverflow(1));
+					const Army& a = s.ArmyOf(0);
+					KT1_CHECK(a.drawn.m <= a.available.m);
+					KT1_CHECK(a.drawn.e <= a.available.e);
+					if (supply == 0) KT1_CHECK(grants[0] == 0 && grants[1] == 0);
+					else if (other == 100) KT1_CHECK_EQ(grants[tick], 1.0f);
+					else KT1_CHECK(grants[0] + grants[1] > 0);
+				}
+			}
+		}
+	}
+}
+
+KT1_CASE("ECOS-ROTATE-TINY", "small mixed builds all advance when only one mass unit can rotate per settle") {
+	Settlement s;
+	s.Init(1, 3, 0, 1.0f);
+	std::vector<Request> list = {{0, {1, 2}, 10}, {0, {1, 0.5f}, 20}, {0, {1, 0.5f}, 30}};
+	for (int tick = 0; tick < 12; ++tick) {
+		s.Begin();
+		s.SetStore(0, {1, 1.5f}, {10, 10});
+		s.AddRequests(list);
+		s.Share();
+		const auto grants = DrawAll(s, list.size(), NoOverflow(1));
+		KT1_CHECK(grants[tick % list.size()] > 0);
+		KT1_CHECK(s.ArmyOf(0).drawn.m <= 1.0f);
+		KT1_CHECK(s.ArmyOf(0).drawn.e <= 1.5f);
+	}
+}
+
 KT1_CASE("ECOS-REFUND", "a failed grant is not charged") {
 	Settlement s;
 	s.Init(1, 2, 0);
