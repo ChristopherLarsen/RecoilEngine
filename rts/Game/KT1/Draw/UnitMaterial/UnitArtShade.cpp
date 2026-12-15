@@ -3,6 +3,7 @@
 // gadget's def pass); a batch whose definitions disagree keeps the stock shading and is logged.
 
 #include "UnitArtShade.h"
+#include "NormalTexture.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -94,14 +95,15 @@ void Make() {
 		}
 		if (t.textureType < 0)
 			continue;
-		const CNamedTextures::TexInfo* map = CNamedTextures::GetInfo(t.normalMap, true);
+		const auto normal = KT1::UnitMaterial::ResolveNormalTexture(t.normalMap);
+		const auto* map = normal.empty() ? nullptr : CNamedTextures::GetInfo(normal, true);
 		if (map == nullptr || map->id == 0) {      // a failed load leaves an entry with no texture
 			LOG_L(L_WARNING, "[KT1] UnitMaterial shading: no normal map %s", t.normalMap.c_str());
 			continue;
 		}
 		if (static_cast<size_t>(t.textureType) >= s.normalByType.size())
 			s.normalByType.resize(t.textureType + 1);
-		s.normalByType[t.textureType] = t.normalMap;
+		s.normalByType[t.textureType] = normal;
 		shaded++;
 	}
 	for (const auto& [id, type] : types) {

@@ -42,7 +42,7 @@ std::string NormalMapPath(std::string_view artModel, std::string_view modelPath)
 		base.remove_prefix(FOLDER.size());
 	if (base.ends_with(SUFFIX))
 		base.remove_suffix(SUFFIX.size());
-	return "unittextures/" + std::string(base) + "_normal.tga";
+	return "unittextures/" + std::string(base) + "_normal.dds";
 }
 
 std::vector<ArtType> BuildArtTable(std::vector<ArtDef> defs) {

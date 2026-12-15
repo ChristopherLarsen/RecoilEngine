@@ -18,12 +18,12 @@ ArtDef Def(int id, int type, bool art, const char* artModel, const char* path) {
 } // namespace
 
 KT1_CASE("UNITMAT-ART-PATH", "the normal map is named from art_model, else the model path without its folder and suffix") {
-	KT1_CHECK(NormalMapPath("t1_tank", "final/other.s3o") == "unittextures/t1_tank_normal.tga");
-	KT1_CHECK(NormalMapPath("", "objects3d/final/t1_tank.s3o") == "unittextures/final/t1_tank_normal.tga");
-	KT1_CHECK(NormalMapPath("", "final/t1_tank.s3o") == "unittextures/final/t1_tank_normal.tga");
-	KT1_CHECK(NormalMapPath("", "name_only") == "unittextures/name_only_normal.tga");
-	KT1_CHECK(NormalMapPath("", "x.S3O") == "unittextures/x.S3O_normal.tga");   // the gadget's pattern is case-sensitive
-	KT1_CHECK(NormalMapPath("", "a/objects3d/b.s3o") == "unittextures/a/objects3d/b_normal.tga");
+	KT1_CHECK(NormalMapPath("t1_tank", "final/other.s3o") == "unittextures/t1_tank_normal.dds");
+	KT1_CHECK(NormalMapPath("", "objects3d/final/t1_tank.s3o") == "unittextures/final/t1_tank_normal.dds");
+	KT1_CHECK(NormalMapPath("", "final/t1_tank.s3o") == "unittextures/final/t1_tank_normal.dds");
+	KT1_CHECK(NormalMapPath("", "name_only") == "unittextures/name_only_normal.dds");
+	KT1_CHECK(NormalMapPath("", "x.S3O") == "unittextures/x.S3O_normal.dds");   // the gadget's pattern is case-sensitive
+	KT1_CHECK(NormalMapPath("", "a/objects3d/b.s3o") == "unittextures/a/objects3d/b_normal.dds");
 }
 
 KT1_CASE("UNITMAT-ART-TABLE", "only types with our shading are listed, ascending, whatever order the definitions come in") {
@@ -32,8 +32,8 @@ KT1_CASE("UNITMAT-ART-TABLE", "only types with our shading are listed, ascending
 	for (int turn = 0; turn < 2; turn++) {
 		const std::vector<ArtType> t = BuildArtTable(defs);
 		KT1_CHECK(t.size() == 2);
-		KT1_CHECK(t[0].textureType == 2 && t[0].defId == 3 && t[0].normalMap == "unittextures/a_normal.tga");
-		KT1_CHECK(t[1].textureType == 9 && t[1].defId == 2 && t[1].normalMap == "unittextures/b_normal.tga");
+		KT1_CHECK(t[0].textureType == 2 && t[0].defId == 3 && t[0].normalMap == "unittextures/a_normal.dds");
+		KT1_CHECK(t[1].textureType == 9 && t[1].defId == 2 && t[1].normalMap == "unittextures/b_normal.dds");
 		KT1_CHECK(t[0].fault == ArtFault::None && t[1].fault == ArtFault::None && t[1].faultDefId == 0);
 		defs = {defs[3], defs[2], defs[1], defs[0]};
 	}
@@ -45,5 +45,5 @@ KT1_CASE("UNITMAT-ART-FAULT", "a type mixing both kinds, or naming two normal ma
 	KT1_CHECK(mixed.size() == 1 && mixed[0].fault == ArtFault::Mixed && mixed[0].faultDefId == 2 && mixed[0].defId == 5);
 	const std::vector<ArtType> two = BuildArtTable({Def(3, 4, true, "a", ""), Def(8, 4, true, "c", ""), Def(9, 4, false, "", "")});
 	KT1_CHECK(two.size() == 1 && two[0].fault == ArtFault::TwoNormals && two[0].faultDefId == 8);
-	KT1_CHECK(two[0].normalMap == "unittextures/a_normal.tga");
+	KT1_CHECK(two[0].normalMap == "unittextures/a_normal.dds");
 }
