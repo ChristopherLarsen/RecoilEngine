@@ -8,6 +8,7 @@
 #include "../Front/ScoreReads.h"
 #include "Game/KT1/Core/HudKit/Format.h"
 #include "Game/KT1/Core/HudKit/UnitText.h"
+#include "Game/KT1/Core/HudRangeFilters/Panel.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudData.h"
@@ -73,11 +74,6 @@ void PushReplayLength(lua_State* L) {              // nil: not a replay, or not 
 }
 
 // ---- the range filters' table the ring drawing reads ----
-constexpr const char* FILTERS[] = {"antiair", "antinaval", "defence", "direct", "indirect", "build", "radar", "sonar", "omni", "counter"};
-struct Part { const char* name; std::vector<const char*> keys; bool def; };
-std::vector<Part> Parts() {
-	return {{"on", {std::begin(FILTERS), std::end(FILTERS)}, true}, {"combine", {"mil", "intel"}, false}, {"cond", {"selected", "hovered", "preview"}, true}};
-}
 int LRangeState(lua_State* L) {                    // upvalue: the table
 	lua_pushvalue(L, lua_upvalueindex(1));
 	return 1;
@@ -376,11 +372,13 @@ void RangeFilters(lua_State* L) {                  // saved settings over the de
 	const int saved = lua_gettop(L);
 	lua_newtable(L);
 	const int state = lua_gettop(L);
-	for (const auto& part: Parts()) {
+	const auto defaults = Core::HudRangeFilters::Defaults();
+	Core::HudRangeFilters::VisitParts(defaults, [&](const char* part, const auto& values, auto keyOf) {
 		lua_newtable(L);
-		Field(L, saved, part.name);
-		for (const char* key: part.keys) {
-			bool on = part.def;
+		Field(L, saved, part);
+		for (size_t i = 0; i < values.size(); ++i) {
+			const char* key = keyOf(i);
+			bool on = values[i];
 			Field(L, state + 2, key);              // DESIGN: the saved part, after the new one
 			if (!lua_isnil(L, -1)) on = lua_isboolean(L, -1) && lua_toboolean(L, -1);
 			lua_pop(L, 1);
@@ -388,8 +386,8 @@ void RangeFilters(lua_State* L) {                  // saved settings over the de
 			lua_setfield(L, state + 1, key);
 		}
 		lua_pop(L, 1);
-		lua_setfield(L, state, part.name);
-	}
+		lua_setfield(L, state, part);
+	});
 	lua_newtable(L);
 	for (const auto& [name, fn]: {std::pair<const char*, lua_CFunction>{"State", LRangeState}, {"Set", LRangeSet}}) {
 		lua_pushvalue(L, state);

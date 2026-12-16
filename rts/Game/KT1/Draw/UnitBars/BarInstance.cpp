@@ -60,7 +60,7 @@ constexpr float OUTLINE_ALPHA = 0.8f;      // DESIGN (stock)
 constexpr float HALF = 0.5f;               // DESIGN (stock CalcViewPortCoordinates): clip space to view px
 
 CB::BarState state;
-Core::IconLexicon::HudOptions options;     // set by the HudBars panel; defaults: no HUD
+Core::UnitBars::BarOptions options;     // set by the HudBars panel; defaults: no HUD
 
 int LDrawn(lua_State* L) {
 	lua_pushnumber(L, state.drawn);
@@ -313,16 +313,25 @@ private:
 			if (hoverOnly && !u.hovered) return;
 			UnitStatus st;
 			if (!view.Status(id, st)) return;
-			u.allied = st.allyTeam == viewer.allyTeam;
-			u.mine = st.team == viewer.team;
-			u.seen = u.allied || viewer.fullView || st.inLos;   // R4: in sight now, never radar or fog
+			u.allied = st.readAsAlly;
+			u.mine = viewer.fullView || st.team == viewer.team;
+			u.seen = u.allied || st.inLos;   // R4: in sight now, never radar or fog
 			if (!st.hasHealth || !(st.maxHealth > 0.0f)) return;
+			if (view.Carried(id)) {
+				ObjectDrawState draw;
+				if (!view.UnitDrawState(id, draw) || !options.ShowsAttachment(draw.inVoid)) return;
+			}
 			u.health = st.health;
 			u.maxHealth = st.maxHealth;
 			u.buildProgress = st.hasBuild ? st.buildProgress : 1.0f;
 			float v = 0.0f;
 			u.upgrading = view.UnitRulesParam(id, "cmd_upgrading", v) && v == 1.0f;
-			u.upgradeProgress = view.UnitRulesParam(id, "cmd_upgrade_progress", v) ? v : 0.0f;
+			if (u.upgrading) {
+				u.upgradeProgress = view.UnitRulesParam(id, "cmd_upgrade_progress", v) ? v : 0.0f;
+			} else if (u.allied && view.UnitRulesParam(id, "eco_upgrade_state", v) && v == 2.0f) {   // DESIGN: active structure upgrade
+				u.upgrading = true;
+				u.upgradeProgress = view.UnitRulesParam(id, "eco_upgrade_progress", v) ? v : 0.0f;
+			}
 			u.veterancy = view.UnitRulesParam(id, "vet_level", v) ? static_cast<int>(v) : 0;
 			if (u.allied && view.UnitRulesParam(id, "selfd_frame", v) && v > 0.0f)
 				u.selfDestructSeconds = std::max(0.0f, (v - step) / GAME_FPS);
@@ -421,7 +430,7 @@ private:
 } // namespace
 
 const CB::BarState& State() { return state; }
-Core::IconLexicon::HudOptions& Options() { return options; }
+Core::UnitBars::BarOptions& Options() { return options; }
 bool Draw(const std::vector<int>& selected) { return hostedDraw != nullptr && hostedDraw(selected); }
 
 } // namespace KT1::UnitBars

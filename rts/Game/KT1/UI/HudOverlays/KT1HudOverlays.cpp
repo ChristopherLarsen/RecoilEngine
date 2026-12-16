@@ -184,9 +184,10 @@ private:
 
 	// ---- drawing ----
 	void Screen() {
-		Upgrades();
+		const bool bars = !ProfileIs("bars", false);
+		Upgrades(bars);
 		if (hidden) return;
-		Names();
+		if (bars) Names();
 		if (economy) Economy();
 		Labels();
 		Arrows();
@@ -278,8 +279,11 @@ private:
 		}
 		HudDraw::End();
 	}
-	void Upgrades() {
-		if (M::Spectating()) { upgrading.clear(); }
+	void Upgrades(bool bars) {
+		if (M::Spectating()) {
+			upgrading.clear();
+			return;
+		}
 		constexpr float HALF = 40.0f, FROM = 52.0f, TO = 58.0f, TEXT = 11.0f;   // DESIGN (2026-12-11): interface pixels over the unit
 		for (const auto& army: M::Armies()) {
 			if (army.gaia || army.team == M::MyTeam() || !M::Allied(M::MyTeam(), army.team)) continue;   // 15-006
@@ -296,7 +300,7 @@ private:
 					Notice(u, army.name + (U::Rule(u, "cmd_upgrade_done") == 1.0f ? " completed an upgrade: " : " cancelled an upgrade: ") + was->second);
 					upgrading.erase(was);
 				}
-				if (!now || hidden || !U::OnScreen(L, u)) continue;
+				if (!now || hidden || !bars || !U::OnScreen(L, u)) continue;
 				const auto unit = M::Unit(L, u);
 				const auto at = S::OnScreen({unit.x, unit.y, unit.z});
 				if (!unit.valid || at.z >= 1.0f) continue;

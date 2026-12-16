@@ -42,6 +42,7 @@ protected:
 		o.hidden = hidden;
 		o.bars = On();
 		o.enemyBars = ProfileIs("enemybars", true);
+		o.attachedBars = !ProfileIs("lifebars_attached", false);
 		o.uiScale = Scale();
 		const int top = lua_gettop(L);
 		const bool one = Status("healthy", o.healthy), two = Status("damaged", o.damaged), three = Status("critical", o.critical);

@@ -91,7 +91,11 @@ protected:
 			return 1;
 		} else if (name == "askgive") AskGiveUnits(team);
 		else if (name == "giveunits") GiveUnits(team);
-		else if (name == "recall" || name == "recallkey") {
+		else if (name == "recallkey") {
+			if (hidden || !Available()) return 0;
+			ScanRecallVote();
+			if (const auto* offer = queue.Front(); offer != nullptr && offer->recall) Answer("accept");
+		} else if (name == "recall") {
 			Message("recall");
 			recallPending = true;
 			Close();

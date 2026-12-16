@@ -43,12 +43,15 @@ const float* HealthColour(const BarConfig& c, const IconLexicon::HudOptions& o, 
 	}
 }
 
-// Lua: enemyOk = team and (own or (hud.profile.enemybars and seen)); own = the viewer's ally team
-bool Allowed(const IconLexicon::HudOptions& o, const BarUnitFacts& u) { return u.allied || ((o.enemyBars || u.hovered) && u.seen); }   // port 18-045: hover shows an enemy bar with the option off
+bool Allowed(const IconLexicon::HudOptions& o, const BarUnitFacts& u) {
+	if (o.hidden || (!o.bars && !u.hovered)) return false;
+	return u.allied || ((o.enemyBars || u.hovered) && u.seen);
+}
 
-// Lua: show = (team == myTeam) or selected or hovered or hp < maxHp or building or upgrading
+// After the visibility check an enemy gets a stack even at full health.
 bool HealthStack(const BarUnitFacts& u) {
-	return u.mine || u.selected || u.hovered || u.health < u.maxHealth || u.buildProgress < 1.0f || u.upgrading || u.reloading;
+	return !u.allied || u.mine || u.selected || u.hovered || u.health < u.maxHealth ||
+	       u.buildProgress < 1.0f || u.upgrading || u.work >= 0.0f || u.reloading;
 }
 
 } // namespace
@@ -95,17 +98,16 @@ HealthBand BandOf(const BarConfig& config, float fraction) {
 }
 
 bool ShowsBars(const IconLexicon::HudOptions& options, const BarUnitFacts& unit) {
-	return Allowed(options, unit) && (HealthStack(unit) || !unit.allied);
+	return Allowed(options, unit) && HealthStack(unit);
 }
 
-// Lua: if count >= MAX_BARS and not selected[u] and u ~= hovered then break end
 bool UnderCap(const BarState& state, const BarConfig& config, const BarUnitFacts& unit) {
 	return state.drawn < config.max_bars || unit.selected || unit.hovered;
 }
 
 void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions& o, const BarUnitFacts& u) {
 	if (!(u.maxHealth > 0.0f) || !Allowed(o, u)) return;
-	const bool show = HealthStack(u) || (!u.allied && o.enemyBars);   // port 18-045: enemy bars on shows undamaged enemies too
+	const bool show = HealthStack(u);
 	const bool building = u.buildProgress < 1.0f;
 	const bool countdown = u.allied && u.selfDestructSeconds >= 0.0f;   // Lua: sd = own and SelfdLeft(u)
 	if (!(u.screen[2] < 1.0f) || !(show || u.veterancy > 0 || countdown)) return;

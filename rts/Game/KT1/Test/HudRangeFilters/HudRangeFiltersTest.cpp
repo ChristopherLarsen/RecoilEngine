@@ -2,10 +2,40 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudRangeFilters/Panel.h"
+#include "Game/KT1/Core/Input/Rings.h"
 
 #include <limits>
 
 using namespace KT1::Core::HudRangeFilters;
+
+KT1_CASE("HUD-RANGE-FILTER-PROFILE", "18-039 and 18-060: the renderer receives every condition and defence toggles independently") {
+	auto state = Defaults();
+	const auto renderer = [&] {
+		KT1::Core::Input::Filters filters{" "};
+		VisitParts(state, [&](std::string_view part, const auto& values, auto key) {
+			for (size_t i = 0; i < values.size(); ++i) {
+				if (values[i] == (part == "cond")) continue;
+				if (part == "cond") filters.text += "-";
+				if (part == "combine") filters.text += "+";
+				filters.text += key(i);
+				filters.text += " ";
+			}
+		});
+		return filters;
+	};
+	const auto first = renderer();
+	KT1_CHECK(first.When("selected") && first.When("hovered") && first.When("preview") && !first.When("all"));
+	KT1_CHECK(first.Shown("defence") && !first.Merged("radar"));
+	for (const auto& control: Controls()) {
+		if (control.id != "rfc-all" && control.id != "rff-defence") continue;
+		Toggle(state, control, [&](Part part, size_t i, bool value) {
+			if (part == Part::Condition) state.cond[i] = value;
+			else if (part == Part::On) state.on[i] = value;
+		});
+	}
+	const auto next = renderer();
+	KT1_CHECK(next.When("all") && !next.Shown("defence") && next.Shown("direct") && next.Shown("radar"));
+}
 
 KT1_CASE("HUD-RANGE-FILTER-ORDER", "controls retain section and filter order and toggle exactly their own bits") {
 	const auto controls = Controls();

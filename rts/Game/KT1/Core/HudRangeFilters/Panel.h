@@ -55,6 +55,15 @@ inline State Defaults() {
 	return state;
 }
 
+// The panel and the ring renderer restore the same profile. Missing conditions mean "on" to the renderer,
+// so even the opt-in "all" key must be present with its default.
+template<class Settings, class Visit>
+void VisitParts(Settings& state, Visit visit) {
+	visit("on", state.on, [](std::size_t i) { return FILTERS[i].key; });
+	visit("combine", state.combine, [](std::size_t i) { return SECTIONS[i].row.key; });
+	visit("cond", state.cond, [](std::size_t i) { return CONDITIONS[i].key; });
+}
+
 enum class Part { On, Combine, Condition, Section };
 
 struct Control {

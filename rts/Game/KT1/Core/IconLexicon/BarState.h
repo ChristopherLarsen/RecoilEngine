@@ -111,16 +111,21 @@ struct BarText {
 };
 
 // what the adapter reads of one unit in view
+struct BarOptions: IconLexicon::HudOptions {
+	bool attachedBars = true;   // profile.lifebars_attached applies to visible mounts, never stowed cargo
+	bool ShowsAttachment(bool inVoid) const { return attachedBars && !inVoid; }
+};
+
 struct BarUnitFacts {
 	int32_t id = -1;
-	bool mine = false;                 // the viewer's own team
+	bool mine = false;                 // the viewer's own team, or every team for a full-view observer
 	bool allied = false;               // the viewer's ally team
 	bool seen = false;                 // allied, full view, or an enemy in sight now (never radar or fog)
 	bool selected = false, hovered = false;
 	float health = 0.0f, maxHealth = 0.0f;
 	float buildProgress = 1.0f;
-	bool upgrading = false;            // rules param cmd_upgrading
-	float upgradeProgress = 0.0f;      // cmd_upgrade_progress
+	bool upgrading = false;            // commander enhancement or structure upgrade
+	float upgradeProgress = 0.0f;
 	int veterancy = 0;                 // Core::Veterancy::VetMark, rules param vet_level
 	float selfDestructSeconds = -1.0f; // left of a countdown (selfd_frame); below 0: none
 	bool hasShield = false;            // shd_max_health and a shield_health value
@@ -130,7 +135,7 @@ struct BarUnitFacts {
 	float fuel = 0.0f;                 // 0..1
 	bool fuelLow = false;
 	bool fuelFlash = false;            // port 18-143: the tank is empty and this is the lit half of the blink
-	float work = -1.0f;                // port 18-143: the silo's missile in progress 0..1; below 0: none
+	float work = -1.0f;                // port 18-143: allied work progress 0..1; below 0: none
 	float store = -1.0f;               // a storage building: its army's fill 0..1; below 0: not one
 	bool reloading = false;            // PARITY:06-018: an allied unit's fire-clock weapon is reloading
 	float reload = 1.0f;               // 0..1 of its reload done
@@ -158,12 +163,11 @@ float SizeFactor(const BarConfig& config, float distance);
 HealthBand BandOf(const BarConfig& config, float fraction);
 // a storage light: red when nearly empty, yellow while filling, green when nearly full
 HealthBand StoreBand(float fill);
-// R1, R1a, R4: whether the health stack shows: own team always; allied when selected, hovered, damaged, building or
-// upgrading; an enemy only with enemy bars on and in sight
+// R1, R1a, R4: own team always, allies on inspection, damage or work, enemies in sight on hover or by option.
 bool ShowsBars(const IconLexicon::HudOptions& options, const BarUnitFacts& unit);
 // false: the cap is reached and the unit is neither selected nor hovered
 bool UnderCap(const BarState& state, const BarConfig& config, const BarUnitFacts& unit);
-// The cap applies to the first ordinary entry in this order, before reading its status.
+// Skip ordinary entries past the cap without reading their status. Priority entries can occur in any quad.
 template<typename Selected, typename Read>
 void VisitUntilCap(const BarState& state, const BarConfig& config, const std::vector<int>& visible,
                    int hovered, Selected selected, Read read) {
@@ -172,7 +176,7 @@ void VisitUntilCap(const BarState& state, const BarConfig& config, const std::ve
 		unit.id = id;
 		unit.selected = selected(id);
 		unit.hovered = id == hovered;
-		if (!UnderCap(state, config, unit)) break;
+		if (!UnderCap(state, config, unit)) continue;
 		read(unit);
 	}
 }

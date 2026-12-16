@@ -155,11 +155,14 @@ public:
 		if (offers.empty()) return std::nullopt;
 		Incoming first = offers.front();
 		offers.erase(offers.begin());
-		if (!first.recall) std::erase_if(offers, [&](const Incoming& o) { return !o.recall && o.team == first.team; });
+		if (first.recall) voted = true;
+		else std::erase_if(offers, [&](const Incoming& o) { return !o.recall && o.team == first.team; });
 		return first;
 	}
 	// true: the queue changed
 	bool Recall(bool asked) {
+		if (!asked) voted = false;
+		if (voted) return false;   // the local answer can precede the next synced ballot update
 		const auto held = std::find_if(offers.begin(), offers.end(), [](const Incoming& o) { return o.recall; });
 		if (asked == (held != offers.end())) return false;
 		if (asked) offers.insert(offers.begin(), Incoming{-1, {}, true});
@@ -182,6 +185,7 @@ public:
 private:
 	std::vector<Incoming> offers;
 	std::vector<int> seen;
+	bool voted = false;
 };
 
 } // namespace KT1::Core::HudRelations

@@ -40,9 +40,7 @@ protected:
 		if (lua_istable(L, -1)) {
 			lua_getfield(L, -1, "rangefilters");
 			if (lua_istable(L, -1)) {
-				Read("on", P::FILTERS, state.on, [](const P::Row& r) { return r.key; });
-				Read("combine", P::SECTIONS, state.combine, [](const P::Section& s) { return s.row.key; });
-				Read("cond", P::CONDITIONS, state.cond, [](const P::Row& r) { return r.key; });
+				P::VisitParts(state, [&](const char* part, auto& values, auto key) { Read(part, values, key); });
 			}
 			lua_pop(L, 1);
 		}
@@ -63,12 +61,12 @@ protected:
 
 private:
 	// a saved value of another kind than a boolean counts as off (range_filters.lua Restore)
-	template<class Rows, class Values, class Key>
-	void Read(const char* part, const Rows& rows, Values& values, Key key) {
+	template<class Values, class Key>
+	void Read(const char* part, Values& values, Key key) {
 		lua_getfield(L, -1, part);
 		if (lua_istable(L, -1)) {
 			for (size_t i = 0; i < values.size(); ++i) {
-				lua_getfield(L, -1, key(rows[i]));
+				lua_getfield(L, -1, key(i));
 				if (!lua_isnil(L, -1)) values[i] = lua_isboolean(L, -1) && lua_toboolean(L, -1);
 				lua_pop(L, 1);
 			}

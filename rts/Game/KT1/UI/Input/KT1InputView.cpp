@@ -445,13 +445,16 @@ private:
 		drawn.clear();
 		weapons = intel = 0;
 		if (hidden) return;
+		filters = {text};   // the selection-only path also consumes the current filters
 		if (!ranges) {   // 12-013: without the toggle the selection still shows its intel rings (DESIGN, Q-PORT12P-B)
-			if (M::Config("HudRingsOnSelect") != "0") SelectedIntel();
+			if (filters.When("selected") && M::Config("HudRingsOnSelect") != "0") {
+				SelectedIntel();
+				if (filters.Has("+intel")) Merged();
+			}
 			glLineWidth(1.0f);
 			glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 			return;
 		}
-		filters = {text};
 		std::set<int> units;
 		if (filters.When("selected")) for (const int u: M::Selection()) units.insert(u);
 		// 20-050: with "All my units" on, every allied unit in view shows its enabled categories

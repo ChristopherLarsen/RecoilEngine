@@ -96,7 +96,7 @@ KT1_CASE("BARS-ALLY", "R1: an allied unit shows only when selected, hovered, dam
 	KT1_CHECK_EQ(Draw(u).size(), size_t(2));
 }
 
-KT1_CASE("BARS-ENEMY", "R4: an enemy only with enemy bars on and in sight now") {
+KT1_CASE("BARS-ENEMY", "R4: a damaged enemy in sight is shown by the enemy bars option") {
 	BarUnitFacts u = Own(50);
 	u.mine = false; u.allied = false; u.seen = true;
 	HudOptions o;
@@ -105,6 +105,51 @@ KT1_CASE("BARS-ENEMY", "R4: an enemy only with enemy bars on and in sight now") 
 	KT1_CHECK_EQ(Draw(u, o).size(), size_t(2));
 	u.seen = false;
 	KT1_CHECK(Draw(u, o).empty());
+}
+
+KT1_CASE("BARS-ENEMY-HOVER", "18-045: full health, hover-only and fog all respect sight and HUD visibility") {
+	BarUnitFacts u = Own();
+	u.mine = u.allied = false;
+	HudOptions o;
+	KT1_CHECK(!ShowsBars(o, u) && Draw(u, o).empty());
+	o.enemyBars = true;
+	KT1_CHECK(ShowsBars(o, u) && Draw(u, o).size() == 2);
+	o.bars = false;
+	KT1_CHECK(!ShowsBars(o, u) && Draw(u, o).empty());
+	o.enemyBars = false;
+	u.hovered = true;
+	KT1_CHECK(ShowsBars(o, u) && Draw(u, o).size() == 2);
+	o.hidden = true;
+	KT1_CHECK(!ShowsBars(o, u) && Draw(u, o).empty());
+	o.hidden = false;
+	o.bars = o.enemyBars = true;
+	u.seen = false;
+	u.veterancy = 2;
+	KT1_CHECK(!ShowsBars(o, u) && Draw(u, o).empty());
+}
+
+KT1_CASE("BARS-ATTACHED", "18-045: mounted units follow the option and stowed units never show") {
+	BarOptions o;
+	KT1_CHECK(o.ShowsAttachment(false) && !o.ShowsAttachment(true));
+	o.attachedBars = false;
+	KT1_CHECK(!o.ShowsAttachment(false) && !o.ShowsAttachment(true));
+}
+
+KT1_CASE("BARS-ALLIED-WORK", "18-143: an undamaged allied factory displays active work until completion") {
+	BarUnitFacts u = Own();
+	u.mine = false;
+	u.work = 0.25f;
+	const auto r = Draw(u);
+	KT1_CHECK_EQ(r.size(), size_t(4));
+	KT1_CHECK(RectIs(r[3], 478, 295, 489, 298));
+	u.upgrading = true;
+	u.upgradeProgress = 0.5f;
+	const auto upgrade = Draw(u);
+	KT1_CHECK_EQ(upgrade.size(), size_t(4));
+	KT1_CHECK(RectIs(upgrade[3], 478, 295, 500, 298));
+	u.upgrading = false;
+	u.work = -1.0f;
+	KT1_CHECK(Draw(u).empty());
 }
 
 KT1_CASE("BARS-STACK", "R2: shield, then fuel, then progress below the health bar, each h2 + 2 lower") {
@@ -233,25 +278,25 @@ KT1_CASE("BARS-VISIBLE-ORDER", "the first eligible quad encounters retain their 
 	KT1_CHECK(order.Ids() == std::vector<int>{88});
 }
 
-KT1_CASE("BARS-CAP-ORDER", "the cap breaks before the first ordinary entry's status and never seeks later selections") {
+KT1_CASE("BARS-CAP-ORDER", "R5: skip ordinary entries after the cap while preserving later selection and hover") {
 	BarState state;
 	BarConfig config;
 	config.max_bars = 1;
-	const std::vector<int> visible{44, 80, 76, 3, 55, 2};
+	const std::vector<int> visible{44, 80, 76, 55, 3, 2};
 	std::vector<int> read;
 	VisitUntilCap(state, config, visible, 3, [](int id) { return id == 76 || id == 2; }, [&](BarUnitFacts& unit) {
 		read.push_back(unit.id);
-		if (unit.id == 44 || unit.id == 55) return;   // Missing status. At the frontier, 55 must still stop the pass.
+		if (unit.id == 44) return;   // Missing status does not spend a slot.
 		BarUnitFacts full = Own();
 		full.id = unit.id;
 		full.selected = unit.selected;
 		full.hovered = unit.hovered;
 		AddUnitBars(state, config, HudOptions{}, full);
 	});
-	const std::vector<int> expectedRead{44, 80, 76, 3};
+	const std::vector<int> expectedRead{44, 80, 76, 3, 2};
 	KT1_CHECK(read == expectedRead);
-	KT1_CHECK_EQ(state.drawn, 3);
-	KT1_CHECK_EQ(state.instances.size(), size_t(6));
+	KT1_CHECK_EQ(state.drawn, 4);
+	KT1_CHECK_EQ(state.instances.size(), size_t(8));
 }
 
 KT1_CASE("BARS-INSPECTED-ALLY", "a healthy ally stays selected after the pointer leaves and can draw past the cap") {
@@ -276,7 +321,7 @@ KT1_CASE("BARS-INSPECTED-ALLY", "a healthy ally stays selected after the pointer
 			full.hovered = unit.hovered;
 			AddUnitBars(state, config, HudOptions{}, full);
 		});
-		const std::vector<int> expected = inspecting ? std::vector<int>{81, inspectedAlly} : std::vector<int>{81};
+		const std::vector<int> expected = inspecting ? std::vector<int>{81, inspectedAlly, laterSelected} : std::vector<int>{81, laterSelected};
 		KT1_CHECK(read == expected);
 		KT1_CHECK_EQ(state.drawn, static_cast<int>(expected.size()));
 		KT1_CHECK_EQ(state.instances.size(), expected.size() * 2);
