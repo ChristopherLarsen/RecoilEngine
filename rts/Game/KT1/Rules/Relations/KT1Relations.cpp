@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <map>
 #include <variant>
 
 #include "ExternalAI/SkirmishAIHandler.h"
@@ -54,7 +55,7 @@ constexpr const char* NAME = "Relations";
 constexpr int VERSION = 2;                                  // DESIGN: v2 runs the gadgets' call-ins itself
 constexpr const char* NO_ALLY = "only allies can be given units";
 constexpr const char* LOCKED = "teams are locked";
-constexpr const char* OLDOWNER = "kt1_oldowner";            // unit param: the army it is borrowed from, +1; 0 none
+constexpr const char* OLDOWNER = RelationsApi::LOAN_OWNER;            // unit param: the army it is borrowed from, +1; 0 none
 constexpr int FALLBACK_ORDER = 4785;                        // DESIGN: the rule's own place
 
 void SetRelation(int32_t a, int32_t b, bool on) {
@@ -396,11 +397,12 @@ void Relations::QueueGive(int32_t giver, int32_t receiver, const std::vector<int
 	}
 }
 
-// the units that got to their give order since the last step, and one alert per receiver where the first stands
-void Relations::Arrivals(int32_t f, const std::string& giftMode) {
+// PARITY:15-102 group arrivals by giver and recipient before spending cap space.
+// GiveUnits applies the same highest-value-first order as an immediate gift.
+void Relations::Arrivals(int32_t /*frame*/, const std::string& giftMode) {
 	std::vector<RL::Arrived> list;
 	list.swap(state.arrived);
-	std::vector<int32_t> told;
+	std::map<std::pair<int32_t, int32_t>, std::vector<int32_t>> batches;
 	for (const RL::Arrived& a : list) {
 		const CUnit* u = Doors::Unit(a.unit);
 		if (u == nullptr) continue;
@@ -411,12 +413,16 @@ void Relations::Arrivals(int32_t f, const std::string& giftMode) {
 		const Command& front = orders.front();
 		const int32_t giver = front.GetNumParams() > 1 ? static_cast<int32_t>(front.GetParam(1)) : u->team;
 		if (!RL::CurrentGift(a, front.GetID(), static_cast<int32_t>(front.GetParam(0)), giver, u->team)) continue;
-		const float x = u->pos.x, z = u->pos.z;
+		batches[{giver, a.to}].push_back(a.unit);
+	}
+	for (const auto& [pair, units] : batches) {
+		const auto [giver, receiver] = pair;
 		std::vector<int32_t> done, refused;
-		GiveUnits(giver, a.to, {a.unit}, giftMode, done, refused);
-		if (done.empty() || std::find(told.begin(), told.end(), a.to) != told.end()) continue;
-		told.push_back(a.to);
-		Ping(giver, "alert", x, z, f);
+		GiveUnits(giver, receiver, units, giftMode, done, refused);
+		if (done.empty()) continue;
+		// A handover alert is addressed to its recipient and independent of the manual ping cooldown.
+		if (const CUnit* first = Doors::Living(done.front()))
+			Tell({"ping", {static_cast<float>(giver), first->pos.x, first->pos.z, static_cast<float>(receiver)}, "alert"});
 	}
 }
 

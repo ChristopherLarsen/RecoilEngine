@@ -14,6 +14,7 @@ namespace KT1::PingInbox {
 struct Note {
 	enum class What : uint8_t { Ping, Marker, Refused };
 	What what = What::Ping;
+	int32_t recipient = -1;          // 15-102 a queued gift alerts its receiver only
 	int32_t team = 0, id = 0;        // id: a marker's
 	float x = 0, z = 0;
 	std::string kind, text;          // kind: a ping's kind or a marker's change; text: a marker's name, a refusal's reason

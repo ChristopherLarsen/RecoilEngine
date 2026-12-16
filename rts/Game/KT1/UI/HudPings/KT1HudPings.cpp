@@ -78,6 +78,7 @@ protected:
 	void Update(float) override {
 		Refresh();
 		for (const auto& n: PingInbox::Take()) {
+			if (n.recipient >= 0 && n.recipient != M::MyTeam()) continue;
 			if (n.what == PingInbox::Note::What::Ping) Pinged(n.team, n.kind, n.x, n.z);
 			else if (n.what == PingInbox::Note::What::Marker) Marked(n.kind, n.team, n.id, n.x, n.z, n.text);
 			else Refused(n.team, n.text);

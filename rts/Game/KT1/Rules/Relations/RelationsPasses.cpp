@@ -230,7 +230,8 @@ void Relations::Tell(const Doors::Note& n) {
 	if (n.kind == "ping") {
 		note.kind = n.text;
 		note.x = n.values[1];
-		note.z = n.values[2];                        // DESIGN: team, x, z
+		note.z = n.values[2];                        // DESIGN: team, x, z, optional recipient
+		if (n.values.size() > 3) note.recipient = static_cast<int32_t>(n.values[3]);
 	} else if (n.kind == "marker") {
 		const size_t at = n.text.find(':');
 		note.what = Note::What::Marker;

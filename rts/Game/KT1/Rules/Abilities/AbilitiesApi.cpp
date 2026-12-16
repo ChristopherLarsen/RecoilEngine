@@ -15,6 +15,11 @@ namespace AB = Core::Abilities;
 
 namespace AbilitiesApi {
 
+bool PauseOnTransfer(int32_t unit) {
+	const auto* rule = Abilities::Find();
+	return rule && (rule->state.stations.count(unit) || rule->state.droneOwner.count(unit));
+}
+
 float ApproachRangeOf(const SimContext&, int32_t unit) {
 	Abilities* r = Abilities::Find();
 	if (r == nullptr) return 0.0f;

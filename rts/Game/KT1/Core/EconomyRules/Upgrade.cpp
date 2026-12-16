@@ -208,7 +208,8 @@ Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool int
 	} else if (command == settings.waitCommand && d != nullptr && d->extractor && !running && !internal) {
 		a.allowed = false;
 		a.refusal = Refusal::PauseIdle;
-	} else if (command == settings.stopCommand && running) {
+	} else if (command == settings.stopCommand && running && !(internal && task->second.progress >= DONE_AT)) {
+		// PARITY:15-037 owner-change cleanup must not refund/cancel the already completed gift.
 		cancel();
 	}
 	return a;

@@ -20,6 +20,8 @@
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/SyncState.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
+#include "Game/KT1/Rules/Common/Doors.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
@@ -180,7 +182,7 @@ void ChangedOwner(Table& table, const SimContext& c, int unit, int newTeam) {
 		Internal::Give(unit, CMD_REPEAT, off, 0);
 	}
 	if (u->unitDef->IsFactoryUnit()) {
-		Internal::Give(unit, CMD_STOP, {}, 0);   // factory stop clears inherited rally orders, preserving production
+		Internal::Give(unit, CMD_STOP, {}, INTERNAL_ORDER);   // factory stop clears inherited rally orders, preserving production
 		const CCommandQueue* q = FactoryQueue(*u);
 		const int32_t keep = (BuiltFrame(*u) != nullptr && q != nullptr && !q->empty()) ? 1 : 0;
 		TrimFactory(c, *u, newTeam);
@@ -191,8 +193,11 @@ void ChangedOwner(Table& table, const SimContext& c, int unit, int newTeam) {
 			table.state.transfers.Insert(unit);
 		}
 	} else {
-		Internal::Give(unit, CMD_STOP, {}, 0);
+		Internal::Give(unit, CMD_STOP, {}, INTERNAL_ORDER);
 	}
+	// 15-037: the synchronous UnitGiven hook paused these before the deferred queue cleanup.
+	if (AbilitiesApi::PauseOnTransfer(unit) && !Doors::Paused(*u))
+		Internal::Give(unit, CMD_WAIT, {}, INTERNAL_ORDER);
 	Internal::SetFireState(unit, Core::Orders::DefaultFireState(*facts, Internal::Config().fire));
 	EndAimedOrders(unit);
 	// port 06-028: a given unit's weapons wait one full reload, as the original (no fire-rate gain by gifting)

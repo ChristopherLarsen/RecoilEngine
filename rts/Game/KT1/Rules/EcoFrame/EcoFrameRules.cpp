@@ -20,6 +20,7 @@
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 #include "Lua/LuaUtils.h"
 #include "Game/Players/Player.h"
@@ -117,6 +118,7 @@ int EcoFrame::Replace(int unit, int def) {
 	const int facing = u->buildFacing, team = u->team;
 	const float health = u->health, maxHealth = u->maxHealth;
 	const UpgradeOrders orders(*u->commandAI);
+	const float loanOwner = Doors::ParamOf(*u, RelationsApi::LOAN_OWNER, 0);
 	Wrecks::NoWreck(Doors::Now(), unit);
 	Abilities* abilities = Abilities::Find();
 	if (abilities != nullptr) abilities->HandOver(unit);   // SPC-016 R5: a station's drones move to the new one
@@ -126,6 +128,7 @@ int EcoFrame::Replace(int unit, int def) {
 	if (made == nullptr) return CR::NONE;
 	Doors::Param(*made, "upgraded_from", static_cast<float>(unit), Doors::ALLIED);   // UI-111: the interface moves the old unit's control groups
 	if (maxHealth > 0) Doors::Health(*made, made->maxHealth * health / maxHealth);
+	if (loanOwner > 0) Doors::Param(*made, RelationsApi::LOAN_OWNER, loanOwner);
 	MoveGuards(unit, *made);
 	orders.Restore(*made, EconomyRules::Running()->upgrades.Values().upgradeCommand);
 	return made->id;
@@ -147,7 +150,14 @@ void EcoFrame::UpgradeStep(int unit) {
 	const CR::Upgrade::Task* task = rules->upgrades.Visit(unit, rules->upgradeWorld);
 	CR::ReportVisit(unit, task != nullptr, EconomyRules::Reporter(false));
 	const CUnit* u = Doors::Unit(unit);
-	if (task == nullptr || u == nullptr || Doors::Paused(*u)) return;   // ORD-008 R2: paused, no progress and no spending
+	if (task == nullptr || u == nullptr) return;
+	// 15-037: a transferred upgrade is already paid and complete. Finish replacement
+	// even on a station that arrived paused. Its new unit inherits the pause.
+	if (task->progress >= 1.0f) {
+		UpgradeGranted(unit, task->serial, 0, 1);
+		return;
+	}
+	if (Doors::Paused(*u)) return;   // ORD-008 R2: paused, no progress and no spending
 	const Core::Economy::Ledger& ledger = Economy::Live()->Core().Units();
 	float own = 0, rate = 0, others = 0;
 	if (!ledger.Rate(unit, own)) own = ownRate[u->unitDef->id];
