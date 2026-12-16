@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/HudUnitPanel/Tiles.h"
 #include <cstring>
+#include <set>
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Toggles/ToggleCaps.h"
 #include "Game/KT1/Host/HudActions.h"
@@ -269,10 +270,14 @@ private:
 					if (const auto* n = shot->Find("min_stored")) need = std::strtof(n->text.c_str(), nullptr);
 			const auto stored = M::Resources(L, M::MyTeam(), false);
 			const bool low = stored && stored->current < need;
+			O::BlueprintOrders support;
+			std::set<int> checked;
 			for (const auto& b: U::ActiveButtons(true)) in.cmds.push_back({b.id, b.type, b.disabled || (low && b.id == O::MANUAL_FIRE), b.name, b.action, b.params});
 			for (const int u: M::Selection()) {
 				const auto* d = U::Of(L, u);
 				if (d == nullptr) continue;
+				if (checked.insert(d->id).second)
+					support.Offer(d->Param("spc_accepts"), [&](int id) { return U::HasButton(L, u, id); });
 				if (!d->factory && d->speed > 0.0f && (d->builder || !d->weapons.empty())) in.mobile = true; // UI-124
 				if (d->params.contains("spc_silo_kind"))
 					silos.push_back({d->Param("spc_silo_manual") == "true", d->Param("spc_silo_kind") == "missile interceptor",
@@ -283,6 +288,7 @@ private:
 				on |= drones == 1.0f;
 				off |= drones == 0.0f;
 			}
+			std::erase_if(in.cmds, [&](const auto& cmd) { return !support.Supports(cmd.id); });
 		}
 		in.droneMixed = on && off;
 		if (popup && std::none_of(in.cmds.begin(), in.cmds.end(), [](const auto& b) { return b.id == O::FIRE_STATE && !b.disabled; })) ClosePopup();

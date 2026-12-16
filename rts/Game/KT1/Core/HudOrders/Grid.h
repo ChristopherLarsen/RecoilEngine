@@ -6,6 +6,7 @@
 #define KT1_CORE_HUD_ORDERS_GRID_H
 
 #include "../HudKit/Format.h"
+#include "../Orders/DefFacts.h"
 #include "../Toggles/ToggleCaps.h"
 
 #include <algorithm>
@@ -23,6 +24,31 @@ constexpr int MANUAL_FIRE = 105, CAPTURE = 130, FIRE_STATE = 39405, DRONE_ASSIST
 constexpr int TYPE_ICON = 0, TYPE_MODE = 5, TYPE_NEXT = 17, TYPE_PREV = 18;   // DESIGN: the engine's command types
 // shown elsewhere or not player orders: fire state (repeat shows as a mode tile, UI-T7), waits, self-destruct, load onto
 inline constexpr std::array<int, 7> SKIPPED{45, 65, 76, 6, 7, 8, 9};   // DESIGN: ids
+
+// 17-136: match the seven commands checked against spc_accepts by
+// OrderRules. A mixed selection needs one actual provider for each tile.
+struct BlueprintOrders {
+	static constexpr std::array IDS{ATTACK, PATROL, GUARD, FIRE_STATE, RECLAIM, REPAIR, CAPTURE};
+	using Word = Orders::AcceptWord;
+	static constexpr std::array WORDS{Word::Attack, Word::Patrol, Word::Guard, Word::FireState, Word::Reclaim, Word::Repair, Word::Capture};
+	uint32_t allowed = 0;
+	bool restricted = false;
+	template<class Has>
+	void Offer(std::string_view list, Has has) {
+		restricted |= !list.empty();
+		const uint32_t accepts = list.empty() ? ~uint32_t(0) : Orders::ParseAccepts(list);
+		for (size_t i = 0; i < IDS.size(); ++i) {
+			const auto bit = Orders::BitOf(WORDS[i]);
+			if ((accepts & bit) && !(allowed & bit) && has(IDS[i])) allowed |= bit;
+		}
+	}
+	bool Supports(int id) const {
+		if (!restricted) return true;
+		for (size_t i = 0; i < IDS.size(); ++i)
+			if (id == IDS[i]) return (allowed & Orders::BitOf(WORDS[i])) != 0;
+		return true;
+	}
+};
 
 struct Spec {
 	int id = 0;
