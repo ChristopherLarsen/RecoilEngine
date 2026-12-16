@@ -32,6 +32,17 @@ inline int VisibleOrder(int id, int options) {
 	return (options & INTERNAL) != 0 ? 0 : id; // STOP has no line
 }
 
+// Preview starts at the last drawable destination, using the same
+// normalization as both line renderers. Skip inaccessible target ids.
+template<class Commands, class Resolve>
+bool LastDestination(const Commands& commands, Resolve resolve) {
+	for (auto it = commands.rbegin(); it != commands.rend(); ++it) {
+		if (FamilyOf(VisibleOrder(it->id, it->options)) == Fam::None) continue;
+		if (resolve(*it)) return true;
+	}
+	return false;
+}
+
 // Preserve team order within each priority. Only reorder when a draw cap applies.
 template<class Selected>
 inline void LimitArmy(std::vector<int>& units, size_t limit, int hover, Selected selected) {
@@ -64,6 +75,7 @@ struct Ack {
 	int cmd = 0, def = 0, team = 0;     // def: a build order's
 	bool ground = false, hasDir = false, drawn = false;
 	LuaNumber dx = 0, dz = 0;
+	int facing = 0;
 };
 
 // a queued order can come wrapped in an INSERT at the queue's end: the inner one is the player's
@@ -121,7 +133,7 @@ inline AckGlyph GlyphOf(int id) {
 		case 90: return AckGlyph::Reclaim;
 		case 130: return AckGlyph::Capture;
 		case 75: case 76: return AckGlyph::Load;                               // LOAD_UNITS LOAD_ONTO
-		case 80: return AckGlyph::Unload;
+		case 80: case 81: return AckGlyph::Unload;
 		case 39402: return AckGlyph::Ferry;
 		case 39511: return AckGlyph::Nuke;
 		case 39260: return AckGlyph::Teleport;

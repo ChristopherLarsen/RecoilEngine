@@ -53,6 +53,7 @@ private:
 	bool hasRoute = false;
 	bool drewRoute = false;
 	std::array<int, 4> routeKey{};
+	int previewDef = -1;
 	bool hasRouteKey = false;
 	int pvAt = 0;
 	int moveEpoch = -1;

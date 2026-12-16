@@ -17,6 +17,7 @@
 // Doc:        game-build docs/engine/families/WORLDDRAW.md (D13)
 
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
+#include "Game/KT1/Core/OrderGeom/OrderEvents.h"
 
 #include <cmath>
 
@@ -45,7 +46,6 @@ constexpr int PREVIEW_MAX = 1024;     // PLACEHOLDER (PREVIEW_MAX): the formatio
 constexpr int MOVE_PV_MAX = 256;      // DESIGN (MOVE_PV_MAX): the move preview's range, under the formation's
 constexpr int MOVE_FIRST = MAX_INST - PREVIEW_MAX - MOVE_PV_MAX;
 constexpr int FORMATION_FIRST = MAX_INST - PREVIEW_MAX;
-constexpr int MAX_CMDS = 24;          // PLACEHOLDER (MAX_CMDS): the leader's queue read with Shift
 constexpr int ROUTE_EVERY = 6;        // DESIGN (MOVE_PV_EVERY): frames between route requests
 constexpr float ROUTE_STEP = 32.0f;   // DESIGN (MOVE_PV_STEP): elmos the ends move before the route is asked again
 constexpr float ROUTE_RADIUS = 16.0f; // DESIGN: the route request's goal radius (the widget's RequestPath(..., 16))
@@ -106,18 +106,26 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 				const bool hasLead = view.Status(lead, ls);
 				UnitDefView ld;
 				const bool hasDef = hasLead && view.UnitDefInfo(ls.defId, ld);
+				const int def = hasDef ? ls.defId : -1;
+				if (def != previewDef) {
+					// The same cursor endpoints can switch from ground to air,
+					// or to a larger footprint with a different path.
+					previewDef = def;
+					hasKey = hasRouteKey = hasRoute = false;
+					route.clear();
+				}
 				if (in.queue) {                                     // Shift: from the leader's last queued place
 					std::vector<CommandView> cmds;
-					view.UnitCommands(lead, MAX_CMDS, cmds);
-					for (size_t i = cmds.size(); i-- > 0;) {
-						LuaNumber x = 0, z = 0;
-						if (Target(view, cmds[i], x, z) && OG::FamilyOf(cmds[i].id) != OG::Fam::None) { fx = x; fz = z; break; }
-					}
+					view.UnitCommands(lead, -1, cmds);
+					OG::LastDestination(cmds, [&](const CommandView& c) { return Target(view, c, fx, fz); });
 				}
 				pvAt += 1;
 				const std::array<int, 4> rk{Floor(fx / ROUTE_STEP), Floor(fz / ROUTE_STEP), Floor(tx / ROUTE_STEP), Floor(tz / ROUTE_STEP)};
 				if (straight) { hasRoute = false; hasRouteKey = false; route.clear(); }
 				else if ((!hasRouteKey || rk != routeKey) && pvAt >= ROUTE_EVERY) {
+					// The cursor may have stopped during the route throttle.
+					// A new path still needs new geometry at identical endpoints.
+					hasKey = false;
 					pvAt = 0; routeKey = rk; hasRouteKey = true; hasRoute = false; route.clear();
 					std::vector<float3> wp;
 					if (hasDef && !ld.canFly &&

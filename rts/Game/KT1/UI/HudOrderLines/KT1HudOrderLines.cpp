@@ -14,8 +14,10 @@
 #include "Game/KT1/Host/DrawSight.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/KT1Registry.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Textures/NamedTextures.h"
@@ -79,10 +81,11 @@ float CentreScale() {
 	constexpr float LEAST = 0.01f;            // DESIGN: pixels
 	return d > LEAST ? SQUARE / d : 0.0f;
 }
-void Shape(int def, int team, float x, float y, float z) {
+void Shape(int def, int team, float x, float y, float z, int facing = 0) {
 	glEnable(GL_DEPTH_TEST);
 	glPushMatrix();
 	glTranslatef(x, y, z);
+	glRotatef(90.0f * static_cast<float>(facing), 0.0f, 1.0f, 0.0f);
 	DrawShape::UnitDef(def, team, false, false);
 	glPopMatrix();
 	glDisable(GL_DEPTH_TEST);
@@ -95,7 +98,7 @@ void OlderMark(const OG::Ack& m, float k) {
 	const float alpha = 1.0f - k;
 	glColor4f(1.0f, 1.0f, 1.0f, alpha);
 	if (m.def != 0) {
-		Shape(m.def, m.team, m.x, m.y + RISE * k, m.z);
+		Shape(m.def, m.team, m.x, m.y + RISE * k, m.z, m.facing);
 		return;
 	}
 	const auto& cam = DrawPhases::Facts().Camera();
@@ -294,8 +297,8 @@ private:
 		}
 		port.Ribbon().Event(Int(0), false);
 		if (Int(TEAM) != M::MyTeam()) return;
-		if (queueOn) QueueOrder(port, Int(0), Int(ORDER), params, (options & SHIFT_KEY) != 0);
 		if ((options & INTERNAL_ORDER) != 0) return;   // UI-156 G: a rule's own order (the pickup's walk to the transport) is no click
+		if (queueOn) QueueOrder(port, Int(0), Int(ORDER), params, (options & SHIFT_KEY) != 0);
 		// UI-156 G: the pickup rule takes over a cargo's load onto a transport and gives the transport its pickup order; the
 		// click's mark is the load mark on the transport; a transport's own load order the rule took over keeps it on the cargo
 		if (Int(ORDER) == ::KT1::Core::Orders::CUSTOM_PICKUP) {
@@ -330,8 +333,15 @@ private:
 		if (!order || order->cmd == OG::ID_RECLAIM) return;   // DESIGN (owner 2026-11-14): no fading mark on a reclaim click
 		const auto fam = OG::FamilyOf(order->cmd);
 		float3 at;
-		if (fam == OG::Fam::None || !At(port, order->params, at) || book.Same(at.x, at.z, now)) return;
+		if (fam == OG::Fam::None || !At(port, order->params, at)) return;
+		const int facing = order->cmd < 0 && order->params.size() >= 4 ? static_cast<int>(order->params[3]) : 0;
+		if (order->cmd < 0 && U::Find(-order->cmd) != nullptr) {
+			const auto site = HudSites::Snap(-order->cmd, at.x, at.z, facing);
+			at = {site.x, site.y, site.z};
+		}
+		if (book.Same(at.x, at.z, now)) return;
 		OG::Ack m{at.x, at.y, at.z, now, fam, order->cmd, std::max(0, -order->cmd), M::MyTeam(), order->params.size() >= 3};   // DESIGN: a place
+		m.facing = facing;
 		const auto kind = OG::MarkKindOf(order->cmd);
 		if (kind == OG::MarkKind::Move || kind == OG::MarkKind::AMove) {   // the chevron points away from the selected units' centre
 			std::vector<std::array<LuaNumber, 2>> from;
@@ -409,6 +419,10 @@ private:
 	}
 	// UI-153 v6 R13: a queued build order shows the structure at its site, translucent, with its footprint
 	void Sites(OrderLinesPort& port) {
+		// The site panel already draws snapped, oriented models and
+		// footprints once per shared queue site, excluding work in progress.
+		const auto* sites = Registry::Get().Find("HudBuildSites");
+		if (sites != nullptr && sites->Enabled() && sites->SwitchMode() == Rule::Mode::On) return;
 		const auto& view = *port.View();
 		port.Entries(view, Army(view, MAX_UNITS_SITES), entries);
 		const auto& c = OldHues() ? OG::PaletteOld(OG::Fam::Construction) : OG::PaletteNew(OG::Fam::Construction);

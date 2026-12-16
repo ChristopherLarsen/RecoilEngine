@@ -17,7 +17,6 @@ namespace U = HudUnits;
 
 constexpr char NAME[] = "HudBuildSites";
 constexpr float REFRESH = 0.2f;           // DESIGN: seconds
-constexpr size_t MAX_UNITS = 300;         // PLACEHOLDER: builders scanned with Shift
 constexpr float GRID = 8.0f;              // REQ OUT-0001: elmos of a site key's cell
 constexpr float MODEL = 0.60f, QUEUED = 0.35f;            // DESIGN: model alpha of a hovered and a queued site
 constexpr float IDLE = 0.25f, IDLE_SCALE = 0.6f;          // DESIGN: outside placement and Shift
@@ -32,7 +31,7 @@ public:
 protected:
 	HudKit::Entry Doors() const override {
 		return {-47, {   // DESIGN: the widget's layer
-			{"step", "", "", {"hudBuildSites.forceAll", "hudPlacement.Shown"}},
+			{"step", "", "", {"hudBuildSites.forceAll", "hudPlacement.Shown", "hudOrderLines.QueueKey"}},
 			{"action", "cancelsite", "cancel"},
 			{"callin", "DrawWorld", "world"},
 			{"callin", "DrawScreen", "screen"},
@@ -45,7 +44,9 @@ protected:
 		since = REFRESH;
 	}
 	void Update(float dt) override {
-		all = ArgBool(0);
+		const bool showAll = ArgBool(0) || (ArgNil(2) ? U::Keys().shift : ArgBool(2));
+		if (showAll != all) since = REFRESH;
+		all = showAll;
 		placing = ArgBool(1);
 		since += dt;
 		if (since < REFRESH) return;
@@ -82,10 +83,9 @@ private:
 
 	std::vector<int> Builders() const {
 		std::vector<int> out;
-		for (const int u: U::Keys().shift || all ? U::OfTeam(M::MyTeam()) : M::Selection()) {
+		for (const int u: all ? U::OfTeam(M::MyTeam()) : M::Selection()) {
 			const auto* d = U::Of(L, u);
 			if (d != nullptr && d->builder && !d->factory) out.push_back(u);
-			if (out.size() >= MAX_UNITS) break;
 		}
 		return out;
 	}
@@ -101,17 +101,19 @@ private:
 				++place;
 				if (o.id >= 0 || o.params.size() < PLACE) continue;
 				const auto* def = U::Find(-o.id);
-				const float x = o.params[0], y = o.params[1], z = o.params[2];   // DESIGN: x, y, z
-				const Key key{-o.id, static_cast<int>(std::floor(x / GRID)), static_cast<int>(std::floor(z / GRID))};
+				if (def == nullptr) continue;
+				const int facing = o.params.size() > PLACE ? static_cast<int>(o.params[PLACE]) : 0;
+				const auto site = H::Snap(-o.id, o.params[0], o.params[2], facing);
+				const Key key{-o.id, static_cast<int>(std::floor(site.x / GRID)), static_cast<int>(std::floor(site.z / GRID))};
 				const auto [at, fresh] = now.try_emplace(key);
 				auto& q = at->second;
 				if (fresh) {
-					q.site = {x, y, z, -o.id, o.params.size() > PLACE ? static_cast<int>(o.params[PLACE]) : 0};
+					q.site = site;
 					q.index = place;
 				}
 				q.builders[u] = o.tag;
 				q.index = std::min(q.index, place);
-				work.push_back({x, z, def == nullptr ? 0.0f : def->buildTime});
+				work.push_back({site.x, site.z, def->buildTime});
 				mine.push_back(&q);
 			}
 			const auto at = H::Place(L, u);
@@ -121,9 +123,6 @@ private:
 		}
 		for (auto& [key, q]: now) {
 			q.started = H::Started(L, q.site) >= 0;
-			const auto snapped = H::Snap(q.site.def, q.site.x, q.site.z, q.site.facing);   // drawn where it will be built
-			q.site.x = snapped.x;
-			q.site.z = snapped.z;
 			q.site.verdict = H::Check(L, q.site);
 		}
 		for (const auto& [key, q]: sites) {                                               // UI-GAP-006 R6: its builders gave it up
@@ -164,7 +163,7 @@ private:
 		if (const int unit = H::Started(L, q.site); unit >= 0) RulesMsg("cancelsite:" + std::to_string(unit));   // BLD-REFUND
 		return static_cast<int>(q.builders.size());
 	}
-	bool Active() const { return U::Keys().shift || all || placing; }
+	bool Active() const { return all || placing; }
 
 	void World() {
 		if (hidden || sites.empty()) return;
@@ -199,7 +198,7 @@ private:
 		auto c = P::OutlineColour(P::Look::QUEUED);
 		c.a = LABEL_ALPHA;
 		for (const auto& [key, q]: sites) {
-			if (q.cancelled || !q.start) continue;
+			if (q.cancelled || q.started || !q.start) continue;
 			const auto at = H::OnScreen(q.site.x, q.site.y + LABEL_LIFT, q.site.z);
 			H::DrawLabel(P::StartLabel(*q.start), at.x, at.y, LABEL_SIZE * Scale(), c);
 		}

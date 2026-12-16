@@ -49,6 +49,7 @@ KT1_CASE("HUD-ORDEV-LIFE", "a mark's life and frame") {
 	KT1_CHECK(FrameAt(AckKind::Attack, -1, v, f) && Near(f.alpha, 1));
 }
 KT1_CASE("HUD-ORDEV-GLYPH", "an icon or a polygon for every kind") {
+	KT1_CHECK(GlyphOf(81) == AckGlyph::Unload && GlyphOf(80) == AckGlyph::Unload);
 	KT1_CHECK(GlyphOf(90) == AckGlyph::Reclaim && IconOf(AckGlyph::Reclaim)->x == 102 && !IconOf(AckGlyph::Load));
 	KT1_CHECK(GlyphOf(12345) == AckGlyph::Generic && PolygonOf(AckGlyph::Generic, TRIG).size() == 4);
 	KT1_CHECK(PolygonOf(AckGlyph::Sacrifice, TRIG).size() == 10 && Near(PolygonOf(AckGlyph::Nuke, TRIG)[0][1], 1));
@@ -73,6 +74,17 @@ KT1_CASE("HUD-ORDEV-ETA-REFRESH", "labels follow the queue key, hover and select
 	KT1_CHECK(!r.Due(false, 2, 0, 3));
 	KT1_CHECK(r.Due(true, 2, 0, 3));
 	KT1_CHECK(r.Due(true, 2, -1, 3));
+}
+
+KT1_CASE("HUD-ORDEV-TAIL", "Shift preview follows the last visible player step beyond the first 24 orders") {
+	struct Cmd { int id, options, x; };
+	std::vector<Cmd> queue(24, Cmd{10, 0, 8});
+	queue.push_back({ID_STEP, 8, 400});
+	queue.push_back({10, 8, 600});  // an internal detour
+	queue.push_back({20, 0, -1});  // lost target
+	int x = 0;
+	KT1_CHECK(LastDestination(queue, [&](const Cmd& c) { if (c.x < 0) return false; x = c.x; return true; }));
+	KT1_CHECK_EQ(x, 400);
 }
 
 KT1_CASE("HUD-ORDEV-SHOWN", "bounded army reads prefer selected and hovered members and omit internal commands") {
