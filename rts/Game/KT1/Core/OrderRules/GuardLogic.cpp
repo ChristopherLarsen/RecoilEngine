@@ -184,7 +184,7 @@ bool PlanUnloadPoints(float fx, float fz, float sx, float sz, float landGap, flo
 	const float dx = sx - fx;
 	const float dz = sz - fz;
 	const float len = Det::Dist2(dx, dz);
-	if (len < same) return false;
+	if (!(len > 0.0f) || len < same) return false;
 	const float ux = dx / len;
 	const float uz = dz / len;
 	out = {sx - ux * landGap, sz - uz * landGap, sx - ux * cargoGap, sz - uz * cargoGap};

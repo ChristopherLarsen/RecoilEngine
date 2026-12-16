@@ -182,7 +182,16 @@ KT1_CASE("ORDR-UNLOAD", "set-down short of a held spot") {
 	KT1_CHECK_EQ(p.landX, 80.0f);
 	KT1_CHECK_EQ(p.cargoX, 90.0f);
 	KT1_CHECK(!PlanUnloadPoints(100, 0, 100, 0, 20, 10, 0.000001f, p));
+	KT1_CHECK(!PlanUnloadPoints(100, 0, 100, 0, 20, 10, 0, p));
 	KT1_CHECK(HoldsSpot(0, 0, 5, 9, 0, 5) && !HoldsSpot(0, 0, 5, 10, 0, 5));
+}
+
+KT1_CASE("ORDR-UNLOAD-BATCH", "03-114 a second passenger avoids the first and a blocked drop keeps the engine location") {
+	int visits = 0;
+	KT1_CHECK(ShortDropSpot(90, 100, 10, [&](float x, float z) { ++visits; return x == 90 && z == 100; }));
+	KT1_CHECK_EQ(visits, 1);
+	KT1_CHECK(ShortDropSpot(90, 100, 10, [](float x, float z) { return x == 90 && z == 110; }));
+	KT1_CHECK(!ShortDropSpot(90, 100, 10, [](float, float) { return false; }));
 }
 
 KT1_RATE_CASE("ORDR-STILL", "reclaim starts a latency after the builder stands still; moving or a gap restarts it") {

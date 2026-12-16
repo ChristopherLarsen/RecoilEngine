@@ -121,6 +121,22 @@ bool PlanUnloadPoints(float fx, float fz, float sx, float sz, float landGap, flo
                       UnloadPoints& out);   // false: the transport is on the spot
 bool HoldsSpot(float ux, float uz, float radius, float sx, float sz, float cargoRadius);
 
+// 03-114: try the requested set-down first, then neighbouring spaces for a batch
+// or a newly occupied point. Keep the engine's chosen drop if none fit.
+template<class Fits>
+bool ShortDropSpot(float x, float z, float stride, Fits fits) {
+	if (fits(x, z)) return true;
+	constexpr int rings = 2;   // DESIGN: a local adjustment, never a search across the map
+	for (int r = 1; r <= rings; ++r) {
+		for (int n = -r; n < r; ++n) {
+			if (fits(x + stride * n, z - stride * r) || fits(x + stride * r, z + stride * n) ||
+				fits(x - stride * n, z + stride * r) || fits(x - stride * r, z - stride * n))
+				return true;
+		}
+	}
+	return false;
+}
+
 // an attack on a unit known but not seen, within range: attack its position
 bool KnownNotSeen(int32_t losBits);
 bool KnownTargetInRange(float range, float distSq);

@@ -24,6 +24,10 @@
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -93,8 +97,33 @@ void SetDownShort(Table& table, const SimContext& c, int cargo, int transport) {
 	const Slot slot = table.state.SlotOf(transport);
 	CUnit* u = unitHandler.GetUnit(cargo);
 	if (u == nullptr || slot == Core::DenseIndex::NONE || !table.state.unload[slot].active) return;
+	const CUnit* carrier = unitHandler.GetUnit(transport);
+	if (!carrier || carrier->isDead || u->isDead || u->GetTransporter() || !u->moveDef) return;
 	const Rows::UnloadPending& to = table.state.unload[slot];
-	const float3 pos(to.x, CGround::GetHeightReal(to.x, to.z, true), to.z);
+	// A cancelled unload must not pull a later release back across the map.
+	const auto* def = FactsOf(*carrier);
+	if (!def || !Rows::HoldsSpot(carrier->pos.x, carrier->pos.z, def->landShortGap, to.x, to.z, carrier->radius)) return;
+	float3 pos;
+	const auto fits = [&](float x, float z) {
+		pos = float3(x, 0, z);
+		if (!pos.IsInBounds()) return false;
+		pos.y = CGround::GetHeightReal(x, z, true);
+		MoveTypes::CheckCollisionQuery query(u->moveDef, pos);
+		query.unit = u;
+		if (!u->moveDef->TestMoveSquare(query, pos, ZeroVector, true, true, false)) return false;
+		// Another member of the same load may still be falling and absent from the blocking map.
+		QuadFieldQuery nearUnits;
+		quadField.GetUnitsExact(nearUnits, pos, u->radius, false);
+		for (const CUnit* other : *nearUnits.units) {
+			if (other == u || other == carrier || other->isDead || other->GetTransporter()) continue;
+			if (!other->IsInAir() || other->IsFalling()) return false;
+		}
+		return true;
+	};
+	const float stride = std::max(2.0f * u->radius, float(SQUARE_SIZE));
+	if (!Rows::ShortDropSpot(to.x, to.z, stride, fits)) return;
+	// A release from a hovering transport must still complete its fall.
+	if (u->IsFalling()) pos.y = std::max(pos.y, u->pos.y);
 	c.Write([u, pos]() { u->ForcedMove(pos); });   // KT1 lint: allow direct-write inside SimContext::Write
 }
 
