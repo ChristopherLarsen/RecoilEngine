@@ -33,6 +33,7 @@ struct Gives {
 	BySize buildEnergy;        // adj_build_energy: what it takes off a builder's energy drain
 	BySize buildMass;          // adj_build_mass
 	BySize reload;             // adj_reload: what it takes off a weapon's reload time
+	bool Any() const { return energy.Any() || mass.Any() || upkeep.Any() || buildEnergy.Any() || buildMass.Any() || reload.Any(); }
 };
 
 // what a unit def says, as the gadget reads it at load
@@ -48,7 +49,14 @@ struct DefInput {
 	bool armed = false;        // a structure with a weapon
 	float width = 1;           // adj_w, map units
 	float depth = 1;           // adj_d
+	bool Relevant() const { return gives.Any() || productionEnergy > 0 || productionMass > 0 || upkeepEnergy > 0 || builds || armed; }
 };
+
+// Fractions from one neighbour. The simulation and placement preview use the same eligibility rules.
+struct Contribution {
+	float energy, mass, upkeep, buildEnergy, buildMass, reload;
+};
+Contribution Applicable(const Gives& giver, const DefInput& receiver, int size);
 
 struct Structure {
 	UnitId unit = NONE;

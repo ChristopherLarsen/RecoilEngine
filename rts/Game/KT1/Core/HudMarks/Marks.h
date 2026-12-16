@@ -43,30 +43,34 @@ inline float Heading(float x, float z, float cell) {
 inline float MinimapHalf(float cell, float mapX, float pixels) { return std::max(HALF, cell * HALF * pixels / mapX); }
 
 // ---- adjacency
-enum class LinkKind { Energy, Mass, Upkeep };   // in name order
-struct Adjacent {                         // what a structure kind gives and takes
-	bool any = false, makesEnergy = false, makesMass = false;
-	EconomyRules::Adjacency::BySize energy, mass, upkeep;
-	float upkeepUsed = 0;
-	float hx = HALF, hz = HALF;           // half the footprint, map units
-	bool Gives() const { return energy.Any() || mass.Any() || upkeep.Any(); }
-};
+enum class LinkKind { Energy, Mass, Reload, Upkeep };   // in name order
+using Adjacent = EconomyRules::Adjacency::DefInput;
 struct Structure { int id = 0, team = 0; float x = 0, z = 0; Adjacent info; };   // id below 0: the ghost; x, z in map units
 struct Link { int from = 0, to = 0; LinkKind kind = LinkKind::Energy; };
 inline bool Touching(const Structure& a, const Structure& b, float gap) {
-	return EconomyRules::Adjacency::SideContact(a.x - b.x, a.z - b.z, a.info.hx, a.info.hz, b.info.hx, b.info.hz, gap);
+	return EconomyRules::Adjacency::SideContact(a.x - b.x, a.z - b.z,
+		a.info.width * HALF, a.info.depth * HALF, b.info.width * HALF, b.info.depth * HALF, gap);
 }
 inline std::string LinkName(int id) { return id < 0 ? "ghost" : std::to_string(id); }
-inline std::vector<Link> Links(const std::vector<Structure>& all, float gap) {
+inline std::vector<Link> Links(const std::vector<Structure>& all, float gap, const Structure* ghost = nullptr) {
 	std::vector<Link> out;
-	for (const auto& g: all) {
-		if (!g.info.Gives()) continue;
-		for (const auto& r: all) {
-			if (&g == &r || r.team != g.team || !Touching(g, r, gap)) continue;
-			const int size = EconomyRules::Adjacency::SizeClass(r.info.hx * 2, r.info.hz * 2);
-			if (r.info.makesEnergy && g.info.energy.v[size] > 0.0f) out.push_back({g.id, r.id, LinkKind::Energy});
-			if (r.info.makesMass && g.info.mass.v[size] > 0.0f) out.push_back({g.id, r.id, LinkKind::Mass});
-			if (r.info.upkeepUsed > 0.0f && g.info.upkeep.v[size] > 0.0f) out.push_back({g.id, r.id, LinkKind::Upkeep});
+	const auto append = [&](const Structure& g, const Structure& r) {
+		if (&g == &r || r.team != g.team || !Touching(g, r, gap)) return;
+		const auto add = EconomyRules::Adjacency::Applicable(g.info.gives, r.info, EconomyRules::Adjacency::SizeClass(r.info));
+		if (add.energy > 0 || add.buildEnergy > 0) out.push_back({g.id, r.id, LinkKind::Energy});
+		if (add.mass > 0 || add.buildMass > 0) out.push_back({g.id, r.id, LinkKind::Mass});
+		if (add.upkeep > 0) out.push_back({g.id, r.id, LinkKind::Upkeep});
+		if (add.reload > 0) out.push_back({g.id, r.id, LinkKind::Reload});
+	};
+	if (ghost) {
+		for (const auto& s: all) {
+			append(*ghost, s);
+			append(s, *ghost);
+		}
+	} else {
+		for (const auto& g: all) {
+			if (!g.info.gives.Any()) continue;
+			for (const auto& r: all) append(g, r);
 		}
 	}
 	std::sort(out.begin(), out.end(), [](const Link& p, const Link& q) {   // ids as text, as the Lua sorted them

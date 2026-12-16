@@ -16,11 +16,18 @@ constexpr float EPS = 1e-6f;         // DESIGN (gamedata/eco_adjacency.lua)
 constexpr float MAP_UNIT = 8;        // REQ OUT-0001: elmos per map unit
 constexpr float REACH_PAD = 2 * 8;   // DESIGN (eco_adjacency.lua RefreshNear): how much further than the gap is looked
 
-bool Gave(const Gives& g) {
-	return g.energy.Any() || g.mass.Any() || g.upkeep.Any() || g.buildEnergy.Any() || g.buildMass.Any() || g.reload.Any();
-}
-
 } // namespace
+
+Contribution Applicable(const Gives& g, const DefInput& r, int size) {
+	return {
+		r.productionEnergy > 0 && r.getsEnergy ? g.energy.v[size] : 0.0f,
+		r.productionMass > 0 && r.getsMass ? g.mass.v[size] : 0.0f,
+		r.upkeepEnergy > 0 ? g.upkeep.v[size] : 0.0f,
+		r.builds ? g.buildEnergy.v[size] : 0.0f,
+		r.builds ? g.buildMass.v[size] : 0.0f,
+		r.armed ? g.reload.v[size] : 0.0f
+	};
+}
 
 // "x" for every receiver size, or "a,b,c,d,e" by size class (missing ones repeat the last)
 BySize ReadSizes(const char* at) {
@@ -66,8 +73,7 @@ void Adjacency::Reset(const std::vector<DefInput>& inputs) {
 	for (size_t i = 0; i < inputs.size(); ++i) {
 		Def& d = defs[i];
 		d.in = inputs[i];
-		const bool gives = Gave(d.in.gives);
-		d.relevant = gives || d.in.productionEnergy > 0 || d.in.productionMass > 0 || d.in.upkeepEnergy > 0 || d.in.builds || d.in.armed;
+		d.relevant = d.in.Relevant();
 		if (!d.relevant) continue;
 		const auto it = std::find(codes.begin(), codes.end(), d.in.code);
 		d.code = static_cast<int>(it - codes.begin());
@@ -75,7 +81,7 @@ void Adjacency::Reset(const std::vector<DefInput>& inputs) {
 			codes.push_back(d.in.code);
 			values.emplace_back();
 		}
-		if (!gives) continue;
+		if (!d.in.gives.Any()) continue;
 		values[d.code] = d.in.gives;
 		any = true;
 	}
@@ -101,8 +107,6 @@ bool Adjacency::Close(const Structure& n, const Structure& s, float gap) const {
 
 Factors Adjacency::Bonus(const Structure& s, float gap) const {
 	const DefInput& mine = defs[s.def].in;
-	const bool makesEnergy = mine.productionEnergy > 0;
-	const bool makesMass = mine.productionMass > 0;
 	const int c = SizeClass(mine);
 	float e = 0;
 	float m = 0;
@@ -114,11 +118,13 @@ Factors Adjacency::Bonus(const Structure& s, float gap) const {
 		if (unit == s.unit) continue;
 		const std::optional<Gives>& v = values[defs[n.def].code];
 		if (!v || n.team != s.team || !Touching(s, n, gap)) continue;
-		if (makesEnergy && mine.getsEnergy) e = e + v->energy.v[c];
-		if (makesMass && mine.getsMass) m = m + v->mass.v[c];
-		if (mine.upkeepEnergy > 0) u = u + v->upkeep.v[c];
-		if (mine.builds) { be = be + v->buildEnergy.v[c]; bm = bm + v->buildMass.v[c]; }
-		if (mine.armed) r = r + v->reload.v[c];
+		const auto add = Applicable(*v, mine, c);
+		e += add.energy;
+		m += add.mass;
+		u += add.upkeep;
+		be += add.buildEnergy;
+		bm += add.buildMass;
+		r += add.reload;
 	}
 	const auto off = [](float x) { return std::max(0.0f, 1 - x); };
 	return {1 + e, 1 + m, off(u), off(be), off(bm), off(r)};

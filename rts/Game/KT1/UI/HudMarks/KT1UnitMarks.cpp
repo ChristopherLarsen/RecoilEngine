@@ -84,15 +84,22 @@ C::Adjacent ReadAdjacent(int def) {
 	const auto* d = U::Find(def);
 	if (d == nullptr || !d->immobile) return out;
 	const auto n = [&](const char* key, float other) { return d->Number(key).value_or(other); };
-	out.energy = Core::EconomyRules::Adjacency::ReadSizes(d->Param("adj_energy_production").c_str());
-	out.mass = Core::EconomyRules::Adjacency::ReadSizes(d->Param("adj_mass_production").c_str());
-	out.upkeep = Core::EconomyRules::Adjacency::ReadSizes(d->Param("adj_upkeep_energy").c_str());
-	out.makesEnergy = d->Param("adj_gets_energy") != "0" && n("eco_production_energy", 0.0f) > 0.0f;
-	out.makesMass = d->Param("adj_gets_mass") != "0" && n("eco_production_mass", 0.0f) > 0.0f;
-	out.upkeepUsed = n("eco_upkeep_energy", 0.0f);
-	out.hx = n("adj_w", 1.0f) * C::HALF;
-	out.hz = n("adj_d", 1.0f) * C::HALF;
-	out.any = out.Gives() || out.makesEnergy || out.makesMass || out.upkeepUsed > 0.0f;
+	const auto sizes = [&](const char* key) { return Core::EconomyRules::Adjacency::ReadSizes(d->Param(key).c_str()); };
+	out.gives.energy = sizes("adj_energy_production");
+	out.gives.mass = sizes("adj_mass_production");
+	out.gives.upkeep = sizes("adj_upkeep_energy");
+	out.gives.buildEnergy = sizes("adj_build_energy");
+	out.gives.buildMass = sizes("adj_build_mass");
+	out.gives.reload = sizes("adj_reload");
+	out.getsEnergy = d->Param("adj_gets_energy") != "0";
+	out.getsMass = d->Param("adj_gets_mass") != "0";
+	out.productionEnergy = n("eco_production_energy", 0.0f);
+	out.productionMass = n("eco_production_mass", 0.0f);
+	out.upkeepEnergy = n("eco_upkeep_energy", 0.0f);
+	out.builds = d->options > 0 || d->params.contains("spc_silo_kind");
+	out.armed = !d->weapons.empty();
+	out.width = n("adj_w", 1.0f);
+	out.depth = n("adj_d", 1.0f);
 	return out;
 }
 std::map<int, C::Adjacent>& Known() {               // by definition, kept for the match
@@ -104,15 +111,23 @@ const C::Adjacent& AdjacentOf(int def) {
 	const auto it = known.find(def);
 	return it != known.end() ? it->second : known.emplace(def, ReadAdjacent(def)).first->second;
 }
-bool Joins(int def) { return AdjacentOf(def).any; }
+bool Joins(int def) { return AdjacentOf(def).Relevant(); }
 Rgb LinkColour(C::LinkKind kind) {
 	switch (kind) {
 		case C::LinkKind::Energy: return {1.00f, 0.86f, 0.30f};   // DESIGN
 		case C::LinkKind::Mass: return {0.55f, 0.85f, 1.00f};     // DESIGN
+		case C::LinkKind::Reload: return {1.00f, 0.65f, 0.40f};   // DESIGN
 		default: return {0.70f, 1.00f, 0.55f};                    // DESIGN
 	}
 }
-const char* LinkText(C::LinkKind kind) { return kind == C::LinkKind::Energy ? "energy" : kind == C::LinkKind::Mass ? "mass" : "upkeep"; }
+const char* LinkText(C::LinkKind kind) {
+	switch (kind) {
+		case C::LinkKind::Energy: return "energy";
+		case C::LinkKind::Mass: return "mass";
+		case C::LinkKind::Reload: return "reload";
+		default: return "upkeep";
+	}
+}
 
 struct Bracket { float x0 = 0, y0 = 0, x1 = 0, y1 = 0, thick = 0; };
 struct Last { int unit = 0, sets = 0; const char* mode = nullptr; std::optional<Bracket> rect; Relation relation = Relation::None; };
@@ -194,7 +209,7 @@ private:
 			}
 		} else if (name == "stats") {
 			auto t = std::make_shared<HudKit::Table>();
-			t->fields = {{"links", static_cast<float>(shown ? links.size() : 0)}, {"ghost", static_cast<float>(ghostLinks.size())}, {"shown", shown}, {"structs", static_cast<float>(structs.size())}};
+			t->fields = {{"links", static_cast<float>(held ? links.size() : 0)}, {"ghost", static_cast<float>(ghostLinks.size())}, {"shown", shown}, {"structs", static_cast<float>(structs.size())}};
 			HudKit::PushValue(L, t);
 		} else if (name == "target") {
 			if (target == 0) return 0;
@@ -229,9 +244,10 @@ private:
 		const auto at = U::Ground(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
 		if (!at) return std::nullopt;
 		const int facing = HudSites::Facing();
-		const auto site = HudMarks::BuildPos(-*id, at->x, at->y, at->z, facing);
+		const auto snap = HudSites::Snap(-*id, at->x, at->z, facing);
+		const auto site = HudMarks::BuildPos(-*id, snap.x, snap.y, snap.z, facing);
 		C::Structure out{GHOST, M::MyTeam(), site.x / MU, site.z / MU, AdjacentOf(-*id)};
-		if (facing % 2 == 1) std::swap(out.info.hx, out.info.hz);   // DESIGN: turned a quarter
+		if (facing % 2 == 1) std::swap(out.info.width, out.info.depth);   // DESIGN: turned a quarter
 		return out;
 	}
 	void UpdateLinks() {
@@ -239,7 +255,6 @@ private:
 		shown = held || ghost;
 		const auto& eye = camera->GetPos();
 		beams = !shown && eye.y - U::Height(eye.x, eye.z) < BEAM_HEIGHT;
-		links.clear();
 		ghostLinks.clear();
 		if (!shown && !beams) return;
 		if (clock >= nextScan) {
@@ -247,18 +262,18 @@ private:
 			for (const auto& u: HudMarks::Units(L, Joins)) {
 				if (!u.allied || !u.built) continue;
 				auto info = AdjacentOf(u.def);
-				if (U::Facing(L, u.unit) % 2 != 0) std::swap(info.hx, info.hz);
+				if (U::Facing(L, u.unit) % 2 != 0) std::swap(info.width, info.depth);
 				structs.push_back({u.unit, u.team, u.x / MU, u.z / MU, info});
 			}
+			places.clear();
+			for (const auto& s: structs) places[s.id] = {s.x * MU, s.z * MU};
+			links = C::Links(structs, GAP);
+			if (links.size() > LINK_MAX) links.resize(LINK_MAX);
 			nextScan = clock + (shown ? REFRESH : BEAM_REFRESH);
 		}
-		auto all = structs;
-		if (ghost) all.push_back(*ghost);
-		places.clear();
-		for (const auto& s: all) places[s.id] = {s.x * MU, s.z * MU};
-		for (const auto& l: C::Links(all, GAP)) {
-			if (l.from == GHOST || l.to == GHOST) ghostLinks.push_back(l);
-			else if ((held || beams) && links.size() < LINK_MAX) links.push_back(l);
+		if (ghost) {
+			places[GHOST] = {ghost->x * MU, ghost->z * MU};
+			ghostLinks = C::Links(structs, GAP, &*ghost);
 		}
 	}
 	void LinkSet(const std::vector<C::Link>& set, float alpha, float width) const {
@@ -298,7 +313,7 @@ private:
 		constexpr float BEAM_ALPHA = 0.3f, BEAM_WIDTH = 1.5f;             // DESIGN: fainter in normal play
 		glDisable(GL_DEPTH_TEST);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-		LinkSet(links, beams ? BEAM_ALPHA : ALPHA, beams ? BEAM_WIDTH : WIDTH);
+		if (held || beams) LinkSet(links, beams ? BEAM_ALPHA : ALPHA, beams ? BEAM_WIDTH : WIDTH);
 		LinkSet(ghostLinks, 1.0f, GHOST_WIDTH);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 		Leave();

@@ -38,8 +38,11 @@ KT1_CASE("MARKS-MINIMAP", "the minimap mark is the cell, at least one pixel") {
 }
 
 KT1_CASE("MARKS-LINKS", "a giver links to what takes its bonus, touching and of its army") {
-	Adjacent power{true, true, false, 0.0f, 0.0f, 0.2f, 0.0f, 1.0f, 1.0f};
-	Adjacent user{true, false, false, 0.0f, 0.0f, 0.0f, 5.0f, 1.0f, 1.0f};
+	Adjacent power, user;
+	power.productionEnergy = 1;
+	power.gives.upkeep = 0.2f;
+	user.upkeepEnergy = 5.0f;
+	power.width = power.depth = user.width = user.depth = 2;
 	KT1_CHECK_EQ(Links({At(1, 0.0f, power), At(2, 2.0f, user)}, 1.0f).size(), 1u);
 	KT1_CHECK_EQ(Links({At(1, 0.0f, power), At(2, 3.0f, user)}, 1.0f).size(), 0u);
 	KT1_CHECK_EQ(Links({At(1, 0.0f, power), At(2, 3.5f, user)}, 1.0f).size(), 0u);
@@ -54,16 +57,40 @@ KT1_CASE("MARKS-LINKS", "a giver links to what takes its bonus, touching and of 
 
 KT1_CASE("MARKS-ADJ-SIZES", "links read the applicable size from roster bonus lists") {
 	Adjacent storage, plant;
-	storage.energy = KT1::Core::EconomyRules::Adjacency::ReadSizes("0.25,0,0.1");
-	storage.hx = storage.hz = 2;
-	plant.makesEnergy = true;
-	plant.hx = plant.hz = 1;
+	storage.gives.energy = KT1::Core::EconomyRules::Adjacency::ReadSizes("0.25,0,0.1");
+	storage.width = storage.depth = 4;
+	plant.productionEnergy = 1;
+	plant.width = plant.depth = 2;
 	KT1_CHECK_EQ(Links({At(1, 0, storage), At(2, 3.5f, plant)}, 1).size(), 1u);
 	auto partial = At(2, 3.5f, plant);
 	partial.z = 1.5f;
 	KT1_CHECK(Links({At(1, 0, storage), partial}, 1).empty());
-	plant.hx = plant.hz = 2;
+	plant.width = plant.depth = 4;
 	KT1_CHECK(Links({At(1, 0, storage), At(2, 4, plant)}, 1).empty());
+}
+
+KT1_CASE("MARKS-ADJ-BUILD", "placement and finished links use receiver size and actual build discounts") {
+	Adjacent plant, fabricator, factory;
+	plant.width = plant.depth = 2;
+	fabricator.width = fabricator.depth = 4;
+	factory.width = factory.depth = 8;
+	plant.gives.buildEnergy = KT1::Core::EconomyRules::Adjacency::ReadSizes("0,0,0,0.01563");
+	fabricator.gives.buildMass = 0.0125f;
+	KT1_CHECK(Links({At(1, -5, plant), At(-1, 0, factory), At(2, 6, fabricator)}, 1).empty());
+	factory.builds = true;
+	for (int id: {-1, 3}) {
+		const auto links = Links({At(1, -5, plant), At(id, 0, factory), At(2, 6, fabricator)}, 1);
+		KT1_CHECK_EQ(links.size(), 2u);
+		KT1_CHECK(links[0].from == 1 && links[0].to == id && links[0].kind == LinkKind::Energy);
+		KT1_CHECK(links[1].from == 2 && links[1].to == id && links[1].kind == LinkKind::Mass);
+	}
+	const auto preview = At(-1, 0, factory);
+	const auto generator = At(-1, -5, plant);
+	KT1_CHECK_EQ(Links({At(1, -5, plant), At(2, 6, fabricator), At(3, -10, factory)}, 1, &preview).size(), 2u);
+	const auto reverse = Links({At(3, 0, factory)}, 1, &generator);
+	KT1_CHECK(reverse.size() == 1 && reverse[0].from == -1 && reverse[0].to == 3);
+	factory.width = factory.depth = 2;
+	KT1_CHECK(Links({At(1, -2, plant), At(-1, 0, factory)}, 1).empty());
 }
 
 KT1_CASE("MARKS-COMBAT", "a cell's heat rises to 1 and fades to nothing over its life") {
