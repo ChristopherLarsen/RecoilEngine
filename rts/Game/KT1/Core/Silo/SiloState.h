@@ -152,6 +152,8 @@ struct State {
 	template<class A> void Walk(A& a) {
 		a(defs, values, silos, queuedAt, all, missiles, allIcpt, interceptors, waves, redirectReady, asks, nextMissile, nextIcpt, nextAsk, nextSerial);
 	}
+	// Unsettled work is reserved against capacity, keyed by the producer's lifetime.
+	std::map<int32_t, float> PendingWork() const;
 	bool Stop(int32_t id) {
 		const auto it = silos.find(id);
 		if (it == silos.end()) return false;
@@ -164,6 +166,9 @@ struct State {
 	void ReuseUnit(int32_t unit);
 };
 
+// Effective cost divisor for this step. Zero when no work remains to request.
+float WorkFrames(const SiloUnit& s, float limit, float nominal, float pending);
+bool FinishWork(SiloUnit& s, float limit);
 float Dist(float ax, float az, float bx, float bz);
 // 11-100: one step of a launch order. Ground distance d and the band rmin..rmax in the same unit. Too close: a mobile launcher
 // backs off, a fixed one gives up; out of range: a mobile one closes, a fixed one gives up; in the band with no round: the silo

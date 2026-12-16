@@ -10,6 +10,29 @@
 
 namespace KT1::Core::Silo {
 
+std::map<int32_t, float> State::PendingWork() const {
+	std::map<int32_t, float> pending;
+	for (const auto& [tag, ask] : asks)
+		if (ask.frames > 0) pending[ask.serial] += 1.0f / ask.frames;
+	return pending;
+}
+
+float WorkFrames(const SiloUnit& s, float limit, float nominal, float pending) {
+	// Several requests can settle together. Reserve their full possible shares
+	// and prorate the last step so no work beyond the final slot is billed.
+	const float room = (limit - s.store) - s.prog - pending;
+	if (!(room > 0) || !(nominal > 0)) return 0;
+	return std::max(nominal, 1.0f / room);
+}
+
+bool FinishWork(SiloUnit& s, float limit) {
+	if (s.prog < 1 || s.store >= limit) return false;
+	const float completed = std::min(limit - s.store, std::floor(s.prog));
+	s.store += completed;
+	s.prog = s.store >= limit ? 0.0f : s.prog - completed;
+	return true;
+}
+
 const Def& State::Of(int32_t def) const {
 	static const Def& NONE = *new Def();   // never destroyed (mimalloc at exit)
 	return def >= 0 && static_cast<size_t>(def) < defs.size() ? defs[static_cast<size_t>(def)] : NONE;

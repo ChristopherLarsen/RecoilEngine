@@ -58,7 +58,6 @@ namespace {
 constexpr const char* NAME = "Silo";
 constexpr int32_t CMD_TACTICAL = 39510, CMD_STRATEGIC = 39511, CMD_BUILD = 39512;   // DESIGN: the custom orders of spc_silo.lua
 constexpr float PUBLISH_S = 0.5f;        // DESIGN (spc_silo.lua H.Every(0.5))
-constexpr float EPS_DONE = 1e-9f;        // DESIGN (spc_silo.lua)
 enum Answer : int32_t { YES, NO, REFUSE_LAUNCH, REFUSE_RANGE, REFUSE_BUILD, STOPPED, SWITCHED };
 bool IsLaunch(int32_t cmd) { return cmd == CMD_TACTICAL || cmd == CMD_STRATEGIC; }
 CUnit* Unit(int32_t id) { return id < 0 ? nullptr : unitHandler.GetUnit(static_cast<unsigned>(id)); }
@@ -364,7 +363,9 @@ void Silo::Granted(void* self, const SimContext&, int, uint32_t tag, float share
 	r.state.asks.erase(it);
 	const auto s = r.state.silos.find(ask.unit);
 	if (s == r.state.silos.end() || s->second.serial != ask.serial || !s->second.automatic) return;   // #25: a stop since the request
-	s->second.prog = s->second.prog + share / ask.frames;
+	if (!(ask.frames > 0)) return;
+	s->second.prog += share / ask.frames;
+	if (SI::FinishWork(s->second, r.state.Of(s->second.def).max)) r.Publish(ask.unit);
 }
 
 namespace {
@@ -376,7 +377,7 @@ float BuildRate(const CUnit& u) {
 std::map<int32_t, float> Assisting(const SI::State& state) {
 	std::map<int32_t, float> sum;
 	for (const CUnit* b : unitHandler.GetActiveUnits()) {
-		if (!b->unitDef->IsBuilderUnit() || b->beingBuilt || b->commandAI->commandQue.empty()) continue;
+		if (!b->unitDef->IsBuilderUnit() || b->beingBuilt || b->IsStunned() || b->GetTransporter() != nullptr || b->commandAI->commandQue.empty()) continue;
 		const Command& c = b->commandAI->commandQue.front();
 		if (c.GetID() != CMD_GUARD || c.GetNumParams() < 1) continue;
 		const int32_t id = static_cast<int32_t>(c.GetParam(0));
@@ -392,15 +393,21 @@ std::map<int32_t, float> Assisting(const SI::State& state) {
 void Silo::Build(int32_t f) {   // SPC-001
 	if (state.silos.empty()) return;
 	const std::map<int32_t, float> help = Assisting(state);
+	const auto pending = state.PendingWork();
 	const bool publish = f % Core::Rate::Every(PUBLISH_S) == 0;
 	for (auto& [id, s] : state.silos) {
 		const Def& d = state.Of(s.def);
 		const CUnit* u = Unit(id);
-		if (u == nullptr || !s.automatic || !(s.store < d.max) || !(d.rate > 0) || u->beingBuilt || Paused(*u)) continue;
+		// A restored save can have a settled grant awaiting conversion to stock.
+		if (SI::FinishWork(s, d.max)) Publish(id);
+		if (u == nullptr || !s.automatic || !(s.store < d.max) || !(d.rate > 0) || u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr || Paused(*u)) continue;
 		const bool tactical = d.kind == static_cast<int32_t>(SI::Kind::Tactical);
 		const float T = d.buildTime ? *d.buildTime : d.work / d.rate * (tactical ? state.values.timeFactor : 1.0f);   // R3; R3a measured
 		const auto h = help.find(id);
-		const float frames = T * FPS / (1.0f + (h != help.end() ? h->second / d.rate : 0.0f));   // the cost is spread over fewer frames
+		const float nominal = T * FPS / (1.0f + (h != help.end() ? h->second / d.rate : 0.0f));   // the cost is spread over fewer frames
+		const auto due = pending.find(s.serial);
+		const float frames = SI::WorkFrames(s, d.max, nominal, due != pending.end() ? due->second : 0.0f);
+		if (!(frames > 0)) continue;
 		if (d.mass > 0 || d.energy > 0) {
 			static const Core::SimHost::EventBatch& NONE = *new Core::SimHost::EventBatch();   // never destroyed (mimalloc at exit)
 			const SimContext c{f, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), NONE, false};
@@ -412,13 +419,7 @@ void Silo::Build(int32_t f) {   // SPC-001
 		} else {
 			s.prog = s.prog + 1 / frames;
 		}
-		if (s.prog >= 1 - EPS_DONE) {
-			s.prog = s.prog - 1;
-			s.store = s.store + 1;
-			Publish(id);
-		} else if (publish) {
-			Publish(id);
-		}
+		if (SI::FinishWork(s, d.max) || publish) Publish(id);
 	}
 }
 

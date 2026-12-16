@@ -18,6 +18,26 @@ using KT1::Core::Registry::Writer;
 float Sin(float a) { return std::sin(a); }   // review 4: the handed-in sine; the sim rule hands math::sin
 }
 
+KT1_CASE("SILO-FINAL-STEP", "reserve unsettled cost and debit only the remaining work of the final slot") {
+	State state;
+	auto& s = state.silos[7];
+	s.serial = 42;
+	s.prog = 0.625f;
+	state.asks[1] = {7, 41, 2};   // retired instance, same unit id
+	state.asks[2] = {7, 42, 4};
+	KT1_CHECK(WorkFrames(s, 1, 4, state.PendingWork().at(42)) == 8);
+	state.asks[3] = {7, 42, 8};
+	KT1_CHECK(WorkFrames(s, 1, 4, state.PendingWork().at(42)) == 0);
+	s.prog += 0.25f + 0.0625f;   // one partial grant
+	KT1_CHECK(!FinishWork(s, 1) && WorkFrames(s, 1, 4, 0) == 16);
+	s.prog += 1.0f / 16;
+	KT1_CHECK(FinishWork(s, 1) && s.store == 1 && s.prog == 0);
+	KT1_CHECK(!FinishWork(s, 1) && WorkFrames(s, 1, 4, 0) == 0);
+	s.prog = 2.25f;   // settled batched work on resume
+	KT1_CHECK(FinishWork(s, 4) && s.store == 3 && s.prog == 0.25f);
+	KT1_CHECK(WorkFrames(s, 4, 0, 0) == 0);
+}
+
 KT1_CASE("SILO-BANDS", "CMB-010 v6 R10: a zone without spread is one area hit; a spread one a ring per step, inner first in a step") {
 	Def d;
 	d.inner = {2.0f, 10.0f, 1, 0.0f};
