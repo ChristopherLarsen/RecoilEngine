@@ -5,6 +5,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/Veterancy/VetState.h"
+#include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 
 #include <cmath>
 #include <map>
@@ -210,6 +211,32 @@ KT1_CASE("VET-ELIGIBILITY", "only a damaging slot that can target units qualifie
 	KT1_CHECK(!CountsForVeterancy(LAND, ROSTER, 0, false, false));
 	KT1_CHECK(!CountsForVeterancy(AIR, ROSTER, 1, true, false));
 	KT1_CHECK(!CountsForVeterancy(AIR, ROSTER, 1, false, true));
+}
+
+KT1_CASE("VET-FACTORY-DEATH", "02-079/091: credit the unfinished job once while linked and spare a finished unit awaiting rollout") {
+	Fixture f;
+	f.Add(1, HEAVY, 2);
+	f.Add(5, TANK, 0);
+	f.Add(6, TANK, 0);
+	f.world.units[6].building = true;
+	f.world.units[6].hp = 40;
+	struct Job { bool beingBuilt, isDead; } job{true, false};
+	Job* current = &job;
+	const auto settle = [&] {
+		return KT1::Core::Lifecycle::DetachFailedJob(current, [&] {
+			if (current) f.world.units[5].cargo = {6};
+			CreditCargo(f.state, f.cx, 5, 0, 1, 2, 20, f.world);
+			f.world.units[5].cargo.clear();
+		});
+	};
+	KT1_CHECK(settle() == &job && current == nullptr);
+	KT1_CHECK(Xp(f, 1) == 40 && settle() == nullptr);
+	VetUnitDestroyed(f.state, f.cx, {6, TANK, 0, NONE, NONE}, 20, f.world);
+	VetUnitDestroyed(f.state, f.cx, {5, TANK, 0, 1, 2}, 20, f.world);
+	KT1_CHECK(Xp(f, 1) == 140);
+	job.beingBuilt = false;
+	current = &job;
+	KT1_CHECK(settle() == nullptr && current == nullptr && Xp(f, 1) == 140);
 }
 
 KT1_CASE("ORD-014-R5", "a transport killed by an enemy pays its live cargo's shares; cargo killed with its transport pays through it once") {

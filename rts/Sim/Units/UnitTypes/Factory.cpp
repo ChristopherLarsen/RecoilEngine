@@ -3,7 +3,6 @@
 
 #include <cstring>
 
-#include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Factory.h"
@@ -87,18 +86,6 @@ CFactory::CFactory()
 	, curBuildDef(nullptr)
 	, lastBuildUpdateFrame(-1)
 { }
-
-void CFactory::KillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, int weaponDefID)
-{
-	RECOIL_DETAILED_TRACY_ZONE;
-	if (curBuild != nullptr) {
-		if (attacker != nullptr) KT1::Veterancy::CreditCargo(id, team, attacker->id, attacker->team);   // KT1 hook: port 13-104 (the job's remaining worth goes to the killer, as cargo)
-		curBuild->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_KILLED);
-		curBuild = nullptr;
-	}
-
-	CUnit::KillUnit(attacker, selfDestruct, reclaimed, weaponDefID);
-}
 
 void CFactory::PreInit(const UnitLoadParams& params)
 {

@@ -21,6 +21,7 @@
 #include "Game/KT1/Rules/Carry/CarryGlide.h" // KT1 hook: A13 13-069 boarding glide
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
+#include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Game/KT1/Core/Carry/Attachment.h"
 #include "Scripts/NullUnitScript.h"
 #include "Scripts/UnitScriptFactory.h"
@@ -507,26 +508,18 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 	if (isDead)
 		return;
 
-	// recheck 02-025: a forced kill tears down the build and the queue like the original's Kill
-	if (auto* fac = dynamic_cast<CFactory*>(this); fac != nullptr && fac->curBuild != nullptr) {
-		CUnit* buildee = fac->curBuild;
-		fac->curBuild = nullptr;
-		buildee->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_KILLED);
+	// KT1 hook: ordinary damage and forced kills must settle the same job before STOP clears it.
+	if (auto* fac = dynamic_cast<CFactory*>(this)) {
+		CUnit* buildee = KT1::Core::Lifecycle::DetachFailedJob(fac->curBuild, [&] {
+			if (attacker) KT1::Veterancy::CreditCargo(id, team, attacker->id, attacker->team);
+		});
+		if (buildee) buildee->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_KILLED);
 	} else if (auto* bld = dynamic_cast<CBuilder*>(this); bld != nullptr) {
 		bld->StopBuild(false);
 	}
 	commandAI->GiveCommand(Command(CMD_STOP));
 
 	isDead = true;
-
-	// KT1 hook: recheck 02-091, a forced kill (self-destruct, Spring.DestroyUnit, team exit) of a factory kills the unit it is
-	// building as CFactory::KillUnit does; the original kills the buildee with the instigator (FactoryUnit.lua)
-	if (CFactory* factory = dynamic_cast<CFactory*>(this); factory != nullptr && factory->curBuild != nullptr) {
-		if (attacker != nullptr) KT1::Veterancy::CreditCargo(id, team, attacker->id, attacker->team);
-		CUnit* buildee = factory->curBuild;
-		factory->curBuild = nullptr;
-		buildee->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_KILLED);
-	}
 
 	// release attached units
 	ReleaseTransportees(attacker, selfDestruct, reclaimed);

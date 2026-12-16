@@ -10,6 +10,17 @@
 
 namespace KT1::Core::Lifecycle {
 
+// 02-091, 13-104. A completed unit can still be waiting for rollout. Only an
+// unfinished job dies. CreditCargo must see the link, death callbacks must not.
+template<class Unit, class Credit>
+inline Unit* DetachFailedJob(Unit*& current, Credit credit) {
+	Unit* job = current;
+	const bool failed = job && !job->isDead && job->beingBuilt;
+	if (failed) credit();
+	current = nullptr;
+	return failed ? job : nullptr;
+}
+
 // a unit code is of a family when it is the family or continues it with '-' (T1-PD-X is of T1-PD)
 inline bool OfFamily(const std::string& code, const std::vector<std::string>& families) {
 	for (const std::string& f : families) {
