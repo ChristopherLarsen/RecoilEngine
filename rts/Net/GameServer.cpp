@@ -173,6 +173,7 @@ void CGameServer::Initialize()
 	paceHeadroom = configHandler->GetFloat("PaceHeadroom");
 	allowSpecJoin = myGameSetup->onlyLocal || KT1::Core::MatchGuard::MayJoinAsObserver(
 		myGameSetup->GetModOptionsCont(), configHandler->GetBool("AllowSpectatorJoin"));
+	peerTimeoutSeconds = KT1::Core::MatchGuard::PeerTimeout(myGameSetup->GetModOptionsCont());
 	whiteListAdditionalPlayers = configHandler->GetBool("WhiteListAdditionalPlayers");
 	logInfoMessages = configHandler->GetBool("ServerLogInfoMessages");
 	logDebugMessages = configHandler->GetBool("ServerLogDebugMessages");
@@ -2146,7 +2147,8 @@ void CGameServer::ServerReadNet()
 		if (playerLink == nullptr)
 			continue;
 
-		if (playerLink->CheckTimeout(0, !gameHasStarted)) {
+		const int timeout = gameHasStarted && player.myState == GameParticipant::INGAME ? peerTimeoutSeconds : 0;
+		if (playerLink->CheckTimeout(timeout, !gameHasStarted)) {
 			// this must happen BEFORE the reset!
 			Message(spring::format(PlayerLeft, player.GetType(), player.name.c_str(), " timeout"));
 			Broadcast(CBaseNetProtocol::Get().SendPlayerLeft(player.id, 0));

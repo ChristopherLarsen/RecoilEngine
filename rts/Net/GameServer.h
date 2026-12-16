@@ -296,6 +296,7 @@ private:
 	bool canReconnect = false;
 	bool allowSpecDraw = true;
 	bool allowSpecJoin = false;
+	int peerTimeoutSeconds = 0;
 	bool whiteListAdditionalPlayers = false;
 
 	bool logInfoMessages = false;

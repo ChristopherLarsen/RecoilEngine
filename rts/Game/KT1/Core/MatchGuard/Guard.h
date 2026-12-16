@@ -101,6 +101,15 @@ inline std::optional<int> DropAfter(const std::string& delay) {
 	return std::nullopt;
 }
 
+// Dedicated servers have no MatchGuard HUD to configure their connection timeout.
+// Zero leaves CheckTimeout's configured default in force.
+template<class Options>
+inline int PeerTimeout(const Options& options) {
+	auto it = options.find("disconnect_delay");
+	if (it == options.end() || it->second.empty()) it = options.find("opt_disconnect_delay");
+	return it == options.end() ? 0 : DropAfter(it->second).value_or(0);
+}
+
 struct Pauses {
 	std::map<int, int> made;
 	// a player pauses: is it refused? UI-520: alone, pausing is always allowed

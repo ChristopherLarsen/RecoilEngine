@@ -76,6 +76,14 @@ KT1_CASE("GUARD-DRIVEN", "a run that sets its own speed keeps it") {
 
 KT1_CASE("GUARD-DISCONNECT-DELAY", "15-081: the disconnection delay drops a silent player at twice the delay, at least 90 s") {
 	KT1_CHECK(DropAfter("10") == 90 && DropAfter("30") == 90 && DropAfter("90") == 180 && !DropAfter("") && !DropAfter("45"));
+	std::map<std::string, std::string> delays;
+	KT1_CHECK(PeerTimeout(delays) == 0);
+	delays["opt_disconnect_delay"] = "90";
+	KT1_CHECK(PeerTimeout(delays) == 180);
+	delays["disconnect_delay"] = "10";
+	KT1_CHECK(PeerTimeout(delays) == 90);
+	delays["disconnect_delay"] = "invalid";
+	KT1_CHECK(PeerTimeout(delays) == 0);
 }
 
 KT1_CASE("GUARD-PAUSES", "the pause allowance") {
