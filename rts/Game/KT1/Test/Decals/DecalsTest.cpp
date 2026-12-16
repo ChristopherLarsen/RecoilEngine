@@ -172,7 +172,7 @@ KT1_CASE("DEC-REVEAL", "time spent out of sight counts toward decal lifetime") {
 	ScorchRig rig;
 	rig.config.fade_s = 4.0f;
 	rig.world.hiddenSeconds = 8.0f;
-	DeathMark(rig.state, rig.config, 200, 200, 20, 10, 1, 30, rig.world, rig.out);
+	KT1_CHECK(DeathMark(rig.state, rig.config, 1000, 1000, 20, 10, 1, 30, rig.world, rig.out));
 	KT1_CHECK(rig.out.requests.size() == 1 && Near(rig.out.requests.front().lifeS, 2.0f) && Near(rig.out.requests.front().alpha, 0.5f));
 	ExpireScorch(rig.state, rig.config, 32, rig.out);
 	KT1_CHECK(rig.state.marks.empty());
