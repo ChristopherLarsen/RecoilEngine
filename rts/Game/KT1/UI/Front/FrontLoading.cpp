@@ -15,7 +15,19 @@
 
 #include <RmlUi/Core.h>
 
+#include "Game/GameSetup.h"
+#include "Game/GlobalUnsynced.h"
+#include "Rendering/Fonts/glFont.h"
+#include "Rendering/GL/myGL.h"
+#include "Rendering/GlobalRendering.h"
+#include "Rendering/Textures/NamedTextures.h"
+#include "System/Config/ConfigHandler.h"
+#include "System/FileSystem/FileSystem.h"
+#include "System/SupComSplash.h"
+#include <SDL_keycode.h>
 #include <ctime>
+
+CONFIG(bool, KT1ConnectionDiagnostics).defaultValue(false).description("Display the stock pregame connection and checksum details.");
 
 namespace KT1::FrontLoading {
 namespace {
@@ -44,7 +56,6 @@ public:
 	B::Progress progress;
 
 	void Draw() {
-		Mark();
 		paint.Begin(1.0f);
 		paint.Ground();
 		paint.Title();
@@ -60,6 +71,14 @@ public:
 		}
 		paint.Credit();
 		paint.End();
+		pending = true;
+	}
+
+	void Presented() {
+		if (!pending || marked) return;
+		marked = true;
+		LOG("[LOAD-DRAWN] loading screen presented");
+		Front::Launch::WriteFile(DRAWN_FILE, std::to_string(std::clock()));
 	}
 
 private:
@@ -125,27 +144,112 @@ private:
 		if (entry != nullptr) found = "entry=\"" + entry->name + "\" preview=\"" + entry->preview + "\" starts=" + std::to_string(entry->starts.size());
 		LOG("[MAP-CATALOG] LuaIntro archive maps=%d %s map=\"%s\"", static_cast<int>(maps.size()), found.c_str(), map.c_str());
 	}
-	// one line once a full frame has reached the display: the launcher's backdrop covers the window until then
-	void Mark() {
-		if (drawn > 1 || ++drawn <= 1) return;
-		LOG("[LOAD-DRAWN] loading screen on the display");
-		Front::Launch::WriteFile(DRAWN_FILE, std::to_string(std::clock()));
-	}
-
 	Front::LaunchPaint paint;
 	float start, scale = 1.0f;
 	bool shell, hideTips = false;
 	std::string stamp, build, map, title;
-	int drawn = 0, previousTip = -1;
+	int previousTip = -1;
+	bool marked = false, pending = false;
 };
 
 Screen* screen = nullptr;                   // not freed at exit: its faces need the window's GL context
 
+unsigned cover = 0;
+std::string menuScript, splash;
+const char* failure = nullptr;
+bool notified = false;
+
+bool PlayerView() {
+	return !SupComSplash::ShowProgressText() && !configHandler->GetBool("KT1ConnectionDiagnostics");
+}
+
+void ReleaseCover() {
+	if (cover) glDeleteTextures(1, &cover);
+	cover = 0;
+	if (!splash.empty()) CNamedTextures::Free(splash);
+	splash.clear();
+	notified = false;
+}
 } // namespace
+
+// Only the SDL window survives an in-process reload. Keep a single copy of
+// the finished cover through VFS teardown, then free it on the GL thread.
+bool KeepCover() {
+	if (!PlayerView()) return false;
+	ReleaseCover();
+	const auto w = globalRendering->viewSizeX, h = globalRendering->viewSizeY;
+	if (w <= 0 || h <= 0) return false;
+	glPushAttrib(GL_TEXTURE_BIT);
+	glActiveTexture(GL_TEXTURE0);
+	glGenTextures(1, &cover);
+	glBindTexture(GL_TEXTURE_2D, cover);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, globalRendering->viewPosX, globalRendering->viewPosY, w, h, 0);
+	GLint width = 0;
+	glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+	glPopAttrib();
+	if (width != w) ReleaseCover();
+	LOG("[KT1 launch] retained cover %d x %d", width, h);
+	return cover != 0;
+}
+
+void JoinReturn(std::string script) { menuScript = std::move(script); }
+bool Failed() { return failure != nullptr; }
+
+bool JoinFailed(bool timeout) {
+	if (!PlayerView() || menuScript.empty()) return false;
+	failure = timeout ? "Connection timed out" : "Unable to join this match";
+	LOG_L(L_WARNING, "[KT1 launch] %s", failure);
+	return true;
+}
+
+bool ConnectionKey(int key) {
+	if (!PlayerView() || menuScript.empty()) return false;
+	if (key != SDLK_ESCAPE && !(failure && (key == SDLK_RETURN || key == SDLK_KP_ENTER))) return false;
+	failure = nullptr;
+	gameSetup->reloadScript = std::move(menuScript);
+	menuScript.clear();
+	gu->globalReload = true;
+	return true;
+}
+
+bool Connection(bool local, bool connected, int seconds) {
+	if (!PlayerView()) return false;
+	if (!notified) {
+		notified = true;
+		if (!cover) {
+			const auto path = FileSystem::EnsurePathSepAtEnd(configHandler->GetString("SplashScreenDir")) + "splash.png";
+			if (CFileHandler::FileExists(path, SPRING_VFS_RAW)) splash = path;
+		}
+		LOG("[KT1 launch] %s pregame, retained=%d splash=%d", local ? "local" : "remote", int(cover != 0), int(!splash.empty()));
+	}
+	Front::LaunchPaint paint(false);
+	paint.Begin(1);
+	paint.Backdrop(cover, splash);
+	paint.End();
+	if (!local || (cover == 0 && splash.empty())) {
+		font->Begin();
+		font->SetTextColor(0.75f, 0.9f, 0.94f, 1.0f);
+		constexpr int flags = FONT_CENTER | FONT_SCALE | FONT_NORM;
+		const char* label = local ? "Starting game" : connected ? "Waiting for host" : "Connecting";
+		if (failure) font->glPrint(0.5f, 0.29f, 1.4f, flags, failure);
+		else font->glFormat(0.5f, 0.29f, 1.4f, flags, "%s   %ds", label, seconds);
+		const char* action = menuScript.empty() ? "Shift + Esc to quit" : failure ? "Enter to return to menu" : "Esc to cancel";
+		font->glPrint(0.5f, 0.24f, 1.0f, flags, action);
+		font->End();
+	}
+	return true;
+}
+
+void Presented() { if (screen) screen->Presented(); }
 
 const std::string& LastTip() { return lastTip; }
 
 bool Start() {
+	ReleaseCover();
+	menuScript.clear();
+	failure = nullptr;
 	Stop();
 	lastTip.clear();
 	if (Registry::Runs("FrontLaunch")) screen = new Screen;

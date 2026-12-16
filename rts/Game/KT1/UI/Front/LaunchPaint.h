@@ -27,12 +27,13 @@ public:
 	};
 	struct Card { std::string name, state; Colour team, stateInk; bool me = false; };
 
-	LaunchPaint();                              // reads the theme's colours
+	explicit LaunchPaint(bool themeAvailable = true);                              // reads the theme's colours
 	Theme theme;
 
 	void Begin(float alpha);                    // the GL state and the window's size; everything is drawn at this alpha
 	void End();
 
+	void Backdrop(unsigned texture, const std::string& path);
 	void Ground();                              // deep space, the nebula over it, the star field
 	void Title();
 	void Map(const std::string& name);
