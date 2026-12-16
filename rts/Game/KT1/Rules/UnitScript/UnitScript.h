@@ -123,6 +123,8 @@ private:
 		// pm/work.lua's upgrade, sensor, spinners, dock cranes
 		bool upgrade = false, sensor = false, sensorSpin = false, spinners = false, dock = false;
 		int upgradePiece = -1, sensorPiece = -1;
+		std::vector<int> gaugeBars;     // bottom to top, optional storage indicator
+		float gaugeSpan = 0.0f;
 		std::vector<int32_t> spinPieces, spinAxes;
 		std::vector<float> spinRads;
 		int32_t craneYaw[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1}, craneArm[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1};
@@ -188,7 +190,7 @@ private:
 	void StageTick();
 	void MiscTick(int frame);
 	void FuncTick(bool operating);
-	void Blink(KT1::Core::UnitAnim::FuncIn& in) const;
+	void Blink(KT1::Core::UnitAnim::FuncIn& in);
 	void ShieldLook();
 	void LinkTick();
 	uint32_t DockBusy() const;

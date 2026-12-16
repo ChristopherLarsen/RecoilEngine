@@ -206,6 +206,11 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	d.holdExempt = gun != cp.end() && gun->second == "1";
 	{ const auto ac = cp.find("armour_class"); d.commandUnit = ac != cp.end() && ac->second == "command"; }
 	d.ownDeathDelay = Param(cp, "death_delay", -1);
+	if (def.IsImmobileUnit() && (def.storage.metal > 0 || def.storage.energy > 0)) {
+		d.gaugeBars = in.List("gauge_bar_");
+		if (!d.gaugeBars.empty())
+			d.gaugeSpan = model->pieceObjects[d.gaugeBars.back()]->offset.y - model->pieceObjects[d.gaugeBars.front()]->offset.y;
+	}
 	d.base = in.P("base");
 	d.nano = d.base;
 	// named pieces by exact name only, so placeholder_* pieces are never chosen or turned (owner)
@@ -488,7 +493,7 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	UA::FuncSpec& F = out.func.d;
 	const std::string open = D.Str("a_open", "none");
 	F.open = open == "none" ? UA::FN_OPEN_NONE : (open == "opens_once" ? UA::FN_OPEN_ONCE : UA::FN_OPEN_FUNCTION);
-	F.actv = D.Is1("a_actv"); F.depl = D.Is1("a_depl"); F.lights = D.Is1("a_lights"); F.dock = work == "dock_service"; F.wcyc = W.wcyc;
+	F.actv = D.Is1("a_actv"); F.depl = D.Is1("a_depl"); F.lights = D.Is1("a_lights") || !out.gaugeBars.empty(); F.dock = work == "dock_service"; F.wcyc = W.wcyc;
 	F.carrier = D.Is1("a_carrier"); F.cpose = D.Is1("a_cpose"); F.gear = D.Is1("a_gear"); F.h = h;
 	static constexpr const char* FUNC[UA::N_FUNC_PIECE] = {"door1", "act1", "dep1", "lamp1", "cdoor", "gear1", "gear2"};
 	for (int k = 0; k < UA::N_FUNC_PIECE; ++k) out.func.pieces[k] = in.P(FUNC[k]);

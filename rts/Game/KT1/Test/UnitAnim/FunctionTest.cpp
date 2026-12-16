@@ -13,6 +13,17 @@ namespace {
 using namespace KT1::Core::UnitAnim;
 }
 
+KT1_CASE("ANM-STORAGE-GAUGE", "22-029 empty, partial and full team storage move the gauge within the model's span") {
+	const auto empty = Function::StorageGauge(5, 2.0f, 0.0f, 500.0f);
+	const auto half = Function::StorageGauge(5, 2.0f, 250.0f, 500.0f);
+	const auto full = Function::StorageGauge(5, 2.0f, 520.0f, 500.0f);
+	KT1_CHECK(empty.visible == 0 && empty.offset == -2.0f);
+	KT1_CHECK(half.visible == 3 && half.offset == -1.0f);
+	KT1_CHECK(full.visible == 5 && full.offset == 0.0f);
+	KT1_CHECK_EQ(Function::StorageGauge(5, 2.0f, 1.0f, 0.0f).visible, 0);
+	KT1_CHECK_EQ(Function::StorageGauge(0, 0.0f, 1.0f, 1.0f).visible, 0);
+}
+
 KT1_CASE("ANM-FUNC-01", "a door that opens once opens over 0.5 s after completion; its travel is the height share, at least 1") {
 	FuncSpec d; d.open = FN_OPEN_ONCE; d.h = 10;
 	FuncState s;

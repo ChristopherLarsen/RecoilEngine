@@ -66,6 +66,14 @@ namespace Function {
 	constexpr float GEAR_UP = -1.5f;    // PARITY: work.lua gear angle when up, radians
 	constexpr float GEAR_LOW = 14;      // DESIGN: work.lua GEAR_LOW, the height below which the gear is down (elmos)
 
+	// 22-029: the indicator's top follows the fill level. Hide bars below the bottom of the gauge.
+	struct Gauge { int visible; float offset; };
+	inline Gauge StorageGauge(int count, float span, float stored, float capacity) {
+		if (count <= 0 || capacity <= 0 || stored <= 0) return {0, -span};
+		const float fraction = std::min(1.0f, stored / capacity);
+		return {1 + static_cast<int>(fraction * (count - 1)), (fraction - 1.0f) * span};
+	}
+
 	inline float Approach(float v, float target, float dt, float secs) {
 		const float step = dt / secs;
 		if (v < target) return std::min(target, v + step);

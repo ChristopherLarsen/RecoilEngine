@@ -183,7 +183,7 @@ void CKT1UnitScript::MiscTick(int f) {
 }
 
 // 21-025: a structure's lamp blinks; a storage's stays lit for as long a share of the blink as the team's store is full
-void CKT1UnitScript::Blink(UA::FuncIn& in) const {
+void CKT1UnitScript::Blink(UA::FuncIn& in) {
 	constexpr int PERIOD = 45;                       // DESIGN: sim frames a blink
 	constexpr float LIT = 0.7f, LEAST = 0.1f;        // DESIGN: lit share; an empty storage still winks
 	constexpr float STORE = 100.0f;                  // DESIGN: a structure holding this much and building nothing is a storage
@@ -192,8 +192,22 @@ void CKT1UnitScript::Blink(UA::FuncIn& in) const {
 	const UnitDef* def = unit->unitDef;
 	if (!def->IsImmobileUnit() || def->buildSpeed > 0.0f) return;
 	const CTeam* team = teamHandler.Team(unit->team);
-	if (def->storage.metal >= STORE && team->resStorage.metal > 0.0f) in.blinkLit = std::clamp(team->res.metal / team->resStorage.metal, LEAST, 1.0f);
-	else if (def->storage.energy >= STORE && team->resStorage.energy > 0.0f) in.blinkLit = std::clamp(team->res.energy / team->resStorage.energy, LEAST, 1.0f);
+	const bool material = def->storage.metal >= STORE;
+	if (!material && def->storage.energy < STORE) return;
+	const float capacity = material ? team->resStorage.metal : team->resStorage.energy;
+	const float stored = material ? team->res.metal : team->res.energy;
+	if (capacity > 0.0f) in.blinkLit = std::clamp(stored / capacity, LEAST, 1.0f);
+
+	const int count = static_cast<int>(definition->gaugeBars.size());
+	if (count == 0) return;
+	const float span = definition->gaugeSpan;
+	const auto gauge = UA::Function::StorageGauge(count, span, in.built ? stored : 0.0f, capacity);
+	constexpr float TRAVEL_S = 0.3f;   // DESIGN: time for a full sweep
+	for (int i = 0; i < count; ++i) {
+		const int piece = definition->gaugeBars[i];
+		SetVisibility(piece, i >= count - gauge.visible);
+		if (span > 0.0f) Move(piece, Y, span / TRAVEL_S, gauge.offset);
+	}
 }
 
 // ANM-004: door, activation, deploy, lights, cargo door, landing gear; the shield between the two parts
