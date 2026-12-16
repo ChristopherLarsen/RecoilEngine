@@ -92,7 +92,7 @@ void CLargeBeamLaserProjectile::Update()
 		const bool released = ttl > normal;
 		const bool renewed = slot->nextSalvo - slot->salvoDelay == gs->frameNum;
 		if (released) {
-			deleteMe = renewed || --ttl <= normal;
+			deleteMe = renewed || u->fireState == FIRESTATE_HOLDFIRE || --ttl <= normal;
 			return;
 		}
 		const auto& target = slot->GetCurrentTarget();
@@ -365,6 +365,7 @@ void CLargeBeamLaserProjectile::Draw()
 void CLargeBeamLaserProjectile::DrawOnMinimap() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (deleteMe && ttl > 0) return;
 	const SColor color = { edgeColStart[0], edgeColStart[1], edgeColStart[2], 255u };
 
 	AddMiniMapVertices({ startPos,  color }, { targetPos, color });
