@@ -2,6 +2,7 @@
 // KT1 teleport landing cases (port 13-064).
 
 #include <cmath>
+#include <limits>
 
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -32,6 +33,18 @@ KT1_CASE("13-064-C", "the search is the same every time and stops after the prob
 	const auto edge = [](float x, float) { return x >= 30; };
 	const Landing a = FindLanding(0, 0, edge), b = FindLanding(0, 0, edge);
 	KT1_CHECK(a.found && a.x == b.x && a.z == b.z);
+}
+
+KT1_CASE("13-064-EDGE", "reject clipped footprints and do not pass invalid points to a terrain query") {
+	KT1_CHECK(!LandingAxisFits(0, 16, 1, 1, 8));
+	KT1_CHECK(LandingAxisFits(8, 16, 1, 1, 8));
+	KT1_CHECK(!LandingAxisFits(120, 16, 1, 1, 8));
+	KT1_CHECK(LandingAxisFits(120, 16, 1, 0, 8));
+	KT1_CHECK(!LandingAxisFits(128, 16, 0, 0, 8));
+	int calls = 0;
+	const auto free = [&](float, float) { ++calls; return true; };
+	KT1_CHECK(!FindLanding(std::numeric_limits<float>::infinity(), 1, free).found);
+	KT1_CHECK_EQ(calls, 0);
 }
 
 }

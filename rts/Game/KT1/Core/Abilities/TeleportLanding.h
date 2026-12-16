@@ -13,6 +13,12 @@ constexpr float LANDING_STEP = 8;      // DESIGN: elmos between tries, one map s
 
 struct Landing { bool found = false; float x = 0, z = 0; };
 
+// The blocking map clips its search to the map. A clipped footprint cannot
+// be used to land, even if every remaining square is empty.
+inline bool LandingAxisFits(float position, int cells, int low, int high, int cellSize) {
+	return position >= static_cast<float>(low * cellSize) && position < static_cast<float>((cells - high) * cellSize);
+}
+
 // free(x, z): the unit may stand there (on the map, ground it can use, nothing in the way). Tries the spot, then
 // ring 1 (8 spots), ring 2 (16), ... in a fixed order, so every client picks the same spot.
 Landing FindLanding(float x, float z, const std::function<bool(float, float)>& free,

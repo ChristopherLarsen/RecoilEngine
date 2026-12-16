@@ -3,9 +3,12 @@
 
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 
+#include <cmath>
+
 namespace KT1::Core::Abilities {
 
 Landing FindLanding(float x, float z, const std::function<bool(float, float)>& free, int probes, float step) {
+	if (!std::isfinite(x) || !std::isfinite(z)) return {};
 	int tried = 0;
 	const auto at = [&](int i, int j, Landing& out) {
 		if (tried >= probes) return false;

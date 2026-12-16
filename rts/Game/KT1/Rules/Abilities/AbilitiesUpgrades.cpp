@@ -348,10 +348,10 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 	t.serial = state.nextSerial++;
 	const float me = static_cast<float>(id);
 	const AB::Values& v = state.values;
+	// Replacing a move can leave its navigator running under the new order.
+	// Both installation and teleport wait for the unit to stand still.
+	if (kind != AB::Task::Remove && u->moveType != nullptr && u->commandAI != nullptr) u->commandAI->StopMove();
 	if (kind == AB::Task::Install) {
-		// A replaced move leaves its navigator running even though the queue
-		// starts with a custom command. Stop it before waiting for STILL.
-		if (u->moveType != nullptr && u->commandAI != nullptr) u->commandAI->StopMove();
 		const AB::Upgrade& up = *state.Find(s, which);
 		t.name = which;
 		t.work = up.work; t.mass = up.mass; t.energy = up.energy;
@@ -385,10 +385,10 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 	LOG("[M1J] {\"tag\":\"task_start\",\"unit\":%d,\"frame\":%d,\"kind\":\"%s\",\"name\":\"%s\"}", id, f, KINDS[t.kind], Of(state, t));
 }
 
-void Abilities::Cancel(int32_t f, int32_t id, Upgraded& s) {   // no refund (CMD-007, EV-18)
+void Abilities::Cancel(int32_t f, int32_t id, Upgraded& s, const char* reason) {   // no refund (CMD-007, EV-18)
 	const TaskNow t = *s.task;
-	LOG("[M1J] {\"tag\":\"task_cancelled\",\"unit\":%d,\"frame\":%d,\"kind\":\"%s\",\"name\":\"%s\",\"progress\":%.6f,\"spent_mass\":%.3f,\"spent_energy\":%.3f,\"why\":\"order replaced\"}",
-		id, f, KINDS[t.kind], Of(state, t), t.progress, t.spentM, t.spentE);
+	LOG("[M1J] {\"tag\":\"task_cancelled\",\"unit\":%d,\"frame\":%d,\"kind\":\"%s\",\"name\":\"%s\",\"progress\":%.6f,\"spent_mass\":%.3f,\"spent_energy\":%.3f,\"why\":\"%s\"}",
+		id, f, KINDS[t.kind], Of(state, t), t.progress, t.spentM, t.spentE, reason);
 	s.task.reset();
 	// port 23-001: a cancelled task fails its one-shot and loses its lane
 	if (static_cast<AB::Task>(t.kind) == AB::Task::Teleport) {
@@ -408,21 +408,27 @@ void Abilities::Cancel(int32_t f, int32_t id, Upgraded& s) {   // no refund (CMD
 namespace {
 // port 13-064: on the map, ground the unit's move class can use, no structure or unit in the way
 bool CanLand(const CUnit& u, float x, float z) {
-	if (x < 0 || z < 0 || x > static_cast<float>(mapDims.mapx * SQUARE_SIZE) || z > static_cast<float>(mapDims.mapy * SQUARE_SIZE)) return false;
 	const MoveDef* md = u.moveDef;
+	if (!AB::LandingAxisFits(x, mapDims.mapx, md ? md->xsizeh : 0, md ? md->xsizeHi : 0, SQUARE_SIZE)
+		|| !AB::LandingAxisFits(z, mapDims.mapy, md ? md->zsizeh : 0, md ? md->zsizeHi : 0, SQUARE_SIZE)) return false;
 	if (md == nullptr) return true;   // no move class (air): the bounds are the only rule
 	const float3 pos(x, CGround::GetHeightReal(x, z), z);
 	MoveTypes::CheckCollisionQuery query(md, pos);
-	return md->TestMoveSquare(query, pos, ZeroVector, true, true, false);
+	query.unit = &u;
+	// Normal movement can push mobile units aside. Teleport places the whole
+	// unit now and re-blocks its footprint before the next landing is checked.
+	int blocks = 0;
+	return md->TestMoveSquare(query, pos, ZeroVector, true, true, false, nullptr, &blocks) && blocks == CMoveMath::BLOCK_NONE;
 }
 }
 
-void Abilities::Teleport(int32_t id, const TaskNow& t) {
+bool Abilities::Teleport(int32_t id, const TaskNow& t) {
 	const AB::Values& v = state.values;
 	CUnit* u = Doors::Unit(id);
 	const float me = static_cast<float>(id);
 	const AB::Landing land = AB::FindLanding(t.x, t.z, [u](float x, float z) { return CanLand(*u, x, z); });
-	const float lx = land.found ? land.x : t.x, lz = land.found ? land.z : t.z;   // no free spot: the asked one, as before
+	if (!land.found) return false;
+	const float lx = land.x, lz = land.z;
 	Note("teleport_jump", {me, u->pos.x, u->pos.z, lx, lz, v.arrivalRadius});
 	Doors::Place(*u, lx, lz);
 	LOG("[M1] unit %d teleported to %.0f, %.0f, frame %d", id, lx, lz, gs->GetLuaSimFrame());
@@ -432,6 +438,7 @@ void Abilities::Teleport(int32_t id, const TaskNow& t) {
 		Doors::Damage(*hit, v.arrivalDamage, u);
 		LOG("[M1J] {\"tag\":\"teleport_hit\",\"unit\":%d,\"victim\":%d,\"frame\":%d,\"damage\":%g}", id, x, gs->GetLuaSimFrame(), v.arrivalDamage);
 	}
+	return true;
 }
 
 void Abilities::Complete(int32_t id, Upgraded& s) {
@@ -449,7 +456,11 @@ void Abilities::Complete(int32_t id, Upgraded& s) {
 		PublishSlots(id, s);
 		LOG("[M1] slot %s emptied on unit %d (removed %s), frame %d", SLOT_NAMES[t.slot], id, Text(state, cur), f);
 	} else {
-		Teleport(id, t);
+		if (!Teleport(id, t)) {
+			Cancel(f, id, s, "no free landing");
+			if (CUnit* live = Doors::Living(id)) Doors::Order(*live, CMD_REMOVE, {static_cast<float>(t.tag)});
+			return;
+		}
 		if (state.units.count(id) == 0) return;   // the arrival's damage came back to it
 	}
 	LOG("[M1J] {\"tag\":\"task_done\",\"unit\":%d,\"frame\":%d,\"kind\":\"%s\",\"name\":\"%s\"}", id, f, KINDS[t.kind], Of(state, t));
@@ -561,6 +572,11 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 		}
 		const auto plan = AB::PlanTask(s.task.has_value(), first, paused, s.task && tag == s.task->tag);
 		if (plan.cancel) Cancel(f, id, s);
+		if (plan.begin && kind == AB::Task::Teleport && (q.front().GetNumParams() < params.size()
+			|| !std::isfinite(params[0]) || !std::isfinite(params[2]))) {
+			if (CUnit* live = Doors::Living(id)) Doors::Order(*live, CMD_REMOVE, {static_cast<float>(tag)});
+			continue;
+		}
 		if (plan.begin) Begin(f, id, s, cmd, tag, params.data());
 		if (plan.step && s.task) StepTask(id, s, fixed);
 	}

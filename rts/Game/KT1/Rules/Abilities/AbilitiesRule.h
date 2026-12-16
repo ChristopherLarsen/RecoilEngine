@@ -116,9 +116,9 @@ private:
 	void Bones(int32_t u, const Upgraded& s);
 	void Effects(int32_t u, Upgraded& s);
 	void Begin(int32_t f, int32_t u, Upgraded& s, int32_t cmd, int32_t tag, const float* params);
-	void Cancel(int32_t f, int32_t u, Upgraded& s);
+	void Cancel(int32_t f, int32_t u, Upgraded& s, const char* reason = "order replaced");
 	void Complete(int32_t u, Upgraded& s);
-	void Teleport(int32_t u, const TaskNow& t);
+	bool Teleport(int32_t u, const TaskNow& t);
 	void StepTask(int32_t u, Upgraded& s, const std::map<int32_t, float>& fixed);
 	void Progress(int32_t u, int32_t serial, float dp, float factor);
 	float AssistRate(int32_t u) const;
