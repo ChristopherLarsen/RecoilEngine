@@ -76,8 +76,14 @@ SCommandDescription BuildDesc(bool on) {
 	c.params = {on ? "1" : "0", "Off", "On"};
 	return c;
 }
-void ShowSwitch(CUnit& u, bool on) { Doors::EditDescParams(u, CMD_BUILD, {on ? "1" : "0", "Off", "On"}); }
 } // namespace
+
+void Silo::ShowSwitch(int32_t id) const {
+	const auto it = state.silos.find(id);
+	if (it == state.silos.end()) return;
+	if (CUnit* u = Doors::Unit(id))
+		Doors::EditDescParams(*u, CMD_BUILD, {it->second.automatic ? "1" : "0", "Off", "On"});
+}
 
 void Silo::LoadConfig(const LuaTable& t) {
 	MU = t.GetFloat("elmos_per_mu", 8.0f);   // DESIGN: 1 map unit = 8 elmos
@@ -214,10 +220,7 @@ int Silo::PassCallIn(const std::string&, const std::string& callin, lua_State* L
 		const int32_t a = Allow(unit, def, cmd, PassDoors::Numbers(L, first + 4), PassDoors::Shift(L, first + 5), o);   // DESIGN: the call-in's arguments
 		Ping(o);
 		Refused(unit, a);
-		CUnit* u = a == STOPPED || a == SWITCHED ? Doors::Unit(unit) : nullptr;
-		if (u != nullptr && a == STOPPED) ShowSwitch(*u, false);
-		const auto it = state.silos.find(unit);
-		if (u != nullptr && a == SWITCHED) ShowSwitch(*u, it != state.silos.end() && it->second.automatic);
+		if (a == STOPPED || a == SWITCHED) ShowSwitch(unit);
 		return Yes(L, a == YES || a == STOPPED);
 	} else if (callin == "CommandFallback") {
 		if (cmd != CMD_TACTICAL && cmd != CMD_STRATEGIC) return Yes(L, false);
@@ -228,8 +231,7 @@ int Silo::PassCallIn(const std::string&, const std::string& callin, lua_State* L
 		const bool wasPaused = it != state.silos.end() && !it->second.automatic;
 		Fallback(unit, cmd, PassDoors::Numbers(L, first + 4), lua_toint(L, first + 6), remove, refuse, o);   // DESIGN: the call-in's arguments
 		// A queued order without stock can restart previously paused work.
-		if (wasPaused && it->second.automatic)
-			if (CUnit* u = Doors::Unit(unit)) ShowSwitch(*u, true);
+		if (wasPaused && it->second.automatic) ShowSwitch(unit);
 		Ping(o);
 		Refused(unit, refuse);
 		return Yes(L, true) + Yes(L, remove);

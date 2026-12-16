@@ -45,6 +45,7 @@ public:
 	bool Created(int32_t u, int32_t def);       // true: a silo
 	void Destroyed(int32_t u);
 	void Publish(int32_t u);
+	void ShowSwitch(int32_t id) const;
 	bool Order(int32_t u, int32_t cmd, const std::vector<float>& params, Launched& out);   // false: refused (launch_range)
 	bool Launch(int32_t u, float x, float y, float z, int32_t target, Launched& out);
 	// the queued launch at the front: remove; refuse 1 launch, 2 launch_range; out.done: carried out

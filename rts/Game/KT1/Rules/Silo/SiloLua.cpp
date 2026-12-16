@@ -84,8 +84,16 @@ int LSet(lua_State* L) {
 	if (it == r->state.silos.end()) return 0;
 	if (key == "store") it->second.store = luaL_checkfloat(L, A3);
 	else if (key == "prog") it->second.prog = luaL_checkfloat(L, A3);
-	else if (key == "auto") it->second.automatic = lua_toboolean(L, A3);
-	else if (key == "readyAt") it->second.readyAt = luaL_checkint(L, A3);
+	else if (key == "auto") {
+		it->second.automatic = lua_isnumber(L, A3) ? luaL_checkfloat(L, A3) != 0 : lua_toboolean(L, A3);
+		r->ShowSwitch(it->first);
+		return 0;
+	} else {
+		if (key == "readyAt") it->second.readyAt = luaL_checkint(L, A3);
+		return 0;
+	}
+	// Paused and full stores skip the periodic build update.
+	r->Publish(it->first);
 	return 0;
 }
 int LRedirected(lua_State* L) {   // of this step
