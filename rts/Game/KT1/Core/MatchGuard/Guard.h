@@ -34,6 +34,19 @@ inline bool HostControlsRate(const Options& options, bool replay) {
 	return value("game_speed") == "adjustable" && value("speed_host_only") == "1";
 }
 
+// Speed packets carry no shared timestamp. Treat one server read as a tie:
+// lowest client wins, keeping that client's last request within the poll.
+struct RatePoll {
+	std::optional<unsigned> player;
+	float rate = 1.0f;
+
+	void Submit(unsigned id, float value) {
+		if (!std::isfinite(value) || value <= 0.0f || (player && id > *player)) return;
+		player = id;
+		rate = value;
+	}
+};
+
 inline std::optional<float> HostRate(bool local, float request) {
 	if (!local || !std::isfinite(request) || request <= 0.0f) return {};
 	return std::clamp(request, 0.1f, 20.0f);   // DESIGN: match_times setup speed_min / speed_max

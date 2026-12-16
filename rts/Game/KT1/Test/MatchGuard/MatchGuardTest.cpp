@@ -64,6 +64,21 @@ KT1_CASE("GUARD-CHEAT-SETUP", "15-040: server respects explicit match settings a
 	KT1_CHECK(SetupCheats(options) == false);
 }
 
+KT1_CASE("GUARD-RATE-POLL", "24-011: a lower client wins a tie but a later poll supersedes it") {
+	RatePoll rates;
+	KT1_CHECK(!rates.player);
+	rates.Submit(3, 2.0f);
+	rates.Submit(1, 0.5f);
+	rates.Submit(3, 3.0f);
+	rates.Submit(0, 0.0f);
+	KT1_CHECK(rates.player == 1u && rates.rate == 0.5f);
+	rates.Submit(1, 1.0f);
+	KT1_CHECK(rates.player == 1u && rates.rate == 1.0f);
+	rates = {};
+	rates.Submit(3, 2.0f);
+	KT1_CHECK(rates.player == 3u && rates.rate == 2.0f);
+}
+
 KT1_CASE("GUARD-HOST-SPEED", "01-068: only the local host can move the speed pin in adjustable host-only play") {
 	std::map<std::string, std::string> o{{"game_speed","adjustable"}, {"speed_host_only","1"}};
 	KT1_CHECK(HostControlsRate(o, false) && !HostControlsRate(o, true));

@@ -1159,7 +1159,7 @@ static int countNumSkirmishAIsInTeam(
 }
 
 
-void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const netcode::RawPacket> packet)
+void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const netcode::RawPacket> packet, KT1::Core::MatchGuard::RatePoll& rates)
 {
 	const std::uint8_t* inbuf = packet->data;
 
@@ -1238,6 +1238,9 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					const auto rate = KT1::Core::MatchGuard::HostRate(players[a].isLocal, request);
 					if (!rate) break;
 					minUserSpeed = maxUserSpeed = *rate;
+				} else if (!demoReader && minUserSpeed < maxUserSpeed) {
+					rates.Submit(a, request);
+					break;
 				}
 				UserSpeedChange(request, a);
 			}
@@ -2143,6 +2146,7 @@ void CGameServer::ServerReadNet()
 {
 	// handle new connections
 	HandleConnectionAttempts();
+	KT1::Core::MatchGuard::RatePoll rates;
 
 	const float updateBandwidth = spring_tomsecs(spring_gettime() - lastBandwidthUpdate) / (float)playerBandwidthInterval;
 	if (updateBandwidth >= 1.0f)
@@ -2254,7 +2258,7 @@ void CGameServer::ServerReadNet()
 					continue;
 
 				// non-droppable packets may be processed more than once, but this does no harm
-				ProcessPacket(player.id, aiPacket);
+				ProcessPacket(player.id, aiPacket, rates);
 
 				if (globalConfig.linkIncomingPeakBandwidth > 0 && droppablePacket) {
 					bandwidthUsage += std::max((unsigned)linkMinPacketSize, aiPacket->length);
@@ -2283,6 +2287,8 @@ void CGameServer::ServerReadNet()
 			}
 		}
 	}
+
+	if (rates.player) UserSpeedChange(rates.rate, *rates.player);
 
 #ifdef SYNCDEBUG
 	CSyncDebugger::GetInstance()->ServerHandlePendingBlockRequests();
