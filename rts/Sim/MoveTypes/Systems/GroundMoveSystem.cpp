@@ -123,7 +123,10 @@ void GroundMoveSystem::Update() {
 			CGroundMoveType* moveType = static_cast<CGroundMoveType*>(unit->moveType);
             assert(moveType != nullptr);
 
-			moveType->UpdateUnitPosition();
+			// Released cargo is integrated once, in UpdateControlledDrop. Ground steering
+			// would overwrite its fall velocity before the serial step.
+			if (!unit->IsFalling())
+				moveType->UpdateUnitPosition();
 		});
 		}
 

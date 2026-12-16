@@ -8,6 +8,17 @@ namespace {
 using namespace KT1::Core::Carry;
 }
 
+KT1_CASE("CARRY-DROP-TOUCHDOWN", "03-025/026 a drop reaches the new ground exactly on the crossing frame") {
+	const auto flight = CargoDrop(12, -3, 8);
+	KT1_CHECK(!flight.landed && flight.dy == -3);
+	const auto hit = CargoDrop(9, -4, 8);
+	KT1_CHECK(hit.landed && hit.dy == -1);
+	const auto water = CargoDrop(2, -2, 0);
+	KT1_CHECK(water.landed && water.dy == -2);
+	const auto rise = CargoDrop(2, -3, 4);
+	KT1_CHECK(rise.landed && rise.dy == 2);
+}
+
 KT1_CASE("CARRY-HOVER", "a transport with a hover height hovers while loading or loaded, else it lands") {
 	KT1_CHECK(!HoverInsteadOfLand(33, false, 0));
 	KT1_CHECK(HoverInsteadOfLand(33, false, 2));

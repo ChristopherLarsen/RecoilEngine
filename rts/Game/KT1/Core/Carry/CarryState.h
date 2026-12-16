@@ -132,6 +132,17 @@ float LoadTimeAt(const std::vector<float>& points, float distance);   // seconds
 int32_t FramesOf(float seconds, int32_t stepsPerSecond);              // Lua math.floor(s * FPS + 0.5)
 // the multiplier a load of cargo leaves on a transport's max speed: 1 - min(sum, cap x max) / max, in one speed unit; 1 if max <= 0
 float TransportSpeedFactor(float maxSpeed, float sumReduction, float capFraction);
+// 03-025/026: after gravity and drag the horizontal step may carry the cargo over
+// a different patch of ground. Clip this step to the destination's support height.
+struct DropStep {
+	float dy;
+	bool landed;
+};
+inline DropStep CargoDrop(float y, float vy, float groundAtDestination) {
+	const bool landed = y + vy <= groundAtDestination;
+	return {landed ? groundAtDestination - y : vy, landed};
+}
+
 // the original's ShouldHoverInsteadOfLand: a transport with a hover height hovers while it is loading or holds cargo
 // SPC-012 v9 R8, ORD-004 v5 R9, 11-079: which front orders let an aircraft break off to a pad. A patrol (run as an
 // internal fight in front of it) only with the patrol still queued; a guard always, the guard kept behind the dock

@@ -21,6 +21,7 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Game/KT1/Core/Move/PropPath.h"
+#include "Game/KT1/Core/Carry/CarryState.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GeometricObjects.h"
 #include "Sim/Misc/ModInfo.h"
@@ -672,6 +673,8 @@ void CGroundMoveType::UpdatePreCollisions()
 
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::GPreMove);
+	if (owner->IsFalling())
+		resultantForces = ZeroVector;
 	if (resultantForces.SqLength() > 0.f)
 		owner->Move(resultantForces, true);
 
@@ -704,6 +707,11 @@ void CGroundMoveType::UpdatePreCollisions()
 
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::GPreSlope);
+	// Do not start a ground skid on the slope beneath a falling unit.
+	if (owner->IsFalling()) {
+		UpdateControlledDrop();
+		return;
+	}
 	owner->UpdatePhysicalStateBit(CSolidObject::PSTATE_BIT_SKIDDING, owner->IsSkidding() || OnSlope(1.0f));
 
 	if (owner->IsSkidding()) {
@@ -711,11 +719,6 @@ void CGroundMoveType::UpdatePreCollisions()
 		return;
 	}
 
-	// set drop height when we start to drop
-	if (owner->IsFalling()) {
-		UpdateControlledDrop();
-		return;
-	}
 	}
 
 	SupComMoveTimers::Section st(SupComMoveTimers::GPreSpeed);
@@ -1802,8 +1805,6 @@ void CGroundMoveType::UpdateControlledDrop()
 	const float3& pos = owner->pos;
 	const float4& spd = owner->speed;
 	const float3  acc = UpVector * std::min(mapInfo->map.gravity * owner->fallSpeed, 0.0f);
-	const float   alt = GetGroundHeight(pos) - pos.y;
-
 	owner->SetVelocity(spd + acc);
 	owner->SetVelocity(
 		spd +
@@ -1814,14 +1815,15 @@ void CGroundMoveType::UpdateControlledDrop()
 			owner->unitDef->groundFrictionCoefficient * 10
 		)
 	);
-	owner->SetSpeed(spd);
-	owner->Move(spd, true);
+	const auto step = KT1::Core::Carry::CargoDrop(pos.y, spd.y, GetGroundHeight(pos + spd));
+	const float3 delta(spd.x, step.dy, spd.z);
+	owner->SetVelocityAndSpeed(step.landed ? delta * XZVector : delta);
+	owner->Move(delta, true);
 
-	if (alt <= 0.0f)
+	if (!step.landed)
 		return;
 
-	// ground impact, stop parachute animation
-	owner->Move(UpVector * alt, true);
+	// Ground impact ends vertical motion and stops the parachute animation.
 	owner->ClearPhysicalStateBit(CSolidObject::PSTATE_BIT_FALLING);
 	owner->script->Landed();
 }
