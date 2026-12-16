@@ -4,6 +4,7 @@
 
 #include "Game/KT1/Core/HudSession/Controls.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
+#include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -57,6 +58,7 @@ protected:
 	void Taken() override {
 		if (const auto* e = HudKit::El("sc-menu")) menuOpen = e->IsClassSet("on");   // as the Lua left it
 		paused = M::Paused();
+		if (paused && !pausedAt) pausedAt = HudKit::Now();
 		SetMenu(menuOpen);
 		ShowPaused();
 		ShowPauseControl();
@@ -75,8 +77,10 @@ protected:
 		else if (name == "menuopen") {
 			lua_pushboolean(L, menuOpen);
 			return 1;
-		} else if (name == "allowance") few = ArgNumber(0, few);
-		else if (name == "pause") TogglePause();
+		} else if (name == "allowance") {
+			few = ArgNumber(0, few);
+			ShowPauseControl();
+		} else if (name == "pause") TogglePause();
 		else if (name == "hidden") {
 			PaintControls();
 			SetMenu(menuOpen);
@@ -166,9 +170,10 @@ private:
 		s.gameOver = gameOver;
 		s.paused = M::Paused();
 		s.used = used;
-		const auto allowance = M::String(M::GameParam("mch_timeouts"));
-		if (allowance == "none") s.allowance = 0.0f;
-		else if (allowance == "few") s.allowance = few;
+		const auto legacy = M::ModOption("pause");
+		const auto allowance = Core::MatchGuard::Allowance(M::String(M::GameParam("mch_timeouts")),
+			legacy.empty() ? M::ModOption("opt_pause") : legacy, static_cast<int>(few));
+		if (allowance) s.allowance = static_cast<float>(*allowance);
 		s.mine = pausedBy == M::MyPlayer();
 		s.elapsed = pausedAt ? HudKit::Now() - *pausedAt : 0.0f;
 		return s;
