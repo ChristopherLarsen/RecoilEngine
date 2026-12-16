@@ -56,10 +56,23 @@ inline bool Driven(const std::vector<std::pair<std::string, std::string>>& optio
 // pauses a player may make, nothing: as many as they like. timeouts: the match option, empty without one; older: the setup screen's key
 inline std::optional<int> Allowance(const std::string& timeouts, const std::string& older, int few) {
 	if (timeouts == "none") return 0;
-	if (timeouts == "few") return few;
+	if (timeouts == "few" || timeouts == "a few") return few;
 	if (timeouts == "unlimited") return std::nullopt;
 	if (older == "none") return 0;
-	return older == "a few" ? std::optional<int>(few) : std::nullopt;
+	return (older == "a few" || older == "few") ? std::optional<int>(few) : std::nullopt;
+}
+
+// The game server has no HUD or Lua interface. Only explicit match choices
+// impose a limit. Both roster sets use the same setup and HUD allowance.
+template<class Options>
+inline std::optional<int> MatchAllowance(const Options& options) {
+	const auto read = [&](const std::string& key) {
+		auto it = options.find(key);
+		if (it == options.end()) it = options.find("opt_" + key);
+		return it == options.end() ? std::string{} : it->second;
+	};
+	constexpr int FEW = 3;   // DESIGN: match_times.setup.pauses_few
+	return Allowance(read("timeouts"), read("pause"), FEW);
 }
 
 // 24-084: a closed room also refuses new spectators after launch. An open

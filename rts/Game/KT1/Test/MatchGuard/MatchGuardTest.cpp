@@ -105,6 +105,14 @@ KT1_CASE("GUARD-DISCONNECT-DELAY", "15-081: the disconnection delay drops a sile
 
 KT1_CASE("GUARD-PAUSES", "the pause allowance") {
 	KT1_CHECK(Allowance("none", "unlimited", 3) == 0 && Allowance("few", "", 3) == 3 && !Allowance("unlimited", "none", 3));
+	std::map<std::string, std::string> room;
+	KT1_CHECK(!MatchAllowance(room));
+	room["pause"] = "a few";
+	KT1_CHECK(MatchAllowance(room) == 3);
+	room["opt_timeouts"] = "none";
+	KT1_CHECK(MatchAllowance(room) == 0);
+	room["timeouts"] = "unlimited";
+	KT1_CHECK(!MatchAllowance(room));
 	KT1_CHECK(Allowance("", "a few", 3) == 3 && Allowance("", "none", 3) == 0 && !Allowance("", "", 3));
 	Pauses p;
 	KT1_CHECK(!p.Refused(1, 1, 1, false) && !p.Refused(1, 1, 2, false) && p.Refused(1, 1, 2, false) && !p.Refused(2, 1, 2, false));

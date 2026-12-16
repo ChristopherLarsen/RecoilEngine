@@ -1203,6 +1203,18 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				if (!players[a].isLocal && players[a].spectator && demoReader == nullptr) {
 					PrivateMessage(a, "Spectators cannot pause the game");
 				} else {
+					// Check before broadcasting so a refused request never freezes
+					// the sim. Repeated pause packets do not consume another turn.
+					if (!myGameSetup->hostDemo && !isPaused && inbuf[2] != 0) {
+						const auto allowance = KT1::Core::MatchGuard::MatchAllowance(myGameSetup->GetModOptionsCont());
+						const int humans = std::count_if(players.begin(), players.end(), [](const GameParticipant& p) {
+							return !p.spectator && !p.isFromDemo && p.myState == GameParticipant::INGAME;
+						});
+						if (playerPauses.Refused(a, allowance, humans, false)) {
+							PrivateMessage(a, "No pauses remaining");
+							break;
+						}
+					}
 					if (!pauseOwner.Request(a, isPaused, inbuf[2] != 0, demoReader != nullptr))
 						break;
 					if (!isPaused) // reset sync checker

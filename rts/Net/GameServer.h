@@ -18,6 +18,7 @@
 // KT1 lint: allow stock-includes-kt1 the server holds the eject votes
 #include "Game/KT1/Core/HudSession/Eject.h"
 #include "Game/KT1/Core/MatchGuard/PauseOwner.h"
+#include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Core/MatchGuard/SyncDiagnostics.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamBase.h"
@@ -288,6 +289,7 @@ private:
 	bool isPaused = false;
 	/// KT1 recheck 01-019: the player whose pause holds
 	KT1::Core::MatchGuard::PauseOwner pauseOwner;
+	KT1::Core::MatchGuard::Pauses playerPauses;
 	/// whether the game is pausable for others than the host
 	bool gamePausable = true;
 
