@@ -59,6 +59,10 @@ bool SameBuildSite(int def, const Rect& site, int otherDef, const Rect& other) {
 		&& std::fabs(site.x2 - other.x2) < SAME && std::fabs(site.z2 - other.z2) < SAME;
 }
 
+bool QueuedBuildAssist(int team, int def, const Rect& site, int otherTeam, int otherDef, const Rect& other, bool unfinished) {
+	return unfinished && team >= 0 && team == otherTeam && def == otherDef && Overlap(site, other);
+}
+
 float FreeWidth(const Rect& a, const Rect& b, int axis) {
 	const float alo = axis == 0 ? a.x1 : a.z1, ahi = axis == 0 ? a.x2 : a.z2;
 	const float blo = axis == 0 ? b.x1 : b.z1, bhi = axis == 0 ? b.x2 : b.z2;

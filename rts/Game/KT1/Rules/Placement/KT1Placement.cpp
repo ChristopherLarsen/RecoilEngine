@@ -333,12 +333,17 @@ const CUnit* PlacementRule::StructureIn(const P::Rect& r, int except, int knower
 }
 
 // game_placement Occupant: the structure a new site clashes with (place_rules SiteClash)
-const CUnit* PlacementRule::Occupant(int def, float x, float z, int facing, int knower) const {
+const CUnit* PlacementRule::Occupant(int def, float x, float z, int facing, int knower, int queuedTeam, const CUnit** assist) const {
 	const P::Rect nb = Rect(def, x, z, facing), np = PlaceRect(def, x, z, facing);
 	for (const CUnit* u : UnitsNear(np)) {
 		if (!IsStructure(u->unitDef->id) || u->isDead || !Known(knower, *u)) continue;
 		const P::Rect block = UnitRect(*u);
-		if (u->buildProgress < 1 && P::SameBuildSite(def, nb, u->unitDef->id, block)) continue;
+		if (queuedTeam >= 0) {
+			if (P::QueuedBuildAssist(queuedTeam, def, nb, u->team, u->unitDef->id, block, u->beingBuilt && u->buildProgress < 1)) {
+				if (assist != nullptr) *assist = u;
+				continue;
+			}
+		} else if (u->buildProgress < 1 && P::SameBuildSite(def, nb, u->unitDef->id, block)) continue;
 		if (P::SiteClash(nb, np, block, UnitPlaceRect(*u))) return u;
 	}
 	return nullptr;
@@ -513,7 +518,7 @@ bool StartBlocked(int def, int builder, int team, float x, float z, int facing) 
 	if (r == nullptr || !r->Enabled() || !r->IsStructure(def)) return false;
 	float bx = 0, bz = 0;
 	r->Snap(def, x, z, facing, bx, bz);
-	const CUnit* occ = r->Occupant(def, bx, bz, facing, -1);
+	const CUnit* occ = r->Occupant(def, bx, bz, facing, -1, team);
 	if (occ == nullptr) {
 		// another army's frame of the same kind on the same site is no assist target (BLD-005-B3)
 		const P::Rect nb = r->Rect(def, bx, bz, facing), np = r->PlaceRect(def, bx, bz, facing);

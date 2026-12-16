@@ -189,7 +189,8 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 		if (q.front().GetID() == CMD_GUARD && q.front().GetNumParams() > 0)
 			return static_cast<int>(q.front().GetParam(0)) == builder->id;
 		Site s;
-		return BuildOrder(q.front(), s) && P::SameBuildSite(def, Rect(def, bx, bz, facing), s.def, Rect(s.def, s.x, s.z, s.facing));
+		return BuildOrder(q.front(), s) && P::QueuedBuildAssist(team, def, Rect(def, bx, bz, facing),
+			u.team, s.def, Rect(s.def, s.x, s.z, s.facing), true);
 	};
 	const float x1 = site.x1 - MARGIN, z1 = site.z1 - MARGIN, x2 = site.x2 + MARGIN, z2 = site.z2 + MARGIN;
 	QuadFieldQuery query;
@@ -423,12 +424,15 @@ bool PlacementRule::AllowUnitCreation(lua_State* L, int first, bool& drop) {
 bool PlacementRule::Creation(int def, int builder, int team, float x, float z, int facing, bool& drop) {
 	float bx = 0, bz = 0;
 	Snap(def, x, z, facing, bx, bz);
-	if (const CUnit* occ = Occupant(def, bx, bz, facing, -1); occ != nullptr) {   // BLD-004 R3, R4, R5
+	const CUnit* assist = nullptr;
+	if (const CUnit* occ = Occupant(def, bx, bz, facing, -1, team, &assist); occ != nullptr) {   // BLD-004 R3, R4, R5
 		placementState.lastOccupant = occ->id;
 		Refuse(team, builder, def, P::Reason::OVERLAPS, x, z);
 		drop = true;
 		return false;
 	}
+	// CBuilder::StartBuild attaches to the unfinished frame. Do not clear props or move units for a second footprint.
+	if (assist != nullptr) return true;
 	// BLD-001 R7, as the start-time gate: the kind still needs its own deposit (a map without any: never)
 	const P::Kind& kind = defs[def].kind;
 	if (kind.deposit != P::DepositKind::NONE) {
@@ -536,11 +540,11 @@ bool PlacementRule::StillOrdered(const ClearSite& s) const {
 	return false;
 }
 
-const CUnit* PlacementRule::Blocker(int builder, const Site& s) const {
-	const CUnit* occ = Occupant(s.def, s.x, s.z, s.facing, -1);
+const CUnit* PlacementRule::Blocker(const CUnit& builder, const Site& s) const {
+	const CUnit* occ = Occupant(s.def, s.x, s.z, s.facing, -1, builder.team);
 	if (occ != nullptr) {
 		const auto it = placementState.createdBy.find(occ->id);
-		if (it != placementState.createdBy.end() && it->second == builder) return nullptr;   // its own finished work
+		if (it != placementState.createdBy.end() && it->second == builder.id) return nullptr;   // its own finished work
 	}
 	return occ;
 }
@@ -560,7 +564,7 @@ void PlacementRule::WatchFrame() {
 		}
 		std::optional<Site> s = Front(*u);
 		if (prev && (!s || s->tag != prev->tag)) {   // the order left the queue
-			const CUnit* occ = !prev->refused ? Blocker(id, *prev) : nullptr;
+			const CUnit* occ = !prev->refused ? Blocker(*u, *prev) : nullptr;
 			// Occupant already excluded a shared frame. An overlap must never
 			// insert a repair order, especially after cancellation.
 			if (occ != nullptr && occ->id != prev->building) {
@@ -572,7 +576,7 @@ void PlacementRule::WatchFrame() {
 			const P::Rect r = PlaceRect(s->def, s->x, s->z, s->facing);
 			const float reach = defs[u->unitDef->id].buildDistance + std::max(r.x2 - r.x1, r.z2 - r.z1) * ROUND;   // half the longer side
 			const float dx = u->pos.x - s->x, dz = u->pos.z - s->z;
-			const CUnit* occ = (dx * dx + dz * dz <= reach * reach) ? Blocker(id, *s) : nullptr;
+			const CUnit* occ = (dx * dx + dz * dz <= reach * reach) ? Blocker(*u, *s) : nullptr;
 			const int building = Building(*u);
 			const bool sameOrder = prev && prev->tag == s->tag;
 			if (occ != nullptr && (occ->id == building || (sameOrder && occ->id == prev->building))) occ = nullptr;   // BLD-004-F2

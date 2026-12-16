@@ -64,7 +64,7 @@ std::string Fmt(const std::vector<Planned>& plan) {
 
 } // namespace
 
-KT1_CASE("BLD-SHARED-CELLS", "only identical snapped cells can share a reservation or a builder (BLD-004 F and F2)") {
+KT1_CASE("BLD-SHARED-CELLS", "BLD-005 B: a new order over an existing frame requires identical snapped cells") {
 	constexpr int YARD = 1, LAB = 2;
 	const Rect first = Around(1000, 1000, FootprintHalf(4, 2, 0));
 	const Rect opposite = Around(1000, 1000, FootprintHalf(4, 2, 2));
@@ -75,6 +75,20 @@ KT1_CASE("BLD-SHARED-CELLS", "only identical snapped cells can share a reservati
 	KT1_CHECK(Overlap(first, turned) && !SameBuildSite(YARD, first, YARD, turned));
 	KT1_CHECK(Overlap(first, offset) && !SameBuildSite(YARD, first, YARD, offset));
 	KT1_CHECK(!SameBuildSite(YARD, first, YARD, Site(2000, 1000)));
+}
+
+KT1_CASE("BLD-QUEUED-ASSIST", "BLD-004 F/F2 and BLD-005 B2: queued overlapping sites share an unfinished own frame") {
+	constexpr int YARD = 1, LAB = 2;
+	const Rect first = Around(1168, 1296, FootprintHalf(4, 4, 0));
+	const Rect shifted = Around(1184, 1312, FootprintHalf(4, 4, 0));
+	const Rect touching = Around(first.x2 + (first.x2 - first.x1) / 2, 1296, FootprintHalf(4, 4, 0));
+	KT1_CHECK(!SameBuildSite(YARD, first, YARD, shifted));
+	KT1_CHECK(QueuedBuildAssist(0, YARD, first, 0, YARD, first, true));
+	KT1_CHECK(QueuedBuildAssist(0, YARD, shifted, 0, YARD, first, true));
+	KT1_CHECK(!QueuedBuildAssist(0, YARD, shifted, 1, YARD, first, true));
+	KT1_CHECK(!QueuedBuildAssist(0, YARD, shifted, 0, LAB, first, true));
+	KT1_CHECK(!QueuedBuildAssist(0, YARD, shifted, 0, YARD, first, false));
+	KT1_CHECK(!QueuedBuildAssist(0, YARD, touching, 0, YARD, first, true));
 }
 
 KT1_CASE("BLD-P1-A", "the idle own unit goes to the nearest free spot, (1032, 1000), outside the site") {

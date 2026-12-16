@@ -118,7 +118,7 @@ private:
 	P::Rect UnitPlaceRect(const CUnit& u) const;
 	bool Outside(const P::Rect& r) const;
 	const CUnit* StructureIn(const P::Rect& r, int except, int knower, int assistDef) const;
-	const CUnit* Occupant(int def, float x, float z, int facing, int knower) const;
+	const CUnit* Occupant(int def, float x, float z, int facing, int knower, int queuedTeam = -1, const CUnit** assist = nullptr) const;
 	bool OnPoint(float x, float z, float hx, float hz, bool fine) const;
 	bool OnHydro(float x, float z, float hx, float hz, bool fine) const;
 	std::vector<P::Deposit> hydroPoints;   // map data, read at Start
@@ -161,7 +161,7 @@ private:
 	void FeatureDestroyed(int feature);
 	std::optional<Site> Front(const CUnit& u) const;
 	bool StillOrdered(const ClearSite& s) const;
-	const CUnit* Blocker(int builder, const Site& s) const;
+	const CUnit* Blocker(const CUnit& builder, const Site& s) const;
 	void WatchFrame();
 	void LetThroughFrame();
 	void Frame(int frame);
