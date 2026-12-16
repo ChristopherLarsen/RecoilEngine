@@ -25,10 +25,8 @@ constexpr char NAME[] = "HudClockbar";
 constexpr char OWNER[] = "data-kt1-hud-clockbar";
 constexpr float REFRESH = 1.0f, CENTRE = 0.25f;   // DESIGN: seconds, as the Lua
 constexpr float OVER_PAD = 12.0f;         // DESIGN: pixels of margin around the bar and up to the screen top
-constexpr float DIGIT_MID = 0.35f;        // DESIGN: the digits' middle over the baseline, in em
 constexpr int HOVER_DEPTH = 8;            // DESIGN: levels of the hovered element's parents
 constexpr std::array BOXES{"sc-menu", "cb-pause", "cb-slower", "cb-faster"};
-constexpr std::array TEXTS{"cb-clock", "cb-speed"};
 
 class HudClockbar final: public HudKit::Panel {
 public:
@@ -59,7 +57,6 @@ protected:
 			if (const auto v = C::FontPixels(top->ToString(), 1.0f)) shift[id] = *v;
 		};
 		for (const char* id: BOXES) take(id);
-		for (const char* id: TEXTS) take(id);
 		over.reset();
 		Draw();
 		const auto keys = [](const char* action) {   // the speed keys as the engine has them bound ("+, =" or "none")
@@ -191,21 +188,16 @@ private:
 		Class("cb-pause", "on", out.paused);
 	}
 
-	// each part's visible middle on the bar's middle, measured from the laid-out boxes (owner 2026-11-04)
+	// Only reposition the buttons. The fixed-height readouts use line-height for centering.
+	// A replaced text node can report an unset baseline until the next layout pass.
 	void Centre() {
 		auto* bar = HudKit::El("clockbar");
 		if (bar == nullptr || bar->GetOffsetHeight() <= 0.0f) return;
 		const float middle = bar->GetAbsoluteTop() + bar->GetOffsetHeight() / 2.0f;   // DESIGN: the middle
-		const auto place = [&](const char* id, bool text) {
+		const auto place = [&](const char* id) {
 			auto* e = HudKit::El(id);
 			if (e == nullptr || e->GetOffsetHeight() <= 0.0f) return;
-			float seen = e->GetAbsoluteTop() + e->GetOffsetHeight() / 2.0f;   // DESIGN: the middle
-			if (text) {
-				auto* node = e->GetFirstChild();
-				const auto* font = e->GetProperty("font-size");
-				const auto size = font == nullptr ? std::nullopt : C::FontPixels(font->ToString(), HudKit::DpRatio());
-				if (node != nullptr && size && *size > 0.0f) seen = node->GetAbsoluteTop() - DIGIT_MID * *size;
-			}
+			const float seen = e->GetAbsoluteTop() + e->GetOffsetHeight() / 2.0f;
 			const auto found = shift.find(id);
 			const auto next = C::Shift(found == shift.end() ? std::nullopt : std::optional<float>(found->second), middle, seen);
 			if (!next) return;
@@ -213,8 +205,7 @@ private:
 			e->SetProperty("position", "relative");
 			e->SetProperty("top", HudKit::Number(*next, "%.1f") + "px");
 		};
-		for (const char* id: BOXES) place(id, false);
-		for (const char* id: TEXTS) place(id, true);
+		for (const char* id: BOXES) place(id);
 	}
 
 	C::Pending pending;
