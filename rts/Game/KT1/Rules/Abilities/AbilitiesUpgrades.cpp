@@ -576,8 +576,11 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 		}
 		// Stun and transport leave the task at the front. Preserve its tag and progress
 		// but do not activate it, charge the player or move a passenger independently.
+		// 13-095: orders accepted during the pod descent are reissued on landing
+		// with new tags. Starting early would spend resources twice.
+		const bool arriving = first && u->UsingScriptMoveType() && Doors::ParamOf(*u, "cmd_arriving", 0) != 0;
 		const auto plan = AB::PlanTask(s.task.has_value(), first, paused, s.task && tag == s.task->tag,
-			u->IsStunned() || u->GetTransporter() != nullptr);
+			arriving || u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr);
 		if (plan.cancel) Cancel(f, id, s);
 		if (plan.begin && cmd == TELEPORT && (q.front().GetNumParams() < params.size()
 			|| !std::isfinite(params[0]) || !std::isfinite(params[2]))) {

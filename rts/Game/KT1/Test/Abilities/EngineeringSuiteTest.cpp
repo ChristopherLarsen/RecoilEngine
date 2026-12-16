@@ -37,6 +37,13 @@ KT1_CASE("INSTALL-BLOCKED", "a stunned or transported unit holds an active task,
 	KT1_CHECK(!resume.cancel && !resume.begin && resume.step);
 }
 
+KT1_CASE("13-095-ARRIVAL-QUEUE", "an install queued during arrival only starts when reissued on landing") {
+	const auto incoming = PlanTask(false, true, false, false, true);
+	KT1_CHECK(!incoming.begin && !incoming.step);
+	const auto landed = PlanTask(false, true, false, false, false);
+	KT1_CHECK(landed.begin && landed.step && !landed.cancel);
+}
+
 KT1_CASE("ENGINEERING-SUITE-TAB", "T3 and T4 use distinct tabs and share the final engineering suite (10-096)") {
 	KT1_CHECK_EQ(SuiteTab(false, false), 0);
 	KT1_CHECK_EQ(SuiteTab(true, false), 1);
