@@ -4,6 +4,7 @@
 
 #include <cctype>
 
+#include "Game/ChatMessage.h"
 #include "Game/KT1/Core/HudChat/Chat.h"
 #include "Game/KT1/Core/HudAlerts/Alerts.h"
 #include "Game/KT1/Core/HudSession/Eject.h"
@@ -415,9 +416,8 @@ private:
 				break;
 			}
 			case K::Whisper:
-				if (const auto p = Player(a.name)) {
-					UiMsg("chw:" + std::to_string(p->id) + ":" + a.text);
-					Add("To " + a.name + ": " + a.text, "whisper");
+				if (const auto p = Player(a.name); p && p->active && !p->spectator && !Observing()) {
+					for (const auto& part: C::WhisperCommands(p->id, a.text, ChatMessage::MAX_MSG_SIZE)) command(part);
 				}
 				break;
 			case K::GiftUnits:
@@ -489,12 +489,7 @@ private:
 			if (p && !muted.contains(p->name) && (!p->spectator || Observing())) sent[p->name] = std::move(*link);
 			return true;
 		}
-		const auto w = C::DecodeWhisper(msg);
-		if (!w) return false;
-		if (!p || p->spectator || Observing()) return true;
-		const auto& name = p->name;
-		if (w->to == M::MyPlayer() && !muted.contains(name)) Add(name + " to you: " + w->text, "whisper", {}, p->team, name);
-		return true;
+		return false;
 	}
 	// leaves 18-004, 18-009: the engine writes an observer's line as "[name] text", which reads like a log line
 	std::string AsPlayerLine(const std::string& msg) const {
@@ -540,7 +535,7 @@ private:
 		std::optional<int> team;
 		bool observer = false;
 		if (!name.empty()) {
-			if (const auto it = sent.find(name); it != sent.end()) {
+			if (const auto it = sent.find(name); kind != "whisper" && it != sent.end()) {
 				link = it->second;
 				sent.erase(it);
 			}

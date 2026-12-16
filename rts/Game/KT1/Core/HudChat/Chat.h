@@ -358,9 +358,9 @@ inline std::optional<Split> Sender(const std::string& msg) {
 struct Classified { std::string kind = "system", name = {}; };
 inline Classified Classify(const std::string& msg) {
 	const auto s = Sender(msg);
-	if (!s) return {};
-	const auto after = msg.substr(s->first.size() + 2);   // DESIGN: the two brackets
-	return {after.starts_with(" Allies:") ? "ally" : after.starts_with(" Spectators:") ? "spec" : "chat", s->first};
+	if (!s) return msg.starts_with("You whispered ") ? Classified{"whisper", {}} : Classified{};
+	if (s->rest.starts_with("Private:")) return {"whisper", s->first};
+	return {s->rest.starts_with("Allies:") ? "ally" : s->rest.starts_with("Spectators:") ? "spec" : "chat", s->first};
 }
 // a match message of a gift: "[MCH] ... sent <n> ..." or "... gave <n> unit..."
 inline bool Gift(const std::string& msg) {
@@ -503,14 +503,19 @@ inline std::optional<Link> Decode(const std::string& msg) {       // chv: a view
 	}
 	return std::nullopt;
 }
-struct Whispered { int to = 0; std::string text; };
-inline std::optional<Whispered> DecodeWhisper(const std::string& msg) {   // "chw:<player>:<text>"
-	if (!msg.starts_with("chw:")) return std::nullopt;
-	const auto end = msg.find(':', 4);                             // DESIGN: after the mark
-	if (end == std::string::npos || end == 4) return std::nullopt; // DESIGN: after the mark
-	const auto to = msg.substr(4, end - 4);                        // DESIGN: after the mark
-	if (!std::all_of(to.begin(), to.end(), [](unsigned char c) { return std::isdigit(c) != 0; })) return std::nullopt;
-	return Whispered{std::atoi(to.c_str()), msg.substr(end + 1)};
+// Route through the match chat command so server mutes apply. The native packet has a byte limit.
+inline std::vector<std::string> WhisperCommands(int player, std::string_view text, size_t limit) {
+	std::vector<std::string> out;
+	if (player < 0 || limit == 0) return out;
+	const std::string prefix = "wbynum " + std::to_string(player) + " ";
+	while (!text.empty()) {
+		size_t n = std::min(limit, text.size());
+		while (n && n < text.size() && (static_cast<unsigned char>(text[n]) & 0xc0) == 0x80) --n;
+		if (n == 0) return {};
+		out.push_back(prefix + std::string(text.substr(0, n)));
+		text.remove_prefix(n);
+	}
+	return out;
 }
 
 // R3: an area in the view: the current camera moved to its middle, at the distance it just fills the view from

@@ -91,8 +91,11 @@ KT1_CASE("HUD-CHAT-VIEW", "a camera view as a message, a place, an area, a whisp
 	KT1_CHECK(p && p->kind == Link::Kind::Point && p->at[1] == -2.0f && !Decode("chc:1:2") && !Decode("chc:1:2:x") && !Decode("other"));
 	const auto a = AreaView({Link::Kind::Area, {0, 0, 200, 100}, {}, {}}, {{"dist", 5.0f}, {"fov", 90.0f}}, 2.0f);
 	KT1_CHECK(a.at("px") == 100.0f && a.at("pz") == 50.0f && std::abs(a.at("dist") - 50.0f) < 0.01f && !a.contains("height"));
-	const auto w = DecodeWhisper("chw:12:a:b");
-	KT1_CHECK(w && w->to == 12 && w->text == "a:b" && !DecodeWhisper("chw::x"));
+	const auto parts = WhisperCommands(12, "ab\xc3\xa9:cd", 3);
+	KT1_CHECK(parts.size() == 3 && parts[0] == "wbynum 12 ab" && parts[1] == "wbynum 12 \xc3\xa9:" && parts[2] == "wbynum 12 cd");
+	KT1_CHECK(WhisperCommands(-1, "text", 10).empty() && WhisperCommands(2, "", 10).empty());
+	KT1_CHECK(Classify("<Ann> Private: hi").kind == "whisper" && Head("<Ann> Private: hi").line == "Ann to you: hi");
+	KT1_CHECK(Classify("You whispered Bob: hi").kind == "whisper");
 }
 
 KT1_CASE("HUD-CHAT-CONSOLE-HISTORY", "console lines: older and newer, no repeats, the last 50, the typed draft kept") {
