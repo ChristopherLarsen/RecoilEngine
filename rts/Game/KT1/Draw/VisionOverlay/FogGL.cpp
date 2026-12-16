@@ -46,7 +46,7 @@ constexpr float TWO = 2.0f;             // DESIGN: unit square to clip space; te
 
 constexpr const char* MASK_VS = R"(#version 430
 layout (location = 0) in vec2 corner;    // -1..1
-layout (location = 1) in vec4 rect;      // r, uniform slot
+layout (location = 1) in vec4 rect;      // radius, uniform slot, fallback x/z
 @UNITS@
 uniform vec2 mapInv;
 uniform float margin;
@@ -55,7 +55,7 @@ flat out vec3 circ;
 void main() {
 	float r = rect.x;
 	if (r <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); wp = vec2(0.0); circ = vec3(0.0); return; }
-	vec2 c = uni[uint(rect.y + 0.5)].drawPos.xz;
+	vec2 c = rect.y > 0.0 ? uni[uint(rect.y + 0.5)].drawPos.xz : rect.zw;
 	vec2 w = c + corner * (r + margin);
 	wp = w;
 	circ = vec3(c, r);

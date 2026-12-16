@@ -19,6 +19,14 @@ constexpr GhostFacts BUILDING = {true, false, false, false};
 
 } // namespace
 
+KT1_CASE("FOG-EMITTER-SLOT", "a source awaiting a renderer slot uses its own map position") {
+	const auto pending = Lit::From(160, 0, 212, 412);
+	KT1_CHECK(pending.slot == 0 && pending.fallbackX == 212 && pending.fallbackZ == 412);
+	const auto assigned = Lit::From(160, 7, 212, 412);
+	KT1_CHECK(assigned.slot == 7 && assigned.radius == pending.radius);
+	KT1_CHECK_EQ(Lit::From(160, -1, 212, 412).slot, 0.0f);
+}
+
 KT1_CASE("FOG-FOCUS", "20-019/020: focused viewers keep fog with zero sources, unrestricted views clear it") {
 	Focus following{0, 0, false, false};
 	KT1_CHECK(following.FogOn(true));

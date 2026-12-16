@@ -28,6 +28,16 @@ struct Source {
 	bool operator==(const Source&) const = default;
 };
 
+// One mask instance. Slot zero is the renderer's dummy object while the unit
+// has no uniform allocation. Keep its own position instead of lighting the origin.
+struct Lit {
+	float radius = 0.0f, slot = 0.0f, fallbackX = 0.0f, fallbackZ = 0.0f;
+	static Lit From(float r, int index, float x, float z) {
+		if (index <= 0) return {r, 0.0f, x, z};
+		return {r, static_cast<float>(index), 0.0f, 0.0f};
+	}
+};
+
 // the ground's level: outside every circle one level, seen before or never
 float GroundLevel(bool insideCircle);
 // a ghost is darkened as the ground around it, and opaque

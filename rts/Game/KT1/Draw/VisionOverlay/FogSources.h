@@ -15,10 +15,6 @@
 
 namespace KT1::VisionFog {
 
-struct Lit {                  // one mask instance (FogGL.cpp): radius, the unit's place in the engine's uniform block
-	float radius = 0.0f, slot = 0.0f, pad0 = 0.0f, pad1 = 0.0f;
-};
-
 struct Ghost {
 	int defId = 0, team = 0;
 	float3 pos;

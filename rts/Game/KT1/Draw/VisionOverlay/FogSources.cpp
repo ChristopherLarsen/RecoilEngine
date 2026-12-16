@@ -93,7 +93,7 @@ void Sources::ReadLit(const DrawView& view, std::vector<Lit>& out) {
 	for (const int id: units) {
 		UnitStatus s;
 		if (view.Carried(id) || !view.Status(id, s) || s.defId <= 0) continue;
-		if (const float r = Radius(view, id, s.defId); r > 0.0f) out.push_back({r, static_cast<float>(s.uniformSlot)});
+		if (const float r = Radius(view, id, s.defId); r > 0.0f) out.push_back(Lit::From(r, s.uniformSlot, s.pos.x, s.pos.z));
 	}
 }
 
