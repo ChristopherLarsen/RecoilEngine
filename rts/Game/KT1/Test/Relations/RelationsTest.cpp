@@ -134,6 +134,9 @@ KT1_CASE("RELATIONS-RECIPIENT", "killer credit never falls back to another enemy
 	const Recipient weak{0, std::nullopt, 5}, strong{1, std::nullopt, 10}, rated{2, 1200, 1}, best{3, 1400, 0};
 	KT1_CHECK(strong.BetterThan(weak) && rated.BetterThan(strong) && best.BetterThan(rated));
 	KT1_CHECK((strong.BetterThan(Recipient{4, std::nullopt, 10})));
+	const std::vector<Recipient> ranked{best, rated, strong, weak};
+	KT1_CHECK(RecipientWithRoom(ranked, [](int32_t t) { return t < 3; }) == rated.team);
+	KT1_CHECK(RecipientWithRoom(ranked, [](int32_t) { return false; }) == -1);
 }
 
 KT1_CASE("RELATIONS-SHARED-LOANS", "full and partial shares keep only eligible loans") {

@@ -551,6 +551,7 @@ void Relations::Abandon(int32_t team, int32_t f, const std::string& mode, const 
 void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::string& mode) {
 	const std::string how = mode.empty() ? MatchOptionsApi::Text("share_on_defeat", "share") : mode;   // 15-054, 15-083
 	int32_t to = -1;                                            // DESIGN: no army
+	std::vector<RL::Recipient> ranked;
 	const bool lendBack = how != "share" && how != "partial" && how != "until_death";
 	if (p.share) {
 		const int32_t killer = how == "killer" ? KillerOf(p.team) : -1;
@@ -558,13 +559,12 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		const auto* root = MatchFacts::At(hud ? &*hud : nullptr, "score");
 		const auto field = [root](const char* key) { return MatchFacts::Number(root, key, 0); };
 		const Core::HudScore::ScoreValues values{field("part_weight"), field("energy_coefficient"), field("kill_mass_offset"), field("kill_energy_offset"), field("kill_bonus")};
-		RL::Recipient best;
 		for (const int32_t t : MatchEndApi::InPlay()) {
 			if (t == p.team || GaiaArmy(t) || !RL::EligibleRecipient(how, Allied(p.team, t), state.Neutral(p.team, t), t == killer)) continue;
-			const auto candidate = Rank(t, values);
-			if (candidate.BetterThan(best)) best = candidate;
+			ranked.push_back(Rank(t, values));
 		}
-		to = best.team;
+		std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.BetterThan(b); });
+		if (!ranked.empty()) to = ranked.front().team;
 	} else if (how == "until_death") {
 		to = -2;                                                // PARITY: nobody takes them, they are destroyed
 	} else if (how == "civilian") {
@@ -579,13 +579,12 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 	}
 	if (to == -1 || MatchEndApi::Ending()) return;                // CMD-013 R2: the match is already ending
 	if (!lendBack) Removing(p.team, how);
-	int32_t n = 0;
+	std::map<int32_t, int32_t> received;
 	UnitCapApi::Bypass(true);
 	if (lendBack) TakeBack(p.team);                             // what it lent comes back first, and goes with the rest
 	std::vector<int32_t> ids = Doors::TeamUnits(p.team);
 	if (p.share) MostValuableFirst(ids);
 	int32_t over = 0;
-	int32_t seen = 0;
 	for (const int32_t id : ids) {
 		CUnit* u = Doors::Unit(id);
 		if (u == nullptr || u->team != p.team) continue;        // moved once only, units under construction included
@@ -595,23 +594,27 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		const bool keepKind = how == "partial" ? (!cmd && (u->unitDef->IsImmobileUnit() || u->unitDef->builder)) : !wall && !cmd;
 		if (to == -2 || ((p.share || how == "civilian") && !keepKind)) {               // PARITY: until death, partial share (only structures and engineers go) and full share (no walls, no commanders)
 			Doors::Kill(*u, false, true);
-			seen++;
 			continue;
 		}
-		if (p.share && !UnitCapApi::FitsTransfer(p.team, to, {u->unitDef->id})) {   // PARITY: destroy only the surplus
+		const int32_t recipient = !p.share ? to : RL::RecipientWithRoom(ranked, [&](int32_t candidate) {
+			return UnitCapApi::FitsTransfer(p.team, candidate, {u->unitDef->id});
+		});
+		if (recipient < 0) {   // destroy only the surplus that no eligible army can accept
 			Doors::Kill(*u, false, true);
 			over++;
 			continue;
 		}
-		Doors::Param(*u, OLDOWNER, 0.0f);                       // the new owner has them for good
-		Doors::Give(*u, to);
-		n++;
+		if (!Doors::Give(*u, recipient)) continue;
+		Doors::Param(*u, OLDOWNER, 0.0f);
+		++received[recipient];
 	}
 	UnitCapApi::Bypass(false);
-	if (over > 0) LOG("[MCH] %d units over army %d's unit cap destroyed", over, to);
-	handed.push_back({"handover", {static_cast<float>(p.team), static_cast<float>(to), static_cast<float>(gs->GetLuaSimFrame()), static_cast<float>(n)}, ""});
-	LOG("[MCH] army %d's %d units handed over (%s) to %s %d, frame %d", p.team, n, p.share ? "share" : "neutral",
-		GaiaArmy(to) ? "the neutral army" : "army", to, gs->GetLuaSimFrame());
+	if (over > 0) LOG("[MCH] %d units over all recipients' caps destroyed", over);
+	if (received.empty()) received[to] = 0;
+	for (const auto& [recipient, n] : received) {
+		handed.push_back({"handover", {static_cast<float>(p.team), static_cast<float>(recipient), static_cast<float>(gs->GetLuaSimFrame()), static_cast<float>(n)}, ""});
+		LOG("[MCH] army %d's %d units handed over (%s) to army %d, frame %d", p.team, n, how.c_str(), recipient, gs->GetLuaSimFrame());
+	}
 }
 
 void Relations::Handovers(int32_t f) {

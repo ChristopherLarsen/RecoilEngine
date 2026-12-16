@@ -49,6 +49,10 @@ struct Recipient {
 		return score != other.score ? score > other.score : team < other.team;
 	}
 };
+template<class Fits> int32_t RecipientWithRoom(const std::vector<Recipient>& ranked, Fits fits) {
+	for (const auto& candidate : ranked) if (fits(candidate.team)) return candidate.team;
+	return -1;
+}
 inline bool EligibleRecipient(const std::string& mode, bool allied, bool neutral, bool killed) {
 	if (mode == "killer") return killed && !allied && !neutral;
 	if (mode == "defect") return !allied && !neutral;
