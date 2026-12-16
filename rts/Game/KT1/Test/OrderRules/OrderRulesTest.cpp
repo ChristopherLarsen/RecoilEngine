@@ -52,6 +52,10 @@ KT1_CASE("ORDR-INSERT-CAPS", "queue insertions check the embedded order against 
 	KT1_CHECK(!PackAccepts(d, offered(Condition::NotAccepted, CommandKind::Repair), false));
 	KT1_CHECK(!DefAccepts(d, offered(Condition::NotInDefAccepts, CommandKind::Repair)));
 	KT1_CHECK(DefAccepts(d, offered(Condition::NotInDefAccepts, CommandKind::Reclaim)));
+	KT1_CHECK(CheckInsertedOrder(Condition::AreaReclaim, CommandKind::Insert, 7));
+	KT1_CHECK(offered(Condition::EnemyUnseen, CommandKind::Capture) == CommandKind::Capture);
+	KT1_CHECK(offered(Condition::EnemyTarget, CommandKind::Guard) == CommandKind::Guard);
+	KT1_CHECK(offered(Condition::UnreclaimableTarget, CommandKind::Reclaim) == CommandKind::Reclaim);
 	KT1_CHECK(!CheckInsertedOrder(Condition::NearQueuedMove, CommandKind::Insert, 6));
 	KT1_CHECK(!CheckInsertedOrder(Condition::NotAccepted, CommandKind::Insert, 2));
 	KT1_CHECK(!CheckInsertedOrder(Condition::NotAccepted, CommandKind::Move, 3));

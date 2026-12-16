@@ -59,7 +59,7 @@ enum class Condition : uint8_t {
 	LivingReclaim,         // native, allows (build step): remember a reclaim step on a unit that may not take it
 	TransportGate,         // native: the load and set-down clocks (ORD-007, ORD-011)
 	// ord_edge.lua
-	AreaReclaim,           // area reclaim becomes one reclaim per wreck, nearest first
+	AreaReclaim,           // ORD-010 v10: player reclaim is single-target only
 	NotInDefAccepts,       // R6: the def's spc_accepts set lacks the kind
 	// ord_known_target.lua
 	IndirectKnownTarget,   // indirect fire on a radar or remembered target in range: attack its position
@@ -131,11 +131,13 @@ struct CompiledRow {
 	bool internalToo = false;
 	int32_t source = -1;                // index in the config's rows (name, gadget, reason; the reissue guard bit)
 };
-// Capability checks apply to the order placed in the queue. Rewrites and
+// Capability and target checks apply to the order placed in the queue. Rewrites and
 // other actions still handle the insertion itself, preserving its position.
 inline bool CheckInsertedOrder(Condition condition, Orders::CommandKind kind, unsigned params) {
 	return kind == Orders::CommandKind::Insert && params >= 3
-		&& (condition == Condition::NotAccepted || condition == Condition::NotInDefAccepts);
+		&& (condition == Condition::NotAccepted || condition == Condition::NotInDefAccepts
+			|| condition == Condition::EnemyUnseen || condition == Condition::EnemyTarget
+			|| condition == Condition::UnreclaimableTarget || condition == Condition::AreaReclaim);
 }
 
 bool ParseCallIn(std::string_view name, CallIn& out);

@@ -2129,7 +2129,10 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 
 			Command c(commands[tempInCommand].id, CreateOptions(button));
 
-			if (!mouse->AreaDrag(button, c.GetID() == CMD_RECLAIM && inCommand >= 0, mouse->dragCircleCommandThreshold)) {
+			const bool areaDrag = mouse->AreaDrag(button, c.GetID() == CMD_RECLAIM && inCommand >= 0, mouse->dragCircleCommandThreshold);
+			if (areaDrag && c.GetID() == CMD_RECLAIM && (hudCommandPanel || mouse->kt1ReclaimPixels > 0.0f))
+				return defaultRet;  // KT1 ORD-010: a reclaim drag cannot issue an area order
+			if (!areaDrag) {
 				const CUnit* unit = nullptr;
 				const CFeature* feature = nullptr;
 				const float dist2 = TraceRay::GuiTraceRay(cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, NULL, unit, feature, true);
@@ -2190,7 +2193,10 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 		case CMDTYPE_ICON_UNIT_OR_RECTANGLE: {
 			Command c(commands[tempInCommand].id, CreateOptions(button));
 
-			if (!mouse->AreaDrag(button, c.GetID() == CMD_RECLAIM && inCommand >= 0, mouse->dragBoxCommandThreshold)) {
+			const bool areaDrag = mouse->AreaDrag(button, c.GetID() == CMD_RECLAIM && inCommand >= 0, mouse->dragBoxCommandThreshold);
+			if (areaDrag && c.GetID() == CMD_RECLAIM && (hudCommandPanel || mouse->kt1ReclaimPixels > 0.0f))
+				return defaultRet;  // KT1 ORD-010: a reclaim drag cannot issue an area order
+			if (!areaDrag) {
 				const CUnit* unit = nullptr;
 				const CFeature* feature = nullptr;
 
@@ -3437,6 +3443,7 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 					if (cmdDesc.params.size() == 1)
 						maxRadius = atof(cmdDesc.params[0].c_str());
 
+					if (cmdDesc.id == CMD_RECLAIM && (hudCommandPanel || mouse->kt1ReclaimPixels > 0.0f)) break;
 					if (mouse->AreaDrag(button, cmdDesc.id == CMD_RECLAIM && inCommand >= 0, mouse->dragCircleCommandThreshold)) {
 						const float3 camTracePos = mouse->buttons[button].camPos;
 						const float3 camTraceDir = mouse->buttons[button].dir;
@@ -3502,6 +3509,7 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 
 				case CMDTYPE_ICON_UNIT_OR_RECTANGLE: {
 					// draw rectangular area-command
+					if (cmdDesc.id == CMD_RECLAIM && (hudCommandPanel || mouse->kt1ReclaimPixels > 0.0f)) break;
 					if (mouse->AreaDrag(button, cmdDesc.id == CMD_RECLAIM && inCommand >= 0, mouse->dragBoxCommandThreshold)) {
 						const float3 camTracePos = mouse->buttons[button].camPos;
 						const float3 camTraceDir = mouse->buttons[button].dir;
