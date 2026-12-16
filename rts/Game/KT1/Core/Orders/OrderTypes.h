@@ -82,6 +82,14 @@ struct OrderIssue {
 enum class FireState : uint8_t { Hold, Free, Ground, Count };
 const char* FireStateName(FireState state);
 bool ParseFireState(std::string_view name, FireState& state);   // false: not a state name
+// Script-only producers have no native attack descriptor. They still need
+// an engine fire state for the hold/release order and the HUD selector.
+template<class Params>
+bool ManualFireControl(bool enabled, const Params& params) {
+	if (!enabled) return false;
+	const auto it = params.find("spc_silo_manual");
+	return it != params.end() && it->second == "true";
+}
 // port 06-033: whether an idle unit may take up an attack on its own (and so chase): not on hold fire,
 // and not on hold ground, where its weapons still fire at what comes in reach but it stays put
 inline bool IdleEngages(FireState state) { return state == FireState::Free; }

@@ -25,12 +25,12 @@ constexpr int TYPE_ICON = 0, TYPE_MODE = 5, TYPE_NEXT = 17, TYPE_PREV = 18;   //
 // shown elsewhere or not player orders: fire state (repeat shows as a mode tile, UI-T7), waits, self-destruct, load onto
 inline constexpr std::array<int, 7> SKIPPED{45, 65, 76, 6, 7, 8, 9};   // DESIGN: ids
 
-// 17-136: match the seven commands checked against spc_accepts by
-// OrderRules. A mixed selection needs one actual provider for each tile.
+// 17-136: filter the native orders checked against spc_accepts. The HUD
+// fire mode uses GameFireState, handled separately from native FireState.
 struct BlueprintOrders {
-	static constexpr std::array IDS{ATTACK, PATROL, GUARD, FIRE_STATE, RECLAIM, REPAIR, CAPTURE};
+	static constexpr std::array IDS{ATTACK, PATROL, GUARD, RECLAIM, REPAIR, CAPTURE};
 	using Word = Orders::AcceptWord;
-	static constexpr std::array WORDS{Word::Attack, Word::Patrol, Word::Guard, Word::FireState, Word::Reclaim, Word::Repair, Word::Capture};
+	static constexpr std::array WORDS{Word::Attack, Word::Patrol, Word::Guard, Word::Reclaim, Word::Repair, Word::Capture};
 	uint32_t allowed = 0;
 	bool restricted = false;
 	template<class Has>

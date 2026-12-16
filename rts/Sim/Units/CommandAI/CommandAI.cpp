@@ -1901,7 +1901,10 @@ bool CCommandAI::HasMoreMoveCommands(bool skipFirstCmd) const
 }
 
 
-bool CCommandAI::CanChangeFireState() const { return (owner->unitDef->CanChangeFireState()); }
+bool CCommandAI::CanChangeFireState() const {
+	const auto& def = *owner->unitDef;
+	return def.CanChangeFireState() || KT1::Core::Orders::ManualFireControl(def.canFireControl, def.customParams);
+}
 bool CCommandAI::SkipCrashingTarget(const CUnit* target) const
 {
 	return (target != nullptr && !modInfo.fireAtCrashing && target->IsCrashing());
