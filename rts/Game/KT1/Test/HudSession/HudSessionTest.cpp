@@ -164,6 +164,11 @@ KT1_CASE("HUD-CONNECTION-PACE", "24-001: sustained slowdown names the most loade
 	KT1_CHECK(page.rml.find("slow computer") != std::string::npos);
 	KT1_CHECK_EQ(c.Render(peers, SLOW_S + 1, 10).lagging, 0);
 	KT1_CHECK_EQ(c.Render(peers, SLOW_S + 2, 10, true).lagging, 0);
+	c.Render({}, SLOW_S + 3, 10, true);
+	KT1_CHECK_EQ(c.Render(peers, 2 * SLOW_S + 4, 10, true).lagging, 0);
+	KT1_CHECK_EQ(c.Render(peers, 3 * SLOW_S + 4, 10, true).lagging, 1);
+	KT1_CHECK_EQ(c.Render(peers, 0, 10, true).lagging, 0);
+	KT1_CHECK_EQ(c.Render(peers, SLOW_S, 10, true).lagging, 1);
 }
 
 KT1_CASE("HUD-CONNECTION-PAGE", "silent clients open the overlay, count their silence and become droppable after the grace") {

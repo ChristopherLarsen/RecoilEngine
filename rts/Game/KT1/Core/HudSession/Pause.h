@@ -155,6 +155,12 @@ public:
 				return c.id == entry.first && c.active && c.votable && !c.self && !c.observer && c.ping >= grace;
 			});
 		});
+		// The HUD can omit a disconnected slot entirely. Time outside the
+		// player list must not count as a sustained slowdown on rejoin.
+		std::erase_if(slowSince, [&](const auto& entry) {
+			return entry.second > now || std::none_of(clients.begin(), clients.end(),
+				[&](const Client& c) { return c.id == entry.first; });
+		});
 		float peak = SLOW_LOAD;
 		for (const auto& c: clients)
 			if (c.active && !c.observer && c.ping < SILENT_S) peak = std::max(peak, c.load);
