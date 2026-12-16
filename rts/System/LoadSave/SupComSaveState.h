@@ -3,7 +3,7 @@
 #ifndef SUPCOM_SAVE_STATE_H
 #define SUPCOM_SAVE_STATE_H
 
-#include <optional>
+#include "Game/KT1/Core/Registry/SaveFormat.h"
 
 // supcom: springsetting SaveGameFullState (default 1; 0 is stock). On, a save game also keeps the synced random
 // generator, the HAPFS path state (SupComPathState.cpp), the smooth height mesh and the craters still being dug
@@ -12,19 +12,7 @@
 // one. Off, none of this is written or read (stock saves, stock load). An unmarked save needs its original setting.
 // Not switched: projectiles' createMe flag is always saved (a creg member; a loaded projectile is not announced again).
 namespace SupComSaveState {
-	// The RNG serializer and the ground movement post-load callbacks run
-	// inside CREG on this thread and must use the same layout as the caller.
-	class LayoutScope {
-	public:
-		explicit LayoutScope(bool full) : previous(current) { current = full; }
-		~LayoutScope() { current = previous; }
-		LayoutScope(const LayoutScope&) = delete;
-		LayoutScope& operator=(const LayoutScope&) = delete;
-		static std::optional<bool> Current() { return current; }
-	private:
-		inline static thread_local std::optional<bool> current;
-		std::optional<bool> previous;
-	};
+	using LayoutScope = KT1::Core::Registry::LayoutScope;
 
 	bool FullState();
 }

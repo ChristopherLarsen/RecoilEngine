@@ -6,6 +6,7 @@
 #ifndef KT1_CORE_REGISTRY_SAVE_FORMAT_H
 #define KT1_CORE_REGISTRY_SAVE_FORMAT_H
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -15,6 +16,20 @@ namespace KT1::Core::Registry {
 // Bump when the whole-save layout changes in a way old saves cannot load.
 inline constexpr int SAVE_FORMAT_VERSION = 2;
 inline constexpr char SAVE_FORMAT_TAG[] = " kt1-save-v";
+
+// The RNG serializer and the ground movement post-load callbacks run
+// inside CREG on this thread and must use the same layout as the caller.
+class LayoutScope {
+public:
+	explicit LayoutScope(bool full) : previous(current) { current = full; }
+	~LayoutScope() { current = previous; }
+	LayoutScope(const LayoutScope&) = delete;
+	LayoutScope& operator=(const LayoutScope&) = delete;
+	static std::optional<bool> Current() { return current; }
+private:
+	inline static thread_local std::optional<bool> current;
+	std::optional<bool> previous;
+};
 
 // Historical v2 files used the same stamp for both byte layouts. They
 // still need the original setting. New files declare the layout explicitly.

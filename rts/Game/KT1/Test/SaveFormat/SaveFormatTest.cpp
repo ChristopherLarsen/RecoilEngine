@@ -5,7 +5,6 @@
 
 #include "Game/KT1/Core/Registry/SaveFormat.h"
 #include "Game/KT1/Core/Registry/ArchiveDefaults.h"
-#include "System/LoadSave/SupComSaveState.h"
 
 using namespace KT1::Core::Registry;
 
@@ -32,7 +31,7 @@ KT1_CASE("SAVEFMT-LAYOUT", "01-036/043: recorded layouts override the local sett
 }
 
 KT1_CASE("SAVEFMT-SCOPE", "01-043: CREG layout is scoped to one operation and restored on exit") {
-	using Scope = SupComSaveState::LayoutScope;
+	using Scope = LayoutScope;
 	const auto before = Scope::Current();
 	{
 		const Scope stock(false);
