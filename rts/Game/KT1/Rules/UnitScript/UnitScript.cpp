@@ -296,7 +296,8 @@ int CKT1UnitScript::QueryTransport(const CUnit*) {
 
 void CKT1UnitScript::BayDoors(bool open) {
 	namespace NP = KT1::Core::UnitScript;
-	const float a = open ? NP::BAY_DOOR_ANGLE : 0;
-	if (definition->bayDoorL >= 0) Turn(definition->bayDoorL, 2, NP::BAY_DOOR_SPEED, a);    // z: swing out to the left
-	if (definition->bayDoorR >= 0) Turn(definition->bayDoorR, 2, NP::BAY_DOOR_SPEED, -a);   // and to the right
+	const auto& bay = definition->bay;
+	const float a = open ? bay.angle : 0.0f;
+	if (bay.left >= 0) Turn(bay.left, 2, NP::BAY_DOOR_SPEED, a);
+	if (bay.right >= 0) Turn(bay.right, 2, NP::BAY_DOOR_SPEED, -a);
 }

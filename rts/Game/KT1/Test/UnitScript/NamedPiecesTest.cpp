@@ -14,6 +14,21 @@ KT1_CASE("UNITSCRIPT-13", "names are 1-based and two digits") {
 	KT1_CHECK(IsPlaceholder("placeholder_cargo") && !IsPlaceholder("bay_door_l"));
 }
 
+KT1_CASE("UNITSCRIPT-CARGO-BAY", "22-005 pair hinges by model, opening opposite-handed doors outward") {
+	std::map<std::string, int> model{{"clamp_l", 5}, {"placeholder_clamp_r", 7}};
+	const auto find = [&](const std::string& n) { const auto it = model.find(n); return it != model.end() ? it->second : -1; };
+	KT1_CHECK_EQ(FindBayDoors(find).left, -1);
+	model["clamp_r"] = 8;
+	const auto clamps = FindBayDoors(find);
+	KT1_CHECK(clamps.left == 5 && clamps.right == 8 && clamps.angle > 0.0f);
+	model["cargo_l"] = 3; model["cargo_r"] = 4;
+	const auto split = FindBayDoors(find);
+	KT1_CHECK(split.left == 3 && split.right == 4 && split.angle < 0.0f);
+	model["bay_door_r"] = 6;
+	const auto bay = FindBayDoors(find);
+	KT1_CHECK(bay.left == -1 && bay.right == 6 && bay.angle == BAY_DOOR_ANGLE);
+}
+
 KT1_CASE("UNITSCRIPT-14", "attach points: listed to the first gap, lowest free first, -1 when full or absent") {
 	std::map<std::string, int> model = {{"attach_point_01", 5}, {"attach_point_02", 7}, {"attach_point_04", 9},
 	                                    {"placeholder_attach_point_03", 8}};

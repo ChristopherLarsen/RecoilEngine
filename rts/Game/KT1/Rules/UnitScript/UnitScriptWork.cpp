@@ -232,6 +232,9 @@ void CKT1UnitScript::FuncTick(bool operating) {
 		const Command* c = FirstCommand(unit);
 		const int id = c != nullptr ? c->GetID() : 0;
 		in.cargoOp = id == CMD_LOAD_UNITS || id == CMD_UNLOAD_UNITS || id == CMD_UNLOAD_UNIT || ParamIs1(unit, "anm_cargo_op");
+		// Air pickups call BeginTransport at attachment, without a closing TransportPickup.
+		// Follow the operation for both halves, including a cancelled order.
+		BayDoors(in.cargoOp);
 	}
 	if (spec.cpose) in.carried = unit->GetTransporter() != nullptr;
 	std::vector<UA::FuncCall> calls;

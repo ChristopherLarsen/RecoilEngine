@@ -215,8 +215,7 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	d.nano = d.base;
 	// named pieces by exact name only, so placeholder_* pieces are never chosen or turned (owner)
 	d.attachPoints = KT1::Core::UnitScript::NumberedList("attach_point", [&](const std::string& n) { return in.P(n); });
-	d.bayDoorL = in.P("bay_door_l");
-	d.bayDoorR = in.P("bay_door_r");
+	d.bay = US::FindBayDoors([&](const std::string& n) { return in.P(n); });
 	if (d.animated) {
 		const auto desc = cp.find("pm_desc");
 		if (desc != cp.end()) in.desc = US::Parse(desc->second);

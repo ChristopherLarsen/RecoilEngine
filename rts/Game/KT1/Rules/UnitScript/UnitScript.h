@@ -20,6 +20,7 @@
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Core/UnitAnim/Work.h"
 #include "Game/KT1/Core/UnitScript/Crawler.h"
+#include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Core/UnitScript/Scroller.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Sim/Units/Scripts/NullUnitScript.h"
@@ -68,7 +69,7 @@ public:
 	void Probe(lua_State* L) const;   // UnitScriptProbe.cpp: Spring.KT1.UnitScript.Probe, a development read
 
 private:
-	void BayDoors(bool open);   // turns bay_door_l/r if the model has them; nothing otherwise
+	void BayDoors(bool open);   // turns the paired bay pieces if present
 	// a kicked piece: where its axis goes, how fast, how long it holds (pm/aim.lua Kick, KickGun)
 	struct KickDef { float back = 0, out = 0, home = 0, angle = 0, holdMs = 0; };
 	struct WeaponDef {
@@ -102,7 +103,7 @@ private:
 		float ownDeathDelay = -1;        // customParams death_delay; -1: none
 		int base = -1, nano = -1;
 		std::vector<int> attachPoints;   // attach_point_01..: one carried unit each; empty: piece 0, as before
-		int bayDoorL = -1, bayDoorR = -1;   // bay_door_l/r: open while loading and unloading, if the model has them
+		KT1::Core::UnitScript::BayPair bay;   // doors or clamps for loading and unloading
 		std::vector<WeaponDef> weapons;
 		// the animation
 		KT1::Core::UnitAnim::UnitState unit;       // the fixed part and the first state
