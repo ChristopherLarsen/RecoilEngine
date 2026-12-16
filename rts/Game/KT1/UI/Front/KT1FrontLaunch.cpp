@@ -210,6 +210,7 @@ private:
 		if (a < 1.0f || c.marked >= 0.0f || ++c.full < CoverTimes::FULL) return;
 		c.marked = t;
 		LOG("[FE-COVER] %s covered: %s", c.kind.c_str(), c.text.c_str());
+		if (c.kind != "quit" && FrontLoading::KeepCover()) return;
 		c.launcher = c.kind != "quit" && CFileHandler::FileExists(F_LAUNCHER, SPRING_VFS_RAW);
 		if (!c.launcher) return;
 		c.seq = std::to_string(std::time(nullptr)) + "-" + std::to_string(globalRendering->drawFrame);

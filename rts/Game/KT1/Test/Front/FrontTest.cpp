@@ -352,7 +352,8 @@ KT1_CASE("FRONT-FACTS", "switch lines, the build stamp, a game to rejoin") {
 	const std::map<std::string, std::string> defaults = {{"kt1_a", "1"}, {"kt1_b", "0"}};
 	const auto lines = SwitchLines(defaults, {{"kt1_b", "1"}, {"kt1_hudquick", "0"}, {"kt1_hudrangefilters", ""}}, false);
 	KT1_CHECK(lines == std::vector<std::string>({"\t\tkt1_a=1;", "\t\tkt1_b=1;", "\t\tkt1_hudquick=0;"}));
-	KT1_CHECK(SwitchLines(defaults, {{"kt1_hudquick", "1"}}, true) == std::vector<std::string>({"\t\tkt1_hudquick=1;"}));
+	KT1_CHECK(SwitchLines({{"kt1_intel", "1"}, {"kt1_showcase", "0"}}, {{"kt1_showcase", "1"}, {"kt1_hudquick", "1"}}, true)
+		== std::vector<std::string>({"\t\tkt1_hudquick=1;", "\t\tkt1_intel=1;", "\t\tkt1_showcase=0;"}));
 	KT1_CHECK(BuildStamp::Read("game: 0.2-1\r\nengine: e 1\r\n", "x").Short() == "0.2-1");
 	KT1_CHECK(BuildStamp::Read("game: 0.2 1\nengine: e 1", "").Machine("e 2") == "[BUILD] game=0.21 engine=e 2" && BuildStamp::Read("", "").Machine("e") == "[BUILD] game=unknown engine=e");
 	KT1_CHECK(BuildStamp::Read("game: 1\nengine: e 1", "").Fits("e 1") && !BuildStamp::Read("game: 1\nengine: e 1", "").Fits("e") && BuildStamp::Read("", "d").Fits("e"));

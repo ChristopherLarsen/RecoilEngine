@@ -7,6 +7,7 @@
 #include <SDL_keycode.h>
 
 #include "PreGame.h"
+#include "Game/KT1/UI/Front/FrontLoading.h" // KT1 hook: FrontLaunch
 
 #include "ClientData.h"
 #include "ClientSetup.h"
@@ -166,6 +167,7 @@ void CPreGame::LoadSaveFile(const std::string& save)
 int CPreGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (!clientSetup->isHost && KT1::FrontLoading::ConnectionKey(keyCode)) return 0; // KT1 hook: FrontLaunch
 	if (keyCode != SDLK_ESCAPE)
 		return 0;
 
@@ -205,6 +207,7 @@ bool CPreGame::Draw()
 	RECOIL_DETAILED_TRACY_ZONE;
 
 	ClearScreen();
+	if (KT1::FrontLoading::Connection(clientSetup->isHost, clientNet->Connected(), (spring_gettime() - connectTimer).toSecsi())) return true; // KT1 hook: FrontLaunch
 
 	static constexpr const float4 color = { 1.0f, 1.0f, 1.0f, 1.0f };
 
@@ -362,12 +365,14 @@ void CPreGame::UpdateClientNet()
 	RECOIL_DETAILED_TRACY_ZONE;
 	//FIXME move this code to a external file and move that to rts/Net/
 
+	if (KT1::FrontLoading::Failed()) return; // KT1 hook: FrontLaunch
 	if (HasPendingAsyncTask())
 		return;
 
 	clientNet->Update();
 
 	if (clientNet->CheckTimeout(0, true)) {
+		if (!clientSetup->isHost && KT1::FrontLoading::JoinFailed(true)) return; // KT1 hook: FrontLaunch
 		if (CLuaMenuController::ActivateInstance("[PreGame] Server Connection Timeout")) {
 			assert(pregame == this);
 			spring::SafeDelete(pregame);
@@ -400,6 +405,7 @@ void CPreGame::UpdateClientNet()
 
 					pckt >> message;
 
+					if (!clientSetup->isHost && KT1::FrontLoading::JoinFailed(false)) return; // KT1 hook: FrontLaunch
 					// (re)activate LuaMenu if user failed to connect
 					if (CLuaMenuController::ActivateInstance(message)) {
 						assert(pregame == this);

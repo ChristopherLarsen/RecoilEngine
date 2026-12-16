@@ -168,11 +168,11 @@ void LoadRaces(F::Catalog& catalog) {
 	}
 }
 
-F::ScriptFacts ReadFacts(bool selectorsOnly) {
+F::ScriptFacts ReadFacts(bool returningToMenu) {
 	F::ScriptFacts f;
 	f.game = modInfo.humanName + " " + modInfo.version;
 	for (const auto& [key, value]: HudMatch::ModOptions()) f.options[key] = value;
-	f.switches = F::SwitchLines(LobbySwitches::CatalogDefaults(), f.options, selectorsOnly);
+	f.switches = F::SwitchLines(LobbySwitches::CatalogDefaults(), f.options, returningToMenu);
 	return f;
 }
 

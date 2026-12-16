@@ -37,6 +37,7 @@
 #include "Game/Game.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/PreGame.h"
+#include "Game/KT1/UI/Front/FrontLoading.h" // KT1 hook: FrontLaunch
 #include "Game/UI/KeyBindings.h"
 #include "Game/UI/KeyCodes.h"
 #include "Game/UI/ScanCodes.h"
@@ -914,6 +915,7 @@ bool SpringApp::Update()
 
 	// always swap by default, not doing so can upset some drivers
 	globalRendering->SwapBuffers(swap, false);
+	if (swap && KT1::FrontLoading::On()) KT1::FrontLoading::Presented(); // KT1 hook: FrontLaunch
 	return retc;
 }
 

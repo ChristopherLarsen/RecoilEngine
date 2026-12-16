@@ -10,6 +10,7 @@
 #include "Rendering/Textures/NamedTextures.h"
 #include "System/FileSystem/VFSModes.h"
 
+#include "System/Log/ILog.h"
 #include <sstream>
 
 namespace KT1::Front {
@@ -22,9 +23,27 @@ constexpr const char* NEBULA = "LuaUI/frontend/theme/img/nebula.png";
 constexpr const char* STARS = "LuaUI/frontend/theme/img/stars.png";
 constexpr const char* HATCH = "LuaUI/frontend/theme/img/hatch.png";
 constexpr const char* LOGO = "LuaUI/frontend/theme/img/recoil/recoil_logo.png";
+// On a cache miss Bind uploads a PNG and then unbinds it. Resolve the actual ID
+// on that first draw too. Keep this local to launch art, including the hatch.
+bool BindArt(const char* file) {
+	if (const auto* tex = CNamedTextures::GetInfo(file)) {
+		if (!tex->id) return false;
+		glBindTexture(GL_TEXTURE_2D, tex->id);
+		return true;
+	}
+	if (!CNamedTextures::Bind(file)) return false;
+	const auto* tex = CNamedTextures::GetInfo(file);
+	if (tex == nullptr || !tex->id) return false;
+	GLint bound = 0;
+	glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+	LOG("[KT1 launch] first bind %s returned %d, image %u", file, bound, tex->id);
+	glBindTexture(GL_TEXTURE_2D, tex->id);
+	return true;
+}
 } // namespace
 
-LaunchPaint::LaunchPaint() {
+LaunchPaint::LaunchPaint(bool themeAvailable) {
+	if (!themeAvailable) return;
 	const auto* t = HudData::Table("ui/tokens");
 	if (t == nullptr) return;
 	const auto text = [t](const char* key) {
@@ -93,7 +112,7 @@ void LaunchPaint::Rect(float x1, float y1, float x2, float y2, const Colour& c) 
 void LaunchPaint::Image(const char* file, float x1, float y1, float x2, float y2, float s, float t) const {
 	Use({1.0f, 1.0f, 1.0f, 1.0f});
 	glEnable(GL_TEXTURE_2D);
-	if (CNamedTextures::Bind(file)) {
+	if (BindArt(file)) {
 		const float top = t > 0.0f ? 0.0f : -t;     // below 0: a tiled image, not flipped
 		const float bottom = t > 0.0f ? t : 0.0f;
 		glBegin(GL_QUADS);
@@ -110,7 +129,7 @@ void LaunchPaint::Fill(const std::vector<Point>& points, const Colour& c, float 
 	Use(c);
 	if (tile > 0.0f) {
 		glEnable(GL_TEXTURE_2D);
-		if (!CNamedTextures::Bind(HATCH)) return glDisable(GL_TEXTURE_2D);
+		if (!BindArt(HATCH)) return glDisable(GL_TEXTURE_2D);
 	}
 	glBegin(GL_TRIANGLE_FAN);
 	for (const auto& p: points) {
@@ -193,6 +212,27 @@ void LaunchPaint::Paragraph(const std::string& s, float x, float y, float room) 
 }
 
 void LaunchPaint::Dim(const Colour& c) { Rect(0.0f, 0.0f, width, height, c); }
+// Before the archive is mounted, use only the external splash or a retained,
+// bottom-up image of our own last fully covered frame.
+void LaunchPaint::Backdrop(unsigned texture, const std::string& path) {
+	Dim(theme.space);
+	if (!texture) {
+		if (!path.empty()) Image(path.c_str(), 0, 0, width, height, 1, 1);
+		return;
+	}
+	Use({1, 1, 1, 1});
+	glDisable(GL_BLEND);
+	glEnable(GL_TEXTURE_2D);
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glBegin(GL_QUADS);
+	glTexCoord2f(0, 0); glVertex2f(0, 0);
+	glTexCoord2f(1, 0); glVertex2f(width, 0);
+	glTexCoord2f(1, 1); glVertex2f(width, height);
+	glTexCoord2f(0, 1); glVertex2f(0, height);
+	glEnd();
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glDisable(GL_TEXTURE_2D);
+}
 void LaunchPaint::Ground() {
 	Dim(theme.space);
 	Image(NEBULA, 0.0f, 0.0f, width, height, 1.0f, 1.0f);

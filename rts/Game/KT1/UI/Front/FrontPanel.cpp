@@ -3,6 +3,7 @@
 #include "FrontPanel.h"
 #include "Game/KT1/Core/HudHost/HudHostRules.h"
 #include "FrontLua.h"
+#include "Game/KT1/UI/HudHost/SaveState.h"
 
 #include "Game/KT1/UI/HudHost/HudCoreState.h"
 #include "Game/KT1/UI/SoundManager/Sounds.h"
@@ -165,7 +166,11 @@ bool FrontPanel::Run(const Front::Ask& ask) {
 	else if (ask.what == "shadowdistance") Call("Spring.KT1.Zoom.SetShadowDistance", {ToKit(arg)});
 	else if (ask.what == "action") Call("WG.actions.Run", {ToKit(arg)});
 	else if (ask.what == "resetkeys") Call("WG.actions.ResetKeys");
-	else if (ask.what == "quit") Command("quitforce");
+	else if (ask.what == "save") {
+		// Queue in the same native handler as WG.saveState.Save. Keep the engine-only
+		// fallback for a session launched without the save-state widget.
+		if (!SaveState::Queue(arg.Str())) Command("save " + arg.Str() + " -y");
+	} else if (ask.what == "quit") Command("quitforce");
 	else if (ask.what == "echo") LOG("[FE] %s", arg.Str().c_str());
 	else if (ask.what == "restart") Call("Spring.Restart", {ToKit(ask.args[2]), ToKit(ask.args[3])});   // DESIGN: (kind, text, arguments, script)
 	else return false;

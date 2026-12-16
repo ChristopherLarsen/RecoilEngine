@@ -2,6 +2,7 @@
 
 #include "FrontHost.h"
 #include "FrontLaunch.h"
+#include "FrontLoading.h"
 
 #include "Game/KT1/Core/Front/Script.h"
 #include "Game/KT1/Core/HudKit/Format.h"
@@ -232,6 +233,11 @@ void Host::Join(const Value& join) {
 	Value entry = join;
 	entry.Set("at", Value::Float(static_cast<float>(std::time(nullptr))));
 	Remember("lastJoin", entry);
+	const auto& catalog = data.Catalog();
+	if (!catalog.maps.empty() && !Folder().empty()) {
+		const auto side = catalog.sides.empty() ? std::string() : catalog.sides.front();
+		FrontLoading::JoinReturn(Core::Front::MenuScript(catalog.maps.front().name, side, Folder(), ConfigFile(), Facts::MenuScript()));
+	}
 	Restart("join", "app.joining", Core::Front::JoinScript(join.At("hostIP").Str(), join.At("port").Text(), join.At("name").Str(), join.At("password").Str()));
 }
 

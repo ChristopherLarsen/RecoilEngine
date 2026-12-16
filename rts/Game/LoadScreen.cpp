@@ -331,6 +331,7 @@ bool CLoadScreen::Draw()
 
 	if (!mtLoading)
 		globalRendering->SwapBuffers(true, false);
+	if (!mtLoading) KT1::FrontLoading::Presented(); // KT1 hook: FrontLaunch
 
 	return true;
 }

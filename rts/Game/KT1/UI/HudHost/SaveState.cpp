@@ -142,8 +142,7 @@ void Save(lua_State* L, const std::string& name) {
 }
 int LSave(lua_State* L) {
 	const bool named = lua_type(L, 1) == LUA_TSTRING && lua_objlen(L, 1) > 0;
-	if (named) state.pending = lua_tostring(L, 1);
-	lua_pushboolean(L, named);
+	lua_pushboolean(L, named && Queue(lua_tostring(L, 1)));
 	return 1;
 }
 
@@ -268,10 +267,17 @@ int LGameFrame(lua_State* L) {                              // the widget, the f
 int LShutdown(lua_State* L) {
 	lua_pushnil(L);
 	lua_setglobal(L, "SaveStateSave");
+	state = {};
 	return 0;
 }
 
 } // namespace
+
+bool Queue(const std::string& name) {
+	if (state.spring == LUA_NOREF || name.empty()) return false;
+	state.pending = name;
+	return true;
+}
 
 int LMake(lua_State* L) {
 	lua_settop(L, 2);                                       // DESIGN: WG, Spring
