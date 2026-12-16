@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <string>
 
+#include "Game/GameSetup.h"
+#include "System/Log/ILog.h"
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
@@ -56,9 +58,14 @@ void Rally::Order(CUnit& u, const Kept& k, int32_t options) {
 // ECO-012 v4 R3 (b): a released land unit stays at rest before it first moves
 void Rally::Hold(CUnit& u) {
 	const int32_t delay = RA::MoveOffDelayFrames(state.values.moveOffDelay, GAME_SPEED);
-	if (delay <= 0) return;
+	// Keep the original speed if a release is reported again during the hold.
+	if (delay <= 0 || state.held.contains(u.id)) return;
 	const float speed = u.moveType->GetMaxSpeed() * GAME_SPEED;
-	if (speed > 0 && SetSpeed(u, 0)) state.held[u.id] = {gs->GetLuaSimFrame() + delay, speed};
+	if (speed > 0 && SetSpeed(u, 0)) {
+		state.held[u.id] = {gs->GetLuaSimFrame() + delay, speed};
+		if (CGameSetup::GetModOptions().contains("opening_trial"))
+			LOG("[OPEN] held unit=%d speed=%.3f until=%d", u.id, speed, state.held[u.id].at);
+	}
 }
 
 static bool GuardGone(const RA::KeptOrder& o) {
@@ -221,7 +228,11 @@ void Rally::Frame(int32_t f) {
 			++it;
 			continue;
 		}
-		if (u != nullptr) SetSpeed(*u, it->second.speed);
+		if (u != nullptr) {
+			SetSpeed(*u, it->second.speed);
+			if (CGameSetup::GetModOptions().contains("opening_trial"))
+				LOG("[OPEN] released unit=%d speed=%.3f", u->id, u->moveType->GetMaxSpeed() * GAME_SPEED);
+		}
 		it = state.held.erase(it);
 	}
 	std::vector<int32_t> due;
