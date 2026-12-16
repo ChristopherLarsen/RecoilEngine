@@ -59,8 +59,9 @@ private:
 		d.buttons.push_back({.label = T("profiles.create"), .primary = true, .fn = [this] { Render(); }, .before = [this] {
 			auto* e = host.El("pf-name");
 			const auto name = F::BuildStamp::Trim(e == nullptr ? std::string() : std::string(e->GetAttribute<Rml::String>("value", "")));
-			if (!HudProfile::Create(name)) host.Toast(T("profiles.bad_name"), WHY);
-			return true;
+			if (HudProfile::Create(name)) return true;
+			host.Toast(T("profiles.bad_name"), WHY);
+			return false;
 		}});
 		d.buttons.push_back({.label = T("dlg.cancel"), .cancel = true});
 		host.Open(std::move(d));

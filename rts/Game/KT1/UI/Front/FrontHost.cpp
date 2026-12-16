@@ -130,7 +130,7 @@ void Host::Close() {
 	if (closed.onClose) closed.onClose();
 }
 bool Host::DialogCancels() const {
-	return open && std::any_of(dialog.buttons.begin(), dialog.buttons.end(), [](const DialogButton& b) { return b.cancel; });
+	return open && std::any_of(dialog.buttons.begin(), dialog.buttons.end(), [](const DialogButton& b) { return b.cancel && !b.disabled; });
 }
 void Host::Press(const DialogButton& b) {
 	if (b.before && !b.before()) return;
@@ -143,6 +143,7 @@ bool Host::DialogKey(int key) {
 	const DialogButton* primary = nullptr;
 	const DialogButton* cancel = nullptr;
 	for (const auto& b: dialog.buttons) {
+		if (b.disabled) continue;
 		if (b.primary) primary = &b;
 		if (b.cancel) cancel = &b;
 	}

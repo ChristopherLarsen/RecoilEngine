@@ -167,7 +167,7 @@ private:
 		menu->Open(static_cast<int>(M::Float(M::TeamParam(L, M::MyTeam(), "mch_recall_vote"), 0.0f)));
 	}
 	void MenuAction() {
-		if (host->DialogCancels()) host->Close();
+		if (host->DialogCancels()) host->DialogKey(Front::Key::ESC);
 		else OpenMenu();
 	}
 	void QuickSave() {

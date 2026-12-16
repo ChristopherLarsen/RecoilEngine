@@ -31,7 +31,16 @@ public:
 		Prepare();
 		Render();
 	}
-	void Leave() override { rows.clear(); }
+	void Leave() override {
+		// Direct navigation can leave the page without a button press or another timer tick.
+		if (pending) {
+			pending = leave = false;
+			countdown = 0.0f;
+			host.Close();
+			Video::Write(before);
+		}
+		rows.clear();
+	}
 	void Update(float dt) override {
 		th.Update();
 		if (countdown <= 0.0f) return;
@@ -166,6 +175,7 @@ private:
 		const auto given = HudMatch::ModOption("fe_revert_s");
 		pending = true;
 		countdown = given.empty() ? REVERT_SECONDS : static_cast<float>(std::atof(given.c_str()));
+		if (!(countdown > 0.0f) || !std::isfinite(countdown)) countdown = REVERT_SECONDS;
 		Dialog d;
 		d.title = T("options.keep.title");
 		d.html = "<div class=\"fe-dlg-text\" id=\"fe-countdown\">" + CountdownText() + "</div>";
