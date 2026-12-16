@@ -134,7 +134,7 @@ bool Brain::WaveGoal(Team& t, WavePlan& plan) {
 	} else {
 		goal = EnemyTarget(t, "");
 	}
-	if (static_cast<float>(units.size()) < t.waveSize) return false;
+	if (units.empty() || static_cast<float>(units.size()) < t.waveSize) return false;
 	if (t.heldRest && !blocked) {   // AI-005-C: the held army goes for the enemy's start
 		goal.x = t.ex;
 		goal.z = t.ez;
@@ -157,7 +157,7 @@ bool Brain::WaveGoal(Team& t, WavePlan& plan) {
 void Brain::SendWave(Team& t) {
 	WavePlan plan;
 	plan.units = WavePool(t);
-	if (static_cast<float>(plan.units.size()) < t.waveSize || Frame() < F(A.attack_after) || !WaveGoal(t, plan)) return;
+	if (plan.units.empty() || static_cast<float>(plan.units.size()) < t.waveSize || Frame() < F(A.attack_after) || !WaveGoal(t, plan)) return;
 	LaunchWave(t, plan);
 	JoinFleet(t);
 }

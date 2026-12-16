@@ -97,13 +97,17 @@ public:
 	float Sin(float x) override { return std::sin(x); }
 	bool Give(int u, int cmd, const std::vector<float>& p, int opts) override {
 		given.push_back({u, cmd, p, opts});
+		if (cmd == CMD_LOAD_UNITS && loadAll) ++units[u].commands;
 		if (cmd == CMD_FIGHT && units.count(u) != 0) units[u].commands = 1;   // a move order is queued until the test says it is over
 		return true;
 	}
 	float rate = 1, extraMass = 0, extraEnergy = 0;
 	void AddExtra(int, float mass, float energy) override { extraMass += mass; extraEnergy += energy; }
 	void SetBuildRate(int, float k) override { rate *= k; }
-	void SelectLoad(int, const std::vector<int>&, std::vector<int>&, std::vector<int>&) override {}
+	bool loadAll = false;
+	void SelectLoad(int, const std::vector<int>& ids, std::vector<int>& taken, std::vector<int>&) override {
+		if (loadAll) taken = ids;
+	}
 	float SiloStore(int) override { return -1; }
 	std::vector<int> UpgradeTasks() override { return {}; }
 	bool Upgrading(int u) override { return upgrading == u; }
@@ -276,6 +280,30 @@ KT1_CASE("AI-TRANSFER-WORK", "14-071: transfers start polling on the new owner, 
 	KT1_CHECK(first == t.retask.at(8));
 	b.UnitGiven(7, 4, 1, 0);
 	KT1_CHECK(!t.nextPoll.contains(7));
+}
+
+KT1_CASE("AI-FERRY-PICKUP", "14-052/067: passengers accepted by a ferry receive no same-frame group route") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs[4] = MakeDef("T1-AIR-TRANS-A", true);
+	b.config.values.carry_min = 1;
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	t.detour = true;
+	t.waveSize = 1;
+	t.sx = t.sz = 1000;
+	t.ex = t.ez = 3000;
+	t.pool.insert(6);
+	w.units[6] = {1, 0, {1000, 0, 1000}};
+	w.units[7] = {4, 0, {1000, 0, 1000}};
+	w.loadAll = true;
+	w.frame = b.config.fps;
+	b.GameFrame(w.frame);
+	KT1_CHECK(t.carried.contains(6) && t.carryBusy.contains(7));
+	KT1_CHECK(t.pool.empty() && t.inWave.empty() && t.waves.empty());
+	for (const Given& g : w.given) KT1_CHECK(g.unit != 6);
 }
 
 KT1_CASE("AI-FERRY-REUSE", "14-067: a completed ferry returns to the pool while a second is still busy") {
