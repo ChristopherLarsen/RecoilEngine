@@ -40,6 +40,14 @@ KT1_CASE("ABORTNAV-GUARD", "a repeat inside 0.52 s from the same player is refus
 	KT1_CHECK(GuardOk(s, 0, 105));                                            // the guard's 5 ticks are over
 }
 
+KT1_CASE("ABORTNAV-MOBILE", "03-090: an immobile factory never consumes the interruption and a repeated engineer refocuses once") {
+	const State s = Roster();
+	const Fact factory{8, BUILDER_DEF, true, false};
+	const Fact engineer{7, BUILDER_DEF, true, true};
+	KT1_CHECK(EligibleUnits(s, {factory}).empty());
+	KT1_CHECK(EligibleUnits(s, {factory, engineer, engineer}) == std::vector<int32_t>{7});
+}
+
 KT1_CASE("ABORTNAV-GAP", "gap 80 at a build distance of 80 starts the work where the builder stands; gap 81 ends the order") {
 	const Def builder{true, false, 80, 16, 8, 49};   // larger footprint side 16
 	const Def target{false, false, 0, 8, 24, 49};    // larger skirt side 24

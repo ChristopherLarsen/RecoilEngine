@@ -29,7 +29,7 @@ public:
 	bool SetFrontMoveCommandPos(const float3& pos);
 
 	void StopMove() override;
-	void AbortMove();
+	void AbortMove(bool dropHere = false);
 	void StopMoveAndKeepPointing(const float3& p, const float r, bool b);
 	void StopMoveAndFinishCommand() {
 		StopMove();

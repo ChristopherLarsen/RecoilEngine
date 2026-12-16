@@ -1303,7 +1303,7 @@ void CMobileCAI::StopMove()
 
 // KT1 hook: AbortNav (03-090) -- stop the navigator now; the flag tells the next
 // Execute/BuilderCAI/unload pass to end (or not re-goal) the move it was serving.
-void CMobileCAI::AbortMove()
+void CMobileCAI::AbortMove(bool dropHere)
 {
 	if (owner == nullptr || owner->moveType == nullptr)
 		return;
@@ -1312,7 +1312,9 @@ void CMobileCAI::AbortMove()
 
 	StopMove();
 
-	if (wasMoving)
+	// The automatic unload is requested precisely when a transport has
+	// stopped. A completed navigator must still pass it to the executor.
+	if (wasMoving || dropHere)
 		abortedMove = true;
 }
 
@@ -2132,6 +2134,7 @@ bool CMobileCAI::FindEmptyDropSpots(float3 startpos, float3 endpos, std::vector<
 	// remaining spots
 	while (ti != transportees.end()) {
 		const float3 gap = spreadVector * ti->unit->radius;
+		const float3 previous = nextPos;
 		nextPos += gap;
 
 		if (startpos.SqDistance(nextPos) > maxDist)
@@ -2140,8 +2143,12 @@ bool CMobileCAI::FindEmptyDropSpots(float3 startpos, float3 endpos, std::vector<
 		nextPos.y = CGround::GetHeightAboveWater(nextPos.x, nextPos.z);
 
 		// check landing spot is ok for landing on
-		if (!SpotIsClear(nextPos, ti->unit))
+		if (!SpotIsClear(nextPos, ti->unit)) {
+			// A drop directly below a stationary transport can have no
+			// horizontal approach. Do not retry the same blocked spot forever.
+			if (nextPos.x == previous.x && nextPos.z == previous.z) break;
 			continue;
+		}
 
 		dropSpots.push_back(nextPos);
 		nextPos += gap;
@@ -2161,7 +2168,7 @@ void CMobileCAI::UnloadUnits_Land(Command& c)
 	float3 unloadPos;
 
 	for (const CUnit::TransportedUnit& tu: transportees) {
-		const float3 pos = c.GetPos(0);
+		const float3 pos = abortedMove ? owner->pos : c.GetPos(0);
 
 		const float radius = c.GetParam(3);
 		const float spread = (tu.unit)->radius * owner->unitDef->unloadSpread;
@@ -2189,6 +2196,7 @@ void CMobileCAI::UnloadUnits_Drop(Command& c)
 	RECOIL_DETAILED_TRACY_ZONE;
 	const auto& transportees = owner->transportedUnits;
 
+	const auto opts = c.GetOpts();  // FinishCommand pops c before the per-unit drops are queued.
 	const float3 startingDropPos = c.GetPos(0);
 	const float3 approachVector = (startingDropPos - owner->pos).Normalize();
 
@@ -2203,14 +2211,11 @@ void CMobileCAI::UnloadUnits_Drop(Command& c)
 		auto di = dropSpots.rbegin();
 
 		for (; ti != transportees.end() && di != dropSpots.rend(); ++ti, ++di) {
-			commandQue.push_front(Command(CMD_UNLOAD_UNIT, c.GetOpts() | INTERNAL_ORDER, *di));
+			commandQue.push_front(Command(CMD_UNLOAD_UNIT, opts | INTERNAL_ORDER, *di));
 		}
 
 		SlowUpdate();
-		return;
 	}
-
-	StopMoveAndFinishCommand();
 }
 
 

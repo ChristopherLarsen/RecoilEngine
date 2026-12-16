@@ -46,6 +46,7 @@ struct State {
 struct Fact {
 	int32_t id = 0, def = 0;
 	bool alive = false;
+	bool navigator = true;  // Static factories build but have no interruptible path.
 };
 
 // ENGINEER + COMMAND only; a dead unit is skipped whatever its def

@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/AbortNav/AbortNavState.h"
 
 #include <algorithm>
+#include <set>
 
 namespace KT1::Core::AbortNav {
 
@@ -12,8 +13,9 @@ bool Eligible(const Def* d) { return d != nullptr && (d->builder || d->command);
 
 std::vector<int32_t> EligibleUnits(const State& s, const std::vector<Fact>& units) {
 	std::vector<int32_t> out;
+	std::set<int32_t> seen;
 	for (const Fact& u : units) {
-		if (!u.alive) continue;
+		if (!u.alive || !u.navigator || !seen.insert(u.id).second) continue;
 		const auto it = s.defs.find(u.def);
 		if (Eligible(it != s.defs.end() ? &it->second : nullptr)) out.push_back(u.id);
 	}

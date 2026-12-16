@@ -120,6 +120,8 @@ int32_t AbortNav::Abort(const std::vector<int32_t>& ids, int32_t player) {
 		f.id = id;
 		f.def = u != nullptr ? u->unitDef->id : 0;
 		f.alive = u != nullptr && (team == Doors::NO_UNIT || u->team == team);
+		f.navigator = f.alive && !u->beingBuilt && !u->unitDef->IsImmobileUnit() && u->moveType != nullptr
+			&& dynamic_cast<const CMobileCAI*>(u->commandAI) != nullptr;
 		facts.push_back(f);
 	}
 	const std::vector<int32_t> units = AN::EligibleUnits(state, facts);
@@ -192,7 +194,7 @@ void AbortNav::Frame(int32_t) {
 		if (!AN::TransportMayDrop(state.values, u->speed.Length2D(), Dist2D(u->pos, front.GetPos(0)), Dist2D(u->pos, goal),
 		                          u->pos.y - goal.y, hover))
 			continue;
-		if (CMobileCAI* m = dynamic_cast<CMobileCAI*>(u->commandAI)) m->AbortMove();
+		if (CMobileCAI* m = dynamic_cast<CMobileCAI*>(u->commandAI)) m->AbortMove(true);
 	}
 }
 
