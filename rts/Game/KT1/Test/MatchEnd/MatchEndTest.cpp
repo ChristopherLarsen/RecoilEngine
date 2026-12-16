@@ -34,6 +34,8 @@ struct Fake final : World {
 		return alive.contains(t) && (any == 0 || (flags & any) != 0) && (flags & never) == 0;
 	}
 	void DestroyAll(int32_t t) override { told += " kill" + std::to_string(t); }
+	bool replace = false;
+	bool ReplaceByAI(int32_t t) override { return replace && ai.insert(t).second; }
 	void Depart(int32_t t) override { alive.erase(t); }
 	void KillTeam(int32_t) override {}
 	std::map<std::pair<int32_t, std::string>, float> nums;
@@ -327,6 +329,33 @@ KT1_CASE("MATCHEND-EXIT-REASON", "01-019: confirmed exits end control now, conne
 	KT1_CHECK(b.Return(1) && !b.Leaving(1) && s.inPlay.contains(1));
 	KT1_CHECK(b.Leave(1, 22, DepartureWait(2, false, 300)));
 	KT1_CHECK(!s.inPlay.contains(1) && s.defeatedAt.at(1) == 22);
+}
+
+KT1_CASE("MATCHEND-AI-REPLACEMENT", "reconnection cancels takeover and a replacement inherits no human votes") {
+	State s;
+	s.values = Set();
+	Fake w;
+	w.replace = true;
+	w.friends = {{0, 1}};
+	Book b(s, w);
+	b.Begin("command");
+	KT1_CHECK(b.Leave(1, 1, 3));
+	b.Frame(2, false, true);
+	KT1_CHECK(b.Return(1) && w.ai.empty());
+	b.Frame(4, false, true);
+	KT1_CHECK(w.ai.empty() && b.Draw(1, true, 5) == nullptr);
+	KT1_CHECK(b.RequestRecall(0, 5) == nullptr && !s.votes.empty());
+	KT1_CHECK(b.Leave(1, 5, 2));
+	b.Frame(7, false, true);
+	KT1_CHECK(w.ai.count(1) && s.inPlay.count(1) && s.votes.empty() && s.offers.empty());
+	KT1_CHECK(b.Draw(0, true, 8) != nullptr && b.RequestRecall(0, 8) != nullptr);
+	KT1_CHECK(b.Leave(2, 9, 0) && w.ai.count(2));
+}
+
+KT1_CASE("MATCHEND-DISCONNECT-SECONDS", "disconnect delays support lobby and legacy settings and reject malformed numbers") {
+	KT1_CHECK(DisconnectSeconds("0") == 0 && DisconnectSeconds("10") == 10 && DisconnectSeconds("30") == 30);
+	KT1_CHECK(DisconnectSeconds("90") == 90 && DisconnectSeconds("120") == 120);
+	KT1_CHECK(DisconnectSeconds("10x") == 90 && DisconnectSeconds("999999999999") == 90);
 }
 
 KT1_CASE("MATCHEND-SAVE", "a save that reads back to the same bytes") {

@@ -137,7 +137,7 @@ private:
 	}
 
 	static bool Replacing() {   // AI-008: the lobby's choice that it takes over armies whose players left
-		const std::string v = MatchFacts::Option("ai_replacement");
+		const auto v = MatchFacts::Given("ai_replacement");
 		return v == "1" || v == "true";
 	}
 	// the armies this opponent plays, ascending: by its name, or, for demos, by mod option

@@ -97,6 +97,7 @@ bool Book::Qualifies(int32_t t) const {
 // CMD-013 R2: out of play now, units wait out the grace (or are handed over: MCH-006)
 void Book::Defeat(int32_t t, int32_t f, const char* why) {
 	s.inPlay.erase(t);
+	s.leaving.erase(t);
 	if (s.offers.erase(t)) w.Param(t, "mch_draw_offer", 0.0f, true);
 	s.defeatedAt[t] = f;
 	s.defeatHow[t] = why != nullptr ? why : "mode";
@@ -210,7 +211,8 @@ void Book::EvaluateVotes(int32_t f) {
 	for (size_t i = s.votes.size(); i > 0; --i) {
 		if (i > s.votes.size()) continue;
 		const Vote& v = s.votes[i - 1];
-		if (s.endingAt || AlliesOf(v.set) != v.allies) { CloseVote(i - 1, f, "cancelled"); continue; }
+		const bool hasAI = std::any_of(v.set.begin(), v.set.end(), [this](int32_t t) { return s.inPlay.count(t) && !Human(t); });
+		if (s.endingAt || hasAI || AlliesOf(v.set) != v.allies) { CloseVote(i - 1, f, "cancelled"); continue; }
 		int32_t n = 0, yes = 0, no = 0;
 		for (const int32_t t : v.set) {
 			if (s.inPlay.count(t) == 0) continue;
@@ -266,7 +268,21 @@ const char* Book::Cast(int32_t team, bool yes, int32_t f) {
 	return nullptr;
 }
 
-// abandoned: defeated, in every mode, once the disconnect delay (15-056) has run out with nobody back; wait 0 is at once
+// A connection can return before its deadline. Only then may AI control
+// become permanent, and a computer cannot inherit a human's consent.
+void Book::Abandon(int32_t t, int32_t f) {
+	if (s.resigned.count(t) || !w.ReplaceByAI(t)) {
+		Defeat(t, f, "disconnect");
+		return;
+	}
+	s.human[t] = false;
+	if (s.offers.erase(t)) w.Param(t, "mch_draw_offer", 0.0f, true);
+	CheckDraw(f);
+	EvaluateVotes(f);
+	w.Log("army " + Num(t) + " left: the computer takes it over, frame " + Num(f));
+}
+
+// An explicit departure bypasses the reconnect window.
 bool Book::Leave(int32_t team, int32_t f, int32_t wait) {
 	if (s.inPlay.count(team) == 0 || s.recalling.count(team)) return false;
 	if (wait > 0) {
@@ -274,7 +290,7 @@ bool Book::Leave(int32_t team, int32_t f, int32_t wait) {
 		return true;
 	}
 	s.leaving.erase(team);
-	Defeat(team, f, "disconnect");
+	Abandon(team, f);
 	if (!s.votes.empty()) {
 		EvaluateVotes(f);
 		for (const auto& v : s.votes) PublishVote(v, true);
@@ -335,7 +351,7 @@ void Book::Leavers(int32_t f) {
 	for (const auto& [t, at] : gone) {   // 15-056: the disconnect delay ran out with no player back
 		if (f < at) continue;
 		s.leaving.erase(t);
-		if (s.inPlay.count(t) > 0) Defeat(t, f, "disconnect");
+		if (s.inPlay.count(t) > 0) Abandon(t, f);
 	}
 	const std::vector<int32_t> out(s.recalling.begin(), s.recalling.end());
 	for (const int32_t t : out) {   // MCH-020 R1: the command units have left, the army is out in every mode

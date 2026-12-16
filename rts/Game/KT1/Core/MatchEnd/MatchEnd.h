@@ -22,6 +22,13 @@ inline int32_t DepartureWait(uint8_t reason, bool alreadyWaiting, int32_t reconn
 	return !alreadyWaiting && (reason == 1 || reason == 2) ? 0 : reconnectSteps;
 }
 
+inline int32_t DisconnectSeconds(std::string_view value) {
+	// 15-056: the three lobby choices plus the older registry's delays.
+	for (const int32_t seconds : {0, 10, 30, 60, 90, 120})
+		if (value == std::to_string(seconds)) return seconds;
+	return 90;
+}
+
 constexpr uint32_t SAVE_VERSION = 1;          // DESIGN: the save's format
 constexpr int32_t NEVER = INT32_MAX;          // DESIGN: the Lua's math.huge
 enum UnitKind : int32_t { COMMAND = 1, STRUCTURE = 2, BUILDER = 4, WALL = 8 };   // DESIGN: the bits of Kinds
@@ -82,6 +89,7 @@ public:
 	virtual bool Civilian(int32_t team) const = 0;
 	virtual bool AnyBuilt(int32_t team, int32_t any, int32_t never) const = 0;   // a built unit of any of the kinds (0: any kind) and none of `never`
 	virtual void DestroyAll(int32_t team) = 0;
+	virtual bool ReplaceByAI(int32_t) { return false; }
 	virtual void Depart(int32_t team) = 0;                                // the command units leave: no wreck, no blast
 	virtual void KillTeam(int32_t team) = 0;
 	virtual void Param(int32_t team, const char* key, const std::string& value) = 0;
@@ -125,6 +133,7 @@ private:
 	void Depart(const std::vector<int32_t>& set);
 	void CloseVote(size_t i, int32_t f, const char* result);
 	void EvaluateVotes(int32_t f);
+	void Abandon(int32_t t, int32_t f);
 	void Defeat(int32_t t, int32_t f, const char* why);
 	void Over(const std::vector<int32_t>& winners, const std::string& how);
 	bool Qualifies(int32_t team) const;

@@ -259,6 +259,13 @@ void RelationsApi::Removing(int32_t team) {
 	if (Relations* r = Relations::Find()) r->Removing(team);
 }
 
+void RelationsApi::Reconnected(int32_t team) {
+	Relations* r = Relations::Find();
+	if (r == nullptr || !r->state.disconnected.erase(team)) return;
+	Doors::TeamParam(team, "mch_disconnected", 0.0f, Doors::PUBLIC);
+	CPlayer::UpdateControlledTeams();
+}
+
 void RelationsApi::Disconnected(int32_t team) {
 	Relations* r = Relations::Find();
 	if (r == nullptr) return;

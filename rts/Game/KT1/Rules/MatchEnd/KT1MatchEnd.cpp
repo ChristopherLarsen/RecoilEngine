@@ -161,6 +161,7 @@ public:
 		RelationsApi::Removing(t);
 		Kill(t, false);
 	}
+	bool ReplaceByAI(int32_t t) override { return !book.test && AiApi::Takeover(t); }
 	void Depart(int32_t t) override { Kill(t, true); }
 	void KillTeam(int32_t t) override { if (CTeam* team = teamHandler.Team(t)) team->Died(); }
 	void Param(int32_t t, const char* key, const std::string& value) override {
@@ -180,6 +181,7 @@ public:
 		std::vector<int32_t> left;
 		for (const int32_t other : book.inPlay)
 			if (other != t && !Civilian(other)) left.push_back(other);   // PARITY:15-095 only surviving, non-civilian armies
+		RelationsApi::Reconnected(t);
 		UnitCapApi::Defeated(t, left);
 		const auto how = book.defeatHow.find(t);
 		if (how != book.defeatHow.end() && how->second == "disconnect") RelationsApi::Abandoned(t, f);
@@ -279,11 +281,7 @@ bool Commanded(int32_t t, bool now) {   // by a connected player, or (!now) by a
 
 // 15-056: the steps an abandoned army is kept for a player to come back: the lobby's disconnect delay
 int32_t DisconnectWait() {
-	std::string d = MatchFacts::Option("disconnect_delay");
-	if (d.empty()) d = MatchFacts::Option("opt_disconnect_delay");
-	int32_t seconds = 90;   // PARITY:DisconnectionDelay the regular delay, the lobby's default
-	if (!d.empty() && std::isdigit(static_cast<unsigned char>(d[0]))) seconds = std::stoi(d);
-	return seconds * GAME_SPEED;
+	return ME::DisconnectSeconds(MatchFacts::Given("disconnect_delay").value_or("")) * GAME_SPEED;
 }
 }
 
@@ -312,14 +310,14 @@ void MatchEnd::Left(uint8_t reason) {
 		if (taken) {
 			RelationsApi::Disconnected(team);
 			LOG("[MCH] army %d left: its allies take control, frame %d", team, gs->GetLuaSimFrame());
-		} else if (AiApi::Takeover(team)) {
-			LOG("[MCH] army %d left: the computer takes it over, frame %d", team, gs->GetLuaSimFrame());
+			Asked(*this).book.Return(team);   // clear a previous disconnect deadline
 		} else {
+			RelationsApi::Reconnected(team);   // the last human controlling this army left
 			const int32_t wait = Core::MatchEnd::DepartureWait(reason, state.leaving.contains(team), DisconnectWait());
 			Asked(*this).book.Leave(team, gs->GetLuaSimFrame(), wait);
 			if (wait > 0) {
 				LOG("[MCH] army %d left: out unless a player is back within %d steps, frame %d", team, wait, gs->GetLuaSimFrame());
-			} else {
+			} else if (!state.inPlay.contains(team)) {
 				LOG("[MCH] army %d left: defeated, frame %d", team, gs->GetLuaSimFrame());
 			}
 		}
@@ -360,6 +358,8 @@ bool MatchEnd::Message(int32_t team, const std::string& msg) {
 
 void MatchEnd::RunPass(const std::string&, int f) {
 	const Core::MatchOptions::Value allied = MatchOptionsApi::Get("allied_victory");
+	for (const int32_t t : state.inPlay)
+		if (RelationsApi::IsDisconnected(t) && Commanded(t, true)) RelationsApi::Reconnected(t);
 	std::vector<int32_t> back;
 	for (const auto& [t, at] : state.leaving) if (Commanded(t, true)) back.push_back(t);
 	for (const int32_t t : back) Asked(*this).book.Return(t);   // 15-056: a player is back before the delay ran out
