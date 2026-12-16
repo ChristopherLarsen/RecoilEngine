@@ -22,7 +22,7 @@ KT1_CASE("UNITMAT-COMMANDER-SCALE", "only the four base Commander models get vis
 	KT1_CHECK(CommanderScale("t0_land_cmd_a") == 0.80f);
 	KT1_CHECK(CommanderScale("t0_land_cmd_x") == 1.95f);
 	KT1_CHECK(CommanderScale("t0_land_cmd_y") == 0.73f);
-	KT1_CHECK(CommanderScale("t0_land_cmd_z") == 1.24f);
+	KT1_CHECK(CommanderScale("t0_land_cmd_z") == 0.90f);
 	KT1_CHECK(CommanderScale("t3_land_deputy_a") == 1.0f);
 	KT1_CHECK(CommanderScale("") == 1.0f);
 }

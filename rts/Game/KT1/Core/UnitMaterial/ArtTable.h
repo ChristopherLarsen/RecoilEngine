@@ -20,7 +20,7 @@ constexpr float CommanderScale(std::string_view model) {
 	if (model == "t0_land_cmd_a") return 0.80f;
 	if (model == "t0_land_cmd_x") return 1.95f;
 	if (model == "t0_land_cmd_y") return 0.73f;
-	if (model == "t0_land_cmd_z") return 1.24f;
+	if (model == "t0_land_cmd_z") return 0.90f;
 	return 1.0f;
 }
 
