@@ -139,6 +139,18 @@ float TransportSpeedFactor(float maxSpeed, float sumReduction, float capFraction
 enum class DockFront : uint8_t { Patrol, Fight, Guard, Other };
 bool BreaksOffToPad(DockFront front, bool patrolQueued, bool internal);
 
+enum class PadSearch : uint8_t { DockOrder, LowFuel, Damage };
+
+// SPC-012 R2/R8 and ORD-004 R9. Candidates are live own platforms able
+// to take the aircraft's size. A busy pad may accept an explicit wait.
+struct PadChoice {
+	int32_t unit = -1;
+	float distance = 0;
+	bool available = false;
+
+	void Consider(PadSearch search, float scan, int32_t id, float range, bool room);
+};
+
 bool HoverInsteadOfLand(float hoverHeight, bool loading, int32_t loaded);
 // the idle lowering's target height: never below the transport hover height
 float IdleTargetHeight(float height, float hoverHeight);

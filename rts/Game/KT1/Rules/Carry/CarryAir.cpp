@@ -318,11 +318,11 @@ bool Carry::MayBreakOff(const CUnit& u) const {
 	return CY::BreaksOffToPad(DockFrontOf(FrontId(u)), FrontId(u, i) != 0, queue.front().IsInternalOrder());
 }
 
-void Carry::LowDock(int32_t a) {
+void Carry::LowDock(int32_t a, int32_t pad) {
 	CUnit* u = Unit(a);
 	if (u == nullptr || u->isDead || !state.Of(u->unitDef->id).canDock || u->GetTransporter() != nullptr
 		|| state.carrierOf.count(a) || state.padOf.count(a) || !MayBreakOff(*u)) return;
-	const int32_t pad = NearestPad(a);
+	if (pad < 0) pad = FindPad(a, CY::PadSearch::LowFuel);
 	if (pad >= 0) Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_DOCK), 0.0f, static_cast<float>(pad)}, ALT_KEY);   // the patrol or guard stays behind it
 }
 
@@ -338,14 +338,14 @@ void Carry::DamagedDock() {
 	}
 	for (const int32_t a : hurt) {
 		const CUnit* u = Unit(a);
-		const int32_t pad = NearestPad(a);
-		if (pad < 0) continue;   // PARITY: NearestPad keeps to the scan radius (faf-re Unit::FindPlatform)
+		const int32_t pad = FindPad(a, CY::PadSearch::Damage);
+		if (pad < 0) continue;
 		QuadFieldQuery q;
 		quadField.GetUnitsExact(q, u->pos - float3(u->losRadius, 0.0f, u->losRadius), u->pos + float3(u->losRadius, 0.0f, u->losRadius));
 		const bool enemy = std::any_of(q.units->begin(), q.units->end(), [u](const CUnit* o) {
 			return !teamHandler.AlliedTeams(u->team, o->team) && (o->losStatus[u->allyteam] & LOS_INLOS) != 0 && u->pos.distance2D(o->pos) <= u->losRadius;
 		});
-		if (!enemy) LowDock(a);
+		if (!enemy) LowDock(a, pad);
 	}
 }
 

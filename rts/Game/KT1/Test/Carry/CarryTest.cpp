@@ -114,6 +114,46 @@ KT1_CASE("CARRY-BREAKOFF-GUARD", "11-079: a guarding aircraft breaks off to a pa
 	KT1_CHECK(!BreaksOffToPad(DockFront::Other, true, false));
 }
 
+KT1_CASE("CARRY-PAD-ORDER", "SPC-012-I a dock order chooses the nearest free pad, then the nearest busy pad") {
+	constexpr float scan = 37.5f * 8.0f;   // parity carry.json
+	constexpr auto order = PadSearch::DockOrder;
+	PadChoice best;
+	// The aircraft at x=20 MU sees a full g at x=0 and a free h at x=200.
+	best.Consider(order, scan, 1, 20.0f * 8.0f, false);
+	best.Consider(order, scan, 2, 180.0f * 8.0f, true);
+	KT1_CHECK_EQ(best.unit, 2);
+	best.Consider(order, scan, 3, 80.0f, true);
+	best.Consider(order, scan, 4, 20.0f, false);
+	KT1_CHECK_EQ(best.unit, 3);
+	PadChoice busy;
+	busy.Consider(order, scan, 7, 400.0f, false);
+	busy.Consider(order, scan, 5, 400.0f, false);
+	KT1_CHECK_EQ(busy.unit, 5);
+	busy.Consider(order, scan, 9, 350.0f, false);
+	KT1_CHECK_EQ(busy.unit, 9);
+}
+
+KT1_CASE("CARRY-PAD-PATROL", "SPC-012-loop low fuel reaches a distant pad while damage keeps the local scan") {
+	constexpr float scan = 37.5f * 8.0f;
+	constexpr float patrol = 60.0f * 8.0f;
+	PadChoice fuel, damage;
+	KT1_CHECK(BreaksOffToPad(DockFront::Fight, true, true));
+	fuel.Consider(PadSearch::LowFuel, scan, 1, 100.0f, false);
+	fuel.Consider(PadSearch::LowFuel, scan, 7, patrol, true);
+	damage.Consider(PadSearch::Damage, scan, 7, patrol, true);
+	KT1_CHECK_EQ(fuel.unit, 7);
+	KT1_CHECK_EQ(damage.unit, -1);
+	// Local automatic selection retains the lowest eligible id, including the scan boundary.
+	for (auto search : {PadSearch::LowFuel, PadSearch::Damage}) {
+		PadChoice local;
+		local.Consider(search, scan, 3, 100.0f, true);
+		local.Consider(search, scan, 2, scan, true);
+		local.Consider(search, scan, 1, 50.0f, false);
+		local.Consider(search, scan, 0, scan + 1.0f, true);
+		KT1_CHECK_EQ(local.unit, 2);
+	}
+}
+
 KT1_CASE("CARRY-PAD-COST", "11-046: a pad's own per-aircraft size wins; the staging cruiser takes a fighter, bomber or class-2 fighter in its one slot") {
 	Def cruiser;
 	cruiser.padSlots = 1.0f;     // PARITY:G0-SPC the original cruiser's one docking slot

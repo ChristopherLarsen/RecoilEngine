@@ -119,22 +119,21 @@ int32_t Carry::PickWaiting(int32_t pad) const {
 	return best.unit;
 }
 
-// PARITY: faf-re Unit::FindPlatform (port-partial-13c3): the original takes the first staging platform of the unit's own
-// army, in unit id order, that is finished and alive, within that platform's scan radius, and has room for the unit (a pad
-// a free spot that fits it, a carrier free storage). Not the nearest, and no fallback to a full one: none gives -1.
-int32_t Carry::NearestPad(int32_t a) const {
+// A player may order a distant dock. Low fuel also allows a distant return
+// when no local platform has room. Only the damage scan is range limited.
+int32_t Carry::FindPad(int32_t a, CY::PadSearch search) const {
 	const CUnit* u = Unit(a);
 	if (u == nullptr) return -1;   // DESIGN: -1 none
 	const float scan = config.patrolDockRadius * MU;   // PARITY:G0-SPC staging scan radius (patrol_dock_radius)
-	int32_t first = -1;            // DESIGN: -1 none
+	CY::PadChoice best;
 	for (const CUnit* p : unitHandler.GetActiveUnits()) {
 		if (p == u || p->team != u->team || !IsPad(p->id)) continue;   // PARITY: own army only
-		if (first >= 0 && p->id > first) continue;                            // PARITY: entity order, lowest id first
-		if (u->pos.distance2D(p->pos) > scan) continue;                       // PARITY: the platform's scan radius
-		if (!Fits(p->id, a)) continue;                                        // PARITY: TransportHasSpaceFor / available storage
-		first = p->id;
+		const bool room = Fits(p->id, a);
+		// Only a staging pad with enough total slots can take a waiting order.
+		if (!room && (search != CY::PadSearch::DockOrder || IsCarrier(p->id) || Size(p->id, a) > Capacity(p->id))) continue;
+		best.Consider(search, scan, p->id, u->pos.distance2D(p->pos), room);
 	}
-	return first;
+	return best.unit;
 }
 
 bool Carry::Needs(int32_t a) const {
@@ -199,7 +198,7 @@ void Carry::Fallback(const OrderIn& o, bool& remove) {
 	CUnit* u = Unit(o.unit);
 	if (u == nullptr || u->isDead) return;
 	int32_t pad = o.params.empty() ? state.Destination(o.unit) : static_cast<int32_t>(o.params[0]);
-	if (o.params.empty() && pad < 0) pad = NearestPad(o.unit);
+	if (o.params.empty() && pad < 0) pad = FindPad(o.unit, CY::PadSearch::DockOrder);
 	if (!IsPad(pad) || pad == o.unit || Unit(pad)->team != u->team || u->GetTransporter() != nullptr) return;
 	const auto at = state.padOf.find(o.unit);
 	if (at != state.padOf.end() && at->second == pad) {                       // SPC-012 R4: held until full, R7 then the next order

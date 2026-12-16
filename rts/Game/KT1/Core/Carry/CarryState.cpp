@@ -296,6 +296,22 @@ bool BreaksOffToPad(DockFront front, bool patrolQueued, bool internal) {
 	return (front == DockFront::Patrol || (front == DockFront::Fight && internal)) && patrolQueued;
 }
 
+void PadChoice::Consider(PadSearch search, float scan, int32_t id, float range, bool room) {
+	if (search == PadSearch::Damage && range > scan) return;
+	if (search != PadSearch::DockOrder && !room) return;
+	if (unit >= 0) {
+		if (available != room) {
+			if (!room) return;
+		} else if (search != PadSearch::DockOrder && range <= scan && distance <= scan) {
+			// 13-003: retain the lowest-id local platform for automatic service.
+			if (id >= unit) return;
+		} else if (range > distance || (range == distance && id >= unit)) {
+			return;   // R2: nearest available, then nearest busy. R8: nearest free beyond the scan.
+		}
+	}
+	*this = {id, range, room};
+}
+
 float PadCost(const Def& pad, const Def& aircraft) {
 	if (pad.padEach) return *pad.padEach;
 	return aircraft.padSize.value_or(1.0f);

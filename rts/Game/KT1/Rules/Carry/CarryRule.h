@@ -82,7 +82,7 @@ public:
 	float FreeSlots(int32_t pad) const;
 	bool Fits(int32_t pad, int32_t a) const;
 	int32_t PickWaiting(int32_t pad) const;      // -1: none
-	int32_t NearestPad(int32_t a) const;         // -1: none
+	int32_t FindPad(int32_t a, Core::Carry::PadSearch search) const;   // -1: none
 	bool Needs(int32_t a) const;
 	void Leave(int32_t a);
 	void Attach(int32_t pad, int32_t a);
@@ -144,7 +144,7 @@ private:
 	std::array<float, 2> SpeedBase(const CUnit& u);   // the unaided max/wanted speeds, captured once (CarryAir.cpp)
 	void Penalise(int32_t a);
 	void Restore(int32_t a);
-	void LowDock(int32_t a);
+	void LowDock(int32_t a, int32_t pad = -1);
 	bool MayBreakOff(const CUnit& u) const;   // 11-079: its front lets it break off to a pad
 	void DamagedDock();
 	void FuelStep();
