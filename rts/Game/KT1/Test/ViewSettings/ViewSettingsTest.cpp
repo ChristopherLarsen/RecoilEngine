@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "Game/KT1/Draw/TerrainStack/CoastSchedule.h"
+#include "Game/KT1/Draw/WorldLooks/LookConfig.h"
 
 #include "Game/KT1/Core/ViewSettings/ViewCullState.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"
@@ -13,6 +14,13 @@
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::View;
+
+KT1_CASE("BLOOM-STRENGTH", "the original mix is the default and custom intensity stays within the compositing range") {
+	using KT1::Looks::BloomMix;
+	KT1_CHECK(BloomMix(100.0f) == 0.55f && BloomMix(50.0f) == 0.5f * BloomMix(100.0f));
+	KT1_CHECK(BloomMix(-1.0f) == BloomMix(25.0f) && BloomMix(200.0f) == BloomMix(150.0f));
+	KT1_CHECK(BloomMix(150.0f) > BloomMix(100.0f) && BloomMix(150.0f) < 1.0f);
+}
 
 KT1_CASE("WATER-COAST-SCHEDULE", "a pending coast upload is consumed even when drawing skips or repeats simulation frames") {
 	WaterCoast::Schedule coast;

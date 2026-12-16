@@ -4,10 +4,18 @@
 #ifndef KT1_LOOK_CONFIG_H
 #define KT1_LOOK_CONFIG_H
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::Looks {
+
+// The switch controls enablement separately. At 100% keep the original additive mix.
+inline float BloomMix(float percent) {
+	constexpr float ADD = 0.55f;   // DESIGN: fraction of blurred light added back
+	return ADD * (std::isfinite(percent) ? std::clamp(percent, 25.0f, 150.0f) : 100.0f) / 100.0f;
+}
 
 inline float AnimationSeconds(int step, float fraction) {
 	return (static_cast<float>(step) + fraction) * Core::Rate::StepSeconds();

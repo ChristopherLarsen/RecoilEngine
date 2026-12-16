@@ -204,6 +204,14 @@ void QualityRows(Host& host, std::vector<OptionRow>& rows) {
 	sky.get = [] { return Value(Video::Int("KardashevSky", 1) != 0); };
 	sky.set = [](const Value& v) { Video::SetInt("KardashevSky", v.Truthy() ? 1 : 0); };
 	rows.push_back(std::move(sky));
+	auto border = Row("v_mapborder", "options.video.mapborder", Switch(), Value(true));
+	if (border.label == "options.video.mapborder") border.label = "Map border";
+	border.get = [] { return Value(Video::Int("MapBorder", 1) != 0); };
+	border.set = [](const Value& v) {
+		Video::SetInt("MapBorder", v.Truthy() ? 1 : 0);
+		Video::Command(v.Truthy() ? "mapborder 1" : "mapborder 0");
+	};
+	rows.push_back(std::move(border));
 	auto cap = Engine("v_framecap", "options.video.framecap", {Value(0), Value(30), Value(60), Value(120), Value(144)}, 0, "KardashevFrameCap", nullptr);   // DESIGN: frames a second. KT1 lint: allow frame-literal a rate, not a count
 	cap.show = [](const Value& v) { return v.n == 0.0f ? T("options.off") : v.Text(); };
 	rows.push_back(std::move(cap));
@@ -220,6 +228,12 @@ void EffectRows(std::vector<OptionRow>& rows) {
 		r.get = [&e] { return Value(F::EffectOn(HudMatch::Config(e.key), e.def)); };
 		r.set = [&e](const Value& v) { Video::Presets().Set(e.key, v.Truthy() ? "1" : "0", Video::Hardware()); };
 		rows.push_back(std::move(r));
+		if (word == "fx.bloom") {
+			auto strength = Engine("v_bloomstrength", "options.video.bloomstrength", {Value(25), Value(50), Value(75), Value(100), Value(125), Value(150)}, 100, "KardashevBloomStrength", nullptr);   // DESIGN: percent
+			if (strength.label == "options.video.bloomstrength") strength.label = "Bloom intensity";
+			strength.show = [](const Value& v) { return v.Text() + "%"; };
+			rows.push_back(std::move(strength));
+		}
 	}
 }
 

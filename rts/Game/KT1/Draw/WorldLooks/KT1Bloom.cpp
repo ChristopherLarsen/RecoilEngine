@@ -33,7 +33,6 @@ constexpr const char* DOWN = "BloomDown";
 constexpr const char* BLUR = "BloomBlur";
 constexpr float THRESHOLD = 0.72f;   // DESIGN: brightness (0 to 1, the brightest channel) above which a pixel blooms
 constexpr float GAIN = 1.6f;         // DESIGN: strength of the bright pass
-constexpr float ADD = 0.55f;         // DESIGN: share of the blurred bloom added to the frame
 constexpr int SHRINK = 4;            // DESIGN: the buffers are at a quarter of the resolution
 constexpr float TAPS = 1.5f;         // DESIGN: between source texels, so four linear taps read 4 x 4
 constexpr float FADE_S = 0.5f;       // DESIGN: seconds to fade in or out with the guard
@@ -90,6 +89,7 @@ public:
 			polled = now;
 			polledOnce = true;
 			on = Looks::SettingOn("KardashevFxBloom", false);
+			mix = Looks::BloomMix(Looks::SettingNumber("KardashevBloomStrength", 100.0f));
 			limits = Looks::GuardLimits();
 		}
 		if (!on || failed || ZoomGates::Level(ctx.facts) > MAX_LEVEL) {
@@ -103,6 +103,10 @@ public:
 		fade = limits ? std::max(0.0f, fade - step) : std::min(1.0f, fade + step);
 		if (fade <= 0.0f || !Init()) return;
 		const ViewKey key = {globalRendering->viewSizeX, globalRendering->viewSizeY, globalRendering->viewPosX, globalRendering->viewPosY};
+		if (key[0] <= 0 || key[1] <= 0) {   // A minimized window is temporary. Never turn off bloom for it.
+			ready = false;
+			return;
+		}
 		if (!ready || key != made) {   // a changed frame: no copy, no add
 			ready = key == made || Make(key);
 			return;
@@ -167,7 +171,7 @@ private:
 		down->Disable();
 		Smooth();
 		Smooth();
-		const float add = ADD * fade;
+		const float add = mix * fade;
 		glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
 		glEnable(GL_TEXTURE_2D);
 		glEnable(GL_BLEND);
@@ -186,7 +190,7 @@ private:
 	DrawTarget screen, a, b;
 	ViewKey made = {};
 	spring_time last, polled;
-	float fade = 0.0f;
+	float fade = 0.0f, mix = 0.0f;
 	bool on = false, limits = false, ready = false, failed = false, timed = false, polledOnce = false;
 };
 
