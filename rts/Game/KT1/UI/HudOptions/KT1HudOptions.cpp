@@ -129,6 +129,7 @@ private:
 		Call("WG.hud.emit", {std::string("options")});
 	}
 	void Step(size_t i, int d) {
+		if (i >= rows.size() || rows[i].values.empty()) return;
 		auto& r = rows[i];
 		const int last = static_cast<int>(r.values.size()) - 1;
 		const auto previous = r.copy;

@@ -38,6 +38,13 @@ KT1_CASE("FRONT-PROFILE-NAME", "26-045/046 profile folders reject device aliases
 		KT1_CHECK(Profile::UsableName(name));
 }
 
+KT1_CASE("FRONT-PROFILE-FLAGS", "26-008/019 preserve explicit opt-outs only") {
+	const auto wrong = Profile::Read("return { _v = 2, quickexit = 'false', hidetips = 0 }");
+	KT1_CHECK(wrong.data.At("quickexit").IsNil() && wrong.data.At("hidetips").IsNil());
+	const auto valid = Profile::Read("return { _v = 2, quickexit = true, hidetips = false }");
+	KT1_CHECK(valid.data.At("quickexit").Truthy() && !valid.data.At("hidetips").Truthy());
+}
+
 KT1_CASE("FRONT-PROFILE", "the profile is read without running it, migrated, and written as the Lua writes it") {
 	const std::string text = "return {\n\t[\"_v\"] = 2,\n\t[\"fe\"] = {\n\t\t[\"setup\"] = {\n\t\t\t[1] = 0.5,\n\t\t\t[\"a\\\"b\"] = true,\n\t\t},\n\t},\n}\n";
 	auto p = Profile::Read(text);

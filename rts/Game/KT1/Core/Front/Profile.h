@@ -43,6 +43,12 @@ struct Profile {
 		out.data.Set("_v", Value());
 		if (from < 1) DropWrongTypes(out.data);
 		if (from < 2) IconSteps(out.data);
+		// Lua treats zero and "false" as true. Never skip the quit prompt or hide
+		// loading tips on the strength of a malformed stored preference.
+		for (const char* key: {"quickexit", "hidetips"}) {
+			const auto* value = out.data.Find(key);
+			if (value && value->kind != Value::Kind::Bool) out.data.Set(key, Value());
+		}
 		// 18-059: an older duplicate options row saved the lower-case spelling, including in v2 files.
 		// The toggle and renderer have always used alwaysIcons, so an explicit setting there wins.
 		if (const auto* old = out.data.Find("alwaysicons"); old && old->kind == Value::Kind::Bool) {
