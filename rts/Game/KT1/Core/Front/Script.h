@@ -26,16 +26,16 @@ struct ScriptFacts {
 	}
 };
 
-// gamedata/kt1_switches.lua Lines: every switch at its default, the running game's value before it; the optional HUD
-// selectors only when they are given as 0 or 1 (alone when `selectorsOnly`)
+// A menu restart needs the same explicit defaults as a fresh launch (including kt1_intel).
+// Only the HUD selectors carry over to the menu. A match restart also keeps rule overrides.
 inline std::vector<std::string> SwitchLines(const std::map<std::string, std::string>& defaults, const std::map<std::string, std::string>& options,
-		bool selectorsOnly) {
+		bool returningToMenu) {
 	std::map<std::string, std::string> out;
 	const auto given = [&options](const std::string& key) {
 		const auto o = options.find(key);
 		return o == options.end() ? std::string() : o->second;
 	};
-	if (!selectorsOnly) for (const auto& [key, def]: defaults) out[key] = given(key).empty() ? def : given(key);
+	for (const auto& [key, def]: defaults) out[key] = returningToMenu || given(key).empty() ? def : given(key);
 	for (const char* key: {"kt1_hudquick", "kt1_hudrangefilters"}) if (given(key) == "0" || given(key) == "1") out[key] = given(key);
 	std::vector<std::string> lines;
 	for (const auto& [key, value]: out) lines.push_back("\t\t" + key + "=" + value + ";");
