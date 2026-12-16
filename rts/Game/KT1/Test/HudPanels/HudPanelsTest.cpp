@@ -78,6 +78,8 @@ KT1_CASE("HUD-PANELS-TEAM-COLOURS", "18-063: self precedes alliance, palette cha
 	KT1_CHECK(TeamRole(1, 2, true) == "ally" && TeamRole(1, 1, true) == "self");
 	const TeamRgb first{0.2f, 0.5f, 0.7f}, changed{0.8f, 0.1f, 0.3f}, white{0.95f, 0.95f, 0.95f}, blue{0.25f, 0.5f, 0.95f};
 	KT1_CHECK(RoleColour(first, "default", "palette") == first && RoleColour(changed, "default", "palette") == changed);
+	KT1_CHECK(NextChoice("", false) == "green" && NextChoice("default", true) == "white");
+	KT1_CHECK(NextChoice("white", false) == "default" && NextChoice("blue", true) == "green");
 	KT1_CHECK(RoleColour(first, "default", "blue") == blue && RoleColour(changed, "white", "blue") == white);
 }
 KT1_CASE("HUD-PANELS-PING-ROUTING", "18-088/091/092: only allied pings, a timed overview pulse and short drags without deletion") {

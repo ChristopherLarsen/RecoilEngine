@@ -96,6 +96,8 @@ KT1_CASE("SAVE-MATCH-SCORE", "score samples retain progress-scaled value and old
 	MatchStats::State source;
 	source.begun = true;
 	source.counts = {{0, 1}};
+	source.Named(0, "Units_History").Set(17, 1);
+	source.Named(1, "Objectives.Held").Set(0, 2.5f);
 	source.Sample(0, 90);
 	source.fighting[0][90] = {42.5f, 3, 1000, 5, 1};
 	KT1_CHECK(RoundTrip(source).empty());
@@ -105,6 +107,7 @@ KT1_CASE("SAVE-MATCH-SCORE", "score samples retain progress-scaled value and old
 		out(source.begun, source.commandDeaths, source.counts);
 		if (version >= 2) out(source.series);
 		if (version >= 3) out(source.fighting);
+		if (version >= 4) out(source.stats);
 		MatchStats::State loaded;
 		loaded.Sample(7, 100);
 		loaded.fighting[7][100] = {};
@@ -114,10 +117,27 @@ KT1_CASE("SAVE-MATCH-SCORE", "score samples retain progress-scaled value and old
 		KT1_CHECK(loaded.Read(in, version) && reader.AtEnd());
 		KT1_CHECK(loaded.counts == source.counts && loaded.At(7, 100) == nullptr && loaded.At(0, 89) == nullptr);
 		KT1_CHECK(version == 1 ? loaded.series.empty() : loaded.series == source.series);
+		KT1_CHECK(loaded.Get(0, "Units_History") == 1 && loaded.Get(0, "Units_History", 17) == (version >= 4 ? 1 : 0));
+		KT1_CHECK(loaded.Get(1, "Objectives.Held") == (version >= 4 ? 2.5f : 0.0f));
 		const auto* score = loaded.At(0, 90);
 		if (version < 3) KT1_CHECK(score == nullptr);
 		else KT1_CHECK(score && score->massDestroyed == 42.5f && score->commanders == 1);
 	}
+}
+
+KT1_CASE("MATCH-STAT-BLUEPRINT", "same-class definitions retain independent counts per army and event") {
+	MatchStats::State s;
+	s.Bump(0, MatchStats::Built, MatchStats::Air, 5);
+	s.Bump(0, MatchStats::Built, MatchStats::Air, 7);
+	s.Bump(0, MatchStats::Lost, MatchStats::Air, 5);
+	s.Bump(1, MatchStats::Kills, MatchStats::Air, 5);
+	KT1_CHECK(s.Get(0, "Units_History") == 2 && s.Get(0, "Units_History", 7) == 1);
+	KT1_CHECK(s.Get(0, "Units_Killed", 5) == 1 && s.Get(0, "Units_Killed", 7) == 0);
+	KT1_CHECK(s.Get(1, "Enemies_Killed", 5) == 1 && s.Get(0, "Enemies_Killed") == 0);
+	s.Named(1, "Custom.Mass").Set(5, 12.25f);
+	s.Named(1, "Custom.Mass").Set(5, 3.5f);
+	KT1_CHECK(s.Get(1, "Custom.Mass") == 3.5f && s.Get(0, "Custom.Mass") == 0);
+	KT1_CHECK(RoundTrip(s).empty());
 }
 
 KT1_CASE("SAVE-MATCH-END", "MatchEnd, MatchFreeze, MatchStats, MatchStart, MatchObservers: mid-match chunks") {

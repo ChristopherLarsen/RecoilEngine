@@ -7,6 +7,9 @@
 #include "GameCheats.h"
 
 #include "Game/GameVersion.h"
+#include "Game/KT1/Core/Front/Launch.h"
+#include "Game/KT1/Core/Front/Options.h"
+#include "Game/KT1/Core/MatchOptions/UnitPresets.h"
 #include "Game/KT1/Core/Front/Saves.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -137,12 +140,39 @@ void GameMenu::Info() {
 	std::string t = Head(T("game.scenario")) + Row(T("game.info_map"), M::MapName()) + Row(T("game.info_game"), modInfo.humanName + " " + modInfo.version)
 		+ Row(T("game.info_build"), Facts::Build().Short()) + Row(T("game.info_engine"), SpringVersion::GetFull())
 		+ Row(T("game.info_session"), T(M::Replay() ? "game.session_replay" : "game.session_skirmish")) + Head(T("game.match_options"));
-	auto list = M::ModOptions();
-	std::erase_if(list, [](const auto& o) { return o.first.starts_with("setup_") || o.first.starts_with("m0_") || o.first.starts_with("fe_") || o.first == "frontend"; });
-	std::sort(list.begin(), list.end());
-	if (list.empty()) t += "<div class=\"fe-note\" style=\"padding: 2dp 6dp;\">" + T("game.default_rules") + "</div>";
-	for (auto [key, value]: list) {   // port 18-176: option keys as words
-		if (key.starts_with("kt1_")) key.erase(0, 4);
+	const auto list = M::ModOptions();
+	std::map<std::string, std::string> options(list.begin(), list.end());
+	// Use the same labels and choices as setup. Omitted choices still have a value.
+	for (const auto& row: F::SkirmishOptions(Facts::Development())) {
+		auto shown = F::MatchValue(row, options);
+		for (const auto& choice: row.choices) {
+			if (choice.value.Text() != shown) continue;
+			if (!choice.text.empty()) shown = T(choice.text, One(shown));
+			break;
+		}
+		if (row.key == "restrictions" && shown == "none") shown = T("skirmish.preset.none");
+		t += Row(row.literal ? row.label : T(row.label), shown);
+		options.erase(row.key);
+		options.erase("opt_" + row.key);
+	}
+	for (const auto& [raw, value]: options) {
+		if (raw.empty() || raw.starts_with("setup_") || raw.starts_with("m0_") || raw.starts_with("fe_") || raw == "frontend") continue;
+		std::string key = raw;
+		if (key.starts_with("kt1_") || key.starts_with("opt_")) key.erase(0, 4);
+		if (key.starts_with("restrict_")) {
+			for (auto item: F::Split(value, ',')) {
+				if (item.empty()) continue;
+				if (key == "restrict_presets") {
+					for (const auto& preset: Core::MatchOptions::UNIT_PRESETS) {
+						if (item != preset.key) continue;
+						item = T("skirmish.restr.p." + item);
+						break;
+					}
+				} else std::replace(item.begin(), item.end(), '_', ' ');
+				t += Row(T("skirmish.restr.banned"), item);
+			}
+			continue;
+		}
 		std::replace(key.begin(), key.end(), '_', ' ');
 		if (!key.empty()) key[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(key[0])));
 		t += Row(key, value);

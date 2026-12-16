@@ -123,6 +123,15 @@ KT1_CASE("FRONT-LOBBY-ROOM", "a room: join, ready, votes, chat, the start") {
 	guest.Join(" 127.0.0.1:9000 ", false);
 	t.Run(1);
 	KT1_CHECK(guest.Now() != nullptr && guest.Now()->players.size() == 2 && guest.Now()->players[1].colour == 2 && guest.Now()->options.at("unit_cap").n == 1000);
+	guest.Send("colour", V("value", 1));
+	t.Run(1);
+	KT1_CHECK(host.Now()->players[1].colour == 2);
+	guest.Send("colour", V("value", 99));
+	t.Run(1);
+	KT1_CHECK(host.Now()->players[1].colour == 2);
+	guest.Send("colour", V("value", 3));
+	t.Run(1);
+	KT1_CHECK(host.Now()->players[1].colour == 3);
 	guest.Send("say", V("text", "hi"));
 	guest.Send("faction", V("value", "Red"));
 	guest.Send("ready", V("value", true));

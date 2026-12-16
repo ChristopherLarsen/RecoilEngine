@@ -7,11 +7,12 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <string>
 #include <vector>
 
 namespace KT1::Core::MatchStats {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: v2 added class history, v3 adds the fighting totals at each archive step
+constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: v2 classes, v3 fighting samples, v4 named and blueprint statistics
 constexpr int32_t KINDS = 3, CLASSES = 6;   // DESIGN (stats_recorder.lua)
 enum Kind : int32_t { Built, Lost, Kills };
 enum Class : int32_t { Commander, Super, Air, Naval, Structure, Land };
@@ -38,12 +39,49 @@ struct Fighting {
 	template<class A> void Walk(A& a) { a(massDestroyed, massLost, energyDestroyed, energyLost, commanders); }
 };
 
+// 15-018/019: a path names one statistic, with an army total and optional per-definition values.
+struct Stat {
+	std::string name;
+	float value = 0;
+	std::map<int32_t, float> blueprints;
+
+	float Get(int32_t def) const {
+		if (def == 0) return value;
+		const auto it = blueprints.find(def);
+		return it == blueprints.end() ? 0.0f : it->second;
+	}
+	void Set(int32_t def, float n) {
+		if (def == 0) value = n;
+		else {
+			auto& previous = blueprints[def];
+			value += n - previous;
+			previous = n;
+		}
+	}
+	template<class A> void Walk(A& a) { a(name, value, blueprints); }
+};
+constexpr std::array<const char*, KINDS> STAT_NAMES = {"Units_History", "Units_Killed", "Enemies_Killed"};
+
 struct State {
+	std::map<int32_t, std::vector<Stat>> stats;
+	float Get(int32_t team, const std::string& name, int32_t def = 0) const {
+		const auto it = stats.find(team);
+		if (it != stats.end())
+			for (const auto& row: it->second) if (row.name == name) return row.Get(def);
+		return 0.0f;
+	}
+	Stat& Named(int32_t team, const std::string& name) {
+		auto& rows = stats[team];
+		for (auto& row: rows) if (row.name == name) return row;
+		return rows.emplace_back(Stat{name});
+	}
 	bool begun = false;
 	int32_t commandDeaths = 0;
 	std::map<int32_t, int32_t> counts;   // by team, kind and class
 	static int32_t Key(int32_t team, Kind k, Class c) { return (team * KINDS + k) * CLASSES + c; }
-	int32_t Bump(int32_t team, Kind k, Class c) {
+	int32_t Bump(int32_t team, Kind k, Class c, int32_t def = 0) {
+		auto& row = Named(team, STAT_NAMES[k]);
+		row.Set(def, row.Get(def) + 1.0f);
 		int32_t& n = counts[Key(team, k, c)];
 		n = n + 1;
 		return n;
@@ -67,12 +105,21 @@ struct State {
 		const auto item = t->second.find(frame);
 		return item == t->second.end() ? nullptr : &item->second;
 	}
-	template<class A> void Walk(A& a) { a(begun, commandDeaths, counts, series, fighting); }
+	template<class A> void Walk(A& a) { a(begun, commandDeaths, counts, series, fighting, stats); }
 	template<class A> bool Read(A& a, uint32_t version) {
 		if (version < 1 || version > SAVE_VERSION) return false;
 		a(begun, commandDeaths, counts);
 		if (version >= 2) a(series); else series.clear();
 		if (version >= 3) a(fighting); else fighting.clear();
+		if (version >= 4) a(stats);
+		else {
+			stats.clear();
+			// Older saves retain class totals but cannot identify the original blueprints.
+			for (const auto& [key, n]: counts) {
+				if (key < 0) continue;
+				Named(key / CLASSES / KINDS, STAT_NAMES[key / CLASSES % KINDS]).value += static_cast<float>(n);
+			}
+		}
 		return a.Ok();
 	}
 };

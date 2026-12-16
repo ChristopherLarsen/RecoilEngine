@@ -48,8 +48,8 @@ inline size_t StatsIndex(size_t count) {
 struct Disclosure {
 	bool score, economy, details;
 };
-inline Disclosure VisibleStats(bool allied, bool observer, bool gameOver, bool scoresOn) {
-	return {scoresOn || observer || gameOver, allied || observer, allied || observer || gameOver};
+inline Disclosure VisibleStats(bool allied, bool observer, bool gameOver, bool scoresOn, bool armyScore = true) {
+	return {(scoresOn && armyScore) || observer || gameOver, allied || observer, allied || observer || gameOver};
 }
 inline bool Before(int team, bool ally, int other, bool otherAlly, bool observer) {
 	return observer || ally == otherAlly ? team < other : ally;

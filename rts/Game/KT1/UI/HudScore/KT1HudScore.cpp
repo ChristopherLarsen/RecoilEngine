@@ -118,6 +118,7 @@ public:
 protected:
 	HudKit::Entry Doors() const override {
 		return {-35, {   // DESIGN: the widget's layer
+			{"step", "", "", {"hudOverlays.Relation"}},
 			{"api", "hudScore.Refresh", "redraw"},
 			{"api", "hudScore.Mode", "mode"},
 			{"api", "hudScore.CycleMode", "cycle"},
@@ -161,8 +162,10 @@ protected:
 	}
 
 	void Update(float dt) override {
+		const bool relationArg = std::holds_alternative<bool>(Arg(0));
+		originalColours = relationArg && ArgBool(0) && ProfileIs("relcol_score", false);
 		PortLeavesTest();
-		own = ArgNil(0);
+		own = ArgNil(0) || relationArg;   // relation flag, or the legacy mode string
 		const auto text = own ? modeText : ArgString(0);
 		const auto selected = text == "stored" ? Score::Mode::Stored : text == "net" ? Score::Mode::Net : Score::Mode::Income;
 		const auto now = Score::DisplayMode(selected, selected != Score::Mode::Stored && HoverResources());
@@ -285,7 +288,7 @@ private:
 		since = 0.0f;
 		const auto clock = ReadHudClockbar(L, false);
 		look.observer = M::Spectating() || M::Replay();
-		const auto view = ReadHudScore(L, look.mode, look.score, look.observer);
+		const auto view = ReadHudScore(L, look.mode, look.score, look.observer, originalColours);
 		if (!view || !clock) return;
 		const bool full = look.observer && M::FullView();
 		look.player = full ? -1 : view->playerTeam;
@@ -452,6 +455,7 @@ private:
 	float sizeX = 0.0f, sizeZ = 0.0f, rowLive = 0.0f, rowReplay = 0.0f, inset = 0.0f;
 	bool ranked = false, own = false, obsSeen = false, figureClick = false;
 	std::map<std::string, std::string> badges;
+	bool originalColours = false;
 	std::optional<std::string> lastMarkup;
 	float since = REFRESH;
 	std::optional<std::set<int>> fallen;         // leaf 18-101: the armies down at the last look

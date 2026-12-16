@@ -2,17 +2,18 @@
 // KT1 rule: MatchStats (version 1; LUA-FREE S27). Per army and unit class: units built, lost and killed, and the command units' deaths.
 //
 // Replaces:   LuaRules/Gadgets/stats_recorder.lua
-// Switch:     mod option kt1_matchstats (default off)
+// Switch:     mod option kt1_matchstats
 // Config:     none: classes from the unit defs
 // Timer:      KT1::MatchStats
 // Place:      an H07 pass at the gadget's layer (300) with its call-ins
 // Synced:     yes (it writes public rules params only); saved (Persist::Saved)
-//   team  <t>:  st_built_<class>, st_lost_<class>, st_kills_<class>
+//   team  <t>:  st_built_<class>, st_lost_<class>, st_kills_<class>, st_show_score
 //   game:       st_cmdkills = N, st_cmdkill_<i> = "<step>,<victim army>,<killer army or -1>"
 //
 // Differences from the Lua: the zeros are written at the first step; the counts survive a load.
 // KT1 lint: allow direct-write public rules params; the rule has no check mode
 
+#include <cmath>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -65,6 +66,12 @@ public:
 			if (ud != nullptr) classOf[static_cast<size_t>(id)] = NS::ClassOf(Facts(*ud));
 		}
 	}
+	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "GetArmyStat", LGet);
+		LuaPushRawNamedCFunc(L, "GetBlueprintStat", LGet);
+		LuaPushRawNamedCFunc(L, "SetArmyStat", LSet);
+		LuaPushRawNamedCFunc(L, "SetArmyShowScore", LShowScore);
+	}
 	void LuaPasses(std::vector<LuaPass>& out) const override { out.push_back({PASS, LAYER, {"GameFrame", "UnitFinished", "UnitDestroyed"}}); }
 	void RunPass(const std::string&, int frame) override {
 		constexpr int PERIOD = TeamStatistics::statsPeriod * GAME_SPEED;   // DESIGN: with the engine's statistics history
@@ -88,7 +95,7 @@ public:
 		const CUnit* u = Doors::Unit(luaL_checkint(L, first));
 		if (u == nullptr || u->unitDef == nullptr) return 0;
 		if (callin == "UnitFinished") {
-			if (u->team != teamHandler.GaiaTeamID()) Bump(u->team, NS::Built, ClassOf(*u));
+			if (u->team != teamHandler.GaiaTeamID()) Bump(u->team, NS::Built, ClassOf(*u), u->unitDef->id);
 		} else if (callin == "UnitDestroyed") {
 			constexpr int ATTACKER_TEAM = 5;   // DESIGN: the call-in's sixth argument
 			Destroyed(*u, lua_isnumber(L, first + ATTACKER_TEAM) ? lua_toint(L, first + ATTACKER_TEAM) : Doors::NO_UNIT);
@@ -108,6 +115,34 @@ public:
 	}
 
 private:
+	// Synced scenario scripts only. Do not disclose hidden army data to unsynced callers.
+	static MatchStats* Recorder(lua_State* L) {
+		if (!CLuaHandle::GetHandleSynced(L) || !teamHandler.IsValidTeam(luaL_checkint(L, 1))) return nullptr;
+		auto* r = static_cast<MatchStats*>(Registry::Get().Find(NAME));
+		return r && r->Enabled() ? r : nullptr;
+	}
+	static int LGet(lua_State* L) {
+		auto* r = Recorder(L);
+		if (!r) return 0;
+		const int def = luaL_optint(L, 3, 0);
+		if (def < 0 || def > static_cast<int>(unitDefHandler->NumUnitDefs())) return 0;
+		lua_pushnumber(L, r->state.Get(lua_toint(L, 1), luaL_checkstring(L, 2), def));
+		return 1;
+	}
+	static int LSet(lua_State* L) {
+		auto* r = Recorder(L);
+		if (!r) return 0;
+		const int def = luaL_optint(L, 4, 0);
+		const float n = static_cast<float>(luaL_checknumber(L, 3));
+		const std::string key = luaL_checkstring(L, 2);
+		if (key.empty() || !std::isfinite(n) || def < 0 || def > static_cast<int>(unitDefHandler->NumUnitDefs())) return 0;
+		r->state.Named(lua_toint(L, 1), key).Set(def, n);
+		return 0;
+	}
+	static int LShowScore(lua_State* L) {
+		if (Recorder(L)) Doors::TeamParam(lua_toint(L, 1), "st_show_score", lua_toboolean(L, 2) ? 1.0f : 0.0f, Doors::PUBLIC);
+		return 0;
+	}
 	static NS::DefFacts Facts(const UnitDef& ud) {
 		const auto value = [&ud](const char* key) {
 			const auto it = ud.customParams.find(key);
@@ -142,7 +177,7 @@ private:
 				value("mch_score_ed"), value("mch_score_el"), value("mch_score_kills")};
 		}
 	}
-	void Bump(int32_t team, NS::Kind k, NS::Class c) { Show(team, k, c, state.Bump(team, k, c)); }
+	void Bump(int32_t team, NS::Kind k, NS::Class c, int32_t def) { Show(team, k, c, state.Bump(team, k, c, def)); }
 
 	void Destroyed(const CUnit& u, int32_t attackerTeam) {
 		const int32_t gaia = teamHandler.GaiaTeamID(), team = u.team;
@@ -153,11 +188,11 @@ private:
 		}
 		if (u.buildProgress < 1) return;                   // never counted as built
 		const NS::Class c = ClassOf(u);
-		Bump(team, NS::Lost, c);
+		Bump(team, NS::Lost, c, u.unitDef->id);
 		int32_t killer = Doors::NO_UNIT;
 		if (attackerTeam >= 0 && attackerTeam != team && attackerTeam != gaia && !teamHandler.AlliedTeams(team, attackerTeam)) {
 			killer = attackerTeam;
-			Bump(killer, NS::Kills, c);
+			Bump(killer, NS::Kills, c, u.unitDef->id);
 		}
 		if (c != NS::Commander) return;
 		state.commandDeaths = state.commandDeaths + 1;

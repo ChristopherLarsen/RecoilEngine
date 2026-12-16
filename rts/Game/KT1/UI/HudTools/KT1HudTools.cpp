@@ -7,6 +7,7 @@
 // Reads:      the key map; WG.hudCamera.Ranges, WG.hudOverlays.Reclaim and Relation (passed), the profile
 // Lua:        WG.hudTools { Tool, Refresh, ToolOn, Open, SetOpen }
 
+#include "Game/KT1/Core/HudPanels/TeamColours.h"
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/KT1Register.h"
@@ -24,6 +25,8 @@ constexpr float EVERY = 0.25f;            // DESIGN: seconds
 struct Tool { const char *action, *name; };
 constexpr std::array TOOLS{Tool{"ranges", "Range rings"}, Tool{"reclaimlabels", "Reclaim values"}, Tool{"relcolours", "Team colours"},
 	Tool{"bars", "Health bars"}};
+constexpr std::array ROLE_KEYS{"relcol_self", "relcol_ally", "relcol_enemy"};
+constexpr std::array ROLE_NAMES{"Your units", "Allied units", "Enemy units"};
 constexpr int PASSED = 3;                 // DESIGN: the first three tools' state comes with the step
 
 std::string Label(const std::string& spec) {      // "ctrl+o" -> "Ctrl+O"
@@ -91,6 +94,7 @@ private:
 		if (now && hidden) return;
 		if (now) Call("WG.hudSession.Reveal", {true});
 		open = now;
+		if (!now) picker = false;
 		if (!now) HudKit::Class("rfpanel", "hidden", true);
 		Refresh();
 	}
@@ -107,18 +111,58 @@ private:
 				"<div class=\"vsw\" id=\"vs-%d\"><div class=\"vknob\"></div></div></div>", n, TOOLS[i].name,
 				Esc(keys.empty() ? std::string() : Label(keys.front())).c_str(), n);
 		}
+		if (picker) {
+			for (size_t i = 0; i < ROLE_KEYS.size(); ++i) {
+				auto current = ProfileString(ROLE_KEYS[i]);
+				if (current.empty()) current = "default";
+				rml += Fmt("<div class=\"vrow\" id=\"rel-pick-%d\"><span class=\"vname\">%s</span><div class=\"vkey\">%s</div></div>",
+					static_cast<int>(i), ROLE_NAMES[i], Esc(current).c_str());
+			}
+			rml += Fmt("<div class=\"vrow\" id=\"rel-score\"><span class=\"vname\">Scoreboard</span><div class=\"vkey\">%s</div></div>",
+				ProfileIs("relcol_score", false) ? "Army" : "Team");
+		}
 		auto* panel = HudKit::El("vispanel");
 		if (panel == nullptr || drawn == rml) return;
 		drawn = rml;
 		panel->SetInnerRML(rml);
-		for (size_t i = 0; i < TOOLS.size(); ++i) OnClick(Fmt("vr-%d", static_cast<int>(i) + 1), [this, i] { Run(static_cast<int>(i)); });
+		for (size_t i = 0; i < TOOLS.size(); ++i) {
+			const auto id = Fmt("vr-%d", static_cast<int>(i) + 1);
+			if (std::string_view(TOOLS[i].action) != "relcolours") {
+				OnClick(id, [this, i] { Run(static_cast<int>(i)); });
+				continue;
+			}
+			if (auto* row = HudKit::El(id)) row->SetAttribute("tip", "Right-click to choose team colours");
+			On(id, "mousedown", [this, i](const Rml::Dictionary& p) {
+				const int button = Rml::Get<int>(p, "button", 0);
+				if (button == 0) Run(static_cast<int>(i));
+				if (button == 1) { picker = !picker; since = EVERY; }
+			});
+		}
+		if (picker) {
+			for (size_t i = 0; i < ROLE_KEYS.size(); ++i) {
+				On(Fmt("rel-pick-%d", static_cast<int>(i)), "mousedown", [this, i](const Rml::Dictionary& p) {
+					const auto key = ROLE_KEYS[i];
+					const bool back = Rml::Get<int>(p, "button", 0) == 1;
+					SetProfile(key, std::string(Core::HudPanels::NextChoice(ProfileString(key), back)));
+					Call("WG.hud.SaveProfile");
+					Call("WG.hudAccess.Apply");
+					since = EVERY;
+				});
+			}
+			OnClick("rel-score", [this] {
+				SetProfile("relcol_score", ProfileIs("relcol_score", false));
+				Call("WG.hud.SaveProfile");
+				Call("WG.hudScore.Refresh");
+				since = EVERY;
+			});
+		}
 		Refresh();
 	}
 
 	std::array<bool, TOOLS.size()> on{};
 	std::optional<std::string> drawn;
 	float since = EVERY;
-	bool open = false;
+	bool open = false, picker = false;
 };
 
 } // namespace

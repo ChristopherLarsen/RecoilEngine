@@ -32,7 +32,7 @@ struct HudScoreView {
 	std::vector<HudScoreRow> rows;
 };
 
-std::optional<HudScoreView> ReadHudScore(lua_State* L, Core::HudScore::Mode mode, bool score, bool observer);
+std::optional<HudScoreView> ReadHudScore(lua_State* L, Core::HudScore::Mode mode, bool score, bool observer, bool originalColours = false);
 
 } // namespace KT1
 

@@ -67,7 +67,7 @@ Core::HudEconomy::Resource Resource(const CTeam& team, int mask, bool material, 
 
 } // namespace
 
-std::optional<HudScoreView> ReadHudScore(lua_State* L, Score::Mode mode, bool score, bool observer) {
+std::optional<HudScoreView> ReadHudScore(lua_State* L, Score::Mode mode, bool score, bool observer, bool originalColours) {
 	if (gu == nullptr || gs == nullptr || game == nullptr) return std::nullopt;
 
 	HudScoreView out;
@@ -80,7 +80,8 @@ std::optional<HudScoreView> ReadHudScore(lua_State* L, Score::Mode mode, bool sc
 
 		const bool ally = teamHandler.IsValidTeam(gu->myTeam) && teamHandler.AlliedTeams(gu->myTeam, id) && teamHandler.AlliedTeams(id, gu->myTeam);
 		const bool readable = LuaUtils::IsAlliedTeam(L, id);
-		const auto access = Score::VisibleStats(ally, observer, gameOver, score);
+		const bool armyScore = Param(*team, LuaRulesParams::RULESPARAMLOS_PRIVATE_MASK, "st_show_score").value_or(1) != 0;
+		const auto access = Score::VisibleStats(ally, observer, gameOver, score, armyScore);
 		// UI-367: observer economy stays visible while viewing a particular army.
 		// Split ally teams share allied parameters, never the private mask.
 		const int mask = readable || observer ? LuaRulesParams::RULESPARAMLOS_PRIVATE_MASK : LuaRulesParams::RULESPARAMLOS_ALLIED_MASK;
@@ -97,7 +98,7 @@ std::optional<HudScoreView> ReadHudScore(lua_State* L, Score::Mode mode, bool sc
 		row.dead = team->isDead;
 		for (size_t channel = 0; channel < row.color.size(); ++channel) {
 			// DESIGN: stock GetTeamColor returns byte / 255.0f and Lua floors the rescaled channel.
-			const float normalized = team->color[channel] / 255.0f;
+			const float normalized = (originalColours ? team->origColor[channel] : team->color[channel]) / 255.0f;
 			row.color[channel] = static_cast<unsigned>(std::floor(normalized * 255.0f)); // DESIGN: Lua rescales to RGB bytes
 		}
 		row.name = TeamName(*team);

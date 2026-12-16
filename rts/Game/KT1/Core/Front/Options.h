@@ -7,6 +7,7 @@
 #include "LuaText.h"
 
 #include <initializer_list>
+#include <map>
 
 namespace KT1::Core::Front {
 
@@ -21,6 +22,13 @@ struct OptionRow {
 	std::vector<OptionChoice> choices;  // none: the restriction picker's button
 	bool literal = false;
 };
+
+// 18-176: launch scripts carry options either directly or under opt_, including false and zero.
+inline std::string MatchValue(const OptionRow& row, const std::map<std::string, std::string>& options) {
+	if (const auto i = options.find(row.key); i != options.end()) return i->second;
+	if (const auto i = options.find("opt_" + row.key); i != options.end()) return i->second;
+	return row.def.Text();
+}
 
 class OptionRows {
 public:

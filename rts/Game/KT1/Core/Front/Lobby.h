@@ -386,7 +386,11 @@ private:
 		else if (cmd == "faction" || cmd == "team" || cmd == "colour") {
 			const auto& v = a.At("value");
 			if (cmd == "faction") p->faction = world.catalog->SideName(v.Text());
-			else (cmd == "team" ? p->team : p->colour) = v.Int(1);
+			else if (cmd == "colour") {
+				const int colour = v.Int(0);
+				if (colour < 1 || colour > MOST_ARMIES || room.ColourUsed(colour)) return;
+				p->colour = colour;
+			} else p->team = v.Int(1);
 			p->ready = false;
 			CancelCountdown("lobby.cancel_setting", {who});
 			PushRoom();

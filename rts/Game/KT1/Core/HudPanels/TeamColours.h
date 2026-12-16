@@ -15,6 +15,13 @@ inline std::string_view TeamRole(int team, int mine, bool allied) {
 }
 
 // 18-178 overrides 20-093. "default" and "palette" inherit the next choice.
+inline constexpr std::array<std::string_view, 9> ROLE_CHOICES{"default", "green", "blue", "yellow", "orange", "red", "purple", "cyan", "white"};
+inline std::string_view NextChoice(std::string_view current, bool back) {
+	size_t i = 0;
+	while (i < ROLE_CHOICES.size() && ROLE_CHOICES[i] != current) ++i;
+	if (i == ROLE_CHOICES.size()) i = 0;
+	return ROLE_CHOICES[(i + (back ? ROLE_CHOICES.size() - 1 : 1)) % ROLE_CHOICES.size()];
+}
 inline TeamRgb RoleColour(TeamRgb palette, std::string_view interfacePick, std::string_view accessPick) {
 	struct Pick { std::string_view name; TeamRgb rgb; };
 	static constexpr Pick PICKS[] = {   // PLACEHOLDER: the colours on offer

@@ -79,6 +79,11 @@ KT1_CASE("FRONT-SETUP", "slots, occupants, teams, maps and what is remembered") 
 	KT1_CHECK(s.cfg.Option("unit_cap") == "2000" && s.cfg.Option("pause") == "a few" && !s.cfg.options.contains("dev_mode"));
 	KT1_CHECK(s.cfg.Option("unit_cap_share") == "allies");
 	KT1_CHECK(SkirmishOptions(true).back().key == "dev_mode");
+	for (const auto& row: SkirmishOptions(false)) {
+		KT1_CHECK(MatchValue(row, {}) == row.def.Text());
+		KT1_CHECK(MatchValue(row, {{"opt_" + row.key, "0"}}) == "0");
+		KT1_CHECK(MatchValue(row, {{row.key, "1"}, {"opt_" + row.key, "0"}}) == "1");
+	}
 	s.SetOccupant(0, "Open");
 	KT1_CHECK(s.cfg.slots[0].kind == "me");
 	s.SetOccupant(2, "Me");
@@ -196,10 +201,16 @@ KT1_CASE("FRONT-SCRIPT-TEAMS", "lobby humans: passwords, shared teams, observers
 	cfg.slots[2] = {"ai", "Arachnid", "normal", "", "", "", 2, 3, 3};
 	cfg.slots[3] = {"observer", "", "normal", "", "Eye", "ob", 0, 0, 0};
 	cfg.options["army_control"] = Value("common");
+	cfg.options["start_positions"] = Value("1:1,2:2,3:3");
+	cfg.slots[2].difficulty = "cheating";
+	cfg.slots[2].level = "hard";
+	MatchKeys(cfg);
+	KT1_CHECK(cfg.Option("start_spots") == "0:0,1:2");
 	const auto text = MatchScript::Text(cfg, {"G 1", {}, {}});
 	KT1_CHECK(Has(text, "HostIP=0.0.0.0;\n\tHostPort=9000;") && Has(text, "[PLAYER1]\n\t{\n\t\tName=Guest;\n\t\tPassword=pw;\n\t\tTeam=0;"));
 	KT1_CHECK(Has(text, "[PLAYER2]\n\t{\n\t\tName=Eye;\n\t\tPassword=ob;\n\t\tTeam=0;\n\t\tSpectator=1;") && Has(text, "Name=Opponent2;"));
 	KT1_CHECK(Has(text, "[TEAM1]") && !Has(text, "[TEAM2]") && Has(text, "host_name=Host;"));
+	KT1_CHECK(Has(text, "ai_cheat_teams=1;") && Has(text, "ai_levels=1:level_hard;"));
 	cfg.options["army_control"] = Value("separate");
 	KT1_CHECK(Has(MatchScript::Text(cfg, {"G 1", {}, {}}), "[TEAM2]"));
 	KT1_CHECK(JoinScript("1.2.3.4", "9000", "Me", "pw") == "[GAME]\n{\n\tHostIP=1.2.3.4;\n\tHostPort=9000;\n\tIsHost=0;\n\tMyPlayerName=Me;\n\tMyPasswd=pw;\n}\n");
@@ -242,7 +253,6 @@ KT1_CASE("FRONT-AUTOTEAMS-SIDES", "auto teams split the armies by their start's 
 	s.SetOption("auto_teams", Value("left vs right"));
 	KT1_CHECK(s.cfg.slots[0].team == 1 && s.cfg.slots[3].team == 1 && s.cfg.slots[1].team == 2 && s.cfg.slots[2].team == 2);
 	s.Place(0, 2);                                   // slot 1 now starts south-east: the right side
-	s.AutoTeams("left vs right");
 	KT1_CHECK(s.cfg.slots[0].team == 2 && s.cfg.slots[1].team == 1);
 	s.SetOption("auto_teams", Value("odd vs even"));
 	KT1_CHECK(s.cfg.slots[0].team == 1 && s.cfg.slots[1].team == 2 && s.cfg.slots[2].team == 1 && s.cfg.slots[3].team == 2);
@@ -250,6 +260,11 @@ KT1_CASE("FRONT-AUTOTEAMS-SIDES", "auto teams split the armies by their start's 
 	s.cfg.slots[3].team = 9;
 	s.AutoTeams("top vs bottom");
 	KT1_CHECK(s.cfg.slots[3].team == 9);             // a closed slot keeps its team
+	s.SetOccupant(3, "AI Normal");                   // odd vs even is the selected option
+	KT1_CHECK(s.cfg.slots[3].team == 2);
+	s.cfg.slots[0].team = 3;
+	s.SetOption("auto_teams", Value("off"));
+	KT1_CHECK(s.cfg.slots[0].team == 3);
 	bool listed = false;
 	for (const auto& row: SkirmishOptions(false))
 		if (row.key == "auto_teams") for (const auto& ch: row.choices) listed = listed || ch.text == "skirmish.opt.auto_teams.v.odd_even";
