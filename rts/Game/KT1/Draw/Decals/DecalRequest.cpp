@@ -49,6 +49,7 @@ void Retire(ScorchState& s, ScorchMark& m, DecalOutput& out) {
 
 void PassOldest(ScorchState& s) {
 	s.marks.erase(s.marks.begin());
+	if (s.scan > 0) --s.scan;
 	s.stats.alive = static_cast<uint32_t>(s.marks.size());
 }
 
@@ -68,7 +69,12 @@ struct NewMark {
 	bool death = false;
 	float alpha = -1.0f, lifeS = 0.0f;     // below 0 and 0: the defaults
 	float cutoff = -1.0f;                  // elmos of camera zoom; below 0: NamedCut of its size
+	Core::Fx::SeenMask seen = 0;
 };
+
+Core::Fx::SeenMask ObserverBit(int observer) {
+	return observer >= 0 && observer < Core::Fx::SEEN_ALLY_TEAMS ? (1u << observer) : 0u;
+}
 
 // PLACEHOLDER (RND-006 R3): a named scorch (a death blast's, a look's own) gives its own cut-off in its data; ours carry none, so
 // the [impact_scorch] cut-off formula stands in with a = the mark's half size in map units and one draw u
@@ -83,6 +89,7 @@ void Create(ScorchState& s, const ScorchConfig& c, const NewMark& n, float now, 
 	ScorchMark m;
 	m.x = n.x;
 	m.z = n.z;
+	m.seen = n.seen | ObserverBit(s.observer);
 	m.size = n.size;
 	m.alpha = m.alpha0 = n.alpha < 0.0f ? c.alpha : n.alpha;
 	m.born = now - hiddenSeconds;
@@ -140,7 +147,9 @@ void OnParity(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 	if (e.weaponDef >= 0 && e.weaponDef < static_cast<int32_t>(s.parityWeapon.size())) s.parityWeapon[e.weaponDef] = 1;
 	if (s.scale <= 0.0f || Ground(world, e.pos.x, e.pos.z) < c.min_ground || !Admit(s, c, step)) return;
 	const float size = std::max(c.parity_size_min, std::min(e.size, c.size_max));
-	Create(s, c, {e.pos.x, e.pos.z, size, MarkKind::Scorch, false, c.parity_alpha, e.lifeS}, now, out, world.hiddenSeconds);
+	NewMark n{e.pos.x, e.pos.z, size, MarkKind::Scorch, false, c.parity_alpha, e.lifeS};
+	n.seen = e.seen;
+	Create(s, c, n, now, out, world.hiddenSeconds);
 }
 
 // a mark near an older one renews it (darker, later expiry) instead of a new one on top
@@ -149,7 +158,8 @@ bool Merge(ScorchState& s, const ScorchConfig& c, float x, float z, float now, D
 	const auto at = GridAt(s, cell);
 	if (at == s.grid.end() || at->cell != cell) return false;
 	ScorchMark* old = MarkOf(s, at->handle);
-	if (old == nullptr || std::fabs(old->x - x) + std::fabs(old->z - z) >= old->size * c.merge_share) return false;
+	if (old == nullptr || old->concealed || now - old->born >= old->life
+		|| std::fabs(old->x - x) + std::fabs(old->z - z) >= old->size * c.merge_share) return false;
 	old->born = now;
 	old->alpha = old->alpha0;
 	Simple(out, DecalOp::Alpha, MarkKind::Scorch, old->handle, old->alpha);
@@ -178,8 +188,9 @@ ScorchTier TierOf(const ScorchConfig& c, const Core::Fx::WeaponFx& weapon, bool 
 // weapon's damage radius in elmos / 8 and the size and cut-off come out in map units, x 8 for the engine. The size is the
 // mark's full side (the original's decal size is its whole width), so the engine's half side is size x 8 / 2.
 namespace {
-void OnImpact(ScorchState& s, const ScorchConfig& c, const ScorchTier& tier, float x, float z, int32_t step, float now,
+void OnImpact(ScorchState& s, const ScorchConfig& c, const ScorchTier& tier, const Core::Fx::Scorch& e, int32_t step, float now,
 	DecalOutput& out, float hiddenSeconds) {
+	const float x = e.pos.x, z = e.pos.z;
 	if (!(tier.radiusMu > 0.0f)) return;                                         // made_when: a damage radius
 	// made_when: a one-in-ten draw, or far enough from the last position any impact made effects at (squared, map units)
 	const bool drawn = s.random.Unit() < c.impact_draw;
@@ -193,6 +204,7 @@ void OnImpact(ScorchState& s, const ScorchConfig& c, const ScorchTier& tier, flo
 	n.z = z;
 	n.size = a * (c.impact_size_base + c.impact_size_u * u) * c.elmos_per_mu * 0.5f;     // DESIGN: the engine's half side
 	n.kind = MarkKind::Weapon;
+	n.seen = e.seen;
 	n.alpha = c.weapon_alpha;
 	n.cutoff = (c.impact_cut_base + c.impact_cut_a * a * (1.0f + u)) * c.elmos_per_mu;
 	n.lifeS = c.impact_life_base + c.impact_life_a * a * (1.0f + u);
@@ -221,7 +233,7 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 	if (e.pos.y - ground > tier.size * c.air_share + c.air_add) return;   // an air burst
 	if (x < c.edge || z < c.edge || x > world.mapSizeX - c.edge || z > world.mapSizeZ - c.edge) return;
 	if (!tier.death) {     // RND-006 R3: the generic scorch; no merge, made_when decides
-		OnImpact(s, c, tier, x, z, step, now, out, world.hiddenSeconds);
+		OnImpact(s, c, tier, e, step, now, out, world.hiddenSeconds);
 		return;
 	}
 	if ((world.hiddenSeconds == 0.0f && Merge(s, c, x, z, now, out)) || !Admit(s, c, step)) return;
@@ -231,6 +243,7 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 	n.size = tier.death ? tier.size : tier.size * c.weapon_size;
 	n.kind = tier.death ? MarkKind::Death : MarkKind::Weapon;
 	n.death = tier.death;
+	n.seen = e.seen;
 	n.alpha = tier.death ? -1.0f : c.weapon_alpha;
 	Create(s, c, n, now, out, world.hiddenSeconds);
 }
@@ -242,37 +255,54 @@ bool DeathMark(ScorchState& s, const ScorchConfig& c, float x, float z, float si
 	return true;
 }
 
-// once every expire_every_s: the cap (the option may have been lowered), then the oldest marks expire or fade
+void FocusScorch(ScorchState& s, int observer, bool (*seen)(float, float), DecalOutput& out) {
+	const bool changed = s.observer != observer;
+	if (!changed && !s.concealed) return;
+	if (changed) s.hasLast = false;   // a different observer's last impact cannot suppress this observer's marks
+	s.observer = observer;
+	s.concealed = false;
+	for (ScorchMark& m : s.marks) {
+		if (!m.live || (!changed && !m.concealed)) continue;
+		const bool show = Core::Fx::Sees(m.seen, observer, observer == -1) || (seen != nullptr && seen(m.x, m.z));
+		if (show) m.seen |= ObserverBit(observer);
+		else s.concealed = true;
+		if (m.concealed == !show) continue;
+		m.concealed = !show;
+		Simple(out, DecalOp::Alpha, MarkKind::Scorch, m.handle, show ? m.alpha : 0.0f);
+	}
+}
+
+// Rotate the bounded scan. A short-lived or late-revealed mark can expire before a long-lived predecessor.
 void ExpireScorch(ScorchState& s, const ScorchConfig& c, float now, DecalOutput& out) {
 	if (now < s.nextExpire) return;
 	s.nextExpire = now + c.expire_every_s;
 	Trim(s, c, out);
-	size_t i = 0;
-	// by place from the oldest: a renewed mark is born later than its place says
-	while (i < s.marks.size() && i <= static_cast<size_t>(std::max(c.scan_max, 0))) {
-		ScorchMark& m = s.marks[i];
+	const size_t count = std::min(s.marks.size(), static_cast<size_t>(std::max(c.scan_max, 1)));
+	for (size_t i = 0; i < count; ++i) {
+		if (s.scan >= s.marks.size()) s.scan = 0;
+		ScorchMark& m = s.marks[s.scan++];
 		const float age = now - m.born;
 		if (!m.live || age >= m.life) {
 			Retire(s, m, out);
-			if (i == 0) PassOldest(s);
-			else ++i;
 			continue;
 		}
 		if (m.life - age < c.fade_s) {
 			const float alpha = m.alpha0 * (m.life - age) / c.fade_s;
 			if (std::fabs(alpha - m.alpha) > c.alpha_step) {
 				m.alpha = alpha;
-				Simple(out, DecalOp::Alpha, MarkKind::Scorch, m.handle, alpha);
+				if (!m.concealed) Simple(out, DecalOp::Alpha, MarkKind::Scorch, m.handle, alpha);
 			}
 		}
-		++i;
 	}
+	while (!s.marks.empty() && !s.marks.front().live) PassOldest(s);
 }
 
 void ClearScorch(ScorchState& s, DecalOutput& out) {
 	for (const ScorchMark& m : s.marks)
 		if (m.live) Simple(out, DecalOp::Remove, MarkKind::Scorch, m.handle, 0.0f);
 	s.marks.clear();
+	s.scan = 0;
+	s.concealed = false;
 	s.grid.clear();
 	s.stats.alive = 0;
 }

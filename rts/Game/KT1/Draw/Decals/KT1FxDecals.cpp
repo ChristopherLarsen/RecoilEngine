@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/Common/Rate.h"
@@ -221,12 +222,25 @@ void System::PlaceTerrain() {
 			const float cutoff = d.cutoff > 0.0f ? d.cutoff
 				: TerrainCutoffLOD(type, TerrainDiagonal(d.width, d.length, d.rotation), 0.0f, laid);
 			r.cutoff = cutoff > 0.0f ? cutoff : NEVER_CUT;
-			AddCutDecal(dressing, r, out);
+			r.nearCutoff = d.near_cutoff;
+			AddCutDecal(dressing, r, out, d.group);
 		}
 	}
 	if (dressing.missing) LOG_L(L_WARNING, "[KT1] FxDecals: a decal kind has no texture: terrain decals are off");
 	LOG("[KT1] FxDecals: terrain decals %u of %u on %s", dressing.created, dressing.wanted,
 		biome.empty() ? BIOMES[0] : biome.c_str());
+}
+
+void System::ReadTextures() {
+	availableTextures = Engine::KnownTextures();
+	scorch.textures.clear();
+	const int number = BiomeNumber(biome);
+	const int first = (number >= 1 && number <= SCORCH_BIOMES) ? number - 1 : 0;
+	for (int k = 1; k <= SCARS_PER_BIOME; ++k) {
+		const std::string name = "mainscar_" + std::to_string(first * SCARS_PER_BIOME + k);
+		if (std::find(availableTextures.begin(), availableTextures.end(), name) != availableTextures.end())
+			scorch.textures.push_back(name);
+	}
 }
 
 bool System::Prepare(const DrawContext& ctx) {
@@ -245,20 +259,13 @@ bool System::Prepare(const DrawContext& ctx) {
 	ReadDefs(ctx);
 	PublishTreadCuts();
 	biome = Engine::MapBiome();
-	availableTextures = Engine::KnownTextures();
-	const int number = BiomeNumber(biome);
-	const int first = (number >= 1 && number <= SCORCH_BIOMES) ? number - 1 : 0;
-	for (int k = 1; k <= SCARS_PER_BIOME; ++k) {
-		const std::string name = "mainscar_" + std::to_string(first * SCARS_PER_BIOME + k);
-		if (std::find(availableTextures.begin(), availableTextures.end(), name) != availableTextures.end())
-			scorch.textures.push_back(name);
-	}
+	ReadTextures();
 	InitTracks(tracks, config.tracks, units->Capacity());
 	followed.assign(static_cast<size_t>(units->Capacity()), -1);
 	decalsOn = Engine::DecalsOn();
 	nextOptions = 0.0f;
 	prepared = true;
-	PlaceTerrain();
+	if (decalsOn) PlaceTerrain();
 	LOG("[KT1] FxDecals: %d weapons, %d unit defs, %d scorch textures", static_cast<int>(weapons->Ids().size()),
 		static_cast<int>(defs->Ids().size()), static_cast<int>(scorch.textures.size()));
 	return true;
@@ -281,6 +288,15 @@ void System::ReadOptions(float now) {
 		decalsOn = on;
 		engine.Forget();     // the engine's handler starts its ids again: an old handle must not name a new decal
 		ForgetMarks(tracks);
+		ClearScorch(scorch, out);
+		dressing = {};
+		nextZoomMs = 0.0;
+		if (on) {
+			ReadTextures();
+			PlaceTerrain();
+		} else {
+			scorch.textures.clear();
+		}
 		sentFar = -1.0f;
 	}
 	icons = IconView{};
@@ -327,12 +343,24 @@ void System::Genesis(const DrawContext& ctx) {
 	// RND-006 R3: the camera zoom distance (ViewSettings) when known, as the shader's fade; else the ray to the view's centre
 	const bool zoomKnown = SupComDecalCut::zoom >= 0.0f;
 	if (zoomKnown) zoom = SupComDecalCut::zoom;
-	if (!dressing.cuts.empty() && ms >= nextZoomMs && (zoomKnown || ZoomElmos(ctx, zoom))) {
+	if ((!dressing.cuts.empty() || !dressing.nearCuts.empty()) && ms >= nextZoomMs && (zoomKnown || ZoomElmos(ctx, zoom))) {
 		nextZoomMs = ms + 1000.0 * config.dressing.zoom_every_s;   // DESIGN: milliseconds
 		lastZoom = zoom;
-		ApplyZoom(dressing, zoom, dressingAlpha, out);
+		ApplyZoom(dressing, zoom, dressingAlpha, out, config.dressing);
 	}
 	const int32_t step = ctx.facts.Step();
+	const int observer = Engine::Observer();
+	const bool focusChanged = scorch.observer != observer;
+	if (focusChanged) {
+		// Footprints and scuffs are transient. They carry no intel history for the new observer.
+		ExpireTracks(tracks, std::numeric_limits<float>::infinity(), out);
+		feetForLua.clear();
+	}
+	if (focusChanged || step != lastStep) {
+		FocusScorch(scorch, observer, [](float x, float z) {
+			return Engine::SpotSeen(x, GroundOf(nullptr, x, z), z);
+		}, out);
+	}
 	if (step != lastStep) {
 		// every sim step since the last drawn frame, as the gadgets' GameFrame ran in each
 		const int32_t most = std::max(1, Core::Rate::Every(CATCH_UP_S));
@@ -350,7 +378,7 @@ void System::Genesis(const DrawContext& ctx) {
 			const auto& e = held.event;
 			world.hiddenSeconds = std::max(0.0f, now - held.born);
 			if (e.lifeS > 0.0f && world.hiddenSeconds >= e.lifeS) return true;
-			if (!Engine::SpotSeen(e.pos.x, e.pos.y, e.pos.z)) return false;
+			if (!Core::Fx::Sees(e.seen, observer, observer == -1) && !Engine::SpotSeen(e.pos.x, e.pos.y, e.pos.z)) return false;
 			OnScorch(scorch, config.scorch, e, config.criteria_deaths, step, now, world, out);
 			return true;
 		});
@@ -399,7 +427,7 @@ uint32_t System::TestDecal(const DecalRequest& request) {
 
 bool System::ScorchDeath(float x, float z, float size, float lifeS, float alpha) {
 	if (!prepared) return false;
-	if (!Engine::SpotSeen(x, GroundOf(nullptr, x, z), z)) {
+	if (scorch.observer != Engine::Observer() || !Engine::SpotSeen(x, GroundOf(nullptr, x, z), z)) {
 		unseenDeaths.push_back({x, z, size, lifeS, alpha, Now(std::max(0, lastStep))});
 		return true;     // taken: it shows when the spot is seen
 	}

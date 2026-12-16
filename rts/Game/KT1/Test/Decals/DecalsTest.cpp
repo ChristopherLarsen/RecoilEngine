@@ -213,6 +213,64 @@ void Up(void*, float x, float, float (&n)[3]) {
 }
 } // namespace
 
+KT1_CASE("DEC-FOCUS", "20-008: first sight persists through fog, not across unrelated observers") {
+	ScorchRig rig;
+	const auto hidden = [](float, float) { return false; };
+	const auto visible = [](float, float) { return true; };
+	FocusScorch(rig.state, 0, visible, rig.out);
+	KT1_CHECK(DeathMark(rig.state, rig.config, 1000, 1000, 60, 100, 0.5f, 0, rig.world, rig.out));
+	rig.out.requests.clear();
+	FocusScorch(rig.state, 0, hidden, rig.out);
+	KT1_CHECK(rig.out.requests.empty());
+	FocusScorch(rig.state, 1, hidden, rig.out);
+	KT1_CHECK(rig.out.requests.size() == 1 && rig.out.requests.back().alpha == 0);
+	rig.out.requests.clear();
+	ExpireScorch(rig.state, rig.config, 90, rig.out);   // hidden fade must not reveal it
+	KT1_CHECK(rig.out.requests.empty());
+	FocusScorch(rig.state, 1, visible, rig.out);
+	FocusScorch(rig.state, 1, hidden, rig.out);
+	FocusScorch(rig.state, 0, hidden, rig.out);
+	KT1_CHECK(rig.out.requests.size() == 1 && Near(rig.out.requests.back().alpha, 0.2f));
+	FocusScorch(rig.state, -1, visible, rig.out);   // full view must not grant sight to another army
+	FocusScorch(rig.state, 2, hidden, rig.out);
+	KT1_CHECK(rig.out.requests.size() == 2 && rig.out.requests.back().alpha == 0);
+}
+
+KT1_CASE("DEC-SCAN", "20-011: long-lived marks cannot indefinitely prevent later marks expiring") {
+	ScorchRig rig;
+	rig.config.scan_max = 1;
+	for (int i = 0; i < 3; ++i)
+		DeathMark(rig.state, rig.config, 1000 + i * 100, 1000, 20, i == 2 ? 5 : 200, 1, 0, rig.world, rig.out);
+	rig.out.requests.clear();
+	for (int i = 0; i < 3; ++i) ExpireScorch(rig.state, rig.config, 10 + i, rig.out);
+	KT1_CHECK(Count(rig.out, DecalOp::Remove) == 1 && rig.state.grid.size() == 2);
+	KT1_CHECK(rig.state.marks.size() == 3 && !rig.state.marks[2].live);
+}
+
+KT1_CASE("DEC-MAP-NEAR", "05-004/20-007: grouped map decals use their near fade instead of a second far cut") {
+	DressingConfig cfg;
+	cfg.fade_fraction = 0.5f;
+	DressingState state;
+	DecalOutput out;
+	DecalRequest r;
+	r.alpha = 0.8f;
+	r.nearCutoff = 100;
+	r.cutoff = 20;
+	const auto first = AddCutDecal(state, r, out, "ridge");
+	KT1_CHECK(out.requests.size() == 1 && out.requests[0].cutoff == 0 && out.requests[0].alpha == 0);
+	ApplyZoom(state, 75, 1, out, cfg);
+	KT1_CHECK(out.requests.size() == 2 && Near(out.requests.back().alpha, 0.4f));
+	ApplyZoom(state, 150, 1, out, cfg);
+	KT1_CHECK(CutDecalDrawn(state, first).value_or(false) && Near(out.requests.back().alpha, 0.8f));
+	r.nearCutoff = 0;
+	const auto second = AddCutDecal(state, r, out, "ridge");
+	const auto& group = state.groups.at("ridge");
+	KT1_CHECK(group.size() == 2 && group[0] == first && group[1] == second);
+	KT1_CHECK(!CutDecalDrawn(state, second).value_or(true));   // first far cut inserted past its threshold
+	ApplyZoom(state, 0, 1, out, cfg);
+	KT1_CHECK(!CutDecalDrawn(state, first).value_or(true) && CutDecalDrawn(state, second).value_or(false));
+}
+
 KT1_CASE("DEC-CUTOFF", "cut-offs by quantile as decal_cutoff.lua") {
 	DressingConfig c;
 	c.map_unit = 8.0f;

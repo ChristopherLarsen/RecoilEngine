@@ -21,6 +21,7 @@
 #include "Rendering/Env/Decals/GroundDecal.h"
 #include "Rendering/Env/IGroundDecalDrawer.h"
 #include "Sim/Misc/LosHandler.h"     // KT1 lint: allow draw-sim-include 20-008: scorch marks wait for sight
+#include "Sim/Misc/TeamHandler.h"    // KT1 lint: allow draw-sim-include validate the local viewing army
 #include "Sim/Units/UnitHandler.h"     // KT1 lint: allow draw-sim-include the tread switch takes the unit itself
 #include "System/Config/ConfigHandler.h"
 #include "System/FileSystem/VFSHandler.h"
@@ -92,6 +93,7 @@ bool EngineDecals::Apply(const DecalRequest& r) {
 	GroundDecal* d = groundDecals->GetDecalById(at->second);
 	if (d == nullptr) return false;
 	d->alpha = r.alpha;
+	if (r.kind == MarkKind::Scorch) infos[r.handle].concealed = r.alpha <= 0.0f;
 	return true;
 }
 
@@ -157,8 +159,15 @@ bool MapNumber(const std::string& key, float& value) {
 	return true;
 }
 
+int Observer() {
+	if (gu == nullptr) return -2;
+	if (gu->spectatingFullView) return -1;
+	return teamHandler.IsValidAllyTeam(gu->myAllyTeam) ? gu->myAllyTeam : -2;
+}
+
 bool SpotSeen(float x, float y, float z) {
-	return gu == nullptr || losHandler == nullptr || gu->spectatingFullView || losHandler->InLos(float3(x, y, z), gu->myAllyTeam);
+	const int observer = Observer();
+	return observer == -1 || (observer >= 0 && losHandler != nullptr && losHandler->InLos(float3(x, y, z), observer));
 }
 
 bool DecalsOn() { return configHandler == nullptr || !configHandler->IsSet("GroundDecals") || configHandler->GetInt("GroundDecals") != 0; }

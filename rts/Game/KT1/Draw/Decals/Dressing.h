@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <optional>
 #include <vector>
@@ -152,9 +153,13 @@ struct WichmannHill {
 };
 
 struct CutDecal { float cutoff = 0.0f; uint32_t handle = 0; };
+struct NearDecal { float cutoff, alpha, current; uint32_t handle; };
 
 struct DressingState {
 	std::vector<CutDecal> cuts;       // sorted by cut-off after placement
+	std::vector<NearDecal> nearCuts;  // map-authored fade-in instead of the shader's fade-out
+	std::map<std::string, std::vector<uint32_t>> groups;   // handles in map order
+	float zoom = -1.0f;
 	int32_t hidden = 0;               // cuts[0 .. hidden) are not drawn
 	uint32_t created = 0, dropped = 0, wanted = 0;
 	uint32_t byType[static_cast<int>(DressingType::Count)] = {};
@@ -214,10 +219,10 @@ std::vector<RateRow> RateRows(const std::vector<int>& classes, const std::vector
 void PlaceDressing(DressingState& s, const DressingConfig& c, const DressingIn& in, const DressingWorld& world,
 	DecalOutput& out);
 // hides the decals whose cut-off the camera zoom has reached and shows the others again
-void ApplyZoom(DressingState& s, float zoomElmos, float alpha, DecalOutput& out);
+void ApplyZoom(DressingState& s, float zoomElmos, float alpha, DecalOutput& out, const DressingConfig& cfg = {});
 // dev scenes (TER-008 G, I, K, L, P, Q): one decal of the caller's own cut-off, kept in the cut list like a laid one; hidden at
 // once when the zoom already passed its cut-off. Returns its handle.
-uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& out);
+uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& out, const std::string& group = {});
 // false: hidden by its cut-off; nullopt: not in the cut list
 std::optional<bool> CutDecalDrawn(const DressingState& s, uint32_t handle);
 

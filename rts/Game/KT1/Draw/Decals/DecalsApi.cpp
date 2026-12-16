@@ -123,7 +123,7 @@ int LTerrainStats(lua_State* L) {
 	return 1;
 }
 
-// TestDecal(x, z, size, cutoff, texture [, normalMap]) -> handle | nil   (dev scenes: TER-008 decal cases)
+// TestDecal(x, z, size, cutoff, texture [, normalMap, nearCutoff]) -> handle | nil   (dev scenes: TER-008 decal cases)
 int LTestDecal(lua_State* L) {
 	System* s = System::Running();
 	if (s == nullptr) return 0;
@@ -134,6 +134,7 @@ int LTestDecal(lua_State* L) {
 	r.cutoff = luaL_checknumber(L, 4);
 	std::snprintf(r.texture, sizeof(r.texture), "%s", luaL_checkstring(L, 5));
 	r.normalMap = luaL_optboolean(L, 6, false) ? 1 : 0;
+	r.nearCutoff = luaL_optfloat(L, 7, 0);
 	r.alpha = 1.0f;
 	const uint32_t handle = s->TestDecal(r);
 	if (handle == 0) return 0;
@@ -181,6 +182,23 @@ void PushInfo(lua_State* L, uint32_t handle, const DecalInfo& d) {
 
 float Dist2(const DecalInfo& d, float x, float z) { return (d.x - x) * (d.x - x) + (d.z - z) * (d.z - z); }
 
+// Group(name) -> live map decal handles in authored order, or nil for an unknown group.
+int LGroup(lua_State* L) {
+	const System* s = System::Running();
+	if (s == nullptr) return 0;
+	const auto& groups = s->Dressing().groups;
+	const auto at = groups.find(luaL_checkstring(L, 1));
+	if (at == groups.end()) return 0;
+	lua_newtable(L);
+	int n = 0;
+	for (const uint32_t handle : at->second) {
+		if (!s->Decals().Infos().contains(handle)) continue;
+		lua_pushnumber(L, handle);
+		lua_rawseti(L, -2, ++n);
+	}
+	return 1;
+}
+
 // Info(handle) or Info(x, z) -> { handle, kind, x, z, size, cutoff, cutoffMu, life } | nil   (RND-006 R3 to R4a reads; the
 // nearest decal to x, z when two numbers are given; size and cutoff in elmos, cutoffMu in map units, life in seconds)
 int LInfo(lua_State* L) {
@@ -191,13 +209,13 @@ int LInfo(lua_State* L) {
 		const float x = luaL_checkfloat(L, 1), z = luaL_checkfloat(L, 2);
 		const std::pair<const uint32_t, DecalInfo>* best = nullptr;
 		for (const auto& entry : infos)
-			if (best == nullptr || Dist2(entry.second, x, z) < Dist2(best->second, x, z)) best = &entry;
+			if (!entry.second.concealed && (best == nullptr || Dist2(entry.second, x, z) < Dist2(best->second, x, z))) best = &entry;
 		if (best == nullptr) return 0;
 		PushInfo(L, best->first, best->second);
 		return 1;
 	}
 	const auto at = infos.find(static_cast<uint32_t>(luaL_checknumber(L, 1)));
-	if (at == infos.end()) return 0;
+	if (at == infos.end() || at->second.concealed) return 0;
 	PushInfo(L, at->first, at->second);
 	return 1;
 }
@@ -209,6 +227,7 @@ int LNear(lua_State* L) {
 	const float x = luaL_checkfloat(L, 1), z = luaL_checkfloat(L, 2), r = luaL_checkfloat(L, 3);
 	std::vector<std::pair<float, const std::pair<const uint32_t, DecalInfo>*>> found;
 	for (const auto& entry : s->Decals().Infos()) {
+		if (entry.second.concealed) continue;
 		const float d2 = Dist2(entry.second, x, z);
 		if (d2 <= r * r) found.emplace_back(d2, &entry);
 	}
@@ -252,6 +271,7 @@ void PushFxDecalsBridge(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "TerrainStats", LTerrainStats);
 	LuaPushRawNamedCFunc(L, "TestDecal", LTestDecal);
 	LuaPushRawNamedCFunc(L, "Drawn", LDrawn);
+	LuaPushRawNamedCFunc(L, "Group", LGroup);
 	LuaPushRawNamedCFunc(L, "Info", LInfo);
 	LuaPushRawNamedCFunc(L, "Near", LNear);
 }

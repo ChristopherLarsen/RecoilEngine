@@ -40,6 +40,7 @@ struct DecalInfo {
 	float size = 0.0f;                // the longer side, elmos
 	float cutoff = 0.0f;              // elmos of camera zoom; 0: none
 	float lifeS = 0.0f;               // seconds; 0: until removed
+	bool concealed = false;           // hidden by the observer's intel, not a zoom cutoff
 };
 
 // the engine's decal of each of the logic's handles (DecalEngine.cpp)
@@ -64,6 +65,7 @@ std::vector<RateRow> GameRates(float fallback);
 bool MapNumber(const std::string& key, float& value);   // a number of the map's mapinfo.lua; false: none
 bool DecalsOn();                                    // engine config GroundDecals
 bool SpotSeen(float x, float y, float z);           // in the viewer's sight (a full-view spectator sees all)
+int Observer();                                      // -1 full view, -2 no valid observer
 void SetTreads(int32_t unit, bool on);              // Spring.SetUnitLeaveTracks
 void SetFade(float nearDist, float farDist);        // Spring.SetGroundDecalDistanceFade; nothing on an engine without it
 bool TakesTracks(float x, float z);                 // the ground type's receiveTracks
@@ -119,6 +121,7 @@ private:
 	void ReadDefs(const DrawContext& ctx);
 	void PublishTreadCuts();                        // RND-006 R4: the engine tracks' cut-off and life by unit def
 	void PlaceTerrain();
+	void ReadTextures();
 	static bool ZoomElmos(const DrawContext& ctx, float& elmos);
 	void ReadOptions(float now);
 	void Genesis(const DrawContext& ctx);

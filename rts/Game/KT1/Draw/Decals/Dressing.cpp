@@ -349,7 +349,20 @@ void PlaceDressing(DressingState& s, const DressingConfig& c, const DressingIn& 
 	s.hidden = 0;
 }
 
-void ApplyZoom(DressingState& s, float zoomElmos, float alpha, DecalOutput& out) {
+void ApplyZoom(DressingState& s, float zoomElmos, float alpha, DecalOutput& out, const DressingConfig& cfg) {
+	s.zoom = zoomElmos;
+	for (NearDecal& near : s.nearCuts) {
+		const float fraction = TerrainLodAlpha(zoomElmos, 0.0f, near.cutoff, cfg);
+		const float next = fraction < cfg.min_alpha ? 0.0f : near.alpha * fraction;
+		if (next == near.current) continue;
+		near.current = next;
+		DecalRequest r;
+		r.op = DecalOp::Alpha;
+		r.kind = MarkKind::Dressing;
+		r.handle = near.handle;
+		r.alpha = next;
+		out.requests.push_back(r);
+	}
 	const auto first = std::upper_bound(s.cuts.begin(), s.cuts.end(), zoomElmos,
 		[](float zoom, const CutDecal& d) { return zoom < d.cutoff; });     // drawn: the cut-off lies beyond the zoom
 	const int32_t hidden = static_cast<int32_t>(first - s.cuts.begin());
@@ -368,19 +381,26 @@ void ApplyZoom(DressingState& s, float zoomElmos, float alpha, DecalOutput& out)
 	s.hidden = hidden;
 }
 
-uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& out) {
+uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& out, const std::string& group) {
 	DecalRequest r = create;
 	r.op = DecalOp::Create;
 	r.kind = MarkKind::Dressing;
 	r.handle = out.nextHandle++;
+	if (!group.empty()) s.groups[group].push_back(r.handle);
+	if (r.nearCutoff > 0.0f) {
+		s.nearCuts.push_back({r.nearCutoff, r.alpha, 0.0f, r.handle});
+		r.cutoff = 0.0f;   // no simultaneous far fade in the shader
+		r.alpha = 0.0f;
+		out.requests.push_back(r);
+		return r.handle;
+	}
 	out.requests.push_back(r);
 	const CutDecal cut{r.cutoff, r.handle};
 	const auto at = std::upper_bound(s.cuts.begin(), s.cuts.end(), cut, [](const CutDecal& a, const CutDecal& b) {
 		return a.cutoff != b.cutoff ? a.cutoff < b.cutoff : a.handle < b.handle;
 	});
-	const int32_t index = static_cast<int32_t>(at - s.cuts.begin());
 	s.cuts.insert(at, cut);
-	if (index < s.hidden) {     // the zoom is already past it: hidden like its neighbours
+	if (s.zoom >= r.cutoff) {     // includes insertion exactly at the hidden prefix boundary
 		++s.hidden;
 		DecalRequest a;
 		a.op = DecalOp::Alpha;
@@ -393,6 +413,8 @@ uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& 
 }
 
 std::optional<bool> CutDecalDrawn(const DressingState& s, uint32_t handle) {
+	for (const NearDecal& near : s.nearCuts)
+		if (near.handle == handle) return near.current > 0.0f;
 	for (size_t i = 0; i < s.cuts.size(); ++i)
 		if (s.cuts[i].handle == handle) return static_cast<int32_t>(i) >= s.hidden;
 	return std::nullopt;

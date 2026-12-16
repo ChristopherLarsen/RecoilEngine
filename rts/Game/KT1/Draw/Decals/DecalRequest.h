@@ -40,6 +40,7 @@ struct DecalRequest {
 	float cutoff = 0.0f;              // camera zoom distance, elmos, at which it is no longer drawn; 0: none. It fades from
 	                                  // farview.decal_fade x this (SupComDecalCut::fade) against the camera zoom (RND-006 R3)
 	float fadeFraction = 0.0f;        // Create: share of the cut-off where its fade starts; 0: the engine global (TER-008)
+	float nearCutoff = 0.0f;          // positive selects the near fade instead of the far fade
 	float glow = 0.0f;                // Create: its glow; Glow and Glow Mask terrain types get 1
 	float lifeS = 0.0f;               // Create: its lifetime, seconds, for the reads (Spring.KT1.FxDecals.Info); 0: until removed
 };
@@ -157,6 +158,8 @@ struct ScorchMark {
 	float cutoff = 0.0f;  // elmos of camera zoom
 	int64_t cell = 0;
 	bool live = true;     // false: gone, but still holding its place under the cap until the oldest passes it
+	Core::Fx::SeenMask seen = 0;  // discovery persists separately for each observer
+	bool concealed = false;
 };
 struct CellMark { int64_t cell = 0; uint32_t handle = 0; };
 
@@ -174,6 +177,9 @@ struct ScorchState {
 	float scale = 1.0f, nextExpire = 0.0f;
 	float lastX = 0.0f, lastZ = 0.0f;         // RND-006 R3 last_effects_position: one for all projectiles, elmos
 	bool hasLast = false;
+	int32_t observer = -1;   // -1: full view
+	bool concealed = false;  // some live marks still await this observer's first sight
+	uint32_t scan = 0;
 	ScorchStats stats;
 };
 
@@ -192,6 +198,7 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 bool DeathMark(ScorchState& s, const ScorchConfig& c, float x, float z, float size, float lifeS, float alpha, float now,
 	const MarkWorld& world, DecalOutput& out);
 void ExpireScorch(ScorchState& s, const ScorchConfig& c, float now, DecalOutput& out);
+void FocusScorch(ScorchState& s, int observer, bool (*seen)(float x, float z), DecalOutput& out);
 void ClearScorch(ScorchState& s, DecalOutput& out);
 
 } // namespace KT1::FxDecals
