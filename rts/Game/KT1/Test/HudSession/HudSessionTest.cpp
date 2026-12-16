@@ -107,6 +107,19 @@ KT1_CASE("HUD-CONNECTION-SYNC", "18-108: only the server notice opens the desync
 	KT1_CHECK(DesyncWho("Allies: <Bob> " + message).empty());
 	KT1_CHECK(DesyncWho("Info: " + message).empty());
 	KT1_CHECK(DesyncWho("Sync error for Sid in frame ").empty());
+	KT1_CHECK(DesyncNotice(message, false).find("frame 73 (got ef, correct is cd)") != std::string::npos);
+	KT1_CHECK(DesyncNotice(message, true).find("[x] Hide future warnings") != std::string::npos);
+}
+
+KT1_CASE("HUD-CONNECTION-ROLES", "24-017/018/089: the local player and observers have diagnostics and no drop button") {
+	Connection c;
+	const std::vector<Client> peers{{1, "Own", 0.1f, true, false, 0, true, false, true},
+		{2, "Viewer", 0.1f, true, false, 0, true, true}, {3, "Player", 4.0f, true, false, 0, false}};
+	c.Render(peers, 0, 10);
+	const auto page = c.Render(peers, 12, 10);
+	KT1_CHECK(page.lagging == 1 && page.canDrop.size() == 3 && !page.canDrop[2]);
+	KT1_CHECK(page.rml.find("Viewer (observer)") != std::string::npos);
+	KT1_CHECK(page.rml.find("cn-drop-") == std::string::npos);
 }
 
 KT1_CASE("HUD-CONNECTION-PAGE", "silent clients open the overlay, count their silence and become droppable after the grace") {

@@ -35,6 +35,7 @@ protected:
 	HudKit::Entry Doors() const override {
 		return {-36, {   // DESIGN: the widget's layer
 			{"callin", "AddConsoleLine", "console"},
+			{"callin", "KeyPress", "key", {"textFocus"}},
 			{"api", "hudConnection.Refresh", "refresh"},
 			{"api", "hudConnection.Shown", "shown"},
 			{"action", "connection", "askkey"},   // port 18-040: the disconnect screen on its own key
@@ -60,6 +61,17 @@ protected:
 		Refresh();
 	}
 	int Event(const std::string& name) override {
+		if (name == "key") {
+			constexpr int ESCAPE = 27, ENTER = 13;
+			const int key = static_cast<int>(ArgNumber(1));
+			const bool close = S::ConnectionAsk::open && !ArgBool(0) && (key == ESCAPE || key == ENTER);
+			if (close) {
+				S::ConnectionAsk::open = false;
+				Refresh();
+			}
+			lua_pushboolean(L, close);
+			return 1;
+		}
 		if (name == "message") return Heard(ArgString(0), static_cast<int>(ArgNumber(1)));
 		if (name == "cursors") {
 			Cursors();
@@ -85,12 +97,12 @@ protected:
 			for (int i = 0; !ArgNil(i); i += FIELDS)
 				feed->push_back({i / FIELDS + 1, ArgString(i), ArgNumber(i + 1), ArgBool(i + 2), ArgBool(i + 3)});   // DESIGN: argument place or text format
 		} else if (name == "console") {
-			if (const auto who = S::DesyncWho(ArgString(0)); !who.empty() && !desyncSeen) {
-				desync = who;
-				desyncSeen = true;
+			if (const auto line = ArgString(0); desync.empty() && !S::DesyncWho(line).empty() && !ProfileIs("hideDesyncWarnings", true)) {
+				desync = line;
 				Refresh();
 			}
 		} else if (name == "askkey") {
+			if (!feed && (HudMatch::Replay() || HudMatch::Players().size() <= 1)) return 0;
 			S::ConnectionAsk::open = !S::ConnectionAsk::open;
 			Refresh();
 		} else if (name == "refresh") {
@@ -293,10 +305,13 @@ private:
 	std::vector<S::Client> Clients() const {
 		if (feed) return *feed;
 		std::vector<S::Client> out;
-		for (const auto& p: HudMatch::Players()) {
-			if (p.id == HudMatch::MyPlayer() || p.spectator) continue;
+		if (HudMatch::Replay()) return out;
+		const auto players = HudMatch::Players();
+		if (players.size() <= 1) return out;
+		for (const auto& p: players) {
 			const auto army = HudMatch::Army(p.team);
-			out.push_back({p.id, p.name, p.ping, p.active, army && army->dead, p.load});
+			out.push_back({p.id, p.name, p.ping, p.active, army && army->dead, p.load,
+				!HudMatch::Spectating(), p.spectator, p.id == HudMatch::MyPlayer()});
 		}
 		return out;
 	}
@@ -306,7 +321,7 @@ private:
 		const bool behind = !HudMatch::Paused() && HudMatch::ActualSpeed() < HudMatch::WantedSpeed() * S::SLOW_PACE;
 		const auto grace = HudMatch::ModOption("drop_grace");
 		auto page = connection.Render(clients, HudKit::Now(), S::DropGrace(grace.empty() ? HudMatch::ModOption("opt_drop_grace") : grace), behind);
-		if (!desync.empty()) page.rml += S::DesyncNotice(desync);
+		if (!desync.empty()) page.rml += S::DesyncNotice(desync, ProfileIs("hideDesyncWarnings", true));
 		const bool asked = S::ConnectionAsk::open;
 		const bool want = page.lagging > 0 || !desync.empty() || asked;
 		if (asked) page.rml += "<div class=\"cn-row\"><span class=\"ksmall\" id=\"cn-close\">Close</span></div>";
@@ -316,11 +331,21 @@ private:
 		HudKit::Class("connection", "hidden", !want);
 		if (!want || (lastRml && *lastRml == page.rml)) return;
 		lastRml = page.rml;
+		const auto* previous = HudKit::El("cn-clients");
+		const float scroll = previous ? previous->GetScrollTop() : 0.0f;
 		if (auto* e = HudKit::El("connection")) e->SetInnerRML(page.rml);
-		if (!desync.empty()) OnClick("cn-desync-close", [this] {
-			desync.clear();
-			Refresh();
-		});
+		if (auto* rows = HudKit::El("cn-clients")) rows->SetScrollTop(scroll);
+		if (!desync.empty()) {
+			OnClick("cn-desync-ignore", [this] {
+				SetProfile("hideDesyncWarnings", !ProfileIs("hideDesyncWarnings", true));
+				Call("WG.hud.SaveProfile");
+				Refresh();
+			});
+			OnClick("cn-desync-close", [this] {
+				desync.clear();
+				Refresh();
+			});
+		}
 		if (asked) OnClick("cn-close", [this] {
 			S::ConnectionAsk::open = false;
 			Refresh();
@@ -349,8 +374,7 @@ private:
 	float lastCamAt = 0.0f;
 	int lastCamX = 0, lastCamZ = 0, lastCamDist = 0;
 	bool camSent = false;
-	std::string desync;          // port 18-108: shown until closed, once a match
-	bool desyncSeen = false;
+	std::string desync;          // suppress further warnings while the notice is open
 };
 
 } // namespace

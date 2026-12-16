@@ -46,7 +46,14 @@ inline std::string Banner(bool paused, bool byMe, const std::string& name) {
 }
 inline const char* ChatLine(bool paused) { return paused ? "Paused the game" : "Resumed the game"; }
 
-struct Client { int id = 0; std::string name; float ping = 0.0f; bool active = false, dead = false; float load = 0.0f; };
+struct Client {
+	int id = 0;
+	std::string name;
+	float ping = 0.0f;
+	bool active = false, dead = false;
+	float load = 0.0f;
+	bool votable = true, observer = false, self = false;
+};
 
 constexpr float SLOW_LOAD = 0.9f;     // PLACEHOLDER: share of a frame's time spent simulating that counts as slow
 constexpr float SLOW_PACE = 0.9f;     // PLACEHOLDER: the game runs this far under its set speed
@@ -104,9 +111,10 @@ inline std::string DesyncWho(const std::string& line) {
 	if (frame >= line.size() || line[frame] < '0' || line[frame] > '9') return {};
 	return line.substr(HEAD.size(), split - HEAD.size());
 }
-inline std::string DesyncNotice(const std::string& who) {
-	return "<div class=\"cn-row\"><span class=\"cn-name cn-lag\">Out of sync: " + HudKit::Esc(who)
-		+ ". The players no longer see the same game.</span><span class=\"ksmall\" id=\"cn-desync-close\">Close</span></div>";
+inline std::string DesyncNotice(const std::string& line, bool ignore) {
+	return "<div class=\"cn-lag\">The players no longer see the same game.</div><div>" + HudKit::Esc(line)
+		+ "</div><div class=\"cn-row\"><span id=\"cn-desync-ignore\">" + (ignore ? "[x]" : "[ ]")
+		+ " Hide future warnings</span> <span class=\"ksmall\" id=\"cn-desync-close\">Close</span></div>";
 }
 
 class Connection {
@@ -114,19 +122,20 @@ public:
 	// behind: the game is running under its set speed
 	ConnectionPage Render(const std::vector<Client>& clients, float now, float grace, bool behind = false) {
 		ConnectionPage page;
-		page.rml = "<div class=\"dlg-title\">Connection</div>";
+		page.rml = "<div class=\"dlg-title\">Connection</div><div id=\"cn-clients\" style=\"max-height: 280dp; overflow-y: auto;\">";
 		int row = 0;
 		for (const auto& c: clients) {
 			++row;
-			const bool silent = c.active && c.ping >= SILENT_S;
+			const bool silent = c.active && !c.self && !c.observer && c.ping >= SILENT_S;
 			float seconds = 0.0f;
 			if (silent) seconds = now - since.try_emplace(c.id, now).first->second + SILENT_S;
 			else since.erase(c.id);
-			const bool drop = silent && seconds >= grace;
+			const bool vote = c.active && c.votable && !c.self && !c.observer;
+			const bool drop = vote && silent && seconds >= grace;
 			auto& past = history[c.id];
 			if (c.active) past.Add(c.ping);
 			past.longest = std::max(past.longest, seconds);
-			const bool slow = Slow(c, now, behind && !silent);
+			const bool slow = Slow(c, now, behind && !silent && !c.observer);
 			// PARITY (18-109, UpdateDisconnectDialog): a live peer that drops out opens the dialog and names who left
 			bool gone = false;
 			if (c.active) {
@@ -139,10 +148,13 @@ public:
 				: silent ? HudKit::Fmt("<span class=\"cn-lag\">silent %d s</span>", static_cast<int>(std::floor(seconds)))
 				: slow ? std::string("<span class=\"cn-lag\">slow computer</span>")
 				: HudKit::Fmt("%d ms", static_cast<int>(std::floor(c.ping * 1000.0f)));   // DESIGN: milliseconds
-			page.rml += "<div class=\"cn-row\"><span class=\"cn-name\">" + HudKit::Esc(c.name) + (c.dead ? " (defeated)" : "")
+			const std::string highlight = !c.active ? " cn-gone" : silent || slow ? " cn-lag" : "";
+			page.rml += "<div class=\"cn-row\"><span class=\"cn-name" + highlight + "\">" + HudKit::Esc(c.name)
+				+ (c.dead ? " (defeated)" : c.observer ? " (observer)" : "")
 				+ "</span><span class=\"cn-state\">" + state + "</span>"
-				+ (c.active ? HudKit::Fmt("<span class=\"ksmall%s\" id=\"cn-drop-%d\">Vote to drop</span>", drop ? "" : " disabled", row) : std::string()) + "</div>" + past.Rml();
+				+ (vote ? HudKit::Fmt("<span class=\"ksmall%s\" id=\"cn-drop-%d\" tip=\"Vote to drop\">Vote</span>", drop ? "" : " disabled", row) : std::string()) + "</div>" + past.Rml();
 		}
+		page.rml += "</div>";
 		return page;
 	}
 	void Clear() {
