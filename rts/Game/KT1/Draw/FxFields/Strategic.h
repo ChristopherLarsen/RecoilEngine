@@ -7,6 +7,7 @@
 #ifndef KT1_FIELD_STRATEGIC_H
 #define KT1_FIELD_STRATEGIC_H
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -14,6 +15,16 @@
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 
 namespace KT1::FxFields {
+
+// The distant marker stays a fixed pixel size. Reduced motion keeps the halo steady.
+inline float MarkerGlow(float seconds, bool reduced) {
+	constexpr float MID = 0.08f, AMPLITUDE = 0.07f, HALF_TURN = 3.14159265f;  // PARITY:19-057 two-second cycle
+	return reduced ? MID : MID - AMPLITUDE * std::cos(HALF_TURN * seconds);
+}
+inline bool ShowMarker(int zoom, bool overview, bool active, bool visible) {
+	constexpr int FIRST = 4;   // DESIGN: the first level beyond the tactical model
+	return active && visible && (overview || zoom >= FIRST);
+}
 
 struct StrategicLookConfig {          // "strategic"
 	std::string warn_own = "Strategic missile launched";          // DESIGN

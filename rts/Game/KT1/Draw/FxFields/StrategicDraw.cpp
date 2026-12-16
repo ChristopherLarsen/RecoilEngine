@@ -10,6 +10,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildGl.h"
+#include "Game/KT1/Host/HudScene.h"
 #include "Map/ReadMap.h"
 #include "Rendering/GL/myGL.h"
 #include "System/Misc/SpringTime.h"
@@ -315,6 +316,51 @@ void StrategicRule::DrawTacticalOne(const CameraFacts& cam, const Tactical& m, f
 		Trail(m.shot.trail, t, SHOT_TRAIL_S, {0.55f, 0.85f, 1.0f, 1.0f});                               // DESIGN
 		Glow(cam, m.shot.at, 14.0f, {0.6f, 0.9f, 1.0f, 1.0f}, SMALL_DISC);                              // DESIGN
 		Glow(cam, m.shot.at, 5.0f, {1.0f, 1.0f, 1.0f, 1.0f}, SMALL_DISC);                               // DESIGN
+	}
+}
+
+void StrategicRule::DrawMarkers(const DrawContext& ctx) {
+	if (missiles.empty() && interceptors.empty() && tacticals.empty()) return;
+	const int zoom = ctx.facts.ZoomLevel(), step = ctx.facts.Step();
+	const bool overview = Overview();
+	if (!ShowMarker(zoom, overview, true, true)) return;
+	const int ally = view->Viewer().allyTeam;
+	const float pulse = MarkerGlow(now, reduceMotion);
+	const auto& cam = ctx.facts.Camera();
+	State state;
+	glDisable(GL_DEPTH_TEST);
+	Blend(false);
+	const auto mark = [&](const Vec3& at, bool friendly, bool small) {
+		const auto p = HudScene::OnScreen({at.x, at.y, at.z});
+		if (!(p.z < 1 && p.z >= 0 && p.x >= 0 && p.x < cam.viewW && p.y >= 0 && p.y < cam.viewH)) return;
+		const float s = small ? 4.0f : 6.0f;   // DESIGN: half-width in view pixels
+		const Rgba tint = friendly ? Rgba{0.35f, 0.9f, 1, 1} : Rgba{1, 0.5f, 0.25f, 1};   // DESIGN
+		const auto diamond = [&](float r, Rgba c) {
+			glColor4f(c.r, c.g, c.b, c.a);
+			glBegin(GL_TRIANGLE_FAN);
+			glVertex2f(p.x, p.y + r);
+			glVertex2f(p.x + r, p.y);
+			glVertex2f(p.x, p.y - r);
+			glVertex2f(p.x - r, p.y);
+			glEnd();
+		};
+		diamond(s * 2.0f, {tint.r, tint.g, tint.b, pulse});
+		diamond(s + 1, {0.03f, 0.07f, 0.1f, 1});   // DESIGN: dark rim against bright terrain
+		diamond(s, tint);
+		diamond(s - 2, {0.035f, 0.09f, 0.14f, 1});   // DESIGN
+		diamond(1.5f, {1, 1, 1, 1});   // DESIGN
+	};
+	// Reuse the world draw's per-observer sight rules. Never show a stale trail endpoint.
+	const auto tracked = [&](const Vec3& at, int owner, bool small) {
+		if (owner == ally || SeesPos(at.x, at.z, true)) mark(at, owner == ally, small);
+	};
+	for (const auto& [id, m]: missiles)
+		if (m.hasPos && m.ended < 0) tracked(m.pos, m.ev.allyTeam, false);
+	for (const auto& [id, i]: interceptors)
+		if (i.hasPos) tracked(i.pos, i.ev.defenceAlly, true);
+	for (const auto& [id, m]: tacticals) {
+		if (!ShowMarker(zoom, overview, m.ended < 0 && step - m.step <= 1, m.hasVis && m.seenStep == m.step)) continue;
+		mark(m.vis, m.ally == ally, true);
 	}
 }
 

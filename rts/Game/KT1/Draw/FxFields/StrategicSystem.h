@@ -138,6 +138,7 @@ private:
 	void DrawPools(const DrawContext& ctx);
 	void DrawTactical(const DrawContext& ctx);
 	void DrawTacticalOne(const CameraFacts& cam, const Tactical& m, float fraction);
+	void DrawMarkers(const DrawContext& ctx);
 	void DrawMini(const DrawContext& ctx);
 
 	StrategicLookConfig look;

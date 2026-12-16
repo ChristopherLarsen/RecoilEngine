@@ -37,6 +37,18 @@ StrategicLaunch Ev() {
 
 } // namespace
 
+KT1_CASE("STW-MARKER", "projectile glows pulse at distance, respect visibility and stop for reduced motion") {
+	KT1_CHECK(!ShowMarker(3, false, true, true));
+	KT1_CHECK(ShowMarker(4, false, true, true));
+	KT1_CHECK(ShowMarker(-1, true, true, true));
+	KT1_CHECK(!ShowMarker(7, true, true, false));
+	KT1_CHECK(!ShowMarker(7, true, false, true));
+	KT1_CHECK(Near(MarkerGlow(0, false), 0.01f));
+	KT1_CHECK(Near(MarkerGlow(1, false), 0.15f));
+	KT1_CHECK(Near(MarkerGlow(2, false), 0.01f));
+	KT1_CHECK_EQ(MarkerGlow(0, true), MarkerGlow(1, true));
+}
+
 KT1_CASE("STW-WHO", "own: the target's ping; enemy: warned with the border and no ping; full view: the team, silo and target") {
 	const StrategicLookConfig c;
 	const Warning own = LaunchWarning(c, Ev(), Viewer::Own, "Red", STEP);

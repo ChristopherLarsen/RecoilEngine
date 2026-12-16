@@ -53,7 +53,7 @@ StrategicRule::StrategicRule(): Rule({NAME, 1, false, "gfx_strategic, gfx_tactic
 
 const char* StrategicRule::Name() const { return NAME; }
 unsigned StrategicRule::Phases() const {
-	return PhaseBit(DrawPhase::Genesis) | PhaseBit(DrawPhase::WorldPreUnit) | PhaseBit(DrawPhase::World) | PhaseBit(DrawPhase::MiniMap);
+	return PhaseBit(DrawPhase::Genesis) | PhaseBit(DrawPhase::WorldPreUnit) | PhaseBit(DrawPhase::World) | PhaseBit(DrawPhase::MiniMap) | PhaseBit(DrawPhase::Screen);
 }
 int StrategicRule::Order() const { return DRAW_ORDER; }
 bool StrategicRule::Active() const { return Enabled() && SwitchMode() == Mode::On; }
@@ -452,6 +452,7 @@ void StrategicRule::Draw(const DrawContext& ctx) {
 		case DrawPhase::WorldPreUnit: DrawDecals(); break;
 		case DrawPhase::World: DrawWorld(ctx); break;
 		case DrawPhase::MiniMap: DrawMini(ctx); break;
+		case DrawPhase::Screen: DrawMarkers(ctx); break;
 		default: break;
 	}
 }
