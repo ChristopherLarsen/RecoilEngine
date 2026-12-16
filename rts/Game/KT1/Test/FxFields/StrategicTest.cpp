@@ -12,6 +12,19 @@ using namespace KT1::FxFields;
 using KT1::Core::Fx::StrategicLaunch;
 using KT1::Core::Fx::Vec3;
 
+KT1_CASE("STW-CAMERA", "strategic pulses obey ground range, view type, intensity and the simulation clock") {
+	const KT1::Core::ViewSettings::Shake event{{0, 10, 0}, 500, 20, 2, 1};
+	Vec3 ground, high, half;
+	KT1_CHECK(StrategicOffset(event, {100, 0, 0}, 1.25f, false, 1, ground));
+	KT1_CHECK(StrategicOffset(event, {100, 900, 0}, 1.25f, false, 1, high));
+	KT1_CHECK(ground.x == high.x && ground.z == high.z && high.y == 0);
+	KT1_CHECK(StrategicOffset(event, {100, 0, 0}, 1.25f, false, 0.5f, half));
+	KT1_CHECK(half.x == ground.x * 0.5f && half.z == ground.z * 0.5f);
+	KT1_CHECK(!StrategicOffset(event, {}, 1.25f, true, 1, high));
+	KT1_CHECK(!StrategicOffset(event, {}, 1.25f, false, 0, high));
+	KT1_CHECK(!StrategicOffset(event, {}, 3, false, 1, high));
+}
+
 namespace {
 
 constexpr float STEP = 1.0f / 30.0f;

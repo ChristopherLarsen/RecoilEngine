@@ -112,6 +112,7 @@ private:
 	void StepShells(int step);
 	void Fade(int step);
 	void Shake(const DrawContext& ctx);
+	void ClearShake();
 	void PlayBlast(const std::string& variant, const Vec3& at, bool fogged, const NukeWave& wave, int defId, int team);
 	void ShineLight(const NukeLight& light, const Vec3& at, float scale);
 	void EmitLayers(const std::vector<NukeLayer>& layers, const Vec3& at, float seed, const Vec3& vel);
@@ -166,6 +167,8 @@ private:
 	uint32_t random = 1;
 	float edgeUntil = 0.0f, now = 0.0f;
 	int lastStep = -1;
+	Core::ViewSettings::ShakeState pulse;
+	Vec3 lastOffset{};
 	bool prepared = false, failed = false, shaking = false;
 };
 

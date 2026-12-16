@@ -26,10 +26,11 @@
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/WorldLooks/LookConfig.h"
 #include "Game/KT1/Host/DrawSight.h"
+#include "Game/KT1/Host/DrawPause.h"
 #include "Game/KT1/KT1Register.h"
 #include "Rendering/GlobalRendering.h"
 #include "System/Log/ILog.h"
-#include "System/Misc/SpringTime.h"
+#include "System/Config/ConfigHandler.h"
 
 namespace KT1 {
 namespace FxFields {
@@ -86,6 +87,8 @@ void StrategicRule::Start() {
 }
 
 void StrategicRule::Kill() {
+	ClearShake();
+	pulse.reset();
 	for (auto& [name, p]: pools) p->renderer.Kill();
 	pools.clear();
 	alias.clear();
@@ -409,29 +412,40 @@ void StrategicRule::Step(int step) {
 	Fade(step);
 }
 
+void StrategicRule::ClearShake() {
+	if (!shaking) return;
+	auto* view3d = CCameraHandler::GetActiveCamera();
+	// A local death or scripted camera may have taken over since our last write.
+	if (view3d && view3d->posOffset == float3(lastOffset.x, lastOffset.y, lastOffset.z))
+		view3d->posOffset = ZeroVector;
+	shaking = false;
+}
+
 void StrategicRule::Shake(const DrawContext& ctx) {
-	const float3& c = ctx.facts.Camera().pos;
-	float amp = 0.0f;
-	for (const Impact& i: impacts) {
-		if (!i.shake) continue;
-		amp = std::max(amp, ShakeAt(Length(i.at, {c.x, c.y, c.z}), now - i.t0, look.shell_shake_amp, look.shell_shake_reach,
-			look.shell_impact_time * 0.6f));   // DESIGN
+	// Consume each request once. A weaker pulse cannot resume after its replacement expires.
+	for (Impact& i: impacts) {
+		if (!i.shake || now < i.t0) continue;
+		i.shake = false;
+		Core::ViewSettings::StartShake(pulse, {i.at, look.shell_shake_reach, look.shell_shake_amp, look.shell_impact_time * 0.6f, i.t0});
 	}
 	const NukeConfig& k = large.nuke;
-	for (const Blast& b: blasts) {
-		if (!b.plan.pulse) continue;
-		amp = std::max(amp, ShakeAt(Length(b.at, {c.x, c.y, c.z}), now - b.t0 - k.pulseT0, k.pulseAmp * b.scale, k.pulseReach * b.scale, k.pulseTime));
+	for (Blast& b: blasts) {
+		if (!b.plan.pulse || now < b.t0 + k.pulseT0) continue;
+		b.plan.pulse = false;
+		Core::ViewSettings::StartShake(pulse, {b.at, k.pulseReach * b.scale, k.pulseAmp * b.scale, k.pulseTime, b.t0 + k.pulseT0});
 	}
+	if (pulse && !pulse->Live(now)) pulse.reset();
+	if (!pulse || !May(StrategicEffect::Shake)) return ClearShake();
 	CCamera* view3d = CCameraHandler::GetActiveCamera();
-	if (amp > 0.05f) {                          // DESIGN: less is not seen
-		const float w = spring_gettime().toSecsf() * 37.0f;   // DESIGN: a wobble from the clock
-		view3d->posOffset = float3(amp * std::sin(w * 1.7f), amp * 0.6f * std::sin(w * 2.3f + 1.0f), amp * std::sin(w * 1.3f + 2.0f));   // DESIGN
-		view3d->tiltOffset = float3(0.0f, 0.0f, 0.0f);
-		shaking = true;
-	} else if (shaking) {
-		view3d->posOffset = view3d->tiltOffset = float3(0.0f, 0.0f, 0.0f);
-		shaking = false;
-	}
+	const auto& c = ctx.facts.Camera().pos;
+	const float strength = configHandler->GetFloatSafe("KardashevFxShakeStrength", 1.0f);
+	const bool ortho = view3d->GetProjType() == CCamera::PROJTYPE_ORTHO;
+	if (DrawPause::Paused() && !ortho && strength > 0) return;
+	Vec3 offset;
+	if (!StrategicOffset(*pulse, {c.x, c.y, c.z}, now, ortho, strength, offset)) return ClearShake();
+	lastOffset = offset;
+	view3d->posOffset = float3(offset.x, offset.y, offset.z);
+	shaking = true;
 }
 
 void StrategicRule::Genesis(const DrawContext& ctx) {

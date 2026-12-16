@@ -194,6 +194,21 @@ float ShakeAt(float distance, float age, float amplitude, float reach, float tim
 	return amplitude * near * near * (1.0f - age / time);
 }
 
+// Strategic look tables already use world distances. Like ordinary camera
+// shakes, use horizontal range and the simulation clock, never wall time.
+bool StrategicOffset(const Core::ViewSettings::Shake& event, const Vec3& eye, float now, bool ortho, float strength, Vec3& offset) {
+	offset = {};
+	if (ortho || !(strength > 0)) return false;
+	const float dx = event.pos.x - eye.x, dz = event.pos.z - eye.z;
+	const float distance = std::hypot(dx, dz), age = now - event.born;
+	const float amp = ShakeAt(distance, age, event.strength, event.reach, event.time);
+	if (!(amp > 0.05f)) return false;  // DESIGN: less is not seen
+	const float w = age * 37.0f, gain = amp * std::min(strength, 2.0f);  // DESIGN: wobble rate and option bound
+	offset = Core::ViewSettings::ShakeOffset(dx, dz, distance,
+		gain * std::sin(w * 1.7f), gain * std::sin(w * 1.3f + 2.0f));
+	return true;
+}
+
 bool IsStrategicShell(const StrategicLookConfig& c, const ShellInfo& info) {
 	if (info.override_ >= 0) return info.override_ == 1;
 	return info.cannon && info.range >= c.shell_min_range && info.tier >= c.shell_min_tier;

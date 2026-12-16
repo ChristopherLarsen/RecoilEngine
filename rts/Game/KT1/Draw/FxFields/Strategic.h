@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
+#include "Game/KT1/Core/ViewSettings/CameraShake.h"
 
 namespace KT1::FxFields {
 
@@ -194,6 +195,7 @@ Core::Fx::Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::St
 FlightPoint InterceptorAt(const FlightPlan& plan, const Core::Fx::Vec3& from, const Core::Fx::Vec3& meet, float now);
 ImpactLook ShellImpactAt(const StrategicLookConfig& c, float age);
 float ShakeAt(float distance, float age, float amplitude, float reach, float time);
+bool StrategicOffset(const Core::ViewSettings::Shake& event, const Core::Fx::Vec3& eye, float now, bool ortho, float strength, Core::Fx::Vec3& offset);
 bool IsStrategicShell(const StrategicLookConfig& c, const ShellInfo& info);
 // where a shell comes down: velocity per step, gravity per step squared; false: not within landing_max_s
 bool Landing(const StrategicLookConfig& c, const Core::Fx::Vec3& pos, const Core::Fx::Vec3& vel, float gravity,
