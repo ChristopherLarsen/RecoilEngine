@@ -14,6 +14,20 @@ KT1_CASE("ECOFRAME-ASK", "a request is answered once, under its own tag") {
 	KT1_CHECK(a != b && s.Take(b, got) && got.kind == EF::CHARGE && got.unit == 9 && got.other == 2 && got.amount == 40);
 	KT1_CHECK(!s.Take(b, got) && s.Take(a, got) && got.unit == 7 && s.asked.empty());
 }
+KT1_CASE("ECOFRAME-RECIPIENT", "destroyed recipients decline outstanding grants even after their unit ID is reused") {
+	EF::State s;
+	const auto first = s.Keep({EF::CHARGE, 7, 1, 15});
+	const auto second = s.Keep({EF::CHARGE, 7, 1, 5});
+	const auto aid = s.Keep({EF::SHIELD, 7, 0, 4});
+	const auto other = s.Keep({EF::CHARGE, 6, 1, 2});
+	s.Forget(7);
+	const auto replacement = s.Keep({EF::CHARGE, 7, 1, 3});
+	KT1_CHECK(s.Pending(EF::CHARGE, 7, 1) == 3 && s.Pending(EF::SHIELD, 7) == 0);
+	EF::Ask got;
+	KT1_CHECK(!s.Take(first, got) && !s.Take(second, got) && !s.Take(aid, got));
+	KT1_CHECK(s.Take(other, got) && got.unit == 6 && s.Take(replacement, got) && got.amount == 3);
+}
+
 KT1_CASE("ECOFRAME-PENDING", "unsettled work counts only for the same target, kind and upgrade serial") {
 	EF::State s;
 	const auto tag = s.Keep({EF::UPGRADE, 7, 3, 0.25f});

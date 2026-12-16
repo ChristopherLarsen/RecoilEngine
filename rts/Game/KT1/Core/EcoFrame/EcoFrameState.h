@@ -37,6 +37,11 @@ struct State {
 		asked[lastTag] = ask;
 		return lastTag;
 	}
+	// A grant may arrive after its recipient has left. Drop the tag now so a
+	// later reuse of the same unit ID cannot inherit the old request.
+	void Forget(int32_t unit) {
+		std::erase_if(asked, [unit](const auto& item) { return item.second.unit == unit; });
+	}
 	bool Take(int32_t tag, Ask& out) {
 		const auto it = asked.find(tag);
 		if (it == asked.end()) return false;

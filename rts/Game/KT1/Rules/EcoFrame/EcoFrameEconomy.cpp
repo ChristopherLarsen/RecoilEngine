@@ -63,8 +63,9 @@ bool Guarding(const CUnit& b, int unit) {
 
 void EcoFrame::Ask(int32_t team, Core::Economy::Amounts amount, const EF::Ask& ask) {
 	if (state.Free(team)) amount = {};
-	// 09-009: the structure doing the upgrade owns the demand and the drain.
-	const int unit = ask.kind == EF::UPGRADE ? ask.unit : Core::Economy::NO_UNIT;
+	// The HUD shows the consumer's actual spending. A shield top-up is
+	// paid by the assisting builder, not necessarily the recipient's army.
+	const int unit = ask.kind == EF::SHIELD ? Core::Economy::NO_UNIT : ask.unit;
 	Economy::Request(Doors::Now(), team, amount, consumer, unit, static_cast<uint32_t>(state.Keep(ask)));
 }
 
@@ -250,6 +251,7 @@ void EcoFrame::Settle() {
 // An unfinished target that leaves without an attacker gets back what it was paid, unless it is marked no-refund: REQ ECO-016 R3
 // (abandoned) and R5 (a cancelled site; PARITY:10-089 owner 2026-12-13, the reference pays nothing for a cancelled site)
 void EcoFrame::Destroyed(int unit, int team, int attacker) {
+	state.Forget(unit);   // Granted declines these tags and refunds the settlement.
 	Economy::Live()->Destroyed(unit);
 	BuildSteps::System* build = BuildSteps::Live();
 	EconomyRules::System* rules = EconomyRules::Running();
