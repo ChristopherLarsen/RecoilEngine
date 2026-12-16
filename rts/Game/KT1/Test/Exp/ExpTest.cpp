@@ -81,6 +81,21 @@ KT1_CASE("EXP-EGG", "a finished egg hatches where it stands; a hatching egg kill
 	KT1_CHECK(!s.Hatching(8) && !s.HatchOverkill(8).has_value() && s.hatching.empty());
 }
 
+KT1_CASE("EXP-EGG-ONCE", "a repeated finish cannot spawn twice or reset the original sink clock") {
+	State s;
+	KT1_CHECK(s.BeginHatch(7, 0, 1, 0));
+	KT1_CHECK(!s.BeginHatch(7, 0, 1, 0));
+	s.HatchSpawned(7, 9);
+	KT1_CHECK(!s.SinkStep(7, 30));
+	KT1_CHECK(!s.BeginHatch(7, 8, 1, 0));
+	KT1_CHECK(s.hatching.size() == 1 && s.hatching[0].sinkSteps == 1 && s.hatching[0].spawn == 9);
+	s.EndHatch(9);
+	KT1_CHECK(s.Hatching(7) && !s.HatchOverkill(7));
+	s.EndHatch(7);
+	s.HatchSpawned(7, 10);
+	KT1_CHECK(s.hatching.empty());
+}
+
 KT1_RATE_CASE("EXP-EGG-SINK", "an egg sinks its depth at its rate: 21 mu at 5.25 mu/s is 4 s at either step rate, and the record clears exactly then") {
 	const int32_t rate = testCase.StepsPerSecond();
 	KT1_CHECK(EGG_SINK_DEPTH == 21.0f && EGG_SINK_RATE == 5.25f && EGG_OPEN_RATE == 0.105f && EGG_OVERKILL == 1.16f);

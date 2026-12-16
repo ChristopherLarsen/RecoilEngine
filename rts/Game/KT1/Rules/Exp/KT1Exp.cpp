@@ -214,10 +214,12 @@ void Exp::Finished(int32_t id, int32_t def, int32_t team) {
 	if (u == nullptr) return;
 	const int32_t hatched = state.Of(def).egg;
 	if (hatched != 0) {                                      // the egg hatches its unit where it stands, then sinks away
+		// Reserve before Create: callbacks may finish or destroy the parent again.
+		if (hatched == def || !state.BeginHatch(id, 0, def, team)) return;
 		const float3 p = u->pos;
-		CUnit* n = Doors::Create(unitDefHandler->GetUnitDefByID(hatched), p.x, p.y, p.z, 0, team);
 		Doors::Param(*u, "spc_hatching", 1);
-		state.BeginHatch(id, n != nullptr ? n->id : 0, def, team);   // no hatched unit: the egg still sinks
+		if (CUnit* n = Doors::Create(unitDefHandler->GetUnitDefByID(hatched), p.x, p.y, p.z, u->buildFacing, team))
+			state.HatchSpawned(id, n->id);   // no hatched unit: the egg still sinks
 		return;
 	}
 	const int32_t into = state.Of(def).pod;

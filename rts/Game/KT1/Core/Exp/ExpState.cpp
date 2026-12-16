@@ -32,17 +32,26 @@ std::optional<float> State::HatchOverkill(int32_t unit) const {
 	return EGG_OVERKILL;
 }
 
-void State::BeginHatch(const Hatch& h) {
+bool State::BeginHatch(const Hatch& h) {
+	if (Hatching(h.unit)) return false;
 	hatching.push_back(h);
+	return true;
 }
 
-void State::BeginHatch(int32_t unit, int32_t spawn, int32_t def, int32_t team) {
-	BeginHatch(Hatch{unit, spawn, def, team, 0});
+bool State::BeginHatch(int32_t unit, int32_t spawn, int32_t def, int32_t team) {
+	return BeginHatch(Hatch{unit, spawn, def, team, 0});
+}
+
+void State::HatchSpawned(int32_t unit, int32_t spawn) {
+	for (Hatch& h : hatching)
+		if (h.unit == unit && h.spawn == 0) h.spawn = spawn;
 }
 
 void State::EndHatch(int32_t unit) {
-	const auto it = std::find_if(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit; });
-	if (it != hatching.end()) hatching.erase(it);
+	// A hatchling can disappear first. A recycled id must never count as its replacement.
+	for (Hatch& h : hatching)
+		if (h.spawn == unit) h.spawn = 0;
+	std::erase_if(hatching, [unit](const Hatch& h) { return h.unit == unit; });
 }
 
 bool State::SinkStep(int32_t unit, int32_t stepsPerSecond) {

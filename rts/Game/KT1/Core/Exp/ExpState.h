@@ -71,8 +71,9 @@ struct State {
 	bool IsRemnant(int32_t unit) const;
 	bool Hatching(int32_t unit) const;
 	std::optional<float> HatchOverkill(int32_t unit) const;   // EGG_OVERKILL while hatching with a spawn standing, else none
-	void BeginHatch(const Hatch& h);
-	void BeginHatch(int32_t unit, int32_t spawn, int32_t def, int32_t team);
+	bool BeginHatch(const Hatch& h);
+	bool BeginHatch(int32_t unit, int32_t spawn, int32_t def, int32_t team);
+	void HatchSpawned(int32_t unit, int32_t spawn);
 	void EndHatch(int32_t unit);            // out of the hatching list; absent is harmless
 	bool SinkStep(int32_t unit, int32_t stepsPerSecond);   // one sink step; true when the depth is reached and the record is removed
 	void Drop(size_t i);                    // out of the live list
