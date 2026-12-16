@@ -143,11 +143,13 @@ KT1_CASE("FXF-PUFF", "a puff shows only for a death the viewer could not see, ov
 	KT1_CHECK_EQ(s.puffs.size(), size_t(0));
 }
 
-KT1_CASE("FXS-STYLE", "the construction ghost brightens from 0.45 to 0.6 in the build tint; a quarter turn swaps sides") {
+KT1_CASE("FXS-STYLE", "construction fallback fades into the finished material, placement stays green and a quarter turn swaps sides") {
 	const SiteGhostConfig c;
 	const SiteStyle start = ActiveSiteStyle(c, 0), done = ActiveSiteStyle(c, 2);
-	KT1_CHECK(start.state == SiteState::Active && Near(start.model, 0.45f) && Near(done.model, 0.6f));
-	KT1_CHECK(Near3(start.rgb, c.tint_valid[0], c.tint_valid[1], c.tint_valid[2]));
+	KT1_CHECK(start.state == SiteState::Active && Near(start.model, 0.225f) && Near(done.model, 0.0f));
+	KT1_CHECK(Near(GhostAlpha(c, 0.5f), 0.1125f) && Near3(start.rgb, 0.32f, 0.57f, 0.72f));
+	const auto preview = ActiveStyle(c, false);
+	KT1_CHECK(Near3(preview.rgb, c.tint_valid[0], c.tint_valid[1], c.tint_valid[2]) && Near(preview.model, 0.6f));
 	float width = 0, depth = 0;
 	Footprint(c, 4, 6, 1, width, depth);
 	KT1_CHECK(Near(width, 48) && Near(depth, 32));

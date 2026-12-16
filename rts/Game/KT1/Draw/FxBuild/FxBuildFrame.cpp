@@ -9,6 +9,7 @@
 #include "Game/Camera.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Draw/Decals/DecalsApi.h"
+#include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/Host/DrawPause.h"
 #include "Game/KT1/Host/DrawSight.h"
 #include "System/Config/ConfigHandler.h"
@@ -147,6 +148,7 @@ void System::PlaceMarks() {
 void System::StepBuild(const DrawContext& ctx) {
 	const SwitchState state = KT1::FxDraw::View().State(Switch::BuildFx);
 	buildOn = state.effects && state.on;
+	UnitArtShade::SetConstruction(buildOn);
 	limiting = state.limiting && state.guard;
 	if (!buildOn) return;
 	if (!warned && ctx.facts.Step() > Core::Rate::Every(SAMPLES_DUE_S) && ctx.view.Snapshots<Fx::UnitFxSample>() == nullptr) {
@@ -218,7 +220,9 @@ void System::GatherFrames(const DrawContext& ctx) {
 		const Fx::UnitDefFx* def = defs->Current(u.defId);
 		if (def == nullptr) continue;
 		const Vec3 at{u.drawPos.x, u.drawPos.y, u.drawPos.z};
-		frames.push_back({id, at, s->height, s->build, def->xsize, def->zsize, SquaredFrom(eye, at)});
+		const bool turn = (s->facing & 1) != 0;
+		frames.push_back({id, at, s->height, s->build, turn ? def->zsize : def->xsize, turn ? def->xsize : def->zsize,
+			SquaredFrom(eye, at), UnitArtShade::Shades(u.defId)});
 		framed.push_back({u.defId, u.team, s->facing, at, s->build});
 	}
 }

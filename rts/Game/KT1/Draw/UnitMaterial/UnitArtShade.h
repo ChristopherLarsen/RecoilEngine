@@ -17,6 +17,8 @@ constexpr int NORMAL_UNIT = 6;    // DESIGN: the stock model pass binds units 0 
 
 // the owning system, once per drawn frame before the world; the first switch-on makes the table and loads the normal maps
 void SetOn(bool on);
+// FxBuild supplies its effect switch after SetOn in Genesis, before the opaque draw.
+void SetConstruction(bool on);
 // a new game: forget the table
 void Reset();
 

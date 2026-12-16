@@ -7,6 +7,8 @@
 #include <string>
 
 #include "Game/KT1/Core/MeshDissolve/MeshDissolve.h"
+#include "Game/KT1/Core/UnitMaterial/BuildLayer.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/ModelsMemStorage.h"
 #include "Rendering/SupComZoomLevel.h"
 #include "Sim/Units/Unit.h"
@@ -87,6 +89,15 @@ namespace SupComModelCutoff {
 	}
 
 	void WriteDissolve(const CUnit* unit) {
-		modelUniformsStorage.GetObjUniformsArray(unit).userDefined[DISSOLVE_SLOT] = 1.0f - DissolveAlpha(unit);
+		auto& values = modelUniformsStorage.GetObjUniformsArray(unit).userDefined;
+		values[DISSOLVE_SLOT] = 1.0f - DissolveAlpha(unit);
+		// The rest of v[6] carries the construction front. Clear it on completion and slot reuse.
+		const auto* model = unit->model;
+		const auto layer = unit->beingBuilt && model
+			? KT1::Core::UnitMaterial::ConstructionLayer(unit->buildProgress, model->mins.y, model->CalcDrawHeight())
+			: KT1::Core::UnitMaterial::BuildLayer{};
+		values[DISSOLVE_SLOT + 1] = layer.remaining;
+		values[DISSOLVE_SLOT + 2] = layer.base;
+		values[DISSOLVE_SLOT + 3] = layer.inverseHeight;
 	}
 }

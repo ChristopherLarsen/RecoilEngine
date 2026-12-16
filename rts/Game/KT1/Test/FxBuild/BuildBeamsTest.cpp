@@ -160,3 +160,13 @@ KT1_CASE("FXB-BANDS", "a unit under construction has a green band round its foot
 	BandOf(1.4f, 30, bandY, left);
 	KT1_CHECK(Near(bandY, 30) && Near(left, 0));
 }
+
+KT1_CASE("FXB-MESH-BAND", "20-036: a shaded construction seam has no extra floating box") {
+	Rig rig;
+	const std::vector<FrameIn> frames = {{1, {}, 30, 0.5f, 4, 6, 4, true}, {2, {}, 10, 0.2f, 2, 2, 9, false}};
+	std::vector<int32_t> drawn;
+	StepBands(rig.s, rig.c, frames, drawn);
+	KT1_CHECK((drawn == std::vector<int32_t>{1, 2}));
+	KT1_CHECK_EQ(rig.s.beams.items.size(), size_t(4));
+	KT1_CHECK(Near3(rig.s.beams.items[0].startW, -8, 2, -8));
+}

@@ -63,6 +63,7 @@ uniform vec4 alphaCtrl = vec4(0.0, 0.0, 0.0, 1.0); //always pass
 uniform vec4 colorMult = vec4(1.0);
 flat in vec3 kt1Tint; // KT1 hook: model tint (ModelVertProgGL4.glsl)
 flat in float kt1Dissolve; // KT1 hook: 20-037 dissolve (ModelVertProgGL4.glsl)
+in vec2 kt1Build;
 uniform vec4 nanoColor = vec4(0.0);
 
 bool AlphaDiscard(float a) {
@@ -158,15 +159,35 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 #define NORM2SNORM(value) (value * 2.0 - 1.0)
 #define SNORM2NORM(value) (value * 0.5 + 0.5)
 
+// The completed portion keeps its material and team markings. Above the moving edge,
+// a cool translucent scaffold follows the same mesh and animation, including its roof.
+vec3 constructionSurface(vec3 material, float noise) {
+	float remaining = kt1Build.x;
+	float height = clamp(kt1Build.y, 0.0, 1.0);
+	float offset = height - (1.0 - remaining);
+	float width = clamp(fwidth(kt1Build.y), 0.012, 0.065);
+	float shell = smoothstep(-width, width, offset) * smoothstep(0.0, 0.18, remaining) * (0.35 + 0.65 * remaining);
+	float edge = (1.0 - smoothstep(0.0, 1.6 * width, abs(offset))) * smoothstep(0.0, 0.05, remaining);
+	// Match the opaque pass's dither instead of adding a second blended copy of the finished model.
+	if (noise < max(kt1Dissolve, 0.38 * shell * (1.0 - edge))) discard;
+	float light = dot(material, vec3(0.2126, 0.7152, 0.0722));
+	vec3 steel = vec3(0.32, 0.57, 0.72) * (0.32 + light);
+	vec3 shellColour = mix(steel, material, 0.28);
+	vec3 seam = mix(vec3(0.58, 0.87, 1.0), teamCol.rgb, 0.18);
+	return mix(mix(material, shellColour, shell), seam, 0.75 * edge);
+}
+
 void main(void)
 {
-	if (kt1Dissolve > 0.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < kt1Dissolve) discard; // KT1 hook: 20-037 dissolve (dithered)
+	float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+	if (grain < kt1Dissolve) discard;
 	vec4 texColor1 = texture(tex1, uvCoord.xy);
 	vec4 texColor2 = texture(tex2, uvCoord.xy);
 
 	float alpha = teamCol.a * float(texColor2.a >= 0.5);
 	// KT1 hook: D06b: our texture 2 alpha is metalness, not a cut-out; the opaque, finished model only
 	bool kt1Art = kt1ArtShading != 0 && shadingMode == 0 && teamCol.a > 0.999 && nanoColor.a == 0.0; // interpolated 1
+	bool constructing = kt1Art && kt1ArtShading == 2 && kt1Build.x > 0.0;
 	if (kt1Art) alpha = 1.0;
 	if (AlphaDiscard(alpha))
 		discard;
@@ -174,6 +195,7 @@ void main(void)
 #if (DEFERRED_MODE == 0)
 	if (kt1Art) { // KT1 hook: D06b
 		fragColor = vec4(kt1ArtColor(texColor1, texColor2), 1.0) * colorMult;
+		if (constructing) fragColor.rgb = constructionSurface(fragColor.rgb, grain);
 		fragColor.rgb *= kt1Tint;
 		return;
 	} // KT1 hook: D06b end
@@ -214,6 +236,7 @@ void main(void)
 
 	#if (DEFERRED_MODE == 1)
 		vec4 diffColor = colorMult * vec4(mix(texColor1.rgb, nanoColor.rgb, nanoColor.a), alpha);
+		if (constructing) diffColor.rgb = constructionSurface(diffColor.rgb, grain);
 		fragColor[GBUFFER_NORMTEX_IDX] = vec4(SNORM2NORM(worldNormal), 1.0);
 		fragColor[GBUFFER_DIFFTEX_IDX] = vec4(diffColor.rgb * kt1Tint, diffColor.a); // KT1 hook: model tint
 		fragColor[GBUFFER_SPECTEX_IDX] = vec4(texColor2.rgb, alpha);

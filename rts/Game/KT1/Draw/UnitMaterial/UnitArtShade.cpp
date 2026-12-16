@@ -39,6 +39,7 @@ struct State {
 	bool made = false, on = false, bound = false, used = false;
 	bool seen = false;                        // the hooked loop ran since the last SetOn
 	bool shading = false;                     // on and the loop runs: Shades answers and plain shadows are set
+	bool construction = false;
 };
 State s;
 
@@ -123,12 +124,15 @@ void Make() {
 } // namespace
 
 void SetOn(bool on) {
+	s.construction = false;
 	if (on && !s.made && unitDefHandler != nullptr)
 		Make();
 	s.on = on && s.made;
 	SetShading(s.on && s.seen);
 	s.seen = false;
 }
+
+void SetConstruction(bool on) { s.construction = on; }
 
 void Reset() {
 	SetShading(false);
@@ -145,7 +149,7 @@ bool BindType(Shader::IProgramObject* shader, int modelType, int textureType) {
 		return false;
 	const bool ours = modelType != MODELTYPE_3DO && textureType >= 0 &&
 		static_cast<size_t>(textureType) < s.normalByType.size() && !s.normalByType[textureType].empty();
-	shader->SetUniform("kt1ArtShading", ours ? 1 : 0);
+	shader->SetUniform("kt1ArtShading", ours ? (s.construction ? 2 : 1) : 0);
 	s.used = true;
 	if (!ours)
 		return false;

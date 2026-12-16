@@ -10,6 +10,7 @@
 #include "Game/Camera.h"
 #include "Game/KT1/Draw/FxBuild/FxBuildGl.h"
 #include "Game/KT1/Draw/FxBuild/SiteGhostDraw.h"
+#include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/Host/DrawShape.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/GL/SubState.h"
@@ -144,9 +145,10 @@ void System::DrawCriteriaPools(const DrawContext& ctx) {
 	}
 }
 
-// the finished building's model, filled and translucent in the build green, brightening with the progress
+// Only the legacy material needs a separate ghost. The native shader already shades the live animated model.
 void System::DrawSites() {
 	for (const SiteDraw& site : sites) {
+		if (UnitArtShade::Shades(site.defId)) continue;
 		const SiteStyle style = ActiveSiteStyle(config.site_ghost, site.progress);
 		DrawSiteModel(site.defId, site.team, style.rgb, style.model, site.pos.x, site.pos.y, site.pos.z, site.facing, 1.0f);
 	}

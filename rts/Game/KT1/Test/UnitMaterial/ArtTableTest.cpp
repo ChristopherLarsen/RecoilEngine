@@ -5,6 +5,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/UnitMaterial/ArtTable.h"
+#include "Game/KT1/Core/UnitMaterial/BuildLayer.h"
 
 #include <string>
 #include <vector>
@@ -16,6 +17,14 @@ namespace {
 ArtDef Def(int id, int type, bool art, const char* artModel, const char* path) { return {id, type, art, artModel, path}; }
 
 } // namespace
+
+KT1_CASE("UNITMAT-BUILD-LAYER", "20-059: progress is measured from the model's own foundation even with an offset pivot") {
+	const auto layer = ConstructionLayer(0.25f, -4.0f, 32.0f);
+	KT1_CHECK(layer.remaining == 0.75f && (4.0f - layer.base) * layer.inverseHeight == 0.25f);
+	KT1_CHECK(ConstructionLayer(-1.0f, 0.0f, 8.0f).remaining == 1.0f);
+	KT1_CHECK(ConstructionLayer(1.0f, -4.0f, 32.0f).remaining == 0.0f);
+	KT1_CHECK(ConstructionLayer(0.5f, 0.0f, 0.0f).inverseHeight == 0.0f);
+}
 
 KT1_CASE("UNITMAT-ART-PATH", "the normal map is named from art_model, else the model path without its folder and suffix") {
 	KT1_CHECK(NormalMapPath("t1_tank", "final/other.s3o") == "unittextures/t1_tank_normal.dds");

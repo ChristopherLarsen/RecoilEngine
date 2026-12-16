@@ -243,6 +243,9 @@ void StepBands(BeamsState& s, const BeamsConfig& c, std::span<const FrameIn> fra
 	const Rgba colour = Colour(c.styles[static_cast<int>(BuildWork::Build)].rgb, c.band_alpha);
 	for (const int32_t i : s.order) {
 		const FrameIn& f = frames[i];
+		s.stats.bands++;
+		drawn.push_back(f.unit);
+		if (f.shaded) continue;   // no second, floating box over a model-space band
 		float bandY = 0.0f, left = 0.0f;
 		BandOf(f.progress, f.height, bandY, left);
 		const float hx = static_cast<float>(f.xsize > 0 ? f.xsize : Shape::DEFAULT_SQUARES) * Shape::ELMOS_PER_HALF_SQUARE;
@@ -254,8 +257,6 @@ void StepBands(BeamsState& s, const BeamsConfig& c, std::span<const FrameIn> fra
 		Line(s, b, e, c.band_width, colour);
 		Line(s, e, d, c.band_width, colour);
 		Line(s, d, a, c.band_width, colour);
-		s.stats.bands++;
-		drawn.push_back(f.unit);
 	}
 }
 

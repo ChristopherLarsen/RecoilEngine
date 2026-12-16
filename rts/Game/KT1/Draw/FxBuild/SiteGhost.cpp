@@ -51,7 +51,8 @@ bool Covered(std::span<const Reach> circles, size_t own, float x, float z) {
 
 float GhostAlpha(const SiteGhostConfig& c, float progress) {
 	const float p = std::clamp(progress, 0.0f, 1.0f);
-	return c.ghost_from + (c.model_alpha - c.ghost_from) * p;
+	// A second pass is only a fallback for non-native materials. Keep the real surface visible at every stage.
+	return 0.5f * c.ghost_from * (1.0f - p);
 }
 
 void Footprint(const SiteGhostConfig& c, int32_t xsize, int32_t zsize, int32_t facing, float& width, float& depth) {
@@ -71,7 +72,8 @@ SiteStyle QueuedStyle(const SiteGhostConfig& c, bool valid, bool bright) {
 }
 
 SiteStyle ActiveSiteStyle(const SiteGhostConfig& c, float progress) {
-	return Style(SiteState::Active, c.tint_valid, GhostAlpha(c, progress), c.fill_alpha, c.line_alpha, c.line_width);
+	constexpr float steel[] = {0.32f, 0.57f, 0.72f};
+	return Style(SiteState::Active, steel, GhostAlpha(c, progress), c.fill_alpha, c.line_alpha, c.line_width);
 }
 
 void StartTimes(float x, float z, float speed, float power, std::span<const QueuedWork> queue, std::vector<float>& out) {

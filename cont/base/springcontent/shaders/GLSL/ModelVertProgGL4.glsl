@@ -126,6 +126,7 @@ struct KT1ModelUniforms { vec4 v[8]; };
 layout(std140, binding = 1) readonly buffer KT1ModelUniformBuffer { KT1ModelUniforms kt1Uni[]; };
 flat out vec3 kt1Tint;
 flat out float kt1Dissolve; // KT1 hook: 20-037 dissolve (SupComModelCutoff::WriteDissolve, userDefined[8])
+out vec2 kt1Build; // remaining fraction, height above the foundation in model space
 // KT1 hook: D06b uses worldNormal, worldCameraDir and shadowVertexPos from the shared model pass.
 
 #line 1122
@@ -369,14 +370,24 @@ void main(void)
 	gl_ClipDistance[1] = dot(modelPos, clipPlane1); //lower construction clip plane
 	gl_ClipDistance[2] = dot(worldPos, clipPlane2); //water clip plane
 
-	{ vec4 t = kt1Uni[instData.y].v[7]; kt1Tint = (t.w > 0.5) ? t.rgb : vec3(1.0); } // KT1 hook: model tint
-	kt1Dissolve = kt1Uni[instData.y].v[6].x; // KT1 hook: 20-037 dissolve
+	// Static previews and build icons have no live unit. Never borrow its fade, tint, scroll or build state.
+	bool staticModel = matrixMode == MATMODE_STATIC || matrixMode == MATMODE_ARRAY;
+	vec4 tint = staticModel ? vec4(0.0) : kt1Uni[instData.y].v[7];
+	kt1Tint = tint.w > 0.5 ? tint.rgb : vec3(1.0);
+	vec4 layer = staticModel ? vec4(0.0) : kt1Uni[instData.y].v[6];
+	kt1Dissolve = layer.x;
+	kt1Build = vec2(layer.y, (modelPos.y - layer.z) * layer.w);
 	uint paletteIndex = instData.z & 0x07FFu; // mask 11 bits: 0..254 = team, 256..2047 = custom
 	teamCol = teamColor[paletteIndex];
 	teamCol.a = teamColorAlpha;
 
 	uvCoord = uv;
-	{ vec4 s5 = kt1Uni[instData.y].v[5]; uint b = GetUnpackedValue(bonesInfo.x, 0u) + (GetUnpackedValue(bonesInfo.z, 0u) << 8u); if (s5.x > 0.5 && (s5.x < 1.5 || (b < 24u && ((uint(s5.y) >> b) & 1u) != 0u))) uvCoord.xy += mix(kt1Uni[instData.y].v[4].xy, kt1Uni[instData.y].v[4].zw, clamp(timeInfo.w, 0.0, 1.0)); } // KT1 hook: texture scroller (ANM-001 v4, 20-015: userDefined[0..3] is v[4], start and end lanes mixed by the beat offset; slot 4 v[5].x: 1 all, 2 the tread pieces in the slot 5 mask)
+	if (!staticModel) {
+		vec4 s5 = kt1Uni[instData.y].v[5];
+		uint b = GetUnpackedValue(bonesInfo.x, 0u) + (GetUnpackedValue(bonesInfo.z, 0u) << 8u);
+		if (s5.x > 0.5 && (s5.x < 1.5 || (b < 24u && ((uint(s5.y) >> b) & 1u) != 0u)))
+			uvCoord.xy += mix(kt1Uni[instData.y].v[4].xy, kt1Uni[instData.y].v[4].zw, clamp(timeInfo.w, 0.0, 1.0));
+	}
 
 	shadowVertexPos = shadowView * worldPos;
 	shadowVertexPos.xy += vec2(0.5);  //no need for shadowParams anymore
