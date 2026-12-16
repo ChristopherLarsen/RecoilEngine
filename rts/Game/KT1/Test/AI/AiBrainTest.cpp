@@ -432,6 +432,68 @@ KT1_CASE("AI-ROLE", "tier3-ai 1: the role furthest below its want; what was seen
 	KT1_CHECK(PickRole({"anti_air", "assault"}, {{"assault", 3}, {"anti_air", 1}}, {{"air", 4}}, 1, base, counter).role == "anti_air");
 }
 
+KT1_CASE("AI-JOB-DOMAIN", "14-077: a support boat and an unfinished factory do not consume the land opening quota") {
+	for (const bool naval : {false, true}) {
+		Fake w;
+		Brain b(w);
+		b.config = MakeConfig();
+		auto& c = b.config;
+		c.defs.resize(7);
+		c.defs[1].classed = true;
+		c.defs[1].clsTier = 1;
+		c.defs[1].cls = "assault";
+		c.defs[1].domain = "land";
+		c.defs[4] = MakeDef("T1-FAC-LAND-A", false);
+		c.defs[4].options = {1};
+		c.defs[5] = MakeDef("T3-FAC-LAND-A", false);
+		c.defs[5].tier = 3;
+		c.defs[6] = c.defs[1];
+		c.defs[6].cls = "support";
+		c.defs[6].domain = naval ? "naval" : "land";
+		c.jobs.standard.insert("land base");
+		c.jobs.economy["land_t1"] = {0, 0};
+		c.jobs.land1.armyCap = 1;
+		c.jobs.land1.assault = 100;
+		c.values.threat_unit = 100;
+		b.UseConfig();
+		b.state.started = true;
+		auto& t = b.state.teams[0];
+		t.setting = "level_standard";
+		t.nextPoll[5] = 0;
+		t.firstCombat = true;
+		w.units[5] = {4, 0, {1000, 0, 1000}};
+		w.units[6] = {5, 0, {1100, 0, 1100}, false};
+		w.units[7] = {6, 0, {1200, 0, 1200}};
+		w.frame = 301;
+		b.GameFrame(w.frame);
+		KT1_CHECK(naval ? w.given.size() == 1 && w.given[0].cmd == -1 : w.given.empty());
+	}
+}
+
+KT1_CASE("AI-STALE-SIGHTING", "14-077: a transfer or reused id cannot inherit another unit's sighting time") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs[1].classed = true;
+	b.config.defs[1].domain = "land";
+	b.config.defs[1].cls = "assault";
+	b.config.values.seen_hold = 2;
+	b.UseConfig();
+	b.state.started = true;
+	b.state.teams[0].waveSize = 10;
+	w.units[6] = {1, 1, {1010, 0, 1010}};
+	w.frame = b.config.fps;
+	b.GameFrame(w.frame);
+	auto& seen = b.state.seen[0].units;
+	KT1_CHECK(seen.contains(6) && seen.at(6).first == static_cast<float>(w.frame));
+	w.frame += 3 * b.config.fps;
+	b.GameFrame(w.frame);
+	KT1_CHECK(seen.contains(6) && seen.at(6).first == static_cast<float>(w.frame));
+	w.units[6].team = 0;
+	b.UnitGiven(6, 1, 0, 1);
+	KT1_CHECK(!seen.contains(6));
+}
+
 KT1_CASE("AI-JOB", "AI-015 R6: the highest priority whose conditions hold; no draw for one job") {
 	JobValues v;
 	v.land1.assault = 100;

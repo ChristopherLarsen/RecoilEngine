@@ -511,6 +511,9 @@ void Brain::ReactivePd(Team& t, int, float x, float z, int attacker) {
 }
 
 void Brain::UnitDestroyed(int unit, int team) {
+	// Unit IDs can be reused before the next scan. Transfer also comes
+	// through here, including gifts from armies with no AI of their own.
+	for (auto& [ally, seen] : state.seen) seen.units.erase(unit);
 	Team* t = Find(team);
 	if (t == nullptr) return;
 	t->jobs.erase(unit);

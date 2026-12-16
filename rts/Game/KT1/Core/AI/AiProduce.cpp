@@ -151,7 +151,8 @@ AllySeen& Brain::Scan(Team& t, float f) {
 		if (kind == nullptr) continue;
 		const Vec p = world.Position(u);
 		const auto e = s.units.find(u);
-		const float first = e != s.units.end() ? e->second.first : f;
+		const bool recent = e != s.units.end() && e->second.kind == kind && f - e->second.frame <= F(A.seen_hold);
+		const float first = recent ? e->second.first : f;
 		s.units[u] = {kind, f, first, p.x, p.z, d.metalCost};
 	}
 	for (auto it = s.units.begin(); it != s.units.end();) {
@@ -168,7 +169,7 @@ std::map<std::string, int> Brain::Seen(const Team& t) {
 	if (s == state.seen.end()) return out;
 	const float f = Frame();
 	for (const auto& [u, e] : s->second.units)
-		if (f - e.first >= F(A.react_delay)) ++out[e.kind];
+		if (f - e.frame <= F(A.seen_hold) && f - e.first >= F(A.react_delay)) ++out[e.kind];
 	return out;
 }
 
@@ -253,7 +254,7 @@ Brain::Threat Brain::ThreatNear(const Team& t) {
 	if (s == state.seen.end()) return out;
 	const float f = Frame(), r = A.threat_reach;
 	for (const auto& [u, e] : s->second.units) {
-		if (!(f - e.first >= F(A.react_delay))) continue;
+		if (f - e.frame > F(A.seen_hold) || f - e.first < F(A.react_delay)) continue;
 		const bool near = std::fabs(e.x - t.sx) <= r && std::fabs(e.z - t.sz) <= r;
 		const float v = e.cost / A.threat_unit;
 		if (e.kind == "air") {
@@ -304,13 +305,21 @@ int Brain::PickByJob(Team& t, int factory, bool& known) {
 	JobContext c;
 	const Counts counts = Count(t.team);
 	float ownAa = 0, landTier = 1;
+	const Kind plant = KindOf(factory);
+	const char* domain = plant == Kind::FacNav ? "naval" : plant == Kind::FacAir ? "air" : "land";
 	for (const int u : world.TeamUnits(t.team)) {
 		const Def& d = DefOf(u);
-		if (d.classed && !world.BeingBuilt(u)) {
-			++c.haveTier[{d.cls, static_cast<int>(d.clsTier)}];
-			++c.have[d.cls];
+		if (world.BeingBuilt(u)) continue;
+		if (d.classed) {
+			// Support and anti-air are shared class names. A support ship
+			// cannot fill a land factory's quota, or the other way around.
+			if (d.domain == domain) {
+				++c.haveTier[{d.cls, static_cast<int>(d.clsTier)}];
+				++c.have[d.cls];
+			}
 			if (d.cls == "anti_air" && t.inWave.count(u) == 0) ownAa = ownAa + d.metalCost / A.threat_unit;
-			if (d.cls == "support" && d.domain == "naval" && t.inWave.count(u) == 0) ++c.unassignedSupport;
+			if (d.cls == "support" && d.domain == "naval" &&
+					std::find(t.navPool.begin(), t.navPool.end(), u) != t.navPool.end()) ++c.unassignedSupport;
 		}
 		if (!IsFactory(d.kind)) continue;
 		if (d.tier >= 2) c.secondFac = true;   // DESIGN: the Lua's
