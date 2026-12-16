@@ -13,7 +13,7 @@ namespace {
 // DESIGN: list margins and minimum readable width, in dp.
 constexpr float EDGE = 8.0f, GAP = 4.0f, MIN_WIDTH = 256.0f, MAX_HEIGHT = 360.0f;
 
-void Reveal(Rml::Element& list, const Rml::Element& item) {
+void Reveal(Rml::Element& list, Rml::Element& item) {
 	const float y = item.GetAbsoluteTop() - list.GetAbsoluteTop();
 	const float excess = y + item.GetOffsetHeight() - list.GetOffsetHeight();
 	if (y < 0 || excess > 0) list.SetScrollTop(list.GetScrollTop() + (y < 0 ? y : excess));
@@ -135,7 +135,7 @@ void Theme::Apply() {
 }
 // A render replaces each list. Restore its position after layout, before anchoring a dropdown.
 void Theme::KeepScroll(const std::string& list, const std::string& tab) {
-	const auto* old = host.El(list);
+	auto* old = host.El(list);
 	auto& scroll = scrolls[list];
 	scroll.top = old && tab == scroll.tab ? old->GetScrollTop() : 0.0f;
 	scroll.tab = tab;
