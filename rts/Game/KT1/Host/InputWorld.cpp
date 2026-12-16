@@ -3,6 +3,7 @@
 #include "Sim/Misc/CategoryHandler.h"
 #include <map>
 #include "InputWorld.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
@@ -129,6 +130,13 @@ bool Switchable(int id) {
 bool Active(int id) {
 	const auto* u = Unit(id);
 	return u == nullptr || u->activated;
+}
+std::optional<Core::IntelCoverage::RingRadii> LiveRadii(int id) {
+	Core::IntelCoverage::RingRadii radii;
+	const auto* u = Unit(id);
+	if (!u || u->allyteam != gu->myAllyTeam) return radii;
+	if (!IntelCoverageApi::ReadRadii(id, gu->myAllyTeam, radii)) return std::nullopt;
+	return radii;
 }
 std::vector<int> AlliedInView() {
 	constexpr float RADIUS = 30.0f;        // DESIGN: the call-out's extra radius KT1 lint: allow frame-literal elmos

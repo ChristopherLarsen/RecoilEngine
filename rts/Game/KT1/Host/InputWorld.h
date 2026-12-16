@@ -7,6 +7,7 @@
 
 #include "HudUnitReads.h"
 #include "Game/KT1/Core/Input/Rings.h"
+#include "Game/KT1/Core/IntelCoverage/FieldReach.h"
 
 namespace KT1::Input {
 
@@ -19,6 +20,7 @@ Grows GrowsAs(int def, bool requireUpgrade = true);
 float BomberHeight(int def);                                   // the flying height of a bomber; 0: no bomber
 bool Switchable(int def);                                      // onOffable
 bool Active(int unit);                                         // Spring.GetUnitIsActive
+std::optional<Core::IntelCoverage::RingRadii> LiveRadii(int unit); // allied only, map units
 std::vector<int> AlliedInView();                               // Spring.GetVisibleUnits(-1, 30, true) of my ally team
 struct Sphere { HudUnits::Spot at; float radius = 0; };
 std::optional<Sphere> SphereOf(lua_State* L, int unit);        // the mid position and the radius of a unit in sight

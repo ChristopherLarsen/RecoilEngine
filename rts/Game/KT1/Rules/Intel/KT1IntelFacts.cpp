@@ -228,6 +228,7 @@ public:
 	bool NativeSonarLive(int u, int owner) const {
 		return ValidId(u) && srcs[u].present && srcs[u].sens[SONAR].Emitting(owner);
 	}
+	const Src* NativeSourceOf(int u) const { return ValidId(u) && srcs[u].present ? &srcs[u] : nullptr; }
 	const C::Row* NativeRow(int j) const { return (j < 1 || j >= (int)slots.size()) ? nullptr : &slots[j].row; }
 	const Cfg& NativeCfg() const { return cfg; }
 
@@ -756,6 +757,7 @@ void Slot(int j, int u) { if (IntelFacts* r = Native()) r->NativeSlot(j, u); }
 void Fresh(int u, bool on) { if (IntelFacts* r = Native()) r->NativeFresh(u, on); }
 void Unsettle(int u) { if (IntelFacts* r = Native()) r->NativeUnsettle(u); }
 bool SonarLive(int u, int owner) { const IntelFacts* r = Native(); return r && r->NativeSonarLive(u, owner); }
+const C::Src* SourceOf(int u) { const IntelFacts* r = Native(); return r ? r->NativeSourceOf(u) : nullptr; }
 bool Run(const std::vector<int32_t>& cand, bool part, int n, int frame, int stamp, bool all0, Out& out) {
 	IntelFacts* r = Native();
 	return r != nullptr && r->NativeRun(cand, part, n, frame, stamp, all0, out);

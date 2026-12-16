@@ -411,19 +411,21 @@ private:
 			if (w.least > 0.0f) Ring(p, w.least, {look.colour, look.alpha, I::RangeWidth(width, false, true)}, w.role, d.title, w.interceptor);
 		}
 	}
-	const std::vector<std::pair<std::string, float>>& IntelOf(const U::Def& d) {
+	Core::IntelCoverage::RingRadii IntelOf(const U::Def& d) {
 		const auto found = intelOf.find(d.id);
 		if (found != intelOf.end()) return found->second;
-		auto& out = intelOf[d.id];
 		const auto i = Core::HudKit::IntelOf(d, {});
 		const float jam = d.Number("spc_jam_radius").value_or(0.0f);
-		const std::pair<const char*, float> rows[] = {{"radar", i.radar}, {"sonar", i.sonar}, {"omni", i.omni}, {"stealth_radar", i.stealthRadar},
-			{"stealth_sonar", i.stealthSonar}, {"cloak_field", i.cloakField}, {"jam", jam}};
-		for (const auto& [role, r]: rows) if (r > 0.0f) out.emplace_back(role, r * Core::HudKit::ELMOS_PER_MU);
-		return out;
+		return intelOf[d.id] = {i.radar, i.sonar, i.omni, i.stealthRadar, i.stealthSonar, i.cloakField, jam};
 	}
-	void Sources(const U::Def& d, const U::Spot& p, float alpha, float width) {
-		for (const auto& [role, r]: IntelOf(d)) if (Ring(p, r, {looks[role].colour, alpha, width}, role, d.title)) ++intel;
+	void Sources(const U::Def& d, const U::Spot& p, float alpha, float width, int unit = -1) {
+		const auto live = unit >= 0 ? Input::LiveRadii(unit) : std::nullopt;
+		if (!live && unit >= 0 && Input::Switchable(d.id) && !Input::Active(unit)) return;
+		const auto i = live ? *live : IntelOf(d);
+		const std::pair<const char*, float> rows[] = {{"radar", i.radar}, {"sonar", i.sonar}, {"omni", i.omni}, {"stealth_radar", i.stealthRadar},
+			{"stealth_sonar", i.stealthSonar}, {"cloak_field", i.cloak}, {"jam", i.jam}};
+		for (const auto& [role, r]: rows)
+			if (r > 0 && Ring(p, r * Core::HudKit::ELMOS_PER_MU, {looks[role].colour, alpha, width}, role, d.title)) ++intel;
 	}
 	void SelectedIntel() {
 		const auto zoom = ZoomNow();
@@ -433,8 +435,8 @@ private:
 			const auto seen = U::Seen(u);
 			const auto* d = Input::SameAllyTeam(u) ? U::Find(seen.def) : nullptr;
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
-			if (!p || seen.beingBuilt || (Input::Switchable(d->id) && !Input::Active(u))) continue;   // a source that is off covers nothing
-			Sources(*d, *p, INTEL_BRIGHT * focus, I::RingWidth(INTEL_WIDTH, zoom.iconAlpha));
+			if (!p || seen.beingBuilt) continue;
+			Sources(*d, *p, INTEL_BRIGHT * focus, I::RingWidth(INTEL_WIDTH, zoom.iconAlpha), u);
 		}
 	}
 	void Draw(const std::string& text) {
@@ -487,9 +489,9 @@ private:
 			const auto seen = U::Seen(u);
 			const auto* d = Input::SameAllyTeam(u) && I::FadeShown(fade) ? U::Find(seen.def) : nullptr;
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
-			if (!p || seen.beingBuilt || (Input::Switchable(d->id) && !Input::Active(u))) continue;   // a source that is off covers nothing
+			if (!p || seen.beingBuilt) continue;
 			const float intelWidth = I::RingWidth(own ? INTEL_WIDTH : INTEL_WIDTH_FAINT, zoom.iconAlpha);
-			Sources(*d, *p, (own ? INTEL_BRIGHT : INTEL_FAINT) * fade, I::RangeWidth(intelWidth, u == hovered));
+			Sources(*d, *p, (own ? INTEL_BRIGHT : INTEL_FAINT) * fade, I::RangeWidth(intelWidth, u == hovered), u);
 		}
 		Preview(m, focus, width);
 		if (!filters.text.empty()) Merged();
@@ -522,7 +524,7 @@ private:
 	bool ranges = true, queued = false, held = false, shiftWas = false;
 	int armed = 0;
 	std::map<std::string, I::RingLook> looks;
-	std::map<int, std::vector<std::pair<std::string, float>>> intelOf;
+	std::map<int, Core::IntelCoverage::RingRadii> intelOf;
 	std::vector<I::RangeRing> drawn;       // this frame's
 	I::Filters filters;
 	int weapons = 0, intel = 0;

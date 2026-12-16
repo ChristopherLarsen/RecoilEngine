@@ -6,6 +6,11 @@
 
 namespace KT1::Core::IntelCoverage {
 
+// Map units, zero for inactive sources.
+struct RingRadii {
+	float radar = 0, sonar = 0, omni = 0, stealthRadar = 0, stealthSonar = 0, cloak = 0, jam = 0;
+};
+
 // the circle at (cx, cz) with radius r (elmos); its edge is inside; a circle of no radius holds nothing
 constexpr bool InCircle(float x, float z, float cx, float cz, float r) {
 	return r > 0.0f && (x - cx) * (x - cx) + (z - cz) * (z - cz) <= r * r;

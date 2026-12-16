@@ -15,6 +15,30 @@ using namespace KT1::Core::IntelCoverage;
 using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::Writer;
 
+KT1_CASE("INTEL-RING-RADII", "18-161: map rings track actual powered reach, separate switches and the current owner") {
+	Source s;
+	KT1::IntelFactsCore::Src facts;
+	facts.present = true;
+	s.Resize(RADAR, 100);
+	s.Resize(SONAR, 80);
+	s.Resize(OMNI, 60);
+	auto& radar = facts.sens[0];
+	radar.has = radar.hasDr = radar.pc.placed = true;
+	radar.pc.a = 2;
+	radar.dr = 50;
+	auto& cloak = s.field[CLOAK_FIELD - FIELD0];
+	cloak.has = cloak.live = cloak.pc.placed = true;
+	cloak.pc.a = 2;
+	cloak.dr = 24;
+	const auto live = s.Rings(2, &facts, 12);
+	KT1_CHECK(live.radar == 50 && live.sonar == 0 && live.omni == 0 && live.cloak == 24 && live.jam == 12);
+	KT1_CHECK(s.Rings(1, &facts, 0).radar == 0 && s.Rings(1, &facts, 0).cloak == 0);
+	cloak.live = false;
+	KT1_CHECK(s.Rings(2, &facts, 0).radar == 50 && s.Rings(2, &facts, 0).cloak == 0);
+	s.Resize(RADAR, 0);
+	KT1_CHECK(s.Rings(2, &facts, 0).radar == 0);
+}
+
 class Units final : public UnitList {
 public:
 	std::vector<int32_t> list;

@@ -310,6 +310,19 @@ const char* IntelCoverageApi::StateName(int allyTeam, int unit) {
 	return nullptr;
 }
 bool IntelCoverageApi::Active() { return IntelCoverage::Find() != nullptr; }
+bool IntelCoverageApi::ReadRadii(int unit, int owner, IC::RingRadii& out) {
+	const IntelCoverage* r = IntelCoverage::Find();
+	if (!r || !r->state.started) return false;
+	out = {};
+	const auto it = r->state.sources.find(unit);
+	if (it == r->state.sources.end()) return true;
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (!u || u->allyteam != owner || u->beingBuilt || u->GetTransporter() || u->IsStunned()) return true;
+	// With JamHides off a working jammer still has a fake placement area, but no counter field.
+	const float fakeRadius = r->state.jamming.count(unit) ? r->state.DefOf(u->unitDef->id).jamRadius : 0.0f;
+	out = it->second.Rings(owner, IntelFactsApi::SourceOf(unit), fakeRadius);
+	return true;
+}
 int IntelCoverageApi::ReconAt(int allyTeam, float x, float z) {
 	const IntelCoverage* r = IntelCoverage::Find();
 	return r != nullptr ? r->ReconAt(allyTeam, x, z) : 0;

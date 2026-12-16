@@ -16,6 +16,7 @@
 #include "Game/KT1/Core/Intel/IntelFactsState.h"
 #include "Game/KT1/Core/IntelCoverage/CoverageBook.h"
 #include "Game/KT1/Core/IntelCoverage/CoveragePlan.h"
+#include "Game/KT1/Core/IntelCoverage/FieldReach.h"
 
 namespace KT1::Core::IntelCoverage {
 
@@ -97,6 +98,20 @@ struct Source {
 	}
 	bool NeedsFinish() const { for (const Field& f : field) if (f.has) return true; return false; }
 	bool Any() const { for (const bool h : has) if (h) return true; return false; }
+	// Only stamped circles count. A transfer can leave the previous army's stamp until the next update.
+	RingRadii Rings(int owner, const IntelFactsCore::Src* src, float fakeRadius) const {
+		const auto sensor = [&](Kind k) {
+			if (!src || !src->present || !has[k]) return 0.0f;
+			const auto& s = src->sens[k - RADAR]; // facts order: radar, sonar, omni, water vision
+			return s.Emitting(owner) ? s.dr : 0.0f;
+		};
+		const auto counter = [&](Kind k) {
+			const Field& f = field[k - FIELD0];
+			return f.has && f.live && f.pc.placed && f.pc.a == owner ? f.dr : 0.0f;
+		};
+		return {sensor(RADAR), sensor(SONAR), sensor(OMNI), counter(STEALTH_RADAR), counter(STEALTH_SONAR),
+			counter(CLOAK_FIELD), has[JAM_FIELD] ? counter(JAM_FIELD) : fakeRadius};
+	}
 };
 
 struct Army {
