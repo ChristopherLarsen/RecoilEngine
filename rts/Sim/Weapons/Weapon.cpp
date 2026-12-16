@@ -4,6 +4,7 @@
 #include "WeaponDefHandler.h"
 #include "WeaponMemPool.h"
 #include "Game/GameHelper.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
 #include "Game/KT1/Rules/Buffs/BuffApply.h" // KT1 port 06-081
 #include "Game/KT1/Rules/AimBones/AimBonesApply.h" // KT1 port 06-072
@@ -720,7 +721,7 @@ bool CWeapon::HaveDeniedInterceptTarget() const
 // KT1 port 06-047: PARITY: XSL0305/URL0104 scripts, the toggle swaps which weapon set is enabled
 bool CWeapon::Kt1ModeOn() const
 {
-	return kt1Mode < 0 || owner->activated == (kt1Mode == 1);
+	return kt1Mode < 0 || KT1::Toggles::AlternateMode(owner->id, owner->activated) == (kt1Mode == 1);
 }
 
 bool CWeapon::AllowWeaponAutoTarget() const

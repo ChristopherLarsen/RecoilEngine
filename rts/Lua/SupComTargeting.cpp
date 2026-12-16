@@ -37,6 +37,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "System/TimeProfiler.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
@@ -396,7 +397,7 @@ void AgeOnNewTarget(Gun& g, int& seen) {
 		});
 	seen = g.target;
 }
-constexpr int MODE_HOLD = 30;   // DESIGN: frames a gun of the other mode is held from firing between visits
+constexpr int MODE_RECHECK = 15;   // DESIGN: maximum interval between visits to an inactive mode
 
 void Visit(int uid, int f) {
 	auto& list = guns[uid];
@@ -419,12 +420,13 @@ void Visit(int uid, int f) {
 		// port 13-027: the on/off state picks the mode (on: the sniper gun); the other mode's gun holds no target and does not fire
 		const int sm = SniperMode(wp);
 		if (sm >= 0) {
-			if ((sm == 1) != u->activated) {
+			if ((sm == 1) != KT1::Toggles::AlternateMode(uid, u->activated)) {
 				g.target = -1;
 				g.misses = 0;
 				wp->DropCurrentTarget();
-				wp->reloadStatus = std::max(wp->reloadStatus, f + MODE_HOLD);
-				g.nextScan = std::min(g.nextScan > f ? g.nextScan : f + MODE_HOLD / 2, f + MODE_HOLD / 2);
+				// The mode gate blocks inactive slots. A synthetic reload here also
+				// slowed the unit before its first action after switching modes.
+				g.nextScan = std::min(g.nextScan > f ? g.nextScan : f + MODE_RECHECK, f + MODE_RECHECK);
 				continue;
 			}
 			if (sm == 1 && wp->reloadStatus > f && wp->reloadStatus <= f + (int)wp->reloadTime) sniping = true;   // after a shot, until it reloads

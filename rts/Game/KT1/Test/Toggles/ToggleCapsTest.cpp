@@ -11,6 +11,19 @@
 namespace {
 using namespace KT1::Core::Toggles;
 
+KT1_CASE("TOGGLES-ALTERNATE-MODE", "13-027: the secondary mode starts off independently of power and changes both ways") {
+	const auto mask = MaskFromKinds("weapon mode");
+	KT1_CHECK(mask == Value(Cap::Weapon));
+	for (bool powered : {false, true}) {
+		auto bits = InitialBits(mask, powered);
+		KT1_CHECK(!Working(bits, Cap::Weapon));
+		bits = Set(bits, Cap::Weapon, true);
+		KT1_CHECK(Working(bits, Cap::Weapon));
+		bits = Flip(bits, Cap::Weapon);
+		KT1_CHECK(!Working(bits, Cap::Weapon));
+	}
+}
+
 constexpr Cap ORDER[] = {Cap::Shield, Cap::Weapon, Cap::Jamming, Cap::Intel, Cap::Production, Cap::Stealth, Cap::Generic,
 	Cap::Special, Cap::Cloak};
 constexpr uint32_t WEIGHT[] = {1, 2, 4, 8, 16, 32, 64, 128, 256};
