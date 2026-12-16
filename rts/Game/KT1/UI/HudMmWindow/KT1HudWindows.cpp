@@ -50,12 +50,19 @@ protected:
 			Load(w);
 			Apply(w);
 		}
+		// HudTools attaches its picker after the base HUD document loads.
+		pendingPicker = HudKit::El("relpanel") == nullptr;
 	}
-	void Update(float) override {   // test only (mod option kt1_portleavestest): the chat window's place saves and loads
+	void Update(float) override {
+		if (pendingPicker && HudKit::El("relpanel")) {
+			Apply(windows.front());
+			pendingPicker = false;
+		}
+		// test only (mod option kt1_portleavestest): the chat window's place saves and loads
 		if (testDone) return;
 		testDone = true;
 		{ const auto v = HudMatch::ModOption("kt1_portleavestest"); if (!(v == "1" || v == "18-037")) return; }
-		auto& w = windows[0];
+		auto& w = windows[1];
 		constexpr float TX = 40.0f, TY = 50.0f;   // DESIGN: test pixels
 		w.x = TX;
 		w.y = TY;
@@ -103,7 +110,13 @@ private:
 			e->SetProperty("top", HudKit::Number(*w.y, "%.14g") + "px");
 			e->SetProperty("right", "auto");
 			e->SetProperty("bottom", "auto");
-		} else for (const char* property: {"left", "top", "right", "bottom"}) e->RemoveProperty(property);   // back to the skin
+		} else {
+			for (const char* property: {"left", "top", "right", "bottom"}) e->RemoveProperty(property);
+			if (e->GetId() == "relpanel") {
+				e->SetProperty("right", "12dp");
+				e->SetProperty("top", "12dp");
+			}
+		}
 	}
 	void Commit(const Window& w) {
 		using HudKit::Value;
@@ -162,7 +175,9 @@ private:
 		return true;
 	}
 
-	std::array<Window, 2> windows{{{"chatfeed", "chatwin", {}, {}}, {"score", "scorewin", {}, {}}}};
+	// Test the floating picker first when it sits over the score or chat.
+	std::array<Window, 3> windows{{{"relpanel", "relwin", {}, {}}, {"chatfeed", "chatwin", {}, {}}, {"score", "scorewin", {}, {}}}};
+	bool pendingPicker = false;
 	Window* moving = nullptr;
 	float atX = 0, atY = 0;
 };

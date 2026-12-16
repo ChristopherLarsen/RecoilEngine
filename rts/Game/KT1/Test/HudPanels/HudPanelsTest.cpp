@@ -82,6 +82,22 @@ KT1_CASE("HUD-PANELS-TEAM-COLOURS", "18-063: self precedes alliance, palette cha
 	KT1_CHECK(NextChoice("white", false) == "default" && NextChoice("blue", true) == "green");
 	KT1_CHECK(RoleColour(first, "default", "blue") == blue && RoleColour(changed, "white", "blue") == white);
 }
+KT1_CASE("HUD-PANELS-ROLE-SLOTS", "20-093: civilian armies share neutral, allies and enemies count separately after diplomacy changes") {
+	RoleSlots slots;
+	KT1_CHECK(TeamRole(2, 2, true, true) == "self");
+	KT1_CHECK(TeamRole(1, 2, true, true) == "neutral" && TeamRole(1, 2, false, true) == "neutral");
+	KT1_CHECK(slots.Next("self") == 0 && slots.Next("ally") == 1 && slots.Next("neutral") == 0);
+	KT1_CHECK(slots.Next("enemy") == 1 && slots.Next("ally") == 2 && slots.Next("enemy") == 2);
+	slots = {};
+	KT1_CHECK(slots.Next(TeamRole(0, 2, false)) == 1 && slots.Next(TeamRole(1, 2, false)) == 2);
+	KT1_CHECK(RoleKey("neutral") == "relcol_neutral" && RoleKey("ally", 2) == "relcol_ally2");
+	KT1_CHECK(RoleKey("enemy", 2) != RoleKey("enemy", 1) && RoleKey("enemy") != RoleKey("enemy", 1));
+	const TeamRgb palette{0.1f, 0.4f, 0.7f};
+	KT1_CHECK(RoleColour(palette, "blue", "green", "red") == RoleColour(palette, "red", "palette"));
+	KT1_CHECK(RoleColour(palette, "blue", "green", "default") == RoleColour(palette, "blue", "palette"));
+	KT1_CHECK(RoleColour(palette, "default", "green", "default") == RoleColour(palette, "green", "palette"));
+	KT1_CHECK(RoleColour(palette, "default", "palette", "default") == palette);
+}
 KT1_CASE("HUD-PANELS-PING-ROUTING", "18-088/091/092: only allied pings, a timed overview pulse and short drags without deletion") {
 	KT1_CHECK(!ScreenPing(40, 10, 110) && ScreenPing(41, 10, 110));
 	KT1_CHECK(!ScreenPing(20, 10, 10));
