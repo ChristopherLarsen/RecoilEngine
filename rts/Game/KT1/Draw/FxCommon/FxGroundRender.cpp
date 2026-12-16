@@ -79,7 +79,9 @@ GroundQuadRenderer::~GroundQuadRenderer() = default;
 bool GroundQuadRenderer::Init(const char* name, GroundLook look, int32_t max, float lift) {
 	Kill();
 	const bool glow = look == GroundLook::Glow;
-	gl = MakeFxGl(name, GROUND_VS, glow ? GROUND_GLOW_FS : GROUND_FRAME_FS, max, sizeof(GroundQuad), FX_QUAD);
+	const bool wave = look == GroundLook::Wave;
+	const char* fragment = wave ? GROUND_WAVE_FS : (glow ? GROUND_GLOW_FS : GROUND_FRAME_FS);
+	gl = MakeFxGl(name, GROUND_VS, fragment, max, sizeof(GroundQuad), FX_QUAD);
 	if (gl == nullptr) return false;
 	gl->additive = glow;
 	// the shared set-up made the corner buffer for one quad: the same buffer takes the grid instead
@@ -90,6 +92,7 @@ bool GroundQuadRenderer::Init(const char* name, GroundLook look, int32_t max, fl
 	// the lift never changes: set once, the program keeps it
 	gl->shader->Enable();
 	gl->shader->SetUniform("lift", lift);
+	gl->shader->SetUniform("wave", wave ? 1 : 0);
 	gl->shader->SetUniform("heightTex", 0);
 	gl->shader->Disable();
 	return true;

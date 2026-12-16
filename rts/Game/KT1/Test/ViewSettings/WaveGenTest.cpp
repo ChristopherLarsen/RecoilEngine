@@ -25,6 +25,27 @@ WaveGenParams Gen(float minInterval, float maxInterval) {
 }
 }
 
+KT1_CASE("WAVEGEN-TRAVEL", "an in-view wave travels from its origin and grows from begin to end size") {
+	WaveGenParams p = Gen(0.0f, 0.0f);
+	p.pos[0] = 100.0f;
+	p.pos[2] = 12.0f;
+	p.dir[0] = 3.0f;
+	p.dir[2] = -4.0f;
+	WaveGenState state;
+	state.Init(std::span<const WaveGenParams>(&p, 1), 0.0f);
+	RebuildVisible(state, [](float x, float, float z, float r) { return x + r > 90.0f && z < 20.0f; });
+	const auto out = state.Update(1.0f, 100.0f, state.cache);
+	KT1_CHECK_EQ(out.size(), size_t(1));
+	if (out.empty()) return;
+	const LiveWave wave{out.front(), 1.0f};
+	const auto start = wave.At(1.0f), mid = wave.At(2.0f), end = wave.At(3.0f);
+	KT1_CHECK(Near(start.x, 100.0f) && Near(start.z, 12.0f) && Near(start.halfSize, 2.0f));
+	KT1_CHECK(Near(mid.x, 103.0f) && Near(mid.z, 8.0f) && Near(mid.halfSize, 2.5f));
+	KT1_CHECK(Near(end.x, 106.0f) && Near(end.z, 4.0f) && Near(end.halfSize, 3.0f));
+	RebuildVisible(state, [](float, float, float, float) { return false; });
+	KT1_CHECK(state.cache.empty());
+}
+
 KT1_CASE("WAVEGEN-SCHEDULE", "strict >, one per call even after a long gap") {
 	const int32_t inView[] = {0};
 	{   // min=max interval 0 pins the init offset and interval to 0

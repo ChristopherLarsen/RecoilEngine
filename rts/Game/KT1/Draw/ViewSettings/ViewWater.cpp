@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "Game/Camera.h"
 #include "Map/BaseGroundDrawer.h"
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
@@ -26,7 +27,7 @@ namespace {
 
 constexpr float FOV_NO_ZOOM = 45.0f;   // DESIGN: degrees, as gfx_zoomswitch took for a camera without a zoom distance
 constexpr int32_t WAVE_QUAD_MAX = 512; // DESIGN: wave quads alive at once (05-044)
-constexpr float WAVE_LIFT = 2.0f;      // DESIGN: elmos above the ground, as the other ground quads
+constexpr float WAVE_LIFT = 0.25f;     // DESIGN: keep the foam just above the water plane
 constexpr float WAVE_ALPHA = 0.35f;    // DESIGN: the foam-white wave quad's share
 
 int WaterMode() { return static_cast<int>(IWater::GetWater()->GetID()); }
@@ -104,6 +105,7 @@ void ViewWorld::UpdateReflection(const ViewNow& now) {
 void ViewWorld::ResetWaves() {
 	waveRenderer.Kill();
 	waves = {};
+	liveWaves.clear();
 	waveQuads.items.clear();
 	wavesInit = false;
 	wavesDrawable = false;
@@ -129,8 +131,7 @@ void ViewWorld::UpdateWater(const ViewNow& now) {
 	}
 	// map-placed wave generators (05-044): built from the map on the first frame; the schedule runs whether or not
 	// the far cut does. Time is relative to the first frame, as UpdateReflection's (t - at).toSecsf(): a float of
-	// clock seconds since boot would quantise the intervals away. Core computes framerate and textureSelection too,
-	// but the quad shader has no strip UV: unused in v1.
+	// clock seconds since boot would quantise the intervals away.
 	if (!wavesInit) {
 		wavesInit = true;
 		waveBase = spring_gettime();
@@ -152,20 +153,32 @@ void ViewWorld::UpdateWater(const ViewNow& now) {
 				params.push_back(p);
 			}
 			waves.Init(params, 0.0f);
+			liveWaves.reserve(WAVE_QUAD_MAX);
 			FxDraw::InitQuads(waveQuads, WAVE_QUAD_MAX);
-			wavesDrawable = waveRenderer.Init("ViewSettings.waves", FxDraw::GroundLook::Glow, WAVE_QUAD_MAX, WAVE_LIFT);
+			wavesDrawable = waveRenderer.Init("ViewSettings.waves", FxDraw::GroundLook::Wave, WAVE_QUAD_MAX, WAVE_LIFT);
 		}
 	}
 	if (!waves.gens.empty() && haveWaveBase) {
 		const float nowSec = (spring_gettime() - waveBase).toSecsf();
 		wavesNow = nowSec;
-		if (waveFrame++ % 5 == 0) View::RebuildCache(waves, now.pos.x, now.pos.z);
-		const auto emissions = waves.Update(nowSec, now.zoomDist, waves.cache);
-		std::erase_if(waveQuads.items, [&](const FxDraw::GroundQuad& q) { return nowSec >= q.timing[0] + q.timing[1]; });
-		for (const View::WaveEmission& e : emissions) {
-			const float half = e.endSize * 0.5f;
-			FxDraw::AddQuad(waveQuads, {{e.pos[0] + e.dir[0] * e.lifetime * 0.5f, e.pos[2] + e.dir[2] * e.lifetime * 0.5f, half, half},
-				{1.0f, 1.0f, 1.0f, WAVE_ALPHA}, {nowSec, e.lifetime, 1.0f, 0.0f}});
+		if (waveFrame++ % 5 == 0) {
+			View::RebuildVisible(waves, [](float x, float y, float z, float radius) {
+				return camera != nullptr && camera->InView(float3(x, y, z), radius);
+			});
+		}
+		std::erase_if(liveWaves, [&](const View::LiveWave& wave) {
+			return nowSec >= wave.birth + wave.emission.lifetime;
+		});
+		for (const auto& e : waves.Update(nowSec, now.dist, waves.cache)) {
+			if (liveWaves.size() >= WAVE_QUAD_MAX) break;
+			if (e.lifetime > 0.0f) liveWaves.push_back({e, nowSec});
+		}
+		waveQuads.items.clear();
+		for (const auto& wave : liveWaves) {
+			const auto& e = wave.emission;
+			const auto shape = wave.At(nowSec);
+			FxDraw::AddQuad(waveQuads, {{shape.x, shape.z, shape.halfSize, shape.halfSize},
+				{1.0f, 1.0f, 1.0f, WAVE_ALPHA}, {wave.birth, e.lifetime, e.framerate, e.angle}});
 		}
 	}
 	if (opt.frontend || !(w.far_cut || opt.waterFar)) return;

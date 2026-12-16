@@ -54,6 +54,20 @@ struct WaveEmission {
 };
 using Emission = WaveEmission;
 
+struct LiveWave {
+	WaveEmission emission;
+	float birth = 0.0f;
+	struct Shape { float x, z, halfSize; };
+
+	Shape At(float now) const {
+		const auto& e = emission;
+		const float age = std::clamp(now - birth, 0.0f, std::max(0.0f, e.lifetime));
+		const float t = e.lifetime > 0.0f ? age / e.lifetime : 0.0f;
+		return {e.pos[0] + age * e.dir[0], e.pos[2] + age * e.dir[2],
+			std::max(0.0f, e.beginSize + t * (e.endSize - e.beginSize)) * 0.5f};
+	}
+};
+
 // |direction| * sampledLife + max(begin, end size) * WAVE_SIZE_FACTOR; the bounds are rotated by pi - angle in the
 // original, which only matters to a true bounds test: the v1 cache is a plain xz radius
 inline float Radius(const WaveGenParams& p, float sampledLife) {
@@ -138,15 +152,23 @@ struct WaveGenState {
 	}
 };
 
-// the in-view cache: xz distance from the camera focus against each generator's bounds radius
-inline void RebuildCache(WaveGenState& state, float camX, float camZ) {
+// A generator can be inside the frustum while the camera lies outside its bounds.
+template<class Visible>
+inline void RebuildVisible(WaveGenState& state, Visible visible) {
 	state.cache.clear();
 	for (size_t i = 0; i < state.gens.size(); ++i) {
-		const WaveGenParams& p = state.gens[i].p;
-		const float dx = p.pos[0] - camX, dz = p.pos[2] - camZ;
-		const float r = state.gens[i].radius;
-		if (dx * dx + dz * dz <= r * r) state.cache.push_back(static_cast<int32_t>(i));
+		const auto& g = state.gens[i];
+		if (visible(g.p.pos[0], g.p.pos[1], g.p.pos[2], g.radius))
+			state.cache.push_back(static_cast<int32_t>(i));
 	}
+}
+
+// Point probe used by tools without a camera frustum.
+inline void RebuildCache(WaveGenState& state, float camX, float camZ) {
+	RebuildVisible(state, [=](float x, float, float z, float r) {
+		const float dx = x - camX, dz = z - camZ;
+		return dx * dx + dz * dz <= r * r;
+	});
 }
 
 } // namespace KT1::Core::View

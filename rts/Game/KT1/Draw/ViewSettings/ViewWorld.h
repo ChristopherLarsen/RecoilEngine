@@ -55,6 +55,7 @@ private:
 	Core::View::GroundLook lookBase;
 	std::vector<int> rows;
 	Core::View::WaveGenState waves;              // 05-044: the map's wave generators, from the first frame
+	std::vector<Core::View::LiveWave> liveWaves;
 	FxDraw::InstanceList<FxDraw::GroundQuad> waveQuads;
 	FxDraw::GroundQuadRenderer waveRenderer;
 	bool wavesInit = false;

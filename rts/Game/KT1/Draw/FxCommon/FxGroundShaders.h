@@ -16,18 +16,50 @@ uniform mat4 viewProj;
 uniform sampler2D heightTex;
 uniform vec2 mapSize;
 uniform float lift;
+uniform int wave;
+out float vGround;
 out vec2 vUV;
 out vec4 vColor;
 flat out vec4 vTiming;
 void main() {
-	vec2 xz = posSize.xy + corner * posSize.zw;
+	vec2 offset = corner * posSize.zw;
+	if (wave != 0) {
+		float c = cos(timing.w), s = sin(timing.w);
+		offset = mat2(c, s, -s, c) * offset;
+	}
+	vec2 xz = posSize.xy + offset;
 	vec2 hs = vec2(textureSize(heightTex, 0));
 	vec2 huv = clamp(xz / mapSize, 0.0, 1.0) * (hs - 1.0) / hs + 0.5 / hs;
-	float h = max(texture(heightTex, huv).r, 0.0);
+	vGround = texture(heightTex, huv).r;
+	float h = wave != 0 ? 0.0 : max(vGround, 0.0);
 	gl_Position = viewProj * vec4(xz.x, h + lift, xz.y, 1.0);
 	vUV = corner;
 	vColor = color;
 	vTiming = timing;
+}
+)";
+
+// A travelling crest. Angle rotates its mesh. The ripple phase advances at the
+// generator's sampled rate and the envelope softens both ends of its lifetime.
+inline constexpr const char* GROUND_WAVE_FS = R"(#version 330
+in vec2 vUV;
+in vec4 vColor;
+in float vGround;
+flat in vec4 vTiming;
+uniform float now;
+out vec4 frag;
+void main() {
+	if (vGround >= 0.0 || vTiming.y <= 0.0) discard;
+	float age = now - vTiming.x;
+	float t = clamp(age / vTiming.y, 0.0, 1.0);
+	float phase = age * vTiming.z;
+	float x = vUV.x;
+	float ripple = sin(x * 17.0 + phase) * 0.035 + sin(x * 41.0 - phase) * 0.018;
+	float crest = vUV.y + x * x * 0.19 + ripple;
+	float foam = 1.0 - smoothstep(0.02, 0.16, abs(crest));
+	foam += 0.35 * (1.0 - smoothstep(0.0, 0.13, abs(crest + 0.24)));
+	float envelope = smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.45, 1.0, t));
+	frag = vec4(vColor.rgb, vColor.a * foam * envelope * (1.0 - smoothstep(0.55, 1.0, abs(x))));
 }
 )";
 
