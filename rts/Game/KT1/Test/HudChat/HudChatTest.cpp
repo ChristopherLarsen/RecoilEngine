@@ -91,6 +91,7 @@ KT1_CASE("HUD-CHAT-CONSOLE-HISTORY", "console lines: older and newer, no repeats
 
 KT1_CASE("HUD-CHAT-FEED", "keep developer output in scrollback and leave the HUD clear") {
 	for (const auto* tag: {"[GiveUnits] spawned", "[UI139E] note", "[FXGUARD] limiting", "[START-COVER] off",
+	                        "Switching to ROAM Mesh Rendering", "[MCH] options (valid): all defaults", "[MCH] unit cap 2000 per army",
 	                        "GameID: 1234", " -> Version: test", " -> Connection established", "Connection attempt from Owner",
 	                        "[EOH::CreateSkirmishAI(id=0)]", "Warning: [KT1] shading", "[KT1 defs] loaded", "[~ScopedOnceTimer] game", "Warning: [CCEG::Load] fields",
 	                        "Set UnitIconFadeStart to 1024", "[KT1 mapinfo] native load", "CTextureRenderAtlas::CreateAtlasTexture()",

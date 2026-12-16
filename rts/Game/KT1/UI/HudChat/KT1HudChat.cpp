@@ -119,6 +119,11 @@ protected:
 	}
 	void Update(float dt) override {
 		PortLeavesTest(dt);
+		const bool copy = U::Keys().ctrl;
+		if (copy != copyMode) {
+			copyMode = copy;
+			dirty = true;
+		}
 		since += dt;
 		if (!dirty && since < REDRAW) return;
 		since = 0.0f;
@@ -610,7 +615,10 @@ private:
 		for (auto it = window.rbegin(); it != window.rend() && remaining > 0; ++it) {
 			const auto& l = *it->line;
 			const bool linked = l.link.kind != C::Link::Kind::None;
-			rml += Fmt("<div class=\"chatmsg %s%s\" id=\"chatln%d\" style=\"font-size: %ddp; height: auto;%s\">", l.kind.c_str(), linked ? " link" : "", l.id, static_cast<int>(font), linked ? "" : KindColour(l.kind).c_str());
+			// Passive feed rows cross the battlefield. Only links and names
+			// take normal clicks until the player opens chat or holds Ctrl to copy.
+			const char* pointer = open || linked || copyMode ? "" : " pointer-events: none;";
+			rml += Fmt("<div class=\"chatmsg %s%s\" id=\"chatln%d\" style=\"font-size: %ddp; height: auto;%s%s\">", l.kind.c_str(), linked ? " link" : "", l.id, static_cast<int>(font), pointer, linked ? "" : KindColour(l.kind).c_str());
 			for (const auto& r: it->rows) {
 				if (skip > 0) { --skip; continue; }
 				if (remaining == 0) break;
@@ -618,7 +626,7 @@ private:
 				rml += Fmt("<div class=\"chatrow\" style=\"height: %ddp;\">", rowHeight);
 				if (r.badge && open) rml += "<span class=\"chatstamp\">" + l.stamp + "</span> ";
 				if (r.badge) rml += Badge(l);
-				if (!r.name.empty()) rml += Fmt("<span id=\"chatname%d\">", l.id) + Esc(r.name) + "</span> ";
+				if (!r.name.empty()) rml += Fmt("<span id=\"chatname%d\" style=\"pointer-events: auto;\">", l.id) + Esc(r.name) + "</span> ";
 				if (r.camera) rml += Fmt("<span class=\"chatcam\" id=\"chatcam%d\">cam</span> ", l.id);
 				rml += Esc(r.text) + "</div>";
 			}
@@ -709,6 +717,7 @@ private:
 	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;
 	C::Target target;
 	C::History history;                            // port 27-023: console lines
+	bool copyMode = false;
 	bool open = false, dirty = true, hintOff = false, refocus = false, camera = true, console = false;
 	std::optional<std::string> prompt;             // the label while the line is a name dialog
 	std::set<std::string> muted;                   // this match only

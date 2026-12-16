@@ -275,7 +275,8 @@ inline bool IsLog(std::string_view msg) {
 	// Match the raw prefix only so player chat and gameplay alerts still pass.
 	static constexpr std::string_view diagnostics[] = {
 		"GameID:", "Connection attempt from ", "-> Version:", "-> Connection established",
-		"[EOH::", "Path cache (", "InfoTexture:", "Loaded DecalsDrawer:", "Switching to ROAM Mesh Renderer",
+		"[EOH::", "Path cache (", "InfoTexture:", "Loaded DecalsDrawer:", "Switching to ROAM Mesh Render",
+		"[MCH] options (", "[MCH] unit cap ",
 		"Set UnitIcon", "Draw unit icons as UI:", "Hide unit icons with UI:",
 		"Reloaded cmdcolors from file:", "EndGame Graph ", "small digital clock is ",
 		"CTextureRenderAtlas::", "Warning: /ScreenShot: quality =",
