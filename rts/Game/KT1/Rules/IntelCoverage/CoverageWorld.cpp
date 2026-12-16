@@ -230,10 +230,10 @@ const std::vector<IntelCoverage::Note>& IntelCoverage::Run(int32_t f, bool chang
 	{ SCOPED_TIMER("KT1::IntelCoverage::Facts"); Facts(f, all0); }
 	if (all0) FreeAllFields(state.stamp);   // circles not written this pass
 	const int32_t turn = plan.RT > 0 ? TurnArmy(f) : NONE;
-	{ SCOPED_TIMER("KT1::IntelCoverage::Lists"); Lists(f, turn); Groups(); }
-	// A global sight change must retire the old contacts immediately, even
-	// if it happens just after the affected army's normal turn.
-	bool refreshSight = false;
+	// Retire old contacts immediately on alliance or global sight changes,
+	// even if they happen just after the affected army's normal turn.
+	bool refreshSight;
+	{ SCOPED_TIMER("KT1::IntelCoverage::Lists"); Lists(f, turn); refreshSight = Groups(); }
 	const bool initialized = globalSight.size() == static_cast<size_t>(armyCount);
 	globalSight.resize(armyCount);
 	for (int a = 0; a < armyCount; ++a) {
@@ -447,23 +447,23 @@ void IntelCoverage::Lists(int32_t f, int32_t turn) {
 }
 
 // alliance groups; a group that gained a member: each member's memory takes the others' records it lacks
-void IntelCoverage::Groups() {
+bool IntelCoverage::Groups() {
+	bool changed = false;
 	groups.assign(armyCount, {});
 	for (int a = 0; a < armyCount; ++a)
 		for (int b = 0; b < armyCount; ++b)
 			if (b == a || (b != gaia && Allied(a, b))) groups[a].push_back(b);
 	for (int a = 0; a < armyCount; ++a) {
-		if (groups[a].size() <= 1) { state.groupKey.erase(a); continue; }
-		std::string key;
-		for (const int b : groups[a]) key += (key.empty() ? "" : ",") + std::to_string(b);
-		if (state.groupKey[a] == key) continue;
-		state.groupKey[a] = key;
+		if (!state.UpdateGroup(a, groups[a])) continue;
+		changed = true;
+		if (groups[a].size() <= 1) continue;
 		for (const int b : groups[a]) {
 			std::vector<Core::IntelMemory::Copied> copied;
 			IntelMemoryApi::Get()->Union(a, b, copied);
 			for (const auto& r : copied) AllyTakes(a, b, r.unit, r.dead);
 		}
 	}
+	return changed;
 }
 
 void IntelCoverage::AllyTakes(int32_t army, int32_t from, int32_t unit, bool dead) {

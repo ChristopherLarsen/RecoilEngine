@@ -7,6 +7,7 @@
 
 #include "Game/GlobalUnsynced.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 
@@ -16,15 +17,16 @@ inline bool ReadsAsAlly(const CUnit& u) { return gu->spectatingFullView || u.all
 
 // IsUnitVisible: the unit exists for the viewer
 inline bool Seen(const CUnit& u) {
-	return ReadsAsAlly(u) || (u.losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_INRADAR)) != 0;
+	return ReadsAsAlly(u) || (teamHandler.IsValidAllyTeam(gu->myAllyTeam) && (u.losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_INRADAR)) != 0);
 }
 
 // IsUnitInLos
-inline bool InSight(const CUnit& u) { return ReadsAsAlly(u) || (u.losStatus[gu->myAllyTeam] & LOS_INLOS) != 0; }
+inline bool InSight(const CUnit& u) { return ReadsAsAlly(u) || (teamHandler.IsValidAllyTeam(gu->myAllyTeam) && (u.losStatus[gu->myAllyTeam] & LOS_INLOS) != 0); }
 
 // IsUnitTyped: in sight, or seen before and not lost from radar since
 inline bool Typed(const CUnit& u) {
 	if (ReadsAsAlly(u)) return true;
+	if (!teamHandler.IsValidAllyTeam(gu->myAllyTeam)) return false;
 	const unsigned short los = u.losStatus[gu->myAllyTeam];
 	constexpr unsigned short prev = LOS_PREVLOS | LOS_CONTRADAR;
 	return (los & LOS_INLOS) != 0 || (los & prev) == prev;
@@ -38,7 +40,7 @@ inline int DefId(const CUnit& u) {
 }
 
 // IsFeatureVisible
-inline bool Seen(const CFeature& f) { return gu->spectatingFullView || f.IsInLosForAllyTeam(gu->myAllyTeam); }
+inline bool Seen(const CFeature& f) { return gu->spectatingFullView || (teamHandler.IsValidAllyTeam(gu->myAllyTeam) && f.IsInLosForAllyTeam(gu->myAllyTeam)); }
 
 } // namespace KT1::ViewerRules
 

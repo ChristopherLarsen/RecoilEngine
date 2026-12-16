@@ -12,6 +12,7 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/LosHandler.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Units/Unit.h"
@@ -25,7 +26,7 @@ namespace {
 // The unit lists leave it out, as LuaUI's do (gamedata/fake_units.lua); an enemy's unidentified fake stays, like a real one.
 bool KnownFake(const CUnit* u) {   // KT1 hot
 	if (!Fakes::Is(u)) return false;
-	if (gu->spectatingFullView || u->allyteam == gu->myAllyTeam) return true;
+	if (gu->spectatingFullView || u->allyteam == gu->myAllyTeam || !teamHandler.IsValidAllyTeam(gu->myAllyTeam)) return true;
 	const auto los = u->losStatus[gu->myAllyTeam];
 	const int typed = LOS_PREVLOS | LOS_CONTRADAR;
 	return (los & LOS_INLOS) != 0 || (los & typed) == typed;
@@ -49,7 +50,8 @@ bool DrawView::Unit(int id, UnitView& out) const {   // KT1 hot
 	if (!Alive(id)) return false;
 	const CUnit* u = unitHandler.GetUnit(id);
 	const bool full = gu->spectatingFullView;
-	const auto los = u->losStatus[gu->myAllyTeam];
+	if (!full && !teamHandler.IsValidAllyTeam(gu->myAllyTeam)) return false;
+	const auto los = full ? 0 : u->losStatus[gu->myAllyTeam];
 	out.id = id;
 	out.defId = u->unitDef->id;
 	out.team = u->team;

@@ -1101,15 +1101,16 @@ static int GetUnitRulesParamLosMask(lua_State* L, const CUnit* unit)
 {
 	if (LuaUtils::IsAllyUnit(L, unit) || game->IsGameOver())
 		return LuaRulesParams::RULESPARAMLOS_PRIVATE_MASK;
-	if (teamHandler.AlliedTeams(unit->team, CLuaHandle::GetHandleReadTeam(L)))
-		return LuaRulesParams::RULESPARAMLOS_ALLIED_MASK;
 	if (CLuaHandle::GetHandleReadAllyTeam(L) < 0)
 		return LuaRulesParams::RULESPARAMLOS_PUBLIC_MASK;
+	const int viewer = CLuaHandle::GetHandleReadTeam(L);
+	if (teamHandler.IsValidTeam(viewer) && teamHandler.AlliedTeams(unit->team, viewer) && teamHandler.AlliedTeams(viewer, unit->team))
+		return LuaRulesParams::RULESPARAMLOS_ALLIED_MASK;
 
 	const auto losStatus = unit->losStatus[CLuaHandle::GetHandleReadAllyTeam(L)];
 	if (losStatus & LOS_INLOS)
 		return LuaRulesParams::RULESPARAMLOS_INLOS_MASK;
-	if (losStatus & (LOS_PREVLOS | LOS_CONTRADAR))
+	if (LuaUtils::IsUnitTyped(L, unit))
 		return LuaRulesParams::RULESPARAMLOS_TYPED_MASK;
 	if (losStatus & LOS_INRADAR)
 		return LuaRulesParams::RULESPARAMLOS_INRADAR_MASK;

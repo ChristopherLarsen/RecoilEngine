@@ -90,7 +90,7 @@ private:
 	bool IsCloaked(const CUnit& u, const Core::IntelCoverage::Def& d) const;
 	int32_t TurnArmy(int32_t f);
 	void Lists(int32_t f, int32_t turn);
-	void Groups();
+	bool Groups();
 	void AllyTakes(int32_t army, int32_t from, int32_t unit, bool dead);
 	void Detect(int32_t f, int32_t turn, bool refreshSight);
 	void RevealCivilians();

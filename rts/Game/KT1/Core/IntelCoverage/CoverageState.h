@@ -127,6 +127,14 @@ struct State {
 	std::map<int32_t, int32_t> jamGap, jamSlot;   // jamSlot: the slot a jammer's facts were last read in
 	std::map<int32_t, std::array<float, 2>> spoof, error;   // error: the radar error last set
 	std::map<int32_t, std::string> groupKey;
+	bool UpdateGroup(int32_t army, const std::vector<int>& group) {
+		if (group.size() <= 1) return groupKey.erase(army) != 0;
+		std::string key;
+		for (const int member : group) key += (key.empty() ? "" : ",") + std::to_string(member);
+		if (groupKey[army] == key) return false;
+		groupKey[army] = std::move(key);
+		return true;
+	}
 	std::vector<uint8_t> cloaked;         // by slot, from its last facts read
 	int32_t stamp = 0;
 	bool started = false;                 // a first pass ran

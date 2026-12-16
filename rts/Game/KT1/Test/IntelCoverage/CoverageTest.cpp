@@ -35,6 +35,16 @@ Values Production() {
 
 } // namespace
 
+KT1_CASE("INTCOV-ALLIANCE-REFRESH", "12-010/058: refresh once per mutual alliance gain, swap or loss, including a return to solo") {
+	State s;
+	KT1_CHECK(!s.UpdateGroup(0, {0}));
+	KT1_CHECK(s.UpdateGroup(0, {0, 1}));
+	KT1_CHECK(!s.UpdateGroup(0, {0, 1}));
+	KT1_CHECK(s.UpdateGroup(0, {0, 2}));
+	KT1_CHECK(s.UpdateGroup(0, {0}));
+	KT1_CHECK(!s.UpdateGroup(0, {0}));
+}
+
 KT1_CASE("INTCOV-PLAN", "the periods of the production values at 30 steps a second") {
 	const Plan p = Plan::From(Production(), 30);
 	KT1_CHECK(p.production);

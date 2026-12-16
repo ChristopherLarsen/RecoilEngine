@@ -128,12 +128,12 @@ const LuaRulesParams::Param* ReadableParam(const CUnit& u, const std::string& na
 	int mask = LuaRulesParams::RULESPARAMLOS_PUBLIC_MASK;
 	if (ViewerRules::ReadsAsAlly(u) || (game != nullptr && game->IsGameOver())) {
 		mask = LuaRulesParams::RULESPARAMLOS_PRIVATE_MASK;
-	} else if (teamHandler.AlliedTeams(u.team, gu->myTeam)) {
+	} else if (teamHandler.IsValidTeam(gu->myTeam) && teamHandler.AlliedTeams(u.team, gu->myTeam) && teamHandler.AlliedTeams(gu->myTeam, u.team)) {
 		mask = LuaRulesParams::RULESPARAMLOS_ALLIED_MASK;
 	} else {
 		const unsigned short los = u.losStatus[gu->myAllyTeam];
 		if (los & LOS_INLOS) mask = LuaRulesParams::RULESPARAMLOS_INLOS_MASK;
-		else if (los & (LOS_PREVLOS | LOS_CONTRADAR)) mask = LuaRulesParams::RULESPARAMLOS_TYPED_MASK;
+		else if (ViewerRules::Typed(u)) mask = LuaRulesParams::RULESPARAMLOS_TYPED_MASK;
 		else if (los & LOS_INRADAR) mask = LuaRulesParams::RULESPARAMLOS_INRADAR_MASK;
 	}
 	return (it->second.los & mask) ? &it->second : nullptr;
