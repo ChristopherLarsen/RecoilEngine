@@ -225,6 +225,32 @@ KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the 
 	KT1_CHECK(r.world.Did("destroy 3") && r.world.gained.m > before);
 }
 
+KT1_CASE("ECOB-RECLAIM-HUD", "a short reclaim between whole seconds updates both rates and leaves both totals") {
+	struct Readouts: Small {
+		std::map<Param, float> values;
+		float TeamValue(int32_t team, Param key) override { return team == 0 ? values[key] : 0; }
+		void SetTeamValue(int32_t team, Param key, float value, bool) override {
+			if (team == 0) values[key] = value;
+		}
+	} hud;
+	Run r;
+	r.to = &hud;
+	hud.Add(1, BUILDER, 0, 1, 100);
+	hud.features[5] = {true, false, {100, 200}, {100, 200}};
+	r.walk.Apply(Change(Op::FeatureStep, 1, 5));
+	r.Step(3);
+	KT1_CHECK(hud.gained.m > 0 && hud.gained.e > 0);
+	KT1_CHECK_EQ(hud.values[Param::ReclaimRateM], hud.gained.m * 10);
+	KT1_CHECK_EQ(hud.values[Param::ReclaimRateE], hud.gained.e * 10);
+	KT1_CHECK_EQ(hud.values[Param::ReclaimTotalM], hud.gained.m);
+	KT1_CHECK_EQ(hud.values[Param::ReclaimTotalE], hud.gained.e);
+	r.Step(6);
+	KT1_CHECK_EQ(hud.values[Param::ReclaimRateM], 0.0f);
+	KT1_CHECK_EQ(hud.values[Param::ReclaimRateE], 0.0f);
+	KT1_CHECK_EQ(hud.values[Param::ReclaimTotalM], hud.gained.m);
+	KT1_CHECK_EQ(hud.values[Param::ReclaimTotalE], hud.gained.e);
+}
+
 KT1_CASE("ECOB-RECLAIM-RATE", "an uninterrupted wreck keeps its starting build rate through a speed change and a save") {
 	Run r;
 	r.world.features[5] = {true, false, {100, 0}, {100, 0}};

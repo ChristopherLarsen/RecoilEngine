@@ -92,7 +92,8 @@ Readout Read(const Resource& in, bool material, Level previous) {
 	const float gross = out.income + out.reclaim;
 	out.net = gross - out.spend;
 	const float ratio = out.spend > 0.0f ? gross / out.spend : (gross > 0.0f ? std::numeric_limits<float>::infinity() : 0.0f);
-	out.efficiency = out.spend > 0.0f ? std::min(1.0f, ratio) : 1.0f;
+	// With zero expense the percentage is income times 100, capped at 100%.
+	out.efficiency = std::clamp(out.spend > 0.0f ? ratio : gross, 0.0f, 1.0f);
 	if (in.capacity > 0.0f) {
 		const float fraction = out.store / in.capacity;
 		out.fill = 100.0f * std::min(1.0f, fraction);
@@ -110,7 +111,8 @@ Readout Read(const Resource& in, bool material, Level previous) {
 	}
 	if (out.net < 0.0f) {
 		// The original low Power flash is steady caution, as is the rest of the panel.
-		out.rateRole = (empty || in.capacity <= 0.0f) ? RateRole::Alert : RateRole::Caution;
+		// A fractional reserve can already show requested spending, but is still positive.
+		out.rateRole = (out.store <= 0.0f || in.capacity <= 0.0f) ? RateRole::Alert : RateRole::Caution;
 	}
 
 	out.eta = Eta(out.store, in.capacity, out.net, full);

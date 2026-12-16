@@ -298,17 +298,19 @@ void Walk::TeamReadouts(int32_t now, World& world) {
 		const float mass = t.hasGain ? t.gain : 0.0f;
 		const float energy = t.hasGainE ? t.gainE : 0.0f;
 		const float rate = mass * values.settlesPerSecond;
+		const float powerRate = energy * values.settlesPerSecond;
 		t.total = t.total + mass;
 		t.totalE = t.totalE + energy;
 		if (rate != world.TeamValue(team, Param::ReclaimRateM)) world.SetTeamValue(team, Param::ReclaimRateM, rate, true);
+		if (powerRate != world.TeamValue(team, Param::ReclaimRateE)) world.SetTeamValue(team, Param::ReclaimRateE, powerRate, true);
 		if (t.full != t.fullSent) {
 			t.fullSent = t.full;
 			world.SetTeamValue(team, Param::ReclaimFullTeam, static_cast<float>(t.full), false);
 		}
-		if (now % values.stepsPerSecond != 0) continue;             // once a second
-		world.SetTeamValue(team, Param::ReclaimTotalM, t.total, false);
-		world.SetTeamValue(team, Param::ReclaimRateE, energy * values.settlesPerSecond, true);
-		world.SetTeamValue(team, Param::ReclaimTotalE, t.totalE, false);
+		// Publish each gain with its rate, retaining the periodic refresh for idle teams.
+		const bool refresh = now % values.stepsPerSecond == 0;
+		if (refresh || mass != 0) world.SetTeamValue(team, Param::ReclaimTotalM, t.total, false);
+		if (refresh || energy != 0) world.SetTeamValue(team, Param::ReclaimTotalE, t.totalE, false);
 	}
 }
 

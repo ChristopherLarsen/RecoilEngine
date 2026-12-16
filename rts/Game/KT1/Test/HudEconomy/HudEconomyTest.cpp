@@ -19,6 +19,9 @@ KT1_CASE("HUD-ECO-SHORTAGE", "the empty requested rate and limiting tooltip inpu
 	KT1_CHECK(row.word == "STALLING" && WorkPercent(*row.limiting) == 25);
 	KT1_CHECK_EQ(row.spend, 8.0f);
 	KT1_CHECK_EQ(row.net, -6.0f);
+	power.store = 0.25f;
+	const auto low = Read(power, false, Level::Clear);
+	KT1_CHECK(low.requested && low.rateRole == RateRole::Caution);
 	power.store.reset();
 	KT1_CHECK(!Read(power, false, Level::Clear).limiting);
 	power.store = 0.0f;
@@ -26,6 +29,15 @@ KT1_CASE("HUD-ECO-SHORTAGE", "the empty requested rate and limiting tooltip inpu
 	KT1_CHECK(Read(power, false, Level::Clear).limiting == 0.0f);
 	power.granted = 7.99f;
 	KT1_CHECK(!Read(power, false, Level::Clear).limiting);
+}
+
+KT1_CASE("HUD-ECO-IDLE", "efficiency follows income up to one per second when there is no spending") {
+	Resource row;
+	KT1_CHECK_EQ(Read(row, false, Level::Clear).efficiency, 0.0f);
+	row.income = 0.25f;
+	KT1_CHECK_EQ(Read(row, false, Level::Clear).efficiency, 0.25f);
+	row.reclaim = 2.0f;
+	KT1_CHECK_EQ(Read(row, false, Level::Clear).efficiency, 1.0f);
 }
 
 KT1_CASE("HUD-ECO-WARNING", "full Material is wasting above the dead band and an alert survives its exit margin") {
