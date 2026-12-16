@@ -32,6 +32,20 @@ template<class Fill> void Set(CE::Op op, int unit, Fill&& fill) {
 
 bool Active() { return Live() != nullptr; }
 
+bool ReadRates(int unit, CE::UnitRates& out) {
+	System* system = Live();
+	if (system == nullptr) return false;
+	const auto& ledger = system->Core().Units();
+	if (!ledger.Valid(unit)) return false;
+	const auto& u = ledger.At(unit);
+	if (!u.producer && !u.hasUpkeep && !u.hasRate && u.displayDraw.m == 0 && u.displayDraw.e == 0) return false;
+	const auto& world = system->World();
+	const int team = world.Team(unit);
+	if (!teamHandler.IsValidTeam(team)) return false;
+	out = ledger.Rates(unit, world.IncomeScale(team), world.Free(team));
+	return true;
+}
+
 ConsumerId AddConsumer(const char*, void* self, GrantFn grant) {
 	System* system = Running();
 	return system != nullptr ? system->AddConsumer(self, grant) : LUA_CONSUMER;

@@ -23,6 +23,8 @@ using ConsumerId = uint32_t;
 using GrantFn = void (*)(void* self, const SimContext& context, int unit, uint32_t tag, float share);
 
 bool Active();
+// The caller has checked access to the unit. Fall back to the stock counters for untracked units.
+bool ReadRates(int unit, Core::Economy::UnitRates& out);
 
 ConsumerId AddConsumer(const char* system, void* self, GrantFn grant);
 // amount: per settle. unit: takes part in the rotating remainder (REQ ECO-003 R9); -1: its exact share

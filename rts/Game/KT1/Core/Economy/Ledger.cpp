@@ -94,6 +94,25 @@ Amounts Ledger::Booked(UnitId unit) const {
 		extra, u.productionOff);
 }
 
+UnitRates Ledger::Rates(UnitId unit, float incomeScale, bool freeArmy) const {
+	UnitRates out;
+	if (!Valid(unit)) return out;
+	const auto& u = At(unit);
+	out.converter = u.def.converter;
+	out.running = Produces(unit) && !u.productionOff;
+	if (out.running) {
+		const auto made = Booked(unit);
+		out.made = {made.m * incomeScale, made.e * incomeScale};
+	}
+	out.used = u.displayDraw;
+	if (UpkeepEnergy(unit, out.powerDemand) && u.upkeep.pay && !freeArmy) {
+		const float share = u.upkeep.hasShare ? u.upkeep.share : 0.0f;
+		out.used.m += u.upkeep.perSecond.m * share;
+		out.used.e += out.powerDemand * share;
+	}
+	return out;
+}
+
 bool Ledger::UpkeepOn(UnitId unit) const {
 	return Valid(unit) && !At(unit).workSuspended && At(unit).hasUpkeep && At(unit).upkeep.on;
 }

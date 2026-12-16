@@ -70,6 +70,40 @@ DefEconomy Radar() {
 
 } // namespace
 
+KT1_RATE_CASE("ECOS-DISPLAY-RATES", "HUD uses charged upkeep, income and accepted work per second") {
+	const auto speed = At(testCase.StepsPerSecond());
+	EconomyStep e;
+	e.Init(100, 2, speed);
+	Game game;
+	game.team[7] = game.team[8] = 0;
+	auto& units = e.Units();
+	units.Finished(7, Generator());
+	units.AddUpkeep(7, {0, 40});
+	units.SetAdjacency(7, {.mass=1.25f, .upkeep=0.75f});
+	e.Request({0, {1, 2}, 8});
+	e.Request({0, {5, 6}, 8});
+	e.Request({0, {2, 1}, 8});
+	e.Open(0, game);
+	Grant g;
+	KT1_CHECK(e.Next(g));
+	e.Done(true);
+	KT1_CHECK(e.Next(g));
+	e.Done(false);
+	KT1_CHECK(e.Next(g));
+	e.Done(true);
+	e.Close(0, game);
+	const auto a = units.Rates(7, 2, false);
+	KT1_CHECK(a.running && Near(a.powerDemand, 30) && Near(a.used.e, 30) && Near(a.made.m, 2.5f));
+	const auto b = units.Rates(8, 1, false);
+	KT1_CHECK(Near(b.used.m, 30) && Near(b.used.e, 30));
+	KT1_CHECK(Near(units.Rates(7, 1, true).used.e, 0));
+	game.off.insert(7);
+	Settle(e, game, speed.stepsPerSettle);
+	const auto off = units.Rates(7, 1, false);
+	KT1_CHECK(!off.running && Near(off.made.m, 0) && Near(off.used.e, 0) && Near(off.powerDemand, 30));
+	KT1_CHECK(Near(units.Rates(8, 1, false).used.m, 0));
+}
+
 KT1_RATE_CASE("ECOS-STEP-INCOME", "a second of settles books a second of production at either sim rate") {
 	const int sps = testCase.StepsPerSecond();
 	EconomyStep e;

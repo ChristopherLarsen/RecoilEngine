@@ -2,6 +2,7 @@
 
 #include "Game/KT1/Host/InputReads.h"
 #include "HudUnitReads.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/UI/HudHost/Handler.h"
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
@@ -279,6 +280,8 @@ Facts Seen(int id) {
 std::optional<Flows> Resources(lua_State* L, int id) {
 	const auto* unit = Ally(L, id);
 	if (unit == nullptr) return std::nullopt;
+	Core::Economy::UnitRates rates;
+	if (Economy::ReadRates(id, rates)) return Flows{rates.made.m, rates.used.m, rates.made.e, rates.used.e};
 	return Flows{unit->resourcesMake.metal, unit->resourcesUse.metal, unit->resourcesMake.energy, unit->resourcesUse.energy};
 }
 std::optional<int> Target(lua_State* L, int id) {

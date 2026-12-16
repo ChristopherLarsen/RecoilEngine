@@ -169,6 +169,8 @@ void EconomyStep::OpenIncome(const World& world) {
 
 void EconomyStep::Open(Step now, const World& world) {
 	settlement.Begin();
+	for (const Grant& g: granted)
+		if (ledger.Valid(g.unit)) ledger.At(g.unit).displayDraw = {};
 	granted.clear();
 	fields.clear();
 	ToggleConverters(world);
@@ -203,7 +205,15 @@ bool EconomyStep::Next(Grant& grant) {
 
 void EconomyStep::Done(bool ok) {
 	if (!taken) return;
-	if (!ok) settlement.Refund(cursor);
+	if (!ok) {
+		settlement.Refund(cursor);
+	} else if (ledger.Valid(current[cursor].unit)) {
+		const auto& request = current[cursor];
+		auto& used = ledger.At(request.unit).displayDraw;
+		const float scale = granted.back().share * values.settlesPerSecond;
+		used.m += request.amount.m * scale;
+		used.e += request.amount.e * scale;
+	}
 	taken = false;
 	++cursor;
 }

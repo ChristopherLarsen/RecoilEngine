@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "SceneDraw.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
 
 #include "Rendering/Units/UnitDrawer.h"
 #include "Sim/Units/Unit.h"
@@ -19,6 +20,11 @@ bool UnitModel(int unitId) {
 bool Economy(int unitId, Flow& out) {
 	const CUnit* unit = unitHandler.GetUnit(unitId);
 	if (unit == nullptr) return false;
+	Core::Economy::UnitRates rates;
+	if (KT1::Economy::ReadRates(unitId, rates)) {
+		out = {rates.made.m, rates.used.m, rates.made.e, rates.used.e};
+		return true;
+	}
 	out = {unit->resourcesMake.metal, unit->resourcesUse.metal, unit->resourcesMake.energy, unit->resourcesUse.energy};
 	return true;
 }

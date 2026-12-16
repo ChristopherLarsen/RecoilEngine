@@ -45,6 +45,7 @@ struct UnitEconomy {
 	DefEconomy def;                // of the unit as it finished
 	Upkeep upkeep;
 	Amounts extra;
+	Amounts displayDraw;            // accepted work in the last settle, per second (HUD only, rebuilt after load)
 	Amounts dynamicProduction;     // infinite only: this settle's demand share, per second
 	Factors adjacency;
 	float rate = 0;                // build work per second
@@ -83,6 +84,7 @@ public:
 
 	Factors Adjacency(UnitId unit) const;
 	Amounts Booked(UnitId unit) const;               // output per second
+	UnitRates Rates(UnitId unit, float incomeScale, bool freeArmy) const;
 	bool UpkeepOn(UnitId unit) const;                // paid and not suspended
 	bool UpkeepShare(UnitId unit, float& out) const;
 	bool UpkeepEnergy(UnitId unit, float& out) const;

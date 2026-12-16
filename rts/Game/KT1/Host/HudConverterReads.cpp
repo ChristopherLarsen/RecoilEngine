@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "HudConverterReads.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
 
 #include "Game/GlobalUnsynced.h"
 #include "Lua/LuaHandle.h"
@@ -44,6 +45,14 @@ std::optional<Panel::Sample> ReadUnit(lua_State* L, int id) {
 	if (LuaUtils::IsUnitInLos(L, unit)) out.buildProgress = unit->buildProgress;
 	if (!(out.buildProgress >= 1.0f)) return std::nullopt;
 	if (LuaUtils::IsAllyUnit(L, unit)) {
+		Core::Economy::UnitRates rates;
+		if (Economy::ReadRates(id, rates) && rates.converter) {
+			out.active = rates.running;
+			out.used = rates.used.e;
+			out.made = rates.made.m;
+			out.nominalUpkeep = rates.powerDemand;
+			return out;
+		}
 		out.active = unit->activated;
 		out.used = unit->resourcesUse.energy;
 		out.made = unit->resourcesMake.metal;

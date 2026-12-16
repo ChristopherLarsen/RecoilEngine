@@ -25,6 +25,14 @@ struct Amounts {
 	float e = 0;
 };
 
+// Per-second HUD values. Demand includes the upkeep discount even when the unit is idle.
+struct UnitRates {
+	Amounts made, used;
+	float powerDemand = 0;
+	bool running = false;
+	bool converter = false;
+};
+
 // one transient consumer of a settle, in the order asked (GG.Eco.Request)
 struct Request {
 	int32_t team = 0;
