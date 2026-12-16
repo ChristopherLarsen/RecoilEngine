@@ -50,6 +50,12 @@ inline bool MoveBlocks(bool needStill, float speed) { return needStill && speed 
 
 inline int Frames(float seconds, int fps) { return static_cast<int>(std::floor(seconds * fps + 0.5f)); }   // DESIGN: rounds half up, as the Lua
 
+// Use the same nearest-frame rounding for the simulated timer and the
+// script clock. Legacy definitions without a period keep engine truncation.
+inline int PeriodFrames(float ticks, bool scripted) {
+	return std::max(1, static_cast<int>(ticks + (scripted ? 0.5f : 0.0f)));
+}
+
 // m3_unit.lua Block after the hold fire and minimum range tests; true: no shot
 inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, ShotWorld& w) {
 	if (d.charge > 0) {
@@ -61,7 +67,7 @@ inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, Sh
 		}
 		if (w.HasCharge() && !s.windSent) { s.windSent = true; w.Wind(1); }
 	}
-	const int period = std::max(1, Frames(d.period, fps));
+	const int period = PeriodFrames(d.period * fps, true);
 	if (d.pulse > 0) {   // CMB-013 R4: on for the pulse once a period, counted from its first hit on a target
 		if (s.pulseTarget != target || s.cycle == UNSET) {
 			s.pulseTarget = target;

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/IntelCoverage/CoverageState.h"
+#include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -75,10 +76,9 @@ void Splash(CUnit& u, const CB::Sum& s) {
 }
 
 void Reload(CUnit& u, const CB::Sum& s) {
-	constexpr float LEAST_TICKS = 1.0f;   // DESIGN: a weapon reloads in at least one sim step
 	for (CWeapon* w : u.weapons) {
 		const float ticks = CB::ApplyReload(w->weaponDef->reload * GAME_SPEED, s);
-		w->reloadTime = static_cast<int>(std::max(LEAST_TICKS, ticks));   // KT1 lint: allow direct-write the buff layer owns reload
+		w->reloadTime = KT1::Core::UnitScript::PeriodFrames(ticks, w->weaponDef->customParams.contains("fire_period"));   // KT1 lint: allow direct-write the buff layer owns reload
 	}
 }
 

@@ -19,6 +19,7 @@
 #include "StarburstLauncher.h"
 #include "TorpedoLauncher.h"
 
+#include "Game/KT1/Core/UnitScript/Shots.h" // KT1 hook: simulation period rounding
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-021
 #include "Game/TraceRay.h" // Collision::*
 #include "Sim/Misc/DamageArray.h"
@@ -165,7 +166,8 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 	RECOIL_DETAILED_TRACY_ZONE;
 	const WeaponDef* weaponDef = defWeapon->def;
 
-	weapon->reloadTime = std::max(1, int(weaponDef->reload * GAME_SPEED));
+	weapon->reloadTime = KT1::Core::UnitScript::PeriodFrames(weaponDef->reload * GAME_SPEED,
+		weaponDef->customParams.contains("fire_period"));
 	weapon->projectileSpeed = weaponDef->projectilespeed;
 
 	weapon->accuracyError = weaponDef->accuracy;

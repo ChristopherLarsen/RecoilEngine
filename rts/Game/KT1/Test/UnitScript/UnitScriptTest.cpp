@@ -159,6 +159,17 @@ KT1_CASE("UNITSCRIPT-03", "a shot's energy: the charge rule, or the store; a pul
 	KT1_CHECK(!Block(d, s, 1, 30, 10, w) && w.fired == 3);
 }
 
+KT1_CASE("UNITSCRIPT-PERIOD", "06-023: scripted clocks round to the same simulation frame on load and after a buff") {
+	for (const int fps : {10, 30}) {
+		for (float seconds : {0.25f, 0.8333333f, 1.25f, 1.0f}) {
+			KT1_CHECK(PeriodFrames(seconds * fps, true) == Frames(seconds, fps));
+		}
+	}
+	KT1_CHECK(PeriodFrames(37.5f, true) == 38);
+	KT1_CHECK(PeriodFrames(37.5f, false) == 37);
+	KT1_CHECK(PeriodFrames(0.0f, true) == 1);
+}
+
 KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: pay once per pulse, without carrying credit to another target") {
 	ShotDef d;
 	d.pulse = 0.5f;
