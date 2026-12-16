@@ -278,11 +278,17 @@ KT1_RATE_CASE("TGT-INFLIGHT", "CMB-024: shots in flight count their share; off a
 	KT1_CHECK(AddShot(s, c, 500, 1, 10, 40, total));
 	KT1_CHECK_EQ(total, 20.0f);
 	KT1_CHECK(AddShot(s, c, 501, 1, 10, 40, total));
+	KT1_CHECK(!AddShot(s, c, 501, 1, 10, 40, total));
 	KT1_CHECK_EQ(InFlight(s, 10), 40.0f);
 	KT1_CHECK(!AddShot(s, c, 502, 0, 10, 40, total));   // not a scanned weapon
 	KT1_CHECK(RemoveShot(s, c, 500, t, total));
 	KT1_CHECK(t == 10 && total == 20.0f);
 	KT1_CHECK(!RemoveShot(s, c, 500, t, total));
+	TargetUnitDestroyed(s, 10);
+	TargetUnitCreated(s, c, 10, 1, 5);
+	KT1_CHECK(AddShot(s, c, 502, 1, 10, 40, total));
+	KT1_CHECK(!RemoveShot(s, c, 501, t, total));
+	KT1_CHECK_EQ(InFlight(s, 10), 20.0f);
 	const TargetingParams off = Params();
 	const TargetingContext c0{d, off};
 	KT1_CHECK(!AddShot(s, c0, 503, 1, 10, 40, total));
@@ -408,6 +414,14 @@ KT1_RATE_CASE("TGT-FOCUS", "the attack-move focus is stored per unit and cleared
 	TargetUnitCreated(s, c, 1, 1, 0);
 	SetFocus(s, 1, 10);
 	KT1_CHECK_EQ(s.focus[s.units.index.SlotOf(1)], 10);
+	TargetUnitCreated(s, c, 10, 1, 0);
+	TargetUnitCreated(s, c, 11, 1, 0);
+	SetFocus(s, 11, 1);
+	TargetUnitDestroyed(s, 10);
+	TargetUnitCreated(s, c, 10, 1, 3);
+	KT1_CHECK_EQ(s.focus[s.units.index.SlotOf(1)], NONE);
+	KT1_CHECK_EQ(s.focus[s.units.index.SlotOf(11)], 1);
+	SetFocus(s, 1, 10);
 	TargetUnitDestroyed(s, 1);
 	TargetUnitCreated(s, c, 1, 1, 5);           // a new unit with the id starts clean
 	KT1_CHECK_EQ(s.focus[s.units.index.SlotOf(1)], NONE);

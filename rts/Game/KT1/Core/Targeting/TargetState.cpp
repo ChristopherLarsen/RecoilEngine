@@ -303,6 +303,11 @@ void TargetUnitCreated(TargetState& s, const TargetingContext& c, int32_t unit, 
 
 void TargetUnitDestroyed(TargetState& s, int32_t unit) {
 	if (!s.units.index.Has(unit)) return;
+	// Remove incoming references before the slot or numeric ID can be reused.
+	// A later callback for an old object must not debit the replacement's total.
+	for (DenseIndex::Slot i = 0; i < s.units.index.Size(); ++i)
+		if (s.focus[i] == unit) s.focus[i] = NONE;
+	std::erase_if(s.shots, [unit](const FlightShot& shot) { return shot.target == unit; });
 	s.gunners.Erase(unit);
 	s.units.RemoveUnit(unit);
 }
@@ -323,6 +328,9 @@ bool AddShot(TargetState& s, const TargetingContext& c, int32_t projectile, int3
 	if (dmg <= 0) return false;
 	const auto at = std::lower_bound(s.shots.begin(), s.shots.end(), projectile,
 		[](const FlightShot& a, int32_t id) { return a.projectile < id; });
+	// A repeated create callback must not create duplicate keys, which would
+	// also make the ascending list invalid on save/load.
+	if (at != s.shots.end() && at->projectile == projectile) return false;
 	s.shots.insert(at, FlightShot{projectile, target, dmg});
 	s.inFlight[slot] = s.inFlight[slot] + dmg;
 	total = s.inFlight[slot];

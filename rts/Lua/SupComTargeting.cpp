@@ -669,6 +669,13 @@ void DestroyedImpl(int u, int nf) {
 	guns[u].clear();
 	focus[u] = -1;
 	focusUnits.erase(u);
+	// Match the native focus column: an old focus cannot follow a new
+	// entity with the same ID, or keep scheduling its owner every frame.
+	for (auto it = focusUnits.begin(); it != focusUnits.end();) {
+		if (focus[*it] != u) { ++it; continue; }
+		focus[*it] = -1;
+		it = focusUnits.erase(it);
+	}
 	inflight[u] = 0.0;
 }
 
@@ -1133,4 +1140,7 @@ void SupComTargeting::LoadState(std::istream& is)
 	if (nextVisit.size() != guns.size() || shooters.size() != guns.size() || focus.size() != guns.size()
 		|| inflight.size() != guns.size() || deadFlag.size() != guns.size() || ranks.size() != wdefs.size())
 		throw content_error("[SupComTargeting] save game targeting state sizes disagree");
+	const auto invalid = [](int id) { return id < 0 || static_cast<size_t>(id) >= guns.size(); };
+	if (std::any_of(focusUnits.begin(), focusUnits.end(), invalid) || std::any_of(deadNow.begin(), deadNow.end(), invalid))
+		throw content_error("[SupComTargeting] save game unit reference out of range");
 }
