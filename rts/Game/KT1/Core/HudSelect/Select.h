@@ -15,6 +15,31 @@ namespace KT1::Core::HudSelect {
 
 using Units = std::vector<int>;
 
+// Quiet scripted changes name the actual resulting selection. If a player
+// clicks before the next SelectionChanged callback, their click still speaks.
+class SelectionCue {
+public:
+	void Quiet(const Units& units) {
+		quiet = std::set<int>(units.begin(), units.end());
+		if (*quiet == previous) quiet.reset();
+	}
+	std::optional<int> Changed(const Units& units) {
+		std::set<int> next;
+		std::optional<int> first;
+		for (const int unit: units) {
+			next.insert(unit);
+			if (!first && !previous.contains(unit)) first = unit;
+		}
+		if (quiet == next) first.reset();
+		quiet.reset();
+		previous = std::move(next);
+		return first;
+	}
+private:
+	std::set<int> previous;
+	std::optional<std::set<int>> quiet;
+};
+
 // The replay camera setting scales its own click tolerance. Both the engine
 // preview and HUD release use displacement from the press, never path length.
 inline float DragThreshold(float pixels, float scale, float multiplier = 1.0f) {

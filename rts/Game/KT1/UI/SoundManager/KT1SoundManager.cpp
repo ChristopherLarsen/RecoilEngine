@@ -7,6 +7,7 @@
 #include "Game/KT1/Audio/Manager/ZoomGate.h"
 #include "Game/KT1/Core/Cues/CueState.h"
 #include "Game/KT1/Core/HudQuick/Strip.h"
+#include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/HudMarks.h"
@@ -132,6 +133,7 @@ protected:
 			{"callin", "GameStart", "begin"},
 			{"callin", "GameOver", "over"},
 			{"callin", "DrawScreen", "draw"},
+			{"api", "soundNative.QuietSelection", "quietselection"},
 			{"api", "soundNative.Play", "play"},
 			{"api", "soundNative.Alert", "alert"},
 			{"shutdown", "", "end"},
@@ -150,6 +152,7 @@ protected:
 		});
 	}
 	void Taken() override {
+		selection = {};
 		CueAudio::SetManager(this);
 		Sounds::Current() = this;
 		for (const auto& [event, cut]: {std::pair{"fire", cuts.fire}, std::pair{"impact", cuts.impact}})
@@ -191,6 +194,7 @@ protected:
 		} else if (name == "finished") player.Play("build_end", Unit(0));
 		else if (name == "destroyed") Destroyed(ArgBool(0), static_cast<int>(ArgNumber(1)));
 		else if (name == "selected") Selected();
+		else if (name == "quietselection") selection.Quiet(M::Selection());
 		else if (name == "order") Order();
 		else if (name == "seen") Spotted(static_cast<int>(ArgNumber(0)));
 		else if (name == "begin") {
@@ -298,16 +302,13 @@ private:
 		if (facts && facts->inSight) player.Play("death", {0, facts->def, facts->team, facts->at});
 	}
 	void Selected() {
-		std::set<int> now;
-		int first = 0;
+		Core::HudSelect::Units own;
 		for (int i = 0; !ArgNil(i); ++i) {
+			if (!lua_isnumber(L, FIRST + i)) continue;
 			const int unit = static_cast<int>(ArgNumber(i));
-			if (unit == 0 || !lua_isnumber(L, FIRST + i)) continue;
-			now.insert(unit);
-			if (first == 0 && !selection.contains(unit)) first = unit;
+			if (U::TeamOf(unit) == M::MyTeam()) own.push_back(unit);
 		}
-		selection = std::move(now);
-		if (first != 0 && U::TeamOf(first) == M::MyTeam()) player.Play("ack_select", {first, 0, -1, {}});
+		if (const auto first = selection.Changed(own)) player.Play("ack_select", {*first, 0, -1, {}});
 	}
 	void Order() {                             // unit, def, team, command, parameters..., the options' bits
 		enum { UNIT, DEF, TEAM, COMMAND };
@@ -523,7 +524,7 @@ private:
 	std::map<int, LoopUnit> barrelLoops;      // port 23-007: tracking units -> when their loop starts, with the variant
 	std::map<int, C::LoopPass> barrelNext;          // definition -> the barrel loop's next pass
 	std::set<int> spotted;                     // enemy experimentals already announced
-	std::set<int> selection;
+	Core::HudSelect::SelectionCue selection;
 	std::map<std::string, float> applied, unmuted;   // by slider; unmuted: before a pause
 	C::Modals modals;
 	std::string prompt;

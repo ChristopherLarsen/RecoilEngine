@@ -190,8 +190,9 @@ protected:
 		else if (name == "groupnames") GroupNames();
 		else if (name == "recall") {
 			const auto mode = ArgString(1);
-			Recall(a, mode);
-			if (mode == "recall" && !ArgBool(2) && !Members(a).empty()) Cue("group_recall");   // DESIGN: argument place
+			const bool quiet = ArgBool(2);
+			Recall(a, mode, quiet);
+			if (mode == "recall" && !quiet && !Members(a).empty()) Cue("group_recall");   // DESIGN: argument place
 			RefreshBar();
 		} else if (name == "set") {
 			const bool silent = ArgBool(1);
@@ -200,7 +201,7 @@ protected:
 			if (!silent && !units.empty()) Cue("group_assign");
 			RefreshBar();
 		} else if (name == "recallquiet") {
-			Recall(a, ArgString(1));
+			Recall(a, ArgString(1), true);
 			RefreshBar();
 		} else if (name == "append" || name == "combine") {
 			groups.Add(a, Seen(), Steal());
@@ -448,25 +449,20 @@ private:
 		U::Select(L, out);
 	}
 
-	void Recall(int g, std::string_view mode) {
+	void Recall(int g, std::string_view mode, bool quiet = false) {
 		const auto units = Members(g);
 		if (units.empty()) {
 			groups.Assign(g, {}, false);  // INT-11: an emptied group is cleared
 			return;
 		}
 		const auto pick = S::RecallUnits(units, mode == "factories", [this](int u) { return U::Of(L, u); });
-		if (mode == "factories") {
-			U::Select(L, pick);
-			return;
+		if (mode != "factories" && mode != "add") {
+			if (recallTaps.Tap(g, HudKit::Now(), ProfileNumber("grouptapdecay", DOUBLE_TAP_MS)))
+				JumpTo(pick, ProfileString("grouptap"));
+			previous = Seen();
 		}
-		if (mode == "add") {
-			U::Select(L, pick, true);
-			return;
-		}
-		if (recallTaps.Tap(g, HudKit::Now(), ProfileNumber("grouptapdecay", DOUBLE_TAP_MS)))
-			JumpTo(pick, ProfileString("grouptap"));
-		previous = Seen();
-		U::Select(L, pick);
+		U::Select(L, pick, mode == "add");
+		if (quiet) Call("WG.soundNative.QuietSelection");
 	}
 	void JumpTo(const Units& units, std::string mode) {
 		if (mode.empty()) mode = "movezoom";

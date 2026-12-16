@@ -224,7 +224,7 @@ void Selection(lua_State* L) {
 	lua_call(L, 0, 1);
 	auto now = HudGlue::Ids(L, lua_gettop(L));
 	const auto all = now.size();
-	std::erase_if(now, HudUnits::KnownFake);
+	std::erase_if(now, [](int id) { return !HudUnits::Valid(id) || HudUnits::KnownFake(id); });
 	lua_settop(L, top);
 	if (now.size() != all) HudUnits::Select(L, now);
 	auto sorted = now;
