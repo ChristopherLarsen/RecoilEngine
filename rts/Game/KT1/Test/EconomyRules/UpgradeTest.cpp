@@ -334,6 +334,41 @@ KT1_CASE("ECOR-UP-ASSIST", "allied builders guarding the unit within reach, with
 	KT1_CHECK(t->guardSteps == 5 && t->assistSteps == 3 && t->maxAssistDist == before.maxAssistDist);
 }
 
+KT1_CASE("ECOR-UP-ASSIST-INACTIVE", "dead, unfinished and upgrading helpers cannot contribute their own rate") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1};
+	w.units[2] = {BUILDER, 0, 1, {}, 5, true, 1};
+	w.units[3] = {BUILDER, 0, 0.5f, {}, 5, false, 1};
+	w.units[4] = {HIVE1, 0, 1, {}, 5, false, 1};
+	up.Command(4, HIVE1, UP, false, false, std::nullopt, w);
+	std::vector<UnitId> guards;
+	up.Assist(1, w, guards);
+	KT1_CHECK(guards.empty());
+	w.units[3].built = 1;
+	up.Assist(1, w, guards);
+	KT1_CHECK(guards == std::vector<UnitId>{3});
+}
+
+KT1_CASE("ECOR-UP-REMAINDER", "only unrequested work is charged on an assisted upgrade's last steps and after a shortage") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1};
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	const uint32_t serial = up.Find(1)->serial;
+	up.Grant(1, serial, 0.75f, 1, w);
+	Cost c;
+	KT1_CHECK(up.CostOf(1, 40, std::nullopt, w, c, 0.125f));
+	KT1_CHECK(c.part == 0.125f && c.m == 5 && c.e == 10);
+	KT1_CHECK(!up.CostOf(1, 40, std::nullopt, w, c, 0.25f));
+	up.Grant(1, serial, 0.25f, 0.5f, w);
+	KT1_CHECK(up.CostOf(1, 40, std::nullopt, w, c));
+	KT1_CHECK(c.part == 0.125f && c.m == 5 && c.e == 10);
+	KT1_CHECK(up.Grant(1, serial, c.part, 1, w).done);
+}
+
 KT1_CASE("ECOR-UP-COST", "a step's request: the rate's share of the work, or an army's fixed time") {
 	Upgrades up;
 	Fake w;

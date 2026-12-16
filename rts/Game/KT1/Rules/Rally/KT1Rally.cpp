@@ -22,9 +22,11 @@
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "System/Log/ILog.h"
@@ -194,6 +196,7 @@ bool Rally::GuardAllow(int32_t id, int32_t cmd, const std::vector<float>& p, boo
 	f.fromLua = fromLua;
 	const RA::GuardAllow a = RA::AllowGuard(f);
 	if (a == RA::GuardAllow::Assist) {
+		if (!teamHandler.AlliedTeams(u->team, target->team) || !state.CanAssist(id, target->id)) return false;
 		RA::Assist s;
 		s.of = target->id;
 		s.at = gs->GetLuaSimFrame();
@@ -208,9 +211,11 @@ int32_t Builds(const CUnit& u) {   // the build items in a factory's queue (REQ 
 	for (const Command& c : u.commandAI->commandQue) n += c.GetID() < 0 ? 1 : 0;
 	return n;
 }
-// PARITY: a repeating queue keeps what its assistant takes: the item goes to the back of the loop
-void Recycle(CUnit& u, int32_t def) {
-	if (u.commandAI->repeatOrders) Doors::Order(u, def, {});
+// A repeating queue keeps its item. If the assistant's order is refused, restore it even without repeat.
+void GiveItem(CUnit& assistant, CUnit& lead, int32_t def) {
+	const int32_t before = Builds(assistant);
+	Doors::Order(assistant, def, {});
+	if (lead.commandAI->repeatOrders || Builds(assistant) <= before) Doors::Order(lead, def, {});
 }
 } // namespace
 
@@ -219,7 +224,8 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 	CUnit* a = Doors::Living(id);
 	CUnit* b = Doors::Living(s.of);
 	RA::AssistFacts t;
-	t.alive = a != nullptr && b != nullptr;
+	t.alive = a != nullptr && b != nullptr && teamHandler.AlliedTeams(a->team, b->team) && state.CanAssist(id, s.of);
+	bool copyRunning = false;
 	if (t.alive) {
 		const CCommandQueue& own = Doors::Queue(*a);
 		for (size_t i = 0; i < std::min(own.size(), GUARD_LOOK); ++i) {
@@ -233,7 +239,11 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 		std::vector<int32_t> cmds, waiting;
 		for (const Command& c : b->commandAI->commandQue) cmds.push_back(c.GetID());
 		RA::Waiting(cmds, t.targetBuilding, waiting);
-		t.firstWaiting = waiting.empty() ? 0 : waiting[0];
+		const auto* cai = dynamic_cast<const CFactoryCAI*>(a->commandAI);
+		// A repeating factory keeps the item it is making. Even a one-item loop can feed an assistant.
+		copyRunning = b->commandAI->repeatOrders && t.targetBuilding && t.targetQueue == 1;
+		if (cai != nullptr && !a->beingBuilt && !a->IsStunned() && !Doors::Paused(*a) && !Doors::Paused(*b))
+			t.firstWaiting = RA::FirstBuildable(copyRunning ? cmds : waiting, cai->buildOptions);
 	}
 	RA::AssistRecord r;
 	r.of = s.of; r.at = s.at; r.waiting = s.waiting; r.n0 = s.n0; r.def = s.def; r.waitAt = s.waitAt;
@@ -241,18 +251,21 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 	s.waiting = r.waiting; s.n0 = r.n0; s.def = r.def; s.waitAt = r.waitAt;
 	if (act == RA::AssistAct::Release) gone.push_back(id);
 	else if (act == RA::AssistAct::AskRemove) {
+		if (copyRunning) {
+			s.waiting = false;
+			Doors::Order(*a, r.def, {});
+			return;
+		}
 		Doors::Order(*b, r.def, {}, RIGHT_MOUSE_KEY);   // the player's own removal
 		// the engine applies the removal at once: hand the item to A now (REQ FAC-002 v10 R10: removed at the moment A starts it). Waiting
 		// for the count to fall let B finishing its own unit stand in for the removal, which then cancelled B's next unit (an item lost, L15720)
 		if (Builds(*b) < s.n0) {
 			s.waiting = false;
-			Doors::Order(*a, r.def, {});
-			Recycle(*b, r.def);
+			GiveItem(*a, *b, r.def);
 		}
 	}
 	else if (act == RA::AssistAct::GiveAssistant) {
-		Doors::Order(*a, r.def, {});
-		Recycle(*b, r.def);
+		GiveItem(*a, *b, r.def);
 	}
 	if (act != RA::AssistAct::None && act != RA::AssistAct::Release) {   // FAC-002 K: each assist step, for the hand-off's trace
 		LOG("[FACG] f=%d act=%d A=%d B=%d def=%d n0=%d Bq=%d Bbuilding=%d Aq=%d Abuilding=%d waiting=%d", f, static_cast<int>(act), id, s.of, r.def,

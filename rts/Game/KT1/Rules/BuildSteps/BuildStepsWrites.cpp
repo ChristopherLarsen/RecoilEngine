@@ -118,8 +118,13 @@ void EngineWorld::SetFeature(int32_t feature, CB::Amounts left, float progress, 
 	f->reclaimLeft = std::clamp(progress, 0.0f, 1.0f);
 }
 
+CB::Amounts EngineWorld::BuildFactors(CB::UnitId unit) {
+	CB::Amounts factors{1, 1};
+	Economy::DiscountBuild(unit, factors.m, factors.e);
+	return factors;
+}
+
 void EngineWorld::Request(int32_t team, CB::Amounts amount, CB::UnitId unit, uint32_t tag) {
-	Economy::DiscountBuild(unit, amount.m, amount.e);
 	Economy::Request(Context(), team, amount, consumer, unit, tag);
 }
 

@@ -224,6 +224,7 @@ public:
 	virtual bool MayCreate(int32_t /*def*/, int32_t /*team*/) { return true; }   // 02-074: the unit cap, asked before a capture destroys its target
 	virtual void DestroyFeature(int32_t feature) = 0;
 	virtual void SetFeature(int32_t feature, Amounts left, float progress, Amounts maxima) = 0;
+	virtual Amounts BuildFactors(UnitId) { return {1, 1}; }   // REQ ECO-014: adjacency at request time
 	virtual void Request(int32_t team, Amounts amount, UnitId unit, uint32_t tag) = 0;   // an economy request
 	virtual void Gain(int32_t team, Amounts amount) = 0;                     // reclaim income of this settle
 	virtual void ReclaimOrder(UnitId builder, int32_t feature) = 0;          // in front of the queue

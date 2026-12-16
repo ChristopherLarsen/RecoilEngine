@@ -11,6 +11,7 @@
 
 #include "Game/KT1/Core/BuildSteps/BuildStepsSave.h"
 #include "Game/KT1/Core/BuildSteps/Replay.h"
+#include "Game/KT1/Core/Builders/AssistFocus.h"
 #include "Game/KT1/Test/KT1Test.h"
 #include "Game/KT1/Test/KT1TraceCase.h"
 
@@ -68,6 +69,8 @@ struct Small: World {
 	std::map<int32_t, UnitFacts> units;
 	std::map<int32_t, FeatureFacts> features;
 	std::map<int32_t, int32_t> building;
+	std::map<int32_t, Guards> guards;
+	Amounts factors{1, 1};
 	std::map<int32_t, CommandFacts> orders;
 	std::vector<float> asked;                  // tag, metal, energy per request
 	std::vector<std::string> done;
@@ -91,7 +94,8 @@ struct Small: World {
 	bool Paused(UnitId) override { return paused; }
 	bool Queued(UnitId) override { return false; }
 	bool HasOrders(UnitId) override { return true; }
-	Guards GuardsOf(UnitId) override { return {}; }
+	Guards GuardsOf(UnitId id) override { return guards[id]; }
+	Amounts BuildFactors(UnitId) override { return factors; }
 	CommandFacts Order(UnitId id) override { return orders[id]; }
 	FeatureFacts Feature(int32_t id) override { return features.count(id) ? features[id] : FeatureFacts{}; }
 	Amounts Stored(int32_t) override { return stored; }
@@ -182,6 +186,107 @@ struct Run {
 };
 
 } // namespace
+
+KT1_CASE("ECOB-GUARD-FOCUS", "only the active guard may contribute work, including behind an internal follow move") {
+	using KT1::Core::Builders::ActiveGuard;
+	enum { MOVE, GUARD, WAIT, REPAIR };
+	struct Order {
+		int cmd;
+		int target = NONE;
+		bool internal = false;
+		int GetID() const { return cmd; }
+		bool IsInternalOrder() const { return internal; }
+		int GetNumParams() const { return target == NONE ? 0 : 1; }
+		int GetParam(int) const { return target; }
+	};
+	const auto focus = [](std::vector<Order> queue) { return ActiveGuard(queue, GUARDS, GUARD, MOVE); };
+	KT1_CHECK(focus({{GUARD, 2}, {GUARD, 3}}) == 2);
+	KT1_CHECK(focus({{MOVE, NONE, true}, {GUARD, 3}}) == 3);
+	KT1_CHECK(focus({{MOVE}, {GUARD, 3}}) == NONE);
+	KT1_CHECK(focus({{WAIT}, {GUARD, 3}}) == NONE);
+	KT1_CHECK(focus({{REPAIR, 2, true}, {GUARD, 3}}) == NONE);
+}
+
+KT1_CASE("ECOB-FACTORY-ALLIANCE", "a guard stops assisting when the factory changes to an enemy") {
+	Run r;
+	auto defs = Defs();
+	defs[VICTIM].factory = true;
+	r.walk.Init(16, 2, Active(), defs, {CAPTURE_COMMAND});
+	r.walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+	r.world.Add(3, VICTIM, 1, 1, 100);
+	r.world.building[3] = 2;
+	r.world.guards[1] = {1, {3}};
+	r.world.allies = true;
+	r.Step(0);
+	KT1_CHECK(r.world.asked.size() == 3);
+	r.walk.Grant(0, 1, 0, r.world);
+	r.world.allies = false;
+	r.world.asked.clear();
+	r.Step(3);
+	KT1_CHECK(r.world.asked.empty());
+}
+
+KT1_CASE("ECOB-GUARD-REPAIR-FOCUS", "a guard repairs its damaged factory before resuming work on the factory's product") {
+	Run r;
+	auto defs = Defs();
+	defs[VICTIM].factory = true;
+	r.walk.Init(16, 2, Active(), defs, {CAPTURE_COMMAND});
+	r.walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+	r.world.Add(3, VICTIM, 0, 1, 99);
+	r.world.building[1] = 3;
+	r.world.building[3] = 2;
+	Input facts = Change(Op::Facts, NONE);
+	facts.facts.guardRepair = {1};
+	r.walk.Apply(facts);
+	r.Step(0);
+	r.walk.Grant(0, 1, 0, r.world);
+	KT1_CHECK(r.world.units[3].health == 100 && r.world.units[2].progress == 0.5f);
+	r.world.guards[1] = {1, {3}};
+	r.Step(3);
+	r.walk.Grant(0, 1, 3, r.world);
+	KT1_CHECK(r.world.units[2].progress > 0.5f);
+}
+
+KT1_CASE("ECOB-BUILD-DISCOUNT", "refundable spending uses the same adjacency at request time as the actual charge") {
+	Run r;
+	r.world.units[2].progress = 0;
+	r.world.building[1] = 2;
+	r.world.factors = {0.5f, 0.25f};
+	r.Step(0);
+	KT1_CHECK(r.world.asked == std::vector<float>({0, 1, 1}));
+	r.world.factors = {1, 1};
+	r.walk.Grant(0, 0.5f, 0, r.world);
+	Amounts paid;
+	KT1_CHECK(r.walk.PaidOf(2, paid) && paid.m == 0.5f && paid.e == 0.5f);
+	r.Step(3);
+	r.walk.Grant(0, 1, 3, r.world);
+	KT1_CHECK(r.walk.PaidOf(2, paid) && paid.m == 2.5f && paid.e == 4.5f);
+}
+
+KT1_CASE("ECOB-ASSIST-REMAINDER", "several builders share only the remaining build or repair cost, including after shortage") {
+	for (const bool repair : {false, true}) {
+		Run r;
+		r.world.units[2].progress = repair ? 1.0f : 0.984375f;
+		r.world.units[2].beingBuilt = !repair;
+		r.world.units[2].health = 98.5f;
+		for (const int id : {1, 3, 4}) {
+			r.world.Add(id, BUILDER, 0, 1, 100);
+			r.walk.Apply(Change(Op::Existing, id, NONE, BUILDER));
+			r.world.building[id] = 2;
+		}
+		r.Step(0);
+		KT1_CHECK(r.world.asked.size() == 6);
+		const float cost = repair ? 1.5f : 3.125f;
+		KT1_CHECK(std::fabs(r.world.asked[1] + r.world.asked[4] - cost) < 1e-4f);
+		r.walk.Grant(0, 0.5f, 0, r.world);
+		r.walk.Grant(1, 0.5f, 0, r.world);
+		r.world.asked.clear();
+		r.Step(3);
+		KT1_CHECK(r.world.asked.size() == 3 && std::fabs(r.world.asked[1] - cost * 0.5f) < 1e-4f);
+		r.walk.Grant(0, 1, 3, r.world);
+		KT1_CHECK(r.world.units[2].progress == 1 && (!repair || r.world.units[2].health == 100));
+	}
+}
 
 KT1_CASE("ECOB-WALK-BUILD", "a build asks its cost for the settle; the grant pays it, adds progress and health, and finishes") {
 	Run r;
@@ -512,6 +617,7 @@ std::vector<std::vector<uint8_t>> Recorded(std::vector<Noted>& notes) {
 	r.world.changed = apply;                  // a change raised inside a write
 	r.walk.Init(16, 2, Active(), defs, {CAPTURE_COMMAND});
 	apply(Change(Op::Existing, 1, NONE, BUILDER));
+	r.world.factors = {0.5f, 0.25f};   // factors travel through Recorder and Replayer
 	r.world.building[1] = 2;
 	r.world.units[2].progress = 0.999f;
 	r.world.Add(3, SITE, 1, 1, 0.5f);

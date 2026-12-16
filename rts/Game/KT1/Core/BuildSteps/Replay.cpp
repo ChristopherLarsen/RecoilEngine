@@ -100,6 +100,7 @@ bool Recorder::HasOrders(UnitId unit) { return Answer(Read::HasOrders, unit, inn
 Guards Recorder::GuardsOf(UnitId unit) { return Answer(Read::GuardsOf, unit, inner.GuardsOf(unit)); }
 CommandFacts Recorder::Order(UnitId unit) { return Answer(Read::Order, unit, inner.Order(unit)); }
 FeatureFacts Recorder::Feature(int32_t feature) { return Answer(Read::Feature, feature, inner.Feature(feature)); }
+Amounts Recorder::BuildFactors(UnitId unit) { return Answer(Read::BuildFactors, unit, inner.BuildFactors(unit)); }
 Amounts Recorder::Stored(int32_t team) { return Answer(Read::Stored, team, inner.Stored(team)); }
 Amounts Recorder::Storage(int32_t team) { return Answer(Read::Storage, team, inner.Storage(team)); }
 

@@ -13,6 +13,7 @@
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Core/Builders/AssistFocus.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameRule.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
@@ -52,12 +53,8 @@ int Yes(lua_State* L, bool v) {
 }
 
 bool Guarding(const CUnit& b, int unit) {
-	int read = 0;
-	for (const ::Command& c : Doors::Queue(b)) {
-		if (read++ >= GUARD_LOOK) break;
-		if (c.GetID() == CMD_GUARD && c.GetNumParams() > 0 && c.GetParam(0) == static_cast<float>(unit)) return true;
-	}
-	return false;
+	if (b.beingBuilt || b.IsStunned() || b.GetTransporter() != nullptr) return false;
+	return Core::Builders::ActiveGuard(Doors::Queue(b), GUARD_LOOK, CMD_GUARD, CMD_MOVE) == unit;
 }
 
 } // namespace
@@ -201,13 +198,17 @@ void EcoFrame::TopUp(int builder, int unit) {
 	float room = 0, max = 0, rate = 0;
 	if (b == nullptr || g == nullptr || !ShieldsApi::Room(unit, room, max)) return;
 	if (!Economy::Live()->Core().Units().Rate(builder, rate) || !(rate > 0) || !(g->unitDef->buildTime > 0)) return;
-	if (Doors::Building(*b) != Doors::NO_UNIT || Doors::Paused(*b) || !Guarding(*b, unit)) return;
+	if (Doors::Building(*b) != Doors::NO_UNIT || Doors::Paused(*b) || !Guarding(*b, unit) || Upgrading(unit)) return;
+	if (!teamHandler.AlliedTeams(b->team, g->team) || !(max > 0)) return;
 	const float reach = b->unitDef->buildDistance + g->radius;
 	const float dx = b->pos.x - g->pos.x, dz = b->pos.z - g->pos.z;
 	if (dx * dx + dz * dz > reach * reach) return;
 	const UnitDef& def = *g->unitDef;
-	const float k = BuildSteps::Live()->Core().ActiveValues().repairFactor * config.shieldTopUp * rate / def.buildTime / settlesPerSecond;   // ECO-007 R2
-	const float health = config.shieldTopUp * rate * max / def.buildTime / settlesPerSecond;   // ECO-007 R1 with the shield's maximum
+	// All helpers read the same missing health until the grants arrive.
+	const float left = room - state.Pending(EF::SHIELD, unit);
+	const float health = std::min(left, config.shieldTopUp * rate * max / def.buildTime / settlesPerSecond);   // ECO-007 R1
+	if (!(health > 0)) return;
+	const float k = BuildSteps::Live()->Core().ActiveValues().repairFactor * health / max;   // ECO-007 R2
 	Ask(b->team, {def.cost.metal * k, def.cost.energy * k}, {EF::SHIELD, unit, 0, health});
 }
 

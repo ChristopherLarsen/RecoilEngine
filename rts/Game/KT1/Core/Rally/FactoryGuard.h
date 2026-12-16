@@ -33,6 +33,14 @@ int32_t LookFrames();   // LOOK_F
 // fac_guard.lua Waiting(b): the target's build entries (negative command ids) without the item it is building
 void Waiting(std::span<const int32_t> queueCmds, bool building, std::vector<int32_t>& out);
 
+// 10-091: factory build commands are negative ids. Leave unsupported jobs on the lead's queue.
+template<class Options>
+int32_t FirstBuildable(std::span<const int32_t> waiting, const Options& options) {
+	for (const int32_t cmd : waiting)
+		if (cmd < 0 && options.find(cmd) != options.end()) return cmd;
+	return 0;
+}
+
 // fac_guard.lua assist[a]
 struct AssistRecord {
 	UnitId of = -1;

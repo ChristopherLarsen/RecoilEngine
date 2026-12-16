@@ -232,6 +232,8 @@ void Upgrades::Assist(UnitId unit, World& world, std::vector<UnitId>& builders) 
 	for (const UnitId b : near) {
 		if (b == unit || !world.Allied(team, world.Team(b))) continue;
 		if (!world.Guards(b, unit, settings.assistLook)) continue;
+		float built = 0;
+		if (!world.Alive(b) || !world.Built(b, built) || built < 1 || Find(b) != nullptr) continue;
 		Point from;
 		if (!world.Position(b, from)) continue;
 		const DefUpgrade* d = Def(world.Def(b));
@@ -249,7 +251,7 @@ void Upgrades::Assist(UnitId unit, World& world, std::vector<UnitId>& builders) 
 	}
 }
 
-bool Upgrades::CostOf(UnitId unit, float rate, std::optional<float> fixedSeconds, World& world, Cost& out) const {
+bool Upgrades::CostOf(UnitId unit, float rate, std::optional<float> fixedSeconds, World& world, Cost& out, float pending) const {
 	const Task* t = Find(unit);
 	if (t == nullptr) return false;
 	float built = 0;
@@ -257,6 +259,11 @@ bool Upgrades::CostOf(UnitId unit, float rate, std::optional<float> fixedSeconds
 	float part = rate / t->work / settings.stepsPerSecond;       // REQ ECO-011 R1
 	out.team = world.Team(unit);
 	if (fixedSeconds) part = 1.0f / (*fixedSeconds * settings.stepsPerSecond);   // a fixed-time army (development)
+	// Several simulation steps may ask before settlement. Never charge twice for
+	// the last fraction. A transferred upgrade already at completion still needs its grant.
+	const float remaining = std::max(0.0f, 1.0f - t->progress - pending);
+	if (remaining == 0 && pending > 0) return false;
+	part = std::min(part, remaining);
 	out.serial = t->serial;
 	out.part = part;
 	out.m = t->m * part;                                          // REQ ECO-011 R2

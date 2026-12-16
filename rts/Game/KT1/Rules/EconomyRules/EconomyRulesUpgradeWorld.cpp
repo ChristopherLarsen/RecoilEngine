@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "Game/KT1/Core/Builders/AssistFocus.h"
 #include "Game/KT1/Core/EconomyRules/Report.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -98,19 +99,12 @@ bool UpgradeWorld::Allied(int team, int other) {
 	return teamHandler.IsValidTeam(team) && teamHandler.IsValidTeam(other) && teamHandler.AlliedTeams(team, other);
 }
 
-// a guard order on the target among the first orders, as Spring.GetUnitCommands gives them (a factory: the orders its
-// new units get)
+// A factory's rally orders belong to its output. They cannot lend the factory's rate to an upgrade.
 bool UpgradeWorld::Guards(CR::UnitId builder, CR::UnitId target, int look) {
 	const CUnit* u = unitHandler.GetUnit(builder);
-	if (u == nullptr) return false;
-	const CFactoryCAI* factory = dynamic_cast<const CFactoryCAI*>(u->commandAI);
-	const CCommandQueue& queue = factory != nullptr ? factory->newUnitCommands : u->commandAI->commandQue;
-	int read = 0;
-	for (const ::Command& c : queue) {
-		if (read++ >= look) break;
-		if (c.GetID() == CMD_GUARD && c.GetNumParams() > 0 && c.GetParam(0) == static_cast<float>(target)) return true;
-	}
-	return false;
+	if (u == nullptr || u->IsStunned() || u->GetTransporter() != nullptr || !u->unitDef->IsBuilderUnit()) return false;
+	if (dynamic_cast<const CFactoryCAI*>(u->commandAI) != nullptr) return false;
+	return Core::Builders::ActiveGuard(u->commandAI->commandQue, look, CMD_GUARD, CMD_MOVE) == target;
 }
 
 int UpgradeWorld::Frame() { return gs->frameNum; }

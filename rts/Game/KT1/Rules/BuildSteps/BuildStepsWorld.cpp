@@ -5,6 +5,7 @@
 
 #include <algorithm>
 
+#include "Game/KT1/Core/Builders/AssistFocus.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Features/Feature.h"
@@ -96,7 +97,7 @@ CB::UnitId EngineWorld::Building(CB::UnitId unit) {
 
 bool EngineWorld::Paused(CB::UnitId unit) {
 	const CUnit* u = unitHandler.GetUnit(unit);
-	return u != nullptr && BuildSteps::Paused(*u);
+	return u != nullptr && (u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr || BuildSteps::Paused(*u));
 }
 
 bool EngineWorld::Queued(CB::UnitId unit) {
@@ -114,11 +115,8 @@ CB::Guards EngineWorld::GuardsOf(CB::UnitId unit) {
 	CB::Guards g;
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return g;
-	const CCommandQueue& queue = Own(*u);
-	for (size_t i = 0; i < std::min<size_t>(queue.size(), CB::GUARDS); ++i) {
-		const Command& c = queue.at(i);
-		if (c.GetID() == CMD_GUARD && c.GetNumParams() > 0) g.target[g.count++] = static_cast<int32_t>(c.GetParam(0));
-	}
+	const int32_t target = Core::Builders::ActiveGuard(Own(*u), CB::GUARDS, CMD_GUARD, CMD_MOVE);
+	if (target != CB::NONE) g.target[g.count++] = target;
 	return g;
 }
 

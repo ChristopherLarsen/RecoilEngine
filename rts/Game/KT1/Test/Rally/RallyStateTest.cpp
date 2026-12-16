@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/CargoDeath/CargoDeathState.h"
 #include "Game/KT1/Core/Formations/FormationState.h"
 #include "Game/KT1/Core/Pickup/PickupState.h"
+#include "Game/KT1/Core/Rally/FactoryGuard.h"
 #include "Game/KT1/Core/Rally/RallyState.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -34,6 +35,28 @@ template<class S> bool Same(S& s) {
 	broken(u);
 	return in.Ok() && rd.AtEnd() && again.Bytes() == w.Bytes() && !broken.Ok();
 }
+}
+
+KT1_CASE("FACG-ASSIST-CYCLE", "a factory cannot assist itself or create a guard loop, and old loops terminate") {
+	KT1::Core::Rally::State s;
+	s.assist[2].of = 3;
+	s.assist[3].of = 4;
+	KT1_CHECK(s.CanAssist(1, 2));
+	KT1_CHECK(!s.CanAssist(4, 2) && !s.CanAssist(3, 2) && !s.CanAssist(1, 1));
+	s.assist[4].of = 2;
+	KT1_CHECK(!s.CanAssist(1, 2) && s.CanAssist(1, 5));
+}
+
+KT1_CASE("FACG-ASSIST-COMPATIBLE", "a factory takes the first waiting job it can build, skipping the running item") {
+	using namespace KT1::Core::Rally;
+	const int32_t orders[] = {-3, 0, -4, -5};
+	std::vector<int32_t> waiting;
+	Waiting(orders, true, waiting);
+	const std::map<int32_t, int32_t> options{{-3, 0}, {-5, 0}};
+	KT1_CHECK(FirstBuildable(waiting, options) == -5);
+	waiting.pop_back();
+	KT1_CHECK(FirstBuildable(waiting, options) == 0);
+	KT1_CHECK(FirstBuildable(orders, options) == -3);
 }
 
 KT1_CASE("RALLYSTATE-SAVE", "a save that reads back to the same bytes; a cut one is refused") {

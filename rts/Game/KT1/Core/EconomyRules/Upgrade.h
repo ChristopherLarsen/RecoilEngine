@@ -168,7 +168,7 @@ public:
 	// a step's work on one unit, in the Lua's order: Visit; then, unless it is paused, Assist, Cost, the request
 	const Task* Visit(UnitId unit, World& world);             // nullptr: no task (dropped when the unit is gone)
 	void Assist(UnitId unit, World& world, std::vector<UnitId>& builders);   // the guards in reach, counted on the task
-	bool CostOf(UnitId unit, float rate, std::optional<float> fixedSeconds, World& world, Cost& out) const;
+	bool CostOf(UnitId unit, float rate, std::optional<float> fixedSeconds, World& world, Cost& out, float pending = 0) const;
 	Granted Grant(UnitId unit, uint32_t serial, float part, float share, World& world);
 	// after the Lua's part of a completion: the chain's next step on the unit made, an enhancement's upkeep
 	// returns the upkeep added, if one was

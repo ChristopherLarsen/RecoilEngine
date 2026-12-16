@@ -109,7 +109,8 @@ void EcoFrame::UpgradeStep(int unit) {
 	std::optional<float> fixed;
 	if (const auto it = state.fixed.find(u->team); it != state.fixed.end()) fixed = it->second;
 	CR::Upgrade::Cost c;
-	if (!rules->upgrades.CostOf(unit, own + others, fixed, rules->upgradeWorld, c)) return;
+	const float pending = settle > 1 ? state.Pending(EF::UPGRADE, unit, static_cast<int32_t>(task->serial)) : 0.0f;
+	if (!rules->upgrades.CostOf(unit, own + others, fixed, rules->upgradeWorld, c, pending)) return;
 	CR::ReportCost(unit, c, EconomyRules::Reporter(false));
 	if (fixed) UpgradeGranted(unit, c.serial, c.part, 1);
 	else Ask(c.team, {c.m, c.e}, {EF::UPGRADE, unit, static_cast<int32_t>(c.serial), c.part});

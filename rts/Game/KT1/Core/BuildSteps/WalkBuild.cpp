@@ -103,10 +103,12 @@ void Walk::FinishWalk(int32_t now, World& world) {
 
 // KT1 hot
 void Walk::BuildWalk(int32_t now, World& world) {
+	proposed.resize(units.size());
 	walk.assign(builders.begin(), builders.end());
 	for (const UnitId b : walk) {
 		if (builders.Contains(b)) BuildOne(b, now, world);
 	}
+	for (const Job& job : jobs) proposed[job.target] = 0;
 }
 
 // ECO-006 R3: a builder guarding a factory in its reach is that factory's assistant at once
@@ -115,7 +117,7 @@ UnitId Walk::GuardedFactory(UnitId builder, World& world) {
 	for (int32_t i = 0; i < g.count; ++i) {
 		const UnitId factory = g.target[static_cast<size_t>(i)];
 		const UnitFacts f = world.Unit(factory);
-		if (!f.exists || !Def(f.def).factory) continue;
+		if (!f.exists || f.dead || !Def(f.def).factory || !world.Allied(world.Unit(builder).team, f.team)) continue;
 		const Place b = world.Where(builder);
 		const Place at = world.Where(factory);
 		const float reach = Def(DefOfBuilder(builder, world)).buildDistance + at.radius;
@@ -143,7 +145,10 @@ void Walk::BuildOne(UnitId builder, int32_t now, World& world) {
 		else key = {};
 		const UnitId maker = target;
 		const UnitFacts m = (maker != NONE) ? world.Unit(maker) : UnitFacts{};
-		if (m.exists && Def(m.def).factory) {
+		// ORD-005 R4: while repairing the guarded factory itself, the helper's
+		// work must not be redirected to a unit on the production line.
+		const bool repairing = At(builder).guardRepair && m.progress >= 1 && m.health < m.maxHealth;
+		if (m.exists && Def(m.def).factory && !repairing) {
 			key = {WorkKind::Factory, maker};              // one set-up per factory assisted
 			SetHold(builder, HoldOf(maker));               // the assistant says why too
 			// REQ ECO-012 R5: the assistant works on the unit the factory is building
@@ -210,7 +215,7 @@ void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, i
 	// a fixed-time army has no roll-off gap, tech freeze or set-up time; a pause still holds (ECO-012 R3, R4; ORD-008)
 	const bool blocked = (maker != NONE && ((Holding(maker, now, world) && !fixed) || world.Paused(maker)
 		|| (Valid(maker) && At(maker).frozen && !fixed))) || world.Paused(builder);
-	if (!u.exists || blocked) return;
+	if (!u.exists || u.dead || blocked) return;
 	const bool setUp = SetupDone(builder, key, viaFactory || key.kind == WorkKind::Factory, now, world);
 	if (!setUp && !fixed) return;
 	const DefFacts& d = Def(u.def);
@@ -223,19 +228,31 @@ void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, i
 			Advance(target, 1.0f / (TeamAt(team).fixed * tps), now, world);
 		}
 	} else if (u.progress < 1) {
+		// All builders ask before the first grant. Reserve only the work left by earlier
+		// requests in this settle. Any shortage is picked up from actual progress next time.
+		const float from = std::max(u.progress, proposed[target]);
+		const float part = std::min(BuildPart(rate, d.buildTime, tps), 1.0f - from);   // REQ ECO-004 R1
+		if (!(part > 0)) return;
+		proposed[target] = from + part;
 		MarkWorking(builder, now, target, false, world);
-		const float part = BuildPart(rate, d.buildTime, tps);                   // REQ ECO-004 R1
-		const Amounts cost{d.metal, d.energy};
-		paid.Start(target, cost, u.progress);   // the progress already there counts as paid
+		paid.Start(target, {d.metal, d.energy}, u.progress);   // pre-existing progress counts as paid
+		const Amounts factors = world.BuildFactors(builder);
+		const Amounts cost{d.metal * factors.m, d.energy * factors.e};
 		world.Note(Column::WorkPart, builder, 0, part);
 		Ask(team, {cost.m * part, cost.e * part}, builder, {JobKind::Build, builder, target, part, 0, cost}, world);
 	} else if (u.health < u.maxHealth && fixed) {
 		world.SetHealth(target, u.maxHealth);   // a fixed-time army repairs at once, free
 	} else if (u.health < u.maxHealth) {
-		MarkWorking(builder, now, target, false, world);
 		const Repair r = RepairStep(rate, d.buildTime, u.maxHealth, values.repairFactor, tps);   // REQ ECO-007 R1, R2
-		Ask(team, {d.metal * r.costPart, d.energy * r.costPart}, builder,
-			{JobKind::Repair, builder, target, 0, r.health, {}}, world);
+		const float from = std::max(u.health, proposed[target]);
+		const float gain = std::min(r.health, u.maxHealth - from);
+		if (!(gain > 0)) return;
+		proposed[target] = from + gain;
+		MarkWorking(builder, now, target, false, world);
+		const float part = gain < r.health ? values.repairFactor * gain / u.maxHealth : r.costPart;
+		const Amounts factors = world.BuildFactors(builder);
+		Ask(team, {d.metal * part * factors.m, d.energy * part * factors.e}, builder,
+			{JobKind::Repair, builder, target, 0, gain, {}}, world);
 	}
 }
 

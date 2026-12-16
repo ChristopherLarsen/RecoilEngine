@@ -14,6 +14,20 @@ KT1_CASE("ECOFRAME-ASK", "a request is answered once, under its own tag") {
 	KT1_CHECK(a != b && s.Take(b, got) && got.kind == EF::CHARGE && got.unit == 9 && got.other == 2 && got.amount == 40);
 	KT1_CHECK(!s.Take(b, got) && s.Take(a, got) && got.unit == 7 && s.asked.empty());
 }
+KT1_CASE("ECOFRAME-PENDING", "unsettled work counts only for the same target, kind and upgrade serial") {
+	EF::State s;
+	const auto tag = s.Keep({EF::UPGRADE, 7, 3, 0.25f});
+	s.Keep({EF::UPGRADE, 7, 3, 0.125f});
+	s.Keep({EF::UPGRADE, 7, 4, 0.5f});
+	s.Keep({EF::UPGRADE, 6, 3, 0.5f});
+	s.Keep({EF::SHIELD, 7, 0, 2});
+	s.Keep({EF::SHIELD, 7, 0, 4});
+	KT1_CHECK(s.Pending(EF::SHIELD, 7) == 6);
+	KT1_CHECK(s.Pending(EF::UPGRADE, 7, 3) == 0.375f);
+	EF::Ask got;
+	KT1_CHECK(s.Take(tag, got) && s.Pending(EF::UPGRADE, 7, 3) == 0.125f);
+}
+
 KT1_CASE("ECOFRAME-SETTLE", "ten settles a second, whole steps") {
 	KT1_CHECK(EF::SettleSteps(30) == 3 && EF::SettleSteps(10) == 1 && EF::SettleSteps(1) == 1);
 }

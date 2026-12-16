@@ -15,6 +15,25 @@ PodCandidate At(bool eligible, float distSq, int32_t cmd, int32_t target) {
 }
 }
 
+KT1_CASE("POD-CAPABILITY", "a non-builder drone cannot take a station's work, and a build site requires assist") {
+	const PodSkills visual{false, true, true, true};
+	KT1_CHECK(!visual.CanTake(false, false) && !visual.CanTake(false, true) && !visual.CanTake(true, false));
+	const PodSkills repair{true, false, true, false};
+	KT1_CHECK(repair.CanTake(false, false) && !repair.CanTake(false, true) && !repair.CanTake(true, false));
+	const PodSkills helper{true, true, false, true};
+	KT1_CHECK(!helper.CanTake(false, false) && helper.CanTake(false, true) && helper.CanTake(true, false));
+}
+
+KT1_CASE("POD-DELEGATED", "a drone's accepted assignment suppresses only that job on its own station") {
+	Station first, other;
+	const Work job{POD_REPAIR, 7};
+	first.given[5] = job;
+	KT1_CHECK(first.Delegated(job) && !other.Delegated(job));
+	KT1_CHECK(!first.Delegated({POD_REPAIR, 8}) && !first.Delegated({POD_RECLAIM, 7}));
+	first.given.clear();
+	KT1_CHECK(!first.Delegated(job));
+}
+
 KT1_CASE("POD-NEAR", "a healthy idle candidate is no work; a damaged one nearer than a site under construction takes the drone (10-004)") {
 	const std::vector<PodCandidate> scan = {
 		At(false, 1.0f, 0, 0),        // finished and idle: no focus, no work

@@ -90,6 +90,7 @@ struct Station {
 	std::optional<float> job;
 	float pend = 0;
 	std::map<int32_t, Work> given;   // 10-004: work given to each tasked drone, by drone
+	bool Delegated(Work work) const;
 	template<class A> void Walk(A& a) { a(drones, want, serial, job, pend, given); }
 };
 struct Job {
@@ -101,6 +102,12 @@ struct PodCandidate {   // 10-004: a scanned unit resolved to work, before the n
 	bool eligible = false;
 	float distSq = 0;   // squared distance to the resolved target
 	Work work;
+};
+struct PodSkills {
+	bool builder, assist, repair, reclaim;
+	bool CanTake(bool reclaimOrder, bool site) const {
+		return builder && (reclaimOrder ? reclaim : (site ? assist : repair));
+	}
 };
 enum class AssistKind : int32_t { Build = 0, Repair = 1, Reclaim = 2 };   // SPC-008 v2: what a station's scan found
 struct Fact {   // SPC-008 v2: one unit or reclaimable feature the scan saw

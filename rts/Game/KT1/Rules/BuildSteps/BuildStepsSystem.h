@@ -54,6 +54,7 @@ public:
 	bool MayCreate(int32_t def, int32_t team) override;
 	void DestroyFeature(int32_t feature) override;
 	void SetFeature(int32_t feature, CB::Amounts left, float progress, CB::Amounts maxima) override;
+	CB::Amounts BuildFactors(CB::UnitId unit) override;
 	void Request(int32_t team, CB::Amounts amount, CB::UnitId unit, uint32_t tag) override;
 	void Gain(int32_t team, CB::Amounts amount) override;
 	void ReclaimOrder(CB::UnitId builder, int32_t feature) override;

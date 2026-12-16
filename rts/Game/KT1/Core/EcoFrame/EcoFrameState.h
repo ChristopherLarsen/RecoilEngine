@@ -44,6 +44,12 @@ struct State {
 		asked.erase(it);
 		return true;
 	}
+	float Pending(AskCode kind, int32_t unit, int32_t other = 0) const {
+		float total = 0;
+		for (const auto& [tag, ask] : asked)
+			if (ask.kind == kind && ask.unit == unit && ask.other == other) total += ask.amount;
+		return total;
+	}
 	bool Free(int32_t team) const { return fixed.count(team) != 0; }
 	template<class A> void Walk(A& a) { a(asked, lastTag, noBlast, fixed); }
 };

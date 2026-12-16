@@ -267,6 +267,7 @@ private:
 	// the settle under way
 	Stage stage = Stage::Idle;
 	std::vector<UnitId> walk;                      // scratch: the ids of the walk under way
+	std::vector<float> proposed;                   // scratch: progress or health after earlier builders' requests
 	std::vector<NearUnit> nearby;                  // scratch
 	size_t cursor = 0;
 	UnitId waiting = NONE;                         // the unit a pause is about

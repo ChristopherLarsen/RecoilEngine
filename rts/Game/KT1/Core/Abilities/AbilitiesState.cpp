@@ -179,6 +179,13 @@ float ApproachRange(const Effects& e, bool submerged) {
 	return submerged && e.torpedo ? e.torpedoRange : std::max(e.gunRange, e.shotRange);
 }
 
+bool Station::Delegated(Work work) const
+{
+	for (const auto& [drone, order] : given)
+		if (order == work) return true;
+	return false;
+}
+
 std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates) {
 	std::optional<Work> best;
 	float bestSq = 0;

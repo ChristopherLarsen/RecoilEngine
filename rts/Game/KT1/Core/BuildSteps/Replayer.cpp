@@ -126,6 +126,14 @@ bool Replayer::HasOrders(UnitId unit) { return Answered<bool>(Read::HasOrders, u
 Guards Replayer::GuardsOf(UnitId unit) { return Answered<Guards>(Read::GuardsOf, unit); }
 CommandFacts Replayer::Order(UnitId unit) { return Answered<CommandFacts>(Read::Order, unit); }
 FeatureFacts Replayer::Feature(int32_t feature) { return Answered<FeatureFacts>(Read::Feature, feature); }
+Amounts Replayer::BuildFactors(UnitId unit) {
+	// Earlier traces recorded the undiscounted request and ledger, without a factors read.
+	if (!rows.empty() && rows.front().size() >= 2 && static_cast<Row>(rows.front()[0]) == Row::Read
+		&& static_cast<Read>(rows.front()[1]) == Read::BuildFactors)
+		return Answered<Amounts>(Read::BuildFactors, unit);
+	return {1, 1};
+}
+
 Amounts Replayer::Stored(int32_t team) { return Answered<Amounts>(Read::Stored, team); }
 Amounts Replayer::Storage(int32_t team) { return Answered<Amounts>(Read::Storage, team); }
 float Replayer::TeamValue(int32_t team, Param) { return Answered<float>(Read::TeamValue, team); }
