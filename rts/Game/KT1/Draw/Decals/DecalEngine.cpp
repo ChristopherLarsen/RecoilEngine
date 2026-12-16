@@ -71,7 +71,7 @@ bool EngineDecals::Apply(const DecalRequest& r) {
 		if (d == nullptr) return false;
 		Place(*d, r.x, r.z, r.halfX, r.halfZ);
 		if (r.mapDressing)
-			d->userDefined[1] = float4(MAP_DRESSING_TAG, WaterOnly(terrainType) ? 1.0f : 0.0f, r.minAlpha, 0.0f);
+			d->userDefined[1] = float4(MAP_DRESSING_TAG, WaterOnly(terrainType) ? 1.0f : 0.0f, r.minAlpha, TerrainMaskThreshold(terrainType));
 		d->rot = r.rotation;
 		d->alpha = r.alpha;
 		d->alphaFalloff = r.alphaFalloff / GAME_SPEED;     // KT1 lint: allow frame-literal the engine stores a loss per frame, as its Lua call does

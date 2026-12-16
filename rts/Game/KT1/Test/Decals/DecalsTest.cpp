@@ -617,6 +617,8 @@ KT1_CASE("DEC-TEXTURES", "a kind with one known texture takes it twice; a kind w
 }
 
 KT1_CASE("DEC-TERRAIN-PASSES", "terrain glow is drawn over albedo, separate from the earlier glow mask") {
+	KT1_CHECK(TerrainMaskThreshold(TerrainDecalType::GlowMask) == 0.90f);
+	KT1_CHECK(TerrainMaskThreshold(TerrainDecalType::Glow) == 0.0f && TerrainMaskThreshold(TerrainDecalType::Albedo) == 0.0f);
 	KT1_CHECK(TerrainPass(TerrainDecalType::GlowMask) < TerrainPass(TerrainDecalType::Albedo));
 	KT1_CHECK(TerrainPass(TerrainDecalType::Albedo) < TerrainPass(TerrainDecalType::AlbedoXP));
 	KT1_CHECK(TerrainPass(TerrainDecalType::AlbedoXP) < TerrainPass(TerrainDecalType::Glow));

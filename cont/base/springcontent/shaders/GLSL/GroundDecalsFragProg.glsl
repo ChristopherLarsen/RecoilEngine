@@ -50,7 +50,7 @@ flat in vec4 vuvNorm;
 flat in vec4 vData2;
 flat in vec4 vData3;
 flat in vec4 vData4;
-flat in vec2 vTerrainMark; // map dressing, water-only
+flat in vec3 vTerrainMark; // map dressing, water-only, coverage threshold
 
 flat in mat3 vRotMat;
 
@@ -412,6 +412,13 @@ void main() {
 	vec4 mainCol = GetColorByRelUV(uvTL.xy, uvBL.xy, uvTR.xy, uvBR.xy, relUV);
 	vec4 normVal = GetColorByRelUV(uvTL.zw, uvBL.zw, uvTR.zw, uvBR.zw, relUV);
 
+	// Authored glow masks cover the ground only at the opaque core. Test before tint
+	// quantization so that a solid texel at the default map alpha survives the cutoff.
+	bool cutout = vTerrainMark.z > 0.0;
+	if (cutout && mainCol.a * alpha < vTerrainMark.z) {
+		fragColor = vec4(0.0);
+		return;
+	}
 	mainCol *= 2.0 * vTintColor;
 
 	vec3 mapDiffuse = textureLod(miniMapTex, worldPos.xz * mapDims.zw, 0.0).rgb;
@@ -491,7 +498,7 @@ void main() {
 	}
 	#endif
 
-	fragColor.a = mainCol.a * alpha;
+	fragColor.a = cutout ? 1.0 : mainCol.a * alpha;
 
 	vec3 rotWorldPos = transpose(vRotMat) * (worldPos - midPoint.xyz);
 	//fragColor.xyz=vec3(1);

@@ -44,6 +44,11 @@ constexpr int TerrainPass(TerrainDecalType type) {
 	}
 }
 
+// 20-073: the mask is a lit cutout before albedo, not the emissive pass.
+constexpr float TerrainMaskThreshold(TerrainDecalType type) {
+	return type == TerrainDecalType::GlowMask ? 0.90f : 0.0f;
+}
+
 constexpr bool WaterOnly(TerrainDecalType type) {
 	return type == TerrainDecalType::WaterAlbedo || type == TerrainDecalType::WaterNormals;
 }
