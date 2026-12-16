@@ -12,7 +12,7 @@
 
 namespace KT1::Core::HudHelp {
 
-struct Row { std::string term, text, search; };
+struct Row { std::string term, text, search, detail = {}; };
 
 // placeholder wording (UI-BUILD-NOTES 3.6)
 struct Term { const char* term; const char* text; };
@@ -33,6 +33,7 @@ inline constexpr Term GLOSSARY[] = {
 	{"Area attack", "With Attack armed, drag a circle: every enemy in it is attacked, nearest first."},
 	{"Strategic icon", "The symbol a unit shows when zoomed out; its shape tells the kind, its colour the army."},
 	{"Overview map", "The small map; left click moves the camera, right click gives orders there."},
+	{"Moving panels", "Hold Ctrl and drag the scoreboard header, chat feed or team colour panel to move it. Ctrl-right-click the same area to reset its position."},
 };
 
 inline std::string Words(std::string_view s) {
@@ -82,7 +83,8 @@ inline std::string Legend(bool proposed) {
 inline Row Control(const HudActions::Action& a, const HudActions::Specs& keys, bool proposed) {
 	Row out{a.desc.empty() ? a.id : a.desc, a.cat + ": " + (keys.empty() ? "unbound" : PrettyKeys(keys)), {}};
 	if (a.id == "ranges") out.text += ". " + Legend(proposed);
-	out.search = a.desc + " " + out.text + " " + Joined(keys, " ");
+	out.search = out.term + " " + out.text + " " + Joined(keys, " ");
+	if (a.id != out.term) out.detail = "Action: " + a.id;
 	return out;
 }
 // nothing: not a unit of the game
@@ -91,14 +93,15 @@ inline std::optional<Row> Unit(const HudKit::Def& d, const HudKit::UnitValues& v
 	const auto c = HudKit::ClassOf(d);
 	const auto whole = [](float v) { return std::to_string(static_cast<int>(v)); };
 	Row out;
-	out.term = d.title;
+	out.term = d.title.empty() ? d.name : d.title;
+	if (d.tooltip != out.term) out.detail = d.tooltip;
 	out.text = (c.kind.empty() ? "?" : c.kind) + (c.tier ? ", tier " + std::to_string(*c.tier) : "") + (c.faction.empty() ? "" : ", " + c.faction)
 		+ "; cost " + whole(d.metalCost) + " / " + whole(d.energyCost) + ", build time " + whole(d.buildTime) + "; health " + whole(d.health);
 	if (d.speed > 0.0f) out.text += HudKit::Fmt("; speed %.1f", HudKit::MapUnits(d.speed));
 	const auto intel = HudKit::IntelLine(d, values);
 	if (!intel.empty()) out.text += "; " + intel;
 	out.text += "; " + Joined(HudKit::MetaLines(d, values), ", ");
-	out.search = d.title + " " + d.name + " " + out.text;
+	out.search = d.title + " " + d.name + " " + out.text + " " + out.detail;
 	return out;
 }
 

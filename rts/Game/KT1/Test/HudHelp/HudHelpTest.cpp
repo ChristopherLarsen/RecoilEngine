@@ -14,6 +14,8 @@ KT1_CASE("HUD-HELP-CONTROL", "an action with its keys, the ring colours at the r
 	const auto bars = Control({"bars", "Interface", "", "Unit bars", {}}, {"ctrl+b", "f12"}, true);
 	KT1_CHECK(bars.term == "Unit bars" && bars.text == "Interface: Ctrl+B, F12" && bars.search == "Unit bars Interface: Ctrl+B, F12 ctrl+b f12");
 	KT1_CHECK(Control({"x", "Orders", "", "", {}}, {}, true).text == "Orders: unbound");
+	const auto command = Control({"selectall", "Orders", "", "", {}}, {}, true);
+	KT1_CHECK(command.term == "selectall" && Matches("selectall", command.search));
 	const auto rings = Control({"ranges", "Interface", "", "Rings", {}}, {}, true);
 	KT1_CHECK(rings.text.starts_with("Interface: unbound. Rings: orange direct fire, light orange indirect fire") && rings.text.ends_with("violet jamming"));
 	KT1_CHECK(Legend(false).starts_with("Rings: red direct fire"));
@@ -24,6 +26,7 @@ KT1_CASE("HUD-HELP-UNIT", "a unit of the game, its facts in one line") {
 	KT1_CHECK(!Unit(d, {}));
 	d.title = "Tank";
 	d.name = "tank1";
+	d.tooltip = "Armoured support";
 	d.params["eco_code"] = "T1-LAND-TANK-A";
 	d.metalCost = 50.0f;
 	d.energyCost = 300.0f;
@@ -31,5 +34,6 @@ KT1_CASE("HUD-HELP-UNIT", "a unit of the game, its facts in one line") {
 	d.health = 310.0f;
 	d.speed = 24.0f;
 	const auto r = Unit(d, {});
+	KT1_CHECK(r && r->detail == d.tooltip && Matches("armoured tank", r->search));
 	KT1_CHECK(r && r->text.starts_with("Tank, tier 1, Human; cost 50 / 300, build time 200; health 310; speed 3.0; ") && r->text.ends_with("Cap Cost: 1"));
 }

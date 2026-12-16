@@ -666,7 +666,9 @@ private:
 		constexpr float BYTE = 255.0f;             // DESIGN: byte range
 		// 18-002 (ChatConfigModel window position): "chatlift" raises the feed, the hint rows and the line together, in dp
 		const std::string lift = Fmt(" margin-bottom: %ddp;", page.lift);
-		feed->SetAttribute("style", Fmt("background-color: #0c1014%02x;", static_cast<unsigned>(std::floor(alpha * BYTE))) + lift);
+		// The window manager also sets inline position properties on the feed.
+		feed->SetProperty("background-color", Fmt("#0c1014%02x", static_cast<unsigned>(std::floor(alpha * BYTE))));
+		feed->SetProperty("margin-bottom", Fmt("%ddp", page.lift));
 		for (const char* part: {"chatline", "chat-hint"}) if (auto* e = HudKit::El(part)) e->SetAttribute("style", lift);
 	}
 

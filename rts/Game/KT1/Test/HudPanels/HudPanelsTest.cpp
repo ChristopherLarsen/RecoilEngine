@@ -21,6 +21,14 @@ KT1_CASE("HUD-PANELS-QUIET", "the distance from a panel: none inside, straight a
 	const Bounds b{10, 10, 30, 20};
 	KT1_CHECK(Distance(15, 15, b) == 0.0f && Distance(0, 15, b) == 10.0f && Distance(33, 24, b) == 5.0f);
 }
+KT1_CASE("HUD-PANELS-WINDOW", "saved positions survive a smaller view and a right column anchored to the new edge") {
+	const auto chat = WindowPosition(1700, 910, 404, 128, 1280, 720);
+	KT1_CHECK(chat.x == 876 && chat.y == 592);
+	const auto score = WindowPosition(40, 50, 376, 90, 1280, 720, 888, 16);
+	KT1_CHECK(score.x + 888 == 40 && score.y + 16 == 50);
+	const auto tall = WindowPosition(-30, 600, 376, 850, 1280, 720, 888, 16);
+	KT1_CHECK(tall.x == -888 && tall.y == -16);
+}
 KT1_CASE("HUD-PANELS-MAPWINDOW", "moved and resized inside the screen, not while expanded") {
 	MapWindow w;
 	w.Move(10, 10, 1000, 800);

@@ -7,14 +7,17 @@
 // Reads:      the laid-out controls, the mouse call-ins, the modifier keys
 // Lua:        WG.hudWindows { Reset }
 
+#include "Game/KT1/Core/HudPanels/MapWindow.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
 #include "System/Log/ILog.h"
 #include "Game/KT1/KT1Register.h"
 #include "System/Input/KeyInput.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <SDL_keycode.h>
+#include <SDL_mouse.h>
 
 #include <algorithm>
 #include <array>
@@ -29,6 +32,7 @@ struct Window {
 	const char* id;                       // the panel's element
 	const char* table;                    // of the profile
 	std::optional<float> x, y;            // screen pixels, origin top left; none: the skin's place
+	std::optional<Core::HudPanels::WindowOffset> applied = {};
 };
 
 class HudWindows final: public HudKit::Panel {
@@ -46,23 +50,38 @@ protected:
 		}};
 	}
 	void Attach() override {
+		moving = nullptr;
 		for (auto& w: windows) {
+			w.applied.reset();
 			Load(w);
 			Apply(w);
 		}
+		// Keep Ctrl-click on the score figures available to request resources.
+		Handle("sb-head", windows.back());
 		// HudTools attaches its picker after the base HUD document loads.
 		pendingPicker = HudKit::El("relpanel") == nullptr;
+		if (!pendingPicker) Handle("relpanel", windows.front());
 	}
 	void Update(float) override {
 		if (pendingPicker && HudKit::El("relpanel")) {
-			Apply(windows.front());
+			Handle("relpanel", windows.front());
 			pendingPicker = false;
 		}
+		// A Rml press is consumed before MouseHandler sets its button flags.
+		// Follow the pointer even if a fast drag leaves the small header.
+		if (moving && rmlDrag) {
+			const auto pointer = HudUnits::Mouse();
+			Drag(pointer.x, HudKit::ViewSize().height - pointer.y);
+			if (!(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) && !pointer.left) Release();
+		}
+		// Layout and content can change after a resize, a new chat line or a team joining.
+		for (auto& w: windows) if (w.x && w.y) Apply(w);
 		// test only (mod option kt1_portleavestest): the chat window's place saves and loads
 		if (testDone) return;
 		testDone = true;
 		{ const auto v = HudMatch::ModOption("kt1_portleavestest"); if (!(v == "1" || v == "18-037")) return; }
 		auto& w = windows[1];
+		const auto oldX = w.x, oldY = w.y;
 		constexpr float TX = 40.0f, TY = 50.0f;   // DESIGN: test pixels
 		w.x = TX;
 		w.y = TY;
@@ -72,7 +91,9 @@ protected:
 		auto* e = HudKit::El(w.id);
 		const auto* left = e == nullptr ? nullptr : e->GetLocalProperty("left");
 		const bool ok = back.x == TX && back.y == TY && left != nullptr;
-		Reset(w);
+		w.x = oldX;
+		w.y = oldY;
+		Commit(w);
 		LOG("[PL18] 18-037 hud windows %s", ok ? "ok" : "FAIL");
 	}
 	bool testDone = false;
@@ -100,17 +121,27 @@ private:
 		};
 		w.x = number("x");
 		w.y = number("y");
-		if (!w.x || !w.y) w.x = w.y = std::nullopt;
+		if (!w.x || !w.y || !std::isfinite(*w.x) || !std::isfinite(*w.y)) w.x = w.y = std::nullopt;
 	}
-	static void Apply(const Window& w) {
+	static void Apply(Window& w) {
 		auto* e = HudKit::El(w.id);
 		if (e == nullptr) return;
+		auto* parent = e->GetParentNode();
+		const bool nested = parent && parent->GetId() == "rcol";
 		if (w.x && w.y) {
-			e->SetProperty("left", HudKit::Number(*w.x, "%.14g") + "px");
-			e->SetProperty("top", HudKit::Number(*w.y, "%.14g") + "px");
+			const auto view = HudKit::ViewSize();
+			const auto p = Core::HudPanels::WindowPosition(*w.x, *w.y, e->GetOffsetWidth(), e->GetOffsetHeight(),
+				view.width, view.height, nested ? parent->GetAbsoluteLeft() : 0.0f, nested ? parent->GetAbsoluteTop() : 0.0f);
+			if (w.applied && w.applied->x == p.x && w.applied->y == p.y) return;
+			w.applied = p;
+			if (nested) e->SetProperty("position", "absolute");
+			e->SetProperty("left", HudKit::Number(p.x, "%.14g") + "px");
+			e->SetProperty("top", HudKit::Number(p.y, "%.14g") + "px");
 			e->SetProperty("right", "auto");
 			e->SetProperty("bottom", "auto");
 		} else {
+			w.applied.reset();
+			if (nested) e->RemoveProperty("position");
 			for (const char* property: {"left", "top", "right", "bottom"}) e->RemoveProperty(property);
 			if (e->GetId() == "relpanel") {
 				e->SetProperty("right", "12dp");
@@ -118,7 +149,7 @@ private:
 			}
 		}
 	}
-	void Commit(const Window& w) {
+	void Commit(Window& w) {
 		using HudKit::Value;
 		SetProfileField(w.table, "x", w.x ? Value(*w.x) : Value());
 		SetProfileField(w.table, "y", w.y ? Value(*w.y) : Value());
@@ -126,8 +157,29 @@ private:
 		Apply(w);
 	}
 	void Reset(Window& w) {
+		if (moving == &w) moving = nullptr;
 		w.x = w.y = std::nullopt;
 		Commit(w);
+	}
+	void Handle(const char* id, Window& w) {
+		On(id, "mousedown", [this, &w](const Rml::Dictionary& p) {
+			if (hidden || !Rml::Get(p, "ctrl_key", 0)) return;
+			const int button = Rml::Get(p, "button", 0);
+			if (button == 1) Reset(w);
+			if (button == 0) Start(w, Rml::Get(p, "mouse_x", 0), HudKit::ViewSize().height - Rml::Get(p, "mouse_y", 0), true);
+		});
+	}
+	bool Start(Window& w, float x, float y, bool rml) {
+		auto* e = HudKit::El(w.id);
+		if (!e) return false;
+		startX = std::floor(e->GetAbsoluteLeft());
+		startY = std::floor(e->GetAbsoluteTop());
+		moving = &w;
+		rmlDrag = rml;
+		moved = false;
+		atX = x;
+		atY = y;
+		return true;
 	}
 	static bool Inside(const char* id, float x, float y) {   // GL pixels, origin bottom left
 		const auto r = HudKit::PanelRect(id);
@@ -141,36 +193,27 @@ private:
 				Reset(w);
 				return true;
 			}
-			if (button != 1) return false;
-			auto* e = HudKit::El(w.id);
-			if (e == nullptr) return false;
-			if (!w.x || !w.y) {           // a first move starts from where the skin put the panel
-				w.x = std::floor(e->GetAbsoluteLeft());
-				w.y = std::floor(e->GetAbsoluteTop());
-			}
-			moving = &w;
-			atX = x;
-			atY = y;
-			return true;
+			return button == 1 && Start(w, x, y, false);
 		}
 		return false;
 	}
 	bool Drag(float x, float y) {
 		if (moving == nullptr) return false;
+		if (!moved && x == atX && y == atY) return true;
+		moved = true;
 		auto* e = HudKit::El(moving->id);
 		const auto view = HudKit::ViewSize();
 		const float w = e == nullptr ? 0.0f : e->GetOffsetWidth(), h = e == nullptr ? 0.0f : e->GetOffsetHeight();
 		// kept whole on the screen; the window's y grows downwards
-		moving->x = std::clamp(*moving->x + (x - atX), 0.0f, std::max(0.0f, static_cast<float>(view.width) - w));
-		moving->y = std::clamp(*moving->y + (atY - y), 0.0f, std::max(0.0f, static_cast<float>(view.height) - h));
-		atX = x;
-		atY = y;
+		const auto p = Core::HudPanels::WindowPosition(startX + x - atX, startY + atY - y, w, h, view.width, view.height);
+		moving->x = p.x;
+		moving->y = p.y;
 		Apply(*moving);
 		return true;
 	}
 	bool Release() {
 		if (moving == nullptr) return false;
-		Commit(*moving);
+		if (moved) Commit(*moving);
 		moving = nullptr;
 		return true;
 	}
@@ -179,7 +222,8 @@ private:
 	std::array<Window, 3> windows{{{"relpanel", "relwin", {}, {}}, {"chatfeed", "chatwin", {}, {}}, {"score", "scorewin", {}, {}}}};
 	bool pendingPicker = false;
 	Window* moving = nullptr;
-	float atX = 0, atY = 0;
+	bool rmlDrag = false, moved = false;
+	float atX = 0, atY = 0, startX = 0, startY = 0;
 };
 
 } // namespace

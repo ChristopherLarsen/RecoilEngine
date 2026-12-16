@@ -7,6 +7,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
+#include "lib/lua/include/LuaInclude.h"
 
 namespace KT1 {
 namespace {
@@ -58,9 +59,25 @@ protected:
 		} else if (name == "open") Open();
 		else if (name == "close") Close();
 		else if (name == "show") {
-			if (!ArgNil(0)) section = ArgString(0);
+			if (!ArgNil(0)) {
+				const auto requested = ArgString(0);
+				for (const auto* tab: TABS) if (requested == tab) section = tab;
+			}
 			query = ArgString(1);
+			if (auto* search = HudKit::El("help-search")) search->SetAttribute("value", query);
 			Render();
+			// WG.hudHelp.Show returns all matches, even when the list is capped.
+			lua_createtable(L, static_cast<int>(rows.size()), 0);
+			int index = 0;
+			for (const auto& row: rows) {
+				lua_createtable(L, 0, 2);
+				lua_pushlstring(L, row.term.data(), row.term.size());
+				lua_setfield(L, -2, "term");
+				lua_pushlstring(L, row.text.data(), row.text.size());
+				lua_setfield(L, -2, "text");
+				lua_rawseti(L, -2, ++index);
+			}
+			return 1;
 		}
 		return 0;
 	}
@@ -84,14 +101,37 @@ private:
 		return out;
 	}
 	void Render() {
-		const auto rows = Rows();
+		rows = Rows();
+		Results(0.0f);
+		for (const char* tab: TABS) HudKit::Class(std::string("help-tab-") + tab, "on", section == tab);
+	}
+	void Results(float scroll) {
+		auto* list = HudKit::El("help-list");
+		if (!list) return;
+		const auto count = std::min(rows.size(), MAX_ROWS);
 		std::string rml;
-		for (size_t i = 0; i < std::min(rows.size(), MAX_ROWS); ++i)
-			rml += "<div class=\"hrow\"><span class=\"hterm\">" + Esc(rows[i].term) + "</span> <span class=\"hkeys\">" + Esc(rows[i].text) + "</span></div>";
+		for (size_t i = 0; i < count; ++i)
+			rml += "<div id=\"help-row-" + std::to_string(i) + "\" class=\"hrow\" tip=\"Double-click for details\"><span class=\"hterm\">"
+				+ Esc(rows[i].term) + "</span> <span class=\"hkeys\">" + Esc(rows[i].text) + "</span></div>";
 		if (rows.empty()) rml = "<div class=\"hrow\">Nothing found.</div>";
 		if (rows.size() > MAX_ROWS) rml += "<div class=\"hrow\">" + std::to_string(rows.size() - MAX_ROWS) + " more; refine the search.</div>";
-		if (auto* list = HudKit::El("help-list")) list->SetInnerRML(rml);
-		for (const char* tab: TABS) HudKit::Class(std::string("help-tab-") + tab, "on", section == tab);
+		list->SetInnerRML(rml);
+		list->SetScrollTop(scroll);
+		for (size_t i = 0; i < count; ++i)
+			On("help-row-" + std::to_string(i), "dblclick", [this, i](const Rml::Dictionary&) { Details(i); });
+	}
+	void Details(size_t index) {
+		auto* list = HudKit::El("help-list");
+		if (!list || index >= rows.size()) return;
+		const auto& row = rows[index];
+		const float scroll = list->GetScrollTop();
+		std::string rml = "<div id=\"help-back\" class=\"dbtn\">Back to list</div>"
+			"<div class=\"hrow hterm\" style=\"font-size: 18dp;\">" + Esc(row.term) + "</div>";
+		if (!row.detail.empty()) rml += "<div class=\"hrow\">" + Esc(row.detail) + "</div>";
+		rml += "<div class=\"hrow hkeys\" style=\"clear: both;\">" + Esc(row.text) + "</div>";
+		list->SetInnerRML(rml);
+		list->SetScrollTop(0.0f);
+		OnClick("help-back", [this, scroll] { Results(scroll); });
 	}
 	void Open() {
 		if (hidden) return;
@@ -104,6 +144,7 @@ private:
 	}
 
 	std::string section = TABS[0], query;
+	std::vector<H::Row> rows;
 	Core::HudKit::UnitValues values;
 };
 

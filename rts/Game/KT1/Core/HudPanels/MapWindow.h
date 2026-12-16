@@ -10,6 +10,14 @@
 
 namespace KT1::Core::HudPanels {
 
+// Profiles store screen pixels. An absolutely positioned child of the HUD column
+// needs offsets relative to the column, but its bounds are still the whole screen.
+struct WindowOffset { float x, y; };
+inline WindowOffset WindowPosition(float x, float y, float w, float h, float sw, float sh, float parentX = 0, float parentY = 0) {
+	return {std::clamp(x, 0.0f, std::max(0.0f, sw - w)) - parentX,
+	        std::clamp(y, 0.0f, std::max(0.0f, sh - h)) - parentY};
+}
+
 struct MapWindow {
 	static constexpr float LEAST = 150.0f;   // REQ MM-WINDOW: px, the smallest width and height
 	struct Place { float x = 0, y = 0, w = 0, h = 0; };
