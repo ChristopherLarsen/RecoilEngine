@@ -551,7 +551,11 @@ private:
 			devLog = false;
 			for (const auto& [key, value]: M::ModOptions()) devLog = *devLog || C::LogOption(key, value);
 		}
-		const bool diagnostic = C::IsLog(msg);
+		bool diagnostic = C::IsLog(msg);
+		if (msg.starts_with("Player ") || msg.starts_with("Spectator ")) {
+			for (const auto& p: M::Players())
+				if (p.id == M::MyPlayer()) diagnostic = diagnostic || C::OwnArrival(msg, p.name);
+		}
 		if (diagnostic && !*devLog && !console && !ProfileIs("showlog", true)) return;
 		auto [kind, name] = C::Classify(msg);
 		if (!name.empty() && muted.contains(name)) return;

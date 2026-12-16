@@ -318,10 +318,21 @@ inline std::optional<Cycle> Complete(const std::string& text, const std::vector<
 }
 
 // owner 2026-11-11: a line starting with a bracketed tag is a log line; MCH lines are the player's
+// Keep other players' arrival notifications, suppress our own startup echo.
+inline bool OwnArrival(std::string_view msg, std::string_view me) {
+	constexpr std::string_view suffix = " finished loading and is now ingame";
+	if (me.empty() || !msg.ends_with(suffix)) return false;
+	msg.remove_suffix(suffix.size());
+	if (msg.starts_with("Player ")) return msg.substr(7) == me;
+	if (msg.starts_with("Spectator ")) return msg.substr(10) == me;
+	return false;
+}
+
 inline bool IsLog(std::string_view msg) {
 	// Some renderer and LuaUI startup messages have no standard log tag.
 	// Match the raw prefix only so player chat and gameplay alerts still pass.
 	static constexpr std::string_view diagnostics[] = {
+		"Scanning: ", "Set \"shadows\" config-parameter to ",
 		"GameID:", "Connection attempt from ", "-> Version:", "-> Connection established",
 		"[EOH::", "Path cache (", "InfoTexture:", "Loaded DecalsDrawer:", "Switching to ROAM Mesh Render",
 		"[MCH] options (", "[MCH] unit cap ",
