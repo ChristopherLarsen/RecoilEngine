@@ -34,7 +34,22 @@ KT1_CASE("HUD-BUILDKEYS-ORDER", "tier, then rank, then the title") {
 }
 KT1_CASE("HUD-BUILDKEYS-CYCLE", "advances, wraps, steps back; restarts on another selection or after the reset time") {
 	Cycle c;
-	KT1_CHECK(c.Press("g", 1, 1, 3, false, 0) == 0 && c.Press("g", 1, 1, 3, false, 1) == 1 && c.Press("g", 1, 1, 3, true, 2) == 0);
-	KT1_CHECK(c.Press("g", 1, 1, 3, true, 3) == 2 && c.Press("g", 1, 1, 3, false, 4) == 0);
-	KT1_CHECK(c.Press("g", 2, 1, 3, false, 4) == 0 && c.Press("g", 2, 1, 3, false, 6.5f) == 0);
+	const std::vector<Item> items = {{1}, {2}, {3}};
+	KT1_CHECK(c.Press("g", {1}, items, false, 0).index == 0 && c.Press("g", {1}, items, false, 1).index == 1);
+	KT1_CHECK(c.Press("g", {1}, items, true, 2).index == 0 && c.Press("g", {1}, items, true, 3).index == 2);
+	KT1_CHECK(c.Press("g", {1}, items, false, 4).index == 0 && !c.Press("g", {2}, items, false, 4).continued);
+	KT1_CHECK(!c.Press("g", {2}, items, false, 5.2f).continued);
+}
+
+KT1_CASE("HUD-BUILDKEYS-SETTLE", "settle the previous factory pick on changed options, selection or configured timeout") {
+	Cycle c;
+	std::vector<Item> items = {{1}, {2}};
+	const float delay = ResetSeconds(250);
+	KT1_CHECK(!c.Press("g", {1, 2}, items, false, 0, delay).continued);
+	KT1_CHECK(c.Press("g", {1, 2}, items, false, 0.25f, delay).continued);
+	KT1_CHECK(!c.Press("g", {1, 3}, items, false, 0.3f, delay).continued);
+	items[1].id = 3;
+	KT1_CHECK(!c.Press("g", {1, 3}, items, false, 0.4f, delay).continued);
+	KT1_CHECK(!c.Press("g", {1, 3}, items, false, 0.7f, delay).continued);
+	KT1_CHECK(c.Press("g", {1, 3}, items, false, 3.0f, ResetSeconds(3000)).continued);
 }

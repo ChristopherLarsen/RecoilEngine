@@ -37,7 +37,7 @@ protected:
 		}};
 	}
 	void Update(float) override {
-		if (!cycle.running || HudKit::Now() - cycle.t <= B::RESET) return;   // R4: the preview goes with the cycle
+		if (!cycle.running || !cycle.Expired(HudKit::Now(), Reset())) return;   // R4: the preview goes with the cycle
 		cycle.running = false;
 		Commit();                                          // UI-T12: the factory order is queued once the cycle settles
 		HudKit::Class(PREVIEW, "hidden", true);
@@ -77,6 +77,8 @@ protected:
 	}
 
 private:
+	float Reset() const { return B::ResetSeconds(ProfileNumber("hotbuildreset", B::RESET_MS)); }
+
 	struct Found { bool builder = false; std::vector<int> producers; std::vector<B::Item> items; };
 
 	static std::vector<std::string> Words(const std::string& text) {
@@ -98,16 +100,16 @@ private:
 		for (const int u: sel) {
 			const auto* d = U::Of(L, u);
 			if (d == nullptr || U::ProductionLocked(u)) continue;
-			if (d->builder && !d->factory && (d->canMove || d->canFly)) builders.push_back(u);
-			else if (d->factory) factories.push_back(u);
+			if (d->ProductionFactory()) factories.push_back(u);
+			else if (d->builder && !d->factory && (d->canMove || d->canFly)) builders.push_back(u);
 		}
 		Found out;
 		out.builder = !builders.empty();
 		out.producers = out.builder ? builders : factories;
 		std::set<int> can;
 		for (const int u: out.producers) {
-			for (const int id: U::BuildOptions(U::Of(L, u)->id)) can.insert(id);
-			for (const auto& b: U::Buttons(u)) if (b.id < 0) can.insert(-b.id);   // options a gadget added (Dev Mode)
+			// Use the actual commands, including runtime additions and restrictions.
+			for (const auto& b: U::Buttons(u)) if (b.id < 0 && !b.disabled) can.insert(-b.id);
 		}
 		for (const int id: can) {
 			const auto* d = U::Find(id);
@@ -119,6 +121,9 @@ private:
 	}
 	int Press(const std::string& group, bool back, bool shift) {
 		if (group == TEMPLATE_GROUP) {                     // leaf 17-082: the template group cycles saved templates
+			Commit();
+			cycle.running = false;
+			HudKit::Class(PREVIEW, "hidden", true);
 			Call("WG.hudTemplates.Cycle", {back});
 			return 0;
 		}
@@ -130,27 +135,33 @@ private:
 			Call("WG.sound.UI", {std::string("denied")});
 			return 0;
 		}
-		const int at = cycle.Press(group, sel.front(), sel.size(), c.items.size(), back, HudKit::Now());
+		const auto [at, continued] = cycle.Press(group, sel, c.items, back, HudKit::Now(), Reset());
+		if (!continued || c.builder) Commit();
 		const int id = c.items[at].id;
 		if (c.builder) {
-			for (const auto& b: U::ActiveButtons()) if (b.id == -id) { U::Arm(b.index); break; }
+			for (const auto& b: U::ActiveButtons()) if (b.id == -id && !b.disabled) { U::Arm(b.index); break; }
 		} else {
-			if (pending.group != group) Commit();          // a pick in another group settles the earlier one
-			pending = Pending{c.producers, id, shift ? BATCH : 1, group};
+			pending = Pending{c.producers, id, shift ? BATCH : 1};
 		}
 		std::string rml = "<span class=\"cpv-key\">" + Core::HudKit::Esc(g->label) + "</span>";
 		for (size_t i = 0; i < c.items.size(); ++i) {
 			rml += std::string("<span class=\"cpv") + (static_cast<int>(i) == at ? " cur" : "") + "\">" + Core::HudKit::Esc(c.items[i].title) + "</span>";
 		}
 		HudKit::Text(PREVIEW, rml);
-		HudKit::Class(PREVIEW, "hidden", hidden || ProfileIs("cyclepreview", false));
+		HudKit::Class(PREVIEW, "hidden", hidden || ProfileIs("hotbuildpreview", false));
 		return id;
 	}
 
-	struct Pending { std::vector<int> producers; int id = 0; int n = 0; std::string group; };
+	struct Pending { std::vector<int> producers; int id = 0; int n = 0; };
 	void Commit() {
 		if (pending.n <= 0) return;
-		for (int i = 0; i < pending.n; ++i) U::Give(L, pending.producers, -pending.id);
+		// Recheck ownership and availability after the delay, per factory.
+		std::erase_if(pending.producers, [&](int u) {
+			for (const auto& b: U::Buttons(u)) if (b.id == -pending.id && !b.disabled) return false;
+			return true;
+		});
+		if (!pending.producers.empty())
+			for (int i = 0; i < pending.n; ++i) U::Give(L, pending.producers, -pending.id);
 		pending = Pending{};
 	}
 	Pending pending;

@@ -14,7 +14,10 @@
 
 namespace KT1::Core::HudBuildKeys {
 
-constexpr float RESET = 2.0f;             // OPT-CYCLERESET, seconds, PLACEHOLDER (UI-SPEC 11.2)
+constexpr float RESET_MS = 1100.0f;       // hotbuildreset in hud_options.toml
+constexpr float ResetSeconds(float ms = RESET_MS) {
+	return std::clamp(ms, 100.0f, 5000.0f) / 1000.0f;
+}
 constexpr int UNLISTED = 99;              // DESIGN: the slot of a roster row without one
 constexpr int NO_TIER = 9;                // DESIGN: the tier of a code without one
 
@@ -82,19 +85,30 @@ struct Table {
 
 struct Cycle {
 	std::string group;
-	int first = 0;                        // the first selected unit
-	size_t size = 0, count = 0;           // the selection's, the items'
+	std::vector<int> selection, choices;
 	int index = 0;
 	float t = 0.0f;
 	bool running = false;
 
-	// the item this press takes (R6, R7)
-	int Press(const std::string& g, int firstUnit, size_t selected, size_t items, bool back, float now) {
-		const bool same = running && group == g && first == firstUnit && size == selected && count == items && now - t <= RESET;
-		const int n = static_cast<int>(items);
+	bool Expired(float now, float reset) const { return now - t > reset; }
+
+	// A change to any producer or option starts a new cycle, even when counts stay constant.
+	struct Pick { int index; bool continued; };
+	Pick Press(const std::string& g, const std::vector<int>& selected, const std::vector<Item>& items,
+	           bool back, float now, float reset = ResetSeconds()) {
+		const bool same = running && group == g && selection == selected && !Expired(now, reset) &&
+			std::equal(choices.begin(), choices.end(), items.begin(), items.end(), [](int id, const Item& item) { return id == item.id; });
+		const int n = static_cast<int>(items.size());
 		index = same ? (index + (back ? n - 1 : 1)) % n : 0;
-		group = g; first = firstUnit; size = selected; count = items; t = now; running = true;
-		return index;
+		if (!same) {
+			group = g;
+			selection = selected;
+			choices.clear();
+			for (const auto& item: items) choices.push_back(item.id);
+		}
+		t = now;
+		running = true;
+		return {index, same};
 	}
 };
 
