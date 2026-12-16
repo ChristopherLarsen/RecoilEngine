@@ -71,6 +71,14 @@ bool CommandUnit(const UnitDef& d) {
 bool Eligible(const CUnit& u, int32_t giver, const std::string& mode) {
 	return !u.isDead && RL::GiftAllowed(mode, BuilderKind(*u.unitDef), CommandUnit(*u.unitDef), u.captureProgress > 0, u.team, giver);
 }
+// PARITY:15-105 transfer the most valuable units first when space is limited.
+void MostValuableFirst(std::vector<int32_t>& ids) {
+	std::stable_sort(ids.begin(), ids.end(), [](int32_t a, int32_t b) {
+		const CUnit* x = Doors::Unit(a);
+		const CUnit* y = Doors::Unit(b);
+		return (x != nullptr ? x->unitDef->cost.metal : 0.0f) > (y != nullptr ? y->unitDef->cost.metal : 0.0f);
+	});
+}
 int32_t OldOwner(const CUnit& u) { return static_cast<int32_t>(Doors::ParamOf(u, OLDOWNER, 0.0f)) - 1; }
 // an ally's gift is a loan: the first owner is remembered through later transfers, and forgotten when the unit is home
 void Lend(CUnit& u, int32_t from, int32_t to) {
@@ -311,7 +319,9 @@ const char* Relations::GiveUnits(int32_t giver, int32_t receiver, const std::vec
 		refused = units;
 		return why;
 	}
-	for (const int32_t id : units) {
+	auto ids = units;
+	MostValuableFirst(ids);
+	for (const int32_t id : ids) {
 		CUnit* u = Doors::Unit(id);
 		std::vector<int32_t> cargo;
 		bool ok = u != nullptr && CanGive(*u, giver, receiver, mode, &cargo);
@@ -337,11 +347,11 @@ const char* Relations::GiveUnits(int32_t giver, int32_t receiver, const std::vec
 bool Relations::CanGive(const CUnit& u, int32_t giver, int32_t receiver, const std::string& mode, std::vector<int32_t>* cargo) const {
 	if (!RelationsApi::MayShare(giver, receiver)) return false;
 	if (!Eligible(u, giver, mode) || u.GetTransporter() != nullptr) return false;
-	int count = 1;
+	std::vector<int32_t> defs = {u.unitDef->id};
 	for (const CUnit::TransportedUnit& c : u.transportedUnits) {
 		if (c.unit == nullptr || !Eligible(*c.unit, giver, mode)) return false;
 		if (cargo != nullptr) cargo->push_back(c.unit->id);
-		++count;
+		defs.push_back(c.unit->unitDef->id);
 	}
 	// MCH-004: stored aircraft travel with the carrier and consume the recipient's cap too.
 	if (const Carry* carry = Carry::Find()) {
@@ -354,11 +364,11 @@ bool Relations::CanGive(const CUnit& u, int32_t giver, int32_t receiver, const s
 				if (aircraft == nullptr || owner == carry->state.carrierOf.end() || owner->second != u.id) continue;
 				if (!Eligible(*aircraft, giver, mode)) return false;
 				if (cargo != nullptr) cargo->push_back(a);
-				++count;
+				defs.push_back(aircraft->unitDef->id);
 			}
 		}
 	}
-	return !UnitCapApi::AtCap(receiver, count);
+	return UnitCapApi::FitsTransfer(giver, receiver, defs);
 }
 
 void Relations::QueueGive(int32_t giver, int32_t receiver, const std::vector<int32_t>& units) {
@@ -477,12 +487,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 	UnitCapApi::Bypass(true);
 	if (lendBack) TakeBack(p.team);                             // what it lent comes back first, and goes with the rest
 	std::vector<int32_t> ids = Doors::TeamUnits(p.team);
-	if (p.share)                                                // the most valuable first, while the receiver has room
-		std::stable_sort(ids.begin(), ids.end(), [](int32_t a, int32_t b) {
-			const CUnit* x = Doors::Unit(a);
-			const CUnit* y = Doors::Unit(b);
-			return (x != nullptr ? x->unitDef->cost.metal : 0.0f) > (y != nullptr ? y->unitDef->cost.metal : 0.0f);
-		});
+	if (p.share) MostValuableFirst(ids);
 	int32_t over = 0;
 	int32_t seen = 0;
 	for (const int32_t id : ids) {
@@ -497,7 +502,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 			seen++;
 			continue;
 		}
-		if (p.share && UnitCapApi::AtCap(to, 0)) {              // PARITY: what is over the receiver's unit cap is destroyed
+		if (p.share && !UnitCapApi::FitsTransfer(p.team, to, {u->unitDef->id})) {   // PARITY: destroy only the surplus
 			Doors::Kill(*u, false, true);
 			over++;
 			continue;

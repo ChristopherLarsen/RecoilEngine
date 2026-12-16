@@ -77,6 +77,7 @@ KT1_CASE("FRONT-SETUP", "slots, occupants, teams, maps and what is remembered") 
 	s.cfg = s.Fresh("Flat 0.0.3");
 	KT1_CHECK(s.cfg.Count() == 4 && s.cfg.slots[0].kind == "me" && s.cfg.slots[1].kind == "ai" && s.cfg.slots[1].faction == "Arachnid");
 	KT1_CHECK(s.cfg.Option("unit_cap") == "2000" && s.cfg.Option("pause") == "a few" && !s.cfg.options.contains("dev_mode"));
+	KT1_CHECK(s.cfg.Option("unit_cap_share") == "allies");
 	KT1_CHECK(SkirmishOptions(true).back().key == "dev_mode");
 	s.SetOccupant(0, "Open");
 	KT1_CHECK(s.cfg.slots[0].kind == "me");

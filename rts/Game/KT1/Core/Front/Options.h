@@ -68,7 +68,7 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Numbers("Game", "unit_cap", 2000, {125, 250, 375, 500, 625, 750, 875, 1000, 1250, 1500, 2000});
 	o.Named("Team", "gift_units", true, {"all", "no_builders", "none"});
 	o.Named("Team", "share_on_defeat", true, {"share", "keep", "neutral", "until_death", "partial", "killer", "defect", "civilian"});
-	o.Named("Team", "unit_cap_share", true, {"none", "allies", "all"});
+	o.Named("Team", "unit_cap_share", "allies", true, {{"none", "none"}, {"allies", "allies"}, {"all", "all"}});   // PARITY:15-057 ShareUnitCap defaults to allies
 	o.Named("Game", "start_resources", true, {"none", "small", "medium", "large"});
 	auto& fog = o.Row("Game", "fog", 1);
 	fog.choices = {{Value(1), "skirmish.opt.fog.v.1", "skirmish.opt.fog.vh.1"}, {Value(0), "skirmish.opt.fog.v.0", "skirmish.opt.fog.vh.0"}};

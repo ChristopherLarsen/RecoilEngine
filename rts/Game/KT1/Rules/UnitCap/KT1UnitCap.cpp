@@ -135,7 +135,7 @@ public:
 			return 2;   // KT1 lint: allow number-label allow and drop
 		}
 		else if (callin == "AllowUnitTransfer") {
-			const bool allow = cap.AllowTransfer(world, I(1), I(ARG_4));
+			const bool allow = cap.AllowTransfer(world, I(1), I(ARG_4), I(ARG_3));
 			if (!allow) LOG("[MCH] transfer of unit %d to army %d refused: unit cap", I(0), I(ARG_4));
 			lua_pushboolean(L, allow);
 			return 1;
@@ -148,11 +148,11 @@ public:
 	}
 	// MCH-003 R6: a defeated army's cap goes to others (the match end tells it)
 	void Defeated(int32_t team, const std::vector<int32_t>& left) {
-		const std::string mode = MatchOptionsApi::Text("unit_cap_share", "none");
+		const std::string mode = MatchOptionsApi::Text("unit_cap_share", "allies");
 		const std::map<int32_t, N> grants = Share(team, left, mode);
 		if (grants.empty()) return;
 		std::vector<std::string> parts;
-		for (const auto& [id, n] : grants) parts.push_back("army " + std::to_string(id) + " +" + std::to_string(static_cast<int>(n)));
+		for (const auto& [id, n] : grants) parts.push_back("army " + std::to_string(id) + " +" + std::to_string(n));
 		std::sort(parts.begin(), parts.end());
 		std::string text;
 		for (const std::string& p : parts) text += (text.empty() ? "" : ", ") + p;
@@ -377,6 +377,7 @@ public:
 		UnitCap* r = static_cast<UnitCap*>(Registry::Get().Find("UnitCap"));
 		return r != nullptr && r->SwitchMode() == Mode::On && r->initialized ? r : nullptr;
 	}
+	bool FitsTransferNow(int from, int to, const std::vector<int32_t>& defs) { return cap.FitsTransfer(world, from, to, defs); }
 	bool AtCapNow(int team, int extra) { return cap.AtCap(world, team, extra); }
 	bool AllowNow(int def, int team) { return cap.AllowTransfer(world, def, team); }
 	void SetBypass(bool on) { cap.bypass = on; }
@@ -447,6 +448,10 @@ bool AllowSpawn(int def, int team) { return UnitCap::NativeSpawn(def, team); }
 bool AllowBuild(int def, int team) {
 	UnitCap* r = UnitCap::Live();
 	return r == nullptr || r->AllowNow(def, team);
+}
+bool FitsTransfer(int from, int to, const std::vector<int32_t>& defs) {
+	UnitCap* r = UnitCap::Live();
+	return r == nullptr || r->FitsTransferNow(from, to, defs);
 }
 bool AtCap(int team, int extra) {
 	UnitCap* r = UnitCap::Live();

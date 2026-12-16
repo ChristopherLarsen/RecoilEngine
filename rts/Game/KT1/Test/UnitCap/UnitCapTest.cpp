@@ -103,13 +103,46 @@ KT1_CASE("UCAP-CORE-TRANSFER", "transfers and captures over the cap are refused;
 	KT1_CHECK(c.AllowSpawn(f.w, 5, 1));
 }
 
-KT1_CASE("UCAP-CORE-SHARE", "L.CapShare: none, allies only, all; the cap floored over the takers") {
+KT1_CASE("UCAP-CORE-GIFT-COST", "15-105: gift and cargo consume their exact total once, including in the last available slot") {
+	Fake f;
+	Cap c;
+	c.Start({0, 1}, true, 2);
+	c.SetCost(4, 0.1f);
+	c.exempt.insert(6);
+	c.Created(1, 5, 1);
+	f.w.recount = [&](int32_t t) { return c.count[t]; };
+	KT1_CHECK(c.FitsTransfer(f.w, 0, 1, {5}));
+	KT1_CHECK(c.FitsTransfer(f.w, 0, 1, {5, 6}));
+	KT1_CHECK(!c.FitsTransfer(f.w, 0, 1, {5, 4}));
+	for (int32_t u = 10; u < 19; ++u) c.Created(u, 4, 1);
+	c.bypass = true;   // defeat checks capacity before the transfer callback
+	KT1_CHECK(c.FitsTransfer(f.w, 0, 1, {4}));
+	KT1_CHECK(!c.FitsTransfer(f.w, 0, 1, {5}));
+	c.Created(19, 4, 1);
+	KT1_CHECK(c.FitsTransfer(f.w, 0, 1, {6}));
+	KT1_CHECK(!c.FitsTransfer(f.w, 0, 1, {4}));
+}
+
+KT1_CASE("UCAP-CORE-GIFT-COMMON", "an internal transfer at a shared cap does not add the unit twice") {
+	Fake f;
+	Cap c;
+	c.commonMode = true;
+	c.Start({0, 1}, true, 1);
+	c.Created(10, 5, 0);
+	f.live[0] = 1;
+	KT1_CHECK(c.FitsTransfer(f.w, 0, 1, {5}));
+	KT1_CHECK(c.AllowTransfer(f.w, 5, 1, 0));
+	c.Given(10, 5, 1);
+	KT1_CHECK(c.Count(f.w, 1) == 1.0f);
+}
+
+KT1_CASE("UCAP-CORE-SHARE", "L.CapShare: none, allies only, all; the cap split without losing fractional capacity") {
 	const std::vector<Remaining> r = {{1, true}, {2, false}, {3, true}};
 	KT1_CHECK(CapShare("none", 100, r).empty());
 	auto a = CapShare("allies", 101, r);
-	KT1_CHECK(a.size() == 2 && a.at(1) == 50.0f && a.at(3) == 50.0f);
+	KT1_CHECK(a.size() == 2 && a.at(1) == 50.5f && a.at(3) == 50.5f);
 	a = CapShare("all", 100, r);
-	KT1_CHECK(a.size() == 3 && a.at(2) == 33.0f);
+	KT1_CHECK(a.size() == 3 && a.at(2) == 100.0f / 3.0f);
 	KT1_CHECK(CapShare("allies", 100, {{2, false}}).empty());
 }
 

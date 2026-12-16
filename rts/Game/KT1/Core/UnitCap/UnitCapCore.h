@@ -103,7 +103,7 @@ public:
 	}
 	// PARITY:CanBuild: refused when the cost total plus the new unit's cap cost would pass the cap. `extra` more whole
 	// units on top (the Lua's AtCap(team, extra)); need = the new unit's cost in MILLI, one unit by default.
-	bool AtCap(const World& w, int32_t team, int32_t extra = 0, int32_t need = UNIT_COST) {
+	bool AtCap(const World& w, int32_t team, int32_t extra = 0, int64_t need = UNIT_COST) {
 		if (!enforced || team == gaia) return false;
 		const N c = CapOf(w, team);
 		if (std::isinf(c) && c > 0) return false;
@@ -179,8 +179,19 @@ public:
 		const auto it = waiting.find(producer);
 		return it == waiting.end() ? 0 : static_cast<int>(std::count_if(it->second.begin(), it->second.end(), [](const Wait& r) { return !r.restored; }));
 	}
-	bool AllowTransfer(const World& w, int32_t def, int32_t newTeam) {
-		if (bypass || !enforced || !IsCounted(def) || newTeam == gaia) return true;
+	// Moving within a shared army doesn't change its total. A gift and all its cargo must fit
+	// together. Defeat uses the same check before bypassing the normal transfer callback.
+	bool SamePool(const World& w, int32_t from, int32_t to) const {
+		return commonMode && from >= 0 && Leader(w, from) == Leader(w, to);
+	}
+	bool FitsTransfer(const World& w, int32_t from, int32_t to, const std::vector<int32_t>& defs) {
+		if (!enforced || to == gaia || SamePool(w, from, to)) return true;
+		int64_t need = 0;
+		for (const int32_t def : defs) need += CostMilli(def);
+		return need == 0 || !AtCap(w, to, 0, need);
+	}
+	bool AllowTransfer(const World& w, int32_t def, int32_t newTeam, int32_t oldTeam = -1) {
+		if (bypass || !enforced || !IsCounted(def) || newTeam == gaia || SamePool(w, oldTeam, newTeam)) return true;
 		return !AtCap(w, newTeam, 0, CostMilli(def));
 	}
 	// AllowCommand CMD.CAPTURE of one unit: targetDef < 0 when the target is not valid.
@@ -260,7 +271,7 @@ inline std::map<int32_t, N> CapShare(const std::string& mode, N defeatedCap, con
 	std::vector<int32_t> gets;
 	for (const Remaining& r : remaining) if (mode == "all" || r.allied) gets.push_back(r.id);
 	if (gets.empty()) return out;
-	const N each = std::floor(defeatedCap / N(gets.size()));
+	const N each = defeatedCap / N(gets.size());   // PARITY:15-095 fractional capacity is retained by each army
 	for (const int32_t id : gets) out[id] = each;
 	return out;
 }
