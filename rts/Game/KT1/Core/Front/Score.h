@@ -52,6 +52,20 @@ struct ScoreArmy {
 };
 
 struct Score {
+	// 15-033: a match can continue after this army has already received its result.
+	static std::string ArmyResult(const std::string& lost, bool dead, bool won, const std::string& how) {
+		if (lost == "resigned" || lost == "recalled") return lost;
+		if (!lost.empty() || dead) return "defeated";
+		if (how == "draw") return "draw";
+		if (won) return "won";
+		return how.empty() ? "in_play" : "defeated";
+	}
+	static std::string Banner(int playedSide, bool dead, const std::vector<int>& winners, const std::string& how) {
+		if (playedSide < 0) return "unknown";
+		if (dead) return "defeat";
+		if (winners.empty()) return how == "draw" ? "draw" : "unknown";
+		return std::find(winners.begin(), winners.end(), playedSide) != winners.end() ? "victory" : "defeat";
+	}
 	using Names = std::vector<std::string>;
 	struct Sub { Names columns, views; };
 	static const Sub& Of(const std::string& sub) {  // R4 to R6; "super" is the experimental class

@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Front/Options.h"
 #include "Game/KT1/Core/MatchOptions/UnitPresets.h"
 #include "Game/KT1/Core/Front/Saves.h"
+#include "Game/KT1/Core/Front/Score.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 // KT1 lint: allow draw-sim-include the game's name, fixed before the match
@@ -300,10 +301,9 @@ void GameMenu::Out() {
 	host.Class("ig-banner", "hidden", false);
 	host.Echo("defeated: watching the rest of the match");
 }
-void GameMenu::Over(const std::vector<int>& won) {
+void GameMenu::Over(const std::vector<int>& won, int playedSide, bool dead) {
 	winners = won;
-	const bool mine = std::find(won.begin(), won.end(), M::MyAllyTeam()) != won.end();
-	outcome = won.empty() ? (How() == "draw" ? "draw" : "unknown") : mine ? "victory" : "defeat";
+	outcome = F::Score::Banner(playedSide, dead, won, How());
 	ended = true;
 	host.Echo("game over: " + outcome);
 	Banner();

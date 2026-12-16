@@ -20,7 +20,7 @@ public:
 	void ChatCommand(const std::string& command, const std::string& slot);
 	void Back();
 	void OutsideRead();                 // the option rows are there
-	void Over(const std::vector<int>& winners);
+	void Over(const std::vector<int>& winners, int playedSide, bool dead);
 	void Out();                         // my army is defeated and the match goes on
 	bool CanSave() const;
 	bool CanLoad() const;

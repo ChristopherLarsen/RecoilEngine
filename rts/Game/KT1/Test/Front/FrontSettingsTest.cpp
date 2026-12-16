@@ -144,6 +144,18 @@ KT1_CASE("FRONT-SAVES", "saved games: names and the note of the build") {
 	KT1_CHECK(mine.Fits("return { game = \"K\" }") && !mine.Fits("return { _v = 2, game = \"K\" }"));
 }
 
+KT1_CASE("FRONT-SCORE-OUTCOME", "a defeated army keeps its result when remaining armies win or draw") {
+	KT1_CHECK(Score::ArmyResult("resigned", true, true, "resign") == "resigned");
+	KT1_CHECK(Score::ArmyResult("recalled", true, false, "draw") == "recalled");
+	KT1_CHECK(Score::ArmyResult("mode", true, true, "allied") == "defeated");
+	KT1_CHECK(Score::ArmyResult("", false, false, "draw") == "draw");
+	KT1_CHECK(Score::ArmyResult("", false, true, "mode") == "won");
+	KT1_CHECK(Score::Banner(0, true, {0}, "mode") == "defeat");
+	KT1_CHECK(Score::Banner(0, true, {}, "draw") == "defeat");
+	KT1_CHECK(Score::Banner(0, false, {0}, "mode") == "victory");
+	KT1_CHECK(Score::Banner(-1, false, {0}, "mode") == "unknown");
+}
+
 KT1_CASE("FRONT-SCORE-HISTORY", "archived fighting values stay with their sample including early commander bonuses") {
 	// REQ SCO-001 v1 fixture. The first of two kills is a commander, the second much more expensive.
 	const HudScore::ScoreValues v{0.5f, 10.0f, 100.0f, 1000.0f, 500.0f};

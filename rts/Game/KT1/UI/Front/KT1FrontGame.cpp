@@ -146,7 +146,8 @@ private:
 	void Over() {
 		std::vector<int> winners;
 		for (int i = 0; !ArgNil(i); ++i) winners.push_back(static_cast<int>(ArgNumber(i)));
-		menu->Over(winners);
+		const int army = gu->myPlayingTeam;
+		menu->Over(winners, gu->myPlayingAllyTeam, teamHandler.IsValidTeam(army) && teamHandler.Team(army)->isDead);
 	}
 	// the army I played is gone and I have been made a spectator: say so once
 	void WatchDefeat() {

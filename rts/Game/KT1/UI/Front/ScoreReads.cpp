@@ -3,6 +3,7 @@
 #include "ScoreReads.h"
 
 #include "Game/Game.h"
+#include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Front/Launch.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Data/Number.h"
@@ -63,10 +64,8 @@ void History(F::ScoreArmy& a, const CTeam& team) {
 
 std::string Result(lua_State* L, const HudArmy& a, const std::vector<int>& winners) {
 	const auto how = M::String(M::GameParam("mch_end_how")), lost = M::String(M::TeamParam(L, a.team, "mch_defeat_how"));
-	if (how == "draw") return T("stats.result.draw");
-	if (std::find(winners.begin(), winners.end(), a.allyTeam) != winners.end()) return T("stats.result.won");
-	if (lost == "resigned" || lost == "recalled") return T("stats.result." + lost);
-	return T(!lost.empty() || a.dead || !how.empty() ? "stats.result.defeated" : "stats.result.in_play");
+	const bool won = std::find(winners.begin(), winners.end(), a.allyTeam) != winners.end();
+	return T("stats.result." + F::Score::ArmyResult(lost, a.dead, won, how));
 }
 
 // what an army did, per sub-tab, sub-view and column (score_dialog.lua)
@@ -115,7 +114,7 @@ void ClassHistory(F::ScoreArmy& a) {
 
 F::ScoreArmy ReadArmy(lua_State* L, const Host& host, const HudArmy& from, const std::vector<int>& winners) {
 	F::ScoreArmy a;
-	a.team = from.team, a.ally = from.allyTeam, a.me = from.team == M::MyTeam();
+	a.team = from.team, a.ally = from.allyTeam, a.me = from.team == (M::Replay() ? M::MyTeam() : gu->myPlayingTeam);
 	a.name = from.name, a.side = from.side.empty() ? "?" : from.side;
 	for (const auto& s: host.data.Catalog().sides) if (F::Lower(s) == F::Lower(from.side)) a.side = s;   // the engine lower-cases sides
 	a.colour = Core::HudKit::Fmt("#%02x%02x%02x", from.rgb[0], from.rgb[1], from.rgb[2]);   // DESIGN: red, green, blue
