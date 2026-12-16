@@ -280,6 +280,7 @@ const std::vector<Core::Orders::DefFacts>& Defs() {
 }
 
 void ResetShared() {
+	ResetAutoSurface();
 	Shared& s = Data();
 	s.config.reset();
 	s.defs.clear();
@@ -300,6 +301,7 @@ void SaveShared(Core::Orders::RuleSave& out) {
 
 // LoadRule kept both lists within the defs. The config is orders.json's until HandValues: the caller copies it first.
 void LoadShared(const Core::Orders::RuleSave& in) {
+	ResetAutoSurface();
 	Shared& s = Data();
 	s.handedAccepts = in.accepts;
 	s.handedAdvance = in.advance;

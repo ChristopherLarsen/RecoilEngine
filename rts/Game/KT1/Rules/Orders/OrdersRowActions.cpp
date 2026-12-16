@@ -7,7 +7,7 @@
 
 #include <algorithm>
 #include <array>
-#include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -263,35 +263,42 @@ void SetDive(int unit, bool submerged) {
 }
 
 namespace {
-// unit id -> auto-surface mode; ordered: the step runs in the same order on every machine
-std::map<int, bool>& AutoSurfaceUnits() {
-	static std::map<int, bool> units;
-	return units;
+// Derived only. CREG saves the current mode with the unit's command descriptions.
+std::optional<std::set<int>> surfaceUnits;
+
+std::optional<bool> SurfaceMode(const CUnit* u) {
+	if (u == nullptr || u->isDead || u->commandAI == nullptr) return std::nullopt;
+	return Core::SubDive::SavedSurfaceMode(u->commandAI->GetPossibleCommands(), CO::CUSTOM_AUTO_SURFACE);
 }
 }
 
+void ResetAutoSurface() { surfaceUnits.reset(); }
+
 void SetAutoSurface(int unit, bool on) {
 	CUnit* u = unitHandler.GetUnit(unit);
-	if (u == nullptr || !Check::MayWrite()) return;
-	AutoSurfaceUnits()[unit] = on;   // port 13-006: every sub is stepped, the mode only picks surface or drop
+	if (!Check::MayWrite() || !SurfaceMode(u).has_value()) return;
+	if (surfaceUnits) surfaceUnits->insert(unit);
 	SetButton(*u, CO::CUSTOM_AUTO_SURFACE, on ? "1" : "0");
 }
 
 bool AutoSurface(int unit) {
-	const auto it = AutoSurfaceUnits().find(unit);
-	return it != AutoSurfaceUnits().end() && it->second;
+	return SurfaceMode(unitHandler.GetUnit(unit)).value_or(false);
 }
 
 void StepAutoSurface() {
-	auto& units = AutoSurfaceUnits();
+	if (!surfaceUnits) {
+		surfaceUnits.emplace();
+		for (const CUnit* u : unitHandler.GetActiveUnits())
+			if (SurfaceMode(u).has_value()) surfaceUnits->insert(u->id);
+	}
+	auto& units = *surfaceUnits;
 	for (auto it = units.begin(); it != units.end();) {
-		CUnit* u = unitHandler.GetUnit(it->first);
-		if (u == nullptr || u->isDead) { it = units.erase(it); continue; }
-		const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+		CUnit* u = unitHandler.GetUnit(*it);
+		const auto* mt = u != nullptr ? dynamic_cast<const CSupComGroundMoveType*>(u->moveType) : nullptr;
+		if (mt == nullptr || !mt->IsSubmarine() || u->isDead) { it = units.erase(it); continue; }
 		// port 13-006: surface to attack a unit no weapon can engage from below (not when idle, as the original)
 		Core::SubDive::SurfaceAsk ask;
-		ask.modeOn = it->second;
-		ask.submerged = mt != nullptr && mt->IsSubmergedOrdered();
+		ask.submerged = mt->IsSubmergedOrdered();
 		const CUnit* target = nullptr;
 		unsigned int tag = 0;
 		if (u->commandAI != nullptr && !u->commandAI->commandQue.empty()) {
@@ -303,13 +310,16 @@ void StepAutoSurface() {
 		}
 		ask.attacking = target != nullptr && !target->isDead;
 		if (ask.submerged && ask.attacking) {
+			const auto mode = SurfaceMode(u);
+			if (!mode.has_value()) { it = units.erase(it); continue; }
+			ask.modeOn = *mode;
 			const SWeaponTarget trg(target, true);
 			for (const CWeapon* w : u->weapons) if (w->TestTarget(target->pos, trg)) { ask.weaponCanHit = true; break; }
 		}
-		if (Core::SubDive::SurfacesToAttack(ask)) SetDive(it->first, false);
+		if (Core::SubDive::SurfacesToAttack(ask)) SetDive(*it, false);
 		else if (Core::SubDive::DropsAttack(ask)) {
 			const std::array<float, 1> remove{static_cast<float>(tag)};
-			Give(it->first, CMD_REMOVE, remove, 0);
+			Give(*it, CMD_REMOVE, remove, 0);
 		}
 		++it;
 	}

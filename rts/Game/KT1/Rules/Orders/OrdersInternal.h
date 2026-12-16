@@ -134,7 +134,8 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int f
 bool JoinFerry(int transport, int marker);              // port 11-079: runs the route on `marker` too; stop
 void EndFerry(int transport);                          // removes the marker without a blast
 void SetDive(int unit, bool submerged);                // the move type and the button
-void SetAutoSurface(int unit, bool on);                // UI-T14: the flag and the button (not saved across a load)
+void ResetAutoSurface();                               // rebuild the derived index on the first step after start/load
+void SetAutoSurface(int unit, bool on);                // UI-T14: the mode is saved in the button
 bool AutoSurface(int unit);
 void StepAutoSurface();                                // port 13-006: a flagged submerged sub attacking what it cannot hit surfaces
 void SetStayInWater(int unit, bool stayInWater);       // the move type and the button (03-120)
