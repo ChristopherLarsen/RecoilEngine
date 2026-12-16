@@ -22,6 +22,7 @@
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"
+#include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/UnitDef.h"
 #include "Game/KT1/KT1Register.h"
@@ -300,22 +301,44 @@ std::vector<int32_t> PlantFall::Break(int32_t id) {
 	if (t == nullptr || t->deleteMe) return out;   // 02-049: already broken this frame (deleteMe set, the slot still held)
 	const PF::Def* d = state.DefOf(t->def->id);
 	if (d == nullptr || d->kind != PF::CLUSTER) return out;
-	const std::vector<int32_t> list = state.Singles(d->biome);
-	const float3 at = t->pos, front = t->frontdir, right = t->rightdir;
-	const PF::ClusterYield yield = PF::InheritYield(t->def->cost.metal, t->def->cost.energy,
-		t->defResources.metal, t->defResources.energy, t->reclaimLeft);
-	if (list.empty() || state.values.singles <= 0) return out;
-	featureHandler.DeleteFeature(t);
-	static constexpr float OFF[4][2] = {{1, 1}, {-1, 1}, {-1, -1}, {1, -1}};   // DESIGN (map_plants.lua): the four corners
-	for (int32_t i = 0; i < state.values.singles; ++i) {
-		const float* o = OFF[i % 4];   // DESIGN: the four corners
-		const float k = static_cast<float>(1 + i / 4);   // DESIGN: the four corners
-		const int32_t heading = (id * 7 + (i + 1) * 13) % 65536 - 32768;   // DESIGN (map_plants.lua): a heading by the ids
+	struct Child { int32_t def; float3 pos; };
+	std::vector<Child> children;
+	// An authored child piece names a single prop, optionally with a copy
+	// number. Prefer an exact name because our own variants also end in digits.
+	const auto resolve = [this](const std::string& name) -> const FeatureDef* {
+		if (name.empty()) return nullptr;
+		const auto* fd = featureDefHandler->GetFeatureDef(name, false);
+		const auto* single = fd != nullptr ? state.DefOf(fd->id) : nullptr;
+		return single != nullptr && single->kind == PF::SINGLE ? fd : nullptr;
+	};
+	for (size_t i = 1; i < t->localModel.pieces.size(); ++i) {
+		const auto& piece = t->localModel.pieces[i];
+		const auto& name = piece.original->name;
+		const auto* single = resolve(name);
+		if (single == nullptr) single = resolve(PF::UnnumberedPiece(name));
+		if (single != nullptr) children.push_back({single->id, t->GetObjectSpacePos(piece.GetAbsolutePos())});
+	}
+	if (children.empty()) {
 		// Production scrub meshes have no child bones. Keep the four offsets
 		// in the cluster's local frame and ground each stem before any falls.
-		const float3 offset = (front * o[1] - right * o[0]) * (state.values.spread * k);
-		const float3 stem = (at + offset).cClampInBounds();
-		CFeature* n = Make(list[static_cast<size_t>(id + i) % list.size()], stem.x, CGround::GetHeightReal(stem.x, stem.z, true), stem.z, heading);
+		const auto& list = state.Singles(d->biome);
+		if (list.empty() || state.values.singles <= 0) return out;
+		static constexpr float OFF[4][2] = {{1, 1}, {-1, 1}, {-1, -1}, {1, -1}};   // DESIGN: four corners
+		for (int32_t i = 0; i < state.values.singles; ++i) {
+			const float* o = OFF[i % 4];
+			const float k = state.values.spread * static_cast<float>(1 + i / 4);
+			float3 stem = t->GetObjectSpacePos(float3(o[0] * k, 0, o[1] * k)).cClampInBounds();
+			stem.y = CGround::GetHeightReal(stem.x, stem.z, true);
+			children.push_back({list[static_cast<size_t>(id + i) % list.size()], stem});
+		}
+	}
+	const PF::ClusterYield yield = PF::InheritYield(t->def->cost.metal, t->def->cost.energy,
+		t->defResources.metal, t->defResources.energy, t->reclaimLeft);
+	featureHandler.DeleteFeature(t);
+	for (size_t i = 0; i < children.size(); ++i) {
+		const int32_t heading = (id * 7 + (static_cast<int32_t>(i) + 1) * 13) % 65536 - 32768;   // DESIGN: heading by id
+		const Child& child = children[i];
+		CFeature* n = Make(child.def, child.pos.x, child.pos.y, child.pos.z, heading);
 		if (n == nullptr) continue;
 		yield.Apply(n->defResources.metal, n->resources.metal);
 		yield.Apply(n->defResources.energy, n->resources.energy);

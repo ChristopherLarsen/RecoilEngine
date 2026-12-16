@@ -92,6 +92,9 @@ inline bool StemWithin(float dx, float dz, float reach) {
 	return dx * dx + dz * dz <= reach * reach;
 }
 
+// 02-049/055: numbered copies of a named piece share a child prop definition.
+std::string UnnumberedPiece(const std::string& name);
+
 float Draw(int32_t feature, float salt, float low, float high);   // from the feature id: no random generator
 float FellDraw(uint32_t n);   // R3b: the n-th felling draw in [0, 1): an integer hash, so the game's random generator is not drawn
 void Direction(float fx, float fz, float x, float z, int32_t feature, float& ux, float& uz);   // away from (x, z)

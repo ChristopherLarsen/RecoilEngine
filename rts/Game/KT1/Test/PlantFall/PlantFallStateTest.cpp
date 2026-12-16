@@ -74,6 +74,13 @@ KT1_CASE("PLANTFALL-AWAY", "R4: it falls away from the toucher; at the centre al
 	PF::Direction(5, 5, 5, 5, 4, x, z);
 	KT1_CHECK(x == 1);
 }
+KT1_CASE("PLANTFALL-PIECES", "02-049/055: resolve numbered child pieces without altering embedded numbers") {
+	KT1_CHECK(PF::UnnumberedPiece("plant2_tall_03") == "plant2_tall");
+	KT1_CHECK(PF::UnnumberedPiece("fern12") == "fern");
+	KT1_CHECK(PF::UnnumberedPiece("fir_") == "fir_");
+	KT1_CHECK(PF::UnnumberedPiece("001").empty());
+}
+
 KT1_CASE("PLANTFALL-CONTACT", "02-043/050: stem contact fells once, a nearby canopy only sways") {
 	KT1_CHECK(PF::StemWithin(3, -4, 5));
 	KT1_CHECK(!PF::StemWithin(4, -4, 5));

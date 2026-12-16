@@ -57,6 +57,13 @@ const std::vector<int32_t>& State::Singles(const std::string& biome) const {
 	return anySingles;
 }
 
+std::string UnnumberedPiece(const std::string& name) {
+	size_t end = name.size();
+	while (end > 0 && name[end - 1] >= '0' && name[end - 1] <= '9') --end;
+	if (end != name.size() && end > 0 && name[end - 1] == '_') --end;
+	return name.substr(0, end);
+}
+
 float Draw(int32_t feature, float salt, float low, float high) {
 	// DESIGN (map_plants.lua): a multiplicative hash of the id
 	const float h = Mod(static_cast<float>(feature) * 2654435761.0f + salt * 40503.0f, 4294967296.0f);
