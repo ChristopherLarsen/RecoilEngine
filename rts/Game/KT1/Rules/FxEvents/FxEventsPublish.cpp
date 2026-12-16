@@ -162,7 +162,8 @@ CoreFx::UnitFxSample Publisher::SampleOf(const CUnit& u, const CoreFx::UnitNeed&
 	s.radius = u.radius;
 	s.height = u.height;
 	if (u.activated) s.flags |= CoreFx::UnitFlag::Active;
-	if (u.isCloaked || (need.mayCloak && ParamIs(u.modParams, CLOAK_PARAM, 1.0f))) s.flags |= CoreFx::UnitFlag::Cloaked;
+	if ((need.mayCloak || u.isCloaked) && IntelCoverageApi::Cloaked(u.id, u.isCloaked || ParamIs(u.modParams, CLOAK_PARAM, 1.0f)))
+		s.flags |= CoreFx::UnitFlag::Cloaked;
 	if (u.beingBuilt) s.flags |= CoreFx::UnitFlag::BeingBuilt;
 	if (u.GetTransporter() != nullptr) s.flags |= CoreFx::UnitFlag::Carried;
 	if (IntelCoverageApi::SonarWorks(u.id)) s.flags |= CoreFx::UnitFlag::SonarWorks;       // 12-053

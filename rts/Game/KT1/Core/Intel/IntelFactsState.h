@@ -42,6 +42,7 @@ struct Sens {                         // one sensor kind's source (int_coverage 
 	Stamped st; Shots sh;
 	Placed pc;
 	bool trail = false; float tlx = 0, tlz = 0, tr2 = 0, tce = 0;   // radar's leaving point (DESIGN)
+	bool Emitting(int owner) const { return has && hasDr && dr > 0 && pc.placed && pc.a == owner; }
 };
 
 struct Src {

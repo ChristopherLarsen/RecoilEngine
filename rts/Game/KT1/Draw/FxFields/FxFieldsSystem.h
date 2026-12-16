@@ -64,9 +64,9 @@ private:
 	struct Shock { float x, y, z, radius, born, life; };
 	void AddShock(const Core::Fx::Blast& m);
 	bool GatherShocks();                            // true: one is drawn
-	struct Ping { float x, y, z, born; };
+	struct Ping { float x, y, z, born; int unit, observer; bool fullView; };
 	void ScanPings(const DrawContext& ctx);         // 12-053: a ring for each working sonar whose pulse is due this step
-	bool GatherPings();                             // true: one is drawn
+	bool GatherPings(const DrawContext& ctx);       // true: one is drawn
 
 	FxFieldsConfig config;
 	KT1::FxDraw::RosterConfig roster;

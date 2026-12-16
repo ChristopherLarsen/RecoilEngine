@@ -31,6 +31,7 @@ void Reset();
 void Slot(int slot, int unit);                   // unit -1: a hole
 void Fresh(int unit, bool on);
 void Unsettle(int unit);
+bool SonarLive(int unit, int owner);
 bool Run(const std::vector<int32_t>& cand, bool part, int n, int frame, int stamp, bool all0, Out& out);
 const IntelFactsCore::Row* RowOf(int slot);      // nullptr: no such slot
 const IntelFactsCore::Cfg* Config();

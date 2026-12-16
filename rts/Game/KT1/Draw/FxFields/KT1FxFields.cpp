@@ -125,6 +125,7 @@ void System::Kill() {
 	cloaks = {};
 	blasts = {};
 	depth = {};
+	pings.clear();
 	events.clear();
 	mayCloak.clear();
 	clock = {};
@@ -258,13 +259,20 @@ void System::ScanPings(const DrawContext& ctx) {
 		if (pings.size() >= MAX_PINGS) break;
 		const Core::Fx::UnitFxSample* s = samples->Current(id);
 		if (s == nullptr || (s->flags & Core::Fx::UnitFlag::SonarWorks) == 0 || !Core::SonarPulse::Due(lastStep, id, true, period)) continue;
-		if (!ctx.view.Unit(id, u) || !u.inLos) continue;
-		pings.push_back({u.drawPos.x, u.drawPos.y, u.drawPos.z, clock.now});
+		if (!ctx.view.Unit(id, u) || !u.inLos || u.hidden) continue;
+		const auto who = ctx.view.Viewer();
+		pings.push_back({u.drawPos.x, u.drawPos.y, u.drawPos.z, clock.now, id, who.allyTeam, who.fullView});
 	}
 }
 
-bool System::GatherPings() {
-	std::erase_if(pings, [&](const Ping& p) { return clock.now - p.born >= Core::SonarPulse::RING_LIFE_S; });
+bool System::GatherPings(const DrawContext& ctx) {
+	const auto who = ctx.view.Viewer();
+	std::erase_if(pings, [&](const Ping& p) {
+		UnitView u;
+		return clock.now < p.born || clock.now - p.born >= Core::SonarPulse::RING_LIFE_S
+			|| who.allyTeam != p.observer || who.fullView != p.fullView
+			|| !ctx.view.Unit(p.unit, u) || !u.inLos || u.hidden;
+	});
 	auto& list = cloaks.instances;
 	bool any = false;
 	for (const Ping& p: pings) {
@@ -406,8 +414,7 @@ void System::ScanCloaks(const DrawContext& ctx) {
 	if (clock.simNow < cloaks.nextScan && cloaks.nextScan - clock.simNow <= config.cloak.scan_s) return;
 	cloaks.nextScan = clock.simNow + config.cloak.scan_s;
 	const auto* samples = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
-	const auto* defs = ctx.view.Snapshots<Core::Fx::UnitDefFx>();
-	if (samples == nullptr || defs == nullptr) return;
+	if (samples == nullptr) return;
 	const SwitchState s = KT1::FxDraw::View().State(Switch::Cloak);
 	std::vector<int> gone;
 	for (const int id: cloaks.units.SlotIds())
@@ -421,10 +428,7 @@ void System::ScanCloaks(const DrawContext& ctx) {
 		const bool inField = (sample->flags & Core::Fx::UnitFlag::InCloakField) != 0;   // 12-006: the field's look on any unit in it
 		const bool mayOwn = u.defId < static_cast<int>(mayCloak.size()) && mayCloak[u.defId] != 0;
 		if (!mayOwn && !inField && cloaks.units.SlotOf(id) == Core::DenseIndex::NONE) continue;   // a unit that left the field is still tracked, to fade
-		const Core::Fx::UnitDefFx* def = mayOwn ? defs->Current(u.defId) : nullptr;
-		if (mayOwn && def == nullptr) continue;
-		const bool own = mayOwn && ((sample->flags & Core::Fx::UnitFlag::Cloaked) != 0
-			|| ((def->flags & Core::Fx::UnitDefFlag::CloakByDef) != 0 && (sample->flags & Core::Fx::UnitFlag::Active) != 0));
+		const bool own = mayOwn && (sample->flags & Core::Fx::UnitFlag::Cloaked) != 0;
 		const bool cloaked = Core::IntelCoverage::CloakShown(own, inField);
 		const Core::DenseIndex::Slot at = cloaks.units.SlotOf(id);
 		if (at == Core::DenseIndex::NONE) {
@@ -448,7 +452,7 @@ bool System::GatherCloaks(const DrawContext& ctx) {
 	UnitView u;
 	for (Core::DenseIndex::Slot i = 0; i < cloaks.units.Size() && static_cast<int32_t>(list.items.size()) < list.max; ++i) {
 		const int id = cloaks.units.IdOf(i);
-		if (!ctx.view.Unit(id, u)) continue;
+		if (!ctx.view.Unit(id, u) || u.hidden || !u.inLos) continue;
 		const Relation rel = RelationOf(u.team, u.allyTeam, v.LocalTeam(), v.LocalAllyTeam(), v.FullView());
 		const CloakDrawing d = DrawingOf(config.cloak, cloaks.cloaks[i], clock.now, rel, rel != Relation::Enemy || u.inLos);
 		if (d.mode == CloakMode::None || !camera->InView(u.drawPos, u.radius * CLOAK_VIEW)) continue;
@@ -506,7 +510,7 @@ void System::World(const DrawContext& ctx) {
 	}
 	bool haze = GatherCloaks(ctx);
 	haze = GatherShocks() || haze;
-	GatherPings();
+	GatherPings(ctx);
 	const bool refract = haze && !KT1::FxDraw::View().State(Switch::Cloak).limiting;
 	if (refract) ++cloaks.stats.refract;
 	cloakRenderer.Draw(cloaks.instances, ctx.facts, clock.now, refract);

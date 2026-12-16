@@ -55,7 +55,7 @@ public:
 	const std::vector<JamAction>& Begin(int32_t f);          // the unit list and the jammers' decisions
 	const std::vector<Note>& Run(int32_t f, bool changed);   // the pass; changed: fakes were made or removed since Begin
 	bool SonarWorks(int32_t unit) const;                     // 12-053: it has a sonar and that sonar is on, built, carried by none, not stunned
-	bool InCloakField(int32_t unit) const;                   // 12-006: inside a live cloak field of its own army, as of this step's Begin
+	bool InCloakField(int32_t unit) const;                   // 12-006: same field index as the detection pass
 
 	Core::IntelCoverage::State state;
 
@@ -116,8 +116,7 @@ private:
 	IntelFactsApi::Out out;                      // scratch from here
 	std::vector<int32_t> cand, slice, turnList, freshList;
 	std::vector<JamAction> actions;
-	struct CloakCircle { float x, z, r; int32_t army; };     // r in elmos
-	std::vector<CloakCircle> cloakCircles;                   // the live cloak fields this step (Begin)
+	bool hasCloakSource = false;                            // no field lookups for rosters without cloak fields
 	std::vector<Note> notes;
 };
 

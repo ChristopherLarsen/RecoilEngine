@@ -15,6 +15,21 @@ using namespace KT1::IntelFactsCore;
 using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::Writer;
 
+KT1_CASE("INTEL-EMITTING", "12-053: dormant, zero-range and transferred sensors cannot emit a pulse") {
+	Sens s;
+	s.has = s.hasDr = true;
+	s.dr = 30.0f;
+	s.pc.a = 1;
+	KT1_CHECK(!s.Emitting(1));
+	s.pc.placed = true;
+	KT1_CHECK(s.Emitting(1) && !s.Emitting(2));
+	s.hasDr = false;
+	KT1_CHECK(!s.Emitting(1));
+	s.hasDr = true;
+	s.dr = 0;
+	KT1_CHECK(!s.Emitting(1));
+}
+
 namespace {
 	constexpr int UNITS = 50;        // the unit limit of these cases
 	constexpr float CELL = 3.0f;     // the vision cell (SF-010b's)
