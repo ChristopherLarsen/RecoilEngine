@@ -6,6 +6,14 @@ namespace KT1::Core::Move {
 
 enum class PropContact { Default, Solid, PassThrough, KnockDown };
 
+// Site clearing must cover the full footprint of building obstructions, including
+// passable rocks. Keep physical blockers in the check for the engine's yard map.
+template<typename Params>
+bool PropSiteFootprint(const Params& params, bool collidable) {
+	const auto building = params.find("blocks_building");
+	return collidable || (building != params.end() && building->second == "1");
+}
+
 template<typename Params>
 PropContact PropPath(const Params& params) {
 	const auto path = params.find("blocks_path");

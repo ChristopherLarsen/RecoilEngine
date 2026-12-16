@@ -9,6 +9,7 @@
 #include <variant>
 
 #include "PlacementAdapter.h"
+#include "Game/KT1/Core/Move/PropPath.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 
@@ -62,7 +63,7 @@ bool TestMoveOrder(const UnitDef* ud, float x, float y, float z) {
 
 // game_placement Prop: position and the half sizes of a blocking prop's footprint, else none
 P::Prop PropOf(const CFeature& f) {
-	const bool blocking = f.def != nullptr && f.def->collidable;
+	const bool blocking = f.def != nullptr && Core::Move::PropSiteFootprint(f.def->customParams, f.def->collidable);
 	return {f.id, f.pos.x, f.pos.z, blocking ? static_cast<float>(f.xsize * HALF_PER_SQUARE) : 0.0f,   // port 02-058: the instance's rotated size, as the blocking map uses
 		blocking ? static_cast<float>(f.zsize * HALF_PER_SQUARE) : 0.0f};
 }

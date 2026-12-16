@@ -7,6 +7,17 @@
 
 using namespace KT1::Core::Move;
 
+KT1_CASE("MOVE-PROP-SITE", "02-005: walkable boulders and nonblocking crate models still occupy a building site") {
+	std::map<std::string, std::string> props{{"blocks_path", "0"}, {"blocks_building", "1"}};
+	KT1_CHECK(PropPath(props) == PropContact::PassThrough && PropSiteFootprint(props, false));
+	props["blocks_path"] = "1";
+	KT1_CHECK(PropPath(props) == PropContact::Solid && PropSiteFootprint(props, false));
+	props["blocks_building"] = "0";
+	KT1_CHECK(!PropSiteFootprint(props, false) && PropSiteFootprint(props, true));
+	props.clear();
+	KT1_CHECK(!PropSiteFootprint(props, false) && PropSiteFootprint(props, true));
+}
+
 KT1_CASE("MOVE-PROP-PATH", "02-119/05-046: hard obstacles, nonblocking scenery and plant contacts stay distinct") {
 	std::map<std::string, std::string> props;
 	KT1_CHECK(PropPath(props) == PropContact::Default); // untagged wreck
