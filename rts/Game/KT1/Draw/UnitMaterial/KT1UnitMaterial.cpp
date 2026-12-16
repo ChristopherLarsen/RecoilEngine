@@ -110,6 +110,7 @@ public:
 		KT1PlainShadow::hiddenFirst = false;   // the flag outlives a game
 		DrawPhases::Add(this);
 		UnitArtShade::Reset();
+		if (!SpringVersion::IsHeadless()) UnitArtShade::InitModelScales();
 		shadingWanted = !ModOptionIs("kt1_unitmaterial_shading", "0") && !ModOptionIs("art_shader", "0");
 		current = this;
 		ownRedraw = !CFileHandler::FileExists("LuaUI/Widgets/gfx_select_bright.lua", SPRING_VFS_ZIP);

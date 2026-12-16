@@ -21,6 +21,7 @@
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Textures/NamedTextures.h"
 #include "Rendering/Units/KT1PlainShadow.h"
+#include "Sim/Units/Unit.h" // KT1 lint: allow draw-sim-include reads the draw unit and its local model
 #include "Sim/Units/UnitDef.h"          // KT1 lint: allow draw-sim-include the table is made from the unit definitions, once
 #include "Sim/Units/UnitDefHandler.h"   // KT1 lint: allow draw-sim-include the table is made from the unit definitions, once
 #include "System/Log/ILog.h"
@@ -31,6 +32,7 @@ namespace {
 namespace UM = Core::UnitMaterial;
 
 struct State {
+	std::vector<float> modelScales;
 	std::vector<std::string> normalByType;    // by texture type; empty: the stock shading
 	std::vector<int> defs;                    // the definitions of those types
 	std::vector<uint8_t> shadedDef;           // by definition id
@@ -133,6 +135,32 @@ void SetOn(bool on) {
 }
 
 void SetConstruction(bool on) { s.construction = on; }
+
+void InitModelScales() {
+	s.modelScales.assign(unitDefHandler->NumUnitDefs() + 1, 1.0f);
+	for (const UnitDef& def : unitDefHandler->GetUnitDefsVec()) {
+		if (def.id <= 0) continue;
+		s.modelScales[def.id] = UM::CommanderScale(Param(def, "art_model"));
+	}
+}
+
+float ModelScale(const CUnit* unit) {
+	const auto id = static_cast<size_t>(unit->unitDef->id);
+	return id < s.modelScales.size() ? s.modelScales[id] : 1.0f;
+}
+
+// Legacy and Lua-material draws work in the unit's local coordinate frame.
+void DrawLocalModel(const CUnit* unit) {
+	const float scale = ModelScale(unit);
+	if (scale == 1.0f) {
+		unit->localModel.Draw();
+		return;
+	}
+	glPushMatrix();
+	glScalef(scale, scale, scale);
+	unit->localModel.Draw();
+	glPopMatrix();
+}
 
 void Reset() {
 	SetShading(false);

@@ -9,6 +9,8 @@
 #ifndef KT1_DRAW_UNIT_ART_SHADE_H
 #define KT1_DRAW_UNIT_ART_SHADE_H
 
+class CUnit;
+
 namespace Shader { struct IProgramObject; }
 
 namespace KT1::UnitArtShade {
@@ -21,6 +23,22 @@ void SetOn(bool on);
 void SetConstruction(bool on);
 // a new game: forget the table
 void Reset();
+
+// Set once per game, independent of the shading path. Only the two render
+// transforms are scaled; both animation samples retain the same world origin.
+void InitModelScales();
+float ModelScale(const CUnit* unit);
+void DrawLocalModel(const CUnit* unit);
+
+template<typename T, typename Pose>
+inline void ScaleWorld(const T*, Pose&, Pose&) {} // features
+
+template<typename Pose>
+inline void ScaleWorld(const CUnit* unit, Pose& prev, Pose& curr) {
+	const float scale = ModelScale(unit);
+	prev.s *= scale;
+	curr.s *= scale;
+}
 
 // the engine shades this definition now
 bool Shades(int unitDefID);

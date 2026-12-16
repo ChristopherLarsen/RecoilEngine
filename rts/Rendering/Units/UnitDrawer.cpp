@@ -312,7 +312,7 @@ void CUnitDrawerGLSL::DrawUnitModel(const CUnit* unit, bool noLuaCall) const
 	if (!noLuaCall && unit->luaDraw && eventHandler.DrawUnit(unit))
 		return;
 
-	unit->localModel.Draw();
+	KT1::UnitArtShade::DrawLocalModel(unit); // KT1 hook: visual model scale
 }
 
 void CUnitDrawerGLSL::DrawUnitNoTrans(const CUnit* unit, uint32_t preList, uint32_t postList, bool lodCall, bool noLuaCall) const

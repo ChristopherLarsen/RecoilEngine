@@ -18,6 +18,15 @@ ArtDef Def(int id, int type, bool art, const char* artModel, const char* path) {
 
 } // namespace
 
+KT1_CASE("UNITMAT-COMMANDER-SCALE", "only the four base Commander models get visual scale factors") {
+	KT1_CHECK(CommanderScale("t0_land_cmd_a") == 0.80f);
+	KT1_CHECK(CommanderScale("t0_land_cmd_x") == 1.95f);
+	KT1_CHECK(CommanderScale("t0_land_cmd_y") == 0.73f);
+	KT1_CHECK(CommanderScale("t0_land_cmd_z") == 1.24f);
+	KT1_CHECK(CommanderScale("t3_land_deputy_a") == 1.0f);
+	KT1_CHECK(CommanderScale("") == 1.0f);
+}
+
 KT1_CASE("UNITMAT-BUILD-LAYER", "20-059: progress is measured from the model's own foundation even with an offset pivot") {
 	const auto layer = ConstructionLayer(0.25f, -4.0f, 32.0f);
 	KT1_CHECK(layer.remaining == 0.75f && (4.0f - layer.base) * layer.inverseHeight == 0.25f);

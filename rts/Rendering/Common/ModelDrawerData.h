@@ -19,6 +19,7 @@
 #include "Rendering/Env/IWater.h"
 #include "Map/ReadMap.h"
 #include "Game/Camera.h"
+#include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h" // KT1 hook: visual model scale
 #include "Game/GlobalUnsynced.h"
 #include "Game/CameraHandler.h"
 
@@ -169,8 +170,9 @@ inline void CModelDrawerDataBase<T>::UpdateObjectTrasform(const T* o)
 
 	ScopedTransformMemAlloc& stma = GetObjectTransformMemAlloc(o);
 
-	const auto& tmPrev = o->preFrameTra;
-	const auto  tmCurr = Transform::FromMatrix(o->GetTransformMatrix(true)); //synced transform
+	auto tmPrev = o->preFrameTra;
+	auto tmCurr = Transform::FromMatrix(o->GetTransformMatrix(true)); //synced transform
+	KT1::UnitArtShade::ScaleWorld(o, tmPrev, tmCurr); // KT1 hook: visual model scale
 
 	// conditionally update new and prev synced positions
 	stma.UpdateIfChanged(0, tmPrev);

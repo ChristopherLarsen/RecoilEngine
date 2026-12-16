@@ -14,6 +14,16 @@
 
 namespace KT1::Core::UnitMaterial {
 
+// DESIGN: owner-approved visual proportions (2026-12-16), relative to the
+// finished KT1 models. The quadruped is sized by projected body area.
+constexpr float CommanderScale(std::string_view model) {
+	if (model == "t0_land_cmd_a") return 0.80f;
+	if (model == "t0_land_cmd_x") return 1.95f;
+	if (model == "t0_land_cmd_y") return 0.73f;
+	if (model == "t0_land_cmd_z") return 1.24f;
+	return 1.0f;
+}
+
 // one unit definition and its model
 struct ArtDef {
 	int defId = 0;
