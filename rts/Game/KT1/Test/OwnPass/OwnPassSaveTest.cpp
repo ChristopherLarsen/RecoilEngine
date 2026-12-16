@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/OwnPass/OwnPassState.h"
+#include "Game/KT1/Core/OwnPass/Approach.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -68,6 +69,20 @@ bool Refused(const std::string& bytes, size_t units = UNITS) {
 }
 
 } // namespace
+
+KT1_CASE("OWNP-APPROACH", "03-024 a passing pair opens only while closing within both radii") {
+	// Played OwnPass ahead and search margin are 24 and 64 elmos.
+	KT1::Core::OwnPass::Mover h{1, 0, 120.0f, 8.0f, 100.0f, 100.0f, 1.0f, 0.0f, 1};
+	KT1_CHECK(h.Approaches(136.0f, 100.0f, 4.0f, 24.0f, 64.0f));
+	KT1_CHECK(!h.Approaches(137.0f, 100.0f, 4.0f, 24.0f, 64.0f));
+	KT1_CHECK(!h.Approaches(136.0f, 100.0f, 4.0f, 24.0f, 3.0f));
+	KT1_CHECK(!h.Approaches(80.0f, 100.0f, 4.0f, 24.0f, 64.0f));
+	KT1_CHECK(!h.Approaches(100.0f, 80.0f, 4.0f, 24.0f, 64.0f));
+	h.vx = 0.0f;
+	h.vz = -1.0f;
+	KT1_CHECK(h.Approaches(100.0f, 80.0f, 4.0f, 24.0f, 64.0f));
+	KT1_CHECK(!h.Approaches(100.0f, 120.0f, 4.0f, 24.0f, 64.0f));
+}
 
 KT1_CASE("OWNP-SAVE-ROUNDTRIP", "a loaded OwnPass state writes the same bytes; every kept value comes back, walkAt rebuilt") {
 	std::vector<char> held;

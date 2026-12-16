@@ -4,7 +4,7 @@
 // hold (MoveCtrl, blocking flags) and the release (apart test, order replay) of the few open pairs.
 //
 // Replaces:   LuaRules/Gadgets/mov_own_pass.lua (the walk and search; PassHold has the hold and release, and runs this from its pass)
-// Switch:     mod option kt1_ownpass (default off)
+// Switch:     mod option kt1_ownpass (default on)
 // Config:     gamedata/kt1/ownpass.lua or, with kt1_jsonconfig, data/kt1/ownpass.json (OwnPassConfig.h)
 //               slice          frames between the speed reads of one unit (DESIGN 3)
 //               ahead          elmos beyond the two sizes at which the light unit stops blocking (DESIGN 24)
@@ -24,7 +24,7 @@
 //   1. every ground mover (canmove, not canfly) whose id % slice == f % slice re-reads whether it moves (speed above idle_speed);
 //      the last read stays between. Moving units set the heaviest mass per team and the largest size.
 //   2. a ground mover on its slice frame that is not open, not moving, lighter than its team's heaviest mover and standing
-//      (speed below idle_speed, empty command queue) looks for a moving unit of its team, heavier, within the heavy's size + ahead
+//      (speed below idle_speed, empty command queue) looks for a heavier unit of its team and move class closing within the heavy's size + ahead
 //      + search_margin and within the two sizes + ahead of it; the earliest listed one found opens the pair: an event (light, heavy).
 // Determinism: the walks are over ids 0..MaxUnits in order and over the list, whose order is set by the Created and
 // Destroyed calls alone; float maths on synced state (position, speed, def mass and size) in one fixed
@@ -50,6 +50,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/OwnPass/OwnPassState.h"
+#include "Game/KT1/Core/OwnPass/Approach.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/OwnPass/OwnPassConfig.h"
 #include "Game/KT1/KT1UnitData.h"
@@ -219,13 +220,7 @@ public:
 			for (const Mover& h : movers) {
 				if (h.team != t || !(h.mass > mass[d]) || h.mclass != mclass[d]) continue;
 				if (first >= 0 && listed[h.id] > listed[first]) continue;
-				const float dx = light->pos.x - h.x, dz = light->pos.z - h.z;
-				// DESIGN: only a heavy one closing on the light one (velocity toward it) opens a pair; one moving away or across does not
-				if (h.vx * -dx + h.vz * -dz <= 0.0f) continue;
-				const float dd = dx * dx + dz * dz;
-				const float rr = h.size + ls + ahead;
-				const float rh = h.size + ahead + margin;
-				if (dd <= rh * rh && dd <= rr * rr) first = h.id;
+				if (h.Approaches(light->pos.x, light->pos.z, ls, ahead, margin)) first = h.id;
 			}
 			if (first >= 0 && events.size() < MAX_EVENTS) {
 				isOpen[id] = 1;
@@ -324,7 +319,7 @@ private:
 	int appeared = 0;                     // units listed so far
 	std::vector<int> walk;                // the listed unit ids, in the Lua list's order
 	std::vector<int> walkAt;              // per unit id: its index in walk + 1, 0: not in it
-	struct Mover { int id, team; float mass, size, x, z, vx, vz; int mclass; };
+	using Mover = Core::OwnPass::Mover;
 	std::vector<Mover> movers;            // this frame
 	std::vector<int> late;                // scratch: ground movers not listed yet
 	std::vector<float> heaviest;          // per team, this frame
