@@ -63,15 +63,18 @@ inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, Sh
 	}
 	const int period = std::max(1, Frames(d.period, fps));
 	if (d.pulse > 0) {   // CMB-013 R4: on for the pulse once a period, counted from its first hit on a target
-		if (s.pulseTarget != target || s.cycle == UNSET) { s.pulseTarget = target; s.cycle = f; }
+		if (s.pulseTarget != target || s.cycle == UNSET) {
+			s.pulseTarget = target;
+			s.cycle = f;
+			s.paidCycle = UNSET;   // offsets are relative to this target's cycle
+		}
 		const int t = (f - s.cycle) % period;
 		constexpr float SLACK = 1e-6f;   // DESIGN: m3_unit.lua's rounding slack
 		if (t >= d.pulse * fps - SLACK) return true;
 		if (d.cost > 0 && s.paidCycle == f - s.cycle - t) return false;   // paid once a cycle
 	}
 	if (d.cost <= 0) return false;
-	if (!w.HasCharge()) return !w.Pay(d.cost);
-	const bool ok = w.Fire();
+	const bool ok = w.HasCharge() ? w.Fire() : w.Pay(d.cost);
 	if (ok && d.pulse > 0) s.paidCycle = f - s.cycle - (f - s.cycle) % period;
 	return !ok;
 }

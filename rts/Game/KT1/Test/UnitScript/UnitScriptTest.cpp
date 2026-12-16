@@ -139,6 +139,29 @@ KT1_CASE("UNITSCRIPT-03", "a shot's energy: the charge rule, or the store; a pul
 	KT1_CHECK(!Block(d, s, 1, 30, 10, w) && w.fired == 3);
 }
 
+KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: pay once per pulse, without carrying credit to another target") {
+	ShotDef d;
+	d.pulse = 0.5f;
+	d.period = 2;
+	d.cost = 5;
+	ShotState s;
+	World w;
+	KT1_CHECK(!Block(d, s, 1, 10, 10, w) && w.paid == 5);
+	KT1_CHECK(!Block(d, s, 1, 11, 10, w) && w.paid == 5);
+	w.rich = false;
+	KT1_CHECK(Block(d, s, 2, 12, 10, w) && w.paid == 5);
+	w.rich = true;
+	KT1_CHECK(!Block(d, s, 2, 13, 10, w) && w.paid == 10);
+	KT1_CHECK(!Block(d, s, 2, 32, 10, w) && w.paid == 15);
+	w.charge = true;
+	KT1_CHECK(!Block(d, s, 3, 33, 10, w) && w.fired == 1);
+	w.full = false;
+	KT1_CHECK(Block(d, s, 4, 34, 10, w));
+	w.full = true;
+	KT1_CHECK(!Block(d, s, 4, 35, 10, w) && w.fired == 2);
+	KT1_CHECK(!Block(d, s, 4, 36, 10, w) && w.fired == 2);
+}
+
 KT1_CASE("UNITSCRIPT-04", "pm/aim.lua: an unpacking weapon and a charge at a ground point") {
 	ShotDef d; d.unpack = true;
 	ShotState s;
