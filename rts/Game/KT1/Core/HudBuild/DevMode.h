@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/HudKit/UnitText.h"
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <string_view>
 
@@ -50,6 +51,34 @@ inline bool Allowed(const HudKit::Def& def, char own) {
 	const char f = FactionOf(def);
 	return f == 0 || f == own;
 }
+
+// 27-012: the cheat picker is independent of the player's normal build list.
+struct SpawnFilter {
+	static constexpr std::array FACTIONS{'\0', 'a', 'x', 'y', 'z'};
+	enum Kind { Units, Land, Air, Naval, Structures, Props };
+	static constexpr std::array KINDS{"All units", "Land", "Air", "Naval", "Structures", "Props"};
+	size_t faction = 0, type = Units;
+	int tier = 0;
+	bool Matches(const HudKit::Def& d) const {
+		if (type == Props || (faction && FactionOf(d) != FACTIONS[faction])) return false;
+		const auto cls = HudKit::ClassOf(d);
+		const int tech = static_cast<int>(d.Number("tier").value_or(d.Number("eco_tier").value_or(
+			d.Number("techlevel").value_or(cls.tier.value_or(1)))));
+		if (tier && tier != tech) return false;
+		if (type == Units) return true;
+		const bool naval = cls.domain == "Naval" || d.minWaterDepth > 0.0f;
+		return type == (d.Structure() ? Structures : d.canFly ? Air : naval ? Naval : Land);
+	}
+	static bool Placeable(std::string_view name) {
+		return !name.empty() && name != "all" && name.find_first_not_of("0123456789") != std::string_view::npos
+			&& name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") == std::string_view::npos;
+	}
+	static int NextArmy(const std::vector<int>& armies, int current) {
+		if (armies.empty()) return current;
+		const auto it = std::find(armies.begin(), armies.end(), current);
+		return it == armies.end() || it + 1 == armies.end() ? armies.front() : *(it + 1);
+	}
+};
 
 } // namespace KT1::Core::DevMode
 

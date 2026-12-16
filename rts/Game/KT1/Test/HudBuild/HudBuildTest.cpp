@@ -7,6 +7,30 @@
 using namespace KT1::Core::HudBuild;
 namespace HK = KT1::Core::HudKit;
 
+KT1_CASE("HUD-SPAWN-FILTER", "27-012: combine faction, unit type and tech, cycle real armies and list one object per row") {
+	using KT1::Core::DevMode::SpawnFilter;
+	HK::Def d;
+	d.params["eco_code"] = "T2-AIR-ENG-X";
+	d.canFly = true;
+	d.speed = 10;
+	SpawnFilter f;
+	KT1_CHECK(f.Matches(d));
+	f.faction = 2;
+	f.type = SpawnFilter::Air;
+	f.tier = 2;
+	KT1_CHECK(f.Matches(d));
+	f.tier = 3;
+	KT1_CHECK(!f.Matches(d));
+	f.tier = 0;
+	f.faction = 1;
+	KT1_CHECK(!f.Matches(d));
+	f.faction = 0;
+	f.type = SpawnFilter::Props;
+	KT1_CHECK(!f.Matches(d));
+	KT1_CHECK(f.Placeable("tree_02") && !f.Placeable("all") && !f.Placeable("tree 2"));
+	KT1_CHECK(f.NextArmy({0, 3}, 0) == 3 && f.NextArmy({0, 3}, 3) == 0);
+}
+
 KT1_CASE("HUD-MOBILE-PRODUCT", "mobile product positions are per factory and mirror at the map edge") {
 	KT1_CHECK(ProductSiteX(120, 512) == 160 && ProductSiteX(500, 512) == 460);
 	KT1_CHECK(ProductSiteX(472, 512) == 432);

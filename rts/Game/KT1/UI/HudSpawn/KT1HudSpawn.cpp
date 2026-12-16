@@ -11,6 +11,8 @@
 // Doors:      action kt1_spawnmenu toggles the menu; api hudSpawn.Open / hudSpawn.Close for the game menu
 
 #include "Game/KT1/Core/MatchGuard/Guard.h"
+#include "Game/KT1/Core/HudBuild/DevMode.h"
+#include "Game/KT1/Host/DrawView.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
@@ -30,6 +32,7 @@ namespace {
 namespace M = HudMatch;
 namespace G = Core::MatchGuard;
 namespace U = HudUnits;
+using Core::DevMode::SpawnFilter;
 
 constexpr char NAME[] = "HudSpawn";
 constexpr float ROW = 22.0f, WIDTH = 260.0f, LEFT = 40.0f, TOP_GAP = 90.0f, TEXT = 14.0f, PAD = 8.0f;   // DESIGN: popup layout, pixels
@@ -48,12 +51,15 @@ protected:
 			{"action", "kt1_spawnmenu", "toggle"}, {"api", "hudSpawn.Open", "open"}, {"api", "hudSpawn.Close", "close"},
 		}};
 	}
-	void Update(float) override { if (M::ModOption("kt1_hudspawn_test") == "1") Test(); }
+	void Update(float) override {
+		if (!M::Cheating()) unit.clear();
+		if (M::ModOption("kt1_hudspawn_test") == "1") Test();
+	}
 	int Event(const std::string& name) override {
 		if (name == "screen") Screen();
-		else if (name == "toggle") Show(!menu);
+		else if (name == "toggle") Show(!menu && unit.empty());
 		else if (name == "open") Show(true);
-		else if (name == "close") { Show(false); unit.clear(); }
+		else if (name == "close") Show(false);
 		else if (name == "press") {
 			lua_pushboolean(L, Press(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));
 			return 1;
@@ -62,7 +68,7 @@ protected:
 	}
 
 private:
-	enum Row { SWITCH, PREVIOUS, NEXT, FIRST_UNIT };   // the rows above the unit names
+	enum Row { SWITCH, ARMY, TYPE, FACTION, TIER, PREVIOUS, NEXT, FIRST_UNIT };   // the rows above the unit names
 
 	static bool Allowed() {   // the test MatchGuard clears cheats by
 		const float value = M::Float(M::GameParam("mch_cheats"), -1.0f);   // DESIGN: -1, no value
@@ -71,16 +77,28 @@ private:
 	}
 	void Show(bool on) {
 		menu = on;
-		if (on) Load();
+		unit.clear();
+		if (on) {
+			if (team < 0) team = M::MyTeam();
+			Load();
+		}
 		if (on) LOG("[HUDSPAWN] menu open rows=%zu", M::Cheating() ? Rows() : size_t(1));
 		else LOG("[HUDSPAWN] menu close");
 	}
-	void Load() {   // the unit names, once
-		if (!names.empty()) return;
-		for (int id = 1; id <= U::Count(); ++id)
-			if (const auto* def = U::Find(id); def != nullptr && !def->name.empty()) names.push_back(def->name);
+	void Load() {
+		names.clear();
+		if (filter.type == SpawnFilter::Props) {
+			const DrawView view;
+			for (int id = 1; id <= view.FeatureDefCount(); ++id) {
+				FeatureDefView def;
+				if (view.FeatureDefInfo(id, def) && SpawnFilter::Placeable(def.name) && U::Named(std::string(def.name)) == nullptr)
+					names.emplace_back(def.name);
+			}
+		} else for (int id = 1; id <= U::Count(); ++id)
+			if (const auto* def = U::Find(id); def != nullptr && SpawnFilter::Placeable(def->name) && filter.Matches(*def)) names.push_back(def->name);
 		std::sort(names.begin(), names.end());
 		names.erase(std::unique(names.begin(), names.end()), names.end());
+		page = std::min(page, Pages() - 1);
 	}
 	size_t Pages() const { return std::max<size_t>(1, (names.size() + PAGE - 1) / PAGE); }
 	size_t Rows() const { return FIRST_UNIT + (M::Cheating() ? std::min(PAGE, names.size() - std::min(names.size(), page * PAGE)) : 0); }
@@ -91,15 +109,27 @@ private:
 	}
 	std::string RowText(size_t i) const {
 		if (i == SWITCH) return !Allowed() ? "Cheats: not allowed in this match" : (M::Cheating() ? "Cheats: on (click: off)" : "Cheats: off (click: on)");
-		if (i == PREVIOUS) return "< Previous page";
+		if (i == ARMY) {
+			const auto army = M::Army(team);
+			return "Army " + std::to_string(team) + (army ? "  " + army->name : "");
+		}
+		if (i == TYPE) return std::string("Type  ") + SpawnFilter::KINDS[filter.type];
+		if (i == FACTION || i == TIER) {
+			if (filter.type == SpawnFilter::Props) return i == TIER ? "Tech  -" : "Faction  -";
+			if (i == TIER) return filter.tier ? "Tech  T" + std::to_string(filter.tier) : "Tech  All";
+			return filter.faction ? "Faction  " + std::string(Core::DevMode::TagOf(SpawnFilter::FACTIONS[filter.faction]).text) : "Faction  All";
+		}
+		if (i == PREVIOUS) return names.empty() ? "No matches" : "< Previous page";
 		if (i == NEXT) return "Next page > (" + std::to_string(page + 1) + "/" + std::to_string(Pages()) + ")";
 		return names[page * PAGE + (i - FIRST_UNIT)];
 	}
 	void Screen() {
 		if (hidden) return;
 		const auto view = HudKit::ViewSize();
-		if (!unit.empty())
-			HudDraw::Text("Spawning " + unit + ": left click places it, right click ends", LEFT, view.height - TOP_GAP + ROW, TEXT, {1.0f, 0.9f, 0.4f, 1.0f});
+		if (!unit.empty()) {
+			HudDraw::Text("Spawning " + unit + " for army " + std::to_string(team) + ": left click places it, right click ends", LEFT, view.height - TOP_GAP + ROW, TEXT, {1.0f, 0.9f, 0.4f, 1.0f});
+			HudDraw::End();
+		}
 		if (!menu) return;
 		const size_t rows = M::Cheating() ? Rows() : 1;
 		HudDraw::Rect({0.0f, 0.0f, 0.0f, 0.75f}, {LEFT - PAD, RowBox(rows - 1).y0 - PAD, LEFT + WIDTH + PAD, view.height - TOP_GAP + PAD});
@@ -111,8 +141,8 @@ private:
 	}
 	bool Press(float x, float y, int button) {
 		const auto view = HudKit::ViewSize();
-		if (!unit.empty() && button == RIGHT_BUTTON) {
-			unit.clear();
+		if ((!unit.empty() || menu) && button == RIGHT_BUTTON) {
+			Show(false);
 			LOG("[HUDSPAWN] spawn ended");
 			return true;
 		}
@@ -126,7 +156,7 @@ private:
 			}
 		}
 		if (!unit.empty() && button == LEFT_BUTTON && M::Cheating()) {
-			const auto at = HudScene::Ground(x, view.height - y);   // the point as from the view's top left
+			const auto at = HudScene::Ground(x, view.height - 1.0f - y);   // the point as from the view's top left
 			if (!at) return true;
 			Place(*at);
 			return true;
@@ -136,7 +166,7 @@ private:
 	void Place(const HudScene::Spot& at) {
 		const std::string where = std::to_string(static_cast<int>(at.x)) + "," + std::to_string(static_cast<int>(at.y)) + "," + std::to_string(static_cast<int>(at.z));
 		LOG("[HUDSPAWN] place %s @%s", unit.c_str(), where.c_str());
-		RunCommand("give " + unit + " @" + where);
+		RunCommand("give " + unit + " " + std::to_string(team) + " @" + where);
 	}
 	int Count(int def) const {   // my units of this kind
 		int n = 0;
@@ -173,6 +203,17 @@ private:
 		if (i == SWITCH) {
 			if (Allowed()) RunCommand(M::Cheating() ? "cheat 0" : "cheat 1");
 			if (M::Cheating()) unit.clear();
+		} else if (i == ARMY) {
+			std::vector<int> armies;
+			for (const auto& army: M::Armies()) if (!army.gaia) armies.push_back(army.team);
+			team = SpawnFilter::NextArmy(armies, team);
+		} else if (i == TYPE || i == FACTION || i == TIER) {
+			if (i == TYPE) filter.type = (filter.type + 1) % SpawnFilter::KINDS.size();
+			else if (filter.type == SpawnFilter::Props) return;
+			else if (i == FACTION) filter.faction = (filter.faction + 1) % SpawnFilter::FACTIONS.size();
+			else filter.tier = (filter.tier + 1) % 5;   // all, then T1 through T4
+			page = 0;
+			Load();
 		} else if (i == PREVIOUS) page = (page + Pages() - 1) % Pages();
 		else if (i == NEXT) page = (page + 1) % Pages();
 		else {
@@ -182,6 +223,8 @@ private:
 		}
 	}
 
+	SpawnFilter filter;
+	int team = -1;
 	std::vector<std::string> names;
 	std::string unit;       // empty: not spawning
 	size_t page = 0;
