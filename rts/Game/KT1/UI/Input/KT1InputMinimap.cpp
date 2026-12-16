@@ -1,9 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// Overview-map input (code/LuaUI/Widgets/hud_mminput.lua; UI-GAP-005 v3): a left press moves the camera and keeps tracking, a right
-// press is the main view's smart order there, a double click recentres close, the wheel zooms the main camera at the map point,
+// Overview-map input (code/LuaUI/Widgets/hud_mminput.lua; UI-GAP-005 v4): a left press moves the camera and keeps tracking, a right
+// press is the main view's smart order there, a double click recentres close, the wheel zooms the overview at the map point,
 // live positioned alerts flash on the map.
 
 #include "InputPanel.h"
+#include "Game/KT1/Core/Input/Minimap.h"
 
 #include "Game/KT1/KT1Register.h"
 #include "Game/UI/SupComMiniMapZoom.h"
@@ -24,7 +25,6 @@ namespace M = HudMatch;
 namespace U = HudUnits;
 
 constexpr char NAME[] = "InputMinimap";
-constexpr float DOUBLE = 0.35f;           // DESIGN: UI-SPEC 11.2, seconds
 constexpr float QUICK_ZOOM = 1200.0f;     // PLACEHOLDER: camera distance
 constexpr float FLASH_HZ = 2.0f;          // PLACEHOLDER
 constexpr float PICK = 1.0f / 80.0f;      // PLACEHOLDER: of the map's longer side
@@ -58,6 +58,7 @@ protected:
 			{"api", "hudMinimapInput.Drag", "move"},
 			{"api", "hudMinimapInput.Release", "release"},
 			{"api", "hudMinimapInput.ResetClick", "reset"},
+			{"on", "hidden", "reset"},
 			{"api", "hudMinimapInput.Order", "order"},
 			{"api", "hudMinimapInput.RightRelease", "right"},
 			{"lua", "minimapalerts", ""},
@@ -65,9 +66,8 @@ protected:
 		}};
 	}
 	void Taken() override {
-		drag = false;
+		gesture.Cancel();
 		right.reset();
-		lastClick.reset();
 	}
 	void Update(float) override {
 		Follow();
@@ -82,13 +82,15 @@ protected:
 		if (name == "world") return World(x, y);
 		if (name == "start") Command("minimap fullproxy 1");              // R3: a right click is the main view's order
 		else if (name == "move") {
-			if (drag) Look(ToWorld(x, y));
+			if (gesture.Move(x, y)) Look(ToWorld(x, y));
 		} else if (name == "right") RightRelease(x, y);
 		else if (name == "release") {
 			if (!ArgNil(2) && static_cast<int>(ArgNumber(2)) == Input::RIGHT_BUTTON) RightRelease(x, y);   // DESIGN: argument place
-			else if (std::exchange(drag, false)) Look(ToWorld(x, y));
-		} else if (name == "reset") lastClick.reset();
-		else if (name == "draw") Flashes();
+			else if (gesture.Release(x, y)) Look(ToWorld(x, y));
+		} else if (name == "reset") {
+			gesture.Cancel();
+			right.reset();
+		} else if (name == "draw") Flashes();
 		else if (name == "trackmm") ToggleTrack();
 		return 0;
 	}
@@ -103,7 +105,8 @@ private:
 		const auto size = Input::MapSize();
 		float gx = std::clamp((x - box->x) / box->width, 0.0f, 1.0f), gy = std::clamp((y - box->y) / box->height, 0.0f, 1.0f);   // y up
 		SupComMiniMapZoom::Unzoom(gx, gy);       // R7: the map shows its own zoomed region
-		const float wx = std::clamp(gx, 0.0f, 1.0f) * size.x, wz = std::clamp(1.0f - gy, 0.0f, 1.0f) * size.z;
+		const auto [fx, fz] = I::MapFractions(gx, gy, box->turns);
+		const float wx = fx * size.x, wz = fz * size.z;
 		return U::Spot{wx, U::Height(wx, wz), wz};
 	}
 	int World(float x, float y) const {
@@ -153,7 +156,7 @@ private:
 	}
 	void RightRelease(float x, float y) {
 		const auto r = std::exchange(right, std::nullopt);
-		if (!r) return;
+		if (!r || !Map()) return;
 		if (Past(x, y, r->x, r->y, DRAG) && r->units.size() > 1) {       // the formation's own path for a click with Ctrl
 			// 03-033/03-040: the release point goes too, so the drag branch faces press-to-release (as the main view)
 			const U::Spot to = ToWorld(x, y).value_or(r->at);
@@ -167,26 +170,24 @@ private:
 		}
 	}
 	bool Press(float x, float y, int button) {
-		if (!OnMap(x, y)) return false;
+		if (!OnMap(x, y)) {
+			gesture.Cancel();
+			return false;
+		}
+		if (button != Input::LEFT_BUTTON || U::ActiveId().value_or(0) != 0) gesture.Cancel();
 		const auto keys = U::Keys();
 		const unsigned char options = (keys.shift ? Input::SHIFT : 0) | (keys.ctrl ? Input::CTRL : 0) | (keys.alt ? Input::ALT : 0);
 		if ((button == Input::RIGHT_BUTTON || button == Input::LEFT_BUTTON) && Order(x, y, button, options)) return true;
 		if (button != Input::LEFT_BUTTON || U::ActiveId().value_or(0) != 0) return false;   // R2: an armed build: the engine proxy
-		const float now = HudKit::Now();
 		const auto at = ToWorld(x, y);
-		if (lastClick && now - *lastClick <= DOUBLE) {                    // R6
-			lastClick.reset();
+		if (gesture.Press(x, y, HudKit::Now(), DRAG * Scale())) {
 			Look(at, QUICK_ZOOM);
-			drag = false;
 			return true;
 		}
-		lastClick = now;
 		Call("WG.hudCamera.Remember");
 		Look(at);
-		drag = true;
 		return true;
 	}
-	// in: an eased move of the focus to the map point; a follow keeps its unit
 	// R7 (UI-GAP-005 v4, PFC-06): the wheel over the map zooms the map's own view between the whole map and its closer
 	// limit, about the point under the cursor; the main camera's zoom, focus and tracking are left alone
 	bool Wheel(bool up, float value) const {
@@ -278,8 +279,7 @@ private:
 	}
 
 	std::optional<Right> right;            // a right press on ground waiting for its release
-	std::optional<float> lastClick;
-	bool drag = false;
+	I::MapGesture gesture;
 	int logged = 0;
 };
 

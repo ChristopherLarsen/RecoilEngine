@@ -32,6 +32,26 @@ KT1_CASE("HUD-PANELS-MAPWINDOW", "moved and resized inside the screen, not while
 	w.Move(50, 0, 1000, 800);
 	KT1_CHECK(w.place->x == 0);
 }
+KT1_CASE("HUD-PANELS-MAP-RESTORE", "18-054: a saved rectangle on a larger display keeps its drag strip reachable") {
+	MapWindow w;
+	w.place = MapWindow::Place{1400, 870, 480, 320};
+	w.Keep(800, 600, 24);
+	KT1_CHECK(w.place->x == 320 && w.place->y == 280);
+	w.place = MapWindow::Place{-5, -8, 1250, 720};
+	w.Keep(800, 600, 24);
+	KT1_CHECK(w.place->x == 0 && w.place->y == 24 && w.place->w == 800 && w.place->h == 576);
+	w.Keep(0, 0, 24);
+	KT1_CHECK(w.place->w == 800 && w.place->h == 576);
+	w.Keep(120, 110, 24);
+	KT1_CHECK(w.place->x == 0 && w.place->y == 24 && w.place->w == 120 && w.place->h == 86);
+}
+KT1_CASE("HUD-PANELS-MAP-CUE", "18-055: only a real change of visibility while the HUD is shown requests a cue") {
+	MapWindow w;
+	KT1_CHECK(!w.SetClosed(true, true) && !w.closed);
+	KT1_CHECK(w.SetClosed(true, false) && w.closed);
+	KT1_CHECK(!w.SetClosed(true, false) && !w.SetClosed(false, true) && w.closed);
+	KT1_CHECK(w.SetClosed(false, false) && !w.closed);
+}
 KT1_CASE("HUD-PANELS-PINGS", "one ping a place, at most 24, the oldest first out; the arrow at the edge, turned behind the camera") {
 	std::vector<EdgePing> list;
 	for (int i = 0; i < 100; ++i) AddEdgePing(list, {500, 0, 500, i * 0.05f, {}});

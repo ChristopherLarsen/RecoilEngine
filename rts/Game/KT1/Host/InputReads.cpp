@@ -83,13 +83,12 @@ std::optional<Spot> GroundAt(float x, float y, bool onMinimap) {
 }
 std::optional<Minimap> MinimapBox() {
 	if (minimap == nullptr) return std::nullopt;
-	return Minimap{static_cast<float>(minimap->GetPosX()), static_cast<float>(minimap->GetPosY()), static_cast<float>(minimap->GetSizeX()),
-		static_cast<float>(minimap->GetSizeY()), minimap->GetMinimized()};
+	return Minimap{static_cast<float>(minimap->GetPosX() - globalRendering->viewPosX), static_cast<float>(minimap->GetPosY() - globalRendering->viewPosY),
+		static_cast<float>(minimap->GetSizeX()), static_cast<float>(minimap->GetSizeY()), minimap->GetMinimized(), minimap->GetRotationOption()};
 }
 bool AboveMinimap(float fx, float fy) {
-	if (minimap == nullptr || minimap->GetMinimized()) return false;
-	const int x = static_cast<int>(fx) + globalRendering->viewPosX - minimap->GetPosX(), y = static_cast<int>(fy) + globalRendering->viewPosY - minimap->GetPosY();
-	return x >= 0 && x < minimap->GetSizeX() && y >= 0 && y < minimap->GetSizeY();
+	const auto box = MinimapBox();
+	return box && box->Contains(fx, fy);
 }
 float WindowWidth() { return static_cast<float>(globalRendering->winSizeX); }
 Spot MapSize() { return {static_cast<float>(mapDims.mapx * SQUARE_SIZE), 0.0f, static_cast<float>(mapDims.mapy * SQUARE_SIZE)}; }

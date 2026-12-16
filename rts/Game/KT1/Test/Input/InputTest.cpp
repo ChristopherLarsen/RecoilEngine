@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Input/Cursor.h"
 #include "Game/KT1/Core/Input/Edge.h"
 #include "Game/KT1/Core/Input/Formation.h"
+#include "Game/KT1/Core/Input/Minimap.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/Input/Ringing.h"
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
@@ -142,6 +143,33 @@ KT1_CASE("INPUT-CURSOR", "what an armed order takes and which cursor shows") {
 	KT1_CHECK(CursorName("attack_ground_red") == "SpAttackGroundRed");
 	KT1_CHECK(CursorSize(1080, 1) == 48 && CursorSize(600, 1) == 32 && CursorSize(2160, 1) == 64);
 	KT1_CHECK(std::string(ShotCursor(nullptr, 1.0f, ShotTarget::Mobile, 1)) == "SpShotUnknown");
+}
+
+KT1_CASE("INPUT-MINIMAP-ROTATION", "18-050 and 18-053: a click maps back to the same unit under all quarter turns") {
+	const auto point = std::pair{0.25f, 0.125f};
+	KT1_CHECK(MapFractions(0.25f, 0.875f, 0) == point);
+	KT1_CHECK(MapFractions(0.125f, 0.25f, 1) == point);
+	KT1_CHECK(MapFractions(0.75f, 0.125f, 2) == point);
+	KT1_CHECK(MapFractions(0.875f, 0.75f, 3) == point);
+	KT1_CHECK(MapFractions(1.5f, -0.2f, 1) == std::make_pair(0.0f, 1.0f));
+}
+KT1_CASE("INPUT-MINIMAP-DRAG", "18-050: capture through release, with no double click after a drag or a hide") {
+	MapGesture gesture;
+	KT1_CHECK(!gesture.Move(20, 20) && !gesture.Release(20, 20));
+	KT1_CHECK(!gesture.Press(20, 20, 0, 6));
+	KT1_CHECK(gesture.Move(-50, 200) && gesture.Move(20, 20));
+	KT1_CHECK(gesture.Release(20, 20) && !gesture.Move(80, 80));
+	KT1_CHECK(!gesture.Press(20, 20, 0.1f, 6));
+	KT1_CHECK(gesture.Release(20, 20));
+	KT1_CHECK(!gesture.Press(100, 100, 0.2f, 6));
+	KT1_CHECK(gesture.Release(100, 100));
+	KT1_CHECK(gesture.Press(102, 98, 0.3f, 6));
+	KT1_CHECK(gesture.Move(120, 80) && gesture.Release(120, 80));
+	KT1_CHECK(!gesture.Press(120, 80, 0.4f, 6));
+	gesture.Cancel();
+	KT1_CHECK(!gesture.Release(121, 81) && !gesture.Press(120, 80, 0.5f, 6));
+	KT1_CHECK(gesture.Release(120, 80));
+	KT1_CHECK(!gesture.Press(120, 80, 1.0f, 6));
 }
 
 KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {

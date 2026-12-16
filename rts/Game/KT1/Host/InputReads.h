@@ -29,8 +29,15 @@ enum class Hit { None, Unit, Feature, Ground };
 struct Trace { Hit kind = Hit::None; int id = -1; Spot at; };
 Trace TraceAt(float x, float y);                                            // Spring.TraceScreenRay(x, y)
 std::optional<Spot> GroundAt(float x, float y, bool minimap = false);       // Spring.TraceScreenRay(x, y, true, minimap)
-struct Minimap { float x = 0, y = 0, width = 0, height = 0; bool minimized = false; };
-std::optional<Minimap> MinimapBox();                                        // Spring.GetMiniMapGeometry
+struct Minimap {
+	float x = 0, y = 0, width = 0, height = 0;
+	bool minimized = false;
+	int turns = 0;
+	bool Contains(float px, float py) const {
+		return !minimized && px >= x && px < x + width && py >= y && py < y + height;
+	}
+};
+std::optional<Minimap> MinimapBox();                                        // viewport-local, like Mouse()
 bool AboveMinimap(float x, float y);                                        // Spring.IsAboveMiniMap
 float WindowWidth();                                                        // Spring.GetWindowGeometry
 Spot MapSize();                                                             // x, z: elmos

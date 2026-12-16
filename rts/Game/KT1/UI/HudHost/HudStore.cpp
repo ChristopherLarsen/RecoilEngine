@@ -229,6 +229,8 @@ int LAttended(lua_State* L) {
 }
 int LNeedMinimap(lua_State* L) {         // the engine's minimap follows the panel when its layout has settled
 	constexpr float SETTLE = 2.0f;       // DESIGN: frames
+	// Coalesce drag motion into the pending geometry update. Release always schedules a final measurement.
+	if (lua_toboolean(L, 1) && Number(L, "needMinimap", 0.0f) > 0.0f) return 0;
 	SetNumber(L, "needMinimap", SETTLE);
 	return 0;
 }

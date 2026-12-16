@@ -13,6 +13,7 @@
 #include "Game/KT1/Draw/MinimapUnits/MinimapLayer.h"
 #include "Game/KT1/Draw/StrategicIcons/IconSet.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Lua/LuaHandle.h"
 #include "Rendering/GlobalRendering.h"
@@ -171,6 +172,7 @@ void TellIconsNow(lua_State* L) {
 bool Mine(int unit) { return HudUnits::TeamOf(unit) == gu->myTeam; }
 bool OnPress(int x, int y, int button) {
 	if (!state->provides || state->paused || button != 1) return false;
+	if (Input::AboveMinimap(static_cast<float>(x), static_cast<float>(y))) return false;   // 18-050: the map owns the whole gesture
 	const auto rects = Icons::Rects();
 	if (rects.empty() || HudUnits::ActiveId().value_or(0) != 0) return false;
 	const int unit = Icons::HitAt(x, y);

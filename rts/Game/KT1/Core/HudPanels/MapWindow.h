@@ -16,13 +16,20 @@ struct MapWindow {
 	std::optional<Place> place;              // none: the skin's own place
 	bool expanded = false, closed = false;   // expanded: the skin's larger size, over the place, which is kept
 
-	void Keep(float sw, float sh) {
-		if (!place) return;
+	// The control strip sits above the rectangle. Leave it reachable even after changing displays.
+	void Keep(float sw, float sh, float strip = 0.0f) {
+		if (!place || !(sw > 0.0f && sh > 0.0f)) return;
 		auto& p = *place;
-		p.w = std::max(LEAST, std::min(sw, p.w));
-		p.h = std::max(LEAST, std::min(sh, p.h));
+		const float top = std::clamp(strip, 0.0f, std::max(0.0f, sh - 1.0f));
+		p.w = std::min(sw, std::max(LEAST, p.w));
+		p.h = std::min(sh - top, std::max(LEAST, p.h));
 		p.x = std::max(0.0f, std::min(sw - p.w, p.x));
-		p.y = std::max(0.0f, std::min(sh - p.h, p.y));
+		p.y = std::max(top, std::min(sh - p.h, p.y));
+	}
+	bool SetClosed(bool now, bool hidden) {
+		if (hidden || closed == now) return false;
+		closed = now;
+		return true;
 	}
 	void Move(float dx, float dy, float sw, float sh) {
 		if (expanded || !place) return;

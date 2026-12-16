@@ -10,8 +10,11 @@
 
 #include "Game/KT1/Core/HudPanels/MapWindow.h"
 #include "Game/KT1/Host/HudKit.h"
+#include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
+
+#include <cmath>
 
 namespace KT1 {
 namespace {
@@ -28,8 +31,11 @@ public:
 
 protected:
 	HudKit::Entry Doors() const override {
-		return {-46, {   // DESIGN: the widget's layer
+		return {-60, {   // DESIGN: the grips claim a drag before a world icon or placement behind them
 			{"start", "", "start"},
+			{"callin", "ViewResize", "layout"},
+			{"on", "layout", "layout"},
+			{"on", "hidden", "hidden"},
 			{"api", "hudMinimapWindow.State", "state"},
 			{"api", "hudMinimapWindow.Close", "close"},
 			{"api", "hudMinimapWindow.Open", "open"},
@@ -42,6 +48,7 @@ protected:
 		}};
 	}
 	void Attach() override {
+		mode = Mode::None;
 		// an RML click: RmlUi takes a real press on the button before the mouse call-ins see it
 		OnClick("mm-expand", [this] {
 			win.expanded = !win.expanded;
@@ -61,26 +68,28 @@ protected:
 			lua_pushboolean(L, taken);
 			return 1;
 		}
-		if (name == "close") win.closed = true;
-		else if (name == "open") win.closed = false;
-		else if (name == "toggle") return Toggle();
-		else if (name == "move" || name == "resize") {
+		if (name == "layout") {
+			Apply();
+		} else if (name == "hidden") {
+			if (hidden) Release();
+		} else if (name == "close" || name == "open" || name == "toggle") {
+			const bool closed = name == "toggle" ? !win.closed : name == "close";
+			if (!win.SetClosed(closed, hidden)) return 0;
+			mode = Mode::None;
+			if (closed) Call("WG.hudMinimapInput.ResetClick");
+			Commit();
+			Call("WG.sound.UI", {std::string(CUE)});
+		} else if (name == "move" || name == "resize") {
 			Base();
 			Shift(name == "move", ArgNumber(X), ArgNumber(Y));
-		} else return 0;
-		Commit();
+			Commit();
+		}
 		return 0;
 	}
 
 private:
 	enum class Mode { None, Move, Size };
 
-	int Toggle() {
-		win.closed = !win.closed;
-		Commit();
-		Call("WG.sound.UI", {std::string(CUE)});
-		return 0;
-	}
 	void Load() {
 		win = {};
 		const auto number = [this](const char* field) {
@@ -88,37 +97,22 @@ private:
 			const auto* f = std::get_if<float>(&v);
 			return f == nullptr ? std::optional<float>() : std::optional<float>(*f);
 		};
-		const auto flag = [this](const char* field) {
+		const auto flag = [this](const char* field, bool fallback) {
 			const auto v = ProfileField(TABLE, field);
 			const auto* b = std::get_if<bool>(&v);
-			return b != nullptr && *b;
+			return b != nullptr ? *b : fallback;
 		};
-		// UI-433: fresh profiles start closed. A legacy profile can have just the boolean,
-		// including true: its presence alone does not mean the map should be open.
-		if (ArgNilProfile(TABLE)) {
-			win.closed = !ProfileIs("minimapHidden", false);
-			return;
-		}
 		const auto x = number("x"), y = number("y"), w = number("w"), h = number("h");
 		if (x && y && w && h) win.place = MapWindow::Place{*x, *y, *w, *h};
-		win.expanded = flag("expanded");
-		win.closed = flag("closed");
-	}
-	bool ArgNilProfile(const char* key) const {
-		lua_getfield(L, 1, "profile");
-		bool none = true;
-		if (lua_istable(L, -1)) {
-			lua_getfield(L, -1, key);
-			none = lua_isnil(L, -1);
-			lua_pop(L, 1);
-		}
-		lua_pop(L, 1);
-		return none;
+		win.expanded = flag("expanded", false);
+		// UI-433: fresh profiles start closed. A partial or legacy profile may have only the old visibility flag.
+		win.closed = flag("closed", !ProfileIs("minimapHidden", false));
 	}
 	// the window to the panel's style (screen pixels, not dp); the core re-reads the engine's geometry
-	void Apply() {
-		auto* map = HudKit::El("minimap");
-		if (map == nullptr) return;
+	void Geometry(Rml::Element* map) {
+		const auto view = HudKit::ViewSize();
+		constexpr float STRIP_DP = 16.0f;   // DESIGN: #mm-bar in hud.rcss
+		win.Keep(view.width, view.height, std::ceil(STRIP_DP * HudKit::DpRatio()));
 		if (win.place && !win.expanded) {   // expanded: the skin's own place, at the skin's expanded size
 			const auto px = [&](const char* property, float v) { map->SetProperty(property, HudKit::Number(v, "%.14g") + "px"); };
 			px("left", win.place->x);
@@ -128,15 +122,24 @@ private:
 			px("width", win.place->w);
 			px("height", win.place->h);
 		} else for (const char* property: {"left", "top", "right", "bottom", "width", "height"}) map->RemoveProperty(property);   // back to the skin
+	}
+	void Apply() {
+		auto* map = HudKit::El("minimap");
+		if (map == nullptr) return;
+		Geometry(map);
+		// RmlUi otherwise consumes the press before the HUD can capture the drag. Expand stays a real RML click.
+		for (const auto* id: {"mm-grip", "mm-size"})
+			if (auto* grip = HudKit::El(id)) grip->SetProperty("pointer-events", win.expanded ? "auto" : "none");
 		HudKit::Class("minimap", "expanded", win.expanded);
 		HudKit::Class("mm-expand", "on", win.expanded);
 		HudKit::Text("mm-expand", win.expanded ? "shrink" : "expand");
-		HudKit::Class("minimap", "hidden", win.closed);
+		HudKit::Class("minimap", "hidden", hidden || win.closed);
 		SetProfile("minimapHidden", win.closed);
-		Command(win.closed ? "minimap minimize 1" : "minimap minimize 0");
+		Command(hidden || win.closed ? "minimap minimize 1" : "minimap minimize 0");
 		Call("WG.hud.NeedMinimap");
 	}
 	void Commit() {
+		Apply();   // save the clamped rectangle and the matching visibility flag together
 		using HudKit::Value;
 		const auto field = [this](const char* name, const Value& value) { SetProfileField(TABLE, name, value); };
 		const auto place = [&](float MapWindow::Place::* of) { return win.place ? Value((*win.place).*of) : Value(); };
@@ -147,7 +150,6 @@ private:
 		field("w", place(&MapWindow::Place::w));
 		field("h", place(&MapWindow::Place::h));
 		Call("WG.hud.SaveProfile");
-		Apply();
 	}
 	void Base() {                         // a first move or resize starts from where the skin put the panel
 		auto* map = HudKit::El("minimap");
@@ -165,8 +167,12 @@ private:
 		return r && x >= r->x && x <= r->x + r->width && y >= r->y && y <= r->y + r->height;
 	}
 	bool Press(float x, float y, int button) {
-		if (button != 1 || hidden) return false;   // a closed panel has no rectangles
-		if (win.expanded || !(Inside("mm-grip", x, y) || Inside("mm-size", x, y))) return false;
+		if (hidden || win.closed) return false;
+		if (button != 1 || win.expanded || !(Inside("mm-grip", x, y) || Inside("mm-size", x, y))) {
+			// The frame outside the engine map is inert, including blank margins on a rectangular map.
+			return Inside("minimap", x, y) && !Input::AboveMinimap(x, y);
+		}
+		Call("WG.hudMinimapInput.ResetClick");
 		Base();
 		mode = Inside("mm-grip", x, y) ? Mode::Move : Mode::Size;
 		atX = x;
@@ -175,10 +181,12 @@ private:
 	}
 	bool Drag(float x, float y) {
 		if (mode == Mode::None) return false;
+		if (x == atX && y == atY) return true;
 		Shift(mode == Mode::Move, x - atX, atY - y);   // the window's y grows downwards
 		atX = x;
 		atY = y;
-		Apply();
+		if (auto* map = HudKit::El("minimap")) Geometry(map);
+		Call("WG.hud.NeedMinimap", {true});
 		return true;
 	}
 	bool Release() {

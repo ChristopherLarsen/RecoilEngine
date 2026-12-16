@@ -60,12 +60,12 @@ protected:
 	std::optional<Input::Minimap> Map() const {
 		constexpr float LEAST = 8.0f;      // DESIGN: pixels
 		const auto box = Input::MinimapBox();
-		if (!box || box->minimized || hidden || Truthy("minimapHidden") || box->width < LEAST) return std::nullopt;
+		if (!box || box->minimized || hidden || Truthy("minimapHidden") || box->width < LEAST || box->height < LEAST) return std::nullopt;
 		return box;
 	}
 	bool OnMap(float x, float y) const {
 		const auto box = Map();
-		return box && x >= box->x && x <= box->x + box->width && y >= box->y && y <= box->y + box->height;
+		return box && box->Contains(x, y);
 	}
 
 	// ---- the camera ----
