@@ -96,6 +96,18 @@ KT1_CASE("HUD-BUILD-QUEUE-MOVE", "BLD-007 A, B, C and H preserve the active job,
 	const auto merged = Reorder({{4, 1}, {1, 5}, {2, 1}}, 2, 3);
 	KT1_CHECK(merged && merged->drop.at(1) == 5 && merged->requeue == std::vector<int>({2, 1, 1, 1, 1, 1}));
 }
+KT1_CASE("HUD-BUILD-PAUSE", "17-013: explicit pause and resume are idempotent and toggle unifies a mixed selection") {
+	const auto paused = [](int unit) { return unit == 2; };
+	const std::vector<int> active{1, 3}, waiting{2}, mixed{1, 2, 3};
+	KT1_CHECK(PauseChanges(mixed, PauseMode::Pause, paused) == active);
+	KT1_CHECK(PauseChanges(mixed, PauseMode::Resume, paused) == waiting);
+	KT1_CHECK(PauseChanges(mixed, PauseMode::Toggle, paused) == active);
+	KT1_CHECK(PauseChanges(waiting, PauseMode::Toggle, paused) == waiting);
+	KT1_CHECK(PauseChanges(waiting, PauseMode::Pause, paused).empty());
+	KT1_CHECK(PauseChanges(active, PauseMode::Resume, paused).empty());
+	KT1_CHECK(PauseChanges({}, PauseMode::Toggle, paused).empty());
+}
+
 KT1_CASE("HUD-BUILD-CONTROLS", "production buttons ignore extra mouse buttons and mixed selection pause excludes ordinary units") {
 	KT1_CHECK(QueueButton(0) && QueueButton(1) && !QueueButton(2) && !QueueButton(-1));
 	HK::Def engineer, factory, commander, soldier;

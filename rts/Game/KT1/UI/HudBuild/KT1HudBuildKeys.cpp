@@ -270,6 +270,8 @@ HudKit::Entry HudBuild::Doors() const {
 		{"action", "buildkeys", "buildkeys"},
 		{"action", "repeat", "repeat"},
 		{"action", "pauseunit", "pause"},
+		{"action", "pauseproduction", "pauseproduction"},
+		{"action", "resumeproduction", "resumeproduction"},
 		{"action", "viewcycle", "viewcycle"},
 		{"callin", "CommandsChanged", "dirty"},
 		{"callin", "UnitCommand", "unit"},
@@ -307,6 +309,8 @@ int HudBuild::Event(const std::string& name) {
 	else if (name == "layout") Layout();
 	else if (name == "repeat") ToggleRepeat();
 	else if (name == "pause") TogglePause();
+	else if (name == "pauseproduction") TogglePause(Core::HudBuild::PauseMode::Pause);
+	else if (name == "resumeproduction") TogglePause(Core::HudBuild::PauseMode::Resume);
 	else if (name == "viewcycle") NextType();
 	else if (name == "answer") Answer();
 	else if (name == "answered") Answered();

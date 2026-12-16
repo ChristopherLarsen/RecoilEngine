@@ -761,12 +761,10 @@ void HudBuild::ToggleRepeat() {                   // only when every selected un
 	U::Give(L, producers, U::CMD_REPEAT_ID, {All(producers, &HudBuild::RepeatOn) ? 0.0f : 1.0f});
 	dirty = true;
 }
-void HudBuild::TogglePause() {                    // WAIT toggles; a mixed selection pauses together
+void HudBuild::TogglePause(B::PauseMode mode) {
 	if (drag) return;
-	const auto sel = PausableUnits();
-	const bool on = All(sel, &HudBuild::Paused);
-	std::vector<int> list;
-	for (const int u: sel) if (Paused(u) == on) list.push_back(u);
+	const auto list = B::PauseChanges(PausableUnits(), mode, [this](int u) { return Paused(u); });
+	if (list.empty()) return;
 	U::Give(L, list, U::CMD_WAIT_ID);
 	dirty = true;
 }

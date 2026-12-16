@@ -78,7 +78,7 @@ private:
 	std::string Install(int unit, const std::string& name, bool shift, bool toggle, const std::string& confirmed = {});
 	void Replace(const std::string& name);
 	void ToggleRepeat();
-	void TogglePause();
+	void TogglePause(Core::HudBuild::PauseMode mode = Core::HudBuild::PauseMode::Toggle);
 	std::vector<int> PausableUnits() const;
 	bool Paused(int unit) const;
 	bool All(const std::vector<int>& units, bool (HudBuild::*test)(int) const) const;

@@ -119,6 +119,15 @@ inline constexpr int REMOVE_BASE = 39250; // DESIGN: Abilities::REMOVE followed 
 inline constexpr int INSTALL_BASE = 39200; // DESIGN: Abilities::INSTALL followed by one command per upgrade name
 inline bool SlotInstall(int id) { return id > INSTALL_BASE && id < REMOVE_BASE; }
 inline bool SlotRemoval(int id) { return id > REMOVE_BASE && id <= REMOVE_BASE + static_cast<int>(SLOT_LABEL.size()); }
+// 17-013. WAIT flips an order queue, so explicit pause and resume affect only units in the opposite state.
+enum class PauseMode { Toggle, Pause, Resume };
+template<class IsPaused>
+std::vector<int> PauseChanges(const std::vector<int>& units, PauseMode mode, IsPaused isPaused) {
+	std::vector<int> active, paused;
+	for (int unit: units) (isPaused(unit) ? paused : active).push_back(unit);
+	if (mode == PauseMode::Resume || (mode == PauseMode::Toggle && active.empty())) return paused;
+	return active;
+}
 inline bool Pausable(const Def& def) {
 	return def.factory || def.builder || def.CommandUnit() || def.MobileFactory() || !def.Param("eco_upgrade_to").empty();
 }
