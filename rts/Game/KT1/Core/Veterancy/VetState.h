@@ -37,6 +37,11 @@ struct VetMark {
 
 enum class VetClass : uint8_t { T1, T2, T3, SupportCommand, Experimental, Command, Other };
 
+// VET-001 R5. Harmless pointers and slots that can only target projectiles do not qualify.
+inline bool CountsForVeterancy(uint32_t targets, uint32_t unitCategories, float damage, bool shield, bool interceptor) {
+	return !shield && !interceptor && damage > 0 && (targets & unitCategories) != 0;
+}
+
 // per unit def, made at Start from def data
 struct VetDef {
 	std::string code;              // customParams.eco_code, else parity_code
@@ -125,6 +130,8 @@ void SetBase(VetState& state, const VetContext& context, int32_t unit, float max
 void SetCost(VetState& state, int32_t unit, float mass);                     // GG.Vet.SetCost
 // the economy's capture: the new unit takes the old one's experience and level (REQ VET-003 R4)
 void Carry(VetState& state, int32_t unit, bool hasXp, float xp, int32_t level);
+// Direct assignment also applies level bonuses, without a level-up heal.
+void Assign(VetState& state, const VetContext& context, int32_t unit, bool hasXp, float xp, int32_t level, VetWorld& world);
 void Rebuild(VetState& state, const VetContext& context, int32_t unit, VetWorld& world);   // REQ VET-003 R3
 
 struct VetDamage {

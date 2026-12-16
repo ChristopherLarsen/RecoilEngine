@@ -168,6 +168,50 @@ KT1_CASE("VET-003-R1", "a kill is shared by damage dealt; allies and self do not
 	KT1_CHECK_EQ(Xp(h, 1), 25.0f);                                               // VET-001 R1: built share of the mass
 }
 
+KT1_CASE("VET-SHARE-DYING", "a dead attacker awaiting removal no longer takes a redistributed share") {
+	Fixture f;
+	f.config.lost_share = "redistribute";
+	f.Add(1, TANK, 2); f.Add(2, TANK, 2); f.Add(9, TANK, 0);
+	VetUnitDamaged(f.state, {9, 0, 1, 2, 10, false}, f.world);
+	VetUnitDamaged(f.state, {9, 0, 2, 2, 10, false}, f.world);
+	f.world.units[2].dead = true;
+	VetUnitDestroyed(f.state, f.cx, {9, TANK, 0, 1, 2}, 10, f.world);
+	KT1_CHECK_EQ(Xp(f, 1), 100.0f);
+	KT1_CHECK_EQ(Xp(f, 2), 0.0f);
+	Credit(f.state, f.cx, 1, -50, f.world);
+	KT1_CHECK_EQ(Xp(f, 1), 100.0f);
+}
+
+KT1_CASE("VET-ASSIGN", "direct assignments apply and remove level bonuses once without healing") {
+	Fixture f;
+	f.Add(1, TANK, 2);
+	f.world.units[1].hp = 57;
+	Assign(f.state, f.cx, 1, false, 0, 2, f.world);
+	KT1_CHECK_EQ(f.world.params[1].level, 2);
+	KT1_CHECK_EQ(f.world.params[1].regen, 2.0f);
+	KT1_CHECK(std::fabs(f.world.units[1].maxHp - 120) < 1e-4f);
+	Assign(f.state, f.cx, 1, true, 450, 2, f.world);
+	KT1_CHECK_EQ(f.world.params[1].xp, 450.0f);
+	KT1_CHECK(std::fabs(f.world.units[1].maxHp - 120) < 1e-4f);
+	KT1_CHECK_EQ(f.world.units[1].hp, 57.0f);
+	Assign(f.state, f.cx, 1, false, 0, -1, f.world);
+	KT1_CHECK_EQ(Level(f, 1), 0);
+	KT1_CHECK_EQ(f.world.units[1].maxHp, 100.0f);
+	KT1_CHECK_EQ(f.world.params[1].regen, 0.0f);
+	Assign(f.state, f.cx, 1, true, 600, 99, f.world);
+	KT1_CHECK_EQ(Level(f, 1), f.config.max_level);
+	KT1_CHECK_EQ(f.world.params[1].regen, 3.0f);
+}
+
+KT1_CASE("VET-ELIGIBILITY", "only a damaging slot that can target units qualifies for experience") {
+	constexpr uint32_t LAND = 1, AIR = 2, NOUNIT = 4, ROSTER = LAND | AIR;
+	KT1_CHECK(CountsForVeterancy(AIR, ROSTER, 1, false, false));
+	KT1_CHECK(!CountsForVeterancy(NOUNIT, ROSTER, 1, false, false));
+	KT1_CHECK(!CountsForVeterancy(LAND, ROSTER, 0, false, false));
+	KT1_CHECK(!CountsForVeterancy(AIR, ROSTER, 1, true, false));
+	KT1_CHECK(!CountsForVeterancy(AIR, ROSTER, 1, false, true));
+}
+
 KT1_CASE("ORD-014-R5", "a transport killed by an enemy pays its live cargo's shares; cargo killed with its transport pays through it once") {
 	Fixture f;
 	f.Add(1, HEAVY, 2);                                                          // killer, band 200 x ... large

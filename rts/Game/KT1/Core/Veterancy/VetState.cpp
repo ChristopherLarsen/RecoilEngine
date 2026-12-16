@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Veterancy/VetState.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace KT1::Core::Veterancy {
 
@@ -47,7 +48,8 @@ const LevelList* ListNamed(const std::vector<LevelList>& lists, const std::strin
 }
 
 int32_t MaxLevel(const VetContext& cx) {
-	return (cx.fixture != nullptr && cx.fixture->max_level >= 0) ? static_cast<int32_t>(cx.fixture->max_level) : cx.config.max_level;
+	const int32_t limit = (cx.fixture != nullptr && cx.fixture->max_level >= 0) ? static_cast<int32_t>(cx.fixture->max_level) : cx.config.max_level;
+	return std::clamp<int32_t>(limit, 0, std::numeric_limits<uint8_t>::max());
 }
 float HealthStep(const VetContext& cx) {
 	return (cx.fixture != nullptr && cx.fixture->health_step >= 0) ? cx.fixture->health_step : cx.config.health_step;
@@ -157,7 +159,8 @@ void Pay(VetState& s, const VetContext& cx, int32_t u, int32_t team, int32_t att
 		std::vector<VetShare> paid;
 		float paidSum = 0;
 		for (const VetShare& sh : s.dealt[slot]) {                    // ascending attacker (the Lua: pairs, C-VET-1)
-			const int32_t at = world.ValidUnit(sh.attacker) ? world.UnitTeam(sh.attacker) : NONE;
+			if (!world.ValidUnit(sh.attacker) || world.DeadUnit(sh.attacker)) continue;
+			const int32_t at = world.UnitTeam(sh.attacker);
 			if (at != NONE && !world.Allied(team, at)) { paid.push_back(sh); paidSum += sh.damage; }
 		}
 		if (cx.config.lost_share == REDISTRIBUTE) sum = paidSum;
@@ -253,7 +256,7 @@ VetMark Mark(const VetState& s, const VetContext& cx, int32_t unit, int32_t unit
 }
 
 void Credit(VetState& s, const VetContext& cx, int32_t unit, float mass, VetWorld& world) {
-	if (!world.ValidUnit(unit) || world.DeadUnit(unit)) return;
+	if (!(mass > 0) || !world.ValidUnit(unit) || world.DeadUnit(unit)) return;
 	const int32_t d = world.UnitDef(unit);
 	const VetDef* def = cx.defs.Unit(d);
 	if (def == nullptr || !def->canGain) return;                                                 // REQ VET-001 R5
@@ -296,6 +299,16 @@ void Carry(VetState& s, int32_t unit, bool hasXp, float xp, int32_t level) {
 	s.hasXp[slot] = hasXp ? 1 : 0;
 	s.xp[slot] = hasXp ? xp : 0.0f;
 	s.level[slot] = static_cast<uint8_t>(level);
+}
+
+void Assign(VetState& s, const VetContext& cx, int32_t unit, bool hasXp, float xp, int32_t level, VetWorld& world) {
+	if (!world.ValidUnit(unit) || world.DeadUnit(unit)) return;
+	const int32_t n = std::clamp<int32_t>(level, 0, MaxLevel(cx));
+	const DenseIndex::Slot slot = Enter(s, unit);
+	if (slot == DenseIndex::NONE) return;
+	if (s.level[slot] != n) SetLevel(s, cx, unit, n, false, world);
+	Carry(s, unit, hasXp, xp, n);
+	Publish(s, cx, unit, world);
 }
 
 void Rebuild(VetState& s, const VetContext& cx, int32_t unit, VetWorld& world) {

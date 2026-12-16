@@ -47,6 +47,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/WeaponDef.h"
 #include "System/Log/ILog.h"
 
 #include <algorithm>
@@ -344,6 +345,9 @@ private:
 	void BuildDefs() {
 		const auto& uds = unitDefHandler->GetUnitDefsVec();
 		defs.units.assign(uds.size(), VetDef{});
+		// Some interceptor-only definitions use a positive damage slot restricted to NOUNIT.
+		uint32_t unitCategories = 0;
+		for (size_t id = 1; id < uds.size(); ++id) unitCategories |= uds[id].category;
 		commandDefs = 0;
 		std::vector<std::string> naval;
 		{
@@ -371,9 +375,18 @@ private:
 			d.command = Is(cp, "command_unit", "1");
 			const std::string* outline = Param(cp, "icon_outline");
 			d.naval = outline != nullptr && std::find(naval.begin(), naval.end(), *outline) != naval.end();
-			int weapons = 0;
-			for (const auto& w : ud.weapons) weapons += w.def != nullptr ? 1 : 0;
-			d.canGain = !Is(cp, "vet_enabled", "0") && weapons > 0;
+			if (!Is(cp, "vet_enabled", "0")) {
+				for (const auto& w : ud.weapons) {
+					const WeaponDef* wd = w.def;
+					if (wd == nullptr) continue;
+					float damage = wd->damages.GetDefault();
+					for (int t = 1; t < wd->damages.GetNumTypes(); ++t) damage = std::max(damage, wd->damages.Get(t));
+					const bool interceptor = wd->interceptor > 0 || Param(wd->customParams, "interceptor") != nullptr;
+					if (!CountsForVeterancy(w.onlyTargetCat, unitCategories, damage, wd->isShield, interceptor)) continue;
+					d.canGain = true;
+					break;
+				}
+			}
 			d.mass = ud.cost.metal;
 			d.health = ud.health;
 			if (d.command) {
@@ -454,12 +467,13 @@ private:
 		CreditCargo(r->state, r->Cx(), luaL_checkint(L, 1), luaL_checkint(L, 2), attacker, attackerTeam, gs->frameNum, r->world);
 		return 0;
 	}
-	// game_eco's capture: GG.Vet.xp[new], GG.Vet.level[new] = ...
+	// Synced Lua can assign either experience or level independently.
 	static int LSet(lua_State* L) {
 		VeterancyRule* r = Self(L);
 		if (r == nullptr) return 0;
 		const bool hasXp = lua_isnumber(L, 2);
-		Core::Veterancy::Carry(r->state, luaL_checkint(L, 1), hasXp, hasXp ? lua_tofloat(L, 2) : 0.0f, luaL_optint(L, 3, 0));   // KT1 lint: allow number-label Lua argument position
+		Core::Veterancy::Assign(r->state, r->Cx(), luaL_checkint(L, 1), hasXp, hasXp ? lua_tofloat(L, 2) : 0.0f,
+			luaL_optint(L, 3, 0), r->world);   // KT1 lint: allow number-label Lua argument position
 		return 0;
 	}
 	static int LSetBase(lua_State* L) {
