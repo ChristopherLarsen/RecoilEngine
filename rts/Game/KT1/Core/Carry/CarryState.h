@@ -22,7 +22,7 @@ constexpr uint32_t SAVE_VERSION = 8;        // DESIGN: the save's format (2: car
 constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
 constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
 constexpr float UNDOCK_FUEL = 0.992f;       // DESIGN near-parity (11-046): the original's 0.99, strictly greater
-constexpr float LANDED_VISION = 0.52f;      // DESIGN near-parity (MOV-015 v5): a landed aircraft keeps this share of its vision and water vision (the original's half); the same value in gamedata/kt1/intelcoverage.lua's landed_vision
+constexpr float LANDED_VISION = 0.5f;       // MOV-015: default share, IntelCoverage applies the ruleset's landed_vision
 
 // one aircraft's place in its landing cycle, as the move type reports it each step
 enum class AirPhase : uint8_t { Flying, Landing, Landed, TakeOff };

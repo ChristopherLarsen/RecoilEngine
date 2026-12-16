@@ -45,7 +45,7 @@ KT1_CASE("CARRY-LANDED-TOUCHDOWN", "touchdown takes the landed share and the gro
 	s.AirStep(7, 1, AirPhase::Landing);
 	const AirEdge down = s.AirStep(7, 1, AirPhase::Landed);
 	KT1_CHECK(down.action == AirAction::Land);   // the adapter swaps in the def's ground volume here
-	KT1_CHECK(std::abs(down.visionShare - 0.52f) < 1e-6f);
+	KT1_CHECK(std::abs(down.visionShare - 0.5f) < 1e-6f);
 	KT1_CHECK(!down.sphere);
 	KT1_CHECK(s.AirStep(7, 1, AirPhase::Landed).action == AirAction::None);
 	KT1_CHECK(s.AirStep(7, 1, AirPhase::Landed).action == AirAction::None);

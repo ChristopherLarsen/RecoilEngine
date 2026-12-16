@@ -69,6 +69,22 @@ KT1_CASE("INTCOV-ALLIANCE-REFRESH", "12-010/058: refresh once per mutual allianc
 	KT1_CHECK(!s.UpdateGroup(0, {0}));
 }
 
+KT1_CASE("INTCOV-LANDED-SCOUT", "landed sight reads the ruleset, including zero, with half sight as the missing-key default") {
+	Values values;
+	Source scout;
+	scout.Resize(VISION, 42);
+	scout.landed = 1;
+	const auto sight = [&] { return scout.LiveSight(8, values[V::LandedVision]); };
+	values.Read([](const char*, float fallback) { return fallback; });
+	KT1_CHECK_EQ(sight(), 168.0f);
+	for (float share : {0.0f, 0.5f, 0.75f}) {
+		values.Read([share](const char* name, float fallback) { return std::string(name) == "landed_vision" ? share : fallback; });
+		KT1_CHECK_EQ(sight(), 336.0f * share);
+	}
+	scout.landed = 0;
+	KT1_CHECK_EQ(sight(), 336.0f);
+}
+
 KT1_CASE("INTCOV-LIVE-RADIUS", "12-014/021: ordinary, water-only, landed and disabled sight share the same unit conversion") {
 	Source s;
 	s.Resize(VISION, 25);

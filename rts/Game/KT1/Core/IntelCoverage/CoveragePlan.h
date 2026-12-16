@@ -24,6 +24,12 @@ const char* ValueName(size_t i);
 
 struct Values {
 	std::array<float, VALUES> v{};
+	template<class Lookup> void Read(Lookup lookup) {
+		for (size_t i = 0; i < VALUES; ++i) {
+			const float fallback = i == static_cast<size_t>(V::LandedVision) ? 0.5f : 0.0f;
+			v[i] = lookup(ValueName(i), fallback);
+		}
+	}
 	float operator[](V k) const { return v[static_cast<size_t>(k)]; }
 	bool On(V k) const { return (*this)[k] != 0.0f; }
 };
