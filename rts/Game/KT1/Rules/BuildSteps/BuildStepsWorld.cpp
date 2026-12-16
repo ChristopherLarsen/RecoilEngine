@@ -39,16 +39,12 @@ const CCommandQueue& Own(const CUnit& unit) {
 	return factory != nullptr ? factory->newUnitCommands : unit.commandAI->commandQue;
 }
 
-
-bool Waits(const CCommandQueue& queue) { return !queue.empty() && queue.front().GetID() == CMD_WAIT; }
-
 } // namespace
 
 const char* ParamName(CB::Param param) { return PARAM_NAMES[static_cast<size_t>(param)]; }
 
 bool Paused(const CUnit& unit) {
-	const CFactoryCAI* factory = FactoryOrders(unit);
-	return (factory != nullptr && Waits(factory->commandQue)) || Waits(Own(unit));
+	return Doors::Paused(unit);
 }
 
 CB::CaptureCargo EngineWorld::CargoOf(CB::UnitId unit) {

@@ -8,6 +8,7 @@
 #include "Factory.h"
 #include "SupComFactoryPad.h" // supcom
 #include "Game/KT1/Core/Builders/SubmergedBuild.h"
+#include "Game/KT1/Core/EconomyRules/Cancel.h"
 #include "Game/GameHelper.h"
 #include "Game/WaitCommandsAI.h"
 #include "Map/Ground.h"
@@ -382,10 +383,8 @@ void CFactory::StopBuild()
 
 bool CFactory::IsCurrentBuildeeMatchingBuildQueueFront(const CCommandQueue& buildQueue) const
 {
-	if (curBuild == nullptr || buildQueue.empty())
-		return false;
-
-	return curBuild->unitDef->id == -buildQueue.front().GetID();
+	const size_t first = KT1::Core::EconomyRules::Cancel::BuildFront(buildQueue, CMD_WAIT);
+	return curBuild != nullptr && first < buildQueue.size() && curBuild->unitDef->id == -buildQueue[first].GetID();
 }
 
 void CFactory::DependentDied(CObject* o)

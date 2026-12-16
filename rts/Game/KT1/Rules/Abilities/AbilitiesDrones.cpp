@@ -539,7 +539,7 @@ std::vector<AbilitiesApi::StationJob> AbilitiesApi::StationJobs() {
 	for (const auto& [id, work] : state.assistingWork) {
 		const CUnit* u = Doors::Living(id);
 		if (u == nullptr || u->beingBuilt || state.assistOff.count(id) || u->IsStunned() || u->GetTransporter() != nullptr
-			|| !Doors::Queue(*u).empty() || Doors::Building(*u) != Doors::NO_UNIT) continue;
+			|| Doors::Paused(*u) || !Doors::Queue(*u).empty() || Doors::Building(*u) != Doors::NO_UNIT) continue;
 		const AB::Def& def = state.Of(u->unitDef->id);
 		if (!def.reach) continue;
 		const auto it = state.stations.find(id);

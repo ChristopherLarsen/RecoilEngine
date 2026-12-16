@@ -104,8 +104,9 @@ const CCommandQueue& Queue(const CUnit& u) {
 	return fac != nullptr ? fac->newUnitCommands : u.commandAI->commandQue;
 }
 bool Paused(const CUnit& u) {
-	const auto Waits = [](const CCommandQueue& q) { return !q.empty() && q.front().GetID() == CMD_WAIT; };
-	return (dynamic_cast<const CFactoryCAI*>(u.commandAI) != nullptr && Waits(u.commandAI->commandQue)) || Waits(Queue(u));
+	// A factory's rally queue contains instructions for its products only.
+	const auto& q = u.commandAI->commandQue;
+	return !q.empty() && q.front().GetID() == CMD_WAIT;
 }
 int32_t Building(const CUnit& u) {
 	if (const auto* b = dynamic_cast<const CBuilder*>(&u)) return b->curBuild != nullptr ? b->curBuild->id : NO_UNIT;

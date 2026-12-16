@@ -141,6 +141,22 @@ KT1_CASE("ECOR-CANCEL-ORDER", "a factory's right click takes the running item wh
 	KT1_CHECK(c.Pending() == 0);
 }
 
+KT1_CASE("ECOR-PAUSED-QUEUE", "tail edits preserve the paused product and priority orders leave WAIT in front") {
+	struct Item { int id; int GetID() const { return id; } };
+	constexpr int wait = 5;
+	std::vector<Item> q;
+	KT1_CHECK(PriorityPosition(q, wait, true) == 0);
+	q.push_back({wait});
+	KT1_CHECK(PriorityPosition(q, wait, true) == 1);
+	q.push_back({ITEM_ORDER});
+	q.insert(q.begin() + PriorityPosition(q, wait, true), Item{-SITE});
+	KT1_CHECK(q.front().id == wait && q[BuildFront(q, wait)].id == ITEM_ORDER && q[2].id == -SITE);
+	q.insert(q.begin() + PriorityPosition(q, wait, false), Item{-SITE});
+	KT1_CHECK(q.front().id == wait && q[BuildFront(q, wait)].id == -SITE);
+	q.erase(q.begin());
+	KT1_CHECK(BuildFront(q, wait) == 0 && PriorityPosition(q, wait, true) == 1);
+}
+
 KT1_CASE("ECOR-CANCEL-TAG", "removing the current build behind WAIT stops it and never refunds it") {
 	KT1_CHECK(RemovesPausedBuild(ITEM_ORDER, true, 1));
 	KT1_CHECK(!RemovesPausedBuild(ITEM_ORDER, true, 2));

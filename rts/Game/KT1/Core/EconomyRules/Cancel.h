@@ -47,6 +47,18 @@ enum class Flag : uint8_t { Abandoned, Cancelled, FactoryCancel };
 constexpr int FLAGS = 3;             // DESIGN: the number of flags
 
 // REQ ECO-016 R4: WAIT shifts the current build one place behind the queue head.
+template<class Queue>
+size_t BuildFront(const Queue& queue, int wait) {
+	return !queue.empty() && queue.front().GetID() == wait ? 1 : 0;
+}
+
+// A priority order goes after WAIT, and in repeat mode after the current item too.
+template<class Queue>
+size_t PriorityPosition(const Queue& queue, int wait, bool repeat) {
+	const size_t first = BuildFront(queue, wait);
+	return first + (repeat && first < queue.size() ? 1 : 0);
+}
+
 inline bool RemovesPausedBuild(int order, bool waiting, size_t position) {
 	return waiting && position == 1 && order < 0;
 }

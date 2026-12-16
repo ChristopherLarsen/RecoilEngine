@@ -4,6 +4,7 @@
 #include "FactoryCAI.h"
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Core/EconomyRules/Cancel.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
@@ -265,21 +266,17 @@ void CFactoryCAI::GiveCommandReal(const Command& c, bool fromSynced)
 				}
 			}
 		}
+		// A paused queue cannot execute the STOP marker left by a right-click.
+		// Release the cancelled build now, before any helpers can complete it.
+		if (commandQue.size() > 1 && commandQue.front().GetID() == CMD_WAIT && commandQue[1].GetID() == CMD_STOP)
+			BuildeeChangeCheck();
 	} else {
 		if (c.GetOpts() & ALT_KEY) {
 			Command nc(c);
-			nc.SetOpts(nc.GetOpts() | INTERNAL_ORDER);
-			for (int a = 0; a < numItems; ++a) {
-				if (repeatOrders) {
-					if (commandQue.empty()) {
-						commandQue.push_front(nc);
-					} else {
-						commandQue.insert(commandQue.begin() + 1, nc);
-					}
-				} else {
-					commandQue.push_front(c);
-				}
-			}
+			if (repeatOrders) nc.SetOpts(nc.GetOpts() | INTERNAL_ORDER);
+			const size_t at = KT1::Core::EconomyRules::Cancel::PriorityPosition(commandQue, CMD_WAIT, repeatOrders);
+			for (int a = 0; a < numItems; ++a)
+				commandQue.insert(commandQue.begin() + at, nc);
 
 			BuildeeChangeCheck();
 		} else {
@@ -305,6 +302,9 @@ void CFactoryCAI::InsertBuildCommand(CCommandQueue::iterator& it,
 		boi->second += buildCount;
 		UpdateIconName(newCmd.GetID(), boi->second);
 	}
+	// An insertion at zero changes the first product without unpausing it.
+	if (newCmd.GetID() < 0 && it == commandQue.begin() && KT1::Core::EconomyRules::Cancel::BuildFront(commandQue, CMD_WAIT) != 0)
+		++it;
 	while (buildCount--)
 		it = commandQue.insert(it, newCmd);
 
