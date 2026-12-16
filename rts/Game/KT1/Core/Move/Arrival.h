@@ -3,9 +3,44 @@
 
 #pragma once
 
+#include <cstddef>
+
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 
 namespace KT1::Core::Move {
+
+// 03-093: a blocking cell may contain a mobile unit, a structure, and
+// features at the same time. The first occupant alone cannot decide it.
+template<class Cell, class Visit>
+bool AnyOccupant(const Cell& cell, Visit&& visit)
+{
+	for (std::size_t i = 0, n = cell.size(); i < n; ++i)
+		if (visit(cell[i])) return true;
+	return false;
+}
+
+// 03-117: queue only when the move footprint fits the opening. The
+// nominal width still determines whether traffic needs to go single file.
+inline constexpr bool SingleFileGap(int open, int required, int maxOpen)
+{
+	return open >= required && open <= maxOpen;
+}
+
+// A queue may contain several footprint sizes. Each unit contributes
+// half its width to the centre spacing.
+inline constexpr float QueueSpacing(float width, float aheadWidth)
+{
+	return aheadWidth > 0 ? (width + aheadWidth) * 0.5f : width;
+}
+
+// Prefer the nearest predecessor in front, then the nearest behind.
+// Same-distance ties must not depend on quad-field insertion order.
+inline constexpr bool NearerPredecessor(float own, float candidate, int candidateId, float held, int heldId)
+{
+	if ((candidate < own) != (held < own)) return candidate < own;
+	if (candidate == held) return candidateId < heldId;
+	return candidate < own ? candidate > held : candidate < held;
+}
 
 // 03-101: the internal step finishing a cut move and the game's attack-move
 // are movement too. A point parameter alone does not make an order a move.

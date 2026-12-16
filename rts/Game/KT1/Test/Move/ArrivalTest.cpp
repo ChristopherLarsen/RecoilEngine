@@ -20,6 +20,27 @@ struct TravelCommand {
 
 } // namespace
 
+KT1_CASE("MOVE-OCCUPANCY", "03-093: one cell may contain both an ignored occupant and a newly blocking structure") {
+	const auto blocked = [](int object) { return object == 2; };
+	KT1_CHECK(AnyOccupant(std::vector<int>{1, 2}, blocked));
+	KT1_CHECK(AnyOccupant(std::vector<int>{2, 1}, blocked));
+	KT1_CHECK(!AnyOccupant(std::vector<int>{1}, blocked));
+	KT1_CHECK(!AnyOccupant(std::vector<int>{}, blocked));
+}
+
+KT1_CASE("MOVE-GAP-TRAFFIC", "03-117: mixed footprints fit, leave centre spacing and choose a stable predecessor") {
+	KT1_CHECK(!SingleFileGap(1, 2, 3));
+	KT1_CHECK(SingleFileGap(2, 2, 3) && SingleFileGap(3, 2, 3));
+	KT1_CHECK(!SingleFileGap(4, 2, 3));
+	KT1_CHECK(QueueSpacing(16, 24) == 20 && QueueSpacing(24, 16) == 20);
+	KT1_CHECK(QueueSpacing(16, 16) == 16 && QueueSpacing(16, 0) == 16);
+	KT1_CHECK(NearerPredecessor(10, 8, 2, 8, 3));
+	KT1_CHECK(!NearerPredecessor(10, 8, 3, 8, 2));
+	KT1_CHECK(NearerPredecessor(10, 7, 3, 11, 2));
+	KT1_CHECK(NearerPredecessor(10, 7, 3, 6, 2));
+	KT1_CHECK(NearerPredecessor(10, 11, 3, 12, 2));
+}
+
 KT1_CASE("MOVE-REACH-CENTRE", "03-091: odd and even footprints have different centre grids and turn with the facing") {
 	const auto north = ReachGrid::Oriented(16, 24, 2, 3, 8, false);
 	const auto east = ReachGrid::Oriented(16, 24, 2, 3, 8, true);

@@ -190,6 +190,13 @@ KT1_CASE("MOVE-PRIORITY-LINE", "the follower behind loses; a guard loses to the 
 	KT1_CHECK_EQ(ComparePriority(guard, guarded), -1);
 	KT1_CHECK_EQ(ComparePriority(guarded, guard), 1);
 
+	// The engine's id pool starts at zero. It is a real guard target.
+	guarded.id = 0;
+	KT1_CHECK_EQ(ComparePriority(guard, guarded), 1);
+	guard.guards = 0;
+	KT1_CHECK_EQ(ComparePriority(guard, guarded), -1);
+	KT1_CHECK_EQ(ComparePriority(guarded, guard), 1);
+
 	PriorityFacts high = Unit(9, 0.0f, 0.0f, -1.0f, 0.0f);
 	PriorityFacts low = Unit(4, 10.0f, 0.0f, 1.0f, 0.0f);
 

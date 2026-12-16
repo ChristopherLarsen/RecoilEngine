@@ -1342,9 +1342,9 @@ KT1::Core::Move::PriorityFacts CSupComGroundMoveType::PriorityFactsOf(const CUni
 	if (u->commandAI != nullptr && !u->commandAI->commandQue.empty()) {
 		const Command& c = u->commandAI->commandQue.front();
 
-		if (c.GetID() == CMD_GUARD) {
+		if (c.GetID() == CMD_GUARD && c.GetNumParams() > 0) {
 			const float target = c.GetParam(0);
-			if (target > 0.0f)
+			if (target >= 0.0f && target < static_cast<float>(unitHandler.MaxUnits()))
 				f.guards = static_cast<std::uint32_t>(target + 0.5f);
 		}
 		f.waitingTransport = (c.GetID() == CMD_LOAD_ONTO);
@@ -2204,24 +2204,19 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 		const int sz1 = std::clamp(int(p.z / SQUARE_SIZE) + md->zsizeHi, 0, mapDims.mapym1);
 		for (int sz = sz0; sz <= sz1; sz++) {
 			for (int sx = sx0; sx <= sx1; sx++) {
-				if (visit(groundBlockingObjectMap.GroundBlocked(sx, sz)))
+				const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(sz * mapDims.mapx + sx);
+				if (KT1::Core::Move::AnyOccupant(cell, visit))
 					return true;
 			}
 		}
 		return false;
 	};
 
-	const CSolidObject* here[8] = {};
-	int n = 0;
+	std::vector<const CSolidObject*> here;
 	Squares(from, [&](const CSolidObject* o) {
 		if (o == nullptr || o == owner || !o->immobile || CMoveMath::IgnoresStructure(*md, o))
 			return false;
-		for (int i = 0; i < n; i++) {
-			if (here[i] == o)
-				return false;
-		}
-		if (n < 8)
-			here[n++] = o;
+		if (std::find(here.begin(), here.end(), o) == here.end()) here.push_back(o);
 		return false;
 	});
 
@@ -2260,11 +2255,7 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 			return false;
 		if (onDeck && o == static_cast<const CSolidObject*>(platform))
 			return false;
-		for (int i = 0; i < n; i++) {
-			if (here[i] == o)
-				return false;
-		}
-		return true;
+		return std::find(here.begin(), here.end(), o) == here.end();
 	});
 }
 
@@ -3902,7 +3893,8 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 		while ((across - lo) < maxOpen && wall(axis, along, lo - 1) == 0) lo--;
 		while ((hi - across) < maxOpen && wall(axis, along, hi + 1) == 0) hi++;
 
-		if ((hi - lo + 1) > maxOpen)
+		const int required = (axis == 0) ? md->zsize : md->xsize;
+		if (!KT1::Core::Move::SingleFileGap(hi - lo + 1, required, maxOpen))
 			continue;
 
 		const int wlo = wall(axis, along, lo - 1);
@@ -4107,25 +4099,13 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			if (priority < 0) {
 				// the original key (the largest GapDist, the immediate predecessor), a unit ahead of this one
 				// before one still behind it
-				bool take = (aheadHigher == nullptr);
-
-				if (!take) {
-					const float heldDist = GapDist(aheadHigher->owner->pos);
-					const bool aheadOfMe = (theirs < mine);
-					const bool heldAhead = (heldDist < mine);
-
-					if (aheadOfMe != heldAhead)
-						take = aheadOfMe;
-					else
-						// both ahead: the nearer this unit (the largest GapDist); both behind/level: the nearer
-						// behind (the smallest), as the equal/higher choice below picks
-						take = aheadOfMe ? (theirs > heldDist) : (theirs < heldDist);
-				}
-				if (take)
+				if (aheadHigher == nullptr || KT1::Core::Move::NearerPredecessor(mine, theirs, u->id,
+						GapDist(aheadHigher->owner->pos), aheadHigher->owner->id))
 					aheadHigher = mt;
 				continue;
 			}
-			if (aheadEqual == nullptr || theirs > GapDist(aheadEqual->owner->pos))
+			if (aheadEqual == nullptr || theirs > GapDist(aheadEqual->owner->pos) ||
+				(theirs == GapDist(aheadEqual->owner->pos) && u->id < aheadEqual->owner->id))
 				aheadEqual = mt;
 			continue;
 		}
@@ -4166,14 +4146,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 			const float ownDist = GapDist(pos);
 			const float equalDist = GapDist(ahead->owner->pos);
 			const float higherDist = GapDist(aheadHigher->owner->pos);
-			const bool equalAhead = (equalDist < ownDist);
-			const bool higherAhead = (higherDist < ownDist);
-
-			if (equalAhead != higherAhead)
-				ahead = higherAhead ? aheadHigher : ahead;
-			else if (equalDist != higherDist)
-				ahead = (higherAhead ? (higherDist > equalDist) : (higherDist < equalDist)) ? aheadHigher : ahead;
-			else if (aheadHigher->owner->id < ahead->owner->id)
+			if (KT1::Core::Move::NearerPredecessor(ownDist, higherDist, aheadHigher->owner->id, equalDist, ahead->owner->id))
 				ahead = aheadHigher;
 		}
 	}
@@ -4194,7 +4167,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// behind it and starting again, PTH-002-A throughput)
 	// (between structures without the leader's stopping distance: the room is kept while both drive, not only at rest)
 	gqRoom = (gqWidth > 0.0f)?
-		(own - aheadDist - (gqWidth + SGAP_MARGIN)):
+		(own - aheadDist - (KT1::Core::Move::QueueSpacing(gqWidth, ahead->gqWidth) + SGAP_MARGIN)):
 		(own - aheadDist - (HalfSize() + ahead->HalfSize() + GAPQ_MARGIN) + ahead->StoppingDistance(ahead->scSpeed));
 	gqAhead = true;
 }

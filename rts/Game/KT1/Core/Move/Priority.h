@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 namespace KT1::Core::Move {
 
@@ -29,7 +30,7 @@ struct PriorityFacts {
 	bool ignoreStructures = false; // the move def's supcomIgnoreStructures
 	bool flyingOffLayer = false;   // can fly but is not on the air layer
 	bool waitingTransport = false; // the front order is CMD_LOAD_ONTO
-	std::uint32_t guards = 0;      // the guarded unit's id (0: none)
+	std::uint32_t guards = std::numeric_limits<std::uint32_t>::max();  // unit id 0 is valid
 	int formation = 0;             // the live formation group (0: none)
 	std::uint32_t lead = 0;        // the group's lead unit id
 	int order = 0;                 // the unit's index in the group (its slot order)
@@ -83,8 +84,8 @@ inline int ComparePriority(const PriorityFacts& a, const PriorityFacts& b)
 		return a.waitingTransport ? +1 : -1;
 
 	// 7: a guard loses to the unit it guards
-	const bool aGuardsB = (a.guards != 0 && a.guards == b.id);
-	const bool bGuardsA = (b.guards != 0 && b.guards == a.id);
+	const bool aGuardsB = (a.guards == b.id);
+	const bool bGuardsA = (b.guards == a.id);
 	if (aGuardsB != bGuardsA)
 		return aGuardsB ? -1 : +1;
 
