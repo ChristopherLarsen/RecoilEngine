@@ -122,7 +122,10 @@ Counts Brain::Count(int team) {
 		const Kind k = d.kind;
 		if (k == Kind::None) continue;
 		++c.n[At(k)];
-		if (k == Kind::Engineer) c.engineerTier = std::max(c.engineerTier, d.tier);
+		if (k == Kind::Engineer) {
+			c.engineerTier = std::max(c.engineerTier, d.tier);
+			if (d.tier >= 2) ++c.eng2;   // Lua reports a count, independent of the highest tier in production.
+		}
 		if (d.tier >= 4 && d.canMove) ++c.tech.giants;  // including a frame in progress
 		const bool underConstruction = world.BeingBuilt(u);
 		if (!underConstruction) {

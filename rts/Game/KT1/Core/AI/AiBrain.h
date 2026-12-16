@@ -27,7 +27,7 @@ struct BaseAreas {
 
 struct Counts {
 	std::array<int, KINDS> n{};
-	int fac = 0, land2 = 0;
+	int fac = 0, eng2 = 0, land2 = 0;
 	float engineerTier = 0;
 	Tech::Have tech;
 	bool extractorCanUpgrade = false;
