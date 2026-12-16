@@ -11,9 +11,7 @@ in vec4 createParams3;
 in vec4 createParams4;
 in uvec4 createParams5; // { type:8; id:24; }
 in vec4 userDefined0; // supcom: x > 0.5 marks a Lua decal for the distance fade
-#if 0 // custom shaders only
 in vec4 userDefined1;
-#endif
 
 uniform sampler2D heightTex;
 uniform sampler2D groundNormalTex;
@@ -33,6 +31,7 @@ flat out vec4 vuvNorm;
 flat out vec4 vData2;
 flat out vec4 vData3;
 flat out vec4 vData4;
+flat out float vWaterOnly;
 
 flat out mat3 vRotMat;
 
@@ -236,6 +235,10 @@ void main() {
 		vAlpha   *= fade;
 	}
 
+	// KT1 map dressing tag in DecalEngine.cpp, vector 1.y selects water-only marks.
+	bool mapDressing = decalType == 4u && userDefined1.x == -20009.0;
+	vWaterOnly = float(mapDressing && userDefined1.y > 0.5);
+
 	// supcom (TER-008 v2 R5, case G): a Lua decal with userDefined0.y > 0 is cut off at that camera distance (elmos), over a
 	// 10 % band so it does not pop; y = 0 (the default) changes nothing. Render-only.
 	// KT1 (RND-006 R3 to R5): user data 0 z > 0.5 (KT1 decals, tread tracks, structure plates) measures the cut-off against the
@@ -245,7 +248,17 @@ void main() {
 		vec3 cutCam = (gl_ModelViewMatrixInverse * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 		float cutDist = (userDefined0.z > 0.5 && cutZoom >= 0.0) ? cutZoom : distance(cutCam, vec3(cutMid.x, HeightAtWorldPos(cutMid), cutMid.y));
 		float fadeFrac = userDefined0.w > 0.0 ? userDefined0.w : cutFade; // KT1 (TER-008): a decal's own fade start, else the global
-		float cut = 1.0 - smoothstep(userDefined0.y * fadeFrac, userDefined0.y, cutDist);
+		float cut;
+		if (mapDressing) {
+			// Match TerrainLodAlpha, including the linear ramp, hard cut and minimum opacity.
+			float begin = userDefined0.y * clamp(userDefined0.w, 0.0, 1.0);
+			cut = (begin < userDefined0.y)
+				? clamp((userDefined0.y - cutDist) / (userDefined0.y - begin), 0.0, 1.0)
+				: float(cutDist < userDefined0.y);
+			if (cut < userDefined1.z) cut = 0.0;
+		} else {
+			cut = 1.0 - smoothstep(userDefined0.y * fadeFrac, userDefined0.y, cutDist);
+		}
 		if (decalType == 1u && userDefined0.x > 0.0)
 			vRelief = 1.0 - smoothstep(userDefined0.x * fadeFrac, userDefined0.x, cutDist);
 		alphaMax *= cut;

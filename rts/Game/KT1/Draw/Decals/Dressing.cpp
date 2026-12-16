@@ -141,6 +141,9 @@ void Lay(DressingState& s, const DressingConfig& c, const DressingIn& in, Wichma
 	const Spot& spot, DecalOutput& out) {
 	DecalRequest r;
 	r.kind = MarkKind::Dressing;
+	r.mapDressing = true;
+	r.fadeFraction = c.fade_fraction;
+	r.minAlpha = c.min_alpha;
 	r.handle = out.nextHandle++;
 	std::snprintf(r.texture, sizeof(r.texture), c.texture_format.c_str(), number);
 	r.x = spot.x;

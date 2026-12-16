@@ -34,6 +34,10 @@ enum class TerrainDecalType : uint8_t {
 	AlbedoXP = 9,
 };
 
+constexpr bool WaterOnly(TerrainDecalType type) {
+	return type == TerrainDecalType::WaterAlbedo || type == TerrainDecalType::WaterNormals;
+}
+
 // The type of a name: "" is Albedo; the names above are matched exactly; any other text is Undefined.
 TerrainDecalType LookupTerrainDecalType(const std::string& name);
 

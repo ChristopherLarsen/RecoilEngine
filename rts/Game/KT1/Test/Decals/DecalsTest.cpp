@@ -604,13 +604,32 @@ KT1_CASE("DEC-TEXTURES", "a kind with one known texture takes it twice; a kind w
 	DecalOutput out;
 	PlaceDressing(one, c, in, world, out);
 	KT1_CHECK(one.created > 500 && !one.missing);
-	for (const DecalRequest& r : out.requests)
+	for (const DecalRequest& r : out.requests) {
+		KT1_CHECK(r.mapDressing);
+		KT1_CHECK(Near(r.fadeFraction, c.fade_fraction) && Near(r.minAlpha, c.min_alpha));
 		KT1_CHECK(std::find(known.begin(), known.end(), r.texture) != known.end());
+	}
 	known.pop_back();
 	DressingState none;
 	DecalOutput empty;
 	PlaceDressing(none, c, in, world, empty);
 	KT1_CHECK(none.missing && empty.requests.empty() && none.done);
+}
+
+KT1_CASE("DEC-MAP-OWNERSHIP", "only map dressing is regenerated after loading and water types stay off dry land") {
+	DressingState state;
+	DecalOutput out;
+	DecalRequest script;
+	script.cutoff = 500.0f;
+	AddCutDecal(state, script, out);
+	DecalRequest map = script;
+	map.mapDressing = true;
+	AddCutDecal(state, map, out);
+	KT1_CHECK_EQ(out.requests.size(), size_t(2));
+	KT1_CHECK(!out.requests.front().mapDressing && out.requests.back().mapDressing);
+	KT1_CHECK(WaterOnly(LookupTerrainDecalType("Water Albedo")));
+	KT1_CHECK(WaterOnly(LookupTerrainDecalType("Water Normals")));
+	KT1_CHECK(!WaterOnly(TerrainDecalType::Albedo) && !WaterOnly(TerrainDecalType::Normals));
 }
 
 // TER-008: a terrain decal's cut-off is its diagonal times its type's factor, unless the map gave one of its own
@@ -647,6 +666,7 @@ KT1_CASE("DEC-TERRAIN-LOD", "terrain decal alpha: the far and near fades, and dr
 	const float cutoff = 1580.0f;     // 0.52 of it is 821.6; the midpoint of the fade is 1200.8
 	KT1_CHECK(Near(TerrainLodAlpha(0.0f, cutoff, 0.0f, cfg), 1.0f));
 	KT1_CHECK(Near(TerrainLodAlpha(821.6f, cutoff, 0.0f, cfg), 1.0f));
+	KT1_CHECK(Near(TerrainLodAlpha(1011.2f, cutoff, 0.0f, cfg), 0.75f));
 	KT1_CHECK(Near(TerrainLodAlpha(1200.8f, cutoff, 0.0f, cfg), 0.5f));
 	KT1_CHECK(Near(TerrainLodAlpha(1580.0f, cutoff, 0.0f, cfg), 0.0f));
 	KT1_CHECK(Near(TerrainLodAlpha(3000.0f, cutoff, 0.0f, cfg), 0.0f));

@@ -164,6 +164,7 @@ void System::PublishTreadCuts() {
 constexpr float NEVER_CUT = 1.0e9f;     // DESIGN (2026-12-11): a zoom distance no camera reaches
 
 void System::PlaceTerrain() {
+	Engine::DropRestoredTerrain();
 	DressingIn in;
 	in.mapNameLength = static_cast<int32_t>(gameSetup != nullptr ? gameSetup->mapName.size() : 0);
 	in.biome = BiomeNumber(biome);     // a map without a biome file counts as the first, as the gadget does
@@ -204,6 +205,7 @@ void System::PlaceTerrain() {
 			if (d.fidelity != 0 && (2.0f * d.width) * (2.0f * d.length) < thresholds[static_cast<size_t>(fidelityIndex)]) continue;
 			DecalRequest r;
 			std::snprintf(r.texture, sizeof(r.texture), "%s", d.texture.c_str());
+			r.mapDressing = true;
 			r.terrainType = static_cast<uint8_t>(type);
 			if (!d.normal.empty()) {
 				std::snprintf(r.normalTexture, sizeof(r.normalTexture), "%s", d.normal.c_str());     // explicit beats <texture>_normal
@@ -213,6 +215,7 @@ void System::PlaceTerrain() {
 				r.normalMap = 1;     // the normal image is <texture>_normal
 			r.glow = type == TerrainDecalType::Glow || type == TerrainDecalType::GlowMask ? 1.0f : 0.0f;
 			r.fadeFraction = laid.fade_fraction;
+			r.minAlpha = laid.min_alpha;
 			r.x = d.x;
 			r.z = d.z;
 			r.halfX = d.width;

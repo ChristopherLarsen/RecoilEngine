@@ -50,6 +50,7 @@ flat in vec4 vuvNorm;
 flat in vec4 vData2;
 flat in vec4 vData3;
 flat in vec4 vData4;
+flat in float vWaterOnly;
 
 flat in mat3 vRotMat;
 
@@ -380,6 +381,10 @@ float SupComFogMul(vec2 xz) {
 
 void main() {
 	vec3 worldPos = GetFragmentWorldPos();
+	if (vWaterOnly > 0.5 && worldPos.y > 0.0) {
+		fragColor = vec4(0.0);
+		return;
+	}
 
 	vec4 uvBL = vec4(uvMainBL, uvNormBL);
 	vec4 uvTL = vec4(uvMainTL, uvNormTL);
