@@ -296,10 +296,34 @@ inline bool Before(const Def& a, const Def& b, bool split) {
 }
 
 // the commander's upgrades (config/upgrades_view.lua)
+inline constexpr int UPGRADE_FIELDS = 10;    // five words then five numbers from HudHost/GlueData
 struct Upgrade {
 	std::string name, slot, requires_;
 	std::string kind, effect;                    // UI-171: the card's title words and its effect line
 	float work = 0, mass = 0, energy = 0, shield = 0;   // 0 shield: none
+	float rate = 0;                              // installed engineering suite's replacement build rate
+};
+// UI-171: cmd_values has both additive changes and absolute replacements. Range is already in map units.
+struct UpgradeEffects {
+	std::string text;
+	void Append(const std::string& words) {
+		if (!text.empty()) text += ", ";
+		text += words;
+	}
+	void Change(const std::string& name, float v, const char* unit = "") {
+		if (v != 0.0f) Append(name + (v > 0.0f ? " +" : " ") + HudKit::CardNumber(v) + unit);
+	}
+	void Targets(float range, float rate) {
+		if (range > 0.0f) Append("gun range " + HudKit::CardNumber(range));
+		if (rate > 0.0f) Append("build rate " + HudKit::CardNumber(rate));
+	}
+	void Buff(std::string name, float add, float mult) {
+		if (name.empty()) return;
+		if (name == "rate_of_fire") name = "reload time";   // Core/Buffs::ApplyReload
+		else std::replace(name.begin(), name.end(), '_', ' ');
+		Change(name, add);
+		if (mult != 1.0f) Append(name + " x" + HudKit::CardNumber(mult));
+	}
 };
 class Upgrades {
 public:
@@ -453,12 +477,12 @@ inline std::string CellRml(const Cell& c, int index, int place) {
 struct CardContext {
 	bool builder = false;                        // the hovering builder's cost and time
 	float buildSpeed = 0;
-	std::string key, decorTag, decorCost, why, mode = "full";
+	std::string key, decorTag, decorCost, why, mode = "full", description;
 	int some = 0, of = 0;                        // builder kinds that can build it, of how many; 0: not counted
 	HudKit::UnitValues values;
 };
 inline std::string MinutesSeconds(float t) {
-	const int s = std::max(0, static_cast<int>(std::floor(t + 0.5f)));   // DESIGN: to the nearest second
+	const int s = std::max(1, static_cast<int>(std::floor(t + 0.5f)));   // UI-169: nearest second, never zero
 	return HudKit::Fmt("%d:%02d", s / 60, s % 60);
 }
 // UI-171: hovering a command-unit upgrade shows its name and slot, cost and time, shield if any, and its effect; a
@@ -471,7 +495,7 @@ inline std::string UpgradeCard(const Upgrade& u, bool removal, float buildSpeed,
 		+ "  (" + Esc(u.slot) + " slot)</div>";
 	if (removal) return rml + "<div class=\"dc-why\">Removes the installed upgrade.</div>";
 	rml += "<div class=\"dc-cost\">Material " + CardNumber(u.mass) + " \xC2\xB7 Power " + CardNumber(u.energy) + "</div>";
-	if (buildSpeed > 0.0f && u.work > 0.0f) rml += "<div>Time " + MinutesSeconds(std::max(0.1f, u.work / buildSpeed)) + "</div>";   // DESIGN: the build card's floor
+	if (buildSpeed > 0.0f && u.work > 0.0f) rml += "<div>Time " + MinutesSeconds(u.work / buildSpeed) + "</div>";
 	if (u.shield > 0.0f) rml += "<div>Shield " + CardNumber(u.shield) + "</div>";
 	if (!u.requires_.empty()) rml += "<div class=\"dc-desc\">Needs " + Esc(u.requires_) + "</div>";
 	if (!u.effect.empty() && mode != "limited") rml += "<div class=\"dc-desc\">" + Esc(u.effect) + "</div>";
@@ -511,17 +535,17 @@ inline std::string Card(const Def& def, const CardContext& c) {
 			div("dc-cost", Esc(c.decorCost));
 		} else {
 			const float t = c.buildSpeed > 0.0f ? def.buildTime / c.buildSpeed : 0.0f;
-			const auto drain = [&](float cost) { return CardNumber(t > 0.0f ? cost / t : 0.0f); };
-			div("dc-cost", "Material " + CardNumber(def.metalCost) + " (" + drain(def.metalCost) + "/s) \xC2\xB7 Power "
-				+ CardNumber(def.energyCost) + " (" + drain(def.energyCost) + "/s)");
-			div("", "Build time " + MinutesSeconds(std::max(0.1f, t)));   // DESIGN: the Lua's floor
+			const auto cost = [&](float v) { return CardNumber(v) + (t > 0.0f ? " (" + CardNumber(v / t) + "/s)" : ""); };
+			div("dc-cost", "Material " + cost(def.metalCost) + " \xC2\xB7 Power " + cost(def.energyCost));
+			if (t > 0.0f) div("", "Build time " + MinutesSeconds(t));
 		}
 		if (c.some > 0 && c.some < c.of) div("dc-desc", HudKit::Fmt("%d of %d builder kinds can build this", c.some, c.of));
 	}
 	if (!c.why.empty()) div("dc-why", Esc(c.why));
 	if (const auto line = HudKit::ClassLine(def); !line.empty()) div("dc-desc", Esc(line));
-	if (!def.tooltip.empty()) div("dc-desc", Esc(def.tooltip));
-	div("", "Health " + CardNumber(def.health));
+	const auto& description = c.description.empty() ? def.tooltip : c.description;
+	if (full && !description.empty()) div("dc-desc", Esc(description));
+	if (c.builder) div("", "Health " + CardNumber(def.health));
 	float shield = 0.0f;
 	for (const auto& w: def.weapons) shield += std::max(0.0f, w.shield);
 	if (shield > 0.0f) div("", "Shield " + CardNumber(shield));

@@ -253,6 +253,43 @@ KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
 	c.mode = "off";
 	KT1_CHECK(Card(d, c).empty());
 }
+KT1_CASE("HUD-BUILD-CARD-DETAIL", "18-144: authored text and builder-only values, no zero-duration estimates or unavailable abilities") {
+	HK::Def d;
+	d.tooltip = "fallback";
+	d.buildTime = 2;
+	d.health = 200;
+	d.reclaimSpeed = 2;
+	CardContext c;
+	c.description = "Build <test> & repair";
+	c.builder = true;
+	c.buildSpeed = 20;
+	const auto full = Card(d, c);
+	KT1_CHECK(full.find("Build &lt;test&gt; &amp; repair") != std::string::npos && full.find("fallback") == std::string::npos);
+	KT1_CHECK(full.find("Build time 0:01") != std::string::npos && full.find("Health 200") != std::string::npos);
+	KT1_CHECK(Abilities(d) == "reclaims");
+	c.buildSpeed = 0;
+	KT1_CHECK(Card(d, c).find("Build time") == std::string::npos && Card(d, c).find("0.0/s") == std::string::npos);
+	c.builder = false;
+	c.description.clear();
+	KT1_CHECK(Card(d, c).find("fallback") != std::string::npos && Card(d, c).find("Health ") == std::string::npos);
+	c.mode = "limited";
+	KT1_CHECK(Card(d, c).find("fallback") == std::string::npos && Card(d, c).find("Abilities") == std::string::npos);
+}
+KT1_CASE("HUD-BUILD-UPGRADE-CARD", "18-145: absolute range and build rate, added damage, reload multiplier and removal mode") {
+	UpgradeEffects effects;
+	effects.Change("gun damage", 125);
+	effects.Targets(36, 52);
+	effects.Buff("rate_of_fire", 0, 0.5f);
+	KT1_CHECK(effects.text == "gun damage +125, gun range 36.0, build rate 52.0, reload time x0.5");
+	Upgrade u{"Example", "left", "Prior", "suite", effects.text, 520, 200, 1200, 90, 52};
+	const auto full = UpgradeCard(u, false, u.rate, "full");
+	KT1_CHECK(full.find("Time 0:10") != std::string::npos && full.find("Shield 90.0") != std::string::npos);
+	KT1_CHECK(full.find("Needs Prior") != std::string::npos && full.find(effects.text) != std::string::npos);
+	KT1_CHECK(UpgradeCard(u, false, 52, "limited").find(effects.text) == std::string::npos);
+	KT1_CHECK(UpgradeCard(u, false, 52, "off").empty());
+	const auto removal = UpgradeCard(u, true, 52, "full");
+	KT1_CHECK(removal.find("Removes") != std::string::npos && removal.find("Time") == std::string::npos && removal.find("Material") == std::string::npos);
+}
 KT1_CASE("HUD-BUILD-DEVMODE", "Dev Mode's faction of a definition, from its code or a command unit's name, and what the tray lists") {
 	namespace D = KT1::Core::DevMode;
 	const auto def = [](const char* name, std::map<std::string, std::string> params) {

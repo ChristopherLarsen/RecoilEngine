@@ -4,6 +4,7 @@
 // action's first key).
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
+#include "Game/KT1/Core/HudTooltips/Place.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -18,6 +19,7 @@ namespace KT1 {
 namespace {
 
 namespace P = Core::HudUnitPanel;
+namespace T = Core::HudTooltips;
 namespace K = Core::HudKit;
 namespace M = HudMatch;
 namespace U = HudUnits;
@@ -49,6 +51,7 @@ protected:
 			{"on", "selection", "selection"},
 			{"on", "layout", "layout"},
 			{"on", "hidden", "hidden"},
+			{"on", "keys", "keys"},
 			{"api", "hudUnitPanel.Hint", "hint"},
 			{"api", "hudUnitPanel.Lead", "lead"},
 			{"api", "hudUnitPanel.RefreshEpoch", "epoch"},
@@ -57,13 +60,14 @@ protected:
 	}
 	void Attach() override {
 		// events bubble from the tile's icon to the grid; RmlUi fires mouseout before the next mouseover
-		On("orders-grid", "mouseover", [this](const Rml::Dictionary&) { Hint(); });
+		On("orders-grid", "mouseover", [this](const Rml::Dictionary&) { hintSince = HudKit::Now(); });
 		On("orders-grid", "mouseout", [this](const Rml::Dictionary&) { SetHint(std::nullopt); });
 	}
 	void Taken() override {
 		shownSig.reset();
 		lastVeteran.reset();
 		hint.reset();
+		hintSince.reset();
 		alt.reset();
 		keys.clear();
 		since = REFRESH;
@@ -75,6 +79,12 @@ protected:
 	}
 
 	void Update(float dt) override {
+		if (hintSince) {
+			if (!T::Allowed(hidden, !ProfileIs("tooltips", false))) SetHint(std::nullopt);
+			else if (T::Ready(HudKit::Now() - *hintSince, ProfileNumber("tipdelay", 0.0f))) {
+				if (!hint) Hint();
+			} else if (hint) SetHint(std::nullopt, true);
+		}
 		const int now = ArgNil(0) ? wanted : static_cast<int>(ArgNumber(0));
 		if (now != segments) {
 			segments = now;
@@ -106,6 +116,7 @@ protected:
 			since = REFRESH;
 			SetHint(std::nullopt);
 		} else if (name == "hidden") SetHint(std::nullopt);
+		else if (name == "keys" && hint) Hint();
 		else if (name == "segments") wanted = static_cast<int>(ArgNumber(0));
 		else if (name == "answer") Answer();
 		else if (name == "lead") {
@@ -264,8 +275,9 @@ private:
 
 	// the hovered tile's name and its first key
 	void Hint() {
-		if (ProfileIs("tooltips", false)) return SetHint(std::nullopt);
+		if (!T::Allowed(hidden, !ProfileIs("tooltips", false))) return SetHint(std::nullopt);
 		for (auto* e = HudKit::Hover(); e != nullptr && e->GetId() != "orders-grid"; e = e->GetParentNode()) {
+			if (e->GetParentNode() == nullptr || e->GetParentNode()->GetId() != "orders-grid") continue;
 			const auto name = e->GetAttribute<Rml::String>("data-name", "");
 			if (name.empty()) continue;
 			if (e->IsClassSet("r2t") && !e->IsClassSet("pl")) break;   // a tile that did not fit
@@ -279,8 +291,11 @@ private:
 		}
 		SetHint(std::nullopt);
 	}
-	void SetHint(const std::optional<std::string>& text) {
-		if (!text) hintAction.clear();
+	void SetHint(const std::optional<std::string>& text, bool keepDelay = false) {
+		if (!text) {
+			hintAction.clear();
+			if (!keepDelay) hintSince.reset();
+		}
 		if (text == hint) return;
 		hint = text;
 		auto* e = HudKit::El("arc-hint");
@@ -292,6 +307,7 @@ private:
 	std::array<int, 3> lit{-1, -1, -1};   // lit segments a band; -1: hidden
 	std::map<std::string, std::string> keys;
 	std::optional<std::string> shownSig, lastVeteran, hint;
+	std::optional<float> hintSince;
 	std::string hintName, hintAction;
 	std::optional<int> lead;
 	std::optional<bool> alt;

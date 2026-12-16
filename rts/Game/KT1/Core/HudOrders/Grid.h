@@ -292,7 +292,10 @@ inline Grid Build(const Input& in) {
 			const auto k = in.letter(action);
 			if (!k.empty()) extra += "<div class=\"tk\">" + HudKit::Esc(k) + "</div>";
 		}
-		const std::string tip = action.empty() ? std::string() : "tip=\"" + HudKit::Esc(label) + "\" tipaction=\"" + HudKit::Esc(action) + "\" ";   // port 18-118
+		const auto tipAction = c && c->id == MOVE_STATE ? "movestate" : action;
+		std::string tip = "tip=\"" + HudKit::Esc(label) + "\" ";
+		if (!tipAction.empty()) tip += "tipaction=\"" + HudKit::Esc(tipAction) + "\" ";
+		if (c && c->id == TRANSPORT && in.autoDeploy) tip += "tipdesc=\"Right-click this button to toggle automatic deployment.\" ";
 		out.rml += "<div " + tip + "class=\"" + cls + "\" id=\"ob-" + std::to_string(i + 1) + "\" data-name=\"" + HudKit::Esc(label) + "\" data-action=\"" + HudKit::Esc(action)
 			+ "\"><div class=\"tc\"><div class=\"ti ic-" + icon + "\"" + (in.accents ? Accent(action) : "") + "></div>" + extra + "</div></div>";
 	}
@@ -300,7 +303,7 @@ inline Grid Build(const Input& in) {
 	for (const auto& t: in.toggles) {      // UI-T1
 		std::string cls = "obtn r2t sec-state tgl" + std::string(t.mode.mixed ? " mixed" : t.mode.value.value_or(0.0f) > 0.0f ? " on" : "");
 		const std::string label = ToggleLabel(t.kind);
-		out.rml += "<div tip=\"" + HudKit::Esc(label) + "\" class=\"" + cls + "\" id=\"tg-" + std::to_string(out.toggleKinds.size() + 1) + "\" data-name=\"" + HudKit::Esc(label)
+		out.rml += "<div tip=\"" + HudKit::Esc(label) + "\" tipaction=\"toggle_" + t.kind + "\" class=\"" + cls + "\" id=\"tg-" + std::to_string(out.toggleKinds.size() + 1) + "\" data-name=\"" + HudKit::Esc(label)
 			+ "\" data-action=\"toggle_" + t.kind + "\"><div class=\"tc\"><div class=\"ti ic-toggle-" + t.kind + "\"></div></div></div>";
 		out.toggleKinds.push_back(t.kind);
 	}

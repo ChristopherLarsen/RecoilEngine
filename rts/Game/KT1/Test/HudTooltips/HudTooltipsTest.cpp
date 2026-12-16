@@ -17,3 +17,14 @@ KT1_CASE("HUD-TOOLTIPS-PLACE", "above the control, below without room, centred a
 	KT1_CHECK(Title("Stop", "") == "Stop" && Title("Stop", "ctrl+s") == "Stop (Ctrl+S)");
 	KT1_CHECK(Description("menu") == "Game menu." && Description("none").empty());
 }
+KT1_CASE("HUD-TOOLTIPS-DELAY", "18-118: disabled and hidden controls, forced help, and the exact delay boundary") {
+	KT1_CHECK(Allowed(false, true) && !Allowed(false, false));
+	KT1_CHECK(Allowed(false, false, true) && !Allowed(true, true, true));
+	KT1_CHECK(Ready(0, 0) && !Ready(0.59f, 0.6f) && Ready(0.6f, 0.6f));
+}
+KT1_CASE("HUD-TOOLTIPS-ACTIONS", "18-119/120: mouse gestures and the live order identifiers have help text") {
+	for (const char* id: {"attack", "manualfire", "dive", "ping_attack"}) KT1_CHECK(Description(id).find("Right-click") != std::string::npos);
+	KT1_CHECK(Description("drone_assist").find("Ctrl-click") != std::string::npos);
+	for (const char* id: {"movestate", "pauseunit", "loadunits", "unloadunits", "ferry", "toggle_stealth", "cmd_upgrade_eng2"})
+		KT1_CHECK(!Description(id).empty());
+}

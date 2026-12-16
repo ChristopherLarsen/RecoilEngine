@@ -30,6 +30,17 @@ KT1_CASE("HUD-ORDERS-BASIC", "the basic set keeps its places, disabled without i
 	KT1_CHECK(Build(in).slots[0]->cmd.has_value());
 }
 
+KT1_CASE("HUD-ORDERS-TOOLTIPS", "18-118/119: state, toggle and unbound orders expose titles and applicable mouse hints") {
+	auto in = Base();
+	in.cmds = {Of(MOVE_STATE, TYPE_MODE, {"0", "Hold", "Roam"}), Of(TRANSPORT), Of(39406)};
+	in.autoDeploy = Mode{0.0f, false};
+	in.toggles.push_back({"shield", Mode{1.0f, false}});
+	const auto g = Build(in);
+	KT1_CHECK(g.rml.find("tipaction=\"movestate\"") != std::string::npos);
+	KT1_CHECK(g.rml.find("tipaction=\"toggle_shield\"") != std::string::npos);
+	KT1_CHECK(g.rml.find("tipdesc=\"Right-click this button to toggle automatic deployment.") != std::string::npos);
+	KT1_CHECK(g.rml.find("tip=\"name39406\"") != std::string::npos);
+}
 KT1_CASE("HUD-ORDERS-RING2", "abilities, then states, known orders first, the repeat mode tile among the states; skipped orders and interceptor launches leave") {
 	auto in = Base();
 	in.cmds = {Of(39403), Of(MOVE_STATE, TYPE_MODE, {"1", "a", "b"}), Of(CAPTURE), Of(FIRE_STATE, TYPE_MODE), Of(115, TYPE_MODE), Of(TACTICAL), Of(-12),

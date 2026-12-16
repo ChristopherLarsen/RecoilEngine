@@ -43,6 +43,7 @@ private:
 	bool CommanderSelection(const std::vector<int>& sel) const;
 	bool CanUpgrade(const std::vector<int>& sel) const;
 	std::string Installed(int unit, const std::string& slot) const;
+	float BuilderRate(int unit) const;
 	const Core::HudBuild::Upgrades& SetOf(int unit) const;   // leaf 17-009: the command unit's, or a unit code's own (unit_upgrades)
 	void NameUpgrades();
 	void PortLeavesTest(float dt);   // test only: mod option kt1_portleavestest

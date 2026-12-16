@@ -51,7 +51,7 @@ protected:
 
 	void Update(float) override {
 		const bool shown = !shownTitle.empty() || current;
-		if (hidden || ProfileIs("tooltips", false)) {
+		if (!T::Allowed(hidden, !ProfileIs("tooltips", false), forced)) {
 			if (shown) Hide();
 			return;
 		}
@@ -65,12 +65,19 @@ protected:
 			return;
 		}
 		if (current.get() != el) {
+			shownTitle.clear();
 			current = el->GetObserverPtr();
 			since = HudKit::Now();
 			placed = 0;
 			Class("tooltip", "hidden", true);
 		}
-		if (HudKit::Now() - since < ProfileNumber("tipdelay", 0.0f)) return;
+		if (!T::Ready(HudKit::Now() - since, ProfileNumber("tipdelay", 0.0f))) {
+			if (!shownTitle.empty()) {
+				shownTitle.clear();
+				Class("tooltip", "hidden", true);
+			}
+			return;
+		}
 		Write(*el, ArgNil(0) ? Key(*el) : ArgString(0));
 		// the size is known a frame after the text changes: place on the next frames
 		if (++placed >= 2) Place(*el);   // DESIGN: argument place or text format
@@ -87,7 +94,7 @@ protected:
 		if (name == "hide") Hide();
 		else if (name == "showfor") {               // tests: the tip of an element by id, now; its key as the second argument
 			auto* el = WithTip(HudKit::El(ArgString(0)));
-			if (el == nullptr) return 0;
+			if (hidden || el == nullptr) { Hide(); return 0; }
 			current = el->GetObserverPtr();
 			placed = 0;
 			forced = true;
@@ -125,7 +132,7 @@ private:
 		const auto desc = el.HasAttribute("tipdesc") ? Attribute(el, "tipdesc") : T::Description(action);
 		HudKit::Text("tip-title", Core::HudKit::Esc(title));
 		HudKit::Text("tip-desc", Core::HudKit::Esc(desc));
-		if (!forced) Class("tip-desc", "hidden", desc.empty());
+		Class("tip-desc", "hidden", desc.empty());
 		shownTitle = title;
 		Class("tooltip", "hidden", false);
 	}

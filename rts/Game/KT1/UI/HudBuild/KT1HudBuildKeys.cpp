@@ -326,20 +326,21 @@ int HudBuild::Event(const std::string& name) {
 	} else if (name == "hover") HoverCell(static_cast<int>(ArgNumber(0)));
 	else if (name == "hide") HideDetail();
 	else if (name == "upgrade") Upgrade(ArgString(0));
-	else if (name == "upgrades") {                // name, slot, requires, kind, effect, work, mass, energy, shield each, sorted by name
+	else if (name == "upgrades") {                // name, slot, requires, kind, effect, work, mass, energy, shield, rate each, sorted by name
 		upgrades.all.clear();
-		constexpr int FIELDS = 9;                 // DESIGN: fields a row (UI/HudHost/GlueData.cpp BuildTables)
+		constexpr int FIELDS = B::UPGRADE_FIELDS;
 		for (int i = 0; !ArgNil(i); i += FIELDS) {
 			Core::HudBuild::Upgrade u{ArgString(i), ArgString(i + 1), ArgString(i + 2), ArgString(i + 3), ArgString(i + 4)};   // DESIGN: field places
 			u.work = ArgNumber(i + 5);
 			u.mass = ArgNumber(i + 6);
 			u.energy = ArgNumber(i + 7);
 			u.shield = ArgNumber(i + 8);
+			u.rate = ArgNumber(i + 9);
 			upgrades.all.push_back(std::move(u));
 		}
 		NameUpgrades();
 	} else if (name == "unitupgrades") {          // leaf 17-009: a unit code, then its upgrades as "upgrades" has them
-		constexpr int FIELDS = 9;                 // DESIGN: fields a row (UI/HudHost/GlueData.cpp BuildTables)
+		constexpr int FIELDS = B::UPGRADE_FIELDS;
 		auto& set = unitUpgrades[ArgString(0)];
 		set.all.clear();
 		for (int i = 1; !ArgNil(i); i += FIELDS) {
@@ -348,6 +349,7 @@ int HudBuild::Event(const std::string& name) {
 			u.mass = ArgNumber(i + 6);
 			u.energy = ArgNumber(i + 7);
 			u.shield = ArgNumber(i + 8);
+			u.rate = ArgNumber(i + 9);
 			set.all.push_back(std::move(u));
 		}
 		NameUpgrades();

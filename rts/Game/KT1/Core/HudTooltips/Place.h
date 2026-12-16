@@ -6,7 +6,6 @@
 
 #include "../HudKit/Format.h"
 
-#include <array>
 #include <utility>
 
 namespace KT1::Core::HudTooltips {
@@ -15,32 +14,63 @@ constexpr float GAP = 6.0f;           // PLACEHOLDER: dp between control and too
 constexpr int DEPTH = 8;              // DESIGN: parents searched for a tip
 
 // placeholder wording (UI-BUILD-NOTES 6), keyed by action id
-inline constexpr std::array<std::pair<std::string_view, std::string_view>, 27> DESC{{
-	{"move", "Move to a point. Shift queues."}, {"attack", "Attack a unit or the ground; drag a circle for an area."},
+inline constexpr std::pair<std::string_view, std::string_view> DESC[]{
+	{"move", "Click a destination. Hold Shift to queue another move."},
+	{"attack", "Click a target or drag a circle for an area. Right-click this button to change target priority."},
 	{"fight", "Move, engaging enemies on the way."}, {"patrol", "Patrol between points."}, {"stop", "Clear orders."},
 	{"guard", "Follow and protect a unit."}, {"menu", "Game menu."}, {"relations", "Allies, enemies and sharing."},
 	{"pause", "Pause the game for everyone."}, {"score", "Score board."}, {"hideui", "Hide the interface."},
 	{"repair", "Restore a unit's health, or help build it."},
 	{"reclaim", "Take materials and power from a wreck, rock or unit."},
 	{"capture", "Take an enemy unit over."},
-	{"manualfire", "Fire the special weapon at a point you choose."},
+	{"manualfire", "Click a target for a special shot. Right-click this button to toggle automatic shots."},
 	{"firestate", "Choose when the unit fires on its own."},
 	{"movestate", "Choose how far the unit chases."},
 	{"repeat", "Run the order queue over and over."},
 	{"onoff", "Switch the unit's function on or off."},
 	{"selfd", "Destroy the unit after a short countdown."},
 	{"wait", "Hold the order queue until pressed again."},
+	{"loadunits", "Pick units up with a transport."},
+	{"unloadunits", "Set carried units down at a point."},
 	{"load_units", "Pick units up with a transport."},
 	{"unload_units", "Set carried units down at a point."},
+	{"ferry", "Set a route for transports to carry units."},
+	{"pauseunit", "Pause or resume production and construction."},
+	{"dive", "Switch between diving and surfacing. Right-click this button to toggle automatic surfacing."},
+	{"autosurface", "Switch automatic surfacing on or off."},
+	{"drone_assist", "Toggle automatic assistance. Ctrl-click to select the drones."},
+	{"drone_rebuild", "Replace a lost drone."},
+	{"cmd_shot_auto", "Switch automatic special shots on or off."},
+	{"cmd_teleport", "Choose a destination for teleportation."},
+	{"dock", "Send the aircraft to a staging pad."},
+	{"callcarrier", "Request a transport for the selected units."},
+	{"eco_upgrade", "Upgrade the selected structure."},
+	{"eco_enhance", "Enhance the selected unit."},
+	{"ord_attack_move", "Move and engage enemies along the way."},
+	{"ecooverlay", "Show each unit's net Material and Power per second."},
+	{"ping_alert", "Click a location to alert your allies. Right-click to cancel."},
+	{"ping_move", "Click a destination to suggest a move to your allies. Right-click to cancel."},
+	{"ping_attack", "Click a location to suggest an attack to your allies. Right-click to cancel."},
+	{"marker", "Click a location and enter a name. Ctrl-drag your marker to move it or Ctrl-click to delete it."},
 	{"missilelaunch", "Launch a stored missile at a target."},
 	{"strategiclaunch", "Launch a stored strategic missile."},
 	{"screenshot", "Save a picture of the screen."},
 	{"pausegame", "Pause the game for everyone."},
-}};
+};
 
 inline std::string Description(std::string_view action) {
 	for (const auto& [id, text]: DESC) if (id == action) return std::string(text);
+	if (action.starts_with("toggle_")) return "Switch this ability on or off for the selected units.";
+	if (action.starts_with("cmd_upgrade_remove_")) return "Remove the upgrade installed in this slot.";
+	if (action.starts_with("cmd_upgrade_")) return "Install this upgrade on the selected units.";
 	return {};
+}
+
+inline bool Allowed(bool hidden, bool enabled, bool forced = false) {
+	return !hidden && (enabled || forced);
+}
+inline bool Ready(float elapsed, float delay) {
+	return elapsed >= delay;
 }
 
 inline std::string Title(const std::string& title, const std::string& key) {

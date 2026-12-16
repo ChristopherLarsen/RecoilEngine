@@ -3,6 +3,7 @@
 #include "Game/KT1/Core/Registry/Switch.h"
 #include "KT1HudBuild.h"
 
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
 
@@ -517,15 +518,29 @@ void HudBuild::Grid(std::vector<Item> items) {
 }
 
 void HudBuild::HoverCell(int i) {
-	if (i >= 1 && i <= static_cast<int>(cells.size()) && cells[i - 1].kind == Item::Kind::Upgrade) {
+	if (hidden || i < 1 || i > static_cast<int>(cells.size())) return HideDetail();
+	if (cells[i - 1].kind == Item::Kind::Upgrade) {
 		ShowUpgrade(cells[i - 1].name);
 		PlaceCard();
 		return;
 	}
-	if (i < 1 || i > static_cast<int>(cells.size()) || cells[i - 1].def == nullptr) return;
+	if (cells[i - 1].def == nullptr) return HideDetail();
 	const auto it = cells[i - 1];
 	ShowDetail(*it.def, it.builder, it.why);
 	PlaceCard();
+}
+
+float HudBuild::BuilderRate(int unit) const {
+	const auto* d = U::Of(L, unit);
+	if (d == nullptr) return 0.0f;
+	const auto& set = SetOf(unit);
+	if (!set.all.empty()) {
+		for (const char* slot: B::SLOT_NAMES) {
+			const auto* upgrade = set.Find(Installed(unit, slot));
+			if (upgrade != nullptr && upgrade->rate > 0.0f) return upgrade->rate;
+		}
+	}
+	return d->buildSpeed;
 }
 
 void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why) {
@@ -533,10 +548,15 @@ void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why) 
 	c.builder = builder;
 	c.why = why;
 	c.values = values;
+	c.description = HudData::UnitText(def.name, "desc");
 	const auto mode = ProfileString("buildcard");
 	if (!mode.empty()) c.mode = mode;
-	for (const int u: M::Selection()) if (const auto* d = U::Of(L, u)) c.buildSpeed = std::max(c.buildSpeed, d->buildSpeed);
 	if (builder) {
+		// The grid is a union. A faster selected unit may not offer the hovered build order.
+		for (const int u: M::Selection()) {
+			const float rate = BuilderRate(u);
+			if (rate > c.buildSpeed && U::HasButton(L, u, -def.id)) c.buildSpeed = rate;
+		}
 		if (const auto* key = Ask("key", def.id)) c.key = key->front();
 		if (decorated) {
 			if (const auto* d = Ask("decor", def.id)) {
@@ -549,7 +569,7 @@ void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why) 
 		c.of = kinds;
 	}
 	const auto rml = B::Card(def, c);
-	if (rml.empty()) return;
+	if (hidden || rml.empty()) return HideDetail();
 	cardDef = &def;
 	cardBuilder = builder;
 	cardWhy = why;
@@ -563,16 +583,17 @@ void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why) 
 void HudBuild::ShowUpgrade(const std::string& name, bool slotTab) {   // UI-171
 	const auto sel = M::Selection();
 	const auto* u = sel.empty() ? nullptr : SetOf(sel.front()).Find(name);
-	if (u == nullptr) return;
+	if (u == nullptr) return HideDetail();
 	float speed = 0.0f;
-	for (const int unit: sel) if (const auto* d = U::Of(L, unit)) speed = std::max(speed, d->buildSpeed);
+	for (const int unit: sel) speed = std::max(speed, BuilderRate(unit));
 	const bool removal = !slotTab && std::all_of(sel.begin(), sel.end(), [&](int unit) {
 		return Installed(unit, u->slot) == name && !Queued(unit).cleared.contains(u->slot);
 	});
 	auto mode = ProfileString("buildcard");
 	if (mode.empty()) mode = "full";
 	const auto rml = Core::HudBuild::UpgradeCard(*u, removal, speed, mode);
-	if (rml.empty()) return;
+	if (hidden || rml.empty()) return HideDetail();
+	if (cardDef != nullptr) Call("WG.hudBuildData.Detail");
 	cardDef = nullptr;
 	if (auto* e = HudKit::El("detail")) e->SetInnerRML(rml);
 	detail = true;
@@ -785,6 +806,7 @@ void HudBuild::SelectionChanged() {
 
 // arguments: a placement drag is held; a text field or a dialog has the keys
 void HudBuild::Update(float dt) {
+	if (detail && (hidden || ProfileString("buildcard") == "off")) HideDetail();
 	PortLeavesTest(dt);
 	DragWatch();
 	textOrModal = ArgBool(1) || ArgBool(2);       // DESIGN: argument places

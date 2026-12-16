@@ -6,6 +6,7 @@
 
 #include "../Front/FrontData.h"
 #include "../Front/ScoreReads.h"
+#include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudKit/Format.h"
 #include "Game/KT1/Core/HudKit/UnitText.h"
 #include "Game/KT1/Core/HudRangeFilters/Panel.h"
@@ -269,26 +270,26 @@ void UnitValues(lua_State* L) {                    // the regeneration and water
 }
 // UI-171: an upgrade's effect in our own words, from the values the rules use
 std::string UpgradeEffect(const Node* u) {
-	std::string out;
-	const auto add = [&](const char* key, const char* words, const char* unit) {
-		const float v = Number(At(u, {key}), 0.0f);
-		if (v == 0.0f) return;
-		if (!out.empty()) out += ", ";
-		out += std::string(words) + " " + (v > 0.0f ? "+" : "") + Core::HudKit::CardNumber(v) + unit;
-	};
-	add("health_add", "health", "");
-	add("regen_add", "regeneration", "/s");
-	add("damage_add", "gun damage", "");
-	add("range_up", "gun range", "%");
-	add("mass_add", "Material", "/s");
-	add("energy_add", "Power", "/s");
-	add("rate", "build rate", "");
-	if (Number(At(u, {"flat"}), 0.0f) > 0.0f) out += std::string(out.empty() ? "" : ", ") + "teleport";
-	return out;
+	Core::HudBuild::UpgradeEffects out;
+	const auto value = [&](const char* key) { return Number(At(u, {key}), 0.0f); };
+	out.Change("health", value("health_add"));
+	out.Change("regeneration", value("regen_add"), "/s");
+	out.Change("gun damage", value("damage_add"));
+	out.Change("Material", value("mass_add"), "/s");
+	out.Change("Power", value("energy_add"), "/s");
+	out.Targets(value("range_up"), value("rate"));
+	if (const auto* buffs = At(u, {"buffs"})) {
+		for (const auto& row: buffs->items)
+			out.Buff(Word(&row, "affect"), Number(row.Find("add"), 0.0f), Number(row.Find("mult"), 1.0f));
+	}
+	if (const auto toggles = Word(u, "toggles"); !toggles.empty()) out.Append("enables " + toggles);
+	if (value("flat") > 0.0f) out.Append("enables teleportation");
+	if (Word(u, "kind") == "drone") out.Append("adds a drone");
+	return out.text;
 }
 
 void BuildTables(lua_State* L) {                   // the command unit's upgrades: name, slot, the one before, and the hover card's figures
-	constexpr int FIELDS = 9;                      // DESIGN: of each (UI/HudBuild/KT1HudBuildKeys.cpp "upgrades")
+	constexpr int FIELDS = Core::HudBuild::UPGRADE_FIELDS;
 	if (const auto* all = At(HudData::Table("gamedata/cmd_values"), {"upgrades"})) {
 		std::vector<std::string> names = all->keys;
 		std::sort(names.begin(), names.end());
@@ -296,7 +297,7 @@ void BuildTables(lua_State* L) {                   // the command unit's upgrade
 		for (const auto& n: names) {
 			const auto* u = all->Find(n);
 			for (const auto& text: {n, Word(u, "slot"), Word(u, "requires"), Word(u, "kind"), UpgradeEffect(u)}) Push(L, text);
-			for (const char* key: {"work", "mass", "energy", "shield"}) lua_pushnumber(L, Number(At(u, {key}), 0.0f));
+			for (const char* key: {"work", "mass", "energy", "shield", "rate"}) lua_pushnumber(L, Number(At(u, {key}), 0.0f));
 		}
 		Send(L, "HudBuild", "upgrades", static_cast<int>(names.size()) * FIELDS);
 	}
@@ -311,7 +312,7 @@ void BuildTables(lua_State* L) {                   // the command unit's upgrade
 			for (const auto& n: names) {
 				const auto* u = set->Find(n);
 				for (const auto& text: {n, Word(u, "slot"), Word(u, "requires"), Word(u, "kind"), UpgradeEffect(u)}) Push(L, text);
-				for (const char* key: {"work", "mass", "energy", "shield"}) lua_pushnumber(L, Number(At(u, {key}), 0.0f));
+				for (const char* key: {"work", "mass", "energy", "shield", "rate"}) lua_pushnumber(L, Number(At(u, {key}), 0.0f));
 			}
 			Send(L, "HudBuild", "unitupgrades", static_cast<int>(names.size()) * FIELDS + 1);
 		}
