@@ -30,6 +30,15 @@ KT1_CASE("ANM-WORK-02", "no value: build power above 0.001 counts as moving; a n
 	KT1_CHECK_EQ(Work::Step(w, true, false, 4, true, 1, 0, 5.5f), (int)WK_PAUSED);    // a value now but none before: no change
 }
 
+KT1_CASE("ANM-FACTORY-RELEASE", "22-004 a release ends with its hold or when the next product takes the pad") {
+	WorkTrack w;
+	w.hasRel = true; w.relT0 = 140;
+	KT1_CHECK(Work::ReleaseActive(w, 157, 18));
+	KT1_CHECK(!Work::ReleaseActive(w, 158, 18) && !w.hasRel);
+	w.hasRel = true; w.relT0 = 170; w.hasProduct = true;
+	KT1_CHECK(!Work::ReleaseActive(w, 171, 18) && !w.hasRel);
+}
+
 KT1_CASE("ANM-WORK-03", "a work block in the saved part reads back the same; version 5 has none") {
 	Saved a;
 	WorkSaved m;

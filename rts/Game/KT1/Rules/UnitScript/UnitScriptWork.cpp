@@ -6,6 +6,7 @@
 #include "streflop_cond.h"
 #include <algorithm>
 
+#include "Game/KT1/Core/Touches/TouchesState.h"
 #include "Game/KT1/Core/UnitAnim/Death.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/SimHooks.h"
@@ -116,6 +117,7 @@ void CKT1UnitScript::WorkBlock(int f) {
 			w.hasRel = false;
 			if (M.pspin) {
 				w.prodYaw = LuaMod(w.prodYaw + Rad(UA::Work::PSPIN_DEG_S) * s.unit.dt, TAU);
+				w.yawDeg = Deg(w.prodYaw);
 				float3 angles;
 				angles[CMatrix44f::ANGLE_P] = 0; angles[CMatrix44f::ANGLE_Y] = -w.prodYaw; angles[CMatrix44f::ANGLE_R] = 0;
 				unitHandler.GetUnit(tgt->id)->SetDirVectorsEuler(angles);
@@ -128,7 +130,11 @@ void CKT1UnitScript::WorkBlock(int f) {
 		const auto rp = unit->modParams.find("anm_release");   // the frame the finished product is held on the pad (anm_hold.lua)
 		const float* v = rp != unit->modParams.end() ? std::get_if<float>(&rp->second.value) : nullptr;
 		if (M.prel && v != nullptr && (!w.hasLastRel || *v != w.lastRel)) { w.hasLastRel = true; w.lastRel = *v; w.hasRel = true; w.relT0 = *v; }
-		if (M.arm >= 0 && M.prel && w.hasRel) Turn(M.arm, 0, UA::Work::RELEASE_ARM_SPEED, UA::Work::RELEASE_ARM);
+		if (M.prel && w.hasRel) {
+			const bool hold = UA::Work::ReleaseActive(w, float(f), KT1::Core::Touches::RELEASE_HOLD);
+			if (M.arm >= 0 && !w.hasProduct)
+				Turn(M.arm, 0, UA::Work::RELEASE_ARM_SPEED, hold ? UA::Work::RELEASE_ARM : 0.0f);
+		}
 	}
 	if (M.wcyc && M.act >= 0) {
 		if (st == UA::WK_ACTIVE) Spin(M.act, Y, UA::Work::WCYC_SPEED, UA::Work::WCYC_ACCEL);

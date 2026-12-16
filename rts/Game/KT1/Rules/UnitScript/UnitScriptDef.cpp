@@ -18,7 +18,6 @@
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Units/UnitDef.h"
-#include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Exceptions.h"
 #include "System/Log/ILog.h"
@@ -459,18 +458,6 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	}
 }
 
-// which factories turn what they build: Human air and naval, Arachnid naval, every Hadean one (ANM-004)
-static bool TurnsProduct(const UnitDef& def, const std::string& faction) {
-	if (faction == "had") return true;
-	const bool naval = def.minWaterDepth > 0.0f;
-	if (faction == "arach") return naval;
-	if (faction != "hum") return false;
-	if (naval) return true;
-	if (def.buildOptions.empty()) return false;
-	const UnitDef* first = unitDefHandler->GetUnitDefByName(def.buildOptions.begin()->second);
-	return first != nullptr && first->canfly;
-}
-
 // pm/work.lua Init, pm/link.lua, pm/ram.lua, pm/radar.lua, pm/death.lua Init
 void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definition& out) {
 	const US::Desc& D = in.desc;
@@ -488,7 +475,10 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	UA::WorkSaved& W = out.work;
 	W.armYaw = in.P("arm_yaw"); W.arm = in.P("arm"); W.act = in.P("act1");
 	W.kind = (work.empty() || work == "none") ? UA::WKD_NONE : (work == "dock_service" ? UA::WKD_DOCK : (work == "pad_build" ? UA::WKD_PAD : UA::WKD_OTHER));
-	W.armfix = D.Is1("a_armfix"); W.prel = D.Is1("a_prel"); W.pspin = D.Is1("a_pspin") || (W.kind == UA::WKD_PAD && TurnsProduct(def, D.Str("fac"))); W.wcyc = D.Is1("a_wcyc"); W.h = h;
+	W.armfix = D.Is1("a_armfix"); W.prel = D.Is1("a_prel"); W.wcyc = D.Is1("a_wcyc"); W.h = h;
+	// 22-004: CFactory::UpdateBuild aligns the product to its exit. Only animate a
+	// continuous turn when explicitly requested, or it fights that heading every tick.
+	W.pspin = D.Is1("a_pspin");
 	UA::FuncSpec& F = out.func.d;
 	const std::string open = D.Str("a_open", "none");
 	F.open = open == "none" ? UA::FN_OPEN_NONE : (open == "opens_once" ? UA::FN_OPEN_ONCE : UA::FN_OPEN_FUNCTION);

@@ -61,6 +61,10 @@ namespace Work {
 
 	constexpr float PSPIN_DEG_S = 50;       // PARITY: work.lua rad(50) per second, the product's turn
 	constexpr float RELEASE_ARM = -0.9f;    // PARITY: work.lua, the arm's release angle
+	inline bool ReleaseActive(WorkTrack& w, float frame, float hold) {
+		if (w.hasProduct || frame >= w.relT0 + hold) w.hasRel = false;
+		return w.hasRel;
+	}
 	constexpr float RELEASE_ARM_SPEED = 4;  // PARITY: work.lua
 	constexpr float ARM_SPEED = 6;          // PARITY: work.lua, the arm's Turn speed toward the work
 	constexpr float ARM_REST_SPEED = 2;     // PARITY: work.lua, back to rest
