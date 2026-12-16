@@ -6,6 +6,17 @@
 
 using namespace KT1::Core::MatchGuard;
 
+KT1_CASE("GUARD-OBSERVER-JOIN", "24-084: either a closed lobby or server refuses new observers, legacy launches use the server policy") {
+	std::map<std::string, std::string> options;
+	KT1_CHECK(MayJoinAsObserver(options, true) && !MayJoinAsObserver(options, false));
+	options["opt_allow_observers"] = "0";
+	KT1_CHECK(!MayJoinAsObserver(options, true));
+	options["opt_observers"] = "1";
+	KT1_CHECK(MayJoinAsObserver(options, true) && !MayJoinAsObserver(options, false));
+	options["observers"] = "false";
+	KT1_CHECK(!MayJoinAsObserver(options, true));
+}
+
 KT1_CASE("GUARD-SYNC-DIAGNOSTICS", "01-007: retain late peers and both digests through notice cooldown without repeating an outstanding frame") {
 	SyncDiagnostics d;
 	KT1_CHECK(!d.Record(120, 0, 0, 42, 42) && d.history.empty());

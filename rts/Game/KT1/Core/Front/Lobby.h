@@ -342,6 +342,9 @@ private:
 		cfg.slots = room.Slots(me, [&](const std::string& name) { return passwords[name] = Password(); });
 		cfg.map = FullMap(room.map);
 		cfg.options = room.options;
+		// The match registry uses observers, and its default differs from the lobby's.
+		cfg.options.erase("allow_observers");
+		cfg.options["observers"] = Value(room.ObserversAllowed() ? 1 : 0);
 		cfg.port = port + 1;
 		// The host draws once, before telling any peer to leave the room.
 		if (RandomAtStart(cfg)) {

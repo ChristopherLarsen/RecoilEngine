@@ -171,7 +171,8 @@ void CGameServer::Initialize()
 	paceLagLowS = configHandler->GetFloat("PaceLagLowS");
 	paceLagCapS = std::max(configHandler->GetFloat("PaceLagCapS"), paceLagLowS + 0.05f);
 	paceHeadroom = configHandler->GetFloat("PaceHeadroom");
-	allowSpecJoin = configHandler->GetBool("AllowSpectatorJoin") || myGameSetup->onlyLocal; ///!!! mantis #4418
+	allowSpecJoin = myGameSetup->onlyLocal || KT1::Core::MatchGuard::MayJoinAsObserver(
+		myGameSetup->GetModOptionsCont(), configHandler->GetBool("AllowSpectatorJoin"));
 	whiteListAdditionalPlayers = configHandler->GetBool("WhiteListAdditionalPlayers");
 	logInfoMessages = configHandler->GetBool("ServerLogInfoMessages");
 	logDebugMessages = configHandler->GetBool("ServerLogDebugMessages");

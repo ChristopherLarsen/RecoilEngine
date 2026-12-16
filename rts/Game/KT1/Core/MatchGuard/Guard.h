@@ -62,6 +62,18 @@ inline std::optional<int> Allowance(const std::string& timeouts, const std::stri
 	return older == "a few" ? std::optional<int>(few) : std::nullopt;
 }
 
+// 24-084: a closed room also refuses new spectators after launch. An open
+// room cannot override the host's server setting. Keep unmarked scripts intact.
+template<class Options>
+inline bool MayJoinAsObserver(const Options& options, bool serverAllows) {
+	if (!serverAllows) return false;
+	for (const char* key : {"observers", "opt_observers", "allow_observers", "opt_allow_observers"}) {
+		const auto it = options.find(key);
+		if (it != options.end() && !it->second.empty()) return it->second == "1" || it->second == "true";
+	}
+	return true;
+}
+
 // A lobby setting binds the server too. Omitted in legacy and development launches.
 template<class Options>
 inline std::optional<bool> SetupCheats(const Options& options) {
