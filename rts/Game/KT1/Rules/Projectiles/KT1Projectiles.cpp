@@ -66,7 +66,6 @@ using Data::ParamNumber;
 constexpr const char* NAME = "Projectiles";
 constexpr int32_t NONE = PR::NONE;
 constexpr float DEFAULT_SPEED = 20;   // DESIGN: the gadget's speed (map units a second) of a weapon that gives none
-constexpr float ROUND = 0.5f;         // DESIGN: the Lua's floor(x + 0.5)
 constexpr float SHOT_VARIANCE = 0.04f;   // PLACEHOLDER (2026-12-11, port 07-035, 07-071); the config's shot_variance overrides
 
 float EngSin(float a) { return math::sin(a); }
@@ -199,7 +198,7 @@ private:
 			s.ground = ParamIs(cp, "aims_at", "ground_point");
 			s.zig = ParamNumber(cp, "zigzag", 0) * mu;
 			const float zigInterval = ParamNumber(cp, "zigzag_interval", 1);
-			s.zigEvery = zigInterval <= 0 ? 0 : std::max(1, static_cast<int32_t>(std::floor(zigInterval * rate + ROUND)));
+			s.zigEvery = PR::ZigIntervalSteps(zigInterval, state.values.stepsPerSecond);
 			s.termFrac = ParamNumber(cp, "zigzag_terminal_fraction", 0.26f);   // 07-018
 			s.termMult = ParamNumber(cp, "zigzag_terminal_multiplier", 0.27f);
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
@@ -304,8 +303,11 @@ private:
 	static int LSetWeave(lua_State* L) {
 		PR::Flight* f = FlightOf(L);
 		if (f != nullptr) {
-			f->zig = luaL_checkfloat(L, 2);
-			f->zigEvery = static_cast<int32_t>(std::ceil(luaL_checkfloat(L, 3)));   // steps are whole: the first step at or after
+			const float amplitude = luaL_checkfloat(L, 2);
+			const float steps = luaL_checkfloat(L, 3);
+			luaL_argcheck(L, steps >= 0 && steps < static_cast<float>(INT32_MAX), 3, "invalid interval");
+			f->zig = amplitude;
+			f->zigEvery = static_cast<int32_t>(std::ceil(steps));   // first whole step at or after
 		}
 		lua_pushboolean(L, f != nullptr);
 		return 1;
@@ -321,8 +323,7 @@ private:
 	static int LChangeZigZagFrequency(lua_State* L) {
 		PR::Flight* f = FlightOf(L);
 		if (f != nullptr) {
-			const float rate = static_cast<float>(Self(L)->state.values.stepsPerSecond);
-			f->zigEvery = std::max(1, static_cast<int32_t>(std::floor(luaL_checkfloat(L, 2) * rate + ROUND)));
+			f->zigEvery = PR::ZigIntervalSteps(luaL_checkfloat(L, 2), Self(L)->state.values.stepsPerSecond);
 		}
 		lua_pushboolean(L, f != nullptr);
 		return 1;

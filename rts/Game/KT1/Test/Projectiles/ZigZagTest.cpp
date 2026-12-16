@@ -46,9 +46,6 @@ public:
 constexpr int32_t MISSILE = 1, TORPEDO = 2;
 
 bool Near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
-int32_t SecondsToEvery(float seconds, int32_t stepsPerSecond) {   // ReadDefs' conversion, as ChangeZigZagFrequency's
-	return std::max(1, static_cast<int32_t>(std::floor(seconds * static_cast<float>(stepsPerSecond) + 0.5f)));
-}
 // the Lua getters' effective values: a flight's override, else its spec's, converted back
 float EffZigMu(const ProjectileState& s, const Flight& f) { return f.zig.value_or(s.specs[f.def].zig) / s.values.elmosPerMu; }
 float EffZigSeconds(const ProjectileState& s, const Flight& f) {
@@ -67,7 +64,7 @@ ProjectileState Make() {
 	Spec m;
 	m.flight = m.steer = true; m.turn = 0.1f; m.speed = 4;
 	m.zig = 1.05f * v.elmosPerMu;                                        // 1.05 mu: 8.4 elmos
-	m.zigEvery = 32;                                                     // 1.05 s at 30 steps a second, in steps
+	m.zigEvery = ZigIntervalSteps(1.05f, v.stepsPerSecond);
 	s.specs[MISSILE] = m;
 	Spec t = m;
 	t.water = t.under = true;
@@ -94,11 +91,15 @@ KT1_CASE("PRJ-ZIG-REDRAW", "07-055: spec 1.05mu/1.05s is 8.4 elmos every 32 step
 	KT1_CHECK(Near(s.flights[10].off.x, -8.4f) && Near(s.flights[10].off.y, 8.4f));
 	w.shots[11] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
 	s.Created(11, 1, MISSILE, 34, w);
+	s.flights[10].zigEvery = ZigIntervalSteps(0, s.values.stepsPerSecond);
 	s.flights[11].zigEvery = 0;
 	const size_t before = w.drawn;
 	s.GameFrame(34, w);
 	s.GameFrame(35, w);
 	s.GameFrame(36, w);
+	KT1_CHECK(!s.flights[10].nextZig && s.flights[10].off.x == 0 && s.flights[10].off.y == 0);
+	KT1_CHECK(ZigIntervalSteps(1.049f, 30) == 31 && ZigIntervalSteps(1.05f, 60) == 63);
+	KT1_CHECK(ZigIntervalSteps(0.001f, 30) == 1 && ZigIntervalSteps(-1.0f, 30) == 0);
 	KT1_CHECK(w.drawn == before && s.flights[11].offsets == 0 && !s.flights[11].nextZig);
 	KT1_CHECK(s.flights[11].off.x == 0 && s.flights[11].off.y == 0 && s.flights[11].off.z == 0);
 }
@@ -125,7 +126,7 @@ KT1_CASE("PRJ-ZIG-SCRIPT", "07-055: an amplitude override only (4.2mu) keeps the
 		w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
 		w.draws = {1.0f, 0.0f, 0.5f, 0.0f, 1.0f, 0.5f, 0.5f, 0.5f, 0.5f};
 		s.Created(10, 1, MISSILE, 1, w);
-		s.flights[10].zigEvery = SecondsToEvery(0.42f, s.values.stepsPerSecond);   // ChangeZigZagFrequency(0.42s -> 13 steps)
+		s.flights[10].zigEvery = ZigIntervalSteps(0.42f, s.values.stepsPerSecond);
 		KT1_CHECK(!s.flights[10].zig.has_value() && s.flights[10].zigEvery == 13);
 		KT1_CHECK(Near(EffZigMu(s, s.flights[10]), 1.05f) && Near(EffZigSeconds(s, s.flights[10]), 13.0f / 30.0f));
 		s.GameFrame(1, w);

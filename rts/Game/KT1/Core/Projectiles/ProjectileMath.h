@@ -17,6 +17,17 @@ namespace KT1::Core::Projectiles {
 
 struct V3 { float x = 0, y = 0, z = 0; };
 
+// Use the same timer conversion for definitions and script overrides. Compare the
+// half-step boundary in seconds: 1.05f * 30 lands just below the tie at 31.5.
+inline int32_t ZigIntervalSteps(float seconds, int32_t stepsPerSecond) {
+	if (!(seconds > 0) || stepsPerSecond <= 0) return 0;
+	const float rate = static_cast<float>(stepsPerSecond);
+	const float steps = seconds * rate;
+	if (steps >= static_cast<float>(INT32_MAX)) return INT32_MAX;
+	const int32_t whole = static_cast<int32_t>(steps);
+	return std::max(1, whole + (seconds >= (static_cast<float>(whole) + 0.5f) / rate ? 1 : 0));
+}
+
 // the engine's trig (streflop), as the Lua's math library; tests give their own
 struct Trig {
 	float (*sin)(float) = nullptr;
