@@ -7,7 +7,11 @@
 namespace KT1::Front {
 
 class Host;
-void OpenCheats(Host& host);   // only when the match allows cheats
+struct CheatPicks {
+	int team = -1, tier = 0, category = -1;
+	char faction = 0;
+};
+void OpenCheats(Host& host, CheatPicks& picks);   // only when the match allows cheats
 
 } // namespace KT1::Front
 

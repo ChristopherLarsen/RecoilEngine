@@ -6,6 +6,7 @@
 #define KT1_UI_FRONT_GAME_MENU_H
 
 #include "GameFiles.h"
+#include "GameCheats.h"
 #include "ScreenStats.h"
 
 namespace KT1::Front {
@@ -33,6 +34,7 @@ public:
 	std::function<void(bool)> full;     // a page covers the match: the HUD goes and comes back
 
 private:
+	CheatPicks cheats;
 	struct Item { const char* key; Fn fn; bool primary = false, disabled = false; };
 	void AddMatch(std::vector<Item>& items, bool replay, bool several, int recallVote);
 	void AddLeave(std::vector<Item>& items, bool replay, bool several);

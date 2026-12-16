@@ -268,7 +268,7 @@ void GameMenu::Open(int recallVote) {
 	items.push_back({"game.key_bindings", action("keyeditor")});
 	items.push_back({"game.notifications", action("notify")});
 	items.push_back({"game.match_info", [this] { Info(); }});
-	if (!replay && M::Cheating()) items.push_back({"game.cheats", [this] { OpenCheats(host); }});
+	if (!replay && M::Cheating()) items.push_back({"game.cheats", [this] { OpenCheats(host, cheats); }});
 	AddMatch(items, replay, several, recallVote);
 	AddLeave(items, replay, several);
 	Dialog d;
