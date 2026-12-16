@@ -22,6 +22,7 @@
 #include "Game/KT1/Core/Damage/BlastState.h"
 #include "Game/KT1/Core/MatchStats/StatsState.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -29,6 +30,7 @@
 #include "Game/KT1/Rules/MatchStats/MatchStatsApi.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapWorld.h"
 #include "Lua/LuaHandle.h"
+#include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -61,6 +63,12 @@ public:
 
 	void Start() override {
 		live = this;
+		SimHooks::AddUnitDamaged(NAME, 0, [](const CUnit* victim, const CUnit* by, float amount, int, int, bool paralyzer) {
+			if (paralyzer || !(amount > 0) || !std::isfinite(amount)) return;
+			static const std::string taken = "kt1_stat_DamageTaken", dealt = "kt1_stat_DamageDealt";
+			AddDamage(victim, taken, amount);
+			AddDamage(by, dealt, amount);
+		});
 		classOf.assign(static_cast<size_t>(unitDefHandler->NumUnitDefs()) + 1, NS::Land);
 		for (int id = 1; id <= static_cast<int>(unitDefHandler->NumUnitDefs()); ++id) {
 			const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
@@ -68,6 +76,8 @@ public:
 		}
 	}
 	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "GetUnitStat", LUnitGet);
+		LuaPushRawNamedCFunc(L, "SetUnitStat", LUnitSet);
 		LuaPushRawNamedCFunc(L, "GetArmyStat", LTree);
 		LuaPushRawNamedCFunc(L, "GetArmyStatValue", LGet);
 		LuaPushRawNamedCFunc(L, "GetBlueprintStat", LGet);
@@ -118,6 +128,53 @@ public:
 
 private:
 	// Synced scenario scripts only. Do not disclose hidden army data to unsynced callers.
+	// Unit-owned values live through save/load and transfer, and disappear before
+	// the id can be reused. Lifecycle already maintains the HUD's kill count.
+	static void AddDamage(const CUnit* unit, const std::string& key, float amount) {
+		if (unit == nullptr) return;
+		auto* u = Doors::Unit(unit->id);
+		if (u == nullptr) return;
+		auto& p = u->modParams[key];
+		const auto* prev = std::get_if<float>(&p.value);
+		const float next = (prev ? *prev : 0) + amount;
+		if (std::isfinite(next)) p.value = next;
+	}
+	static int UnitStat(lua_State* L, bool set) {
+		if (!live || !CLuaHandle::GetHandleSynced(L)) return 0;
+		auto* u = Doors::Unit(luaL_checkint(L, 1));
+		const std::string name = luaL_checkstring(L, 2);
+		if (!u || name.empty()) return 0;
+		const bool kills = name == "kills" || name == "Kills";
+		const std::string key = kills ? "kills" : "kt1_stat_" + name;
+		auto it = u->modParams.find(key);
+		if (set || (it == u->modParams.end() && !lua_isnoneornil(L, 3))) {
+			const int los = LuaRulesParams::RULESPARAMLOS_PRIVATE | (kills ? LuaRulesParams::RULESPARAMLOS_INLOS : 0);
+			if (lua_type(L, 3) == LUA_TNUMBER) {
+				const float n = static_cast<float>(lua_tonumber(L, 3));
+				if (!std::isfinite(n)) return 0;
+				Doors::Param(*u, key.c_str(), n, los);
+			} else if (!kills && lua_type(L, 3) == LUA_TSTRING) {
+				Doors::Param(*u, key.c_str(), std::string(lua_tostring(L, 3)), los);
+			}
+			if (set) return 0;
+			it = u->modParams.find(key);
+		}
+		if (it == u->modParams.end()) { lua_pushnil(L); return 1; }
+		const auto& v = it->second.value;
+		lua_createtable(L, 0, 3);
+		lua_pushsstring(L, name); lua_setfield(L, -2, "Name");
+		if (const auto* text = std::get_if<std::string>(&v)) {
+			lua_pushliteral(L, "String"); lua_setfield(L, -2, "Type");
+			lua_pushsstring(L, *text);
+		} else if (const auto* n = std::get_if<float>(&v)) {
+			lua_pushstring(L, std::trunc(*n) == *n ? "Integer" : "Float"); lua_setfield(L, -2, "Type");
+			lua_pushnumber(L, *n);
+		} else return 0;
+		lua_setfield(L, -2, "Value");
+		return 1;
+	}
+	static int LUnitGet(lua_State* L) { return UnitStat(L, false); }
+	static int LUnitSet(lua_State* L) { return UnitStat(L, true); }
 	static MatchStats* Recorder(lua_State* L) {
 		if (!CLuaHandle::GetHandleSynced(L) || !teamHandler.IsValidTeam(luaL_checkint(L, 1))) return nullptr;
 		auto* r = static_cast<MatchStats*>(Registry::Get().Find(NAME));
