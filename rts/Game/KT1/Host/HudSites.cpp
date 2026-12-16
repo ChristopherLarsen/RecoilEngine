@@ -45,7 +45,6 @@ constexpr float PICK_TOL = 2.0f;          // DESIGN: elmos of slack around a dep
 constexpr float PULL_MIN_PX = 12.0f;       // PLACEHOLDER (leaf 17-025): pixels a deposit pulls an extractor at the nearest zoom
 constexpr float PULL_MAX_PX = 40.0f;       // PLACEHOLDER (leaf 17-025): pixels it pulls at the farthest zoom
 constexpr float PULL_ZOOM_FAR = 4000.0f;   // PLACEHOLDER (leaf 17-025): camera height in elmos that counts as farthest zoom
-constexpr int MAX_REACH = 40;             // PLACEHOLDER: builders
 constexpr float HALF = 0.5f;              // DESIGN: halves
 constexpr float HALF_SQUARE = 4.0f;       // REQ OUT-0001: elmos of half a footprint square
 constexpr float SQUARE = 8.0f;            // REQ OUT-0001
@@ -273,8 +272,7 @@ std::vector<P::Builder> Reach(lua_State* L, int def) {
 		if (known == nullptr || !CanBuild(u, def)) continue;
 		const float r = Def(known->id)->buildDistance;
 		const auto at = Place(L, u);
-		if (r > 0.0f && at) out.push_back({at->x, at->z, r});
-		if (out.size() >= MAX_REACH) break;
+		if (r > 0.0f && at) out.push_back({at->x, at->z, r, known->canMove || known->canFly});
 	}
 	return out;
 }
@@ -313,8 +311,8 @@ std::vector<Structure> OwnInView(lua_State* L) {
 	for (const int id: HudUnits::OfTeam(HudMatch::MyTeam())) {
 		const auto* unit = unitHandler.GetUnit(id);
 		const auto* d = HudUnits::Of(L, id);
-		if (d == nullptr || d->canMove || d->canFly || unit->noSelect || unit->GetIsIcon() || !HudUnits::Drawn(id)) continue;
-		out.push_back({id, d->id, unit->buildFacing, unit->pos.x, unit->pos.z});
+		if (unit == nullptr || d == nullptr || d->canFly || unit->GetTransporter() != nullptr || unit->noSelect || unit->GetIsIcon() || !HudUnits::Drawn(id)) continue;
+		out.push_back({id, d->id, unit->buildFacing, unit->pos.x, unit->pos.z, d->canMove});
 	}
 	return out;
 }

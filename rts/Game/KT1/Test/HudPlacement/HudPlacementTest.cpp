@@ -52,6 +52,17 @@ KT1_CASE("HUD-PLACE-RESERVE", "a blocked part never blocks the next valid part o
 	KT1_CHECK(!add(20));
 }
 
+KT1_CASE("HUD-PLACE-RANGE", "stationary builders cannot reach a remote site while a mobile builder can approach") {
+	Verdict anchored, mixed;
+	const Builder station{0, 0, 20, false}, mobile{0, 0, 20, true};
+	CheckReach(anchored, {64, 0}, {32, 32}, {station});
+	CheckReach(mixed, {64, 0}, {32, 32}, {station, mobile});
+	KT1_CHECK(anchored.reason == "out of build range");
+	KT1_CHECK(mixed.reason.empty() && mixed.note == "builder must move");
+	KT1_CHECK(NearbySkirt({0, 0}, {32, 32}, {32, 0}, {16, 16}));
+	KT1_CHECK(!NearbySkirt({0, 0}, {32, 32}, {33, 0}, {16, 16}));
+}
+
 KT1_CASE("HUD-PLACE-JUDGE", "one reason, the first that applies; notes are no refusals") {
 	Found f;
 	f.unit = f.prop = true;

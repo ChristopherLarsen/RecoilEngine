@@ -65,7 +65,7 @@ inline std::vector<Point> Layout(Point first, Point a, Point b, bool rect, Size 
 	return out;
 }
 
-struct Builder { float x = 0, z = 0, r = 0; };
+struct Builder { float x = 0, z = 0, r = 0; bool mobile = true; };
 // a footprint within a builder's reach; with no builder there is nothing to say
 inline bool InReach(Point c, Size s, const std::vector<Builder>& builders) {
 	constexpr float HALF = 0.5f;          // DESIGN: halves
@@ -82,6 +82,18 @@ struct Found {
 	bool wet = false, water = false, needsPoint = false, deposit = true;
 };
 struct Verdict { std::string reason, note; };   // empty: none
+inline void CheckReach(Verdict& verdict, Point point, Size size, const std::vector<Builder>& builders) {
+	if (!verdict.reason.empty() || InReach(point, size, builders)) return;
+	if (std::none_of(builders.begin(), builders.end(), [](const Builder& b) { return b.mobile; }))
+		verdict.reason = "out of build range";
+	else if (verdict.note.empty()) verdict.note = "builder must move";
+}
+
+inline bool NearbySkirt(Point site, Size size, Point other, Size skirt) {
+	return std::fabs(site.x - other.x) <= (size.w + skirt.w) * 0.5f + SQUARE
+		&& std::fabs(site.z - other.z) <= (size.h + skirt.h) * 0.5f + SQUARE;
+}
+
 inline Verdict Judge(const Found& f) {
 	if (!f.listed) return {"not in build list", {}};
 	if (f.outside) return {"outside map", {}};

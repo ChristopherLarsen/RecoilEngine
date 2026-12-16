@@ -40,8 +40,8 @@ int Spacing();
 std::string ColourOf(const std::string& path, const std::string& key);   // a cursor colour file's value; empty: none
 
 std::optional<HudUnits::Spot> Place(lua_State* L, int unit);    // Spring.GetUnitPosition
-struct Structure { int unit = 0, def = 0, facing = 0; float x = 0, z = 0; };
-std::vector<Structure> OwnInView(lua_State* L);                 // my selectable static structures Spring.GetVisibleUnits(team, nil, false) lists
+struct Structure { int unit = 0, def = 0, facing = 0; float x = 0, z = 0; bool mobile = false; };
+std::vector<Structure> OwnInView(lua_State* L);                 // own structures and surface units visible for skirt previews
 int Started(lua_State* L, const Site& site);                    // my unfinished unit of the site's kind on it, -1: none
 struct Screen { float x = 0, y = 0; };
 Screen OnScreen(float x, float y, float z);                     // Spring.WorldToScreenCoords

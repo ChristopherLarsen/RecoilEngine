@@ -45,6 +45,7 @@ protected:
 			{"callin", "MouseRelease", "release"},
 			{"callin", "KeyPress", "key"},
 			{"callin", "DrawWorld", "world"},
+			{"callin", "DrawScreen", "hint"},
 			{"shutdown", "", "shutdown", {"hudOrderLines.off"}},
 			{"api", "hudPlacement.Dragging", "dragging"},
 			{"api", "hudPlacement.Contacts", "contacts"},
@@ -117,6 +118,7 @@ protected:
 			EnginePreview(false);
 		} else if (name == "grid") Grid();
 		else if (name == "world") World();
+		else if (name == "hint") Hint();
 		else if (name == "outlines" && gridShown) {
 			for (const auto& o: existing) H::DrawOutline(o.x, o.z, o.size, o.look);
 			for (const auto& o: outlined) H::DrawOutline(o.x, o.z, o.size, o.look);
@@ -129,7 +131,7 @@ private:
 	using Sites = std::vector<H::Site>;
 	struct Gesture { int def = 0; P::Point a; Sites sites; };
 	struct Part { int def = 0, facing = 0; float x = 0, z = 0; };
-	struct Outline { float x = 0, z = 0; P::Size size; P::Look look = P::Look::VALID; int unit = 0; };
+	struct Outline { float x = 0, z = 0; P::Size size; P::Look look = P::Look::VALID; int unit = 0; bool mobile = false; };
 
 	int Answer(bool v) const {
 		lua_pushboolean(L, v);
@@ -154,7 +156,7 @@ private:
 	}
 	void Judge(H::Site& s, P::Size size, const std::vector<P::Builder>& reach) const {
 		s.verdict = H::Check(L, s);
-		if (s.verdict.reason.empty() && s.verdict.note.empty() && !P::InReach({s.x, s.z}, size, reach)) s.verdict.note = "builder must move";
+		P::CheckReach(s.verdict, {s.x, s.z}, size, reach);
 	}
 	Sites Row(int def, P::Point a, P::Point b, bool rect) const {
 		const int facing = H::Facing();
@@ -276,6 +278,16 @@ private:
 		}
 		return 1;
 	}
+	void Hint() {
+		if (hidden || !shown || !hover || HudKit::OverHud()) return;
+		const auto& v = hover->verdict;
+		const auto& text = v.reason.empty() ? v.note : v.reason;
+		if (text.empty()) return;
+		const auto at = H::OnScreen(hover->x, hover->y, hover->z);
+		constexpr P::Colour warn{1.0f, 0.86f, 0.5f, 1.0f}, bad{1.0f, 0.56f, 0.5f, 1.0f};
+		H::DrawLabel(text, at.x, at.y - 32.0f * Scale(), 13.0f * Scale(), v.reason.empty() ? warn : bad);
+		H::DrawEnd();
+	}
 	void World() {
 		if (hidden || !shown) return;
 		for (const auto& s: entries) {
@@ -309,11 +321,17 @@ private:
 		if (!scanned || now - *scanned >= REFRESH) {
 			scanned = now;
 			existing.clear();
-			for (const auto& u: H::OwnInView(L))
-				existing.push_back({u.x, u.z, H::SkirtSize(u.def, u.facing), P::Look::EXISTING, u.unit});
+			for (const auto& u: H::OwnInView(L)) {
+				const auto size = H::SkirtSize(u.def, u.facing);
+				if (u.mobile && std::none_of(outlined.begin(), outlined.end(), [&](const Outline& s) {
+					return P::NearbySkirt({s.x, s.z}, s.size, {u.x, u.z}, size);
+				})) continue;
+				existing.push_back({u.x, u.z, size, P::Look::EXISTING, u.unit, u.mobile});
+			}
 		}
 		for (auto& unit: existing) {
 			unit.look = P::Look::EXISTING;
+			if (unit.mobile) continue;   // a nearby mobile skirt is not an adjacency partner
 			for (auto& site: outlined) {
 				if (site.look == P::Look::BLOCKED || !Contact(site, unit)) continue;
 				site.look = unit.look = P::Look::ELIGIBLE;
