@@ -97,6 +97,15 @@ namespace {
 	}
 }
 
+KT1_CASE("INTF-OWNER", "initial cloak follows each team controller in a mixed human and AI alliance") {
+	Cfg c;
+	c.human = {1, 0};
+	KT1_CHECK(c.HumanOwner(2, 0) && !c.HumanOwner(1, 1));
+	c.humanTeam = {1, 0, 1};
+	KT1_CHECK(c.HumanOwner(0, 0) && !c.HumanOwner(1, 0));
+	KT1_CHECK(c.HumanOwner(2, 1) && !c.HumanOwner(-1, 0) && !c.HumanOwner(3, 0));
+}
+
 KT1_CASE("INTF-SAVE", "save, load into a fresh state: the same bytes and values, and it goes on as the unbroken state") {
 	State s = Busy();
 	const std::string first = Saved(s);

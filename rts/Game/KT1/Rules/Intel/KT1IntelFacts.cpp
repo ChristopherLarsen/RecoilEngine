@@ -384,8 +384,7 @@ private:
 		Src& s = srcs[u];
 		if (!s.defDone && !unit->beingBuilt) {                             // PLACEHOLDER 12-067: switchable stealth starts off for humans
 			s.defDone = true;
-			const int ad = unit->allyteam;
-			if (Flag(cfg.defOff, unit->unitDef->id) && Flag(cfg.human, ad)) {
+			if (Flag(cfg.defOff, unit->unitDef->id) && cfg.HumanOwner(unit->team, unit->allyteam)) {
 				if (unit->activated) const_cast<CUnit*>(unit)->Deactivate();
 				// The cloak bit is inverted; a single-cap order subsequently changes this bit, not activated.
 				const auto cap = Core::Toggles::Cap::Cloak;

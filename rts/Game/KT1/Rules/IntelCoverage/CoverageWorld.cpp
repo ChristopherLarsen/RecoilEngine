@@ -127,11 +127,10 @@ void IntelCoverage::FactsDefData(FC::Cfg& c, size_t n) const {
 		c.growStep = DefNum(*def, "kt1_intel_expand_step") / mx;             // share per pass
 		c.growMin = DefNum(*def, "kt1_intel_expand_min") / mx;
 	}
-	c.human.assign(teamHandler.ActiveAllyTeams(), 0);                         // PARITY:12-067 an ally team with a team no AI runs
-	for (int t = 0; t < teamHandler.ActiveTeams(); ++t) {
-		const int a = teamHandler.AllyTeam(t);
-		if (a >= 0 && static_cast<size_t>(a) < c.human.size() && !teamHandler.Team(t)->gaia && !skirmishAIHandler.HasSkirmishAIsInTeam(t)) c.human[a] = 1;
-	}
+	// 12-067: allies share sight but can have different controllers and initial toggle states.
+	c.humanTeam.assign(teamHandler.ActiveTeams(), 0);
+	for (int t = 0; t < teamHandler.ActiveTeams(); ++t)
+		c.humanTeam[t] = !teamHandler.Team(t)->gaia && !skirmishAIHandler.HasSkirmishAIsInTeam(t);
 }
 
 // F.EngInit
