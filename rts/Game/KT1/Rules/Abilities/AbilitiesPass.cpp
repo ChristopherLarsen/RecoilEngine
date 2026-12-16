@@ -128,11 +128,12 @@ void Abilities::SpecialButtons(CUnit& u) {
 
 void Abilities::Sacrifice(int32_t unit, float site, bool& remove) {
 	float before = 0, after = 0;
+	CUnit* u = Doors::Living(unit);
 	if (!Fallback(unit, site, remove, before, after)) return;
+	// Finishing the site runs callbacks that may already have removed the donor.
+	if (u == nullptr || Doors::Living(unit) != u) return;
 	Wrecks::NoWreck(Doors::Now(), unit);   // R1
 	EcoFrameApi::NoBlast(unit, true);
-	CUnit* u = Doors::Unit(unit);
-	if (u == nullptr) return;
 	Fx::Sacrifice(unit, static_cast<int32_t>(site), u->pos, before, after);   // look only
 	Doors::Kill(*u, false, true);
 }
@@ -214,8 +215,12 @@ int Abilities::UpgradeCallIn(const std::string& callin, lua_State* L, int first)
 	if (callin == "UnitDestroyed") UpgradeDestroyed(unit);
 	if (callin == "UnitFinished") {   // CMD-007 v3: its preset waits for the next upgrades frame
 		const auto it = state.units.find(unit);
-		if (it != state.units.end() && def >= 0 && static_cast<size_t>(def) < state.defs.size())
-			it->second.presetPending = state.defs[static_cast<size_t>(def)].preset;
+		if (it == state.units.end() || def < 0 || static_cast<size_t>(def) >= state.defs.size()) return 0;
+		const auto& source = state.defs[static_cast<size_t>(def)];
+		if (source.preset.empty()) return 0;
+		CUnit* u = Doors::Living(unit);
+		if (u && it->second.QueuePreset(source, Doors::ParamOf(*u, "cmd_preset_issued", 0) != 0))
+			Doors::Param(*u, "cmd_preset_issued", 1);
 		return 0;
 	}
 	if (callin != "UnitCreated" || state.defs.size() <= static_cast<size_t>(def) || state.defs[static_cast<size_t>(def)].upgrades == 0) return 0;

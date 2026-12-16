@@ -21,10 +21,14 @@ KT1_CASE("SPC-007-SITE", "a queued sacrifice requires an allied ground site stil
 	KT1_CHECK(!CanSacrifice(donor, false, false, true));
 	KT1_CHECK(!CanSacrifice(donor, true, true, true));
 	KT1_CHECK(!CanSacrifice(donor, true, false, false));
+	donor.shareM = -1.0f;
+	KT1_CHECK(!CanSacrifice(donor, true, false, true));
 }
 
 KT1_CASE("SPC-007", "a roster engineer's 0.63 shares: the smaller fraction, energy when it limits, capped at 1 (SPC-007 R2, R3)") {
 	KT1_CHECK(Near(Sacrificed(0.25f, 100, 1000, 0.63f, 0.63f, 100, 1000), 0.88f));
 	KT1_CHECK(Near(Sacrificed(0.25f, 100, 1000, 0.63f, 0.63f, 100, 2000), 0.565f));
 	KT1_CHECK(Near(Sacrificed(0.75f, 100, 0, 0.63f, 0.63f, 100, 0), 1.0f));
+	KT1_CHECK(Sacrificed(0.25f, 100, 0, -0.5f, 0.5f, 100, 0) == 0.25f);
+	KT1_CHECK(Sacrificed(0.25f, 100, 0, 0.5f, 0.5f, 0, 0) == 0.25f);
 }

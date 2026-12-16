@@ -243,7 +243,7 @@ std::optional<Work> NearestPodWork(std::span<const PodCandidate> candidates) {
 bool RepairedItself(bool underConstruction, bool damaged, bool upgrading) { return underConstruction || damaged || upgrading; }
 
 bool CanSacrifice(const Def& donor, bool allied, bool air, bool underConstruction) {
-	return donor.shareM && donor.shareE && allied && !air && underConstruction;
+	return donor.shareM && donor.shareE && *donor.shareM >= 0 && *donor.shareE >= 0 && allied && !air && underConstruction;
 }
 
 float Sacrificed(float build, float costM, float costE, float shareM, float shareE, float siteM, float siteE) {
@@ -253,7 +253,7 @@ float Sacrificed(float build, float costM, float costE, float shareM, float shar
 		const float e = costE * shareE / siteE;
 		frac = frac ? std::min(*frac, e) : e;
 	}
-	return std::min(1.0f, build + frac.value_or(0.0f));
+	return std::min(1.0f, build + std::max(0.0f, frac.value_or(0.0f)));
 }
 
 std::optional<Kind> StationKind(const std::optional<Kind>& configured, const std::optional<Kind>& droneDef) {

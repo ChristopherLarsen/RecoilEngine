@@ -116,6 +116,18 @@ KT1_CASE("ABILITIES-CAPTURE", "a successor keeps paid and preset enhancements wi
 	KT1_CHECK(successor.presetPending == base.preset);
 }
 
+KT1_CASE("ABILITIES-PRESET-ONCE", "recompleting a partially reclaimed unit does not restore removed upgrades") {
+	Upgraded u;
+	Def d;
+	d.preset = {1, 2};
+	KT1_CHECK(u.QueuePreset(d, false) && u.presetPending == d.preset);
+	u.presetPending.clear();
+	u.presetDone.insert(1);   // earlier save without a marker
+	KT1_CHECK(u.QueuePreset(d, false) && u.presetPending.empty());
+	u.presetDone.clear();
+	KT1_CHECK(!u.QueuePreset(d, true) && u.presetPending.empty());
+}
+
 KT1_CASE("ABILITIES-PRESET", "a gate preset installs its upgrades free at completion, prerequisites included, all or nothing (CMD-007 v3)") {
 	State s = Set();
 	Def d1;

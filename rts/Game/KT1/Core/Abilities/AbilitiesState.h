@@ -175,6 +175,13 @@ struct Upgraded {
 	std::optional<TaskNow> task;
 	std::vector<int32_t> presetPending;    // CMD-007 v3: its preset, stashed at UnitFinished for the next frame
 	std::set<int32_t> presetDone;          // CMD-007 v3: the upgrades its preset installed
+	// Reverse construction can send UnitFinished again after the player
+	// removed a preset. The unit's persistent marker outlives that removal.
+	bool QueuePreset(const Def& def, bool issued) {
+		if (issued || def.preset.empty()) return false;
+		if (presetDone.empty() && presetPending.empty()) presetPending = def.preset;
+		return true;
+	}
 	template<class A> void Walk(A& a) { a(team, set, slots, installed, bonusHealth, baseRate, rate, approachRange, other, carrier, task, presetPending, presetDone); }
 };
 // ORD-012 R2: capture preserves installed upgrades and which ones were included in the unit price.

@@ -39,7 +39,7 @@ constexpr int32_t REFUSE = 2;        // DESIGN: the answer's code
 bool Building(const CUnit* u) { return u != nullptr && u->buildProgress < 1; }
 // SPC-007: ownership or the unit behind a queued target id can change while the donor approaches.
 bool SacrificeSite(const AB::Def& donor, const CUnit* u, const CUnit* site) {
-	return site != nullptr && site != u && AB::CanSacrifice(donor, site->allyteam == u->allyteam, site->unitDef->IsAirUnit(), Building(site));
+	return !u->isDead && !u->beingBuilt && site != nullptr && !site->isDead && site != u && AB::CanSacrifice(donor, site->allyteam == u->allyteam, site->unitDef->IsAirUnit(), Building(site));
 }
 int32_t OrderOf(AB::AssistKind kind) { return kind == AB::AssistKind::Reclaim ? CMD_RECLAIM : CMD_REPAIR; }
 
@@ -669,6 +669,7 @@ bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, 
 	if (u == nullptr) return false;
 	const AB::Def& d = state.Of(u->unitDef->id);
 	if (!SacrificeSite(d, u, site)) return false;
+	if (u->IsStunned() || u->GetTransporter() != nullptr) { remove = false; return false; }
 	const float reach = u->unitDef->buildDistance > 0 ? u->unitDef->buildDistance : REACH_MU * MU;
 	const float r = reach + site->radius;
 	const float dx = u->pos.x - site->pos.x, dz = u->pos.z - site->pos.z;
@@ -682,6 +683,7 @@ bool Abilities::Fallback(int32_t id, float target, bool& remove, float& before, 
 	before = site->buildProgress;
 	const float am = a.metal + Doors::ParamOf(*u, "cmd_value_mass", 0), ae = a.energy + Doors::ParamOf(*u, "cmd_value_energy", 0);   // PARITY: port 10-093
 	after = AB::Sacrificed(before, am, ae, d.shareM.value_or(0.0f), d.shareE.value_or(0.0f), b.metal, b.energy);
+	if (!(after > before)) return false;
 	Doors::HealthAndBuild(*site, std::min(site->maxHealth, site->health + (after - before) * site->maxHealth), after);
 	return true;
 }
