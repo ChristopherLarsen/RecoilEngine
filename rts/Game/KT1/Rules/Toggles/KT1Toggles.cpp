@@ -93,8 +93,17 @@ public:
 			const CUnit* gu = unitHandler.GetUnit(id);
 			if (gu != nullptr && gu->unitDef != nullptr) granted[id] = mask & ~DefCaps(gu->unitDef->id);
 		}
-		for (CUnit* u : unitHandler.GetActiveUnits())
-			if (u != nullptr && u->unitDef != nullptr) Publish(*u, BitsOf(u->id));
+		for (CUnit* u : unitHandler.GetActiveUnits()) {
+			if (u == nullptr || u->unitDef == nullptr) continue;
+			// Earlier saves did not recognize the generated "sensors"
+			// spelling, so those units used the native activation state.
+			const uint32_t mask = DefCaps(u->unitDef->id);
+			if (!caps.contains(u->id) && mask == TC::Value(Cap::Intel)) {
+				caps[u->id] = mask;
+				bits[u->id] = TC::InitialBits(mask, u->activated);
+			}
+			Publish(*u, BitsOf(u->id));
+		}
 		return true;
 	}
 	bool LoadWithoutChunk() override {
@@ -106,7 +115,7 @@ public:
 			const int def = u->unitDef->id;
 			if (def < 0 || def >= static_cast<int>(defCaps.size())) continue;
 			caps[u->id] = DefCaps(def);
-			bits[u->id] = u->activated ? TC::Value(Cap::Shield) : 0;
+			bits[u->id] = TC::InitialBits(DefCaps(def), u->activated);
 			Publish(*u, bits[u->id]);
 		}
 		return true;

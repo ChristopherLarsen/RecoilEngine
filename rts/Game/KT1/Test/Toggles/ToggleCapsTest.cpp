@@ -16,6 +16,23 @@ constexpr Cap ORDER[] = {Cap::Shield, Cap::Weapon, Cap::Jamming, Cap::Intel, Cap
 constexpr uint32_t WEIGHT[] = {1, 2, 4, 8, 16, 32, 64, 128, 256};
 }
 
+KT1_CASE("TOGGLES-SENSORS", "11-114: generated sensors publish the intel button and preserve activation in older saves") {
+	const uint32_t mask = MaskFromKinds("sensors");
+	KT1_CHECK(mask == Value(Cap::Intel));
+	KT1_CHECK(NamesForMask(mask) == "intel");
+	const auto kinds = KT1::Core::HudOrders::ToggleKinds("sensors, intel");
+	KT1_CHECK(kinds.size() == 1 && kinds.front() == "intel");
+	KT1_CHECK(Working(InitialBits(mask, true), Cap::Intel));
+	KT1_CHECK(!Working(InitialBits(mask, false), Cap::Intel));
+	const auto combined = MaskFromKinds("shield, sensors, production");
+	for (bool active : {false, true}) {
+		const auto bits = InitialBits(combined, active);
+		KT1_CHECK(Working(bits, Cap::Shield) == active);
+		KT1_CHECK(Working(bits, Cap::Intel) == active);
+		KT1_CHECK(Working(bits, Cap::Production) == active);
+	}
+}
+
 KT1_CASE("TOGGLES-WEIGHT", "the cap weights are exact and each names its bit 0 to 8; 0 and 257 are invalid") {
 	for (size_t i = 0; i < 9; ++i) {
 		KT1_CHECK_EQ(Value(ORDER[i]), WEIGHT[i]);

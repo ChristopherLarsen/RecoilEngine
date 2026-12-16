@@ -27,10 +27,21 @@ std::string KindName(std::string_view text) {
 	std::string name = Lower(text);
 	if (name.starts_with("ruleutc_")) name.erase(0, 8);
 	if (name.size() > 6 && name.ends_with("toggle")) name.erase(name.size() - 6);
+	if (name == "sensors") return "intel"; // generated radar, sonar and omni definitions
 	return name;
 }
 
 } // namespace
+
+uint32_t InitialBits(uint32_t caps, bool activated) {
+	uint32_t bits = 0;
+	for (const Cap cap : CAPS) {
+		if (!Test(caps, cap)) continue;
+		if (cap == Cap::Shield || Inverted(cap))
+			bits = Set(bits, cap, Inverted(cap) ? !activated : activated);
+	}
+	return bits;
+}
 
 uint32_t Value(Cap cap) { return static_cast<uint32_t>(cap); }
 
