@@ -121,6 +121,27 @@ int Hits(const FakeWorld& w, int32_t unit) {
 
 } // namespace
 
+KT1_CASE("TMR-CRUSH-ROSTER", "generated units match built-in foot and tread rules without changing fixture or design codes") {
+	const TimedRulesConfig config;
+	for (const auto& row : config.footfalls) {
+		KT1_CHECK(row.Matches(row.unit_code, false));
+		KT1_CHECK(!row.Matches(row.roster_code, false));
+		KT1_CHECK(!row.Matches("T4-LAND-MEGA-X", true));
+		KT1_CHECK(!row.Matches("T4-LAND-MEGA-A", true));
+	}
+	KT1_CHECK(config.footfalls.at(0).unit_code == "UAL0401" && config.footfalls.at(0).Matches("T4-LAND-MEGA-Y", true));
+	KT1_CHECK(config.footfalls.at(1).unit_code == "URL0402" && config.footfalls.at(1).Matches("T4-LAND-MEGA-B-X", true));
+	KT1_CHECK(config.footfalls.at(2).unit_code == "XRL0403" && config.footfalls.at(2).Matches("T4-LAND-MEGA-C-X", true));
+	KT1_CHECK(config.footfalls.at(3).unit_code == "XSL0401" && config.footfalls.at(3).Matches("T4-LAND-MEGA-Z", true));
+	const auto& tread = config.treadCrushes.at(0);
+	KT1_CHECK(tread.Matches("UEL0401", false));
+	KT1_CHECK(tread.Matches("T4-LAND-MEGA-A", true));
+	KT1_CHECK(!tread.Matches("T4-LAND-MEGA-A", false));
+	const FootfallConfig explicitRow{"URL0402", 80, 1, 2};
+	KT1_CHECK(!explicitRow.Matches("T4-LAND-MEGA-B-X", true));
+	KT1_CHECK(!explicitRow.Matches("", true));
+}
+
 KT1_CASE("TMR-FOOTFALL-1", "a moving walker damages the enemy under its alternating foot once per step of travel, and nothing while stationary; a jump reseeds") {
 	Fixture f;
 	FakeUnit w = At(0, 0, 0, WALKER); w.vel[0] = 1;

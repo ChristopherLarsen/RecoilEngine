@@ -72,6 +72,10 @@ struct FootfallConfig {
 	float amount = 0;                        // DESIGN: the data file gives the values (the defaults below are the roster)
 	float radius_mu = 0;                     // map units
 	int feet = 2;
+	std::string roster_code = {};            // built-in alias only, ignored for design placeholders and explicit lists
+	bool Matches(const std::string& code, bool roster) const {
+		return !code.empty() && (code == unit_code || (roster && code == roster_code));
+	}
 	template<class S> void Describe(S& s) {
 		s.Field("unit_code", unit_code);
 		s.Field("amount", amount);
@@ -88,6 +92,10 @@ struct TreadCrushConfig {
 	float amount = 0;                        // DESIGN: the data file gives the values (the default below is the roster)
 	float radius_mu = 0;                     // map units
 	float pulse_s = 0;                       // seconds between pulses; 0: the 3.15 s default (BuildDefs)
+	std::string roster_code = {};            // built-in alias only, ignored for design placeholders and explicit lists
+	bool Matches(const std::string& code, bool roster) const {
+		return !code.empty() && (code == unit_code || (roster && code == roster_code));
+	}
 	template<class S> void Describe(S& s) {
 		s.Field("unit_code", unit_code);
 		s.Field("amount", amount);
@@ -137,16 +145,16 @@ struct TimedRulesConfig {
 	// footfall damage (REQ CMB-017 v2, SPC-014 R4): DESIGN values near the original (amounts x1.05, radius
 	// 1.05 mu), replaced when the game file lists footfalls; no friendly or self damage, Experimental armour immune
 	std::vector<FootfallConfig> footfalls = {
-		{"UAL0401", 3675.0f, 1.05f, 2},
-		{"URL0402", 1575.0f, 1.05f, 6},
-		{"XRL0403", 2625.0f, 1.05f, 4},
-		{"XSL0401", 3675.0f, 1.05f, 2}};
+		{"UAL0401", 3675.0f, 1.05f, 2, "T4-LAND-MEGA-Y"},
+		{"URL0402", 1575.0f, 1.05f, 6, "T4-LAND-MEGA-B-X"},
+		{"XRL0403", 2625.0f, 1.05f, 4, "T4-LAND-MEGA-C-X"},
+		{"XSL0401", 3675.0f, 1.05f, 2, "T4-LAND-MEGA-Z"}};
 
 	// tread crushing (REQ CMB-017 v3): DESIGN values near the original (amount x1.05, radius 1.05 mu, pulse
 	// 0.52 s), replaced when the game file lists tread_crushes; no friendly or self damage, Experimental
 	// armour immune, exactly four contact points (the corners, see TreadCrushConfig)
 	std::vector<TreadCrushConfig> treadCrushes = {
-		{"UEL0401", 420.0f, 1.26f, 0.52f}};
+		{"UEL0401", 420.0f, 1.26f, 0.52f, "T4-LAND-MEGA-A"}};
 
 	template<class S> void Describe(S& s) {
 		s.Field("elmos_per_mu", elmos_per_mu);

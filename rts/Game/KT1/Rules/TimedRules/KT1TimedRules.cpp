@@ -515,15 +515,16 @@ private:
 			u.crusher = Is(cp, "crushes", "1");
 			u.crushable = Is(cp, "crushable", "1");
 			crusherDefs += u.crusher ? 1 : 0;
+			const bool roster = Is(cp, "gen_roster", "1");
 			for (const FootfallConfig& fc : config.footfalls) {
-				if (fc.unit_code.empty() || fc.unit_code != eco || fc.amount <= 0 || fc.radius_mu <= 0) continue;
+				if (!fc.Matches(eco, roster) || fc.amount <= 0 || fc.radius_mu <= 0) continue;
 				u.footfallAmount = fc.amount;
 				u.footfallRadiusElmos = fc.radius_mu * config.elmos_per_mu;
 				u.footfallStepElmos = u.footfallRadiusElmos * 2.0f / static_cast<float>(fc.feet > 0 ? fc.feet : 2);
 			}
 			footfallerDefs += u.footfallAmount > 0 ? 1 : 0;
 			for (const TreadCrushConfig& tc : config.treadCrushes) {
-				if (tc.unit_code.empty() || tc.unit_code != eco || tc.amount <= 0 || tc.radius_mu <= 0) continue;
+				if (!tc.Matches(eco, roster) || tc.amount <= 0 || tc.radius_mu <= 0) continue;
 				u.treadAmount = tc.amount;
 				u.treadRadiusElmos = tc.radius_mu * config.elmos_per_mu;
 				const float pulse = tc.pulse_s > 0 ? tc.pulse_s : 3.15f;   // DESIGN: the original's missing-pulse default, on the x1.05 pattern
