@@ -169,6 +169,13 @@ inline const std::array<const char*, 9>& ToggleKindList() {   // DESIGN: UI-T1/T
 	static const std::array<const char*, 9> list{"shield", "stealth", "cloak", "jamming", "intel", "production", "weapon", "special", "generic"};
 	return list;
 }
+// 17-117: each kind retains its own mixed-state decision.
+enum class ToggleGroup { All, CounterIntel, IntelShield };
+inline bool InToggleGroup(ToggleGroup group, std::string_view kind) {
+	if (group == ToggleGroup::CounterIntel) return kind == "cloak" || kind == "jamming" || kind == "stealth";
+	if (group == ToggleGroup::IntelShield) return kind == "intel" || kind == "shield";
+	return true;
+}
 inline std::string ToggleLabel(const std::string& kind) {
 	std::string out = kind.empty() ? "Toggle" : kind;
 	if (!kind.empty()) out[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(out[0])));

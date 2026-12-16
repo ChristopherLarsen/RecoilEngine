@@ -18,6 +18,18 @@ Input Base() {
 }
 }
 
+KT1_CASE("HUD-ORDERS-SCRIPT-GROUPS", "group shortcuts reach only their runtime switch kinds") {
+	int all = 0, counter = 0, intel = 0;
+	for (const char* kind: ToggleKindList()) {
+		all += InToggleGroup(ToggleGroup::All, kind);
+		counter += InToggleGroup(ToggleGroup::CounterIntel, kind);
+		intel += InToggleGroup(ToggleGroup::IntelShield, kind);
+	}
+	KT1_CHECK(all == 9 && counter == 3 && intel == 2);
+	KT1_CHECK(InToggleGroup(ToggleGroup::CounterIntel, "cloak") && !InToggleGroup(ToggleGroup::CounterIntel, "shield"));
+	KT1_CHECK(InToggleGroup(ToggleGroup::IntelShield, "shield") && !InToggleGroup(ToggleGroup::IntelShield, "stealth"));
+}
+
 KT1_CASE("HUD-ORDERS-TOGGLE-LABEL", "key labels apply to ordinary orders and runtime toggle tiles") {
 	auto in = Base();
 	in.cmds = {Of(MOVE), Of(39560)};

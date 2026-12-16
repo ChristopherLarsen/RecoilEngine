@@ -69,7 +69,6 @@ protected:
 			{"action", "upgradehover", "upgradehover"},
 			{"action", "dockdamaged", "dockdamaged"},
 			{"action", "loadtransports", "load"},
-			{"action", "toggleabilities", "abilities"},
 			{"action", "ringstorage", "ringstorage"},
 			{"action", "ringfab", "ringfab"},
 			{"action", "ringpower", "ringpower"},
@@ -178,7 +177,6 @@ protected:
 		else if (name == "upgradehover") UpgradeHovered();
 		else if (name == "dockdamaged") DockDamaged();
 		else if (name == "load") LoadTransports();
-		else if (name == "abilities") ToggleAbilities();
 		else if (name == "engineers") ToEngineers();
 		else if (name == "ringstorage") RingRound("MSTOR", I::Ring::Sides);
 		else if (name == "ringfab") RingRound("MFAB", I::Ring::Second);
@@ -268,19 +266,6 @@ private:
 			if (!shift) Input::Give(L, {l.rider}, Input::STOP, {});
 			Input::Give(L, {l.transport}, CMD_LOAD_UNITS, {static_cast<float>(l.rider)}, shift || !first ? Input::SHIFT : 0);
 		}
-	}
-	// port 17-117: every switch of the selection at once; any one off turns all on, else all off
-	void ToggleAbilities() const {
-		const auto selected = M::Selection();
-		std::vector<std::pair<int, int>> switches;   // unit, order
-		bool on = false;
-		for (const int u: selected) for (const int order: {CMD_ONOFF, CMD_CLOAK}) {
-			const auto state = U::ButtonState(L, u, order);
-			if (!state) continue;
-			switches.emplace_back(u, order);
-			on = on || *state == 0.0f;
-		}
-		for (const auto& [u, order]: switches) Input::Give(L, {u}, order, {on ? 1.0f : 0.0f});
 	}
 	// port 17-113: keep only the engineers of the selection; says so instead of clearing it when there are none
 	void ToEngineers() {

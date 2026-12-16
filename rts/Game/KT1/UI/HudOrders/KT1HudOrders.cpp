@@ -17,6 +17,7 @@
 #include "lib/lua/include/LuaInclude.h"
 #include "Lua/SupComTargeting.h"
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -66,6 +67,9 @@ protected:
 			{"api", "hudOrders.PickFire", "pickfire"},
 			{"api", "hudOrders.ModeState", "mode"},
 			{"api", "hudOrders.WatchAttack", "watched"},
+			{"action", "toggleabilities", "abilities"},
+			{"action", "toggle_cloakjammingstealth", "counterintel"},
+			{"action", "toggle_intelshield", "intelshield"},
 			{"action", "select_drones", "selectdrones"},   // port 17-131
 			{"action", "dive_all", "diveall"},        // port leaf 17-106
 			{"action", "undive_all", "surfaceall"},
@@ -109,10 +113,11 @@ protected:
 			dirty = true;
 		} else if (name == "click") Click(static_cast<int>(ArgNumber(0)) - 1, ArgNumber(1) == 1);
 		else if (name == "pickfire") PickFire(static_cast<int>(ArgNumber(0)) - 1);
-		else if (name.rfind("toggle_", 0) == 0) {
-			const auto at = std::find(grid.toggleKinds.begin(), grid.toggleKinds.end(), name.substr(7));
-			if (at != grid.toggleKinds.end()) ClickToggle(static_cast<int>(at - grid.toggleKinds.begin()));
-		} else if (name == "selectdrones") SelectDrones();
+		else if (name == "abilities") ToggleGroup(O::ToggleGroup::All);
+		else if (name == "counterintel") ToggleGroup(O::ToggleGroup::CounterIntel);
+		else if (name == "intelshield") ToggleGroup(O::ToggleGroup::IntelShield);
+		else if (name.rfind("toggle_", 0) == 0) ApplyToggle(name.substr(7));
+		else if (name == "selectdrones") SelectDrones();
 		else if (name == "diveall" || name == "surfaceall") U::Give(L, M::Selection(), O::DIVE, {name == "diveall" ? 1.0f : 0.0f});   // DESIGN: the order's parameter
 		else if (name == "preferhover") PreferHovered();
 		else if (name == "preferreset") U::Give(L, M::Selection(), O::TARGET_PRIORITY, {0.0f});   // mode 0: the defaults
@@ -189,13 +194,36 @@ private:
 	}
 	void ClickToggle(int i) {              // flips every selected unit that has the kind: mixed goes on
 		if (i < 0 || i >= static_cast<int>(grid.toggleKinds.size())) return;
-		const auto& kind = grid.toggleKinds[i];
+		ApplyToggle(grid.toggleKinds[i]);
+	}
+	void ToggleGroup(O::ToggleGroup group) {
+		for (const auto& toggle: Toggles())
+			if (O::InToggleGroup(group, toggle.kind)) ApplyToggle(toggle.kind);
+
+		// Legacy units expose native switches instead of runtime script bits.
+		for (const int command: {CMD_ONOFF, CMD_CLOAK}) {
+			if (!O::InToggleGroup(group, command == CMD_CLOAK ? "cloak" : "generic")) continue;
+			std::vector<int> units;
+			bool anyOff = false;
+			for (const int u: M::Selection()) {
+				if (U::TeamOf(u) != M::MyTeam() || !M::String(U::Param(L, u, "spc_toggles")).empty()) continue;
+				const auto state = U::ButtonState(L, u, command);
+				if (!state) continue;
+				units.push_back(u);
+				anyOff |= *state == 0.0f;
+			}
+			if (!units.empty()) U::Give(L, units, command, {anyOff ? 1.0f : 0.0f});
+		}
+		dirty = true;
+	}
+	void ApplyToggle(const std::string& kind) {
 		const int bit = Core::Toggles::BitIndex(Core::Toggles::MaskFromKinds(kind));
 		if (bit < 0) return;
 		std::vector<int> units;
 		bool anyOff = false, anyParam = false;
 		const std::string key = "spc_toggle_" + kind;
 		for (const int u: M::Selection()) {
+			if (U::TeamOf(u) != M::MyTeam()) continue;
 			const auto kinds = O::ToggleKinds(M::String(U::Param(L, u, "spc_toggles")));
 			if (std::find(kinds.begin(), kinds.end(), kind) == kinds.end()) continue;
 			units.push_back(u);
