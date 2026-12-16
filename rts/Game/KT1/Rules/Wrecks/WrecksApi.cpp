@@ -55,6 +55,11 @@ void Drop(const SimContext&, int unit) {
 	if (System* system = Writer()) system->Core().Drop(unit);
 }
 
+bool PendingFor(int unit) {
+	auto* system = Live();
+	return system != nullptr && system->Ready() && system->Core().PendingFor(unit);
+}
+
 Made MadeOf(const SimContext&, int unit, int& feature) {
 	System* system = Live();
 	if (system == nullptr || !system->Ready()) return Made::Unknown;

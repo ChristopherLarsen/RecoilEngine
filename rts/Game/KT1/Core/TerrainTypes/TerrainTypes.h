@@ -20,14 +20,33 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace KT1::Core::TerrainTypes {
 
 constexpr int SLOT_COUNT = 256;              // DESIGN: one slot per uint8 type code
 constexpr uint8_t DEFAULT_CODE = 1;          // DESIGN: Default, the fallback off the grid
+
+// Map overlay keys are archive stems (molten_basin), not lobby titles (Molten Basin 0.0.2).
+inline std::string MapStem(std::string_view path) {
+	if (const auto slash = path.find_last_of("/\\"); slash != std::string_view::npos) path.remove_prefix(slash + 1);
+	return std::string(path.substr(0, path.find_last_of('.')));
+}
+
+inline bool MatchesMap(std::string_view key, std::string_view stem, std::string_view name) {
+	if (key.empty()) return false;
+	if (key == stem || key == name) return true;
+	// Legacy map rows can use a title without the trailing space-separated version.
+	return name.size() > key.size() && name[key.size()] == ' ' && name.substr(0, key.size()) == key
+		&& name.size() > key.size() + 1 && name[key.size() + 1] >= '0' && name[key.size() + 1] <= '9';
+}
+
+// A blocking row takes precedence over its speed. Zero speed must also block order destinations.
+inline bool Blocks(bool blocking, float speed) { return blocking || speed <= 0.0f; }
 
 struct Row {
 	std::string name;
@@ -62,6 +81,22 @@ inline uint8_t TypeAt(std::span<const uint8_t> grid, int w, int h, int x, int z)
 	if (x < 0 || z < 0 || x >= w || z >= h) return DEFAULT_CODE;
 	const size_t index = static_cast<size_t>(z) * static_cast<size_t>(w) + static_cast<size_t>(x);
 	return index < grid.size() ? grid[index] : DEFAULT_CODE;
+}
+
+// A point just beyond the negative edge must not alias the first cell.
+inline int PointCell(float coord, int cellSize) {
+	return coord >= 0 && cellSize > 0 ? static_cast<int>(coord) / cellSize : -1;
+}
+
+// 05-038: round the footprint origin to the nearest map square (ties to even)
+// before converting to the engine's half-resolution terrain map.
+inline int FootprintCell(float centre, int squares, int squareSize) {
+	const float edge = centre / squareSize - squares * 0.5f;
+	const int cell = static_cast<int>(std::nearbyint(edge));
+	return cell < 0 ? -1 : cell / 2;
+}
+inline uint8_t FootprintType(std::span<const uint8_t> grid, int w, int h, float x, float z, int nx, int nz, int squareSize) {
+	return TypeAt(grid, w, h, FootprintCell(x, nx, squareSize), FootprintCell(z, nz, squareSize));
 }
 
 // KT1 hot
@@ -103,6 +138,13 @@ constexpr int CMD_ATTACK = 20;               // DESIGN: engine fact
 struct PlayableRect {
 	bool bounded = false;                    // false: the whole map
 	float x0 = 0, z0 = 0, x1 = 0, z1 = 0;      // world x, z, used only when bounded
+	// 05-014/028: positions have an exclusive far edge. A footprint may touch it.
+	bool Contains(float x, float z) const {
+		return !bounded || (x >= x0 && x < x1 && z >= z0 && z < z1);
+	}
+	bool FitsSite(float x, float z, float halfX, float halfZ) const {
+		return !bounded || (x - halfX >= x0 && x + halfX <= x1 && z - halfZ >= z0 && z + halfZ <= z1);
+	}
 	// 04-047: use the larger path footprint span on both axes. An outside
 	// start can route back in. Search radius relaxation leaves this gate intact.
 	bool Fits(float x, float z, float span) const {
@@ -119,6 +161,17 @@ struct PlayableRect {
 		dz = std::clamp(dz, (z0 + span) - z, (z1 - span) - z);
 	}
 };
+
+// Clip a requested rectangle to the map. Preserve the previous limit on invalid edits.
+// The all-zero tuple is KT1's explicit reset to the whole map.
+inline bool SetLimits(float (&current)[4], const float (&next)[4], float width, float depth) {
+	for (float v : next) if (!std::isfinite(v)) return false;
+	const float clipped[] = {std::clamp(next[0], 0.0f, width), std::clamp(next[1], 0.0f, depth),
+		std::clamp(next[2], 0.0f, width), std::clamp(next[3], 0.0f, depth)};
+	if ((clipped[2] <= clipped[0] || clipped[3] <= clipped[1]) && (next[0] || next[1] || next[2] || next[3])) return false;
+	std::copy_n(clipped, 4, current);
+	return true;
+}
 
 // MapTerrain owns this copy. Path workers read it between synced updates.
 inline PlayableRect& PathBounds() {
@@ -138,10 +191,10 @@ inline bool OrderAllowed(const Table& table, std::span<const uint8_t> grid, int 
 	if (commandId >= 0 && !ground) return true;
 	if (!playable.bounded && !ground) return true;
 	if (numParams < 3) return true;   // DESIGN: no position
-	if (playable.bounded && !(x >= playable.x0 && x <= playable.x1 && z >= playable.z0 && z <= playable.z1)) return false;
+	if (!playable.Contains(x, z)) return false;
 	if (!ground) return true;         // a build order inside the rectangle: blocking terrain is not its gate
-	const int cellX = cellSize > 0 ? static_cast<int>(x) / cellSize : 0;
-	const int cellZ = cellSize > 0 ? static_cast<int>(z) / cellSize : 0;
+	const int cellX = PointCell(x, cellSize);
+	const int cellZ = PointCell(z, cellSize);
 	return !IsBlockingAt(table, grid, w, h, cellX, cellZ);
 }
 

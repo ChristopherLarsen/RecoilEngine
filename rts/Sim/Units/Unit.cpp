@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: terrain changes
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "Game/KT1/Rules/Economy/EconomyApi.h" // KT1 hook: storage transfers
 #include "System/RangesCompat.h"
@@ -1949,15 +1950,19 @@ void CUnit::SendPhysicalStateEvents(unsigned int prevState)
 void CUnit::UpdateTerrainType()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	// KT1 (RND-006): the map's terrain type under the unit; scripts read it as a rules param, written when it changes
-	const int tx = std::clamp(static_cast<int>(pos.x) / (SQUARE_SIZE * 2), 0, mapDims.hmapx - 1);
-	const int tz = std::clamp(static_cast<int>(pos.z) / (SQUARE_SIZE * 2), 0, mapDims.hmapy - 1);
-	const float ground = readMap->GetTypeMapSynced()[mapDims.hmapx * tz + tx];
+	// KT1 05-038: the map type at the footprint origin is independent of the SFX water-depth class.
+	const std::span<const uint8_t> grid(readMap->GetTypeMapSynced(), size_t(mapDims.hmapx) * mapDims.hmapy);
+	const int ground = KT1::Core::TerrainTypes::FootprintType(grid, mapDims.hmapx, mapDims.hmapy, pos.x, pos.z, xsize, zsize, SQUARE_SIZE);
 	LuaRulesParams::Param& param = modParams["kt1_ground_type"];
 	const float* was = std::get_if<float>(&param.value);
+	const int previous = (was != nullptr && *was >= 0 && *was <= 255) ? static_cast<int>(*was) : KT1::Core::TerrainTypes::DEFAULT_CODE;
 	if (was == nullptr || *was != ground) {
-		param.value = ground;
+		param.value = static_cast<float>(ground);
 		param.los = LuaRulesParams::RULESPARAMLOS_INLOS;
+		if (previous != ground) {
+			if (auto* lua = dynamic_cast<CLuaUnitScript*>(script))
+				lua->TerrainTypeChanged(ground, previous);
+		}
 	}
 	if (curTerrainType != lastTerrainType) {
 		script->SetSFXOccupy(curTerrainType);

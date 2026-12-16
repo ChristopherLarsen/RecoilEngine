@@ -30,6 +30,7 @@
 #include "Game/KT1/Host/SceneDraw.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/MapOverlay.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Rendering/GL/myGL.h"
 
 namespace KT1 {
@@ -223,7 +224,7 @@ private:
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
 		const float pulse = 1.0f + GLOW_PULSE * std::sin(ctx.facts.Step() * GLOW_RATE);
 		for (const auto& zone: MapOverlay::Current().zones) {
-			if (zone.type != "lava" && zone.type != "glow") continue;
+			if (zone.type != "lava" && zone.type != "Lava" && zone.type != "glow") continue;
 			glBegin(GL_TRIANGLES);
 			for (int i = 0; i < GLOW_SIDES; ++i) {
 				const float a = TAU * i / GLOW_SIDES, b = TAU * (i + 1) / GLOW_SIDES;
@@ -340,8 +341,9 @@ private:
 	}
 
 	void Wall(const DrawContext& ctx) {
-		const auto& p = MapOverlay::Current().playable;
-		if (p[2] <= p[0] || p[3] <= p[1]) return;
+		const auto& bounds = Core::TerrainTypes::PathBounds();
+		if (!bounds.bounded) return;
+		const float p[] = {bounds.x0, bounds.z0, bounds.x1, bounds.z1};
 		const auto side = [&](float ax, float az, float bx, float bz) {
 			const float length = std::hypot(bx - ax, bz - az);
 			const int n = std::max(static_cast<int>(length / WALL_STEP), 1);

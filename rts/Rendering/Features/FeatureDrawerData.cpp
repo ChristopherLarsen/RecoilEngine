@@ -1,4 +1,5 @@
 #include "FeatureDrawerData.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"  // KT1 hook: live playable area
 #include "SupComFeatureDrawSkip.h"
 
 #include "System/Config/ConfigHandler.h"
@@ -120,6 +121,7 @@ void CFeatureDrawerData::UpdateObjectDrawFlags(CSolidObject* o) const
 
 	CFeature* f = static_cast<CFeature*>(o);
 	f->ResetDrawFlag();
+	if (!KT1::Core::TerrainTypes::PathBounds().Contains(f->pos.x, f->pos.z)) return;
 
 	for (uint32_t camType = CCamera::CAMTYPE_PLAYER; camType < CCamera::CAMTYPE_ENVMAP; ++camType) {
 		if (camType == CCamera::CAMTYPE_UWREFL && !IWater::GetWater()->CanDrawReflectionPass())

@@ -30,6 +30,8 @@ struct Fake: World {
 		bool laid = false;
 	};
 	std::map<int, UnitFacts> units;
+	std::optional<KT1::Core::OffMap::Rect> bounds;
+	std::optional<KT1::Core::OffMap::Rect> ReturnBounds(int) override { return bounds; }
 	std::map<int, Feat> features;
 	std::vector<std::string> log;
 	std::vector<int> costAsked;
@@ -232,6 +234,10 @@ KT1_CASE("WRECK-NONE", "ECO-009 E, F, H and R1: each reason for no wreck, in the
 	KT1_CHECK(outcome(STRUCTURE, 0, 1) == Outcome::Pending);
 	Death factory;
 	factory.inFactory = true;
+	KT1_CHECK(outcome(T1, 0, 0.4999f, factory) == Outcome::HalfBuilt);
+	KT1_CHECK(outcome(T1, 0, 0.5f, factory) == Outcome::Pending);
+	KT1_CHECK(outcome(GIANT, 0, 0.5f, factory) == Outcome::UnfinishedGiant);
+	KT1_CHECK(outcome(GIANT, 0, 1, factory) == Outcome::Pending);
 	KT1_CHECK(outcome(T1, 0, 0.9f, factory) == Outcome::Pending);
 	KT1_CHECK(outcome(T1, 0, 1, factory) == Outcome::Pending);
 	KT1_CHECK(outcome(GIANT, 0, 0.9f) == Outcome::UnfinishedGiant);
@@ -242,6 +248,33 @@ KT1_CASE("WRECK-NONE", "ECO-009 E, F, H and R1: each reason for no wreck, in the
 	removed.noWreck = true;
 	KT1_CHECK(outcome(NOLEAVE, 0, 1, removed) == Outcome::Removed);
 	KT1_CHECK(std::string(Reason(Outcome::Overkill)) == "overkill" && Reason(Outcome::Cargo) == nullptr);
+}
+
+KT1_CASE("WRECK-RETURN", "off-map deaths return to the playable rectangle without changing the material share") {
+	Game g;
+	g.world.bounds = KT1::Core::OffMap::Rect{200, 100, 1200, 1000};
+	g.Spawn(LAND);
+	const Result a = g.Kill(LAND, T1, 1);
+	KT1_CHECK(a.wreck.x == 1160 && a.wreck.z == 1000);
+	g.Spawn(LAND + 1, 1, -5);
+	g.world.units[LAND + 1].x = 120;
+	g.world.units[LAND + 1].z = 20;
+	const Result b = g.Kill(LAND + 1, T1, 2);
+	KT1_CHECK(b.wreck.x == 240 && b.wreck.z == 140 && b.wreck.water && Near(b.wreck.metal, 40));
+	g.world.bounds.reset();
+	g.Spawn(LAND + 2);
+	KT1_CHECK(g.Kill(LAND + 2, T1, 3).wreck.x == 1600);
+}
+
+KT1_CASE("WRECK-AIR-LAYER", "an aircraft above deep water keeps its dry resources and settles on the seabed") {
+	Game g;
+	g.world.ground = -48;
+	g.Spawn(LAND, 1, 90);
+	g.world.units[LAND].airborne = true;
+	const Result r = g.Kill(LAND, T1, 0);
+	KT1_CHECK(!r.wreck.water && Near(r.wreck.metal, 80) && Near(r.wreck.energy, 100));
+	g.Step(r.wreck.at);
+	KT1_CHECK(g.world.features.size() == 1 && g.world.features.begin()->second.y == -48);
 }
 
 KT1_CASE("WRECK-NOFEATURE", "no values or no wreck feature: nothing is decided") {
@@ -302,22 +335,25 @@ KT1_CASE("WRECK-HIT", "overkill is the last damaging hit's; a paralyzer is no hi
 	KT1_CHECK(!g.book.Damaged(LAND + 5, 1, false, g.world).set);
 }
 
-KT1_CASE("WRECK-MARKS", "a reclaimed unit counts no overkill, once; a removed mark stays for the id") {
+KT1_CASE("WRECK-MARKS", "death flags expire before the unit ID can be reused") {
 	Game g;
 	g.book.MarkNoOverkill(LAND);
 	g.Spawn(LAND);
-	// a death refused before the overkill is read leaves the mark
+	// A refusal before the overkill check must also clear the mark.
 	KT1_CHECK(!g.Kill(LAND, NOLEAVE, 0, 3).usedNoOverkill);
+	g.Spawn(LAND);
+	KT1_CHECK(g.Kill(LAND, T1, 0, 3).outcome == Outcome::Overkill);
+	g.book.MarkNoOverkill(LAND);
 	g.Spawn(LAND);
 	const Result r = g.Kill(LAND, T1, 0, 3);
 	KT1_CHECK(r.outcome == Outcome::Pending && r.usedNoOverkill && Near(r.wreck.metal, 80));
 	g.Spawn(LAND);
 	KT1_CHECK(g.Kill(LAND, T1, 0, 3).outcome == Outcome::Overkill);
 	g.book.MarkNoWreck(LAND);
-	for (int i = 0; i < 2; ++i) {
-		g.Spawn(LAND);
-		KT1_CHECK(g.Kill(LAND, T1, 0).outcome == Outcome::Removed);
-	}
+	g.Spawn(LAND);
+	KT1_CHECK(g.Kill(LAND, T1, 0).outcome == Outcome::Removed);
+	g.Spawn(LAND);
+	KT1_CHECK(g.Kill(LAND, T1, 0).outcome == Outcome::Pending);
 }
 
 KT1_RATE_CASE("WRECK-DELAYS", "the land, ship, own and cargo delays in steps at both rates") {
@@ -400,15 +436,23 @@ KT1_CASE("WRECK-FULL", "a wreck the engine cannot make is dropped; its pose is s
 	KT1_CHECK(g.book.MadeOf(LAND, feature) == Made::Unknown && g.book.Pending() == 0);   // nothing recorded, as the Lua
 }
 
-KT1_CASE("WRECK-RECORD", "a pending wreck leaves the id's earlier record, as the Lua's made table") {
+KT1_CASE("WRECK-RECORD", "a pending wreck cannot give a rebuilder a previous incarnation's feature") {
 	Game g;
 	g.Spawn(LAND);
 	g.Kill(LAND, T1, 0);
 	g.Step(6);
 	int feature = NONE;
 	g.Spawn(LAND);
-	g.Kill(LAND, T1, 10);
 	KT1_CHECK(g.book.MadeOf(LAND, feature) == Made::Placed && feature == 0);
+	g.Kill(LAND, T1, 10);
+	KT1_CHECK(g.book.MadeOf(LAND, feature) == Made::Unknown && g.book.PendingFor(LAND));
+	g.Step(16);
+	KT1_CHECK(!g.book.PendingFor(LAND) && g.book.MadeOf(LAND, feature) == Made::Placed && feature == 1);
+	g.Spawn(LAND);
+	g.Kill(LAND, T1, 20);
+	g.world.full = true;
+	g.Step(26);
+	KT1_CHECK(!g.book.PendingFor(LAND) && g.book.MadeOf(LAND, feature) == Made::Unknown);
 }
 
 KT1_CASE("WRECK-CARGO", "ORD-014: held until the contact, placed there, released or dropped once") {

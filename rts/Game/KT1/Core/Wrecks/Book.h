@@ -51,7 +51,7 @@ public:
 	bool Release(int unit, float x, float y, float z, int contact, World& world, Wreck& out);
 	bool Drop(int unit);       // a held wreck that will never be placed
 
-	void MarkNoWreck(int unit) { Set(noWreck, unit, true); }        // kept for good, as GG.Eco.noWreck
+	void MarkNoWreck(int unit) { Set(noWreck, unit, true); }        // cleared on death before reuse of this ID
 	void MarkNoOverkill(int unit) { Set(noOverkill, unit, true); }
 
 	// REQ ECO-009 R5: returns the damage the feature takes
@@ -66,6 +66,7 @@ public:
 	Made MadeOf(int unit, int& feature) const;
 	bool Ours(int feature) const { return Get(ours, feature); }
 	bool Holds(int unit) const;
+	bool PendingFor(int unit) const;
 	size_t Pending() const { return pending.size(); }
 	size_t Posed() const { return posed.size(); }
 	// eco_wrecks.lua's s_to_frames, at least 1
@@ -88,7 +89,7 @@ private:
 	static void Set(std::vector<uint8_t>& flags, int id, bool value);
 
 	Outcome Decide(const Death& death, World& world, Result& result);
-	void Place(Wreck& wreck, float x, float y, float z, World& world) const;
+	void Place(Wreck& wreck, float x, float y, float z, World& world, bool airborne = false) const;
 	int DeathSteps(const DefFacts& def) const;
 	int ShipSteps() const;       // 0: no ship delay
 	int CargoSteps() const;

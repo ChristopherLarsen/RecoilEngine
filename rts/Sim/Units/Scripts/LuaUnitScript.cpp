@@ -731,6 +731,20 @@ void CLuaUnitScript::HitByWeapon(const float3& hitDir, int weaponDefId, float& i
 }
 
 
+// KT1 hook: optional Lua-only notification, separate from the COB terrain layer call-in.
+void CLuaUnitScript::TerrainTypeChanged(int current, int previous)
+{
+	const auto it = scriptNames.find("OnTerrainTypeChange");
+	if (it == scriptNames.end()) return;
+
+	LUA_CALL_IN_CHECK(L);
+	lua_checkstack(L, 3);
+	RawPushFunction(it->second);
+	lua_pushnumber(L, current);
+	lua_pushnumber(L, previous);
+	RawRunCallIn(it->second, 2, 0);
+}
+
 void CLuaUnitScript::SetSFXOccupy(int curTerrainType)
 {
 	ZoneScoped;

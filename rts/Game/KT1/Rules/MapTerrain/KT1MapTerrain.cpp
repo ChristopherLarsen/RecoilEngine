@@ -24,10 +24,12 @@
 #include "Game/KT1/Rules/Common/MapOverlay.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
-#include "Map/MapDamage.h"
+#include "Sim/Objects/SolidObject.h"
+#include "Sim/Path/IPathManager.h"
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Units/BuildInfo.h"
 #include "Sim/Units/CommandAI/Command.h"
 
 #include <algorithm>
@@ -58,7 +60,9 @@ public:
 	void Start() override {
 		FillCoreTable();   // outside the Write gate (see FillCoreTable)
 		const MapOverlay::Row& row = MapOverlay::Current();
-		std::copy(row.playable, row.playable + RECT, play);
+		std::fill_n(play, RECT, 0.0f);
+		changed = false;
+		SetLimits(row.playable);
 		UpdatePathBounds();
 		painted = false;
 		published = false;
@@ -88,8 +92,9 @@ public:
 		for (float& v : restored) v = in.F32();
 		if (!in.Ok() || !in.AtEnd()) return false;
 		// If the saved script cleared the map's initial limit, republish the full area for the camera.
-		changed = changed || Bounded();
-		std::copy(restored, restored + RECT, play);
+		const bool wasBounded = Bounded();
+		if (!SetLimits(restored)) return false;
+		changed = changed || wasBounded;
 		UpdatePathBounds();
 		FillCoreTable();   // rebuilt on load, as the painted type map is (neither is saved)
 		painted = false;   // the type table is not in a saved game
@@ -104,6 +109,10 @@ public:
 	}
 
 private:
+	bool SetLimits(const float (&v)[RECT]) {
+		return Core::TerrainTypes::SetLimits(play, v, mapDims.mapx * SQUARE_SIZE, mapDims.mapy * SQUARE_SIZE);
+	}
+
 	void UpdatePathBounds() const {
 		Core::TerrainTypes::PathBounds() = {SwitchMode() == Mode::On && Bounded(), play[0], play[1], play[2], play[3]};
 	}
@@ -120,6 +129,11 @@ private:
 			z = c.GetParam(2);
 		}
 		const Core::TerrainTypes::PlayableRect playable{Bounded(), play[0], play[1], play[2], play[3]};
+		if (playable.bounded && c.GetID() < 0 && numParams >= 3) {
+			const BuildInfo site(c);
+			if (site.def == nullptr || !playable.FitsSite(x, z, site.GetXSize() * SQUARE_SIZE * MIDDLE,
+				site.GetZSize() * SQUARE_SIZE * MIDDLE)) return false;
+		}
 		return Core::TerrainTypes::OrderAllowed(Core::TerrainTypes::SharedTable(), TypeGrid(), mapDims.hmapx,
 			mapDims.hmapy, TYPE_CELL, c.GetID(), numParams, x, z, playable);
 	}
@@ -134,7 +148,7 @@ private:
 
 	float TerrainOffsetAt(float x, float z) const {
 		return Core::TerrainTypes::OffsetAt(Core::TerrainTypes::SharedTable(), TypeGrid(), mapDims.hmapx, mapDims.hmapy,
-			static_cast<int>(x) / TYPE_CELL, static_cast<int>(z) / TYPE_CELL);
+			Core::TerrainTypes::PointCell(x, TYPE_CELL), Core::TerrainTypes::PointCell(z, TYPE_CELL));
 	}
 
 	void Publish() const {
@@ -157,7 +171,7 @@ private:
 		int index = FIRST_TYPE;
 		for (const MapOverlay::Zone& zone : row.zones) {
 			if (index >= CMapInfo::NUM_TERRAIN_TYPES) break;
-			Core::TerrainTypes::SharedTable()[index] = {zone.type, static_cast<uint8_t>(index), zone.blocking,
+			Core::TerrainTypes::SharedTable()[index] = {zone.type, static_cast<uint8_t>(index), Core::TerrainTypes::Blocks(zone.blocking, zone.speed),
 				zone.height_offset, zone.health_per_second};
 			++index;
 		}
@@ -173,8 +187,9 @@ private:
 			if (index >= CMapInfo::NUM_TERRAIN_TYPES) break;
 			auto& type = const_cast<CMapInfo::TerrainType&>(mapInfo->terrainTypes[index]);   // KT1 lint: allow direct-write inside c.Write
 			type.name = zone.type;
-			type.tankSpeed = type.kbotSpeed = type.hoverSpeed = std::max(0.0f, zone.speed);
-			type.shipSpeed = 1.0f;
+			const bool blocked = Core::TerrainTypes::SharedTable()[index].blocking;
+			type.tankSpeed = type.kbotSpeed = type.hoverSpeed = blocked ? 0.0f : zone.speed;
+			type.shipSpeed = blocked ? 0.0f : 1.0f;
 			type.receiveTracks = true;
 			const int x0 = std::max(0, static_cast<int>((zone.x - zone.radius) / TYPE_CELL));
 			const int z0 = std::max(0, static_cast<int>((zone.z - zone.radius) / TYPE_CELL));
@@ -186,7 +201,9 @@ private:
 					if (dx * dx + dz * dz <= zone.radius * zone.radius) types[z * mapDims.hmapx + x] = static_cast<uint8_t>(index);
 				}
 			}
-			mapDamage->TerrainTypeSpeedModChanged(index);
+			// Invalidate the painted rectangle once, including on maps with terrain deformation disabled.
+			if (x0 <= x1 && z0 <= z1)
+				pathManager->TerrainChange(2 * x0, 2 * z0, 2 * x1 + 1, 2 * z1 + 1, TERRAINCHANGE_TYPEMAP_SPEED_VALUES);
 			++index;
 		}
 	}
@@ -200,7 +217,7 @@ private:
 		if (self == nullptr || !CLuaHandle::GetHandleSynced(L)) return 0;
 		float next[RECT];
 		for (int i = 0; i < RECT; ++i) next[i] = luaL_checkfloat(L, i + 1);
-		std::copy(next, next + RECT, self->play);
+		if (!self->SetLimits(next)) return 0;
 		self->UpdatePathBounds();
 		self->changed = true;
 		self->published = false;

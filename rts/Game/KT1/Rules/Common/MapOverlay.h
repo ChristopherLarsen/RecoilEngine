@@ -68,7 +68,7 @@ struct Decal {
 	}
 };
 struct Row {
-	std::string map;   // the start of the map's name, without its version
+	std::string map;   // the archive map filename stem or the map title without its version
 	std::vector<Point> hydrocarbon;
 	float playable[4] = {0, 0, 0, 0};   // x0, z0, x1, z1; all 0 = the whole map
 	std::vector<Zone> zones;

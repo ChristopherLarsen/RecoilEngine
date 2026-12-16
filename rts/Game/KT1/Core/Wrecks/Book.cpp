@@ -103,8 +103,9 @@ int Book::CargoSteps() const {
 }
 
 // REQ ECO-009 R2, R3, R7: a wreck in water keeps less
-void Book::Place(Wreck& w, float x, float y, float z, World& world) const {
-	const bool inWater = world.Ground(x, z) < 0 || y < 0;
+void Book::Place(Wreck& w, float x, float y, float z, World& world, bool airborne) const {
+	// PARITY:02-112 an aircraft killed above the sea is on the air layer, even if the wreck sinks.
+	const bool inWater = !airborne && (world.Ground(x, z) < 0 || y < 0);
 	const float water = inWater ? values.waterFactor.value_or(1) : 1.0f;
 	w.x = x;
 	w.z = z;
@@ -137,7 +138,6 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	if (death.noOverkill || Get(noOverkill, death.unit)) {   // PROVISIONAL: reclaimed, a death without overkill
 		overkill = 0;
 		result.usedNoOverkill = true;
-		Set(noOverkill, death.unit, false);
 	}
 	if (overkill > values.overkillLimit) return Outcome::Overkill;
 	// PARITY: Unit.lua CreateWreckage makes nothing at an overkill ratio above 1, whatever the limit (recheck 02-081)
@@ -164,13 +164,24 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	w.health = u.maxHealth * def.healthFactor.value_or(values.healthFactor);                   // REQ ECO-009 R4
 	w.overkill = overkill;
 	w.def = death.def;
-	Place(w, u.x, u.y, u.z, world);
+	Place(w, u.x, u.y, u.z, world, u.airborne);
+	// PARITY:02-121 keep the resource factor of the original layer. Only axes strictly outside
+	// move five map units inward. Explicit cargo contact points take precedence.
+	if (const auto b = world.ReturnBounds(death.unit)) {
+		constexpr float INSET = 5.0f * 8.0f;   // PARITY:02-121 five map units in elmos
+		const auto point = OffMap::NearestPoint(*b, u.x, u.z, INSET);
+		if (u.x < b->x0 || u.x > b->x1) w.x = point.x;
+		if (u.z < b->z0 || u.z > b->z1) w.z = point.z;
+	}
 	return Outcome::Pending;
 }
 
 Result Book::Died(const Death& death, World& world) {
 	Result result;
 	const auto forget = [&]() {
+		// The next occupant of a recycled id has its own death policy, including after early exits.
+		Set(noWreck, death.unit, false);
+		Set(noOverkill, death.unit, false);
 		if (death.unit >= 0 && static_cast<size_t>(death.unit) < hits.size()) hits[death.unit] = {};
 	};
 	if (death.cargo.kind == Cargo::Kind::None) {                    // REQ ORD-014 R3, R4
@@ -204,7 +215,8 @@ Result Book::Died(const Death& death, World& world) {
 	else if (def.ship || (def.floats && w.water)) delay = ShipSteps();   // (recheck 02-082 #2) PARITY: Unit.lua sinks it too
 	if (delay == 0) delay = DeathSteps(def);
 	w.at = death.frame + delay;
-	Add(w);                                                         // the record of an earlier unit of this id stays, as the Lua's
+	Add(w);
+	Record(death.unit, Made::Unknown);   // a reused unit ID must not report its previous feature
 	return result;
 }
 
@@ -238,6 +250,10 @@ void Book::Record(int unit, Made kind, int feature) {
 	if (unit < 0) return;
 	if (static_cast<size_t>(unit) >= made.size()) made.resize(static_cast<size_t>(unit) + 1);
 	made[unit] = {kind, feature};
+}
+
+bool Book::PendingFor(int unit) const {
+	return std::any_of(pending.begin(), pending.end(), [unit](const auto& p) { return p.second.unit == unit; });
 }
 
 Made Book::MadeOf(int unit, int& feature) const {

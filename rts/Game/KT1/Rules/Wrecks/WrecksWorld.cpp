@@ -11,6 +11,8 @@
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Core/Wrecks/WrecksReport.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Sim/Features/Feature.h"
@@ -82,7 +84,17 @@ CW::UnitFacts EngineWorld::Unit(int unit) {
 	f.y = u->pos.y;
 	f.z = u->pos.z;
 	f.heading = u->heading;
+	f.airborne = u->unitDef->canfly && u->IsInAir() && !u->IsInWater();
 	return f;
+}
+
+// PARITY:02-121 only the human army's ordinary wrecks return to the playable rectangle.
+std::optional<Core::OffMap::Rect> EngineWorld::ReturnBounds(int unit) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (!u || u->team == teamHandler.GaiaTeamID() || !MatchEndApi::Human(u->team)) return std::nullopt;
+	const auto& b = Core::TerrainTypes::PathBounds();
+	if (b.bounded) return Core::OffMap::Rect{b.x0, b.z0, b.x1, b.z1};
+	return Core::OffMap::Rect{0, 0, float(mapDims.mapx * SQUARE_SIZE), float(mapDims.mapy * SQUARE_SIZE)};
 }
 
 // as UnitDefs[def].metalCost and .energyCost, read live
@@ -108,7 +120,7 @@ float EngineWorld::Ground(float x, float z) {
 	constexpr int TYPE_CELL = SQUARE_SIZE * 2;   // DESIGN: the type map is at half resolution
 	const std::span<const uint8_t> grid(types, static_cast<size_t>(mapDims.hmapx) * static_cast<size_t>(mapDims.hmapy));
 	return height + Core::TerrainTypes::OffsetAt(Core::TerrainTypes::SharedTable(), grid, mapDims.hmapx, mapDims.hmapy,
-		static_cast<int>(x) / TYPE_CELL, static_cast<int>(z) / TYPE_CELL);
+		Core::TerrainTypes::PointCell(x, TYPE_CELL), Core::TerrainTypes::PointCell(z, TYPE_CELL));
 }
 
 CW::FeatureFacts EngineWorld::Feature(int feature) {

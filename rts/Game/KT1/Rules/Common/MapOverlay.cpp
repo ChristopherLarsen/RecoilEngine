@@ -3,6 +3,7 @@
 #include "MapOverlay.h"
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSModes.h"
@@ -39,8 +40,9 @@ const Row& Current() {
 	if (!file.FileExists() || !file.LoadStringData(text)) return row;
 	Config config;
 	Data::Log("map_terrain", Data::ParseInto(text, Data::GameStrictness(), config));
+	const std::string stem = gameSetup ? Core::TerrainTypes::MapStem(gameSetup->MapFileName()) : std::string();
 	for (const Row& r : config.maps)
-		if (!r.map.empty() && name.compare(0, r.map.size(), r.map) == 0) {
+		if (Core::TerrainTypes::MatchesMap(r.map, stem, name)) {
 			row = r;
 			break;
 		}

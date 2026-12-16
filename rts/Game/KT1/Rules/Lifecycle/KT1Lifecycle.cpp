@@ -30,6 +30,9 @@
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Wrecks/WrecksApi.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Lua/LuaRulesParams.h"
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
@@ -62,8 +65,7 @@ constexpr const char* NAME = "Lifecycle";
 constexpr int QUARTER_TURN = 16384;   // DESIGN: engine heading units
 constexpr int HALF_TURN = 32768;      // DESIGN: engine heading units
 constexpr float MIDDLE = 0.5f;        // DESIGN: halfway across the map
-constexpr int TYPE_CELL = SQUARE_SIZE * 2;   // DESIGN: the type map is at half resolution
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when the saved fields change
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when the saved fields change
 
 std::string CodeOf(const UnitDef& def) {
 	const auto it = def.customParams.find("eco_code");
@@ -100,6 +102,7 @@ public:
 		}
 	}
 
+	uint32_t MinLoadVersion() const override { return 1; }
 	uint32_t SaveVersion() const override { return SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override {
 		out.U32(static_cast<uint32_t>(rebuilds.size()));
@@ -110,6 +113,8 @@ public:
 			out.F32(r.pos.y);
 			out.F32(r.pos.z);
 			out.I32(r.facing);
+			out.I32(r.guard);
+			out.I32(r.source);
 		}
 		out.U32(static_cast<uint32_t>(locked.size()));
 		for (const auto& [unit, until] : locked) {
@@ -118,7 +123,7 @@ public:
 		}
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		if (version != SAVE_VERSION) return false;
+		if (version < MinLoadVersion() || version > SAVE_VERSION) return false;
 		rebuilds.clear();
 		locked.clear();
 		for (uint32_t n = in.U32(); n > 0 && in.Ok(); --n) {
@@ -129,6 +134,10 @@ public:
 			r.pos.y = in.F32();
 			r.pos.z = in.F32();
 			r.facing = in.I32();
+			if (version >= 2) {
+				r.guard = in.I32();
+				r.source = in.I32();
+			}
 			rebuilds.push_back(r);
 		}
 		for (uint32_t n = in.U32(); n > 0 && in.Ok(); --n) {
@@ -144,11 +153,29 @@ private:
 		int def;
 		float3 pos;
 		int facing;
+		int source = -1;  // the KT1 wreck belongs to this destroyed structure
 		int guard = -1;   // port 02-070 #4: >= 0: an assister that cannot build it guards this rebuilder instead
 	};
 
 	void Step(const SimContext& c) {
+		std::vector<Rebuild> waiting;
 		for (const Rebuild& r : rebuilds) {
+			const CUnit* builder = unitHandler.GetUnit(r.builder);
+			if (!builder || builder->isDead) continue;
+			float3 pos = r.pos;
+			if (r.source >= 0) {
+				// PARITY:02-070 a delayed wreck may still be cancelled, capped or fail placement.
+				int feature = -1;
+				const auto made = Wrecks::MadeOf(c, r.source, feature);
+				if (made == Wrecks::Made::Unknown && Wrecks::PendingFor(r.source)) {
+					waiting.push_back(r);
+					continue;
+				}
+				if (made != Wrecks::Made::Placed) continue;
+				const CFeature* wreck = featureHandler.GetFeature(feature);
+				if (!wreck) continue;
+				pos = wreck->pos;
+			}
 			if (r.guard >= 0) {
 				Command g(CMD_INSERT, ALT_KEY);   // at the front
 				g.PushParam(0);
@@ -162,11 +189,11 @@ private:
 			cmd.PushParam(0);
 			cmd.PushParam(-r.def);
 			cmd.PushParam(0);
-			cmd.PushPos(r.pos);
+			cmd.PushPos(pos);
 			cmd.PushParam(r.facing);
 			c.Order(r.builder, cmd);
 		}
-		rebuilds.clear();
+		rebuilds.swap(waiting);
 		c.events.ForEachRaised([this, &c](const Event& e) {
 			CUnit* u = unitHandler.GetUnit(e.id);
 			if (u == nullptr || u->isDead) return;
@@ -231,8 +258,9 @@ private:
 
 	void Died(const CUnit* dead) {
 		if (dead == nullptr || dead->beingBuilt || !dead->unitDef->IsImmobileUnit()) return;
-		// port 02-070 #3: only a death that leaves a wreck is rebuilt: none without a wreck def, none past the overkill limit
-		if (!Core::Lifecycle::LeavesWreck(!dead->unitDef->wreckName.empty(), dead->health, dead->maxHealth, config.rebuild_overkill)) return;
+		// KT1 suppresses native corpses. In that mode only the Wrecks result decides eligibility.
+		const int source = Wrecks::Active() ? dead->id : -1;
+		if (source < 0 && !Core::Lifecycle::LeavesWreck(!dead->unitDef->wreckName.empty(), dead->health, dead->maxHealth, config.rebuild_overkill)) return;
 		std::vector<int> assisters;
 		const size_t first = rebuilds.size();
 		for (const CUnit* b : unitHandler.GetActiveUnits()) {
@@ -243,14 +271,16 @@ private:
 			if (cmd.GetID() != CMD_REPAIR || cmd.GetNumParams() < 1 || static_cast<int>(cmd.GetParam(0)) != dead->id) continue;
 			const CBuilder* bd = dynamic_cast<const CBuilder*>(b);
 			if (bd == nullptr || bd->curBuild != dead) continue;   // only a builder actually repairing it, not one walking to it
-			if (std::any_of(queue.begin(), queue.end(), [](const Command& q) { return q.GetID() == CMD_GUARD; })) continue;   // assisting is not repairing
+			// An explicit repair can have a later queued guard. Only ignore a guard's own assist.
+			if (cmd.IsInternalOrder() && queue.size() > 1 && queue[1].GetID() == CMD_GUARD &&
+				!CodeOf(*b->unitDef).starts_with("T3-LAND-DEPUTY-")) continue;
 			const auto& options = b->unitDef->buildOptions;
 			const bool can = std::any_of(options.begin(), options.end(), [dead](const auto& o) { return o.second == dead->unitDef->name; });
-			if (can) rebuilds.push_back({b->id, dead->unitDef->id, dead->pos, dead->buildFacing});
+			if (can) rebuilds.push_back({b->id, dead->unitDef->id, dead->pos, dead->buildFacing, source});
 			else assisters.push_back(b->id);
 		}
 		if (rebuilds.size() == first) return;   // no rebuilder: nobody stays
-		for (const int a : assisters) rebuilds.push_back({a, dead->unitDef->id, dead->pos, dead->buildFacing, rebuilds[first].builder});
+		for (const int a : assisters) rebuilds.push_back({a, dead->unitDef->id, dead->pos, dead->buildFacing, source, rebuilds[first].builder});
 	}
 
 	void Lock(const SimContext& c, CUnit& u) {
@@ -279,9 +309,8 @@ private:
 		const Core::TerrainTypes::Table& table = Core::TerrainTypes::SharedTable();
 		for (CUnit* u : unitHandler.GetActiveUnits()) {
 			if (u->isDead || u->beingBuilt || !u->IsOnGround()) continue;
-			const int x = static_cast<int>(u->pos.x) / TYPE_CELL;
-			const int z = static_cast<int>(u->pos.z) / TYPE_CELL;
-			const uint8_t code = Core::TerrainTypes::TypeAt(grid, mapDims.hmapx, mapDims.hmapy, x, z);
+			const uint8_t code = Core::TerrainTypes::FootprintType(grid, mapDims.hmapx, mapDims.hmapy,
+				u->pos.x, u->pos.z, u->xsize, u->zsize, SQUARE_SIZE);
 			float amount = Core::TerrainTypes::HealthDelta(Core::TerrainTypes::RowAt(table, code), u->maxHealth,
 				config.terrain_period_s);
 			if (amount == 0.0f) {   // the Core row says nothing: the name list is the fallback (health per second)

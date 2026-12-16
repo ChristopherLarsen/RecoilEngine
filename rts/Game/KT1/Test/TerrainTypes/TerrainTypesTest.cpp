@@ -79,6 +79,48 @@ KT1_RATE_CASE("TERRAIN-TYPES-HEALTH", "lava takes 0.021 x maxHealth x 1.05 s per
 	KT1_CHECK_EQ(visits, 46);    // 45 periods leave 7.75 health, the 46th kills
 }
 
+KT1_CASE("TERRAIN-LIMITS", "script edits clip to the map, reject empty areas and allow an explicit reset") {
+	float rect[4] = {};
+	KT1_CHECK(SetLimits(rect, {-20, 4, 100, 66}, 64, 48));
+	KT1_CHECK(rect[0] == 0 && rect[1] == 4 && rect[2] == 64 && rect[3] == 48);
+	KT1_CHECK(!SetLimits(rect, {22, 4, 10, 38}, 64, 48));
+	KT1_CHECK(!SetLimits(rect, {70, 4, 80, 38}, 64, 48));
+	KT1_CHECK(rect[0] == 0 && rect[1] == 4 && rect[2] == 64 && rect[3] == 48);
+	const PlayableRect bounds{true, rect[0], rect[1], rect[2], rect[3]};
+	KT1_CHECK(bounds.Contains(0, 4));
+	KT1_CHECK(!bounds.Contains(64, 4));
+	KT1_CHECK(!bounds.Contains(0, 48));
+	KT1_CHECK(bounds.FitsSite(56, 28, 8, 16));
+	KT1_CHECK(!bounds.FitsSite(56, 28, 16, 8));
+	KT1_CHECK(SetLimits(rect, {0, 0, 0, 0}, 64, 48));
+	KT1_CHECK(rect[0] == 0 && rect[1] == 0 && rect[2] == 0 && rect[3] == 0);
+	KT1_CHECK(PlayableRect{}.Contains(200, 100));
+}
+
+KT1_CASE("TERRAIN-MAP-TYPES", "archive filenames resolve zone keys and flagged zones block even at positive speed") {
+	KT1_CHECK(MapStem("maps/molten_basin.smf") == "molten_basin");
+	KT1_CHECK(MapStem("maps\\molten_basin.smf") == "molten_basin");
+	KT1_CHECK(MapStem("plain") == "plain");
+	KT1_CHECK(MatchesMap("molten_basin", "molten_basin", "Molten Basin 0.0.2"));
+	KT1_CHECK(MatchesMap("Molten Basin", "other", "Molten Basin 0.0.2"));
+	KT1_CHECK(!MatchesMap("frostbite", "frostbite_tundra", "frostbite_tundra 0.0.2"));
+	KT1_CHECK(Blocks(true, 1.0f));
+	KT1_CHECK(Blocks(false, 0.0f));
+	KT1_CHECK(!Blocks(false, 0.75f));
+}
+
+KT1_CASE("TERRAIN-FOOTPRINT", "unit terrain and health sample the rounded footprint origin, with no edge clamping") {
+	const auto grid = Grid();
+	KT1_CHECK_EQ(static_cast<int>(FootprintType(grid, W, H, 48, 32, 2, 2, 8)), LAVA);
+	KT1_CHECK_EQ(static_cast<int>(FootprintType(grid, W, H, 48, 32, 4, 2, 8)), LAVA);
+	KT1_CHECK_EQ(static_cast<int>(FootprintType(grid, W, H, 48, 32, 2, 6, 8)), 1);
+	KT1_CHECK_EQ(FootprintCell(36, 2, 8), 2);
+	KT1_CHECK_EQ(FootprintCell(35, 2, 8), 1);
+	KT1_CHECK_EQ(FootprintCell(0, 2, 8), -1);
+	KT1_CHECK_EQ(PointCell(-0.1f, 16), -1);
+	KT1_CHECK_EQ(PointCell(0.0f, 16), 0);
+}
+
 KT1_CASE("TERRAIN-PATH-BOUNDS", "04-047: route nodes stay inside the playable rectangle by footprint span") {
 	const PlayableRect limited{true, 80, 40, 240, 200};
 	KT1_CHECK(limited.AllowsStep(120, 120, 88, 192, 8));   // exact contact
@@ -126,6 +168,7 @@ KT1_CASE("TERRAIN-TYPES-ORDER", "move, patrol, fight and attack orders onto a bl
 	KT1_CHECK(allowed(25, 3, 40.0f, 24.0f, open));          // a non-ground command: allowed on lava
 	KT1_CHECK(allowed(-1, 3, 40.0f, 24.0f, open));          // a build order (id < 0): blocking is not its gate
 	const PlayableRect bounded{true, 0.0f, 0.0f, 63.0f, 47.0f};
+	KT1_CHECK(!allowed(CMD_MOVE, 3, 63.0f, 8.0f, bounded));
 	KT1_CHECK(!allowed(-1, 3, 100.0f, 8.0f, bounded));      // a build order outside the playable rectangle
 	KT1_CHECK(!allowed(CMD_MOVE, 3, 100.0f, 8.0f, bounded));   // a ground order outside it, on free ground
 	KT1_CHECK(!allowed(CMD_MOVE, 3, 40.0f, 24.0f, bounded));   // a ground order inside it, on lava

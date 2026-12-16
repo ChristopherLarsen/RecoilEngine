@@ -4,6 +4,8 @@
 #ifndef KT1_CORE_WRECKS_TYPES_H
 #define KT1_CORE_WRECKS_TYPES_H
 
+#include "Game/KT1/Core/OffMap/OffMapCore.h"
+
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -76,6 +78,7 @@ struct UnitFacts {
 	float health = 0, maxHealth = 0, progress = 1;
 	float x = 0, y = 0, z = 0;
 	int heading = 0;
+	bool airborne = false;
 };
 
 struct FeatureFacts {
@@ -147,6 +150,7 @@ class World {
 public:
 	virtual ~World() = default;
 	virtual UnitFacts Unit(int unit) = 0;
+	virtual std::optional<OffMap::Rect> ReturnBounds(int /*unit*/) { return std::nullopt; }
 	virtual Cost UnitCost(int def) = 0;                            // as the def has it now
 	virtual Cost AddedCost(int /*unit*/) { return {}; }            // what upgrades added to this unit
 	virtual float Ground(float x, float z) = 0;

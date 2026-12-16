@@ -96,6 +96,7 @@ public:
 	void HitByWeapon(const float3& hitDir, int weaponDefId, float& inoutDamage) override;
 
 	void SetSFXOccupy(int curTerrainType) override;
+	void TerrainTypeChanged(int current, int previous); // KT1 hook: painted terrain type codes
 	void QueryLandingPads(std::vector<int>& out_pieces) override;
 	void BeginTransport(const CUnit* unit) override;
 	int  QueryTransport(const CUnit* unit) override;

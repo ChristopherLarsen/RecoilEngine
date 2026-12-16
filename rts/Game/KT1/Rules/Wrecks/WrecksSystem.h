@@ -35,6 +35,7 @@ struct LuaWreck {
 class EngineWorld: public CW::World {
 public:
 	CW::UnitFacts Unit(int unit) override;
+	std::optional<Core::OffMap::Rect> ReturnBounds(int unit) override;
 	CW::Cost UnitCost(int def) override;
 	CW::Cost AddedCost(int unit) override;
 	float Ground(float x, float z) override;

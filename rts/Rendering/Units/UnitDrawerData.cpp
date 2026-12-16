@@ -1,4 +1,5 @@
 #include "UnitDrawerData.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"  // KT1 hook: live playable area
 #include "SupComGhosts.h"
 
 #include "System/MemPoolTypes.h"
@@ -430,6 +431,10 @@ void CUnitDrawerData::UpdateObjectDrawFlags(CSolidObject* o) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	CUnit* u = static_cast<CUnit*>(o);
+	if (!KT1::Core::TerrainTypes::PathBounds().Contains(u->pos.x, u->pos.z)) {
+		u->ResetDrawFlag();
+		return;
+	}
 
 	{
 		//icons flag is set before UpdateObjectDrawFlags() is called

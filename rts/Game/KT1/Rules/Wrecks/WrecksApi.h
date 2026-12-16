@@ -15,6 +15,7 @@ namespace Wrecks {
 enum class Made : uint8_t { Unknown, None, Held, Placed };
 
 bool Active();
+bool PendingFor(int unit);
 
 void NoWreck(const SimContext& context, int unit);                 // removed (capture, upgrade, test): no wreck
 void NoOverkill(const SimContext& context, int unit);              // its death counts no overkill
