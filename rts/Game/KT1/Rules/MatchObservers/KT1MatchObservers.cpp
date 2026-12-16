@@ -79,8 +79,7 @@ public:
 		return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<MatchObservers*>(r) : nullptr;
 	}
 	void Defeated(int32_t team, int32_t f) {
-		if (MatchOptionsApi::Text("defeat_observe", "1") == "0") return;   // 15-099: the defeated may be refused the observer view (PARITY: victory.lua)
-		for (const int32_t p : MO::OnDefeat(state, team)) {
+		for (const int32_t p : MO::OnDefeat(state, team, MatchObserversApi::DefeatViewAllowed())) {
 			changes.push_back({p, f});
 			LOG("[MCH] observers: player %d becomes an observer (army %d defeated), frame %d", p, team, f);
 		}
@@ -163,6 +162,11 @@ void MatchObserversApi::PlayerAdded(int32_t player) {
 }
 void MatchObserversApi::PlayerRemoved(int32_t player) {
 	if (MatchObservers* r = MatchObservers::Find(); r != nullptr && !MatchFacts::SetupMenu()) r->Removed(player);
+}
+
+bool MatchObserversApi::DefeatViewAllowed() {
+	// A missing option (older matches) keeps the default permission.
+	return MatchOptionsApi::Get("defeat_observe") != Core::MatchOptions::Value::Bool(false);
 }
 
 void MatchObserversApi::Defeated(int32_t team, int32_t f) {

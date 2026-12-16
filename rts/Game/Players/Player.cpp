@@ -14,7 +14,6 @@
 #include "Game/UI/MouseHandler.h"
 #include "Game/UI/UnitTracker.h"
 #include "Lua/LuaUI.h"
-#include "Map/ReadMap.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
@@ -116,16 +115,10 @@ void CPlayer::StartSpectating()
 	if (gu->myPlayerNum == this->playerNum) {
 		// HACK: unsynced code should just listen for the PlayerChanged event
 		gu->spectating           = true;
-		gu->spectatingFullView   = true;
-		gu->spectatingFullSelect = true;
-
-		//FIXME use eventHandler?
-		CLuaUI::UpdateTeams();
+		// KT1 hook: establish the permitted view before refreshing LuaUI or terrain.
+		SupComLocalView::AlliedSight();
 		selectedUnitsHandler.ClearSelected();
-		if (readMap != nullptr)
-			readMap->BecomeSpectator();
 		unitTracker.Disable();
-		SupComLocalView::Demoted(true); // KT1 hook: MCH-008 allied sight after defeat
 	}
 
 	StopControllingUnit();
@@ -147,7 +140,6 @@ void CPlayer::JoinTeam(int newTeam)
 		gu->spectating           = false;
 		gu->spectatingFullView   = false;
 		gu->spectatingFullSelect = false;
-		SupComLocalView::Demoted(false); // KT1 hook: MCH-008 allied sight after defeat
 		SupComLocalView::Apply(); // supcom: a player of a game with fog of war off keeps the local full view
 
 		CLuaUI::UpdateTeams();

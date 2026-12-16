@@ -3,11 +3,14 @@
 #include "SupComLocalView.h"
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/MatchObservers/Observers.h"
+#include "Game/KT1/Rules/MatchObservers/MatchObserversApi.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Lua/LuaUI.h"
+#include "Map/ReadMap.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 
@@ -15,7 +18,6 @@ CONFIG(bool, SupComLocalFullView).defaultValue(true).description("supcom: in a g
 
 namespace {
 	int active = -1; // -1: not decided yet (the game setup and the config are read once)
-	bool demoted = false; // the local spectator was a player of this game
 }
 
 static bool FogOff()
@@ -60,30 +62,46 @@ bool SupComLocalView::OrderFullView()
 	return (gu->spectatingFullView && !Active());
 }
 
-void SupComLocalView::Demoted(bool defeated)
+bool SupComLocalView::LockedView()
 {
-	demoted = defeated;
-	AlliedSight();
-}
-
-void SupComLocalView::AlliedSight()
-{
-	if (!demoted || gu == nullptr || !gu->spectating)
-		return;
+	if (gu == nullptr || !gu->spectating || !teamHandler.IsValidTeam(gu->myPlayingTeam))
+		return false;
 
 	bool allyPlays = false;
 
 	for (int p = 0; p < playerHandler.ActivePlayers(); ++p) {
 		const CPlayer* c = playerHandler.Player(p);
 
-		if (!c->active || c->spectator || !teamHandler.IsValidTeam(c->team))
+		// A disconnected ally can still return until their army is out.
+		if (c->spectator || !teamHandler.IsValidTeam(c->team))
 			continue;
 
-		allyPlays |= (teamHandler.AllyTeam(c->team) == gu->myAllyTeam && !teamHandler.Team(c->team)->isDead);
+		// Use the army the player actually played, even after /specteam.
+		if (!teamHandler.Team(c->team)->isDead && teamHandler.AlliedTeams(gu->myPlayingTeam, c->team)) {
+			allyPlays = true;
+			break;
+		}
 	}
 
-	gu->spectatingFullView = !allyPlays;
-	gu->spectatingFullSelect = !allyPlays;
+	return KT1::Core::MatchObservers::LockedView(gu->myPlayingTeam, KT1::MatchObserversApi::DefeatViewAllowed(), allyPlays);
+}
+
+void SupComLocalView::AlliedSight()
+{
+	if (gu == nullptr || !gu->spectating || !teamHandler.IsValidTeam(gu->myPlayingTeam))
+		return;
+
+	const bool locked = LockedView();
+	const bool revealing = !locked && !gu->spectatingFullView;
+	if (locked) {
+		gu->myTeam = gu->myPlayingTeam;
+		gu->myAllyTeam = gu->myPlayingAllyTeam;
+	}
+	gu->spectatingFullView = !locked;
+	gu->spectatingFullSelect = !locked;
+
+	if (revealing && readMap != nullptr)
+		readMap->BecomeSpectator();
 
 	if (luaUI != nullptr)
 		CLuaUI::UpdateTeams();

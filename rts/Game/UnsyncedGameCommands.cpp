@@ -15,6 +15,7 @@
 #include "CommandMessage.h"
 #include "Game.h"
 #include "SupComFrameStep.h"
+#include "SupComLocalView.h"
 #include "GameSetup.h"
 #include "GlobalUnsynced.h"
 #include "SelectedUnitsHandler.h"
@@ -1146,7 +1147,7 @@ public:
 		bool parseFailure;
 		const int teamId = StringToInt(action.GetArgs(), &parseFailure);
 
-		if (parseFailure || !teamHandler.IsValidTeam(teamId))
+		if (parseFailure || !teamHandler.IsValidTeam(teamId) || SupComLocalView::LockedView())
 			return false;
 
 		if (gu->myTeam == teamId)
@@ -1191,7 +1192,7 @@ public:
 	}
 
 	bool Execute(const UnsyncedAction& action) const final {
-		if (!gu->spectating)
+		if (!gu->spectating || SupComLocalView::LockedView())
 			return false;
 
 		const int oldMode =

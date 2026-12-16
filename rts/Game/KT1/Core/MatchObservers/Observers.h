@@ -38,13 +38,23 @@ inline const char* JoinRefusal(bool observer, bool allowed) {
 	return allowed ? nullptr : "observers are not allowed in this match";
 }
 
+// 15-099 / 15-107: lobby spectators have no original army. A former
+// player remains on allied sight until both observer conditions are met.
+inline bool LockedView(int32_t playedArmy, bool allowed, bool humanAlly) {
+	return playedArmy != NONE && (!allowed || humanAlly);
+}
+
 // R2: a defeated army's players become observers; their ids, in the order of their texts (the Lua's sort)
-inline std::vector<int32_t> OnDefeat(State& s, int32_t army) {
+inline std::vector<int32_t> OnDefeat(State& s, int32_t army, bool allowed = true) {
 	std::vector<int32_t> changed;
 	for (auto& [id, r] : s.roles) {
 		if (r.observer || r.army != army) continue;
-		r.observer = true;
+		r.observer = allowed;
 		r.army = NONE;
+		if (!allowed) {
+			r.view = "army(" + std::to_string(army + 1) + ")";
+			continue;
+		}
 		if (r.view.empty()) r.view = "all";
 		changed.push_back(id);
 	}
@@ -54,7 +64,7 @@ inline std::vector<int32_t> OnDefeat(State& s, int32_t army) {
 
 // R3: what an observer may do; players: everything here (the engine refuses a spectator's orders)
 inline bool MayAct(const Role& r, const std::string& action, bool chatAll) {
-	if (!r.observer) return true;
+	if (!r.observer) return r.army != NONE || action == "camera";
 	if (action == "chat_all") return chatAll;
 	return action == "camera" || action == "chat_observers" || action == "view";
 }
