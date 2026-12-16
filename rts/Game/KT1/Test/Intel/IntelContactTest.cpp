@@ -12,6 +12,18 @@
 
 using namespace KT1::Core::IntelDetect;
 
+KT1_CASE("INTEL-FOG-OFF", "15-044: global sight covers both layers, respects cloak and invalidates the detection cache") {
+	for (bool submerged : {false, true}) {
+		Target target{submerged, true, false, true, true};
+		KT1_CHECK(!target.GlobalVision(false, false));
+		KT1_CHECK(target.GlobalVision(true, false));
+		KT1_CHECK(target.MemoBits(true) != target.MemoBits(false));
+		KT1_CHECK(!target.GlobalVision(true, true));
+		target.cloak = true;
+		KT1_CHECK(!target.GlobalVision(true, false));
+	}
+}
+
 KT1_CASE("INTEL-RELATION-VIS", "02-031: focus, neutral, ally and enemy can choose independent modes") {
 	namespace V = KT1::Core::Visibility;
 	auto modes = V::Set(0, V::Relation::Focus, V::Mode::Never);

@@ -28,10 +28,14 @@ constexpr bool SonarOk(bool inField, bool selfHidden) { return !inField && !self
 struct Target {
 	bool submerged, sonarLayer, cloak, radarStealth, sonarStealth;
 
-	constexpr unsigned char MemoBits() const {
+	constexpr unsigned char MemoBits(bool globalSight = false) const {
 		// DESIGN: one bit per input, internal to the detection cache
-		return (submerged ? 1 : 0) | (sonarLayer ? 2 : 0) | (cloak ? 4 : 0) | (radarStealth ? 8 : 0) | (sonarStealth ? 16 : 0);
+		return (submerged ? 1 : 0) | (sonarLayer ? 2 : 0) | (cloak ? 4 : 0) | (radarStealth ? 8 : 0) | (sonarStealth ? 16 : 0)
+			| (globalSight ? 32 : 0);
 	}
+
+	// Fog off supplies direct sight on every layer before counter-intel.
+	constexpr bool GlobalVision(bool globalSight, bool inCloak) const { return globalSight && !cloak && !inCloak; }
 
 	// REQ INT-002 v3 R3/R8: a diving ship loses both ordinary channels even if its hull is marked as a floater.
 	constexpr bool Vision(bool inCloak) const { return !submerged && !cloak && !inCloak; }

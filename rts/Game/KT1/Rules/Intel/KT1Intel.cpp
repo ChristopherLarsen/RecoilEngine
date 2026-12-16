@@ -68,6 +68,7 @@
 #include "Lua/LuaUtils.h"
 #include "Lua/SupComIntIndex.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/Unit.h"
@@ -227,7 +228,7 @@ private:
 		const int d = u->unitDef->id;
 		const Def df = (d >= 0 && d < (int)defs.size()) ? defs[d] : Def{};
 		const float x = u->pos.x, z = u->pos.z;   // float sim maths (LUA-FREE-PLAN r7); SupComIntIndex widens them exactly
-		bool fieldsRead = false, vok = false, inJam = false;
+		bool fieldsRead = false, vok = false, inJam = false, inCloak = false;
 		const bool sub = IsSub(u);
 		const bool stealth = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Stealth) ?
 			Toggles::Working(u->id, Core::Toggles::Cap::Stealth) : u->activated;
@@ -255,13 +256,14 @@ private:
 			const auto relation = Core::Visibility::For(owner == a, owner == gaia || u->IsNeutral(), allied);
 			const Viz mode = modes < 0 ? Viz::Default : Core::Visibility::Get(static_cast<uint8_t>(modes), relation);
 			const bool ally = mode == Viz::Always || (mode == Viz::Default && (owner == gaia || allied));
+			const bool globalSight = losHandler->GetGlobalLOS(a);
 			Memo* m = nullptr;
 			unsigned char bits = 0;
 			bool verify = false;                                   // supcomexactverify: a skip decided in full, then checked
 			St was;
 			size_t evWas = 0, lcWas = 0;
 			if (!ally && skipOn) {
-				bits = target.MemoBits();
+				bits = target.MemoBits(globalSight);
 				m = &MemoOf(a, u->id);
 				unsigned long long latest = 0;
 				if (s.set && m->at != 0 && m->ep == epoch && m->x == x && m->z == z && m->owner == owner && m->def == d
@@ -282,7 +284,8 @@ private:
 				if (!fieldsRead) {                                 // the owner's fields, once per unit
 					const int ol[1] = { owner };
 					inJam = SeesAny("jam_field", ol, 1, x, z);
-					vok = target.Vision(SeesAny("cloak_field", ol, 1, x, z));
+					inCloak = SeesAny("cloak_field", ol, 1, x, z);
+					vok = target.Vision(inCloak);
 					fieldsRead = true;
 				}
 				const int* gl = g.data();
@@ -301,7 +304,8 @@ private:
 				const bool radar = !sub && covered("radar", "radar_leave", Core::IntelDetect::CH_RADAR)
 					&& target.Radar(field("stealth_radar"), df.jam, inJam);
 				const bool sonar = target.sonarLayer && SeesAny("sonar", gl, gn, x, z) && target.Sonar(field("stealth_sonar"));
-				const bool vision = vok && covered("vision", "vision_leave", Core::IntelDetect::CH_VISION);
+				const bool vision = target.GlobalVision(globalSight, inCloak)
+					|| (vok && covered("vision", "vision_leave", Core::IntelDetect::CH_VISION));
 				if (radar) channels |= Core::IntelDetect::CH_RADAR;
 				if (sonar) channels |= Core::IntelDetect::CH_SONAR;
 				if (reveal != Reveal::None) channels |= Core::IntelDetect::CH_OMNI;

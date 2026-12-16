@@ -24,6 +24,7 @@
 #include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include seed remembered civilian structures
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -230,11 +231,27 @@ const std::vector<IntelCoverage::Note>& IntelCoverage::Run(int32_t f, bool chang
 	if (all0) FreeAllFields(state.stamp);   // circles not written this pass
 	const int32_t turn = plan.RT > 0 ? TurnArmy(f) : NONE;
 	{ SCOPED_TIMER("KT1::IntelCoverage::Lists"); Lists(f, turn); Groups(); }
-	{ SCOPED_TIMER("KT1::IntelCoverage::Detect"); Detect(f, turn); }
+	// A global sight change must retire the old contacts immediately, even
+	// if it happens just after the affected army's normal turn.
+	bool refreshSight = false;
+	const bool initialized = globalSight.size() == static_cast<size_t>(armyCount);
+	globalSight.resize(armyCount);
+	for (int a = 0; a < armyCount; ++a) {
+		const bool on = losHandler->GetGlobalLOS(a);
+		if (initialized && on != globalSight[a]) refreshSight = true;
+		globalSight[a] = on;
+	}
+	if (refreshSight) {
+		freshList.clear();
+		for (int j = 1; j <= state.book.Count(); ++j)
+			if (state.book.UnitAt(j) != NONE) freshList.push_back(j);
+	}
+	{ SCOPED_TIMER("KT1::IntelCoverage::Detect"); Detect(f, turn, refreshSight); }
 	for (int a = 0; a < armyCount; ++a) {
 		if (a == gaia) continue;
 		state.ArmyOf(a);
-		if (plan.RT > 0) FakeContacts(f, a, a == turn ? turnList : freshList);
+		if (refreshSight) FakeContacts(f, a, freshList);
+		else if (plan.RT > 0) FakeContacts(f, a, a == turn ? turnList : freshList);
 		else FakeContacts(f, a, slice);
 		SCOPED_TIMER("KT1::IntelCoverage::Memory");
 		Memory(f, a);
@@ -488,19 +505,19 @@ void IntelCoverage::RevealCivilians() {
 }
 
 // F.Step and F.KT1Events: the detection rule decides the units visited this step
-void IntelCoverage::Detect(int32_t f, int32_t turn) {
+void IntelCoverage::Detect(int32_t f, int32_t turn, bool refreshSight) {
 	const auto& v = state.values;
 	const IC::Plan& plan = state.plan;
-	IntelDetectApi::Turn(plan.RT > 0, turn);
+	IntelDetectApi::Turn(!refreshSight && plan.RT > 0, turn);
 	Core::IntelDetect::RulesT rules;
 	rules.exact = true;
 	rules.waterSeesSub = v.On(V::WaterSeesSub);
 	rules.sonarShips = v.On(V::SonarShips);
 	rules.cell = v[V::CellVision] * elmosPerMu;
-	rules.rate = plan.RT > 0 ? plan.RT : plan.SG;
+	rules.rate = refreshSight ? 1 : (plan.RT > 0 ? plan.RT : plan.SG);
 	IntelDetectApi::Rules(rules);
 	for (int a = 0; a < armyCount; ++a) IntelDetectApi::Group(a, groups[a]);
-	for (const int32_t j : plan.RT > 0 ? turnList : slice) {
+	for (const int32_t j : refreshSight ? freshList : (plan.RT > 0 ? turnList : slice)) {
 		const int32_t u = state.book.UnitAt(j);
 		if (u != NONE) IntelDetectApi::UnitFlags(u, state.cloaked[j] != 0, state.fakeOf.count(u) != 0);
 	}
@@ -551,7 +568,7 @@ bool IntelCoverage::FakeShown(int32_t army, int32_t fake, const FC::Row& row) {
 	IC::Army& viewer = state.ArmyOf(army);
 	if (viewer.known.count(fake) != 0 || jammer == nullptr || jammer->allyteam != owner) return false;
 	// REQ INT-008 v2 R1/R3: only a revealing sensor covering the fake itself reveals it
-	const bool revealed = x < 0 || z < 0 || x >= MapX() || z >= MapZ() || Sees("omni", army, x, z) || Sees("vision", army, x, z);
+	const bool revealed = globalSight[army] || x < 0 || z < 0 || x >= MapX() || z >= MapZ() || Sees("omni", army, x, z) || Sees("vision", army, x, z);
 	// REQ SPC-006 v3 R2 / INT-008 v2 R4, D2: only for an army whose radar covers the jammer itself
 	bool covered = !state.values.On(V::JamNeedCover);
 	if (!revealed && !covered) {

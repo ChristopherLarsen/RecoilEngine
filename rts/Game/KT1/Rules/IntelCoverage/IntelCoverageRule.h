@@ -92,7 +92,7 @@ private:
 	void Lists(int32_t f, int32_t turn);
 	void Groups();
 	void AllyTakes(int32_t army, int32_t from, int32_t unit, bool dead);
-	void Detect(int32_t f, int32_t turn);
+	void Detect(int32_t f, int32_t turn, bool refreshSight);
 	void RevealCivilians();
 	void OnState(int32_t army, int32_t unit, const IntelFactsCore::Row& row, Core::IntelCoverage::Seen now, int32_t f, bool byEvent);
 	void FakeContacts(int32_t f, int32_t army, const std::vector<int32_t>& list);
@@ -111,6 +111,7 @@ private:
 	bool needInit = true, refusedSaid = false;   // needInit: the facts pass is told the rules again
 	int32_t gaia = -1, armyCount = 0;            // read at each pass
 	std::vector<Group> groups;                   // by army, this step's
+	std::vector<uint8_t> globalSight;             // last observer-independent LOS flags, by army
 	std::vector<int32_t> turns;                  // the armies' rotation (made once: teams never change)
 	IntelFactsApi::Out out;                      // scratch from here
 	std::vector<int32_t> cand, slice, turnList, freshList;
