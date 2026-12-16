@@ -17,6 +17,14 @@ KT1_CASE("MOVE-STRUCTURE-LAYER", "02-035/040: static submerged, floating and sea
 	KT1_CHECK(std::string_view(StructureLayer(-1, false, "")) == "seabed");
 }
 
+KT1_CASE("MOVE-STAY-WATER", "03-120 a water-only footprint cannot be activated on land or in insufficient depth") {
+	using LayerTransition::CanLockToWater;
+	KT1_CHECK(!CanLockToWater(4, -8, 12));
+	KT1_CHECK(!CanLockToWater(-8, -8, 0));
+	KT1_CHECK(!CanLockToWater(-10, -8, 12));
+	KT1_CHECK(CanLockToWater(-12, -8, 12));
+}
+
 KT1_CASE("MOVE-AMPHIB-SHORE", "03-070/075 a floating hull crosses the configured shoreline in both directions") {
 	using namespace LayerTransition;
 	// The parity floating destroyer changes at one map unit of depth over four seconds.

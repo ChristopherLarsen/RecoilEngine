@@ -31,6 +31,12 @@ inline bool Wet(float terrainHeight, float changeOffset) {
 	return (terrainHeight < changeOffset);
 }
 
+// 03-120: do not swap to a footprint that cannot sail at the current location.
+// The walking hull can already be afloat where the ship class is still too deep to fit.
+inline bool CanLockToWater(float terrainHeight, float changeOffset, float minDepth) {
+	return Wet(terrainHeight, changeOffset) && -terrainHeight >= minDepth;
+}
+
 // A floating amphibian walks on the terrain until its configured change depth. Snapping it to
 // the surface earlier would give the later timed transition two identical endpoint heights.
 inline float FloatingHeight(float terrainHeight, float changeOffset, float waterHeight) {

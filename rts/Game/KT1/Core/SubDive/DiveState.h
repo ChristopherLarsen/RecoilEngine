@@ -9,6 +9,17 @@
 
 namespace KT1::Core::SubDive {
 
+// 03-122: a built hull stays surfaced until the completion order. Direct spawns keep their initial depth.
+inline bool StartSubmerged(bool requested, bool beingBuilt, bool diveOnCompletion) {
+	return requested && !(beingBuilt && diveOnCompletion);
+}
+
+// 03-085/121: Down starts the restrictions and Top releases them. Layer queries alone
+// cannot distinguish a descending hull from one that is still at the surface.
+inline bool BelowSurface(bool ordered, bool changing) {
+	return ordered || changing;
+}
+
 // MOV-011 R4: the layer changes on the first frame at the destination depth. Run the height update
 // on that frame too, even if surfacing from shallow water took a fractional number of frames.
 struct DiveTiming { bool changing; bool needsUpdate; };

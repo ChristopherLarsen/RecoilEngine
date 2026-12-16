@@ -566,24 +566,25 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	diveFrames = std::max(1.0f, CustomParam(ud, "supcom_dive_time", 0.0f) * GAME_SPEED);
 	// 03-121: the submerged top-speed fraction (1 for every unit without the key); never zero or negative
 	subSpeedMult = std::max(0.01f, CustomParam(ud, "supcom_sub_speed_mult", 1.0f));
-	subOrdered = submarine && (CustomParam(ud, "supcom_start_submerged", 0.0f) != 0.0f);
+	subOrdered = submarine && KT1::Core::SubDive::StartSubmerged(
+		CustomParam(ud, "supcom_start_submerged", 0.0f) != 0.0f, owner->beingBuilt,
+		CustomParam(ud, "supcom_dive_on_completion", 0.0f) != 0.0f);
 	depthFrom = depthTo = (subOrdered? diveDepth: 0.0f);
 	depthStartFrame = gs->frameNum;
 
 	// stay-in-water toggle (03-120): supcom_stay_in_water="1" and supcom_water_movedef naming a water-only move
-	// def of the primary footprint: capable, on by default, and the water def drives until toggled off
+	// def of the primary footprint. The human default is issued at UnitFinished, using the final position.
 	{
 		const auto stayIt = ud->customParams.find("supcom_stay_in_water");
 		const auto waterIt = ud->customParams.find("supcom_water_movedef");
 		if (stayIt != ud->customParams.end() && stayIt->second == "1"
 				&& waterIt != ud->customParams.end() && !waterIt->second.empty()) {
 			MoveDef* waterMd = moveDefHandler.GetMoveDefByName(waterIt->second);
-			if (waterMd != nullptr && waterMd->xsize == md->xsize && waterMd->zsize == md->zsize) {
+			if (waterMd != nullptr && waterMd->speedModClass == MoveDef::Ship && md->speedModClass == MoveDef::Hover
+					&& waterMd->xsize == md->xsize && waterMd->zsize == md->zsize) {
 				amphibMoveDef = owner->moveDef;
 				waterMoveDef = waterMd;
 				stayInWaterCapable = true;
-				stayInWater = true;
-				owner->moveDef = waterMd;
 			}
 		}
 	}
@@ -2509,8 +2510,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 
 	float topSpeed = (wantReverse || backTurn)? maxReverseSpeed: maxSpeed;
 
-	// 03-121: a settled submarine is slower; scaling here covers the drive and, through Advance's
-	// stopping distance from this top speed, the braking. Surfaced or still diving: full speed.
+	// 03-121: from Down until Top the multiplier applies to drive and braking.
 	if (submarine)
 		topSpeed *= SubSpeedFactor();
 
@@ -2527,7 +2527,9 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		// hover units over water; amphibious units on the sea floor (their layer, MOV-009 R8)
 		const bool inWaterLayer = (md->speedModClass == MoveDef::Hover)? KT1::Core::Move::LayerTransition::Wet(terrain, layerChangeOffset): KT1::Core::Move::SeabedAtHeight(terrain, seabedSwitchDepth);
 
-		topSpeed *= KT1::Core::Move::WaterSpeedFactor(inWaterLayer, submarine || md->speedModClass == MoveDef::Ship, waterSpeedFactor); // KT1 hook: Q-WATERPACK
+		const float landFactor = (stayInWaterCapable && !stayInWater && !inWaterLayer)
+			? CustomParam(owner->unitDef, "supcom_land_speed_factor", 1.0f) : 1.0f;
+		topSpeed *= KT1::Core::Move::WaterSpeedFactor(inWaterLayer, submarine || md->speedModClass == MoveDef::Ship, waterSpeedFactor, landFactor); // KT1 hook: Q-WATERPACK
 	}
 
 	if (maxWantedSpeed > 0.0f)
@@ -3151,18 +3153,22 @@ bool CSupComGroundMoveType::DepthMoving() const
 	return submarine && KT1::Core::SubDive::Timing(gs->frameNum - depthStartFrame, depthFrames).needsUpdate;
 }
 
+bool CSupComGroundMoveType::BelowSurface() const
+{
+	return submarine && diveDepth > 0.0f && KT1::Core::SubDive::BelowSurface(subOrdered, IsDiving());
+}
+
 float CSupComGroundMoveType::SubSpeedFactor() const
 {
-	// only once the dive has finished: while the depth is still changing the factor is 1, as it is surfaced
-	return KT1::Core::Move::SubSpeedFactor(subOrdered && diveDepth > 0.0f && !IsDiving(), subSpeedMult);
+	return KT1::Core::Move::SubSpeedFactor(BelowSurface(), subSpeedMult);
 }
 
 void CSupComGroundMoveType::StartDive(bool submerge)
 {
 	// surfacing from a seabed follow starts at the following depth (seabedDepth), not the fixed dive depth; the
 	// proportional frames below then smoothstep that depth to 0 (03-119)
-	const float from = (!submerge && seabedDepth > 0.0f)? seabedDepth: CurrentDepth();
-	seabedDepth = 0.0f;
+	const float from = (!submerge && seabedFollow && seabedDepth >= 0.0f)? seabedDepth: CurrentDepth();
+	seabedDepth = -1.0f;
 	liftDepth = -1.0f;
 	const float to = submerge? diveDepth: 0.0f;
 
@@ -3377,6 +3383,10 @@ bool CSupComGroundMoveType::SetMemberValue(unsigned int memberHash, void* member
 		if (stay == stayInWater)
 			return true;
 
+		if (stay && !KT1::Core::Move::LayerTransition::CanLockToWater(
+				CGround::GetHeightReal(owner->pos.x, owner->pos.z), layerChangeOffset, waterMoveDef->depth))
+			return false;
+
 		stayInWater = stay;
 		owner->moveDef = (stay? waterMoveDef: amphibMoveDef);
 
@@ -3391,6 +3401,13 @@ bool CSupComGroundMoveType::SetMemberValue(unsigned int memberHash, void* member
 			nextPathId = 0;
 		}
 		RouteReset();
+		directCheckFrame = -1;
+		directClear = false;
+		smoothFrame = -1;
+		smoothPathID = 0;
+		smoothPts.clear();
+		gqFrame = gqKey = gqDoneKey = -1;
+		gqAhead = gqHeld = false;
 		return true;
 	}
 
@@ -3479,7 +3496,7 @@ void CSupComGroundMoveType::SnapToLayer()
 	if (submarine) {
 		// the water surface is at height 0; in shallow water the dive holds floorClearance above the floor (MOV-011 R7).
 		// A seabed-following submarine (03-119), once fully dived (the GetLayerName "sub" test), instead rides
-		// floorClearance above the floor at any depth; seabedDepth records that depth for smooth surfacing.
+		// up to half a map unit below its normal dive. Record even a zero depth for smooth surfacing.
 		const float floor = CGround::GetHeightReal(owner->pos.x, owner->pos.z);
 		// PARITY: CUnitMotion HandleDivingAndSurfacing commits the dive once the floor-limited depth is reached; a
 		// dive over a shallow floor ends there and counts as dived, holding that depth (03-071/081/084)
@@ -3488,7 +3505,8 @@ void CSupComGroundMoveType::SnapToLayer()
 			depthFrames = 0.0f;
 		}
 		const bool following = seabedFollow && subOrdered && !IsDiving() && depthTo >= diveDepth;
-		const float height = KT1::Core::SubDive::TargetHeight(floor, -CurrentDepth(), floorClearance, following);
+		const float height = KT1::Core::SubDive::TargetHeight(floor, following ? -diveDepth : -CurrentDepth(),
+			floorClearance, following ? 0.5f * SQUARE_SIZE : 0.0f);
 		if (following)
 			seabedDepth = -height;
 		else if (subOrdered && !IsDiving() && height > -CurrentDepth())

@@ -61,14 +61,11 @@ CR_REG_METADATA(CFactory, (
 
 namespace {
 
-// 03-085: a settled submerged submarine cannot build. Settled is the engine layer test ("sub" with the
-// dive finished), never raw depth: a surfaced unit below y=0 in the shallows still builds.
+// 03-085: construction pauses from the start of the dive through the ascent.
 bool SubmergedBuildBlockedFor(const CUnit* unit)
 {
 	const auto* scmt = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
-	const bool submarine = (scmt != nullptr && scmt->IsSubmarine());
-	const bool settled = (submarine && std::strcmp(scmt->GetLayerName(), "sub") == 0 && !scmt->IsDiving());
-	return KT1::Core::Builders::SubmergedBuildBlocked(submarine, settled);
+	return scmt != nullptr && KT1::Core::Builders::SubmergedBuildBlocked(scmt->IsSubmarine(), scmt->BelowSurface());
 }
 
 } // namespace
@@ -205,7 +202,7 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 	if (isDead)
 		return;
 
-	// 03-085: a settled submerged submarine factory cannot build (retried once it surfaces)
+	// 03-085: a diving or submerged submarine factory cannot build (retried once it surfaces)
 	if (SubmergedBuildBlockedFor(this))
 		return;
 
@@ -308,7 +305,7 @@ void CFactory::UpdateBuild(CUnit* buildee) {
 		return;
 	}
 
-	// 03-085: settled submerged, the build pauses: no build power, but zero power keeps the buildee from decaying
+	// 03-085: until fully surfaced, the build pauses: no build power, but zero power keeps the buildee from decaying
 	if (SubmergedBuildBlockedFor(this)) {
 		buildee->AddBuildPower(this, 0.0f);
 		return;

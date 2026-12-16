@@ -72,14 +72,11 @@ CR_REG_METADATA(CBuilder, (
 
 namespace {
 
-// 03-085: a settled submerged submarine cannot build. Settled is the engine layer test ("sub" with the
-// dive finished), never raw depth: a surfaced unit below y=0 in the shallows still builds.
+// 03-085: construction pauses from the start of the dive through the ascent.
 bool SubmergedBuildBlockedFor(const CUnit* unit)
 {
 	const auto* scmt = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
-	const bool submarine = (scmt != nullptr && scmt->IsSubmarine());
-	const bool settled = (submarine && std::strcmp(scmt->GetLayerName(), "sub") == 0 && !scmt->IsDiving());
-	return KT1::Core::Builders::SubmergedBuildBlocked(submarine, settled);
+	return scmt != nullptr && KT1::Core::Builders::SubmergedBuildBlocked(scmt->IsSubmarine(), scmt->BelowSurface());
 }
 
 } // namespace
@@ -329,7 +326,7 @@ bool CBuilder::AssistTerraform(const Command&)
 		return true;
 	}
 
-	// 03-085: a settled submerged submarine does not help level ground for another builder's build
+	// 03-085: a diving or submerged submarine does not help level ground for another builder's build
 	// (terrain restore and repair levelling are not building, as in UpdateTerraform)
 	if (helpTerraformee->terraformType == Terraform_Building && helpTerraformee->curBuild != nullptr && helpTerraformee->curBuild->beingBuilt && SubmergedBuildBlockedFor(this)) {
 		StopBuild();
@@ -899,7 +896,7 @@ bool CBuilder::StartBuild(BuildInfo& buildInfo, CFeature*& feature, bool& inWait
 
 			if (u != nullptr) {
 				if (CanAssistUnit(u, buildInfo.def)) {
-					// 03-085: a settled submerged submarine cannot build (assisting a repair is not building)
+					// 03-085: a diving or submerged submarine cannot build (assisting a repair is not building)
 					if (u->beingBuilt && SubmergedBuildBlockedFor(this))
 						return false;
 
@@ -926,7 +923,7 @@ bool CBuilder::StartBuild(BuildInfo& buildInfo, CFeature*& feature, bool& inWait
 	if ((limitReached = (unitHandler.NumUnitsByTeamAndDef(team, buildInfo.def->id) >= buildInfo.def->maxThisUnit)))
 		return false;
 
-	// 03-085: a settled submerged submarine cannot build
+	// 03-085: a diving or submerged submarine cannot build
 	if (SubmergedBuildBlockedFor(this))
 		return false;
 

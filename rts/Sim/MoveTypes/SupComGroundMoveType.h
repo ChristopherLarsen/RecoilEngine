@@ -41,9 +41,8 @@ using SupComWaterLineWords = std::array<std::uint32_t, 48>;
  *  - ships (Ship move class) ride on the water surface; submarines (`supcom_submarine`) cruise
  *    `supcom_dive_depth` below it and dive or surface over `supcom_dive_time` along a smooth curve,
  *    ordered from Lua with MoveCtrl.SetGroundMoveTypeData(unitID, "submerged", bool); in water shallower than the
- *    dive depth a dive stops supcom_floor_clearance above the floor (MOV-011 R7); once submerged and settled a
- *    submarine moves at `supcom_sub_speed_mult` times its top speed (03-121), full speed surfaced or while the
- *    depth is still changing
+ *    dive depth a dive stops supcom_floor_clearance above the floor (MOV-011 R7); from the start of a dive until
+ *    fully surfaced a submarine moves at `supcom_sub_speed_mult` times its top speed (03-121)
  *
  * All rates are continuous (per second) and are integrated exactly over each
  * simulation frame, including phase changes inside a frame.
@@ -119,6 +118,7 @@ public:
 	void SetFormationPriority(int group, int lead, int order, float distance);
 	bool StayInWaterCapable() const { return stayInWaterCapable; }
 	bool IsDiving() const;
+	bool BelowSurface() const;  ///< 03-085/121: includes both dive transitions
 	/// MOV-011: a dive or surfacing is under way, or ended this frame (the last Update puts the unit at its end depth); an idle submarine must not sleep (SupComHalfRate) until then
 	bool DepthMoving() const;
 
@@ -258,7 +258,7 @@ private:
 
 	void StartDive(bool submerge);
 	float CurrentDepth() const;
-	/// 03-121: the factor on the top speed while submerged and settled (the def's supcom_sub_speed_mult), else 1
+	/// 03-121: the factor on the top speed from Down until Top (the def's supcom_sub_speed_mult), else 1
 	float SubSpeedFactor() const;
 
 public:
@@ -455,7 +455,7 @@ private:
 
 	// stay-in-water toggle (03-120): while stayInWater the water-only move def (supcom_water_movedef) drives in
 	// place of the primary amphibious one; capable only when both custom params are set, the water def resolves
-	// and its footprint matches the primary's; on by default when capable
+	// and its footprint matches the primary's; on at completion for human-controlled hulls in water
 	bool stayInWater = false;
 	bool stayInWaterCapable = false;
 	MoveDef* amphibMoveDef = nullptr;   ///< the primary (amphibious) move def
@@ -465,9 +465,9 @@ private:
 	bool submarine = false;
 	bool subOrdered = false;     ///< the last dive order: true = submerged, false = surfaced
 	float diveDepth = 0.0f;      ///< elmos below the surface when submerged
-	float subSpeedMult = 1.0f;   ///< 03-121: top-speed fraction while submerged and settled (supcom_sub_speed_mult)
+	float subSpeedMult = 1.0f;   ///< 03-121: top-speed fraction from Down until Top (supcom_sub_speed_mult)
 	bool seabedFollow = false;   ///< seabed-following dive (03-119; customParams supcom_seabed_follow)
-	float seabedDepth = 0.0f;    ///< following depth below the surface (elmos; 0 = not following, for smooth surfacing)
+	float seabedDepth = -1.0f;   ///< following depth below the surface (elmos; negative = not following)
 	// 03-070, 03-075: timed layer transition (saved)
 	int layerTransFrames = 0;      ///< supcom_layer_transition_time in frames; 0 = snap
 	float layerChangeOffset = 0.0f;///< supcom_layer_change_offset: the flip point's shift from the water surface (elmos)

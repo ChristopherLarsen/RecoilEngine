@@ -15,6 +15,13 @@ namespace {
 	constexpr float CLEAR = 0.26f;   // PARITY: the 0.25 floor clearance of the original, as our default (DESIGN rounding)
 }
 
+KT1_CASE("SUBDIVE-COMPLETION", "only a deferred hull under construction waits for a completion order") {
+	KT1_CHECK(!StartSubmerged(true, true, true));
+	KT1_CHECK(StartSubmerged(true, false, true));
+	KT1_CHECK(StartSubmerged(true, true, false));
+	KT1_CHECK(!StartSubmerged(false, false, true));
+}
+
 KT1_CASE("SUBDIVE-FINAL-STEP", "03-071/084 idle units still apply the final pose on the frame their layer changes") {
 	// Surfacing from 1.75 of a 3-unit dive takes 17.5 of 30 frames.
 	for (const float duration : {17.5f, 18.0f}) {

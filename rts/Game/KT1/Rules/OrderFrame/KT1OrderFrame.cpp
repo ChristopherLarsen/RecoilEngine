@@ -25,6 +25,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Buttons.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/KT1/Rules/OrderRules/OrderRulesAdapter.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Lua/LuaParser.h"
@@ -134,7 +135,7 @@ public:
 	}
 
 	void LuaPasses(std::vector<LuaPass>& out) const override {
-		out.push_back({PASS, 0, {"GameFrame", "UnitCreated", "AllowCommand", "AllowUnitBuildStep", "AllowUnitTransportLoad", "AllowUnitTransportUnload"}});
+		out.push_back({PASS, 0, {"GameFrame", "UnitCreated", "UnitFinished", "AllowCommand", "AllowUnitBuildStep", "AllowUnitTransportLoad", "AllowUnitTransportUnload"}});
 	}
 	void RunPass(const std::string&, int) override {
 		Take();
@@ -145,6 +146,19 @@ public:
 		Take();
 		if (callin == "UnitCreated") {
 			if (CUnit* u = Doors::Unit(luaL_checkint(L, first))) Created(*u);
+			return 0;
+		}
+		if (callin == "UnitFinished") {
+			CUnit* u = Doors::Unit(luaL_checkint(L, first));
+			const auto* mt = u ? dynamic_cast<const CSupComGroundMoveType*>(u->moveType) : nullptr;
+			if (mt == nullptr) return 0;
+			// 03-122: factory and engineer builds use the normal dive order, including its time and button.
+			if (mt->IsSubmarine() && !mt->IsSubmergedOrdered() && Custom(*u->unitDef, "supcom_dive_on_completion") == "1"
+					&& Custom(*u->unitDef, "supcom_start_submerged") == "1")
+				OI::SetDive(u->id, true);
+			// 03-120: only human armies lock by default. Movement refuses the lock on land.
+			if (mt->StayInWaterCapable() && MatchEndApi::Human(u->team))
+				OI::SetStayInWater(u->id, true);
 			return 0;
 		}
 		lua_pushboolean(L, OrderRules::AskRows(L, ROWS, callin, first));
@@ -198,7 +212,8 @@ private:
 		if (Custom(def, "supcom_submarine") == "1") {
 			SCommandDescription d = Buttons::Make(DIVE, CMDTYPE_ICON_MODE, "Dive", "dive");
 			d.tooltip = "Dive or surface (ORD-008)";
-			d.params = {Custom(def, "supcom_start_submerged") == "1" ? "1" : "0", "Surfaced", "Submerged"};
+			const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
+			d.params = {mt && mt->IsSubmergedOrdered() ? "1" : "0", "Surfaced", "Submerged"};
 			Buttons::Add(u, std::move(d));
 			SCommandDescription a = Buttons::Make(CO::CUSTOM_AUTO_SURFACE, CMDTYPE_ICON_MODE, "Auto-surface", "auto_surface");
 			a.tooltip = "Surface to attack what the sub cannot hit from below; off: drop that order (13-006)";

@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Core/SubDive/SubDiveHeight.h, engine-free: a fully dived seabed-following submarine rides the floor contour at
-// any depth; any other submarine holds its dive depth, lifted only in shallows (03-119).
+// most half a map unit below its normal dive; any other submarine holds its dive depth, lifted only in shallows (03-119).
 
 #include "../KT1Test.h"
 
@@ -10,16 +10,17 @@
 
 using namespace KT1::Core::SubDive;
 
-KT1_CASE("SUBDIVE-FOLLOW-DEEP", "following in deep water follows the floor + clearance, not the fixed dive depth") {
-	KT1_CHECK(std::fabs(TargetHeight(-20.0f, -5.2f, 0.26f, true) - (-19.74f)) < 1e-6f);
+KT1_CASE("SUBDIVE-FOLLOW-DEEP", "a follower tracks a nearby floor but cannot plunge into a trench") {
+	KT1_CHECK_EQ(TargetHeight(-52.0f, -40.0f, 10.0f, 4.0f), -42.0f);
+	KT1_CHECK_EQ(TargetHeight(-200.0f, -40.0f, 10.0f, 4.0f), -44.0f);
 }
 
 KT1_CASE("SUBDIVE-FOLLOW-CLAMP", "following in shallows sits floor + clearance, never above the surface") {
-	KT1_CHECK(std::fabs(TargetHeight(-1.0f, -5.2f, 0.26f, true) - (-0.74f)) < 1e-6f);
-	KT1_CHECK_EQ(TargetHeight(1.0f, -5.2f, 0.26f, true), 0.0f);
+	KT1_CHECK(std::fabs(TargetHeight(-1.0f, -5.2f, 0.26f, 4.0f) - (-0.74f)) < 1e-6f);
+	KT1_CHECK_EQ(TargetHeight(1.0f, -5.2f, 0.26f, 4.0f), 0.0f);
 }
 
 KT1_CASE("SUBDIVE-NORMAL", "not following keeps the normal depth, lifted only to floor + clearance in shallows") {
-	KT1_CHECK(std::fabs(TargetHeight(-20.0f, -2.6f, 0.26f, false) - (-2.6f)) < 1e-6f);
-	KT1_CHECK(std::fabs(TargetHeight(-3.0f, -5.2f, 0.26f, false) - (-2.74f)) < 1e-6f);
+	KT1_CHECK(std::fabs(TargetHeight(-20.0f, -2.6f, 0.26f, 0.0f) - (-2.6f)) < 1e-6f);
+	KT1_CHECK(std::fabs(TargetHeight(-3.0f, -5.2f, 0.26f, 0.0f) - (-2.74f)) < 1e-6f);
 }
