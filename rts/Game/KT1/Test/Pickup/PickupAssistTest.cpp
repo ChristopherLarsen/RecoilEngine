@@ -9,9 +9,30 @@
 #include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Pickup/AssistMove.h"
 #include "Game/KT1/Core/Pickup/FactoryFerry.h"
+#include "Game/KT1/Core/Pickup/PickupState.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core;
+
+KT1_CASE("PICKUP-RETRY", "13-075: a dropped boarding retries once in reach, unless cancelled, replaced or no longer eligible") {
+	for (const auto way : {Pickup::WALK, Pickup::STAY}) {
+		Pickup::Member m;
+		m.way = way;
+		KT1_CHECK(!m.Retry(true, true, 5, 10));
+		m.HandedOver();
+		KT1_CHECK(m.Travel() == way && m.Retry(true, true, 10, 10));
+		KT1_CHECK(!m.Retry(true, true, 5, 10));
+		m.HandedOver();
+		m.CancelRetry();
+		KT1_CHECK(!m.Retry(true, true, 5, 10));
+		m.HandedOver();
+		KT1_CHECK(!m.Retry(false, true, 5, 10));
+		m.HandedOver();
+		KT1_CHECK(!m.Retry(true, false, 5, 10));
+		m.HandedOver();
+		KT1_CHECK(!m.Retry(true, true, 11, 10));
+	}
+}
 
 KT1_CASE("ASSIST-PAIR", "11-101: each land unit goes to the first transport with room that fits it; the rest walk") {
 	const auto all = [](int32_t, int32_t) { return true; };

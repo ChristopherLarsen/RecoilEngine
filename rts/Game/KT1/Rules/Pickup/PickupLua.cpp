@@ -88,7 +88,7 @@ int LWay(lua_State* L) {
 	const auto it = r->state.jobs.find(Int(L, A1));
 	const Core::Pickup::Member* m = it != r->state.jobs.end() ? it->second.Of(Int(L, A2)) : nullptr;
 	if (m == nullptr) return 0;
-	lua_pushnumber(L, static_cast<float>(m->way));
+	lua_pushnumber(L, static_cast<float>(m->Travel()));
 	return 1;
 }
 int LAttached(lua_State* L) {   // (c) -> the distance at c's hand-over step (elmos) | nil

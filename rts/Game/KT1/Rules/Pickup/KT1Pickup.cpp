@@ -275,6 +275,11 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 	if (giving) return true;
 	const CUnit* u = Doors::Unit(id);
 	if (u == nullptr) return true;
+	if (!internal && !Keeps(cmd) && (!shift || cmd == CMD_REMOVE || cmd == CMD_STOP)) {
+		// A player removing a load (or replacing the queue) is not a failed boarding.
+		if (auto it = state.jobs.find(id); it != state.jobs.end())
+			for (PK::Member& m : it->second.seq) m.CancelRetry();
+	}
 	const CUnit* other = p.size() == 1 ? Doors::Unit(static_cast<int32_t>(p[0])) : nullptr;
 	// Q-PORT11D-A (PARITY:faf-re CUnitGuardTask, the transport's guard of a stationary factory): an air transport's guard
 	// of its team's factory is the order to ferry that factory's output; any other order of the player's ends it
@@ -443,12 +448,25 @@ void Pickup::Step(int32_t id, int32_t f) {
 	}
 	std::vector<int32_t> seq;
 	for (const PK::Member& m : state.jobs[id].seq) seq.push_back(m.unit);
+	const float handReach = Orders::HasFerry(Doors::Now(), id) ? reach * FERRY_BOARD_REACH : reach;
+	int32_t front = Doors::NO_UNIT;
+	const bool sameJob = q.empty() || (LoadOf(q.front().second, front) && state.jobs[id].Of(front) != nullptr);
+	bool retried = false;
 	for (size_t i = seq.size(); i-- > 0;) {                     // the player removed it, or the queue was replaced
-		const CUnit* c = Doors::Unit(seq[i]);
-		if (c == nullptr || std::find(queued.begin(), queued.end(), seq[i]) == queued.end()) Forget(id, seq[i], true);
+		const CUnit* c = Doors::Living(seq[i]);
+		if (c == nullptr) Forget(id, seq[i], true);
 		else if (c->GetTransporter() != nullptr && c->GetTransporter() != t) Drop(id, seq[i], "taken", false);
+		else if (std::find(queued.begin(), queued.end(), seq[i]) == queued.end()) {
+			const auto job = state.jobs.find(id);
+			PK::Member* m = job == state.jobs.end() ? nullptr : job->second.Of(seq[i]);
+			const bool eligible = c->GetTransporter() == nullptr && c->team == t->team && !c->beingBuilt && Fits(*t, *c);
+			if (m != nullptr && m->Retry(sameJob, eligible, Dist(t, c), handReach)) {
+				Give(*t, CMD_INSERT, {0.0f, static_cast<float>(CMD_LOAD_UNITS), 0.0f, static_cast<float>(seq[i])}, ALT_KEY);
+				retried = true;
+			} else Forget(id, seq[i], true);
+		}
 	}
-	if (state.jobs.count(id) == 0) return;
+	if (retried || state.jobs.count(id) == 0) return;   // a new order invalidates the queue snapshot
 	if (state.jobs[id].seq.empty()) {
 		EndIfEmpty(id);
 		return;
@@ -472,19 +490,22 @@ void Pickup::Step(int32_t id, int32_t f) {
 	// loads run back to back instead of one per walk-and-return
 	float handed = 0;
 	std::vector<int32_t> handedNow;
-	const float handReach = Orders::HasFerry(Doors::Now(), id) ? reach * FERRY_BOARD_REACH : reach;
 	for (const int32_t c : seq) {
 		const float d = Dist(t, Doors::Unit(c));
 		if (d > handReach) continue;
-		attachDist[c] = d;
-		handedNow.push_back(c);
+		const auto job = state.jobs.find(id);
+		PK::Member* m = job == state.jobs.end() ? nullptr : job->second.Of(c);
+		if (m == nullptr) continue;
 		for (const auto& [tag, o] : Look(*t)) {
-			if (o.GetID() != CMD_PICKUP || static_cast<int32_t>(o.GetParam(0)) != c) continue;
+			if (o.GetID() != CMD_PICKUP || o.GetNumParams() != 1 || static_cast<int32_t>(o.GetParam(0)) != c) continue;
+			m->HandedOver();
+			attachDist[c] = d;
+			handedNow.push_back(c);
 			Give(*t, CMD_REMOVE, {static_cast<float>(tag)});
+			Give(*t, CMD_INSERT, {handed, static_cast<float>(CMD_LOAD_UNITS), 0.0f, static_cast<float>(c)}, ALT_KEY);
+			handed += 1;
 			break;
 		}
-		Give(*t, CMD_INSERT, {handed, static_cast<float>(CMD_LOAD_UNITS), 0.0f, static_cast<float>(c)}, ALT_KEY);
-		handed += 1;
 	}
 	// a ferry keeps the riders not yet handed over walking in, so the last one is not left creeping (case H)
 	if (handed > 0 && !Orders::HasFerry(Doors::Now(), id)) return;

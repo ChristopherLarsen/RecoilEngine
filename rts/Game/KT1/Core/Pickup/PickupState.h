@@ -17,7 +17,8 @@ namespace KT1::Core::Pickup {
 
 constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A)
 
-enum Way : int32_t { NONE = 0, WALK = 1, STAY = 2 };   // DESIGN: what a cargo unit does: codes
+// The two boarding phases keep the original travel plan in the saved way field.
+enum Way : int32_t { NONE = 0, WALK = 1, STAY = 2, BOARD_WALK = 3, BOARD_STAY = 4 };   // DESIGN: pickup phases
 
 struct Kind {   // a transport def's, elmos
 	float reach = 0, walk = 0;
@@ -28,6 +29,15 @@ struct Member {
 	bool creep = false, moving = false;   // moving: our move order to (mx, mz)
 	float best = 0, mx = 0, mz = 0;
 	template<class A> void Walk(A& a) { a(unit, way, bestAt, creep, moving, best, mx, mz); }
+	int32_t Travel() const { return way == BOARD_WALK ? WALK : way == BOARD_STAY ? STAY : way; }
+	void HandedOver() { way = Travel() == WALK ? BOARD_WALK : BOARD_STAY; }
+	void CancelRetry() { way = Travel(); }
+	// 13-075: one more attempt if the engine dropped our first load.
+	bool Retry(bool sameJob, bool eligible, float distance, float reach) {
+		const bool handed = way == BOARD_WALK || way == BOARD_STAY;
+		CancelRetry();
+		return handed && sameJob && eligible && distance <= reach;
+	}
 };
 struct Job {
 	float px = 0, pz = 0, gx = 0, gz = 0;
