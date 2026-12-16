@@ -6,6 +6,7 @@
 #include "Game/KT1/UI/HudHost/Handler.h"
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
+#include "Game/KT1/Core/HudSelect/UnitLabels.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
@@ -84,9 +85,9 @@ Def Make(const UnitDef& d) {
 	out.floats = d.floatOnWater;
 	out.canCloak = d.canCloak;
 	out.canKamikaze = d.canKamikaze;
-	out.reclaimSpeed = d.reclaimSpeed;
-	out.repairSpeed = d.repairSpeed;
-	out.captureSpeed = d.captureSpeed;
+	out.reclaimSpeed = d.canReclaim ? d.reclaimSpeed : 0.0f;
+	out.repairSpeed = d.canRepair ? d.repairSpeed : 0.0f;
+	out.captureSpeed = d.canCapture ? d.captureSpeed : 0.0f;
 	out.autoHeal = d.autoHeal;
 	out.idleAutoHeal = d.idleAutoHeal;
 	out.transportCapacity = d.transportCapacity;
@@ -441,6 +442,12 @@ bool OnScreen(lua_State* L, int id) {
 	const int ally = CLuaHandle::GetHandleReadAllyTeam(L);
 	if (ally < 0 ? !CLuaHandle::GetHandleFullRead(L) : (unit->losStatus[ally] & LOS_INLOS) == 0) return false;
 	return camera->InView(unit->midPos, unit->radius);
+}
+bool LabelVisible(lua_State* L, int id, bool showAttached) {
+	if (!OnScreen(L, id)) return false;
+	const CUnit* unit = unitHandler.GetUnit(id);
+	return unit != nullptr && !unit->isDead && Core::HudSelect::Labels::Visible(
+		unit->noDraw, unit->IsInVoid(), unit->GetTransporter() != nullptr, showAttached);
 }
 float Height(float x, float z) { return CGround::GetHeightReal(x, z, false); }
 int TeamOf(int id) {

@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include "Game/KT1/Core/HudSelect/Select.h"
+#include "Game/KT1/Core/HudSelect/UnitLabels.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -301,21 +302,31 @@ private:
 		return (b != nullptr ? *b : !std::holds_alternative<std::monostate>(v)) ? 0.0f : t;
 	}
 	bool Steal() const { return ProfileIs("groupsteal", true); }
-	// leaf 18-142: under each own unit in view, the control groups it belongs to (option "groupnames")
+	// 18-142, 19-058: the two label positions share KT1's multi-group membership.
 	void GroupNames() {
-		if (hidden || ProfileIs("groupnames", false)) return;
-		constexpr float SIZE = 11.0f, UNDER = 32.0f;                     // DESIGN (2026-12-11): interface pixels, under a custom name
-		std::map<int, std::string> names;
-		for (int n = 1; n <= GROUPS; ++n)
-			for (const int u: Members(n % GROUPS)) {
-				auto& text = names[u];
-				text += (text.empty() ? "" : " ") + std::to_string(n % GROUPS);
-			}
-		for (const auto& [u, text]: names) {
-			if (!U::Drawn(u) || U::AsIcon(u)) continue;
+		if (hidden || ProfileIs("bars", false)) return;
+		const bool below = !ProfileIs("groupnames", false), above = ProfileIs("setnames", true);
+		if ((!below && !above) || groups.All().empty()) return;
+		const bool players = !ProfileIs("playernames", false), given = ProfileIs("unitnames", true);
+		const bool attached = !ProfileIs("lifebars_attached", false);
+		const float scale = Scale(), size = ProfileNumber("unitnamesize", S::Labels::NAME);
+		for (const auto& [u, text]: groups.LabelsByUnit(GROUPS)) {
+			if (U::TeamOf(u) != M::MyTeam() || !U::LabelVisible(L, u, attached)) continue;
+			const bool under = below && !U::AsIcon(u);
+			if (!under && !above) continue;
 			const auto unit = M::Unit(L, u);
+			if (!unit.valid) continue;
 			const auto at = HudScene::OnScreen({unit.x, unit.y, unit.z});
-			if (unit.valid && at.z < 1.0f) HudDraw::Text(text, at.x, at.y - UNDER * Scale(), SIZE * Scale(), {0.15f, 0.75f, 0.2f, 1.0f}, HudDraw::Align::Middle);   // DESIGN (2026-12-11)
+			if (!(at.z < 1.0f)) continue;
+			if (under) {
+				const float offset = S::Labels::Below(given && !U::GivenName(u).empty() ? size : 0.0f);
+				HudDraw::Text(text, at.x, at.y - offset * scale, S::Labels::GROUP * scale, {0.15f, 0.75f, 0.2f, 1.0f}, HudDraw::Align::Middle);   // DESIGN: default green
+			}
+			if (above) {
+				const auto* d = players ? U::Of(L, u) : nullptr;
+				const float offset = S::Labels::Above(size, d != nullptr && d->CommandUnit());
+				HudDraw::Text(text, at.x, at.y + offset * scale, size * scale, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Middle);   // DESIGN: white
+			}
 		}
 		HudDraw::End();
 	}

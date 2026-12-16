@@ -160,6 +160,21 @@ public:
 		for (const auto& [n, set]: sets) if (set.contains(u)) out.push_back(n);
 		return out;
 	}
+	// Both label options follow the HUD's own groups in hotkey order (1 through 9, then 0).
+	std::map<int, std::string> LabelsByUnit(int count) const {
+		std::map<int, std::string> names;
+		for (int n = 1; n <= count; ++n) {
+			const int key = n % count;
+			const auto found = sets.find(key);
+			if (found == sets.end()) continue;
+			for (const int u: found->second) {
+				auto& text = names[u];
+				if (!text.empty()) text += ' ';
+				text += std::to_string(key);
+			}
+		}
+		return names;
+	}
 	Units Forget(int u) {
 		const auto was = Of(u);
 		for (const int n: was) if (auto& set = sets[n]; set.erase(u) > 0 && set.empty()) sets.erase(n);

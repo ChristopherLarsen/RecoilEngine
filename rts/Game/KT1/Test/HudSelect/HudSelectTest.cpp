@@ -3,6 +3,7 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Front/Profile.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
+#include "Game/KT1/Core/HudSelect/UnitLabels.h"
 
 using namespace KT1::Core::HudSelect;
 
@@ -97,6 +98,34 @@ KT1_CASE("HUD-SELECT-GROUPS", "membership of several groups, stealing, deaths an
 	KT1_CHECK(g.Of(7) == Units({1, 4}));
 	g.Assign(1, {}, false);
 	KT1_CHECK(g.Members(1, alive).empty());
+}
+
+KT1_CASE("HUD-SELECT-LABELS", "overhead set and control group labels follow multiple memberships in hotkey order") {
+	Groups g;
+	g.Assign(0, {5}, false);
+	g.Assign(2, {5, 6}, false);
+	g.Assign(1, {5}, false);
+	g.Produced(7, 5, true, true);
+	const auto names = g.LabelsByUnit(10);
+	KT1_CHECK(names.contains(5) && names.contains(7) && names.contains(6) &&
+	          names.at(5) == "1 2 0" && names.at(7) == "1 2 0" && names.at(6) == "2");
+	g.Assign(3, {5}, true);
+	g.Forget(7);
+	const auto changed = g.LabelsByUnit(10);
+	KT1_CHECK(changed.contains(5) && changed.at(5) == "3" && !changed.contains(7));
+}
+
+KT1_CASE("HUD-SELECT-LABEL-ROWS", "names respect visible attachments and large text clears the group numbers") {
+	KT1_CHECK(!Labels::Visible(true, false, false, true));   // stored in a carrier
+	KT1_CHECK(!Labels::Visible(false, true, true, true));    // hidden transport slot
+	KT1_CHECK(!Labels::Visible(false, false, true, false));
+	KT1_CHECK(Labels::Visible(false, false, true, true) && Labels::Visible(false, false, false, false));
+	KT1_CHECK(Labels::Below(12) == 32 && Labels::Above(12, true) == 50);
+	for (const float size: {10.0f, 12.0f, 14.0f, 18.0f}) {
+		KT1_CHECK(Labels::Below(size) - Labels::UNDER > (size + Labels::GROUP) / 2);
+		KT1_CHECK(Labels::Above(size, true) - Labels::OVER >= (size + Labels::PLAYER) / 2);
+		KT1_CHECK(Labels::Above(size, false) == Labels::OVER);
+	}
 }
 
 KT1_CASE("HUD-SELECT-GROUP-PANEL", "the bar routes left, Shift, Ctrl+Shift and right clicks like the group keys") {

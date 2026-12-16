@@ -16,15 +16,13 @@
 
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudPanels/Reclaim.h"
+#include "Game/KT1/Core/HudSelect/UnitLabels.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/UI/ZoomFar.h"
-#include "Game/UI/Groups/Group.h"
-#include "Sim/Units/Unit.h"
-#include "Sim/Units/UnitHandler.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <algorithm>
@@ -39,6 +37,7 @@ namespace KT1 {
 namespace {
 
 namespace C = Core::HudPanels;
+namespace UL = Core::HudSelect::Labels;
 namespace M = HudMatch;
 namespace S = HudScene;
 namespace U = HudUnits;
@@ -188,18 +187,11 @@ private:
 		drawn = labels.size();
 		HudDraw::End();
 	}
-	// the selection set (control group) a unit of the player's is in, -1: none
-	static int SetOf(int id) {
-		const CUnit* owner = unitHandler.GetUnit(id);
-		const CGroup* g = owner != nullptr ? owner->GetGroup() : nullptr;
-		return g != nullptr ? g->id : -1;
-	}
 	void Names() {
 		const bool players = !ProfileIs("playernames", false), given = ProfileIs("unitnames", true);   // the options' defaults: on, off
-		const bool sets = ProfileIs("setnames", true);                   // port 19-058: selection-set numbers, DESIGN default off
-		if (!players && !given && !sets) return;
-		constexpr float OVER = 36.0f, UNDER = 20.0f, PLAYER = 14.0f;     // DESIGN (2026-12-11): interface pixels
-		const float size = ProfileNumber("unitnamesize", 12.0f) * Scale();   // DESIGN (2026-12-11): the option's default
+		if (!players && !given) return;
+		const bool attached = !ProfileIs("lifebars_attached", false);
+		const float scale = Scale(), size = ProfileNumber("unitnamesize", UL::NAME) * scale;
 		const auto chosen = ProfileString("unitnamecolor");
 		const HudDraw::Rgba colour = chosen == "white" ? HudDraw::Rgba{1.0f, 1.0f, 1.0f, 1.0f}
 			: chosen == "yellow" ? HudDraw::Rgba{0.95f, 0.85f, 0.3f, 1.0f} : HudDraw::Rgba{0.15f, 0.75f, 0.2f, 1.0f};   // DESIGN (2026-12-11)
@@ -207,19 +199,17 @@ private:
 		for (const auto& army: M::Armies()) {
 			if (army.gaia) continue;
 			for (const int u: U::OfTeam(army.team)) {
-				if (!U::OnScreen(L, u)) continue;
+				if (!U::LabelVisible(L, u, attached)) continue;
 				const auto* d = U::Find(U::Seen(u).def);
 				const bool commander = players && d != nullptr && d->CommandUnit();
 				const auto name = given ? U::GivenName(u) : std::string();
-				const int set = sets && army.team == M::MyTeam() ? SetOf(u) : -1;
-				if (!commander && name.empty() && set < 0) continue;
+				if (!commander && name.empty()) continue;
 				const auto unit = M::Unit(L, u);
 				const auto at = S::OnScreen({unit.x, unit.y, unit.z});
 				if (!unit.valid || at.z >= 1.0f) continue;
-				if (commander) HudDraw::Text(army.name, at.x, at.y + OVER * Scale(), PLAYER * Scale(),
+				if (commander) HudDraw::Text(army.name, at.x, at.y + UL::OVER * scale, UL::PLAYER * scale,
 					{static_cast<float>(army.rgb[0]) / FULL, static_cast<float>(army.rgb[1]) / FULL, static_cast<float>(army.rgb[2]) / FULL, 1.0f}, HudDraw::Align::Middle);   // DESIGN: red, green, blue
-				if (!name.empty()) HudDraw::Text(name, at.x, at.y - UNDER * Scale(), size, colour, HudDraw::Align::Middle);
-				if (set >= 0) HudDraw::Text(std::to_string(set), at.x, at.y + (commander ? OVER + PLAYER : OVER) * Scale(), size, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Middle);   // DESIGN: white, over the unit
+				if (!name.empty()) HudDraw::Text(name, at.x, at.y - UL::UNDER * scale, size, colour, HudDraw::Align::Middle);
 			}
 		}
 		HudDraw::End();
@@ -230,6 +220,7 @@ private:
 			return;
 		}
 		constexpr float HALF = 40.0f, FROM = 52.0f, TO = 58.0f, TEXT = 11.0f;   // DESIGN (2026-12-11): interface pixels over the unit
+		const bool attached = !ProfileIs("lifebars_attached", false);
 		for (const auto& army: M::Armies()) {
 			if (army.gaia || army.team == M::MyTeam() || !M::Allied(M::MyTeam(), army.team)) continue;   // 15-006
 			for (const int u: U::OfTeam(army.team)) {
@@ -245,7 +236,7 @@ private:
 					Notice(u, army.name + (U::Rule(u, "cmd_upgrade_done") == 1.0f ? " completed an upgrade: " : " cancelled an upgrade: ") + was->second);
 					upgrading.erase(was);
 				}
-				if (!now || hidden || !bars || !U::OnScreen(L, u)) continue;
+				if (!now || hidden || !bars || !U::LabelVisible(L, u, attached)) continue;
 				const auto unit = M::Unit(L, u);
 				const auto at = S::OnScreen({unit.x, unit.y, unit.z});
 				if (!unit.valid || at.z >= 1.0f) continue;

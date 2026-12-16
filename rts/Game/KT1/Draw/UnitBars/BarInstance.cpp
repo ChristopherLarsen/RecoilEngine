@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/DrawHost/IdBits.h"
 #include "Game/KT1/Core/DrawHost/VisibleUnitOrder.h"
 #include "Game/KT1/Data/Config.h"
@@ -305,6 +306,7 @@ private:
 		if (hoverOnly && hovered < 0) return;
 		const CameraFacts& cam = facts.Camera();
 		const float step = static_cast<float>(facts.Step());
+		const bool lit = (facts.Step() / Core::Rate::Every(0.5)) % 2 == 0;   // DESIGN: half-second phases for an empty tank
 		ReadSelection(units, view.UnitCapacity());
 		view.ReadVisibleUnitsInQuadOrder(viewer.fullView ? ALL_TEAMS : viewer.allyTeam, viewer.fullView, visibleUnits);
 		CB::VisitUntilCap(state, config, visibleUnits.Ids(), hovered, [&](int id) { return selected.Test(id); },
@@ -344,14 +346,11 @@ private:
 				u.shield = u.shieldUp ? std::max(0.0f, std::min(1.0f, v / d->shieldMax)) : 0.0f;
 			}
 			if (d != nullptr && d->fuelCapacity > 0.0f) {   // hud.Fuel(u)
-				const float f = view.UnitRulesParam(id, "spc_fuel", v) ? v : d->fuelCapacity;
-				u.hasFuel = true;
-				u.fuel = std::max(0.0f, std::min(1.0f, f / d->fuelCapacity));
-				u.fuelLow = u.fuel < d->fuelLow;
-				u.fuelFlash = u.fuel <= 0.0f && static_cast<int>(step / (GAME_FPS * HALF)) % 2 == 0;   // DESIGN (2026-12-11): twice a second
+				const bool known = view.UnitRulesParam(id, "spc_fuel", v);
+				CB::ReadFuel(u, d->fuelCapacity, d->fuelLow, known, v, lit);
 			}
-			if (view.UnitRulesParam(id, "spc_silo_progress", v) && v > 0.0f && v < 1.0f) u.work = v;
-			else if (u.allied && UnitWorkProgress(id, v)) u.work = v;   // port 18-143: factory production and capture
+			if (u.allied && view.UnitRulesParam(id, "spc_silo_progress", v) && v > 0.0f && v < 1.0f) u.work = v;
+			else if (u.allied && UnitWorkProgress(id, v)) u.work = v;
 			float fill = 0.0f;
 			if (d != nullptr && (d->massStore || d->energyStore) && u.buildProgress >= 1.0f &&
 			    view.TeamStorageFill(st.team, d->energyStore, fill))

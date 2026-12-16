@@ -4,7 +4,7 @@
 
 namespace KT1 {
 
-// factory production (the unit being built) or a capture in progress against this unit; done in (0, 1); false: none
+// Allied construction, reclaim or capture. Only readable targets contribute. False when idle.
 bool UnitWorkProgress(int id, float& done);
 
 }  // namespace KT1

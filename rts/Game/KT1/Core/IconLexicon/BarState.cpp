@@ -70,6 +70,15 @@ void BarState::Begin() {
 	healthShown.clear();
 }
 
+void ReadFuel(BarUnitFacts& u, float capacity, float low, bool known, float fuel, bool lit) {
+	// Own aircraft start full before their first gauge update. A private enemy gauge is unknown.
+	u.hasFuel = capacity > 0.0f && (known || u.allied);
+	if (!u.hasFuel) return;
+	u.fuel = known ? Clamp01(fuel / capacity) : 1.0f;
+	u.fuelLow = u.fuel <= 0.0f || u.fuel < low;
+	u.fuelFlash = u.fuel <= 0.0f && lit;
+}
+
 HealthBand StoreBand(float fill) {
 	constexpr float STORE_LOW = 0.12f;    // DESIGN (2026-12-11): red below this share
 	constexpr float STORE_FULL = 0.88f;   // DESIGN (2026-12-11): green from this share on

@@ -145,6 +145,17 @@ struct BarUnitFacts {
 
 enum class HealthBand : uint8_t { Healthy, Damaged, Critical };
 
+// Active work the viewer may read. Reclaim counts down in the sim and fills up on the bar.
+struct Work {
+	float product = 0, capture = 0, reclaimLeft = 1, captured = 0;
+	float Progress() const {
+		for (const float value: {product, capture, 1.0f - reclaimLeft, captured})
+			if (value > 0.0f && value < 1.0f) return value;
+		return -1.0f;   // idle
+	}
+};
+void ReadFuel(BarUnitFacts& unit, float capacity, float low, bool known, float fuel, bool lit);
+
 struct BarState {
 	std::vector<BarInstance> instances;
 	std::vector<BarText> texts;

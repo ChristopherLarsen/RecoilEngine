@@ -58,6 +58,7 @@ void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector
 void Select(lua_State* L, const std::vector<int>& units, bool add = false);   // Spring.SelectUnitArray
 bool Selected(int unit);
 bool OnScreen(lua_State* L, int unit);                      // Spring.IsUnitVisible(unit)
+bool LabelVisible(lua_State* L, int unit, bool showAttached);   // visible models or icons, never stowed cargo
 struct Spot { float x = 0, y = 0, z = 0; };
 float Height(float x, float z);                             // Spring.GetGroundHeight
 bool Stunned(int unit);                                      // an allied unit that is stunned

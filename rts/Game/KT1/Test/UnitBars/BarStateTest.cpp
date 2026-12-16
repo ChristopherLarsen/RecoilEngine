@@ -152,6 +152,49 @@ KT1_CASE("BARS-ALLIED-WORK", "18-143: an undamaged allied factory displays activ
 	KT1_CHECK(Draw(u).empty());
 }
 
+KT1_CASE("BARS-WORK-SOURCES", "18-143: production, capture and reclaim fill one work bar, clearing at completion") {
+	Work work;
+	KT1_CHECK(work.Progress() < 0);
+	work.product = 0.5f;
+	KT1_CHECK(work.Progress() == 0.5f);
+	work.product = 1;
+	KT1_CHECK(work.Progress() < 0);
+	work.capture = 0.75f;
+	KT1_CHECK(work.Progress() == 0.75f);
+	work.capture = 0;
+	work.reclaimLeft = 0.75f;
+	BarUnitFacts u = Own();
+	u.work = work.Progress();
+	const auto r = Draw(u);
+	KT1_CHECK(r.size() == 4 && RectIs(r[3], 478, 295, 489, 298));
+	work.reclaimLeft = 0;
+	KT1_CHECK(work.Progress() < 0);
+	work.captured = 0.625f;
+	KT1_CHECK(work.Progress() == 0.625f);
+	u.mine = u.allied = false;
+	u.hovered = true;
+	KT1_CHECK(Draw(u).size() == 2);   // even hovering a visible enemy gives no work bar
+}
+
+KT1_CASE("BARS-FUEL-GAUGE", "18-143: empty blinks in low-fuel colour and a private enemy gauge never reads full") {
+	BarUnitFacts u = Own();
+	ReadFuel(u, 120, 0.19f, false, 0, true);
+	KT1_CHECK(u.hasFuel && u.fuel == 1 && !u.fuelFlash);
+	ReadFuel(u, 120, 0, true, 0, true);
+	const auto bright = Draw(u);
+	KT1_CHECK(u.fuelFlash && u.fuelLow && bright.size() == 4 && RectIs(bright[3], 478, 295, 522, 298));
+	KT1_CHECK(bright.size() == 4 && bright[3].colour[0] == BarConfig{}.fuel_low[0]);
+	ReadFuel(u, 120, 0, true, 0, false);
+	const auto dark = Draw(u);
+	KT1_CHECK(!u.fuelFlash && dark.size() == 4 && RectIs(dark[3], 478, 295, 478, 298));
+	ReadFuel(u, 120, 0.19f, true, 12, true);
+	KT1_CHECK(u.fuelLow && !u.fuelFlash && u.fuel == 0.1f);
+	u.mine = u.allied = false;
+	u.hovered = true;
+	ReadFuel(u, 120, 0.19f, false, 0, false);
+	KT1_CHECK(!u.hasFuel && Draw(u).size() == 2);
+}
+
 KT1_CASE("BARS-STACK", "R2: shield, then fuel, then progress below the health bar, each h2 + 2 lower") {
 	BarUnitFacts u = Own();
 	u.hasShield = true; u.shieldUp = true; u.shield = 0.5f;
