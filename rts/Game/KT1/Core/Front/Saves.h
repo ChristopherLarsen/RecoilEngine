@@ -20,6 +20,8 @@ struct Saves {
 		const auto edge = [](char c) { return c == ' ' || c == '.'; };
 		if (edge(name.front()) || edge(name.back())) return "edge";
 		if (name.find_first_of("/\\:*?<>|\"'.") != std::string::npos) return "chars";
+		for (const unsigned char c: name)
+			if (c == ';' || c < 32 || c == 127) return "chars"; // command and setup file delimiters
 		if (name.find(' ') != std::string::npos) return "space";   // DESIGN: the engine takes the name as one console argument
 		const auto base = Lower(name);
 		for (const char* r: {"con", "prn", "aux", "nul"}) if (base == r) return "reserved";

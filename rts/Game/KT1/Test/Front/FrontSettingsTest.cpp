@@ -164,6 +164,7 @@ KT1_CASE("FRONT-DEMO", "a recording's start script, length and result") {
 
 KT1_CASE("FRONT-SAVES", "saved games: names and the note of the build") {
 	KT1_CHECK(Saves::Wrong("Mine-1").empty() && Saves::Wrong("") == "empty" && Saves::Wrong(std::string(31, 'a')) == "long" && Saves::Wrong(" a") == "edge");
+	KT1_CHECK(Saves::Wrong("a;b") == "chars" && Saves::Wrong("a\tb") == "chars" && Saves::Wrong("a\nb") == "chars");
 	KT1_CHECK(Saves::Wrong("a:b") == "chars" && Saves::Wrong("a b") == "space" && Saves::Wrong("LPT1") == "reserved" && Saves::Wrong("com12").empty());
 	const SaveNote mine{"K", "1", "E"};
 	KT1_CHECK(mine.Fits(std::nullopt) && mine.Fits(mine.Write()) && !mine.Fits("x") && !SaveNote({"K", "2", "E"}).Fits(mine.Write()));

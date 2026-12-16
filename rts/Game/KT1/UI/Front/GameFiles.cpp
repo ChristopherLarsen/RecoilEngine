@@ -141,9 +141,10 @@ void GameFiles::ShowSave() {
 	if (sel >= 0 && sel < static_cast<int>(files.size())) saveName = files[sel].name;
 	const auto save = [this] {
 		const auto list = Saves();
-		const bool exists = std::any_of(list.begin(), list.end(), [this](const File& f) { return F::Lower(f.name) == F::Lower(typed); });
-		if (!exists) return Save(typed, saveAfter);
-		host.Confirm(T("game.overwrite_title"), T("game.overwrite_text", One(typed)), T("game.replace"), [this] { Save(typed, saveAfter); });
+		const auto entry = std::find_if(list.begin(), list.end(), [this](const File& f) { return F::Lower(f.name) == F::Lower(typed); });
+		if (entry == list.end()) return Save(typed, saveAfter);
+		host.Confirm(T("game.overwrite_title"), T("game.overwrite_text", One(entry->name)), T("game.replace"),
+			[this, existing = entry->name] { Save(existing, saveAfter); });
 	};
 	Dialog d;
 	d.title = T("game.save_title");
@@ -210,7 +211,7 @@ void GameFiles::Picked(void (GameFiles::*run)(const File&)) {
 // UI-358: omitted names use the quick slot. A named overwrite and any load go through the menu safeguards.
 void GameFiles::ChatSlot(bool save, const std::string& slot) {
 	const std::string name = slot.empty() ? F::QUICK_SAVE : slot;
-	if (!F::Saves::Wrong(name).empty() || name.find_first_of(";\r\n\t") != std::string::npos)
+	if (!F::Saves::Wrong(name).empty())
 		return host.Toast(T("game.name_chars"), PICK);
 	if (save && slot.empty()) return Save(name);
 	const auto list = Saves();
@@ -240,12 +241,6 @@ void GameFiles::ShowLoad() {
 }
 void GameFiles::AskLoad(const File& f) {
 	host.Confirm(T("game.load_title"), T("game.load_confirm", One(f.name)), T("game.load"), [this, f] {
-		if (!Fits(f)) {
-			host.Echo("save " + f.name + " is from another build");
-			return Say("game.load_title", OTHER_BUILD);
-		}
-		host.Echo("loading save " + f.name);
-		host.Toast(T("game.loading"), LONG);
 		Load(f.path);
 	});
 }
@@ -253,7 +248,7 @@ void GameFiles::AskDelete(const File& f) {
 	host.Confirm(T("game.delete_title"), T("game.delete_confirm", One(f.name)), T("game.delete"), [this, f] { Delete(f); });
 }
 void GameFiles::Delete(const File& f) {
-	for (const auto& file: {f.path, Beside(f.path, ".meta.lua")}) {
+	for (const auto& file: {f.path, Beside(f.path, ".meta.lua"), Beside(f.path, ".ui.lua")}) {
 		const auto at = dataDirsAccess.LocateFile(file, FileQueryFlags::WRITE);
 		if (FileSystem::FileExists(at)) FileSystem::DeleteFile(at);
 	}
@@ -261,6 +256,13 @@ void GameFiles::Delete(const File& f) {
 	else LoadDialog();
 }
 void GameFiles::Load(const std::string& file) {
+	const File f{file, Cut(file, SSF)};
+	if (!Fits(f)) {
+		host.Echo("save " + f.name + " is from another build");
+		return Say("game.load_title", OTHER_BUILD);
+	}
+	host.Echo("loading save " + f.name);
+	host.Toast(T("game.loading"), LONG);
 	M::SetConfig("KardashevLoadedSave", file);   // ui_save_state.lua finds the interface's state beside the save through this
 	// under another name the client joins as a new player, and the server ignores its speed commands
 	std::string player;
