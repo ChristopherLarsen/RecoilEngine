@@ -99,6 +99,8 @@ struct State {
 	const Def& Of(int32_t def) const;
 	int32_t StoredCount(int32_t carrier) const;
 	float FreePlaces(int32_t carrier, int32_t carrierDef) const;   // a carrier def's storage less what it stores
+	float UnreservedPlaces(int32_t carrier, int32_t carrierDef) const;
+	void CancelArrival(int32_t aircraft);
 	// the front stored aircraft a carrier launches at this frame, if the launch is due; -1: none (SPC-015 v11)
 	int32_t LaunchFront(int32_t carrier, int32_t frame, float interval, int32_t stepsPerSecond);
 	std::vector<int32_t> Aboard(int32_t transport) const;   // the size classes aboard, in loading order

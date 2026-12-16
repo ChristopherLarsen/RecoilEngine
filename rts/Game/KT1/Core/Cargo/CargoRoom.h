@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -33,12 +34,15 @@ struct Transport {
 	Room slots{};
 	int32_t capacity = 1;                      // UnitDef transportCapacity (the Lua's `or 1`)
 	std::vector<int32_t> aboard;               // the size class of each unit aboard, in loading order (no class: small)
+	bool carriesCommand = false;
 };
 
 // Lua Used(t): the room the cargo aboard takes, summed in loading order
 Room Used(const Transport& t, const RoomModel& m);
 // Lua Place(t, c, extra): the size class the unit takes if it fits beside `extra`, else NO_SIZE (no slots: the caller's case)
 int32_t Place(const Transport& t, int32_t size, const Room& extra, const RoomModel& m);
+// Update a local planning copy on success so the next rider sees all earlier assignments.
+bool TakePlace(Transport& t, int32_t size, const RoomModel& m);
 // Lua GG.SpcCargo.SelectLoad(t, cands): indices into `sizes` taken and left, each in the given order
 void SelectLoad(const Transport& t, std::span<const int32_t> sizes, const RoomModel& m, std::vector<int32_t>& taken,
 	std::vector<int32_t>& left);
@@ -56,6 +60,7 @@ bool Full(const Transport& t, const RoomModel& m);
 struct LoadUnit {
 	int32_t size = NO_SIZE;
 	float dist2 = 0;                           // squared distance to the transports' mean position (the caller's)
+	bool command = false;
 };
 std::vector<int32_t> SpreadLoad(std::span<const Transport> ts, std::span<const LoadUnit> units, const RoomModel& m);
 
@@ -77,6 +82,8 @@ struct Cell {
 	bool operator==(const Cell& o) const { return x == o.x && z == o.z; }
 };
 std::vector<Cell> UnloadSpots(int32_t rings);
+// A stale single-rider order must never release another unit.
+std::optional<int32_t> UnloadTarget(std::span<const int32_t> aboard, std::optional<int32_t> named);
 
 } // namespace KT1::Core::Cargo
 

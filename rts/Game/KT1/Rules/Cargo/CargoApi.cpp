@@ -34,6 +34,8 @@ struct Def {
 	CC::Room slots{};
 	int32_t capacity = 1;
 	int32_t size = CC::NO_SIZE;
+	bool command = false;
+	bool carriesCommand = false;
 };
 
 CC::RoomModel model;
@@ -61,6 +63,7 @@ CC::Transport ViewOf(const CUnit* t) {
 	v.hasSlots = d.hasSlots;
 	v.slots = d.slots;
 	v.capacity = d.capacity;
+	v.carriesCommand = d.carriesCommand;
 	for (const CUnit::TransportedUnit& tu : t->transportedUnits)
 		v.aboard.push_back(tu.unit != nullptr ? defs[tu.unit->unitDef->id].size : CC::NO_SIZE);
 	return v;
@@ -86,6 +89,12 @@ void Init() {
 		if (ud == nullptr) continue;
 		const auto& cp = ud->customParams;
 		Def& d = defs[id];
+		const auto flag = [&cp](const char* key) {
+			const auto it = cp.find(key);
+			return it != cp.end() && (it->second == "1" || it->second == "true");
+		};
+		d.command = flag("command_unit");
+		d.carriesCommand = flag("spc_carries_command");
 		d.hasSlots = cp.count("spc_slots_small") || cp.count("spc_slots_medium") || cp.count("spc_slots_large");
 		d.slots = {Num(cp, "spc_slots_small"), Num(cp, "spc_slots_medium"), Num(cp, "spc_slots_large")};
 		d.capacity = ud->transportCapacity;   // the Lua's `or 1` only applies to a missing field; the engine always has one
@@ -105,7 +114,8 @@ void SelectLoad(int32_t transport, std::span<const int32_t> cands, std::vector<i
 	std::vector<int32_t> sizes;
 	for (const int32_t c : cands) {
 		const CUnit* u = unitHandler.GetUnit(c);
-		sizes.push_back(Known(u) ? defs[u->unitDef->id].size : CC::NO_SIZE);
+		const bool allowed = Known(u) && (!defs[u->unitDef->id].command || defs[t->unitDef->id].carriesCommand);
+		sizes.push_back(allowed ? defs[u->unitDef->id].size : CC::NO_SIZE);
 	}
 	std::vector<int32_t> ti, li;
 	CC::SelectLoad(ViewOf(t), sizes, model, ti, li);
@@ -143,7 +153,7 @@ std::vector<Lift> Spread(std::span<const int32_t> transports, std::span<const in
 		if (!Known(u)) continue;
 		const float dx = u->pos.x - mx, dz = u->pos.z - mz;
 		us.push_back(u);
-		loads.push_back({defs[u->unitDef->id].size, dx * dx + dz * dz});
+		loads.push_back({defs[u->unitDef->id].size, dx * dx + dz * dz, defs[u->unitDef->id].command});
 	}
 	const std::vector<int32_t> at = CC::SpreadLoad(views, loads, model);
 	for (size_t i = 0; i < at.size(); ++i) if (at[i] >= 0) out.push_back({ts[at[i]]->id, us[i]->id});

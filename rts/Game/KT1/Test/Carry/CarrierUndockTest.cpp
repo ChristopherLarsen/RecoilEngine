@@ -60,6 +60,24 @@ KT1_CASE("CARRY-UNDOCK-MARK", "only a marked aircraft is released, an unmarked l
 	KT1_CHECK(t.carrierOf.count(10) != 0 && t.dockOrdered.empty());
 }
 
+KT1_CASE("CARRY-RESERVED-BAYS", "13-073 / 13-078: stored and inbound aircraft take bays until cancellation, loss or launch") {
+	State s;
+	s.defs.resize(2);
+	s.defs[1].storage = 3.0f;
+	s.stored[5] = {10};
+	s.carrierOf[10] = 5;
+	s.pending[5] = {11, 12};
+	s.dockOrdered = {11, 12};
+	KT1_CHECK(s.FreePlaces(5, 1) == 2.0f && s.UnreservedPlaces(5, 1) == 0.0f);
+	s.CancelArrival(11);
+	KT1_CHECK(s.UnreservedPlaces(5, 1) == 1.0f && !s.dockOrdered.count(11));
+	KT1_CHECK(s.pending.at(5) == std::vector<int32_t>{12} && s.dockOrdered.count(12));
+	s.ForgetCargo(12);
+	KT1_CHECK(s.pending.empty() && s.dockOrdered.empty() && s.UnreservedPlaces(5, 1) == 2.0f);
+	s.Undock(5, 10);
+	KT1_CHECK(s.UnreservedPlaces(5, 1) == 3.0f);
+}
+
 KT1_CASE("CARRY-UNDOCK-STALE", "a destroyed carrier's inbound and stored aircraft leave their Dock markers with its lists (11-046)") {
 	State s;
 	s.defs.resize(2);

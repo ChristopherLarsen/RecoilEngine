@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/SelectedUnitsHandler.h"   // KT1 lint: allow sim-draw-include as Spring.SetUnitNoSelect: a stored unit leaves the selection; nothing is read back
@@ -20,7 +21,6 @@
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
-#include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -72,22 +72,25 @@ void Show(int32_t a) {
 
 float Sq(float x) { return x * x; }
 // port 13-084: set an unloaded unit down on free, passable ground near the transport (the original searches for room around
-// the transport, then the nearest valid spot, and warps the unit there). Stays put when no ring spot is free.
-void SetDown(CUnit& c, const CUnit& by) {
+// the transport, then the nearest valid spot). The engine must see the rider still attached to check its terrain.
+std::optional<float3> LandingSpot(const CUnit& c, const CUnit& by) {
 	const float cell = std::max(c.radius * 2, static_cast<float>(SQUARE_SIZE));
 	for (const CC::Cell& o : CC::UnloadSpots(UNLOAD_RINGS)) {
 		const float x = std::clamp(by.pos.x + o.x * cell, 0.0f, static_cast<float>(mapDims.mapx * SQUARE_SIZE - 1));
 		const float z = std::clamp(by.pos.z + o.z * cell, 0.0f, static_cast<float>(mapDims.mapy * SQUARE_SIZE - 1));
-		const float3 p(x, CGround::GetHeightReal(x, z), z);
+		float3 p(x, CGround::GetHeightReal(x, z), z);
 		if (c.moveDef != nullptr && CMoveMath::GetPosSpeedMod(*c.moveDef, p) <= 0) continue;
+		float contact = 0;
+		if (!by.CanLoadUnloadAtPos(p, &c, &contact)) continue;
+		p.y = contact - c.height;
 		QuadFieldQuery qf;
 		quadField.GetUnitsExact(qf, p, c.radius);
 		bool taken = false;
 		for (const CUnit* u : *qf.units) if (u != &c && u != &by && !u->noDraw) { taken = true; break; }
 		if (taken) continue;
-		c.ForcedMove(p);
-		return;
+		return p;
 	}
+	return std::nullopt;
 }
 
 bool UnloadsAt(const Command& c) { return (c.GetID() == CMD_UNLOAD_UNIT || c.GetID() == CMD_UNLOAD_UNITS); }
@@ -345,11 +348,12 @@ bool Carry::LoadRoom(const OrderIn& o) {
 		size_t looked = 0;
 		for (const Command& q : t->commandAI->commandQue) {
 			if (looked++ >= QUEUE_LOOK) break;
-			if (q.GetID() != CMD_LOAD_UNITS || q.GetNumParams() != 1) continue;
+			// Pickup replaces a one-unit load with CUSTOM_PICKUP until the rider is in reach.
+			if ((q.GetID() != CMD_LOAD_UNITS && q.GetID() != Core::Orders::CUSTOM_PICKUP) || q.GetNumParams() != 1) continue;
 			const int32_t id = static_cast<int32_t>(q.GetParam(0));
 			if (id == c->id) return true;   // already queued: the queue decides
 			const CUnit* x = Unit(id);
-			if (x != nullptr && x->GetTransporter() == nullptr) cands.push_back(id);
+			if (x != nullptr && x->GetTransporter() == nullptr && std::find(cands.begin(), cands.end(), id) == cands.end()) cands.push_back(id);
 		}
 	}
 	cands.push_back(c->id);
@@ -502,28 +506,29 @@ void Carry::PaceUnloads(int32_t f) {
 		const auto last = state.lastRelease.find(t);
 		const int32_t from = std::max(since, last != state.lastRelease.end() ? last->second : 0);
 		if (static_cast<float>(f - from) < *iv * static_cast<float>(FPS) - EPS_FRAME) continue;
-		int32_t next = seq->second.back();
-		std::optional<float> one;   // the tag of an order for one named unit
+		std::optional<int32_t> named;
+		const float tag = static_cast<float>(q.front().GetTag());
 		if (q.front().GetID() == CMD_UNLOAD_UNIT && q.front().GetNumParams() > 3) {   // DESIGN: x, y, z, unit
-			const int32_t named = static_cast<int32_t>(q.front().GetParam(3));
-			if (std::find(seq->second.begin(), seq->second.end(), named) != seq->second.end()) {
-				next = named;
-				one = static_cast<float>(q.front().GetTag());
-			}
+			named = static_cast<int32_t>(q.front().GetParam(3));
 		}
-		CUnit* c = Unit(next);
-		CUnit* by = c != nullptr ? c->GetTransporter() : nullptr;
-		if (by != nullptr) {
-			by->DetachUnit(c);
-			SetDown(*c, *by);
-			// recheck 03-013 #2: a paced unload bypasses the stock unload that clears the load's sticky no-land flag;
-			// the last release clears it here, so the emptied transport's idle landing works again
-			if (by->transportedUnits.empty())
-				if (CHoverAirMoveType* am = dynamic_cast<CHoverAirMoveType*>(by->moveType))
-					am->SetAllowLanding(true);
+		const auto next = CC::UnloadTarget(seq->second, named);
+		CUnit* c = next ? Unit(*next) : nullptr;
+		if (c == nullptr || c->GetTransporter() != u) {
+			Order(*u, CMD_REMOVE, {tag});
+			continue;
 		}
+		const auto spot = LandingSpot(*c, *u);
+		if (!spot || !u->DetachUnit(c)) {
+			state.unloading[t] = f;   // retry after the same interval, not every frame
+			continue;
+		}
+		c->ForcedMove(*spot);
+		// A paced unload bypasses the stock unload that clears the load's sticky no-land flag.
+		if (u->transportedUnits.empty())
+			if (CHoverAirMoveType* am = dynamic_cast<CHoverAirMoveType*>(u->moveType))
+				am->SetAllowLanding(true);
 		state.lastRelease[t] = f;
-		if (one) Order(*u, CMD_REMOVE, {*one});
+		if (named) Order(*u, CMD_REMOVE, {tag});
 	}
 }
 
@@ -621,7 +626,10 @@ void Carry::Loads(int32_t f) {
 			return true;
 		});
 		if (static_cast<float>(own.size()) > room) {
-			for (size_t i = static_cast<size_t>(room); i < own.size(); ++i) state.dockOrdered.erase(own[i]);   // 11-046: no room, no way in
+			int32_t refused = 0;
+			for (size_t i = static_cast<size_t>(room); i < own.size(); ++i)
+				if (!state.dockOrdered.erase(own[i])) ++refused;   // automatic docking can retry, warn for plain loads
+			NoteRefused(c, refused, true);
 			own.resize(static_cast<size_t>(room));   // ORD-011 R1: the first ones that fit
 		}
 		std::vector<int32_t> list = own;                                       // orders below may come back here: a copy is walked

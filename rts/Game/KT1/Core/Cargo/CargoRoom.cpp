@@ -34,6 +34,14 @@ int32_t Place(const Transport& t, int32_t size, const Room& extra, const RoomMod
 	return NO_SIZE;
 }
 
+bool TakePlace(Transport& t, int32_t size, const RoomModel& m)
+{
+	if (t.hasSlots ? Place(t, size, Room{}, m) == NO_SIZE : static_cast<int32_t>(t.aboard.size()) >= t.capacity)
+		return false;
+	t.aboard.push_back(size);
+	return true;
+}
+
 void SelectLoad(const Transport& t, std::span<const int32_t> sizes, const RoomModel& m, std::vector<int32_t>& taken,
 	std::vector<int32_t>& left) {
 	taken.clear();
@@ -90,10 +98,8 @@ std::vector<int32_t> SpreadLoad(std::span<const Transport> ts, std::span<const L
 		for (int32_t z = CLASSES - 1; z >= 0; --z) {
 			for (const int32_t ui : uOrder) {
 				if (out[ui] >= 0 || units[ui].size != z) continue;
-				const bool fits = t.hasSlots ? Place(t, z, Room{}, m) != NO_SIZE
-				                             : static_cast<int32_t>(t.aboard.size()) < t.capacity;
-				if (!fits) continue;
-				t.aboard.push_back(z);
+				if (units[ui].command && !t.carriesCommand) continue;
+				if (!TakePlace(t, z, m)) continue;
 				out[ui] = ti;
 			}
 		}
@@ -113,6 +119,14 @@ std::vector<int32_t> CallTransports(std::span<const Candidate> cands, float x, f
 	std::stable_sort(near.begin(), near.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
 	for (const auto& n : near) out.push_back(n.second);
 	return out;
+}
+
+std::optional<int32_t> UnloadTarget(std::span<const int32_t> aboard, std::optional<int32_t> named)
+{
+	if (aboard.empty()) return std::nullopt;
+	if (!named) return aboard.back();
+	if (std::find(aboard.begin(), aboard.end(), *named) == aboard.end()) return std::nullopt;
+	return named;
 }
 
 std::vector<Cell> UnloadSpots(int32_t rings) {

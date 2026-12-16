@@ -30,6 +30,21 @@ float State::FreePlaces(int32_t carrier, int32_t carrierDef) const {
 	return Of(carrierDef).storage.value_or(0.0f) - static_cast<float>(StoredCount(carrier));
 }
 
+float State::UnreservedPlaces(int32_t carrier, int32_t carrierDef) const {
+	const auto it = pending.find(carrier);
+	const float inbound = it == pending.end() ? 0.0f : static_cast<float>(it->second.size());
+	return std::max(0.0f, FreePlaces(carrier, carrierDef) - inbound);
+}
+
+void State::CancelArrival(int32_t aircraft) {
+	for (auto it = pending.begin(); it != pending.end();) {
+		std::erase(it->second, aircraft);
+		if (it->second.empty()) it = pending.erase(it);
+		else ++it;
+	}
+	if (!carrierOf.count(aircraft)) dockOrdered.erase(aircraft);
+}
+
 // SPC-015 v11: the front aircraft leaves the deck, and with one still stored the next launch is due a def's interval later
 int32_t State::LaunchFront(int32_t carrier, int32_t frame, float interval, int32_t stepsPerSecond) {
 	const auto it = launching.find(carrier);
@@ -119,6 +134,7 @@ void State::DropOccupant(int32_t pad, int32_t aircraft) {
 }
 
 void State::ForgetCargo(int32_t u) {
+	CancelArrival(u);
 	runStart.erase(u);
 	runCount.erase(u);
 	firstDue.erase(u);

@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <map>
 
 #include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
@@ -284,6 +285,8 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		return true;
 	}
 	if (cmd == CMD_LOAD_UNITS && p.size() == 1 && KindOf(u) != nullptr && !ferry) {
+		// Replan gives the rider a move before the engine gets to validate the load.
+		if (other != nullptr && other->team != team) return true;
 		if (other == nullptr || other->unitDef->canfly || other->GetTransporter() != nullptr || !Fits(*u, *other)) return true;
 		Take(id, other->id, shift);
 		return false;
@@ -335,7 +338,8 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		assistOrders.push_back(a);
 	}
 	if (cmd == CMD_LOAD_ONTO && p.size() == 1) {               // R1: the cargo's own order
-		if (other == nullptr || KindOf(other) == nullptr || u->unitDef->canfly || other->team != team || !Fits(*other, *u)) return true;
+		if (other == nullptr || KindOf(other) == nullptr || u->unitDef->canfly || other->team != team) return true;
+		// Reserve also rejects a full hold. Falling through to the stock order here sent the rider walking anyway.
 		// UI-GAP-024 v6: a queued load onto a ferrying transport waits behind its ferry order and never runs (R8); a load
 		// that replaces the queue ends the route (R10)
 		if (Orders::FerryLoadHeld(Doors::Now(), other->id, id, shift)) return false;
@@ -514,17 +518,22 @@ void Pickup::Assist() {
 			const CUnit* u = Doors::Unit(o.unit);
 			if (u == nullptr) continue;
 			if (o.transport) {
-				// DESIGN: one land unit per transport capacity point; Fits (Carry) still refuses what the kind cannot take
 				carriers.push_back({o.unit, std::max(0, u->unitDef->transportCapacity)});
 			} else if (!u->unitDef->canfly) {
 				land.push_back(o.unit);
 			}
 		}
 		if (carriers.empty() || land.empty()) continue;
-		const auto pairs = PK::PairAssist(carriers, land, [](int32_t t, int32_t c) {
+		const Carry* carry = Carry::Find();
+		if (carry == nullptr) continue;
+		std::map<int32_t, Core::Cargo::Transport> plans;
+		const auto pairs = PK::PairAssist(carriers, land, [&](int32_t t, int32_t c) {
 			const CUnit* tu = Doors::Unit(t);
 			const CUnit* cu = Doors::Unit(c);
-			return tu != nullptr && cu != nullptr && cu->GetTransporter() == nullptr && Fits(*tu, *cu);
+			if (tu == nullptr || cu == nullptr || cu->GetTransporter() != nullptr || carry->CommandBarred(*tu, *cu)) return false;
+			auto [it, fresh] = plans.try_emplace(t);
+			if (fresh) it->second = carry->View(*tu);
+			return Core::Cargo::TakePlace(it->second, carry->state.Of(cu->unitDef->id).size, carry->state.room);
 		});
 		std::vector<int32_t> used;
 		for (const auto& [t, c] : pairs) {
@@ -586,8 +595,8 @@ void Pickup::FactoryFerries() {
 		facts.guarding = !q.empty() && q.front().GetID() == CMD_GUARD && q.front().GetNumParams() == 1
 		                 && static_cast<int32_t>(q.front().GetParam(0)) == ff.factory;
 		facts.loaded = static_cast<int32_t>(t->transportedUnits.size());
-		// DESIGN: one rider per transport capacity point, as the assisted move; Fits (Carry) still refuses what it cannot take
 		facts.room = std::max(0, t->unitDef->transportCapacity - facts.loaded);
+		if (const Carry* carry = Carry::Find(); carry != nullptr && carry->Full(*t)) facts.room = 0;
 		int32_t next = -1;
 		for (const int32_t c : riders) {
 			if (const CUnit* cu = Doors::Unit(c); cu != nullptr && Fits(*t, *cu)) { ++facts.waiting; if (next < 0) next = c; }

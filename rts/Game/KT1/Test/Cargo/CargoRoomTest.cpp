@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
+#include "Game/KT1/Core/Pickup/AssistMove.h"
 
 using namespace KT1::Core::Cargo;
 
@@ -86,6 +87,17 @@ std::vector<int32_t> Spread(std::vector<Transport> ts, std::vector<LoadUnit> us)
 Transport Small2() { Transport t; t.hasSlots = true; t.slots = {2, 1, 0}; return t; }   // 2 small, 1 medium, no large
 }
 
+KT1_CASE("CARGO-ASSIST-RESERVE", "13-076 / 13-077: an assisted move reserves size classes before redirecting walkers") {
+	Transport first = Sf11({S, S});
+	Transport second = Sf11();
+	const auto plan = KT1::Core::Pickup::PairAssist({{1, 255}, {2, 255}}, {5, 6, 7}, [&](int32_t id, int32_t rider) {
+		return TakePlace(id == 1 ? first : second, rider == 6 ? L : M, Roster());
+	});
+	KT1_CHECK(plan.size() == 2);
+	KT1_CHECK(plan[0] == std::make_pair(1, 5) && plan[1] == std::make_pair(2, 6));
+	KT1_CHECK(Full(first, Roster()) && Full(second, Roster()));
+}
+
 KT1_CASE("CARGO-SPREAD-OVERFLOW", "port 11-118: six small units over two SF-ORD-11 transports: four in the first, two in the second") {
 	const std::vector<LoadUnit> us(6, LoadUnit{S, 0});
 	KT1_CHECK(Spread({Sf11(), Sf11()}, us) == std::vector<int32_t>({0, 0, 0, 0, 1, 1}));
@@ -93,6 +105,13 @@ KT1_CASE("CARGO-SPREAD-OVERFLOW", "port 11-118: six small units over two SF-ORD-
 
 KT1_CASE("CARGO-SPREAD-BIG-TRANSPORT-FIRST", "port 11-118: the transport with the most small room is filled first") {
 	KT1_CHECK(Spread({Small2(), Sf11()}, {{S, 0}, {S, 0}}) == std::vector<int32_t>({1, 1}));
+}
+
+KT1_CASE("CARGO-SPREAD-COMMAND", "13-091: enough small slots for a large unit does not authorize a commander") {
+	Transport capable = Sf11();
+	capable.carriesCommand = true;
+	KT1_CHECK(Spread({Sf11(), capable}, {{L, 0, true}, {L, 1}}) == std::vector<int32_t>({1, 0}));
+	KT1_CHECK(Spread({Sf11()}, {{L, 0, true}}) == std::vector<int32_t>({-1}));
 }
 
 KT1_CASE("CARGO-SPREAD-LARGE-FIRST", "port 11-118: the large unit goes first even when listed last; the small ones go to the next transport") {
@@ -121,6 +140,14 @@ KT1_CASE("CARGO-CALL-NEARBY", "port 11-118: with none selected, idle transports 
 KT1_CASE("CARGO-CALL-NONE", "port 11-118: nothing selected and nothing idle near: no transports") {
 	const std::vector<Candidate> c = {{1, 5000, 0, false, true}};
 	KT1_CHECK(CallTransports(c, 0, 0, 1024).empty());
+}
+
+KT1_CASE("CARGO-UNLOAD-TARGET", "13-084: unload in reverse order unless named, leaving other riders aboard on a stale order") {
+	const int32_t aboard[] = {8, 3, 6};
+	KT1_CHECK(UnloadTarget(aboard, std::nullopt) == 6);
+	KT1_CHECK(UnloadTarget(aboard, 3) == 3);
+	KT1_CHECK(!UnloadTarget(aboard, 5));
+	KT1_CHECK(!UnloadTarget({}, 3));
 }
 
 KT1_CASE("CARGO-UNLOAD-SPOTS", "port 13-084: the spot under the transport first, then the ring of 8 nearest-first, then the ring of 16") {
