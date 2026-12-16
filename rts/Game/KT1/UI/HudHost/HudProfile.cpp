@@ -8,7 +8,7 @@
 #include "System/FileSystem/FileSystem.h"
 
 #include <algorithm>
-#include <cctype>
+#include <filesystem>
 #include <fstream>
 #include <optional>
 
@@ -25,22 +25,36 @@ constexpr const char* MIGRATED = "Your settings from an earlier version were bro
 constexpr const char* ACTIVE = "LuaUI/Config/active_profile.txt";
 constexpr const char* PROFILES = "LuaUI/Config/profiles/";
 constexpr const char* NAMED = "/kardashev_hud.lua";
-constexpr size_t NAME_MOST = 24;               // DESIGN (2026-12-11): letters of a profile's name
 
 std::optional<std::string> loaded;             // the file of the last load: a save after a switch still goes there
 
 std::string Folder(const std::string& name) { return PROFILES + name; }
-bool Exists(const std::string& name) { return Usable(name) && FileSystem::DirExists(dataDirsAccess.LocateFile(Folder(name))); }
-void Write(const std::string& path, const std::string& text) {
-	std::ofstream out(dataDirsAccess.LocateFile(path, FileQueryFlags::WRITE), std::ios::binary);
+std::string Directory(const std::string& name) { return dataDirsAccess.LocateDir(Folder(name), FileQueryFlags::WRITE); }
+bool Exists(const std::string& name) { return Usable(name) && FileSystem::DirExists(Directory(name)); }
+std::filesystem::path Native(const std::string& path) { return std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())); }
+bool Write(const std::string& path, const std::string& text) {
+	const auto file = dataDirsAccess.LocateFile(path, FileQueryFlags::WRITE | FileQueryFlags::CREATE_DIRS);
+	if (file.empty()) return false;
+	const auto target = Native(file);
+	auto pending = target;
+	pending += ".pending";
+	std::ofstream out(pending, std::ios::binary);
+	if (!out) return false;
 	out << text;
+	out.close();
+	std::error_code error;
+	if (out) {
+		std::filesystem::rename(pending, target, error);
+		if (!error) return true;
+	}
+	std::filesystem::remove(pending, error);
+	return false;
 }
 
 } // namespace
 
 bool Usable(const std::string& name) {
-	if (name.empty() || name.size() > NAME_MOST || name.front() == ' ' || name.back() == ' ') return false;
-	return std::all_of(name.begin(), name.end(), [](unsigned char c) { return std::isalnum(c) != 0 || c == ' ' || c == '-' || c == '_'; });
+	return F::Profile::UsableName(name);
 }
 std::string Active() {
 	CFileHandler in(ACTIVE, SPRING_VFS_RAW);
@@ -53,26 +67,35 @@ std::vector<std::string> Names() {
 	for (std::string dir: CFileHandler::SubDirs(PROFILES, "*", SPRING_VFS_RAW, false)) {
 		while (!dir.empty() && (dir.back() == '/' || dir.back() == '\\')) dir.pop_back();
 		const std::string name = dir.substr(dir.find_last_of("/\\") + 1);
-		if (Usable(name)) out.push_back(name);
+		if (Exists(name)) out.push_back(name);
 	}
 	std::sort(out.begin(), out.end());
 	return out;
 }
-void Use(const std::string& name) {
-	FileSystem::CreateDirectory("LuaUI/Config");
-	Write(ACTIVE, name);
+bool Use(const std::string& name) {
+	return (name.empty() || Exists(name)) && Write(ACTIVE, name);
 }
 bool Create(const std::string& name) {
-	return Usable(name) && !Exists(name) && FileSystem::CreateDirectory(Folder(name));
+	return Usable(name) && !Exists(name) && FileSystem::CreateDirectory(Directory(name));
 }
 bool Remove(const std::string& name) {
-	if (!Exists(name) || name == Active()) return false;
-	const std::string file = Folder(name) + NAMED;
-	if (FileSystem::FileExists(dataDirsAccess.LocateFile(file))) FileSystem::DeleteFile(dataDirsAccess.LocateFile(file, FileQueryFlags::WRITE));
-	return FileSystem::DeleteFile(dataDirsAccess.LocateFile(Folder(name), FileQueryFlags::WRITE));
+	if (!Exists(name)) return false;
+	const std::string directory = Directory(name);
+	const std::string file = directory + NAMED;
+	const auto dir = Native(directory);
+	const auto active = Active();
+	std::error_code ec;
+	if (!active.empty() && (std::filesystem::equivalent(dir, Native(Directory(active)), ec) || ec)) return false;
+	if (std::filesystem::is_symlink(dir, ec) || ec) return false;
+	// Don't delete the settings and then discover the directory cannot be removed.
+	for (std::filesystem::directory_iterator i(dir, ec), end; !ec && i != end; i.increment(ec)) {
+		if (i->path().filename() != Native(file).filename() || !i->is_regular_file(ec)) return false;
+	}
+	if (ec) return false;
+	if (FileSystem::FileExists(file) && !FileSystem::DeleteFile(file)) return false;
+	return FileSystem::DeleteFile(directory);
 }
 std::string File() {
-	if (loaded) return *loaded;
 	const auto name = Active();
 	return name.empty() ? std::string(PATH) : Folder(name) + NAMED;
 }
@@ -93,7 +116,12 @@ Stored Load() {
 	for (const auto& path: paths) {
 		CFileHandler in(path, SPRING_VFS_RAW);
 		std::string text;
-		if (!in.FileExists() || !in.LoadStringData(text)) continue;
+		if (!in.FileExists() && !FileSystem::FileExists(dataDirsAccess.LocateFile(path, FileQueryFlags::WRITE))) continue;
+		if (!in.FileExists() || !in.LoadStringData(text)) {
+			out.profile.keep = true;
+			out.message = INVALID;
+			break;
+		}
 		out.profile = F::Profile::Read(text);
 		const auto read = F::LuaReader::Read(text);
 		const F::Value stamp = read ? read->At("_v") : F::Value();
@@ -109,8 +137,7 @@ Stored Load() {
 void Save(const F::Value& data) {
 	F::Profile profile;
 	profile.data = data;
-	const std::string path = File();
-	FileSystem::CreateDirectory(path.substr(0, path.find_last_of('/')));
+	const std::string path = loaded ? *loaded : File();
 	Write(path, profile.Write());
 }
 

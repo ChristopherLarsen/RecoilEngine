@@ -15,6 +15,19 @@ struct Profile {
 	Value data = Value::Table();      // without its stamp
 	bool keep = false;                // a newer or unreadable file: never written over
 
+	// Profile names are folder names. Keep them portable across platforms.
+	static bool UsableName(std::string_view name) {
+		constexpr size_t MOST = 24;   // DESIGN: profile name input limit
+		if (name.empty() || name.size() > MOST || name.front() == ' ' || name.back() == ' ') return false;
+		std::string upper;
+		for (unsigned char ch: name) {
+			if (!std::isalnum(ch) && ch != ' ' && ch != '-' && ch != '_') return false;
+			upper += static_cast<char>(std::toupper(ch));
+		}
+		if (upper == "CON" || upper == "NUL" || upper == "PRN" || upper == "AUX") return false;
+		return !(upper.size() == 4 && (upper.starts_with("COM") || upper.starts_with("LPT")) && upper[3] >= '1' && upper[3] <= '9');
+	}
+
 	static Profile Read(std::optional<std::string_view> text) {
 		Profile out;
 		if (!text) return out;

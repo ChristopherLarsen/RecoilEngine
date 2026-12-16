@@ -70,7 +70,10 @@ private:
 		if (catalog.maps.empty()) return;
 		const auto side = catalog.sides.empty() ? std::string() : catalog.sides.front();
 		const auto script = F::MenuScript(catalog.maps.front().name, side, host.Folder(), host.ConfigFile(), Facts::MenuScript());
-		HudProfile::Use(name);
+		if (!HudProfile::Use(name)) {
+			host.Toast(T("profiles.switch_failed"), WHY);
+			return;
+		}
 		host.Restart("menu", "app.returning", script);
 	}
 	void Drop(const std::string& name) {

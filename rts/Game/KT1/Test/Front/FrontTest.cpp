@@ -31,6 +31,13 @@ bool Has(const std::string& text, const std::string& part) { return text.find(pa
 
 } // namespace
 
+KT1_CASE("FRONT-PROFILE-NAME", "26-045/046 profile folders reject device aliases, separators and blank names") {
+	for (const auto* name : {"", " N", "A ", "a/b", "a..b", "cOn", "nul", "PRN", "Aux", "com1", "LpT9", "1234567890123456789012345"})
+		KT1_CHECK(!Profile::UsableName(name));
+	for (const auto* name : {"Player 1", "Team_B-3", "Com10", "Auxiliary", "123456789012345678901234"})
+		KT1_CHECK(Profile::UsableName(name));
+}
+
 KT1_CASE("FRONT-PROFILE", "the profile is read without running it, migrated, and written as the Lua writes it") {
 	const std::string text = "return {\n\t[\"_v\"] = 2,\n\t[\"fe\"] = {\n\t\t[\"setup\"] = {\n\t\t\t[1] = 0.5,\n\t\t\t[\"a\\\"b\"] = true,\n\t\t},\n\t},\n}\n";
 	auto p = Profile::Read(text);

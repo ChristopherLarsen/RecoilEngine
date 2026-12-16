@@ -21,10 +21,10 @@ bool Flag(const char* key);    // a true/false setting as last saved
 std::string Active();
 std::vector<std::string> Names();             // without the first one
 bool Usable(const std::string& name);         // letters, digits, spaces, - and _
-void Use(const std::string& name);            // from the next load on
+bool Use(const std::string& name);            // from the next load on
 bool Create(const std::string& name);
 bool Remove(const std::string& name);         // never the first one or the active one
-std::string File();                           // the settings file this session reads and writes
+std::string File();                           // the active file, including during a menu reload
 void Save(const Core::Front::Value& data);
 
 } // namespace KT1::HudProfile
