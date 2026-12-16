@@ -273,6 +273,10 @@ void Brain::GameFrame(int f) {
 			// open_delay is reached, only while a CMD_WAIT is in front (giving it again takes it out; idempotent)
 			Order front;
 			if (!Alive(u) || world.TeamOf(u) != team || world.BeingBuilt(u)) continue;
+			if (KindOf(u) == Kind::Scout) {
+				if (world.CommandCount(u) == 0 && world.Transporter(u) == NONE) ScoutOut(t, u);
+				continue;
+			}
 			const auto opening = t.jobs.find(u);
 			if (KindOf(u) == Kind::Cu && opening != t.jobs.end() && opening->second.what == "gen"
 					&& opening->second.start < F(A.open_delay) && now >= F(A.open_delay)
@@ -368,6 +372,11 @@ void Brain::UnitIdle(int unit, int def, int team) {
 	if (t == nullptr) return;
 	Use(*t);
 	const Kind k = config.DefAt(def).kind;
+	if (k == Kind::Scout) {
+		// Defer an interrupted patrol. A rejected order can itself report idle.
+		t->retask.try_emplace(unit, Frame() + static_cast<float>(config.fps));
+		return;
+	}
 	if (k != Kind::Cu && k != Kind::Engineer) {
 		PoolIdle(*t, unit, k);
 		return;

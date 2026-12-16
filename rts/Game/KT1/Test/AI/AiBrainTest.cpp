@@ -381,7 +381,8 @@ KT1_CASE("AI-SCOUT-EDGE", "14-052 transferred idle scout starts a patrol inside 
 	Fake w;
 	Brain b(w);
 	b.config = MakeConfig();
-	b.config.defs[4].kind = Kind::Scout;
+	b.config.defs[4] = MakeDef("T3-AIR-SCOUT-X", true);
+	b.config.defs[4].canFly = true;
 	b.UseConfig();
 	b.state.started = true;
 	auto& t = b.state.teams[0];
@@ -394,6 +395,30 @@ KT1_CASE("AI-SCOUT-EDGE", "14-052 transferred idle scout starts a patrol inside 
 	if (w.given.empty()) return;
 	const auto& g = w.given.back();
 	KT1_CHECK(g.cmd == CMD_PATROL && g.params.size() == 3 && g.params[0] == 3700 && g.params[2] == 400);
+}
+
+KT1_CASE("AI-ROSTER-WORK", "14-052 deputies join the builder pool and idle scouts resume after a delay") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs[4] = MakeDef("T3-LAND-DEPUTY-A", true);
+	b.config.defs.push_back(MakeDef("T1-AIR-SCOUT-A", true));
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	t.team = 0;
+	t.ex = t.ez = 2000;
+	w.units[7] = {4, 0, {1000, 0, 1000}};
+	w.units[8] = {5, 0, {1000, 0, 1000}};
+	b.UnitGiven(7, 4, 0, 1);
+	KT1_CHECK(t.retask.contains(7) && !t.pool.contains(7));
+	w.units[7].commands = 1;
+	w.frame = 1;
+	b.UnitIdle(8, 5, 0);
+	KT1_CHECK(t.retask.contains(8) && w.given.empty());
+	w.frame += b.config.fps;
+	b.GameFrame(w.frame);
+	KT1_CHECK(t.scoutAlive == 8 && w.given.size() == 2 && w.given[0].unit == 8);
 }
 
 KT1_CASE("AI-ASSIST-EXPIRY", "14-052 only the expired guard is removed, preserving replacement and queued work") {

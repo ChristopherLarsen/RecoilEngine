@@ -27,7 +27,7 @@ Kind KindOfCode(const std::string* code, bool commandUnit) {
 	if (commandUnit) return Kind::Cu;
 	if (code == nullptr) return Kind::None;
 	const std::string& c = *code;
-	if (Has(c, "-ENG-")) return Kind::Engineer;
+	if (Has(c, "-ENG-") || Has(c, "-LAND-DEPUTY-")) return Kind::Engineer;
 	if (Has(c, "-AIRPAD-")) return Kind::AirPad;
 	if (Has(c, "FAC-LAND")) return Kind::FacLand;
 	if (Has(c, "FAC-AIR")) return Kind::FacAir;
@@ -45,7 +45,7 @@ Kind KindOfCode(const std::string* code, bool commandUnit) {
 	if (Has(c, "-RADAR-")) return Kind::Radar;
 	if (Has(c, "-AA-")) return Kind::AaDef;   // after LAND-AA and -NAV-: the anti-air defence structure
 	if (Has(c, "MEX")) return Kind::Mex;
-	if (Has(c, "LAND-SCOUT")) return Kind::Scout;
+	if (Has(c, "LAND-SCOUT") || Has(c, "AIR-SCOUT")) return Kind::Scout;
 	if (Has(c, "LAND-ARTY") || Has(c, "LAND-MML")) return Kind::Arty;
 	if (Has(c, "LAND-MSL")) return Kind::Arty;
 	for (const char* p : {"LAND-TANK", "LAND-BOT", "AMPH-TANK", "HOVER-TANK", "LAND-AMPH", "LAND-ASSAULT", "LAND-SUICIDE", "LAND-MEGA"})
