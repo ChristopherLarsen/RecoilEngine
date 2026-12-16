@@ -281,15 +281,36 @@ void Brain::UnitIdle(int unit, int def, int team) {
 	t->retask[unit] = Frame() + Retask(A.engineer_retask);
 }
 
+// 15-038: KT1 retains the unit on transfer. Replace its old army's bonus
+// without resetting enhancements or issuing a second set of finish orders.
+void Brain::OwnerRates(int unit, const Def& d, int team, int oldTeam) {
+	const auto rates = [&](int owner) -> std::pair<float, float> {
+		Team* t = Find(owner);
+		if (!t) return {1, 1};
+		Use(*t);
+		const bool cheat = config.cheats.count(owner) != 0;
+		return {(cheat ? A.cheat_income : 1.0f) * A.income_bonus, cheat ? config.lobby.buildMult : 1.0f};
+	};
+	const auto [oldIncome, oldBuild] = rates(oldTeam);
+	const auto [income, build] = rates(team);
+	if (income != oldIncome && (d.makeMass > 0 || d.makeEnergy > 0))
+		world.AddExtra(unit, d.makeMass * (income - oldIncome), d.makeEnergy * (income - oldIncome));
+	if (build != oldBuild) world.SetBuildRate(unit, build / oldBuild);
+}
+
+void Brain::UnitGiven(int unit, int def, int team, int oldTeam) {
+	if (team == oldTeam) return;
+	UnitDestroyed(unit, oldTeam);
+	if (world.BuildProgress(unit) >= 1) OwnerRates(unit, config.DefAt(def), team, oldTeam);
+}
+
 void Brain::UnitFinished(int unit, int def, int team) {
 	Team* t = Find(team);
 	if (t == nullptr) return;
 	Use(*t);
 	const Def& d = config.DefAt(def);
 	const Kind k = d.kind;
-	const float bonus = (config.cheats.count(team) != 0 ? A.cheat_income : 1.0f) * A.income_bonus;
-	if (bonus != 1 && (d.makeMass > 0 || d.makeEnergy > 0)) world.SetExtra(unit, d.makeMass * (bonus - 1), d.makeEnergy * (bonus - 1));
-	if (config.cheats.count(team) != 0 && config.lobby.buildMult != 1) world.SetBuildRate(unit, config.lobby.buildMult);   // 15-038
+	OwnerRates(unit, d, team, NONE);
 	if (k == Kind::Naval) {
 		t->navPool.push_back(unit);
 		NavalGroup(*t, d);

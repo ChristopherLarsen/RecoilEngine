@@ -101,7 +101,7 @@ public:
 		else if (callin == "UnitFinished") Run(false, [&](CA::Brain& b) { b.UnitFinished(I(A0), I(A1), I(A2)); });
 		else if (callin == "UnitDamaged") Run(false, [&](CA::Brain& b) { b.UnitDamaged(I(A0), I(A1), I(A2), Or(A7), Or(A7 + 1), Or(A7 + 2)); });   // DESIGN: attacker, its def and team
 		else if (callin == "UnitDestroyed") Run(false, [&](CA::Brain& b) { b.UnitDestroyed(I(A0), I(A2)); });
-		else Run(false, [&](CA::Brain& b) { b.UnitDestroyed(I(A0), I(A3)); });   // given: lost to its old team
+		else Run(false, [&](CA::Brain& b) { b.UnitGiven(I(A0), I(A1), I(A2), I(A3)); });
 		return 0;
 	}
 

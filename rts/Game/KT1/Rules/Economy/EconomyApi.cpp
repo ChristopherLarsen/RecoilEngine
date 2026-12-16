@@ -102,6 +102,19 @@ void SetBase(const SimContext&, int team, CE::Amounts storage) {
 	if (System* system = Writer()) system->SetBase(team, storage);
 }
 
+void AddExtra(const SimContext& context, int unit, CE::Amounts delta) {
+	System* system = Writer();
+	if (!system) return;
+	const auto& ledger = system->Core().Units();
+	if (!ledger.Valid(unit)) return;
+	const auto& u = ledger.At(unit);
+	if (u.hasExtra) {
+		delta.m += u.extra.m;
+		delta.e += u.extra.e;
+	}
+	SetExtra(context, unit, delta);
+}
+
 void SetExtra(const SimContext&, int unit, CE::Amounts perSecond) {
 	Set(CE::Op::Extra, unit, [&](CE::Input& in) { in.amount = perSecond; });
 }

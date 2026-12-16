@@ -58,7 +58,7 @@ public:
 	float Cos(float x) override;
 	float Sin(float x) override;
 	bool Give(int unit, int cmd, const std::vector<float>& params, int opts) override;
-	void SetExtra(int unit, float mass, float energy) override;
+	void AddExtra(int unit, float mass, float energy) override;
 	void SetBuildRate(int unit, float k) override;
 	void SelectLoad(int transport, const std::vector<int>& cands, std::vector<int>& taken, std::vector<int>& left) override;
 	float SiloStore(int unit) override;

@@ -295,11 +295,17 @@ bool EngineWorld::Give(int unit, int cmd, const std::vector<float>& params, int 
 	return true;
 }
 
-void EngineWorld::SetExtra(int unit, float mass, float energy) { Economy::SetExtra(Context(), unit, {mass, energy}); }
+void EngineWorld::AddExtra(int unit, float mass, float energy) { Economy::AddExtra(Context(), unit, {mass, energy}); }
 void EngineWorld::SetBuildRate(int unit, float k) {
 	CUnit* u = unit >= 0 && unit < static_cast<int>(unitHandler.MaxUnits()) ? unitHandler.GetUnit(unit) : nullptr;
-	if (CBuilder* b = dynamic_cast<CBuilder*>(u)) b->buildSpeed *= k;
-	else if (CFactory* f = dynamic_cast<CFactory*>(u)) f->buildSpeed *= k;
+	auto* b = dynamic_cast<CBuilder*>(u);
+	auto* f = dynamic_cast<CFactory*>(u);
+	if (!b && !f) return;
+	// Settlement and construction read work per second. Recoil stores work per frame.
+	const float speed = Economy::Rate(Context(), unit, u->unitDef->buildSpeed) * k;
+	EcoFrameApi::BuildSpeed(unit, speed);
+	if (b) b->buildSpeed = speed * INV_GAME_SPEED;
+	else f->buildSpeed = speed * INV_GAME_SPEED;
 }
 
 void EngineWorld::SelectLoad(int transport, const std::vector<int>& cands, std::vector<int>& taken, std::vector<int>& left) {

@@ -90,7 +90,9 @@ public:
 		if (cmd == CMD_FIGHT && units.count(u) != 0) units[u].commands = 1;   // a move order is queued until the test says it is over
 		return true;
 	}
-	void SetExtra(int, float, float) override {}
+	float rate = 1, extraMass = 0, extraEnergy = 0;
+	void AddExtra(int, float mass, float energy) override { extraMass += mass; extraEnergy += energy; }
+	void SetBuildRate(int, float k) override { rate *= k; }
 	void SelectLoad(int, const std::vector<int>&, std::vector<int>&, std::vector<int>&) override {}
 	float SiloStore(int) override { return -1; }
 	std::vector<int> UpgradeTasks() override { return {}; }
@@ -161,6 +163,32 @@ Config MakeConfig() {
 	return c;
 }
 } // namespace
+
+KT1_CASE("AI-OWNER-RATES", "15-038: income and work bonuses follow the owner of a finished unit") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.cheats.insert(0);
+	b.config.values.cheat_income = 0.5f;
+	b.config.lobby.buildMult = 2;
+	b.config.defs[2].makeMass = 4;
+	b.config.defs[2].makeEnergy = 20;
+	b.UseConfig();
+	b.state.waiting = {0};
+	w.extraMass = 3;
+	w.units[5] = {2, 0, {1000, 0, 1000}, true, 1};
+	b.GameFrame(0);
+	KT1_CHECK(w.rate == 2 && w.extraMass == 1 && w.extraEnergy == -10);
+	w.units[5].team = 1;
+	b.UnitGiven(5, 2, 1, 0);
+	KT1_CHECK(w.rate == 1 && w.extraMass == 3 && w.extraEnergy == 0);
+	w.units[5].team = 0;
+	b.UnitGiven(5, 2, 0, 1);
+	KT1_CHECK(w.rate == 2 && w.extraMass == 1 && w.extraEnergy == -10);
+	w.units[6] = {2, 0, {1000, 0, 1000}, false, 1};
+	b.UnitGiven(6, 2, 0, 1);
+	KT1_CHECK(w.rate == 2 && w.extraMass == 1 && w.extraEnergy == -10);
+}
 
 KT1_CASE("AI-KINDS", "the kind of a code, the command unit first") {
 	const auto K = [](const std::string& c) { return KindOfCode(&c, false); };

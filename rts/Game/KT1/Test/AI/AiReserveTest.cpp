@@ -91,7 +91,7 @@ public:
 	float Cos(float x) override { return std::cos(x); }
 	float Sin(float x) override { return std::sin(x); }
 	bool Give(int u, int cmd, const std::vector<float>& p, int opts) override { given.push_back({u, cmd, p, opts}); return true; }
-	void SetExtra(int, float, float) override {}
+	void AddExtra(int, float, float) override {}
 	void SelectLoad(int, const std::vector<int>&, std::vector<int>&, std::vector<int>&) override {}
 	float SiloStore(int) override { return -1; }
 	std::vector<int> UpgradeTasks() override { return {}; }

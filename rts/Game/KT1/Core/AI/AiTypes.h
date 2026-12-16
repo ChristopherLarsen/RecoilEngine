@@ -223,7 +223,7 @@ public:
 	virtual float Cos(float x) = 0;
 	virtual float Sin(float x) = 0;
 	virtual bool Give(int unit, int cmd, const std::vector<float>& params, int opts) = 0;
-	virtual void SetExtra(int unit, float mass, float energy) = 0;
+	virtual void AddExtra(int unit, float mass, float energy) = 0;
 	virtual void SetBuildRate(int, float) {}                    // a builder's or factory's build rate times k (15-038)
 	virtual void SelectLoad(int transport, const std::vector<int>& cands, std::vector<int>& taken, std::vector<int>& left) = 0;
 	virtual float SiloStore(int unit) = 0;                      // below 0: no silo
