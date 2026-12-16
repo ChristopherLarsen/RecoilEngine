@@ -39,6 +39,11 @@ struct RangeWeapon {
 		range = maxElmos;
 		least = std::max(0.0f, minMapUnits) * HudKit::ELMOS_PER_MU;
 	}
+	// Only stationary selections must already be in reach. A mobile unit
+	// may reposition after the click. The inner radius is centre-to-centre.
+	bool AllowsCursor(bool fixed, float distance, float radius) const {
+		return range > 0.0f && (!fixed || (distance >= least && distance <= range + radius));
+	}
 };
 inline std::string WeaponRole(const std::string& targets, const std::string& arc, const std::string& artillery, bool high) {
 	const auto has = [&](const char* k) { return ("," + targets + ",").find("," + std::string(k) + ",") != std::string::npos; };

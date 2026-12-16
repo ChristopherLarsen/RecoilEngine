@@ -1,8 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "Sim/Misc/CategoryHandler.h"
+#include <cstdlib>
 #include <map>
 #include "InputWorld.h"
+#include "ViewerRules.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 
 #include "Game/Camera.h"
@@ -27,7 +29,21 @@
 namespace KT1::Input {
 
 static const CUnit* Unit(int id) { return unitHandler.GetUnit(id); }
-static bool InSight(const CUnit* u) { return u != nullptr && (gu->spectatingFullView || u->allyteam == gu->myAllyTeam || (u->losStatus[gu->myAllyTeam] & LOS_INLOS) != 0); }
+static bool InSight(const CUnit* u) { return u != nullptr && ViewerRules::InSight(*u); }
+
+// A blueprint preview has no live slot. For a visible allied instance,
+// upgrades can change both its range and whether it is enabled at all.
+static float DisplayRange(const CUnit* live, unsigned index, const WeaponDef& def) {
+	if (!live || index >= live->weapons.size()) return def.range;
+	const CWeapon* slot = live->weapons[index];
+	if (!slot || slot->weaponDef != &def) return def.range;
+	return slot->kt1Off ? 0.0f : slot->range;
+}
+
+static float MinRangeMu(const WeaponDef& def) {
+	const auto it = def.customParams.find("range_min");
+	return it != def.customParams.end() ? std::strtof(it->second.c_str(), nullptr) : 0.0f;
+}
 
 float SplashRadius(int def) {
 	const auto* d = unitDefHandler->GetUnitDefByID(def);
@@ -62,14 +78,20 @@ float BomberHeight(int def) {
 bool CanAttack(int unit, int target) {
 	const CUnit* u = Unit(unit);
 	const CUnit* t = Unit(target);
-	if (u == nullptr || !InSight(t)) return true;                  // unknown: do not refuse
+	if (u == nullptr || !ViewerRules::ReadsAsAlly(*u) || !InSight(t)) return true;   // unknown: do not refuse
 	const UnitDef* d = u->unitDef;
 	if (d->canKamikaze) return true;
-	const bool fixed = !d->canmove && !d->canfly;
+	const bool fixed = d->IsImmobileUnit() || (!d->canmove && !d->canfly);
+	const bool disguised = !ViewerRules::ReadsAsAlly(*t) && t->unitDef->decoyDef;
+	const unsigned category = disguised ? t->unitDef->decoyDef->category : t->category;
+	const float distance = fixed ? u->pos.distance2D(t->pos) : 0.0f;
+	const float radius = fixed && disguised ? t->unitDef->decoyDef->GetModelRadius() : t->radius;
 	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
 		const auto& w = d->GetWeapon(i);
-		if (w.def == nullptr || w.def->isShield || w.def->interceptor > 0 || (w.onlyTargetCat & t->category) == 0) continue;
-		if (!fixed || u->pos.distance2D(t->pos) <= w.def->range + t->radius) return true;
+		if (w.def == nullptr || w.def->isShield || w.def->interceptor > 0 || (w.onlyTargetCat & category) == 0) continue;
+		Core::Input::RangeWeapon ring;
+		ring.SetRadii(DisplayRange(u, i, *w.def), fixed ? MinRangeMu(*w.def) : 0.0f);
+		if (ring.AllowsCursor(fixed, distance, radius)) return true;
 	}
 	return false;
 }
@@ -79,7 +101,7 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 	const auto* d = unitDefHandler->GetUnitDefByID(id);
 	if (d == nullptr) return out;
 	const auto* u = unit >= 0 ? Unit(unit) : nullptr;
-	const bool live = u && (gu->spectatingFullView || u->allyteam == gu->myAllyTeam) && u->unitDef == d;
+	const CUnit* live = u && ViewerRules::ReadsAsAlly(*u) && u->unitDef == d ? u : nullptr;
 	// 06-093: compare the aggregate for each visible overlay category.
 	const auto dps = [](const WeaponDef* w) {
 		return w->damages.GetDefault() * HudUnits::DisplaySalvo(*w) * w->projectilespershot / std::max(w->reload, 0.01f);
@@ -96,22 +118,17 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 	std::map<std::string, float> groupDps;
 	float top = 0.0f;
 	for (unsigned i = 0; i < d->NumWeapons(); ++i)
-		if (const auto* w = d->GetWeapon(i).def; w != nullptr && w->range > 0.0f && !w->isShield)
+		if (const auto* w = d->GetWeapon(i).def; w != nullptr && !w->isShield && DisplayRange(live, i, *w) > 0.0f)
 			top = std::max(top, groupDps[roleOf(w)] += dps(w));
 	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
 		const auto* w = d->GetWeapon(i).def;
-		if (w == nullptr || w->range <= 0.0f || w->isShield) continue;
+		if (w == nullptr || w->isShield) continue;
+		const float reach = DisplayRange(live, i, *w);
+		if (reach <= 0.0f) continue;
 		const auto role = roleOf(w);
 		if (Core::Input::WeakOverlay(groupDps[role], top, exempt, role)) continue;
-		const auto param = [&](const char* key) {
-			const auto found = w->customParams.find(key);
-			return found == w->customParams.end() ? std::string() : found->second;
-		};
 		Core::Input::RangeWeapon r;
-		const auto* slot = live && i < u->weapons.size() ? u->weapons[i] : nullptr;
-		const float reach = slot && slot->weaponDef == w ? slot->range : w->range;
-		if (reach <= 0.0f) continue;
-		r.SetRadii(reach, std::strtof(param("range_min").c_str(), nullptr));
+		r.SetRadii(reach, MinRangeMu(*w));
 		r.role = role;
 		r.interceptor = role == "defence";
 		out.push_back(r);

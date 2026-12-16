@@ -80,6 +80,11 @@ KT1_CASE("INPUT-RING-UNITS", "18-161: inner range follows the map scale while th
 	RangeWeapon ring;
 	ring.SetRadii(256.0f, 6.0f);
 	KT1_CHECK(ring.range == 256.0f && ring.least == 48.0f);
+	KT1_CHECK(!ring.AllowsCursor(true, 47.0f, 4.0f) && ring.AllowsCursor(true, 48.0f, 4.0f));
+	KT1_CHECK(ring.AllowsCursor(true, 260.0f, 4.0f) && !ring.AllowsCursor(true, 261.0f, 4.0f));
+	KT1_CHECK(ring.AllowsCursor(false, 47.0f, 4.0f) && ring.AllowsCursor(false, 500.0f, 4.0f));
+	ring.SetRadii(0.0f, 0.0f);
+	KT1_CHECK(!ring.AllowsCursor(false, 0.0f, 4.0f));
 	ring.SetRadii(300.0f, 0.0f);
 	KT1_CHECK(ring.range == 300.0f && ring.least == 0.0f);
 }

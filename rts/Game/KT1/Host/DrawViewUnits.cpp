@@ -208,7 +208,7 @@ bool DrawView::FireClock(int id, float& done) const {
 	const CUnit* u = SeenUnit(id);
 	if (u == nullptr || !ViewerRules::ReadsAsAlly(*u)) return false;
 	for (const CWeapon* w: u->weapons) {
-		if (w->weaponDef->customParams.find("render_fire_clock") == w->weaponDef->customParams.end()) continue;
+		if (w->kt1Off || w->weaponDef->customParams.find("render_fire_clock") == w->weaponDef->customParams.end()) continue;
 		const int left = w->reloadStatus - gs->frameNum;
 		if (Core::UnitScript::ReloadProgress(left, w->reloadTime, u->reloadSpeed, done)) return true;
 	}
