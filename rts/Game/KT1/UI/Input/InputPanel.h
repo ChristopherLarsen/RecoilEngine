@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Core/Input/CameraFeel.h"
 #include "Game/KT1/Core/Input/Queue.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "lib/lua/include/LuaInclude.h"
@@ -15,6 +16,18 @@ namespace KT1 {
 class InputPanel: public HudKit::Panel {
 protected:
 	explicit InputPanel(const RuleInfo& info): Panel(info) {}
+
+	// Queue editing needs actual indices. Copy only the player's orders,
+	// including a move that the rules are still finishing as a waypoint.
+	static Core::Input::Queue Copyable(lua_State* L, int unit) {
+		Core::Input::Queue out;
+		for (auto& o : HudUnits::Orders(L, unit)) {
+			const bool waypoint = o.id == Core::Orders::CUSTOM_WAYPOINT;
+			if (!o.internal || waypoint)
+				out.push_back({waypoint ? Core::Input::QueueDetail::MOVE : o.id, o.tag, std::move(o.params)});
+		}
+		return out;
+	}
 
 	static Core::Input::Point ToPoint(const HudUnits::Spot& s) { return {s.x, s.y, s.z}; }
 	static HudUnits::Spot ToSpot(const Core::Input::Point& p) { return {p.x, p.y, p.z}; }
