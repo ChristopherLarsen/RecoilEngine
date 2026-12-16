@@ -12,6 +12,14 @@ using namespace KT1::Core::Move;
 
 static bool Near(float a, float b, float tol) { return std::fabs(a - b) <= tol; }
 
+KT1_CASE("MOVE-TRAFFIC-ON-GROUND", "03-019/020 only live ground traffic can trigger a crossing wait or side step") {
+	KT1_CHECK(GroundTraffic(false, false, false, true));
+	KT1_CHECK(!GroundTraffic(false, true, false, true));
+	KT1_CHECK(!GroundTraffic(false, false, true, true));
+	KT1_CHECK(!GroundTraffic(false, false, false, false));
+	KT1_CHECK(!GroundTraffic(true, false, false, true));
+}
+
 KT1_CASE("MOVE-HEAD-ON-SIDE", "03-117 mixed widths choose opposite world sides when meeting head-on") {
 	// Played t1_land_scout_x and t2_land_msl_z. At 1.25 elmos the wide mover alone used to call them in line.
 	constexpr float narrow = 8.0f;

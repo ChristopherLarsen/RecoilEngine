@@ -1297,6 +1297,8 @@ static bool SupComOwnMover(const CUnit* u, const CUnit* owner)
 {
 	if (u == owner || u->allyteam != owner->allyteam || u->moveDef == nullptr || u->moveType == nullptr)
 		return false;
+	if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
+		return false;
 	if (u->moveType->progressState != AMoveType::Active)
 		return false;
 
@@ -4199,6 +4201,8 @@ void CSupComGroundMoveType::UpdateCrossing()
 
 	for (const CUnit* u: *q.units) {
 		if (u == owner || u->allyteam != owner->allyteam)
+			continue;
+		if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
 			continue;
 
 		const CSupComGroundMoveType* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);

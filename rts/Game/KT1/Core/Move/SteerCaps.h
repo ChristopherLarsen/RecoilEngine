@@ -16,6 +16,12 @@
 
 namespace KT1::Core::Move {
 
+// Traffic queries use a horizontal radius. A passenger can still have an
+// active navigator and velocity while crossing above the road.
+inline bool GroundTraffic(bool dead, bool carried, bool flying, bool blocking) {
+	return !dead && !carried && !flying && blocking;
+}
+
 inline constexpr float CORNER_STRAIGHT_COS = 0.98480775f; // DESIGN: cos 10 deg, the queued-corner block's straight-on dead zone
 inline constexpr float CORNER_MIN_COS_HALF = 0.05f;       // DESIGN: the same floor on cos(d / 2) as the queued-corner block
 inline constexpr float CORNER_MIN_SEC = 1e-3f;            // DESIGN: the same floor on sec(d / 2) - 1 as the queued-corner block
