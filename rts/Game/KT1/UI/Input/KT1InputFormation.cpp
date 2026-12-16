@@ -12,6 +12,8 @@
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudDraw.h"
+#include "Game/KT1/Host/DrawShape.h"
+#include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Formations/FormationsRule.h"
 #include "Rendering/GL/glExtra.h"
@@ -569,12 +571,47 @@ private:
 		ribbon.Preview().DrawFormation(ribbon, look);
 		return true;
 	}
+	// Actual assignments only. Sent or dropped units have no formation slot.
+	// Retain the rings at strategic zoom, where the models become unreadable.
+	void Ghosts(const F::Plan& plan, const Zoom& zoom) {
+		const float alpha = I::GhostOpacity(zoom.iconAlpha, ProfileNumber("orderopacity", 1.0f));
+		if (alpha <= 0.0f || plan.slots.empty()) return;
+		const auto view = HudKit::ViewSize();
+		const float yaw = I::GhostYaw(plan.fx, plan.fz);
+		const int team = M::MyTeam();
+		glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT | GL_POLYGON_BIT);
+		glEnable(GL_DEPTH_TEST);
+		glDepthMask(GL_FALSE);
+		glDisable(GL_TEXTURE_2D);
+		glEnable(GL_CULL_FACE);
+		glCullFace(GL_BACK);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glColor4f(0.62f, 0.88f, 1.0f, alpha);
+		for (const auto& slot: plan.slots) {
+			const auto facts = U::Seen(slot.id);
+			if (!facts.valid || facts.team != team) continue;
+			const auto* def = U::Find(facts.def);
+			if (!def) continue;
+			const float y = I::GhostHeight(U::Height(slot.x, slot.z), def->canFly, def->floats || def->minWaterDepth > 0);
+			const auto screen = HudScene::OnScreen({slot.x, y, slot.z});
+			if (screen.z >= 1.0f || screen.x < 0 || screen.x > view.width || screen.y < 0 || screen.y > view.height) continue;
+			glPushMatrix();
+			glTranslatef(slot.x, y, slot.z);
+			glRotatef(yaw, 0.0f, 1.0f, 0.0f);
+			DrawShape::UnitDef(facts.def, team, true, false);
+			glPopMatrix();
+		}
+		glPopAttrib();
+	}
+
 	// the real slots and a short facing arrow. Colours PLACEHOLDER
 	void Draw(const std::string& style) {
-		if (!preview || !drag) return;
+		if (hidden || !preview || !drag) return;
 		const auto& plan = *preview->plan;
 		const auto& p = drag->press;
 		const auto zoom = ZoomNow();
+		Ghosts(plan, zoom);
 		if (DrawRibbon(style, plan, p, zoom)) return;
 		const float slot = plan.slot * Core::HudKit::ELMOS_PER_MU, length = slot * ARROW, y = U::Height(p.x, p.z) + LIFT;
 		const SColor colour(0.95f, 0.9f, 0.6f, 0.8f * I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true));   // PLACEHOLDER

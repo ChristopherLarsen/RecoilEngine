@@ -8,9 +8,26 @@
 #include "../Formations/FormationLayout.h"
 #include "Queue.h"
 
+#include <cmath>
+#include <numbers>
+
 namespace KT1::Core::Input {
 
 namespace F = Formations;
+
+// Static unit models face +Z at zero yaw. A ghost uses the accepted formation
+// direction, including while the cursor is waiting for the next facing update.
+inline float GhostYaw(float fx, float fz) {
+	return std::atan2(fx, fz) * (180.0f / std::numbers::pi_v<float>);
+}
+inline float GhostHeight(float ground, bool flying, bool floating) {
+	constexpr float clearance = 1.0f, airLift = 8.0f; // elmos above the placement plane
+	return (flying || floating ? std::max(0.0f, ground) : ground) + (flying ? airLift : clearance);
+}
+inline float GhostOpacity(float iconAlpha, float orderOpacity) {
+	constexpr float opacity = 0.42f;
+	return opacity * std::clamp(1.0f - iconAlpha, 0.0f, 1.0f) * std::clamp(orderOpacity, 0.0f, 1.0f);
+}
 
 constexpr int CMD_FORMATION = 39410;      // DESIGN: the formation order's id
 constexpr float TRAVEL_DRAG = 24.0f;      // DESIGN (2026-10-27): map units; a longer drag moves the group as one

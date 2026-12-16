@@ -8,6 +8,14 @@
 
 using namespace KT1::Core::Input;
 
+KT1_CASE("FORMATION-GHOST", "placement models follow accepted facing, clear water and fade at icon zoom") {
+	KT1_CHECK(GhostYaw(0, 1) == 0 && std::fabs(GhostYaw(1, 0) - 90.0f) < 0.01f);
+	KT1_CHECK(std::fabs(GhostYaw(-1, 0) + 90.0f) < 0.01f);
+	KT1_CHECK(GhostHeight(-50, false, true) > 0 && GhostHeight(-50, false, false) < 0);
+	KT1_CHECK(GhostHeight(120, true, false) > GhostHeight(120, false, false));
+	KT1_CHECK(GhostOpacity(1, 1) == 0 && GhostOpacity(0, 0) == 0 && GhostOpacity(0.5f, 1) > 0);
+}
+
 namespace {
 
 // a press at (100, 0, 100): the countdown armed, the last accepted point at the press
