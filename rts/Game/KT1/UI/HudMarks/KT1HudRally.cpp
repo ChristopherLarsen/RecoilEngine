@@ -116,8 +116,7 @@ private:
 	}
 };
 
-// Where the placement's outlines are drawn (REQ BLD-010 v2 R1, R11): HudPlacement draws them, with the adjacency partners and whether
-// strategic icons show (R10). Replaces code/LuaUI/Widgets/gfx_build_grid.lua. Switch: mod option kt1_placementgrid.
+// Placement computes contact for every site. Suppress the grid at icon zoom (BLD-010 R10).
 class PlacementGrid final: public HudKit::Panel {
 public:
 	PlacementGrid(): Panel(PanelInfo("PlacementGrid", "LuaUI/Widgets/gfx_build_grid.lua")) {}
@@ -132,21 +131,8 @@ protected:
 	void Update(float) override {
 		const bool icons = ArgNumber(0) > 0.0f;
 		const int top = lua_gettop(L);
-		std::vector<int> ids;
-		if (HudGlue::Send(L, "UnitMarks", "preview", 0) > 0 && lua_istable(L, -1)) {
-			const int list = lua_gettop(L);
-			for (int i = 1; i <= static_cast<int>(lua_objlen(L, list)); ++i) {
-				lua_rawgeti(L, list, i);
-				lua_getfield(L, -1, "other");
-				ids.push_back(static_cast<int>(lua_tonumber(L, -1)));
-				lua_pop(L, 2);                     // DESIGN: the row and its value
-			}
-		}
-		lua_settop(L, top);
-		lua_checkstack(L, static_cast<int>(ids.size()) + LUA_MINSTACK);
 		lua_pushboolean(L, icons);
-		for (const int id: ids) lua_pushinteger(L, id);
-		HudGlue::Send(L, "HudPlacement", "grid", static_cast<int>(ids.size()) + 1);
+		HudGlue::Send(L, "HudPlacement", "grid", 1);
 		lua_settop(L, top);
 	}
 	int Event(const std::string&) override {

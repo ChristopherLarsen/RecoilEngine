@@ -1,8 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Row, rectangle and template placement of structures with its site ghosts (code/LuaUI/Widgets/hud_placement.lua) and the
 // placement outlines (gfx_build_grid.lua). Step argument: the order lines are off (which cursor colour file is in use). The
-// widgets forward the mouse, Esc and the draw call-ins, and hand over the adjacency partners and whether icons are shown.
+// widgets forward the mouse, Esc and the draw call-ins, and report whether icons are shown.
 
+#include "Game/KT1/Core/EconomyRules/Adjacency.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/KT1Register.h"
@@ -45,6 +46,7 @@ protected:
 			{"callin", "DrawWorld", "world"},
 			{"shutdown", "", "shutdown", {"hudOrderLines.off"}},
 			{"api", "hudPlacement.Dragging", "dragging"},
+			{"api", "hudPlacement.Contacts", "contacts"},
 			{"api", "hudPlacement.Stamp", "stamping"},
 		}};
 	}
@@ -88,6 +90,16 @@ protected:
 		else if (name == "stamping") return Answer(stamp.has_value());
 		else if (name == "armstamp") ArmStamp();
 		else if (name == "shown") return PushShown();
+		else if (name == "contacts") {
+			lua_newtable(L);
+			int count = 0;
+			if (gridShown) for (const auto& o: existing) {
+				if (o.look != P::Look::ELIGIBLE) continue;
+				lua_pushinteger(L, o.unit);
+				lua_rawseti(L, -2, ++count);   // DESIGN: return the highlighted units
+			}
+			return 1;
+		}
 		else if (name == "hover") {
 			if (!hover) return 0;
 			for (const float v: {hover->x, hover->y, hover->z}) lua_pushnumber(L, v);
@@ -99,10 +111,10 @@ protected:
 			EnginePreview(false);
 		} else if (name == "grid") Grid();
 		else if (name == "world") World();
-		else if (name == "outlines") {
-			for (const auto& o: gridShown ? existing : std::vector<Outline>()) H::DrawOutline(o.x, o.z, o.size, o.look);
-			for (const auto& o: gridShown ? outlined : std::vector<Outline>()) H::DrawOutline(o.x, o.z, o.size, o.look);
-			if (gridShown) H::DrawEnd();
+		else if (name == "outlines" && gridShown) {
+			for (const auto& o: existing) H::DrawOutline(o.x, o.z, o.size, o.look);
+			for (const auto& o: outlined) H::DrawOutline(o.x, o.z, o.size, o.look);
+			H::DrawEnd();
 		}
 		return 0;
 	}
@@ -111,7 +123,7 @@ private:
 	using Sites = std::vector<H::Site>;
 	struct Gesture { int def = 0; P::Point a; Sites sites; };
 	struct Part { int def = 0, facing = 0; float x = 0, z = 0; };
-	struct Outline { float x = 0, z = 0; P::Size size; P::Look look = P::Look::VALID; };
+	struct Outline { float x = 0, z = 0; P::Size size; P::Look look = P::Look::VALID; int unit = 0; };
 
 	int Answer(bool v) const {
 		lua_pushboolean(L, v);
@@ -269,7 +281,12 @@ private:
 		H::DrawEnd();
 	}
 
-	// arguments: strategic icons are shown, then my units that share an adjacency bonus with the site
+	// Edge contact brightens both skirts, including in a row or a template. UnitMarks handles economic links.
+	static bool Contact(const Outline& site, const Outline& unit) {
+		constexpr float HALF = 0.5f;   // DESIGN: half extents, in elmos
+		return Core::EconomyRules::Adjacency::SideContact(site.x - unit.x, site.z - unit.z,
+			site.size.w * HALF, site.size.h * HALF, unit.size.w * HALF, unit.size.h * HALF, P::SQUARE);
+	}
 	void Grid() {
 		outlined.clear();
 		gridShown = false;
@@ -284,13 +301,19 @@ private:
 		if (outlined.empty()) return;
 		gridShown = true;
 		const float now = HudKit::Now();
-		if (scanned && now - *scanned < REFRESH) return;
-		scanned = now;
-		std::set<int> linked;
-		for (int i = 1; !ArgNil(i); ++i) linked.insert(static_cast<int>(ArgNumber(i)));
-		existing.clear();
-		for (const auto& u: H::OwnInView(L))
-			existing.push_back({u.x, u.z, H::SkirtSize(u.def, u.facing), linked.contains(u.unit) ? P::Look::ELIGIBLE : P::Look::EXISTING});
+		if (!scanned || now - *scanned >= REFRESH) {
+			scanned = now;
+			existing.clear();
+			for (const auto& u: H::OwnInView(L))
+				existing.push_back({u.x, u.z, H::SkirtSize(u.def, u.facing), P::Look::EXISTING, u.unit});
+		}
+		for (auto& unit: existing) {
+			unit.look = P::Look::EXISTING;
+			for (auto& site: outlined) {
+				if (site.look == P::Look::BLOCKED || !Contact(site, unit)) continue;
+				site.look = unit.look = P::Look::ELIGIBLE;
+			}
+		}
 	}
 
 	// the quarter turn is kept per kind of structure (DESIGN)
