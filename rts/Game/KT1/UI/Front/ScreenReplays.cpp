@@ -373,6 +373,16 @@ private:
 	void Delete(const Replay& r) {
 		host.Confirm(T("replays.delete_title"), T("replays.delete_confirm", One(r.name)), T("replays.delete"), [this, file = r.file, name = r.name] {
 			const bool removed = FileSystem::DeleteFile(dataDirsAccess.LocateFile(file, FileQueryFlags::WRITE));
+			if (removed) {
+				Value labels = Kept("replayNames");
+				labels.Set(Value(name), Value());
+				host.Remember("replayNames", labels);
+				for (const char* key: {"replayLengths", "replayResults"}) {
+					Value cache = Kept(key);
+					F::ForgetDemo(cache, name);
+					host.Remember(key, cache);
+				}
+			}
 			host.Echo("replay delete " + name + (removed ? " true" : " nil (" + Path(file) + ")"));
 			sel = 0;
 			Scan();

@@ -148,6 +148,13 @@ std::string Demo(int gameTime, int winners, const std::string& stamp = {}) {
 }
 
 KT1_CASE("FRONT-DEMO", "a recording's start script, length and result") {
+	KT1_CHECK(Saves::ReplaySuggestion("Iron Badlands 0.0.1") == "Iron_Badlands_0_0_1");
+	KT1_CHECK(Saves::ReplaySuggestion("AUX") == "Replay" && Saves::ReplaySuggestion("") == "Replay");
+	KT1_CHECK(Saves::Wrong(Saves::ReplaySuggestion(std::string(42, 'x'))).empty());
+	Value cache = Value::Table();
+	for (const char* key: {"a.sdfz|10", "a.sdfz|11", "ba.sdfz|10"}) cache.Set(Value(key), Value(1));
+	ForgetDemo(cache, "a.sdfz");
+	KT1_CHECK(cache.entries.size() == 1 && cache.At(Value("ba.sdfz|10")).Int(0) == 1);
 	const auto won = DemoReader::Read(Demo(90, 1));
 	KT1_CHECK(won && won->game == "K 1" && won->map == "Flat 0.0.3" && won->players.size() == 2 && won->length == 90 && won->startTime == 1000);
 	KT1_CHECK(won && won->Result() == "won:Bot");

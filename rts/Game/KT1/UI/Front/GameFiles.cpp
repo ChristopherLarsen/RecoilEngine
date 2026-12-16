@@ -154,7 +154,7 @@ void GameFiles::SaveReplayDialog() {
 	d.title = T("game.save_replay");
 	d.buttons.push_back({.label = T("game.save"), .primary = true, .fn = [this] { KeepReplay(typed); }, .before = [this] { return CheckName(); }});
 	d.buttons.push_back({.label = T("game.cancel"), .cancel = true});
-	NameDialog(std::move(d), M::MapName().substr(0, 30));   // KT1 lint: allow frame-literal the name box's length
+	NameDialog(std::move(d), F::Saves::ReplaySuggestion(M::MapName()));
 }
 void GameFiles::KeepReplay(const std::string& name) {
 	if (!M::Replay()) {   // the recording is written when the match ends: the replay list shows it under this name
@@ -286,6 +286,11 @@ void GameFiles::ReplayDialog() {
 	for (const auto& f: CFileHandler::DirList("demos/", "*.sdfz", SPRING_VFS_RAW, false)) files.push_back({f, Cut(f, ".sdfz")});
 	std::stable_sort(files.begin(), files.end(), [](const File& a, const File& b) { return a.name > b.name; });   // the name starts with the date
 	if (files.size() > MOST) files.resize(MOST);
+	const Value labels = host.Recall("replayNames");
+	for (auto& file: files) {
+		const auto label = labels.At(Value(file.name + ".sdfz")).Str();
+		if (!label.empty()) file.name = label + "  (" + file.name + ")";
+	}
 	ShowReplays();
 }
 void GameFiles::ShowReplays() {

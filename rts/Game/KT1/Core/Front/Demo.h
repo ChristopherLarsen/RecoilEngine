@@ -174,6 +174,15 @@ private:
 	std::vector<std::pair<int, std::string>> sides;   // ally team, name
 };
 
+// Cache keys contain the full filename and compressed byte count. Retire
+// every size of the removed recording without affecting similarly named files.
+inline void ForgetDemo(Value& cache, const std::string& file) {
+	const std::string prefix = file + "|";
+	std::erase_if(cache.entries, [&](const auto& entry) {
+		return entry.first.kind == Value::Kind::String && entry.first.s.starts_with(prefix);
+	});
+}
+
 // "<date>_<time>-<ms>_<map>_<engine version>.sdfz"
 struct DemoName {
 	std::string date, map = "?", version = "?";

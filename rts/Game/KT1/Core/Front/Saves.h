@@ -28,6 +28,17 @@ struct Saves {
 		if (base.size() == 4 && (base.starts_with("com") || base.starts_with("lpt")) && std::isdigit(static_cast<unsigned char>(base[3])) != 0) return "reserved";
 		return {};
 	}
+	// The default should work unchanged, even for a versioned map title.
+	static std::string ReplaySuggestion(const std::string& map) {
+		std::string name;
+		for (const unsigned char c: map) {
+			if (name.size() == LONGEST) break;
+			if (std::isalnum(c) || c == '-' || c == '_') name += static_cast<char>(c);
+			else if (!name.empty() && name.back() != '_') name += '_';
+		}
+		while (!name.empty() && name.back() == '_') name.pop_back();
+		return Wrong(name).empty() ? name : "Replay";
+	}
 	// #32: single player only, and no save after the end
 	static bool CanSave(bool several, bool ended, bool replay) { return !several && !ended && !replay; }
 	static bool CanLoad(bool several, bool replay) { return !several && !replay; }
