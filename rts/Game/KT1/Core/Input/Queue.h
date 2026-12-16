@@ -140,11 +140,23 @@ inline bool SharesWaypoint(const Queue& queue, int command, const Point& pos, st
 // Never send WAIT to a refused order or toggle a pre-existing pause off.
 struct UpgradePause {
 	int def = 0, issued = 0;
+	bool shifted = false;
+	std::optional<unsigned> queuedTag = {};
 	enum class Step { Pending, Pause, Drop };
 	Step Next(int frame, float fps, int ownedDef, bool started, bool paused) const {
 		if (ownedDef != def || frame < issued || frame - issued > 2 * fps) return Step::Drop;
 		if (frame == issued || !started) return Step::Pending;
 		return paused ? Step::Drop : Step::Pause;
+	}
+	// Shift may leave the order behind a long build. Only the actual queued
+	// command extends the wait. Once it disappears, unrelated jobs are safe.
+	Step Observe(int frame, float fps, int ownedDef, bool started, bool paused, std::optional<unsigned> tag) {
+		if (!shifted || (!queuedTag && !tag)) return Next(frame, fps, ownedDef, started, paused);
+		if (ownedDef != def || frame < issued || (queuedTag && tag && *queuedTag != *tag)) return Step::Drop;
+		if (started) return paused ? Step::Drop : Step::Pause;
+		if (!tag) return Step::Drop;
+		queuedTag = tag;
+		return Step::Pending;
 	}
 };
 

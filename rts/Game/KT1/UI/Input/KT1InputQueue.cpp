@@ -28,6 +28,7 @@ namespace {
 namespace I = Core::Input;
 namespace M = HudMatch;
 namespace U = HudUnits;
+constexpr int CMD_UPGRADE = 39300;   // DESIGN: eco_upgrade.lua (ECO-011)
 constexpr int DOCK = 39500;               // DESIGN: the game's order id
 
 constexpr char NAME[] = "InputQueue";
@@ -225,7 +226,6 @@ private:
 	}
 	// port 17-118: the own structure under the pointer gets the upgrade order; none there: the selected structures that offer it
 	void UpgradeHovered(bool pause) {
-		constexpr int CMD_UPGRADE = 39300;   // DESIGN: eco_upgrade.lua's order (ECO-011)
 		const auto m = Input::Mouse();
 		const auto t = Input::TraceAt(m.x, m.y);
 		const auto targets = I::UpgradeTargets(t.kind == Input::Hit::Unit ? t.id : -1, M::Selection(), [](int u) {
@@ -236,7 +236,7 @@ private:
 		for (const int u: targets) {
 			upgradePauses.erase(u);
 			if (pause && U::Rule(u, "eco_upgrade_state").value_or(0) == 0)
-				upgradePauses[u] = {U::Seen(u).def, M::Frame()};
+				upgradePauses[u] = {U::Seen(u).def, M::Frame(), U::Keys().shift, {}};
 		}
 		Input::Give(L, targets, CMD_UPGRADE, {}, U::Keys().shift ? Input::SHIFT : 0);
 	}
@@ -244,16 +244,21 @@ private:
 	void PauseStartedUpgrades() {
 		using Step = I::UpgradePause::Step;
 		std::vector<int> pause;
-		std::erase_if(upgradePauses, [&](const auto& entry) {
-			const int u = entry.first;
+		for (auto it = upgradePauses.begin(); it != upgradePauses.end();) {
+			const int u = it->first;
+			auto& request = it->second;
 			const auto* d = U::TeamOf(u) == M::MyTeam() ? U::Of(L, u) : nullptr;
-			if (!d) return true;
-			const auto q = d->factory ? U::FactoryOrders(L, u, 1) : U::Orders(L, u, 1);
-			const auto step = entry.second.Next(M::Frame(), M::FramesPerSecond(), d->id,
-				U::Rule(u, "eco_upgrade_state").value_or(0) > 0, !q.empty() && q.front().id == U::CMD_WAIT_ID);
+			if (!d) { it = upgradePauses.erase(it); continue; }
+			const int most = request.shifted ? -1 : 1;
+			const auto q = d->factory ? U::FactoryOrders(L, u, most) : U::Orders(L, u, most);
+			std::optional<unsigned> tag;
+			if (request.shifted) for (const auto& order: q) if (order.id == CMD_UPGRADE) { tag = order.tag; break; }
+			const auto step = request.Observe(M::Frame(), M::FramesPerSecond(), d->id,
+				U::Rule(u, "eco_upgrade_state").value_or(0) > 0, !q.empty() && q.front().id == U::CMD_WAIT_ID, tag);
 			if (step == Step::Pause) pause.push_back(u);
-			return step != Step::Pending;
-		});
+			if (step == Step::Pending) ++it;
+			else it = upgradePauses.erase(it);
+		}
 		if (!pause.empty()) U::Give(L, pause, U::CMD_WAIT_ID);
 	}
 	// 17-140: protect work in progress, including a mobile producer's
@@ -404,20 +409,34 @@ private:
 		const auto grows = Input::GrowsAs(def, false);   // final tiers still take rings
 		const auto* d = U::Find(def);
 		if (!d || !d->Structure()) return false;
-		capTaps.Press(target);
+		const auto sel = M::Selection();
+		if (std::none_of(sel.begin(), sel.end(), [this](int id) {
+			const auto* b = U::Of(L, id);
+			return b && b->builder && !b->factory;
+		})) return false;
 		const int tier = I::KindOf(*d, {}).tier;
 		const bool artillery = d->Param("eco_code").find("-ARTY-") != std::string::npos;
 		const auto options = static_cast<unsigned char>(ArgNumber(2));
+		const bool shift = (options & Input::SHIFT) != 0;
+		const bool upgrading = U::Rule(target, "eco_upgrade_state").value_or(0.0f) > 0;
+		if (upgrading && !shift) capTaps = {};
+		else capTaps.Press(target);
 		if (grows == Input::Grows::Extractor) {
 			const auto fabricators = ProfileString("cap_fabs");
-			const bool upgrading = U::Rule(target, "eco_upgrade_state").value_or(0.0f) > 0;
-			if (capTaps.Fabricators(tier, upgrading, (options & Input::SHIFT) != 0, fabricators))
+			if (capTaps.Fabricators(tier, upgrading, shift, fabricators)) {
+				capTaps = {};
 				return RingUnit(target, "MFAB", fabricators == "all" ? I::Ring::Second : I::Ring::Corners, options);
-			return ProfileString("cap_extractor") != "off" && RingUnit(target, "MSTOR", I::Ring::Sides, options);
+			}
+			if (!capTaps.BasicRing(tier, upgrading, shift) || ProfileString("cap_extractor") == "off") return false;
+			if (tier == 1 || (tier == 2 && !upgrading)) capTaps = {};
+			return RingUnit(target, "MSTOR", I::Ring::Sides, options);
 		}
-		if (grows == Input::Grows::Radar || d->Param("eco_code").find("-OMNI-") != std::string::npos)
-			return ProfileString("cap_radar") != "off" && RingUnit(target, "PGEN", I::Ring::Perimeter, options);
-		if (artillery && ProfileString(tier >= 3 ? "cap_artend" : "cap_art") != "off")
+		if (grows == Input::Grows::Radar || d->Param("eco_code").find("-OMNI-") != std::string::npos) {
+			if (!capTaps.BasicRing(tier, upgrading, shift) || ProfileString("cap_radar") == "off") return false;
+			capTaps = {};
+			return RingUnit(target, "PGEN", I::Ring::Perimeter, options);
+		}
+		if (artillery && tier >= 2 && ProfileString(tier >= 3 ? "cap_artend" : "cap_art") != "off")
 			return RingUnit(target, "PGEN", I::Ring::Perimeter, options);
 		return false;
 	}

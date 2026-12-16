@@ -230,6 +230,12 @@ KT1_CASE("INPUT-UPGRADE-PAUSE", "pause newly accepted upgrades once, ignoring de
 	KT1_CHECK(p.Next(102, 30, 34, true, false) == Step::Pause);
 	KT1_CHECK(p.Next(102, 30, 34, true, true) == Step::Drop && p.Next(102, 30, 35, true, false) == Step::Drop);
 	KT1_CHECK(p.Next(125, 10, 34, false, false) == Step::Drop);
+	UpgradePause queued{34, 100, true, {}};
+	KT1_CHECK(queued.Observe(101, 30, 34, false, false, 20) == Step::Pending);
+	KT1_CHECK(queued.Observe(601, 30, 34, false, false, 20) == Step::Pending);
+	KT1_CHECK(queued.Observe(602, 30, 34, false, false, 21) == Step::Drop);
+	KT1_CHECK(queued.Observe(602, 30, 34, false, false, {}) == Step::Drop);
+	KT1_CHECK(queued.Observe(602, 30, 34, true, false, {}) == Step::Pause);
 }
 
 KT1_CASE("INPUT-UPGRADE-TARGETS", "an eligible hovered structure takes priority, otherwise use enabled selected structures") {
@@ -692,8 +698,13 @@ KT1_CASE("INPUT-RING", "port 10-013, 10-014: a ring's pieces touch the structure
 	const I::Half mex{16, 16};
 	I::CapTaps taps;
 	taps.Press(1);
+	KT1_CHECK(!taps.BasicRing(1, false, true) && !taps.BasicRing(1, true, true));
+	KT1_CHECK(taps.BasicRing(2, false, false) && !taps.BasicRing(2, true, true));
+	KT1_CHECK(taps.BasicRing(3, false, false));
 	KT1_CHECK(!taps.Fabricators(3, false, true, "inner"));
 	taps.Press(1);
+	KT1_CHECK(taps.BasicRing(1, true, true) && taps.BasicRing(2, true, true));
+	KT1_CHECK(!taps.BasicRing(1, true, false) && !taps.BasicRing(2, true, false));
 	KT1_CHECK(taps.Fabricators(3, false, true, "inner") && !taps.Fabricators(3, false, true, "off"));
 	KT1_CHECK(!taps.Fabricators(2, true, true, "all") && !taps.Fabricators(3, false, false, "inner"));
 	taps.Press(1);

@@ -23,6 +23,11 @@ struct CapTaps {
 		count = target != last ? 1 : count < 3 ? count + 1 : 3;
 		last = target;
 	}
+	// The first assist on an upgrade belongs to the upgrade itself.
+	bool BasicRing(int tier, bool upgrading, bool shift) const {
+		return tier == 3 || (tier == 2 && !upgrading) ||
+			((tier == 1 || tier == 2) && upgrading && shift && count >= 2);
+	}
 	bool Fabricators(int tier, bool upgrading, bool shift, std::string_view setting) const {
 		if (!shift || setting == "off") return false;
 		return (tier == 2 && upgrading && count >= 3) || (tier == 3 && count >= 2);
