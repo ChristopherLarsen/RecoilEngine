@@ -185,9 +185,13 @@ public:
 	void SetOccupant(int i, const std::string& label) {
 		auto& s = cfg.slots[i];
 		if (s.kind == "me" && label != "Me") return;
+		const bool wasAI = s.kind == "ai";
 		if (label == "Me") for (auto& o: cfg.slots) if (o.kind == "me" && &o != &s) o.kind = "open";
 		s.kind = label == "Me" ? "me" : label == "Remote" ? "human" : label == "Open" ? "open" : label == "Closed" ? "closed" : "ai";
-		if (s.kind == "ai") s.difficulty = label == "AI Cheating" ? "cheating" : "normal";
+		if (s.kind == "ai") {
+			s.difficulty = label == "AI Cheating" ? "cheating" : "normal";
+			if (!wasAI) s.level = cfg.Option("ai_level");
+		}
 		ResolveColours(cfg, &s);
 		AutoTeams(cfg.Option("auto_teams"));
 	}

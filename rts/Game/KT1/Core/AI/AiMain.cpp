@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "Game/KT1/Core/AI/AiBrain.h"
+#include "Game/KT1/Core/AI/AiPersonality.h"
 #include "Game/KT1/Core/Common/DetMath.h"
 
 namespace KT1::Core::AI {
@@ -58,6 +59,22 @@ void Brain::Setup(int team) {
 	}
 	const auto setting = config.settings.find(team);
 	t.setting = setting != config.settings.end() ? setting->second : "level_standard";
+	// 14-027: resolve only when creating an army. Its saved setting is already concrete.
+	if (t.setting == "level_random") {
+		std::vector<std::string> styles;
+		for (const auto& [name, values] : config.levels) if (name.starts_with("style_")) styles.push_back(name);
+		t.setting = styles.empty() ? "level_standard" : styles[world.Random(static_cast<int>(styles.size())) - 1];
+	} else if (t.setting == "level_adaptive") {
+		constexpr int GRID = 16;   // DESIGN: sample the centre of each cell for the water share
+		int wet = 0;
+		for (int x = 0; x < GRID; ++x)
+			for (int z = 0; z < GRID; ++z)
+				if (world.Height((static_cast<float>(x) + 0.5f) * config.mapX / GRID, (static_cast<float>(z) + 0.5f) * config.mapZ / GRID) < 0) ++wet;
+		auto pick = Personality::PickAdaptive({std::max(config.mapX, config.mapZ) / MU, static_cast<float>(wet) / (GRID * GRID)});
+		std::replace(pick.begin(), pick.end(), ' ', '_');
+		const auto style = "style_" + pick;
+		t.setting = config.levels.contains(style) ? style : "level_standard";
+	}
 	struct Foe { int team; float x, z, d; };
 	std::vector<Foe> foes;
 	for (const int o : world.Teams()) {

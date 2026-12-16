@@ -167,6 +167,25 @@ Config MakeConfig() {
 }
 } // namespace
 
+KT1_CASE("AI-STYLE-SETUP", "14-027: random draws once and adaptive applies the map style to the live army") {
+	for (bool random : {true, false}) {
+		Fake w;
+		Brain b(w);
+		b.config = MakeConfig();
+		b.config.settings[0] = random ? "level_random" : "level_adaptive";
+		b.config.levels["style_defensive"] = {{"engineer_cap", 5}};
+		b.config.levels["style_tech"] = {{"engineer_cap", 3}};
+		b.config.mapX = b.config.mapZ = 8192;
+		b.UseConfig();
+		b.state.waiting = {0};
+		b.GameFrame(1);
+		KT1_CHECK(b.state.teams.at(0).setting == "style_defensive" && b.Now().engineer_cap == 5);
+		b.AfterLoad();
+		b.GameFrame(2);
+		KT1_CHECK(w.draws == (random ? 1 : 0));
+	}
+}
+
 KT1_CASE("AI-EXTRACTOR-ORDER", "14-075: the live brain orders one eligible upgrade and can retry after cancellation") {
 	Fake w;
 	Brain b(w);

@@ -327,7 +327,7 @@ KT1_CASE("FRONT-FACTS", "switch lines, the build stamp, a game to rejoin") {
 }
 
 KT1_CASE("FRONT-AI-LEVELS", "the room's AI levels are settings the AI knows, each once") {
-	const std::set<std::string> known = {"level_low", "level_hard", "style_mixed", "style_early_attack", "style_defensive", "style_tech"};
+	const std::set<std::string> known = {"level_low", "level_hard", "style_mixed", "style_early_attack", "style_defensive", "style_tech", "level_adaptive", "level_random"};
 	std::set<std::string> settings, rooms;
 	for (const auto& l: AI_LEVELS) {
 		KT1_CHECK(known.contains(l.setting));
@@ -335,6 +335,13 @@ KT1_CASE("FRONT-AI-LEVELS", "the room's AI levels are settings the AI knows, eac
 		rooms.insert(l.room);
 	}
 	KT1_CHECK(settings == known && rooms.size() == known.size());
+	auto c = Maps();
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh(c.maps[0].name);
+	s.SetOption("ai_level", Value("adaptive"));
+	s.SetOccupant(2, "AI Cheating");
+	KT1_CHECK(s.cfg.slots[1].level == "adaptive" && s.cfg.slots[2].level == "adaptive");
+	KT1_CHECK(Has(MatchScript::Text(s.cfg, {}), "ai_levels=1:level_adaptive,2:level_adaptive;"));
 }
 
 KT1_CASE("FRONT-AUTOTEAMS-SIDES", "auto teams split the armies by their start's side of the map's middle, or by odd and even slots") {

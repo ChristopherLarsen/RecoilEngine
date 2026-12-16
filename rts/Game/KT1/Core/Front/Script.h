@@ -8,11 +8,11 @@
 
 namespace KT1::Core::Front {
 
-// AI-009: the room's level or style and the setting the AI reads; every setting is one of gamedata/ai_values.lua levels (the
-// Lua case front_ai_levels checks it)
+// AI-009: room level to setting. Random and adaptive resolve to configured styles at AI setup.
 struct AiLevel { const char* room; const char* setting; };
 inline constexpr AiLevel AI_LEVELS[] = {{"low", "level_low"}, {"hard", "level_hard"}, {"mixed", "style_mixed"},
-	{"early_attack", "style_early_attack"}, {"defensive", "style_defensive"}, {"tech", "style_tech"}};
+	{"early_attack", "style_early_attack"}, {"defensive", "style_defensive"}, {"tech", "style_tech"},
+	{"random", "level_random"}, {"adaptive", "level_adaptive"}};
 
 // what a script takes from the running game
 struct ScriptFacts {

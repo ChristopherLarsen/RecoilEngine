@@ -322,7 +322,7 @@ void ReadValues(CA::Config& c) {
 	});
 	// AI-009 (Q66): one setting per army, "<team>:<setting>,..."; unknown or missing: level_standard
 	for (const auto& [team, name] : CA::OptionPairs(MF::Option("ai_levels"), ':', CA::WORD_TEXT)) {
-		if (c.levels.contains(name)) c.settings[std::atoi(team.c_str())] = name;
+		if (c.levels.contains(name) || name == "level_adaptive" || name == "level_random") c.settings[std::atoi(team.c_str())] = name;
 		else c.settings.erase(std::atoi(team.c_str()));
 	}
 	for (const int t : CA::OptionNumbers(MF::Option("ai_cheat_teams"))) c.cheats.insert(t);

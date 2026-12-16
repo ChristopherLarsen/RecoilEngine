@@ -116,7 +116,7 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.rows.back().choices.push_back({Value("removed"), "skirmish.off", ""});
 	o.Switch("Game", "civilian_reveal", 1, true, {1, 0});   // 15-041: reveal civilian structures by default
 	o.Named("AI", "ai_difficulty", true, {"normal", "cheating"});
-	o.Named("AI", "ai_level", false, {"standard", "low", "hard", "mixed", "early_attack", "defensive", "tech"});
+	o.Named("AI", "ai_level", false, {"standard", "low", "hard", "mixed", "early_attack", "defensive", "tech", "random", "adaptive"});
 	o.Named("AI", "ai_names", true, {"handles", "numbered"});
 	o.Switch("AI", "ai_replacement", 0, true, {0, 1});
 	{   // 15-038: the cheating AI's multipliers, 0.5 to 5.9 by tenths, 1.5 by default (PARITY:CheatMult, PARITY:BuildMult)
