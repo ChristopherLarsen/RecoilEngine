@@ -7,6 +7,7 @@
 #include "FeatureMemPool.h"
 #include "FeatureHandler.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Core/Move/PropPath.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -246,7 +247,13 @@ void CFeature::Initialize(const FeatureLoadParams& params)
 	quadField.AddFeature(this);
 
 	ChangeTeam(team);
-	UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS, def->collidable);
+	// MAP-001 R6: movement depends on the map prop tag, not the model's mass
+	// or building restrictions. Plants keep contact for the knockdown event.
+	using KT1::Core::Move::PropContact;
+	const auto contact = KT1::Core::Move::PropPath(def->customParams);
+	const bool solid = contact == PropContact::Default ? def->collidable : contact != PropContact::PassThrough;
+	if (contact == PropContact::Solid) crushable = false;
+	UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS, solid);
 	Block();
 
 	MoveTypes::RegisterFeatureForUnitTrapCheck(this);

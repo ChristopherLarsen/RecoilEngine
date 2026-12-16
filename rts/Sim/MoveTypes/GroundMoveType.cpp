@@ -19,6 +19,8 @@
 #include "MoveMath/MoveMath.h"
 #include "Sim/Ecs/Registry.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Game/KT1/Core/Move/PropPath.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GeometricObjects.h"
 #include "Sim/Misc/ModInfo.h"
@@ -3278,7 +3280,8 @@ void CGroundMoveType::HandleFeatureCollisions(
 		if (CMoveMath::IsNonBlocking(collidee, &colliderInfo))
 			continue;
 
-		if (!CMoveMath::CrushResistant(*colliderMD, collidee)){
+		const bool crushed = !CMoveMath::CrushResistant(*colliderMD, collidee);
+		if (crushed) {
 			auto& events = Sim::registry.get<FeatureCrushEvents>(owner->entityReference);
 			events.value.emplace_back(collider, collidee, crushImpulse);
 		}
@@ -3291,6 +3294,11 @@ void CGroundMoveType::HandleFeatureCollisions(
 			auto& events = Sim::registry.get<FeatureCollisionEvents>(owner->entityReference);
 			events.value.emplace_back(collider, collidee);
 		}
+
+		// MAP-002: keep both contact events, but never bounce or reroute
+		// against a plant about to fall.
+		if (crushed && KT1::Core::Move::PropPath(collidee->def->customParams) == KT1::Core::Move::PropContact::KnockDown)
+			continue;
 
 		if (!collidee->IsMoving()) {
 			if (HandleStaticObjectCollision(collider, collidee, colliderMD,  colliderParams.y, collideeParams.y,  separationVect, (!atEndOfPath && !atGoal), true, false, curThread)) {
