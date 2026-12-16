@@ -19,6 +19,10 @@
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 
 #include "Game/GameHelper.h"
+#include "Game/SupComBuildSnap.h"
+#include "Game/KT1/Core/Placement/TerrainHeights.h"
+#include <cmath>
+#include <cstdlib>
 #include "Map/Ground.h"
 #include "Map/MapDamage.h"
 #include "Map/ReadMap.h"
@@ -356,6 +360,37 @@ void CUnitLoader::GiveUnits(const std::string& objectName, float3 pos, int amoun
 
 
 
+namespace {
+void LevelSite(const CUnit& unit)
+{
+	// KT1 fine-grid structures use the placement skirt, which may exceed the blocking footprint.
+	const auto& params = unit.unitDef->customParams;
+	const auto dimension = [&](const char* key, int squares) {
+		const auto it = params.find(key);
+		if (it != params.end()) {
+			char* end = nullptr;
+			const float size = std::strtof(it->second.c_str(), &end);
+			if (size > 0.0f && std::isfinite(size) && *end == '\0') return size;
+		}
+		return static_cast<float>(squares * SQUARE_SIZE);
+	};
+	const auto horizontal = params.find("horizontal_skirt");
+	const bool level = horizontal != params.end() && (horizontal->second == "1" || horizontal->second == "true");
+	const auto site = KT1::Core::Placement::Foundation::Skirt(unit.pos.x, unit.pos.z,
+		dimension("place_x", unit.unitDef->xsize), dimension("place_z", unit.unitDef->zsize),
+		(unit.buildFacing & 1) != 0, SQUARE_SIZE, mapDims.mapx, mapDims.mapy);
+	const float* heights = readMap->GetCornerHeightMapSynced();
+	const bool changed = site.Level(level,
+		[heights](int x, int z) { return heights[z * mapDims.mapxp1 + x]; },
+		[](int x, int z, float h) { readMap->SetHeight(z * mapDims.mapxp1 + x, h); });
+	if (changed)
+		mapDamage->RecalcArea(site.x0, site.x1, site.z0, site.z1);
+	// The requested build elevation came from the old surface. Seat the structure before its first draw.
+	if (unit.moveType != nullptr)
+		unit.moveType->SlowUpdate();
+}
+}
+
 void CUnitLoader::FlattenGround(const CUnit* unit)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -372,6 +407,9 @@ void CUnitLoader::FlattenGround(const CUnit* unit)
 		return;
 	if (unit->FloatOnWater() && unit->IsInWater())
 		return;
+
+	if (SupComBuildSnap::Fine(unitDef))
+		return LevelSite(*unit);
 
 	// if we are float-capable, only flatten
 	// if the terrain here is above sea level
@@ -397,6 +435,9 @@ void CUnitLoader::RestoreGround(const CUnit* unit)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const UnitDef* unitDef = unit->unitDef;
+	// KT1 skirt edits are permanent, including cancellation and destruction.
+	if (SupComBuildSnap::Fine(unitDef))
+		return;
 
 	if (mapDamage->Disabled())
 		return;

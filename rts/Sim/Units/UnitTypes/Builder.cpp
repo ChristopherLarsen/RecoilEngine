@@ -12,6 +12,7 @@
 #include "Map/Ground.h"
 #include "Map/MapDamage.h"
 #include "Map/SupComTerrain.h"
+#include "Game/SupComBuildSnap.h"
 #include "Map/ReadMap.h"
 #include "System/SpringMath.h"
 #include "Sim/Features/Feature.h"
@@ -933,14 +934,18 @@ bool CBuilder::StartBuild(BuildInfo& buildInfo, CFeature*& feature, bool& inWait
 		return false;
 
 	const UnitDef* buildeeDef = buildInfo.def;
-	const UnitLoadParams buildeeParams = {buildeeDef, this, buildInfo.pos, ZeroVector, -1, team, buildInfo.buildFacing, true, false};
+	// The fine-grid skirt is applied once at creation, not by the stock per-step terraform job.
+	const bool allowTerraform = buildeeDef->levelGround && !mapDamage->Disabled();
+	const bool skirt = allowTerraform && SupComBuildSnap::Fine(buildeeDef);
+	const UnitLoadParams buildeeParams = {buildeeDef, this, buildInfo.pos, ZeroVector, -1, team, buildInfo.buildFacing, true, skirt};
 
 	CUnit* buildee = unitLoader->LoadUnit(buildeeParams);
+	if (buildee == nullptr)
+		return false;
 
 	// floating structures don't terraform the seabed
 	const bool buildeeOnWater = (buildee->FloatOnWater() && buildee->IsInWater());
-	const bool allowTerraform = (!mapDamage->Disabled() && buildeeDef->levelGround);
-	const bool  skipTerraform = (buildeeOnWater || buildeeDef->IsAirUnit() || !buildeeDef->IsImmobileUnit());
+	const bool  skipTerraform = (skirt || buildeeOnWater || buildeeDef->IsAirUnit() || !buildeeDef->IsImmobileUnit());
 
 	if (!allowTerraform || skipTerraform) {
 		// skip the terraforming job

@@ -3,6 +3,7 @@
 // tools/test/cases/bld_placement.lua (same ids where the case is the same). Units, sites and ids are the tests' own.
 
 #include "Game/KT1/Core/Placement/PlacementRules.h"
+#include "Game/KT1/Core/Placement/TerrainHeights.h"
 #include "Game/KT1/Core/Placement/PlacementSite.h"
 #include "Game/KT1/Core/Placement/PlacementKinds.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -14,6 +15,36 @@
 namespace {
 
 using namespace KT1::Core::Placement;
+
+KT1_CASE("TERRAIN-HEIGHT-UPDATE", "05-007/013: single height vertices invalidate adjacent cells at both map edges") {
+	int lo = 4, hi = 4;
+	KT1_CHECK(HeightUpdateRange(lo, hi, 8) && lo == 3 && hi == 5);
+	lo = hi = 0;
+	KT1_CHECK(HeightUpdateRange(lo, hi, 8) && lo == 0 && hi == 1);
+	lo = hi = 8;
+	KT1_CHECK(HeightUpdateRange(lo, hi, 8) && lo == 7 && hi == 8);
+	lo = 1; hi = 6;
+	KT1_CHECK(HeightUpdateRange(lo, hi, 8) && lo == 1 && hi == 6);
+	lo = hi = 9;
+	KT1_CHECK(!HeightUpdateRange(lo, hi, 8));
+}
+
+KT1_CASE("TERRAIN-SKIRT", "05-030: use rotated placement bounds, with a tilted surface or a horizontal corner mean") {
+	const auto f = Foundation::Skirt(24, 24, 16, 32, true, 8, 6, 6);
+	KT1_CHECK(f.x0 == 1 && f.x1 == 5 && f.z0 == 2 && f.z1 == 4);
+	const auto cut = Foundation::Skirt(4, 44, 16, 16, false, 8, 6, 6);
+	KT1_CHECK(cut.x0 == 0 && cut.x1 == 2 && cut.z0 == 4 && cut.z1 == 6);
+	float h[7][7] = {};
+	h[2][1] = 2; h[2][5] = 6; h[4][1] = 10; h[4][5] = 22;
+	const auto read = [&](int x, int z) { return h[z][x]; };
+	const auto write = [&](int x, int z, float value) { h[z][x] = value; };
+	KT1_CHECK(f.Level(false, read, write));
+	KT1_CHECK(h[2][3] == 4 && h[3][3] == 10 && h[4][3] == 16 && h[3][4] == 12);
+	KT1_CHECK(!f.Level(false, read, write));
+	KT1_CHECK(f.Level(true, read, write));
+	KT1_CHECK(h[2][1] == 10 && h[4][5] == 10 && h[3][4] == 10 && h[3][0] == 0 && h[1][3] == 0);
+	KT1_CHECK(!f.Level(true, read, write));
+}
 
 KT1_CASE("PLACEMENT-DEPOSIT-ROWS", "02-064/066: preserve deposit dimensions without creating malformed sites") {
 	KT1::Data::Node root;

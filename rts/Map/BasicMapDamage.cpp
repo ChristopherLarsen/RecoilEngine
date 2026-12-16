@@ -2,6 +2,7 @@
 
 
 #include "BasicMapDamage.h"
+#include "Game/KT1/Core/Placement/TerrainHeights.h"
 #include "ReadMap.h"
 #include "MapInfo.h"
 #include "Rendering/Env/GrassDrawer.h"
@@ -232,13 +233,11 @@ void CBasicMapDamage::RecalcArea(int x1, int x2, int y1, int y2)
 	if (!readMap->GetHeightMapUpdated())
 		return;
 
-	x1 = std::max(x1, 0); x2 = std::clamp(x2, x1, mapDims.mapx);
-	y1 = std::max(y1, 0); y2 = std::clamp(y2, y1, mapDims.mapy);
-
-	// do not bother with zero-area updates
-	const SRectangle updRect(x1, y1, x2, y2);
-	if (updRect.GetArea() <= 0)
+	// LevelHeightMap and SetHeightMapFunc can edit a single vertex or a line.
+	using KT1::Core::Placement::HeightUpdateRange;
+	if (!HeightUpdateRange(x1, x2, mapDims.mapx) || !HeightUpdateRange(y1, y2, mapDims.mapy))
 		return;
+	const SRectangle updRect(x1, y1, x2, y2);
 
 	readMap->UpdateHeightMapSynced(updRect);
 	featureHandler.TerrainChanged(x1, y1, x2, y2);
