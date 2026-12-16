@@ -85,6 +85,16 @@ struct Source {
 	std::array<bool, KINDS> has{};
 	std::array<Field, FIELDS> field;
 	int8_t landed = NONE, under = NONE;   // as the readers see them; NONE: not said yet
+	void Resize(Kind kind, float radius) {
+		r[kind] = radius > 0 ? radius : 0;
+		has[kind] = r[kind] > 0;
+		// Water-only sight still uses the vision path to follow layer changes.
+		if (kind == VISION || kind == WATER_VISION) has[VISION] = r[VISION] > 0 || has[WATER_VISION];
+	}
+	float LiveSight(float mu, float landedShare) const {
+		const float live = under == 1 && has[WATER_VISION] ? r[WATER_VISION] : r[VISION];
+		return live * mu * (landed == 1 ? landedShare : 1.0f);
+	}
 	bool NeedsFinish() const { for (const Field& f : field) if (f.has) return true; return false; }
 	bool Any() const { for (const bool h : has) if (h) return true; return false; }
 };

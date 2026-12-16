@@ -301,14 +301,19 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 	for (const auto& s : out.vision) if (s.army != gaia) explored.Mark(s.army, s.x, s.z, s.radius);
 	for (const auto& d : out.drop) book.Drop(d.a, d.b, *this);
 	for (const auto& e : out.events) FactEvent(e);
-	for (const auto& r : out.radii) {
-		CUnit* u = unitHandler.GetUnit(r.unit);
-		if (u == nullptr) continue;
-		LuaRulesParams::Param& p = u->modParams["int_vision_live"];
-		p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_ALLIED;
-		p.value.emplace<float>(r.elmos);
-	}
+	for (const auto& r : out.radii)
+		if (CUnit* u = unitHandler.GetUnit(r.unit)) ApplySight(*u, r.elmos);
 	for (const auto& p : out.fin) Finish(f, p.a, p.b);
+}
+
+void IntelCoverage::ApplySight(CUnit& u, float elmos) {
+	auto& p = u.modParams["int_vision_live"];
+	p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_ALLIED;
+	p.value.emplace<float>(elmos);
+	const int radius = static_cast<int>(std::clamp(elmos, 0.0f, static_cast<float>(MAX_UNIT_SENSOR_RADIUS)));
+	if (radius == u.realLosRadius) return;
+	u.realLosRadius = radius;
+	u.ChangeLos(radius, u.realAirLosRadius);
 }
 
 void IntelCoverage::FactEvent(const IntelFactsApi::Event& e) {
@@ -320,12 +325,7 @@ void IntelCoverage::FactEvent(const IntelFactsApi::Event& e) {
 			IC::Source& s = it->second;
 			s.landed = e.on ? 1 : 0;
 			// MOV-015 v5: the engine's own sight follows the landed share of whichever radius is live (vision, or water vision under water), restored whole on takeoff
-			if (s.has[IC::VISION]) {
-				const float live = (s.under == 1 && s.has[IC::WATER_VISION] ? s.r[IC::WATER_VISION] : s.r[IC::VISION]) * elmosPerMu;
-				const float r = live * (e.on ? state.values[V::LandedVision] : 1.0f);
-				u->realLosRadius = std::clamp(static_cast<int>(r), 0, MAX_UNIT_SENSOR_RADIUS);   // as Spring.SetUnitSensorRadius(u, "los", r)
-				u->ChangeLos(u->realLosRadius, u->realAirLosRadius);
-			}
+			if (s.has[IC::VISION]) ApplySight(*u, s.LiveSight(elmosPerMu, state.values[V::LandedVision]));
 		}
 		LuaRulesParams::Param& p = u->modParams["int_landed"];   // as Spring.SetUnitRulesParam writes it, { allied = true }
 		p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_ALLIED;
@@ -334,10 +334,8 @@ void IntelCoverage::FactEvent(const IntelFactsApi::Event& e) {
 	}
 	if (it == state.sources.end() || !it->second.has[IC::VISION]) return;
 	IC::Source& s = it->second;
-	const float r = (e.on && s.has[IC::WATER_VISION] ? s.r[IC::WATER_VISION] : s.r[IC::VISION]) * elmosPerMu * (s.landed == 1 ? state.values[V::LandedVision] : 1.0f);
-	u->realLosRadius = std::clamp(static_cast<int>(r), 0, MAX_UNIT_SENSOR_RADIUS);   // as Spring.SetUnitSensorRadius(u, "los", r)
-	u->ChangeLos(u->realLosRadius, u->realAirLosRadius);
 	s.under = e.on ? 1 : 0;
+	ApplySight(*u, s.LiveSight(elmosPerMu, state.values[V::LandedVision]));
 }
 
 bool IntelCoverage::IsCloaked(const CUnit& u, const IC::Def& d) const {

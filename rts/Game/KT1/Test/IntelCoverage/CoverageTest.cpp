@@ -45,6 +45,22 @@ KT1_CASE("INTCOV-ALLIANCE-REFRESH", "12-010/058: refresh once per mutual allianc
 	KT1_CHECK(!s.UpdateGroup(0, {0}));
 }
 
+KT1_CASE("INTCOV-LIVE-RADIUS", "12-014/021: ordinary, water-only, landed and disabled sight share the same unit conversion") {
+	Source s;
+	s.Resize(VISION, 25);
+	KT1_CHECK(s.LiveSight(8, 0.5f) == 200);
+	s.landed = 1;
+	KT1_CHECK(s.LiveSight(8, 0.5f) == 100);
+	s.Resize(WATER_VISION, 12);
+	s.Resize(VISION, 0);
+	KT1_CHECK(s.has[VISION] && s.LiveSight(8, 0.5f) == 0);
+	s.under = 1;
+	s.landed = 0;
+	KT1_CHECK(s.LiveSight(8, 0.5f) == 96);
+	s.Resize(WATER_VISION, 0);
+	KT1_CHECK(!s.has[VISION] && s.LiveSight(8, 0.5f) == 0);
+}
+
 KT1_CASE("INTCOV-PLAN", "the periods of the production values at 30 steps a second") {
 	const Plan p = Plan::From(Production(), 30);
 	KT1_CHECK(p.production);

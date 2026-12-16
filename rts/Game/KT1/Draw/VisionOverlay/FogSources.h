@@ -45,7 +45,6 @@ private:
 	struct DefFacts {
 		float radius = -1.0f;
 		bool flies = false;
-		bool dynamic = false;
 	};
 	float landed = 1.0f;
 	std::vector<DefFacts> defs;

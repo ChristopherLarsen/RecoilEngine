@@ -88,6 +88,7 @@ private:
 	void FreeAllFields(int32_t keepStamp);
 	void Facts(int32_t f, bool all0);
 	void FactEvent(const IntelFactsApi::Event& e);
+	void ApplySight(CUnit& u, float elmos);
 	void Finish(int32_t f, int32_t slot, int32_t flags);
 	void DrawField(int32_t f, int32_t unit, size_t k, Core::IntelCoverage::Field& field, int32_t army, float x, float z);
 	bool IsCloaked(const CUnit& u, const Core::IntelCoverage::Def& d) const;

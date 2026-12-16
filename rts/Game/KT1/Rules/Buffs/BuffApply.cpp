@@ -59,9 +59,11 @@ void Intel(CUnit& u, IC::Kind kind, const CB::Sum& s) {
 }
 
 void Vision(CUnit& u, const CB::Sum& s) {
+	// Additive bonuses are expressed in map units. Coverage applies them once
+	// before converting the result to engine units and updating the fog.
+	if (IntelCoverage::Find() != nullptr) return Intel(u, IC::VISION, s);
 	u.realLosRadius = std::clamp(static_cast<int>(CB::Apply(u.unitDef->losRadius, s)), 0, MAX_UNIT_SENSOR_RADIUS);   // KT1 lint: allow direct-write the buff layer owns this while a vision buff is on
 	u.ChangeLos(u.realLosRadius, u.realAirLosRadius);
-	Intel(u, IC::VISION, s);
 }
 
 void Splash(CUnit& u, const CB::Sum& s) {

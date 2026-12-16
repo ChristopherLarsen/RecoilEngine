@@ -215,15 +215,16 @@ void IntelCoverage::FakesGone(int32_t jammer) {
 // GG.Int.SetRadius (engine cases)
 void IntelCoverage::SetRadius(int32_t unit, IC::Kind kind, float r) {
 	IC::Source& s = state.sources[unit];
-	const bool on = r > 0;
-	s.has[kind] = on;
-	s.r[kind] = on ? r : 0;
+	s.Resize(kind, r);
+	if (kind == IC::VISION || kind == IC::WATER_VISION) {
+		if (CUnit* u = unitHandler.GetUnit(unit)) ApplySight(*u, s.LiveSight(elmosPerMu, state.values[V::LandedVision]));
+	}
 	if (kind >= IC::FIELD0) {
 		IC::Field& f = s.field[kind - IC::FIELD0];
 		// A disabled field is skipped by Finish. Remove its old circle while we still know its owner.
 		if (f.pc.placed) SupComIntIndex::FreeC(IC::KIND_NAME[kind], f.pc.a, unit);
 		f = IC::Field{};
-		f.has = on;
+		f.has = s.has[kind];
 		f.r = s.r[kind];
 	}
 	IntelFactsApi::Unsettle(unit);
