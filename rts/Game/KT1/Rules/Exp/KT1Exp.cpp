@@ -31,7 +31,6 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/UnitHandler.h"
-#include "Sim/Weapons/Weapon.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -342,14 +341,14 @@ void Exp::Frame(int32_t f) {
 		}
 	}
 	// port 13-099: a one-shot unit goes the step after its weapon fires (no wreck, no blast), and is killed when its fuel
-	// runs out, as the original's guided missile aircraft; stateless (a fired weapon is reloading)
+	// runs out. A queued command, transfer or freeze can set a reload timer
+	// without an action. The saved lastFireWeapon timestamp records an actual use.
 	for (const int32_t def : oneShots) {
 		for (int team = 0; team < teamHandler.ActiveTeams(); ++team) {
 			const std::vector<CUnit*> list = unitHandler.GetUnitsByTeamAndDef(team, def);   // a copy: kills change it
 			for (CUnit* u : list) {
 				if (u == nullptr || u->beingBuilt || u->isDead) continue;
-				bool fired = false;
-				for (const CWeapon* w : u->weapons) fired = fired || w->reloadStatus > f;
+				const bool fired = u->lastFireWeapon > 0;
 				float fuel = 1;
 				const bool empty = FuelApi::Active() && FuelApi::Get(u->id, fuel) && fuel <= 0;
 				if (fired) u->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_KILLED_CHEAT);
