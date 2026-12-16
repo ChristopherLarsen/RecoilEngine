@@ -200,6 +200,9 @@ KT1_CASE("ECOS-OVERFLOW", "a surplus goes to allies with room in equal parts up 
 	rules.side[3] = 1;
 	DrawAll(s, 0, rules);
 	KT1_CHECK_EQ(s.ArmyOf(0).given.m, 20.0f);
+	KT1_CHECK_EQ(s.ArmyOf(1).received.m, 1.0f);
+	KT1_CHECK_EQ(s.ArmyOf(2).received.m, 19.0f);
+	KT1_CHECK_EQ(s.ArmyOf(3).received.m, 0.0f);
 	KT1_CHECK_EQ(s.Store(0).m, 100.0f);
 	KT1_CHECK_EQ(s.Store(1).m, 100.0f);
 	KT1_CHECK_EQ(s.Store(2).m, 19.0f);
@@ -224,6 +227,8 @@ KT1_CASE("ECOS-OVERFLOW-IDLE", "an idle ally keeps its balances and accepts only
 		KT1_CHECK_EQ(s.Store(0).m, 7.0f);
 		KT1_CHECK_EQ(s.Store(0).e, sharing ? 10.0f : 8.0f);
 		KT1_CHECK_EQ(s.ArmyOf(1).given.e, sharing ? 2.0f : 0.0f);
+		KT1_CHECK_EQ(s.ArmyOf(0).received.e, s.ArmyOf(1).given.e);
+		KT1_CHECK_EQ(s.ArmyOf(1).after.e - s.ArmyOf(1).max.e, sharing ? 3.0f : 5.0f);
 		KT1_CHECK_EQ(s.Store(1).e, 10.0f);
 		KT1_CHECK(!s.ArmyOf(2).active);
 	}

@@ -48,6 +48,8 @@ void AddStats(CTeam& team, const CE::Army& a) {
 	s.energyUsed += a.drawn.e;                                      // KT1 lint: allow direct-write a live system only (Close)
 	s.metalSent += a.given.m;                                       // KT1 lint: allow direct-write a live system only (Close)
 	s.energySent += a.given.e;                                      // KT1 lint: allow direct-write a live system only (Close)
+	s.metalReceived += a.received.m;                                 // KT1 lint: allow direct-write a live system only (Close)
+	s.energyReceived += a.received.e;                               // KT1 lint: allow direct-write a live system only (Close)
 	s.metalExcess += std::max(0.0f, a.after.m - a.max.m);           // KT1 lint: allow direct-write a live system only (Close)
 	s.energyExcess += std::max(0.0f, a.after.e - a.max.e);          // KT1 lint: allow direct-write a live system only (Close)
 }
@@ -119,11 +121,13 @@ void System::WriteFields() {
 
 void System::WriteParams() {
 	for (int32_t team = 0; team < step.Teams(); ++team) {
-		if (!step.ArmyOf(team).active) continue;
 		::CTeam& t = *teamHandler.Team(team);
+		const bool active = step.ArmyOf(team).active;
+		// Clear previously published values after the last producer or consumer disappears.
+		if (!active && t.modParams.find("eco_income_m") == t.modParams.end()) continue;
 		const CE::Spend spend = step.SpendOf(team);
-		SetParam(t, "eco_income_m", step.Income(team, CE::MASS, world));
-		SetParam(t, "eco_income_e", step.Income(team, CE::ENERGY, world));
+		SetParam(t, "eco_income_m", active ? step.Income(team, CE::MASS, world) : 0.0f);
+		SetParam(t, "eco_income_e", active ? step.Income(team, CE::ENERGY, world) : 0.0f);
 		SetParam(t, "eco_request_m", spend.requested.m);
 		SetParam(t, "eco_request_e", spend.requested.e);
 		SetParam(t, "eco_granted_m", spend.granted.m);

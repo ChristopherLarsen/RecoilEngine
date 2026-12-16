@@ -68,6 +68,7 @@ struct Army {
 	Amounts after;                 // stored + income - drawn, then the overflow; the store written (before the clamp)
 	Amounts given;                 // surplus passed to allies (MCH-004 R4)
 	bool gave = false;
+	Amounts received;              // overflow credited this settle, consumed by statistics before save
 };
 
 } // namespace KT1::Core::Economy

@@ -237,8 +237,9 @@ void EconomyStep::CloseArmies(Step now) {
 	const Step wait = Count(values.fieldRestartSeconds, values.stepsPerSecond);
 	for (int32_t team = 0; team < Teams(); ++team) {
 		const Army& a = settlement.ArmyOf(team);
-		if (!a.active) continue;
 		Team& t = armies[static_cast<size_t>(team)];
+		// Empty ticks have no unmet demand. Let the previous stall age out.
+		if (!a.active && !t.hasPower) continue;
 		t.power.Settle(a.share[ENERGY], now, window, wait);
 		t.hasPower = true;
 		t.drawnTotal.m = t.drawnTotal.m + a.drawn.m;
@@ -256,8 +257,11 @@ void EconomyStep::Close(Step now, const World& world) {
 	const float tps = values.settlesPerSecond;
 	for (int32_t team = 0; team < Teams(); ++team) {
 		const Army& a = settlement.ArmyOf(team);
-		if (!a.active) continue;
 		Spend& s = armies[static_cast<size_t>(team)].spend;
+		if (!a.active) {
+			s = {};
+			continue;
+		}
 		s.requested.m = s.requested.m + (a.request.m * tps - s.requested.m) * weight;
 		s.requested.e = s.requested.e + (a.request.e * tps - s.requested.e) * weight;
 		s.granted.m = s.granted.m + (a.drawn.m * tps - s.granted.m) * weight;

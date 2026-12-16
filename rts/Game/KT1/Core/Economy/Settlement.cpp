@@ -265,6 +265,7 @@ void Settlement::Overflow(const OverflowRules& rules) {
 					Army& w = Active(other);   // write both stores back, including any untouched balance
 					const float give = std::min(each, Of(w.max, res) - Of(w.after, res));
 					Of(w.after, res) = Of(w.after, res) + give;
+					Of(w.received, res) += give;
 					surplus = surplus - give;
 					if (Of(w.after, res) < Of(w.max, res) - SURPLUS_LEFT) room[kept++] = other;
 				}

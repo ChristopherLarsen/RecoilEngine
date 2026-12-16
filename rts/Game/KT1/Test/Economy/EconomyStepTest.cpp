@@ -104,6 +104,24 @@ KT1_RATE_CASE("ECOS-DISPLAY-RATES", "HUD uses charged upkeep, income and accepte
 	KT1_CHECK(Near(units.Rates(8, 1, false).used.m, 0));
 }
 
+KT1_RATE_CASE("ECOS-STEP-IDLE", "an idle army clears spending and ages out its previous shortfall without writing stores") {
+	const auto speed = At(testCase.StepsPerSecond());
+	EconomyStep e;
+	e.Init(10, 2, speed);
+	Game game;
+	game.stored[0] = {8, 1};
+	e.Request({0, {4, 2}, 1});
+	Settle(e, game, 0);
+	KT1_CHECK(e.SpendOf(0).granted.m > 0 && e.SpendOf(0).requested.e > 0);
+	KT1_CHECK(e.PowerFraction(0) < 1);
+	const auto balance = game.stored[0];
+	for (int i = 1; i <= 10; ++i) Settle(e, game, i * speed.stepsPerSettle);
+	KT1_CHECK(!e.ArmyOf(0).active && game.stored[0].m == balance.m && game.stored[0].e == balance.e);
+	KT1_CHECK_EQ(e.SpendOf(0).granted.m, 0.0f);
+	KT1_CHECK_EQ(e.SpendOf(0).requested.e, 0.0f);
+	KT1_CHECK_EQ(e.PowerFraction(0), 1.0f);
+}
+
 KT1_RATE_CASE("ECOS-STEP-INCOME", "a second of settles books a second of production at either sim rate") {
 	const int sps = testCase.StepsPerSecond();
 	EconomyStep e;
