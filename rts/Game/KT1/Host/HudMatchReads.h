@@ -34,6 +34,7 @@ namespace HudMatch {
 	bool Spectating();
 	bool FullView();
 	bool Replay();
+	std::string LocalSave();
 	std::string LocalReplay();   // the recording this machine opened, empty for a remote viewer
 	bool Cheating();
 	bool Paused();

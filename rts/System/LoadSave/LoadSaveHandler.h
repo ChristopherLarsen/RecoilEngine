@@ -45,9 +45,11 @@ public:
 		modName = _modName;
 	}
 
+	const std::string& GetLoadedPath() const { return loadedPath; }
 	const std::string& GetScriptText() const { return scriptText; }
 
 protected:
+	std::string loadedPath;
 	std::string scriptText;
 	std::string mapName;
 	std::string modName;

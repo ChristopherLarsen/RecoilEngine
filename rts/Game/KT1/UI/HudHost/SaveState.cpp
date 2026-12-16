@@ -20,7 +20,6 @@ namespace KT1::SaveState {
 namespace {
 
 namespace M = HudMatch;
-constexpr const char* LOADED_KEY = "KardashevLoadedSave";   // the save a loaded game came from (the front end's launcher sets it)
 constexpr int SETTLE = 2;                                   // DESIGN: frames until the engine no longer resets the camera
 
 struct State {
@@ -215,9 +214,8 @@ bool Read(lua_State* L, const std::string& path) {          // its table on the 
 	return false;
 }
 int LInitialize(lua_State* L) {
-	std::string path = M::Config(LOADED_KEY);
+	std::string path = M::LocalSave();
 	if (path.empty()) return 0;
-	M::SetConfig(LOADED_KEY, "");
 	if (path.ends_with(".ssf")) path.resize(path.size() - std::string(".ssf").size());
 	path += ".ui.lua";
 	if (!Read(L, path)) return 0;

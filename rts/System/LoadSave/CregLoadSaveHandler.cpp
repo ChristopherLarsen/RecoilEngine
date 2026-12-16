@@ -493,7 +493,8 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 /// loads the data (map&mod-name,setup-script) needed by PreGame
 bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path, const CGameSetup* demoSetup)
 {
-	CGZFileHandler saveFile(dataDirsAccess.LocateFile(FindSaveFile(path)), SPRING_VFS_RAW_FIRST);
+	loadedPath = dataDirsAccess.LocateFile(FindSaveFile(path));
+	CGZFileHandler saveFile(loadedPath, SPRING_VFS_RAW_FIRST);
 
 	std::stringbuf* sbuf = iss.rdbuf();
 	std::string saveVersion;

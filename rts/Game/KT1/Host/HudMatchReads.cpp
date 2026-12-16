@@ -116,6 +116,9 @@ int MyPlayer() { return gu->myPlayerNum; }
 bool Spectating() { return gu->spectating; }
 bool FullView() { return gu->spectatingFullView; }
 bool Replay() { return gameSetup->hostDemo; }
+std::string LocalSave() {
+	return game == nullptr || Replay() ? std::string() : game->LoadedSavePath();
+}
 std::string LocalReplay() {
 	// A remote viewer receives the host's path in the script. Only the
 	// server that opened the demo can resolve that filename locally.

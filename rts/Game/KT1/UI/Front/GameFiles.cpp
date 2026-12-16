@@ -263,7 +263,6 @@ void GameFiles::Load(const std::string& file) {
 	}
 	host.Echo("loading save " + f.name);
 	host.Toast(T("game.loading"), LONG);
-	M::SetConfig("KardashevLoadedSave", file);   // ui_save_state.lua finds the interface's state beside the save through this
 	// under another name the client joins as a new player, and the server ignores its speed commands
 	std::string player;
 	if (const auto ui = Facts::Read(Beside(file, ".ui.lua"), SPRING_VFS_RAW)) if (const auto t = F::LuaReader::Read(*ui)) player = t->At(Value("player")).Str();

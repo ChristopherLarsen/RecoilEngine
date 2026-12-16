@@ -2219,6 +2219,11 @@ void CGame::ReloadCOB(const string& msg, int player)
 }
 
 
+std::string CGame::LoadedSavePath() const
+{
+	return IsSavedGame() ? saveFileHandler->GetLoadedPath() : std::string();
+}
+
 bool CGame::IsSimLagging(float maxLatency) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;

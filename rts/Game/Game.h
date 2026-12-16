@@ -77,6 +77,7 @@ public:
 	bool IsClientPaused() const { return paused; }
 	bool IsSimLagging(float maxLatency = 500.0f) const;
 	bool IsSavedGame() const { return (saveFileHandler != nullptr); }
+	std::string LoadedSavePath() const;
 	bool IsGameOver() const { return gameOver; }
 
 	const spring::unordered_map<int, PlayerTrafficInfo>& GetPlayerTraffic() const {
