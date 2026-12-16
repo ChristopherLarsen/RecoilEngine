@@ -308,6 +308,22 @@ KT1_CASE("INPUT-CAMERA", "limits follow the view and the map; keys and the turn 
 	KT1_CHECK(!FadeShown(FadeAlpha(1, 1, false)) && FadeShown(FadeAlpha(1, 1, true)));
 }
 
+KT1_CASE("INPUT-CAMERA-SHOT", "camera follows visible samples only and drops cached positions when the viewer narrows") {
+	CameraShot shot;
+	shot.ChangeViewer(0, false);
+	shot.Start(0, 22, 1.0f);
+	KT1_CHECK(shot.Advance(22, true, 0.25f));
+	KT1_CHECK(!shot.Advance(22, false, 0.5f) && shot.id == 0);
+	KT1_CHECK(shot.Advance(22, true, 0.25f) && shot.hold == 1.0f);
+	KT1_CHECK(!shot.Advance(23, true, 0.75f) && shot.id == 0);
+	KT1_CHECK(!shot.Advance(23, true, 0.25f) && shot.id < 0);
+	shot.Start(7, 25, 3.0f);
+	KT1_CHECK(shot.ChangeViewer(1, false) && shot.id < 0);
+	shot.ChangeViewer(1, true);
+	shot.Start(7, 25, 3.0f);
+	KT1_CHECK(shot.ChangeViewer(1, false) && shot.id < 0);
+}
+
 KT1_CASE("INPUT-CAMERA-OPTIONS", "migrate old multipliers without multiplying an absolute wheel setting twice") {
 	KT1_CHECK(LegacyCameraValue(1.0f, 40, true) == 40 && LegacyCameraValue(2.0f, 40, true) == 80);
 	KT1_CHECK(LegacyCameraValue(0.75f, 40, true) == 30 && LegacyCameraValue(75, 40, true) == 75);

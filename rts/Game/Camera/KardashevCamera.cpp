@@ -31,7 +31,9 @@
 #include "Game/UI/MouseHandler.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
+#include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GlobalRendering.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
@@ -102,7 +104,14 @@ namespace {
 	float FocusHeight(float x, float z) { return CGround::GetHeightAboveWater(x, z, false); }
 
 	bool CanSee(const CUnit* u) {
-		return gu->spectatingFullView || u->allyteam == gu->myAllyTeam || (u->losStatus[gu->myAllyTeam] & LOS_INLOS) != 0;
+		return gu->spectatingFullView || (teamHandler.IsValidAllyTeam(gu->myAllyTeam) &&
+			(u->allyteam == gu->myAllyTeam || (u->losStatus[gu->myAllyTeam] & LOS_INLOS) != 0));
+	}
+
+	bool CanFollow(const CProjectile* pr) {
+		return pr != nullptr && pr->weapon && !pr->deleteMe &&
+			(gu->spectatingFullView || (teamHandler.IsValidAllyTeam(gu->myAllyTeam) &&
+			CProjectileDrawer::CanDrawProjectile(pr, pr->GetAllyteamID())));
 	}
 
 	bool IsSelected(int unitID) {
@@ -486,6 +495,7 @@ bool CKardashevCamera::TrackDrawPos(const CUnit* u, float3& p) const
 	if (u == nullptr || !CanSee(u))
 		return false;
 	const CUnit* t = u->GetTransporter();
+	if (t != nullptr && !CanSee(t)) return false;
 	p = (t != nullptr)? t->GetDrawPos(globalRendering->timeOffset): u->GetDrawPos(globalRendering->timeOffset);
 	return true;
 }
@@ -499,6 +509,8 @@ void CKardashevCamera::StartTrack(std::vector<int> set, int mode)
 		return;
 
 	trackSet = std::move(set);
+	trackShot = {};
+	trackShot.ChangeViewer(gu->myAllyTeam, gu->spectatingFullView);
 	trackUnit = id;
 	trackMode = mode;
 	float3 p;
@@ -508,7 +520,7 @@ void CKardashevCamera::StartTrack(std::vector<int> set, int mode)
 
 void CKardashevCamera::StopTrack(int reason)
 {
-	trackShot = -1;
+	trackShot = {};
 	if (trackMode == TRACK_NONE)
 		return;
 	trackUnit = -1;
@@ -545,29 +557,27 @@ bool CKardashevCamera::TrackFocus(float dt, float3& focus)
 			return false;
 		}
 		trackUnit = next;
+		trackShot.id = -1;
 		u = unitHandler.GetUnit(next);
 	}
 
 	float3 p;
-	if (TrackDrawPos(u, p))
+	if (trackShot.ChangeViewer(gu->myAllyTeam, gu->spectatingFullView))
+		trackLast = pos;
+	const bool visible = TrackDrawPos(u, p);
+	if (visible)
 		trackLast = p;
 
 	// recheck 02-004 (the original's Display.CameraFollowsProjectile + CameraFollowTimeout): a followed unit's shot whose weapon
 	// carries kt1_cam_follow_s takes the view until it ends, then the view holds its last point for that many seconds
-	if (trackShot >= 0) {
-		const CProjectile* pr = projectileHandler.GetProjectileBySyncedID(trackShot);
-		if (pr != nullptr && !pr->deleteMe) {
-			trackShotLast = pr->drawPos;
-			trackShotHold = trackShotTimeout;
-		} else {
-			trackShotHold -= dt;
-			if (trackShotHold <= 0.0f)
-				trackShot = -1;
-		}
+	if (trackShot.id >= 0) {
+		const CProjectile* pr = projectileHandler.GetProjectileBySyncedID(trackShot.id);
+		if (trackShot.Advance(pr != nullptr ? pr->GetSyncID() : 0, CanFollow(pr), dt))
+			trackShotLast = pr->GetDrawPos(globalRendering->timeOffset);
 	}
-	if (trackShot < 0) {
+	if (trackShot.id < 0 && visible) {
 		for (const CProjectile* pr: projectileHandler.GetActiveProjectiles(true)) {
-			if (pr == nullptr || !pr->weapon || pr->deleteMe || pr->GetOwnerID() != static_cast<uint32_t>(trackUnit))
+			if (pr == nullptr || pr->GetOwnerID() != static_cast<uint32_t>(trackUnit) || !CanFollow(pr))
 				continue;
 			const WeaponDef* wd = static_cast<const CWeaponProjectile*>(pr)->GetWeaponDef();
 			if (wd == nullptr)
@@ -578,13 +588,12 @@ bool CKardashevCamera::TrackFocus(float dt, float3& focus)
 			const float t = static_cast<float>(std::atof(it->second.c_str()));
 			if (!(t > 0.0f))
 				continue;
-			trackShot = pr->id;
-			trackShotTimeout = trackShotHold = t;
-			trackShotLast = pr->drawPos;
+			trackShot.Start(pr->id, pr->GetSyncID(), t);
+			trackShotLast = pr->GetDrawPos(globalRendering->timeOffset);
 			break;
 		}
 	}
-	if (trackShot >= 0) {
+	if (trackShot.id >= 0) {
 		focus = float3(trackShotLast.x, 0.0f, trackShotLast.z);
 		return true;
 	}

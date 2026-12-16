@@ -7,9 +7,42 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <numbers>
 
 namespace KT1::Core::Input {
+
+// A shot can leave sight before it expires, and its numeric slot can be
+// reused during the hold. Only the original visible object advances focus.
+struct CameraShot {
+	int id = -1;
+	std::int64_t serial = 0;
+	float timeout = 0.0f, hold = 0.0f;
+	int ally = -1;
+	bool full = false;
+	bool ChangeViewer(int nextAlly, bool nextFull) {
+		const bool restricted = !nextFull && (full || ally != nextAlly);
+		if (restricted) id = -1;
+		ally = nextAlly;
+		full = nextFull;
+		return restricted;
+	}
+	void Start(int slot, std::int64_t instance, float seconds) {
+		id = slot;
+		serial = instance;
+		hold = timeout = seconds;
+	}
+	bool Advance(std::int64_t instance, bool visible, float dt) {
+		if (id < 0) return false;
+		if (visible && instance == serial) {
+			hold = timeout;
+			return true;
+		}
+		hold -= dt;
+		if (hold <= 0.0f) id = -1;
+		return false;
+	}
+};
 
 // config/camera.lua CAM; the widget's own numbers, the build's values replace them
 struct CamValues {
