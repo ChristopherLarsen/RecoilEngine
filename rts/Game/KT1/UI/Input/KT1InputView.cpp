@@ -35,7 +35,6 @@ constexpr int SEGMENTS = 72;              // DESIGN: of a ring
 constexpr float LIFT = 3.0f;              // DESIGN: elmos
 constexpr float SHADOW_SHARE = 0.55f, SHADOW_WIDTH = 2.0f;                      // DESIGN (2026-10-30)
 constexpr float WEAPON = 0.6f, WEAPON_WIDTH = 1.5f;                             // DESIGN: close-view opacity, pixels
-constexpr float HOVER_BOLD = 1.6f;                                             // DESIGN: the hovered unit's ring width
 constexpr float INTEL_BRIGHT = 0.7f, INTEL_FAINT = 0.4f;                        // DESIGN (2026-10-31)
 constexpr float INTEL_WIDTH = 2.0f, INTEL_WIDTH_FAINT = 1.0f;                   // DESIGN: pixels
 constexpr float MERGED_WIDTH = 1.6f * 1.5f;                                     // DESIGN (UI-GAP-017 R3)
@@ -326,8 +325,6 @@ private:
 	}
 	void Note(int options, bool click) {
 		const bool shift = (options & Input::SHIFT) != 0;
-		LOG("[UI139E] note options %d click %d shift %d held %d keys %d active %d", options, click ? 1 : 0, shift ? 1 : 0, held ? 1 : 0,
-			U::Keys().shift ? 1 : 0, U::ActiveId().value_or(0));   // UI-139 diagnosis
 		if (shift && (held || U::Keys().shift)) queued = true;
 		if (click && !shift && U::ActiveId().value_or(0) != 0) Input::Disarm();   // R2: a normal order ends the armed mode
 	}
@@ -335,7 +332,6 @@ private:
 	static inline InputView* self = nullptr;
 	static void NativeGiven(unsigned char options) { if (self != nullptr) self->Note(options, true); }
 	void ShiftReleased() {
-		LOG("[UI139E] shift up: queued %d active %d", queued ? 1 : 0, U::ActiveId().value_or(0));   // UI-139 diagnosis
 		if (queued && U::ActiveId().value_or(0) != 0) Input::Disarm();
 		queued = false;
 		held = false;
@@ -379,6 +375,7 @@ private:
 		glEnd();
 	}
 	void Merged() const {
+		const float width = I::RingWidth(MERGED_WIDTH, ZoomNow().iconAlpha);
 		for (const char* section: {"mil", "intel"}) {
 			if (!filters.Has(std::string("+") + section)) continue;
 			std::vector<const I::RangeRing*> rings;
@@ -390,7 +387,7 @@ private:
 			const auto arcs = I::Outline(rings);
 			const I::Rgb c = section[0] == 'm' ? I::Rgb{1.0f, 0.45f, 0.25f} : I::Rgb{0.3f, 0.8f, 1.0f};   // DESIGN (UI-GAP-017 R3)
 			for (const bool shadow: {true, false}) {
-				glLineWidth(shadow ? MERGED_WIDTH + SHADOW_WIDTH : MERGED_WIDTH);
+				glLineWidth(shadow ? width + SHADOW_WIDTH : width);
 				if (shadow) glColor4f(0.0f, 0.0f, 0.0f, alpha * SHADOW_SHARE);
 				else glColor4f(c[0], c[1], c[2], alpha);    // DESIGN: red, green, blue
 				for (const auto& a: arcs) {
@@ -411,7 +408,7 @@ private:
 			const Look look{d.Structure() ? I::Mixed(c, looks["defence"].colour) : c, WEAPON * alpha, width};
 			if (!Ring(p, w.range, look, w.role, d.title, w.interceptor)) continue;
 			++weapons;
-			if (w.least > 0.0f) Ring(p, w.least, look, w.role, d.title, w.interceptor);
+			if (w.least > 0.0f) Ring(p, w.least, {look.colour, look.alpha, I::RangeWidth(width, false, true)}, w.role, d.title, w.interceptor);
 		}
 	}
 	const std::vector<std::pair<std::string, float>>& IntelOf(const U::Def& d) {
@@ -455,24 +452,27 @@ private:
 			glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 			return;
 		}
-		std::set<int> units;
-		if (filters.When("selected")) for (const int u: M::Selection()) units.insert(u);
-		// 20-050: with "All my units" on, every allied unit in view shows its enabled categories
-		if (!filters.text.empty() && filters.When("all")) for (const int u: Input::AlliedInView()) units.insert(u);
+		std::set<int> highlighted;
+		if (filters.When("selected")) for (const int u: M::Selection()) highlighted.insert(u);
 		const auto m = Input::Mouse();
 		int hovered = -1;
-		if (const auto t = Input::TraceAt(m.x, m.y); t.kind == Input::Hit::Unit && filters.When("hovered")) units.insert(hovered = t.id);
+		if (const auto t = Input::TraceAt(m.x, m.y); t.kind == Input::Hit::Unit && filters.When("hovered")
+				&& I::HoverRange(M::MyTeam(), U::TeamOf(t.id))) highlighted.insert(hovered = t.id);
+		auto units = highlighted;
+		if (!filters.text.empty() && filters.When("all")) for (const int u: Input::AlliedInView()) units.insert(u);
 		const auto zoom = ZoomNow();
 		const float focus = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true), other = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, false);
 		const float width = I::RingWidth(WEAPON_WIDTH, zoom.iconAlpha);
-		if (I::FadeShown(focus)) for (const int u: units) {
+		for (const int u: units) {
+			const float fade = highlighted.contains(u) ? focus : other;
+			if (!I::FadeShown(fade)) continue;
 			const auto* d = U::Find(U::Seen(u).def);
 			const auto p = HudSites::Place(L, u);
 			if (d == nullptr || !p) continue;
-			const float bold = u == hovered ? width * HOVER_BOLD : width;   // 20-057: the hovered unit's rings stand out
-			Weapons(*d, *p, focus, bold);
+			const float bold = I::RangeWidth(width, u == hovered);
+			Weapons(*d, *p, fade, bold);
 			const float reach = I::BuildRing(*d) ? Input::BuildDistance(d->id) : 0.0f;
-			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * focus, bold}, "build", d->title)) ++weapons;
+			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * fade, bold}, "build", d->title)) ++weapons;
 		}
 		if (Truthy("weaponsall") && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {   // port 18-060: every allied weapon
 			const auto* d = units.contains(u) ? nullptr : U::Find(U::Seen(u).def);
@@ -482,13 +482,14 @@ private:
 		auto sources = units;
 		if (Truthy("intelall")) for (const int u: Input::AlliedInView()) sources.insert(u);
 		for (const int u: sources) {
-			const bool own = units.contains(u);
+			const bool own = highlighted.contains(u);
 			const float fade = own ? focus : other;
 			const auto seen = U::Seen(u);
 			const auto* d = Input::SameAllyTeam(u) && I::FadeShown(fade) ? U::Find(seen.def) : nullptr;
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
 			if (!p || seen.beingBuilt || (Input::Switchable(d->id) && !Input::Active(u))) continue;   // a source that is off covers nothing
-			Sources(*d, *p, (own ? INTEL_BRIGHT : INTEL_FAINT) * fade, I::RingWidth(own ? INTEL_WIDTH : INTEL_WIDTH_FAINT, zoom.iconAlpha));
+			const float intelWidth = I::RingWidth(own ? INTEL_WIDTH : INTEL_WIDTH_FAINT, zoom.iconAlpha);
+			Sources(*d, *p, (own ? INTEL_BRIGHT : INTEL_FAINT) * fade, I::RangeWidth(intelWidth, u == hovered));
 		}
 		Preview(m, focus, width);
 		if (!filters.text.empty()) Merged();
