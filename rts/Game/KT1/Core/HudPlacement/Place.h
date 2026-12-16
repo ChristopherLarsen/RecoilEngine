@@ -48,6 +48,10 @@ inline int SiteCount(float d, float pitch) {
 }
 
 struct Point { float x = 0, z = 0; };
+inline Point TurnOffset(Point p, int turns) {
+	for (int t = 0; t < (turns & 3); ++t) p = {p.z, -p.x};
+	return p;
+}
 // the raw places of a gesture from press a to b: a row along the longer axis, or with rect the box; first is the snapped a
 inline std::vector<Point> Layout(Point first, Point a, Point b, bool rect, Size pitch) {
 	const float dx = b.x - a.x, dz = b.z - a.z;

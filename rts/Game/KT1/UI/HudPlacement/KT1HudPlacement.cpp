@@ -23,7 +23,7 @@ namespace U = HudUnits;
 constexpr char NAME[] = "HudPlacement";
 constexpr float REFRESH = 0.25f;          // DESIGN: seconds between scans of my structures in view
 constexpr float MODEL_ALPHA = 0.60f;      // DESIGN: the ghost's model
-constexpr int LEFT = 1, RIGHT = 3;        // DESIGN: the engine's mouse buttons
+constexpr int LEFT = 1, MIDDLE = 2, RIGHT = 3;        // DESIGN: the engine's mouse buttons
 constexpr int ESCAPE = 27;                // DESIGN: the key code
 
 class HudPlacement final: public HudKit::Panel {
@@ -108,7 +108,10 @@ protected:
 			for (const float v: {hover->x, hover->y, hover->z}) lua_pushnumber(L, v);
 			return 3;                                                                  // DESIGN: results
 		} else if (name == "spacing") Call("Spring.SetBuildSpacing", {std::max(0.0f, static_cast<float>(H::Spacing()) + ArgNumber(0))});
-		else if (name == "rotate") Command("buildfacing " + ArgString(0));
+		else if (name == "rotate") {
+			if (stamp) stampTurns = (stampTurns + (ArgString(0) == "inc" ? 1 : 3)) & 3;
+			else Command("buildfacing " + ArgString(0));
+		}
 		else if (name == "shutdown") {             // LuaUI ends: the engine's own preview and range again
 			EngineRange(false);
 			EnginePreview(false);
@@ -168,16 +171,10 @@ private:
 	Sites StampSites(P::Point p) const {
 		std::map<int, std::vector<P::Builder>> reach;
 		Sites out;
-		const int turns = H::Facing() & 3;                                            // DESIGN: quarter turns of build facing; 0 keeps the stored layout
 		for (const auto& e: *stamp) {
-			float dx = e.x, dz = e.z;
-			for (int t = 0; t < turns; ++t) {
-				const float nx = dz;                                                  // one clockwise quarter turn (south to east)
-				dz = -dx;
-				dx = nx;
-			}
-			const int facing = (e.facing + turns) & 3;
-			out.push_back(H::Snap(e.def, p.x + dx, p.z + dz, facing));
+			const auto offset = P::TurnOffset({e.x, e.z}, stampTurns);
+			const int facing = (e.facing + stampTurns) & 3;
+			out.push_back(H::Snap(e.def, p.x + offset.x, p.z + offset.z, facing));
 			// Saved layouts start at the first structure. Keep subsequent parts relative
 			// to its snapped centre, even when the parts use different grid sizes.
 			if (out.size() == 1 && e.x == 0.0f && e.z == 0.0f) p = {out.back().x, out.back().z};
@@ -205,6 +202,11 @@ private:
 	bool Press(const std::optional<P::Point>& p, int button, bool overHud, bool overMap) {
 		if (stamp && U::ActiveId().value_or(0) != 0) stamp.reset();
 		if (stamp && !overHud && !overMap) {
+			if (button == MIDDLE) {
+				if (!ProfileIs("tplrotate", true)) return false;
+				stampTurns = (stampTurns + 3) & 3;   // 17-034: the middle click maps (x,z) to (-z,x)
+				return true;
+			}
 			if (button != LEFT) stamp.reset();
 			else if (p && Issue(StampSites(*p)) && !U::Keys().shift) stamp.reset();   // UI-GAP-006: a refused one stays
 			return true;
@@ -239,6 +241,7 @@ private:
 		Disarm();
 		drag.reset();
 		stamp.emplace();
+		stampTurns = 0;   // a new stamp starts as saved, independent of the last structure's facing
 		for (int i = 0; !ArgNil(i); i += FIELDS)
 			stamp->push_back({static_cast<int>(ArgNumber(i)), static_cast<int>(ArgNumber(i + 3)), ArgNumber(i + 1), ArgNumber(i + 2)});   // DESIGN: argument places
 	}
@@ -349,6 +352,7 @@ private:
 
 	std::optional<Gesture> drag;
 	std::optional<std::vector<Part>> stamp;
+	int stampTurns = 0;
 	std::optional<H::Site> hover;
 	Sites entries;
 	std::vector<Outline> outlined, existing;

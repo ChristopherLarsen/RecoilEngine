@@ -446,7 +446,7 @@ struct Cell {
 	int count = 0;
 	std::string label, image, edge;              // image: markup; edge: a decor's colour
 	std::string letter;                          // leaf 17-081: the bound group key, shown on the tile; empty: none
-	bool tpl = false;                            // leaf 17-032: a template: its name shows under the icon
+	bool tpl = false, showName = false;          // leaf 17-032: optionally show the template name under the icon
 	int nameCut = 0;                             // leaf 17-032: most characters of a template's name; 0: whole name
 };
 // leaf 17-032: a name cut to `most` characters (UTF-8 aware), with an ellipsis when cut
@@ -464,9 +464,9 @@ inline std::string CellRml(const Cell& c, int index, int place) {
 	if (c.divider) return HudKit::Fmt("<div class=\"bcell chain-step\" id=\"bc-%d\">&gt;</div>", index);
 	std::string image = c.image;
 	if (image.empty()) image = "<div class=\"blabel\">" + HudKit::Esc(c.label) + "</div>";
-	else if (c.tpl) { if (!c.label.empty()) image += "<div class=\"plabel\">" + HudKit::Esc(CutName(c.label, c.nameCut)) + "</div>"; }
+	else if (c.tpl) { if (c.showName && !c.label.empty()) image += "<div class=\"plabel\">" + HudKit::Esc(CutName(c.label, c.nameCut)) + "</div>"; }
 	else if (c.option && image.find("class=\"bicon pic\"") == std::string::npos) image += "<div class=\"plabel\">" + HudKit::Esc(c.label) + "</div>";
-	return std::string("<div class=\"bcell") + (c.count > 1 || !c.letter.empty() || c.tpl ? " captioned" : "") + (c.grouped ? " grp" : "") + (c.edge.empty() ? "" : " fac") + (c.off ? " off" : "")
+	return std::string("<div class=\"bcell") + (c.count > 1 || !c.letter.empty() || (c.tpl && c.showName) ? " captioned" : "") + (c.grouped ? " grp" : "") + (c.edge.empty() ? "" : " fac") + (c.off ? " off" : "")
 		+ "\" id=\"bc-" + std::to_string(index) + "\"" + (c.edge.empty() ? std::string() : " style=\"border-color: " + c.edge + ";\"") + ">"
 		+ (c.shortcut.empty() ? std::string() : "<span class=\"gkey\">" + HudKit::Esc(c.shortcut) + "</span>")
 		+ (c.letter.empty() ? std::string() : "<span class=\"klet\">" + HudKit::Esc(c.letter) + "</span>")

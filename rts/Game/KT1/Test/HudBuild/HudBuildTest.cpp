@@ -7,6 +7,23 @@
 using namespace KT1::Core::HudBuild;
 namespace HK = KT1::Core::HudKit;
 
+KT1_CASE("HUD-TEMPLATE-LABEL", "template labels obey visibility and character limits while missing icons keep a text fallback") {
+	Cell c;
+	c.empty = false;
+	c.tpl = true;
+	c.image = "<img/>";
+	c.label = "Base center";
+	c.nameCut = 4;
+	KT1_CHECK(CellRml(c, 1, 1).find("Base") == std::string::npos);
+	c.showName = true;
+	KT1_CHECK(CellRml(c, 1, 1).find("Base...") != std::string::npos);
+	c.nameCut = 0;
+	KT1_CHECK(CellRml(c, 1, 1).find("Base center") != std::string::npos);
+	c.showName = false;
+	c.image.clear();
+	KT1_CHECK(CellRml(c, 1, 1).find("Base center") != std::string::npos);
+}
+
 KT1_CASE("HUD-BUILD-PICK", "the first usable type and its highest tier, kept choices, the commander's start tier and the pages") {
 	Usable u{};
 	KT1_CHECK(!Pick(u, {}, {}).type);

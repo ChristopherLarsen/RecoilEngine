@@ -7,6 +7,15 @@
 using namespace KT1::Core::HudPlacement;
 using KT1::Core::HudKit::Def;
 
+KT1_CASE("HUD-PLACE-ROTATE", "stamp turns preserve saved offsets and rotate around the first structure") {
+	const Point p{10, -32};
+	const auto left = TurnOffset(p, 3);
+	KT1_CHECK(left.x == 32 && left.z == 10);
+	KT1_CHECK(TurnOffset(left, 1).x == p.x && TurnOffset(left, 1).z == p.z);
+	KT1_CHECK(TurnOffset(p, 4).x == p.x && TurnOffset(p, 4).z == p.z);
+	KT1_CHECK(TurnOffset({}, 2).x == 0 && TurnOffset({}, 2).z == 0);
+}
+
 KT1_CASE("HUD-PLACE-SIZE", "footprint, placement rectangle, skirt and row step, turned by the facing") {
 	Def d;
 	KT1_CHECK(Footprint(4, 6, 0).w == 32.0f && Footprint(4, 6, 1).w == 48.0f);
