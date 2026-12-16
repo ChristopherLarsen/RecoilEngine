@@ -63,6 +63,8 @@ KT1_CASE("UCAP-CORE-COMMON", "common control: one cap at the allyteam's first te
 	c.Start({0, 1}, true, 3);
 	c.Created(1, 5, 0); c.Created(2, 5, 1);
 	KT1_CHECK(c.Count(f.w, 1) == 2 && c.CapOf(f.w, 1) == 3.0f);
+	c.MergePlayerCaps(f.w, {0, 0, 1}, 3);
+	KT1_CHECK(c.CapOf(f.w, 1) == 9.0f && c.CapOf(f.w, 0) == 9.0f);
 	c.SetCap(f.w, 1, 10);
 	KT1_CHECK(c.cap.at(0) == 10.0f);
 	c.Given(2, 5, 0);

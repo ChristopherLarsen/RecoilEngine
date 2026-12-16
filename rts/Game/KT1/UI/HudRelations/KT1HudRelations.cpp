@@ -209,7 +209,7 @@ private:
 		v.giving = giving;
 		v.focus = focus;
 		for (const auto& army: M::Armies()) {
-			if (army.team == me || army.gaia) continue;
+			if (army.team == me || army.gaia || M::IsOne(M::TeamParam(L, army.team, "mch_civilian"))) continue;
 			R::Army row;
 			row.team = army.team;
 			row.name = army.name;
@@ -314,7 +314,7 @@ private:
 		if (Locked() || !Available()) return;
 		for (const auto& army: M::Armies()) {
 			if (army.team == M::MyTeam() || army.gaia) continue;
-			const bool proposes = !army.dead && !army.ai && !army.mutual && OfferFrom(army.team) && army.allyTeam != M::MyAllyTeam();
+			const bool proposes = !army.dead && !army.ai && !army.mutual && !M::IsOne(M::TeamParam(L, army.team, "mch_civilian")) && OfferFrom(army.team) && army.allyTeam != M::MyAllyTeam();
 			const float sequence = proposes ? M::Float(M::TeamParam(L, M::MyTeam(), "mch_offer_order_" + std::to_string(army.team)), 0.0f) : 0.0f;
 			if (queue.Scan(army.team, army.name, proposes, sequence)) ShowOffer();
 		}

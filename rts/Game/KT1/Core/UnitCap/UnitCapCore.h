@@ -120,6 +120,17 @@ public:
 		enforced = hasCap;
 		for (const int32_t t : teams) if (t != gaia) cap[t] = hasCap ? c : Huge();
 	}
+	// 15-007: the lobby has already collapsed human teammates onto one engine team.
+	// Each additional starting player brings their own cap to that army.
+	void MergePlayerCaps(const World& w, const std::vector<int32_t>& players, N perPlayer) {
+		if (!commonMode || !enforced) return;
+		std::set<int32_t> credited;
+		for (const int32_t team : players) {
+			if (team == gaia || !cap.contains(team)) continue;
+			const int32_t leader = Leader(w, team);
+			if (!credited.insert(leader).second) cap.at(leader) += perPlayer;
+		}
+	}
 	void Created(int32_t u, int32_t def, int32_t team) {
 		if (IsCounted(def) && team != gaia) Count1(u, def, team);
 	}

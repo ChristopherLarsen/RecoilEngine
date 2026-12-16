@@ -54,8 +54,12 @@ public:
 		world.allyTeams = [](int32_t team) {
 			std::vector<int32_t> g;
 			if (!teamHandler.IsValidTeam(team)) return g;
+			// 15-042: computers do not join the common human army, even on the same side.
+			const auto& ais = gameSetup->GetAIStartingDataCont();
+			const auto ai = [&ais](int t) { return std::any_of(ais.begin(), ais.end(), [t](const auto& bot) { return bot.team == t; }); };
+			if (ai(team)) return std::vector<int32_t>{team};
 			const int a = teamHandler.AllyTeam(team);
-			for (int t = 0; t < teamHandler.ActiveTeams(); ++t) if (teamHandler.AllyTeam(t) == a) g.push_back(t);
+			for (int t = 0; t < teamHandler.ActiveTeams(); ++t) if (teamHandler.AllyTeam(t) == a && !ai(t)) g.push_back(t);
 			return g;
 		};
 		world.recount = [this](int32_t team) {
@@ -218,6 +222,11 @@ private:
 		std::vector<int32_t> teams;
 		for (int t = 0; t < teamHandler.ActiveTeams(); ++t) teams.push_back(t);
 		cap.Start(teams, hasCap, hasCap ? value : N(0));
+		if (common && hasCap) {
+			std::vector<int32_t> players;
+			for (const auto& p : CGameSetup::GetPlayerStartingData()) if (!p.spectator) players.push_back(p.team);
+			cap.MergePlayerCaps(world, players, value);
+		}
 		for (const CUnit* u : unitHandler.GetActiveUnits()) cap.Created(u->id, u->unitDef->id, u->team);
 		initialized = true;
 	}

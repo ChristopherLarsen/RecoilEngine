@@ -86,6 +86,7 @@ private:
 	void MarkerMessage(int32_t team, const std::string& op, const std::string& rest);
 	void Marked(const char* op, int32_t team, int32_t id, float x, float z, const std::string& name);
 	void Publish(int32_t a, int32_t b, bool on);
+	void ClearOffers(int32_t team);
 	static std::vector<int32_t> Teams();
 };
 

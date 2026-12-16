@@ -102,6 +102,24 @@ KT1_CASE("MATCHEND-CONSENT", "MCH-002 R3: each starting ally opts in separately 
 	KT1_CHECK(s.endingAt && !b.SetAlliedVictory(0, false, false));
 }
 
+KT1_CASE("MATCHEND-CIVILIAN", "surviving civilians neither veto allied victory nor need to consent to a draw") {
+	State s;
+	s.values = Set();
+	Fake w;
+	w.teams.push_back(3);
+	w.alive.insert(3);
+	w.civilians = w.ai = {3};
+	w.friends = {{0, 1}};
+	Book b(s, w);
+	b.Begin("command");
+	KT1_CHECK(!s.inPlay.count(3) && !b.SetAlliedVictory(3, true, false));
+	w.alive.erase(2);
+	b.Frame(1, false, true);
+	KT1_CHECK(s.proposal && s.proposal->set == std::vector<int32_t>({0, 1}));
+	KT1_CHECK(b.Draw(0, true, 2) == nullptr && b.Draw(1, true, 2) == nullptr && s.drawAt);
+	KT1_CHECK(!s.defeatHow.count(3));
+}
+
 KT1_CASE("MATCHEND-RECALL", "a vote of two needs both; passed, the army is out at the next check (MCH-020)") {
 	State s;
 	s.values = Set();
@@ -149,6 +167,7 @@ KT1_CASE("MATCHEND-RECALL-ELIGIBILITY", "a civilian is not a teammate or voter, 
 	b.Begin("command");
 	KT1_CHECK(b.RequestRecall(0, 1) != nullptr && b.RequestRecall(1, 1) != nullptr);
 	w.civilians.clear();
+	b.Reset();   // re-open with three participating armies
 	KT1_CHECK(b.RequestRecall(0, 2) == nullptr);
 	KT1_CHECK(b.RequestRecall(2, 3) != nullptr && s.votes.size() == 1);
 	w.friends.clear();

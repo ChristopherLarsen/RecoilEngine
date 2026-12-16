@@ -127,7 +127,7 @@ inline void MatchKeys(Config& cfg) {
 			const size_t colon = pair.find(':');
 			if (colon == std::string::npos) continue;
 			const int slot = std::atoi(pair.c_str());
-			for (size_t t = 0; t < list.size(); ++t)
+			for (const int t : plan.owners)   // one starting spot per shared army, chosen by its owner
 				if (list[t].slot == slot) spots.push_back(std::to_string(plan.teamOf[t]) + ":" + std::to_string(std::atoi(pair.c_str() + colon + 1) - 1));
 		}
 		if (!spots.empty()) o["start_spots"] = Value(Join(spots));

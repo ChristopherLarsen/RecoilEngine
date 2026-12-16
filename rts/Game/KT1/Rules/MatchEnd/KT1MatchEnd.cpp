@@ -125,6 +125,10 @@ public:
 		return on != nullptr && *on == 1;
 	}
 	bool Civilian(int32_t t) const override {
+		// MatchEnd can initialize before Relations publishes the civilian team parameter.
+		const auto& keys = teamHandler.Team(t)->GetAllValues();
+		const auto key = keys.find("civilian");
+		if (key != keys.end() && Core::Relations::CivilianKey(key->second)) return true;
 		const LuaRulesParams::Params& params = teamHandler.Team(t)->modParams;
 		const auto it = params.find("mch_civilian");
 		const float* v = it != params.end() ? std::get_if<float>(&it->second.value) : nullptr;

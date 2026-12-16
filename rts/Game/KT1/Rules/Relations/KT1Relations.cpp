@@ -60,6 +60,7 @@ void SetRelation(int32_t a, int32_t b, bool on) {
 	const int32_t x = teamHandler.AllyTeam(a), y = teamHandler.AllyTeam(b);
 	teamHandler.SetAlly(x, y, on);
 	teamHandler.SetAlly(y, x, on);
+	CPlayer::UpdateControlledTeams();   // 15-006: revoke or acquire disconnected-ally control immediately
 }
 bool GaiaArmy(int32_t t) { return t == teamHandler.GaiaTeamID(); }
 bool Out(int32_t t) { return teamHandler.Team(t)->isDead; }
@@ -176,7 +177,10 @@ void Relations::Publish(int32_t a, int32_t b, bool on) {
 const char* Relations::Offer(int32_t a, int32_t b, bool& done) {
 	done = false;
 	if (a == b || GaiaArmy(a) || GaiaArmy(b) || !teamHandler.IsValidTeam(a) || !teamHandler.IsValidTeam(b)) return "no such army";
-	if (Out(a) || Out(b)) return "a defeated army cannot form an alliance";
+	// 15-008: a defeated team may still have units during the grace period. Civilian teams never negotiate.
+	const auto active = MatchEndApi::InPlay();
+	const auto participating = [&active](int32_t t) { return std::find(active.begin(), active.end(), t) != active.end(); };
+	if (Out(a) || Out(b) || !participating(a) || !participating(b)) return "only participating armies can form an alliance";
 	if (state.locked) return LOCKED;
 	if (state.Offered(a, b)) return "already offered";          // one standing offer per army
 	if (state.Refuses(b, a)) {
@@ -226,6 +230,9 @@ const char* Relations::Break(int32_t a, int32_t b, bool& done) {
 	if (state.locked) return LOCKED;
 	if (!Allied(a, b)) return "not allied";
 	if (teamHandler.AllyTeam(a) == teamHandler.AllyTeam(b)) return "same alliance group";
+	std::erase_if(state.focus, [a, b](const auto& f) {
+		return (f.first == a && f.second == b) || (f.first == b && f.second == a);
+	});
 	SetRelation(a, b, false);
 	LOG("[MCH] armies %d and %d are no longer allied", a, b);
 	LOG("[MCH] %s broke the alliance with %s", ArmyName(a).c_str(), ArmyName(b).c_str());
@@ -438,7 +445,20 @@ void Relations::Removing(int32_t team) {
 	UnitCapApi::Bypass(false);
 }
 
+// 15-008: close outstanding dialogs at defeat, before the last unit disappears.
+void Relations::ClearOffers(int32_t team) {
+	for (auto& [sender, recipients] : state.offers) {
+		if (sender == team) {
+			for (int32_t target : recipients) Publish(sender, target, false);
+			recipients.clear();
+		} else if (recipients.erase(team)) {
+			Publish(sender, team, false);
+		}
+	}
+}
+
 void Relations::Defeated(int32_t team, int32_t f, const std::string& how) {
+	ClearOffers(team);
 	if (how == "keep") {                                        // R5: its walls are destroyed at the defeat, without waiting
 		for (const int32_t id : Doors::TeamUnits(team)) {
 			CUnit* u = Doors::Unit(id);
@@ -456,6 +476,7 @@ void Relations::Defeated(int32_t team, int32_t f, const std::string& how) {
 }
 
 void Relations::Abandon(int32_t team, int32_t f, const std::string& how, const std::string& command) {
+	ClearOffers(team);
 	const RL::CommandFate fate = RL::AbandonedCommand(command);
 	const float now = static_cast<float>(f);
 	if (fate == RL::CommandFate::Explode && std::none_of(state.explode.begin(), state.explode.end(), [team](const RL::Pending& e) { return e.team == team; }))

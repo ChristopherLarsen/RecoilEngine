@@ -33,14 +33,16 @@ void Book::Reset() {
 
 void Book::Begin(const std::string& mode) {
 	s.mode = mode;
-	const std::vector<int32_t> teams = w.Teams();
+	auto teams = w.Teams();
+	// 15-096: civilian armies never participate in victory, surrender or draw votes.
+	std::erase_if(teams, [this](int32_t t) { return w.Civilian(t); });
 	bool together = true;   // 15-006: split allyteams count as one side while all are allied both ways
 	for (size_t i = 0; i < teams.size(); ++i) {
 		s.inPlay.insert(teams[i]);
 		// MCH-002 R3: only a starting teammate opts an army in. A later alliance
 		// leaves both choices alone until the respective players change them.
 		const bool onTeam = std::any_of(teams.begin(), teams.end(), [&](int32_t t) {
-			return t != teams[i] && !w.Civilian(t) && w.Allied(teams[i], t);
+			return t != teams[i] && w.Allied(teams[i], t);
 		});
 		w.Param(teams[i], "mch_allied_victory", onTeam ? 1.0f : 0.0f, false);
 		for (size_t j = i + 1; j < teams.size(); ++j) together = together && w.Allied(teams[i], teams[j]);

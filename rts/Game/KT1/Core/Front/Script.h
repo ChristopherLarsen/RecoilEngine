@@ -126,8 +126,8 @@ private:
 		std::vector<std::string> cheat, levels;
 		for (size_t i = 0; i < list.size(); ++i) {
 			const auto& s = *list[i].s;
-			if (s.kind != "me" && s.difficulty == "cheating") cheat.push_back(std::to_string(i));
-			if (s.kind == "ai" && !LevelOf(s.level).empty()) levels.push_back(std::to_string(i) + ":" + LevelOf(s.level));
+			if (s.kind == "ai" && s.difficulty == "cheating") cheat.push_back(std::to_string(plan.teamOf[i]));
+			if (s.kind == "ai" && !LevelOf(s.level).empty()) levels.push_back(std::to_string(plan.teamOf[i]) + ":" + LevelOf(s.level));
 		}
 		t.Open("MODOPTIONS");
 		for (const auto& [key, value]: cfg.options) t.Set((Wired(key) || style.plain.contains(key) ? "" : "opt_") + key, value.Text());

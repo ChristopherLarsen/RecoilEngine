@@ -63,10 +63,15 @@ void Relations::BreakTest() {
 	const char* why = Break(a, b, done);
 	const bool lockHolds = !done && why != nullptr && std::strcmp(why, "teams are locked") == 0 && Allied(a, b);
 	state.locked = false;
+	const auto savedFocus = state.focus;
+	state.focus[a] = b;
+	state.focus[b] = a;
 	Break(a, b, done);
-	const bool broke = done && !Allied(a, b) && !Allied(b, a) && !teamHandler.AlliedTeams(a, b) && !teamHandler.AlliedTeams(b, a);
+	const bool broke = done && !state.focus.contains(a) && !state.focus.contains(b) && !Allied(a, b) && !Allied(b, a) && !teamHandler.AlliedTeams(a, b) && !teamHandler.AlliedTeams(b, a);
 	teamHandler.SetAlly(teamHandler.AllyTeam(a), teamHandler.AllyTeam(b), true);
 	teamHandler.SetAlly(teamHandler.AllyTeam(b), teamHandler.AllyTeam(a), true);
+	state.focus = savedFocus;
+	CPlayer::UpdateControlledTeams();
 	state.locked = wasLocked;
 	LOG("[PL15] 15-006 break alliance %s", lockHolds && broke ? "ok" : "FAIL");
 }
@@ -125,18 +130,19 @@ void Relations::Open() {   // mch_alliance.lua's Initialize
 }
 
 void Relations::Civilians() {   // 15-012: a start script's civilian armies; 15-025: neutral to the others when the option says so
-	std::vector<int32_t> civil, others;
-	for (const int32_t t : Teams()) {
+	const auto teams = Teams();
+	std::vector<int32_t> civil;
+	for (const int32_t t : teams) {
 		const auto& keys = teamHandler.Team(t)->GetAllValues();
 		const auto it = keys.find("civilian");
 		const bool c = it != keys.end() && Core::Relations::CivilianKey(it->second);
-		(c ? civil : others).push_back(t);
+		if (c) civil.push_back(t);
 		if (c) Doors::TeamParam(t, "mch_civilian", 1.0f, Doors::PUBLIC);   // read by MatchEnd and IntelCoverage
 	}
 	if (!Core::Relations::CivilianNeutral(MatchOptionsApi::Text("civilian_alliance", "hostile"))) return;
 	for (const int32_t c : civil)
-		for (const int32_t o : others)
-			if (!teamHandler.AlliedTeams(c, o)) state.SetNeutral(c, o, true);
+		for (const int32_t o : teams)   // 15-003, 15-025: neutral civilian armies are also neutral to one another
+			if (c != o && !teamHandler.AlliedTeams(c, o)) state.SetNeutral(c, o, true);
 }
 
 bool Relations::Neutral(int32_t a, int32_t b) const { return state.Neutral(a, b); }

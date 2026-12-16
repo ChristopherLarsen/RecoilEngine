@@ -180,8 +180,10 @@ public:
 		if (label == "Me") for (auto& o: cfg.slots) if (o.kind == "me" && &o != &s) o.kind = "open";
 		s.kind = label == "Me" ? "me" : label == "Remote" ? "human" : label == "Open" ? "open" : label == "Closed" ? "closed" : "ai";
 		if (s.kind == "ai") s.difficulty = label == "AI Cheating" ? "cheating" : "normal";
+		AutoTeams(cfg.Option("auto_teams"));
 	}
 	void AutoTeams(const std::string& mode) {
+		if (mode.empty() || mode == "off") return;
 		if (mode == "top vs bottom" || mode == "left vs right" || mode == "odd vs even") return SideTeams(mode);
 		const int n = cfg.Armies();
 		int k = 0;
@@ -211,6 +213,7 @@ public:
 		cfg.mapOptions.clear();
 		ResizeSlots();
 		for (int i = 0; i < cfg.Count(); ++i) cfg.slots[i].start = i + 1;
+		AutoTeams(cfg.Option("auto_teams"));
 	}
 	// the army of `slot` (from 0) takes a start position; an army already there takes the one it leaves
 	void Place(int slot, int position) {
@@ -223,6 +226,8 @@ public:
 			break;
 		}
 		s.start = position;
+		const auto mode = cfg.Option("auto_teams");
+		if (mode == "top vs bottom" || mode == "left vs right") SideTeams(mode);
 	}
 	const std::vector<OptionRow>& Options() const { return options; }
 
@@ -245,7 +250,7 @@ private:
 		for (int i = 0; i < cfg.Count(); ++i) {
 			const auto& s = cfg.slots[i];
 			const int start = s.start == 0 ? i + 1 : s.start;
-			if (!s.Army() || start > static_cast<int>(m->starts.size())) continue;
+			if (!s.Army() || start < 1 || start > static_cast<int>(m->starts.size())) continue;
 			armies.push_back(i);
 			at.push_back({m->starts[start - 1][0], m->starts[start - 1][1]});
 		}
