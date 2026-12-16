@@ -54,6 +54,7 @@ struct FollowFacts {
 	bool hasRing = false;            // a ring place beside this guarded unit
 	float ringDx = 0, ringDz = 0;
 	bool ringSettled = false;
+	float coverRadius = 0, coverDeltaY = 0, separation = 0;   // 17-216: mobile bubble and body clearance
 	int32_t spread = 0;              // a ferry marker's guard: its place round the marker, 0 to 7 (unit id mod 8)
 	bool still = false;              // the guard stands (horizontal speed below GuardParams::stillSpeed)
 };

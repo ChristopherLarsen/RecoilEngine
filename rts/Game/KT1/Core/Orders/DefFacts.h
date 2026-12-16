@@ -76,6 +76,7 @@ struct DefFacts {
 	uint32_t accepts = 0;         // AcceptWord bits, meaningful with HasAccepts
 	uint32_t specAccepts = 0;     // AcceptWord bits, meaningful with HasSpecAccepts
 	uint32_t flags = 0;           // DefFlag bits
+	float coverRadius = 0, coverHeight = 0;  // dedicated mobile shield, elmos
 
 	bool Has(DefFlag flag) const { return (flags & BitOf(flag)) != 0; }
 	void Set(DefFlag flag, bool on) { flags = on ? (flags | BitOf(flag)) : (flags & ~BitOf(flag)); }

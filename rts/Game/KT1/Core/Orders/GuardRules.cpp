@@ -62,15 +62,30 @@ GuardParams MakeGuardParams(const OrdersConfig& config) {
 
 namespace {
 
-// a group guard's unit keeps to its ring place beside the guarded unit (FRM-005 R3)
+// 17-216: reserve room for the usual settling tolerance. When the unit
+// cannot fit beneath the bubble, never ask the two bodies to overlap.
+float CoverDistance(const FollowFacts& f, const GuardParams& p) {
+	const float ground = std::sqrt(std::max(0.0f, Square(f.coverRadius) - Square(f.coverDeltaY)));
+	return std::max(f.separation, ground - p.ringSettle);
+}
+
+// A group guard keeps the assigned ring direction beside the guarded unit (FRM-005 R3).
 FollowPlan FollowRing(const FollowFacts& f, const GuardParams& p, bool moving) {
 	FollowPlan plan;
-	const float px = f.gx + f.ringDx;
-	const float pz = f.gz + f.ringDz;
+	float scale = 1;
+	bool outside = false;
+	if (f.coverRadius > 0) {
+		const float r = DetMath::Dist2(f.ringDx, f.ringDz);
+		const float limit = CoverDistance(f, p);
+		if (r > 0) scale = std::clamp(r, f.separation, limit) / r;
+		outside = Gap2(f.ux, f.uz, f.gx, f.gz) >= Square(limit + p.ringSettle);
+	}
+	const float px = f.gx + f.ringDx * scale;
+	const float pz = f.gz + f.ringDz * scale;
 	const float miss2 = Gap2(f.ux, f.uz, px, pz);
 	plan.ringSettled = f.ringSettled || miss2 <= Square(p.ringSettle);
 	const bool onWay = f.frontIsMove && !moving && Gap2(f.frontX, f.frontZ, px, pz) <= Square(p.ringOnWay);
-	if (onWay || !(moving || miss2 > Square(plan.ringSettled ? p.ringPush : p.ringSettle)))
+	if (onWay || !(outside || moving || miss2 > Square(plan.ringSettled ? p.ringPush : p.ringSettle)))
 		return plan;
 	if (miss2 > Square(p.ringPush))
 		plan.ringSettled = false;
@@ -91,20 +106,32 @@ FollowPlan PlanFollow(const FollowFacts& f, const GuardParams& p) {
 	FollowPlan plan;
 	plan.ringSettled = f.ringSettled;
 	const float dist = DetMath::Dist2(f.ux - f.gx, f.uz - f.gz);
-	const float near = p.half / 2;   // DESIGN: half of half the guard radius
+	float near = p.half / 2;   // DESIGN: half of half the guard radius
+	float behind = p.behind;
+	if (f.coverRadius > 0) {
+		const float limit = CoverDistance(f, p);
+		behind = std::clamp(behind, f.separation, limit);
+		near = std::clamp(near, f.separation, limit);
+	}
 	// at rest and near: a builder helps from where it stands, any other guard has nothing to do (f.repairs changes
 	// nothing: the Lua's two tests give the same answer)
-	if (!moving && !(dist > near))
+	if (!moving && !(dist > near) && !(f.coverRadius > 0 && dist < f.separation))
 		return plan;
 	const float px = f.gx + f.vx * p.leadSteps;
 	const float pz = f.gz + f.vz * p.leadSteps;
 	const float dd = std::max(1.0f, DetMath::Dist2(f.ux - px, f.uz - pz));   // DESIGN: at least one elmo
-	const float k = std::min(1.0f, p.behind / dd);
+	const float k = std::min(1.0f, behind / dd);
 	plan.removeOwnFront = true;
 	plan.move = true;
 	plan.x = px + (f.ux - px) * k;
 	plan.y = f.gy;
 	plan.z = pz + (f.uz - pz) * k;
+	if (f.coverRadius > 0 && dd < f.separation) {
+		// The predicted centre can pass directly through the escort.
+		// Back off along its current bearing instead of aiming at that centre.
+		plan.x = px + (dist > 0 ? (f.ux - f.gx) / dist : 1.0f) * f.separation;
+		plan.z = pz + (dist > 0 ? (f.uz - f.gz) / dist : 0.0f) * f.separation;
+	}
 	return plan;
 }
 

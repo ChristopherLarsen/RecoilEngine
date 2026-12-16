@@ -99,6 +99,38 @@ KT1_RATE_CASE("ORD-GUARD-FOLLOW", "a guard follows where the guarded unit will b
 	KT1_CHECK(plan.move && Near(plan.x, 1040));   // nearer than the stop distance: it stays where it stands
 }
 
+KT1_RATE_CASE("ORD-GUARD-COVER", "17-216: shield support closes large ring gaps and leaves room for large units") {
+	const GuardParams p = MakeGuardParams(OrdersConfig{});
+	FollowFacts f;
+	f.coverRadius = 60;
+	f.coverDeltaY = -24;
+	f.separation = 16;
+	f.ux = 58;
+	auto plan = PlanFollow(f, p);
+	KT1_CHECK(plan.move && Near(plan.x, 32));
+	f.hasRing = true;
+	f.ringDx = 80;
+	f.ringDz = 60;
+	f.ux = 160;
+	plan = PlanFollow(f, p);
+	KT1_CHECK(plan.move && plan.x > 0 && plan.z > 0 && Near(plan.x * 3, plan.z * 4));
+	KT1_CHECK(plan.x * plan.x + plan.z * plan.z + 24 * 24 < 60 * 60);
+	f.ux = plan.x;
+	f.uz = plan.z;
+	KT1_CHECK(!PlanFollow(f, p).move);
+	f.separation = 72;
+	f.ux = 160;
+	f.uz = 0;
+	f.ringDx = 40;
+	f.ringDz = 0;
+	plan = PlanFollow(f, p);
+	KT1_CHECK(plan.move && Near(plan.x, 72));
+	f.hasRing = false;
+	KT1_CHECK(Near(PlanFollow(f, p).x, 72));
+	f.ux = 18;
+	KT1_CHECK(Near(PlanFollow(f, p).x, 72));
+}
+
 KT1_RATE_CASE("ORD-GUARD-FERRY", "a ferry marker's guard walks to the pack standoff and stops there (UI-GAP-024 v3 R6)") {
 	const GuardParams p = MakeGuardParams(OrdersConfig{});
 	KT1_CHECK(Near(p.ferryNear, 44) && Near(p.ferryFar, 48));   // PARITY:G0-TRANSPORT-LOAD r5: 5.5 and 6.0 map units

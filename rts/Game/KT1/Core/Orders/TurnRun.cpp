@@ -127,6 +127,14 @@ void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 	f.ux = me.x;
 	f.uz = me.z;
 	f.repairs = def.Has(DefFlag::Repairs);
+	if (def.coverRadius > 0) {
+		const auto* target = a.state.Def(g.defId);
+		const float escort = std::max({me.radius, def.halfX, def.halfZ});
+		const float other = target ? std::max({g.radius, target->halfX, target->halfZ}) : g.radius;
+		f.coverRadius = def.coverRadius;
+		f.coverDeltaY = me.y + def.coverHeight - g.y;
+		f.separation = escort + std::max(0.0f, other);
+	}
 	if (hasFront && front.kind == CommandKind::Move && front.numParams >= POINT) {
 		f.frontIsMove = true;
 		f.frontX = front.params[0];
