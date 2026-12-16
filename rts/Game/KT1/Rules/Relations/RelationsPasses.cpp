@@ -251,9 +251,17 @@ void Relations::Tell(const Doors::Note& n) {
 void RelationsApi::Abandoned(int32_t team, int32_t f) {
 	Relations* r = Relations::Find();
 	if (r == nullptr) return;
-	const std::string how = MatchOptionsApi::Text("disconnect_share", "keep");
+	const auto same = MatchFacts::Given("disconnect_same");
+	const std::string how = (same == "1" || same == "true") ? MatchOptionsApi::Text("share_on_defeat", "share")
+		: MatchOptionsApi::Text("disconnect_share", "keep");
 	const auto recall = MatchFacts::Given("disconnect_recall");
-	r->Abandon(team, f, how, (recall == "1" || recall == "true") ? "recall" : MatchOptionsApi::Text("disconnect_command", "keep"));
+	r->Abandon(team, f, how, recall == "2" ? "delayed" :
+		(recall == "1" || recall == "true") ? "recall" : MatchOptionsApi::Text("disconnect_command", "keep"));
+}
+
+bool RelationsApi::WaitingToShare(int32_t team) {
+	const Relations* r = Relations::Find();
+	return r != nullptr && (r->state.shared.contains(team) || r->state.queued.contains(team));
 }
 
 void RelationsApi::Removing(int32_t team) {

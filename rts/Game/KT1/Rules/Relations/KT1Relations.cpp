@@ -149,9 +149,11 @@ void Relations::Save(Core::Registry::Writer& w) const {
 	a(copy);
 }
 bool Relations::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != RL::SAVE_VERSION) return false;
+	if (version < MinLoadVersion() || version > SaveVersion()) return false;
 	Core::Registry::WalkIn a(r);
-	a(state);
+	state = {};
+	if (version == RL::MIN_SAVE_VERSION) state.WalkV4(a);
+	else a(state);
 	return a.Ok();
 }
 
@@ -535,24 +537,87 @@ void Relations::Defeated(int32_t team, int32_t f, const std::string& how) {
 		how == "until_death" ? how : std::string()});
 }
 
-void Relations::Abandon(int32_t team, int32_t f, const std::string& mode, const std::string& command) {
-	ClearOffers(team);
-	const RL::CommandFate fate = RL::AbandonedCommand(command);
-	const std::string how = RL::DisconnectMode(mode, fate);
-	const float now = static_cast<float>(f);
-	if ((fate == RL::CommandFate::Explode || fate == RL::CommandFate::Recall) && std::none_of(state.explode.begin(), state.explode.end(), [team](const RL::Pending& e) { return e.team == team; }))
-		state.explode.push_back({now + RL::ABANDON_EXPLODE_S * static_cast<float>(GAME_SPEED), team, false, false, command});
-	if (how == "keep" || how == "until_death") { Defeated(team, f, how); return; }
-	if (!state.queued.insert(team).second) return;              // one handover per army
-	state.pending.push_back({now + RL::ABANDON_SHARE_S * static_cast<float>(GAME_SPEED), team, how != "neutral" && how != "civilian",
-		fate != RL::CommandFate::Share, how});
+namespace {
+constexpr char DEPART_AT[] = "mch_dc_depart_at";
+bool DepartCommand(RL::State& state, CUnit& u, int32_t frame, bool recall) {
+	const int32_t hit = static_cast<int32_t>(Doors::ParamOf(u, RelationsApi::LAST_DAMAGE, static_cast<float>(u.lastAttackFrame)));
+	const bool safe = recall && RL::SafeToRecall(frame, hit, GAME_SPEED);
+	const int32_t at = frame + static_cast<int32_t>(RL::ABANDON_EXPLODE_S * GAME_SPEED);
+	Doors::Param(u, DEPART_AT, static_cast<float>(at));
+	state.departures.push_back({u.id, at, safe});
+	return safe;
+}
 }
 
-void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::string& mode) {
+void Relations::CompleteShare(int32_t team, int32_t f, const std::string& how, bool keepCommand) {
+	if (how == "keep" || how == "until_death") { Defeated(team, f, how); return; }
+	if (!state.queued.insert(team).second) return;
+	state.pending.push_back({static_cast<float>(f) + RL::ABANDON_SHARE_S * static_cast<float>(GAME_SPEED), team,
+		how != "neutral" && how != "civilian", keepCommand, how});
+}
+
+void Relations::Abandon(int32_t team, int32_t f, const std::string& mode, const std::string& command) {
+	if (state.queued.contains(team) || state.shared.contains(team)) return;
+	ClearOffers(team);
+	const RL::CommandFate fate = RL::AbandonedCommand(command);
+	const bool assassination = MatchOptionsApi::Text("victory_mode", "command") == "command";
+	if (fate == RL::CommandFate::Delayed || fate == RL::CommandFate::Share) {
+		RL::SharedArmy shared{f, fate == RL::CommandFate::Delayed ? RL::RecallAt(f, GAME_SPEED) : -1,
+			assassination ? mode : "share", {}};
+		// The ally can use the army now. Its loan is settled only after the
+		// last shared commander dies or the temporary share expires.
+		Handover({static_cast<float>(f), team, true, false, "share"}, false, "share", &shared);
+		if (!shared.commanders.empty()) state.shared.emplace(team, std::move(shared));
+		else CompleteShare(team, f, shared.mode, true);
+		return;
+	}
+	bool safe = false;
+	if (fate != RL::CommandFate::Keep) {
+		for (const int32_t id : Doors::TeamUnits(team)) {
+			CUnit* u = Doors::Living(id);
+			if (u == nullptr || !CommandUnit(*u->unitDef)) continue;
+			safe |= DepartCommand(state, *u, f, fate == RL::CommandFate::Recall);
+		}
+	}
+	const bool regular = assassination && !safe && fate != RL::CommandFate::Keep;
+	CompleteShare(team, f, regular ? MatchOptionsApi::Text("share_on_defeat", "share") : mode, true);
+}
+
+void Relations::CheckCommanders(int32_t f) {
+	if (MatchEndApi::Ending()) return;
+	for (auto it = state.shared.begin(); it != state.shared.end();) {
+		const int32_t owner = it->first;
+		auto& share = it->second;
+		std::erase_if(share.commanders, [owner](int32_t id) {
+			const CUnit* u = Doors::Living(id);
+			return !u || Doors::ParamOf(*u, RelationsApi::SHARED_COMMAND, 0) != static_cast<float>(owner + 1);
+		});
+		if (!share.commanders.empty() && !share.Due(f)) { ++it; continue; }
+		for (const int32_t id : share.commanders)
+			if (CUnit* u = Doors::Living(id)) DepartCommand(state, *u, f, true);
+		const bool regular = share.commanders.empty() && share.EarlyLoss(f, GAME_SPEED)
+			&& MatchOptionsApi::Text("victory_mode", "command") == "command";
+		const std::string how = regular ? MatchOptionsApi::Text("share_on_defeat", "share") : share.mode;
+		it = state.shared.erase(it);
+		CompleteShare(owner, f, how == "keep" ? "until_death" : how, true);
+	}
+	for (size_t i = state.departures.size(); i-- > 0;) {
+		const auto event = state.departures[i];
+		if (event.at > f) continue;
+		state.departures.erase(state.departures.begin() + static_cast<std::ptrdiff_t>(i));
+		CUnit* u = Doors::Living(event.unit);
+		if (!u || Doors::ParamOf(*u, DEPART_AT, 0) != static_cast<float>(event.at)) continue;
+		Doors::Kill(*u, false, event.recall);
+	}
+}
+
+void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::string& mode, RL::SharedArmy* temporary) {
 	const std::string how = mode.empty() ? MatchOptionsApi::Text("share_on_defeat", "share") : mode;   // 15-054, 15-083
 	int32_t to = -1;                                            // DESIGN: no army
 	std::vector<RL::Recipient> ranked;
 	const bool lendBack = how != "share" && how != "partial" && how != "until_death";
+	const auto attempted = state.attempted.find(p.team);
+	const bool continuing = attempted != state.attempted.end();
 	if (p.share) {
 		const int32_t killer = how == "killer" ? KillerOf(p.team) : -1;
 		const auto hud = MatchFacts::Table("gamedata/hud_values");
@@ -561,6 +626,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		const Core::HudScore::ScoreValues values{field("part_weight"), field("energy_coefficient"), field("kill_mass_offset"), field("kill_energy_offset"), field("kill_bonus")};
 		for (const int32_t t : MatchEndApi::InPlay()) {
 			if (t == p.team || GaiaArmy(t) || !RL::EligibleRecipient(how, Allied(p.team, t), state.Neutral(p.team, t), t == killer)) continue;
+			if (continuing && attempted->second.contains(t)) continue;
 			ranked.push_back(Rank(t, values));
 		}
 		std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.BetterThan(b); });
@@ -571,44 +637,68 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		if (MatchOptionsApi::Get("civilians") == Core::MatchOptions::Value::Bool(false)) return;
 		for (const int32_t t : Teams()) {
 			if (teamHandler.Team(t)->isDead || UnitCapWorld::ScoreValue(t, "mch_civilian") == 0) continue;
-			to = t;
-			break;
+			if (continuing && attempted->second.contains(t)) continue;
+			ranked.push_back({t, std::nullopt, 0});
 		}
+		if (!ranked.empty()) to = ranked.front().team;
 	} else {
 		to = teamHandler.GaiaTeamID();
 	}
 	if (to == -1 || MatchEndApi::Ending()) return;                // CMD-013 R2: the match is already ending
-	if (!lendBack) Removing(p.team, how);
+	if (!temporary && !continuing && !lendBack) Removing(p.team, how);
+	bool retry = false;
 	std::map<int32_t, int32_t> received;
 	UnitCapApi::Bypass(true);
-	if (lendBack) TakeBack(p.team);                             // what it lent comes back first, and goes with the rest
+	if (!continuing && lendBack) TakeBack(p.team);                             // what it lent comes back first, and goes with the rest
 	std::vector<int32_t> ids = Doors::TeamUnits(p.team);
 	if (p.share) MostValuableFirst(ids);
 	int32_t over = 0;
 	for (const int32_t id : ids) {
 		CUnit* u = Doors::Unit(id);
-		if (u == nullptr || u->team != p.team) continue;        // moved once only, units under construction included
+		if (u == nullptr || u->isDead || u->team != p.team) continue;        // moved once only, units under construction included
 		if (keepCommand && CommandUnit(*u->unitDef)) continue;  // MCH-002 v6 R7: destroyed after the grace
 		const bool wall = std::binary_search(walls.begin(), walls.end(), u->unitDef->id);
-		const bool cmd = CommandUnit(*u->unitDef) && !(p.share && !p.mode.empty() && !keepCommand);   // recheck 01-019: disconnect_command share sends them too
+		const bool cmd = CommandUnit(*u->unitDef);
 		const bool keepKind = how == "partial" ? (!cmd && (u->unitDef->IsImmobileUnit() || u->unitDef->builder)) : !wall && !cmd;
-		if (to == -2 || ((p.share || how == "civilian") && !keepKind)) {               // PARITY: until death, partial share (only structures and engineers go) and full share (no walls, no commanders)
+		if (to == -2 || (!temporary && (p.share || how == "civilian") && !keepKind)) {               // PARITY: until death, partial share (only structures and engineers go) and full share (no walls, no commanders)
 			Doors::Kill(*u, false, true);
 			continue;
 		}
-		const int32_t recipient = !p.share ? to : RL::RecipientWithRoom(ranked, [&](int32_t candidate) {
+		const int32_t recipient = ranked.empty() ? to : RL::RecipientWithRoom(ranked, [&](int32_t candidate) {
 			return UnitCapApi::FitsTransfer(p.team, candidate, {u->unitDef->id});
 		});
+		// Ordinary defeat shares offer leftovers to the next recipient
+		// one second later. Temporary commanders must change hands now.
+		if (!temporary && ranked.size() > 1 && recipient != to) {
+			retry = true;
+			continue;
+		}
 		if (recipient < 0) {   // destroy only the surplus that no eligible army can accept
 			Doors::Kill(*u, false, true);
 			over++;
 			continue;
 		}
 		if (!Doors::Give(*u, recipient)) continue;
-		Doors::Param(*u, OLDOWNER, 0.0f);
+		if (temporary) {
+			Lend(*u, p.team, recipient);
+			if (cmd && Doors::ParamOf(*u, RelationsApi::SHARED_COMMAND, 0) == 0) {
+				temporary->commanders.push_back(id);
+				Doors::Param(*u, RelationsApi::SHARED_COMMAND, static_cast<float>(p.team + 1));
+				if (temporary->until >= 0) Doors::Param(*u, RelationsApi::RECALL_AT, static_cast<float>(temporary->until), Doors::ALLIED);
+			}
+		} else {
+			Doors::Param(*u, OLDOWNER, 0.0f);
+		}
 		++received[recipient];
 	}
 	UnitCapApi::Bypass(false);
+	if (retry) {
+		state.attempted[p.team].insert(to);
+		state.queued.insert(p.team);
+		RL::Pending next = p;
+		next.at = static_cast<float>(gs->GetLuaSimFrame() + GAME_SPEED);
+		state.pending.push_back(next);
+	}
 	if (over > 0) LOG("[MCH] %d units over all recipients' caps destroyed", over);
 	if (received.empty()) received[to] = 0;
 	for (const auto& [recipient, n] : received) {
@@ -618,6 +708,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 }
 
 void Relations::Handovers(int32_t f) {
+	CheckCommanders(f);
 	for (size_t i = state.explode.size(); i-- > 0;) {          // recheck 01-019: an abandoned army's commanders explode
 		if (static_cast<float>(f) < state.explode[i].at) continue;
 		const int32_t team = state.explode[i].team;
@@ -632,9 +723,10 @@ void Relations::Handovers(int32_t f) {
 	for (size_t i = state.pending.size(); i-- > 0;) {
 		if (i >= state.pending.size() || static_cast<float>(f) < state.pending[i].at) continue;
 		const RL::Pending p = state.pending[i];
-		Handover(p, p.keepCommand, p.mode);
-		state.queued.erase(p.team);                             // a later defeat of the same army may queue again
+		state.queued.erase(p.team);
 		state.pending.erase(state.pending.begin() + static_cast<std::ptrdiff_t>(i));
+		Handover(p, p.keepCommand, p.mode);
+		if (!state.queued.contains(p.team)) state.attempted.erase(p.team);
 	}
 }
 

@@ -158,11 +158,24 @@ KT1_CASE("FRONT-RESTRICTIONS", "the skirmish summary and script both keep named 
 	}
 }
 
+KT1_CASE("FRONT-DISCONNECT-SHARE", "the default follows defeat rules even when the disconnect registry lacks killer") {
+	const auto c = Maps();
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh("Flat 0.0.3");
+	KT1_CHECK(s.cfg.Option("disconnect_share") == "same");
+	s.SetOption("share_on_defeat", Value("killer"));
+	MatchKeys(s.cfg);
+	KT1_CHECK(s.cfg.Option("disconnect_same") == "1" && s.cfg.Option("share_on_defeat") == "killer");
+	KT1_CHECK(s.cfg.Option("disconnect_share") == "share");
+	for (const auto& row : SkirmishOptions(false)) if (row.key == "disconnect_share")
+		KT1_CHECK(MatchValue(row, {{"opt_disconnect_share", "share"}, {"opt_disconnect_same", "1"}}) == "same");
+}
+
 KT1_CASE("FRONT-DISCONNECT-COMMAND", "the commander option round-trips without invalid legacy values") {
 	const auto c = Maps();
 	Setup s(c, SkirmishOptions(false));
 	s.cfg = s.Fresh("Flat 0.0.3");
-	KT1_CHECK(s.cfg.Option("disconnect_command") == "keep");
+	KT1_CHECK(s.cfg.Option("disconnect_command") == "destroy");
 	s.SetOption("disconnect_command", Value("recall"));
 	MatchKeys(s.cfg);
 	KT1_CHECK(s.cfg.Option("disconnect_command") == "keep" && s.cfg.Option("disconnect_recall") == "1");

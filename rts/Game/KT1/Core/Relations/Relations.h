@@ -5,6 +5,7 @@
 #ifndef KT1_CORE_RELATIONS_H
 #define KT1_CORE_RELATIONS_H
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <map>
@@ -16,13 +17,15 @@
 namespace KT1::Core::Relations {
 
 constexpr int32_t CMD_GIVE = 39408;    // DESIGN: queued give order, receiver and original giver (legacy orders only have receiver)
-constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (3: the neutral pairs, 15-003; 4: an abandoned army's hand-over mode and commander fate, recheck 01-019)
+constexpr uint32_t SAVE_VERSION = 5;   // v5: shared commanders, departures and deferred handovers
+constexpr uint32_t MIN_SAVE_VERSION = 4;   // v4: abandoned army handover mode and commander fate
 constexpr float ABANDON_EXPLODE_S = 3;    // PARITY: AbandonedArmyGracePeriod, before an abandoned army's commanders explode
 constexpr float ABANDON_SHARE_S = 10;     // PARITY: EndGameGracePeriod, before an abandoned army's other units are handed over
 
 // recheck 01-019: what becomes of an abandoned army's commanders (option disconnect_command)
-enum class CommandFate { Keep, Explode, Share, Recall };
+enum class CommandFate { Keep, Explode, Share, Recall, Delayed };
 inline CommandFate AbandonedCommand(const std::string& option) {
+	if (option == "delayed") return CommandFate::Delayed;
 	if (option == "recall") return CommandFate::Recall;
 	if (option == "destroy") return CommandFate::Explode;   // PARITY: the original's default, Explode
 	if (option == "share") return CommandFate::Share;       // PARITY: Permanent shares them with the rest
@@ -32,9 +35,29 @@ inline CommandFate AbandonedCommand(const std::string& option) {
 inline bool KeepLoan(const std::string& mode, bool structureOrBuilder) {
 	return mode == "share" || (mode == "partial" && structureOrBuilder);
 }
-inline std::string DisconnectMode(const std::string& mode, CommandFate fate) {
-	return fate == CommandFate::Share ? "share" : mode;
+constexpr int32_t COMMAND_SAFE_S = 120;   // PARITY: CommanderSafeTime
+constexpr int32_t EARLIEST_RECALL_S = 300;   // PARITY: MinimumShareTime
+inline int32_t RecallAt(int32_t now, int32_t fps) {
+	return std::max(EARLIEST_RECALL_S * fps, now + COMMAND_SAFE_S * fps);
 }
+inline bool SafeToRecall(int32_t now, int32_t lastHit, int32_t fps) {
+	return lastHit < 0 || now - lastHit >= COMMAND_SAFE_S * fps;
+}
+struct SharedArmy {
+	int32_t since = 0, until = -1;   // permanent when negative
+	std::string mode;
+	std::vector<int32_t> commanders;
+	bool Due(int32_t frame) const { return until >= 0 && frame >= until; }
+	bool EarlyLoss(int32_t frame, int32_t fps) const {
+		return until >= 0 ? frame < until : frame - since < COMMAND_SAFE_S * fps;
+	}
+	template<class A> void Walk(A& a) { a(since, until, mode, commanders); }
+};
+struct Departure {
+	int32_t unit = -1, at = 0;
+	bool recall = false;
+	template<class A> void Walk(A& a) { a(unit, at, recall); }
+};
 
 // 15-054: higher-rated humans have priority. Unrated players and AI
 // are ordered by current score, with team order breaking ties.
@@ -117,10 +140,14 @@ struct State {
 	std::set<int32_t> queued;
 	std::vector<Arrived> arrived;
 	std::map<int32_t, std::set<int32_t>> neutral;   // 15-003: armies that stand neutral to each other, both ways
-	template<class A> void Walk(A& a) {
+	std::map<int32_t, SharedArmy> shared;
+	std::vector<Departure> departures;
+	std::map<int32_t, std::set<int32_t>> attempted;   // over-cap transfers continue with the next recipient
+	template<class A> void WalkV4(A& a) {
 		a(values, locked, enforce, control, offers, never, focus, disconnected, overflow, books, start, lastPing, nextMark, markers, launches, signature,
 			pending, explode, queued, arrived, neutral);
 	}
+	template<class A> void Walk(A& a) { WalkV4(a); a(shared, departures, attempted); }
 	bool Offered(int32_t a, int32_t b) const;
 	bool Refuses(int32_t a, int32_t b) const;                     // a takes no offer from b
 	bool Neutral(int32_t a, int32_t b) const;                     // 15-003: neither army takes the other as a target

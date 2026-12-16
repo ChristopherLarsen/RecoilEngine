@@ -117,6 +117,13 @@ inline void MatchKeys(Config& cfg) {
 		o["start_mode"] = Value(SpawnMode(chosen));
 		if (Revealed(chosen)) o["start_revealed"] = Value(1);
 	}
+	// The disconnect registry predates transfer-to-killer. Preserve the
+	// shared policy explicitly even when the registry cannot encode it.
+	if (cfg.Option("disconnect_share") == "same") {
+		const auto share = cfg.Option("share_on_defeat");
+		o["disconnect_share"] = Value(share.empty() || share == "killer" ? "share" : share);
+		o["disconnect_same"] = Value(1);
+	}
 	// The legacy registry has no Recall command. Keep it out of the
 	// regular share and signal the departure separately to Relations.
 	const auto command = cfg.Option("disconnect_command");

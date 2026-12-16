@@ -28,6 +28,7 @@
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/MatchStats/MatchStatsApi.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapWorld.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaRulesParams.h"
@@ -66,6 +67,10 @@ public:
 		SimHooks::AddUnitDamaged(NAME, 0, [](const CUnit* victim, const CUnit* by, float amount, int, int, bool paralyzer) {
 			if (paralyzer || !(amount > 0) || !std::isfinite(amount)) return;
 			static const std::string taken = "kt1_stat_DamageTaken", dealt = "kt1_stat_DamageDealt";
+			if (victim && live && live->ClassOf(*victim) == NS::Commander) {
+				if (CUnit* u = Doors::Unit(victim->id))
+					Doors::Param(*u, RelationsApi::LAST_DAMAGE, static_cast<float>(gs->GetLuaSimFrame()));
+			}
 			AddDamage(victim, taken, amount);
 			AddDamage(by, dealt, amount);
 		});
@@ -325,7 +330,13 @@ private:
 		}
 		// 15-054: preserve the deciding kill across delayed defeat cleanup.
 		// Zero means no enemy credit. Team zero is encoded as one.
-		if (!teamHandler.Team(team)->isDead) {
+		const int32_t original = static_cast<int32_t>(Doors::ParamOf(u, RelationsApi::SHARED_COMMAND, 0)) - 1;
+		if (c == NS::Commander && teamHandler.IsValidTeam(original)) {
+			// A shared commander's death can settle its original owner's
+			// disconnect under the ordinary transfer-to-killer condition.
+			Doors::TeamParam(original, "mch_command_killer", static_cast<float>(killer + 1));
+			Doors::TeamParam(original, "mch_command_death", static_cast<float>(gs->GetLuaSimFrame() + 1));
+		} else if (!teamHandler.Team(team)->isDead) {
 			Doors::TeamParam(team, "mch_last_killer", static_cast<float>(killer + 1));
 			if (c == NS::Commander) {
 				Doors::TeamParam(team, "mch_command_killer", static_cast<float>(killer + 1));

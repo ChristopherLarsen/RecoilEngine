@@ -137,6 +137,7 @@ public:
 		for (const CUnit* u : unitHandler.GetUnitsByTeam(t)) {
 			if (Fakes::Is(u) || !(u->buildProgress >= 1)) continue;   // a dying unit counts until it is removed (R1)
 			const int32_t k = Kinds(*u);
+			if ((k & ME::COMMAND) && Doors::ParamOf(*u, RelationsApi::RECALL_AT, 0.0f) > 0) continue;
 			if ((any == 0 || (k & any) != 0) && (k & never) == 0) return true;
 		}
 		return false;
@@ -157,6 +158,7 @@ public:
 			if (u != nullptr) u->ForcedKillUnit(nullptr, false, recalled, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write the rule has no check mode
 		}
 	}
+	bool WaitingToShare(int32_t t) const override { return RelationsApi::WaitingToShare(t); }
 	void DestroyAll(int32_t t) override {
 		RelationsApi::Removing(t);
 		Kill(t, false);

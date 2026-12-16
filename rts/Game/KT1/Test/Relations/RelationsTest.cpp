@@ -151,9 +151,25 @@ KT1_CASE("RELATIONS-ABANDON", "recheck 01-019: disconnect_command decides an aba
 	KT1_CHECK(AbandonedCommand("keep") == CommandFate::Keep);
 	KT1_CHECK(AbandonedCommand("") == CommandFate::Keep);
 	KT1_CHECK(AbandonedCommand("recall") == CommandFate::Recall);
-	KT1_CHECK(DisconnectMode("keep", CommandFate::Share) == "share");
-	KT1_CHECK(DisconnectMode("until_death", CommandFate::Recall) == "until_death");
+	KT1_CHECK(AbandonedCommand("delayed") == CommandFate::Delayed);
 	KT1_CHECK(ABANDON_EXPLODE_S < ABANDON_SHARE_S);
+}
+
+KT1_CASE("RELATIONS-RECALL", "delayed recall lasts to minute five or two minutes after departure, whichever is later") {
+	for (const int32_t fps : {10, 30}) {
+		const int32_t early = RecallAt(60 * fps, fps), late = RecallAt(270 * fps, fps);
+		KT1_CHECK(early == 300 * fps && late == 390 * fps);
+		const SharedArmy delayed{60 * fps, early, "partial", {8, 9}};
+		KT1_CHECK(!delayed.Due(early - 1) && delayed.Due(early));
+		KT1_CHECK(delayed.EarlyLoss(early - 1, fps) && !delayed.EarlyLoss(early, fps));
+		const SharedArmy permanent{60 * fps, -1, "partial", {8}};
+		KT1_CHECK(!permanent.Due(600 * fps));
+		KT1_CHECK(permanent.EarlyLoss(180 * fps - 1, fps) && !permanent.EarlyLoss(180 * fps, fps));
+		KT1_CHECK(SafeToRecall(early, -200, fps));
+		KT1_CHECK(SafeToRecall(early, early - 120 * fps, fps));
+		KT1_CHECK(!SafeToRecall(early, early - 120 * fps + 1, fps));
+		KT1_CHECK(!SafeToRecall(early, early, fps));
+	}
 }
 
 KT1_CASE("RELATIONS-NEUTRAL", "15-003: a neutral pair holds both ways and clears both ways; an army is never neutral to itself") {
@@ -180,6 +196,9 @@ KT1_CASE("RELATIONS-SAVE", "a save that reads back to the same bytes; a cut one 
 	s.markers[1][2] = {1, 2, "x"};
 	s.pending.push_back({4, 1, true, true, "share"});
 	s.explode.push_back({3, 2, false, false, std::string()});
+	s.shared[5] = {120, 9000, "partial", {8, 9}};
+	s.departures.push_back({3, 110, true});
+	s.attempted[1] = {2, 3};
 	s.overflow[1] = true;
 	s.SetNeutral(1, 3, true);
 	Writer w;
@@ -190,6 +209,16 @@ KT1_CASE("RELATIONS-SAVE", "a save that reads back to the same bytes; a cut one 
 	WalkIn in(rd);
 	in(t);
 	KT1_CHECK(in.Ok() && rd.AtEnd());
+	KT1_CHECK(t.shared.at(5).until == 9000 && t.shared.at(5).commanders.size() == 2);
+	KT1_CHECK(t.departures.at(0).recall && t.attempted.at(1).contains(2));
+	Writer old;
+	WalkOut save(old);
+	s.WalkV4(save);
+	Reader legacy(old.Bytes());
+	State restored;
+	WalkIn load(legacy);
+	restored.WalkV4(load);
+	KT1_CHECK(load.Ok() && legacy.AtEnd() && restored.shared.empty() && restored.pending.size() == 1);
 	Writer again;
 	WalkOut b(again);
 	b(t);

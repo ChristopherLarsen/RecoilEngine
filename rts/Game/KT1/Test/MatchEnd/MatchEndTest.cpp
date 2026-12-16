@@ -33,6 +33,8 @@ struct Fake final : World {
 		const int32_t flags = kinds.contains(t) ? kinds.at(t) : COMMAND;
 		return alive.contains(t) && (any == 0 || (flags & any) != 0) && (flags & never) == 0;
 	}
+	bool pendingShare = false;
+	bool WaitingToShare(int32_t) const override { return pendingShare; }
 	void DestroyAll(int32_t t) override { told += " kill" + std::to_string(t); }
 	bool replace = false;
 	bool ReplaceByAI(int32_t t) override { return replace && ai.insert(t).second; }
@@ -356,6 +358,24 @@ KT1_CASE("MATCHEND-DISCONNECT-SECONDS", "disconnect delays support lobby and leg
 	KT1_CHECK(DisconnectSeconds("0") == 0 && DisconnectSeconds("10") == 10 && DisconnectSeconds("30") == 30);
 	KT1_CHECK(DisconnectSeconds("90") == 90 && DisconnectSeconds("120") == 120);
 	KT1_CHECK(DisconnectSeconds("10x") == 90 && DisconnectSeconds("999999999999") == 90);
+}
+
+KT1_CASE("MATCHEND-SHARE-WAIT", "a delayed army share holds off normal defeat cleanup until transfer completes") {
+	State s;
+	s.values = Set();
+	s.values.grace = 2;
+	Fake w;
+	w.pendingShare = true;
+	Book b(s, w);
+	b.Begin("command");
+	w.alive.erase(1);
+	b.Frame(1, false, true);
+	b.Frame(3, false, true);
+	KT1_CHECK(s.defeatedAt.at(1) == 1 && w.told == " defeat1");
+	w.pendingShare = false;
+	b.Frame(4, false, true);
+	b.Frame(5, false, true);
+	KT1_CHECK(s.defeatedAt.at(1) == NEVER && w.told == " defeat1 kill1 grace_destroy4");
 }
 
 KT1_CASE("MATCHEND-SAVE", "a save that reads back to the same bytes") {

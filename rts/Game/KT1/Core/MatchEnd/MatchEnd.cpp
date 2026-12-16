@@ -339,6 +339,7 @@ void Book::Grace(int32_t f) {   // R2: the grace, then the keep removal delay (M
 	for (const int32_t t : due) {
 		const int32_t at = s.defeatedAt[t];
 		if (at == NEVER || s.endingAt || f < at + s.values.grace + s.values.keep) continue;
+		if (w.WaitingToShare(t)) continue;   // temporary command sharing outlasts the usual grace
 		w.DestroyAll(t);
 		w.Log("army " + Num(t) + " units destroyed after the defeat grace, frame " + Num(f));
 		w.Event("grace_destroy", f, t);

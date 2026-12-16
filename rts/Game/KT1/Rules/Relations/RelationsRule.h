@@ -25,6 +25,7 @@ public:
 	int PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) override;
 	void OwnValues();                                            // the game's values, after a test's
 	uint32_t SaveVersion() const override { return Core::Relations::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::Relations::MIN_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Relations* Find();   // the running rule, else nullptr
@@ -63,7 +64,9 @@ public:
 	void Defeated(int32_t team, int32_t f, const std::string& how);
 	void Abandon(int32_t team, int32_t f, const std::string& how, const std::string& command);   // recheck 01-019
 	void Handovers(int32_t f);
-	void Handover(const Core::Relations::Pending& p, bool keepCommand = false, const std::string& mode = std::string());
+	void Handover(const Core::Relations::Pending& p, bool keepCommand = false, const std::string& mode = std::string(), Core::Relations::SharedArmy* temporary = nullptr);
+	void CompleteShare(int32_t team, int32_t frame, const std::string& mode, bool keepCommand);
+	void CheckCommanders(int32_t frame);
 	void Removing(int32_t team, const std::string& mode = "keep");
 	void TakeBack(int32_t team);                                 // the units it lent to others come home
 
