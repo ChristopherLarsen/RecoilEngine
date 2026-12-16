@@ -138,6 +138,7 @@ void StrategicRule::Commander(const Core::Fx::CommanderBlast& m) {
 			removed.insert(m.unit);
 			return;
 		}
+		removed.erase(m.unit);   // a later occupant of an old unit id
 		const bool fogged = !SeesPos(m.pos.x, m.pos.z, false) && view->Viewer().allyTeam != m.allyTeam;
 		PlayBlast("commander", m.pos, fogged, {}, m.defId, m.team);
 	}});

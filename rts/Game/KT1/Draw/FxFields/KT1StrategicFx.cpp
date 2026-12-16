@@ -87,14 +87,26 @@ void StrategicRule::Start() {
 }
 
 void StrategicRule::Kill() {
-	ClearShake();
-	pulse.reset();
+	ClearEvents();
 	for (auto& [name, p]: pools) p->renderer.Kill();
 	pools.clear();
 	alias.clear();
 	texAdd.clear();
 	texSmoke.clear();
 	waiting.clear();
+	view = nullptr;
+	facts = nullptr;
+	lastStep = -1;
+	prepared = failed = false;
+}
+
+void StrategicRule::ClearEvents() {
+	ClearShake();
+	pulse.reset();
+	edgeUntil = now = 0.0f;
+	recent.clear();
+	removed.clear();
+	flying.clear();
 	missiles.clear();
 	interceptors.clear();
 	tacticals.clear();
@@ -108,10 +120,6 @@ void StrategicRule::Kill() {
 	blasts.clear();
 	announcements.clear();
 	sounds.clear();
-	view = nullptr;
-	facts = nullptr;
-	lastStep = -1;
-	prepared = failed = shaking = false;
 }
 
 // ---------------------------------------------------------------- what the rules ask
@@ -451,6 +459,11 @@ void StrategicRule::Shake(const DrawContext& ctx) {
 void StrategicRule::Genesis(const DrawContext& ctx) {
 	KT1::FxDraw::View().Frame(ctx.facts);
 	const int step = ctx.facts.Step();
+	if (step < lastStep) {
+		// A rewind must not replay old alerts or leave future markers on the map.
+		ClearEvents();
+		std::erase_if(waiting, [step](const Waiting& w) { return w.step > step; });
+	}
 	if (lastStep < 0 || step < lastStep || step - lastStep > STEPS_MAX) lastStep = step - 1;
 	while (lastStep < step) Step(++lastStep);
 	now = (static_cast<float>(step) + ctx.facts.StepFraction()) * Core::Rate::StepSeconds();

@@ -84,6 +84,8 @@ KT1_CASE("STW-PING-LIFE-MERGE", "same team near and soon merges; another team, f
 	KT1_CHECK(!MergePing(c, r, 1000.0f, 1000.0f, 1, 5.0f));
 	KT1_CHECK(!MergePing(c, r, 1300.0f, 1000.0f, 0, 6.0f));
 	KT1_CHECK(!MergePing(c, r, 1000.0f, 1000.0f, 0, 20.0f));
+	KT1_CHECK(!MergePing(c, r, 1000.0f, 1000.0f, 0, 1.0f));   // rewind
+	KT1_CHECK(MergePing(c, r, 1000.0f, 1000.0f, 0, 2.0f));
 }
 
 KT1_CASE("STW-INTERCEPT-WHO", "everyone is told; the place only the two sides, or a third that sees it") {

@@ -103,6 +103,7 @@ private:
 	void OnRedirect(const Core::Fx::MissileRedirected& m, int step);
 	void OnScript(const Core::Fx::ScriptBlast& m, int step);
 
+	void ClearEvents();
 	bool Prepare(const DrawContext& ctx);
 	Pool* AddPool(const std::string& name, const KT1::FxDraw::ParticlePoolConfig& config);
 	Pool* PoolOf(const std::string& name);

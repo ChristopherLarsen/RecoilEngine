@@ -74,7 +74,7 @@ Warning InterceptWarning(const StrategicLookConfig& c, const Core::Fx::Strategic
 }
 
 bool MergePing(const StrategicLookConfig& c, std::vector<RecentPing>& recent, float x, float z, int32_t team, float now) {
-	std::erase_if(recent, [&](const RecentPing& r) { return now - r.time > c.ping_merge_s; });
+	std::erase_if(recent, [&](const RecentPing& r) { return now < r.time || now - r.time > c.ping_merge_s; });
 	for (RecentPing& r: recent) {
 		if (r.team == team && Distance(r.x, r.z, x, z) <= c.ping_merge_dist) {
 			r.time = now;
