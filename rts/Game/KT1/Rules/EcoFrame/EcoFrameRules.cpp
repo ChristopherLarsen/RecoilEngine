@@ -21,6 +21,7 @@
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
+#include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 #include "Lua/LuaUtils.h"
@@ -66,11 +67,22 @@ struct UpgradeOrders {
 	bool factory;
 	std::vector<::Command> queue, rally;
 
-	explicit UpgradeOrders(const CCommandAI& ai)
+	// Rally intercepts most destinations before they reach the native queue.
+	std::vector<Rally::Kept> destinations;
+	bool scripted = false;
+
+	UpgradeOrders(int id, const CCommandAI& ai)
 		: repeat(ai.repeatOrders), factory(false), queue(ai.commandQue.begin(), ai.commandQue.end()) {
 		if (const auto* fac = dynamic_cast<const CFactoryCAI*>(&ai)) {
 			factory = true;
 			rally.assign(fac->newUnitCommands.begin(), fac->newUnitCommands.end());
+			if (const auto* rule = Rally::Find()) {
+				const auto& state = rule->state;
+				const auto it = state.rally.find(id);
+				if (it != state.rally.end()) destinations = it->second;
+				const auto script = state.scriptRally.find(id);
+				scripted = script != state.scriptRally.end() && script->second;
+			}
 		}
 	}
 
@@ -87,6 +99,16 @@ struct UpgradeOrders {
 		if (factory && !made.unitDef->IsFactoryUnit()) return;
 		for (const auto& command : queue) append(command, factory);
 		for (const auto& command : rally) append(command, false);
+		if (auto* rule = Rally::Find(); rule && !destinations.empty()) {
+			bool add = false;
+			for (const auto& order : destinations) {
+				const auto params = order.point ? std::vector<float>{order.x, order.y, order.z}
+				                                : std::vector<float>{static_cast<float>(order.target)};
+				if (scripted) rule->SetByScript(made.id, order.cmd, params, add);
+				else rule->Set(made.id, order.cmd, params, add);
+				add = true;
+			}
+		}
 	}
 };
 
@@ -118,7 +140,7 @@ int EcoFrame::Replace(int unit, int def) {
 	const float3 at = u->pos;
 	const int facing = u->buildFacing, team = u->team;
 	const float health = u->health, maxHealth = u->maxHealth;
-	const UpgradeOrders orders(*u->commandAI);
+	const UpgradeOrders orders(unit, *u->commandAI);
 	const float loanOwner = Doors::ParamOf(*u, RelationsApi::LOAN_OWNER, 0);
 	Wrecks::NoWreck(Doors::Now(), unit);
 	Abilities* abilities = Abilities::Find();

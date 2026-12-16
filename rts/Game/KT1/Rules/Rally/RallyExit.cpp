@@ -5,8 +5,6 @@
 #include <algorithm>
 #include <string>
 
-#include "Game/GameSetup.h"
-#include "System/Log/ILog.h"
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
@@ -40,7 +38,10 @@ bool Has(const std::string& s, const char* part) { return s.find(part) != std::s
 
 bool SetSpeed(CUnit& u, float value) {   // Spring.MoveCtrl.SetGroundMoveTypeData(u, "maxSpeed", value)
 	static constexpr char KEY[] = "maxSpeed";
-	return dynamic_cast<CGroundMoveType*>(u.moveType) != nullptr && u.moveType->SetMemberValue(spring::LiteHash(KEY, sizeof(KEY) - 1, 0), &value);
+	// A factory roll-off can temporarily switch to script movement during
+	// the hold. Release the same ground mover that we stopped.
+	auto* ground = dynamic_cast<CGroundMoveType*>(value > 0 && u.UsingScriptMoveType() ? u.prevMoveType : u.moveType);
+	return ground != nullptr && ground->SetMemberValue(spring::LiteHash(KEY, sizeof(KEY) - 1, 0), &value);
 }
 } // namespace
 
@@ -58,14 +59,9 @@ void Rally::Order(CUnit& u, const Kept& k, int32_t options) {
 // ECO-012 v4 R3 (b): a released land unit stays at rest before it first moves
 void Rally::Hold(CUnit& u) {
 	const int32_t delay = RA::MoveOffDelayFrames(state.values.moveOffDelay, GAME_SPEED);
-	// Keep the original speed if a release is reported again during the hold.
 	if (delay <= 0 || state.held.contains(u.id)) return;
 	const float speed = u.moveType->GetMaxSpeed() * GAME_SPEED;
-	if (speed > 0 && SetSpeed(u, 0)) {
-		state.held[u.id] = {gs->GetLuaSimFrame() + delay, speed};
-		if (CGameSetup::GetModOptions().contains("opening_trial"))
-			LOG("[OPEN] held unit=%d speed=%.3f until=%d", u.id, speed, state.held[u.id].at);
-	}
+	if (speed > 0 && SetSpeed(u, 0)) state.held[u.id] = {gs->GetLuaSimFrame() + delay, speed};
 }
 
 static bool GuardGone(const RA::KeptOrder& o) {
@@ -228,11 +224,7 @@ void Rally::Frame(int32_t f) {
 			++it;
 			continue;
 		}
-		if (u != nullptr) {
-			SetSpeed(*u, it->second.speed);
-			if (CGameSetup::GetModOptions().contains("opening_trial"))
-				LOG("[OPEN] released unit=%d speed=%.3f", u->id, u->moveType->GetMaxSpeed() * GAME_SPEED);
-		}
+		if (u != nullptr) SetSpeed(*u, it->second.speed);
 		it = state.held.erase(it);
 	}
 	std::vector<int32_t> due;
