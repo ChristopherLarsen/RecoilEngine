@@ -113,14 +113,16 @@ public:
 
 	// the host of a waiting room plays a replay for everyone in it (25-013); false: not possible now
 	bool StartReplay(const std::string& file) {
-		if (role != Role::Host || file.empty() || room.status != "waiting") return false;
+		if (role != Role::Host || file.empty() || file.find_first_of(";\r\n") != std::string::npos || room.status != "waiting") return false;
 		Config cfg;
 		cfg.replay = file;
 		cfg.port = port + 1;
 		room.status = "started";
 		for (auto& p: peers) {
 			Value m = Message("start");
-			m.Set("name", p->name);
+			// The recorded roster already owns the participants' names. Like
+			// the replay host, join with a suffix outside the lobby alphabet.
+			m.Set("name", p->name + " (spec)");
 			m.Set("port", cfg.port);
 			m.Set("wait", HOST_WAIT);
 			p->net.Put(m);

@@ -114,6 +114,22 @@ KT1_CASE("FRONT-WIRE", "one line of the lobby's wire") {
 	KT1_CHECK(!Wire::Decode(std::string(20, '[') + std::string(20, ']')) && !Wire::Decode(std::string(70000, ' ') + "1"));
 }
 
+KT1_CASE("FRONT-LOBBY-REPLAY", "a returning player joins as a viewer without colliding with the recorded roster") {
+	Table t;
+	auto& host = t.Add("Host");
+	auto& guest = t.Add("Guest");
+	host.Host("Big 0.0.1", {}, 9000, false);
+	guest.Join("127.0.0.1:9000", false);
+	t.Run(1);
+	KT1_CHECK(!guest.StartReplay("demos/game.sdfz"));
+	KT1_CHECK(!host.StartReplay("demos/bad;name.sdfz"));
+	KT1_CHECK(host.StartReplay("demos/game.sdfz"));
+	KT1_CHECK(!host.StartReplay("demos/game.sdfz"));
+	t.Run(3);
+	KT1_CHECK(t.started && t.started->replay == "demos/game.sdfz" && t.started->port == 9001);
+	KT1_CHECK(t.joins.size() == 1 && t.joins.front().At("name").s == "Guest (spec)" && t.joins.front().At("port").n == 9001);
+}
+
 KT1_CASE("FRONT-LOBBY-ROOM", "a room: join, ready, votes, chat, the start") {
 	Table t;
 	auto& host = t.Add("Host");
