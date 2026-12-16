@@ -68,7 +68,7 @@ inline Verdict Classify(const std::map<std::string, std::string>& options, const
 	if (const auto a = get("m0_autotest"); !a.empty() && a != "0") return {true, "m0_autotest"};
 	for (const auto& [k, raw]: options) {
 		const auto v = Norm(raw);
-		if (lists.player.contains(k) || k == "dev_mode") continue;
+		if (lists.player.contains(k) || k == "dev_mode" || (k == "opt_dev_mode" && v == "0")) continue;
 		const auto d = defaults.find(k);
 		if (d == defaults.end()) {
 			if (!v.empty()) return {true, k + "=" + v + " (not in the catalog)"};

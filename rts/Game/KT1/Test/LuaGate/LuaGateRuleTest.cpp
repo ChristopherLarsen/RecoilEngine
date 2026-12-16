@@ -25,6 +25,9 @@ KT1_CASE("LUAGATE-PLAYER", "front-end rows, run keys and catalog defaults are a 
 }
 
 KT1_CASE("LUAGATE-DEV", "a dev option, a knob off its default or a key outside the catalog is a dev run") {
+	KT1_CHECK(!Classify({{"opt_dev_mode", "0"}}, DEFAULTS, Sample(), false).dev);
+	KT1_CHECK(Classify({{"opt_dev_mode", "1"}}, DEFAULTS, Sample(), false).dev);
+	KT1_CHECK(Classify({{"opt_dev_mode", "unexpected"}}, DEFAULTS, Sample(), false).dev);
 	KT1_CHECK_EQ(Classify({{"dev_mode", "1"}}, DEFAULTS, Sample(), false).why, std::string("dev_mode"));
 	KT1_CHECK_EQ(Classify({{"m0_autotest", "1"}}, DEFAULTS, Sample(), false).why, std::string("m0_autotest"));
 	KT1_CHECK_EQ(Classify({{"fx_sandbox", "true"}}, DEFAULTS, Sample(), false).why, std::string("fx_sandbox"));
