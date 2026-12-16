@@ -12,6 +12,33 @@
 
 namespace KT1::Core::Input {
 
+// UI-139: a queued right-click before arming counts in the same Shift
+// hold. Replacing an existing mode cancels that mode's pending release.
+struct OrderHold {
+	int armed = 0;
+	bool held = false, queued = false;
+
+	void ModeChanged(int id) {
+		if (armed != 0 && id != armed) queued = false;
+		armed = id;
+	}
+	bool Sample(int id, bool shift) {
+		ModeChanged(id);
+		const bool disarm = held && !shift && queued && id != 0;
+		held = shift;
+		if (!held) queued = false;
+		return disarm;
+	}
+	bool Issued(int id, bool shift, bool append, bool click) {
+		ModeChanged(id);
+		if (append && (held || shift)) held = queued = true;
+		if (!click || append || id == 0) return false;
+		queued = false;
+		armed = 0;
+		return true;
+	}
+};
+
 struct Order {
 	int id = 0;
 	unsigned tag = 0;

@@ -18,6 +18,17 @@
 
 using namespace KT1::Core::Input;
 
+KT1_CASE("INPUT-ORDER-HOLD", "17-041: mode replacement and quick Shift releases follow UI-139") {
+	OrderHold h;
+	KT1_CHECK(!h.Sample(10, true) && !h.Sample(10, false));  // no order
+	KT1_CHECK(h.Issued(10, false, false, true));
+	KT1_CHECK(!h.Issued(0, true, true, true) && h.Sample(15, false));  // right click before arming
+	KT1_CHECK(!h.Issued(10, true, true, true) && !h.Sample(15, false)); // replaced before next poll
+	KT1_CHECK(!h.Sample(10, true) && !h.Issued(-5, true, true, true));
+	KT1_CHECK(!h.Sample(-5, true) && h.Sample(-5, false)); // replacement queued before next poll
+	KT1_CHECK(!h.Sample(-5, false) && !h.queued);
+}
+
 KT1_CASE("INPUT-ORDER-SOURCE", "skip escorts and unavailable upgrades in mixed selections") {
 	const std::array<int, 4> units{5, 4, 2, 1};
 	KT1_CHECK(OrderSource(units, [](int id) { return id <= 2; }) == 2);

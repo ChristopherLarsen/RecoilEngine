@@ -7,6 +7,7 @@
 #include "InputPanel.h"
 
 #include "Game/KT1/Core/Input/CameraPositions.h"
+#include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/KT1Register.h"
@@ -30,7 +31,6 @@ constexpr char NAME[] = "InputView";
 constexpr float GLIDE = 0.3f;             // DESIGN: seconds, camera back
 constexpr int SLOTS = 10;                 // parity plan 2 C-9: bookmarks
 constexpr size_t BACK = 10;    // DESIGN: kept states
-constexpr float KEY_SHIFT_L = 1073742049.0f, KEY_SHIFT_R = 1073742053.0f;       // DESIGN: the key codes, as Lua's numbers hold them
 constexpr int SEGMENTS = 72;              // DESIGN: of a ring
 constexpr float LIFT = 3.0f;              // DESIGN: elmos
 constexpr float SHADOW_SHARE = 0.55f, SHADOW_WIDTH = 2.0f;                      // DESIGN (2026-10-30)
@@ -104,20 +104,14 @@ protected:
 	}
 	void Update(float) override {
 		// UI-139: the Shift hold as the key state shows it each frame; the key events did not reach this panel ([UI139E] L16080)
-		const bool shiftNow = U::Keys().shift;
-		if (shiftNow) held = true;
-		else if (shiftWas) ShiftReleased();
-		shiftWas = shiftNow;
-		const int id = U::ActiveId().value_or(0);
-		if (armed != 0 && id != armed) queued = false;      // R6: a mode ended or replaced: count again
-		armed = id;
+		ObserveHold(U::Keys().shift);
 		PortLeavesTest();
 	}
 	int Event(const std::string& name) override {
 		if (name == "given" || name == "ordered") return Given(name == "ordered");
 		if (name == "iswide") return Answer(!wide.empty());
 		if (name == "shown") return Answer(ranges);
-		if (name == "queued") return Answer(queued);
+		if (name == "queued") return Answer(hold.queued);
 		if (name == "bookmark") {
 			const auto found = slots.find(Slot());
 			if (found == slots.end()) return 0;
@@ -156,14 +150,11 @@ protected:
 		else if (name == "ranges") {     // UI-SPEC 6.9.1: not with every filter off
 			if (ranges || I::Filters{ArgString(0)}.Any()) ranges = !ranges;
 		} else if (name == "setranges") ranges = ArgBool(0);
-		else if (name == "shiftup") ShiftReleased();
-		else if (name == "keydown") {
-			const float key = ArgNumber(0);
-			if (key == KEY_SHIFT_L || key == KEY_SHIFT_R) held = true;   // UI-139: the hold as the key events saw it
-			return Answer(false);
-		} else if (name == "keyup") {
-			const float key = ArgNumber(0);
-			if (key == KEY_SHIFT_L || key == KEY_SHIFT_R) ShiftReleased();
+		else if (name == "shiftup") ObserveHold(false);
+		else if (name == "keydown" || name == "keyup") {
+			// Lua receives SDL 1.2 key codes. Use the live modifier state so
+			// releasing one Shift while the other remains down keeps the hold.
+			ObserveHold(U::Keys().shift);
 			return Answer(false);
 		} else if (name == "draw") Draw(ArgString(0));
 		else if (name == "label") Label();
@@ -324,18 +315,13 @@ private:
 		return unit ? 0 : Answer(false);
 	}
 	void Note(int options, bool click) {
-		const bool shift = (options & Input::SHIFT) != 0;
-		if (shift && (held || U::Keys().shift)) queued = true;
-		if (click && !shift && U::ActiveId().value_or(0) != 0) Input::Disarm();   // R2: a normal order ends the armed mode
+		if (hold.Issued(U::ActiveId().value_or(0), U::Keys().shift, (options & Input::SHIFT) != 0, click)) Input::Disarm();
 	}
 	// the native input's own orders (formation drags and clicks, build sites) reach no CommandNotify: they are clicks too
 	static inline InputView* self = nullptr;
 	static void NativeGiven(unsigned char options) { if (self != nullptr) self->Note(options, true); }
-	void ShiftReleased() {
-		if (queued && U::ActiveId().value_or(0) != 0) Input::Disarm();
-		queued = false;
-		held = false;
-		armed = 0;
+	void ObserveHold(bool shift) {
+		if (hold.Sample(U::ActiveId().value_or(0), shift)) Input::Disarm();
 	}
 
 	// ---- range rings ----
@@ -521,8 +507,8 @@ private:
 	std::vector<State> history;
 	I::CameraPositions<State> list;
 	State wide, previous;
-	bool ranges = true, queued = false, held = false, shiftWas = false;
-	int armed = 0;
+	bool ranges = true;
+	I::OrderHold hold;
 	std::map<std::string, I::RingLook> looks;
 	std::map<int, Core::IntelCoverage::RingRadii> intelOf;
 	std::vector<I::RangeRing> drawn;       // this frame's
