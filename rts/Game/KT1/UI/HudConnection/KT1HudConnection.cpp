@@ -330,7 +330,7 @@ private:
 		HudKit::Class("connection", "hidden", !want);
 		if (!want || (lastRml && *lastRml == page.rml)) return;
 		lastRml = page.rml;
-		const auto* previous = HudKit::El("cn-clients");
+		auto* previous = HudKit::El("cn-clients");
 		const float scroll = previous ? previous->GetScrollTop() : 0.0f;
 		if (auto* e = HudKit::El("connection")) e->SetInnerRML(page.rml);
 		if (auto* rows = HudKit::El("cn-clients")) rows->SetScrollTop(scroll);
