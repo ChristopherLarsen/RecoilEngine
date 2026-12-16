@@ -188,6 +188,7 @@ void CGameServer::Initialize()
 	maxUserSpeed = myGameSetup->maxSpeed;
 	minUserSpeed = myGameSetup->minSpeed;
 	noHelperAIs  = myGameSetup->noHelperAIs;
+	cheating = KT1::Core::MatchGuard::SetupCheats(myGameSetup->GetModOptionsCont()).value_or(false);
 
 	// modify and save GameSetup text (remove passwords)
 	StripGameSetupText(const_cast<GameData*>(myGameData.get()));
@@ -2656,7 +2657,13 @@ void CGameServer::PushAction(const Action& action, bool fromAutoHost)
 		} break;
 
 		case hashString("cheat"): {
-			InverseOrSetBool(cheating, action.extra);
+			bool requested = cheating;
+			InverseOrSetBool(requested, action.extra);
+			if (requested && !KT1::Core::MatchGuard::SetupCheats(myGameSetup->GetModOptionsCont()).value_or(true)) {
+				LOG_L(L_WARNING, "[MCH] cheat switch refused by match settings");
+				break;
+			}
+			cheating = requested;
 			CommandMessage msg(action, SERVER_PLAYER);
 			Broadcast(std::shared_ptr<const RawPacket>(msg.Pack()));
 		} break;

@@ -5,6 +5,19 @@
 
 using namespace KT1::Core::MatchGuard;
 
+KT1_CASE("GUARD-CHEAT-SETUP", "15-040: server respects explicit match settings and leaves legacy launches alone") {
+	std::map<std::string, std::string> options;
+	KT1_CHECK(!SetupCheats(options).has_value());
+	options["opt_cheats"] = "1";
+	KT1_CHECK(SetupCheats(options) == true);
+	options["cheats"] = "0";
+	KT1_CHECK(SetupCheats(options) == false);
+	options["cheats"] = "";
+	KT1_CHECK(SetupCheats(options) == true);
+	options["opt_cheats"] = "invalid";
+	KT1_CHECK(SetupCheats(options) == false);
+}
+
 KT1_CASE("GUARD-HOST-SPEED", "01-068: only the local host can move the speed pin in adjustable host-only play") {
 	std::map<std::string, std::string> o{{"game_speed","adjustable"}, {"speed_host_only","1"}};
 	KT1_CHECK(HostControlsRate(o, false) && !HostControlsRate(o, true));

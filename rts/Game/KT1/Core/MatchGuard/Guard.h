@@ -62,6 +62,15 @@ inline std::optional<int> Allowance(const std::string& timeouts, const std::stri
 	return older == "a few" ? std::optional<int>(few) : std::nullopt;
 }
 
+// A lobby setting binds the server too. Omitted in legacy and development launches.
+template<class Options>
+inline std::optional<bool> SetupCheats(const Options& options) {
+	auto it = options.find("cheats");
+	if (it == options.end() || it->second.empty()) it = options.find("opt_cheats");
+	if (it == options.end() || it->second.empty()) return {};
+	return it->second == "1" || it->second == "true";
+}
+
 // MCH-001 R8, 15-040: may cheats stay on? param: the match's mch_cheats value ("" none, else "1" or "0"); option: the setup screen's
 // cheats row ("" none). Neither (a development or test run): yes, as before
 inline bool CheatsAllowed(const std::string& param, const std::string& option) {
