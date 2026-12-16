@@ -90,6 +90,22 @@ KT1_CASE("COMMANDER-BACK", "saved state comes back") {
 	KT1_CHECK_EQ(t.inFlight[4], 0);
 }
 
+KT1_CASE("COMMANDER-BUTTON", "13-040/042/044 manual availability can precede auto, but both wait for energy and activity") {
+	CO::Shot v;
+	v.period = 50;
+	v.minStored = 4000;
+	const auto ready = CO::ReadShotStatus(v, 135, 100, 4000, false, false);
+	KT1_CHECK(!ready.manualPaused && ready.autoPaused);
+	const auto cooldown = CO::ReadShotStatus(v, 150, 100, 4000, false, true);
+	KT1_CHECK(cooldown.manualPaused && cooldown.autoPaused);
+	const auto stunned = CO::ReadShotStatus(v, 151, 100, 4000, true, false);
+	KT1_CHECK(stunned.manualPaused && stunned.autoPaused);
+	const auto shortStore = CO::ReadShotStatus(v, 151, 100, 3999, false, false);
+	KT1_CHECK(shortStore.manualPaused && shortStore.autoPaused);
+	const auto clear = CO::ReadShotStatus(v, 151, 100, 4000, false, false);
+	KT1_CHECK(!clear.manualPaused && !clear.autoPaused);
+}
+
 KT1_CASE("COMMANDER-PAUSED", "13-044: the special shot is paused during its cooldown and while the store is short") {
 	CO::Shot v;
 	v.period = 50;

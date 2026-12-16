@@ -112,7 +112,10 @@ float BubbleWanted(const Shot& v, float bubble, bool structure, float wanted);
 float Wrap(float headingDifference);
 // 13-044 (PARITY: the original pauses the special shot): paused while the cooldown since `lastShot` runs or the store is
 // below the minimum; the order panel greys the Special button while it holds. lastShot NONE: never fired.
-bool ShotPaused(const Shot& v, int32_t now, int32_t lastShot, float energy);       // into [-32768, 32768)
+bool ShotPaused(const Shot& v, int32_t now, int32_t lastShot, float energy);
+// 13-044: the button is for manual use. Automatic mode has an additional wait.
+struct ShotStatus { bool manualPaused = false, autoPaused = false; };
+ShotStatus ReadShotStatus(const Shot& v, int32_t now, int32_t lastShot, float energy, bool inactive, bool reloading);
 
 } // namespace KT1::Core::Commander
 

@@ -8,6 +8,7 @@
 
 #include "Game/GameHelper.h"
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
+#include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -20,6 +21,8 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Weapons/Weapon.h"
+#include "Sim/Weapons/WeaponDef.h"
 #include "System/Log/ILog.h"
 #include "Game/KT1/Rules/Common/PortLeavesTest.h"
 #include "System/SpringMath.h"
@@ -182,6 +185,7 @@ void Commander::GameFrame(int frame) {
 }
 
 void Commander::ShotFrame(int32_t f) {
+	if (MatchFreezeApi::Frozen()) return;
 	const CO::Shot& v = state.values.shot;
 	if (f % static_cast<int32_t>(state.values.arrival.tick) != 0) return;
 	std::vector<int32_t> keys;
@@ -190,21 +194,23 @@ void Commander::ShotFrame(int32_t f) {
 		const auto c = state.units.find(id);
 		CUnit* u = Doors::Unit(id);
 		if (c == state.units.end() || c->second.dead || c->second.arriving || u == nullptr) continue;
-		const int32_t team = c->second.team;
+		// Current owner pays for new actions. Existing events retain their original owner.
+		const int32_t team = u->team;
+		const float energy = Energy(team);
 		const CCommandQueue& q = Doors::Queue(*u);
 		const bool armed = !q.empty() && q.front().GetID() == CMD_MANUALFIRE;
-		{   // 13-044: the Special button greys while the shot is paused (display only: orders are not refused)
-			const auto lastIt = state.lastShot.find(id);
-			Doors::EditDescDisabled(*u, CMD_MANUALFIRE, CO::ShotPaused(v, f, lastIt != state.lastShot.end() ? lastIt->second : CO::NONE, Energy(team)));
-		}
-		if (armed && Energy(team) < v.minStored) {   // R2: became impossible
+		const bool inactive = u->beingBuilt || u->IsStunned() || u->GetTransporter() != nullptr;
+		const bool reloading = std::any_of(u->weapons.begin(), u->weapons.end(), [&](const CWeapon* w) {
+			return w != nullptr && w->weaponDef->id == static_cast<int>(v.weapon) && w->reloadStatus > gs->frameNum;
+		});
+		const auto last = state.lastShot.find(id);
+		const auto status = CO::ReadShotStatus(v, f, last != state.lastShot.end() ? last->second : CO::NONE, energy, inactive, reloading);
+		Doors::EditDescDisabled(*u, CMD_MANUALFIRE, status.manualPaused);
+		if (armed && energy < v.minStored) {   // R2: became impossible
 			Doors::Order(*u, CMD_REMOVE, {static_cast<float>(CMD_MANUALFIRE)}, ALT_KEY);
 			continue;
 		}
-		if (armed || state.automatic.count(id) == 0) continue;
-		const auto last = state.lastShot.find(id);
-		if (last != state.lastShot.end() && static_cast<float>(f - last->second) < v.period) continue;
-		if (Energy(team) < v.minStored || AtWork(*u, q)) continue;
+		if (armed || status.autoPaused || state.automatic.count(id) == 0 || AtWork(*u, q)) continue;
 		const CUnit* near = CGameHelper::GetClosestEnemyUnit(u, u->pos, v.range, u->allyteam);
 		int32_t target = near != nullptr ? near->id : Doors::NO_UNIT;
 		if (near != nullptr && Refused(id, target)) target = NearestInReach(*u, team);

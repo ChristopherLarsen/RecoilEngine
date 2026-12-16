@@ -78,4 +78,10 @@ bool ShotPaused(const Shot& v, int32_t now, int32_t lastShot, float energy)
 	return lastShot != NONE && static_cast<float>(now - lastShot) < v.period;
 }
 
+ShotStatus ReadShotStatus(const Shot& v, int32_t now, int32_t lastShot, float energy, bool inactive, bool reloading)
+{
+	const bool paused = inactive || reloading || energy < v.minStored;
+	return {paused, paused || ShotPaused(v, now, lastShot, energy)};
+}
+
 } // namespace KT1::Core::Commander

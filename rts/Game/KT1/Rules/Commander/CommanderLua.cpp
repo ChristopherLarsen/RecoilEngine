@@ -103,12 +103,6 @@ int LFrame(lua_State* L) {
 int LMoveAllow(lua_State* L) { return Yes(L, Self(L)->MoveAllow(Int(L, A1), Int(L, A2), Numbers(L, A3), Bool(L, A4))); }
 int LMoveFrame(lua_State* L) { Self(L)->MoveFrame(Int(L, A1)); return 0; }
 int LShotAllow(lua_State* L) { return Yes(L, Self(L)->ShotAllow(Int(L, A1), Int(L, A2))); }
-int LAuto(lua_State* L) {
-	Commander* r = Self(L);
-	if (Bool(L, A2)) r->state.automatic[Int(L, A1)] = 1;
-	else r->state.automatic.erase(Int(L, A1));
-	return 0;
-}
 int LShotCreated(lua_State* L) { Self(L)->ShotCreated(Int(L, A1), Int(L, A2)); return 0; }
 int LShotGone(lua_State* L) { Self(L)->ShotGone(Int(L, A1)); return 0; }
 int LImpact(lua_State* L) {
@@ -155,6 +149,17 @@ constexpr int32_t SHOT_AUTO = 39100;   // DESIGN (unit_cmd_shot.lua): the toggle
 constexpr const char* AUTO_OFF = "Auto shot off";
 constexpr const char* AUTO_ON = "Auto shot on";
 
+void SetAuto(Commander& r, int id, bool on) {
+	CUnit* u = Doors::Living(id);
+	if (u == nullptr || !r.state.IsCommand(u->unitDef->id)) return;
+	if (on) r.state.automatic[id] = 1;
+	else r.state.automatic.erase(id);
+	Doors::EditDescParams(*u, SHOT_AUTO, {on ? "1" : "0", AUTO_OFF, AUTO_ON});
+}
+int LAuto(lua_State* L) {
+	SetAuto(*Self(L), Int(L, A1), lua_isnumber(L, A2) ? Num(L, A2) != 0 : Bool(L, A2));
+	return 0;
+}
 int LCoreAllow(lua_State* L) {   // u, cmd, numeric player (including zero), fromLua
 	Commander* r = Self(L);
 	return Yes(L, r->Allow(Int(L, A1), Int(L, A2), CO::PlayerOrder(r->playerOrder, Int(L, A3), Bool(L, A4))));
@@ -202,9 +207,7 @@ int LShotOrder(lua_State* L) {   // u, its def, team, cmd, params
 	if (cmd == CMD_MANUALFIRE) return Yes(L, r->ShotAllow(u, Int(L, A3)));
 	const std::vector<float> params = Numbers(L, A5);
 	const bool on = !params.empty() && params[0] == 1.0f;
-	if (on) r->state.automatic[u] = 1;
-	else r->state.automatic.erase(u);
-	if (CUnit* unit = Doors::Unit(u)) Doors::EditDescParams(*unit, SHOT_AUTO, {on ? "1" : "0", AUTO_OFF, AUTO_ON});
+	SetAuto(*r, u, on);
 	return Yes(L, false);
 }
 bool IsShot(lua_State* L, int i) { return lua_isnumber(L, i) && lua_toint(L, i) == static_cast<int>(Self(L)->state.values.shot.weapon); }
