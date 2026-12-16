@@ -19,7 +19,7 @@ namespace KT1::Core::HudOrders {
 constexpr int POSITIONS = 16, RING1 = 7, PIP_CAP = 5;   // DESIGN: the bar's tiles, its basic set; PLACEHOLDER: pips
 // DESIGN: order ids, the engine's (static_assert in Host/HudUnitReads.cpp) and the game's own
 constexpr int STOP = 0, MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, MOVE_STATE = 50, RECLAIM = 90;   // DESIGN: ids
-constexpr int MANUAL_FIRE = 105, CAPTURE = 130, FIRE_STATE = 39405, DRONE_ASSIST = 39531, TACTICAL = 39510, STRATEGIC = 39511;   // DESIGN: ids
+constexpr int MANUAL_FIRE = 105, CAPTURE = 130, FIRE_STATE = 39405, DRONE_ASSIST = 39531, TACTICAL = 39510, STRATEGIC = 39511, SILO_BUILD = 39512;   // DESIGN: ids
 constexpr int TYPE_ICON = 0, TYPE_MODE = 5, TYPE_NEXT = 17, TYPE_PREV = 18;   // DESIGN: the engine's command types
 // shown elsewhere or not player orders: fire state (repeat shows as a mode tile, UI-T7), waits, self-destruct, load onto
 inline constexpr std::array<int, 7> SKIPPED{45, 65, 76, 6, 7, 8, 9};   // DESIGN: ids
@@ -89,7 +89,7 @@ inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
 		{FIRE_STATE, "Fire state", "firestate", "firestate"}, {39500, "Dock", "dock", "dock"},
 		{39560, "Discharge shield", "shielddischarge", "discharge"},
 		{39501, "Call transport", "callcarrier", "callcarrier"}, {TACTICAL, "Launch", "missilelaunch", "tactical"},
-		{STRATEGIC, "Launch", "strategiclaunch", "strategiclaunch"}, {39512, "Build missiles", "silobuild", "silobuild"},
+		{STRATEGIC, "Launch", "strategiclaunch", "strategiclaunch"}, {SILO_BUILD, "Build missiles", "silobuild", "silobuild"},
 		{39520, "Sacrifice", "sacrifice", "sacrifice"}, {39530, "Drone rebuild", "drone_rebuild", "rebuild"},
 		{DRONE_ASSIST, "Drone auto-assist", "drone_assist", "droneassist"}
 	};
@@ -115,14 +115,33 @@ struct Mode {
 		else if (value != next) mixed = true;
 	}
 };
-struct Launch { int count = 0; bool Enabled() const { return count > 0; } };
-struct Silo { bool manual = false, interceptor = false; float store = 0.0f; };
+struct Stock {
+	int count = 0, capacity = 0;
+	std::string Label() const { return std::to_string(count) + (capacity > 0 ? "/" + std::to_string(capacity) : ""); }
+};
+struct Launch {
+	int count = 0, capacity = 0;
+	Stock tactical{}, strategic{};
+	Stock For(int id) const {
+		const Stock other = id == TACTICAL ? strategic : id == STRATEGIC ? tactical : Stock{};
+		return {count - other.count, capacity - other.capacity};
+	}
+	bool Enabled(int id) const { return For(id).count > 0; }
+};
+struct Silo { bool manual = false, interceptor = false; float store = 0.0f; int action = 0, capacity = 0; };
 inline std::optional<Launch> LaunchOf(const std::vector<Silo>& silos) {   // nothing: no launch silo selected
 	std::optional<Launch> out;
 	for (const auto& s: silos) {
 		if (!s.manual || s.interceptor) continue;
 		if (!out) out = Launch{};
-		out->count += std::max(0, static_cast<int>(std::floor(s.store + 1e-6f)));   // DESIGN: silo_state.lua's tolerance
+		const int count = std::max(0, static_cast<int>(std::floor(s.store + 1e-6f)));   // DESIGN: silo_state.lua's tolerance
+		out->count += count;
+		out->capacity += s.capacity;
+		if (s.action == TACTICAL || s.action == STRATEGIC) {
+			auto& category = s.action == TACTICAL ? out->tactical : out->strategic;
+			category.count += count;
+			category.capacity += s.capacity;
+		}
 	}
 	return out;
 }
@@ -284,7 +303,7 @@ inline Grid Build(const Input& in) {
 		std::string label = spec && !spec->label.empty() ? spec->label : c ? Label(*c, spec, in.droneMixed) : "";
 		std::string icon = c ? Icon(*c, spec) : spec->icon;
 		std::string extra;
-		const bool disabled = !c || c->disabled || (IsLaunch(c->id) && in.launch && !in.launch->Enabled());
+		const bool disabled = !c || c->disabled || (IsLaunch(c->id) && in.launch && !in.launch->Enabled(c->id));
 		if (disabled) cls += " disabled";
 		if (c && in.active == c->id) cls += " armed";
 		if (c && c->id == TRANSPORT && in.autoDeploy)     // port 13-093: the ring marks auto-deploy on
@@ -312,9 +331,10 @@ inline Grid Build(const Input& in) {
 				label = Label(*c, std::nullopt, in.droneMixed);
 			}
 		}
-		if (c && IsLaunch(c->id) && in.launch) {          // the count as pips and a label state; disabled when empty
-			label = "Launch \xC2\xB7 " + std::to_string(in.launch->count);
-			const int pips = std::min(in.launch->count, PIP_CAP);
+		if (c && (IsLaunch(c->id) || c->id == SILO_BUILD) && in.launch) {
+			const auto stock = in.launch->For(c->id);
+			label = (c->id == SILO_BUILD ? label : "Launch") + " \xC2\xB7 " + stock.Label();
+			const int pips = std::min(stock.count, PIP_CAP);
 			if (pips > 0) {
 				extra = "<div style=\"display: block; height: 4dp; margin-top: 0dp; line-height: 4dp; text-align: center;\">";
 				for (int k = 0; k < pips; ++k)

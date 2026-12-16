@@ -276,7 +276,9 @@ private:
 				if (!d->factory && d->speed > 0.0f && (d->builder || !d->weapons.empty())) in.mobile = true; // UI-124
 				if (d->params.contains("spc_silo_kind"))
 					silos.push_back({d->Param("spc_silo_manual") == "true", d->Param("spc_silo_kind") == "missile interceptor",
-						U::Rule(u, "spc_silo_store").value_or(d->Number("spc_silo_storage_start").value_or(0.0f))});
+						U::Rule(u, "spc_silo_store").value_or(d->Number("spc_silo_storage_start").value_or(0.0f)),
+						d->Param("spc_silo_kind") == "tactical missile" ? O::TACTICAL : O::STRATEGIC,
+						static_cast<int>(d->Number("spc_silo_storage_max").value_or(1.0f))});
 				const auto drones = U::Rule(u, "spc_drone_assist");
 				on |= drones == 1.0f;
 				off |= drones == 0.0f;
@@ -436,7 +438,7 @@ private:
 		const auto c = *slot->cmd;
 		if (right && c.id == O::MANUAL_FIRE) return ToggleMode(O::AUTO_SHOT);
 		if (right && c.id == O::DIVE) return ToggleMode(O::AUTO_SURFACE);
-		if (c.disabled || (O::IsLaunch(c.id) && !(launch && launch->Enabled()))) return;   // no missile ready
+		if (c.disabled || (O::IsLaunch(c.id) && !(launch && launch->Enabled(c.id)))) return;   // no missile ready
 		if (right && c.id == O::ATTACK) return TogglePriorities();
 		if (right && c.id == O::TRANSPORT) return ToggleAutoDeploy();
 		if (c.id == O::FIRE_STATE) {

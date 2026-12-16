@@ -92,6 +92,15 @@ KT1_CASE("HUD-ORDERS-LAUNCH", "the launch tile shows its missiles as pips and is
 	KT1_CHECK(!LaunchOf({{false, false, 2.0f}}));
 }
 
+KT1_CASE("HUD-ORDERS-STOCK", "mixed selection keeps independent tile counts and a combined build count") {
+	auto in = Base();
+	in.launch = LaunchOf({{true, false, 2, TACTICAL, 4}, {true, false, 0, STRATEGIC, 3}, {false, true, 1, 0, 1}});
+	KT1_CHECK(in.launch && in.launch->Enabled(TACTICAL) && !in.launch->Enabled(STRATEGIC));
+	in.cmds = {Of(TACTICAL), Of(STRATEGIC), Of(SILO_BUILD, TYPE_MODE, {"0", "Off", "On"})};
+	const auto grid = Build(in);
+	for (const auto* label: {"2/4", "0/3", "2/7"}) KT1_CHECK(grid.rml.find(label) != std::string::npos);
+}
+
 KT1_CASE("HUD-ORDERS-NEXT", "a click cycles a mode order; mixed goes on") {
 	const auto c = Of(39512, TYPE_MODE, {"0", "a", "b", "c"});
 	KT1_CHECK(NextState(c, {2.0f, false}) == 0.0f && NextState(c, {0.0f, false}) == 1.0f && NextState(c, {2.0f, true}) == 1.0f);
