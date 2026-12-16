@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/EconomyRules/Cancel.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <map>
@@ -216,7 +217,7 @@ KT1_CASE("ECOR-CANCEL-DECAY", "an abandoned site, mobile unit or factory loses p
 	w.units[1].building = 3;                                     // worked again: no longer abandoned
 	c.Decay(targets, w);
 	KT1_CHECK(!c.Has(Flag::Abandoned, 3));
-	c.Finished(3);
+	c.Finished(3, w);
 	c.Destroyed(9);
 	KT1_CHECK(c.Unfinished() == 5);
 	// seeded once: a unit that comes later is known from its call-in alone
@@ -236,6 +237,51 @@ KT1_RATE_CASE("ECOR-CANCEL-DECAY-RATE", "a pass takes the decay rate times the h
 	w.units[3] = {SITE, 0, {100, 100, 0.5f}};
 	c.Decay({}, w);
 	KT1_CHECK(w.units[3].h.build == 0.5f - 0.125f * 4 / static_cast<float>(sps));
+}
+
+KT1_RATE_CASE("ECOR-FAST-DECAY", "02-110 weak frames lose extra HP only and recover once without healing combat damage") {
+	const int sps = testCase.StepsPerSecond();
+	const int interval = sps / 5;
+	Settings settings = Values(static_cast<float>(sps));
+	settings.decayPerSecond = 0.0006f;
+	settings.decaySteps = 6;
+	const float natural = settings.decayPerSecond * settings.decaySteps / settings.stepsPerSecond;
+	auto defs = Inputs();
+	defs[SITE].fastBelow = 15.0f / 300.0f;
+	defs[SITE].fastPerSecond = 0.75f / 300.0f;
+	Cancels c;
+	Fake w;
+	c.Reset(settings, defs);
+	w.units[1] = {SITE, 0, {40, 1000, 0.04f}};
+	w.units[2] = {SITE, 0, {50, 1000, defs[SITE].fastBelow}};
+	w.units[3] = {SITE, 0, {0.4f, 1000, 0.0004f}};
+	w.removed = [&](UnitId id) {
+		KT1_CHECK(c.NoRefund(id));
+		c.Destroyed(id);
+		c.Forget(id);
+	};
+	c.Decay({}, w, interval);
+	KT1_CHECK(!w.Valid(3));
+	KT1_CHECK(w.units[1].h.build == 0.04f - natural);
+	KT1_CHECK(std::fabs(w.units[1].h.health - 39.5f) < 0.0001f);
+	KT1_CHECK(w.units[2].h.health == w.units[2].h.build * 1000);   // exactly at the threshold
+	c.Decay({}, w, interval);
+	KT1_CHECK(std::fabs(w.units[1].h.health - 39.0f) < 0.0001f);
+	w.units[1].h.health -= 2;
+	const UnitId active[] = {1};
+	c.Decay(active, w, interval);
+	const float restored = w.units[1].h.health;
+	KT1_CHECK(std::fabs(restored - (1000 * w.units[1].h.build - 2)) < 0.0001f);
+	c.Decay(active, w, interval);
+	KT1_CHECK(w.units[1].h.health == restored && !c.NoRefund(1));
+
+	// A large construction pulse may finish before another decay pass.
+	c.Decay({}, w, interval);
+	w.units[1].h = {990, 1000, 1};
+	c.Finished(1, w);
+	const float penalty = (0.75f / 300.0f * static_cast<float>(interval) / settings.stepsPerSecond - natural) * 1000;
+	KT1_CHECK(!c.NoRefund(1));
+	KT1_CHECK(std::fabs(w.units[1].h.health - (990 + penalty)) < 0.0001f);
 }
 
 KT1_CASE("ECOR-CANCEL-REFUND", "a cancelled site pays nothing (ECO-016 R5); Credit fills the stores to their cap; the totals are written") {

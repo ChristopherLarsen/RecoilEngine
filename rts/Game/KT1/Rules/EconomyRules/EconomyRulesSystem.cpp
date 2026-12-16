@@ -180,7 +180,7 @@ void System::Save(Core::Registry::Writer& out) const {
 }
 
 // a loaded save runs no gadget code, so no Reset came: each part is made here, then given its state
-bool System::Load(Core::Registry::Reader& in) {
+bool System::Load(Core::Registry::Reader& in, uint32_t version) {
 	using Access = CR::SaveAccess;
 	Made m;
 	for (bool* part : {&m.scouts, &m.tech, &m.adjacency, &m.reasons, &m.upgrades, &m.cancels}) *part = in.Bool();
@@ -195,7 +195,7 @@ bool System::Load(Core::Registry::Reader& in) {
 	if (m.cancels) ResetCancels({});
 	return in.Ok() && (!m.scouts || Access::Load(scouts, in)) && (!m.tech || Access::Load(tech, in))
 		&& (!m.adjacency || Access::Load(adjacency, in)) && (!m.reasons || Access::Load(reasons, in))
-		&& (!m.upgrades || Access::Load(upgrades, in)) && (!m.cancels || Access::Load(cancels, in));
+		&& (!m.upgrades || Access::Load(upgrades, in)) && (!m.cancels || Access::Load(cancels, in, version));
 }
 
 void System::FromFactory(int unit, int def, int factory, int factoryDef) {

@@ -20,6 +20,7 @@ void Cancels::Reset(Settings values, std::vector<DefInput> inputs) {
 	defs = std::move(inputs);
 	builders.clear();
 	unfinished.clear();
+	fastLoss.clear();
 	cancelling.clear();
 	for (std::set<UnitId>& f : flags) f.clear();
 	refunded.clear();
@@ -37,7 +38,21 @@ void Cancels::Created(UnitId unit, int def, World& world) {
 	if (world.BeingBuilt(unit)) unfinished.insert(unit);
 }
 
+void Cancels::Finished(UnitId unit, World& world) {
+	unfinished.erase(unit);
+	flags[Index(Flag::Abandoned)].erase(unit);
+	// The last build pulse can complete a frame before the next decay pass.
+	const auto it = fastLoss.find(unit);
+	if (it == fastLoss.end()) return;
+	const float loss = it->second;
+	fastLoss.erase(it);
+	Health h;
+	if (world.Read(unit, h) && h.health > 0)
+		world.Decay(unit, std::min(h.maxHealth, h.health + loss), h.build);
+}
+
 void Cancels::Destroyed(UnitId unit) {
+	fastLoss.erase(unit);
 	builders.erase(unit);
 	unfinished.erase(unit);
 	cancelling.erase(unit);          // REQ ECO-016 R4: no refund
@@ -92,24 +107,49 @@ void Cancels::DecayBegin(std::span<const UnitId> targets, World& world) {
 	for (const UnitId u : worked) flags[Index(Flag::Abandoned)].erase(u);
 }
 
-bool Cancels::DecayOne(UnitId unit, World& world) {
+bool Cancels::DecayOne(UnitId unit, World& world, int elapsedSteps) {
 	if (unfinished.count(unit) == 0) return false;
 	Health h;
-	if (!world.Read(unit, h) || !(h.build > 0 && h.build < 1) || worked.count(unit) != 0) return false;
+	if (!world.Read(unit, h) || !(h.build > 0 && h.build < 1)) return false;
+	const auto it = fastLoss.find(unit);
+	const float previous = it == fastLoss.end() ? 0.0f : it->second;
+	if (worked.count(unit) != 0) {
+		if (it != fastLoss.end()) {
+			fastLoss.erase(it);
+			if (h.health > 0) world.Decay(unit, std::min(h.maxHealth, h.health + previous), h.build);
+		}
+		return false;
+	}
 	const DefInput* d = Def(world.Def(unit));
 	if (d == nullptr) return false;   // PARITY:10-089 (owner 2026-12-13): every unfinished unit not worked on decays, factories included
 	flags[Index(Flag::Abandoned)].insert(unit);
-	// port 02-110
-	const float rate = h.build < d->fastBelow ? std::max(d->fastPerSecond, settings.decayPerSecond) : settings.decayPerSecond;
-	const float build = std::max(0.0f, h.build - rate * settings.decaySteps / settings.stepsPerSecond);
-	world.Decay(unit, std::min(h.health, build * h.maxHealth), build);
+	// PARITY:02-110 natural decay still removes work. The fast component only removes HP,
+	// compensating for the progress loss already applied by this pass (C-ECO-R8).
+	const float natural = settings.decayPerSecond * settings.decaySteps / settings.stepsPerSecond;
+	const float build = std::max(0.0f, h.build - natural);
+	const float base = std::min(h.health + previous, build * h.maxHealth);
+	const float steps = elapsedSteps > 0 ? static_cast<float>(elapsedSteps) : settings.decaySteps;
+	const float extra = d->fastPerSecond * steps / settings.stepsPerSecond - natural;
+	if (h.build < d->fastBelow && extra > 0) {
+		const float loss = previous + extra * h.maxHealth;
+		if (loss >= base) {
+			fastLoss.erase(unit);
+			world.Destroy(unit);   // raises Destroyed synchronously, as for factory cancels
+			return true;
+		}
+		fastLoss[unit] = loss;
+		world.Decay(unit, base - loss, build);
+	} else {
+		if (it != fastLoss.end()) fastLoss.erase(it);
+		world.Decay(unit, base, build);
+	}
 	return true;
 }
 
-void Cancels::Decay(std::span<const UnitId> targets, World& world) {
+void Cancels::Decay(std::span<const UnitId> targets, World& world, int elapsedSteps) {
 	DecayBegin(targets, world);
 	const std::vector<UnitId> sites(unfinished.begin(), unfinished.end());
-	for (const UnitId u : sites) DecayOne(u, world);
+	for (const UnitId u : sites) DecayOne(u, world, elapsedSteps);
 }
 
 bool Cancels::NoRefund(UnitId unit) const {

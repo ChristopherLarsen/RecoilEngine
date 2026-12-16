@@ -66,7 +66,7 @@ int CancelFinished(lua_State* L) {
 	System* system = Caller(L);
 	if (system == nullptr) return 0;
 	const Check::Running scope(NAME, system->Checking());
-	system->cancels.Finished(luaL_checkint(L, 1));
+	system->cancels.Finished(luaL_checkint(L, 1), system->cancelWorld);
 	return 0;
 }
 

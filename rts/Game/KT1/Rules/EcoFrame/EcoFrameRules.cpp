@@ -198,7 +198,7 @@ int EcoFrame::CancelCallIn(const std::string& callin, lua_State* L, int first) {
 	EconomyRules::System* rules = EconomyRules::Running();
 	const int unit = luaL_checkint(L, first);
 	if (callin == "UnitCreated") rules->cancels.Created(unit, luaL_checkint(L, first + DEF), rules->cancelWorld);
-	else if (callin == "UnitFinished") rules->cancels.Finished(unit);
+	else if (callin == "UnitFinished") rules->cancels.Finished(unit, rules->cancelWorld);
 	else if (callin == "UnitDestroyed") rules->cancels.Destroyed(unit);
 	if (callin != "AllowCommand") return 0;
 	const ::Command c = PlacedAsk::ReadCommand(L, first);
@@ -215,11 +215,12 @@ void EcoFrame::CancelFrame(int frame) {
 	EconomyRules::System* rules = EconomyRules::Running();
 	for (const int32_t unit : rules->cancels.PendingIds())   // the engine removes a unit it kept inside the call
 		CR::ReportConfirm(unit, rules->cancels.Confirm(unit, frame, rules->cancelWorld), EconomyRules::Reporter(false));
-	if (frame % Core::Rate::Every(DECAY_S) != 0) return;
+	const int interval = Core::Rate::Every(DECAY_S);
+	if (frame % interval != 0) return;
 	std::vector<CR::UnitId> targets;
 	BuildSteps::Live()->Core().BuiltTargets(targets);
 	for (const int32_t unit : UpgradeUnits()) targets.push_back(unit);
-	rules->cancels.Decay(targets, rules->cancelWorld);
+	rules->cancels.Decay(targets, rules->cancelWorld, interval);
 }
 
 bool EcoFrame::CancelSite(int32_t unit, std::optional<int> team) {

@@ -30,7 +30,7 @@ struct DefInput {
 	float energy = 0;
 	// port 02-110: a barely started frame decays fast. 0: this unit never does
 	float fastBelow = 0;             // progress below which it does
-	float fastPerSecond = 0;         // progress it loses then
+	float fastPerSecond = 0;         // target fraction of maximum HP lost per second, including natural decay
 };
 
 // handed in by the stub when the gadget loads
@@ -100,7 +100,7 @@ public:
 	void Reset(Settings settings, std::vector<DefInput> defs);
 
 	void Created(UnitId unit, int def, World& world);
-	void Finished(UnitId unit) { unfinished.erase(unit); }
+	void Finished(UnitId unit, World& world);
 	void Destroyed(UnitId unit);
 
 	// a factory's right-clicked build order; the unit whose item it takes, else NONE
@@ -111,10 +111,10 @@ public:
 	Outcome Confirm(UnitId unit, int frame, World& world);
 
 	// the abandoned-site pass: `targets` are the units the economy and the upgrades work on
-	void Decay(std::span<const UnitId> targets, World& world);
+	void Decay(std::span<const UnitId> targets, World& world, int elapsedSteps = 0);
 	// its two halves, for the check
 	void DecayBegin(std::span<const UnitId> targets, World& world);
-	bool DecayOne(UnitId unit, World& world);                  // true: it lost progress
+	bool DecayOne(UnitId unit, World& world, int elapsedSteps = 0);                  // true: it lost progress
 
 	bool NoRefund(UnitId unit) const;                          // REQ ECO-016 v2 R3, R5
 	void Forget(UnitId unit);
@@ -153,6 +153,7 @@ private:
 	std::vector<DefInput> defs;
 	std::set<UnitId> builders;
 	std::set<UnitId> unfinished;
+	std::map<UnitId, float> fastLoss;         // temporary HP penalty, independent of work and combat damage
 	std::map<UnitId, Item> cancelling;
 	std::array<std::set<UnitId>, FLAGS> flags;
 	std::map<int, Refunded> refunded;

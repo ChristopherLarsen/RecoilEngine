@@ -65,10 +65,12 @@ public:
 
 	void PushLua(lua_State* L) override { EconomyRules::PushEconomyRulesBridge(L); }
 
+	uint32_t MinLoadVersion() const override { return 1; }
 	uint32_t SaveVersion() const override { return Core::EconomyRules::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { if (system) system->Save(out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		return system && version == Core::EconomyRules::SAVE_VERSION && SwitchMode() == Rule::Mode::On && system->Load(in);
+		return system && version >= MinLoadVersion() && version <= SaveVersion()
+			&& SwitchMode() == Rule::Mode::On && system->Load(in, version);
 	}
 
 	EconomyRules::System* State() { return system.get(); }

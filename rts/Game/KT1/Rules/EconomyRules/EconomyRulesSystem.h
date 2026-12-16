@@ -131,7 +131,7 @@ class System {
 public:
 	bool Checking() const;
 	void Save(Core::Registry::Writer& out) const;
-	bool Load(Core::Registry::Reader& in);   // false: the saved game is refused
+	bool Load(Core::Registry::Reader& in, uint32_t version);   // false: the saved game is refused
 
 	void ResetScouts(int period);
 	void ResetTech();

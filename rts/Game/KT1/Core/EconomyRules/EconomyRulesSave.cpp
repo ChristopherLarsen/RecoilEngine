@@ -3,6 +3,7 @@
 
 #include "EconomyRulesSave.h"
 
+#include <cmath>
 #include <utility>
 
 #include "Game/KT1/Core/Registry/SaveLists.h"
@@ -211,9 +212,10 @@ void SaveAccess::Save(const Cancel::Cancels& s, Writer& w) {
 	for (const std::set<UnitId>& f : s.flags) PutIds(w, f);
 	PutMap(w, s.refunded, [&w](const Cancel::Refunded& x) { w.F32(x.m); w.F32(x.e); });
 	w.Bool(s.seeded);
+	PutMap(w, s.fastLoss, [&w](float loss) { w.F32(loss); });
 }
 
-bool SaveAccess::Load(Cancel::Cancels& s, Reader& r) {
+bool SaveAccess::Load(Cancel::Cancels& s, Reader& r, uint32_t version) {
 	Cancel::Settings& v = s.settings;
 	v.decayPerSecond = r.F32(); v.decaySteps = r.F32(); v.stepsPerSecond = r.F32(); v.confirmSteps = r.I32();
 	v.takeShift = r.I32(); v.takeCtrl = r.I32();
@@ -228,6 +230,11 @@ bool SaveAccess::Load(Cancel::Cancels& s, Reader& r) {
 		if (!ids(f)) return false;
 	if (!GetMap(r, s.refunded, [&r](int, Cancel::Refunded& x) { x.m = r.F32(); x.e = r.F32(); return true; })) return false;
 	s.seeded = r.Bool();
+	s.fastLoss.clear();
+	if (version >= 2 && !GetMap(r, s.fastLoss, [&r, &s](UnitId unit, float& loss) {
+		loss = r.F32();
+		return s.unfinished.count(unit) && std::isfinite(loss) && loss > 0;
+	})) return false;
 	return r.Ok();
 }
 

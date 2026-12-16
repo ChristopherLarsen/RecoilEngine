@@ -6,7 +6,7 @@
 // Adjacency  the structures placed
 // Reasons    the settings handed in, the builders' slots in order, the unit caps, what each button shows and its own tooltip
 // Upgrades   the settings handed in but the engine's two command ids, the tasks, the serial
-// Cancels    the settings handed in, the builders, sites, cancelled items and flags, the refund totals
+// Cancels    the settings handed in, the builders, sites, cancelled items and flags, refund totals, temporary fast-decay health loss
 // Not saved: what the parts read from the unit defs (Load needs a part Reset with the same defs); Reasons' last looks (they
 // hold the identity of a Lua table, which a load changes: every builder is redone once, and writes what stands already);
 // Cancels' worked units and the scratch lists (a pass makes them).
@@ -24,7 +24,7 @@
 
 namespace KT1::Core::EconomyRules {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what EconomyRulesSave or the rule's System writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what EconomyRulesSave or the rule's System writes changes
 
 struct SaveAccess {
 	// on a false Load the part is not to be used
@@ -41,7 +41,7 @@ struct SaveAccess {
 	static void Save(const Upgrade::Upgrades& s, Registry::Writer& out);
 	static bool Load(Upgrade::Upgrades& s, Registry::Reader& in);
 	static void Save(const Cancel::Cancels& s, Registry::Writer& out);
-	static bool Load(Cancel::Cancels& s, Registry::Reader& in);
+	static bool Load(Cancel::Cancels& s, Registry::Reader& in, uint32_t version = SAVE_VERSION);
 };
 
 } // namespace KT1::Core::EconomyRules

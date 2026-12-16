@@ -101,13 +101,14 @@ struct UpgradeWorld: Upgrade::World {
 };
 
 struct CancelWorld: Cancel::World {
+	Cancel::Health site{50, 100, 0.5f};
 	int building = NONE;
 	bool Valid(UnitId) override { return true; }
 	int Def(UnitId unit) override { return unit < 3 ? 0 : 1; }
 	int Team(UnitId) override { return 0; }
 	bool BeingBuilt(UnitId unit) override { return unit >= 3; }
-	bool Read(UnitId, Cancel::Health& out) override {
-		out = {50, 100, 0.5f};
+	bool Read(UnitId unit, Cancel::Health& out) override {
+		out = unit == 4 ? site : Cancel::Health{50, 100, 0.5f};
 		return true;
 	}
 	UnitId Building(UnitId) override { return building; }
@@ -115,7 +116,9 @@ struct CancelWorld: Cancel::World {
 	int Frame() override { return 100; }
 	void AllUnits(std::vector<UnitId>& out) override { out = {1, 4}; }
 	void Destroy(UnitId) override {}
-	void Decay(UnitId, float, float) override {}
+	void Decay(UnitId unit, float health, float build) override {
+		if (unit == 4) site = {health, site.maxHealth, build};
+	}
 	bool Store(int, int, float&, float&) override { return false; }
 	void SetStore(int, int, float) override {}
 	void Total(int, const Cancel::Refunded&) override {}
@@ -293,6 +296,29 @@ KT1_CASE("ECOR-SAVE-UPGRADES", "settings, tasks and the serial come back; an unk
 	fewer.resize(1);
 	bad.Reset({}, fewer);
 	KT1_CHECK(!Loaded(bad, Saved(a)));
+}
+
+KT1_CASE("ECOR-SAVE-FAST-DECAY", "02-110 an abandoned frame retains its reversible HP loss across load") {
+	Cancel::Cancels a, b;
+	CancelWorld w;
+	auto defs = CancelDefs();
+	defs[1].fastBelow = 0.75f;
+	defs[1].fastPerSecond = 0.25f;
+	a.Reset(CancelValues(), defs);
+	a.Decay({}, w);
+	KT1_CHECK(w.site.health == 40 && w.site.build == 0.45f);
+	KT1_CHECK(RoundTrip(a, b, [&](Cancel::Cancels& c) { c.Reset({}, defs); }));
+	w.building = 4;
+	b.Decay({}, w);
+	KT1_CHECK(w.site.health == 45 && w.site.build == 0.45f);
+
+	// v1 ended at the seeded flag, before the empty map's count.
+	std::string old = Saved(b);
+	old.resize(old.size() - sizeof(uint32_t));
+	Reader in(old);
+	KT1_CHECK(SaveAccess::Load(a, in, 1) && in.AtEnd());
+	a.Decay({}, w);
+	KT1_CHECK(w.site.health == 45);
 }
 
 KT1_CASE("ECOR-SAVE-CANCELS", "settings, builders, sites, cancelled items, flags and totals come back") {
