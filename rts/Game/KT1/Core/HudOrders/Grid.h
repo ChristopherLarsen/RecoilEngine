@@ -87,6 +87,7 @@ inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
 		{FERRY, "Ferry", "ferry", "ferry", FERRY_PLACE}, {DIVE, "Dive", "dive", "dive"},
 		{39411, "Auto-surface", "autosurface", "autosurface"}, {39404, "Attack-move", "ord_attack_move", "fight"},
 		{FIRE_STATE, "Fire state", "firestate", "firestate"}, {39500, "Dock", "dock", "dock"},
+		{39560, "Discharge shield", "shielddischarge", "discharge"},
 		{39501, "Call transport", "callcarrier", "callcarrier"}, {TACTICAL, "Launch", "missilelaunch", "tactical"},
 		{STRATEGIC, "Launch", "strategiclaunch", "strategiclaunch"}, {39512, "Build missiles", "silobuild", "silobuild"},
 		{39520, "Sacrifice", "sacrifice", "sacrifice"}, {39530, "Drone rebuild", "drone_rebuild", "rebuild"},
@@ -322,8 +323,10 @@ inline Grid Build(const Input& in) {
 	for (const auto& t: in.toggles) {      // UI-T1
 		std::string cls = "obtn r2t sec-state tgl" + std::string(t.mode.mixed ? " mixed" : t.mode.value.value_or(0.0f) > 0.0f ? " on" : "");
 		const std::string label = ToggleLabel(t.kind);
+		const auto key = in.letter ? in.letter("toggle_" + t.kind) : std::string();
+		const auto shortcut = key.empty() ? std::string() : "<div class=\"tk\">" + HudKit::Esc(key) + "</div>";
 		out.rml += "<div tip=\"" + HudKit::Esc(label) + "\" tipaction=\"toggle_" + t.kind + "\" class=\"" + cls + "\" id=\"tg-" + std::to_string(out.toggleKinds.size() + 1) + "\" data-name=\"" + HudKit::Esc(label)
-			+ "\" data-action=\"toggle_" + t.kind + "\"><div class=\"tc\"><div class=\"ti ic-toggle-" + t.kind + "\"></div></div></div>";
+			+ "\" data-action=\"toggle_" + t.kind + "\"><div class=\"tc\"><div class=\"ti ic-toggle-" + t.kind + "\"></div>" + shortcut + "</div></div>";
 		out.toggleKinds.push_back(t.kind);
 	}
 	return out;

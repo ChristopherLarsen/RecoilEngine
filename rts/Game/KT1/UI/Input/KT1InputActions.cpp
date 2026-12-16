@@ -117,7 +117,7 @@ std::vector<A::Action> Actions() {
 	std::sort(upgrades.begin(), upgrades.end());
 	for (const auto& o: Core::HudOrders::Customs(upgrades)) parts.specials.push_back({o.action, o.label});
 	for (const char* kind: Core::HudOrders::ToggleKindList())   // UI-T3: a toggle per kind is bindable too
-		parts.specials.push_back({std::string("toggle_") + kind, Core::HudOrders::ToggleLabel(kind) + " toggle"});
+		parts.specials.push_back({std::string("toggle_") + kind, Core::HudOrders::ToggleLabel(kind) + " toggle", true});
 	return Core::Input::ActionList(parts);
 }
 A::KeyMap& Map() {                                        // another match starts with a new map

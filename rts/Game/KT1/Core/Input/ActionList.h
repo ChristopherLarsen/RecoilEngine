@@ -13,7 +13,7 @@ using HudActions::Action;
 using HudActions::Specs;
 
 struct BuildGroup { std::string id, key, label, action; };   // action: its key belongs to that one, it has none of its own
-struct SpecialOrder { std::string action, label; };
+struct SpecialOrder { std::string action, label; bool hud = false; };
 struct ActionParts {
 	std::vector<Action> table;
 	std::vector<BuildGroup> groups;
@@ -33,7 +33,7 @@ inline std::vector<Action> ActionList(const ActionParts& parts) {
 	for (const auto& s: parts.specials) {
 		if (!have.insert(s.action).second) continue;
 		const auto keys = parts.specialKeys.find(s.action);
-		out.push_back({s.action, "Special orders", s.action, s.label, keys == parts.specialKeys.end() ? Specs() : keys->second});
+		out.push_back({s.action, "Special orders", s.hud ? std::string() : s.action, s.label, keys == parts.specialKeys.end() ? Specs() : keys->second});
 	}
 	return out;
 }

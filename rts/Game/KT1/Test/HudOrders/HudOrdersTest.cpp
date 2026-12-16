@@ -18,6 +18,18 @@ Input Base() {
 }
 }
 
+KT1_CASE("HUD-ORDERS-TOGGLE-LABEL", "key labels apply to ordinary orders and runtime toggle tiles") {
+	auto in = Base();
+	in.cmds = {Of(MOVE), Of(39560)};
+	in.toggles = {{"intel", {1.0f, false}}};
+	const auto plain = Build(in);
+	KT1_CHECK(plain.rml.find("class=\"tk\"") == std::string::npos);
+	KT1_CHECK(plain.rml.find("data-action=\"shielddischarge\"") != std::string::npos);
+	in.letter = [](const std::string& action) { return action == "move" ? "C+M" : action == "toggle_intel" ? "S+J" : ""; };
+	const auto labeled = Build(in);
+	KT1_CHECK(labeled.rml.find(">C+M</div>") != std::string::npos && labeled.rml.find(">S+J</div>") != std::string::npos);
+}
+
 KT1_CASE("HUD-ORDERS-BASIC", "the basic set keeps its places, disabled without its order") {
 	auto in = Base();
 	in.cmds = {Of(MOVE), Of(FIGHT)};

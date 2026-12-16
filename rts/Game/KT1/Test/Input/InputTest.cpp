@@ -359,6 +359,19 @@ KT1_CASE("INPUT-FORMATION", "a click spreads a group to slots (MOV-PAR M-2); car
 	KT1_CHECK(Decide(d, units, [](int, float, float) { return false; }, {}).orders.front().units == (std::vector<int>{1, 2}));
 }
 
+KT1_CASE("INPUT-HUD-TOGGLE-BIND", "bind script switches to HUD handlers, while custom unit commands stay engine actions") {
+	ActionParts parts;
+	parts.specials = {{"toggle_intel", "Intel", true}, {"shielddischarge", "Discharge"}};
+	parts.specialKeys = {{"toggle_intel", {"i"}}, {"shielddischarge", {"d"}}};
+	KT1::Core::HudActions::KeyMap map;
+	map.actions = ActionList(parts);
+	map.Build();
+	KT1_CHECK(map.Pressed('i', {}, 0) == Specs{"toggle_intel"} && map.Pressed('d', {}, 0).empty());
+	map.SetKeys("toggle_intel", {"j"});
+	map.Build();
+	KT1_CHECK(map.Pressed('i', {}, 0).empty() && map.Pressed('j', {}, 0) == Specs{"toggle_intel"});
+}
+
 KT1_CASE("INPUT-ACTIONS", "the action list: the table, the build groups with their Shift and Alt keys, the special orders' slots") {
 	ActionParts parts;
 	parts.table = {{"dock", "Orders", "dock", "Dock", {"k"}}};
