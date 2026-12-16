@@ -53,7 +53,7 @@ bool Brain::Upgrade(Team& t, int factory, const Counts& c) {
 	const Def& d = DefOf(factory);
 	const float time = Seconds();
 	const bool nav = d.kind == Kind::FacNav;
-	if (d.upgradeTo == NONE || c.upgrading || !UpgradeDue(t, nav, time, c[Kind::Mex], c[Kind::Naval])) return false;
+	if (d.upgradeTo == NONE || c.upgrading || !c.CanAdvance(config.DefAt(d.upgradeTo).tier) || !UpgradeDue(t, nav, time, c[Kind::Mex], c[Kind::Naval])) return false;
 	const Store m = world.Mass(t.team);
 	if (m.size > 0 && m.now < 0.3f * m.size) return false;   // DESIGN: not while short of mass
 	world.Give(factory, CMD_UPGRADE, {}, 0);
@@ -357,6 +357,22 @@ int Brain::EngQueued(const Team& t, int self) {
 	return n;
 }
 
+// Reserve a place under the engineer cap for each future tier reachable
+// through this builder's factory options. A single-tier roster loses no slots.
+int Brain::SpecialistSlots(const Def& engineer, float ownedTier) const {
+	int slots = 0;
+	for (const int id : engineer.options) {
+		const Def& plant = config.DefAt(id);
+		if (plant.kind != Kind::FacLand || plant.tier != engineer.tier + 1 || plant.testOnly) continue;
+		for (const int next : plant.options) {
+			const Def& builder = config.DefAt(next);
+			if (builder.kind != Kind::Engineer || builder.tier != plant.tier || builder.testOnly) continue;
+			slots = std::max(slots, (builder.tier > ownedTier ? 1 : 0) + SpecialistSlots(builder, ownedTier));
+		}
+	}
+	return slots;
+}
+
 // ---------------------------------------------------------------------------- the next product
 
 int Brain::ProduceLand(Team& t, int factory, const Options& o, const Counts& c) {
@@ -365,13 +381,20 @@ int Brain::ProduceLand(Team& t, int factory, const Options& o, const Counts& c) 
 	const float cap = std::floor(A.engineer_cap * (config.cheats.count(t.team) != 0 ? A.cheat_income : 1.0f));
 	const bool even = DetMath::Mod(n, 2) == 0;   // DESIGN: the Lua's
 	const bool engineer = o.Any(Kind::Engineer), scout = o.Any(Kind::Scout);
-	const auto Room = [&]() { return static_cast<float>(c[Kind::Engineer] + EngQueued(t, factory)) < cap; };
+	const auto Room = [&]() {
+		const float used = static_cast<float>(c[Kind::Engineer] + EngQueued(t, factory));
+		if (used >= cap) return false;
+		const Def& candidate = config.DefAt(o.First(Kind::Engineer));
+		if (candidate.tier > c.engineerTier) return candidate.tier == 1 || EngQueued(t, factory) == 0;
+		return used + static_cast<float>(SpecialistSlots(candidate, c.engineerTier)) < cap;
+	};
 	const bool capped = t.waterLine && static_cast<float>(c[Kind::Land] + c[Kind::Arty]) >= A.land_cap_water
 		&& !(o.Any(Kind::Land) && config.DefAt(o.First(Kind::Land)).tier >= 2 && static_cast<float>(c.land2) < A.water_cap_tier2);   // DESIGN: the Lua's
 	const bool firstScout = scout && n == 1 && !t.scouted;
-	if (capped && !firstScout) return engineer && Room() && even ? o.First(Kind::Engineer) : NONE;
 	if (firstScout) return o.First(Kind::Scout);
-	if (engineer && config.DefAt(o.First(Kind::Engineer)).tier >= 2 && c.eng2 < 1 && Room()) return o.First(Kind::Engineer);   // DESIGN: the Lua's
+	if (engineer && config.DefAt(o.First(Kind::Engineer)).tier >= 2
+			&& config.DefAt(o.First(Kind::Engineer)).tier > c.engineerTier && Room()) return o.First(Kind::Engineer);
+	if (capped) return engineer && Room() && even ? o.First(Kind::Engineer) : NONE;
 	if (engineer && Room() && (n <= 4 || even)) return o.First(Kind::Engineer);   // DESIGN: the Lua's first four
 	if (!t.firstCombat && (o.Any(Kind::Land) || o.Any(Kind::Arty))) {
 		t.firstCombat = true;

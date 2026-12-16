@@ -293,6 +293,29 @@ bool Brain::TaskAirPad(Team& t, int unit, const Options& o, const Counts& c) {
 	return false;
 }
 
+// 14-075: mobile fourth-tier projects are built by engineers on the
+// played roster. Only offer a project the builder actually has.
+bool Brain::TaskGiant(Team& t, int unit, const Counts& c) {
+	if (c.tech.giants || !c.tech.fac3 || !c.tech.units3 || KindOf(unit) != Kind::Engineer) return false;
+	Tech::Have have = c.tech;
+	have.giantOffered = true;
+	if (Tech::NextStep(have) != Tech::Step::Giant) return false;
+	DropStale(t);
+	for (const auto& [cell, r] : t.reserves) {
+		const Def& d = config.DefAt(r.def);
+		if (d.tier >= 4 && d.canMove) return false;
+	}
+	for (const int id : DefOf(unit).options) {
+		const Def& d = config.DefAt(id);
+		if (d.tier != 4 || !d.canMove || d.testOnly || d.kind != Kind::Land) continue;
+		Vec p;
+		if (!Spot(t, id, t.rx, t.rz, EXPAND, p)) continue;
+		Build(t, unit, id, p, "giant");
+		return true;
+	}
+	return false;
+}
+
 // 1d: the next tier of the land, then the air factory, then the shipyard
 bool Brain::TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time) {
 	const float f = Frame();
@@ -301,7 +324,7 @@ bool Brain::TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers
 	for (const Kind kk : {Kind::FacLand, Kind::FacAir, Kind::FacNav}) {
 		const bool nav = kk == Kind::FacNav;
 		const int def = tops.Of(kk) >= 1 ? o.FacAt(kk, tops.Of(kk) + 1) : NONE;
-		if (def == NONE || !UpgradeDue(t, nav, time, c[Kind::Mex], c[Kind::Naval])) continue;
+		if (def == NONE || !c.CanAdvance(config.DefAt(def).tier) || !UpgradeDue(t, nav, time, c[Kind::Mex], c[Kind::Naval])) continue;
 		if (m.size > 0 && m.now < 0.3f * m.size && time < A.upgrade_force) continue;   // DESIGN: not while short of mass
 		Point2 a = Toward(t.sx, t.sz, config.mapX / 2, config.mapZ / 2, 22 * MU);   // DESIGN: the Lua's
 		if (nav && t.hasWater) a = t.water;
@@ -528,6 +551,7 @@ void Brain::Task(Team& t, int unit) {
 	if (static_cast<float>(c.fac) >= A.store_after_fac && (!c.buildingFac || static_cast<float>(c.fac) > A.store_after_fac)
 			&& TaskStore(t, unit, o, c)) return;
 	if (!c.buildingFac && t.facPending < f && TaskTech(t, unit, o, c, tops, time)) return;
+	if (!eco.mass && !eco.energy && !eco.capped && TaskGiant(t, unit, c)) return;
 	if (TaskAirPad(t, unit, o, c)) return;
 	if (TaskFactory(t, unit, o, c, tops, time)) return;
 	if (TaskDefences(t, unit, o, c)) return;

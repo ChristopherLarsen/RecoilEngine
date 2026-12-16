@@ -122,11 +122,27 @@ Counts Brain::Count(int team) {
 		const Kind k = d.kind;
 		if (k == Kind::None) continue;
 		++c.n[At(k)];
-		if (k == Kind::Engineer && d.tier >= 2) ++c.eng2;   // DESIGN: the Lua's
+		if (k == Kind::Engineer) c.engineerTier = std::max(c.engineerTier, d.tier);
+		if (d.tier >= 4 && d.canMove) ++c.tech.giants;  // including a frame in progress
+		const bool underConstruction = world.BeingBuilt(u);
+		if (!underConstruction) {
+			if (k == Kind::Mex) {
+				if (d.upgradeTo != NONE) c.extractorCanUpgrade = true;
+				if (d.tier >= 2) ++c.tech.eco2;
+			}
+			if (IsFactory(k)) {
+				if (d.tier >= 3) ++c.tech.fac3;
+				else if (d.tier >= 2) ++c.tech.fac2;
+			}
+			if (IsCombat(k) || k == Kind::Naval) {
+				if (d.tier == 3) ++c.tech.units3;
+				else if (d.tier == 2) ++c.tech.units2;
+			}
+		}
 		if ((k == Kind::Land || k == Kind::Arty) && d.tier >= 2) ++c.land2;   // DESIGN: the Lua's
 		if (!IsFactory(k)) continue;
 		++c.fac;
-		if (world.BeingBuilt(u)) c.buildingFac = true;
+		if (underConstruction) c.buildingFac = true;
 		if (world.Upgrading(u)) c.upgrading = true;
 	}
 	return c;

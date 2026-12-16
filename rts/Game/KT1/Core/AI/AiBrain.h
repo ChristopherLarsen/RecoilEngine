@@ -9,6 +9,7 @@
 #define KT1_CORE_AI_BRAIN_H
 
 #include "Game/KT1/Core/AI/AiPicks.h"
+#include "Game/KT1/Core/AI/AiTech.h"
 #include "Game/KT1/Core/AI/AiState.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 
@@ -26,7 +27,15 @@ struct BaseAreas {
 
 struct Counts {
 	std::array<int, KINDS> n{};
-	int fac = 0, eng2 = 0, land2 = 0;
+	int fac = 0, land2 = 0;
+	float engineerTier = 0;
+	Tech::Have tech;
+	bool extractorCanUpgrade = false;
+	bool CanAdvance(float tier) const {
+		if (tier >= 2 && extractorCanUpgrade && tech.eco2 == 0) return false;
+		if (tier >= 3 && tech.units2 == 0 && tech.units3 == 0) return false;
+		return true;
+	}
 	bool buildingFac = false, upgrading = false;
 	int operator[](Kind k) const { return n[At(k)]; }
 };
@@ -134,6 +143,7 @@ private:
 	bool MexFor(Team& t, int unit, const Options& o);
 	bool TaskStore(Team& t, int unit, const Options& o, const Counts& c);
 	bool TaskAirPad(Team& t, int unit, const Options& o, const Counts& c);
+	bool TaskGiant(Team& t, int unit, const Counts& c);
 	bool TaskDefences(Team& t, int unit, const Options& o, const Counts& c);
 	bool TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time);
 	bool TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time);
@@ -159,6 +169,7 @@ private:
 	void Efficiency(Team& t);
 	int PickByJob(Team& t, int factory, bool& known);
 	int EngQueued(const Team& t, int self);
+	int SpecialistSlots(const Def& engineer, float ownedTier) const;
 	void Produce(Team& t, int factory);
 	int ProduceLand(Team& t, int factory, const Options& o, const Counts& c);
 	int ProduceAir(Team& t, int factory, const Options& o, const Counts& c);

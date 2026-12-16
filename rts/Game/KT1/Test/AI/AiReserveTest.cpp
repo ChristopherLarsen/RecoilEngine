@@ -141,6 +141,78 @@ std::vector<const Given*> Builds(const Fake& w, int cmd) {
 }
 } // namespace
 
+KT1_CASE("AI-TECH-BUILDERS", "14-070/075: opening leaves room for the next engineers without exceeding the cap") {
+	for (const int tier : {1, 2, 3}) {
+		Fake w;
+		Brain b(w);
+		b.config = MakeConfig();
+		auto& c = b.config;
+		c.defs.resize(10);
+		c.values.engineer_cap = 4;
+		for (int i = 1; i <= 3; ++i) {
+			Def& plant = c.defs[i + 3];
+			Def& eng = c.defs[i + 6];
+			plant = MakeDef("X-FAC-LAND-A", false);
+			eng = MakeDef("X-ENG-A", true);
+			plant.tier = eng.tier = static_cast<float>(i);
+			plant.options = {i + 6};
+			if (i < 3) eng.options = {i + 4};
+		}
+		b.UseConfig();
+		b.state.started = true;
+		auto& t = b.state.teams[0];
+		w.units[5] = {tier + 3, 0, {1000, 0, 1000}};
+		w.units[6] = w.units[7] = {7, 0, {1050, 0, 1050}};
+		if (tier == 3) w.units[8] = {8, 0, {1100, 0, 1100}};
+		t.nextPoll[5] = 0;
+		w.frame = 301;
+		b.GameFrame(w.frame);
+		KT1_CHECK(Builds(w, -(tier + 6)).size() == (tier == 1 ? 0u : 1u));
+	}
+}
+
+KT1_CASE("AI-TECH-LADDER", "14-075: gate factories on an available economy upgrade and on fielded units") {
+	Counts army;
+	KT1_CHECK(army.CanAdvance(2));
+	army.extractorCanUpgrade = true;
+	KT1_CHECK(!army.CanAdvance(2));
+	army.tech.eco2 = 1;
+	KT1_CHECK(army.CanAdvance(2) && !army.CanAdvance(3));
+	army.tech.units2 = 1;
+	KT1_CHECK(army.CanAdvance(3));
+}
+
+KT1_CASE("AI-TECH-PROJECT", "14-075: two builders share one project only after the first tier-three unit completes") {
+	for (const bool finished : {false, true}) {
+		Fake w;
+		Brain b(w);
+		b.config = MakeConfig();
+		auto& c = b.config;
+		c.defs.resize(9);
+		c.defs[4] = MakeDef("T3-ENG-A", true);
+		c.defs[4].options = {5};
+		c.defs[5] = MakeDef("T4-LAND-MEGA-A", true);
+		c.defs[6] = MakeDef("T3-FAC-LAND-A", false);
+		c.defs[7] = MakeDef("T2-MEX-A", false);
+		c.defs[8] = MakeDef("T3-LAND-TANK-A", true);
+		c.defs[4].tier = c.defs[6].tier = c.defs[8].tier = 3;
+		c.defs[5].tier = 4;
+		c.defs[7].tier = 2;
+		b.UseConfig();
+		b.state.started = true;
+		auto& t = b.state.teams[0];
+		t.sx = t.sz = t.rx = t.rz = 1000;
+		w.units[5] = w.units[6] = {4, 0, {1000, 0, 1000}};
+		w.units[7] = {6, 0, {1100, 0, 1100}};
+		w.units[8] = {7, 0, {1200, 0, 1200}};
+		w.units[9] = {8, 0, {1300, 0, 1300}, finished};
+		t.retask[5] = t.retask[6] = 0;
+		w.frame = 301;
+		b.GameFrame(w.frame);
+		KT1_CHECK(Builds(w, -5).size() == (finished ? 1u : 0u));
+	}
+}
+
 KT1_CASE("AI-STAGING-PAD", "14-068: engineers reserve one staging pad per completed air base, at most two") {
 	for (int n : {0, 1, 2, 3}) {
 		Fake w;
