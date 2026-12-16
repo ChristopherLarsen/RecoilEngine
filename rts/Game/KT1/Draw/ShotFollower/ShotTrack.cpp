@@ -137,8 +137,8 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 						std::sqrt(m.vel.x * m.vel.x + m.vel.y * m.vel.y + m.vel.z * m.vel.z), c.in.step);
 			KT1::FxDraw::LogLine("[FXLOG] sys=body look=%s layer=prim on=%d body=%d step=%d", r.name.c_str(), int(r.prim.on), int(r.body.on), c.in.step);
 		}
-		// The engine captured the firing piece before recoil and before the alternating
-		// arm advanced. Never project a late sighting back to a hidden shooter.
+		// The engine captured the firing piece before recoil on the active barrel.
+		// Never project a late sighting back to a hidden shooter.
 		const bool commander = r.name.starts_with("cmdbolt.");
 		const Vec3 origin = commander ? m.launchPos : Sub(at, m.vel);
 		if ((!commander || (shot.fresh && shot.commanderLook != Core::Fx::NO_KEY))

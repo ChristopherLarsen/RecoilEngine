@@ -24,6 +24,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Weapons/Weapon.h"
+#include "Sim/Weapons/WeaponDef.h"
 #include "System/Exceptions.h"
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
@@ -368,13 +369,35 @@ bool CKT1CommanderScript::BlockShot(int weapon, const CUnit* target, bool) {
 		target != nullptr ? target->pos.z - unit->pos.z : 0.0f, d.cfg.rangeMin, unit->weapons[0]->range);
 }
 
+bool CKT1CommanderScript::PooledFlash(int weapon) const {
+	if (!KT1::Fx::Active() || !HasBlockShot(weapon)) return false;
+	const auto& params = unit->unitDef->GetWeapon(weapon).def->customParams;
+	const auto it = params.find("fx_pooled");
+	return it != params.end() && it->second == "1";
+}
+
 void CKT1CommanderScript::FireWeapon(int weapon) {
 	if (!HasBlockShot(weapon)) return;
+	if (!PooledFlash(weapon)) {
+		float3 pos, dir;
+		if (GetEmitDirPos(QueryWeapon(weapon), pos, dir))
+			US::SpawnEffect(weapon == 0 ? "sp_muzzle_small" : "sp_muzzle_large", unit->GetObjectSpacePos(pos), unit->GetObjectSpaceVec(dir));
+		Recoil(weapon);
+	}
+	// CWeapon queries the launch piece AFTER FireWeapon. Keep its existing rotation.
+	if (weapon == 0) gun = (gun + 1) % static_cast<int>(definition->guns.size());
+	else charge.armedAt = -1;
+}
+
+void CKT1CommanderScript::EndBurst(int weapon) {
+	// The follower flashes at the recorded launch point. Recoil that same barrel
+	// once the projectile has left, without a second, generic script flash.
+	if (PooledFlash(weapon)) Recoil(weapon);
+}
+
+void CKT1CommanderScript::Recoil(int weapon) {
 	const Definition& d = *definition;
 	const Gun g = d.guns[weapon == 0 ? gun : 0];
-	float3 pos, dir;
-	if (GetEmitDirPos(g.muzzle, pos, dir))
-		US::SpawnEffect(weapon == 0 ? "sp_muzzle_small" : "sp_muzzle_large", unit->GetObjectSpacePos(pos), unit->GetObjectSpaceVec(dir));
 	const float mult = weapon == 0 ? 1.0f : float(SPECIAL);
 	if (d.panels) {
 		const float back = GREY_RECOIL * mult;
@@ -384,8 +407,6 @@ void CKT1CommanderScript::FireWeapon(int weapon) {
 		MoveNow(g.piece, Z, -HUMAN_RECOIL * mult);
 		Move(g.piece, Z, HUMAN_RECOIL * (weapon == 0 ? HUMAN_RETURN : float(SPECIAL)), 0);
 	}
-	if (weapon == 0) gun = (gun + 1) % static_cast<int>(d.guns.size());
-	else charge.armedAt = -1;
 }
 
 void CKT1CommanderScript::StartBuilding(float heading, float pitch) {
