@@ -167,6 +167,7 @@ private:
 	float maxBank = 0.0f;        ///< radians (winged, presentation)
 	float bankFactor = 0.0f;     ///< supcom_air_bank_factor; 0 = level (non-winged, 03-065, saved)
 	float3 bankLastSpeed;        ///< last frame's velocity for the bank (03-065, saved)
+	bool bankForward = true;     ///< KT1 hook: AirMove (03-065, a_pfwd)
 	float transportDescent = 0.0f; ///< elmos per frame; 0 = the climb rate
 	float loadHeight = 0.0f;     ///< elmos above the reference while loading and unloading; 0 = the command AI's
 	float transportHoverHeight = 0.0f; ///< elmos above the reference the idle lowering holds instead of landing (a loading or loaded transport); 0 = land

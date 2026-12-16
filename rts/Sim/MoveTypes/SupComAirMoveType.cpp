@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: speed through queued points (03-101)
 #include "Game/KT1/Core/Carry/CarryState.h" // KT1 hook: Carry (MOV-015 v5 transport hover)
 #include "Game/KT1/Core/AirMove/AirDamping.h" // KT1 hook: AirMove (MOV-012 v7 speed damping)
+#include "Game/KT1/Core/AirMove/HoverBank.h" // KT1 hook: AirMove (03-065)
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "SupComAirMoveType.h"
 #include "SupComAirRest.h" // supcom
@@ -108,6 +109,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	// 03-065 #2: appended so the members above keep their saved places
 	CR_MEMBER(bankFactor),
 	CR_MEMBER(bankLastSpeed),
+	CR_MEMBER(bankForward),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -243,6 +245,10 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	maxBank = std::max(0.0f, CustomParam(ud, "supcom_air_max_bank", 0.0f)) * math::DEG_TO_RAD;
 	// 03-065 #2: the non-winged velocity-change bank's scale (0 = flies level, as before)
 	bankFactor = std::max(0.0f, CustomParam(ud, "supcom_air_bank_factor", 0.0f));
+	if (!winged && bankFactor > 0.0f) {
+		const auto desc = ud->customParams.find("pm_desc");
+		if (desc != ud->customParams.end()) bankForward = KT1::Core::AirMove::BankForward(desc->second);
+	}
 	transportDescent = std::max(0.0f, CustomParam(ud, "supcom_air_transport_descent", 0.0f)) / GAME_SPEED;
 	loadHeight = std::max(0.0f, CustomParam(ud, "supcom_air_load_height", 0.0f));
 	earlyDescent = (CustomParam(ud, "supcom_air_early_descent", 0.0f) != 0.0f);
@@ -1071,16 +1077,12 @@ float CSupComAirMoveType::TransportHeight(const float3& pos, float engineHeight)
 
 void CSupComAirMoveType::UpdateHoverBank()
 {
-	// 03-065 #2: a non-winged aircraft leans into its change of velocity: the up vector takes the horizontal velocity
-	// change per frame times the bank factor, faded in with the climb to its cruise height, against a small fixed
-	// downward share (PARITY: the original's gravity * 0.1 term; GRAVITY_SHARE below)
-	static constexpr float GRAVITY_SHARE = 0.1f;   // PARITY: CUnitMotion hover bank, gravity scaled by 0.1
 	const float3 dv = owner->speed - bankLastSpeed;
 	bankLastSpeed = owner->speed;
 	const float height = owner->pos.y - ReferenceHeight(owner->pos.x, owner->pos.z);
-	const float fade = std::clamp(height / std::max(1.0f, wantedHeight), 0.0f, 1.0f);
-	const float k = bankFactor * fade;
-	const float3 up = float3{dv.x * k, 1.0f + GRAVITY_SHARE, dv.z * k}.SafeNormalize();
+	const float3 front = GetVectorFromHeading(owner->heading);
+	const auto slope = KT1::Core::AirMove::HoverBank(dv.x, dv.z, front.x, front.z, bankForward, bankFactor, fallGravity, height, cruiseHeight);
+	const float3 up = float3{slope.x, 1.0f, slope.z}.SafeNormalize();
 	owner->UpdateDirVectors(up);
 	owner->UpdateMidAndAimPos();
 }

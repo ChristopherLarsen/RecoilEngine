@@ -2,9 +2,34 @@
 // KT1 core cases of the air movement damping factor (MOV-012 v7): by hand from the original's
 // CalcAirMovementDampingFactor.
 #include "Game/KT1/Core/AirMove/AirDamping.h"
+#include "Game/KT1/Core/AirMove/HoverBank.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace AM = KT1::Core::AirMove;
+
+KT1_CASE("AIRMOVE-HOVER-BANK", "a hovering aircraft can bank sideways without pitching, with less lean near the ground") {
+	// t2_air_gun_x: a_pfwd=0, cruise altitude 80 elmos, bank factor 0.1 and gravity 39.2 elmos/s².
+	const bool pitch = AM::BankForward("a_loco=rotor;a_pfwd=0;a_spin=0");
+	KT1_CHECK(!pitch && AM::BankForward("a_loco=rotor;a_pfwd=1") && AM::BankForward(""));
+	for (float fps : {10.0f, 30.0f}) {
+		const float gravity = 39.2f / (fps * fps);
+		const auto cruise = AM::HoverBank(gravity, -gravity, 0, 1, pitch, 0.1f, gravity, 80, 80);
+		KT1_CHECK(cruise.x > 0.0999f && cruise.x < 0.1001f && cruise.z == 0);
+		const auto low = AM::HoverBank(gravity, -gravity, 0, 1, pitch, 0.1f, gravity, 20, 80);
+		KT1_CHECK(low.x == cruise.x * 0.25f && low.z == 0);
+		const auto side = AM::HoverBank(gravity, -gravity, 1, 0, pitch, 0.1f, gravity, 100, 80);
+		KT1_CHECK(side.x == 0 && side.z == -cruise.x);
+		const auto both = AM::HoverBank(gravity, -gravity, 0, 1, true, 0.1f, gravity, 80, 80);
+		KT1_CHECK(both.x == cruise.x && both.z == -cruise.x);
+	}
+}
+
+KT1_CASE("AIRMOVE-HOVER-GUARDS", "no tilt on the ground, with no positive cruise height or gravity, or with the bank disabled") {
+	KT1_CHECK(AM::HoverBank(1, 1, 0, 1, true, 0.1f, 1, 0, 80).x == 0);
+	KT1_CHECK(AM::HoverBank(1, 1, 0, 1, true, 0.1f, 1, 80, 0).z == 0);
+	KT1_CHECK(AM::HoverBank(1, 1, 0, 1, true, 0.1f, 0, 80, 80).x == 0);
+	KT1_CHECK(AM::HoverBank(1, 1, 0, 1, true, 0, 1, 80, 80).z == 0);
+}
 
 KT1_CASE("AIRMOVE-DAMPING", "MOV-012 v7: KMove when the formation top speed is at or below the control length, else the ratio, capped at KMoveDamping; TARGETCHASER exactly 1") {
 	// (a) 20 elmos/s wanted, top 15: the length is held to 15, so the top speed is not over it: KMove
