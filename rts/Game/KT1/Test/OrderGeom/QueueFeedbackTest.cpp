@@ -48,6 +48,32 @@ KT1_CASE("QFEED-PREDICT", "11-124 replace, append, superseded clicks, delayed co
 	KT1_CHECK(expired == 2 && path.empty());
 }
 
+KT1_CASE("QFEED-REWRITES", "rejected orders age independently, and the sim may rewrite a group's fight per member") {
+	struct Cmd { int id = 0, nParams = 0; float params[3] = {}; };
+	PendingOrders<Cmd> pending;
+	const Cmd target{20, 1, {10}}, fight{16, 3, {10, 0, 40}};
+	pending.Give(1, target, false);
+	pending.Echo(1, 20, {10, 0, 30}); // ground point with x equal to the unit id
+	std::vector<Cmd> path;
+	pending.Apply(1, -1, path);
+	KT1_CHECK(path.size() == 1 && path[0].id == 20);
+	int expired = 0;
+	auto redraw = [&](int unit) { expired = unit; };
+	pending.Age(1, redraw);
+	pending.Give(1, fight, true);
+	pending.Give(2, fight, true);
+	pending.Age(0.6f, redraw);
+	path.clear();
+	pending.Apply(1, -1, path);
+	KT1_CHECK(expired == 1 && path.size() == 1 && path[0].id == 16);
+	pending.Echo(1, 39404, {10, 1, 40});
+	pending.Echo(2, 10, {10, 1, 40});
+	path.clear();
+	pending.Apply(1, -1, path);
+	pending.Apply(2, -1, path);
+	KT1_CHECK(path.empty());
+}
+
 KT1_CASE("QFEED-LOOK", "ghost alpha 0.8 f, sink 4 - 8 (1 - f), ring 7 f + 2; append alpha 1 - f, ring 10 + 22 f") {
 	const QueueLook look;
 	const GhostFrame g0 = GhostAt(0.0f, look);

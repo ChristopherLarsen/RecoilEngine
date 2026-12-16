@@ -74,15 +74,14 @@ struct Append { LuaNumber t = 0, x = 0, y = 0, z = 0; int n = 0; };
 // to order editing or the simulation. A rejected order has no echo.
 template<class Cmd>
 class PendingOrders {
-	struct Issued { Cmd cmd; bool shift; };
-	struct Pending { std::vector<Issued> orders; float left = 0; };
+	struct Issued { Cmd cmd; bool shift; float left = 1.5f; }; // real seconds, including pause
+	struct Pending { std::vector<Issued> orders; };
 	std::unordered_map<int, Pending> pending;
 public:
 	void Give(int unit, const Cmd& cmd, bool shift) {
 		auto& p = pending[unit];
 		if (!shift) p.orders.clear();
 		p.orders.push_back({cmd, shift});
-		p.left = 1.5f; // seconds of real time, including paused games
 	}
 	void Echo(int unit, int id, const std::vector<float>& params) {
 		const auto it = pending.find(unit);
@@ -90,10 +89,13 @@ public:
 		auto& orders = it->second.orders;
 		for (auto o = orders.begin(); o != orders.end(); ++o) {
 			const Cmd& c = o->cmd;
-			if (c.id != id) continue;
+			// OrderRules rewrites Fight to attack-move for armed units,
+			// or to a normal move for the unarmed members of the selection.
+			constexpr int FIGHT = 16, AMOVE = 39404, MOVE = 10;
+			if (c.id != id && !(c.id == FIGHT && (id == AMOVE || id == MOVE))) continue;
 			// Ignore a stale response to a superseded click. Terrain height
 			// and optional trailing parameters can change in the simulation.
-			if (c.nParams == 1 && (params.empty() || params[0] != c.params[0])) continue;
+			if (c.nParams == 1 && (params.size() != 1 || params[0] != c.params[0])) continue;
 			if (c.nParams >= 3 && (params.size() < 3 || params[0] != c.params[0] || params[2] != c.params[2])) continue;
 			orders.erase(orders.begin(), o + 1);
 			if (orders.empty()) pending.erase(it);
@@ -112,10 +114,12 @@ public:
 	void Forget(int unit) { pending.erase(unit); }
 	template<class Notify> void Age(float dt, Notify redraw) {
 		for (auto it = pending.begin(); it != pending.end();) {
-			it->second.left -= dt;
-			if (it->second.left > 0) { ++it; continue; }
-			redraw(it->first);
-			it = pending.erase(it);
+			// Appending must not extend the life of an older rejected click.
+			auto& orders = it->second.orders;
+			for (auto& order : orders) order.left -= dt;
+			if (std::erase_if(orders, [](const Issued& o) { return o.left <= 0; }) != 0) redraw(it->first);
+			if (orders.empty()) it = pending.erase(it);
+			else ++it;
 		}
 	}
 };
