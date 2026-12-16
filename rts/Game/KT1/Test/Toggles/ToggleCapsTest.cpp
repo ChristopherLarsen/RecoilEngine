@@ -38,6 +38,27 @@ KT1_CASE("TOGGLES-WEIGHT", "the cap weights are exact and each names its bit 0 t
 	KT1_CHECK(KindFrom("nonsense") == Cap::None);
 }
 
+KT1_CASE("TOGGLES-GRANTS", "granted switches appear in the HUD, keep their settings and disappear on removal") {
+	const uint32_t managed = MaskFromKinds("shield, stealth, cloak");
+	uint32_t runtime = 0, bits = 0;
+	SyncUpgrades(0, managed, Value(Cap::Stealth), runtime, bits);
+	KT1_CHECK(NamesForMask(runtime) == "stealth" && Working(bits, Cap::Stealth));
+	bits = Flip(bits, Cap::Stealth);
+	SyncUpgrades(0, managed, MaskFromKinds("stealth, cloak"), runtime, bits);
+	KT1_CHECK(!Working(bits, Cap::Stealth) && Working(bits, Cap::Cloak));
+	KT1_CHECK(KT1::Core::HudOrders::ToggleKinds(NamesForMask(runtime)).size() == 2);
+	SyncUpgrades(0, managed, 0, runtime, bits);
+	KT1_CHECK(NamesForMask(runtime).empty());
+	SyncUpgrades(0, managed, Value(Cap::Shield), runtime, bits);
+	KT1_CHECK(Working(bits, Cap::Shield));
+	bits = Flip(bits, Cap::Shield);
+	SyncUpgrades(0, managed, Value(Cap::Shield), runtime, bits);
+	KT1_CHECK(!Working(bits, Cap::Shield));
+	runtime |= Value(Cap::Jamming);
+	SyncUpgrades(Value(Cap::Shield), managed, 0, runtime, bits);
+	KT1_CHECK(runtime == MaskFromKinds("shield, jamming") && !Working(bits, Cap::Shield));
+}
+
 KT1_CASE("TOGGLES-CAPS", "Add and Remove edit the runtime mask only; Restore copies the blueprint; a carrier may not flip") {
 	const uint32_t blueprint = MaskFromKinds("shield, stealth");
 	KT1_CHECK(Test(blueprint, Cap::Shield) && Test(blueprint, Cap::Stealth));

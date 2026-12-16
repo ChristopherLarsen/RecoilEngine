@@ -95,6 +95,25 @@ uint32_t AddCap(uint32_t runtime, Cap cap) { return runtime | Value(cap); }
 uint32_t RemoveCap(uint32_t runtime, Cap cap) { return runtime & ~Value(cap); }
 uint32_t RestoreCaps(uint32_t blueprint) { return blueprint; }
 
+std::string NamesForMask(uint32_t runtime) {
+	std::string names;
+	for (const Cap cap : CAPS) {
+		if (!Allowed(runtime, cap)) continue;
+		if (!names.empty()) names += ',';
+		names += Name(cap);
+	}
+	return names;
+}
+
+void SyncUpgrades(uint32_t blueprint, uint32_t managed, uint32_t installed, uint32_t& runtime, uint32_t& bits) {
+	managed &= ~blueprint;
+	const uint32_t next = (runtime & ~managed) | (installed & managed);
+	const uint32_t added = next & ~runtime;
+	for (const Cap cap : CAPS)
+		if (Allowed(added, cap)) bits = Set(bits, cap, !Inverted(cap));
+	runtime = next;
+}
+
 bool Inverted(Cap cap) {
 	switch (cap) {
 		case Cap::Jamming: case Cap::Intel: case Cap::Production: case Cap::Stealth: case Cap::Generic: case Cap::Cloak:

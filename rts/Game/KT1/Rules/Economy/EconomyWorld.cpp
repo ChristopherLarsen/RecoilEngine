@@ -77,7 +77,9 @@ bool EngineWorld::Active(int32_t unit) const {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return true;
 	if (!Toggles::Active()) return u->activated;
-	return CE::UpkeepActive(unit, u->activated, Toggles::Test, Toggles::Working);
+	return CE::UpkeepActive(unit, u->activated, [](int32_t id, Core::Toggles::Cap cap) {
+		return Toggles::Test(id, cap) || Toggles::Allowed(id, cap);
+	}, Toggles::Working);
 }
 
 int32_t EngineWorld::Team(int32_t unit) const {

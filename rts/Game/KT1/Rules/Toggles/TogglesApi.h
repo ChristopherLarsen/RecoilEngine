@@ -18,6 +18,7 @@ bool Working(int32_t unit, Core::Toggles::Cap cap);    // shield set=on, the res
 
 bool Set(int32_t unit, Core::Toggles::Cap cap, bool on);   // the script bit itself; false: refused
 bool Toggle(int32_t unit, Core::Toggles::Cap cap);         // flip the script bit
+void SyncUpgrades(int32_t unit, uint32_t managed, uint32_t installed);
 bool AddCap(int32_t unit, Core::Toggles::Cap cap);
 bool RemoveCap(int32_t unit, Core::Toggles::Cap cap);
 bool RestoreCaps(int32_t unit);                            // the def's blueprint mask

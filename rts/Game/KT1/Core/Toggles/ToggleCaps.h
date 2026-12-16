@@ -10,6 +10,7 @@
 #define KT1_CORE_TOGGLES_TOGGLE_CAPS_H
 
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace KT1::Core::Toggles {
@@ -42,6 +43,9 @@ uint32_t Flip(uint32_t bits, Cap cap);
 uint32_t AddCap(uint32_t runtime, Cap cap);
 uint32_t RemoveCap(uint32_t runtime, Cap cap);
 uint32_t RestoreCaps(uint32_t blueprint);
+std::string NamesForMask(uint32_t runtime);
+// Update only caps controlled by the upgrade set. Existing switches keep their player settings.
+void SyncUpgrades(uint32_t blueprint, uint32_t managed, uint32_t installed, uint32_t& runtime, uint32_t& bits);
 
 bool Inverted(Cap cap);                    // working on is the bit clear
 bool Working(uint32_t bits, Cap cap);

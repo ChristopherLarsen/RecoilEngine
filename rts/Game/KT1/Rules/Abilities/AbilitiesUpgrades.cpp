@@ -158,7 +158,15 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 		Doors::Param(*u, "cmd_value_energy", energy);
 	}
 	Bones(id, s);   // CMD-008 v5: before the drones-only return, so every upgraded unit follows its set
-	if (s.other) {   // another unit's upgrades: drones only (SPC-016 R1, R5)
+	if (s.set >= 0 && static_cast<size_t>(s.set) < toggleCaps.size() && !toggleCaps[static_cast<size_t>(s.set)].empty()) {
+		uint32_t managed = 0, installed = 0;
+		for (const auto& [name, caps] : toggleCaps[static_cast<size_t>(s.set)]) {
+			managed |= caps;
+			if (s.installed.count(name)) installed |= caps;
+		}
+		Toggles::SyncUpgrades(id, managed, installed);
+	}
+	if (s.other) {   // another unit's remaining upgrades: drones (SPC-016 R1, R5)
 		const int32_t want = state.DroneUpgrades(s);
 		if (s.carrier) SetUpgrades(id, want);
 		LOG("[M1J] {\"tag\":\"effects\",\"unit\":%d,\"frame\":%d,\"drones\":%d}", id, gs->GetLuaSimFrame(), want);
@@ -196,16 +204,6 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 				if (const auto it = set.find(n); it != set.end()) on.insert(on.end(), it->second.begin(), it->second.end());
 		}
 		Rules::Buffs::Set(*u, Rules::Buffs::UPGRADES, on);
-	}
-	if (s.set >= 0 && static_cast<size_t>(s.set) < toggleCaps.size() && !toggleCaps[static_cast<size_t>(s.set)].empty()) {
-		// 11-115: caps from installed upgrades; back to the def's mask first so a removed upgrade takes its caps away
-		const auto& set = toggleCaps[static_cast<size_t>(s.set)];
-		uint32_t caps = 0;
-		for (const int32_t n : s.installed)
-			if (const auto it = set.find(n); it != set.end()) caps |= it->second;
-		Toggles::RestoreCaps(id);
-		for (uint32_t bit = 1; bit != 0; bit <<= 1)
-			if ((caps & bit) != 0) Toggles::AddCap(id, static_cast<Core::Toggles::Cap>(bit));
 	}
 	s.rate = e.rate;
 	const float approach = AB::ApproachRange(e, CGround::GetHeightReal(u->pos) < 0.0f);   // 11-130: submerged torpedo reach, else the guns'

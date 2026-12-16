@@ -61,6 +61,7 @@ public:
 		}
 		caps.clear();
 		bits.clear();
+		granted.clear();
 		RegisterValidators();
 	}
 
@@ -99,6 +100,7 @@ public:
 	bool LoadWithoutChunk() override {
 		caps.clear();
 		bits.clear();
+		granted.clear();
 		for (CUnit* u : unitHandler.GetActiveUnits()) {
 			if (u == nullptr || u->unitDef == nullptr) continue;
 			const int def = u->unitDef->id;
@@ -117,7 +119,7 @@ public:
 
 	bool Test(int32_t unit, Cap cap) const { return TC::Test(DefCaps(DefOf(unit)), cap); }
 	bool Allowed(int32_t unit, Cap cap) const { return TC::Allowed(CapsOf(unit), cap); }
-	bool Working(int32_t unit, Cap cap) const { return TC::Working(BitsOf(unit), cap); }
+	bool Working(int32_t unit, Cap cap) const { return Allowed(unit, cap) && TC::Working(BitsOf(unit), cap); }
 
 	bool Set(int32_t unit, Cap cap, bool on) {
 		CUnit* u = unitHandler.GetUnit(unit);
@@ -140,6 +142,17 @@ public:
 		Publish(*u, bits[unit]);
 		if (cap == Cap::Jamming) if (const char* cue = Core::Cues::JamCue(was, TC::Working(bits[unit], cap))) Cues::Raise(cue, unit);
 		return true;
+	}
+	void SyncUpgrades(int32_t unit, uint32_t managed, uint32_t installed) {
+		CUnit* u = unitHandler.GetUnit(unit);
+		if (u == nullptr || u->unitDef == nullptr || !Check::MayWrite()) return;
+		const int def = u->unitDef->id;
+		EnsureLane(unit, def);
+		const uint32_t before = caps[unit];
+		TC::SyncUpgrades(DefCaps(def), managed, installed, caps[unit], bits[unit]);
+		if (before == caps[unit]) return;
+		granted[unit] |= (before | caps[unit]) & ~DefCaps(def);
+		Publish(*u, bits[unit]);
 	}
 	bool AddCap(int32_t unit, Cap cap) {
 		CUnit* u = unitHandler.GetUnit(unit);
@@ -198,6 +211,9 @@ private:
 		const uint32_t runtime = CapsOf(u.id);
 		const auto g = granted.find(u.id);
 		const uint32_t named = blueprint | (g != granted.end() ? g->second : 0u);   // 11-115: a granted cap publishes too, and its 0 after the upgrade goes
+		// The HUD discovers buttons by name. A per-cap state alone cannot add
+		// an upgrade button or withdraw it when that upgrade goes away.
+		if (named != 0) Doors::Param(u, "spc_toggles", TC::NamesForMask(runtime), Doors::ALLIED);
 		for (const Cap cap : CAPS) {
 			if (!TC::Test(named, cap)) continue;
 			const bool on = TC::Allowed(runtime, cap) && TC::Working(mask, cap);
@@ -236,6 +252,7 @@ private:
 		const bool raw = TC::Inverted(cap) ? !wanted : wanted;
 		bits[u.id] = TC::Set(bits[u.id], cap, raw);
 		Publish(u, bits[u.id]);
+		if (cap == Cap::Jamming) if (const char* cue = Core::Cues::JamCue(current, wanted)) Cues::Raise(cue, u.id);
 		return true;
 	}
 	bool ToggleOrder(CUnit& u, const Command& c) {
@@ -278,6 +295,9 @@ bool Allowed(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); retu
 bool Working(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Working(unit, cap); }
 bool Set(int32_t unit, Cap cap, bool on) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Set(unit, cap, on); }
 bool Toggle(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->Toggle(unit, cap); }
+void SyncUpgrades(int32_t unit, uint32_t managed, uint32_t installed) {
+	if (TogglesRule* r = TogglesRule::Find()) r->SyncUpgrades(unit, managed, installed);
+}
 bool AddCap(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->AddCap(unit, cap); }
 bool RemoveCap(int32_t unit, Cap cap) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->RemoveCap(unit, cap); }
 bool RestoreCaps(int32_t unit) { TogglesRule* r = TogglesRule::Find(); return r != nullptr && r->RestoreCaps(unit); }
