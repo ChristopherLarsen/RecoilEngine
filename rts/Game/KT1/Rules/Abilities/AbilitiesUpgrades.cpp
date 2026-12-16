@@ -610,7 +610,7 @@ void Abilities::AurasFrame(int32_t f) {
 	}
 }
 
-// installs or removes an upgrade's effects at once, without the task (tests; SPC-016 R2 remove_upgrade)
+// installs or removes an upgrade's effects at once, without the task (tests)
 void Abilities::Now(int32_t id, int32_t name, bool remove) {
 	const auto it = state.units.find(id);
 	const AB::Upgrade* up = it != state.units.end() ? state.Find(it->second, name) : nullptr;

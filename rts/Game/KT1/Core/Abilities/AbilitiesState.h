@@ -240,6 +240,7 @@ struct State {
 	void Empty(Upgraded& u, const Upgrade& up) const;             // removes it and what goes with it, its slot left as is
 	int32_t InstallPreset(Upgraded& u, const Def& def) const;     // CMD-007 v3: all or nothing, prerequisites included; 0: refused
 	int32_t DroneUpgrades(const Upgraded& u) const;
+	bool DropDroneUpgrade(Upgraded& u) const;
 };
 int32_t InstallPreset(State& s, Upgraded& u, const Def& def);   // CMD-007 v3: InstallPreset above, by the state
 

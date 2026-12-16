@@ -42,6 +42,32 @@ KT1_CASE("ABILITIES-UPGRADES", "an extending suite needs the one below, replaces
 	KT1_CHECK(u.installed.empty() && EffectsOf(s, u).rate == 10.0f);
 }
 
+KT1_CASE("ABILITIES-POD-LOSS", "rebuild off removes one pod and restores the previous slot, explicit removal still clears both") {
+	State s = Set();
+	Upgrade a, b;
+	a.name = 3; a.drone = true; a.slot = BACK;
+	b.name = 4; b.drone = true; b.slot = BACK; b.requires_ = 3; b.removes = {3, 4};
+	s.sets[0][3] = a;
+	s.sets[0][4] = b;
+	s.values.roles[DRONE1] = 3;
+	s.values.roles[DRONE2] = 4;
+	Upgraded u;
+	s.Install(u, *s.Find(u, 1));
+	s.Install(u, a);
+	s.Install(u, b);
+	u.presetDone = {3, 4};
+	Upgraded manual = u;
+	s.Project(manual, Task::Remove, BACK);
+	KT1_CHECK(s.DroneUpgrades(manual) == 0 && manual.presetDone.empty());
+	KT1_CHECK(s.DropDroneUpgrade(u));
+	KT1_CHECK(u.slots[BACK] == 3 && s.CanInstall(u, 4));
+	KT1_CHECK(s.DroneUpgrades(u) == 1 && EffectsOf(s, u).drones == 1);
+	KT1_CHECK(u.presetDone.count(3) == 1 && u.presetDone.count(4) == 0);
+	KT1_CHECK(s.DropDroneUpgrade(u));
+	KT1_CHECK(u.slots[BACK] == 0 && u.presetDone.empty() && EffectsOf(s, u).drones == 0);
+	KT1_CHECK(!s.DropDroneUpgrade(u) && u.slots[0] == 1);
+}
+
 KT1_CASE("ABILITIES-QUEUE", "queued prerequisites, removals and teleport are checked in order against their actual slot") {
 	State s = Set();
 	s.values.roles[TELE] = 1;

@@ -94,6 +94,20 @@ int32_t State::InstallPreset(Upgraded& u, const Def& def) const {
 
 int32_t InstallPreset(State& s, Upgraded& u, const Def& def) { return s.InstallPreset(u, def); }
 
+// SPC-016 R2: losing one pod with rebuild off strips one upgrade. An
+// explicit slot removal still empties the entire chain through Empty().
+bool State::DropDroneUpgrade(Upgraded& u) const {
+	for (int32_t& held : u.slots) {
+		const Upgrade* up = Find(u, held);
+		if (up == nullptr || !up->drone) continue;
+		u.installed.erase(held);
+		u.presetDone.erase(held);
+		held = u.installed.count(up->requires_) ? up->requires_ : 0;
+		return true;
+	}
+	return false;
+}
+
 int32_t State::DroneUpgrades(const Upgraded& u) const {
 	int32_t n = 0;
 	for (const int32_t name : u.installed) {

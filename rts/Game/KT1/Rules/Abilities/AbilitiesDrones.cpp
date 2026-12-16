@@ -304,9 +304,10 @@ void Abilities::CmdDroneLost(int32_t d) {
 	if (!def.toggle || c.toggle || !def.removeUpgrade) return;
 	const auto up = state.units.find(owner);                  // R2 remove_upgrade
 	if (!c.ownRate) { SetUpgrades(owner, c.upgrades - 1); return; }
-	const int32_t name = up != state.units.end() ? up->second.slots[AB::BACK] : 0;
-	const AB::Upgrade* u = name != 0 ? state.Find(up->second, name) : nullptr;
-	if (u != nullptr && u->drone) Now(owner, name, true);
+	if (up != state.units.end() && state.DropDroneUpgrade(up->second)) {
+		PublishSlots(owner, up->second);
+		Effects(owner, up->second);
+	}
 }
 
 void Abilities::CarrierGone(int32_t u) {   // its drones are no longer its own
