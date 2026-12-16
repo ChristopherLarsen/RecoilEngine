@@ -83,14 +83,15 @@ int EcoFrame::Replace(int unit, int def) {
 	return made->id;
 }
 
-void EcoFrame::UpgradeGranted(int unit, uint32_t serial, float part, float share) {
+bool EcoFrame::UpgradeGranted(int unit, uint32_t serial, float part, float share) {
 	EconomyRules::System* rules = EconomyRules::Running();
 	const CR::Upgrade::Granted g = rules->upgrades.Grant(unit, serial, part, share, rules->upgradeWorld);
 	CR::ReportGrant(unit, g, EconomyRules::Reporter(false));
-	if (!g.live || !g.done) return;
+	if (!g.live || !g.done) return g.live;
 	const int made = g.task.kind == CR::Upgrade::Kind::Upgrade ? Replace(unit, g.task.target) : CR::NONE;
 	rules->upgrades.After(unit, made, g.task.kind, g.task.chainTo, rules->upgradeWorld);   // the chain's next step, the upkeep
 	if (keepLogs) upgraded.push_back({unit, made, static_cast<int32_t>(g.task.kind), g.task.start, gs->GetLuaSimFrame(), g.task});
+	return true;
 }
 
 void EcoFrame::UpgradeStep(int unit) {

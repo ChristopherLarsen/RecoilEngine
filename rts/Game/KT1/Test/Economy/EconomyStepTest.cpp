@@ -104,6 +104,42 @@ KT1_RATE_CASE("ECOS-DISPLAY-RATES", "HUD uses charged upkeep, income and accepte
 	KT1_CHECK(Near(units.Rates(8, 1, false).used.m, 0));
 }
 
+KT1_RATE_CASE("ECOS-UPGRADE-DRAIN", "an upgrading extractor keeps producing and pays maintenance plus only its accepted work") {
+	const auto speed = At(testCase.StepsPerSecond());
+	EconomyStep e;
+	e.Init(10, 1, speed);
+	Game game;
+	game.team[7] = 0;
+	DefEconomy mex;
+	mex.production.m = 10;
+	mex.upkeep.e = 20;
+	e.Units().Finished(7, mex);
+	e.Units().SetWorkSuspended(7, true);
+	e.Request({0, {10, 14}, 7, 1, 1});   // cancelled between request and settlement
+	e.Request({0, {2, 4}, 7, 1, 2});
+	e.Open(0, game);
+	Grant grant;
+	KT1_CHECK(e.Next(grant) && grant.tag == 1 && e.AwaitingDone());
+	e.Done(false);
+	KT1_CHECK(!e.AwaitingDone());
+	KT1_CHECK(e.Next(grant) && grant.tag == 2 && e.AwaitingDone());
+	e.Done(true);
+	KT1_CHECK(!e.AwaitingDone() && !e.Next(grant));
+	e.Close(0, game);
+	KT1_CHECK_EQ(e.RequestedAsked(0, 7).m, 12.0f);
+	KT1_CHECK_EQ(e.ArmyOf(0).drawn.m, 2.0f);
+	KT1_CHECK_EQ(e.ArmyOf(0).drawn.e, 6.0f);
+	game.stored[0] = e.Store(0);
+	KT1_CHECK(game.stored[0].m == 99 && game.stored[0].e == 94);
+	const auto working = e.Units().Rates(7, 1, false);
+	KT1_CHECK(working.running && working.made.m == 10 && working.used.m == 20 && working.used.e == 60);
+	e.Units().SetWorkSuspended(7, false);
+	Settle(e, game, speed.stepsPerSettle);
+	const auto idle = e.Units().Rates(7, 1, false);
+	KT1_CHECK(idle.running && idle.made.m == 10 && idle.used.m == 0 && idle.used.e == 20);
+	KT1_CHECK(game.stored[0].m == 100 && game.stored[0].e == 92);
+}
+
 KT1_RATE_CASE("ECOS-STEP-IDLE", "an idle army clears spending and ages out its previous shortfall without writing stores") {
 	const auto speed = At(testCase.StepsPerSecond());
 	EconomyStep e;

@@ -89,7 +89,7 @@ private:
 	int UpgradeCallIn(const std::string& callin, lua_State* L, int first);
 	void UpgradeFrame();
 	void UpgradeStep(int unit);
-	void UpgradeGranted(int unit, uint32_t serial, float part, float share);
+	bool UpgradeGranted(int unit, uint32_t serial, float part, float share);
 	int Replace(int unit, int def);
 	int TechCallIn(const std::string& callin, lua_State* L, int first);
 	int T36CallIn(const std::string& callin, lua_State* L, int first);

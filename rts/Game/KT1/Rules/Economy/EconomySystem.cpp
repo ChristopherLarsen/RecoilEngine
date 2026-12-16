@@ -226,7 +226,9 @@ bool System::Step(CE::Grant& out) {
 			const Consumer& c = consumers[grant.consumer];
 			c.grant(c.self, context, grant.unit, grant.tag, grant.share);
 		}
-		Done(true);
+		// A consumer can already have declined a stale grant via Done(false).
+		// Record a single decision per grant, including in the replay trace.
+		if (step.AwaitingDone()) Done(true);
 	}
 	Close();
 	return false;

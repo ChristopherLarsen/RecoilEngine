@@ -74,6 +74,7 @@ public:
 	bool Settling() const { return settling; }
 	void Open(Step now, const World& world);
 	bool Next(Grant& grant);                               // the next grant owed; false: none left
+	bool AwaitingDone() const { return taken; }           // a consumer may explicitly reject its grant
 	void Done(bool ok);                                    // of the grant just taken; false: not charged
 	void Close(Step now, const World& world);
 

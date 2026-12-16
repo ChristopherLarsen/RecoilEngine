@@ -63,15 +63,22 @@ bool Guarding(const CUnit& b, int unit) {
 
 void EcoFrame::Ask(int32_t team, Core::Economy::Amounts amount, const EF::Ask& ask) {
 	if (state.Free(team)) amount = {};
-	Economy::Request(Doors::Now(), team, amount, consumer, Core::Economy::NO_UNIT, static_cast<uint32_t>(state.Keep(ask)));
+	// 09-009: the structure doing the upgrade owns the demand and the drain.
+	const int unit = ask.kind == EF::UPGRADE ? ask.unit : Core::Economy::NO_UNIT;
+	Economy::Request(Doors::Now(), team, amount, consumer, unit, static_cast<uint32_t>(state.Keep(ask)));
 }
 
 void EcoFrame::Granted(void* self, const SimContext&, int, uint32_t tag, float share) {
 	EcoFrame* r = static_cast<EcoFrame*>(self);
 	EF::Ask ask;
-	if (!r->state.Take(static_cast<int32_t>(tag), ask)) return;
-	if (ask.kind == EF::UPGRADE) r->UpgradeGranted(ask.unit, static_cast<uint32_t>(ask.other), ask.amount, share);
-	else if (ask.kind == EF::SHIELD) ShieldsApi::TopUp(ask.unit, ask.amount * share);
+	if (!r->state.Take(static_cast<int32_t>(tag), ask)) {
+		Economy::Running()->Done(false);
+		return;
+	}
+	if (ask.kind == EF::UPGRADE) {
+		if (!r->UpgradeGranted(ask.unit, static_cast<uint32_t>(ask.other), ask.amount, share))
+			Economy::Running()->Done(false);   // cancelled or replaced since the request
+	} else if (ask.kind == EF::SHIELD) ShieldsApi::TopUp(ask.unit, ask.amount * share);
 	else if (ask.kind == EF::CHARGE) TimedRules::ChargeGranted(ask.unit, ask.other, ask.amount, share);
 }
 

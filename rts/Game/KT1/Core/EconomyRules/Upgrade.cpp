@@ -156,6 +156,9 @@ bool Upgrades::Carried(UnitId unit, World& world) {
 	// (SimUtils re-issues and finishes it); here the task's progress is set full, so its next step completes it
 	const auto it = tasks.find(unit);
 	if (it == tasks.end()) return false;
+	// A previously queued grant belongs to the old army. Only a fresh,
+	// zero-cost grant should complete this upgrade for its new owner.
+	it->second.serial = ++serial;
 	it->second.progress = DONE_AT;
 	world.State(unit, Param::Progress, it->second.progress);
 	return true;
