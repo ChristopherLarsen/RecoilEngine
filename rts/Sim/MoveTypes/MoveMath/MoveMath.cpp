@@ -346,7 +346,7 @@ bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::Che
 				const float3 corners[4] = {cp + fOff + rOff, cp + fOff - rOff, cp - fOff + rOff, cp - fOff - rOff};
 
 				for (const float3& c : corners) {
-					if (KT1::Core::Move::Lift(quads, n, platformUnit->pos.x, platformUnit->pos.z, c.x, c.z) > 0.0f)
+					if (KT1::Core::Move::Lift(quads, n, platformUnit->pos.x, platformUnit->pos.z, c.x, c.z, platformUnit->buildFacing) > 0.0f)
 						return true;
 				}
 			}

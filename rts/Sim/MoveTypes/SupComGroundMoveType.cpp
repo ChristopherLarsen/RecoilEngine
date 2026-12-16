@@ -2245,7 +2245,7 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 		const float3 corners[4] = {to + fOff + rOff, to + fOff - rOff, to - fOff + rOff, to - fOff - rOff};
 
 		for (const float3& c : corners) {
-			if (KT1::Core::Move::Lift(quads, nq, platform->pos.x, platform->pos.z, c.x, c.z) > 0.0f) {
+			if (KT1::Core::Move::Lift(quads, nq, platform->pos.x, platform->pos.z, c.x, c.z, platform->buildFacing) > 0.0f) {
 				onDeck = true;
 				break;
 			}
@@ -3638,7 +3638,7 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 	const float* platQuads = onPlatform? platform->unitDef->raisedPlatforms.data(): nullptr;
 	const int platN = onPlatform? int(platform->unitDef->raisedPlatforms.size()): 0;
 	const auto platLift = [&](float x, float z) {
-		return (platQuads != nullptr)? KT1::Core::Move::Lift(platQuads, platN, platform->pos.x, platform->pos.z, x, z): 0.0f;
+		return (platQuads != nullptr)? KT1::Core::Move::Lift(platQuads, platN, platform->pos.x, platform->pos.z, x, z, platform->buildFacing): 0.0f;
 	};
 
 	float hMean = 0.0f;

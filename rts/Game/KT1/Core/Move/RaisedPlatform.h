@@ -18,9 +18,12 @@ namespace KT1::Core::Move {
 inline constexpr float RAISED_PLATFORM_MIN_SPAN = 0.011f;   // DESIGN: the smallest quad span (elmos) that still lifts
 
 // the lift (elmos) of world point (x,z) over the ground under quads[0..n) owned at (ox,oz), or 0
-inline float Lift(const float* quads, int n, float ox, float oz, float x, float z) {
-	const float lx = x - ox;
-	const float lz = z - oz;
+inline float Lift(const float* quads, int n, float ox, float oz, float x, float z, int facing = 0) {
+	// Convert world coordinates back to the model's unrotated +Z exit.
+	// Build facings are south, east, north, west, in quarter turns.
+	const float dx = x - ox, dz = z - oz;
+	const float lx = (facing == 1 ? -dz : facing == 2 ? -dx : facing == 3 ? dz : dx);
+	const float lz = (facing == 1 ? dx : facing == 2 ? -dz : facing == 3 ? -dx : dz);
 	for (int b = 0; b + 11 < n; b += 12) {
 		const float x0 = quads[b + 0], z0 = quads[b + 1], y0 = quads[b + 2];
 		const float x1 = quads[b + 3], y1 = quads[b + 5];
