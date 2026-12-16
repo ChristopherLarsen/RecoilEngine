@@ -458,7 +458,10 @@ private:
 				if (e.type != EventType::UnitCreated) return;
 				const CUnit* x = unitHandler.GetUnit(e.id);
 				if (driven) return;                                                    // death_blast calls BlastCreated at the call-in
-				if (x != nullptr && !x->isDead && x->unitDef != nullptr && x->unitDef->id == e.def) BlastUnitCreated(blast, e.id);   // killed meanwhile: its record stays for its death
+				if (x != nullptr && !x->isDead && x->unitDef != nullptr && x->unitDef->id == e.def) {
+					state.UnitCreated(e.id);
+					BlastUnitCreated(blast, e.id);
+				}
 			});
 			if (driven) return;                                                        // the gadgets call Run
 			Pass("dot", c.frame);
@@ -497,7 +500,7 @@ private:
 		hit.damage = damage;
 		hit.paralyzer = d.paralyzer;
 		const HitResult first = DamageRules(state, defs, params, hit, gs->frameNum, world);
-		const HitResult r = PatternRules(state, defs, params, hit, first);
+		const HitResult r = PatternRules(state, defs, params, hit, first, world);
 		damage = r.damage;
 		impulseMult *= r.impulse;
 	}
@@ -628,6 +631,7 @@ private:
 		DamageRule* r = nullptr;
 		const CUnit* u = CallInUnit(L, r);
 		if (u == nullptr) return 0;
+		r->state.UnitCreated(u->id);
 		BlastUnitCreated(r->blast, u->id);
 		return 0;
 	}

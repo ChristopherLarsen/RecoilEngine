@@ -183,7 +183,7 @@ Hit H(int32_t unit, int32_t team, float dmg, int32_t wd, int32_t pro, int32_t at
 }
 
 void Chain(Run& r, const Game& g, const Hit& h, int32_t step) {
-	PatternRules(r.damage, g.defs, g.params, h, DamageRules(r.damage, g.defs, g.params, h, step, r.world));
+	PatternRules(r.damage, g.defs, g.params, h, DamageRules(r.damage, g.defs, g.params, h, step, r.world), r.world);
 }
 
 FakeUnit U(int32_t def, int32_t team, float x, float y = 0, float z = 0) {
@@ -280,7 +280,7 @@ KT1_CASE("DMG-SAVE-ROUNDTRIP", "a loaded damage state writes the same bytes and 
 	{   // the loaded child's share scales its hit (07-061); checked on a copy before the steps, which end the child by its self-destruct age
 		DamageState copy = b.damage;
 		HitResult in; in.damage = 100;
-		const HitResult scaled = PatternRules(copy, g.defs, g.params, H(2, 1, 100, TORP, copy.children[0].projectile, NONE), in);
+		const HitResult scaled = PatternRules(copy, g.defs, g.params, H(2, 1, 100, TORP, copy.children[0].projectile, NONE), in, b.world);
 		KT1_CHECK(std::fabs(scaled.damage - 26.0f) < 0.01f);
 	}
 

@@ -133,6 +133,15 @@ void DamageState::Init(int32_t maxUnits) {
 	splits = 0;
 }
 
+void DamageState::UnitCreated(int32_t unit) {
+	if (!hurt.Has(unit)) return;
+	const auto move = hurt.Remove(unit);
+	lastHit.Apply(move);
+	lastKill.Apply(move);
+	// Point effects belonged to the previous unit. Area effects still apply to the location.
+	std::erase_if(dots, [unit](const DotPulse& p) { return !p.area && p.unit == unit; });
+}
+
 // ---- UnitPreDamaged, cmb_damage (layer -10) ----
 
 HitResult DamageRules(DamageState& state, const DamageDefs& defs, const DamageParams& params, const Hit& hit, int32_t step, World& world) {
@@ -195,20 +204,12 @@ HitResult DamageRules(DamageState& state, const DamageDefs& defs, const DamagePa
 		for (const int32_t v : beside) world.AddDamage(v, damage * params.wallSpill, hit.attacker, hit.weaponDef);
 		state.inSpill = false;
 	}
-	if (ud->profiled || w != nullptr) {
-		float hp = 0, maxHp = 0;
-		if (world.Health(hit.unit, hp, maxHp) && hp - damage < params.deathThreshold) {       // CMB-008 R2
-			const DenseIndex::Slot s = SlotFor(state, hit.unit);
-			if (s != NONE) state.lastKill[s] = KillRecord{true, damage, hp, maxHp};
-			return {std::max(damage, hp), 0, hit.paralyzer, static_cast<uint8_t>(rules | RULE_KILL)};
-		}
-	}
 	return {damage, 0, hit.paralyzer, rules};                                                 // CMB-006 R7: no push
 }
 
 // ---- UnitPreDamaged, cmb_impact_patterns (layer -9), on the chain's answer so far ----
 
-HitResult PatternRules(DamageState& state, const DamageDefs& defs, const DamageParams& params, const Hit& hit, const HitResult& in) {
+HitResult PatternRules(DamageState& state, const DamageDefs& defs, const DamageParams& params, const Hit& hit, const HitResult& in, World& world) {
 	HitResult r = in;
 	r.impulse = 0;
 	const SplitChild* c = hit.projectile >= 0 ? Find(state.children, hit.projectile) : nullptr;
@@ -225,6 +226,16 @@ HitResult PatternRules(DamageState& state, const DamageDefs& defs, const DamageP
 		r.rules |= RULE_PATTERN;
 	}
 	const DenseIndex::Slot s = SlotFor(state, hit.unit);
+	// CMB-008 R2 uses the amount this stage actually removes from health.
+	const UnitRules* ud = defs.Unit(hit.unitDef);
+	if (!hit.paralyzer && r.damage > 0 && ud != nullptr && (ud->profiled || (w != nullptr && w->rules))) {
+		float hp = 0, maxHp = 0;
+		if (world.Health(hit.unit, hp, maxHp) && hp - r.damage < params.deathThreshold) {
+			if (s != NONE) state.lastKill[s] = KillRecord{true, r.damage, hp, maxHp};
+			r.damage = std::max(r.damage, hp);
+			r.rules |= RULE_KILL;
+		}
+	}
 	if (s != NONE) state.lastHit[s] = r;
 	return r;
 }

@@ -215,7 +215,9 @@ struct SplitChild {
 struct DamageState {
 	void Init(int32_t maxUnits);
 
-	DenseIndex hurt;                    // units that were hit; a record outlives its unit until the id is hit again
+	// Death observers can read the old result until another unit takes its id.
+	void UnitCreated(int32_t unit);
+	DenseIndex hurt;
 	Column<HitResult> lastHit;          // columns hit_result, rule_hit
 	Column<KillRecord> lastKill;        // column last_kill
 	std::vector<ShotMemory> shots;      // ascending projectile id
@@ -230,10 +232,10 @@ struct DamageState {
 	int32_t splits = 0;                 // torpedoes that split (GG.CmbPatterns.splits)
 };
 
-// UnitPreDamaged, cmb_damage's rules; records lastKill
+// UnitPreDamaged, cmb_damage's rules
 HitResult DamageRules(DamageState& state, const DamageDefs& defs, const DamageParams& params, const Hit& hit, int32_t step, World& world);
-// UnitPreDamaged, cmb_impact_patterns' rules on that answer; records lastHit (the call's result)
-HitResult PatternRules(DamageState& state, const DamageDefs& defs, const DamageParams& params, const Hit& hit, const HitResult& in);
+// UnitPreDamaged, cmb_impact_patterns' rules on that answer; records the final hit and any lethal result
+HitResult PatternRules(DamageState& state, const DamageDefs& defs, const DamageParams& params, const Hit& hit, const HitResult& in, World& world);
 
 // Explosion, cmb_damage: the full hit to every unit in a splash weapon's radius (edge inside); returns the units hit
 int32_t SplashExplosion(DamageState& state, const DamageDefs& defs, const DamageParams& params, int32_t weaponDef, const float (&pos)[3],

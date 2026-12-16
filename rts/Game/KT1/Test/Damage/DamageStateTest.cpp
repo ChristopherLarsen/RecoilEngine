@@ -141,7 +141,7 @@ Hit H(int32_t unit, int32_t def, int32_t team, float dmg, int32_t wd, int32_t pr
 
 // the chain as the handler runs it for these two layers: cmb_damage, then cmb_impact_patterns on its answer
 HitResult Chain(DamageState& s, const DamageDefs& d, const DamageParams& p, const Hit& h, int32_t step, World& w) {
-	return PatternRules(s, d, p, h, DamageRules(s, d, p, h, step, w));
+	return PatternRules(s, d, p, h, DamageRules(s, d, p, h, step, w), w);
 }
 
 } // namespace
@@ -296,6 +296,32 @@ KT1_RATE_CASE("DMG-CMB-006-V5-R6", "an area shot's pulses: centred on its impact
 	RunPatternPulses(s, d, s.stages[0].atStep, w);
 	KT1_CHECK_EQ(static_cast<int>(w.follows.size()), 2);                       // a later stage: a blast of its own too
 	KT1_CHECK(w.follows[1].wd == TWO && w.follows[1].amount == 75.0f && w.follows[1].radius == 20.0f);
+}
+
+KT1_CASE("DMG-HEALTH-STAGE", "08-019/021: use the current stage for lethal damage and exclude stun") {
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	w.units[1] = {}; w.units[1].hp = 50;
+	Hit h = H(1, TANK, 0, 100, TWO, 10, NONE);
+	KT1_CHECK(Chain(s, d, Params(30), h, 0, w).damage == 25);
+	KT1_CHECK(!s.lastKill[s.hurt.SlotOf(1)].set);
+	w.units[1].hp = 26;
+	h.paralyzer = true;
+	KT1_CHECK(!(Chain(s, d, Params(30), h, 1, w).rules & RULE_KILL));
+	h.paralyzer = false;
+	KT1_CHECK(Chain(s, d, Params(30), h, 2, w).damage == 26);
+	KT1_CHECK(s.lastKill[s.hurt.SlotOf(1)].amount == 25);
+}
+
+KT1_CASE("DMG-REUSED-UNIT", "08-016: a replacement unit inherits neither a kill record nor delayed health loss") {
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	w.units[1] = {}; w.units[1].hp = 5;
+	w.units[2] = {}; w.units[2].hp = 5;
+	for (int u: {1, 2}) Chain(s, d, Params(30), H(u, TANK, 0, 6, PLAIN, u, NONE), 0, w);
+	KT1_CHECK(s.dots.size() == 4);
+	s.UnitCreated(1);
+	KT1_CHECK(!s.hurt.Has(1) && s.hurt.Has(2) && s.lastKill[s.hurt.SlotOf(2)].set);
+	RunDotPulses(s, d, 30, w);
+	KT1_CHECK(w.adds.size() == 2 && w.adds[0].unit == 2 && w.adds[1].unit == 2);
 }
 
 KT1_CASE("DMG-CMB-008-R2", "a hit that leaves less than the threshold kills: at least the health is dealt and the kill is recorded") {
