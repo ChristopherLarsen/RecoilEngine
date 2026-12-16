@@ -5,6 +5,7 @@
 #define KT1_MATCH_GUARD_H
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <optional>
 #include <string>
@@ -12,6 +13,25 @@
 #include <vector>
 
 namespace KT1::Core::MatchGuard {
+
+// 01-068, 15-034. MatchGuard locks both bounds to one speed for host-only play.
+// A local host's keyboard and HUD requests move that pin together. Other
+// players, fixed speeds and replay controls use the normal server limits.
+template<class Options>
+inline bool HostControlsRate(const Options& options, bool replay) {
+	if (replay) return false;
+	const auto value = [&](const std::string& key) {
+		auto it = options.find(key);
+		if (it == options.end()) it = options.find("opt_" + key);
+		return it != options.end() ? it->second : std::string{};
+	};
+	return value("game_speed") == "adjustable" && value("speed_host_only") == "1";
+}
+
+inline std::optional<float> HostRate(bool local, float request) {
+	if (!local || !std::isfinite(request) || request <= 0.0f) return {};
+	return std::clamp(request, 0.1f, 20.0f);   // DESIGN: match_times setup speed_min / speed_max
+}
 
 // a development run that drives its own sim speed (a *_speed key, simspeed, frm_test; test_speed unless the run states game_speed itself)
 inline bool Driven(const std::vector<std::pair<std::string, std::string>>& options) {

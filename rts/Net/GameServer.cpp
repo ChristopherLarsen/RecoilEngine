@@ -22,6 +22,7 @@
 #include "Game/ChatMessage.h"
 #include "Game/CommandMessage.h"
 #include "Game/GlobalUnsynced.h" // for syncdebug
+#include "Game/KT1/Core/MatchGuard/Guard.h" // KT1 hook: MatchGuard (host speed shortcuts)
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
 #ifndef DEDICATED
 #include "Game/IVideoCapturing.h"
@@ -1207,7 +1208,14 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			if (!players[a].isLocal && players[a].spectator && demoReader == nullptr) {
 				PrivateMessage(a, "Spectators cannot change game speed");
 			} else {
-				UserSpeedChange(*((float*) &inbuf[2]), a);
+				const float request = *((float*) &inbuf[2]);
+				if (!std::isfinite(request)) break;
+				if (KT1::Core::MatchGuard::HostControlsRate(myGameSetup->GetModOptionsCont(), demoReader != nullptr)) {
+					const auto rate = KT1::Core::MatchGuard::HostRate(players[a].isLocal, request);
+					if (!rate) break;
+					minUserSpeed = maxUserSpeed = *rate;
+				}
+				UserSpeedChange(request, a);
 			}
 		} break;
 

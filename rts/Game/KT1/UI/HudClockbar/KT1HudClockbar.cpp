@@ -121,26 +121,30 @@ private:
 
 	void StepSpeed(int dir) {
 		const auto target = C::NextStep(M::WantedSpeed(), dir);
-		if (target) SetSpeed(*target, dir);
+		if (target) SetSpeed(*target);
 	}
 	void ResetSpeed() {
 		const float now = M::WantedSpeed();
-		if (now != 1.0f) SetSpeed(1.0f, now < 1.0f ? 1 : -1);
+		if (now != 1.0f) SetSpeed(1.0f);
 	}
-	void SetSpeed(float target, int dir) {
+	void SendSpeed(float target) {
+		const bool adjustable = M::IsOne(M::GameParam("mch_set_game_speed")) && M::String(M::GameParam("mch_game_speed")) == "adjustable";
+		for (const auto& command: C::Commands(HudKit::Number(target, "%.14g"), HostOnly(), IsHost(), adjustable)) Command(command);
+	}
+	void SetSpeed(float target) {
 		if (!MayChange()) {
 			LOG("[HUD] game speed change refused: not allowed in this match");
 			return;
 		}
 		const float now = M::WantedSpeed();
-		for (const auto& command: C::Commands(HudKit::Number(target, "%.14g"), HostOnly(), IsHost())) Command(command);
-		pending.Start(dir, now);
+		pending.Start(target, now);
+		SendSpeed(target);
 	}
 	void Retry(float dt) {
 		const float now = M::WantedSpeed();
 		const auto act = pending.Tick(dt, now);
-		if (act == C::Pending::Act::Retry) Command(pending.dir > 0 ? "speedup" : "slowdown");
-		else if (act == C::Pending::Act::GiveUp) LOG("[HUD] game speed did not change after a click (asked %.2f)", now);
+		if (act == C::Pending::Act::Retry && MayChange()) SendSpeed(pending.target);
+		else if (act == C::Pending::Act::GiveUp) LOG("[HUD] game speed did not change after a click (asked %.2f)", pending.target);
 	}
 
 	bool Over() const {

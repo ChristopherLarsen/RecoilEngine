@@ -32,10 +32,11 @@ inline std::optional<float> NextStep(float now, int dir) {
 	}
 	return std::nullopt;
 }
-// pinned when only the host may change it, opened again otherwise. 01-068: the server accepts setminspeed/setmaxspeed from
-// the host only, so another player sends the plain speed request (the server bounds it by the open range).
-inline std::vector<std::string> Commands(const std::string& target, bool hostOnly, bool isHost = true) {
-	if (!isHost) return {"setspeed " + target};
+// Adjustable matches use a single attributed request. The server moves the
+// host-only pin or applies the open limits. Keep the host fallback for local
+// matches where the setup originally fixed the speed.
+inline std::vector<std::string> Commands(const std::string& target, bool hostOnly, bool isHost = true, bool adjustable = false) {
+	if (adjustable || !isHost) return {"setspeed " + target};
 	std::vector<std::string> out{"setmaxspeed 20", "setminspeed " + target, "setmaxspeed " + target};
 	if (!hostOnly) {
 		out.push_back("setminspeed 0.1");
@@ -48,9 +49,9 @@ constexpr float RETRY = 0.5f;             // DESIGN: seconds
 class Pending {                           // a click whose speed has not moved yet
 public:
 	enum class Act { None, Retry, GiveUp };
-	void Start(int direction, float from) {
-		dir = direction;
-		asked = from;
+	void Start(float requested, float from) {
+		target = requested;
+		initial = from;
 		age = 0.0f;
 		on = true;
 		retried = false;
@@ -58,7 +59,7 @@ public:
 	Act Tick(float dt, float now) {
 		if (!on) return Act::None;
 		age += dt;
-		if (std::abs(now - asked) > TOLERANCE) on = false;
+		if (std::abs(now - initial) > TOLERANCE || std::abs(now - target) < 1e-5f) on = false;
 		else if (age >= RETRY && !retried) {
 			retried = true;
 			return Act::Retry;
@@ -68,9 +69,9 @@ public:
 		}
 		return Act::None;
 	}
-	int dir = 0;
+	float target = 1.0f;
 private:
-	float asked = 0.0f, age = 0.0f;
+	float initial = 0.0f, age = 0.0f;
 	bool on = false, retried = false;
 };
 

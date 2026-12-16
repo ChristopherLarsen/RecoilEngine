@@ -38,9 +38,21 @@ KT1_CASE("HUD-CLOCKBAR-STEPS", "who may change the speed, the steps, the command
 	KT1_CHECK(Commands("2", false, false) == std::vector<std::string>{"setspeed 2"});   // 01-068: a non-host sends no pins
 	Pending p;
 	KT1_CHECK(p.Tick(1.0f, 1.0f) == Pending::Act::None);
-	p.Start(1, 1.0f);
+	p.Start(1.5f, 1.0f);
 	KT1_CHECK(p.Tick(0.4f, 1.0f) == Pending::Act::None && p.Tick(0.2f, 1.0f) == Pending::Act::Retry && p.Tick(0.2f, 1.0f) == Pending::Act::None);
 	KT1_CHECK(p.Tick(0.3f, 1.0f) == Pending::Act::GiveUp && p.Tick(1.0f, 1.0f) == Pending::Act::None);
+}
+
+KT1_CASE("HUD-CLOCKBAR-RETRY", "15-034: a delayed reset retries the exact speed and another change cancels it") {
+	Pending p;
+	p.Start(1.0f, 4.0f);
+	KT1_CHECK(p.Tick(RETRY, 4.0f) == Pending::Act::Retry && p.target == 1.0f);
+	KT1_CHECK(Commands("1", true, true, true) == std::vector<std::string>{"setspeed 1"});
+	KT1_CHECK(Commands("1", false, true, true) == std::vector<std::string>{"setspeed 1"});
+	KT1_CHECK(p.Tick(RETRY, 1.0f) == Pending::Act::None);
+	p.Start(2.0f, 1.5f);
+	KT1_CHECK(p.Tick(RETRY, 3.0f) == Pending::Act::None);
+	KT1_CHECK(p.Tick(RETRY, 1.5f) == Pending::Act::None);
 }
 
 KT1_CASE("HUD-CLOCKBAR-CENTRE", "the shift to the bar's middle settles and ignores an unsettled layout") {

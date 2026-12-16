@@ -5,6 +5,21 @@
 
 using namespace KT1::Core::MatchGuard;
 
+KT1_CASE("GUARD-HOST-SPEED", "01-068: only the local host can move the speed pin in adjustable host-only play") {
+	std::map<std::string, std::string> o{{"game_speed","adjustable"}, {"speed_host_only","1"}};
+	KT1_CHECK(HostControlsRate(o, false) && !HostControlsRate(o, true));
+	KT1_CHECK(HostRate(true, 1.5f) == 1.5f && HostRate(true, 1.0f) == 1.0f);
+	KT1_CHECK(HostRate(true, 0.01f) == 0.1f && HostRate(true, 30.0f) == 20.0f);
+	KT1_CHECK(!HostRate(false, 2.0f) && !HostRate(true, 0.0f));
+	o["speed_host_only"] = "0";
+	KT1_CHECK(!HostControlsRate(o, false));
+	o["speed_host_only"] = "1";
+	o["game_speed"] = "fast";
+	KT1_CHECK(!HostControlsRate(o, false));
+	o["game_speed"] = "normal";
+	KT1_CHECK(!HostControlsRate(o, false));
+}
+
 KT1_CASE("GUARD-DRIVEN", "a run that sets its own speed keeps it") {
 	KT1_CHECK(Driven({{"m1_speed", "10"}}) && Driven({{"simspeed", "1"}}) && Driven({{"frm_test", "1"}}) && Driven({{"test_speed", "5"}}));
 	KT1_CHECK(!Driven({}) && !Driven({{"game_speed", "normal"}}) && !Driven({{"opt_game_speed", "x"}}) && !Driven({{"_speed", "1"}}));
