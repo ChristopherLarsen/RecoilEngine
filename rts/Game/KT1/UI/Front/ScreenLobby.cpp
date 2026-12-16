@@ -31,6 +31,7 @@ const std::vector<Choice>& Choices() {
 		{"start_base", "lobby.opt_start_base", {Value(0), Value(1)}},
 		{"unit_cap", "lobby.opt_unit_cap", {Value(125), Value(250), Value(375), Value(500), Value(625), Value(750), Value(875), Value(1000), Value(1250), Value(1500), Value(2000)}},   // DESIGN: the unit caps offered
 		{"allow_observers", "lobby.opt_observing", {Value(1), Value(0)}},
+		{"disconnect_delay", "skirmish.opt.disconnect_delay.label", {Value(90), Value(30), Value(10)}},
 		{"random_map", "skirmish.opt.random_map.label", {Value(0), Value(2), Value(1)}}};
 	return list;
 }
@@ -38,6 +39,7 @@ std::string Shown(const Choice& c, const Value& v) {
 	const std::string key = c.key;
 	if (key == "m1_victory") return T("skirmish.opt.m1_victory.v." + v.Str());
 	if (key == "allow_observers") return T(v.Int(1) == 1 ? "lobby.on" : "lobby.off");
+	if (key == "disconnect_delay") return T("skirmish.opt.disconnect_delay.v." + v.Text());
 	if (key == "random_map") return T(v.Text() == "2" ? "skirmish.opt.random_map.v.2" : v.Text() == "1" ? "skirmish.opt.random_map.v.1" : "lobby.off");
 	if (key == "start_base") return T(v.Int(0) == 1 ? "lobby.on" : "lobby.off");
 	return v.Text();
@@ -279,6 +281,7 @@ private:
 		}
 		const auto data = HudMatch::ModOption("fe_data");   // the game data set is the host's choice (Q132)
 		if (data == "parity" || data == "design") cfg.options["data"] = Value(data);
+		cfg.options.try_emplace("disconnect_delay", Value(90));
 		lobby->Host(cfg.map, cfg.options, port, lan);
 	}
 	void JoinGame(bool spectate) {

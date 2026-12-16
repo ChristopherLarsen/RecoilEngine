@@ -18,6 +18,20 @@ inline float DropGrace(const std::string& option) {
 	if (option == "quick") return 30.0f;
 	return 60.0f;
 }
+// MatchGuard uses disconnect_delay for the later automatic timeout.
+// Keep the old presets for scripts without that lobby setting.
+template<class Read>
+inline float VoteDelay(Read read) {
+	const auto option = [&](const char* key) {
+		const auto direct = read(key);
+		return direct.empty() ? read(std::string("opt_") + key) : direct;
+	};
+	const auto delay = option("disconnect_delay");
+	if (delay == "10") return 10;
+	if (delay == "30") return 30;
+	if (delay == "90") return 90;
+	return DropGrace(option("drop_grace"));
+}
 
 class EjectVotes {
 public:

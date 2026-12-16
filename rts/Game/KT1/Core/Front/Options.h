@@ -106,7 +106,6 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	for (auto& c: o.rows.back().choices) c.text = "skirmish.opt.disconnect_delay.v." + std::to_string(static_cast<int>(c.value.n));
 	o.Named("Game", "game_speed", false, {"normal", "adjustable", "fast"}, "speed");
 	o.Switch("Game", "speed_host_only", 0, false, {0, 1});
-	o.Named("Game", "drop_grace", false, {"normal", "quick", "strict"});
 	o.Named("Game", "spawn", true, {"fixed", "random", "balanced", "balanced_flex",
 		"random_reveal", "balanced_reveal", "balanced_reveal_mirrored", "balanced_flex_reveal"});   // PARITY:15-087 the original's revealed variants
 	o.Row("Game", "random_map", 0).choices = {

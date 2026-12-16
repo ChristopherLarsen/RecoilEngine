@@ -2983,9 +2983,10 @@ void CGameServer::KT1EjectVote(int voter, const std::string& arg)
 	if (isPaused || demoReader || silent.isLocal || silent.spectator || silent.isReconn || silent.myState != GameParticipant::INGAME)
 		return;
 	const auto& options = myGameSetup->GetModOptionsCont();
-	auto option = options.find("drop_grace");
-	if (option == options.end()) option = options.find("opt_drop_grace");
-	const float grace = KT1::Core::HudSession::DropGrace(option == options.end() ? std::string{} : option->second);
+	const float grace = KT1::Core::HudSession::VoteDelay([&](const std::string& key) {
+		const auto it = options.find(key);
+		return it == options.end() ? std::string{} : it->second;
+	});
 	if (kt1Eject.Quiet(target, (spring_gettime() - serverStartTime).toSecsf()) < grace)
 		return;
 

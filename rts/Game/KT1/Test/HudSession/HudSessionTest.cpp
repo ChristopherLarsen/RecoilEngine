@@ -134,4 +134,11 @@ KT1_CASE("HUD-CONNECTION-PAGE", "silent clients open the overlay, count their si
 	KT1_CHECK(page.canDrop[1] && !page.canDrop[0] && !page.canDrop[2] && page.rml.find("silent 10 s") != std::string::npos);
 	KT1_CHECK_EQ(DropGrace("strict"), 10.0f);
 	KT1_CHECK_EQ(DropGrace(""), 60.0f);
+	std::map<std::string, std::string> options{{"opt_drop_grace", "quick"}};
+	const auto read = [&](const std::string& key) { return options[key]; };
+	KT1_CHECK_EQ(VoteDelay(read), 30.0f);
+	options["opt_disconnect_delay"] = "90";
+	KT1_CHECK_EQ(VoteDelay(read), 90.0f);
+	options["disconnect_delay"] = "10";
+	KT1_CHECK_EQ(VoteDelay(read), 10.0f);
 }
