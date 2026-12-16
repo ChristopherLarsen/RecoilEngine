@@ -241,6 +241,41 @@ KT1_RATE_CASE("ORD-TRK-STEP-REDIRECT", "a closed goal: redirected to the nearest
 	KT1_CHECK_EQ(sim.orders.size(), 3u);
 }
 
+KT1_RATE_CASE("ORD-TRK-REDIRECT-EDGE", "03-091 the arrival allowance cannot move the redirect off the map") {
+	Sim sim(testCase.StepsPerSecond());
+	sim.run.settings.mapZ = MAP / 2;
+	Unit& west = sim.Mover(3, SHIP);
+	west.queue.front().x = 2;
+	west.fill = Fill(Reach::Unreachable, 8, 100);
+	Unit& south = sim.Mover(4, SHIP);
+	south.queue.front().x = 100;
+	south.queue.front().z = MAP / 2 - 2;
+	south.fill = Fill(Reach::Unreachable, 100, MAP / 2 - 8);
+	sim.Pass(0);
+	KT1_CHECK(sim.out.stops.size() == 2 && sim.failed.empty());
+	KT1_CHECK(west.queue.size() == 1 && west.queue.front().x >= 0 && west.queue.front().x < 0.01f);
+	KT1_CHECK(south.queue.size() == 1 && south.queue.front().z <= MAP / 2 - 1 && south.queue.front().z > MAP / 2 - 1.01f);
+	KT1_CHECK(sim.out.stops.size() == 2 && std::fabs(sim.out.stops[0].x - 8) < 0.01f);
+	KT1_CHECK(sim.out.stops.size() == 2 && std::fabs(sim.out.stops[1].z - (MAP / 2 - 8)) < 0.01f);
+}
+
+KT1_RATE_CASE("ORD-TRK-REDIRECT-REFUSED", "03-091 a refused redirect cannot adopt or delete the next queued waypoint") {
+	Sim sim(testCase.StepsPerSecond());
+	ClosedGoal(sim);
+	Unit& u = sim.w.units[3];
+	u.queue.push_back({CommandKind::Move, 200, 300, 400, false});
+	sim.w.dropInserts = true;
+	sim.Pass(0);
+	KT1_CHECK(sim.failed.size() == 1 && sim.failed[0].why == FailReason::Unreachable);
+	KT1_CHECK(sim.out.stops.empty() && TrackOf(*sim.s, 3) == nullptr);
+	KT1_CHECK(u.queue.size() == 1 && u.queue.front().tag == 200u);
+	u.fill = Fill(Reach::Reachable);
+	sim.Pass(sim.run.params.period);
+	const MoveTrack* next = TrackOf(*sim.s, 3);
+	KT1_CHECK(next != nullptr && next->tag == 200u && !next->failOnEnd);
+	KT1_CHECK(next != nullptr && next->gx == 300 && next->gz == 400);
+}
+
 KT1_RATE_CASE("ORD-TRK-STEP-HELD", "no redirect in a stale fill; a far land verdict waits for the unit to stop") {
 	Sim sim(testCase.StepsPerSecond());
 	Unit& stale = sim.Mover(3, SHIP);

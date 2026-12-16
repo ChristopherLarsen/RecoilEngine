@@ -54,7 +54,7 @@ struct AllowFacts {
 	Num px = 0, pz = 0;             // params[1], params[3] when numParams >= 3
 	bool hasPosition = false;       // the factory's position was read
 	Num fx = 0, fz = 0;
-	int32_t xsize = 0, zsize = 0;   // the factory def's footprint, squares
+	int32_t xsize = 0, zsize = 0;   // the factory's world-axis footprint after rotation, squares
 	bool targetValid = false;       // numParams == 1: params[1] is a valid unit
 	bool targetFactory = false;
 	bool fromLua = false;

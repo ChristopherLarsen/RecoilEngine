@@ -50,7 +50,7 @@ KT1_CASE("RALLY-CORE-LIST", "ord_rally.lua Set: without Shift replaces, with Shi
 }
 
 KT1_CASE("RALLY-CORE-ALLOW", "ord_rally.lua AllowCommand: what a factory keeps as rally and what it passes on") {
-	// half footprint = max(6, 4) * 4 = 24 round (100, 100): (124, 100) is inside, (124.5, 100) outside
+	// half footprint = (24, 16) round (100, 100): (124, 100) is inside, (124.5, 100) outside
 	KT1_CHECK(AllowRally(FactoryAt(Kind::Move, 3, 500, 500)) == Allow::Keep);
 	KT1_CHECK(AllowRally(FactoryAt(Kind::Move, 3, 124, 100)) == Allow::Pass);
 	KT1_CHECK(AllowRally(FactoryAt(Kind::Fight, 3, static_cast<Num>(124.5), 100)) == Allow::Keep);
@@ -67,6 +67,19 @@ KT1_CASE("RALLY-CORE-ALLOW", "ord_rally.lua AllowCommand: what a factory keeps a
 	AllowFacts n = FactoryAt(Kind::Move, 3, 500, 500);
 	n.factory = false;
 	KT1_CHECK(AllowRally(n) == Allow::Pass);
+}
+
+KT1_CASE("RALLY-DOCK-FOOTPRINT", "03-031 a rally just beyond a rectangular dock's short side works in either facing") {
+	AllowFacts dock = FactoryAt(Kind::Move, 3, 100, 120);
+	KT1_CHECK(AllowRally(dock) == Allow::Keep);
+	dock.pz = 116;
+	KT1_CHECK(AllowRally(dock) == Allow::Pass);
+	dock.xsize = 4;
+	dock.zsize = 6;
+	dock.pz = 120;
+	KT1_CHECK(AllowRally(dock) == Allow::Pass);
+	dock.px = 80;
+	KT1_CHECK(AllowRally(dock) == Allow::Keep);
 }
 
 KT1_CASE("RALLY-CORE-EXIT", "FAC-002 v7 R8, no rally: to the footprint edge on the side nearest the default rally (east on a tie), then to the default rally; then R10's rest point") {

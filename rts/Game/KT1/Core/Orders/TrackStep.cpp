@@ -154,7 +154,7 @@ void WriteStop(Pass& w, const Mover& u, float x, float z) {
 	w.out.stops.push_back({u.f.unit, x, z});
 }
 
-// Lua ApplyRedirect. `m` is stored: it stays the unit's track when the queue is empty afterwards.
+// PTH-003 R1: only a newly inserted move can own the redirect. INSERT can be refused or finish immediately.
 void ApplyRedirect(Pass& w, const Mover& u, const MoveTrack& m, float nx, float nz) {
 	const bool exact = w.port.Route(u.f.unit).exactGoal;
 	BreakTies(w, u, m, exact, nx, nz);
@@ -162,12 +162,28 @@ void ApplyRedirect(Pass& w, const Mover& u, const MoveTrack& m, float nx, float 
 	float tx = 0;
 	float tz = 0;
 	RedirectAim(u.f.x, u.f.z, nx, nz, exact, w.p, tx, tz);
-	WriteStop(w, u, nx, nz);
+	// A non-exact mover aims past the stop by its arrival radius. The engine rejects moves outside
+	// [0, map extent - 1], so shorten only that extra distance when the stop is near the edge.
+	const auto room = [](float stop, float aim, float extent) {
+		if (aim < 0 && aim < stop) return stop / (stop - aim);
+		if (aim > extent - 1 && aim > stop) return (extent - 1 - stop) / (aim - stop);
+		return 1.0f;
+	};
+	const float fraction = std::min(room(nx, tx, w.set.mapX), room(nz, tz, w.set.mapZ));
+	if (fraction < 1.0f && w.set.mapX >= 1 && w.set.mapZ >= 1) {
+		tx = std::clamp(nx + (tx - nx) * fraction, 0.0f, w.set.mapX - 1);
+		tz = std::clamp(nz + (tz - nz) * fraction, 0.0f, w.set.mapZ - 1);
+	}
 	InsertMove(w, u.f.unit, tx, tz);
-	Give(w, {u.f.unit, TrackOrderKind::Remove, m.tag, 0, 0, 0});
 	uint32_t tag = 0;
-	if (w.port.FrontTag(u.f.unit, tag))
-		Store(w.state, u, RedirectedTrack(tag, nx, nz, tx, tz, w.now, NO_STEP, tries));
+	// Read before removing the original. Afterwards a queued waypoint could be mistaken for the redirect.
+	if (!w.port.FrontTag(u.f.unit, tag) || tag == m.tag) {
+		Fail(w, u, m, FailReason::Unreachable);
+		return;
+	}
+	Give(w, {u.f.unit, TrackOrderKind::Remove, m.tag, 0, 0, 0});
+	WriteStop(w, u, nx, nz);
+	Store(w.state, u, RedirectedTrack(tag, nx, nz, tx, tz, w.now, NO_STEP, tries));
 }
 
 // ---- the fill ------------------------------------------------------------------------------------------------------

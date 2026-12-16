@@ -48,8 +48,9 @@ Allow AllowRally(const AllowFacts& f) {
 	if (!f.factory || f.kind == Kind::Other || f.numParams < 0) return Allow::Pass;
 	const bool point = f.numParams >= 3;   // DESIGN: a point order has x, y, z (the engine command layout)
 	if (point && f.hasPosition) {   // a point in the factory's own footprint is no rally (owner bug 2026-11-14, L4638)
-		const Num half = static_cast<Num>(std::max(f.xsize, f.zsize)) * HALF_SQUARE;
-		if (std::fabs(f.px - f.fx) <= half && std::fabs(f.pz - f.fz) <= half) return Allow::Pass;
+		const Num halfX = static_cast<Num>(f.xsize) * HALF_SQUARE;
+		const Num halfZ = static_cast<Num>(f.zsize) * HALF_SQUARE;
+		if (std::fabs(f.px - f.fx) <= halfX && std::fabs(f.pz - f.fz) <= halfZ) return Allow::Pass;
 	}
 	const bool target = f.numParams == 1 && f.kind == Kind::Guard && f.targetValid;
 	if (target && !f.fromLua && f.targetFactory) return Allow::Pass;   // REQ FAC-002 v5 R10: the assist order (fac_guard)

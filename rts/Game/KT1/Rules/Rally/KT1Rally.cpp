@@ -149,7 +149,7 @@ bool Rally::Allow(int32_t id, int32_t cmd, const std::vector<float>& p, bool shi
 	if (p.size() >= POINT) { f.px = p[0]; f.pz = p[2]; }   // DESIGN: x, z
 	f.hasPosition = true;
 	f.fx = u->pos.x; f.fz = u->pos.z;
-	f.xsize = u->unitDef->xsize; f.zsize = u->unitDef->zsize;
+	f.xsize = u->xsize; f.zsize = u->zsize;   // 03-031: rectangular docks rotate with their build facing
 	const CUnit* target = p.size() == 1 ? Doors::Unit(static_cast<int32_t>(p[0])) : nullptr;
 	f.targetValid = target != nullptr;
 	f.targetFactory = target != nullptr && Factory(*target);
