@@ -220,7 +220,9 @@ void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, i
 	const int32_t team = world.Unit(builder).team;
 	if (u.exists && u.team != team && !world.Allied(team, u.team)) return;
 	const bool factory = Def(DefOfBuilder(builder, world)).factory;
-	if (factory && u.exists && u.progress < 1) At(target).builtBy = builder;     // UnitCreated names no builder
+	// SPC-008: a stationary builder with a yard map also passes IsFactoryUnit.
+	// Its automatic assist must never take ownership of the assisted site.
+	if (factory && !stationJobs.contains(builder) && u.exists && u.progress < 1) At(target).builtBy = builder;
 	const UnitId maker = BuiltBy(target);
 	const bool fixed = TeamAt(team).isFixed;
 	// a fixed-time army has no roll-off gap, tech freeze or set-up time; a pause still holds (ECO-012 R3, R4; ORD-008)

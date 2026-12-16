@@ -338,6 +338,28 @@ KT1_CASE("ECOB-STATION-BUILD", "station work counts for refunds and expires afte
 	KT1_CHECK(r.world.asked.empty());
 }
 
+KT1_CASE("ECOB-STATION-YARD", "a static station assists an independent site at its own rate without claiming factory ownership") {
+	Run r;
+	auto defs = Defs();
+	defs[BUILDER].factory = true;   // a static builder with a yard map
+	defs[BUILDER].buildSpeed = 15;
+	defs[SITE].buildTime = 150;
+	r.walk.Init(16, 2, Active(), defs, {CAPTURE_COMMAND});
+	r.walk.Apply(Change(Op::Created, 1, NONE, BUILDER));
+	r.walk.Apply(Change(Op::Finished, 1));
+	r.walk.Apply(Change(Op::Created, 2, NONE, SITE));
+	Input station = Change(Op::StationWork, 1, 2);
+	station.value = 1;
+	for (int tick = 1; tick <= 30; ++tick) {
+		const int now = tick * Active().settleSteps;
+		r.walk.Apply(station);
+		r.Step(now);
+		KT1_CHECK(r.walk.BuiltBy(2) == NONE);
+		r.walk.Grant(0, 1, now, r.world);
+	}
+	KT1_CHECK(std::fabs(r.world.units[2].progress - 0.8f) < 1e-5f);
+}
+
 KT1_CASE("ECOB-STATION-RECLAIM", "station reclaims a wreck or prop in proportion to live drones, stops on pause or idle") {
 	for (const bool prop : {false, true}) {
 		Run r;
