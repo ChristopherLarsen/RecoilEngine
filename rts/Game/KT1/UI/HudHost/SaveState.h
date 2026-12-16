@@ -7,10 +7,13 @@
 #ifndef KT1_UI_HUD_SAVE_STATE_H
 #define KT1_UI_HUD_SAVE_STATE_H
 
+#include <string>
+
 struct lua_State;
 
 namespace KT1::SaveState {
 
+bool Queue(const std::string& name); // capture after this update, before the next simulation frame
 int LMake(lua_State* L);                // (WG, Spring) -> the stand-in widget
 
 } // namespace KT1::SaveState
