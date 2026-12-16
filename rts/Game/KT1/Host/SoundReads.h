@@ -23,7 +23,7 @@ int Random(int n);                                         // 0 to n - 1, the in
 int ConfigInt(const std::string& key, int def);
 void SetConfigInt(const std::string& key, int value);
 int TeamUnits(int team);
-bool HasCommandUnit(int team);
+bool ReadyCommandUnit(int team);
 std::string MapName();                                     // Game.mapName
 
 } // namespace KT1::SoundReads

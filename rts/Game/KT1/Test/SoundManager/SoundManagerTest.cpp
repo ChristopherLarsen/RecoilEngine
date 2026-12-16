@@ -162,6 +162,16 @@ KT1_CASE("SOUND-VOICE-TEXT", "cap and material lines get their own kinds, the re
 	KT1_CHECK(AlertOfText("Material storage full") == "storage_full" && AlertOfText("Commander under attack") == "commander_attack");
 }
 
+KT1_CASE("SOUND-READY-EDGE", "23-034: a disabled command can become ready again even when energy never dropped") {
+	KT1::Audio::VoiceThrottle t(1.05f, 60.5f);
+	KT1_CHECK(!t.Shot(1, false, 0));
+	KT1_CHECK(t.Shot(1, true, 1));
+	KT1_CHECK(!t.Shot(1, false, 1.25f) && !t.Shot(1, true, 1.5f));
+	KT1_CHECK(t.Shot(2, true, 1.5f));
+	KT1_CHECK(!t.Shot(1, true, 3));
+	KT1_CHECK(!t.Shot(1, false, 4) && t.Shot(1, true, 5));
+}
+
 KT1_CASE("SOUND-VOICE-LOCK", "a line is locked per army and kind for its gap") {
 	KT1::Audio::VoiceThrottle t(1.05f, 60.5f);
 	KT1_CHECK(t.Lock(1, "commander_attack", 0.0f) && !t.Lock(1, "commander_attack", 10.0f) && t.Lock(1, "commander_attack", 16.0f));

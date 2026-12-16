@@ -3,6 +3,10 @@
 #include "SoundReads.h"
 
 #include "HudMatchReads.h"
+#include "HudUnitReads.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
 
 #include "Game/GlobalUnsynced.h"
 #include "Map/MapInfo.h"
@@ -105,10 +109,17 @@ void SetConfigInt(const std::string& key, int value) {
 	HudMatch::SetConfig(key.c_str(), std::to_string(value));
 }
 int TeamUnits(int team) { return teamHandler.IsValidTeam(team) ? static_cast<int>(teamHandler.Team(team)->GetNumUnits()) : 0; }
-bool HasCommandUnit(int team) {
-	if (!teamHandler.IsValidTeam(team)) return false;
-	for (const auto* unit: unitHandler.GetUnitsByTeam(team))
-		if (!unit->isDead && Param(unit->unitDef->customParams, "command_unit") == "1") return true;
+bool ReadyCommandUnit(int team) {
+	if (!teamHandler.IsValidTeam(team) || team != gu->myTeam) return false;
+	for (const auto* unit: unitHandler.GetUnitsByTeam(team)) {
+		if (unit->isDead || unit->beingBuilt || !unit->commandAI || !unit->unitDef->canManualFire ||
+			Param(unit->unitDef->customParams, "command_unit") != "1") continue;
+		if (unit->IsStunned() || unit->GetTransporter() || HudUnits::Rule(unit->id, "cmd_arriving").value_or(0) != 0) continue;
+		// Commander::ShotFrame keeps the player's button disabled during
+		// cooldown, including when energy never fell below the threshold.
+		for (const auto* cmd: unit->commandAI->GetPossibleCommands())
+			if (cmd->id == CMD_MANUALFIRE && !cmd->disabled) return true;
+	}
 	return false;
 }
 std::string MapName() { return mapInfo->map.name; }

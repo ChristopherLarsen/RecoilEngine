@@ -367,7 +367,7 @@ private:
 		checkAt = now + CHECK;
 		const int team = M::MyTeam();
 		const auto energy = M::Resources(L, team, false);
-		const bool ready = shotMin >= 0.0f && SoundReads::HasCommandUnit(team) && (energy ? energy->current : 0.0f) >= shotMin;
+		const bool ready = shotMin >= 0.0f && energy && energy->current >= shotMin && SoundReads::ReadyCommandUnit(team);
 		if (throttle->Shot(team, ready, now)) Request({"shot_ready", {}, {}});
 		const auto count = M::TeamParam(L, team, "mch_count"), cap = M::TeamParam(L, team, "mch_cap");
 		const auto* c = std::get_if<float>(&count);
