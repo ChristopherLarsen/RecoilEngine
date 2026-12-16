@@ -4,6 +4,7 @@
 // live positioned alerts flash on the map.
 
 #include "InputPanel.h"
+#include "../HudHost/Glue.h"
 #include "Game/KT1/Core/Input/Minimap.h"
 
 #include "Game/KT1/KT1Register.h"
@@ -191,7 +192,14 @@ private:
 	// R7 (UI-GAP-005 v4, PFC-06): the wheel over the map zooms the map's own view between the whole map and its closer
 	// limit, about the point under the cursor; the main camera's zoom, focus and tracking are left alone
 	bool Wheel(bool up, float value) const {
-		const auto m = Input::Mouse();
+		auto m = Input::Mouse();
+		// Test only: dev_mm_window_check moves a Lua pointer. The OS cursor stays with the player.
+		if (M::ModOption("ui_mm_check") == "1") {
+			HudGlue::CallSpring(L, "GetMouseState", 0, 2);
+			m.x = static_cast<float>(lua_tonumber(L, -2));
+			m.y = static_cast<float>(lua_tonumber(L, -1));
+			lua_pop(L, 2);
+		}
 		const auto box = Map();
 		if (!box || !OnMap(m.x, m.y)) return false;
 		const auto at = ToWorld(m.x, m.y);
