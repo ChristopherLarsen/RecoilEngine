@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/UnitAnim/Transform.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Core/UnitScript/FootPlant.h"
+#include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/LocalModelPiece.hpp"
@@ -142,27 +143,19 @@ struct Pose {
 	void Loco(UnitState& U, CUnitScript* S, const CUnit* u, bool lock, bool submarine) {
 		const float dt = U.dt;
 		U.t += dt;
-		U.transP = Transform::Step(U.transP, U.transWant, dt, U.transTime);   // MOV-009 v9: the fold pose steps toward its wanted end, reversing from the current pose
-		const bool folding = U.transDeg != 0 && U.transP > 0;   // no fold degrees (no transform clip): the cycle below is untouched
 		const float foldRad = Rad(U.transDeg);
 		const bool moving = math::fabs(U.vs) > 0.3f;   // DESIGN: animation tuning of scripts/pm/loco.lua
 		const bool turning = math::fabs(U.turn) > 0.05f;   // DESIGN: animation tuning of scripts/pm/loco.lua
-		const bool rolling = U.loco == L_TREADS || U.loco == L_WHEELS;
-		if (rolling || U.loco == L_LEGS) {
-			float rate = 0, sl = 0, sr = 0;
-			if (lock) rate = 0;   // a weapon unpacks: the cycle stops (pm/aim.lua lockMotion)
-			else if (moving) { rate = (U.loco == L_LEGS ? math::fabs(U.vs) : U.vs) / U.stride; sl = rate; sr = rate; }   // recheck 03-061 #2: the original walk clip runs on the unsigned speed, so a backward step does not run the cycle backwards
-			else if (U.spin && turning) {
-				const float s = U.turn > 0 ? 1 : -1;
-				rate = s * spinRate; sl = -s * spinRate; sr = s * spinRate;
-			}
+		const auto cycle = Core::UnitScript::StepLandCycle(U, moving, turning, lock, spinRate);
+		const bool folding = U.transDeg != 0 && U.transP > 0;
+		if (Core::UnitScript::HasLandCycle(U.loco)) {
+			const float rate = U.rate;
 			U.phase = LuaMod(U.phase + rate * dt, 1.0f);
 			U.cycle = U.cycle + rate * dt;
-			U.rate = rate; U.sl = sl; U.sr = sr;
-			if (rolling) {
+			if (U.loco != L_LEGS) {
 				for (size_t i = 0; i < U.wheels.size(); ++i) {
-					const float side = U.wside[i] > 0 ? sl : sr;
-					if (side == 0 && !folding) continue;
+					const float side = U.wside[i] > 0 ? U.sl : U.sr;
+					if (side == 0 && !folding && !cycle.finishUnfold) continue;
 					U.wang[i] = U.wang[i] + side * dt * (U.stride / U.wr);
 					const float dest = Transform::BlendAngle(-U.wang[i], foldRad, U.transP);   // the wheel turn, wrapped, blended toward the fold by the pose
 					S->Turn(U.wheels[i], 0, 40.0f, (float)dest);   // DESIGN: animation tuning of scripts/pm/loco.lua
@@ -174,7 +167,7 @@ struct Pose {
 					if (U.kneeAng.size() != U.legs.size()) U.kneeAng.assign(U.legs.size(), 0.0f);
 					for (size_t i = 0; i < U.legs.size(); ++i) {
 						const float ph = LuaMod(U.phase + U.legOff[i], 1.0f);
-						float a = math::sin(ph * TAU) * U.swing;
+						float a = rate == 0 ? 0.0f : math::sin(ph * TAU) * U.swing;
 						// foot planting, on the gait angle: a leg with a knee (and a foot) plants on land. The solver's
 						// rolls are residuals from the sampled pose, which already carries last tick's plant (Turn
 						// targets persist), so they accumulate: plantHip rides on the gait target, kneeAng is the knee
@@ -182,11 +175,7 @@ struct Pose {
 						// StraightLegs is effectively always true in the original.
 						const bool hasKnee = i < U.knees.size() && U.knees[i] >= 0 && i < U.feet.size() && U.feet[i] >= 0;
 						bool planted = false;
-						if (rate == 0) {
-							// folding at rest (MOV-009): no gait step, so the plant rolls hold as they were, as before the fold pose
-							a += U.plantHip[i];
-							planted = true;
-						} else if (U.land && hasKnee) {
+						if (rate != 0 && U.land && hasKnee) {
 							Core::UnitScript::FootPoint hip, knee, foot;
 							if (PiecePos(u, U.legs[i], hip) && PiecePos(u, U.knees[i], knee) && PiecePos(u, U.feet[i], foot)) {
 								const float groundY = (float)CGround::GetHeightReal(foot.x, foot.z, true);
@@ -209,12 +198,12 @@ struct Pose {
 						const float dest = Transform::BlendAngle(a, foldRad, U.transP);   // blend the leg swing toward the fold by the pose (as Carry folds a carried walker)
 						S->Turn(U.legs[i], 0, (float)std::max(1.0f, math::fabs(dest - U.legAng[i]) / dt * 1.2f), (float)dest);   // DESIGN: animation tuning of scripts/pm/loco.lua
 						U.legAng[i] = dest;
-						if (rate != 0 && i < U.feet.size() && U.feet[i] >= 0) {
-							const float l = std::max(0.0f, math::cos(ph * 2.0f * PI)) * U.lift;   // Gait.Lift: cos(ph * 2 * math.pi), two roundings; DESIGN: animation tuning of scripts/pm/loco.lua
+						if ((rate != 0 || cycle.stopped) && i < U.feet.size() && U.feet[i] >= 0) {
+							const float l = std::max(0.0f, math::cos(ph * 2.0f * PI)) * U.lift * cycle.gaitWeight;   // Gait.Lift: cos(ph * 2 * math.pi), two roundings; DESIGN: animation tuning of scripts/pm/loco.lua
 							S->Turn(U.feet[i], 0, (float)std::max(1.0f, math::fabs(l) / dt * 1.5f), (float)l);   // DESIGN: animation tuning of scripts/pm/loco.lua
 						}
 					}
-					if (rate != 0) bobAmp = U.bob * U.h * math::fabs(math::sin(U.phase * TAU * U.bobMul));
+					if (rate != 0) bobAmp = U.bob * U.h * math::fabs(math::sin(U.phase * TAU * U.bobMul)) * cycle.gaitWeight;
 				} else {
 					// recheck 03-061 #1: stopped or held (no gait step, no fold): the original drops the walk animator and every bone
 					// returns to its rest transform, so the legs, feet and knees settle back instead of keeping the last swing
@@ -222,7 +211,8 @@ struct Pose {
 					for (size_t i = 0; i < U.legs.size(); ++i) {
 						const bool hasKnee = i < U.knees.size() && U.knees[i] >= 0;
 						const float wasKnee = i < U.kneeAng.size() ? U.kneeAng[i] : 0.0f;
-						if (U.legAng[i] == 0.0f && wasKnee == 0.0f) continue;
+						// At phase zero the foot is fully raised even though the hip and knee can both be at rest.
+						if (!cycle.stopped && U.legAng[i] == 0.0f && wasKnee == 0.0f) continue;
 						S->Turn(U.legs[i], 0, Rad(REST_DEG_S), 0.0f);
 						if (i < U.feet.size() && U.feet[i] >= 0) S->Turn(U.feet[i], 0, Rad(REST_DEG_S), 0.0f);
 						if (hasKnee) S->Turn(U.knees[i], 0, Rad(REST_DEG_S), 0.0f);
@@ -261,7 +251,7 @@ struct Pose {
 			}
 		}
 		// parts per kind (loco.lua Tick): hover (R5), rotor and jet aircraft (R6), ships (R7)
-		const int effLoco = Transform::EffectiveLoco(U.loco, U.locoWater, U.transWant, U.transP);   // wet and folded: the water locomotion's parts run
+		const int effLoco = cycle.effective;
 		if (effLoco == L_HOVER) {
 			if (U.base >= 0) S->Move(U.base, 1, 6.0f, (float)(U.hoverH * (1 + 0.5f * math::sin(U.t * (moving ? 5.0f : 2.4f)))));   // DESIGN: animation tuning of scripts/pm/loco.lua
 			for (size_t i = 0; i < U.fans.size(); ++i)
@@ -272,6 +262,10 @@ struct Pose {
 			if (U.prop >= 0)
 				SpinTo(S, U.prop, 2, moving ? (U.vs >= 0 ? std::min(PROP_MAX, 6 + math::fabs(U.vs) * 0.9f) : -10.0f) : 0.0f, 8.0f, U.propSpun, U.propSet);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			if (U.wakeP >= 0) S->SetVisibility(U.wakeP, moving);
+			if (U.loco != L_WAKE) U.rollSentSet = false;   // the wake sway overrode the cached roll
+		} else if (U.locoWater == L_WAKE) {
+			if (U.propSet && U.propSpun != 0) SpinTo(S, U.prop, 2, 0, 8.0f, U.propSpun, U.propSet);   // DESIGN: same ramp as the water propeller
+			if (U.wakeP >= 0) S->SetVisibility(U.wakeP, false);
 		}
 		if (U.loco == L_ROTOR || U.loco == L_JET) {
 			const bool up = U.inAir || U.agl > 1;

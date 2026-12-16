@@ -2,6 +2,7 @@
 // KT1 UnitScript: the descriptor (pm/anim.lua Parse) and the shot rules (m3_unit.lua, pm/aim.lua).
 #include "Game/KT1/Core/UnitScript/Crawler.h"
 #include "Game/KT1/Core/UnitScript/Desc.h"
+#include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -36,6 +37,60 @@ KT1_CASE("UNITSCRIPT-01", "the descriptor: values, spinners, weapon rows, lists"
 	KT1_CHECK(!d.Other("a_open") && d.Other("loco") && !d.Other("gone"));
 	float v = 0;
 	KT1_CHECK(ToNumber("1.5 ", v) && v == 1.5f && !ToNumber("x1", v) && !ToNumber("1x", v));
+}
+
+KT1_CASE("MOV-009-TRANSFORM-06", "the baked surface alternate folds walkers and tracked engineers, preserving explicit overrides and seabed motion") {
+	using namespace KT1::Core::UnitAnim;
+	UnitState u;
+	bool submarine = true;
+	ReadLocomotion(Parse("a_loco=legs;a_alt=wake"), u, submarine);
+	KT1_CHECK(!submarine && u.loco == L_LEGS && u.locoWater == L_WAKE);
+	KT1_CHECK(u.transDeg == 58 && u.transTime == Transform::DEFAULT_TIME);
+	ReadLocomotion(Parse("a_loco=treads;a_alt=wake"), u, submarine);
+	KT1_CHECK(u.loco == L_TREADS && u.locoWater == L_WAKE && u.transDeg == 58);
+	ReadLocomotion(Parse("a_loco=legs;a_alt=seabed"), u, submarine);
+	KT1_CHECK(u.locoWater == L_LEGS && u.transDeg == 0);
+	ReadLocomotion(Parse("a_loco=legs;a_alt=wake;a_loco_water=hover;a_trans_deg=22;a_trans_time=2"), u, submarine);
+	KT1_CHECK(u.locoWater == L_HOVER && u.transDeg == 22 && u.transTime == 2);
+	ReadLocomotion(Parse("a_loco=legs;a_alt=wake;a_trans_deg=0"), u, submarine);
+	KT1_CHECK(u.locoWater == L_WAKE && u.transDeg == 0);
+	ReadLocomotion(Parse("a_loco=submarine;a_alt=-"), u, submarine);
+	KT1_CHECK(submarine && u.loco == L_WAKE && u.locoWater == L_WAKE && u.transDeg == 0);
+}
+
+KT1_CASE("MOV-009-TRANSFORM-07", "land gait fades into the surface pose, then a stopped hull finishes unfolding before it sleeps") {
+	using namespace KT1::Core::UnitAnim;
+	UnitState u;
+	bool submarine = false;
+	ReadLocomotion(Parse("a_loco=legs;a_alt=wake"), u, submarine);
+	u.transWant = true; u.dt = u.transTime / 2; u.speed = u.vs = 12; u.stride = 6;
+	const auto half = StepLandCycle(u, true, false, false, 1);
+	KT1_CHECK(half.effective == L_LEGS && half.gaitWeight == 0.5f && u.rate == 2 && TransformPending(u));
+	const auto wet = StepLandCycle(u, true, false, false, 1);
+	KT1_CHECK(wet.effective == L_WAKE && wet.stopped && wet.gaitWeight == 0 && u.rate == 0 && !TransformPending(u));
+	u.transWant = false;
+	const auto back = StepLandCycle(u, false, false, false, 1);
+	KT1_CHECK(back.effective == L_LEGS && back.gaitWeight == 0 && TransformPending(u));
+	const auto dry = StepLandCycle(u, false, false, false, 1);
+	KT1_CHECK(dry.finishUnfold && !TransformPending(u) && u.transP == 0);
+	KT1_CHECK(!StepLandCycle(u, false, false, false, 1).finishUnfold);
+}
+
+KT1_CASE("ANM-001-WALK-STOP", "a backward walk drives the forward clip and sends one rest update even at phase zero") {
+	using namespace KT1::Core::UnitAnim;
+	UnitState u;
+	bool submarine = false;
+	ReadLocomotion(Parse("a_loco=legs;a_alt=-"), u, submarine);
+	u.speed = 8; u.vs = -8; u.stride = 4;
+	const auto walk = StepLandCycle(u, true, false, false, 1);
+	KT1_CHECK(walk.gaitWeight == 1 && u.rate == 2 && u.phase == 0);
+	const auto stop = StepLandCycle(u, false, false, false, 1);
+	KT1_CHECK(stop.stopped && stop.gaitWeight == 0 && u.rate == 0);
+	KT1_CHECK(!StepLandCycle(u, false, false, false, 1).stopped);
+	ReadLocomotion(Parse("a_loco=treads;a_alt=wake"), u, submarine);
+	StepLandCycle(u, true, false, false, 1);
+	KT1_CHECK(u.sl == -2 && u.sr == -2);
+	KT1_CHECK(StepLandCycle(u, true, false, true, 1).stopped && u.sl == 0 && u.sr == 0);
 }
 
 KT1_CASE("UNITSCRIPT-02", "a charge runs once per target, or before every salvo") {

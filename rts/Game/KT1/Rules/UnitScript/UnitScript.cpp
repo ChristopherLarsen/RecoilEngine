@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/DrawWrites.h"
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
+#include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
@@ -253,7 +254,7 @@ float CKT1UnitScript::NextSleep(int f) {
 	State& s = *state;
 	UA::UnitState& U = s.unit;
 	float ms = U.quiet ? QUIET_MS : float(TickMs());
-	const bool calm = math::fabs(U.vs) <= SLOW && math::fabs(U.turn) <= TURN && AimIdle() && !unit->beingBuilt;
+	const bool calm = math::fabs(U.vs) <= SLOW && math::fabs(U.turn) <= TURN && !US::TransformPending(U) && AimIdle() && !unit->beingBuilt;
 	if (U.canIdle && ms > FULL_MS) {
 		const bool work = !d.builder || (s.workState == UA::WK_IDLE && !s.building && FirstCommand(unit) == nullptr);
 		const bool landed = !d.landedOnly || (U.tiltStill && U.land && U.agl <= LOW && U.liftSpin < SPUN && math::fabs(U.pitch) < LEVEL && math::fabs(U.roll) < LEVEL);

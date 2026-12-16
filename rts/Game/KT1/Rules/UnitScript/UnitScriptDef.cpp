@@ -8,9 +8,9 @@
 #include <map>
 
 #include "Game/KT1/Core/UnitAnim/Death.h"
-#include "Game/KT1/Core/UnitAnim/Transform.h"
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Desc.h"
+#include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
@@ -99,13 +99,6 @@ float GaitSwing(const std::string& g) {
 	return 30;                           // DESIGN: loco.lua GAIT_SWING, degrees; KT1 lint: allow frame-literal degrees
 }
 
-int LocoOf(const std::string& s, bool& submarine) {
-	submarine = s == "submarine";
-	if (submarine) return UA::L_WAKE;
-	static constexpr const char* NAMES[] = {"fixed", "treads", "wheels", "legs", "rotor", "jet", "hover", "wake"};
-	for (int i = 0; i < UA::N_LOCO; ++i) if (s == NAMES[i]) return i;
-	return UA::L_FIXED;
-}
 int BodyOf(const std::string& s) {
 	if (s == "follow_terrain") return UA::B_TERRAIN;
 	if (s == "bank") return UA::B_BANK;
@@ -367,12 +360,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	UA::UnitState& U = out.unit;
 	out.builder = def.IsBuilderUnit();
 	out.size = SizeOf(D.Num("w", 4), D.Num("l", 8));                     // PLACEHOLDER: anim.lua's defaults, elmos
-	const std::string locoName = D.Str("a_loco", "fixed");
-	U.loco = LocoOf(locoName, out.submarine);
-	bool waterSubmarine = false;   // a water locomotion is visual only here: it never makes the unit a submarine
-	U.locoWater = LocoOf(D.Str("a_loco_water", locoName.c_str()), waterSubmarine);
-	U.transDeg = D.Num("a_trans_deg", 0);
-	U.transTime = D.Num("a_trans_time", UA::Transform::DEFAULT_TIME);
+	US::ReadLocomotion(D, U, out.submarine);
 	U.body = BodyOf(D.Str("a_body", "static"));
 	U.base = out.base;
 	U.wheels = in.List("wheel"); U.legs = in.List("leg"); U.knees = in.List("knee"); U.feet = in.List("foot");

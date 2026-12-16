@@ -1,0 +1,68 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript: descriptor locomotion and the land cycle during a surface transformation.
+
+#ifndef KT1_CORE_UNITSCRIPT_LOCOMOTION_H
+#define KT1_CORE_UNITSCRIPT_LOCOMOTION_H
+
+#include "Game/KT1/Core/UnitAnim/Transform.h"
+#include "Game/KT1/Core/UnitScript/Desc.h"
+
+namespace KT1::Core::UnitScript {
+
+inline int LocoOf(std::string_view name) {
+	if (name == "submarine") return UnitAnim::L_WAKE;
+	static constexpr const char* NAMES[] = {"fixed", "treads", "wheels", "legs", "rotor", "jet", "hover", "wake"};
+	for (int i = 0; i < UnitAnim::N_LOCO; ++i) if (name == NAMES[i]) return i;
+	return UnitAnim::L_FIXED;
+}
+
+inline bool HasLandCycle(int loco) {
+	return loco == UnitAnim::L_LEGS || loco == UnitAnim::L_WHEELS || loco == UnitAnim::L_TREADS;
+}
+
+inline void ReadLocomotion(const Desc& d, UnitAnim::UnitState& u, bool& submarine) {
+	constexpr float FOLD_DEG = 58;   // DESIGN: MOV-009 shared walker and engineer fold in degrees
+	const std::string base = d.Str("a_loco", "fixed");
+	submarine = base == "submarine";
+	u.loco = LocoOf(base);
+	// The baked animation schema names the surface alternate a_alt=wake. A seabed walker keeps walking.
+	const bool wake = HasLandCycle(u.loco) && d.Str("a_alt") == "wake";
+	u.locoWater = LocoOf(d.Str("a_loco_water", wake ? "wake" : base.c_str()));
+	u.transDeg = d.Num("a_trans_deg", wake && u.locoWater == UnitAnim::L_WAKE ? FOLD_DEG : 0.0f);
+	u.transTime = d.Num("a_trans_time", UnitAnim::Transform::DEFAULT_TIME);
+}
+
+inline bool TransformPending(const UnitAnim::UnitState& u) {
+	return (u.transDeg != 0 || u.loco != u.locoWater) && u.transP != (u.transWant ? 1.0f : 0.0f);
+}
+
+struct LandCycle {
+	int effective;
+	bool finishUnfold;
+	bool stopped;
+	float gaitWeight;
+};
+
+inline LandCycle StepLandCycle(UnitAnim::UnitState& u, bool moving, bool turning, bool lock, float spinRate) {
+	const float old = u.transP;
+	u.transP = UnitAnim::Transform::Step(old, u.transWant, u.dt, u.transTime);
+	const int effective = UnitAnim::Transform::EffectiveLoco(u.loco, u.locoWater, u.transWant, u.transP);
+	const bool finishUnfold = u.transDeg != 0 && old > 0 && u.transP == 0;
+	const bool wasMoving = u.rate != 0;
+	u.rate = u.sl = u.sr = 0;
+	if (HasLandCycle(u.loco) && !lock && effective == u.loco) {
+		if (moving) {
+			// A walker runs its cycle forward even when backing up. Wheels roll in reverse.
+			u.rate = u.sl = u.sr = (u.loco == UnitAnim::L_LEGS ? u.speed : u.vs) / u.stride;
+		} else if (u.spin && turning) {
+			u.rate = u.sr = u.turn > 0 ? spinRate : -spinRate;
+			u.sl = -u.sr;
+		}
+	}
+	const float weight = u.rate == 0 ? 0.0f : (u.transDeg != 0 ? 1.0f - u.transP : 1.0f);
+	return {effective, finishUnfold, wasMoving && u.rate == 0, weight};
+}
+
+} // namespace KT1::Core::UnitScript
+
+#endif
