@@ -6,11 +6,31 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace KT1::Core::HudPanels {
+
+// The ping bar takes one click. A cancelled press is still consumed, so it cannot issue an order.
+class PingButton {
+public:
+	void Toggle(const char* kind, bool allowed) {
+		armed = allowed && armed != kind ? kind : "";
+	}
+	void Cancel() { armed.clear(); }
+	std::optional<std::string> Press(int button, bool allowed) {
+		if (!allowed) Cancel();
+		if (armed.empty() || (button != 1 && button != 3)) return std::nullopt;   // DESIGN: left places, right cancels
+		if (button == 3) Cancel();
+		return std::exchange(armed, "");
+	}
+	bool Armed() const { return !armed.empty(); }
+private:
+	std::string armed;
+};
 
 // hud.TextPx: UI scale sizes everything, the text size only the fonts; never below the smallest font
 inline float TextPx(float base, float scale, std::string_view textSize) {

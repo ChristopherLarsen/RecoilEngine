@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/HudPanels/Fps.h"
 #include "Game/KT1/Core/HudPanels/MapWindow.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
+#include "Game/KT1/Core/HudPanels/TeamColours.h"
 #include "Game/KT1/Core/HudPanels/Tutorial.h"
 
 using namespace KT1::Core::HudPanels;
@@ -51,6 +52,32 @@ KT1_CASE("HUD-PANELS-MAP-CUE", "18-055: only a real change of visibility while t
 	KT1_CHECK(w.SetClosed(true, false) && w.closed);
 	KT1_CHECK(!w.SetClosed(true, false) && !w.SetClosed(false, true) && w.closed);
 	KT1_CHECK(w.SetClosed(false, false) && !w.closed);
+}
+KT1_CASE("HUD-PANELS-PING-BUTTON", "18-062: one target, right-click consumes the cancel, no input stolen when unavailable") {
+	PingButton button;
+	button.Toggle("alert", false);
+	KT1_CHECK(!button.Press(1, true));
+	button.Toggle("alert", true);
+	button.Toggle("move", true);
+	KT1_CHECK(!button.Press(2, true) && button.Armed());
+	KT1_CHECK(button.Press(1, true) == "move" && !button.Press(1, true));
+	button.Toggle("attack", true);
+	KT1_CHECK(button.Press(3, true) == "" && !button.Press(3, true));
+	button.Toggle("marker", true);
+	button.Toggle("marker", true);
+	KT1_CHECK(!button.Press(1, true));
+	button.Toggle("marker", true);
+	KT1_CHECK(!button.Press(1, false) && !button.Armed());
+	button.Toggle("marker", true);
+	button.Cancel();
+	KT1_CHECK(!button.Press(1, true));
+}
+KT1_CASE("HUD-PANELS-TEAM-COLOURS", "18-063: self precedes alliance, palette changes and role overrides take effect in relation mode") {
+	KT1_CHECK(TeamRole(2, 2, true) == "self" && TeamRole(1, 2, false) == "enemy");
+	KT1_CHECK(TeamRole(1, 2, true) == "ally" && TeamRole(1, 1, true) == "self");
+	const TeamRgb first{0.2f, 0.5f, 0.7f}, changed{0.8f, 0.1f, 0.3f}, white{0.95f, 0.95f, 0.95f}, blue{0.25f, 0.5f, 0.95f};
+	KT1_CHECK(RoleColour(first, "default", "palette") == first && RoleColour(changed, "default", "palette") == changed);
+	KT1_CHECK(RoleColour(first, "default", "blue") == blue && RoleColour(changed, "white", "blue") == white);
 }
 KT1_CASE("HUD-PANELS-PINGS", "one ping a place, at most 24, the oldest first out; the arrow at the edge, turned behind the camera") {
 	std::vector<EdgePing> list;

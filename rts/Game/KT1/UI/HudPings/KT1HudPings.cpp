@@ -10,6 +10,8 @@
 // Reads:      the globals LuaRules/Gadgets/mch_pings.lua calls, alliances, the cursor
 // Lua:        WG.hudPings { Ping, Marker, Goto, Markers, Pings, Rename, Move, Delete, Renew }
 
+#include "Game/KT1/Core/HudPanels/Pings.h"
+#include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
@@ -58,15 +60,16 @@ public:
 protected:
 	void Attach() override {
 		for (const char* kind: {"alert", "move", "attack", "marker"})
-			OnClick(std::string("png-") + kind, [this, kind] { armed = armed == kind ? "" : kind; });
+			OnClick(std::string("png-") + kind, [this, kind] { pingButton.Toggle(kind, !hidden && CanSend()); });
 	}
 	HudKit::Entry Doors() const override {
-		return {-29, {   // DESIGN: the widget's layer
+		return {-59, {   // after the overview map grips, before icons, placement, orders and the map itself
 			{"flag", "minimapAlways"},
 			{"action", "ping_alert", "ping", {"=alert"}}, {"action", "ping_move", "ping", {"=move"}}, {"action", "ping_attack", "ping", {"=attack"}},
 			{"action", "marker", "marker"}, {"action", "rename_unit", "renameunit"},   // UI-T17
 			{"api", "hudPings.Ping", "ping"}, {"api", "hudPings.Marker", "marker"}, {"api", "hudPings.Goto", "goto"},
 			{"api", "hudPings.Cancel", "cancel"},
+			{"on", "hidden", "cancel"},
 			{"api", "hudPings.Markers", "markers"}, {"api", "hudPings.Pings", "pings"}, {"api", "hudPings.Rename", "rename"},
 			{"api", "hudPings.Move", "move"}, {"api", "hudPings.Delete", "delete"}, {"api", "hudPings.Renew", "renew"},
 			{"callin", "MousePress", "press"}, {"callin", "MouseRelease", "release"},
@@ -88,7 +91,10 @@ protected:
 	}
 	int Event(const std::string& name) override {
 		if (name == "world") World();
-		else if (name == "cancel") armed.clear();
+		else if (name == "cancel") {
+			pingButton.Cancel();
+			grabbed = 0;
+		}
 		else if (name == "screen") Names();
 		else if (name == "press") {
 			lua_pushboolean(L, Grab(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));
@@ -99,7 +105,8 @@ protected:
 			lua_pushboolean(L, NameSelected());
 			return 1;
 		} else if (name == "ping" || name == "marker" || name == "goto") {
-			lua_pushboolean(L, name == "ping" ? SendPing(ArgString(0)) : name == "marker" ? Marker() : Goto());
+			const auto m = Input::Mouse();
+			lua_pushboolean(L, name == "ping" ? SendPing(ArgString(0), m.x, m.y) : name == "marker" ? Marker(m.x, m.y, true) : Goto());
 			return 1;
 		} else if (name == "markers") return PushMarkers();
 		else if (name == "pings") return PushPings();
@@ -117,25 +124,27 @@ private:
 	};
 	struct Mark { U::Spot place; std::string name; };
 
-	static std::optional<U::Spot> Cursor() {       // the overview map counts too (DRAW-01)
-		const auto m = U::Mouse();
-		return S::Ground(m.x, m.y);
+	bool OnMap(float x, float y) const {
+		const auto box = Input::MinimapBox();
+		return !hidden && !ProfileIs("minimapHidden", true) && box && box->Contains(x, y);
 	}
-	bool SendPing(const std::string& kind) {
-		const auto at = CanSend() ? Cursor() : std::nullopt;
+	bool SendPing(const std::string& kind, float x, float y) {
+		const auto at = CanSend() ? Input::GroundAt(x, y, OnMap(x, y)) : std::nullopt;
 		if (at) RulesMsg("png:" + kind + ":" + Whole(at->x) + ":" + Whole(at->z));
 		return at.has_value();
 	}
 	bool Grab(float x, float y, int button) {      // DESIGN (2026-12-11): the gesture and its reach
-		if (!armed.empty() && (button == 1 || button == 3)) {   // DESIGN (2026-12-11): left places, right drops
-			const auto kind = std::exchange(armed, "");
-			if (button == 1) kind == "marker" ? Marker() : SendPing(kind);
-			return true;
+		if (pingButton.Armed()) {
+			if (const auto kind = pingButton.Press(button, !hidden && CanSend())) {
+				if (*kind == "marker") Marker(x, y, false);
+				else if (!kind->empty()) SendPing(*kind, x, y);
+				return true;
+			}
 		}
-		if (button != 1 || !U::Keys().ctrl || !CanSend()) return false;
+		if (button != 1 || hidden || !U::Keys().ctrl || !CanSend() || OnMap(x, y)) return false;
 		for (const auto& [id, m]: markers[M::MyTeam()]) {
 			const auto at = S::OnScreen(m.place);
-			if (std::hypot(at.x - x, at.y - y) > GRAB) continue;
+			if (at.z >= 1.0f || std::hypot(at.x - x, at.y - y) > GRAB) continue;
 			grabbed = id;
 			grabX = x;
 			grabY = y;
@@ -145,17 +154,18 @@ private:
 	}
 	void Drop(float x, float y) {
 		const int id = std::exchange(grabbed, 0);
-		if (id == 0) return;
+		if (id == 0 || !CanSend()) return;
 		const auto key = std::to_string(id);
 		if (std::hypot(x - grabX, y - grabY) <= GRAB) RulesMsg("mrk:del:" + key);
-		else if (const auto to = S::Ground(x, y)) RulesMsg("mrk:move:" + key + ":" + Whole(to->x) + ":" + Whole(to->z));
+		else if (const auto to = Input::GroundAt(x, y, OnMap(x, y))) RulesMsg("mrk:move:" + key + ":" + Whole(to->x) + ":" + Whole(to->z));
 	}
-	bool Marker() {                                // the name dialog, over one of my markers the rename dialog
-		const auto at = CanSend() ? Cursor() : std::nullopt;
+	bool Marker(float x, float y, bool key) {      // only the key over the main view can name a selected unit
+		const bool map = OnMap(x, y);
+		const auto at = CanSend() ? Input::GroundAt(x, y, map) : std::nullopt;
 		if (!at) return false;
-		const auto m = U::Mouse();
-		if (const auto over = U::UnitAt(static_cast<int>(m.x), static_cast<int>(m.y)); over && U::Selected(*over) && U::TeamOf(*over) == M::MyTeam()) {
-			asked = "unm:" + std::to_string(*over) + ":";   // 02-089: over a selected unit of mine the key names the unit
+		const auto over = key && !map ? Input::TraceAt(x, y) : Input::Trace{};
+		if (over.kind == Input::Hit::Unit && U::Selected(over.id) && U::TeamOf(over.id) == M::MyTeam()) {
+			asked = "unm:" + std::to_string(over.id) + ":";   // 02-089
 			edited = 0;
 			Call("WG.hudNative.Prompt", {std::string("Unit name:"), std::string(NAME), std::string("named")});
 			return true;
@@ -318,7 +328,7 @@ private:
 	std::vector<Ping> pings;
 	std::map<int, std::map<int, Mark>> markers;   // team, its id
 	std::string asked;                            // the message a name dialog completes
-	std::string armed;                            // the on-screen button waiting for its click
+	Core::HudPanels::PingButton pingButton;
 	int edited = 0;                               // the marker it renames, 0: a new one
 	int grabbed = 0;                              // the marker under a Ctrl press
 	float grabX = 0.0f, grabY = 0.0f;

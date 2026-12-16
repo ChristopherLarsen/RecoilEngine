@@ -45,7 +45,6 @@ constexpr char NAME[] = "HudOverlays";
 constexpr size_t LABELS = 1000;           // near the original: most drawn
 constexpr float PING_LIFE = 6.0f;         // UI-SPEC 11.2 starting value, PLACEHOLDER
 constexpr float GLIDE = 0.3f;             // DESIGN: seconds
-using Rgb = std::array<float, 3>;
 
 class HudOverlays final: public HudKit::Panel {
 public:
@@ -67,7 +66,6 @@ protected:
 			{"callin", "MapDrawCmd", "mark"},
 			{"callin", "DrawScreen", "screen", {"hudOverlays.queueKey"}},
 			{"callin", "MousePress", "press"},
-			{"shutdown", "", "shutdown"},
 		}};
 	}
 	void Update(float) override {}
@@ -84,11 +82,7 @@ protected:
 		else if (name == "setreclaim") reclaim = ArgBool(0);
 		else if (name == "relate") Relate(!relation);
 		else if (name == "setrelation") Relate(ArgBool(0));
-		else if (name == "answer") Answer();
-		else if (name == "answered") Paint();
-		else if (name == "shutdown") {
-			if (relation) Relate(false);
-		} else if (name == "add" || name == "mark") Add(name == "mark");
+		else if (name == "add" || name == "mark") Add(name == "mark");
 		else return Reply(name);
 		return 0;
 	}
@@ -138,48 +132,9 @@ private:
 	// ---- relation colours ----
 	void Relate(bool on) {
 		if (M::Replay()) return;
+		if (relation == on) return;
 		relation = on;
-		if (!on) {
-			for (const auto& [team, c]: saved) Call("Spring.SetTeamColor", {static_cast<float>(team), c[0], c[1], c[2]});   // DESIGN: red, green, blue
-			saved.clear();
-			return;
-		}
-		roles = {{"self", {0.25f, 0.85f, 0.3f}}, {"ally", {0.95f, 0.85f, 0.25f}}, {"enemy", {0.9f, 0.25f, 0.2f}}};   // PLACEHOLDER
-		for (const auto& [role, c]: roles)    // the chosen palette (Q23)
-			Call("WG.hudNative.Ask", {std::string(NAME), role, std::string("panel"), std::string("HudAccess"), std::string("relation"), role});
-	}
-	void Answer() {                           // the role, its colour
-		const auto role = roles.find(ArgString(0));
-		const int at = FIRST + 1;
-		if (role == roles.end() || !lua_istable(L, at)) return;
-		for (size_t i = 0; i < role->second.size(); ++i) {
-			lua_rawgeti(L, at, static_cast<int>(i) + 1);
-			role->second[i] = static_cast<float>(lua_tonumber(L, -1));
-			lua_pop(L, 1);
-		}
-	}
-	void Paint() {
-		if (!relation) return;
-		constexpr float FULL = 255.0f;        // DESIGN: bytes, half a step up so they come back whole
-		for (const auto& army: M::Armies()) {
-			const auto part = [&](int i) { return (static_cast<float>(army.rgb[i]) + 0.5f) / FULL; };   // DESIGN: half a step
-			saved.try_emplace(army.team, Rgb{part(0), part(1), part(2)});   // DESIGN: red, green, blue
-			const std::string role = army.team == M::MyTeam() ? "self" : M::Allied(M::MyTeam(), army.team) ? "ally" : "enemy";   // 15-006
-			const Rgb c = Chosen(role, roles[role]);
-			Call("Spring.SetTeamColor", {static_cast<float>(army.team), c[0], c[1], c[2]});   // DESIGN: red, green, blue
-		}
-	}
-
-	// 20-093: a colour picked for the role (options relself, relally, relenemy), else the palette's
-	Rgb Chosen(const std::string& role, Rgb palette) const {
-		static const std::map<std::string, Rgb> PICKS = {   // PLACEHOLDER: the colours on offer
-			{"green", {0.25f, 0.85f, 0.3f}}, {"yellow", {0.95f, 0.85f, 0.25f}}, {"red", {0.9f, 0.25f, 0.2f}},
-			{"blue", {0.25f, 0.5f, 0.95f}}, {"cyan", {0.3f, 0.85f, 0.9f}}, {"purple", {0.7f, 0.35f, 0.9f}},
-			{"orange", {0.95f, 0.55f, 0.15f}}, {"white", {0.95f, 0.95f, 0.95f}}};
-		// 18-178 (relcol_<role>) first, then 20-093 (rel<role>)
-		auto pick = PICKS.find(ProfileString(("relcol_" + role).c_str()));
-		if (pick == PICKS.end()) pick = PICKS.find(ProfileString(("rel" + role).c_str()));
-		return pick != PICKS.end() ? pick->second : palette;
+		Call("WG.hudAccess.SetRelationMode", {on});
 	}
 
 	// ---- drawing ----
@@ -373,8 +328,6 @@ private:
 	bool reclaim = false, relation = false, begun = false, economy = false;
 	std::map<int, std::string> upgrading;   // ally commander -> the upgrade it was last seen running
 	size_t drawn = 0;
-	std::map<int, Rgb> saved;             // team -> its own colour, while relation colours are on
-	std::map<std::string, Rgb> roles;
 	std::vector<C::EdgePing> pings;
 	std::vector<Arrow> arrows;            // drawn this frame
 };

@@ -3,13 +3,15 @@
 // widget hands over the match's own team colours, the voice lines and the options' changes.
 
 #include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Core/HudPanels/TeamColours.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
-#include <array>
+#include <algorithm>
 #include <cstdlib>
+#include <map>
 
 namespace KT1 {
 namespace {
@@ -19,7 +21,7 @@ constexpr float CAPTION_S = 3.0f;         // PLACEHOLDER: seconds
 constexpr float SHORTEST = 0.5f;          // DESIGN: seconds
 constexpr float REFRESH = 0.1f;           // DESIGN: seconds
 constexpr float BYTE = 255.0f;            // DESIGN: a colour channel
-using Rgb = std::array<float, 3>;         // DESIGN: red, green, blue
+using Rgb = Core::HudPanels::TeamRgb;
 
 class HudAccess final: public HudKit::Panel {
 public:
@@ -34,6 +36,7 @@ protected:
 			{"step", "", "", {"hudAccess.Listen"}},
 			{"shutdown", "", "shutdown"},
 			{"api", "hudAccess.Apply", "apply"},
+			{"api", "hudAccess.SetRelationMode", "mode"},
 			{"api", "hudAccess.Relation", "relation"},
 			{"api", "hudAccess.Status", "status"},
 			{"api", "hudAccess.Caption", "caption"},
@@ -48,6 +51,9 @@ protected:
 		since += dt;
 		if (since < REFRESH) return;
 		since = 0.0f;
+		// KT1 diplomacy updates the alliance matrix directly, without a TeamChanged event.
+		if (std::any_of(paintedRoles.begin(), paintedRoles.end(), [](const auto& p) { return Role(p.first) != p.second; }))
+			ApplyColours();
 		if (!ends || HudKit::Now() <= *ends) return;
 		ends.reset();
 		HudKit::Class("caption", "hidden", true);
@@ -56,6 +62,10 @@ protected:
 		if (name == "original") original[static_cast<int>(ArgNumber(0))] = {ArgNumber(1), ArgNumber(2), ArgNumber(3)};   // DESIGN: argument places
 		else if (name == "shutdown") for (const auto& [team, c]: original) Call("Spring.SetTeamColor", {static_cast<float>(team), c[0], c[1], c[2]});   // DESIGN: red, green, blue
 		else if (name == "apply") Apply();
+		else if (name == "mode") {
+			relation = ArgBool(0) && !HudMatch::Replay();
+			ApplyColours();
+		}
 		else if (name == "voice") Voice(ArgString(0), ArgString(1), ArgNumber(2, CAPTION_S));                            // DESIGN: argument place
 		else if (name == "show") {
 			Caption(ArgString(0), CAPTION_S);
@@ -98,18 +108,39 @@ private:
 		if (order != nullptr) for (const auto& k: order->items) if (k.text == name) return sets->Find(name);
 		return plain == nullptr ? nullptr : plain->Find("match");
 	}
-	void Apply() {
+	static std::string_view Role(int team) {
+		const int mine = HudMatch::MyTeam();
+		return Core::HudPanels::TeamRole(team, mine, HudMatch::Allied(mine, team));
+	}
+	Rgb RelationColour(const Data::Node* palette, const std::string& role) const {
+		const auto* list = palette == nullptr ? nullptr : palette->Find("relation");
+		const auto* entry = list == nullptr ? nullptr : list->Find(role);
+		const Rgb fallback = role == "self" ? Rgb{0.25f, 0.85f, 0.3f} : role == "ally" ? Rgb{0.95f, 0.85f, 0.25f} : Rgb{0.9f, 0.25f, 0.2f};   // PLACEHOLDER
+		return Core::HudPanels::RoleColour(entry ? Colour(*entry) : fallback,
+			ProfileString(("relcol_" + role).c_str()), ProfileString(("rel" + role).c_str()));
+	}
+	// One writer for both modes. Changing any option calls Apply, and leaving relation mode uses today's palette.
+	void ApplyColours() {
 		const auto* palette = Palette();
 		const auto* teams = palette == nullptr ? nullptr : palette->Find("teams");
+		paintedRoles.clear();
 		size_t i = 0;
 		for (const auto& army: HudMatch::Armies()) {
 			if (army.gaia) continue;
 			const Rgb now{static_cast<float>(army.rgb[0]) / BYTE, static_cast<float>(army.rgb[1]) / BYTE, static_cast<float>(army.rgb[2]) / BYTE};   // DESIGN: red, green, blue
 			const auto& own = original.try_emplace(army.team, now).first->second;
-			const auto c = teams == nullptr || teams->items.empty() ? own : Colour(teams->items[i % teams->items.size()]);
+			auto c = teams == nullptr || teams->items.empty() ? own : Colour(teams->items[i % teams->items.size()]);
+			if (relation) {
+				const auto role = Role(army.team);
+				paintedRoles.emplace(army.team, role);
+				c = RelationColour(palette, std::string(role));
+			}
 			Call("Spring.SetTeamColor", {static_cast<float>(army.team), c[0], c[1], c[2]});   // DESIGN: red, green, blue
 			++i;
 		}
+	}
+	void Apply() {
+		ApplyColours();
 		const auto size = ProfileString("textsize");
 		HudKit::Class("hud", "keylabels", !ProfileIs("keylabels", false));
 		HudKit::Class("hud", "nokeylabels", ProfileIs("keylabels", false));
@@ -129,6 +160,8 @@ private:
 	}
 
 	std::map<int, Rgb> original;           // the match's colours, before a palette replaced them
+	std::map<int, std::string_view> paintedRoles;   // names returned by TeamRole are literals
+	bool relation = false;
 	std::string text;
 	std::optional<float> ends;
 	float since = 0.0f;
