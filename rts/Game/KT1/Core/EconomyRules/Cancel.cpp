@@ -128,6 +128,13 @@ bool Cancels::DecayOne(UnitId unit, World& world, int elapsedSteps) {
 	const float natural = settings.decayPerSecond * settings.decaySteps / settings.stepsPerSecond;
 	const float build = std::max(0.0f, h.build - natural);
 	const float base = std::min(h.health + previous, build * h.maxHealth);
+	// 02-091. A zero-progress frame would be skipped by all later passes.
+	// Keep the abandoned flag visible to destruction and refund callbacks.
+	if (build <= 0.0f) {
+		fastLoss.erase(unit);
+		world.Destroy(unit);
+		return true;
+	}
 	const float steps = elapsedSteps > 0 ? static_cast<float>(elapsedSteps) : settings.decaySteps;
 	const float extra = d->fastPerSecond * steps / settings.stepsPerSecond - natural;
 	if (h.build < d->fastBelow && extra > 0) {

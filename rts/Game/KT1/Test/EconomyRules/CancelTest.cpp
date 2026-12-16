@@ -206,11 +206,17 @@ KT1_CASE("ECOR-CANCEL-DECAY", "an abandoned site, mobile unit or factory loses p
 	w.units[7] = {SITE, 0, {100, 100, 1}};                       // finished
 	w.units[8] = {SITE, 0, {0, 100, 0}};                         // not started
 	w.units[9] = {SITE, 0, {2, 100, 0.03125f}};                  // nearly nothing left
+	w.removed = [&](UnitId id) {
+		KT1_CHECK(id == 9 && c.NoRefund(id));
+		c.Destroyed(id);
+		c.Forget(id);
+	};
 	const UnitId targets[] = {4};
 	c.Decay(targets, w);                                         // the units there already are taken up
 	const float build = 0.5f - 0.125f * 4 / 10;
-	KT1_CHECK(w.Take({"decay 3 45 " + Num(build), "decay 5 45 " + Num(build), "decay 6 45 " + Num(build), "decay 9 0 0"}));
-	KT1_CHECK(c.Abandoned() == 4 && c.Has(Flag::Abandoned, 3) && c.Unfinished() == 7);
+	KT1_CHECK(w.Take({"decay 3 45 " + Num(build), "decay 5 45 " + Num(build), "decay 6 45 " + Num(build), "destroy 9"}));
+	KT1_CHECK(!w.Valid(9) && w.Valid(8));
+	KT1_CHECK(c.Abandoned() == 3 && c.Has(Flag::Abandoned, 3) && c.Unfinished() == 6);
 	c.Decay(targets, w);
 	KT1_CHECK(w.did.size() == 3 && w.units[3].h.health == w.units[3].h.build * 100);   // never above the progress's share
 	w.did.clear();
@@ -218,7 +224,6 @@ KT1_CASE("ECOR-CANCEL-DECAY", "an abandoned site, mobile unit or factory loses p
 	c.Decay(targets, w);
 	KT1_CHECK(!c.Has(Flag::Abandoned, 3));
 	c.Finished(3, w);
-	c.Destroyed(9);
 	KT1_CHECK(c.Unfinished() == 5);
 	// seeded once: a unit that comes later is known from its call-in alone
 	w.units[10] = {SITE};
