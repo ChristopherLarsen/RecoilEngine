@@ -89,6 +89,8 @@ constexpr Num LAW_PACE = 0.84;
 constexpr Num LAW_GAIN_GROUND = 3.9;
 constexpr Num LAW_GAIN_AIR = 1.52;   // DESIGN (FRM-002 v2): near the original's 1.5
 Num LawWant(Num lag, Num refLag, Num slowest, Num ownSpeed, bool fly);
+// The lag loop visits capped members only. If the pace setter is already at top speed it is absent from that sample.
+Num TravelWant(Num lag, Num refLag, Num cappedSlowest, Num ownSpeed, bool fly, const HoldRecord& held, const SpeedValues& speed);
 // R16: a member faster than the group's slowest, far enough behind the median lag to hold the front back
 bool Trails(Num lag, Num median, bool faster);
 bool SlowestFar(Num excess);

@@ -81,6 +81,14 @@ Num LawWant(Num lag, Num refLag, Num slowest, Num ownSpeed, bool fly) {
 	return std::min(ownSpeed, scale * slowest * LAW_PACE);
 }
 
+Num TravelWant(Num lag, Num refLag, Num cappedSlowest, Num ownSpeed, bool fly, const HoldRecord& held, const SpeedValues& speed) {
+	// FRM-001 R10: at full pace CapOnMove leaves the slowest members uncapped. A correction based on the
+	// faster subset's midpoint would drive that subset away from the members setting the group's pace.
+	const Num pace = GroupPace(held.slowest, speed);
+	if (held.slowest > 0 && pace >= held.slowest) return std::min(ownSpeed, pace);
+	return LawWant(lag, refLag, cappedSlowest, ownSpeed, fly);
+}
+
 Num MedianLag(std::vector<Num> lags) {
 	if (lags.empty()) return 0;
 	std::sort(lags.begin(), lags.end());

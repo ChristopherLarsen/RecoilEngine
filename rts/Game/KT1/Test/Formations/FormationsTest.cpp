@@ -491,6 +491,26 @@ KT1_CASE("FRM-CORE-LAW", "formation speed law, per layer: aircraft capped too, t
 	KT1_CHECK_EQ(LawWant(115, 15, 10, 12, false), static_cast<Num>(12));                            // far behind: its own top speed, never over
 }
 
+KT1_CASE("FRM-TRAVEL-UNCAPPED", "FRM-001-J: the slowest members set the travel pace even when only faster members need a cap") {
+	// Four members of each speed, in elmos per second. Only the faster eight reach the lag loop.
+	SpeedValues speed;
+	HoldRecord held;
+	held.slowest = 12;
+	const Num pace = GroupPace(held.slowest, speed);
+	KT1_CHECK_EQ(pace, Num(12));
+	KT1_CHECK(!CapOnMove(true, 12, false, pace, 12));
+	for (const Num own: {Num(20), Num(32)}) {
+		KT1_CHECK(CapOnMove(true, 12, false, pace, own));
+		for (const Num lag: {Num(55), Num(60), Num(65)})
+			KT1_CHECK_EQ(TravelWant(lag, 60, 20, own, false, held, speed), pace);
+	}
+	// A reduced pace still places all three speeds in the feedback loop.
+	speed.paceFactor = Num(0.85);
+	KT1_CHECK(CapOnMove(true, 12, false, GroupPace(12, speed), 12));
+	for (const bool fly: {false, true})
+		KT1_CHECK_EQ(TravelWant(61, 60, 12, 20, fly, held, speed), LawWant(61, 60, 12, 20, fly));
+}
+
 KT1_CASE("FRM-CORE-REST", "frm_formations.lua at rest: retry, back point, turn step and the settle time") {
 	HoldRecord h;
 	h.x = 100;

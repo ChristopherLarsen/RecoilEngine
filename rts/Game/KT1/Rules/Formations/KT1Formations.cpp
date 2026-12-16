@@ -732,7 +732,7 @@ void Formations::Lags() {
 				CUnit* u = Doors::Unit(lags[i].first);
 				F::HoldRecord& m = state.held[lags[i].first];
 				const bool fly = InfoOf(*u).fly;
-				const Num want = F::LawWant(lags[i].second, fly ? airRef : groundRef, fly ? airSlowest : groundSlowest, owns[i], fly);
+				const Num want = F::TravelWant(lags[i].second, fly ? airRef : groundRef, fly ? airSlowest : groundSlowest, owns[i], fly, m, g.speed);
 				const bool inForce = u->moveType == nullptr || u->moveType->GetMaxWantedSpeed() == static_cast<float>(want) / GAME_SPEED;
 				if (m.boostSet && m.boost == want && inForce) continue;
 				m.boostSet = true;
