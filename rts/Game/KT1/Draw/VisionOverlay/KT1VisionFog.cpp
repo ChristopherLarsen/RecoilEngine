@@ -67,10 +67,11 @@ constexpr VisionFog::Tint OUTSIDE = {0.70f, 0.70f, 0.67f};   // PARITY away batc
 const std::string LOS_MODE = "los";
 
 float LandedShare() {
-	float share = 0.52f;   // DESIGN near-parity (MOV-015 v5): the landed share, as in gamedata/hud_values' landed_vision and intelcoverage's landed_vision
+	constexpr float fallback = 0.5f; // MOV-015: half vision on landing
+	float share = fallback;
 	const Data::Node* values = HudData::Table("gamedata/hud_values");
 	const Data::Node* landed = values == nullptr ? nullptr : values->Find("landed_vision");
-	return landed != nullptr && Data::ReadNumber(landed->text, share) == Data::NumberError::Ok ? share : 0.52f;
+	return landed != nullptr && Data::ReadNumber(landed->text, share) == Data::NumberError::Ok ? share : fallback;
 }
 
 std::string Option(const char* key) {
@@ -358,6 +359,25 @@ int LSources(lua_State* L) {
 	lua_pushinteger(L, 3);
 	return 3;
 }
+// The unsynced renderer's last observed structures, for vision checks. Read
+// only the frozen entries that draw ghosts, never the hidden live unit.
+int LGhosts(lua_State* L) {
+	lua_newtable(L);
+	if (current == nullptr) return 1;
+	current->SyncFocus();
+	for (const auto& [id, ghost]: current->ghosts.All()) {
+		if (ghost.live) continue;
+		lua_createtable(L, 5, 0);
+		lua_pushinteger(L, ghost.defId); lua_rawseti(L, -2, 1);
+		lua_pushinteger(L, ghost.team); lua_rawseti(L, -2, 2);
+		lua_pushnumber(L, ghost.pos.x); lua_rawseti(L, -2, 3);
+		lua_pushnumber(L, ghost.pos.y); lua_rawseti(L, -2, 4);
+		lua_pushnumber(L, ghost.pos.z); lua_rawseti(L, -2, 5);
+		lua_rawseti(L, -2, id);
+	}
+	return 1;
+}
+
 int LGhostCount(lua_State* L) {
 	if (current != nullptr) current->SyncFocus();
 	lua_pushinteger(L, current != nullptr ? static_cast<int>(current->ghosts.All().size()) : 0);
@@ -376,6 +396,7 @@ void VisionFogRule::PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "SetDrawRadius", LSetDrawRadius);
 	LuaPushRawNamedCFunc(L, "GhostGone", LGhostGone);
 	LuaPushRawNamedCFunc(L, "GhostCount", LGhostCount);
+	LuaPushRawNamedCFunc(L, "Ghosts", LGhosts);
 	LuaPushRawNamedCFunc(L, "Sources", LSources);
 }
 
