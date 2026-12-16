@@ -20,7 +20,7 @@ void DrawTargetBeams() {
 	static std::vector<float3> ends;   // muzzle, target pairs
 	ends.clear();
 	for (const CUnit* u: unitHandler.GetActiveUnits()) {
-		if (u->isDead || u->beingBuilt) continue;
+		if (!u->CanUpdateWeapons()) continue;
 		if (!gu->spectatingFullView && !losHandler->InLos(u, gu->myAllyTeam)) continue;
 		for (const CWeapon* w: u->weapons) {
 			if (!w->kt1TargetBeam || !w->HaveTarget()) continue;

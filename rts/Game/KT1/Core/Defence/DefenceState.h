@@ -79,7 +79,7 @@ public:
 	virtual ~DefenceWorld() = default;
 	virtual bool UnitPosition(int32_t unit, float (&p)[3]) = 0;
 	virtual int32_t AllyTeam(int32_t unit) = 0;
-	virtual bool BeingBuilt(int32_t unit) = 0;
+	virtual bool Inactive(int32_t unit) = 0;
 	virtual bool MissilePosition(int32_t projectile, float (&p)[3]) = 0;
 	virtual int32_t PeriodOverride(int32_t unit) = 0;            // design/rules.lua fire_period by unit def, steps; NONE
 	virtual void Shot(int32_t unit, int32_t step, int32_t missile) = 0;         // GG.CmbDefence.shots

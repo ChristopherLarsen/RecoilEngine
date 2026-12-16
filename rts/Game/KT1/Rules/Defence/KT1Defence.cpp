@@ -108,9 +108,9 @@ public:
 		const CUnit* u = unit >= 0 ? unitHandler.GetUnit(unit) : nullptr;
 		return u != nullptr ? u->allyteam : NONE;
 	}
-	bool BeingBuilt(int32_t unit) override {
+	bool Inactive(int32_t unit) override {
 		const CUnit* u = unitHandler.GetUnit(unit);
-		return u != nullptr && u->beingBuilt;
+		return u == nullptr || !u->CanUpdateWeapons();
 	}
 	bool MissilePosition(int32_t projectile, float (&p)[3]) override {
 		const CProjectile* m = projectileHandler.GetProjectileBySyncedID(projectile);

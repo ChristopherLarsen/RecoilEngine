@@ -18,7 +18,8 @@ public:
 	std::vector<int32_t> shots, kills;
 	bool UnitPosition(int32_t u, float (&p)[3]) override { auto& v = units[u]; p[0] = v[0]; p[1] = v[1]; p[2] = v[2]; return true; }
 	int32_t AllyTeam(int32_t u) override { return ally[u]; }
-	bool BeingBuilt(int32_t) override { return false; }
+	bool inactive = false;
+	bool Inactive(int32_t) override { return inactive; }
 	bool MissilePosition(int32_t m, float (&p)[3]) override {
 		auto it = missiles.find(m);
 		if (it == missiles.end()) return false;
@@ -43,6 +44,24 @@ DefenceState Make() {
 	return s;
 }
 } // namespace
+
+KT1_CASE("DEF-INACTIVE", "temporary disable preserves shared cooldown and resumes on reactivation") {
+	DefenceState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0};
+	w.ally[5] = 0;
+	s.shares = true;
+	s.weapons[1].roster = true;
+	s.DefenderCreated(5, {{1, 1}});
+	s.MissileCreated(40, 1, 1, MissileKind::Rocket);
+	w.missiles[40] = {100, 0, 0};
+	w.inactive = true;
+	Step(s, 10, StepValues{0.5f, 0}, w);
+	KT1_CHECK(w.shots.empty() && w.kills.empty() && s.SharedReady(5) == 0);
+	w.inactive = false;
+	Step(s, 11, StepValues{0.5f, 0}, w);
+	KT1_CHECK(w.shots.size() == 1 && s.SharedReady(5) == 41);
+}
 
 KT1_CASE("DEF-NEAREST", "CMB-015 R1, R2: the nearest enemy missile in range, one shot per period; a tie takes the lower id") {
 	DefenceState s = Make();

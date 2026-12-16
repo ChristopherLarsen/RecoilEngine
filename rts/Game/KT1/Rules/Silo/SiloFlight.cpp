@@ -173,7 +173,7 @@ void Silo::Redirect(int32_t id, Missile& m, int32_t f) {
 		const Def& r = state.Of(u->unitDef->id);
 		if (!r.redirectRange || teamHandler.AlliedTeams(u->team, m.team)) continue;
 		const auto ready = state.redirectReady.find(u->id);
-		if (f < (ready != state.redirectReady.end() ? ready->second : 0) || u->beingBuilt || !u->activated) continue;
+		if (f < (ready != state.redirectReady.end() ? ready->second : 0) || !u->CanUpdateWeapons() || !u->activated) continue;
 		if (!(tactical ? r.redirectTactical : r.redirectStrategic)) continue;
 		float mx, mz;
 		SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
@@ -205,7 +205,7 @@ void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 	const CUnit* u = Unit(unit);
 	SI::SiloUnit& s = state.silos[unit];
 	const Def& d = state.Of(s.def);
-	if (u == nullptr) return;
+	if (u == nullptr || !u->CanUpdateWeapons()) return;
 	int32_t pick = 0, pickAt = 0;
 	for (const int32_t id : state.missiles) {
 		Missile& m = state.all[id];
@@ -216,7 +216,7 @@ void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 		const int32_t at = m.engageable.emplace(unit, f).first->second;
 		if (pick == 0 || at < pickAt) { pick = id; pickAt = at; }
 	}
-	if (pick == 0 || s.store < 1 || f < s.readyAt || u->beingBuilt) return;
+	if (pick == 0 || s.store < 1 || f < s.readyAt) return;
 	Missile& m = state.all[pick];
 	float mx, mz;
 	SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, mx, mz);
@@ -363,7 +363,7 @@ void Silo::Missiles(int32_t f) {
 void Silo::Defences(int32_t f) {
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
 		const Def& a = state.Of(u->unitDef->id);
-		if (!a.abmRange || f < DefenceApi::AbmReady(u->id) || u->beingBuilt) continue;
+		if (!a.abmRange || f < DefenceApi::AbmReady(u->id) || !u->CanUpdateWeapons()) continue;
 		Missile* best = nullptr;
 		for (const int32_t id : state.missiles) {
 			Missile& m = state.all[id];

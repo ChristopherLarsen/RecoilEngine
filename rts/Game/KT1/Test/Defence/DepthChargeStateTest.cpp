@@ -20,7 +20,7 @@ public:
 	std::vector<std::pair<int32_t, int32_t>> lures;
 	bool UnitPosition(int32_t u, float (&p)[3]) override { auto& v = units[u]; p[0] = v[0]; p[1] = v[1]; p[2] = v[2]; return true; }
 	int32_t AllyTeam(int32_t u) override { return ally[u]; }
-	bool BeingBuilt(int32_t) override { return false; }
+	bool Inactive(int32_t) override { return false; }
 	bool MissilePosition(int32_t m, float (&p)[3]) override {
 		auto it = missiles.find(m);
 		if (it == missiles.end()) return false;

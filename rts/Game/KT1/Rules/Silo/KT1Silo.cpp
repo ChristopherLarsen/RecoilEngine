@@ -185,7 +185,7 @@ void Silo::Destroyed(int32_t u) {
 bool Silo::Launch(int32_t id, float x, float y, float z, int32_t target, Launched& out) {
 	const auto it = state.silos.find(id);
 	const CUnit* u = Unit(id);
-	if (it == state.silos.end() || u == nullptr) return false;
+	if (it == state.silos.end() || u == nullptr || !u->CanUpdateWeapons()) return false;
 	SI::SiloUnit& s = it->second;
 	const Def& d0 = state.Of(s.def);
 	const SI::Values& E = state.values;
@@ -262,7 +262,8 @@ int32_t Silo::Allow(int32_t id, int32_t /*def*/, int32_t cmd, const std::vector<
 		if (!silo || p.empty() || u == nullptr) return REFUSE_LAUNCH;
 		const Def& d = state.Of(it->second.def);
 		if (SI::ManualKind(d) != (cmd == CMD_TACTICAL ? SI::Kind::Tactical : SI::Kind::Strategic)) return REFUSE_LAUNCH;
-		if (u->beingBuilt) return REFUSE_LAUNCH;
+		if (u->beingBuilt || u->isDead) return REFUSE_LAUNCH;
+		if (!u->CanUpdateWeapons()) return YES;   // a temporary disable keeps the order queued
 		// SPC-004 v4 R6 (queued behind a move: measured on a mobile launcher) and UI-153 v10 R2 (a queued launch has its waypoint): a
 		// launch queued behind other orders stands in the queue on every launcher and is carried out in Fallback when it reaches the front
 		if (shift && !u->commandAI->commandQue.empty()) return YES;
@@ -302,7 +303,10 @@ void Silo::Fallback(int32_t id, int32_t cmd, const std::vector<float>& p, int32_
 	CUnit* u = Unit(id);
 	bool inBand = true;
 	const SI::FireAt a = Plan(id, p, inBand);
-	if (u != nullptr && SI::HoldsLaunch(a, u->fireState == FIRESTATE_HOLDFIRE)) { remove = false; return; }   // 06-032: held on hold fire
+	if (u != nullptr && a != SI::FireAt::Fail && (!u->CanUpdateWeapons() || SI::HoldsLaunch(a, u->fireState == FIRESTATE_HOLDFIRE))) {
+		remove = false;
+		return;
+	}
 	if (a == SI::FireAt::Fire || a == SI::FireAt::Fail) {
 		state.queuedAt.erase(q);
 		if (u != nullptr && u->moveType != nullptr && state.Of(it->second.def).mobile && Check::MayWrite())
