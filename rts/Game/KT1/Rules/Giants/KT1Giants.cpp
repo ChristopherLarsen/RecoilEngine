@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 rule: Giants (version 1). Two behaviours of the T4 stand-in giants, read from unit customParams (band abilities):
+// KT1 rule: Giants (version 2). Two behaviours of the T4 stand-in giants, read from unit customParams (band abilities):
 //   13-024 rotating barrels: a unit with spc_barrel_count turns its piece "barrels" one barrel on (360/n degrees about z)
 //          each time its first weapon fires (reloadStatus moves forward). As the original: a six-barrel drum that steps
 //          to the next barrel per shot (visual only).
@@ -13,8 +13,7 @@
 // Replaces:   nothing (no gadget had it)
 // Switch:     mod option kt1_giants = 0 / 1; on by default; family combat. No check mode
 // Unit data:  customParams spc_barrel_count; spc_tractor_* (game design/bands/land_mega.toml)
-// State:      per giant: barrel step, last reload; held target and next grab/damage frame. Not saved: a loaded game drops
-//             held targets and they walk free (Persist::Stateless)
+// State:      per giant: barrel step, last reload; held target and next grab/damage frame. Earlier saves start without held units.
 // Writes:     piece turns (script Turn), unit position (Move), damage and kill
 // Determinism: units scanned by id ascending
 
@@ -22,7 +21,8 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
-#include <unordered_map>
+#include <map>
+#include "Game/KT1/Core/Registry/SaveChunks.h"
 #include <unordered_set>
 
 #include "Game/KT1/Data/LuaParams.h"
@@ -53,7 +53,81 @@ int Tier(const CUnit* u) { return static_cast<int>(ParamNumber(u->unitDef->custo
 
 class Giants : public Rule {
 public:
-	Giants() : Rule({NAME, 1, true, "", true, false, false, Core::Registry::Persist::Stateless}) {}
+	Giants() : Rule({NAME, 2, true, "", true, false, false, Core::Registry::Persist::Saved}) {}
+
+	// Save only live handles, in unit-ID order. Sync IDs protect against
+	// recycled slots within a match. They are local, not part of the wire data.
+	void Save(Core::Registry::Writer& out) const override {
+		for (const auto& [id, c] : claws) {
+			if (!Current(id, c.owner)) continue;
+			out.I32(id);
+			out.I32(Current(c.target, c.instance) ? c.target : -1);
+			out.I32(c.nextGrab);
+			out.I32(c.nextHurt);
+		}
+		out.I32(-1);
+		for (const auto& [id, b] : barrels) {
+			if (!Current(id, b.owner)) continue;
+			out.I32(id);
+			out.I32(b.step);
+			out.I32(b.lastReload);
+		}
+		out.I32(-1);
+	}
+
+	bool Load(Core::Registry::Reader& in, uint32_t version) override {
+		if (version != 1) return false;
+		decltype(claws) loadedClaws;
+		decltype(barrels) loadedBarrels;
+		decltype(held) loadedHeld;
+		while (in.Ok()) {
+			const int id = in.I32();
+			if (id == -1) break;
+			const CUnit* g = unitHandler.GetUnit(id);
+			if (!g || g->isDead || !g->unitDef || loadedClaws.contains(id)
+					|| ParamNumber(g->unitDef->customParams, "spc_tractor_range", 0) <= 0) return false;
+			Claw& c = loadedClaws[id];
+			c.owner = g->GetSyncID();
+			c.target = in.I32();
+			c.nextGrab = in.I32();
+			c.nextHurt = in.I32();
+			if (c.nextGrab < 0 || c.nextHurt < 0) return false;
+			if (c.target == -1) continue;
+			const CUnit* t = unitHandler.GetUnit(c.target);
+			if (!t || t->isDead || t == g || !loadedHeld.insert(c.target).second) return false;
+			c.instance = t->GetSyncID();
+		}
+		while (in.Ok()) {
+			const int id = in.I32();
+			if (id == -1) break;
+			const CUnit* g = unitHandler.GetUnit(id);
+			if (!g || g->isDead || !g->unitDef || loadedBarrels.contains(id)) return false;
+			Barrel& b = loadedBarrels[id];
+			b.owner = g->GetSyncID();
+			b.step = in.I32();
+			b.lastReload = in.I32();
+			// Resolve model piece indices from the restored script on first use.
+			if (b.step < 0 || b.step >= ParamNumber(g->unitDef->customParams, "spc_barrel_count", 0)) return false;
+		}
+		if (!in.Ok() || !in.AtEnd()) return false;
+		claws.swap(loadedClaws);
+		barrels.swap(loadedBarrels);
+		held.swap(loadedHeld);
+		return true;
+	}
+
+	bool LoadWithoutChunk() override {
+		// Earlier versions tracked no persistent giant actions.
+		claws.clear();
+		barrels.clear();
+		held.clear();
+		return true;
+	}
+
+	static bool Current(int id, std::int64_t instance) {
+		const CUnit* u = unitHandler.GetUnit(id);
+		return u && !u->isDead && u->GetSyncID() == instance;
+	}
 
 	void GameFrame(int frame) override {
 		// Drop old handles before the next owner of a recycled ID can act.
@@ -122,6 +196,8 @@ private:
 	bool Grabbable(const CUnit* g, const CUnit* t) const {
 		if (t == g || t->isDead || t->beingBuilt || t->GetTransporter() || teamHandler.Ally(g->allyteam, t->allyteam)) return false;
 		if (t->unitDef->IsImmobileUnit() || Tier(t) >= 4 || held.count(t->id) != 0) return false;
+		const auto& cp = t->unitDef->customParams;
+		if (ParamNumber(cp, "command_unit", 0) != 0 || Data::ParamIs(cp, "icon_cmd", "support") || Data::ParamIs(cp, "icon_cmd", "cmd")) return false;
 		if (!t->unitDef->canfly && t->IsInWater()) return false;   // naval
 		return true;
 	}
@@ -166,8 +242,8 @@ private:
 	}
 
 	std::vector<int> owners;
-	std::unordered_map<int, Barrel> barrels;
-	std::unordered_map<int, Claw> claws;
+	std::map<int, Barrel> barrels;
+	std::map<int, Claw> claws;
 	std::unordered_set<int> held;
 };
 
