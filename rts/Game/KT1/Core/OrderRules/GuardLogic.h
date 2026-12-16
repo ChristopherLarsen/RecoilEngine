@@ -97,6 +97,11 @@ bool FactoryAssistsFactory(const Orders::DefFacts& def, Orders::CommandKind kind
 struct AssistPick {
 	int32_t index = -1;   // -1: nothing to take
 	bool remove = false;
+	// An order rejected by the helper must not cost the leader a slot.
+	uint32_t TransferredTag(std::span<const uint32_t> tags, bool accepted) const {
+		if (!accepted || !remove || index < 0 || static_cast<std::size_t>(index) >= tags.size()) return 0;
+		return tags[index];
+	}
 };
 AssistPick PickAssistSlot(std::span<const int32_t> queueDefs, std::span<const uint8_t> buildable, bool repeat);
 bool DefAccepts(const Orders::DefFacts& def, Orders::CommandKind kind);      // ord_edge.lua R6 (spc_accepts)

@@ -324,25 +324,32 @@ const CUnit* GuardedFactory(const CUnit& u, const CFactoryCAI& cai) {
 
 void FactoryAssist() {
 	std::vector<int32_t> defs;
+	std::vector<uint32_t> tags;
 	std::vector<uint8_t> buildable;
 	for (CUnit* u : unitHandler.GetActiveUnits()) {
 		const CFactory* f = dynamic_cast<const CFactory*>(u);
 		CFactoryCAI* cai = dynamic_cast<CFactoryCAI*>(u->commandAI);
-		if (f == nullptr || cai == nullptr || f->curBuild != nullptr || !cai->commandQue.empty()) continue;
+		if (f == nullptr || cai == nullptr || f->isDead || f->beingBuilt || f->IsStunned() || f->curBuild != nullptr || !cai->commandQue.empty()) continue;
 		const CUnit* g = GuardedFactory(*u, *cai);
-		if (g == nullptr) continue;
+		if (g == nullptr || g->isDead) continue;
 		defs.clear();
+		tags.clear();
 		buildable.clear();
 		for (const Command& c : g->commandAI->commandQue) {
 			if (c.GetID() >= 0) continue;
 			defs.push_back(-c.GetID());
+			tags.push_back(c.GetTag());
 			buildable.push_back(cai->buildOptions.find(-c.GetID()) != cai->buildOptions.end() ? 1 : 0);
 		}
 		const Core::OrderRules::AssistPick pick = Core::OrderRules::PickAssistSlot(defs, buildable, g->commandAI->repeatOrders);
-		if (pick.index < 0) continue;
+		if (pick.index < 0 || (pick.remove && tags[pick.index] == 0)) continue;
 		const int def = defs[pick.index];
-		u->commandAI->GiveCommand(Command(-def));
-		if (pick.remove) g->commandAI->GiveCommand(Command(-def, RIGHT_MOUSE_KEY));   // the engine drops the last of that def
+		// A delegated build is a single job, even when the helper mirrors the
+		// leader's repeat flag. Its next job must come from the leader again.
+		cai->GiveCommand(Command(-def, INTERNAL_ORDER));
+		const bool accepted = !cai->commandQue.empty() && cai->commandQue.front().GetID() == -def;
+		if (const uint32_t tag = pick.TransferredTag(tags, accepted); tag != 0)
+			g->commandAI->GiveCommand(Command(CMD_REMOVE, CONTROL_KEY, static_cast<float>(tag)));
 	}
 }
 
