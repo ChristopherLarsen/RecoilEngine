@@ -93,7 +93,7 @@ public:
 		IPath::Path medResPath;
 		IPath::Path maxResPath;
 
-		IPath::SearchResult searchResult;
+		IPath::SearchResult searchResult = IPath::Error;
 
 		// request definition; start is const after ctor
 		float3 start;
@@ -274,7 +274,7 @@ private:
 	}
 
 
-	static void FinalizePath(MultiPath* path, const float3 startPos, const float3 goalPos, const bool cantGetCloser);
+	static void FinalizePath(MultiPath* path, const float3 startPos, const float3 goalPos);
 
 	void LowRes2MaxRes(MultiPath& path, const float3& startPos, const CSolidObject* owner, bool synced) const;
 
@@ -299,6 +299,7 @@ private:
 	spring::unordered_map<unsigned int, MultiPath> pathMap;
 
 	unsigned int nextPathID;
+	int pathRequestCap = -1; // mod options belong to this match
 
 	std::int32_t frameNumToRefreshPathStateWorkloadRatio = 0;
 	std::uint32_t pathStateWorkloadRatio = 0;

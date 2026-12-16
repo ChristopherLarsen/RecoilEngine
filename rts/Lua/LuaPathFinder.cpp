@@ -150,9 +150,8 @@ static int path_next(lua_State* L)
 	const bool synced = CLuaHandle::GetHandleSynced(L);
 	const float3 point = pathManager->NextWayPoint(nullptr, pathID, 0, callerPos, minDist, synced);
 
-	if ((point.x == -1.0f) &&
-	    (point.y == -1.0f) &&
-	    (point.z == -1.0f)) {
+	// Both path managers return -XZVector (-1, 0, -1) when no waypoint remains.
+	if (point.x == -1.0f && point.z == -1.0f) {
 		return 0;
 	}
 

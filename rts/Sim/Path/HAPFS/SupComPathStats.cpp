@@ -3,10 +3,10 @@
 #include "SupComPathStats.h"
 
 #include "Game/GameSetup.h"
+#include "Game/KT1/Core/Move/PathQueue.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Lua/LuaUtils.h"
 
-#include <cstdlib>
 #include <string>
 
 namespace {
@@ -52,17 +52,7 @@ void SupComPathStats::PushUnsyncedRead(lua_State* L)
 
 int SupComPathStats::PathRequestCap()
 {
-	static int cap = -1;
-	if (cap < 0) {
-		cap = DEFAULT_CAP;
-		const auto& mo = CGameSetup::GetModOptions();
-		const auto it = mo.find("path_request_cap");
-		if (it != mo.end()) {
-			char* end = nullptr;
-			const long v = std::strtol(it->second.c_str(), &end, 10);
-			if (end != it->second.c_str() && v >= 0)
-				cap = int(v);
-		}
-	}
-	return cap;
+	const auto& options = CGameSetup::GetModOptions();
+	const auto it = options.find("path_request_cap");
+	return it == options.end() ? DEFAULT_CAP : KT1::Core::PathQueue::ParseCap(it->second, DEFAULT_CAP);
 }

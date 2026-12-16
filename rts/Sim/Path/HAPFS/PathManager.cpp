@@ -3,6 +3,7 @@
 // #undef NDEBUG
 
 #include "PathManager.h"
+#include "Game/KT1/Core/Move/PathQueue.h"
 #include "System/Threading/SupComPathRequests.h"
 #include "PathingState.h"
 #include "PathConstants.h"
@@ -245,7 +246,7 @@ std::int64_t CPathManager::PostFinalizeRefresh()
 	return (dt.toMilliSecsi());
 }
 
-void CPathManager::FinalizePath(MultiPath* path, const float3 startPos, const float3 goalPos, const bool cantGetCloser)
+void CPathManager::FinalizePath(MultiPath* path, const float3 startPos, const float3 goalPos)
 {
 	ZoneScoped;
 	IPath::Path* sp = &path->lowResPath;
@@ -267,7 +268,9 @@ void CPathManager::FinalizePath(MultiPath* path, const float3 startPos, const fl
 	if (!path->medResPath.path.empty() && !path->lowResPath.path.empty())
 		path->lowResPath.path.back() = path->medResPath.path.front();
 
-	if (cantGetCloser)
+	// A bounded search may stop at the closest reachable point. Replacing it
+	// with the requested goal would add a segment that was never searched.
+	if (path->searchResult != IPath::Ok)
 		return;
 
 
@@ -412,12 +415,14 @@ IPath::SearchResult CPathManager::ArrangePath(
 	if (heurGoalDist2D > searchDistances[PATH_MED_RES]) {
 		pfDef->DisableConstraint(true);
 
-		// we can only have a low-res result at this point
-		pathObjects[PATH_LOW_RES]->path.clear();
-		pathObjects[PATH_LOW_RES]->squares.clear();
+		// Keep the route belonging to the winning search. A failed fallback must
+		// not erase the low-resolution route to the closest reachable point.
+		const auto fallback = ownPathFinders[PATH_MED_RES]->GetPath(*moveDef, *pfDef, caller, startPos, *pathObjects[PATH_MED_RES], nodeLimits[PATH_MED_RES]);
+		const int discarded = fallback <= bestResult ? PATH_LOW_RES : PATH_MED_RES;
+		pathObjects[discarded]->path.clear();
+		pathObjects[discarded]->squares.clear();
+		bestResult = std::min(bestResult, fallback);
 
-		bestResult = std::min(bestResult, ownPathFinders[PATH_MED_RES]->GetPath(*moveDef, *pfDef, caller, startPos, *pathObjects[PATH_MED_RES], nodeLimits[PATH_MED_RES]));
-		
 		// if (debugLoggingActive == currentThread){
 		// 	LOG("Last ditched pathing attempt result is", bestResult);
 		// }
@@ -474,7 +479,10 @@ unsigned int CPathManager::RequestPath(
 		auto searchView = registry.view<PathSearch>();
 		for ( entt::entity entity : searchView ) {
 			auto& search = searchView.get<PathSearch>(entity);
-			if (search.caller == caller) {
+			if (caller != nullptr && search.caller == caller) {
+				// A new destination replaces the whole route. Leaving the extension tag here
+				// would refine an empty path and leave its result permanently pending.
+				registry.remove<PathExtension>(entity);
 				existingSearch = &search;
 				break;
 			}
@@ -540,6 +548,7 @@ CPathManager::MultiPath CPathManager::IssuePathRequest(
 		arrangeTimer.emplace(hashString("Sim::PathRequests::Arrange"));
 	const IPath::SearchResult result = ArrangePath(&newPath, moveDef, startPos, goalPos, caller);
 	arrangeTimer.reset();
+	newPath.searchResult = result;
 	if (result != IPath::Error) {
 		if (newPath.maxResPath.path.empty()) {
 			if (result != IPath::CantGetCloser) {
@@ -560,10 +569,8 @@ CPathManager::MultiPath CPathManager::IssuePathRequest(
 			}
 		}
 
-		FinalizePath(&newPath, startPos, goalPos, result == IPath::CantGetCloser);
+		FinalizePath(&newPath, startPos, goalPos);
 	}
-	newPath.searchResult = result;
-
 	return newPath;
 }
 
@@ -608,6 +615,10 @@ void CPathManager::LowRes2MaxRes(MultiPath& multiPath, const float3& startPos, c
 	auto maxResPF = &maxResPFs[(SupComThreading::pathLane >= 0) ? SupComThreading::pathLane : ThreadPool::GetThreadNum()]; // supcom: PathLanes
 
 	const IPath::SearchResult result = maxResPF->GetPath(*multiPath.moveDef, pfd, owner, startPos, maxResPath, MAX_SEARCHED_NODES_ON_REFINE);
+
+	// Final refinement can hit its node limit even when the coarse search succeeded.
+	if (lowResPath.path.empty() && result == IPath::GoalOutOfRange)
+		multiPath.searchResult = result;
 
 	// If no refined path could be found, set goal as desired goal.
 	if (result == IPath::CantGetCloser || result == IPath::Error) {
@@ -668,27 +679,30 @@ float3 CPathManager::NextWayPoint(
 
 	assert(multiPath->peDef.synced == synced);
 
-	#define EXTEND_PATH_POINTS(curResPts, nxtResPts, dist) ((!curResPts.empty() && (curResPts.back()).SqDistance2D(callerPos) < Square((dist))) || nxtResPts.size() <= 2)
-	const bool extendMaxResPath = EXTEND_PATH_POINTS(lowResPath.path, maxResPath.path, MAXRES_SEARCH_DISTANCE_EXT);
-	#undef EXTEND_PATH_POINTS
+	using KT1::Core::PathQueue::Refinement;
+	const auto nextSegment = [&]() {
+		const bool nearSegment = !lowResPath.path.empty() && lowResPath.path.back().SqDistance2D(callerPos) < Square(MAXRES_SEARCH_DISTANCE_EXT);
+		return KT1::Core::PathQueue::NextSegment(!lowResPath.path.empty(), maxResPath.path.size(), nearSegment, synced, owner != nullptr);
+	};
 
 	// This position is used to resolve maxres query start points.
 	// In longer paths, if this isn't updated to the caller's current
 	// position, then the query will produce incorrect results.
 	multiPath->peDef.wsStartPos = callerPos;
 
-	// check whether the max-res path needs extending through
-	// recursive refinement of its lower-resolution segments
-	// if so, check if the med-res path also needs extending
-	if (extendMaxResPath && (!synced)) {
+	// Lua scratch paths are immediate even in synced code. Refine the local copy:
+	// recursing by ID would fetch the previous segment again before it was saved.
+	const auto refine = [&]() {
 		assert(!ThreadPool::IsInMultiThreadedSection());
 		LowRes2MaxRes(*multiPath, callerPos, owner, synced);
-		FinalizePath(multiPath, callerPos, multiPath->finalGoal, multiPath->searchResult == IPath::CantGetCloser);
-	}
+		FinalizePath(multiPath, callerPos, multiPath->finalGoal);
+	};
+	if (nextSegment() == Refinement::Immediate)
+		refine();
 
 	float3 waypoint = noPathPoint;
 
-	do {
+	for (;;) {
 		// eat waypoints from the max-res path until we
 		// find one that lies outside the search-radius
 		// or equals the goal
@@ -709,23 +723,16 @@ float3 CPathManager::NextWayPoint(
 				// this so waypoint will have been set to it (during previous
 				// iteration) if we end up here
 			} else {
-				if (!synced) {
-					waypoint = NextWayPoint(owner, pathID, numRetries + 1, callerPos, radius, synced);
-					break;
+				if (nextSegment() == Refinement::Immediate) {
+					if (numRetries >= MAX_PATH_REFINEMENT_DEPTH) break;
+					++numRetries;
+					refine();
+					continue;
 				}
-				// direct to the nearest lower-res waypoint as a fallback until the path can be expanded.
-				// this creates the next step, so it will be checked very regularly until the path is
-				// extended.
-				if (waypoint == noPathPoint) {
-					auto createTempWaypointFromLowerRes = [&createTempWaypoint, &callerPos, radius](IPath::Path& path) {
-						float3 waypoint = createTempWaypoint(callerPos, path.path.back());
-						if ((callerPos.SqDistance2D(waypoint) < Square(radius)) && (waypoint != path.pathGoal))
-							path.path.pop_back();
-						return waypoint;
-					};
-
-					waypoint = createTempWaypointFromLowerRes(lowResPath);
-				}
+				// Refinement owns the coarse cursor. Even a large waypoint radius
+				// must not discard the segment while its search waits in the queue.
+				if (waypoint == noPathPoint)
+					waypoint = createTempWaypoint(callerPos, lowResPath.path.back());
 			}
 
 			break;
@@ -734,12 +741,12 @@ float3 CPathManager::NextWayPoint(
 			waypoint = maxResPath.path.back() * XZVector;
 			maxResPath.path.pop_back();
 		}
-	} while ((callerPos.SqDistance2D(waypoint) < Square(radius)) && (waypoint != maxResPath.pathGoal));
+		if (callerPos.SqDistance2D(waypoint) >= Square(radius) || waypoint == maxResPath.pathGoal)
+			break;
+	}
 
-	// check whether the max-res path needs extending through
-	// recursive refinement of its lower-resolution segments
-	// if so, check if the med-res path also needs extending
-	if (extendMaxResPath && synced) {
+	// Consuming several nearby points can make the next segment due on this call.
+	if (nextSegment() == Refinement::Queued) {
 		std::lock_guard<std::mutex> lock(pathMapUpdate);
 
 		PathSearch* existingSearch = nullptr;
@@ -763,7 +770,7 @@ float3 CPathManager::NextWayPoint(
 			entt::entity pathExtendEntity = registry.create();
 			registry.emplace<PathSearch>(pathExtendEntity
 					, const_cast<CSolidObject*>(owner) // TODO: sort this const issue out
-					, owner->moveDef, startPos, multiPath->peDef.wsGoalPos, radius, pathID);
+					, multiPath->moveDef, startPos, multiPath->peDef.wsGoalPos, radius, pathID);
 			registry.emplace<PathExtension>(pathExtendEntity, ExtendPathResType::EXTEND_MAX_RES );
 		}
 	}
@@ -796,7 +803,7 @@ CPathManager::MultiPath CPathManager::ExpandCurrentPath(
 	multiPath->peDef.wsStartPos = callerPos;
 
 	LowRes2MaxRes(*multiPath, callerPos, owner, true);
-	FinalizePath(multiPath, callerPos, multiPath->finalGoal, multiPath->searchResult == IPath::CantGetCloser);
+	FinalizePath(multiPath, callerPos, multiPath->finalGoal);
 
 	localMultiPath.updated = true;
 	return localMultiPath;
@@ -868,29 +875,14 @@ void CPathManager::Update()
 		static std::vector<entt::entity> planned;
 		static std::vector<int> perTeam(MAX_TEAMS + 1, 0);
 		planned.assign(pathSearchView.begin(), pathSearchView.end());
-		const int cap = SupComPathStats::PathRequestCap();
-		if (cap > 0 && int(planned.size()) > cap) {
-			const auto teamOf = [&pathSearchView](entt::entity e) {
+		if (pathRequestCap < 0)
+			pathRequestCap = SupComPathStats::PathRequestCap();
+		KT1::Core::PathQueue::Select(planned, perTeam, pathRequestCap,
+			[&pathSearchView](entt::entity e) {
 				const CSolidObject* c = pathSearchView.get<PathSearch>(e).caller;
 				return (c != nullptr && c->team >= 0 && c->team < MAX_TEAMS) ? c->team : MAX_TEAMS;
-			};
-			std::fill(perTeam.begin(), perTeam.end(), 0);
-			int most = 0;
-			for (const entt::entity e : planned)
-				most = std::max(most, ++perTeam[teamOf(e)]);
-			if (most > cap) {
-				std::sort(planned.begin(), planned.end(), [&pathSearchView](entt::entity a, entt::entity b) {
-					return (pathSearchView.get<PathSearch>(a).pathId < pathSearchView.get<PathSearch>(b).pathId);
-				});
-				std::fill(perTeam.begin(), perTeam.end(), 0);
-				size_t kept = 0;
-				for (size_t i = 0; i < planned.size(); ++i) {
-					if (++perTeam[teamOf(planned[i])] <= cap)
-						planned[kept++] = planned[i];
-				}
-				planned.resize(kept);
-			}
-		}
+			},
+			[&pathSearchView](entt::entity e) { return pathSearchView.get<PathSearch>(e).pathId; });
 		const int statRequests = int(planned.size());
 		const int statLeft = int(pathSearchView.size()) - statRequests;
 		const spring_time statStart = spring_gettime();
@@ -955,8 +947,9 @@ void CPathManager::UpdatePath(const CSolidObject* owner, unsigned int pathID)
 void CPathManager::SavePathCacheForPathId(int pathIdToSave)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const MultiPath& mpath = *GetMultiPathConst(pathIdToSave);
-	if (mpath.moveDef == nullptr) { return; }
+	const MultiPath* path = GetMultiPathConst(pathIdToSave);
+	if (path == nullptr || path->moveDef == nullptr) return;
+	const MultiPath& mpath = *path;
 
 	if (!mpath.lowResPath.path.empty()) {
 		pathingStates[PATH_LOW_RES].PromotePathForCurrentFrame
