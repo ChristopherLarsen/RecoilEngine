@@ -2404,7 +2404,9 @@ int LuaSyncedCtrl::SetUnitHealth(lua_State* L)
 					}
 				} break;
 				case hashString("build"): {
-					if ((unit->buildProgress = lua_tofloat(L, LUA_TABLE_VALUE_INDEX)) >= 1.0f)
+					const float progress = lua_tofloat(L, LUA_TABLE_VALUE_INDEX);
+					if (!std::isfinite(progress)) return luaL_error(L, "expected finite build progress");
+					if ((unit->buildProgress = std::clamp(progress, 0.0f, 1.0f)) >= 1.0f)
 						unit->FinishedBuilding(false);
 					else
 						unit->TurnIntoNanoframe();
@@ -4900,7 +4902,9 @@ int LuaSyncedCtrl::SetFeatureHealth(lua_State* L)
 	if (feature == nullptr)
 		return 0;
 
-	feature->health = std::min(feature->maxHealth, luaL_checkfloat(L, 2));
+	const float health = luaL_checkfloat(L, 2);
+	if (!std::isfinite(health)) return luaL_error(L, "expected finite feature health");
+	feature->health = std::clamp(health, 0.0f, feature->maxHealth);
 
 	if (feature->health <= 0.0f && luaL_optboolean(L, 3, false)) {
 		DestroyFeatureCommon(L, feature);
@@ -4942,7 +4946,9 @@ int LuaSyncedCtrl::SetFeatureReclaim(lua_State* L)
 	if (feature == nullptr)
 		return 0;
 
-	feature->reclaimLeft = luaL_checkfloat(L, 2);
+	const float remaining = luaL_checkfloat(L, 2);
+	if (!std::isfinite(remaining)) return luaL_error(L, "expected finite reclaim fraction");
+	feature->reclaimLeft = std::clamp(remaining, 0.0f, 1.0f);
 	return 0;
 }
 

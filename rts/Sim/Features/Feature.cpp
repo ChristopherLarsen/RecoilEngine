@@ -432,7 +432,7 @@ void CFeature::DoDamage(
 
 	// clamp in case Lua-modified damage is negative
 	health -= baseDamage;
-	health = std::min(health, def->health);
+	health = std::min(health, maxHealth);
 
 	eventHandler.FeatureDamaged(this, attacker, baseDamage, weaponDefID, projectileID);
 

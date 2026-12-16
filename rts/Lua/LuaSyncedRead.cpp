@@ -7049,7 +7049,7 @@ int LuaSyncedRead::GetFeatureAllyTeam(lua_State* L)
  * @function Spring.GetFeatureHealth
  * @param featureID FeatureID
  * @return number? health
- * @return number defHealth
+ * @return number maxHealth
  * @return number resurrectProgress
  */
 int LuaSyncedRead::GetFeatureHealth(lua_State* L)
@@ -7059,7 +7059,7 @@ int LuaSyncedRead::GetFeatureHealth(lua_State* L)
 		return 0;
 
 	lua_pushnumber(L, feature->health);
-	lua_pushnumber(L, feature->def->health);
+	lua_pushnumber(L, feature->maxHealth);
 	lua_pushnumber(L, feature->resurrectProgress);
 	return 3;
 }

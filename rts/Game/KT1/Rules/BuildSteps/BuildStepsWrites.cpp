@@ -47,15 +47,15 @@ CUnit* Writable(CB::UnitId unit) { return Check::MayWrite() ? unitHandler.GetUni
 } // namespace
 
 void EngineWorld::SetHealth(CB::UnitId unit, float health) {
-	if (CUnit* u = Writable(unit)) u->health = std::min(u->maxHealth, health);   // KT1 lint: allow direct-write Writable asks MayWrite
+	if (CUnit* u = Writable(unit)) u->health = std::clamp(health, 0.0f, u->maxHealth);   // KT1 lint: allow direct-write Writable asks MayWrite
 }
 
 // health first, then the progress: finishing raises UnitFinished with the new health in place
 void EngineWorld::SetBuild(CB::UnitId unit, float health, float progress) {
 	CUnit* u = Writable(unit);
 	if (u == nullptr) return;
-	u->health = std::min(u->maxHealth, health);                       // KT1 lint: allow direct-write Writable asks MayWrite
-	if ((u->buildProgress = progress) >= 1.0f) u->FinishedBuilding(false);   // KT1 lint: allow direct-write Writable asks MayWrite
+	u->health = std::clamp(health, 0.0f, u->maxHealth);                       // KT1 lint: allow direct-write Writable asks MayWrite
+	if ((u->buildProgress = std::clamp(progress, 0.0f, 1.0f)) >= 1.0f) u->FinishedBuilding(false);   // KT1 lint: allow direct-write Writable asks MayWrite
 	else u->TurnIntoNanoframe();
 }
 
