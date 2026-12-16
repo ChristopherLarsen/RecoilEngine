@@ -259,20 +259,22 @@ void Relations::Settle(float perSecond) {   // the books only: the surplus moved
 
 // ------------------------------------------------------------------ gifts (R5, R6)
 float Relations::GiveResource(int32_t giver, int32_t receiver, size_t resource, float share) {
-	if (giver == receiver || !Allied(giver, receiver)) return 0;
+	if (giver == receiver || !Allied(giver, receiver) || Out(giver) || Out(receiver)) return 0;
 	CTeam& g = *teamHandler.Team(giver);
 	CTeam& r = *teamHandler.Team(receiver);
 	const bool metal = resource == 0;
 	float& from = metal ? g.res.metal : g.res.energy;
 	float& to = metal ? r.res.metal : r.res.energy;
 	const float max = metal ? r.resStorage.metal : r.resStorage.energy;
-	const float amount = RL::Gift(from, share >= 0 && share <= 1 ? share : state.values.giftShare, to, max);
-	if (amount <= 0) return 0;
-	from = std::min(metal ? g.resStorage.metal : g.resStorage.energy, std::max(0.0f, from - amount));   // KT1 lint: allow direct-write the rule has no check mode
-	to = std::min(max, std::max(0.0f, to + amount));   // KT1 lint: allow direct-write the rule has no check mode
+	const auto gift = RL::Gift(from, share == -1 ? state.values.giftShare : share, to, max);
+	if (gift.spent <= 0) return 0;
+	from = std::max(0.0f, from - gift.spent);   // KT1 lint: allow direct-write the rule has no check mode
 	state.books[giver].stored[resource].reset();
-	state.books[receiver].stored[resource].reset();
-	return amount;
+	if (gift.received > 0) {
+		to = std::min(max, to + gift.received);   // KT1 lint: allow direct-write the rule has no check mode
+		state.books[receiver].stored[resource].reset();
+	}
+	return gift.received;
 }
 
 const char* Relations::GiveUnits(int32_t giver, int32_t receiver, const std::vector<int32_t>& units, const std::string& mode, std::vector<int32_t>& done, std::vector<int32_t>& refused) {

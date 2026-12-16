@@ -88,10 +88,12 @@ std::string State::Clean(const std::string& name) const {
 	return out.substr(0, static_cast<size_t>(std::max(0, values.nameMax)));
 }
 
-float Gift(float giverStored, float share, float allyStored, float allyMax) {
-	if (giverStored <= 0) return 0;
-	const float want = giverStored * share;
-	return std::min(want, std::max(0.0f, allyMax - allyStored));
+// 09-039: the sender commits the chosen share. Only the amount that fits
+// reaches the recipient and appears in the gift notification.
+ResourceGift Gift(float giverStored, float share, float allyStored, float allyMax) {
+	if (!(giverStored > 0 && share > 0 && share <= 1)) return {};
+	const float spent = giverStored * share;
+	return {spent, std::min(spent, std::max(0.0f, allyMax - allyStored))};
 }
 
 void Book(Books& b, size_t r, float stored, float maxStored, float income, float drawn, float given) {

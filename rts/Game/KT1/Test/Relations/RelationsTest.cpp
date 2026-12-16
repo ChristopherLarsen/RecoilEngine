@@ -15,8 +15,16 @@ using KT1::Core::Registry::WalkOut;
 using KT1::Core::Registry::Writer;
 }
 
-KT1_CASE("RELATIONS-GIFT", "MCH-004 R5: a share of the giver's store, limited by the ally's room") {
-	KT1_CHECK(Gift(100, 0.5f, 0, 1000) == 50.0f && Gift(100, 0.5f, 980, 1000) == 20.0f && Gift(0, 0.5f, 0, 10) == 0.0f && Gift(10, 1, 20, 10) == 0.0f);
+KT1_CASE("RELATIONS-GIFT", "09-039: the chosen share is debited even if the ally lacks room") {
+	const auto enough = Gift(100, 0.5f, 0, 1000);
+	const auto partial = Gift(100, 0.5f, 980, 1000);
+	const auto full = Gift(100, 0.25f, 1000, 1000);
+	KT1_CHECK(enough.spent == 50 && enough.received == 50);
+	KT1_CHECK(partial.spent == 50 && partial.received == 20);
+	KT1_CHECK(full.spent == 25 && full.received == 0);
+	KT1_CHECK(Gift(0, 0.5f, 0, 10).spent == 0);
+	KT1_CHECK(Gift(10, 1, 20, 10).received == 0);
+	KT1_CHECK(Gift(10, -0.5f, 0, 100).spent == 0 && Gift(10, 2, 0, 100).spent == 0);
 }
 
 KT1_CASE("RELATIONS-BOOKS", "R4: the surplus past a full store, what allies got of it, the rest lost; nothing without a store before") {

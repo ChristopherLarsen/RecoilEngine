@@ -108,7 +108,8 @@ struct State {
 	std::string Clean(const std::string& name) const;
 };
 
-float Gift(float giverStored, float share, float allyStored, float allyMax);   // MCH-004 R5
+struct ResourceGift { float spent = 0, received = 0; };
+ResourceGift Gift(float giverStored, float share, float allyStored, float allyMax);
 // the surplus of one settle (R4), from the stores before and after: what was given and what was lost
 void Book(Books& b, size_t resource, float stored, float maxStored, float income, float drawn, float given);
 

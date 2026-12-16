@@ -135,7 +135,7 @@ void Relations::GiveMessage(int32_t team, const std::string& verb, const std::st
 	if (verb == "giveres") {
 		if (p[1] != "metal" && p[1] != "energy") return;
 		float share = -1;                                   // DESIGN: the default share
-		if (p.size() > 2 && !p[2].empty() && !Number(p[2], share)) share = -1;   // DESIGN: the default share
+		if (p.size() > 2 && !p[2].empty() && (!Number(p[2], share) || share < 0 || share > 1)) return;
 		const float n = GiveResource(team, to, p[1] == "metal" ? 0 : 1, share);
 		if (n > 0) LOG("[MCH] %s sent %d %s to %s #gift:%d", ArmyName(team).c_str(), static_cast<int>(std::floor(n)), p[1] == "metal" ? "Material" : "Power", ArmyName(to).c_str(), team);
 		return;
