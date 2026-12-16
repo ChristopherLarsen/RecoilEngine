@@ -28,7 +28,9 @@ const std::vector<Core::Placement::Deposit>& Points();          // the map's dep
 float Cell();                                                   // the build grid (gamedata/place_values), 16 without
 Site Snap(int def, float x, float z, int facing);               // BLD-001 v12 R10
 bool CanBuild(int builder, int def);                            // live site command, enabled on this builder
-P::Verdict Check(lua_State* L, const Site& site);               // BLD-004 v3 R6
+enum class CheckMode { Preview, Queued };
+void Reserve(std::vector<Site>& sites);
+P::Verdict Check(lua_State* L, const Site& site, CheckMode mode = CheckMode::Preview);               // BLD-004 v3 R6
 std::vector<P::Builder> Reach(lua_State* L, int def);           // selected builders able to place this kind
 std::vector<int> Builders(lua_State* L);                        // the selected units that build
 

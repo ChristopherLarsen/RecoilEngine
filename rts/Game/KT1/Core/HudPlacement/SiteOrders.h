@@ -2,12 +2,27 @@
 // Keep previews and orders on the same snapped sites, in gesture order.
 #pragma once
 
+#include "Game/KT1/Core/Placement/PlacementRules.h"
+
 #include <array>
 #include <cmath>
 #include <set>
 #include <vector>
 
 namespace KT1::Core::HudPlacement {
+
+// UI-GAP-003 R9: a refused site does not reserve space for later parts.
+class Reservations {
+	struct Pair { Placement::Rect block, place; };
+	std::vector<Pair> kept;
+public:
+	bool Keep(Placement::Rect block, Placement::Rect place) {
+		for (const auto& other : kept)
+			if (Placement::SiteClash(block, place, other.block, other.place)) return false;
+		kept.push_back({block, place});
+		return true;
+	}
+};
 
 struct SiteKeys {
 	std::set<std::array<int, 4>> seen;

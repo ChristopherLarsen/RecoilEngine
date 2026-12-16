@@ -40,6 +40,18 @@ KT1_CASE("HUD-PLACE-ROW", "a site every step from half a step on; a row along th
 	KT1_CHECK(Layout({0, 0}, {0, 0}, {4800, 4800}, true, p).size() == MAX_SITES);
 }
 
+KT1_CASE("HUD-PLACE-RESERVE", "a blocked part never blocks the next valid part of a stamp") {
+	using namespace KT1::Core::Placement;
+	Reservations kept;
+	const auto add = [&](float x) {
+		return kept.Keep(Around(x, 0, {8, 8}), Around(x, 0, {12, 12}));
+	};
+	KT1_CHECK(add(0));
+	KT1_CHECK(!add(12));
+	KT1_CHECK(add(20));
+	KT1_CHECK(!add(20));
+}
+
 KT1_CASE("HUD-PLACE-JUDGE", "one reason, the first that applies; notes are no refusals") {
 	Found f;
 	f.unit = f.prop = true;

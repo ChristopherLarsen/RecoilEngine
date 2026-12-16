@@ -103,7 +103,9 @@ private:
 				const auto* def = U::Find(-o.id);
 				if (def == nullptr) continue;
 				const int facing = o.params.size() > PLACE ? static_cast<int>(o.params[PLACE]) : 0;
-				const auto site = H::Snap(-o.id, o.params[0], o.params[2], facing);
+				// Queued coordinates are already snapped. Camera zoom must not
+				// move an existing order to a different deposit.
+				const H::Site site{o.params[0], o.params[1], o.params[2], -o.id, facing};
 				const Key key{-o.id, static_cast<int>(std::floor(site.x / GRID)), static_cast<int>(std::floor(site.z / GRID))};
 				const auto [at, fresh] = now.try_emplace(key);
 				auto& q = at->second;
@@ -123,7 +125,7 @@ private:
 		}
 		for (auto& [key, q]: now) {
 			q.started = H::Started(L, q.site) >= 0;
-			q.site.verdict = H::Check(L, q.site);
+			if (!q.started) q.site.verdict = H::Check(L, q.site, H::CheckMode::Queued);
 		}
 		for (const auto& [key, q]: sites) {                                               // UI-GAP-006 R6: its builders gave it up
 			if (now.contains(key) || q.site.verdict.reason.empty() || q.cancelled) continue;

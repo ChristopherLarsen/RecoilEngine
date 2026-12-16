@@ -166,6 +166,7 @@ private:
 			out.push_back(H::Snap(def, p.x, p.z, facing));
 			Judge(out.back(), size, reach);
 		}
+		H::Reserve(out);
 		return out;
 	}
 	Sites StampSites(P::Point p) const {
@@ -181,6 +182,7 @@ private:
 			if (!reach.contains(e.def)) reach.emplace(e.def, H::Reach(L, e.def));
 			Judge(out.back(), H::PlaceSize(e.def, facing), reach.at(e.def));
 		}
+		H::Reserve(out);
 		return out;
 	}
 

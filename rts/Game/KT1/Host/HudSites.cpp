@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "HudSites.h"
+#include "Game/KT1/Core/HudPlacement/SiteOrders.h"
 
 #include "Game/KT1/Core/Placement/PlacementRules.h"
 #include "Game/KT1/Core/Placement/PlacementKinds.h"
@@ -204,12 +205,27 @@ Site Snap(int def, float x, float z, int facing) {
 	return out;
 }
 
-P::Verdict Check(lua_State* L, const Site& s) {
+void Reserve(std::vector<Site>& sites) {
+	if (sites.size() < 2) return;
+	P::Reservations kept;
+	for (Site& s : sites) {
+		if (!s.verdict.reason.empty()) continue;
+		const auto block = C::Around(s.x, s.z, HalfOf(Footprint(s.def, s.facing)));
+		const auto place = C::Around(s.x, s.z, HalfOf(PlaceSize(s.def, s.facing)));
+		if (!kept.Keep(block, place)) s.verdict.reason = "overlaps structure";
+	}
+}
+
+P::Verdict Check(lua_State* L, const Site& s, CheckMode mode) {
 	const auto* def = Def(s.def);
 	P::Found f;
 	if (def == nullptr) return {};
-	const auto selection = HudMatch::Selection();
-	f.listed = std::any_of(selection.begin(), selection.end(), [&](int u) { return CanBuild(u, s.def); });
+	// Already-issued sites may be shown with a different selection. They
+	// must not reject themselves as duplicate orders.
+	if (mode == CheckMode::Preview) {
+		const auto selection = HudMatch::Selection();
+		f.listed = std::any_of(selection.begin(), selection.end(), [&](int u) { return CanBuild(u, s.def); });
+	}
 	const auto half = HalfOf(Footprint(s.def, s.facing)), wide = HalfOf(PlaceSize(s.def, s.facing));
 	const auto site = C::Around(s.x, s.z, half), place = C::Around(s.x, s.z, wide);
 	f.outside = site.x1 < 0.0f || site.z1 < 0.0f || site.x2 > static_cast<float>(mapDims.mapx) * SQUARE || site.z2 > static_cast<float>(mapDims.mapy) * SQUARE;
@@ -246,7 +262,7 @@ P::Verdict Check(lua_State* L, const Site& s) {
 	f.deposit = !f.needsPoint || C::Find(NeedsHydrocarbon(s.def) ? Deposits().hydrocarbon : Deposits().mass, site, Cell()) >= 0;
 	auto verdict = P::Judge(f);
 	// leaf 17-203: a site already queued by a selected builder is not free (the ghost shows invalid over it)
-	if (verdict.reason.empty() && QueuedClash(L, site, place)) verdict.reason = "already queued";
+	if (mode == CheckMode::Preview && verdict.reason.empty() && QueuedClash(L, site, place)) verdict.reason = "already queued";
 	return verdict;
 }
 
