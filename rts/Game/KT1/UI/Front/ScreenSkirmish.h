@@ -36,7 +36,7 @@ private:
 	std::vector<const Core::Front::Map*> Rows() const { return host.data.Catalog().Rows(filter); }
 	void SelectMap(const std::string& name);
 	void StepMap(int by);
-	void RandomMap();
+	bool RandomMap();
 	void Place(int position);
 	std::string Invalid() const;         // why the match cannot start; empty: it can
 	void Start();

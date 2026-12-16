@@ -59,6 +59,24 @@ inline Verdict Check(const Config& cfg, const Catalog& catalog) {
 	return {};
 }
 
+// 15-051: a random draw cannot displace an occupied slot when Setup resizes
+// for the new map. Observers don't require their own start positions.
+inline bool RandomAtStart(const Config& cfg) {
+	const auto mode = cfg.Option("random_map");
+	return mode == "1" || mode == "2";
+}
+inline std::vector<const Map*> RandomMaps(const Config& cfg, const Catalog& catalog, const MapFilter& filter,
+		const std::function<bool(const std::string&)>& installed) {
+	int needed = 0;
+	for (int i = 0; i < cfg.Count(); ++i) if (cfg.slots[i].Army()) needed = i + 1;
+	const bool official = cfg.Option("random_map") == "2";
+	auto rows = catalog.Rows(filter);
+	std::erase_if(rows, [&](const Map* m) {
+		return m->maxOpponents + 1 < needed || (official && !m->official) || (installed && !installed(m->name));
+	});
+	return rows;
+}
+
 struct TeamPlan {
 	std::vector<int> teamOf;     // an army's engine team, from 0
 	std::vector<int> owners;     // the armies that own a TEAM block
@@ -112,6 +130,8 @@ inline std::string SpawnMode(const std::string& spawn) {
 // the setup screen's option names to the keys the match reads (OUT-0031)
 inline void MatchKeys(Config& cfg) {
 	auto& o = cfg.options;
+	// Both launch-time pools are "on" in the match's boolean registry.
+	if (cfg.Option("random_map") == "2") o["random_map"] = Value(1);
 	if (const auto spawn = o.find("spawn"); spawn != o.end()) {
 		const std::string chosen = spawn->second.Text();
 		o["start_mode"] = Value(SpawnMode(chosen));

@@ -51,6 +51,29 @@ KT1_CASE("FRONT-PROFILE", "the profile is read without running it, migrated, and
 	KT1_CHECK(LuaReader::Read("return { 1, 'x\\065\\n', [3] = {} }")->At(2).s == "xA\n");
 }
 
+KT1_CASE("FRONT-RANDOM-MAP", "15-051: random maps respect occupied positions, filters and installation") {
+	auto c = Maps();
+	c.maps[0].official = true;
+	Setup setup(c, SkirmishOptions(false));
+	auto cfg = setup.Fresh(c.maps[0].name);
+	KT1_CHECK(!RandomAtStart(cfg));
+	cfg.options["random_map"] = Value(1);
+	KT1_CHECK(RandomAtStart(cfg) && RandomMaps(cfg, c, {}, {}).size() == 2);
+	// The army in slot four must survive even though there are only two armies.
+	std::swap(cfg.slots[1], cfg.slots[3]);
+	const auto maps = RandomMaps(cfg, c, {}, {});
+	KT1_CHECK(maps.size() == 1 && maps.front() == &c.maps[0]);
+	KT1_CHECK(RandomMaps(cfg, c, {}, [](const std::string&) { return false; }).empty());
+	std::swap(cfg.slots[1], cfg.slots[3]);
+	cfg.options["random_map"] = Value(2);
+	MapFilter filter;
+	filter.kind = "Custom";
+	KT1_CHECK(RandomAtStart(cfg) && RandomMaps(cfg, c, filter, {}).empty());
+	KT1_CHECK(RandomMaps(cfg, c, {}, {}).size() == 1);
+	MatchKeys(cfg);
+	KT1_CHECK(cfg.Option("random_map") == "1");
+}
+
 KT1_CASE("FRONT-CATALOG", "map names, sizes, races and filters") {
 	const auto c = Maps();
 	KT1_CHECK(ShortName("Iron Badlands 0.0.4") == "Iron Badlands" && ShortName("Plain") == "Plain" && VersionOf("A 0.12.3") == "0.12.3");

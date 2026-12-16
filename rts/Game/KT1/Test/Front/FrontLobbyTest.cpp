@@ -168,6 +168,29 @@ KT1_CASE("FRONT-LOBBY-ROOM", "a room: join, ready, votes, chat, the start") {
 	KT1_CHECK(t.joins.size() == 1 && t.joins[0].At("password").s == "aaaaaaaaaa" && t.joins[0].At("hostIP").s == "127.0.0.1" && t.joins[0].At("wait").n == 14 && t.errors.size() == 3);
 }
 
+KT1_CASE("FRONT-LOBBY-RANDOM", "15-051: the host chooses before peers leave, or cancels when no map fits") {
+	for (bool available: {false, true}) {
+		Table t;
+		t.catalog.maps[1].official = available;
+		auto& host = t.Add("Host");
+		auto& guest = t.Add("Guest");
+		host.Host("Big 0.0.1", {{"random_map", Value(2)}}, 9000, false);
+		guest.Join("x", false);
+		t.Run(1);
+		host.Send("ready", V("value", true));
+		guest.Send("ready", V("value", true));
+		t.Run(1);
+		host.Send("start");
+		t.Run(7);
+		if (available) {
+			KT1_CHECK(t.started && t.started->map == "Small 0.0.1" && t.joins.size() == 1);
+		} else {
+			KT1_CHECK(!t.started && t.joins.empty() && host.Now() && host.Now()->status == "waiting");
+			KT1_CHECK(host.Chat().back().text == "skirmish.no_random_map");
+		}
+	}
+}
+
 KT1_CASE("FRONT-LOBBY-REFUSE", "the lobby's failures") {
 	Table t;
 	auto& host = t.Add("Host");

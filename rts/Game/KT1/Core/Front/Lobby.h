@@ -19,6 +19,7 @@ struct LobbyWorld {
 	std::function<bool(const std::map<std::string, Value>&)> rated;
 	std::function<int(int)> pick;                     // 0 to n - 1
 	std::function<void(const std::string&)> log;
+	std::function<bool(const std::string&)> installed;
 	const Catalog* catalog = nullptr;
 	std::string game, engine;                         // both sides must have the same
 };
@@ -342,6 +343,12 @@ private:
 		cfg.map = FullMap(room.map);
 		cfg.options = room.options;
 		cfg.port = port + 1;
+		// The host draws once, before telling any peer to leave the room.
+		if (RandomAtStart(cfg)) {
+			const auto maps = RandomMaps(cfg, *world.catalog, {}, world.installed);
+			if (maps.empty()) return CancelCountdown("skirmish.no_random_map");
+			cfg.map = maps[world.pick(static_cast<int>(maps.size()))]->name;
+		}
 		room.status = "started";                      // the options are frozen from here
 		for (auto& p: peers) {
 			Value m = Message("start");

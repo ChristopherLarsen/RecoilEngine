@@ -78,10 +78,16 @@ void Skirmish::StepMap(int by) {
 	for (int i = n - 1; i >= 0; --i) if (rows[i]->name == setup.cfg.map) at = i;
 	SelectMap(std::string(rows[at < 0 ? 0 : (at + by + n) % n]->name));
 }
-void Skirmish::RandomMap() {
-	const auto rows = Rows();
-	const auto& all = host.data.Catalog().maps;
-	SelectMap(rows.empty() ? all[Facts::Pick(static_cast<int>(all.size()))].name : rows[Facts::Pick(static_cast<int>(rows.size()))]->name);
+bool Skirmish::RandomMap() {
+	const auto rows = F::RandomMaps(setup.cfg, host.data.Catalog(), filter, Facts::Installed);
+	if (rows.empty()) {
+		message = T("skirmish.no_random_map");
+		Render();
+		return false;
+	}
+	message.clear();
+	SelectMap(rows[Facts::Pick(static_cast<int>(rows.size()))]->name);
+	return true;
 }
 void Skirmish::Place(int position) {
 	if (selected < 0 || selected >= setup.cfg.Count()) return;
@@ -93,7 +99,7 @@ std::string Skirmish::Invalid() const {
 	const auto v = F::Check(setup.cfg, host.data.Catalog());
 	if (!v.ok) return T(v.key, One(v.arg));
 	if (MapInfo() == nullptr) return T("skirmish.unknown_map");
-	if (!Facts::Installed(setup.cfg.map)) return T("skirmish.map_not_installed", One(F::ShortName(setup.cfg.map)));
+	if (!F::RandomAtStart(setup.cfg) && !Facts::Installed(setup.cfg.map)) return T("skirmish.map_not_installed", One(F::ShortName(setup.cfg.map)));
 	return {};
 }
 
@@ -103,7 +109,7 @@ void Skirmish::Start() {
 		Render();
 		return;
 	}
-	if (setup.cfg.Option("random_map") == "1") RandomMap();
+	if (F::RandomAtStart(setup.cfg) && !RandomMap()) return;
 	Remember();
 	host.Echo("starting skirmish: " + setup.cfg.map + ", " + std::to_string(setup.cfg.Armies()) + " armies");
 	host.Toast(T("skirmish.starting"), Look::STARTING);
