@@ -205,6 +205,10 @@ void ReadDef(const UnitDef& ud, CA::Def& d) {
 	d.testOnly = ParamIs(cp, "test_only", "1");
 	d.kind = d.testOnly ? CA::Kind::None : CA::KindOfCode(code, ParamIs(cp, "command_unit", "1"));
 	d.tier = ParamNumber(cp, "tier", 1);
+	const std::string* mode = Param(cp, "ai_start_mode");
+	const std::string* surface = Param(cp, "ai_surface_to_attack");
+	d.fields = CA::UnitFields::Read(mode ? mode->c_str() : "", surface ? surface->c_str() : "",
+		ParamNumber(cp, "ai_attack_angle", 0), ParamIs(cp, "supcom_submarine", "1"));
 	d.size = std::max(Place(ud, "place_x", ud.xsize), Place(ud, "place_z", ud.zsize));
 	d.place = Param(cp, "place_x") != nullptr;
 	d.canMove = ud.canmove;

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/AI/AiLobby.h"
+#include "Game/KT1/Core/AI/AiUnitFields.h"
 #include "Game/KT1/Core/Placement/DepositCells.h"
 
 namespace KT1::Core::AI {
@@ -123,6 +124,7 @@ struct Def {
 	std::string role;                                           // ai_roles; empty: none
 	int upgradeTo = NONE;                                       // a factory's or extractor's upgrade
 	std::vector<int> options;                                   // what it builds, in the engine's order, less the restricted
+	UnitFields::Fields fields;                                   // 14-001: definition data, not saved
 	bool mobileFactory = false;                                 // 14-051: owns a builder queue instead of a factory queue
 };
 

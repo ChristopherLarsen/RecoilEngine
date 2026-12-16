@@ -407,6 +407,16 @@ void Brain::UnitFinished(int unit, int def, int team) {
 	const Def& d = config.DefAt(def);
 	const Kind k = d.kind;
 	OwnerRates(unit, d, team, NONE);
+	// 14-001: use the game's own selector, so the order state and button agree.
+	// Legacy return_fire maps to Free as in GuardLogic::FireFromEngine.
+	const auto mode = d.fields.startMode;
+	if (mode != UnitFields::StartMode::Default) {
+		const auto fire = mode == UnitFields::StartMode::HoldFire ? Orders::FireState::Hold :
+			mode == UnitFields::StartMode::Ground ? Orders::FireState::Ground : Orders::FireState::Free;
+		world.Give(unit, Orders::CUSTOM_FIRE_STATE, {static_cast<float>(fire)}, 0);
+	}
+	if (d.fields.hasSurfaceOverride)
+		world.Give(unit, Orders::CUSTOM_AUTO_SURFACE, {d.fields.surfaceToAttack ? 1.0f : 0.0f}, 0);
 	// 14-051: hold the mobile producer at its current station. Do not
 	// replace an existing waypoint or put the producer into a moving group.
 	if (d.mobileFactory) {

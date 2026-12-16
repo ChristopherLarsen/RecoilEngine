@@ -5,6 +5,19 @@
 
 namespace KT1::Core::AI::UnitFields {
 
+Fields Read(std::string_view mode, std::string_view surface, float angle, bool submarine)
+{
+	Fields f;
+	if (mode == "hold_fire" || mode == "hold") f.startMode = StartMode::HoldFire;
+	else if (mode == "return_fire") f.startMode = StartMode::ReturnFire;
+	else if (mode == "fire_at_will" || mode == "free") f.startMode = StartMode::FireAtWill;
+	else if (mode == "ground") f.startMode = StartMode::Ground;
+	f.surfaceToAttack = submarine && (surface == "1" || surface == "true");
+	f.hasSurfaceOverride = f.surfaceToAttack || (submarine && (surface == "0" || surface == "false"));
+	f.attackAngle = angle;
+	return f;
+}
+
 float ApproachAngle(const Fields& f)
 {
 	const float a = f.attackAngle < 0 ? -f.attackAngle : f.attackAngle;

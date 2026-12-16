@@ -181,6 +181,28 @@ Config MakeConfig() {
 }
 } // namespace
 
+KT1_CASE("AI-FIELD-START", "14-001 explicit modes reach AI units only and do not override a transfer") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs[3].fields = UnitFields::Read("hold_fire", "0", 0, true);
+	b.UseConfig();
+	b.state.started = true;
+	b.state.teams[0].team = 0;
+	w.units[6] = {3, 1, {}};
+	b.UnitFinished(6, 3, 1);
+	w.units[6].team = 0;
+	b.UnitGiven(6, 3, 0, 1);
+	KT1_CHECK(w.given.empty());
+	w.units[7] = {3, 0, {}};
+	b.UnitFinished(7, 3, 0);
+	KT1_CHECK(w.given.size() == 2);
+	if (w.given.size() == 2) {
+		KT1_CHECK(w.given[0].cmd == KT1::Core::Orders::CUSTOM_FIRE_STATE && w.given[0].params[0] == 0);
+		KT1_CHECK(w.given[1].cmd == KT1::Core::Orders::CUSTOM_AUTO_SURFACE && w.given[1].params[0] == 0);
+	}
+}
+
 KT1_CASE("AI-CDR-WITHDRAW", "14-050 a hurt idle commander withdraws only from a visible swarm and stops outside cover") {
 	for (int hidden : {NONE, 13}) {
 		Fake w;

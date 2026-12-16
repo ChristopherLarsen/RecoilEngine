@@ -3,6 +3,17 @@
 #include "Game/KT1/Test/KT1Test.h"
 using namespace KT1::Core::AI::UnitFields;
 
+KT1_CASE("AI-FIELD-READ", "14-001 absent, explicit and invalid definition modes remain distinct") {
+	const auto defaults = Read("", "", 0, true);
+	KT1_CHECK(defaults.startMode == StartMode::Default && !defaults.hasSurfaceOverride);
+	const auto sub = Read("fire_at_will", "1", -60, true);
+	KT1_CHECK(sub.startMode == StartMode::FireAtWill && sub.hasSurfaceOverride && sub.surfaceToAttack);
+	KT1_CHECK_EQ(ApproachAngle(sub), 60);
+	KT1_CHECK(!Read("ground", "1", 0, false).hasSurfaceOverride);
+	KT1_CHECK(!Read("hold", "unknown", 0, true).hasSurfaceOverride);
+	KT1_CHECK(Read("unknown", "0", 0, true).startMode == StartMode::Default);
+}
+
 KT1_CASE("AI-FIELD-UNIT", "14-001: defaults change nothing; surfacing and the attack angle follow the fields") {
 	Fields f;
 	KT1_CHECK(f.startMode == StartMode::Default);
