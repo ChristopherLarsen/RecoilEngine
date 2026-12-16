@@ -20,9 +20,18 @@ State WithSphere(float sphere) {
 }
 }
 
+KT1_CASE("CARRY-AIRBORNE-SPAWN", "03-012 initialise the flying sphere once if takeoff preceded the first poll") {
+	State s = WithSphere(2.04f);
+	const auto first = s.AirStep(7, 1, AirPhase::Flying);
+	KT1_CHECK(first.action == AirAction::TakeOff && first.sphere && *first.sphere == 2.04f);
+	KT1_CHECK(s.AirStep(7, 1, AirPhase::Flying).action == AirAction::None);
+	KT1_CHECK(s.AirStep(8, 1, AirPhase::Landed).action == AirAction::None);
+	KT1_CHECK(s.AirStep(9, 0, AirPhase::Flying).action == AirAction::None);
+}
+
 KT1_CASE("CARRY-LANDED-DESCENT", "entering the descent stops the loop once; an aborted descent restores nothing (MOV-015 v5)") {
 	State s = WithSphere(2.04f);
-	KT1_CHECK(s.AirStep(7, 1, AirPhase::Flying).action == AirAction::None);   // first sighting only sets the phase
+	s.AirStep(7, 1, AirPhase::Flying);
 	KT1_CHECK(s.AirStep(7, 1, AirPhase::Landing).action == AirAction::StopLoop);
 	KT1_CHECK(s.AirStep(7, 1, AirPhase::Landing).action == AirAction::None);   // still descending: not again
 	const AirEdge aborted = s.AirStep(7, 1, AirPhase::Flying);

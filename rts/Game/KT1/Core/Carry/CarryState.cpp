@@ -242,6 +242,11 @@ AirEdge State::AirStep(int32_t u, int32_t def, AirPhase now) {
 	const auto it = airPhase.find(u);
 	if (it == airPhase.end()) {
 		airPhase[u] = now;
+		// A factory launch or a direct spawn can already be airborne on the
+		// first poll, with the unit definition's ground volume still installed.
+		const auto sphere = Of(def).airSphere;
+		if (now != AirPhase::Landed && sphere && *sphere > 0)
+			return {AirAction::TakeOff, sphere, 1.0f};
 		return {};
 	}
 	const AirPhase was = it->second;
