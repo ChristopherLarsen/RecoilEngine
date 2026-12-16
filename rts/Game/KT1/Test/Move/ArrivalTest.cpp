@@ -45,6 +45,18 @@ KT1_CASE("MOVE-REACH-MARGIN", "03-091: fractional sides cover whole cells and th
 	KT1_CHECK(turned.x.Start(16, 32, 8) == 2 && turned.z.Start(8, 32, 8) == 1);
 }
 
+KT1_CASE("MOVE-REACH-RECT", "04-009: probe the entire outward-rounded rectangle from the footprint origin") {
+	const auto g = ReachGoal::Rectangle(32, 16, 9, 1, 2, 3, 64, 64, 8);
+	KT1_CHECK(g.Contains(2, 1) && g.Contains(4, 2));
+	KT1_CHECK(!g.Contains(1, 1) && !g.Contains(5, 2));
+	KT1_CHECK_EQ(g.DistanceSq(4, 1), 0);
+	KT1_CHECK_EQ(g.DistanceSq(7, 6), 25);
+	const auto single = ReachGoal::Rectangle(8, 8, 8, 8, 1, 1, 64, 64, 8);
+	KT1_CHECK(single.Contains(1, 1) && !single.Contains(2, 1));
+	const auto outside = ReachGoal::Rectangle(512, 0, 520, 8, 1, 1, 64, 64, 8);
+	KT1_CHECK(!outside.Contains(63, 0));
+}
+
 KT1_CASE("MOVE-REACH-RANK", "03-091: closest to the click wins, then closest to the mover, then lower index") {
 	// A blocked centre at 16. The click is just to its right, so the far shore wins despite the closer start.
 	const auto near = ReachRank::At(8, 16, 1, 16.25f, 16, 0, 16);

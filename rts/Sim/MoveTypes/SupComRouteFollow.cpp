@@ -3,7 +3,7 @@
 // SupComRouteFollow: route following and the end of a blocked move order for SupComGroundMoveType units.
 //   PTH-007 v2 R1-R7 (route following: passed points, the aim point, when it is chosen again, no timed re-planning)
 //   PTH-002 v7 R9-R13 (retries, rounds, short routes, immediate endings, the order consumed in the same update)
-// Switch SupComRouteFollow (sim switch, default on); 0 keeps the engine's own waypoint following, timed re-plans and idle failure.
+// Switch SupComRouteFollow (sim switch, default off); 0 keeps the engine's own waypoint following, timed re-plans and idle failure.
 //
 // Values (mod options override; defaults are the released packs, converted from the reference tick of 0.1 s to frames):
 //   supcomroute_look_points    10     PARITY:G0-PATHFOL path.look_points
@@ -26,6 +26,7 @@
 //   already overlaps at the start
 
 #include "SupComGroundMoveType.h"
+#include <string_view>
 
 #include "Game/GameSetup.h"
 #include "Map/ReadMap.h"
@@ -86,7 +87,7 @@ namespace {
 
 	// a change of position smaller than this is no change (elmos; float noise and collision jitter; DESIGN)
 	constexpr float STILL_EPS = 0.1f;
-	constexpr int ENGINE_WAIT_FRAMES = 15;   // longest wait for the engine's queued first route (it answers in the next tick or so)
+	constexpr int ENGINE_WAIT_FRAMES = 15;   // grace period for an empty route; pending requests wait for the actual result
 }
 
 bool CSupComGroundMoveType::RouteFollowOn()
@@ -195,14 +196,17 @@ bool CSupComGroundMoveType::RouteLineClear(const float3& a, const float3& b) con
 		}
 	}
 
-	const bool startBlocked = FootprintBlocked(a);
+	bool leavingBlockedStart = FootprintBlocked(a);
 	const float3 d = (b - a) * XZVector;
 	const int steps = std::max(1, int(math::ceil(d.Length2D() / (SQUARE_SIZE * 0.5f))));
 
 	for (int k = 1; k <= steps; k++) {
 		const float3 p = a + d * (float(k) / steps);
 
-		if (!startBlocked && FootprintBlocked(p))
+		// Only the contiguous obstruction under the start is exempt.
+		if (!FootprintBlocked(p))
+			leavingBlockedStart = false;
+		else if (!leavingBlockedStart)
 			return false;
 
 		int sx0, sz0, sx1, sz1;
@@ -534,8 +538,13 @@ void CSupComGroundMoveType::RouteFollowUpdate()
 	if (rfEngineWait >= 0) {
 		if (rfPts.empty() && pathID != 0 && pathID == rfPathID)
 			RouteLoad(pathID);
-		if (rfPts.empty() && pathID != 0 && frame <= rfEngineWait)
-			return;
+		if (rfPts.empty() && pathID != 0) {
+			// A per-army burst can legitimately wait longer than ENGINE_WAIT_FRAMES.
+			// Do not bypass the queue with a fresh immediate search while it is pending.
+			const char* result = pathManager->GetPathSearchResult(pathID);
+			if (frame <= rfEngineWait || (result != nullptr && std::string_view(result) == "pending"))
+				return;
+		}
 		rfEngineWait = -1;
 	}
 

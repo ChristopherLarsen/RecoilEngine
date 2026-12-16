@@ -139,9 +139,12 @@ public:
 		bool synced
 	) override;
 
-	// Isn't used here due to the way waypoints get consumed and then a noPoint
-	// is returned when out of points.
-	bool CurrentWaypointIsUnreachable(unsigned int pathID) override { return false; }
+	// The mover asks this from a worker when its last two waypoints coincide.
+	bool CurrentWaypointIsUnreachable(unsigned int pathID) override {
+		std::lock_guard<std::mutex> lock(pathMapUpdate);
+		const auto it = pathMap.find(pathID);
+		return it != pathMap.end() && it->second.searchResult == IPath::GoalOutOfRange;
+	}
 
 	unsigned int RequestPath(
 		CSolidObject* caller,
@@ -178,6 +181,7 @@ public:
 		if (mp == nullptr)
 			return nullptr;
 		switch (mp->searchResult) {
+			case IPath::Unitialized:    return "pending";
 			case IPath::Ok:             return "ok";
 			case IPath::CantGetCloser:  return "cantgetcloser";
 			case IPath::GoalOutOfRange: return "outofrange";

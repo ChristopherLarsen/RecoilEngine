@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace KT1::Core::Move {
 
@@ -47,6 +48,27 @@ struct ReachGrid {
 		const ReachAxis across = ReachAxis::From(width, defX, square);
 		const ReachAxis along = ReachAxis::From(depth, defZ, square);
 		return alongX ? ReachGrid{along, across} : ReachGrid{across, along};
+	}
+};
+
+// 04-009: Lua rectangles round outward to map cells. Reference goal cells
+// address the footprint origin, while the fill indexes the footprint centre.
+struct ReachGoal {
+	int x0, z0, x1, z1; // inclusive indices
+	static ReachGoal Rectangle(float ax, float az, float bx, float bz, int fx, int fz, int w, int h, int square) {
+		const auto edge = [square](float pos, int size, bool upper) {
+			const float cell = std::clamp(pos / square, -1.0f, float(size + 1));
+			return upper ? int(std::ceil(cell)) - 1 : int(std::floor(cell));
+		};
+		const int x = edge(std::min(ax, bx), w, false), z = edge(std::min(az, bz), h, false);
+		return {x + fx / 2, z + fz / 2,
+			std::max(x, edge(std::max(ax, bx), w, true)) + fx / 2,
+			std::max(z, edge(std::max(az, bz), h, true)) + fz / 2};
+	}
+	bool Contains(int x, int z) const { return x >= x0 && x <= x1 && z >= z0 && z <= z1; }
+	std::int64_t DistanceSq(int x, int z) const {
+		const std::int64_t dx = x - std::clamp(x, x0, x1), dz = z - std::clamp(z, z0, z1);
+		return dx * dx + dz * dz;
 	}
 };
 

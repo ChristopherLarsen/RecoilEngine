@@ -715,6 +715,10 @@ float3 CPathManager::NextWayPoint(
 			if (lowResPath.path.empty()) {
 				if (multiPath->searchResult == IPath::Ok)
 					waypoint = multiPath->finalGoal;
+				// GroundMoveType looks one point ahead. Repeat the last reachable point
+				// so it can get there before signalling failure, rather than failing a leg early.
+				else if (owner != nullptr && multiPath->searchResult == IPath::GoalOutOfRange && !maxResPath.squares.empty())
+					waypoint = maxResPath.pathGoal * XZVector;
 
 				// [else]
 				// reached in the CantGetCloser case for any max-res searches
