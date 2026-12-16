@@ -62,10 +62,12 @@ public:
 	int FactoryCommandCount(int) override { return 0; }
 	int Building(int) override { return NONE; }
 	int passenger = NONE;
+	int injured = NONE, hidden = NONE;
+	float HealthShare(int unit) override { return unit == injured ? 0.5f : 1.0f; }
 	int Transporter(int u) override { return u == passenger ? 9 : NONE; }
 	float Speed(int) override { return 1; }
 	bool ScriptMoved(int) override { return false; }
-	bool InLos(int, int) override { return true; }
+	bool InLos(int id, int) override { return id != hidden; }
 	Sight Seen(int, int) override { return Sight::NoTable; }
 	std::string SightName(int, int) override { return "nil"; }
 	std::vector<MemoryRecord> Memory(int) override { return memory; }
@@ -178,6 +180,33 @@ Config MakeConfig() {
 	return c;
 }
 } // namespace
+
+KT1_CASE("AI-CDR-WITHDRAW", "14-050 a hurt idle commander withdraws only from a visible swarm and stops outside cover") {
+	for (int hidden : {NONE, 13}) {
+		Fake w;
+		Brain b(w);
+		b.config = MakeConfig();
+		b.config.defs.push_back(MakeDef("T1-PD-A", false));
+		b.UseConfig();
+		b.state.started = true;
+		auto& t = b.state.teams[0];
+		t.team = 0;
+		t.sx = t.sz = 1000;
+		t.firstOrder = true;
+		w.units[5] = {2, 0, {1400, 0, 1000}};
+		w.units[6] = {5, 0, {1200, 0, 1000}};
+		w.units[7] = {5, 0, {1260, 0, 1000}, false};
+		for (int id = 10; id <= 13; ++id) w.units[id] = {1, 1, {1450, 0, 1000}};
+		w.injured = 5;
+		w.hidden = hidden;
+		t.retask[5] = 0;
+		w.frame = 301;
+		b.GameFrame(w.frame);
+		KT1_CHECK(w.given.size() == 1 && w.given[0].cmd == CMD_MOVE);
+		if (w.given.empty()) continue;
+		KT1_CHECK_EQ(w.given[0].params[0], hidden == NONE ? 1224.0f : 1000.0f);
+	}
+}
 
 KT1_CASE("AI-RETURN-HOME", "14-050: idle commander walks home only outside forty map units and resumes work") {
 	Fake w;

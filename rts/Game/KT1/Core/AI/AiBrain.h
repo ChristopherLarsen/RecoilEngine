@@ -136,6 +136,7 @@ private:
 	struct Tiers { float land = 0, air = 0, naval = 0; float& Of(Kind k) { return k == Kind::FacLand ? land : k == Kind::FacAir ? air : naval; } };
 	Tiers FacTiers(int team);
 	int Helpers(const Team& t, int structure) const;
+	bool Withdraw(Team& t, int unit, const Vec& p);
 	void Task(Team& t, int unit);
 	void Help(Team& t, int unit, int target, const char* what);
 	bool TaskExpand(Team& t, int unit, const Options& o, const Counts& c);

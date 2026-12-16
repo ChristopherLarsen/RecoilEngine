@@ -22,6 +22,7 @@ public:
 	int TeamOf(int unit) override;
 	CA::Vec Position(int unit) override;
 	bool BeingBuilt(int unit) override;
+	float HealthShare(int unit) override;
 	float BuildProgress(int unit) override;
 	std::vector<int> TeamUnits(int team) override;
 	std::vector<int> AllUnits() override;

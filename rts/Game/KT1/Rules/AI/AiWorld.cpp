@@ -94,6 +94,11 @@ bool EngineWorld::BeingBuilt(int unit) {
 	return u != nullptr && u->beingBuilt;
 }
 
+float EngineWorld::HealthShare(int unit) {
+	const CUnit* u = Find(unit);
+	return u != nullptr && u->maxHealth > 0.0f ? u->health / u->maxHealth : 1.0f;
+}
+
 float EngineWorld::BuildProgress(int unit) {
 	const CUnit* u = Find(unit);
 	return u != nullptr ? u->buildProgress : 0.0f;

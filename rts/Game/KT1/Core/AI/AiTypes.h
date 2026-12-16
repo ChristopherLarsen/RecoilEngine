@@ -189,6 +189,7 @@ public:
 	virtual int TeamOf(int unit) = 0;
 	virtual Vec Position(int unit) = 0;
 	virtual bool BeingBuilt(int unit) = 0;
+	virtual float HealthShare(int) { return 1.0f; }
 	virtual float BuildProgress(int unit) = 0;
 	virtual std::vector<int> TeamUnits(int team) = 0;
 	virtual std::vector<int> AllUnits() = 0;

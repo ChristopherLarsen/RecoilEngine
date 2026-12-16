@@ -523,6 +523,54 @@ bool Brain::TaskFrames(Team& t, int unit, const Options& o, const Counts& c) {
 	return false;
 }
 
+// 14-050: the commander decision works in map units. Only consult current
+// sightings, and leave the opening, existing build queue and upgrades intact.
+bool Brain::Withdraw(Team& t, int unit, const Vec& p) {
+	const Commander::Values v;
+	Commander::Input in;
+	in.health = world.HealthShare(unit);
+	if (in.health >= v.runHealth) return false;
+	in.x = p.x / MU;
+	in.z = p.z / MU;
+	const int ally = world.AllyOf(t.team);
+	for (const int id : world.UnitsIn(p.x, p.z, v.runScan * MU, NONE)) {
+		const int team = world.TeamOf(id);
+		if (team == NONE || team == world.Gaia() || world.Allied(t.team, team) || !Visible(id, ally)
+				|| !Alive(id) || world.BeingBuilt(id) || world.Transporter(id) != NONE) continue;
+		const Def& enemy = DefOf(id);
+		if (!enemy.canMove) continue;
+		if (enemy.canFly) ++in.airNear;
+		else ++in.landNear;
+		if (enemy.tier >= 4) in.giantNear = true;
+	}
+	if (!in.giantNear && in.airNear <= v.runCount && in.landNear <= v.runCount) return false;
+	int shelter = NONE;
+	float best = 0;
+	for (const int id : world.TeamUnits(t.team)) {
+		const Kind k = KindOf(id);
+		if ((k != Kind::Pd && k != Kind::AaDef) || !Alive(id) || world.BeingBuilt(id)) continue;
+		const Vec q = world.Position(id);
+		const float d = (q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z);
+		if (shelter != NONE && (d > best || (d == best && id > shelter))) continue;
+		shelter = id;
+		best = d;
+		in.hasRunSpot = true;
+		in.runX = q.x / MU;
+		in.runZ = q.z / MU;
+	}
+	const auto decision = Commander::Decide(in, v);
+	if (decision.act != Commander::Act::Retreat) return false;
+	// Stop beside the structure, never order the commander into its footprint.
+	const float clearance = (DefOf(unit).size + DefOf(shelter).size) * 0.5f + MU;
+	if (best <= clearance * clearance) return false;
+	const Point2 a = Toward(decision.x * MU, decision.z * MU, p.x, p.z, clearance);
+	const Vec dest{a.x, world.Height(a.x, a.z), a.z};
+	if (!world.CanStand(world.DefOf(unit), dest)) return false;
+	Give(t, unit, CMD_MOVE, {dest.x, dest.y, dest.z}, "withdraw");
+	SetJob(t, unit, "withdraw", shelter);
+	return true;
+}
+
 void Brain::Task(Team& t, int unit) {
 	if (world.Upgrading(unit) || world.Transporter(unit) != NONE) return;
 	const Options o = OptionsOf(unit);
@@ -557,6 +605,7 @@ void Brain::Task(Team& t, int unit) {
 	if (isCu) {
 		const Commander::Values v;
 		const Vec p = world.Position(unit);
+		if ((t.firstOrder || time >= v.openSeconds) && Withdraw(t, unit, p)) return;
 		const float dx = p.x - t.sx, dz = p.z - t.sz;
 		const float r = v.homeRadius * MU;
 		if ((t.firstOrder || time >= v.openSeconds) && dx * dx + dz * dz > r * r) {
