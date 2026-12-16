@@ -2822,15 +2822,19 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			byStructure = true;
 		}
 
-		if (!positionStuck) {
-			blocked = (FootprintBlocked(owner->pos + moveRequest) && !FootprintBlocked(owner->pos));
-			// PTH-004-E (L6040): a unit already overlapping impassable squares (0.6 elmos, held at a block in a one-cell gap)
-			// was no longer refused, so steering towards an off-centre waypoint took it 6 elmos into the wall; a step that
-			// goes deeper into impassable squares is refused, one that comes out (or keeps the depth) is taken
-			if (!blocked && FootprintBlocked(owner->pos) && (FootprintDepth(owner->pos + moveRequest) > FootprintDepth(owner->pos) + 1e-3f
-					|| FootprintOverlapArea(owner->pos + moveRequest) > FootprintOverlapArea(owner->pos) + 1e-3f))   // (PTH-004-E: a step that adds overlap on either axis is refused)
-				blocked = true;
+		// PTH-004-E: positionStuck lets the unit leave a structure, not enter
+		// impassable terrain. Keep the same depth and area limits on a slide.
+		const auto entersTerrain = [&](const float3& step) {
+			const float3 next = owner->pos + step;
+			if (!FootprintBlocked(next))
+				return false;
+			return !FootprintBlocked(owner->pos)
+				|| FootprintDepth(next) > FootprintDepth(owner->pos) + 1e-3f
+				|| FootprintOverlapArea(next) > FootprintOverlapArea(owner->pos) + 1e-3f;
+		};
+		blocked = blocked || entersTerrain(moveRequest);
 
+		if (!positionStuck) {
 			// a refused step lines up first (PTH-002: a unit at a gap its own width, a few elmos off its line, or
 			// grazing the wall face by a hundredth of an elmo, was refused every step): the nearest sideways offset,
 			// across the step's main axis, from which the forward part of the step fits, approached by at most the
@@ -2949,6 +2953,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 								scSlideSide = sideSign;
 						}
 					}
+					// The projected step can now point across a wall beside the obstacle.
+					blocked = blocked || entersTerrain(moveRequest);
 				}
 			}
 
@@ -3699,8 +3705,12 @@ bool CSupComGroundMoveType::Update()
 
 	// pathing fix (game PATHING-ROOT-CAUSE causes 3, 4): this frame's collision push (resultantForces, computed after the step was
 	// applied) is capped so the step and the push together stay within a fraction of top speed (SupComPushCap; values PLACEHOLDER)
+	const float3 originalPush = resultantForces;
 	SupComPushCap::Clamp(resultantForces, owner->speed, maxSpeed);
 	ClipPlayableStep(owner, resultantForces);
+	// A shortened corner push can land on a wall even if its original endpoint was clear.
+	if (resultantForces.x != originalPush.x || resultantForces.z != originalPush.z)
+		ClipCollisionForce(resultantForces);
 	// pathing fix 4 (MOV-021 v1 R2 extended to idle units; the stock static push of HandleStaticObjectCollision): a unit with no
 	// active move is not pushed where its footprint covers another immobile obstacle or impassable ground it is not on now (an idle
 	// tank overlapping a factory edge was pushed onto the power plant beside it); SupComIdleNoPushIn, default on
