@@ -20,6 +20,7 @@
 #include "Lua/LuaRulesParams.h"
 #include "Lua/SupComIntIndex.h"
 #include "Map/ReadMap.h"
+#include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include seed remembered civilian structures
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -445,11 +446,13 @@ void IntelCoverage::AllyTakes(int32_t army, int32_t from, int32_t unit, bool dea
 	CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return;
 	const IC::Seen current = state.Remember(army, unit);
-	if (current != IC::Seen::Sight) IntelDetectApi::SeenBefore(u, army, current == IC::Seen::Contact);
+	if (current == IC::Seen::Sight) return;
+	IntelDetectApi::SeenBefore(u, army, current == IC::Seen::Contact);
+	SupComGhosts::Reveal(army, u, from);
 }
 
 // MAP-004 civilian_reveal: every army that is not civilian remembers the civilians' structures, as if it had seen them once
-void IntelCoverage::RevealCivilians(int32_t f) {
+void IntelCoverage::RevealCivilians() {
 	const auto Civilian = [](int t) {
 		const LuaRulesParams::Params& params = teamHandler.Team(t)->modParams;
 		const auto it = params.find("mch_civilian");
@@ -465,16 +468,8 @@ void IntelCoverage::RevealCivilians(int32_t f) {
 			if (!u->unitDef->IsImmobileUnit()) continue;
 			for (const int a : armies) {
 				if (a == u->allyteam || state.ArmyOf(a).Of(u->id) == IC::Seen::Sight) continue;
-				IntelDetectApi::SeenBefore(u, a);
-				Core::IntelMemory::Change c;
-				c.x = u->pos.x; c.z = u->pos.z;
-				c.frame = f;
-				c.before = static_cast<Core::IntelMemory::Seen>(IC::Seen::None);
-				c.now = static_cast<Core::IntelMemory::Seen>(IC::Seen::Sight);
-				IntelMemoryApi::Get()->OnChange(a, u->id, c, *IntelMemoryApi::UnitReads());
-				c.before = c.now;
-				c.now = static_cast<Core::IntelMemory::Seen>(IC::Seen::None);
-				IntelMemoryApi::Get()->OnChange(a, u->id, c, *IntelMemoryApi::UnitReads());
+				if (!IntelMemoryApi::Get()->Reveal(a, u->id, *IntelMemoryApi::UnitReads())) continue;
+				AllyTakes(a, NONE, u->id, false);
 			}
 		}
 	}
@@ -574,7 +569,9 @@ void IntelCoverage::FakeContacts(int32_t f, int32_t army, const std::vector<int3
 void IntelCoverage::Memory(int32_t f, int32_t army) {
 	auto* memory = IntelMemoryApi::Get();
 	const Group& g = groups[army];
-	memory->Structures(army, g, *IntelMemoryApi::UnitReads());
+	std::vector<int> replaced;
+	memory->Structures(army, g, *IntelMemoryApi::UnitReads(), &replaced);
+	for (const int unit : replaced) notes.push_back({false, army, unit, NONE});
 	std::vector<Core::IntelMemory::Candidate> swept;
 	memory->Sweep(army, g, state.plan.SG, f % state.plan.SG, state.values[V::DeadGhostDrop] > 0, *IntelMemoryApi::UnitReads(), swept);
 	for (const auto& c : swept) {

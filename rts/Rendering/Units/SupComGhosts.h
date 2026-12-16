@@ -4,6 +4,7 @@
 #define SUPCOM_GHOSTS_H
 
 struct lua_State;
+class CUnit;
 
 // supcom: springsetting SupComLuaDeadGhosts (default 1; 0 is stock). The game can own the ghosts of dead buildings
 // (synced Lua): after Spring.SetDeadGhostsByLua(true) the engine no longer drops a dead ghost when its LOS covers the
@@ -17,6 +18,8 @@ namespace SupComGhosts {
 	bool LuaOwned();
 	/// the opt-in, and the two changes, for native callers (as the Lua calls)
 	void SetOwned(bool owned);
+	/// Show a live building as remembered without granting the observer sight.
+	void Reveal(int allyTeam, const CUnit* unit, int fromAllyTeam);
 	bool Remove(int allyTeam, int unitID);
 	bool Share(int fromAllyTeam, int toAllyTeam, int unitID);
 

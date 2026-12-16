@@ -68,6 +68,25 @@ size_t KindNamed(const char* name) {
 // an order about one unit its army may not know
 bool Targeted(int32_t cmd) { return cmd == CMD_ATTACK || cmd == CMD_MANUALFIRE || cmd == CMD_CAPTURE || cmd == CMD_RECLAIM || cmd == CMD_GUARD; }
 
+// A jammer may turn or change size without changing position. Keep its fake's pose and pick volume current.
+void RefreshFake(CUnit& fake, const CUnit& jammer, const std::array<float, 2>& offset) {
+	const float radius = std::max(1.0f, jammer.radius), height = std::max(1.0f, jammer.height);
+	if (radius != fake.radius || height != fake.height) {
+		const bool resized = radius != fake.radius;
+		if (resized) quadField.RemoveUnit(&fake);
+		fake.SetRadiusAndHeight(radius, height);  // KT1 lint: allow direct-write the jammer's size
+		if (resized) quadField.MovedUnit(&fake);
+	}
+	if (fake.frontdir != jammer.frontdir || fake.updir != jammer.updir) {
+		fake.SetDirVectors(jammer.ComposeMatrix(jammer.pos));  // KT1 lint: allow direct-write copy the jammer's orientation
+		fake.SetHeadingFromDirection();  // KT1 lint: allow direct-write derived heading
+		fake.UpdateMidAndAimPos();      // KT1 lint: allow direct-write refresh after rotation
+	}
+	const float x = jammer.pos.x + offset[0], z = jammer.pos.z + offset[1];
+	if (fake.pos.x != x || fake.pos.z != z || fake.pos.y != jammer.pos.y)
+		Doors::PlaceAt(fake, x, jammer.pos.y, z);
+}
+
 } // namespace
 
 void IntelCoverage::ReadValues(const LuaTable& t) {
@@ -191,7 +210,6 @@ void IntelCoverage::PlaceFakes(int32_t jammer, const UnitDef& blip) {
 		const float uMagnitude = gsRNG.NextFloat();
 		const std::array<float, 2> offset = IC::JamOffset(d.jamRadiusMin, d.jamRadius, elmosPerMu, uRadius, uAngle, uMagnitude,
 			SyncedCos, SyncedSin);
-		const float ox = offset[0], oz = offset[1];
 		CUnit* b = Doors::Create(&blip, x, 0, z, 0, team);
 		if (b == nullptr) continue;
 		FakePlaced(b->id, jammer);
@@ -201,15 +219,7 @@ void IntelCoverage::PlaceFakes(int32_t jammer, const UnitDef& blip) {
 		b->UnBlock();                                         // KT1 lint: allow direct-write a fake blocks nothing
 		b->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);   // KT1 lint: allow direct-write a fake stops no shot
 		b->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, true);    // KT1 lint: allow direct-write a fake is picked as a real contact
-		const CUnit* from = unitHandler.GetUnit(jammer);
-		if (from != nullptr) {                                // the jammer's size (SetUnitRadiusAndHeight)
-			const float radius = std::max(1.0f, from->radius), height = std::max(1.0f, from->height);
-			const bool moved = radius != b->radius;
-			if (moved) quadField.RemoveUnit(b);
-			b->SetRadiusAndHeight(radius, height);            // KT1 lint: allow direct-write the jammer's size
-			if (moved) quadField.MovedUnit(b);
-		}
-		Doors::PlaceAt(*b, x + ox, j->pos.y, z + oz);   // at the jammer's height, so an air jammer's decoys fly (recheck 02-061)
+		if (const CUnit* from = unitHandler.GetUnit(jammer)) RefreshFake(*b, *from, offset);
 		state.jamOffset[b->id] = offset;
 		state.blips[jammer].push_back(b->id);
 	}
@@ -225,9 +235,7 @@ void IntelCoverage::FollowFakes() {
 			CUnit* b = Doors::Unit(fake);
 			const auto offset = state.jamOffset.find(fake);
 			if (b == nullptr || offset == state.jamOffset.end()) continue;
-			const float x = j->pos.x + offset->second[0], z = j->pos.z + offset->second[1];
-			if (b->pos.x == x && b->pos.z == z && b->pos.y == j->pos.y) continue;
-			Doors::PlaceAt(*b, x, j->pos.y, z);
+			RefreshFake(*b, *j, offset->second);
 		}
 	}
 }

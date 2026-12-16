@@ -121,6 +121,52 @@ KT1_CASE("INTMEM-ANONYMOUS", "12-037/045: radar alone cannot seed an identified 
 	KT1_CHECK_EQ(copies.size(), size_t(1));
 }
 
+KT1_CASE("INTMEM-REVEAL", "civilian reveal seeds a one-time snapshot without giving persistent sight") {
+	World w;
+	Memory m;
+	KT1_CHECK(!m.Reveal(0, 5, w));
+	w.Put(5, 1, 100, 200);
+	KT1_CHECK(m.Reveal(0, 5, w));
+	w.units[5].x = 500;
+	w.units[5].health = 10;
+	m.Structures(0, ARMY0, w);
+	const Record* r = Of(m, 0, 5);
+	KT1_CHECK(r && r->snapshot && !r->dead && r->x == 100 && r->z == 200 && r->def == 7);
+	KT1_CHECK(r && r->team == 1 && r->health == 80 && r->maxHealth == 100);
+	w.units[5].dead = true;
+	KT1_CHECK(!m.Reveal(2, 5, w));
+	KT1_CHECK(Of(m, 2, 5) == nullptr);
+}
+
+KT1_CASE("INTMEM-REUSED", "a replacement leaving sight cannot change a previous structure's ghost") {
+	World w;
+	Memory m;
+	w.Put(5, 1, 100, 200);
+	KT1_CHECK(m.Reveal(0, 5, w));
+	m.Died(0, 5, false);
+	const uint32_t version = m.RecordVersion(0);
+	w.Put(5, 2, 300, 400, 9);
+	w.units[5].health = 10;
+	m.OnChange(0, 5, To(Seen::Sight, Seen::None, true), w);
+	const Record* r = Of(m, 0, 5);
+	KT1_CHECK(r && r->dead && r->team == 1 && r->health == 80);
+	KT1_CHECK_EQ(m.RecordVersion(0), version);
+	const auto retain = Sweep(m, w, false);
+	const auto retire = Sweep(m, w, true);
+	KT1_CHECK(retain.size() == 1 && !retain[0].sure);
+	KT1_CHECK(retire.size() == 1 && retire[0].sure);
+	w.units[5].def = 7;
+	const auto sameType = Sweep(m, w, true);
+	KT1_CHECK(sameType.size() == 1 && sameType[0].sure);
+	m.Watch(0, 5, Seen::Sight, false);
+	std::vector<int> replaced;
+	m.Structures(0, ARMY0, w, &replaced);
+	m.Structures(0, ARMY0, w, &replaced);
+	KT1_CHECK(replaced.size() == 1 && replaced[0] == 5);
+	const Record* current = Of(m, 0, 5);
+	KT1_CHECK(current && !current->dead && current->x == 300);
+}
+
 KT1_CASE("INTMEM-DIED", "destroyed in sight the record goes; out of sight it is marked dead and swept once the unit is gone") {
 	World w;
 	w.Put(5, 1, 1.0f, 1.0f);
@@ -133,6 +179,7 @@ KT1_CASE("INTMEM-DIED", "destroyed in sight the record goes; out of sight it is 
 	KT1_CHECK(Of(m, 0, 5) == nullptr);
 	KT1_CHECK(Of(m, 0, 6)->dead);
 	// still listed while its death runs: a candidate, not a sure drop
+	w.units[6].dead = true;
 	auto c = Sweep(m, w);
 	KT1_CHECK_EQ(c.size(), size_t(1));
 	KT1_CHECK(!c[0].sure);

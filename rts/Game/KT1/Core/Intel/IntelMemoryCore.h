@@ -78,9 +78,12 @@ public:
 	// INT-002 R2 / INT-006 R1: a contact can keep an existing snapshot, but cannot identify a structure.
 	void Watch(int a, int u, Seen now, bool mobile) { Watch(a, u, now == Seen::Sight && !mobile); }
 	// a structure army a sees: its record is made or, when its place or def changed or it was dead, made anew
-	void See(int a, int u, float x, float z, int def);
+	bool See(int a, int u, float x, float z, int def);   // true when replacing a dead ghost
+	// One-time map reveal: retain a structure snapshot without continuing to watch it.
+	bool Reveal(int a, int u, const Units& units);
 	// every watched structure of army a that is not its group's and not dying is seen; a unit that is gone is no longer watched
-	void Structures(int a, std::span<const int> group, const Units& units);
+	// replaced: dead ghosts displaced by a newly identified structure with the same id.
+	void Structures(int a, std::span<const int> group, const Units& units, std::vector<int>* replaced = nullptr);
 	// the records of army a to look at: destroyed ones and those whose unit is gone or now its group's. mod > 0: only units
 	// with id % mod == rem. dropDead: a destroyed record goes as soon as its unit is gone.
 	void Sweep(int a, std::span<const int> group, int mod, int rem, bool dropDead, const Units& units, std::vector<Candidate>& out) const;

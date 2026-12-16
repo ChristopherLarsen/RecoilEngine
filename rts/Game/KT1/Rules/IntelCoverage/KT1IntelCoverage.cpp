@@ -224,7 +224,7 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 	actions.clear();
 	if (f == stepsPerSecond) {   // DESIGN (2026-12-11): a second in, when the map's units are placed
 		const std::string on = MatchFacts::Given("civilian_reveal").value_or("");
-		if (on == "1" || on == "true") RevealCivilians(f);
+		if (on == "1" || on == "true") RevealCivilians();
 	}
 	if (f % Every(MARKERS_EVERY, stepsPerSecond) == 0) {
 		std::vector<Core::IntelMemory::Expired> expired;

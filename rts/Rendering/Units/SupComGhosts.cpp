@@ -36,6 +36,27 @@ struct SupComGhostsAccess {
 		return (d != nullptr && allyTeam >= 0 && allyTeam < static_cast<int>(d->savedData.deadGhostBuildings.size()));
 	}
 
+	static void Reveal(int allyTeam, const CUnit* unit, int fromAllyTeam) {
+		// Only populate the drawer's live ghost list. No simulation LOS event is generated.
+		CUnitDrawerData* d = Data();
+		if (!ValidAllyTeam(d, allyTeam)) return;
+		// Share the ally's remembered color. The structure may have changed hands under fog.
+		if (ValidAllyTeam(d, fromAllyTeam) && fromAllyTeam != allyTeam) {
+			const auto& source = d->savedData.liveGhostBuildings[fromAllyTeam];
+			const auto match = [unit](const auto& entry) { return entry.unit == unit; };
+			for (size_t type = 0; type < source.size(); ++type) {
+				const auto& list = source[type];
+				const auto it = std::find_if(list.begin(), list.end(), match);
+				if (it == list.end()) continue;
+				auto& dest = d->savedData.liveGhostBuildings[allyTeam][type];
+				if (std::none_of(dest.begin(), dest.end(), match)) dest.push_back(*it);
+				break;
+			}
+		}
+		// Keeps the first snapshot if one was copied, otherwise records the current reveal.
+		d->UnitLeftLos(unit, allyTeam);
+	}
+
 	// the list and index holding the ghost of unitID for allyTeam, or nullptr
 	static GhostList* Find(CUnitDrawerData* d, int allyTeam, int unitID, int& index) {
 		if (!ValidAllyTeam(d, allyTeam))
@@ -112,6 +133,7 @@ bool SupComGhosts::LuaOwned()
 }
 
 void SupComGhosts::SetOwned(bool owned) { luaOwned = owned; }
+void SupComGhosts::Reveal(int allyTeam, const CUnit* unit, int fromAllyTeam) { SupComGhostsAccess::Reveal(allyTeam, unit, fromAllyTeam); }
 bool SupComGhosts::Remove(int allyTeam, int unitID) { return LuaOwned() && SupComGhostsAccess::Remove(allyTeam, unitID); }
 bool SupComGhosts::Share(int fromAllyTeam, int toAllyTeam, int unitID) { return LuaOwned() && SupComGhostsAccess::Share(fromAllyTeam, toAllyTeam, unitID); }
 

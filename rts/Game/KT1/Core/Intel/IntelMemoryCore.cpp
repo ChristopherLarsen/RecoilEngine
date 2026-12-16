@@ -41,7 +41,7 @@ MarkChange Memory::OnChange(int a, int u, const Change& c, const Units& units) {
 	Army& army = armies[a];
 	if (c.before == Seen::Sight) {
 		const auto it = army.records.find(u);
-		if (it != army.records.end()) {                    // out of sight: the record keeps owner and health as last seen
+		if (it != army.records.end() && !it->second.dead) {  // a reused id must not update a previous occupant's ghost
 			Record& r = it->second;
 			const UnitNow now = units.Unit(u);
 			r.snapshot = now.exists;
@@ -70,12 +70,13 @@ void Memory::Watch(int a, int u, bool on) {
 	else if (const auto it = armies.find(a); it != armies.end()) it->second.watched.erase(u);
 }
 
-void Memory::See(int a, int u, float x, float z, int def) {
+bool Memory::See(int a, int u, float x, float z, int def) {
 	Army& army = armies[a];
 	const auto it = army.records.find(u);
+	const bool replaced = it != army.records.end() && it->second.dead;
 	if (it != army.records.end()) {
 		const Record& r = it->second;
-		if (!r.dead && r.x == x && r.z == z && r.def == def) return;
+		if (!r.dead && r.x == x && r.z == z && r.def == def) return false;
 	}
 	Record fresh;
 	fresh.x = x;
@@ -83,9 +84,19 @@ void Memory::See(int a, int u, float x, float z, int def) {
 	fresh.def = def;
 	army.records[u] = fresh;
 	++army.recordVersion;
+	return replaced;
 }
 
-void Memory::Structures(int a, std::span<const int> group, const Units& units) {
+bool Memory::Reveal(int a, int u, const Units& units) {
+	const UnitNow now = units.Unit(u);
+	if (!now.exists || now.dead) return false;
+	Army& army = armies[a];
+	army.records[u] = Record{now.x, now.z, now.def, false, true, now.team, now.health, now.maxHealth};
+	++army.recordVersion;
+	return true;
+}
+
+void Memory::Structures(int a, std::span<const int> group, const Units& units, std::vector<int>* replaced) {
 	const auto found = armies.find(a);
 	if (found == armies.end()) return;
 	std::set<int>& watched = found->second.watched;
@@ -96,7 +107,10 @@ void Memory::Structures(int a, std::span<const int> group, const Units& units) {
 			it = watched.erase(it);
 			continue;
 		}
-		if (!In(group, now.allyTeam) && !now.dead) See(a, u, now.x, now.z, now.def);
+		if (!In(group, now.allyTeam) && !now.dead) {
+			const bool displaced = See(a, u, now.x, now.z, now.def);
+			if (displaced && replaced != nullptr) replaced->push_back(u);
+		}
 		++it;
 	}
 }
@@ -113,7 +127,9 @@ void Memory::Sweep(int a, std::span<const int> group, int mod, int rem, bool dro
 		// 02-059: a record whose unit is now an ally's is retired at once (sure), with or without the dead-ghost drop
 		// 12-038: an ally allocated the id of a destroyed structure is no evidence about its old location.
 		const bool allied = !r.dead && now.exists && In(group, now.allyTeam);
-		if (r.dead || gone) out.push_back({u, (r.dead && dropDead && !now.exists) || allied, r.x, r.z});
+		// A live occupant (even of the same type) means the original death has finished.
+		const bool retired = r.dead && dropDead && (!now.exists || !now.dead || now.def != r.def);
+		if (r.dead || gone) out.push_back({u, retired || allied, r.x, r.z});
 	}
 }
 
