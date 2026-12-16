@@ -33,6 +33,34 @@ KT1_CASE("ABILITIES-KENNEL-SCALE", "a station assists at its live drones' exact 
 	KT1_CHECK_EQ(AssistScale(3, 0), 1.0f);
 }
 
+KT1_CASE("ABILITIES-DRONE-DETACH", "a transferred or surviving drone leaves its owner, order and dock once") {
+	State s;
+	const Work task{8, 44.0f};
+	auto& carrier = s.carriers[0];
+	carrier.drones = {4, 5};
+	carrier.given[4] = task;
+	carrier.docked = {4, 5};
+	s.cmdDroneOwner = {{4, 0}, {5, 0}};
+	const auto freed = s.DetachDrone(4);
+	KT1_CHECK(freed && freed->carrier && freed->owner == 0 && freed->docked && freed->order == task);
+	KT1_CHECK(!s.cmdDroneOwner.count(4) && s.cmdDroneOwner.count(5) && !s.DetachDrone(4));
+	KT1_CHECK(carrier.given.empty() && carrier.docked.size() == 1 && carrier.docked.count(5));
+	KT1_CHECK(carrier.drones.size() == 1 && carrier.drones.front() == 5);
+
+	auto& station = s.stations[7];
+	station.want = 2;
+	station.drones = {10, 11};
+	station.given[10] = task;
+	s.droneOwner = {{10, 7}, {11, 7}};
+	const auto given = s.DetachDrone(10);
+	KT1_CHECK(given && !given->carrier && given->owner == 7 && !given->docked && given->order == task);
+	KT1_CHECK(station.given.empty() && station.drones.size() == 1 && station.want == 2);
+	KT1_CHECK(!s.droneOwner.count(10) && s.droneOwner.count(11));
+	s.handing = station.drones;
+	s.stations.erase(7);
+	KT1_CHECK(s.DetachDrone(11) && s.handing->empty() && s.droneOwner.empty());
+}
+
 KT1_CASE("ABILITIES-DRONE-PAID", "a blocked station or command drone retries delivery without a second rebuild") {
 	std::optional<float> station = 0.5f;
 	int attempts = 0;

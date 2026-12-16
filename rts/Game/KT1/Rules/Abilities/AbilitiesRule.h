@@ -105,7 +105,7 @@ private:
 	void Assist(int32_t u, float reach);
 	void StationDrones(int32_t u, float reach);
 	void AssistWork();
-	void CmdDroneLost(int32_t d);
+	void DroneLost(int32_t d, bool surviving, bool retiring = false);
 	void CarrierGone(int32_t u);
 	void PublishToggle(int32_t u);
 	void Request(const Core::Abilities::Ask& ask, int32_t team, float mass, float energy);

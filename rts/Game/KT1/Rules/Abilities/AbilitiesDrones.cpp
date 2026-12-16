@@ -80,10 +80,6 @@ void Withdraw(AB::Station& station) {
 			Doors::Order(*drone, CMD_REMOVE, {static_cast<float>(Doors::Queue(*drone).front().GetTag())});
 	}
 }
-void Remove(std::vector<int32_t>& list, int32_t d) {
-	const auto it = std::find(list.begin(), list.end(), d);
-	if (it != list.end()) list.erase(it);
-}
 float Count(size_t n) { return static_cast<float>(n); }
 } // namespace
 
@@ -142,37 +138,40 @@ void Abilities::HandOver(int32_t u) {
 void Abilities::Given(int32_t id, int32_t team) {   // SPC-016 R5: a captured station's drones change side with it
 	// CMD-007 R4: subsequent upgrade requests draw from the unit's current army.
 	if (auto upgraded = state.units.find(id); upgraded != state.units.end()) upgraded->second.team = team;
-	const auto it = state.stations.find(id);
-	if (it == state.stations.end()) return;
-	const std::vector<int32_t> list = it->second.drones;
+	// A drone given separately must no longer take orders from its old owner.
+	// During a whole-group transfer the owner has already changed team here.
+	const auto apart = [&](const auto& owners) {
+		const auto it = owners.find(id);
+		if (it == owners.end()) return false;
+		const CUnit* parent = Doors::Living(it->second);
+		return parent == nullptr || parent->team != team;
+	};
+	if (apart(state.droneOwner) || apart(state.cmdDroneOwner)) DroneLost(id, true);
+	const auto station = state.stations.find(id);
+	const auto carrier = state.carriers.find(id);
+	if (station == state.stations.end() && carrier == state.carriers.end()) return;
+	const bool isStation = station != state.stations.end();
+	const std::vector<int32_t> list = isStation ? station->second.drones : carrier->second.drones;
 	for (const int32_t d : list) {
 		CUnit* u = Doors::Unit(d);
-		if (u != nullptr && u->team != team) Doors::Give(*u, team);
+		if (u != nullptr && u->team != team && !Doors::Give(*u, team)) DroneLost(d, true);
 	}
+	if (!isStation) return;
 	// PARITY:15-037 a transferred engineering station arrives paused, its drones too, so the new owner's
 	// economy is not drained by work it did not order; a wait order is the pause (Doors::Paused)
 	const auto Pause = [](CUnit* u) { if (u != nullptr && !Doors::Paused(*u)) Doors::Order(*u, CMD_WAIT, {}); };
 	Pause(Doors::Living(id));
-	for (const int32_t d : list) Pause(Doors::Living(d));
+	for (const int32_t d : list) {
+		if (CUnit* drone = Doors::Living(d); drone != nullptr && drone->team == team) Pause(drone);
+	}
 }
 
 void Abilities::Destroyed(int32_t id) {
 	state.stationUnits.erase(id);
 	state.assistOff.erase(id);
 	state.assistingWork.erase(id);
-	CmdDroneLost(id);
+	DroneLost(id, false);
 	CarrierGone(id);
-	const auto owner = state.droneOwner.find(id);
-	if (owner != state.droneOwner.end()) {   // a lost drone: gone now, rebuilt under R3
-		const int32_t o = owner->second;
-		state.droneOwner.erase(owner);
-		const auto s = state.stations.find(o);
-		if (s != state.stations.end()) {
-			Remove(s->second.drones, id);
-			s->second.given.erase(id);
-			if (CUnit* u = Doors::Unit(o)) Doors::Param(*u, "spc_drones_alive", Count(s->second.drones.size()));
-		}
-	}
 	const auto s = state.stations.find(id);
 	if (s == state.stations.end()) return;   // the station's drones go with it
 	const std::vector<int32_t> list = s->second.drones;
@@ -302,17 +301,28 @@ void Abilities::SetRebuild(int32_t id, bool on) {
 	PublishToggle(id);
 }
 
-void Abilities::CmdDroneLost(int32_t d) {
-	const auto o = state.cmdDroneOwner.find(d);
-	if (o == state.cmdDroneOwner.end()) return;
-	const int32_t owner = o->second;
-	state.cmdDroneOwner.erase(o);
+void Abilities::DroneLost(int32_t d, bool surviving, bool retiring) {
+	const auto link = state.DetachDrone(d);
+	if (!link) return;
+	if (surviving) {
+		if (CUnit* drone = Doors::Living(d)) {
+			Doors::Param(*drone, "spc_drone_owner", static_cast<float>(Doors::NO_UNIT));
+			if (link->docked) drone->neutral = false;
+			if (link->order && WorkingOn(*drone, *link->order))
+				Doors::Order(*drone, CMD_REMOVE, {static_cast<float>(Doors::Queue(*drone).front().GetTag())});
+		}
+	}
+	if (retiring) return;
+	const int32_t owner = link->owner;
+	if (!link->carrier) {
+		const auto s = state.stations.find(owner);
+		if (s != state.stations.end())
+			if (CUnit* u = Doors::Unit(owner)) Doors::Param(*u, "spc_drones_alive", Count(s->second.drones.size()));
+		return;
+	}
 	const auto it = state.carriers.find(owner);
 	if (it == state.carriers.end()) return;
 	AB::Carrier& c = it->second;
-	Remove(c.drones, d);
-	c.given.erase(d);
-	c.docked.erase(d);
 	if (CUnit* u = Doors::Unit(owner)) Doors::Param(*u, "spc_drones_alive", Count(c.drones.size()));
 	const AB::Def& def = state.Of(c.def);
 	if (!def.toggle || c.toggle || !def.removeUpgrade) return;
@@ -327,8 +337,9 @@ void Abilities::CmdDroneLost(int32_t d) {
 void Abilities::CarrierGone(int32_t u) {   // its drones are no longer its own
 	const auto it = state.carriers.find(u);
 	if (it == state.carriers.end()) return;
-	for (const int32_t d : it->second.drones) state.cmdDroneOwner.erase(d);
-	state.carriers.erase(it);
+	const std::vector<int32_t> drones = it->second.drones;
+	for (const int32_t d : drones) DroneLost(d, true, true);
+	state.carriers.erase(u);
 }
 
 // R2, R3: one missing slot at a time per carrier

@@ -206,6 +206,12 @@ struct StationV4 : Station {   // LEGACY_V4's station: given second
 	template<class A> void Walk(A& a) { a(drones, given, want, serial, job, pend); }
 };
 
+struct DetachedDrone {
+	int32_t owner = 0;
+	bool carrier = false, docked = false;
+	std::optional<Work> order;
+};
+
 struct State {
 	std::vector<Def> defs;                 // by unit def id
 	Values values;
@@ -245,6 +251,7 @@ struct State {
 	const Def& Of(int32_t def) const;
 	const Upgrade* Find(const Upgraded& u, int32_t name) const;   // nullptr: not its upgrade
 	int32_t Want(const Carrier& c) const;
+	std::optional<DetachedDrone> DetachDrone(int32_t id);
 	bool CanInstall(const Upgraded& u, int32_t name) const;       // CMD-007 R2
 	bool CanStart(const Upgraded& u, Task kind, int32_t which) const;
 	void Project(Upgraded& u, Task kind, int32_t which) const;   // UI-253: apply earlier orders to a copy

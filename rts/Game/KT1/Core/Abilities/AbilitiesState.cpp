@@ -20,6 +20,36 @@ const Upgrade* State::Find(const Upgraded& u, int32_t name) const {
 	return it != set.end() ? &it->second : nullptr;
 }
 
+// Release both sides of the link together. The live adapter also needs the
+// former automatic order and docking flag when the drone survives the split.
+std::optional<DetachedDrone> State::DetachDrone(int32_t id) {
+	DetachedDrone link;
+	const auto forget = [&](auto& group) {
+		std::erase(group.drones, id);
+		if (const auto job = group.given.find(id); job != group.given.end()) {
+			link.order = job->second;
+			group.given.erase(job);
+		}
+	};
+	if (const auto it = droneOwner.find(id); it != droneOwner.end()) {
+		link.owner = it->second;
+		droneOwner.erase(it);
+		if (auto group = stations.find(link.owner); group != stations.end()) forget(group->second);
+		if (handing) std::erase(*handing, id);
+		return link;
+	}
+	const auto it = cmdDroneOwner.find(id);
+	if (it == cmdDroneOwner.end()) return std::nullopt;
+	link.owner = it->second;
+	link.carrier = true;
+	cmdDroneOwner.erase(it);
+	if (auto group = carriers.find(link.owner); group != carriers.end()) {
+		forget(group->second);
+		link.docked = group->second.docked.erase(id) != 0;
+	}
+	return link;
+}
+
 int32_t State::Want(const Carrier& c) const {
 	const int32_t count = Of(c.def).count;
 	return count >= 0 ? std::min(c.upgrades, count) : c.upgrades;
