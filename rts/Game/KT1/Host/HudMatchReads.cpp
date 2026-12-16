@@ -204,6 +204,8 @@ DefFacts Def(int id) {
 	out.valid = true;
 	const auto found = def->customParams.find("command_unit");
 	out.commandUnit = found != def->customParams.end() && found->second == "1";
+	const auto effect = def->customParams.find("presentation");
+	out.presentation = effect != def->customParams.end() && effect->second == "1";
 	out.fixed = def->IsImmobileUnit() || def->IsBuildingUnit() || def->speed == 0.0f;
 	out.title = def->humanName;
 	return out;

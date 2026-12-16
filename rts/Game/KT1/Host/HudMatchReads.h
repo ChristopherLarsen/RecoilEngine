@@ -61,7 +61,7 @@ namespace HudMatch {
 		float health = 0, maxHealth = 0, build = 0;
 	};
 	UnitFacts Unit(lua_State* L, int id);           // an allied unit's place and health
-	struct DefFacts { bool valid = false, commandUnit = false, fixed = false; std::string title; };
+	struct DefFacts { bool valid = false, commandUnit = false, fixed = false, presentation = false; std::string title; };
 	DefFacts Def(int id);                           // fixed: immobile, a building or without speed
 	std::string Config(const char* key);            // Spring.GetConfigString(key, "")
 	void SetConfig(const char* key, const std::string& value);

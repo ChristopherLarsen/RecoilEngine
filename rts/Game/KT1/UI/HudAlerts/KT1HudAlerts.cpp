@@ -174,6 +174,7 @@ private:
 		if (!focus.Watches(team) || damage <= 0.0f) return;
 		if (attackerTeam >= 0 && M::Allied(attackerTeam, team)) return;
 		const auto facts = M::Def(def);
+		if (facts.presentation) return;
 		const auto pos = Place(unit);
 		if (!facts.commandUnit) {
 			const char* key = facts.valid && facts.fixed ? "base_attack" : "units_attack";
@@ -189,12 +190,13 @@ private:
 	void Finished(int unit, int def, int team) {
 		if (!focus.Watches(team)) return;
 		const auto facts = M::Def(def);
-		if (facts.valid && facts.fixed) Raise("built", "built", "Construction complete: " + facts.title, "", Place(unit));
+		if (facts.valid && facts.fixed && !facts.presentation) Raise("built", "built", "Construction complete: " + facts.title, "", Place(unit));
 	}
 	// 17-201 (UI-339): the original's unit notify messages
 	void Given(int unit, int def, int team) {
 		if (!focus.Watches(team)) return;
 		const auto facts = M::Def(def);
+		if (facts.presentation) return;
 		Raise("transferred", "built", "Unit transferred: " + (facts.valid ? facts.title : std::string("unit")), "", Place(unit));
 	}
 	// an enhancement finishing sets cmd_upgrade_done (Abilities::Complete); announce each once
@@ -227,7 +229,9 @@ private:
 	void Destroyed(int unit, int def, int team) {
 		alerts.Forget(unit);
 		if (!focus.Watches(team)) return;
-		if (M::Def(def).commandUnit) {
+		const auto facts = M::Def(def);
+		if (facts.presentation) return;
+		if (facts.commandUnit) {
 			Raise("commander_lost", "commander", Say("commander_lost"), "critical", Place(unit), "commander_lost");
 			return;
 		}
