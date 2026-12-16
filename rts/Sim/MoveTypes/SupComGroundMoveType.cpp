@@ -1039,7 +1039,9 @@ int CSupComGroundMoveType::BlockedSquares(const float3& pos, float* cx, float* c
 {
 	const MoveDef* md = owner->moveDef;
 	const bool alongX = (math::fabs(flatFrontDir.x) > math::fabs(flatFrontDir.z));
-	const float hx = (alongX? footprintZ: footprintX) * 0.5f, hz = (alongX? footprintX: footprintZ) * 0.5f;
+	// Match FootprintBlocked: grazing the side of a one-footprint gap must not trigger an escape.
+	const float hx = (alongX? footprintZ: footprintX) * 0.5f - (alongX? 0.0f: FOOTPRINT_SIDE_EPS);
+	const float hz = (alongX? footprintX: footprintZ) * 0.5f - (alongX? FOOTPRINT_SIDE_EPS: 0.0f);
 	const int sx0 = std::clamp(int((pos.x - hx) / SQUARE_SIZE), 0, mapDims.mapxm1);
 	const int sz0 = std::clamp(int((pos.z - hz) / SQUARE_SIZE), 0, mapDims.mapym1);
 	const int sx1 = std::clamp(std::max(sx0, int(math::ceil((pos.x + hx) / SQUARE_SIZE)) - 1), 0, mapDims.mapxm1);
@@ -3040,7 +3042,12 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			if (now > 0) {
 				float3 away(owner->pos.x - cx, 0.0f, owner->pos.z - cz);
 				away *= std::max(moveRequest.Length2D(), 0.1f) / std::max(away.Length2D(), 1e-3f);
-				if (BlockedSquares(owner->pos + away, nullptr, nullptr) <= now) {
+				// PTH-004-E: the same square count can mean a deeper overlap with the opposite wall.
+				// Keep the ordinary step's depth and area limits while escaping a slope.
+				const float3 escape = owner->pos + away;
+				const int remaining = BlockedSquares(escape, nullptr, nullptr);
+				if (remaining == 0 || (remaining <= now && FootprintDepth(escape) <= FootprintDepth(owner->pos) + 1e-3f
+						&& FootprintOverlapArea(escape) <= FootprintOverlapArea(owner->pos) + 1e-3f)) {
 					if (YieldLog())
 						LOG("[SupComYield] f=%d unit %d on %d impassable terrain square(s): the step away is taken", gs->frameNum, owner->id, now);
 					moveRequest = away;
