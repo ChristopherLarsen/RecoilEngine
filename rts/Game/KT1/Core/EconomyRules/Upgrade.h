@@ -47,7 +47,7 @@ constexpr int RESOURCES = 2;         // mass, then energy
 struct DefInput {
 	std::string name;
 	std::optional<std::string> upgradeTo;     // customParams.eco_upgrade_to
-	bool plant = false;                       // customParams.plant == "1": never upgraded
+	bool plant = false;                       // factory upgrades require another factory
 	bool listed = false;                      // in a buildOptions: a builder can fresh-build it
 	bool immediateUpgrade = false;            // customParams.eco_immediate_upgrade == "1": a plain order clears the queue first
 	bool queueUnbuilt = false;                // customParams.ord_queue_unbuilt == "1": may queue an upgrade while built (11-125)

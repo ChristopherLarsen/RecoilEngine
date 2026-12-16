@@ -50,12 +50,12 @@ void Upgrades::Reset(Settings values, const std::vector<DefInput>& inputs) {
 		d.buildTime = in.buildTime;
 		d.metal = in.metal;
 		d.energy = in.energy;
-		// factories are never upgraded
-		if (!in.upgradeTo || in.plant) continue;
+		// A plant can retain its production queue only on another plant.
+		if (!in.upgradeTo) continue;
 		const auto it = byName.find(*in.upgradeTo);
-		if (it != byName.end()) d.to = it->second;
+		if (it != byName.end() && (!in.plant || inputs[it->second].plant)) d.to = it->second;
 	}
-	// upgrade-only: a target a resolved upgrade makes that no builder lists; plant sources and
+	// upgrade-only: a target a resolved upgrade makes that no builder lists; invalid links and
 	// unresolved names left no `to` above, so they make none
 	for (size_t i = 0; i < defs.size(); ++i) {
 		const int to = defs[i].to;

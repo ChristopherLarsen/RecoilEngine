@@ -183,7 +183,7 @@ const std::vector<std::string> NOTHING;
 
 } // namespace
 
-KT1_CASE("ECOR-UP-DEFS", "the buttons of a def: an upgrade by name, none for a plant or an unknown name, an enhancement") {
+KT1_CASE("ECOR-UP-DEFS", "the buttons of a def: an upgrade by name, reject a non-factory plant target or unknown name, an enhancement") {
 	Upgrades up;
 	Fake w;
 	up.Reset(Values(), Inputs());
@@ -497,7 +497,7 @@ KT1_CASE("ECOR-UP-AFTER", "the chain goes on until the named step or the end; an
 	KT1_CHECK(up.Count() == 0);
 }
 
-KT1_CASE("ECOR-UP-ONLY", "upgrade-only: an upgrade target no builder lists; a listed target is not, and planted or unresolved links make none") {
+KT1_CASE("ECOR-UP-ONLY", "upgrade-only: an upgrade target no builder lists; a listed target is not, including factory tiers") {
 	Upgrades up;
 	{
 		std::vector<DefInput> in = Inputs();
@@ -517,13 +517,17 @@ KT1_CASE("ECOR-UP-ONLY", "upgrade-only: an upgrade target no builder lists; a li
 		std::vector<DefInput> in(4);                                // nothing listed
 		in[0].name = "plantSrc";
 		in[0].upgradeTo = "plantTgt";
-		in[0].plant = true;                                         // a plant is never upgraded
+		in[0].plant = true;
+		in[1].plant = true;
 		in[1].name = "plantTgt";
 		in[2].name = "lostSrc";
 		in[2].upgradeTo = "missing";                                // no such def
 		in[3].name = "plain";
 		up.Reset(Values(), in);
-		KT1_CHECK(up.UpgradeOnlyDefs().empty() && !up.UpgradeOnly(1));
+		KT1_CHECK(up.UpgradeOnlyDefs().size() == 1 && up.UpgradeOnly(1));
+		Fake w;
+		up.Created(4, 0, w);
+		KT1_CHECK(w.Take({"button 4 100 U ua to plantTgt"}));
 	}
 	{
 		std::vector<DefInput> in = Inputs();
