@@ -327,11 +327,13 @@ private:
 		fallen = std::move(down);
 	}
 
-	// UI-365 / UI-331 (leaf 18-174): while the opening truce (match option "truce", seconds) runs, the clock shows the
-	// time left as hours, minutes and seconds; at its end a banner and a voice cue say so, once a game
+	// UI-365 / UI-331 (18-174): count down the active opening restrictions even with the board closed.
 	void NoRush(float elapsed) {
-		const float truce = std::strtof(M::ModOption("truce").c_str(), nullptr);
-		const bool ended = truceClock.Update(truce, elapsed);
+		const float minutes = M::Float(M::GameParam("mch_protect_time"), 0.0f);
+		auto truce = M::ModOption("truce");
+		if (truce.empty()) truce = M::ModOption("opt_truce");
+		const auto duration = Score::NoRushSeconds(minutes, std::strtof(truce.c_str(), nullptr));
+		const bool ended = truceClock.Update(duration, elapsed);
 		const int left = truceClock.left;
 		Class("sb-clock", "norush", left > 0);
 		if (left > 0) {

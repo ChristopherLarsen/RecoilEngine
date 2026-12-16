@@ -70,6 +70,13 @@ inline std::string_view Outcome(bool ended, bool draw, bool won, bool dead) {
 	if (ended) return draw ? "Draw" : won ? "Won" : "Lost";
 	return dead ? "Defeated" : "Playing";
 }
+// The opening restrictions start together. Their clocks use different units.
+// Announce the end only once both the movement radius and truce have expired.
+inline float NoRushSeconds(float protectedMinutes, float truceSeconds) {
+	const float area = std::isfinite(protectedMinutes) ? protectedMinutes * 60.0f : 0.0f;
+	return std::max({0.0f, area, std::isfinite(truceSeconds) ? truceSeconds : 0.0f});
+}
+
 // UI-331, UI-365: announce a transition only when this game had a countdown.
 struct TruceClock {
 	int left = 0;

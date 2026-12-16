@@ -56,6 +56,19 @@ KT1_CASE("HUD-SCORE-VISIBILITY", "live score permission is independent of econom
 	KT1_CHECK(DisplayMode(Mode::Net, false) == Mode::Net);
 }
 
+KT1_CASE("HUD-SCORE-PROTECT", "18-174: the last opening restriction controls the clock and single notice") {
+	KT1_CHECK_EQ(NoRushSeconds(2, 0), 120.0f);
+	KT1_CHECK_EQ(NoRushSeconds(0, 60), 60.0f);
+	KT1_CHECK_EQ(NoRushSeconds(1, 300), 300.0f);
+	KT1_CHECK_EQ(NoRushSeconds(0, 0), 0.0f);
+	TruceClock clock;
+	const float both = NoRushSeconds(5, 60);
+	KT1_CHECK(!clock.Update(both, 60) && clock.left == 240);
+	KT1_CHECK(!clock.Update(both, 299.9f) && clock.left == 1);
+	KT1_CHECK(clock.Update(both, 300) && clock.left == 0);
+	KT1_CHECK(!clock.Update(both, 301));
+}
+
 KT1_CASE("HUD-SCORE-TRUCE", "fractional seconds round up and only a countdown crossing zero raises an alert") {
 	TruceClock clock;
 	KT1_CHECK(!clock.Update(10, 9.75f));
