@@ -196,6 +196,18 @@ void GameMenu::AddLeave(std::vector<Item>& items, bool replay, bool several) {
 		AskFirst("game.quit_desktop", "game.quit_text", "game.quit", plain, [this] { Quit(); });
 	}});
 }
+// UI-358: use the same session screens and confirmations as F10, including the score page on end-mission.
+void GameMenu::ChatCommand(const std::string& command, const std::string& slot) {
+	if (host.DialogOpen() || !page.empty()) return;
+	if (!CanLoad() || M::Players().size() > 1 || (command == "save" && !CanSave()))
+		return host.Toast("This command requires a single-player match.", SHORT);
+	if (command == "save" || command == "load") files.ChatSlot(command == "save", slot);
+	else if (command == "restart") {
+		if (!RestartSetup(host.Recall("lastMatch"))) return host.Toast(T("game.no_setup"), SHORT);
+		host.Confirm(T("game.restart"), T("game.restart_text"), T("game.restart"), [this] { Rematch(); });
+	} else if (command == "end-mission") EndGame(false);
+}
+
 void GameMenu::Open(int recallVote) {
 	if (host.DialogOpen() || !page.empty()) return;
 	const bool replay = M::Replay(), several = Several(), paused = M::Paused();

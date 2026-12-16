@@ -11,7 +11,7 @@ KT1_CASE("HUD-CHAT-PARSE", "a typed line as one action") {
 	KT1_CHECK(Parse("  ", ctx).kind == K::None);
 	const auto say = Parse(" hello ", ctx);
 	KT1_CHECK(say.kind == K::Say && say.text == "hello" && !say.allies);
-	KT1_CHECK(Parse("/allies go", ctx).allies && Parse("/all ", ctx).kind == K::None);
+	KT1_CHECK(Parse("/allies go", ctx).allies && Parse("/all ", ctx).kind == K::Recipient);
 	KT1_CHECK(Parse("/nothing x", ctx).text == "/nothing x");
 	const auto w = Parse("/w bob hi there", ctx);
 	KT1_CHECK(w.kind == K::Whisper && w.name == "Bob" && w.text == "hi there");
@@ -45,6 +45,52 @@ KT1_CASE("HUD-CHAT-ROUTING", "view links follow the chat audience and observers 
 	KT1_CHECK(seek.kind == K::Engine && seek.text == "pause 1" && seek.name == "skip f200");
 	for (const char* line : {"/to-tick", "/to-tick -1", "/to-tick 150", "/to-tick 149", "/to-tick 1.5", "/to-tick 999999999999"})
 		KT1_CHECK(Parse(line, ctx).kind == K::Error);
+}
+
+KT1_CASE("HUD-CHAT-SESSION", "chat commands use session screens and recipient-only commands set a destination") {
+	Context ctx{{}, false, {"Ann", "Anton"}, 1};
+	for (const auto* line: {"/save", "/load", "/restart", "/end-mission"}) {
+		const auto a = Parse(line, ctx);
+		KT1_CHECK(a.kind == K::Session && a.text == std::string(line + 1) && a.name.empty());
+	}
+	KT1_CHECK(Parse("/save checkpoint", ctx).name == "checkpoint" && Parse("/load last", ctx).name == "last");
+	KT1_CHECK(Parse("/speed 0.5", ctx).text == "setspeed 0.5" && Parse("/speed 2", ctx).name.empty());
+	KT1_CHECK(Parse("/team", ctx).kind == K::Recipient && Parse("/team", ctx).allies);
+	KT1_CHECK(Parse("/pm ann", ctx).kind == K::Recipient && Parse("/pm ann", ctx).name == "Ann");
+	KT1_CHECK(Parse("/pm ant hello", ctx).kind == K::Whisper);
+	const auto gift = Parse("/gift-resources 1 m ann", ctx);
+	KT1_CHECK(gift.name == "Ann" && gift.share == 0.01f && gift.resource == Action::Resource::Material);
+	ctx.target = {Target::Kind::Player, "Anton"};
+	const auto energy = Parse("/gift-resources 100 energy", ctx);
+	KT1_CHECK(energy.name == "Anton" && energy.share == 1.0f && energy.resource == Action::Resource::Power);
+	KT1_CHECK(Parse("/gift-resources 101 mass Ann", ctx).kind == K::Error && Parse("/gift-resources 0 energy", ctx).kind == K::Error);
+	KT1_CHECK(Parse("/gift-units", ctx).kind == K::GiftUnits);
+	ctx.multiplayer = true;
+	for (const auto* line: {"/save", "/load", "/restart", "/end-mission", "/pause", "/resume", "/speed 2"})
+		KT1_CHECK(Parse(line, ctx).kind == K::Error);
+	ctx.multiplayer = false;
+	ctx.replay = true;
+	KT1_CHECK(Parse("/restart", ctx).kind == K::Error && Parse("/load last", ctx).kind == K::Error);
+}
+
+KT1_CASE("HUD-CHAT-DELIVERY", "long lines keep UTF-8 and channel and taunt filters only drop full presets") {
+	const Context ctx{};
+	const std::string line = "ab\xc3\xa9" "cd";
+	for (const auto* key: {"a:", "s:"}) {
+		const auto parts = SayCommands(Parse(key + line, ctx), false, 3);
+		const auto prefix = std::string("say ") + key;
+		KT1_CHECK(parts.size() == 3 && parts[0] == prefix + "ab" && parts[1] == prefix + "\xc3\xa9" && parts[2] == prefix + "cd");
+	}
+	const auto all = SayCommands(Parse("worda:ok", ctx), false, 4);
+	KT1_CHECK(all.size() == 3 && all[0] == "say wor" && all[1] == "say da:o" && all[2] == "say k");
+	KT1_CHECK(ObserverLine("[[KT]Ann] Spectators: hi", "[KT]Ann") == "<[KT]Ann> Spectators: hi");
+	KT1_CHECK(ObserverLine("[Ann (replay)] hi", "Ann") == "<Ann> hi" && !ObserverLine("[Anna] hi", "Ann"));
+	const std::string longLine(200, 'x');
+	const auto ally = SayCommands(Parse("/allies " + longLine, ctx), false, 127);
+	const auto spec = SayCommands(Parse(longLine, ctx), true, 127);
+	KT1_CHECK(ally.size() == 2 && ally[1] == "say a:" + longLine.substr(127));
+	KT1_CHECK(spec.size() == 2 && spec[1] == "say s:" + longLine.substr(127));
+	KT1_CHECK(PresetTaunt("<Ann> Nice try.") && !PresetTaunt("<Ann> Private: Nice try.") && !PresetTaunt("<Ann> Thanks. Nice try."));
 }
 
 KT1_CASE("HUD-CHAT-TARGET", "the target picker: all, allies, each player") {

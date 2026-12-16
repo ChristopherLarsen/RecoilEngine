@@ -15,6 +15,7 @@ public:
 	void Update(float dt);
 	void SaveDialog(Fn after);          // after: once the save is made; a cancelled save drops it
 	void LoadDialog();
+	void ChatSlot(bool save, const std::string& slot);
 	void ReplayDialog();
 	void SaveReplayDialog();            // watching: a named copy; playing: a name for this match's recording
 	bool RestartReplay(int seconds, bool paused);   // seconds: fast-forward to them, below 0: from the start

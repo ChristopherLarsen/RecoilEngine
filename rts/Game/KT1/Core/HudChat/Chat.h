@@ -41,10 +41,11 @@ struct Target {
 	bool operator==(const Target&) const = default;
 };
 struct Action {
-	enum class Kind { None, Say, Whisper, GiftUnits, GiftResources, Mute, Unmute, Clear, Taunt, Recall, ToEngineers, Error, Help, Engine, Console } kind = Kind::None;
+	enum class Kind { None, Say, Whisper, GiftUnits, GiftResources, Mute, Unmute, Clear, Taunt, Recall, ToEngineers, Error, Help, Engine, Console, Session, Recipient } kind = Kind::None;
 	std::string text = {}, name = {};
 	bool allies = false;
 	std::optional<float> share = {};
+	enum class Resource { Both, Material, Power } resource = Resource::Both;
 };
 struct Context {
 	Target target = {};
@@ -54,6 +55,7 @@ struct Context {
 	bool console = false;   // port 27-023: console mode, every line is an engine command
 	bool replay = false;
 	int frame = 0;
+	bool multiplayer = false;
 };
 
 // an exact name, else a prefix only one name has; case is nothing
@@ -84,7 +86,7 @@ inline Action Whisper(const Context& ctx, const std::string& who, const std::str
 	if (ctx.spectator) return {Action::Kind::Error, "Observers cannot whisper."};
 	const auto n = FindPlayer(ctx.players, who);
 	if (!n) return NoPlayer(who.empty() ? "nil" : who);
-	if (Trim(text).empty()) return {};
+	if (Trim(text).empty()) return {Action::Kind::Recipient, {}, *n};
 	return {Action::Kind::Whisper, Trim(text), *n};
 }
 inline Action Named(Action::Kind kind, const Context& ctx, const std::string& who) {
@@ -129,12 +131,26 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 		const auto word = Lower(text.substr(1, i - 1)), rest = Trim(text.substr(i));
 		const auto [who, more] = FirstWord(rest);
 		using K = Action::Kind;
-		if (word == "all" || word == "allies") return rest.empty() ? Action{} : Action{K::Say, rest, {}, word == "allies"};
-		if (word == "whisper" || word == "w") return Whisper(ctx, who, more);
+		if (word == "all" || word == "allies" || word == "team") return {rest.empty() ? K::Recipient : K::Say, rest, {}, word != "all"};
+		if (word == "whisper" || word == "w" || word == "pm") return Whisper(ctx, who, more);
 		if (ctx.spectator && (word == "gift-units" || word == "gift-resources" || word == "recall" || word == "surrender" || word == "taunt"))
 			return {K::Error, "This command is unavailable to observers."};
-		if (word == "gift-units") return Named(K::GiftUnits, ctx, rest);
+		if (word == "gift-units") return rest.empty() ? Action{K::GiftUnits} : Named(K::GiftUnits, ctx, rest);
 		if (word == "gift-resources") {
+			// The percentage-first syntax selects one resource. Keep the existing player-first quick share.
+			const auto [type, recipient] = FirstWord(more);
+			const auto key = Lower(type);
+			if (key == "mass" || key == "m" || key == "energy" || key == "e") {
+				int percent = 0;
+				const auto [end, error] = std::from_chars(who.data(), who.data() + who.size(), percent);
+				if (error != std::errc{} || end != who.data() + who.size() || percent < 1 || percent > 100)
+					return {K::Error, "Give a percentage from 1 to 100."};
+				auto a = Named(K::GiftResources, ctx, recipient.empty() && ctx.target.kind == Target::Kind::Player ? ctx.target.name : recipient);
+				if (a.kind != K::GiftResources) return a;
+				a.share = static_cast<float>(percent) / 100.0f;
+				a.resource = (key == "m" || key == "mass") ? Action::Resource::Material : Action::Resource::Power;
+				return a;
+			}
 			auto a = Named(K::GiftResources, ctx, who.empty() ? "nil" : who);
 			if (a.kind == K::GiftResources && !more.empty()) {
 				a.share = Share(more);
@@ -147,12 +163,14 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 		if (word == "console") return {K::Console};   // port 27-023: toggles console mode
 		if (word == "clear") return {K::Clear};
 		if (word == "help") return {K::Help};
+		if (ctx.multiplayer && (word == "pause" || word == "resume" || word == "speed" || word == "save" || word == "load" || word == "restart" || word == "end-mission"))
+			return {K::Error, "This command requires a single-player match."};
 		if (word == "pause" || word == "resume") return {K::Engine, word == "pause" ? "pause 1" : "pause 0"};
 		if (word == "speed") {
 			char* end = nullptr;
 			const float speed = std::strtof(rest.c_str(), &end);
 			if (*end != 0 || !std::isfinite(speed) || speed <= 0.0f) return {K::Error, "Give a speed, as /speed 2."};
-			return {K::Engine, Fmt("setmaxspeed %.2f", speed), Fmt("setminspeed %.2f", speed)};
+			return {K::Engine, "setspeed " + rest};
 		}
 		if (word == "to-tick") {
 			if (!ctx.replay) return {K::Error, "Jumping to a tick is only available in replays."};
@@ -165,10 +183,9 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 			return {K::Engine, "pause 1", "skip f" + std::to_string(tick)};
 		}
 		if (word == "to-engineers") return {K::ToEngineers};
-		// port 18-001: the engine's own save, load, restart, end-mission and debug commands, as one-word chat commands
-		if (word == "save" || word == "load") return rest.empty() ? Action{K::Error, "Give a name, as /" + word + " name."} : Action{K::Engine, (word == "save" ? "save " : "load ") + rest};
-		if (word == "restart") return {K::Engine, "reloadgame"};
-		if (word == "end-mission") return {K::Engine, "kill"};
+		// Session actions need the game menu's eligibility, save metadata and confirmation paths.
+		if (word == "save" || word == "load" || word == "restart" || word == "end-mission")
+			return ctx.replay ? Action{K::Error, "Unavailable during replay."} : Action{K::Session, word, rest};
 		if (word == "debug") return {K::Engine, "debug"};
 
 		if (word == "taunt") return Taunt(rest, ctx.roll);
@@ -249,24 +266,24 @@ constexpr std::array<Command, 22> COMMANDS = {{   // DESIGN (original text), sor
 	{"allies", "[message]", "Chat goes to your team"},
 	{"clear", "", "Empty the chat window"},
 	{"console", "", "Toggle console mode: lines run as engine commands"},   // port 27-023
-	{"gift-resources", "<player> [percent]", "Give a share of your stored resources"},
-	{"gift-units", "<player>", "Give the selection to an ally"},
+	{"gift-resources", "<percent> <mass|energy> [player]", "Give a share of your stored resources"},
+	{"gift-units", "[player]", "Give the selection to an ally"},
 	{"debug", "", "Show the engine debug overlay"},
 	{"end-mission", "", "End the mission"},
 	{"help", "", "List the commands"},
-	{"load", "<name>", "Load a saved game"},
+	{"load", "[name]", "Load a saved game"},
 	{"mute", "<player>", "Mute a player for this game"},
 	{"pause", "", "Pause the game"},
 	{"recall", "", "Vote yes on a team recall vote"},
 	{"restart", "", "Restart the game"},
 	{"resume", "", "End a pause"},
-	{"save", "<name>", "Save the game"},
+	{"save", "[name]", "Save the game"},
 	{"speed", "<factor>", "Set the game speed"},
-	{"taunt", "", "Send a taunt"},
+	{"taunt", "[number]", "Send a taunt"},
 	{"to-engineers", "", "Keep only the engineers of the selection"},   // port 17-113
 	{"to-tick", "<tick>", "Jump forward to a replay tick and pause"},
 	{"unmute", "<player>", "Unmute a player"},
-	{"whisper", "<player> <message>", "Send to one player"},
+	{"whisper", "<player> [message]", "Send to one player"},
 }};
 inline std::vector<Command> Hints(const std::string& text) {
 	std::vector<Command> out;
@@ -343,6 +360,15 @@ inline Page ChatPage(int height, int fontHeight, int lift, bool open) {
 // dev and test runs keep the log lines
 inline bool LogOption(const std::string& key, const std::string& value) {
 	return !value.empty() && value != "0" && (key.ends_with("_test") || key.starts_with("dev") || key == "e2e" || key.starts_with("ui_test"));
+}
+
+// An observer's name may include a bracketed clan tag. Match the complete engine label.
+inline std::optional<std::string> ObserverLine(const std::string& msg, const std::string& name) {
+	for (const char* suffix: {"] ", " (replay)] "}) {
+		const auto prefix = "[" + name + suffix;
+		if (msg.starts_with(prefix)) return "<" + name + "> " + msg.substr(prefix.size());
+	}
+	return std::nullopt;
 }
 
 // "<name> rest"; nothing without a sender
@@ -503,18 +529,33 @@ inline std::optional<Link> Decode(const std::string& msg) {       // chv: a view
 	return std::nullopt;
 }
 // Route through the match chat command so server mutes apply. The native packet has a byte limit.
-inline std::vector<std::string> WhisperCommands(int player, std::string_view text, size_t limit) {
+inline std::vector<std::string> ChatCommands(const std::string& prefix, std::string_view text, size_t limit) {
 	std::vector<std::string> out;
-	if (player < 0 || limit == 0) return out;
-	const std::string prefix = "wbynum " + std::to_string(player) + " ";
 	while (!text.empty()) {
 		size_t n = std::min(limit, text.size());
+		// A public continuation beginning with a: or s: would change channels in SendNetChat.
+		if (prefix == "say " && n && n + 1 < text.size() && text[n + 1] == ':' && std::string_view("aAsS").find(text[n]) != std::string_view::npos) --n;
 		while (n && n < text.size() && (static_cast<unsigned char>(text[n]) & 0xc0) == 0x80) --n;
 		if (n == 0) return {};
 		out.push_back(prefix + std::string(text.substr(0, n)));
 		text.remove_prefix(n);
 	}
 	return out;
+}
+
+inline std::vector<std::string> WhisperCommands(int player, std::string_view text, size_t limit) {
+	if (player < 0) return {};
+	return ChatCommands("wbynum " + std::to_string(player) + " ", text, limit);
+}
+inline std::vector<std::string> SayCommands(const Action& a, bool liveObserver, size_t limit) {
+	const auto cmd = SayCommand(a, liveObserver);
+	const auto audience = CameraAudience(a, liveObserver);
+	const size_t start = audience.empty() ? sizeof("say ") - 1 : sizeof("say a:") - 1;
+	return ChatCommands(cmd.substr(0, start), std::string_view(cmd).substr(start), limit);
+}
+inline bool PresetTaunt(const std::string& msg) {
+	const auto sender = Sender(msg);
+	return sender && std::find(TAUNTS.begin(), TAUNTS.end(), sender->rest) != TAUNTS.end();
 }
 
 // R3: an area in the view: the current camera moved to its middle, at the distance it just fills the view from

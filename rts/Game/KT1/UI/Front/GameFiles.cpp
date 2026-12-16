@@ -207,6 +207,22 @@ void GameFiles::Picked(void (GameFiles::*run)(const File&)) {
 	const File f = files[sel];
 	(this->*run)(f);
 }
+// UI-358: omitted names use the quick slot. A named overwrite and any load go through the menu safeguards.
+void GameFiles::ChatSlot(bool save, const std::string& slot) {
+	const std::string name = slot.empty() ? F::QUICK_SAVE : slot;
+	if (!F::Saves::Wrong(name).empty() || name.find_first_of(";\r\n\t") != std::string::npos)
+		return host.Toast(T("game.name_chars"), PICK);
+	if (save && slot.empty()) return Save(name);
+	const auto list = Saves();
+	const auto entry = std::find_if(list.begin(), list.end(), [&](const File& f) { return F::Lower(f.name) == F::Lower(name); });
+	if (!save) {
+		if (entry == list.end()) return host.Toast("No save named " + name + ".", PICK);
+		return AskLoad(*entry);
+	}
+	if (entry == list.end()) return Save(name);
+	host.Confirm(T("game.overwrite_title"), T("game.overwrite_text", One(entry->name)), T("game.replace"),
+		[this, existing = entry->name] { Save(existing); });
+}
 void GameFiles::LoadDialog() {
 	saving = false;
 	files = Saves();

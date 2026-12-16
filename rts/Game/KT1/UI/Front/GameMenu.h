@@ -17,6 +17,7 @@ public:
 	bool Key(int key, bool shift);      // false: nothing is open, the key is not the front end's
 	void Open(int recallVote);          // recallVote: my team's, 1 while it runs
 	void Go(const std::string& name);
+	void ChatCommand(const std::string& command, const std::string& slot);
 	void Back();
 	void OutsideRead();                 // the option rows are there
 	void Over(const std::vector<int>& winners);

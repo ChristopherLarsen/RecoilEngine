@@ -45,6 +45,7 @@ protected:
 			{"callin", "GameOver", "over"},
 			{"callin", "KeyPress", "key", {"hudModal.Top", "textFocus", "keyMods.shift"}},
 			{"api", "feGame.OpenMenu", "openmenu"},
+			{"api", "feGame.ChatCommand", "chatcommand"},
 			{"api", "feGame.Go", "go"},
 			{"api", "feGame.Back", "back"},
 			{"api", "feGame.SaveDialog", "savedialog"},
@@ -108,6 +109,7 @@ private:
 		if (name == "replaylength") return ReplayLength();
 		if (name == "over") Over();
 		else if (name == "openmenu") OpenMenu();
+		else if (name == "chatcommand") menu->ChatCommand(ArgString(0), ArgString(1));
 		else if (name == "menuaction") MenuAction();
 		else if (name == "go") menu->Go(ArgString(0));
 		else if (name == "back") menu->Back();

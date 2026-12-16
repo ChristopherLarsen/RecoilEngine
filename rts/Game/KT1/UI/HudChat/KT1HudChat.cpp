@@ -296,6 +296,10 @@ private:
 
 	void Open(bool allies, std::optional<std::string> ask) {
 		if (hidden) return;
+		hints.clear();
+		cycle.reset();
+		hintOff = false;
+		hintAt = 0;
 		prompt = std::move(ask);
 		target = {allies || ProfileString("chattarget") == "allies" ? C::Target::Kind::Allies : C::Target::Kind::All};
 		open = true;
@@ -411,7 +415,7 @@ private:
 			case K::Taunt: {
 				const bool liveObserver = M::Spectating() && !M::Replay();
 				SendCamera(a, liveObserver);
-				command(C::SayCommand(a, liveObserver));
+				for (const auto& part: C::SayCommands(a, liveObserver, ChatMessage::MAX_MSG_SIZE)) command(part);
 				break;
 			}
 			case K::Whisper:
@@ -421,6 +425,14 @@ private:
 				break;
 			case K::GiftUnits:
 			case K::GiftResources: {
+				if (a.kind == K::GiftUnits && a.name.empty()) {
+					const auto mouse = U::Mouse();
+					const auto unit = U::UnitAt(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
+					const int team = unit ? U::TeamOf(*unit) : -1;
+					if (team < 0 || team == M::MyTeam() || !M::Allied(team, M::MyTeam())) System("Point to an allied unit or give a player name.");
+					else Call("WG.hudRelations.AskGiveUnits", {static_cast<float>(team)});
+					break;
+				}
 				const auto p = Player(a.name);
 				if (!p) {
 					System("No army for " + a.name + ".");
@@ -428,7 +440,9 @@ private:
 				}
 				const float share = a.share.value_or(C::QUICK_SHARE);
 				if (a.kind == K::GiftUnits) Call("WG.hudRelations.AskGiveUnits", {static_cast<float>(p->team)});
-				else Call("WG.hudRelations.GiveShares", {static_cast<float>(p->team), share, share});
+				else Call("WG.hudRelations.GiveShares", {static_cast<float>(p->team),
+					a.resource == C::Action::Resource::Power ? 0.0f : share,
+					a.resource == C::Action::Resource::Material ? 0.0f : share});
 				break;
 			}
 			case K::Mute:
@@ -441,6 +455,13 @@ private:
 				muted.erase(a.name);
 				MapDrawing::Mutes(muted);
 				System(a.name + " unmuted.");
+				break;
+			case K::Session: Call("WG.feGame.ChatCommand", {a.text, a.name}); break;
+			case K::Recipient:
+				target = {a.name.empty() ? (a.allies ? C::Target::Kind::Allies : C::Target::Kind::All) : C::Target::Kind::Player, a.name};
+				ShowTarget();
+				SetTyped("");
+				Focus();
 				break;
 			case K::Clear:
 				lines.clear();
@@ -471,10 +492,10 @@ private:
 			Call("WG.hudChatData.Answer", {Core::HudKit::Trim(text)});
 			return;
 		}
-		const auto a = C::Parse(text, {target, Observing(), Players(), ++roll, console, M::Replay(), M::Frame()});
+		const auto a = C::Parse(text, {target, Observing(), Players(), ++roll, console, M::Replay(), M::Frame(), !M::Replay() && M::Players().size() > 1});
 		if (console && a.kind == C::Action::Kind::Engine) history.Push(a.text);   // port 27-023
 		Do(a);
-		Close();
+		if (a.kind != C::Action::Kind::Recipient) Close();
 	}
 
 	void Marker(int team, const std::string& name, float x, float y, float z) {   // a named marker: its line and link
@@ -494,12 +515,12 @@ private:
 	}
 	// leaves 18-004, 18-009: the engine writes an observer's line as "[name] text", which reads like a log line
 	std::string AsPlayerLine(const std::string& msg) const {
-		const auto end = msg.find(']');
-		if (msg.empty() || msg[0] != '[' || end == std::string::npos) return msg;
-		auto name = msg.substr(1, end - 1);
-		if (name.ends_with(" (replay)")) name.resize(name.size() - 9);   // DESIGN: the suffix's length
-		const auto p = Player(name);
-		return p && p->spectator ? "<" + name + ">" + msg.substr(end + 1) : msg;
+		if (!msg.starts_with("[")) return msg;
+		for (const auto& p: M::Players()) {
+			if (!p.spectator) continue;
+			if (const auto line = C::ObserverLine(msg, p.name)) return *line;
+		}
+		return msg;
 	}
 	// port 18-182: a gift line is for the giver's side (and observers), can be turned off, and links to the units
 	bool Gifted(std::string& text, C::Link& link) const {
@@ -513,9 +534,6 @@ private:
 		if (read == 3) link = C::MarkerView(M::CameraState().name, static_cast<float>(x), HudUnits::Height(static_cast<float>(x), static_cast<float>(z)), static_cast<float>(z));   // DESIGN: all three numbers
 		return true;
 	}
-	static bool Taunted(const std::string& msg) {
-		return std::any_of(C::TAUNTS.begin(), C::TAUNTS.end(), [&msg](const char* t) { return msg.ends_with(t); });
-	}
 	void Console(const std::string& raw) {
 		const auto msg = AsPlayerLine(raw);
 		if (!devLog) {                             // only the launch flags are constant for this match
@@ -526,7 +544,7 @@ private:
 		if (diagnostic && !*devLog && !console && !ProfileIs("showlog", true)) return;
 		auto [kind, name] = C::Classify(msg);
 		if (!name.empty() && muted.contains(name)) return;
-		if (!name.empty() && ProfileIs("taunts", false) && Taunted(msg)) { sent.erase(name); return; }   // port 18-115: preset taunts switched off
+		if (!name.empty() && ProfileIs("taunts", false) && C::PresetTaunt(msg)) { sent.erase(name); return; }   // port 18-115: preset taunts switched off
 		C::Link link;
 		std::string text = msg;
 		if (kind == "system" && C::Gift(msg)) {
@@ -617,7 +635,7 @@ private:
 			// Passive feed rows cross the battlefield. Only links and names
 			// take normal clicks until the player opens chat or holds Ctrl to copy.
 			const char* pointer = open || linked || copyMode ? "" : " pointer-events: none;";
-			rml += Fmt("<div class=\"chatmsg %s%s\" id=\"chatln%d\" style=\"font-size: %ddp; height: auto;%s%s\">", l.kind.c_str(), linked ? " link" : "", l.id, static_cast<int>(font), pointer, linked ? "" : KindColour(l.kind).c_str());
+			rml += Fmt("<div class=\"chatmsg %s%s\" id=\"chatln%d\" style=\"font-size: %ddp; height: auto;%s%s\">", l.kind.c_str(), linked ? " link" : "", l.id, static_cast<int>(font), pointer, KindColour(l.kind).c_str());
 			for (const auto& r: it->rows) {
 				if (skip > 0) { --skip; continue; }
 				if (remaining == 0) break;
