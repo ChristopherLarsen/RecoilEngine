@@ -307,6 +307,16 @@ void TargetUnitDestroyed(TargetState& s, int32_t unit) {
 	// A later callback for an old object must not debit the replacement's total.
 	for (DenseIndex::Slot i = 0; i < s.units.index.Size(); ++i)
 		if (s.focus[i] == unit) s.focus[i] = NONE;
+	for (const int32_t owner : s.gunners.Ids()) {
+		const auto slot = s.units.index.SlotOf(owner);
+		if (slot == DenseIndex::NONE) continue;
+		auto& current = s.gunner[slot];
+		if (current.target == unit) {
+			current.target = NONE;
+			current.noticing = false;
+			current.nextScan = 0;   // same next-step check as normal target loss
+		}
+	}
 	std::erase_if(s.shots, [unit](const FlightShot& shot) { return shot.target == unit; });
 	s.gunners.Erase(unit);
 	s.units.RemoveUnit(unit);

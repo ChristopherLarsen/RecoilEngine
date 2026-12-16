@@ -417,8 +417,11 @@ KT1_RATE_CASE("TGT-FOCUS", "the attack-move focus is stored per unit and cleared
 	TargetUnitCreated(s, c, 10, 1, 0);
 	TargetUnitCreated(s, c, 11, 1, 0);
 	SetFocus(s, 11, 1);
+	TargetUnitCreated(s, c, 12, 3, 0);
+	s.gunner[s.units.index.SlotOf(12)].target = 10;
 	TargetUnitDestroyed(s, 10);
 	TargetUnitCreated(s, c, 10, 1, 3);
+	KT1_CHECK_EQ(s.gunner[s.units.index.SlotOf(12)].target, NONE);
 	KT1_CHECK_EQ(s.focus[s.units.index.SlotOf(1)], NONE);
 	KT1_CHECK_EQ(s.focus[s.units.index.SlotOf(11)], 1);
 	SetFocus(s, 1, 10);

@@ -35,6 +35,20 @@ bool StillRegistered(const Slots& slots, int previous) {
 	return false;
 }
 
+// An owner may have several slots registered for the same ID. A script
+// can already have assigned a different ID before registration catches up.
+template<class Slots>
+void ForgetRegistration(Slots& slots, int removed, int nextFrame) {
+	for (auto& slot : slots) {
+		if (slot.reg == removed) slot.reg = -1;
+		if (slot.target != removed) continue;
+		slot.target = -1;
+		slot.misses = 0;
+		slot.noticing = false;
+		slot.nextScan = nextFrame;
+	}
+}
+
 enum class OrderRole { Free, Follow, Hold };
 
 // hold: the unit holds fire; order: a player attack or manual-fire order leads; canTake: this weapon can hit its target

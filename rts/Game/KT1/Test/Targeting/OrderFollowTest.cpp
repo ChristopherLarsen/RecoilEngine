@@ -8,6 +8,16 @@ namespace {
 using namespace KT1::Core::Targeting;
 }
 
+KT1_CASE("TGT-FORGET-REG", "06-054/063: callbacks release every old registration and preserve later assignments") {
+	struct Slot { int reg, target, misses, nextScan; bool noticing; };
+	std::vector<Slot> slots{{4, 4, 3, 90, true}, {4, 5, 1, 80, false}, {4, 4, 2, 50, false}};
+	ForgetRegistration(slots, 4, 12);
+	KT1_CHECK(!StillRegistered(slots, 4));
+	KT1_CHECK(slots[0].target == -1 && !slots[0].noticing && slots[0].nextScan == 12 && slots[0].misses == 0);
+	KT1_CHECK(slots[1].target == 5 && slots[1].nextScan == 80 && slots[1].misses == 1);
+	KT1_CHECK(slots[2].target == -1 && slots[2].nextScan == 12 && slots[2].misses == 0);
+}
+
 KT1_CASE("TGT-SCRIPT-WAKE", "06-069: a late script wake runs once and preserves newer requests") {
 	std::map<int, std::vector<int>> due{{8, {1, 2, 3}}, {9, {1, 3, 3}}, {12, {2}}};
 	std::vector<int> next{-1, 8, 12, 9}, out;

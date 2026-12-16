@@ -52,8 +52,9 @@ int32_t Focus(int32_t unit) {
 
 // GG.Cmb.focus[unit] = target: the store, then the engine step
 void SetFocus(int32_t unit, int32_t target) {
-	TargetingRule* r = On();
+	TargetingRule* r = OnFor(unit);
 	if (r == nullptr || !Check::MayWrite()) return;
+	if (target < 0 || r->world.DeadUnit(target)) target = TG::NONE;
 	TG::SetFocus(r->state, unit, target);
 	SupComTargeting::SetFocus(unit, target);
 }

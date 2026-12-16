@@ -657,8 +657,11 @@ void DestroyedImpl(int u, int nf) {
 	}
 	const std::vector<int> sh = shooters[u];
 	shooters[u].clear();
-	for (int s: sh)
+	for (int s: sh) {
+		if (s < 0 || s >= static_cast<int>(guns.size())) continue;
+		KT1::Core::Targeting::ForgetRegistration(guns[s], u, nf);
 		Wake(s, nf);
+	}
 	for (Gun& g: guns[u]) {
 		if (g.reg >= 0 && g.reg < (int)shooters.size()) {
 			auto& v = shooters[g.reg];
@@ -690,8 +693,13 @@ void FireStateImpl(int u, int f) {
 }
 
 void FocusImpl(int u, int t) {
-	if (u < 0)
-		return;
+	const CUnit* owner = U(u);
+	if (!owner || owner->isDead) {
+		if (u < 0 || u >= static_cast<int>(focus.size())) return;
+		t = -1;
+	}
+	const CUnit* target = U(t);
+	if (!target || target->isDead) t = -1;
 	Grow(u);
 	focus[u] = t;
 	if (t >= 0) focusUnits.insert(u); else focusUnits.erase(u);
