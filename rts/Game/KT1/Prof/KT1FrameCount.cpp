@@ -16,6 +16,8 @@
 #include "KT1FrameCountAlloc.h"
 
 #include <algorithm>
+#include <atomic>
+#include <iterator>
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -32,6 +34,7 @@
 #include "System/SupComProfiler.h"
 #include "System/TimeProfiler.h"
 
+CONFIG(int, KT1ReadCount).defaultValue(0).description("KT1 dev: with KT1FrameCount=1 report selected unsynced Spring reads per complete draw interval.");
 CONFIG(int, KT1FrameCount).defaultValue(0).description("KT1: 1 counts steps per drawn frame, step cost per system, allocations per frame and a frame-time histogram, printed as one [FRAMECOUNT] infolog line (dev only; 0 off).");
 CONFIG(std::string, KT1FrameCountFrames).defaultValue("").description("KT1: with KT1FrameCount=1, the game-frame window a-b to count; empty counts the whole game.");
 
@@ -39,6 +42,48 @@ namespace KT1 {
 namespace FrameCount {
 
 namespace {
+	// Windowed counts of selected Spring call-outs, including those cached by widgets at load.
+	// Only unsynced states install the wrappers. No Lua hooks or extra Lua stack frames.
+	constexpr const char* readNames[] = {
+		"GetAllUnits", "GetTeamUnits", "GetUnitsInRectangle", "GetUnitsInCylinder",
+		"GetUnitDefID", "GetUnitTeam", "GetUnitHealth", "GetUnitIsDead",
+		"GetUnitStates", "GetUnitIsActive", "GetUnitPosition", "GetUnitVelocity",
+		"GetUnitWeaponState", "GetUnitWeaponTarget", "GetUnitLosState", "GetUnitMoveTypeData",
+		"GetUnitCommandCount", "GetUnitCommands", "GetUnitCurrentCommand", "GetUnitRulesParam",
+		"GetUnitPiecePosDir", "GetUnitRulesParams", "GetUnitWeaponVectors", "GetUnitTransporter",
+	};
+	struct Counter {
+		std::atomic<unsigned> calls{0};
+		uint64_t sum = 0;
+		unsigned peak = 0;
+	};
+	Counter reads[std::size(readNames)];
+	bool countReads = false;
+
+	template<size_t I>
+	void InstallRead(lua_State* L) {
+		const char* name = readNames[I];
+		lua_pushstring(L, name);
+		lua_rawget(L, -2);
+		if (!lua_iscfunction(L, -1)) { lua_pop(L, 1); return; }
+		if (lua_getupvalue(L, -1, 1) != nullptr) { lua_pop(L, 2); return; }
+		// Spring registers the same plain C function in each handle. Leave aliases,
+		// state-specific overrides and functions with upvalues alone.
+		const lua_CFunction fn = lua_tocfunction(L, -1);
+		lua_pop(L, 1);
+		static const lua_CFunction original = fn;
+		if (fn != original) return;
+		LuaPushRawNamedCFunc(L, name, [](lua_State* state) -> int {
+			reads[I].calls.fetch_add(1, std::memory_order_relaxed);
+			return original(state);
+		});
+	}
+
+	template<size_t... I>
+	void InstallReads(lua_State* L, std::index_sequence<I...>) {
+		(InstallRead<I>(L), ...);
+	}
+
 	struct State {
 		bool cfgRead = false, on = false, autoDone = false, active = false, haveLastDraw = false;
 		int from = 0, to = -1, firstFrame = -1, lastFrame = -1;
@@ -88,6 +133,7 @@ namespace {
 	const char* const DRAW_TIMERS[] = {  // draw=: mean ms per drawn frame
 		"Update", "Draw", "Draw::World::CreateShadows", "Draw::World::Decals", "Draw::Screen", "Draw::Screen::DrawScreen",
 		"Update::WorldDrawer", "CUnitDrawerBase::Update", "Misc::SwapBuffers", "Lua::Callins::Unsynced", "Lua::CollectGarbage::Unsynced",
+		"KT1::VisibilityCapture", "KT1::VisibilityCull",
 	};
 
 	std::vector<std::pair<std::string, int64_t>> ProfSnapshot() {
@@ -107,6 +153,12 @@ namespace {
 		const bool on = st.on, autoDone = st.autoDone; const int from = st.from, to = st.to;
 		st = State();
 		st.cfgRead = true; st.on = on; st.autoDone = autoDone; st.from = from; st.to = to;
+		if (countReads) {
+			for (auto& r: reads) {
+				r.sum = 0;
+				r.peak = 0;
+			}
+		}
 		st.active = true; st.firstFrame = f; st.lastFrame = f;
 		st.tag = (tag != nullptr && tag[0] != 0)? tag: "cfg";
 		for (char& c: st.tag) if (c == ' ' || c == '\t' || c == '\n' || c == '\r') c = '_';
@@ -173,7 +225,21 @@ namespace {
 			Mean(st.luaN), Pct(st.luaN, P95), Max(st.luaN)); s += b;
 
 		LOG("%s", s.c_str());
+		if (countReads) {
+			std::string line = "[KT1READS] tag=" + st.tag + " drawn=" + std::to_string(drawn) + " total/peak";
+			for (size_t i = 0; i < std::size(readNames); ++i) {
+				const auto& r = reads[i];
+				line += " " + std::string(readNames[i]) + "=" + std::to_string(r.sum) + "/" + std::to_string(r.peak);
+			}
+			LOG("%s", line.c_str());
+		}
 	}
+}
+
+void InstallReadCounters(lua_State* L) {
+	if (configHandler == nullptr || configHandler->GetInt("KT1ReadCount") == 0 || configHandler->GetInt("KT1FrameCount") == 0) return;
+	countReads = true;
+	InstallReads(L, std::make_index_sequence<std::size(readNames)>{});
 }
 
 void SimBegin() {
@@ -198,6 +264,14 @@ void DrawFrame() {
 	const spring_time now = spring_gettime();
 	uint64_t n, bytes; KT1FrameCountAlloc::Totals(n, bytes);
 	const uint64_t lua = LuaAllocs();
+	if (countReads) {
+		for (auto& r: reads) {
+			const unsigned calls = r.calls.exchange(0, std::memory_order_relaxed);
+			if (!st.haveLastDraw) continue; // discard the partial first draw
+			r.sum += calls;
+			r.peak = std::max(r.peak, calls);
+		}
+	}
 	if (st.haveLastDraw) {
 		st.frameMs.push_back((now - st.lastDraw).toMilliSecsf());
 		st.frameSteps.push_back(uint8_t(std::min(st.stepsSinceDraw, MAX_FRAME_STEPS)));

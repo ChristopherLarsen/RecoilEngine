@@ -16,6 +16,7 @@ struct lua_State;
 
 namespace KT1 {
 namespace FrameCount {
+	void InstallReadCounters(lua_State* L); // unsynced Spring table at registration, dev-only KT1ReadCount
 	void SimBegin();               // Game.cpp SimFrame, after gs->frameNum advanced
 	void SimEnd();                 // Game.cpp SimFrame, after lastSimFrameTime
 	void DrawFrame();              // Game.cpp Draw, first line: one drawn frame (also in a headless engine: one main-loop pass)

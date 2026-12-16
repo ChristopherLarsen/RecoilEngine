@@ -512,6 +512,7 @@ static int LuaSetEnabled(lua_State* L) {
 void Registry::PushLua(lua_State* L) {
 	Registry& reg = Get();
 	reg.EnsureInit();
+	if (!CLuaHandle::GetHandleSynced(L)) FrameCount::InstallReadCounters(L);
 
 	lua_pushliteral(L, "KT1");
 	lua_newtable(L);
