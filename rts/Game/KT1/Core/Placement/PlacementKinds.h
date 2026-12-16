@@ -26,6 +26,11 @@ struct DefFacts {
 	bool mobileBuild = false;         // customParams.need_mobile_build == "1": placed by a builder, mobile when done
 };
 
+// A mobile unit placed by an engineer occupies a structure site only during construction.
+inline constexpr bool StructureOnSite(bool placed, bool mobileBuild, bool unfinished) {
+	return placed && (!mobileBuild || unfinished);
+}
+
 Kind MakeKind(const DefFacts& d, const PlacementConfig& c);
 SiteValues MakeSiteValues(const PlacementConfig& c, float mapX, float mapZ);
 

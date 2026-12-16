@@ -110,6 +110,7 @@ private:
 	void ReadDefs();
 	const DefRow* Def(int def) const;
 	bool IsStructure(int def) const;
+	bool StructureOnSite(const CUnit& u) const;
 	// a build order's def and snapped site; false: not a structure's order with a position
 	bool BuildOrder(const ::Command& c, Site& out) const;
 	void Snap(int def, float x, float z, int facing, float& bx, float& bz) const;

@@ -288,6 +288,11 @@ bool PlacementRule::IsStructure(int def) const {
 	return d != nullptr && d->kind.structure;
 }
 
+bool PlacementRule::StructureOnSite(const CUnit& u) const {
+	const DefRow* d = Def(u.unitDef->id);
+	return d != nullptr && P::StructureOnSite(d->kind.structure, d->mobileBuild, u.beingBuilt && u.buildProgress < 1);
+}
+
 bool PlacementRule::BuildOrder(const ::Command& c, Site& out) const {
 	if (c.GetID() >= 0 || !IsStructure(-c.GetID()) || c.GetNumParams() < BUILD_PARAMS) return false;
 	out = Site{};
@@ -351,7 +356,7 @@ int PlacementRule::LHasBlocking(lua_State* L) {
 
 const CUnit* PlacementRule::StructureIn(const P::Rect& r, int except, int knower, int assistDef) const {
 	for (const CUnit* u : UnitsNear(r)) {
-		if (u->id == except || !IsStructure(u->unitDef->id) || u->isDead || !Known(knower, *u)) continue;
+		if (u->id == except || !StructureOnSite(*u) || u->isDead || !Known(knower, *u)) continue;
 		const P::Rect block = UnitRect(*u);
 		if (u->buildProgress < 1 && P::SameBuildSite(assistDef, r, u->unitDef->id, block)) continue;
 		if (P::Overlap(r, block)) return u;
@@ -363,7 +368,7 @@ const CUnit* PlacementRule::StructureIn(const P::Rect& r, int except, int knower
 const CUnit* PlacementRule::Occupant(int def, float x, float z, int facing, int knower, int queuedTeam, const CUnit** assist) const {
 	const P::Rect nb = Rect(def, x, z, facing), np = PlaceRect(def, x, z, facing);
 	for (const CUnit* u : UnitsNear(np)) {
-		if (!IsStructure(u->unitDef->id) || u->isDead || !Known(knower, *u)) continue;
+		if (!StructureOnSite(*u) || u->isDead || !Known(knower, *u)) continue;
 		const P::Rect block = UnitRect(*u);
 		if (queuedTeam >= 0) {
 			if (P::QueuedBuildAssist(queuedTeam, def, nb, u->team, u->unitDef->id, block, u->beingBuilt && u->buildProgress < 1)) {
@@ -560,7 +565,7 @@ bool StartBlocked(int def, int builder, int team, float x, float z, int facing) 
 		const P::Rect nb = r->Rect(def, bx, bz, facing), np = r->PlaceRect(def, bx, bz, facing);
 		const int ally = teamHandler.AllyTeam(team);
 		for (const CUnit* u : UnitsNear(np)) {
-			if (u->isDead || u->allyteam == ally || !r->IsStructure(u->unitDef->id)) continue;
+			if (u->isDead || u->allyteam == ally || !r->StructureOnSite(*u)) continue;
 			if (P::SiteClash(nb, np, r->UnitRect(*u), r->UnitPlaceRect(*u))) { occ = u; break; }
 		}
 	}

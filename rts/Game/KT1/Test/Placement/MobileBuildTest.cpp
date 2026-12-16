@@ -25,6 +25,14 @@ KT1_CASE("MB-KIND", "flagged mobile and flying defs are structure kinds, with th
 	KT1_CHECK(KT1::Core::Placement::MakeKind(d, c).structure);
 }
 
+KT1_CASE("MB-OCCUPANCY", "engineer-placed mobile frames stop claiming a structure site after completion") {
+	using KT1::Core::Placement::StructureOnSite;
+	KT1_CHECK(StructureOnSite(true, true, true));
+	KT1_CHECK(!StructureOnSite(true, true, false));
+	KT1_CHECK(StructureOnSite(true, false, false));
+	KT1_CHECK(!StructureOnSite(false, false, true));
+}
+
 KT1_CASE("MB-PLACED", "need_mobile_build=1 is Placed and not Structure; 0 or absent is neither") {
 	KT1::Core::HudKit::Def d;
 	d.canMove = true;
