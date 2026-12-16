@@ -49,7 +49,7 @@
 #include "Sim/Misc/CollisionHandler.h"
 #include "Sim/MoveTypes/StrafeAirMoveType.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
-#include "Sim/MoveTypes/SupComGroundMoveType.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/MoveTypes/HoverAirMoveType.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
@@ -6284,6 +6284,7 @@ int LuaSyncedRead::GetUnitMoveTypeData(lua_State* L)
 
 		// supcom: our air move type's settable acceleration and climb (SupComAirMoveType::SetMemberValue)
 		if (const CSupComAirMoveType* scat = dynamic_cast<const CSupComAirMoveType*>(hAMT)) {
+			LuaPushNamedString(L, "supcomLayer", SupComLayer::AirName(*scat));
 			LuaPushNamedNumber(L, "supcomRise90", scat->GetRise90());
 			LuaPushNamedNumber(L, "supcomClimbRate", scat->GetClimbRate());
 			LuaPushNamedNumber(L, "supcomSpeedResponse", scat->GetSpeedResponse());
@@ -6341,6 +6342,7 @@ int LuaSyncedRead::GetUnitMoveTypeData(lua_State* L)
 
 	if (staticmt != nullptr) {
 		LuaPushNamedString(L, "name", "static");
+		LuaPushNamedString(L, "supcomLayer", SupComLayer::StaticName(*unit, CLuaHandle::GetHandleSynced(L)));
 		return 1;
 	}
 

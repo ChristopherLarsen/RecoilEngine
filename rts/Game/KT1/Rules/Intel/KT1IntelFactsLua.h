@@ -11,7 +11,7 @@
 #include <string>
 
 #include "Lua/LuaUtils.h"
-#include "Sim/MoveTypes/SupComGroundMoveType.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDefHandler.h"
 
@@ -56,9 +56,7 @@ constexpr int FL_CARRIED = 1, FL_ACTIVE = 2, FL_BUILDING = 4, FL_CLOAKED = 8, FL
 // the unit's move layer (CSupComGroundMoveType): one cast and no string per read
 constexpr int LAYER_NONE = 0, LAYER_SUB = 1, LAYER_WATER = 2;   // DESIGN
 inline int Layer(const CUnit* u) {
-	const auto* gm = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
-	const char* n = gm != nullptr ? gm->GetLayerName() : nullptr;
-	if (n == nullptr) return LAYER_NONE;
+	const char* n = SupComLayer::Name(*u);
 	if (std::strcmp(n, "sub") == 0) return LAYER_SUB;
 	return std::strcmp(n, "water") == 0 ? LAYER_WATER : LAYER_NONE;
 }

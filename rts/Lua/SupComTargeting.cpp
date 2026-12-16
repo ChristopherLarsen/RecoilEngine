@@ -27,7 +27,7 @@
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
-#include "Sim/MoveTypes/SupComGroundMoveType.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
@@ -148,13 +148,7 @@ bool LayerOK(const WDef& w, const CUnit* t) {
 		return (!w.below && w.air);
 	if (w.noGround)
 		return false;
-	std::string l;
-	if (const auto* scmt = dynamic_cast<const CSupComGroundMoveType*>(t->moveType))
-		l = scmt->GetLayerName();
-	else if (CGround::GetHeightReal(t->pos.x, t->pos.z, true) >= 0.0f)   // PARITY: 02-040, a static structure takes the layer of its spot
-		l = "land";
-	else
-		l = t->unitDef->floatOnWater ? "water" : "seabed";
+	const std::string_view l = SupComLayer::Name(*t);
 	if (l == "seabed") {
 		if (!w.above && (w.seafloor || w.under)) return true;
 		// PARITY: UnitWeapon.cpp, an above-water-only weapon takes a seabed target with a point above the water

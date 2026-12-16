@@ -8,7 +8,23 @@
 #ifndef KT1_CORE_MOVE_LAYERTRANSITION_H
 #define KT1_CORE_MOVE_LAYERTRANSITION_H
 
+#include <string_view>
+
 namespace KT1::Core::Move::LayerTransition {
+
+// 02-035/040: a structure occupying the submarine layer is distinct from a
+// structure resting on the sea floor. Placement accepts both spellings.
+inline const char* StructureLayer(float terrain, bool floats, std::string_view layers) {
+	if (terrain >= 0.0f) return "land";
+	while (!layers.empty()) {
+		const auto comma = layers.find(',');
+		const auto layer = layers.substr(0, comma);
+		if (layer == "under water" || layer == "sub") return "sub";
+		if (comma == std::string_view::npos) break;
+		layers.remove_prefix(comma + 1);
+	}
+	return floats ? "water" : "seabed";
+}
 
 // wet: the terrain under the unit is below the shifted water surface
 inline bool Wet(float terrainHeight, float changeOffset) {

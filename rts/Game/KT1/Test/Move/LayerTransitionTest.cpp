@@ -7,6 +7,16 @@
 
 using namespace KT1::Core::Move;
 
+KT1_CASE("MOVE-STRUCTURE-LAYER", "02-035/040: static submerged, floating and seabed occupancy") {
+	using LayerTransition::StructureLayer;
+	KT1_CHECK(std::string_view(StructureLayer(0, true, "land,water surface")) == "land");
+	KT1_CHECK(std::string_view(StructureLayer(-1, true, "land,water surface")) == "water");
+	KT1_CHECK(std::string_view(StructureLayer(-16, false, "land,sea floor")) == "seabed");
+	KT1_CHECK(std::string_view(StructureLayer(-16, false, "under water")) == "sub");
+	KT1_CHECK(std::string_view(StructureLayer(-16, false, "land,sub")) == "sub");
+	KT1_CHECK(std::string_view(StructureLayer(-1, false, "")) == "seabed");
+}
+
 KT1_CASE("MOVE-AMPHIB-SHORE", "03-070/075 a floating hull crosses the configured shoreline in both directions") {
 	using namespace LayerTransition;
 	// The parity floating destroyer changes at one map unit of depth over four seconds.

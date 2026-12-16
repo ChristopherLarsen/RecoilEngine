@@ -13,7 +13,7 @@
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
-#include "Sim/MoveTypes/SupComGroundMoveType.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
@@ -117,15 +117,8 @@ float EngineWorld::Radius(int32_t unit) { const CUnit* u = U(unit); return u ? u
 // Spring.GetUnitMoveTypeData(t).supcomLayer
 TG::Layer EngineWorld::MovementLayer(int32_t unit) {
 	const CUnit* u = U(unit);
-	const auto* mt = (u != nullptr) ? dynamic_cast<const CSupComGroundMoveType*>(u->moveType) : nullptr;
-	if (u != nullptr && mt == nullptr) {
-		// PARITY: 02-040, a static structure has the layer of its spot: afloat on water, else on the sea floor, else land
-		const float ground = CGround::GetHeightReal(u->pos.x, u->pos.z, true);
-		if (ground >= 0.0f) return TG::Layer::Land;
-		return u->unitDef->floatOnWater ? TG::Layer::Water : TG::Layer::Seabed;
-	}
-	if (mt == nullptr) return TG::Layer::Unknown;
-	const char* name = mt->GetLayerName();
+	if (u == nullptr || u->unitDef->canfly) return TG::Layer::Unknown; // air has its own target flag
+	const char* name = SupComLayer::Name(*u);
 	if (std::strcmp(name, "seabed") == 0) return TG::Layer::Seabed;
 	if (std::strcmp(name, "water") == 0) return TG::Layer::Water;
 	if (std::strcmp(name, "sub") == 0) return TG::Layer::Sub;

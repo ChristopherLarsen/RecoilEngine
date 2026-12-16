@@ -51,7 +51,7 @@
 #include "LuaUtils.h"
 #include "System/FastMath.h"
 #include "Map/Ground.h"
-#include "Sim/MoveTypes/SupComGroundMoveType.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -399,8 +399,7 @@ namespace {
 				if (unit->activated) fl |= 2;
 				if (unit->beingBuilt) fl |= 4;
 				if (unit->isCloaked) fl |= 8;
-				if (const auto* gm = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType))
-					if (std::string(gm->GetLayerName()) == "sub") fl |= 16;
+				if (std::string_view(SupComLayer::Name(*unit)) == "sub") fl |= 16;
 				gh = CGround::GetHeightReal(x, z, true);
 			}
 			if (!skp) { SetNil(L, W_mvd, u); SetN(L, W_rdF, u, f); }
@@ -428,8 +427,7 @@ namespace {
 			bool sub = false;
 			if (y < 0.0f && fl >= 0 && (fl & 16)) sub = true;
 			else if (y < 0.0f) {
-				const auto* gm = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
-				const std::string l = gm != nullptr ? gm->GetLayerName() : "";
+				const std::string_view l = SupComLayer::Name(*unit);
 				if (l == "sub") sub = true;
 				else if (l == "water") sub = false;
 				else sub = y + unit->height < 0.0f;

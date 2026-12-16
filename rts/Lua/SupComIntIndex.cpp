@@ -33,7 +33,7 @@
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/GlobalConstants.h"
-#include "Sim/MoveTypes/SupComGroundMoveType.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 
@@ -278,9 +278,7 @@ namespace {
 			if (u->activated) flags |= 2;
 			if (u->beingBuilt) flags |= 4;
 			if (u->isCloaked) flags |= 8;
-			if (const auto* gm = dynamic_cast<const CSupComGroundMoveType*>(u->moveType)) {
-				if (std::string(gm->GetLayerName()) == "sub") flags |= 16;
-			}
+			if (std::string_view(SupComLayer::Name(*u)) == "sub") flags |= 16;
 			lua_pushnumber(L, p.x); lua_rawseti(L, 3, i);
 			lua_pushnumber(L, p.y); lua_rawseti(L, 4, i);
 			lua_pushnumber(L, p.z); lua_rawseti(L, 5, i);
