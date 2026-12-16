@@ -132,7 +132,8 @@ CR::Adjacency::DefInput AdjacencyOf(const UnitDef& def) {
 	in.gives.buildMass = SizesOf(def, "adj_build_mass");
 	in.gives.reload = SizesOf(def, "adj_reload");
 	const bool fixed = def.IsImmobileUnit();
-	in.builds = fixed && (!def.buildOptions.empty() || Text(def, "spc_silo_kind") != nullptr);
+	// 09-003: stations spend build power on nearby work without a build menu.
+	in.builds = fixed && (def.IsBuilderUnit() || Text(def, "spc_silo_kind") != nullptr);
 	in.armed = fixed && !def.weapons.empty();
 	in.productionEnergy = Number(def, "eco_production_energy", 0.0f);
 	in.productionMass = Number(def, "eco_production_mass", 0.0f);

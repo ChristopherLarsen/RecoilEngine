@@ -360,6 +360,19 @@ KT1_CASE("ECOB-STATION-YARD", "a static station assists an independent site at i
 	KT1_CHECK(std::fabs(r.world.units[2].progress - 0.8f) < 1e-5f);
 }
 
+KT1_CASE("ECOB-STATION-DISCOUNT", "a station with no build menu pays its own adjacency rates for assistance") {
+	Run r;
+	r.world.factors = {0.5f, 0.75f};
+	Input station = Change(Op::StationWork, 1, 2);
+	station.value = 1;
+	r.walk.Apply(station);
+	r.Step(0);
+	KT1_CHECK(r.world.asked == std::vector<float>({0, 1, 3}));
+	r.walk.Grant(0, 1, 0, r.world);
+	Amounts paid;
+	KT1_CHECK(r.walk.PaidOf(2, paid) && paid.m == 101 && paid.e == 203);
+}
+
 KT1_CASE("ECOB-STATION-RECLAIM", "station reclaims a wreck or prop in proportion to live drones, stops on pause or idle") {
 	for (const bool prop : {false, true}) {
 		Run r;
