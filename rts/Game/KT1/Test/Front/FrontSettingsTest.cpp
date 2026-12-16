@@ -90,6 +90,13 @@ KT1_CASE("FRONT-DISPLAYS", "windows on displays") {
 	KT1_CHECK(!d.Refit(less));
 	less.mode = "windowed";
 	KT1_CHECK(d.ScaleOf(less) == 1.5f && Presets::Below("High") == "medium" && Presets::Below("low").empty() && Presets::Below("custom").empty());
+	d.list[0].modes.push_back({1920, 1080, 144});
+	d.list[0].modes.push_back({1920, 1080, 60});
+	d.list[0].modes.push_back({1920, 1080, 0});
+	const std::vector<int> desktopRates{0, 60, 144};
+	KT1_CHECK(d.Rates(1, "1920x1080") == desktopRates && d.Rates(1, "1910x1080") == desktopRates);
+	KT1_CHECK(d.Rates(2, "1920x1080").size() == 1 && d.Rates(1, "2560x1440").size() == 2);
+	KT1_CHECK(d.Rates(1, "missing").front() == 0);
 	KT1_CHECK(d.Sizes(1, {1600, 900})[0] == "1600x900" && d.Sizes(1, {1600, 900}).size() == 3 && d.Sizes(2, {1600, 900}).size() == 5);
 }
 

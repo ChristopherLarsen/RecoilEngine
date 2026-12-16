@@ -130,6 +130,16 @@ void DisplayRows(Host& host, std::vector<OptionRow>& rows) {
 	size.set = [&host](const Value& v) { ChangeDisplay(host, {.mode = {}, .size = v.Str()}); };
 	size.display = true;
 	rows.push_back(std::move(size));
+#ifndef __APPLE__
+	// The renderer uses desktop fullscreen on macOS, where the desktop controls refresh.
+	auto refresh = Row("v_refresh", "options.video.refresh", {Value(0)}, Value(0));
+	if (refresh.label == "options.video.refresh") refresh.label = "Refresh rate";
+	refresh.show = [](const Value& v) -> std::string { return v.Int(0) > 0 ? v.Text() + " Hz" : "Auto"; };
+	refresh.get = [] { return Value(Video::Int("FullscreenRefreshRate", 0)); };
+	refresh.set = [&host](const Value& v) { ChangeDisplay(host, {.mode = {}, .size = {}, .refresh = v.Int(0)}); };
+	refresh.display = true;
+	rows.push_back(std::move(refresh));
+#endif
 }
 void EngineRows(std::vector<OptionRow>& rows) {
 	auto vsync = Row("v_vsync", "options.video.vsync", Switch(), Value(true));
@@ -257,6 +267,7 @@ void ChangeDisplay(Host& host, const DisplayChange& c) {
 		host.Echo("display change (dry): " + (c.mode.empty() ? "nil" : c.mode) + " " + (c.size.empty() ? "nil" : c.size));
 		return;
 	}
+	if (c.refresh >= 0) Video::SetInt("FullscreenRefreshRate", c.refresh);
 	if (!Headless()) {
 		Video::Apply(F::Lower(c.mode), c.monitor, c.size);
 		return;

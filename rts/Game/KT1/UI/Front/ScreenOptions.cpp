@@ -9,6 +9,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 
 #include <cmath>
+#include <cstdio>
 
 namespace KT1::Front {
 namespace {
@@ -78,6 +79,33 @@ private:
 		copy.clear();
 		basePreset.clear();
 		for (const auto& r: rows) copy[r.id] = r.get();
+		DisplayChoices();
+	}
+	void DisplayChoices(const std::string& changed = {}) {
+		const auto refresh = Index("v_refresh");
+		const auto resolution = Index("v_res");
+		if (!resolution || (!refresh && !Index("v_monitor"))) return;
+		const auto displays = Video::Displays();
+		const int monitor = copy["v_monitor"].Int(0);
+		const std::string size = copy["v_res"].Str();
+		if (changed != "v_res" && Index("v_monitor")) {
+			int w = 0, h = 0;
+			if (std::sscanf(size.c_str(), "%dx%d", &w, &h) != 2) return;
+			if (changed == "v_monitor" && copy["v_display"].Str() == "Fullscreen") {
+				const auto fit = displays.Plan("fullscreen", monitor, w, h);
+				w = fit.box.w;
+				h = fit.box.h;
+				copy["v_res"] = Value(std::to_string(w) + "x" + std::to_string(h));
+			}
+			auto& values = rows[*resolution].values;
+			values.clear();
+			for (const auto& s: displays.Sizes(monitor, {w, h})) values.emplace_back(s);
+		}
+		if (!refresh) return;
+		auto& values = rows[*refresh].values;
+		values.clear();
+		for (int hz: displays.Rates(monitor, copy["v_res"].Str())) values.emplace_back(hz);
+		if (!changed.empty() && std::find(values.begin(), values.end(), copy["v_refresh"]) == values.end()) copy["v_refresh"] = Value(0);
 	}
 	std::optional<size_t> Index(const std::string& id) const {
 		for (size_t i = 0; i < rows.size(); ++i) if (rows[i].id == id) return i;
@@ -110,6 +138,7 @@ private:
 		for (auto& r: rows) {
 			// Tuning a visible row after selecting a preset must retain its other settings (grass, lights, etc.).
 			const Value v = r.id == "v_preset" && !basePreset.empty() ? Value(basePreset) : copy[r.id];
+			if (r.id == "v_refresh" && copy["v_display"].Str() != "Fullscreen") continue;
 			if (v.IsNil() || v == r.get()) continue;
 			any = true;
 			if (r.display) display = true;
@@ -117,7 +146,10 @@ private:
 		}
 		if (display) {
 			before = Video::Capture();
+			previousDisplay.clear();
+			for (const auto& r: rows) if (r.display) previousDisplay[r.id] = r.get();
 			change = {.mode = copy["v_display"].Str(), .size = copy["v_res"].Str(), .monitor = copy["v_monitor"].Int(0)};
+			if (change.mode == "Fullscreen" && Index("v_refresh")) change.refresh = copy["v_refresh"].Int(0);
 			ChangeDisplay(host, change);
 		}
 		if (any) Video::Presets().Chosen(Video::Hardware());
@@ -137,6 +169,7 @@ private:
 			pending = false;
 			countdown = 0.0f;
 			host.Echo("display settings kept");
+			if (!leave) { Snapshot(); Render(); }
 			Done();
 		}});
 		d.buttons.push_back({.label = T("options.keep.revert"), .cancel = true, .fn = [this] { Revert(); }});
@@ -144,6 +177,11 @@ private:
 	}
 	void Revert() {
 		Video::Write(before);
+		if (!leave) {
+			for (const auto& [key, value]: previousDisplay) copy[key] = value;
+			DisplayChoices();
+			Render();
+		}
 		host.Echo("display settings reverted");
 		pending = false;
 		countdown = 0.0f;
@@ -165,6 +203,7 @@ private:
 		int at = 0;
 		for (int k = 0; k < n; ++k) if (r.values[k] == copy[r.id]) at = k;
 		if (n > 0) copy[r.id] = r.values[std::clamp(at + by, 0, n - 1)];
+		if (r.id == "v_monitor" || r.id == "v_res" || r.id == "v_display") DisplayChoices(r.id);
 		static constexpr const char* OF_PRESET[] = {"v_shadows", "v_aa", "v_tracks", "v_fx", "v_decals", "v_groundshade", "v_lod", "v_texture", "v_water", "v_shots"};
 		for (const char* id: OF_PRESET) if (r.id == id) copy["v_preset"] = Value("Custom");
 		if (!r.key.empty()) copy["v_preset"] = Value("Custom");
@@ -221,6 +260,7 @@ private:
 		bool any = false;
 		for (size_t i = 0; i < rows.size(); ++i) {
 			if (rows[i].tab != tab) continue;
+			if (rows[i].id == "v_refresh" && copy["v_display"].Str() != "Fullscreen") continue;
 			any = true;
 			if (!rows[i].head.empty()) t += Heading(rows[i].head);
 			t += Stepper(i);
@@ -277,7 +317,7 @@ private:
 	Theme th;
 	std::string tab = "Gameplay", basePreset;
 	std::vector<OptionRow> rows;
-	std::map<std::string, Value> copy;
+	std::map<std::string, Value> copy, previousDisplay;
 	bool changedRestart = false, pending = false, leave = false;
 	float countdown = 0.0f;
 	Video::Keys before;

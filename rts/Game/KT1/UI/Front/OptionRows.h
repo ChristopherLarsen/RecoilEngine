@@ -25,6 +25,7 @@ struct OptionRow {
 struct DisplayChange {
 	std::string mode, size;                           // "Windowed", "1280x720"
 	int monitor = 0;
+	int refresh = -1;                               // -1: unchanged, 0: auto, >0: Hz
 };
 void ChangeDisplay(Host& host, const DisplayChange& change);
 

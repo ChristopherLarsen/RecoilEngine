@@ -128,8 +128,22 @@ public:
 		return {{"WindowPosX", p.box.x}, {"WindowPosY", p.box.y}, {full ? "XResolution" : "XResolutionWindowed", p.box.w},
 			{full ? "YResolution" : "YResolutionWindowed", p.box.h}, {"WindowBorderless", p.mode == "borderless" ? 1 : 0}, {"Fullscreen", full ? 1 : 0}};
 	}
-	static constexpr const char* SAVED[] = {"WindowPosX", "WindowPosY", "XResolution", "YResolution", "XResolutionWindowed", "YResolutionWindowed", "WindowBorderless", "Fullscreen"};
+	static constexpr const char* SAVED[] = {"WindowPosX", "WindowPosY", "XResolution", "YResolution", "XResolutionWindowed", "YResolutionWindowed", "WindowBorderless", "Fullscreen", "FullscreenRefreshRate"};
 
+	// Exclusive fullscreen: zero lets SDL select the rate. Never offer a rate from another screen or resolution.
+	std::vector<int> Rates(int display, const std::string& size) const {
+		std::vector<int> rates = {0};
+		int w = 0, h = 0;
+		if (std::sscanf(size.c_str(), "%dx%d", &w, &h) != 2 || w <= 0 || h <= 0) return rates;
+		const auto plan = Plan("fullscreen", display, w, h);
+		if (const auto* d = Find(plan.display)) {
+			for (const auto& m: d->modes)
+				if (m.w == plan.box.w && m.h == plan.box.h && m.hz > 0) rates.push_back(m.hz);
+		}
+		std::sort(rates.begin(), rates.end());
+		rates.erase(std::unique(rates.begin(), rates.end()), rates.end());
+		return rates;
+	}
 	// "1280x720" of every size the window's display offers, smallest first, with `now`
 	std::vector<std::string> Sizes(int display, const VideoMode& now) const {
 		std::vector<VideoMode> sizes;

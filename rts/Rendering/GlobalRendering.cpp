@@ -1398,8 +1398,8 @@ void CGlobalRendering::SetWindowAttributes(SDL_Window* window)
 
 	const bool sdlFullScreen = fullScreen || IsBorderlessFullScreen(borderless, winPosX, winPosY, newRes.x, newRes.y);
 
-	// supcom (Q83): in exclusive fullscreen use the configured refresh rate (the nearest mode the display offers)
-	if (const int hz = configHandler->GetInt("FullscreenRefreshRate"); hz > 0 && sdlFullScreen && GetFullScreenFlag(borderless) == SDL_WINDOW_FULLSCREEN) {
+	// In exclusive fullscreen, also apply zero (automatic) to clear a previously explicit rate upon revert.
+	if (const int hz = configHandler->GetInt("FullscreenRefreshRate"); sdlFullScreen && GetFullScreenFlag(borderless) == SDL_WINDOW_FULLSCREEN) {
 		const int di = std::max(0, SDL_GetWindowDisplayIndex(window));
 		SDL_DisplayMode want = {0, newRes.x, newRes.y, hz, nullptr};
 		SDL_DisplayMode mode;
