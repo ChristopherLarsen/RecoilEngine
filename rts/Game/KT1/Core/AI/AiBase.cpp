@@ -51,19 +51,25 @@ const Template* Brain::Tpl(const Team& t) const {
 void Brain::Use(const Team& t) {
 	if (state.usingTeam == t.team) return;
 	state.usingTeam = t.team;
-	A = config.values;
+	A = TeamValues(t);
+}
+
+Values Brain::TeamValues(const Team& t) const {
+	Values values = config.values;
 	if (const Template* tp = Tpl(t)) {
 		const auto e = tp->economy.find(t.mapKind);
 		if (e != tp->economy.end()) {
-			if (e->second.engineers) A.engineer_cap = *e->second.engineers;
-			if (e->second.hasFactories) A.max_factories = e->second.land + e->second.air + e->second.naval;
+			if (e->second.engineers) values.engineer_cap = *e->second.engineers;
+			if (e->second.hasFactories) values.max_factories = e->second.land + e->second.air + e->second.naval;
 		}
-		if (tp->raidSize) A.naval_wave = *tp->raidSize;
+		if (tp->raidSize) values.naval_wave = *tp->raidSize;
 	}
 	const auto level = config.levels.find(t.setting);
-	if (level == config.levels.end()) return;
-	for (const auto& [name, v] : level->second)
-		if (float* field = A.Find(name)) *field = v;
+	if (level != config.levels.end()) {
+		for (const auto& [name, v] : level->second)
+			if (float* field = values.Find(name)) *field = v;
+	}
+	return values;
 }
 
 float Brain::Retask(float seconds) const { return std::floor(seconds * static_cast<float>(config.fps) + 0.5f); }   // DESIGN: the Lua's

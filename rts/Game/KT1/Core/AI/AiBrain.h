@@ -55,6 +55,7 @@ public:
 	void UnitIdle(int unit, int def, int team);
 	void UnitFinished(int unit, int def, int team);
 	void UnitGiven(int unit, int def, int team, int oldTeam);
+	void EnhancementRates(int team, int def, float& rate, float& mass, float& energy) const;
 	void UnitDamaged(int unit, int def, int team, int attacker, int attackerDef, int attackerTeam);   // NONE: none
 	void UnitDestroyed(int unit, int team);
 
@@ -73,6 +74,8 @@ private:
 	Kind KindOf(int unit) { return DefOf(unit).kind; }
 	const std::string& NameOf(int unit) { return DefOf(unit).name; }
 	Team* Find(int team);
+	Values TeamValues(const Team& t) const;
+	std::pair<float, float> Multipliers(int owner) const;
 	void OwnerRates(int unit, const Def& d, int team, int oldTeam);
 	void Use(const Team& t);
 	const Template* Tpl(const Team& t) const;

@@ -114,6 +114,12 @@ public:
 		LuaPushRawNamedCFunc(L, "PickJob", LPickJob);
 	}
 
+	static void EnhancementRates(int32_t team, int32_t def, float& rate, float& mass, float& energy) {
+		const auto* r = static_cast<AIRule*>(Registry::Get().Find(NAME));
+		if (r && r->Enabled() && r->playing && r->ready)
+			r->brain.EnhancementRates(team, def, rate, mass, energy);
+	}
+
 	static bool Takeover(int32_t team) {
 		auto* r = static_cast<AIRule*>(Registry::Get().Find(NAME));
 		if (r == nullptr || !r->Enabled() || !Replacing() || !r->playing) return false;
@@ -408,6 +414,9 @@ private:
 
 } // namespace
 
+void AiApi::EnhancementRates(int32_t team, int32_t def, float& rate, float& mass, float& energy) {
+	AIRule::EnhancementRates(team, def, rate, mass, energy);
+}
 std::vector<int32_t> AiApi::Teams() { return AIRule::Teams(); }
 bool AiApi::Takeover(int32_t team) { return AIRule::Takeover(team); }
 

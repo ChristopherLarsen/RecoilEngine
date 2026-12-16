@@ -179,9 +179,15 @@ KT1_CASE("AI-OWNER-RATES", "15-038: income and work bonuses follow the owner of 
 	w.units[5] = {2, 0, {1000, 0, 1000}, true, 1};
 	b.GameFrame(0);
 	KT1_CHECK(w.rate == 2 && w.extraMass == 1 && w.extraEnergy == -10);
+	float rate = 12, mass = 3, energy = 100;
+	b.EnhancementRates(0, 2, rate, mass, energy);
+	KT1_CHECK(rate == 24 && mass == 1 && energy == 90);
 	w.units[5].team = 1;
 	b.UnitGiven(5, 2, 1, 0);
 	KT1_CHECK(w.rate == 1 && w.extraMass == 3 && w.extraEnergy == 0);
+	rate = 12; mass = 3; energy = 100;
+	b.EnhancementRates(1, 2, rate, mass, energy);
+	KT1_CHECK(rate == 12 && mass == 3 && energy == 100);
 	w.units[5].team = 0;
 	b.UnitGiven(5, 2, 0, 1);
 	KT1_CHECK(w.rate == 2 && w.extraMass == 1 && w.extraEnergy == -10);

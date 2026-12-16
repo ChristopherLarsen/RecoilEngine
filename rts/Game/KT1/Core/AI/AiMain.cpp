@@ -281,18 +281,29 @@ void Brain::UnitIdle(int unit, int def, int team) {
 	t->retask[unit] = Frame() + Retask(A.engineer_retask);
 }
 
+std::pair<float, float> Brain::Multipliers(int owner) const {
+	const auto t = state.teams.find(owner);
+	if (t == state.teams.end()) return {1, 1};
+	const auto values = TeamValues(t->second);
+	const bool cheat = config.cheats.count(owner) != 0;
+	return {(cheat ? values.cheat_income : 1.0f) * values.income_bonus, cheat ? config.lobby.buildMult : 1.0f};
+}
+
+// Enhancements supply absolute work and extra production. Reapply the
+// owner's share of base production on each install or removal.
+void Brain::EnhancementRates(int team, int def, float& rate, float& mass, float& energy) const {
+	const auto [income, build] = Multipliers(team);
+	rate *= build;
+	const Def& d = config.DefAt(def);
+	mass += d.makeMass * (income - 1);
+	energy += d.makeEnergy * (income - 1);
+}
+
 // 15-038: KT1 retains the unit on transfer. Replace its old army's bonus
 // without resetting enhancements or issuing a second set of finish orders.
 void Brain::OwnerRates(int unit, const Def& d, int team, int oldTeam) {
-	const auto rates = [&](int owner) -> std::pair<float, float> {
-		Team* t = Find(owner);
-		if (!t) return {1, 1};
-		Use(*t);
-		const bool cheat = config.cheats.count(owner) != 0;
-		return {(cheat ? A.cheat_income : 1.0f) * A.income_bonus, cheat ? config.lobby.buildMult : 1.0f};
-	};
-	const auto [oldIncome, oldBuild] = rates(oldTeam);
-	const auto [income, build] = rates(team);
+	const auto [oldIncome, oldBuild] = Multipliers(oldTeam);
+	const auto [income, build] = Multipliers(team);
 	if (income != oldIncome && (d.makeMass > 0 || d.makeEnergy > 0))
 		world.AddExtra(unit, d.makeMass * (income - oldIncome), d.makeEnergy * (income - oldIncome));
 	if (build != oldBuild) world.SetBuildRate(unit, build / oldBuild);
