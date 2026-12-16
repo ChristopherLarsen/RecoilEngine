@@ -290,6 +290,24 @@ KT1_RATE_CASE("SHOTT-CAP", "over the caps the nearest shots keep their ribbons; 
 	KT1_CHECK_EQ(static_cast<int>(rig.state.bodies[0].items.size()), 4);
 }
 
+KT1_RATE_CASE("SHOTT-IMPACT-HEIGHT", "the final visual position, not the previous step, determines a ground stain") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.world.groundHeight = [](void*, float, float) { return 1.0f; };
+	ShotSample& falling = rig.Shot(2);
+	falling.pos.y = 61.0f;
+	falling.vel.y = -60.0f;
+	ShotSample& rising = rig.Shot(2);
+	rising.pos.y = 1.0f;
+	rising.vel.y = 60.0f;
+	rig.Step();
+	falling.pos.y = 1.0f;
+	rising.pos.y = 61.0f;
+	rig.End(1);
+	KT1_CHECK_EQ(rig.state.stains.size(), size_t(1));
+	rig.End(2);
+	KT1_CHECK_EQ(rig.state.stains.size(), size_t(1));
+}
+
 KT1_RATE_CASE("SHOTT-IMPACT", "an energy hit implodes, releases and stains; at most stains_max stains live") {
 	Rig rig(testCase.StepsPerSecond());
 	for (int i = 0; i < 3; ++i) rig.Shot(2).pos.y = 5.0f;

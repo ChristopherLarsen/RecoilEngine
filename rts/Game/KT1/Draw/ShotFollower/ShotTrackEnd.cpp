@@ -95,7 +95,7 @@ void Impact(Ctx& c, Slot slot, const ImpactPart& i, const FollowWorld& world) {
 	for (int n = 0; n < i.waves.count; ++n)
 		KT1::FxDraw::AddParticle(c.s.puffs[BUBBLE], Still({at.x, at.y + WAVE_RISE, at.z},
 			now + static_cast<float>(n) * i.waves.gap, i.waves.life, i.waves.s0, i.waves.s1, i.waves.rgba));
-	if (i.stain_size > 0.0f && ground > 0.0f && t.pos[slot].y - ground < STAIN_REACH)
+	if (i.stain_size > 0.0f && ground > 0.0f && at.y - ground < STAIN_REACH)
 		AddStain(c, {at.x, ground, at.z}, i.stain_size, i.stain_life);
 	++c.s.stats.impacts;
 }
