@@ -110,6 +110,37 @@ KT1_CASE("ECOS-SAVE-ROUNDTRIP", "a loaded step writes the same bytes and settles
 	KT1_CHECK(Saved(a) == Saved(b));
 }
 
+KT1_CASE("ECOS-NATURAL", "09-012/013: losing upkeep never takes down a command unit's own production") {
+	EconomyStep a, b;
+	a.Init(8, 2, Values());
+	DefEconomy unit;
+	unit.engineMake = {1, 20};
+	unit.natural = true;
+	a.Units().Finished(1, unit);
+	unit.natural = false;
+	unit.converter = true;
+	a.Units().Finished(2, unit);
+	for (const auto id : {1, 2}) {
+		a.Units().AddUpkeep(id, {0, 40});
+		auto& upkeep = a.Units().At(id).upkeep;
+		upkeep.on = true;
+		upkeep.hasShare = true;
+		upkeep.share = 0.25f;
+	}
+	const auto bytes = Saved(a);
+	Reader r(bytes);
+	b.Init(8, 2, Values());
+	KT1_CHECK(SaveAccess::Load(b, r) && r.AtEnd());
+	auto& units = b.Units();
+	KT1_CHECK(units.At(1).def.natural && !units.At(1).def.converter);
+	KT1_CHECK(!units.At(2).def.natural && units.At(2).def.converter);
+	KT1_CHECK(units.Booked(1).e == 20 && units.Booked(2).e == 5);
+	for (const auto id : {1, 2}) units.At(id).upkeep.on = false;
+	KT1_CHECK(units.Produces(1) && !units.Produces(2));
+	units.SetProductionOff(1, true);
+	KT1_CHECK(units.Booked(1).e == 0);
+}
+
 KT1_CASE("ECOS-SAVE-REFUSE", "a step with another unit limit or team count, or a cut chunk, is refused") {
 	EconomyStep a;
 	Game ga;

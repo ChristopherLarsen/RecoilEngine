@@ -45,6 +45,15 @@ KT1_CASE("HUD-ALERTS-TRANSPORT", "first refusal without a previous rule, repeat 
 	KT1_CHECK(a.Raise("transport_full", "Transport full", "caution", {}, Throttle("transport_full")));
 }
 
+KT1_CASE("HUD-ALERTS-ECONOMY", "18-016: throttle a repeated warning without masking other resources or escalation") {
+	Alerts alerts;
+	KT1_CHECK(alerts.Raise("resource:power_low", "Power low", "caution", {}, 0.0f));
+	KT1_CHECK(alerts.Raise("resource:material_storage_full", "Material storage full", "", {}, 0.0f));
+	KT1_CHECK(!alerts.Raise("resource:power_low", "Power low", "caution", {}, 1.0f));
+	KT1_CHECK(alerts.Raise("resource:power_depleted", "Power depleted", "critical", {}, 1.0f));
+	KT1_CHECK(alerts.Raise("resource:material_depleted", "Material depleted", "critical", {}, 1.0f));
+	KT1_CHECK(alerts.Raise("resource:power_low", "Power low", "caution", {}, Throttle("resource")));
+}
 KT1_CASE("HUD-ALERTS-ROWS", "throttles, the row limit, expiry and the markup") {
 	Alerts a;
 	KT1_CHECK(a.Raise("attack", "Units under attack", "caution", Pos{1, 2, 3}, 0.0f) && !a.Raise("attack", "x", "caution", {}, 19.0f));

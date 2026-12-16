@@ -197,12 +197,13 @@ KT1_CASE("ECOR-INPUTS", "every change keeps its fields through its trace form; a
 	}
 }
 
-KT1_CASE("ECOR-PRODUCERS", "replay preserves converter and infinite generator behavior independently") {
-	for (int kind = 0; kind < 3; ++kind) {
+KT1_CASE("ECOR-PRODUCERS", "replay keeps converter, infinite and natural production independent") {
+	for (int kind = 0; kind < 4; ++kind) {
 		KT1::Core::Economy::Input change;
 		change.op = Op::Finished;
 		change.def.converter = kind == 1;
 		change.def.infinite = kind == 2;
+		change.def.natural = kind == 3;
 		change.def.productionCap = {10, 20};
 		Trace::Bytes bytes;
 		Put(bytes, change);
@@ -211,6 +212,7 @@ KT1_CASE("ECOR-PRODUCERS", "replay preserves converter and infinite generator be
 		KT1_CHECK(Get(in, back));
 		KT1_CHECK_EQ(back.def.converter, change.def.converter);
 		KT1_CHECK_EQ(back.def.infinite, change.def.infinite);
+		KT1_CHECK_EQ(back.def.natural, change.def.natural);
 		KT1_CHECK_EQ(back.def.productionCap.m, 10.0f);
 		KT1_CHECK_EQ(back.def.productionCap.e, 20.0f);
 	}

@@ -54,6 +54,7 @@ void GetValues(Trace::ByteReader& b, StepValues& v) {
 // the converter switch was recorded. A converter must replay its auto-pause.
 constexpr uint8_t INFINITE_PRODUCTION = 1;
 constexpr uint8_t CONVERTER = 2;
+constexpr uint8_t NATURAL_PRODUCTION = 4;
 
 template<class D, class Fn> void EachDefValue(D& d, Fn&& fn) {
 	fn(d.production.m);
@@ -95,7 +96,8 @@ void Put(Trace::Bytes& b, const Input& in) {
 		case Op::Rate: b.Put(in.rate); break;
 		case Op::Finished:
 			EachDefValue(in.def, [&](const auto& x) { b.Put(x); });
-			b.Put(static_cast<uint8_t>((in.def.infinite ? INFINITE_PRODUCTION : 0) | (in.def.converter ? CONVERTER : 0)));
+			b.Put(static_cast<uint8_t>((in.def.infinite ? INFINITE_PRODUCTION : 0) | (in.def.converter ? CONVERTER : 0)
+				| (in.def.natural ? NATURAL_PRODUCTION : 0)));
 			PutPair(b, in.def.productionCap);
 			break;
 		case Op::Destroyed: break;
@@ -139,6 +141,7 @@ bool Get(Trace::ByteReader& b, Input& in) {
 			const uint8_t flags = b.Get<uint8_t>();
 			in.def.infinite = (flags & INFINITE_PRODUCTION) != 0;
 			in.def.converter = (flags & CONVERTER) != 0;
+			in.def.natural = (flags & NATURAL_PRODUCTION) != 0;
 			in.def.productionCap = GetPair(b);
 			break;
 		}

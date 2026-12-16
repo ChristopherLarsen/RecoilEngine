@@ -21,6 +21,12 @@ KT1_CASE("MARKS-STAGES", "the badge fades first, the prop and the far icon cross
 	KT1_CHECK(Near(StageAt(1500.0f).badge, 0.0f) && Near(StageAt(1500.0f).prop, 1.0f));
 	for (const float d: {1700.0f, 1900.0f, 2000.0f, 2300.0f}) KT1_CHECK(Near(StageAt(d).prop + StageAt(d).icon, 1.0f));
 	KT1_CHECK(Near(StageAt(2000.0f).icon, 0.5f));
+	for (const float d: {500.0f, 1300.0f, 1500.0f, 1700.0f, 2000.0f, 2300.0f}) {
+		const auto hydro = StageAt(d, true);
+		KT1_CHECK(hydro.prop == 0.0f && Near(hydro.badge + hydro.icon, 1.0f));
+	}
+	KT1_CHECK(DepositScale("1.5") == 1.5f && DepositScale("0") == 0.0f);
+	for (const auto* bad: {"", "-2", "foo", "1.2z", "nan", "inf"}) KT1_CHECK(DepositScale(bad) == 1.0f);
 }
 
 KT1_CASE("MARKS-HEADING", "a site's heading is fixed by its cell, 0 to 359 whole degrees") {
@@ -53,6 +59,20 @@ KT1_CASE("MARKS-LINKS", "a giver links to what takes its bonus, touching and of 
 	const auto both = Links({At(10, 0.0f, power), At(2, 2.0f, user), At(-1, -2.0f, power), At(9, -4.0f, user)}, 1.0f);
 	KT1_CHECK_EQ(both.size(), 2u);
 	KT1_CHECK(both[0].from == 10 && both[1].from == -1);
+}
+
+KT1_CASE("MARKS-ADJ-STATION", "09-001: a station with build power alone accepts the same discount as a factory") {
+	Adjacent plant, station;
+	plant.width = plant.depth = 2;
+	plant.gives.buildEnergy = 0.125f;
+	station.width = station.depth = 4;
+	station.builds = true;
+	for (int id : {-1, 2}) {
+		const auto links = Links({At(1, 0, plant), At(id, 3, station)}, 1);
+		KT1_CHECK(links.size() == 1 && links[0].to == id && links[0].kind == LinkKind::Energy);
+	}
+	station.builds = false;
+	KT1_CHECK(Links({At(1, 0, plant), At(2, 3, station)}, 1).empty());
 }
 
 KT1_CASE("MARKS-ADJ-SIZES", "links read the applicable size from roster bonus lists") {

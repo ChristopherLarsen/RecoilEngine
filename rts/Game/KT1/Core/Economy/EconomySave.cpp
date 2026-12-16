@@ -24,12 +24,17 @@ constexpr size_t MOST = 1u << 22;   // DESIGN: far above any list a settle keeps
 void Put(Writer& w, const DefEconomy& d) {
 	Put(w, d.production); Put(w, d.engineMake); Put(w, d.upkeep);
 	w.F32(d.radar); w.F32(d.sonar); w.F32(d.restartDelay);
-	w.Bool(d.converter); w.Bool(d.infinite); Put(w, d.productionCap);
+	// The former converter boolean in v2 is 0 or 1, leaving bit 1 clear.
+	w.U8((d.converter ? 1 : 0) | (d.natural ? 2 : 0));
+	w.Bool(d.infinite); Put(w, d.productionCap);
 }
 void Get(Reader& r, DefEconomy& d) {
 	Get(r, d.production); Get(r, d.engineMake); Get(r, d.upkeep);
 	d.radar = r.F32(); d.sonar = r.F32(); d.restartDelay = r.F32();
-	d.converter = r.Bool(); d.infinite = r.Bool(); Get(r, d.productionCap);
+	const auto flags = r.U8();
+	d.converter = (flags & 1) != 0;
+	d.natural = (flags & 2) != 0;
+	d.infinite = r.Bool(); Get(r, d.productionCap);
 }
 
 void Put(Writer& w, const Upkeep& k) {

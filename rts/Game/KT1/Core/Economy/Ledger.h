@@ -28,6 +28,7 @@ struct DefEconomy {
 	bool converter = false;        // turns spare energy into mass: switched off and on by the army's energy
 	bool infinite = false;         // SPC-014: output is reset to the army's demand each settle, up to productionCap
 	Amounts productionCap;         // infinite only: the per-second output caps
+	bool natural = false;          // 09-012: command units keep producing while an unrelated ability lacks power
 	bool Produces() const { return infinite || production.m > 0 || production.e > 0 || engineMake.m != 0 || engineMake.e != 0; }
 	bool Upkeeps() const { return upkeep.m > 0 || upkeep.e > 0; }
 	bool Field() const { return radar > 0 || sonar > 0; }

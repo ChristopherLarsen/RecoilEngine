@@ -240,19 +240,20 @@ private:
 		Stores({ArgNumber(0), ArgNumber(1), ArgNumber(2), ArgNumber(3)},   // DESIGN: argument places
 			{ArgNumber(MATERIAL), ArgNumber(MATERIAL + 1), 0.0f, ArgNumber(MATERIAL + 2)});   // DESIGN: argument places
 	}
+	// Resource warnings have independent cooldowns. Low power must not hide depletion or a Material alert.
 	void Stores(const HudStore& power, const HudStore& material) {
 		constexpr float EMPTY = 0.5f, LOW = 0.1f;   // DESIGN: hud_alerts.lua CheckResources
 		constexpr float MASS_EMPTY = 0.52f, MASS_LOW = 0.105f;   // DESIGN: the material rows' near values
 		if (power.capacity > 0.0f) {
-			if (power.current <= EMPTY && power.spend > 0.0f) Raise("resource", "resource", "Power depleted", "critical");
-			else if (power.current < LOW * power.capacity && power.net < 0.0f) Raise("resource", "resource", "Power low", "caution");
+			if (power.current <= EMPTY && power.spend > 0.0f) Raise("resource:power_depleted", "resource", "Power depleted", "critical");
+			else if (power.current < LOW * power.capacity && power.net < 0.0f) Raise("resource:power_low", "resource", "Power low", "caution");
 		}
 		if (material.capacity > 0.0f) {
-			if (material.current <= MASS_EMPTY && material.spend > 0.0f) Raise("resource", "resource", "Material depleted", "critical");
-			else if (material.current < MASS_LOW * material.capacity && material.net < 0.0f) Raise("resource", "resource", "Material low", "caution");
+			if (material.current <= MASS_EMPTY && material.spend > 0.0f) Raise("resource:material_depleted", "resource", "Material depleted", "critical");
+			else if (material.current < MASS_LOW * material.capacity && material.net < 0.0f) Raise("resource:material_low", "resource", "Material low", "caution");
 		}
 		if (material.capacity > 0.0f && material.current >= material.capacity - EMPTY && material.net > 0.0f)
-			Raise("resource", "resource", "Material storage full", "");
+			Raise("resource:material_storage_full", "resource", "Material storage full", "");
 	}
 
 	// R2/R3: centre the view on an alert's place, keeping zoom and heading; from the far end of our camera's zoom it comes in

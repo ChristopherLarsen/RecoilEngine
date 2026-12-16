@@ -48,7 +48,7 @@ public:
 	uint32_t SaveVersion() const override { return Core::Economy::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { if (system) system->Save(out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		return system && version == Core::Economy::SAVE_VERSION && system->Load(in);
+		return system && (version == 2 || version == Core::Economy::SAVE_VERSION) && system->Load(in);
 	}
 
 	Economy::System* State() { return system.get(); }

@@ -59,6 +59,19 @@ KT1_CASE("HUD-ECO-WARNING", "full Material is wasting above the dead band and an
 	KT1_CHECK(Read(material, true, Level::Alert).warning == Level::Clear);
 }
 
+KT1_CASE("HUD-ECO-STORAGE", "18-021: fill stays within the available width across debit and capacity changes") {
+	Resource store;
+	store.capacity = 100;
+	store.store = -0.25f;
+	KT1_CHECK_EQ(Read(store, false, Level::Clear).fill, 0.0f);
+	store.store = 25;
+	KT1_CHECK_EQ(Read(store, true, Level::Clear).fill, 25.0f);
+	store.capacity = 10;
+	KT1_CHECK_EQ(Read(store, true, Level::Clear).fill, 100.0f);
+	store.capacity = 0;
+	KT1_CHECK_EQ(Read(store, false, Level::Clear).fill, 0.0f);
+}
+
 KT1_CASE("HUD-ECO-RECLAIM-ETA", "reclaim is included in balance and net and excluded from displayed production") {
 	// DESIGN: explicit fixtures for UI-GAP-009, UI-GAP-021 and ECO-PANEL-04.
 	Resource material;

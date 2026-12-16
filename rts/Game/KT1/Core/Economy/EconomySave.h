@@ -15,7 +15,7 @@
 
 namespace KT1::Core::Economy {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what EconomySave writes changes (2: SPC-014 infinite generator)
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: 2 added infinite generators, 3 adds natural producers to the converter flag byte
 
 struct SaveAccess {
 	static void Save(const EconomyStep& step, Registry::Writer& out);

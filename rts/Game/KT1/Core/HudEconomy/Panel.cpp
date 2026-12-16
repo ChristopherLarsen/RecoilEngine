@@ -96,7 +96,7 @@ Readout Read(const Resource& in, bool material, Level previous) {
 	out.efficiency = std::clamp(out.spend > 0.0f ? ratio : gross, 0.0f, 1.0f);
 	if (in.capacity > 0.0f) {
 		const float fraction = out.store / in.capacity;
-		out.fill = 100.0f * std::min(1.0f, fraction);
+		out.fill = 100.0f * std::clamp(fraction, 0.0f, 1.0f);
 		out.warning = WarningLevel(material, fraction, gross, out.spend, ratio, false);
 		if (previous > out.warning) {
 			const Level relaxed = WarningLevel(material, fraction, gross, out.spend, ratio, true);
