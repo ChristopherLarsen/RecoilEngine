@@ -385,6 +385,15 @@ P::Reason PlacementRule::Check(int team, int def, float x, float z, int facing, 
 		}, bx, bz);
 }
 
+void PlacementRule::RefuseStart(int team, int builder, int def, float x, float z, int occupant) {
+	if (const CUnit* u = unitHandler.GetUnit(builder); u != nullptr) {
+		const auto order = Front(*u);
+		if (order && order->def == def) placementState.MarkStartRefused(builder, order->tag);
+	}
+	placementState.lastOccupant = occupant;
+	Refuse(team, builder, def, P::Reason::OVERLAPS, x, z);
+}
+
 // the team rules params build_refused and build_refused_frame, the log; check: the refusal column only
 void PlacementRule::Refuse(int team, int builder, int def, P::Reason reason, float x, float z) {
 	if (Check::InCheck(NAME)) Check::Native(NAME, "refusal", builder, 0, 0, static_cast<float>(reason));
@@ -529,8 +538,7 @@ bool StartBlocked(int def, int builder, int team, float x, float z, int facing) 
 		}
 	}
 	if (occ == nullptr) return false;
-	r->placementState.lastOccupant = occ->id;
-	r->Refuse(team, builder, def, P::Reason::OVERLAPS, x, z);
+	r->RefuseStart(team, builder, def, x, z, occ->id);
 	return true;
 }
 

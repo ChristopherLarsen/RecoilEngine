@@ -23,6 +23,8 @@ bool SiteClash(const Rect& newBlock, const Rect& newPlace, const Rect& oldBlock,
 bool SameBuildSite(int def, const Rect& site, int otherDef, const Rect& other);
 // BLD-004 R4, BLD-005 B2: an order queued before the frame started may assist on a partial overlap.
 bool QueuedBuildAssist(int team, int def, const Rect& site, int otherTeam, int otherDef, const Rect& other, bool unfinished);
+// A queued helper must aim at the frame's actual cells. Leave a native assist or a builder already at work alone.
+bool RedirectQueuedBuild(int def, const Rect& site, int frameDef, const Rect& frame, int building);
 
 // BLD-009 v1 R3, R4: the free width between two footprints along an axis (0 = x, 1 = z), and whether a path passes it
 float FreeWidth(const Rect& a, const Rect& b, int axis);

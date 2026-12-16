@@ -54,6 +54,17 @@ std::string Saved(const State& s) {
 
 } // namespace
 
+KT1_CASE("BLD-START-REFUSAL", "only the watched order refused at construction start skips a second refusal after removal") {
+	State s;
+	s.watched[BUILDER] = Site{7, 1184, 1312, 0, 17, false, -1};
+	s.MarkStartRefused(BUILDER, 16);
+	KT1_CHECK(!s.watched.at(BUILDER)->refused);
+	s.MarkStartRefused(BUILDER, 17);
+	KT1_CHECK(s.watched.at(BUILDER)->refused);
+	s.MarkStartRefused(11, 17);
+	KT1_CHECK(s.watched.count(11) == 0);
+}
+
 KT1_CASE("PLACEMENT-SAVE-BUSY", "save keeps pending placement commands, original blocking and the Lua handoffs") {
 	const State before = Pending();
 	const std::string bytes = Saved(before);

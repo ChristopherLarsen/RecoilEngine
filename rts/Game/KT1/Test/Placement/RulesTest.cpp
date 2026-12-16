@@ -85,6 +85,11 @@ KT1_CASE("BLD-QUEUED-ASSIST", "BLD-004 F/F2 and BLD-005 B2: queued overlapping s
 	KT1_CHECK(!SameBuildSite(YARD, first, YARD, shifted));
 	KT1_CHECK(QueuedBuildAssist(0, YARD, first, 0, YARD, first, true));
 	KT1_CHECK(QueuedBuildAssist(0, YARD, shifted, 0, YARD, first, true));
+	KT1_CHECK(RedirectQueuedBuild(YARD, shifted, YARD, first, -1));
+	KT1_CHECK(!RedirectQueuedBuild(YARD, shifted, YARD, first, 9523));   // already assisting
+	KT1_CHECK(!RedirectQueuedBuild(YARD, first, YARD, first, -1));   // F2 uses the original order
+	KT1_CHECK(!RedirectQueuedBuild(YARD, touching, YARD, first, -1));
+	KT1_CHECK(!RedirectQueuedBuild(LAB, shifted, YARD, first, -1));
 	KT1_CHECK(!QueuedBuildAssist(0, YARD, shifted, 1, YARD, first, true));
 	KT1_CHECK(!QueuedBuildAssist(0, YARD, shifted, 0, LAB, first, true));
 	KT1_CHECK(!QueuedBuildAssist(0, YARD, shifted, 0, YARD, first, false));

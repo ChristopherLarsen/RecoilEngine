@@ -426,8 +426,7 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 	Snap(def, x, z, facing, bx, bz);
 	const CUnit* assist = nullptr;
 	if (const CUnit* occ = Occupant(def, bx, bz, facing, -1, team, &assist); occ != nullptr) {   // BLD-004 R3, R4, R5
-		placementState.lastOccupant = occ->id;
-		Refuse(team, builder, def, P::Reason::OVERLAPS, x, z);
+		RefuseStart(team, builder, def, x, z, occ->id);
 		drop = true;
 		return false;
 	}
@@ -540,13 +539,30 @@ bool PlacementRule::StillOrdered(const ClearSite& s) const {
 	return false;
 }
 
-const CUnit* PlacementRule::Blocker(const CUnit& builder, const Site& s) const {
-	const CUnit* occ = Occupant(s.def, s.x, s.z, s.facing, -1, builder.team);
+const CUnit* PlacementRule::Blocker(const CUnit& builder, const Site& s, const CUnit** assist) const {
+	const CUnit* occ = Occupant(s.def, s.x, s.z, s.facing, -1, builder.team, assist);
 	if (occ != nullptr) {
 		const auto it = placementState.createdBy.find(occ->id);
 		if (it != placementState.createdBy.end() && it->second == builder.id) return nullptr;   // its own finished work
 	}
 	return occ;
+}
+
+// BLD-004 F: a builder approaching the offset centre can spend the entire build trying to reach it.
+// Replace only its current build by a repair of the actual frame. Inserting by tag also rejects a stale order.
+bool PlacementRule::RedirectAssist(CUnit& builder, const Site& s, const CUnit& target, int building) {
+	if (!P::RedirectQueuedBuild(s.def, Rect(s.def, s.x, s.z, s.facing), target.unitDef->id, UnitRect(target), building)) return false;
+	const CBuilder* b = dynamic_cast<const CBuilder*>(&builder);
+	if (b == nullptr || !builder.unitDef->canRepair || !b->CanAssistUnit(&target)) return false;
+	const float tag = static_cast<float>(s.tag);
+	if (!Give(&builder, CMD_INSERT, {tag, static_cast<float>(CMD_REPAIR), 0.0f, static_cast<float>(target.id)}, 0)) return false;
+	// AllowedCommand can reject the insert. Keep the original build in that case.
+	const auto& q = builder.commandAI->commandQue;
+	if (q.size() < 2 || q.at(1).GetTag() != s.tag || q.front().GetID() != CMD_REPAIR ||
+		q.front().GetNumParams() != 1 || static_cast<int>(q.front().GetParam(0)) != target.id) return false;
+	// CMD_REMOVE is immediate. SHIFT keeps CBuilderCAI from stopping the just-started assistance.
+	Give(&builder, CMD_REMOVE, {tag}, SHIFT_KEY);
+	return true;
 }
 
 // start-time check of sites a structure took after the order (BLD-004 R3, R5)
@@ -574,10 +590,19 @@ void PlacementRule::WatchFrame() {
 		}
 		if (s) {
 			const P::Rect r = PlaceRect(s->def, s->x, s->z, s->facing);
-			const float reach = defs[u->unitDef->id].buildDistance + std::max(r.x2 - r.x1, r.z2 - r.z1) * ROUND;   // half the longer side
+			const float width = std::max(r.x2 - r.x1, r.z2 - r.z1);
+			const float reach = defs[u->unitDef->id].buildDistance + width * ROUND;   // half the longer side
 			const float dx = u->pos.x - s->x, dz = u->pos.z - s->z;
-			const CUnit* occ = (dx * dx + dz * dz <= reach * reach) ? Blocker(*u, *s) : nullptr;
+			const float distanceSq = dx * dx + dz * dz;
+			// The real frame may be one footprint closer than the queued centre.
+			const CUnit* assist = nullptr;
+			const CUnit* occ = distanceSq <= (reach + width) * (reach + width) ? Blocker(*u, *s, &assist) : nullptr;
 			const int building = Building(*u);
+			if (occ == nullptr && assist != nullptr && RedirectAssist(*u, *s, *assist, building)) {
+				at->second = std::nullopt;   // the old build was replaced, not refused
+				continue;
+			}
+			if (distanceSq > reach * reach) occ = nullptr;
 			const bool sameOrder = prev && prev->tag == s->tag;
 			if (occ != nullptr && (occ->id == building || (sameOrder && occ->id == prev->building))) occ = nullptr;   // BLD-004-F2
 			if (occ != nullptr) {

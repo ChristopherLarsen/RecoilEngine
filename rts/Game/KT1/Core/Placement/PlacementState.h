@@ -63,6 +63,11 @@ struct State {
 
 	std::map<int, std::set<int>> ordered;               // builder -> features it was ordered by hand to reclaim
 	std::map<int, std::optional<Site>> watched;         // GG.Placement.watched (false: nullopt)
+	// A start refusal is already reported when the engine pops the order. The next watch must not repeat it.
+	void MarkStartRefused(int builder, unsigned tag) {
+		const auto it = watched.find(builder);
+		if (it != watched.end() && it->second && it->second->tag == tag) it->second->refused = true;
+	}
 	std::vector<ClearSite> clearNext;                   // sites placed this frame: their units move next frame
 	std::vector<std::pair<int, Blocking>> passing;      // own units let through for one frame
 	std::map<int, LetThrough> letThrough;               // structure -> the units it lets through

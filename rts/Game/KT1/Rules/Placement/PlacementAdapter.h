@@ -126,6 +126,7 @@ private:
 	friend bool StartBlocked(int def, int builder, int team, float x, float z, int facing);   // PlacementApi.h
 	P::Reason Check(int team, int def, float x, float z, int facing, const CUnit* builder, bool known);
 	void Refuse(int team, int builder, int def, P::Reason reason, float x, float z);
+	void RefuseStart(int team, int builder, int def, float x, float z, int occupant);
 	static PlacementRule* Self(lua_State* L);
 	static int LPoints(lua_State* L);
 	static int LDrain(lua_State* L);
@@ -161,7 +162,8 @@ private:
 	void FeatureDestroyed(int feature);
 	std::optional<Site> Front(const CUnit& u) const;
 	bool StillOrdered(const ClearSite& s) const;
-	const CUnit* Blocker(const CUnit& builder, const Site& s) const;
+	const CUnit* Blocker(const CUnit& builder, const Site& s, const CUnit** assist = nullptr) const;
+	bool RedirectAssist(CUnit& builder, const Site& s, const CUnit& target, int building);
 	void WatchFrame();
 	void LetThroughFrame();
 	void Frame(int frame);

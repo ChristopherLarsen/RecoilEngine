@@ -63,6 +63,10 @@ bool QueuedBuildAssist(int team, int def, const Rect& site, int otherTeam, int o
 	return unfinished && team >= 0 && team == otherTeam && def == otherDef && Overlap(site, other);
 }
 
+bool RedirectQueuedBuild(int def, const Rect& site, int frameDef, const Rect& frame, int building) {
+	return building < 0 && def == frameDef && Overlap(site, frame) && !SameBuildSite(def, site, frameDef, frame);
+}
+
 float FreeWidth(const Rect& a, const Rect& b, int axis) {
 	const float alo = axis == 0 ? a.x1 : a.z1, ahi = axis == 0 ? a.x2 : a.z2;
 	const float blo = axis == 0 ? b.x1 : b.z1, bhi = axis == 0 ? b.x2 : b.z2;
