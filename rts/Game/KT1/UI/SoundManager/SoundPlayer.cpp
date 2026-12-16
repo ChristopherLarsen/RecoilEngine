@@ -59,7 +59,11 @@ bool Player::Load() {
 	return true;
 }
 
-float Player::Now() const { return HudKit::Now(); }
+float Player::Now() const { return playback.Read(HudKit::Now()); }
+
+void Player::SetPaused(bool pause) {
+	if (playback.SetPaused(pause, HudKit::Now())) SoundReads::PauseMatch(pause);
+}
 
 float Player::CameraHeight() const {
 	const auto at = HudMarks::CameraPos();
@@ -121,7 +125,7 @@ void Player::Fallback(const std::string& why, int def, const std::string& event)
 
 bool Player::Engine(const std::string& item, float volume, const std::optional<At>& at, const std::string& channel) {
 	if (!SoundReads::Play(item, volume, at, channel)) {
-		if (device.Failed(item, Now())) LOG("[SND] audio device lost: sounds are dropped until the engine takes one again");
+		if (device.Failed(item, HudKit::Now())) LOG("[SND] audio device lost: sounds are dropped until the engine takes one again");
 		return false;
 	}
 	if (device.Ok()) {
@@ -143,8 +147,11 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 	if (found == data->events.end()) return Drop(event, "unknown_event");
 	const auto& ev = found->second;
 	const auto& ch = ev.channel;
-	const float now = Now();
-	if (device.Blocked(now)) return Drop(event, "device", ch);
+	const bool ui = ch == "ui";
+	if (!ui && Paused()) return Drop(event, "paused", ch);
+	const float now = ui ? HudKit::Now() : Now();
+	auto& limits = ui ? uiAdmission : admission;
+	if (device.Blocked(HudKit::Now())) return Drop(event, "device", ch);
 	const bool spoken = ch == "voice" || ch == "alerts";
 	const bool world = !spoken && ch != "ui";
 	if (world && over) return Drop(event, "over", ch);   // port 23-033
@@ -174,7 +181,7 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 	if (ev.los && at && !o.seen && !Visible(*at, team)) return Drop(event, "los", ch);
 	const std::string unitKey = subject.unit != 0 ? event + std::to_string(subject.unit) : std::string();
 	const Audio::PlaybackRate rate{ev.rate, ev.unitRate};
-	switch (admission.CheckRate(event, View(unitKey), rate, now)) {
+	switch (limits.CheckRate(event, View(unitKey), rate, now)) {
 		case Audio::RateCheck::Event: return Drop(event, "rate", ch);
 		case Audio::RateCheck::Unit: return Drop(event, "rate_unit", ch);
 		case Audio::RateCheck::Allowed: break;
@@ -204,16 +211,16 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 	const C::Tier* tier = nullptr;
 	if (meta != nullptr) if (const auto t = data->tiers.find(meta->tier); t != data->tiers.end()) tier = &t->second;
 	if (tier != nullptr && at && tier->zoomCut && !o.seen && CameraHeight() > *tier->zoomCut) return Drop(event, "zoom", ch);
-	if (tier != nullptr && tier->budget > 0.0f && !admission.SpendTier(meta->tier, tier->budget, density, now)) return Drop(event, "budget", ch);
+	if (tier != nullptr && tier->budget > 0.0f && !limits.SpendTier(meta->tier, tier->budget, density, now)) return Drop(event, "budget", ch);
 	const float priority = tier != nullptr ? tier->priority : 0.0f, length = meta != nullptr ? meta->length : 1.0f;   // DESIGN: see Audio::Rules::Item
 	const auto* channel = ChannelOf(ch);
 	if (channel == nullptr) return Drop(event, "no_channel", ch);
-	if (!admission.AdmitVoice(ch, channel->maxVoices, priority, now)) return Drop(event, "voices", ch);
+	if (!limits.AdmitVoice(ch, channel->maxVoices, priority, now)) return Drop(event, "voices", ch);
 
 	const float volume = world ? o.volume * Duck(data->duckEffects, now) : o.volume;
 	if (!Engine(pitched.name, volume, o.flat ? std::nullopt : at, channel->engine)) return Drop(event, "device", ch);
 	if (spoken) spokenUntil = std::max(spokenUntil, now + length);
-	admission.RecordPlayed(event, View(unitKey), {ch, pitched.name, priority, now + length}, now);
+	limits.RecordPlayed(event, View(unitKey), {ch, pitched.name, priority, now + length}, now);
 	++total.played;
 	++perChannel[ch].played;
 	++perEvent[event].played;
@@ -284,7 +291,11 @@ void Player::Ambience(float now) {
 			const auto item = PickItem("shared." + family + "." + id, layer->second.item);
 			const auto meta = data->items.find(item);
 			const float length = meta == data->items.end() ? a.length : meta->second.length;
-			if (!device.Blocked(now)) Engine(item, std::min(1.0f, gain) * Duck(data->duckAmbience, now), std::nullopt, bed->engine);
+			if (device.Blocked(HudKit::Now()) || !admission.AdmitVoice("ambience", bed->maxVoices, BED_PRIORITY, now)
+					|| !Engine(item, std::min(1.0f, gain) * Duck(data->duckAmbience, now), std::nullopt, bed->engine)) {
+				ambience.next[id] = now + QUIET_RETRY;
+				continue;
+			}
 			admission.TrackVoice({"ambience", item, BED_PRIORITY, now + length});
 			++perChannel["ambience"].played;
 			ambience.next[id] = now + length - a.fade;
@@ -302,11 +313,12 @@ void Player::Summary() const {
 std::vector<std::string> Player::Overlay(float now) {
 	using Core::HudKit::Fmt;
 	admission.Prune(now);
+	uiAdmission.Prune(HudKit::Now());
 	std::vector<std::string> out;
 	out.push_back(Fmt("SOUND  played %d  dropped %d  density %.1f  zoom %.0f", total.played, total.dropped, density, CameraHeight()));
 	for (const char* ch: {"weapons", "units", "voice", "alerts", "ui", "ambience"}) {
 		int n = 0;
-		for (const auto& voice: admission.Active()) n += voice.channel == ch ? 1 : 0;
+		for (const auto& voice: (std::string_view(ch) == "ui" ? uiAdmission : admission).Active()) n += voice.channel == ch ? 1 : 0;
 		const auto& c = perChannel[ch];
 		const auto* channel = ChannelOf(ch);
 		out.push_back(Fmt("  %-8s %2d/%-2d active   played %-5d dropped %d", ch, n, channel == nullptr ? 0 : static_cast<int>(channel->maxVoices), c.played, c.dropped));

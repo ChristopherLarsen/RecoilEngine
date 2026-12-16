@@ -14,6 +14,7 @@
 
 #include "Game/KT1/Audio/Manager/MappedCueCatalog.h"
 #include "Game/KT1/Audio/Manager/PlaybackAdmission.h"
+#include "Game/KT1/Audio/Manager/VoicePolicy.h"
 #include "Game/KT1/Audio/Sounds/Classify.h"
 #include "Game/KT1/Audio/Sounds/Policy.h"
 #include "Game/KT1/Host/SoundReads.h"
@@ -44,6 +45,9 @@ public:
 	std::optional<float> Play(const std::string& event, const Subject& subject = {}, const Options& options = {});   // its length; nothing: dropped
 	void Ambience(float now);
 	void StartAmbience();
+	void SetPaused(bool pause);
+	bool Paused() const { return playback.Paused(); }
+	bool Over() const { return over; }
 	void GameOver(bool is) { over = is; }                  // world sounds stop; voice, alerts and the interface go on
 	void CueIn(unsigned n = 1) { cues += n; }
 	void Held(const std::string& event, unsigned n);       // cues the engine held back for the zoom
@@ -71,7 +75,8 @@ private:
 	Audio::MappedCueCatalog mapped;
 	Audio::DefaultCueCatalog items;
 	std::map<std::string, std::vector<std::string>> keys;
-	Audio::PlaybackAdmission admission;
+	Audio::PlaybackClock playback;
+	Audio::PlaybackAdmission admission, uiAdmission;
 	C::Device device;
 	std::map<int, C::UnitSounds> classes;
 	std::map<std::string, int> fallbacks;

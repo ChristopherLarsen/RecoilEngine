@@ -94,6 +94,11 @@ bool Play(const std::string& item, float volume, const std::optional<At>& at, co
 	return true;
 }
 
+void PauseMatch(bool paused) {
+	for (IAudioChannel* channel : {Channels::Battle, Channels::General, Channels::UnitReply, Channels::BGMusic})
+		if (channel != nullptr) channel->SetPaused(paused);
+}
+
 int Random(int n) { return n <= 1 ? 0 : static_cast<int>(guRNG.NextInt(n)); }
 int ConfigInt(const std::string& key, int def) { return configHandler->IsSet(key) ? configHandler->GetIntSafe(key, def) : def; }
 void SetConfigInt(const std::string& key, int value) {

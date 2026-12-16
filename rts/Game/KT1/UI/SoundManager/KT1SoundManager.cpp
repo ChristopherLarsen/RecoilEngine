@@ -160,13 +160,14 @@ protected:
 	void Released() override { Leave(); }
 
 	void Update(float dt) override {
+		player.SetPaused(!player.Over() && M::Paused() && !FrontEnd());
 		const float now = player.Now();
 		CueAudio::TakeKept([this](const std::string& event, unsigned n) { player.Held(event, n); });
 		prompt = ArgString(1);
-		Pause();
-		Throttles(now);
 		Sliders();
 		Modal(ArgString(0));
+		if (player.Paused()) return;
+		if (!player.Over()) Throttles(now);
 		for (const auto& row: hudAlertFeed) HudAlert(row);
 		hudAlertFeed.clear();
 		Tutorial();
@@ -248,6 +249,7 @@ private:
 	void Leave() {
 		CueAudio::ClearManager(this);
 		if (Sounds::Current() != this) return;
+		player.SetPaused(false);
 		Sounds::Current() = nullptr;
 		for (const char* event: {"fire", "impact"}) CueAudio::SetZoomCut(event, 0.0f);
 	}
@@ -317,6 +319,7 @@ private:
 	}
 	void Over() {
 		player.GameOver(true);
+		player.SetPaused(false);
 		if (M::Spectating()) return;
 		bool won = false;
 		for (int i = 0; !ArgNil(i); ++i) won = won || static_cast<int>(ArgNumber(i)) == M::MyAllyTeam();
@@ -333,10 +336,10 @@ private:
 			const int c = SoundReads::ConfigInt(s.cvar, -1);
 			v = c >= 0 && c <= VOLUME_MOST ? static_cast<float>(c) : s.def;
 		}
-		if (!paused) unmuted[s.id] = v;
+		unmuted[s.id] = v;
 		return v;
 	}
-	void Set(const std::string& cvar, float v) { SoundReads::SetConfigInt(cvar, static_cast<int>(std::lround(Audio::EffectiveVolume(cvar, v, paused)))); }
+	void Set(const std::string& cvar, float v) { SoundReads::SetConfigInt(cvar, static_cast<int>(std::lround(v))); }
 	void Sliders() {
 		const auto& data = player.Data();
 		for (const auto& s: data.sliders) {
@@ -351,13 +354,6 @@ private:
 		player.density = found == data.density.end() ? 1.0f : found->second;
 		const auto debug = Profile("snd_debug");
 		if (const auto* on = std::get_if<bool>(&debug)) player.debug = *on;
-	}
-	void Pause() {
-		if (M::Paused() == paused) return;
-		paused = !paused;
-		applied.clear();
-		Sliders();
-		LOG("[SND] match %s", paused ? "paused: world, music and voice muted" : "resumed: sound restored");
 	}
 	void Throttles(float now) {
 		if (now < checkAt || M::Spectating() || FrontEnd()) return;
@@ -528,7 +524,7 @@ private:
 	std::string prompt;
 	float shotMin = -1.0f, checkAt = 0.0f, summary = 0.0f;
 	int stepSeen = 0;
-	bool loaded = false, failed = false, paused = false, begun = false;
+	bool loaded = false, failed = false, begun = false;
 };
 
 } // namespace

@@ -18,6 +18,12 @@ extern spring::recursive_mutex soundMutex;
 
 
 
+void AudioChannel::SetPaused(bool pause)
+{
+	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+	paused = pause;
+}
+
 void AudioChannel::SetVolume(float newVolume)
 {
 	volume = std::max(newVolume, 0.0f);
@@ -71,7 +77,7 @@ void AudioChannel::FindSourceAndPlay(size_t id, const float3& pos, const float3&
 
 	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
 
-	if (!enabled)
+	if (!enabled || paused)
 		return;
 
 	// get the sound item, then find a source for it

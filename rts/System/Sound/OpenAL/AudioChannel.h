@@ -25,6 +25,8 @@ private:
 
 public:
 	void Enable(bool newState) override;
+	void SetPaused(bool pause) override;
+	bool IsPaused() const override { return paused; } // sound thread, under soundMutex
 	void SetVolume(float newVolume) override;
 
 	void PlaySample(size_t id, float volume = 1.0f) override;
@@ -58,6 +60,7 @@ private:
 	std::deque<StreamQueueItem> streamQueue;
 
 	CSoundSource* curStreamSrc = nullptr;
+	bool paused = false;
 
 	static constexpr size_t MAX_STREAM_QUEUESIZE = 10;
 };

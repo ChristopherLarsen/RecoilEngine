@@ -24,6 +24,10 @@ public:
 	virtual ~IAudioChannel() {}
 
 	virtual void Enable(bool newState) = 0;
+	// Suspend existing playback without changing the configured gain. The null
+	// backend has nothing to suspend.
+	virtual void SetPaused(bool) {}
+	virtual bool IsPaused() const { return false; }
 	bool IsEnabled() const { return enabled; }
 
 	/**

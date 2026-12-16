@@ -9,6 +9,17 @@
 
 using namespace KT1::Audio::Rules;
 
+KT1_CASE("SOUND-PAUSE-CLOCK", "23-010 pending speech and loop deadlines retain their remaining time over pauses") {
+	KT1::Audio::PlaybackClock clock;
+	KT1_CHECK(clock.SetPaused(true, 3.0f) && clock.Paused());
+	KT1_CHECK(!clock.SetPaused(true, 5.0f) && clock.Read(75.0f) == 3.0f);
+	KT1_CHECK(clock.SetPaused(false, 80.0f) && clock.Read(81.0f) == 4.0f);
+	KT1_CHECK(!clock.SetPaused(false, 81.0f));
+	KT1_CHECK(clock.SetPaused(true, 82.0f) && clock.SetPaused(false, 84.0f));
+	KT1_CHECK(clock.Read(86.0f) == 7.0f);
+	KT1_CHECK(!KT1::Audio::MutedWhenPaused("snd_volui"));
+}
+
 KT1_CASE("VO-TRIGGER-ECONOMY", "economy rows each reach their own voice kind") {
 	KT1_CHECK(AlertOfText("Material low") == "mass_low" && AlertOfText("Material depleted") == "mass_critical");
 	KT1_CHECK(AlertOfText("Power low") == "energy_low" && AlertOfText("Power depleted") == "energy_critical");

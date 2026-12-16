@@ -37,6 +37,7 @@ public:
 	float GetTotalTime() const { return totalTime; }
 
 	bool TogglePause();
+	bool IsPaused() const { return paused; }
 	bool Valid() const { return source != 0; }
 	bool IsFinished() { return !Valid() || (GetPlayTime() >= GetTotalTime()); }
 

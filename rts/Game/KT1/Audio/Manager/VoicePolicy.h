@@ -12,6 +12,26 @@
 
 namespace KT1::Audio {
 
+// 23-010: pause the deadlines of cues, voice requests and repeating
+// ambience passes with their sources. UI feedback keeps its own wall clock.
+class PlaybackClock {
+public:
+	float Read(float now) const { return pausedAt.value_or(now) - held; }
+	bool Paused() const { return pausedAt.has_value(); }
+	bool SetPaused(bool paused, float now) {
+		if (paused == Paused()) return false;
+		if (paused) pausedAt = now;
+		else {
+			held += now - *pausedAt;
+			pausedAt.reset();
+		}
+		return true;
+	}
+private:
+	std::optional<float> pausedAt;
+	float held = 0;
+};
+
 class VoiceThrottle {
 public:
 	VoiceThrottle(float shotGapSeconds, float capGapSeconds)

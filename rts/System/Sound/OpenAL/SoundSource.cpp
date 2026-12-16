@@ -38,6 +38,8 @@ void CSoundSource::swap(CSoundSource& r)
 	std::swap(curStream, r.curStream);
 	std::swap(curVolume, r.curVolume);
 	std::swap(loopStop, r.loopStop);
+	std::swap(pauseStart, r.pauseStart);
+	std::swap(channelPaused, r.channelPaused);
 	std::swap(in3D, r.in3D);
 	std::swap(efxEnabled, r.efxEnabled);
 	std::swap(efxUpdates, r.efxUpdates);
@@ -84,7 +86,24 @@ void CSoundSource::Update()
 		asyncPlayItem = AsyncSoundItemData();
 	}
 
+	// All backend state changes happen on the audio thread. Account for
+	// suspended wall time when a sample has an explicit loop end.
+	const bool pause = curChannel != nullptr && curChannel->IsPaused();
 	if (curPlayingItem.id != 0) {
+		if (pause) {
+			if (!channelPaused) {
+				if (!IsPlaying(true)) { Stop(); return; }
+				alSourcePause(id);
+				pauseStart = spring_gettime();
+				channelPaused = true;
+			}
+			return;
+		}
+		if (channelPaused) {
+			if (curPlayingItem.loopTime > 0) loopStop += spring_gettime() - pauseStart;
+			channelPaused = false;
+			alSourcePlay(id);
+		}
 		if (in3D && (efxEnabled != efx.Enabled())) {
 			alSourcef(id, AL_AIR_ABSORPTION_FACTOR, (efx.Enabled()) ? efx.GetAirAbsorptionFactor() : 0);
 			alSource3i(id, AL_AUXILIARY_SEND_FILTER, (efx.Enabled()) ? efx.sfxSlot : AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL);
@@ -106,6 +125,15 @@ void CSoundSource::Update()
 		if (curStream->IsFinished()) {
 			Stop();
 		} else {
+			// Only resume a stream that this channel suspended. Keep updating
+			// its clock so pause time never becomes elapsed playback.
+			if (pause && !curStream->IsPaused()) {
+				StreamPause();
+				channelPaused = true;
+			} else if (!pause && channelPaused) {
+				if (curStream->IsPaused()) StreamPause();
+				channelPaused = false;
+			}
 			curStream->Update();
 			CheckError("CSoundSource::Update");
 		}
@@ -171,6 +199,7 @@ bool CSoundSource::IsPlaying(const bool checkOpenAl) const
 
 void CSoundSource::Stop()
 {
+	channelPaused = false;
 	alSourceStop(id);
 
 	{

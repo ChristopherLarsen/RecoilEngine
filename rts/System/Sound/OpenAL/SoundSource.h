@@ -101,6 +101,8 @@ private:
 
 	float curVolume = 1.0f;
 	spring_time loopStop {1e9};
+	spring_time pauseStart {0};
+	bool channelPaused = false;
 	bool in3D = false;
 	bool efxEnabled = false;
 	int efxUpdates = 0;
