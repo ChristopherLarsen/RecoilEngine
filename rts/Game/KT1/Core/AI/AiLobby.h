@@ -71,11 +71,6 @@ inline Lobby ReadLobby(const std::function<std::string(const char*)>& opt) {
 // map units each side halved (PARITY:TMLRandom)
 inline float TmlMiss(float percent, float u, float elmosPerMapUnit) { return (u * percent - percent / 2) / 5 * elmosPerMapUnit; }
 
-// the expanders cap after the lobby's land count
-inline float ExpandCap(float cap, int land) { return land == UNLIMITED ? cap : std::min(cap, static_cast<float>(land)); }
-// PARITY: NavalExpansionsAllowed, NavalBaseCheck - a naval base only while the AI has fewer than the lobby's count (0: none)
-inline bool NavalBaseAllowed(int bases, int naval) { return naval == UNLIMITED || bases < naval; }
-
 } // namespace KT1::Core::AI
 
 #endif

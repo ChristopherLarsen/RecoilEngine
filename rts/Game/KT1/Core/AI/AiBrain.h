@@ -14,6 +14,16 @@
 
 namespace KT1::Core::AI {
 
+// AI-004 uses this radius to distinguish local resources from expansion areas.
+// KT1 has no named base managers. Group active and queued factories by area.
+constexpr float EXPAND = 50 * MU;   // DESIGN: map units
+struct BaseAreas {
+	std::vector<Point2> sites;
+	bool Contains(float x, float z) const;
+	void Add(float x, float z);
+	bool Allows(int limit, float x, float z) const;
+};
+
 struct Counts {
 	std::array<int, KINDS> n{};
 	int fac = 0, eng2 = 0, land2 = 0;
@@ -84,6 +94,8 @@ private:
 	Options OptionsOf(int unit);
 	bool FreePoint(float x, float z);
 	bool Spot(Team& t, int def, float ax, float az, float maxR, Vec& out);
+	void DropStale(Team& t);
+	BaseAreas Bases(Team& t, bool naval);
 	bool Reserved(Team& t, int def, const Vec& p);
 	void Reserve(Team& t, int unit, int def, const Vec& p);
 	static Point2 Toward(float ax, float az, float bx, float bz, float d);
@@ -123,6 +135,7 @@ private:
 	bool TaskDefences(Team& t, int unit, const Options& o, const Counts& c);
 	bool TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time);
 	bool TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time);
+	bool TaskOutpost(Team& t, int unit, int land, int naval);
 	bool TaskStrike(Team& t, int unit, const Options& o, const Counts& c, float time);
 
 	// AiProduce.cpp: factories

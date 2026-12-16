@@ -25,7 +25,8 @@ public:
 	std::vector<Event> events;
 
 	int Frame() override { return frame; }
-	float Height(float, float) override { return 10; }
+	bool coast = false;
+	float Height(float x, float) override { return coast && x >= 2400 ? -10 : 10; }
 	int DefOf(int u) override { const auto it = units.find(u); return it != units.end() ? it->second.def : NONE; }
 	bool Dead(int u) override { const auto it = units.find(u); return it != units.end() && it->second.dead; }
 	int TeamOf(int u) override { return units[u].team; }
@@ -139,6 +140,91 @@ std::vector<const Given*> Builds(const Fake& w, int cmd) {
 	return out;
 }
 } // namespace
+
+KT1_CASE("AI-RESOURCE-EXPANSION", "14-072: a zero land base limit still permits engineers to claim distant resources") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	auto& c = b.config;
+	c.defs.resize(6);
+	c.defs[4] = MakeDef("X-ENG-1", true);
+	c.defs[4].options = {5};
+	c.defs[5] = MakeDef("X-MEX-1", false);
+	c.defs[5].kind = Kind::Mex;
+	c.points = {{1010, 1000, 1, 1}, {1700, 1700, 1, 1}, {1900, 1950, 1, 1}};
+	c.lobby.land = 0;
+	c.values.expanders_max = 2;
+	c.values.expand_income = 1;
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	t.sx = t.sz = 1000;
+	w.units[3] = {3, 0, {900, 0, 900}};
+	for (int u : {5, 6}) {
+		w.units[u] = {4, 0, {1000, 0, 1000}};
+		t.retask[u] = 0;
+	}
+	w.frame = 301;
+	b.GameFrame(w.frame);
+	const auto builds = Builds(w, -5);
+	KT1_CHECK(builds.size() == 2 && t.expanders.size() == 2);
+	if (builds.size() == 2) {
+		KT1_CHECK(builds[0]->params[0] >= 1700 && builds[1]->params[0] >= 1700);
+		KT1_CHECK(builds[0]->params[0] != builds[1]->params[0]);
+	}
+}
+
+KT1_CASE("AI-BASE-AREAS", "15-038: nearby factories share an area and the cap only prevents new sites") {
+	BaseAreas bases;
+	KT1_CHECK(!bases.Allows(0, 0, 0));
+	bases.Add(1000, 1000);
+	bases.Add(1000 + EXPAND, 1000);
+	KT1_CHECK(bases.sites.size() == 1 && bases.Allows(1, 1000, 1000));
+	KT1_CHECK(!bases.Allows(1, 1500, 1000) && bases.Allows(2, 1500, 1000));
+	bases.Add(1500, 1000);
+	KT1_CHECK(!bases.Allows(2, 2000, 1000) && bases.Allows(UNLIMITED, 2000, 1000));
+}
+
+KT1_CASE("AI-BASE-LIMIT", "15-038: a remote engineer uses the factory budget locally only while a base is allowed") {
+	for (const bool coast : {false, true}) {
+		for (const int limit : {0, 1, 2, UNLIMITED}) {
+			Fake w;
+			w.coast = coast;
+			Brain b(w);
+			b.config = MakeConfig();
+			auto& c = b.config;
+			c.defs.resize(8);
+			c.defs[4] = MakeDef("X-ENG-1", true);
+			c.defs[4].options = {5, 6};
+			c.defs[5] = MakeDef("X-FAC-LAND-1", false);
+			c.defs[6] = MakeDef("X-FAC-NAV-1", false);
+			c.defs[7] = MakeDef("X-MEX-1", false);
+			c.defs[7].kind = Kind::Mex;
+			c.values.max_factories = 5;
+			c.values.air_factory_as = 3;
+			c.values.factory_every = 1;
+			c.values.naval_after = 1;
+			c.lobby.land = coast ? 0 : limit;
+			c.lobby.naval = coast ? limit : 0;
+			b.UseConfig();
+			b.state.started = true;
+			auto& team = b.state.teams[0];
+			team.sx = team.sz = 1000;
+			team.hasWater = team.waterLine = coast;
+			w.units[5] = {4, 0, {2400, 0, 1000}};
+			w.units[6] = {5, 0, {1000, 0, 1000}};
+			if (coast) w.units[7] = {6, 0, {2400, 0, 2000}};
+			for (int i = 0; i < 4; ++i) w.units[8 + i] = {7, 0, {2100.0f + 50 * static_cast<float>(i), 0, 1000}};
+			w.frame = 301;
+			team.retask[5] = 0;
+			b.GameFrame(w.frame);
+			const bool remote = limit == UNLIMITED || limit > (coast ? 1 : 0);
+			const auto sites = Builds(w, coast && remote ? -6 : -5);
+			KT1_CHECK(sites.size() == 1);
+			if (!sites.empty()) KT1_CHECK((sites.front()->params[0] >= 2000) == remote);
+		}
+	}
+}
 
 KT1_CASE("AI-RESERVE-OVERLAP", "BLD-005 v3: a queued build reserves its cell; a second builder takes another spot") {
 	Fake w;

@@ -145,17 +145,49 @@ void Brain::Reserve(Team& t, int unit, int def, const Vec& p) {
 	t.reserves[{static_cast<int>(p.x), static_cast<int>(p.z)}] = {unit, def, p.x, p.z};
 }
 
-// whether a structure at (p) would strictly overlap a live reservation; the stale entries are dropped on the way
-bool Brain::Reserved(Team& t, int def, const Vec& p) {
+void Brain::DropStale(Team& t) {
 	for (auto it = t.reserves.begin(); it != t.reserves.end();) {
 		const struct Reserve& r = it->second;
 		Order front;
-		if (!Alive(r.unit) || !world.FirstCommand(r.unit, front) || front.id != -r.def) {
+		if (!Alive(r.unit) || world.TeamOf(r.unit) != t.team || !world.FirstCommand(r.unit, front) || front.id != -r.def) {
 			it = t.reserves.erase(it);
 			continue;
 		}
 		++it;
 	}
+}
+
+bool BaseAreas::Contains(float x, float z) const {
+	return std::any_of(sites.begin(), sites.end(), [=](const Point2& p) {
+		const float dx = p.x - x, dz = p.z - z;
+		return dx * dx + dz * dz <= EXPAND * EXPAND;
+	});
+}
+void BaseAreas::Add(float x, float z) {
+	if (!Contains(x, z)) sites.push_back({x, z});
+}
+bool BaseAreas::Allows(int limit, float x, float z) const {
+	return limit == UNLIMITED || static_cast<int>(sites.size()) < limit || Contains(x, z);
+}
+
+BaseAreas Brain::Bases(Team& t, bool naval) {
+	BaseAreas out;
+	const auto add = [&](Kind k, float x, float z) {
+		if (IsFactory(k) && naval == (k == Kind::FacNav)) out.Add(x, z);
+	};
+	if (!naval) out.Add(t.sx, t.sz);   // the start is free, even if no expansions are allowed
+	for (const int u : world.TeamUnits(t.team)) {
+		const Kind k = KindOf(u);
+		if (!IsFactory(k) || !Alive(u)) continue;
+		const Vec p = world.Position(u);
+		add(k, p.x, p.z);
+	}
+	for (const auto& [cell, r] : t.reserves) add(config.DefAt(r.def).kind, r.x, r.z);
+	return out;
+}
+
+// whether a structure at (p) would strictly overlap a live reservation
+bool Brain::Reserved(Team& t, int def, const Vec& p) {
 	const float half = config.DefAt(def).size * 0.5f;
 	const Placement::Rect want = Placement::Around(p.x, p.z, {half, half});
 	for (const auto& e : t.reserves) {
@@ -176,14 +208,25 @@ bool Brain::Spot(Team& t, int def, float ax, float az, float maxR, Vec& out) {
 	const NoSpotKey fkey{def, std::get<1>(key), std::get<2>(key), maxR};   // DESIGN: the Lua's
 	const auto no = state.noSpotUntil.find(fkey);
 	if (no != state.noSpotUntil.end() && no->second > Frame()) return false;
+	DropStale(t);
+	const bool naval = d.kind == Kind::FacNav;
+	int limit = IsFactory(d.kind) ? (naval ? config.lobby.naval : config.lobby.land) : UNLIMITED;
+	BaseAreas bases;
+	if (limit != UNLIMITED) {
+		bases = Bases(t, naval);
+		if (!naval) ++limit;  // home plus the allowed expansions
+	}
+	// Placement caches are shared. A team's limit cannot rule a site out for another team.
+	const bool capped = limit != UNLIMITED && static_cast<int>(bases.sites.size()) >= limit;
 	const auto ring = state.firstRing.find(key);
-	const int from = std::max(0, (ring != state.firstRing.end() ? ring->second : 0) - 1);
+	const int from = capped ? 0 : std::max(0, (ring != state.firstRing.end() ? ring->second : 0) - 1);
 	const int to = static_cast<int>(std::floor(maxR / step));
 	const auto Try = [&](int i, int j) {
 		const float x = ax + static_cast<float>(i) * step, z = az + static_cast<float>(j) * step;
 		if (!(x > 64 && z > 64 && x < config.mapX - 64 && z < config.mapZ - 64)) return false;   // DESIGN: the Lua's map border
 		if (Placement::OnCell(config.points, x, z, config.pointCell) >= 0) return false;
 		const Vec b = world.BuildPos(def, {x, world.Height(x, z), z});
+		if (!bases.Allows(limit, b.x, b.z)) return false;
 		if (!world.TestBuild(def, b) || world.PlacementRefuses(def, b, t.team)) return false;
 		for (const int o : world.UnitsIn(b.x, b.z, cyl - 1, NONE))
 			if (!DefOf(o).canMove) return false;
@@ -196,12 +239,12 @@ bool Brain::Spot(Team& t, int def, float ax, float az, float maxR, Vec& out) {
 			for (int side = r == 0 ? 1 : 0; side < 2; ++side) {   // DESIGN: the Lua's
 				const int j = side == 0 ? -r : r;
 				if (!Try(i, j) && !Try(j, i)) continue;
-				state.firstRing[key] = r;
+				if (!capped) state.firstRing[key] = r;
 				return true;
 			}
 		}
 	}
-	state.noSpotUntil[fkey] = Frame() + F(10);   // DESIGN: the Lua's 10 s
+	if (!capped) state.noSpotUntil[fkey] = Frame() + F(10);   // DESIGN: the Lua's 10 s
 	return false;
 }
 

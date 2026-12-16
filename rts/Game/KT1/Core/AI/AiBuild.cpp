@@ -9,8 +9,6 @@
 namespace KT1::Core::AI {
 
 namespace {
-constexpr float EXPAND = 50 * MU;   // DESIGN (AI-004: points beyond this from the start are expansions)
-
 int PhaseRank(const std::string& phase) {
 	return phase == "opening" ? 1 : phase == "expansion" ? 2 : phase == "tech" ? 3 : 4;   // DESIGN: the Lua's
 }
@@ -133,7 +131,8 @@ bool Brain::Assist(Team& t, int unit) {
 float Brain::ExpandersWanted(const Team& t) {
 	if (t.threatUntil > Frame() || Frame() < F(A.expand_more_at)) return 1;
 	const float income = world.Income(t.team, true);
-	return ExpandCap(std::min(A.expanders_max, 1 + std::floor(income / A.expand_income)), config.lobby.land);   // 15-038: the lobby's land count
+	// A limit on base locations doesn't restrict resource collection (14-072).
+	return A.expand_income > 0 ? std::min(A.expanders_max, 1 + std::floor(income / A.expand_income)) : 1;
 }
 
 Brain::Eco Brain::Economy(Team& t) {
@@ -300,6 +299,39 @@ bool Brain::TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers
 	return false;
 }
 
+// 15-038: use an existing factory budget slot at an established resource
+// site. An engineer already there need not travel back to the start.
+bool Brain::TaskOutpost(Team& t, int unit, int land, int naval) {
+	if (KindOf(unit) != Kind::Engineer) return false;
+	const Vec p = world.Position(unit);
+	const float dx = p.x - t.sx, dz = p.z - t.sz;
+	if (dx * dx + dz * dz <= EXPAND * EXPAND) return false;
+	bool held = false;
+	for (const int u : world.UnitsIn(p.x, p.z, EXPAND, t.team)) {
+		if (KindOf(u) == Kind::Mex && !world.BeingBuilt(u)) { held = true; break; }
+	}
+	if (!held) return false;
+	DropStale(t);
+	Vec site;
+	if (naval != NONE && config.lobby.naval != 0) {
+		const BaseAreas bases = Bases(t, true);
+		Point2 water;
+		if ((config.lobby.naval == UNLIMITED || static_cast<int>(bases.sites.size()) < config.lobby.naval)
+				&& NearWater(p.x, p.z, water) && !bases.Contains(water.x, water.z)
+				&& Spot(t, naval, water.x, water.z, 30 * MU, site)) {   // DESIGN: same yard search as the first
+			t.facPending = Frame() + F(10);   // DESIGN: as for the home factory
+			Build(t, unit, naval, site, "fac_nav");
+			return true;
+		}
+	}
+	const BaseAreas bases = Bases(t, false);
+	if (!bases.Allows(config.lobby.land == UNLIMITED ? UNLIMITED : 1 + config.lobby.land, p.x, p.z)) return false;
+	if (!Spot(t, land, p.x, p.z, EXPAND, site)) return false;
+	t.facPending = Frame() + F(10);   // DESIGN: as for the home factory
+	Build(t, unit, land, site, KindName(Kind::FacLand));
+	return true;
+}
+
 // 2: factories one at a time, land first, the third an air factory; paced by the extractors
 bool Brain::TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time) {
 	const float f = Frame();
@@ -317,6 +349,10 @@ bool Brain::TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Ti
 	Kind kk = Kind::FacAir;
 	if (!(air && At1(Kind::FacAir) != NONE) && At1(Kind::FacLand) != NONE) kk = Kind::FacLand;
 	const int def = At1(kk);
+	if (def != NONE && kk == Kind::FacLand && c[Kind::FacLand] > 0) {
+		const bool offshore = t.hasWater && t.waterLine && c[Kind::FacNav] > 0 && static_cast<float>(c.fac) >= A.naval_after;
+		if (TaskOutpost(t, unit, def, offshore ? At1(Kind::FacNav) : NONE)) return true;
+	}
 	const Point2 a = Toward(t.sx, t.sz, config.mapX / 2, config.mapZ / 2, 22 * MU);   // DESIGN: the Lua's
 	Vec b;
 	if (def == NONE || !Spot(t, def, a.x, a.z, 900, b)) return false;   // DESIGN: the Lua's
@@ -451,7 +487,7 @@ void Brain::Task(Team& t, int unit) {
 	// 1b. a naval factory on a map with water near the start
 	Tiers tops = FacTiers(t.team);
 	const int navDef = o.FacAt(Kind::FacNav, 1);
-	if (navDef != NONE && t.hasWater && c[Kind::FacNav] < 1 && NavalBaseAllowed(0, config.lobby.naval) && !c.buildingFac && t.facPending < f && static_cast<float>(c.fac) >= A.naval_after) {
+	if (navDef != NONE && t.hasWater && c[Kind::FacNav] < 1 && config.lobby.naval != 0 && !c.buildingFac && t.facPending < f && static_cast<float>(c.fac) >= A.naval_after) {
 		Vec b;
 		if (Spot(t, navDef, t.water.x, t.water.z, 30 * MU, b)) {   // KT1 lint: allow frame-literal,number-label DESIGN: the Lua's number, not a frame count
 			t.facPending = f + F(10);   // DESIGN: the Lua's
