@@ -135,6 +135,18 @@ KT1_CASE("INPUT-EDGE", "the edge band is the wanted pixels on the longer axis") 
 	}
 }
 
+KT1_CASE("INPUT-SHARED-MARKER", "a queued order at another point does not count as the dragged marker") {
+	const Queue q{{20, 1, {5, 0, 6}}, {20, 2, {7}}};
+	KT1_CHECK(SharesWaypoint(q, 20, {5, 0, 6}, {}) && !SharesWaypoint(q, 20, {50, 0, 60}, {}));
+	KT1_CHECK(SharesWaypoint(q, 20, {}, 7) && !SharesWaypoint(q, 20, {}, 8));
+}
+KT1_CASE("INPUT-UPGRADE-TARGETS", "an eligible hovered structure takes priority, otherwise use enabled selected structures") {
+	const auto enabled = [](int u) { return u == 1 || u == 3; };
+	KT1_CHECK(UpgradeTargets(3, {1, 2}, enabled) == std::vector<int>{3});
+	KT1_CHECK(UpgradeTargets(2, {1, 2, 3}, enabled) == (std::vector<int>{1, 3}));
+	KT1_CHECK(UpgradeTargets(-1, {2}, enabled).empty());
+}
+
 KT1_CASE("INPUT-PATROL-DROP", "only an eligible move drag previews patrol before release") {
 	CursorFacts s;
 	s.wpHover = true;

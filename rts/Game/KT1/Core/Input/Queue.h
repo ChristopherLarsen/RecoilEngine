@@ -84,6 +84,23 @@ inline std::optional<size_t> WaypointIn(const Queue& queue, const Point& pos, st
 			queue[i].params.size() >= QueueDetail::PLACE && SamePlace(queue[i].params, pos)) return i;
 	return std::nullopt;
 }
+// A command of the same type elsewhere in the queue does not mean this
+// unit already shares the dragged marker.
+inline bool SharesWaypoint(const Queue& queue, int command, const Point& pos, std::optional<float> target) {
+	if (!target) return WaypointIn(queue, pos, command).has_value();
+	return std::any_of(queue.begin(), queue.end(), [&](const Order& c) {
+		return c.id == command && c.params.size() == 1 && c.params[0] == *target;
+	});
+}
+
+template<class Available>
+std::vector<int> UpgradeTargets(int hovered, const std::vector<int>& selected, Available canUpgrade) {
+	if (hovered >= 0 && canUpgrade(hovered)) return {hovered};
+	std::vector<int> out;
+	for (const int id: selected) if (canUpgrade(id)) out.push_back(id);
+	return out;
+}
+
 // Moving the marker changes only its position. Each unit keeps its own
 // radius, facing or other trailing parameters and its command flags.
 inline std::vector<float> MovedParams(const Order& order, const Point& p) {

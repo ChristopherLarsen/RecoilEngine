@@ -225,10 +225,10 @@ private:
 		constexpr int CMD_UPGRADE = 39300;   // DESIGN: eco_upgrade.lua's order (ECO-011)
 		const auto m = Input::Mouse();
 		const auto t = Input::TraceAt(m.x, m.y);
-		std::vector<int> targets;
-		if (t.kind == Input::Hit::Unit && U::TeamOf(t.id) == M::MyTeam()) targets.push_back(t.id);
-		else targets = M::Selection();
-		std::erase_if(targets, [this](int u) { return !U::HasButton(L, u, CMD_UPGRADE); });
+		const auto targets = I::UpgradeTargets(t.kind == Input::Hit::Unit ? t.id : -1, M::Selection(), [](int u) {
+			for (const auto& b: U::Buttons(u)) if (b.id == CMD_UPGRADE && !b.disabled) return true;
+			return false;
+		});
 		if (targets.empty()) return Echo("[HUD] Upgrade: point at one of your structures that can be upgraded");
 		Input::Give(L, targets, CMD_UPGRADE, {}, U::Keys().shift ? Input::SHIFT : 0);
 	}
@@ -523,9 +523,7 @@ private:
 	void Coordinate(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit) const {
 		std::vector<int> joining;
 		for (const int u: M::Selection()) {
-			bool has = false;
-			for (const auto& c: QueueOf(L, u)) has = has || (c.id == w.cmd && (w.target ? c.params.size() == 1 && c.params[0] == *w.target : c.params.size() >= 3));
-			if (!has) joining.push_back(u);
+			if (!I::SharesWaypoint(QueueOf(L, u), w.cmd, w.pos, w.target)) joining.push_back(u);
 		}
 		if (joining.empty()) return;
 		if (hit && hit->kind == I::Drop::Kind::Unit && !hit->own) Input::Give(L, joining, Input::ATTACK, {static_cast<float>(hit->id)}, Input::SHIFT);
