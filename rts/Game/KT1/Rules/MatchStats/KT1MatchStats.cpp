@@ -15,6 +15,7 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -67,7 +68,8 @@ public:
 		}
 	}
 	void PushLua(lua_State* L) override {
-		LuaPushRawNamedCFunc(L, "GetArmyStat", LGet);
+		LuaPushRawNamedCFunc(L, "GetArmyStat", LTree);
+		LuaPushRawNamedCFunc(L, "GetArmyStatValue", LGet);
 		LuaPushRawNamedCFunc(L, "GetBlueprintStat", LGet);
 		LuaPushRawNamedCFunc(L, "SetArmyStat", LSet);
 		LuaPushRawNamedCFunc(L, "SetArmyShowScore", LShowScore);
@@ -121,12 +123,80 @@ private:
 		auto* r = static_cast<MatchStats*>(Registry::Get().Find(NAME));
 		return r && r->Enabled() ? r : nullptr;
 	}
+	static void PushTree(lua_State* L, const NS::StatNode& node) {
+		luaL_checkstack(L, 5, __func__);
+		lua_createtable(L, 0, 5);
+		lua_pushsstring(L, node.name); lua_setfield(L, -2, "Name");
+		if (const auto* row = node.row) {
+			lua_pushstring(L, row->integer ? "Integer" : "Float"); lua_setfield(L, -2, "Type");
+			if (row->integer) lua_pushinteger(L, *row->integer);
+			else lua_pushnumber(L, row->value);
+			lua_setfield(L, -2, "Value");
+			if (!row->blueprints.empty()) {
+				lua_createtable(L, 0, static_cast<int>(row->blueprints.size()));
+				for (const auto& [id, value] : row->blueprints) {
+					const UnitDef* def = unitDefHandler->GetUnitDefByID(id);
+					if (!def) continue;
+					char formatted[64];
+					std::snprintf(formatted, sizeof(formatted), "%.2f", value);
+					lua_pushstring(L, formatted);
+					lua_setfield(L, -2, def->name.c_str());
+				}
+				lua_setfield(L, -2, "Blueprints");
+			}
+		}
+		if (!node.children.empty()) {
+			lua_createtable(L, static_cast<int>(node.children.size()), 0);
+			int index = 0;
+			for (const auto& child : node.children) {
+				PushTree(L, child);
+				lua_rawseti(L, -2, ++index);
+			}
+			lua_setfield(L, -2, "Children");
+		}
+	}
+	static void SetTotal(NS::Stat& row, lua_Number n) {
+		if (n >= -2147483648.0f && n < 2147483648.0f && std::trunc(n) == n)
+			row.SetInteger(static_cast<int32_t>(n));
+		else row.Set(0, static_cast<float>(n));
+	}
+	static int LTree(lua_State* L) {
+		auto* r = Recorder(L);
+		if (!r) return 0;
+		const int team = lua_toint(L, 1);
+		const std::string key = luaL_checkstring(L, 2);
+		auto tree = r->state.Tree(team, key);
+		if (!tree.row && tree.children.empty() && !key.empty() && lua_isnumber(L, 3)) {
+			const auto n = lua_tonumber(L, 3);
+			if (!std::isfinite(static_cast<float>(n))) return 0;
+			SetTotal(r->state.Named(team, key), n);
+			tree = r->state.Tree(team, key);
+		}
+		PushTree(L, tree);
+		return 1;
+	}
+	bool Category(int id, const std::string& filter) const {
+		const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
+		if (!ud || id <= 0 || static_cast<size_t>(id) >= classOf.size()) return false;
+		if (NS::HasTag("ALLUNITS", filter) || NS::HasTag(ud->categoryString, filter)
+			|| NS::HasTag(NS::CLASS_NAMES[classOf[id]], filter)) return true;
+		const auto tags = ud->customParams.find("target_classes");
+		return tags != ud->customParams.end() && NS::HasTag(tags->second.c_str(), filter);
+	}
 	static int LGet(lua_State* L) {
 		auto* r = Recorder(L);
 		if (!r) return 0;
+		const auto* row = r->state.Find(lua_toint(L, 1), luaL_checkstring(L, 2));
+		if (!row) { lua_pushnumber(L, 0); return 1; }
+		if (lua_type(L, 3) == LUA_TSTRING) {
+			const std::string category = lua_tostring(L, 3);
+			lua_pushnumber(L, row->Sum([&](int id) { return r->Category(id, category); }));
+			return 1;
+		}
 		const int def = luaL_optint(L, 3, 0);
 		if (def < 0 || def > static_cast<int>(unitDefHandler->NumUnitDefs())) return 0;
-		lua_pushnumber(L, r->state.Get(lua_toint(L, 1), luaL_checkstring(L, 2), def));
+		if (def == 0 && row->integer) lua_pushinteger(L, *row->integer);
+		else lua_pushnumber(L, row->Get(def));
 		return 1;
 	}
 	static int LSet(lua_State* L) {
@@ -136,7 +206,9 @@ private:
 		const float n = static_cast<float>(luaL_checknumber(L, 3));
 		const std::string key = luaL_checkstring(L, 2);
 		if (key.empty() || !std::isfinite(n) || def < 0 || def > static_cast<int>(unitDefHandler->NumUnitDefs())) return 0;
-		r->state.Named(lua_toint(L, 1), key).Set(def, n);
+		auto& row = r->state.Named(lua_toint(L, 1), key);
+		if (def == 0) SetTotal(row, lua_tonumber(L, 3));
+		else row.Set(def, n);
 		return 0;
 	}
 	static int LShowScore(lua_State* L) {

@@ -107,7 +107,12 @@ KT1_CASE("SAVE-MATCH-SCORE", "score samples retain progress-scaled value and old
 		out(source.begun, source.commandDeaths, source.counts);
 		if (version >= 2) out(source.series);
 		if (version >= 3) out(source.fighting);
-		if (version >= 4) out(source.stats);
+		if (version == 4) {
+			std::map<int32_t, std::vector<MatchStats::StatV4>> old;
+			for (const auto& [team, rows] : source.stats)
+				for (const auto& row : rows) old[team].push_back(row);
+			out(old);
+		} else if (version >= 5) out(source.stats);
 		MatchStats::State loaded;
 		loaded.Sample(7, 100);
 		loaded.fighting[7][100] = {};
@@ -123,6 +128,28 @@ KT1_CASE("SAVE-MATCH-SCORE", "score samples retain progress-scaled value and old
 		if (version < 3) KT1_CHECK(score == nullptr);
 		else KT1_CHECK(score && score->massDestroyed == 42.5f && score->commanders == 1);
 	}
+}
+
+KT1_CASE("MATCH-STAT-TREE", "army stat paths retain independent parents, types, order and category sums") {
+	MatchStats::State s;
+	s.Named(2, "Economy_Total_Mass").Set(0, 1.25f);
+	s.Named(2, "Economy_Total_Power").SetInteger(16777217);
+	s.Named(2, "Economy_Total").SetInteger(7);
+	s.Named(2, "Economy_TotalOther").SetInteger(9);
+	s.Named(3, "Economy_Total_Mass").Set(0, 99.5f);
+	const auto tree = s.Tree(2, "Economy_Total");
+	KT1_CHECK(tree.name == "Total" && tree.row && tree.row->integer == 7);
+	KT1_CHECK(tree.children.size() == 2);
+	KT1_CHECK(tree.children.at(0).name == "Mass" && tree.children.at(0).row->value == 1.25f && !tree.children.at(0).row->integer);
+	KT1_CHECK(tree.children.at(1).name == "Power" && tree.children.at(1).row->integer == 16777217);
+	KT1_CHECK(s.Tree(3, "").children.size() == 1 && s.Tree(0, "Economy").children.empty());
+	s.Bump(2, MatchStats::Built, MatchStats::Air, 5);
+	s.Bump(2, MatchStats::Built, MatchStats::Air, 7);
+	const auto* row = s.Find(2, "Units_History");
+	KT1_CHECK(row && row->integer == 2);
+	KT1_CHECK(row && row->Sum([](int id) { return MatchStats::HasTag(id == 5 ? "MOBILE AIR" : "AIRBASE", "air"); }) == 1);
+	KT1_CHECK(MatchStats::HasTag("first,second,third", "SECOND") && !MatchStats::HasTag("first,second,third", "sec"));
+	KT1_CHECK(RoundTrip(s).empty());
 }
 
 KT1_CASE("MATCH-STAT-BLUEPRINT", "same-class definitions retain independent counts per army and event") {

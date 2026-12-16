@@ -4,7 +4,12 @@
 #ifndef KT1_CORE_MATCHSTATS_STATE_H
 #define KT1_CORE_MATCHSTATS_STATE_H
 
+#include <algorithm>
 #include <array>
+#include <optional>
+#include <utility>
+#include <cmath>
+#include <string_view>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -12,7 +17,7 @@
 
 namespace KT1::Core::MatchStats {
 
-constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: v2 classes, v3 fighting samples, v4 named and blueprint statistics
+constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: v2 classes, v3 fighting samples, v4 blueprint statistics, v5 integer values
 constexpr int32_t KINDS = 3, CLASSES = 6;   // DESIGN (stats_recorder.lua)
 enum Kind : int32_t { Built, Lost, Kills };
 enum Class : int32_t { Commander, Super, Air, Naval, Structure, Land };
@@ -40,17 +45,48 @@ struct Fighting {
 };
 
 // 15-018/019: a path names one statistic, with an army total and optional per-definition values.
-struct Stat {
+// Category tags can be authored as either native words or comma-separated roster classes.
+inline bool HasTag(std::string_view tags, std::string_view wanted) {
+	const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : int(c); };
+	while (!tags.empty() && !wanted.empty()) {
+		const auto end = tags.find_first_of(" ,\t\r\n");
+		const auto token = tags.substr(0, end);
+		if (std::equal(token.begin(), token.end(), wanted.begin(), wanted.end(),
+			[&](char a, char b) { return lower(a) == lower(b); })) return true;
+		if (end == std::string_view::npos) break;
+		tags.remove_prefix(end + 1);
+	}
+	return false;
+}
+
+struct StatV4 {
 	std::string name;
 	float value = 0;
 	std::map<int32_t, float> blueprints;
 
+	template<class A> void Walk(A& a) { a(name, value, blueprints); }
+};
+
+struct Stat : StatV4 {
+	std::optional<int32_t> integer;
+
+	void SetInteger(int32_t n) {
+		integer = n;
+		value = static_cast<float>(n);
+	}
+	template<class Matches> float Sum(Matches matches) const {
+		float total = 0;
+		for (const auto& [id, n] : blueprints)
+			if (matches(id)) total += n;
+		return total;
+	}
 	float Get(int32_t def) const {
 		if (def == 0) return value;
 		const auto it = blueprints.find(def);
 		return it == blueprints.end() ? 0.0f : it->second;
 	}
 	void Set(int32_t def, float n) {
+		integer.reset();
 		if (def == 0) value = n;
 		else {
 			auto& previous = blueprints[def];
@@ -58,22 +94,60 @@ struct Stat {
 			previous = n;
 		}
 	}
-	template<class A> void Walk(A& a) { a(name, value, blueprints); }
+	template<class A> void Walk(A& a) { StatV4::Walk(a); a(integer); }
+};
+
+// A query builds only its own subtree. Leaves refer to the stored rows in insertion order.
+// Intermediate nodes can have independent values, so a parent never implicitly sums its children.
+struct StatNode {
+	std::string name;
+	const Stat* row = nullptr;
+	std::vector<StatNode> children;
+	void Add(std::string_view suffix, const Stat& stat) {
+		StatNode* node = this;
+		while (!suffix.empty()) {
+			const auto end = suffix.find('_');
+			const auto token = suffix.substr(0, end);
+			if (!token.empty()) {
+				auto& siblings = node->children;
+				auto it = std::find_if(siblings.begin(), siblings.end(), [&](const StatNode& p) { return p.name == token; });
+				node = it == siblings.end() ? &siblings.emplace_back(StatNode{std::string(token)}) : &*it;
+			}
+			if (end == std::string_view::npos) break;
+			suffix.remove_prefix(end + 1);
+		}
+		node->row = &stat;
+	}
 };
 constexpr std::array<const char*, KINDS> STAT_NAMES = {"Units_History", "Units_Killed", "Enemies_Killed"};
 
 struct State {
 	std::map<int32_t, std::vector<Stat>> stats;
-	float Get(int32_t team, const std::string& name, int32_t def = 0) const {
+	const Stat* Find(int32_t team, const std::string& name) const {
 		const auto it = stats.find(team);
 		if (it != stats.end())
-			for (const auto& row: it->second) if (row.name == name) return row.Get(def);
-		return 0.0f;
+			for (const auto& row: it->second) if (row.name == name) return &row;
+		return nullptr;
+	}
+	float Get(int32_t team, const std::string& name, int32_t def = 0) const {
+		const auto* row = Find(team, name);
+		return row ? row->Get(def) : 0.0f;
+	}
+	StatNode Tree(int32_t team, const std::string& path) const {
+		StatNode root{path.substr(path.rfind('_') + 1)};
+		const auto it = stats.find(team);
+		if (it == stats.end()) return root;
+		const std::string prefix = path.empty() ? "" : path + "_";
+		for (const auto& row: it->second) {
+			if (row.name == path) root.row = &row;
+			else if (row.name.starts_with(prefix)) root.Add(std::string_view(row.name).substr(prefix.size()), row);
+		}
+		return root;
 	}
 	Stat& Named(int32_t team, const std::string& name) {
 		auto& rows = stats[team];
 		for (auto& row: rows) if (row.name == name) return row;
-		return rows.emplace_back(Stat{name});
+		return rows.emplace_back(Stat{StatV4{name}});
 	}
 	bool begun = false;
 	int32_t commandDeaths = 0;
@@ -82,6 +156,8 @@ struct State {
 	int32_t Bump(int32_t team, Kind k, Class c, int32_t def = 0) {
 		auto& row = Named(team, STAT_NAMES[k]);
 		row.Set(def, row.Get(def) + 1.0f);
+		if (row.value >= -2147483648.0f && row.value < 2147483648.0f && std::trunc(row.value) == row.value)
+			row.integer = static_cast<int32_t>(row.value);
 		int32_t& n = counts[Key(team, k, c)];
 		n = n + 1;
 		return n;
@@ -111,8 +187,14 @@ struct State {
 		a(begun, commandDeaths, counts);
 		if (version >= 2) a(series); else series.clear();
 		if (version >= 3) a(fighting); else fighting.clear();
-		if (version >= 4) a(stats);
-		else {
+		if (version >= 5) a(stats);
+		else if (version == 4) {
+			std::map<int32_t, std::vector<StatV4>> saved;
+			a(saved);
+			stats.clear();
+			for (auto& [team, rows] : saved)
+				for (auto& row : rows) stats[team].push_back(Stat{std::move(row)});
+		} else {
 			stats.clear();
 			// Older saves retain class totals but cannot identify the original blueprints.
 			for (const auto& [key, n]: counts) {
