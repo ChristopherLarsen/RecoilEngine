@@ -18,6 +18,16 @@ struct Order {
 	std::vector<float> params;
 };
 using Queue = std::vector<Order>;
+
+// 17-039: tier is the zero-based build menu tab. Only a boosted T2
+// extractor or radar progresses automatically to T3.
+inline bool AssistUpgrade(int tier, const std::string& choice, bool adjacent, bool busy) {
+	if (busy || (choice != "t1" && choice != "t2")) return false;
+	return tier == 0 || (tier == 1 && choice == "t2" && adjacent);
+}
+inline bool AssistResumes(bool own, bool structure, bool waiting, bool enabled, bool startingUpgrade) {
+	return own && structure && waiting && (enabled || startingUpgrade);
+}
 struct Point { float x = 0, y = 0, z = 0; };
 
 namespace QueueDetail {

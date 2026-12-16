@@ -231,6 +231,9 @@ void System::Factors(int unit, const CR::Adjacency::Factors& f) {
 		add(f.buildMass != 1.0f, "Build Material cost");
 		add(f.reload != 1.0f && !u->weapons.empty(), "Rate of fire");
 		Doors::Param(*u, "kt1_adjacency", names);
+		// Assist-to-upgrade reads only the relevant bonus, not the translated label.
+		Doors::Param(*u, "kt1_adj_mass_gain", f.mass > 1.0f ? 1.0f : 0.0f, Doors::ALLIED);
+		Doors::Param(*u, "kt1_adj_upkeep_saving", f.upkeep < 1.0f ? 1.0f : 0.0f, Doors::ALLIED);
 	}
 	if (u != nullptr && !u->weapons.empty() && u->unitDef->IsImmobileUnit() && f.reload > 0)
 		u->reloadSpeed = 1.0f / f.reload;   // KT1 lint: allow direct-write the adjacency reload bonus

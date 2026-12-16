@@ -97,19 +97,17 @@ protected:
 		patrolText.reset();
 	}
 	void Update(float dt) override { PortLeavesTest(dt); }
-	// port 17-045 (commandmode.lua post-issue): an assist (guard or repair) on an own unit unpauses it when it is paused, and
-	// a factory set to assist another factory copies its repeat setting
+	// 17-045: a factory assisting another factory copies its repeat setting.
+	// InputCursor owns assist-to-unpause so WAIT is only toggled once.
 	void AssistHooks() const {
 		constexpr int ID_AND_TARGET = 3;   // DESIGN: id, target, options
 		if (Args() != ID_AND_TARGET || ArgNil(0) || ArgNil(1)) return;
 		const int id = static_cast<int>(ArgNumber(0));
-		if (id != U::CMD_GUARD_ID && id != U::CMD_REPAIR_ID) return;
+		if (id != U::CMD_GUARD_ID) return;
 		const int target = static_cast<int>(ArgNumber(1));
 		if (target >= Input::MaxUnits() || U::TeamOf(target) != M::MyTeam()) return;
-		const auto queue = QueueOf(L, target);
-		if (!queue.empty() && queue.front().id == U::CMD_WAIT_ID) Input::Give(L, {target}, U::CMD_WAIT_ID, {});
 		const auto* t = U::Of(L, target);
-		if (id != U::CMD_GUARD_ID || t == nullptr || !t->factory) return;
+		if (t == nullptr || !t->factory) return;
 		const bool repeat = U::Repeating(L, target);
 		for (const int u: M::Selection())
 			if (const auto* d = U::Of(L, u); d != nullptr && d->factory && u != target && U::Repeating(L, u) != repeat)

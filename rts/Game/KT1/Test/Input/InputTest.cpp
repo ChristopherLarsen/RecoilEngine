@@ -145,6 +145,20 @@ KT1_CASE("INPUT-RETARGET", "a dropped order keeps to the targets it takes") {
 	KT1_CHECK(Retarget(-12, ground, 100).has_value() && !Retarget(0, ground, 100));
 }
 
+KT1_CASE("INPUT-ASSIST-OPTIONS", "assist respects pause preferences and only upgrades boosted T2 structures") {
+	KT1_CHECK(!AssistResumes(true, true, true, false, false));
+	KT1_CHECK(AssistResumes(true, true, true, false, true));
+	KT1_CHECK(AssistResumes(true, true, true, true, false));
+	KT1_CHECK(!AssistResumes(false, true, true, true, true));
+	KT1_CHECK(!AssistResumes(true, true, false, true, true));
+	KT1_CHECK(!AssistUpgrade(0, "off", true, false));
+	KT1_CHECK(AssistUpgrade(0, "t1", false, false));
+	KT1_CHECK(!AssistUpgrade(1, "t1", true, false));
+	KT1_CHECK(!AssistUpgrade(1, "t2", false, false));
+	KT1_CHECK(AssistUpgrade(1, "t2", true, false));
+	KT1_CHECK(!AssistUpgrade(1, "t2", true, true));
+}
+
 KT1_CASE("INPUT-COPY", "a queue goes whole to every unit, or in turn; only the first order replaces") {
 	const Queue q = {{10, 0, {1, 0, 1}}, {16, 0, {2, 0, 2}}, {20, 0, {9}}};
 	const auto all = CopyPlan(q, {1, 2}, false, false);
