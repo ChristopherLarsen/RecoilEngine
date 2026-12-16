@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <variant>
 
+#include "Game/KT1/Core/UnitAnim/Misc.h"
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
@@ -98,6 +99,9 @@ inline float ParamOr0(const CUnit* u, const char* name) {   // Spring.GetUnitRul
 	if (it == u->modParams.end()) return 0;
 	const float* f = std::get_if<float>(&it->second.value);
 	return f != nullptr ? *f : 0;
+}
+inline float StructureUpgrade(const CUnit* u) {
+	return Core::UnitAnim::Misc::UpgradeProgress(u->beingBuilt, u->buildProgress, ParamOr0(u, "eco_upgrade_progress"));
 }
 inline bool LinkNeighbour(const CUnit* u, float cx, float cz, float radius) {
 	const float radSqr = radius * radius;

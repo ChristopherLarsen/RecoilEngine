@@ -10,6 +10,12 @@ namespace {
 using namespace KT1::Core::UnitAnim;
 }
 
+KT1_CASE("ANM-STRUCTURE-UPGRADE", "22-006 built factories use their own upgrade progress") {
+	KT1_CHECK_EQ(Misc::UpgradeProgress(true, 0.25f, 0.0f), 0.25f);
+	KT1_CHECK_EQ(Misc::UpgradeProgress(false, 1.0f, 0.0f), 0.0f);
+	KT1_CHECK_EQ(Misc::UpgradeProgress(false, 1.0f, 0.75f), 0.75f);
+}
+
 KT1_CASE("ANM-MISC-01", "upgrade piece rises progress * h * 0.5 at 8; sensor spins, stops, or sweeps only while on") {
 	std::vector<MiscCall> c;
 	Misc::Upgrade(5, 0.5f, 10, c);

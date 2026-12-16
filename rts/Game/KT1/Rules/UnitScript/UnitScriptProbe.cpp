@@ -15,7 +15,6 @@
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/Unit.h"
-#include "Sim/Units/UnitHandler.h"
 
 using namespace KT1::UnitScripts;
 
@@ -86,12 +85,7 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 	if (s.work.w.hasTarget) Num(L, "work_target", static_cast<float>(s.work.w.target));
 	Num(L, "visible", s.work.w.visible); Num(L, "yaw", s.work.w.yawDeg);
 	if (s.work.w.hasRel) Num(L, "rel_t0", s.work.w.relT0);
-	if (d.upgrade) {
-		float prog = ParamOr0(unit, "eco_upgrade_progress");   // as MiscTick reads it (ANM-003 R6)
-		if (unit->beingBuilt) prog = unit->buildProgress;
-		else if (const CUnit* t = s.workTarget >= 0 ? unitHandler.GetUnit(s.workTarget) : nullptr) prog = t->buildProgress;
-		Num(L, "upgrade", prog);
-	}
+	if (d.upgrade) Num(L, "upgrade", StructureUpgrade(unit));
 	if (d.sensor) Bool(L, "sensor", Operating(unit));
 	if (d.shield >= 0) Bool(L, "shield_piece", ParamIs1(unit, "shield_up"));
 	if (d.hasShield) {   // ANM-004 v2 R5: shield.visible, shield.flash, shield.opacity, shield.impact = { n, live, age, x, y, z }

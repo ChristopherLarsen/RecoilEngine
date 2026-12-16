@@ -35,6 +35,11 @@ namespace Misc {
 	constexpr float CRANE_OUT_DEG = -48, CRANE_WEAVE_DEG = 6, CRANE_DROOP_DEG = 12;   // PARITY: work.lua rad(-48), rad(6), rad(12)
 
 	// upgrade: Move(upg, y, prog * h * 0.5, 8)
+	// 22-006: ordinary factory products do not advance their producer's upgrade.
+	inline float UpgradeProgress(bool underConstruction, float ownBuild, float upgrade) {
+		return underConstruction ? ownBuild : upgrade;
+	}
+
 	inline void Upgrade(int32_t upg, float prog, float h, std::vector<MiscCall>& out) {
 		if (upg >= 0) out.push_back({MSC_MOVE, upg, 1, prog * h * UPG_SHARE, UPG_SPEED});
 	}

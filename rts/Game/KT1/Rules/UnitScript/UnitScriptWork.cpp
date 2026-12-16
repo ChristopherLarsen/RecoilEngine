@@ -177,10 +177,7 @@ void CKT1UnitScript::MiscTick(int f) {
 		UA::Misc::Cranes(d.craneYaw, d.craneArm, DockBusy(), math::sin(float(f) * 2 * PI / (WEAVE_S * GAME_SPEED)), cr, calls);   // DESIGN: a full turn
 	}
 	if (d.upgrade) {   // ANM-003 R6: the change's completion matches the upgrade's progress
-		float prog = ParamOr0(unit, "eco_upgrade_progress");
-		if (unit->beingBuilt) prog = unit->buildProgress;
-		else if (const CUnit* t = s.workTarget >= 0 ? unitHandler.GetUnit(s.workTarget) : nullptr) prog = t->buildProgress;
-		UA::Misc::Upgrade(d.upgradePiece, prog, s.unit.h, calls);
+		UA::Misc::Upgrade(d.upgradePiece, StructureUpgrade(unit), s.unit.h, calls);
 	}
 	if (d.sensor) {
 		constexpr float SWEEP_DEG = 55, SWEEP_RATE = 1.5f, SPIN_DPS = 60;   // PARITY: work.lua
