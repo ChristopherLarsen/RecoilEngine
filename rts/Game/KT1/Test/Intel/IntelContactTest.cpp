@@ -71,6 +71,13 @@ KT1_CASE("INTEL-STEALTH-MEMO", "12-022/027/030: adding or removing stealth on a 
 	KT1_CHECK(ship.MemoBits() != plain && !ship.Vision(false) && ship.Radar(false, false, false));
 }
 
+KT1_CASE("INTEL-ALLIED-OMNI", "INT-007 R3: an ally's omni alone shares a contact, own omni still grants sight") {
+	KT1_CHECK(OmniReveal(false, false) == Reveal::None);
+	KT1_CHECK(OmniReveal(false, true) == Reveal::Contact);
+	KT1_CHECK(OmniReveal(true, false) == Reveal::Sight);
+	KT1_CHECK(OmniReveal(true, true) == Reveal::Sight);
+}
+
 KT1_CASE("INTEL-SELFSTEALTH-SAVE", "12-013 the sonar-stealth flag survives a save and load; the layout is version 4") {
 	KT1_CHECK_EQ(SAVE_VERSION, 4u);
 	State s;

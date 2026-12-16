@@ -95,6 +95,30 @@ KT1_CASE("INTCOV-RESET", "the jammer's countdown: two samples, then off for the 
 	KT1_CHECK(s.jamReset.empty());
 }
 
+KT1_CASE("INTCOV-JAM-GIVEN", "12-036/043: a transfer starts fresh contacts with no reset owed to the former owner") {
+	State s;
+	s.values = Production();
+	s.ArmReset(7, 100, 30);
+	s.jamSlot[7] = 3;
+	s.Change(0, 7, Seen::Contact);
+	s.Change(1, 7, Seen::Sight);
+	s.ArmyOf(1).also.insert(7);
+	s.UnitGiven(7);
+	KT1_CHECK(s.contacts.empty() && s.ArmyOf(1).also.empty());
+	KT1_CHECK(s.fresh.contains(7) && s.jamSlot.empty() && s.jamReset.empty());
+	s.jamming.insert(7);
+	for (int f = 100; f <= 220; ++f) KT1_CHECK(!s.ResetStep(7, f, 30));
+	s.ArmReset(7, 240, 30);
+	s.ArmReset(7, 270, 30);   // another loss restarts the countdown
+	KT1_CHECK(!s.ResetStep(7, 300, 30) && !s.ResetStep(7, 330, 30));
+	KT1_CHECK(s.ResetStep(7, 360, 30));
+	s.UnitGiven(7);
+	KT1_CHECK(s.jamGap.empty());
+	s.jamSlot[7] = 5;
+	s.UnitGone(7);
+	KT1_CHECK(s.jamSlot.empty());
+}
+
 KT1_CASE("INTCOV-REACT", "switched back on, a source waits its reactivate time before its fields and fakes (12-057)") {
 	State s;
 	const int32_t hold = 90;   // PARITY:12-057 3 s ReactivateTime at 30 steps a second
@@ -113,6 +137,18 @@ KT1_CASE("INTCOV-REACT", "switched back on, a source waits its reactivate time b
 	s.React(9, true, 5, hold);
 	s.UnitGone(9);
 	KT1_CHECK(s.reactUntil.empty() && s.reactOff.empty());
+}
+
+KT1_CASE("INTCOV-SHARED-CONTACT", "12-039: an ally's remembered identity preserves a live contact and its count") {
+	State s;
+	KT1_CHECK(s.Remember(0, 3) == Seen::None);
+	s.Change(0, 3, Seen::Contact);
+	s.Change(1, 3, Seen::Sight);
+	KT1_CHECK(s.Remember(0, 3) == Seen::Contact);
+	KT1_CHECK(s.Remember(1, 3) == Seen::Sight);
+	KT1_CHECK_EQ(s.contacts.at(3), 1);
+	s.Change(0, 3, Seen::None);
+	KT1_CHECK(s.contacts.empty());
 }
 
 KT1_CASE("INTCOV-STATE", "contact counts over armies, and a save that reads back to the same bytes") {

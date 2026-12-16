@@ -111,7 +111,8 @@ void Memory::Sweep(int a, std::span<const int> group, int mod, int rem, bool dro
 		// also a record whose unit is gone or now an ally's, though no destroy reached it
 		const bool gone = !now.exists || In(group, now.allyTeam);
 		// 02-059: a record whose unit is now an ally's is retired at once (sure), with or without the dead-ghost drop
-		const bool allied = now.exists && In(group, now.allyTeam);
+		// 12-038: an ally allocated the id of a destroyed structure is no evidence about its old location.
+		const bool allied = !r.dead && now.exists && In(group, now.allyTeam);
 		if (r.dead || gone) out.push_back({u, (r.dead && dropDead && !now.exists) || allied, r.x, r.z});
 	}
 }
@@ -127,10 +128,10 @@ void Memory::Died(int a, int u, bool sees) {
 	Army& army = found->second;
 	army.watched.erase(u);
 	const auto it = army.records.find(u);
-	if (it == army.records.end()) return;
+	// An existing dead record belongs to a previous occupant of this id. Confirm it at the remembered location.
+	if (it == army.records.end() || it->second.dead) return;
 	if (sees) army.records.erase(it);
-	else if (!it->second.dead) it->second.dead = true;
-	else return;
+	else it->second.dead = true;
 	++army.recordVersion;
 }
 

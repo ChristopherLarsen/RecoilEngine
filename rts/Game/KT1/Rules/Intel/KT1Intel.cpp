@@ -29,7 +29,7 @@
 //   Otherwise, jam_field and cloak_field of u's owner at u. Stealth fields of any army except a subtract from a's coverage.
 //   Above water: vision ok = not cloaked; radar ok = no radar stealth and (u jams or not in a jam field).
 //   Under water, or (sonar_ships) on the water surface and not hover (INT-002 v2 R5, S07g): sonar ok = not in stealth sonar.
-//   seen = omni, or (a sub, not self-cloaked, water_sees_sub) water vision; or (vision ok) vision; or (vision ok, cell rule, seen
+//   seen = own omni (allied omni alone gives contact), or (a sub, not self-cloaked, water_sees_sub) water vision; or (vision ok) vision; or (vision ok, cell rule, seen
 //   before) vision_leave (the leaving lag). contact = (radar ok and radar) or (sonar ok and sonar) or (radar ok, cell rule, a
 //   contact before, radar_leave: radar's leaving lag, INT-005 v8). Every coverage is "any circle of a's group" in the int_cpp
 //   index (Lua/SupComIntIndex), as Lua asks it.
@@ -271,14 +271,19 @@ private:
 				}
 				const int* gl = g.data();
 				const int gn = int(g.size());
-				bool seen = SeesAny("omni", gl, gn, x, z)
+				using Core::IntelDetect::Reveal;
+				const bool ownOmni = SeesAny("omni", &a, 1, x, z);
+				const auto reveal = Core::IntelDetect::OmniReveal(ownOmni,
+					!ownOmni && gn > 1 && SeesAny("omni", gl, gn, x, z));
+				bool seen = reveal == Reveal::Sight
 					|| (target.WaterVision(rules.waterSeesSub) && SeesAny("water_vision", gl, gn, x, z));
 				const auto& other = fieldOwners[a];
 				const auto field = [&](const char* kind) { return SeesAny(kind, other.data(), int(other.size()), x, z); };
 				// INT-004 v2 R1/R2: apply each field to this observer's contact kind, including radar's leaving lag.
 				const bool lag = rules.cell > 0.0f && s.set && (s.now == ST_CONTACT || s.also);
-				bool contact = !sub && (SeesAny("radar", gl, gn, x, z) || (lag && SeesAny("radar_leave", gl, gn, x, z)))
-					&& target.Radar(field("stealth_radar"), df.jam, inJam);
+				bool contact = reveal == Reveal::Contact;
+				if (!contact && !sub && (SeesAny("radar", gl, gn, x, z) || (lag && SeesAny("radar_leave", gl, gn, x, z))))
+					contact = target.Radar(field("stealth_radar"), df.jam, inJam);
 				if (!contact && target.sonarLayer && SeesAny("sonar", gl, gn, x, z))
 					contact = target.Sonar(field("stealth_sonar"));
 				if (!seen && vok)
@@ -447,13 +452,13 @@ public:
 	}
 	void NativeForget(int id) { ForgetUnit(id); }
 	static void NativeLos(CUnit* u, int a, int now, bool first, bool canMove) { LosApply(u, a, static_cast<unsigned char>(now), first, canMove, true); }
-	static void NativeSeenBefore(CUnit* u, int a) {
+	static void NativeSeenBefore(CUnit* u, int a, bool contact) {
 		// KT1 lint: allow direct-write,check-write as LosApply; only IntelCoverage (no check mode) calls it
 		u->losStatus[a] = LOS_ALL_MASK_BITS | (u->losStatus[a] & LOS_ALL_BITS);
 		// KT1 lint: allow direct-write,check-write as LosApply; only IntelCoverage (no check mode) calls it
 		u->SetLosStatus(a, u->CalcLosStatus(a));
 		// KT1 lint: allow direct-write,check-write as LosApply; only IntelCoverage (no check mode) calls it
-		u->SetLosStatus(a, (u->losStatus[a] & LOS_ALL_MASK_BITS) | LOS_PREVLOS | LOS_CONTRADAR);   // port 02-060: the ghost test wants both
+		u->SetLosStatus(a, (u->losStatus[a] & LOS_ALL_MASK_BITS) | LOS_PREVLOS | LOS_CONTRADAR | (contact ? LOS_INRADAR : 0));
 	}
 	void NativeTurn(bool on, int a) { turns = on; turn = on ? a : -1; }
 	const std::vector<int>& NativeRun() {
@@ -547,7 +552,7 @@ void UnitFlags(int unit, bool cloak, bool fake) { if (Intel* r = Native()) r->Na
 void Forget(int unit) { if (Intel* r = Native()) r->NativeForget(unit); }
 void Turn(bool on, int a) { if (Intel* r = Native()) r->NativeTurn(on, a); }
 void ApplyLos(CUnit* u, int a, int now, bool first, bool canMove) { if (Native() != nullptr) Intel::NativeLos(u, a, now, first, canMove); }
-void SeenBefore(CUnit* u, int a) { if (Native() != nullptr) Intel::NativeSeenBefore(u, a); }
+void SeenBefore(CUnit* u, int a, bool contact) { if (Native() != nullptr) Intel::NativeSeenBefore(u, a, contact); }
 const std::vector<int>* Run() { Intel* r = Native(); return r != nullptr ? &r->NativeRun() : nullptr; }
 } // namespace IntelDetectApi
 

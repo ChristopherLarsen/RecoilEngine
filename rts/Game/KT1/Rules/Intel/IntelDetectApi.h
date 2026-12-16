@@ -22,7 +22,7 @@ void Forget(int unit);
 void Turn(bool on, int allyTeam);
 // the LOS mask and state of a unit this rule does not decide (a fake), as its own events set them; now: 0 none, 1 contact, 2 seen
 void ApplyLos(CUnit* unit, int allyTeam, int now, bool first, bool canMove);
-void SeenBefore(CUnit* unit, int allyTeam);   // the LOS state "seen before" alone: an ally handed its record over
+void SeenBefore(CUnit* unit, int allyTeam, bool contact = false);   // an ally handed its record over, keep any current contact
 const std::vector<int>* Run();   // unit, army, code, ...; nullptr: not on
 
 } // namespace KT1::IntelDetectApi

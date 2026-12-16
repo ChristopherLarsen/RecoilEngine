@@ -25,6 +25,12 @@ Seen State::Change(int32_t a, int32_t u, Seen now) {
 	return was;
 }
 
+Seen State::Remember(int32_t a, int32_t u) {
+	Army& army = ArmyOf(a);
+	if (army.Of(u) == Seen::Nothing) army.Set(u, Seen::None);
+	return army.Of(u);
+}
+
 void State::ArmReset(int32_t u, int32_t step, int32_t sps) {
 	jamReset[u] = {Steps(values[V::ResetCountStart], 1), step + Steps(values[V::ResetCountStep], sps)};
 }
@@ -66,9 +72,16 @@ bool State::React(int32_t u, bool switchedOn, int32_t step, int32_t reactSteps) 
 
 void State::UnitGiven(int32_t u) {
 	fresh.insert(u);
-	for (auto& [a, army] : armies)
+	for (auto& [a, army] : armies) {
 		if (army.Of(u) != Seen::Nothing) army.Set(u, Seen::Nothing);
+		army.also.erase(u);
+		army.known.erase(u);
+	}
 	contacts.erase(u);
+	// A transfer removes the old owner's fakes. Its loss-of-sight timer must not reset the new owner's set.
+	jamReset.erase(u);
+	jamGap.erase(u);
+	jamSlot.erase(u);
 }
 
 void State::UnitGone(int32_t u) {
@@ -80,6 +93,7 @@ void State::UnitGone(int32_t u) {
 	contacts.erase(u);
 	jamReset.erase(u);
 	jamGap.erase(u);
+	jamSlot.erase(u);
 	reactUntil.erase(u);
 	reactOff.erase(u);
 	spoof.erase(u);

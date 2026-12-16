@@ -97,6 +97,30 @@ KT1_CASE("INTMEM-LOST", "out of sight the record keeps owner and health as last 
 	KT1_CHECK_EQ(r->x, 100.0f);
 }
 
+KT1_CASE("INTMEM-ANONYMOUS", "12-037/045: radar alone cannot seed an identified structure record or refresh a sight snapshot") {
+	World w;
+	w.Put(5, 1, 100, 200);
+	Memory m;
+	m.Watch(0, 5, Seen::Contact, false);
+	m.Structures(0, ARMY0, w);
+	KT1_CHECK(Of(m, 0, 5) == nullptr);
+	std::vector<Copied> copies;
+	m.Union(2, 0, copies);
+	KT1_CHECK(copies.empty());
+	m.Watch(0, 5, Seen::Sight, false);
+	m.Structures(0, ARMY0, w);
+	m.OnChange(0, 5, To(Seen::Sight, Seen::Contact), w);
+	m.Watch(0, 5, Seen::Contact, false);
+	w.units[5].x = 300;
+	w.units[5].def = 9;
+	w.units[5].health = 10;
+	m.Structures(0, ARMY0, w);
+	const auto* remembered = Of(m, 0, 5);
+	KT1_CHECK(remembered && remembered->snapshot && remembered->def == 7 && remembered->x == 100 && remembered->health == 80);
+	m.Union(2, 0, copies);
+	KT1_CHECK_EQ(copies.size(), size_t(1));
+}
+
 KT1_CASE("INTMEM-DIED", "destroyed in sight the record goes; out of sight it is marked dead and swept once the unit is gone") {
 	World w;
 	w.Put(5, 1, 1.0f, 1.0f);
@@ -115,6 +139,12 @@ KT1_CASE("INTMEM-DIED", "destroyed in sight the record goes; out of sight it is 
 	w.units.erase(6);
 	KT1_CHECK(Sweep(m, w)[0].sure);
 	KT1_CHECK(!Sweep(m, w, false)[0].sure);
+	// A new allied unit at a distant point can reuse the dead structure's id.
+	w.Put(6, 0, 500.0f, 500.0f);
+	const auto reused = Sweep(m, w, false);
+	KT1_CHECK(reused.size() == 1 && !reused[0].sure && reused[0].x == 2.0f);
+	m.Died(0, 6, true);   // observing the replacement's death cannot confirm the old location either
+	KT1_CHECK(Of(m, 0, 6) != nullptr && Of(m, 0, 6)->dead);
 	// seeing it again makes a living record
 	m.See(0, 6, 2.0f, 2.0f, 7);
 	KT1_CHECK(!Of(m, 0, 6)->dead);

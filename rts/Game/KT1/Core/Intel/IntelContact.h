@@ -40,6 +40,13 @@ struct Target {
 	constexpr bool Sonar(bool inField) const { return sonarLayer && SonarOk(inField, sonarStealth); }
 };
 
+// INT-003 R3 and INT-007 R3: our own omni gives sight. An ally's omni alone gives a contact.
+enum class Reveal { None, Contact, Sight };
+constexpr Reveal OmniReveal(bool own, bool shared) {
+	if (own) return Reveal::Sight;
+	return shared ? Reveal::Contact : Reveal::None;
+}
+
 } // namespace KT1::Core::IntelDetect
 
 #endif

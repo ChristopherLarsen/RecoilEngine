@@ -433,9 +433,9 @@ void IntelCoverage::Groups() {
 void IntelCoverage::AllyTakes(int32_t army, int32_t from, int32_t unit, bool dead) {
 	if (dead) { notes.push_back({true, army, unit, from}); return; }
 	CUnit* u = unitHandler.GetUnit(unit);
-	if (u == nullptr || state.ArmyOf(army).Of(unit) == IC::Seen::Sight) return;
-	IntelDetectApi::SeenBefore(u, army);
-	state.Change(army, unit, IC::Seen::None);
+	if (u == nullptr) return;
+	const IC::Seen current = state.Remember(army, unit);
+	if (current != IC::Seen::Sight) IntelDetectApi::SeenBefore(u, army, current == IC::Seen::Contact);
 }
 
 // MAP-004 civilian_reveal: every army that is not civilian remembers the civilians' structures, as if it had seen them once
@@ -500,8 +500,8 @@ void IntelCoverage::Detect(int32_t f, int32_t turn) {
 		if (code >= ALSO) army.also.insert(u);
 		else army.also.erase(u);
 		if (army.Of(u) != now) OnState(a, u, *row, now, f, true);
-		// 02-059: a structure seen by sight or only by contact is watched, so its record (and ghost) outlives the contact
-		memory->Watch(a, u, (now == IC::Seen::Sight || now == IC::Seen::Contact) && !state.DefOf(row->def).canMove);
+		// 12-037: contact alone never discloses the def or true location to memory and its allied readers.
+		memory->Watch(a, u, static_cast<Core::IntelMemory::Seen>(now), state.DefOf(row->def).canMove);
 	}
 }
 
@@ -568,7 +568,9 @@ void IntelCoverage::Memory(int32_t f, int32_t army) {
 	std::vector<Core::IntelMemory::Candidate> swept;
 	memory->Sweep(army, g, state.plan.SG, f % state.plan.SG, state.values[V::DeadGhostDrop] > 0, *IntelMemoryApi::UnitReads(), swept);
 	for (const auto& c : swept) {
-		if (!c.sure && !Sees("vision", army, c.x, c.z)) continue;
+		// INT-006 R2b: the observer's own omni can also confirm an empty location.
+		if (!c.sure && !Sees("vision", army, c.x, c.z)
+			&& !SupComIntIndex::SeesAny("omni", &army, 1, c.x, c.z)) continue;
 		memory->Drop(army, c.unit);
 		notes.push_back({false, army, c.unit, NONE});
 	}

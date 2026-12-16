@@ -75,6 +75,8 @@ public:
 	MarkChange OnChange(int a, int u, const Change& c, const Units& units);
 	// the army sees structure u or no longer does (the KT1 Intel events): Structures() keeps the watched ones' places
 	void Watch(int a, int u, bool on);
+	// INT-002 R2 / INT-006 R1: a contact can keep an existing snapshot, but cannot identify a structure.
+	void Watch(int a, int u, Seen now, bool mobile) { Watch(a, u, now == Seen::Sight && !mobile); }
 	// a structure army a sees: its record is made or, when its place or def changed or it was dead, made anew
 	void See(int a, int u, float x, float z, int def);
 	// every watched structure of army a that is not its group's and not dying is seen; a unit that is gone is no longer watched

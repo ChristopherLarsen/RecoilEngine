@@ -108,6 +108,8 @@ struct State {
 	Army& ArmyOf(int32_t a) { return armies[a]; }
 	// a's state of u changes to now: the contact count; returns what it was
 	Seen Change(int32_t a, int32_t u, Seen now);
+	// A remembered identity shared by an ally adds no live coverage and never replaces existing coverage.
+	Seen Remember(int32_t a, int32_t u);
 	// a lost vision or omni of jammer u: its countdown starts over at full length
 	void ArmReset(int32_t u, int32_t step, int32_t stepsPerSecond);
 	// one jammer's countdown at this step: true when jamming stops now for the gap
