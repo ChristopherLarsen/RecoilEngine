@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/Builders/AssistFocus.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/Common/Doors.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
@@ -77,6 +78,10 @@ CB::UnitFacts EngineWorld::Unit(CB::UnitId unit) {
 	f.health = u->health;
 	f.maxHealth = u->maxHealth;
 	f.progress = u->buildProgress;
+	// Synced scripts can protect a particular unit with a zero rules parameter. Clearing
+	// the flag restores the blueprint policy, including commander exemptions.
+	f.noCapture = Doors::ParamOf(*u, "eco_capturable", 1) == 0;
+	f.noReclaim = Doors::ParamOf(*u, "eco_reclaimable", 1) == 0;
 	return f;
 }
 

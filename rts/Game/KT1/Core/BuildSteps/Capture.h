@@ -80,6 +80,7 @@ public:
 
 	// ECO-010 R6: a captor given another order loses the progress it added. True: the target has none left.
 	bool Drop(UnitId captor, UnitId target);
+	void Protect(UnitId target);            // stop attempts on this unit only
 	void Given(UnitId target);              // a target that changes army loses the capture
 	void Destroyed(UnitId unit);
 

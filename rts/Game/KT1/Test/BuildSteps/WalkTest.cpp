@@ -752,6 +752,36 @@ KT1_CASE("ECOB-WALK-CAPTURE-PENDING", "a stop, death or transfer before the firs
 	KT1_CHECK(r.world.asked.empty());
 }
 
+KT1_CASE("ECOB-UNIT-PROTECTION", "02-086 scripts can veto capture or reclaim on one unit without changing its peers") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1, 60);
+	r.world.Add(4, SITE, 1, 1, 60);
+	const CommandAsk ask{1, CAPTURE_COMMAND, false, 1, {3.0f, 0, 0, 0}};
+	KT1_CHECK(r.walk.AllowCommand(ask, r.world));
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(0);
+	r.walk.Grant(0, 1, 0, r.world);
+	float progress = 0;
+	KT1_CHECK(r.walk.CaptureProgress(3, progress));
+	r.world.units[3].noCapture = true;
+	KT1_CHECK(!r.walk.AllowCommand(ask, r.world));
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(3);
+	KT1_CHECK(!r.walk.CaptureProgress(3, progress) && r.world.shown[3] == 0);
+	KT1_CHECK(r.walk.AllowCommand({1, CAPTURE_COMMAND, false, 1, {4.0f}}, r.world));
+	r.world.units[3].noCapture = false;
+	KT1_CHECK(r.walk.AllowCommand(ask, r.world));
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.world.orders[1] = {true, true, false, 1, 3.0f};
+	r.world.units[3].noReclaim = true;
+	r.Step(6);
+	KT1_CHECK(r.world.units[3].health == 60);
+	r.world.units[3].noReclaim = false;
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.Step(9);
+	KT1_CHECK(r.world.units[3].health < 60);
+}
+
 KT1_CASE("ECOB-WALK-ALLOW", "another order drops a captor's work; a queued one keeps it; capture and deposit orders are judged") {
 	Run r;
 	r.world.Add(3, SITE, 1, 1, 60);

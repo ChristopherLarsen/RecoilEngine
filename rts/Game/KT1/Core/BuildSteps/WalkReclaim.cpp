@@ -167,7 +167,7 @@ bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& wor
 	const float rate = At(builder).rate;
 	const UnitFacts u = Valid(target) ? world.Unit(target) : UnitFacts{};
 	const bool allowed = ReclaimAllowed(builder, target, u, world);
-	if (!allowed || !u.exists || u.dead || target == builder || !(rate > 0) || !Def(u.def).reclaimable) return false;
+	if (!allowed || !u.exists || u.dead || target == builder || !(rate > 0) || u.noReclaim || !Def(u.def).reclaimable) return false;
 	if (u.progress < 1 && BeingBuilt(target, now)) return false;
 	if (!SetupDone(builder, {WorkKind::Unit, target}, false, now, world)) return false;
 	const DefFacts& d = Def(u.def);

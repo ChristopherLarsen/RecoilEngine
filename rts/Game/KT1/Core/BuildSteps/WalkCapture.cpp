@@ -44,6 +44,11 @@ bool Walk::NextCapture(int32_t now, World& world, Pending& out) {
 		CaptureResult r;
 		if (capture.Resolve(target, now, army, r)) {
 			const UnitFacts u = world.Unit(target);
+			// PARITY:02-086 a script may protect the target after the final grant but before resolution.
+			if (u.noCapture) {
+				capture.Protect(target);
+				r.end = CaptureEnd::Lost;
+			}
 			// 02-074: preflight before the pause marks the old unit for destruction without remains.
 			if (r.end == CaptureEnd::Done && u.exists && !u.dead && !world.Allied(r.team, u.team)
 					&& world.MayCreate(u.def, r.team)) {
@@ -104,7 +109,7 @@ void Walk::CaptureWalk(int32_t now, World& world) {
 		if (!Valid(target) || !(rate > 0) || !(values.captureFactor > 0)) continue;
 		const UnitFacts u = world.Unit(target);
 		const UnitFacts worker = world.Unit(b);
-		if (!u.exists || u.dead || !worker.exists || worker.dead || !Def(u.def).capturable
+		if (!u.exists || u.dead || !worker.exists || worker.dead || u.noCapture || !Def(u.def).capturable
 				|| world.Allied(worker.team, u.team)) continue;
 		if (!SetupDone(b, {WorkKind::Capture, target}, false, now, world)) continue;
 		walk.push_back(b);
@@ -213,7 +218,7 @@ bool Walk::AllowCommand(const CommandAsk& ask, World& world) {
 	if (ask.command == commands.capture && ask.params == 1) {
 		// REQ ECO-010 case E: a unit that cannot be captured is refused
 		const UnitFacts u = world.Unit(static_cast<UnitId>(ask.p[0]));
-		allow = !u.exists || (Def(u.def).capturable && !world.Allied(world.Unit(ask.unit).team, u.team));
+		allow = !u.exists || (!u.noCapture && Def(u.def).capturable && !world.Allied(world.Unit(ask.unit).team, u.team));
 	} else if (ask.command < 0 && NeedsPoint(Def(-ask.command)) && ask.params >= FACING_PARAM) {
 		const float turn = (ask.params > FACING_PARAM) ? ask.p[FACING_PARAM] : 0.0f;
 		const int facing = (turn == EAST) ? EAST_FACING : ((turn == WEST) ? WEST_FACING : 0);

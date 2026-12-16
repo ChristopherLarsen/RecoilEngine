@@ -277,6 +277,10 @@ int EcoFrame::EconomyAllow(const std::string& callin, lua_State* L, int first) {
 		ask.queued = (c.GetOpts() & (SHIFT_KEY | INTERNAL_ORDER)) != 0;
 		ask.params = static_cast<int32_t>(c.GetNumParams());
 		for (int i = 0; i < std::min<int>(ask.params, static_cast<int>(ask.p.size())); ++i) ask.p[i] = c.GetParam(i);
+		if (ask.command == CMD_RECLAIM && ask.params == 1) {
+			const CUnit* target = Doors::Unit(static_cast<int>(ask.p[0]));
+			if (target && Doors::ParamOf(*target, "eco_reclaimable", 1) == 0) return Yes(L, false);
+		}
 		return Yes(L, build->AllowCommand(ask));
 	}
 	if (callin == "AllowUnitCreation") {

@@ -109,6 +109,7 @@ struct UnitFacts {
 	float health = 0;
 	float maxHealth = 0;
 	float progress = 0;            // build progress
+	bool noCapture = false, noReclaim = false;   // PARITY:02-086 per-instance script vetoes
 
 	template<class S> void Visit(S&& s) {
 		s(exists); s(dead); s(beingBuilt); s(def); s(team); s(facing); s(health); s(maxHealth); s(progress);

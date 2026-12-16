@@ -77,6 +77,10 @@ bool Capture::Drop(UnitId captor, UnitId target) {
 
 void Capture::Given(UnitId target) {
 	if (Of(target) >= 0) Drop(target, Of(target));
+	Protect(target);
+}
+
+void Capture::Protect(UnitId target) {
 	const auto it = targets.find(target);
 	if (it == targets.end()) return;
 	Release(target, it->second);

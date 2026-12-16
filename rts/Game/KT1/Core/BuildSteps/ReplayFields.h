@@ -43,6 +43,15 @@ struct Get {
 
 template<class S> void Each(S& s, int32_t& v) { s(v); }
 template<class S, class T> void Each(S& s, T& v) { v.Visit(s); }
+// Unit reads are individual trace rows. Keep the original row when neither veto is present.
+inline void Each(Put& s, UnitFacts& v) {
+	v.Visit(s);
+	if (v.noCapture || v.noReclaim) { s(v.noCapture); s(v.noReclaim); }
+}
+inline void Each(Get& s, UnitFacts& v) {
+	v.Visit(s);
+	if (s.bytes.Left() > 0) { s(v.noCapture); s(v.noReclaim); }
+}
 template<class S> void Each(S& s, std::pair<int32_t, float>& v) {
 	s(v.first);
 	s(v.second);
