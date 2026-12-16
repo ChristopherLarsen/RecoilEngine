@@ -2,6 +2,8 @@
 
 #include "InputReads.h"
 #include "HudKit.h"
+#include "HudSites.h"
+#include <algorithm>
 #include "HudUnitReads.h"
 #include "MapDrawing.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
@@ -185,10 +187,19 @@ std::optional<Rebuild> RebuildOf(lua_State* L, int id, int builder) {
 	return Rebuild{*found, Spot{feature->pos.x, feature->pos.y, feature->pos.z}, feature->buildFacing};
 }
 
+// Use the same facing and reservation as placement. Compact structures can
+// reserve more space than their blocking footprint on either axis.
+static HudSites::P::Size RingHalf(int def, int facing) {
+	const auto block = HudSites::Footprint(def, facing);
+	const auto place = HudSites::PlaceSize(def, facing);
+	return {std::max(block.w, place.w) * 0.5f, std::max(block.h, place.h) * 0.5f};
+}
+
 std::optional<Base> StructureBase(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	if (unit == nullptr || unit->unitDef->canmove) return std::nullopt;
-	return Base{Spot{unit->pos.x, unit->pos.y, unit->pos.z}, unit->xsize * SQUARE_SIZE * 0.5f, unit->zsize * SQUARE_SIZE * 0.5f};
+	const auto half = RingHalf(unit->unitDef->id, static_cast<int>(unit->buildFacing));
+	return Base{Spot{unit->pos.x, unit->pos.y, unit->pos.z}, half.w, half.h};
 }
 
 std::optional<Piece> PieceOf(int builder, const std::string& kind) {
@@ -210,7 +221,8 @@ std::optional<Piece> PieceOf(int builder, const std::string& kind) {
 		bestTier = tier;
 	}
 	if (best == nullptr) return std::nullopt;
-	return Piece{best->id, best->xsize * SQUARE_SIZE * 0.5f, best->zsize * SQUARE_SIZE * 0.5f};
+	const auto half = RingHalf(best->id, 0);
+	return Piece{best->id, half.w, half.h};
 }
 
 std::optional<int> DefaultCommand() {

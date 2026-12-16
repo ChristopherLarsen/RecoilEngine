@@ -36,11 +36,19 @@ float SplashRadius(int def) {
 	return most;
 }
 
-Grows GrowsAs(int def) {
+Grows GrowsAs(int def, bool requireUpgrade) {
 	const auto* d = unitDefHandler->GetUnitDefByID(def);
-	if (d == nullptr || !d->customParams.contains("eco_upgrade_to")) return Grows::No;
-	if (d->extractsMetal > 0.0f) return Grows::Extractor;
-	return d->radarRadius > 0 ? Grows::Radar : Grows::No;
+	if (d == nullptr) return Grows::No;
+	const auto& params = d->customParams;
+	const bool upgrades = params.contains("eco_upgrade_to");
+	if (requireUpgrade && !upgrades) return Grows::No;
+	// KT1 pays for a deposit through the economy rules, independent of native extraction.
+	const auto point = params.find("eco_needs_point");
+	if ((point != params.end() && point->second == "1") || d->extractsMetal > 0.0f) return Grows::Extractor;
+	// A final-tier radar can still be surrounded. Other structures can have radar coverage too.
+	const auto code = params.find("eco_code");
+	const bool radar = code != params.end() && code->second.find("-RADAR-") != std::string::npos;
+	return d->radarRadius > 0 && (upgrades || radar) ? Grows::Radar : Grows::No;
 }
 
 float BomberHeight(int def) {

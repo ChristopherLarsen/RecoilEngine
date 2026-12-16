@@ -371,7 +371,7 @@ private:
 		const int target = static_cast<int>(ArgNumber(1));
 		if (target < 0 || target >= Input::MaxUnits() || !U::Valid(target) || U::TeamOf(target) != M::MyTeam()) return false;
 		const int def = U::Seen(target).def;
-		const auto grows = Input::GrowsAs(def);
+		const auto grows = Input::GrowsAs(def, false);   // final tiers still take rings
 		bool artillery = false;
 		const auto* d = U::Find(def);
 		if (grows == Input::Grows::No && d != nullptr && d->Param("armour_class") == "structure")
