@@ -1993,6 +1993,9 @@ public:
 		}
 		detail = StringToInt((action.GetArgs()).c_str());
 
+		// Front-end presets can be applied before there is a drawable map.
+		if (readMap == nullptr || readMap->GetGroundDrawer() == nullptr)
+			return false;
 		readMap->GetGroundDrawer()->SetDetail(detail);
 		return true;
 	}

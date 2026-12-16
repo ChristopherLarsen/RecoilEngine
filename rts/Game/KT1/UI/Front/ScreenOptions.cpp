@@ -76,6 +76,7 @@ private:
 	}
 	void Snapshot() {
 		copy.clear();
+		basePreset.clear();
 		for (const auto& r: rows) copy[r.id] = r.get();
 	}
 	std::optional<size_t> Index(const std::string& id) const {
@@ -103,14 +104,16 @@ private:
 		bool any = false;
 		DisplayChange change;
 		bool display = false;
+		// Applying a preset writes AA and texture detail before the loop reaches those rows.
+		for (const auto& r: rows) if (r.restart && !(copy[r.id] == r.get())) changedRestart = true;
 		// the display's rows are one change, made last
 		for (auto& r: rows) {
-			const Value v = copy[r.id];
+			// Tuning a visible row after selecting a preset must retain its other settings (grass, lights, etc.).
+			const Value v = r.id == "v_preset" && !basePreset.empty() ? Value(basePreset) : copy[r.id];
 			if (v.IsNil() || v == r.get()) continue;
 			any = true;
 			if (r.display) display = true;
 			else r.set(v);
-			changedRestart = changedRestart || r.restart;
 		}
 		if (display) {
 			before = Video::Capture();
@@ -162,11 +165,14 @@ private:
 		int at = 0;
 		for (int k = 0; k < n; ++k) if (r.values[k] == copy[r.id]) at = k;
 		if (n > 0) copy[r.id] = r.values[std::clamp(at + by, 0, n - 1)];
-		static constexpr const char* OF_PRESET[] = {"v_shadows", "v_aa", "v_tracks", "v_fx", "v_decals", "v_groundshade"};
+		static constexpr const char* OF_PRESET[] = {"v_shadows", "v_aa", "v_tracks", "v_fx", "v_decals", "v_groundshade", "v_lod", "v_texture", "v_water", "v_shots"};
 		for (const char* id: OF_PRESET) if (r.id == id) copy["v_preset"] = Value("Custom");
 		if (!r.key.empty()) copy["v_preset"] = Value("Custom");
 		// the rows a preset also sets follow it: a row left at its old value would undo the preset
-		if (r.id == "v_preset" && copy["v_preset"].Str() != "Custom") for (const auto& [id, v]: PresetRows(copy["v_preset"].Str())) copy[id] = v;
+		if (r.id == "v_preset") {
+			basePreset = copy[r.id].Str() == "Custom" ? "" : copy[r.id].Str();
+			if (!basePreset.empty()) for (const auto& [id, v]: PresetRows(basePreset)) copy[id] = v;
+		}
 		Render();
 	}
 	std::string Stepper(size_t i) {
@@ -239,6 +245,7 @@ private:
 		host.screen.On("op-cancel", [this] { host.Back(); });
 		host.screen.On("op-reset", [this] {
 			host.Confirm(T("options.reset_title"), T("options.reset_text"), T("options.reset"), [this] {
+				basePreset.clear();
 				for (const auto& r: rows) copy[r.id] = r.def;
 				ApplyAndStay();
 			});
@@ -268,7 +275,7 @@ private:
 
 	Host& host;
 	Theme th;
-	std::string tab = "Gameplay";
+	std::string tab = "Gameplay", basePreset;
 	std::vector<OptionRow> rows;
 	std::map<std::string, Value> copy;
 	bool changedRestart = false, pending = false, leave = false;

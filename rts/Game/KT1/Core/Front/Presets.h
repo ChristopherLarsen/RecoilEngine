@@ -7,6 +7,8 @@
 
 #include "Launch.h"
 
+#include <algorithm>
+
 namespace KT1::Core::Front {
 
 struct Hardware {
@@ -61,6 +63,11 @@ public:
 			const auto key = BuildStamp::Trim(trimmed.substr(0, eq)), value = BuildStamp::Trim(trimmed.substr(eq + 1));
 			if (!key.empty() && !value.empty() && value.find_first_not_of("-0123456789.") == std::string::npos) out.emplace_back(key, value);
 		}
+		// Older packs predate the three terrain shader tiers. Keep explicit map detail overrides.
+		if (!out.empty() && std::none_of(out.begin(), out.end(), [](const auto& pair) { return pair.first == "GroundDetail"; })) {
+			const auto tier = Lower(name);
+			out.emplace_back("GroundDetail", tier == "low" ? "30" : tier == "medium" ? "60" : "120");
+		}
 		return out;
 	}
 	static bool Amd(const Hardware& hw) {
@@ -92,7 +99,16 @@ public:
 		settings.set("KardashevGfxChosen", byPlayer ? "1" : "0");
 		if (live.contains("Shadows")) settings.command("shadows " + live["Shadows"] + (live.contains("ShadowMapSize") ? " " + live["ShadowMapSize"] : ""));
 		if (live.contains("Water")) settings.command("water " + live["Water"]);
+		if (live.contains("GroundDetail")) settings.command("grounddetail " + live["GroundDetail"]);
 		return true;
+	}
+	// Reload reads any omitted size from the live shadow handler, not from config.
+	static constexpr int SHADOW_SIZE[] = {0, 1024, 2048};   // PARITY:G0-RND shadow_size_range
+	void SetShadows(int level) const {
+		const int size = SHADOW_SIZE[std::clamp(level, 0, 2)];
+		settings.set("Shadows", size == 0 ? "0" : "1");
+		if (size > 0) settings.set("ShadowMapSize", std::to_string(size));
+		settings.command(size == 0 ? "shadows 0" : "shadows 1 " + std::to_string(size));
 	}
 	// one setting by the player; the preset the settings match now is recorded
 	void Set(const std::string& key, const std::string& value, const Hardware& hw) const {

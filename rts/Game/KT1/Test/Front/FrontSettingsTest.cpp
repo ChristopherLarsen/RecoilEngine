@@ -21,9 +21,9 @@ KT1_CASE("FRONT-PRESETS", "presets are written, matched, migrated and recommende
 	}, [&](const std::string& k) { return cfg[k]; }, [&](const std::string& k, const std::string& v) { cfg[k] = v; }, [&](const std::string& c) { commands.push_back(c); }});
 	Hardware nv;
 	nv.vendor = "NVIDIA Corporation";
-	KT1_CHECK(p.Load("high").size() == 3 && p.Load("ultra").empty() && !p.Apply("ultra", nv));
+	KT1_CHECK(p.Load("high").size() == 4 && p.Load("ultra").empty() && !p.Apply("ultra", nv));
 	KT1_CHECK(p.Apply("High", nv) && cfg["GrassDetail"] == "7" && cfg["KardashevGfxChosen"] == "1" && p.Current(nv) == "high");
-	KT1_CHECK(commands.size() == 1 && commands[0] == "shadows 1 2048");
+	KT1_CHECK(commands.size() == 2 && commands[0] == "shadows 1 2048" && commands[1] == "grounddetail 120");
 	p.Set("KardashevFxScale", "0", nv);
 	KT1_CHECK(cfg["KardashevGfxPreset"] == "custom");
 	cfg["KardashevFxGuardLimiting"] = "1";
@@ -40,6 +40,25 @@ KT1_CASE("FRONT-PRESETS", "presets are written, matched, migrated and recommende
 	KT1_CHECK(Presets::Recommend(hw).preset == "low" && Presets::Recommend(hw).reasons[0].args[0] == 3000);
 	KT1_CHECK(Presets::Integrated({.gpu = "AMD Vega 8 Graphics"}) && !Presets::Integrated({.gpu = "Vega 64"}) && !Presets::Integrated({.gpu = "Intel Arc"}));
 	KT1_CHECK(EffectOn(" TRUE ", false) && !EffectOn("0", true) && EffectOn("", true));
+}
+
+KT1_CASE("FRONT-VIDEO", "shadow changes resize live maps, terrain presets honour explicit overrides") {
+	std::map<std::string, std::string> cfg;
+	std::vector<std::string> commands;
+	const Presets p({[](const std::string& file) -> std::optional<std::string> {
+		if (file.ends_with("medium.cfg")) return "Water=1\n";
+		if (file.ends_with("ultra.cfg")) return "GroundDetail=150\n";
+		return "Water=0\n";
+	}, [&](const auto& k) { return cfg[k]; }, [&](const auto& k, const auto& v) { cfg[k] = v; }, [&](const auto& c) { commands.push_back(c); }});
+	p.SetShadows(1);
+	KT1_CHECK(cfg["ShadowMapSize"] == "1024" && commands.back() == "shadows 1 1024");
+	p.SetShadows(2);
+	KT1_CHECK(cfg["ShadowMapSize"] == "2048" && commands.back() == "shadows 1 2048");
+	p.SetShadows(0);
+	KT1_CHECK(cfg["ShadowMapSize"] == "2048" && cfg["Shadows"] == "0" && commands.back() == "shadows 0");
+	KT1_CHECK(p.Apply("Low", {}) && cfg["GroundDetail"] == "30");
+	KT1_CHECK(p.Apply("Medium", {}) && cfg["Water"] == "1" && commands.back() == "grounddetail 60" && p.Current({}) == "medium");
+	KT1_CHECK(p.Apply("Ultra", {}) && cfg["GroundDetail"] == "150" && commands.back() == "grounddetail 150");
 }
 
 KT1_CASE("FRONT-DISPLAYS", "windows on displays") {

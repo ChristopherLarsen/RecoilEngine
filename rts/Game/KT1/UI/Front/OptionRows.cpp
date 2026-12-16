@@ -20,10 +20,10 @@ constexpr Named SHOTS[] = {{0.0f, "options.shots.none"}, {1.0f, "options.shots.s
 constexpr Named GROUND_SHADE[] = {{0.0f, "options.scale.off"}, {1.0f, "options.scale.low"}, {2.0f, "options.groundshade.full"}};   // DESIGN: the levels
 constexpr Named LOD[] = {{30.0f, "options.scale.low"}, {60.0f, "options.scale.medium"}, {120.0f, "options.scale.high"}};   // DESIGN: KT1 lint: allow frame-literal the engine's GroundDetail, not a frame count
 constexpr Named TEXTURES[] = {{1.0f, "options.scale.low"}, {4.0f, "options.scale.medium"}, {16.0f, "options.scale.high"}};   // DESIGN: anisotropy, RND-002 v3 R9
-constexpr Named WATER[] = {{0.0f, "options.scale.low"}, {4.0f, "options.scale.high"}};   // DESIGN: RND-002 v3 R10: the engine's Water
+constexpr Named WATER[] = {{0.0f, "options.scale.low"}, {1.0f, "options.scale.medium"}, {4.0f, "options.scale.high"}};   // DESIGN: RND-002 v3 R10: the engine's Water
 constexpr Named ZOOM_SWITCH[] = {{100.0f, "options.zoomswitch.normal"}, {50.0f, "options.zoomswitch.half"}, {25.0f, "options.zoomswitch.quarter"}};   // DESIGN: RND-004 v1: percent
 // RND-002 v4 R8: medium is the interface's default shadow size, high the top
-constexpr int SHADOW_SIZE[] = {0, 1024, 2048};             // PARITY:G0-RND shadow_size_range
+constexpr auto& SHADOW_SIZE = F::Presets::SHADOW_SIZE;
 constexpr int DISTANCE_FROM = 200, DISTANCE_TO = 440, DISTANCE_STEP = 20, DISTANCE = 260;   // DESIGN: RND-002 v4 R8: pack G0-RND shadow_distance_range
 constexpr int LOD_DEFAULT = 60, ANISOTROPY = 4, WATER_DEFAULT = 4, ZOOM_DEFAULT = 50;       // DESIGN: the engine's and the game's defaults
 
@@ -37,7 +37,7 @@ std::string ViewText() {
 	const auto v = HudKit::ViewSize();
 	return Size(static_cast<int>(v.width), static_cast<int>(v.height));
 }
-int ShadowLevel(int on, int size) { return on == 0 ? 0 : size >= SHADOW_SIZE[2] ? 2 : 1; }   // DESIGN: 2: high
+int ShadowLevel(int on, int size) { return on <= 0 ? 0 : size >= SHADOW_SIZE[2] ? 2 : 1; }   // DESIGN: 2: high
 
 template<size_t N> std::function<std::string(const Value&)> Names(const Named (&list)[N], size_t other) {
 	return [&list, other](const Value& v) {
@@ -142,12 +142,7 @@ void EngineRows(std::vector<OptionRow>& rows) {
 	auto shadows = Row("v_shadows", "options.video.shadows", Steps(SHADOWS), Value(1));
 	shadows.show = Names(SHADOWS, 0);
 	shadows.get = [] { return Value(ShadowLevel(Video::Int("Shadows", 1), Video::Int("ShadowMapSize", SHADOW_SIZE[1]))); };
-	shadows.set = [](const Value& v) {
-		const int level = v.Int(0);
-		Video::SetInt("Shadows", level == 0 ? 0 : 1);     // 1: every caster kind
-		if (level > 0) Video::SetInt("ShadowMapSize", SHADOW_SIZE[level]);
-		Video::Command(std::string("shadows ") + (level == 0 ? "0" : "1"));
-	};
+	shadows.set = [](const Value& v) { Video::Presets().SetShadows(v.Int(0)); };
 	rows.push_back(std::move(shadows));
 	auto aa = Engine("v_aa", "options.video.aa", {Value(0), Value(2), Value(4), Value(8)}, 0, "MSAALevel", nullptr);   // DESIGN: samples
 	aa.show = [](const Value& v) { return v.n == 0.0f ? T("options.off") : T("options.times", One(v.Text())); };
@@ -184,12 +179,14 @@ void QualityRows(Host& host, std::vector<OptionRow>& rows) {
 	auto texture = Row("v_texture", "options.video.texture", Steps(TEXTURES), Value(ANISOTROPY));
 	texture.show = [](const Value& v) { return T(v.n <= TEXTURES[0].value ? TEXTURES[0].text : v.n >= TEXTURES[2].value ? TEXTURES[2].text : TEXTURES[1].text); };   // DESIGN: the three steps
 	texture.get = [] { return Value::Float(F::SettingNumber(HudMatch::Config("SMFTexAniso")).value_or(ANISOTROPY)); };
-	texture.set = [](const Value& v) { HudMatch::SetConfig("SMFTexAniso", v.Text()); };
+	texture.set = [](const Value& v) {
+		HudMatch::SetConfig("SMFTexAniso", v.Text());
+		HudMatch::SetConfig("SSMFTexAniso", v.Text());
+	};
 	texture.restart = true;
 	rows.push_back(std::move(texture));
 	auto water = Engine("v_water", "options.video.water", Steps(WATER), WATER_DEFAULT, "Water", "water");
-	water.show = Names(WATER, 1);
-	water.get = [] { return Value(Video::Int("Water", WATER_DEFAULT) == 0 ? 0 : WATER_DEFAULT); };
+	water.show = Names(WATER, 2);
 	rows.push_back(std::move(water));
 	std::vector<Value> distances;
 	for (int d = DISTANCE_FROM; d <= DISTANCE_TO; d += DISTANCE_STEP) distances.emplace_back(d);
@@ -300,7 +297,8 @@ std::vector<std::pair<std::string, Value>> PresetRows(const std::string& preset)
 		out.emplace_back("v_shadows", Value(ShadowLevel(static_cast<int>(set["Shadows"]), size)));
 	}
 	static constexpr std::pair<const char*, const char*> ROWS[] = {{"v_aa", "MSAALevel"}, {"v_tracks", "KardashevTrackScale"}, {"v_fx", "KardashevFxScale"},
-		{"v_decals", "KardashevDecalScale"}, {"v_shots", "KardashevFxShots"}, {"v_groundshade", "KardashevGroundShade"}};
+		{"v_decals", "KardashevDecalScale"}, {"v_shots", "KardashevFxShots"}, {"v_groundshade", "KardashevGroundShade"},
+		{"v_lod", "GroundDetail"}, {"v_texture", "SMFTexAniso"}, {"v_water", "Water"}};
 	for (const auto& [row, key]: ROWS) if (set.contains(key)) out.emplace_back(row, Value::Float(set[key]));
 	for (const auto& e: F::EFFECTS) if (set.contains(e.key)) out.emplace_back(std::string("fx_") + e.id, Value(set[e.key] != 0.0f));
 	return out;
