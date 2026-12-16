@@ -63,7 +63,7 @@ std::vector<int> Brain::WavePool(Team& t) {
 	std::vector<int> units;
 	const std::set<int> pool = t.pool;
 	for (const int u : pool) {
-		if (!Alive(u) || world.TeamOf(u) != t.team || !IsCombat(KindOf(u)) || t.inWave.contains(u) || t.carried.contains(u)) {
+		if (!Alive(u) || world.TeamOf(u) != t.team || !IsCombat(KindOf(u)) || DefOf(u).mobileFactory || t.inWave.contains(u) || t.carried.contains(u)) {
 			t.pool.erase(u);
 			continue;
 		}
@@ -508,7 +508,8 @@ void Brain::Strikes(Team& t) {
 void Brain::PruneFleet(Team& t) {
 	std::set<int> members;
 	std::erase_if(t.navPool, [&](int u) {
-		return !Alive(u) || world.TeamOf(u) != t.team || KindOf(u) != Kind::Naval || world.BeingBuilt(u) || !members.insert(u).second;
+		return !Alive(u) || world.TeamOf(u) != t.team || KindOf(u) != Kind::Naval || DefOf(u).mobileFactory
+			|| world.BeingBuilt(u) || world.Transporter(u) != NONE || !members.insert(u).second;
 	});
 }
 

@@ -726,6 +726,31 @@ KT1_CASE("AI-PATHS", "a way is asked once per cell pair; one over the frame's bu
 	KT1_CHECK(b.state.teams[0].waves.size() == 1 && b.state.teams[0].pool.empty());
 }
 
+KT1_CASE("AI-DEFEND-PRODUCER", "14-051/052 emergencies preserve production and skip transported engineers") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs[4] = MakeDef("T1-ENG-A", true);
+	b.config.defs[4].options = {5};
+	b.config.defs.push_back(MakeDef("T1-PD-A", false));
+	b.config.defs.push_back(MakeDef("T4-LAND-MEGA-A", true));
+	b.config.defs[6].mobileFactory = true;
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	t.team = 0;
+	w.units[8] = {3, 0, {1000, 0, 1000}};
+	w.units[9] = {6, 0, {1010, 0, 1000}, true, 1};
+	w.units[10] = {4, 0, {1015, 0, 1000}};
+	w.units[11] = {4, 0, {1040, 0, 1000}};
+	w.units[12] = {1, 1, {1100, 0, 1000}};
+	w.passenger = 10;
+	w.frame = 301;
+	b.UnitDamaged(8, 3, 0, 12, 1, 1);
+	KT1_CHECK(!t.pool.contains(9) && !t.defenders.contains(9));
+	KT1_CHECK(w.given.size() == 1 && w.given[0].unit == 11 && w.given[0].cmd == -5);
+}
+
 KT1_CASE("AI-DEFEND", "AI-006: the nearest combat unit answers; each structure once in five seconds") {
 	Fake w;
 	Brain b(w);

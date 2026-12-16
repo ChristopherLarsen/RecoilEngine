@@ -468,7 +468,8 @@ void Brain::UnitDamaged(int unit, int def, int team, int attacker, int attackerD
 	struct Row { int unit; float d; };
 	std::vector<Row> list, wave;
 	for (const int v : world.UnitsIn(p.x, p.z, A.defence_pull * MU, team)) {
-		if (!IsCombat(KindOf(v)) || !Alive(v) || world.BeingBuilt(v) || world.Transporter(v) != NONE || t->carried.contains(v)) continue;
+		if (!IsCombat(KindOf(v)) || !Alive(v) || DefOf(v).mobileFactory || world.BeingBuilt(v)
+				|| world.Transporter(v) != NONE || t->carried.contains(v)) continue;
 		const Vec q = world.Position(v);
 		(t->inWave.count(v) != 0 ? wave : list).push_back({v, Sq(q.x - p.x) + Sq(q.z - p.z)});
 	}
@@ -500,7 +501,8 @@ void Brain::ReactivePd(Team& t, int, float x, float z, int attacker) {
 	int best = NONE, pd = NONE;
 	float bd = 0;
 	for (const int e : world.TeamUnits(t.team)) {
-		if (KindOf(e) != Kind::Engineer || world.BeingBuilt(e)) continue;
+		if (KindOf(e) != Kind::Engineer || !Alive(e) || world.BeingBuilt(e) || world.Upgrading(e)
+				|| world.Transporter(e) != NONE || t.carried.contains(e)) continue;
 		const Options o = OptionsOf(e);
 		if (!o.Any(Kind::Pd)) continue;
 		const Vec p = world.Position(e);
