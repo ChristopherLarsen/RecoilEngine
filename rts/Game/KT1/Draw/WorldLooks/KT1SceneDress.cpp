@@ -26,6 +26,7 @@
 
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Host/HudMarks.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Host/SceneDraw.h"
@@ -297,6 +298,7 @@ private:
 		UnitStatus status;
 		for (const int id: ctx.facts.VisibleUnits()) {
 			if (!ctx.view.Unit(id, unit) || !unit.inLos || unit.hidden || unit.icon || !ctx.view.Status(id, status)) continue;
+			if (!Core::UnitAnim::Function::ShowStorage(status.readAsAlly, status.beingBuilt, status.buildProgress)) continue;
 			const SceneDraw::Store store = SceneDraw::StoreOf(status.defId);
 			float fill = 0.0f;
 			if ((!store.mass && !store.energy) || !ctx.view.TeamStorageFill(unit.team, !store.mass, fill)) continue;

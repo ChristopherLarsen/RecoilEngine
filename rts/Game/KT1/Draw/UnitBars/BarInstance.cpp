@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/DrawHost/IdBits.h"
 #include "Game/KT1/Core/DrawHost/VisibleUnitOrder.h"
 #include "Game/KT1/Data/Config.h"
@@ -352,7 +353,8 @@ private:
 			if (u.allied && view.UnitRulesParam(id, "spc_silo_progress", v) && v > 0.0f && v < 1.0f) u.work = v;
 			else if (u.allied && UnitWorkProgress(id, v)) u.work = v;
 			float fill = 0.0f;
-			if (d != nullptr && (d->massStore || d->energyStore) && u.buildProgress >= 1.0f &&
+			if (d != nullptr && (d->massStore || d->energyStore) &&
+			    Core::UnitAnim::Function::ShowStorage(st.readAsAlly, st.beingBuilt, st.buildProgress) &&
 			    view.TeamStorageFill(st.team, d->energyStore, fill))
 				u.store = fill;
 			if (u.allied && view.FireClock(id, v)) { u.reloading = true; u.reload = v; }   // PARITY:06-018

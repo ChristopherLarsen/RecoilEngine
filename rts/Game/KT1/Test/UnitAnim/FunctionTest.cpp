@@ -14,6 +14,10 @@ using namespace KT1::Core::UnitAnim;
 }
 
 KT1_CASE("ANM-STORAGE-GAUGE", "22-029 empty, partial and full team storage move the gauge within the model's span") {
+	KT1_CHECK(!Function::ShowStorage(false, false, 1.0f));
+	KT1_CHECK(!Function::ShowStorage(true, true, 1.0f));
+	KT1_CHECK(!Function::ShowStorage(true, false, 0.99f));
+	KT1_CHECK(Function::ShowStorage(true, false, 1.0f));
 	const auto empty = Function::StorageGauge(5, 2.0f, 0.0f, 500.0f);
 	const auto half = Function::StorageGauge(5, 2.0f, 250.0f, 500.0f);
 	const auto full = Function::StorageGauge(5, 2.0f, 520.0f, 500.0f);

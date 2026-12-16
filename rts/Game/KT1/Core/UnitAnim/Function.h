@@ -66,7 +66,13 @@ namespace Function {
 	constexpr float GEAR_UP = -1.5f;    // PARITY: work.lua gear angle when up, radians
 	constexpr float GEAR_LOW = 14;      // DESIGN: work.lua GEAR_LOW, the height below which the gear is down (elmos)
 
-	// 22-029: the indicator's top follows the fill level. Hide bars below the bottom of the gauge.
+	// 22-029: the world indicator and the HUD light both require a finished
+	// store whose team resources the viewer can read.
+	inline bool ShowStorage(bool readAsAlly, bool beingBuilt, float progress) {
+		return readAsAlly && !beingBuilt && progress >= 1.0f;
+	}
+
+	// The indicator's top follows the fill level. Hide bars below the bottom of the gauge.
 	struct Gauge { int visible; float offset; };
 	inline Gauge StorageGauge(int count, float span, float stored, float capacity) {
 		if (count <= 0 || capacity <= 0 || stored <= 0) return {0, -span};
