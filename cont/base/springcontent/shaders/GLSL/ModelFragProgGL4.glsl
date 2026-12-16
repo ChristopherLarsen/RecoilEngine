@@ -128,11 +128,9 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 
 	vec3 albedo = mix(t1.rgb, teamCol.rgb, t1.a);
 
-	float shadow = 1.0;
-	#if (USE_SHADOWS == 1)
-		shadow = mix(1.0 - shadowDensity.y, 1.0, textureProj(shadowTex, shadowVertexPos));
-	#endif
 	float ndl = max(dot(N, L), 0.0);
+	// Match the model pass for coloured shadows as well as the depth comparison.
+	vec3 shadow = GetShadowMult(shadowVertexPos.xyz / shadowVertexPos.w, ndl);
 	float facing = smoothstep(0.0, 0.25, dot(Ng, L));
 
 	vec3 diffuseColor = albedo * (1.0 - metal);
@@ -141,9 +139,9 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 
 	vec3 H = normalize(L + V);
 	float shininess = exp2(1.0 + 9.0 * (1.0 - roughness));
-	float spec = pow(max(dot(N, H), 0.0), shininess) * (shininess + 8.0) / 25.0 * facing * shadow;
+	float spec = pow(max(dot(N, H), 0.0), shininess) * (shininess + 8.0) / 25.0 * facing;
 	vec3 specTint = mix(vec3(0.04), albedo, metal);
-	color += sunSpecularModel.rgb * specTint * spec * (1.0 - roughness * 0.5);
+	color += sunSpecularModel.rgb * specTint * spec * shadow * (1.0 - roughness * 0.5);
 
 	vec3 env = texture(reflectTex, reflect(-V, N)).rgb;
 	float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);

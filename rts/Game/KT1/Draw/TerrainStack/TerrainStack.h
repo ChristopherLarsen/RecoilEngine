@@ -51,6 +51,13 @@ struct Stack {
 	std::string vertPath, fragPath;     // the shader stages in the game archive
 };
 
+// The shader indexes a row-major array, one slice per normal tile.
+inline bool HasNormalGrid(const Stack& stack) {
+	const int x = stack.normalTiles[0], z = stack.normalTiles[1];
+	return x > 0 && z > 0 && stack.normalTileSize > 0 &&
+		static_cast<uint64_t>(x) * static_cast<uint64_t>(z) == stack.normals.size();
+}
+
 struct Textures {
 	uint32_t layers = 0, normals = 0, masks[MAX_MASKS] = {0, 0}, top = 0, mapNormal = 0, water = 0;
 	// bytes on the GPU, mip levels included (RND-001 H, R8)

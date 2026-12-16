@@ -13,7 +13,6 @@
 #include "Rendering/Textures/Bitmap.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSModes.h"
-#include "System/Log/ILog.h"
 
 namespace KT1 {
 namespace TerrainStack {
@@ -74,8 +73,11 @@ bool MakeArray(const std::vector<std::string>& files, GLenum wrap, int side, boo
 		if (w <= 0) { w = bmps[i].xsize; h = bmps[i].ysize; }
 		const bool fits = allowSmaller ? (bmps[i].xsize <= w && bmps[i].ysize <= h) : (bmps[i].xsize == w && bmps[i].ysize == h);
 		if (!fits) { why = "size of " + files[i] + " differs from the first"; return false; }
-		if (bmps[i].xsize != w || bmps[i].ysize != h)
-			LOG_L(L_WARNING, "[TERSTACK] %s is %dx%d in a %dx%d slice: its edge is stretched", files[i].c_str(), bmps[i].xsize, bmps[i].ysize, w, h);
+		if (bmps[i].xsize != w || bmps[i].ysize != h) {
+			// The shader addresses the whole slice. A partial upload would sample uninitialised
+			// texels at the edge, also contaminating the mip chain.
+			bmps[i] = bmps[i].CreateRescaled(w, h);
+		}
 	}
 	glGenTextures(1, &tex);
 	glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
@@ -144,12 +146,11 @@ bool ReadStack(const std::string& stem, Stack& out, std::string& why) {
 	out.normals = Strings(root.Find("normals"));
 	if (out.masks.empty() || static_cast<int>(out.masks.size()) > MAX_MASKS) { why = "masks: one or two"; return false; }
 	if (!Pair(root.Find("mask_size"), out.maskSize) || !Pair(root.Find("normal_tiles"), out.normalTiles) ||
-	    !Int(root.Find("normal_tile_size"), out.normalTileSize) || out.normals.empty() ||
-	    static_cast<int>(out.normals.size()) != out.normalTiles[0] * out.normalTiles[1]) {
+	    !Int(root.Find("normal_tile_size"), out.normalTileSize) || !HasNormalGrid(out)) {
 		why = "mask_size, normals, normal_tiles or normal_tile_size";
 		return false;
 	}
-	if (!Num(root.Find("second_scale"), out.secondScale)) out.secondScale = 1.0f;     // DESIGN: one scale when absent
+	if (!Num(root.Find("second_scale"), out.secondScale) || out.secondScale <= 0.0f) out.secondScale = 1.0f;     // DESIGN: one scale when absent
 	if (const Data::Node* top = root.Find("top"); top != nullptr && top->kind == Data::Node::Kind::Object) {
 		out.top = Text(top->Find("file"));
 		if (!Num(top->Find("tile"), out.topTile) || !Num(top->Find("strength"), out.topStrength)) out.top.clear();

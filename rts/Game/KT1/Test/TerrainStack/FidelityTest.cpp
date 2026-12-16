@@ -15,6 +15,22 @@ KT1_CASE("TERRAIN-ROAM-DISTANCE", "a zoom jump into the close band refines once,
 	KT1_CHECK_EQ(RoamLod::DistanceRatio(100.0f, 2000.0f), 0.25f);
 }
 
+KT1_CASE("TERRAIN-NORMAL-GRID", "terrain normals need one tile per slice and positive, non-overflowing grid dimensions") {
+	Stack stack;
+	stack.normalTileSize = 512;
+	stack.normalTiles[0] = 2;
+	stack.normalTiles[1] = 1;
+	stack.normals = {"west.png", "east.png"};
+	KT1_CHECK(HasNormalGrid(stack));
+	stack.normalTiles[1] = 2;
+	KT1_CHECK(!HasNormalGrid(stack));
+	stack.normalTiles[0] = -1;
+	stack.normalTiles[1] = -2;
+	KT1_CHECK(!HasNormalGrid(stack));
+	stack.normalTiles[0] = stack.normalTiles[1] = 65536;
+	KT1_CHECK(!HasNormalGrid(stack));
+}
+
 KT1_CASE("TERRAIN-FIDELITY-LEVELS", "the option's low / medium / high GroundDetail pick shader paths 2 / 1 / 0") {
 	KT1_CHECK_EQ(FidelityTier(30), 2);
 	KT1_CHECK_EQ(FidelityTier(60), 1);

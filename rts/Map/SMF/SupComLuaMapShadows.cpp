@@ -12,6 +12,7 @@
 
 namespace SupComLuaMapShadows {
 	static bool bound = false;
+	static GLuint mapSizeOwner = 0; // TerrainStack handles both vec2 and vec4 in its hook
 
 	// the inputs SMFVertProg reads, which the engine sets only on its own SMF shader: the heightmap on unit 1 (heightMapTex),
 	// specularTexGen (1 / map size in elmos), mapSize (size, 1 / size) and mapHeights (current min, max); each only if declared
@@ -20,7 +21,7 @@ namespace SupComLuaMapShadows {
 		const GLuint id = prog->GetObjID();
 		const GLint locHM = glGetUniformLocation(id, "heightMapTex");
 		const GLint locTG = glGetUniformLocation(id, "specularTexGen");
-		const GLint locMS = glGetUniformLocation(id, "mapSize");
+		const GLint locMS = (id == mapSizeOwner) ? -1 : glGetUniformLocation(id, "mapSize");
 		const GLint locMH = glGetUniformLocation(id, "mapHeights");
 		const float sx = mapDims.mapx * SQUARE_SIZE, sz = mapDims.mapy * SQUARE_SIZE;
 		if (locHM >= 0) {
@@ -36,7 +37,11 @@ namespace SupComLuaMapShadows {
 
 	static Extra extraHook = nullptr; // KT1 hook: TerrainStack
 
-	void SetExtra(Extra extra) { extraHook = extra; }
+	void SetExtra(Extra extra, unsigned program)
+	{
+		extraHook = extra;
+		mapSizeOwner = (extra != nullptr) ? program : 0;
+	}
 
 	static void BindShadows(Shader::IProgramObject* prog);
 

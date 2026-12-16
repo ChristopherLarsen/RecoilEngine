@@ -179,7 +179,7 @@ private:
 		data.shaderIDs[1] = 0;                       // DESIGN: the deferred pass keeps the engine's program
 		data.combinedShader = false;                 // DESIGN: the stage writes no G-buffer colour, so no combined pass
 		readMap->GetGroundDrawer()->SetLuaShader(&data);
-		SupComLuaMapShadows::SetExtra(&Hook);
+		SupComLuaMapShadows::SetExtra(&Hook, program->GetObjID());
 		installed = this;
 		active = true;
 		LOG("[TERSTACK] installed on %s: %d layers, %d masks, %dx%d normal tiles, %.1f MiB", stem.c_str(),
@@ -246,7 +246,7 @@ private:
 		uniforms.infoMul = loc("infoTexIntensityMul");
 		uniforms.infoOn = loc("infoTexOn");
 		uniforms.fidelity = loc("fidelity");             // RND-001 20-070: the level-of-detail tier (Tier())
-		// mapSize: the WIP stage declares vec2; SupComLuaMapShadows sets a vec4 one (size, 1 / size)
+		// Stack shaders declare vec2 or vec4. Only our hook writes mapSize, using the linked type.
 		GLint count = 0;
 		glGetProgramiv(id, GL_ACTIVE_UNIFORMS, &count);
 		for (GLint i = 0; i < count; ++i) {
@@ -265,8 +265,18 @@ private:
 		System* s = installed;
 		if (s == nullptr || s->program == nullptr || prog == nullptr || prog->GetObjID() != s->program->GetObjID()) return;
 		BindTextures(s->tex, enable);
-		if (!enable) { SupComFogMask::Unbind(UNIT_FOG); return; }
 		const Loc& u = s->uniforms;
+		if (!enable) {
+			SupComFogMask::Unbind(UNIT_FOG);
+			if (u.infoTex >= 0) {
+				glActiveTexture(GL_TEXTURE0 + UNIT_INFO);
+				glBindTexture(GL_TEXTURE_2D, 0);
+			}
+			glActiveTexture(GL_TEXTURE1);
+			glBindTexture(GL_TEXTURE_2D, 0);
+			glActiveTexture(GL_TEXTURE0);
+			return;
+		}
 		const bool shadows = shadowHandler.ShadowsLoaded();
 		if (u.lightDir >= 0) glUniform4fv(u.lightDir, 1, &ISky::GetSky()->GetLight()->GetLightDir().x);
 		if (u.ambient >= 0) glUniform3fv(u.ambient, 1, &sunLighting->groundAmbientColor[0]);
@@ -288,7 +298,7 @@ private:
 		if (u.infoTex >= 0) {
 			glUniform1i(u.infoTex, UNIT_INFO);
 			glActiveTexture(GL_TEXTURE0 + UNIT_INFO);
-			glBindTexture(GL_TEXTURE_2D, enable ? infoTextureHandler->GetCurrentInfoTexture() : 0);
+			glBindTexture(GL_TEXTURE_2D, infoTextureHandler->GetCurrentInfoTexture());
 			glActiveTexture(GL_TEXTURE0);
 		}
 		if (u.infoGen >= 0) glUniform2f(u.infoGen, 1.0f / (mapDims.pwr2mapx * SQUARE_SIZE), 1.0f / (mapDims.pwr2mapy * SQUARE_SIZE));

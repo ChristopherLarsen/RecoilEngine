@@ -17,7 +17,7 @@ namespace SupComLuaMapShadows {
 	using Extra = void (*)(Shader::IProgramObject* prog, bool enable);
 	void Enable(Shader::IProgramObject* prog);
 	void Disable(Shader::IProgramObject* prog);
-	void SetExtra(Extra extra);     // nullptr: none
+	void SetExtra(Extra extra, unsigned mapSizeOwner = 0); // an optional program that supplies its own mapSize
 }
 
 #endif
