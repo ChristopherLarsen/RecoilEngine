@@ -22,14 +22,13 @@ struct PreviewFacing {
 	Point last;                          // the last accepted mouse point; the press at first
 };
 
-// The timed preview re-orient (03-037, from CFormation/CWldSession): ticked only while a drag is live. While time
-// remains there is no re-orient; once it expires a cursor too close to the last accepted point or to the finish
-// point also leaves the facing unchanged (the timer stays at zero). Otherwise the cursor becomes the last accepted
-// point and the facing is cursor minus finish on XZ, normalised by F::Facing. True only on an accept.
-inline bool TickPreviewFacing(PreviewFacing& state, float dt, const Point& finish, const Point& mouse, float& fx, float& fz) {
+// UI-149 R6/R7, UI-150 R4: the first placement appears as soon as the drag clears
+// the click threshold. The one-shot timer (03-037) gates changes of facing after that.
+// A point too close to the last acceptance or the destination never changes the facing.
+inline bool TickPreviewFacing(PreviewFacing& state, float dt, const Point& finish, const Point& mouse, float& fx, float& fz, bool firstPlacement = false) {
 	state.timeLeft -= dt;
 	if (state.timeLeft < 0.0f) state.timeLeft = 0.0f;
-	if (state.timeLeft > 0.0f) return false;
+	if (state.timeLeft > 0.0f && !firstPlacement) return false;
 	const auto sq = [](const Point& a, const Point& b) {
 		const float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
 		return dx * dx + dy * dy + dz * dz;

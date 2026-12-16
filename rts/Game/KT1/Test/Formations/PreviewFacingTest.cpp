@@ -51,6 +51,19 @@ KT1_CASE("FRM-PREVIEW-MIXED", "03-033/043: drag and centred click preview the sa
 	}
 }
 
+KT1_CASE("FRM-PREVIEW-FIRST", "UI-150-E: show the first drag mark immediately, then gate reorientation") {
+	auto s = AtPress();
+	float fx = 0, fz = 0;
+	KT1_CHECK(!TickPreviewFacing(s, 0, FINISH, FINISH, fx, fz, true));
+	KT1_CHECK(TickPreviewFacing(s, 0.01f, FINISH, FAR, fx, fz, true));
+	KT1_CHECK(fx == 0.6f && fz == 0.8f && s.timeLeft > 0.0f);
+	const Point east{110, 0, 100};
+	KT1_CHECK(!TickPreviewFacing(s, 0.1f, FINISH, east, fx, fz));
+	KT1_CHECK(fx == 0.6f && fz == 0.8f && s.last.x == FAR.x);
+	KT1_CHECK(TickPreviewFacing(s, 0.42f, FINISH, east, fx, fz));
+	KT1_CHECK(fx == 1.0f && fz == 0.0f);
+}
+
 KT1_CASE("FRM-PREVIEW-GATE", "03-037: no re-orient while the 0.52 s countdown runs (0.30 + 0.21 s); the next tick accepts with facing (0.6, 0.8)") {
 	auto s = AtPress();
 	float fx = -1.0f, fz = -1.0f;

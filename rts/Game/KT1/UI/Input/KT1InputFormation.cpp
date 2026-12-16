@@ -388,7 +388,7 @@ private:
 	}
 	void Move(float x, float y) {
 		if (stroke) StrokeTo(x, y);
-		else if (drag && HudKit::Now() - drag->at >= EVERY) Refresh(x, y);
+		else if (drag && ((!drag->to && Past(x, y, drag->x, drag->y, DRAG)) || HudKit::Now() - drag->at >= EVERY)) Refresh(x, y);
 	}
 	void Refresh(float x, float y) {
 		const auto mouse = Past(x, y, drag->x, drag->y, DRAG) ? Ground(x, y) : std::nullopt;
@@ -397,7 +397,7 @@ private:
 		drag->lastTick = now;
 		if (mouse) {   // 03-037: the gate runs only on a live drag point; drag->to (and Decide's facing) moves only on an accept
 			float fx = 0.0f, fz = 0.0f;
-			if (I::TickPreviewFacing(drag->orient, dt, drag->press, *mouse, fx, fz)) drag->to = mouse;
+			if (I::TickPreviewFacing(drag->orient, dt, drag->press, *mouse, fx, fz, !drag->to)) drag->to = mouse;
 		}
 		preview.reset();
 		if (mouse && drag->to) preview = Decide(drag->units, drag->press, drag->to, drag->cmd, U::Keys().ctrl);
