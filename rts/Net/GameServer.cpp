@@ -23,6 +23,7 @@
 #include "Game/CommandMessage.h"
 #include "Game/GlobalUnsynced.h" // for syncdebug
 #include "Game/KT1/Core/MatchGuard/Guard.h" // KT1 hook: MatchGuard (host speed shortcuts)
+#include <charconv>
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
 #ifndef DEDICATED
 #include "Game/IVideoCapturing.h"
@@ -909,11 +910,19 @@ void CGameServer::LagProtection()
 
 	// detect reference cpu usage ( highest )
 	float refCpuUsage = 0.0f;
+	const float now = (spring_gettime() - serverStartTime).toSecsf();
 	for (GameParticipant& player: players) {
+		if (player.myState != GameParticipant::INGAME || player.spectator) kt1Eject.Left(player.id);
 		if (player.myState == GameParticipant::INGAME) {
 			// send info about the players
 			const int curPing = ((serverFrameNum - player.lastFrameResponse) * 1000) / (GAME_SPEED * internalSpeed);
-			Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(player.id, player.cpuUsage, curPing));
+			bool pending = serverFrameNum > player.lastFrameResponse;
+#ifndef SYNCCHECK
+			pending = serverFrameNum / int(serverKeyframeInterval) > player.lastFrameResponse / int(serverKeyframeInterval);
+#endif
+			const bool eligible = !isPaused && !demoReader && !player.isLocal && !player.spectator && !player.isReconn;
+			const int reported = kt1Eject.ReportPing(player.id, curPing, eligible && pending, now);
+			Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(player.id, player.cpuUsage, reported));
 
 			const float playerCpuUsage = player.cpuUsage;
 			const float correctedCpu   = std::clamp(playerCpuUsage, 0.0f, 1.0f);
@@ -2964,15 +2973,20 @@ void CGameServer::UpdateLoop()
 // KT1: a silent player is dropped once more than half of the other connected players ask for it
 void CGameServer::KT1EjectVote(int voter, const std::string& arg)
 {
-	const int target = atoi(arg.c_str());
+	int target = -1;
+	const auto parsed = std::from_chars(arg.data(), arg.data() + arg.size(), target);
 
-	if (arg.empty() || target < 0 || target >= int(players.size()) || players[target].isLocal)
+	if (parsed.ec != std::errc{} || parsed.ptr != arg.data() + arg.size() || target < 0 || target >= int(players.size()))
 		return;
 
 	const GameParticipant& silent = players[target];
-	constexpr int SILENT_FRAMES = GAME_SPEED * 3; // PLACEHOLDER: as the overlay's three seconds
-
-	if (silent.myState != GameParticipant::INGAME || (serverFrameNum - silent.lastFrameResponse) < SILENT_FRAMES)
+	if (isPaused || demoReader || silent.isLocal || silent.spectator || silent.isReconn || silent.myState != GameParticipant::INGAME)
+		return;
+	const auto& options = myGameSetup->GetModOptionsCont();
+	auto option = options.find("drop_grace");
+	if (option == options.end()) option = options.find("opt_drop_grace");
+	const float grace = KT1::Core::HudSession::DropGrace(option == options.end() ? std::string{} : option->second);
+	if (kt1Eject.Quiet(target, (spring_gettime() - serverStartTime).toSecsf()) < grace)
 		return;
 
 	std::vector<int> voters;

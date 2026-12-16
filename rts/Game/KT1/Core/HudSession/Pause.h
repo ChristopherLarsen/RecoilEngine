@@ -6,6 +6,7 @@
 #define KT1_CORE_HUD_SESSION_PAUSE_H
 
 #include "../HudKit/Format.h"
+#include "Eject.h"
 
 #include <deque>
 #include <limits>
@@ -44,13 +45,6 @@ inline std::string Banner(bool paused, bool byMe, const std::string& name) {
 	return text;
 }
 inline const char* ChatLine(bool paused) { return paused ? "Paused the game" : "Resumed the game"; }
-
-constexpr float SILENT_S = 3.0f;      // PLACEHOLDER: silence before the overlay opens
-inline float DropGrace(const std::string& option) {
-	if (option == "strict") return 10.0f;   // PLACEHOLDER: drop grace by match setting, seconds
-	if (option == "quick") return 30.0f;    // PLACEHOLDER; KT1 lint: allow frame-literal (not frames)
-	return 60.0f;                           // PLACEHOLDER
-}
 
 struct Client { int id = 0; std::string name; float ping = 0.0f; bool active = false, dead = false; float load = 0.0f; };
 

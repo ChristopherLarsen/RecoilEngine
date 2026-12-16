@@ -7,12 +7,33 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <string>
 #include <vector>
 
 namespace KT1::Core::HudSession {
 
+constexpr float SILENT_S = 3.0f;
+inline float DropGrace(const std::string& option) {
+	if (option == "strict") return 10.0f;
+	if (option == "quick") return 30.0f;
+	return 60.0f;
+}
+
 class EjectVotes {
 public:
+	// Frame pacing can stop the sim before its lead reaches even three seconds.
+	// Count wall time with a response outstanding, independent of speed and lag.
+	int ReportPing(int id, int pingMs, bool pending, float now) {
+		if (!pending) Forget(id);
+		else waiting.try_emplace(id, now);
+		const float seconds = Quiet(id, now);
+		if (seconds >= SILENT_S) return static_cast<int>(seconds * 1000.0f);
+		return std::clamp(pingMs, 0, static_cast<int>(SILENT_S * 1000.0f) - 1);
+	}
+	float Quiet(int id, float now) const {
+		const auto it = waiting.find(id);
+		return it == waiting.end() ? 0.0f : std::max(0.0f, now - it->second);
+	}
 	struct Tally { int yes = 0, of = 0; bool passed = false, counted = false; };
 	// voters: the players with a say about this target (it is not one of them)
 	Tally Vote(int voter, int target, const std::vector<int>& voters) {
@@ -27,9 +48,14 @@ public:
 		if (t.passed) votes.erase(target);
 		return t;
 	}
-	void Forget(int target) { votes.erase(target); }
+	void Forget(int target) { votes.erase(target); waiting.erase(target); }
+	void Left(int peer) {
+		Forget(peer);
+		for (auto& [_, voters] : votes) voters.erase(peer);
+	}
 
 private:
+	std::map<int, float> waiting;
 	std::map<int, std::set<int>> votes;   // target -> who asked
 };
 

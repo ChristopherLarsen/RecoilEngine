@@ -6,6 +6,22 @@
 
 using namespace KT1::Core::HudSession;
 
+KT1_CASE("HUD-EJECT-PACED", "24-009/020/091: a capped frame lead still becomes silent, replies and departing voters reset the vote") {
+	EjectVotes e;
+	KT1_CHECK(e.ReportPing(5, 1000, true, 20) == 1000);
+	KT1_CHECK(e.ReportPing(5, 1000, true, 23) == 3000);
+	KT1_CHECK(e.Quiet(5, 30) == DropGrace("strict"));
+	KT1_CHECK(!e.Vote(1, 5, {1, 2, 3}).passed);
+	e.Left(1);
+	KT1_CHECK(!e.Vote(2, 5, {1, 2, 3}).passed);
+	e.Forget(5);
+	KT1_CHECK(e.Quiet(5, 60) == 0 && e.ReportPing(5, 5000, true, 60) < 3000);
+	KT1_CHECK(e.ReportPing(5, 1000, true, 90) == 30000 && e.Quiet(5, 90) == DropGrace("quick"));
+	KT1_CHECK(!e.Vote(3, 5, {1, 2, 3}).passed);
+	KT1_CHECK(e.Vote(1, 5, {1, 2, 3}).passed);
+	KT1_CHECK(e.ReportPing(5, 1000, false, 99) == 1000 && e.Quiet(5, 99) == 0);
+}
+
 KT1_CASE("HUD-SESSION-CONTROLS", "18-040: the tab row and map controls retain their choices through F11") {
 	Controls controls;
 	const auto visible = [&](bool hidden) {

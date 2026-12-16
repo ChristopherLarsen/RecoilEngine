@@ -264,7 +264,8 @@ private:
 	void Refresh() {
 		clients = Clients();
 		const bool behind = !HudMatch::Paused() && HudMatch::ActualSpeed() < HudMatch::WantedSpeed() * S::SLOW_PACE;
-		auto page = connection.Render(clients, HudKit::Now(), S::DropGrace(HudMatch::ModOption("drop_grace")), behind);
+		const auto grace = HudMatch::ModOption("drop_grace");
+		auto page = connection.Render(clients, HudKit::Now(), S::DropGrace(grace.empty() ? HudMatch::ModOption("opt_drop_grace") : grace), behind);
 		if (!desync.empty()) page.rml += S::DesyncNotice(desync);
 		const bool asked = S::ConnectionAsk::open;
 		const bool want = page.lagging > 0 || !desync.empty() || asked;
