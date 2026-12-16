@@ -49,6 +49,23 @@ static bool KT1OnPatrol(const CCommandQueue& queue) {
 	return false;
 }
 
+// KT1 hook (BLD-005 R5/R6): a ground builder works from the footprint edge even when the art is
+// smaller than the building. Keep explicit radii, aircraft and stationary builders on their normal path.
+static float KT1SiteRadius(const CUnit& builder, const UnitDef& def, int facing, const float3& pos, bool range3D, float radius) {
+	if (def.buildeeBuildRadius >= 0.0f || !builder.unitDef->canmove || builder.unitDef->canfly) return radius;
+	const float3 delta = builder.pos - pos;
+	return KT1::Placement::ConstructionRadius(def.id, facing, delta.x, delta.z, range3D ? delta.y : 0.0f, radius);
+}
+
+static float KT1AssistRadius(const CUnit& builder, const CWorldObject& obj, const CCommandQueue& queue, bool range3D) {
+	if (queue.empty()) return obj.buildeeRadius;
+	const int cmd = queue.front().GetID();
+	if (cmd >= 0 && cmd != CMD_REPAIR && cmd != CMD_GUARD) return obj.buildeeRadius;
+	const auto* target = dynamic_cast<const CUnit*>(&obj);
+	if (target == nullptr || !target->beingBuilt) return obj.buildeeRadius;
+	return KT1SiteRadius(builder, *target->unitDef, target->buildFacing, target->pos, range3D, obj.buildeeRadius);
+}
+
 CR_BIND_DERIVED(CBuilderCAI ,CMobileCAI , )
 
 CR_REG_METADATA(CBuilderCAI , (
@@ -298,7 +315,7 @@ float CBuilderCAI::GetBuildRange(const float targetRadius) const
 bool CBuilderCAI::IsInBuildRange(const CWorldObject* obj) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	return IsInBuildRange(obj->pos, obj->buildeeRadius);
+	return IsInBuildRange(obj->pos, KT1AssistRadius(*owner, *obj, commandQue, range3D));
 }
 
 bool CBuilderCAI::IsInBuildRange(const float3& objPos, const float objRadius) const
@@ -315,7 +332,7 @@ bool CBuilderCAI::IsInBuildRange(const float3& objPos, const float objRadius) co
 inline bool CBuilderCAI::MoveInBuildRange(const CWorldObject* obj, const bool checkMoveTypeForFailed)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	return MoveInBuildRange(obj->pos, obj->buildeeRadius, checkMoveTypeForFailed);
+	return MoveInBuildRange(obj->pos, KT1AssistRadius(*owner, *obj, commandQue, range3D), checkMoveTypeForFailed);
 }
 
 bool CBuilderCAI::MoveInBuildRange(const float3& objPos, float objRadius, const bool checkMoveTypeForFailed)
@@ -607,7 +624,7 @@ void CBuilderCAI::SlowUpdate()
 				}
 
 				targetPos = CGameHelper::Pos2BuildPos(bi, true);
-				targetRadius = radius;
+				targetRadius = KT1SiteRadius(*owner, *bi.def, bi.buildFacing, targetPos, range3D, radius);
 				havePos = true;
 			}
 		} else if (cmd == CMD_REPAIR || cmd == CMD_CAPTURE || cmd == CMD_GUARD) {
@@ -788,6 +805,7 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 		auto* model = build.def->LoadModel();
 		objRadius = std::max(0.f, model->radius);
 	}
+	objRadius = KT1SiteRadius(*owner, *build.def, build.buildFacing, build.pos, range3D, objRadius);
 
 	if (building) {
 		// keep moving until 3D distance to buildPos is LEQ our buildDistance
