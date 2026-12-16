@@ -33,7 +33,7 @@ bool Mapped(const FxEventsConfig& config, std::string_view on, std::string_view 
 namespace {
 
 constexpr float PRUNE_BEAMS_S = 10;                  // DESIGN: fx_blasts.lua forgets old beam cells this often
-constexpr int64_t CONTACT_KEY_UNIT = 4096;           // DESIGN: fx_core.lua contact key, attacker * this + weapon
+constexpr int64_t CONTACT_KEY_UNIT = 4096;           // saved key stride for the stock roster
 constexpr int32_t BEAM_KEY_WEAPON = 1000003;         // DESIGN: fx_blasts.lua beam key factor of the weapon
 constexpr int32_t BEAM_KEY_X = 1009;                 // DESIGN: fx_blasts.lua beam key factor of the cell's x
 constexpr int32_t GATE_F = 73856093;                 // DESIGN: fx_core.lua Gate hash factor of the step
@@ -84,13 +84,16 @@ bool Spaced(std::vector<KeyStep>& list, int64_t key, int32_t step, int32_t gap) 
 	return true;
 }
 
+// Keep the saved key format. Float keys lose adjacent effect ids on large unit ids.
+int64_t OwnerBase(const FxEnv& env, int64_t unit) {
+	return unit * std::max<int64_t>(CONTACT_KEY_UNIT, env.defs.weapons.size());
+}
+
 // fx_core: the weapon's hit set
 void HitSet(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	bool hit = w.hit.effect != NO_EFFECT || w.hit.pooled;
 	if (hit && w.contactSteps > 0 && in.owner >= 0) {
-		// the Lua key is a float: large unit ids share keys between neighbouring weapon ids (kept)
-		const float key = F(in.owner) * static_cast<float>(CONTACT_KEY_UNIT) + F(in.weaponDef);
-		hit = Spaced(env.state.contact, static_cast<int64_t>(key), env.step, w.contactSteps);
+		hit = Spaced(env.state.contact, OwnerBase(env, in.owner) + in.weaponDef, env.step, w.contactSteps);
 	}
 	if (hit && w.unitHitTier >= 0 && env.world.unitsNear(env.world.ctx, in.pos, env.config.core.unit_hit_sphere)) hit = false;
 	if (hit) Spawn(env, w.hit, in.pos, UP, Priority::Hit);
@@ -147,7 +150,7 @@ void BeamScorchMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in)
 	if (!b.on || in.owner < 0) return;
 	const float ground = env.world.groundHeight(env.world.ctx, in.pos.x, in.pos.z);
 	if (!(ground > 0 && in.pos.y - ground < env.config.core.gate_land_slack + b.size * 0.5f)) return;
-	const int64_t key = static_cast<int64_t>(in.owner) * CONTACT_KEY_UNIT + in.weaponDef;
+	const int64_t key = OwnerBase(env, in.owner) + in.weaponDef;
 	std::vector<BeamLast>& last = env.state.beamMark;
 	const auto at = std::lower_bound(last.begin(), last.end(), key, [](const BeamLast& k, int64_t v) { return k.key < v; });
 	const bool found = at != last.end() && at->key == key;
@@ -175,15 +178,13 @@ void DepthMark(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 void BlastPart(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	if (w.blastClass == BlastClass::None) return;
 	if (w.beamBlast) {
-		// the Lua key is a float: large weapon ids lose the low part of the cell (kept)
 		const float cell = env.config.blast.beam_cell;
-		const float key = F(in.weaponDef) * F(BEAM_KEY_WEAPON) + std::floor(in.pos.x / cell) * F(BEAM_KEY_X)
-			+ std::floor(in.pos.z / cell);
+		if (!(cell > 0)) return;
+		const int64_t key = static_cast<int64_t>(in.weaponDef) * BEAM_KEY_WEAPON
+			+ static_cast<int64_t>(std::floor(in.pos.x / cell)) * BEAM_KEY_X
+			+ static_cast<int64_t>(std::floor(in.pos.z / cell));
 		const int32_t gap = Rate::Every(env.config.blast.beam_gap_s);
-		std::vector<KeyStep>& beams = env.state.beamBlast;
-		if (!Spaced(beams, static_cast<int64_t>(key), env.step, gap)) return;
-		if (env.step % Rate::Every(PRUNE_BEAMS_S) == 0)
-			std::erase_if(beams, [&](const KeyStep& k) { return env.step - k.step > gap; });
+		if (!Spaced(env.state.beamBlast, key, env.step, gap)) return;
 	}
 	Spawn(env, w.blastCore, in.pos, UP, Priority::Hit);
 	if (Mapped(env.config, "Explosion", "Blast"))
@@ -251,9 +252,27 @@ void InitFx(FxState& s, const FxEventsConfig& config, const FxCapacity& capacity
 	s.strategic = {};
 }
 
+void ForgetBeamEffects(const FxEnv& env, int32_t unit) {
+	if (unit < 0 || (env.state.contact.empty() && env.state.beamMark.empty())) return;
+	const int64_t first = OwnerBase(env, unit), end = OwnerBase(env, static_cast<int64_t>(unit) + 1);
+	const auto forget = [&](auto& rows) {
+		const auto begin = std::lower_bound(rows.begin(), rows.end(), first, [](const auto& row, int64_t key) { return row.key < key; });
+		auto after = begin;
+		while (after != rows.end() && after->key < end) ++after;
+		if (after != begin) rows.erase(begin, after);
+	};
+	forget(env.state.contact);
+	forget(env.state.beamMark);
+}
+
 void StartStep(const FxEnv& env) {
 	env.state.budget.NewStep(env.step);
 	FreshLimits(env);
+	// Effects do not necessarily arrive on the exact prune step.
+	if (!env.state.beamBlast.empty() && env.step % Rate::Every(PRUNE_BEAMS_S) == 0) {
+		const int32_t gap = Rate::Every(env.config.blast.beam_gap_s);
+		std::erase_if(env.state.beamBlast, [&](const KeyStep& k) { return env.step - k.step > gap; });
+	}
 	if (env.step % Rate::Every(env.config.core.scale_send_s) == 0) {
 		Scale e;
 		e.scale = env.state.budget.ScaleValue();

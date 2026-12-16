@@ -346,6 +346,7 @@ void OnUnitDamaged(const FxEnv& env, const UnitHitIn& in) {
 }
 
 void OnUnitDestroyed(const FxEnv& env, const UnitGoneIn& in) {
+	ForgetBeamEffects(env, in.unit);
 	if (in.unit >= 0 && in.unit < static_cast<int32_t>(env.state.lastConfirm.size())) env.state.lastConfirm[in.unit] = -1;
 	RaiseDeath(env, in);
 	RaiseFogDeath(env, in.now);

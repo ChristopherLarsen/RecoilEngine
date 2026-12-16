@@ -42,6 +42,7 @@ struct UnitHitIn { int32_t unit = -1, attacker = -1, weaponDef = -1; float damag
 void OnUnitDamaged(const FxEnv& env, const UnitHitIn& in);               // confirmation; damage-state tracking
 
 struct UnitGoneIn { int32_t unit = -1; UnitNow now; bool setsLater = false; };   // now: read while the unit exists; setsLater: OnDeathSets follows
+void ForgetBeamEffects(const FxEnv& env, int32_t unit);
 void OnUnitDestroyed(const FxEnv& env, const UnitGoneIn& in);            // death sets, Death, FogDeath, CritDeath, giant ring
 void OnDeathSets(const FxEnv& env, const UnitGoneIn& in);                // the death sets alone (fx_death_sets' place)
 void OnUnitCreated(const FxEnv& env, int32_t unit, int32_t defId, float build);

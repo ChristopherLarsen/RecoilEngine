@@ -289,4 +289,44 @@ KT1_RATE_CASE("FXEV-BEAM-SCORCH", "a beam's end drops marks by interval and dist
 	KT1_CHECK_EQ(Count(), 3);                                    // another shooter has its own last mark
 	OnExplosion(r.Env(60), {1, 3, {170.0f, 10.0f, 200.0f}});
 	KT1_CHECK_EQ(Count(), 3);                                    // a weapon without the row
+	r.world.ground = -10.0f;
+	OnExplosion(r.Env(61), {2, 3, {170.0f, 0.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 3);                                    // water, even at its surface
+	r.world.ground = 10.0f;
+	OnUnitDestroyed(r.Env(62), {3, {}});
+	KT1_CHECK_EQ(r.state.beamMark.size(), size_t(1));
+	OnExplosion(r.Env(63), {2, 3, {110.0f, 10.0f, 200.0f}});
+	OnExplosion(r.Env(63), {2, 4, {150.0f, 10.0f, 200.0f}});
+	KT1_CHECK_EQ(Count(), 4);                                    // reused id starts fresh, its neighbour still held
+}
+
+KT1_RATE_CASE("FXEV-BEAM-CELLS", "adjacent cells remain distinct at high definition ids and expire even on quiet steps") {
+	Rig r;
+	r.AllRows();
+	r.defs.weapons.resize(101);
+	SynWeapon& w = r.defs.weapons[100];
+	w.blastClass = BlastClass::SmallArms;
+	w.beamBlast = true;
+	r.Init();
+	OnExplosion(r.Env(5), {100, -1, {0.0f, 10.0f, 0.0f}});
+	OnExplosion(r.Env(5), {100, -1, {0.0f, 10.0f, 64.0f}});
+	KT1_CHECK_EQ(r.Count<Blast>(), 2);
+	StartStep(r.Env(testCase.StepsPerSecond() * 10));
+	KT1_CHECK(r.state.beamBlast.empty());
+}
+
+KT1_RATE_CASE("FXEV-CONTACT-REUSE", "separate high owner ids and contact effects are forgotten when their owner disappears") {
+	Rig r;
+	r.AllRows();
+	r.defs.weapons.resize(8);
+	for (int i : {1, 2}) {
+		r.defs.weapons[i].hit = Ref(i);
+		r.defs.weapons[i].contactSteps = 3;
+	}
+	r.Init();
+	OnExplosion(r.Env(5), {1, 8192, {}});
+	OnExplosion(r.Env(5), {2, 8192, {}});
+	KT1_CHECK_EQ(r.state.contact.size(), size_t(2));
+	ForgetBeamEffects(r.Env(5), 8192);
+	KT1_CHECK(r.state.contact.empty());
 }
