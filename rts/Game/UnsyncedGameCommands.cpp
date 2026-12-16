@@ -5,6 +5,7 @@
 #include <tuple>
 
 #include "UnsyncedGameCommands.h"
+#include "Game/KT1/Core/MatchGuard/CheatArgs.h"
 
 #include "UnsyncedActionExecutor.h"
 #include "SyncedGameCommands.h"
@@ -3644,6 +3645,19 @@ public:
 
 
 
+static bool CheatCursor(float3& point) {
+	if (minimap != nullptr && !game->hideInterface && !mouse->offscreen && CInputReceiver::GetReceiverAt(mouse->lastx, mouse->lasty) == minimap) {
+		point = minimap->GetMapPosition(mouse->lastx, mouse->lasty);
+		return true;
+	}
+	const float3& pos = camera->GetPos();
+	const float3& dir = mouse->dir;
+	const float dist = CGround::LineGroundCol(pos, pos + (dir * 30000.0f));
+	if (dist < 0.0f) return false;
+	point = pos + (dir * dist);
+	return true;
+}
+
 class GiveActionExecutor : public IUnsyncedActionExecutor {
 public:
 	GiveActionExecutor() : IUnsyncedActionExecutor(
@@ -3654,23 +3668,8 @@ public:
 
 	bool Execute(const UnsyncedAction& action) const final {
 		if (action.GetArgs().find('@') == string::npos) {
-			CInputReceiver* ir = nullptr;
-
-			if (!game->hideInterface && !mouse->offscreen)
-				ir = CInputReceiver::GetReceiverAt(mouse->lastx, mouse->lasty);
-
 			float3 givePos;
-
-			if (ir == minimap) {
-				givePos = minimap->GetMapPosition(mouse->lastx, mouse->lasty);
-			} else {
-				const float3& pos = camera->GetPos();
-				const float3& dir = mouse->dir;
-				const float dist = CGround::LineGroundCol(pos, pos + (dir * 30000.0f));
-				if (dist < 0.0f)   // port 02-073: a ground miss gives nothing, never a spot behind the camera
-					return false;
-				givePos = pos + (dir * dist);
-			}
+			if (!CheatCursor(givePos)) return false;
 
 			char message[256];
 			SNPRINTF(message, sizeof(message),
@@ -3732,7 +3731,7 @@ public:
 	DamageUnitActionExecutor() : IUnsyncedActionExecutor("DamageUnit", "Damages the selected units by an amount; a negative amount repairs", true) {}
 
 	bool Execute(const UnsyncedAction& action) const final {
-		if (selectedUnitsHandler.selectedUnits.empty() || action.GetArgs().empty())
+		if (selectedUnitsHandler.selectedUnits.empty() || !KT1::Core::MatchGuard::CheatNumber(action.GetArgs()))
 			return false;
 
 		std::stringstream ss;
@@ -3756,11 +3755,8 @@ public:
 		if (selectedUnitsHandler.selectedUnits.empty())
 			return false;
 
-		const float3& pos = camera->GetPos();
-		const float dist = CGround::LineGroundCol(pos, pos + (mouse->dir * 30000.0f));
-		if (dist < 0.0f)
-			return false;
-		const float3 to = pos + (mouse->dir * dist);
+		float3 to;
+		if (!CheatCursor(to)) return false;
 
 		std::stringstream ss;
 		ss << action.GetCmd() << " @" << int(to.x) << "," << int(to.z);

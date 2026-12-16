@@ -32,6 +32,7 @@
 #include "System/Log/ILog.h"
 #include "System/SafeUtil.h"
 
+#include "Game/KT1/Core/MatchGuard/CheatArgs.h"
 #include "Game/KT1/Rules/BuildSteps/BuildStepsApi.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 
@@ -213,7 +214,7 @@ public:
 
 		LOG("[%s] unitIDs: %s", this->GetCommand().c_str(), action.GetArgs().c_str());
 		for (const auto& it : args) {
-			int unitId = StringToInt<int>(it);
+			const int unitId = KT1::Core::MatchGuard::CheatTarget(it);
 			CUnit *unit = unitHandler.GetUnit(unitId);
 
 			if (unit != nullptr) {
@@ -286,18 +287,17 @@ public:
 			LOG_L(L_WARNING, "not enough arguments (\"/%s <amount> <unitID:int...>\")", this->GetCommand().c_str());
 			return false;
 		}
-		bool failed = false;
-		const float amount = StringToFloat(args[0], &failed);
-		if (failed) {
+		const auto amount = KT1::Core::MatchGuard::CheatNumber(args[0]);
+		if (!amount) {
 			LOG_L(L_WARNING, "invalid amount \"%s\" (\"/%s <amount> <unitID:int...>\")", args[0].c_str(), this->GetCommand().c_str());
 			return false;
 		}
 
 		for (size_t i = 1; i < args.size(); ++i) {
-			CUnit* unit = unitHandler.GetUnit(StringToInt<int>(args[i]));
+			CUnit* unit = unitHandler.GetUnit(KT1::Core::MatchGuard::CheatTarget(args[i]));
 			if (unit == nullptr || unit->isDead)
 				continue;
-			unit->health = std::min(unit->maxHealth, unit->health - amount);
+			unit->health = std::min(unit->maxHealth, unit->health - *amount);
 			if (unit->health <= 0.0f)
 				unit->KillUnit(nullptr, false, false, -CSolidObject::DAMAGE_KILLED_CHEAT);
 		}
@@ -313,7 +313,7 @@ public:
 	bool Execute(const SyncedAction& action) const final {
 		const std::vector<std::string>& args = CSimpleParser::Tokenize(action.GetArgs(), 0);
 		float x = 0.0f, z = 0.0f;
-		if (args.size() < 2 || std::sscanf(args[0].c_str(), "@%f,%f", &x, &z) != 2) {
+		if (args.size() < 2 || !KT1::Core::MatchGuard::TeleportPoint(args[0], x, z)) {
 			LOG_L(L_WARNING, "not enough arguments (\"/%s @x,z <unitID:int...>\")", this->GetCommand().c_str());
 			return false;
 		}
@@ -321,7 +321,7 @@ public:
 		float3 middle;
 
 		for (size_t i = 1; i < args.size(); ++i) {
-			CUnit* unit = unitHandler.GetUnit(StringToInt<int>(args[i]));
+			CUnit* unit = unitHandler.GetUnit(KT1::Core::MatchGuard::CheatTarget(args[i]));
 			if (unit == nullptr || unit->isDead || unit->GetTransporter() != nullptr)
 				continue;
 			units.push_back(unit);
@@ -335,7 +335,8 @@ public:
 			float3 pos(x + unit->pos.x - middle.x, 0.0f, z + unit->pos.z - middle.z);
 			pos.ClampInBounds();
 			// a unit keeps its height over the surface
-			pos.y = CGround::GetHeightReal(pos.x, pos.z) + unit->pos.y - CGround::GetHeightReal(unit->pos.x, unit->pos.z);
+			pos.y = KT1::Core::MatchGuard::TeleportHeight(unit->pos.y, CGround::GetHeightReal(unit->pos.x, unit->pos.z),
+				CGround::GetHeightReal(pos.x, pos.z), unit->unitDef->canfly || unit->FloatOnWater());
 			unit->ForcedMove(pos);
 		}
 		return true;
@@ -354,7 +355,7 @@ public:
 			return false;
 		}
 		for (const auto& arg: args) {
-			const int team = StringToInt<int>(arg);
+			const int team = KT1::Core::MatchGuard::CheatTarget(arg);
 			if (!teamHandler.IsValidTeam(team))
 				continue;
 			// a copy: dying units change the list

@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "Game/KT1/Core/MatchGuard/Guard.h"
+#include "Game/KT1/Core/MatchGuard/CheatArgs.h"
 #include "Game/KT1/Core/MatchGuard/PauseOwner.h"
 #include "Game/KT1/Core/MatchGuard/SyncDiagnostics.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -32,6 +33,22 @@ KT1_CASE("GUARD-SYNC-DIAGNOSTICS", "01-007: retain late peers and both digests t
 	for (int frame = 521; frame <= 647; ++frame) d.Record(frame, 2, 3, 8, 9);
 	KT1_CHECK(d.history.size() == 128 && d.history.begin()->first == 520);
 	KT1_CHECK(!d.Record(120, 1, 2, 42, 60));
+}
+
+KT1_CASE("GUARD-CHEAT-ARGS", "27-096/102: malformed commands cannot select team zero or inject another target") {
+	KT1_CHECK(CheatTarget("0") == 0 && CheatTarget("003") == 3);
+	for (auto text: {"", "-1", "all", "2b", "1.5", "2147483648"}) KT1_CHECK(CheatTarget(text) == -1);
+	KT1_CHECK(CheatNumber("-3.5") == -3.5f && CheatNumber("+42") == 42.0f);
+	for (auto text: {"", "nan", "inf", "1e500", "42 55", "+-3"}) KT1_CHECK(!CheatNumber(text));
+}
+
+KT1_CASE("GUARD-TELEPORT", "27-018: preserve surface or seabed offset over a shoreline") {
+	float x = 0, z = 0;
+	KT1_CHECK(TeleportPoint("@2,3.5", x, z) && x == 2.0f && z == 3.5f);
+	for (auto text: {"2,3", "@nan,5", "@1,3,5", "@,1", "@2,"}) KT1_CHECK(!TeleportPoint(text, x, z));
+	KT1_CHECK(TeleportHeight(25, 5, -80, true) == 20);
+	KT1_CHECK(TeleportHeight(0, -80, 5, true) == 5);
+	KT1_CHECK(TeleportHeight(-80, -80, -30, false) == -30);
 }
 
 KT1_CASE("GUARD-CHEAT-SETUP", "15-040: server respects explicit match settings and leaves legacy launches alone") {
