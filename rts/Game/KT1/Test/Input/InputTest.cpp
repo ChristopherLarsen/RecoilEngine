@@ -18,6 +18,19 @@
 
 using namespace KT1::Core::Input;
 
+KT1_CASE("INPUT-SHOT-CURSOR", "18-156: require enemy health and enough energy to issue the order, including fixed damage classes") {
+	const ShotValues v{1000, 500, 0.8f, 7.5f, 1500, 18000, 9000};
+	const auto predict = [&](float energy, ShotTarget target, float health) { return std::string(ShotCursor(&v, energy, target, health)); };
+	KT1_CHECK(predict(9000, ShotTarget::None, 100) == "SpShotUnknown");
+	KT1_CHECK(predict(9000, ShotTarget::Mobile, 0) == "SpShotUnknown");
+	KT1_CHECK(predict(8999, ShotTarget::Mobile, 100) == "SpShotNokill");
+	KT1_CHECK(predict(8999, ShotTarget::Structure, 100) == "SpShotNokill");
+	KT1_CHECK(predict(9000, ShotTarget::Structure, 1000) == "SpShotKill");
+	KT1_CHECK(predict(9000, ShotTarget::Command, 501) == "SpShotNokill");
+	KT1_CHECK(predict(9000, ShotTarget::Mobile, 1500) == "SpShotKill");
+	KT1_CHECK(predict(9000, ShotTarget::Mobile, 1501) == "SpShotNokill");
+}
+
 KT1_CASE("INPUT-RING-UNITS", "18-161: inner range follows the map scale while the native outer radius is already scaled") {
 	RangeWeapon ring;
 	ring.SetRadii(256.0f, 6.0f);

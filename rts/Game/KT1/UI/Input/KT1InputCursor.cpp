@@ -268,7 +268,7 @@ private:
 		if (cmd == Input::RECLAIM) s.reclaimFar = ReclaimFar();
 		if (cmd == Input::MANUALFIRE) {    // UI-143 v5 G
 			auto target = I::ShotTarget::None;
-			const auto seen = kind == I::HoverKind::Unit ? U::Seen(id) : U::Facts{};
+			const auto seen = kind == I::HoverKind::Unit && !Input::Allied(id) ? U::Seen(id) : U::Facts{};
 			if (const auto* d = seen.valid ? U::Find(seen.def) : nullptr)
 				target = d->CommandUnit() ? I::ShotTarget::Command : d->Param("armour_class") == "structure" ? I::ShotTarget::Structure : I::ShotTarget::Mobile;
 			const auto energy = M::Resources(L, M::MyTeam(), false);

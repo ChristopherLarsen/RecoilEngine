@@ -69,11 +69,15 @@ struct ShotValues { float vsStructure = 0, vsCommand = 0, energyFraction = 0, en
 enum class ShotTarget { None, Structure, Command, Mobile };
 inline const char* ShotCursor(const ShotValues* s, std::optional<float> energy, ShotTarget target, float health) {
 	constexpr const char* UNKNOWN = "SpShotUnknown";
-	if (s == nullptr || target == ShotTarget::None || !energy) return UNKNOWN;
+	if (s == nullptr || target == ShotTarget::None || !energy || !std::isfinite(*energy) || !std::isfinite(health) || health <= 0) return UNKNOWN;
+	// ShotAllow rejects a new order below the threshold. The low-energy exception
+	// at impact is for a shot that was already in flight.
+	if (*energy < s->minStored) return "SpShotNokill";
 	float amount = target == ShotTarget::Structure ? s->vsStructure : s->vsCommand;
 	if (target == ShotTarget::Mobile) {
+		if (!(s->energyPerDamage > 0)) return UNKNOWN;
 		const float affordable = *energy * s->energyFraction / s->energyPerDamage;
-		amount = *energy < s->minStored ? affordable : std::max(s->dmgMin, std::min(s->dmgMax, std::min(health, affordable)));
+		amount = std::max(s->dmgMin, std::min(s->dmgMax, std::min(health, affordable)));
 	}
 	return amount >= health ? "SpShotKill" : "SpShotNokill";
 }
