@@ -89,6 +89,7 @@ protected:
 			{"api", "hudQueueEdit.WaypointAt", "at", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Hovering", "hovering", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Dragging", "dragging"},
+			{"api", "hudQueueEdit.PatrolDrop", "patroldrop"},
 		}};
 	}
 	void Taken() override {
@@ -149,6 +150,7 @@ protected:
 		enum Place { KEY, X, Y, BUTTON };  // DESIGN: argument places of a press
 		if (name == "press") return Answer(Press(ArgBool(KEY), ArgNumber(X), ArgNumber(Y), static_cast<int>(ArgNumber(BUTTON))));
 		if (name == "dragging") return Answer(drag.has_value());
+		if (name == "patroldrop") return Answer(drag && CanRestartAsPatrol(drag->w));
 		if (name == "hovering") {
 			const auto m = Input::Mouse();
 			return Answer(!m.left && U::ActiveId().value_or(0) == 0 && ArgBool(KEY) && At(m.x, m.y));
@@ -481,16 +483,17 @@ private:
 	bool CanRestartAsPatrol(const Waypoint& w) const {
 		if (w.target || w.cmd != Input::MOVE) return false;
 		const auto selected = M::Selection();
-		if (selected.empty()) return false;
+		bool live = false;
 		for (const int u: selected) {
 			if (Input::Dead(u)) continue;
+			live = true;
 			if (Input::InCategory(u, "POD")) return false;
 			const auto queue = QueueOf(L, u);
 			const auto i = I::WaypointIn(queue, w.pos);
 			if (queue.size() <= 1 || !i || *i + 1 >= queue.size()) return false;
 			for (const auto& c: queue) if (c.id != Input::MOVE) return false;
 		}
-		return true;
+		return live;
 	}
 	// port 17-160 (RestartMoveCommandAsPatrol): every move from the dragged one on is given again in place as a patrol
 	void RestartAsPatrol(const Waypoint& w) const {

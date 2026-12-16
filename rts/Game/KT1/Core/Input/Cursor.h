@@ -89,6 +89,7 @@ struct CursorFacts {
 	std::optional<bool> valid;
 	std::string actionKind, shot;
 	bool reclaimFar = false, groundAttack = false, alt = false, ctrl = false, altFight = false, hover = false, hostile = false, reclaim = false;
+	bool wpPatrol = false;                // 17-060: show the order the drag will produce
 	bool queued = false;                  // UI-GAP-024 R9: Shift held over a queueable default order: the queued-waypoint cursor
 };
 // the cursor's name; own kinds as "Sp..." or their kind, the engine's as they are; empty: left to the engine
@@ -96,7 +97,7 @@ inline std::string PickCursor(const CursorFacts& s) {
 	if (!s.forced.empty()) return s.forced;
 	if (s.ping) return "ping";
 	if (s.middle) return "grab";
-	if (s.wpDrag) return "waypoint_drag";
+	if (s.wpDrag) return s.wpPatrol ? "Patrol" : "waypoint_drag";
 	if (s.wpHover && !s.left && !s.active) return "waypoint_hover";
 	if (s.active) {
 		if (*s.active < 0) return {};

@@ -135,6 +135,18 @@ KT1_CASE("INPUT-EDGE", "the edge band is the wanted pixels on the longer axis") 
 	}
 }
 
+KT1_CASE("INPUT-PATROL-DROP", "only an eligible move drag previews patrol before release") {
+	CursorFacts s;
+	s.wpHover = true;
+	KT1_CHECK(PickCursor(s) == "waypoint_hover");
+	s.wpDrag = true;
+	KT1_CHECK(PickCursor(s) == "waypoint_drag");
+	s.wpPatrol = true;
+	KT1_CHECK(PickCursor(s) == "Patrol");
+	s.wpDrag = false;
+	KT1_CHECK(PickCursor(s) == "waypoint_hover");
+}
+
 KT1_CASE("INPUT-WAYPOINT-REINSERT", "moving a shared marker retains per-unit radii, facings and flags") {
 	const Order reclaim{90, 1, {8, 0, 4, 64}, 32}, build{-71, 2, {8, 0, 4, 3}, 0};
 	const Point to{24, 2, 20};

@@ -66,7 +66,7 @@ protected:
 	HudKit::Entry Doors() const override {
 		if (SwitchMode() != Mode::On) return {};
 		return {-15, {                    // DESIGN: the widget's layer
-			{"step", "", "", {"hudCursor.forced", "hudCursor.mode", "hudQueueEdit.Dragging", "hudQueueEdit.Hovering"}},
+			{"step", "", "", {"hudCursor.forced", "hudCursor.mode", "hudQueueEdit.Dragging", "hudQueueEdit.Hovering", "hudQueueEdit.PatrolDrop"}},
 			{"start", "", "apply"},
 			{"on", "options", "apply"},
 			{"callin", "CommandNotify", "order", {"~3"}},
@@ -98,7 +98,7 @@ protected:
 	}
 	void Update(float) override {
 		CaptureTest();
-		constexpr int MODE = 1, DRAGGING = 2, HOVERING = 3;                    // DESIGN: pass places
+		constexpr int MODE = 1, DRAGGING = 2, HOVERING = 3, PATROL_DROP = 4;                    // DESIGN: pass places
 		if (size != Wanted()) Apply(false);
 		SyncDevice();
 		mark.reset();
@@ -114,13 +114,14 @@ protected:
 		s.active = active;
 		if (s.forced.empty() && !mode && !m.middle) {
 			s.wpDrag = ArgBool(DRAGGING);
+			s.wpPatrol = s.wpDrag && ArgBool(PATROL_DROP);
 			s.wpHover = !m.left && active.value_or(0) == 0 && ArgBool(HOVERING);
 			if (s.wpHover) s.active.reset();
 			Gather(s, m, active);
 		}
 		const auto name = I::PickCursor(s);
 		if (name.empty()) return;
-		const bool whole = !s.forced.empty() || name == "Fight" || name == "Attack" || name == "Move" || name == "Reclaim" || name.starts_with("Sp");
+		const bool whole = !s.forced.empty() || name == "Fight" || name == "Attack" || name == "Move" || name == "Patrol" || name == "Reclaim" || name.starts_with("Sp");
 		Call("Spring.SetMouseCursor", {whole ? name : I::CursorName(name)});
 	}
 	int Event(const std::string& name) override {
