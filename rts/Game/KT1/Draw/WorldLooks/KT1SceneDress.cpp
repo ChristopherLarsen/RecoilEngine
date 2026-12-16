@@ -168,6 +168,10 @@ private:
 			if (!ctx.view.Status(id, unit) || !unit.inLos) continue;
 			Pad pad = PadOf(ctx.view, unit.defId);
 			if (pad.halfX <= 0.0f) continue;
+			// In sight does not imply drawn. Hidden structures must neither
+			// paint a pad nor reveal their footprint by clearing ground clutter.
+			UnitView visible;
+			if (!ctx.view.Unit(id, visible) || visible.hidden) continue;
 			if (unit.hasFront && std::abs(unit.front.x) > std::abs(unit.front.z)) std::swap(pad.halfX, pad.halfZ);
 			const float x = unit.drawPos.x, z = unit.drawPos.z;
 			if (Wet(ctx.view, x, z) || !HudMarks::InView(x, unit.drawPos.y, z, std::max(pad.halfX, pad.halfZ))) continue;
