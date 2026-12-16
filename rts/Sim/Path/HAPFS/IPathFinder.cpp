@@ -2,6 +2,7 @@
 
 #include "IPathFinder.h"
 #include "PathFinderDef.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
 #include "PathLog.h"
 #include "Sim/Path/HAPFS/PathGlobal.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
@@ -149,15 +150,18 @@ IPath::SearchResult IPathFinder::GetPath(
 	// }
 
 
-	const CPathCache::CacheItem& ci = GetCache(mStartBlock, goalBlock, pfDef.sqGoalRadius, moveDef.pathType, pfDef.synced);
-
-	if (ci.pathType != -1) {
-		path = ci.path;
-		return ci.result;
+	// The cache key has neither the live playable rectangle nor the exact start within this block.
+	const bool cacheable = !KT1::Core::TerrainTypes::PathBounds().bounded;
+	if (cacheable) {
+		const CPathCache::CacheItem& ci = GetCache(mStartBlock, goalBlock, pfDef.sqGoalRadius, moveDef.pathType, pfDef.synced);
+		if (ci.pathType != -1) {
+			path = ci.path;
+			return ci.result;
+		}
 	}
 
 	// supcom (SupComPathBatch.h, PathBatchCache): an earlier request of this frame's serial batch with the same key
-	const bool batch = (BLOCK_SIZE != 1) && SupComPathBatch::Active();
+	const bool batch = cacheable && (BLOCK_SIZE != 1) && SupComPathBatch::Active();
 	if (batch) {
 		if (const CPathCache::CacheItem* bi = SupComPathBatch::Find(BLOCK_SIZE, mStartBlock, goalBlock, pfDef.sqGoalRadius, moveDef.pathType, pfDef.synced)) {
 			path = bi->path;
@@ -175,7 +179,7 @@ IPath::SearchResult IPathFinder::GetPath(
 		//if (ci.pathType == -1)
 		// When the MT 'Pathing System' is running, it will handle updating the cache separately.
 		// supcom hook (SupComThreading.h, PathCacheMainThreadOnly): only the main thread adds to the shared cache
-		if ((!SupComThreading::PathCacheMainThreadOnly() || ThreadPool::GetThreadNum() == 0) && !ThreadPool::IsInMultiThreadedSection())
+		if (cacheable && (!SupComThreading::PathCacheMainThreadOnly() || ThreadPool::GetThreadNum() == 0) && !ThreadPool::IsInMultiThreadedSection())
 			AddCache(&path, result, mStartBlock, goalBlock, pfDef.sqGoalRadius, moveDef.pathType, pfDef.synced);
 		if (batch)
 			SupComPathBatch::Add(BLOCK_SIZE, path, result, mStartBlock, goalBlock, pfDef.sqGoalRadius, moveDef.pathType, pfDef.synced);

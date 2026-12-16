@@ -16,6 +16,7 @@
 #include "IPath.h"
 #include "PathConstants.h"
 #include "PathFinderDef.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
 #include "PathLog.h"
 #include "Sim/Path/HAPFS/PathGlobal.h"
 #include "PathMemPool.h"
@@ -924,6 +925,8 @@ void PathingState::PromotePathForCurrentFrame(
 	)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// Match IPathFinder's cache bypass when a script limits the playable area.
+	if (KT1::Core::TerrainTypes::PathBounds().bounded) return;
 	int2 strtBlock = {int(startPosition.x / BLOCK_PIXEL_SIZE), int(startPosition.z / BLOCK_PIXEL_SIZE)};;
 	int2 goalBlock = {int(goalPosition.x / BLOCK_PIXEL_SIZE), int(goalPosition.z / BLOCK_PIXEL_SIZE)};
 

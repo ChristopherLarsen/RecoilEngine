@@ -3,6 +3,7 @@
 #include "PathEstimator.h"
 // #include "PathFinder.h"
 #include "PathFinderDef.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
 #include "PathLog.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
@@ -16,6 +17,14 @@
 //#define ENABLE_NETLOG_CHECKSUM 1
 
 namespace HAPFS {
+
+// Only the coarse topology build sets skipSubSearches. A live query may have no owner.
+static bool InSearchArea(const CPathFinderDef& query, const MoveDef& moveDef, const int2 square) {
+	if (!query.WithinConstraints(square)) return false;
+	return query.skipSubSearches || KT1::Core::TerrainTypes::PathBounds().AllowsStep(
+		query.wsStartPos.x, query.wsStartPos.z, square.x * SQUARE_SIZE, square.y * SQUARE_SIZE,
+		std::max(moveDef.xsize, moveDef.zsize) * SQUARE_SIZE);
+}
 
 // PCMemPool pcMemPool;
 // PEMemPool peMemPool;
@@ -436,7 +445,7 @@ bool CPathEstimator::TestBlock(
 	}
 
 	// check if the block is outside constraints
-	if (!peDef.WithinConstraints(testBlockSquare)) {
+	if (!InSearchArea(peDef, moveDef, testBlockSquare)) {
 		blockStates.nodeMask[testBlockIdx] |= PATHOPT_BLOCKED;
 		dirtyBlocks.push_back(testBlockIdx);
 		return false;
@@ -556,7 +565,7 @@ bool CPathEstimator::TestBlockReachability(
 	assert(testBlockIdx < (*psBlockStates).peNodeOffsets[moveDef.pathType].size());
 	const int2 testBlockSquare = (*psBlockStates).peNodeOffsets[moveDef.pathType][testBlockIdx];
 
-	if (!peDef.WithinConstraints(testBlockSquare))
+	if (!InSearchArea(peDef, moveDef, testBlockSquare))
 		return false;
 
 	return (DoBlockSearch(owner, moveDef, peDef.wsStartPos, SquareToFloat3(testBlockSquare)) == IPath::Ok);

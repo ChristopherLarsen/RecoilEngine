@@ -79,6 +79,19 @@ KT1_RATE_CASE("TERRAIN-TYPES-HEALTH", "lava takes 0.021 x maxHealth x 1.05 s per
 	KT1_CHECK_EQ(visits, 46);    // 45 periods leave 7.75 health, the 46th kills
 }
 
+KT1_CASE("TERRAIN-PATH-BOUNDS", "04-047: route nodes stay inside the playable rectangle by footprint span") {
+	const PlayableRect limited{true, 80, 40, 240, 200};
+	KT1_CHECK(limited.AllowsStep(120, 120, 88, 192, 8));   // exact contact
+	KT1_CHECK(!limited.AllowsStep(120, 120, 88, 192, 16));
+	KT1_CHECK(!limited.AllowsStep(120, 120, 79, 120, 8));   // detour outside, even with a valid final goal
+	KT1_CHECK(!limited.AllowsStep(120, 120, 233, 120, 8));
+	KT1_CHECK(!limited.AllowsStep(120, 120, 120, 47, 8));
+	KT1_CHECK(!limited.AllowsStep(120, 120, 120, 193, 8));
+	KT1_CHECK(limited.AllowsStep(40, 120, 48, 120, 8));     // spawned outside, able to return
+	KT1_CHECK(limited.AllowsStep(80, 120, 120, 120, 8));
+	KT1_CHECK(PlayableRect{}.AllowsStep(120, 120, 48, 120, 8));
+}
+
 KT1_CASE("TERRAIN-TYPES-ORDER", "move, patrol, fight and attack orders onto a blocking cell are refused, onto a free cell allowed") {
 	const Table table = LavaTable();
 	const std::vector<uint8_t> grid = Grid();

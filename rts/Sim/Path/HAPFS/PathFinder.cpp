@@ -5,6 +5,7 @@
 
 #include "PathFinder.h"
 #include "PathFinderDef.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
 #include "PathFlowMap.hpp"
 #include "PathHeatMap.h"
 #include "PathLog.h"
@@ -136,7 +137,8 @@ IPath::SearchResult CPathFinder::DoRawSearch(
 	const CSolidObject* owner
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!moveDef.allowRawMovement)
+	if (!moveDef.allowRawMovement || (!pfDef.skipSubSearches && !KT1::Core::TerrainTypes::PathBounds().AllowsStep(
+		pfDef.wsStartPos.x, pfDef.wsStartPos.z, pfDef.wsGoalPos.x, pfDef.wsGoalPos.z, std::max(moveDef.xsize, moveDef.zsize) * SQUARE_SIZE)))
 		return IPath::Error;
 
 	int curThread = ThreadPool::GetThreadNum();
@@ -256,6 +258,10 @@ void CPathFinder::TestNeighborSquares(
 		sqState.insideMap &= (static_cast<unsigned int>(ngbSquareCoors.x) < nbrOfBlocks.x);
 		sqState.insideMap &= (static_cast<unsigned int>(ngbSquareCoors.y) < nbrOfBlocks.y);
 
+		// Skip topology precomputation only. Lua requests can have no owner.
+		if (!pfDef.skipSubSearches && !KT1::Core::TerrainTypes::PathBounds().AllowsStep(pfDef.wsStartPos.x, pfDef.wsStartPos.z,
+				ngbSquareCoors.x * SQUARE_SIZE, ngbSquareCoors.y * SQUARE_SIZE, std::max(moveDef.xsize, moveDef.zsize) * SQUARE_SIZE))
+			sqState.insideMap = false;
 		if (!sqState.insideMap)
 			continue;
 

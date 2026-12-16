@@ -102,7 +102,21 @@ constexpr int CMD_ATTACK = 20;               // DESIGN: engine fact
 struct PlayableRect {
 	bool bounded = false;                    // false: the whole map
 	float x0 = 0, z0 = 0, x1 = 0, z1 = 0;      // world x, z, used only when bounded
+	// 04-047: use the larger path footprint span on both axes. An outside
+	// start can route back in. Search radius relaxation leaves this gate intact.
+	bool Fits(float x, float z, float span) const {
+		return x - span >= x0 && x + span <= x1 && z - span >= z0 && z + span <= z1;
+	}
+	bool AllowsStep(float fromX, float fromZ, float toX, float toZ, float span) const {
+		return !bounded || !Fits(fromX, fromZ, span) || Fits(toX, toZ, span);
+	}
 };
+
+// MapTerrain owns this copy. Path workers read it between synced updates.
+inline PlayableRect& PathBounds() {
+	static PlayableRect bounds;
+	return bounds;
+}
 
 // Whether an order with the given id and parameters, aimed at world (x, z), passes the gate: build orders (id < 0)
 // and the ground orders (move, patrol, fight, attack) must lie in the playable rectangle when there is one; a ground

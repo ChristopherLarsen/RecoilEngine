@@ -2,6 +2,7 @@
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "SupComGroundMoveType.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
 #include "Game/KT1/Core/SubDive/SubDiveHeight.h"   // KT1 hook: seabed-following dive height (03-119)
 #include "Game/KT1/Core/SubDive/DiveState.h"   // KT1 hook: shallow dive end (03-071)
 #include "Game/KT1/Core/Move/UprightSink.h"   // KT1 hook: upright sink (03-076/078)
@@ -993,6 +994,10 @@ void CSupComGroundMoveType::KeepInsideMap()
 bool CSupComGroundMoveType::FootprintBlocked(const float3& pos) const
 {
 	const MoveDef* md = owner->moveDef;
+
+	if (!KT1::Core::TerrainTypes::PathBounds().AllowsStep(owner->pos.x, owner->pos.z, pos.x, pos.z,
+			std::max(md->xsize, md->zsize) * SQUARE_SIZE))
+		return true;
 
 	// axis-aligned footprint, turned with the unit's facing
 	const bool alongX = (math::fabs(flatFrontDir.x) > math::fabs(flatFrontDir.z));

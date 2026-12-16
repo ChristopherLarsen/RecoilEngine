@@ -53,10 +53,13 @@ class MapTerrain : public Rule {
 public:
 	MapTerrain() : Rule({NAME, 1, true, "", true, true, false, Core::Registry::Persist::Saved}) {}
 
+	~MapTerrain() override { Core::TerrainTypes::PathBounds() = {}; }
+
 	void Start() override {
 		FillCoreTable();   // outside the Write gate (see FillCoreTable)
 		const MapOverlay::Row& row = MapOverlay::Current();
 		std::copy(row.playable, row.playable + RECT, play);
+		UpdatePathBounds();
 		painted = false;
 		published = false;
 		Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) {
@@ -82,6 +85,8 @@ public:
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		if (version != SAVE_VERSION) return false;
 		for (float& v : play) v = in.F32();
+		if (!in.Ok()) return false;
+		UpdatePathBounds();
 		FillCoreTable();   // rebuilt on load, as the painted type map is (neither is saved)
 		painted = false;   // the type table is not in a saved game
 		published = false;
@@ -95,6 +100,10 @@ public:
 	}
 
 private:
+	void UpdatePathBounds() const {
+		Core::TerrainTypes::PathBounds() = {SwitchMode() == Mode::On && Bounded(), play[0], play[1], play[2], play[3]};
+	}
+
 	bool Bounded() const { return play[2] > play[0] && play[3] > play[1]; }
 
 	// the gate decision itself is Core::TerrainTypes::OrderAllowed (tested engine-free); this only hands it the
@@ -185,7 +194,10 @@ private:
 	static int LSetPlayable(lua_State* L) {
 		MapTerrain* self = Self(L);
 		if (self == nullptr || !CLuaHandle::GetHandleSynced(L)) return 0;
-		for (int i = 0; i < RECT; ++i) self->play[i] = luaL_checkfloat(L, i + 1);
+		float next[RECT];
+		for (int i = 0; i < RECT; ++i) next[i] = luaL_checkfloat(L, i + 1);
+		std::copy(next, next + RECT, self->play);
+		self->UpdatePathBounds();
 		self->changed = true;
 		self->published = false;
 		return 0;
