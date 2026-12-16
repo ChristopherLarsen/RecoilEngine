@@ -684,6 +684,18 @@ void CMobileCAI::ExecuteFight(Command& c)
 
 		CUnit* enemy = CGameHelper::GetClosestValidTarget(curPosOnLine, searchRadius, owner->allyteam, this);
 
+		// ORD-004-Q: ending the diversion alone is insufficient. The same
+		// update can start it again before the unit takes a step home.
+		// Bound new detours by the actual patrol loop on the way back too.
+		if (enemy != nullptr && c.IsInternalOrder() && KT1OnPatrol(commandQue)) {
+			const float limit = KT1::Orders::PatrolPursuitLimit(KT1::Doors::Now());
+			const auto outside = [&](const float3& point) {
+				return KT1RouteSqDist(commandQue, point, commandPos1, commandPos2) > Square(limit);
+			};
+			if (limit > 0.0f && (outside(owner->pos) || outside(enemy->GetErrorPos(owner->allyteam, false))))
+				enemy = nullptr;
+		}
+
 		if (enemy != nullptr) {
 			// KT1 hook: ORD-004 v6 R8, a patrolling unit goes on to its next patrol point after the fight
 			if (!(KT1::Orders::PatrolGoesOn(KT1::Doors::Now()) && KT1OnPatrol(commandQue)))
