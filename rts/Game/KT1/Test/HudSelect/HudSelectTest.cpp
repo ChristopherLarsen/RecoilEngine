@@ -121,6 +121,18 @@ KT1_CASE("HUD-SELECT-GROUPS", "membership of several groups, stealing, deaths an
 	KT1_CHECK(g.Members(1, alive).empty());
 }
 
+KT1_CASE("HUD-SELECT-CONTROL", "17-184/191: transfer drops every group and the previous selection only on loss of control") {
+	Groups g;
+	g.Assign(1, {2, 5}, false);
+	g.Assign(2, {5}, false);
+	std::optional<Units> previous = Units{5, 2};
+	g.Transferred(5, true, previous);
+	KT1_CHECK(g.Of(5) == Units({1, 2}) && previous == Units({5, 2}));
+	g.Transferred(5, false, previous);
+	KT1_CHECK(g.Of(5).empty() && !g.All().contains(2));
+	KT1_CHECK(g.Of(2) == Units{1} && previous == Units{2});
+}
+
 KT1_CASE("HUD-SELECT-LABELS", "overhead set and control group labels follow multiple memberships in hotkey order") {
 	Groups g;
 	g.Assign(0, {5}, false);

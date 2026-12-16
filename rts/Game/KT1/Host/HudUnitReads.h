@@ -19,6 +19,7 @@ std::vector<int> BuildOptions(int def);                 // UnitDefs[id].buildOpt
 int Count();                                            // UnitDefs' highest id
 bool KnownFake(int unit);                               // an intel fake whose kind this client sees: its own army, allies, the full view
 bool Selectable(int unit);
+bool CanSelectTeam(int team);   // includes full-select observers and armies under shared control
 bool Valid(int unit);                                   // Spring.ValidUnitID and not dead
 const Def* Of(lua_State* L, int unit);                  // the definition of an allied unit
 std::vector<int> OfTeam(int team);
@@ -80,7 +81,7 @@ std::vector<Lift> Lifts(lua_State* L, const std::vector<int>& units);
 std::vector<Lift> SmartLifts(lua_State* L, const std::vector<int>& units);   // which empty flying transport of these takes which other
 bool Drawn(int unit);                                       // a unit of mine Spring.GetVisibleUnits lists
 std::optional<int> UnitAt(int x, int y);                    // Spring.TraceScreenRay's unit at a window point from the top left
-std::vector<int> InRectangle(lua_State* L, float x1, float y1, float x2, float y2);   // my units, Spring.GetUnitsInScreenRectangle
+std::vector<int> InRectangle(lua_State* L, float x1, float y1, float x2, float y2);   // selectable armies, Spring.GetUnitsInScreenRectangle
 std::optional<Spot> Ground(int x, int y);                   // Spring.TraceScreenRay(x, y, true) of a window point from the top left
 
 struct Pressed { bool alt = false, ctrl = false, shift = false; };

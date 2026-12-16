@@ -126,6 +126,7 @@ protected:
 			{"callin", "MousePress", "refuse", {"hudPlacement.Dragging", "hudPlacement.Stamp"}},
 			{"callin", "CommandNotify", "orders"},
 			{"callin", "UnitDestroyed", "destroyed"},
+			{"callin", "UnitTaken", "transferred"},
 			{"callin", "UnitCreated", "created"},
 			{"callin", "UnitFromFactory", "made"},
 			{"callin", "DrawScreen", "groupnames"},
@@ -196,7 +197,7 @@ protected:
 			RefreshBar();
 		} else if (name == "set") {
 			const bool silent = ArgBool(1);
-			const auto units = silent ? Listed(2) : Seen();   // DESIGN: argument place
+			const auto units = silent ? Listed(2) : M::Selection();   // DESIGN: argument place
 			groups.Assign(a, units, Steal());
 			if (!silent && !units.empty()) Cue("group_assign");
 			RefreshBar();
@@ -204,7 +205,7 @@ protected:
 			Recall(a, ArgString(1), true);
 			RefreshBar();
 		} else if (name == "append" || name == "combine") {
-			groups.Add(a, Seen(), Steal());
+			groups.Add(a, M::Selection(), Steal());
 			if (name == "combine") Recall(a, "recall");
 			RefreshBar();
 		} else if (name == "assign") groups.Assign(a, Listed(1), Steal());
@@ -219,7 +220,12 @@ protected:
 			if (previous) U::Select(L, *previous);
 		} else if (name == "commander") Commander(ArgString(0), ArgBool(1), ArgBool(2));   // DESIGN: argument place
 		else if (name == "destroyed") {
+			if (previous) std::erase(*previous, a);
 			if (const auto was = groups.Forget(a); !was.empty()) lost[a] = {was, 0};
+		} else if (name == "transferred") {
+			// UnitTaken fires before the team field changes.
+			enum { UNIT, DEF, OLD_TEAM, NEW_TEAM };
+			groups.Transferred(a, U::CanSelectTeam(static_cast<int>(ArgNumber(NEW_TEAM))), previous);
 		} else if (name == "created") fresh.push_back(a);
 		else if (name == "fromfactory") {
 			const bool own = ArgNil(1) || ArgNumber(1) == static_cast<float>(M::MyTeam());
@@ -338,7 +344,7 @@ private:
 		}
 		HudDraw::End();
 	}
-	Units Members(int g) { return groups.Members(g, [](int u) { return U::Valid(u); }); }
+	Units Members(int g) { return groups.Members(g, [](int u) { return U::Valid(u) && U::CanSelectTeam(U::TeamOf(u)); }); }
 
 	// what the player sees as selected: my units, then the inspected ones
 	Units Seen() {
@@ -356,7 +362,7 @@ private:
 	}
 	Units Boxable(const Units& list, bool shift = false) const {
 		return S::Boxable(list, shift, [this, shift](int u) -> std::optional<int> {
-			if (U::TeamOf(u) != M::MyTeam() || !U::Selectable(u) || U::Transporter(u)) return {};
+			if (!U::CanSelectTeam(U::TeamOf(u)) || !U::Selectable(u) || U::Transporter(u)) return {};
 			const auto* d = U::Of(L, u);
 			if (d == nullptr) return {};
 			if (shift) return 0;
@@ -364,9 +370,9 @@ private:
 			return ranks.Rank(*d);
 		});
 	}
-	Units OfKind(const U::Def* def) const {
+	Units OfKind(const U::Def* def, int team) const {
 		Units out;
-		for (const int u: U::OfTeam(M::MyTeam())) if (U::Of(L, u) == def) out.push_back(u);
+		if (def != nullptr) for (const int u: U::OfTeam(team)) if (U::Of(L, u) == def && U::Selectable(u) && !U::Transporter(u)) out.push_back(u);
 		return out;
 	}
 
@@ -419,7 +425,11 @@ private:
 			return;
 		}
 		const auto u = U::UnitAt(static_cast<int>(p->x), static_cast<int>(p->y));
-		if (u && !armed && U::TeamOf(*u) != M::MyTeam()) {
+		if (u && !U::Selectable(*u)) {
+			lastClick.reset();
+			return;
+		}
+		if (u && !armed && !U::CanSelectTeam(U::TeamOf(*u))) {
 			lastClick.reset();
 			Seen();
 			Inspect(keys.shift ? S::Toggled(inspected, *u) : Units{*u});
@@ -431,8 +441,8 @@ private:
 			const bool twice = lastClick && lastClick->first == *u && now - lastClick->second <= DOUBLE_CLICK;
 			if (twice) lastClick.reset();
 			else lastClick = {*u, now};
-			const auto all = keys.ctrl ? OfKind(U::Of(L, *u)) : Units{};
-			const auto shown = twice && !keys.ctrl ? U::SameInView(L, M::MyTeam(), *u) : Units{};
+			const auto all = keys.ctrl ? OfKind(U::Of(L, *u), U::TeamOf(*u)) : Units{};
+			const auto shown = twice && !keys.ctrl ? U::SameInView(L, U::TeamOf(*u), *u) : Units{};
 			U::Select(L, S::Click(p->before, *u, {keys.shift, keys.ctrl}, twice, [this](int v) { return U::Of(L, v); }, all, shown));
 		}
 		if (!u) {
@@ -459,7 +469,7 @@ private:
 		if (mode != "factories" && mode != "add") {
 			if (recallTaps.Tap(g, HudKit::Now(), ProfileNumber("grouptapdecay", DOUBLE_TAP_MS)))
 				JumpTo(pick, ProfileString("grouptap"));
-			previous = Seen();
+			previous = M::Selection();
 		}
 		U::Select(L, pick, mode == "add");
 		if (quiet) Call("WG.soundNative.QuietSelection");
@@ -530,7 +540,7 @@ private:
 
 	void Bar(int g, int button, S::Mods mods) {
 		const auto action = S::BarAction(button, mods);
-		if (action == "append") groups.Add(g, Seen(), Steal());
+		if (action == "append") groups.Add(g, M::Selection(), Steal());
 		else Recall(g, action);
 	}
 	void RefreshBar() {

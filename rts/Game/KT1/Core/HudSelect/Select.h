@@ -216,6 +216,13 @@ public:
 		for (const int n: was) if (auto& set = sets[n]; set.erase(u) > 0 && set.empty()) sets.erase(n);
 		return was;
 	}
+	// Unlike destruction during an upgrade, a handover must not leave a
+	// replacement record behind, even if that unit later returns.
+	void Transferred(int u, bool stillSelectable, std::optional<Units>& previous) {
+		if (stillSelectable) return;
+		Forget(u);
+		if (previous) std::erase(*previous, u);
+	}
 	void Join(int u, const Units& groups) { for (const int n: groups) sets[n].insert(u); }
 	// REQ UI-HANDOFF v7 UI-111. Inheritance copies all memberships without stealing from the factory.
 	void Produced(int unit, int factory, bool own, bool inherit) {
