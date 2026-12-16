@@ -15,11 +15,18 @@
 
 namespace KT1::Core::Economy {
 
+constexpr uint32_t MIN_SAVE_VERSION = 2;
 constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: 2 added infinite generators, 3 adds natural producers to the converter flag byte
 
 struct SaveAccess {
 	static void Save(const EconomyStep& step, Registry::Writer& out);
 	static bool Load(EconomyStep& step, Registry::Reader& in);
+	// v2 kept the converter byte but had no natural-producer bit. The host has already restored unit definitions.
+	static void RestoreProducerFlags(EconomyStep& step, uint32_t version, bool (*natural)(UnitId)) {
+		if (version != 2) return;
+		auto& ledger = step.Units();
+		for (const UnitId id : ledger.Producers()) ledger.At(id).def.natural = natural(id);
+	}
 };
 
 } // namespace KT1::Core::Economy

@@ -19,6 +19,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
 #include "System/StringHash.h"
 #include "System/TimeProfiler.h"
@@ -64,6 +65,11 @@ CE::DefEconomy Read(const UnitDef& def) {
 }
 
 } // namespace
+
+bool NaturalProducerOnLoad(int32_t id) {
+	const CUnit* unit = unitHandler.GetUnit(id);
+	return unit != nullptr && unit->unitDef != nullptr && Read(*unit->unitDef).natural;
+}
 
 bool System::Checking() const { return Check::InCheck(NAME); }
 

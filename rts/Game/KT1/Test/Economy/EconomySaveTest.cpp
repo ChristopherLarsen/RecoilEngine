@@ -6,6 +6,7 @@
 #include <set>
 
 #include "Game/KT1/Core/Economy/EconomySave.h"
+#include "Game/KT1/Core/Registry/SaveBlock.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -139,6 +140,37 @@ KT1_CASE("ECOS-NATURAL", "09-012/013: losing upkeep never takes down a command u
 	KT1_CHECK(units.Produces(1) && !units.Produces(2));
 	units.SetProductionOff(1, true);
 	KT1_CHECK(units.Booked(1).e == 0);
+}
+
+KT1_CASE("ECOS-V2-PRODUCER", "version 2 producers regain their definition flags and settle through a blackout") {
+	EconomyStep old, loaded;
+	old.Init(8, 2, Values());
+	DefEconomy def;
+	def.engineMake = {1, 20};
+	old.Units().Finished(1, def);
+	def.converter = true;
+	old.Units().Finished(2, def);
+	for (const auto id : {1, 2}) {
+		old.Units().AddUpkeep(id, {0, 40});
+		old.Units().At(id).upkeep.on = false;
+	}
+	// A clear natural bit gives exactly the two original v2 converter encodings.
+	loaded.Init(8, 2, Values());
+	const auto why = KT1::Core::Registry::RestoreChunk({{"Economy", 2, Saved(old)}}, "Economy", MIN_SAVE_VERSION, SAVE_VERSION,
+		[&](Reader& r, uint32_t version) {
+			if (!SaveAccess::Load(loaded, r)) return false;
+			SaveAccess::RestoreProducerFlags(loaded, version, [](UnitId id) { return id == 1; });
+			return true;
+		});
+	KT1_CHECK(why.empty());
+	SaveAccess::RestoreProducerFlags(loaded, SAVE_VERSION, [](UnitId) { return false; });
+	KT1_CHECK(loaded.Units().Produces(1) && !loaded.Units().Produces(2) && loaded.Units().At(2).def.converter);
+	Game game;
+	game.team = {{1, 0}, {2, 0}};
+	game.stored[0] = {};
+	Settle(loaded, game, 3);
+	KT1_CHECK(loaded.Units().BookedSettles(1) == 1 && loaded.Units().BookedSettles(2) == 0);
+	KT1_CHECK(game.stored[0].m > 0.09f && game.stored[0].m < 0.11f);
 }
 
 KT1_CASE("ECOS-SAVE-REFUSE", "a step with another unit limit or team count, or a cut chunk, is refused") {

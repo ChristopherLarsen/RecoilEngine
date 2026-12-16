@@ -25,6 +25,7 @@
 #include "System/Log/ILog.h"
 
 namespace KT1 {
+namespace Economy { bool NaturalProducerOnLoad(int32_t id); }   // EconomySystem.cpp, v2 save migration
 namespace {
 
 class EconomyRule : public Rule {
@@ -45,10 +46,13 @@ public:
 
 	void PushLua(lua_State* L) override { Economy::PushEconomyBridge(L); }
 
+	uint32_t MinLoadVersion() const override { return Core::Economy::MIN_SAVE_VERSION; }
 	uint32_t SaveVersion() const override { return Core::Economy::SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { if (system) system->Save(out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
-		return system && (version == 2 || version == Core::Economy::SAVE_VERSION) && system->Load(in);
+		if (!system || version < MinLoadVersion() || version > SaveVersion() || !system->Load(in)) return false;
+		Core::Economy::SaveAccess::RestoreProducerFlags(system->Core(), version, Economy::NaturalProducerOnLoad);
+		return true;
 	}
 
 	Economy::System* State() { return system.get(); }
