@@ -47,6 +47,15 @@ inline std::string WeaponRole(const std::string& targets, const std::string& arc
 	if (!ground && !has("air") && (has("under water") || has("water surface") || has("sea floor"))) return "antinaval";
 	return arc == "high" || artillery == "1" || high ? "indirect" : "direct";
 }
+// The shipped defence overlays use KT1 category tags, including on units that
+// do not set the engine's native interceptor flag.
+inline std::string OverlayRole(const std::string& targets, const std::string& arc, const std::string& artillery, bool high, bool interceptor) {
+	if (interceptor || targets.starts_with("incoming ")) return "defence";
+	return WeaponRole(targets, arc, artillery, high);
+}
+inline bool WeakOverlay(float group, float strongest, bool exempt, const std::string& role) {
+	return !exempt && role != "defence" && group < 0.2f * strongest;
+}
 inline std::string FilterOf(const std::string& role, bool interceptor) {
 	if (interceptor) return "defence";
 	return role == "stealth_radar" || role == "stealth_sonar" || role == "cloak_field" || role == "jam" ? "counter" : role;

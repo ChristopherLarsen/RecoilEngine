@@ -79,10 +79,7 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 	if (d == nullptr) return out;
 	const auto* u = unit >= 0 ? Unit(unit) : nullptr;
 	const bool live = u && (gu->spectatingFullView || u->allyteam == gu->myAllyTeam) && u->unitDef == d;
-	// port 06-093: a weapon whose range group (the ring role) deals under a share of the strongest group's DPS gets no
-	// ring; never for countermeasures (interceptors) or commanders. PARITY:06-093 share 0.19 (the
-	// original flags a category weak under one fifth of the top category's summed DPS)
-	constexpr float WEAK_SHARE = 0.19f;
+	// 06-093: compare the aggregate for each visible overlay category.
 	const auto dps = [](const WeaponDef* w) {
 		return w->damages.GetDefault() * w->salvosize * w->projectilespershot / std::max(w->reload, 0.01f);
 	};
@@ -91,19 +88,20 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 			const auto f = w->customParams.find(key);
 			return f == w->customParams.end() ? std::string() : f->second;
 		};
-		return Core::Input::WeaponRole(p("targets"), p("arc"), p("artillery"), w->highTrajectory == 1);
+		return Core::Input::OverlayRole(p("targets"), p("arc"), p("artillery"), w->highTrajectory == 1, w->interceptor > 0);
 	};
 	const unsigned int exemptCats = CCategoryHandler::Instance()->GetCategory("COMMAND") | CCategoryHandler::Instance()->GetCategory("STRATEGIC");
 	const bool exempt = (d->category & exemptCats) != 0;   // PARITY:06-093: commanders and strategic units keep every ring
 	std::map<std::string, float> groupDps;
 	float top = 0.0f;
 	for (unsigned i = 0; i < d->NumWeapons(); ++i)
-		if (const auto* w = d->GetWeapon(i).def; w != nullptr && w->range > 0.0f && w->interceptor == 0)
+		if (const auto* w = d->GetWeapon(i).def; w != nullptr && w->range > 0.0f && !w->isShield)
 			top = std::max(top, groupDps[roleOf(w)] += dps(w));
 	for (unsigned i = 0; i < d->NumWeapons(); ++i) {
 		const auto* w = d->GetWeapon(i).def;
-		if (w == nullptr || w->range <= 0.0f) continue;
-		if (!exempt && w->interceptor == 0 && groupDps[roleOf(w)] < WEAK_SHARE * top) continue;
+		if (w == nullptr || w->range <= 0.0f || w->isShield) continue;
+		const auto role = roleOf(w);
+		if (Core::Input::WeakOverlay(groupDps[role], top, exempt, role)) continue;
 		const auto param = [&](const char* key) {
 			const auto found = w->customParams.find(key);
 			return found == w->customParams.end() ? std::string() : found->second;
@@ -113,8 +111,8 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 		const float reach = slot && slot->weaponDef == w ? slot->range : w->range;
 		if (reach <= 0.0f) continue;
 		r.SetRadii(reach, std::strtof(param("range_min").c_str(), nullptr));
-		r.role = Core::Input::WeaponRole(param("targets"), param("arc"), param("artillery"), w->highTrajectory == 1);
-		r.interceptor = w->interceptor > 0;
+		r.role = role;
+		r.interceptor = role == "defence";
 		out.push_back(r);
 	}
 	return out;
