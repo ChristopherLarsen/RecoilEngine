@@ -83,18 +83,20 @@ void Abilities::Created(int32_t id, int32_t def) {
 	if (state.Of(def).carrier && state.carriers.count(id) == 0) Register(id, def, false);   // a fixture carrier registers itself
 }
 
-void Abilities::SpawnDrone(int32_t id) {
+bool Abilities::SpawnDrone(int32_t id) {
 	const UnitDef* def = unitDefHandler->GetUnitDefByID(state.droneDef);
-	const CUnit* u = Doors::Unit(id);
-	if (def == nullptr || u == nullptr) return;
+	CUnit* u = Doors::Unit(id);
+	if (def == nullptr || u == nullptr) return false;
 	const size_t k = state.stations[id].drones.size() + 1;
 	const float a = 2 * math::PI * Count(k) / static_cast<float>(std::max(1, state.stations[id].want));   // DESIGN: a whole turn
 	const CUnit* d = Doors::Create(def, u->pos.x + ORBIT * math::cos(a), u->pos.y, u->pos.z + ORBIT * math::sin(a), 0, u->team);
-	if (d == nullptr) return;
+	if (d == nullptr) return false;
 	state.stations[id].drones.push_back(d->id);
 	state.droneOwner[d->id] = id;
+	Doors::Param(*u, "spc_drones_alive", Count(state.stations[id].drones.size()));
 	if (CUnit* du = Doors::Unit(d->id)) Doors::Param(*du, "spc_drone_owner", static_cast<float>(id));   // port 17-131: the panel's select-drones tile finds them by it
 	Note("no_wreck", {static_cast<float>(d->id)});
+	return true;
 }
 
 void Abilities::Finished(int32_t id, int32_t def) {
@@ -173,8 +175,9 @@ void Abilities::Rebuild() {
 		const CUnit* u = Doors::Unit(id);
 		if (u == nullptr) continue;
 		const std::optional<AB::Kind>& k = state.Of(u->unitDef->id).kind;
-		if (!k || static_cast<int32_t>(s.drones.size()) >= s.want || Doors::Paused(*u)) continue;
+		if (!k || static_cast<int32_t>(s.drones.size()) >= s.want || u->IsStunned() || Doors::Paused(*u)) continue;
 		if (!s.job) s.job = 0.0f;
+		if (AB::DeliverDrone(s.job, *s.job, [&] { return gs->GetLuaSimFrame() % Core::Rate::Every(LOOK_S) == 0 && SpawnDrone(id); })) continue;
 		const float rate = Economy::Rate(Doors::Now(), id, u->unitDef->buildSpeed);
 		const float dp = std::min(rate / k->work / FPS, 1 - *s.job - s.pend);   // SIM-RATE-001 R9
 		if (!(dp > AB::LEAST)) continue;
@@ -239,19 +242,20 @@ bool Abilities::Register(int32_t id, int32_t def, bool upgraded) {
 	return true;
 }
 
-void Abilities::SpawnCmdDrone(int32_t id) {
+bool Abilities::SpawnCmdDrone(int32_t id) {
 	const AB::Carrier& c = state.carriers[id];
 	const UnitDef* def = unitDefHandler->GetUnitDefByID(state.Of(c.def).unit);
 	CUnit* u = Doors::Unit(id);
-	if (def == nullptr || u == nullptr) return;
+	if (def == nullptr || u == nullptr) return false;
 	const CUnit* d = Doors::Create(def, u->pos.x + OUT_X, u->pos.y + OUT_Y, u->pos.z, 0, u->team);
-	if (d == nullptr) return;
+	if (d == nullptr) return false;
 	state.carriers[id].drones.push_back(d->id);
 	state.carriers[id].spawned = gs->GetLuaSimFrame();
 	state.cmdDroneOwner[d->id] = id;
 	if (CUnit* du = Doors::Unit(d->id)) Doors::Param(*du, "spc_drone_owner", static_cast<float>(id));   // port 17-131
 	Note("no_wreck", {static_cast<float>(d->id)});   // R9
 	Doors::Param(*u, "spc_drones_alive", Count(state.carriers[id].drones.size()));
+	return true;
 }
 
 // R1, R5: the carrier now has n drone upgrades installed
@@ -317,7 +321,8 @@ void Abilities::RebuildCmd() {
 	for (auto& [id, c] : state.carriers) {
 		const AB::Def& d = state.Of(c.def);
 		const CUnit* u = Doors::Living(id);
-		if ((d.toggle && !c.toggle) || !c.kind || static_cast<int32_t>(c.drones.size()) >= state.Want(c) || u == nullptr) continue;
+		if ((d.toggle && !c.toggle) || !c.kind || static_cast<int32_t>(c.drones.size()) >= state.Want(c) || u == nullptr || u->IsStunned()) continue;
+		if (c.job && AB::DeliverDrone(c.job, c.job->progress, [&] { return gs->GetLuaSimFrame() % Core::Rate::Every(LOOK_S) == 0 && SpawnCmdDrone(id); })) continue;
 		float dp;
 		if (d.fixedTime) {
 			dp = 1 / (d.fixed * FPS);

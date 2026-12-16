@@ -108,10 +108,7 @@ void Abilities::Apply(const AB::Ask& a, float share) {
 			s.pend = s.pend - a.part;
 			if (!s.job) return;
 			s.job = *s.job + a.part * share;
-			if (*s.job < 1 - AB::DONE) return;
-			s.job.reset();
-			SpawnDrone(a.unit);
-			if (CUnit* u = Doors::Unit(a.unit)) Doors::Param(*u, "spc_drones_alive", static_cast<float>(state.stations[a.unit].drones.size()));
+			AB::DeliverDrone(s.job, *s.job, [&] { return SpawnDrone(a.unit); });
 			return;
 		}
 		case AB::AskKind::Carrier: {
@@ -120,9 +117,7 @@ void Abilities::Apply(const AB::Ask& a, float share) {
 			AB::Job& j = *it->second.job;
 			j.pend = j.pend - a.part;
 			j.progress = j.progress + a.part * share;
-			if (j.progress < 1 - AB::DONE) return;
-			it->second.job.reset();
-			SpawnCmdDrone(a.unit);
+			AB::DeliverDrone(it->second.job, j.progress, [&] { return SpawnCmdDrone(a.unit); });
 			return;
 		}
 		case AB::AskKind::Assist: {

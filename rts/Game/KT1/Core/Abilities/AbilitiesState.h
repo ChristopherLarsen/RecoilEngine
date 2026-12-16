@@ -103,6 +103,15 @@ struct Job {
 	int32_t serial = 0;
 	template<class A> void Walk(A& a) { a(progress, pend, serial); }
 };
+// A fully paid job stops spending. Keep it until creation succeeds, including
+// across a save at the unit cap. Callers retry blocked deliveries on the next scan.
+template<class T, class Spawn>
+bool DeliverDrone(std::optional<T>& job, float progress, Spawn spawn) {
+	if (!job || progress < 1 - DONE) return false;
+	if (spawn()) job.reset();
+	return true;
+}
+
 struct PodCandidate {   // 10-004: a scanned unit resolved to work, before the nearest is picked
 	bool eligible = false;
 	float distSq = 0;   // squared distance to the resolved target

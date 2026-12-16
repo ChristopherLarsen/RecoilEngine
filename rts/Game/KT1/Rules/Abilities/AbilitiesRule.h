@@ -95,8 +95,8 @@ private:
 	int UpgradeCallIn(const std::string& callin, lua_State* L, int first);
 	bool BuildCommandAllowed(int32_t u, int32_t target, bool shifted) const;   // 10-096: a build target's tab against the suite's reach
 	void PruneSuiteBuilds(const CUnit& u, const Upgraded& s);                  // 10-096: queued builds past the suite's reach
-	void SpawnDrone(int32_t u);
-	void SpawnCmdDrone(int32_t u);
+	bool SpawnDrone(int32_t u);
+	bool SpawnCmdDrone(int32_t u);
 	void Rebuild();
 	void Tend(int32_t f);
 	void RebuildCmd();
