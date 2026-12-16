@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Carry/CarryState.h" // KT1 hook: Carry (MOV-015 v5 transport hover)
 #include "Game/KT1/Core/AirMove/AirDamping.h" // KT1 hook: AirMove (MOV-012 v7 speed damping)
 #include "Game/KT1/Core/AirMove/HoverBank.h" // KT1 hook: AirMove (03-065)
+#include "Game/KT1/Core/AirMove/IdleLanding.h" // KT1 hook: AirMove (03-013)
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "SupComAirMoveType.h"
 #include "SupComAirRest.h" // supcom
@@ -702,8 +703,8 @@ void CSupComAirMoveType::UpdateFlight()
 
 	// idle: wait, then lower towards the ground and land
 	if (idle && idleStage == IDLE_WAIT && idleLandDelay >= 0.0f && !dontLand && autoLand && QueueIdle(owner)) {
-		// MOV-PAR M-1: only within the start-turn distance of the idle point (a winged aircraft circles back to it)
-		if ((gs->frameNum - idleFrame) >= idleLandDelay && goalDist <= startTurnDist) {
+		if ((gs->frameNum - idleFrame) >= idleLandDelay &&
+		    KT1::Core::AirMove::AtIdlePoint(winged, owner->commandAI->commandQue.empty(), goalDist, startTurnDist)) {
 			if (!CanLandAt(winged? goalPos: pos)) {
 				// MOV-PAR M-1: no room (or water it cannot float on): wait the delay again, then retry
 				idleFrame = gs->frameNum;
@@ -732,8 +733,11 @@ void CSupComAirMoveType::UpdateFlight()
 			h = idleHeight;
 		}
 
-		if (!hoverHold && h < LAND_HEIGHT) {
-			step.y = ref - pos.y;
+		using KT1::Core::AirMove::Touchdown;
+		const auto touchdown = KT1::Core::AirMove::CheckTouchdown(hoverHold, h, LAND_HEIGHT, [&] { return CanLandAt(pos); });
+		if (touchdown == Touchdown::Land) {
+			// Touchdown discards horizontal motion. Settle on the ground at pos, not the projected next step.
+			step.y = ReferenceHeight(pos.x, pos.z) - pos.y;
 			ApplyStep(step * UpVector);
 			owner->SetVelocityAndSpeed(ZeroVector);
 
@@ -743,7 +747,13 @@ void CSupComAirMoveType::UpdateFlight()
 			return;
 		}
 
-		newY = ref + h;
+		if (touchdown == Touchdown::Retry) {
+			idleStage = IDLE_WAIT;
+			idleFrame = gs->frameNum;
+			SetState(AIRCRAFT_FLYING);
+		} else {
+			newY = ref + h;
+		}
 	} else {
 		// towards the wanted height (cruise, or the command AI's load height) at no more than the climb rate;
 		// a transport under a load or unload order lowers at no more than its transport descent
@@ -965,9 +975,11 @@ float CSupComAirMoveType::LookAheadRef(const float3& dir, float reach) const
 
 float CSupComAirMoveType::UpdateIdleHeight()
 {
+	using KT1::Core::AirMove::IdleDescent;
+	const auto profile = KT1::Core::AirMove::DescentProfile(landDecay, landHoldHeight, idleHeight);
 	// MOV-PAR M-1: a descent speed per frame: a share of the height left, between the descent floor and the climb rate
 	// (idleHeight is then the height left, updated each frame)
-	if (landDescent > 0.0f && (landHoldHeight <= 0.0f || landDecay <= 0.0f)) {
+	if (profile == IdleDescent::Rate) {
 		const float want = idleHeight * LAND_DESCENT_SHARE * (10.0f / GAME_SPEED);
 		const float fall = std::clamp(want, landDescent, std::max(landDescent, climbRate));
 		idleHeight = std::max(0.0f, idleHeight - fall);
@@ -977,7 +989,7 @@ float CSupComAirMoveType::UpdateIdleHeight()
 	// the whole lowering is one curve in time from its start: exponential, optionally interrupted by a hold
 	const float t = gs->frameNum - idleFrame;
 
-	if (landHoldHeight <= 0.0f || idleHeight <= landHoldHeight)
+	if (profile == IdleDescent::Decay)
 		return (idleHeight * math::exp(-landDecay * t));
 
 	const float tHold = math::log(idleHeight / landHoldHeight) / std::max(landDecay, 1e-6f);

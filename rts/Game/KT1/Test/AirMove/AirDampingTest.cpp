@@ -3,9 +3,46 @@
 // CalcAirMovementDampingFactor.
 #include "Game/KT1/Core/AirMove/AirDamping.h"
 #include "Game/KT1/Core/AirMove/HoverBank.h"
+#include "Game/KT1/Core/AirMove/IdleLanding.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace AM = KT1::Core::AirMove;
+
+KT1_CASE("AIRMOVE-IDLE-POINT", "03-013 an idle hover can land after coasting beyond the stop point") {
+	// t1_air_gun_x has one footprint of depth. Only an empty hover order stops steering back.
+	constexpr float turnDistance = 2.9f * 8.0f;
+	KT1_CHECK(AM::AtIdlePoint(false, true, 40.0f, turnDistance));
+	KT1_CHECK(!AM::AtIdlePoint(false, false, 40.0f, turnDistance));
+	KT1_CHECK(!AM::AtIdlePoint(true, true, 40.0f, turnDistance));
+	KT1_CHECK(AM::AtIdlePoint(true, true, turnDistance, turnDistance));
+	KT1_CHECK(AM::AtIdlePoint(false, false, 0.0f, turnDistance));
+}
+
+KT1_CASE("AIRMOVE-IDLE-DECAY", "03-013 authored decay applies with or without a hold, missing decay uses rate descent") {
+	using AM::IdleDescent;
+	// t1_air_fight_a has decay only. t2_air_gun_a has a hold height without decay.
+	KT1_CHECK(AM::DescentProfile(0.672f / 30.0f, 0.0f, 174.4f) == IdleDescent::Decay);
+	KT1_CHECK(AM::DescentProfile(0.0f, 33.6f, 160.0f) == IdleDescent::Rate);
+	KT1_CHECK(AM::DescentProfile(0.0f, 0.0f, 80.0f) == IdleDescent::Rate);
+	// MOV-015-G/M and E fixtures start at 12 MU, with a hold at 4 MU only in E.
+	KT1_CHECK(AM::DescentProfile(2.0f / 30.0f, 0.0f, 96.0f) == IdleDescent::Decay);
+	KT1_CHECK(AM::DescentProfile(2.0f / 30.0f, 32.0f, 96.0f) == IdleDescent::Hold);
+	KT1_CHECK(AM::DescentProfile(2.0f / 30.0f, 32.0f, 32.0f) == IdleDescent::Decay);
+}
+
+KT1_CASE("AIRMOVE-TOUCHDOWN", "03-013 a landing spot occupied during descent must clear before touchdown") {
+	using AM::Touchdown;
+	int checks = 0;
+	bool free = false;
+	const auto clear = [&] { ++checks; return free; };
+	KT1_CHECK(AM::CheckTouchdown(false, 0.8f, 0.8f, clear) == Touchdown::Airborne);
+	KT1_CHECK(AM::CheckTouchdown(true, 0.0f, 0.8f, clear) == Touchdown::Airborne);
+	KT1_CHECK_EQ(checks, 0);
+	KT1_CHECK(AM::CheckTouchdown(false, 0.7f, 0.8f, clear) == Touchdown::Retry);
+	free = true;
+	KT1_CHECK(AM::CheckTouchdown(false, 0.7f, 0.8f, clear) == Touchdown::Land);
+	KT1_CHECK_EQ(checks, 2);
+}
 
 KT1_CASE("AIRMOVE-HOVER-BANK", "a hovering aircraft can bank sideways without pitching, with less lean near the ground") {
 	// t2_air_gun_x: a_pfwd=0, cruise altitude 80 elmos, bank factor 0.1 and gravity 39.2 elmos/s².
