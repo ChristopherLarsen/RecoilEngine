@@ -142,19 +142,27 @@ public:
 		}
 		return false;
 	}
-	void Kill(int32_t t, bool reclaimed, int32_t only) const {
+	void Kill(int32_t t, bool recalled) const {
 		std::vector<int32_t> ids;
-		for (const CUnit* u : unitHandler.GetUnitsByTeam(t)) if (!Fakes::Is(u) && (only == 0 || (Kinds(*u) & only) != 0)) ids.push_back(u->id);
+		for (const CUnit* u : unitHandler.GetUnitsByTeam(t)) {
+			if (Fakes::Is(u)) continue;
+			if (recalled) {
+				const auto& params = u->unitDef->customParams;
+				const auto code = params.find("eco_code");
+				if (!ME::LeavesOnRecall(Kinds(*u), code == params.end() ? std::string_view{} : std::string_view(code->second))) continue;
+			}
+			ids.push_back(u->id);
+		}
 		for (const int32_t id : ids) {
 			CUnit* u = unitHandler.GetUnit(static_cast<unsigned>(id));
-			if (u != nullptr) u->ForcedKillUnit(nullptr, false, reclaimed, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write the rule has no check mode
+			if (u != nullptr) u->ForcedKillUnit(nullptr, false, recalled, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write the rule has no check mode
 		}
 	}
 	void DestroyAll(int32_t t) override {
 		RelationsApi::Removing(t);
-		Kill(t, false, 0);
+		Kill(t, false);
 	}
-	void Depart(int32_t t) override { Kill(t, true, ME::COMMAND); }
+	void Depart(int32_t t) override { Kill(t, true); }
 	void KillTeam(int32_t t) override { if (CTeam* team = teamHandler.Team(t)) team->Died(); }
 	void Param(int32_t t, const char* key, const std::string& value) override {
 		LuaRulesParams::Param& p = teamHandler.Team(t)->modParams[key];

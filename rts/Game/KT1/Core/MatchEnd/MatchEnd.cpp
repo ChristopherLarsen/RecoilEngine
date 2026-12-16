@@ -116,7 +116,7 @@ const char* Book::Draw(int32_t t, bool on, int32_t f) {
 // ------------------------------------------------------------------ the team recall vote (MCH-020 v3)
 std::vector<int32_t> Book::LivingTeam(int32_t team) const {
 	std::vector<int32_t> out;
-	for (const int32_t t : s.inPlay) if (w.Allied(team, t) && (t == team || !w.Civilian(t))) out.push_back(t);
+	for (const int32_t t : s.inPlay) if (w.Allied(team, t) && !w.Civilian(t)) out.push_back(t);
 	return out;
 }
 Vote* Book::VoteOf(int32_t team) const {
@@ -130,14 +130,18 @@ std::string Book::AlliesOf(const std::vector<int32_t>& set) const {
 }
 
 const char* Book::Refusal(int32_t team, float f) const {
-	if (s.inPlay.count(team) == 0) return "not in play";
+	if (!s.inPlay.count(team) || s.endingAt || s.recalling.count(team) || w.Civilian(team)) return "not in play";
 	if (s.values.recallForbidden) return "the scenario forbids it";
 	bool hasTeam = false;
-	for (const int32_t t : w.Teams()) hasTeam = hasTeam || (t != team && w.Allied(team, t));
+	for (const int32_t t : w.Teams()) hasTeam = hasTeam || (t != team && w.Allied(team, t) && !w.Civilian(t));
 	if (!hasTeam) return "not a team game";
 	if (f < s.values.firstRequest) return "too early";
-	for (const int32_t t : LivingTeam(team)) if (!Human(t)) return "AI on the team";
-	if (VoteOf(team) != nullptr) return "a vote is running";
+	// Dynamic alliances may overlap without being transitive. One army
+	// cannot participate in two ballots or be recalled twice.
+	for (const int32_t t : LivingTeam(team)) {
+		if (!Human(t)) return "AI on the team";
+		if (VoteOf(t) != nullptr || s.recalling.count(t)) return "a vote is running";
+	}
 	const auto own = s.ownWait.find(team), all = s.teamWait.find(team);
 	if (own != s.ownWait.end() && f < own->second) return "own request too recent";
 	if (all != s.teamWait.end() && f < all->second) return "team vote too recent";
@@ -145,19 +149,30 @@ const char* Book::Refusal(int32_t team, float f) const {
 }
 
 void Book::PublishVote(const Vote& v, bool open) {   // 0 none, 1 open and this army has not voted, 2 open and voted
+	float size = 0, yes = 0, no = 0;
+	if (open) {
+		for (const int32_t t : v.set) {
+			if (!s.inPlay.count(t)) continue;
+			++size;
+			if (v.yes.count(t)) ++yes;
+			else if (v.no.count(t)) ++no;
+		}
+	}
 	for (const int32_t t : v.set) {
-		w.Param(t, "mch_recall_vote", open ? (v.yes.count(t) > 0 || v.no.count(t) > 0 ? 2.0f : 1.0f) : 0.0f, false);   // DESIGN: the codes above
+		const bool eligible = open && s.inPlay.count(t);
+		w.Param(t, "mch_recall_vote", eligible ? (v.yes.count(t) > 0 || v.no.count(t) > 0 ? 2.0f : 1.0f) : 0.0f, false);   // DESIGN: the codes above
 		// 15-068: the popup's countdown and tally (PARITY: the original shows the vote's time left and its yes / no blocks)
-		w.Param(t, "mch_recall_end", open ? v.endFrame : 0.0f, false);
-		w.Param(t, "mch_recall_yes", open ? static_cast<float>(v.yes.size()) : 0.0f, false);
-		w.Param(t, "mch_recall_no", open ? static_cast<float>(v.no.size()) : 0.0f, false);
-		w.Param(t, "mch_recall_size", open ? static_cast<float>(v.set.size()) : 0.0f, false);
+		w.Param(t, "mch_recall_end", eligible ? v.endFrame : 0.0f, false);
+		w.Param(t, "mch_recall_yes", eligible ? yes : 0.0f, false);
+		w.Param(t, "mch_recall_no", eligible ? no : 0.0f, false);
+		w.Param(t, "mch_recall_size", eligible ? size : 0.0f, false);
 	}
 }
 
 void Book::Depart(const std::vector<int32_t>& set) {
 	for (const int32_t t : set) {
 		if (s.inPlay.count(t) == 0) continue;
+		s.leaving.erase(t);   // a passed vote supersedes the disconnect deadline
 		s.recalling.insert(t);
 		w.Depart(t);
 	}
@@ -168,7 +183,10 @@ void Book::CloseVote(size_t i, int32_t f, const char* result) {
 	const std::string r = result;
 	s.votes.erase(s.votes.begin() + static_cast<std::ptrdiff_t>(i));
 	PublishVote(v, false);
-	for (const int32_t t : v.set) w.Param(t, "mch_recall_result", r);   // 15-068: the popup shows how the vote ended
+	for (const int32_t t : v.set) {
+		w.Param(t, "mch_recall_result", r);
+		w.Param(t, "mch_recall_closed", static_cast<float>(f), false);   // repeated outcomes still produce a new notice
+	}
 	for (const int32_t t : v.set) s.teamWait[t] = static_cast<float>(f) + s.values.teamWait;
 	if (r == "failed") s.ownWait[v.requester] = static_cast<float>(f) + s.values.requesterWait;
 	w.Log("recall vote " + r + ", frame " + Num(f));
@@ -181,7 +199,7 @@ void Book::EvaluateVotes(int32_t f) {
 	for (size_t i = s.votes.size(); i > 0; --i) {
 		if (i > s.votes.size()) continue;
 		const Vote& v = s.votes[i - 1];
-		if (AlliesOf(v.set) != v.allies) { CloseVote(i - 1, f, "cancelled"); continue; }
+		if (s.endingAt || AlliesOf(v.set) != v.allies) { CloseVote(i - 1, f, "cancelled"); continue; }
 		int32_t n = 0, yes = 0, no = 0;
 		for (const int32_t t : v.set) {
 			if (s.inPlay.count(t) == 0) continue;
@@ -197,6 +215,8 @@ void Book::EvaluateVotes(int32_t f) {
 }
 
 const char* Book::RequestRecall(int32_t team, int32_t f) {
+	EvaluateVotes(f);
+	if (s.inPlay.count(team)) w.Param(team, "mch_recall_ack", static_cast<float>(f), false);
 	if (const char* why = Refusal(team, static_cast<float>(f))) return why;
 	const std::vector<int32_t> set = LivingTeam(team);
 	if (set.size() == 1) {   // R5: no living allies, no vote
@@ -217,10 +237,14 @@ const char* Book::RequestRecall(int32_t team, int32_t f) {
 	w.Log("recall vote requested by army " + Num(team) + " for " + Num(static_cast<int32_t>(set.size())) + " armies, frame " + Num(f));
 	w.Event("vote", f, team);
 	w.Say("A surrender vote is open.");
+	EvaluateVotes(f);   // R8: the requester's yes alone may be sufficient
 	return nullptr;
 }
 
 const char* Book::Cast(int32_t team, bool yes, int32_t f) {
+	// Messages can arrive before the tick that closes the vote. The
+	// deadline and alliance checks must run before counting that ballot.
+	EvaluateVotes(f);
 	Vote* v = VoteOf(team);
 	if (v == nullptr) return "no vote";
 	if (s.inPlay.count(team) == 0) return "not in the set";
@@ -233,13 +257,17 @@ const char* Book::Cast(int32_t team, bool yes, int32_t f) {
 
 // abandoned: defeated, in every mode, once the disconnect delay (15-056) has run out with nobody back; wait 0 is at once
 bool Book::Leave(int32_t team, int32_t f, int32_t wait) {
-	if (s.inPlay.count(team) == 0) return false;
+	if (s.inPlay.count(team) == 0 || s.recalling.count(team)) return false;
 	if (wait > 0) {
 		s.leaving.emplace(team, f + wait);   // a second leaving keeps the first deadline
 		return true;
 	}
 	s.leaving.erase(team);
 	Defeat(team, f, "disconnect");
+	if (!s.votes.empty()) {
+		EvaluateVotes(f);
+		for (const auto& v : s.votes) PublishVote(v, true);
+	}
 	return true;
 }
 
@@ -374,8 +402,14 @@ void Book::Frame(int32_t f, bool common, bool alliedVictory) {
 		const char* why = Refusal(t, static_cast<float>(f));
 		w.Param(t, "mch_recall_refused", why != nullptr ? why : "");
 	}
+	const auto before = s.inPlay.size();
 	Leavers(f);
 	Lost(f, common);
+	if (!s.votes.empty() && s.inPlay.size() != before) {
+		EvaluateVotes(f);   // R10: tally only the remaining armies
+		for (const auto& v : s.votes) PublishVote(v, true);
+		if (!s.recalling.empty()) Leavers(f);
+	}
 	Victory(f, alliedVictory);
 }
 

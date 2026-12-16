@@ -19,7 +19,7 @@ using KT1::Core::Registry::Writer;
 
 struct Fake final : World {
 	std::vector<int32_t> teams{0, 1, 2};
-	std::set<int32_t> alive{0, 1, 2}, ai;
+	std::set<int32_t> alive{0, 1, 2}, ai, civilians;
 	std::set<std::pair<int32_t, int32_t>> friends;
 	std::string told;
 	std::vector<int32_t> Teams() const override { return teams; }
@@ -27,7 +27,7 @@ struct Fake final : World {
 	int32_t AllyTeam(int32_t t) const override { return t; }
 	bool Allied(int32_t a, int32_t b) const override { return a == b || friends.count({a, b}) > 0 || friends.count({b, a}) > 0; }
 	bool AlliedVictory(int32_t t) const override { return nums.at({t, "mch_allied_victory"}) == 1; }
-	bool Civilian(int32_t) const override { return false; }
+	bool Civilian(int32_t t) const override { return civilians.count(t) > 0; }
 	bool AnyBuilt(int32_t t, int32_t, int32_t) const override { return alive.count(t) > 0; }
 	void DestroyAll(int32_t t) override { told += " kill" + std::to_string(t); }
 	void Depart(int32_t t) override { alive.erase(t); }
@@ -118,6 +118,74 @@ KT1_CASE("MATCHEND-RECALL", "a vote of two needs both; passed, the army is out a
 	b.Frame(3, false, true);
 	KT1_CHECK(s.inPlay == std::set<int32_t>({2}) && s.defeatHow[0] == "recalled");
 	KT1_CHECK(b.EndHow({2}) == "recall");
+}
+
+KT1_CASE("MATCHEND-RECALL-DEADLINE", "late ballots cannot extend the window, cooldowns end on their exact frames") {
+	State s;
+	s.values = Set();
+	s.values.firstRequest = 10;
+	s.values.teamWait = 5;
+	s.values.requesterWait = 15;
+	Fake w;
+	w.friends = {{0, 1}};
+	Book b(s, w);
+	b.Begin("command");
+	KT1_CHECK(b.RequestRecall(0, 9) != nullptr && b.RequestRecall(0, 10) == nullptr);
+	KT1_CHECK(b.Cast(1, true, 60) != nullptr && s.votes.empty() && s.recalling.empty());
+	KT1_CHECK((w.texts[{1, "mch_recall_result"}] == "failed" && w.nums[{0, "mch_recall_closed"}] == 60));
+	KT1_CHECK(b.RequestRecall(1, 64) != nullptr);
+	KT1_CHECK(b.Refusal(1, 65) == nullptr && b.Refusal(0, 74) != nullptr);
+	KT1_CHECK(b.RequestRecall(0, 75) == nullptr && (w.nums[{0, "mch_recall_ack"}] == 75));
+	KT1_CHECK(b.Cast(1, true, 124) == nullptr && s.recalling.size() == 2);
+}
+
+KT1_CASE("MATCHEND-RECALL-ELIGIBILITY", "a civilian is not a teammate or voter, and overlapping teams cannot vote twice") {
+	State s;
+	s.values = Set();
+	Fake w;
+	w.friends = {{0, 1}, {1, 2}};
+	w.civilians = {1};
+	Book b(s, w);
+	b.Begin("command");
+	KT1_CHECK(b.RequestRecall(0, 1) != nullptr && b.RequestRecall(1, 1) != nullptr);
+	w.civilians.clear();
+	KT1_CHECK(b.RequestRecall(0, 2) == nullptr);
+	KT1_CHECK(b.RequestRecall(2, 3) != nullptr && s.votes.size() == 1);
+	w.friends.clear();
+	KT1_CHECK(b.Cast(1, true, 4) != nullptr && s.votes.empty() && s.recalling.empty());
+	KT1_CHECK((w.texts[{1, "mch_recall_result"}] == "cancelled" && s.ownWait.empty()));
+}
+
+KT1_CASE("MATCHEND-RECALL-RECOUNT", "a defeated voter and their vote immediately leave the displayed tally") {
+	State s;
+	s.values = Set();
+	s.values.unanimousMax = 3;
+	Fake w;
+	w.friends = {{0, 1}, {0, 2}, {1, 2}};
+	Book b(s, w);
+	b.Begin("command");
+	KT1_CHECK(b.RequestRecall(0, 1) == nullptr && b.Cast(1, true, 2) == nullptr);
+	KT1_CHECK(b.Leave(1, 3));
+	KT1_CHECK((w.nums[{2, "mch_recall_size"}] == 2 && w.nums[{2, "mch_recall_yes"}] == 1));
+	KT1_CHECK((w.nums[{1, "mch_recall_vote"}] == 0 && b.Cast(1, false, 4) != nullptr));
+	KT1_CHECK(b.Cast(2, true, 5) == nullptr && s.recalling == std::set<int32_t>({0, 2}));
+}
+
+KT1_CASE("MATCHEND-RECALL-DEPART", "deputies depart with commanders and a passed recall survives a simultaneous disconnect") {
+	KT1_CHECK(LeavesOnRecall(COMMAND, "") && LeavesOnRecall(BUILDER, "T3-LAND-DEPUTY-Y"));
+	KT1_CHECK(!LeavesOnRecall(BUILDER, "T3-ENG-A") && !LeavesOnRecall(STRUCTURE, "T3-GATE-A"));
+	State s;
+	s.values = Set();
+	Fake w;
+	w.friends = {{0, 1}};
+	Book b(s, w);
+	b.Begin("command");
+	KT1_CHECK(b.Leave(1, 1) && b.RequestRecall(0, 2) == nullptr);
+	KT1_CHECK(!b.Leave(0, 2) && b.RequestRecall(0, 2) != nullptr);
+	b.Frame(3, false, true);
+	KT1_CHECK(s.defeatHow[0] == "recalled" && s.defeatHow[1] == "disconnect");
+	b.EndAt(10, 4);
+	KT1_CHECK(b.RequestRecall(2, 5) != nullptr);
 }
 
 KT1_CASE("MATCHEND-DRAW", "every human army offered: a draw after the delay; an AI army in play refuses") {

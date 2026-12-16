@@ -148,6 +148,19 @@ inline std::string RecallLine(float framesLeft, float framesPerSecond, int yes, 
 		" no of " + std::to_string(size) + ".";
 }
 
+// The panel closes when a request is sent. Observe the simulation's
+// acknowledgement independently of panel visibility or the cooldown text.
+struct RecallFeedback {
+	std::optional<float> pending;
+	std::optional<float> closed;
+	bool Poll(float ack, float resultFrame) {
+		if (pending && *pending != ack) pending.reset();
+		const bool notify = closed && resultFrame >= 0 && *closed != resultFrame;
+		closed = resultFrame;
+		return notify;
+	}
+};
+
 // Incoming alliance offers and the recall vote (UIA-097, UI-321): arrival order, the vote first, one answer per sender.
 struct Incoming { int team = -1; std::string name; bool recall = false; float sequence = 0; };
 class OfferQueue {

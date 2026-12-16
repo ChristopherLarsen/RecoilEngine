@@ -96,6 +96,19 @@ KT1_CASE("HUD-RELATIONS-RECALL-KEY", "18-040: only the current recall can be ans
 	KT1_CHECK(q.Recall(false) && q.Front()->team == 3);
 }
 
+KT1_CASE("HUD-RELATIONS-RECALL-RESULT", "a closed panel still receives the vote acknowledgement and one alert per result") {
+	RecallFeedback feedback;
+	KT1_CHECK(!feedback.Poll(-1, -1));
+	feedback.pending = -1;
+	KT1_CHECK(!feedback.Poll(-1, -1) && feedback.pending);
+	KT1_CHECK(feedback.Poll(10, 12) && !feedback.pending);
+	KT1_CHECK(!feedback.Poll(10, 12));
+	feedback.pending = 10;
+	KT1_CHECK(!feedback.Poll(25, 12) && !feedback.pending);
+	KT1_CHECK(feedback.Poll(25, 30));
+	KT1_CHECK(!feedback.Poll(25, 30));
+}
+
 KT1_CASE("HUD-RELATIONS-RECALL-LINE", "15-068: the surrender vote shows whole seconds left and the yes / no tally") {
 	KT1_CHECK(RecallLine(31, 30, 1, 0, 2) == "Surrender vote: leave the battle? 2 s left, 1 yes, 0 no of 2.");
 	KT1_CHECK(RecallLine(-5, 30, 2, 1, 3) == "Surrender vote: leave the battle? 0 s left, 2 yes, 1 no of 3.");

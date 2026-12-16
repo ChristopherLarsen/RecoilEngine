@@ -99,8 +99,8 @@ protected:
 			ScanRecallVote();
 			if (const auto* offer = queue.Front(); offer != nullptr && offer->recall) Answer("accept");
 		} else if (name == "recall") {
+			recall.pending = RecallStamp("mch_recall_ack");
 			Message("recall");
-			recallPending = true;
 			Close();
 		} else if (name == "answer") Answer(ArgString(0));
 		else if (name == "offerfrom") {
@@ -205,8 +205,7 @@ private:
 		v.control = M::String(M::GameParam("mch_army_control"));
 		if (v.control.empty()) v.control = "separate";
 		v.recallRefused = M::String(M::TeamParam(L, me, "mch_recall_refused"));
-		if (!v.recallRefused.empty()) recallPending = false;   // the simulation has answered
-		v.recallPending = recallPending;
+		v.recallPending = recall.pending.has_value() && v.recallRefused.empty();
 		v.giving = giving;
 		v.focus = focus;
 		for (const auto& army: M::Armies()) {
@@ -301,8 +300,13 @@ private:
 		else if (kind == "accept" || kind == "reject" || kind == "never") Message(kind, std::to_string(o->team));
 		ShowOffer();
 	}
+	float RecallStamp(const char* key) const { return M::Float(M::TeamParam(L, M::MyTeam(), key), -1.0f); }
 	void ScanRecallVote() {
 		if (!Available()) return;
+		if (recall.Poll(RecallStamp("mch_recall_ack"), RecallStamp("mch_recall_closed"))) {
+			const auto result = M::String(M::TeamParam(L, M::MyTeam(), "mch_recall_result"));
+			if (!result.empty()) Call("WG.hudAlerts.Raise", {std::string("recall_result"), std::string("match"), "Surrender vote " + result, std::string("caution")});
+		}
 		if (queue.Recall(M::IsOne(M::TeamParam(L, M::MyTeam(), "mch_recall_vote")))) ShowOffer();
 		else if (const auto* o = queue.Front(); o != nullptr && o->recall && !hidden) HudKit::Text("offer-text", RecallText());   // the countdown ticks
 	}
@@ -324,7 +328,8 @@ private:
 		return true;
 	}
 
-	bool open = false, recallPending = false;
+	bool open = false;
+	R::RecallFeedback recall;
 	float since = 0.0f;
 	std::optional<std::string> lastRml;
 	std::optional<R::Giving> giving;

@@ -10,6 +10,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace KT1::Core::MatchEnd {
@@ -24,6 +25,12 @@ inline int32_t DepartureWait(uint8_t reason, bool alreadyWaiting, int32_t reconn
 constexpr uint32_t SAVE_VERSION = 1;          // DESIGN: the save's format
 constexpr int32_t NEVER = INT32_MAX;          // DESIGN: the Lua's math.huge
 enum UnitKind : int32_t { COMMAND = 1, STRUCTURE = 2, BUILDER = 4, WALL = 8 };   // DESIGN: the bits of Kinds
+
+// MCH-020 R1: deputies leave with their commanders. They do not count as
+// command units for any other purpose, including the command victory mode.
+inline bool LeavesOnRecall(int32_t kind, std::string_view code) {
+	return (kind & COMMAND) != 0 || code.starts_with("T3-LAND-DEPUTY-");
+}
 
 struct Values {
 	int32_t check = 1, confirm = 0, endDelay = 0, grace = 0, keep = 0;                     // steps
