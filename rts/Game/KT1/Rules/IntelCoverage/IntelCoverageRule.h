@@ -59,7 +59,13 @@ public:
 
 	Core::IntelCoverage::State state;
 
+	// One-shot registrations belong to the current synced LuaRules VM, never to a save.
+	Core::IntelCoverage::BlipWatches blipWatches;
+	void FlushBlips();
+	std::array<float, 2> ContactPosition(int32_t unit, float x, float z) const;
+
 private:
+	void BlipSourceGone(int unit);
 	using Group = std::vector<int>;
 	void ReadValues(const LuaTable& t);
 	Core::IntelCoverage::Def DefOf(const UnitDef& ud) const;

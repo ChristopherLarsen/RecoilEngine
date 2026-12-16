@@ -16,6 +16,37 @@ using KT1::Core::Registry::Writer;
 
 } // namespace
 
+KT1_CASE("INTEL-BLIP", "02-009: contact follows its observer, surviving lost sight only with memory or detection") {
+	Army first, other;
+	first.Set(7, Seen::Sight);
+	KT1_CHECK(BlipOf(first.Of(7), false) == BlipKind::Sight);
+	KT1_CHECK(BlipOf(other.Of(7), false) == BlipKind::Absent);
+	first.Set(7, Seen::Contact);
+	KT1_CHECK(BlipOf(first.Of(7), true) == BlipKind::Contact);
+	first.Set(7, Seen::None);
+	KT1_CHECK(BlipOf(first.Of(7), false) == BlipKind::Absent);
+	KT1_CHECK(BlipOf(first.Of(7), true) == BlipKind::Remembered);
+	first.Set(7, Seen::Nothing);   // destroyed out of sight
+	KT1_CHECK(BlipOf(first.Of(7), true) == BlipKind::Remembered);
+	KT1_CHECK(BlipOf(first.Of(7), false) == BlipKind::Absent);
+}
+
+KT1_CASE("INTEL-BLIP-RETIRE", "02-009: notify once per observer, even if an id was reused in the same pass") {
+	BlipWatches watches;
+	watches[{1, 7}] = {11};
+	watches[{2, 7}] = {12};
+	watches[{0, 8}] = {10, true};
+	const auto view = [](int army, int unit) {
+		if (unit == 8) return BlipKind::Sight;   // a replacement
+		return army == 1 ? BlipKind::Remembered : BlipKind::Absent;
+	};
+	const auto ready = RetireBlips(watches, view);
+	KT1_CHECK(ready.size() == 2 && ready[0].second == 10 && ready[1].second == 12);
+	KT1_CHECK(RetireBlips(watches, view).empty());
+	const auto confirmed = RetireBlips(watches, [](int, int) { return BlipKind::Absent; });
+	KT1_CHECK(confirmed.size() == 1 && confirmed[0].second == 11 && watches.empty());
+}
+
 KT1_CASE("INTEL-SPOOF-EDGE", "contact displacement cannot push a marker into an off-map cell") {
 	KT1_CHECK(ContactCentre(-42, 32, 4096) == 16);
 	KT1_CHECK(ContactCentre(32, 32, 4096) == 48);

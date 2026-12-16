@@ -71,6 +71,7 @@ void IntelCoverage::LoadConfig(const LuaTable& cfg) { elmosPerMu = cfg.GetFloat(
 void IntelCoverage::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", elmosPerMu); }
 
 void IntelCoverage::Start() {
+	blipWatches.clear();
 	const Rule* eco = Registry::Get().Find("Economy");
 	if (!IntelDetectApi::Active() || !IntelFactsApi::Active() || IntelMemoryApi::Get() == nullptr || eco == nullptr || eco->SwitchMode() != Mode::On) {
 		LOG_L(L_FATAL, "[KT1] kt1_intelcoverage needs kt1_intel, kt1_intellos, kt1_intelfacts, kt1_intelmemory and kt1_economy on");
@@ -179,6 +180,7 @@ void IntelCoverage::UnitDestroyed(int32_t unit) {
 	auto* memory = IntelMemoryApi::Get();
 	for (const auto& [a, army] : state.armies) memory->Died(a, unit, army.Of(unit) == IC::Seen::Sight);
 	state.UnitGone(unit);
+	if (!blipWatches.empty()) BlipSourceGone(unit);
 	IntelDetectApi::Forget(unit);
 }
 

@@ -186,6 +186,7 @@ void IntelCoverage::RunPass(const std::string&, int f) {
 		SupComGhosts::Remove(n.army, n.unit);
 		VisionFogApi::GhostGone(n.army, n.unit);
 	}
+	if (!blipWatches.empty()) FlushBlips();
 }
 
 // ------------------------------------------------------------------ the fake units

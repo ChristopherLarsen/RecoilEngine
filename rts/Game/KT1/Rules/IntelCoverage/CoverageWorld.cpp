@@ -571,7 +571,14 @@ void IntelCoverage::Memory(int32_t f, int32_t army) {
 	const Group& g = groups[army];
 	std::vector<int> replaced;
 	memory->Structures(army, g, *IntelMemoryApi::UnitReads(), &replaced);
-	for (const int unit : replaced) notes.push_back({false, army, unit, NONE});
+	for (const int unit : replaced) {
+		notes.push_back({false, army, unit, NONE});
+		// The visible replacement is a new blip, even though its id matches the old ghost.
+		if (!blipWatches.empty()) {
+			const auto watch = blipWatches.find({army, unit});
+			if (watch != blipWatches.end()) watch->second.gone = true;
+		}
+	}
 	std::vector<Core::IntelMemory::Candidate> swept;
 	memory->Sweep(army, g, state.plan.SG, f % state.plan.SG, state.values[V::DeadGhostDrop] > 0, *IntelMemoryApi::UnitReads(), swept);
 	for (const auto& c : swept) {
@@ -581,6 +588,14 @@ void IntelCoverage::Memory(int32_t f, int32_t army) {
 		memory->Drop(army, c.unit);
 		notes.push_back({false, army, c.unit, NONE});
 	}
+}
+
+// The simulation and script readers must use the same anonymous contact centre, including on first detection.
+std::array<float, 2> IntelCoverage::ContactPosition(int32_t unit, float x, float z) const {
+	const auto sp = state.spoof.find(unit);
+	const float ce = state.values[V::CoarseCell] * elmosPerMu;
+	const float tx = x + (sp != state.spoof.end() ? sp->second[0] : 0.0f), tz = z + (sp != state.spoof.end() ? sp->second[1] : 0.0f);
+	return {IC::ContactCentre(tx, ce, MapX()), IC::ContactCentre(tz, ce, MapZ())};
 }
 
 // a spoofing unit's displacement, and the radar error that puts a contact on its coarse cell's centre
@@ -605,10 +620,8 @@ void IntelCoverage::SpoofAndSnap(int32_t slot) {
 		}
 	}
 	if (!v.On(V::ContactSnap) || state.contacts.count(unit) == 0) return;
-	const auto sp = state.spoof.find(unit);
-	const float ce = v[V::CoarseCell] * elmosPerMu, x = row->px, z = row->pz;
-	const float tx = x + (sp != state.spoof.end() ? sp->second[0] : 0.0f), tz = z + (sp != state.spoof.end() ? sp->second[1] : 0.0f);
-	const std::array<float, 2> e = {IC::ContactCentre(tx, ce, MapX()) - x, IC::ContactCentre(tz, ce, MapZ()) - z};
+	const auto centre = ContactPosition(unit, row->px, row->pz);
+	const std::array<float, 2> e = {centre[0] - row->px, centre[1] - row->pz};
 	const auto was = state.error.find(unit);
 	if (was != state.error.end() && was->second == e) return;
 	state.error[unit] = e;

@@ -10,6 +10,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/Intel/IntelFactsState.h"
@@ -29,6 +30,31 @@ constexpr bool FieldScales(size_t field) { return field + FIELD0 != CLOAK_FIELD;
 
 // a pair's state, as IntelMemory::Seen
 enum class Seen : int8_t { Nothing = -1, None = 0, Contact = 1, Sight = 2 };   // DESIGN
+
+// Observer's blip lifetime. A remembered structure persists through a hidden death.
+enum class BlipKind { Absent, Remembered, Contact, Sight };
+constexpr BlipKind BlipOf(Seen now, bool remembered) {
+	if (now == Seen::Sight) return BlipKind::Sight;
+	if (now == Seen::Contact) return BlipKind::Contact;
+	return remembered ? BlipKind::Remembered : BlipKind::Absent;
+}
+
+using BlipKey = std::pair<int, int>;   // observer, unit
+struct BlipWatch { int ref; bool gone = false; };
+using BlipWatches = std::map<BlipKey, BlipWatch>;
+
+// Detach in army and unit order, before callbacks can issue orders or subscribe again.
+template<class View>
+std::vector<std::pair<BlipKey, int>> RetireBlips(BlipWatches& watches, View view) {
+	std::vector<std::pair<BlipKey, int>> ready;
+	for (auto it = watches.begin(); it != watches.end();) {
+		const auto& [key, watch] = *it;
+		if (!watch.gone && view(key.first, key.second) != BlipKind::Absent) { ++it; continue; }
+		ready.emplace_back(key, watch.ref);
+		it = watches.erase(it);
+	}
+	return ready;
+}
 
 struct Def {                              // from the gadget's tables, per unit def
 	bool floater = false, canMove = false, onoff = false, cloak = false, mayCloak = false, air = false, hover = false;
