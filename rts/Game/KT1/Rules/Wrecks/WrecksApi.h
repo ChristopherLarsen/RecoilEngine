@@ -18,7 +18,8 @@ bool Active();
 bool PendingFor(int unit);
 // Reserve a matching wreck during site clearance. Consume it only when the new frame actually exists.
 int RebuildFeature(int builder, int def, float x, float z);
-bool StartRebuild(int builder, int unit);
+inline constexpr char REBUILT[] = "kt1_rebuild_health";
+void StartRebuild(int builder, int unit);
 
 void NoWreck(const SimContext& context, int unit);                 // removed (capture, upgrade, test): no wreck
 void NoOverkill(const SimContext& context, int unit);              // its death counts no overkill

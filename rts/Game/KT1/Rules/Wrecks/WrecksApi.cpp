@@ -10,6 +10,7 @@
 #include "Game/KT1/Host/SimContext.h"
 #include "WrecksSystem.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/QuadField.h"
@@ -70,19 +71,19 @@ int RebuildFeature(int builder, int def, float x, float z) {
 	return Match(builder, def, x, z).feature;
 }
 
-bool StartRebuild(int builder, int unit) {
-	if (!Writer()) return false;
+void StartRebuild(int builder, int unit) {
+	if (!EcoFrameApi::Active() || !Writer()) return;
 	CUnit* u = unitHandler.GetUnit(unit);
-	if (!u || !u->beingBuilt || u->buildProgress > 0 || !u->unitDef->IsImmobileUnit()) return false;
+	if (!u || !u->beingBuilt || u->buildProgress > 0 || !u->unitDef->IsImmobileUnit()) return;
 	const Rebuild match = Match(builder, u->unitDef->id, u->pos.x, u->pos.z);
-	if (match.feature < 0) return false;
+	if (match.feature < 0) return;
 	CFeature* f = featureHandler.GetFeature(match.feature);
-	if (!f || f->deleteMe) return false;
+	if (!f || f->deleteMe) return;
 	Doors::Health(*u, u->maxHealth * match.share);
+	Doors::Param(*u, REBUILT, u->health, LuaRulesParams::RULESPARAMLOS_PRIVATE);
 	// DeleteFeature is deferred. Clear the resources immediately so they cannot also pay a reclaim order.
 	f->resources.metal = f->resources.energy = f->reclaimLeft = 0;   // KT1 lint: allow direct-write Writer checks the mode
 	featureHandler.DeleteFeature(f);   // KT1 lint: allow direct-write Writer checks the mode
-	return true;
 }
 
 bool Active() { return Live() != nullptr; }

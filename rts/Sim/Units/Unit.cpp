@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: terrain changes
+#include "Game/KT1/Rules/Wrecks/WrecksApi.h" // KT1 hook: 09-013 initial structure health
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "Game/KT1/Rules/Economy/EconomyApi.h" // KT1 hook: storage transfers
 #include "System/RangesCompat.h"
@@ -402,6 +403,8 @@ void CUnit::PostInit(const CUnit* builder)
 		 * the firestate of this unit is anyway via the unit def. */
 	}
 
+	// KT1 hook: consume a matching wreck before either Lua or native UnitCreated observers.
+	if (builder && beingBuilt && unitDef->IsImmobileUnit()) KT1::Wrecks::StartRebuild(builder->id, id);
 	UpdateRenderParams();
 	eventHandler.RenderUnitPreCreated(this);
 
