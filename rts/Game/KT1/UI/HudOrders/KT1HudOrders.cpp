@@ -88,6 +88,18 @@ protected:
 		popup = false;
 	}
 	void Update(float dt) override {
+		const auto mouse = U::Mouse();
+		const bool pressed = mouse.left || mouse.right;
+		if (popup && pressed && !pointerDown) {
+			bool inside = false;
+			for (auto* e = HudKit::Hover(); e; e = e->GetParentNode()) {
+				if (e->GetId() != "firepop" && e->GetAttribute<Rml::String>("data-action", "") != "firestate") continue;
+				inside = true;
+				break;
+			}
+			if (!inside) ClosePopup();
+		}
+		pointerDown = pressed;
 		since += dt;
 		shownSelected = static_cast<int>(ArgNumber(0));
 		const auto active = U::ActiveId();
@@ -104,6 +116,7 @@ protected:
 	}
 	int Event(const std::string& name) override {
 		if (name == "selection") {
+			if (popup) ClosePopup();
 			orderPage = 0;
 			markup.reset();
 			dirty = true;
@@ -159,12 +172,12 @@ private:
 		for (const int u: M::Selection()) {
 			std::optional<float> v;
 			if (id == O::FIRE_STATE) {
+				// Even units without a state button have a default rules param.
+				if (!U::HasButton(L, u, id)) continue;
 				const auto name = M::String(U::Param(L, u, "fire_state"));
 				for (size_t i = 0; i < FIRE.size(); ++i) if (name == FIRE[i]) v = static_cast<float>(i);
 			} else v = id == O::MOVE_STATE ? U::MoveState(L, u) : U::ButtonState(L, u, id);
-			if (!v) continue;
-			if (!out.value) out.value = v;
-			else if (out.value != v) out.mixed = true;
+			out.Observe(v);
 		}
 		return out;
 	}
@@ -184,9 +197,7 @@ private:
 				if (it == out.end()) it = out.insert(out.end(), O::Toggle{kind, {}});
 				const auto v = U::Rule(u, ("spc_toggle_" + kind).c_str());
 				const auto state = v ? v : U::ButtonState(L, u, O::ONOFF);
-				if (!state) continue;
-				if (!it->mode.value) it->mode.value = state;
-				else if (it->mode.value != state) it->mode.mixed = true;
+				it->mode.Observe(state);
 			}
 		}
 		if (out.size() > static_cast<size_t>(O::TOGGLE_MAX)) out.resize(O::TOGGLE_MAX);
@@ -272,6 +283,7 @@ private:
 			}
 		}
 		in.droneMixed = on && off;
+		if (popup && std::none_of(in.cmds.begin(), in.cmds.end(), [](const auto& b) { return b.id == O::FIRE_STATE && !b.disabled; })) ClosePopup();
 		if (any) in.toggles = Toggles();
 		if (any) in.autoDeploy = AutoDeployOf();   // port 13-093
 		launch = in.launch = O::LaunchOf(silos);
@@ -458,12 +470,15 @@ private:
 			rml += std::string("<div class=\"fpitem") + (!now.mixed && now.value == static_cast<float>(i) ? " current" : "") + "\" id=\"fp-" + std::to_string(i + 1)
 				+ "\">" + Core::HudKit::Esc(FireLabel(i)) + "</div>";
 		e->SetInnerRML(rml);
-		for (int i = 0; i < static_cast<int>(FIRE.size()); ++i) OnClick("fp-" + std::to_string(i + 1), [this, i] { PickFire(i); });
+		for (int i = 0; i < static_cast<int>(FIRE.size()); ++i) OnClick("fp-" + std::to_string(i + 1), [this, i] { if (popup) PickFire(i); });
 		popup = true;
 		e->SetClass("hidden", false);
 	}
 	void PickFire(int i) {
-		U::Give(L, M::Selection(), O::FIRE_STATE, {static_cast<float>(i)});
+		if (i < 0 || i >= static_cast<int>(FIRE.size())) return;
+		auto units = M::Selection();
+		std::erase_if(units, [this](int u) { return !U::HasButton(L, u, O::FIRE_STATE); });
+		if (!units.empty()) U::Give(L, units, O::FIRE_STATE, {static_cast<float>(i)});
 		ClosePopup();
 		dirty = true;
 	}
@@ -539,7 +554,7 @@ private:
 	std::optional<Refusal> refusal;
 	int shownSelected = 0, watchedAt = -1;
 	float since = 0.0f;
-	bool dirty = true, popup = false;
+	bool dirty = true, popup = false, pointerDown = false;
 };
 
 } // namespace

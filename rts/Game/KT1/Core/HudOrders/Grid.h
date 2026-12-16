@@ -106,7 +106,15 @@ inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
 }
 
 struct Cmd { int id = 0, type = 0; bool disabled = false; std::string name, action; std::vector<std::string> params; };
-struct Mode { std::optional<float> value; bool mixed = false; };
+struct Mode {
+	std::optional<float> value;
+	bool mixed = false;
+	void Observe(std::optional<float> next) {
+		if (!next) return;
+		if (!value) value = next;
+		else if (value != next) mixed = true;
+	}
+};
 struct Launch { int count = 0; bool Enabled() const { return count > 0; } };
 struct Silo { bool manual = false, interceptor = false; float store = 0.0f; };
 inline std::optional<Launch> LaunchOf(const std::vector<Silo>& silos) {   // nothing: no launch silo selected
@@ -283,7 +291,7 @@ inline Grid Build(const Input& in) {
 			cls += in.autoDeploy->mixed ? " deploy-mixed" : in.autoDeploy->value.value_or(0.0f) > 0.0f ? " deploy-on" : "";
 		if (c && c->type == TYPE_MODE) {
 			const auto m = in.mode(c->id);
-			if (m.mixed || (c->id == DRONE_ASSIST && in.droneMixed)) {
+			if (!disabled && (m.mixed || (c->id == DRONE_ASSIST && in.droneMixed))) {
 				cls += " mixed";
 				label = (spec ? spec->label : c->name) + " (mixed)";
 			} else if (c->id == FIRE_STATE) {

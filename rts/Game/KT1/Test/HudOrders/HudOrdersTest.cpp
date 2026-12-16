@@ -200,6 +200,25 @@ KT1_CASE("HUD-ORDERS-ICONS", "install actions, overflow and capability toggles r
 	KT1_CHECK(Icon(Of(99999, TYPE_MODE), std::nullopt) == "mode");
 }
 
+KT1_CASE("HUD-ORDERS-MIXED", "only participating modes contribute and a disabled tile has no mixed indicator") {
+	Mode mode;
+	mode.Observe(0.0f);
+	mode.Observe(std::nullopt);
+	mode.Observe(0.0f);
+	KT1_CHECK(!mode.mixed && mode.value == 0.0f);
+	mode.Observe(2.0f);
+	mode.Observe(0.0f);
+	KT1_CHECK(mode.mixed);
+	auto in = Base();
+	in.mode = [mode](int) { return mode; };
+	in.cmds = {Of(FIRE_STATE, TYPE_MODE)};
+	KT1_CHECK(Build(in).rml.find("sec-state mixed") != std::string::npos);
+	in.cmds[0].disabled = true;
+	const auto disabled = Build(in).rml;
+	KT1_CHECK(disabled.find("sec-state disabled") != std::string::npos);
+	KT1_CHECK(disabled.find("mixed") == std::string::npos);
+}
+
 KT1_CASE("HUD-ORDERS-ICON-MODES", "selection modes, mixed state and monochrome scheme") {
 	auto in = Base();
 	in.accents = false;
