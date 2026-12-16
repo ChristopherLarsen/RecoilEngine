@@ -47,6 +47,7 @@ Readout Read(const Resource& resource, bool material, Level previous);
 int WorkPercent(float share);
 std::string PlainInt(float value);
 std::string SignedNet(float net);
+std::string OverlayRate(float net);
 std::string ReclaimFigures(const std::string& rate, const std::string& total, bool storeFull);
 
 } // namespace KT1::Core::HudEconomy

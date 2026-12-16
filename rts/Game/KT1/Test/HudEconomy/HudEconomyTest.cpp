@@ -5,6 +5,12 @@
 
 using namespace KT1::Core::HudEconomy;
 
+KT1_CASE("HUD-ECO-OVERLAY", "per-unit labels retain fractional rates and never give zero an income or expense sign") {
+	KT1_CHECK(OverlayRate(0) == "0" && OverlayRate(-0.01f) == "0");
+	KT1_CHECK(OverlayRate(-0.1f) == "-0.1" && OverlayRate(0.1f) == "+0.1");
+	KT1_CHECK(OverlayRate(10) == "+10" && OverlayRate(-12345) == "-12345");
+}
+
 KT1_CASE("HUD-ECO-SHORTAGE", "the empty requested rate and limiting tooltip inputs are different from an unreadable store") {
 	// DESIGN: fixture matches the two resource read paths in the original eco_readout.lua.
 	Resource power;

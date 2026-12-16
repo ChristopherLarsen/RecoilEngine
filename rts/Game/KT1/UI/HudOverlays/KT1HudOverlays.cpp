@@ -15,6 +15,7 @@
 // Lua:        WG.hudOverlays { SetReclaim, Reclaim, Labels, ReclaimShown, SetRelation, Relation, AddPing, Arrows, Pings }
 
 #include "Game/KT1/Core/HudPanels/Pings.h"
+#include "Game/KT1/Core/HudEconomy/Panel.h"
 #include "Game/KT1/Core/HudPanels/Reclaim.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -26,11 +27,9 @@
 #include "lib/lua/include/LuaInclude.h"
 
 #include <algorithm>
-#include <array>
 #include <map>
 #include <string>
 #include <cmath>
-#include <cstdio>
 #include <numbers>
 
 namespace KT1 {
@@ -273,26 +272,34 @@ private:
 		}
 	}
 	void Economy() {
-		constexpr float TEXT = 10.0f, HALF = 22.0f, LINE = 11.0f, LEAST = 0.05f, WHOLE = 10.0f;   // DESIGN (2026-12-11)
-		const HudDraw::Rgba gain{0.15f, 0.85f, 0.15f, 1.0f}, loss{0.95f, 0.2f, 0.15f, 1.0f};      // DESIGN (2026-12-11)
+		constexpr float TEXT = 9.0f, LINE = 12.0f, PAD = 4.0f;   // DESIGN: two aligned resource rows
+		const HudDraw::Rgba gain{0.56f, 0.94f, 0.69f, 1.0f}, loss{1.0f, 0.59f, 0.51f, 1.0f}, idle{0.71f, 0.76f, 0.79f, 1.0f};
+		const float s = Scale(), font = C::TextPx(TEXT, s, ProfileString("textsize"));
+		const float pitch = std::max(LINE * s, font + 2.0f * s);
+		const auto view = HudKit::ViewSize();
 		for (const int u: U::OfTeam(M::MyTeam())) {
-			if (!U::Drawn(u) || U::AsIcon(u)) continue;
+			if (!U::LabelVisible(L, u, false) || U::AsIcon(u)) continue;
 			const auto flows = U::Resources(L, u);
 			if (!flows) continue;
-			const float energy = flows->energyMade - flows->energyUsed, metal = flows->metalMade - flows->metalUsed;
-			if (std::fabs(energy) < LEAST && std::fabs(metal) < LEAST) continue;
+			const auto energy = Core::HudEconomy::OverlayRate(flows->energyMade - flows->energyUsed);
+			const auto metal = Core::HudEconomy::OverlayRate(flows->metalMade - flows->metalUsed);
+			if (energy == "0" && metal == "0") continue;
 			const auto unit = M::Unit(L, u);
+			if (!unit.valid) continue;
 			const auto at = S::OnScreen({unit.x, unit.y, unit.z});
-			if (!unit.valid || at.z >= 1.0f) continue;
-			const float s = Scale();
-			HudDraw::Rect({0.0f, 0.0f, 0.0f, 0.55f}, {at.x - HALF * s, at.y - LINE * s, at.x + HALF * s, at.y + LINE * s});   // DESIGN (2026-12-11)
-			const auto line = [&](float value, float y) {
-				std::array<char, 16> text{};                             // DESIGN: room for the number
-				std::snprintf(text.data(), text.size(), std::fabs(value) < WHOLE ? "%+.1f" : "%+.0f", value);
-				HudDraw::Text(text.data(), at.x, y, TEXT * s, value < 0.0f ? loss : gain, HudDraw::Align::Middle);
+			if (at.z >= 1.0f || at.x < 0 || at.x > view.width || at.y < 0 || at.y > view.height) continue;
+			const float half = PAD * s + 0.5f * font * std::max(HudDraw::TextWidth(metal), HudDraw::TextWidth(energy));
+			if (view.width < half * 2 || view.height < pitch * 2) continue;
+			const float x = std::clamp(at.x, half, view.width - half), y = std::clamp(at.y, pitch, view.height - pitch);
+			HudDraw::Rect({0.05f, 0.08f, 0.11f, 0.82f}, {x - half, y - pitch, x + half, y + pitch});
+			// Match the material and power accents on the main economy panel.
+			HudDraw::Rect({0.50f, 0.72f, 0.97f, 1.0f}, {x - half, y, x - half + 2 * s, y + pitch});
+			HudDraw::Rect({0.98f, 0.68f, 0.26f, 1.0f}, {x - half, y - pitch, x - half + 2 * s, y});
+			const auto line = [&](const std::string& text, float centre) {
+				HudDraw::Text(text, x, centre, font, text == "0" ? idle : text.front() == '-' ? loss : gain, HudDraw::Align::Middle);
 			};
-			line(metal, at.y + LINE * s * 0.5f);                         // Material over Energy
-			line(energy, at.y - LINE * s * 0.5f);
+			line(metal, y + pitch * 0.5f);
+			line(energy, y - pitch * 0.5f);
 		}
 		HudDraw::End();
 	}

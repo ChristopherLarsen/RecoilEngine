@@ -2,6 +2,7 @@
 // U02: the economy panel figures from the existing hud_economy.lua and eco_readout.lua.
 
 #include "Panel.h"
+#include "../HudKit/Format.h"
 
 #include <algorithm>
 #include <cmath>
@@ -67,6 +68,12 @@ std::string PlainInt(float value) {
 std::string SignedNet(float net) {
 	const std::string rounded = PlainInt(net);
 	return net > 0.0f && rounded != "0" ? "+" + rounded : rounded;
+}
+
+std::string OverlayRate(float net) {
+	// A neutral row must not show a gain or loss when the other resource is active.
+	if (!std::isfinite(net) || std::fabs(net) < 0.05f) return "0";
+	return HudKit::Fmt(std::fabs(net) < 10.0f ? "%+.1f" : "%+.0f", net);
 }
 
 std::string ReclaimFigures(const std::string& rate, const std::string& total, bool storeFull) {
