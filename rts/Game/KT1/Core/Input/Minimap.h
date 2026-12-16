@@ -26,8 +26,8 @@ inline std::pair<float, float> MapFractions(float x, float y, int turns) {
 class MapGesture {
 public:
 	bool Press(float x, float y, float now, float tolerance) {
-		constexpr float DOUBLE_CLICK = 0.35f;   // DESIGN: UI-SPEC 11.2, seconds
-		const bool quick = previous && now - previous->time <= DOUBLE_CLICK && previous->Near(x, y);
+		constexpr float MAX_CLICK_INTERVAL_S = 0.35f;   // DESIGN: UI-SPEC 11.2, seconds
+		const bool quick = previous && now - previous->time <= MAX_CLICK_INTERVAL_S && previous->Near(x, y);
 		previous.reset();
 		active = Click{x, y, now, tolerance};
 		canRepeat = !quick;
