@@ -17,6 +17,37 @@ Route R(std::vector<std::array<LuaNumber, 2>> pts) {
 }
 }
 
+KT1_CASE("QFEED-PREDICT", "11-124 replace, append, superseded clicks, delayed confirmations and rejection") {
+	struct Cmd { int id = 0, nParams = 0; float params[3] = {}; };
+	PendingOrders<Cmd> pending;
+	const Cmd a{10, 3, {1, 0, 2}}, b{10, 3, {3, 0, 4}}, c{25, 1, {8}};
+	pending.Give(1, a, false);
+	pending.Give(1, b, false);
+	pending.Give(1, c, true);
+	pending.Give(2, c, true);
+	pending.Echo(1, 10, {1, 0, 2});
+	std::vector<Cmd> path{a};
+	pending.Apply(1, -1, path);
+	KT1_CHECK(path.size() == 2 && path[0].params[0] == 3 && path[1].id == 25);
+	pending.Echo(1, 10, {3, 99, 4});
+	path = {b};
+	pending.Apply(1, 1, path);
+	KT1_CHECK(path.size() == 1);
+	pending.Apply(1, -1, path);
+	KT1_CHECK(path.size() == 2 && path.back().id == 25);
+	pending.Echo(1, 25, {8});
+	pending.Apply(1, -1, path);
+	KT1_CHECK(path.size() == 2);
+	pending.Give(1, Cmd{}, false);
+	pending.Apply(1, -1, path);
+	KT1_CHECK(path.empty());
+	pending.Forget(1);
+	int expired = -1;
+	pending.Age(2.0f, [&](int unit) { expired = unit; });
+	pending.Apply(2, -1, path);
+	KT1_CHECK(expired == 2 && path.empty());
+}
+
 KT1_CASE("QFEED-LOOK", "ghost alpha 0.8 f, sink 4 - 8 (1 - f), ring 7 f + 2; append alpha 1 - f, ring 10 + 22 f") {
 	const QueueLook look;
 	const GhostFrame g0 = GhostAt(0.0f, look);

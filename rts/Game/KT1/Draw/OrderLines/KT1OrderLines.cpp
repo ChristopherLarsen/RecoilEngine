@@ -172,7 +172,7 @@ private:
 			if (!view.Status(u, us)) continue;
 			UnitDefView def;
 			const bool hasDef = view.UnitDefInfo(us.defId, def);
-			view.UnitCommands(u, MAX_CMDS, cmds);
+			if (view.UnitCommands(u, MAX_CMDS, cmds)) pending.Apply(u, MAX_CMDS, cmds);
 			OG::Entry e;
 			for (const CommandView& c : cmds) {
 				// UI-153 v10 R9 (L16491): the orders rule's waypoint step is the player's move in its rule form; its label is a move's

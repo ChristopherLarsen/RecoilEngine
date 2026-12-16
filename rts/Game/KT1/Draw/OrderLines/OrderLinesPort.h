@@ -21,6 +21,8 @@ public:
 	static OrderLinesPort* Get();   // null: no system
 	virtual ~OrderLinesPort() = default;
 
+	Core::OrderGeom::PendingOrders<CommandView> pending;
+
 	virtual bool On() const = 0;                    // it draws, and the frame's facts are in
 	virtual const DrawView* View() const = 0;       // null before the first drawn frame
 	virtual void SetView(const WidgetView& v) = 0;

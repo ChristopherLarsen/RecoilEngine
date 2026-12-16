@@ -69,6 +69,57 @@ inline AppendFrame AppendAt(LuaNumber age, const QueueLook& look) {
 struct Ghost { std::vector<std::pair<int, int>> key; LuaNumber t = 0; Route pts; };
 struct Append { LuaNumber t = 0, x = 0, y = 0, z = 0; int n = 0; };
 
+// 11-124. Draw only: apply locally issued orders to the confirmed route until
+// the corresponding UnitCommand reaches us. Never expose speculative commands
+// to order editing or the simulation. A rejected order has no echo.
+template<class Cmd>
+class PendingOrders {
+	struct Issued { Cmd cmd; bool shift; };
+	struct Pending { std::vector<Issued> orders; float left = 0; };
+	std::unordered_map<int, Pending> pending;
+public:
+	void Give(int unit, const Cmd& cmd, bool shift) {
+		auto& p = pending[unit];
+		if (!shift) p.orders.clear();
+		p.orders.push_back({cmd, shift});
+		p.left = 1.5f; // seconds of real time, including paused games
+	}
+	void Echo(int unit, int id, const std::vector<float>& params) {
+		const auto it = pending.find(unit);
+		if (it == pending.end()) return;
+		auto& orders = it->second.orders;
+		for (auto o = orders.begin(); o != orders.end(); ++o) {
+			const Cmd& c = o->cmd;
+			if (c.id != id) continue;
+			// Ignore a stale response to a superseded click. Terrain height
+			// and optional trailing parameters can change in the simulation.
+			if (c.nParams == 1 && (params.empty() || params[0] != c.params[0])) continue;
+			if (c.nParams >= 3 && (params.size() < 3 || params[0] != c.params[0] || params[2] != c.params[2])) continue;
+			orders.erase(orders.begin(), o + 1);
+			if (orders.empty()) pending.erase(it);
+			return;
+		}
+	}
+	void Apply(int unit, int limit, std::vector<Cmd>& visible) const {
+		const auto it = pending.find(unit);
+		if (it == pending.end()) return;
+		for (const auto& o : it->second.orders) {
+			if (!o.shift) visible.clear();
+			if (limit >= 0 && static_cast<int>(visible.size()) >= limit) break;
+			if (o.cmd.id != 0) visible.push_back(o.cmd); // STOP clears the path
+		}
+	}
+	void Forget(int unit) { pending.erase(unit); }
+	template<class Notify> void Age(float dt, Notify redraw) {
+		for (auto it = pending.begin(); it != pending.end();) {
+			it->second.left -= dt;
+			if (it->second.left > 0) { ++it; continue; }
+			redraw(it->first);
+			it = pending.erase(it);
+		}
+	}
+};
+
 // the widget's state: last routes, ghosts, appends
 class QueueFeedback {
 public:

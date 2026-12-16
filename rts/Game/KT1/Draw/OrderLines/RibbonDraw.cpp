@@ -32,6 +32,7 @@
 // Doc:        game-build docs/engine/families/WORLDDRAW.md (D13)
 
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
+#include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
 
 #include <algorithm>
 #include <cmath>
@@ -189,7 +190,7 @@ public:
 	bool Entry(int unit, int maxCmds, OG::REntry& out) const override {
 		UnitStatus s;
 		const bool visible = view.Status(unit, s);
-		if (visible) view.UnitCommands(unit, maxCmds, cmds);
+		if (visible && view.UnitCommands(unit, maxCmds, cmds) && port != nullptr) port->pending.Apply(unit, maxCmds, cmds);
 		if (trace != nullptr) {
 			trace->Add("read=" + std::to_string(unit) + "," + std::to_string(maxCmds) + "," + std::to_string(visible));
 			if (visible) for (const CommandView& c : cmds) {
@@ -247,6 +248,7 @@ public:
 
 private:
 	const DrawView& view;
+	const OrderLinesPort* port = OrderLinesPort::Get();
 	const FrameFacts& facts;
 	const int markerDef;   // ord_ferry_marker's def id, 0: none
 	OG::RibbonReplayTrace* const trace;

@@ -161,7 +161,9 @@ protected:
 			{"api", "hudQueueFeedback.Counts", "counts"},
 		}};
 	}
-	void Update(float) override {
+	void Update(float dt) override {
+		if (auto* port = OrderLinesPort::Get())
+			port->pending.Age(dt, [port](int unit) { port->Ribbon().Event(unit, false); });
 		if (hidden || ArgBool(OFF) || !ArgBool(HELD)) {
 			labels.clear();
 			etaRefresh.remaining = 0;
@@ -189,7 +191,7 @@ protected:
 		else if (name == "order") Order(*port);
 		else if (name == "predict") Predict(*port);
 		else if (name == "queue") port->Ribbon().Event(Int(0), false);
-		else if (name == "gone") port->Ribbon().Event(Int(0), true);
+		else if (name == "gone") { port->pending.Forget(Int(0)); port->Ribbon().Event(Int(0), true); }
 		else if (name == "created") {
 			const auto* def = U::Find(Int(1));
 			if (def != nullptr && def->name == "ord_ferry_marker") port->Ribbon().BeaconCreated();
@@ -197,6 +199,7 @@ protected:
 			port->QueueOn(true);
 			queueOn = true;
 		} else if (name == "end") {
+			port->pending = {};
 			port->QueueOn(false);
 			Call("WG.hudOrderLines.End");
 			Panel::Command("cmdcolors cmdcolors.txt");
@@ -297,6 +300,8 @@ private:
 		}
 		port.Ribbon().Event(Int(0), false);
 		if (Int(TEAM) != M::MyTeam()) return;
+		if ((options & INTERNAL_ORDER) == 0 || Int(ORDER) == OG::ID_STEP)
+			port.pending.Echo(Int(0), OG::VisibleOrder(Int(ORDER), options), params);
 		if ((options & INTERNAL_ORDER) != 0) return;   // UI-156 G: a rule's own order (the pickup's walk to the transport) is no click
 		if (queueOn) QueueOrder(port, Int(0), Int(ORDER), params, (options & SHIFT_KEY) != 0);
 		// UI-156 G: the pickup rule takes over a cargo's load onto a transport and gives the transport its pickup order; the
@@ -312,9 +317,25 @@ private:
 	void Predict(OrderLinesPort& port) {          // the call-in: order, parameters, options
 		std::vector<float> params;
 		for (int n = 1; !ArgNil(n); ++n) params.push_back(ArgNumber(n));
+		const int options = params.empty() ? 0 : static_cast<int>(params.back());
 		if (!params.empty()) params.pop_back();
 		const auto sel = M::Selection();
-		if (!sel.empty() && !ArgNil(0)) Acknowledge(port, sel.front(), Int(0), params);
+		if (sel.empty() || ArgNil(0)) return;
+		const int id = Int(0);
+		Acknowledge(port, sel.front(), id, params);
+		const auto family = OG::FamilyOf(id);
+		if ((options & INTERNAL_ORDER) != 0 || family == OG::Fam::Default) return; // toggles and queue edits
+		if (id != CMD_STOP && (family == OG::Fam::None || (params.size() != 1 && params.size() < 3))) return;
+		CommandView cmd;
+		cmd.id = id;
+		cmd.options = static_cast<uint8_t>(options);
+		cmd.nParams = static_cast<int>(params.size());
+		std::copy_n(params.begin(), std::min(cmd.nParams, CommandView::PARAMS), cmd.params);
+		for (const int unit : sel) {
+			if (U::TeamOf(unit) != M::MyTeam()) continue;
+			port.pending.Give(unit, cmd, id != CMD_STOP && (options & SHIFT_KEY) != 0);
+			port.Ribbon().Event(unit, false);
+		}
 	}
 	void Order(OrderLinesPort& port) {            // an order carried out at once, with a place: unit, order, x, y, z, team
 		constexpr int X = 2, TEAM = 5;            // DESIGN: argument places
