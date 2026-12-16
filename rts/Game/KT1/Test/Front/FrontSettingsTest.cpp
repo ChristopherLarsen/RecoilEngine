@@ -240,6 +240,24 @@ KT1_CASE("FRONT-SCORE", "the score screen: pages, rows, lines and charts") {
 
 KT1_CASE("FRONT-BOXES", "the launch screen: stages, progress, cards") {
 	namespace B = Boxes;
+	B::Progress load;
+	load.Message("Loading Sound Definitions");
+	KT1_CHECK(load.Step() == 3);
+	load.Message("Loading Weapon Definitions");
+	load.Message("Loading Feature Definitions");
+	load.Message("Loading Map Tiles");
+	for (int i = 0; i < 50; ++i) load.Message("Reading Estimate PathCosts [16]");
+	KT1_CHECK(load.Percent() < 64 && load.Step() == 6);
+	load.Message("Loading Synced LuaRules");
+	KT1_CHECK(load.Percent() == 64);
+	load.Message("Loading Synced LuaGaia");
+	load.Message("Loading Unsynced LuaRules");
+	KT1_CHECK(load.Step() == 8);
+	load.Message("Loading LuaUI");
+	load.Message("Loading Skirmish AIs");
+	KT1_CHECK(!load.Finished() && load.Step() == 9);
+	load.Message("Loading complete");
+	KT1_CHECK(load.Finished() && load.Percent() == 100 && load.Step() == 10);
 	B::Progress p;
 	p.Message("Loading LuaRules");
 	KT1_CHECK(p.step == 7 && !p.Finished() && p.Percent() == 64);

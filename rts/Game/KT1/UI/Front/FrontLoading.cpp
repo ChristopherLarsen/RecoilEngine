@@ -24,6 +24,7 @@ namespace B = Front::Boxes;
 namespace M = HudMatch;
 using Front::Facts;
 using HudData::T;
+std::string lastTip;
 
 constexpr const char* DRAWN_FILE = "launch-drawn.txt";   // tools/launch/play.ps1 waits for it
 constexpr const char* FACES[] = {"fonts/rajdhani/Rajdhani-Regular.ttf", "fonts/rajdhani/Rajdhani-Medium.ttf", "fonts/rajdhani/Rajdhani-SemiBold.ttf",
@@ -49,7 +50,14 @@ public:
 		paint.Title();
 		if (shell) Shell();
 		else Match();
-		if (!hideTips) paint.Tip(Front::Launch::Tip(static_cast<int>((HudKit::Now() - start) / B::TIP_SECONDS)));   // a cut, no fade; the option "hidetips" turns it off (26-019)
+		if (!hideTips) {
+			const int index = static_cast<int>((HudKit::Now() - start) / B::TIP_SECONDS);
+			if (index != previousTip) {
+				previousTip = index;
+				lastTip = Front::Launch::Tip(index);
+			}
+			paint.Tip(lastTip);
+		}
 		paint.Credit();
 		paint.End();
 	}
@@ -128,15 +136,18 @@ private:
 	float start, scale = 1.0f;
 	bool shell, hideTips = false;
 	std::string stamp, build, map, title;
-	int drawn = 0;
+	int drawn = 0, previousTip = -1;
 };
 
 Screen* screen = nullptr;                   // not freed at exit: its faces need the window's GL context
 
 } // namespace
 
+const std::string& LastTip() { return lastTip; }
+
 bool Start() {
 	Stop();
+	lastTip.clear();
 	if (Registry::Runs("FrontLaunch")) screen = new Screen;
 	return screen != nullptr;
 }

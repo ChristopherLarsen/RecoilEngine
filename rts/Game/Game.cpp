@@ -12,6 +12,7 @@
 #include "Game/KT1/Host/LuaRun.h"
 #include "Game/KT1/Host/PassHost.h"
 #include "Game/KT1/Host/RunPlan.h"
+#include "Game/KT1/UI/Front/FrontLoading.h"
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
 #include "Game/KT1/Host/Phases.h" // KT1 hook: SimHost
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h" // KT1 hook: projectile presentation
@@ -555,6 +556,10 @@ void CGame::Load(const std::string& mapFileName)
 			forcedQuit = true;
 		}
 	}
+
+	// The native load screen uses this final milestone only once local startup, including any AI, succeeded.
+	if (!forcedQuit && !globalQuit && KT1::FrontLoading::On())
+		loadscreen->SetLoadMessage("Loading complete");
 
 	Watchdog::DeregisterThread(WDT_LOAD);
 	AddTimedJobs();

@@ -211,6 +211,7 @@ void LaunchPaint::Row(const Boxes::Row& row) {
 	}
 }
 void LaunchPaint::Tip(const std::string& text) {
+	if (text.empty()) return;
 	const float x1 = X(-B::TIP_HALF), x2 = X(B::TIP_HALF), y1 = Y(B::TIP_BOTTOM), y2 = Y(B::TIP_TOP), cut = theme.cut * unit, pad = B::TIP_PAD * unit;
 	const std::vector<Point> outline = {{x1, y2 - cut}, {x1 + cut, y2}, {x2, y2}, {x2, y1 + cut}, {x2 - cut, y1}, {x1, y1}};
 	Fill(outline, theme.scrim, 0.0f);

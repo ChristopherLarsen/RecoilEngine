@@ -14,6 +14,7 @@ bool On();
 void Message(const std::string& text);      // the engine's load progress
 void Draw();
 void Stop();
+const std::string& LastTip();               // the same tip on the first world frames, empty when tips are hidden
 void Faces();                               // once the interface library is up
 
 } // namespace KT1::FrontLoading

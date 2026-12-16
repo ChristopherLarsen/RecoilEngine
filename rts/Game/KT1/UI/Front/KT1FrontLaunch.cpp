@@ -10,6 +10,8 @@
 // tools/launch/play.ps1, whose own identical backdrop takes the window over while the engine reloads.
 
 #include "FrontLaunch.h"
+#include "FrontLoading.h"
+#include "Game/KT1/UI/HudHost/HudProfile.h"
 #include "LaunchPaint.h"
 
 #include "Game/GameSetup.h"
@@ -59,7 +61,7 @@ constexpr int QUIT_FRAMES = 3;                          // DESIGN: the card has 
 constexpr float CARD_SHARE = 30.0f, CARD_LEAST = 18.0f; // DESIGN: the card's text, a share of the window, px   // KT1 lint: allow frame-literal a share of the window's height
 
 struct Cover {
-	std::string kind, text;
+	std::string kind, text, tip;
 	std::function<void()> fn;
 	float start = 0.0f, marked = -1.0f;
 	bool instant = false, done = false, launcher = false;
@@ -110,6 +112,7 @@ public:
 		cover = std::make_unique<Cover>();
 		cover->kind = kind;
 		cover->text = text;
+		if (!HudProfile::Flag("hidetips")) cover->tip = Front::Launch::Tip(0);
 		cover->fn = std::move(fn);
 		cover->start = HudKit::Now();
 		// with a document up the backdrop is at full cover from its first frame; with none it fades in
@@ -200,7 +203,7 @@ private:
 		paint->Line(c.text, paint->theme.live);
 		if (Front::Boxes::ForKind(c.kind, row)) {
 			paint->Row(row);
-			paint->Tip(Front::Launch::Tip(0));       // the loading screen opens on the same tip
+			paint->Tip(c.tip);
 			paint->Credit();
 		}
 		paint->End();
@@ -235,7 +238,7 @@ private:
 		paint->Title();
 		paint->Map(mapName);
 		paint->Row(Front::Boxes::Fixed(Front::Boxes::MATCH, Front::Boxes::READY));
-		paint->Tip(Front::Launch::Tip(0));
+		paint->Tip(FrontLoading::LastTip());
 		paint->Credit();
 		paint->Line(T("loading.starting"), paint->theme.live);
 		paint->End();

@@ -91,8 +91,9 @@ inline bool ForKind(const std::string& kind, Row& out) {
 
 // how far the load is, from the engine's own messages
 struct Progress {
-	static constexpr std::array<const char*, 10> STEPS = {"Parsing Map Information", "Loading Weapon Definitions", "Loading Unit Definitions", "Loading Feature Definitions",
-		"Loading Map Tile", "Loading Sound", "Loading LuaRules", "Loading LuaGaia", "Loading LuaUI", "Loading Units"};
+	// In CGame::Load order. Saved games include both Synced and Unsynced variants of the Lua stages.
+	static constexpr std::array<const char*, 10> STEPS = {"Parsing Map Information", "Loading GameData Definitions", "Loading Sound", "Loading Weapon Definitions",
+		"Loading Feature Definitions", "Loading Map Tile", "LuaRules", "LuaGaia", "Loading LuaUI", "Loading complete"};
 	static constexpr int LAST = static_cast<int>(STEPS.size());
 	static constexpr float UNKNOWN = 0.3f, LEAST = 0.02f, MOST = 0.98f;
 	int step = 0, unknown = 0;
@@ -104,10 +105,14 @@ struct Progress {
 		if (low.find("waiting") != std::string::npos) waiting = true;
 		for (int i = 0; i < LAST; ++i) {
 			if (text.find(STEPS[i]) == std::string::npos) continue;
-			step = std::max(step, i + 1);
+			if (i + 1 > step) {
+				step = i + 1;
+				unknown = 0;
+			}
 			return;
 		}
-		++unknown;
+		// Texture batches and path-cache updates can repeat. Stay below the next milestone.
+		unknown = std::min(unknown + 1, 3);
 	}
 	bool Finished() const { return waiting || step >= LAST; }
 	int Step() const { return waiting ? LAST : step; }
