@@ -5,6 +5,8 @@
 #ifndef KT1_HOST_DRAWORDERREADS_H
 #define KT1_HOST_DRAWORDERREADS_H
 
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "System/float3.h"
@@ -14,6 +16,9 @@ namespace KT1::DrawOrderReads {
 // Spring.GetTeamUnitsByDefs(team, defId) as LuaUI asks it for its own team: the team's units of that def, in the order the
 // engine keeps the team's units. Empty for an unknown team.
 void TeamUnitsOfDef(int team, int defId, std::vector<int>& out);
+
+// Original click for our own unit's just-reissued goal-cell move, if any.
+std::optional<std::pair<float, float>> MoveClick(int unit, float x, float z);
 
 // Spring.GetActiveCommand's id (0: none), for older placement widgets that omit their command.
 int ActiveCommandId();

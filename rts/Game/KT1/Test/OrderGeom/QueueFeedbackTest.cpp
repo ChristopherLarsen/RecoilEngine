@@ -74,6 +74,22 @@ KT1_CASE("QFEED-REWRITES", "rejected orders age independently, and the sim may r
 	KT1_CHECK(path.empty());
 }
 
+KT1_CASE("QFEED-GOAL-CELL", "11-124 a snapped move confirms only the original click, even in the same cell") {
+	struct Cmd { int id = 0, nParams = 0; float params[3] = {}; };
+	PendingOrders<Cmd> pending;
+	const Cmd a{10, 3, {10, 0, 40}}, b{10, 3, {11, 0, 40}};
+	pending.Give(1, a, false);
+	pending.Give(1, b, false);
+	pending.Echo(1, 10, {12, 4, 44}, std::pair{10.0f, 40.0f});
+	std::vector<Cmd> path;
+	pending.Apply(1, -1, path);
+	KT1_CHECK(path.size() == 1 && path[0].params[0] == 11);
+	pending.Echo(1, 10, {12, 4, 44}, std::pair{11.0f, 40.0f});
+	path.clear();
+	pending.Apply(1, -1, path);
+	KT1_CHECK(path.empty());
+}
+
 KT1_CASE("QFEED-LOOK", "ghost alpha 0.8 f, sink 4 - 8 (1 - f), ring 7 f + 2; append alpha 1 - f, ring 10 + 22 f") {
 	const QueueLook look;
 	const GhostFrame g0 = GhostAt(0.0f, look);

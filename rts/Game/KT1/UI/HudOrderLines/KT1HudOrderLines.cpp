@@ -9,6 +9,7 @@
 #include "Sim/Units/CommandAI/Command.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
+#include "Game/KT1/Host/DrawOrderReads.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/DrawShape.h"
 #include "Game/KT1/Host/DrawSight.h"
@@ -300,8 +301,11 @@ private:
 		}
 		port.Ribbon().Event(Int(0), false);
 		if (Int(TEAM) != M::MyTeam()) return;
-		if ((options & INTERNAL_ORDER) == 0 || Int(ORDER) == OG::ID_STEP)
-			port.pending.Echo(Int(0), OG::VisibleOrder(Int(ORDER), options), params);
+		if ((options & INTERNAL_ORDER) == 0 || Int(ORDER) == OG::ID_STEP) {
+			const int id = OG::VisibleOrder(Int(ORDER), options);
+			const auto click = id == CMD_MOVE && params.size() >= 3 ? DrawOrderReads::MoveClick(Int(0), params[0], params[2]) : std::nullopt;
+			port.pending.Echo(Int(0), id, params, click);
+		}
 		if ((options & INTERNAL_ORDER) != 0) return;   // UI-156 G: a rule's own order (the pickup's walk to the transport) is no click
 		if (queueOn) QueueOrder(port, Int(0), Int(ORDER), params, (options & SHIFT_KEY) != 0);
 		// UI-156 G: the pickup rule takes over a cargo's load onto a transport and gives the transport its pickup order; the

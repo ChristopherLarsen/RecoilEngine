@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cmath>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -83,7 +84,8 @@ public:
 		if (!shift) p.orders.clear();
 		p.orders.push_back({cmd, shift});
 	}
-	void Echo(int unit, int id, const std::vector<float>& params) {
+	void Echo(int unit, int id, const std::vector<float>& params,
+	          std::optional<std::pair<float, float>> ordered = std::nullopt) {
 		const auto it = pending.find(unit);
 		if (it == pending.end()) return;
 		auto& orders = it->second.orders;
@@ -96,7 +98,14 @@ public:
 			// Ignore a stale response to a superseded click. Terrain height
 			// and optional trailing parameters can change in the simulation.
 			if (c.nParams == 1 && (params.size() != 1 || params[0] != c.params[0])) continue;
-			if (c.nParams >= 3 && (params.size() < 3 || params[0] != c.params[0] || params[2] != c.params[2])) continue;
+			if (c.nParams >= 3) {
+				if (params.size() < 3) continue;
+				// 11-124: a move can echo its shortened goal-cell point. Require
+				// the recorded click, not a proximity match to a newer order.
+				const bool exact = params[0] == c.params[0] && params[2] == c.params[2];
+				const bool rewritten = id == MOVE && ordered && ordered->first == c.params[0] && ordered->second == c.params[2];
+				if (!exact && !rewritten) continue;
+			}
 			orders.erase(orders.begin(), o + 1);
 			if (orders.empty()) pending.erase(it);
 			return;

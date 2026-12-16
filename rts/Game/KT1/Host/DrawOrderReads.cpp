@@ -4,6 +4,8 @@
 #include "DrawOrderReads.h"
 
 #include "DrawSight.h"
+#include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/UI/GuiHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
@@ -24,6 +26,17 @@ void TeamUnitsOfDef(int team, int defId, std::vector<int>& out) {
 	if (!teamHandler.IsValidTeam(team)) return;
 	for (const CUnit* u : unitHandler.GetUnitsByTeam(team))
 		if (u->unitDef != nullptr && u->unitDef->id == defId) out.push_back(u->id);
+}
+
+std::optional<std::pair<float, float>> MoveClick(int unit, float x, float z) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	if (u == nullptr || u->team != gu->myTeam) return std::nullopt;
+	// The goal-cell rule appends its record just before reissuing the move.
+	const auto records = Orders::GoalCellRecords(unit);
+	if (records.empty()) return std::nullopt;
+	const auto& last = records.back();
+	if (last.restX != x || last.restZ != z) return std::nullopt;
+	return std::pair{last.x, last.z};
 }
 
 int ActiveCommandId() {

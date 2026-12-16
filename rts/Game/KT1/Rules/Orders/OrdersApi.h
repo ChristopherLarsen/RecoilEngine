@@ -97,6 +97,7 @@ bool FerryLoadHeld(const SimContext& context, int transport, int unit, bool queu
 // ---- goal cells (mov_goal_cell's records; read by the waypoint step) -----------------------------------------------
 
 void NoteGoalCell(const SimContext& context, int unit, const Core::Orders::GoalCellRecord& record);
+std::span<const Core::Orders::GoalCellRecord> GoalCellRecords(int unit);
 std::span<const Core::Orders::GoalCellRecord> GoalCellRecords(const SimContext& context, int unit);
 
 } // namespace Orders

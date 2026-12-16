@@ -158,6 +158,13 @@ bool FerryLoadHeld(const SimContext&, int transport, int unit, bool queued) {
 }
 
 void NoteGoalCell(const SimContext&, int, const Core::Orders::GoalCellRecord&) {}
-std::span<const Core::Orders::GoalCellRecord> GoalCellRecords(const SimContext&, int) { return {}; }
+std::span<const Core::Orders::GoalCellRecord> GoalCellRecords(int unit) {
+	CO::State* s = nullptr;
+	Core::DenseIndex::Slot slot{};
+	if (!Kept(unit, s, slot)) return {};
+	const auto& records = s->goalCells[slot];
+	return {records.data(), records.size()};
+}
+std::span<const Core::Orders::GoalCellRecord> GoalCellRecords(const SimContext&, int unit) { return GoalCellRecords(unit); }
 
 } // namespace KT1::Orders
