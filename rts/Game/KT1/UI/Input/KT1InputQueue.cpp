@@ -543,7 +543,7 @@ private:
 			const auto queue = QueueOf(L, u);
 			if (w.target) {
 				for (const auto& c: queue) if (c.id == w.cmd && c.params.size() == 1 && c.params[0] == *w.target) { Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(c.tag)}); break; }
-			} else if (const auto i = I::WaypointIn(queue, w.pos)) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
+			} else if (const auto i = I::WaypointIn(queue, w.pos, w.cmd)) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
 		}
 	}
 	// the shared order moves on every own unit: a point order to dest, a target order to what was hit
@@ -561,7 +561,7 @@ private:
 					break;
 				}
 			} else if (dest) {
-				const auto i = I::WaypointIn(queue, w.pos);
+				const auto i = I::WaypointIn(queue, w.pos, w.cmd);
 				if (!i) continue;
 				const auto& c = queue[*i];
 				std::vector<float> params{dest->x, dest->y, dest->z};

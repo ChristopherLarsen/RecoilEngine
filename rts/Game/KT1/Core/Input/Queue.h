@@ -65,9 +65,12 @@ inline std::optional<std::vector<float>> Retarget(int cmd, const Drop& hit, int 
 	return std::nullopt;
 }
 // the place (from 0) of the point waypoint at pos in a queue (UI-151 v2 R2 to R4)
-inline std::optional<size_t> WaypointIn(const Queue& queue, const Point& pos) {
+// Distinct commands can share a location, such as a move to a queued build site.
+// Editing one marker must leave coincident orders of other kinds intact.
+inline std::optional<size_t> WaypointIn(const Queue& queue, const Point& pos, std::optional<int> command = std::nullopt) {
 	for (size_t i = 0; i < queue.size(); ++i)
-		if (Draggable(queue[i].id) && queue[i].params.size() >= QueueDetail::PLACE && SamePlace(queue[i].params, pos)) return i;
+		if ((!command || queue[i].id == *command) && Draggable(queue[i].id) &&
+			queue[i].params.size() >= QueueDetail::PLACE && SamePlace(queue[i].params, pos)) return i;
 	return std::nullopt;
 }
 // UI-151 v2 R6: a drop outside the map is brought back inside

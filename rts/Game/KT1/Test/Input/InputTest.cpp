@@ -156,6 +156,10 @@ KT1_CASE("INPUT-COPY", "a queue goes whole to every unit, or in turn; only the f
 	KT1_CHECK(spread.size() == 2 && spread[0].orders.size() == 2 && spread[1].orders.size() == 1 && spread[0].orders[0].shift);
 	KT1_CHECK(CopyPlan(q, {1, 2, 3, 4}, true, false).size() == 4 && CopyPlan({}, {1}, false, false).empty());
 	KT1_CHECK(WaypointIn(q, {3, 0, 3}) == std::optional<size_t>(0) && !WaypointIn(q, {30, 0, 30}));
+	const Queue sameSpot = {{10, 1, {30, 0, 30}}, {-7, 2, {30, 0, 30, 1}}};
+	KT1_CHECK(WaypointIn(sameSpot, {30, 0, 30}, -7) == std::optional<size_t>(1));
+	KT1_CHECK(WaypointIn(sameSpot, {30, 0, 30}, 10) == std::optional<size_t>(0));
+	KT1_CHECK(!WaypointIn(sameSpot, {30, 0, 30}, -8));
 }
 
 KT1_CASE("INPUT-DISTRIBUTE", "11-110 each phase spreads across all units, in contiguous batches") {
