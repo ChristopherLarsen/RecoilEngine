@@ -5,11 +5,21 @@
 #include <vector>
 
 #include "Game/KT1/Core/ViewSettings/ViewCullState.h"
+#include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Core/ViewSettings/ViewSceneState.h"
 #include "Game/KT1/Core/ViewSettings/ViewSettingsState.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::View;
+
+KT1_CASE("VIEW-FX-DEPTH", "a particle uses its own depth and detail scale, with an inclusive cutoff and explicit opt-out") {
+	KT1_CHECK(EffectVisible(600.0f, 1200.0f, 0.5f));
+	KT1_CHECK(!EffectVisible(601.0f, 1200.0f, 0.5f));
+	KT1_CHECK(EffectVisible(601.0f, 1200.0f, 1.0f));
+	KT1_CHECK(EffectVisible(2401.0f, 1200.0f, 0.0f));
+	KT1_CHECK(EffectVisible(2401.0f, 0.0f, 1.0f));
+	KT1_CHECK(EffectVisible(2401.0f, -1.0f, 1.0f));
+}
 
 namespace {
 bool Near(float a, float b, float eps = 0.001f) { return std::fabs(a - b) <= eps; }

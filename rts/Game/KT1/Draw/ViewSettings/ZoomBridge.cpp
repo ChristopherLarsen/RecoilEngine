@@ -8,6 +8,10 @@
 #include "ViewObjects.h"
 #include "ViewShared.h"
 #include "ZoomGatesApi.h"
+#include "Game/Camera.h"
+#include "Game/CameraHandler.h"
+#include "Game/KT1/Core/ViewSettings/EffectDepth.h"
+#include "Sim/Projectiles/ExplosionGenerator.h"
 #include "Rendering/Units/SupComModelCutoff.h"
 #include "Sim/Units/UnitHandler.h"
 
@@ -75,6 +79,25 @@ int LGate(lua_State* L) {
 	lua_pushnumber(L, ZoomGates::GateStart(g, 0.0f));
 	lua_pushnumber(L, ZoomGates::GateEnd(g, View::NO_END));
 	return 4;
+}
+
+// The global mask leaves depth rows open. Query the actual particle
+// decision for a point in the player view, including the capture override.
+int LEffectAt(lua_State* L) {
+	if (Synced(L)) return 0;
+	const auto g = ZoomGates::Gate(luaL_checkstring(L, 1));
+	const auto& table = Shared().view.table;
+	if (g < 0 || g >= table.count || table.gates[g].unit != View::RowUnit::Depth) return 0;
+	const CCamera* pc = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	if (pc == nullptr) return 0;
+	const float3 pos{luaL_checkfloat(L, 2), luaL_checkfloat(L, 3), luaL_checkfloat(L, 4)};
+	const float depth = (pos - pc->GetPos()).dot(pc->GetForward());
+	const float scale = CCustomExplosionGenerator::cegCullOn ? CCustomExplosionGenerator::cegCullScale : 0.0f;
+	const float cutoff = table.gates[g].to;
+	lua_pushboolean(L, View::EffectVisible(depth, cutoff, scale));
+	lua_pushnumber(L, depth);
+	lua_pushnumber(L, cutoff > 0.0f ? cutoff * scale : 0.0f);
+	return 3;
 }
 
 int LDetailFactor(lua_State* L) {
@@ -197,7 +220,7 @@ int LUnitDissolve(lua_State* L) {
 
 void PushZoomBridge(lua_State* L) {
 	const std::pair<const char*, lua_CFunction> calls[] = {
-		{"Level", LLevel}, {"WholeMap", LWholeMap}, {"Bounds", LBounds}, {"Changes", LChanges}, {"Gate", LGate},
+		{"Level", LLevel}, {"WholeMap", LWholeMap}, {"Bounds", LBounds}, {"Changes", LChanges}, {"Gate", LGate}, {"EffectAt", LEffectAt},
 		{"DetailFactor", LDetailFactor}, {"MinimapGap", LMinimapGap}, {"MinimapLayersOff", LMinimapLayersOff},
 		{"ShadowDistance", LShadowDistance}, {"SetShadowDistance", LSetShadowDistance}, {"ShadowFix", LShadowFix},
 		{"ZoomSwitch", LZoomSwitch}, {"ZoomSwitchLevels", LZoomSwitchLevels}, {"SetZoomSwitch", LSetZoomSwitch},

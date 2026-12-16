@@ -8,6 +8,7 @@
 //   Bounds()                     -> { b1 .. b7 }, 7 (the highest level)                           (WG.ZoomLevel.BOUNDS, MAX)
 //   Changes()                    -> counter of level and option changes (a Lua shim raises ZoomLevelChanged from it)
 //   Gate(name)                   -> open (bool), value, start, end; nil for an unknown gate
+//   EffectAt(name, x, y, z)     -> visible, view depth and scaled cut-off (zero if off); nil unless a depth row
 //   DetailFactor(kind)           -> number
 //   MinimapGap()                 -> seconds between minimap model redraws at this level
 //   MinimapLayersOff()           -> bool
