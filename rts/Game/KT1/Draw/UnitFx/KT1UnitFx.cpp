@@ -20,6 +20,9 @@
 #include <cstdio>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
+#include "Game/KT1/Data/Json.h"
+#include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
 #include "Game/KT1/Draw/Decals/DecalsApi.h"
@@ -90,6 +93,18 @@ void System::Resumed() {
 
 void System::ReadMap() {
 	biome = KT1::FxDecals::Engine::MapBiome(BIOMES[0]);
+	terrainBiomes.clear();
+	const auto* roster = HudData::Table("gamedata/fx_env_roster");
+	const auto* types = roster != nullptr ? roster->Find("terrain_types") : nullptr;
+	const auto* rows = types != nullptr ? types->Find("rows") : nullptr;
+	if (rows != nullptr) {
+		// The roster's ids do not correspond to SMF indices. Match by surface name.
+		for (const auto& row : rows->items) {
+			if (row.items.size() < 3 || row.items[0].text.empty()) continue;
+			const auto palette = Core::TerrainTypes::EffectBiome(row.items[2].text);
+			if (!palette.empty()) terrainBiomes.emplace(row.items[0].text, palette);
+		}
+	}
 	int index = 0;     // a biome without scars of its own takes the first's
 	for (int i = 0; i < static_cast<int>(std::size(BIOMES)); i++)
 		if (biome == BIOMES[i]) index = i;

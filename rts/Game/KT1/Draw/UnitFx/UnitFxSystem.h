@@ -7,6 +7,8 @@
 #define KT1_UNIT_FX_SYSTEM_H
 
 #include <array>
+#include <map>
+#include <string_view>
 #include <string>
 #include <variant>
 #include <vector>
@@ -126,6 +128,8 @@ private:
 	std::vector<Wreck> wrecks;                // unit wrecks on the map, ascending feature id
 	std::vector<std::string> scars;
 	std::string biome = "meadow";
+	std::map<std::string, std::string_view, std::less<>> terrainBiomes;
+	std::string_view BiomeAt(const Vec3& at) const;
 	KT1::FxDraw::FxTime clock;
 	const DrawContext* drawing = nullptr;     // while the logic runs: what its questions are answered from
 	int zoomFull = -1, zoomAny = -1;

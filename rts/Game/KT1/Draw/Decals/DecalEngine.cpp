@@ -197,11 +197,22 @@ void SetFade(float nearDist, float farDist) {
 	if (groundDecals != nullptr) Fade(groundDecals, nearDist, farDist);
 }
 
+static const CMapInfo::TerrainType* TerrainAt(float x, float z) {
+	if (mapInfo == nullptr || readMap == nullptr || mapDims.hmapx <= 0 || mapDims.hmapy <= 0) return nullptr;
+	// A type map cell spans two squares. Clamp each axis before flattening the index.
+	const int ix = std::min(mapDims.hmapx - 1, static_cast<int>(std::clamp(x, 0.0f, float3::maxxpos) / (SQUARE_SIZE * 2)));
+	const int iz = std::min(mapDims.hmapy - 1, static_cast<int>(std::clamp(z, 0.0f, float3::maxzpos) / (SQUARE_SIZE * 2)));
+	return &mapInfo->terrainTypes[readMap->GetTypeMapSynced()[mapDims.hmapx * iz + ix]];
+}
+
+std::string_view TerrainName(float x, float z) {
+	const auto* type = TerrainAt(x, z);
+	return type != nullptr ? std::string_view(type->name) : std::string_view{};
+}
+
 bool TakesTracks(float x, float z) {
-	const int ix = static_cast<int>(std::clamp(x, 0.0f, float3::maxxpos) / (SQUARE_SIZE * 2));     // DESIGN: a type map square is two
-	const int iz = static_cast<int>(std::clamp(z, 0.0f, float3::maxzpos) / (SQUARE_SIZE * 2));     // DESIGN
-	const int index = std::min(mapDims.hmapx * mapDims.hmapy - 1, mapDims.hmapx * iz + ix);
-	return mapInfo->terrainTypes[readMap->GetTypeMapSynced()[index]].receiveTracks;
+	const auto* type = TerrainAt(x, z);
+	return type != nullptr && type->receiveTracks;
 }
 
 bool InView(float x, float y, float z, float radius) { return camera != nullptr && camera->InView(float3(x, y, z), radius); }

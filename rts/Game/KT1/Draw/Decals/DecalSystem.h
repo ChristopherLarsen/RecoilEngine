@@ -69,6 +69,7 @@ bool SpotSeen(float x, float y, float z);           // in the viewer's sight (a 
 int Observer();                                      // -1 full view, -2 no valid observer
 void SetTreads(int32_t unit, bool on);              // Spring.SetUnitLeaveTracks
 void SetFade(float nearDist, float farDist);        // Spring.SetGroundDecalDistanceFade; nothing on an engine without it
+std::string_view TerrainName(float x, float z);
 bool TakesTracks(float x, float z);                 // the ground type's receiveTracks
 bool InView(float x, float y, float z, float radius);
 bool ConfigNumber(const std::string& key, float& value);   // false: unset or not a number

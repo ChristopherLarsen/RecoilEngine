@@ -15,6 +15,13 @@
 using namespace KT1::Core::TerrainTypes;
 using KT1::Core::Rate;
 
+KT1_CASE("TERRAIN-FX-FAMILY", "terrain effects use the local palette when known and otherwise defer to the map") {
+	KT1_CHECK(EffectBiome("Lava") == "ember" && EffectBiome("Tundra") == "tundra");
+	KT1_CHECK(EffectBiome("RedRock") == "badlands" && EffectBiome("Desert") == "dunes");
+	KT1_CHECK(EffectBiome("Evergreen") == "meadow" && EffectBiome("Tropical") == "meadow");
+	KT1_CHECK(EffectBiome("Ground").empty() && EffectBiome("Default").empty());
+}
+
 namespace {
 	constexpr int W = 4;
 	constexpr int H = 3;

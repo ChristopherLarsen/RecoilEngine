@@ -9,6 +9,8 @@
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
+#include "Game/KT1/Draw/Decals/DecalSystem.h"
 #include "Game/KT1/Draw/FxCommon/FxView.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Game/KT1/Host/DrawSight.h"
@@ -221,8 +223,18 @@ void System::HandleTeleport(const Core::Fx::Teleport& m, const Frame& f, const E
 	OnTeleport(state, f, e, m, faction, m.allyTeam == e.allyTeam);
 }
 
+std::string_view System::BiomeAt(const Vec3& at) const {
+	const auto name = FxDecals::Engine::TerrainName(at.x, at.z);
+	if (const auto it = terrainBiomes.find(name); it != terrainBiomes.end()) return it->second;
+	// Painted zones may directly name the family (for example Molten Basin's Lava).
+	const auto family = Core::TerrainTypes::EffectBiome(name);
+	return family.empty() ? std::string_view(biome) : family;
+}
+
 void System::HandleFoot(const FootAsk& m, const Frame& f, const Env& e) {
-	Footfall(state, f, e, walkers, m.unit, m.at, GroundOf(this, m.at.x, m.at.z), m.size, m.legs, m.step);
+	Env local = e;
+	local.biome = BiomeAt(m.at);
+	Footfall(state, f, local, walkers, m.unit, m.at, GroundOf(this, m.at.x, m.at.z), m.size, m.legs, m.step);
 }
 
 void System::HandleBlast(const BlastAsk& m, const Frame& f, Env& e) {
@@ -249,7 +261,9 @@ void System::HandleBlast(const BlastAsk& m, const Frame& f, Env& e) {
 		}
 	}
 	DecalOut out;
-	OnBlast(state, f, e, in, plants, out);
+	Env local = e;
+	local.biome = BiomeAt(m.at);
+	OnBlast(state, f, local, in, plants, out);
 	Apply(out);
 }
 

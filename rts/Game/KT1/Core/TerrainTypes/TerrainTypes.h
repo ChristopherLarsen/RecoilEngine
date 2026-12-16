@@ -48,6 +48,17 @@ inline bool MatchesMap(std::string_view key, std::string_view stem, std::string_
 // A blocking row takes precedence over its speed. Zero speed must also block order destinations.
 inline bool Blocks(bool blocking, float speed) { return blocking || speed <= 0.0f; }
 
+// Use the existing local effect palettes for terrain families named by the map
+// or fx_env_roster. An unrecognised surface keeps its map's biome.
+inline std::string_view EffectBiome(std::string_view family) {
+	if (family == "Lava" || family == "Geothermal") return "ember";
+	if (family == "Tundra") return "tundra";
+	if (family == "RedRock") return "badlands";
+	if (family == "Desert") return "dunes";
+	if (family == "Evergreen" || family == "Tropical") return "meadow";
+	return {};
+}
+
 struct Row {
 	std::string name;
 	uint8_t code = DEFAULT_CODE;
