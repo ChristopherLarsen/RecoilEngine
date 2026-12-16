@@ -216,7 +216,9 @@ KT1_CASE("UNITSCRIPT-04", "pm/aim.lua: an unpacking weapon and a charge at a gro
 	KT1_CHECK(BlockAim(d, s, NO_TARGET, 5, 10, w, blocked) && blocked);
 	KT1_CHECK(BlockAim(d, s, NO_TARGET, 14, 10, w, blocked) && blocked);
 	KT1_CHECK(BlockAim(d, s, NO_TARGET, 15, 10, w, blocked) && !blocked);
+	KT1_CHECK(!ChargeExpired(s, 30) && ChargeExpired(s, 31));
 	KT1_CHECK(BlockAim(d, s, NO_TARGET, 31, 10, w, blocked) && blocked);    // not asked for 16 frames: again
+	KT1_CHECK(!ChargeExpired(s, 31) && s.cstart == 31);
 }
 
 KT1_CASE("UNITSCRIPT-05", "the barrels that kick, the tick length, the sleep") {

@@ -231,6 +231,10 @@ void CKT1UnitScript::AimPose(int f) {
 	s.lockMotion = false;
 	for (size_t i = 0; i < s.shots.size(); ++i) {
 		const WeaponDef& w = definition->weapons[i];
+		if (i < s.unit.W.size() && s.unit.W[i].charging && US::ChargeExpired(s.shots[i], f)) {
+			s.unit.W[i].charging = false;
+			s.shots[i].cstart = US::UNSET;
+		}
 		if (!w.shot.unpack) continue;
 		float& deploy = s.shots[i].deploy;
 		const bool want = f - s.unit.W[i].aimFrame < US::Frames(PACK_S, GAME_SPEED);

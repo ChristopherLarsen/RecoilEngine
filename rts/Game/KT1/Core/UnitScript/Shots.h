@@ -102,11 +102,16 @@ inline bool BlockSalvo(const ShotDef& d, ShotState& s, int target, int f, int fp
 	return blocked;
 }
 
+// A canceled animation may never get another request to turn off its glow.
+inline bool ChargeExpired(const ShotState& s, int frame) {
+	constexpr int GAP = 15;   // PARITY: aim.lua, frames without an ask after which the charge starts again
+	return s.cseen != UNSET && frame - s.cseen > GAP;
+}
+
 // aim.lua BlockShot: what it does before the combat script's. True: answered, the result in `blocked`
 inline bool BlockAim(const ShotDef& d, ShotState& s, int target, int f, int fps, ShotWorld& w, bool& blocked) {
-	constexpr int GAP = 15;   // PARITY: aim.lua, frames without an ask after which the charge starts again
 	if (d.aimCharge > 0) {
-		if (s.cstart == UNSET || s.ctarget != target || f - (s.cseen == UNSET ? f : s.cseen) > GAP) { s.cstart = f; s.ctarget = target; }
+		if (s.cstart == UNSET || s.ctarget != target || ChargeExpired(s, f)) { s.cstart = f; s.ctarget = target; }
 		s.cseen = f;
 	}
 	if (d.unpack && s.deploy < 1) { blocked = true; return true; }
