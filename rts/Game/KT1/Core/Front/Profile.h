@@ -30,6 +30,12 @@ struct Profile {
 		out.data.Set("_v", Value());
 		if (from < 1) DropWrongTypes(out.data);
 		if (from < 2) IconSteps(out.data);
+		// 18-059: an older duplicate options row saved the lower-case spelling, including in v2 files.
+		// The toggle and renderer have always used alwaysIcons, so an explicit setting there wins.
+		if (const auto* old = out.data.Find("alwaysicons"); old && old->kind == Value::Kind::Bool) {
+			if (out.data.At("alwaysIcons").IsNil()) out.data.Set("alwaysIcons", Value(old->b));
+			out.data.Set("alwaysicons", Value());
+		}
 		return out;
 	}
 	std::string Write() const {

@@ -40,6 +40,12 @@ KT1_CASE("FRONT-PROFILE", "the profile is read without running it, migrated, and
 	KT1_CHECK(Has(p.Write(), "[\"tutorialOffered\"] = \"later\""));
 	const auto old = Profile::Read("return { bars = 3, iconscale = 1.25, layout = 'c' } -- old");
 	KT1_CHECK(!old.keep && old.data.At("bars").IsNil() && old.data.At("iconscale").n == 1.5f && old.data.At("layout").s == "c");
+	const auto icons = Profile::Read("return { _v = 2, alwaysicons = true }");
+	KT1_CHECK(icons.data.At("alwaysIcons").b && icons.data.At("alwaysicons").IsNil());
+	const auto both = Profile::Read("return { _v = 2, alwaysicons = true, alwaysIcons = false }");
+	KT1_CHECK(both.data.At("alwaysIcons").kind == Value::Kind::Bool && !both.data.At("alwaysIcons").b);
+	KT1_CHECK(Profile::Read(both.Write()).data.At("alwaysicons").IsNil());
+	KT1_CHECK(Profile::Read("return { _v = 2, alwaysicons = 'no' }").data.At("alwaysIcons").IsNil());
 	KT1_CHECK(Profile::Read("return { _v = 9 }").keep && Profile::Read("return os.exit()").keep && Profile::Read("{").keep);
 	KT1_CHECK(!Profile::Read(std::nullopt).keep);
 	KT1_CHECK(LuaReader::Read("return { 1, 'x\\065\\n', [3] = {} }")->At(2).s == "xA\n");
