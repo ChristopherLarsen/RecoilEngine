@@ -381,7 +381,7 @@ void HudBuild::Rebuild() {
 	Tabs();
 	const bool selection = type == B::SELECTION;
 	Class("build", "show-selection", selection);
-	const bool queueVisible = !selection && (!Producers().empty() || CommandQueueUnit().has_value());
+	const bool queueVisible = !selection && B::SingleQueue(sel.size()) && (!Producers().empty() || CommandQueueUnit().has_value());
 	Class("build-queue", "hidden", !queueVisible);
 	Class("queue-pager", "hidden", !queueVisible);
 	Class("build-foot", "hidden", !queueVisible && PausableUnits().empty());
@@ -679,7 +679,8 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 		return true;
 	};
 	std::erase_if(producers, unavailable);
-	if (button == 1) {                            // reduce the last queued run of that item on every producer (RE UI-219; BLD-QTY)
+	if (button == 1) {                            // only the editable queue may lose a run
+		if (!B::SingleQueue(sel.size())) return;
 		const int n = forced > 0 ? forced : B::Decrease(mods.ctrl, mods.shift, B::StepOf(M::ModOption("hud_queue_step")));
 		for (const int f: producers) {
 			const auto runs = Runs(f);

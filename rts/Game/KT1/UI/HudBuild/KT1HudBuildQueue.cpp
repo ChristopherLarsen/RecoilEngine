@@ -80,9 +80,8 @@ std::string HudBuild::UpgradeCell(int factory, int state) const {
 		"<div class=\"progress\"><div class=\"progress-fill\" style=\"width: %d%%;\"></div></div></div>", percent, percent);
 }
 
-std::string HudBuild::FactoryQueue(int f, size_t producers) {
+std::string HudBuild::FactoryQueue(int f) {
 	std::string rml;
-	if (producers > 1) rml += Fmt("<div class=\"qnote\">1 of %d producers</div>", static_cast<int>(producers));
 	const int need = static_cast<int>(M::Float(U::Param(L, f, "bld_needs_tier"), 0.0f));   // ECO-013 R4
 	if (need > 0) rml += Fmt("<div class=\"qnote why\">Needs a tier %d factory</div>", need);
 	const auto runs = Runs(f);
@@ -98,7 +97,7 @@ std::string HudBuild::FactoryQueue(int f, size_t producers) {
 			ahead.reset();
 		}
 		std::string marks;
-		if (i == 1 && producers == 1) {
+		if (i == 1) {
 			marks = "<div class=\"progress\"><div class=\"progress-fill\" id=\"bq-prog\"></div></div>";
 			if (const int helpers = Assisting(f); helpers > 0) marks += Fmt("<span class=\"qassist\">+%d</span>", helpers);
 			std::string starved;
@@ -150,15 +149,17 @@ void HudBuild::Queue() {
 	if (drag) return; // keep the hit targets and their order identities together until release
 	const auto producers = Producers();
 	queue.clear();
-	auto rml = producers.empty() ? CommandQueue() : FactoryQueue(producers.front(), producers.size());
-	if (rml.empty() && !producers.empty()) rml = "<div class=\"qnote\">Queue empty</div>";
+	const bool single = B::SingleQueue(M::Selection().size());
+	std::string rml;
+	if (single) rml = producers.empty() ? CommandQueue() : FactoryQueue(producers.front());
+	if (single && rml.empty() && !producers.empty()) rml = "<div class=\"qnote\">Queue empty</div>";
 	if (lastQueue != rml) {
 		lastQueue = rml;
 		if (auto* e = HudKit::El("build-queue")) e->SetInnerRML(rml);
 		QueueListeners();
 	}
 	auto* bar = HudKit::El("bq-prog");
-	if (producers.empty() || bar == nullptr) return;
+	if (!single || producers.empty() || bar == nullptr) return;
 	const auto job = U::Building(L, producers.front());
 	const float p = job ? M::Unit(L, *job).build : 0.0f;
 	bar->SetProperty("width", Fmt("%d%%", static_cast<int>(std::floor(100.0f * p))));   // DESIGN: percent
@@ -166,14 +167,14 @@ void HudBuild::Queue() {
 
 void HudBuild::QueueListeners() {
 	On("bq-u", "mousedown", [this](const Rml::Dictionary& parameters) {
-		if (drag || !B::QueueButton(MouseButton(parameters))) return;
+		if (drag || !B::SingleQueue(M::Selection().size()) || !B::QueueButton(MouseButton(parameters))) return;
 		U::Give(L, Producers(), UPGRADE_ORDER, {}, U::RIGHT);
 		dirty = true;
 	});
 	for (int i = 1; i <= static_cast<int>(queue.size()); ++i) {
 		On(CellId(i), "mousedown", [this, i](const Rml::Dictionary& parameters) {
 			const int button = MouseButton(parameters);
-			if (drag || !B::QueueButton(button) || i > static_cast<int>(queue.size())) return;
+			if (drag || !B::SingleQueue(M::Selection().size()) || !B::QueueButton(button) || i > static_cast<int>(queue.size())) return;
 			const auto q = queue[i - 1];
 			if (!U::Selected(q.unit)) return;
 			if (q.tag >= 0) {                     // a command unit's entry
@@ -316,7 +317,7 @@ void HudBuild::DragEnd() {                        // the next render rebuilds th
 void HudBuild::DragRelease() {                    // no move is the normal add
 	const int from = drag->from, over = drag->over;
 	const auto q = queue[from - 1];
-	if (U::Selected(q.unit)) {
+	if (B::SingleQueue(M::Selection().size()) && U::Selected(q.unit)) {
 		if (over == from) ClickQueue(q, 0);
 		else Reorder(q.unit, from, over);
 	}

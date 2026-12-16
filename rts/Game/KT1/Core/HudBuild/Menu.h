@@ -23,7 +23,7 @@ inline constexpr std::array TYPE_LABEL{"Build", "Selection", "Upgrades"};
 inline constexpr std::array TIER_LABEL{"T1", "T2", "T3", "T4", "Templates"};
 inline constexpr std::array SLOT_LABEL{"Left", "Right", "Back"};
 inline constexpr std::array SLOT_NAMES{"left", "right", "back"};
-constexpr int SMALL = 5, BIG = 10;                       // UI-SPEC 11.2 starting value; BLD-QTY: Shift and Ctrl together
+constexpr int SMALL = 5, STEP_LIMIT = 10;                // UI-SPEC 11.2 default and exclusive option bound
 inline constexpr std::string_view KEYS = "qwertyuiop";   // the letters after B, by place (owner 2026-10-30)
 inline constexpr std::string_view ORIG_LETTERS = "acdefghijklmnopqrstuvwxyz";   // REQ BATCH4 #12
 
@@ -86,14 +86,16 @@ inline std::optional<OrigKey> Original(char ch) {
 	return OrigKey{false, 0, static_cast<int>(at) + 1};
 }
 
+// A visible, editable queue belongs to a sole selection, including during a change of selection.
+inline bool SingleQueue(size_t selectionSize) { return selectionSize == 1; }
 // BLD-QTY and BLD-QUEUE
 // small: the Shift (or Ctrl) step, SMALL unless the game sets it (BLD-007 v5 fixture: 4)
-inline int Decrease(bool ctrl, bool shift, int small = SMALL) { return ctrl && shift ? BIG : ctrl || shift ? small : 1; }
-// the step from mod option hud_queue_step: a whole number 1 to BIG - 1, else SMALL
+inline int Decrease(bool ctrl, bool shift, int small = SMALL) { return ctrl || shift ? small : 1; }
+// the step from mod option hud_queue_step: a whole number 1 to STEP_LIMIT - 1, else SMALL
 inline int StepOf(const std::string& text) {
 	if (text.empty() || text.size() > 2 || !std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; })) return SMALL;   // DESIGN: two digits
 	const int n = std::stoi(text);
-	return n >= 1 && n < BIG ? n : SMALL;
+	return n >= 1 && n < STEP_LIMIT ? n : SMALL;
 }
 // REQ UI-219, UI-222, UI-225: keep each run's own order tags, even when the type occurs again.
 struct TaggedRun { int def = 0; std::vector<float> tags; };

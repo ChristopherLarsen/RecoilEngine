@@ -88,7 +88,7 @@ private:
 
 	// queue (KT1HudBuildQueue.cpp)
 	void Queue();
-	std::string FactoryQueue(int factory, size_t producers);
+	std::string FactoryQueue(int factory);
 	std::string CommandQueue();
 	std::optional<int> CommandQueueUnit() const;
 	std::string UpgradeCell(int factory, int state) const;
