@@ -105,6 +105,20 @@ bool Loads(const std::string& bytes, ProjectileState& s) {
 }
 } // namespace
 
+KT1_CASE("PRJ-LOAD-DRAW", "01-039: loaded effects retain balanced renderer creation and retirement events") {
+	struct Effect { bool createMe, deleteMe; int count = 0; };
+	Effect live{false, false}, retiring{false, true}, newEffect{true, false}, shortLived{true, true};
+	std::vector<Effect*> effects{&live, nullptr, &retiring, &newEffect, &shortLived};
+	RestoreDrawEntries(effects, [](Effect* e) { ++e->count; });
+	KT1_CHECK(live.count == 1 && retiring.count == 1 && newEffect.count == 0 && shortLived.count == 0);
+	for (Effect* e: effects) {
+		if (!e) continue;
+		if (e->createMe) ++e->count;
+		if (e->deleteMe) --e->count;
+	}
+	KT1_CHECK(live.count == 1 && retiring.count == 0 && newEffect.count == 1 && shortLived.count == 0);
+}
+
 KT1_CASE("PRJ-CORRIDOR", "CMB-016 v2 R1: units on the line do not collide while the shot lives; a pinned target does; the flag comes back") {
 	ProjectileState s = Make();
 	Field w;

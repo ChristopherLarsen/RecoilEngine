@@ -14,6 +14,17 @@ namespace KT1::Core::Projectiles {
 
 constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: bump when what SaveProjectiles writes changes (3: launchDist/terminal, 07-018)
 
+// 01-039: CREG keeps createMe and deleteMe, but not the draw index.
+// Even effects due to retire on the next frame need a matching entry
+// for RenderProjectileDestroyed. Only new effects register themselves.
+template<class Effects, class Bind>
+void RestoreDrawEntries(Effects& effects, Bind bind) {
+	for (std::size_t i = 0; i < effects.size(); ++i) {
+		auto* effect = effects[i];
+		if (effect && !effect->createMe) bind(effect);
+	}
+}
+
 void SaveProjectiles(const ProjectileState& state, Registry::Writer& w);
 bool LoadProjectiles(ProjectileState& state, Registry::Reader& r);
 

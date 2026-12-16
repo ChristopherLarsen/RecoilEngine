@@ -21,6 +21,7 @@
 #include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
 #include "Rendering/Env/Particles/Classes/NanoProjectile.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Game/KT1/Core/Projectiles/ProjectileSave.h"
 #include "Game/KT1/Core/Projectiles/SweptHit.h" // KT1 hook: earliest swept hit (07-042)
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -303,14 +304,10 @@ void CProjectileHandler::CreateProjectile(CProjectile* p)
 
 void CProjectileHandler::RenderLoadedProjectiles()
 {
-	// a projectile still flagged createMe goes through CreateProjectile in the next update: skip those
 	for (const bool synced: {false, true}) {
-		auto& pc = projectiles[synced];
-		for (size_t i = 0; i < pc.size(); ++i) {
-			CProjectile* p = pc[i];
-			if (p != nullptr && !p->createMe && !p->deleteMe)
-				eventHandler.RenderProjectileCreated(p);
-		}
+		KT1::Core::Projectiles::RestoreDrawEntries(projectiles[synced], [](CProjectile* p) {
+			eventHandler.RenderProjectileCreated(p);
+		});
 	}
 }
 
