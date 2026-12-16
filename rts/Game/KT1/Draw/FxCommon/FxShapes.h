@@ -62,6 +62,7 @@ struct RibbonPoolConfig {
 	float cap = 0.0f;           // DESIGN: above 0: a soft front end this long
 	bool head = false;          // DESIGN: the pool holds each ribbon's last stretch to the shot
 	int max = 8192;             // DESIGN: segments alive
+	int strip = 0;              // DATA: horizontal alpha, vertical alpha or vertical RGB energy
 	template<class S> void Describe(S& s) {
 		s.Field("look", look);
 		s.Field("texture", texture);
@@ -69,6 +70,7 @@ struct RibbonPoolConfig {
 		s.Field("min_px", min_px);
 		s.Field("cap", cap);
 		s.Field("head", head);
+		s.Field("strip", strip);
 		s.Field("max", max);
 	}
 };

@@ -43,9 +43,12 @@ public:
 	bool BlockShot(int weapon, const CUnit* target, bool) override;
 	void AnimFinished(AnimType type, int piece, int axis) override;
 	void FireWeapon(int weapon) override;
+	void EndBurst(int weapon) override;
 	void Killed() override;
 
 private:
+	bool PooledFlash(int weapon) const;
+	void Recoil(int weapon);
 	struct Track { int piece, axis; bool rotation; std::vector<float> values; };
 	struct Gun { int piece = -1, muzzle = -1; };   // the piece that recoils
 	struct Config {

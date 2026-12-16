@@ -217,6 +217,7 @@ void Publisher::Shots(int step, const CoreFx::WorldQuery& world) {
 		s.vel = ToVec(p->speed);
 		s.preFramePos = ToVec(p->preFrameTra.t);
 		if (p->weapon) {
+			s.launchPos = ToVec(static_cast<const CWeaponProjectile*>(p)->GetStartPos());
 			s.preFrameVelocity = s.vel;
 			if (static_cast<size_t>(p->id) < shotVelocities.size()) {
 				const ShotVelocity& before = shotVelocities[p->id];

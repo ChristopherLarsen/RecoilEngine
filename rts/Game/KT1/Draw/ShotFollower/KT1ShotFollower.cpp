@@ -106,6 +106,8 @@ void System::ConfigReloaded() {
 	ownership.plannedStep = -1;
 	ownership.settledFrame = 0;
 	followedWeapons = 0;
+	commanderDefs.fill(-1);
+	for (auto& row : commanderKeys) row.fill(Core::Fx::NO_KEY);
 	ends.clear();
 	clock = {};
 	view = nullptr;
@@ -227,6 +229,15 @@ void System::ReadWeapons(const DrawContext& ctx) {
 		weapons[id].look = WeaponRecipeKey(keys, *def);
 		if (weapons[id].look == Core::Fx::NO_KEY) continue;
 		weaponPointers[id] = &weapons[id];
+		if (std::string_view(def->fxClass) == "cmdbolt") {
+			const size_t kind = std::string_view(def->fxVariant) == "charged" ? 1 : 0;
+			commanderDefs[kind] = id;
+			auto copy = *def;
+			for (size_t i = 0; i < commanderKeys[kind].size(); ++i) {
+				copy.faction = static_cast<Core::Fx::Faction>(i);
+				commanderKeys[kind][i] = WeaponRecipeKey(keys, copy);
+			}
+		}
 		++followedWeapons;
 	}
 	LOG("[KT1] ShotFollower: %d weapons followed, %d recipes", followedWeapons, static_cast<int>(config.recipes.size()));
@@ -332,6 +343,23 @@ bool System::UnitNear(void* ctx, const Vec3& pos, float radius) {
 }
 
 // the weapon shots in view (pieces are the unit effects'), in the snapshot's order
+Core::Fx::RosterKey System::CommanderLook(const DrawContext& ctx, const Core::Fx::ShotSample& shot) const {
+	const int kind = shot.weaponDef == commanderDefs[0] ? 0 : shot.weaponDef == commanderDefs[1] ? 1 : -1;
+	if (kind < 0 || shot.weaponDef < 0 || shot.owner < 0) return Core::Fx::NO_KEY;
+	UnitView unit;
+	if (!ctx.view.Unit(shot.owner, unit) || !unit.inLos || unit.hidden) return Core::Fx::NO_KEY;
+	const auto* defs = ctx.view.Snapshots<Core::Fx::UnitDefFx>();
+	const auto* def = defs ? defs->Current(unit.defId) : nullptr;
+	if (!def || !(def->flags & Core::Fx::UnitDefFlag::Command)) return Core::Fx::NO_KEY;
+	// The starting definitions use compact prefixes outside the generic FX faction table.
+	const std::string_view name(def->name);
+	const auto side = name == "ara_cmd_01" ? Core::Fx::Faction::Arachnid :
+		name == "y_cmd_01" ? Core::Fx::Faction::Grey :
+		name == "z_cmd_01" ? Core::Fx::Faction::Hadean : def->faction;
+	const size_t index = static_cast<size_t>(side);
+	return index < commanderKeys[kind].size() ? commanderKeys[kind][index] : Core::Fx::NO_KEY;
+}
+
 void System::Gather(const DrawContext& ctx) {
 	shots.clear();
 	const auto* samples = ctx.view.Snapshots<Core::Fx::ShotSample>();
@@ -340,7 +368,7 @@ void System::Gather(const DrawContext& ctx) {
 		if (shots.size() >= static_cast<size_t>(std::max(config.track.scan_max, 0))) break;
 		const Core::Fx::ShotSample* s = samples->Current(id);
 		if (s != nullptr && s->piece == 0 && ctx.view.VisibleWeaponProjectile(id))
-			shots.push_back({id, s, samples->Previous(id) == nullptr});
+			shots.push_back({id, s, samples->Previous(id) == nullptr, CommanderLook(ctx, *s)});
 	}
 }
 
