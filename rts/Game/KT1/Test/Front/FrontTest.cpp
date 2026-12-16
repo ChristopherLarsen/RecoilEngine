@@ -270,15 +270,21 @@ KT1_CASE("FRONT-SCRIPT-REMATCH", "18-047: a saved lobby setup cannot rehost thro
 	cfg.slots.resize(2);
 	cfg.slots[0].kind = "me";
 	cfg.slots[1].kind = "ai";
-	KT1_CHECK(CanRematch(Config::FromValue(cfg.ToValue()), false, 1));
-	KT1_CHECK(!CanRematch(cfg, true, 1) && !CanRematch(cfg, false, 2));
+	KT1_CHECK(CanRematch(Config::FromValue(cfg.ToValue()), false, 1, cfg.map));
+	KT1_CHECK(!CanRematch(cfg, true, 1, cfg.map) && !CanRematch(cfg, false, 2, cfg.map));
+	KT1_CHECK(!CanRematch(cfg, false, 1, "Duel 1.2.3"));
+	cfg.slots[1].faction = "Random";
+	const auto catalog = Maps();
+	const auto first = Resolve(cfg, catalog, [](int) { return 0; });
+	const auto restart = Resolve(Config::FromValue(first.ToValue()), catalog, [](int n) { return n - 1; });
+	KT1_CHECK(restart.slots[1].faction == first.slots[1].faction && restart.slots[1].faction == catalog.sides[0]);
 	cfg.port = 9000;
-	KT1_CHECK(!CanRematch(Config::FromValue(cfg.ToValue()), false, 1));
+	KT1_CHECK(!CanRematch(Config::FromValue(cfg.ToValue()), false, 1, cfg.map));
 	cfg.port = 0;
 	cfg.slots[1].kind = "human";
-	KT1_CHECK(!CanRematch(cfg, false, 1));
+	KT1_CHECK(!CanRematch(cfg, false, 1, cfg.map));
 	cfg.slots[1].kind = "observer";
-	KT1_CHECK(!CanRematch(cfg, false, 1));
+	KT1_CHECK(!CanRematch(cfg, false, 1, cfg.map));
 }
 
 KT1_CASE("FRONT-SCRIPT-TEAMS", "lobby humans: passwords, shared teams, observers") {

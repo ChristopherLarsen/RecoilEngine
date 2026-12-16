@@ -223,7 +223,8 @@ void Facts::Load() {
 	auto known = catalog.owned;
 	for (const auto& m: catalog.maps) known.insert(m.name);
 	for (const auto& name: archiveScanner->GetMaps()) {
-		if (known.contains(name) || Fixture(name) || name == HudMatch::MapName()) continue;
+		// A community map in play must remain in the catalog for restart validation.
+		if (known.contains(name) || Fixture(name)) continue;
 		if (auto m = ReadPack(name)) catalog.maps.push_back(std::move(*m));
 	}
 }

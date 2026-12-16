@@ -121,7 +121,9 @@ void Skirmish::Start() {
 		return;
 	}
 	const auto match = F::Resolve(out, catalog, [](int n) { return Facts::Pick(n); });
-	host.Remember("lastMatch", out.ToValue());
+	// Restart must keep the factions drawn for this session. The editable
+	// setup above retains Random for the next new match.
+	host.Remember("lastMatch", match.ToValue());
 	host.RememberFolders();
 	host.Restart("start", "app.starting_match", F::MatchScript::Text(match, Facts::Script()));
 }

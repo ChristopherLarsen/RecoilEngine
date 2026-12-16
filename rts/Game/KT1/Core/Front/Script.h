@@ -71,8 +71,8 @@ struct ScriptStyle {
 };
 
 // 18-047: only skirmishes can restart directly. Reusing a lobby script would reopen its network listener.
-inline bool CanRematch(const Config& cfg, bool replay, std::size_t players) {
-	if (replay || players != 1 || cfg.port != 0 || cfg.map.empty()) return false;
+inline bool CanRematch(const Config& cfg, bool replay, std::size_t players, const std::string& activeMap) {
+	if (replay || players != 1 || cfg.port != 0 || cfg.map.empty() || cfg.map != activeMap) return false;
 	bool local = false;
 	for (const auto& slot: cfg.slots) {
 		if (slot.kind == "human" || slot.kind == "observer") return false;

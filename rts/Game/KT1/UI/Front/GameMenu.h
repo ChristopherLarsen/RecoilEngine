@@ -44,7 +44,7 @@ private:
 	void ReturnToMenu();
 	void Info();
 	void Banner();
-	bool CanMenu() const { return !host.Folder().empty(); }
+	bool CanMenu() const { return !host.Folder().empty() && !host.data.Catalog().maps.empty(); }
 	void Quit() { host.Quit(); }
 
 	Host& host;

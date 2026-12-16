@@ -28,16 +28,13 @@ namespace M = HudMatch;
 constexpr float LONG = 30.0f;                 // KT1 lint: allow frame-literal seconds a restart's toast stays
 constexpr float SHORT = 3.0f, WHY = 4.0f;     // DESIGN: seconds of the toasts
 
-int Humans() {
-	const auto players = M::Players();
-	return static_cast<int>(std::count_if(players.begin(), players.end(), [](const HudPlayer& p) { return p.active && !p.spectator; }));
-}
-bool Several() { return !M::Replay() && Humans() > 1; }
+// A spectator or a disconnected peer still makes this a network game.
+bool Several() { return !M::Replay() && M::Players().size() > 1; }
 std::optional<F::Config> RestartSetup(const Value& last) {
 	if (!last.IsTable()) return std::nullopt;
 	auto cfg = F::Config::FromValue(last);
 	// A disconnect or defeat can leave just one active army in a multiplayer session.
-	if (!F::CanRematch(cfg, M::Replay(), M::Players().size())) return std::nullopt;
+	if (!F::CanRematch(cfg, M::Replay(), M::Players().size(), M::MapName())) return std::nullopt;
 	return cfg;
 }
 std::string How() { return M::String(M::GameParam("mch_end_how")); }
@@ -113,9 +110,9 @@ void GameMenu::ReturnToMenu() {
 void GameMenu::Rematch() {
 	const auto cfg = RestartSetup(host.Recall("lastMatch"));
 	if (!cfg) return host.Toast(T("game.no_setup"), SHORT);
-	host.Toast(T("game.restarting"), LONG);
 	const auto& catalog = host.data.Catalog();
 	if (const auto v = F::Check(*cfg, catalog); !v.ok) return host.Toast(T(v.key, One(v.arg)), WHY);
+	host.Toast(T("game.restarting"), LONG);
 	const auto match = F::Resolve(*cfg, catalog, [](int n) { return Facts::Pick(n); });
 	host.RememberFolders();
 	host.Restart("start", "app.starting_match", F::MatchScript::Text(match, Facts::Script()));
@@ -222,6 +219,9 @@ void GameMenu::EndGame(bool replay) {
 }
 void GameMenu::AddLeave(std::vector<Item>& items, bool replay, bool several) {
 	if (!several || replay) items.push_back({replay ? "game.end_replay" : "game.end_game", [this, replay] { EndGame(replay); }});
+	else if (CanMenu()) items.push_back({"game.leave_match", [this] {
+		host.Confirm(T("game.leave_match"), T("game.leave_text"), T("game.leave_match"), [this] { ReturnToMenu(); });
+	}});
 	items.push_back({"game.quit_desktop", [this, plain = replay || several || ended] {
 		if (HudProfile::Flag("quickexit")) return Quit();
 		AskFirst("game.quit_desktop", "game.quit_text", "game.quit", plain, [this] { Quit(); });
