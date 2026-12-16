@@ -57,6 +57,7 @@ public:
 
 protected:
 	void Attach() override {
+		armed.clear();
 		Refresh();
 		for (const char* kind: {"alert", "move", "attack", "marker"})
 			OnClick(std::string("png-") + kind, [this, kind] { pingButton.Toggle(kind, !hidden && CanSend()); });
@@ -77,6 +78,11 @@ protected:
 	}
 	void Update(float) override {
 		Refresh();
+		if (pingButton.Kind() != armed) {
+			if (auto* old = armed.empty() ? nullptr : HudKit::El("png-" + armed)) old->RemoveProperty("background-color");
+			armed = pingButton.Kind();
+			if (auto* now = armed.empty() ? nullptr : HudKit::El("png-" + armed)) now->SetProperty("background-color", "#364f61");
+		}
 		for (const auto& n: PingInbox::Take()) {
 			if (n.recipient >= 0 && n.recipient != M::MyTeam()) continue;
 			if (n.what == PingInbox::Note::What::Ping) Pinged(n.team, n.kind, n.x, n.z);
@@ -267,6 +273,8 @@ private:
 		}
 		if (!Allied(team)) return;
 		auto& list = markers[team];
+		if (team != M::MyTeam() && op != "renew")
+			Call("WG.hudOverlays.Marker", {op, static_cast<float>(team), static_cast<float>(id), x, z, title});
 		if (op == "del") {
 			list.erase(id);
 			return;
@@ -274,7 +282,6 @@ private:
 		const U::Spot at{x, U::Height(x, z), z};
 		const bool fresh = op == "add" && !list.contains(id);   // renewals restore the marker without a second chat link
 		list[id] = {at, title};
-		if (fresh && team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, title, static_cast<float>(team)});   // port 18-078
 		if (fresh && !title.empty()) Call("WG.hudChat.Marker", {static_cast<float>(team), title, at.x, at.y, at.z});   // brief cr-match B
 	}
 	void Refused(int team, const std::string& why) {
@@ -391,6 +398,7 @@ private:
 	int replayFocus = -1;
 	std::string asked;                            // the message a name dialog completes
 	Core::HudPanels::PingButton pingButton;
+	std::string armed;
 	int edited = 0;                               // the marker it renames, 0: a new one
 	int grabbed = 0;                              // the marker under a Ctrl press
 	float grabX = 0.0f, grabY = 0.0f;

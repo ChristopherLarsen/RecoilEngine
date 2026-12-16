@@ -127,6 +127,21 @@ KT1_CASE("HUD-PANELS-PINGS", "one ping a place, at most 24, the oldest first out
 	KT1_CHECK(right.x == 772.0f && right.y == 300.0f && right.angle == 0.0f && behind.x == 28.0f);
 	KT1_CHECK(TextPx(11, 1, "normal") == 12.0f && TextPx(20, 1, "large") == 23.0f && TextPx(20, 2, "larger") == 52.0f && ReclaimSize(1e9f) == 22.0f);
 }
+KT1_CASE("HUD-PANELS-MARKER-EDGE", "a moved or deleted marker updates only its own indicator, preserving expiry") {
+	std::vector<EdgePing> list;
+	ChangeEdgeMarker(list, "add", {100, 0, 200, 3, "a", 1, 4});
+	ChangeEdgeMarker(list, "add", {100, 0, 200, 3, "b", 2, 4});
+	AddEdgePing(list, {100, 0, 200, 3, "alert", 1});
+	ChangeEdgeMarker(list, "move", {900, 0, 200, 5, "changed", 1, 4});
+	KT1_CHECK(list.size() == 3 && list[0].x == 900 && list[0].at == 3 && list[1].x == 100);
+	ChangeEdgeMarker(list, "del", {0, 0, 0, 6, "", 1, 4});
+	ChangeEdgeMarker(list, "renew", {900, 0, 200, 7, "changed", 1, 4});
+	KT1_CHECK(list.size() == 2 && list[0].team == 2 && list[1].label == "alert");
+	const auto right = AtEdge(2000, 300, false, 800, 600, 28);
+	const auto inset = ClearPanels(right, 800, 600, 28, {{620, 270, 60, 80}, {700, 250, 100, 100}});
+	KT1_CHECK(inset.x == 592 && inset.y == 300 && inset.angle == right.angle);
+	KT1_CHECK(AtEdge(400, 300, true, 800, 600, 28).y == 28);
+}
 KT1_CASE("HUD-PANELS-RECLAIM", "18-094/097: toggle, Ctrl+Shift or armed Reclaim, with value, text and interface scaling") {
 	KT1_CHECK(!ReclaimRequested(false, false, false, false));
 	KT1_CHECK(!ReclaimRequested(false, true, false, false) && !ReclaimRequested(false, false, true, false));

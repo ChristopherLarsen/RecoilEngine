@@ -52,13 +52,15 @@ public:
 
 protected:
 	void Attach() override {
-		OnClick("png-economy", [this] { economy = !economy; });   // port 18-061, 081: the key's button
+		SetEconomy(economy);
+		OnClick("png-economy", [this] { SetEconomy(!economy); });
 	}
 	HudKit::Entry Doors() const override {
 		return {-43, {   // DESIGN: the widget's layer
 			{"action", "reclaimlabels", "toggle"},
 			{"action", "relcolours", "relate"},
 			{"action", "ecooverlay", "economy"},
+			{"api", "hudOverlays.Economy", "geteconomy"}, {"api", "hudOverlays.Marker", "marker"},
 			{"api", "hudOverlays.SetReclaim", "setreclaim"}, {"api", "hudOverlays.Reclaim", "reclaim"}, {"api", "hudOverlays.Labels", "labels"},
 			{"api", "hudOverlays.ReclaimShown", "shown", {"hudOverlays.queueKey"}},   // the key stands in, for checks (UI-150-D)
 			{"api", "hudOverlays.SetRelation", "setrelation"}, {"api", "hudOverlays.Relation", "relation"},
@@ -88,7 +90,8 @@ protected:
 			Screen();
 		}
 		else if (name == "toggle") reclaim = !reclaim;
-		else if (name == "economy") economy = !economy;
+		else if (name == "economy") SetEconomy(!economy);
+		else if (name == "marker") Marker();
 		else if (name == "setreclaim") reclaim = ArgBool(0);
 		else if (name == "relate") Relate(!relation);
 		else if (name == "setrelation") Relate(ArgBool(0));
@@ -108,6 +111,7 @@ private:
 	int Reply(const std::string& name) {
 		if (name == "labels") lua_pushnumber(L, hidden ? 0.0f : static_cast<float>(drawn));
 		else if (name == "reclaim") lua_pushboolean(L, reclaim);
+		else if (name == "geteconomy") lua_pushboolean(L, economy);
 		else if (name == "shown") lua_pushboolean(L, Shown());
 		else if (name == "relation") lua_pushboolean(L, relation);
 		else if (name == "press") lua_pushboolean(L, Press());
@@ -139,6 +143,16 @@ private:
 		const int team = mapMark ? -1 : static_cast<int>(ArgNumber(TEXT - skip + 1, -1));
 		if (team >= 0 && !M::Army(team)) return;
 		C::AddEdgePing(pings, {ArgNumber(X - skip), ArgNumber(Y - skip), ArgNumber(Z - skip), HudKit::Now(), text == nullptr ? std::string() : *text, team});
+	}
+	void Marker() {
+		enum { OP, TEAM, ID, X, Z, TITLE };
+		const int team = static_cast<int>(ArgNumber(TEAM, -1)), id = static_cast<int>(ArgNumber(ID, -1));
+		if (team < 0 || id < 0 || !M::Army(team)) return;
+		const float x = ArgNumber(X), z = ArgNumber(Z);
+		C::EdgePing marker{x, U::Height(x, z), z, HudKit::Now(), ArgString(TITLE), team, id};
+		if (LostAlly(marker)) return;
+		std::erase_if(arrows, [&](const Arrow& a) { return a.ping.team == team && a.ping.marker == id; });
+		C::ChangeEdgeMarker(pings, ArgString(OP), std::move(marker));
 	}
 	bool Shown() const {
 		const auto keys = U::Keys();
@@ -251,6 +265,13 @@ private:
 	void Notice(int unit, const std::string& text) {
 		Call("WG.hudAlerts.Raise", {std::string("ally_upgrade_") + std::to_string(unit), std::string("commander"), text, std::string()});
 	}
+	void SetEconomy(bool on) {
+		economy = on;
+		if (auto* e = HudKit::El("png-economy")) {
+			if (on) e->SetProperty("background-color", "#364f61");
+			else e->RemoveProperty("background-color");
+		}
+	}
 	void Economy() {
 		constexpr float TEXT = 10.0f, HALF = 22.0f, LINE = 11.0f, LEAST = 0.05f, WHOLE = 10.0f;   // DESIGN (2026-12-11)
 		const HudDraw::Rgba gain{0.15f, 0.85f, 0.15f, 1.0f}, loss{0.95f, 0.2f, 0.15f, 1.0f};      // DESIGN (2026-12-11)
@@ -283,12 +304,21 @@ private:
 		const auto view = HudKit::ViewSize();
 		const float now = HudKit::Now();
 		std::erase_if(pings, [&](const auto& p) { return now - p.at > PING_LIFE; });
+		std::vector<C::EdgePanel> panels;
+		const float scale = Scale();
 		for (auto p = pings.rbegin(); p != pings.rend(); ++p) {
 			const auto at = S::OnScreen({p->x, p->y, p->z});
 			if (at.z <= 1.0f && at.x >= 0.0f && at.y >= 0.0f && at.x <= view.width && at.y <= view.height) continue;
-			const auto edge = C::AtEdge(at.x, at.y, at.z > 1.0f, view.width, view.height, MARGIN * Scale());
+			if (arrows.empty()) {
+				for (const auto* id: {"session", "pingbar", "score", "quick", "vis-drawer", "relpanel", "clockbar", "minimap",
+						"eco", "orders", "build", "ucard", "info", "selstrip", "groups", "alerts", "chatfeed"}) {
+					if (const auto r = HudKit::PanelRect(id)) panels.push_back({r->x, r->y, r->width, r->height});
+				}
+			}
+			const auto projected = C::AtEdge(at.x, at.y, at.z > 1.0f, view.width, view.height, MARGIN * scale);
+			const auto edge = C::ClearPanels(projected, view.width, view.height, MARGIN * scale, panels);
 			const float pulse = ProfileIs("reducemotion", true) ? 1.0f : LOW + SWING * std::fabs(std::sin((now - p->at) * RATE));
-			const float s = TIP * Scale();
+			const float s = TIP * scale;
 			S::Triangle({0.98f, 0.8f, 0.25f, pulse}, edge.x, edge.y, edge.angle * DEGREES, {{s, 0.0f}, {s * BACK, s * SIDE}, {s * BACK, -s * SIDE}});   // PLACEHOLDER: attention colour
 			arrows.push_back({edge.x, edge.y, *p});
 		}
@@ -296,10 +326,10 @@ private:
 	}
 	bool Press() {                        // an indicator: the view moves to its ping, keeping zoom and heading
 		enum { X, Y, BUTTON };            // DESIGN: argument places
-		constexpr float NEAR = 20.0f;     // PLACEHOLDER: pixels
+		const float radius = 20.0f * Scale();     // DESIGN: the triangle and its hit zone scale together
 		if (hidden || ArgNumber(BUTTON) != 1.0f) return false;
 		for (const auto& a: arrows) {
-			if (std::fabs(a.x - ArgNumber(X)) >= NEAR || std::fabs(a.y - ArgNumber(Y)) >= NEAR) continue;
+			if (std::fabs(a.x - ArgNumber(X)) >= radius || std::fabs(a.y - ArgNumber(Y)) >= radius) continue;
 			Call("Spring.SetCameraTarget", {a.ping.x, a.ping.y, a.ping.z, ProfileIs("reducemotion", true) ? 0.0f : GLIDE});
 			return true;
 		}

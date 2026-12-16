@@ -48,6 +48,7 @@ public:
 		return std::exchange(armed, "");
 	}
 	bool Armed() const { return !armed.empty(); }
+	const std::string& Kind() const { return armed; }
 private:
 	std::string armed;
 };
@@ -64,11 +65,12 @@ inline float ReclaimSize(float metal) {                // grows with the value
 }
 
 // live pings: one near another refreshes it (one arrow a place), the oldest goes past the cap
-struct EdgePing { float x = 0, y = 0, z = 0, at = 0; std::string label; int team = -1; };
+struct EdgePing { float x = 0, y = 0, z = 0, at = 0; std::string label; int team = -1, marker = -1; };
 inline void AddEdgePing(std::vector<EdgePing>& list, EdgePing ping) {
 	constexpr float MERGE = 600.0f;                    // PLACEHOLDER: elmos
 	constexpr size_t CAP = 24;                         // PLACEHOLDER
 	for (auto& p: list) {
+		if (p.team != ping.team || p.marker >= 0 || ping.marker >= 0) continue;
 		const float dx = p.x - ping.x, dz = p.z - ping.z;
 		if (dx * dx + dz * dz >= MERGE * MERGE) continue;
 		p = std::move(ping);
@@ -78,14 +80,54 @@ inline void AddEdgePing(std::vector<EdgePing>& list, EdgePing ping) {
 	list.push_back(std::move(ping));
 }
 
+// Edits keep the original expiry. Renewals must not revive an old indicator.
+inline void ChangeEdgeMarker(std::vector<EdgePing>& list, std::string_view op, EdgePing ping) {
+	auto it = std::find_if(list.begin(), list.end(), [&](const EdgePing& p) {
+		return p.team == ping.team && p.marker == ping.marker;
+	});
+	if (it == list.end()) {
+		if (op == "add") AddEdgePing(list, std::move(ping));
+	} else if (op == "del") {
+		list.erase(it);
+	} else {
+		ping.at = it->at;
+		*it = std::move(ping);
+	}
+}
+
 struct EdgeArrow { float x = 0, y = 0, angle = 0; };   // radians
 // where the line from the view's centre to a point off the view (behind: the point is behind the camera) meets the margin
 inline EdgeArrow AtEdge(float sx, float sy, bool behind, float width, float height, float margin) {
 	constexpr float HALF = 0.5f, LEAST = 1e-3f;        // DESIGN: the centre; no division by nothing
 	const float cx = width * HALF, cy = height * HALF;
 	const float turn = behind ? -1.0f : 1.0f, dx = (sx - cx) * turn, dy = (sy - cy) * turn;
+	if (std::fabs(dx) < LEAST && std::fabs(dy) < LEAST) return {cx, margin, std::atan2(-1.0f, 0.0f)};
 	const float k = std::min((cx - margin) / std::max(std::fabs(dx), LEAST), (cy - margin) / std::max(std::fabs(dy), LEAST));
 	return {cx + dx * k, cy + dy * k, std::atan2(dy, dx)};
+}
+
+// Keep click targets on the same sight line, clear of panels consuming the click.
+struct EdgePanel { float x, y, width, height; };
+inline EdgeArrow ClearPanels(EdgeArrow arrow, float width, float height, float pad, const std::vector<EdgePanel>& panels) {
+	const float cx = width * 0.5f, cy = height * 0.5f;
+	const float dx = arrow.x - cx, dy = arrow.y - cy;
+	for (size_t pass = 0; pass < panels.size(); ++pass) {
+		bool moved = false;
+		for (const auto& p: panels) {
+			const float l = p.x - pad, r = p.x + p.width + pad, b = p.y - pad, t = p.y + p.height + pad;
+			constexpr float epsilon = 0.001f; // subpixel intersections with an already cleared edge
+			if (arrow.x <= l + epsilon || arrow.x >= r - epsilon || arrow.y <= b + epsilon || arrow.y >= t - epsilon) continue;
+			const float tx = dx == 0 ? 0 : ((dx > 0 ? l : r) - cx) / dx;
+			const float ty = dy == 0 ? 0 : ((dy > 0 ? b : t) - cy) / dy;
+			const float scale = std::max(tx, ty);
+			if (scale <= 0) continue;  // a panel containing the view centre
+			arrow.x = cx + scale * dx;
+			arrow.y = cy + scale * dy;
+			moved = true;
+		}
+		if (!moved) break;
+	}
+	return arrow;
 }
 
 } // namespace KT1::Core::HudPanels
