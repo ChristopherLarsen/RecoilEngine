@@ -88,6 +88,12 @@ inline std::optional<OrigKey> Original(char ch) {
 
 // A visible, editable queue belongs to a sole selection, including during a change of selection.
 inline bool SingleQueue(size_t selectionSize) { return selectionSize == 1; }
+// PARITY:26-037. Right-click removes a whole stack unless fine deselection is on.
+inline size_t StackDrop(size_t count, bool fine, bool shift, bool ctrl) {
+	if (!fine || !(shift || ctrl)) return count;
+	const size_t step = ctrl ? (shift ? 10 : 5) : 1;   // PARITY:26-037
+	return std::min(count, step);
+}
 // BLD-QTY and BLD-QUEUE
 // small: the Shift (or Ctrl) step, SMALL unless the game sets it (BLD-007 v5 fixture: 4)
 inline int Decrease(bool ctrl, bool shift, int small = SMALL) { return ctrl || shift ? small : 1; }

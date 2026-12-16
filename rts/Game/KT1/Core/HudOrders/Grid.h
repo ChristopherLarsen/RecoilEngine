@@ -75,6 +75,7 @@ inline const std::array<Spec, 11>& Extra() {       // PLACEHOLDER labels; DESIGN
 	return list;
 }
 constexpr int ONOFF = 85, TOGGLE_MAX = 9;   // DESIGN: the engine's on/off order; UI-T1: kinds shown
+constexpr int DOCK = 39500, DISCHARGE = 39560;   // DESIGN: existing command ids
 constexpr int AUTO_SHOT = 39100, AUTO_SURFACE = 39411; // DESIGN: secondary mode orders
 constexpr int DIVE = 39403;               // DESIGN: the dive order's id
 constexpr int TARGET_PRIORITY = 39409;    // DESIGN: port 06-061 / 17-199 the target-priority order (0 default, 1 snipe)
@@ -112,8 +113,8 @@ inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
 		{39300, "Upgrade", "eco_upgrade", "upgrade"}, {39301, "Enhance", "eco_enhance", "enhance"},
 		{FERRY, "Ferry", "ferry", "ferry", FERRY_PLACE}, {DIVE, "Dive", "dive", "dive"},
 		{39411, "Auto-surface", "autosurface", "autosurface"}, {39404, "Attack-move", "ord_attack_move", "fight"},
-		{FIRE_STATE, "Fire state", "firestate", "firestate"}, {39500, "Dock", "dock", "dock"},
-		{39560, "Discharge shield", "shielddischarge", "discharge"},
+		{FIRE_STATE, "Fire state", "firestate", "firestate"}, {DOCK, "Dock", "dock", "dock"},
+		{DISCHARGE, "Discharge shield", "shielddischarge", "discharge"},
 		{39501, "Call transport", "callcarrier", "callcarrier"}, {TACTICAL, "Launch", "missilelaunch", "tactical"},
 		{STRATEGIC, "Launch", "strategiclaunch", "strategiclaunch"}, {SILO_BUILD, "Build missiles", "silobuild", "silobuild"},
 		{39520, "Sacrifice", "sacrifice", "sacrifice"}, {39530, "Drone rebuild", "drone_rebuild", "rebuild"},
@@ -202,7 +203,7 @@ inline std::string Icon(const Cmd& c, const std::optional<Spec>& spec) {
 		case TARGET_PRIORITY: return "priority";
 		case 39410: return "formation";
 		case 39412: return "toggle-generic";
-		case 39560: return "discharge";
+		case DISCHARGE: return "discharge";
 		case 39570: return "remoteview";
 		default: return c.type == TYPE_MODE ? "mode" : "command";
 	}

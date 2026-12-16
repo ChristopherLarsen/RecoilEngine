@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Mixed selection: one compact portrait and count per type, including idle/busy and low fuel groups.
-// Left click keeps the type, right click or Shift+left drops it.
+// Left click keeps the type, right click removes all or part of it.
 // Replaces:   code/LuaUI/Widgets/hud_strip.lua
 // Switch:     mod option kt1_hudstrip. Unsynced
 // Reads:      the selection, the units' health and shield rules parameters, unit definitions, the icon lexicon's markup
@@ -204,9 +204,16 @@ private:
 	void Click(size_t i, int button) {
 		if (i >= tiles.size()) return;
 		const auto& gone = tiles[i].units;
-		if (button != 1 && button != 2 && !U::Keys().shift) return U::Select(L, gone);   // DESIGN: RmlUi's right and middle buttons
+		if (button == 0) return U::Select(L, gone);
+		if (button != 1 && button != 2) return;
+		const auto mods = U::Keys();
+		auto remaining = Core::HudBuild::StackDrop(gone.size(), button == 1 && ProfileIs("improvedesel", false), mods.shift, mods.ctrl);
 		auto keep = Selection();
-		std::erase_if(keep, [&](int u) { return std::find(gone.begin(), gone.end(), u) != gone.end(); });
+		std::erase_if(keep, [&](int u) {
+			if (!remaining || std::find(gone.begin(), gone.end(), u) == gone.end()) return false;
+			--remaining;
+			return true;
+		});
 		U::Select(L, keep);
 	}
 

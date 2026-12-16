@@ -213,8 +213,20 @@ private:
 		if (out.size() > static_cast<size_t>(O::TOGGLE_MAX)) out.resize(O::TOGGLE_MAX);
 		return out;
 	}
-	void ClickToggle(int i) {              // flips every selected unit that has the kind: mixed goes on
+	void ClickToggle(int i, bool right) {              // flips every selected unit that has the kind: mixed goes on
 		if (i < 0 || i >= static_cast<int>(grid.toggleKinds.size())) return;
+		if (right && grid.toggleKinds[i] == "shield") {
+			std::vector<int> units;
+			for (const int u: M::Selection()) {
+				if (U::TeamOf(u) != M::MyTeam()) continue;
+				for (const auto& b: U::Buttons(u)) if (b.id == O::DISCHARGE && !b.disabled) {
+					units.push_back(u);
+					break;
+				}
+			}
+			if (!units.empty()) U::Give(L, units, O::DISCHARGE);
+			return;
+		}
 		ApplyToggle(grid.toggleKinds[i]);
 	}
 	void ToggleGroup(O::ToggleGroup group) {
@@ -331,7 +343,7 @@ private:
 		markup = grid.rml;
 		if (auto* e = HudKit::El("orders-grid")) e->SetInnerRML(grid.rml);
 		for (int i = 0; i < static_cast<int>(grid.toggleKinds.size()); ++i)
-			On("tg-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary&) { ClickToggle(i); });
+			On("tg-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& p) { ClickToggle(i, Rml::Get<int>(p, "button", 0) == 1); });
 		PlaceTiles();
 		for (int i = 0; i < grid.Size(); ++i) {
 			const auto* slot = grid.At(i);
@@ -474,6 +486,7 @@ private:
 		if (right && c.id == O::MANUAL_FIRE) return ToggleMode(O::AUTO_SHOT);
 		if (right && c.id == O::DIVE) return ToggleMode(O::AUTO_SURFACE);
 		if (c.disabled || (O::IsLaunch(c.id) && !(launch && launch->Enabled(c.id)))) return;   // no missile ready
+		if (right && c.id == O::DOCK) { Call("WG.hudQueueEdit.DockDamaged"); return; }
 		if (right && c.id == O::ATTACK) return TogglePriorities();
 		if (right && c.id == O::TRANSPORT) return ToggleAutoDeploy();
 		if (c.id == O::FIRE_STATE) {

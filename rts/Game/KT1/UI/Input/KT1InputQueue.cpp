@@ -86,6 +86,7 @@ protected:
 			{"api", "hudQueueEdit.DistributeOrders", "distribute"},
 			{"api", "hudQueueEdit.AreaAttack", "area"},
 			{"api", "hudQueueEdit.LoadTransports", "load"},
+			{"api", "hudQueueEdit.DockDamaged", "dockdamaged"},
 			{"api", "hudQueueEdit.WaypointAt", "at", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Hovering", "hovering", {"hudOrderLines.QueueKey"}},
 			{"api", "hudQueueEdit.Dragging", "dragging"},
