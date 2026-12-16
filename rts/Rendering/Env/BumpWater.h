@@ -7,6 +7,7 @@
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "IWater.h"
+#include "CoastSchedule.h"
 
 #include "System/EventClient.h"
 #include "System/Misc/RectangleOverlapHandler.h"
@@ -103,6 +104,7 @@ private:
 	GLuint normalTexture2; ///< updates normalTexture with dynamic waves turned on
 	GLuint coastTexture;
 	GLuint coastUpdateTexture;
+	WaterCoast::Schedule coastSchedule;
 	std::vector<GLuint> caustTextures;
 
 	Shader::IProgramObject* waterShader;

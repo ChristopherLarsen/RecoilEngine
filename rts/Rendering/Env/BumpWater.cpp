@@ -310,7 +310,10 @@ void CBumpWater::InitResources(bool loadShader)
 			// fill with current heightmap/coastmap
 			UnsyncedHeightMapUpdate(SRectangle(0, 0, mapDims.mapx, mapDims.mapy));
 			UploadCoastline(true);
-			UpdateCoastmap(true);
+			if (!coastmapAtlasRects.empty())
+				UpdateCoastmap(true);
+			else
+				coastFBO.Unbind();
 
 			eventHandler.InsertEvent(this, "UnsyncedHeightMapUpdate");
 		}
@@ -350,6 +353,9 @@ void CBumpWater::InitResources(bool loadShader)
 		glBindTexture(target, depthTexture);
 		glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 		glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		// Distorted UVs can leave the screen. Match the colour copy at viewport edges.
+		glTexParameteri(target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 		GLuint depthFormat = CGlobalRendering::DepthBitsToFormat(globalRendering->supportDepthBufferBitDepth);
 		glTexImage2D(target, 0, depthFormat, screenTextureX, screenTextureY, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
 	}
@@ -419,6 +425,7 @@ void CBumpWater::InitResources(bool loadShader)
 	if (refraction>0) definitions += "#define opt_refraction\n";
 	if (shoreWaves)   definitions += "#define opt_shorewaves\n";
 	if (depthCopy)    definitions += "#define opt_depth\n";
+	if (globalRendering->supportClipSpaceControl) definitions += "#define DEPTH_CLIP01\n";
 	if (blurRefl)     definitions += "#define opt_blurreflection\n";
 	if (endlessOcean) definitions += "#define opt_endlessocean\n";
 
@@ -435,7 +442,9 @@ void CBumpWater::InitResources(bool loadShader)
 	GLSLDefineConstf1(definitions, "SpecularFactor", waterRendering->specularFactor);
 	GLSLDefineConstf1(definitions, "AmbientFactor",  waterRendering->ambientFactor);
 	GLSLDefineConstf1(definitions, "DiffuseFactor",  waterRendering->diffuseFactor * 15.0f);
-	GLSLDefineConstf3(definitions, "SunDir"       ,  ISky::GetSky()->GetLight()->GetLightDir()); // FIXME: not a constant
+	// Keep the legacy constants for map shader overrides. The built-in shaders
+	// use uniforms so zoom and lighting changes do not require a new program.
+	GLSLDefineConstf3(definitions, "SunDir"       ,  ISky::GetSky()->GetLight()->GetLightDir());
 	GLSLDefineConstf1(definitions, "FresnelMin",     waterRendering->fresnelMin);
 	GLSLDefineConstf1(definitions, "FresnelMax",     waterRendering->fresnelMax);
 	GLSLDefineConstf1(definitions, "FresnelPower",   waterRendering->fresnelPower);
@@ -528,6 +537,7 @@ void CBumpWater::FreeResources()
 	DeleteTexture(normalTexture);
 	DeleteTexture(normalTexture2);
 	DeleteTexture(coastTexture);
+	DeleteTexture(coastUpdateTexture); // an upload may still be waiting for its blur pass
 	DeleteTexture(waveRandTexture);
 	for (auto& caustTexture : caustTextures) {
 		DeleteTexture(caustTexture);
@@ -551,11 +561,11 @@ void CBumpWater::Update()
 		UpdateDynWaves();
 
 	if (shoreWaves) {
-		if ((gs->frameNum % 10) == 0 && !heightmapUpdates.empty())
-			UploadCoastline();
-
-		if ((gs->frameNum % 10) == 5 && !coastmapAtlasRects.empty())
-			UpdateCoastmap();
+		switch (coastSchedule.Next(gs->frameNum, !coastmapAtlasRects.empty(), !heightmapUpdates.empty())) {
+			case WaterCoast::Task::Apply: UpdateCoastmap(); break;
+			case WaterCoast::Task::Upload: UploadCoastline(); break;
+			case WaterCoast::Task::Idle: break;
+		}
 	}
 }
 
@@ -618,7 +628,6 @@ void CBumpWater::UploadCoastline(const bool forceFull)
 
 	// limit the to be updated areas
 	unsigned int currentPixels = 0;
-	unsigned int numCoastRects = 0;
 
 	// select the to be updated areas
 	while (!heightmapUpdates.empty()) {
@@ -663,11 +672,12 @@ void CBumpWater::UploadCoastline(const bool forceFull)
 			}
 		}
 
-		numCoastRects += (caRect.isCoastline = (a != 0 && a != (caRect.ysize * caRect.xsize)));
+		caRect.isCoastline = (a != 0 && a != (caRect.ysize * caRect.xsize));
 	}
 
-	// create the texture atlas only if any coastal regions exist
-	if (numCoastRects == 0 || !atlas.Finalize()) {
+	// Even fully submerged rectangles need the new depth and a cleared coast mask.
+	// UpdateCoastmap can skip the distance blur for these rectangles.
+	if (coastmapAtlasRects.empty() || !atlas.Finalize()) {
 		coastmapAtlasRects.clear();
 		return;
 	}
@@ -801,6 +811,7 @@ void CBumpWater::UpdateCoastmap(const bool initialize)
 	glActiveTexture(GL_TEXTURE1);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glDeleteTextures(1, &coastUpdateTexture);
+	coastUpdateTexture = 0;
 	coastmapAtlasRects.clear();
 
 	globalRendering->LoadViewport();
@@ -931,10 +942,15 @@ void CBumpWater::Draw()
 	waterShader->SetFlag("opt_infotex", infoTextureHandler->IsEnabled());
 
 	waterShader->Enable();
+	if (reflection > 0)
+		waterShader->SetUniform("waterFresnel", waterRendering->fresnelMin, waterRendering->fresnelMax);
+	const auto& sun = ISky::GetSky()->GetLight()->GetLightDir();
+	waterShader->SetUniform("waterSunDir", sun.x, sun.y, sun.z);
 	waterShader->SetUniform("eyePos", camera->GetPos().x, camera->GetPos().y, camera->GetPos().z);
 	waterShader->SetUniform("frame", (gs->frameNum + globalRendering->timeOffset) / 15000.0f);
 
 	if (shadowHandler.ShadowsLoaded()) {
+		waterShader->SetUniform("waterShadowDensity", sunLighting->groundShadowDensity);
 		waterShader->SetUniformMatrix4x4("shadowMatrix", false, shadowHandler.GetShadowMatrixRaw());
 
 		shadowHandler.SetupShadowTexSampler(GL_TEXTURE9);

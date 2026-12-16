@@ -4,6 +4,8 @@
 #include <cmath>
 #include <vector>
 
+#include "Rendering/Env/CoastSchedule.h"
+
 #include "Game/KT1/Core/ViewSettings/ViewCullState.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "Game/KT1/Core/ViewSettings/ViewSceneState.h"
@@ -11,6 +13,18 @@
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::View;
+
+KT1_CASE("WATER-COAST-SCHEDULE", "a pending coast upload is consumed even when drawing skips or repeats simulation frames") {
+	WaterCoast::Schedule coast;
+	using WaterCoast::Task;
+	KT1_CHECK(coast.Next(11, false, false) == Task::Idle);
+	KT1_CHECK(coast.Next(11, false, true) == Task::Upload);
+	KT1_CHECK(coast.Next(11, true, true) == Task::Idle);
+	KT1_CHECK(coast.Next(15, true, true) == Task::Idle);
+	KT1_CHECK(coast.Next(22, true, true) == Task::Apply);
+	KT1_CHECK(coast.Next(27, false, true) == Task::Upload);
+	KT1_CHECK(coast.Next(33, true, false) == Task::Apply);
+}
 
 KT1_CASE("VIEW-FX-DEPTH", "a particle uses its own depth and detail scale, with an inclusive cutoff and explicit opt-out") {
 	KT1_CHECK(EffectVisible(600.0f, 1200.0f, 0.5f));

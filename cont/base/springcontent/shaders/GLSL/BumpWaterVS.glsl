@@ -62,6 +62,7 @@ in vec3 pos;
 
 uniform float frame;
 uniform vec3 eyePos;
+uniform vec3 waterSunDir;
 uniform vec2 windVector;
 
 out float eyeVertexZ;
@@ -100,7 +101,7 @@ void main()
 
 	// COMPUTE LIGHT VECTORS
 	eyeVec = eyePos - waveVertex.xyz;
-	ligVec = normalize(SunDir * 20000.0 + MapMid - waveVertex.xyz);
+	ligVec = normalize(waterSunDir * 20000.0 + MapMid - waveVertex.xyz);
 
 	// FOG
 	worldPos = waveVertex.xyz;

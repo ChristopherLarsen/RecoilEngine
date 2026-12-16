@@ -76,8 +76,9 @@ void ViewWorld::SetReflection(float s) {
 		waterRendering->fresnelMin = fresnelMin * s;
 		waterRendering->fresnelMax = fresnelMax * s;
 	}
+	// BumpWater reads the Fresnel pair each draw. Rebuilding here discards its coast
+	// map, wave animation and render targets on every zoom step.
 	waterRendering->reflectionStrength = s;
-	ReloadWater();
 }
 
 void ViewWorld::UpdateReflection(const ViewNow& now) {
@@ -91,7 +92,7 @@ void ViewWorld::UpdateReflection(const ViewNow& now) {
 	const float fov = now.zoomDist >= 0.0f ? now.fov : FOV_NO_ZOOM;
 	const float s = View::ReflectionStrength(z, now.dist, View::ZoomSwitchLevel(z, value), now.viewH, fov);
 	if (s == Shared().scene.reflection) return;
-	// a change builds the water renderer again: at most one in step_s, as the widget's passes; a later frame takes it up
+	// Keep the configured cadence for zoom changes.
 	const spring_time t = spring_gettime();
 	if (reflected && (t - reflectedAt).toSecsf() < z.step_s) return;
 	reflected = true;

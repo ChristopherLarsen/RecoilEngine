@@ -22,12 +22,14 @@ uniform sampler2D heightmap;
 uniform sampler2D caustic;
 uniform sampler2D foam;
 uniform sampler2D reflection;
+uniform vec2 waterFresnel;
 uniform sampler2D refraction;
 uniform sampler2D coastmap;
 uniform sampler2D depthmap;
 uniform sampler2D waverand;
 uniform float frame;
 uniform vec3 eyePos;
+uniform vec3 waterSunDir;
 
 in float eyeVertexZ;
 in vec3 eyeVec;
@@ -52,7 +54,11 @@ vec2 reftexcoord = screenPos * ScreenInverse;
   float pm10 = gl_ProjectionMatrix[2].z;
 
   float ConvertDepthToEyeZ(float d) {
-    return (pm14 / (d * -2.0 + 1.0 - pm10));
+    #ifdef DEPTH_CLIP01
+      return pm14 / (-d - pm10);
+    #else
+      return pm14 / (1.0 - 2.0 * d - pm10);
+    #endif
   }
 #endif
 
@@ -82,7 +88,7 @@ vec4 waveIntensity(const vec4 v) {
 
 #ifdef opt_shadows
   uniform mat4 shadowMatrix;
-  //uniform float shadowDensity;
+  uniform float waterShadowDensity;
   uniform sampler2DShadow shadowmap;
   uniform sampler2D shadowColorTex;
 #endif
@@ -93,7 +99,7 @@ vec3 GetShadowOcclusion(vec3 worldPos) {
 	vertexShadowPos.xy += vec2(0.5, 0.5); // shadowParams.xy
 	float sh = shadow2DProj(shadowmap, vertexShadowPos).r;
 	vec3 shColor = texture2D(shadowColorTex, vertexShadowPos.xy).rgb;
-	return mix(1.0, sh, shadowDensity) * shColor;
+	return mix(1.0, sh, waterShadowDensity) * shColor;
 #endif
 	return vec3(1.0);
 }
@@ -224,6 +230,7 @@ vec3 GetReflection(float angle, vec3 normal, inout float fresnel)
 {
  	vec3 reflColor = vec3(0.0, 0.0, 0.0);
 #ifdef opt_reflection
+	if (waterFresnel.x == 0.0 && waterFresnel.y == 0.0) return reflColor;
 	// we have to mirror the Y-axis
 	reftexcoord  = vec2(reftexcoord.x, 1.0 - reftexcoord.y);
 	reftexcoord += vec2(0.0, 3.0 * ScreenInverse.y) + normal.xz * 0.09 * ReflDistortion;
@@ -243,7 +250,7 @@ vec3 GetReflection(float angle, vec3 normal, inout float fresnel)
 	reflColor *= 0.125;
   #endif
 
-	fresnel = FresnelMin + FresnelMax * pow(angle, FresnelPower);
+	fresnel = clamp(waterFresnel.x + waterFresnel.y * pow(clamp(angle, 0.0, 1.0), FresnelPower), 0.0, 1.0);
 #endif
 	return reflColor;
 }
@@ -296,7 +303,7 @@ void main()
   // AMBIENT & DIFFUSE
     vec3 reflectDir   = reflect(normalize(-ligVec), normal);
     float specular    = angle * pow( max(dot(reflectDir, eVec), 0.0) , SpecularPower) * SpecularFactor * shallowScale;
-    vec3 SunLow       = SunDir * vec3(1.0, 0.1, 1.0);
+    vec3 SunLow       = waterSunDir * vec3(1.0, 0.1, 1.0);
     float diffuse     = pow( max( dot(normal, SunLow), 0.0), 3.0) * DiffuseFactor;
     float ambient     = smoothstep(-1.3, 0.0, eyeNormalCos) * AmbientFactor;
     vec3 waterSurface = SurfaceColor.rgb + DiffuseColor * diffuse + vec3(ambient);
@@ -340,7 +347,7 @@ void main()
     if (waterdepth > 0.0) {
       vec3 caust = texture2D(caustic, texCoords[0].pq * CausticsResolution).rgb;
   #ifdef opt_refraction
-      float caustBlend = smoothstep(CausticRange, 0.0, abs(waterdepth - CausticDepth));
+      float caustBlend = 1.0 - smoothstep(0.0, max(CausticRange, 0.0001), abs(waterdepth - CausticDepth));
       gl_FragColor.rgb += caust * caustBlend * CausticsStrength;
   #else
       gl_FragColor.a *= min(waterdepth * 4.0, 1.0);
