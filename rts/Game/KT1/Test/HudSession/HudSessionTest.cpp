@@ -59,6 +59,34 @@ KT1_CASE("HUD-SESSION-PAUSE", "who may pause and resume") {
 	KT1_CHECK(!CanResume(r).ok && !CanResume(r).wait);
 	KT1_CHECK(Banner(true, false, "Ann") == "Game Paused\nBy Ann" && Banner(false, true, "Ann") == "Game Resumed");
 }
+KT1_CASE("HUD-CONNECTION-REJOIN", "18-109/114: a returning player can go silent or disconnect again") {
+	Connection c;
+	std::vector<Client> peers{{1, "Ann", 0.04f, true, false}};
+	auto page = [&](float now) { return c.Render(peers, now, 10.0f); };
+	KT1_CHECK_EQ(page(0).lagging, 0);
+	peers[0].active = false;
+	KT1_CHECK_EQ(page(1).lagging, 1);
+	KT1_CHECK_EQ(page(1 + GONE_S).lagging, 0);
+	peers[0].active = true;
+	peers[0].ping = SILENT_S;
+	KT1_CHECK_EQ(page(20).lagging, 1);
+	KT1_CHECK(page(30).canDrop.front());
+	peers[0].ping = 0.05f;
+	KT1_CHECK_EQ(page(31).lagging, 0);
+	KT1_CHECK(!page(32).canDrop.front());
+	peers[0].active = false;
+	KT1_CHECK_EQ(page(33).lagging, 1);
+	KT1_CHECK_EQ(page(33 + GONE_S).lagging, 0);
+}
+
+KT1_CASE("HUD-CONNECTION-SYNC", "18-108: only the server notice opens the desync dialog") {
+	const std::string message = "Sync error for A in frame B, Sid in frame 73 (got ef, correct is cd)";
+	KT1_CHECK_EQ(DesyncWho(message), std::string("A in frame B, Sid"));
+	KT1_CHECK(DesyncWho("Allies: <Bob> " + message).empty());
+	KT1_CHECK(DesyncWho("Info: " + message).empty());
+	KT1_CHECK(DesyncWho("Sync error for Sid in frame ").empty());
+}
+
 KT1_CASE("HUD-CONNECTION-PAGE", "silent clients open the overlay, count their silence and become droppable after the grace") {
 	Connection c;
 	const std::vector<Client> clients{{1, "Ann", 0.05f, true, false}, {2, "Bob", 4.0f, true, true}, {3, "Cid", 0.0f, false, false}};

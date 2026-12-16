@@ -100,10 +100,14 @@ struct PingHistory {
 // port 18-108: the player named by the server's sync mismatch line; empty for any other line, chat included
 inline std::string DesyncWho(const std::string& line) {
 	constexpr std::string_view HEAD = "Sync error for ";
-	if (line.starts_with("<") || line.starts_with("[")) return {};
-	const auto a = line.find(HEAD), b = line.find(" in frame ", a);
-	if (a == std::string::npos || b == std::string::npos) return {};
-	return line.substr(a + HEAD.size(), b - a - HEAD.size());
+	// NetCommands forwards the server message as-is. A chat line can quote it.
+	if (!line.starts_with(HEAD)) return {};
+	constexpr std::string_view FRAME = " in frame ";
+	const auto split = line.rfind(FRAME);
+	if (split == std::string::npos || split <= HEAD.size()) return {};
+	const auto frame = split + FRAME.size();
+	if (frame >= line.size() || line[frame] < '0' || line[frame] > '9') return {};
+	return line.substr(HEAD.size(), split - HEAD.size());
 }
 inline std::string DesyncNotice(const std::string& who) {
 	return "<div class=\"cn-row\"><span class=\"cn-name cn-lag\">Out of sync: " + HudKit::Esc(who)
@@ -127,11 +131,13 @@ public:
 			auto& past = history[c.id];
 			if (c.active) past.Add(c.ping);
 			past.longest = std::max(past.longest, seconds);
-						const bool slow = Slow(c, now, behind && !silent);
+			const bool slow = Slow(c, now, behind && !silent);
 			// PARITY (18-109, UpdateDisconnectDialog): a live peer that drops out opens the dialog and names who left
 			bool gone = false;
-			if (c.active) wasActive.insert(c.id);
-			else if (!c.dead && wasActive.count(c.id) != 0) gone = now - goneSince.try_emplace(c.id, now).first->second < GONE_S;
+			if (c.active) {
+				wasActive.insert(c.id);
+				goneSince.erase(c.id);  // a later disconnect gets a fresh notice
+			} else if (!c.dead && wasActive.count(c.id) != 0) gone = now - goneSince.try_emplace(c.id, now).first->second < GONE_S;
 			page.lagging += silent || slow || gone;
 			page.canDrop.push_back(drop);
 			const std::string state = !c.active ? "<span class=\"cn-gone\">not connected</span>"
