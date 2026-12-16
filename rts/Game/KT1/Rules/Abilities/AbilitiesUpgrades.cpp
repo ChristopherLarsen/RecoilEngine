@@ -10,6 +10,7 @@
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Abilities/RegenField.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
+#include "Game/KT1/Core/Builders/AssistFocus.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
@@ -316,16 +317,12 @@ float Abilities::AssistRate(int32_t id) const {   // R9: builders guarding (11-0
 		for (const auto& [d, w] : st.given) if (w == mend) mending.insert(d);
 	float total = 0;
 	for (const int32_t b : Doors::InCylinder(u->pos.x, u->pos.z, HELPERS, u->team)) {
-		const CUnit* x = Doors::Unit(b);
-		if (b == id || x == nullptr) continue;
-		if (mending.count(b) > 0) { total = total + x->unitDef->buildSpeed; continue; }
-		const CCommandQueue& q = Doors::Queue(*x);
-		for (size_t i = 0; i < std::min<size_t>(2, q.size()); ++i) {   // DESIGN (unit_cmd_upgrades.lua): the guard may sit behind an assist step
-			const Command& c = q.at(i);
-			if (c.GetID() != CMD_GUARD || c.GetNumParams() == 0 || c.GetParam(0) != static_cast<float>(id)) continue;
-			total = total + x->unitDef->buildSpeed;
-			break;
-		}
+		const CUnit* x = Doors::Living(b);
+		if (b == id || x == nullptr || x->beingBuilt || x->IsStunned() || x->GetTransporter() != nullptr) continue;
+		// Factory queues hold rally orders for future units.
+		if (!x->unitDef->IsBuilderUnit() || x->unitDef->IsFactoryUnit() || !x->unitDef->canAssist) continue;
+		if (Core::Builders::AssistsUpgrade(Doors::Queue(*x), id, mending.count(b) != 0, CMD_GUARD, CMD_MOVE, CMD_REPAIR))
+			total += Economy::Rate(Doors::Now(), b, x->unitDef->buildSpeed);
 	}
 	return total;
 }
@@ -490,7 +487,7 @@ void Abilities::StepTask(int32_t id, Upgraded& s, const std::map<int32_t, float>
 	if (teleport) dp = 1 / (t.time * FPS);
 	else if (static_cast<AB::Task>(t.kind) == AB::Task::Remove) dp = 1;   // CMD-007: a removal completes within one tick at any rate
 	else if (fx != fixed.end()) dp = 1 / (fx->second * FPS);
-	else dp = (s.rate + AssistRate(id)) / t.work / FPS;        // R4, R9
+	else dp = (Economy::Rate(Doors::Now(), id, s.rate) + AssistRate(id)) / t.work / FPS;   // R4, R9
 	dp = std::min(dp, 1 - t.progress - t.pend);               // SIM-RATE-001 R9
 	if (!(dp > AB::LEAST)) return;
 	t.pend = t.pend + dp;

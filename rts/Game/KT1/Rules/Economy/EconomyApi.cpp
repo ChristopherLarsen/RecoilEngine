@@ -92,11 +92,10 @@ void SetBuildSpeed(const SimContext&, int unit, float speed) {
 	Set(CE::Op::Rate, unit, [&](CE::Input& in) { in.rate = speed; });
 }
 
-float Rate(const SimContext&, int unit) {
+float Rate(const SimContext&, int unit, float fallback) {
 	System* system = Live();
 	float rate = 0;
-	if (system != nullptr) system->Core().Units().Rate(unit, rate);
-	return rate;
+	return system != nullptr && system->Core().Units().Rate(unit, rate) ? rate : fallback;
 }
 
 void SetBase(const SimContext&, int team, CE::Amounts storage) {

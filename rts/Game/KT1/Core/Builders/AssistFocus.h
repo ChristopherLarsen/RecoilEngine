@@ -21,4 +21,16 @@ int32_t ActiveGuard(const Queue& orders, int look, int guard, int move)
 	return -1;   // DESIGN: no active guard
 }
 
+// CMD-007 R9: a drone can retain its assignment after the engine drops a
+// repair on a healthy host. A new player order takes priority immediately.
+template<class Queue>
+bool AssistsUpgrade(const Queue& orders, int32_t target, bool assigned, int guard, int move, int repair)
+{
+	if (orders.empty()) return assigned;
+	const auto& first = orders.front();
+	if (assigned && first.GetID() == repair && first.GetNumParams() == 1 && first.GetParam(0) == target) return true;
+	constexpr int LOOK = 2;   // DESIGN: guard can sit behind one internal follow move
+	return ActiveGuard(orders, LOOK, guard, move) == target;
+}
+
 } // namespace KT1::Core::Builders

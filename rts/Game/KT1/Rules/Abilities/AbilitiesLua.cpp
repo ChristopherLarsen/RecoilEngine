@@ -91,7 +91,7 @@ int LUpgraded(lua_State* L) {
 	const Abilities* r = Self(L);
 	const auto it = r->state.units.find(Int(L, A1));
 	if (it == r->state.units.end()) return 0;
-	lua_pushnumber(L, it->second.rate);
+	lua_pushnumber(L, Economy::Rate(Doors::Now(), it->first, it->second.rate));
 	if (!it->second.task) return 1;
 	lua_pushnumber(L, static_cast<float>(it->second.task->kind));
 	lua_pushnumber(L, it->second.task->progress);

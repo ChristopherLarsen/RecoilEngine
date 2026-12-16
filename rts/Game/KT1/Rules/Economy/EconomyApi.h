@@ -38,7 +38,7 @@ Core::Economy::Amounts OverflowGiven(const SimContext& context, int team);    //
 float PowerFraction(const SimContext& context, int team);          // REQ ECO-003 R5, CMB-009 R2; 1: army not seen
 
 void SetBuildSpeed(const SimContext& context, int unit, float speed);   // GG's SetUnitBuildSpeed record
-float Rate(const SimContext& context, int unit);                   // build work per second; 0: not a builder
+float Rate(const SimContext& context, int unit, float fallback = 0);   // work per second, fallback only for an unregistered builder
 void SetBase(const SimContext& context, int team, Core::Economy::Amounts storage);   // REQ ECO-001 R2
 void SetExtra(const SimContext& context, int unit, Core::Economy::Amounts perSecond);
 void SetAdjacency(const SimContext& context, int unit, float energy, float mass, float upkeep, float buildEnergy = 1, float buildMass = 1);

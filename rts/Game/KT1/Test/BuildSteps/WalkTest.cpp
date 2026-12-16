@@ -205,6 +205,43 @@ KT1_CASE("ECOB-GUARD-FOCUS", "only the active guard may contribute work, includi
 	KT1_CHECK(focus({{MOVE}, {GUARD, 3}}) == NONE);
 	KT1_CHECK(focus({{WAIT}, {GUARD, 3}}) == NONE);
 	KT1_CHECK(focus({{REPAIR, 2, true}, {GUARD, 3}}) == NONE);
+	const auto helps = [](std::vector<Order> queue, bool assigned) {
+		return KT1::Core::Builders::AssistsUpgrade(queue, 3, assigned, GUARD, MOVE, REPAIR);
+	};
+	KT1_CHECK(helps({{MOVE, NONE, true}, {GUARD, 3}}, false));
+	KT1_CHECK(!helps({{WAIT}, {GUARD, 3}}, false));
+	KT1_CHECK(!helps({{GUARD, 2}, {GUARD, 3}}, false));
+	KT1_CHECK(!helps({}, false));
+	KT1_CHECK(helps({}, true));                       // host is healthy, repair order already consumed
+	KT1_CHECK(helps({{REPAIR, 3}}, true));
+	KT1_CHECK(!helps({{REPAIR, 2}}, true));
+	KT1_CHECK(!helps({{MOVE}}, true));                // player picked new work before the next drone scan
+}
+
+KT1_CASE("ECOB-LIVE-RATE", "construction and repair follow the current build speed including zero") {
+	Run r;
+	r.world.building[1] = 2;
+	Input speed = Change(Op::BuildSpeed, 1);
+	speed.value = 5;
+	r.walk.Apply(speed);
+	r.Step(0);
+	KT1_CHECK(r.world.asked == std::vector<float>({0, 1, 2}));
+	r.walk.Grant(0, 1, 0, r.world);
+	KT1_CHECK(std::fabs(r.world.units[2].progress - 0.505f) < 1e-6f);
+	r.world.asked.clear();
+	speed.value = 0;
+	r.walk.Apply(speed);
+	r.Step(3);
+	KT1_CHECK(r.world.asked.empty());
+	r.world.Add(2, SITE, 0, 1, 50);
+	r.Step(6);
+	KT1_CHECK(r.world.asked.empty());
+	speed.value = 20;
+	r.walk.Apply(speed);
+	r.Step(9);
+	KT1_CHECK(r.world.asked == std::vector<float>({0, 2, 4}));
+	r.walk.Grant(0, 1, 9, r.world);
+	KT1_CHECK_EQ(r.world.units[2].health, 52.0f);
 }
 
 KT1_CASE("ECOB-FACTORY-ALLIANCE", "a guard stops assisting when the factory changes to an enemy") {

@@ -175,7 +175,8 @@ void Abilities::Rebuild() {
 		const std::optional<AB::Kind>& k = state.Of(u->unitDef->id).kind;
 		if (!k || static_cast<int32_t>(s.drones.size()) >= s.want || Doors::Paused(*u)) continue;
 		if (!s.job) s.job = 0.0f;
-		const float dp = std::min(u->unitDef->buildSpeed / k->work / FPS, 1 - *s.job - s.pend);   // SIM-RATE-001 R9
+		const float rate = Economy::Rate(Doors::Now(), id, u->unitDef->buildSpeed);
+		const float dp = std::min(rate / k->work / FPS, 1 - *s.job - s.pend);   // SIM-RATE-001 R9
 		if (!(dp > AB::LEAST)) continue;
 		s.pend = s.pend + dp;
 		Request({static_cast<int32_t>(AB::AskKind::Station), id, s.serial, 0, dp}, u->team, k->mass * dp, k->energy * dp);
@@ -322,7 +323,8 @@ void Abilities::RebuildCmd() {
 			dp = 1 / (d.fixed * FPS);
 		} else {
 			const auto up = state.units.find(id);
-			const float rate = c.rate ? *c.rate : !c.ownRate ? u->unitDef->buildSpeed : up != state.units.end() ? up->second.rate : 0.0f;
+			const float base = !c.ownRate ? u->unitDef->buildSpeed : up != state.units.end() ? up->second.rate : 0.0f;
+			const float rate = c.rate ? *c.rate : Economy::Rate(Doors::Now(), id, base);
 			dp = rate / c.kind->work / FPS;
 		}
 		if (!c.job) {
@@ -557,7 +559,8 @@ void Abilities::AssistWork() {   // compatibility path when the construction eco
 		const auto p = state.assistPend.find(t);
 		const float pend = p != state.assistPend.end() ? p->second : 0.0f;
 		const float left = x->buildProgress < 1 ? 1 - x->buildProgress : 1 - x->health / x->maxHealth;   // SPC-008 v2: a complete unit repairs by missing health
-		const float part = std::min(u->unitDef->buildSpeed * scale / std::max(1.0f, ud.buildTime) / FPS, left - pend);
+		const float rate = Economy::Rate(Doors::Now(), id, u->unitDef->buildSpeed);
+		const float part = std::min(rate * scale / std::max(1.0f, ud.buildTime) / FPS, left - pend);
 		if (!(part > AB::LEAST)) continue;
 		state.assistPend[t] = pend + part;
 		Request({static_cast<int32_t>(AB::AskKind::Assist), t, 0, 0, part}, u->team, ud.cost.metal * part, ud.cost.energy * part);
