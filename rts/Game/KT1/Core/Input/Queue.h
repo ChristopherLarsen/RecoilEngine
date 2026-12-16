@@ -238,6 +238,14 @@ inline Point OnMap(const Point& p, float mapX, float mapZ) {
 	return {std::min(std::max(p.x, 0.0f), mapX - 1.0f), p.y, std::min(std::max(p.z, 0.0f), mapZ - 1.0f)};
 }
 
+// 17-001: the drag threshold is measured on the map, independent of camera zoom.
+inline std::optional<float> AreaRadius(const Point& centre, const std::optional<Point>& end) {
+	constexpr float LEAST = 4.0f;   // PARITY: area-attack-order.lua, elmos
+	if (!end) return std::nullopt;
+	const float r = std::hypot(end->x - centre.x, end->z - centre.z);
+	return r >= LEAST ? std::optional<float>(r) : std::nullopt;
+}
+
 // PARITY-VALUES: the area ground attack's spread (FAF lua sim/commands/area-attack-ground-order.lua, read for reference).
 // count points over a disc of the given radius: the outer ring holds about 2 sqrt(count) of them, the rest fill the inside
 // evenly, each turned on from the last by the golden angle. y is left at 0 for the caller's ground height.

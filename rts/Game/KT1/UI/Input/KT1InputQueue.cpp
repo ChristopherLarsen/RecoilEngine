@@ -32,7 +32,6 @@ constexpr int DOCK = 39500;               // DESIGN: the game's order id
 
 constexpr char NAME[] = "InputQueue";
 constexpr float GRAB = 10.0f;             // PLACEHOLDER: pixels to grab a waypoint
-constexpr float AREA_LEAST = 12.0f;       // DESIGN: UI-SPEC 11.2, pixels of an area attack's drag
 constexpr SColor AREA(0.95f, 0.3f, 0.2f, 0.85f);                                // PLACEHOLDER: the attack family
 constexpr HudSites::P::Colour HANDLE{0.95f, 0.9f, 0.6f, 0.9f};                  // PLACEHOLDER: the formation slots' sand
 constexpr float LIFT = 4.0f, HANDLE_R = 12.0f, LINE = 2.0f;                     // DESIGN: elmos, pixels
@@ -192,7 +191,7 @@ protected:
 
 private:
 	struct Drag { Waypoint w; std::optional<I::Point> to; };
-	struct AreaDrag { float x = 0, y = 0; I::Point centre; std::optional<float> radius; };
+	struct AreaDrag { I::Point centre; std::optional<float> radius; };
 	struct CursorText { float x = 0, y = 0, at = 0; };
 
 	static I::Queue QueueOf(lua_State* L, int unit) {
@@ -374,7 +373,7 @@ private:
 			if (OnMap(x, y)) return false; // the overview map's press is the engine's
 			const auto c = Input::TraceAt(x, y).kind == Input::Hit::Ground ? Ground(x, y) : std::nullopt;
 			if (!c) return false;          // a unit under the cursor: the engine's attack on it
-			area = AreaDrag{x, y, *c, std::nullopt};
+			area = AreaDrag{*c, std::nullopt};
 			return true;
 		}
 		if (id == Input::REPAIR && !HudKit::OverHud() && !OnMap(x, y) && Rebuild(x, y)) return true;
@@ -480,8 +479,7 @@ private:
 		return true;
 	}
 	std::optional<float> Radius(const AreaDrag& a, float x, float y) const {
-		const auto p = Past(x, y, a.x, a.y, AREA_LEAST) ? Ground(x, y) : std::nullopt;
-		return p ? std::optional<float>(std::sqrt(SquareTo(p->x, p->z, a.centre.x, a.centre.z))) : std::nullopt;
+		return I::AreaRadius(a.centre, Ground(x, y));
 	}
 	void Move(float x, float y) {
 		if (drag) if (const auto p = Ground(x, y)) drag->to = p;        // off the map the last point on it stands

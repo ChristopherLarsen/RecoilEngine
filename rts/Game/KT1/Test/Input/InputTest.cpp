@@ -647,6 +647,14 @@ KT1_CASE("INPUT-RING", "port 10-013, 10-014: a ring's pieces touch the structure
 	KT1_CHECK(round.size() == 8 && apart(round, pgen));
 }
 
+KT1_CASE("INPUT-AREA-RADIUS", "17-001: only horizontal ground distance controls click versus area drag") {
+	const Point c{100, 0, 200};
+	KT1_CHECK(!AreaRadius(c, std::nullopt));
+	KT1_CHECK(!AreaRadius(c, Point{103.99f, 50, 200}));
+	KT1_CHECK(AreaRadius(c, Point{100, 50, 196}) == 4.0f);
+	KT1_CHECK(AreaRadius(c, Point{97, 50, 204}) == 5.0f);
+}
+
 KT1_CASE("INPUT-AREA-SPREAD", "an area ground attack spreads one point per unit over the circle, the outer ring on the edge") {
 	const Point c{100, 0, 200};
 	KT1_CHECK(AreaSpread(c, 50, 0).empty());
