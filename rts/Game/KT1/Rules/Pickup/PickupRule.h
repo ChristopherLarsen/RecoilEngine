@@ -34,7 +34,7 @@ public:
 	void Take(int32_t transport, int32_t cargo, bool shift);
 	bool Loading(int32_t transport, int32_t cargo);   // its pickup order still runs
 	bool Loaded(int32_t cargo, int32_t transport);    // false: not one of a load
-	void Destroyed(int32_t unit);
+	void Destroyed(int32_t unit, bool given = false);
 	void Frame(int32_t f);
 	void Assist();
 	void FactoryFerries();   // Q-PORT11D-A: transports guarding a factory ferry its output
@@ -45,7 +45,7 @@ public:
 
 private:
 	const Core::Pickup::Kind* KindOf(const CUnit* t) const;
-	const CUnit* WaitingFerry(int32_t marker) const;   // UI-GAP-024 v6 R7: the route's transport, if it stands waiting
+	const CUnit* WaitingFerry(int32_t marker, const CUnit& rider) const;   // UI-GAP-024 v6 R7: waiting with room
 	void Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options = 0);
 	void Forget(int32_t transport, int32_t cargo, bool stop);
 	void EndIfEmpty(int32_t transport);

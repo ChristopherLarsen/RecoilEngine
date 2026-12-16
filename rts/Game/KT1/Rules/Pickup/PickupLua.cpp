@@ -121,7 +121,7 @@ void Pickup::LoadConfig(const LuaTable& t) {
 }
 
 void Pickup::LuaPasses(std::vector<LuaPass>& out) const {
-	out.push_back({"Transport pickup", 1, {"GameFrame", "AllowCommand", "CommandFallback", "UnitCreated", "UnitLoaded", "UnitDestroyed"}});
+	out.push_back({"Transport pickup", 1, {"GameFrame", "AllowCommand", "CommandFallback", "UnitCreated", "UnitLoaded", "UnitDestroyed", "UnitGiven"}});
 }
 
 void Pickup::RunPass(const std::string&, int frame) {
@@ -160,8 +160,8 @@ int Pickup::PassCallIn(const std::string&, const std::string& callin, lua_State*
 		Buttons::Add(*u, std::move(d));
 	} else if (callin == "UnitLoaded") {
 		Loaded(unit, luaL_checkint(L, first + TRANSPORT));
-	} else if (callin == "UnitDestroyed") {
-		Destroyed(unit);
+	} else if (callin == "UnitDestroyed" || callin == "UnitGiven") {
+		Destroyed(unit, callin == "UnitGiven");
 	}
 	return 0;
 }

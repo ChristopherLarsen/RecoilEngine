@@ -250,18 +250,29 @@ void Pickup::Take(int32_t t, int32_t c, bool shift) {
 
 // UI-GAP-024 v6 R7: the transport of the ferry route on `marker` if it stands waiting at its wait spot (no orders, or only its
 // own pickups and loads; not moving; beside the marker); else null. The lowest id wins, so the scan order does not matter
-const CUnit* Pickup::WaitingFerry(int32_t marker) const {
+const CUnit* Pickup::WaitingFerry(int32_t marker, const CUnit& rider) const {
 	const CUnit* best = nullptr;
+	const Carry* carry = Carry::Find();
 	for (const CUnit* t : unitHandler.GetActiveUnits()) {
-		if (t == nullptr || (best != nullptr && t->id >= best->id) || KindOf(t) == nullptr) continue;
+		if (t == nullptr || t->team != rider.team || (best != nullptr && t->id >= best->id) || KindOf(t) == nullptr) continue;
 		if (Orders::FerryMarker(Doors::Now(), t->id) != marker) continue;
 		if (!Orders::FerryBeside(Doors::Now(), t->id)) continue;
 		// already collecting beside the marker: its pickup moves and speed do not send the next rider to the marker (case I)
-		if (state.jobs.count(t->id) == 0) {
+		const auto job = state.jobs.find(t->id);
+		if (job == state.jobs.end()) {
 			const CCommandQueue& q = Doors::Queue(*t);
 			if (!q.empty() && q.front().GetID() != CMD_PICKUP && q.front().GetID() != CMD_LOAD_UNITS) continue;
 			if (t->speed.SqLength2D() > FERRY_STILL * FERRY_STILL) continue;
 		}   // still on its way (not yet off the ground, case H): not waiting
+		// A full ferry leaves this rider at the marker for the next trip or another transport.
+		if (!Fits(*t, rider)) continue;
+		if (carry != nullptr) {
+			std::vector<int32_t> candidates, taken, left;
+			if (job != state.jobs.end()) candidates = job->second.PendingBefore(rider.id);
+			candidates.push_back(rider.id);
+			carry->SelectLoad(t->id, candidates, taken, left);
+			if (taken.empty() || taken.back() != rider.id) continue;
+		}
 		best = t;
 	}
 	return best;
@@ -301,8 +312,8 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 	if (cmd == CMD_LOAD_ONTO && p.size() == 1 && other != nullptr && !u->unitDef->canfly && other->team == team
 	    && Orders::UseFerry(Doors::Now(), id, other->id)) {
 		// UI-GAP-024 v6 R7 (case I): the transport already waits beside the marker: the unit walks straight to it
-		const CUnit* waiting = shift ? nullptr : WaitingFerry(other->id);
-		if (waiting != nullptr && Fits(*waiting, *u)) {
+		const CUnit* waiting = shift ? nullptr : WaitingFerry(other->id, *u);
+		if (waiting != nullptr) {
 			Take(waiting->id, id, state.jobs.count(waiting->id) > 0);
 			return false;
 		}
@@ -352,7 +363,7 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		if (Carry* r = Carry::Find()) {
 			std::vector<int32_t> pending;
 			const auto job = state.jobs.find(other->id);
-			if (job != state.jobs.end()) for (const PK::Member& m : job->second.seq) if (m.unit != id) pending.push_back(m.unit);
+			if (job != state.jobs.end()) pending = job->second.PendingBefore(id);
 			if (!r->Reserve(other->id, pending, id)) return false;
 		}
 		Take(other->id, id, state.jobs.count(other->id) > 0);
@@ -375,12 +386,10 @@ bool Pickup::Loaded(int32_t c, int32_t t) {
 	return true;
 }
 
-void Pickup::Destroyed(int32_t u) {
-	state.factoryFerry.erase(u);
-	state.factoryRiders.erase(u);
-	for (auto& [f, rs] : state.factoryRiders) rs.erase(std::remove(rs.begin(), rs.end(), u), rs.end());
+void Pickup::Destroyed(int32_t u, bool given) {
+	state.LeaveFactoryFerry(u);
 	const auto it = state.jobOf.find(u);
-	if (it != state.jobOf.end()) Drop(it->second, u, "destroyed", false);   // R5: the rest are loaded
+	if (it != state.jobOf.end()) Drop(it->second, u, given ? "left" : "destroyed", false);   // R5: the rest are loaded
 	const auto job = state.jobs.find(u);
 	if (job == state.jobs.end()) return;
 	std::vector<int32_t> seq;
@@ -602,11 +611,11 @@ void Pickup::FactoryFerries() {
 		PK::FactoryFerry& ff = state.factoryFerry[id];
 		CUnit* t = Doors::Unit(id);
 		const CUnit* fac = Doors::Unit(ff.factory);
-		if (t == nullptr || fac == nullptr) { state.factoryFerry.erase(id); continue; }
+		if (t == nullptr || fac == nullptr || fac->team != t->team) { state.factoryFerry.erase(id); continue; }
 		std::vector<int32_t>& riders = state.factoryRiders[ff.factory];
-		riders.erase(std::remove_if(riders.begin(), riders.end(), [](int32_t c) {
+		riders.erase(std::remove_if(riders.begin(), riders.end(), [t](int32_t c) {
 			const CUnit* u = Doors::Unit(c);
-			return u == nullptr || u->GetTransporter() != nullptr;
+			return u == nullptr || u->team != t->team || u->GetTransporter() != nullptr;
 		}), riders.end());
 		const CCommandQueue& q = Doors::Queue(*t);
 		const CCommandQueue& fq = fac->commandAI->commandQue;   // the build queue (Doors::Queue gives a factory's rally orders)

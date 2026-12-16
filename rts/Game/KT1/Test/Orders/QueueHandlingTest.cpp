@@ -355,6 +355,32 @@ KT1_RATE_CASE("ORDQ-FERRY-PLAN-LEAVE", "on mode: note the refused, begin the tri
 	KT1_CHECK(out.size() == 1 && out[0] == (FerryAction{K::Unload, NO_UNIT, 1, false}));
 }
 
+KT1_RATE_CASE("ORDQ-FERRY-REMAINING-ROOM", "13-032: a partial load leaves after boarding when nobody else fits, then returns for the queue") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	const FerryParams p = MakeFerryParams(OrdersConfig{});
+	FerryRoute r;
+	FakeWorld w;   // room for smaller units only: Full is false, SelectLoad takes nobody
+	std::vector<FerryAction> out;
+	const std::vector<UnitId> waiting = {9}, cargo = {4};
+	FerryFacts f;
+	f.x = p.waitDistance;
+	f.guarding = waiting;
+	f.carried = cargo;
+	PlanFerry(r, f, w, 10, p, out);
+	KT1_CHECK(out.empty());
+	const Step ready = 10 + static_cast<Step>(p.leaveDelay) + 1;
+	f.boarding = 1;
+	PlanFerry(r, f, w, ready, p, out);
+	KT1_CHECK(out.empty());
+	f.boarding = 0;
+	PlanFerry(r, f, w, ready + 1, p, out);
+	KT1_CHECK(out.size() == 2 && out.back().kind == K::Unload && r.onTrip && r.waiting == waiting);
+	f.carried = {};
+	w.room = 1;
+	PlanFerry(r, f, w, ready + 2, p, out);
+	KT1_CHECK(!out.empty() && out.back().kind == K::Load && out.back().unit == 9);
+}
+
 KT1_RATE_CASE("ORDQ-FERRY-PLAN-DONE", "on mode: stop each trip unit set down, then go back to the marker") {
 	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
 	const FerryParams p = MakeFerryParams(OrdersConfig{});

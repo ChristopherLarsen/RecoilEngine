@@ -346,8 +346,10 @@ void PlanFerry(FerryRoute& route, const FerryFacts& f, const FerryWorld& world, 
 		for (size_t i = 0; i < taken.size(); ++i) out.push_back({K::Load, taken[i], 0, i > 0});
 		return;
 	}
-	// UI-GAP-024 v4 R7: the transport leaves with the group, once no unit given the order is still waiting
-	if (carried > 0 && (world.Full() || (route.waiting.empty() && f.boarding == 0)) && LeaveDue(route, carried, world.Full(), now, p)) {
+	// 13-032: the remaining slots may fit only smaller riders. Keep the others queued for the next trip,
+	// but don't wait forever with a partial load. A pickup already in progress still gets to finish (R7).
+	const bool full = world.Full();
+	if ((full || (left.size() == route.waiting.size() && f.boarding == 0)) && LeaveDue(route, carried, full, now, p)) {
 		if (!left.empty()) out.push_back({K::NoteRefused, NO_UNIT, static_cast<int32_t>(left.size()), false});
 		BeginTrip(route, f.carried, now);
 		out.push_back({K::Unload, NO_UNIT, carried, false});

@@ -9,8 +9,9 @@
 #ifndef KT1_CORE_ORDERS_FERRY_JOIN_H
 #define KT1_CORE_ORDERS_FERRY_JOIN_H
 
+#include <algorithm>
 #include <cstdint>
-#include <span>
+#include <utility>
 
 #include "Game/KT1/Core/Orders/OrdersState.h"
 
@@ -46,13 +47,47 @@ inline void JoinRoute(FerryRoute& dst, const FerryRoute& src) {
 	dst = std::move(r);
 }
 
-// Another active route than `except` (an index into `routes`, or -1) uses `marker`: the beacon stays
-inline bool MarkerShared(std::span<const FerryRoute* const> routes, UnitId marker, int32_t except) {
-	for (size_t i = 0; i < routes.size(); ++i) {
-		if (static_cast<int32_t>(i) == except || routes[i] == nullptr) continue;
-		if (routes[i]->active && routes[i]->marker == marker) return true;
+// 13-031: one beacon has one destination. Editing it preserves each transport's own trip and arrival order.
+inline void SetFerryDestination(State& state, UnitId marker, float x, float y, float z) {
+	for (const UnitId t : state.ferryUnits.Ids()) {
+		const auto slot = state.SlotOf(t);
+		if (slot == DenseIndex::NONE) continue;
+		FerryRoute& r = state.ferry[slot];
+		if (!r.active || r.marker != marker) continue;
+		r.ex = x;
+		r.ey = y;
+		r.ez = z;
 	}
-	return false;
+}
+
+// 13-030: after a departure the beacon points to a surviving transport, lowest id first.
+inline UnitId FirstFerry(const State& state, UnitId marker) {
+	for (const UnitId t : state.ferryUnits.Ids()) {
+		const auto slot = state.SlotOf(t);
+		if (slot != DenseIndex::NONE && state.ferry[slot].active && state.ferry[slot].marker == marker) return t;
+	}
+	return NO_UNIT;
+}
+
+// A rider that has left the route cannot be picked up or stopped by the old trip again. Retire a lost
+// marker's routes before its id can be reused. The transport's own route is ended separately by EndFerry.
+inline void ForgetFerryUnit(State& state, UnitId unit) {
+	std::vector<UnitId> ended;
+	for (const UnitId t : state.ferryUnits.Ids()) {
+		const auto slot = state.SlotOf(t);
+		if (slot == DenseIndex::NONE) continue;
+		FerryRoute& route = state.ferry[slot];
+		if (route.marker == unit) {
+			route = FerryRoute{};
+			ended.push_back(t);
+			continue;
+		}
+		std::erase(route.riders, unit);
+		std::erase(route.waiting, unit);
+		std::erase(route.trip, unit);
+		std::erase_if(route.arrived, [unit](const FerryArrival& arrival) { return arrival.unit == unit; });
+	}
+	for (const UnitId t : ended) state.ferryUnits.Erase(t);
 }
 
 } // namespace KT1::Core::Orders

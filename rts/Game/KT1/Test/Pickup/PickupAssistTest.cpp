@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/Formations/FormationHold.h"
 #include "Game/KT1/Core/Orders/FerryJoin.h"
+#include "Game/KT1/Core/Orders/OrdersConfig.h"
 #include "Game/KT1/Core/Pickup/AssistMove.h"
 #include "Game/KT1/Core/Pickup/FactoryFerry.h"
 #include "Game/KT1/Core/Pickup/PickupState.h"
@@ -82,12 +83,51 @@ KT1_CASE("FERRY-JOIN-ROUTE", "11-079: the joiner copies beacon, end and riders, 
 	Orders::JoinRoute(dst, src);
 	KT1_CHECK(dst.active && dst.marker == 42 && dst.ex == 100 && dst.ez == 200 && dst.riders == src.riders);
 	KT1_CHECK(dst.waiting.empty() && dst.trip.empty() && !dst.onTrip && dst.loaded == 0);
-	Orders::FerryRoute other;
-	const std::vector<const Orders::FerryRoute*> rs = {&src, &dst, &other, nullptr};
-	KT1_CHECK(Orders::MarkerShared(rs, 42, 0));
-	KT1_CHECK(!Orders::MarkerShared(rs, 7, -1));
-	dst.active = false;
-	KT1_CHECK(!Orders::MarkerShared(rs, 42, 0));                                 // the last route on it: the beacon goes
+	Orders::State s;
+	s.Init(64, 1, 1024.0f, 1024.0f, Orders::OrdersConfig{});
+	for (const int t : {11, 12, 13}) {
+		s.Track(t, 1);
+		s.ferryUnits.Insert(t);
+	}
+	s.ferry[s.SlotOf(11)] = src;
+	s.ferry[s.SlotOf(12)] = dst;
+	s.ferry[s.SlotOf(13)] = dst;
+	s.ferry[s.SlotOf(13)].marker = 7;
+	Orders::SetFerryDestination(s, 42, 400, 0, 600);
+	const auto& edited = s.ferry[s.SlotOf(11)];
+	KT1_CHECK(edited.ex == 400 && edited.ez == 600 && edited.riders == src.riders && edited.waiting == src.waiting);
+	KT1_CHECK(edited.onTrip && edited.loaded == 2 && !s.ferry[s.SlotOf(12)].onTrip);
+	KT1_CHECK(s.ferry[s.SlotOf(12)].ex == 400 && s.ferry[s.SlotOf(13)].ex == 100);
+	KT1_CHECK(Orders::FirstFerry(s, 42) == 11);
+	s.ferryUnits.Erase(11);
+	KT1_CHECK(Orders::FirstFerry(s, 42) == 12);
+	s.ferry[s.SlotOf(12)].active = false;
+	KT1_CHECK(Orders::FirstFerry(s, 42) == Orders::NO_UNIT);
+}
+
+KT1_CASE("FERRY-LEAVE", "13-030/032: released or transferred units leave every queue and a lost beacon retires its shared routes") {
+	Orders::State s;
+	s.Init(64, 1, 1024.0f, 1024.0f, Orders::OrdersConfig{});
+	for (const int t : {11, 12, 13}) {
+		const auto slot = s.Track(t, 1);
+		s.ferryUnits.Insert(t);
+		auto& r = s.ferry[slot];
+		r.active = true;
+		r.marker = t == 13 ? 7 : 42;
+		r.riders = {3, 9};
+		r.arrived = {{3, 20}, {9, 10}};
+		r.waiting = {9, 3};
+	}
+	auto& route = s.ferry[s.SlotOf(11)];
+	route.trip = {3, 6};
+	Orders::ForgetFerryUnit(s, 3);
+	KT1_CHECK(route.trip == std::vector<Orders::UnitId>{6});
+	KT1_CHECK(route.arrived.size() == 1 && route.arrived.front().unit == 9);
+	KT1_CHECK(s.ferry[s.SlotOf(12)].riders == std::vector<Orders::UnitId>{9});
+	KT1_CHECK(s.ferry[s.SlotOf(12)].waiting == std::vector<Orders::UnitId>{9});
+	Orders::ForgetFerryUnit(s, 42);
+	KT1_CHECK(!route.active && !s.ferryUnits.Contains(11) && !s.ferryUnits.Contains(12));
+	KT1_CHECK(Orders::FirstFerry(s, 7) == 13);
 }
 
 KT1_CASE("QFIELD-LOOSE-PACE", "Q-FIELD (FRM-001 R5): a group travels at one common pace, capped, and forms at the goal") {
@@ -101,6 +141,23 @@ KT1_CASE("QFIELD-LOOSE-PACE", "Q-FIELD (FRM-001 R5): a group travels at one comm
 	KT1_CHECK_EQ(PlaceWant(0, false, false, pace, 80, v), pace);                              // a fast member at its place: the common pace
 	KT1_CHECK_EQ(PlaceWant(0, false, true, pace, 40, v), pace);                               // the slowest too
 	KT1_CHECK(CapOnMove(true, 3, false, pace, 80) && !CapOnMove(true, 1, false, pace, 80));   // capped while travelling, alone free
+}
+
+KT1_CASE("FACTORY-FERRY-TRANSFER", "13-029: a gift breaks only the affected rider, transport or factory assignments") {
+	Pickup::State s;
+	s.factoryFerry = {{1, {11, false}}, {2, {11, true}}, {3, {12, false}}};
+	s.factoryRiders = {{11, {4, 5}}, {12, {6}}};
+	s.LeaveFactoryFerry(4);
+	KT1_CHECK(s.factoryRiders.at(11) == std::vector<int32_t>{5});
+	s.LeaveFactoryFerry(2);
+	KT1_CHECK(s.factoryFerry.count(2) == 0 && s.factoryFerry.count(1) == 1);
+	s.LeaveFactoryFerry(11);
+	KT1_CHECK(s.factoryFerry.count(1) == 0 && s.factoryRiders.count(11) == 0);
+	KT1_CHECK(s.factoryFerry.at(3).factory == 12 && s.factoryRiders.at(12) == std::vector<int32_t>{6});
+	Pickup::Job job;
+	job.seq = {{8}, {2}, {7}};
+	KT1_CHECK(job.PendingBefore(2) == std::vector<int32_t>({8, 7}));
+	KT1_CHECK(job.PendingBefore(9) == std::vector<int32_t>({8, 2, 7}));
 }
 
 KT1_CASE("FACTORY-FERRY-STEP", "Q-PORT11D-A: a transport guarding a factory loads its output, waits while it builds, then goes") {

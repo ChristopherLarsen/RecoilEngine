@@ -17,6 +17,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Rules/Pickup/PickupRule.h"
 
+#include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -89,7 +90,7 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	const CUnit* tr = U(t);
 	const CUnit* marker = U(fr.marker);
 	if (tr == nullptr) return;
-	if (marker == nullptr) { EndFerry(t); return; }
+	if (marker == nullptr || marker->isDead || marker->team != tr->team) { EndFerry(t); return; }
 	const float mx = marker->pos.x, my = marker->pos.y, mz = marker->pos.z;
 	// UI-GAP-024 v4 R6/R7: only the units given the order to use the marker board; a guard of it never does
 	std::vector<CO::UnitId> guarding;
@@ -97,7 +98,7 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 	::KT1::Pickup* pickup = ::KT1::Pickup::Find();
 	std::erase_if(fr.riders, [&](CO::UnitId r) {
 		const CUnit* u = U(r);
-		if (u == nullptr) return true;
+		if (u == nullptr || u->isDead || u->team != tr->team) return true;
 		if (u->GetTransporter() != nullptr) return false;
 		const CCommandQueue& rq = u->commandAI->commandQue;
 		if (!rq.empty() && rq.front().GetID() == CMD_LOAD_ONTO && rq.front().GetNumParams() == 1 && static_cast<int>(rq.front().GetParam(0)) == t) { ++boarding; return false; }
@@ -208,13 +209,25 @@ constexpr const char* SYSTEM = "Orders";
 class UnloadClient final : public CEventClient {
 public:
 	UnloadClient() : CEventClient("[KT1OrdersFerry]", UNLOAD_CLIENT_ORDER, true) {}
-	bool WantsEvent(const std::string& name) override { return name == "UnitUnloaded"; }
+	bool WantsEvent(const std::string& name) override {
+		return name == "UnitUnloaded" || name == "UnitGiven" || name == "UnitDestroyed";
+	}
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
+	void UnitGiven(const CUnit* u, int, int) override { Leave(u); }
+	void UnitDestroyed(const CUnit* u, const CUnit*, int) override { Leave(u); }
 	void UnitUnloaded(const CUnit* u, const CUnit* t) override {
 		CO::State* s = State();
 		if (s == nullptr || u == nullptr || t == nullptr || Check::InCheck(SYSTEM)) return;
 		const auto slot = s->SlotOf(t->id);
-		if (slot != Core::DenseIndex::NONE && CO::StopOnSetDown(s->ferry[slot], u->id)) Give(u->id, CMD_STOP, {}, 0);
+		if (slot == Core::DenseIndex::NONE || !CO::StopOnSetDown(s->ferry[slot], u->id)) return;
+		// The completion pass must not stop this rider again after the player has issued another order.
+		CO::ForgetFerryUnit(*s, u->id);
+		if (u->team == t->team) Give(u->id, CMD_STOP, {}, 0);
+	}
+private:
+	static void Leave(const CUnit* u) {
+		CO::State* s = State();
+		if (s != nullptr && u != nullptr && !Check::InCheck(SYSTEM)) CO::ForgetFerryUnit(*s, u->id);
 	}
 };
 

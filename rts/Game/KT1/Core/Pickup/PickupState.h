@@ -4,6 +4,7 @@
 #ifndef KT1_CORE_PICKUP_STATE_H
 #define KT1_CORE_PICKUP_STATE_H
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -48,6 +49,12 @@ struct Job {
 		for (Member& m : seq) if (m.unit == c) return &m;
 		return nullptr;
 	}
+	// UI-GAP-024 R7: a rider walking straight to a waiting ferry comes after all earlier reservations.
+	std::vector<int32_t> PendingBefore(int32_t cargo) const {
+		std::vector<int32_t> pending;
+		for (const Member& m : seq) if (m.unit != cargo) pending.push_back(m.unit);
+		return pending;
+	}
 };
 struct Values {
 	float creepShare = 0, strandSteps = 0;
@@ -62,6 +69,14 @@ struct State {
 	std::map<int32_t, std::string> dropped;   // cargo -> why it last left a load
 	std::map<int32_t, FactoryFerry> factoryFerry;               // Q-PORT11D-A: by transport
 	std::map<int32_t, std::vector<int32_t>> factoryRiders;      // Q-PORT11D-A: factory -> the units it made, waiting for a ferry
+	// 13-029: a gift or loss breaks the old factory's claim on the unit, in any of the three roles.
+	void LeaveFactoryFerry(int32_t unit) {
+		std::erase_if(factoryFerry, [unit](const auto& entry) {
+			return entry.first == unit || entry.second.factory == unit;
+		});
+		factoryRiders.erase(unit);
+		for (auto& [factory, riders] : factoryRiders) std::erase(riders, unit);
+	}
 	template<class A> void Walk(A& a) { a(values, kinds, jobs, jobOf, dropped, factoryFerry, factoryRiders); }
 };
 

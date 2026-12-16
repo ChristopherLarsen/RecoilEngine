@@ -189,19 +189,16 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int) 
 	const float3 start(params[0], CGround::GetHeightReal(params[0], params[POINT_Z], true), params[POINT_Z]);
 	CUnit* marker = state->ferry[slot].active ? unitHandler.GetUnit(state->ferry[slot].marker) : nullptr;
 	// REQ UI-GAP-024 v3 R5: a further ferry order adds a route point but leaves the marker where the first order put it
-	if (marker == nullptr || marker->isDead) {
+	const bool editing = marker != nullptr && !marker->isDead && marker->team == team;
+	if (!editing) {
 		EndFerry(transport);
 		marker = MakeMarker(start, team);
 	}
 	if (marker == nullptr) return;
-	CO::FerryRoute route;
-	route.active = true;
-	route.marker = marker->id;
-	route.ex = params[END_X];
-	route.ey = params[END_Y];
-	route.ez = params[END_Z];
-	state->ferry[slot] = std::move(route);
+	state->ferry[slot].active = true;
+	state->ferry[slot].marker = marker->id;
 	state->ferryUnits.Insert(transport);
+	CO::SetFerryDestination(*state, marker->id, params[END_X], params[END_Y], params[END_Z]);
 	// UI-153 v6 R6: the order is carried out here, so the engine reports no UnitCommand
 	DisplayEvents::Send(CO::OrderAck{transport, CO::CUSTOM_FERRY, params[0], params[1], params[POINT_Z], team});
 	if (!Check::MayWrite()) return;
@@ -210,6 +207,7 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int) 
 	SetParam(*marker, "ferry_transport", static_cast<float>(transport), ALLIED);
 	SetParam(*marker, "ferry_ex", params[END_X], ALLIED);
 	SetParam(*marker, "ferry_ez", params[END_Z], ALLIED);
+	if (editing && !state->ferry[slot].onTrip) return;   // keep the boarding queue intact
 	state->givingFerryOrder = true;
 	Give(transport, CMD_STOP, {}, 0);
 	state->givingFerryOrder = false;
@@ -219,18 +217,11 @@ bool JoinFerry(int transport, int marker) {
 	CO::State* state = nullptr;
 	Slot slot{};
 	if (marker < 0 || !Tracked(transport, state, slot)) return false;
-	const CO::FerryRoute* src = nullptr;
-	for (const int32_t t : state->ferryUnits.Ids()) {
-		const Slot s = state->SlotOf(t);
-		if (t != transport && s != Core::DenseIndex::NONE && state->ferry[s].active && state->ferry[s].marker == marker) {
-			src = &state->ferry[s];
-			break;
-		}
-	}
-	if (src == nullptr) return false;
-	if (state->ferry[slot].active && state->ferry[slot].marker != marker) EndFerry(transport);
-	const CO::FerryRoute copy = *src;   // EndFerry above may not move the column, but copy before writing our own slot
-	CO::JoinRoute(state->ferry[slot], copy);
+	if (state->ferry[slot].active && state->ferry[slot].marker == marker) return true;
+	const CO::UnitId source = CO::FirstFerry(*state, marker);
+	if (source == CO::NO_UNIT) return false;
+	if (state->ferry[slot].active) EndFerry(transport);
+	CO::JoinRoute(state->ferry[slot], state->ferry[state->SlotOf(source)]);
 	state->ferryUnits.Insert(transport);
 	if (!Check::MayWrite()) return true;
 	state->givingFerryOrder = true;
@@ -249,12 +240,12 @@ void EndFerry(int transport) {
 	const CO::UnitId markerId = state->ferry[slot].marker;
 	state->ferry[slot] = CO::FerryRoute{};
 	// port 11-079: a beacon other transports still ferry from stays (PARITY:faf-re CUnitFerryTask, a shared beacon)
-	std::vector<const CO::FerryRoute*> others;
-	for (const int32_t t : state->ferryUnits.Ids()) {
-		const Slot s = state->SlotOf(t);
-		if (s != Core::DenseIndex::NONE) others.push_back(&state->ferry[s]);
+	const CO::UnitId remaining = CO::FirstFerry(*state, markerId);
+	if (remaining != CO::NO_UNIT) {
+		if (marker != nullptr && !marker->isDead && Check::MayWrite())
+			SetParam(*marker, "ferry_transport", static_cast<float>(remaining), LuaRulesParams::RULESPARAMLOS_ALLIED);
+		return;
 	}
-	if (CO::MarkerShared(others, markerId, -1)) return;
 	// removed, not destroyed: no wreck
 	if (marker != nullptr && !marker->isDead && Check::MayWrite())
 		marker->ForcedKillUnit(nullptr, false, true, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write MayWrite is asked
