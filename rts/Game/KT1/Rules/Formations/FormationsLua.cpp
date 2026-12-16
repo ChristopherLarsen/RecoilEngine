@@ -11,6 +11,7 @@
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
 
@@ -113,7 +114,23 @@ int Formations::PassCallIn(const std::string& name, const std::string& callin, l
 	const bool rings = name == "Group guard rings";
 	if (callin == "UnitDestroyed") {
 		if (rings) Orders::Internal::DropRing(unit);
-		else state.held.erase(unit);
+		else {
+			state.CancelPending(unit);
+			state.held.erase(unit);
+		}
+		return 0;
+	}
+	if (callin == "UnitGiven") {
+		// Match ChangeTeamReset. An allied gift keeps its command queue.
+		if (!teamHandler.AlliedTeams(luaL_checkint(L, first + TEAM + 1), luaL_checkint(L, first + TEAM))) {
+			state.CancelPending(unit);
+			EndHold(unit);
+		}
+		return 0;
+	}
+	if (callin == "UnitCommand") {
+		if (!issuing && !state.batches.empty() && luaL_optint(L, first + PLAYER, -1) >= 0)
+			Accepted(unit, PlacedAsk::ReadCommand(L, first));
 		return 0;
 	}
 	if (callin != "AllowCommand" || (rings && !hasGuard)) return 0;

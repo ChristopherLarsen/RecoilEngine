@@ -59,6 +59,7 @@ private:
 		bool backs = true;                   // FRM-001 v9 R15: trailing, it makes the formed part back up
 	};
 	bool Allow(const Command& c, const CUnit& u, int32_t team, int32_t player);
+	void Accepted(int32_t unit, const Command& c);
 	void NoteGuard(const Command& c, const CUnit& u);
 	void Serve();
 	void Lags();

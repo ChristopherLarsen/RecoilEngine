@@ -71,7 +71,6 @@ constexpr float LAG_S = 0.2f;               // DESIGN (frm_formations.lua)
 constexpr int32_t NO_RETRY = 10;            // DESIGN (frm_formations.lua): a unit sent to the destination does not try its slot
 constexpr size_t QUEUE_LOOK = 3;            // DESIGN (frm_guard_rings.lua): orders looked at for the guard
 constexpr char SPEED_KEY[] = "maxWantedSpeed";   // DESIGN: the move type's member (engine fact)
-constexpr size_t P_X = 0, P_Z = 2, P_FX = 3, P_FZ = 4, P_KIND = 5, P_TRAVEL = 6, P_ORDER = 7;   // DESIGN: the order's parameters
 
 std::string Custom(const UnitDef& def, const char* key) {
 	const auto it = def.customParams.find(key);
@@ -150,19 +149,6 @@ bool CanStand(const UnitDef& def, float x, float z) {
 	const float3 pos(x, Height(x, z), z);
 	MoveTypes::CheckCollisionQuery query(md, pos);
 	return md->TestMoveSquare(query, pos, ZeroVector, true, false, true);
-}
-F::FormationParams ParamsOf(const std::vector<float>& p) {
-	const auto at = [&p](size_t i) { return i < p.size() ? p[i] : 0.0f; };
-	F::FormationParams out;
-	out.x = at(P_X);
-	out.z = at(P_Z);
-	out.fx = at(P_FX);
-	out.fz = at(P_FZ);
-	out.kind = at(P_KIND);
-	out.order = at(P_ORDER);
-	out.hasTravel = p.size() > P_TRAVEL;
-	out.travel = at(P_TRAVEL);
-	return out;
 }
 int32_t Live(const CCommandQueue& q) {   // of the first two: the unit's own orders
 	int32_t n = 0;
@@ -355,7 +341,7 @@ bool Formations::Load(Core::Registry::Reader& r, uint32_t version) {
 }
 
 void Formations::LuaPasses(std::vector<LuaPass>& out) const {
-	out.push_back({MOVES, 0, {"GameFrame", "AllowCommand", "UnitDestroyed"}});
+	out.push_back({MOVES, 0, {"GameFrame", "AllowCommand", "UnitCommand", "UnitGiven", "UnitDestroyed"}});
 	out.push_back({RINGS, RING_LAYER, {"GameFrame", "AllowCommand", "UnitDestroyed"}});
 }
 
@@ -593,10 +579,7 @@ bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t p
 	for (unsigned i = 0; i < c.GetNumParams(); ++i) p.push_back(c.GetParam(i));
 	if (cmd == CMD_FORMATION) {
 		const bool shift = (c.GetOpts() & SHIFT_KEY) != 0;
-		const F::BatchKey key = F::KeyOf(team, ParamsOf(p), shift);
-		auto it = std::find_if(state.batches.begin(), state.batches.end(), [&key](const F::Batch& b) { return F::KeyOf(b.team, ParamsOf(b.params), b.shift) == key; });
-		if (it == state.batches.end()) it = state.batches.insert(it, {team, shift, p, {}});
-		if (std::find(it->units.begin(), it->units.end(), u.id) == it->units.end()) it->units.push_back(u.id);
+		state.QueueFormation(u.id, team, shift, std::move(p));
 		return false;
 	}
 	const auto held = state.held.find(u.id);
@@ -604,6 +587,13 @@ bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t p
 	const bool point = Positional(cmd) && p.size() >= 3;   // DESIGN: x, y, z
 	if (F::OrderEndsHold(Ends(cmd), point, point ? p[0] : 0, point ? p[2] : 0, held->second, MU, player >= 0)) EndHold(u.id);   // DESIGN: x, z
 	return true;
+}
+
+// Only an accepted player order supersedes pending orders. A plain attack can keep
+// an active hold, but a deferred move must never replace the new attack.
+void Formations::Accepted(int32_t unit, const Command& c) {
+	if ((c.GetOpts() & (SHIFT_KEY | INTERNAL_ORDER)) != 0) return;
+	if (Ends(c.GetID()) || c.GetID() == CMD_ATTACK) state.CancelPending(unit);
 }
 
 // ------------------------------------------------------------------ the frame
@@ -628,7 +618,7 @@ void Formations::Serve() {
 	const std::vector<F::Batch> list = std::move(state.batches);
 	state.batches.clear();
 	for (const F::Batch& b : list) {
-		const F::FormationParams p = ParamsOf(b.params);
+		const F::FormationParams p = b.Params();
 		MoveOrder o;
 		o.x = p.x;
 		o.z = p.z;

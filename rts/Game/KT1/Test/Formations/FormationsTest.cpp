@@ -303,6 +303,40 @@ KT1_CASE("FRM-CORE-KEY", "L.Key: destination to the elmo, facing to a thousandth
 	KT1_CHECK(!(KeyOf(2, p, true) == k));
 }
 
+KT1_CASE("FRM-CORE-PENDING", "11-017: replacement before dispatch detaches one member from every previous waypoint") {
+	const std::vector<float> a{100, 0, 200, 3, 4, 1, 0, 10};
+	const std::vector<float> b{300, 0, 400, 1, 0, 0, 1, 15};
+	State s;
+	for (UnitId id: {7, 1, 4}) {
+		s.QueueFormation(id, 2, false, a);
+		s.QueueFormation(id, 2, true, b);
+	}
+	s.QueueFormation(1, 2, false, b);
+	KT1_CHECK_EQ(s.batches.size(), size_t(3));
+	const std::vector<UnitId> remaining{7, 4};
+	KT1_CHECK(s.batches[0].units == remaining && s.batches[1].units == remaining);
+	KT1_CHECK(s.batches[1].shift && !s.batches[2].shift && s.batches[2].units == std::vector<UnitId>{1});
+	const FormationParams p = s.batches[2].Params();
+	KT1_CHECK(p.x == 300 && p.z == 400 && p.fx == 1 && p.fz == 0 && p.kind == 0 && p.hasTravel && p.travel == 1 && p.order == 15);
+	// A stop, destruction or hostile transfer must leave no request for the removed unit.
+	for (UnitId id: {1, 7}) s.CancelPending(id);
+	KT1_CHECK_EQ(s.batches.size(), size_t(2));
+	for (const Batch& batch: s.batches) KT1_CHECK(batch.units == std::vector<UnitId>{4});
+	s.CancelPending(4);
+	KT1_CHECK(s.batches.empty());
+}
+
+KT1_CASE("FRM-CORE-RETURN", "11-017: a shift-queued return to the same formation follows the intervening order") {
+	State s;
+	for (UnitId id: {9, 3}) {
+		for (float x: {100.0f, 200.0f, 100.0f}) s.QueueFormation(id, 0, true, {x, 0, 0, 0, 1, 0});
+	}
+	KT1_CHECK_EQ(s.batches.size(), size_t(3));
+	const std::vector<UnitId> pair{9, 3};
+	for (const Batch& batch: s.batches) KT1_CHECK(batch.units == pair && !batch.Params().hasTravel);
+	KT1_CHECK(s.batches[0].Params().x == 100 && s.batches[1].Params().x == 200 && s.batches[2].Params().x == 100);
+}
+
 KT1_CASE("FRM-CORE-LAYERS", "FRM-002 v2: ground and air plan apart; each layer's slowest and its leader, the last pairing") {
 	// ground Front 1 (30), 2 (40); air Support 3 (120, fly), 4 (100, fly); all at the origin. On SF-FRM-1 (slot 4)
 	// the ground layer is one rank of two: across -2, 2 (x -16, 16 at mu 8); the all-fly air layer flies a chevron (FRM-001 v10)

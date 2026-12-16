@@ -4,10 +4,12 @@
 #ifndef KT1_CORE_FORMATIONS_FORMATION_STATE_H
 #define KT1_CORE_FORMATIONS_FORMATION_STATE_H
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <iterator>
 #include <map>
+#include <utility>
 #include <vector>
 
 #include "FormationHold.h"
@@ -43,6 +45,12 @@ struct Batch {                         // the units that got the same order in o
 	std::vector<float> params;
 	std::vector<int32_t> units;        // in the order they came, each once
 	template<class A> void Walk(A& a) { a(team, shift, params, units); }
+	FormationParams Params() const {
+		constexpr size_t P_X = 0, P_Z = 2, P_FX = 3, P_FZ = 4, P_KIND = 5, P_TRAVEL = 6, P_ORDER = 7;   // DESIGN: the order's parameters
+		const auto at = [this](size_t i) { return i < params.size() ? params[i] : 0.0f; };
+		return {at(P_X), at(P_Z), at(P_FX), at(P_FZ), at(P_KIND), at(P_ORDER), params.size() > P_TRAVEL, at(P_TRAVEL)};
+	}
+	BatchKey Key() const { return KeyOf(team, Params(), shift); }
 };
 struct Guards {                        // one target's guard orders of a frame
 	int32_t frame = 0;
@@ -56,6 +64,30 @@ struct State {
 	std::vector<Batch> batches;
 	std::map<int32_t, Guards> guards;     // by guarded unit
 	template<class A> void Walk(A& a) { a(held, groups, lastGroup, served, batches, guards); }
+
+	// 11-017: a formation order waits for the next frame. A replacement before then
+	// supersedes just this member's pending orders, including any queued waypoints.
+	void CancelPending(UnitId id) {
+		for (Batch& b: batches) std::erase(b.units, id);
+		std::erase_if(batches, [](const Batch& b) { return b.units.empty(); });
+	}
+	void QueueFormation(UnitId id, int32_t team, bool shift, std::vector<float> params) {
+		if (!shift) CancelPending(id);
+		Batch order{team, shift, std::move(params), {}};
+		const BatchKey key = order.Key();
+		// A queued return to A after B must follow B, even if A has a batch already.
+		auto first = batches.begin();
+		if (shift) {
+			const auto prev = std::find_if(batches.rbegin(), batches.rend(), [id](const Batch& b) {
+				return std::find(b.units.begin(), b.units.end(), id) != b.units.end();
+			});
+			if (prev != batches.rend() && prev->Key() == key) return;
+			first = prev.base();
+		}
+		auto it = std::find_if(first, batches.end(), [&key](const Batch& b) { return b.Key() == key; });
+		if (it == batches.end()) it = batches.insert(it, std::move(order));
+		it->units.push_back(id);
+	}
 
 	int32_t NewGroup(Num dx, Num dz, const SpeedValues& speed = {}, int32_t frame = 0, UnitId leader = -1, Layer layer = Layer::Ground) {
 		groups[++lastGroup] = {{}, dx, dz, speed, frame, false, leader, layer};
