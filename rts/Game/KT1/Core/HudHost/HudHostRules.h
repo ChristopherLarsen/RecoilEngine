@@ -72,16 +72,28 @@ struct ScaleRules {
 	ScaleBudget budget;
 };
 
+// The legacy panel arrangement ("c") is distinct from the player's pair of scale settings.
+inline constexpr const char* PRESET_KEY = "layoutPreset";
+inline const char* OptionKey(const char* id) { return std::string_view(id) == "layout" ? PRESET_KEY : id; }
+struct LayoutScales { float ui, icon; };
+inline std::optional<LayoutScales> LayoutPreset(std::string_view name) {
+	if (name == "classic") return LayoutScales{100.0f, 1.0f};
+	if (name == "compact") return LayoutScales{75.0f, 1.0f};
+	if (name == "large") return LayoutScales{150.0f, 1.5f};
+	return std::nullopt;
+}
+
 // OPT-UISCALE range (UI-SPEC L7)
 inline float ClampUiScale(float pct) { return std::clamp(pct, 50.0f, 200.0f); }
 
 inline float ChosenScale(const ScaleInputs& in) {
-	const float pct = in.uiscale > 0 ? in.uiscale : (in.vsy < 900 ? 125 : 100);
+	const float pct = in.uiscale > 0 ? ClampUiScale(in.uiscale) : (in.vsy < 900 ? 125 : 100);
 	return pct / 100.0f;
 }
 
 // hud.EffectiveScale(): the scale used, relative to vsy / 1080
 inline float EffectiveScale(const ScaleRules& r, const ScaleInputs& in) {
+	if (in.vsy <= 0 || in.vsx <= 0) return ChosenScale(in);
 	float base = in.vsy / 1080.0f;
 	if (in.layoutC) base = std::max(base, r.cFloor);
 	float want = base * ChosenScale(in);

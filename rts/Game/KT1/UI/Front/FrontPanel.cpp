@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "FrontPanel.h"
+#include "Game/KT1/Core/HudHost/HudHostRules.h"
 #include "FrontLua.h"
 
 #include "Game/KT1/UI/HudHost/HudCoreState.h"
@@ -114,10 +115,11 @@ void FrontPanel::LoadOutside() {
 		if (!own && !live && tab != "Sound") continue;
 		Value now = live ? session.At(id) : Value();
 		if (!live && lua_istable(L, profile)) {
-			lua_getfield(L, profile, id.c_str());
+			lua_getfield(L, profile, Core::HudHost::OptionKey(id.c_str()));
 			now = ReadLua(L, -1);
 			lua_pop(L, 1);
 		}
+		if (id == "uiscale" && now.IsNil()) now = Value::Float(Scale() * 100.0f);
 		row.Set("now", now.IsNil() ? row.At("default") : now);
 		if (own || live) hud.Set(++huds, std::move(row));
 		else sound.Set(++sounds, std::move(row));
@@ -150,14 +152,7 @@ void FrontPanel::Option(const std::string& id, const Value& value) {
 	const auto v = ToKit(value);
 	if (Session(id)) return Call("WG.hudDiag.Set", {HudKit::Value(id), v});
 	if (id == "uiscale") return Call("WG.hud.SetScale", {v});
-	if (id == "layout") {                          // UI-T19: a preset sets the two scales
-		const auto name = value.Str();
-		const float ui = name == "compact" ? 75.0f : name == "large" ? 150.0f : 100.0f, icon = name == "large" ? 1.5f : 1.0f;   // DESIGN: as HudOptions
-		Call("WG.hud.SetScale", {HudKit::Value(ui)});
-		SetProfile("iconscale", HudKit::Value(icon));
-		Command("iconscaleui " + HudKit::Number(icon, "%.2f"));
-	}
-	SetProfile(id.c_str(), v);
+	SetProfile(Core::HudHost::OptionKey(id.c_str()), v);
 	if (id == "iconscale") Command("iconscaleui " + HudKit::Number(value.n, "%.2f"));
 }
 bool FrontPanel::Run(const Front::Ask& ask) {

@@ -25,6 +25,15 @@ KT1_CASE("HUDHOST-LAYOUT-START", "a match always starts in C; a saved A or B is 
 	KT1_CHECK(KnownLayout("c") && !KnownLayout("b"));
 }
 
+KT1_CASE("HUDHOST-LAYOUT-PRESET", "scale presets do not collide with the panel arrangement") {
+	KT1_CHECK(std::string(OptionKey("layout")) == "layoutPreset" && std::string(OptionKey("uiscale")) == "uiscale");
+	const auto small = LayoutPreset("compact"), large = LayoutPreset("large"), normal = LayoutPreset("classic");
+	KT1_CHECK(small && small->ui == 75 && small->icon == 1.0f);
+	KT1_CHECK(large && large->ui == 150 && large->icon == 1.5f);
+	KT1_CHECK(normal && normal->ui == 100 && normal->icon == 1.0f);
+	KT1_CHECK(!LayoutPreset("c") && !LayoutPreset("a"));
+}
+
 KT1_CASE("HUDHOST-NEED-HEIGHT", "the floor until the economy panel is measured, then the stack") {
 	const ScaleBudget b;
 	KT1_CHECK_EQ(NeedHeight(b, -1), 720.0f);
@@ -46,6 +55,10 @@ KT1_CASE("HUDHOST-CHOSEN-SCALE", "no saved scale: 125 % below 900 px high, else 
 	KT1_CHECK_EQ(ChosenScale(in), 1.25f);
 	in.uiscale = 150;
 	KT1_CHECK_EQ(ChosenScale(in), 1.5f);
+	in.uiscale = 300;
+	KT1_CHECK_EQ(ChosenScale(in), 2.0f);
+	in.vsy = 0;
+	KT1_CHECK_EQ(EffectiveScale(ScaleRules{}, in), 2.0f);
 	KT1_CHECK(ClampUiScale(20) == 50 && ClampUiScale(300) == 200 && ClampUiScale(110) == 110);
 }
 

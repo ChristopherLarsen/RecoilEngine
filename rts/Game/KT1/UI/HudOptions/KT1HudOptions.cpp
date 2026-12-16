@@ -3,6 +3,7 @@
 // their values' texts; the dialog edits a copy until Apply or Confirm.
 
 #include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Core/HudHost/HudHostRules.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/KT1Register.h"
 
@@ -93,7 +94,8 @@ private:
 	};
 
 	Value Current(const Row& r) const {
-		const auto v = r.session ? r.now : Profile(r.id.c_str());
+		const auto v = r.session ? r.now : Profile(Core::HudHost::OptionKey(r.id.c_str()));
+		if (r.id == "uiscale" && std::holds_alternative<std::monostate>(v)) return Scale() * 100.0f;
 		return std::holds_alternative<std::monostate>(v) ? r.def : v;
 	}
 	static size_t Index(const Row& r) {   // the last match; the first value without one
@@ -109,24 +111,7 @@ private:
 		const auto* b = std::get_if<bool>(&r.copy);
 		return b == nullptr ? "nil" : *b ? "On" : "Off";
 	}
-	// UI-T19: a layout preset sets the scales it stands for; the panels stay where they are (owner 2026-12-11)
-	void ApplyLayout() {
-		struct Preset { const char* name; float ui, icon; };
-		constexpr Preset PRESETS[] = {{"classic", 100.0f, 1.0f}, {"compact", 75.0f, 1.0f}, {"large", 150.0f, 1.5f}};   // DESIGN: UI-T19
-		for (const auto& l: rows) {
-			const auto* name = std::get_if<std::string>(&l.copy);
-			if (l.id != "layout" || name == nullptr || l.copy == Current(l)) continue;
-			for (const auto& p: PRESETS) {
-				if (*name != p.name) continue;
-				for (auto& r: rows) {
-					if (r.id == "uiscale") r.copy = p.ui;
-					if (r.id == "iconscale") r.copy = p.icon;
-				}
-			}
-		}
-	}
 	void Apply() {
-		ApplyLayout();
 		for (auto& r: rows) {
 			if (std::holds_alternative<std::monostate>(r.copy) || r.copy == Current(r)) continue;
 			const auto* number = std::get_if<float>(&r.copy);
@@ -135,7 +120,7 @@ private:
 				r.now = r.copy;
 				Call("WG.hudDiag.Set", {r.id, r.copy});
 			} else {
-				SetProfile(r.id.c_str(), r.copy);
+				SetProfile(Core::HudHost::OptionKey(r.id.c_str()), r.copy);
 				if (r.id == "iconscale" && number != nullptr) Command("iconscaleui " + HudKit::Number(*number, "%.2f"));
 				if (r.id == "iconswitch" && number != nullptr) Command("disticon " + HudKit::Number(*number, "%g"));
 			}
@@ -146,7 +131,17 @@ private:
 	void Step(size_t i, int d) {
 		auto& r = rows[i];
 		const int last = static_cast<int>(r.values.size()) - 1;
+		const auto previous = r.copy;
 		r.copy = r.values[std::max(0, std::min(last, static_cast<int>(Index(r)) + d))];
+		if (r.id == "layout" && previous != r.copy) {
+			const auto* name = std::get_if<std::string>(&r.copy);
+			if (const auto preset = Core::HudHost::LayoutPreset(name == nullptr ? "" : *name)) {
+				for (auto& row: rows) {
+					if (row.id == "uiscale") row.copy = preset->ui;
+					if (row.id == "iconscale") row.copy = preset->icon;
+				}
+			}
+		}
 		Render();
 	}
 	void Render() {

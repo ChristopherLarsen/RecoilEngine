@@ -112,7 +112,8 @@ void StartLayout(lua_State* L) {         // one in-match layout (owner 2026-11-0
 	std::string layout;
 	int stamp = 0;
 	const auto start = H::StartLayout(some ? std::optional<std::string_view>(name) : std::nullopt, layout, stamp);
-	if (start.migrated) LOG("[HUD] layout C: a saved layout A or B is now C (one in-match HUD)");
+	if (H::LayoutPreset(name)) SetProfile(L, H::PRESET_KEY, name);   // migrate before writing layout C
+	else if (start.migrated) LOG("[HUD] layout C: a saved layout A or B is now C (one in-match HUD)");
 	SetProfile(L, "layoutC", static_cast<float>(stamp));
 	SetProfile(L, "layout", layout);
 	Ref(L, state->hud);

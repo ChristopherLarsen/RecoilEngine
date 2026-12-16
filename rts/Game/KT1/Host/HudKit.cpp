@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "HudKit.h"
+#include "Game/KT1/Core/HudHost/HudHostRules.h"
 #include "Game/KT1/UI/HudHost/Handler.h"
 
 #include "Game/GlobalUnsynced.h"
@@ -313,8 +314,10 @@ std::string Panel::ArgString(int i) const {
 	return text == nullptr ? std::string() : std::string(text, size);
 }
 float Panel::Scale() const {
-	constexpr float SMALL_VIEW = 900.0f, SMALL_SCALE = 125.0f, PERCENT = 100.0f;   // DESIGN: hud_core's default
-	return ProfileNumber("uiscale", ViewSize().height < SMALL_VIEW ? SMALL_SCALE : PERCENT) / PERCENT;
+	Core::HudHost::ScaleInputs in;
+	in.vsy = ViewSize().height;
+	in.uiscale = ProfileNumber("uiscale", 0.0f);
+	return Core::HudHost::ChosenScale(in);
 }
 Value Panel::Arg(int i) const { return ToValue(L, FIRST + i); }
 bool Panel::ArgNil(int i) const { return lua_isnoneornil(L, FIRST + i); }

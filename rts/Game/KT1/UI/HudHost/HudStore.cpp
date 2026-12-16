@@ -295,7 +295,7 @@ int LStatusRefresh(lua_State* L) {
 
 void ApplyScale(lua_State* L) {
 	constexpr float SETTLE = 2.0f;       // DESIGN: updates until a new layout is measured
-	if (globalRendering->viewSizeY <= 0) return;
+	if (globalRendering->viewSizeY <= 0 || globalRendering->viewSizeX <= 0) return;
 	if (auto* context = RmlGui::GetContext("hud")) context->SetDensityIndependentPixelRatio(H::DpRatio(state->rules, ScaleInputs(L)));
 	SetNumber(L, "needMinimap", SETTLE);
 }

@@ -3,6 +3,7 @@
 // stays, Cancel drops the copy, Reset restores the defaults. A display change asks to be kept and reverts after a time.
 
 #include "FrontScreens.h"
+#include "Game/KT1/Core/HudHost/HudHostRules.h"
 #include "FrontVideo.h"
 #include "OptionRows.h"
 
@@ -56,7 +57,10 @@ public:
 		else if (name == "Tab") tab = id;
 		else if (name == "Confirm") Confirm();
 		else if (name == "Cancel") host.Back();
-		else if (name == "Set" && row && args.size() > 1) rows[*row].set(args[1]);
+		else if (name == "Set" && row && args.size() > 1) {
+			rows[*row].set(args[1]);
+			if (id == "layout") LayoutScales(args[1], true);
+		}
 		else if (name == "Get" && row) return {rows[*row].get()};
 		else if (name == "PendingValue" && row) return {copy[id]};
 		else if (name == "Pending") return {Value(pending)};
@@ -196,13 +200,27 @@ private:
 		else host.Back();
 	}
 
+	void LayoutScales(const Value& selection, bool applyNow) {
+		const auto preset = Core::HudHost::LayoutPreset(selection.Str());
+		if (!preset) return;
+		const auto set = [&](const char* key, float scale) {
+			if (const auto row = Index(key)) {
+				copy[key] = Value::Float(scale);
+				if (applyNow) rows[*row].set(copy[key]);
+			}
+		};
+		set("uiscale", preset->ui);
+		set("iconscale", preset->icon);
+	}
 	void Step(size_t i, int by) {
 		if (i >= rows.size()) return;
 		const auto& r = rows[i];
 		const int n = static_cast<int>(r.values.size());
 		int at = 0;
 		for (int k = 0; k < n; ++k) if (r.values[k] == copy[r.id]) at = k;
-		if (n > 0) copy[r.id] = r.values[std::clamp(at + by, 0, n - 1)];
+		const int next = n > 0 ? std::clamp(at + by, 0, n - 1) : 0;
+		if (n > 0) copy[r.id] = r.values[next];
+		if (r.id == "layout" && at != next) LayoutScales(copy[r.id], false);
 		if (r.id == "v_monitor" || r.id == "v_res" || r.id == "v_display") DisplayChoices(r.id);
 		static constexpr const char* OF_PRESET[] = {"v_shadows", "v_aa", "v_tracks", "v_fx", "v_decals", "v_groundshade", "v_lod", "v_texture", "v_water", "v_shots"};
 		for (const char* id: OF_PRESET) if (r.id == id) copy["v_preset"] = Value("Custom");
