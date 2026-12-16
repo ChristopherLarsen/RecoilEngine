@@ -410,7 +410,7 @@ void ProjectileState::GameFrame(int32_t step, World& world) {
 		for (const auto& kv : passList) if (!world.ShotPosition(kv.first, p)) gone.push_back(kv.first);
 		for (const int32_t pro : gone) EndPass(pro, world);
 	}
-	std::vector<int32_t> burst;    // detonated after the walk: a detonation erases its flight
+	std::vector<std::pair<int32_t, int32_t>> burst;    // id and creation step, callbacks run after the walk
 	for (auto it = flights.begin(); it != flights.end();) {
 		const int32_t pro = it->first;
 		Flight& f = it->second;
@@ -432,10 +432,15 @@ void ProjectileState::GameFrame(int32_t step, World& world) {
 		if (steering) Steer(pro, f, w, step, world);
 		if (f.burstAt && p.y - std::max(world.Ground(p.x, p.z), 0.0f) >= *f.burstAt) {
 			f.burstAt.reset();
-			burst.push_back(pro);
+			burst.emplace_back(pro, f.created);
 		}
 	}
-	for (const int32_t pro : burst) world.Detonate(pro);
+	for (const auto& [pro, created] : burst) {
+		// An earlier callback may remove another pending object or recycle its ID.
+		const auto it = flights.find(pro);
+		if (it == flights.end() || it->second.created != created || it->second.burstAt) continue;
+		world.Detonate(pro);
+	}
 }
 
 } // namespace KT1::Core::Projectiles

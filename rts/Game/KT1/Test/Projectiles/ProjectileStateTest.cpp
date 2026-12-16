@@ -53,6 +53,17 @@ public:
 	void SetCollides(int32_t u, bool on) override { units[u].collides = on; }
 	float Ground(float, float) override { return groundHeight; }
 	float Random() override { return drawn < draws.size() ? draws[drawn++] : 0.5f; }
+	ProjectileState* callbackState = nullptr;
+	std::vector<int32_t> callbacks;
+	void Detonate(int32_t id) override {
+		callbacks.push_back(id);
+		if (callbackState == nullptr || id != 10) return;
+		const int32_t def = callbackState->flights.at(12).def;
+		callbackState->Destroyed(10, *this);
+		callbackState->Destroyed(11, *this);
+		callbackState->Destroyed(12, *this);
+		callbackState->Created(12, 1, def, 2, *this);
+	}
 };
 
 constexpr int32_t DIRECT = 1, MISSILE = 2, SHELL = 3, TORPEDO = 4, POINT = 5;
@@ -310,6 +321,24 @@ KT1_CASE("PRJ-GROUND-POINT-GROUND", "port 07-021: a ground aim is jittered in X 
 	w.draws = {1.0f, 0.0f};
 	s.Created(10, 1, POINT, 1, w);
 	KT1_CHECK(w.drawn == 2 && s.flights[10].unit == NONE && std::fabs(s.flights[10].aim->x - 100.936f) < 1e-4f && s.flights[10].aim->y == 4 && std::fabs(s.flights[10].aim->z - 199.064f) < 1e-4f);
+}
+
+KT1_CASE("PRJ-CALLBACK", "07-032/040: a callback that removes or replaces another pending object cancels its old event") {
+	ProjectileState s = Make();
+	s.specs[DIRECT].flight = s.specs[DIRECT].burst = true;
+	s.specs[DIRECT].direct = false;
+	Field w;
+	w.callbackState = &s;
+	for (int32_t id = 10; id <= 13; ++id) {
+		w.shots[id] = {{0, 10, 0}, {}, {NONE, V3{0, 10, 0}}};
+		s.Created(id, 1, DIRECT, 1, w);
+	}
+	s.GameFrame(2, w);
+	KT1_CHECK(w.callbacks.size() == 2 && w.callbacks[0] == 10 && w.callbacks[1] == 13);
+	KT1_CHECK(s.flights.at(12).created == 2 && s.flights.at(12).burstAt);
+	s.GameFrame(3, w);
+	s.GameFrame(4, w);
+	KT1_CHECK(w.callbacks.size() == 3 && w.callbacks.back() == 12);
 }
 
 KT1_CASE("PRJ-SCRIPT-REFERENCE", "07-021/027: changing script references clears stale cached fields and survives a save") {
