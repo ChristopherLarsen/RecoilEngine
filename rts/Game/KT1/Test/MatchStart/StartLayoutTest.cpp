@@ -36,6 +36,22 @@ KT1_CASE("MATCHSTART-FIXED", "MCH-005 R1, R6: the slot's own point; the teams by
 	KT1_CHECK((MS::Assign(Four("fixed", "odd_even")).team == std::vector<int32_t>{1, 2, 1, 2}));
 	KT1_CHECK((MS::Assign(Four("fixed", "none")).team == std::vector<int32_t>{0, 0, 0, 0}));
 }
+KT1_CASE("MATCHSTART-SEED", "01-036/046: final start coordinates use the same shuffle as the preview") {
+	MS::LayoutSeed seed;
+	int draws = 0;
+	const auto draw = [&] { return static_cast<float>(++draws); };
+	KT1_CHECK(seed.For("fixed", std::nullopt, draw) == 1 && draws == 0);
+	KT1_CHECK(seed.For("random", 0.0f, draw) == 0 && draws == 0);
+	auto s = Four("random", "none");
+	s.seed = seed.For(s.mode, std::nullopt, draw);
+	const auto preview = MS::Assign(s);
+	s.points[0] = {20, 20};
+	s.seed = seed.For(s.mode, std::nullopt, draw);
+	KT1_CHECK(draws == 1 && MS::Assign(s).pointOf == preview.pointOf);
+	MS::LayoutSeed nextMatch;
+	KT1_CHECK(nextMatch.For("random", std::nullopt, draw) == 2 && draws == 2);
+}
+
 KT1_CASE("MATCHSTART-RANDOM", "R2, R8: a permutation, the same for a seed") {
 	const MS::Layout l = MS::Assign(Four("random", "none"));
 	KT1_CHECK(Everyone(l) && l.pointOf == MS::Assign(Four("random", "none")).pointOf);

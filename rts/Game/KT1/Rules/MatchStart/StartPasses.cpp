@@ -207,7 +207,7 @@ void MatchStart::OptionLayout() {   // mch_start.lua Layout: the options' layout
 	}
 	const std::optional<float> seed = MatchFacts::ToNumber(MatchFacts::Option("mch_seed"));
 	// DESIGN: the lobby's; else drawn from the match's synced random numbers when the layout is a random one
-	spec.seed = seed ? *seed : (spec.mode == "fixed" ? 1.0f : static_cast<float>(1 + gsRNG.NextInt(1000000)));
+	spec.seed = layoutSeed.For(spec.mode, seed, [] { return static_cast<float>(1 + gsRNG.NextInt(1000000)); });
 	spec.flexTolerance = MatchFacts::Number(v, "flex_tolerance", 0);
 	const std::vector<int32_t> teams = Teams();
 	const auto choices = Chosen(MatchFacts::Given(spec.mode == "fixed" ? "start_spots" : "start_group_points").value_or(""));

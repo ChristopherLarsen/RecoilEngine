@@ -45,6 +45,8 @@ public:
 private:
 	void Begin();                                                // once: the final layout, the prebuilt units
 	void SpawnAll();
+	// Only needed during setup. Saves already contain assigned and spawned positions.
+	Core::MatchStart::LayoutSeed layoutSeed;
 	std::vector<std::vector<std::string>> PrebuiltLists(size_t points) const;
 	bool Civilian(int32_t team) const;
 	std::vector<int32_t> Teams() const;   // playable armies only, ascending

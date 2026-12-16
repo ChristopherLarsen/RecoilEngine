@@ -5,10 +5,25 @@
 #define KT1_CORE_MATCHSTART_LAYOUT_H
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace KT1::Core::MatchStart {
+
+// Initialize can publish markers before all start points are final.
+// Refresh the coordinates at GameStart without reshuffling the armies.
+class LayoutSeed {
+public:
+	template<class Draw> float For(const std::string& mode, std::optional<float> option, Draw draw) {
+		if (option) return *option;
+		if (mode == "fixed") return 1.0f;
+		if (!chosen) chosen = draw();
+		return *chosen;
+	}
+private:
+	std::optional<float> chosen;
+};
 
 // R8: Park-Miller on a scrambled seed, in float
 class Rng {
