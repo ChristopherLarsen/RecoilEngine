@@ -1011,6 +1011,22 @@ KT1_CASE("FRM-REPLAN-CENTRE", "03-047: slots paired again around the live centre
 	KT1_CHECK(!ReplanDue(0, 0, 30) && !ReplanDue(89, 0, 30) && ReplanDue(90, 0, 30) && ReplanDue(190, 10, 30));
 }
 
+KT1_CASE("FRM-REPLAN-COLUMN", "03-047 FORM-SPACE: a small sideways drift in a column keeps each unit in its assigned rank") {
+	std::vector<Slot> slots;
+	std::vector<Member> members;
+	for (int col = 0; col < 4; ++col) {
+		for (int row = 0; row < 3; ++row) {
+			const UnitId id = 3 * col + row + 1;
+			const Num across = 4 * col - 6;
+			slots.push_back({Category::Front, id, across, Num(4 * row)});
+			members.push_back(Unit(id, Role::Front, 1, across * 8 - row, -32 * row));
+			members.back().cat = Category::Front;
+		}
+	}
+	KT1_CHECK(Replan(slots, members, 0, -32, 1, 0).empty());
+	for (const auto& slot: slots) KT1_CHECK_EQ(slot.behind, Num(4 * ((slot.id - 1) % 3)));
+}
+
 KT1_CASE("FRM-REPLAN-PHASE", "03-047: each three-second boundary is caught once at every offset between lag visits") {
 	for (const int fps: {10, 30}) {
 		const int visit = fps / 5;

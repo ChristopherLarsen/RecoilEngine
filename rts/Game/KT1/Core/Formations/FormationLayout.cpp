@@ -840,7 +840,7 @@ Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const 
 	return slot;
 }
 
-void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Num z, Num rx, Num rz) {
+static void AssignSlots(std::vector<Slot>& slots, std::span<const Member> members, Num x, Num z, Num rx, Num rz, bool replan) {
 	// 03-032, 03-046: a slot was built for its original occupant's size and chevron.
 	// Only exchange compatible slots, including on a re-plan. Visit pools in first-slot order.
 	struct Unit {
@@ -851,11 +851,16 @@ void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Nu
 		std::vector<Unit> units;
 		std::vector<Slot*> places;
 	};
-	using Key = std::tuple<Category, Num, bool, int32_t, bool>;
+	// FORM-SPACE: lateral drift in a column says nothing about which member belongs in front.
+	// Once moving, only trade left/right within the same rank.
+	std::map<UnitId, Num> ranks;
+	if (replan)
+		for (const Slot& s: slots) ranks[s.id] = s.behind;
+	using Key = std::tuple<Category, Num, bool, int32_t, bool, Num>;
 	std::map<Key, Pool> pools;
 	std::map<UnitId, Pool*> byId;
 	for (const Member& m: members) {
-		Pool& pool = pools[{m.cat, RowFootprint(m), m.fly, m.fly ? m.airPriority : 0, m.fly && m.stratBomber}];
+		Pool& pool = pools[{m.cat, RowFootprint(m), m.fly, m.fly ? m.airPriority : 0, m.fly && m.stratBomber, replan ? ranks[m.id] : 0}];
 		pool.units.push_back({(m.x - x) * rx + (m.z - z) * rz, m.id});
 		byId[m.id] = &pool;
 	}
@@ -886,6 +891,10 @@ void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Nu
 			ss[k]->leaderPriority = nextPriority++;   // FRM-002 v2: 1, 2, ... in pairing order (per layer: one Assign a plan)
 		}
 	}
+}
+
+void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Num z, Num rx, Num rz) {
+	AssignSlots(slots, members, x, z, rx, rz, false);
 }
 
 void SlotWorld(Num cx, Num cz, Num fx, Num fz, Num rx, Num rz, Num across, Num behind, Num mu, Num& x, Num& z) {
@@ -1039,7 +1048,7 @@ bool PlanLayers(std::span<const Member> members, const PlanOrder& o, const Layou
 std::vector<UnitId> Replan(std::vector<Slot>& slots, std::span<const Member> members, Num cx, Num cz, Num rx, Num rz) {
 	std::vector<std::pair<UnitId, std::pair<Num, Num>>> before;
 	for (const Slot& s: slots) before.push_back({s.id, {s.across, s.behind}});
-	Assign(slots, members, cx, cz, rx, rz);
+	AssignSlots(slots, members, cx, cz, rx, rz, true);
 	std::vector<UnitId> changed;
 	for (const Slot& s: slots) {
 		if (s.id < 0) continue;
