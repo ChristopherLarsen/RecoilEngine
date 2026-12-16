@@ -57,7 +57,7 @@ int CKT1UnitScript::AimFromWeapon(int weapon) {
 int CKT1UnitScript::QueryWeapon(int weapon) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return definition->base;
-	return w->rack ? w->muzzles[state->shots[weapon].shots % w->barrelCount] : w->muzzle;   // a rack: the barrel that fires next
+	return w->rack ? US::EmissionPiece(w->muzzle, w->muzzles, state->shots[weapon].shots) : w->muzzle;
 }
 
 bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind == Base::Combat; }
@@ -183,16 +183,16 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	return US::BlockSalvo(w->shot, s, id, f, GAME_SPEED, world);
 }
 
-void CKT1UnitScript::MuzzleEffect(const WeaponDef& w) {
+void CKT1UnitScript::MuzzleEffect(const WeaponDef& w, int piece) {
 	float3 pos, dir;
-	if (w.effect.empty() || !GetEmitDirPos(w.flash, pos, dir)) return;
+	if (w.effect.empty() || !GetEmitDirPos(piece, pos, dir)) return;
 	SpawnEffect(w.effect, unit->GetObjectSpacePos(pos), unit->GetObjectSpaceVec(dir));
 }
 
 void CKT1UnitScript::FireWeapon(int weapon) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return;
-	MuzzleEffect(*w);
+	MuzzleEffect(*w, QueryWeapon(weapon));
 	if (!definition->animated) return;
 	US::ShotState& s = state->shots[weapon];
 	++s.shots;

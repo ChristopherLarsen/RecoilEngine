@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -137,6 +138,14 @@ inline float ArcYaw(float heading, float centre, float half) {
 // `yaw` (already inside the whole arc); the gun's own joint takes WrapAngle(yaw - upper)
 inline float UpperYaw(float yaw, float centre, float upperHalf) {
 	return WrapAngle(centre + std::max(-upperHalf, std::min(upperHalf, WrapAngle(yaw - centre))));
+}
+
+// The script and its flash read the same model piece before the animation
+// advances. Non-cycling models use the resolved mount piece.
+inline int EmissionPiece(int fallback, const std::vector<int>& pieces, int completed) {
+	if (pieces.empty() || completed < 0) return fallback;
+	const int piece = pieces[static_cast<std::size_t>(completed) % pieces.size()];
+	return piece < 0 ? fallback : piece;
 }
 
 // the barrels a shot kicks (aim.lua FireWeapon), from 0; shots: counted with this one

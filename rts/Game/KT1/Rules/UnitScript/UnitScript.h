@@ -77,7 +77,7 @@ private:
 		int mount = 0;                   // the weapon number of the mount's first weapon
 		int turret = -1, barrel = -1, barrelb = -1, lid = -1, glow = -1;
 		int yaw = -1, pitch = -1;        // the pieces an aim turns
-		int aimFrom = -1, muzzle = -1, flash = -1;   // flash: the combat script's muzzle, where the effect starts
+		int aimFrom = -1, muzzle = -1;
 		std::vector<int> barrels, muzzles;           // muzzles: one a barrel, for a rack
 		int barrelCount = 1;
 		KT1::Core::UnitScript::BarrelOrder order = KT1::Core::UnitScript::BarrelOrder::Single;
@@ -182,7 +182,7 @@ private:
 	void TurnYaw(const WeaponDef& w, float yaw);   // port 06-113
 	int AimPoll(const WeaponDef& w, const KT1::Core::UnitScript::ShotState& s, float heading, float pitch) const;   // frames to wait; 0: ready
 	void PollAims(int frame);
-	void MuzzleEffect(const WeaponDef& w);
+	void MuzzleEffect(const WeaponDef& w, int piece);
 	void Kick(const WeaponDef& w, int piece, float reload);
 	bool HoldsFire() const;
 	bool CommandWorking() const;      // 13-096

@@ -242,7 +242,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.mount = static_cast<int>(i) + 1;
 		w.turret = in.First({t, out.base});
 		w.barrel = in.First({b, t, out.base});
-		w.muzzle = w.flash = in.First({m, b, t, out.base});
+		w.muzzle = in.First({m, b, t, out.base});
 		w.yaw = w.turret;
 		w.pitch = w.barrel;
 		w.aimFrom = w.turret;

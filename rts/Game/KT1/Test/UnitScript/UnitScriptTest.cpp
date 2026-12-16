@@ -220,6 +220,10 @@ KT1_CASE("UNITSCRIPT-04", "pm/aim.lua: an unpacking weapon and a charge at a gro
 }
 
 KT1_CASE("UNITSCRIPT-05", "the barrels that kick, the tick length, the sleep") {
+	const std::vector<int> pieces{11, 17, -1};
+	KT1_CHECK(EmissionPiece(7, {}, 0) == 7);
+	KT1_CHECK(EmissionPiece(7, pieces, 0) == 11 && EmissionPiece(7, pieces, 1) == 17);
+	KT1_CHECK(EmissionPiece(7, pieces, 2) == 7 && EmissionPiece(7, pieces, 3) == 11);
 	std::vector<int> k;
 	Kicked(BarrelOrder::Together, 3, 1, k);
 	KT1_CHECK_EQ(k.size(), size_t(3));
