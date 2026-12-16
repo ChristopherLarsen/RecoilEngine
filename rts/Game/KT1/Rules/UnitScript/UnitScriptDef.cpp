@@ -473,6 +473,8 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	const std::string work = D.Str("a_work");
 	out.hasWork = work != "none" || out.builder;
 	UA::WorkSaved& W = out.work;
+	out.armLimits.yaw = Rad(std::clamp(Param(def.customParams, "anm_arm_yaw_range", 180.0f), 0.0f, 180.0f));
+	out.armLimits.pitch = Rad(std::clamp(Param(def.customParams, "anm_arm_pitch_range", 90.0f), 0.0f, 90.0f));
 	W.armYaw = in.P("arm_yaw"); W.arm = in.P("arm"); W.act = in.P("act1");
 	if (work == "arm_emit" && in.P("arm_yaw_r") >= 0 && in.P("arm_r") >= 0) {
 		out.secondArmYaw = in.P("arm_yaw_r");

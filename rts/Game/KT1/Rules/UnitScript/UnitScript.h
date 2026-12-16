@@ -124,6 +124,7 @@ private:
 		// pm/work.lua's upgrade, sensor, spinners, dock cranes
 		bool upgrade = false, sensor = false, sensorSpin = false, spinners = false, dock = false;
 		int upgradePiece = -1, sensorPiece = -1;
+		KT1::Core::UnitAnim::Work::ArmLimits armLimits;
 		int secondArmYaw = -1, secondArm = -1;   // matched arm_yaw_r and arm_r on dual-arm builders
 		std::vector<int> gaugeBars;     // bottom to top, optional storage indicator
 		float gaugeSpan = 0.0f;
@@ -211,6 +212,8 @@ private:
 	void ProbeAim(int weapon, float pitch);
 	void ProbeKicks(int weapon, const std::vector<int>& barrels);
 	struct ProbeTrack {
+		bool workAim = false;
+		float workYaw = 0, workPitch = 0;
 		std::vector<int> aimCalls;
 		std::vector<float> aimPitch;
 		std::vector<std::vector<int>> kicks;   // by weapon, by barrel: the frame it last kicked

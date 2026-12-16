@@ -7,6 +7,8 @@
 #ifndef KT1_CORE_UNITANIM_WORK_H
 #define KT1_CORE_UNITANIM_WORK_H
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 namespace KT1::Core::UnitAnim {
@@ -47,13 +49,17 @@ namespace Work {
 	// power, read when the value is unknown), now (X.t)
 	// keyNil: the held key is nil (a capture or repair order without a target), equal to a nil last key as in the Lua
 	inline int Step(WorkTrack& w, bool holding, bool keyNil, float key, bool hasVal, float val, float bp, float now) {
-		if (!holding) { w.hasKey = false; w.hasVal = false; return WK_IDLE; }
+		if (!holding) { w.hasKey = false; w.hasVal = false; w.hasChange = false; return WK_IDLE; }
 		const bool same = keyNil ? !w.hasKey : (w.hasKey && w.key == key);
 		if (!same) {
 			w.hasKey = !keyNil; w.key = key; w.hasVal = hasVal; w.val = val; w.hasChange = true; w.lastChange = now;   // a new target counts as moving
-		} else if (hasVal && w.hasVal && val != w.val) {
-			w.hasChange = true; w.lastChange = now; w.val = val;
-		} else if (!hasVal) {
+		} else if (hasVal) {
+			// A queued repair can initially supply an id but no progress.
+			// Sample the first reading without counting it as a change.
+			if (w.hasVal && val != w.val) { w.hasChange = true; w.lastChange = now; }
+			w.hasVal = true; w.val = val;
+		} else {
+			w.hasVal = false;
 			if (bp > BUILD_POWER_EPS) { w.hasChange = true; w.lastChange = now; }
 		}
 		return (now - (w.hasChange ? w.lastChange : NO_CHANGE) < ACTIVE_S) ? WK_ACTIVE : WK_PAUSED;
@@ -68,8 +74,20 @@ namespace Work {
 	constexpr float RELEASE_ARM_SPEED = 4;  // PARITY: work.lua
 	// Aim both arms at the work, sweeping in opposite phases when the cycle is active.
 	struct ArmAngles { float yaw, pitch, secondYaw, secondPitch; };
-	inline ArmAngles ArmPose(float yaw, float pitch, float sweep, float lift) {
-		return {yaw + sweep, pitch + lift, yaw - sweep, pitch - lift};
+	constexpr float ARM_PI = 3.14159265358979f;
+	constexpr float AIM_TOLERANCE = ARM_PI / 36;   // ANM-003 R2: five degrees
+	constexpr float TRACK_WEAVE_DEG = 4;          // plus half as much lift remains within the cone
+	struct ArmLimits { float yaw = ARM_PI, pitch = ARM_PI * 0.5f; };
+	inline ArmAngles ArmPose(float yaw, float pitch, float sweep, float lift, ArmLimits limit = {}) {
+		const auto turn = [limit](float v) {
+			if (limit.yaw >= ARM_PI) return v;   // continuous rotation across the rear seam
+			return std::clamp(v, -limit.yaw, limit.yaw);
+		};
+		return {turn(yaw + sweep), std::clamp(pitch + lift, -limit.pitch, limit.pitch),
+			turn(yaw - sweep), std::clamp(pitch - lift, -limit.pitch, limit.pitch)};
+	}
+	inline bool ArmAligned(float yawError, float pitchError) {
+		return yawError * yawError + pitchError * pitchError < AIM_TOLERANCE * AIM_TOLERANCE;
 	}
 	constexpr float ARM_SPEED = 6;          // PARITY: work.lua, the arm's Turn speed toward the work
 	constexpr float ARM_REST_SPEED = 2;     // PARITY: work.lua, back to rest

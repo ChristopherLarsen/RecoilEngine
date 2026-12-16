@@ -85,6 +85,7 @@ void CKT1UnitScript::WorkBlock(int f) {
 	w.state = st;
 	w.hasTarget = tgt != nullptr;
 	w.target = tgt != nullptr ? tgt->id : 0;
+	probe.workAim = false;
 	s.workState = st;
 	s.workTarget = tgt != nullptr ? tgt->id : -1;
 	if (M.kind == UA::WKD_DOCK) {
@@ -99,10 +100,13 @@ void CKT1UnitScript::WorkBlock(int f) {
 		const float rel = Wrap(math::atan2(m.x - o.x, m.z - o.z) - s.unit.hd);
 		const float hor = math::sqrt(math::pow(m.x - o.x, 2.0f) + math::pow(m.z - o.z, 2.0f));   // DESIGN: Lua's ^ 2 (pow)
 		// a unit set to a work cycle but with no spinner piece sweeps the arm over the work instead
-		const float weave = (M.wcyc && M.act < 0 && st == UA::WK_ACTIVE) ? Rad(UA::Work::WEAVE_DEG) : 0.0f;
+		const float weave = (M.wcyc && M.act < 0 && st == UA::WK_ACTIVE) ? Rad(UA::Work::TRACK_WEAVE_DEG) : 0.0f;
 		const float beat = float(f) * UA::Work::WEAVE_RATE;
 		const float pitch = -math::atan((m.y - (o.y + M.h * UA::Work::ARM_TOP)) / std::max(hor, 1.0f));
-		const auto pose = UA::Work::ArmPose(rel, pitch, weave * math::sin(beat), weave * 0.5f * math::cos(beat * 2.0f));
+		probe.workAim = true;
+		probe.workYaw = rel;
+		probe.workPitch = pitch;
+		const auto pose = UA::Work::ArmPose(rel, pitch, weave * math::sin(beat), weave * 0.5f * math::cos(beat * 2.0f), definition->armLimits);
 		Turn(M.armYaw, Y, UA::Work::ARM_SPEED, pose.yaw);
 		if (M.arm >= 0) Turn(M.arm, 0, UA::Work::ARM_SPEED, pose.pitch);
 		if (definition->secondArmYaw >= 0) {

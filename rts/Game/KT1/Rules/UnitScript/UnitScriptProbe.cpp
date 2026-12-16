@@ -83,6 +83,15 @@ void CKT1UnitScript::Probe(lua_State* L) const {
 	Bool(L, "has_func", d.hasFunc);
 	Num(L, "work_state", static_cast<float>(s.work.w.state));   // work.lua X.state (WK_IDLE, WK_ACTIVE, WK_PAUSED)
 	if (s.work.w.hasTarget) Num(L, "work_target", static_cast<float>(s.work.w.target));
+	// Test the current pieces, not the requested pose. Build timing stays in the economy rule.
+	const auto aligned = [&](int yaw, int pitch) {
+		const auto* y = yaw >= 0 ? SafeGetPiece(yaw) : nullptr;
+		const auto* p = pitch >= 0 ? SafeGetPiece(pitch) : nullptr;
+		return y && KT1::Core::UnitAnim::Work::ArmAligned(WrapPi(y->GetRotation().y - probe.workYaw),
+			p ? WrapPi(p->GetRotation().x - probe.workPitch) : 0.0f);
+	};
+	Bool(L, "work_on_target", probe.workAim && aligned(s.work.armYaw, s.work.arm)
+		&& (d.secondArmYaw < 0 || aligned(d.secondArmYaw, d.secondArm)));
 	Num(L, "visible", s.work.w.visible); Num(L, "yaw", s.work.w.yawDeg);
 	if (s.work.w.hasRel) Num(L, "rel_t0", s.work.w.relT0);
 	if (d.upgrade) Num(L, "upgrade", StructureUpgrade(unit));

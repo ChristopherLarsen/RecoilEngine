@@ -30,6 +30,25 @@ KT1_CASE("ANM-WORK-02", "no value: build power above 0.001 counts as moving; a n
 	KT1_CHECK_EQ(Work::Step(w, true, false, 4, true, 1, 0, 5.5f), (int)WK_PAUSED);    // a value now but none before: no change
 }
 
+KT1_CASE("ANM-WORK-READING", "a held repair begins reporting progress after the order acquired its target") {
+	WorkTrack w;
+	KT1_CHECK(Work::Step(w, true, false, 4, false, 0, 0, 0) == WK_ACTIVE);
+	KT1_CHECK(Work::Step(w, true, false, 4, true, 1, 0, 1) == WK_PAUSED);
+	KT1_CHECK(Work::Step(w, true, false, 4, true, 2, 0, 2) == WK_ACTIVE);
+	KT1_CHECK(Work::Step(w, false, true, 0, false, 0, 0, 2) == WK_IDLE);
+	KT1_CHECK(Work::Step(w, true, true, 0, false, 0, 0, 2) == WK_PAUSED);
+}
+
+KT1_CASE("ANM-BUILDER-ARC", "dual arm sweep stays inside each axis and reports actual alignment") {
+	const auto pose = Work::ArmPose(0.5f, -0.25f, 0.125f, 0.125f, {0.5f, 0.25f});
+	KT1_CHECK(pose.yaw == 0.5f && pose.secondYaw == 0.375f);
+	KT1_CHECK(pose.pitch == -0.125f && pose.secondPitch == -0.25f);
+	const float sweep = Work::TRACK_WEAVE_DEG * Work::ARM_PI / 180.0f;
+	KT1_CHECK(Work::ArmAligned(sweep, sweep * 0.5f));
+	KT1_CHECK(!Work::ArmAligned(Work::AIM_TOLERANCE, 0.0f));
+	KT1_CHECK(Work::ArmPose(0, Work::ARM_PI, 0, 0).pitch == Work::ARM_PI * 0.5f);
+}
+
 KT1_CASE("ANM-BUILDER-ARMS", "22-017 two arms sweep about the same target and hold on pause") {
 	const auto active = Work::ArmPose(1.0f, -0.5f, 0.125f, 0.25f);
 	KT1_CHECK(active.yaw == 1.125f && active.secondYaw == 0.875f);
