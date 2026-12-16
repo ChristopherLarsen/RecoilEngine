@@ -9,10 +9,24 @@
 #define KT1_CORE_BUILDERS_UNDERWATERLOCK_H
 
 #include <cstdint>
+#include <vector>
 
 namespace KT1::Core::Builders {
 
 enum class Layer : uint8_t { Land, Water, Seabed, Sub, Unknown };
+
+// Keep movement and other non-production orders, including a return to land.
+template<class Queue>
+std::vector<float> ProductionTags(const Queue& queue) {
+	std::vector<float> tags;
+	for (const auto& c : queue)
+		if (c.GetID() < 0) tags.push_back(static_cast<float>(c.GetTag()));
+	return tags;
+}
+
+inline bool ProductionOrder(int cmd, bool insert, float inserted) {
+	return cmd < 0 || (insert && inserted < 0);
+}
 
 // what a layer change does to building: Block clears the queue (the caller stops the unit; the engine
 // destroys the unit being built), Restore makes the build list available again, None changes nothing

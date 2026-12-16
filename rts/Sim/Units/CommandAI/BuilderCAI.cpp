@@ -724,6 +724,12 @@ void CBuilderCAI::ReclaimFeature(CFeature* f)
 void CBuilderCAI::FinishCommand()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// KT1 10-033: SHIFT+REMOVE skips GiveCommandReal's normal stop. A
+	// removed build must release its target before the next command runs.
+	if (kt1RemovingFront && !commandQue.empty() && commandQue.front().GetID() < 0) {
+		building = false;
+		ownerBuilder->StopBuild();
+	}
 	buildRetries = 0;
 	CMobileCAI::FinishCommand();
 }

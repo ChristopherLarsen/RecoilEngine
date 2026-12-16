@@ -23,10 +23,8 @@
 // Same as the Lua: the gadget visited every builder in ascending id (SortedPairs) and skipped one with no target, not a factory and an
 // empty queue; Busy() is that test, made at the same moment (the gadget calls it where its loop starts), in the same order. A
 // builder that only becomes busy during the gadget's own loop (an order given by a callback inside it) is seen next frame.
-// Underwater (10-095): GameFrame stops a flagged CBuilder/CFactory that is locked on Seabed/Sub and has work queued
-// (curBuild or a non-empty queue): CMD_STOP clears the whole queue and the engine's StopBuild destroys the unfinished
-// unit being built. Stateless per frame (the layer is read at the call), so a factory completed already submerged starts
-// blocked; leaving to Land/Water needs no restore here, the Lua read above simply goes false and the player re-queues.
+// Underwater (10-095): discard production while locked. Preserve movement and other orders, including a
+// return to land. The build menus and command gate read the same live layer, including at completion.
 // Determinism: ids ascending; reads synced state only; no thread, clock or hash order.
 // Saved game: Persist::Saved (LUA-FREE H06 part 2), Core/Builders/BuildersState.h: the factory defs the gadget pushed once (its
 //             Initialize; its saved Lua does not push them again). Busy() reads everything else at the call; its id list is scratch.
@@ -71,6 +69,8 @@
 #include "Game/KT1/Core/Builders/BuildersState.h"
 #include "Game/KT1/Core/Builders/UnderwaterLock.h"
 #include "Game/KT1/KT1UnitData.h"
+#include "Game/KT1/Rules/Builders/BuildersApi.h"
+#include "Game/KT1/Rules/Exp/ExpRule.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Lua/LuaHandle.h"
@@ -109,22 +109,40 @@ public:
 
 	void GameFrame(int) override {
 		if (!anyUnderwater) return;
-		ids.clear();
+		std::vector<int> locked;
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
-			const int d = u->unitDef->id;
-			if (!Flagged(d)) continue;
-			const CBuilder* b = dynamic_cast<const CBuilder*>(u);
-			const CFactory* f = (b == nullptr) ? dynamic_cast<const CFactory*>(u) : nullptr;
-			if (b == nullptr && f == nullptr) continue;
-			if (!LockedNow(Flagged(d), *u)) continue;
-			const bool busy = (b != nullptr && b->curBuild != nullptr) || (f != nullptr && f->curBuild != nullptr) ||
-				(u->commandAI != nullptr && !u->commandAI->commandQue.empty());
-			if (busy) ids.push_back(u->id);
+			if (!Flagged(u->unitDef->id) || u->commandAI == nullptr || u->commandAI->commandQue.empty()) continue;
+			if (LockedNow(true, *u)) locked.push_back(u->id);
 		}
-		for (const int id : ids) {   // the list is collected first: a stop can destroy the unit being built
-			CUnit* u = Doors::Unit(id);
-			if (u != nullptr) Doors::Order(*u, CMD_STOP, {});
+		for (const int id : locked) {   // removing the front can cause nested callbacks
+			CUnit* u = Doors::Living(id);
+			if (u == nullptr || u->commandAI == nullptr) continue;
+			const auto tags = CB::ProductionTags(u->commandAI->commandQue);
+			if (tags.empty()) continue;
+			// A CBuilder can also assist a different builder's site. Only its own
+			// mobile-factory product should be discarded on submerging.
+			int product = Doors::NO_UNIT;
+			const int target = Doors::Building(*u);
+			if (const Exp* exp = Exp::Find(); exp != nullptr && target != Doors::NO_UNIT) {
+				const auto owns = [id, target](const auto& products) {
+					const auto it = products.find(target);
+					return it != products.end() && it->second == id;
+				};
+				if (owns(exp->state.underBy) || owns(exp->state.external)) product = target;
+			}
+			const int opts = SHIFT_KEY | (u->unitDef->IsFactoryUnit() ? CONTROL_KEY : 0);
+			const int team = u->team;
+			Doors::Order(*u, CMD_REMOVE, tags, opts);
+			if (CUnit* frame = Doors::Living(product); frame != nullptr && frame->beingBuilt && frame->team == team)
+				Doors::Kill(*frame, false, true);
 		}
+	}
+
+	static bool ProductionLocked(int unit) {
+		auto* r = static_cast<Builders*>(Registry::Get().Find(NAME));
+		if (r == nullptr || !r->Enabled() || !r->anyUnderwater) return false;
+		const CUnit* u = Doors::Living(unit);
+		return u != nullptr && r->Flagged(u->unitDef->id) && LockedNow(true, *u);
 	}
 
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
@@ -380,7 +398,7 @@ private:
 	// no such move type, or a name it does not return today, is Unknown (no lock by itself)
 	static CB::Layer LayerOf(const CUnit& u) {
 		const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(u.moveType);
-		if (mt == nullptr) return CB::Layer::Unknown;
+		if (mt == nullptr || u.moveDef == nullptr) return CB::Layer::Unknown;
 		const char* name = mt->GetLayerName();
 		if (std::strcmp(name, "seabed") == 0) return CB::Layer::Seabed;
 		if (std::strcmp(name, "water") == 0) return CB::Layer::Water;
@@ -480,6 +498,8 @@ private:
 };
 
 } // namespace
+
+bool BuildersApi::ProductionLocked(int unit) { return Builders::ProductionLocked(unit); }
 
 KT1_REGISTER_SYSTEM(Builders, 700, Builders)
 

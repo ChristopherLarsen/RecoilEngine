@@ -23,6 +23,8 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Exp/ExpApi.h"
+#include "Game/KT1/Rules/Builders/BuildersApi.h"
+#include "Game/KT1/Core/Builders/UnderwaterLock.h"
 #include "Game/KT1/Rules/Exp/ExpRule.h"
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
@@ -149,6 +151,8 @@ void Exp::GameFrame(int frame) {
 bool Exp::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector<float>& params, bool shift) {
 	CUnit* u = Doors::Unit(id);
 	if (u == nullptr || !state.Of(def).builder) return true;
+	if (Core::Builders::ProductionOrder(cmd, cmd == CMD_INSERT, params.size() > 1 ? params[1] : 0.0f)
+		&& BuildersApi::ProductionLocked(id)) return false;
 	// Let the builder own every build, even with a full deck. A shifted waypoint can
 	// also wait there. If a move was already deferred, put it ahead of the new tail.
 	const bool move = MoveLike(cmd);

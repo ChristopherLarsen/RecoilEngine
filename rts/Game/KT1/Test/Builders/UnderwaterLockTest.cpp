@@ -6,6 +6,22 @@
 
 using namespace KT1::Core::Builders;
 
+KT1_CASE("BLDR-UNDERWATER-QUEUE", "only production is refused and removed while a mobile factory is locked") {
+	struct Order {
+		int id, tag;
+		int GetID() const { return id; }
+		int GetTag() const { return tag; }
+	};
+	const Order q[] = {{-40, 1}, {10, 2}, {-70, 3}, {5, 4}};
+	const auto tags = ProductionTags(q);
+	KT1_CHECK_EQ(tags.size(), 2u);
+	KT1_CHECK(tags[0] == 1 && tags[1] == 3);
+	KT1_CHECK(ProductionOrder(-40, false, 0));
+	KT1_CHECK(ProductionOrder(1, true, -70));
+	KT1_CHECK(!ProductionOrder(10, false, -90));
+	KT1_CHECK(!ProductionOrder(1, true, 10));
+}
+
 KT1_CASE("BLDR-UNDERWATER-LOCK", "flagged: Seabed/Sub locked, Land/Water not; unflagged: never; Unknown keeps the prior state") {
 	KT1_CHECK(Locked(true, Layer::Seabed));
 	KT1_CHECK(Locked(true, Layer::Sub));

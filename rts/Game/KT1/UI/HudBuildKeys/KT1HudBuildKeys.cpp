@@ -97,7 +97,7 @@ private:
 		std::vector<int> builders, factories;
 		for (const int u: sel) {
 			const auto* d = U::Of(L, u);
-			if (d == nullptr) continue;
+			if (d == nullptr || U::ProductionLocked(u)) continue;
 			if (d->builder && !d->factory && (d->canMove || d->canFly)) builders.push_back(u);
 			else if (d->factory) factories.push_back(u);
 		}

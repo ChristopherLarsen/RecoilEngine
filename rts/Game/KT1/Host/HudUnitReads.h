@@ -14,6 +14,7 @@ using Def = Core::HudKit::Def;
 
 const Def* Find(int def);                               // UnitDefs[id]; null: none. The reference lives for the match
 const Def* Named(const std::string& name);
+bool ProductionLocked(int unit);
 std::vector<int> BuildOptions(int def);                 // UnitDefs[id].buildOptions
 int Count();                                            // UnitDefs' highest id
 bool KnownFake(int unit);                               // an intel fake whose kind this client sees: its own army, allies, the full view

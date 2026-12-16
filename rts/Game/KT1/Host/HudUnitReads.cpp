@@ -3,6 +3,8 @@
 #include "Game/KT1/Host/InputReads.h"
 #include "HudUnitReads.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Game/KT1/Rules/Builders/BuildersApi.h"
+#include <set>
 #include "Game/KT1/UI/HudHost/Handler.h"
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
@@ -318,12 +320,33 @@ bool Repeating(lua_State* L, int id) {
 	return unit != nullptr && unit->commandAI->repeatOrders;
 }
 
+bool ProductionLocked(int unit) { return BuildersApi::ProductionLocked(unit); }
+
 std::vector<Button> ActiveButtons(bool visibleOnly) {
 	std::vector<Button> out;
 	if (guihandler == nullptr) return out;
+	// A mixed selection still offers every product an unlocked producer
+	// can make. Retain the engine indices of the buttons that remain.
+	bool checkLocks = true;
+	bool filtered = false;
+	std::set<int> offered;
 	int index = 0;
 	for (const auto& d: guihandler->commands) {
 		++index;
+		if (d.id < 0 && checkLocks) {
+			checkLocks = false;
+			for (const int id : selectedUnitsHandler.selectedUnits)
+				if (ProductionLocked(id)) { filtered = true; break; }
+			if (filtered) {
+				for (const int id : selectedUnitsHandler.selectedUnits) {
+					const auto* u = unitHandler.GetUnit(id);
+					if (u == nullptr || u->commandAI == nullptr || ProductionLocked(id)) continue;
+					for (const auto* cmd : u->commandAI->GetPossibleCommands())
+						if (cmd->id < 0) offered.insert(cmd->id);
+				}
+			}
+		}
+		if (d.id < 0 && filtered && !offered.contains(d.id)) continue;
 		if (!visibleOnly || !d.hidden) out.push_back({index, d.id, d.disabled, d.name, d.tooltip, d.type, d.action, d.params});
 	}
 	return out;
@@ -344,7 +367,12 @@ std::vector<Button> Buttons(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	if (unit == nullptr || unit->team != gu->myTeam) return out;
 	int index = 0;
-	for (const auto* d: unit->commandAI->GetPossibleCommands()) out.push_back({++index, d->id, d->disabled, d->name, d->tooltip, d->type, d->action, d->params});
+	const bool locked = ProductionLocked(id);
+	for (const auto* d: unit->commandAI->GetPossibleCommands()) {
+		++index;
+		if (d->id < 0 && locked) continue;
+		out.push_back({index, d->id, d->disabled, d->name, d->tooltip, d->type, d->action, d->params});
+	}
 	return out;
 }
 std::optional<int> ActiveId() {

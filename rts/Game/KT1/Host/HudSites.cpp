@@ -3,6 +3,7 @@
 #include "HudSites.h"
 
 #include "Game/KT1/Core/Placement/PlacementRules.h"
+#include "Game/KT1/Core/Placement/PlacementKinds.h"
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "DrawShape.h"
@@ -132,7 +133,7 @@ bool QueuedClash(lua_State* L, const C::Rect& site, const C::Rect& place) {
 
 bool CanBuild(int builder, int def) {
 	const auto* unit = unitHandler.GetUnit(builder);
-	if (unit == nullptr || unit->team != gu->myTeam || !unit->unitDef->IsBuilderUnit() || unit->unitDef->IsFactoryUnit()) return false;
+	if (unit == nullptr || unit->team != gu->myTeam || HudUnits::ProductionLocked(builder) || !unit->unitDef->IsBuilderUnit() || unit->unitDef->IsFactoryUnit()) return false;
 	for (const auto* command: unit->commandAI->GetPossibleCommands())
 		if (command->id == -def && !command->disabled) return true;
 	return false;
@@ -227,7 +228,8 @@ P::Verdict Check(lua_State* L, const Site& s) {
 		const bool own = unit->allyteam == mine;
 		if (!own && (los & LOS_INLOS) == 0 && (los & TYPED) != TYPED) continue;
 		const auto* d = HudUnits::Of(L, unit->id);
-		if (d != nullptr && !d->canMove && !d->canFly) {
+		if (d != nullptr && C::StructureOnSite((!d->canMove && !d->canFly) || d->Placed(), d->Placed(),
+				unit->beingBuilt && unit->buildProgress < 1)) {
 			const bool seen = LuaUtils::IsAllyUnit(L, unit) || LuaUtils::IsUnitInLos(L, unit);
 			const int facing = seen ? static_cast<int>(unit->buildFacing) : 0;
 			f.structure = f.structure || C::SiteClash(site, place, C::Around(at.x, at.z, HalfOf(Footprint(d->id, facing))),
