@@ -6,6 +6,7 @@
 #define KT1_CORE_INPUT_ACTION_LIST_H
 
 #include "Game/KT1/Core/HudActions/Keys.h"
+#include <algorithm>
 
 namespace KT1::Core::Input {
 
@@ -20,6 +21,17 @@ struct ActionParts {
 	std::vector<SpecialOrder> specials;
 	std::map<std::string, Specs> specialKeys;                // the special orders with a default key
 };
+
+inline void IncludePanelActions(ActionParts& parts) {
+	const auto add = [&](const char* id, const char* category, const char* description) {
+		if (std::none_of(parts.table.begin(), parts.table.end(), [&](const auto& a) { return a.id == id; }))
+			parts.table.push_back({id, category, "", description, {}});
+	};
+	add("rename_unit", "Selection", "Rename selected unit");
+	add("select_drones", "Selection", "Select drones of selected stations and carriers");
+	add("context_template", "Production", "Cycle templates for the hovered unit");
+	add("chatcam", "Interface", "Toggle chat camera view");
+}
 
 inline std::vector<Action> ActionList(const ActionParts& parts) {
 	auto out = parts.table;

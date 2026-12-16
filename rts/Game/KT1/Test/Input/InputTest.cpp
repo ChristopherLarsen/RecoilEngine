@@ -455,6 +455,17 @@ KT1_CASE("INPUT-ACTIONS", "the action list: the table, the build groups with the
 	KT1_CHECK(list[4].id == "silobuild" && list[4].keys.empty());
 }
 
+KT1_CASE("INPUT-PANEL-ACTIONS", "native panel shortcuts can be assigned without displacing a data binding") {
+	ActionParts parts;
+	parts.table = {{"rename_unit", "Selection", "", "Name", {"ctrl+r"}}};
+	IncludePanelActions(parts);
+	IncludePanelActions(parts);
+	const auto list = ActionList(parts);
+	KT1_CHECK(list.size() == 4 && list.front().keys == Specs{"ctrl+r"});
+	for (const auto& action: list) KT1_CHECK(action.engine.empty());
+	KT1_CHECK(list[1].id == "select_drones" && list[2].id == "context_template" && list[3].id == "chatcam");
+}
+
 KT1_CASE("INPUT-TEXTS", "the localised lookup: plural forms, named and ordered arguments, the English text, a missing key") {
 	using namespace KT1::Core::HudKit;
 	const TextTable english{{"cap", {"{1} of {2} used", "", {}}}, {"count", {"", "", {{"one", "{n} unit"}, {"other", "{n} units"}}}}, {"pct", {"100%{x}", "", {}}}};
