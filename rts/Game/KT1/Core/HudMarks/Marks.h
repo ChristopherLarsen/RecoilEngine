@@ -20,6 +20,13 @@ namespace KT1::Core::HudMarks {
 
 constexpr float HALF = 0.5f;              // DESIGN: halves
 
+// A camera turn can project the bracket's world X axis almost vertically.
+inline float BracketWidth(float dx, float dy, float height, float least, float thickness, float arm) {
+	constexpr float TALL = 1080.0f, SHARE = 0.25f, WIDEST = 12.0f;
+	const float floor = least * std::max(1.0f, height / TALL);
+	return std::min(WIDEST, std::max(floor, thickness * std::hypot(dx, dy) * arm * SHARE));
+}
+
 // ---- deposits
 constexpr float BADGE_FROM = 900, BADGE_TO = 1300, PROP_FROM = 1700, PROP_TO = 2300;   // DESIGN: camera distances (elmos) of the fades
 struct Stage { float badge = 0, prop = 0, icon = 0; };

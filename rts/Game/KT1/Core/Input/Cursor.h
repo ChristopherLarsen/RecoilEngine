@@ -139,9 +139,11 @@ inline float ReticleHalf(int xsize, int zsize, float radius) {
 	constexpr float LEAST = 6.0f, PAD = 1.15f, SHARE = 0.9f;                     // DESIGN: elmos, margins
 	return std::max({LEAST, static_cast<float>(std::max(xsize, zsize)) * 2.0f * PAD, radius * SHARE});   // DESIGN: the def's sizes are half squares
 }
-inline float ReticleStroke(float half) {
+inline float ReticleStroke(float half, float pixel = 0.0f) {
 	constexpr float SHARE = 0.05f, LEAST = 0.6f, MOST = 3.5f;                    // DESIGN: elmos (owner 2026-12-09: half the old width, "they do look thick")
-	return std::min(MOST, std::max(LEAST, half * SHARE));
+	// Keep the half-weight white line legible up to the icon handoff. Cap it before the corners fill in.
+	constexpr float PIXELS = 1.5f;
+	return std::max(std::clamp(half * SHARE, LEAST, MOST), std::min(half * 0.25f, pixel * PIXELS));
 }
 using Bracket = std::array<Xz, 4>;
 inline Bracket ReticleBracket(float half, float sx, float sz) {

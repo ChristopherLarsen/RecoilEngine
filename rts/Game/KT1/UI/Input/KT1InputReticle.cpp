@@ -67,18 +67,18 @@ protected:
 	}
 
 private:
-	struct Place { float x, z, half; };
+	struct Place { float x, z, half, stroke; };
 
 	void Draw() const {
 		std::vector<Place> list;
-		size_t n = 0;
 		for (const int u: M::Selection()) {
-			if (n++ >= MOST) break;
-			const auto p = HudSites::Place(L, u);
+			if (list.size() >= MOST) break;
+			const auto p = HudMarks::BracketPlace(L, u);
 			if (!p) continue;
 			const auto size = Input::SizesOf(U::Seen(u).def);
 			const float half = std::max(I::ReticleHalf(size.x, size.z, Input::RadiusOf(u)), HudMarks::SelectionSize(u) * SELECTION_SHARE);
-			if (Input::InView({p->x, U::Height(p->x, p->z), p->z}, half * AROUND)) list.push_back({p->x, p->z, half});
+			const U::Spot ground{p->x, U::Height(p->x, p->z), p->z};
+			if (Input::InView(ground, half * AROUND)) list.push_back({p->x, p->z, half, I::ReticleStroke(half, HudMarks::PixelWidth(ground))});
 		}
 		if (list.empty()) return;
 		glEnable(GL_DEPTH_TEST);
@@ -89,14 +89,14 @@ private:
 		constexpr Tone edge{0.0f, DARK}, out{0.0f, 0.0f}, white{1.0f, WHITE};
 		// all glows first, so a neighbour's glow never covers a stroke
 		for (const auto& p: list) for (const auto& s: SIGNS) {
-			const float h = I::ReticleStroke(p.half) * 0.5f;            // DESIGN: half
+			const float h = p.stroke * 0.5f;
 			const auto b = I::ReticleBracket(p.half, s.x, s.z);
 			Band(p.x, p.z, b, -h, h, edge, edge);
 			Band(p.x, p.z, b, h, h + GLOW, edge, out);
 			Band(p.x, p.z, b, -h, -h - GLOW, edge, out);
 		}
 		for (const auto& p: list) for (const auto& s: SIGNS) {
-			const float h = I::ReticleStroke(p.half) * 0.5f;            // DESIGN: half
+			const float h = p.stroke * 0.5f;
 			Band(p.x, p.z, I::ReticleBracket(p.half, s.x, s.z), -h, h, white, white);
 		}
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);

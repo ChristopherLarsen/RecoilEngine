@@ -21,7 +21,6 @@
 
 #include <cstdlib>
 #include <map>
-#include <set>
 
 namespace KT1 {
 namespace {
@@ -131,7 +130,7 @@ const char* LinkText(C::LinkKind kind) {
 }
 
 struct Bracket { float x0 = 0, y0 = 0, x1 = 0, y1 = 0, thick = 0; };
-struct Last { int unit = 0, sets = 0; const char* mode = nullptr; std::optional<Bracket> rect; Relation relation = Relation::None; };
+struct Last { int unit = -1, sets = 0; const char* mode = nullptr; std::optional<Bracket> rect; Relation relation = Relation::None; };
 
 class UnitMarks final: public HudKit::Panel {
 public:
@@ -221,7 +220,7 @@ private:
 		return 1;
 	}
 	int State() {                                  // unit, mode, rectangle, relation, thickness
-		if (last.unit == 0) return 0;
+		if (last.unit < 0) return 0;
 		lua_pushinteger(L, last.unit);
 		lua_pushstring(L, last.mode);
 		if (!last.rect) return 2;                  // DESIGN: results
@@ -365,8 +364,7 @@ private:
 	// ---- corner brackets
 	float Ground(float x, float z) const { return U::Height(x, z) + look.lift; }
 	std::optional<Bracket> Set(int unit, const Rgb& colour) const {
-		constexpr float TALL = 1080.0f, SHARE = 0.25f, WIDEST = 12.0f;   // DESIGN: pixels, the arm's thickness
-		const auto at = HudSites::Place(L, unit);
+		const auto at = HudMarks::BracketPlace(L, unit);
 		if (!at) return std::nullopt;
 		const float size = HudMarks::SelectionSize(unit);
 		const float h = (size > 0.0f ? look.scale * size : look.fallback * HudMarks::Radius(unit)) * C::HALF;   // R4
@@ -374,9 +372,9 @@ private:
 		const auto left = HudSites::OnScreen(at->x - h, Ground(at->x - h, at->z), at->z);
 		const auto right = HudSites::OnScreen(at->x + h, Ground(at->x + h, at->z), at->z);
 		Bracket out;
-		out.thick = std::max(look.least * HudKit::ViewSize().height / TALL, look.thickness * std::fabs(right.x - left.x) * ARM * SHARE);
+		out.thick = C::BracketWidth(right.x - left.x, right.y - left.y, HudKit::ViewSize().height, look.least, look.thickness, ARM);
 		glColor4f(colour[0], colour[1], colour[2], 1.0f);
-		glLineWidth(std::min(out.thick, WIDEST));
+		glLineWidth(out.thick);
 		glDisable(GL_DEPTH_TEST);
 		bool first = true;
 		for (const auto& c: CORNERS) {
@@ -399,25 +397,26 @@ private:
 	bool Commander(int u) const { const auto* d = U::Of(L, u); return d != nullptr && d->CommandUnit(); }
 	void Brackets() {
 		last = {};
-		std::set<int> done;
+		const auto mouse = U::Mouse();
+		const auto over = U::UnitAt(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
+		bool hoveringSelected = false;
 		for (const int u: M::Selection()) {        // R5: the selected own units' brighter set
-			if (HudMarks::RelationOf(L, u) != Relation::Own || HudMarks::Iconic(u) || !HudMarks::OnScreen(L, u, VIEW_RADIUS)) continue;
-			done.insert(u);                       // a selected unit gets no hover set either way
+			if (look.selectedSets <= 0.0f && over != u) continue;
+			if (HudMarks::RelationOf(L, u) != Relation::Own || !HudMarks::OnScreen(L, u, VIEW_RADIUS)) continue;
+			hoveringSelected |= over == u;
 			if (look.selectedSets <= 0.0f) continue;
 			const auto r = Set(u, look.selected);
 			++last.sets;
-			if (last.unit == 0) last = {u, last.sets, "selected", r, Relation::Own};
+			if (last.unit < 0 || over == u) last = {u, last.sets, "selected", r, Relation::Own};
 		}
-		const auto mouse = U::Mouse();
-		const auto over = U::UnitAt(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
-		if (over && done.contains(*over)) {
+		if (over && hoveringSelected) {
 			last.unit = *over;
 			last.mode = "selected";
+			last.relation = Relation::Own;
 		// UI-GAP-028 A/B: of our own units only the commander gets hover brackets; 20-017: any other side's unit in sight does too
-		} else if (over && !HudMarks::Iconic(*over) && (Commander(*over) || HudMarks::RelationOf(L, *over) != Relation::Own)) {
+		} else if (over) {
 			const auto r = HudMarks::RelationOf(L, *over);
-			const bool foreign = r == Relation::Enemy || r == Relation::Neutral;   // R3, R12: only while it is in sight
-			if (r != Relation::None && U::Valid(*over) && (!foreign || HudMarks::InSight(L, *over))) last = {*over, last.sets + 1, "hover", Set(*over, Colour(r)), r};
+			if (r != Relation::None && (r != Relation::Own || Commander(*over))) last = {*over, last.sets + 1, "hover", Set(*over, Colour(r)), r};
 		}
 		Leave();
 		glEnable(GL_DEPTH_TEST);

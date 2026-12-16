@@ -16,6 +16,13 @@ Structure At(int id, float x, const Adjacent& info, int team = 0) { return {id, 
 
 } // namespace
 
+KT1_CASE("MARKS-BRACKETS", "20-063: hover stroke respects its pixel floor, rotation and line width cap") {
+	const auto width = [](float x, float y, float height) { return BracketWidth(x, y, height, 3.0f, 0.2f, 0.3f); };
+	KT1_CHECK(Near(width(10, 0, 720), 3) && Near(width(10, 0, 2160), 6));
+	KT1_CHECK(Near(width(300, 0, 1080), 4.5f) && Near(width(0, 300, 1080), 4.5f));
+	KT1_CHECK(Near(width(180, 240, 1080), 4.5f) && Near(width(1000, 0, 1080), 12));
+}
+
 KT1_CASE("MARKS-STAGES", "the badge fades first, the prop and the far icon cross-fade") {
 	KT1_CHECK(Near(StageAt(500.0f).badge, 1.0f) && Near(StageAt(500.0f).prop, 1.0f) && Near(StageAt(500.0f).icon, 0.0f));
 	KT1_CHECK(Near(StageAt(1500.0f).badge, 0.0f) && Near(StageAt(1500.0f).prop, 1.0f));

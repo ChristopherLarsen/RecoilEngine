@@ -18,6 +18,12 @@
 
 using namespace KT1::Core::Input;
 
+KT1_CASE("INPUT-RETICLE", "20-063: preserve near stroke, keep a screen-space floor, avoid filling tiny brackets") {
+	KT1_CHECK(ReticleStroke(10.0f, 0.1f) == 0.6f && ReticleStroke(100.0f, 0.1f) == 3.5f);
+	KT1_CHECK(ReticleStroke(20.0f, 1.0f) == 1.5f && ReticleStroke(20.0f, 2.0f) == 3.0f);
+	KT1_CHECK(ReticleStroke(6.0f, 10.0f) == 1.5f);
+}
+
 KT1_CASE("INPUT-RECLAIM-ZOOM", "reclaim becomes unavailable at exactly 150 MU for armed and context orders") {
 	KT1_CHECK(!ReclaimTooFar(149.99f) && ReclaimTooFar(150.0f) && ReclaimTooFar(200.0f));
 	CursorFacts s;

@@ -15,8 +15,8 @@ Size Half(int def);                                      // half the footprint, 
 
 enum class Relation { None, Own, Allied, Enemy, Neutral };
 Relation RelationOf(lua_State* L, int unit);             // None: not seen
-bool InSight(lua_State* L, int unit);                    // a living unit, in my ally team's sight
-bool Iconic(int unit);                                   // Spring.IsUnitIcon
+std::optional<HudUnits::Spot> BracketPlace(lua_State* L, int unit);   // interpolated model, never a radar position
+float PixelWidth(const HudUnits::Spot& at);              // world units per screen pixel at this depth
 bool OnScreen(lua_State* L, int unit, float radius);     // Spring.IsUnitVisible(unit, radius, false)
 float SelectionSize(int unit);                           // the selection volume's longer ground side, 0: none
 float Radius(int unit);

@@ -1,6 +1,8 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "HudMarks.h"
+#include "HudMatchReads.h"
+#include "Fakes.h"
 
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
@@ -22,6 +24,14 @@ namespace {
 
 constexpr float SQUARE = 8.0f, HALF_SQUARE = 4.0f;   // REQ OUT-0001: elmos
 const CUnit* Unit(int id) { return unitHandler.GetUnit(id); }
+const CUnit* BracketUnit(lua_State* L, int id) {
+	const auto* u = Unit(id);
+	if (!u || u->isDead || u->noDraw || u->IsInVoid() || u->GetIsIcon()) return nullptr;
+	// drawPos is exact. A radar-only contact must never reveal that transform.
+	const int ally = CLuaHandle::GetHandleReadAllyTeam(L);
+	const bool seen = ally < 0 ? CLuaHandle::GetHandleFullRead(L) : LuaUtils::IsUnitInLos(L, u);
+	return seen && !Fakes::Is(u) ? u : nullptr;
+}
 
 } // namespace
 
@@ -47,26 +57,27 @@ Size Half(int id) {
 }
 
 Relation RelationOf(lua_State* L, int id) {
-	const auto* unit = Unit(id);
-	if (unit == nullptr || (!LuaUtils::IsAllyUnit(L, unit) && !LuaUtils::IsUnitVisible(L, unit))) return Relation::None;
+	const auto* unit = BracketUnit(L, id);
+	if (!unit) return Relation::None;
 	if (unit->team == gu->myTeam) return Relation::Own;
-	if (unit->team == teamHandler.GaiaTeamID()) return Relation::Neutral;
+	if (unit->team == teamHandler.GaiaTeamID() || HudMatch::IsOne(HudMatch::TeamParam(L, unit->team, "mch_civilian"))) return Relation::Neutral;
 	return teamHandler.AlliedTeams(gu->myTeam, unit->team) ? Relation::Allied : Relation::Enemy;   // 15-006
 }
-bool InSight(lua_State* L, int id) {
-	const auto* unit = Unit(id);
-	return unit != nullptr && !unit->isDead && LuaUtils::IsUnitVisible(L, unit) && (unit->losStatus[gu->myAllyTeam] & LOS_INLOS) != 0;
+std::optional<HudUnits::Spot> BracketPlace(lua_State* L, int id) {
+	const auto* unit = BracketUnit(L, id);
+	if (!unit) return std::nullopt;
+	const auto& p = unit->drawPos;
+	return HudUnits::Spot{p.x, p.y, p.z};
 }
-bool Iconic(int id) {
-	const auto* unit = Unit(id);
-	return unit != nullptr && unit->GetIsIcon();
+float PixelWidth(const HudUnits::Spot& at) {
+	return std::max(0.0f, camera->ProjectedDistance(float3(at.x, at.y, at.z)) * camera->GetLPPScale());
 }
 bool OnScreen(lua_State* L, int id, float radius) {
 	const auto* unit = Unit(id);
 	if (unit == nullptr) return false;
 	const int ally = CLuaHandle::GetHandleReadAllyTeam(L);
 	const bool seen = ally < 0 ? CLuaHandle::GetHandleFullRead(L) : (unit->losStatus[ally] & LOS_INLOS) != 0;
-	return seen && camera->InView(unit->midPos, radius);
+	return seen && camera->InView(unit->drawMidPos, radius);
 }
 float SelectionSize(int id) {
 	const auto* unit = Unit(id);
