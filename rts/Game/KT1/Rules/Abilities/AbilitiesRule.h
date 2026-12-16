@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
+#include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Buffs/BuffLayer.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -25,7 +26,7 @@ public:
 	using State = Core::Abilities::State;
 	using Upgraded = Core::Abilities::Upgraded;
 	using TaskNow = Core::Abilities::TaskNow;
-	enum Cmd : int32_t { SACRIFICE = 39520, REBUILD = 39530, ASSIST = 39531, INSTALL = 39200, REMOVE = 39250, TELEPORT = 39260 };   // DESIGN: the custom orders of the two gadgets
+	enum Cmd : int32_t { SACRIFICE = 39520, REBUILD = 39530, ASSIST = 39531, INSTALL = 39200, REMOVE = 39250, TELEPORT = Core::Abilities::TELEPORT_ORDER };   // DESIGN: the custom orders of the two gadgets
 
 	Abilities();
 	void Start() override;
@@ -115,7 +116,7 @@ private:
 	void PublishSlots(int32_t u, const Upgraded& s);
 	void Bones(int32_t u, const Upgraded& s);
 	void Effects(int32_t u, Upgraded& s);
-	void Begin(int32_t f, int32_t u, Upgraded& s, int32_t cmd, int32_t tag, const float* params);
+	void Begin(int32_t f, int32_t u, Upgraded& s, int32_t cmd, int32_t tag, const float* params, float legDistance);
 	void Cancel(int32_t f, int32_t u, Upgraded& s, const char* reason = "order replaced");
 	void Complete(int32_t u, Upgraded& s);
 	bool Teleport(int32_t u, const TaskNow& t);

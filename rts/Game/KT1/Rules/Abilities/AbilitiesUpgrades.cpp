@@ -335,7 +335,7 @@ float Abilities::AssistRate(int32_t id) const {   // R9: builders guarding (11-0
 	return total;
 }
 
-void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t tag, const float* params) {
+void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t tag, const float* params, float legDistance) {
 	AB::Task kind;
 	int32_t which;
 	Task(cmd, state.names.size(), kind, which);
@@ -370,7 +370,7 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		t.work = v.removeWork; t.mass = v.removeMass; t.energy = v.removeEnergy;
 	} else {   // CMD-008 v4 R5: cost and time from the distance in map units
 		const float dx = params[0] - u->pos.x, dz = params[2] - u->pos.z;   // DESIGN: x and z
-		const float d = std::sqrt(dx * dx + dz * dz) / MU;
+		const float d = (legDistance >= 0.0f ? legDistance : std::sqrt(dx * dx + dz * dz)) / MU;
 		t.energy = std::min(v.flat + v.kE * math::pow(d, v.exponent), v.capE);
 		t.time = std::min(v.delay + v.kT * math::pow(d, v.exponent), v.capT);
 		t.x = params[0]; t.z = params[2];   // DESIGN: x and z
@@ -587,7 +587,11 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 			if (CUnit* live = Doors::Living(id)) Doors::Order(*live, CMD_REMOVE, {static_cast<float>(tag)});
 			continue;
 		}
-		if (plan.begin) Begin(f, id, s, cmd, tag, params.data());
+		if (plan.begin) {
+			const float leg = cmd == TELEPORT && q.front().GetNumParams() > AB::LEG_DISTANCE
+				? q.front().GetParam(AB::LEG_DISTANCE) : -1.0f;
+			Begin(f, id, s, cmd, tag, params.data(), leg);
+		}
 		if (plan.step && s.task) StepTask(id, s, fixed);
 	}
 }

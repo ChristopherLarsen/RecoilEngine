@@ -23,6 +23,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/BuildInfo.h"
+#include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
@@ -1098,6 +1099,8 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 
 	if (c.GetID() == CMD_PATROL && KT1PatrolInsert(c)) return; // KT1 hook: 11-024 a queued patrol point joins the loop's end
 	commandQue.push_back(c);
+	if (c.GetID() == KT1::Core::Abilities::TELEPORT_ORDER)
+		KT1::Core::Abilities::PriceQueuedTeleport(commandQue.back(), commandQue.begin(), commandQue.end() - 1, CMD_MOVE);
 
 	if (commandQue.size() == 1 && !owner->beingBuilt && !owner->IsStunned()) {
 		SlowUpdate();
@@ -1246,6 +1249,7 @@ void CCommandAI::ExecuteInsert(const Command& c, bool fromSynced)
 	}
 
 	const bool waitNow = queue == &commandQue && insertIt == queue->begin() && newCmd.GetID() == CMD_WAIT;
+	KT1::Core::Abilities::PriceQueuedTeleport(newCmd, queue->begin(), insertIt, CMD_MOVE);
 	queue->insert(insertIt, newCmd);
 	if (waitNow) StopMove(); // 11-073: a wait inserted ahead of a move also parks the navigator
 
@@ -1364,7 +1368,11 @@ static bool CommandsCancel(const Command& c, const Command& queuedCommand)
 	const int queuedCmdID = queuedCommand.GetID();
 	const bool attackAndFight = (cmdID == CMD_ATTACK && queuedCmdID == CMD_FIGHT && queuedCommand.GetNumParams() == 1);
 
-	if (queuedCommand.GetNumParams() != c.GetNumParams())
+	// The extra distance stored on a queued teleport is not part of
+	// the player's order. Shift-clicking its destination still cancels it.
+	const bool teleportPoint = cmdID == KT1::Core::Abilities::TELEPORT_ORDER && cmdID == queuedCmdID
+		&& c.GetNumParams() >= 3 && queuedCommand.GetNumParams() >= 3;
+	if (!teleportPoint && queuedCommand.GetNumParams() != c.GetNumParams())
 		return false;
 	if (cmdID != queuedCmdID && (cmdID >= 0 || queuedCmdID >= 0) && !attackAndFight)
 		return false;
