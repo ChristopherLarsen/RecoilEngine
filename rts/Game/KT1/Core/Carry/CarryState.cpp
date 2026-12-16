@@ -91,6 +91,16 @@ int32_t State::LaunchFront(int32_t carrier, int32_t frame, float interval, int32
 		launching.erase(it);
 		return -1;
 	}
+	if (it->second.aircraft >= 0) {
+		// A stale selection never falls back to launching the next aircraft.
+		const int32_t aircraft = it->second.aircraft;
+		launching.erase(it);
+		if (std::find(list->second.begin(), list->second.end(), aircraft) == list->second.end()) return -1;
+		const auto at = carrierOf.find(aircraft);
+		if (at == carrierOf.end() || at->second != carrier) return -1;
+		Undock(carrier, aircraft);
+		return aircraft;
+	}
 	const int32_t aircraft = list->second.front();
 	CancelRepair(aircraft);
 	list->second.erase(list->second.begin());
@@ -198,6 +208,8 @@ void State::ForgetCargo(int32_t u) {
 		const int32_t carrier = c->second;
 		carrierOf.erase(c);
 		DropStored(carrier, u);
+		if (const auto launch = launching.find(carrier); launch != launching.end() && launch->second.aircraft == u)
+			launching.erase(launch);
 	}
 	const auto s = stored.find(u);   // a destroyed carrier's docked aircraft leave the marker and their carrier behind with its list
 	if (s != stored.end()) {

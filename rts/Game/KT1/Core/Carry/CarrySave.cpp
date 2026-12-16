@@ -99,12 +99,22 @@ template<class A> void All(A& a, State& s) {
 void Save(const State& s, Writer& w) {
 	Out a{w};
 	All(a, const_cast<State&>(s));   // the walk is shared with Load; Out changes nothing
+	// Append to the v7 chunk in the same ascending carrier order as the map.
+	for (const auto& [carrier, launch] : s.launching) w.I32(launch.aircraft);
 }
 
-bool Load(State& s, size_t, Reader& r) {
+bool Load(State& s, size_t maxUnits, Reader& r, uint32_t version) {
+	if (version < MIN_SAVE_VERSION || version > SAVE_VERSION) return false;
 	In a{r};
 	All(a, s);
-	return a.ok && r.Ok();
+	if (!a.ok || !r.Ok()) return false;
+	if (version >= 8) {
+		for (auto& [carrier, launch] : s.launching) {
+			launch.aircraft = r.I32();
+			if (launch.aircraft < -1 || (launch.aircraft >= 0 && static_cast<size_t>(launch.aircraft) >= maxUnits)) return false;
+		}
+	}
+	return r.Ok();
 }
 
 } // namespace KT1::Core::Carry

@@ -17,7 +17,8 @@
 
 namespace KT1::Core::Carry {
 
-constexpr uint32_t SAVE_VERSION = 7;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered; 7: Def.padEach)
+constexpr uint32_t MIN_SAVE_VERSION = 7;
+constexpr uint32_t SAVE_VERSION = 8;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered; 7: Def.padEach; 8: named carrier launches)
 constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
 constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
 constexpr float UNDOCK_FUEL = 0.992f;       // DESIGN near-parity (11-046): the original's 0.99, strictly greater
@@ -57,7 +58,12 @@ struct Def {
 	float transportReduction = 0;             // elmos/s off a transport's max speed for one carried unit of this def; 0: none (skipped)
 };
 
-struct Launching { int32_t next = 0; bool hasZ = false; float x = 0, y = 0, z = 0; };
+struct Launching {
+	int32_t next = 0;
+	bool hasZ = false;
+	float x = 0, y = 0, z = 0;
+	int32_t aircraft = -1;   // 11-071: -1 launches the whole deck in order
+};
 struct Note { int32_t n = 0, frame = 0; };
 struct Ask { int32_t unit = 0; float rate = 0, part = 0, maxHealth = 0; };   // a repair request not yet settled
 
@@ -174,7 +180,7 @@ bool ReadyToUndock(float fuelRatio, float health, float maxHealth);
 // takes any aircraft class in its one slot, 11-046), else the aircraft's padSize, else 1.
 float PadCost(const Def& pad, const Def& aircraft);
 void Save(const State& s, Registry::Writer& w);
-bool Load(State& s, size_t maxUnits, Registry::Reader& r);
+bool Load(State& s, size_t maxUnits, Registry::Reader& r, uint32_t version = SAVE_VERSION);
 
 } // namespace KT1::Core::Carry
 

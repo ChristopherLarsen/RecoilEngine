@@ -66,7 +66,7 @@ void Carry::Start() {
 
 void Carry::Save(Core::Registry::Writer& w) const { Core::Carry::Save(state, w); }
 bool Carry::Load(Core::Registry::Reader& r, uint32_t version) {
-	const bool ok = version == Core::Carry::SAVE_VERSION && Core::Carry::Load(state, unitHandler.MaxUnits(), r);
+	const bool ok = Core::Carry::Load(state, unitHandler.MaxUnits(), r, version);
 	if (ok) hoverRebuild = true;   // MOV-015 v5: the tracked transports are found again on the next cargo frame
 	return ok;
 }

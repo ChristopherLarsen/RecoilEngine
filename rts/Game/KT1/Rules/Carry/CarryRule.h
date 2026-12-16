@@ -38,6 +38,7 @@ public:
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
 	uint32_t SaveVersion() const override { return Core::Carry::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::Carry::MIN_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static const char* MoveKey(size_t k);   // the move type value's name
