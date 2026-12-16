@@ -244,7 +244,7 @@ void CUnit::PreInit(const UnitLoadParams& params)
 	paletteIndex = static_cast<uint16_t>(team);
 	allyteam = teamHandler.AllyTeam(team);
 
-	buildFacing = std::abs(params.facing) % NUM_FACINGS;
+	buildFacing = params.facing == KT1::Core::Lifecycle::DEFAULT_SPAWN_FACING ? FACING_SOUTH : std::abs(params.facing) % NUM_FACINGS;
 	xsize = ((buildFacing & 1) == 0) ? unitDef->xsize : unitDef->zsize;
 	zsize = ((buildFacing & 1) == 1) ? unitDef->xsize : unitDef->zsize;
 
@@ -261,7 +261,9 @@ void CUnit::PreInit(const UnitLoadParams& params)
 
 	mapSquare = CGround::GetSquare((params.pos).cClampInMap());
 
-	heading  = GetHeadingFromFacing(buildFacing);
+	heading = static_cast<short>(KT1::Core::Lifecycle::SpawnHeading(params.facing, GetHeadingFromFacing(buildFacing),
+		params.builder != nullptr || params.beingBuilt, unitDef->IsFactoryUnit(), unitDef->customParams,
+		[](int range) { return gsRNG.NextInt(range); }));
 	upright  = unitDef->upright;
 
 	SetVelocity(params.speed);

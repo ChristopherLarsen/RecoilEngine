@@ -13,6 +13,21 @@
 
 using namespace KT1::Core::Lifecycle;
 
+KT1_CASE("LIFE-SPAWN-HEADING", "02-007 only an opted-in default spawn consumes one synchronized heading") {
+	std::map<std::string, std::string> params;
+	int draws = 0;
+	const auto next = [&](int range) { ++draws; return range - 1; };
+	KT1_CHECK(SpawnHeading(DEFAULT_SPAWN_FACING, 0, false, false, params, next) == 0);
+	params["kt1_spawn_rot_random"] = "1";
+	KT1_CHECK(SpawnHeading(0, 0, false, false, params, next) == 0);
+	KT1_CHECK(SpawnHeading(1, 16384, false, false, params, next) == 16384);
+	KT1_CHECK(SpawnHeading(DEFAULT_SPAWN_FACING, 0, true, false, params, next) == 0);
+	KT1_CHECK(SpawnHeading(DEFAULT_SPAWN_FACING, 0, false, true, params, next) == 0);
+	KT1_CHECK(draws == 0);
+	KT1_CHECK(SpawnHeading(DEFAULT_SPAWN_FACING, 0, false, false, params, next) == 32767);
+	KT1_CHECK(draws == 1);
+}
+
 KT1_CASE("LIFE-HEALTH-UPDATE", "02-023/024/083: a completion observes new health, invalid fields make no changes") {
 	struct Unit {
 		float health = 5, maxHealth = 100, captureProgress = 0, paralyzeDamage = 0, buildProgress = 0;

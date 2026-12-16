@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartRule.h"
 #include "Map/Ground.h"
@@ -43,7 +44,7 @@ bool Put(int32_t def, float x, float z, int32_t team) {
 	bi.pos = at;
 	CFeature* feature = nullptr;
 	if (CGameHelper::TestUnitBuildSquare(bi, feature, -1, true) <= CGameHelper::BUILDSQUARE_OCCUPIED) return false;
-	return Doors::Create(d, at.x, at.y, at.z, FACING_SOUTH, team) != nullptr;
+	return Doors::Create(d, at.x, at.y, at.z, Core::Lifecycle::DEFAULT_SPAWN_FACING, team) != nullptr;
 }
 
 } // namespace
@@ -89,7 +90,7 @@ int32_t MatchStart::Spawn(const StartArmy& army, bool base, const std::vector<MS
 	const UnitDef* d = army.unit >= 0 ? unitDefHandler->GetUnitDefByID(army.unit) : nullptr;
 	if (it == state.spawned.end() || d == nullptr || it->second.x < 0) return Doors::NO_UNIT;
 	const float x = it->second.x, z = it->second.z;
-	CUnit* u = Doors::Create(d, x, CGround::GetHeightReal(x, z), z, FACING_SOUTH, army.team);
+	CUnit* u = Doors::Create(d, x, CGround::GetHeightReal(x, z), z, Core::Lifecycle::DEFAULT_SPAWN_FACING, army.team);
 	const float dx = MapX() / 2 - x, dz = MapZ() / 2 - z;   // DESIGN: the middle
 	const float len = math::sqrt(dx * dx + dz * dz);
 	if (u != nullptr && len > 0) u->ForcedSpin(float3(dx / len, 0.0f, dz / len).SafeNormalize());

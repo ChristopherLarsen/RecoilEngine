@@ -20,6 +20,7 @@
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Game/SupComBuildSnap.h"
 #include "Game/KT1/Core/Placement/TerrainHeights.h"
 #include <cmath>
@@ -191,7 +192,7 @@ void CUnitLoader::ParseAndExecuteGiveUnitsCommand(const std::vector<std::string>
 		return;
 	}
 
-	const auto facing = KT1::Core::MatchGuard::GiveFacing(args.back(), amount, FACING_SOUTH);
+	const auto facing = KT1::Core::MatchGuard::GiveFacing(args.back(), amount, KT1::Core::Lifecycle::DEFAULT_SPAWN_FACING);
 	if (facing) GiveUnits(objectName, pos, amount, team, featureAllyTeam, *facing);
 }
 
@@ -231,7 +232,7 @@ void CUnitLoader::GiveUnits(const std::string& objectName, float3 pos, int amoun
 
 				-1,
 				team,
-				FACING_SOUTH,
+				facing,
 
 				false,
 				true,

@@ -16,6 +16,7 @@
 #include <algorithm>
 
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Lifecycle/Lifecycle.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/KT1/KT1Register.h"
@@ -122,7 +123,7 @@ int32_t MatchStart::Prebuilt(int32_t team, const std::vector<int32_t>& defs) {
 		if (d == nullptr) continue;
 		const float x = it->second.x + static_cast<float>(k) * PREBUILT_GAP, z = it->second.z + PREBUILT_Z;
 		const float3 at = CGameHelper::Pos2BuildPos({d, float3(x, CGround::GetHeightReal(x, z), z), FACING_SOUTH}, true);
-		if (Doors::Create(d, at.x, at.y, at.z, FACING_SOUTH, team) != nullptr) made = made + 1;
+		if (Doors::Create(d, at.x, at.y, at.z, Core::Lifecycle::DEFAULT_SPAWN_FACING, team) != nullptr) made = made + 1;
 	}
 	return made;
 }

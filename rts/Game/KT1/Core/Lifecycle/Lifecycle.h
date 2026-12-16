@@ -10,6 +10,17 @@
 
 namespace KT1::Core::Lifecycle {
 
+// 02-007: keep the implicit south default distinct from an explicit
+// south order. The footprint still uses south for the implicit case.
+constexpr int DEFAULT_SPAWN_FACING = -4;
+template<class Params, class Random>
+inline int SpawnHeading(int facing, int heading, bool built, bool factory, const Params& params, Random random) {
+	if (facing != DEFAULT_SPAWN_FACING || built || factory) return heading;
+	const auto it = params.find("kt1_spawn_rot_random");
+	if (it == params.end() || it->second != "1") return heading;
+	return static_cast<int>(random(65536)) - 32768;   // signed 16-bit engine heading
+}
+
 // 02-091, 13-104. A completed unit can still be waiting for rollout. Only an
 // unfinished job dies. CreditCargo must see the link, death callbacks must not.
 template<class Unit, class Credit>
