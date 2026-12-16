@@ -1,9 +1,39 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/HudSession/Controls.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
 
 using namespace KT1::Core::HudSession;
+
+KT1_CASE("HUD-SESSION-CONTROLS", "18-040: the tab row and map controls retain their choices through F11") {
+	Controls controls;
+	const auto visible = [&](bool hidden) {
+		std::map<std::string, bool> parts;
+		controls.Paint(hidden, [&](const char* id, bool on) { parts[id] = on; });
+		return parts;
+	};
+	const auto initial = visible(false);
+	KT1_CHECK(initial.at("session") && initial.at("pingbar") && initial.at("sc-eye"));
+	KT1_CHECK(controls.Toggle(Group::Map, false));
+	const auto tabs = visible(false);
+	KT1_CHECK(tabs.at("session") && !tabs.at("pingbar") && !tabs.at("sc-eye"));
+	const auto none = visible(true);
+	KT1_CHECK(!none.at("session") && !none.at("pingbar") && !none.at("sc-eye"));
+	KT1_CHECK(!controls.Toggle(Group::Tabs, true) && !controls.Toggle(Group::Map, true));
+	KT1_CHECK(visible(false) == tabs);
+	KT1_CHECK(controls.Toggle(Group::Tabs, false) && visible(false) == none);
+	controls.Reveal(false);   // Menu or Relations brings back the session row.
+	KT1_CHECK(visible(false) == tabs);
+	controls.Reveal(true);   // Visibility also brings back the map controls.
+	KT1_CHECK(visible(false) == initial);
+	KT1_CHECK(controls.Toggle(Group::Tabs, false));
+	const auto map = visible(false);
+	KT1_CHECK(!map.at("session") && map.at("pingbar") && !map.at("sc-eye"));
+	KT1_CHECK(visible(true) == none && visible(false) == map);
+	KT1_CHECK(controls.Toggle(Group::Map, false) && visible(false) == none);
+	KT1_CHECK(controls.Toggle(Group::Map, false) && visible(false) == initial);
+}
 
 KT1_CASE("HUD-SESSION-PAUSE", "who may pause and resume") {
 	PauseState s;

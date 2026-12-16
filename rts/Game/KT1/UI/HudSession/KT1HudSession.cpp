@@ -2,6 +2,7 @@
 // U06: the session cluster's game menu, the pause rules and the paused badge (code/LuaUI/Widgets/hud_session.lua). The
 // game-over panel's texts are asked for by key (i18n.lua is not native yet).
 
+#include "Game/KT1/Core/HudSession/Controls.h"
 #include "Game/KT1/Core/HudSession/Pause.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -27,8 +28,11 @@ protected:
 		return {-40, {   // DESIGN: the widget's layer
 			{"api", "hudSession.MenuOpen", "menuopen"},
 			{"api", "hudSession.SetMenu", "menu"},
+			{"api", "hudSession.Reveal", "reveal"},
 			{"api", "hudSession.Paused", "paused"},
 			{"action", "menu", "menu"},
+			{"action", "tabdisplay", "tabs"},
+			{"action", "multifunction", "maptools"},
 			{"action", "pausegame", "pause"},
 			{"on", "hidden", "hidden"},
 			{"callin", "GamePaused", "gamepaused"},
@@ -40,6 +44,7 @@ protected:
 	void Attach() override {
 		menuOpen = false;
 		paused = M::Paused();
+		PaintControls();
 		OnClick("sc-menu", [this] { SetMenu(!menuOpen); });
 		OnClick("gm-resume", [this] { SetMenu(false); });
 		// menu items run only once the drop-down has closed (RE UI-516)
@@ -63,14 +68,17 @@ protected:
 		}
 	}
 	int Event(const std::string& name) override {
-		if (name == "menu") SetMenu(ArgNil(0) ? !menuOpen : ArgBool(0));
+		if (name == "tabs") ToggleControls(S::Group::Tabs);
+		else if (name == "maptools") ToggleControls(S::Group::Map);
+		else if (name == "reveal") Reveal(ArgBool(0));
+		else if (name == "menu") SetMenu(ArgNil(0) ? !menuOpen : ArgBool(0));
 		else if (name == "menuopen") {
 			lua_pushboolean(L, menuOpen);
 			return 1;
 		} else if (name == "allowance") few = ArgNumber(0, few);
 		else if (name == "pause") TogglePause();
 		else if (name == "hidden") {
-			Class("session", "hidden", hidden);
+			PaintControls();
 			SetMenu(menuOpen);
 			ShowPaused();
 		} else if (name == "gamepaused") GamePaused(static_cast<int>(ArgNumber(0, -1)), ArgBool(1));
@@ -88,6 +96,35 @@ protected:
 	}
 
 private:
+	void PaintControls() {
+		controls.Paint(hidden, [](const char* id, bool show) {
+			if (auto* e = HudKit::El(id)) {
+				e->SetClass("hidden", !show);
+				// Layout C specifies display on the ping strip and session buttons more strongly than .hidden.
+				if (show) e->RemoveProperty("display");
+				else e->SetProperty("display", "none");
+			}
+		});
+	}
+	void Reveal(bool tools) {
+		if (hidden) return;
+		controls.Reveal(tools);
+		PaintControls();
+	}
+	void ToggleControls(S::Group group) {
+		if (!controls.Toggle(group, hidden)) return;
+		if (group == S::Group::Tabs && !controls.tabs) {
+			SetMenu(false);
+			Call("WG.hudRelations.Close");
+			Call("WG.hudFps.SetOpen", {false});
+			Call("WG.hudTools.SetOpen", {false});
+		} else if (group == S::Group::Map && !controls.map) {
+			Call("WG.hudPings.Cancel");
+			Call("WG.hudTools.SetOpen", {false});
+		}
+		PaintControls();
+	}
+
 	// the winning allied teams are the arguments
 	void Ended() {
 		gameOver = true;
@@ -104,6 +141,12 @@ private:
 		Call("WG.hudNative.Ask", {std::string(NAME), std::string(id), std::string("text"), key});
 	}
 	void SetMenu(bool open) {
+		if (open && !menuOpen) {
+			if (hidden) return;
+			Reveal(false);
+			Call("WG.hudRelations.Close");
+			Call("WG.hudTools.SetOpen", {false});
+		}
 		menuOpen = open;
 		Class("gamemenu", "hidden", !open || hidden);
 		Class("sc-menu", "on", open);
@@ -166,6 +209,7 @@ private:
 		ShowPauseControl();
 	}
 
+	S::Controls controls;
 	bool menuOpen = false, paused = false, gameOver = false;
 	float used = 0.0f, few = 0.0f;
 	int pausedBy = -1;

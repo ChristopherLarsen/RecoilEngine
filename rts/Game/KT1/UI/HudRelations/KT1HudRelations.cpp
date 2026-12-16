@@ -30,6 +30,7 @@ protected:
 	HudKit::Entry Doors() const override {
 		return {-37, {   // DESIGN: the widget's layer
 			{"api", "hudRelations.Toggle", "toggle"},
+			{"api", "hudRelations.Close", "close"},
 			{"api", "hudRelations.IsOpen", "open"},
 			{"api", "hudRelations.ShareAmount", "shareamount"},
 			{"api", "hudRelations.Give", "give"},
@@ -70,6 +71,7 @@ protected:
 	int Event(const std::string& name) override {
 		const int team = static_cast<int>(ArgNumber(0));
 		if (name == "toggle") Toggle();
+		else if (name == "close") Close();
 		else if (name == "open") {
 			lua_pushboolean(L, open);
 			return 1;
@@ -161,6 +163,8 @@ private:
 		}
 		if (!Available() || hidden) return;
 		Call("WG.hudSession.SetMenu", {false});   // menu and relations exclude each other
+		Call("WG.hudSession.Reveal", {false});
+		Call("WG.hudTools.SetOpen", {false});
 		open = true;
 		lastRml.reset();
 		Render();

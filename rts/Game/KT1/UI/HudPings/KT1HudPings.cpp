@@ -66,6 +66,7 @@ protected:
 			{"action", "ping_alert", "ping", {"=alert"}}, {"action", "ping_move", "ping", {"=move"}}, {"action", "ping_attack", "ping", {"=attack"}},
 			{"action", "marker", "marker"}, {"action", "rename_unit", "renameunit"},   // UI-T17
 			{"api", "hudPings.Ping", "ping"}, {"api", "hudPings.Marker", "marker"}, {"api", "hudPings.Goto", "goto"},
+			{"api", "hudPings.Cancel", "cancel"},
 			{"api", "hudPings.Markers", "markers"}, {"api", "hudPings.Pings", "pings"}, {"api", "hudPings.Rename", "rename"},
 			{"api", "hudPings.Move", "move"}, {"api", "hudPings.Delete", "delete"}, {"api", "hudPings.Renew", "renew"},
 			{"callin", "MousePress", "press"}, {"callin", "MouseRelease", "release"},
@@ -87,6 +88,7 @@ protected:
 	}
 	int Event(const std::string& name) override {
 		if (name == "world") World();
+		else if (name == "cancel") armed.clear();
 		else if (name == "screen") Names();
 		else if (name == "press") {
 			lua_pushboolean(L, Grab(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));

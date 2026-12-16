@@ -88,7 +88,10 @@ private:
 		since = EVERY;
 	}
 	void SetOpen(bool now) {
+		if (now && hidden) return;
+		if (now) Call("WG.hudSession.Reveal", {true});
 		open = now;
+		if (!now) HudKit::Class("rfpanel", "hidden", true);
 		Refresh();
 	}
 	void Refresh() {
