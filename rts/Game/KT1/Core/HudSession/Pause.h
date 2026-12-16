@@ -55,7 +55,8 @@ struct Client {
 	bool votable = true, observer = false, self = false;
 };
 
-constexpr float SLOW_LOAD = 0.9f;     // PLACEHOLDER: share of a frame's time spent simulating that counts as slow
+constexpr float SLOW_LOAD = 0.75f;    // GameServer::LagProtection target in most-loaded mode
+constexpr float VOTE_RETRY_S = 5.0f;  // A rejected command has no server notice.
 constexpr float SLOW_PACE = 0.9f;     // PLACEHOLDER: the game runs this far under its set speed
 constexpr float GONE_S = 10.0f;       // PLACEHOLDER: seconds the overlay stays open naming a peer that just disconnected (18-109)
 constexpr float SLOW_S = 5.0f;        // PLACEHOLDER: seconds of both before the overlay names the computer
@@ -119,23 +120,69 @@ inline std::string DesyncNotice(const std::string& line, bool ignore) {
 
 class Connection {
 public:
+	bool RequestVote(int id, float now) {
+		const auto [it, fresh] = ballots.try_emplace(id, Ballot{now});
+		if (!fresh && !it->second.Retry(now)) return false;
+		it->second.sent = now;
+		return true;
+	}
+
+	// Only the server's count for our own outstanding vote changes Pending to Voted.
+	bool ConfirmVote(std::string_view line, const std::vector<Client>& clients) {
+		if (ballots.empty()) return false;
+		const auto me = std::find_if(clients.begin(), clients.end(), [](const Client& c) { return c.self; });
+		if (me == clients.end() || !line.starts_with(me->name + " voted to drop ")) return false;
+		for (const auto& c: clients) {
+			const auto it = ballots.find(c.id);
+			if (it == ballots.end() || it->second.counted) continue;
+			const auto prefix = me->name + " voted to drop " + c.name + " (";
+			if (!line.starts_with(prefix) || !line.ends_with(')')) continue;
+			const auto tally = line.substr(prefix.size(), line.size() - prefix.size() - 1);
+			const auto of = tally.find(" of ");
+			const auto digits = [](std::string_view s) { return !s.empty() && s.find_first_not_of("0123456789") == std::string_view::npos; };
+			if (of == std::string_view::npos || !digits(tally.substr(0, of)) || !digits(tally.substr(of + 4))) continue;
+			it->second.counted = true;
+			return true;
+		}
+		return false;
+	}
+
 	// behind: the game is running under its set speed
-	ConnectionPage Render(const std::vector<Client>& clients, float now, float grace, bool behind = false) {
+	ConnectionPage Render(const std::vector<Client>& clients, float now, float grace, bool behind = false, bool paused = false) {
 		ConnectionPage page;
+		std::erase_if(ballots, [&](const auto& entry) {
+			return std::none_of(clients.begin(), clients.end(), [&](const Client& c) {
+				return c.id == entry.first && c.active && c.votable && !c.self && !c.observer && c.ping >= grace;
+			});
+		});
+		float peak = SLOW_LOAD;
+		for (const auto& c: clients)
+			if (c.active && !c.observer && c.ping < SILENT_S) peak = std::max(peak, c.load);
 		page.rml = "<div class=\"dlg-title\">Connection</div><div id=\"cn-clients\" style=\"max-height: 280dp; overflow-y: auto;\">";
 		int row = 0;
 		for (const auto& c: clients) {
 			++row;
 			const bool silent = c.active && !c.self && !c.observer && c.ping >= SILENT_S;
-			float seconds = 0.0f;
-			if (silent) seconds = now - since.try_emplace(c.id, now).first->second + SILENT_S;
-			else since.erase(c.id);
+			// ReportPing sends the actual wall-time silence. Local UI time may run
+			// ahead of the host or miss the start of a new silent interval.
+			const float seconds = silent ? c.ping : 0.0f;
 			const bool vote = c.active && c.votable && !c.self && !c.observer;
-			const bool drop = vote && silent && seconds >= grace;
+			const auto ballot = ballots.find(c.id);
+			const bool retry = ballot != ballots.end() && ballot->second.Retry(now);
+			const bool drop = vote && !paused && silent && seconds >= grace && (ballot == ballots.end() || retry);
+			const char* label = "Vote";
+			const char* tip = "Vote to drop";
+			if (retry) {
+				label = "Retry";
+				tip = "No confirmation received";
+			} else if (ballot != ballots.end()) {
+				label = ballot->second.counted ? "Voted" : "Pending";
+				tip = ballot->second.counted ? "Vote counted" : "Waiting for server";
+			}
 			auto& past = history[c.id];
 			if (c.active) past.Add(c.ping);
 			past.longest = std::max(past.longest, seconds);
-			const bool slow = Slow(c, now, behind && !silent && !c.observer);
+			const bool slow = Slow(c, now, behind && !paused && !silent && !c.observer && c.load >= peak);
 			// PARITY (18-109, UpdateDisconnectDialog): a live peer that drops out opens the dialog and names who left
 			bool gone = false;
 			if (c.active) {
@@ -152,13 +199,13 @@ public:
 			page.rml += "<div class=\"cn-row\"><span class=\"cn-name" + highlight + "\">" + HudKit::Esc(c.name)
 				+ (c.dead ? " (defeated)" : c.observer ? " (observer)" : "")
 				+ "</span><span class=\"cn-state\">" + state + "</span>"
-				+ (vote ? HudKit::Fmt("<span class=\"ksmall%s\" id=\"cn-drop-%d\" tip=\"Vote to drop\">Vote</span>", drop ? "" : " disabled", row) : std::string()) + "</div>" + past.Rml();
+				+ (vote ? HudKit::Fmt("<span class=\"ksmall%s\" id=\"cn-drop-%d\" tip=\"%s\">%s</span>", drop ? "" : " disabled", row, tip, label) : std::string()) + "</div>" + past.Rml();
 		}
 		page.rml += "</div>";
 		return page;
 	}
 	void Clear() {
-		since.clear();
+		ballots.clear();
 		wasActive.clear();
 		goneSince.clear();
 		history.clear();
@@ -174,7 +221,12 @@ private:
 		return now - slowSince.try_emplace(c.id, now).first->second >= SLOW_S;
 	}
 
-	std::map<int, float> since;       // player -> first seen silent
+	struct Ballot {
+		float sent;
+		bool counted = false;
+		bool Retry(float now) const { return !counted && now - sent >= VOTE_RETRY_S; }
+	};
+	std::map<int, Ballot> ballots;
 	std::map<int, PingHistory> history;
 	std::map<int, float> slowSince;   // player -> first seen holding the game back
 	std::set<int> wasActive;          // players seen connected

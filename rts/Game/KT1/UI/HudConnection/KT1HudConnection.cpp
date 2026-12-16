@@ -97,7 +97,9 @@ protected:
 			for (int i = 0; !ArgNil(i); i += FIELDS)
 				feed->push_back({i / FIELDS + 1, ArgString(i), ArgNumber(i + 1), ArgBool(i + 2), ArgBool(i + 3)});   // DESIGN: argument place or text format
 		} else if (name == "console") {
-			if (const auto line = ArgString(0); desync.empty() && !S::DesyncWho(line).empty() && !ProfileIs("hideDesyncWarnings", true)) {
+			const auto line = ArgString(0);
+			if (connection.ConfirmVote(line, clients)) Refresh();
+			if (desync.empty() && !S::DesyncWho(line).empty() && !ProfileIs("hideDesyncWarnings", true)) {
 				desync = line;
 				Refresh();
 			}
@@ -319,7 +321,7 @@ private:
 	void Refresh() {
 		clients = Clients();
 		const bool behind = !HudMatch::Paused() && HudMatch::ActualSpeed() < HudMatch::WantedSpeed() * S::SLOW_PACE;
-		auto page = connection.Render(clients, HudKit::Now(), S::VoteDelay(HudMatch::ModOption), behind);
+		auto page = connection.Render(clients, HudKit::Now(), S::VoteDelay(HudMatch::ModOption), behind, HudMatch::Paused());
 		if (!desync.empty()) page.rml += S::DesyncNotice(desync, ProfileIs("hideDesyncWarnings", true));
 		const bool asked = S::ConnectionAsk::open;
 		const bool want = page.lagging > 0 || !desync.empty() || asked;
@@ -351,9 +353,13 @@ private:
 		});
 		for (size_t i = 0; i < clients.size(); ++i) {
 			OnClick("cn-drop-" + std::to_string(i + 1), [this, i] {
-				if (i >= clients.size() || !canDrop[i]) return;
-				Command("kt1eject " + std::to_string(clients[i].id));
-				LOG("[HUD] vote to drop %s", clients[i].name.c_str());
+				if (i >= clients.size() || !canDrop[i] || feed || HudMatch::Paused() || HudMatch::Spectating()) return;
+				const auto target = HudMatch::Player(clients[i].id);
+				if (!target || !target->active || target->spectator || target->ping < S::VoteDelay(HudMatch::ModOption)) return;
+				if (!connection.RequestVote(target->id, HudKit::Now())) return;
+				Command("kt1eject " + std::to_string(target->id));
+				LOG("[HUD] vote to drop %s", target->name.c_str());
+				Refresh();
 			});
 		}
 	}

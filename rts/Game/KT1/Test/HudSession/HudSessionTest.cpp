@@ -94,6 +94,8 @@ KT1_CASE("HUD-CONNECTION-REJOIN", "18-109/114: a returning player can go silent 
 	peers[0].active = true;
 	peers[0].ping = SILENT_S;
 	KT1_CHECK_EQ(page(20).lagging, 1);
+	KT1_CHECK(!page(29).canDrop.front());   // a stale 3s report cannot advance on local time
+	peers[0].ping = 10.0f;
 	KT1_CHECK(page(30).canDrop.front());
 	peers[0].ping = 0.05f;
 	KT1_CHECK_EQ(page(31).lagging, 0);
@@ -124,14 +126,55 @@ KT1_CASE("HUD-CONNECTION-ROLES", "24-017/018/089: the local player and observers
 	KT1_CHECK(page.rml.find("cn-drop-") == std::string::npos);
 }
 
+KT1_CASE("HUD-CONNECTION-VOTE", "24-089: suppress repeated votes until recovery and allow retry without a server count") {
+	Connection c;
+	std::vector<Client> peers{{1, "Own", 0.1f, true, false, 0, true, false, true}, {2, "Lee A", 10.0f, true, false}};
+	const auto page = [&](float now) { return c.Render(peers, now, 10); };
+	KT1_CHECK(!c.Render(peers, 0, 10, false, true).canDrop[1]);
+	KT1_CHECK(page(1).canDrop[1]);
+	KT1_CHECK(c.RequestVote(2, 1) && !c.RequestVote(2, 1));
+	const auto pending = page(2);
+	KT1_CHECK(!pending.canDrop[1] && pending.rml.find(">Pending<") != std::string::npos);
+	KT1_CHECK(!c.ConfirmVote("<Bob> Own voted to drop Lee A (1 of 3)", peers));
+	KT1_CHECK(!c.ConfirmVote("Own voted to drop Lee (1 of 3)", peers));
+	KT1_CHECK(!c.ConfirmVote("Own voted to drop Lee A (oops)", peers));
+	KT1_CHECK(c.ConfirmVote("Own voted to drop Lee A (1 of 3)", peers));
+	const auto counted = page(20);
+	KT1_CHECK(!counted.canDrop[1] && counted.rml.find(">Voted<") != std::string::npos);
+	peers[1].ping = 0.03f;
+	KT1_CHECK(page(21).rml.find(">Voted<") == std::string::npos);
+	peers[1].ping = 10.0f;
+	KT1_CHECK(page(31).canDrop[1] && c.RequestVote(2, 31));
+	const auto retry = page(31 + VOTE_RETRY_S);
+	KT1_CHECK(retry.canDrop[1] && retry.rml.find(">Retry<") != std::string::npos);
+	KT1_CHECK(c.ConfirmVote("Own voted to drop Lee A (1 of 3)", peers));  // late acknowledgement
+	KT1_CHECK(!page(40).canDrop[1]);
+	peers[1].active = false;
+	KT1_CHECK(page(41).rml.find(">Voted<") == std::string::npos);
+}
+
+KT1_CASE("HUD-CONNECTION-PACE", "24-001: sustained slowdown names the most loaded active player and clears on recovery") {
+	Connection c;
+	const std::vector<Client> peers{{1, "Ann", 0.05f, true, false, 0.75f}, {2, "Bo", 0.05f, true, false, 0.8f},
+		{3, "Viewer", 0.05f, true, false, 1.0f, true, true}};
+	KT1_CHECK_EQ(c.Render(peers, 0, 10, true).lagging, 0);
+	const auto page = c.Render(peers, SLOW_S, 10, true);
+	KT1_CHECK_EQ(page.lagging, 1);
+	KT1_CHECK(page.rml.find("cn-lag\">Bo</span>") != std::string::npos);
+	KT1_CHECK(page.rml.find("slow computer") != std::string::npos);
+	KT1_CHECK_EQ(c.Render(peers, SLOW_S + 1, 10).lagging, 0);
+	KT1_CHECK_EQ(c.Render(peers, SLOW_S + 2, 10, true).lagging, 0);
+}
+
 KT1_CASE("HUD-CONNECTION-PAGE", "silent clients open the overlay, count their silence and become droppable after the grace") {
 	Connection c;
-	const std::vector<Client> clients{{1, "Ann", 0.05f, true, false}, {2, "Bob", 4.0f, true, true}, {3, "Cid", 0.0f, false, false}};
+	std::vector<Client> clients{{1, "Ann", 0.05f, true, false}, {2, "Bob", 4.0f, true, true}, {3, "Cid", 0.0f, false, false}};
 	auto page = c.Render(clients, 100.0f, 10.0f);
 	KT1_CHECK_EQ(page.lagging, 1);
-	KT1_CHECK(page.rml.find("50 ms") != std::string::npos && page.rml.find("silent 3 s") != std::string::npos);
+	KT1_CHECK(page.rml.find("50 ms") != std::string::npos && page.rml.find("silent 4 s") != std::string::npos);
 	KT1_CHECK(page.rml.find("Bob (defeated)") != std::string::npos && page.rml.find("not connected") != std::string::npos);
 	KT1_CHECK(!page.canDrop[1]);
+	clients[1].ping = 10.5f;
 	page = c.Render(clients, 107.5f, 10.0f);
 	KT1_CHECK(page.canDrop[1] && !page.canDrop[0] && !page.canDrop[2] && page.rml.find("silent 10 s") != std::string::npos);
 	KT1_CHECK_EQ(DropGrace("strict"), 10.0f);
