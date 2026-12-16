@@ -8,6 +8,7 @@
 #include "Game/KT1/Draw/Decals/DecalRequest.h"
 #include "Game/KT1/Draw/Decals/Dressing.h"
 #include "Game/KT1/Draw/Decals/TrackMarks.h"
+#include "Game/KT1/Draw/Decals/StructurePlate.h"
 
 #include <algorithm>
 #include <cmath>
@@ -55,6 +56,20 @@ struct ScorchRig {
 	}
 };
 } // namespace
+
+KT1_CASE("DEC-PLATE", "faction pads have feathered corners, raised rims and an independent relief cut") {
+	KT1_CHECK(Near(Plate::ReliefCut(1125.0f), 337.5f));
+	KT1_CHECK(Plate::ReliefCut(0.0f) == 0.0f);
+	KT1_CHECK(Plate::Name("T1-PGEN-A") != Plate::Name("T1-PGEN-Z"));
+	KT1_CHECK(Plate::Name("") == Plate::Name("T1-PGEN-A"));
+	for (char side: Plate::FACTIONS) {
+		KT1_CHECK(Plate::Sample(side, 0, 0, false)[3] == 0);
+		KT1_CHECK(Plate::Sample(side, 64, 64, false)[3] > 0);
+		const auto left = Plate::Sample(side, 8, 64, true);
+		const auto right = Plate::Sample(side, 119, 64, true);
+		KT1_CHECK(left[0] < 128 && right[0] > 128 && left[2] == right[2]);
+	}
+}
 
 KT1_CASE("DEC-TIER", "scorch tiers by area and damage as gfx_scorch.lua") {
 	const ScorchConfig c;

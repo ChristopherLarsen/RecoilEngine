@@ -3,6 +3,7 @@
 // and the structure plates' cut-offs for the ground decals (RND-006 v4 R3, R5).
 
 #include "ViewObjects.h"
+#include "Game/KT1/Draw/Decals/StructurePlate.h"
 
 #include "Rendering/Env/Decals/SupComDecalCut.h"
 #include "System/Config/ConfigHandler.h"
@@ -17,8 +18,7 @@ namespace {
 constexpr float NOT_LISTED = -1;
 // RND-006 R5: a plate's cut-off is a share of the model's detail-level cut-offs. Our models have one level, whose cut-off is the
 // model removal zoom of CAM-003 R3 (unitZoom; no per-model LOD distances exist), so the single-level factors apply.
-constexpr float PLATE_COLOUR_SINGLE = 0.75f;     // PARITY:G0-DRAWZOOM-v4 structure_plate.colour_factor_single_level
-constexpr float PLATE_RELIEF_SINGLE = 0.225f;    // PARITY:G0-DRAWZOOM-v4 structure_plate.relief_factor_single_level (no relief-only plate yet)
+constexpr float PLATE_COLOUR_SINGLE = FxDecals::Plate::COLOUR;
 
 } // namespace
 
@@ -58,7 +58,6 @@ void ViewObjects::BuildZooms() {
 	SupComDecalCut::plateCut.assign(unitZoom.size(), 0.0f);
 	for (size_t i = 0; i < unitZoom.size(); ++i)
 		if (unitZoom[i] != NOT_LISTED && unitZoom[i] > 0.0f) SupComDecalCut::plateCut[i] = PLATE_COLOUR_SINGLE * unitZoom[i];
-	(void)PLATE_RELIEF_SINGLE;
 }
 
 namespace {
@@ -284,6 +283,7 @@ void ViewObjects::Release() {
 	if (s.decalsFar) SupComDecalCut::hidden = false;
 	SupComDecalCut::zoom = -1.0f;
 	SupComDecalCut::plateLandOnly = false;
+	SupComDecalCut::plateCut.clear();
 	s.decalsFar = false;
 }
 

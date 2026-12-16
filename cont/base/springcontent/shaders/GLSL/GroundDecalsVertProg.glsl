@@ -94,7 +94,7 @@ flat out mat3 vRotMat;
 #define vAlpha            vData1.x
 #define vGlow             vData1.y
 #define vDotElimExp       vData1.z
-// vData1.w - empty
+#define vRelief vData1.w // KT1: RND-006 R5, normal contribution on a structure plate
 #define vHeight           vData2.x
 #define vUVWrapDist       vData2.y
 #define vUVOffset         vData2.z
@@ -225,6 +225,7 @@ void main() {
 	float alphaMax = alpha - (curAdjustedFrame -        createFrameMax) * alphaFalloff;
 	alphaMax *= visMult;
 	vAlpha   *= visMult;
+	vRelief = 1.0;
 
 	// supcom: fade tracks and marked Lua decals with camera distance (strategic zoom); the cull below drops faded ones
 	if (distanceFade.y > distanceFade.x && ((decalType == 3u && distanceFade.z > 0.5) || (decalType == 4u && userDefined0.x > 0.5))) {
@@ -245,6 +246,8 @@ void main() {
 		float cutDist = (userDefined0.z > 0.5 && cutZoom >= 0.0) ? cutZoom : distance(cutCam, vec3(cutMid.x, HeightAtWorldPos(cutMid), cutMid.y));
 		float fadeFrac = userDefined0.w > 0.0 ? userDefined0.w : cutFade; // KT1 (TER-008): a decal's own fade start, else the global
 		float cut = 1.0 - smoothstep(userDefined0.y * fadeFrac, userDefined0.y, cutDist);
+		if (decalType == 1u && userDefined0.x > 0.0)
+			vRelief = 1.0 - smoothstep(userDefined0.x * fadeFrac, userDefined0.x, cutDist);
 		alphaMax *= cut;
 		vAlpha   *= cut;
 	}

@@ -72,7 +72,7 @@ out vec4 fragColor;
 #define vAlpha            vData1.x
 #define vGlow             vData1.y
 #define vDotElimExp       vData1.z
-// vData1.w - empty
+#define vRelief vData1.w // KT1: RND-006 R5
 #define vHeight           vData2.x
 #define vUVWrapDist       vData2.y
 #define vUVOffset         vData2.z
@@ -424,7 +424,8 @@ void main() {
 
 	mat3 TBN = mat3(T, B, N);
 
-	vec3 decalNormal = normalize(TBN * NORM2SNORM(normVal.xyz));
+	vec3 detail = mix(vec3(0.0, 0.0, 1.0), NORM2SNORM(normVal.xyz), vRelief);
+	vec3 decalNormal = normalize(TBN * detail);
 	float NdotL = max(dot(sunDir, decalNormal), 0.0);
 	vec3 diffuseTerm = NdotL * groundDiffuseColor;
 

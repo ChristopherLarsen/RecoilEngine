@@ -32,6 +32,7 @@
 #include "Rendering/Shaders/ShaderHandler.h"
 #include "Rendering/SupComFogMask.h"
 #include "Rendering/Env/Decals/SupComDecalCut.h"
+#include "Game/KT1/Draw/Decals/StructurePlate.h" // KT1 hook: structure pads
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Textures/ColorMap.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -243,7 +244,8 @@ void CGroundDecalHandler::AddBuildingDecalTextures()
 		return bm.CreateTexture();
 	};
 
-	auto ProcessDefs = [this](const auto& defsVector, const std::string& defName) {
+	bool pads = false;
+	auto ProcessDefs = [this, &pads](const auto& defsVector, const std::string& defName) {
 		for (const SolidObjectDef& soDef : defsVector) {
 			const SolidObjectDecalDef& decalDef = soDef.decalDef;
 
@@ -252,6 +254,11 @@ void CGroundDecalHandler::AddBuildingDecalTextures()
 
 			if (decalDef.groundDecalTypeName.empty())
 				continue;
+			if (decalDef.groundDecalTypeName == KT1::FxDecals::Plate::PLACEHOLDER) {
+				if (!pads) KT1::FxDecals::Plate::Populate<CBitmap>(*atlasTex);
+				pads = true;
+				continue;
+			}
 
 			const std::string mainTex =                    (decalDef.groundDecalTypeName);
 			const std::string normTex = GetExtraTextureName(decalDef.groundDecalTypeName);
@@ -950,6 +957,13 @@ void CGroundDecalHandler::MoveSolidObject(const CSolidObject* object, const floa
 	if (kt1Unit != nullptr && SupComDecalCut::plateLandOnly && midPointHeight <= 0.0f) // KT1 hook: RND-006 R5 none on or under water
 		return;
 
+	std::string plateName = decalDef.groundDecalTypeName;
+	if (kt1Unit != nullptr && plateName == KT1::FxDecals::Plate::PLACEHOLDER) {
+		const auto& params = kt1Unit->unitDef->customParams;
+		const auto code = params.find("eco_code");
+		plateName = KT1::FxDecals::Plate::Name(code == params.end() ? "" : code->second);
+	}
+
 	auto& decal = decals.emplace_back(GroundDecal{
 		.refHeight = 0.0f,
 		.minHeight = 0.0f,
@@ -959,8 +973,8 @@ void CGroundDecalHandler::MoveSolidObject(const CSolidObject* object, const floa
 		.posTR = posTR,
 		.posBR = posBR,
 		.posBL = posBL,
-		.texMainOffsets = static_cast<float4>(atlasTex->GetTexture(                   (decalDef.groundDecalTypeName), "%FB_MAIN%")),
-		.texNormOffsets = static_cast<float4>(atlasTex->GetTexture(GetExtraTextureName(decalDef.groundDecalTypeName), "%FB_NORM%")),
+		.texMainOffsets = static_cast<float4>(atlasTex->GetTexture(plateName, "%FB_MAIN%")),
+		.texNormOffsets = static_cast<float4>(atlasTex->GetTexture(GetExtraTextureName(plateName), "%FB_NORM%")),
 		.alpha = 1.0f,
 		.alphaFalloff = 0.0f,
 		.glow = 0.0f,
@@ -980,7 +994,8 @@ void CGroundDecalHandler::MoveSolidObject(const CSolidObject* object, const floa
 		.glowColorMap = { SColor{0.0f, 0.0f, 0.0f, 0.0f}, SColor{0.0f, 0.0f, 0.0f, 0.0f} }
 	});
 	if (kt1Unit != nullptr) // KT1 hook: RND-006 R5 plate cut-off by zoom
-		if (const float kt1Cut = SupComDecalCut::Of(SupComDecalCut::plateCut, kt1Unit->unitDef->id); kt1Cut > 0.0f) decal.userDefined[0] = float4(0.0f, kt1Cut, 1.0f, 0.0f);
+		if (const float kt1Cut = SupComDecalCut::Of(SupComDecalCut::plateCut, kt1Unit->unitDef->id); kt1Cut > 0.0f)
+			decal.userDefined[0] = float4(KT1::FxDecals::Plate::ReliefCut(kt1Cut), kt1Cut, 1.0f, 0.0f);
 
 	decalsUpdateList.EmplaceBackUpdate();
 	idToPos[decal.info.id] = decals.size() - 1;
