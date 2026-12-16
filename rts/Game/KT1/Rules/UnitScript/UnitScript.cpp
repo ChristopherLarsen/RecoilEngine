@@ -120,7 +120,9 @@ void CKT1UnitScript::NativeFrame(int f) {
 	}
 	if (s.dead) return;
 	if (definition->animated) {
-		if (f >= s.unit.wakeAt) Tick(f);
+		// A resting walker can sleep across an entire pickup or drop.
+		const bool changePose = s.func.d.cpose && ((unit->GetTransporter() != nullptr) != (s.func.s.carried != 0));
+		if (f >= s.unit.wakeAt || changePose) Tick(f);
 		if (definition->hasRam) RamFrame(f);
 		if (definition->hasRadar) RadarFrame(f);
 		Scrollers(f);   // every frame, not Tick: its idle back-off would stall manual and ping-pong
@@ -213,7 +215,7 @@ void CKT1UnitScript::Scrollers(int f) {
 	const int elapsed = std::max(0, f - tr.lastFrame);
 	tr.lastFrame = f;
 	const float start[2] = {tr.start[0], tr.start[1]}, end[2] = {tr.end[0], tr.end[1]};
-	US::Step(d, tr, {unit->pos.x, unit->pos.z, hd}, elapsed * US::SCROLL_RATE / GAME_SPEED);
+	US::Step(d, tr, {unit->pos.x, unit->pos.z, hd, unit->GetTransporter() != nullptr}, elapsed * US::SCROLL_RATE / GAME_SPEED);
 	if (tr.sent && tr.start[0] == start[0] && tr.start[1] == start[1] && tr.end[0] == end[0] && tr.end[1] == end[1]) return;
 	const bool treads = d.mode == US::ScrollMode::Thread && d.treadMask != 0;   // 20-015: slot 4 mode, slot 5 the tread pieces
 	const float values[6] = {tr.start[0], tr.start[1], tr.end[0], tr.end[1], treads ? US::SCROLL_TREADS : US::SCROLL_ALL,

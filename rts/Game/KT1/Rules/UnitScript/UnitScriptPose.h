@@ -67,6 +67,10 @@ struct Pose {
 		const float dt = std::max(1, f - U.lastFrame) / float(GAME_SPEED);
 		U.dt = dt;
 		U.lastFrame = f;
+		if (u->GetTransporter() != nullptr) {
+			Core::UnitScript::HoldCarriedMotion(U);
+			return;
+		}
 		const float x = u->pos.x, y = u->pos.y, z = u->pos.z;
 		const float hd = (float)u->heading * TAU / 65536.0f;   // DESIGN: engine heading units per turn
 		const bool known = U.sensed;
@@ -135,6 +139,13 @@ struct Pose {
 		const float tuck = Rad(TUCK_DEG);
 		for (size_t i = 0; i < U.legs.size(); ++i) {
 			if (carried == (U.legAng[i] == tuck)) continue;
+			if (carried) {
+				// Discard the last planted pose before folding the hips.
+				if (i < U.plantHip.size()) U.plantHip[i] = 0;
+				if (i < U.kneeAng.size()) U.kneeAng[i] = 0;
+				if (i < U.knees.size() && U.knees[i] >= 0) S->Turn(U.knees[i], 0, Rad(FOLD_DEG_S), 0);
+				if (i < U.feet.size() && U.feet[i] >= 0) S->Turn(U.feet[i], 0, Rad(FOLD_DEG_S), 0);
+			}
 			U.legAng[i] = carried ? tuck : 0.0f;
 			S->Turn(U.legs[i], 0, Rad(carried ? FOLD_DEG_S : DROP_DEG_S), U.legAng[i]);
 		}

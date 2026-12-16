@@ -47,6 +47,14 @@ inline void ReadLocomotion(const Desc& d, UnitAnim::UnitState& u, bool& submarin
 	u.transTime = d.Num("a_trans_time", UnitAnim::Transform::DEFAULT_TIME);
 }
 
+// 22-005: an attached unit is travelling with its carrier. Re-seed position
+// and terrain on release, so the drop offset never advances its own gait.
+inline void HoldCarriedMotion(UnitAnim::UnitState& u) {
+	u.sensed = u.ghSet = false;
+	u.rate = u.sl = u.sr = 0;
+	u.speed = u.vs = u.vsPrev = u.turn = u.acc = 0;
+}
+
 inline bool TransformPending(const UnitAnim::UnitState& u) {
 	return (u.transDeg != 0 || u.loco != u.locoWater) && u.transP != (u.transWant ? 1.0f : 0.0f);
 }

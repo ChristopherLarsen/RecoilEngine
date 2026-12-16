@@ -36,7 +36,7 @@ struct ScrollerTrack {
 	bool seeded = false, sent = false;
 };
 
-struct ScrollerIn { float x = 0, z = 0, heading = 0; };   // heading in radians (forward is sin/cos of it in XZ)
+struct ScrollerIn { float x = 0, z = 0, heading = 0; bool carried = false; };   // heading in radians (forward is sin/cos of it in XZ)
 
 inline void Step(const ScrollerDef& def, ScrollerTrack& t, const ScrollerIn& in, float dtTicks) {
 	if (!t.seeded) { t.prevX = in.x; t.prevZ = in.z; t.prevHeading = in.heading; t.seeded = true; }
@@ -68,6 +68,12 @@ inline void Step(const ScrollerDef& def, ScrollerTrack& t, const ScrollerIn& in,
 		break;
 	}
 	case ScrollMode::Thread: {
+		if (in.carried) {
+			// 22-005: settle both lanes and restart ground travel at the drop point.
+			t.start[0] = t.end[0]; t.start[1] = t.end[1];
+			t.seeded = false;
+			return;
+		}
 		if (in.x == t.prevX && in.z == t.prevZ) {   // no motion: no scroll, heading kept; the lanes settle (20-015: no drawn drift)
 			t.start[0] = t.end[0]; t.start[1] = t.end[1]; t.prevHeading = in.heading; return;
 		}

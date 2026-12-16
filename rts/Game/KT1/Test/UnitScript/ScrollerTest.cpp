@@ -53,6 +53,20 @@ KT1_CASE("UNITSCRIPT-SCROLL-TIMING", "ping-pong preserves fractional phase and c
 	KT1_CHECK(t.dir[1] && Near(t.count[1], 1));   // zero durations still take one tick per phase
 }
 
+KT1_CASE("UNITSCRIPT-CARRIED-TREADS", "22-005 transport flight and the drop displacement do not drive the treads") {
+	ScrollerDef d; d.mode = ScrollMode::Thread; d.mult = 1;
+	ScrollerTrack t;
+	Step(d, t, {}, 0);
+	Step(d, t, {0, 2, 0}, 1);
+	Step(d, t, {0, 10, 0, true}, 1);
+	Step(d, t, {90, 50, 1, true}, 1);
+	KT1_CHECK(Near(t.start[0], 2) && Near(t.start[1], 2));
+	Step(d, t, {100, 70, 0}, 1);
+	KT1_CHECK(Near(t.end[0], 2) && Near(t.end[1], 2));
+	Step(d, t, {100, 71, 0}, 1);
+	KT1_CHECK(Near(t.end[0], 3) && Near(t.end[1], 3));
+}
+
 KT1_CASE("UNITSCRIPT-SCROLL-TURN", "a heading change uses mean forward travel for the two tread lanes") {
 	ScrollerDef d; d.mode = ScrollMode::Thread; d.side = 1; d.mult = 1;
 	ScrollerTrack t;

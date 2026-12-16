@@ -93,6 +93,19 @@ KT1_CASE("ANM-001-WALK-STOP", "a backward walk drives the forward clip and sends
 	KT1_CHECK(StepLandCycle(u, true, false, true, 1).stopped && u.sl == 0 && u.sr == 0);
 }
 
+KT1_CASE("UNITSCRIPT-CARRIED-GAIT", "22-005 pickup holds the gait and invalidates the ground sample until release") {
+	using namespace KT1::Core::UnitAnim;
+	UnitState u;
+	u.sensed = u.ghSet = true;
+	u.speed = u.vs = u.vsPrev = u.turn = u.acc = 3;
+	u.rate = u.sl = u.sr = 1;
+	u.phase = 0.5f;
+	HoldCarriedMotion(u);
+	KT1_CHECK(!u.sensed && !u.ghSet && u.phase == 0.5f);
+	KT1_CHECK(u.rate == 0 && u.sl == 0 && u.sr == 0);
+	KT1_CHECK(u.speed == 0 && u.vs == 0 && u.vsPrev == 0 && u.acc == 0 && u.turn == 0);
+}
+
 KT1_CASE("UNITSCRIPT-02", "a charge runs once per target, or before every salvo") {
 	ShotDef d; d.charge = 0.5f;
 	ShotState s;
