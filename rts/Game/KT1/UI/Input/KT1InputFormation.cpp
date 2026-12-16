@@ -149,6 +149,7 @@ protected:
 			{"api", "hudFormation.AltFight", "altfight"},
 			{"api", "hudFormation.AtPoint", "atpoint"},
 			{"api", "hudFormation.CycleShape", "shape"},
+			{"api", "hudFormation.Shape", "pick"},
 			{"api", "hudFormation.Dragging", "dragging"},
 			{"api", "hudFormation.Ribboned", "ribboned"},
 			{"api", "hudFormation.LabelAlpha", "labelalpha"},
