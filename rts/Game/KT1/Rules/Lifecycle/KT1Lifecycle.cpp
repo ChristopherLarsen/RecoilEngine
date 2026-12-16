@@ -37,6 +37,7 @@
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 #include "Sim/Features/Feature.h"
@@ -379,9 +380,18 @@ private:
 
 	// 02-099: each unit keeps its own kill count
 	void Count(const CUnit* dead, const CUnit* by) {
-		if (dead == nullptr || by == nullptr || dead->beingBuilt || teamHandler.Ally(by->allyteam, dead->allyteam)) return;
-		CUnit* u = unitHandler.GetUnit(by->id);
-		if (u == nullptr) return;
+		if (dead == nullptr || dead->beingBuilt) return;
+		CUnit* u = nullptr;
+		if (by != nullptr) {
+			u = unitHandler.GetUnit(by->id);
+		} else {
+			// Impact cleanup has no attacker. Use the same lethal hit as team statistics.
+			Core::Damage::CrashKill k;
+			if (!Damage::CrashKillOf(dead->id, k)) return;
+			u = unitHandler.GetUnit(k.attacker);
+			if (u == nullptr || !LC::SameCrashAttacker(u->team, u->creationFrame, k.team, k.step)) return;
+		}
+		if (u == nullptr || teamHandler.Ally(u->allyteam, dead->allyteam)) return;
 		LuaRulesParams::Param& p = u->modParams["kills"];
 		p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_INLOS;
 		const float* had = std::get_if<float>(&p.value);

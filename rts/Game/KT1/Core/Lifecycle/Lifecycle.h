@@ -66,6 +66,11 @@ inline short SnapHeading(short from, short want, int step) {
 	return static_cast<short>(from + turns * step);
 }
 
+// A falling aircraft can outlive its attacker. Its slot may have been reassigned before impact.
+inline bool SameCrashAttacker(int team, int created, int creditedTeam, int hitFrame) {
+	return team == creditedTeam && created <= hitFrame;
+}
+
 // port 02-070 #3: a dead structure leaves a wreck (and is rebuilt) only when it has a wreck def and the
 // overkill (damage past zero health, as a share of max health) is at most `limit`
 inline bool LeavesWreck(bool hasWreck, float health, float maxHealth, float limit) {

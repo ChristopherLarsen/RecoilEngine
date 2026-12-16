@@ -95,6 +95,13 @@ KT1_CASE("LIFE-SNAP", "02-069 #3/#6: headings snap to whole steps from the start
 	KT1_CHECK(SnapHeading(100, 100 + 40000, 32768) == static_cast<short>(100 + 32768));
 }
 
+KT1_CASE("LIFE-CRASH-CREDIT", "02-079: credit survives the fall but never moves to a new unit or team") {
+	KT1_CHECK(SameCrashAttacker(0, 5, 0, 9));
+	KT1_CHECK(SameCrashAttacker(1, 9, 1, 9));
+	KT1_CHECK(!SameCrashAttacker(0, 10, 0, 9));
+	KT1_CHECK(!SameCrashAttacker(1, 5, 0, 9));
+}
+
 KT1_CASE("LIFE-WRECK", "02-070 #3: rebuilt only after a death that leaves a wreck") {
 	KT1_CHECK(LeavesWreck(true, -50.0f, 100.0f, 1.0f) && LeavesWreck(true, -100.0f, 100.0f, 1.0f) && LeavesWreck(true, 0.0f, 100.0f, 1.0f));
 	KT1_CHECK(!LeavesWreck(true, -101.0f, 100.0f, 1.0f) && !LeavesWreck(false, -1.0f, 100.0f, 1.0f) && !LeavesWreck(true, -1.0f, 0.0f, 1.0f));
