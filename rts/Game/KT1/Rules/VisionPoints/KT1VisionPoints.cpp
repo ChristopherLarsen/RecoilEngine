@@ -74,7 +74,6 @@ public:
 				DefNum(ud, "visionpoints", "rv_upkeep", 0), DefNum(ud, "visionpoints", "rv_cooldown", 0)};
 			anyViewer = anyViewer || rv[d].r > 0;
 		}
-		if (Economy::Active()) consumer = Economy::AddConsumer(NAME, this, &VisionPoints::Granted);
 		CommandHooks::AddFallback(NAME, FALLBACK_ORDER, [this](const CUnit* u, const Command& c, Faked) { return Order(u, c); });
 		// A transfer can happen between the order and its payment. Cancel the old
 		// owner's request even if the structure is switched on again immediately.
@@ -97,7 +96,12 @@ public:
 		for (const Pending& p : deaths) Add(p.team, p.x, p.z, p.r, p.s, false, f);
 		deaths.clear();
 		for (const int32_t id : state.Expire(f)) Drop(id);
-		if (anyViewer) Viewers(f);
+		if (anyViewer) {
+			// VisionPoints starts at 4004, before the economy exists (4620).
+			// Register on the first frame, before exposing any viewer commands.
+			if (consumer == 0 && Economy::Active()) consumer = Economy::AddConsumer(NAME, this, &VisionPoints::Granted);
+			Viewers(f);
+		}
 	}
 
 	void PushLua(lua_State* L) override {
