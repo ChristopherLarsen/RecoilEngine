@@ -27,6 +27,7 @@ KT1_CASE("DISSOLVE-SKIP", "below ren_MeshDissolveCutoff 0.2 the instance is not 
 
 KT1_CASE("DISSOLVE-OFF", "a zero band pops at the cutoff; the parity constants") {
 	KT1_CHECK(Alpha(234.9f, 235.0f, 0.0f, SKIP_BELOW) == 1.0f);
+	KT1_CHECK(Alpha(235.0f, 235.0f, 0.0f) == 1.0f && Alpha(235.0f, 235.0f, BAND) == 0.0f);
 	KT1_CHECK(Alpha(235.1f, 235.0f, 0.0f, SKIP_BELOW) == 0.0f);
 	KT1_CHECK(BAND == 20.0f && SKIP_BELOW == 0.2f);
 }

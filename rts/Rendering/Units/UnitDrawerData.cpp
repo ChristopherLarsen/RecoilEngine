@@ -355,7 +355,10 @@ void CUnitDrawerData::UpdateUnitIconState(CUnit* unit)
 		asIcon = asIcon && !unit->noDraw;
 		asIcon = asIcon && !unit->IsInVoid();
 
-		asIcon = asIcon && DrawAsIconByDistance(unit, (unit->pos - camera->GetPos()).SqLength());
+		// KT1: both icon modes must hand off at the same cutoff as the model shader.
+		asIcon = asIcon && (SupComModelCutoff::Enabled()
+			? SupComModelCutoff::HideModel(unit)
+			: DrawAsIconByDistance(unit, (unit->drawPos - camera->GetPos()).SqLength()));
 		// drawing icons is cheap but not free, avoid a perf-hit when many are offscreen
 		asIcon = asIcon && camera->InView(unit->drawMidPos, unit->GetDrawRadius());
 
@@ -390,7 +393,7 @@ void CUnitDrawerData::UpdateUnitIconStateScreen(CUnit* unit)
 	float limit = iconSizeBase / 2 * iconSizeMult;
 
 	// calculate unit's radius in screen space and compare with the size of the icon
-	float3 pos = unit->pos;
+	float3 pos = unit->drawPos;
 	float3 radiusPos = pos + camera->right * unit->radius;
 
 	pos = camera->CalcViewPortCoordinates(pos);

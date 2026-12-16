@@ -78,17 +78,12 @@ namespace SupComModelCutoff {
 	}
 
 	bool HideModel(const CUnit* unit) {
-		if (unit->unitDef == nullptr) return false;
-		if (!dissolveOn) return width > CutoffOf(unit);
-		return KT1::Core::MeshDissolve::Alpha(width, CutoffOf(unit), dissolveBand) <= 0.0f;   // 20-037: below 0.2 skipped
+		return DissolveAlpha(unit) <= 0.0f;   // keep the icon handoff in lockstep with the shader
 	}
 
 	float DissolveAlpha(const CUnit* unit) {
 		if (unit->unitDef == nullptr || !on) return 1.0f;
-		const float cutoff = CutoffOf(unit);
-		if (width > cutoff) return 0.0f;
-		if (!dissolveOn) return 1.0f;
-		return KT1::Core::MeshDissolve::Alpha(width, cutoff, dissolveBand);
+		return KT1::Core::MeshDissolve::Alpha(width, CutoffOf(unit), dissolveOn ? dissolveBand : 0.0f);
 	}
 
 	void WriteDissolve(const CUnit* unit) {

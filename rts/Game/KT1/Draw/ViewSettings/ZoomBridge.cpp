@@ -11,6 +11,8 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"
+#include "Game/KT1/Host/Fakes.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Projectiles/ExplosionGenerator.h"
 #include "Rendering/Units/SupComModelCutoff.h"
 #include "Sim/Units/UnitHandler.h"
@@ -186,22 +188,40 @@ int LReport(lua_State* L) {
 	return 0;
 }
 
+// A per-model cutoff gives away the model class, even if the caller only knows a radar blip.
+const CUnit* VisibleModel(lua_State* L, int id) {
+	const CUnit* u = unitHandler.GetUnit(id);
+	if (!u) return nullptr;
+	const bool visible = CLuaHandle::GetHandleReadAllyTeam(L) < 0 ? CLuaHandle::GetHandleFullRead(L) : LuaUtils::IsUnitInLos(L, u);
+	return visible && !Fakes::Is(u) ? u : nullptr;
+}
+bool VisibleFeature(lua_State* L, int id) {
+	const auto* f = featureHandler.GetFeature(id);
+	return f && LuaUtils::IsFeatureVisible(L, f);
+}
+
 // PropFade(featureID) -> alpha 0..1, "kind" | "zoom" | "none"; nil: not a prop judged here (RND-004 F/K)
 int LPropFade(lua_State* L) {
+	if (Synced(L)) return 0;
 	const ViewSet::ViewObjects* o = ViewSet::ViewObjects::Current();
 	float alpha = 1.0f;
 	const char* by = "none";
-	if (o == nullptr || !o->PropFade(luaL_checkint(L, 1), alpha, by)) return 0;
+	const int id = luaL_checkint(L, 1);
+	if (!o || !VisibleFeature(L, id) || !o->PropFade(id, alpha, by)) return 0;
 	lua_pushnumber(L, alpha);
 	lua_pushstring(L, by);
 	return 2;
 }
 
 int PushLod(lua_State* L, bool feature) {
+	if (Synced(L)) return 0;
 	const ViewSet::ViewObjects* o = ViewSet::ViewObjects::Current();
-	const int level = o == nullptr ? -1 : o->LodLevel(feature, luaL_checkint(L, 1));
+	const int id = luaL_checkint(L, 1);
+	const CUnit* unit = feature ? nullptr : VisibleModel(L, id);
+	if (feature ? !VisibleFeature(L, id) : !unit) return 0;
+	const int level = o == nullptr ? -1 : o->LodLevel(feature, id);
 	if (level < 0) return 0;
-	lua_pushnumber(L, level);
+	lua_pushnumber(L, unit && SupComModelCutoff::HideModel(unit) ? 1 : level);
 	return 1;
 }
 // UnitLodLevel(unitID) / FeatureLodLevel(featureID) -> 0 model drawn, 1 removed by its zoom; nil: unknown (RND-003 B/G/H)
@@ -210,7 +230,8 @@ int LFeatureLodLevel(lua_State* L) { return PushLod(L, true); }
 
 // UnitDissolve(unitID) -> alpha 0..1 for the model shader's dissolve fade near the model cutoff; nil: no such unit (20-037)
 int LUnitDissolve(lua_State* L) {
-	const CUnit* u = unitHandler.GetUnit(luaL_checkint(L, 1));
+	if (Synced(L)) return 0;
+	const CUnit* u = VisibleModel(L, luaL_checkint(L, 1));
 	if (u == nullptr) return 0;
 	lua_pushnumber(L, SupComModelCutoff::DissolveAlpha(u));
 	return 1;
