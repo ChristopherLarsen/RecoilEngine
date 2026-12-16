@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -39,13 +40,52 @@ struct Totals {
 };
 
 inline size_t StatsIndex(size_t count) {
-	// DESIGN: hud_score's first GetTeamStatsHistory(team, n-1, n-1) uses a 1-based API
-	// and clamps a single entry to the first slot. Use only for a nonempty history.
-	return count < 2 ? 0 : count - 2;
+	// CTeam::GetCurrentStats writes to the last entry between archived snapshots.
+	return count == 0 ? 0 : count - 1;
 }
 
+// UI-366..368: publishing a score does not publish an enemy's economy or unit count.
+struct Disclosure {
+	bool score, economy, details;
+};
+inline Disclosure VisibleStats(bool allied, bool observer, bool gameOver, bool scoresOn) {
+	return {scoresOn || observer || gameOver, allied || observer, allied || observer || gameOver};
+}
+inline bool Before(int team, bool ally, int other, bool otherAlly, bool observer) {
+	return observer || ally == otherAlly ? team < other : ally;
+}
+inline Mode DisplayMode(Mode selected, bool hoveringResources) {
+	return hoveringResources ? Mode::Stored : selected;
+}
+inline std::string_view DefeatRule(std::string_view mode) {
+	if (mode == "keep") return "kept, then destroyed";
+	if (mode == "until_death") return "destroyed after delay";
+	if (mode == "neutral" || mode == "civilian") return "neutral";
+	if (mode == "partial") return "structures and builders to allies";
+	if (mode == "killer") return "to killer";
+	if (mode == "defect") return "to enemy";
+	return "to allies";
+}
+inline std::string_view Outcome(bool ended, bool draw, bool won, bool dead) {
+	if (ended) return draw ? "Draw" : won ? "Won" : "Lost";
+	return dead ? "Defeated" : "Playing";
+}
+// UI-331, UI-365: announce a transition only when this game had a countdown.
+struct TruceClock {
+	int left = 0;
+	bool announced = false;
+	bool Update(float duration, float elapsed) {
+		const bool wasRunning = left > 0;
+		const double remaining = std::ceil(static_cast<double>(duration) - elapsed);
+		left = remaining > 0 && remaining <= std::numeric_limits<int>::max() ? static_cast<int>(remaining) : 0;
+		if (!wasRunning || left > 0 || announced) return false;
+		announced = true;
+		return true;
+	}
+};
+
 inline std::optional<float> Score(const std::optional<Stats>& stats, const Totals& t, const ScoreValues& v) {
-	if (!stats) return std::nullopt;
+	if (!stats || !(v.energyCoefficient > 0.0f)) return std::nullopt;
 	// REQ SCO-001 v1, identical grouping to Lua score_line.lua.
 	const float spending = (stats->metalUsed + stats->energyUsed / v.energyCoefficient) * v.partWeight;
 	const float fighting = ((t.massDestroyed - t.massLost - t.kills * v.killMassOffset)

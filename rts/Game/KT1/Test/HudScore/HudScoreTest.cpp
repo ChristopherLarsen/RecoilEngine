@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "../KT1Test.h"
+#include "Game/KT1/Core/Front/Score.h"
 #include "Game/KT1/Core/HudScore/Quick.h"
 #include "Game/KT1/Core/HudScore/Rows.h"
 
@@ -17,9 +18,56 @@ KT1_CASE("HUD-SCORE-COMBINE", "SCO-001 spending, nonnegative fighting, command k
 	KT1_CHECK_EQ(losses.value(), 900.0f);
 	const auto gains = Score(stats, Totals{150, 20, 500, 100, 2}, v);
 	KT1_CHECK_EQ(gains.value(), 955.0f);
+	KT1_CHECK(!Score(stats, Totals{}, ScoreValues{}));
+	KT1_CHECK_EQ(StatsIndex(0), 0u);
 	KT1_CHECK_EQ(StatsIndex(1), 0u);
-	KT1_CHECK_EQ(StatsIndex(2), 0u);
-	KT1_CHECK_EQ(StatsIndex(7), 5u);
+	KT1_CHECK_EQ(StatsIndex(2), 1u);
+	KT1_CHECK_EQ(StatsIndex(7), 6u);
+}
+
+KT1_CASE("HUD-SCORE-LIVE", "use the current totals without counting or duplicating a running sample") {
+	KT1::Core::Front::ScoreArmy army;
+	army.AppendSnapshot({.time = 1, .metalUsed = 7}, true);
+	KT1_CHECK_EQ(army.snapshots, 0u);
+	KT1_CHECK_EQ(army.Last().metalUsed, 7.0f);
+	army.AppendSnapshot({.time = 2, .metalUsed = 10}, false);
+	army.AppendSnapshot({.time = 2, .metalUsed = 13}, true);
+	KT1_CHECK_EQ(army.history.size(), 2u);
+	KT1_CHECK_EQ(army.Last().metalUsed, 13.0f);
+	army.AppendSnapshot({.time = 3, .metalUsed = 19}, true);
+	KT1_CHECK_EQ(army.snapshots, 1u);
+	KT1_CHECK_EQ(army.history.size(), 3u);
+	KT1_CHECK_EQ(army.Last().metalUsed, 19.0f);
+}
+
+KT1_CASE("HUD-SCORE-VISIBILITY", "live score permission is independent of economy and detailed statistics") {
+	const auto enemy = VisibleStats(false, false, false, true);
+	KT1_CHECK(enemy.score && !enemy.economy && !enemy.details);
+	const auto ally = VisibleStats(true, false, false, false);
+	KT1_CHECK(!ally.score && ally.economy && ally.details);
+	const auto observed = VisibleStats(false, true, false, false);
+	KT1_CHECK(observed.score && observed.economy && observed.details);
+	const auto ended = VisibleStats(false, false, true, false);
+	KT1_CHECK(ended.score && !ended.economy && ended.details);
+	KT1_CHECK(Before(3, true, 1, false, false));
+	KT1_CHECK(!Before(3, true, 1, false, true));
+	KT1_CHECK(Before(1, false, 3, false, false));
+	KT1_CHECK(DisplayMode(Mode::Net, true) == Mode::Stored);
+	KT1_CHECK(DisplayMode(Mode::Net, false) == Mode::Net);
+}
+
+KT1_CASE("HUD-SCORE-TRUCE", "fractional seconds round up and only a countdown crossing zero raises an alert") {
+	TruceClock clock;
+	KT1_CHECK(!clock.Update(10, 9.75f));
+	KT1_CHECK_EQ(clock.left, 1);
+	KT1_CHECK(clock.Update(10, 10));
+	KT1_CHECK_EQ(clock.left, 0);
+	KT1_CHECK(!clock.Update(10, 11));
+	KT1_CHECK(!clock.Update(10, 9));
+	KT1_CHECK(!clock.Update(10, 10));
+	TruceClock late;
+	KT1_CHECK(!late.Update(10, 11));
+	KT1_CHECK(!late.Update(0, 11));
 }
 
 KT1_CASE("HUD-SCORE-FIGURES", "income excludes reclaim, requests count at an empty store, and withheld values stay blank") {
@@ -46,6 +94,16 @@ KT1_CASE("HUD-SCORE-MATCH-LINE", "existing share labels, map dimensions, ranked 
 	KT1_CHECK(MatchLine("no_builders", "Map B", 10240, 10240, true) == "share: no builders  20x20  Map B  ranked");
 	KT1_CHECK(MatchLine("all", "Map B", 10240, 5120, false) == "share: all units  20x10  Map B  unranked");
 	KT1_CHECK(MatchLine("other", "", 0, 0, false) == "share: other  0x0    unranked");
+	KT1_CHECK(DefeatRule("partial") == "structures and builders to allies");
+	KT1_CHECK(DefeatRule("civilian") == "neutral");
+	KT1_CHECK(DefeatRule("defect") == "to enemy");
+	KT1_CHECK(DefeatRule("killer") == "to killer");
+	KT1_CHECK(DefeatRule("until_death") == "destroyed after delay");
+	KT1_CHECK(DefeatRule("keep") == "kept, then destroyed");
+	KT1_CHECK(DefeatRule("share") == "to allies");
+	KT1_CHECK(Outcome(true, true, false, false) == "Draw");
+	KT1_CHECK(Outcome(true, false, true, true) == "Won");
+	KT1_CHECK(Outcome(false, false, false, true) == "Defeated");
 }
 
 KT1_CASE("HUD-SCORE-QUICK", "Shift gives, Ctrl asks, and only to an ally of a player") {
@@ -54,6 +112,16 @@ KT1_CASE("HUD-SCORE-QUICK", "Shift gives, Ctrl asks, and only to an ally of a pl
 	KT1_CHECK(Quick(Cell::Units, false, true, false, false, true) == Act::GiveUnits);
 	KT1_CHECK(Quick(Cell::Units, true, false, false, false, true) == Act::AskEngineer);
 	KT1_CHECK(Quick(Cell::Power, false, true, true, false, true) == Act::None);
-	KT1_CHECK(Quick(Cell::Power, false, true, false, true, true) == Act::None);
+	KT1_CHECK(Quick(Cell::Power, false, true, false, true, true) == Act::OfferResource);
+	KT1_CHECK(Quick(Cell::Material, true, false, false, true, true) == Act::AskResource);
+	KT1_CHECK(Quick(Cell::Units, true, false, false, true, true) == Act::None);
+	KT1_CHECK(Quick(Cell::Material, true, true, false, false, false) == Act::None);
 	KT1_CHECK(Quick(Cell::Power, false, false, false, false, true) == Act::None);
+	KT1_CHECK(Request(Cell::Material, true, "") == "I can share Material");
+	KT1_CHECK(Request(Cell::Power, false, "") == "Please send Power");
+	KT1_CHECK(Request(Cell::Units, false, "Rae") == "Rae, please send an engineer");
+	KT1_CHECK_EQ(GiftShare(100, 60), 0.25f);
+	KT1_CHECK_EQ(GiftShare(100, 10), 0.1f);
+	KT1_CHECK_EQ(GiftShare(100, 0), 0.0f);
+	KT1_CHECK_EQ(GiftShare(0, 100), 0.0f);
 }

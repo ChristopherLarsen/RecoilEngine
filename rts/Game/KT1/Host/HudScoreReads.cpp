@@ -28,14 +28,6 @@ std::optional<float> Param(const CTeam& team, int mask, const char* key) {
 	return number == nullptr ? std::nullopt : std::optional<float>(*number);
 }
 
-int ParamMask(lua_State* L, int team, bool allied, bool gameOver) {
-	int mask = LuaRulesParams::RULESPARAMLOS_PUBLIC;
-	if (allied || gameOver) return mask | LuaRulesParams::RULESPARAMLOS_PRIVATE_MASK;
-	if (teamHandler.AlliedTeams(team, CLuaHandle::GetHandleReadTeam(L)))
-		mask |= LuaRulesParams::RULESPARAMLOS_ALLIED_MASK;
-	return mask;
-}
-
 std::string TeamName(const CTeam& team) {
 	const auto& ais = skirmishAIHandler.GetSkirmishAIsInTeam(team.teamNum);
 	if (!ais.empty()) {
@@ -86,20 +78,22 @@ std::optional<HudScoreView> ReadHudScore(lua_State* L, Score::Mode mode, bool sc
 		const auto* team = teamHandler.Team(id);
 		if (team == nullptr) continue;
 
-		// Stock Lua reads a static allyteam for row order, and the handle read mask
-		// for disclosure. In particular, game-over reveals stats but not storage.
+		const bool ally = teamHandler.IsValidTeam(gu->myTeam) && teamHandler.AlliedTeams(gu->myTeam, id) && teamHandler.AlliedTeams(id, gu->myTeam);
 		const bool readable = LuaUtils::IsAlliedTeam(L, id);
-		const int mask = ParamMask(L, id, readable, gameOver);
-		const auto count = Param(*team, mask, "mch_count");
+		const auto access = Score::VisibleStats(ally, observer, gameOver, score);
+		// UI-367: observer economy stays visible while viewing a particular army.
+		// Split ally teams share allied parameters, never the private mask.
+		const int mask = readable || observer ? LuaRulesParams::RULESPARAMLOS_PRIVATE_MASK : LuaRulesParams::RULESPARAMLOS_ALLIED_MASK;
+		const auto count = access.economy ? Param(*team, mask, "mch_count") : std::nullopt;
 		if (id == out.playerTeam) {
 			out.count = count ? *count : TeamCount(L, id, readable);
-			if (count) out.cap = Param(*team, mask, "mch_cap");
+			out.cap = Param(*team, mask, "mch_cap");
 		}
 		if (id == gaia) continue;
 
 		auto& row = out.rows.emplace_back();
 		row.team = id;
-		row.ally = teamHandler.AlliedTeams(gu->myTeam, id);   // 15-006: split allyteams
+		row.ally = ally;
 		row.dead = team->isDead;
 		for (size_t channel = 0; channel < row.color.size(); ++channel) {
 			// DESIGN: stock GetTeamColor returns byte / 255.0f and Lua floors the rescaled channel.
@@ -109,11 +103,11 @@ std::optional<HudScoreView> ReadHudScore(lua_State* L, Score::Mode mode, bool sc
 		row.name = TeamName(*team);
 		if (const auto* side = team->GetSideName()) row.side = side;
 		row.count = count;
-		row.resources = {Resource(*team, mask, true, readable, mode), Resource(*team, mask, false, readable, mode)};
+		row.resources = {Resource(*team, mask, true, access.economy, mode), Resource(*team, mask, false, access.economy, mode)};
 		const auto& history = team->statHistory;
 		// PARITY (18-104, sim/score.lua): with the score option on every army's score shows live, an enemy's too; with it off
 		// every score is withheld from a player (own and allies' too) until the game ends; observers and replays see all
-		if ((score || observer || gameOver) && !history.empty()) {
+		if (access.score && !history.empty()) {
 			const auto& stats = history[Score::StatsIndex(history.size())];
 			row.stats = Score::Stats{stats.metalUsed, stats.energyUsed, stats.unitsKilled, stats.unitsDied};
 		}
@@ -124,8 +118,8 @@ std::optional<HudScoreView> ReadHudScore(lua_State* L, Score::Mode mode, bool sc
 				Param(*team, scoreMask, "mch_score_kills").value_or(0)};
 		}
 	}
-	std::sort(out.rows.begin(), out.rows.end(), [](const auto& a, const auto& b) {
-		return a.ally == b.ally ? a.team < b.team : a.ally;
+	std::sort(out.rows.begin(), out.rows.end(), [observer](const auto& a, const auto& b) {
+		return Score::Before(a.team, a.ally, b.team, b.ally, observer);
 	});
 	return out;
 }

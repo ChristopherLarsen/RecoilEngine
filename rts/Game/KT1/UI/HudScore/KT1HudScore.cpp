@@ -68,7 +68,7 @@ std::string Cell(std::string_view id, const std::string& team, const std::string
 	return "<div class=\"" + std::string(id) + "\" id=\"" + std::string(id) + "-" + team + "\">" + value + "</div>";
 }
 
-struct Look { int player = 0; Score::ScoreValues values{}; Score::Mode mode = Score::Mode::Income; bool score = false, observer = false; std::optional<std::set<int>> winners; };
+struct Look { int player = 0; Score::ScoreValues values{}; Score::Mode mode = Score::Mode::Income; bool score = false, observer = false, draw = false; std::optional<std::set<int>> winners; };
 std::string Row(const HudScoreRow& row, const Look& look, const std::string& badge) {
 	const auto team = std::to_string(row.team);
 	const char* relation = row.team == look.player ? " me" : (row.ally ? " ally" : "");
@@ -77,22 +77,36 @@ std::string Row(const HudScoreRow& row, const Look& look, const std::string& bad
 	std::string html = std::string("<div class=\"sb-row") + relation + (row.dead ? " dead" : "") + "\" id=\"sb-t" + team
 		+ "\"><div class=\"sb-swatch\" style=\"background-color: " + color + ";\"></div>" + badge;
 	html += Cell("sb-name", team, Esc(row.name) + (row.dead ? " (defeated)" : ""));
-	html += Cell("sb-score", team, Format(Score::Score(row.stats, row.totals, look.values)));
-	html += Cell("sb-r1", team, Format(Score::Figure(row.resources[0], look.mode, true)));
-	html += Cell("sb-r2", team, Format(Score::Figure(row.resources[1], look.mode, false)));
-	// DESIGN: Lua tostring uses its general single-precision formatter on the published count.
-	char number[64] = {};
-	if (row.count) lua_number2str(number, *row.count);
-	html += Cell("sb-u", team, number);
+	// Keep the hit targets alive while figures update, including hover-to-storage.
+	for (const char* id: {"sb-score", "sb-r1", "sb-r2", "sb-u"}) html += Cell(id, team, "");
 	if (look.observer) {
 		html += "<div class=\"sb-stat-label sb-kills\">Kills</div>";
-		html += Cell("sb-k", team, std::to_string(row.stats ? row.stats->unitsKilled : 0));
+		html += Cell("sb-k", team, "");
 		html += "<div class=\"sb-stat-label\">Losses</div>";
-		html += Cell("sb-l", team, std::to_string(row.stats ? row.stats->unitsDied : 0));
-		const char* result = look.winners ? (look.winners->contains(row.team) ? "Won" : "Lost") : (row.dead ? "Defeated" : "Playing");
-		html += Cell("sb-res", team, result);
+		html += Cell("sb-l", team, "");
+		html += Cell("sb-res", team, std::string(Score::Outcome(look.winners.has_value(), look.draw,
+			look.winners && look.winners->contains(row.team), row.dead)));
 	}
 	return html + "</div>";
+}
+
+void Figures(const HudScoreRow& row, const Look& look) {
+	const auto team = std::to_string(row.team);
+	HudKit::Text("sb-score-" + team, Format(Score::Score(row.stats, row.totals, look.values)));
+	HudKit::Text("sb-r1-" + team, Format(Score::Figure(row.resources[0], look.mode, true)));
+	HudKit::Text("sb-r2-" + team, Format(Score::Figure(row.resources[1], look.mode, false)));
+	char count[64] = {};
+	if (row.count) lua_number2str(count, *row.count);
+	HudKit::Text("sb-u-" + team, count);
+	if (!look.observer) return;
+	HudKit::Text("sb-k-" + team, row.stats ? std::to_string(row.stats->unitsKilled) : "");
+	HudKit::Text("sb-l-" + team, row.stats ? std::to_string(row.stats->unitsDied) : "");
+}
+
+bool HoverResources() {
+	for (auto* e = HudKit::Hover(); e != nullptr; e = e->GetParentNode())
+		if (e->IsClassSet("sb-r1") || e->IsClassSet("sb-r2")) return true;
+	return false;
 }
 
 std::string Dp(float v) { return std::to_string(static_cast<int>(v)) + "dp"; }
@@ -111,6 +125,8 @@ protected:
 			{"action", "score", "toggle"},
 			{"on", "options", "options"},
 			{"callin", "GameOver", "ended"},
+			{"callin", "PlayerRemoved", "departed"},
+			{"callin", "PlayerChanged", "viewchanged"},
 			{"take", "score"},
 			{"start", "", "start"},
 			{"shutdown", "clock 1", ""},
@@ -118,7 +134,9 @@ protected:
 	}
 	void Attach() override {
 		OnClick("sb-spec", [this] {
+			if (!M::Spectating()) return;
 			Command(M::FullView() ? "specfullview 0" : "specfullview 1");
+			M::ClearSelection();
 			since = REFRESH;
 		});
 		OnClick("sb-mode", [this] {
@@ -146,11 +164,19 @@ protected:
 		PortLeavesTest();
 		own = ArgNil(0);
 		const auto text = own ? modeText : ArgString(0);
-		const auto now = text == "stored" ? Score::Mode::Stored : text == "net" ? Score::Mode::Net : Score::Mode::Income;
+		const auto selected = text == "stored" ? Score::Mode::Stored : text == "net" ? Score::Mode::Net : Score::Mode::Income;
+		const auto now = Score::DisplayMode(selected, selected != Score::Mode::Stored && HoverResources());
 		since = now == look.mode ? since + dt : REFRESH;
 		look.mode = now;
 		modeText = text;
-		if (since >= REFRESH && Visible()) Refresh();
+		if (since < REFRESH) return;
+		if (Visible()) return Refresh();
+		// Match alerts stay active when the board is closed.
+		since = 0.0f;
+		if (const auto clock = ReadHudClockbar(L, false)) NoRush(clock->frozenSeconds.value_or(clock->seconds));
+		auto armies = M::Armies();
+		std::erase_if(armies, [](const auto& army) { return army.gaia; });
+		Defeats(armies);
 	}
 
 	// test only (mod option kt1_portleavestest "18-104"): an enemy's score is read live with the score option on and
@@ -167,6 +193,8 @@ protected:
 			const auto &a = on->rows[i], &b = off->rows[i];
 			enemy = enemy || !a.ally;
 			ok = a.stats.has_value() && (game->IsGameOver() ? b.stats.has_value() : !b.stats.has_value())
+				&& (a.ally || (!a.count && !a.resources[0].store && !a.resources[1].store))
+				&& (b.ally || (!b.count && !b.resources[0].store && !b.resources[1].store))
 				&& Row(a, look, "").find("sb-score-" + std::to_string(a.team)) != std::string::npos;
 		}
 		LOG("[PL18] 18-104 scoreboard enemy scores %s", ok && enemy ? "ok" : "FAIL");
@@ -178,6 +206,12 @@ protected:
 		else if (name == "badges") {
 			for (int at = 0; !ArgNil(at); at += 2) badges[ArgString(at)] = ArgString(at + 1);   // DESIGN: pairs
 		} else if (name == "winners") Winners(ArgString(0));
+		else if (name == "viewchanged") since = REFRESH;
+		else if (name == "departed") {
+			const auto player = M::Player(static_cast<int>(ArgNumber(0, -1)));
+			if (player && !player->spectator && !player->name.empty())
+				Call("WG.hudAlerts.Raise", {"left_" + std::to_string(player->id), std::string("match"), player->name + " left the game", std::string("caution")});
+		}
 		else if (name == "toggle") Toggle();
 		else if (name == "redraw") Refresh();
 		else if (name == "cycle") Cycle();
@@ -192,6 +226,7 @@ protected:
 			look.winners.emplace();
 			for (int i = 0; !ArgNil(i); ++i)
 				for (const auto& army: M::Armies()) if (army.allyTeam == static_cast<int>(ArgNumber(i))) look.winners->insert(army.team);
+			since = REFRESH;
 		} else if (name == "refresh") {
 			const auto text = ArgString(0);
 			look.mode = text == "stored" ? Score::Mode::Stored : text == "net" ? Score::Mode::Net : Score::Mode::Income;
@@ -211,6 +246,7 @@ private:
 		Open(!Visible());
 	}
 	void Open(bool on) {
+		since = REFRESH;
 		SetProfile("scoreopen", on);
 		Call("WG.hud.SaveProfile");
 		Show("score", on);
@@ -251,18 +287,20 @@ private:
 		look.observer = M::Spectating() || M::Replay();
 		const auto view = ReadHudScore(L, look.mode, look.score, look.observer);
 		if (!view || !clock) return;
-		look.player = view->playerTeam;
-		const int elapsed = static_cast<int>(std::floor(clock->frozenSeconds.value_or(clock->seconds)));
-		NoRush(elapsed);
+		const bool full = look.observer && M::FullView();
+		look.player = full ? -1 : view->playerTeam;
+		look.draw = look.winners && (look.winners->empty() || M::String(M::GameParam("mch_end_how")) == "draw");
+		NoRush(clock->frozenSeconds.value_or(clock->seconds));
 		Defeats(view->rows);
 		HudKit::Text("sb-speed", "speed " + Decimal(M::WantedSpeed()) + " / " + Decimal(M::ActualSpeed()));
-		HudKit::Text("sb-units", "units " + Whole(view->count) + (view->cap && *view->cap >= 0 ? " / " + Whole(*view->cap) : ""));
+		HudKit::Text("sb-units", full ? "" : "units " + Whole(view->count) + (view->cap && *view->cap >= 0 ? " / " + Whole(*view->cap) : ""));
+		Attribute("sb-units", "tip", "Unit count and unit cap for the viewed army");
 		const auto fall = M::ModOption("share_on_defeat");   // port 18-103: what happens to a defeated army's units
-		const auto match = Score::MatchLine(gift, map, sizeX, sizeZ, ranked) + "  on defeat: "
-			+ (fall == "keep" ? "destroyed" : fall == "neutral" ? "neutral" : "to allies")
-			+ (GameId().empty() ? std::string() : "  id " + GameId().substr(0, 8));   // port 18-103: the replay id
-		HudKit::Text("sb-match", match);
-		Attribute("sb-match", "tip", match.c_str());
+		const auto id = GameId();
+		const auto info = Score::MatchLine(gift, map, sizeX, sizeZ, ranked) + "  on defeat: " + std::string(Score::DefeatRule(fall));
+		const auto match = info + (id.empty() ? std::string() : "  id " + id.substr(0, 8)); // DESIGN: compact id, full id on hover
+		HudKit::Text("sb-match", Esc(match));
+		Attribute("sb-match", "tip", (info + (id.empty() ? std::string() : "  replay id " + id)).c_str());
 		ObserverRow();
 		std::string markup;
 		for (const auto& row: view->rows) markup += Row(row, look, badges[row.side]);
@@ -271,9 +309,10 @@ private:
 			lastMarkup = std::move(markup);
 			for (const auto& row: view->rows) Wire(row);
 		}
+		for (const auto& row: view->rows) Figures(row, look);
 		Class("sb-spec", "hidden", !M::Spectating());
 		HudKit::Text("sb-spec", std::string("Full view: ") + (M::FullView() ? "on" : "off"));
-		HudKit::Text("sb-mode", "Material / Power: " + modeText);
+		HudKit::Text("sb-mode", "Material / Power: " + (look.mode == Score::Mode::Stored ? std::string("stored") : modeText));
 	}
 
 	// leaf 18-101: an army that falls is announced once; armies already down when the board opens are not
@@ -290,20 +329,19 @@ private:
 
 	// UI-365 / UI-331 (leaf 18-174): while the opening truce (match option "truce", seconds) runs, the clock shows the
 	// time left as hours, minutes and seconds; at its end a banner and a voice cue say so, once a game
-	void NoRush(int elapsed) {
+	void NoRush(float elapsed) {
 		const float truce = std::strtof(M::ModOption("truce").c_str(), nullptr);
-		const int left = static_cast<int>(std::ceil(truce)) - elapsed;
+		const bool ended = truceClock.Update(truce, elapsed);
+		const int left = truceClock.left;
 		Class("sb-clock", "norush", left > 0);
 		if (left > 0) {
 			HudKit::Text("sb-clock", Core::HudKit::Fmt("%d:%02d:%02d", left / 3600, left / 60 % 60, left % 60));
 			Attribute("sb-clock", "tip", "No-rush period: time left");
-			truceSeen = true;
 			return;
 		}
-		HudKit::Text("sb-clock", Core::HudKit::Clock(elapsed));
+		HudKit::Text("sb-clock", Core::HudKit::Clock(static_cast<int>(std::floor(elapsed))));
 		Attribute("sb-clock", "tip", "Game time");
-		if (!truceSeen || truceOver) return;     // a game joined or a replay opened after the end says nothing
-		truceOver = true;
+		if (!ended) return;
 		Call("WG.hudAlerts.Raise", {std::string("norush_end"), std::string("match"), std::string("No-rush period over"), std::string("caution")});
 		if (Sounds::Current() != nullptr) Sounds::Current()->Warn("norush_end");   // PLACEHOLDER (row 23-023): placeholder tone alert_norush_end until a voice line exists
 	}
@@ -335,12 +373,18 @@ private:
 		const auto team = std::to_string(row.team);
 		Attribute(("sb-name-" + team).c_str(), "tip", row.name.c_str());
 		OnClick("sb-t" + team, [this, id = row.team] { View(id); });
-		if (!row.ally || row.team == look.player || look.observer) return;
-		for (const auto& [cell, prefix]: {std::pair{Score::Cell::Material, "sb-r1-"}, {Score::Cell::Power, "sb-r2-"}, {Score::Cell::Units, "sb-u-"}})
+		if (!row.ally || row.dead || look.observer) return;
+		for (const auto& [cell, prefix]: {std::pair{Score::Cell::Material, "sb-r1-"}, {Score::Cell::Power, "sb-r2-"}, {Score::Cell::Units, "sb-u-"}}) {
+			if (cell == Score::Cell::Units && row.team == look.player) continue;
+			const char* tip = cell == Score::Cell::Units ? "Shift-click to give selected units. Ctrl-click to request an engineer."
+				: row.team == look.player ? "Shift-click to offer this resource. Ctrl-click to request it."
+				: "Shift-click to give this resource. Ctrl-click to request it.";
+			Attribute((prefix + team).c_str(), "tip", tip);
 			OnClick(prefix + team, [this, id = row.team, cell] {
 				figureClick = true;       // a figure's click is not the row's
 				Quick(id, cell);
 			});
+		}
 	}
 	// observers: a click on a row views that army; a live player only with cheats (UI-371)
 	void View(int team) {
@@ -359,18 +403,45 @@ private:
 		const int me = M::MyTeam();
 		const auto keys = HudUnits::Keys();
 		const bool observer = M::Spectating() || M::Replay();
-		const auto mine = M::Army(me);
-		const std::string who = mine ? mine->name : std::string();
-		const std::string res = cell == Score::Cell::Material ? "Material" : "Power";
-		switch (Score::Quick(cell, keys.ctrl, keys.shift, observer, team == me, M::Allied(me, team) && M::Allied(team, me))) {
+		const auto other = M::Army(team);
+		if (!other || other->dead || other->gaia) return;
+		const auto action = Score::Quick(cell, keys.ctrl, keys.shift, observer, team == me, other->mutual);
+		switch (action) {
 			case Score::Act::None: break;
-			case Score::Act::Give:
-				Call("WG.hudRelations.Give", {static_cast<float>(team), std::string(cell == Score::Cell::Material ? "metal" : "energy")});
+			case Score::Act::Give: {
+				const auto view = ReadHudScore(L, Score::Mode::Net, false, false);
+				if (!view) return;
+				float stored = 0.0f, free = 0.0f;
+				for (const auto& row: view->rows) {
+					const auto& res = row.resources[cell == Score::Cell::Material ? 0 : 1];
+					if (!res.store) continue;
+					if (row.team == me) stored = *res.store;
+					if (row.team == team) free = res.capacity - *res.store;
+				}
+				const float share = Score::GiftShare(stored, free);
+				if (share <= 0.0f) return;
+				RulesMsg("mch:giveres:" + std::to_string(team) + (cell == Score::Cell::Material ? ":metal:" : ":energy:") + HudKit::Number(share, "%.12f"));
 				since = REFRESH;
 				break;
-			case Score::Act::AskResource: Call("Spring.SendMessageToAllies", {"Please send " + res + " to " + who}); break;
-			case Score::Act::GiveUnits: Call("WG.hudRelations.AskGiveUnits", {static_cast<float>(team)}); break;
-			case Score::Act::AskEngineer: Call("Spring.SendMessageToAllies", {"Please send an engineer to " + who}); break;
+			}
+			case Score::Act::OfferResource:
+			case Score::Act::AskResource:
+			case Score::Act::AskEngineer:
+				Command("say a:" + Score::Request(cell, action == Score::Act::OfferResource, team == me ? std::string() : other->name));
+				break;
+			case Score::Act::GiveUnits: {
+				// UI-326: Shift is the shortcut here. The diplomacy panel interprets
+				// it as a delayed transfer, which would also exclude factories.
+				std::string list;
+				for (const int unit: M::Selection()) {
+					const auto* def = HudUnits::Of(L, unit);
+					if (def == nullptr || def->CommandUnit() || HudUnits::TeamOf(unit) != me) continue;
+					list += (list.empty() ? "" : ",") + std::to_string(unit);
+				}
+				if (!list.empty()) RulesMsg("mch:giveunits:" + std::to_string(team) + ":" + list);
+				since = REFRESH;
+				break;
+			}
 		}
 	}
 
@@ -382,7 +453,7 @@ private:
 	std::optional<std::string> lastMarkup;
 	float since = REFRESH;
 	std::optional<std::set<int>> fallen;         // leaf 18-101: the armies down at the last look
-	bool truceSeen = false, truceOver = false;   // leaf 18-174: the countdown ran in this game, its end was announced
+	Score::TruceClock truceClock;
 };
 
 } // namespace

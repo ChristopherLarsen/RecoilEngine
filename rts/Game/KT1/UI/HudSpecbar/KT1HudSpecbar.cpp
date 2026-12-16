@@ -55,7 +55,11 @@ protected:
 		};
 		on("sv-prev", [this] { Step(-1); });
 		on("sv-next", [this] { Step(1); });
-		on("sv-full", [] { Command(M::FullView() ? "specfullview 0" : "specfullview 1"); });
+		on("sv-full", [] {
+			if (!M::Spectating()) return;
+			Command(M::FullView() ? "specfullview 0" : "specfullview 1");
+			M::ClearSelection();
+		});
 		on("sv-slower", [] { SetSpeed(B::StepSpeed(B::StepIndex(M::WantedSpeed()) - 1)); });
 		on("sv-faster", [] { SetSpeed(B::StepSpeed(B::StepIndex(M::WantedSpeed()) + 1)); });
 		on("sv-pause", [this] {
@@ -132,6 +136,7 @@ private:
 	}
 
 	void Step(int d) {
+		if (!M::Spectating()) return;
 		std::vector<int> armies;
 		for (const auto& army: M::Armies()) if (!army.gaia) armies.push_back(army.team);
 		for (const auto& command: B::ViewCommands(B::NextView(armies, M::MyTeam(), M::FullView(), d))) Command(command);

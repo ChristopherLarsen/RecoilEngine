@@ -46,14 +46,14 @@ F::Snapshot Of(const TeamStatistics& s, float frame) {
 	out.captured = s.unitsCaptured, out.outCaptured = s.unitsOutCaptured, out.killed = s.unitsKilled, out.damage = s.damageDealt;
 	return out;
 }
-// what the Lua screen's two calls gave: every entry but the newest, or the only one
-std::vector<F::Snapshot> History(const CTeam& team, bool allied) {
-	std::vector<F::Snapshot> out;
+void History(F::ScoreArmy& a, const CTeam& team) {
 	const auto& h = team.statHistory;
-	if (!allied && !game->IsGameOver()) return out;
-	const size_t n = h.size() < 2 ? h.size() : h.size() - 1;   // DESIGN: a list of one is whole
-	for (size_t i = 0; i < n; ++i) out.push_back(Of(h[i], static_cast<float>(i + 1 == h.size() ? M::Frame() : h[i].frame)));
-	return out;
+	a.history.reserve(h.size());
+	for (size_t i = 0; i < h.size(); ++i) {
+		const bool running = i + 1 == h.size();
+		// CTeam timestamps the running entry with the next archive deadline.
+		a.AppendSnapshot(Of(h[i], static_cast<float>(running ? M::Frame() : h[i].frame)), running);
+	}
 }
 
 std::string Result(lua_State* L, const HudArmy& a, const std::vector<int>& winners) {
@@ -115,13 +115,15 @@ F::ScoreArmy ReadArmy(lua_State* L, const Host& host, const HudArmy& from, const
 	for (const auto& s: host.data.Catalog().sides) if (F::Lower(s) == F::Lower(from.side)) a.side = s;   // the engine lower-cases sides
 	a.colour = Core::HudKit::Fmt("#%02x%02x%02x", from.rgb[0], from.rgb[1], from.rgb[2]);   // DESIGN: red, green, blue
 	a.result = Result(L, from, winners);
+	// st_* is public and ClassSeries reads the recorder directly. Gate both
+	// before fetching them, just like the full team history.
+	const auto access = Core::HudScore::VisibleStats(LuaUtils::IsAlliedTeam(L, a.team), false, game->IsGameOver(), false);
+	if (!access.details) return a;
 	const auto param = [L, &a](const std::string& key) { return M::Float(M::TeamParam(L, a.team, key), 0.0f); };
 	for (const std::string kind: {"built_", "lost_", "kills_"}) for (const char* c: F::Score::CLASSES) a.classes[kind + c] = param("st_" + kind + c);
 	ClassHistory(a);
 	a.totals = {param("mch_score_md"), param("mch_score_ml"), param("mch_score_ed"), param("mch_score_el"), param("mch_score_kills")};
-	a.history = History(*teamHandler.Team(a.team), LuaUtils::IsAlliedTeam(L, a.team));
-	const size_t stored = teamHandler.Team(a.team)->statHistory.size();
-	a.snapshots = a.history.empty() || stored < 2 ? 0 : stored - 1;   // the last entry is the running one, not a snapshot
+	History(a, *teamHandler.Team(a.team));
 	return a;
 }
 
@@ -131,7 +133,9 @@ ScoreFacts ReadScore(const Host& host, const std::vector<int>& winners) {
 	ScoreFacts out;
 	auto* L = RmlGui::GetLuaState();
 	if (L == nullptr || game == nullptr) return out;
-	out.values = Values();
+	const auto score = M::ModOption("score");
+	if (Core::HudScore::VisibleStats(false, M::Spectating() || M::Replay(), game->IsGameOver(), score != "0" && score != "false").score)
+		out.values = Values();
 	for (const auto& army: M::Armies()) if (!army.gaia) out.armies.push_back(ReadArmy(L, host, army, winners));
 	out.time = M::Seconds();
 	for (const auto& a: out.armies) out.time = std::max(out.time, a.Last().time);

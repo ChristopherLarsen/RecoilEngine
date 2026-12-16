@@ -36,6 +36,13 @@ struct ScoreArmy {
 	HudScore::Totals totals;                      // of the fighting
 	std::map<std::string, float> values;          // "general/count/score"
 	Snapshot Last() const { return history.empty() ? Snapshot() : history.back(); }
+	// UI-380: a running sample supplies totals even before the first archived
+	// snapshot. It can also finish the same displayed second as that snapshot.
+	void AppendSnapshot(const Snapshot& sample, bool running) {
+		if (!running) ++snapshots;
+		if (!history.empty() && history.back().time == sample.time) history.back() = sample;
+		else history.push_back(sample);
+	}
 	float Class(const std::string& key) const {
 		const auto c = classes.find(key);
 		return c == classes.end() ? 0.0f : c->second;
