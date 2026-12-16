@@ -614,6 +614,19 @@ KT1_CASE("ORDERS-EDIT-BUILD", "10-057: editing a queued site preserves the activ
 	KT1_CHECK(q == std::deque<int>{-33});
 }
 
+KT1_CASE("ORDERS-NAV-CANCEL", "11-073: stop when deletion leaves no destination or a wait, keep a following move") {
+	std::deque<int> q{10, 11, 12, 13};
+	const auto wait = [](int id) { return id == 12; };
+	const auto ignore = [](int) {};
+	KT1_CHECK(!StopOnRemoval(q, wait));
+	KT1_CHECK(RemoveQueued(q, [](int id) { return id == 10 || id == 11; }, ignore));
+	KT1_CHECK(StopOnRemoval(q, wait));
+	q.pop_front();
+	q.pop_front();
+	KT1_CHECK(RemoveQueued(q, [](int id) { return id == 13; }, ignore));
+	KT1_CHECK(StopOnRemoval(q, wait));
+}
+
 KT1_CASE("ORDERS-REMOVE-MULTI", "11-026: a single edit removes all selected tail orders before the active one completes") {
 	std::deque<int> q{1, 2, 3, 4, 5};
 	std::vector<int> seen;

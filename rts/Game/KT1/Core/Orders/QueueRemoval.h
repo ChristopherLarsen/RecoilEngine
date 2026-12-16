@@ -24,6 +24,13 @@ bool RemoveQueued(Queue& q, Selected selected, OnRemove onRemove) {
 	return front;
 }
 
+// 11-073: the current order is still at index 0 until FinishCommand.
+// An empty queue and a wait never set a fresh navigation goal.
+template<class Queue, class Wait>
+bool StopOnRemoval(const Queue& q, Wait wait) {
+	return q.size() == 1 || (q.size() > 1 && wait(q[1]));
+}
+
 // Consume the cancellation before any callback can complete another order.
 inline bool RequeueFinished(bool repeat, bool eligible, bool& removingFront) {
 	const bool cancelled = std::exchange(removingFront, false);

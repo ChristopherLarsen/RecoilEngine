@@ -1127,12 +1127,12 @@ void CCommandAI::GiveWaitCommand(const Command& c)
 	else {
 		// shutdown the current order
 		owner->DropCurrentAttackTarget();
-		StopMove();
 
 		inCommand = CMD_STOP;
 		targetDied = false;
 
 		commandQue.push_front(c);
+		StopMove(); // see the wait at the head, so the old route cannot coast through it
 		return;
 	}
 
@@ -1242,7 +1242,9 @@ void CCommandAI::ExecuteInsert(const Command& c, bool fromSynced)
 		ClearTargetLock(cmd);
 	}
 
+	const bool waitNow = queue == &commandQue && insertIt == queue->begin() && newCmd.GetID() == CMD_WAIT;
 	queue->insert(insertIt, newCmd);
+	if (waitNow) StopMove(); // 11-073: a wait inserted ahead of a move also parks the navigator
 
 	if (owner->IsStunned())
 		return;
@@ -1272,7 +1274,11 @@ void CCommandAI::ExecuteRemove(const Command& c)
 		kt1RemovingFront = KT1::Core::Orders::RemoveQueued(commandQue, selected, [this](const Command& order) {
 			if (order.GetID() == CMD_WAIT) waitCommandsAI.RemoveWaitCommand(owner, order);
 		});
-		if (kt1RemovingFront) FinishCommand();
+		if (kt1RemovingFront) {
+			if (KT1::Core::Orders::StopOnRemoval(commandQue, [](const Command& order) { return order.GetID() == CMD_WAIT; }))
+				StopMove();
+			FinishCommand();
+		}
 		return;
 	}
 
