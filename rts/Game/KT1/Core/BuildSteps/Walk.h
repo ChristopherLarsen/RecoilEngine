@@ -54,7 +54,8 @@ struct Event {
 
 enum class Op : uint8_t { Created, Existing, Finished, Destroyed, Given, BuildSpeed, BuiltBy, ReclaimStep, FeatureStep,
 	CaptureStep, ForgetPaid, WreckMult, WreckMade, PairHold, IdealClear, Values, Facts, Points, HydroPoints,
-	CheatFixed };   // CheatFixed: other = team, value = seconds (<= 0 clears); 27-015 instant free build
+	CheatFixed,   // other = team, value = seconds (<= 0 clears); 27-015 instant free build
+	StationWork };   // SPC-008: other = target, on = feature, value = live drone share, for this settle
 
 // one change from outside; only the fields its op names are used
 struct Input {
@@ -172,6 +173,14 @@ private:
 		bool made = false;         // answered
 		int32_t feature = NONE;
 	};
+	struct StationJob {
+		UnitId site = NONE;
+		float share = 1;
+	};
+	float StationShare(UnitId builder) const {
+		const auto it = stationJobs.find(builder);
+		return it == stationJobs.end() ? 1.0f : it->second.share;
+	}
 
 	bool Valid(UnitId unit) const { return unit >= 0 && static_cast<size_t>(unit) < units.size(); }
 	Unit& At(UnitId unit) { return units[static_cast<size_t>(unit)]; }
@@ -268,6 +277,7 @@ private:
 	Stage stage = Stage::Idle;
 	std::vector<UnitId> walk;                      // scratch: the ids of the walk under way
 	std::vector<float> proposed;                   // scratch: progress or health after earlier builders' requests
+	std::map<UnitId, StationJob> stationJobs;       // scratch: idle stations' auto work, from this settle's scan
 	std::vector<NearUnit> nearby;                  // scratch
 	size_t cursor = 0;
 	UnitId waiting = NONE;                         // the unit a pause is about

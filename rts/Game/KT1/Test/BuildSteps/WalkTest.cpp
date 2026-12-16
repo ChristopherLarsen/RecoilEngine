@@ -288,6 +288,79 @@ KT1_CASE("ECOB-ASSIST-REMAINDER", "several builders share only the remaining bui
 	}
 }
 
+KT1_CASE("ECOB-REPAIR-ALLY", "a stale focus cannot build or repair an enemy after an alliance change") {
+	for (const float progress : {0.5f, 1.0f}) {
+		Run r;
+		r.world.Add(2, SITE, 1, progress, 50);
+		r.world.building[1] = 2;
+		r.Step(0);
+		KT1_CHECK(r.world.asked.empty());
+		r.world.allies = true;
+		r.Step(3);
+		KT1_CHECK_EQ(r.world.asked.size(), size_t(3));
+		r.world.asked.clear();
+		r.world.allies = false;
+		r.Step(6);
+		KT1_CHECK(r.world.asked.empty());
+	}
+}
+
+KT1_CASE("ECOB-STATION-REPAIR", "station and engineer pay only for missing health at the repair factor") {
+	Run r;
+	r.world.Add(2, SITE, 0, 1, 99);
+	r.world.Add(3, BUILDER, 0, 1, 100);
+	r.walk.Apply(Change(Op::Existing, 3, NONE, BUILDER));
+	r.world.building[3] = 2;
+	Input station = Change(Op::StationWork, 1, 2);
+	station.value = 0.5f;
+	r.walk.Apply(station);
+	r.Step(0);
+	// One of two drones contributes half a point, leaving the engineer the other half.
+	KT1_CHECK(r.world.asked == std::vector<float>({0, 0.5f, 1, 1, 0.5f, 1}));
+	r.walk.Grant(0, 1, 0, r.world);
+	KT1_CHECK_EQ(r.world.units[2].health, 99.5f);
+	r.walk.Grant(1, 1, 0, r.world);
+	KT1_CHECK_EQ(r.world.units[2].health, 100.0f);
+}
+
+KT1_CASE("ECOB-STATION-BUILD", "station work counts for refunds and expires after one settle") {
+	Run r;
+	Input station = Change(Op::StationWork, 1, 2);
+	station.value = 0.5f;
+	r.walk.Apply(station);
+	r.Step(0);
+	KT1_CHECK(r.world.asked == std::vector<float>({0, 1, 2}));
+	r.walk.Grant(0, 1, 0, r.world);
+	Amounts paid;
+	KT1_CHECK(r.walk.PaidOf(2, paid) && paid.m == 101 && paid.e == 202);
+	r.world.asked.clear();
+	r.Step(3);
+	KT1_CHECK(r.world.asked.empty());
+}
+
+KT1_CASE("ECOB-STATION-RECLAIM", "station reclaims a wreck or prop in proportion to live drones, stops on pause or idle") {
+	for (const bool prop : {false, true}) {
+		Run r;
+		r.world.features[5] = {true, prop, {8, 4}, {8, 4}};
+		Input station = Change(Op::StationWork, 1, 5);
+		station.on = true;
+		station.value = 0.5f;
+		r.walk.Apply(station);
+		r.Step(0);
+		KT1_CHECK(r.world.gained.m == 2 && r.world.gained.e == 1);
+		station.value = 1;
+		r.walk.Apply(station);
+		r.Step(3);
+		KT1_CHECK(r.world.gained.m == 6 && r.world.gained.e == 3);
+		r.world.paused = true;
+		r.walk.Apply(station);
+		r.Step(6);
+		r.world.paused = false;
+		r.Step(9);
+		KT1_CHECK(r.world.features[5].left.m == 2 && r.world.features[5].left.e == 1);
+	}
+}
+
 KT1_CASE("ECOB-WALK-BUILD", "a build asks its cost for the settle; the grant pays it, adds progress and health, and finishes") {
 	Run r;
 	r.world.building[1] = 2;
@@ -429,6 +502,30 @@ KT1_CASE("ECOB-WALK-RECLAIM-UNFINISHED", "an unfinished unit goes to a guard's s
 	}
 }
 
+KT1_CASE("ECOB-RECLAIM-ORDER", "unit reclaim stops on pause, target change, area order or an unreclaimable type") {
+	Run r;
+	r.world.Add(3, SITE, 1, 0.5f, 50);
+	r.world.orders[1] = {true, true, false, 1, 3.0f};
+	r.world.paused = true;
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.Step(0);
+	r.world.paused = false;
+	r.world.orders[1].first = 2;
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.Step(3);
+	r.world.orders[1].first = 3;
+	r.world.orders[1].params = 4;
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.Step(6);
+	KT1_CHECK_EQ(r.world.units[3].progress, 0.5f);
+	r.world.Add(4, BUILDER, 1, 1, 100);
+	r.world.orders[1] = {true, true, false, 1, 4.0f};
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 4));
+	r.Step(9);
+	KT1_CHECK(r.world.units.contains(4) && r.world.units[4].health == 100);
+	KT1_CHECK(r.world.gained.m == 0 && r.world.gained.e == 0);
+}
+
 KT1_CASE("ECOB-WALK-RECLAIM-PROTECTED", "a unit somebody is building takes no reclaim until the building stops") {
 	Run r;
 	r.world.Add(3, SITE, 1, 0.5f, 50);
@@ -436,6 +533,8 @@ KT1_CASE("ECOB-WALK-RECLAIM-PROTECTED", "a unit somebody is building takes no re
 	r.walk.Apply(Change(Op::Existing, 4, NONE, BUILDER));
 	r.world.building[4] = 3;
 	r.world.orders[1] = {true, true, false, 1, 3.0f};
+	// The builder switched to construction since its previous reclaim callback.
+	r.walk.Apply(Change(Op::ReclaimStep, 4, 2));
 	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
 	r.Step(3);
 	KT1_CHECK(r.world.units[3].progress == 0.5f);
@@ -443,6 +542,21 @@ KT1_CASE("ECOB-WALK-RECLAIM-PROTECTED", "a unit somebody is building takes no re
 	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
 	r.Step(6);
 	KT1_CHECK(r.world.units[3].progress < 0.5f);
+}
+
+KT1_CASE("ECOB-RECLAIM-FIXED", "fixed-time construction protects the site even without a payment request") {
+	Run r;
+	r.world.Add(3, BUILDER, 0, 1, 100);
+	r.walk.Apply(Change(Op::Existing, 3, NONE, BUILDER));
+	r.world.building[3] = 2;
+	Input facts = Change(Op::Facts, NONE);
+	facts.facts.fixed.emplace_back(0, 1.0f);
+	r.walk.Apply(facts);
+	r.world.orders[1] = {true, true, false, 1, 2.0f};
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 2));
+	r.Step(3);
+	KT1_CHECK(r.world.asked.empty() && r.world.gained.m == 0 && r.world.gained.e == 0);
+	KT1_CHECK_EQ(r.world.units[2].progress, 0.6f);
 }
 
 KT1_CASE("ECOB-WALK-CAPTURE", "a captor pays energy for its step; a complete capture pauses, replaces the unit and carries health") {
@@ -623,7 +737,12 @@ std::vector<std::vector<uint8_t>> Recorded(std::vector<Noted>& notes) {
 	r.world.Add(3, SITE, 1, 1, 0.5f);
 	r.world.orders[1] = {true, true, false, 1, 3.0f};
 	r.world.Add(4, SITE, 1, 0.5f, 50);
+	r.world.Add(5, BUILDER, 0, 1, 100);
+	apply(Change(Op::Existing, 5, NONE, BUILDER));
+	Input station = Change(Op::StationWork, 5, 2);
+	station.value = 0.5f;
 	for (const int32_t now : {0, 3, 6, 9}) {
+		if (now == 3) apply(station);
 		// last, a refused step: the builder's current order is no reclaim
 		if (now == 9) r.world.orders[1] = {true, false, true, 1, 4.0f};
 		apply(Change(Op::ReclaimStep, 1, now == 9 ? 4 : 3));

@@ -51,7 +51,7 @@ bool Walk::ReclaimWreck(UnitId builder, int32_t feature, const FeatureFacts& f, 
 	} else {
 		const auto own = wreckMult.find(feature);
 		const float mult = (own != wreckMult.end()) ? own->second : values.wreckMult;
-		t = WreckStep(worth, f.left, At(builder).wreckRate, values.reclaimFactor, mult, values.settlesPerSecond);
+		t = WreckStep(worth, f.left, At(builder).wreckRate * StationShare(builder), values.reclaimFactor, mult, values.settlesPerSecond);
 		if (t.gone) {
 			world.DestroyFeature(feature);
 			wreckValue.erase(feature);
@@ -74,7 +74,7 @@ bool Walk::ReclaimProp(UnitId builder, int32_t feature, const FeatureFacts& f, i
 	const int32_t team = world.Unit(builder).team;
 	const float stored = world.Stored(team).m;
 	const float room = std::max(0.0f, world.Storage(team).m - stored - TeamAt(team).gain);
-	const float rate = At(builder).rate;
+	const float rate = At(builder).rate * StationShare(builder);
 	const float step = values.reclaimFactor * rate / values.settlesPerSecond;          // REQ ECO-008 R1
 	const bool mass = f.left.m > USED_UP;
 	const Taken t = PropStep(f.left, f.maxima, rate, values.reclaimFactor, values.settlesPerSecond, room);
@@ -145,20 +145,21 @@ bool Walk::NextUnitReclaim(int32_t now, World& world, Pending& out) {
 // Only while the builder's current order is a reclaim. PROVISIONAL (ECON-questions Q1: the process is open): the
 // player's one-target order takes its unit; another reclaim step, such as a guard's assist, an unfinished one.
 bool Walk::ReclaimAllowed(UnitId builder, UnitId target, const UnitFacts& facts, World& world) {
+	if (world.Paused(builder)) return false;
 	const CommandFacts c = world.Order(builder);
-	if (!c.any || !c.reclaim) return false;
+	if (!c.any || !c.reclaim || c.params != 1 || c.first != static_cast<float>(target)) return false;
 	// REQ ORD-004 v6 R5: the one-target reclaim a patrol gives counts as the player's
-	const bool direct = c.params == 1 && c.first == static_cast<float>(target) && (!c.internal || c.patrol);
+	const bool direct = !c.internal || c.patrol;
 	return direct || (facts.exists && !facts.dead && facts.beingBuilt);   // ECO-019 v3: no area reclaim exists (ORD-010 v10 R3)
 }
 
 // PARITY: a unit somebody is building takes no reclaim (port 10-062). DESIGN: for every reclaimer, its own side too.
 bool Walk::BeingBuilt(UnitId target, int32_t now) const {
-	for (const UnitId b : builders) {
-		const Unit& u = At(b);
-		if (u.workedStep == now && u.worked && !u.workedFeature && u.workedTarget == target && unitReclaim.count(b) == 0)
-			return true;
-	}
+	// A builder can still have a reclaim callback from before it changed jobs.
+	// Use this settle's actual construction, including free fixed-time builds.
+	if (At(target).fixedStep == now) return true;
+	for (const Job& job : jobs)
+		if (job.kind == JobKind::Build && job.target == target) return true;
 	return false;
 }
 

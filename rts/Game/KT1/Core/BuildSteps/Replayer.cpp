@@ -16,6 +16,11 @@ constexpr int32_t MOST_TEAMS = 1 << 10;     // DESIGN
 
 } // namespace
 
+bool Replayer::NextRead(Read which) const {
+	return !rows.empty() && rows.front().size() >= 2 && static_cast<Row>(rows.front()[0]) == Row::Read
+		&& static_cast<Read>(rows.front()[1]) == which;
+}
+
 bool Replayer::Pop(Bytes& row) {
 	if (rows.empty()) return false;
 	row = std::move(rows.front());
@@ -116,11 +121,19 @@ Trace::ByteReader Replayer::Returned() {
 
 UnitFacts Replayer::Unit(UnitId unit) { return Answered<UnitFacts>(Read::Unit, unit); }
 CaptureCargo Replayer::CargoOf(UnitId unit) { return Answered<CaptureCargo>(Read::CargoOf, unit); }
-bool Replayer::Allied(int32_t team, int32_t) { return Answered<bool>(Read::Allied, team); }
+bool Replayer::Allied(int32_t team, int32_t) {
+	// Before the settle rechecked ownership, the pause read followed the builder directly.
+	if (NextRead(Read::Paused)) return true;
+	return Answered<bool>(Read::Allied, team);
+}
 bool Replayer::MayCreate(int32_t def, int32_t) { return Answered<bool>(Read::MayCreate, def); }
 Place Replayer::Where(UnitId unit) { return Answered<Place>(Read::Where, unit); }
 UnitId Replayer::Building(UnitId unit) { return Answered<UnitId>(Read::Building, unit); }
-bool Replayer::Paused(UnitId unit) { return Answered<bool>(Read::Paused, unit); }
+bool Replayer::Paused(UnitId unit) {
+	// Older unit reclaim traces started with the order itself.
+	if (NextRead(Read::Order)) return false;
+	return Answered<bool>(Read::Paused, unit);
+}
 bool Replayer::Queued(UnitId factory) { return Answered<bool>(Read::Queued, factory); }
 bool Replayer::HasOrders(UnitId unit) { return Answered<bool>(Read::HasOrders, unit); }
 Guards Replayer::GuardsOf(UnitId unit) { return Answered<Guards>(Read::GuardsOf, unit); }
@@ -128,9 +141,7 @@ CommandFacts Replayer::Order(UnitId unit) { return Answered<CommandFacts>(Read::
 FeatureFacts Replayer::Feature(int32_t feature) { return Answered<FeatureFacts>(Read::Feature, feature); }
 Amounts Replayer::BuildFactors(UnitId unit) {
 	// Earlier traces recorded the undiscounted request and ledger, without a factors read.
-	if (!rows.empty() && rows.front().size() >= 2 && static_cast<Row>(rows.front()[0]) == Row::Read
-		&& static_cast<Read>(rows.front()[1]) == Read::BuildFactors)
-		return Answered<Amounts>(Read::BuildFactors, unit);
+	if (NextRead(Read::BuildFactors)) return Answered<Amounts>(Read::BuildFactors, unit);
 	return {1, 1};
 }
 

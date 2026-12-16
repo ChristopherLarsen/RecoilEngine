@@ -22,6 +22,7 @@ void Walk::Init(int32_t maxUnits, int32_t teamCount, const Values& v, std::vecto
 	paid.Init(maxUnits);
 	capture.Init(maxUnits, values.captureGrace);
 	unitReclaim.clear();
+	stationJobs.clear();
 	toWreck.clear();
 	wrecks.clear();
 	wreckValue.clear();
@@ -146,6 +147,15 @@ void Walk::Apply(const Input& in) {
 			break;
 		case Op::BuiltBy: if (valid) At(in.unit).builtBy = in.other; break;
 		case Op::ReclaimStep: if (valid) unitReclaim[in.unit] = in.other; break;
+		case Op::StationWork:
+			if (valid && At(in.unit).builder && in.value > 0 && in.other >= 0) {
+				stationJobs[in.unit] = {in.on ? NONE : in.other, std::min(1.0f, in.value)};
+				if (in.on) {
+					At(in.unit).reclaimStep = in.other;
+					reclaimers.Insert(in.unit);
+				}
+			}
+			break;
 		case Op::FeatureStep:
 			if (valid) {
 				At(in.unit).reclaimStep = in.other;
@@ -242,6 +252,7 @@ bool Walk::Step(int32_t now, World& world, Pending& out) {
 	}
 	if (stage == Stage::AfterBuild) {
 		FeatureWalk(now, world);
+		stationJobs.clear();
 		BeginUnitReclaim();
 	}
 	if (stage == Stage::UnitDestroy) UnitDestroy(now, world);

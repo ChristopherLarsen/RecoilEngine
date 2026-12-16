@@ -131,6 +131,16 @@ UnitId Walk::GuardedFactory(UnitId builder, World& world) {
 // one builder's current work: which target, whose set-up, and why it may be held (ECO-006 R1, R2; ECO-007 R4)
 void Walk::BuildOne(UnitId builder, int32_t now, World& world) {
 	UnitId target = world.Building(builder);
+	// SPC-008: an idle station works on its own pick, including a damaged factory
+	// itself. The ordinary work ledger shares the remainder with other engineers.
+	if (target == NONE && !stationJobs.empty()) {
+		const auto it = stationJobs.find(builder);
+		if (it != stationJobs.end()) {
+			const UnitId site = it->second.site;
+			if (site != NONE && At(builder).rate > 0) WorkOn(builder, site, {WorkKind::Site, site}, false, now, world);
+			return;
+		}
+	}
 	const bool factory = Def(DefOfBuilder(builder, world)).factory;
 	// idle with nothing queued: nothing below applies
 	if (target == NONE && !factory && !world.HasOrders(builder)) return;
@@ -208,6 +218,7 @@ void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, i
 	if (!Valid(target)) return;
 	const UnitFacts u = world.Unit(target);
 	const int32_t team = world.Unit(builder).team;
+	if (u.exists && u.team != team && !world.Allied(team, u.team)) return;
 	const bool factory = Def(DefOfBuilder(builder, world)).factory;
 	if (factory && u.exists && u.progress < 1) At(target).builtBy = builder;     // UnitCreated names no builder
 	const UnitId maker = BuiltBy(target);
@@ -216,10 +227,10 @@ void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, i
 	const bool blocked = (maker != NONE && ((Holding(maker, now, world) && !fixed) || world.Paused(maker)
 		|| (Valid(maker) && At(maker).frozen && !fixed))) || world.Paused(builder);
 	if (!u.exists || u.dead || blocked) return;
-	const bool setUp = SetupDone(builder, key, viaFactory || key.kind == WorkKind::Factory, now, world);
+	const bool setUp = stationJobs.contains(builder) || SetupDone(builder, key, viaFactory || key.kind == WorkKind::Factory, now, world);
 	if (!setUp && !fixed) return;
 	const DefFacts& d = Def(u.def);
-	const float rate = At(builder).rate;
+	const float rate = At(builder).rate * StationShare(builder);
 	const float tps = values.settlesPerSecond;
 	if (u.progress < 1 && fixed) {
 		// every build takes the fixed time whatever the rates, free; one step per target per step

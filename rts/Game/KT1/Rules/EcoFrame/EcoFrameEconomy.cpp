@@ -111,7 +111,15 @@ void EcoFrame::Facts(int) {
 		if (isFactory[u->unitDef->id] != 0 && rules->Frozen(id)) in.facts.frozen.push_back(id);
 	}
 	for (const auto& [team, seconds] : state.fixed) in.facts.fixed.emplace_back(team, seconds);
-	BuildSteps::Live()->Do(in);
+	BuildSteps::System* build = BuildSteps::Live();
+	build->Do(in);
+	for (const auto& job : AbilitiesApi::StationJobs()) {
+		CB::Input work = BuildSteps::System::Change(CB::Op::StationWork, job.station);
+		work.other = job.target;
+		work.value = job.share;
+		work.on = job.feature;
+		build->Do(work);
+	}
 }
 
 void EcoFrame::Pause(const CB::Pending& p) {

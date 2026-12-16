@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
 
@@ -13,6 +14,12 @@ namespace KT1 {
 struct SimContext;
 
 namespace AbilitiesApi {
+struct StationJob {
+	int32_t station, target;
+	float share;
+	bool feature;
+};
+std::vector<StationJob> StationJobs();   // SPC-008: automatic work left for the station this settle
 // 11-130: the torpedo approach range, elmos, only where the torpedo governs (submerged with it fitted), for the
 // ORD-003 stop exemption; 0 otherwise (on land, no torpedo fitted, system off, a non-commander upgraded unit, no such unit)
 float ApproachRangeOf(const SimContext& context, int32_t unit);

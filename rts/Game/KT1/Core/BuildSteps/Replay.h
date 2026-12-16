@@ -143,6 +143,7 @@ public:
 
 private:
 	using Bytes = std::vector<uint8_t>;
+	bool NextRead(Read which) const;
 	bool Pop(Bytes& row);
 	void Dispatch(const Bytes& row);
 	void Init(Trace::ByteReader& in);
