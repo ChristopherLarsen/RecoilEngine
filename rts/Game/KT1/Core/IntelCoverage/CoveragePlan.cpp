@@ -32,6 +32,13 @@ const char* ValueName(size_t i) { return NAMES[i]; }
 
 int32_t Steps(float seconds, int32_t stepsPerSecond) { return Round(seconds * static_cast<float>(stepsPerSecond)); }
 
+float ContactCentre(float displaced, float cell, float extent) {
+	if (!(extent > 0) || !(cell > 0)) return 0;
+	const float index = std::clamp(std::floor(displaced / cell), 0.0f, std::ceil(extent / cell) - 1);
+	const float start = index * cell;
+	return start + std::min(cell, extent - start) * HALF;
+}
+
 std::array<float, 2> JamOffset(float minMu, float maxMu, float elmosPerMu, float uRadius, float uAngle, float uMagnitude,
                                float (*cos)(float), float (*sin)(float)) {
 	const float picked = minMu + (maxMu - minMu) * uRadius;   // [min, max): max exclusive

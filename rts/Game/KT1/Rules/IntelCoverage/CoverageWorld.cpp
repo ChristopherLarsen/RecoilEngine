@@ -612,7 +612,7 @@ void IntelCoverage::SpoofAndSnap(int32_t slot) {
 	const auto sp = state.spoof.find(unit);
 	const float ce = v[V::CoarseCell] * elmosPerMu, x = row->px, z = row->pz;
 	const float tx = x + (sp != state.spoof.end() ? sp->second[0] : 0.0f), tz = z + (sp != state.spoof.end() ? sp->second[1] : 0.0f);
-	const std::array<float, 2> e = {(std::floor(tx / ce) + HALF) * ce - x, (std::floor(tz / ce) + HALF) * ce - z};
+	const std::array<float, 2> e = {IC::ContactCentre(tx, ce, MapX()) - x, IC::ContactCentre(tz, ce, MapZ()) - z};
 	const auto was = state.error.find(unit);
 	if (was != state.error.end() && was->second == e) return;
 	state.error[unit] = e;

@@ -16,6 +16,14 @@ using KT1::Core::Registry::Writer;
 
 } // namespace
 
+KT1_CASE("INTEL-SPOOF-EDGE", "contact displacement cannot push a marker into an off-map cell") {
+	KT1_CHECK(ContactCentre(-42, 32, 4096) == 16);
+	KT1_CHECK(ContactCentre(32, 32, 4096) == 48);
+	KT1_CHECK(ContactCentre(4140, 32, 4096) == 4080);
+	KT1_CHECK(ContactCentre(96, 32, 72) == 68);
+	KT1_CHECK(ContactCentre(3, 32, 16) == 8);
+}
+
 KT1_CASE("JAMOFF-RANGE", "the radius is picked in [min,max) and the magnitude in [0,picked), no sqrt") {
 	const std::array<float, 2> atMin = JamOffset(1.3125f, 3.28125f, 8.0f, 0.0f, 0.0f, 0.5f, std::cos, std::sin);
 	KT1_CHECK_EQ(atMin[0], 5.25f);   // 0.5 * min * 8
