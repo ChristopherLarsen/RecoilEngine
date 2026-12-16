@@ -19,7 +19,8 @@ struct UnitDef;
  *  - winged aircraft fly forwards all the time, their speed rising monotonically to the top speed and reaching
  *    90 % of it `supcom_air_rise_90` seconds after take-off; they circle an idle goal;
  *  - the height moves towards the higher of the terrain and the water surface plus the cruise height
- *    (`cruiseAltitude`) at no more than `supcom_air_climb_rate` (elmos per second), never below that reference;
+ *    (`cruiseAltitude`), never below that reference. A winged takeoff rises to a peak rate and tapers off.
+ *    Other changes are capped at `supcom_air_climb_rate` (elmos per second);
  *  - an aircraft set crashing falls ballistically (`supcom_air_fall_gravity`, elmos per second squared) with the
  *    horizontal velocity it had, tumbling at `supcom_air_tumble_rate` (degrees per second), and is destroyed
  *    when it reaches the ground;
@@ -231,6 +232,7 @@ private:
 	bool falling = false;
 	bool fallLanded = false;     ///< the fall touched the ground: no further movement (recheck 03-026)
 	bool takeoffPeak = false;    ///< climbing to the take-off overshoot height
+	float liftPhase = -1.0f;     ///< MOV-013 v4: winged takeoff reference tick, negative outside lift-off
 	bool passOut = false;        ///< past the target, running out before turning back
 	bool passLeg = false;           ///< flying an internal (game-inserted) move leg: supcom_air_pass_speed_factor applies, then passTurn
 	bool passTurn = false;          ///< turning back after a run-out (supcom_air_pass_speed_factor applies)

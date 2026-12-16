@@ -4,9 +4,38 @@
 #include "Game/KT1/Core/AirMove/AirDamping.h"
 #include "Game/KT1/Core/AirMove/HoverBank.h"
 #include "Game/KT1/Core/AirMove/IdleLanding.h"
+#include "Game/KT1/Core/AirMove/WingedTakeoff.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace AM = KT1::Core::AirMove;
+
+KT1_CASE("AIRMOVE-WINGED-LIFT", "MOV-013-A: rise from rest, one early peak and a taper to the cruise lane") {
+	// SF-MOV-13: 12 map units at a nominal 6 per second. Observe every tenth
+	// of a second, independent of the simulation step.
+	for (const int fps: {10, 30}) {
+		float phase = 0, h = 0, previous = 0;
+		for (int tick = 1; tick <= 20; ++tick) {
+			const float start = h;
+			for (int i = 0; i < fps / 10; ++i)
+				h += AM::WingedLift(phase, 12.0f, 6.0f / fps, fps);
+			const float gain = h - start;
+			if (tick == 1) KT1_CHECK_EQ(gain, 0.0f);
+			if (tick >= 2 && tick <= 5) KT1_CHECK(gain > previous);
+			if (tick == 5) KT1_CHECK(gain > 0.6f);
+			if (tick >= 6) KT1_CHECK(gain > 0.0f && gain < previous);
+			previous = gain;
+		}
+		KT1_CHECK(h > 11.999f && h < 12.001f);
+	}
+}
+
+KT1_CASE("AIRMOVE-WINGED-CAP", "MOV-013-D: normal vertical speed resumes after lift-off") {
+	float phase = 0;
+	// One reference tick per sample, including the stationary one.
+	for (int i = 0; i < 25; ++i) AM::WingedLift(phase, 25.0f, 1.0f, 10);
+	KT1_CHECK(phase < 0.0f);
+	KT1_CHECK_EQ(AM::WingedLift(phase, 25.0f, 0.4f, 10), 0.4f);
+}
 
 KT1_CASE("AIRMOVE-IDLE-POINT", "03-013 an idle hover can land after coasting beyond the stop point") {
 	// t1_air_gun_x has one footprint of depth. Only an empty hover order stops steering back.

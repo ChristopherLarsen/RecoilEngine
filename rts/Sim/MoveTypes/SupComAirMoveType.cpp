@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/AirMove/AirDamping.h" // KT1 hook: AirMove (MOV-012 v7 speed damping)
 #include "Game/KT1/Core/AirMove/HoverBank.h" // KT1 hook: AirMove (03-065)
 #include "Game/KT1/Core/AirMove/IdleLanding.h" // KT1 hook: AirMove (03-013)
+#include "Game/KT1/Core/AirMove/WingedTakeoff.h" // KT1 hook: AirMove (MOV-013 v4)
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "SupComAirMoveType.h"
 #include "SupComAirRest.h" // supcom
@@ -74,6 +75,7 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(attackHeight),
 	CR_MEMBER(takeoffOvershoot),
 	CR_MEMBER(takeoffPeak),
+	CR_MEMBER(liftPhase),
 	CR_MEMBER(passRun),
 	CR_MEMBER(passRandomMult),
 	CR_MEMBER(landDescent),
@@ -451,6 +453,8 @@ bool CSupComAirMoveType::Update()
 		case AIRCRAFT_TAKEOFF: {
 			// a hovering aircraft leaving the ground climbs past the cruise height first (supcom_air_takeoff_overshoot)
 			takeoffPeak = (!winged && takeoffOvershoot > 0.0f);
+			// An order interrupting a descent can also enter TAKEOFF while airborne.
+			liftPhase = winged && owner->pos.y <= ReferenceHeight(owner->pos.x, owner->pos.z) + LAND_HEIGHT ? 0.0f : -1.0f;
 			SetState(AIRCRAFT_FLYING);
 			SupComMoveTimers::Section st(SupComMoveTimers::AFlight);
 			UpdateIdle();
@@ -755,7 +759,7 @@ void CSupComAirMoveType::UpdateFlight()
 			newY = ref + h;
 		}
 	} else {
-		// towards the wanted height (cruise, or the command AI's load height) at no more than the climb rate;
+		// towards the wanted height (cruise, or the command AI's load height);
 		// a transport under a load or unload order lowers at no more than its transport descent
 		const bool inTransport = InTransportOrder();
 		const float downRate = (transportDescent > 0.0f && inTransport)? transportDescent: climbRate;
@@ -791,7 +795,12 @@ void CSupComAirMoveType::UpdateFlight()
 		if (!inTransport && horSpeed > 0.0f && dir.SqLength2D() > 0.0f)
 			aheadRef = std::max(ref, LookAheadRef(dir, winged? (maxSpeed * GAME_SPEED * LOOK_AHEAD_SECONDS): std::min(goalDist, maxSpeed * GAME_SPEED * LOOK_AHEAD_SECONDS)));
 
-		newY = pos.y + std::clamp((aheadRef + wh) - pos.y, -downRate, climbRate);
+		// MOV-013 v4 R2: only the initial ascent uses the measured lift curve.
+		// Switching to a specialised height ends it, as does reaching the lane.
+		if (liftPhase >= 0.0f && (idle || inTransport || InAttackOrder() || wh != EffectiveCruise() || pos.y >= ref + wh))
+			liftPhase = -1.0f;
+		const float upRate = KT1::Core::AirMove::WingedLift(liftPhase, wh, climbRate, GAME_SPEED);
+		newY = pos.y + std::clamp((aheadRef + wh) - pos.y, -downRate, upRate);
 	}
 
 	// never below the reference height
