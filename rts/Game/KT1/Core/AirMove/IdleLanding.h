@@ -12,6 +12,12 @@ inline constexpr bool AtIdlePoint(bool winged, bool emptyQueue, float distance, 
 	return (!winged && emptyQueue) || distance <= turnDistance;
 }
 
+// A landing veto also applies to an approach already in progress.
+inline constexpr bool MayDescend(float delay, bool autoLand, bool dontLand)
+{
+	return delay >= 0.0f && autoLand && !dontLand;
+}
+
 enum class IdleDescent { Rate, Decay, Hold };
 
 // MOV-015 R4/R5: the hold interrupts the authored decay curve. The default

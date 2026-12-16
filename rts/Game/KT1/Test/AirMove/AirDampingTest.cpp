@@ -47,6 +47,13 @@ KT1_CASE("AIRMOVE-IDLE-POINT", "03-013 an idle hover can land after coasting bey
 	KT1_CHECK(AM::AtIdlePoint(false, false, 0.0f, turnDistance));
 }
 
+KT1_CASE("AIRMOVE-LANDING-VETO", "03-012 a landing veto cancels a descent before touchdown") {
+	KT1_CHECK(AM::MayDescend(0, true, false));
+	KT1_CHECK(!AM::MayDescend(0, false, false));
+	KT1_CHECK(!AM::MayDescend(0, true, true));
+	KT1_CHECK(!AM::MayDescend(-1, true, false));
+}
+
 KT1_CASE("AIRMOVE-IDLE-DECAY", "03-013 authored decay applies with or without a hold, missing decay uses rate descent") {
 	using AM::IdleDescent;
 	// t1_air_fight_a has decay only. t2_air_gun_a has a hold height without decay.

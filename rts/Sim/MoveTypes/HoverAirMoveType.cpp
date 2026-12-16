@@ -248,6 +248,12 @@ void CHoverAirMoveType::SetAllowLanding(bool allowLanding)
 	if (forceHeading)
 		return;
 
+	// A landed continuous-flight aircraft must unblock its footprint and regain
+	// its flying flag before climbing. Hovering alone does neither.
+	if (aircraftState == AIRCRAFT_LANDED && dynamic_cast<CSupComAirMoveType*>(this) != nullptr) {
+		SetState(AIRCRAFT_TAKEOFF);
+		return;
+	}
 	SetState(AIRCRAFT_HOVERING);
 }
 

@@ -55,8 +55,7 @@ public:
 	CSupComAirMoveType(CUnit* owner);
 
 	static bool IsWantedBy(const UnitDef* ud);
-	// MOV-016 v8 R10 (G0-AIRCOL): an airborne SupCom aircraft is not pushed by, and does not push, another airborne air unit
-	// (hook in CHoverAirMoveType::HandleCollisions); ground objects (R11) and landed aircraft collide as before
+	// MOV-016 R10/R11: flying units cross aircraft and ground objects. A parked hull still blocks touchdown.
 	static bool AirPassThrough(const CUnit* owner, const CUnit* other);
 
 	bool Update() override;

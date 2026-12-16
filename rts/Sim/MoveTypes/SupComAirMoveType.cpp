@@ -345,8 +345,10 @@ void CSupComAirMoveType::StartMoving(float3 pos, float goalRadius)
 
 	// an order in the queue cancels waiting, lowering and holding (UpdateIdle); the command AI also re-issues
 	// the finished goal once after its stop, which must not cancel the idle wait
-	if (!QueueIdle(owner))
+	if (!QueueIdle(owner)) {
 		idleStage = IDLE_NONE;
+		hoverHold = false;
+	}
 
 	// attacking a unit, the steering target is the unit itself, not the command AI's snapshot of its position
 	// (unless the game steers the attack itself: supcomLuaAttackGoal)
@@ -390,18 +392,25 @@ void CSupComAirMoveType::UpdateIdle()
 	if (aircraftState == AIRCRAFT_LANDED || aircraftState == AIRCRAFT_CRASHING)
 		return;
 
-	if (!QueueIdle(owner)) {
-		// a new order cancels waiting, lowering and holding
+	const bool queueIdle = QueueIdle(owner);
+	const bool veto = idleStage >= IDLE_LOWER && !KT1::Core::AirMove::MayDescend(idleLandDelay, autoLand, dontLand);
+	if (!queueIdle || veto) {
+		// A new order or a change of landing policy cancels lowering immediately.
 		if (idleStage != IDLE_NONE && aircraftState == AIRCRAFT_LANDING)
 			SetState(AIRCRAFT_FLYING);
 
-		idleStage = IDLE_NONE;
+		hoverHold = false;
+		idleStage = queueIdle ? IDLE_WAIT : IDLE_NONE;
+		if (queueIdle) idleFrame = gs->frameNum;
 		return;
 	}
 
 	if (idleStage != IDLE_NONE)
 		return;
 
+	// Docking may force the transport's heading, which bypasses CanLandAt.
+	// Once the order ends, idle landings must check the footprint normally.
+	forceHeading = false;
 	// arrived: hover in place, or circle the point (winged); the queue emptied during the last frame
 	idleStage = IDLE_WAIT;
 	idleFrame = gs->frameNum - 1;
@@ -706,7 +715,7 @@ void CSupComAirMoveType::UpdateFlight()
 	float newY = pos.y;
 
 	// idle: wait, then lower towards the ground and land
-	if (idle && idleStage == IDLE_WAIT && idleLandDelay >= 0.0f && !dontLand && autoLand && QueueIdle(owner)) {
+	if (idle && idleStage == IDLE_WAIT && KT1::Core::AirMove::MayDescend(idleLandDelay, autoLand, dontLand) && QueueIdle(owner)) {
 		if ((gs->frameNum - idleFrame) >= idleLandDelay &&
 		    KT1::Core::AirMove::AtIdlePoint(winged, owner->commandAI->commandQue.empty(), goalDist, startTurnDist)) {
 			if (!CanLandAt(winged? goalPos: pos)) {
@@ -1196,13 +1205,13 @@ void CSupComAirMoveType::BounceFall(const float3& surfacePos, const float3& norm
 
 bool CSupComAirMoveType::AirPassThrough(const CUnit* owner, const CUnit* other)
 {
-	// recheck 03-114 #2 (PARITY: Sim.cpp skips every airborne air candidate): either side being a SupCom aircraft is
-	// enough, so a plain hover drone no longer shoves a SupCom aircraft it overlaps
+	// The ground collision pass ignores flying units. Mirror that rule here so a
+	// low overflight cannot shove a parked unit or be deflected by its radius.
 	if (owner == nullptr || other == nullptr)
 		return false;
-	if (dynamic_cast<const CSupComAirMoveType*>(owner->moveType) == nullptr && dynamic_cast<const CSupComAirMoveType*>(other->moveType) == nullptr)
-		return false;
-	if (!owner->IsInAir() || !other->IsInAir())
-		return false;
-	return other->unitDef->IsAirUnit();
+	const auto flying = [](const CUnit* u) {
+		const auto* air = dynamic_cast<const CSupComAirMoveType*>(u->moveType);
+		return air && air->aircraftState != AIRCRAFT_LANDED && air->aircraftState != AIRCRAFT_CRASHING;
+	};
+	return flying(owner) || flying(other);
 }
