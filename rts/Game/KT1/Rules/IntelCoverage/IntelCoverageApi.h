@@ -7,6 +7,7 @@
 namespace KT1::IntelCoverageApi {
 
 bool Active();
+int ReconAt(int allyTeam, float x, float z);
 bool HasArmy(int allyTeam);
 const char* StateName(int allyTeam, int unit);   // "seen", "contact", "none"; nullptr: none yet
 bool SonarWorks(int unit);                       // 12-053: a working sonar, which pulses

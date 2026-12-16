@@ -11,6 +11,8 @@ namespace KT1::DrawSight {
 
 // the point is in the local ally team's line of sight; true with a full view
 bool PosSeen(float x, float y, float z);
+// Ground recon for the viewer only: 0 unknown, 1 explored, 2 current vision.
+int ReconAt(float x, float z);
 // the same of the radar (a full view: true)
 bool PosInRadar(float x, float y, float z);
 // the name of a team's leading player, or "team N"

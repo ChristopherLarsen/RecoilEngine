@@ -4,6 +4,7 @@
 #include "ExploredMap.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <utility>
 
@@ -33,7 +34,7 @@ std::vector<uint8_t>& ExploredMap::Of(int32_t army) {
 }
 
 int32_t ExploredMap::Mark(int32_t army, float x, float z, float r) {
-	if (!Ready() || army < 0) return 0;
+	if (!Ready() || army < 0 || !(r > 0.0f)) return 0;
 	std::vector<uint8_t>& v = Of(army);
 	int32_t fresh = 0;
 	const auto set = [&](int32_t cx, int32_t cz) {
@@ -41,7 +42,6 @@ int32_t ExploredMap::Mark(int32_t army, float x, float z, float r) {
 		const uint8_t m = static_cast<uint8_t>(1u << (i & 7));
 		if (!(v[i >> 3] & m)) { v[i >> 3] |= m; ++fresh; }
 	};
-	if (r <= 0.0f) return 0;
 	set(CellOf(x, cols), CellOf(z, rows));   // the cell under the unit is always seen
 	const int32_t x0 = CellOf(x - r, cols), x1 = CellOf(x + r, cols), z0 = CellOf(z - r, rows), z1 = CellOf(z + r, rows);
 	const float r2 = r * r;
@@ -49,7 +49,7 @@ int32_t ExploredMap::Mark(int32_t army, float x, float z, float r) {
 		const float dz = (static_cast<float>(cz) + 0.5f) * cell - z;
 		for (int32_t cx = x0; cx <= x1; ++cx) {
 			const float dx = (static_cast<float>(cx) + 0.5f) * cell - x;
-			if (dx * dx + dz * dz <= r2) set(cx, cz);
+			if (dx * dx + dz * dz < r2) set(cx, cz);   // strict edge as in the live vision cell index
 		}
 	}
 	return fresh;
@@ -97,7 +97,8 @@ bool ExploredMap::Load(Registry::Reader& r) {
 	const float c = r.F32();
 	const int32_t cl = r.I32(), rw = r.I32();
 	const uint32_t n = r.U32();
-	if (!r.Ok() || cl < 0 || rw < 0 || n > MOST_ARMIES || (cl > 0 && !(c > 0.0f))) return false;
+	if (!r.Ok() || cl < 0 || rw < 0 || (cl == 0) != (rw == 0) || n > MOST_ARMIES
+		|| (cl == 0 && n != 0) || !std::isfinite(c) || (cl > 0 && !(c > 0.0f))) return false;
 	if (static_cast<uint64_t>(cl) * static_cast<uint64_t>(rw) > MOST_CELLS) return false;
 	const size_t bytes = (static_cast<size_t>(cl) * rw + 7) / 8;
 	std::map<int32_t, std::vector<uint8_t>> got;

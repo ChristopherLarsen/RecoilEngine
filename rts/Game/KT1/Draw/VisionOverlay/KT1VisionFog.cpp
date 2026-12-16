@@ -37,6 +37,7 @@
 #include "Game/KT1/Draw/FarView/KT1FarView.h"
 #include "Game/KT1/Draw/ViewSettings/ViewShared.h"
 #include "Game/KT1/Host/DrawPhases.h"
+#include "Game/KT1/Host/DrawSight.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Lua/LuaHandle.h"
@@ -312,6 +313,10 @@ int LEngine(lua_State* L) {
 	lua_pushboolean(L, current != nullptr && current->EngineFog());
 	return 1;
 }
+int LReconAt(lua_State* L) {
+	lua_pushinteger(L, DrawSight::ReconAt(luaL_checkfloat(L, 1), luaL_checkfloat(L, 2)));
+	return 1;
+}
 int LLevel(lua_State* L) {
 	if (current == nullptr) return 0;
 	lua_pushnumber(L, current->Level(luaL_checkfloat(L, 1), luaL_checkfloat(L, 2)));
@@ -365,6 +370,7 @@ void VisionFogRule::PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "DrawMinimap", LDrawMinimap);
 	LuaPushRawNamedCFunc(L, "Engine", LEngine);
 	LuaPushRawNamedCFunc(L, "Level", LLevel);
+	LuaPushRawNamedCFunc(L, "ReconAt", LReconAt);
 	LuaPushRawNamedCFunc(L, "SetEnabled", LSetEnabled);
 	LuaPushRawNamedCFunc(L, "SetGhosts", LSetGhosts);
 	LuaPushRawNamedCFunc(L, "SetDrawRadius", LSetDrawRadius);

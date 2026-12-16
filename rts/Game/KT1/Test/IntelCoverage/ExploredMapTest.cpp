@@ -13,6 +13,19 @@ using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::Writer;
 }
 
+KT1_CASE("EXPLORED-SHARING", "12-062: the open cell boundary stays dark and knowledge follows current allies only") {
+	ExploredMap m;
+	m.Reset(256, 256, 16);
+	const std::array<int32_t, 2> allies{0, 1};
+	const std::array<int32_t, 1> solo{0};
+	KT1_CHECK_EQ(m.Mark(1, 24, 24, 16), 1);
+	KT1_CHECK(m.ExploredBy(allies, 24, 24));
+	KT1_CHECK(!m.ExploredBy(allies, 40, 24));
+	KT1_CHECK(!m.ExploredBy(solo, 24, 24));
+	m.Forget(1);
+	KT1_CHECK(!m.ExploredBy(allies, 24, 24));
+}
+
 KT1_CASE("EXPLORED-MARK", "a seen circle stays explored; a cell outside, and other armies, are not") {
 	ExploredMap m;
 	m.Reset(1024.0f, 1024.0f, 32.0f);

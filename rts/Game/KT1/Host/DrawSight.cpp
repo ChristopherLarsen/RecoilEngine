@@ -4,6 +4,7 @@
 #include "DrawSight.h"
 
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Sim/Misc/LosHandler.h"
@@ -11,6 +12,13 @@
 #include "System/float3.h"
 
 namespace KT1::DrawSight {
+
+int ReconAt(float x, float z) {
+	if (gu->spectatingFullView) return 2;
+	if (losHandler == nullptr || !teamHandler.IsValidAllyTeam(gu->myAllyTeam)) return 0;
+	if (losHandler->GetGlobalLOS(gu->myAllyTeam)) return 2;
+	return IntelCoverageApi::ReconAt(gu->myAllyTeam, x, z);
+}
 
 bool PosSeen(float x, float y, float z) {
 	if (gu->spectatingFullView) return true;

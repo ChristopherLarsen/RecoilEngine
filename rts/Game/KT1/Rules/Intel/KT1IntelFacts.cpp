@@ -198,7 +198,7 @@ public:
 	bool NativeRun(const std::vector<int32_t>& cand, bool part, int n, int frame, int stamp, bool all0, IntelFactsApi::Out& to) {
 		if (!cfg.ok) return false;
 		ScopedTimer t(hashString("KT1::IntelFacts"));
-		to.fin.clear(); to.drop.clear(); to.events.clear(); to.radii.clear();
+		to.fin.clear(); to.drop.clear(); to.events.clear(); to.radii.clear(); to.vision.clear();
 		out = &to;
 		lean = true;
 		lastShadow = false;
@@ -367,6 +367,7 @@ private:
 		const float r2 = C::CircleR2(cE, cell);
 		if (s.slotA != NONE && s.slotA != a) FreeVision(s, u);
 		if (!shadow) SupComIntIndex::PutC("vision", a, u, sx, sz, r2, stamp, cE);
+		if (!shadow && out != nullptr && cE > 0) out->vision.push_back({a, sx, sz, cE});
 		s.slotA = a; s.mark = stamp;
 		s.trail = s.sh.lcx != sx || s.sh.lcz != sz;
 		if (s.trail) {

@@ -94,6 +94,19 @@ bool IntelCoverage::InGroup(int32_t army, int32_t ally) const {
 	return std::find(g.begin(), g.end(), ally) != g.end();
 }
 
+int IntelCoverage::ReconAt(int army, float x, float z) const {
+	if (army < 0 || static_cast<size_t>(army) >= groups.size() || army == gaia
+		|| !(x >= 0 && z >= 0 && x < MapX() && z < MapZ())) return 0;
+	// Recheck current relations as a viewer can change focus between recon ticks.
+	bool known = false;
+	for (const int a : groups[army]) {
+		if (a != army && !Allied(army, a)) continue;
+		if (SupComIntIndex::SeesAny("vision", &a, 1, x, z)) return 2;
+		known |= explored.ExploredAt(a, x, z);
+	}
+	return IC::ExploredMap::Show(false, known);
+}
+
 // F.CppSync: the circle indexes are made anew when a cell size changes
 void IntelCoverage::SyncIndex(bool& made) {
 	const auto one = [&made](const char* kind, float bucket, float have, float want) {
@@ -223,6 +236,10 @@ const std::vector<IntelCoverage::Note>& IntelCoverage::Run(int32_t f, bool chang
 	gaia = teamHandler.GaiaAllyTeamID();
 	armyCount = teamHandler.ActiveAllyTeams();
 	InitFacts();
+	if (!explored.Ready()) {
+		explored.Reset(MapX(), MapZ(), v[V::CellVision] * elmosPerMu);
+		all0 = true; // seed present sight on legacy saves, without inventing earlier exploration
+	}
 	if (!state.started) { FirstPass(); all0 = true; }
 	if (made) { IntelFactsApi::Reset(); FreeAllFields(NONE); }
 	++state.stamp;
@@ -281,6 +298,7 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 			IntelFactsApi::Answers(u, Economy::UpkeepBlocksWork(c, u), Economy::FieldScale(c, u));
 	}
 	IntelFactsApi::Run(cand, !all0, n, f, state.stamp, all0, out);
+	for (const auto& s : out.vision) if (s.army != gaia) explored.Mark(s.army, s.x, s.z, s.radius);
 	for (const auto& d : out.drop) book.Drop(d.a, d.b, *this);
 	for (const auto& e : out.events) FactEvent(e);
 	for (const auto& r : out.radii) {

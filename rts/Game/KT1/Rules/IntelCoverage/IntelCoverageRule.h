@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/IntelCoverage/CoverageState.h"
+#include "Game/KT1/Core/IntelCoverage/ExploredMap.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Intel/IntelFactsApi.h"
 
@@ -29,7 +30,8 @@ public:
 	void RunPass(const std::string& name, int frame) override;
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	void PushLua(lua_State* L) override;
-	uint32_t SaveVersion() const override { return Core::IntelCoverage::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::IntelCoverage::SAVE_VERSION; } // v3 has no exploration
+	uint32_t SaveVersion() const override { return MinLoadVersion() + Core::IntelCoverage::EXPLORED_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 
@@ -56,6 +58,7 @@ public:
 	const std::vector<Note>& Run(int32_t f, bool changed);   // the pass; changed: fakes were made or removed since Begin
 	bool SonarWorks(int32_t unit) const;                     // 12-053: it has a sonar and that sonar is on, built, carried by none, not stunned
 	bool InCloakField(int32_t unit) const;                   // 12-006: same field index as the detection pass
+	int ReconAt(int army, float x, float z) const;
 
 	Core::IntelCoverage::State state;
 
@@ -111,6 +114,7 @@ private:
 	bool needInit = true, refusedSaid = false;   // needInit: the facts pass is told the rules again
 	int32_t gaia = -1, armyCount = 0;            // read at each pass
 	std::vector<Group> groups;                   // by army, this step's
+	Core::IntelCoverage::ExploredMap explored;    // own vision only, allies merged at read time
 	std::vector<uint8_t> globalSight;             // last observer-independent LOS flags, by army
 	std::vector<int32_t> turns;                  // the armies' rotation (made once: teams never change)
 	IntelFactsApi::Out out;                      // scratch from here

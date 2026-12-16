@@ -72,6 +72,9 @@ void IntelCoverage::ConfigValues(Data::Values& v) const { v.Add("elmos_per_mu", 
 
 void IntelCoverage::Start() {
 	blipWatches.clear();
+	explored = {};
+	groups.clear();
+	globalSight.clear();
 	const Rule* eco = Registry::Get().Find("Economy");
 	if (!IntelDetectApi::Active() || !IntelFactsApi::Active() || IntelMemoryApi::Get() == nullptr || eco == nullptr || eco->SwitchMode() != Mode::On) {
 		LOG_L(L_FATAL, "[KT1] kt1_intelcoverage needs kt1_intel, kt1_intellos, kt1_intelfacts, kt1_intelmemory and kt1_economy on");
@@ -86,10 +89,16 @@ void IntelCoverage::Start() {
 	HandDefs();
 }
 
-void IntelCoverage::Save(Core::Registry::Writer& w) const { IC::Save(state, w); }
+void IntelCoverage::Save(Core::Registry::Writer& w) const {
+	IC::Save(state, w);
+	explored.Save(w);
+}
 bool IntelCoverage::Load(Core::Registry::Reader& r, uint32_t version) {
 	needInit = true;
-	if (version != IC::SAVE_VERSION || !IC::Load(state, unitHandler.MaxUnits(), r)) return false;
+	if ((version != MinLoadVersion() && version != SaveVersion()) || !IC::Load(state, unitHandler.MaxUnits(), r)) return false;
+	explored = {};
+	if (version == SaveVersion() && !explored.Load(r)) return false;
+	groups.clear();
 	for (const auto& [fake, jammer] : state.fakeOf) Hide(fake);
 	return true;
 }
@@ -300,6 +309,10 @@ const char* IntelCoverageApi::StateName(int allyTeam, int unit) {
 	return nullptr;
 }
 bool IntelCoverageApi::Active() { return IntelCoverage::Find() != nullptr; }
+int IntelCoverageApi::ReconAt(int allyTeam, float x, float z) {
+	const IntelCoverage* r = IntelCoverage::Find();
+	return r != nullptr ? r->ReconAt(allyTeam, x, z) : 0;
+}
 bool IntelCoverageApi::Cloaked(int unit, bool fallback) {
 	const IntelCoverage* r = IntelCoverage::Find();
 	if (r == nullptr || !r->state.started) return fallback;
