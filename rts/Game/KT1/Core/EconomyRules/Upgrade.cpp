@@ -165,7 +165,7 @@ bool Upgrades::Carried(UnitId unit, World& world) {
 }
 
 Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool internal, std::optional<float> want,
-	World& world, bool shift) {
+	World& world, bool shift, bool priorWork) {
 	Answer a;
 	const DefUpgrade* d = Def(def);
 	const auto task = tasks.find(unit);
@@ -188,6 +188,9 @@ Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool int
 				return a;
 			}
 			// 10-082 immediate upgrade: a plain order on a flagged def clears the whole queue first; Shift queues as before
+			// A shifted hive command behind other work stays in the real queue.
+			// CommandFallback starts it when that work has finished.
+			if (d->immediateUpgrade && shift && priorWork) return a;
 			if (d->immediateUpgrade && !shift) world.Clear(unit);
 			Start(unit, Kind::Upgrade, world);
 			const auto made = tasks.find(unit);

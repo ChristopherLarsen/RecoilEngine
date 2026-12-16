@@ -85,7 +85,7 @@ bool EcoFrame::Load(Core::Registry::Reader& r, uint32_t version) {
 
 void EcoFrame::LuaPasses(std::vector<LuaPass>& out) const {
 	out.push_back({PLACE, PLACE_LAYER, {"GameFrame"}});
-	out.push_back({UPGRADES, RULES_LAYER, {"GameFrame", "UnitCreated", "UnitDestroyed", "UnitTaken", "AllowCommand"}});
+	out.push_back({UPGRADES, RULES_LAYER, {"GameFrame", "UnitCreated", "UnitDestroyed", "UnitTaken", "AllowCommand", "CommandFallback"}});
 	out.push_back({TECH, RULES_LAYER, {"UnitFinished", "UnitDestroyed", "UnitGiven", "AllowUnitCreation"}});
 	out.push_back({CHARGE, RULES_LAYER, {"GameFrame"}});
 	out.push_back({T36, T36_LAYER, {"GameFrame", "UnitFinished", "UnitDestroyed", "UnitFromFactory"}});

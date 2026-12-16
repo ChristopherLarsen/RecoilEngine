@@ -197,16 +197,25 @@ int EcoFrame::UpgradeCallIn(const std::string& callin, lua_State* L, int first) 
 	if (callin == "UnitCreated") rules->upgrades.Created(unit, luaL_checkint(L, first + DEF), rules->upgradeWorld);
 	else if (callin == "UnitDestroyed") rules->upgrades.Destroyed(unit);
 	else if (callin == "UnitTaken") rules->upgrades.Carried(unit, rules->upgradeWorld);   // 15-037
-	if (callin != "AllowCommand") return 0;
-	const ::Command c = PlacedAsk::ReadCommand(L, first);
+	const bool fallback = callin == "CommandFallback";
+	if (!fallback && callin != "AllowCommand") return 0;
 	const CR::Upgrade::Settings& s = rules->upgrades.Values();
+	if (fallback && luaL_checkint(L, first + 3) != s.upgradeCommand) return 0;
+	const ::Command c = PlacedAsk::ReadCommand(L, first);
 	if (c.GetID() != s.upgradeCommand && c.GetID() != s.enhanceCommand && c.GetID() != s.waitCommand && c.GetID() != s.stopCommand) return Yes(L, true);
 	std::optional<float> want;
 	if (c.GetNumParams() > 0) want = c.GetParam(0);
+	const CUnit* source = Doors::Living(unit);
+	const bool prior = !fallback && source != nullptr && source->commandAI != nullptr && !source->commandAI->commandQue.empty();
 	const CR::Upgrade::Answer a = rules->upgrades.Command(unit, luaL_checkint(L, first + DEF), c.GetID(), (c.GetOpts() & RIGHT_MOUSE_KEY) != 0,
-		(c.GetOpts() & INTERNAL_ORDER) != 0, want, rules->upgradeWorld, (c.GetOpts() & SHIFT_KEY) != 0);
+		(c.GetOpts() & INTERNAL_ORDER) != 0, want, rules->upgradeWorld, fallback || (c.GetOpts() & SHIFT_KEY) != 0, prior);
 	rules->upgradeWorld.stores.clear();
 	CR::ReportCommand(unit, a, EconomyRules::Reporter(false));
+	if (fallback) {
+		Yes(L, true);   // handled
+		Yes(L, true);   // the native task owns the upgrade from here
+		return 2;
+	}
 	if (a.refund && keepLogs) upgradeRefunds.push_back({unit, a.refund->team, a.refund->m, a.refund->e});
 	if (a.refusal != CR::Upgrade::Refusal::None) return Refuse(L, unit, CR::Upgrade::Reason(a.refusal));
 	return Yes(L, a.allowed);

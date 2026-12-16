@@ -552,6 +552,18 @@ KT1_CASE("ECOR-UP-HIVE-CLEAR", "a plain order on a flagged def clears the queue 
 	KT1_CHECK(w.Take({"started 3 1 8 40 80", "state 3 0 2", "suspend 3 1", "state 3 1 0"}));
 }
 
+KT1_CASE("ECOR-UP-HIVE-DEFER", "a shifted hive upgrade waits behind existing work and chains only at its turn") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {HIVE1};
+	const auto target = static_cast<float>(HIVE3);
+	const auto queued = up.Command(1, HIVE1, UP, false, false, target, w, true, true);
+	KT1_CHECK(queued.allowed && !up.Find(1) && w.did.empty());
+	const auto start = up.Command(1, HIVE1, UP, false, false, target, w, true, false);
+	KT1_CHECK(!start.allowed && up.Find(1) && up.Find(1)->target == HIVE2 && up.Find(1)->chainTo == target);
+}
+
 KT1_CASE("ECOR-UP-HIVE-CHAIN", "a plain order naming the last step clears, starts the next step and chains on to it (10-082)") {
 	Upgrades up;
 	Fake w;

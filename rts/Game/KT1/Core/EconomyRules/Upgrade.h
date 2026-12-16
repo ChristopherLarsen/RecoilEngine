@@ -173,7 +173,7 @@ public:
 	bool Taken(UnitId unit, World& world);                    // an army change loses the task, unrefunded
 	bool Carried(UnitId unit, World& world);                  // 15-037: an army change keeps the task, done at its next step
 	Answer Command(UnitId unit, int def, int command, bool right, bool internal, std::optional<float> want,
-		World& world, bool shift = false);
+		World& world, bool shift = false, bool priorWork = false);
 
 	// a step's work on one unit, in the Lua's order: Visit; then, unless it is paused, Assist, Cost, the request
 	const Task* Visit(UnitId unit, World& world);             // nullptr: no task (dropped when the unit is gone)
