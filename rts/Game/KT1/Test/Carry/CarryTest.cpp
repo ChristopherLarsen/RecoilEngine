@@ -176,6 +176,9 @@ KT1_CASE("CARRY-BREAKOFF-GUARD", "11-079: a guarding aircraft breaks off to a pa
 	KT1_CHECK(!BreaksOffToPad(DockFront::Fight, true, false));   // player's fight, with patrol queued behind it
 	KT1_CHECK(!BreaksOffToPad(DockFront::Fight, false, true));
 	KT1_CHECK(!BreaksOffToPad(DockFront::Other, true, false));
+	KT1_CHECK(BreaksOffToPad(DockFront::Move, false, true, true));
+	KT1_CHECK(!BreaksOffToPad(DockFront::Move, false, false, true));
+	KT1_CHECK(!BreaksOffToPad(DockFront::Move, false, true, false));
 }
 
 KT1_CASE("CARRY-PAD-ORDER", "SPC-012-I a dock order chooses the nearest free pad, then the nearest busy pad") {

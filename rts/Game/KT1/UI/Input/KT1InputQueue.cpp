@@ -128,12 +128,19 @@ protected:
 		std::set<int> loading, riding;
 		for (const auto& l: lifts) {
 			const unsigned char how = loading.insert(l.transport).second ? options : static_cast<unsigned char>(options | Input::SHIFT);
+			// Stop first. A stop after LOAD cancels the rider's new reservation.
+			if ((options & Input::SHIFT) == 0) Input::Give(L, {l.rider}, Input::STOP, {});
 			Input::Give(L, {l.transport}, CMD_LOAD_UNITS, {static_cast<float>(l.rider)}, how);
 			riding.insert(l.rider);
 		}
 		for (const int u: selected) {
-			if (riding.contains(u)) {
-				if ((options & Input::SHIFT) == 0) Input::Give(L, {u}, Input::STOP, {});
+			if (riding.contains(u)) continue;
+			const auto* d = U::Of(L, u);
+			if (d == nullptr) continue;
+			if (!loading.contains(u) && !d->CargoTransport()) {
+				// 11-035 overflow land units walk to the destination.
+				if (!d->canFly && d->canMove && d->minWaterDepth <= 0)
+					Input::Give(L, {u}, Input::MOVE, {at[0], at[1], at[2]}, options);
 				continue;
 			}
 			Input::Give(L, {u}, CMD_UNLOAD_UNITS, at, loading.contains(u) ? static_cast<unsigned char>(options | Input::SHIFT) : options);

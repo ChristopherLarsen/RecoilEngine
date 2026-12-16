@@ -516,11 +516,30 @@ std::vector<Lift> Lifts(lua_State* L, const std::vector<int>& units) {
 		}
 	}
 	std::vector<Lift> out;
+	if (Cargo::Ready()) {
+		// Only selected transports participate in an assisted move. Reserve
+		// space for the whole selection before telling any rider to stop.
+		std::vector<int32_t> available, land;
+		for (const auto* t : transports) available.push_back(t->id);
+		for (const auto* r : riders) {
+			if (std::any_of(transports.begin(), transports.end(), [r](const CUnit* t) { return t->CanTransport(r); }))
+				land.push_back(r->id);
+		}
+		for (const auto& lift : Cargo::Spread(available, land)) {
+			const auto* t = unitHandler.GetUnit(lift.transport);
+			const auto* r = unitHandler.GetUnit(lift.rider);
+			if (t != nullptr && r != nullptr && t->CanTransport(r)) out.push_back({lift.transport, lift.rider});
+		}
+		return out;
+	}
+	std::vector<int> room;
+	for (const auto* t : transports) room.push_back(t->unitDef->transportCapacity);
 	size_t next = 0;
 	for (const auto* r: riders) {
 		for (size_t i = 0; i < transports.size(); ++i) {
 			const size_t at = (next + i) % transports.size();
-			if (!transports[at]->CanTransport(r)) continue;
+			if (room[at] <= 0 || !transports[at]->CanTransport(r)) continue;
+			--room[at];
 			out.push_back({transports[at]->id, r->id});
 			next = at + 1;
 			break;

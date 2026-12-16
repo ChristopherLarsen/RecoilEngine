@@ -327,7 +327,8 @@ bool ReadyToUndock(float fuelRatio, float health, float maxHealth) {
 	return fuelRatio > UNDOCK_FUEL && health >= maxHealth;
 }
 
-bool BreaksOffToPad(DockFront front, bool patrolQueued, bool internal) {
+bool BreaksOffToPad(DockFront front, bool patrolQueued, bool internal, bool guardNext) {
+	if (front == DockFront::Move) return internal && guardNext;
 	if (front == DockFront::Guard) return true;
 	return (front == DockFront::Patrol || (front == DockFront::Fight && internal)) && patrolQueued;
 }

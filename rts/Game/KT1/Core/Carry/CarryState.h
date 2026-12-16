@@ -163,8 +163,8 @@ inline DropStep CargoDrop(float y, float vy, float groundAtDestination) {
 // SPC-012 v9 R8, ORD-004 v5 R9, 11-079: which front orders let an aircraft break off to a pad. A patrol (run as an
 // internal fight in front of it) only with the patrol still queued; a guard always, the guard kept behind the dock
 // (PARITY:faf-re CUnitGuardTask Execute: a guard looks for a refuel or repair platform before anything else)
-enum class DockFront : uint8_t { Patrol, Fight, Guard, Other };
-bool BreaksOffToPad(DockFront front, bool patrolQueued, bool internal);
+enum class DockFront : uint8_t { Patrol, Fight, Guard, Other, Move };
+bool BreaksOffToPad(DockFront front, bool patrolQueued, bool internal, bool guardNext = false);
 
 enum class PadSearch : uint8_t { DockOrder, LowFuel, Damage };
 
