@@ -4,9 +4,40 @@
 #include "Game/KT1/Core/HudQuick/Actions.h"
 #include "Game/KT1/Core/HudQuick/Strip.h"
 #include "Game/KT1/Core/Input/Pick.h"
+#include "Game/KT1/Core/Input/CatExpr.h"
 #include <array>
 
 using namespace KT1::Core::HudQuick;
+
+KT1_CASE("HUD-QUICK-ROSTER", "02-017: category expressions and quick picks read the shipped roster") {
+	namespace I = KT1::Core::Input;
+	Def d;
+	d.immobile = true;
+	d.params = {{"eco_code", "T1-MEX-A"}, {"eco_needs_point", "1"}};
+	auto p = I::DefinitionPicks(d, {});
+	KT1_CHECK(I::Matches(I::ParseCatExpr("STRUCTURE MASSEXTRACTION"), p));
+	KT1_CHECK(I::Picked(I::Pick::IdleExtractors, p));
+	p.upgrading = true;
+	KT1_CHECK(!I::Picked(I::Pick::IdleExtractors, p) && I::Picked(I::Pick::UpgradingExtractors, p));
+	d.factory = true;
+	d.params = {{"eco_code", "T4-FAC-AIR-A"}};
+	p = I::DefinitionPicks(d, {});
+	KT1_CHECK(I::Matches(I::ParseCatExpr("STRUCTURE FACTORY AIR EXPERIMENTAL"), p));
+	KT1_CHECK(!I::Matches(I::ParseCatExpr("LAND FACTORY"), p));
+	d.factory = d.immobile = false;
+	d.canFly = true;
+	d.params = {{"eco_code", "T2-AIR-FB-A"}};
+	p = I::DefinitionPicks(d, {});
+	KT1_CHECK(I::Picked(I::Pick::AirBombers, p) && I::Matches(I::ParseCatExpr("AIR BOMBER"), p));
+	d.canFly = false;
+	d.params = {{"eco_code", "T3-NAV-SONAR-A"}, {"icon_outline", "ship"}, {"int_sonar", "60"}};
+	p = I::DefinitionPicks(d, {});
+	KT1_CHECK(I::Picked(I::Pick::NavalSonar, p) && !I::Matches(I::ParseCatExpr("NAVAL -MOBILESONAR"), p));
+	d.transportCapacity = 255;
+	d.params = {{"eco_code", "T3-NAV-CARR-X"}, {"icon_outline", "carrier"}, {"int_sonar", "30"}, {"spc_carry_storage_slots", "48"}};
+	p = I::DefinitionPicks(d, {});
+	KT1_CHECK(I::Picked(I::Pick::NavalNoSonar, p) && I::Matches(I::ParseCatExpr("NAVAL -MOBILESONAR -TRANSPORTATION"), p));
+}
 
 KT1_CASE("HUD-QUICK-CREATION", "cycle past removed entries and put a reused ID after older survivors") {
 	CreationOrder order;

@@ -43,6 +43,25 @@ inline bool HasToken(const std::string& code, const char* token) {
 	return false;
 }
 
+inline PickFacts DefinitionPicks(const HudKit::Def& d, const DefExtra& extra) {
+	PickFacts f;
+	f.kind = KindOf(d, extra);
+	f.factory = d.ProductionFactory();
+	f.command = d.CommandUnit();
+	f.transport = d.CargoTransport();
+	f.extractor = d.Extractor();
+	f.code = d.Param("eco_code");
+	// A ship with a sonar radius isn't a mobile sonar platform. Select by role on the roster.
+	f.sonar = HasToken(f.code, "SONAR") || (f.code.empty() && d.sonar > 0);
+	f.radar = HasToken(f.code, "RADAR") || HasToken(f.code, "OMNI") || (f.code.empty() && d.radar > 0);
+	return f;
+}
+
+inline bool Bomber(const PickFacts& u) {
+	return u.kind.layer == Layer::Air && (HasToken(u.code, "BOMB") || HasToken(u.code, "HBOMB")
+		|| HasToken(u.code, "FB") || HasToken(u.code, "TORP"));
+}
+
 // DESIGN: the land, air and naval keys pick the army: mobile units without engineers and the command unit
 inline bool Picked(Pick p, const PickFacts& u) {
 	const bool army = !u.kind.immobile && !u.kind.engineer && !u.command;
@@ -67,7 +86,7 @@ inline bool Picked(Pick p, const PickFacts& u) {
 		case Pick::Radars: return u.radar && u.kind.immobile;
 		// DESIGN: the class keys read the code's words (GUN, BOMB, TORP, FIGHT, SCOUT, MEGA, ARTY, SUB, BATT ...)
 		case Pick::AirGunships: return air && HasToken(u.code, "GUN");
-		case Pick::AirBombers: return air && (HasToken(u.code, "BOMB") || HasToken(u.code, "HBOMB"));
+		case Pick::AirBombers: return air && Bomber(u);
 		case Pick::AirTorpedo: return air && HasToken(u.code, "TORP");
 		case Pick::AirFighters: return air && HasToken(u.code, "FIGHT");
 		case Pick::IdleAirScouts: return air && HasToken(u.code, "SCOUT") && u.idle;

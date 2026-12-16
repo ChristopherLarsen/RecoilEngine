@@ -248,7 +248,7 @@ private:
 		if (active == hoverId && hoverId != 0) return;
 		for (const auto& b: U::ActiveButtons()) {
 			const auto* d = b.id < 0 && !b.disabled ? U::Find(-b.id) : nullptr;
-			if (d == nullptr || d->extracts <= 0.0f || !NeedsPoint(d->id)) continue;
+			if (d == nullptr || !NeedsPoint(d->id)) continue;
 			U::Arm(b.index);
 			hoverId = b.id;
 			return;

@@ -503,10 +503,11 @@ inline std::string UpgradeCard(const Upgrade& u, bool removal, float buildSpeed,
 }
 // the build card; empty: the option turns it off
 inline std::string Abilities(const Def& def) {          // port 18-144
+	const auto intel = HudKit::IntelOf(def, {});
 	const std::pair<bool, const char*> list[] = {
 		{def.canFly, "flies"}, {def.floats && def.canMove, "moves on water"}, {def.canCloak, "cloak"},
-		{def.canKamikaze, "self-detonation"}, {def.radar > 0, "radar"}, {def.sonar > 0, "sonar"}, {def.jammer > 0, "jammer"},
-		{def.transportCapacity > 0, "transport"}, {def.factory, "builds units"}, {def.builder && !def.factory, "builds"},
+		{def.canKamikaze, "self-detonation"}, {intel.radar > 0, "radar"}, {intel.sonar > 0, "sonar"}, {def.jammer > 0, "jammer"},
+		{def.CargoTransport(), "transport"}, {def.factory, "builds units"}, {def.builder && !def.factory, "builds"},
 		{def.repairSpeed > 0.0f, "repairs"}, {def.reclaimSpeed > 0.0f, "reclaims"}, {def.captureSpeed > 0.0f, "captures"},
 	};
 	std::string out;

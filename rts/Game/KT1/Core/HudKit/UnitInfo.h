@@ -55,11 +55,19 @@ inline std::vector<Ability> Abilities(const Def& d, const AbilityFacts& extra) {
 	rate("Reclaim", "reclaim", d.reclaimSpeed, "/s");
 	if (d.repairSpeed != d.buildSpeed) rate("Repair", "repair", d.repairSpeed, "/s");
 	rate("Capture", "capture", d.captureSpeed, "/s");
-	rate("Radar", "radar", static_cast<float>(d.radar), "");
-	rate("Sonar", "sonar", static_cast<float>(d.sonar), "");
+	const auto intel = IntelOf(d, {});
+	rate("Radar", "radar", intel.radar, "");
+	rate("Sonar", "sonar", intel.sonar, "");
 	rate("Jamming", "jam", static_cast<float>(d.jammer), "");
 	rate("Shield", "shield", extra.shield, "");
-	rate("Transport", "transport", static_cast<float>(d.transportCapacity), " units");
+	if (d.CargoTransport()) {
+		if (d.params.contains("spc_slots_small") || d.params.contains("spc_slots_medium") || d.params.contains("spc_slots_large")) {
+			const auto slots = [&](const char* key) { return InfoNumber(d.Number(key).value_or(0)); };
+			word("Transport", "transport", "S " + slots("spc_slots_small") + " / M " + slots("spc_slots_medium") + " / L " + slots("spc_slots_large"));
+		} else {
+			rate("Transport", "transport", static_cast<float>(d.transportCapacity), " units");
+		}
+	}
 	word("Cloak", "cloak", d.canCloak ? "yes" : "");
 	word("Self-destruct", "sacrifice", d.canKamikaze ? "yes" : "");
 	word("Teleport", "teleport", extra.teleport ? "yes" : "");

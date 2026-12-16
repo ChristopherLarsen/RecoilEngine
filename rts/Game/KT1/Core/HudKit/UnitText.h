@@ -63,6 +63,12 @@ struct Def {                              // a unit definition's fields, named a
 	bool ProductionFactory() const { return (factory && !params.contains("spc_drones")) || MobileFactory(); }
 	bool Placed() const { return Param("need_mobile_build") == "1"; }
 	bool CommandUnit() const { return Param("command_unit") == "1"; }
+	bool Extractor() const { return Param("eco_needs_point") == "1" || extracts > 0.0f; }
+	bool CargoTransport() const {
+		// Air service pads and carriers also have an engine transport capacity of 255.
+		if (Param("spc_transport") == "1" || Param("air_transport") == "1") return true;
+		return transportCapacity > 0 && !params.contains("spc_dock_slots") && !params.contains("spc_carry_storage_slots");
+	}
 };
 
 // class token -> our wording (placeholder wording, UI-BUILD-NOTES 6)

@@ -48,6 +48,19 @@ KT1_CASE("HUD-INFO-01", "figures, rates and abilities read as unit_info.lua's") 
 	KT1_CHECK(a.size() == 3 && a[0].key == "build" && a[1].text == "15/s" && a[2].label == "Cloak");
 }
 
+KT1_CASE("HUD-INFO-ROSTER", "02-006: map unit radii and slot counts replace engine placeholders") {
+	Def d;
+	d.radar = 720;
+	d.params["int_sonar"] = "60";
+	d.transportCapacity = 255;
+	d.params["spc_dock_slots"] = "4";
+	const auto a = Abilities(d, {});
+	KT1_CHECK(a.size() == 2 && a[0].text == "90" && a[1].text == "60");
+	d.params = {{"spc_transport", "1"}, {"spc_slots_small", "4"}, {"spc_slots_medium", "1"}};
+	const auto b = Abilities(d, {});
+	KT1_CHECK(b.size() == 2 && b[1].text == "S 4 / M 1 / L 0");
+}
+
 KT1_CASE("HUD-INFO-02", "orders, held lines and the veterancy section") {
 	KT1_CHECK(std::string(NamedOrder(25, true)->label) == "Assist" && std::string(NamedOrder(25, false)->label) == "Guard");
 	KT1_CHECK(NamedOrder(9999, false) == nullptr);

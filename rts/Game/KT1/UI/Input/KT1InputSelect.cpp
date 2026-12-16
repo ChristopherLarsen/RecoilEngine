@@ -209,15 +209,7 @@ private:
 	}
 
 	I::PickFacts FactsOf(int unit, const Core::HudKit::Def& d) const {
-		I::PickFacts f;
-		f.kind = I::KindOf(d, {Input::CanAssist(d.id)});
-		f.factory = d.ProductionFactory();
-		f.command = d.CommandUnit();
-		f.transport = d.transportCapacity > 0;
-		f.sonar = d.sonar > 0;
-		f.radar = d.radar > 0;
-		f.extractor = d.extracts > 0.0f;
-		f.code = d.Param("eco_code");
+		I::PickFacts f = I::DefinitionPicks(d, {Input::CanAssist(d.id)});
 		// A stationary factory's ordinary orders are rally orders. Check the production queue for idle selection.
 		f.idle = d.factory ? U::FactoryOrders(L, unit, 1).empty() : U::Orders(L, unit, 1).empty();
 		f.working = U::Building(L, unit).has_value();
@@ -257,7 +249,7 @@ private:
 		std::vector<std::pair<I::Member, I::PickFacts>> units;
 		for (const int u: U::OfTeam(M::MyTeam())) {
 			const auto* d = U::Of(L, u);
-			if (d == nullptr || d->extracts <= 0.0f) continue;
+			if (d == nullptr || !d->Extractor()) continue;
 			const auto facts = FactsOf(u, *d);
 			const auto at = HudSites::Place(L, u).value_or(U::Spot{});
 			units.push_back({{u, at.x, at.z, facts.kind}, facts});
