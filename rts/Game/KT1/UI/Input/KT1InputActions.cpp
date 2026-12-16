@@ -126,6 +126,9 @@ std::vector<A::Action> Actions() {
 		if (std::none_of(parts.table.begin(), parts.table.end(), [&](const auto& a) { return a.id == id; }))
 			parts.table.push_back({id, "Selection", "", desc, {}});
 	};
+	select("split_tech", "Split all units by tech level");
+	select("split_perpendicular", "Split perpendicular to the pointer");
+	select("split_grid", "Split by grid, closest to the pointer first");
 	for (const auto* domain: {"land", "air", "naval"})
 		select(std::string("nearestfac_") + domain, std::string("Nearest ") + domain + " factory");
 	const auto pair = [&](const std::string& id, const std::string& desc) {

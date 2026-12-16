@@ -104,6 +104,20 @@ KT1_CASE("INPUT-SPLIT", "a group splits across its spread, by type with the larg
 	KT1_CHECK(PartsOf(Mode::Tier, row).empty());
 }
 
+KT1_CASE("INPUT-SPLIT-NEXT", "step through a split and restore the original selection, including non-builders") {
+	Members row = {At(1, 0, 0), At(2, 10, 0), At(3, 10, 0)};
+	row[1].kind.tier = 3;
+	row[2].kind.engineer = true;
+	KT1_CHECK(PartsOf(Mode::Tier, row) == Parts{{3}});
+	KT1_CHECK(PartsOf(Mode::Grid, row, {10, 0}) == (Parts{{2, 3}, {1}}));
+	KT1_CHECK(PartsOf(Mode::Perpendicular, row, {0, -1}) == (Parts{{2, 3}, {1}}));
+	KT1_CHECK(PartsOf(Mode::Long, {row[0]}) == Parts{{1}});
+	Splitter s;
+	KT1_CHECK(s.Press(Mode::Tech, row) == (Units{1, 3}));
+	KT1_CHECK(s.Press(Mode::Next, {row[0], row[2]}) == Units{2});
+	KT1_CHECK(s.Press(Mode::Next, {row[1]}) == (Units{1, 2, 3}));
+}
+
 KT1_CASE("INPUT-SPLIT-STEP", "the same split again steps through its parts; another selection starts anew") {
 	const Members row = {At(1, 0, 0), At(2, 10, 0)};
 	Splitter s;

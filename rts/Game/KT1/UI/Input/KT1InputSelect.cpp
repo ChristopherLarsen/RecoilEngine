@@ -31,6 +31,9 @@ protected:
 			{"action", "split_next", "split", {"=next"}},
 			{"action", "split_long", "split", {"=long"}},
 			{"action", "split_short", "split", {"=short"}},
+			{"action", "split_tech", "split", {"=tech"}},
+			{"action", "split_perpendicular", "split", {"=perpendicular"}},
+			{"action", "split_grid", "split", {"=grid"}},
 			{"action", "split_tier", "split", {"=tier"}},
 			{"action", "split_layer", "split", {"=layer"}},
 			{"action", "split_two", "split", {"=two"}},
@@ -144,7 +147,7 @@ private:
 		if (!mode || selection.empty()) return 0;
 		I::Arg arg;
 		if (*mode == I::Mode::Groups) arg.n = std::clamp(std::atoi(ArgString(1).c_str()), 2, 16);   // DESIGN: the largest N
-		else if (*mode == I::Mode::Mouse) {   // the pointer's side of the group's centre
+		else if (*mode == I::Mode::Mouse || *mode == I::Mode::Perpendicular || *mode == I::Mode::Grid) {   // the pointer's side of the group's centre
 			float cx = 0.0f, cz = 0.0f;
 			for (const auto& m: selection) {
 				cx += m.x;

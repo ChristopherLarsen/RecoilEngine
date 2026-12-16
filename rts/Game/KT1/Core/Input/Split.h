@@ -63,8 +63,8 @@ inline std::optional<int> LeadEngineer(const Members& units) {
 
 // Mouse: two halves along the line from the group's centre to the pointer (the half nearest the pointer first); Groups: n equal
 // groups along the longer side (leaf 17-197)
-enum class Mode { Next, Long, Short, Tier, Layer, Two, Four, Mouse, Groups, Count };
-inline constexpr std::array<const char*, static_cast<size_t>(Mode::Count)> MODES{"next", "long", "short", "tier", "layer", "two", "four", "mouse", "groups"};
+enum class Mode { Next, Long, Short, Tier, Layer, Two, Four, Mouse, Groups, Tech, Perpendicular, Grid, Count };
+inline constexpr std::array<const char*, static_cast<size_t>(Mode::Count)> MODES{"next", "long", "short", "tier", "layer", "two", "four", "mouse", "groups", "tech", "perpendicular", "grid"};
 struct Arg {
 	float dx = 0, dz = 0;   // Mouse: where the pointer is from the group's centre
 	int n = 2;              // Groups: how many parts
@@ -145,15 +145,39 @@ inline Parts PartsOf(Mode mode, const Members& units, const Arg& arg = {}) {
 	switch (mode) {
 		case Mode::Next: return Grouped(units, [](const Member& u) { return std::optional<int>(u.kind.def); },
 			[](const auto& a, const auto& b) { return a.second.size() != b.second.size() ? a.second.size() > b.second.size() : a.first < b.first; });
+		case Mode::Tech: return Grouped(units, [](const Member& u) { return u.kind.tier; }, byKey);
 		case Mode::Tier: return Grouped(units, [](const Member& u) { return u.kind.engineer ? std::optional<int>(u.kind.tier) : std::nullopt; }, byKey);
 		case Mode::Layer: return Grouped(units, [](const Member& u) { return std::optional<int>(static_cast<int>(u.kind.layer)); }, byKey);
 		default: break;
 	}
 	const bool longX = LongIsX(units);
 	Parts out;
-	if (mode == Mode::Mouse) {
+	if (mode == Mode::Grid) {
+		if (units.empty()) return out;
+		float x0 = units.front().x, x1 = x0, z0 = units.front().z, z1 = z0, cx = 0, cz = 0;
+		for (const auto& u: units) {
+			x0 = std::min(x0, u.x); x1 = std::max(x1, u.x);
+			z0 = std::min(z0, u.z); z1 = std::max(z1, u.z);
+			cx += u.x; cz += u.z;
+		}
+		constexpr int SIDE = 4;
+		const float sx = (x1 - x0) / SIDE, sz = (z1 - z0) / SIDE;
+		const float px = cx / units.size() + arg.dx, pz = cz / units.size() + arg.dz;
+		const auto cell = [](float offset, float span) { return span > 0 ? std::min(SIDE - 1, static_cast<int>(offset / span)) : 0; };
+		const auto distance = [&](int key) {
+			const float dx = x0 + (key % SIDE + 0.5f) * sx - px, dz = z0 + (key / SIDE + 0.5f) * sz - pz;
+			return dx * dx + dz * dz;
+		};
+		return Grouped(units, [&](const Member& u) { return cell(u.x - x0, sx) + SIDE * cell(u.z - z0, sz); },
+			[&](const auto& a, const auto& b) {
+				const float da = distance(a.first), db = distance(b.first);
+				return da != db ? da < db : a.first < b.first;
+			});
+	}
+	if (mode == Mode::Mouse || mode == Mode::Perpendicular) {
 		if (units.empty() || (arg.dx == 0.0f && arg.dz == 0.0f)) return out;   // no pointer direction: no split
-		for (const auto& half: Chunks(AlongPointer(units, arg.dx, arg.dz), 2)) out.push_back(Ids(half));
+		const bool cross = mode == Mode::Perpendicular;
+		for (const auto& half: Chunks(AlongPointer(units, cross ? -arg.dz : arg.dx, cross ? arg.dx : arg.dz), 2)) out.push_back(Ids(half));
 		return out;
 	}
 	if (mode == Mode::Groups) {
@@ -170,7 +194,7 @@ inline Parts PartsOf(Mode mode, const Members& units, const Arg& arg = {}) {
 		for (const auto& half: Halves(units, longX)) for (const auto& quarter: Halves(half, !longX)) if (!quarter.empty()) out.push_back(Ids(quarter));
 		return out;
 	}
-	for (const auto& half: Halves(units, mode == Mode::Short ? !longX : longX)) out.push_back(Ids(half));
+	for (const auto& half: Halves(units, mode == Mode::Short ? !longX : longX)) if (!half.empty()) out.push_back(Ids(half));
 	return out;
 }
 
@@ -181,11 +205,18 @@ class Splitter {
 public:
 	std::optional<Units> Press(Mode mode, const Members& selection, const Arg& arg = {}) {
 		if (selection.empty()) return std::nullopt;
-		if (active && active->mode == mode && active->n == arg.n && SameUnits(SplitDetail::Ids(selection), active->parts[active->at])) active->at = (active->at + 1) % active->parts.size();
+		const bool current = active && SameUnits(SplitDetail::Ids(selection), active->parts[active->at]);
+		if (current && mode == Mode::Next) {
+			if (++active->at == active->parts.size()) {
+				auto original = std::move(active->original);
+				active.reset();
+				return original;
+			}
+		} else if (current && active->mode == mode && active->n == arg.n) active->at = (active->at + 1) % active->parts.size();
 		else {
 			auto parts = PartsOf(mode, selection, arg);
 			if (parts.empty()) return std::nullopt;
-			active = Cycle{mode, std::move(parts), 0, arg.n};
+			active = Cycle{mode, std::move(parts), 0, arg.n, SplitDetail::Ids(selection)};
 		}
 		return active->parts[active->at];
 	}
@@ -199,6 +230,7 @@ private:
 		Parts parts;
 		size_t at = 0;
 		int n = 2;
+		Units original;
 	};
 	std::optional<Cycle> active;
 };
