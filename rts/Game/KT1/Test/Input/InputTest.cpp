@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Input/Cursor.h"
 #include "Game/KT1/Core/Input/Edge.h"
 #include "Game/KT1/Core/Input/Formation.h"
+#include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Core/Input/Minimap.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/Input/Ringing.h"
@@ -30,6 +31,27 @@ Member At(int id, float x, float z, int def = 1) {
 bool Near(float a, float b, float by = 0.001f) { return std::abs(a - b) <= by; }
 
 } // namespace
+
+KT1_CASE("INPUT-MAP-DRAWING", "18-084/086: expiry removes the exact received line even after erasing and redrawing in the same cell") {
+	KT1_CHECK(DrawingAllowed("", false, false) && !DrawingAllowed("", true, true));
+	KT1_CHECK(!DrawingAllowed("off", false, true) && !DrawingAllowed("spectators", false, false));
+	KT1_CHECK(DrawingAllowed("observing", false, true) && !DrawingAllowed("observing", false, false));
+	LineLifetime life;
+	KT1_CHECK(!life.Active() && life.Track(1, 0) == 0);
+	life.Set(10);
+	const auto old = life.Track(3, 0), erased = life.Track(4, 1), recent = life.Track(3, 2), redraw = life.Track(4, 3);
+	KT1_CHECK(old != 0 && recent != old && erased != redraw);
+	std::vector<unsigned> cell3{old, recent}, cell4{redraw};
+	const auto remove = [&](int quad, unsigned id) { std::erase(quad == 3 ? cell3 : cell4, id); };
+	life.Expire(9, remove);
+	KT1_CHECK(cell3.size() == 2 && cell4.size() == 1);
+	life.Expire(11, remove);
+	KT1_CHECK(cell3.size() == 1 && cell3[0] == recent && cell4.size() == 1 && cell4[0] == redraw);
+	life.Set(0);
+	life.Set(4);
+	life.Expire(50, remove);
+	KT1_CHECK(cell3.size() == 1 && cell4.size() == 1);
+}
 
 KT1_CASE("INPUT-SPLIT", "a group splits across its spread, by type with the larger first, and into quarters") {
 	const Members row = {At(4, 30, 0), At(1, 0, 0), At(3, 20, 5), At(2, 10, 5)};

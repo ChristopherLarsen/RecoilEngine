@@ -10,6 +10,7 @@
 #include "System/creg/creg_cond.h"
 
 class CPlayer;
+namespace KT1 { struct MapDrawing; } // KT1 hook: MapDrawing
 
 /**
  * The M in MVC for InMapDraw.
@@ -98,6 +99,7 @@ public:
 		 * The end position of the line.
 		 */
 		const float3& GetPos2() const { return pos2; }
+		unsigned kt1Line = 0; // KT1 hook: MapDrawing (zero leaves the stock lifetime)
 
 	private:
 		float3 pos1;
@@ -118,6 +120,7 @@ public:
 	const DrawQuad* GetDrawQuad(int x, int y) const;
 
 private:
+	friend struct KT1::MapDrawing; // KT1 hook: MapDrawing
 	bool AllowedMsg(const CPlayer* sender) const;
 
 	int drawQuadsX;

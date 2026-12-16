@@ -6,6 +6,8 @@
 #include "InputPanel.h"
 
 #include "Game/KT1/Core/Input/Formation.h"
+#include "Game/KT1/Core/Input/MapDrawing.h"
+#include "Game/KT1/Host/MapDrawing.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
 #include "Game/KT1/Host/HudData.h"
@@ -161,7 +163,10 @@ protected:
 		stroke.reset();
 		unplaced.reset();
 	}
-	void Released() override { ClearPreview(); }
+	void Released() override {
+		MapDrawing::Lifetime(0.0f);
+		ClearPreview();
+	}
 	void Update(float) override {
 		Told();
 		Fade();
@@ -213,7 +218,6 @@ private:
 		float lastTick = 0.0f;     // HudKit::Now() at the last Refresh tick, for the gate's dt
 	};
 	struct Stroke { I::Point last; bool erase = false; int n = 0; std::vector<I::Point> drawn; };
-	struct Drawn { I::Point at; float time = 0; };   // a line this player drew, for the lifetime option
 
 	static std::optional<I::Point> Ground(float x, float y) {       // the overview map counts as ground too
 		const auto at = Input::GroundAt(x, y, true);
@@ -441,10 +445,7 @@ private:
 	// map drawing (UI-SPEC 6.11, UI-187): a right drag with nothing selected; Alt erases. The drawing option: everyone
 	// (default), spectators only, or off (false and "off"; the older "observing" value reads as spectators only)
 	bool DrawingAllowed() const {
-		const auto mode = ProfileString("drawing");
-		if (ProfileIs("drawing", false) || mode == "off") return false;
-		if (mode == "spectators" || mode == "observing") return M::Spectating();
-		return true;
+		return I::DrawingAllowed(ProfileString("drawing"), ProfileIs("drawing", false), M::Spectating());
 	}
 	bool StartStroke(const std::optional<I::Point>& p, const U::Pressed& keys) {
 		if (keys.shift || !p || !DrawingAllowed()) return false;
@@ -463,9 +464,7 @@ private:
 		const float step = std::max(STROKE_LEAST, far * STROKE_SHARE);
 		if (std::sqrt(SquareTo(p->x, p->z, l.x, l.z)) < step || stroke->n >= STROKE_MOST) return;
 		Call("Spring.MarkerAddLine", {l.x, l.y, l.z, p->x, p->y, p->z});
-		const I::Point mid{(l.x + p->x) * 0.5f, (l.y + p->y) * 0.5f, (l.z + p->z) * 0.5f};
-		stroke->drawn.push_back(mid);
-		drawnLines.push_back({mid, HudKit::Now()});
+		stroke->drawn.push_back(l);   // the model erases by the segment's start, even for a long stroke
 		stroke->last = *p;
 		++stroke->n;
 		++strokes;
@@ -474,28 +473,14 @@ private:
 	bool CancelStroke() {
 		if (!stroke) return false;
 		for (const auto& at: stroke->drawn) Call("Spring.MarkerErasePosition", {at.x, at.y, at.z});
-		const size_t n = stroke->drawn.size();
-		drawnLines.resize(drawnLines.size() >= n ? drawnLines.size() - n : 0);
 		stroke.reset();
 		Call("WG.hudAlerts.Raise", {std::string("draw_cancel"), std::string("input"), std::string("Drawing cancelled"), std::string("caution")});
 		return true;
 	}
-	// leaf 18-086: the drawing lifetime options ("drawlife", or "drawlifewatch" while spectating; seconds) erase this player's
-	// own lines once they are that old
+	// 18-086: each viewer chooses how long received lines stay visible, including those from replays.
 	void Fade() {
 		const float life = M::Spectating() ? ProfileNumber("drawlifewatch", 14.0f) : ProfileNumber("drawlife", 24.0f);   // DESIGN (2026-12-11): the options' defaults
-		if (life <= 0.0f) {
-			drawnLines.clear();
-			return;
-		}
-		const float now = HudKit::Now();
-		size_t gone = 0;
-		while (gone < drawnLines.size() && now - drawnLines[gone].time >= life) {
-			const auto& at = drawnLines[gone].at;
-			Call("Spring.MarkerErasePosition", {at.x, at.y, at.z});
-			++gone;
-		}
-		if (gone > 0) drawnLines.erase(drawnLines.begin(), drawnLines.begin() + static_cast<std::ptrdiff_t>(gone));
+		MapDrawing::Lifetime(life);
 	}
 	void Ping(const std::string& label) {  // older drivers'; hud_pings has the keys
 		const std::map<std::string, std::string> kinds{{"Alert", "alert"}, {"Move here", "move"}, {"Attack here", "attack"}};
@@ -618,7 +603,6 @@ private:
 	std::optional<Drag> drag;
 	std::optional<I::Decision> preview;
 	std::optional<Stroke> stroke;
-	std::vector<Drawn> drawnLines;            // oldest first
 	std::optional<float> unplaced;
 	std::string heard, refusal;
 	int pick = -1, strokes = 0;

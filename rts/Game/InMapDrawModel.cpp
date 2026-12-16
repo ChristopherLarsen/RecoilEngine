@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "InMapDrawModel.h"
+#include "Game/KT1/Host/MapDrawing.h" // KT1 hook: MapDrawing
 
 #include "Game/GlobalUnsynced.h"
 #include "Game/Players/Player.h"
@@ -79,6 +80,7 @@ bool CInMapDrawModel::AddPoint(const float3& constPos, const std::string& label,
 
 	// GotNetMsg() alreadys checks validity of playerID
 	const CPlayer* sender = playerHandler.Player(playerID);
+	if (KT1::MapDrawing::Muted(sender->name)) return false; // KT1 hook: MapDrawing
 	const bool allowed = AllowedMsg(sender);
 
 	float3 pos = constPos;
@@ -114,6 +116,7 @@ bool CInMapDrawModel::AddLine(const float3& constPos1, const float3& constPos2, 
 	}
 
 	const CPlayer* sender = playerHandler.Player(playerID);
+	if (KT1::MapDrawing::Muted(sender->name)) return false; // KT1 hook: MapDrawing
 
 	float3 pos1 = constPos1;
 	float3 pos2 = constPos2;
@@ -131,6 +134,7 @@ bool CInMapDrawModel::AddLine(const float3& constPos1, const float3& constPos2, 
 
 	const int quad = int(pos1.z * QUAD_SCALE) * drawQuadsX +
 	                 int(pos1.x * QUAD_SCALE);
+	line.kt1Line = KT1::MapDrawing::Track(quad); // KT1 hook: MapDrawing
 	drawQuads[quad].lines.push_back(line);
 
 	numLines++;
@@ -149,6 +153,7 @@ void CInMapDrawModel::EraseNear(const float3& constPos, int playerID, const bool
 
 	if (!alwaysErase) // we don't need to check sender if we always erase regardless of sender
 		sender = playerHandler.Player(playerID);
+	if (sender && KT1::MapDrawing::Muted(sender->name)) return; // KT1 hook: MapDrawing
 
 	float3 pos = constPos;
 	pos.ClampInBounds();

@@ -1,12 +1,16 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "InputReads.h"
+#include "HudKit.h"
+#include "MapDrawing.h"
+#include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
 
 #include "Game/Camera.h"
 #include "Game/Camera/CameraController.h"
 #include "Game/CameraHandler.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/InMapDrawModel.h"
 #include "Game/Players/Player.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/TraceRay.h"
@@ -282,3 +286,26 @@ void SetText(const char* key, const std::string& value) {
 int ConfigInt(const char* key, int def) { return configHandler->GetIntSafe(key, def); }
 
 } // namespace KT1::Input
+
+namespace KT1 {
+namespace {
+Core::Input::LineLifetime lineLife;
+std::set<std::string> mutedPainters;
+}
+
+void MapDrawing::Mutes(const std::set<std::string>& names) { mutedPainters = names; }
+bool MapDrawing::Muted(const std::string& name) { return mutedPainters.contains(name); }
+unsigned MapDrawing::Track(int quad) { return lineLife.Active() ? lineLife.Track(quad, HudKit::Now()) : 0; }
+
+// Remove only the received segment. Sending a network erase would also remove nearby marks and other players' lines.
+void MapDrawing::Lifetime(float seconds) {
+	lineLife.Set(seconds);
+	if (seconds <= 0.0f || inMapDrawerModel == nullptr) return;
+	auto& model = *inMapDrawerModel;
+	lineLife.Expire(HudKit::Now(), [&](int quad, unsigned id) {
+		if (quad < 0 || static_cast<size_t>(quad) >= model.drawQuads.size()) return;
+		auto& lines = model.drawQuads[quad].lines;
+		model.numLines -= std::erase_if(lines, [&](const auto& line) { return line.kt1Line == id; });
+	});
+}
+} // namespace KT1
