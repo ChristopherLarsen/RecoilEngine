@@ -23,6 +23,8 @@
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/BuildInfo.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -118,16 +120,6 @@ bool Props(lua_State* L, const C::Rect& r) {
 	for (const auto* f: *query.features) if (LuaUtils::IsFeatureVisible(L, f)) return true;
 	return false;
 }
-bool CanBuild(lua_State* L, int def) {
-	const auto* want = Def(def);
-	for (const int u: HudMatch::Selection()) {
-		const auto* known = HudUnits::Of(L, u);
-		const auto* d = known == nullptr ? nullptr : Def(known->id);
-		if (d != nullptr) for (const auto& [place, name]: d->buildOptions) if (name == want->name) return true;
-		if (HudUnits::HasButton(L, u, -def)) return true;
-	}
-	return false;
-}
 
 // leaf 17-203: whether a selected builder has a build order whose site clashes with this one
 bool QueuedClash(lua_State* L, const C::Rect& site, const C::Rect& place) {
@@ -147,6 +139,14 @@ bool QueuedClash(lua_State* L, const C::Rect& site, const C::Rect& place) {
 }
 
 } // namespace
+
+bool CanBuild(int builder, int def) {
+	const auto* unit = unitHandler.GetUnit(builder);
+	if (unit == nullptr || unit->team != gu->myTeam || !unit->unitDef->IsBuilderUnit() || unit->unitDef->IsFactoryUnit()) return false;
+	for (const auto* command: unit->commandAI->GetPossibleCommands())
+		if (command->id == -def && !command->disabled) return true;
+	return false;
+}
 
 P::Size Footprint(int def, int facing) {
 	const auto* d = Def(def);
@@ -212,7 +212,8 @@ P::Verdict Check(lua_State* L, const Site& s) {
 	const auto* def = Def(s.def);
 	P::Found f;
 	if (def == nullptr) return {};
-	f.listed = CanBuild(L, s.def);
+	const auto selection = HudMatch::Selection();
+	f.listed = std::any_of(selection.begin(), selection.end(), [&](int u) { return CanBuild(u, s.def); });
 	const auto half = HalfOf(Footprint(s.def, s.facing)), wide = HalfOf(PlaceSize(s.def, s.facing));
 	const auto site = C::Around(s.x, s.z, half), place = C::Around(s.x, s.z, wide);
 	f.outside = site.x1 < 0.0f || site.z1 < 0.0f || site.x2 > static_cast<float>(mapDims.mapx) * SQUARE || site.z2 > static_cast<float>(mapDims.mapy) * SQUARE;
@@ -233,9 +234,9 @@ P::Verdict Check(lua_State* L, const Site& s) {
 		const auto* d = HudUnits::Of(L, unit->id);
 		if (d != nullptr && !d->canMove && !d->canFly) {
 			const bool seen = LuaUtils::IsAllyUnit(L, unit) || LuaUtils::IsUnitInLos(L, unit);
-			const auto* o = Def(d->id);
-			f.structure = f.structure || C::SiteClash(site, place, C::Around(at.x, at.z, {static_cast<float>(o->xsize) * HALF_SQUARE, static_cast<float>(o->zsize) * HALF_SQUARE}),
-				C::Around(at.x, at.z, HalfOf(PlaceSize(d->id, seen ? static_cast<int>(unit->buildFacing) : 0))));
+			const int facing = seen ? static_cast<int>(unit->buildFacing) : 0;
+			f.structure = f.structure || C::SiteClash(site, place, C::Around(at.x, at.z, HalfOf(Footprint(d->id, facing))),
+				C::Around(at.x, at.z, HalfOf(PlaceSize(d->id, facing))));
 		} else if (at.x > place.x1 && at.x < place.x2 && at.z > place.z1 && at.z < place.z2) (own ? f.unit : f.foe) = true;
 	}
 	f.prop = Props(L, {place.x1 + 1.0f, place.z1 + 1.0f, place.x2 - 1.0f, place.z2 - 1.0f});   // DESIGN: touching edges are outside
@@ -252,11 +253,11 @@ P::Verdict Check(lua_State* L, const Site& s) {
 	return verdict;
 }
 
-std::vector<P::Builder> Reach(lua_State* L) {
+std::vector<P::Builder> Reach(lua_State* L, int def) {
 	std::vector<P::Builder> out;
 	for (const int u: HudMatch::Selection()) {
 		const auto* known = HudUnits::Of(L, u);
-		if (known == nullptr || !known->builder || known->factory) continue;
+		if (known == nullptr || !CanBuild(u, def)) continue;
 		const float r = Def(known->id)->buildDistance;
 		const auto at = Place(L, u);
 		if (r > 0.0f && at) out.push_back({at->x, at->z, r});

@@ -6,6 +6,7 @@
 #define KT1_CORE_HUDTEMPLATES_TEMPLATES_H
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <functional>
 #include <map>
@@ -22,6 +23,8 @@ constexpr char FIELD = '\x1f', RECORD = '\x1e';   // DESIGN: the stored form's s
 inline const std::string PREFIX = "tpl1"; // the message header of a sent template
 
 struct Part { std::string name; int dx = 0, dz = 0, facing = 0, n = 1; };   // n: a factory template's run
+// The structures are already snapped. Their centres need not fall on the same grid.
+inline int Offset(float delta) { return static_cast<int>(std::lround(delta)); }
 struct Template {
 	int handle = 0;                       // this match's
 	bool prod = false;                    // a factory template
@@ -123,11 +126,11 @@ inline std::optional<std::vector<Part>> ReadParts(const std::string& text, bool 
 		if (!word || f.size() != (prod ? 2 : 4)) return std::nullopt;   // DESIGN: the fields
 		if (prod) {
 			const auto n = Whole(f[1], false);
-			if (!n) return std::nullopt;
+			if (!n || *n == 0) return std::nullopt;
 			p.n = *n;
 		} else {
 			const auto dx = Whole(f[1], true), dz = Whole(f[2], true), facing = Whole(f[3], false);   // DESIGN: the fields
-			if (!dx || !dz || !facing || f[3].size() != 1) return std::nullopt;   // DESIGN: the last field
+			if (!dx || !dz || !facing || *facing > 3 || f[3].size() != 1) return std::nullopt;   // DESIGN: quarter turns
 			p.dx = *dx; p.dz = *dz; p.facing = *facing;
 		}
 		out.push_back(std::move(p));
@@ -139,7 +142,7 @@ inline std::optional<std::vector<Part>> ReadParts(const std::string& text, bool 
 // the message to allies; none and a reason when it is too large
 inline std::optional<std::string> Encode(const Template& t, std::string& why) {
 	if (t.parts.empty()) { why = "nothing to send"; return std::nullopt; }
-	int total = 0;
+	long long total = 0;
 	for (const auto& p: t.parts) total += t.prod ? p.n : 1;
 	if (total > MAX_SEND) {
 		why = "more than " + std::to_string(MAX_SEND) + (t.prod ? " items" : " structures");
@@ -155,8 +158,13 @@ inline std::optional<Template> Decode(const std::string& msg) {
 	t.prod = f[KIND] == "p";
 	t.name = CleanName(f[NAME]).value_or("template");
 	t.faction = f[FACTION];
-	const auto parts = f.size() == FIELDS ? ReadParts(f[BODY], t.prod, MAX_SEND * 2) : std::nullopt;   // DESIGN: the most a message holds
+	const auto parts = f.size() == FIELDS ? ReadParts(f[BODY], t.prod, MAX_SEND) : std::nullopt;
 	if (!parts || parts->empty()) return std::nullopt;
+	int remaining = MAX_SEND;
+	for (const auto& p: *parts) {
+		if (p.n > remaining) return std::nullopt;   // count factory runs before the order list is expanded
+		remaining -= p.n;
+	}
 	t.parts = *parts;
 	return t;
 }
@@ -201,6 +209,19 @@ inline std::string Store(const List& all, bool prod) {
 		if (t.prod != prod) continue;
 		if (!out.empty()) out += RECORD;
 		out += t.name + FIELD + t.faction + FIELD + t.icon + FIELD + t.key + FIELD + t.from + FIELD + PartsText(t);
+	}
+	return out;
+}
+// The HUD bridge unpacks this transient text into the profile's ordinary tables.
+inline List StoredTemplates(const std::string& text, bool prod) {
+	enum { TITLE, FACTION, ICON, KEY, FROM, PARTS, FIELDS };
+	List out;
+	for (const auto& row: Split(text, RECORD)) {
+		const auto f = Split(row, FIELD);
+		if (f.size() != FIELDS) continue;
+		auto parts = ReadParts(f[PARTS], prod, std::string::npos);
+		if (!parts || parts->empty()) continue;
+		out.push_back({0, prod, f[TITLE], f[FACTION], f[ICON], f[KEY], f[FROM], std::move(*parts)});
 	}
 	return out;
 }

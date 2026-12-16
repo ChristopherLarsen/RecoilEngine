@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudPlacement/Place.h"
+#include "Game/KT1/Core/HudPlacement/SiteOrders.h"
 
 using namespace KT1::Core::HudPlacement;
 using KT1::Core::HudKit::Def;
@@ -60,6 +61,28 @@ KT1_CASE("HUD-PLACE-REACH", "the footprint within the build distance; nobody has
 	KT1_CHECK(InReach({0, 0}, {32, 32}, {}));
 	KT1_CHECK(InReach({0, 0}, {32, 32}, {{116, 0, 100}}));
 	KT1_CHECK(!InReach({0, 0}, {32, 32}, {{117, 0, 100}}));
+	Def d;
+	d.params["place_x"] = "64";
+	d.params["place_z"] = "32";
+	KT1_CHECK(InReach({0, 0}, Place(d, 4, 4, 0), {{132, 0, 100}}));
+	KT1_CHECK(!InReach({0, 0}, Place(d, 4, 4, 1), {{132, 0, 100}}));
+}
+
+KT1_CASE("HUD-PLACE-ORDERS", "rings and stamps skip blocked or duplicate sites and start each builder's own queue") {
+	struct Site { int def; float x; Verdict verdict = {}; float z = 0; int facing = 0; };
+	const std::vector<Site> sites = {{1, 0, {"already queued", {}}}, {1, 16}, {1, 16}, {2, 32}, {1, 48, {{}, "cleared on start"}}};
+	const auto can = [](int u, int def) { return u == def || u == 3; };
+	std::vector<std::array<int, 3>> orders;
+	const auto send = [&](const std::vector<int>& units, const Site& s, bool shift) {
+		for (const int u: units) orders.push_back({u, static_cast<int>(s.x), shift ? 1 : 0});
+	};
+	KT1_CHECK(IssueSites(sites, {1, 2, 3, 4}, false, can, send));
+	const std::vector<std::array<int, 3>> expected = {{1, 16, 0}, {3, 16, 0}, {2, 32, 0}, {3, 32, 1}, {1, 48, 1}, {3, 48, 1}};
+	KT1_CHECK(orders == expected);
+	orders.clear();
+	KT1_CHECK(!IssueSites(std::vector<Site>{sites.front()}, {1}, false, can, send));
+	KT1_CHECK(!IssueSites(sites, {4}, false, can, send) && orders.empty());
+	KT1_CHECK(IssueSites(sites, {1}, true, can, send) && orders.size() == 2 && orders[0][2] == 1 && orders[1][2] == 1);
 }
 
 KT1_CASE("HUD-PLACE-TIMES", "the walk through the earlier sites plus their work") {

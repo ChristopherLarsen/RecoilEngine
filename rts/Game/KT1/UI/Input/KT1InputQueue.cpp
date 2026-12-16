@@ -5,6 +5,7 @@
 #include "InputPanel.h"
 
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Core/HudPlacement/SiteOrders.h"
 #include "Game/KT1/Core/Input/Ringing.h"
 #include "Game/KT1/Core/Input/Split.h"
 #include "Game/KT1/Host/HudDraw.h"
@@ -149,9 +150,8 @@ protected:
 		if (name == "order") {             // an engine stop goes through the same rule
 			const bool stop = !ArgNil(0) && static_cast<int>(ArgNumber(0)) == Input::STOP;
 			if (stop) Stop(M::Selection());
-			if (!stop) AutoRing();
 			if (!stop) AssistHooks();
-			return Answer(stop || Ferry());
+			return Answer(stop || AutoRing() || Ferry());   // a successful ring replaces the guard that would clear it
 		}
 		if (name == "at") return PushAt();
 		if (name == "area") return Area();
@@ -188,15 +188,22 @@ private:
 		for (auto& o: U::Orders(L, unit)) out.push_back({o.id, o.tag, std::move(o.params)});
 		return out;
 	}
+	static bool CanHelp(int u, int def) {
+		if (!Input::CanAssist(def)) return false;
+		for (const auto& button: U::Buttons(u)) if (button.id == Input::GUARD && !button.disabled) return true;
+		return false;
+	}
 	// port 10-015: the other selected engineers get a guard order on the highest-tier one
 	void AssistHighest() const {
 		I::Members seen;
-		for (const int u: M::Selection())
+		for (const int u: M::Selection()) {
+			if (U::TeamOf(u) != M::MyTeam()) continue;
 			if (const auto* d = U::Of(L, u)) seen.push_back({u, 0.0f, 0.0f, I::KindOf(*d, {Input::CanAssist(d->id)})});
+		}
 		const auto lead = I::LeadEngineer(seen);
 		if (!lead) return;
 		std::vector<int> others;
-		for (const auto& m: seen) if (m.kind.engineer && m.id != *lead) others.push_back(m.id);
+		for (const auto& m: seen) if (m.kind.engineer && m.id != *lead && CanHelp(m.id, m.kind.def)) others.push_back(m.id);
 		if (!others.empty()) Input::Give(L, others, Input::GUARD, {static_cast<float>(*lead)}, U::Keys().shift ? Input::SHIFT : 0);
 	}
 	// port 17-103: ask the abort-navigation rule to drop the selection's current path
@@ -358,43 +365,54 @@ private:
 	}
 	// port 17-036, off as in the original: an assist order on my extractor, radar or artillery rings it (storages round an
 	// extractor, power round the others)
-	void AutoRing() {
+	bool AutoRing() {
 		constexpr int ALL = 3;             // DESIGN: the order, one target, the options
-		if (!ProfileIs("autoring", true) || Args() != ALL || static_cast<int>(ArgNumber(0)) != Input::GUARD) return;
+		if (Args() != ALL || static_cast<int>(ArgNumber(0)) != Input::GUARD || !ProfileIs("autoring", true)) return false;
 		const int target = static_cast<int>(ArgNumber(1));
-		if (target < 0 || target >= Input::MaxUnits() || !U::Valid(target) || !Input::Allied(target)) return;
+		if (target < 0 || target >= Input::MaxUnits() || !U::Valid(target) || U::TeamOf(target) != M::MyTeam()) return false;
 		const int def = U::Seen(target).def;
 		const auto grows = Input::GrowsAs(def);
 		bool artillery = false;
 		const auto* d = U::Find(def);
 		if (grows == Input::Grows::No && d != nullptr && d->Param("armour_class") == "structure")
 			for (const auto& w: Input::RangesOf(def)) artillery = artillery || (w.role == "indirect" && !w.interceptor);
-		if (grows == Input::Grows::Extractor) RingUnit(target, "MSTOR", I::Ring::Sides);
-		else if (grows == Input::Grows::Radar || artillery) RingUnit(target, "PGEN", I::Ring::Perimeter);
+		const auto options = static_cast<unsigned char>(ArgNumber(2));
+		if (grows == Input::Grows::Extractor) return RingUnit(target, "MSTOR", I::Ring::Sides, options);
+		if (grows == Input::Grows::Radar || artillery) return RingUnit(target, "PGEN", I::Ring::Perimeter, options);
+		return false;
 	}
-	void RingUnit(std::optional<int> target, const char* kind, I::Ring shape) {
+	bool RingUnit(std::optional<int> target, const char* kind, I::Ring shape, std::optional<unsigned char> guard = {}) {
+		const auto failed = [&](const char* why) { if (!guard) Echo(why); return false; };
 		const auto base = target ? Input::StructureBase(*target) : std::nullopt;
-		if (!base) return Echo("[HUD] Ring: point at one of your structures");
-		const bool shift = U::Keys().shift;
+		if (!base) return failed("[HUD] Ring: point at one of your structures");
+		const bool shift = guard ? (*guard & Input::SHIFT) != 0 : U::Keys().shift;
+		const auto selected = M::Selection();
 		std::optional<int> lead;
-		for (const int u: M::Selection()) {
+		for (const int u: selected) {
 			const auto piece = Input::PieceOf(u, kind);
 			if (!piece) continue;
-			lead = u;
-			unsigned char options = shift ? Input::SHIFT : 0;
+			std::vector<HudSites::Site> sites;
 			for (const auto& [dx, dz]: I::RingSpots(shape, {base->halfX, base->halfZ}, {piece->halfX, piece->halfZ})) {
-				Input::Give(L, {u}, -piece->def, {base->at.x + dx, base->at.y, base->at.z + dz, 0.0f}, options);
-				options = Input::SHIFT;
+				auto& site = sites.emplace_back(HudSites::Snap(piece->def, base->at.x + dx, base->at.z + dz, 0));
+				site.verdict = HudSites::Check(L, site);
 			}
+			if (!HudSites::P::IssueSites(sites, {u}, shift, HudSites::CanBuild, [&](const std::vector<int>& units, const HudSites::Site& s, bool append) {
+				Input::Give(L, units, -s.def, {s.x, s.y, s.z, 0.0f}, append ? Input::SHIFT : 0);
+			})) return failed("[HUD] Ring: no free sites");
+			lead = u;
 			break;
 		}
-		if (!lead) return Echo("[HUD] Ring: no selected unit can build that");
-		std::vector<int> helpers;
-		for (const int u: M::Selection()) {
+		if (!lead) return failed("[HUD] Ring: no selected unit can build that");
+		std::vector<int> helpers, others;
+		for (const int u: selected) {
+			if (u == *lead) continue;
 			const auto* d = U::Of(L, u);
-			if (u != *lead && d != nullptr && d->builder && !d->factory && Input::CanAssist(d->id)) helpers.push_back(u);
+			if (d != nullptr && d->builder && !d->factory && CanHelp(u, d->id)) helpers.push_back(u);
+			else if (guard) others.push_back(u);
 		}
 		Input::Give(L, helpers, Input::GUARD, {static_cast<float>(*lead)}, shift ? Input::SHIFT : 0);
+		if (guard) Input::Give(L, others, Input::GUARD, {static_cast<float>(*target)}, *guard);
+		return true;
 	}
 	// port 10-081: a repair order on a structure's wreck is the order to build that structure there again
 	bool Rebuild(float x, float y) const {

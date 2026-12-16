@@ -2,6 +2,7 @@
 
 #include "InputReads.h"
 #include "HudKit.h"
+#include "HudUnitReads.h"
 #include "MapDrawing.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
@@ -192,12 +193,13 @@ std::optional<Base> StructureBase(int id) {
 
 std::optional<Piece> PieceOf(int builder, const std::string& kind) {
 	const auto* unit = unitHandler.GetUnit(builder);
-	if (unit == nullptr) return std::nullopt;
+	if (unit == nullptr || !unit->unitDef->IsBuilderUnit() || unit->unitDef->IsFactoryUnit()) return std::nullopt;
 	const std::string mark = "-" + kind + "-";
 	const UnitDef* best = nullptr;
 	int bestTier = 0;
-	for (const auto& [slot, name]: unit->unitDef->buildOptions) {
-		const UnitDef* def = unitDefHandler->GetUnitDefByName(name);
+	for (const auto& button: HudUnits::Buttons(builder)) {
+		if (button.id >= 0 || button.disabled) continue;
+		const UnitDef* def = unitDefHandler->GetUnitDefByID(-button.id);
 		if (def == nullptr) continue;
 		const auto code = def->customParams.find("eco_code");
 		if (code == def->customParams.end() || code->second.find(mark) == std::string::npos) continue;

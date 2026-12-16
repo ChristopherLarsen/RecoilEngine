@@ -6,6 +6,8 @@
 #ifndef KT1_CORE_INPUT_RINGS_H
 #define KT1_CORE_INPUT_RINGS_H
 
+#include "Game/KT1/Core/HudKit/UnitText.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -14,6 +16,11 @@
 #include <vector>
 
 namespace KT1::Core::Input {
+
+// Mobile factories have build commands too, but their units come from a production queue.
+inline bool BuildRing(const HudKit::Def& d) {
+	return d.builder && !d.Structure() && !d.factory && !d.MobileFactory() && d.options > 0;
+}
 
 struct RangeWeapon {
 	float range = 0, least = 0;           // elmos; least 0: no inner ring

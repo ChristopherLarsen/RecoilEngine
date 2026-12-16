@@ -201,6 +201,16 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	const Filters f{" direct +mil -hovered "};
 	KT1_CHECK(f.Shown("direct") && !f.Shown("radar") && f.Merged("direct") && !f.Merged("radar") && !f.When("hovered") && f.When("selected") && f.Any());
 	KT1_CHECK(Filters{}.Shown("radar") && !Filters{" +mil "}.Any());
+	KT1::Core::HudKit::Def builder;
+	builder.builder = builder.canMove = true;
+	builder.speed = 1.0f;
+	builder.options = 1;
+	KT1_CHECK(BuildRing(builder) && !f.Shown("build") && Filters{" build "}.Shown(FilterOf("build", false)));
+	builder.params["spc_unit_builder"] = "1";
+	KT1_CHECK(!BuildRing(builder));
+	builder.params.clear();
+	builder.immobile = true;
+	KT1_CHECK(!BuildRing(builder));   // stock draws static builder ranges
 	std::vector<RangeRing> rings(3);
 	rings[0].r = rings[1].r = 100;
 	rings[1].x = 100;
@@ -373,6 +383,13 @@ KT1_CASE("INPUT-ASSIST-LEAD", "the selection's lead engineer is the highest tier
 	};
 	KT1_CHECK(!I::LeadEngineer({member(1, 3, false)}));
 	KT1_CHECK(I::LeadEngineer({member(5, 1, true), member(9, 2, true), member(7, 2, true), member(2, 3, false)}) == 7);
+	KT1::Core::HudKit::Def engineer;
+	engineer.builder = engineer.canMove = true;
+	engineer.params["eco_code"] = "T3-ENG-A";
+	auto factory = engineer;
+	factory.factory = true;
+	factory.params["eco_tier"] = "4";
+	KT1_CHECK(I::LeadEngineer({member(9, 2, true), {7, 0, 0, I::KindOf(engineer, {true})}, {3, 0, 0, I::KindOf(factory, {true})}}) == 7);
 }
 
 KT1_CASE("INPUT-WRECK-NAME", "port 10-081: a unit's own wreck is named after its model file") {

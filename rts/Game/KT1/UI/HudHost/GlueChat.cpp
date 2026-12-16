@@ -3,6 +3,7 @@
 
 #include "Glue.h"
 
+#include "Game/KT1/Core/HudTemplates/Templates.h"
 #include "Game/KT1/Host/HudKit.h"
 
 namespace KT1::HudGlue {
@@ -163,56 +164,39 @@ int LOver(lua_State* L) {
 // ---- the structure and factory templates of the HUD profile, kept in the saved form the widget had ----
 
 const char* ListName(bool prod) { return prod ? "prodTemplates" : "templates"; }
-std::vector<std::string> Split(const std::string& text, char by, size_t most) {
-	std::vector<std::string> out;
-	size_t from = 0;
-	while (out.size() + 1 < most) {
-		const auto at = text.find(by, from);
-		if (at == std::string::npos) break;
-		out.push_back(text.substr(from, at - from));
-		from = at + 1;
-	}
-	out.push_back(text.substr(from));
-	return out;
-}
-void PushEntry(lua_State* L, bool prod, const std::string& part) {   // "name,n" or "name,dx,dz,facing"
-	const auto f = Split(part, ',', 4);            // DESIGN: fields
+void PushEntry(lua_State* L, bool prod, const Core::HudTemplates::Part& part) {
 	lua_newtable(L);
-	SetText(L, "name", f[0]);
-	const auto number = [&](const char* field, size_t i) {
-		if (i >= f.size() || f[i].empty()) return;
-		lua_pushinteger(L, std::atoi(f[i].c_str()));
+	SetText(L, "name", part.name);
+	const auto number = [&](const char* field, int value) {
+		lua_pushinteger(L, value);
 		lua_setfield(L, -2, field);
 	};
-	if (prod) return number("n", 1);
-	number("dx", 1);
-	number("dz", 2);                               // DESIGN: field place
-	number("facing", 3);                           // DESIGN: field place
+	if (prod) return number("n", part.n);
+	number("dx", part.dx);
+	number("dz", part.dz);
+	number("facing", part.facing);
 }
 int LKeep(lua_State* L) {                          // prod, the native's list of one kind, after a change
-	constexpr char ROW = 0x18, FIELD = 0x19;       // DESIGN: the panel's separators (Core/HudTemplates)
-	constexpr size_t FIELDS = 6;                   // DESIGN: name, faction, icon, key, from, parts
 	const bool prod = lua_toboolean(L, 1) != 0;
 	const std::string text = luaL_checkstring(L, 2);   // DESIGN: argument place
 	lua_settop(L, 0);
 	lua_newtable(L);
 	int at = 0;
-	for (const auto& row: Split(text, ROW, std::string::npos)) {
-		const auto f = Split(row, FIELD, FIELDS);
-		if (row.empty() || f.size() < FIELDS) continue;
+	for (const auto& row: Core::HudTemplates::StoredTemplates(text, prod)) {
 		lua_newtable(L);
-		Push(L, f[0]);
+		Push(L, row.name);
 		lua_setfield(L, -2, "name");
-		size_t i = 0;
-		for (const char* field: {"faction", "icon", "key", "from"}) SetText(L, field, f[++i]);
+		SetText(L, "faction", row.faction);
+		SetText(L, "icon", row.icon);
+		SetText(L, "key", row.key);
+		SetText(L, "from", row.from);
 		if (prod) {
 			lua_pushboolean(L, true);
 			lua_setfield(L, -2, "prod");
 		}
 		lua_newtable(L);
 		int n = 0;
-		for (const auto& part: Split(f.back(), ';', std::string::npos)) {
-			if (part.empty()) continue;
+		for (const auto& part: row.parts) {
 			PushEntry(L, prod, part);
 			lua_rawseti(L, -2, ++n);
 		}

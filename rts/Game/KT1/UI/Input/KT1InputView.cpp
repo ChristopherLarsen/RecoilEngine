@@ -471,7 +471,7 @@ private:
 			if (d == nullptr || !p) continue;
 			const float bold = u == hovered ? width * HOVER_BOLD : width;   // 20-057: the hovered unit's rings stand out
 			Weapons(*d, *p, focus, bold);
-			const float reach = d->builder && !d->Structure() && d->options > 0 ? Input::BuildDistance(d->id) : 0.0f;
+			const float reach = I::BuildRing(*d) ? Input::BuildDistance(d->id) : 0.0f;
 			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * focus, bold}, "build", d->title)) ++weapons;
 		}
 		if (Truthy("weaponsall") && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {   // port 18-060: every allied weapon

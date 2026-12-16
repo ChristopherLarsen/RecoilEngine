@@ -4,12 +4,13 @@
 // widgets forward the mouse, Esc and the draw call-ins, and report whether icons are shown.
 
 #include "Game/KT1/Core/EconomyRules/Adjacency.h"
+#include "Game/KT1/Core/HudPlacement/SiteOrders.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
-#include <set>
+#include <map>
 
 namespace KT1 {
 namespace {
@@ -24,7 +25,6 @@ constexpr float REFRESH = 0.25f;          // DESIGN: seconds between scans of my
 constexpr float MODEL_ALPHA = 0.60f;      // DESIGN: the ghost's model
 constexpr int LEFT = 1, RIGHT = 3;        // DESIGN: the engine's mouse buttons
 constexpr int ESCAPE = 27;                // DESIGN: the key code
-constexpr float ROUND = 0.5f;             // DESIGN: to the nearest elmo
 
 class HudPlacement final: public HudKit::Panel {
 public:
@@ -35,6 +35,7 @@ protected:
 		return {-48, {   // DESIGN: the widget's layer
 			{"lua", "placement", ""},
 			{"step", "", "", {"hudOrderLines.off"}},
+			{"on", "selection", "selection"},
 			{"action", "rotate_right", "rotate", {"=inc"}},
 			{"action", "rotate_left", "rotate", {"=dec"}},
 			{"action", "build_spacing_inc", "spacing", {"=1"}},
@@ -59,6 +60,7 @@ protected:
 		scanned.reset();
 	}
 	void Update(float) override {
+		if (stamp && U::ActiveId().value_or(0) != 0) stamp.reset();
 		KeepFacing();
 		const bool armed = Armed() != 0;
 		EngineRange(armed);
@@ -89,6 +91,7 @@ protected:
 		} else if (name == "dragging") return Answer(drag.has_value());
 		else if (name == "stamping") return Answer(stamp.has_value());
 		else if (name == "armstamp") ArmStamp();
+		else if (name == "selection") stamp.reset();
 		else if (name == "shown") return PushShown();
 		else if (name == "contacts") {
 			lua_newtable(L);
@@ -152,7 +155,7 @@ private:
 	}
 	Sites Row(int def, P::Point a, P::Point b, bool rect) const {
 		const int facing = H::Facing();
-		const auto reach = H::Reach(L);
+		const auto reach = H::Reach(L, def);
 		const auto size = H::PlaceSize(def, facing);
 		const auto first = H::Snap(def, a.x, a.z, facing);
 		Sites out;
@@ -163,7 +166,7 @@ private:
 		return out;
 	}
 	Sites StampSites(P::Point p) const {
-		const auto reach = H::Reach(L);
+		std::map<int, std::vector<P::Builder>> reach;
 		Sites out;
 		const int turns = H::Facing() & 3;                                            // DESIGN: quarter turns of build facing; 0 keeps the stored layout
 		for (const auto& e: *stamp) {
@@ -175,7 +178,11 @@ private:
 			}
 			const int facing = (e.facing + turns) & 3;
 			out.push_back(H::Snap(e.def, p.x + dx, p.z + dz, facing));
-			Judge(out.back(), H::Footprint(e.def, facing), reach);
+			// Saved layouts start at the first structure. Keep subsequent parts relative
+			// to its snapped centre, even when the parts use different grid sizes.
+			if (out.size() == 1 && e.x == 0.0f && e.z == 0.0f) p = {out.back().x, out.back().z};
+			if (!reach.contains(e.def)) reach.emplace(e.def, H::Reach(L, e.def));
+			Judge(out.back(), H::PlaceSize(e.def, facing), reach.at(e.def));
 		}
 		return out;
 	}
@@ -184,17 +191,11 @@ private:
 	bool Issue(const Sites& sites) {
 		const bool append = U::Keys().shift;
 		const auto builders = H::Builders(L);
+		if (P::IssueSites(sites, builders, append, H::CanBuild, [&](const std::vector<int>& units, const H::Site& s, bool shift) {
+			U::Give(L, units, -s.def, {s.x, s.y, s.z, static_cast<float>(s.facing)}, shift ? U::SHIFT : U::NONE);
+		})) return true;
 		std::string why;
-		int issued = 0;
-		for (const auto& s: sites) {
-			if (!s.verdict.reason.empty()) {
-				if (why.empty()) why = s.verdict.reason;
-				continue;
-			}
-			U::Give(L, builders, -s.def, {s.x, s.y, s.z, static_cast<float>(s.facing)}, append || issued > 0 ? U::SHIFT : U::NONE);
-			++issued;
-		}
-		if (issued > 0) return true;
+		for (const auto& s: sites) if (!s.verdict.reason.empty()) { why = s.verdict.reason; break; }
 		Call("WG.sound.UI", {std::string("denied")});
 		Call("Spring.Echo", {"[HUD] cannot build here: " + (why.empty() ? std::string("no site") : why)});
 		return false;
@@ -202,7 +203,8 @@ private:
 	void Disarm() { Call("Spring.SetActiveCommand", {-1.0f}); }
 
 	bool Press(const std::optional<P::Point>& p, int button, bool overHud, bool overMap) {
-		if (stamp && !overHud) {
+		if (stamp && U::ActiveId().value_or(0) != 0) stamp.reset();
+		if (stamp && !overHud && !overMap) {
 			if (button != LEFT) stamp.reset();
 			else if (p && Issue(StampSites(*p)) && !U::Keys().shift) stamp.reset();   // UI-GAP-006: a refused one stays
 			return true;
@@ -232,9 +234,10 @@ private:
 	}
 	void ArmStamp() {
 		constexpr int FIELDS = 4;                                                     // DESIGN: def, dx, dz, facing
-		Disarm();
 		stamp.reset();
 		if (ArgNil(0)) return;
+		Disarm();
+		drag.reset();
 		stamp.emplace();
 		for (int i = 0; !ArgNil(i); i += FIELDS)
 			stamp->push_back({static_cast<int>(ArgNumber(i)), static_cast<int>(ArgNumber(i + 3)), ArgNumber(i + 1), ArgNumber(i + 2)});   // DESIGN: argument places
@@ -253,11 +256,8 @@ private:
 			hover = list.front();
 		} else shown = false;
 		entries.clear();
-		std::set<std::array<int, 4>> seen;                                            // DESIGN: kind, facing, place
-		for (const auto& s: list) {
-			const auto whole = [](float v) { return static_cast<int>(std::floor(v + ROUND)); };
-			if (seen.insert({s.def, s.facing, whole(s.x), whole(s.z)}).second) entries.push_back(s);
-		}
+		P::SiteKeys keys;
+		for (const auto& s: list) if (keys.First(s.def, s.facing, s.x, s.z)) entries.push_back(s);
 	}
 	int PushShown() const {
 		if (!shown) return 0;
@@ -290,7 +290,7 @@ private:
 	void Grid() {
 		outlined.clear();
 		gridShown = false;
-		if (!shown || hidden || (Armed() == 0 && !drag)) {
+		if (!shown || hidden || (Armed() == 0 && !drag && !stamp)) {
 			existing.clear();
 			scanned.reset();
 			return;

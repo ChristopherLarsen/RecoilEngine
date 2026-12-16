@@ -27,7 +27,6 @@ namespace M = HudMatch;
 namespace U = HudUnits;
 
 constexpr char NAME[] = "HudTemplates";
-constexpr float GRID = 16.0f;             // DESIGN: the build grid, elmos (2 squares)
 constexpr float NOTICE_TIME = 6.0f;       // DESIGN (2026-11-08): seconds the "Template from" notice stays
 constexpr const char* DIALOG = "tplmgr";
 constexpr int ARM = 0, MANAGE = 1;        // DESIGN: RmlUi's left and right button
@@ -73,6 +72,7 @@ protected:
 		OnClick("tm-close", [this] { Close(); });
 		OnClick("tm-delete", [this] {
 			if (managing == 0) return;
+			if (managing == stamped) ClearStamp();
 			std::erase_if(all, [this](const T::Template& t) { return t.handle == managing; });
 			Keep();
 			managing = 0;
@@ -95,6 +95,7 @@ protected:
 	}
 	int Event(const std::string& name) override {
 		if (name == "clear") {
+			ClearStamp();
 			all.clear();
 			managing = 0;
 		} else if (name == "add") {                // prod, name, faction, icon, key, from, the parts
@@ -159,10 +160,9 @@ private:
 		const auto add = [&](int id) { if (const auto* d = U::Find(id)) can.insert(d->name); };
 		for (const int u: sel) {
 			const auto* d = U::Of(L, u);
-			if (d == nullptr || !d->builder || d->factory || !(d->canMove || d->canFly)) continue;
+			if (d == nullptr || !d->builder || d->factory || d->MobileFactory() || !(d->canMove || d->canFly)) continue;
 			builder = true;
-			for (const int id: U::BuildOptions(d->id)) add(id);
-			for (const auto& b: U::Buttons(u)) if (b.id < 0) add(-b.id);   // options a gadget added (Dev Mode)
+			for (const auto& b: U::Buttons(u)) if (b.id < 0 && !b.disabled) add(-b.id);   // live options, including those added by Dev Mode
 		}
 		return can;
 	}
@@ -189,7 +189,7 @@ private:
 		std::optional<std::set<int>> can;
 		for (const int u: factories) {
 			std::set<int> mine;
-			for (const auto& b: U::Buttons(u)) if (b.id < 0 && (!can || can->contains(-b.id))) mine.insert(-b.id);
+			for (const auto& b: U::Buttons(u)) if (b.id < 0 && !b.disabled && (!can || can->contains(-b.id))) mine.insert(-b.id);
 			can = std::move(mine);
 		}
 		for (const auto& t: all) {
@@ -217,18 +217,24 @@ private:
 		}
 		return 2;                                  // DESIGN: results
 	}
+	void ClearStamp() {
+		if (stamped != 0) Call("WG.hudNative.Send", {std::string("HudPlacement"), std::string("armstamp")});
+		stamped = 0;
+	}
 	void Arm(int handle) {
 		const auto* t = Find(handle);
 		if (t == nullptr) return;
+		const auto offers = Available();
+		const auto offer = std::find_if(offers.begin(), offers.end(), [handle](const Offer& o) { return o.handle == handle; });
+		if (offer == offers.end()) return;   // the selection or an enabled option changed since Rows()
 		if (t->prod) return Queue(*t);
-		auto parts = t->parts;
-		for (auto& o: Available()) if (o.handle == handle) parts = std::move(o.parts);   // OPT-TPLFACTION: as this selection builds it
 		std::vector<HudKit::Value> args = {std::string("HudPlacement"), std::string("armstamp")};
-		for (const auto& p: parts) {
+		for (const auto& p: offer->parts) {
 			const auto* d = U::Named(p.name);
 			if (d == nullptr) return;
 			for (const int v: {d->id, p.dx, p.dz, p.facing}) args.emplace_back(static_cast<float>(v));
 		}
+		stamped = handle;
 		Call("WG.hudNative.Send", args);
 	}
 	void Queue(const T::Template& t) {             // its runs appended to every selected factory's queue, one array order
@@ -245,7 +251,13 @@ private:
 
 	// ---- saving ----
 	bool CanSave(const std::vector<int>& sel) {
-		return !sel.empty() && std::all_of(sel.begin(), sel.end(), [this](int u) { return Structure(U::Of(L, u)); });
+		const auto* first = sel.empty() ? nullptr : U::Of(L, sel.front());
+		if (!Structure(first)) return false;
+		const auto faction = Faction(*first);
+		return std::all_of(sel.begin(), sel.end(), [&](int u) {
+			const auto* d = U::Of(L, u);
+			return Structure(d) && Faction(*d) == faction;
+		});
 	}
 	static std::string Faction(const U::Def& d) {
 		const auto code = d.Param("eco_code");
@@ -264,10 +276,8 @@ private:
 		const auto origin = M::Unit(L, sel.front());
 		for (const int u: sel) {
 			const auto* d = U::Of(L, u);
-			if (Faction(*d) != t.faction) return;  // structures of one faction only
 			const auto at = M::Unit(L, u);
-			const auto cell = [](float v) { return static_cast<int>(std::floor(v / GRID + 0.5f) * GRID); };   // DESIGN: the nearest grid place
-			t.parts.push_back({d->name, cell(at.x - origin.x), cell(at.z - origin.z), U::Facing(L, u)});
+			t.parts.push_back({d->name, T::Offset(at.x - origin.x), T::Offset(at.z - origin.z), U::Facing(L, u)});
 		}
 		LOG("[HUD] template saved: %s (%d structures)", t.name.c_str(), static_cast<int>(t.parts.size()));
 		all.push_back(std::move(t));
@@ -416,7 +426,8 @@ private:
 			c.onLand = U::Height(ground->x, ground->z) + 0.1f >= ground->y;   // PARITY: the ground's height at the point, not below the pointed height
 		}
 		const std::string key = c.family + "|" + std::to_string(c.mass) + std::to_string(c.hydro) + (c.onLand ? "L" : "W") + (c.fromCommand ? "C" : "H");
-		if (key != ctxKey || ctxList.empty()) {
+		if (key != ctxKey || can != ctxBuildable || ctxList.empty()) {
+			ctxBuildable = can;
 			ctxKey = key;
 			ctxStep = 0;
 			ctxList.clear();
@@ -439,6 +450,7 @@ private:
 			if (d == nullptr) return;
 			for (const int v: {d->id, p.dx, p.dz, p.facing}) args.emplace_back(static_cast<float>(v));
 		}
+		stamped = 0;
 		Call("WG.hudNative.Send", args);
 		HudKit::Text("tpl-notice", Core::HudKit::Esc("(" + std::to_string(at + 1) + "/" + std::to_string(n) + ") " + ctxList[at].name));   // PARITY: "(i/n) name"
 		notice = NOTICE_TIME;
@@ -461,6 +473,8 @@ private:
 	struct CtxOffer { std::string name; std::vector<T::Part> parts; };
 	std::vector<CtxOffer> ctxList;                 // leaves 17-051/052: this cycle's candidates
 	std::string ctxKey;
+	std::set<std::string> ctxBuildable;
+	int stamped = 0;
 	int ctxStep = 0;
 	int cycled = 0;                                // leaf 17-082: the handle the group key armed last
 };
