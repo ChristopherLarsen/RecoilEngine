@@ -21,6 +21,7 @@ struct Fake final : World {
 	std::vector<int32_t> teams{0, 1, 2};
 	std::set<int32_t> alive{0, 1, 2}, ai, civilians;
 	std::set<std::pair<int32_t, int32_t>> friends;
+	std::map<int32_t, int32_t> kinds;
 	std::string told;
 	std::vector<int32_t> Teams() const override { return teams; }
 	bool HasAI(int32_t t) const override { return ai.count(t) > 0; }
@@ -28,7 +29,10 @@ struct Fake final : World {
 	bool Allied(int32_t a, int32_t b) const override { return a == b || friends.count({a, b}) > 0 || friends.count({b, a}) > 0; }
 	bool AlliedVictory(int32_t t) const override { return nums.at({t, "mch_allied_victory"}) == 1; }
 	bool Civilian(int32_t t) const override { return civilians.count(t) > 0; }
-	bool AnyBuilt(int32_t t, int32_t, int32_t) const override { return alive.count(t) > 0; }
+	bool AnyBuilt(int32_t t, int32_t any, int32_t never) const override {
+		const int32_t flags = kinds.contains(t) ? kinds.at(t) : COMMAND;
+		return alive.contains(t) && (any == 0 || (flags & any) != 0) && (flags & never) == 0;
+	}
 	void DestroyAll(int32_t t) override { told += " kill" + std::to_string(t); }
 	void Depart(int32_t t) override { alive.erase(t); }
 	void KillTeam(int32_t) override {}
@@ -239,6 +243,53 @@ KT1_CASE("MATCHEND-DRAW", "every human army offered: a draw after the delay; an 
 	Book c(s2, w);
 	c.Begin("command");
 	KT1_CHECK(c.Draw(0, true, 5) != nullptr);
+}
+
+KT1_CASE("MATCHEND-DRAW-PRIORITY", "a unanimous draw supersedes pending victory and repeats do not extend it") {
+	State s;
+	s.values = Set();
+	Fake w;
+	w.friends = {{0, 1}};
+	Book b(s, w);
+	b.Begin("command");
+	w.alive.erase(2);
+	b.Frame(1, false, true);
+	KT1_CHECK(s.proposal);
+	for (const int32_t t : {0, 1}) KT1_CHECK(b.Draw(t, true, 2) == nullptr);
+	KT1_CHECK(!s.proposal && s.drawAt == 5);
+	KT1_CHECK(b.Draw(1, true, 3) == nullptr && s.drawAt == 5);
+	for (int32_t f = 3; f <= 10; ++f) b.Frame(f, false, true);
+	KT1_CHECK(w.told == " defeat1 proposed0,1@1 draw2 end5 over0draw");
+}
+
+KT1_CASE("MATCHEND-DRAW-RECOUNT", "losing the last dissenter starts the draw at that check and withdrawal cancels it") {
+	State s;
+	s.values = Set();
+	Fake w;
+	w.friends = {{0, 1}};
+	Book b(s, w);
+	b.Begin("command");
+	for (const int32_t t : {0, 1}) KT1_CHECK(b.Draw(t, true, 1) == nullptr);
+	w.alive.erase(2);
+	b.Frame(2, false, true);
+	KT1_CHECK(s.drawAt == 5 && !s.proposal);
+	KT1_CHECK(b.Draw(1, false, 3) == nullptr && !s.drawAt);
+	b.Frame(3, false, true);
+	KT1_CHECK(s.proposal && s.proposal->frame == 3);
+	w.alive.erase(0);
+	b.Frame(4, false, true);
+	KT1_CHECK((w.nums.at({0, "mch_draw_offer"}) == 0 && s.offers.empty()));
+}
+
+KT1_CASE("MATCHEND-CORE", "core counts builders and structures but never walls even with another category") {
+	State s;
+	s.values = Set();
+	Fake w;
+	w.kinds = {{0, WALL | STRUCTURE | BUILDER}, {1, BUILDER}, {2, STRUCTURE}};
+	Book b(s, w);
+	b.Begin("core");
+	b.Frame(1, false, true);
+	KT1_CHECK(s.inPlay == std::set<int32_t>({1, 2}));
 }
 
 KT1_CASE("MATCHEND-DISCONNECT-WAIT", "an abandoned army is out only once the disconnect delay ran out; a return in time keeps it (15-056)") {

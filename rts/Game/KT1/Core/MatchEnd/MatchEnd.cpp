@@ -90,14 +90,14 @@ void Book::Over(const std::vector<int32_t>& winners, const std::string& how) { w
 
 bool Book::Qualifies(int32_t t) const {
 	if (s.mode == "annihilation") return w.AnyBuilt(t, 0, WALL);
-	if (s.mode == "core") return w.AnyBuilt(t, COMMAND | BUILDER, 0) || w.AnyBuilt(t, STRUCTURE, WALL);
+	if (s.mode == "core") return w.AnyBuilt(t, COMMAND | BUILDER | STRUCTURE, WALL);
 	return w.AnyBuilt(t, COMMAND, 0);
 }
 
 // CMD-013 R2: out of play now, units wait out the grace (or are handed over: MCH-006)
 void Book::Defeat(int32_t t, int32_t f, const char* why) {
 	s.inPlay.erase(t);
-	s.offers.erase(t);
+	if (s.offers.erase(t)) w.Param(t, "mch_draw_offer", 0.0f, true);
 	s.defeatedAt[t] = f;
 	s.defeatHow[t] = why != nullptr ? why : "mode";
 	w.Param(t, "mch_defeat_how", s.defeatHow[t]);
@@ -120,13 +120,7 @@ const char* Book::Draw(int32_t t, bool on, int32_t f) {
 	if (on) s.offers.insert(t);
 	else s.offers.erase(t);
 	w.Param(t, "mch_draw_offer", on ? 1.0f : 0.0f, true);
-	if (on && AllOffered() && s.mode != "open") {   // MCH-002 v6 C2: open play never ends, a draw included
-		s.drawAt = f + s.values.endDelay;   // ends end_delay after the last offer
-		w.Log("draw agreed by every army in play, frame " + Num(f));
-		w.Event("draw", f, NONE);
-	} else if (!on && s.drawAt) {
-		s.drawAt.reset();
-	}
+	CheckDraw(f);
 	return nullptr;
 }
 
@@ -297,13 +291,23 @@ bool Book::Resign(int32_t team) {
 }
 
 // ------------------------------------------------------------------ the check
-void Book::DrawStep(int32_t f) {
-	// R5: a defeat removes that army's offer; every army left with an offer standing starts the draw (Q157)
-	if (!s.drawAt && !s.endingAt && s.mode != "open" && !s.offers.empty() && AllHuman() && AllOffered()) {
-		s.drawAt = f + s.values.endDelay;
-		w.Log("draw agreed by every army in play after a defeat, frame " + Num(f));
-		w.Event("draw", f, NONE);
+// 15-097: every surviving army offering a draw takes priority over allied victory.
+// A repeated offer keeps the deadline. Withdrawal starts any victory check afresh.
+void Book::CheckDraw(int32_t f) {
+	if (s.endingAt) return;
+	if (s.mode == "open" || s.offers.empty() || !AllHuman() || !AllOffered()) {
+		s.drawAt.reset();
+		return;
 	}
+	s.proposal.reset();
+	if (s.drawAt) return;
+	s.drawAt = f + s.values.endDelay;
+	w.Log("draw agreed by every army in play, frame " + Num(f));
+	w.Event("draw", f, NONE);
+}
+
+void Book::DrawStep(int32_t f) {
+	CheckDraw(f);   // also catches disconnects between checks
 	if (!s.drawAt || f < *s.drawAt || s.endingAt) return;
 	s.drawAt.reset();
 	if (!AllOffered()) return;
@@ -342,7 +346,7 @@ void Book::Leavers(int32_t f) {
 	for (const int32_t t : rs) {
 		if (s.inPlay.count(t) > 0 && s.mode == "open") {   // R7: an observer, no unit change
 			s.inPlay.erase(t);
-			s.offers.erase(t);
+			if (s.offers.erase(t)) w.Param(t, "mch_draw_offer", 0.0f, true);
 			s.defeatHow[t] = "resigned";
 			w.Param(t, "mch_defeat_how", s.defeatHow[t]);
 			w.Log("army " + Num(t) + " resigned (observer) frame " + Num(f));
@@ -427,7 +431,8 @@ void Book::Frame(int32_t f, bool common, bool alliedVictory) {
 		for (const auto& v : s.votes) PublishVote(v, true);
 		if (!s.recalling.empty()) Leavers(f);
 	}
-	Victory(f, alliedVictory);
+	if (s.inPlay.size() != before) CheckDraw(f);   // defeat can remove the last dissenter
+	if (!s.drawAt) Victory(f, alliedVictory);
 }
 
 } // namespace KT1::Core::MatchEnd

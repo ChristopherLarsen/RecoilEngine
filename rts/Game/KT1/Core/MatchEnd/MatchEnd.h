@@ -128,6 +128,7 @@ private:
 	void Defeat(int32_t t, int32_t f, const char* why);
 	void Over(const std::vector<int32_t>& winners, const std::string& how);
 	bool Qualifies(int32_t team) const;
+	void CheckDraw(int32_t f);
 	void DrawStep(int32_t f);
 	void Grace(int32_t f);
 	void Leavers(int32_t f);
