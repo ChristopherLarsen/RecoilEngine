@@ -101,7 +101,8 @@ IC::Def IntelCoverage::DefOf(const UnitDef& ud) const {
 	d.radarStealth = Yes(ud, "int_stealth_radar_self");   // 12-013 DESIGN: our own key names, set by the unit data
 	d.sonarStealth = Yes(ud, "int_stealth_sonar_self");
 	d.cloak = Yes(ud, "int_cloak");
-	d.mayCloak = ud.canCloak || d.cloak || Yes(ud, "int_cloak_param");
+	// StillHide writes the live int_cloak flag without a permanent cloak or player toggle.
+	d.mayCloak = ud.canCloak || d.cloak || Yes(ud, "int_cloak_param") || Yes(ud, "kt1_stillhide_on");
 	const std::string* code = Text(ud, "eco_code");
 	int32_t fakes = static_cast<int32_t>(std::floor(Number(ud, "spc_jam_blips") + HALF));
 	if (code != nullptr && jamOff.count(*code) > 0) fakes = 0;

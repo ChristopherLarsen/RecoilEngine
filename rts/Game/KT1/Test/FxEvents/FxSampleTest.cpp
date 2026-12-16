@@ -179,6 +179,16 @@ KT1_CASE("FXSM-DESC", "the movement descriptor gives the locomotion, the legs an
 	KT1_CHECK_EQ(none.flags, 0u);
 }
 
+KT1_CASE("FXSM-HIDING-SCOUT", "stationary scouts sample their live cloak without a permanent cloak") {
+	Plan p;
+	FxUnitFacts scout;
+	scout.params = {{"kt1_stillhide_on", "1"}};
+	const UnitDefFx d = p.plan.SampleUnit(scout);
+	KT1_CHECK(NeedOf(d).mayCloak && !Has(d.flags, UnitDefFlag::CloakByDef));
+	scout.params = {{"kt1_stillhide_on", "0"}};
+	KT1_CHECK(!NeedOf(p.plan.SampleUnit(scout)).mayCloak);
+}
+
 KT1_CASE("FXSM-UNIT", "a unit def's row and what its units need each step") {
 	Rate::SetStepsPerSecond(30);   // DESIGN
 	Plan p;

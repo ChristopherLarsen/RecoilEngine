@@ -281,7 +281,8 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 	Flag(out.flags, UnitDefFlag::Command, Value(p, "command_unit") == "1");
 	Flag(out.flags, UnitDefFlag::Builder, unit.builds);
 	const bool byDef = Value(p, "int_cloak") == "1";
-	Flag(out.flags, UnitDefFlag::CanCloak, unit.canCloak || byDef || Value(p, "int_cloak_param") == "1");
+	Flag(out.flags, UnitDefFlag::CanCloak, unit.canCloak || byDef || Value(p, "int_cloak_param") == "1"
+		|| Value(p, "kt1_stillhide_on") == "1");
 	Flag(out.flags, UnitDefFlag::CloakByDef, byDef);
 	Flag(out.flags, UnitDefFlag::Giant, Value(p, "eco_tier") == config.blast.giant_tier);
 	out.radius = unit.radius;
