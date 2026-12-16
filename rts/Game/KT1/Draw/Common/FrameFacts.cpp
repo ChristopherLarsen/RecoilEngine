@@ -12,14 +12,24 @@
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/SupComZoomLevel.h"
 #include "System/Log/ILog.h"
+#include "System/Config/ConfigHandler.h"
+#include "System/TimeProfiler.h"
 
 #include <SDL_keycode.h>
+
+CONFIG(int, KT1VisibilityCopy).defaultValue(0).headlessValue(0).minimumValue(0).maximumValue(2)
+	.description("KT1 visible-unit scan: 0 live, 1 compare live and published bounds, 2 use published bounds. Serial producer.");
 
 namespace KT1 {
 
 void FrameFacts::Reset() {
 	selection.Init(0);
 	visibleBits.Init(0);
+	reference.Init(0);
+	exchange.Reset([](VisibilityFrame& f) { f.Init(0); });
+	copyCapacity = 0;
+	copyFailed = false;
+	copyChecks = 0;
 	visible.clear();
 	pointer = PointerFacts{};
 	camFacts = CameraFacts{};
@@ -102,12 +112,65 @@ void FrameFacts::ReadPointer(const DrawView& view) {
 	pointer.hit = view.Trace(pointer.x, pointer.y);
 }
 
-void FrameFacts::ReadVisible(const DrawView& view) {   // KT1 hot
-	visibleBits.Clear();
+void FrameFacts::ReadLive(const DrawView& view, IdBits& bits) const {   // KT1 hot
+	bits.Clear();
 	UnitView u;
 	for (const int id : view.UnitIds()) {
 		if (!view.Unit(id, u) || u.hidden || !u.inLos) continue;
-		if (CCamera::GetActive()->InView(u.drawMidPos, u.drawRadius)) visibleBits.Set(id);
+		if (CCamera::GetActive()->InView(u.drawMidPos, u.drawRadius)) bits.Set(id);
+	}
+}
+
+// Still on the graphics thread: UnitView includes this draw's interpolated positions.
+// Only the culling pass is isolated from live objects. Rebuild even on a repeated
+// tick (camera, visibility and draw positions may differ between draws).
+void FrameFacts::ReadVisible(const DrawView& view) {   // KT1 hot
+	static const int mode = configHandler->GetInt("KT1VisibilityCopy");
+	if (mode == 0 || copyFailed) {
+		ReadLive(view, visibleBits);
+	} else {
+		const int capacity = visibleBits.Capacity();
+		if (copyCapacity != capacity) {
+			exchange.Reset([capacity](VisibilityFrame& f) { f.Init(capacity); });
+			if (mode == 1) reference.Init(capacity);
+			copyCapacity = capacity;
+		}
+		{
+			SCOPED_TIMER("KT1::VisibilityCapture");
+			VisibilityFrame& next = exchange.Writing();
+			next.Begin(frame, step);
+			UnitView u;
+			for (const int id: view.UnitIds()) {
+				if (!view.Unit(id, u)) continue;
+				const auto& p = u.drawMidPos;
+				next.Add(id, u.hidden, u.inLos, p.x, p.y, p.z, u.drawRadius);
+			}
+			exchange.Publish();
+		}
+		bool current;
+		{
+			SCOPED_TIMER("KT1::VisibilityCull");
+			const VisibilityFrame* copy = exchange.Acquire();
+			const auto inView = [](const VisibilityFrame::Bounds& u) {
+				return CCamera::GetActive()->InView(float3(u.x, u.y, u.z), u.radius);
+			};
+			current = copy != nullptr && copy->Cull(frame, step, inView, visibleBits);
+		}
+		if (mode == 1) {
+			ReadLive(view, reference);
+			if (!current || !(reference == visibleBits)) {
+				visibleBits.Swap(reference);
+				copyFailed = true;
+			} else if (++copyChecks == 1 || (copyChecks % 1000) == 0) {
+				LOG("[KT1VIS] matched=%u draw=%u step=%d visible=%d", copyChecks, frame, step, visibleBits.Count());
+			}
+		} else if (!current) {
+			ReadLive(view, visibleBits);
+			copyFailed = true;
+		}
+		if (copyFailed) {
+			LOG_L(L_ERROR, "[KT1] visibility copy mismatch draw=%u step=%d, using live scan", frame, step);
+		}
 	}
 	visible.clear();
 	visibleBits.AppendTo(visible);

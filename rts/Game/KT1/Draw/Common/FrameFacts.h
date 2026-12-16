@@ -16,6 +16,8 @@
 #include <vector>
 
 #include "Game/KT1/Core/DrawHost/IdBits.h"
+#include "Game/KT1/Core/DrawHost/LatestFrame.h"
+#include "Game/KT1/Core/DrawHost/VisibilityFrame.h"
 #include "Game/KT1/Core/DrawHost/SelectionTracker.h"
 #include "Game/KT1/Host/DrawView.h"
 #include "System/Matrix44f.h"
@@ -69,12 +71,18 @@ private:
 	void ReadZoom();
 	void ReadPointer(const DrawView& view);
 	void ReadVisible(const DrawView& view);
+	void ReadLive(const DrawView& view, IdBits& bits) const;
 	void NeedWalked() const;
 
 	CameraFacts camFacts;   // not "camera": Game/Camera.h defines camera as a macro
 	PointerFacts pointer;
 	SelectionTracker selection;
 	IdBits visibleBits;
+	IdBits reference;
+	LatestFrame<VisibilityFrame> exchange;
+	int copyCapacity = 0;
+	bool copyFailed = false;
+	uint32_t copyChecks = 0;
 	std::vector<int> visible;
 	int zoomLevel = ZOOM_UNKNOWN;
 	float zoomDist = -1.0f;
