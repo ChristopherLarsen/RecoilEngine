@@ -649,9 +649,16 @@ std::optional<Spot> Ground(int x, int y) {
 Pressed Keys() {
 	return {KeyInput::GetKeyModState(KMOD_ALT) != 0, KeyInput::GetKeyModState(KMOD_CTRL) != 0, KeyInput::GetKeyModState(KMOD_SHIFT) != 0};
 }
+void DragThresholds(float selection, float reclaim) {
+	if (mouse == nullptr) return;
+	mouse->kt1SelectionPixels = selection;
+	mouse->kt1ReclaimPixels = reclaim;
+}
 MouseAt Mouse() {
 	if (mouse == nullptr) return {};
-	return {static_cast<float>(mouse->lastx), static_cast<float>(mouse->lasty), mouse->buttons[SDL_BUTTON_LEFT].pressed, mouse->buttons[SDL_BUTTON_RIGHT].pressed};
+	const auto& left = mouse->buttons[SDL_BUTTON_LEFT];
+	return {static_cast<float>(mouse->lastx), static_cast<float>(mouse->lasty), left.pressed, mouse->buttons[SDL_BUTTON_RIGHT].pressed,
+		static_cast<float>(left.x), static_cast<float>(left.y)};
 }
 bool FileExists(const std::string& path) { return CFileHandler::FileExists(path, SPRING_VFS_ALL); }
 

@@ -174,6 +174,11 @@ public:
 		int movement = 0;
 	};
 
+	// Positive only while the KT1 HUD owns selection.
+	float kt1SelectionPixels = 0.0f, kt1ReclaimPixels = 0.0f;
+	bool SelectionDrag(const ButtonPressEvt& bp) const;
+	bool AreaDrag(int button, bool reclaim, int fallback) const;
+
 	ButtonPressEvt buttons[NUM_BUTTONS + 1]; /// One-bottomed.
 	float3 dir;
 

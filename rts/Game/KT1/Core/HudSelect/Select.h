@@ -5,6 +5,8 @@
 
 #include "../HudKit/UnitText.h"
 
+#include <algorithm>
+#include <cmath>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -12,6 +14,15 @@
 namespace KT1::Core::HudSelect {
 
 using Units = std::vector<int>;
+
+// The replay camera setting scales its own click tolerance. Both the engine
+// preview and HUD release use displacement from the press, never path length.
+inline float DragThreshold(float pixels, float scale, float multiplier = 1.0f) {
+	return std::clamp(pixels, 1.0f, 30.0f) * scale * std::clamp(multiplier, 0.5f, 6.0f);
+}
+inline bool Dragged(float dx, float dy, float threshold) {
+	return std::max(std::abs(dx), std::abs(dy)) > threshold;
+}
 inline bool Has(const Units& list, int u) { return std::find(list.begin(), list.end(), u) != list.end(); }
 inline Units Toggled(const Units& list, int u) {
 	Units out;

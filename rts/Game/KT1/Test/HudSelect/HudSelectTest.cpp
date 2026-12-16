@@ -7,6 +7,16 @@
 
 using namespace KT1::Core::HudSelect;
 
+KT1_CASE("HUD-SELECT-THRESHOLD", "regular, replay and reclaim distances respect UI scale and the replay-only multiplier") {
+	const auto regular = DragThreshold(6, 1.5f);
+	const auto replay = DragThreshold(10, 1.5f, 2);
+	const auto reclaim = DragThreshold(2, 1.5f);
+	KT1_CHECK(regular == 9 && replay == 30 && reclaim == 3);
+	KT1_CHECK(!Dragged(9, -9, regular) && Dragged(10, 5, regular));
+	KT1_CHECK(!Dragged(10, 5, replay) && Dragged(-31, 0, replay));
+	KT1_CHECK(Dragged(0, 4, reclaim) && !Dragged(0, 4, DragThreshold(10, 1, 0.5f)));
+}
+
 KT1_CASE("HUD-SELECT-BAND", "a band replaces; a Shift band adds what is missing, else removes") {
 	KT1_CHECK(Band({3, 1}, {7}, false) == Units({3, 1}));
 	KT1_CHECK(Band({3, 7}, {7}, true) == Units({7, 3}));

@@ -167,8 +167,15 @@ protected:
 		press.reset();
 		down = false;
 	}
+	void Released() override { U::DragThresholds(0, 0); }
 	void Update(float dt) override {
-		Pointer(NoBand());
+		const bool replay = M::Replay();
+		const float scale = Scale();
+		const float selection = S::DragThreshold(ProfileNumber(replay ? "clicktol_replay" : "clicktol", DRAG), scale,
+			replay ? ProfileNumber("replay_select", 1.0f) : 1.0f);
+		// Reclaim is consumed by the armed command. It never enters Pointer.
+		U::DragThresholds(selection, S::DragThreshold(ProfileNumber("clicktol_reclaim", DRAG), scale));
+		Pointer(NoBand(), selection);
 		AutoSelect();
 		Tick();
 		barSince += dt;
@@ -387,18 +394,12 @@ private:
 		if (!M::Selection().empty() && !inspected.empty() && !(shiftInspect && HudKit::Now() - *shiftInspect < SETTLE)) Inspect({});
 	}
 
-	// leaf 17-193: the click tolerance (pixels at scale 1) of regular play, of reclaim command mode and of a replay (options
-	// "clicktol", "clicktol_reclaim", "clicktol_replay")
-	float Tolerance() const {
-		const char* key = M::Replay() ? "clicktol_replay" : U::ActiveId().value_or(0) == Input::RECLAIM ? "clicktol_reclaim" : "clicktol";
-		return std::clamp(ProfileNumber(key, DRAG), 1.0f, 30.0f);   // DESIGN: the option's range
-	}
-	void Pointer(bool noBand) {
+	void Pointer(bool noBand, float tolerance) {
 		const auto m = U::Mouse();
 		if (m.left && !down) {
 			down = true;
 			if (noBand) return;
-			press = Press{m.x, m.y, M::Selection()};
+			press = Press{m.pressX, m.pressY, M::Selection()};
 			bandApplied.reset();
 			return;
 		}
@@ -408,7 +409,7 @@ private:
 		if (!p) return;
 		const auto keys = U::Keys();   // 17-163: modifiers at release apply to the selection at press.
 		const bool armed = U::ActiveId().value_or(0) != 0;
-		if (std::max(std::abs(m.x - p->x), std::abs(m.y - p->y)) > Tolerance() * Scale()) {
+		if (S::Dragged(m.x - p->x, m.y - p->y, tolerance)) {
 			lastClick.reset();
 			const auto band = Boxable(U::InRectangle(L, p->x, p->y, m.x, m.y), keys.shift);
 			if (!keys.shift) Inspect({});

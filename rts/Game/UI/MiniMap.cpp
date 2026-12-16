@@ -644,7 +644,7 @@ void CMiniMap::SelectUnits(int x, int y)
 
 	CMouseHandler::ButtonPressEvt& bp = mouse->buttons[SDL_BUTTON_LEFT];
 
-	if (fullProxy && (bp.movement > mouse->dragSelectionThreshold)) {
+	if (fullProxy && mouse->SelectionDrag(bp)) {
 		// use a selection box
 		const float3 newMapPos = GetMapPosition(x, y);
 		const float3 oldMapPos = GetMapPosition(bp.x, bp.y);
@@ -1560,7 +1560,7 @@ void CMiniMap::DrawCameraFrustumAndMouseSelection()
 
 	// selection box
 	CMouseHandler::ButtonPressEvt& bp = mouse->buttons[SDL_BUTTON_LEFT];
-	if (selecting && fullProxy && (bp.movement > mouse->dragSelectionThreshold)) {
+	if (selecting && fullProxy && mouse->SelectionDrag(bp)) {
 		const float3 oldMapPos = GetMapPosition(bp.x, bp.y);
 		const float3 newMapPos = GetMapPosition(mouse->lastx, mouse->lasty);
 

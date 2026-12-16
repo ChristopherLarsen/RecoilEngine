@@ -15,6 +15,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/InMapDraw.h"
 #include "Game/SelectedUnitsHandler.h"
+#include "Game/KT1/Core/HudSelect/Select.h"
 #include "Game/TraceRay.h"
 #include "Game/Camera/CameraController.h"
 #include "Game/Players/Player.h"
@@ -424,6 +425,19 @@ void CMouseHandler::MousePress(int x, int y, int button)
 	}
 }
 
+bool CMouseHandler::SelectionDrag(const ButtonPressEvt& bp) const
+{
+	if (kt1SelectionPixels <= 0.0f) return bp.movement > dragSelectionThreshold;
+	return KT1::Core::HudSelect::Dragged(lastx - bp.x, lasty - bp.y, kt1SelectionPixels);
+}
+
+bool CMouseHandler::AreaDrag(int button, bool reclaim, int fallback) const
+{
+	const auto& bp = buttons[button];
+	if (!reclaim || kt1ReclaimPixels <= 0.0f) return bp.movement > fallback;
+	return KT1::Core::HudSelect::Dragged(lastx - bp.x, lasty - bp.y, kt1ReclaimPixels);
+}
+
 /**
  * GetSelectionBoxVertices
  *  returns the vertices of the SelectionBox in (cam->right, cam->up)-space
@@ -450,7 +464,7 @@ bool CMouseHandler::GetSelectionBoxVertices(float3& bl, float3& br, float3& tl, 
 		return false;
 	if (bp.chorded)
 		return false;
-	if (bp.movement <= dragSelectionThreshold)
+	if (!SelectionDrag(bp))
 		return false;
 
 	float2 topRight, bttmLeft;
@@ -599,7 +613,7 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 		if (!KeyInput::GetKeyModState(KMOD_SHIFT) && !KeyInput::GetKeyModState(KMOD_CTRL) && selectedUnitsHandler.GetBoxSelectionHandledByEngine())
 			selectedUnitsHandler.ClearSelected();
 
-		if (bp.movement > dragSelectionThreshold && selectedUnitsHandler.GetBoxSelectionHandledByEngine()) {
+		if (SelectionDrag(bp) && selectedUnitsHandler.GetBoxSelectionHandledByEngine()) {
 			// select box
 			float2 topright;
 			float2 bttmleft;
