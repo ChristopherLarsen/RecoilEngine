@@ -82,6 +82,8 @@ public:
 		return true;
 	}
 	bool CanStand(int, const Vec&) override { return true; }
+	bool blockedHome = false;
+	bool CanStop(int, const Vec& p) override { return !blockedHome || p.x != 1000 || p.z != 1000; }
 	float massStock = 100, energyStock = 100;
 	int upgrading = NONE;
 	Store Mass(int) override { return {massStock, massStock > 100 ? massStock : 100, 5, 1}; }
@@ -230,6 +232,26 @@ KT1_CASE("AI-CDR-WITHDRAW", "14-050 a hurt idle commander withdraws only from a 
 		if (w.given.empty()) continue;
 		KT1_CHECK_EQ(w.given[0].params[0], hidden == NONE ? 1224.0f : 1000.0f);
 	}
+}
+
+KT1_CASE("AI-HOME-OCCUPIED", "14-050 an occupied starting position returns the commander to the near side") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	t.sx = t.sz = 1000;
+	t.firstOrder = true;
+	w.units[5] = {2, 0, {1500, 0, 1000}};
+	w.blockedHome = true;
+	t.retask[5] = 0;
+	w.frame = 301;
+	b.GameFrame(w.frame);
+	KT1_CHECK(w.given.size() == 1);
+	if (w.given.empty()) return;
+	const auto& g = w.given.front();
+	KT1_CHECK(g.cmd == CMD_MOVE && g.params.size() == 3 && g.params[0] == 1000 + 4 * MU && g.params[2] == 1000);
 }
 
 KT1_CASE("AI-RETURN-HOME", "14-050: idle commander walks home only outside forty map units and resumes work") {

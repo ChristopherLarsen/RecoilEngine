@@ -569,7 +569,7 @@ bool Brain::Withdraw(Team& t, int unit, const Vec& p) {
 	if (best <= clearance * clearance) return false;
 	const Point2 a = Toward(decision.x * MU, decision.z * MU, p.x, p.z, clearance);
 	const Vec dest{a.x, world.Height(a.x, a.z), a.z};
-	if (!world.CanStand(world.DefOf(unit), dest)) return false;
+	if (!world.CanStop(world.DefOf(unit), dest)) return false;
 	Give(t, unit, CMD_MOVE, {dest.x, dest.y, dest.z}, "withdraw");
 	SetJob(t, unit, "withdraw", shelter);
 	return true;
@@ -613,9 +613,26 @@ void Brain::Task(Team& t, int unit) {
 		const float dx = p.x - t.sx, dz = p.z - t.sz;
 		const float r = v.homeRadius * MU;
 		if ((t.firstOrder || time >= v.openSeconds) && dx * dx + dz * dz > r * r) {
-			Give(t, unit, CMD_MOVE, {t.sx, world.Height(t.sx, t.sz), t.sz}, "return_home");
-			SetJob(t, unit, "return_home", NONE);
-			return;
+			// Newly built structures can cover the original spawn square.
+			// Try the centre first, then the near side of the home perimeter.
+			const int def = world.DefOf(unit);
+			const auto home = [&](float x, float z) {
+				if (x < 0 || x >= config.mapX || z < 0 || z >= config.mapZ) return false;
+				const Vec at{x, world.Height(x, z), z};
+				if (!world.CanStop(def, at)) return false;
+				Give(t, unit, CMD_MOVE, {x, at.y, z}, "return_home");
+				SetJob(t, unit, "return_home", NONE);
+				return true;
+			};
+			if (home(t.sx, t.sz)) return;
+			for (float ring = 4 * MU; ring < r; ring *= 2) {
+				const Point2 near = Toward(t.sx, t.sz, p.x, p.z, ring);
+				const float x = near.x - t.sx, z = near.z - t.sz;
+				if (home(near.x, near.z) || home(t.sx - z, t.sz + x)
+						|| home(t.sx + z, t.sz - x) || home(t.sx - x, t.sz - z)) return;
+			}
+			// No valid return spot. Fall through to useful work instead of
+			// reissuing a guaranteed failure on every idle callback.
 		}
 	}
 	const bool gen = o.Any(Kind::Gen), mex = o.Any(Kind::Mex);

@@ -213,6 +213,7 @@ public:
 	virtual bool PlacementRefuses(int def, const Vec& p, int team) = 0;   // PARITY:10-019 also refuses a site over a builder's queued one
 	virtual bool RequestPath(const std::string& move, const Vec& from, const Vec& to, float radius, std::vector<Vec>& out) = 0;
 	virtual bool CanStand(int def, const Vec& p) = 0;
+	virtual bool CanStop(int def, const Vec& p) { return CanStand(def, p); }   // live footprint, including structures
 	virtual Store Mass(int team) = 0;
 	virtual Store Energy(int team) = 0;
 	virtual float Income(int team, bool mass) = 0;

@@ -18,6 +18,8 @@
 #include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Map/Ground.h"
+#include "Map/ReadMap.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -253,6 +255,21 @@ bool EngineWorld::CanStand(int def, const CA::Vec& p) {   // Spring.TestMoveOrde
 	const float3 pos = To(p);
 	MoveTypes::CheckCollisionQuery query(md, pos);
 	return md->TestMoveSquare(query, pos, ZeroVector, true, false, true);
+}
+
+// A commander's original home can now contain a structure. This check
+// must use current occupancy, unlike the cached terrain-only landing test.
+bool EngineWorld::CanStop(int def, const CA::Vec& p) {
+	const UnitDef* ud = Def(def);
+	if (ud == nullptr || ud->pathType == -1u) return false;
+	const MoveDef* md = moveDefHandler.GetMoveDefByPathType(ud->pathType);
+	if (md == nullptr || p.x < md->xsizeh * SQUARE_SIZE || p.z < md->zsizeh * SQUARE_SIZE
+			|| p.x >= (mapDims.mapx - md->xsizeHi) * SQUARE_SIZE || p.z >= (mapDims.mapy - md->zsizeHi) * SQUARE_SIZE) return false;
+	const auto& area = Core::TerrainTypes::PathBounds();
+	if (area.bounded && !area.Fits(p.x, p.z, std::max(md->xsize, md->zsize) * SQUARE_SIZE)) return false;
+	const float3 pos = To(p);
+	MoveTypes::CheckCollisionQuery query(md, pos);
+	return md->TestMoveSquare(query, pos, ZeroVector, true, true, false);
 }
 
 CA::Store EngineWorld::Mass(int team) {

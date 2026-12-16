@@ -44,6 +44,7 @@ public:
 	bool PlacementRefuses(int def, const CA::Vec& p, int team) override;
 	bool RequestPath(const std::string& move, const CA::Vec& from, const CA::Vec& to, float radius, std::vector<CA::Vec>& out) override;
 	bool CanStand(int def, const CA::Vec& p) override;
+	bool CanStop(int def, const CA::Vec& p) override;
 	CA::Store Mass(int team) override;
 	CA::Store Energy(int team) override;
 	float Income(int team, bool mass) override;
