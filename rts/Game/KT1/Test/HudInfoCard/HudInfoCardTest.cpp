@@ -77,6 +77,11 @@ KT1_CASE("HUD-INFO-03", "silo text, ages, name lists and shields") {
 	KT1_CHECK(full.state == "full" && full.part == 1.0f && full.line == "Strategic missiles 2 / 2");
 	KT1_CHECK(SiloOf({"", 0.0f, 3.0f, 0.456f}).word == "building 45%");
 	KT1_CHECK(SiloOf({"", 0.0f, 3.0f, 0.0f, false, false}).word == "build off");
+	const auto paused = SiloOf({"", 1.0f, 3.0f, 0.375f, true, true});
+	const auto stopped = SiloOf({"", 1.0f, 3.0f, 0.375f, false, false});
+	KT1_CHECK(paused.word == "paused" && paused.part == 0.375f);
+	KT1_CHECK(stopped.word == "build off" && stopped.part == paused.part);
+	KT1_CHECK(SiloOf({"", 3.0f, 3.0f, 0.0f, true, false}).word == "full");
 	KT1_CHECK(Age(1.0f) == "just now" && Age(89.0f) == "89 s ago" && Age(120.0f) == "2 min ago");
 	KT1_CHECK(NameList({"Tank", "Engineer", "Tank"}) == "Tank x2, Engineer");
 	KT1_CHECK(!ShieldFill(50.0f, 0.0f, true) && ShieldFill(50.0f, 100.0f, true) == 0.5f && ShieldFill(50.0f, 100.0f, false) == 0.0f);

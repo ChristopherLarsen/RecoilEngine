@@ -113,16 +113,21 @@ inline void Cargo(lua_State* L, int unit, const U::Def& def, bool card, float s,
 	if (!note.empty()) D::Text(note, box.x0 + pad, box.y0 + pad, fs, REFUSED);
 }
 
-inline void Silo(lua_State* L, int unit, const U::Def& def, bool card, float s) {
+// Selection and hover must agree even while a partial build is stopped.
+inline K::SiloText SiloStatus(lua_State* L, int unit, const U::Def& def) {
 	K::SiloFacts f;
 	f.kind = def.Param("spc_silo_kind");
 	f.most = def.Number("spc_silo_storage_max").value_or(1.0f);
 	f.store = U::Rule(unit, "spc_silo_store").value_or(def.Number("spc_silo_storage_start").value_or(0.0f));
 	f.progress = U::Rule(unit, "spc_silo_progress").value_or(0.0f);
-	const auto orders = U::Orders(L, unit, 1);
-	f.paused = !orders.empty() && orders.front().id == U::CMD_WAIT_ID;
+	const auto waits = [](const auto& orders) { return !orders.empty() && orders.front().id == U::CMD_WAIT_ID; };
+	f.paused = waits(U::Orders(L, unit, 1)) || (def.factory && waits(U::FactoryOrders(L, unit, 1)));
 	f.buildOn = U::ButtonState(L, unit, CMD_SILO_BUILD).value_or(1.0f) != 0.0f;
-	const auto text = K::SiloOf(f);
+	return K::SiloOf(f);
+}
+
+inline void Silo(lua_State* L, int unit, const U::Def& def, bool card, float s) {
+	const auto text = SiloStatus(L, unit, def);
 	const float fs = FONT * s, pad = PAD * s, bar = BAR * s;
 	const auto box = Plate(card, pad + fs + pad + bar + pad, s);
 	D::Rect(PLATE, box);

@@ -242,12 +242,7 @@ private:
 		for (const auto& a: K::Abilities(def, extra)) cells += "<span class=\"ic-cell ic-abil-" + a.key + "\">" + Esc(a.label) + " " + Esc(a.text) + "</span>";
 		if (!cells.empty()) out += "<div class=\"ic-row ic-abil\" id=\"ic-abil\">" + cells + "</div>";
 		if (!def.params.contains("spc_silo_kind")) return out;
-		K::SiloFacts silo;
-		silo.kind = def.Param("spc_silo_kind");
-		silo.most = def.Number("spc_silo_storage_max").value_or(1.0f);
-		silo.store = U::Rule(u, "spc_silo_store").value_or(def.Number("spc_silo_storage_start").value_or(0.0f));
-		silo.progress = U::Rule(u, "spc_silo_progress").value_or(0.0f);
-		const auto text = K::SiloOf(silo);
+		const auto text = HudPlates::SiloStatus(L, u, def);
 		return out + Action("ic-silo", Esc(text.line) + "  (" + Esc(text.word) + ")");
 	}
 	std::string NameOf(int unit) const {
