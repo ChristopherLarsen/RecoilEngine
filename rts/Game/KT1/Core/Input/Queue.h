@@ -20,6 +20,23 @@ struct Order {
 };
 using Queue = std::vector<Order>;
 
+// The current build survives soft stop only once work has begun. A
+// paused factory's first waiting order is still cancellable.
+template<class Orders>
+std::vector<float> SoftStopTags(const Orders& orders, bool started) {
+	std::vector<float> tags;
+	for (const auto& o: orders) {
+		if (o.id >= 0) continue;
+		if (!started) tags.push_back(static_cast<float>(o.tag));
+		started = false;
+	}
+	return tags;
+}
+
+inline bool NeedsDock(float health, float maxHealth) {
+	return maxHealth > 0.0f && health / maxHealth < 0.9f;
+}
+
 // 17-039: tier is the zero-based build menu tab. Only a boosted T2
 // extractor or radar progresses automatically to T3.
 inline bool AssistUpgrade(int tier, const std::string& choice, bool adjacent, bool busy) {

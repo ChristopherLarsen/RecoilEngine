@@ -28,7 +28,6 @@ namespace I = Core::Input;
 namespace M = HudMatch;
 namespace U = HudUnits;
 constexpr int DOCK = 39500;               // DESIGN: the game's order id
-constexpr float DOCK_BELOW = 0.88f;       // PARITY: near the original's share of full health that counts as damaged
 
 constexpr char NAME[] = "InputQueue";
 constexpr float GRAB = 10.0f;             // PLACEHOLDER: pixels to grab a waypoint
@@ -230,28 +229,34 @@ private:
 		if (targets.empty()) return Echo("[HUD] Upgrade: point at one of your structures that can be upgraded");
 		Input::Give(L, targets, CMD_UPGRADE, {}, U::Keys().shift ? Input::SHIFT : 0);
 	}
-	// port 17-140: a factory keeps only the job it is on; everything else stops
+	// 17-140: protect work in progress, including a mobile producer's
+	// product. Its build commands share the normal queue with navigation.
 	void SoftStop() const {
-		const auto selected = M::Selection();
-		for (const int u: selected) {
-			if (const auto* d = U::Of(L, u); d == nullptr || !d->factory) continue;
-			std::vector<float> tags;
-			bool current = true;
-			for (const auto& o: U::FactoryOrders(L, u)) {
-				if (o.id >= 0) continue;
-				if (!current) tags.push_back(static_cast<float>(o.tag));
-				current = false;
+		std::vector<int> others;
+		for (const int u: M::Selection()) {
+			const auto* d = U::Of(L, u);
+			if (!d || (!d->factory && !d->MobileFactory())) {
+				others.push_back(u);
+				continue;
 			}
-			if (!tags.empty()) U::Give(L, {u}, U::CMD_REMOVE_ID, tags, U::CTRL);
+			const auto job = U::Building(L, u);
+			const auto orders = d->factory ? U::FactoryOrders(L, u) : U::Orders(L, u);
+			const auto tags = I::SoftStopTags(orders, job && U::Seen(*job).build > 0.0f);
+			if (!tags.empty()) U::Give(L, {u}, U::CMD_REMOVE_ID, tags, d->factory ? U::CTRL : U::NONE);
 		}
-		Stop(selected);
+		Stop(others);
 	}
-	// port 17-107: only the damaged aircraft of the selection go to a pad
+	// 17-107: only damaged aircraft with an available dock command.
 	void DockDamaged() {
 		std::vector<int> hurt;
 		for (const int u: M::Selection()) {
 			const auto f = U::Seen(u);
-			if (f.maxHealth > 0 && f.health < DOCK_BELOW * f.maxHealth && U::HasButton(L, u, DOCK)) hurt.push_back(u);
+			const auto* d = U::Find(f.def);
+			if (!d || !d->canFly || !I::NeedsDock(f.health, f.maxHealth)) continue;
+			for (const auto& b: U::Buttons(u)) if (b.id == DOCK && !b.disabled) {
+				hurt.push_back(u);
+				break;
+			}
 		}
 		Input::Give(L, hurt, DOCK, {}, U::Keys().shift ? Input::SHIFT : 0);
 		Echo("[HUD] Docking " + std::to_string(hurt.size()) + " damaged aircraft");

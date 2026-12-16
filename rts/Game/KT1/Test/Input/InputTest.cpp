@@ -135,6 +135,18 @@ KT1_CASE("INPUT-EDGE", "the edge band is the wanted pixels on the longer axis") 
 	}
 }
 
+KT1_CASE("INPUT-SOFT-STOP", "a factory keeps only started work, ignoring waits and movement for product counting") {
+	const Queue orders{{5, 1, {}}, {-42, 2, {}}, {-42, 3, {}}, {10, 4, {50, 0, 35}}};
+	KT1_CHECK(SoftStopTags(orders, true) == std::vector<float>{3});
+	KT1_CHECK(SoftStopTags(orders, false) == (std::vector<float>{2, 3}));
+	KT1_CHECK(SoftStopTags(Queue{{-42, 5, {}}}, false) == std::vector<float>{5});
+}
+
+KT1_CASE("INPUT-DOCK-HEALTH", "only aircraft below ninety percent health need damaged-unit docking") {
+	KT1_CHECK(NeedsDock(89, 100) && NeedsDock(899, 1000));
+	KT1_CHECK(!NeedsDock(90, 100) && !NeedsDock(100, 100) && !NeedsDock(0, 0));
+}
+
 KT1_CASE("INPUT-SHARED-MARKER", "a queued order at another point does not count as the dragged marker") {
 	const Queue q{{20, 1, {5, 0, 6}}, {20, 2, {7}}};
 	KT1_CHECK(SharesWaypoint(q, 20, {5, 0, 6}, {}) && !SharesWaypoint(q, 20, {50, 0, 60}, {}));
