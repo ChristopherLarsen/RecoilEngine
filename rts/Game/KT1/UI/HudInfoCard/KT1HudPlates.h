@@ -6,6 +6,7 @@
 #define KT1_UI_HUD_INFO_CARD_PLATES_H
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
+#include "Game/KT1/Core/HudUnitPanel/Condition.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
@@ -30,7 +31,7 @@ constexpr float STRIP_DELAY = 0.35f;      // PLACEHOLDER: seconds the pointer re
 constexpr float STRIP_GAP = 18.0f;        // PLACEHOLDER: dp
 constexpr float QUEUE_ICON = 28.0f, INSET = 2.0f;   // PLACEHOLDER: dp
 constexpr size_t QUEUE_MAX = 6;           // PLACEHOLDER: entries shown
-constexpr int ASSIST_HOPS = 4;            // PLACEHOLDER: builders guarding builders followed
+constexpr int GUARD_LOOK = 8;             // DESIGN: same limit as the factory assist rule
 constexpr int CMD_SILO_BUILD = 39512;     // DESIGN: spc_silo.lua's build toggle
 constexpr D::Rgba PLATE{0.05f, 0.07f, 0.09f, 0.82f}, WORDS{0.85f, 0.9f, 0.95f, 1.0f}, REFUSED{0.95f, 0.35f, 0.3f, 1.0f}, WHITE{1.0f, 1.0f, 1.0f, 1.0f};   // DESIGN
 constexpr D::Rgba FULL{0.45f, 0.85f, 0.5f, 1.0f}, HELD{0.95f, 0.75f, 0.3f, 1.0f}, TRACK{0.055f, 0.067f, 0.086f, 1.0f};   // DESIGN
@@ -202,28 +203,32 @@ private:
 
 	// the factory whose queue is really used: the unit, or the one its builders' guard orders lead to
 	static std::optional<int> Owner(lua_State* L, int unit) {
-		for (int i = 0; i < ASSIST_HOPS; ++i) {
-			const auto* d = U::Of(L, unit);
-			if (d == nullptr) return std::nullopt;
-			if (d->factory) return unit;
-			const auto orders = d->builder ? U::Orders(L, unit, 1) : std::vector<U::Order>();
-			if (orders.empty() || orders.front().id != U::CMD_GUARD_ID || orders.front().params.empty()) return std::nullopt;
-			unit = static_cast<int>(orders.front().params.front());
-		}
-		return std::nullopt;
+		return Core::HudUnitPanel::QueueOwner(unit, [L](int id) -> Core::HudUnitPanel::QueueSource {
+			const auto* d = U::Of(L, id);
+			if (d == nullptr || (!d->builder && !d->factory)) return {false};
+			for (const auto& order : U::Orders(L, id, GUARD_LOOK)) {
+				if (order.id == U::CMD_GUARD_ID && order.params.size() == 1) {
+					const int next = static_cast<int>(order.params.front());
+					const auto* target = U::Of(L, next);
+					if (target != nullptr && (!d->factory || target->factory)) return {d->factory, next};
+				}
+				if (!d->factory && !order.internal) break;
+			}
+			return {d->factory};
+		});
 	}
 	void Read(lua_State* L, int unit, const std::string& mode, std::optional<int> selected) {
 		const bool spectator = M::Spectating();
 		if (mode == "off" || (mode == "spectator" && !spectator)) return;
 		const auto factory = Owner(L, unit);
-		if (!factory || selected == factory || (!spectator && !Ours(*factory))) return;   // its queue is on the build panel already
+		if (!factory || (!spectator && (selected == factory || !Ours(*factory)))) return;   // live players already see the selected factory's queue
 		for (const auto& o: U::FactoryOrders(L, *factory)) {
 			if (o.id >= 0) continue;
 			if (!entries.empty() && entries.back().def == -o.id) ++entries.back().count;
 			else if (entries.size() < QUEUE_MAX) entries.push_back({-o.id, 1});
 			else break;
 		}
-		const auto* d = U::Of(L, unit);
+		const auto* d = U::Of(L, *factory);
 		name = d == nullptr ? "?" : d->title;
 	}
 

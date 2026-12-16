@@ -24,6 +24,9 @@ struct HudUnitPanelFacts {
 
 // Read only the actual selected units, in the LuaUI selection order and with the same view.
 std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLead);
+std::optional<float> ReadHudUpgrade(int unit);
+std::string ReadHudReclaim(int unit);
+std::string ReadHudVeterancy(int unit);
 
 } // namespace KT1
 

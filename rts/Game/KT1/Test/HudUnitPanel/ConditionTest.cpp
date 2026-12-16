@@ -56,3 +56,56 @@ KT1_CASE("HUD-UNIT-STATE", "held, reclaim and stalled status take precedence ove
 	doing.work = 100.0f;
 	KT1_CHECK_EQ(Read(single, doing, 18).state, "Active");
 }
+
+KT1_CASE("HUD-UNIT-JOBS", "unfinished units use build progress, completed repair targets use health and upgrades start at zero") {
+	const auto build = TargetJob(0.35f, 20, 100);
+	KT1_CHECK(!build.repairing && build.part == 0.35f);
+	const auto repair = TargetJob(1, 40, 100);
+	KT1_CHECK(repair.repairing && repair.part == 0.4f);
+	KT1_CHECK(!TargetJob(1, 100, 100).repairing);
+	KT1_CHECK(!TargetJob(1, 0, 0).repairing);
+	KT1_CHECK(!UpgradeProgress(false, 1.0f, false, 1.0f));
+	KT1_CHECK(!UpgradeProgress(false, {}, true, {}));
+	KT1_CHECK(UpgradeProgress(true, 0.0f, false, {}) == 0.0f);
+	KT1_CHECK(UpgradeProgress(false, {}, true, 0.45f) == 0.45f);
+	KT1_CHECK(UpgradeProgress(true, 1.1f, false, {}) == 1.0f);
+	Selection unit{1, 1, 50, 100};
+	Activity activity;
+	activity.constructing = true;
+	activity.job = 0.33f;
+	KT1_CHECK(Read(unit, activity, 18).state == "Under construction");
+	activity.constructing = false;
+	activity.upgrading = true;
+	activity.job = 1.2f;
+	const auto done = Read(unit, activity, 18);
+	KT1_CHECK(done.state == "Upgrading" && done.jobPercent == 100 && done.lit[2] == 18);
+	activity.upgrading = false;
+	activity.building = "Engineer";
+	activity.repairing = true;
+	activity.job = repair.part;
+	const auto condition = Read(unit, activity, 18);
+	KT1_CHECK(condition.state.starts_with("Repairing") && condition.jobPercent == 40);
+}
+
+KT1_CASE("HUD-UNIT-RECLAIM", "private lifetime figures show to owners and observers and retain small fractions") {
+	KT1_CHECK(ReclaimLine(false, false, 4.0f, 10.0f).empty());
+	KT1_CHECK(ReclaimLine(true, false, {}, {}).empty());
+	KT1_CHECK(ReclaimLine(true, false, 0.0f, 0.0f) == "0.00 Material, 0.00 Power");
+	KT1_CHECK(ReclaimLine(true, false, 0.25f, 150.0f) == "0.25 Material, 150 Power");
+	KT1_CHECK(ReclaimLine(false, true, 10.0f, 0.0f) == "10.0 Material, 0.00 Power");
+}
+
+KT1_CASE("HUD-UNIT-HOVER", "hover follows assisting factories, rejects cycles and clips an owner's UTF-8 name at a character boundary") {
+	const auto chain = [](int u) -> QueueSource {
+		if (u == 2) return {false, 1};
+		if (u == 1) return {true, 0};
+		return {u == 0};
+	};
+	KT1_CHECK(QueueOwner(2, chain) == 0);
+	KT1_CHECK(QueueOwner(1, chain) == 0);
+	KT1_CHECK(QueueOwner(0, chain) == 0);
+	KT1_CHECK(!QueueOwner(4, chain));
+	KT1_CHECK(!QueueOwner(1, [](int u) { return QueueSource{true, 1 - u}; }));
+	KT1_CHECK(ShortName("Use\xC3\xA9r", 4) == "Use\xC3\xA9");
+	KT1_CHECK(ShortName("Amy", 16) == "Amy");
+}

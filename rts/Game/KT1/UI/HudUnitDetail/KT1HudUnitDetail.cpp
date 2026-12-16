@@ -8,6 +8,7 @@
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitPanelReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
@@ -69,10 +70,10 @@ protected:
 			ReadTarget();
 			Open(name == "open" || !shown);
 		} else if (name == "close") Open(false);
-		else if (name == "soon") since = 0.0f;
+		else if (name == "soon") since = REFRESH;
 		else if (name == "redraw") {
 			body.reset();
-			since = 0.0f;
+			since = REFRESH;
 		} else if (name == "refresh") {
 			ReadTarget();
 			Render();
@@ -88,8 +89,10 @@ protected:
 
 private:
 	void ReadTarget() {
+		const auto previous = target;
 		target.reset();
 		if (!ArgNil(0)) target = static_cast<int>(ArgNumber(0));
+		if (previous != target) since = REFRESH;
 	}
 	void Open(bool on) {
 		shown = on;
@@ -112,29 +115,43 @@ private:
 			return;
 		}
 		const auto* def = U::Of(L, *target);
-		if (def == nullptr) return;
+		const auto facts = U::Seen(*target);
+		if (def == nullptr || !facts.valid || !facts.hasBuild) {
+			Write("Unit detail", NOTHING);
+			return;
+		}
 		const bool brief = ProfileString("udformat") == "brief";
-		std::string rml = Identify(*def) + Condition(*def);
+		std::string rml = Identify(*def) + Condition(*def, facts);
 		if (const auto rates = K::RateLine(*def); !brief && !rates.empty()) rml += D::Section("Rates", "<div class=\"ud-v\">" + Esc(rates) + "</div>");
-		rml += Orders() + AbilitiesOf(*def) + D::WeaponsRml(*def);
+		const auto army = HudMatch::Army(facts.team);
+		const bool readable = army && (HudMatch::FullView() || army->allyTeam == HudMatch::MyAllyTeam());
+		if (readable) rml += WorkGroup(*def, *army) + Orders();
+		rml += AbilitiesOf(*def) + D::WeaponsRml(*def);
 		if (!brief) rml += Armour(*def) + D::EconomyRml(*def);
 		const auto given = U::GivenName(*target);   // 02-089
-		Write(given.empty() ? def->title : given, rml + Queue(*def));
+		if (readable) rml += Queue(*def);
+		Write(Esc(given.empty() ? def->title : given), std::move(rml));
 	}
 
 	static std::string Identify(const U::Def& def) {
 		std::string out = "<div class=\"ud-sec\"><div class=\"ud-name\">" + Esc(def.title) + "</div>";
 		if (const auto line = K::ClassLine(def); !line.empty()) out += "<div class=\"ud-class\">" + Esc(line) + "</div>";
 		const auto tier = K::ClassOf(def).tier;
-		if (!def.tooltip.empty()) out += "<div class=\"ud-desc\">" + Esc((tier ? "T" + std::to_string(*tier) + " " : std::string()) + def.tooltip) + "</div>";
+		const auto desc = HudData::UnitText(def.name, "desc");
+		if (!desc.empty() || !def.tooltip.empty()) out += "<div class=\"ud-desc\">" + Esc((tier ? "T" + std::to_string(*tier) + " " : std::string()) + (desc.empty() ? def.tooltip : desc)) + "</div>";
 		return out + "</div>";
 	}
-	std::string Condition(const U::Def& def) const {
+	std::string Condition(const U::Def& def, const U::Facts& f) const {
 		const int u = *target;
-		const auto f = U::Seen(u);
-		std::string rows = D::RowRml({"Health", Whole(f.health) + " / " + Whole(f.maxHealth)});
-		const float part = f.maxHealth > 0.0f ? std::min(1.0f, f.health / f.maxHealth) : 0.0f;
-		rows += D::BarRml(part < LOW_HEALTH ? "hp low" : "hp", part);
+		std::string rows;
+		if (f.maxHealth > 0.0f) {
+			const float hp = std::clamp(f.health, 0.0f, f.maxHealth);
+			rows += D::RowRml({"Health", Whole(hp) + " / " + Whole(f.maxHealth)});
+			const float part = hp / f.maxHealth;
+			rows += D::BarRml(part < LOW_HEALTH ? "hp low" : "hp", part);
+		}
+		if (const auto kills = U::Rule(u, "kills"); kills && *kills > 0) rows += D::RowRml({"Kills", Whole(*kills)});
+		if (const auto fitted = U::TextParam(u, "cmd_installed"); !fitted.empty()) rows += D::RowRml({"Upgrades", fitted});
 		if (const float most = def.Number("shd_max_health").value_or(0.0f); most > 0.0f) {
 			const float shield = U::Rule(u, "shield_health").value_or(0.0f);
 			rows += D::RowRml({"Shield", Whole(shield) + " / " + Whole(most) + (U::Rule(u, "shield_up") == 1.0f ? "" : " (down)")}) + D::BarRml("sh", shield / most);
@@ -142,13 +159,16 @@ private:
 		if (f.hasBuild && f.build < 1.0f) rows += D::RowRml({"Construction", Whole(100.0f * f.build) + "%"});   // DESIGN: per cent
 		if (const auto building = U::Building(L, u)) {
 			const auto* d = U::Of(L, *building);
-			rows += D::RowRml({"Building", (d == nullptr ? std::string("unit") : d->title) + " " + Whole(100.0f * U::Seen(*building).build) + "%"});   // DESIGN: per cent
+			const auto targetFacts = U::Seen(*building);
+			if (targetFacts.hasBuild) {
+				const auto job = Core::HudUnitPanel::TargetJob(targetFacts.build, targetFacts.health, targetFacts.maxHealth);
+				rows += D::RowRml({job.repairing ? "Repairing" : "Building", (d == nullptr ? std::string("unit") : d->title) + " " + Whole(100.0f * job.part) + "%"});
+			}
+		} else if (const auto upgrading = ReadHudUpgrade(u)) {
+			rows += D::RowRml({"Upgrading", Whole(100.0f * *upgrading) + "%"});
 		}
 		// leaf 18-179: what an engineer has reclaimed, on one's own units and to spectators
-		if (def.buildSpeed > 0.0f && (HudMatch::Spectating() || f.team == HudMatch::MyTeam())) {
-			const float metal = U::Rule(u, "kt1_reclaimed_m").value_or(0.0f), energy = U::Rule(u, "kt1_reclaimed_e").value_or(0.0f);
-			if (metal > 0.0f || energy > 0.0f) rows += D::RowRml({"Reclaimed", Whole(metal) + " Material, " + Whole(energy) + " Energy"});
-		}
+		if (const auto reclaimed = ReadHudReclaim(u); !reclaimed.empty()) rows += D::RowRml({"Reclaimed", reclaimed});
 		// leaf 18-181: what is boosting or slowing the unit, by name
 		std::string effects;
 		const auto effect = [&effects](const std::string& name) { effects += (effects.empty() ? "" : ", ") + name; };
@@ -161,8 +181,47 @@ private:
 		if (on != nullptr && *on) for (const auto& row: D::Regen(def)) rows += D::RowRml(row);
 		return D::Section("Condition", rows);
 	}
+	// 18-148: read only the inspected army's allied builders and its actual cargo.
+	std::string WorkGroup(const U::Def& def, const HudArmy& owner) const {
+		std::string rows;
+		const int unit = *target;
+		std::vector<std::string> cargo;
+		for (const int id : U::CarriedIds(L, unit)) {
+			if (const auto* carried = U::Of(L, id)) {
+				const auto given = U::GivenName(id);
+				cargo.push_back(given.empty() ? carried->title : given);
+			}
+		}
+		if (!cargo.empty()) rows += D::RowRml({"Cargo", K::NameList(cargo)});
+		if (def.builder || def.factory || U::Seen(unit).beingBuilt) {
+			std::vector<std::string> helpers;
+			const auto job = U::Building(L, unit);
+			for (const auto& army : HudMatch::Armies()) {
+				if (army.gaia || army.allyTeam != owner.allyTeam) continue;
+				for (const int id : U::OfTeam(army.team)) {
+					if (id == unit) continue;
+					const auto* d = U::Of(L, id);
+					if (d == nullptr || (!d->builder && !d->factory)) continue;
+					const auto working = U::Building(L, id);
+					bool assists = working == unit || (job && working == job);
+					if (!assists) for (const auto& o : U::Orders(L, id, ORDERS)) {
+						if (o.params.size() == 1) {
+							const int other = static_cast<int>(o.params.front());
+							assists = (o.id == U::CMD_GUARD_ID && other == unit)
+								|| (o.id == U::CMD_REPAIR_ID && (other == unit || job == other));
+						}
+						if (assists || !o.internal) break;
+					}
+					if (assists) helpers.push_back(d->title);
+				}
+			}
+			if (!helpers.empty()) rows += D::RowRml({"Assisting", K::NameList(helpers)});
+		}
+		return rows.empty() ? rows : D::Section("Units", rows);
+	}
 	std::string Orders() const {
 		const auto orders = U::ShownOrders(L, *target, ORDERS);
+		if (orders.empty() && (U::Building(L, *target) || ReadHudUpgrade(*target) || U::Seen(*target).beingBuilt)) return {};
 		if (orders.empty()) return D::Section("Order", "<div class=\"ud-empty\">Idle</div>");
 		std::string rows = "<div class=\"ud-orders\">";
 		for (const auto& o: orders) {

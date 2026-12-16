@@ -75,8 +75,9 @@ inline std::string EconomyRml(const Def& d) {
 	const auto number = [&](const char* key) { return d.Number(key).value_or(0.0f); };
 	const auto flow = [](float metal, float energy) { return "Material " + InfoNumber(metal) + "/s / Power " + InfoNumber(energy) + "/s"; };
 	std::string rows = RowRml({"Cost", "Material " + HudKit::Whole(d.metalCost) + " / Power " + HudKit::Whole(d.energyCost)})
-		+ RowRml({"Build time", HudKit::Whole(d.buildTime) + " s"});
-	const float pm = number("eco_production_mass"), pe = number("eco_production_energy"), um = number("eco_upkeep_mass"), ue = number("eco_upkeep_energy");
+		+ RowRml({"Build work", InfoNumber(d.buildTime)});  // seconds also depend on the producer's build rate
+	const float pm = number("eco_production_mass"), pe = number("eco_production_energy");
+	const float um = d.Number("eco_upkeep_mass").value_or(d.metalUpkeep), ue = d.Number("eco_upkeep_energy").value_or(d.energyUpkeep);
 	if (pm > 0.0f || pe > 0.0f) rows += RowRml({"Makes", flow(pm, pe)});
 	if (um > 0.0f || ue > 0.0f) rows += RowRml({"Upkeep", flow(um, ue)});
 	if (const float v = number("eco_build_rate"); v > 0.0f) rows += RowRml({"Upgrade rate", InfoNumber(v) + "/s"});
@@ -85,15 +86,14 @@ inline std::string EconomyRml(const Def& d) {
 	return Section("Economy", rows);
 }
 
-// build orders by kind, in first-seen order
+// Contiguous production runs preserve the order shown on the factory and hover cards.
 struct Run { int def = 0, count = 0; };
 inline std::vector<Run> Runs(const std::vector<int>& orders) {
 	std::vector<Run> out;
 	for (const int id: orders) {
 		if (id >= 0) continue;
-		const auto found = std::find_if(out.begin(), out.end(), [&](const Run& r) { return r.def == -id; });
-		if (found == out.end()) out.push_back({-id, 1});
-		else ++found->count;
+		if (out.empty() || out.back().def != -id) out.push_back({-id, 1});
+		else ++out.back().count;
 	}
 	return out;
 }

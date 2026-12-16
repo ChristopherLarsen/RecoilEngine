@@ -9,6 +9,7 @@
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitPanelReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -59,6 +60,10 @@ protected:
 		shownOn.reset();
 	}
 	void Update(float dt) override {
+		if (seenBy != M::MyAllyTeam()) {
+			seenBy = M::MyAllyTeam();
+			seen.clear();
+		}
 		id.reset();
 		if (!ArgNil(0)) id = static_cast<int>(ArgNumber(0));
 		kind = ArgString(1);
@@ -67,7 +72,7 @@ protected:
 		single.reset();
 		if (!ArgNil(5)) single = static_cast<int>(ArgNumber(5));           // DESIGN: argument place
 		std::optional<int> over;
-		if (!ArgNil(4) && !hidden) over = static_cast<int>(ArgNumber(4));   // DESIGN: argument place
+		if (!ArgNil(4) && !hidden && !detail) over = static_cast<int>(ArgNumber(4));   // DESIGN: argument place
 		auto mode = ProfileString("hoverqueue");
 		queue.Update(L, dt, over, mode.empty() ? "always" : mode, single);
 		notes.Update(L, dt);
@@ -102,15 +107,16 @@ private:
 			if (def != nullptr && HudPlates::Slots(*def)) HudPlates::Cargo(L, *single, *def, !shown.empty(), s, cargo);
 			if (def != nullptr && def->params.contains("spc_silo_kind")) HudPlates::Silo(L, *single, *def, !shown.empty(), s);
 			notes.Draw(L, s);
+			queue.Draw(s);
 		}
-		queue.Draw(s);
 		HudDraw::End();
 	}
 	// a left click on a carried unit's picture: the transport puts that one down where it is (Shift: after its orders)
 	bool Press(float x, float y, int button) {
-		if (button != 1) return false;
+		if (button != 1 || hidden || M::Spectating()) return false;
 		for (const auto& c: cargo) {
 			if (x < c.box.x0 || x > c.box.x1 || y < c.box.y0 || y > c.box.y1) continue;
+			if (!U::Selected(c.transport) || U::Transporter(c.unit) != c.transport) return false;
 			const auto at = HudSites::Place(L, c.transport);
 			if (!at) return false;
 			U::Give(L, {c.transport}, CMD_UNLOAD_UNIT, {at->x, at->y, at->z, static_cast<float>(c.unit)}, U::Keys().shift ? U::SHIFT : U::NONE);
@@ -126,9 +132,10 @@ private:
 			if (!rml.empty()) shown = "feature:" + std::to_string(*id);
 		} else if (id) {
 			const auto* def = kind == "contact" ? nullptr : U::Of(L, *id);
-			if (def != nullptr) {
+			const auto facts = U::Seen(*id);
+			if (def != nullptr && facts.valid && facts.hasBuild) {
 				shown = "unit";
-				rml = UnitCard(*def);
+				rml = UnitCard(*def, facts);
 			} else {
 				rml = kind == "contact" ? ContactCard() : std::string();
 				shown = rml.empty() ? "unknown" : "contact";
@@ -143,7 +150,7 @@ private:
 		}
 		if (on != shownOn || (e != nullptr && e->IsClassSet("hidden") == (on && !hidden))) Show("info", on);
 		shownOn = on;
-		if (hover) HudKit::Class("hud", "hover-card", on && !hidden);   // hover takes the unit panel's place
+		HudKit::Class("hud", "hover-card", hover && on && !hidden);   // hover takes the unit panel's place
 	}
 
 	std::string FeatureCard() {
@@ -164,51 +171,51 @@ private:
 		return out;
 	}
 
-	std::string UnitCard(const U::Def& def) {
+	std::string UnitCard(const U::Def& def, const U::Facts& facts) {
 		const int u = *id;
-		const auto facts = U::Seen(u);
 		const auto field = facts.team == M::MyTeam() ? Field::Own : M::Allied(facts.team, M::MyTeam()) ? Field::Ally : Field::Enemy;
-		const float hp = std::max(0.0f, facts.health), most = std::max(1.0f, facts.maxHealth);
-		const float part = std::min(1.0f, hp / most);
+		const float most = std::max(0.0f, facts.maxHealth), hp = std::clamp(facts.health, 0.0f, most);
 		const auto tier = def.params.contains("tier") ? def.Param("tier") : def.Param("techlevel");
 		std::string out;
 		const auto picture = "unitpics/" + def.name + ".png";
 		const auto face = U::FileExists(picture) ? "<img class=\"face pic\" src=\"../../" + picture + "\"/>" : HudIcons::Lexicon(def.id, ICON);
 		if (!face.empty()) out += "<div class=\"ic-port\" id=\"ic-port\">" + face + "</div>";
 		if (field != Field::Own) out += OwnerLine(facts.team);
-		out += "<div class=\"ic-name\">" + Esc(def.title) + (tier.empty() ? std::string() : "  T" + tier) + "</div>";
+		const auto given = U::GivenName(u);
+		out += "<div class=\"ic-name\">" + Esc(given.empty() ? def.title : given) + (tier.empty() ? std::string() : "  T" + Esc(tier)) + "</div>";
 		auto line = K::ClassLine(def);
 		if (line.empty() && !def.tooltip.empty()) line = (tier.empty() ? std::string() : "T" + tier + " ") + def.tooltip;
 		out += "<div class=\"ic-desc\">" + Esc(line) + "</div>";
 		if (const auto text = HudData::UnitText(def.name, "desc"); !text.empty()) out += "<div class=\"ic-desc\" id=\"ic-text\">" + Esc(text) + "</div>";   // leaf 18-146
 		if (const auto fitted = U::TextParam(u, "cmd_installed"); !fitted.empty()) out += "<div class=\"ic-desc\" id=\"ic-upgrades\">Upgrades: " + Esc(fitted) + "</div>";   // leaf 18-152
-		out += Fmt("<div class=\"ic-bar\"><div class=\"ic-bar-fill %s\" style=\"width: %d%%;\"></div></div>",
-			part >= HEALTHY ? "healthy" : part >= CRITICAL ? "damaged" : "critical", PercentDown(part));
-		out += "<div class=\"ic-hp\">" + K::Whole(hp) + " / " + K::Whole(most) + "</div>";
+		if (most > 0.0f) {
+			const float part = hp / most;
+			out += Fmt("<div class=\"ic-bar\"><div class=\"ic-bar-fill %s\" style=\"width: %d%%;\"></div></div>",
+				part >= HEALTHY ? "healthy" : part >= CRITICAL ? "damaged" : "critical", PercentDown(part));
+			out += "<div class=\"ic-hp\">" + K::Whole(hp) + " / " + K::Whole(most) + "</div>";
+		}
 		if (const auto fill = K::ShieldFill(U::Rule(u, "shield_health"), def.Number("shd_max_health").value_or(0.0f), U::Rule(u, "shield_up") == 1.0f))
 			out += K::Bar("ic-shield", *fill, SHIELD_COLOUR, 4) + Fmt("<div class=\"ic-hp\" id=\"ic-shield-n\">Shield %d%%</div>", K::Percent(*fill));   // DESIGN: the bar's dp
-		if (field != Field::Ally) out += FuelBar(def) + ProgressRow(facts);
+		out += FuelBar(def) + ProgressRow(facts);
 		if (field == Field::Own) out += OwnRows(def);
-		out += K::VeteranSection({U::Rule(u, "vet_level").value_or(0.0f), U::Rule(u, "vet_xp").value_or(0.0f), U::Rule(u, "vet_prev").value_or(0.0f), U::Rule(u, "vet_next")});
+		out += ReadHudVeterancy(u);
 		if (field != Field::Ally) out += Aims(field == Field::Own);
-		if (field == Field::Own) out += CurrentAction(def);
+		if (field == Field::Own && !facts.beingBuilt) out += CurrentAction(def);
 		return out;
 	}
 	// leaf 18-168: another army's unit says whose it is: faction, shortened player name, in the army's colour
 	static std::string OwnerLine(int team) {
 		const auto army = M::Army(team);
-		const auto name = (army && !army->side.empty() ? army->side + "  " : std::string()) + Player(team).substr(0, NAME_LENGTH);
+		const auto name = (army && !army->side.empty() ? army->side + "  " : std::string())
+			+ Core::HudUnitPanel::ShortName(army ? army->name : "?", NAME_LENGTH);
 		return "<div class=\"ic-desc\" id=\"ic-player\"" + (army ? " style=\"color: " + Core::HudKit::Hex(army->rgb) + ";\"" : std::string()) + ">" + Esc(name) + "</div>";
-	}
-	static std::string Player(int team) {
-		const auto army = M::Army(team);
-		const auto player = army && army->leader >= 0 ? M::Player(army->leader) : std::nullopt;
-		return player ? player->name : "?";
 	}
 	std::string FuelBar(const U::Def& def) const {
 		const float tank = def.Number("spc_fuel_capacity").value_or(0.0f);
 		if (tank <= 0.0f) return {};
-		const float fuel = std::clamp(U::Rule(*id, "spc_fuel").value_or(tank) / tank, 0.0f, 1.0f);
+		const auto remaining = U::Rule(*id, "spc_fuel");
+		if (!remaining) return {};
+		const float fuel = std::clamp(*remaining / tank, 0.0f, 1.0f);
 		const bool low = fuel < def.Number("spc_fuel_low_fraction").value_or(LOW_FUEL);
 		return Fmt("<div class=\"ic-bar fuel\" id=\"ic-fuel\"><div class=\"ic-bar-fill fuel%s\" style=\"width: %d%%;\"></div></div>", low ? " low" : "", PercentDown(fuel));
 	}
@@ -217,7 +224,7 @@ private:
 			return Action("ic-prog", Fmt("%s  %d%%", word, K::Percent(part))) + K::Bar("ic-prog-bar", part, PROGRESS_COLOUR, 3);   // DESIGN: the bar's dp
 		};
 		if (facts.beingBuilt) return row("Under construction", facts.build);
-		if (U::Rule(*id, "eco_upgrade_state") == 2.0f) return row("Upgrading", U::Rule(*id, "eco_upgrade_progress").value_or(0.0f));   // DESIGN: game_eco's state
+		if (const auto progress = ReadHudUpgrade(*id)) return row("Upgrading", *progress);
 		return {};
 	}
 	std::string OwnRows(const U::Def& def) const {
@@ -266,8 +273,10 @@ private:
 		std::string icon = "<span class=\"ic-ord ic-ord-other\" id=\"ic-ord\"></span> ", text;
 		if (const auto building = U::Building(L, *id)) {
 			const auto name = NameOf(*building);
-			text = Fmt("Building %s  %d%%", name.empty() ? "?" : name.c_str(), PercentDown(U::Seen(*building).build));
-		} else if (!def.factory) {
+			const auto target = U::Seen(*building);
+			const auto job = Core::HudUnitPanel::TargetJob(target.build, target.health, target.maxHealth);
+			if (target.hasBuild) text = Fmt("%s %s  %d%%", job.repairing ? "Repairing" : "Building", name.empty() ? "?" : name.c_str(), PercentDown(job.part));
+		} else if (!def.factory && !ReadHudUpgrade(*id)) {
 			const auto orders = U::ShownOrders(L, *id, 1);
 			if (orders.empty()) text = "Idle";
 			else {
@@ -292,6 +301,7 @@ private:
 
 	struct Sighting { int frame = 0, def = 0; };
 	std::map<int, Sighting> seen;         // units that left my sight
+	int seenBy = -1;
 	std::optional<std::string> lastMarkup;
 	std::optional<bool> shownOn;
 	std::optional<int> id, single;        // single: the one selected unit

@@ -232,9 +232,9 @@ private:
 			return;
 		}
 		Text("uc-rate", K::RateLine(*def));
-		OrderLine();
-		auto section = K::VeteranSection({U::Rule(*lead, "vet_level").value_or(0.0f), U::Rule(*lead, "vet_xp").value_or(0.0f),
-			U::Rule(*lead, "vet_prev").value_or(0.0f), U::Rule(*lead, "vet_next")});
+		if (facts->activity.job) Text("uc-ord", "");
+		else OrderLine();
+		auto section = ReadHudVeterancy(*lead);
 		auto* e = HudKit::El("uc-vet");
 		if (e == nullptr || section == lastVeteran) return;
 		e->SetInnerRML(section);

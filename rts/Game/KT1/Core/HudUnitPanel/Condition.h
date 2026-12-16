@@ -4,6 +4,7 @@
 #define KT1_CORE_HUD_UNIT_PANEL_CONDITION_H
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,7 +30,36 @@ struct Activity {
 	std::optional<float> reclaimFull;
 	std::optional<float> work;
 	bool active = false;
+	bool constructing = false, upgrading = false, repairing = false;
 };
+
+// UI-160, UI-163. A builder may also be restoring a completed unit's health.
+struct Job {
+	float part;
+	bool repairing;
+};
+Job TargetJob(float progress, float hp, float maximum);
+std::optional<float> UpgradeProgress(bool factory, std::optional<float> factoryPart, bool commander, std::optional<float> commanderPart);
+std::string ReclaimLine(bool own, bool observer, std::optional<float> metal, std::optional<float> energy);
+std::string ShortName(std::string_view name, size_t characters);
+
+struct QueueSource { bool factory; int guarding = -1; };
+
+// UI-164: follow the active assist chain, including a factory assisting another
+// factory. A temporary cycle must not loop forever or display an unrelated queue.
+template<class Lookup>
+std::optional<int> QueueOwner(int unit, Lookup lookup) {
+	constexpr size_t LIMIT = 8; // DESIGN: maximum chain followed in a hover read
+	std::array<int, LIMIT> seen{};
+	for (size_t i = 0; i < LIMIT; ++i) {
+		for (size_t j = 0; j < i; ++j) if (seen[j] == unit) return std::nullopt;
+		seen[i] = unit;
+		const QueueSource node = lookup(unit);
+		if (node.guarding < 0) return node.factory ? std::optional<int>(unit) : std::nullopt;
+		unit = node.guarding;
+	}
+	return std::nullopt;
+}
 
 struct Condition {
 	std::array<int, 3> lit; // health, shield, job; -1 means hidden

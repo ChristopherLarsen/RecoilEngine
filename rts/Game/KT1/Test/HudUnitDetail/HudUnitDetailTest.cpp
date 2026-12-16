@@ -21,6 +21,14 @@ KT1_CASE("HUD-DETAIL-ROWS", "weapons, regeneration, armour, economy and queue ro
 	KT1_CHECK(Regen(d).size() == 2 && Regen(d)[1].second == "500");
 	KT1_CHECK(ArmourClass(d) == "tank" && ArmourLine({{"b", 0.5f}, {"a", 1.5f}, {"c", 1.0f}}) == "a 1.500x, b 0.500x");
 	KT1_CHECK(EconomyRml(d).find("Material 1.500/s / Power 0/s") != std::string::npos);
-	const auto runs = Runs({-4, 10, -5, -4});
-	KT1_CHECK(runs.size() == 2 && runs[0].def == 4 && runs[0].count == 2);
+	d.energyUpkeep = 3.0f;
+	d.buildTime = 120.0f;
+	KT1_CHECK(EconomyRml(d).find("Material 0/s / Power 3/s") != std::string::npos);
+	KT1_CHECK(EconomyRml(d).find("Build work") != std::string::npos);
+	d.params["eco_upkeep_energy"] = "0";
+	KT1_CHECK(EconomyRml(d).find("Upkeep") == std::string::npos);
+	KT1_CHECK(RowRml({"Cargo", "A & B"}).find("A &amp; B") != std::string::npos);
+	const auto runs = Runs({-4, -4, 10, -5, -4});
+	KT1_CHECK(runs.size() == 3 && runs[0].def == 4 && runs[0].count == 2);
+	KT1_CHECK(runs[1].def == 5 && runs[2].def == 4 && runs[2].count == 1);
 }

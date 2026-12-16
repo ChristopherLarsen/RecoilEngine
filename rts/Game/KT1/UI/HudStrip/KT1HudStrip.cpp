@@ -104,7 +104,8 @@ private:
 
 	static std::vector<int> Selection() {
 		auto out = M::Selection();
-		for (const int u: hudInspected) if (U::Valid(u)) out.push_back(u);
+		for (const int u: hudInspected)
+			if (U::Valid(u) && U::Seen(u).hasBuild && std::find(out.begin(), out.end(), u) == out.end()) out.push_back(u);
 		return out;
 	}
 	// Changing quantities only updates the text. A new kind or status changes the grid.
@@ -113,7 +114,7 @@ private:
 
 		std::set<std::pair<int, int>> kinds;
 		for (const int u: units) if (const int def = U::Seen(u).def) kinds.emplace(def, Sub(u));
-		out = "g:";
+		out = ProfileIs("idlebusysplit", true) ? "split:" : "g:";
 		for (const auto& [def, sub]: kinds) out += std::to_string(def) + ":" + std::to_string(sub) + ",";
 		return out;
 	}
@@ -215,7 +216,7 @@ private:
 		Total out;
 		for (const int u: units) {
 			const auto seen = U::Seen(u);
-			out.health += seen.health;
+			out.health += std::clamp(seen.health, 0.0f, std::max(0.0f, seen.maxHealth));
 			out.most += seen.maxHealth;
 			const auto* def = U::Find(seen.def);
 			const float most = def == nullptr ? 0.0f : def->Number("shd_max_health").value_or(0.0f);

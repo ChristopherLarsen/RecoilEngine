@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "DrawView.h"
+#include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/Game.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -39,6 +40,44 @@ float ShieldCapacity(const DrawView& view, int defId) {
 
 } // namespace
 
+std::optional<float> ReadHudUpgrade(int unit) {
+	const DrawView view;
+	const bool factory = Number(view, unit, "eco_upgrade_state") == 2.0f;  // DESIGN: running, not queued
+	const bool commander = Number(view, unit, "cmd_upgrading") == 1.0f;
+	return Core::HudUnitPanel::UpgradeProgress(factory, factory ? Number(view, unit, "eco_upgrade_progress") : std::nullopt,
+		commander, commander ? Number(view, unit, "cmd_upgrade_progress") : std::nullopt);
+}
+
+std::string ReadHudReclaim(int unit) {
+	const DrawView view;
+	UnitStatus status;
+	if (gu == nullptr || !view.Status(unit, status) || !status.hasBuild) return {};
+	// 18-179: allied visibility of a rules parameter alone does not entitle
+	// another player to this unit's lifetime totals.
+	const bool own = status.team == gu->myTeam;
+	if (!own && !gu->spectating) return {};
+	auto metal = Number(view, unit, "kt1_reclaimed_m");
+	auto energy = Number(view, unit, "kt1_reclaimed_e");
+	// BuildSteps creates the counters on the first gain. An engineer with a
+	// readable private record starts at zero, even before it has worked.
+	if (!metal && !energy && status.readAsAlly && unitDefHandler != nullptr) {
+		const auto* def = unitDefHandler->GetUnitDefByID(status.defId);
+		if (def && def->IsBuilderUnit() && def->canReclaim && !def->IsFactoryUnit() && !def->customParams.contains("command_unit"))
+			metal = energy = 0.0f;
+	}
+	return Core::HudUnitPanel::ReclaimLine(own, gu->spectating, metal, energy);
+}
+
+std::string ReadHudVeterancy(int unit) {
+	const DrawView view;
+	auto section = Core::HudKit::VeteranSection({Number(view, unit, "vet_level").value_or(0), Number(view, unit, "vet_xp").value_or(0),
+		Number(view, unit, "vet_prev").value_or(0), Number(view, unit, "vet_next")});
+	if (!section.empty()) return section;
+	const auto reclaimed = ReadHudReclaim(unit);
+	if (reclaimed.empty()) return {};
+	return "<div class=\"ic-vet\">Reclaimed " + reclaimed + "</div>";
+}
+
 std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLead) {
 	if (game == nullptr || gu == nullptr || unitDefHandler == nullptr) return std::nullopt;
 	const DrawView view;
@@ -60,7 +99,7 @@ std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLea
 		if (id == expectedLead) lead = unit;
 		types.insert(unit.defId);
 		if (unit.hasHealth) {
-			facts.selection.hp += unit.health;
+			facts.selection.hp += std::clamp(unit.health, 0.0f, std::max(0.0f, unit.maxHealth));
 			facts.selection.maxHp += unit.maxHealth;
 		}
 		const float capacity = ShieldCapacity(view, unit.defId);
@@ -104,12 +143,22 @@ std::optional<HudUnitPanelFacts> ReadHudUnitPanel(lua_State* ui, int expectedLea
 	if (lead.buildTarget >= 0) {
 		UnitStatus target;
 		if (view.Status(lead.buildTarget, target)) {
-			if (target.hasBuild) activity.job = target.buildProgress;
+			if (target.hasBuild) {
+				const auto job = Core::HudUnitPanel::TargetJob(target.buildProgress, target.health, target.maxHealth);
+				activity.job = job.part;
+				activity.repairing = job.repairing;
+			}
 			if (const auto* def = unitDefHandler->GetUnitDefByID(target.defId)) activity.building = def->humanName;
 		}
 	}
-	if (!activity.job && lead.hasBuild && lead.buildProgress < 1.0f)
+	if (!activity.job && lead.hasBuild && lead.buildProgress < 1.0f) {
 		activity.job = lead.buildProgress;
+		activity.constructing = true;
+	}
+	if (!activity.job) {
+		activity.job = ReadHudUpgrade(expectedLead);
+		activity.upgrading = activity.job.has_value();
+	}
 	activity.hold = Number(view, expectedLead, "hold_reason");
 	activity.reclaimFull = Number(view, expectedLead, "reclaim_full");
 	activity.work = Number(view, expectedLead, "work_pct");
