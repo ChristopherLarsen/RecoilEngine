@@ -3,6 +3,7 @@
 #ifndef KT1_CORE_INPUT_MAP_DRAWING_H
 #define KT1_CORE_INPUT_MAP_DRAWING_H
 
+#include <algorithm>
 #include <deque>
 #include <string_view>
 
@@ -10,6 +11,15 @@ namespace KT1::Core::Input {
 
 inline bool DrawingAllowed(std::string_view mode, bool disabled, bool spectator) {
 	return !disabled && mode != "off" && (spectator || (mode != "spectators" && mode != "observing"));
+}
+
+// Test the whole segment so a fast stroke can be picked between samples.
+inline bool BrushHit(float x, float z, float ax, float az, float bx, float bz, float radius) {
+	const float dx = bx - ax, dz = bz - az;
+	const float length2 = dx * dx + dz * dz;
+	const float t = length2 > 0.0f ? std::clamp(((x - ax) * dx + (z - az) * dz) / length2, 0.0f, 1.0f) : 0.0f;
+	const float ex = x - (ax + t * dx), ez = z - (az + t * dz);
+	return ex * ex + ez * ez <= radius * radius;
 }
 
 class LineLifetime {

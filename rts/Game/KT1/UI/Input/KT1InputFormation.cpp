@@ -165,6 +165,7 @@ protected:
 	}
 	void Released() override {
 		MapDrawing::Lifetime(0.0f);
+		MapDrawing::ResetBrush();
 		ClearPreview();
 	}
 	void Update(float) override {
@@ -217,7 +218,7 @@ private:
 		I::PreviewFacing orient;   // 03-037: the preview re-orient gate; last starts at the press (Press)
 		float lastTick = 0.0f;     // HudKit::Now() at the last Refresh tick, for the gate's dt
 	};
-	struct Stroke { I::Point last; bool erase = false; int n = 0; std::vector<I::Point> drawn; };
+	struct Stroke { I::Point last; bool erase = false, mute = false; int n = 0; std::vector<I::Point> drawn; };
 
 	static std::optional<I::Point> Ground(float x, float y) {       // the overview map counts as ground too
 		const auto at = Input::GroundAt(x, y, true);
@@ -449,21 +450,25 @@ private:
 	}
 	bool StartStroke(const std::optional<I::Point>& p, const U::Pressed& keys) {
 		if (keys.shift || !p || !DrawingAllowed()) return false;
-		stroke = Stroke{*p, keys.alt, 0};
-		if (keys.alt) Call("Spring.MarkerErasePosition", {p->x, p->y, p->z});
+		stroke = Stroke{*p, keys.alt, keys.alt && keys.ctrl};
+		if (keys.alt) Brush(*p);
 		return true;
+	}
+	void Brush(const I::Point& p) {
+		for (const auto& name : MapDrawing::Brush(p.x, p.z, stroke->mute))
+			Call("WG.hudAlerts.Raise", {std::string("draw_mute"), std::string("input"), "Muted drawings from " + name, std::string("caution")});
 	}
 	void StrokeTo(float x, float y) {
 		const auto p = Ground(x, y);
 		if (!p) return;
-		if (stroke->erase) return Call("Spring.MarkerErasePosition", {p->x, p->y, p->z});
+		if (stroke->erase) return Brush(*p);
 		const auto camera = M::CameraState();
 		float far = STROKE_FAR;
 		for (const char* key: {"height", "dist"}) if (const auto found = camera.state.find(key); found != camera.state.end()) far = found->second;
 		const auto& l = stroke->last;
 		const float step = std::max(STROKE_LEAST, far * STROKE_SHARE);
 		if (std::sqrt(SquareTo(p->x, p->z, l.x, l.z)) < step || stroke->n >= STROKE_MOST) return;
-		Call("Spring.MarkerAddLine", {l.x, l.y, l.z, p->x, p->y, p->z});
+		Call("Spring.MarkerAddLine", {l.x, l.y, l.z, p->x, p->y, p->z, M::Replay()});
 		stroke->drawn.push_back(l);   // the model erases by the segment's start, even for a long stroke
 		stroke->last = *p;
 		++stroke->n;
@@ -472,7 +477,7 @@ private:
 	// UI-187: Escape takes back the stroke being drawn and says so briefly
 	bool CancelStroke() {
 		if (!stroke) return false;
-		for (const auto& at: stroke->drawn) Call("Spring.MarkerErasePosition", {at.x, at.y, at.z});
+		for (const auto& at: stroke->drawn) Call("Spring.MarkerErasePosition", {at.x, at.y, at.z, false, M::Replay()});
 		stroke.reset();
 		Call("WG.hudAlerts.Raise", {std::string("draw_cancel"), std::string("input"), std::string("Drawing cancelled"), std::string("caution")});
 		return true;

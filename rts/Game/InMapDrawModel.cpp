@@ -134,6 +134,7 @@ bool CInMapDrawModel::AddLine(const float3& constPos1, const float3& constPos2, 
 
 	const int quad = int(pos1.z * QUAD_SCALE) * drawQuadsX +
 	                 int(pos1.x * QUAD_SCALE);
+	line.kt1Painter = playerID; // KT1 hook: MapDrawing
 	line.kt1Line = KT1::MapDrawing::Track(quad); // KT1 hook: MapDrawing
 	drawQuads[quad].lines.push_back(line);
 

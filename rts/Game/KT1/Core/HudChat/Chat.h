@@ -573,7 +573,13 @@ inline View AreaView(const Link& link, View cam, float aspect) {
 }
 // R8: a marker's view: centred on it, the same distance, tilt and heading for every marker
 inline Link MarkerView(const std::string& camera, float x, float y, float z) {
-	return {Link::Kind::View, {}, camera, {{"px", x}, {"py", y}, {"pz", z}, {"height", 900.0f}, {"dist", 900.0f}, {"rx", -1.0f}, {"ry", 0.0f}}};   // PLACEHOLDER: our own preset
+	if (camera == "kardashev") {
+		// PARITY:18-180 marker camera width in map units. The native camera measures pitch from +Y and north is zero.
+		constexpr float WIDTH = 211.12f, ELEVATION = 1.28074908f, HALF_PI = 1.57079633f;
+		return {Link::Kind::View, {}, camera, {{"px", x}, {"py", y}, {"pz", z}, {"zoom", WIDTH}, {"rx", HALF_PI + ELEVATION},
+			{"ry", 0.0f}, {"tiltHeld", 1.0f}, {"track", 0.0f}, {"restoreView", 1.0f}}};
+	}
+	return {Link::Kind::View, {}, camera, {{"px", x}, {"py", y}, {"pz", z}, {"height", 900.0f}, {"dist", 900.0f}, {"rx", -1.0f}, {"ry", 0.0f}}};   // DESIGN: other controllers
 }
 // R4: the message without the sender's name and the channel wording
 inline std::string CopyText(const std::string& text, const std::optional<std::string>& known) {

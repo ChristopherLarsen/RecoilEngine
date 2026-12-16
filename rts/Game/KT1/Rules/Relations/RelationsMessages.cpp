@@ -71,7 +71,11 @@ void Relations::Marked(const char* op, int32_t team, int32_t id, float x, float 
 }
 
 int32_t Relations::MarkAdd(int32_t team, float x, float z, const std::string& name) {
-	const int32_t id = state.AddMarker(team, x, z, name);
+	const int32_t id = state.AddMarker(team, x, z, name, gs->GetLuaSimFrame());
+	if (id < 0) {
+		Tell({"refused", {static_cast<float>(team)}, "one ping per second"});
+		return 0;
+	}
 	if (id == 0) Tell({"refused", {static_cast<float>(team)}, "at most " + std::to_string(state.values.markerCap) + " markers"});
 	else Marked("add", team, id, x, z, state.Mark(team, id)->name);
 	return id;
@@ -189,7 +193,8 @@ void Relations::MarkerMessage(int32_t team, const std::string& op, const std::st
 	int32_t id = 0;
 	float x = 0, z = 0;
 	if (op == "add") {
-		if (p.size() == 3 && Number(p[0], x) && Number(p[1], z)) MarkAdd(team, x, z, p[2]);   // DESIGN: x, z, name
+		if (p.size() != 3 || !Number(p[0], x) || !Number(p[1], z)) return;
+		MarkAdd(team, x, z, p[2]);
 	} else if (op == "move") {
 		if (p.size() == 3 && Whole(p[0], id) && Number(p[1], x) && Number(p[2], z)) MarkMove(team, id, x, z);   // DESIGN: id, x, z
 	} else if (op == "rename") {

@@ -6,6 +6,14 @@
 using namespace KT1::Core::HudChat;
 using K = Action::Kind;
 
+KT1_CASE("HUD-CHAT-MARKER-CAMERA", "a marker link cancels follow and pending zoom and restores a fixed view") {
+	const auto link = MarkerView("kardashev", 300, 7, 900);
+	KT1_CHECK(link.kind == Link::Kind::View && link.view.at("px") == 300 && link.view.at("pz") == 900);
+	KT1_CHECK(link.view.at("zoom") == 211.12f && link.view.at("rx") > 2.85f && link.view.at("ry") == 0);
+	KT1_CHECK(link.view.at("restoreView") == 1 && link.view.at("track") == 0 && !link.view.contains("dist"));
+	KT1_CHECK(MarkerView("ta", 300, 7, 900).view.contains("height"));
+}
+
 KT1_CASE("HUD-CHAT-PARSE", "a typed line as one action") {
 	const Context ctx{{}, false, {"Ann", "Anton", "Bob"}, 2};
 	KT1_CHECK(Parse("  ", ctx).kind == K::None);

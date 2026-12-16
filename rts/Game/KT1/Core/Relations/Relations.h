@@ -103,7 +103,7 @@ struct State {
 	}
 	bool Ping(int32_t team, int32_t frame);                       // false: too soon
 	bool LaunchPing(int32_t team, float x, float z, int32_t frame);   // false: merged
-	int32_t AddMarker(int32_t team, float x, float z, const std::string& name);   // 0: at the cap
+	int32_t AddMarker(int32_t team, float x, float z, const std::string& name, int32_t frame);   // 0: full, -1: too soon
 	Marker* Mark(int32_t team, int32_t id);
 	std::string Clean(const std::string& name) const;
 };

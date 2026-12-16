@@ -67,9 +67,14 @@ bool State::LaunchPing(int32_t team, float x, float z, int32_t frame) {
 	return true;
 }
 
-int32_t State::AddMarker(int32_t team, float x, float z, const std::string& name) {
+int32_t State::AddMarker(int32_t team, float x, float z, const std::string& name, int32_t frame) {
 	if (static_cast<int32_t>(markers[team].size()) >= values.markerCap) return 0;
-	const int32_t id = ++nextMark[team];
+	// PARITY:15-065 Only new markers consume the shared ping allowance. A refusal at capacity is free.
+	if (!Ping(team, frame)) return -1;
+	// PARITY:18-088 First free marker slot. Keep the saved high-water field for older saves.
+	int32_t id = 1;
+	while (markers[team].contains(id)) ++id;
+	nextMark[team] = std::max(nextMark[team], id);
 	markers[team][id] = {x, z, Clean(name)};
 	return id;
 }
@@ -84,7 +89,15 @@ Marker* State::Mark(int32_t team, int32_t id) {
 std::string State::Clean(const std::string& name) const {
 	std::string out = name;
 	for (char& c : out) if (Control(c) || c == ':') c = ' ';
-	return out.substr(0, static_cast<size_t>(std::max(0, values.nameMax)));
+	// The limit counts characters, so never stop in the middle of a UTF-8 sequence.
+	int left = std::max(0, values.nameMax);
+	size_t end = 0;
+	for (; end < out.size(); ++end) {
+		if ((static_cast<unsigned char>(out[end]) & 0xc0) == 0x80) continue;
+		if (left-- == 0) break;
+	}
+	out.resize(end);
+	return out;
 }
 
 // MCH-004 R6, ORD-012 R8: the same rules apply to a transport and every passenger.

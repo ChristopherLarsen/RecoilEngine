@@ -15,6 +15,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/InMapDrawModel.h"
 #include "Game/Players/Player.h"
+#include "Game/Players/PlayerHandler.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/TraceRay.h"
 #include "Game/UI/GuiHandler.h"
@@ -304,11 +305,43 @@ int ConfigInt(const char* key, int def) { return configHandler->GetIntSafe(key, 
 namespace KT1 {
 namespace {
 Core::Input::LineLifetime lineLife;
-std::set<std::string> mutedPainters;
+std::set<std::string> mutedPainters, brushMutes;
 }
 
 void MapDrawing::Mutes(const std::set<std::string>& names) { mutedPainters = names; }
-bool MapDrawing::Muted(const std::string& name) { return mutedPainters.contains(name); }
+bool MapDrawing::Muted(const std::string& name) { return mutedPainters.contains(name) || brushMutes.contains(name); }
+void MapDrawing::ResetBrush() { brushMutes.clear(); }
+
+// The brush edits only this viewer's canvas. A network erase would also destroy other players' marks.
+std::set<std::string> MapDrawing::Brush(float x, float z, bool mute) {
+	std::set<std::string> added;
+	if (inMapDrawerModel == nullptr || gu == nullptr || inMapDrawerModel->numLines == 0) return added;
+	auto& model = *inMapDrawerModel;
+	const auto hit = [&](const auto& line) {
+		const auto& a = line.GetPos1();
+		const auto& b = line.GetPos2();
+		constexpr float RADIUS = 100.0f;   // DESIGN: same ground radius as the native eraser
+		return line.IsVisibleToPlayer(model.drawAllMarks) && Core::Input::BrushHit(x, z, a.x, a.z, b.x, b.z, RADIUS);
+	};
+	std::set<int> ids;
+	if (mute) {
+		for (const auto& quad : model.drawQuads) {
+			for (const auto& line : quad.lines) {
+				const int id = line.kt1Painter;
+				if (id == gu->myPlayerNum || !playerHandler.IsValidPlayer(id) || !hit(line)) continue;
+				ids.insert(id);
+				const auto& name = playerHandler.Player(id)->name;
+				if (brushMutes.insert(name).second) added.insert(name);
+			}
+		}
+		if (ids.empty()) return added;
+	}
+	for (auto& quad : model.drawQuads)
+		model.numLines -= std::erase_if(quad.lines, [&](const auto& line) {
+			return mute ? ids.contains(line.kt1Painter) : hit(line);
+		});
+	return added;
+}
 unsigned MapDrawing::Track(int quad) { return lineLife.Active() ? lineLife.Track(quad, HudKit::Now()) : 0; }
 
 // Remove only the received segment. Sending a network erase would also remove nearby marks and other players' lines.

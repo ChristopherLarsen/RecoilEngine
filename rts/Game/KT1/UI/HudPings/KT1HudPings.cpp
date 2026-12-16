@@ -134,6 +134,13 @@ private:
 			edited = grabbed = 0;
 			pingButton.Cancel();
 		}
+		// A replay changes its focus locally, without a new synced marker event.
+		if (M::Replay() && replayFocus != M::MyTeam()) {
+			replayFocus = M::MyTeam();
+			markers.clear();
+			for (const auto& [team, list] : replayMarkers)
+				if (Allied(team)) markers[team] = list;
+		}
 		if (pings.empty() && markers.empty()) return;
 		const float now = HudKit::Now();
 		std::erase_if(pings, [&](const Ping& p) { return now - p.at >= p.Life() || !Allied(p.team); });
@@ -253,6 +260,10 @@ private:
 		Call("WG.sound.Play", {std::string("ui_ping"), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
 	}
 	void Marked(const std::string& op, int team, int id, float x, float z, const std::string& title) {
+		if (M::Replay()) {
+			if (op == "del") replayMarkers[team].erase(id);
+			else replayMarkers[team][id] = {{x, U::Height(x, z), z}, title};
+		}
 		if (!Allied(team)) return;
 		auto& list = markers[team];
 		if (op == "del") {
@@ -260,7 +271,7 @@ private:
 			return;
 		}
 		const U::Spot at{x, U::Height(x, z), z};
-		const bool fresh = !list.contains(id);
+		const bool fresh = op == "add" && !list.contains(id);   // renewals restore the marker without a second chat link
 		list[id] = {at, title};
 		if (fresh && team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, title, static_cast<float>(team)});   // port 18-078
 		if (fresh && !title.empty()) Call("WG.hudChat.Marker", {static_cast<float>(team), title, at.x, at.y, at.z});   // brief cr-match B
@@ -375,6 +386,8 @@ private:
 
 	std::vector<Ping> pings;
 	std::map<int, std::map<int, Mark>> markers;   // team, its id
+	std::map<int, std::map<int, Mark>> replayMarkers;   // private replay state, never exposed directly to the HUD
+	int replayFocus = -1;
 	std::string asked;                            // the message a name dialog completes
 	Core::HudPanels::PingButton pingButton;
 	int edited = 0;                               // the marker it renames, 0: a new one

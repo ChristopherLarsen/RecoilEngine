@@ -48,6 +48,8 @@ KT1_CASE("INPUT-MAP-DRAWING", "18-084/086: expiry removes the exact received lin
 	KT1_CHECK(DrawingAllowed("", false, false) && !DrawingAllowed("", true, true));
 	KT1_CHECK(!DrawingAllowed("off", false, true) && !DrawingAllowed("spectators", false, false));
 	KT1_CHECK(DrawingAllowed("observing", false, true) && !DrawingAllowed("observing", false, false));
+	KT1_CHECK(BrushHit(100, 3, 0, 0, 200, 0, 3) && !BrushHit(100, 4, 0, 0, 200, 0, 3));
+	KT1_CHECK(BrushHit(4, 6, 4, 5, 4, 5, 1) && !BrushHit(-5, 0, 0, 0, 100, 0, 4));
 	LineLifetime life;
 	KT1_CHECK(!life.Active() && life.Track(1, 0) == 0);
 	life.Set(10);

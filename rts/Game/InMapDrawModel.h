@@ -99,6 +99,7 @@ public:
 		 * The end position of the line.
 		 */
 		const float3& GetPos2() const { return pos2; }
+		int kt1Painter = -1; // KT1 hook: lines belong to a player, even in a shared army
 		unsigned kt1Line = 0; // KT1 hook: MapDrawing (zero leaves the stock lifetime)
 
 	private:

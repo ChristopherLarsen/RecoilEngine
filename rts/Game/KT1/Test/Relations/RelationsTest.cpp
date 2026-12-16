@@ -75,9 +75,14 @@ KT1_CASE("RELATIONS-PINGS", "one ping a second; launches close in time and place
 	s.values.nameMax = 5;
 	KT1_CHECK(s.Ping(1, 10) && !s.Ping(1, 39) && s.Ping(1, 40) && s.Ping(2, 40));
 	KT1_CHECK(s.LaunchPing(1, 0, 0, 0) && !s.LaunchPing(1, 80, 0, 239) && s.LaunchPing(1, 81, 0, 239) && s.LaunchPing(1, 0, 0, 240));
-	KT1_CHECK(s.AddMarker(1, 0, 0, "a:b\ncdef") == 1 && s.Mark(1, 1)->name == "a b c" && s.AddMarker(1, 0, 0, "") == 2 && s.AddMarker(1, 0, 0, "") == 0);
+	KT1_CHECK(s.AddMarker(1, 0, 0, "early", 69) == -1 && s.Mark(1, 1) == nullptr);
+	KT1_CHECK(s.AddMarker(1, 0, 0, "a:b\ncdef", 70) == 1 && s.Mark(1, 1)->name == "a b c");
+	KT1_CHECK(!s.Ping(1, 99) && s.AddMarker(1, 0, 0, "second", 100) == 2);
+	KT1_CHECK(s.AddMarker(1, 0, 0, "full", 130) == 0);
 	s.markers[1].erase(1);
-	KT1_CHECK(s.AddMarker(1, 0, 0, "") == 3);
+	KT1_CHECK(s.AddMarker(1, 0, 0, "reused", 130) == 1 && s.Mark(1, 2) != nullptr);
+	KT1_CHECK(s.AddMarker(2, 0, 0, "ally", 70) == 1);
+	KT1_CHECK(s.Clean("abcd\xc3\xa9" "f") == "abcd\xc3\xa9");
 }
 
 KT1_CASE("RELATIONS-CONTROL", "R3: who may order an ally's units") {
