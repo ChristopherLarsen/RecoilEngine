@@ -37,6 +37,7 @@
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
@@ -326,17 +327,30 @@ private:
 			const bool air = LC::OfFamily(code, config.air_families);
 			const float radius = std::max(config.aim_min_radius, u.maxRange * config.aim_range_factor);
 			float best = 0.0f;
+			const auto consider = [&](const float3& p, float value) {
+				if (p.SqDistance2D(u.pos) > radius * radius || value < best) return;
+				best = value;
+				at = p;
+			};
+			// A remembered building stays where it was seen, even if it has since
+			// disappeared in fog. Never consult its live owner, position or health.
+			if (const auto* memory = IntelMemoryApi::Records(u.allyteam); memory && !air) {
+				for (const auto& [_, record] : *memory) {
+					if (!record.snapshot || !teamHandler.IsValidTeam(record.team) ||
+						record.team == teamHandler.GaiaTeamID() || teamHandler.AlliedTeams(u.team, record.team)) continue;
+					const UnitDef* known = unitDefHandler->GetUnitDefByID(record.def);
+					if (known && known->IsImmobileUnit())
+						consider(float3(record.x, u.pos.y, record.z), std::max(1.0f, known->cost.metal));
+				}
+			}
 			for (const CUnit* e : unitHandler.GetActiveUnits()) {
 				if (e->isDead || e->unitDef->canfly != air || teamHandler.Ally(u.allyteam, e->allyteam)) continue;
-				if (e->team == teamHandler.GaiaTeamID() || e->pos.SqDistance2D(u.pos) > radius * radius) continue;
+				if (e->team == teamHandler.GaiaTeamID()) continue;
 				const auto seen = e->losStatus[u.allyteam];
-				if ((seen & (LOS_INLOS | LOS_INRADAR | LOS_PREVLOS)) == 0) continue;
-				// an identified enemy counts by its worth, a bare radar blip as 1
-				const float worth = (seen & (LOS_INLOS | LOS_PREVLOS)) != 0 ? std::max(1.0f, e->unitDef->cost.metal) : 1.0f;
-				if (worth >= best) {
-					best = worth;
-					at = e->pos;
-				}
+				const auto knowledge = LC::KnownToOwner(seen & LOS_INLOS, seen & LOS_INRADAR, seen & LOS_PREVLOS, seen & LOS_CONTRADAR);
+				if (knowledge == LC::Knowledge::Hidden) continue;
+				const float worth = knowledge == LC::Knowledge::Identified ? std::max(1.0f, e->unitDef->cost.metal) : 1.0f;
+				consider(e->pos + e->GetErrorVector(u.allyteam), worth);
 			}
 		}
 		const int step = def.xsize != def.zsize ? HALF_TURN : (centre ? QUARTER_TURN : 0);

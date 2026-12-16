@@ -32,6 +32,14 @@ KT1_CASE("LIFE-BUILD-WATCH", "02-084: trigger filters starts, checks health once
 	KT1_CHECK_EQ(watch.Ready(23, 10, sample), 5);
 }
 
+KT1_CASE("LIFE-OWNER-SIGHT", "02-069: losing contact hides current positions and reacquisition alone cannot restore identity") {
+	KT1_CHECK(KnownToOwner(true, false, false, false) == Knowledge::Identified);
+	KT1_CHECK(KnownToOwner(false, true, true, true) == Knowledge::Identified);
+	KT1_CHECK(KnownToOwner(false, false, true, false) == Knowledge::Hidden);
+	KT1_CHECK(KnownToOwner(false, true, true, false) == Knowledge::Contact);
+	KT1_CHECK(KnownToOwner(false, true, false, true) == Knowledge::Contact);
+}
+
 KT1_CASE("LIFE-REGEN", "02-095: per-second rates persist until reverted and commanders never heal twice") {
 	struct Param { std::variant<bool, float> value; };
 	std::map<std::string, Param> params;

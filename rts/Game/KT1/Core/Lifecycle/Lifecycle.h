@@ -18,6 +18,15 @@ inline bool OfFamily(const std::string& code, const std::vector<std::string>& fa
 	return false;
 }
 
+// 02-069. Past sight alone cannot reveal a mobile unit's current position.
+// Uninterrupted tracking preserves identification until contact is lost.
+enum class Knowledge { Hidden, Contact, Identified };
+inline Knowledge KnownToOwner(bool visible, bool contact, bool previouslySeen, bool continuous) {
+	if (visible) return Knowledge::Identified;
+	if (!contact) return Knowledge::Hidden;
+	return previouslySeen && continuous ? Knowledge::Identified : Knowledge::Contact;
+}
+
 // 02-120: one-cell sites sample east and north. Wider sites average
 // edge angles on each axis, so a symmetric hollow has zero tilt.
 struct SlopeAngles { float roll, pitch; };
