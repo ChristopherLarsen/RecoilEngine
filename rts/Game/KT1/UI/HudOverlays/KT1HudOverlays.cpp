@@ -76,6 +76,10 @@ protected:
 			arrows.clear();
 			pings.clear();
 		}
+		if (name == "screen" || name == "press" || name == "arrows" || name == "pings") {
+			std::erase_if(pings, LostAlly);
+			std::erase_if(arrows, [](const Arrow& a) { return LostAlly(a.ping); });
+		}
 		if (name == "screen") {
 			if (!begun) {                        // 20-093: on from the start when the option says so
 				begun = true;
@@ -95,6 +99,11 @@ protected:
 
 private:
 	struct Arrow { float x = 0, y = 0; C::EdgePing ping; };
+	static bool LostAlly(const C::EdgePing& p) {
+		if (p.team < 0) return false;   // map marks and local alerts
+		const int me = M::MyTeam();
+		return !C::ReceivesPing(M::Spectating(), M::Replay(), me == p.team, M::Allied(me, p.team), M::Allied(p.team, me));
+	}
 
 	int Reply(const std::string& name) {
 		if (name == "labels") lua_pushnumber(L, static_cast<float>(drawn));
@@ -127,7 +136,9 @@ private:
 		const int skip = mapMark ? 0 : X;
 		const auto label = Arg(TEXT - skip);
 		const auto* text = std::get_if<std::string>(&label);
-		C::AddEdgePing(pings, {ArgNumber(X - skip), ArgNumber(Y - skip), ArgNumber(Z - skip), HudKit::Now(), text == nullptr ? std::string() : *text});
+		const int team = mapMark ? -1 : static_cast<int>(ArgNumber(TEXT - skip + 1, -1));
+		if (team >= 0 && !M::Army(team)) return;
+		C::AddEdgePing(pings, {ArgNumber(X - skip), ArgNumber(Y - skip), ArgNumber(Z - skip), HudKit::Now(), text == nullptr ? std::string() : *text, team});
 	}
 	bool Shown() const {
 		// port 02-052 #1: the momentary labels need Control held inside the Shift order view, not Shift alone (PARITY: 02-052)

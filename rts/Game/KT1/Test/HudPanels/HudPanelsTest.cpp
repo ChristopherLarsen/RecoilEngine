@@ -79,6 +79,15 @@ KT1_CASE("HUD-PANELS-TEAM-COLOURS", "18-063: self precedes alliance, palette cha
 	KT1_CHECK(RoleColour(first, "default", "palette") == first && RoleColour(changed, "default", "palette") == changed);
 	KT1_CHECK(RoleColour(first, "default", "blue") == blue && RoleColour(changed, "white", "blue") == white);
 }
+KT1_CASE("HUD-PANELS-PING-ROUTING", "18-088/091/092: only allied pings, a timed overview pulse and short drags without deletion") {
+	KT1_CHECK(ReceivesPing(false, false, true, false, false));
+	KT1_CHECK(ReceivesPing(false, false, false, true, true));
+	KT1_CHECK(!ReceivesPing(false, false, false, true, false) && !ReceivesPing(false, false, false, false, true));
+	KT1_CHECK(!ReceivesPing(true, false, true, true, true) && ReceivesPing(true, true, false, true, true));
+	KT1_CHECK(!ReceivesPing(true, true, false, false, false));
+	KT1_CHECK(MarkerClick(0, 0) && MarkerClick(2, -2) && !MarkerClick(6, 0) && !MarkerClick(-12, 9));
+	KT1_CHECK(PingPulse(0.0f) == 1.0f && PingPulse(0.75f) == 0.25f && PingPulse(1.0f) == 1.0f);
+}
 KT1_CASE("HUD-PANELS-PINGS", "one ping a place, at most 24, the oldest first out; the arrow at the edge, turned behind the camera") {
 	std::vector<EdgePing> list;
 	for (int i = 0; i < 100; ++i) AddEdgePing(list, {500, 0, 500, i * 0.05f, {}});

@@ -14,6 +14,21 @@
 
 namespace KT1::Core::HudPanels {
 
+// UI-GAP-027-L: a live observer has no army feed. A replay follows the viewed army.
+inline bool ReceivesPing(bool spectator, bool replay, bool own, bool fromAlly, bool toAlly) {
+	return (!spectator || replay) && (own || (fromAlly && toAlly));
+}
+
+// The grab radius is deliberately generous. Only click jitter counts as a deletion.
+inline bool MarkerClick(float dx, float dy) {
+	constexpr float JITTER = 4.0f;   // DESIGN: screen pixels
+	return std::hypot(dx, dy) <= JITTER;
+}
+
+inline float PingPulse(float age) {
+	return std::clamp(1.0f - std::fmod(std::max(0.0f, age), 1.0f), 0.0f, 1.0f);   // DESIGN: one pulse a second
+}
+
 // The ping bar takes one click. A cancelled press is still consumed, so it cannot issue an order.
 class PingButton {
 public:
@@ -44,7 +59,7 @@ inline float ReclaimSize(float metal) {                // grows with the value
 }
 
 // live pings: one near another refreshes it (one arrow a place), the oldest goes past the cap
-struct EdgePing { float x = 0, y = 0, z = 0, at = 0; std::string label; };
+struct EdgePing { float x = 0, y = 0, z = 0, at = 0; std::string label; int team = -1; };
 inline void AddEdgePing(std::vector<EdgePing>& list, EdgePing ping) {
 	constexpr float MERGE = 600.0f;                    // PLACEHOLDER: elmos
 	constexpr size_t CAP = 24;                         // PLACEHOLDER

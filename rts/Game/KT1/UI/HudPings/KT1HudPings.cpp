@@ -27,13 +27,13 @@ namespace {
 namespace M = HudMatch;
 namespace S = HudScene;
 namespace U = HudUnits;
+namespace C = Core::HudPanels;
 using Core::HudKit::Fmt;
 
 constexpr char NAME[] = "HudPings";
 constexpr float LIFE = 6.0f;              // REQ: relations-chat-pings-setup.md part 3 (6 s)
 constexpr float LAUNCH_LIFE = 10.0f;      // REQ: Reference follow-up 2026-11-11 (strategic launch ping, 10 s)
 constexpr float PICK = 120.0f;            // PLACEHOLDER: elmos: the marker key over one of my markers edits it
-constexpr float CHECK = 0.5f;             // DESIGN: seconds
 constexpr float GRAB = 24.0f;             // DESIGN (2026-12-11): pixels around a marker's foot
 
 S::Rgba Colour(const std::string& kind, float alpha) {   // DESIGN: the three kinds
@@ -42,14 +42,13 @@ S::Rgba Colour(const std::string& kind, float alpha) {   // DESIGN: the three ki
 	return {1.0f, 0.3f, 0.2f, alpha};                          // DESIGN
 }
 bool Allied(int team) {                   // UI-GAP-027-L: an observer sees no army's pings or markers
-	if (M::Spectating() && !M::Replay()) return false;
 	const int me = M::MyTeam();
-	return team == me || (M::Allied(me, team) && M::Allied(team, me));
+	return C::ReceivesPing(M::Spectating(), M::Replay(), team == me, M::Allied(me, team), M::Allied(team, me));
 }
 bool CanSend() {
 	if (M::Replay() || M::Spectating()) return false;
 	const auto me = M::Player(M::MyPlayer());
-	return me && !me->spectator && me->team == M::MyTeam();
+	return me && me->active && !me->spectator && me->team == M::MyTeam();
 }
 std::string Whole(float v) { return std::to_string(static_cast<int>(v)); }
 
@@ -59,6 +58,7 @@ public:
 
 protected:
 	void Attach() override {
+		Refresh();
 		for (const char* kind: {"alert", "move", "attack", "marker"})
 			OnClick(std::string("png-") + kind, [this, kind] { pingButton.Toggle(kind, !hidden && CanSend()); });
 	}
@@ -76,31 +76,34 @@ protected:
 			{"callin", "DrawWorld", "world"}, {"callin", "DrawScreen", "screen"}, {"callin", "DrawInMiniMap", "map"},
 		}};
 	}
-	void Update(float dt) override {      // an alliance that ends hides the former ally's marks at once
+	void Update(float) override {
+		Refresh();
 		for (const auto& n: PingInbox::Take()) {
 			if (n.what == PingInbox::Note::What::Ping) Pinged(n.team, n.kind, n.x, n.z);
 			else if (n.what == PingInbox::Note::What::Marker) Marked(n.kind, n.team, n.id, n.x, n.z, n.text);
 			else Refused(n.team, n.text);
 		}
-		since += dt;
-		if (since < CHECK) return;
-		since = 0.0f;
-		const float now = HudKit::Now();
-		std::erase_if(pings, [&](const Ping& p) { return now - p.at > p.Life() || !Allied(p.team); });
-		for (auto& [team, list]: markers) if (!Allied(team)) list.clear();
 	}
 	int Event(const std::string& name) override {
-		if (name == "world") World();
+		Refresh();   // a view change or alliance break may precede the next Update
+		if (name == "world") { if (!hidden) World(); }
 		else if (name == "cancel") {
 			pingButton.Cancel();
 			grabbed = 0;
 		}
-		else if (name == "screen") Names();
+		else if (name == "screen") { if (!hidden) Names(); }
 		else if (name == "press") {
 			lua_pushboolean(L, Grab(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));
 			return 1;
 		} else if (name == "release") Drop(ArgNumber(0), ArgNumber(1));
-		else if (name == "map") for (const auto& p: pings) S::MapRing(Colour(p.kind, 1.0f), p.place.x, p.place.z, 150.0f, 12);   // DESIGN: ring
+		else if (name == "map") {
+			const float now = HudKit::Now();
+			const bool reduced = ProfileIs("reducemotion", true);
+			if (!hidden) for (const auto& p: pings) {
+				const float pulse = reduced ? 1.0f : C::PingPulse(now - p.at);
+				S::MapRing(Colour(p.kind, 0.35f + 0.65f * pulse), p.place.x, p.place.z, 150.0f, 12);   // DESIGN: ring
+			}
+		}
 		else if (name == "renameunit") {
 			lua_pushboolean(L, NameSelected());
 			return 1;
@@ -124,6 +127,20 @@ private:
 	};
 	struct Mark { U::Spot place; std::string name; };
 
+	void Refresh() {
+		const int owner = M::Spectating() || M::Replay() ? -1 : M::MyTeam();
+		if (owner != editingTeam) {
+			editingTeam = owner;
+			asked.clear();
+			edited = grabbed = 0;
+			pingButton.Cancel();
+		}
+		if (pings.empty() && markers.empty()) return;
+		const float now = HudKit::Now();
+		std::erase_if(pings, [&](const Ping& p) { return now - p.at >= p.Life() || !Allied(p.team); });
+		std::erase_if(markers, [](const auto& list) { return list.second.empty() || !Allied(list.first); });
+	}
+
 	bool OnMap(float x, float y) const {
 		const auto box = Input::MinimapBox();
 		return !hidden && !ProfileIs("minimapHidden", true) && box && box->Contains(x, y);
@@ -142,21 +159,24 @@ private:
 			}
 		}
 		if (button != 1 || hidden || !U::Keys().ctrl || !CanSend() || OnMap(x, y)) return false;
+		float best = GRAB;
+		grabbed = 0;
 		for (const auto& [id, m]: markers[M::MyTeam()]) {
 			const auto at = S::OnScreen(m.place);
-			if (at.z >= 1.0f || std::hypot(at.x - x, at.y - y) > GRAB) continue;
+			const float distance = std::hypot(at.x - x, at.y - y);
+			if (at.z >= 1.0f || distance > best) continue;
+			best = distance;
 			grabbed = id;
 			grabX = x;
 			grabY = y;
-			return true;
 		}
-		return false;
+		return grabbed != 0;
 	}
 	void Drop(float x, float y) {
 		const int id = std::exchange(grabbed, 0);
 		if (id == 0 || !CanSend()) return;
 		const auto key = std::to_string(id);
-		if (std::hypot(x - grabX, y - grabY) <= GRAB) RulesMsg("mrk:del:" + key);
+		if (C::MarkerClick(x - grabX, y - grabY)) RulesMsg("mrk:del:" + key);
 		else if (const auto to = Input::GroundAt(x, y, OnMap(x, y))) RulesMsg("mrk:move:" + key + ":" + Whole(to->x) + ":" + Whole(to->z));
 	}
 	bool Marker(float x, float y, bool key) {      // only the key over the main view can name a selected unit
@@ -198,6 +218,10 @@ private:
 		RulesMsg(text.empty() ? "mrk:del:" + std::to_string(id) : "mrk:rename:" + std::to_string(id) + ":" + text);
 	}
 	void Change(const std::string& name) {
+		if (!CanSend()) {
+			asked.clear();
+			return;
+		}
 		const int id = static_cast<int>(ArgNumber(0));
 		const auto key = std::to_string(id);
 		if (name == "rename") Rename(id, ArgString(1));
@@ -225,24 +249,25 @@ private:
 		if (!Allied(team)) return;
 		const U::Spot at{x, U::Height(x, z), z};
 		pings.push_back({team, kind, at, HudKit::Now()});
-		if (team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind});   // port 18-078: edge arrow
+		if (team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind, static_cast<float>(team)});   // port 18-078: edge arrow
 		const auto place = std::make_shared<HudKit::Table>(HudKit::Table{{{"x", at.x}, {"y", at.y}, {"z", at.z}}});
 		Call("WG.sound.Play", {std::string("ui_ping"), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
 	}
 	void Marked(const std::string& op, int team, int id, float x, float z, const std::string& title) {
+		if (!Allied(team)) return;
 		auto& list = markers[team];
-		if (op == "del" || !Allied(team)) {
+		if (op == "del") {
 			list.erase(id);
 			return;
 		}
 		const U::Spot at{x, U::Height(x, z), z};
 		const bool fresh = !list.contains(id);
 		list[id] = {at, title};
-		if (fresh && team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, title});   // port 18-078
+		if (fresh && team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, title, static_cast<float>(team)});   // port 18-078
 		if (fresh && !title.empty()) Call("WG.hudChat.Marker", {static_cast<float>(team), title, at.x, at.y, at.z});   // brief cr-match B
 	}
 	void Refused(int team, const std::string& why) {
-		if (team != M::MyTeam() || why.find("markers") == std::string::npos) return;
+		if (!CanSend() || team != M::MyTeam() || why.find("markers") == std::string::npos) return;
 		Call("WG.hudNative.Confirm", {"Marker refused: " + why + ". Delete one first.", std::string(NAME), std::string("seen")});
 	}
 
@@ -280,6 +305,7 @@ private:
 			for (const auto& [id, m]: list) {
 				if (m.name.empty()) continue;
 				const auto at = S::OnScreen({m.place.x, m.place.y + 100.0f, m.place.z});   // DESIGN: above the pole
+				if (at.z >= 1.0f) continue;
 				HudDraw::Text(m.name, at.x, at.y, 13.0f, {1.0f, 1.0f, 1.0f, 1.0f}, HudDraw::Align::Centre);   // DESIGN: size
 			}
 	}
@@ -332,7 +358,7 @@ private:
 	int edited = 0;                               // the marker it renames, 0: a new one
 	int grabbed = 0;                              // the marker under a Ctrl press
 	float grabX = 0.0f, grabY = 0.0f;
-	float since = 0.0f;
+	int editingTeam = -1;
 };
 
 } // namespace
