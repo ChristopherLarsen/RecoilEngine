@@ -89,6 +89,14 @@ struct Work {   // an order: command and target
 	bool operator==(const Work&) const = default;
 	template<class A> void Walk(A& a) { a(id, target); }
 };
+// A replacement can target the very same unit. A follow-up queued behind
+// automatic work belongs to the player too, so withdraw only the automatic head.
+enum class PodControl { Automatic, Player, WithdrawHead };
+inline PodControl PodQueue(const Work* given, bool internal, unsigned params, Work front, bool tail) {
+	if (!given || !internal || params != 1 || *given != front) return PodControl::Player;
+	return tail ? PodControl::WithdrawHead : PodControl::Automatic;
+}
+
 struct Station {
 	std::vector<int32_t> drones;
 	int32_t want = 0, serial = 0;
@@ -116,6 +124,10 @@ struct PodCandidate {   // 10-004: a scanned unit resolved to work, before the n
 	bool eligible = false;
 	float distSq = 0;   // squared distance to the resolved target
 	Work work;
+	static PodCandidate InReach(float distSq, float reach, float radius, bool exact, Work job) {
+		const float r = exact ? reach : reach + radius;
+		return {distSq <= r * r, distSq, job};
+	}
 };
 struct PodSkills {
 	bool builder, assist, repair, reclaim;

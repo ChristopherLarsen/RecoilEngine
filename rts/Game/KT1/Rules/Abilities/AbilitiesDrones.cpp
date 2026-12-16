@@ -50,10 +50,24 @@ const CFeature* ReclaimFeature(const AB::Work& work) {
 	return feature != nullptr && !feature->deleteMe && feature->def->reclaimable ? feature : nullptr;
 }
 
+AB::PodControl Control(const CCommandQueue& queue, const AB::Work* work) {
+	const Command& head = queue.front();
+	return AB::PodQueue(work, head.IsInternalOrder(), head.GetNumParams(),
+		{head.GetID(), head.GetNumParams() == 1 ? head.GetParam(0) : 0.0f}, queue.size() > 1);
+}
+
+bool PlayerControls(CUnit& drone, const AB::Work* work) {
+	const auto& queue = Doors::Queue(drone);
+	if (queue.empty()) return false;
+	const auto control = Control(queue, work);
+	if (control == AB::PodControl::WithdrawHead)
+		Doors::Order(drone, CMD_REMOVE, {static_cast<float>(queue.front().GetTag())});
+	return control != AB::PodControl::Automatic;
+}
+
 bool WorkingOn(const CUnit& drone, const AB::Work& work) {
-	const CCommandQueue& queue = Doors::Queue(drone);
-	return !queue.empty() && queue.front().GetID() == work.id && queue.front().GetNumParams() == 1
-		&& queue.front().GetParam(0) == work.target;
+	const auto& queue = Doors::Queue(drone);
+	return !queue.empty() && Control(queue, &work) != AB::PodControl::Player;
 }
 
 // Withdraw only the station's own order. A player's replacement or queued follow-up stands.
@@ -372,14 +386,14 @@ void Abilities::FollowOne(int32_t f, int32_t id, AB::Carrier& c) {
 		if (x == nullptr) continue;
 		const auto g = c.given.find(d);
 		const Command* own = Front(*x);
-		if (own != nullptr && !(g != c.given.end() && own->GetID() == g->second.id && own->GetNumParams() > 0 && own->GetParam(0) == g->second.target)) {
+		if (PlayerControls(*x, g == c.given.end() ? nullptr : &g->second)) {
 			c.given.erase(d);                                // R7, R8: its own order stands, at any distance
 			c.docked.erase(d);
 		} else if (work) {
 			if (f - c.workSince < delay || (own != nullptr && g != c.given.end() && g->second == *work)) continue;
 			c.docked.erase(d);
 			c.given[d] = *work;
-			Doors::Order(*x, work->id, {work->target});
+			Doors::Order(*x, work->id, {work->target}, INTERNAL_ORDER);
 		} else {
 			if (g != c.given.end()) {
 				c.given.erase(g);
@@ -455,12 +469,12 @@ void Abilities::StationDrones(int32_t id, float reach) {
 		const AB::PodSkills skills{def.IsBuilderUnit(), def.canAssist, def.canRepair, def.canReclaim};
 		const auto g = s.given.find(d);
 		const Command* own = Front(*x);
-		if (own != nullptr && !(g != s.given.end() && own->GetID() == g->second.id && own->GetNumParams() > 0 && own->GetParam(0) == g->second.target)) {
+		if (PlayerControls(*x, g == s.given.end() ? nullptr : &g->second)) {
 			s.given.erase(d);   // its own order stands
 			continue;
 		}
 		const std::vector<int32_t> around = automatic && !manual
-			? Doors::InCylinder(x->pos.x, x->pos.z, reach + SLACK, x->team) : std::vector<int32_t>{};
+			? Doors::InCylinder(x->pos.x, x->pos.z, reach + SLACK, Doors::NO_UNIT) : std::vector<int32_t>{};
 		std::set<int32_t> reclaiming;
 		for (const int32_t t : around) {
 			if (t == d) continue;
@@ -485,10 +499,14 @@ void Abilities::StationDrones(int32_t id, float reach) {
 				else if (f != nullptr && (f->GetID() == CMD_REPAIR || f->GetID() == CMD_RECLAIM) && f->GetNumParams() == 1) work = AB::Work{f->GetID(), f->GetParam(0)};
 			}
 			if (!work) continue;
-			const CUnit* target = Doors::Unit(static_cast<int32_t>(work->target));
-			if (target == nullptr || !skills.CanTake(work->id == CMD_RECLAIM, Building(target))) continue;
-			const float dx = target->pos.x - x->pos.x, dz = target->pos.z - x->pos.z;
-			candidates.push_back(AB::PodCandidate{true, dx * dx + dz * dz, *work});
+			const CFeature* feature = ReclaimFeature(*work);
+			const CUnit* target = feature == nullptr ? Doors::Living(static_cast<int32_t>(work->target)) : nullptr;
+			if (feature == nullptr && target == nullptr) continue;
+			if (!skills.CanTake(work->id == CMD_RECLAIM, Building(target))) continue;
+			if (work->id == CMD_REPAIR && (target->allyteam != x->allyteam || reclaiming.count(target->id))) continue;
+			const float distSq = x->pos.SqDistance2D(feature != nullptr ? feature->pos : target->pos);
+			const float radius = feature != nullptr ? feature->radius : target->radius;
+			candidates.push_back(AB::PodCandidate::InReach(distSq, reach, radius, state.Of(station->unitDef->id).exact, *work));
 		}
 		std::optional<AB::Work> picked = manual ? manual : AB::NearestPodWork(candidates);
 		if (!picked && automatic) picked = reclaim;
@@ -497,7 +515,7 @@ void Abilities::StationDrones(int32_t id, float reach) {
 		if (picked) {
 			if (own != nullptr && g != s.given.end() && g->second == *picked) continue;
 			s.given.erase(d);
-			Doors::Order(*x, picked->id, {picked->target});
+			Doors::Order(*x, picked->id, {picked->target}, INTERNAL_ORDER);
 			if (WorkingOn(*x, *picked)) s.given[d] = *picked;
 		} else if (g != s.given.end()) {
 			s.given.erase(g);

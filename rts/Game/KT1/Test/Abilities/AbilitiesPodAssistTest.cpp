@@ -15,6 +15,24 @@ PodCandidate At(bool eligible, float distSq, int32_t cmd, int32_t target) {
 }
 }
 
+KT1_CASE("POD-PLAYER", "explicit same-target orders and queued follow-ups take priority over automated work") {
+	const Work job{POD_REPAIR, 12};
+	KT1_CHECK(PodQueue(&job, true, 1, job, false) == PodControl::Automatic);
+	KT1_CHECK(PodQueue(&job, true, 1, job, true) == PodControl::WithdrawHead);
+	KT1_CHECK(PodQueue(&job, false, 1, job, false) == PodControl::Player);
+	KT1_CHECK(PodQueue(&job, true, 4, job, true) == PodControl::Player);
+	KT1_CHECK(PodQueue(&job, true, 1, {POD_REPAIR, 13}, true) == PodControl::Player);
+	KT1_CHECK(PodQueue(nullptr, true, 1, job, true) == PodControl::Player);
+}
+
+KT1_CASE("POD-REACH", "the resolved work target must be in range even when the builder itself is nearby") {
+	const Work job{POD_RECLAIM, 100};
+	KT1_CHECK(PodCandidate::InReach(100, 10, 3, true, job).eligible);
+	KT1_CHECK(!PodCandidate::InReach(121, 10, 3, true, job).eligible);
+	KT1_CHECK(PodCandidate::InReach(121, 10, 3, false, job).eligible);
+	KT1_CHECK(!PodCandidate::InReach(196, 10, 3, false, job).eligible);
+}
+
 KT1_CASE("POD-CAPABILITY", "a non-builder drone cannot take a station's work, and a build site requires assist") {
 	const PodSkills visual{false, true, true, true};
 	KT1_CHECK(!visual.CanTake(false, false) && !visual.CanTake(false, true) && !visual.CanTake(true, false));
