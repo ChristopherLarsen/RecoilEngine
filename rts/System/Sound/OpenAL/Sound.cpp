@@ -362,10 +362,9 @@ bool CSound::Mute()
 {
 	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
 
-	if ((mute = !mute))
-		alListenerf(AL_GAIN, 0.0f);
-	else
-		alListenerf(AL_GAIN, masterVolume);
+	// Releasing a temporary mute (e.g. a replay seek) cannot undo a hidden window's mute.
+	mute = !mute;
+	alListenerf(AL_GAIN, (mute || appIsIconified) ? 0.0f : masterVolume);
 
 	return mute;
 }
@@ -767,7 +766,7 @@ void CSound::InitThread(int cfgMaxSounds)
 			// set distance model (sound attenuation)
 			alDistanceModel(AL_INVERSE_DISTANCE_CLAMPED);
 			alDopplerFactor(0.2f);
-			alListenerf(AL_GAIN, masterVolume);
+			alListenerf(AL_GAIN, (mute || appIsIconified) ? 0.0f : masterVolume);
 			CheckError("[Sound::Init]");
 		}
 
