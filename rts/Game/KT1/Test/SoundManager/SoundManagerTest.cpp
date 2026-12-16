@@ -101,6 +101,18 @@ KT1_CASE("SOUND-DEVICE", "four refusals of different sounds lose the device; it 
 	KT1_CHECK(d.Ok() && !d.Lost() && !d.Ok());
 }
 
+KT1_CASE("SOUND-USER-ORDERS", "acknowledge queue edits and player orders, never automatic suborders") {
+	KT1_CHECK(UserOrder(0) && UserOrder(16) && UserOrder(32));
+	KT1_CHECK(!UserOrder(8) && !UserOrder(8 | 32));
+}
+
+KT1_CASE("SOUND-LOOP-BUDGET", "a refused loop backs off without reserving a voice") {
+	const auto refused = SchedulePass(1.0f, std::nullopt);
+	const auto played = SchedulePass(1.0f, 2.0f);
+	KT1_CHECK(refused.next > 1.0f && !refused.Sounding(1.0f));
+	KT1_CHECK(played.Sounding(1.0f) && !played.Sounding(played.next));
+}
+
 KT1_CASE("SOUND-LOOP-GROUPS", "keep live loop requests across sight changes and prune stopped or destroyed sources") {
 	std::map<int, uint8_t> lanes{{3, 1}, {4, 2}, {7, 6}, {9, 0}};
 	std::map<int, int> beams{{3, 2}, {4, 1}, {8, 0}};

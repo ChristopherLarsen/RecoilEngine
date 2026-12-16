@@ -50,8 +50,8 @@ std::optional<UnitAt> Unit(int id) {
 	const float3 at = unit->pos + (own ? float3() : unit->GetLuaErrorVector(ally, full));
 	const auto* def = !typed ? nullptr : own || unit->unitDef->decoyDef == nullptr ? unit->unitDef : unit->unitDef->decoyDef;
 	// Radar can supply a position inside visible terrain without revealing the unit.
-	const bool audible = !unit->isDead && !unit->IsInVoid() && (own || (los & LOS_INLOS) != 0);
-	return UnitAt{def == nullptr ? 0 : def->id, unit->team, {at.x, at.y, at.z}, unit->buildProgress, audible};
+	const bool inSight = !unit->IsInVoid() && (own || (los & LOS_INLOS) != 0);
+	return UnitAt{def == nullptr ? 0 : def->id, unit->team, {at.x, at.y, at.z}, unit->buildProgress, inSight && !unit->isDead, inSight};
 }
 
 bool InLos(const At& at) { return losHandler->InLos(float3(at.x, at.y, at.z), gu->myAllyTeam); }

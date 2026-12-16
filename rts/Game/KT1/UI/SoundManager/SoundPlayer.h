@@ -61,6 +61,7 @@ public:
 
 	float density = 1.0f;
 	bool debug = false;
+	bool voiceEnabled = true;                 // captions continue when speech is muted
 	std::function<void(const Voice&)> onVoice;
 
 private:

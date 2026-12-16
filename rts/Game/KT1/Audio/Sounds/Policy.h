@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -53,6 +54,21 @@ constexpr float LOOP_MIN = 0.5f, LOOP_OVERLAP = 0.95f;     // DESIGN: fx_build_l
 constexpr float LOOP_DELAY = 0.8f;                         // DESIGN: a moving unit's first pass
 constexpr size_t HEAR_MAX = 4;                             // DESIGN (2026-10-30): builders heard at once
 inline float NextPass(float now, float length) { return now + std::max(LOOP_MIN, length * LOOP_OVERLAP); }
+
+// A refused pass still needs a retry delay, but must not occupy the shared pool.
+struct LoopPass {
+	float next;
+	bool played;
+	bool Sounding(float now) const { return played && now < next; }
+};
+inline LoopPass SchedulePass(float now, std::optional<float> length) {
+	return {NextPass(now, length.value_or(1.0f)), length.has_value()};
+}
+
+inline bool UserOrder(int options) {
+	constexpr int INTERNAL = 8;                           // engine CMD.OPT_INTERNAL
+	return (options & INTERNAL) == 0;
+}
 
 // A loop's on/off edges are sent only once. Losing sight mutes playback, but
 // the request must survive until its stop event or actual unit destruction.

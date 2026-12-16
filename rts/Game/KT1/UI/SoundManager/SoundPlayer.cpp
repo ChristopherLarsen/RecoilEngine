@@ -137,7 +137,7 @@ bool Player::Engine(const std::string& item, float volume, const std::optional<A
 
 // port 23-028: a spoken line lowers the world under it
 float Player::Duck(float db, float now) const {
-	return now < spokenUntil ? std::pow(10.0f, db / 20.0f) : 1.0f;   // DESIGN: decibels to amplitude
+	return voiceEnabled && now < spokenUntil ? std::pow(10.0f, db / 20.0f) : 1.0f;   // DESIGN: decibels to amplitude
 }
 
 // KT1 lint: allow function-size one cue, one ladder of reasons to drop it
@@ -161,11 +161,14 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 	if (subject.unit != 0) {
 		const auto unit = SoundReads::Unit(subject.unit);
 		if (!unit || unit->def == 0) return Drop(event, "no_unit", ch);
+		// A remembered radar contact can have a known definition over visible terrain.
+		if (world && ev.los && !o.seen && !unit->audible) return Drop(event, "los", ch);
 		def = unit->def;
 		team = unit->team;
 		at = unit->at;
 	}
 	if (o.at) at = o.at;
+	if (!world) at.reset();   // interface and speech follow the listener, regardless of camera distance
 	static const C::UnitSounds none;
 	C::UnitSounds point;
 	if (def == 0) {
@@ -219,7 +222,7 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 
 	const float volume = world ? o.volume * Duck(data->duckEffects, now) : o.volume;
 	if (!Engine(pitched.name, volume, o.flat ? std::nullopt : at, channel->engine)) return Drop(event, "device", ch);
-	if (spoken) spokenUntil = std::max(spokenUntil, now + length);
+	if (spoken && voiceEnabled && volume > 0.0f) spokenUntil = std::max(spokenUntil, now + length);
 	limits.RecordPlayed(event, View(unitKey), {ch, pitched.name, priority, now + length}, now);
 	++total.played;
 	++perChannel[ch].played;
