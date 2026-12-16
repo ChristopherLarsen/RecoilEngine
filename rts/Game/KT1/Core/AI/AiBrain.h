@@ -199,7 +199,9 @@ private:
 	bool HalfIdle(const std::vector<int>& units);
 	Target StrikeTarget(const Team& t, int& structure);
 	void Strikes(Team& t);
-	void NavalGroup(Team& t, const Def& d);
+	void NavalGroup(Team& t);
+	void PruneFleet(Team& t);
+	void PoolIdle(Team& t, int unit, Kind kind);
 	void ScoutOut(Team& t, int unit);
 	void ReactivePd(Team& t, int structure, float x, float z, int attacker);
 

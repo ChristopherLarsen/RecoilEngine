@@ -63,10 +63,11 @@ std::vector<int> Brain::WavePool(Team& t) {
 	std::vector<int> units;
 	const std::set<int> pool = t.pool;
 	for (const int u : pool) {
-		if (!Alive(u)) {
+		if (!Alive(u) || world.TeamOf(u) != t.team || !IsCombat(KindOf(u)) || t.inWave.contains(u) || t.carried.contains(u)) {
 			t.pool.erase(u);
 			continue;
 		}
+		if (world.BeingBuilt(u) || world.Transporter(u) != NONE) continue;
 		const auto held = t.defenders.find(u);
 		if (!(held != t.defenders.end() && held->second > Frame())) units.push_back(u);   // defenders stay home a while
 	}
@@ -77,6 +78,9 @@ std::vector<int> Brain::WavePool(Team& t) {
 		if (static_cast<float>(ground.size()) >= A.carry_min && (t.fleetOut || !t.hasWater)) {
 			const Target c = EnemyTarget(t, "");
 			if (!c.pending) Carry(t, ground, c.x, c.z);
+			// Carry removes accepted passengers from the pool. Keep this
+			// snapshot in step so a walking order cannot steal them back.
+			std::erase_if(units, [&](int id) { return !t.pool.contains(id); });
 		}
 	}
 	if (t.waterLine)   // AI-019 R4: no land group goes
@@ -123,6 +127,7 @@ bool Brain::WaveGoal(Team& t, WavePlan& plan) {
 			const std::string& m = DefOf(u).move;
 			Way w;
 			if (!m.empty() && m != lead) w = FindRoute(m, t.sx, t.sz, goal.x, goal.z);
+			if (w.pending) return false;
 			if (!(w && !w.r->ok)) go.push_back(u);
 		}
 		units = go;
@@ -242,12 +247,12 @@ void Brain::LaunchWave(Team& t, const WavePlan& plan) {
 
 // tier3-ai 5: the ships gathering at home sail with the wave
 void Brain::JoinFleet(Team& t) {
-	std::vector<int> fleet;
-	for (const int v : t.navPool)
-		if (Alive(v)) fleet.push_back(v);
+	PruneFleet(t);
+	const std::vector<int> fleet = t.navPool;
 	if (fleet.empty() || static_cast<float>(fleet.size()) < A.joint_naval_min) return;
 	const std::string& move = DefOf(fleet[0]).move;
 	Target f = EnemyTarget(t, move);
+	if (f.pending) return;
 	if (f.reach == Reach::No) {
 		const Way w = FindRoute(move, t.sx, t.sz, f.x, f.z);
 		if (w && !w.r->pts.empty()) {
@@ -268,7 +273,7 @@ Wave* Brain::Reinforce(Team& t, int unit, const Def& d) {
 		if (w.phase == Phase::Stage || static_cast<float>(w.units.size()) < A.reinforce_min) continue;
 		if (!w.move.empty() && w.move != d.move) {
 			const Way r = FindRoute(d.move, t.sx, t.sz, w.target.x, w.target.z);
-			if (r && !r.r->ok) return nullptr;
+			if (r.pending || (r && !r.r->ok)) continue;
 		}
 		w.units.push_back(unit);
 		t.inWave[unit] = w.id;
@@ -367,7 +372,10 @@ void Brain::Waves(Team& t) {
 		std::vector<int> alive;
 		int near = 0;
 		for (const int u : w.units) {
-			if (!Alive(u)) continue;
+			if (!Alive(u) || world.TeamOf(u) != t.team) {
+				t.inWave.erase(u);
+				continue;
+			}
 			alive.push_back(u);
 			const Vec p = world.Position(u);
 			if (Sq(p.x - w.stage.x) + Sq(p.z - w.stage.z) < Sq(20 * MU)) ++near;   // DESIGN: the Lua's 20 map units
@@ -497,9 +505,19 @@ void Brain::Strikes(Team& t) {
 }
 
 // the ship just added may complete a group, which goes out
-void Brain::NavalGroup(Team& t, const Def& d) {
-	if (static_cast<float>(t.navPool.size()) < A.naval_wave) return;
+void Brain::PruneFleet(Team& t) {
+	std::set<int> members;
+	std::erase_if(t.navPool, [&](int u) {
+		return !Alive(u) || world.TeamOf(u) != t.team || KindOf(u) != Kind::Naval || world.BeingBuilt(u) || !members.insert(u).second;
+	});
+}
+
+void Brain::NavalGroup(Team& t) {
+	PruneFleet(t);
+	if (t.navPool.empty() || static_cast<float>(t.navPool.size()) < A.naval_wave) return;
+	const Def& d = DefOf(t.navPool.front());
 	Target to = EnemyTarget(t, d.move);
+	if (to.pending) return;
 	bool approach = false;
 	if (to.reach == Reach::No) {   // the target is on land: as near as the water goes
 		const Way w = FindRoute(d.move, t.sx, t.sz, to.x, to.z);

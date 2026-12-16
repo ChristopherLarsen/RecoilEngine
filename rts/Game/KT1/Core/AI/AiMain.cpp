@@ -14,6 +14,11 @@ namespace {
 constexpr float REACT_PD_S = 30;   // KT1 lint: allow frame-literal,number-label DESIGN: the Lua's number, not a frame count
 constexpr int WET_SAMPLES = 40;    // DESIGN: the Lua's samples along the line between the starts
 float Sq(float v) { return v * v; }
+
+void LeaveWave(Team& t, int unit) {
+	if (!t.inWave.erase(unit)) return;
+	for (Wave& w : t.waves) std::erase(w.units, unit);
+}
 } // namespace
 
 std::vector<int> Brain::Keys(const std::map<int, float>& m) const {
@@ -290,6 +295,7 @@ void Brain::GameFrame(int f) {
 				t.retask[u] = now + Retask(A.engineer_retask);
 			}
 			if (f > 0 && f % (5 * config.fps) == 0) MexUpgrades(t);   // PARITY:14-075 five-second economy check
+			if (!t.navPool.empty()) NavalGroup(t);
 			SendWave(t);
 			SeeAir(t);
 			if (DetMath::Mod(now, F(A.scan_every)) == 0) Scan(t, now);
@@ -311,12 +317,28 @@ void Brain::UnitFromFactory(int factory, int team) {
 	t->nextPoll[factory] = Frame() + Retask(A.factory_retry);
 }
 
+// 14-052/076: idle ships and transferred units can miss the usual finish
+// callback. Queue them once, without touching orders already in progress.
+void Brain::PoolIdle(Team& t, int unit, Kind kind) {
+	if ((kind != Kind::Naval && !IsCombat(kind)) || !Alive(unit) || world.TeamOf(unit) != t.team
+			|| world.BeingBuilt(unit) || world.Transporter(unit) != NONE || world.CommandCount(unit) > 0
+			|| t.inWave.contains(unit) || t.carried.contains(unit) || t.landedUnits.contains(unit)) return;
+	if (kind == Kind::Naval) {
+		if (std::find(t.navPool.begin(), t.navPool.end(), unit) == t.navPool.end()) t.navPool.push_back(unit);
+	} else {
+		t.pool.insert(unit);
+	}
+}
+
 void Brain::UnitIdle(int unit, int def, int team) {
 	Team* t = Find(team);
 	if (t == nullptr) return;
 	Use(*t);
 	const Kind k = config.DefAt(def).kind;
-	if (k != Kind::Cu && k != Kind::Engineer) return;
+	if (k != Kind::Cu && k != Kind::Engineer) {
+		PoolIdle(*t, unit, k);
+		return;
+	}
 	if (t->jobs.erase(unit) != 0) Emit(Make("job_end", team).N("unit", unit));
 	// Repeated idle notifications must not keep pushing the deadline away.
 	t->retask.try_emplace(unit, Frame() + Retask(A.engineer_retask));
@@ -357,6 +379,7 @@ void Brain::UnitGiven(int unit, int def, int team, int oldTeam) {
 	const Def& d = config.DefAt(def);
 	OwnerRates(unit, d, team, oldTeam);
 	if (Team* t = Find(team)) {
+		PoolIdle(*t, unit, d.kind);
 		// A transferred factory won't get another UnitFinished callback.
 		if (IsFactory(d.kind)) t->nextPoll[unit] = Frame();
 		if (d.kind == Kind::Engineer || d.kind == Kind::Cu) t->retask[unit] = Frame();
@@ -371,8 +394,8 @@ void Brain::UnitFinished(int unit, int def, int team) {
 	const Kind k = d.kind;
 	OwnerRates(unit, d, team, NONE);
 	if (k == Kind::Naval) {
-		t->navPool.push_back(unit);
-		NavalGroup(*t, d);
+		if (std::find(t->navPool.begin(), t->navPool.end(), unit) == t->navPool.end()) t->navPool.push_back(unit);
+		NavalGroup(*t);
 	} else if (IsCombat(k)) {
 		const Wave* w = Reinforce(*t, unit, d);
 		if (w != nullptr) {   // a wave already at the enemy: straight to it
@@ -425,7 +448,7 @@ void Brain::UnitDamaged(int unit, int def, int team, int attacker, int attackerD
 	struct Row { int unit; float d; };
 	std::vector<Row> list, wave;
 	for (const int v : world.UnitsIn(p.x, p.z, A.defence_pull * MU, team)) {
-		if (!IsCombat(KindOf(v))) continue;
+		if (!IsCombat(KindOf(v)) || !Alive(v) || world.BeingBuilt(v) || world.Transporter(v) != NONE || t->carried.contains(v)) continue;
 		const Vec q = world.Position(v);
 		(t->inWave.count(v) != 0 ? wave : list).push_back({v, Sq(q.x - p.x) + Sq(q.z - p.z)});
 	}
@@ -435,6 +458,10 @@ void Brain::UnitDamaged(int unit, int def, int team, int attacker, int attackerD
 	float cost = 0;
 	for (const Row& e : list) {
 		if (static_cast<float>(sent) >= A.defence_units || (sent >= 1 && cost >= threat * A.defence_ratio)) break;
+		// A temporary assignment must not be overwritten by the old group.
+		LeaveWave(*t, e.unit);
+		t->landedUnits.erase(e.unit);
+		t->pool.insert(e.unit);
 		t->defenders[e.unit] = f + F(A.defence_hold);
 		Fight(e.unit, p.x, world.Height(p.x, p.z), p.z);
 		++sent;
@@ -490,7 +517,11 @@ void Brain::UnitDestroyed(int unit, int team) {
 	t->retask.erase(unit);
 	t->nextPoll.erase(unit);
 	t->pool.erase(unit);
-	t->inWave.erase(unit);
+	LeaveWave(*t, unit);
+	std::erase(t->navPool, unit);
+	t->defenders.erase(unit);
+	std::erase_if(t->reserves, [unit](const auto& kv) { return kv.second.unit == unit; });
+	std::erase_if(state.points, [unit](const auto& kv) { return kv.second.unit == unit; });
 	t->expanders.erase(unit);
 	t->defendUntil.erase(unit);
 	t->engOrder.erase(unit);

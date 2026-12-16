@@ -450,6 +450,63 @@ KT1_CASE("AI-WAVE-GATHER", "AI-005 v2 R3 (case E): a unit out of gather_radius: 
 	KT1_CHECK(w.Had("set_off") && b.state.teams[0].waves[0].phase == Phase::Target);
 }
 
+KT1_CASE("AI-POOL-OWNERSHIP", "14-052/076: a gift leaves its group, reservations and old team's holding queues") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs[4] = MakeDef("T1-NAV-SHIP-A", true);
+	b.UseConfig();
+	b.state.started = true;
+	auto& a = b.state.teams[0];
+	auto& z = b.state.teams[1];
+	z.team = 1;
+	w.units[6] = {1, 1, {1050, 0, 1050}};
+	w.units[7] = {4, 1, {1100, 0, 1100}, true, 1};
+	a.waves.emplace_back().units = {6};
+	a.inWave[6] = 0;
+	a.defenders[6] = 50;
+	a.navPool = {7, 7};
+	a.reserves[{0, 0}].unit = 6;
+	b.state.points[1].unit = 6;
+	b.UnitGiven(6, 1, 1, 0);
+	b.UnitGiven(7, 4, 1, 0);
+	KT1_CHECK(a.waves.front().units.empty() && a.inWave.empty() && a.defenders.empty());
+	KT1_CHECK(a.reserves.empty() && b.state.points.empty() && a.navPool.empty());
+	KT1_CHECK(z.pool.contains(6) && z.navPool.empty() && w.given.empty());
+	w.units[7].commands = 0;
+	b.UnitIdle(7, 4, 1);
+	b.UnitIdle(7, 4, 1);
+	KT1_CHECK(z.navPool.size() == 1 && z.navPool.front() == 7);
+	b.UnitDestroyed(7, 1);
+	KT1_CHECK(z.navPool.empty());
+}
+
+KT1_CASE("AI-POOL-HOLD", "14-073: a temporary assignment leaves the old group and returns to the pool after its hold") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	t.waveSize = 1;
+	t.sx = t.sz = 1000;
+	t.ex = t.ez = 3000;
+	w.units[6] = {1, 0, {1000, 0, 1000}};
+	w.units[7] = {1, 0, {1020, 0, 1000}, false};
+	w.units[8] = {3, 0, {1020, 0, 1000}};
+	t.waves.emplace_back().units = {6};
+	t.inWave[6] = 0;
+	b.UnitDamaged(8, 3, 0, NONE, 1, 1);
+	KT1_CHECK(t.waves.front().units.empty() && t.inWave.empty() && t.pool.contains(6));
+	KT1_CHECK(!t.defenders.contains(7));
+	w.frame = b.config.fps;
+	b.GameFrame(w.frame);
+	KT1_CHECK(t.waves.empty() && t.pool.contains(6));
+	w.frame = 10 * b.config.fps;
+	b.GameFrame(w.frame);
+	KT1_CHECK(t.inWave.contains(6) && t.pool.empty());
+}
+
 KT1_CASE("AI-PATHS", "a way is asked once per cell pair; one over the frame's budget is pending") {
 	Fake w;
 	Brain b(w);
@@ -459,6 +516,7 @@ KT1_CASE("AI-PATHS", "a way is asked once per cell pair; one over the frame's bu
 	b.state.waiting = {0};
 	w.units[5] = {2, 0, {1000, 0, 1000}, true, 1};
 	b.GameFrame(0);
+	b.state.paths = {};
 	const int before = w.paths;
 	w.units[6] = {1, 0, {1000, 0, 1010}};
 	w.units[7] = {4, 0, {1000, 0, 1020}};
@@ -468,6 +526,10 @@ KT1_CASE("AI-PATHS", "a way is asked once per cell pair; one over the frame's bu
 	b.GameFrame(30);
 	KT1_CHECK(w.paths <= before + 1);
 	KT1_CHECK(b.state.paths.used <= 1);
+	KT1_CHECK(b.state.teams[0].waves.empty() && b.state.teams[0].pool.size() == 2);
+	w.frame = 60;
+	b.GameFrame(w.frame);
+	KT1_CHECK(b.state.teams[0].waves.size() == 1 && b.state.teams[0].pool.empty());
 }
 
 KT1_CASE("AI-DEFEND", "AI-006: the nearest combat unit answers; each structure once in five seconds") {
