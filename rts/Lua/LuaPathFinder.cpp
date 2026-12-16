@@ -288,8 +288,9 @@ static int LuaReach(lua_State* L, bool probe, bool rectangle)
 	if (probe && !CLuaHandle::GetHandleSynced(L)) return 0;
 	const CUnit* unit = unitHandler.GetUnit(luaL_checkint(L, 1));
 
-	if (unit == nullptr || unit->moveDef == nullptr)
-		return 0;
+	if (unit == nullptr) return 0;
+	const bool air = probe && unit->unitDef->canfly;
+	if (!air && unit->moveDef == nullptr) return 0;
 
 	const bool unitTarget = probe && !rectangle && lua_gettop(L) == 2;
 	const CUnit* target = unitTarget ? unitHandler.GetUnit(luaL_checkint(L, 2)) : nullptr;
@@ -301,7 +302,19 @@ static int LuaReach(lua_State* L, bool probe, bool rectangle)
 	const int maxSquares = std::max(1, luaL_optint(L, rectangle ? 6 : 4, UnitReachPoint::DEFAULT_SQUARES));
 	UnitReachPoint answer;
 
-	if (!FillReach(*unit, gx, gz, maxSquares, answer, true, nullptr, probe ? &query : nullptr)) {
+	if (air) {
+		// 04-008: no terrain search or visit budget for air navigation.
+		answer = {true, false, gx, gz, 0};
+		if (rectangle) {
+			const auto area = KT1::Core::Move::ReachGoal::Rectangle(gx, gz, query.x1, query.z1,
+				0, 0, mapDims.mapx, mapDims.mapy, SQUARE_SIZE);
+			const float hx = unit->xsize * 0.5f, hz = unit->zsize * 0.5f;
+			const auto [x, z] = area.NearestPerimeter(int(std::lrintf(unit->pos.x / SQUARE_SIZE - hx)),
+				int(std::lrintf(unit->pos.z / SQUARE_SIZE - hz)));
+			answer.x = (x + hx) * SQUARE_SIZE;
+			answer.z = (z + hz) * SQUARE_SIZE;
+		}
+	} else if (!FillReach(*unit, gx, gz, maxSquares, answer, true, nullptr, probe ? &query : nullptr)) {
 		if (!probe) return 0;
 		// No standable stop, even at the seed. The direct probe reports failure at the current position.
 		answer = {false, false, unit->pos.x, unit->pos.z, 0};

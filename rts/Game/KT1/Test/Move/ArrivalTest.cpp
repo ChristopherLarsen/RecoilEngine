@@ -57,6 +57,17 @@ KT1_CASE("MOVE-REACH-RECT", "04-009: probe the entire outward-rounded rectangle 
 	KT1_CHECK(!outside.Contains(63, 0));
 }
 
+KT1_CASE("MOVE-AIR-RECT", "04-008: air goals use the nearest perimeter cell with stable corner and inside ties") {
+	const ReachGoal g{2, 3, 8, 9};
+	KT1_CHECK(g.NearestPerimeter(0, 12) == std::make_pair(2, 9));
+	KT1_CHECK(g.NearestPerimeter(10, 4) == std::make_pair(8, 4));
+	KT1_CHECK(g.NearestPerimeter(5, 6) == std::make_pair(2, 6));
+	KT1_CHECK(g.NearestPerimeter(7, 8) == std::make_pair(7, 9));
+	KT1_CHECK(g.NearestPerimeter(5, 4) == std::make_pair(5, 3));
+	const ReachGoal point{2, 3, 2, 3};
+	KT1_CHECK(point.NearestPerimeter(5, 7) == std::make_pair(2, 3));
+}
+
 KT1_CASE("MOVE-REACH-RANK", "03-091: closest to the click wins, then closest to the mover, then lower index") {
 	// A blocked centre at 16. The click is just to its right, so the far shore wins despite the closer start.
 	const auto near = ReachRank::At(8, 16, 1, 16.25f, 16, 0, 16);

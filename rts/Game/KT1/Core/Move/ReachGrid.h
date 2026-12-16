@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 
 namespace KT1::Core::Move {
 
@@ -64,6 +65,16 @@ struct ReachGoal {
 		return {x + fx / 2, z + fz / 2,
 			std::max(x, edge(std::max(ax, bx), w, true)) + fx / 2,
 			std::max(z, edge(std::max(az, bz), h, true)) + fz / 2};
+	}
+	// 04-008: aircraft fly straight to a perimeter cell. Inside the
+	// rectangle, resolve equal distances by lower x and then lower z.
+	std::pair<int, int> NearestPerimeter(int x, int z) const {
+		if (!Contains(x, z)) return {std::clamp(x, x0, x1), std::clamp(z, z0, z1)};
+		const int d = std::min({x - x0, z - z0, z1 - z, x1 - x});
+		if (x - x0 == d) return {x0, z};
+		if (z - z0 == d) return {x, z0};
+		if (z1 - z == d) return {x, z1};
+		return {x1, z};
 	}
 	bool Contains(int x, int z) const { return x >= x0 && x <= x1 && z >= z0 && z <= z1; }
 	std::int64_t DistanceSq(int x, int z) const {
