@@ -21,6 +21,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
+#include "Game/KT1/Rules/Buffs/BuffApply.h"
 #include "Lua/LuaParser.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/Unit.h"
@@ -43,6 +44,7 @@ Abilities* Abilities::Find() {
 
 void Abilities::Start() {
 	CTimeProfiler::RegisterTimer("KT1::Abilities");
+	Rules::Buffs::Reset();   // a new match can reuse both unit and definition IDs
 	const Rule* eco = Registry::Get().Find("Economy");
 	if (eco == nullptr || eco->SwitchMode() != Mode::On) {
 		LOG_L(L_FATAL, "[KT1] kt1_abilities needs kt1_economy on");

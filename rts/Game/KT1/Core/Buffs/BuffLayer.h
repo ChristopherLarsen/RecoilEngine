@@ -83,6 +83,7 @@ struct TimedBuff {
 // (affect named as in AffectNamed); an entry that does not read is dropped. Sim steps per second: GAME_SPEED (30).
 inline std::vector<TimedBuff> ParseOnFire(const std::string& text, int stepsPerSecond = 30) {
 	std::vector<TimedBuff> out;
+	if (stepsPerSecond <= 0) return out;
 	size_t from = 0;
 	while (from <= text.size()) {
 		size_t to = text.find(';', from);
@@ -90,21 +91,25 @@ inline std::vector<TimedBuff> ParseOnFire(const std::string& text, int stepsPerS
 		const std::string entry = text.substr(from, to - from);
 		from = to + 1;
 		const char* p = entry.c_str();
-		while (*p == ' ') ++p;
+		const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+		while (space(*p)) ++p;
 		const char* nameEnd = p;
-		while (*nameEnd != '\0' && *nameEnd != ' ') ++nameEnd;
+		while (*nameEnd != '\0' && !space(*nameEnd)) ++nameEnd;
 		const Affect a = AffectNamed(std::string_view(p, static_cast<size_t>(nameEnd - p)));
 		if (a == Affect::Count) continue;
 		char* e = nullptr;
 		const float add = std::strtof(nameEnd, &e);
-		if (e == nameEnd) continue;
+		if (e == nameEnd || !space(*e) || !std::isfinite(add)) continue;
 		const char* q = e;
 		const float mult = std::strtof(q, &e);
-		if (e == q) continue;
+		if (e == q || !space(*e) || !std::isfinite(mult)) continue;
 		q = e;
 		const float seconds = std::strtof(q, &e);
-		if (e == q || seconds <= 0.0f) continue;
-		out.push_back({{a, add, mult}, std::max(1, static_cast<int>(std::lround(seconds * static_cast<float>(stepsPerSecond))))});
+		if (e == q || !(seconds > 0.0f)) continue;
+		while (space(*e)) ++e;
+		const float frames = seconds * static_cast<float>(stepsPerSecond);
+		if (*e != '\0' || !std::isfinite(frames) || frames >= static_cast<float>(INT32_MAX)) continue;
+		out.push_back({{a, add, mult}, std::max(1, static_cast<int>(std::lround(frames)))});
 	}
 	return out;
 }

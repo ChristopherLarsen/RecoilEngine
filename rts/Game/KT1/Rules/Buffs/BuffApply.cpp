@@ -12,6 +12,7 @@
 #include <cctype>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/IntelCoverage/CoverageState.h"
@@ -36,9 +37,9 @@ struct Base {   // what the command upgrades set on one weapon
 	float range = -1.0f;    // below 0: the def's
 };
 struct Timed {
-	int32_t key = 0;       // weapon def id * 64 + entry
+	std::pair<int32_t, size_t> key;   // definition id and entry, independent of list length
 	CB::Buff buff;
-	int32_t expires = 0;   // frame
+	int64_t expires = 0;   // frame
 };
 struct Held {
 	std::map<int32_t, std::vector<CB::Buff>> bySource;
@@ -137,8 +138,13 @@ const std::vector<CB::TimedBuff>& OnFireBuffs(const CWeapon& w) {
 	const auto it = onFireOf.find(w.weaponDef->id);
 	if (it != onFireOf.end()) return it->second;
 	const auto p = w.weaponDef->customParams.find("on_fire_buff");
-	return onFireOf[w.weaponDef->id] = CB::ParseOnFire(p == w.weaponDef->customParams.end() ? std::string() : p->second);
+	return onFireOf[w.weaponDef->id] = CB::ParseOnFire(p == w.weaponDef->customParams.end() ? std::string() : p->second, GAME_SPEED);
 }
+}
+
+void Reset() {
+	held.clear();
+	onFireOf.clear();
 }
 
 void Set(CUnit& u, Source source, std::span<const CB::Buff> buffs) {
@@ -164,8 +170,8 @@ void OnFire(CUnit& u, const CWeapon& w) {
 	if (list.empty()) return;
 	Held& h = held[u.id];
 	for (size_t i = 0; i < list.size(); ++i) {
-		const int32_t key = w.weaponDef->id * 64 + static_cast<int32_t>(i);
-		const int32_t expires = gs->frameNum + list[i].frames;
+		const std::pair<int32_t, size_t> key{w.weaponDef->id, i};
+		const int64_t expires = static_cast<int64_t>(gs->frameNum) + list[i].frames;
 		const auto it = std::find_if(h.timed.begin(), h.timed.end(), [key](const Timed& t) { return t.key == key; });
 		if (it != h.timed.end()) it->expires = expires;   // refresh, not stack
 		else h.timed.push_back({key, list[i].buff, expires});

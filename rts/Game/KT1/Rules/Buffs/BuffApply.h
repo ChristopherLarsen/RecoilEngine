@@ -21,6 +21,7 @@ namespace KT1::Rules::Buffs {
 
 enum Source : int32_t { UPGRADES = 1, ON_FIRE = 2 };   // DESIGN: who hands buffs
 
+void Reset();
 void Set(CUnit& u, Source source, std::span<const Core::Buffs::Buff> buffs);
 void Forget(int32_t unit);
 

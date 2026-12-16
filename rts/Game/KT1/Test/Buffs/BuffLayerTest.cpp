@@ -32,6 +32,11 @@ KT1_CASE("BUFFS-ONFIRE-BAD", "an entry that does not read is dropped, the rest k
 	KT1_CHECK(ParseOnFire("nothing 1 1 1").empty());
 	KT1_CHECK(ParseOnFire("damage 1 1").empty());      // no seconds
 	KT1_CHECK(ParseOnFire("damage 1 1 0").empty());    // no time
+	KT1_CHECK(ParseOnFire("damage nan 1 1; damage 1 inf 1; range 0 2 1e30").empty());
+	KT1_CHECK(ParseOnFire("damage 1 1 2junk; range 0+1 4").empty());
+	KT1_CHECK(ParseOnFire("damage 0 1 1", 0).empty());
+	const auto spaced = ParseOnFire(" \trange\t0 1 0.5\n", 10);
+	KT1_CHECK(spaced.size() == 1 && spaced[0].frames == 5);
 	KT1_CHECK_EQ(ParseOnFire("bad; range 0 2 1").size(), size_t(1));
 }
 KT1_CASE("BUFFS-INTEL", "13-008 / 12-014 vision, radar and omni radius buffs: (base + add) * mult, zero turns the sensor off") {
