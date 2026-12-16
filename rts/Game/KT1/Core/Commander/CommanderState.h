@@ -49,10 +49,19 @@ struct Values {
 	Death death;
 	template<class A> void Walk(A& a) { a(arrival, shot, move, death); }
 };
+// The hidden-selection bridge forwards a player's click as a script
+// command. Ordinary scenario orders (player -1) bypass the input lock.
+inline bool PlayerOrder(bool bridge, int32_t player, bool fromLua) {
+	return bridge || (player >= 0 && !fromLua);
+}
+
 struct Unit {
 	int32_t born = 0, team = 0, pod = NONE, under = NONE;   // under: 0, 1, NONE: not looked yet
 	bool arriving = false, atStart = false, dead = false;
 	float regen = 0, podGround = 0;
+	bool AcceptsOrder(int32_t frame, float hidden, bool player) const {
+		return !arriving || !player || static_cast<float>(frame - born) >= hidden;
+	}
 	void SetArrival(int32_t frame, bool prebuilt) {
 		born = frame;
 		atStart = frame == 0;   // starting stores also apply to prebuilt armies

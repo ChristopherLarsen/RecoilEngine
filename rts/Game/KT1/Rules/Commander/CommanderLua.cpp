@@ -155,9 +155,9 @@ constexpr int32_t SHOT_AUTO = 39100;   // DESIGN (unit_cmd_shot.lua): the toggle
 constexpr const char* AUTO_OFF = "Auto shot off";
 constexpr const char* AUTO_ON = "Auto shot on";
 
-int LCoreAllow(lua_State* L) {   // u, cmd, the order's player
+int LCoreAllow(lua_State* L) {   // u, cmd, numeric player (including zero), fromLua
 	Commander* r = Self(L);
-	return Yes(L, r->Allow(Int(L, A1), Int(L, A2), r->playerOrder || !Bool(L, A3)));
+	return Yes(L, r->Allow(Int(L, A1), Int(L, A2), CO::PlayerOrder(r->playerOrder, Int(L, A3), Bool(L, A4))));
 }
 int LPod(lua_State* L) {         // the pod never takes damage
 	if (Int(L, A1) != static_cast<int>(Self(L)->state.values.arrival.podDef)) return 0;
@@ -289,7 +289,7 @@ void Commander::RunPass(const std::string& name, int frame) {
 
 int Commander::PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) {
 	using PassDoors::Answer;
-	if (name == CORE) return Answer(L, first, callin, {{"UnitCreated", LCreated, {0}}, {"UnitDestroyed", LDestroyed, {0}}, {"AllowCommand", LCoreAllow, {0, 3, 7}}, {"UnitPreDamaged", LPod, {1}}});   // DESIGN: the call-ins' arguments
+	if (name == CORE) return Answer(L, first, callin, {{"UnitCreated", LCreated, {0}}, {"UnitDestroyed", LDestroyed, {0}}, {"AllowCommand", LCoreAllow, {0, 3, 7, 9}}, {"UnitPreDamaged", LPod, {1}}});   // DESIGN: the call-ins' arguments
 	if (name == DEATH) return Answer(L, first, callin, {{"UnitDestroyed", LDeath, {0, 1}}});
 	if (name == MOVES) return Answer(L, first, callin, {{"AllowCommand", LMoveOrder, {0, 3, 4, 5}}, {"UnitDestroyed", LMoveForget, {0}}});   // DESIGN: the call-ins' arguments
 	return Answer(L, first, callin, {{"UnitCreated", LShotDesc, {0, 1}}, {"UnitDestroyed", LForget, {0}}, {"AllowCommand", LShotOrder, {0, 1, 2, 3, 4}},   // DESIGN: the call-ins' arguments

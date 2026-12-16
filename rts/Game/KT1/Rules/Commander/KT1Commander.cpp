@@ -145,8 +145,7 @@ void Commander::Destroyed(int32_t id) {
 
 bool Commander::Allow(int32_t id, int32_t cmd, bool player) {
 	const auto it = state.units.find(id);
-	if (it == state.units.end() || !it->second.arriving || !player) return true;
-	if (static_cast<float>(gs->GetLuaSimFrame() - it->second.born) >= state.values.arrival.hidden) return true;
+	if (it == state.units.end() || it->second.AcceptsOrder(gs->GetLuaSimFrame(), state.values.arrival.hidden, player)) return true;
 	Log("[M1] player order %d refused for unit %d while hidden, frame %d", cmd, id, gs->GetLuaSimFrame());
 	return false;
 }

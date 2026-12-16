@@ -18,6 +18,19 @@ KT1_CASE("COMMANDER-PREBUILT", "prebuilt armies keep starting stores and skip th
 	KT1_CHECK(c.born == 15 && !c.atStart && !c.arriving);
 }
 
+KT1_CASE("COMMANDER-ARRIVAL-QUEUE", "13-020, 13-095: player zero and the selection bridge share the same arrival lock") {
+	CO::Unit c;
+	c.SetArrival(0, false);
+	KT1_CHECK(!c.AcceptsOrder(9, 10, CO::PlayerOrder(false, 0, false)));
+	KT1_CHECK(!c.AcceptsOrder(9, 10, CO::PlayerOrder(false, 2, false)));
+	KT1_CHECK(!c.AcceptsOrder(9, 10, CO::PlayerOrder(true, -1, true)));
+	KT1_CHECK(c.AcceptsOrder(0, 10, CO::PlayerOrder(false, -1, true)));
+	KT1_CHECK(c.AcceptsOrder(10, 10, CO::PlayerOrder(false, 0, false)));
+	KT1_CHECK(c.arriving); // a queued order still waits for the pod
+	c.SetArrival(0, true);
+	KT1_CHECK(c.AcceptsOrder(0, 10, CO::PlayerOrder(false, 0, false)));
+}
+
 KT1_CASE("COMMANDER-OUT", "the wanted damage leaves sheltered units out") {
 	float best = 0;
 	KT1_CHECK(!CO::LargestWanted({}, best));
