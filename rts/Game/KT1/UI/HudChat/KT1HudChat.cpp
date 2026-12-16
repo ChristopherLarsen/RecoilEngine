@@ -372,10 +372,10 @@ private:
 	}
 
 	// UI-GAP-027 v3 R7: with the camera toggle on, a message carries the sender's view
-	void SendCamera() {
+	void SendCamera(const C::Action& action, bool liveObserver) {
 		if (!camera) return;
 		const auto cam = M::CameraState();
-		UiMsg(C::EncodeView(cam.name, cam.state));
+		Call("Spring.SendLuaUIMsg", {C::EncodeView(cam.name, cam.state), C::CameraAudience(action, liveObserver)});
 	}
 	void Go(const std::string& name, const C::View& view) {
 		auto table = std::make_shared<HudKit::Table>();
@@ -408,13 +408,12 @@ private:
 		switch (a.kind) {
 			case K::None: break;
 			case K::Say:
-				SendCamera();
-				command(C::SayCommand(a, M::Spectating() && !M::Replay()));
+			case K::Taunt: {
+				const bool liveObserver = M::Spectating() && !M::Replay();
+				SendCamera(a, liveObserver);
+				command(C::SayCommand(a, liveObserver));
 				break;
-			case K::Taunt:
-				SendCamera();
-				command(C::SayCommand(a, M::Spectating() && !M::Replay()));   // port 18-172: an observer's taunt stays with observers
-				break;
+			}
 			case K::Whisper:
 				if (const auto p = Player(a.name)) {
 					UiMsg("chw:" + std::to_string(p->id) + ":" + a.text);
@@ -434,6 +433,7 @@ private:
 				break;
 			}
 			case K::Mute:
+				sent.erase(a.name);
 				muted.insert(a.name);
 				System(a.name + " muted for this match.");
 				break;
@@ -470,7 +470,7 @@ private:
 			Call("WG.hudChatData.Answer", {Core::HudKit::Trim(text)});
 			return;
 		}
-		const auto a = C::Parse(text, {target, Observing(), Players(), ++roll, console});
+		const auto a = C::Parse(text, {target, Observing(), Players(), ++roll, console, M::Replay(), M::Frame()});
 		if (console && a.kind == C::Action::Kind::Engine) history.Push(a.text);   // port 27-023
 		Do(a);
 		Close();
@@ -486,13 +486,14 @@ private:
 	bool Message(const std::string& msg, int player) {
 		const auto p = M::Player(player);
 		if (auto link = C::Decode(msg)) {          // the sender's view or place for their next line
-			if (p) sent[p->name] = std::move(*link);
+			if (p && !muted.contains(p->name) && (!p->spectator || Observing())) sent[p->name] = std::move(*link);
 			return true;
 		}
 		const auto w = C::DecodeWhisper(msg);
 		if (!w) return false;
-		const auto name = p ? p->name : "?";
-		if (w->to == M::MyPlayer() && !muted.contains(name)) Add("<" + name + "> (whisper) " + w->text, "whisper");
+		if (!p || p->spectator || Observing()) return true;
+		const auto& name = p->name;
+		if (w->to == M::MyPlayer() && !muted.contains(name)) Add(name + " to you: " + w->text, "whisper", {}, p->team, name);
 		return true;
 	}
 	// leaves 18-004, 18-009: the engine writes an observer's line as "[name] text", which reads like a log line
@@ -529,7 +530,7 @@ private:
 		if (diagnostic && !*showLog && !console) return;
 		auto [kind, name] = C::Classify(msg);
 		if (!name.empty() && muted.contains(name)) return;
-		if (!name.empty() && ProfileIs("taunts", false) && Taunted(msg)) return;   // port 18-115: preset taunts switched off
+		if (!name.empty() && ProfileIs("taunts", false) && Taunted(msg)) { sent.erase(name); return; }   // port 18-115: preset taunts switched off
 		C::Link link;
 		std::string text = msg;
 		if (kind == "system" && C::Gift(msg)) {
@@ -544,6 +545,7 @@ private:
 				sent.erase(it);
 			}
 			const auto p = Player(name);
+			if (p && p->spectator && !Observing()) return;
 			if (p) team = p->team;
 			observer = kind == "spec" || (p && p->spectator);
 		}

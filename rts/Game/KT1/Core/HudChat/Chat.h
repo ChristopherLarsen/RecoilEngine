@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <deque>
@@ -51,6 +52,8 @@ struct Context {
 	std::vector<std::string> players = {};
 	int roll = 1;
 	bool console = false;   // port 27-023: console mode, every line is an engine command
+	bool replay = false;
+	int frame = 0;
 };
 
 // an exact name, else a prefix only one name has; case is nothing
@@ -93,7 +96,7 @@ inline std::optional<float> Share(const std::string& word) {      // "50" or "0.
 	char* end = nullptr;
 	const auto trimmed = Trim(word);
 	const float s = std::strtof(trimmed.c_str(), &end);
-	if (trimmed.empty() || *end != 0) return std::nullopt;
+	if (trimmed.empty() || *end != 0 || !std::isfinite(s)) return std::nullopt;
 	constexpr float PERCENT = 100.0f;                              // DESIGN: percent
 	return std::clamp(s > 1.0f ? s / PERCENT : s, 0.0f, 1.0f);
 }
@@ -128,10 +131,15 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 		using K = Action::Kind;
 		if (word == "all" || word == "allies") return rest.empty() ? Action{} : Action{K::Say, rest, {}, word == "allies"};
 		if (word == "whisper" || word == "w") return Whisper(ctx, who, more);
+		if (ctx.spectator && (word == "gift-units" || word == "gift-resources" || word == "recall" || word == "surrender" || word == "taunt"))
+			return {K::Error, "This command is unavailable to observers."};
 		if (word == "gift-units") return Named(K::GiftUnits, ctx, rest);
 		if (word == "gift-resources") {
 			auto a = Named(K::GiftResources, ctx, who.empty() ? "nil" : who);
-			if (a.kind == K::GiftResources) a.share = Share(more);
+			if (a.kind == K::GiftResources && !more.empty()) {
+				a.share = Share(more);
+				if (!a.share) return {K::Error, "Give a resource share, as /gift-resources Ann 50."};
+			}
 			return a;
 		}
 		if (word == "mute") return Named(K::Mute, ctx, rest);
@@ -141,9 +149,20 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 		if (word == "help") return {K::Help};
 		if (word == "pause" || word == "resume") return {K::Engine, word == "pause" ? "pause 1" : "pause 0"};
 		if (word == "speed") {
-			const float speed = std::strtof(rest.c_str(), nullptr);
-			if (speed <= 0.0f) return {K::Error, "Give a speed, as /speed 2."};
+			char* end = nullptr;
+			const float speed = std::strtof(rest.c_str(), &end);
+			if (*end != 0 || !std::isfinite(speed) || speed <= 0.0f) return {K::Error, "Give a speed, as /speed 2."};
 			return {K::Engine, Fmt("setmaxspeed %.2f", speed), Fmt("setminspeed %.2f", speed)};
+		}
+		if (word == "to-tick") {
+			if (!ctx.replay) return {K::Error, "Jumping to a tick is only available in replays."};
+			int tick = 0;
+			const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), tick);
+			if (error != std::errc{} || end != rest.data() + rest.size() || tick < 0)
+				return {K::Error, "Give a replay tick, as /to-tick 1000."};
+			if (tick <= ctx.frame) return {K::Error, "Choose a tick ahead of the current one."};
+			// SkipTo restores the pause state it saw at the beginning of a replay seek.
+			return {K::Engine, "pause 1", "skip f" + std::to_string(tick)};
 		}
 		if (word == "to-engineers") return {K::ToEngineers};
 		// port 18-001: the engine's own save, load, restart, end-mission and debug commands, as one-word chat commands
@@ -163,6 +182,17 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 inline std::string SayCommand(const Action& a, bool liveObserver) {
 	if (liveObserver) return "say s:" + a.text;
 	return std::string("say ") + (a.allies ? "a:" : "") + a.text;
+}
+
+inline std::string CameraAudience(const Action& a, bool liveObserver) {
+	if (liveObserver) return "spectators";
+	if (a.allies) return "allies";
+	// SendNetChat also honors channel prefixes on manually entered lines.
+	if (a.text.size() >= 2 && a.text[1] == ':') {
+		if (a.text[0] == 'a' || a.text[0] == 'A') return "allies";
+		if (a.text[0] == 's' || a.text[0] == 'S') return "spectators";
+	}
+	return "";
 }
 
 inline Target NextTarget(const Target& cur, const std::vector<std::string>& players, bool spectator) {
@@ -214,7 +244,7 @@ struct History {
 };
 
 struct Command { const char *name, *args, *desc; };
-constexpr std::array<Command, 21> COMMANDS = {{   // DESIGN (original text), sorted by name
+constexpr std::array<Command, 22> COMMANDS = {{   // DESIGN (original text), sorted by name
 	{"all", "[message]", "Chat goes to everyone"},
 	{"allies", "[message]", "Chat goes to your team"},
 	{"clear", "", "Empty the chat window"},
@@ -234,6 +264,7 @@ constexpr std::array<Command, 21> COMMANDS = {{   // DESIGN (original text), sor
 	{"speed", "<factor>", "Set the game speed"},
 	{"taunt", "", "Send a taunt"},
 	{"to-engineers", "", "Keep only the engineers of the selection"},   // port 17-113
+	{"to-tick", "<tick>", "Jump forward to a replay tick and pause"},
 	{"unmute", "<player>", "Unmute a player"},
 	{"whisper", "<player> <message>", "Send to one player"},
 }};

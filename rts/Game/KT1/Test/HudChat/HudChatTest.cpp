@@ -25,6 +25,28 @@ KT1_CASE("HUD-CHAT-PARSE", "a typed line as one action") {
 	KT1_CHECK(SayCommand(say, true) == "say s:hello" && SayCommand(Parse("/allies go", ctx), false) == "say a:go");
 }
 
+KT1_CASE("HUD-CHAT-ROUTING", "view links follow the chat audience and observers cannot issue player actions") {
+	using K = Action::Kind;
+	Context ctx{{}, false, {"Bob"}, 1};
+	KT1_CHECK(CameraAudience(Parse("/all hello", ctx), false).empty());
+	KT1_CHECK(CameraAudience(Parse("/allies here", ctx), false) == "allies");
+	KT1_CHECK(CameraAudience(Parse("A:here", ctx), false) == "allies");
+	KT1_CHECK(CameraAudience(Parse("s:here", ctx), false) == "spectators");
+	KT1_CHECK(CameraAudience(Parse("/allies s:here", ctx), false) == "allies");
+	for (const char* line : {"/speed 2x", "/speed inf", "/speed nan", "/gift-resources Bob wrong", "/gift-resources Bob nan", "/to-tick 200"})
+		KT1_CHECK(Parse(line, ctx).kind == K::Error);
+	ctx.spectator = true;
+	for (const char* line : {"/gift-units Bob", "/gift-resources Bob", "/w Bob hi", "/recall", "/surrender", "/taunt 1"})
+		KT1_CHECK(Parse(line, ctx).kind == K::Error);
+	KT1_CHECK(CameraAudience(Parse("/allies hello", ctx), true) == "spectators");
+	ctx.replay = true;
+	ctx.frame = 150;
+	const auto seek = Parse("/to-tick 200", ctx);
+	KT1_CHECK(seek.kind == K::Engine && seek.text == "pause 1" && seek.name == "skip f200");
+	for (const char* line : {"/to-tick", "/to-tick -1", "/to-tick 150", "/to-tick 149", "/to-tick 1.5", "/to-tick 999999999999"})
+		KT1_CHECK(Parse(line, ctx).kind == K::Error);
+}
+
 KT1_CASE("HUD-CHAT-TARGET", "the target picker: all, allies, each player") {
 	const std::vector<std::string> p = {"Ann", "Bob"};
 	Target t;
