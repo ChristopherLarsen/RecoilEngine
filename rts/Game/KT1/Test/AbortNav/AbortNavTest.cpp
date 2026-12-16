@@ -48,6 +48,25 @@ KT1_CASE("ABORTNAV-MOBILE", "03-090: an immobile factory never consumes the inte
 	KT1_CHECK(EligibleUnits(s, {factory, engineer, engineer}) == std::vector<int32_t>{7});
 }
 
+KT1_CASE("ABORTNAV-REFOCUS", "a batch only refocuses active guards, including those following an internal move") {
+	constexpr int GUARD = 1, MOVE = 2, WAIT = 3;
+	struct Order {
+		int cmd, target;
+		bool internal = false;
+		int GetID() const { return cmd; }
+		bool IsInternalOrder() const { return internal; }
+		int GetNumParams() const { return 1; }
+		int GetParam(int) const { return target; }
+	};
+	const std::vector<int32_t> interrupted{5, 7, 13};
+	const auto target = [&](std::vector<Order> q) { return RefocusTarget(q, interrupted, GUARD, MOVE); };
+	KT1_CHECK_EQ(target({{GUARD, 5}}), 5);
+	KT1_CHECK_EQ(target({{MOVE, 0, true}, {GUARD, 13}}), 13);
+	KT1_CHECK_EQ(target({{MOVE, 0}, {GUARD, 7}}), -1);
+	KT1_CHECK_EQ(target({{WAIT, 0}, {GUARD, 7}}), -1);
+	KT1_CHECK_EQ(target({{GUARD, 8}, {GUARD, 7}}), -1);
+}
+
 KT1_CASE("ABORTNAV-GAP", "gap 80 at a build distance of 80 starts the work where the builder stands; gap 81 ends the order") {
 	const Def builder{true, false, 80, 16, 8, 49};   // larger footprint side 16
 	const Def target{false, false, 0, 8, 24, 49};    // larger skirt side 24

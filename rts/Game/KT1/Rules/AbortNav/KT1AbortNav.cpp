@@ -13,6 +13,7 @@
 // per player, keyed by the sending player.
 #pragma GCC optimize("fp-contract=off")
 
+#include <algorithm>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -120,7 +121,7 @@ int32_t AbortNav::Abort(const std::vector<int32_t>& ids, int32_t player) {
 		f.id = id;
 		f.def = u != nullptr ? u->unitDef->id : 0;
 		f.alive = u != nullptr && (team == Doors::NO_UNIT || u->team == team);
-		f.navigator = f.alive && !u->beingBuilt && !u->unitDef->IsImmobileUnit() && u->moveType != nullptr
+		f.navigator = f.alive && !u->beingBuilt && u->GetTransporter() == nullptr && !u->unitDef->IsImmobileUnit() && u->moveType != nullptr
 			&& dynamic_cast<const CMobileCAI*>(u->commandAI) != nullptr;
 		facts.push_back(f);
 	}
@@ -140,20 +141,22 @@ int32_t AbortNav::Abort(const std::vector<int32_t>& ids, int32_t player) {
 			aborted.push_back(id);
 		}
 	}
-	for (const int32_t id : aborted) Refocus(id);
+	std::sort(aborted.begin(), aborted.end());
+	if (!aborted.empty()) Refocus(aborted);
 	return static_cast<int32_t>(aborted.size());
 }
 
 // an aborted unit's engineer guards get their orders cleared and a fresh guard on it
-void AbortNav::Refocus(int32_t unit) {
+void AbortNav::Refocus(const std::vector<int32_t>& sorted) {
 	for (const int32_t gid : Doors::AllUnits()) {
 		CUnit* g = Doors::Living(gid);
-		if (g == nullptr || gid == unit) continue;
+		if (g == nullptr || g->beingBuilt || g->GetTransporter() != nullptr || g->unitDef->IsFactoryUnit()) continue;
 		const auto def = state.defs.find(g->unitDef->id);
 		if (def == state.defs.end() || !def->second.builder) continue;
-		const CCommandQueue& q = Doors::Queue(*g);
-		if (q.empty() || q.front().GetID() != CMD_GUARD || q.front().GetNumParams() < 1) continue;
-		if (static_cast<int32_t>(q.front().GetParam(0)) != unit) continue;
+		const int32_t unit = AN::RefocusTarget(Doors::Queue(*g), sorted, CMD_GUARD, CMD_MOVE);
+		if (unit < 0 || unit == gid) continue;
+		const CUnit* target = Doors::Living(unit);
+		if (target == nullptr || target->allyteam != g->allyteam) continue;
 		Doors::Order(*g, CMD_STOP, {}, INTERNAL_ORDER);
 		Doors::Order(*g, CMD_GUARD, {static_cast<float>(unit)}, 0);
 	}

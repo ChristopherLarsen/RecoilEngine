@@ -36,7 +36,7 @@ public:
 	Core::AbortNav::State state;
 
 private:
-	void Refocus(int32_t unit);
+	void Refocus(const std::vector<int32_t>& sorted);
 };
 
 } // namespace KT1

@@ -5,9 +5,12 @@
 #ifndef KT1_CORE_ABORTNAV_STATE_H
 #define KT1_CORE_ABORTNAV_STATE_H
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <vector>
+
+#include "Game/KT1/Core/Builders/AssistFocus.h"
 
 namespace KT1::Core::AbortNav {
 
@@ -52,6 +55,15 @@ struct Fact {
 // ENGINEER + COMMAND only; a dead unit is skipped whatever its def
 bool Eligible(const Def* d);
 std::vector<int32_t> EligibleUnits(const State& s, const std::vector<Fact>& units);
+
+// Only an active guard of an interrupted engineer is refocused. An internal
+// follow step can precede the guard, but a player's own move or wait cannot.
+template<class Queue>
+int32_t RefocusTarget(const Queue& orders, const std::vector<int32_t>& sorted, int guard, int move) {
+	constexpr int LOOK = 2;   // one internal follow and its guard
+	const int32_t target = KT1::Core::Builders::ActiveGuard(orders, LOOK, guard, move);
+	return target >= 0 && std::binary_search(sorted.begin(), sorted.end(), target) ? target : -1;
+}
 
 // anti-automation: no accepted request from this player within guardSteps ticks
 bool GuardOk(const State& s, int32_t player, int32_t now);
