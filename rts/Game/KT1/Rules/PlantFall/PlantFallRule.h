@@ -30,6 +30,7 @@ public:
 	static PlantFall* Find();   // the running rule, else nullptr
 
 	bool mapSeen = false;   // the features of the map are registered (02-049); not saved: Created only sets bits
+	void Contact(float x, float z, int32_t feature, int32_t f, bool direct);
 	void Created(int32_t feature);                                    // R7: a standing plant stops shots
 	bool Hit(int32_t feature, int32_t def);                           // R3, R7: true: a plant, it takes no damage
 	void Fall(int32_t feature, float ux, float uz, int32_t f, bool felling = false);   // felling: by felling damage (R3b), it can no longer burn
@@ -44,7 +45,6 @@ public:
 
 private:
 	void BuildDefs();                 // the plants, from the feature defs
-	void Contact(float x, float z, int32_t feature, int32_t f);
 	void Topple(int32_t f);           // 16-053: the swing, a tick at a time
 	void SwayStep(int32_t f);         // 20-002: the sway, a tick at a time until settled upright
 	void Sink(int32_t f);

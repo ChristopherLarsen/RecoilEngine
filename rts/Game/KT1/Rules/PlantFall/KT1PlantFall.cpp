@@ -21,6 +21,7 @@
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/GameHelper.h"
+#include "Map/Ground.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/UnitDef.h"
 #include "Game/KT1/KT1Register.h"
@@ -124,7 +125,7 @@ bool PlantFall::Load(Core::Registry::Reader& r, uint32_t version) {
 
 void PlantFall::Created(int32_t id) {
 	CFeature* t = At(id);
-	if (t != nullptr && state.DefOf(t->def->id) != nullptr) SetShots(*t, true);
+	if (t != nullptr && state.DefOf(t->def->id) != nullptr) SetShots(*t, !state.fallen.contains(id));
 }
 bool PlantFall::Hit(int32_t id, int32_t def) {
 	const PF::Def* d = state.DefOf(def);
@@ -206,9 +207,8 @@ static void Tip(CFeature& t, const PF::Fall& f) {
 }
 
 void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
-	state.swaying.erase(id);   // 20-002: felled, any sway is over
 	CFeature* t = At(id);
-	if (t == nullptr || state.fallen.count(id) != 0) return;
+	if (t == nullptr || t->deleteMe || state.fallen.count(id) != 0) return;
 	const PF::Values& v = state.values;
 	const PF::Def* d = state.DefOf(t->def->id);
 	PF::Fallen& s = state.fallen[id];
@@ -220,12 +220,14 @@ void PlantFall::Fall(int32_t id, float ux, float uz, int32_t f, bool felling) {
 	s.dy = d != nullptr ? d->depth : v.depth;
 	s.ux = ux;
 	s.uz = uz;
+	s.fall = state.TakeSway(id);   // 02-043: a breaking whack adds to the existing swing
 	PF::Whack(s.fall, ux, uz, WHACK, true, math::atan2(ux, uz));   // 16-053: the felling hit starts the swing
 	s.sinkY0 = s.y0;
 	if (felling) {                     // R5a: felled by felling damage, it can no longer burn
 		s.noFire = true;
 		s.noFireAt = f;
 	}
+	t->moveCtrl.enabled = true;         // the fall motor owns the base height through sinking
 	SetShots(*t, false);               // R7: shots pass a fallen plant
 	state.sinking.push_back(id);
 	state.fell = state.fell + 1;
@@ -297,18 +299,23 @@ std::vector<int32_t> PlantFall::Break(int32_t id) {
 	CFeature* t = At(id);
 	if (t == nullptr || t->deleteMe) return out;   // 02-049: already broken this frame (deleteMe set, the slot still held)
 	const PF::Def* d = state.DefOf(t->def->id);
-	const std::vector<int32_t> list = state.Singles(d != nullptr ? d->biome : std::string());
-	const float3 at = t->pos;
+	if (d == nullptr || d->kind != PF::CLUSTER) return out;
+	const std::vector<int32_t> list = state.Singles(d->biome);
+	const float3 at = t->pos, front = t->frontdir, right = t->rightdir;
 	const PF::ClusterYield yield = PF::InheritYield(t->def->cost.metal, t->def->cost.energy,
 		t->defResources.metal, t->defResources.energy, t->reclaimLeft);
+	if (list.empty() || state.values.singles <= 0) return out;
 	featureHandler.DeleteFeature(t);
-	if (list.empty()) return out;
 	static constexpr float OFF[4][2] = {{1, 1}, {-1, 1}, {-1, -1}, {1, -1}};   // DESIGN (map_plants.lua): the four corners
 	for (int32_t i = 0; i < state.values.singles; ++i) {
 		const float* o = OFF[i % 4];   // DESIGN: the four corners
 		const float k = static_cast<float>(1 + i / 4);   // DESIGN: the four corners
 		const int32_t heading = (id * 7 + (i + 1) * 13) % 65536 - 32768;   // DESIGN (map_plants.lua): a heading by the ids
-		CFeature* n = Make(list[static_cast<size_t>(id + i) % list.size()], at.x + o[0] * state.values.spread * k, at.y, at.z + o[1] * state.values.spread * k, heading);
+		// Production scrub meshes have no child bones. Keep the four offsets
+		// in the cluster's local frame and ground each stem before any falls.
+		const float3 offset = (front * o[1] - right * o[0]) * (state.values.spread * k);
+		const float3 stem = (at + offset).cClampInBounds();
+		CFeature* n = Make(list[static_cast<size_t>(id + i) % list.size()], stem.x, CGround::GetHeightReal(stem.x, stem.z, true), stem.z, heading);
 		if (n == nullptr) continue;
 		yield.Apply(n->defResources.metal, n->resources.metal);
 		yield.Apply(n->defResources.energy, n->resources.energy);
@@ -319,7 +326,7 @@ std::vector<int32_t> PlantFall::Break(int32_t id) {
 	return out;
 }
 
-void PlantFall::Contact(float x, float z, int32_t id, int32_t f) {
+void PlantFall::Contact(float x, float z, int32_t id, int32_t f, bool direct) {
 	const CFeature* t = At(id);
 	if (t != nullptr && t->deleteMe) return;   // 02-049: broken already this frame, not broken a second time
 	const PF::Def* d = t != nullptr ? state.DefOf(t->def->id) : nullptr;
@@ -341,7 +348,7 @@ void PlantFall::Contact(float x, float z, int32_t id, int32_t f) {
 	if (t == nullptr || state.fallen.count(falls) != 0) return;
 	float ux = 0, uz = 0;
 	PF::Direction(t->pos.x, t->pos.z, x, z, falls, ux, uz);
-	if (d->kind == PF::SINGLE) {   // 20-002: a push below the uproot threshold sways a standing single (a cluster's singles still fall, below)
+	if (!direct && d->kind == PF::SINGLE) {   // 20-002: a push below the uproot threshold sways a standing single (a cluster's singles still fall, below)
 		PF::Fall bend = state.swaying.count(falls) != 0 ? state.swaying[falls] : PF::Fall{};
 		if (PF::Push(bend, ux, uz, SWAY_KICK, math::atan2(ux, uz), SWAY_UPROOT)) {
 			state.swaying[falls] = bend;
@@ -366,7 +373,7 @@ void PlantFall::Topple(int32_t f) {    // 16-053: the swing, a tick at a time, u
 			const float k = std::min((s.fall.fallAngle - math::QUARTERPI) * (4.0f / math::PI), 1.0f);
 			y += static_cast<float>(t->xsize) * SQUARE_SIZE * v.uproot * k;
 		}
-		t->pos.y = y;
+		t->Move(UpVector * (y - t->pos.y), true);
 		t->UpdateTransform(t->pos, true);
 		if (s.fall.fallAngle >= math::HALFPI) {   // flat: the sink may start, after its drawn wait
 			s.flat = true;
@@ -396,6 +403,7 @@ void PlantFall::SwayStep(int32_t f) {    // 20-002: the sway, a tick at a time, 
 			Tip(*t, s);
 			++it;
 		}
+		t->UpdateTransform(t->pos, true);   // show the bend and the final return to upright
 	}
 }
 
@@ -421,7 +429,7 @@ void PlantFall::Sink(int32_t f) {      // R4b: lie, sink, go
 			p.value.emplace<float>(0.0f);
 		}
 		if (s.flat && f >= s.sinkAt) {   // 16-053: only once it lies flat
-			t->moveCtrl.enabled = true;
+			t->moveCtrl.enabled = true;    // also resume a fall saved before the motor controlled base height
 			featureHandler.SetFeatureUpdateable(t);
 			t->ForcedMove(float3(t->pos.x, s.sinkY0 - s.dy * static_cast<float>(f - s.sinkAt) / static_cast<float>(s.goneAt - s.sinkAt), t->pos.z));
 		}
@@ -435,7 +443,12 @@ void PlantFall::Frame(int32_t f, const std::vector<int32_t>& contacts) {
 	met.swap(state.toBreak);
 	for (const int32_t id : met) Break(id);
 	for (size_t i = 0; i + 1 < contacts.size(); i += 2)   // DESIGN: pairs
-		if (const CUnit* u = Doors::Unit(contacts[i])) Contact(u->pos.x, u->pos.z, contacts[i + 1], f);
+		if (const CUnit* u = Doors::Unit(contacts[i])) {
+			const CFeature* t = At(contacts[i + 1]);
+			if (t == nullptr) continue;
+			const float half = std::max(u->xsize, u->zsize) * (SQUARE_SIZE * 0.5f);
+			Contact(u->pos.x, u->pos.z, t->id, f, PF::StemWithin(t->pos.x - u->pos.x, t->pos.z - u->pos.z, half));
+		}
 	if (!state.swaying.empty()) SwayStep(f);   // 20-002: after the contacts that push the plants
 	if (!state.burning.empty()) Burn(f);
 	if (!state.sinking.empty()) {

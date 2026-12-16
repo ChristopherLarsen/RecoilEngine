@@ -23,6 +23,22 @@ ClusterYield InheritYield(float mass, float energy, float maximumMass, float max
 	return {scale, std::clamp(reclaimLeft, 0.0f, 1.0f)};
 }
 
+void State::Forget(int32_t feature) {
+	// A feature id can be reused before the next simulation pass.
+	if (fallen.erase(feature)) std::erase(sinking, feature);
+	if (!toBreak.empty()) std::erase(toBreak, feature);
+	swaying.erase(feature);
+	burning.erase(feature);
+}
+
+Fall State::TakeSway(int32_t feature) {
+	const auto it = swaying.find(feature);
+	if (it == swaying.end()) return {};
+	const Fall bend = it->second;
+	swaying.erase(it);
+	return bend;
+}
+
 const Def* State::DefOf(int32_t def) const {
 	const auto it = defs.find(def);
 	return it != defs.end() ? &it->second : nullptr;

@@ -79,10 +79,18 @@ struct State {
 	float lastFellX = 0, lastFellZ = 0;   // R3b: the last impact that felled, map-wide; the map origin before any
 	uint32_t fellDraws = 0;               // R3b: felling-chance draws so far (their own stream: FellDraw)
 	template<class A> void Walk(A& a) { a(values, defs, singlesOf, anySingles, fallen, swaying, sinking, toBreak, fell, broken, burning, lastFellX, lastFellZ, fellDraws); }
+	void Forget(int32_t feature);
+	Fall TakeSway(int32_t feature);
 	const Def* DefOf(int32_t def) const;
 	void SetSingles(const std::string& biome, std::vector<int32_t> list);   // handed again, it takes the old one's place
 	const std::vector<int32_t>& Singles(const std::string& biome) const;   // a cluster's
 };
+
+// A probe also finds features whose model radius intersects its circle.
+// Only a stem inside the mover's footprint is a direct contact.
+inline bool StemWithin(float dx, float dz, float reach) {
+	return dx * dx + dz * dz <= reach * reach;
+}
 
 float Draw(int32_t feature, float salt, float low, float high);   // from the feature id: no random generator
 float FellDraw(uint32_t n);   // R3b: the n-th felling draw in [0, 1): an integer hash, so the game's random generator is not drawn

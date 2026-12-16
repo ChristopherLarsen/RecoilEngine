@@ -62,7 +62,7 @@ Data::Report PlantFall::ReadConfig(std::string_view text, Data::Strictness stric
 	v.spread = c.spread; v.depth = c.depth; v.tip = c.tip;
 	v.accel = c.accel; v.spring = c.spring; v.damp = c.damp; v.uproot = c.uproot;
 	v.stepsPerSecond = FPS;
-	v.singles = c.singles; v.sinkEvery = c.sinkEvery;
+	v.singles = c.singles; v.sinkEvery = std::max(1, c.sinkEvery);
 	v.damageIgnite = c.damageIgnite; v.fireIgnite = c.fireIgnite; v.nukeIgnite = c.nukeIgnite;
 	v.burningCap = c.burningCap; v.burnLow = c.burnLow; v.burnHigh = c.burnHigh;
 	v.fellFraction = c.fellFraction; v.fellChance = c.fellChance; v.fellFarSq = c.fellFarSq; v.deathFellRadius = c.deathFellRadius;
@@ -96,7 +96,7 @@ void PlantFall::LoadConfig(const LuaTable& t) {
 	v.uproot = t.GetFloat("uproot", v.uproot);
 	v.stepsPerSecond = FPS;
 	v.singles = t.GetInt("singles", 0);
-	v.sinkEvery = t.GetInt("sink_every", 1);
+	v.sinkEvery = std::max(1, t.GetInt("sink_every", 1));
 	v.damageIgnite = t.GetFloat("damage_ignite_chance", 0);   // R5a
 	v.fireIgnite = t.GetFloat("fire_ignite_chance", 0);
 	v.nukeIgnite = t.GetFloat("nuke_ignite_chance", 0);
@@ -157,11 +157,7 @@ void PlantFall::RunPass(const std::string&, int frame) {
 int PlantFall::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {
 	const int32_t feature = lua_toint(L, first);
 	if (callin == "FeatureCreated") Created(feature);
-	if (callin == "FeatureDestroyed") {
-		state.fallen.erase(feature);
-		state.swaying.erase(feature);   // 20-002: destroyed mid-sway
-		state.burning.erase(feature);   // R5a: burning until removed
-	}
+	if (callin == "FeatureDestroyed") state.Forget(feature);
 	if (callin != "FeaturePreDamaged" || !Hit(feature, lua_toint(L, first + 1))) return 0;
 	Damaged(feature, lua_isnumber(L, first + 4) ? lua_toint(L, first + 4) : -1, gs->GetLuaSimFrame());   // (fid, fdef, team, damage, weaponDef, ...)
 	lua_pushnumber(L, 0);

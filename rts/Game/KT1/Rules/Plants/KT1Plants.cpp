@@ -40,6 +40,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Plants/PlantsState.h"
+#include "Game/KT1/Core/PlantFall/PlantFallState.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/Plants/PlantsApi.h"
 #include "Game/KT1/Rules/Plants/PlantsConfig.h"
@@ -159,7 +160,9 @@ private:
 		hits.clear();
 		for (const CFeature* f : *q.features) {
 			const int fd = f->def->id;
-			if (fd > 0 && fd < (int)knock.size() && knock[fd]) hits.push_back(f->id);
+			if (fd > 0 && fd < (int)knock.size() && knock[fd] &&
+				Core::PlantFall::StemWithin(f->pos.x - u->pos.x, f->pos.z - u->pos.z, r))
+				hits.push_back(f->id);
 		}
 		std::sort(hits.begin(), hits.end());
 		for (int fid : hits)

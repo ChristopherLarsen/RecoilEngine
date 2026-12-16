@@ -30,6 +30,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Plants/PlantsApi.h"
+#include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Features/Feature.h"
@@ -115,7 +116,7 @@ public:
 private:
 	// map_crush_props: blocking, solid to units, no shot and no ray, crushable
 	static void Crushable(CFeature& f) {
-		if (!f.def->collidable) return;
+		if (!f.def->collidable || PlantFall::Find() != nullptr) return;   // PlantFall owns the plant collision bits
 		const auto it = f.def->customParams.find("prop_class");
 		if (it == f.def->customParams.end() || (it->second != "knockable_single" && it->second != "knockable_cluster")) return;
 		f.SetCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
@@ -182,6 +183,12 @@ private:
 			const CUnit* u = Doors::Unit(ev[i]);
 			if (f == nullptr || u == nullptr || state.felled.count(f->id) != 0) continue;
 			state.felled[f->id] = true;
+			f->modParams["tree_felled"].value.emplace<float>(1.0f);
+			if (PlantFall* fall = PlantFall::Find()) {
+				// One owner for direction, animation, collision and sinking.
+				fall->Contact(u->pos.x, u->pos.z, f->id, gs->GetLuaSimFrame(), true);
+				continue;
+			}
 			float3 angles;
 			angles[CMatrix44f::ANGLE_P] = math::HALFPI;
 			angles[CMatrix44f::ANGLE_Y] = math::atan2(u->speed.x, u->speed.z);
@@ -192,7 +199,6 @@ private:
 			f->UnBlock();
 			f->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);   // 02-050: a felled tree stops no shot (proptree OnCollisionCheck = not Fallen)
 			f->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, false);   // 02-050: nor a ray
-			f->modParams["tree_felled"].value.emplace<float>(1.0f);
 		}
 	}
 

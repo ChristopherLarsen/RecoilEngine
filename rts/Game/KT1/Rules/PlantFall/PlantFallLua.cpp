@@ -38,7 +38,9 @@ int LBurning(lua_State* L) {   // (fid) -> burning, the step its fire ends (0: e
 	const PlantFall* r = Self(L);
 	const auto it = r->state.burning.find(Int(L, A1));
 	if (it == r->state.burning.end()) return Yes(L, false);
-	return Yes(L, true) + Push(L, static_cast<float>(it->second));
+	Yes(L, true);
+	Push(L, static_cast<float>(it->second));
+	return 2;
 }
 int LBurningCount(lua_State* L) { return Push(L, static_cast<float>(Self(L)->state.burning.size())); }
 int LBreak(lua_State* L) {
@@ -63,11 +65,16 @@ int LState(lua_State* L) {
 }
 int LCounts(lua_State* L) {
 	const PlantFall* r = Self(L);
-	return Push(L, static_cast<float>(r->state.fell)) + Push(L, static_cast<float>(r->state.broken));
+	Push(L, static_cast<float>(r->state.fell));
+	Push(L, static_cast<float>(r->state.broken));
+	return 2;
 }
 int LLastFell(lua_State* L) {
 	const PlantFall* r = Self(L);
-	return Push(L, r->state.lastFellX) + Push(L, r->state.lastFellZ) + Push(L, static_cast<float>(r->state.fellDraws));
+	Push(L, r->state.lastFellX);
+	Push(L, r->state.lastFellZ);
+	Push(L, static_cast<float>(r->state.fellDraws));
+	return 3;
 }
 int LIsPlant(lua_State* L) { return Yes(L, Self(L)->state.DefOf(Int(L, A1)) != nullptr); }
 

@@ -74,6 +74,34 @@ KT1_CASE("PLANTFALL-AWAY", "R4: it falls away from the toucher; at the centre al
 	PF::Direction(5, 5, 5, 5, 4, x, z);
 	KT1_CHECK(x == 1);
 }
+KT1_CASE("PLANTFALL-CONTACT", "02-043/050: stem contact fells once, a nearby canopy only sways") {
+	KT1_CHECK(PF::StemWithin(3, -4, 5));
+	KT1_CHECK(!PF::StemWithin(4, -4, 5));
+	PF::State s;
+	auto& bend = s.swaying[12];
+	PF::Whack(bend, 0, 1, 0.052f, false, 0);
+	PF::StepFall(bend, s.values);
+	const auto before = bend;
+	auto broken = s.TakeSway(12);
+	PF::Whack(broken, 1, 0, 0.01f, true, 1.57f);
+	KT1_CHECK(s.swaying.empty() && broken.broken);
+	KT1_CHECK_EQ(broken.fallAngle, before.fallAngle);
+	KT1_CHECK_EQ(broken.angVel, before.angVel + 0.01f);
+	KT1_CHECK_EQ(s.TakeSway(12).fallAngle, 0.0f);
+}
+
+KT1_CASE("PLANTFALL-RECYCLE", "02-049/054: a new feature cannot inherit pending splits or sink ticks") {
+	PF::State s;
+	s.toBreak = {7, 3, 7};
+	s.fallen[7].flat = true;
+	s.sinking = {4, 7};
+	s.burning[7] = 23;
+	s.Forget(7);
+	KT1_CHECK(s.toBreak.size() == 1 && s.toBreak.front() == 3);
+	KT1_CHECK(s.sinking.size() == 1 && s.sinking.front() == 4);
+	KT1_CHECK(s.fallen.empty() && s.burning.empty());
+}
+
 KT1_CASE("PLANTFALL-SWING", "16-053: a broken whack reaches lying flat over several ticks, not one") {
 	PF::Fall f;
 	PF::Values v;
