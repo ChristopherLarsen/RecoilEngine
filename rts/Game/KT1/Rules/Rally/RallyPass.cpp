@@ -13,6 +13,7 @@
 #include "Game/Players/PlayerHandler.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Sim/Units/UnitDef.h"
@@ -110,13 +111,20 @@ int Rally::PassCallIn(const std::string& name, const std::string& callin, lua_St
 	const int unit = luaL_checkint(L, first);
 	if (callin == "AllowCommand") {
 		const Command c = PlacedAsk::ReadCommand(L, first);
-		const CUnit* u = Doors::Unit(unit);
+		CUnit* u = Doors::Unit(unit);
 		const RallyKind kind = KindOf(c.GetID());
 		// A new player destination supersedes the air/ship exit watch, even when
 		// the replacement is the same command id as the original rally.
 		const bool fromLua = lua_toboolean(L, first + FROM_LUA) != 0;
-		if (name == RALLY && !fromLua && !c.IsInternalOrder() && (c.IsMoveCommand() || c.GetID() == CMD_STOP))
-			state.leaving.erase(unit);
+		if (name == RALLY && !fromLua && !c.IsInternalOrder()) {
+			if (c.GetID() == CMD_STOP && (c.GetOpts() & SHIFT_KEY) == 0) {
+				if (state.StopExit(unit) && u != nullptr && u->UsingScriptMoveType()) {
+					u->DisableScriptMoveType();
+					u->moveType->StopMoving(false, true, true);
+					u->SetVelocityAndSpeed(ZeroVector);
+				}
+			} else if (c.IsMoveCommand()) state.leaving.erase(unit);
+		}
 		if (name == RALLY ? (u == nullptr || !Factory(*u) || kind == RallyKind::Other) : c.GetID() != CMD_GUARD) return 0;
 		std::vector<float> params;
 		for (unsigned i = 0; i < c.GetNumParams(); ++i) params.push_back(c.GetParam(i));

@@ -197,6 +197,9 @@ void Rally::EndDrive(CUnit& u, bool toRest) {
 	u.DisableScriptMoveType();
 	u.moveType->StopMoving(false, true, true);
 	u.SetVelocityAndSpeed(ZeroVector);
+	// Wait is a toggle. Reissuing it here would unpause the unit and
+	// submit every order behind it a second time.
+	if (!keep.empty() && keep.front().GetID() == CMD_WAIT) return;
 	if (!keep.empty()) {   // an order given while driven: carried out now on the ground move type
 		for (size_t i = 0; i < keep.size(); ++i) {
 			std::vector<float> params;
@@ -273,8 +276,10 @@ void Rally::DriveFrame(int32_t f) {
 	for (const auto& [id, p] : state.driven) ids.push_back(id);
 	for (const int32_t id : ids) {
 		CUnit* u = Doors::Living(id);
-		if (u == nullptr) { state.driven.erase(id); continue; }
-		const RA::DrivePlan p = state.driven[id];
+		if (u == nullptr) { state.StopExit(id); continue; }
+		const auto plan = state.driven.find(id);
+		if (plan == state.driven.end()) continue; // stopped during another unit's callback
+		const RA::DrivePlan p = plan->second;
 		if (!Doors::Queue(*u).empty()) { EndDrive(*u, false); continue; }   // ordered while driven
 		if (!u->UsingScriptMoveType()) u->EnableScriptMoveType();         // after a load
 		if (CScriptMoveType* smt = dynamic_cast<CScriptMoveType*>(u->moveType)) { smt->extrapolate = false; smt->trackGround = false; }

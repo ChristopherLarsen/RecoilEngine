@@ -72,6 +72,13 @@ struct State {
 	std::map<int32_t, DrivePlan> driven;                       // by unit: driven out of its factory (FAC-002 v8 R8d)
 	std::map<int32_t, bool> scriptRally;                       // by factory: its rally was set by script (FAC-002 v9 R8e)
 	std::map<int32_t, int32_t> drivenRally;                    // by unit: driven to the rally of this factory (R8e)
+	// A direct stop is consumed immediately, so the drive cannot wait
+	// to see it at the front of the queue on the next frame.
+	bool StopExit(int32_t unit) {
+		leaving.erase(unit);
+		drivenRally.erase(unit);
+		return driven.erase(unit) != 0;
+	}
 	// Factory rallies kept outside the native queue have no command death dependency.
 	// Forget references before an id can be reused, including a removed ferry beacon.
 	template<class Publish> void TargetGone(int32_t unit, Publish publish) {

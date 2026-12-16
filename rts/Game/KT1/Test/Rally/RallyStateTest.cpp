@@ -82,6 +82,20 @@ KT1_CASE("FACG-ASSIST-TAG", "sharing a repeated build type takes its earliest wa
 	KT1_CHECK(WaitingTag(queue, true, -6) == 0);
 }
 
+KT1_CASE("RALLY-STOP-EXIT", "11-089: stopping a released unit drops its drive and preserves the factory's next rally") {
+	using namespace KT1::Core::Rally;
+	State s;
+	s.rally[1] = {KeptOrder{10, -1, true, 8, 0, 64}};
+	s.driven[2] = s.driven[3] = DrivePlan{};
+	s.drivenRally[2] = s.drivenRally[3] = 1;
+	s.leaving[4].fac = 1;
+	KT1_CHECK(s.StopExit(2));
+	KT1_CHECK(!s.StopExit(2) && !s.drivenRally.contains(2));
+	KT1_CHECK(s.driven.contains(3) && s.drivenRally.contains(3));
+	KT1_CHECK(!s.StopExit(4) && s.leaving.empty());
+	KT1_CHECK(s.rally.at(1).size() == 1);
+}
+
 KT1_CASE("RALLY-TARGET-GONE", "losing a ferry marker removes only its target orders and restores a now-empty default rally") {
 	using namespace KT1::Core::Rally;
 	State s;
