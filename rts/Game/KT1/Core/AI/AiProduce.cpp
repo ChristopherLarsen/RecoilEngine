@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "Game/KT1/Core/AI/AiBrain.h"
+#include "Game/KT1/Core/AI/AiTech.h"
 #include "Game/KT1/Core/Common/DetMath.h"
 
 namespace KT1::Core::AI {
@@ -14,6 +15,39 @@ constexpr int TIERS = 4;                 // DESIGN: the Lua's tiers
 constexpr float GOLDEN = 0.6180339887f;  // DESIGN: the Lua's golden-ratio step
 size_t Turn(float seq, size_t n) { return static_cast<size_t>(DetMath::Mod(seq, static_cast<float>(n))); }
 } // namespace
+
+// 14-075: evaluate the economy gates again after a cancellation. The live
+// queue and upgrade tasks already carry the pending state through saves.
+void Brain::MexUpgrades(Team& t) {
+	const Store energy = world.Energy(t.team);
+	if (energy.size > 0 && energy.now < 0.1f * energy.size) return;   // DESIGN: low power
+	Tech::Economy e;
+	std::vector<Tech::Mex> mexes;
+	for (const int u : world.TeamUnits(t.team)) {
+		const Def& d = DefOf(u);
+		if (d.kind != Kind::Mex && d.kind != Kind::Gen) continue;
+		if (world.BeingBuilt(u)) continue;
+		if (d.kind == Kind::Gen) {
+			if (d.tier >= 2) e.power2 = true;
+			continue;
+		}
+		const Vec p = world.Position(u);
+		Order front;
+		const bool queued = world.FirstCommand(u, front);
+		const bool pending = world.Upgrading(u) || (queued && front.id == CMD_UPGRADE);
+		mexes.push_back({u, static_cast<int>(d.tier), p.x, p.z, pending, !queued && d.upgradeTo != NONE});
+	}
+	if (mexes.empty()) return;
+	Efficiency(t);
+	e.time = Seconds();
+	e.massIncome = world.Income(t.team, true);
+	e.energyIncome = world.Income(t.team, false);
+	e.massEff = t.effMass;
+	e.energyEff = t.effEnergy;
+	e.massStored = world.Mass(t.team).now;
+	const int pick = Tech::PickMexUpgrade(e, mexes, t.sx, t.sz);
+	if (pick != NONE) Give(t, pick, CMD_UPGRADE, {}, "mex_upgrade");
+}
 
 bool Brain::Upgrade(Team& t, int factory, const Counts& c) {
 	const Def& d = DefOf(factory);
@@ -243,7 +277,7 @@ void Brain::Efficiency(Team& t) {
 	const float now = Frame();
 	if (t.effFrame == now) return;
 	const float dt = (now - (t.effFrame != NEVER ? t.effFrame : now)) / static_cast<float>(config.fps);
-	const float a = t.hasEff ? 1 - world.Exp(-dt / A.eff_window) : 1.0f;
+	const float a = t.hasEff && A.eff_window > 0 ? 1 - world.Exp(-dt / A.eff_window) : 1.0f;
 	t.effFrame = now;
 	const auto Of = [&](const Store& s) {
 		if (s.size > 0 && s.now >= A.eff_stocked * s.size) return 2.0f;   // DESIGN: the Lua's

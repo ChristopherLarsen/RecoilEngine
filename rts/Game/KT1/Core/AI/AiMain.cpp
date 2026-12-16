@@ -268,6 +268,7 @@ void Brain::GameFrame(int f) {
 				if (t.jobs.erase(u) != 0) Emit(Make("job_end", team).N("unit", u));
 				t.retask[u] = now + Retask(A.engineer_retask);
 			}
+			if (f > 0 && f % (5 * config.fps) == 0) MexUpgrades(t);   // PARITY:14-075 five-second economy check
 			SendWave(t);
 			SeeAir(t);
 			if (DetMath::Mod(now, F(A.scan_every)) == 0) Scan(t, now);

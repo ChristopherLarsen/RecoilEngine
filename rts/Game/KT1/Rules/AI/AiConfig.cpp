@@ -220,7 +220,7 @@ void ReadDef(const UnitDef& ud, CA::Def& d) {
 		if (const MoveDef* md = moveDefHandler.GetMoveDefByPathType(ud.pathType)) d.move = md->name;
 	}
 	const std::string* to = Param(cp, "eco_upgrade_to");
-	if (to != nullptr && CA::IsFactory(d.kind)) {
+	if (to != nullptr && (CA::IsFactory(d.kind) || d.kind == CA::Kind::Mex)) {
 		if (const UnitDef* t = unitDefHandler->GetUnitDefByName(*to)) d.upgradeTo = t->id;
 	}
 }
@@ -279,6 +279,7 @@ void ReadOptions(const std::set<int>& restricted, CA::Config& c) {
 	for (size_t id = 1; id < c.defs.size(); ++id) {
 		CA::Def& d = c.defs[id];
 		d.options.clear();
+		if (restricted.contains(d.upgradeTo)) d.upgradeTo = CA::NONE;
 		const UnitDef* ud = unitDefHandler->GetUnitDefByID(static_cast<int>(id));
 		if (ud == nullptr) continue;
 		for (const auto& [i, name] : ud->buildOptions) {   // the engine's order, as UnitDefs[].buildOptions lists them

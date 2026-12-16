@@ -121,7 +121,7 @@ struct Def {
 	std::string cls, domain;
 	float clsTier = 0;
 	std::string role;                                           // ai_roles; empty: none
-	int upgradeTo = NONE;                                       // a factory's upgrade
+	int upgradeTo = NONE;                                       // a factory's or extractor's upgrade
 	std::vector<int> options;                                   // what it builds, in the engine's order, less the restricted
 };
 

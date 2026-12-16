@@ -70,8 +70,10 @@ public:
 		return true;
 	}
 	bool CanStand(int, const Vec&) override { return true; }
-	Store Mass(int) override { return {100, 100, 5, 1}; }
-	Store Energy(int) override { return {100, 100, 5, 1}; }
+	float massStock = 100, energyStock = 100;
+	int upgrading = NONE;
+	Store Mass(int) override { return {massStock, massStock > 100 ? massStock : 100, 5, 1}; }
+	Store Energy(int) override { return {energyStock, 100, 5, 1}; }
 	float Income(int, bool) override { return 5; }
 	int UnitLimit(int) override { return 500; }
 	bool shared = false;
@@ -97,7 +99,7 @@ public:
 	void SelectLoad(int, const std::vector<int>&, std::vector<int>&, std::vector<int>&) override {}
 	float SiloStore(int) override { return -1; }
 	std::vector<int> UpgradeTasks() override { return {}; }
-	bool Upgrading(int) override { return false; }
+	bool Upgrading(int u) override { return upgrading == u; }
 	std::string Dropped(int) override { return "nil"; }
 	void Emit(const Event& e) override { events.push_back(e); }
 	void Log(const std::string&) override {}
@@ -164,6 +166,41 @@ Config MakeConfig() {
 	return c;
 }
 } // namespace
+
+KT1_CASE("AI-EXTRACTOR-ORDER", "14-075: the live brain orders one eligible upgrade and can retry after cancellation") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs[3] = MakeDef("X-MEX-1", false);
+	b.config.defs[3].upgradeTo = 4;
+	b.config.defs[4] = MakeDef("X-MEX-2", false);
+	b.config.defs[4].tier = 2;
+	b.UseConfig();
+	b.state.waiting = {0};
+	w.units[5] = {3, 0, {1400, 0, 1000}};
+	w.units[6] = {3, 0, {1100, 0, 1000}};
+	w.units[7] = {3, 0, {1050, 0, 1000}, false};
+	w.massStock = 600;
+	const auto run = [&](int seconds) {
+		w.frame = seconds * b.config.fps;
+		w.given.clear();
+		b.GameFrame(w.frame);
+	};
+	run(535);
+	KT1_CHECK(w.given.empty());
+	run(540);
+	KT1_CHECK(w.given.size() == 1 && w.given.front().unit == 6 && w.given.front().cmd == CMD_UPGRADE);
+	w.upgrading = 6;
+	run(545);
+	KT1_CHECK(w.given.empty());
+	w.upgrading = NONE;
+	w.energyStock = 5;
+	run(550);
+	KT1_CHECK(w.given.empty());
+	w.energyStock = 100;
+	run(555);
+	KT1_CHECK(w.given.size() == 1 && w.given.front().unit == 6 && w.given.front().cmd == CMD_UPGRADE);
+}
 
 KT1_CASE("AI-OMNI", "14-019: only live cheating commanders confer sight to their ally team") {
 	Fake w;

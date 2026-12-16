@@ -140,6 +140,7 @@ private:
 	bool TaskStrike(Team& t, int unit, const Options& o, const Counts& c, float time);
 
 	// AiProduce.cpp: factories
+	void MexUpgrades(Team& t);
 	bool Upgrade(Team& t, int factory, const Counts& c);
 	bool SeeAir(Team& t);
 	bool AirThreat(const Team& t);
