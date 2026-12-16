@@ -32,6 +32,14 @@ KT1_CASE("VERGUARD-TAKE", "the first signature is the reference; the first that 
 	KT1_CHECK(t.ended && t.player == 3 && t.signature == "a");
 }
 
+KT1_CASE("AIREFIT-BATCH", "14-068: queued aircraft cannot block a full staging pad or join another pad's batch") {
+	AR::State s;
+	s.refitting = {{1, 10}, {2, 10}, {3, 10}, {4, 11}};
+	const auto batches = s.Docked({{1, 10}, {2, 10}, {4, 10}, {5, 11}});
+	KT1_CHECK(batches.size() == 1 && batches.at(10).size() == 2);
+	KT1_CHECK(batches.at(10)[0] == 1 && batches.at(10)[1] == 2);
+}
+
 KT1_CASE("AIREFIT-SAVE", "the refitting aircraft and the values come back") {
 	AR::State s;
 	s.values = {0.25f, 0.5f, 0.9f, 100.0f, 15};

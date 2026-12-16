@@ -264,6 +264,35 @@ bool Brain::TaskDefences(Team& t, int unit, const Options& o, const Counts& c) {
 	return false;
 }
 
+// 14-068: one staging pad per air base, two per army, once its economy
+// supports construction. KT1 offers the pad to engineers starting at tier one.
+bool Brain::TaskAirPad(Team& t, int unit, const Options& o, const Counts& c) {
+	if (!o.Any(Kind::AirPad) || !c[Kind::FacAir] || c[Kind::AirPad] >= 2 || KindOf(unit) != Kind::Engineer) return false;
+	Efficiency(t);
+	if (t.effMass < 0.9f || t.effEnergy < 1.2f) return false;   // PARITY:14-068 air staging builder
+	DropStale(t);
+	const auto units = world.TeamUnits(t.team);
+	BaseAreas served;
+	for (const int u : units) {
+		if (KindOf(u) != Kind::AirPad) continue;
+		const Vec p = world.Position(u);
+		served.Add(p.x, p.z);
+	}
+	for (const auto& [cell, r] : t.reserves)
+		if (config.DefAt(r.def).kind == Kind::AirPad) served.Add(r.x, r.z);
+	if (served.sites.size() >= 2) return false;
+	for (const int u : units) {
+		if (KindOf(u) != Kind::FacAir || world.BeingBuilt(u)) continue;
+		const Vec p = world.Position(u);
+		if (served.Contains(p.x, p.z)) continue;
+		Vec site;
+		if (!Spot(t, o.First(Kind::AirPad), p.x, p.z, EXPAND / 2, site)) continue;
+		Build(t, unit, o.First(Kind::AirPad), site, "airpad");
+		return true;
+	}
+	return false;
+}
+
 // 1d: the next tier of the land, then the air factory, then the shipyard
 bool Brain::TaskTech(Team& t, int unit, const Options& o, const Counts& c, Tiers& tops, float time) {
 	const float f = Frame();
@@ -338,11 +367,12 @@ bool Brain::TaskFactory(Team& t, int unit, const Options& o, const Counts& c, Ti
 	const bool cheat = config.cheats.count(t.team) != 0;
 	const float k = cheat ? A.cheat_income : 1.0f;
 	const float extra = cheat ? 1.0f : 0.0f;
+	if (!(o.Any(Kind::FacLand) || o.Any(Kind::FacAir)) || c.buildingFac || !(t.facPending < f)) return false;
 	const float byTime = time < A.first_factory_at ? 0.0f : 1 + extra + std::floor((time - A.first_factory_at) * k / A.factory_every);
 	const float byMex = 1 + extra + std::floor(static_cast<float>(c[Kind::Mex]) * k / 2);   // DESIGN: the Lua's
 	const float want = std::min(std::min(A.max_factories, byTime), byMex);
 	const float cf = static_cast<float>(c.fac) - t.upgrades - (t.navUpgraded ? 1.0f : 0.0f);
-	if (!(o.Any(Kind::FacLand) || o.Any(Kind::FacAir)) || c.buildingFac || !(t.facPending < f) || !(cf < want || (c[Kind::FacAir] < 1 && cf + 1 >= A.air_factory_as))) return false;   // AI-020 R4: the first air factory is not held back by the pacing
+	if (!(cf < want || (c[Kind::FacAir] < 1 && cf + 1 >= A.air_factory_as))) return false;   // AI-020 R4: the first air factory is not held back by the pacing
 	const bool air = cf + 1 == A.air_factory_as || (cf + 1 >= A.air_factory_as && c[Kind::FacAir] < 1)   // AI-020 R4: an air factory in every style
 		|| (cf + 1 > A.air_factory_as && static_cast<float>(c[Kind::FacAir]) < static_cast<float>(c[Kind::FacLand]) / 2);   // DESIGN: the Lua's
 	const auto At1 = [&](Kind kind) { return o.FacAt(kind, std::max(1.0f, tops.Of(kind))); };
@@ -498,6 +528,7 @@ void Brain::Task(Team& t, int unit) {
 	if (static_cast<float>(c.fac) >= A.store_after_fac && (!c.buildingFac || static_cast<float>(c.fac) > A.store_after_fac)
 			&& TaskStore(t, unit, o, c)) return;
 	if (!c.buildingFac && t.facPending < f && TaskTech(t, unit, o, c, tops, time)) return;
+	if (TaskAirPad(t, unit, o, c)) return;
 	if (TaskFactory(t, unit, o, c, tops, time)) return;
 	if (TaskDefences(t, unit, o, c)) return;
 	if (TaskStrike(t, unit, o, c, time)) return;

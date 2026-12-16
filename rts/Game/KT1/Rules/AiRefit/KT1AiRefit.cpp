@@ -123,34 +123,35 @@ private:
 	void Send(const Carry& carry, int32_t team) {
 		for (const int32_t id : Doors::TeamUnits(team)) {
 			CUnit* u = Doors::Unit(id);
-			if (u == nullptr || state.kinds.count(u->unitDef->id) == 0 || state.refitting.count(id) != 0) continue;
+			if (u == nullptr || u->beingBuilt || carry.state.padOf.contains(id) || state.kinds.count(u->unitDef->id) == 0 || state.refitting.count(id) != 0) continue;
 			float fuel = 1, health = 1;
 			Fractions(*u, fuel, health);
 			if (!(fuel < state.values.fuel || health < state.values.health)) continue;
 			const int32_t pad = Nearest(carry, *u, team);
 			if (pad == Doors::NO_UNIT) continue;
-			state.refitting[id] = pad;
-			const float at = static_cast<float>(pad);
-			Doors::Order(*u, CMD_INSERT, {0, static_cast<float>(CMD_DOCK), 0, at}, ALT_KEY);   // refused below, as the Lua's was
-			Doors::Order(*u, CMD_STOP, {});
-			Doors::Order(*u, CMD_DOCK, {at});
+			// Insert before locking orders so the AI's own command filter accepts
+			// the dock and the existing route stays queued for departure.
+			Doors::Order(*u, CMD_INSERT, {0, static_cast<float>(CMD_DOCK), 0, static_cast<float>(pad)}, ALT_KEY);
+			if (carry.ActiveDock(pad, id)) state.refitting[id] = pad;
 		}
 	}
 	void Release(Carry& carry) {       // a pad's refitting aircraft together, once all of them are at the done fraction
-		std::map<int32_t, std::vector<int32_t>> byPad;
-		std::erase_if(state.refitting, [](const auto& e) { return Doors::Unit(e.first) == nullptr || Doors::Unit(e.second) == nullptr; });
-		for (const auto& [id, pad] : state.refitting) byPad[pad].push_back(id);
-		for (const auto& [pad, list] : byPad) {
+		std::erase_if(state.refitting, [&](const auto& e) {
+			const CUnit* aircraft = Doors::Unit(e.first);
+			const CUnit* pad = Doors::Unit(e.second);
+			return !aircraft || !pad || aircraft->team != pad->team || !carry.ActiveDock(e.second, e.first);
+		});
+		for (const auto& [pad, list] : state.Docked(carry.state.padOf)) {
 			const bool all = std::all_of(list.begin(), list.end(), [&](int32_t id) {
 				float fuel = 1, health = 1;
 				Fractions(*Doors::Unit(id), fuel, health);
-				return carry.state.padOf.count(id) != 0 && !(fuel < state.values.done) && !(health < state.values.done);
+				return !(fuel < state.values.done) && !(health < state.values.done);
 			});
 			if (!all) continue;
 			for (const int32_t id : list) {
 				state.refitting.erase(id);
 				carry.Leave(id);
-				if (CUnit* u = Doors::Unit(id)) Doors::Order(*u, CMD_STOP, {});
+				carry.FinishDock(pad, id);
 			}
 		}
 	}

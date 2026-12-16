@@ -141,6 +141,33 @@ std::vector<const Given*> Builds(const Fake& w, int cmd) {
 }
 } // namespace
 
+KT1_CASE("AI-STAGING-PAD", "14-068: engineers reserve one staging pad per completed air base, at most two") {
+	for (int n : {0, 1, 2, 3}) {
+		Fake w;
+		Brain b(w);
+		b.config = MakeConfig();
+		auto& c = b.config;
+		c.defs.resize(7);
+		c.defs[4] = MakeDef("T1-ENG-A", true);
+		c.defs[4].options = {5};
+		c.defs[5] = MakeDef("T1-AIRPAD-A", false);
+		c.defs[6] = MakeDef("T1-FAC-AIR-A", false);
+		c.values.eff_window = 10;
+		b.UseConfig();
+		b.state.started = true;
+		auto& team = b.state.teams[0];
+		for (int i = 0; i < 4; ++i) {
+			w.units[i] = {6, 0, {600 + 700.0f * static_cast<float>(i), 0, 1000}, i < n};
+			w.units[10 + i] = {4, 0, {1000, 0, 1000}};
+			team.retask[10 + i] = 0;
+		}
+		w.frame = 301;
+		b.GameFrame(w.frame);
+		const auto pads = Builds(w, -5);
+		KT1_CHECK(static_cast<int>(pads.size()) == (n > 2 ? 2 : n));
+	}
+}
+
 KT1_CASE("AI-RESOURCE-EXPANSION", "14-072: a zero land base limit still permits engineers to claim distant resources") {
 	Fake w;
 	Brain b(w);
