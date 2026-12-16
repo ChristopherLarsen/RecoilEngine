@@ -7,6 +7,7 @@
 #include "../HudKit/Format.h"
 
 #include <cmath>
+#include <map>
 #include <optional>
 
 namespace KT1::Core::HudRelations {
@@ -14,8 +15,11 @@ namespace KT1::Core::HudRelations {
 constexpr float SHARE = 0.25f;          // DESIGN: quick share, UI-SPEC 11.2 (share of my stored)
 constexpr float GIVE_DEFAULT = 0.5f;    // PLACEHOLDER: slider start (MCH-004 gift_share 0.5)
 
-inline float ShareAmount(float stored, float free, float share) {
-	return std::floor(std::min(stored * share, std::max(0.0f, free)));
+// An ally acquired during play can receive gifts without exposing their storage.
+// When room is private, quote the amount offered. The simulation applies its own cap.
+inline float ShareAmount(float stored, std::optional<float> free, float share) {
+	if (!(stored > 0 && share > 0 && share <= 1)) return 0;
+	return std::floor(std::min(stored * share, std::max(0.0f, free.value_or(stored))));
 }
 
 enum class Offer { None, From, To };
@@ -82,10 +86,10 @@ inline Page Render(const View& v) {
 	if (!v.locked) {
 		rml += std::string("<div class=\"rel-row\"><span class=\"ksmall\" id=\"rel-overflow\">Share resources: ") + onOff(v.share) + "</span>" + allied;
 		page.binds.push_back({"rel-overflow", Act::Overflow});
+		page.binds.push_back({"rel-allied", Act::AlliedVictory});
 	} else {
-		rml += std::string("<div class=\"rel-row\"><span class=\"rel-none\">Share resources: ") + onOff(v.share) + " (teams locked)</span>" + allied;
+		rml += std::string("<div class=\"rel-row\"><span class=\"rel-none\">Share resources: ") + onOff(v.share) + " (teams locked)</span></div>";
 	}
-	page.binds.push_back({"rel-allied", Act::AlliedVictory});
 	if (v.recallPending || !v.recallRefused.empty()) {
 		rml += "<div class=\"rel-row\"><span class=\"rel-none\" id=\"rel-recall\" tip=\"Surrender\" tipdesc=\""
 			+ (v.recallPending ? std::string("Your request is pending.") : Esc(v.recallRefused)) + "\">Surrender (unavailable)</span></div>";
@@ -108,7 +112,7 @@ inline Page Render(const View& v) {
 		}
 		if (!a.dead && !v.locked && a.otherAllyTeam) b.push_back({"break", "Break", Act::Break});   // AI allies too (REL-BREAK-AI)
 		row(a, b);
-		if (v.giving && v.giving->team == a.team) {
+		if (!a.dead && !a.ai && v.giving && v.giving->team == a.team) {
 			rml += HudKit::Fmt("<div class=\"rel-give\">Material <input type=\"range\" id=\"rel-sm\" min=\"0\" max=\"100\" step=\"5\" value=\"%d\"/>"
 				" Power <input type=\"range\" id=\"rel-se\" min=\"0\" max=\"100\" step=\"5\" value=\"%d\"/>"
 				"<span class=\"ksmall\" id=\"rel-gok\">Confirm</span><span class=\"ksmall\" id=\"rel-gno\">Cancel</span></div>",
@@ -145,7 +149,7 @@ inline std::string RecallLine(float framesLeft, float framesPerSecond, int yes, 
 }
 
 // Incoming alliance offers and the recall vote (UIA-097, UI-321): arrival order, the vote first, one answer per sender.
-struct Incoming { int team = -1; std::string name; bool recall = false; };
+struct Incoming { int team = -1; std::string name; bool recall = false; float sequence = 0; };
 class OfferQueue {
 public:
 	const Incoming* Front() const { return offers.empty() ? nullptr : &offers.front(); }
@@ -169,22 +173,23 @@ public:
 		else offers.erase(held);
 		return true;
 	}
-	// a standing offer seen on a scan; true: newly queued
-	bool Scan(int team, const std::string& name, bool proposes) {
-		const auto at = std::find(seen.begin(), seen.end(), team);
-		if (!proposes) {
-			if (at != seen.end()) seen.erase(at);
-			return false;
-		}
-		if (at != seen.end()) return false;
-		seen.push_back(team);
-		Push(team, name);
+	// Several offers can arrive between HUD scans. A new sequence from the
+	// same sender also catches a withdrawal and re-offer within one scan.
+	bool Scan(int team, const std::string& name, bool proposes, float sequence = 0) {
+		const auto at = seen.find(team);
+		if (at == seen.end() && !proposes) return false;
+		if (at != seen.end() && proposes && at->second == sequence) return false;
+		const auto removed = std::erase_if(offers, [team](const Incoming& o) { return !o.recall && o.team == team; });
+		if (!proposes) { seen.erase(team); return removed != 0; }
+		seen[team] = sequence;
+		const auto before = std::find_if(offers.begin(), offers.end(), [sequence](const Incoming& o) { return !o.recall && o.sequence > sequence; });
+		offers.insert(before, Incoming{team, name, false, sequence});
 		return true;
 	}
 
 private:
 	std::vector<Incoming> offers;
-	std::vector<int> seen;
+	std::map<int, float> seen;
 	bool voted = false;
 };
 

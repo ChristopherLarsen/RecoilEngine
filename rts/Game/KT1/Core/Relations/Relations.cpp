@@ -87,6 +87,15 @@ std::string State::Clean(const std::string& name) const {
 	return out.substr(0, static_cast<size_t>(std::max(0, values.nameMax)));
 }
 
+// MCH-004 R6, ORD-012 R8: the same rules apply to a transport and every passenger.
+bool GiftAllowed(const std::string& mode, bool builder, bool commander, bool capturing, int32_t owner, int32_t giver) {
+	return owner == giver && !commander && !capturing && (mode == "all" || (mode == "no_builders" && !builder));
+}
+
+bool CurrentGift(const Arrived& arrived, int32_t cmd, int32_t receiver, int32_t giver, int32_t owner) {
+	return cmd == CMD_GIVE && arrived.to == receiver && giver == owner;
+}
+
 // 09-039: the sender commits the chosen share. Only the amount that fits
 // reaches the recipient and appears in the gift notification.
 ResourceGift Gift(float giverStored, float share, float allyStored, float allyMax) {

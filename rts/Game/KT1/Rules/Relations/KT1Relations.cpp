@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <variant>
 
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
@@ -37,6 +38,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "System/Log/ILog.h"
@@ -65,6 +67,9 @@ bool BuilderKind(const UnitDef& d) { return d.IsBuilderUnit() || d.builder || d.
 bool CommandUnit(const UnitDef& d) {
 	const auto it = d.customParams.find("command_unit");
 	return it != d.customParams.end() && it->second == "1";
+}
+bool Eligible(const CUnit& u, int32_t giver, const std::string& mode) {
+	return !u.isDead && RL::GiftAllowed(mode, BuilderKind(*u.unitDef), CommandUnit(*u.unitDef), u.captureProgress > 0, u.team, giver);
 }
 int32_t OldOwner(const CUnit& u) { return static_cast<int32_t>(Doors::ParamOf(u, OLDOWNER, 0.0f)) - 1; }
 // an ally's gift is a loan: the first owner is remembered through later transfers, and forgotten when the unit is home
@@ -109,6 +114,7 @@ void Relations::Start() {
 		Relations* r = Find();
 		if (r == nullptr || u == nullptr || c.GetNumParams() < 1) return Fallback::Done;
 		const int32_t to = static_cast<int32_t>(c.GetParam(0));
+		if (c.GetNumParams() > 1 && c.GetParam(1) != static_cast<float>(u->team)) return Fallback::Done;
 		if (!r->CanGive(*u, u->team, to, MatchOptionsApi::Text("gift_units", "all"))) return Fallback::Done;
 		const auto& list = r->state.arrived;
 		if (std::none_of(list.begin(), list.end(), [u](const RL::Arrived& a) { return a.unit == u->id; })) r->state.arrived.push_back({u->id, to});
@@ -148,11 +154,21 @@ std::vector<int32_t> Relations::Teams() {
 // ------------------------------------------------------------------ relations (MCH-004 R1, R2)
 void Relations::Publish(int32_t a, int32_t b, bool on) {
 	Doors::TeamParam(a, ("mch_offer_" + std::to_string(b)).c_str(), on ? 1.0f : 0.0f, Doors::PUBLIC);
+	if (!on) return;
+	// The recipient can order several arrivals between HUD scans, even within
+	// one simulation step. Team params are saved and private by default.
+	const auto& params = teamHandler.Team(b)->modParams;
+	const auto it = params.find("mch_offer_sequence");
+	const float* last = it != params.end() ? std::get_if<float>(&it->second.value) : nullptr;
+	const float sequence = last != nullptr ? *last + 1.0f : 1.0f;
+	Doors::TeamParam(b, "mch_offer_sequence", sequence);
+	Doors::TeamParam(b, ("mch_offer_order_" + std::to_string(a)).c_str(), sequence);
 }
 
 const char* Relations::Offer(int32_t a, int32_t b, bool& done) {
 	done = false;
-	if (a == b || GaiaArmy(a) || GaiaArmy(b) || !teamHandler.IsValidTeam(b)) return "no such army";
+	if (a == b || GaiaArmy(a) || GaiaArmy(b) || !teamHandler.IsValidTeam(a) || !teamHandler.IsValidTeam(b)) return "no such army";
+	if (Out(a) || Out(b)) return "a defeated army cannot form an alliance";
 	if (state.locked) return LOCKED;
 	if (state.Offered(a, b)) return "already offered";          // one standing offer per army
 	if (state.Refuses(b, a)) {
@@ -247,6 +263,13 @@ const char* Relations::SetOverflow(int32_t team, bool on) {
 	return nullptr;
 }
 
+bool RelationsApi::MayShare(int from, int to) {
+	if (from == to || GaiaArmy(from) || GaiaArmy(to) || !teamHandler.IsValidTeam(from) || !teamHandler.IsValidTeam(to)) return false;
+	const Relations* relations = Relations::Find();
+	return RL::MayShare(teamHandler.AlliedTeams(from, to), teamHandler.AlliedTeams(to, from),
+		relations != nullptr && relations->Neutral(from, to), Out(from), Out(to));
+}
+
 void RelationsApi::BookOverflow(const Core::Economy::EconomyStep& step) {
 	Relations* relations = Relations::Find();
 	if (relations == nullptr) return;
@@ -263,7 +286,7 @@ void RelationsApi::BookOverflow(const Core::Economy::EconomyStep& step) {
 
 // ------------------------------------------------------------------ gifts (R5, R6)
 float Relations::GiveResource(int32_t giver, int32_t receiver, size_t resource, float share) {
-	if (giver == receiver || !Allied(giver, receiver) || Out(giver) || Out(receiver)) return 0;
+	if (!RelationsApi::MayShare(giver, receiver)) return 0;
 	CTeam& g = *teamHandler.Team(giver);
 	CTeam& r = *teamHandler.Team(receiver);
 	const bool metal = resource == 0;
@@ -293,15 +316,15 @@ const char* Relations::GiveUnits(int32_t giver, int32_t receiver, const std::vec
 		std::vector<int32_t> cargo;
 		bool ok = u != nullptr && CanGive(*u, giver, receiver, mode, &cargo);
 		if (ok) {
-			Lend(*u, giver, receiver);
 			Doors::Give(*u, receiver);
 			u = Doors::Unit(id);
 			if (u == nullptr || u->team != receiver) cargo.clear();
+			else Lend(*u, giver, receiver);
 			for (const int32_t c : cargo) {
 				CUnit* x = Doors::Unit(c);
 				if (x == nullptr || (x->team != giver && x->team != receiver)) continue;
-				Lend(*x, giver, receiver);
 				if (x->team != receiver) Doors::Give(*x, receiver);
+				if (CUnit* moved = Doors::Unit(c); moved != nullptr && moved->team == receiver) Lend(*moved, giver, receiver);
 			}
 			u = Doors::Unit(id);
 			ok = u != nullptr && u->team == receiver;
@@ -312,12 +335,11 @@ const char* Relations::GiveUnits(int32_t giver, int32_t receiver, const std::vec
 }
 
 bool Relations::CanGive(const CUnit& u, int32_t giver, int32_t receiver, const std::string& mode, std::vector<int32_t>* cargo) const {
-	if (u.team != giver || giver == receiver || !Allied(giver, receiver) || Out(giver) || Out(receiver)) return false;
-	if (mode == "none" || (mode == "no_builders" && BuilderKind(*u.unitDef))) return false;
-	if (CommandUnit(*u.unitDef)) return false;                  // commanders are never given (parity)
-	if (u.captureProgress > 0 || u.GetTransporter() != nullptr) return false;   // ORD-012 R8; carried units go with their transport
+	if (!RelationsApi::MayShare(giver, receiver)) return false;
+	if (!Eligible(u, giver, mode) || u.GetTransporter() != nullptr) return false;
 	int count = 1;
 	for (const CUnit::TransportedUnit& c : u.transportedUnits) {
+		if (c.unit == nullptr || !Eligible(*c.unit, giver, mode)) return false;
 		if (cargo != nullptr) cargo->push_back(c.unit->id);
 		++count;
 	}
@@ -329,7 +351,8 @@ bool Relations::CanGive(const CUnit& u, int32_t giver, int32_t receiver, const s
 			for (const int32_t a : stored->second) {
 				const CUnit* aircraft = Doors::Living(a);
 				const auto owner = carry->state.carrierOf.find(a);
-				if (aircraft == nullptr || aircraft->team != giver || owner == carry->state.carrierOf.end() || owner->second != u.id) continue;
+				if (aircraft == nullptr || owner == carry->state.carrierOf.end() || owner->second != u.id) continue;
+				if (!Eligible(*aircraft, giver, mode)) return false;
 				if (cargo != nullptr) cargo->push_back(a);
 				++count;
 			}
@@ -342,7 +365,7 @@ void Relations::QueueGive(int32_t giver, int32_t receiver, const std::vector<int
 	for (const int32_t id : units) {
 		CUnit* u = Doors::Unit(id);
 		if (u != nullptr && !u->unitDef->IsFactoryUnit() && CanGive(*u, giver, receiver, MatchOptionsApi::Text("gift_units", "all")))
-			Doors::Order(*u, RL::CMD_GIVE, {static_cast<float>(receiver)}, SHIFT_KEY);
+			Doors::Order(*u, RL::CMD_GIVE, {static_cast<float>(receiver), static_cast<float>(giver)}, SHIFT_KEY);
 	}
 }
 
@@ -354,7 +377,13 @@ void Relations::Arrivals(int32_t f, const std::string& giftMode) {
 	for (const RL::Arrived& a : list) {
 		const CUnit* u = Doors::Unit(a.unit);
 		if (u == nullptr) continue;
-		const int32_t giver = u->team;
+		// Fallback kept the order until this pass. Stop, replacement and owner
+		// changes between the two must not give away a unit on a stale request.
+		const auto& orders = Doors::Queue(*u);
+		if (orders.empty() || orders.front().GetNumParams() < 1) continue;
+		const Command& front = orders.front();
+		const int32_t giver = front.GetNumParams() > 1 ? static_cast<int32_t>(front.GetParam(1)) : u->team;
+		if (!RL::CurrentGift(a, front.GetID(), static_cast<int32_t>(front.GetParam(0)), giver, u->team)) continue;
 		const float x = u->pos.x, z = u->pos.z;
 		std::vector<int32_t> done, refused;
 		GiveUnits(giver, a.to, {a.unit}, giftMode, done, refused);

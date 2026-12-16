@@ -15,6 +15,33 @@ using KT1::Core::Registry::WalkOut;
 using KT1::Core::Registry::Writer;
 }
 
+KT1_CASE("RELATIONS-SHARE-PAIR", "overflow and manual gifts require reciprocal allied status and both armies in play") {
+	KT1_CHECK(MayShare(true, true, false, false, false));
+	KT1_CHECK(!MayShare(false, true, false, false, false));
+	KT1_CHECK(!MayShare(true, false, false, false, false));
+	KT1_CHECK(!MayShare(true, true, true, false, false));
+	KT1_CHECK(!MayShare(true, true, false, true, false));
+	KT1_CHECK(!MayShare(true, true, false, false, true));
+}
+
+KT1_CASE("RELATIONS-CARGO-GIFT", "a passenger has to satisfy the same gift policy as its transport") {
+	KT1_CHECK(GiftAllowed("all", true, false, false, 1, 1));
+	KT1_CHECK(GiftAllowed("no_builders", false, false, false, 1, 1));
+	KT1_CHECK(!GiftAllowed("no_builders", true, false, false, 1, 1));
+	KT1_CHECK(!GiftAllowed("none", false, false, false, 1, 1));
+	KT1_CHECK(!GiftAllowed("all", false, true, false, 1, 1));
+	KT1_CHECK(!GiftAllowed("all", false, false, true, 1, 1));
+	KT1_CHECK(!GiftAllowed("all", false, false, false, 2, 1));
+}
+
+KT1_CASE("RELATIONS-QUEUED-GIFT", "a queued gift still needs the same owner, order and recipient when it executes") {
+	const Arrived reached{10, 2};
+	KT1_CHECK(CurrentGift(reached, CMD_GIVE, 2, 1, 1));
+	KT1_CHECK(!CurrentGift(reached, 0, 2, 1, 1));
+	KT1_CHECK(!CurrentGift(reached, CMD_GIVE, 3, 1, 1));
+	KT1_CHECK(!CurrentGift(reached, CMD_GIVE, 2, 1, 3));
+}
+
 KT1_CASE("RELATIONS-GIFT", "09-039: the chosen share is debited even if the ally lacks room") {
 	const auto enough = Gift(100, 0.5f, 0, 1000);
 	const auto partial = Gift(100, 0.5f, 980, 1000);

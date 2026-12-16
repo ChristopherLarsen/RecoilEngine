@@ -15,7 +15,7 @@
 
 namespace KT1::Core::Relations {
 
-constexpr int32_t CMD_GIVE = 39408;    // DESIGN: the queued give order; params: the receiving army
+constexpr int32_t CMD_GIVE = 39408;    // DESIGN: queued give order, receiver and original giver (legacy orders only have receiver)
 constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (3: the neutral pairs, 15-003; 4: an abandoned army's hand-over mode and commander fate, recheck 01-019)
 constexpr float ABANDON_EXPLODE_S = 3;    // PARITY: AbandonedArmyGracePeriod, before an abandoned army's commanders explode
 constexpr float ABANDON_SHARE_S = 10;     // PARITY: EndGameGracePeriod, before an abandoned army's other units are handed over
@@ -109,6 +109,11 @@ struct State {
 };
 
 struct ResourceGift { float spent = 0, received = 0; };
+inline bool MayShare(bool allied, bool alliedBack, bool neutral, bool giverOut, bool receiverOut) {
+	return allied && alliedBack && !neutral && !giverOut && !receiverOut;
+}
+bool GiftAllowed(const std::string& mode, bool builder, bool commander, bool capturing, int32_t owner, int32_t giver);
+bool CurrentGift(const Arrived& arrived, int32_t cmd, int32_t receiver, int32_t giver, int32_t owner);
 ResourceGift Gift(float giverStored, float share, float allyStored, float allyMax);
 // R4: record the final settlement, including the first tick and the tick after a gift.
 void Book(Books& b, size_t resource, float stored, float wasted, float given);

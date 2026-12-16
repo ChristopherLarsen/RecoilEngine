@@ -26,6 +26,8 @@ KT1_CASE("HUD-RELATIONS-SHARE", "a gift is a whole share of the store, within th
 	KT1_CHECK_EQ(ShareAmount(1001.0f, 5000.0f, SHARE), 250.0f);
 	KT1_CHECK_EQ(ShareAmount(1000.0f, 99.5f, SHARE), 99.0f);
 	KT1_CHECK_EQ(ShareAmount(1000.0f, -1.0f, SHARE), 0.0f);
+	KT1_CHECK_EQ(ShareAmount(1000.0f, std::nullopt, SHARE), 250.0f);   // a new alliance keeps its capacity private
+	KT1_CHECK_EQ(ShareAmount(1000.0f, std::nullopt, 1.5f), 0.0f);
 }
 KT1_CASE("HUD-RELATIONS-PAGE", "rows, escaped names, locked teams, AI and dead armies, and the draw offer") {
 	auto v = Two();
@@ -35,6 +37,7 @@ KT1_CASE("HUD-RELATIONS-PAGE", "rows, escaped names, locked teams, AI and dead a
 	v.locked = true;
 	page = Render(v);
 	KT1_CHECK(!Binds(page, Act::Break) && !Binds(page, Act::OfferAlliance) && !Binds(page, Act::Overflow) && Has(page.rml, "(teams locked)"));
+	KT1_CHECK(!Binds(page, Act::AlliedVictory) && !Has(page.rml, "Allied victory"));
 	v = Two();
 	v.enemies[0].ai = true;
 	page = Render(v);
@@ -45,6 +48,8 @@ KT1_CASE("HUD-RELATIONS-PAGE", "rows, escaped names, locked teams, AI and dead a
 	KT1_CHECK(Has(Render(v).rml, "value=\"50\"") && Binds(Render(v), Act::GiveConfirm));
 	v.giftsOff = true;
 	KT1_CHECK(!Binds(Render(v), Act::GiveUnits) && Has(Render(v).rml, "Give units (off)"));
+	v.allies[0].dead = true;
+	KT1_CHECK(!Binds(Render(v), Act::GiveConfirm) && !Binds(Render(v), Act::GiveResources));
 }
 KT1_CASE("HUD-RELATIONS-QUEUE", "offers answer in order, one per sender, and the recall vote comes first") {
 	OfferQueue q;
@@ -57,6 +62,27 @@ KT1_CASE("HUD-RELATIONS-QUEUE", "offers answer in order, one per sender, and the
 	KT1_CHECK(q.Answer()->team == 4);
 	KT1_CHECK(q.Empty() && !q.Answer());
 	KT1_CHECK(!q.Scan(3, "Three", false) && q.Scan(3, "Three", true));
+}
+
+KT1_CASE("HUD-RELATIONS-ARRIVAL", "offers detected in one scan follow arrival order and a fast re-offer is a new request") {
+	OfferQueue q;
+	KT1_CHECK(q.Scan(1, "One", true, 2) && q.Scan(5, "Five", true, 1));
+	KT1_CHECK(q.Front() && q.Front()->team == 5);
+	q.Answer();
+	KT1_CHECK(!q.Scan(5, "Five", true, 1) && q.Scan(5, "Five", true, 3));
+	KT1_CHECK(q.Front() && q.Front()->team == 1);
+	q.Answer();
+	KT1_CHECK(q.Front() && q.Front()->team == 5);
+}
+
+KT1_CASE("HUD-RELATIONS-RESOLVED", "withdrawn and mutually accepted offers leave the queue without disturbing a vote") {
+	OfferQueue q;
+	KT1_CHECK(q.Scan(3, "Three", true) && q.Scan(4, "Four", true));
+	KT1_CHECK(q.Recall(true) && q.Scan(3, "Three", false));
+	KT1_CHECK(q.Front() && q.Front()->recall);
+	KT1_CHECK(q.Recall(false) && q.Front() && q.Front()->team == 4);
+	KT1_CHECK(q.Scan(4, "Four", false) && q.Empty());
+	KT1_CHECK(q.Scan(3, "Three", true) && q.Front() && q.Front()->team == 3);
 }
 
 KT1_CASE("HUD-RELATIONS-RECALL-KEY", "18-040: only the current recall can be answered, once, ahead of alliance offers") {

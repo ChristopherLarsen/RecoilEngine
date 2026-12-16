@@ -27,7 +27,8 @@ void Book::Reset() {
 	fresh.oneSide = s.oneSide;
 	fresh.test = test;
 	s = fresh;
-	for (const int32_t t : w.Teams()) s.inPlay.insert(t);
+	Begin(s.mode);
+	s.oneSide = fresh.oneSide;   // a fixture reset keeps the original match layout
 }
 
 void Book::Begin(const std::string& mode) {
@@ -36,9 +37,21 @@ void Book::Begin(const std::string& mode) {
 	bool together = true;   // 15-006: split allyteams count as one side while all are allied both ways
 	for (size_t i = 0; i < teams.size(); ++i) {
 		s.inPlay.insert(teams[i]);
+		// MCH-002 R3: only a starting teammate opts an army in. A later alliance
+		// leaves both choices alone until the respective players change them.
+		const bool onTeam = std::any_of(teams.begin(), teams.end(), [&](int32_t t) {
+			return t != teams[i] && !w.Civilian(t) && w.Allied(teams[i], t);
+		});
+		w.Param(teams[i], "mch_allied_victory", onTeam ? 1.0f : 0.0f, false);
 		for (size_t j = i + 1; j < teams.size(); ++j) together = together && w.Allied(teams[i], teams[j]);
 	}
 	s.oneSide = together;   // DESIGN: a match begun with one side: nobody to beat, no victory
+}
+
+bool Book::SetAlliedVictory(int32_t team, bool on, bool locked) {
+	if (locked || s.endingAt || !s.inPlay.count(team)) return false;
+	w.Param(team, "mch_allied_victory", on ? 1.0f : 0.0f, false);
+	return true;
 }
 
 bool Book::Human(int32_t t) const {
@@ -328,7 +341,8 @@ void Book::Victory(int32_t f, bool alliedVictory) {
 	if (s.mode == "open" || s.oneSide) return;   // R4: open play never ends by itself
 	bool together = true;
 	for (size_t i = 0; i < list.size(); ++i) for (size_t j = i + 1; j < list.size(); ++j) together = together && w.Allied(list[i], list[j]);
-	if (!together || !(list.size() == 1 || alliedVictory)) { s.proposal.reset(); return; }
+	const bool consent = list.size() == 1 || (alliedVictory && std::all_of(list.begin(), list.end(), [&](int32_t t) { return w.AlliedVictory(t); }));
+	if (!together || !consent) { s.proposal.reset(); return; }
 	if (!s.proposal || s.proposal->set != list) {
 		std::set<int32_t> winners;
 		for (const int32_t t : list) winners.insert(w.AllyTeam(t));

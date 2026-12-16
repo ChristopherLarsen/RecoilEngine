@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/HudRelations/Rules.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudScoreReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "System/Input/KeyInput.h"
 
@@ -126,9 +127,22 @@ private:
 	bool OfferTo(int team) const { return M::IsOne(M::TeamParam(L, M::MyTeam(), "mch_offer_" + std::to_string(team))); }
 
 	float Amount(bool metal, int team, float share) const {
+		const auto army = M::Army(team);
+		if (!Available() || !army || team == M::MyTeam() || !army->mutual || army->dead || army->gaia) return 0;
 		const auto mine = M::Resources(L, M::MyTeam(), metal);
 		const auto theirs = M::Resources(L, team, metal);
-		const float free = theirs ? std::max(0.0f, theirs->capacity - theirs->current) : 0.0f;
+		std::optional<float> free;
+		if (theirs) free = theirs->capacity - theirs->current;
+		else if (const auto score = ReadHudScore(L, Core::HudScore::Mode::Net, false, false)) {
+			// Split ally teams can see their mutual allies' economy on the score
+			// board, even though the private team-resource read is unavailable.
+			for (const auto& row: score->rows) {
+				if (row.team != team || !row.ally || row.dead) continue;
+				const auto& resource = row.resources[metal ? 0 : 1];
+				if (resource.store) free = resource.capacity - *resource.store;
+				break;
+			}
+		}
 		return R::ShareAmount(mine ? mine->current : 0.0f, free, share);
 	}
 	// the gadget moves the amount and announces it; the return is the expected amount
@@ -140,16 +154,23 @@ private:
 	}
 	void AskGiveUnits(int team) {
 		const auto army = M::Army(team);
+		if (!Available() || !army || team == M::MyTeam() || !army->mutual || army->dead || army->gaia) return;
+		giveTeam = team;
+		giveList.clear();
+		for (const int id: M::Selection()) giveList += (giveList.empty() ? "" : ",") + std::to_string(id);
+		if (giveList.empty()) return;
 		giveQueued = KeyInput::GetKeyModState(KMOD_SHIFT) != 0;   // shift: each unit is given when it gets there
-		Call("WG.hudNative.Confirm", {"Give the selected units to " + (army ? army->name : "Army " + std::to_string(team)) + (giveQueued ? " after their orders?" : "?"),
+		Call("WG.hudNative.Confirm", {"Give the selected units to " + army->name + (giveQueued ? " after their orders?" : "?"),
 			std::string(NAME), std::string("giveunits"), static_cast<float>(team)});
 	}
-	void GiveUnits(int team) const {
-		std::string list;
-		for (const int id: M::Selection()) list += (list.empty() ? "" : ",") + std::to_string(id);
-		if (!list.empty()) Message(giveQueued ? "givequeued" : "giveunits", std::to_string(team) + ":" + list);
+	void GiveUnits(int team) {
+		if (team != giveTeam || giveList.empty() || !Available()) return;
+		Message(giveQueued ? "givequeued" : "giveunits", std::to_string(team) + ":" + giveList);
+		giveList.clear();
 	}
 
+	int giveTeam = -1;
+	std::string giveList;   // selection at the time of the confirmation prompt
 	bool giveQueued = false;
 
 	void Close() {
@@ -177,7 +198,8 @@ private:
 		v.locked = Locked();
 		v.giftsOff = M::String(M::GameParam("mch_gift_units")) == "none";
 		v.share = M::IsOne(M::TeamParam(L, me, "mch_overflow"));
-		const auto allied = M::GameParam("mch_allied_victory");
+		auto allied = M::TeamParam(L, me, "mch_allied_victory");
+		if (std::holds_alternative<std::monostate>(allied)) allied = M::GameParam("mch_allied_victory");
 		v.alliedVictory = std::holds_alternative<std::monostate>(allied) || M::IsOne(allied);
 		v.draw = M::IsOne(M::TeamParam(L, me, "mch_draw_offer"));
 		v.control = M::String(M::GameParam("mch_army_control"));
@@ -288,8 +310,9 @@ private:
 		if (Locked() || !Available()) return;
 		for (const auto& army: M::Armies()) {
 			if (army.team == M::MyTeam() || army.gaia) continue;
-			const bool proposes = !army.dead && !army.ai && OfferFrom(army.team) && army.allyTeam != M::MyAllyTeam();
-			if (queue.Scan(army.team, army.name, proposes)) ShowOffer();
+			const bool proposes = !army.dead && !army.ai && !army.mutual && OfferFrom(army.team) && army.allyTeam != M::MyAllyTeam();
+			const float sequence = proposes ? M::Float(M::TeamParam(L, M::MyTeam(), "mch_offer_order_" + std::to_string(army.team)), 0.0f) : 0.0f;
+			if (queue.Scan(army.team, army.name, proposes, sequence)) ShowOffer();
 		}
 	}
 	// Enter (and keypad Enter) accepts, Esc rejects; the widget has asked about text focus and the modal

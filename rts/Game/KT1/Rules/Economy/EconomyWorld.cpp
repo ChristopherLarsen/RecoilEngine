@@ -111,7 +111,7 @@ bool EngineWorld::Passes(int32_t team) const {
 }
 
 bool EngineWorld::Takes(int32_t from, int32_t to) const {
-	return teamHandler.AlliedTeams(from, to) && !teamHandler.Team(to)->isDead;
+	return RelationsApi::MayShare(from, to);
 }
 
 // KT1 hot

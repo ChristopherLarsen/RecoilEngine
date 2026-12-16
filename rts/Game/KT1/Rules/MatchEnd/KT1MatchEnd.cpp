@@ -117,6 +117,13 @@ public:
 	bool HasAI(int32_t t) const override { return skirmishAIHandler.HasSkirmishAIsInTeam(t); }
 	int32_t AllyTeam(int32_t t) const override { return teamHandler.AllyTeam(t); }
 	bool Allied(int32_t a, int32_t b) const override { return a == b || (teamHandler.AlliedTeams(a, b) && teamHandler.AlliedTeams(b, a)); }
+	bool AlliedVictory(int32_t team) const override {
+		const auto& params = teamHandler.Team(team)->modParams;
+		const auto it = params.find("mch_allied_victory");
+		if (it == params.end()) return true;   // older saves used only the match option
+		const float* on = std::get_if<float>(&it->second.value);
+		return on != nullptr && *on == 1;
+	}
 	bool Civilian(int32_t t) const override {
 		const LuaRulesParams::Params& params = teamHandler.Team(t)->modParams;
 		const auto it = params.find("mch_civilian");
@@ -308,13 +315,12 @@ bool MatchEnd::AlliedVictory(int32_t team, bool on) {
 		LOG("[M1] allied victory change ignored: the victory is confirmed");
 		return false;
 	}
-	if (MatchOptionsApi::Get("team_lock") == Core::MatchOptions::Value::Bool(true)) {
+	const bool locked = MatchOptionsApi::Yes("team_lock");
+	if (locked) {
 		LOG("[M1] allied victory change ignored: team_lock is on");
 		return false;
 	}
-	if (state.inPlay.count(team) == 0) return false;
-	MatchOptionsApi::Request("allied_victory", Core::MatchOptions::Value::Bool(on));
-	return true;
+	return Asked(*this).book.SetAlliedVictory(team, on, locked);
 }
 
 // Lua's "^mch:([%a_]+):?(.*)$"

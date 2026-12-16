@@ -71,6 +71,7 @@ public:
 	virtual bool HasAI(int32_t team) const = 0;
 	virtual int32_t AllyTeam(int32_t team) const = 0;
 	virtual bool Allied(int32_t a, int32_t b) const = 0;                  // both ways
+	virtual bool AlliedVictory(int32_t team) const = 0;                   // this army's own consent, saved with its team
 	virtual bool Civilian(int32_t team) const = 0;
 	virtual bool AnyBuilt(int32_t team, int32_t any, int32_t never) const = 0;   // a built unit of any of the kinds (0: any kind) and none of `never`
 	virtual void DestroyAll(int32_t team) = 0;
@@ -91,6 +92,7 @@ public:
 	Book(State& state, World& world) : s(state), w(world) {}
 	void Begin(const std::string& mode);                                 // the match's armies
 	void Reset();
+	bool SetAlliedVictory(int32_t team, bool on, bool locked);
 	bool Human(int32_t team) const;
 	std::string EndHow(const std::vector<int32_t>& winners) const;
 	const char* Draw(int32_t team, bool on, int32_t f);                  // nullptr: done, else why not

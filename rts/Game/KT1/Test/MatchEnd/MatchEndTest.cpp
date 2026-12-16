@@ -26,6 +26,7 @@ struct Fake final : World {
 	bool HasAI(int32_t t) const override { return ai.count(t) > 0; }
 	int32_t AllyTeam(int32_t t) const override { return t; }
 	bool Allied(int32_t a, int32_t b) const override { return a == b || friends.count({a, b}) > 0 || friends.count({b, a}) > 0; }
+	bool AlliedVictory(int32_t t) const override { return nums.at({t, "mch_allied_victory"}) == 1; }
 	bool Civilian(int32_t) const override { return false; }
 	bool AnyBuilt(int32_t t, int32_t, int32_t) const override { return alive.count(t) > 0; }
 	void DestroyAll(int32_t t) override { told += " kill" + std::to_string(t); }
@@ -74,6 +75,31 @@ KT1_CASE("MATCHEND-ALLIED", "allies win together only with allied victory on") {
 	KT1_CHECK(!s.proposal);
 	b.Frame(2, false, true);
 	KT1_CHECK(s.proposal && s.proposal->set == std::vector<int32_t>({0, 1}));
+}
+
+KT1_CASE("MATCHEND-CONSENT", "MCH-002 R3: each starting ally opts in separately and one withdrawal cancels a proposal") {
+	State s;
+	s.values = Set();
+	Fake w;
+	w.friends = {{0, 1}};
+	Book b(s, w);
+	b.Begin("command");
+	KT1_CHECK(w.AlliedVictory(0) && w.AlliedVictory(1) && !w.AlliedVictory(2));
+	KT1_CHECK(!b.SetAlliedVictory(0, false, true) && w.AlliedVictory(0));
+	w.friends.insert({0, 2});
+	w.friends.insert({1, 2});
+	b.Frame(1, false, true);
+	KT1_CHECK(!s.proposal && b.SetAlliedVictory(2, true, false));
+	b.Frame(2, false, true);
+	KT1_CHECK(s.proposal && b.SetAlliedVictory(1, false, false));
+	KT1_CHECK(b.SetAlliedVictory(0, true, false) && !w.AlliedVictory(1));
+	b.Frame(3, false, true);
+	KT1_CHECK(!s.proposal);
+	w.alive.erase(1);
+	b.Frame(4, false, true);
+	KT1_CHECK(s.proposal && s.proposal->frame == 4 && !b.SetAlliedVictory(1, true, false));
+	b.Frame(6, false, true);
+	KT1_CHECK(s.endingAt && !b.SetAlliedVictory(0, false, false));
 }
 
 KT1_CASE("MATCHEND-RECALL", "a vote of two needs both; passed, the army is out at the next check (MCH-020)") {
