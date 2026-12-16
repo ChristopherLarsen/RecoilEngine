@@ -415,6 +415,8 @@ bool CanLand(const CUnit& u, float x, float z) {
 	const MoveDef* md = u.moveDef;
 	if (!AB::LandingAxisFits(x, mapDims.mapx, md ? md->xsizeh : 0, md ? md->xsizeHi : 0, SQUARE_SIZE)
 		|| !AB::LandingAxisFits(z, mapDims.mapy, md ? md->zsizeh : 0, md ? md->zsizeHi : 0, SQUARE_SIZE)) return false;
+	if (!AB::LandingInBounds(Core::TerrainTypes::PathBounds(), x, z, md ? md->xsizeh : 0, md ? md->xsizeHi : 0,
+		md ? md->zsizeh : 0, md ? md->zsizeHi : 0, SQUARE_SIZE)) return false;
 	if (md == nullptr) return true;   // no move class (air): the bounds are the only rule
 	const float3 pos(x, CGround::GetHeightReal(x, z), z);
 	MoveTypes::CheckCollisionQuery query(md, pos);
@@ -430,6 +432,7 @@ bool Abilities::Teleport(int32_t id, const TaskNow& t) {
 	const AB::Values& v = state.values;
 	CUnit* u = Doors::Unit(id);
 	const float me = static_cast<float>(id);
+	if (u == nullptr || u->isDead) return false;
 	const AB::Landing land = AB::FindLanding(t.x, t.z, [u](float x, float z) { return CanLand(*u, x, z); });
 	if (!land.found) return false;
 	const float lx = land.x, lz = land.z;

@@ -60,6 +60,18 @@ KT1_CASE("13-064-C", "the search is the same every time and stops after the prob
 	KT1_CHECK(a.found && a.x == b.x && a.z == b.z);
 }
 
+KT1_CASE("13-064-BOUNDS", "landing probes keep every occupied square inside scripted map limits") {
+	const KT1::Core::TerrainTypes::PlayableRect area{true, 32, 32, 96, 96};
+	const auto fits = [&](float x, float z) { return LandingInBounds(area, x, z, 2, 1, 1, 1, 8); };
+	KT1_CHECK(!fits(40, 40) && fits(48, 40));
+	KT1_CHECK(!fits(80, 88) && !fits(88, 80));
+	KT1_CHECK(!LandingInBounds(area, 96, 64, 0, 0, 0, 0, 8));
+	const Landing l = FindLanding(40, 48, fits);
+	KT1_CHECK(l.found && l.x == 48 && fits(l.x, l.z));
+	KT1_CHECK(!FindLanding(40, 48, fits, 1).found);
+	KT1_CHECK(LandingInBounds({}, 40, 40, 2, 1, 1, 1, 8));
+}
+
 KT1_CASE("13-064-EDGE", "reject clipped footprints and do not pass invalid points to a terrain query") {
 	KT1_CHECK(!LandingAxisFits(0, 16, 1, 1, 8));
 	KT1_CHECK(LandingAxisFits(8, 16, 1, 1, 8));

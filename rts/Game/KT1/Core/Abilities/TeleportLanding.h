@@ -7,6 +7,8 @@
 #include <cmath>
 #include <functional>
 
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
+
 namespace KT1::Core::Abilities {
 
 constexpr int TELEPORT_ORDER = 39260;
@@ -42,6 +44,14 @@ struct Landing { bool found = false; float x = 0, z = 0; };
 // be used to land, even if every remaining square is empty.
 inline bool LandingAxisFits(float position, int cells, int low, int high, int cellSize) {
 	return position >= static_cast<float>(low * cellSize) && position < static_cast<float>((cells - high) * cellSize);
+}
+
+// Test the same asymmetric move squares against scripted map limits as
+// against the full map above. An even footprint has an extra low square.
+inline bool LandingInBounds(const TerrainTypes::PlayableRect& area, float x, float z,
+	int lowX, int highX, int lowZ, int highZ, int cellSize) {
+	return area.Contains(x - lowX * cellSize, z - lowZ * cellSize)
+		&& area.Contains(x + highX * cellSize, z + highZ * cellSize);
 }
 
 // free(x, z): the unit may stand there (on the map, ground it can use, nothing in the way). Tries the spot, then
