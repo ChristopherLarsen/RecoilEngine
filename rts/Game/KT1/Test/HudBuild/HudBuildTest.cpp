@@ -69,7 +69,44 @@ KT1_CASE("HUD-BUILD-QUEUE-TAGS", "a cell targets its own tail, a build icon only
 	AppendBuild(runs, -1, 14);
 	KT1_CHECK(runs.size() == 1 && RemoveTags(runs, 1, 2) == std::vector<float>({14, 12}));
 }
+KT1_CASE("HUD-BUILD-QUEUE-STALE", "a drag or click cannot edit the replacement for a row that has changed") {
+	std::vector<TaggedRun> runs{{4, {10}}, {5, {11, 12}}, {4, {13}}};
+	const auto first = QueueCell::Production(17, 1, runs[0]);
+	const auto second = QueueCell::Production(17, 2, runs[1]);
+	const auto last = QueueCell::Production(17, 3, runs[2]);
+	KT1_CHECK(first.unit == 17 && first.Matches(runs) && second.Matches(runs) && last.Matches(runs));
+	AppendBuild(runs, 5, 14); // temporary WAIT is not a change of build order
+	KT1_CHECK(first.Matches(runs) && last.Matches(runs));
+	AppendBuild(runs, -4, 15);
+	KT1_CHECK(!last.Matches(runs));
+	runs[1].tags = {12, 16};
+	KT1_CHECK(!second.Matches(runs));
+	runs.erase(runs.begin(), runs.begin() + 2);
+	runs.front().tags.pop_back();
+	KT1_CHECK(!first.Matches(runs) && !second.Matches(runs) && !last.Matches(runs));
+}
+KT1_CASE("HUD-BUILD-QUEUE-MOVE", "BLD-007 A, B, C and H preserve the active job, counts and merged neighbours") {
+	const std::vector<Run> runs{{4, 1}, {1, 3}, {2, 2}, {3, 1}};
+	const auto earlier = Reorder(runs, 4, 2);
+	KT1_CHECK(earlier && !earlier->drop.contains(4) && earlier->requeue == std::vector<int>({3, 1, 1, 1, 2, 2}));
+	const auto later = Reorder(runs, 2, 4);
+	KT1_CHECK(later && !later->drop.contains(4) && later->requeue == std::vector<int>({2, 2, 3, 1, 1, 1}));
+	const auto click = Add(runs, 2, Decrease(false, true, 4));
+	KT1_CHECK(!click.drop.contains(1) && click.requeue == std::vector<int>({1, 1, 1, 1, 2, 2, 3}));
+	const auto merged = Reorder({{4, 1}, {1, 5}, {2, 1}}, 2, 3);
+	KT1_CHECK(merged && merged->drop.at(1) == 5 && merged->requeue == std::vector<int>({2, 1, 1, 1, 1, 1}));
+}
+KT1_CASE("HUD-BUILD-CONTROLS", "production buttons ignore extra mouse buttons and mixed selection pause excludes ordinary units") {
+	KT1_CHECK(QueueButton(0) && QueueButton(1) && !QueueButton(2) && !QueueButton(-1));
+	HK::Def engineer, factory, commander, soldier;
+	engineer.builder = true;
+	factory.factory = true;
+	commander.params["command_unit"] = "1";
+	KT1_CHECK(Pausable(engineer) && Pausable(factory) && Pausable(commander) && !Pausable(soldier));
+}
 KT1_CASE("HUD-BUILD-UPGRADES", "chains, prerequisites, the confirmation and the skipped steps") {
+	KT1_CHECK(SlotRemoval(39251) && SlotRemoval(39252) && SlotRemoval(39253));
+	KT1_CHECK(!SlotRemoval(39201) && !SlotRemoval(39250) && !SlotRemoval(39254) && !SlotRemoval(39260));
 	Upgrades u;
 	u.all = {{"Arm", "left", ""}, {"Big arm", "left", "Arm"}, {"Gun", "left", ""}};
 	KT1_CHECK(u.Chain("Big arm") == std::vector<std::string>({"Arm", "Big arm"}));

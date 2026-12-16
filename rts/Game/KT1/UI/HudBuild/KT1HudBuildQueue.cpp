@@ -116,7 +116,7 @@ std::string HudBuild::FactoryQueue(int f, size_t producers) {
 		if (const auto lex = HudIcons::Lexicon(run.def, ICON); !lex.empty()) body = "<div class=\"bicon\">" + lex + "</div>";
 		rml += "<div class=\"bcell\" id=\"" + CellId(i) + "\">" + (n > 1 ? Fmt("<span class=\"count\">%d</span>", n) : std::string()) + body + marks + "</div>";
 		if (ahead) *ahead -= n;
-		queue.push_back({f, i, run.def, -1});
+		queue.push_back(QueueCell::Production(f, i, run));
 	}
 	if (ahead) rml += UpgradeCell(f, state);
 	if (more > 0) rml += Fmt("<div class=\"qmore\" id=\"bq-more\">(...) + %d</div>", more);
@@ -124,12 +124,11 @@ std::string HudBuild::FactoryQueue(int f, size_t producers) {
 	return rml;
 }
 
-// a single selected command unit with queued upgrades (CMD-007; UI-226): its whole order queue in order
+// CMD-007, UI-226: commanders and deputies with their own upgrade sets.
 std::optional<int> HudBuild::CommandQueueUnit() const {
 	const auto sel = M::Selection();
 	if (sel.size() != 1) return std::nullopt;
-	const auto* def = U::Of(L, sel.front());
-	if (def == nullptr || !def->CommandUnit()) return std::nullopt;
+	if (SetOf(sel.front()).all.empty()) return std::nullopt;
 	for (const auto& o: U::Orders(L, sel.front())) if (Installing(o.id)) return sel.front();
 	return std::nullopt;
 }
@@ -137,7 +136,9 @@ std::string HudBuild::CommandQueue() {
 	const auto unit = CommandQueueUnit();
 	if (!unit) return {};
 	std::string rml;
-	const auto orders = U::Orders(L, *unit);
+	auto orders = U::Orders(L, *unit);
+	// UI-226: slot removal is part of a replacement, not a separate editable job.
+	std::erase_if(orders, [](const auto& order) { return B::SlotRemoval(order.id); });
 	const auto buttons = U::Buttons(*unit);
 	for (int i = 1; i <= static_cast<int>(orders.size()); ++i) {
 		const auto& o = orders[i - 1];
@@ -152,18 +153,19 @@ std::string HudBuild::CommandQueue() {
 		} else if (const auto known = U::CommandName(o.id); !known.empty()) name = known;
 		rml += std::string("<div class=\"bcell qcmd") + (upgrade ? " upg" : "") + "\" id=\"" + CellId(i) + "\" tip=\""
 			+ Esc(upgrade ? name + " \xC2\xB7 click: remove" : name) + "\"><div class=\"blabel\">" + Esc(upgrade ? name : std::string()) + "</div></div>";
-		queue.push_back({*unit, 0, 0, static_cast<int>(o.tag)});
+		queue.push_back({*unit, 0, 0, upgrade ? static_cast<int>(o.tag) : -1});
 	}
 	if (queueAll && orders.size() > B::QUEUE_MAX) rml += "<div class=\"qmore\" id=\"bq-more\">less</div>";
 	return rml;
 }
 
 void HudBuild::Queue() {
+	if (drag) return; // keep the hit targets and their order identities together until release
 	const auto producers = Producers();
 	queue.clear();
 	auto rml = producers.empty() ? CommandQueue() : FactoryQueue(producers.front(), producers.size());
 	if (rml.empty() && !producers.empty()) rml = "<div class=\"qnote\">Queue empty</div>";
-	if (lastQueue != rml && !drag) {              // a drag keeps its cells until the release
+	if (lastQueue != rml) {
 		lastQueue = rml;
 		if (auto* e = HudKit::El("build-queue")) e->SetInnerRML(rml);
 		QueueListeners();
@@ -177,25 +179,28 @@ void HudBuild::Queue() {
 
 void HudBuild::QueueListeners() {
 	OnClick("bq-more", [this] { queueAll = !queueAll; dirty = true; });   // UI-T11
-	On("bq-u", "mousedown", [this](const Rml::Dictionary&) {
+	On("bq-u", "mousedown", [this](const Rml::Dictionary& parameters) {
+		if (drag || !B::QueueButton(MouseButton(parameters))) return;
 		U::Give(L, Producers(), UPGRADE_ORDER, {}, U::RIGHT);
 		dirty = true;
 	});
 	for (int i = 1; i <= static_cast<int>(queue.size()); ++i) {
 		On(CellId(i), "mousedown", [this, i](const Rml::Dictionary& parameters) {
-			if (i > static_cast<int>(queue.size())) return;
+			const int button = MouseButton(parameters);
+			if (drag || !B::QueueButton(button) || i > static_cast<int>(queue.size())) return;
 			const auto q = queue[i - 1];
+			if (!U::Selected(q.unit)) return;
 			if (q.tag >= 0) {                     // a command unit's entry
 				U::Give(L, {q.unit}, U::CMD_REMOVE_ID, {static_cast<float>(q.tag)});
 				dirty = true;
 				return;
 			}
-			const int button = MouseButton(parameters);
+			if (q.run == 0) return; // command queue position marker
 			if (button == 0 && ProfileIs("dragqueue", true)) DragPress(i);   // OPT-DRAGQUEUE: click or drag on release
 			else ClickQueue(q, button);
 		});
-		On(CellId(i), "mouseup", [this](const Rml::Dictionary&) {
-			if (drag) DragRelease();
+		On(CellId(i), "mouseup", [this](const Rml::Dictionary& parameters) {
+			if (drag && MouseButton(parameters) == 0) DragRelease();
 		});
 		On(CellId(i), "mouseover", [this, i](const Rml::Dictionary&) {
 			DragOver(i);
@@ -213,12 +218,16 @@ void HudBuild::Controls() {
 	const auto producers = Producers();
 	const bool factories = !producers.empty() && producers.size() == sel.size();
 	const bool repeat = factories && All(producers, &HudBuild::RepeatOn);
-	const bool pause = All(sel, &HudBuild::Paused);
-	std::string rml = std::string("<div class=\"cbtn") + (producers.empty() ? " disabled" : "") + "\" id=\"bk-clear\" tip=\"Stop production and clear the list\">X</div>"
+	const auto pausable = PausableUnits();
+	const bool pause = All(pausable, &HudBuild::Paused);
+	const bool production = !producers.empty() && type == B::BUILD;
+	std::string rml;
+	if (production) rml = std::string("<div class=\"cbtn\" id=\"bk-clear\" tip=\"Stop production and clear the list\">X</div>")
 		+ "<div class=\"cbtn" + (repeat ? " on" : "") + (factories ? "" : " disabled")
-		+ "\" id=\"bk-repeat\" tip=\"Repeat the queue\" tipaction=\"repeat\"><div class=\"ti ic-repeat\"></div></div>"
-		+ "<div class=\"cbtn" + (pause ? " on" : "") + "\" id=\"bk-pause\" tip=\"Pause production\" tipaction=\"pauseunit\"><div class=\"ti ic-pause\"></div></div>";
-	if (canSaveQueue) rml += "<div class=\"cbtn\" id=\"bk-ptpl\" tip=\"Save this queue as a production template\"><div class=\"ti ic-tpl\"></div></div>";
+		+ "\" id=\"bk-repeat\" tip=\"Repeat the queue\" tipaction=\"repeat\"><div class=\"ti ic-repeat\"></div></div>";
+	rml += std::string("<div class=\"cbtn") + (pause ? " on" : "") + (pausable.empty() ? " disabled" : "")
+		+ "\" id=\"bk-pause\" tip=\"Pause production\" tipaction=\"pauseunit\"><div class=\"ti ic-pause\"></div></div>";
+	if (production && canSaveQueue) rml += "<div class=\"cbtn\" id=\"bk-ptpl\" tip=\"Save this queue as a production template\"><div class=\"ti ic-tpl\"></div></div>";
 	auto* e = HudKit::El("build-ctrl");
 	if (e == nullptr || lastControls == rml) return;
 	lastControls = rml;
@@ -229,7 +238,7 @@ void HudBuild::Controls() {
 	});
 	OnClick("bk-repeat", [this] { ToggleRepeat(); });
 	OnClick("bk-pause", [this] { TogglePause(); });
-	Class("build-ctrl", "tpl", canSaveQueue);
+	Class("build-ctrl", "tpl", production && canSaveQueue);
 	OnClick("bk-ptpl", [this] {
 		Call("WG.hudTemplates.SaveQueue");
 		dirty = true;
@@ -258,7 +267,7 @@ void HudBuild::ClearProduction(const std::vector<int>& producers) {
 // REQ BLD-007 v5 R3: a left press adds the step to the run, a right press removes it
 void HudBuild::ClickQueue(const QueueCell& cell, int button) {
 	const auto runs = Runs(cell.unit);
-	if (cell.run < 1 || cell.run > static_cast<int>(runs.size()) || runs[cell.run - 1].def != cell.def) return;
+	if (!cell.Matches(runs)) return;
 	const auto mods = U::Keys();
 	const int n = B::Decrease(mods.ctrl, mods.shift, B::StepOf(M::ModOption("hud_queue_step")));
 	if (button == 1) {
@@ -269,7 +278,9 @@ void HudBuild::ClickQueue(const QueueCell& cell, int button) {
 	dirty = true;
 }
 void HudBuild::Reorder(int unit, int from, int to) {
-	const auto plan = B::Reorder(Counts(Runs(unit)), from, to);
+	const auto runs = Runs(unit);
+	if (!std::all_of(queue.begin(), queue.end(), [&](const QueueCell& cell) { return cell.unit == unit && cell.Matches(runs); })) return;
+	const auto plan = B::Reorder(Counts(runs), from, to);
 	if (!plan) return;
 	Apply(unit, *plan);
 	dirty = true;
@@ -290,8 +301,16 @@ void HudBuild::DragPaint(int over) {
 	drag->over = over;
 }
 void HudBuild::DragPress(int i) {
+	const auto& cell = queue[i - 1];
+	if (!U::Selected(cell.unit) || !cell.Matches(Runs(cell.unit))) return;
 	drag.emplace();
 	drag->from = drag->over = i;
+	// 17-007: WAIT is a toggle. Pair the commands even for a same-frame
+	// release, when the sim has not yet seen the press.
+	if (!Paused(cell.unit)) {
+		drag->resumeFactory = cell.unit;
+		U::Give(L, {cell.unit}, U::CMD_WAIT_ID);
+	}
 	for (int k = 1; k <= static_cast<int>(queue.size()); ++k) {
 		auto* e = HudKit::El(CellId(k));
 		drag->rml.push_back(e == nullptr ? std::string() : e->GetInnerRML());
@@ -303,21 +322,27 @@ void HudBuild::DragOver(int i) {
 	if (drag && i <= static_cast<int>(drag->rml.size()) && i <= static_cast<int>(queue.size()) && queue[i - 1].run > 0) DragPaint(i);
 }
 void HudBuild::DragEnd() {                        // the next render rebuilds the row from the real queue
+	if (drag->resumeFactory) U::Give(L, {*drag->resumeFactory}, U::CMD_WAIT_ID);
 	drag.reset();
 	lastQueue.reset();
 	dirty = true;
 }
 void HudBuild::DragRelease() {                    // no move is the normal add
 	const int from = drag->from, over = drag->over;
-	DragEnd();
-	if (from > static_cast<int>(queue.size())) return;
 	const auto q = queue[from - 1];
-	if (over == from) ClickQueue(q, 0);
-	else Reorder(q.unit, from, over);
+	if (U::Selected(q.unit)) {
+		if (over == from) ClickQueue(q, 0);
+		else Reorder(q.unit, from, over);
+	}
+	DragEnd();
 }
 // release on the row places the item, anywhere else ends the drag
 void HudBuild::DragWatch() {
 	if (!drag) return;
+	if (hidden || !shown || type == B::SELECTION) {
+		DragEnd();
+		return;
+	}
 	const auto m = U::Mouse();
 	if (m.left) return;
 	auto* row = HudKit::El("build-queue");

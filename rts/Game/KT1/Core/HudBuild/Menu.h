@@ -96,6 +96,29 @@ inline int StepOf(const std::string& text) {
 }
 // REQ UI-219, UI-222, UI-225: keep each run's own order tags, even when the type occurs again.
 struct TaggedRun { int def = 0; std::vector<float> tags; };
+// The row can outlive the orders it displayed. Even another run of the same type
+// at the same position must not inherit a pending click or drag.
+struct QueueCell {
+	int unit = 0, run = 0, def = 0, tag = -1;
+	float first = 0, last = 0;
+	size_t count = 0;
+
+	static QueueCell Production(int factory, int index, const TaggedRun& group) {
+		return {factory, index, group.def, -1, group.tags.front(), group.tags.back(), group.tags.size()};
+	}
+	bool Matches(const std::vector<TaggedRun>& runs) const {
+		if (run < 1 || static_cast<size_t>(run) > runs.size()) return false;
+		const auto& group = runs[run - 1];
+		return def == group.def && count != 0 && count == group.tags.size()
+			&& first == group.tags.front() && last == group.tags.back();
+	}
+};
+inline bool QueueButton(int button) { return button == 0 || button == 1; } // DESIGN: RmlUi left and right
+inline constexpr int REMOVE_BASE = 39250; // DESIGN: Abilities::REMOVE followed by one command per slot
+inline bool SlotRemoval(int id) { return id > REMOVE_BASE && id <= REMOVE_BASE + static_cast<int>(SLOT_LABEL.size()); }
+inline bool Pausable(const Def& def) {
+	return def.factory || def.builder || def.CommandUnit() || def.MobileFactory() || !def.Param("eco_upgrade_to").empty();
+}
 inline void AppendBuild(std::vector<TaggedRun>& runs, int order, unsigned tag) {
 	if (order >= 0) return;   // WAIT and voided entries are not builds
 	if (runs.empty() || runs.back().def != -order) runs.push_back({-order, {}});

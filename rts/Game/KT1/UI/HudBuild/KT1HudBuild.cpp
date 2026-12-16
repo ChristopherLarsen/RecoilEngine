@@ -26,7 +26,6 @@ namespace {
 constexpr char NAME[] = "HudBuild";
 constexpr int UPGRADE_ORDER = 39300;      // eco_upgrade.lua CMD_UPGRADE: DESIGN (order id)
 constexpr int INSTALL_FROM = 39200, INSTALL_TO = 39249;   // DESIGN (order ids): unit_cmd_upgrades.lua
-constexpr int REMOVE_BASE = 39250;                         // DESIGN (order ids): the removal orders follow the installs, one per slot
 constexpr int CHAIN_MOST = 8;             // DESIGN: upgrade_chain.lua's loop guard
 constexpr int CELL_ICON = 30;             // DESIGN: a tile's icon size, dp
 constexpr float QUEUE_EVERY = 0.25f;      // DESIGN: seconds, as the Lua
@@ -56,6 +55,7 @@ void HudBuild::Attach() {
 }
 
 void HudBuild::Taken() {
+	if (drag) DragEnd();
 	lastTabs.reset();
 	lastTiers.reset();
 	lastGrid.reset();
@@ -356,7 +356,9 @@ void HudBuild::Rebuild() {
 	const bool selection = type == B::SELECTION;
 	Class("build", "show-selection", selection);
 	const bool queueVisible = !selection && (!Producers().empty() || CommandQueueUnit().has_value());
-	Class("build-foot", "hidden", !queueVisible);
+	Class("build-queue", "hidden", !queueVisible);
+	Class("build-foot", "hidden", !queueVisible && PausableUnits().empty());
+	Controls();
 	if (selection) {
 		keys = Keys::Off;
 		cells.clear();
@@ -366,7 +368,6 @@ void HudBuild::Rebuild() {
 	}
 	if (type && tier) Grid(std::move(model[*type][*tier]));
 	Queue();
-	Controls();
 }
 
 // the tabs are rewritten only when the markup changes (FAC-03: a press must land on a live element)
@@ -578,6 +579,7 @@ void HudBuild::PlaceCard() {
 }
 
 void HudBuild::ClickItem(const Item& it, int button, int forced) {
+	if (drag || !B::QueueButton(button)) return;
 	const unsigned char option = button == 1 ? U::RIGHT : U::NONE;
 	std::vector<int> structures;
 	switch (it.kind) {
@@ -652,7 +654,7 @@ void HudBuild::Install(int unit, const std::string& name, bool shift, bool remov
 	int n = 0;
 	if (removeFirst) {   // leaf 17-225: the held upgrade's removal is queued ahead of the new one
 		const auto gone = std::find_if(buttons.begin(), buttons.end(),
-			[&](const U::Button& b) { return b.name == "Remove " + u->slot && b.id > REMOVE_BASE && b.id < INSTALL_FROM + 100; });
+			[&](const U::Button& b) { return b.name == "Remove " + u->slot && B::SlotRemoval(b.id); });
 		if (gone == buttons.end() || gone->disabled) return;
 		U::Give(L, {unit}, gone->id, {}, shift ? U::SHIFT : U::NONE);
 		++n;
@@ -704,10 +706,18 @@ bool HudBuild::All(const std::vector<int>& units, bool (HudBuild::*test)(int) co
 	return !units.empty() && std::all_of(units.begin(), units.end(), [&](int u) { return (this->*test)(u); });
 }
 bool HudBuild::Paused(int unit) const {
-	const auto own = U::Orders(L, unit, 1);
-	if (!own.empty() && own.front().id == U::CMD_WAIT_ID) return true;
-	const auto factory = U::FactoryOrders(L, unit, 1);   // a factory's WAIT sits at the head of its factory queue
-	return !factory.empty() && factory.front().id == U::CMD_WAIT_ID;
+	const auto* def = U::Of(L, unit);
+	// A factory's ordinary orders are its rally orders, independent of production.
+	const auto orders = def != nullptr && def->factory ? U::FactoryOrders(L, unit, 1) : U::Orders(L, unit, 1);
+	return !orders.empty() && orders.front().id == U::CMD_WAIT_ID;
+}
+std::vector<int> HudBuild::PausableUnits() const {
+	auto units = M::Selection();
+	std::erase_if(units, [&](int unit) {
+		const auto* def = U::Of(L, unit);
+		return def == nullptr || !B::Pausable(*def);
+	});
+	return units;
 }
 void HudBuild::ToggleRepeat() {                   // only when every selected unit is a factory; from mixed: all on (RE UI-232)
 	const auto producers = Producers();
@@ -715,8 +725,9 @@ void HudBuild::ToggleRepeat() {                   // only when every selected un
 	U::Give(L, producers, U::CMD_REPEAT_ID, {All(producers, &HudBuild::RepeatOn) ? 0.0f : 1.0f});
 	dirty = true;
 }
-void HudBuild::TogglePause() {                    // WAIT toggles; only units in the majority state flip
-	const auto sel = M::Selection();
+void HudBuild::TogglePause() {                    // WAIT toggles; a mixed selection pauses together
+	if (drag) return;
+	const auto sel = PausableUnits();
 	const bool on = All(sel, &HudBuild::Paused);
 	std::vector<int> list;
 	for (const int u: sel) if (Paused(u) == on) list.push_back(u);
@@ -724,6 +735,7 @@ void HudBuild::TogglePause() {                    // WAIT toggles; only units in
 	dirty = true;
 }
 void HudBuild::SelectionChanged() {
+	if (drag) DragEnd();
 	dirty = true;
 	keys = Keys::Off;
 	answers.clear();                              // a key may have been bound since
@@ -759,8 +771,8 @@ void HudBuild::Update(float dt) {
 	progress += dt;
 	if (progress > QUEUE_EVERY) {
 		progress = 0.0f;
-		if (shown && !hidden && type != B::SELECTION) {
-			Queue();
+		if (shown && !hidden) {
+			if (type != B::SELECTION) Queue();
 			Controls();
 		}
 	}

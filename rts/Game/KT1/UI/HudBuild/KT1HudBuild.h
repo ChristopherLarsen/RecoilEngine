@@ -32,7 +32,7 @@ private:
 		std::string label, why, name;  // name: an upgrade's
 		int count = 0, index = 0;   // index: a template slot
 	};
-	struct QueueCell { int unit = 0, run = 0, def = 0, tag = -1; };
+	using QueueCell = Core::HudBuild::QueueCell;
 	using Run = Core::HudBuild::TaggedRun;
 	struct Template { std::string label; int count = 0, icon = 0; };
 
@@ -79,6 +79,7 @@ private:
 	void Replace(const std::string& packed);
 	void ToggleRepeat();
 	void TogglePause();
+	std::vector<int> PausableUnits() const;
 	bool Paused(int unit) const;
 	bool All(const std::vector<int>& units, bool (HudBuild::*test)(int) const) const;
 	bool RepeatOn(int unit) const { return HudUnits::Repeating(L, unit); }
@@ -160,7 +161,12 @@ private:
 	std::set<std::string> asked;
 	std::set<int> repeatSeen;
 	std::map<int, float> stallSince;                   // 0 Material, 1 Power
-	struct Drag { int from = 0, over = 0; std::vector<std::string> rml; std::vector<int> current; };
+	struct Drag {
+		int from = 0, over = 0;
+		std::optional<int> resumeFactory;
+		std::vector<std::string> rml;
+		std::vector<int> current;
+	};
 	std::optional<Drag> drag;
 };
 
