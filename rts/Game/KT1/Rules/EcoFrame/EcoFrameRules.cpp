@@ -20,6 +20,7 @@
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
+#include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 #include "Lua/LuaUtils.h"
@@ -136,7 +137,17 @@ int EcoFrame::Replace(int unit, int def) {
 
 bool EcoFrame::UpgradeGranted(int unit, uint32_t serial, float part, float share) {
 	EconomyRules::System* rules = EconomyRules::Running();
-	const CR::Upgrade::Granted g = rules->upgrades.Grant(unit, serial, part, share, rules->upgradeWorld);
+	// Replace destroys the source first. Check the capacity, definition limit
+	// and team conditions that can reject the spawn before committing to it.
+	const auto* task = rules->upgrades.Find(unit);
+	bool ready = true;
+	if (task != nullptr && task->serial == serial && task->kind == CR::Upgrade::Kind::Upgrade && task->progress + part * share >= 1.0f) {
+		const CUnit* u = Doors::Living(unit);
+		const UnitDef* to = unitDefHandler->GetUnitDefByID(task->target);
+		ready = u != nullptr && to != nullptr && !MatchFreezeApi::Frozen() && unitHandler.CanAddUnit(-1)
+			&& unitHandler.CanBuildUnit(to, u->team) && UnitCapApi::AllowReplacement(u->unitDef->id, to->id, u->team);
+	}
+	const CR::Upgrade::Granted g = rules->upgrades.Grant(unit, serial, part, share, rules->upgradeWorld, ready);
 	CR::ReportGrant(unit, g, EconomyRules::Reporter(false));
 	if (!g.live || !g.done) return g.live;
 	const int made = g.task.kind == CR::Upgrade::Kind::Upgrade ? Replace(unit, g.task.target) : CR::NONE;

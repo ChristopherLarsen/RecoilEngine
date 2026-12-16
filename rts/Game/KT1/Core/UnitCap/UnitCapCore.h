@@ -210,6 +210,12 @@ public:
 		if (!enforced || targetDef < 0) return true;
 		return !(IsCounted(targetDef) && AtCap(w, team, 0, CostMilli(targetDef)));
 	}
+	// 10-078: an in-place upgrade releases its source's cap cost in the
+	// same operation. Refuse a larger target before destroying the source.
+	bool AllowReplacement(const World& w, int32_t from, int32_t to, int32_t team) {
+		if (!enforced || !strict || bypass || team == gaia || !IsCounted(to)) return true;
+		return !AtCap(w, team, 0, int64_t(CostMilli(to)) - CostMilli(from));
+	}
 	// Spring.CreateUnit wrapper: refused (false) over the cap.
 	bool AllowSpawn(const World& w, int32_t def, int32_t team) {
 		if (!(enforced && strict && !bypass && team != gaia)) return true;

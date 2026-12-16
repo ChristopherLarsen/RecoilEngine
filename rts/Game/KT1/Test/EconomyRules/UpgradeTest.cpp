@@ -373,6 +373,20 @@ KT1_CASE("ECOR-UP-ASSIST-INACTIVE", "dead, unfinished and upgrading helpers cann
 	KT1_CHECK(guards == std::vector<UnitId>{3});
 }
 
+KT1_CASE("ECOR-UP-CAPACITY", "a fully paid upgrade waits for replacement capacity and completes once without further spending") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1};
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	const auto serial = up.Find(1)->serial;
+	const auto held = up.Grant(1, serial, 1, 1, w, false);
+	KT1_CHECK(held.live && !held.done && up.Find(1) && up.Find(1)->progress == 1);
+	KT1_CHECK(!up.Grant(1, serial, 0, 1, w, false).done);
+	KT1_CHECK(up.Grant(1, serial, 0, 1, w, true).done);
+	KT1_CHECK(!up.Grant(1, serial, 0, 1, w, true).live);
+}
+
 KT1_CASE("ECOR-UP-REMAINDER", "only unrequested work is charged on an assisted upgrade's last steps and after a shortage") {
 	Upgrades up;
 	Fake w;

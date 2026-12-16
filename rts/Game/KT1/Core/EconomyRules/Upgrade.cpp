@@ -275,7 +275,7 @@ bool Upgrades::CostOf(UnitId unit, float rate, std::optional<float> fixedSeconds
 	return true;
 }
 
-Granted Upgrades::Grant(UnitId unit, uint32_t asked, float part, float share, World& world) {
+Granted Upgrades::Grant(UnitId unit, uint32_t asked, float part, float share, World& world, bool replaceReady) {
 	Granted g;
 	const auto it = tasks.find(unit);
 	if (it == tasks.end() || it->second.serial != asked) return g;
@@ -286,7 +286,9 @@ Granted Upgrades::Grant(UnitId unit, uint32_t asked, float part, float share, Wo
 	world.State(unit, Param::Progress, t.progress);
 	t.share = share;
 	g.task = t;
-	if (t.progress >= DONE_AT) {
+	// An unavailable replacement holds at full progress. UpgradeStep retries
+	// it with a zero-cost grant, including after a save or transfer.
+	if (t.progress >= DONE_AT && (t.kind != Kind::Upgrade || replaceReady)) {
 		g.done = true;
 		tasks.erase(it);
 		State(unit, STATE_NONE, world);

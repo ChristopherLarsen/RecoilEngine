@@ -105,6 +105,22 @@ KT1_CASE("UCAP-CORE-TRANSFER", "transfers and captures over the cap are refused;
 	KT1_CHECK(c.AllowSpawn(f.w, 5, 1));
 }
 
+KT1_CASE("UCAP-REPLACEMENT", "in-place upgrades consume only the additional cap cost of the new definition") {
+	Fake f;
+	Cap c;
+	c.Start({0, 1}, true, 1);
+	c.SetCost(4, 0.5f);
+	c.SetCost(6, 1.5f);
+	c.Created(1, 5, 0);
+	f.w.recount = [&](int32_t t) { return c.count[t]; };
+	KT1_CHECK(!c.AllowSpawn(f.w, 5, 0));
+	KT1_CHECK(c.AllowReplacement(f.w, 5, 5, 0));
+	KT1_CHECK(c.AllowReplacement(f.w, 5, 4, 0));
+	KT1_CHECK(!c.AllowReplacement(f.w, 5, 6, 0));
+	c.strict = false;
+	KT1_CHECK(c.AllowReplacement(f.w, 5, 6, 0));
+}
+
 KT1_CASE("UCAP-CORE-GIFT-COST", "15-105: gift and cargo consume their exact total once, including in the last available slot") {
 	Fake f;
 	Cap c;
