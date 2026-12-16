@@ -214,6 +214,11 @@ void StunDeath(TimedState& state, const TimedContext& context, int32_t unitDef, 
 bool Stun(TimedState& state, const TimedContext& context, int32_t unit, const StunEntry& entry, int32_t weaponDef, int32_t step,
 	TimedWorld& world);
 bool Stunned(const TimedState& state, int32_t unit);
+// Match CUnit::SlowUpdate immediately at the timer boundary. Being carried
+// can still immobilise a unit independently of the timed stun.
+inline bool StunState(float paralysis, float threshold, bool inTransport, bool platform, bool activePassenger) {
+	return paralysis > threshold || (inTransport && !platform && !activePassenger);
+}
 void SetStunEnabled(TimedState& state, int32_t unit, bool on, TimedWorld& world);
 
 // weapon charge; weapon numbers from 1

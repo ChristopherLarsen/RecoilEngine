@@ -574,7 +574,10 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 			tag = static_cast<int32_t>(c.GetTag());
 			for (size_t k = 0; k < params.size() && k < c.GetNumParams(); ++k) params[k] = c.GetParam(static_cast<unsigned>(k));
 		}
-		const auto plan = AB::PlanTask(s.task.has_value(), first, paused, s.task && tag == s.task->tag);
+		// Stun and transport leave the task at the front. Preserve its tag and progress
+		// but do not activate it, charge the player or move a passenger independently.
+		const auto plan = AB::PlanTask(s.task.has_value(), first, paused, s.task && tag == s.task->tag,
+			u->IsStunned() || u->GetTransporter() != nullptr);
 		if (plan.cancel) Cancel(f, id, s);
 		if (plan.begin && cmd == TELEPORT && (q.front().GetNumParams() < params.size()
 			|| !std::isfinite(params[0]) || !std::isfinite(params[2]))) {

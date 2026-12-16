@@ -230,6 +230,15 @@ KT1_RATE_CASE("TMR-CMB-023-R4-R8", "a stun lasts its time from the hit; a later 
 	KT1_CHECK(f.world.paralyze.empty());                              // a destroyed unit is not touched
 }
 
+KT1_CASE("TMR-STUN-EXPIRY", "timer expiry releases a unit immediately unless transport independently holds it") {
+	KT1_CHECK(StunState(101, 100, false, false, false));
+	KT1_CHECK(!StunState(0, 100, false, false, false));
+	KT1_CHECK(StunState(0, 100, true, false, false));
+	KT1_CHECK(!StunState(0, 100, true, true, false));
+	KT1_CHECK(!StunState(0, 100, true, false, true));
+	KT1_CHECK(StunState(101, 100, true, false, true));
+}
+
 KT1_CASE("TMR-STUN-LOG", "the stun log keeps the newest stun_log_cap entries") {
 	Fixture f(30);
 	f.params.stunLogCap = 3;

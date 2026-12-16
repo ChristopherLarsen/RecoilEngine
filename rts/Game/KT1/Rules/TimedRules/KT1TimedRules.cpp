@@ -158,7 +158,11 @@ public:
 		CUnit* x = U(u);
 		if (x == nullptr) return;
 		const float ref = modInfo.paralyzeOnMaxHealth ? x->maxHealth : x->health;
-		if ((x->paralyzeDamage = std::max(0.0f, damage)) > ref) x->SetStunned(true);   // KT1 lint: allow direct-write as Spring.SetUnitHealth paralyze
+		x->paralyzeDamage = std::max(0.0f, damage);   // KT1 lint: allow direct-write as Spring.SetUnitHealth paralyze
+		const CUnit* carrier = x->GetTransporter();
+		const bool stunned = StunState(x->paralyzeDamage, ref, carrier && carrier->unitDef->IsTransportUnit(),
+			carrier && carrier->unitDef->isFirePlatform, x->unitDef->kt1FireFromTransport);
+		if (x->IsStunned() != stunned) x->SetStunned(stunned);   // KT1 lint: allow direct-write on timed stun edges
 	}
 	// Spring.DestroyUnit(u, false, false, attacker)
 	void Destroy(int32_t u, int32_t attacker) override {

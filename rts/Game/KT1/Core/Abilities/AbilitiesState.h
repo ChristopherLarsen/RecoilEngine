@@ -276,9 +276,10 @@ float ApproachRange(const Effects& e, bool submerged);   // 11-130: the torpedo'
 // A waiting task can retain progress. An install merely queued behind a
 // wait must not activate effects or interrupt the navigator before its turn.
 struct TaskPlan { bool cancel, begin, step; };
-inline TaskPlan PlanTask(bool active, bool first, bool paused, bool sameTag) {
+inline TaskPlan PlanTask(bool active, bool first, bool paused, bool sameTag, bool blocked = false) {
 	const bool retained = active && (first || paused) && sameTag;
-	return {active && !retained, first && !retained, first};
+	const bool ready = first && !blocked;
+	return {active && !retained, ready && !retained, ready};
 }
 
 // 10-096: the engineering suite's tab: base is 0, ENG2 1, ENG3 2 (the higher suite's tab includes the lower's)

@@ -26,6 +26,17 @@ KT1_CASE("INSTALL-WAIT-REPLACE", "waiting holds a running install but cannot sta
 	KT1_CHECK(next.cancel && next.begin && next.step);
 }
 
+KT1_CASE("INSTALL-BLOCKED", "a stunned or transported unit holds an active task, but still cancels a replaced one") {
+	const auto start = PlanTask(false, true, false, false, true);
+	KT1_CHECK(!start.cancel && !start.begin && !start.step);
+	const auto hold = PlanTask(true, true, false, true, true);
+	KT1_CHECK(!hold.cancel && !hold.begin && !hold.step);
+	const auto replace = PlanTask(true, true, false, false, true);
+	KT1_CHECK(replace.cancel && !replace.begin && !replace.step);
+	const auto resume = PlanTask(true, true, false, true, false);
+	KT1_CHECK(!resume.cancel && !resume.begin && resume.step);
+}
+
 KT1_CASE("ENGINEERING-SUITE-TAB", "T3 and T4 use distinct tabs and share the final engineering suite (10-096)") {
 	KT1_CHECK_EQ(SuiteTab(false, false), 0);
 	KT1_CHECK_EQ(SuiteTab(true, false), 1);

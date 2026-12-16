@@ -336,7 +336,8 @@ void Abilities::RebuildCmd() {
 	for (auto& [id, c] : state.carriers) {
 		const AB::Def& d = state.Of(c.def);
 		const CUnit* u = Doors::Living(id);
-		if ((d.toggle && !c.toggle) || !c.kind || static_cast<int32_t>(c.drones.size()) >= state.Want(c) || u == nullptr || u->IsStunned()) continue;
+		if ((d.toggle && !c.toggle) || !c.kind || static_cast<int32_t>(c.drones.size()) >= state.Want(c)
+			|| u == nullptr || u->IsStunned() || Doors::Paused(*u)) continue;
 		if (c.job && AB::DeliverDrone(c.job, c.job->progress, [&] { return gs->GetLuaSimFrame() % Core::Rate::Every(LOOK_S) == 0 && SpawnCmdDrone(id); })) continue;
 		float dp;
 		if (d.fixedTime) {
