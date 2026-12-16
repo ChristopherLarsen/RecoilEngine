@@ -6,7 +6,6 @@
 
 #include <SDL_keycode.h>
 
-#include "System/LoadSave/SupComSaveState.h"
 #include "PreGame.h"
 
 #include "ClientData.h"
@@ -135,13 +134,16 @@ void CPreGame::LoadSaveFile(const std::string& save)
 		TdfParser script(saveFileHandler->GetScriptText().c_str(), saveFileHandler->GetScriptText().size());
 		TdfParser::TdfSection* tgame = script.GetRootSection()->sections["game"];
 
-		if (tgame == nullptr || !SupComSaveState::FullState()) {
+		const bool full = saveFileHandler->UsesFullState();
+		// A stock save taken after an earlier resume can still name that
+		// older file. Never turn a subsequent replay into a stale resume.
+		if (tgame == nullptr || (!full && !tgame->remove("savefile"))) {
 			StartServer(saveFileHandler->GetScriptText());
 			return;
 		}
 
 		std::ostringstream savedScript;
-		tgame->AddPair("SaveFile", save);
+		if (full) tgame->AddPair("SaveFile", save);
 		script.print(savedScript);
 		StartServer(savedScript.str());
 		return;
@@ -608,7 +610,9 @@ void CPreGame::GameDataReceived(std::shared_ptr<const netcode::RawPacket> packet
 
 	// supcom: the demo of a game that started from a save names that save (LoadSaveFile); playback
 	// loads it before the recorded frames run, as the recorded game did (Q69)
-	if (saveFileHandler == nullptr && !gameSetup->demoName.empty() && SupComSaveState::FullState()) {
+	// The replay records whether it resumes a save. The user's current
+	// setting only controls future saves and unmarked legacy layouts.
+	if (saveFileHandler == nullptr && !gameSetup->demoName.empty()) {
 		TdfParser script(gameData->GetSetupText().c_str(), gameData->GetSetupText().size());
 		const std::string save = script.SGetValueDef("", "GAME\\SaveFile");
 

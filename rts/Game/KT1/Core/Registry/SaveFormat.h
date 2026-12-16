@@ -16,8 +16,38 @@ namespace KT1::Core::Registry {
 inline constexpr int SAVE_FORMAT_VERSION = 2;
 inline constexpr char SAVE_FORMAT_TAG[] = " kt1-save-v";
 
-inline std::string SaveFormatStamp() {
-	return std::string(SAVE_FORMAT_TAG) + std::to_string(SAVE_FORMAT_VERSION);
+// Historical v2 files used the same stamp for both byte layouts. They
+// still need the original setting. New files declare the layout explicitly.
+enum class SaveLayout { Unmarked, Full, Stock, Invalid };
+inline constexpr std::string_view LAYOUT_TAG = " kt1-state=";
+
+inline std::string SaveFormatStamp(SaveLayout layout = SaveLayout::Unmarked) {
+	std::string s = std::string(SAVE_FORMAT_TAG) + std::to_string(SAVE_FORMAT_VERSION);
+	if (layout == SaveLayout::Full || layout == SaveLayout::Stock) {
+		s += LAYOUT_TAG;
+		s += layout == SaveLayout::Full ? "full" : "stock";
+	}
+	return s;
+}
+
+inline SaveLayout SaveLayoutOf(std::string_view version) {
+	const size_t at = version.rfind(SAVE_FORMAT_TAG);
+	if (at == std::string_view::npos) return SaveLayout::Unmarked;
+	version.remove_prefix(at + sizeof(SAVE_FORMAT_TAG) - 1);
+	const size_t end = version.find_first_not_of("0123456789");
+	if (end == std::string_view::npos) return SaveLayout::Unmarked;
+	version.remove_prefix(end);
+	if (!version.starts_with(LAYOUT_TAG))
+		return version.starts_with(" kt1-state") ? SaveLayout::Invalid : SaveLayout::Unmarked;
+	version.remove_prefix(LAYOUT_TAG.size());
+	const auto value = version.substr(0, version.find(' '));
+	if (value == "full") return SaveLayout::Full;
+	if (value == "stock") return SaveLayout::Stock;
+	return SaveLayout::Invalid;
+}
+
+inline bool LoadFullState(SaveLayout layout, bool configured) {
+	return layout == SaveLayout::Full || (layout == SaveLayout::Unmarked && configured);
 }
 
 // the version a save header's version string records: 1 when it has no stamp (or a malformed one)
@@ -38,8 +68,11 @@ inline int SaveFormatOf(std::string_view version) {
 // empty when the save can load; otherwise the message shown to the player
 inline std::string SaveFormatRefusal(std::string_view version) {
 	const int v = SaveFormatOf(version);
-	if (v == SAVE_FORMAT_VERSION)
+	if (v == SAVE_FORMAT_VERSION) {
+		if (SaveLayoutOf(version) == SaveLayout::Invalid)
+			return "This saved game has an unknown simulation state layout and cannot be loaded.";
 		return {};
+	}
 	if (v < SAVE_FORMAT_VERSION)
 		return "This saved game was made by an older version of Kardashev Type One (save format " + std::to_string(v)
 			+ ", this version needs " + std::to_string(SAVE_FORMAT_VERSION) + ") and can no longer be loaded.";

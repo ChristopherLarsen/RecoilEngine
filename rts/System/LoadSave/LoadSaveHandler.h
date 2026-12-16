@@ -36,6 +36,7 @@ public:
 	/// load scriptText and (for creg saves) {map,mod}Name needed to fire up the engine
 	// A resumed demo already selected its archives; a CREG save must agree with that setup.
 	virtual bool LoadGameStartInfo(const std::string& file, const CGameSetup* demoSetup = nullptr) = 0;
+	virtual bool UsesFullState() const;
 	virtual void LoadGame() = 0;
 	virtual void LoadAIData() = 0;
 

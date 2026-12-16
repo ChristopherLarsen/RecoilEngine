@@ -309,7 +309,10 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 
 		// write our own header. SavePackage() will add its own
 		// KT1: the sync version carries the whole-save format stamp (SaveFormat.h)
-		const std::string sync = SpringVersion::GetSync() + KT1::Core::Registry::SaveFormatStamp();
+		using KT1::Core::Registry::SaveLayout;
+		const bool full = SupComSaveState::FullState();
+		const SupComSaveState::LayoutScope layout(full);
+		const std::string sync = SpringVersion::GetSync() + KT1::Core::Registry::SaveFormatStamp(full ? SaveLayout::Full : SaveLayout::Stock);
 		const std::string& gameArchive = gameSetup->modName;
 		const char* seal = KT1::Core::Registry::RequiredPackageSaveSeal(gameArchive);
 		WriteString(oss, seal != nullptr ? RequiredPackageSaveVersion(sync, seal, gameArchive, gameSetup->mapName) : sync);
@@ -421,7 +424,6 @@ bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path, const CGam
 
 	std::stringbuf* sbuf = iss.rdbuf();
 	std::string saveVersion;
-	std::string syncVersion = SpringVersion::GetSync() + KT1::Core::Registry::SaveFormatStamp();
 
 	char buf[4096];
 	int len;
@@ -435,6 +437,10 @@ bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path, const CGam
 		LOG_L(L_ERROR, "[LSH::%s] file \"%s\": %s", __func__, path.c_str(), refusal.c_str());
 		throw content_error(refusal);
 	}
+
+	const auto layout = KT1::Core::Registry::SaveLayoutOf(saveVersion);
+	fullState = KT1::Core::Registry::LoadFullState(layout, SupComSaveState::FullState());
+	const std::string syncVersion = SpringVersion::GetSync() + KT1::Core::Registry::SaveFormatStamp(layout);
 
 	// Read the exact archive names PreGame will use, from the saved script.
 	// The old auxiliary modName field is historically another copy of mapName.
@@ -473,6 +479,7 @@ void CCregLoadSaveHandler::LoadGame()
 #ifdef USING_CREG
 	ENTER_SYNCED_CODE();
 	{
+		const SupComSaveState::LayoutScope layout(fullState);
 		Sim::LoadComponents(iss);
 
 		creg::CInputStreamSerializer inputStream;
@@ -513,9 +520,11 @@ void CCregLoadSaveHandler::LoadGame()
 		// saving run's maps were at the end of the saved frame (the LOS update runs after all movement).
 		losHandler->Update();
 
-		// 01-039: the drawers learn of the loaded projectiles (createMe is saved false for a live one)
-		projectileHandler.RenderLoadedProjectiles();
 		}
+
+		// 01-039: both layouts restore live effects through CREG, with
+		// createMe already false. Register them with the drawers once.
+		projectileHandler.RenderLoadedProjectiles();
 
 		KT1::Registry::LoadState(iss); // KT1 hook: load state (LUA-FREE H06), after every rule's Start (Game.cpp Setup)
 	}

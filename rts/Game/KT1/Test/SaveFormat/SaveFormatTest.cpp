@@ -5,6 +5,7 @@
 
 #include "Game/KT1/Core/Registry/SaveFormat.h"
 #include "Game/KT1/Core/Registry/ArchiveDefaults.h"
+#include "System/LoadSave/SupComSaveState.h"
 
 using namespace KT1::Core::Registry;
 
@@ -13,6 +14,36 @@ KT1_CASE("SAVEFMT-STAMP", "the stamp written now reads back as the current versi
 	KT1_CHECK_EQ(SAVE_FORMAT_VERSION, 2);
 	KT1_CHECK_EQ(SaveFormatOf(v), SAVE_FORMAT_VERSION);
 	KT1_CHECK(SaveFormatRefusal(v).empty());
+}
+
+KT1_CASE("SAVEFMT-LAYOUT", "01-036/043: recorded layouts override the local setting, unmarked saves keep it") {
+	for (bool configured : {false, true}) {
+		for (const auto layout : {SaveLayout::Full, SaveLayout::Stock, SaveLayout::Unmarked}) {
+			const std::string v = "engine HEAD" + SaveFormatStamp(layout);
+			const std::string sealed = v + UNIT_CAP_SAVE_SEAL + "abc:def";
+			KT1_CHECK(SaveLayoutOf(v) == layout && SaveLayoutOf(sealed) == layout);
+			KT1_CHECK(SaveFormatRefusal(sealed).empty() && SaveFormatOf(v) == SAVE_FORMAT_VERSION);
+			KT1_CHECK(LoadFullState(SaveLayoutOf(sealed), configured) == (layout == SaveLayout::Unmarked ? configured : layout == SaveLayout::Full));
+		}
+	}
+	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v2 kt1-state=unknown").empty());
+	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v2 kt1-state=").empty());
+	KT1_CHECK(!SaveFormatRefusal("engine HEAD kt1-save-v2 kt1-state").empty());
+}
+
+KT1_CASE("SAVEFMT-SCOPE", "01-043: CREG layout is scoped to one operation and restored on exit") {
+	using Scope = SupComSaveState::LayoutScope;
+	const auto before = Scope::Current();
+	{
+		const Scope stock(false);
+		KT1_CHECK(Scope::Current() == false);
+		{
+			const Scope full(true);
+			KT1_CHECK(Scope::Current() == true);
+		}
+		KT1_CHECK(Scope::Current() == false);
+	}
+	KT1_CHECK(Scope::Current() == before);
 }
 
 KT1_CASE("SAVEFMT-OLD", "a save with no stamp (made before the bump) is format 1 and refused with a readable message") {

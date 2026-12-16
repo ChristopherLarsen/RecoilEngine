@@ -3,11 +3,14 @@
 #include "LoadSaveHandler.h"
 #include "CregLoadSaveHandler.h"
 #include "LuaLoadSaveHandler.h"
+#include "SupComSaveState.h"
 #include "Game/GameSetup.h"
 #include "System/FileSystem/FileSystem.h"
 #include "System/Log/ILog.h"
 
 SaveFileData globalSaveFileData;
+
+bool ILoadSaveHandler::UsesFullState() const { return SupComSaveState::FullState(); }
 
 
 ILoadSaveHandler* ILoadSaveHandler::CreateHandler(const std::string& saveFile)

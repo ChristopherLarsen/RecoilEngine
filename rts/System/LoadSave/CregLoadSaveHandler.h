@@ -14,11 +14,13 @@ public:
 	~CCregLoadSaveHandler();
 
 	bool LoadGameStartInfo(const std::string& path, const CGameSetup* demoSetup) override;
+	bool UsesFullState() const override { return fullState; }
 	void LoadGame() override;
 	void LoadAIData() override;
 	void SaveGame(const std::string& path) override;
 
 protected:
+	bool fullState = true;
 	std::stringstream iss;
 };
 
