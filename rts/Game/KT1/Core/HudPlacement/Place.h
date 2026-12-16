@@ -48,12 +48,19 @@ inline int SiteCount(float d, float pitch) {
 }
 
 struct Point { float x = 0, z = 0; };
+// 17-023: dedicated radar and sonar structures place a single site.
+// Other buildings can have their own sensor coverage and still form rows.
+inline bool RowAllowed(const HudKit::Def& d) {
+	const auto code = d.Param("eco_code");
+	return code.find("-RADAR-") == std::string::npos && code.find("-SONAR-") == std::string::npos;
+}
 inline Point TurnOffset(Point p, int turns) {
 	for (int t = 0; t < (turns & 3); ++t) p = {p.z, -p.x};
 	return p;
 }
 // the raw places of a gesture from press a to b: a row along the longer axis, or with rect the box; first is the snapped a
-inline std::vector<Point> Layout(Point first, Point a, Point b, bool rect, Size pitch) {
+inline std::vector<Point> Layout(Point first, Point a, Point b, bool rect, Size pitch, bool allowRow = true) {
+	if (!allowRow) return {first};
 	const float dx = b.x - a.x, dz = b.z - a.z;
 	const float sx = dx < 0.0f ? -1.0f : 1.0f, sz = dz < 0.0f ? -1.0f : 1.0f;
 	int nx = SiteCount(dx, pitch.w), nz = SiteCount(dz, pitch.h);

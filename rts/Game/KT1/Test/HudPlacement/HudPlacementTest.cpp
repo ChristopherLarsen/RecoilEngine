@@ -50,6 +50,20 @@ KT1_CASE("HUD-PLACE-ROW", "a site every step from half a step on; a row along th
 	KT1_CHECK(Layout({0, 0}, {0, 0}, {4800, 4800}, true, p).size() == MAX_SITES);
 }
 
+KT1_CASE("HUD-PLACE-SENSORS", "17-023: dedicated sensors place one site for row and rectangle gestures") {
+	Def d;
+	d.radar = d.sonar = 100;
+	d.params["eco_code"] = "T2-FACTORY-X";
+	KT1_CHECK(RowAllowed(d));
+	for (const auto* code: {"T1-RADAR-A", "T2-SONAR-Y"}) {
+		d.params["eco_code"] = code;
+		for (const bool rect: {false, true}) {
+			const auto sites = Layout({80, 48}, {79, 48}, {320, 160}, rect, {32, 32}, RowAllowed(d));
+			KT1_CHECK(sites.size() == 1 && sites.front().x == 80 && sites.front().z == 48);
+		}
+	}
+}
+
 KT1_CASE("HUD-PLACE-RESERVE", "a blocked part never blocks the next valid part of a stamp") {
 	using namespace KT1::Core::Placement;
 	Reservations kept;

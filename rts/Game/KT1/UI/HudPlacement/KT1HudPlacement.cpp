@@ -63,7 +63,9 @@ protected:
 	void Update(float) override {
 		CheckStamp();
 		KeepFacing();
-		const bool armed = Armed() != 0;
+		const int active = Armed();
+		if (drag && drag->def != active) drag.reset();
+		const bool armed = active != 0;
 		EngineRange(armed);
 		EnginePreview(armed);
 		hover.reset();
@@ -92,7 +94,7 @@ protected:
 		} else if (name == "dragging") return Answer(drag.has_value());
 		else if (name == "stamping") return Answer(stamp.has_value());
 		else if (name == "armstamp") ArmStamp();
-		else if (name == "selection") stamp.reset();
+		else if (name == "selection") { stamp.reset(); drag.reset(); }
 		else if (name == "shown") return PushShown();
 		else if (name == "contacts") {
 			lua_newtable(L);
@@ -164,7 +166,8 @@ private:
 		const auto size = H::PlaceSize(def, facing);
 		const auto first = H::Snap(def, a.x, a.z, facing);
 		Sites out;
-		for (const auto& p: P::Layout({first.x, first.z}, a, b, rect, H::Pitch(def, facing, Gap()))) {
+		const auto* d = U::Find(def);
+		for (const auto& p: P::Layout({first.x, first.z}, a, b, rect, H::Pitch(def, facing, Gap()), d && P::RowAllowed(*d))) {
 			out.push_back(H::Snap(def, p.x, p.z, facing));
 			Judge(out.back(), size, reach);
 		}
@@ -233,6 +236,7 @@ private:
 	void Finish(const std::optional<P::Point>& p) {
 		const auto d = *drag;
 		drag.reset();
+		if (d.def != Armed()) return;   // a replacement mode must survive the old mouse release
 		const auto sites = Row(d.def, d.a, p.value_or(d.a), U::Keys().alt);
 		const bool done = Issue(sites);
 		if (!(U::Keys().shift || (!done && sites.size() == 1))) Disarm();             // UI-GAP-006 R1: a single refused click stays armed
