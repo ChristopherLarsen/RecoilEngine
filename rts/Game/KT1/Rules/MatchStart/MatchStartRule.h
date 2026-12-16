@@ -46,6 +46,7 @@ private:
 	void Begin();                                                // once: the final layout, the prebuilt units
 	void SpawnAll();
 	std::vector<std::vector<std::string>> PrebuiltLists(size_t points) const;
+	bool Civilian(int32_t team) const;
 	std::vector<int32_t> Teams() const;   // playable armies only, ascending
 	void Base(const StartArmy& army, float x, float z, const std::vector<Core::MatchStart::Point>& points);
 	// PARITY:15-060 the map's no-rush offsets by start point (from 1, index point - 1), elmos; read from the map list at

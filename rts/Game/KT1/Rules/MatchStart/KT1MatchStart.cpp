@@ -67,14 +67,18 @@ bool MatchStart::Load(Core::Registry::Reader& r, uint32_t version) {
 	return a.Ok();
 }
 
+bool MatchStart::Civilian(int32_t team) const {
+	const auto& keys = teamHandler.Team(team)->GetAllValues();
+	const auto it = keys.find("civilian");
+	return it != keys.end() && Core::Relations::CivilianKey(it->second);
+}
+
 std::vector<int32_t> MatchStart::Teams() const {
 	std::vector<int32_t> out;
 	for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t) {
 		if (t == teamHandler.GaiaTeamID()) continue;
 		// Civilian scenario groups have no player start, commander or start base.
-		const auto& keys = teamHandler.Team(t)->GetAllValues();
-		const auto it = keys.find("civilian");
-		if (it == keys.end() || !Core::Relations::CivilianKey(it->second)) out.push_back(t);
+		if (!Civilian(t)) out.push_back(t);
 	}
 	return out;
 }

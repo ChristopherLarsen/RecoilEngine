@@ -25,6 +25,10 @@ struct OptionRow {
 
 // 18-176: launch scripts carry options either directly or under opt_, including false and zero.
 inline std::string MatchValue(const OptionRow& row, const std::map<std::string, std::string>& options) {
+	if (row.key == "civilian_alliance") {
+		const auto it = options.find(options.contains("civilians") ? "civilians" : "opt_civilians");
+		if (it != options.end() && (it->second == "0" || it->second == "false")) return "removed";
+	}
 	if (const auto i = options.find(row.key); i != options.end()) return i->second;
 	if (const auto i = options.find("opt_" + row.key); i != options.end()) return i->second;
 	return row.def.Text();
@@ -98,7 +102,8 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Switch("Game", "defeat_observe", 1, false, {0, 1});   // 15-099: defeated players become observers (on by default)
 	o.Switch("Game", "cheats", 0, false, {0, 1});   // PARITY: a lobby row, off by default (15-040)
 	o.Named("Team", "civilian_alliance", true, {"hostile", "neutral"});   // PARITY:15-041 the original's civilian alliance row, hostile by default
-	o.Switch("Game", "civilian_reveal", 0, true, {0, 1});   // PARITY:15-041 civilian structures shown at the start, off by default
+	o.rows.back().choices.push_back({Value("removed"), "skirmish.off", ""});
+	o.Switch("Game", "civilian_reveal", 1, true, {1, 0});   // 15-041: reveal civilian structures by default
 	o.Named("AI", "ai_difficulty", true, {"normal", "cheating"});
 	o.Named("AI", "ai_level", false, {"standard", "low", "hard", "mixed", "early_attack", "defensive", "tech"});
 	o.Named("AI", "ai_names", true, {"handles", "numbered"});

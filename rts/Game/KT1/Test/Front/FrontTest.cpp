@@ -142,6 +142,19 @@ KT1_CASE("FRONT-RESTRICTIONS", "the skirmish summary and script both keep named 
 	}
 }
 
+KT1_CASE("FRONT-CIVILIANS", "civilian removal uses the presence switch and suppresses structure reveal") {
+	const auto c = Maps();
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh("Flat 0.0.3");
+	KT1_CHECK(s.cfg.Option("civilian_reveal") == "1");
+	s.SetOption("civilian_alliance", Value("removed"));
+	MatchKeys(s.cfg);
+	KT1_CHECK(s.cfg.Option("civilians") == "0" && s.cfg.Option("civilian_reveal") == "0");
+	KT1_CHECK(!s.cfg.options.contains("civilian_alliance"));
+	for (const auto& row : SkirmishOptions(false)) if (row.key == "civilian_alliance")
+		KT1_CHECK(MatchValue(row, {{"opt_civilians", "0"}}) == "removed");
+}
+
 KT1_CASE("FRONT-SCRIPT", "a skirmish's start script") {
 	const auto c = Maps();
 	Setup s(c, SkirmishOptions(false));

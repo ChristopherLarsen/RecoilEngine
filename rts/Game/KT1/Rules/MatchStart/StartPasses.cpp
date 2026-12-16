@@ -156,6 +156,14 @@ void MatchStart::LuaPasses(std::vector<LuaPass>& out) const {
 
 void MatchStart::RunPass(const std::string&, int f) {
 	if (f >= 1) Begin();
+	// Scenario units can be placed by other GameStart callbacks. Remove
+	// only the initial civilian groups, without wrecks or touching Gaia.
+	if (f != 1 || MatchOptionsApi::Get("civilians") != Core::MatchOptions::Value::Bool(false)) return;
+	for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t) {
+		if (t == teamHandler.GaiaTeamID() || !Civilian(t)) continue;
+		for (const int32_t id : Doors::TeamUnits(t))
+			if (CUnit* u = Doors::Unit(id); u != nullptr && u->team == t && !u->isDead) Doors::Kill(*u, false, true);
+	}
 }
 
 int MatchStart::PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) {

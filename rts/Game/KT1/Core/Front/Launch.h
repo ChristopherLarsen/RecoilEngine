@@ -117,6 +117,12 @@ inline void MatchKeys(Config& cfg) {
 		o["start_mode"] = Value(SpawnMode(chosen));
 		if (Revealed(chosen)) o["start_revealed"] = Value(1);
 	}
+	// 15-041: the match registry stores presence separately from allegiance.
+	if (cfg.Option("civilian_alliance") == "removed") {
+		o.erase("civilian_alliance");
+		o["civilians"] = Value(0);
+		o["civilian_reveal"] = Value(0);
+	}
 	const auto positions = cfg.Option("start_positions");
 	const auto mode = cfg.Option("spawn");   // the slots' spots hold in fixed mode alone: random and balanced deal their own
 	const bool fixed = mode.empty() || mode == "fixed";
