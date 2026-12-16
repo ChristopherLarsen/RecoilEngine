@@ -524,6 +524,7 @@ bool Brain::TaskFrames(Team& t, int unit, const Options& o, const Counts& c) {
 }
 
 void Brain::Task(Team& t, int unit) {
+	if (world.Upgrading(unit) || world.Transporter(unit) != NONE) return;
 	const Options o = OptionsOf(unit);
 	if (o.Any(Kind::Mstor) || o.Any(Kind::Estor)) t.storeOffered = true;
 	const Counts c = Count(t.team);
@@ -554,7 +555,6 @@ void Brain::Task(Team& t, int unit) {
 	// 14-050: after the opening an idle commander that strayed too far
 	// returns to its start before taking another task. Keep busy queues intact.
 	if (isCu) {
-		if (world.Upgrading(unit) || world.Transporter(unit) != NONE) return;
 		const Commander::Values v;
 		const Vec p = world.Position(unit);
 		const float dx = p.x - t.sx, dz = p.z - t.sz;

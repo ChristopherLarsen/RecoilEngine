@@ -286,6 +286,8 @@ void ReadOptions(const std::set<int>& restricted, CA::Config& c) {
 			const auto it = byName.find(name);
 			if (it != byName.end() && restricted.count(it->second) == 0) d.options.push_back(it->second);
 		}
+		d.mobileFactory = !d.testOnly && !d.options.empty() && d.canMove && !ud->IsFactoryUnit()
+			&& (ParamIs(ud->customParams, "spc_unit_builder", "1") || ParamIs(ud->customParams, "spc_unit_builder", "true"));
 	}
 }
 

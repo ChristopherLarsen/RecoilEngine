@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/AI/AiBrain.h"
 #include "Game/KT1/Core/AI/AiTech.h"
 #include "Game/KT1/Core/Common/DetMath.h"
+#include "Game/KT1/Core/HudBuild/Menu.h"
 
 namespace KT1::Core::AI {
 
@@ -14,6 +15,17 @@ namespace {
 constexpr int TIERS = 4;                 // DESIGN: the Lua's tiers
 constexpr float GOLDEN = 0.6180339887f;  // DESIGN: the Lua's golden-ratio step
 size_t Turn(float seq, size_t n) { return static_cast<size_t>(DetMath::Mod(seq, static_cast<float>(n))); }
+// A mobile producer's hull can be in a different domain from its products.
+// All production decisions, including quotas, need the same domain.
+Kind PlantOf(const Config& config, const Def& d) {
+	if (!d.mobileFactory) return d.kind;
+	for (const int id : d.options) {
+		const Kind kind = config.DefAt(id).kind;
+		if (kind == Kind::Air) return Kind::FacAir;
+		if (kind == Kind::Naval) return Kind::FacNav;
+	}
+	return Kind::FacLand;
+}
 } // namespace
 
 // 14-075: evaluate the economy gates again after a cancellation. The live
@@ -227,7 +239,7 @@ int Brain::PickByRole(Team& t, int factory) {
 		if (d.tier == top[d.role]) byRole[d.role].push_back(id);
 	}
 	const std::map<std::string, int> seen = Seen(t);
-	if (A.land_aa_unseen == 0 && KindOf(factory) == Kind::FacLand && seen.count("air") == 0 && !AirThreat(t)) byRole.erase("anti_air");
+	if (A.land_aa_unseen == 0 && PlantOf(config, DefOf(factory)) == Kind::FacLand && seen.count("air") == 0 && !AirThreat(t)) byRole.erase("anti_air");
 	if (byRole.empty()) return NONE;
 	std::vector<std::string> offered;
 	for (const auto& [r, list] : byRole) offered.push_back(r);
@@ -305,7 +317,7 @@ int Brain::PickByJob(Team& t, int factory, bool& known) {
 	JobContext c;
 	const Counts counts = Count(t.team);
 	float ownAa = 0, landTier = 1;
-	const Kind plant = KindOf(factory);
+	const Kind plant = PlantOf(config, DefOf(factory));
 	const char* domain = plant == Kind::FacNav ? "naval" : plant == Kind::FacAir ? "air" : "land";
 	for (const int u : world.TeamUnits(t.team)) {
 		const Def& d = DefOf(u);
@@ -460,7 +472,8 @@ void Brain::Produce(Team& t, int factory) {
 			return;
 		}
 	}
-	const Kind k = KindOf(factory);
+	const Def& producer = DefOf(factory);
+	const Kind k = PlantOf(config, producer);
 	int pick = NONE;
 	if (k == Kind::FacLand) pick = ProduceLand(t, factory, o, c);
 	else if (k == Kind::FacAir) pick = ProduceAir(t, factory, o, c);
@@ -471,7 +484,13 @@ void Brain::Produce(Team& t, int factory) {
 		Emit(Make("hold", t.team).N("unit", factory).S("why", "stalled").S("what", d.name));
 		return;
 	}
-	world.Give(factory, -pick, {}, 0);
+	if (producer.mobileFactory) {
+		// As for QueueProducts in HudUnitReads, BuilderCAI needs a site and Shift.
+		const Vec p = world.Position(factory);
+		world.Give(factory, -pick, {HudBuild::ProductSiteX(p.x, config.mapX), p.y, p.z}, OPT_SHIFT);
+	} else {
+		world.Give(factory, -pick, {}, 0);
+	}
 	if (d.kind == Kind::Engineer) t.engOrder[factory] = Frame();
 	Event e = Make("job_start", t.team);
 	e.N("unit", factory).S("what", d.name).B("factory", true);

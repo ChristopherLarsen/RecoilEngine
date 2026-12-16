@@ -277,8 +277,18 @@ void Brain::GameFrame(int f) {
 			const auto due = t.nextPoll.find(u);
 			if (due == t.nextPoll.end() || !(due->second <= now)) continue;
 			due->second = now + Retask(A.factory_retry);
-			if (!Alive(u) || world.TeamOf(u) != team || !IsFactory(KindOf(u))) t.nextPoll.erase(u);
-			else if (!world.BeingBuilt(u) && !world.Upgrading(u) && world.FactoryCommandCount(u) <= 0 && world.Building(u) == NONE) Produce(t, u);
+			if (!Alive(u) || world.TeamOf(u) != team) {
+				t.nextPoll.erase(u);
+				continue;
+			}
+			const Def& d = DefOf(u);
+			if (!IsFactory(d.kind) && !d.mobileFactory) {
+				t.nextPoll.erase(u);
+				continue;
+			}
+			if (world.BeingBuilt(u) || world.Upgrading(u) || world.Building(u) != NONE) continue;
+			if (d.mobileFactory ? world.Transporter(u) != NONE || world.CommandCount(u) > 0 : world.FactoryCommandCount(u) > 0) continue;
+			Produce(t, u);
 		}
 		if (config.log && f % (10 * config.fps) == 0) LogFrame(t, f);   // DESIGN: the Lua's 10 s
 		if (config.log && f % (60 * config.fps) == 0) Census(t, f);     // DESIGN: the Lua's 60 s
@@ -320,6 +330,10 @@ void Brain::UnitFromFactory(int factory, int team) {
 // 14-052/076: idle ships and transferred units can miss the usual finish
 // callback. Queue them once, without touching orders already in progress.
 void Brain::PoolIdle(Team& t, int unit, Kind kind) {
+	if (DefOf(unit).mobileFactory) {
+		t.nextPoll.try_emplace(unit, Frame());
+		return;
+	}
 	if ((kind != Kind::Naval && !IsCombat(kind)) || !Alive(unit) || world.TeamOf(unit) != t.team
 			|| world.BeingBuilt(unit) || world.Transporter(unit) != NONE || world.CommandCount(unit) > 0
 			|| t.inWave.contains(unit) || t.carried.contains(unit) || t.landedUnits.contains(unit)) return;
@@ -393,6 +407,12 @@ void Brain::UnitFinished(int unit, int def, int team) {
 	const Def& d = config.DefAt(def);
 	const Kind k = d.kind;
 	OwnerRates(unit, d, team, NONE);
+	// 14-051: hold the mobile producer at its current station. Do not
+	// replace an existing waypoint or put the producer into a moving group.
+	if (d.mobileFactory) {
+		t->nextPoll[unit] = Frame();
+		return;
+	}
 	if (k == Kind::Naval) {
 		if (std::find(t->navPool.begin(), t->navPool.end(), unit) == t->navPool.end()) t->navPool.push_back(unit);
 		NavalGroup(*t);

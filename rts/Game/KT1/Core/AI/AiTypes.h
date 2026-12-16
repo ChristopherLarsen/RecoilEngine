@@ -123,6 +123,7 @@ struct Def {
 	std::string role;                                           // ai_roles; empty: none
 	int upgradeTo = NONE;                                       // a factory's or extractor's upgrade
 	std::vector<int> options;                                   // what it builds, in the engine's order, less the restricted
+	bool mobileFactory = false;                                 // 14-051: owns a builder queue instead of a factory queue
 };
 
 struct Config {

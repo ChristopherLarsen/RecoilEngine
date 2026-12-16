@@ -61,7 +61,8 @@ public:
 	}
 	int FactoryCommandCount(int) override { return 0; }
 	int Building(int) override { return NONE; }
-	int Transporter(int) override { return NONE; }
+	int passenger = NONE;
+	int Transporter(int u) override { return u == passenger ? 9 : NONE; }
 	float Speed(int) override { return 1; }
 	bool ScriptMoved(int) override { return false; }
 	bool InLos(int, int) override { return true; }
@@ -231,6 +232,52 @@ KT1_CASE("AI-SALVAGE", "14-052: choose nearby unclaimed salvage before assistanc
 			KT1_CHECK(stock == 0 ? w.given[1].cmd == CMD_GUARD : t.jobs.at(7).target == 101);
 		}
 	}
+}
+
+KT1_CASE("AI-CARRIED-ENGINEER", "14-052 a carried engineer cannot reserve salvage or interrupt another engineer's work") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs[4] = MakeDef("T1-ENG-A", true);
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	w.units[6] = w.units[7] = {4, 0, {1000, 0, 1000}};
+	w.passenger = 6;
+	w.massStock = 35;
+	w.salvage = {{101, 1040, 1000, 80, 60}};
+	t.retask[6] = t.retask[7] = 0;
+	w.frame = 301;
+	b.GameFrame(w.frame);
+	KT1_CHECK(w.given.size() == 1 && w.given[0].unit == 7 && w.given[0].cmd == CMD_RECLAIM);
+	KT1_CHECK(!t.jobs.contains(6));
+}
+
+KT1_CASE("AI-MOBILE-FACTORY", "14-051 mobile producers hold, respect existing orders and give BuilderCAI a valid product site") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	auto& producer = b.config.defs[4];
+	producer.mobileFactory = true;
+	producer.options = {1};
+	producer.tier = 4;
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	w.units[5] = {4, 0, {4090, 0, 1200}, true, 1};
+	w.frame = 301;
+	b.UnitFinished(5, 4, 0);
+	b.GameFrame(w.frame);
+	KT1_CHECK(w.given.empty() && t.nextPoll.contains(5) && !t.pool.contains(5));
+	w.units[5].commands = 0;
+	b.UnitIdle(5, 4, 0);
+	w.frame += b.config.fps;
+	b.GameFrame(w.frame);
+	KT1_CHECK(w.given.size() == 1 && !t.pool.contains(5));
+	if (w.given.empty()) return;
+	const Given& order = w.given.front();
+	KT1_CHECK(order.unit == 5 && order.cmd == -1 && order.opts == OPT_SHIFT);
+	KT1_CHECK(order.params.size() == 3 && order.params[0] == 4050 && order.params[2] == 1200);
 }
 
 KT1_CASE("AI-OPENING-PAUSE", "14-069: the first generator is queued once and only the opening wait is lifted") {
