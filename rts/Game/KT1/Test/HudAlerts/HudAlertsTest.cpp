@@ -23,6 +23,19 @@ KT1_CASE("HUD-ALERTS-FOCUS", "18-070: a new view has its own targets and thresho
 	a.Remember("attack", {4, 5, 6}, 0.2f);
 	KT1_CHECK(a.Jump(0.3f).first && a.Refocus(everyone) && a.Live(0.4f).empty());
 }
+KT1_CASE("HUD-ALERTS-REPLACEMENT", "upgrading a structure emits a single upgrade message and leaves unrelated losses alone") {
+	StructureChanges changes;
+	changes.lost.emplace(0, Pos{1, 0, 2});
+	changes.lost.emplace(7, std::nullopt);
+	changes.built = {{8, "Replacement", {}}, {9, "Ordinary", {}}};
+	std::vector<int> upgrades, builds, losses;
+	changes.Dispatch([](int id) { return id == 8 ? std::optional<float>(0) : std::nullopt; },
+		[&](const auto& item, bool upgraded) { (upgraded ? upgrades : builds).push_back(item.unit); },
+		[&](int id, const auto&) { losses.push_back(id); });
+	KT1_CHECK(upgrades == std::vector<int>{8} && builds == std::vector<int>{9} && losses == std::vector<int>{7});
+	KT1_CHECK(changes.built.empty() && changes.lost.empty());
+}
+
 KT1_CASE("HUD-ALERTS-MESSAGES", "18-072: custom wording stays inside the edit field, with the original voice cue") {
 	const auto rml = MessagesRml([](const char*) { return "Say \"Move\" <A&B>"; },
 		[](const char* key) { return std::string_view(key) == "base_attack"; });

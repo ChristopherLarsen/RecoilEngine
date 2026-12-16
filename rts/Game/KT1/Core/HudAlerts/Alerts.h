@@ -9,6 +9,7 @@
 #include <array>
 #include <map>
 #include <optional>
+#include <vector>
 
 namespace KT1::Core::HudAlerts {
 
@@ -49,6 +50,25 @@ inline bool NewRefusal(const std::map<int, float>& seen, int unit, float stamp, 
 }
 
 struct Pos { float x = 0, y = 0, z = 0; };
+
+// Upgrade replacement destroys the old structure, creates a finished one,
+// then publishes upgraded_from. Match both events on the next HUD update.
+struct StructureChanges {
+	struct Completion { int unit; std::string title; std::optional<Pos> pos; };
+	std::vector<Completion> built;
+	std::map<int, std::optional<Pos>> lost;
+	template<class Origin, class Finished, class Lost>
+	void Dispatch(Origin origin, Finished finished, Lost destroyed) {
+		for (const auto& item: built) {
+			const auto from = origin(item.unit);
+			if (from) lost.erase(static_cast<int>(*from));
+			finished(item, from.has_value());
+		}
+		for (const auto& [id, pos]: lost) destroyed(id, pos);
+		built.clear();
+		lost.clear();
+	}
+};
 struct Row { int id = 0; std::string text, level; float t = 0; std::optional<Pos> pos; };
 struct Placed { std::string kind; Pos pos; float t = 0; };
 

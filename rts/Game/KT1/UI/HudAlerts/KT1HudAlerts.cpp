@@ -52,6 +52,11 @@ protected:
 
 	void Update(float dt) override {
 		CheckFocus();
+		changes.Dispatch([](int unit) { return HudUnits::Rule(unit, "upgraded_from"); },
+			[this](const auto& item, bool upgraded) {
+				if (upgraded) Raise("upgraded", "built", Say("upgraded") + ": " + item.title, "", item.pos, "upgraded");
+				else Raise("built", "built", "Construction complete: " + item.title, "", item.pos);
+			}, [this](int, const auto& pos) { Raise("unit_lost", "attack", "Unit lost", "caution", pos); });
 		since += dt;
 		if (since >= 1.0f && focus.Watches(focus.team)) {
 			since = 0.0f;
@@ -115,6 +120,7 @@ private:
 	void CheckFocus() {
 		focus = {M::MyTeam(), M::Spectating() || M::Replay(), M::FullView()};
 		if (!alerts.Refocus(focus)) return;
+		changes = {};
 		announced.clear();
 		refusedSeen.clear();
 		hudAlertFeed.clear();
@@ -190,7 +196,7 @@ private:
 	void Finished(int unit, int def, int team) {
 		if (!focus.Watches(team)) return;
 		const auto facts = M::Def(def);
-		if (facts.valid && facts.fixed && !facts.presentation) Raise("built", "built", "Construction complete: " + facts.title, "", Place(unit));
+		if (facts.valid && facts.fixed && !facts.presentation) changes.built.push_back({unit, facts.title, Place(unit)});
 	}
 	// 17-201 (UI-339): the original's unit notify messages
 	void Given(int unit, int def, int team) {
@@ -201,16 +207,17 @@ private:
 	}
 	// an enhancement finishing sets cmd_upgrade_done (Abilities::Complete); announce each once
 	void Enhancements(int team) {
-		std::set<int> now;
+		std::map<int, std::string> now;
 		for (int unit : HudUnits::OfTeam(team)) {
 			const auto done = HudUnits::Rule(unit, "cmd_upgrade_done");
 			if (!done || *done < 1.0f) continue;
-			now.insert(unit);
-			if (prime || announced.count(unit) != 0) continue;
 			const auto name = HudUnits::TextParam(unit, "cmd_upgrade_name");
+			now[unit] = name;
+			const auto old = announced.find(unit);
+			if (prime || (old != announced.end() && old->second == name)) continue;
 			const bool structure = M::Def(HudUnits::Seen(unit).def).fixed;
 			const char* key = structure ? "upgraded" : "enhanced";
-			Raise("enhanced", "built", Say(key) + (name.empty() ? "" : ": " + name), "", Place(unit), key);
+			Raise(key, "built", Say(key) + (name.empty() ? "" : ": " + name), "", Place(unit), key);
 		}
 		announced.swap(now);
 	}
@@ -236,7 +243,9 @@ private:
 			return;
 		}
 		const auto u = M::Unit(L, unit);   // never from a unit under construction
-		if (!u.valid || u.build >= 1.0f) Raise("unit_lost", "attack", "Unit lost", "caution", Place(unit));
+		if (u.valid && u.build < 1.0f) return;
+		if (facts.fixed) changes.lost[unit] = Place(unit);
+		else Raise("unit_lost", "attack", "Unit lost", "caution", Place(unit));
 	}
 	// the economy panel's state, once a second: Power cur, max, spend, net, then Material cur, max, net
 	void Economy() {
@@ -375,7 +384,8 @@ private:
 	bool dirty = false, managerOpen = false, prime = false;
 	float since = 0.0f;
 	std::map<int, float> refusedSeen;   // A13 13-082: last cargo_refused_f per own transport
-	std::set<int> announced;   // units whose finished enhancement was announced
+	A::StructureChanges changes;
+	std::map<int, std::string> announced;   // last completed enhancement by unit
 };
 
 } // namespace
