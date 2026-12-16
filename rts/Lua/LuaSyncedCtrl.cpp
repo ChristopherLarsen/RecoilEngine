@@ -7,6 +7,7 @@
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/Lifecycle/Health.h"
+#include "Game/KT1/Core/UnitScript/PieceParams.h"
 #include "LuaSyncedCtrl.h"
 #include "Rendering/Units/SupComGhosts.h"
 #include "Lua/SupComIntIndex.h"
@@ -5896,9 +5897,24 @@ int LuaSyncedCtrl::SetProjectileGravity(lua_State* L)
 }
 
 
-int LuaSyncedCtrl::SetProjectileSpinAngle(lua_State* L) { return 0; } // FIXME: DELETE ME
-int LuaSyncedCtrl::SetProjectileSpinSpeed(lua_State* L) { return 0; } // FIXME: DELETE ME
-int LuaSyncedCtrl::SetProjectileSpinVec(lua_State* L) { return 0; } // FIXME: DELETE ME
+static int SetPieceSpin(lua_State* L, const char* caller, KT1::Core::UnitScript::PieceSpin field)
+{
+	CProjectile* proj = ParseProjectile(L, caller, 1);
+	if (proj == nullptr || !proj->piece)
+		return 0;
+
+	auto& piece = *static_cast<CPieceProjectile*>(proj);
+	if (field == KT1::Core::UnitScript::PieceSpin::Combined)
+		piece.explFlags = KT1::Core::UnitScript::PieceFlags(piece.explFlags, luaL_optint(L, 2, piece.explFlags), PF_AttachedPose);
+	KT1::Core::UnitScript::UpdatePieceSpin(piece, field, [L](int index, float fallback) {
+		return luaL_optfloat(L, index, fallback);
+	});
+	return 0;
+}
+
+int LuaSyncedCtrl::SetProjectileSpinAngle(lua_State* L) { return SetPieceSpin(L, __func__, KT1::Core::UnitScript::PieceSpin::Angle); }
+int LuaSyncedCtrl::SetProjectileSpinSpeed(lua_State* L) { return SetPieceSpin(L, __func__, KT1::Core::UnitScript::PieceSpin::Speed); }
+int LuaSyncedCtrl::SetProjectileSpinVec(lua_State* L) { return SetPieceSpin(L, __func__, KT1::Core::UnitScript::PieceSpin::Vector); }
 
 
 /*** Set piece projectile params
@@ -5916,20 +5932,7 @@ int LuaSyncedCtrl::SetProjectileSpinVec(lua_State* L) { return 0; } // FIXME: DE
  */
 int LuaSyncedCtrl::SetPieceProjectileParams(lua_State* L)
 {
-	CProjectile* proj = ParseProjectile(L, __func__, 1);
-
-	if (proj == nullptr || !proj->piece)
-		return 0;
-
-	CPieceProjectile* pproj = static_cast<CPieceProjectile*>(proj);
-
-	pproj->explFlags = luaL_optint(L, 2, pproj->explFlags);
-	pproj->spinAngle = luaL_optfloat(L, 3, pproj->spinAngle);
-	pproj->spinSpeed = luaL_optfloat(L, 4, pproj->spinSpeed);
-	pproj->spinVec.x = luaL_optfloat(L, 5, pproj->spinVec.x);
-	pproj->spinVec.y = luaL_optfloat(L, 6, pproj->spinVec.y);
-	pproj->spinVec.z = luaL_optfloat(L, 7, pproj->spinVec.z);
-	return 0;
+	return SetPieceSpin(L, __func__, KT1::Core::UnitScript::PieceSpin::Combined);
 }
 
 //

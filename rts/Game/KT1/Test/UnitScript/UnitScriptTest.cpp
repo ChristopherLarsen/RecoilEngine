@@ -3,12 +3,32 @@
 #include "Game/KT1/Core/UnitScript/Crawler.h"
 #include "Game/KT1/Core/UnitScript/Desc.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
+#include "Game/KT1/Core/UnitScript/PieceParams.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 #include <cmath>
 
 using namespace KT1::Core::UnitScript;
+
+KT1_CASE("UNITSCRIPT-PIECE-SPIN", "legacy piece setters and the combined API preserve other fields and the animation flag") {
+	struct Piece {
+		float spinAngle = 7, spinSpeed = 8;
+		struct { float x = 1, y = 2, z = 3; } spinVec;
+	} piece;
+	const auto arg = [](int index, float fallback) { return index == 3 ? fallback : float(index * 10); };
+	UpdatePieceSpin(piece, PieceSpin::Vector, arg);
+	KT1_CHECK(piece.spinVec.x == 20 && piece.spinVec.y == 0 && piece.spinVec.z == 40);
+	KT1_CHECK(piece.spinAngle == 7 && piece.spinSpeed == 8);
+	UpdatePieceSpin(piece, PieceSpin::Angle, arg);
+	KT1_CHECK(piece.spinAngle == 20 && piece.spinSpeed == 8);
+	UpdatePieceSpin(piece, PieceSpin::Speed, [](int, float fallback) { return fallback; });
+	KT1_CHECK(piece.spinAngle == 20 && piece.spinSpeed == 0 && piece.spinVec.z == 40);
+	UpdatePieceSpin(piece, PieceSpin::Combined, arg);
+	KT1_CHECK(piece.spinAngle == 20 && piece.spinSpeed == 40);
+	KT1_CHECK(piece.spinVec.x == 50 && piece.spinVec.y == 60 && piece.spinVec.z == 70);
+	KT1_CHECK(PieceFlags(9, 2, 8) == 10 && PieceFlags(1, 10, 8) == 2);
+}
 
 namespace {
 struct World final : ShotWorld {
