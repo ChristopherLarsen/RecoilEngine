@@ -26,6 +26,7 @@ public:
 	std::vector<int> TeamUnits(int team) override;
 	std::vector<int> AllUnits() override;
 	std::vector<int> UnitsIn(float x, float z, float radius, int team) override;
+	std::vector<CA::Salvage> SalvageNear(int unit, float radius) override;
 	int CommandCount(int unit) override;
 	bool FirstCommand(int unit, CA::Order& out) override;
 	int FactoryCommandCount(int unit) override;

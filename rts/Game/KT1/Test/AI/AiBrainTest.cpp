@@ -24,6 +24,8 @@ public:
 	std::vector<Given> given;
 	std::vector<Event> events;
 	std::vector<MemoryRecord> memory;
+	std::vector<Salvage> salvage;
+	std::vector<Salvage> SalvageNear(int, float) override { return salvage; }
 	int paths = 0, draws = 0;
 
 	int Frame() override { return frame; }
@@ -171,6 +173,61 @@ Config MakeConfig() {
 	return c;
 }
 } // namespace
+
+KT1_CASE("AI-RETURN-HOME", "14-050: idle commander walks home only outside forty map units and resumes work") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	t.sx = t.sz = 1000;
+	t.firstOrder = true;
+	w.units[5] = {2, 0, {1001 + 40 * MU, 0, 1000}};
+	w.frame = 301;
+	t.retask[5] = 0;
+	w.upgrading = 5;
+	b.GameFrame(w.frame);
+	KT1_CHECK(w.given.empty());
+	w.upgrading = NONE;
+	t.retask[5] = 0;
+	b.GameFrame(++w.frame);
+	KT1_CHECK(w.given.size() == 1 && w.given.front().cmd == CMD_MOVE && w.given.front().params[0] == 1000);
+	w.units[5].pos.x = 1000 + 40 * MU;
+	b.UnitIdle(5, 2, 0);
+	w.frame += b.config.fps;
+	b.GameFrame(w.frame);
+	KT1_CHECK(w.given.size() == 2 && w.given.back().cmd == -3);
+}
+
+KT1_CASE("AI-SALVAGE", "14-052: choose nearby unclaimed salvage before assistance and respect low energy") {
+	for (int stock : {0, 1, 2}) {
+		Fake w;
+		Brain b(w);
+		b.config = MakeConfig();
+		b.config.defs[4] = MakeDef("T1-ENG-A", true);
+		b.config.defs.push_back(MakeDef("T1-FAC-LAND-A", false));
+		b.UseConfig();
+		b.state.started = true;
+		auto& t = b.state.teams[0];
+		w.units[6] = w.units[7] = {4, 0, {1000, 0, 1000}};
+		w.units[8] = {5, 0, {1100, 0, 1100}};
+		w.energyStock = stock == 0 ? 35 : 100;
+		w.massStock = stock == 1 ? 35 : 100;
+		w.salvage = {{101, 1040, 1000, 80, 60}, {102, 1020, 1000, 25, 0}, {103, 1010, 1000, 5, 0}};
+		t.retask[6] = t.retask[7] = 0;
+		w.frame = 301;
+		b.GameFrame(w.frame);
+		KT1_CHECK(w.given.size() == 2);
+		if (w.given.size() != 2) continue;
+		if (stock == 2) {
+			KT1_CHECK(w.given[0].cmd == CMD_GUARD && w.given[1].cmd == CMD_GUARD);
+		} else {
+			KT1_CHECK(w.given[0].cmd == CMD_RECLAIM && t.jobs.at(6).target == (stock == 0 ? 101 : 102));
+			KT1_CHECK(stock == 0 ? w.given[1].cmd == CMD_GUARD : t.jobs.at(7).target == 101);
+		}
+	}
+}
 
 KT1_CASE("AI-OPENING-PAUSE", "14-069: the first generator is queued once and only the opening wait is lifted") {
 	Fake w;

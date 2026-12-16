@@ -126,6 +126,7 @@ private:
 	int PickPoint(Team& t, int unit, bool outward);
 	void Build(Team& t, int unit, int def, const Vec& p, const std::string& why);
 	void SetJob(Team& t, int unit, const std::string& what, int target);
+	bool SalvageJob(Team& t, int unit);
 	bool Assist(Team& t, int unit);
 	float ExpandersWanted(const Team& t);
 	struct Eco { bool mass = false, energy = false, capped = false; };

@@ -171,6 +171,7 @@ std::string LogText(const Event& e);                            // mod option ai
 std::string TraceText(const Event& e);                          // kt1_ai_trace: one format on both sides
 
 struct Vec { float x = 0, y = 0, z = 0; };
+struct Salvage { int orderId = NONE; float x = 0, z = 0, mass = 0, energy = 0; };
 struct Order { int id = 0; bool hasParam = false; float param = 0; };
 struct MemoryRecord { int unit = NONE; float x = 0, z = 0; int def = NONE; bool dead = false; };
 struct Store { float now = 0, size = 0, income = 0, expense = 0; };
@@ -191,6 +192,7 @@ public:
 	virtual std::vector<int> TeamUnits(int team) = 0;
 	virtual std::vector<int> AllUnits() = 0;
 	virtual std::vector<int> UnitsIn(float x, float z, float radius, int team) = 0;   // in the engine's order; team NONE: every
+	virtual std::vector<Salvage> SalvageNear(int, float) { return {}; }
 	virtual int CommandCount(int unit) = 0;                     // NONE: no such unit; a factory: its new units' orders
 	virtual bool FirstCommand(int unit, Order& out) = 0;
 	virtual int FactoryCommandCount(int unit) = 0;              // 0: not a factory
@@ -238,6 +240,7 @@ public:
 constexpr int CMD_WAIT = 5;   // DESIGN: the engine's
 constexpr int CMD_STOP = 0, CMD_MOVE = 10, CMD_PATROL = 15, CMD_FIGHT = 16, CMD_ATTACK = 20, CMD_GUARD = 25;   // DESIGN: the engine's
 constexpr int CMD_REPAIR = 40, CMD_MOVE_STATE = 50, CMD_LOAD_UNITS = 75, CMD_UNLOAD_UNITS = 80;                // DESIGN: the engine's
+constexpr int CMD_RECLAIM = 90;                                // DESIGN: the engine's
 constexpr int CMD_UPGRADE = 39300;                              // DESIGN: eco_upgrade.lua (ECO-011)
 constexpr int OPT_SHIFT = 32;                                   // DESIGN: the engine's SHIFT_KEY
 

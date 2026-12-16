@@ -18,6 +18,8 @@
 #include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Map/Ground.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/LosHandler.h"
@@ -108,6 +110,21 @@ std::vector<int> EngineWorld::UnitsIn(float x, float z, float radius, int team) 
 	for (const CUnit* u : *q.units) {
 		if (team != CA::NONE && u->team != team) continue;
 		if (u->midPos.SqDistance2D(float3{x, 0.0f, z}) <= r2) out.push_back(u->id);
+	}
+	return out;
+}
+
+std::vector<CA::Salvage> EngineWorld::SalvageNear(int unit, float radius) {
+	const CUnit* u = Find(unit);
+	if (u == nullptr || !u->unitDef->canReclaim) return {};
+	QuadFieldQuery query;
+	quadField.GetFeaturesExact(query, u->pos, radius, false);
+	std::vector<CA::Salvage> out;
+	const int base = static_cast<int>(unitHandler.MaxUnits());
+	for (const CFeature* f : *query.features) {
+		if (!f->def->reclaimable || f->reclaimLeft <= 0 || f->resurrectProgress > 0 || f->isRepairingBeforeResurrect) continue;
+		if (!f->IsInLosForAllyTeam(u->allyteam)) continue;
+		out.push_back({base + f->id, f->pos.x, f->pos.z, f->resources.metal, f->resources.energy});
 	}
 	return out;
 }

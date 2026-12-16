@@ -5,6 +5,8 @@
 #include <cmath>
 
 #include "Game/KT1/Core/AI/AiBrain.h"
+#include "Game/KT1/Core/AI/AiCommander.h"
+#include "Game/KT1/Core/AI/AiRoles.h"
 
 namespace KT1::Core::AI {
 
@@ -104,6 +106,30 @@ void Brain::Build(Team& t, int unit, int def, const Vec& p, const std::string& w
 	Reserve(t, unit, def, p);
 	SetJob(t, unit, why, NONE);
 	Emit(Make("job_start", t.team).N("unit", unit).S("what", why).N("x", p.x).N("z", p.z));
+}
+
+// 14-052: do useful work before falling back to a standing assist order.
+bool Brain::SalvageJob(Team& t, int unit) {
+	const Store energy = world.Energy(t.team);
+	const Store mass = world.Mass(t.team);
+	const bool needEnergy = energy.size > 0 && energy.now < 0.5f * energy.size;
+	if (!needEnergy && mass.size > 0 && mass.now >= mass.size) return false;
+	const Roles::PlatoonValues v;
+	const Vec p = world.Position(unit);
+	std::set<int> claimed;
+	for (const auto& [builder, job] : t.jobs)
+		if (builder != unit && job.what == "reclaim") claimed.insert(job.target);
+	std::vector<Roles::Thing> things;
+	for (const Salvage& s : world.SalvageNear(unit, v.reclaimReach * MU)) {
+		if (claimed.contains(s.orderId) || (needEnergy && s.energy <= 0)) continue;
+		things.push_back({s.orderId, s.x / MU, s.z / MU, needEnergy ? s.energy : s.mass});
+	}
+	const int id = Roles::PickTarget(Roles::Platoon::Reclaim, p.x / MU, p.z / MU, things, v);
+	if (id == NONE) return false;
+	Give(t, unit, CMD_RECLAIM, {static_cast<float>(id)}, "reclaim");
+	SetJob(t, unit, "reclaim", id);
+	Emit(Make("job_start", t.team).N("unit", unit).S("what", "reclaim"));
+	return true;
 }
 
 bool Brain::Assist(Team& t, int unit) {
@@ -525,6 +551,20 @@ void Brain::Task(Team& t, int unit) {
 		t.retask[unit] = std::min(F(A.open_delay), f + static_cast<float>(config.fps));
 		return;
 	}
+	// 14-050: after the opening an idle commander that strayed too far
+	// returns to its start before taking another task. Keep busy queues intact.
+	if (isCu) {
+		if (world.Upgrading(unit) || world.Transporter(unit) != NONE) return;
+		const Commander::Values v;
+		const Vec p = world.Position(unit);
+		const float dx = p.x - t.sx, dz = p.z - t.sz;
+		const float r = v.homeRadius * MU;
+		if ((t.firstOrder || time >= v.openSeconds) && dx * dx + dz * dz > r * r) {
+			Give(t, unit, CMD_MOVE, {t.sx, world.Height(t.sx, t.sz), t.sz}, "return_home");
+			SetJob(t, unit, "return_home", NONE);
+			return;
+		}
+	}
 	const bool gen = o.Any(Kind::Gen), mex = o.Any(Kind::Mex);
 	const int gens = c[Kind::Gen], mexes = c[Kind::Mex];
 	SetPhase(t, c, time);
@@ -570,6 +610,7 @@ void Brain::Task(Team& t, int unit) {
 	// 6. more generators while the energy store is not full
 	const bool energyFull = e.size > 0 && e.now >= (1 - A.stall_share) * e.size;
 	if (gen && !energyFull && GenNear(t, unit, o, 900)) return;   // DESIGN: the Lua's
+	if (!isCu && SalvageJob(t, unit)) return;
 	if (Assist(t, unit)) return;
 	Emit(Make("no_job", t.team).N("unit", unit));
 	t.retask[unit] = f + Retask(A.engineer_retask);

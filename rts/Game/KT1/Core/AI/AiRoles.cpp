@@ -24,7 +24,8 @@ int PickTarget(Platoon p, float x, float z, const std::vector<Thing>& things, co
 		switch (p) {
 			case Platoon::Reclaim:
 				if (t.structure || t.enemy || t.mass < v.reclaimMinMass || d2 > v.reclaimReach * v.reclaimReach) continue;
-				w = t.mass; break;
+				// 14-052: reclaim the closest worthwhile object first.
+				break;
 			case Platoon::Capture:
 				if (!t.enemy || !t.structure || t.health > v.captureMaxHealth) continue;
 				w = t.mass; break;
