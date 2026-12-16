@@ -124,6 +124,31 @@ KT1_CASE("ECOS-ROTATE-MIXED", "a rotating remainder must fit both budgets, inclu
 	}
 }
 
+KT1_CASE("ECOS-POOL-ROUNDING", "rounding a mixed build cannot spend the budget reserved for a fully supplied single-resource user") {
+	for (const bool swap : {false, true}) {
+		const auto costs = [swap](float a, float b) { return swap ? Amounts{b, a} : Amounts{a, b}; };
+		for (const bool standing : {false, true}) {
+			Settlement s;
+			s.Init(1, 3, 1, 1.0f);
+			for (int tick = 0; tick < 2; ++tick) {
+				s.Begin();
+				s.SetStore(0, costs(1, 52), {200, 200});
+				std::vector<Request> list = {{0, costs(1, 100), 10}, {0, costs(1, 2), 20}};
+				if (standing) s.AddStanding(30, 0, costs(0, 1));
+				else list.push_back({0, costs(0, 1), 30});
+				s.AddRequests(list);
+				s.Share();
+				const auto grants = DrawAll(s, list.size(), Rules(s));
+				const Army& a = s.ArmyOf(0);
+				KT1_CHECK(a.drawn.m <= a.available.m && a.drawn.e <= a.available.e);
+				KT1_CHECK_EQ(grants[2], 1.0f);
+				KT1_CHECK(Near(grants[tick], tick == 0 ? 0.51f : 1.0f));
+				KT1_CHECK_EQ(grants[1 - tick], 0.0f);
+			}
+		}
+	}
+}
+
 KT1_CASE("ECOS-ROTATE-TINY", "small mixed builds all advance when only one mass unit can rotate per settle") {
 	Settlement s;
 	s.Init(1, 3, 0, 1.0f);
@@ -209,6 +234,40 @@ KT1_CASE("ECOS-OVERFLOW", "a surplus goes to allies with room in equal parts up 
 	KT1_CHECK_EQ(s.Store(3).m, 0.0f);
 }
 
+KT1_CASE("ECOS-ARMY-TOTALS", "count upkeep and requested work before rationing, record excess after refunds and sharing, keep peak capacity while idle") {
+	Settlement s;
+	s.Init(2, 1, 1);
+	ArmyTotals totals;
+	s.Begin();
+	s.SetStore(0, {100, 2}, {100, 10});
+	s.SetStore(1, {97, 0}, {100, 10});
+	s.AddIncome(0, MASS, 12);
+	s.AddStanding(10, 0, {4, 0});
+	std::vector<Request> list = {{0, {6, 4}}};
+	s.AddRequests(list);
+	s.Share();
+	KT1_CHECK_EQ(s.Draw(0), 0.5f);
+	s.Refund(0);
+	Rules rules(s);
+	rules.pass[0] = 1;
+	DrawAll(s, 0, rules);
+	const Army& a = s.ArmyOf(0);
+	totals.Include(a);
+	KT1_CHECK_EQ(a.drawn.m, 4.0f);
+	KT1_CHECK_EQ(a.given.m, 3.0f);
+	KT1_CHECK_EQ(a.Excess().m, 5.0f);
+	KT1_CHECK_EQ(a.Excess().e, 0.0f);
+	KT1_CHECK_EQ(s.Store(0).m, 100.0f);
+	KT1_CHECK_EQ(s.Store(0).e, 2.0f);
+	s.Begin();
+	s.SetStore(0, {40, 2}, {40, 20});
+	s.Share();
+	DrawAll(s, 0, rules);
+	totals.Include(s.ArmyOf(0));
+	KT1_CHECK(totals.requested.m == 10 && totals.requested.e == 4);
+	KT1_CHECK(totals.peakStorage.m == 100 && totals.peakStorage.e == 20);
+}
+
 KT1_CASE("ECOS-OVERFLOW-IDLE", "an idle ally keeps its balances and accepts only the surplus that fits") {
 	Settlement s;
 	s.Init(3, 0, 0);
@@ -228,7 +287,7 @@ KT1_CASE("ECOS-OVERFLOW-IDLE", "an idle ally keeps its balances and accepts only
 		KT1_CHECK_EQ(s.Store(0).e, sharing ? 10.0f : 8.0f);
 		KT1_CHECK_EQ(s.ArmyOf(1).given.e, sharing ? 2.0f : 0.0f);
 		KT1_CHECK_EQ(s.ArmyOf(0).received.e, s.ArmyOf(1).given.e);
-		KT1_CHECK_EQ(s.ArmyOf(1).after.e - s.ArmyOf(1).max.e, sharing ? 3.0f : 5.0f);
+		KT1_CHECK_EQ(s.ArmyOf(1).Excess().e, sharing ? 3.0f : 5.0f);
 		KT1_CHECK_EQ(s.Store(1).e, 10.0f);
 		KT1_CHECK(!s.ArmyOf(2).active);
 	}

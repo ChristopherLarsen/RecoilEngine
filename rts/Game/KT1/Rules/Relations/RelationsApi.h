@@ -6,7 +6,10 @@
 
 #include <cstdint>
 
+namespace KT1::Core::Economy { class EconomyStep; }
+
 namespace KT1::RelationsApi {
+void BookOverflow(const Core::Economy::EconomyStep& step);   // MCH-004 R4: once per completed live settlement
 void Defeated(int32_t team, int32_t f);   // MCH-006: its units are handed over or destroyed, by the option share_on_defeat
 void Abandoned(int32_t team, int32_t f);  // MCH-002 v6 R7: as Defeated by disconnect_share, at once, its command units kept for the grace
 void Removing(int32_t team);              // its units are about to be destroyed: borrowed units go back, lent ones die

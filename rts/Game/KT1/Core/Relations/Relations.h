@@ -110,8 +110,8 @@ struct State {
 
 struct ResourceGift { float spent = 0, received = 0; };
 ResourceGift Gift(float giverStored, float share, float allyStored, float allyMax);
-// the surplus of one settle (R4), from the stores before and after: what was given and what was lost
-void Book(Books& b, size_t resource, float stored, float maxStored, float income, float drawn, float given);
+// R4: record the final settlement, including the first tick and the tick after a gift.
+void Book(Books& b, size_t resource, float stored, float wasted, float given);
 
 bool CivilianKey(const std::string& value);                  // 15-012: a start script's civilian key: 1, true or yes
 bool CivilianNeutral(const std::string& option);             // 15-025: the civilian_alliance option: neutral, else hostile

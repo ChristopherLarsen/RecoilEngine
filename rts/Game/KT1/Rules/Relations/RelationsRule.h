@@ -47,7 +47,6 @@ public:
 	void Civilians();                                            // 15-012, 15-025: civilian armies at the start
 	bool Neutral(int32_t a, int32_t b) const;                    // 15-003: a neutral pair takes no aim at each other
 	void Enforce();
-	void Settle(float perSecond);
 
 	// mch_pings.lua
 	bool Ping(int32_t team, const std::string& kind, float x, float z, int32_t frame);

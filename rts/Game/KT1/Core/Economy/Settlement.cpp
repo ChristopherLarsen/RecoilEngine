@@ -133,7 +133,9 @@ void Settlement::Rotate(int32_t team, int res) {
 	Army& a = armies[static_cast<size_t>(team)];
 	const float share = a.share[static_cast<size_t>(res)];
 	const float other = a.share[static_cast<size_t>(1 - res)];
-	if (!(share < 1 && share > 0)) return;
+	// Pool can fully supply single-resource users even when the whole request
+	// would not fit. A mixed job rounded up on the first pass still needs a cap.
+	if (!(share > 0) || (share >= 1 && Of(a.request, res) <= Of(a.available, res))) return;
 	parts.clear();
 	float fixed = 0;
 	float rounded = 0;
@@ -143,7 +145,7 @@ void Settlement::Rotate(int32_t team, int res) {
 		if (!(asked > 0)) return;
 		const float target = ShareFor(a, amount);
 		if (!(target > 0)) return;
-		if (id == NO_UNIT || (granted >= 0 && granted <= target)) {
+		if (id == NO_UNIT || target >= 1 || (granted >= 0 && granted <= target)) {
 			fixed += asked * (granted >= 0 ? granted : target);
 			return;
 		}

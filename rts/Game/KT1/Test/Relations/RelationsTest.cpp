@@ -27,15 +27,16 @@ KT1_CASE("RELATIONS-GIFT", "09-039: the chosen share is debited even if the ally
 	KT1_CHECK(Gift(10, -0.5f, 0, 100).spent == 0 && Gift(10, 2, 0, 100).spent == 0);
 }
 
-KT1_CASE("RELATIONS-BOOKS", "R4: the surplus past a full store, what allies got of it, the rest lost; nothing without a store before") {
+KT1_CASE("RELATIONS-BOOKS", "R4: record exact overflow on the first settlement and after a gift resets the previous balance") {
 	Books b;
-	Book(b, 0, 100, 100, 10, 2, 0);
-	KT1_CHECK(b.wasted[0] == 0.0f);
-	b.stored[0] = 100.0f;
-	Book(b, 0, 100, 100, 10, 2, 3);
+	Book(b, 0, 100, 5, 3);
 	KT1_CHECK(b.wasted[0] == 5.0f && b.delivered[0] == 3.0f);
-	Book(b, 0, 50, 100, 10, 2, 3);
-	KT1_CHECK(b.wasted[0] == 5.0f);
+	b.stored[0].reset();
+	Book(b, 0, 100, 1, 2);
+	Book(b, 0, 50, 0, 0);
+	Book(b, 1, 20, 4, 0);
+	KT1_CHECK(b.wasted[0] == 6.0f && b.delivered[0] == 5.0f && b.stored[0] == 50.0f);
+	KT1_CHECK(b.wasted[1] == 4.0f && b.delivered[1] == 0.0f);
 }
 
 KT1_CASE("RELATIONS-PINGS", "one ping a second; launches close in time and place are one; markers up to the cap, names cleaned") {

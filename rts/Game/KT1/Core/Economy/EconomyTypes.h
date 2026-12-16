@@ -5,6 +5,7 @@
 #ifndef KT1_CORE_ECONOMY_TYPES_H
 #define KT1_CORE_ECONOMY_TYPES_H
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
@@ -69,6 +70,23 @@ struct Army {
 	Amounts given;                 // surplus passed to allies (MCH-004 R4)
 	bool gave = false;
 	Amounts received;              // overflow credited this settle, consumed by statistics before save
+
+	Amounts Excess() const {       // after overflow, before clamping the store
+		return {std::max(0.0f, after.m - max.m), std::max(0.0f, after.e - max.e)};
+	}
+};
+
+// 09-030: the counters missing from TeamStatistics. Track demand before
+// rationing and capacity even on ticks with no production or consumption.
+struct ArmyTotals {
+	Amounts requested, peakStorage;
+
+	void Include(const Army& a) {
+		requested.m += a.request.m;
+		requested.e += a.request.e;
+		peakStorage.m = std::max(peakStorage.m, a.max.m);
+		peakStorage.e = std::max(peakStorage.e, a.max.e);
+	}
 };
 
 } // namespace KT1::Core::Economy

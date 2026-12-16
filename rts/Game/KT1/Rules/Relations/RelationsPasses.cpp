@@ -33,7 +33,6 @@ constexpr const char* DEFEAT = "Defeat share";
 constexpr const char* PINGS = "Pings and markers";
 constexpr double ALLIANCE_LAYER = 1100, DEFEAT_LAYER = 10, PINGS_LAYER = 1110;   // KT1 lint: allow double,number-label the gadgets' layers
 constexpr size_t HEAD = 4;                       // DESIGN: a message's prefix
-constexpr int32_t SETTLES = 10;                  // DESIGN (game_eco.lua): the economy settles 10 times a second
 constexpr float WATCH_S = 0.5f;                  // DESIGN: how often the alliances are looked at
 constexpr float PING_S = 1;                      // REQ: relations-chat-pings-setup.md part 3 (one ping per army per second)
 constexpr float MERGE_S = 8, MERGE_ELMOS = 80;   // REQ: POSITIONAL_SOUND: launches within 8 s and 10 map units are one ping
@@ -42,7 +41,6 @@ constexpr int32_t NAME_MAX_CHARS = 40;           // PLACEHOLDER (DESIGN): marker
 constexpr float GIFT_SHARE = 0.5f;               // DESIGN: mch_alliance.lua's fallback
 constexpr float SHARE_DELAY_S = 6;               // DESIGN: match_times.toml's value, where the table is missing
 
-int32_t SettleSteps() { return std::max(1, static_cast<int32_t>(static_cast<float>(GAME_SPEED) / static_cast<float>(SETTLES) + 0.5f)); }   // DESIGN: rounds
 std::string GiftMode() { return MatchOptionsApi::Text("gift_units", "all"); }
 bool testDone = false;                           // test only: the 15-006 self-test ran
 
@@ -148,7 +146,6 @@ void Relations::RunPass(const std::string& pass, int f) {
 		Enforce();
 		BreakTest();
 		Arrivals(f, GiftMode());
-		if (f % SettleSteps() == 0) Settle(static_cast<float>(GAME_SPEED) / static_cast<float>(SettleSteps()));
 	} else if (pass == DEFEAT) {
 		const size_t before = handed.size();
 		Handovers(f);

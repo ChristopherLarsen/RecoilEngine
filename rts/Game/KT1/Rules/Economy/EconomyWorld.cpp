@@ -5,8 +5,10 @@
 #include "EconomySystem.h"
 
 #include <algorithm>
+#include <string>
 
 #include "Game/KT1/Host/Check.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -23,7 +25,7 @@ namespace {
 
 namespace CE = Core::Economy;
 
-float Value(const LuaRulesParams::Params& params, const char* name, float fallback) {
+float Value(const LuaRulesParams::Params& params, const std::string& name, float fallback) {
 	const auto it = params.find(name);
 	if (it == params.end()) return fallback;
 	const float* number = std::get_if<float>(&it->second.value);
@@ -31,7 +33,7 @@ float Value(const LuaRulesParams::Params& params, const char* name, float fallba
 }
 
 // as Spring.SetTeamRulesParam(team, name, value, { allied = true }) writes it
-void SetParam(CTeam& team, const char* name, float value) {
+void SetParam(CTeam& team, const std::string& name, float value) {
 	LuaRulesParams::Param& p = team.modParams[name];
 	p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_ALLIED;
 	p.value.emplace<float>(value);
@@ -41,6 +43,20 @@ int Radius(float range) { return std::clamp(static_cast<int>(range), 0, MAX_UNIT
 
 // the engine's team statistics, which the score and end screens read: one settle's worth
 void AddStats(CTeam& team, const CE::Army& a) {
+	// Saved with the team's allied rules parameters. These are cumulative
+	// counters, independent of the smoothed per-second HUD readings.
+	static const std::string requestM = "eco_request_total_m", requestE = "eco_request_total_e";
+	static const std::string peakM = "eco_peak_storage_m", peakE = "eco_peak_storage_e";
+	CE::ArmyTotals totals{
+		{Value(team.modParams, requestM, 0), Value(team.modParams, requestE, 0)},
+		{Value(team.modParams, peakM, 0), Value(team.modParams, peakE, 0)}
+	};
+	totals.Include(a);
+	SetParam(team, requestM, totals.requested.m);
+	SetParam(team, requestE, totals.requested.e);
+	SetParam(team, peakM, totals.peakStorage.m);
+	SetParam(team, peakE, totals.peakStorage.e);
+	if (!a.active) return;
 	TeamStatistics& s = team.GetCurrentStats();
 	s.metalProduced += a.income.m;                                  // KT1 lint: allow direct-write a live system only (Close)
 	s.energyProduced += a.income.e;                                 // KT1 lint: allow direct-write a live system only (Close)
@@ -50,8 +66,9 @@ void AddStats(CTeam& team, const CE::Army& a) {
 	s.energySent += a.given.e;                                      // KT1 lint: allow direct-write a live system only (Close)
 	s.metalReceived += a.received.m;                                 // KT1 lint: allow direct-write a live system only (Close)
 	s.energyReceived += a.received.e;                               // KT1 lint: allow direct-write a live system only (Close)
-	s.metalExcess += std::max(0.0f, a.after.m - a.max.m);           // KT1 lint: allow direct-write a live system only (Close)
-	s.energyExcess += std::max(0.0f, a.after.e - a.max.e);          // KT1 lint: allow direct-write a live system only (Close)
+	const CE::Amounts wasted = a.Excess();
+	s.metalExcess += wasted.m;                                      // KT1 lint: allow direct-write a live system only (Close)
+	s.energyExcess += wasted.e;                                     // KT1 lint: allow direct-write a live system only (Close)
 }
 
 } // namespace
@@ -100,13 +117,14 @@ bool EngineWorld::Takes(int32_t from, int32_t to) const {
 // KT1 hot
 void System::WriteStores() {
 	for (int32_t team = 0; team < step.Teams(); ++team) {
+		::CTeam* t = teamHandler.Team(team);
+		AddStats(*t, step.ArmyOf(team));
 		if (!step.ArmyOf(team).active) continue;
 		const CE::Amounts store = step.Store(team);
-		::CTeam* t = teamHandler.Team(team);
 		t->res.metal = std::min(t->resStorage.metal, store.m);     // KT1 lint: allow direct-write a live system only (Close)
 		t->res.energy = std::min(t->resStorage.energy, store.e);   // KT1 lint: allow direct-write a live system only (Close)
-		AddStats(*t, step.ArmyOf(team));
 	}
+	RelationsApi::BookOverflow(step);
 }
 
 void System::WriteFields() {

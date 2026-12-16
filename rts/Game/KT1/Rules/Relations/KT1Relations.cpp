@@ -10,7 +10,7 @@
 // Lua:        Spring.KT1.Relations (RelationsLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
 //
-// Differences from the Lua: none intended.
+// Overflow totals use the final economy settlement, including upkeep and refunds.
 #pragma GCC optimize("fp-contract=off")
 
 #include <algorithm>
@@ -23,10 +23,11 @@
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
-#include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Game/KT1/Core/Economy/EconomyStep.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
+#include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/Relations/RelationsRule.h"
 #include "Game/KT1/Rules/Relations/RelationsText.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
@@ -245,15 +246,17 @@ const char* Relations::SetOverflow(int32_t team, bool on) {
 	return nullptr;
 }
 
-void Relations::Settle(float perSecond) {   // the books only: the surplus moved in the economy's settle
-	const SimContext now = Doors::Now();
-	for (const int32_t t : Teams()) {
-		RL::Books& b = state.books[t];
-		const Core::Economy::Amounts drawn = Economy::RequestedDrawn(now, t), given = Economy::OverflowGiven(now, t);
+void RelationsApi::BookOverflow(const Core::Economy::EconomyStep& step) {
+	Relations* relations = Relations::Find();
+	if (relations == nullptr) return;
+	for (int32_t t = 0; t < step.Teams(); ++t) {
+		if (GaiaArmy(t)) continue;
+		RL::Books& b = relations->state.books[t];
+		const Core::Economy::Army& army = step.ArmyOf(t);
+		const Core::Economy::Amounts wasted = army.Excess();
 		const CTeam& team = *teamHandler.Team(t);
-		RL::Book(b, 0, team.res.metal, team.resStorage.metal, Economy::Income(now, t, Core::Economy::Resource::MASS) / perSecond, drawn.m, given.m);
-		RL::Book(b, 1, team.res.energy, team.resStorage.energy, Economy::Income(now, t, Core::Economy::Resource::ENERGY) / perSecond, drawn.e, given.e);
-		b.stored = {team.res.metal, team.res.energy};
+		RL::Book(b, 0, team.res.metal, wasted.m, army.given.m);
+		RL::Book(b, 1, team.res.energy, wasted.e, army.given.e);
 	}
 }
 

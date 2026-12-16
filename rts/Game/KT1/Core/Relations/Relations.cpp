@@ -9,7 +9,6 @@
 namespace KT1::Core::Relations {
 
 namespace {
-constexpr float FULL = 1e-3f, LEAST = 1e-6f;   // DESIGN (mch_alliance.lua): a full store's slack, the least surplus booked
 bool Has(const std::map<int32_t, std::set<int32_t>>& m, int32_t a, int32_t b) {
 	const auto it = m.find(a);
 	return it != m.end() && it->second.count(b) > 0;
@@ -96,14 +95,10 @@ ResourceGift Gift(float giverStored, float share, float allyStored, float allyMa
 	return {spent, std::min(spent, std::max(0.0f, allyMax - allyStored))};
 }
 
-void Book(Books& b, size_t r, float stored, float maxStored, float income, float drawn, float given) {
-	if (!b.stored[r]) return;
-	const float avail = *b.stored[r] + income - drawn;
-	const float waste = stored >= maxStored - FULL ? avail - maxStored : 0.0f;
-	if (!(waste > LEAST)) return;
-	const float got = std::min(waste, given);
-	b.wasted[r] = b.wasted[r] + (waste - got);
-	b.delivered[r] = b.delivered[r] + got;
+void Book(Books& b, size_t r, float stored, float wasted, float given) {
+	b.stored[r] = stored;
+	b.wasted[r] += wasted;
+	b.delivered[r] += given;
 }
 
 } // namespace KT1::Core::Relations
