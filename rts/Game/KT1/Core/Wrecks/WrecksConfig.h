@@ -25,7 +25,7 @@ struct WrecksConfig {
 	bool rate_fix = true;                                 // false: the old walk (mod option lua_rate_fix 0: same-seed dumps)
 	float pose_hold_s = 2.0f;                             // DESIGN: a posed wreck is turned back every step this long
 	float pose_period_s = 1.0f;                           // DESIGN: then this often
-	int max_wrecks = 900;                                 // DESIGN (port 02-041): wrecks lying at once; 0: no cap
+	int max_wrecks = 1000;                                // PARITY:02-041 bounded prop capacity; 0: no cap
 
 	template<class S> void Describe(S& s) {
 		s.Field("mass_factor", mass_factor);

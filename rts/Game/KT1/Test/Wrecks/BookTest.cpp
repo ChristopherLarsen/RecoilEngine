@@ -4,6 +4,7 @@
 // (the reported values: ReportTest.cpp).
 
 #include "Game/KT1/Core/Wrecks/Book.h"
+#include "Game/KT1/Core/Wrecks/WrecksConfig.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 #include <cmath>
@@ -638,6 +639,15 @@ KT1_CASE("WRECK-COST", "a def's cost is read at each death, as it is then, and o
 }
 
 // port 02-041: the cap. T1 wrecks here are worth 80 metal, T2 wrecks 60 (SF-ECO-9 tier factors).
+KT1_CASE("WRECK-CAP-DEFAULT", "02-041: admit a new low-value prop after evicting the oldest queued prop at capacity") {
+	const WrecksConfig defaults;
+	KT1_CHECK_EQ(defaults.max_wrecks, 1000);
+	Game g(30, Fixture(), true, 1);
+	g.Spawn(LAND); g.Kill(LAND, T1, 0); g.Step(6);
+	g.Spawn(LAND + 1); g.Kill(LAND + 1, T2, 10); g.Step(16);
+	KT1_CHECK(!g.book.Ours(0) && g.book.Ours(1));
+}
+
 KT1_CASE("WRECK-CAP-AGE", "over the cap, of equal worth, the wreck placed longest ago goes, not the lowest id") {
 	Game g(30, Fixture(), true, 2);
 	const int ids[3] = {5, 3, 4};            // feature ids in the order of placement: 5 is the oldest
