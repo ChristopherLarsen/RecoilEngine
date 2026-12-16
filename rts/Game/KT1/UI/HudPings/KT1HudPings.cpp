@@ -40,9 +40,9 @@ S::Rgba Colour(const std::string& kind, float alpha) {   // DESIGN: the three ki
 	if (kind == "attack") return {1.0f, 0.75f, 0.2f, alpha};   // DESIGN
 	return {1.0f, 0.3f, 0.2f, alpha};                          // DESIGN
 }
-bool Allied(int team) {                   // UI-GAP-027-L: an observer sees no army's pings or markers
+bool Allied(int team, bool launch = false) { // UI-GAP-027-L: an observer sees no army's pings or markers
 	const int me = M::MyTeam();
-	return C::ReceivesPing(M::Spectating(), M::Replay(), team == me, M::Allied(me, team), M::Allied(team, me));
+	return C::ReceivesPing(M::Spectating(), M::Replay(), team == me, M::Allied(me, team), M::Allied(team, me), launch);
 }
 bool CanSend() {
 	if (M::Replay() || M::Spectating()) return false;
@@ -150,7 +150,7 @@ private:
 		}
 		if (pings.empty() && markers.empty()) return;
 		const float now = HudKit::Now();
-		std::erase_if(pings, [&](const Ping& p) { return now - p.at >= p.Life() || !Allied(p.team); });
+		std::erase_if(pings, [&](const Ping& p) { return now - p.at >= p.Life() || !Allied(p.team, p.kind == "launch"); });
 		std::erase_if(markers, [](const auto& list) { return list.second.empty() || !Allied(list.first); });
 	}
 
@@ -259,7 +259,7 @@ private:
 
 	// ---- from the rules ----
 	void Pinged(int team, const std::string& kind, float x, float z) {
-		if (!Allied(team)) return;
+		if (!Allied(team, kind == "launch")) return;
 		const U::Spot at{x, U::Height(x, z), z};
 		pings.push_back({team, kind, at, HudKit::Now()});
 		if (team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind, static_cast<float>(team)});   // port 18-078: edge arrow

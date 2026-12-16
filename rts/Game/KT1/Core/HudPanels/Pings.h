@@ -15,7 +15,8 @@
 namespace KT1::Core::HudPanels {
 
 // UI-GAP-027-L: a live observer has no army feed. A replay follows the viewed army.
-inline bool ReceivesPing(bool spectator, bool replay, bool own, bool fromAlly, bool toAlly) {
+inline bool ReceivesPing(bool spectator, bool replay, bool own, bool fromAlly, bool toAlly, bool launch = false) {
+	if (launch && replay) return false; // UI-184: the automatic target alert belongs to live play only.
 	return (!spectator || replay) && (own || (fromAlly && toAlly));
 }
 

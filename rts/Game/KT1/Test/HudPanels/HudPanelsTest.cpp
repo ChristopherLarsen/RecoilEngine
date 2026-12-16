@@ -114,6 +114,10 @@ KT1_CASE("HUD-PANELS-PING-ROUTING", "18-088/091/092: only allied pings, a timed 
 	KT1_CHECK(!ReceivesPing(false, false, false, true, false) && !ReceivesPing(false, false, false, false, true));
 	KT1_CHECK(!ReceivesPing(true, false, true, true, true) && ReceivesPing(true, true, false, true, true));
 	KT1_CHECK(!ReceivesPing(true, true, false, false, false));
+	KT1_CHECK(ReceivesPing(false, false, false, true, true, true));
+	KT1_CHECK(!ReceivesPing(false, false, false, true, false, true));
+	KT1_CHECK(!ReceivesPing(true, true, false, true, true, true));
+	KT1_CHECK(!ReceivesPing(false, true, true, true, true, true));
 	KT1_CHECK(MarkerClick(0, 0) && MarkerClick(2, -2) && !MarkerClick(6, 0) && !MarkerClick(-12, 9));
 	KT1_CHECK(PingPulse(0.0f) == 1.0f && PingPulse(0.75f) == 0.25f && PingPulse(1.0f) == 1.0f);
 }
