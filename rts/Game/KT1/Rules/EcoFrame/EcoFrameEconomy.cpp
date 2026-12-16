@@ -320,6 +320,7 @@ int EcoFrame::EconomyCallIn(const std::string& callin, lua_State* L, int first) 
 			in.other = lua_toint(L, first + ATTACKER);   // DESIGN: UnitCreated's fourth argument is the builder
 			const CUnit* maker = unitHandler.GetUnit(in.other);
 			in.otherDef = maker != nullptr ? maker->unitDef->id : CB::NONE;
+			in.on = Wrecks::StartRebuild(in.other, id);   // PARITY:09-013 consumes a matching wreck only on creation
 		}
 		build->Do(in);
 	} else if (callin == "UnitFinished") {

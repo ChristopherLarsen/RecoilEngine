@@ -250,6 +250,22 @@ KT1_CASE("WRECK-NONE", "ECO-009 E, F, H and R1: each reason for no wreck, in the
 	KT1_CHECK(std::string(Reason(Outcome::Overkill)) == "overkill" && Reason(Outcome::Cargo) == nullptr);
 }
 
+KT1_CASE("WRECK-REBUILD", "09-013 exact blueprint and position, proportional to remaining mass with no second discount") {
+	Game g;
+	const auto share = [&](int def, float x, float z, float metal, float left) {
+		return g.book.RebuildShare(STRUCTURE, 100, 200, def, x, z, metal, 72, left, g.world);
+	};
+	KT1_CHECK(Near(share(STRUCTURE, 100, 200, 72, 1), 0.45f));
+	KT1_CHECK(Near(share(STRUCTURE, 100, 200, 36, 0.5f), 0.225f));
+	KT1_CHECK(Near(share(STRUCTURE, 100, 200, 18, 1), 0.1125f));
+	KT1_CHECK(share(STRUCTURE, 100, 200, 72, 0) == 0);
+	KT1_CHECK(share(STRUCTURE, 101, 200, 72, 1) == 0);
+	KT1_CHECK(share(STRUCTURE, 100, 201, 72, 1) == 0);
+	KT1_CHECK(share(T1, 100, 200, 72, 1) == 0);
+	g.world.cost.metal = 0;
+	KT1_CHECK(share(STRUCTURE, 100, 200, 72, 1) == 0);
+}
+
 KT1_CASE("WRECK-RETURN", "off-map deaths return to the playable rectangle without changing the material share") {
 	Game g;
 	g.world.bounds = KT1::Core::OffMap::Rect{200, 100, 1200, 1000};

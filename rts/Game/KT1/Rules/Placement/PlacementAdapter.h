@@ -149,7 +149,7 @@ private:
 	std::vector<P::Rect> QueuedSites(const CUnit* builder) const;
 	bool Free(float x, float z, const P::SiteUnit& su, const std::vector<P::Rect>& avoid) const;
 	Cleared ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder);
-	int ClearProps(int def, const P::Rect& site, int builder, int onlyFeature = -1);
+	int ClearProps(int def, const P::Rect& site, int builder, int onlyFeature = -1, int keep = -1);
 	bool Reclaimable(const CFeature& f) const;
 	bool ReclaimProps(int def, const P::Rect& site, int builder);
 	bool SiteClearing(const CUnit& builder, const CFeature& f) const;

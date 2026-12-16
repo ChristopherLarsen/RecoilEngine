@@ -66,7 +66,7 @@ struct Input {
 	int32_t otherDef = NONE;       // Created: the builder's
 	int32_t now = 0;               // Created
 	float value = 0;               // BuildSpeed, WreckMult, PairHold, IdealClear
-	bool on = false;               // WreckMult: given. WreckMade: a wreck was made
+	bool on = false;               // Created: starting health already applied. WreckMult: given. WreckMade: a wreck was made
 	Core::BuildSteps::Values values;
 	Core::BuildSteps::Facts facts;
 	std::vector<Core::Placement::Deposit> points;   // Points: the mass points; HydroPoints: the hydrocarbon spots

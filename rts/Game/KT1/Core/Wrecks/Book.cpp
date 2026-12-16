@@ -252,6 +252,19 @@ void Book::Record(int unit, Made kind, int feature) {
 	made[unit] = {kind, feature};
 }
 
+float Book::RebuildShare(int def, float x, float z, int sourceDef, float wx, float wz,
+	float remaining, float maximum, float left, World& world) const {
+	if (def != sourceDef || def < 0 || static_cast<size_t>(def) >= defs.size() || x != wx || z != wz) return 0;
+	const auto& d = defs[def];
+	if (!d.structure) return 0;
+	const float full = world.UnitCost(def).metal * d.massFactor.value_or(values.massFactor);
+	if (!(full > 0)) return 0;
+	// Reclaim writes the remaining metal and the fraction left. Do not discount it twice.
+	const float available = std::min(remaining, maximum * left);
+	constexpr float SHARE = 0.5f;   // PARITY:09-013 half of the remaining fraction before tech and water losses
+	return std::clamp(SHARE * available / full, 0.0f, 1.0f);
+}
+
 bool Book::PendingFor(int unit) const {
 	return std::any_of(pending.begin(), pending.end(), [unit](const auto& p) { return p.second.unit == unit; });
 }

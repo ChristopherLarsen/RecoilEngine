@@ -222,6 +222,10 @@ void EngineWorld::Finish(int feature, const CW::Wreck& w) {
 	f->maxHealth = std::max(LEAST_MAX_HEALTH, w.health);      // KT1 lint: allow direct-write the mode is tested above
 	f->health = std::min(f->health, f->maxHealth);            // KT1 lint: allow direct-write the mode is tested above
 	f->health = std::min(f->maxHealth, w.health);             // KT1 lint: allow direct-write the mode is tested above
+	// Persist the source on the feature itself. A model may be shared, and unit IDs are reused.
+	auto& source = f->modParams[SOURCE_DEF];
+	source.los = LuaRulesParams::RULESPARAMLOS_PRIVATE;
+	source.value.emplace<float>(static_cast<float>(w.def));
 	SetResources(*f, w.metal, w.energy, w.metal, w.energy);
 }
 

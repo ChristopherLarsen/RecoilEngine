@@ -75,7 +75,7 @@ void Walk::Created(const Input& in) {
 		At(in.unit).rate = own.buildSpeed;
 		builders.Insert(in.unit);
 	}
-	newUnits.Insert(in.unit);
+	if (!in.on) newUnits.Insert(in.unit);   // PARITY:09-013 a rebuild already got its starting HP from the wreck
 	const DefFacts& maker = Def(in.otherDef);
 	if (in.other == NONE || !maker.factory) return;
 	At(in.unit).builtBy = in.other;

@@ -187,6 +187,19 @@ struct Run {
 
 } // namespace
 
+KT1_CASE("ECOB-REBUILD-HEALTH", "09-013 starting a fresh site leaves an engineer's rebuild health intact without granting progress") {
+	Run r;
+	r.world.Add(2, SITE, 0, 0, 45);
+	r.world.Add(3, SITE, 0, 0, 0.1f);
+	Input rebuilt = Change(Op::Created, 2, 1, SITE);
+	rebuilt.on = true;
+	r.walk.Apply(rebuilt);
+	r.walk.Apply(Change(Op::Created, 3, 1, SITE));
+	r.Step(0);
+	KT1_CHECK(r.world.units[2].health == 45 && r.world.units[2].progress == 0);
+	KT1_CHECK(r.world.units[3].health == Active().startHealth && r.world.units[3].progress == 0);
+}
+
 KT1_CASE("ECOB-GUARD-FOCUS", "only the active guard may contribute work, including behind an internal follow move") {
 	using KT1::Core::Builders::ActiveGuard;
 	enum { MOVE, GUARD, WAIT, REPAIR };

@@ -1,13 +1,21 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Wrecks: WrecksApi.h, for native callers (none yet: the Lua gadgets that mark and release wrecks still do it
-// through eco_wrecks.lua's stub). Writes are skipped in check mode.
+// KT1 Wrecks: native callers, including placement and construction. Writes are skipped in check mode.
 
 #include "WrecksApi.h"
+
+#include <variant>
 
 #include "Game/KT1/Core/Wrecks/WrecksReport.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "WrecksSystem.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
 
 namespace KT1::Wrecks {
 
@@ -19,7 +27,63 @@ System* Writer() {
 	return (system != nullptr && system->Ready() && Check::MayWrite()) ? system : nullptr;
 }
 
+bool Engineer(const UnitDef& d) {
+	const auto command = d.customParams.find("command_unit");
+	if (command != d.customParams.end() && command->second == "1") return true;
+	const auto it = d.customParams.find("eco_code");
+	if (it == d.customParams.end()) return false;
+	const auto& code = it->second;
+	return code.starts_with("T1-ENG-") || code.starts_with("T2-ENG-") || code.starts_with("T3-ENG-")
+		|| code.starts_with("T3-LAND-DEPUTY-");
+}
+
+struct Rebuild {
+	int feature = CW::NONE;
+	float share = 0;
+};
+
+// PARITY:09-013 look again at creation, since a blocked order may wait, be cancelled or lose the wreck.
+Rebuild Match(int builder, int def, float x, float z) {
+	System* system = Live();
+	if (!system || !system->Ready() || builder < 0) return {};
+	const CUnit* b = unitHandler.GetUnit(builder);
+	if (!b || !Engineer(*b->unitDef)) return {};
+	QuadFieldQuery q;
+	quadField.GetFeaturesExact(q, float3(x, 0, z), 1.0f, false);   // DESIGN: narrow query, exact coordinates below
+	Rebuild result;
+	for (const CFeature* f : *q.features) {
+		if (f->deleteMe || !system->Core().Ours(f->id) || (result.feature >= 0 && f->id >= result.feature)) continue;
+		const auto it = f->modParams.find(SOURCE_DEF);
+		if (it == f->modParams.end()) continue;
+		const auto* source = std::get_if<float>(&it->second.value);
+		if (!source || *source != static_cast<float>(def)) continue;
+		const float share = system->Core().RebuildShare(def, x, z, static_cast<int>(*source), f->pos.x, f->pos.z,
+			f->resources.metal, f->defResources.metal, f->reclaimLeft, system->World());
+		if (share > 0) result = {f->id, share};
+	}
+	return result;
+}
+
 } // namespace
+
+int RebuildFeature(int builder, int def, float x, float z) {
+	return Match(builder, def, x, z).feature;
+}
+
+bool StartRebuild(int builder, int unit) {
+	if (!Writer()) return false;
+	CUnit* u = unitHandler.GetUnit(unit);
+	if (!u || !u->beingBuilt || u->buildProgress > 0 || !u->unitDef->IsImmobileUnit()) return false;
+	const Rebuild match = Match(builder, u->unitDef->id, u->pos.x, u->pos.z);
+	if (match.feature < 0) return false;
+	CFeature* f = featureHandler.GetFeature(match.feature);
+	if (!f || f->deleteMe) return false;
+	Doors::Health(*u, u->maxHealth * match.share);
+	// DeleteFeature is deferred. Clear the resources immediately so they cannot also pay a reclaim order.
+	f->resources.metal = f->resources.energy = f->reclaimLeft = 0;   // KT1 lint: allow direct-write Writer checks the mode
+	featureHandler.DeleteFeature(f);   // KT1 lint: allow direct-write Writer checks the mode
+	return true;
+}
 
 bool Active() { return Live() != nullptr; }
 

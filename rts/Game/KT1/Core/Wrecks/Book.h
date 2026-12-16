@@ -67,6 +67,9 @@ public:
 	bool Ours(int feature) const { return Get(ours, feature); }
 	bool Holds(int unit) const;
 	bool PendingFor(int unit) const;
+	// PARITY:09-013 same blueprint, same site. Remaining reclaim grants initial health only.
+	float RebuildShare(int def, float x, float z, int sourceDef, float wx, float wz,
+		float remaining, float maximum, float left, World& world) const;
 	size_t Pending() const { return pending.size(); }
 	size_t Posed() const { return posed.size(); }
 	// eco_wrecks.lua's s_to_frames, at least 1

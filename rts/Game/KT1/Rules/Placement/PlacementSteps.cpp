@@ -9,6 +9,8 @@
 #include <variant>
 
 #include "PlacementAdapter.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Rules/Wrecks/WrecksApi.h"
 
 #include "Game/GameHelper.h"
 #include "Game/KT1/Host/Check.h"
@@ -247,6 +249,10 @@ bool PlacementRule::Reclaimable(const CFeature& f) const {
 // the builder reclaims the props under the site itself, one after another, before it starts; true: not clear yet.
 // A prop with nothing to take, or one still there after RECLAIM_TRIES orders, goes at once
 bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder) {
+	// PARITY:09-013 leave one exact matching wreck for the new frame's starting health.
+	// All other props still clear normally. Do not spend it before the site is allowed.
+	const int keep = EcoFrameApi::Active()
+		? Wrecks::RebuildFeature(builder, def, (site.x1 + site.x2) * 0.5f, (site.z1 + site.z2) * 0.5f) : -1;
 	CUnit* b = unitHandler.GetUnit(builder);
 	QuadFieldQuery q;
 	quadField.GetFeaturesExact(q, float3(site.x1 - MARGIN, 0.0f, site.z1 - MARGIN), float3(site.x2 + MARGIN, 0.0f, site.z2 + MARGIN));
@@ -255,6 +261,7 @@ bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder) {
 	std::vector<int> ids;
 	P::PropsToClear(site, fs, ids);
 	for (const int id : ids) {
+		if (id == keep) continue;
 		const CFeature* f = featureHandler.GetFeature(id);
 		if (f == nullptr || b == nullptr || !b->unitDef->canReclaim || !Reclaimable(*f)) continue;
 		const std::string key = "reclaim:" + std::to_string(id) + ":";
@@ -271,10 +278,10 @@ bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder) {
 		Give(b, CMD_INSERT, {0.0f, static_cast<float>(CMD_RECLAIM), 0.0f, static_cast<float>(id + unitHandler.MaxUnits())}, ALT_KEY);
 		return true;
 	}
-	return ClearProps(def, site, builder) > 0;
+	return ClearProps(def, site, builder, -1, keep) > 0;
 }
 
-int PlacementRule::ClearProps(int def, const P::Rect& site, int builder, int onlyFeature) {
+int PlacementRule::ClearProps(int def, const P::Rect& site, int builder, int onlyFeature, int keep) {
 	const float x1 = site.x1 - MARGIN, z1 = site.z1 - MARGIN, x2 = site.x2 + MARGIN, z2 = site.z2 + MARGIN;
 	QuadFieldQuery q;
 	quadField.GetFeaturesExact(q, float3(x1, 0.0f, z1), float3(x2, 0.0f, z2));
@@ -286,6 +293,7 @@ int PlacementRule::ClearProps(int def, const P::Rect& site, int builder, int onl
 	}
 	std::vector<int> ids;
 	P::PropsToClear(site, fs, ids, onlyFeature);
+	if (keep >= 0) std::erase(ids, keep);
 	const bool check = Check::InCheck(NAME);
 	for (const int id : ids) {
 		if (check) Check::Native(NAME, "cleared_props", id, 0, 0, 1.0f);
