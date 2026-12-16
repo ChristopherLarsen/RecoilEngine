@@ -58,6 +58,7 @@ struct DefInput {
 	float buildTime = 0;
 	float metal = 0;
 	float energy = 0;
+	std::optional<std::string> supportTo = {};
 };
 
 struct DefUpgrade {
@@ -73,6 +74,7 @@ struct DefUpgrade {
 	float buildTime = 0;
 	float metal = 0;
 	float energy = 0;
+	int support = NONE;
 };
 
 // handed in by the stub when the gadget loads
@@ -184,6 +186,7 @@ public:
 	// returns the upkeep added, if one was
 	std::optional<float> After(UnitId old, UnitId made, Kind kind, std::optional<float> chainTo, World& world);
 
+	const DefUpgrade* Def(int def) const;
 	bool UpgradeOnly(int def) const;                    // an upgrade target no builder lists
 	std::vector<int> UpgradeOnlyDefs() const;           // those defs, ascending
 	const Task* Find(UnitId unit) const;
@@ -196,8 +199,7 @@ public:
 
 private:
 	friend struct EconomyRules::SaveAccess;   // a saved game (EconomyRulesSave.h)
-	const DefUpgrade* Def(int def) const;
-	void Start(UnitId unit, Kind kind, World& world);
+	void Start(UnitId unit, Kind kind, World& world, bool support = false);
 	void State(UnitId unit, float state, World& world);
 	std::optional<Refund> Return(UnitId unit, const Task& task, World& world);
 

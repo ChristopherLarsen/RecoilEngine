@@ -228,6 +228,14 @@ int EcoFrame::UpgradeCallIn(const std::string& callin, lua_State* L, int first) 
 	std::optional<float> want;
 	if (c.GetNumParams() > 0) want = c.GetParam(0);
 	const CUnit* source = Doors::Living(unit);
+	// A support conversion needs a completed matching primary. Cancellation
+	// remains available if the primary is lost while the job is running.
+	if (source && c.GetID() == s.upgradeCommand && !(c.GetOpts() & RIGHT_MOUSE_KEY)) {
+		if (const auto* d = rules->upgrades.Def(source->unitDef->id); d && d->to != CR::NONE) {
+			const int target = d->support != CR::NONE && want == static_cast<float>(d->support) ? d->support : d->to;
+			if (rules->tech.Frozen(target, source->team) && !state.Free(source->team)) return Yes(L, false);
+		}
+	}
 	const bool prior = !fallback && source != nullptr && source->commandAI != nullptr && !source->commandAI->commandQue.empty();
 	const CR::Upgrade::Answer a = rules->upgrades.Command(unit, luaL_checkint(L, first + DEF), c.GetID(), (c.GetOpts() & RIGHT_MOUSE_KEY) != 0,
 		(c.GetOpts() & INTERNAL_ORDER) != 0, want, rules->upgradeWorld, fallback || (c.GetOpts() & SHIFT_KEY) != 0, prior);

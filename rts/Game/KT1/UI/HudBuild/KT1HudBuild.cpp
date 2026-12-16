@@ -240,7 +240,7 @@ void HudBuild::AddChain(Model& model, const std::vector<int>& sel) {
 		const auto* def = U::Of(L, unit);
 		if (def == nullptr || sources.contains(def->id) || (!single && !def->params.contains("eco_upgrade_to")) || !Upgradable(unit)) continue;
 		sources.insert(def->id);
-		if (single) {
+		if (single && def->Param("eco_support_to").empty()) {
 			Item it;
 			it.kind = Item::Kind::TierUp;
 			it.label = "Upgrade";

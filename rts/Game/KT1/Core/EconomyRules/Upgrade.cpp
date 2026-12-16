@@ -51,6 +51,10 @@ void Upgrades::Reset(Settings values, const std::vector<DefInput>& inputs) {
 		d.metal = in.metal;
 		d.energy = in.energy;
 		// A plant can retain its production queue only on another plant.
+		if (in.plant && in.supportTo) {
+			const auto support = byName.find(*in.supportTo);
+			if (support != byName.end() && inputs[support->second].plant) d.support = support->second;
+		}
 		if (!in.upgradeTo) continue;
 		const auto it = byName.find(*in.upgradeTo);
 		if (it != byName.end() && (!in.plant || inputs[it->second].plant)) d.to = it->second;
@@ -106,7 +110,7 @@ void Upgrades::State(UnitId unit, float state, World& world) {
 	if (state != STATE_RUNNING) world.State(unit, Param::Progress, 0.0f);
 }
 
-void Upgrades::Start(UnitId unit, Kind kind, World& world) {
+void Upgrades::Start(UnitId unit, Kind kind, World& world, bool support) {
 	const DefUpgrade* d = Def(world.Def(unit));
 	if (d == nullptr) return;
 	Task t;
@@ -114,9 +118,9 @@ void Upgrades::Start(UnitId unit, Kind kind, World& world) {
 	t.kind = kind;
 	t.start = world.Frame();
 	if (kind == Kind::Upgrade) {
-		const DefUpgrade* to = Def(d->to);
+		const DefUpgrade* to = Def(support ? d->support : d->to);
 		if (to == nullptr) return;
-		t.target = d->to;                       // REQ ECO-011 R2: the target's cost
+		t.target = support ? d->support : d->to;                       // REQ ECO-011 R2: the target's cost
 		t.work = to->buildTime;
 		t.m = to->metal;
 		t.e = to->energy;
@@ -192,7 +196,7 @@ Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool int
 			// CommandFallback starts it when that work has finished.
 			if (d->immediateUpgrade && shift && priorWork) return a;
 			if (d->immediateUpgrade && !shift) world.Clear(unit);
-			Start(unit, Kind::Upgrade, world);
+			Start(unit, Kind::Upgrade, world, d->support != NONE && want == static_cast<float>(d->support));
 			const auto made = tasks.find(unit);
 			if (want && made != tasks.end() && *want != static_cast<float>(made->second.target)) {
 				made->second.chainTo = want;

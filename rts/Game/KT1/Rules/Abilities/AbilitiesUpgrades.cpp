@@ -170,15 +170,9 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 		}
 		Toggles::SyncUpgrades(id, managed, installed);
 	}
-	if (s.other) {   // another unit's remaining upgrades: drones (SPC-016 R1, R5)
-		const int32_t want = state.DroneUpgrades(s);
-		if (s.carrier) SetUpgrades(id, want);
-		LOG("[M1J] {\"tag\":\"effects\",\"unit\":%d,\"frame\":%d,\"drones\":%d}", id, gs->GetLuaSimFrame(), want);
-		return;
-	}
 	const AB::Effects e = AB::EffectsOf(state, s);
 	const int32_t pulse = state.extraRoles[AB::PULSE];   // 13-094: the stun pulse runs in TimedRules
-	TimedRules::SetPulse(id, pulse != 0 && s.installed.count(pulse) != 0);
+	if (!s.other) TimedRules::SetPulse(id, pulse != 0 && s.installed.count(pulse) != 0);
 	CUnit* u = Doors::Unit(id);
 	if (u == nullptr) return;
 	for (CWeapon* w : u->weapons) {   // 06-075: weapons a fitted upgrade brings, on while it is installed
@@ -196,8 +190,8 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	}
 	// recheck 02-095: the unit's own base (its cmd_regen param, as the Commander rule reads it) replaces the global one, so an
 	// upgrade adds to its own regeneration
-	float regen = e.regen;
-	if (const auto own = u->unitDef->customParams.find("cmd_regen"); own != u->unitDef->customParams.end() && !own->second.empty())
+	float regen = s.other ? e.regen - state.values.regen : e.regen;
+	if (const auto own = u->unitDef->customParams.find("cmd_regen"); !s.other && own != u->unitDef->customParams.end() && !own->second.empty())
 		regen += std::strtof(own->second.c_str(), nullptr) - state.values.regen;
 	Doors::Param(*u, "cmd_regen", regen);
 	{   // 13-008: vision, radar, omni, splash and rate of fire from the installed upgrades' buffs
@@ -213,7 +207,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	const float approach = AB::ApproachRange(e, CGround::GetHeightReal(u->pos) < 0.0f);   // 11-130: submerged torpedo reach, else the guns'
 	s.approachRange = approach;
 	Note("effects", {static_cast<float>(id), e.rate, e.gunDamage, e.gunRange, e.shotRange, e.mass, e.energy, e.teleport ? 1.0f : 0.0f, approach});
-	if (s.carrier) SetUpgrades(id, e.drones);
+	if (s.carrier) SetUpgrades(id, s.other ? state.DroneUpgrades(s) : e.drones);
 	std::vector<std::string> on;
 	for (const int32_t n : s.installed) on.emplace_back(Text(state, n));
 	std::sort(on.begin(), on.end());

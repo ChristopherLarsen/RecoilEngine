@@ -61,6 +61,7 @@ CR::Upgrade::DefInput UpgradeOf(const UnitDef& def) {
 	CR::Upgrade::DefInput in;
 	in.name = def.name;
 	in.upgradeTo = Word(def, "eco_upgrade_to");
+	in.supportTo = Word(def, "eco_support_to");
 	in.plant = Is(def, "plant", "1");
 	in.immediateUpgrade = Is(def, "eco_immediate_upgrade", "1");
 	in.queueUnbuilt = Is(def, "ord_queue_unbuilt", "1");

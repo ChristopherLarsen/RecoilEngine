@@ -217,6 +217,22 @@ KT1_CASE("ECOR-UP-GUARDS", "02-101 retarget guards in place without changing unr
 	KT1_CHECK(q[1].target == 7 && q[2].target == 9 && q[3].target == 7);
 }
 
+KT1_CASE("ECOR-UP-SUPPORT", "choose the support price only for the configured factory alternative") {
+	auto inputs = Inputs();
+	inputs[MEX2].plant = inputs[MEX3].plant = true;
+	inputs[PLANT].supportTo = "mex3";
+	for (const int requested : {MEX2, MEX3}) {
+		Upgrades up;
+		Fake w;
+		up.Reset(Values(), inputs);
+		w.units[1] = {PLANT, 0, 1.0f};
+		up.Command(1, PLANT, UP, false, false, static_cast<float>(requested), w);
+		const Task* job = up.Find(1);
+		KT1_CHECK(job && job->target == requested && !job->chainTo);
+		KT1_CHECK(job && job->m == inputs[requested].metal && job->work == inputs[requested].buildTime);
+	}
+}
+
 KT1_CASE("ECOR-UP-START", "an order starts the target's cost; a structure being built and an idle extractor refuse") {
 	Upgrades up;
 	Fake w;

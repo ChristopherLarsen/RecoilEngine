@@ -62,6 +62,12 @@ void Abilities::DoEffects(CUnit& u, const std::vector<float>& v) {   // rate, gu
 	enum { ID, RATE, DAMAGE, GUN, SHOT, MASS, ENERGY, TELE, APPROACH };
 	float rate = v[RATE], mass = v[MASS], energy = v[ENERGY];
 	if (!u.beingBuilt) AiApi::EnhancementRates(u.team, u.unitDef->id, rate, mass, energy);
+	// Deputies retain their own construction and combat stats.
+	if (!DefParams::Is(*u.unitDef, "command_unit", "1")) {
+		Economy::SetExtra(Doors::Now(), u.id, {mass, energy});
+		Doors::EditDescDisabled(u, TELEPORT, v[TELE] == 0.0f);
+		return;
+	}
 	BuildRate(u, rate);
 	Strength(u, 0, v[DAMAGE], v[GUN]);
 	Strength(u, 1, -1.0f, v[SHOT]);        // DESIGN: the damage stays
@@ -179,7 +185,8 @@ void Abilities::UpgradeButtons(CUnit& u, int32_t set) {
 		const std::string slot = SLOT_NAMES[k];
 		Doors::InsertDesc(u, Desc(REMOVE + k + 1, CMDTYPE_ICON, ("Remove " + slot).c_str(), ("cmd_upgrade_remove_" + slot).c_str(), ("Remove the upgrade in the " + slot + " slot").c_str()));
 	}
-	if (!DefParams::Is(*u.unitDef, "command_unit", "1")) return;
+	const auto tele = state.values.roles[Core::Abilities::TELE];
+	if (!DefParams::Is(*u.unitDef, "command_unit", "1") && (tele == 0 || !tips[static_cast<size_t>(set)].count(tele))) return;
 	SCommandDescription d = Desc(TELEPORT, CMDTYPE_ICON_MAP, "Teleport", "cmd_teleport", "Teleport (needs the TELE upgrade)");
 	d.disabled = true;
 	Doors::InsertDesc(u, std::move(d));

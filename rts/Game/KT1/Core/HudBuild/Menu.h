@@ -250,6 +250,10 @@ template<typename Lookup>
 inline std::vector<const Def*> UpgradeChain(const Def& source, Lookup named) {
 	constexpr size_t LIMIT = 8; // DESIGN: guard against a broken definition chain
 	std::vector<const Def*> result;
+	const auto alternate = source.Param("eco_support_to");
+	if (!alternate.empty()) {
+		if (const auto* step = named(alternate); step && step != &source) result.push_back(step);
+	}
 	const Def* current = &source;
 	while (result.size() < LIMIT) {
 		const auto next = current->Param("eco_upgrade_to");
