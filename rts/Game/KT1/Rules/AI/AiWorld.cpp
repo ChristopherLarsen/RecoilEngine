@@ -144,6 +144,7 @@ bool EngineWorld::FirstCommand(int unit, CA::Order& out) {
 	if (u == nullptr || Queue(u)->empty()) return false;
 	const ::Command& c = Queue(u)->front();
 	out.id = c.GetID();
+	out.tag = static_cast<int>(c.GetTag());
 	out.hasParam = c.GetNumParams() > 0;
 	out.param = out.hasParam ? c.GetParam(0) : 0.0f;
 	return true;

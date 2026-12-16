@@ -54,7 +54,9 @@ public:
 	}
 	int CommandCount(int u) override { return units.count(u) != 0 ? units[u].commands : NONE; }
 	int paused = NONE;
+	std::map<int, Order> fronts;
 	bool FirstCommand(int u, Order& out) override {
+		if (const auto it = fronts.find(u); it != fronts.end()) { out = it->second; return true; }
 		if (u != paused) return false;
 		out.id = CMD_WAIT;
 		return true;
@@ -329,6 +331,33 @@ KT1_CASE("AI-MOBILE-FACTORY", "14-051 mobile producers hold, respect existing or
 	const Given& order = w.given.front();
 	KT1_CHECK(order.unit == 5 && order.cmd == -1 && order.opts == OPT_SHIFT);
 	KT1_CHECK(order.params.size() == 3 && order.params[0] == 4050 && order.params[2] == 1200);
+}
+
+KT1_CASE("AI-ASSIST-EXPIRY", "14-052 only the expired guard is removed, preserving replacement and queued work") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	t.team = 0;
+	for (int id = 5; id <= 9; ++id) {
+		w.units[id] = {2, 0, {1000, 0, 1000}, true, 2};
+		t.jobs[id] = {0, "assist", 10};
+		w.fronts[id] = {CMD_GUARD, true, 10, id + 20};
+	}
+	w.fronts[6].id = -3;
+	w.fronts[7].param = 11;
+	w.passenger = 8;
+	w.upgrading = 9;
+	w.frame = 5 * b.config.fps;
+	b.GameFrame(w.frame);
+	KT1_CHECK(w.given.size() == 1);
+	if (w.given.size() != 1) return;
+	const Given& g = w.given.front();
+	KT1_CHECK(g.unit == 5 && g.cmd == CMD_REMOVE && g.params.size() == 1 && g.params[0] == 25);
+	KT1_CHECK(!t.jobs.contains(5) && !t.jobs.contains(6) && !t.jobs.contains(7));
+	KT1_CHECK(t.jobs.contains(8) && t.jobs.contains(9));
 }
 
 KT1_CASE("AI-OPENING-PAUSE", "14-069: the first generator is queued once and only the opening wait is lifted") {

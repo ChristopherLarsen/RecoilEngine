@@ -295,11 +295,21 @@ void Brain::GameFrame(int f) {
 		if (f % config.fps == 0) {
 			for (const int u : world.TeamUnits(team)) {   // builders that went idle without an idle event
 				const Kind k = KindOf(u);
-				if ((k != Kind::Cu && k != Kind::Engineer) || t.retask.count(u) != 0 || world.BeingBuilt(u)) continue;
+				if ((k != Kind::Cu && k != Kind::Engineer) || t.retask.count(u) != 0 || world.BeingBuilt(u)
+						|| !Alive(u) || world.Transporter(u) != NONE || world.Upgrading(u)) continue;
 				if (world.CommandCount(u) > 0) {   // a guard never goes idle: end an assist job after the retask interval (AI-009-A)
 					const auto j = t.jobs.find(u);
 					if (j == t.jobs.end() || j->second.what != "assist" || now - j->second.start < Retask(A.engineer_retask)) continue;
-					world.Give(u, CMD_STOP, {}, 0);
+					// A player or another task may have replaced the guard, or
+					// queued work behind it. Retire only this tagged assist order.
+					Order front;
+					if (!world.FirstCommand(u, front)) continue;
+					if (front.id == CMD_GUARD && front.hasParam &&
+							(j->second.target == NONE || front.param == static_cast<float>(j->second.target))) {
+						if (front.tag > 0) world.Give(u, CMD_REMOVE, {static_cast<float>(front.tag)}, 0);
+						else if (world.CommandCount(u) == 1) world.Give(u, CMD_STOP, {}, 0);
+						else continue;
+					}
 				}
 				if (t.jobs.erase(u) != 0) Emit(Make("job_end", team).N("unit", u));
 				t.retask[u] = now + Retask(A.engineer_retask);

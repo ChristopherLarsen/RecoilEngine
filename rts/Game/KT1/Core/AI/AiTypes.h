@@ -175,7 +175,7 @@ std::string TraceText(const Event& e);                          // kt1_ai_trace:
 
 struct Vec { float x = 0, y = 0, z = 0; };
 struct Salvage { int orderId = NONE; float x = 0, z = 0, mass = 0, energy = 0; };
-struct Order { int id = 0; bool hasParam = false; float param = 0; };
+struct Order { int id = 0; bool hasParam = false; float param = 0; int tag = 0; };
 struct MemoryRecord { int unit = NONE; float x = 0, z = 0; int def = NONE; bool dead = false; };
 struct Store { float now = 0, size = 0, income = 0, expense = 0; };
 enum class Sight : uint8_t { NoTable, Other, Seen };            // GG.Int.state[ally]: none, not "seen", "seen"
@@ -242,7 +242,7 @@ public:
 
 // the engine's order ids (Command.h) and the game's
 constexpr int CMD_WAIT = 5;   // DESIGN: the engine's
-constexpr int CMD_STOP = 0, CMD_MOVE = 10, CMD_PATROL = 15, CMD_FIGHT = 16, CMD_ATTACK = 20, CMD_GUARD = 25;   // DESIGN: the engine's
+constexpr int CMD_STOP = 0, CMD_REMOVE = 2, CMD_MOVE = 10, CMD_PATROL = 15, CMD_FIGHT = 16, CMD_ATTACK = 20, CMD_GUARD = 25;   // DESIGN: the engine's
 constexpr int CMD_REPAIR = 40, CMD_MOVE_STATE = 50, CMD_LOAD_UNITS = 75, CMD_UNLOAD_UNITS = 80;                // DESIGN: the engine's
 constexpr int CMD_RECLAIM = 90;                                // DESIGN: the engine's
 constexpr int CMD_UPGRADE = 39300;                              // DESIGN: eco_upgrade.lua (ECO-011)

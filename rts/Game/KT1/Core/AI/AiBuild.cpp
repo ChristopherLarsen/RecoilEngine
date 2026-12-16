@@ -147,7 +147,7 @@ bool Brain::Assist(Team& t, int unit) {
 	}
 	if (best == NONE) return false;
 	Give(t, unit, CMD_GUARD, {static_cast<float>(best)}, "assist");
-	SetJob(t, unit, "assist", NONE);
+	SetJob(t, unit, "assist", best);
 	Emit(Make("job_start", t.team).N("unit", unit).S("what", "assist"));
 	return true;
 }
@@ -183,6 +183,10 @@ Brain::Eco Brain::Economy(Team& t) {
 		for (const int b : world.TeamUnits(t.team)) {   // a new stall: builders on other jobs are re-tasked
 			const auto j = t.jobs.find(b);
 			if (j == t.jobs.end() || j->second.what == "gen" || j->second.what == "mex") continue;
+			// The assist timer removes just its own order. An emergency STOP
+			// here would erase new work queued behind it or a transfer.
+			if (j->second.what == "assist" || world.Upgrading(b) || world.Transporter(b) != NONE
+					|| world.BeingBuilt(b) || world.CommandCount(b) > 1) continue;
 			const Kind k = KindOf(b);
 			if (k != Kind::Engineer && k != Kind::Cu) continue;
 			world.Give(b, CMD_STOP, {}, 0);
