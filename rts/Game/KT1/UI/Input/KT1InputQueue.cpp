@@ -256,8 +256,9 @@ private:
 		std::set<int> loading;
 		for (const auto& l: HudUnits::SmartLifts(L, M::Selection())) {
 			const bool first = loading.insert(l.transport).second;
-			Input::Give(L, {l.transport}, CMD_LOAD_UNITS, {static_cast<float>(l.rider)}, shift || !first ? Input::SHIFT : 0);
+			// Pickup starts the rider's walk immediately. A subsequent STOP cancels that reservation.
 			if (!shift) Input::Give(L, {l.rider}, Input::STOP, {});
+			Input::Give(L, {l.transport}, CMD_LOAD_UNITS, {static_cast<float>(l.rider)}, shift || !first ? Input::SHIFT : 0);
 		}
 	}
 	// port 17-117: every switch of the selection at once; any one off turns all on, else all off

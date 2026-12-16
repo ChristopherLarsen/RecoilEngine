@@ -2,6 +2,7 @@
 
 
 #include "MobileCAI.h"
+#include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8); attack stop (ORD-003 R13)
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h" // KT1 hook: layer approach stop (11-130)
@@ -1922,6 +1923,8 @@ bool CMobileCAI::AllowedCommand(const Command& c, bool fromSynced)
 				// find unload positions for transportees (WHY can this run in unsynced context?)
 				for (const CUnit::TransportedUnit& tu: transportees) {
 					const CUnit* u = tu.unit;
+					if (c.GetID() == CMD_UNLOAD_UNIT && c.GetParam(3) != static_cast<float>(u->id))
+						continue;
 
 					const float radius = (c.GetID() == CMD_UNLOAD_UNITS)? c.GetParam(3): 0.0f;
 					const float spread = u->radius * owner->unitDef->unloadSpread;
@@ -2258,9 +2261,9 @@ static constexpr CUnit* GetTransporteeFromUnloadOrder(const Command& c, const au
 	if (c.GetNumParams() < 4)
 		return transportees[0].unit;
 
-	const int transporteeID = c.GetParam(3);
+	const float transporteeID = c.GetParam(3);
 	for (const auto &transportee : transportees)
-		if (transportee.unit->id == transporteeID)
+		if (static_cast<float>(transportee.unit->id) == transporteeID)
 			return transportee.unit;
 
 	return nullptr;
@@ -2348,11 +2351,13 @@ void CMobileCAI::UnloadLand(Command& c)
 					owner->DetachUnit(u);
 			};
 
+			// The first child of UNLOAD_UNITS names a rider too. Only an explicit
+			// single-rider order should leave the other passengers aboard.
+			const bool areaChild = c.IsInternalOrder() && commandQue.size() > 1 && commandQue[1].GetID() == CMD_UNLOAD_UNITS;
+			const bool batch = KT1::Core::Cargo::ReleaseBatch(SupComUnloadAll(owner), c.GetNumParams() >= 4, areaChild);
 			release(transportee);
 
-			// supcom: customParams.supcom_unload_all = "1" sets all the cargo down at this first set-down, at the same
-			// moment (each still asks AllowUnitTransportUnload); without the key, one unit per landing as before
-			if (SupComUnloadAll(owner)) {
+			if (batch) {
 				std::vector<CUnit*> rest;
 				rest.reserve(transportees.size());
 				for (const CUnit::TransportedUnit& tu: transportees)
@@ -2390,7 +2395,11 @@ void CMobileCAI::UnloadDrop(Command& c)
 		SetGoal(pos, owner->pos);
 
 	CHoverAirMoveType* am = dynamic_cast<CHoverAirMoveType*>(owner->moveType);
-	CUnit* transportee = owner->transportedUnits[0].unit;
+	CUnit* transportee = GetTransporteeFromUnloadOrder(c, owner->transportedUnits);
+	if (transportee == nullptr) {
+		StopMoveAndFinishCommand();
+		return;
+	}
 
 	if (am != nullptr) {
 		pos.y = CGround::GetHeightAboveWater(pos.x, pos.z);
@@ -2402,6 +2411,8 @@ void CMobileCAI::UnloadDrop(Command& c)
 
 			owner->script->EndTransport();
 			owner->DetachUnitFromAir(transportee, pos);
+			if (owner->transportedUnits.empty())
+				am->SetAllowLanding(true);
 
 			FinishCommand();
 		}

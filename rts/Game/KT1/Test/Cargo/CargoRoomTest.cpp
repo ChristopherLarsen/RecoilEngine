@@ -142,6 +142,13 @@ KT1_CASE("CARGO-CALL-NONE", "port 11-118: nothing selected and nothing idle near
 	KT1_CHECK(CallTransports(c, 0, 0, 1024).empty());
 }
 
+KT1_CASE("CARGO-UNLOAD-BATCH", "11-071 a portrait releases one passenger while area and point unloads retain the batch") {
+	KT1_CHECK(!ReleaseBatch(true, true, false));
+	KT1_CHECK(ReleaseBatch(true, true, true));
+	KT1_CHECK(ReleaseBatch(true, false, false));
+	KT1_CHECK(!ReleaseBatch(false, true, true));
+}
+
 KT1_CASE("CARGO-UNLOAD-TARGET", "13-084: unload in reverse order unless named, leaving other riders aboard on a stale order") {
 	const int32_t aboard[] = {8, 3, 6};
 	KT1_CHECK(UnloadTarget(aboard, std::nullopt) == 6);
