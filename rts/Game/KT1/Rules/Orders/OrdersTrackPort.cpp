@@ -8,6 +8,7 @@
 
 #include "OrdersInternal.h"
 
+#include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Host/Check.h"
 #include "Lua/LuaPathFinder.h"
 #include "Lua/LuaRulesParams.h"
@@ -33,11 +34,11 @@ namespace {
 constexpr int GOAL_Z = 2;   // DESIGN: a move's parameters are x, y, z
 
 // ord_orders.lua's fill as the walk takes it
-CO::FillAnswer FillOf(CO::UnitId unit, float gx, float gz) {
+CO::FillAnswer FillOf(CO::UnitId unit, float gx, float gz, const float3* ordered = nullptr) {
 	CO::FillAnswer a;
 	const CUnit* u = unitHandler.GetUnit(unit);
 	UnitReachPoint r;
-	if (u == nullptr || !GetUnitReach(*u, gx, gz, UnitReachPoint::DEFAULT_SQUARES, r, true)) return a;
+	if (u == nullptr || !GetUnitReach(*u, gx, gz, UnitReachPoint::DEFAULT_SQUARES, r, true, ordered)) return a;
 	a.verdict = r.reached ? CO::Reach::Reachable : (r.limited ? CO::Reach::Undecided : CO::Reach::Unreachable);
 	a.hasNearest = true;
 	a.nx = r.x;
@@ -136,7 +137,17 @@ std::span<const CO::AheadUnit> EngineTrackPort::Ahead(CO::UnitId unit, float x, 
 	return ahead;
 }
 
-CO::FillAnswer EngineTrackPort::Fill(CO::UnitId unit, float gx, float gz, CO::FillKind) { return FillOf(unit, gx, gz); }
+CO::FillAnswer EngineTrackPort::Fill(CO::UnitId unit, float gx, float gz, CO::FillKind) {
+	// PTH-003: goal_cell nudges the rest point on approach. When that point
+	// cannot be reached, rank alternatives by the actual order, as the waypoint step does.
+	const auto slot = state.SlotOf(unit);
+	CO::GoalCellRecord record;
+	if (slot != Core::DenseIndex::NONE && CO::FindGoalCell(state.goalCells[slot], gx, gz, CO::GOAL_CELL_EPS, record)) {
+		const float3 ordered(record.x, record.y, record.z);
+		return FillOf(unit, gx, gz, &ordered);
+	}
+	return FillOf(unit, gx, gz);
+}
 
 CO::FillAnswer EngineTrackPort::Probe(CO::UnitId unit, int32_t, float& x, float& z) { return FillOf(unit, x, z); }
 

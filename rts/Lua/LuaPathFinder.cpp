@@ -299,7 +299,7 @@ int LuaPathFinder::GetUnitReachablePoint(lua_State* L)
 	return 4;
 }
 
-bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal)
+bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal, const float3* ordered)
 {
 	const CUnit* unit = &u;
 
@@ -378,8 +378,12 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 
 	// A unit pushed onto a blocked start can still leave it. Never advertise the seed as a legal stop.
 	const bool seedFits = !oriented || standable(ssx, ssz);
-	const float aimX = (gx == gx) ? std::clamp(gx, 0.0f, float(W * SQUARE_SIZE)) : 0.0f;
-	const float aimZ = (gz == gz) ? std::clamp(gz, 0.0f, float(H * SQUARE_SIZE)) : 0.0f;
+	// PTH-003: keep searching for the commanded rest square. Its approach
+	// offset must not break a tie between otherwise equidistant shores.
+	const float clickX = ordered ? ordered->x : gx;
+	const float clickZ = ordered ? ordered->z : gz;
+	const float aimX = (clickX == clickX) ? std::clamp(clickX, 0.0f, float(W * SQUARE_SIZE)) : 0.0f;
+	const float aimZ = (clickZ == clickZ) ? std::clamp(clickZ, 0.0f, float(H * SQUARE_SIZE)) : 0.0f;
 	const auto rank = [&](int x, int z) {
 		return KT1::Core::Move::ReachRank::At(grid.x.Centre(x, SQUARE_SIZE), grid.z.Centre(z, SQUARE_SIZE),
 			z * W + x, aimX, aimZ, unit->pos.x, unit->pos.z);
@@ -387,7 +391,7 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 	auto closest = rank(ssx, ssz);
 	const auto consider = [&](int x, int z, int& best) {
 		const auto candidate = rank(x, z);
-		if (best < 0 || candidate.Before(closest)) {
+		if ((ordered && x == gsx && z == gsz) || best < 0 || candidate.Before(closest)) {
 			closest = candidate;
 			best = candidate.index;
 		}

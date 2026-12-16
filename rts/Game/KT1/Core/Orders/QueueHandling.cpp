@@ -17,7 +17,6 @@ namespace KT1::Core::Orders {
 
 namespace {
 
-constexpr float SAME_ELMO = 1e-3f;      // DESIGN (the Lua's 1e-3): a goal-cell record matches the point within this
 constexpr float CLOCK_EPS = 1e-6f;      // DESIGN (the Lua's - 1e-6 in every clock compare)
 constexpr int32_t HALF_DIV = 2;         // DESIGN: ASK_HALF is half of the engine's slow update
 
@@ -46,7 +45,7 @@ WaypointParams MakeWaypointParams(const OrdersConfig& c) {
 	p.restSteps = c.waypoint.rest_s * sps;                  // Lua: w.still > FPS
 	p.goalFloorShare = c.waypoint.goal_floor_share;
 	p.goalShare = c.waypoint.goal_share;
-	p.same = SAME_ELMO;
+	p.same = GOAL_CELL_EPS;
 	p.stepAll = c.waypoint.step_all;
 	return p;
 }

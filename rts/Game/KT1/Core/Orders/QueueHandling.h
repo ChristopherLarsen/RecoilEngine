@@ -34,6 +34,7 @@ struct WaypointParams {
 WaypointParams MakeWaypointParams(const OrdersConfig& config);
 
 // the record whose stopping point is (restX, restZ)
+inline constexpr float GOAL_CELL_EPS = 1e-3f;   // DESIGN: goal-cell record matching tolerance in elmos
 bool FindGoalCell(std::span<const GoalCellRecord> records, float restX, float restZ, float same, GoalCellRecord& out);
 void AddGoalCell(std::vector<GoalCellRecord>& records, const GoalCellRecord& record, int32_t keep);
 

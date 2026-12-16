@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/Move/Arrival.h"
 #include "Game/KT1/Core/Move/ReachGrid.h"
+#include "Game/KT1/Core/Orders/QueueHandling.h"
 
 using namespace KT1::Core::Move;
 
@@ -55,6 +56,24 @@ KT1_CASE("MOVE-REACH-RANK", "03-091: closest to the click wins, then closest to 
 	const auto a = ReachRank::At(8, 16, 1, 16, 16, 16, 0);
 	const auto b = ReachRank::At(24, 16, 3, 16, 16, 16, 0);
 	KT1_CHECK(a.Before(b) && !b.Before(a) && !a.Before(a));
+}
+
+KT1_CASE("MOVE-REACH-CELL-ORDER", "PTH-003 the approach offset cannot turn a centred click into a detour around an enclosure") {
+	using namespace KT1::Core::Orders;
+	// L19608 A/D/I: from the west, the goal-cell rest point is shifted towards
+	// the south wall. Only the ordered centre gives the west stop the tie.
+	const std::vector<GoalCellRecord> cells{{1354, 1356, 1352, 0, 1352}, {1882, 2244, 1880, 0, 2240}};
+	GoalCellRecord click;
+	KT1_CHECK(FindGoalCell(cells, 1354, 1356, GOAL_CELL_EPS, click));
+	const auto west = ReachRank::At(1288, 1352, 1, click.x, click.z, 1224, 1352);
+	const auto south = ReachRank::At(1352, 1416, 2, click.x, click.z, 1224, 1352);
+	KT1_CHECK(west.Before(south));
+	// J-LAND: opposite dry stops are 21 cells from the lake centre.
+	KT1_CHECK(FindGoalCell(cells, 1882, 2244, GOAL_CELL_EPS, click));
+	const auto near = ReachRank::At(1544, 2240, 1, click.x, click.z, 600, 2240);
+	const auto far = ReachRank::At(2216, 2240, 2, click.x, click.z, 600, 2240);
+	KT1_CHECK(near.Before(far));
+	KT1_CHECK(!FindGoalCell(cells, 1880, 2240, GOAL_CELL_EPS, click));
 }
 
 KT1_CASE("MOVE-THROUGH-QUEUE", "03-101: ground and hover carry speed across consecutive moves, including cut waypoints") {
