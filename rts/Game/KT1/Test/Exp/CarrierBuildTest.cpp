@@ -20,13 +20,59 @@ KT1_CASE("CARRIER-SLOTS", "storage 2, one stored and one building leave no place
 	carry.defs[1].storage = 2.0f;
 	carry.stored[5] = {20};
 	EX::State s;
-	KT1_CHECK(carry.FreePlaces(5, 1) == 1.0f && !s.NoSlot(5, carry.FreePlaces(5, 1)));   // one place left for the first build
+	KT1_CHECK(s.FreeAfterBuilds(5, carry.FreePlaces(5, 1)) == 1.0f);
 	s.BuildStarted(21, 5, true);
 	KT1_CHECK(s.building.at(5) == 1 && s.underBy.at(21) == 5);
-	KT1_CHECK(s.NoSlot(5, carry.FreePlaces(5, 1)));                                      // stored 1 + building 1 fill the two places
+	KT1_CHECK(s.FreeAfterBuilds(5, carry.FreePlaces(5, 1)) == 0.0f);
 	const std::optional<EX::Finish> done = s.BuildFinished(21);
 	KT1_CHECK(done && done->carrier == 5 && !done->external);
-	KT1_CHECK(!s.NoSlot(5, carry.FreePlaces(5, 1)));                                     // the finish frees the place: the retry runs
+	KT1_CHECK(s.FreeAfterBuilds(5, carry.FreePlaces(5, 1)) == 1.0f);
+}
+
+KT1_CASE("CARRIER-ARRIVALS", "incoming flights and unfinished aircraft reserve the same places") {
+	CY::State carry;
+	carry.defs.resize(2);
+	carry.defs[1].storage = 3.0f;
+	carry.stored[5] = {20};
+	EX::State s;
+	s.BuildStarted(21, 5, true);
+	KT1_CHECK(carry.QueueArrival(5, 22, true, true));
+	KT1_CHECK(s.FreeAfterBuilds(5, carry.UnreservedPlaces(5, 1)) == 0.0f);   // another build must wait
+	KT1_CHECK(s.FreeAfterBuilds(5, carry.FreePlaces(5, 1)) == 1.0f);         // 22 can still land
+	carry.CancelArrival(22);
+	KT1_CHECK(s.FreeAfterBuilds(5, carry.UnreservedPlaces(5, 1)) == 1.0f);
+	s.UnitGone(21);
+	KT1_CHECK(s.FreeAfterBuilds(5, carry.UnreservedPlaces(5, 1)) == 2.0f);
+}
+
+KT1_CASE("MOBILE-FACTORY-QUEUE", "only shifted products from a mobile factory bypass duplicate cancellation") {
+	EX::State s;
+	s.defs.resize(3);
+	s.defs[1].builder = true;
+	KT1_CHECK(s.QueueProduct(1, true, true));
+	KT1_CHECK(!s.QueueProduct(2, true, true));    // ordinary engineer
+	KT1_CHECK(!s.QueueProduct(1, true, false));   // fixed construction site
+	KT1_CHECK(!s.QueueProduct(1, false, true));   // replacement order
+	KT1_CHECK(!s.QueueProduct(-1, true, true));
+}
+
+KT1_CASE("MOBILE-FACTORY-CANCEL", "stop clears deferred orders and a lost or given factory cannot pull old builds to its successor") {
+	EX::State s;
+	s.held[5] = {1, 0, {}};
+	s.retry[5] = {-1, 0, {}};   // save made before builds waited in the native queue
+	s.BuildStarted(21, 5, true);
+	s.BuildStarted(22, 5, false);
+	s.BuildStarted(23, 6, true);
+	s.CancelOrders(5);
+	KT1_CHECK(s.held.empty() && s.retry.empty());
+	KT1_CHECK(s.FreeAfterBuilds(5, 1.0f) == 0.0f);   // an unfinished aircraft still exists
+	s.held[5] = {1, 0, {}};
+	s.held[6] = {1, 0, {}};
+	s.UnitGone(5);
+	KT1_CHECK(s.held.count(5) == 0 && s.held.count(6) == 1);
+	KT1_CHECK(!s.BuildFinished(21) && !s.BuildFinished(22));
+	KT1_CHECK(s.FreeAfterBuilds(5, 1.0f) == 1.0f);
+	KT1_CHECK(s.FreeAfterBuilds(6, 1.0f) == 0.0f && s.underBy.at(23) == 6);
 }
 
 KT1_CASE("CARRIER-EXTERNAL", "a no-storage carrier's naval build is never stored or ridden: it rolls off beside the carrier") {

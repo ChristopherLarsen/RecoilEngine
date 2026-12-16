@@ -61,12 +61,13 @@ struct State {
 	std::vector<Due> due;
 	std::vector<Live> live;                 // in creation order, a removed one's place taken by the last
 	std::vector<Hatch> hatching;            // eggs sinking away, in the order they finished
-	std::map<int32_t, Order> retry, held;   // by carrier, by mobile unit builder
+	std::map<int32_t, Order> retry, held;   // legacy saved carrier retries, deferred mobile builder moves
 	std::map<int32_t, int32_t> building;    // carrier -> aircraft under construction
 	std::map<int32_t, int32_t> underBy;     // aircraft under construction -> its carrier
 	std::map<int32_t, int32_t> external;    // non-flying unit under construction -> its carrier; rolls off, rides nothing
 	template<class A> void Walk(A& a) { a(defs, due, live, hatching, retry, held, building, underBy, external); }
 	const Def& Of(int32_t def) const;
+	bool QueueProduct(int32_t builderDef, bool shift, bool mobileProduct) const;
 	bool IsRemnant(int32_t unit) const;
 	bool Hatching(int32_t unit) const;
 	std::optional<float> HatchOverkill(int32_t unit) const;   // EGG_OVERKILL while hatching with a spawn standing, else none
@@ -77,7 +78,9 @@ struct State {
 	void Drop(size_t i);                    // out of the live list
 	void BuildStarted(int32_t unit, int32_t carrier, bool flies);   // aircraft take a slot, the rest only roll off
 	std::optional<Finish> BuildFinished(int32_t unit);              // out of the books; none: not a carrier's build
-	bool NoSlot(int32_t carrier, float freePlaces) const;           // the aircraft under construction leave no place
+	float FreeAfterBuilds(int32_t carrier, float freePlaces) const;
+	void CancelOrders(int32_t builder);
+	void UnitGone(int32_t unit);                                  // lost or transferred, as builder or build
 	void BuildEnded(int32_t carrier);
 	bool Leaves(int32_t def, bool removed, bool reclaimed) const;   // R7: its death leaves a remnant
 };

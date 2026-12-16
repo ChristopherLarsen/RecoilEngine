@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Exp/ExpRule.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/SelectedUnitsHandler.h"   // KT1 lint: allow sim-draw-include as Spring.SetUnitNoSelect: a stored unit leaves the selection; nothing is read back
 #include "Map/Ground.h"
@@ -251,6 +252,14 @@ bool Carry::IsCarrier(int32_t c) const {
 float Carry::FreePlaces(int32_t c) const {
 	const CUnit* u = Unit(c);
 	return state.FreePlaces(c, u != nullptr ? u->unitDef->id : -1);
+}
+
+float Carry::LandingRoom(int32_t c, bool countPending) const {
+	const CUnit* u = Unit(c);
+	if (u == nullptr) return 0;
+	const float places = countPending ? state.UnreservedPlaces(c, u->unitDef->id) : state.FreePlaces(c, u->unitDef->id);
+	const Exp* exp = Exp::Find();
+	return exp != nullptr ? exp->state.FreeAfterBuilds(c, places) : std::max(0.0f, places);
 }
 
 float Carry::Interval(const Def& d) const { return d.loadRate && *d.loadRate > 0 ? 1.0f / *d.loadRate : state.navalInterval; }
@@ -644,7 +653,7 @@ void Carry::Loads(int32_t f) {
 			continue;
 		}
 		std::vector<int32_t>& own = it->second;
-		const float room = std::max(0.0f, FreePlaces(c));
+		const float room = LandingRoom(c, false);   // these pending arrivals compete for the remaining places
 		std::erase_if(own, [this, carrier, c](int32_t a) {
 			if (state.carrierOf.count(a) != 0) return true;   // stored elsewhere: the marker stands with its dock
 			const CUnit* u = Unit(a);

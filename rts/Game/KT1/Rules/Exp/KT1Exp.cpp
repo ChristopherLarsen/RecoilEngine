@@ -22,6 +22,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Exp/ExpApi.h"
 #include "Game/KT1/Rules/Exp/ExpRule.h"
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
@@ -70,6 +71,13 @@ Exp* Exp::Find() {
 	return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<Exp*>(r) : nullptr;
 }
 
+bool ExpApi::QueueProduct(int builderDef, const Command& command) {
+	const Exp* exp = Exp::Find();
+	if (exp == nullptr || command.GetID() >= 0) return false;
+	const UnitDef* product = unitDefHandler->GetUnitDefByID(-command.GetID());
+	return exp->state.QueueProduct(builderDef, (command.GetOpts() & SHIFT_KEY) != 0, product != nullptr && !product->IsImmobileUnit());
+}
+
 void Exp::Start() {
 	CTimeProfiler::RegisterTimer("KT1::Exp");
 	const Rule* carry = Registry::Get().Find("Carry");
@@ -98,10 +106,9 @@ bool Exp::Load(Core::Registry::Reader& r, uint32_t version) {
 	return a.Ok();
 }
 
-static bool NoSlot(const EX::State& s, int32_t carrier) {
+static bool NoSlot(int32_t carrier) {
 	const Carry* c = Carry::Find();
-	const float free = c != nullptr ? c->FreePlaces(carrier) : 0.0f;
-	return s.NoSlot(carrier, free);
+	return c == nullptr || c->LandingRoom(carrier, true) <= 0;
 }
 
 // port 13-093: a carrier flagged spc_auto_deploy acts as the original's: with its switch on (the unit active), or with no
@@ -140,24 +147,32 @@ void Exp::GameFrame(int frame) {
 }
 
 bool Exp::Allow(int32_t id, int32_t def, int32_t cmd, const std::vector<float>& params, bool shift) {
-	const CUnit* u = Doors::Unit(id);
+	CUnit* u = Doors::Unit(id);
 	if (u == nullptr || !state.Of(def).builder) return true;
-	if (cmd < 0 && IsCarrier(id) && state.Of(-cmd).flies && !AutoDeploys(*u) && NoSlot(state, id)) {   // R2: with every slot taken the build waits
-		state.retry[id] = {cmd, 0, params};
-		return false;
+	// Let the builder own every build, even with a full deck. A shifted waypoint can
+	// also wait there. If a move was already deferred, put it ahead of the new tail.
+	const bool move = MoveLike(cmd);
+	if (cmd == CMD_WAIT || cmd == CMD_INSERT || cmd == CMD_REMOVE || (cmd != CMD_STOP && u->commandAI->nonQueingCommands.count(cmd))) return true;
+	if ((cmd == CMD_LOAD_UNITS || cmd == CMD_UNLOAD_UNITS || cmd == CMD_UNLOAD_UNIT) && IsCarrier(id)) return true;
+	if (shift) {
+		if (auto held = state.held.extract(id); !held.empty()) {
+			const EX::Order& o = held.mapped();
+			Doors::Order(*u, o.cmd, o.params, SHIFT_KEY);
+		}
+		return true;
 	}
-	if (MoveLike(cmd) && Busy(*u)) {                         // R1: the move order waits for the build
-		state.held[id] = {cmd, shift ? SHIFT_KEY : 0, params};
+	state.CancelOrders(id);
+	if (move && Busy(*u)) {                                  // R1: a replacement move waits for the build
+		state.held[id] = {cmd, 0, params};
 		return false;
 	}
 	return true;
 }
 
 // R2: a built aircraft that has no slot waits in the factory queue
-bool Exp::AllowCreation(int32_t def, int32_t builder, const std::vector<float>& site) {
-	if (builder < 0 || !IsCarrier(builder) || !state.Of(def).flies || !NoSlot(state, builder)) return true;
+bool Exp::AllowCreation(int32_t def, int32_t builder) {
+	if (builder < 0 || !IsCarrier(builder) || !state.Of(def).flies || !NoSlot(builder)) return true;
 	if (const CUnit* b = Doors::Unit(builder); b != nullptr && AutoDeploys(*b)) return true;   // 13-093: it will leave at once
-	state.retry[builder] = {-def, 0, site};
 	return false;
 }
 
@@ -188,7 +203,7 @@ void Exp::Finished(int32_t id, int32_t def, int32_t team) {
 		} else {
 			Carry* carry = Carry::Find();
 			const CUnit* cu = Doors::Unit(c);
-			const bool leaves = cu != nullptr && AutoDeploys(*cu) && (cu->activated || carry == nullptr || !(carry->FreePlaces(c) > 0));
+			const bool leaves = cu != nullptr && AutoDeploys(*cu) && (cu->activated || NoSlot(c));
 			if (carry != nullptr && cu != nullptr && !leaves) carry->Store(c, id);
 		}
 	}
@@ -241,8 +256,7 @@ void Exp::Destroyed(int32_t id, int32_t def, int32_t team, bool removed, bool re
 	for (size_t i = 0; i < state.live.size(); ++i)
 		if (state.live[i].unit == id) { state.Drop(i); break; }
 	state.EndHatch(id);                                      // a hatching egg gone early: nothing left to sink
-	state.BuildFinished(id);                                 // an unfinished build leaves its carrier's books
-	state.held.erase(id);
+	state.UnitGone(id);
 }
 
 void Exp::Orders() {
@@ -252,10 +266,10 @@ void Exp::Orders() {
 		const auto it = state.retry.find(c);
 		if (it == state.retry.end()) continue;
 		CUnit* u = Doors::Unit(c);
-		if (u != nullptr && NoSlot(state, c)) continue;
+		if (u != nullptr && (NoSlot(c) || Busy(*u))) continue;
 		const EX::Order o = it->second;
 		state.retry.erase(it);
-		if (u != nullptr && !Busy(*u)) Doors::Order(*u, o.cmd, o.params);
+		if (u != nullptr) Doors::Order(*u, o.cmd, o.params, SHIFT_KEY);
 	}
 	keys.clear();
 	for (const auto& [c, o] : state.held) keys.push_back(c);

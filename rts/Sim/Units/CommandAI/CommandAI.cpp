@@ -24,6 +24,7 @@
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/BuildInfo.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
+#include "Game/KT1/Rules/Exp/ExpApi.h"   // KT1 hook: SPC-015 mobile factory products
 #include "Sim/Units/QueuedBuildOverlap.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/Unit.h"
@@ -1061,8 +1062,10 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	}
 
 	// cancel duplicated commands
+	// KT1 hook: SPC-015 mobile products share a launch point. Each queued build makes another unit.
+	const bool queueProduct = c.GetID() < 0 && KT1::ExpApi::QueueProduct(owner->unitDef->id, c);
 	bool first;
-	if (CancelCommands(c, commandQue, first) > 0) {
+	if (!queueProduct && CancelCommands(c, commandQue, first) > 0) {
 		if (first) {
 			commandQue.push_front(Command(CMD_STOP));
 			SlowUpdate();
@@ -1071,7 +1074,7 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	}
 
 	// do not allow overlapping commands
-	if (!GetOverlapQueued(c).empty())
+	if (!queueProduct && !GetOverlapQueued(c).empty())
 		return;
 
 	if (c.GetID() == CMD_ATTACK) {

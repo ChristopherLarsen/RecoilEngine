@@ -86,7 +86,7 @@ float Carry::Capacity(int32_t pad) const {
 float Carry::FreeSlots(int32_t pad) const {
 	const CUnit* u = Unit(pad);
 	const bool slots = u != nullptr && state.Of(u->unitDef->id).padSlots.has_value();
-	if (u != nullptr && !slots) return state.UnreservedPlaces(pad, u->unitDef->id);
+	if (u != nullptr && !slots) return LandingRoom(pad, true);
 	float used = 0;
 	const auto it = state.occupants.find(pad);
 	if (it != state.occupants.end())

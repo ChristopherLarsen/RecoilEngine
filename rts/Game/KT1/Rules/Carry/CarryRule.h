@@ -63,6 +63,7 @@ public:
 	void CancelLandings(int32_t c);
 	bool IsCarrier(int32_t c) const;
 	float FreePlaces(int32_t c) const;
+	float LandingRoom(int32_t c, bool countPending) const;   // unfinished builds reserve slots from their first frame
 	bool AllowCargoOrder(const OrderIn& o);
 	bool AllowLoad(int32_t t, int32_t c);
 	bool LoadRoom(const OrderIn& o);

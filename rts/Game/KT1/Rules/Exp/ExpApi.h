@@ -1,0 +1,13 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 SPC-015: a mobile factory can queue several products at the same point.
+
+#ifndef KT1_RULES_EXP_API_H
+#define KT1_RULES_EXP_API_H
+
+struct Command;
+
+namespace KT1::ExpApi {
+bool QueueProduct(int builderDef, const Command& command);
+}
+
+#endif

@@ -14,6 +14,10 @@ const Def& State::Of(int32_t def) const {
 	return def >= 0 && static_cast<size_t>(def) < defs.size() ? defs[static_cast<size_t>(def)] : NONE;
 }
 
+bool State::QueueProduct(int32_t builderDef, bool shift, bool mobileProduct) const {
+	return shift && mobileProduct && Of(builderDef).builder;
+}
+
 bool State::IsRemnant(int32_t unit) const {
 	return std::any_of(live.begin(), live.end(), [unit](const Live& r) { return r.unit == unit; });
 }
@@ -78,9 +82,22 @@ std::optional<Finish> State::BuildFinished(int32_t unit) {
 	return done;
 }
 
-bool State::NoSlot(int32_t carrier, float freePlaces) const {
+float State::FreeAfterBuilds(int32_t carrier, float freePlaces) const {
 	const auto it = building.find(carrier);
-	return freePlaces - static_cast<float>(it != building.end() ? it->second : 0) <= 0;
+	return std::max(0.0f, freePlaces - static_cast<float>(it != building.end() ? it->second : 0));
+}
+
+void State::CancelOrders(int32_t builder) {
+	retry.erase(builder);
+	held.erase(builder);
+}
+
+void State::UnitGone(int32_t unit) {
+	CancelOrders(unit);
+	BuildFinished(unit);
+	building.erase(unit);
+	std::erase_if(underBy, [unit](const auto& entry) { return entry.second == unit; });
+	std::erase_if(external, [unit](const auto& entry) { return entry.second == unit; });
 }
 
 void State::BuildEnded(int32_t carrier) {
