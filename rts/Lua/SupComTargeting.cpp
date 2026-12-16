@@ -929,6 +929,12 @@ void SupComTargeting::ShotLanded(int owner, int n0, int hit, int f) {
 	g->nextScan = f;
 	if (n0 >= 0 && n0 < (int)u->weapons.size()) u->weapons[n0]->DropCurrentTarget();
 }
+bool SupComTargeting::TargetExempt(int unitID, int targetID) {
+	const CUnit* u = U(unitID);
+	const CUnit* t = U(targetID);
+	return u == nullptr || t == nullptr || t->IsNeutral() || Exempt(u, t);
+}
+
 int SupComTargeting::TargetOf(int u, int n0) { const Gun* g = GunOf(u, n0); return (g != nullptr)? g->target: -1; }
 int SupComTargeting::NextScanOf(int u, int n0) { const Gun* g = GunOf(u, n0); return (g != nullptr)? g->nextScan: -1; }
 void SupComTargeting::Stats(int& scans, int& candidates, int& holds) {

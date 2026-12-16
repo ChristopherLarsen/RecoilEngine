@@ -62,6 +62,10 @@ bool EngineWorld::Allied(int32_t a, int32_t b) {
 	return teamHandler.IsValidTeam(a) && teamHandler.IsValidTeam(b) && teamHandler.AlliedTeams(a, b);
 }
 
+bool EngineWorld::TargetExempt(int32_t unit, int32_t target) {
+	return SupComTargeting::TargetExempt(unit, target);
+}
+
 // (Spring.GetUnitRulesParam(t, "cmd_arriving") or 0) == 1
 bool EngineWorld::Arriving(int32_t unit) {
 	const CUnit* u = U(unit);

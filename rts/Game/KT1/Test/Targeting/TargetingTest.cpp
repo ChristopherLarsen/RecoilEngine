@@ -15,7 +15,7 @@ struct FakeUnit {
 	int32_t def = 1, team = 0, ally = 0;
 	float pos[3] = {0, 0, 0};
 	float height = 10, radius = 8;
-	bool dead = false, arriving = false;
+	bool dead = false, arriving = false, exempt = false;
 	Layer layer = Layer::Land;
 	int32_t los = 1;              // bits as seen by ally 1 (the other side)
 	int32_t fire = 2;
@@ -42,6 +42,7 @@ public:
 	int32_t UnitTeam(int32_t id) override { return F(id) ? F(id)->team : NONE; }
 	int32_t AllyTeam(int32_t id) override { return F(id) ? F(id)->ally : NONE; }
 	bool Allied(int32_t a, int32_t b) override { return a == b; }
+	bool TargetExempt(int32_t, int32_t id) override { return F(id) && F(id)->exempt; }
 	bool Arriving(int32_t id) override { return F(id) && F(id)->arriving; }
 	bool ScriptAI(int32_t) override { return false; }
 	int32_t LosBits(int32_t id, int32_t) override { return F(id) ? F(id)->los : 0; }
@@ -331,6 +332,30 @@ KT1_RATE_CASE("TGT-GUN-TIE", "COMBAT risk 8: equal rank and equal distance keep 
 	w.u[1].weaponTarget = NONE;
 	RunCommandGuns(s2, c, p.gunScanSteps, w);
 	KT1_CHECK_EQ(s2.gunner[s2.units.index.SlotOf(1)].target, 10);
+}
+
+KT1_RATE_CASE("TGT-EXEMPT", "query and held state both release a newly protected unit") {
+	const TargetingDefs d = Defs();
+	const TargetingParams p = Params(testCase.StepsPerSecond());
+	const TargetingContext c{d, p};
+	FakeWorld w = World();
+	KT1_CHECK(Engage(c, 1, 10, true, 0, w).found);
+	w.u[10].exempt = true;
+	KT1_CHECK(!Engage(c, 1, 10, true, 0, w).found);
+
+	w.u[10].exempt = false;
+	w.u[1].def = 3;
+	w.u[1].range = {{1, 200}};
+	TargetState s;
+	s.Init(64);
+	TargetUnitCreated(s, c, 1, 3, 0);
+	w.order = {10};
+	RunCommandGuns(s, c, p.gunScanSteps, w);
+	const auto slot = s.units.index.SlotOf(1);
+	KT1_CHECK_EQ(s.gunner[slot].target, 10);
+	w.u[10].exempt = true;
+	RunCommandGuns(s, c, p.gunScanSteps + 1, w);
+	KT1_CHECK_EQ(s.gunner[slot].target, NONE);
 }
 
 KT1_RATE_CASE("TGT-GUN-HOLD", "CMB-004 R3, R5: a held target is kept until it leaves tracking range, then the gun scans at once") {

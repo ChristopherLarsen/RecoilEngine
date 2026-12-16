@@ -56,6 +56,8 @@ namespace SupComTargeting {
 	void SetInflight(int targetID, double damage);
 	// port 06-063: a shot of a weapon flagged retarget_on_miss landed; hitUnitID -1: on the ground or a feature
 	void ShotLanded(int ownerID, int weaponIndex0, int hitUnitID, int frame);
+	// Same neutral, reclaim and capture exclusions for the step and KT1 queries.
+	bool TargetExempt(int unitID, int targetID);
 	int TargetOf(int unitID, int weaponIndex0);
 	int NextScanOf(int unitID, int weaponIndex0);
 	void Stats(int& scans, int& candidates, int& holds);   // since the last call

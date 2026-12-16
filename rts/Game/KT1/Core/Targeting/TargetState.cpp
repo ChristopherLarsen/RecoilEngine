@@ -358,7 +358,7 @@ bool Contact(TargetingWorld& world, int32_t target, int32_t allyTeam) {
 TargetTest Acceptable(const TargetingContext& c, int32_t u, int32_t weaponDef, int32_t t, bool noLine, TargetingWorld& world) {
 	if (!world.ValidUnit(t) || world.DeadUnit(t)) return {};
 	if (world.Allied(world.UnitTeam(u), world.UnitTeam(t))) return {};
-	if (world.Arriving(t)) return {};
+	if (world.Arriving(t) || world.TargetExempt(u, t)) return {};
 	if (!Contact(world, t, world.AllyTeam(u))) return {false, true};
 	const WeaponTargets* w = WeaponOf(c.defs, weaponDef);
 	if (w == nullptr) return {};
@@ -544,7 +544,7 @@ namespace {
 bool GunAcceptable(TargetingWorld& world, int32_t u, int32_t t) {
 	if (!world.ValidUnit(t) || world.DeadUnit(t)) return false;
 	if (world.Allied(world.UnitTeam(u), world.UnitTeam(t))) return false;
-	if (world.Arriving(t)) return false;
+	if (world.Arriving(t) || world.TargetExempt(u, t)) return false;
 	if (!world.InLos(t, world.AllyTeam(u))) return false;
 	float pos[3];
 	return world.Position(t, pos) && pos[1] >= 0;
