@@ -307,11 +307,19 @@ KT1_CASE("PRJ-SAVE", "flights, passes and flags come back; other defs and a cut 
 	KT1_CHECK(Loads(bytes, o) && Bytes(o) == bytes && o.flights.size() == 1 && o.passes.size() == 1 && o.pins.size() == 1);
 	ProjectileState other = Make();
 	other.specs[MISSILE].flight = false;
-	KT1_CHECK(!Loads(bytes, other));
+	other.pins[98] = 1;
+	const std::string before = Bytes(other);
+	KT1_CHECK(!Loads(bytes, other) && Bytes(other) == before);
+	ProjectileState x = Make();
+	x.flights[99].def = MISSILE;
+	x.pins[98] = 1;
+	x.origCollide[98] = true;
+	const std::string live = Bytes(x);
 	for (size_t cut = 0; cut < bytes.size(); ++cut) {
-		ProjectileState x = Make();
-		KT1_CHECK(!Loads(bytes.substr(0, cut), x));
+		KT1_CHECK(!Loads(bytes.substr(0, cut), x) && Bytes(x) == live);
 	}
+	KT1_CHECK(!Loads(bytes + "x", x) && Bytes(x) == live);
+	KT1_CHECK(Loads(bytes, x) && Bytes(x) == bytes);
 }
 
 KT1_CASE("PRJ-TERM", "07-018: above 1.08 mu the terminal phase shrinks the redraws to zig*0.27 and raises the turn; at/below it, nothing changes") {

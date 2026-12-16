@@ -58,11 +58,13 @@ void SaveProjectiles(const ProjectileState& state, Writer& w) {
 }
 
 bool LoadProjectiles(ProjectileState& state, Reader& r) {
-	const bool flights = Registry::GetMap(r, state.flights, [&](int32_t id, Flight& f) {
+	// Keep the live maps together until all five have been decoded and validated.
+	ProjectileState restored;
+	const bool flights = Registry::GetMap(r, restored.flights, [&](int32_t id, Flight& f) {
 		return id >= 0 && GetFlight(r, f) && Registry::InRange(f.def, state.specs.size()) && state.specs[f.def].flight;
 	});
 	if (!flights) return false;
-	const bool lists = Registry::GetMap(r, state.passList, [&](int32_t id, Pass& p) {
+	const bool lists = Registry::GetMap(r, restored.passList, [&](int32_t id, Pass& p) {
 		p.target = r.I32();
 		size_t n = 0;
 		if (id < 0 || !Registry::GetCount(r, n)) return false;
@@ -70,9 +72,16 @@ bool LoadProjectiles(ProjectileState& state, Reader& r) {
 		return r.Ok();
 	});
 	if (!lists) return false;
-	for (auto* counts : {&state.passes, &state.pins})
+	for (auto* counts : {&restored.passes, &restored.pins})
 		if (!Registry::GetMap(r, *counts, [&](int32_t id, int32_t& n) { n = r.I32(); return id >= 0 && n >= 1; })) return false;
-	return Registry::GetMap(r, state.origCollide, [&](int32_t id, bool& on) { on = r.Bool(); return id >= 0; }) && r.Ok();
+	if (!Registry::GetMap(r, restored.origCollide, [&](int32_t id, bool& on) { on = r.Bool(); return id >= 0; })) return false;
+	if (!r.Ok() || !r.AtEnd()) return false;
+	state.flights.swap(restored.flights);
+	state.passList.swap(restored.passList);
+	state.passes.swap(restored.passes);
+	state.pins.swap(restored.pins);
+	state.origCollide.swap(restored.origCollide);
+	return true;
 }
 
 } // namespace KT1::Core::Projectiles
