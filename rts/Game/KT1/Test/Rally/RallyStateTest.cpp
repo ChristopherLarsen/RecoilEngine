@@ -47,6 +47,15 @@ KT1_CASE("FACG-ASSIST-CYCLE", "a factory cannot assist itself or create a guard 
 	KT1_CHECK(!s.CanAssist(1, 2) && s.CanAssist(1, 5));
 }
 
+KT1_CASE("FACG-RALLY-ROOT", "03-031: long factory chains use the final rally and a cycle falls back to the origin") {
+	KT1::Core::Rally::State s;
+	for (int i = 0; i < 12; ++i) s.assist[i].of = i + 1;
+	KT1_CHECK_EQ(s.AssistRoot(0, 1), 12);
+	KT1_CHECK_EQ(s.AssistRoot(12, -1), -1);
+	s.assist[12].of = 4;
+	KT1_CHECK_EQ(s.AssistRoot(0, 1), -1);
+}
+
 KT1_CASE("FACG-ASSIST-COMPATIBLE", "a factory takes the first waiting job it can build, skipping the running item") {
 	using namespace KT1::Core::Rally;
 	const int32_t orders[] = {-3, 0, -4, -5};

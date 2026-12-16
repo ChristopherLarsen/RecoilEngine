@@ -55,15 +55,19 @@ struct State {
 	std::map<int32_t, Held> held;
 	std::map<int32_t, Leaving> leaving;
 	std::map<int32_t, Assist> assist;                          // by assisting factory
-	// 10-001: reject a new link that closes a cycle. The bound also handles a loop already in a save.
-	bool CanAssist(int32_t helper, int32_t lead) const {
+	// 03-031, 10-001: use the last factory's rally even in a long chain.
+	// An existing loop or a new link back to the helper has no valid root.
+	int32_t AssistRoot(int32_t helper, int32_t lead) const {
 		for (std::size_t left = assist.size(); lead != helper && lead >= 0; --left) {
 			const auto it = assist.find(lead);
-			if (it == assist.end()) return true;
+			if (it == assist.end()) return lead;
 			if (left == 0) break;
 			lead = it->second.of;
 		}
-		return false;
+		return -1;
+	}
+	bool CanAssist(int32_t helper, int32_t lead) const {
+		return AssistRoot(helper, lead) >= 0;
 	}
 	std::map<int32_t, DrivePlan> driven;                       // by unit: driven out of its factory (FAC-002 v8 R8d)
 	std::map<int32_t, bool> scriptRally;                       // by factory: its rally was set by script (FAC-002 v9 R8e)
