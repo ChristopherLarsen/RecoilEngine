@@ -76,9 +76,7 @@ const ViewObjects* ViewObjects::Current() { return running; }
 int ViewObjects::LodLevel(bool feature, int id) const {
 	if (feature) {
 		const Core::DenseIndex::Slot w = wrecks.index.SlotOf(id);
-		if (w != Core::DenseIndex::NONE) return wrecks.hidden[w] != 0 ? 1 : 0;
-		const Core::DenseIndex::Slot p = props.index.SlotOf(id);
-		if (p != Core::DenseIndex::NONE) return props.hiddenBy[p] != 0 ? 1 : 0;
+		if (w != Core::DenseIndex::NONE || props.index.Has(id)) return View::FeatureHidden(wrecks, props, id) ? 1 : 0;
 		return features.count(id) != 0 ? 0 : -1;
 	}
 	const Core::DenseIndex::Slot m = models.index.SlotOf(id);
@@ -90,8 +88,9 @@ bool ViewObjects::PropFade(int id, float& alpha, const char*& by) const {
 	const Core::DenseIndex::Slot p = props.index.SlotOf(id);
 	if (p == Core::DenseIndex::NONE) return false;
 	const uint8_t h = props.hiddenBy[p];
-	alpha = h != 0 ? 0.0f : 1.0f;     // DESIGN: a pop, no fade (RND-003 R5)
-	by = (h & View::HIDDEN_BY_DISTANCE) != 0 ? "kind" : (h & View::HIDDEN_BY_ZOOM) != 0 ? "zoom" : "none";
+	const bool hidden = View::FeatureHidden(wrecks, props, id);
+	alpha = hidden ? 0.0f : 1.0f;     // DESIGN: a pop, no fade (RND-003 R5)
+	by = (h & View::HIDDEN_BY_DISTANCE) != 0 ? "kind" : hidden ? "zoom" : "none";
 	return true;
 }
 
@@ -113,20 +112,21 @@ void ViewObjects::Begin(const ViewNow& now) {
 	ViewDoor::Listen();
 }
 
-void ViewObjects::WriteCull(View::CullState& state, bool feature, bool unitRule) {
+void ViewObjects::WriteCull(View::CullState& state, bool feature) {
 	const View::ViewSettingsConfig& c = Shared().config;
 	for (const View::MaskWrite& w : writes) {
 		const Core::DenseIndex::Slot slot = state.index.SlotOf(w.id);
 		if (slot == Core::DenseIndex::NONE) continue;
 		uint8_t m = 0;
 		if (!ViewDoor::Mask(feature, w.id, m)) continue;
-		if (w.hide) {
-			// a feature's stored 0 (hidden by someone else) is not what is given back
-			state.savedMask[slot] = (m == 0 && !unitRule) ? static_cast<uint8_t>(c.props.full_mask) : m;
+		if (feature) {
+			ViewDoor::SetMask(true, w.id, View::FeatureMask(wrecks, props, w.id, m, c, Shared().shadow.far, opt.frontend));
+		} else if (w.hide) {
+			state.savedMask[slot] = m;
 			ViewDoor::SetMask(feature, w.id, 0);
 		} else {
 			const uint8_t saved = state.savedMask[slot];
-			ViewDoor::SetMask(feature, w.id, unitRule ? View::ShadowMask(c.shadow_cut, saved, Shared().shadow.far) : saved);
+			ViewDoor::SetMask(feature, w.id, View::ShadowMask(c.shadow_cut, saved, Shared().shadow.far));
 		}
 	}
 	writes.clear();
@@ -138,7 +138,7 @@ void ViewObjects::UnitArrived(int id) {
 	units.insert(id);
 	if (opt.cullModels && def < static_cast<int>(unitZoom.size()) && unitZoom[def] != NOT_LISTED) {
 		View::AddCullable(models, id, unitZoom[def], writes);
-		WriteCull(models, false, true);
+		WriteCull(models, false);
 	}
 	// always set to the current state: a unit seen again near must get its shadow back
 	if (!opt.frontend) ShadowOne(false, id);
@@ -155,7 +155,7 @@ void ViewObjects::FeatureArrived(int id, bool atStart) {
 	const auto it = wreckZoom.find(f.defId);
 	if (it == wreckZoom.end() || it->second.never) return;
 	View::AddCullable(wrecks, id, it->second.zoom, writes);
-	WriteCull(wrecks, true, false);
+	WriteCull(wrecks, true);
 }
 
 void ViewObjects::FeatureGone(int id) {
@@ -237,9 +237,9 @@ void ViewObjects::UpdateShadows(const ViewNow& now) {
 void ViewObjects::UpdateCulls(const ViewNow& now) {
 	if (Shared().view.detail != detail) {        // the detail option changed: new removal zooms, the sets rebuilt
 		View::RestoreCull(models, writes);
-		WriteCull(models, false, true);
+		WriteCull(models, false);
 		View::RestoreCull(wrecks, writes);
-		WriteCull(wrecks, true, false);
+		WriteCull(wrecks, true);
 		models.Clear();
 		wrecks.Clear();
 		BuildZooms();
@@ -251,10 +251,10 @@ void ViewObjects::UpdateCulls(const ViewNow& now) {
 	const bool zoomed = now.zoomDist >= 0.0f;
 	if (zoomed) View::StepCull(models, now.zoomDist, writes);
 	else View::RestoreCull(models, writes);
-	WriteCull(models, false, true);
+	WriteCull(models, false);
 	if (zoomed) View::StepCull(wrecks, now.zoomDist, writes);
 	else View::RestoreCull(wrecks, writes);
-	WriteCull(wrecks, true, false);
+	WriteCull(wrecks, true);
 }
 
 void ViewObjects::Update(const ViewNow& now) {
@@ -271,9 +271,9 @@ void ViewObjects::Release() {
 	View::ShadowState& s = Shared().shadow;
 	s.far = false;                               // the masks given back below take their shadows with them
 	View::RestoreCull(models, writes);
-	WriteCull(models, false, true);
+	WriteCull(models, false);
 	View::RestoreCull(wrecks, writes);
-	WriteCull(wrecks, true, false);
+	WriteCull(wrecks, true);
 	View::RestoreProps(props, writes);
 	WriteProps();
 	for (const int32_t id : units) ShadowOne(false, id);

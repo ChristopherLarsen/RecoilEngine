@@ -17,12 +17,7 @@ void ViewObjects::WriteProps() {
 		if (slot == Core::DenseIndex::NONE) continue;
 		uint8_t m = 0;
 		if (!ViewDoor::Mask(true, w.id, m)) continue;
-		if (w.hide) {
-			props.savedMask[slot] = m != 0 ? m : static_cast<uint8_t>(Shared().config.props.full_mask);
-			ViewDoor::SetMask(true, w.id, 0);
-		} else {
-			ViewDoor::SetMask(true, w.id, props.savedMask[slot]);
-		}
+		ViewDoor::SetMask(true, w.id, View::FeatureMask(wrecks, props, w.id, m, Shared().config, Shared().shadow.far, opt.frontend));
 	}
 	writes.clear();
 }

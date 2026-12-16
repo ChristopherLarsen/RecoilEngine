@@ -127,6 +127,26 @@ uint8_t ShadowMask(const ShadowCutConfig& config, uint8_t mask, bool far) {
 	return far ? static_cast<uint8_t>(mask & ~bits) : static_cast<uint8_t>(mask | bits);
 }
 
+bool FeatureHidden(const CullState& wrecks, const PropState& props, int32_t id) {
+	const auto w = wrecks.index.SlotOf(id);
+	const auto p = props.index.SlotOf(id);
+	return (w != DenseIndex::NONE && wrecks.hidden[w]) || (p != DenseIndex::NONE && props.hiddenBy[p]);
+}
+
+uint8_t FeatureMask(CullState& wrecks, PropState& props, int32_t id, uint8_t mask, const ViewSettingsConfig& config, bool far, bool frontend) {
+	const auto w = wrecks.index.SlotOf(id);
+	const auto p = props.index.SlotOf(id);
+	if (!mask && w != DenseIndex::NONE) mask = wrecks.savedMask[w];
+	if (!mask && p != DenseIndex::NONE) mask = props.savedMask[p];
+	if (!mask) mask = static_cast<uint8_t>(config.props.full_mask);
+	// Preserve the first mask across both gates, including a rebuild of the wreck list.
+	const bool hidden = FeatureHidden(wrecks, props, id);
+	if (w != DenseIndex::NONE) wrecks.savedMask[w] = hidden ? mask : 0;
+	if (p != DenseIndex::NONE) props.savedMask[p] = hidden ? mask : 0;
+	if (hidden) return 0;
+	return frontend ? mask : ShadowMask(config.shadow_cut, mask, far);
+}
+
 void StartSweep(IdSweep& sweep, std::span<const int32_t> ids, bool far) {
 	sweep.ids.assign(ids.begin(), ids.end());
 	sweep.next = 0;

@@ -187,6 +187,29 @@ KT1_CASE("VIEW-WRECK", "a wreck takes the farthest zoom of its units; an experim
 	KT1_CHECK(w.never);
 }
 
+KT1_CASE("VIEW-WRECK-PROP", "16-058: map wrecks stay hidden until both gates clear and use the current shadow distance") {
+	ViewSettingsConfig c;
+	CullState wrecks;
+	PropState props;
+	wrecks.Init(16);
+	props.Init(16);
+	const auto w = wrecks.index.Add(4);
+	const auto p = props.index.Add(4);
+	wrecks.hidden[w] = 1;
+	KT1_CHECK(FeatureMask(wrecks, props, 4, 63, c, false, false) == 0);
+	props.hiddenBy[p] = HIDDEN_BY_ZOOM;
+	KT1_CHECK(FeatureMask(wrecks, props, 4, 0, c, false, false) == 0);
+	wrecks.hidden[w] = 0;
+	KT1_CHECK(FeatureMask(wrecks, props, 4, 0, c, true, false) == 0);
+	wrecks.Clear();
+	props.hiddenBy[p] = 0;
+	KT1_CHECK(FeatureMask(wrecks, props, 4, 0, c, true, false) == 15);
+	props.hiddenBy[p] = HIDDEN_BY_DISTANCE;
+	KT1_CHECK(FeatureMask(wrecks, props, 4, 15, c, true, false) == 0);
+	props.hiddenBy[p] = 0;
+	KT1_CHECK(FeatureMask(wrecks, props, 4, 0, c, false, false) == 63);
+}
+
 KT1_CASE("VIEW-CULL", "a set is switched at its zoom; a new object takes its set's state") {
 	CullState s;
 	s.Init(16);

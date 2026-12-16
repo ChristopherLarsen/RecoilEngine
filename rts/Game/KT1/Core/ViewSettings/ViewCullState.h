@@ -136,6 +136,10 @@ struct PropState {
 	void Init(int32_t maxFeatureIds);
 };
 
+// Some map wrecks are also decor. Both visibility decisions apply to one feature mask.
+bool FeatureHidden(const CullState& wrecks, const PropState& props, int32_t id);
+uint8_t FeatureMask(CullState& wrecks, PropState& props, int32_t id, uint8_t mask, const ViewSettingsConfig& config, bool far, bool frontend);
+
 void AddProp(PropState& state, const PropCullConfig& config, int32_t id, const PropFacts& prop, float cut, std::vector<MaskWrite>& out);
 void RemoveProp(PropState& state, int32_t id);
 // each cell against the camera: whole cells switch once, mixed cells are checked prop by prop; skipped for small moves

@@ -48,8 +48,8 @@ private:
 	void UpdateShadows(const ViewNow& now);
 	void UpdateCulls(const ViewNow& now);
 	void UpdateProps(const ViewNow& now);
-	// writes the masks of `writes`; `unitRule`: the unit's own mask back through the shadow rule (else a feature's)
-	void WriteCull(Core::View::CullState& state, bool feature, bool unitRule);
+	// writes the masks of `writes`
+	void WriteCull(Core::View::CullState& state, bool feature);
 	void WriteProps();
 
 	ViewOptions opt;
