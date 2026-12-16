@@ -47,7 +47,7 @@ protected:
 		if (name == "start") {
 			const bool test = M::ModOption("m0_autotest") == "1";
 			const auto wish = M::ModOption("cam_start_glide");
-			glide = wish == "1" || (!test && wish != "0");
+			glide = M::ModOption("kt1_showcase") != "1" && (wish == "1" || (!test && wish != "0"));
 			over = M::ModOption("perf_test") == "1" && M::ModOption("cam_start_wide") != "1";
 		}
 		if (name == "start" || name == "frame") {

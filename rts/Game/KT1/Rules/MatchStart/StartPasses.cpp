@@ -7,6 +7,9 @@
 #include <cctype>
 #include <utility>
 
+#include "Game/KT1/Core/MatchStart/Showcase.h"
+#include "Map/ReadMap.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Game/KT1/Rules/Commander/CommanderApi.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
@@ -123,6 +126,38 @@ std::vector<MS::Place> ListedOffsets() {
 	}
 	return out;
 }
+void Showcase(int team) {
+	std::vector<MS::Exhibit> units;
+	for (const auto& d : unitDefHandler->GetUnitDefsVec()) {
+		if (d.id <= 0) continue;
+		// Use the live roster, including replacement models and commanders.
+		// Test fixtures can share a model and even an economy code.
+		const bool commander = d.name.ends_with("_cmd_01");
+		const auto code = d.customParams.find(commander ? "parity_code" : "eco_code");
+		if (code == d.customParams.end() || code->second.empty()) continue;
+		if (!commander) {
+			if (d.name.size() < 4 || d.name[0] != 't' || d.name[1] < '1' || d.name[1] > '4' || d.name[2] != '_') continue;
+			auto key = StringToLower(code->second);
+			std::replace(key.begin(), key.end(), '-', '_');
+			if (key != d.name) continue;
+		}
+		const auto* move = d.IsGroundUnit() ? moveDefHandler.GetMoveDefByPathType(d.pathType) : nullptr;
+		const bool water = d.minWaterDepth > 0 || (move && move->speedModClass == MoveDef::Ship);
+		units.push_back({code->second, d.id, int(d.xsize * SQUARE_SIZE), int(d.zsize * SQUARE_SIZE), water});
+	}
+	MS::Arrange(units, mapDims.mapx * SQUARE_SIZE, mapDims.mapy * SQUARE_SIZE);
+	int placed = 0;
+	for (const auto& e : units) {
+		const auto* def = unitDefHandler->GetUnitDefByID(e.def);
+		if (e.x < 0 || !Doors::Create(def, e.x, CGround::GetHeightReal(e.x, e.z), e.z, FACING_SOUTH, team)) {
+			LOG_L(L_ERROR, "[SHOWCASE] could not place %s", e.code.c_str());
+			continue;
+		}
+		++placed;
+	}
+	LOG("[SHOWCASE] check SPAWN-ALL %s placed=%d roster=%d", placed > 0 && placed == int(units.size()) ? "PASS" : "FAIL", placed, int(units.size()));
+}
+
 // the side's start unit, else the first side's
 std::string StartUnit(int32_t team) {
 	const std::string side = teamHandler.Team(team)->GetSideName();
@@ -281,6 +316,10 @@ void MatchStart::SpawnAll() {   // game_spawn.lua GameStart
 	// The labels, prebuilt lists, protection offsets and commanders must
 	// all use the same selected point, including on partially filled maps.
 	Begin();
+	if (!teams.empty() && MatchFacts::Option("kt1_showcase") == "1") {
+		Showcase(teams.front());
+		return;
+	}
 	state.spawned = state.positions;
 	const bool base = MatchStartApi::PrebuiltBase();
 	std::vector<MS::Point> points;

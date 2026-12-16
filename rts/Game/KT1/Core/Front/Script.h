@@ -68,6 +68,7 @@ struct ScriptStyle {
 	std::set<std::string> plain;       // options under their plain names (the tutorial's and the showcase's own)
 	std::string ai = "KardashevAI";    // the opponents' AI
 	std::string aiVersion;
+	bool observe = false;             // the local slot is hosted by a passive AI in Showcase
 };
 
 // 18-047: only skirmishes can restart directly. Reusing a lobby script would reopen its network listener.
@@ -155,7 +156,7 @@ private:
 	void Players() {
 		const int mine = plan.teamOf.empty() ? 0 : plan.teamOf[0];
 		leaderOf[mine] = 0;
-		Player(me, "", mine, 0);
+		Player(me, "", mine, style.observe ? 1 : 0);
 		for (size_t i = 0; i < list.size(); ++i) {
 			const auto& s = *list[i].s;
 			if (s.kind != "human" || s.password.empty()) continue;
@@ -169,7 +170,7 @@ private:
 		for (size_t i = 0; i < list.size(); ++i) {
 			const auto& s = *list[i].s;
 			if (allyOf.try_emplace(Group(i), static_cast<int>(allyOf.size())).second) lobbyOf.push_back(list[i].Alliance());
-			if (s.kind == "me" || (s.kind == "human" && !s.password.empty())) continue;
+			if ((s.kind == "me" && !style.observe) || (s.kind == "human" && !s.password.empty())) continue;
 			t.Open("AI" + std::to_string(n++));
 			t.Set("Name", s.name.empty() ? "Opponent" + std::to_string(i) : s.name);
 			t.Set("ShortName", style.ai);
@@ -224,6 +225,19 @@ inline std::string JoinScript(const std::string& host, const std::string& port, 
 	t.Set("MyPasswd", password);
 	t.Close();
 	return t.Text();
+}
+
+// The spectator needs a living, inert team to own the exhibits.
+inline std::string ShowcaseScript(const Catalog& catalog, const std::string& side, const ScriptFacts& facts) {
+	Config cfg;
+	cfg.map = catalog.MapName("Showcase Tundra 0.0.1");
+	cfg.options = {{"kt1_showcase", Value("1")}, {"fog", Value("0")}, {"m1_victory", Value("sandbox")}};
+	Slot display;
+	display.kind = "me";
+	display.faction = side;
+	display.team = display.colour = 1;
+	cfg.slots = {display};
+	return MatchScript::Text(cfg, facts, {{"kt1_showcase"}, "NullAI", "0.1", true});
 }
 
 // the front end as a game: the player and a do-nothing opponent on a plain map

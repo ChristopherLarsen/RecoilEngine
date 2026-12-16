@@ -15,6 +15,7 @@
 #endif
 
 #include "Bitmap.h"
+#include "Game/KT1/Core/UnitMaterial/TextureOrigin.h"
 #include "Rendering/GL/TexBind.h"
 #include "System/ScopedFPUSettings.h"
 #include "System/ContainerUtil.h"
@@ -1232,7 +1233,7 @@ bool CBitmap::Load(std::string const& filename, float defaultAlpha, uint32_t req
 	//
 	// const bool loadDDS = (filename.find(".dds") != std::string::npos || filename.find(".DDS") != std::string::npos);
 	const bool loadDDS = (FileSystem::GetExtensionLowerCase(filename) == "dds");
-	const bool flipDDS = (filename.find("unitpics") == std::string::npos); // keep buildpics as-is
+	const bool flipDDS = (filename.find("unitpics") == std::string::npos) && !KT1::Core::UnitMaterial::TopDownDDS(filename); // KT1 hook: S3O material orientation
 
 	const size_t curMemSize = GetMemSize();
 

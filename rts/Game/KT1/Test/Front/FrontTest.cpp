@@ -408,3 +408,13 @@ KT1_CASE("FRONT-AUTOTEAMS-SIDES", "auto teams split the armies by their start's 
 		if (row.key == "auto_teams") for (const auto& ch: row.choices) listed = listed || ch.text == "skirmish.opt.auto_teams.v.odd_even";
 	KT1_CHECK(listed);
 }
+
+KT1_CASE("FRONT-SHOWCASE", "The gallery uses the current map, a full-view observer and a passive display team") {
+	Catalog catalog;
+	catalog.AddRevision("Showcase Tundra 0.0.1", "Showcase Tundra 0.0.4", {});
+	const auto s = ShowcaseScript(catalog, "Human", {"Game 1", {}, {}});
+	KT1_CHECK(Has(s, "MapName=Showcase Tundra 0.0.4;"));
+	KT1_CHECK(Has(s, "Spectator=1;") && !Has(s, "Spectator=0;"));
+	KT1_CHECK(Has(s, "ShortName=NullAI;") && !Has(s, "[TEAM1]"));
+	KT1_CHECK(Has(s, "fog=0;") && Has(s, "m1_victory=sandbox;") && Has(s, "kt1_showcase=1;"));
+}

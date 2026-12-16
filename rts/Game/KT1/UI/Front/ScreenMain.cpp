@@ -234,13 +234,7 @@ void StartTutorial(Host& host) {
 }
 
 void StartShowcase(Host& host) {
-	F::Config cfg;
-	cfg.map = "Showcase Tundra 0.0.1";
-	cfg.options["kt1_showcase"] = Value("1");
-	cfg.slots = {Army("me", FirstSide(host), 1)};
-	F::ScriptStyle style;
-	style.plain = {"kt1_showcase"};
-	host.Restart("start", "app.starting_match", F::MatchScript::Text(cfg, Facts::Script(), style));
+	host.Restart("start", "app.starting_match", F::ShowcaseScript(host.data.Catalog(), FirstSide(host), Facts::Script()));
 }
 
 std::unique_ptr<Screen> MakeMain(Host& host) { return std::make_unique<Main>(host); }
