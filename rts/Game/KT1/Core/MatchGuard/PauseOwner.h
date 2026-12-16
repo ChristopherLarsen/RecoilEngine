@@ -14,6 +14,15 @@ struct PauseOwner {
 	int32_t by = NONE;   // the player whose pause holds; NONE while running
 
 	void Set(int32_t player, bool paused) { by = paused ? player : NONE; }
+	// 15-061, 15-062: only the first pause request takes ownership and spends
+	// a timeout. A demo instead uses every request as a playback toggle.
+	bool Request(int32_t player, bool& paused, bool requested, bool demo) {
+		if (!demo && paused == requested) return false;
+		paused = demo ? !paused : requested;
+		Set(player, paused);
+		return true;
+	}
+
 	// player left: true when the game must resume (it held the pause); the pause is then cleared
 	bool Left(int32_t player) {
 		if (by == NONE || by != player) return false;

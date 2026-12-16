@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface system: MatchGuard (version 1). This client's side of the match options: cheats stay off when the match has none (MCH-001 R8), the match
-// opens at normal speed and only game_speed = adjustable lets it change (MCH-007 R1-R3), a pause past the allowance is undone.
+// opens at the lobby rate and only game_speed = adjustable lets it change (MCH-007 R1-R3), a pause past the allowance is undone.
 //
 // Replaces:   the unsynced halves of LuaRules/Gadgets/mch_options.lua and game_options.lua
 // Switch:     mod option kt1_matchguard (family match)
@@ -90,8 +90,7 @@ private:
 		}
 		if (driven) return;
 		if (g == OPENING) {
-			// 15-045: "fast" pins everyone to the fast speed (PLACEHOLDER 1.5, the original's value is unread)
-			const std::string pin = M::String(M::GameParam("mch_game_speed")) == "fast" ? "1.5" : "1";
+			const std::string pin = G::OpeningRate(M::String(M::GameParam("mch_game_speed")));
 			HudKit::Panel::RunCommand("setmaxspeed " + pin);
 			HudKit::Panel::RunCommand("setminspeed " + pin);
 		}

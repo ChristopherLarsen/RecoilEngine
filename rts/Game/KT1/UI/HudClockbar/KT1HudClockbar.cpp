@@ -12,6 +12,8 @@
 
 #include "lib/lua/include/LuaInclude.h"
 
+#include <ctime>
+
 namespace KT1 {
 namespace {
 
@@ -72,6 +74,10 @@ protected:
 	}
 	void Released() override {
 		if (auto* bar = HudKit::El("clockbar")) bar->RemoveAttribute(OWNER);
+		if (auto* clock = HudKit::El("cb-clock")) {
+			clock->RemoveAttribute("tip");
+			clock->RemoveAttribute("tipdesc");
+		}
 	}
 
 	void Update(float dt) override {
@@ -164,6 +170,14 @@ private:
 		if (!input) return;
 		const auto out = C::Project(*input);
 		HudKit::Text("cb-clock", Core::HudKit::Fmt("%02d:%02d", out.minutes, out.seconds));
+		if (auto* clock = HudKit::El("cb-clock")) {
+			clock->SetAttribute("tip", "Game time " + C::FullTime(input->frozenSeconds.value_or(input->seconds)));
+			const auto now = std::time(nullptr);
+			if (const auto* local = std::localtime(&now)) {
+				const int seconds = local->tm_hour * 3600 + local->tm_min * 60 + local->tm_sec;
+				clock->SetAttribute("tipdesc", "Local time " + C::FullTime(seconds));
+			}
+		}
 		HudKit::Text("cb-speed", HudKit::Number(out.speed, "%.1f") + "x");
 		Class("cb-speed", "lag", out.lag);
 		Class("clockbar", "fixed", out.fixed);

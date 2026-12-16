@@ -14,6 +14,12 @@
 
 namespace KT1::Core::MatchGuard {
 
+// 15-045: Fast selects step +4 on the logarithmic sim clock (10^(step / 10)).
+// Keep the command value independent of the process's numeric locale.
+inline const char* OpeningRate(const std::string& mode) {
+	return mode == "fast" ? "2.5118864" : "1";
+}
+
 // 01-068, 15-034. MatchGuard locks both bounds to one speed for host-only play.
 // A local host's keyboard and HUD requests move that pin together. Other
 // players, fixed speeds and replay controls use the normal server limits.

@@ -3,6 +3,8 @@
 #ifndef KT1_CORE_HUD_CLOCKBAR_CLOCK_H
 #define KT1_CORE_HUD_CLOCKBAR_CLOCK_H
 
+#include "Game/KT1/Core/HudKit/Format.h"
+
 #include <cmath>
 #include <optional>
 
@@ -16,6 +18,14 @@ struct Input {
 	bool paused;
 	bool canChangeSpeed;
 };
+
+// 18-116: the full clock truncates fractional seconds, keeps the sign and
+// wraps hours at midnight. The compact minutes display remains independent.
+inline std::string FullTime(double seconds) {
+	const double whole = std::trunc(seconds);
+	const int day = static_cast<int>(std::fmod(std::abs(whole), 86400.0));
+	return HudKit::Fmt("%s%02d:%02d:%02d", whole < 0.0 ? "-" : "", day / 3600, day / 60 % 60, day % 60);
+}
 
 struct Readout {
 	int minutes;

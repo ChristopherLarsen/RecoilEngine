@@ -158,7 +158,7 @@ private:
 
 	S::PauseState State() const {
 		int humans = 0;
-		for (const auto& p: M::Players()) humans += !p.spectator;
+		for (const auto& p: M::Players()) humans += p.active && !p.spectator;
 		S::PauseState s;
 		s.replay = M::Replay();
 		s.solo = humans <= 1 && M::ModOption("mch_t3_multi") != "1";
@@ -173,7 +173,10 @@ private:
 		s.elapsed = pausedAt ? HudKit::Now() - *pausedAt : 0.0f;
 		return s;
 	}
-	void ShowPauseControl() { Class("cb-pause", "disabled", !(paused || S::CanPause(State()))); }   // UIA-102
+	void ShowPauseControl() {   // UIA-102: a player waiting to resume can still request it in chat.
+		const auto s = State();
+		Class("cb-pause", "disabled", s.paused ? s.observer && !s.replay : !S::CanPause(s));
+	}
 	void TogglePause() {
 		const auto s = State();
 		if (s.paused) {

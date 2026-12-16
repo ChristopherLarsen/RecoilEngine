@@ -20,6 +20,12 @@ KT1_CASE("GUARD-HOST-SPEED", "01-068: only the local host can move the speed pin
 	KT1_CHECK(!HostControlsRate(o, false));
 }
 
+KT1_CASE("GUARD-OPENING-SPEED", "15-045: only Fast starts at +4, adjustable starts at normal") {
+	KT1_CHECK(std::abs(std::stof(OpeningRate("fast")) - std::pow(10.0f, 0.4f)) < 0.000001f);
+	KT1_CHECK(std::string(OpeningRate("adjustable")) == "1" && std::string(OpeningRate("normal")) == "1");
+	KT1_CHECK(std::string(OpeningRate("")) == "1");
+}
+
 KT1_CASE("GUARD-DRIVEN", "a run that sets its own speed keeps it") {
 	KT1_CHECK(Driven({{"m1_speed", "10"}}) && Driven({{"simspeed", "1"}}) && Driven({{"frm_test", "1"}}) && Driven({{"test_speed", "5"}}));
 	KT1_CHECK(!Driven({}) && !Driven({{"game_speed", "normal"}}) && !Driven({{"opt_game_speed", "x"}}) && !Driven({{"_speed", "1"}}));
@@ -42,6 +48,18 @@ KT1_CASE("GUARD-CHEATS", "the setup's cheats row decides; the match value wins; 
 	KT1_CHECK(!CheatsAllowed("", "0") && CheatsAllowed("", "1") && CheatsAllowed("", ""));
 	KT1_CHECK(CheatsAllowed("1", "0") && !CheatsAllowed("0", "1") && !CheatsAllowed("0", ""));
 	KT1_CHECK(CheatsAtStart("", "1") && !CheatsAtStart("", "") && !CheatsAtStart("", "0") && !CheatsAtStart("0", "1"));
+}
+
+KT1_CASE("MATCHGUARD-PAUSE-RACE", "15-061/062: simultaneous requests produce one pause, one owner and one resume") {
+	PauseOwner p;
+	bool paused = false;
+	KT1_CHECK(p.Request(1, paused, true, false) && paused && p.by == 1);
+	KT1_CHECK(!p.Request(1, paused, true, false) && !p.Request(2, paused, true, false));
+	KT1_CHECK(paused && p.by == 1 && !p.Left(2));
+	KT1_CHECK(p.Request(2, paused, false, false) && !paused && p.by == PauseOwner::NONE);
+	KT1_CHECK(!p.Request(1, paused, false, false));
+	KT1_CHECK(p.Request(1, paused, true, true) && paused);
+	KT1_CHECK(p.Request(1, paused, true, true) && !paused);
 }
 
 KT1_CASE("MATCHGUARD-PAUSE-LEAVE", "recheck 01-019: a player who leaves while holding the pause resumes the game; anyone else leaving does not") {

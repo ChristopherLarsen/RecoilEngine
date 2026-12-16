@@ -19,6 +19,12 @@ KT1_CASE("HUD-CLOCKBAR-TIME", "top bar rolls over whole minutes and the game's f
 	KT1_CHECK(negative.minutes == -1 && negative.seconds == 59);
 }
 
+KT1_CASE("HUD-CLOCKBAR-FULL", "18-116: full game and local time readouts use signed hours, minutes and seconds") {
+	KT1_CHECK(FullTime(-0.9) == "00:00:00" && FullTime(-3661.99) == "-01:01:01");
+	KT1_CHECK(FullTime(3600) == "01:00:00" && FullTime(86399.5) == "23:59:59");
+	KT1_CHECK(FullTime(86402) == "00:00:02");
+}
+
 KT1_CASE("HUD-CLOCKBAR-SPEED", "lag is strict below threshold and pause shows requested speed even while lagging") {
 	const auto threshold = Project({0.0f, {}, 2, 1.8f, false, true});
 	KT1_CHECK(!threshold.lag && threshold.speed == 2);

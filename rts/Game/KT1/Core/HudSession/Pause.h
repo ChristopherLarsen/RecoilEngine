@@ -31,8 +31,9 @@ inline bool CanPause(const PauseState& s) {
 // may resume; otherwise the whole seconds still to wait, when there is a wait
 struct Resume { bool ok = false; std::optional<int> wait; };
 inline Resume CanResume(const PauseState& s) {
-	if (s.replay || s.solo || s.mine) return {true, std::nullopt};
+	if (s.replay) return {true, std::nullopt};
 	if (s.observer) return {false, std::nullopt};
+	if (s.solo || s.mine) return {true, std::nullopt};
 	if (s.elapsed > RESUME_MIN) return {true, std::nullopt};
 	return {false, static_cast<int>(std::ceil(RESUME_MIN - s.elapsed))};
 }

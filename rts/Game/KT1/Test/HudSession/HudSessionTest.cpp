@@ -57,6 +57,12 @@ KT1_CASE("HUD-SESSION-PAUSE", "who may pause and resume") {
 	r.mine = false;
 	r.observer = true;
 	KT1_CHECK(!CanResume(r).ok && !CanResume(r).wait);
+	r.solo = true;   // Only one active player remains. A spectator is still a spectator.
+	KT1_CHECK(!CanResume(r).ok);
+	r.observer = false;
+	KT1_CHECK(CanResume(r).ok);
+	r.replay = r.observer = true;
+	KT1_CHECK(CanResume(r).ok);
 	KT1_CHECK(Banner(true, false, "Ann") == "Game Paused\nBy Ann" && Banner(false, true, "Ann") == "Game Resumed");
 }
 KT1_CASE("HUD-CONNECTION-REJOIN", "18-109/114: a returning player can go silent or disconnect again") {

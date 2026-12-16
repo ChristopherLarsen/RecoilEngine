@@ -1185,17 +1185,15 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
 				break;
 			}
-			if (!inbuf[2])  // reset sync checker
-				syncErrorFrame = 0;
 			if (gamePausable || players[a].isLocal) { // allow host to pause even if nopause is set
 				if (!players[a].isLocal && players[a].spectator && demoReader == nullptr) {
 					PrivateMessage(a, "Spectators cannot pause the game");
 				} else {
+					if (!pauseOwner.Request(a, isPaused, inbuf[2] != 0, demoReader != nullptr))
+						break;
+					if (!isPaused) // reset sync checker
+						syncErrorFrame = 0;
 					frameTimeLeft = 0.0f;
-
-					if ((isPaused != !!inbuf[2]) || demoReader)
-						isPaused = !isPaused;
-					pauseOwner.Set(a, isPaused);
 					if (demoReader) // pause is a synced message, thus demo spectators may not pause for real
 						Message(spring::format("%s %s the demo", players[a].name.c_str(), (isPaused ? "paused" : "unpaused")));
 					else
