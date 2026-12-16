@@ -267,6 +267,7 @@ struct ShotIn {
 	int32_t projectile = -1;
 	const Core::Fx::ShotSample* sample = nullptr;
 	bool fresh = false;   // no matching serial in the previous sample
+	Core::Fx::RosterKey commanderLook = Core::Fx::NO_KEY;   // resolved from visible owner, not shared simulation def
 };
 
 void InitFollower(FollowerState& s, const FollowerConfig& c, int32_t maxProjectiles);

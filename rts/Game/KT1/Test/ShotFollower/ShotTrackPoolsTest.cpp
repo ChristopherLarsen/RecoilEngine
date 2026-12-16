@@ -14,6 +14,17 @@ using namespace KT1::Test::ShotTrackFixture;
 using KT1::Core::Rate;
 using KT1::Core::Fx::WeaponFx;
 
+KT1_RATE_CASE("SHOTT-COMMANDER", "use the visible arm's launch point once, never a backtracked position on a late sighting") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.config.recipes[1].name = "cmdbolt.gry.s";
+	auto& shot = rig.Shot(0);
+	shot.launchPos = {7.5f, 100.0f, 1.0f};
+	rig.world.ownerNear = [](void*, int32_t, const Vec3& p, float) { return p.x == 7.5f && p.z == 1.0f; };
+	rig.shots = {{1, &shot, true, 1}, {2, &shot, false, 1}};
+	FollowStep(rig.state, rig.In(), rig.shots, rig.weaponPointers, rig.world);
+	KT1_CHECK_EQ(static_cast<int>(rig.Layers("flash")->added), 3);
+}
+
 KT1_RATE_CASE("SHOTT-LAYERS", "a pooled look makes its muzzle once and its impact by what is at the end point") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Shot(1);

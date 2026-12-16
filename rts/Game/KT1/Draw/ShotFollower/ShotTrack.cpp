@@ -83,7 +83,7 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 		slot = Core::DenseIndex::NONE;
 	}
 	if (slot == Core::DenseIndex::NONE) {
-		const Core::Fx::RosterKey key = RecipeKey(c.in.config, weapons, m.weaponDef);
+		const auto key = shot.commanderLook < c.in.config.recipes.size() ? shot.commanderLook : RecipeKey(c.in.config, weapons, m.weaponDef);
 		if (key == Core::Fx::NO_KEY) return false;
 		slot = Adopt(c, shot, key);
 		if (slot == Core::DenseIndex::NONE) return false;
@@ -137,11 +137,15 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 						std::sqrt(m.vel.x * m.vel.x + m.vel.y * m.vel.y + m.vel.z * m.vel.z), c.in.step);
 			KT1::FxDraw::LogLine("[FXLOG] sys=body look=%s layer=prim on=%d body=%d step=%d", r.name.c_str(), int(r.prim.on), int(r.body.on), c.in.step);
 		}
-		if (t.owner[slot] >= 0 && world.ownerNear != nullptr
-			&& world.ownerNear(world.ctx, t.owner[slot], at, c.in.config.plan.muzzleNearOwnerElmos))
-			{
+		// The engine captured the firing piece before recoil and before the alternating
+		// arm advanced. Never project a late sighting back to a hidden shooter.
+		const bool commander = r.name.starts_with("cmdbolt.");
+		const Vec3 origin = commander ? m.launchPos : Sub(at, m.vel);
+		if ((!commander || (shot.fresh && shot.commanderLook != Core::Fx::NO_KEY))
+			&& t.owner[slot] >= 0 && world.ownerNear != nullptr
+			&& world.ownerNear(world.ctx, t.owner[slot], commander ? origin : at, c.in.config.plan.muzzleNearOwnerElmos)) {
 			c.logLook = r.name.c_str();
-			stats.pfxMuzzle += EmitLayers(c, r.muzzle, Sub(at, m.vel), m.vel, SeedOf(shot.projectile, SALT_MUZZLE), "muzzle");
+			stats.pfxMuzzle += EmitLayers(c, r.muzzle, origin, m.vel, SeedOf(shot.projectile, SALT_MUZZLE), "muzzle");
 		}
 	}
 	return true;
