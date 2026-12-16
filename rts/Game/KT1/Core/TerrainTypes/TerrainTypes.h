@@ -18,6 +18,7 @@
 #ifndef KT1_CORE_TERRAIN_TYPES_H
 #define KT1_CORE_TERRAIN_TYPES_H
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <span>
@@ -107,8 +108,15 @@ struct PlayableRect {
 	bool Fits(float x, float z, float span) const {
 		return x - span >= x0 && x + span <= x1 && z - span >= z0 && z + span <= z1;
 	}
+	bool Applies(float x, float z, float span) const { return bounded && Fits(x, z, span); }
 	bool AllowsStep(float fromX, float fromZ, float toX, float toZ, float span) const {
-		return !bounded || !Fits(fromX, fromZ, span) || Fits(toX, toZ, span);
+		return !Applies(fromX, fromZ, span) || Fits(toX, toZ, span);
+	}
+	// Terrain overlap is zero on clear ground beyond a scripted boundary. Keep the push along the edge.
+	void ClipPush(float x, float z, float span, float& dx, float& dz) const {
+		if (!Applies(x, z, span)) return;
+		dx = std::clamp(dx, (x0 + span) - x, (x1 - span) - x);
+		dz = std::clamp(dz, (z0 + span) - z, (z1 - span) - z);
 	}
 };
 

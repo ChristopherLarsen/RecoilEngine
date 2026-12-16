@@ -2265,12 +2265,23 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 	});
 }
 
+// Some recovery and collision moves bypass the ordinary passability check. Terrain overlap
+// alone cannot prevent a clear step over a scripted limit.
+static void ClipPlayableStep(const CUnit* unit, float3& step)
+{
+	const auto& bounds = KT1::Core::TerrainTypes::PathBounds();
+	if (!bounds.bounded || unit->moveDef == nullptr) return;
+	const auto& md = *unit->moveDef;
+	bounds.ClipPush(unit->pos.x, unit->pos.z, std::max(md.xsize, md.zsize) * SQUARE_SIZE, step.x, step.z);
+}
+
 void CSupComGroundMoveType::UpdateUnitPosition()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 
 	// KT1 (FRM-001 R15): backing up with its formation, no step of its own
 	if (KT1BackStep()) {
+		ClipPlayableStep(owner, resultantForces);
 		scSpeed = 0.0f;
 		scPhase = PHASE_DRIVE;
 		UpdateTurnRate();
@@ -2288,6 +2299,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 
 	if (owner->UnderFirstPersonControl()) {
 		CGroundMoveType::UpdateUnitPosition();
+		ClipPlayableStep(owner, resultantForces);
 
 		scSpeed = math::fabs(owner->speed.dot(flatFrontDir));
 		scPhase = PHASE_DRIVE;
@@ -2311,6 +2323,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		scSpeed = 0.0f;
 		owner->SetVelocityAndSpeed(ZeroVector);
 		resultantForces = scPushBack;
+		ClipPlayableStep(owner, resultantForces);
 		scPushBack = ZeroVector;
 		{ static const bool on21 = SupComSimSwitch::Get("SupComNoDeeperPushBack", true); if (on21) ClipCollisionForce(resultantForces); } // switch SupComNoDeeperPushBack, default 1 // pathing fix 21 (PTH-004-E): the push back obeys the no-deeper rule of fix 20
 		UpdateTurnRate();
@@ -2410,6 +2423,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					}
 				}
 			} // pathing fix 21: switch SupComNoDeeperFree, default 1
+			ClipPlayableStep(owner, resultantForces);
 
 			scSpeed = math::fabs(owner->speed.dot(flatFrontDir));
 			scPhase = PHASE_DRIVE;
@@ -3090,6 +3104,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		}
 	}
 
+	ClipPlayableStep(owner, moveRequest);
 	oldSpeed = owner->speed.dot(motionDir);
 	newSpeed = moveRequest.dot(motionDir);
 
@@ -3678,6 +3693,7 @@ bool CSupComGroundMoveType::Update()
 	// pathing fix (game PATHING-ROOT-CAUSE causes 3, 4): this frame's collision push (resultantForces, computed after the step was
 	// applied) is capped so the step and the push together stay within a fraction of top speed (SupComPushCap; values PLACEHOLDER)
 	SupComPushCap::Clamp(resultantForces, owner->speed, maxSpeed);
+	ClipPlayableStep(owner, resultantForces);
 	// pathing fix 4 (MOV-021 v1 R2 extended to idle units; the stock static push of HandleStaticObjectCollision): a unit with no
 	// active move is not pushed where its footprint covers another immobile obstacle or impassable ground it is not on now (an idle
 	// tank overlapping a factory edge was pushed onto the power plant beside it); SupComIdleNoPushIn, default on

@@ -84,8 +84,12 @@ public:
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		if (version != SAVE_VERSION) return false;
-		for (float& v : play) v = in.F32();
-		if (!in.Ok()) return false;
+		float restored[RECT];
+		for (float& v : restored) v = in.F32();
+		if (!in.Ok() || !in.AtEnd()) return false;
+		// If the saved script cleared the map's initial limit, republish the full area for the camera.
+		changed = changed || Bounded();
+		std::copy(restored, restored + RECT, play);
 		UpdatePathBounds();
 		FillCoreTable();   // rebuilt on load, as the painted type map is (neither is saved)
 		painted = false;   // the type table is not in a saved game

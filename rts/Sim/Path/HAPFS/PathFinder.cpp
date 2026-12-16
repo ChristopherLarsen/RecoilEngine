@@ -248,6 +248,11 @@ void CPathFinder::TestNeighborSquares(
 	const bool startSquareExpanded = (openBlocks.empty() && testedBlocks < 8);
 	const bool startSquareBlocked = (startSquareExpanded && (CMoveMath::IsBlockedNoSpeedModCheck(moveDef, squarePos.x, squarePos.y, owner, thread) & MMBT::BLOCK_STRUCTURE) != 0);
 
+	// Topology generation ignores the live rectangle. Check the fixed start only once per expansion.
+	const auto& bounds = KT1::Core::TerrainTypes::PathBounds();
+	const float span = std::max(moveDef.xsize, moveDef.zsize) * SQUARE_SIZE;
+	const bool limited = !pfDef.skipSubSearches && bounds.Applies(pfDef.wsStartPos.x, pfDef.wsStartPos.z, span);
+
 	// precompute structure-blocked state and speedmod for all neighbors
 	for (SquareState& sqState: ngbStates) {
 		const unsigned int dirIdx = &sqState - &ngbStates[0];
@@ -258,9 +263,7 @@ void CPathFinder::TestNeighborSquares(
 		sqState.insideMap &= (static_cast<unsigned int>(ngbSquareCoors.x) < nbrOfBlocks.x);
 		sqState.insideMap &= (static_cast<unsigned int>(ngbSquareCoors.y) < nbrOfBlocks.y);
 
-		// Skip topology precomputation only. Lua requests can have no owner.
-		if (!pfDef.skipSubSearches && !KT1::Core::TerrainTypes::PathBounds().AllowsStep(pfDef.wsStartPos.x, pfDef.wsStartPos.z,
-				ngbSquareCoors.x * SQUARE_SIZE, ngbSquareCoors.y * SQUARE_SIZE, std::max(moveDef.xsize, moveDef.zsize) * SQUARE_SIZE))
+		if (limited && !bounds.Fits(ngbSquareCoors.x * SQUARE_SIZE, ngbSquareCoors.y * SQUARE_SIZE, span))
 			sqState.insideMap = false;
 		if (!sqState.insideMap)
 			continue;

@@ -92,6 +92,21 @@ KT1_CASE("TERRAIN-PATH-BOUNDS", "04-047: route nodes stay inside the playable re
 	KT1_CHECK(PlayableRect{}.AllowsStep(120, 120, 48, 120, 8));
 }
 
+KT1_CASE("TERRAIN-PUSH-BOUNDS", "collision pushes respect scripted margins and preserve motion along the edge") {
+	const PlayableRect limited{true, 80, 40, 240, 200};
+	float dx = 9, dz = -4;
+	limited.ClipPush(230, 120, 8, dx, dz);
+	KT1_CHECK(dx == 2 && dz == -4);
+	dx = -3;
+	limited.ClipPush(88, 48, 8, dx, dz);
+	KT1_CHECK(dx == 0 && dz == 0);
+	dx = 5;
+	limited.ClipPush(40, 120, 8, dx, dz);
+	KT1_CHECK(dx == 5 && dz == 0);
+	PlayableRect{}.ClipPush(230, 120, 8, dx, dz);
+	KT1_CHECK(dx == 5 && dz == 0);
+}
+
 KT1_CASE("TERRAIN-TYPES-ORDER", "move, patrol, fight and attack orders onto a blocking cell are refused, onto a free cell allowed") {
 	const Table table = LavaTable();
 	const std::vector<uint8_t> grid = Grid();
