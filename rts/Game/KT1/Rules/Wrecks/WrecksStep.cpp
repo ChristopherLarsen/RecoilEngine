@@ -95,7 +95,7 @@ void System::UnitDestroyed(int unit, int def, int weaponDef) {
 
 float System::FeatureDamaged(int feature, float damage, int weaponDef) {
 	EnsureReady();
-	const Check::Running scope(NAME, false);
+	const Check::Running scope(NAME, Checking());
 	if (MatchFreezeApi::Frozen()) damage = 0.0f;
 	CFeature* f = book.Ours(feature) ? nullptr : featureHandler.GetFeature(feature);
 	if (f != nullptr && f->health > 0.0f && damage > 0.0f && Check::MayWrite())
@@ -111,7 +111,7 @@ void System::FeatureDestroyed(int feature) {
 
 void System::Step(int frame) {
 	EnsureReady();
-	const Check::Running scope(NAME, false);
+	const Check::Running scope(NAME, Checking());
 	if (frame == 1 && Check::MayWrite()) ScaleProps(book);   // DESIGN: the first step, every map prop is placed; port 02-053: not in check mode
 	book.Begin(frame);
 	CW::DeathPose pose;

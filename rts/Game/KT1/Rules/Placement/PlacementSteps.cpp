@@ -251,7 +251,7 @@ bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder) {
 	QuadFieldQuery q;
 	quadField.GetFeaturesExact(q, float3(site.x1 - MARGIN, 0.0f, site.z1 - MARGIN), float3(site.x2 + MARGIN, 0.0f, site.z2 + MARGIN));
 	std::vector<P::Prop> fs;
-	for (const CFeature* f : *q.features) fs.push_back(PropOf(*f));
+	for (const CFeature* f : *q.features) if (!f->deleteMe) fs.push_back(PropOf(*f));
 	std::vector<int> ids;
 	P::PropsToClear(site, fs, ids);
 	for (const int id : ids) {
@@ -274,17 +274,18 @@ bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder) {
 	return ClearProps(def, site, builder) > 0;
 }
 
-int PlacementRule::ClearProps(int def, const P::Rect& site, int builder) {
+int PlacementRule::ClearProps(int def, const P::Rect& site, int builder, int onlyFeature) {
 	const float x1 = site.x1 - MARGIN, z1 = site.z1 - MARGIN, x2 = site.x2 + MARGIN, z2 = site.z2 + MARGIN;
 	QuadFieldQuery q;
 	quadField.GetFeaturesExact(q, float3(x1, 0.0f, z1), float3(x2, 0.0f, z2));
 	std::vector<P::Prop> fs;
 	for (const CFeature* f : *q.features) {
+		if (f->deleteMe) continue;
 		if (f->pos.x < x1 || f->pos.x > x2 || f->pos.z < z1 || f->pos.z > z2) continue;   // Spring.GetFeaturesInRectangle
 		fs.push_back(PropOf(*f));
 	}
 	std::vector<int> ids;
-	P::PropsToClear(site, fs, ids);
+	P::PropsToClear(site, fs, ids, onlyFeature);
 	const bool check = Check::InCheck(NAME);
 	for (const int id : ids) {
 		if (check) Check::Native(NAME, "cleared_props", id, 0, 0, 1.0f);
@@ -339,7 +340,8 @@ bool PlacementRule::AllowFeatureBuildStep(lua_State* L, int first) {
 	bool allow = true;
 	if (luaL_checkfloat(L, first + ARG_PARAMS) < 0 && b != nullptr && f != nullptr && !Reclaimable(*f) && SiteClearing(*b, *f)) {
 		Site s;
-		if (BuildOrder(*std::next(b->commandAI->commandQue.begin()), s)) ClearProps(s.def, PlaceRect(s.def, s.x, s.z, s.facing), builder);
+		// BLD-001 R3/R4: only this target is empty. Other props here still need their own reclaim orders.
+		if (BuildOrder(*std::next(b->commandAI->commandQue.begin()), s)) ClearProps(s.def, PlaceRect(s.def, s.x, s.z, s.facing), builder, feature);
 		allow = false;   // no reclaim step: nothing is paid
 	}
 	if (Check::InCheck(NAME)) Check::Native(NAME, "AllowFeatureBuildStep", builder, feature, 0, allow ? 1.0f : 0.0f);

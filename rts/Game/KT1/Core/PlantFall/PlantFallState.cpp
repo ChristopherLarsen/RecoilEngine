@@ -4,6 +4,7 @@
 
 #include "Game/KT1/Core/PlantFall/PlantFallState.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -14,6 +15,12 @@ float Mod(float a, float b) { return a - std::floor(a / b) * b; }   // DESIGN: L
 constexpr float TOUCH = 1e-3f;         // DESIGN (map_plants.lua): touching at the very centre, elmos
 constexpr float PI = 3.14159265358979323846f;
 constexpr float HALFPI = PI * 0.5f;
+}
+
+ClusterYield InheritYield(float mass, float energy, float maximumMass, float maximumEnergy, float reclaimLeft) {
+	// Both resources fade together. Preserve each single's authored values at full scale.
+	const float scale = mass > 0 ? maximumMass / mass : (energy > 0 ? maximumEnergy / energy : 0.0f);
+	return {scale, std::clamp(reclaimLeft, 0.0f, 1.0f)};
 }
 
 const Def* State::DefOf(int32_t def) const {

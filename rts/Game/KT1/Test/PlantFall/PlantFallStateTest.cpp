@@ -23,6 +23,25 @@ template<class S> bool Back(S& s, S& t) {
 }
 }
 
+KT1_CASE("PLANTFALL-RECLAIM", "breaking a cluster keeps zero natural reclaim, damage and partial reclaim on the new singles") {
+	const auto empty = PF::InheritYield(6, 76.67f, 0, 0, 1);
+	float mass = 0.5f, remaining = mass;
+	empty.Apply(mass, remaining);
+	KT1_CHECK_EQ(mass, 0.0f);
+	KT1_CHECK_EQ(remaining, 0.0f);
+	const auto damaged = PF::InheritYield(6, 76.67f, 3, 38.335f, 0.25f);
+	mass = 0.5f;
+	float energy = 5, left = energy;
+	damaged.Apply(mass, remaining);
+	damaged.Apply(energy, left);
+	KT1_CHECK_EQ(mass, 0.25f);
+	KT1_CHECK_EQ(remaining, 0.0625f);
+	KT1_CHECK_EQ(energy, 2.5f);
+	KT1_CHECK_EQ(left, 0.625f);
+	KT1_CHECK_EQ(PF::InheritYield(0, 20, 0, 40, 1).scale, 2.0f);
+	KT1_CHECK_EQ(PF::InheritYield(6, 76.67f, 6, 76.67f, 1).scale, 1.0f);
+}
+
 KT1_CASE("PLANTFALL-DRAW", "MAP-002 R4b: the draw stays in its range and depends on the id only") {
 	for (int32_t id = 0; id < 500; ++id) {
 		const float v = PF::Draw(id, 1, 20, 30);

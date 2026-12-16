@@ -299,6 +299,8 @@ std::vector<int32_t> PlantFall::Break(int32_t id) {
 	const PF::Def* d = state.DefOf(t->def->id);
 	const std::vector<int32_t> list = state.Singles(d != nullptr ? d->biome : std::string());
 	const float3 at = t->pos;
+	const PF::ClusterYield yield = PF::InheritYield(t->def->cost.metal, t->def->cost.energy,
+		t->defResources.metal, t->defResources.energy, t->reclaimLeft);
 	featureHandler.DeleteFeature(t);
 	if (list.empty()) return out;
 	static constexpr float OFF[4][2] = {{1, 1}, {-1, 1}, {-1, -1}, {1, -1}};   // DESIGN (map_plants.lua): the four corners
@@ -306,8 +308,12 @@ std::vector<int32_t> PlantFall::Break(int32_t id) {
 		const float* o = OFF[i % 4];   // DESIGN: the four corners
 		const float k = static_cast<float>(1 + i / 4);   // DESIGN: the four corners
 		const int32_t heading = (id * 7 + (i + 1) * 13) % 65536 - 32768;   // DESIGN (map_plants.lua): a heading by the ids
-		const CFeature* n = Make(list[static_cast<size_t>(id + i) % list.size()], at.x + o[0] * state.values.spread * k, at.y, at.z + o[1] * state.values.spread * k, heading);
-		if (n != nullptr) out.push_back(n->id);
+		CFeature* n = Make(list[static_cast<size_t>(id + i) % list.size()], at.x + o[0] * state.values.spread * k, at.y, at.z + o[1] * state.values.spread * k, heading);
+		if (n == nullptr) continue;
+		yield.Apply(n->defResources.metal, n->resources.metal);
+		yield.Apply(n->defResources.energy, n->resources.energy);
+		n->reclaimLeft = yield.left;
+		out.push_back(n->id);
 	}
 	state.broken = state.broken + 1;
 	return out;

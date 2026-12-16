@@ -16,6 +16,17 @@ constexpr uint32_t SAVE_VERSION = 5;   // 2: fire (MAP-002 v7 R5a/R5b); 3: felli
 enum KindCode : int32_t { SINGLE = 1, CLUSTER = 2 };   // DESIGN: codes
 enum DamageKind : int32_t { OTHER = 0, FORCE = 1, FIRE = 2, NUKE = 3 };   // R5a: by the weapon's damage_type
 
+// MAP-002 R4, port 02-053: a split keeps the cluster's natural reclaim multiplier, damage and work already taken.
+struct ClusterYield {
+	float scale;
+	float left;
+	void Apply(float& maximum, float& remaining) const {
+		maximum *= scale;
+		remaining = maximum * left;
+	}
+};
+ClusterYield InheritYield(float mass, float energy, float maximumMass, float maximumEnergy, float reclaimLeft);
+
 struct Def {
 	int32_t kind = 0;
 	float depth = 0;                   // elmos it sinks

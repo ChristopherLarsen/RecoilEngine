@@ -157,10 +157,10 @@ bool Under(const Rect& site, const Prop& f) {
 	return f.x >= site.x1 - EPS && f.x <= site.x2 + EPS && f.z >= site.z1 - EPS && f.z <= site.z2 + EPS;
 }
 
-void PropsToClear(const Rect& site, const std::vector<Prop>& props, std::vector<int>& out) {
+void PropsToClear(const Rect& site, const std::vector<Prop>& props, std::vector<int>& out, int onlyFeature) {
 	out.clear();
 	for (const Prop& f: props)
-		if (Under(site, f)) out.push_back(f.id);
+		if ((onlyFeature < 0 || f.id == onlyFeature) && Under(site, f)) out.push_back(f.id);
 	std::sort(out.begin(), out.end());
 }
 

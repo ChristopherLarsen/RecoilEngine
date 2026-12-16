@@ -199,6 +199,20 @@ KT1_CASE("BLD-001-D", "props under the site go in id order: one with no footprin
 	KT1_CHECK_EQ(ids[2], 13);
 }
 
+KT1_CASE("BLD-P2-MIXED", "clearing an empty auto-reclaim target leaves the other props for the builder") {
+	const Rect site = Site(200, 200);
+	const std::vector<Prop> props{{7, 200, 200}, {0, 223, 200, 8, 8}, {12, 300, 300}};
+	std::vector<int> ids;
+	PropsToClear(site, props, ids, 0);
+	KT1_CHECK_EQ(ids.size(), size_t(1));
+	KT1_CHECK_EQ(ids[0], 0);
+	PropsToClear(site, props, ids, 12);
+	KT1_CHECK(ids.empty());
+	PropsToClear(site, props, ids);
+	KT1_CHECK_EQ(ids.size(), size_t(2));
+	KT1_CHECK_EQ(ids[1], 7);
+}
+
 KT1_CASE("BLD-P2-CLEAR", "a reclaim in front of a build order over its prop is the site's clearing; by hand, of another prop or alone it is not") {
 	const Rect site = Site(200, 200);
 	const Prop f{7, 205, 200};
