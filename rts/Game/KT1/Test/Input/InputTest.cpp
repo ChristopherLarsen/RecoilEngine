@@ -124,6 +124,17 @@ KT1_CASE("INPUT-SPLIT-NEXT", "step through a split and restore the original sele
 	KT1_CHECK(s.Press(Mode::Next, {row[1]}) == (Units{1, 2, 3}));
 }
 
+KT1_CASE("INPUT-SPLIT-LOST", "17-197: skip a lost part and restore only surviving units after a split") {
+	const Members row = {At(1, 0, 0), At(2, 10, 0), At(3, 20, 0), At(4, 30, 0)};
+	Splitter s;
+	KT1_CHECK(s.Press(Mode::Groups, row, {0, 0, 4}) == Units{1});
+	KT1_CHECK(s.Press(Mode::Next, {row[0]}) == Units{2});
+	s.Prune([](int id) { return id != 1 && id != 3; });
+	s.Selected({2});
+	KT1_CHECK(s.Press(Mode::Next, {row[1]}) == Units{4});
+	KT1_CHECK(s.Press(Mode::Next, {row[3]}) == Units({2, 4}));
+}
+
 KT1_CASE("INPUT-SPLIT-STEP", "the same split again steps through its parts; another selection starts anew") {
 	const Members row = {At(1, 0, 0), At(2, 10, 0)};
 	Splitter s;

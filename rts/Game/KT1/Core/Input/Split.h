@@ -220,6 +220,23 @@ public:
 		}
 		return active->parts[active->at];
 	}
+	// A unit can disappear from an unselected part while the player is
+	// working on another. Skip empty parts and never restore stale ids.
+	template<class Keep>
+	void Prune(Keep keep) {
+		if (!active) return;
+		auto& cycle = *active;
+		const auto lost = [&](int id) { return !keep(id); };
+		std::erase_if(cycle.original, lost);
+		for (auto& part: cycle.parts) std::erase_if(part, lost);
+		if (cycle.parts[cycle.at].empty()) {
+			active.reset();
+			return;
+		}
+		const auto empty = [](const Units& part) { return part.empty(); };
+		cycle.at -= std::count_if(cycle.parts.begin(), cycle.parts.begin() + cycle.at, empty);
+		std::erase_if(cycle.parts, empty);
+	}
 	void Selected(const Units& selection) {
 		if (active && !SameUnits(selection, active->parts[active->at])) active.reset();
 	}

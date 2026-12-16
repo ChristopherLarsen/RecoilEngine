@@ -28,6 +28,8 @@ protected:
 		HudKit::Entry doors{-49, {   // DESIGN: the widget's layer
 			{"step", "", ""},
 			{"on", "selection", "selection"},
+			{"callin", "UnitDestroyed", "lost"},
+			{"callin", "UnitTaken", "taken"},
 			{"action", "split_next", "split", {"=next"}},
 			{"action", "split_long", "split", {"=long"}},
 			{"action", "split_short", "split", {"=short"}},
@@ -83,8 +85,16 @@ protected:
 	}
 	void Update(float) override {}
 	int Event(const std::string& name) override {
-		if (name == "selection") splitter.Selected(M::Selection());
-		else if (name == "split") return Split(ArgString(0));
+		if (name == "selection") {
+			PruneSplit();
+			splitter.Selected(M::Selection());
+		} else if (name == "lost" || name == "taken") {
+			constexpr int NEW_TEAM = 3;   // UnitTaken: unit, def, oldTeam, newTeam
+			if (name == "lost" || !U::CanSelectTeam(static_cast<int>(ArgNumber(NEW_TEAM)))) {
+				const int unit = static_cast<int>(ArgNumber(0));
+				splitter.Prune([unit](int id) { return id != unit; });
+			}
+		} else if (name == "split") return Split(ArgString(0));
 		else if (name == "parts") return Parts();
 		else if (name == "all") return All(ArgString(0), ArgNil(1) ? U::Keys().shift : ArgBool(1), ArgBool(2));
 		else if (name == "pick") return PickKey(ArgString(0), ArgString(1) == "view");
@@ -141,7 +151,11 @@ private:
 		return 1;
 	}
 
+	void PruneSplit() {
+		splitter.Prune([](int u) { return U::Selectable(u) && U::CanSelectTeam(U::TeamOf(u)); });
+	}
 	int Split(const std::string& name) {
+		PruneSplit();
 		const auto mode = ModeOf(name);
 		const auto selection = Seen(M::Selection());
 		if (!mode || selection.empty()) return 0;
