@@ -78,8 +78,8 @@ KT1_CASE("INTEL-ALLIED-OMNI", "INT-007 R3: an ally's omni alone shares a contact
 	KT1_CHECK(OmniReveal(true, true) == Reveal::Sight);
 }
 
-KT1_CASE("INTEL-SELFSTEALTH-SAVE", "12-013 the sonar-stealth flag survives a save and load; the layout is version 4") {
-	KT1_CHECK_EQ(SAVE_VERSION, 4u);
+KT1_CASE("INTEL-SELFSTEALTH-SAVE", "12-013 the sonar-stealth flag survives a save and load") {
+	KT1_CHECK_EQ(SAVE_VERSION, 5u);
 	State s;
 	s.defs.assign(3, Def{});
 	s.defs[1].sonarStealth = true;

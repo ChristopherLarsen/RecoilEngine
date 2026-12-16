@@ -29,9 +29,9 @@
 //   Otherwise, jam_field and cloak_field of u's owner at u. Stealth fields of any army except a subtract from a's coverage.
 //   Above water: vision ok = not cloaked; radar ok = no radar stealth and (u jams or not in a jam field).
 //   Under water, or (sonar_ships) on the water surface and not hover (INT-002 v2 R5, S07g): sonar ok = not in stealth sonar.
-//   seen = own omni (allied omni alone gives contact), or (a sub, not self-cloaked, water_sees_sub) water vision; or (vision ok) vision; or (vision ok, cell rule, seen
-//   before) vision_leave (the leaving lag). contact = (radar ok and radar) or (sonar ok and sonar) or (radar ok, cell rule, a
-//   contact before, radar_leave: radar's leaving lag, INT-005 v8). Every coverage is "any circle of a's group" in the int_cpp
+//   seen = own omni, water vision of an uncloaked submerged unit, or ordinary vision. Ally omni, radar and sonar give
+//   contact. With the cell rule a prior radar or ordinary vision detection can also use that kind's leaving trail
+//   (INT-005 v8). Every coverage except own omni is "any circle of a's group" in the int_cpp
 //   index (Lua/SupComIntIndex), as Lua asks it.
 //   Visited: id % rate == frame % rate, or out of its slice when it is new or changed owner since its last visit (Lua's fresh).
 //   Army turns (INT-005 v8 R3c, owner 2026-11-25): int_coverage sets rate to the frames of one reference tick and calls Turn
@@ -97,10 +97,11 @@ public:
 
 	// after Start on load: everything int_coverage handed it and every pair's state, as at the save
 	uint32_t SaveVersion() const override { return Core::IntelDetect::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return Core::IntelDetect::MIN_SAVE_VERSION; }
 	void Save(Core::Registry::Writer& out) const override { Core::IntelDetect::Save(*this, out); }
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		ForgetMemos();
-		return version == Core::IntelDetect::SAVE_VERSION && Core::IntelDetect::Load(*this, in);
+		return Core::IntelDetect::Load(*this, in, version);
 	}
 
 	void PushLua(lua_State* L) override {
@@ -161,7 +162,7 @@ private:
 	// A (unit, army) pair outside the army's group is not decided again when everything its last decision read is as it was:
 	// the unit's x and z, owner, def, sub, sonar case, cloak flag and stealth, the rules, defs and groups (epoch), and no circle change in
 	// any bucket the decision can read (SupComIntIndex::Latest over every kind Decide asks). Decide is idempotent on unchanged
-	// inputs: its leave lags read only the state it wrote, and seen/contact from that state give the same state again, so the
+	// inputs: its leave lags read only their previous channel bits, which give the same state again, so the
 	// skipped decision would have sent no event, written no LOS and changed nothing. Memos are not saved: after a load or Start
 	// every pair is decided again. Answers and events are the same with the skip off.
 	// No cap: the owner's one-tick cap (2026-12-06) limits deferral; this skip is exact reuse (every input in the key), so it
@@ -238,6 +239,7 @@ private:
 			const std::vector<int>& g = ar.group;
 			unsigned char now;
 			bool also;
+			uint8_t channels = 0;
 			St& s = StOf(ar, u->id);
 			// PARITY:02-031 a neutral (Gaia) unit is shown to every army with no intel test, as the original renders neutrals
 			const bool ally = owner == gaia || InGroup(g, owner);
@@ -275,36 +277,38 @@ private:
 				const bool ownOmni = SeesAny("omni", &a, 1, x, z);
 				const auto reveal = Core::IntelDetect::OmniReveal(ownOmni,
 					!ownOmni && gn > 1 && SeesAny("omni", gl, gn, x, z));
-				bool seen = reveal == Reveal::Sight
-					|| (target.WaterVision(rules.waterSeesSub) && SeesAny("water_vision", gl, gn, x, z));
+				const bool water = target.WaterVision(rules.waterSeesSub) && SeesAny("water_vision", gl, gn, x, z);
 				const auto& other = fieldOwners[a];
 				const auto field = [&](const char* kind) { return SeesAny(kind, other.data(), int(other.size()), x, z); };
 				// INT-004 v2 R1/R2: apply each field to this observer's contact kind, including radar's leaving lag.
-				const bool lag = rules.cell > 0.0f && s.set && (s.now == ST_CONTACT || s.also);
-				bool contact = reveal == Reveal::Contact;
-				if (!contact && !sub && (SeesAny("radar", gl, gn, x, z) || (lag && SeesAny("radar_leave", gl, gn, x, z))))
-					contact = target.Radar(field("stealth_radar"), df.jam, inJam);
-				if (!contact && target.sonarLayer && SeesAny("sonar", gl, gn, x, z))
-					contact = target.Sonar(field("stealth_sonar"));
-				if (!seen && vok)
-					seen = SeesAny("vision", gl, gn, x, z);
-				if (!seen && vok && rules.cell > 0.0f && s.set && s.now == ST_SEEN)
-					seen = SeesAny("vision_leave", gl, gn, x, z);
+				const auto covered = [&](const char* kind, const char* trail, Core::IntelDetect::Channel channel) {
+					return SeesAny(kind, gl, gn, x, z) || (rules.cell > 0.0f && s.Has(channel) && SeesAny(trail, gl, gn, x, z));
+				};
+				const bool radar = !sub && covered("radar", "radar_leave", Core::IntelDetect::CH_RADAR)
+					&& target.Radar(field("stealth_radar"), df.jam, inJam);
+				const bool sonar = target.sonarLayer && SeesAny("sonar", gl, gn, x, z) && target.Sonar(field("stealth_sonar"));
+				const bool vision = vok && covered("vision", "vision_leave", Core::IntelDetect::CH_VISION);
+				if (radar) channels |= Core::IntelDetect::CH_RADAR;
+				if (sonar) channels |= Core::IntelDetect::CH_SONAR;
+				if (reveal != Reveal::None) channels |= Core::IntelDetect::CH_OMNI;
+				if (vision) channels |= Core::IntelDetect::CH_VISION;
+				if (water) channels |= Core::IntelDetect::CH_WATER;
+				const bool seen = reveal == Reveal::Sight || water || vision;
+				const bool contact = reveal == Reveal::Contact || radar || sonar;
 				now = seen ? ST_SEEN : (contact ? ST_CONTACT : ST_NONE);
 				also = seen && contact;
 			}
-			if (!s.set || s.now != now || s.also != also) {   // a first visit sends every army, none too (Lua sets the LOS mask then)
-				const bool first = !s.set, change = first || s.now != now;
-				s.now = now; s.also = also; s.frame = f;
+			const bool first = !s.set, change = first || s.now != now;
+			if (s.Update(now, also, channels, f)) {   // a first visit sends every army, none too (Lua sets the LOS mask then)
 				ev.push_back(u->id); ev.push_back(a); ev.push_back(now + ALSO * (also ? 1 : 0));
 				if (los != Los::Off) {
 					const int code = change ? LosApply(u, a, now, first, df.canMove, los == Los::On) : -1;
 					if (los == Los::Check || rules.losVerify) lcode.push_back(code);
 				}
 			}
-			s.set = true;
 			if (verify) {                                             // the skip's claim: the decision changed nothing
-				const bool same = s.now == was.now && s.also == was.also && s.frame == was.frame && ev.size() == evWas && lcode.size() == lcWas;
+				const bool same = s.now == was.now && s.also == was.also && s.channels == was.channels && s.frame == was.frame
+					&& ev.size() == evWas && lcode.size() == lcWas;
 				SupComExactVerify::Check(SupComExactVerify::INTEL_DETECT, same, u->id, a);
 			} else if (m != nullptr)                                  // after the decision: what it read
 				*m = Memo{SupComIntIndex::Gen(), SupComIntIndex::StructGen(), epoch, x, z, owner, d, bits};

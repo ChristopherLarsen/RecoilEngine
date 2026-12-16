@@ -5,7 +5,7 @@
 // Kept between frames, all of it saved: the rules, per def data, army groups and turns int_coverage handed it (Rules, Defs,
 // Group, Turn, UnitFlags: int_coverage remembers it sent them, F.rk, F.defsSent, F.gk, F.flg, and does not send them again
 // after a load), each unit's record (visited since made, its ally team at the last visit, cloak, fake) and each pair's state
-// (now, also, set, the frame of the last change). Not kept: a Run's scratch (ids, events, LOS codes), Gaia's ally team (read
+// (now, also, set, active channels, the frame of the last aggregate change). Not kept: a Run's scratch (ids, events, LOS codes), Gaia's ally team (read
 // at each Run) and IntelLos's switch (read at Start).
 
 #ifndef KT1_CORE_INTEL_DETECT_STATE_H
@@ -19,7 +19,7 @@
 
 namespace KT1::Core::IntelDetect {
 
-constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: bump when what Save writes changes
+constexpr uint32_t MIN_SAVE_VERSION = 4, SAVE_VERSION = 5;   // DESIGN: v5 adds the active channels per army and unit
 
 // DESIGN: a pair's detection state (rules/intel.md; int_coverage F.NOW)
 constexpr unsigned char ST_NONE = 0, ST_CONTACT = 1, ST_SEEN = 2;   // DESIGN
@@ -27,7 +27,28 @@ constexpr unsigned char ST_NONE = 0, ST_CONTACT = 1, ST_SEEN = 2;   // DESIGN
 struct RulesT { bool exact = false, waterSeesSub = false, sonarShips = false, losVerify = false; float cell = 0.0f; int rate = 1; };
 struct Def { bool floater = false, jam = false, canMove = false, hover = false, layered = false, radarStealth = false, sonarStealth = false; };   // layered: the def table carried hover (S07g); radarStealth, sonarStealth: the unit hides itself from radar, from sonar (12-027, 12-013)
 struct UnitRec { bool seen = false; int ally = -1; bool cloak = false, fake = false; };   // seen: visited since it was made
-struct St { unsigned char now = 0; bool also = false, set = false; int frame = -1; };
+// 12-048: simultaneous detections survive independently, even if the aggregate state stays the same.
+enum Channel : uint8_t { CH_RADAR = 1, CH_SONAR = 2, CH_OMNI = 4, CH_VISION = 8, CH_WATER = 16 };   // DESIGN: saved bits
+constexpr uint8_t CHANNELS = CH_RADAR | CH_SONAR | CH_OMNI | CH_VISION | CH_WATER;
+
+struct St {
+	unsigned char now = ST_NONE;
+	bool also = false, set = false;
+	uint8_t channels = 0;
+	int frame = -1;
+
+	bool Has(Channel kind) const { return set && (channels & kind) != 0; }
+	// Only a change to the public state needs a detection event. Keep the channel history on every visit.
+	bool Update(unsigned char next, bool contactToo, uint8_t active, int at) {
+		channels = active;
+		if (set && now == next && also == contactToo) return false;
+		now = next;
+		also = contactToo;
+		set = true;
+		frame = at;
+		return true;
+	}
+};
 struct Army { std::vector<int> group; std::vector<St> st; };
 
 struct State {
@@ -42,7 +63,7 @@ struct State {
 // every vector's size and its entries that differ from a new one, in id order: the same state gives the same bytes
 void Save(const State& s, Registry::Writer& out);
 // false, and s left as it was, for a chunk that is cut short or holds a value the rule never makes
-bool Load(State& s, Registry::Reader& in);
+bool Load(State& s, Registry::Reader& in, uint32_t version = SAVE_VERSION);
 
 } // namespace KT1::Core::IntelDetect
 

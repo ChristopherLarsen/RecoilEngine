@@ -36,12 +36,12 @@ namespace {
 		Army& a0 = s.armies[0];
 		a0.group = {0, 2};
 		a0.st.assign(UNITS, St{});
-		a0.st[7] = St{ST_SEEN, true, true, 30};
+		a0.st[7] = St{ST_SEEN, true, true, CH_RADAR | CH_SONAR | CH_OMNI | CH_VISION, 30};
 		Army& a2 = s.armies[2];
 		a2.group = {2, 0};
 		a2.st.assign(UNITS + 20, St{});
-		a2.st[42] = St{ST_CONTACT, false, true, 12};
-		a2.st[99] = St{ST_NONE, false, true, 5};
+		a2.st[42] = St{ST_CONTACT, false, true, CH_RADAR, 12};
+		a2.st[99] = St{ST_NONE, false, true, 0, 5};
 		return s;
 	}
 
@@ -51,6 +51,21 @@ namespace {
 		s.recs.assign(UNITS, UnitRec{});
 		return s;
 	}
+}
+
+KT1_CASE("INTDET-CHANNELS", "12-048: a contact retained by sonar cannot borrow radar's trail or trigger another contact event") {
+	St ship;
+	KT1_CHECK(ship.Update(ST_CONTACT, false, CH_RADAR | CH_SONAR, 10));
+	KT1_CHECK(ship.Has(CH_RADAR) && ship.Has(CH_SONAR) && !ship.Has(CH_OMNI));
+	KT1_CHECK(!ship.Update(ST_CONTACT, false, CH_SONAR, 20));
+	KT1_CHECK(ship.frame == 10 && !ship.Has(CH_RADAR) && ship.Has(CH_SONAR));
+	KT1_CHECK(!ship.Update(ST_CONTACT, false, CH_OMNI, 30));   // an ally's omni
+	KT1_CHECK(!ship.Has(CH_RADAR) && !ship.Has(CH_SONAR) && ship.Has(CH_OMNI));
+	KT1_CHECK(ship.Update(ST_SEEN, true, CH_VISION | CH_RADAR, 40));
+	KT1_CHECK(ship.Update(ST_SEEN, false, CH_WATER, 50));
+	KT1_CHECK(ship.Has(CH_WATER) && !ship.Has(CH_VISION) && !ship.Has(CH_RADAR));
+	KT1_CHECK(ship.Update(ST_NONE, false, 0, 60));
+	KT1_CHECK(!ship.Has(CH_WATER) && ship.channels == 0);
 }
 
 KT1_CASE("INTDET-SAVE", "save, load into a fresh state: the same bytes and the same rules, records and pair states") {
@@ -74,8 +89,23 @@ KT1_CASE("INTDET-SAVE", "save, load into a fresh state: the same bytes and the s
 	KT1_CHECK_EQ(loaded.armies[2].st.size(), size_t(UNITS + 20));
 	KT1_CHECK_EQ(loaded.armies[2].group[0], 2);
 	KT1_CHECK_EQ(loaded.armies[2].st[42].frame, 12);
+	KT1_CHECK_EQ(loaded.armies[0].st[7].channels, CH_RADAR | CH_SONAR | CH_OMNI | CH_VISION);
+	KT1_CHECK(loaded.armies[2].st[42].Has(CH_RADAR) && !loaded.armies[2].st[42].Has(CH_SONAR));
 	KT1_CHECK(loaded.armies[2].st[99].set && loaded.armies[2].st[99].now == ST_NONE);
 	KT1_CHECK(!loaded.armies[0].st[8].set);
+}
+
+KT1_CASE("INTDET-SAVE-V4", "12-048: a v4 contact loads without assuming which sensor saw it") {
+	State old;
+	old.armies[0].st.push_back(St{ST_CONTACT, false, true, CH_RADAR, 20});
+	std::string bytes = Saved(old);
+	bytes.pop_back();   // v4 omitted the trailing channel byte on this sole saved pair
+	Reader r(bytes);
+	State loaded;
+	KT1_CHECK(Load(loaded, r, 4) && r.AtEnd());
+	auto& ship = loaded.armies.at(0).st.at(0);
+	KT1_CHECK(ship.now == ST_CONTACT && ship.frame == 20 && !ship.Has(CH_RADAR));
+	KT1_CHECK(!ship.Update(ST_CONTACT, false, CH_SONAR, 25) && ship.Has(CH_SONAR));
 }
 
 KT1_CASE("INTDET-SAVE-REFUSE", "a cut chunk or a state code the rule never makes is refused and the state is left as it was") {
@@ -94,5 +124,11 @@ KT1_CASE("INTDET-SAVE-REFUSE", "a cut chunk or a state code the rule never makes
 	const std::string oddBytes = Saved(odd);
 	Reader bad(oddBytes);
 	KT1_CHECK(!Load(other, bad));
+	KT1_CHECK(Saved(other) == before);
+	odd = Busy();
+	odd.armies[0].st[7].channels = 0x80;
+	const std::string badFlags = Saved(odd);
+	Reader corrupt(badFlags);
+	KT1_CHECK(!Load(other, corrupt));
 	KT1_CHECK(Saved(other) == before);
 }

@@ -14,8 +14,8 @@ using Registry::Writer;
 
 constexpr size_t MOST = 1u << 16;   // DESIGN: above the engine's unit limit (32000), so above any unit, def or group count
 // DESIGN: the bytes Save writes per def, per changed unit record (index, seen, ally, cloak, fake), per changed pair state
-// (index, now, also, set, frame), per group member, and the fewest per army (id, group count, state size, changed count)
-constexpr size_t DEF_BYTES = 6, REC_BYTES = 11, ST_BYTES = 11, MEMBER_BYTES = 4, ARMY_BYTES = 16;
+// (index, now, also, set, frame, v5 channels), per group member, and the fewest per army (id, group count, state size, changed count)
+constexpr size_t DEF_BYTES = 7, REC_BYTES = 11, ST_BYTES_V4 = 11, MEMBER_BYTES = 4, ARMY_BYTES = 16;
 
 void PutCount(Writer& w, size_t n) { w.U32(static_cast<uint32_t>(n)); }
 bool GetCount(Reader& r, size_t& n, size_t each) {
@@ -24,7 +24,7 @@ bool GetCount(Reader& r, size_t& n, size_t each) {
 }
 
 bool Plain(const UnitRec& u) { return !u.seen && u.ally == -1 && !u.cloak && !u.fake; }
-bool Plain(const St& s) { return s.now == ST_NONE && !s.also && !s.set && s.frame == -1; }
+bool Plain(const St& s) { return s.now == ST_NONE && !s.also && !s.set && s.frame == -1 && s.channels == 0; }
 
 // a vector's size, then its entries that differ from a new one, ascending index
 template <typename T, typename Put>
@@ -68,11 +68,13 @@ void Save(const State& s, Writer& w) {
 		w.I32(a);
 		PutCount(w, ar.group.size());
 		for (const int g : ar.group) w.I32(g);
-		PutSparse(w, ar.st, [&](const St& x) { w.U8(x.now); w.Bool(x.also); w.Bool(x.set); w.I32(x.frame); });
+		PutSparse(w, ar.st, [&](const St& x) { w.U8(x.now); w.Bool(x.also); w.Bool(x.set); w.I32(x.frame); w.U8(x.channels); });
 	}
 }
 
-bool Load(State& s, Reader& r) {
+bool Load(State& s, Reader& r, uint32_t version) {
+	if (version < MIN_SAVE_VERSION || version > SAVE_VERSION) return false;
+	const bool hasChannels = version > MIN_SAVE_VERSION;   // v4: learn the channels on the next visit, never guess a trail
 	State got;
 	got.rules.exact = r.Bool(); got.rules.waterSeesSub = r.Bool(); got.rules.sonarShips = r.Bool(); got.rules.losVerify = r.Bool();
 	got.rules.cell = r.F32(); got.rules.rate = r.I32();
@@ -93,11 +95,13 @@ bool Load(State& s, Reader& r) {
 		if (!GetCount(r, ng, MEMBER_BYTES)) return false;
 		ar.group.assign(ng, 0);
 		for (int& g : ar.group) g = r.I32();
-		const bool ok = GetSparse(r, ar.st, ST_BYTES, [&](St& x) {
+		const bool ok = GetSparse(r, ar.st, ST_BYTES_V4 + (hasChannels ? 1 : 0), [&](St& x) {
 			x.now = r.U8(); x.also = r.Bool(); x.set = r.Bool(); x.frame = r.I32();
+			if (hasChannels) x.channels = r.U8();
 		});
 		if (!ok) return false;
-		for (const St& x : ar.st) if (x.now > ST_SEEN) return false;
+		for (const St& x : ar.st)
+			if (x.now > ST_SEEN || (x.channels & ~CHANNELS) != 0 || (x.channels != 0 && (!x.set || x.now == ST_NONE))) return false;
 	}
 	if (!r.Ok()) return false;
 	s = std::move(got);
