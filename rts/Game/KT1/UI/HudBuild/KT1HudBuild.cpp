@@ -689,7 +689,7 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 		if (producers.empty()) std::erase_if(recipients, unavailable);
 		if (recipients.empty()) return;
 		if (mods.alt) ClearProduction(producers);   // REQ UI-218: replace
-		for (int k = 0; k < n; ++k) U::Give(L, recipients, id);
+		U::QueueProducts(L, recipients, std::vector<int>(n, -id));
 	}
 	dirty = true;
 }

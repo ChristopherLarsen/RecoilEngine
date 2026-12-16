@@ -7,6 +7,11 @@
 using namespace KT1::Core::HudBuild;
 namespace HK = KT1::Core::HudKit;
 
+KT1_CASE("HUD-MOBILE-PRODUCT", "mobile product positions are per factory and mirror at the map edge") {
+	KT1_CHECK(ProductSiteX(120, 512) == 160 && ProductSiteX(500, 512) == 460);
+	KT1_CHECK(ProductSiteX(472, 512) == 432);
+}
+
 KT1_CASE("HUD-TEMPLATE-LABEL", "template labels obey visibility and character limits while missing icons keep a text fallback") {
 	Cell c;
 	c.empty = false;

@@ -8,6 +8,7 @@
 #include "Game/KT1/UI/HudHost/Handler.h"
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
+#include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
@@ -447,6 +448,31 @@ void Arm(int index) {
 	if (guihandler != nullptr) guihandler->SetActiveCommand(index - 1, false);
 }
 
+// A factory appends a bare product id. BuilderCAI requires a position
+// and Shift to append, one launch point per mobile producer (SPC-015).
+void QueueProducts(lua_State* L, const std::vector<int>& units, const std::vector<int>& products) {
+	if (products.empty() || !MayOrder(L)) return;
+	std::vector<int> ordinary;
+	std::vector<Command> commands;
+	for (const int id: units) {
+		const auto* unit = Ally(L, id);
+		const auto* d = unit ? Of(L, id) : nullptr;
+		if (d == nullptr || ProductionLocked(id)) continue;
+		if (!d->MobileFactory() || d->factory) {
+			ordinary.push_back(id);
+			continue;
+		}
+		float3 site = unit->pos;
+		site.x = Core::HudBuild::ProductSiteX(site.x, Input::MapSize().x);
+		commands.clear();
+		for (const int product: products) commands.emplace_back(-product, SHIFT_KEY, site);
+		selectedUnitsHandler.SendCommandsToUnits({id}, commands);
+	}
+	if (ordinary.empty()) return;
+	commands.clear();
+	for (const int product: products) commands.emplace_back(-product);
+	selectedUnitsHandler.SendCommandsToUnits(ordinary, commands);
+}
 void Give(lua_State* L, const std::vector<int>& units, int id, const std::vector<float>& params, unsigned char options) {
 	if (units.empty() || !MayOrder(L)) return;
 	unsigned char bits = 0;

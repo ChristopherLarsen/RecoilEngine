@@ -161,7 +161,7 @@ private:
 			return true;
 		});
 		if (!pending.producers.empty())
-			for (int i = 0; i < pending.n; ++i) U::Give(L, pending.producers, -pending.id);
+			U::QueueProducts(L, pending.producers, std::vector<int>(pending.n, pending.id));
 		pending = Pending{};
 	}
 	Pending pending;

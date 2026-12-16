@@ -153,7 +153,7 @@ private:
 	std::vector<int> Factories(const std::vector<int>& sel) {            // empty: not only factories
 		for (const int u: sel) {
 			const auto* d = U::Of(L, u);
-			if (d == nullptr || !d->factory) return {};
+			if (d == nullptr || !d->ProductionFactory() || U::ProductionLocked(u)) return {};
 		}
 		return sel;
 	}
@@ -242,13 +242,13 @@ private:
 	void Queue(const T::Template& t) {             // its runs appended to every selected factory's queue, one array order
 		const auto factories = Factories(M::Selection());
 		if (factories.empty()) return;
-		std::vector<HudKit::Value> args = {static_cast<float>(factories.size())};
-		for (const int u: factories) args.emplace_back(static_cast<float>(u));
+		std::vector<int> products;
 		for (const auto& p: t.parts) {
 			const auto* d = U::Named(p.name);
-			for (int i = 0; d != nullptr && i < p.n; ++i) args.emplace_back(static_cast<float>(d->id));
+			if (!d) return;
+			for (int i = 0; i < p.n; ++i) products.push_back(d->id);
 		}
-		Call("WG.hudTemplateData.Queue", args);
+		U::QueueProducts(L, factories, products);
 	}
 
 	// ---- saving ----
@@ -286,11 +286,15 @@ private:
 		Keep();
 		Dirty();
 	}
+	std::vector<U::Order> ProductionOrders(int u) {
+		const auto* d = U::Of(L, u);
+		return d && d->MobileFactory() && !d->factory ? U::Orders(L, u) : U::FactoryOrders(L, u);
+	}
 	bool CanSaveQueue() {
 		if (!ProdOn()) return false;
 		const auto f = Factories(M::Selection());
 		if (f.empty()) return false;
-		const auto orders = U::FactoryOrders(L, f.front());
+		const auto orders = ProductionOrders(f.front());
 		return std::any_of(orders.begin(), orders.end(), [](const U::Order& o) { return o.id < 0; });
 	}
 	void SaveQueue() {
@@ -299,7 +303,7 @@ private:
 		T::Template t;
 		t.handle = ++handles;
 		t.prod = true;
-		for (const auto& o: U::FactoryOrders(L, f)) {
+		for (const auto& o: ProductionOrders(f)) {
 			const auto* d = o.id < 0 ? U::Find(-o.id) : nullptr;
 			if (d == nullptr) continue;
 			if (!t.parts.empty() && t.parts.back().name == d->name) ++t.parts.back().n;

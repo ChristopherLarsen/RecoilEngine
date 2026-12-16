@@ -131,6 +131,12 @@ std::vector<int> PauseChanges(const std::vector<int>& units, PauseMode mode, IsP
 inline bool Pausable(const Def& def) {
 	return def.factory || def.builder || def.CommandUnit() || def.MobileFactory() || !def.Param("eco_upgrade_to").empty();
 }
+// SPC-015: mobile factories use a shifted build at a shared point beside
+// the producer. Mirror the accepted 40-elmo offset at the map boundary.
+inline float ProductSiteX(float x, float width) {
+	constexpr float side = 40.0f;
+	return std::clamp(x + (x + side < width ? side : -side), 0.0f, width);
+}
 inline void AppendBuild(std::vector<TaggedRun>& runs, int order, unsigned tag) {
 	if (order >= 0) return;   // WAIT and voided entries are not builds
 	if (runs.empty() || runs.back().def != -order) runs.push_back({-order, {}});
