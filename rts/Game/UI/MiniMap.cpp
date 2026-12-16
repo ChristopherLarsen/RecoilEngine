@@ -19,6 +19,7 @@
 #include "Game/KT1/Host/DrawPhases.h" // KT1 hook: DrawPhases
 #include "Game/KT1/UI/HudHost/HudDocument.h" // KT1 hook: HudHost
 #include "Game/KT1/UI/MinimapRings.h" // KT1 hook: MinimapRings
+#include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: visible mode
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/Players/Player.h"
@@ -878,7 +879,8 @@ CUnit* CMiniMap::GetSelectUnit(const float3& pos) const
 	if (unit == nullptr)
 		return unit;
 
-	if ((unit->losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_INRADAR)) || SupComLocalView::OrderFullView())
+	if (SupComLocalView::OrderFullView() || (teamHandler.IsValidAllyTeam(gu->myAllyTeam) &&
+			(unit->losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_INRADAR))))
 		return unit;
 
 	return nullptr;
@@ -1979,6 +1981,8 @@ void CMiniMap::DrawUnitRanges() const
 
 	for (const int unitID: selUnits) {
 		const CUnit* unit = unitHandler.GetUnit(unitID);
+		// KT1: the selection can predate destruction, transfer or a change of observer focus.
+		if (!unit || unit->isDead || (!gu->spectatingFullView && unit->allyteam != gu->myAllyTeam)) continue;
 
 		// LOS Ranges
 		if (unit->radarRadius && !unit->beingBuilt && unit->activated) {
@@ -1994,6 +1998,7 @@ void CMiniMap::DrawUnitRanges() const
 		// Interceptor Ranges
 		for (const CWeapon* w: unit->weapons) {
 			auto& wd = *w->weaponDef;
+			if (wd.isShield || !KT1::Toggles::SlotVisible(unitID, unit->activated, w->kt1Off, w->kt1Mode)) continue;
 			if (KT1::minimapWeaponRings && !wd.interceptor && w->range > 100) DrawCircle(rb, unit->pos, SColor(255, 90, 60, 160), w->range); // KT1 hook: MinimapRings
 			if ((w->range > 300) && wd.interceptor) {
 				SColor rangeColor = (w->numStockpiled || !wd.stockpile) ?

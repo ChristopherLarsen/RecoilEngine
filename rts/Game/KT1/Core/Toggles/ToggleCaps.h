@@ -29,6 +29,9 @@ enum class Cap : uint32_t {
 };
 
 uint32_t InitialBits(uint32_t caps, bool activated); // old saves with only a native on/off switch
+inline bool SlotVisible(bool disabled, int mode, bool alternate) {
+	return !disabled && (mode < 0 || alternate == (mode == 1));
+}
 uint32_t Value(Cap cap);
 const char* Name(Cap cap);                 // "shield", "stealth"; "" for None
 int BitIndex(uint32_t value);              // highest set bit: 1 -> 0 ... 256 -> 8; -1 outside 1..256

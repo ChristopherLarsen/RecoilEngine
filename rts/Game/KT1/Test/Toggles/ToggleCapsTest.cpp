@@ -12,6 +12,12 @@ namespace {
 using namespace KT1::Core::Toggles;
 
 KT1_CASE("TOGGLES-ALTERNATE-MODE", "13-027: the secondary mode starts off independently of power and changes both ways") {
+	for (bool alternate : {false, true}) {
+		KT1_CHECK(SlotVisible(false, -1, alternate) && !SlotVisible(true, -1, alternate));
+		KT1_CHECK(SlotVisible(false, 0, alternate) == !alternate);
+		KT1_CHECK(SlotVisible(false, 1, alternate) == alternate);
+		KT1_CHECK(!SlotVisible(true, 0, alternate) && !SlotVisible(true, 1, alternate));
+	}
 	const auto mask = MaskFromKinds("weapon mode");
 	KT1_CHECK(mask == Value(Cap::Weapon));
 	for (bool powered : {false, true}) {

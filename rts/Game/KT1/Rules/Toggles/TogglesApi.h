@@ -23,6 +23,12 @@ inline bool AlternateMode(int32_t unit, bool activated) {
 	return Test(unit, cap) ? Working(unit, cap) : activated;
 }
 
+// HUD callers check visibility before reading a live unit. Most slots have
+// no mode switch and require no registry lookup.
+inline bool SlotVisible(int32_t unit, bool activated, bool disabled, int mode) {
+	return Core::Toggles::SlotVisible(disabled, mode, mode >= 0 && AlternateMode(unit, activated));
+}
+
 bool Set(int32_t unit, Core::Toggles::Cap cap, bool on);   // the script bit itself; false: refused
 bool Toggle(int32_t unit, Core::Toggles::Cap cap);         // flip the script bit
 void SyncUpgrades(int32_t unit, uint32_t managed, uint32_t installed);

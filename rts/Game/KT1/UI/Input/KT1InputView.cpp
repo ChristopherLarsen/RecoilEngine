@@ -426,7 +426,7 @@ private:
 		}
 	}
 	void Draw(const std::string& text) {
-		KT1::minimapWeaponRings = Truthy("minimaprings");
+		KT1::minimapWeaponRings = !hidden && Truthy("minimaprings");
 		drawn.clear();
 		weapons = intel = 0;
 		if (hidden) return;

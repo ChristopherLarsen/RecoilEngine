@@ -6,6 +6,7 @@
 #include "InputWorld.h"
 #include "ViewerRules.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
+#include "Game/KT1/Rules/Toggles/TogglesApi.h"
 
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
@@ -37,7 +38,7 @@ static float DisplayRange(const CUnit* live, unsigned index, const WeaponDef& de
 	if (!live || index >= live->weapons.size()) return def.range;
 	const CWeapon* slot = live->weapons[index];
 	if (!slot || slot->weaponDef != &def) return def.range;
-	return slot->kt1Off ? 0.0f : slot->range;
+	return Toggles::SlotVisible(live->id, live->activated, slot->kt1Off, slot->kt1Mode) ? slot->range : 0.0f;
 }
 
 static float MinRangeMu(const WeaponDef& def) {
