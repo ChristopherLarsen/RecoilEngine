@@ -327,9 +327,8 @@ inline bool IsLog(std::string_view msg) {
 	const bool plain = std::all_of(tag.begin(), tag.end(), [](unsigned char c) { return std::isalnum(c) != 0 || c == '_' || c == ':' || c == '-' || c == '.'; });
 	return plain && tag != "MCH";
 }
-// Developer output belongs in the open history only. Observer names have
-// already been converted to player lines by the host.
-inline bool ShowLine(bool diagnostic, bool open) { return open || !diagnostic; }
+// Dev/test mode retains diagnostics for history. Only the explicit display option echoes them in the live feed.
+inline bool ShowLine(bool diagnostic, bool open, bool echo = false) { return open || !diagnostic || echo; }
 
 // A page counts wrapped rows, not messages. Keep it clear of the controls
 // below and the newest alert above even with a raised chat window.

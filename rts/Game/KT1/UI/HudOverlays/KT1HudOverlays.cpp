@@ -70,6 +70,12 @@ protected:
 	}
 	void Update(float) override {}
 	int Event(const std::string& name) override {
+		const auto view = std::pair{M::MyTeam(), M::Spectating() && M::FullView()};
+		if (view != pingView) {
+			pingView = view;
+			arrows.clear();
+			pings.clear();
+		}
 		if (name == "screen") {
 			if (!begun) {                        // 20-093: on from the start when the option says so
 				begun = true;
@@ -316,7 +322,7 @@ private:
 	bool Press() {                        // an indicator: the view moves to its ping, keeping zoom and heading
 		enum { X, Y, BUTTON };            // DESIGN: argument places
 		constexpr float NEAR = 20.0f;     // PLACEHOLDER: pixels
-		if (ArgNumber(BUTTON) != 1.0f) return false;
+		if (hidden || ArgNumber(BUTTON) != 1.0f) return false;
 		for (const auto& a: arrows) {
 			if (std::fabs(a.x - ArgNumber(X)) >= NEAR || std::fabs(a.y - ArgNumber(Y)) >= NEAR) continue;
 			Call("Spring.SetCameraTarget", {a.ping.x, a.ping.y, a.ping.z, ProfileIs("reducemotion", true) ? 0.0f : GLIDE});
@@ -329,6 +335,7 @@ private:
 	std::map<int, std::string> upgrading;   // ally commander -> the upgrade it was last seen running
 	size_t drawn = 0;
 	std::vector<C::EdgePing> pings;
+	std::pair<int, bool> pingView{-1, false};
 	std::vector<Arrow> arrows;            // drawn this frame
 };
 

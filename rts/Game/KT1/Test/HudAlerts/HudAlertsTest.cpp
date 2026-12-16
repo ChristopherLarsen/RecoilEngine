@@ -5,6 +5,32 @@
 
 using namespace KT1::Core::HudAlerts;
 
+KT1_CASE("HUD-ALERTS-FOCUS", "18-070: a new view has its own targets and thresholds, with no stale click or spectator chat") {
+	Alerts a;
+	const Focus playing{2, false, false}, watching{3, true, false}, everyone{3, true, true};
+	KT1_CHECK(playing.CanShare(2) && !playing.CanShare(3) && !playing.CanShare(-1));
+	KT1_CHECK(watching.Watches(3) && !watching.Watches(2) && !watching.CanShare(3));
+	KT1_CHECK(!everyone.Watches(3) && !everyone.CanShare(3));
+	KT1_CHECK(!a.Refocus(playing));
+	a.Remember("attack", {1, 2, 3}, 0.0f);
+	KT1_CHECK(a.Raise("attack", "First", "critical", {}, 0.0f) && a.Jump(0.0f).first);
+	const int old = a.Rows().front().id;
+	KT1_CHECK(a.CommanderStep(5, 0.4f) == 50 && a.Cap(10, 10, 0.0f));
+	KT1_CHECK(!a.Refocus(playing) && !a.Raise("attack", "Duplicate", "", {}, 0.1f));
+	KT1_CHECK(a.Refocus(watching) && !a.Jump(0.2f).target && a.Rows().empty());
+	KT1_CHECK(a.Raise("attack", "New", "", {}, 0.2f) && !a.Find(old));
+	KT1_CHECK(a.CommanderStep(5, 0.4f) == 50 && a.Cap(10, 10, 0.2f));
+	a.Remember("attack", {4, 5, 6}, 0.2f);
+	KT1_CHECK(a.Jump(0.3f).first && a.Refocus(everyone) && a.Live(0.4f).empty());
+}
+KT1_CASE("HUD-ALERTS-MESSAGES", "18-072: custom wording stays inside the edit field, with the original voice cue") {
+	const auto rml = MessagesRml([](const char*) { return "Say \"Move\" <A&B>"; },
+		[](const char* key) { return std::string_view(key) == "base_attack"; });
+	KT1_CHECK(rml.find("value=\"Say &quot;Move&quot; &lt;A&amp;B&gt;\"") != std::string::npos);
+	KT1_CHECK(rml.find("id=\"na-1\">Me<") != std::string::npos && rml.find("id=\"na-2\">Allies<") != std::string::npos);
+	KT1_CHECK(DefaultText("base_attack") == "Base under attack" && DefaultText("units_attack") == "Units under attack");
+}
+
 KT1_CASE("HUD-ALERTS-TRANSPORT", "first refusal without a previous rule, repeat polls, later refusals and stale notes") {
 	std::map<int, float> seen;
 	KT1_CHECK(!NewRefusal(seen, 1, 0, 300, 30));

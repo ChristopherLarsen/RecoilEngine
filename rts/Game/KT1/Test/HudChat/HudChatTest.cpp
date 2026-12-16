@@ -122,6 +122,8 @@ KT1_CASE("HUD-CHAT-FEED", "keep developer output in scrollback and leave the HUD
 	                        "Set UnitIconFadeStart to 1024", "[KT1 mapinfo] native load", "CTextureRenderAtlas::CreateAtlasTexture()",
 	                        "Reloaded cmdcolors from file: test", "small digital clock is disabled!"}) {
 		KT1_CHECK(!ShowLine(IsLog(tag), false));
+		KT1_CHECK(ShowLine(IsLog(tag), false, true));
+		KT1_CHECK(!ShowLine(IsLog(tag), false, false));
 		KT1_CHECK(ShowLine(IsLog(tag), true));
 	}
 	for (const auto* msg: {"<Ann> hi", "<Bob> Spectators: go", "[MCH] Ann sent 2 units", "Game paused", "Player Owner finished loading and is now ingame", "Warning: enemy nearby", "Cheating is enabled!", "<Ann> Set UnitIconScaleUI to 1"})

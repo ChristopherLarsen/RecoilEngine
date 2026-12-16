@@ -42,6 +42,7 @@ protected:
 			{"callin", "UnitFinished", "finished"},
 			{"callin", "UnitDestroyed", "destroyed"},
 			{"callin", "UnitGiven", "given"},   // 17-201: unit transferred
+			{"callin", "PlayerChanged", "focus"},
 		}};
 	}
 	void Attach() override {
@@ -50,8 +51,9 @@ protected:
 	void Taken() override { dirty = true; }
 
 	void Update(float dt) override {
+		CheckFocus();
 		since += dt;
-		if (since >= 1.0f) {
+		if (since >= 1.0f && focus.Watches(focus.team)) {
 			since = 0.0f;
 			if (hudStores) {
 				const auto& [material, power] = *hudStores;
@@ -65,7 +67,8 @@ protected:
 			};
 			Enhancements(team);
 			Refused(team);
-			if (alerts.Cap(number(count), number(cap), HudKit::Now())) Raise("unit_cap", "limits", Say("unit_cap"), "caution", std::nullopt, "unit_cap");
+			if (alerts.Cap(number(count), number(cap), HudKit::Now()) && !prime) Raise("unit_cap", "limits", Say("unit_cap"), "caution", std::nullopt, "unit_cap");
+			prime = false;
 		}
 		if (alerts.Expire(HudKit::Now())) dirty = true;
 		if (!dirty) return;
@@ -79,6 +82,7 @@ protected:
 	}
 
 	int Event(const std::string& name) override {
+		CheckFocus();   // a unit callback or the jump action can precede the first Update after a view change
 		const int unit = static_cast<int>(ArgNumber(0, -1)), def = static_cast<int>(ArgNumber(1, -1)), team = static_cast<int>(ArgNumber(2, -1));   // DESIGN: argument place or text format
 		if (name == "damaged") Damaged(unit, def, team, ArgNumber(3), ArgNil(4) ? -1 : static_cast<int>(ArgNumber(4)));   // DESIGN: argument place or text format
 		else if (name == "unitdamaged") Damaged(unit, def, team, ArgNumber(3), ArgNil(9) ? -1 : static_cast<int>(ArgNumber(9)));   // DESIGN: the call-in's argument places
@@ -108,6 +112,20 @@ protected:
 	}
 
 private:
+	void CheckFocus() {
+		focus = {M::MyTeam(), M::Spectating() || M::Replay(), M::FullView()};
+		if (!alerts.Refocus(focus)) return;
+		announced.clear();
+		refusedSeen.clear();
+		hudAlertFeed.clear();
+		since = 0.0f;
+		prime = true;   // existing completions, refusals and a full army are not new events
+		dirty = true;
+	}
+	bool CanShare() const {
+		const auto player = M::Player(M::MyPlayer());
+		return !prime && player && player->active && !player->spectator && focus.CanShare(player->team);
+	}
 	bool Enabled(const char* category) const {
 		const auto off = ProfileField("alertsOff", category);
 		const auto* b = std::get_if<bool>(&off);
@@ -122,9 +140,7 @@ private:
 	}
 	std::string Say(const char* key) const {
 		const std::string custom = Custom(key);
-		if (!custom.empty()) return custom;
-		for (const auto& m: A::MESSAGES) if (std::string_view(m.key) == key) return m.text;
-		return key;
+		return custom.empty() ? A::DefaultText(key) : custom;
 	}
 	bool ToAllies(const char* key) const {
 		const auto v = ProfileField("alertAllies", key);
@@ -143,9 +159,9 @@ private:
 		}
 		if (!alerts.Raise(kind, text, level, pos, now)) return;
 		LOG("[Alert] %s", text.c_str());
-		if (message != nullptr && ToAllies(message) && !M::Replay()) Command("say a:" + text);   // 18-072: allies hear it as chat
+		if (message != nullptr && ToAllies(message) && CanShare()) Command("say a:" + text);   // 18-072: allies hear it as chat
 		constexpr size_t MOST = 64;   // DESIGN: kept while no sound manager takes them
-		if (hudAlertFeed.size() < MOST) hudAlertFeed.push_back({text, level, pos.has_value(), pos ? pos->x : 0.0f, pos ? pos->z : 0.0f});
+		if (hudAlertFeed.size() < MOST) hudAlertFeed.push_back({message ? A::DefaultText(message) : text, level, pos.has_value(), pos ? pos->x : 0.0f, pos ? pos->z : 0.0f});
 		dirty = true;
 	}
 	std::optional<A::Pos> Place(int unit) const {
@@ -155,7 +171,7 @@ private:
 	}
 
 	void Damaged(int unit, int def, int team, float damage, int attackerTeam) {
-		if (team != M::MyTeam() || damage <= 0.0f) return;
+		if (!focus.Watches(team) || damage <= 0.0f) return;
 		if (attackerTeam >= 0 && M::Allied(attackerTeam, team)) return;
 		const auto facts = M::Def(def);
 		const auto pos = Place(unit);
@@ -171,13 +187,13 @@ private:
 			Raise("commander_health", "commander", Core::HudKit::Fmt("Commander health below %d%%", *percent), "critical", pos);
 	}
 	void Finished(int unit, int def, int team) {
-		if (team != M::MyTeam()) return;
+		if (!focus.Watches(team)) return;
 		const auto facts = M::Def(def);
 		if (facts.valid && facts.fixed) Raise("built", "built", "Construction complete: " + facts.title, "", Place(unit));
 	}
 	// 17-201 (UI-339): the original's unit notify messages
 	void Given(int unit, int def, int team) {
-		if (team != M::MyTeam()) return;
+		if (!focus.Watches(team)) return;
 		const auto facts = M::Def(def);
 		Raise("transferred", "built", "Unit transferred: " + (facts.valid ? facts.title : std::string("unit")), "", Place(unit));
 	}
@@ -188,7 +204,7 @@ private:
 			const auto done = HudUnits::Rule(unit, "cmd_upgrade_done");
 			if (!done || *done < 1.0f) continue;
 			now.insert(unit);
-			if (announced.count(unit) != 0) continue;
+			if (prime || announced.count(unit) != 0) continue;
 			const auto name = HudUnits::TextParam(unit, "cmd_upgrade_name");
 			const bool structure = M::Def(HudUnits::Seen(unit).def).fixed;
 			const char* key = structure ? "upgraded" : "enhanced";
@@ -203,14 +219,14 @@ private:
 			const auto f = HudUnits::Rule(unit, "cargo_refused_f");
 			if (!f) continue;
 			now[unit] = *f;
-			if (A::NewRefusal(refusedSeen, unit, *f, static_cast<float>(M::Frame()), M::FramesPerSecond()))
+			if (!prime && A::NewRefusal(refusedSeen, unit, *f, static_cast<float>(M::Frame()), M::FramesPerSecond()))
 				Raise("transport_full", "limits", "Transport full", "caution", Place(unit));
 		}
 		refusedSeen.swap(now);
 	}
 	void Destroyed(int unit, int def, int team) {
 		alerts.Forget(unit);
-		if (team != M::MyTeam()) return;
+		if (!focus.Watches(team)) return;
 		if (M::Def(def).commandUnit) {
 			Raise("commander_lost", "commander", Say("commander_lost"), "critical", Place(unit), "commander_lost");
 			return;
@@ -267,6 +283,7 @@ private:
 		Centre(jump.target->pos);
 	}
 	void Dismiss(int id) {
+		CheckFocus();
 		const auto row = alerts.Find(id);
 		if (!row) return;
 		if (row->pos) {
@@ -349,7 +366,8 @@ private:
 	}
 
 	A::Alerts alerts;
-	bool dirty = false, managerOpen = false;
+	A::Focus focus;
+	bool dirty = false, managerOpen = false, prime = false;
 	float since = 0.0f;
 	std::map<int, float> refusedSeen;   // A13 13-082: last cargo_refused_f per own transport
 	std::set<int> announced;   // units whose finished enhancement was announced

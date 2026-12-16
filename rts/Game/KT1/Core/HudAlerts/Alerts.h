@@ -52,8 +52,29 @@ struct Pos { float x = 0, y = 0, z = 0; };
 struct Row { int id = 0; std::string text, level; float t = 0; std::optional<Pos> pos; };
 struct Placed { std::string kind; Pos pos; float t = 0; };
 
+// A spectator in the all-armies view has no focused army. A viewed army is never a chat identity.
+struct Focus {
+	int team = -1;
+	bool observer = false, fullView = false;
+	bool operator==(const Focus&) const = default;
+	bool Watches(int id) const { return id >= 0 && team == id && !(observer && fullView); }
+	bool CanShare(int activePlayerTeam) const { return !observer && Watches(activePlayerTeam); }
+};
+
 class Alerts {
 public:
+	// Clear the previous army's rows, jump sequence, throttles and one-shot thresholds together.
+	// Row ids must stay unique because a click can still be queued for the previous view.
+	bool Refocus(Focus now) {
+		const bool changed = focus && *focus != now;
+		if (changed) {
+			const int keep = nextId;
+			*this = Alerts{};
+			nextId = keep;
+		}
+		focus = now;
+		return changed;
+	}
 	// R6: an alert of the same kind near a recent one merges into it, keeping the newest position; newest last
 	void Remember(const std::string& kind, const Pos& pos, float now) {
 		Prune(now);
@@ -140,6 +161,7 @@ private:
 		std::erase_if(placed, [&](const Placed& p) { return now - p.t > RETENTION; });
 	}
 	std::vector<Row> rows;
+	std::optional<Focus> focus;
 	std::vector<Placed> placed;
 	std::map<std::string, float> last;
 	std::map<int, int> commander;
@@ -157,13 +179,28 @@ inline constexpr std::array<Message, 7> MESSAGES{{
 	{"unit_cap", "Unit cap reached"},
 }};
 
+// The sound manager recognises the event by its standard line, independent of the player's wording.
+inline std::string DefaultText(const char* key) {
+	for (const auto& m: MESSAGES) if (std::string_view(m.key) == key) return m.text;
+	return key;
+}
+
+inline std::string InputValue(std::string_view text) {
+	std::string value;
+	for (const char c: HudKit::Esc(text)) {
+		if (c == '"') value += "&quot;";
+		else value += c;
+	}
+	return value;
+}
+
 // the manager's message rows: the text (empty: the default) and whether allies hear it
 template<class Text, class Allies>
 std::string MessagesRml(Text text, Allies allies) {
 	std::string out;
 	for (size_t i = 0; i < MESSAGES.size(); ++i) {
 		const std::string n = std::to_string(i + 1);
-		out += "<div class=\"orow\"><input type=\"text\" class=\"otext\" id=\"nt-" + n + "\" value=\"" + HudKit::Esc(text(MESSAGES[i].key))
+		out += "<div class=\"orow\"><input type=\"text\" class=\"otext\" id=\"nt-" + n + "\" value=\"" + InputValue(text(MESSAGES[i].key))
 			+ "\" placeholder=\"" + HudKit::Esc(MESSAGES[i].text) + "\"/><div class=\"obtn-s\" id=\"na-" + n + "\">"
 			+ (allies(MESSAGES[i].key) ? "Allies" : "Me") + "</div></div>";
 	}

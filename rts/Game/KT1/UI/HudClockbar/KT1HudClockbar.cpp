@@ -167,7 +167,6 @@ private:
 		Class("cb-faster", "off", out.fixed);
 		Class("clockbar", "paused", out.paused);
 		Class("cb-pause", "on", out.paused);
-		Class("hud", "is-paused", out.paused);
 	}
 
 	// each part's visible middle on the bar's middle, measured from the laid-out boxes (owner 2026-11-04)

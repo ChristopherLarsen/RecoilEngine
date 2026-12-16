@@ -517,12 +517,12 @@ private:
 	}
 	void Console(const std::string& raw) {
 		const auto msg = AsPlayerLine(raw);
-		if (!showLog) {                            // from the first line: dev and test runs keep log lines
-			showLog = ProfileIs("showlog", true);
-			for (const auto& [key, value]: M::ModOptions()) showLog = *showLog || C::LogOption(key, value);
+		if (!devLog) {                             // only the launch flags are constant for this match
+			devLog = false;
+			for (const auto& [key, value]: M::ModOptions()) devLog = *devLog || C::LogOption(key, value);
 		}
 		const bool diagnostic = C::IsLog(msg);
-		if (diagnostic && !*showLog && !console) return;
+		if (diagnostic && !*devLog && !console && !ProfileIs("showlog", true)) return;
 		auto [kind, name] = C::Classify(msg);
 		if (!name.empty() && muted.contains(name)) return;
 		if (!name.empty() && ProfileIs("taunts", false) && Taunted(msg)) { sent.erase(name); return; }   // port 18-115: preset taunts switched off
@@ -586,6 +586,7 @@ private:
 		const int cols = std::max(LEAST_COLUMNS, static_cast<int>(std::floor(width / (font * dp * CHARACTER))) - BADGE_ROOM);
 		columns = Fmt("%d (width %.1f, dp %.3f)", cols, width, dp);
 		const bool linksOn = !ProfileIs("chatlinks", false);
+		const bool echo = ProfileIs("showlog", true);
 		constexpr float LIFT_MAX = 400.0f;         // DESIGN: the largest lift the option offers
 		const int rowHeight = static_cast<int>(font + ROW_PADDING);
 		const auto page = C::ChatPage(static_cast<int>(HudKit::ViewSize().height / dp), rowHeight,
@@ -599,7 +600,7 @@ private:
 		int count = 0;
 		for (auto it = lines.rbegin(); it != lines.rend() && count < back + pageRows; ++it) {
 			const auto& l = *it;
-			if (!C::ShowLine(l.diagnostic, open) || (!open && now - l.at >= fade) || !C::Shown(l.link, linksOn)) continue;
+			if (!C::ShowLine(l.diagnostic, open, echo) || (!open && now - l.at >= fade) || !C::Shown(l.link, linksOn)) continue;
 			if (ProfileIs(("chatshow_" + l.kind).c_str(), false)) continue;
 			auto rows = C::Rows(l.text, cols, l.link.kind != C::Link::Kind::None, l.sender);
 			count += static_cast<int>(rows.size());
@@ -721,7 +722,7 @@ private:
 	std::map<std::string, C::Link> sent;           // a sender's view for their next line
 	std::vector<C::Command> hints;
 	std::optional<C::Cycle> cycle;
-	std::optional<bool> showLog;
+	std::optional<bool> devLog;
 	std::string columns;
 	float since = 0.0f;
 };

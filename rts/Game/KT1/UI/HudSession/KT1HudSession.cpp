@@ -186,7 +186,10 @@ private:
 	}
 	void ShowPaused() {
 		const bool resumed = bannerAt && HudKit::Now() - *bannerAt < RESUMED_S;
-		Class("paused", "hidden", !(paused || resumed) || hidden);   // L5: the paused cue hides with the UI
+		const bool visible = (paused || resumed) && !hidden;
+		Class("paused", "hidden", !visible);                        // L5: the paused cue hides with the UI
+		Class("hud", "is-paused", visible);                         // keep the alert slot clear through the resumed banner
+		Class("hud", "pause-attributed", visible && attributed);
 		Class("hud", "pauseglow", paused && !hidden);                // #28: screen glow while paused
 	}
 	void GamePaused(int player, bool isPaused) {
@@ -197,6 +200,7 @@ private:
 		const bool byMe = player == M::MyPlayer();
 		if (paused && byMe) used += 1.0f;
 		const auto who = M::Player(player);
+		attributed = !byMe && who && !who->name.empty();
 		if (auto* e = HudKit::El("paused")) {
 			std::string text;
 			for (const char c: Core::HudKit::Esc(S::Banner(paused, byMe, who ? who->name : std::string())))
@@ -210,7 +214,7 @@ private:
 	}
 
 	S::Controls controls;
-	bool menuOpen = false, paused = false, gameOver = false;
+	bool menuOpen = false, paused = false, gameOver = false, attributed = false;
 	float used = 0.0f, few = 0.0f;
 	int pausedBy = -1;
 	std::optional<float> pausedAt, bannerAt;
