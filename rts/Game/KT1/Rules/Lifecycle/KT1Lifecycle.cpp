@@ -20,6 +20,13 @@
 
 #include "Game/KT1/Data/Check.h"
 #include "LifecycleConfig.h"
+#include "Game/KT1/Core/Lifecycle/BuildWatch.h"
+#include "Game/KT1/KT1Registry.h"
+#include "Lua/LuaHandle.h"
+#include "Lua/LuaRules.h"
+#include "Lua/LuaUtils.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "System/Log/ILog.h"
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
@@ -89,13 +96,17 @@ public:
 	}
 
 	void Start() override {
+		watches.clear();
 		rebuilds.clear();
 		locked.clear();
 		terrainEvery = config.terrain_period_s > 0 ? Core::Rate::Every(config.terrain_period_s) : 0;
 		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitFinished), [this](const SimContext& c) { Step(c); });
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit* by, int) {
 			Count(u, by);
-			if (u != nullptr) locked.erase(u->id);   // a recycled unit id must never inherit the lock
+			if (u != nullptr) {
+				locked.erase(u->id);
+				for (auto& [_, w] : watches) w.Gone(u->id);
+			}
 			if (config.rebuild) Died(u);
 		});
 		if (!config.activation.empty()) {
@@ -127,6 +138,7 @@ public:
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		if (version < MinLoadVersion() || version > SAVE_VERSION) return false;
+		watches.clear();
 		rebuilds.clear();
 		locked.clear();
 		for (uint32_t n = in.U32(); n > 0 && in.Ok(); --n) {
@@ -150,7 +162,96 @@ public:
 		return in.Ok();
 	}
 
+	// 02-084. Synced scenarios subscribe for the lifetime of their LuaRules VM.
+	// OnUnitBuiltPercentage(team, defID or -1, healthFraction, callback) -> token
+	void PushLua(lua_State* L) override {
+		LuaPushRawNamedCFunc(L, "OnUnitBuiltPercentage", RegisterWatch);
+		LuaPushRawNamedCFunc(L, "CancelBuiltPercentage", CancelWatch);
+	}
+
 private:
+	static constexpr const char* WATCHES = "KT1.Lifecycle.buildCallbacks";
+	std::map<int, LC::BuildWatch> watches;
+	int nextToken = 0;
+
+	static Lifecycle* WatchOwner(lua_State* L) {
+		if (!luaRules || CLuaHandle::GetHandle(L) != &luaRules->syncedLuaHandle) return nullptr;
+		auto* r = static_cast<Lifecycle*>(Registry::Get().Find(NAME));
+		return r && r->Enabled() ? r : nullptr;
+	}
+
+	static int RegisterWatch(lua_State* L) {
+		auto* r = WatchOwner(L);
+		if (!r) return 0;
+		const int team = luaL_checkint(L, 1);
+		const int def = luaL_checkint(L, 2);
+		const float fraction = luaL_checknumber(L, 3);
+		luaL_argcheck(L, teamHandler.IsValidTeam(team), 1, "invalid team");
+		luaL_argcheck(L, def == -1 || unitDefHandler->IsValidUnitDefID(def), 2, "invalid definition");
+		luaL_argcheck(L, fraction >= 0 && fraction <= 1, 3, "expected fraction in [0,1]");
+		luaL_checktype(L, 4, LUA_TFUNCTION);
+		lua_getfield(L, LUA_REGISTRYINDEX, WATCHES);
+		if (!lua_istable(L, -1)) {
+			r->watches.clear();
+			lua_pop(L, 1);
+			lua_newtable(L);
+			lua_pushvalue(L, -1);
+			lua_setfield(L, LUA_REGISTRYINDEX, WATCHES);
+		}
+		const int token = ++r->nextToken;
+		r->watches.emplace(token, LC::BuildWatch{team, def, fraction, {}});
+		lua_pushvalue(L, 4);
+		lua_rawseti(L, -2, token);
+		lua_pushinteger(L, token);
+		return 1;
+	}
+
+	static int CancelWatch(lua_State* L) {
+		auto* r = WatchOwner(L);
+		if (!r) return 0;
+		const int token = luaL_checkint(L, 1);
+		lua_getfield(L, LUA_REGISTRYINDEX, WATCHES);
+		const bool removed = lua_istable(L, -1) && r->watches.erase(token);
+		if (removed) {
+			lua_pushnil(L);
+			lua_rawseti(L, -2, token);
+		}
+		lua_pushboolean(L, removed);
+		return 1;
+	}
+
+	void NotifyBuilds(int frame) {
+		const int period = Core::Rate::Every(1.0f);
+		std::vector<std::pair<int, int>> ready;
+		for (auto& [token, watch] : watches) {
+			const int unit = watch.Ready(frame, period, [](int id, int team) {
+				const auto* u = unitHandler.GetUnit(id);
+				return u && !u->isDead && u->team == team && u->maxHealth > 0 ? u->health / u->maxHealth : -1.0f;
+			});
+			if (unit >= 0) ready.emplace_back(token, unit);
+		}
+		if (ready.empty()) return;
+		lua_State* L = luaRules ? luaRules->syncedLuaHandle.GetLuaState() : nullptr;
+		if (!L) { watches.clear(); return; }
+		const int top = lua_gettop(L);
+		lua_getfield(L, LUA_REGISTRYINDEX, WATCHES);
+		if (!lua_istable(L, -1)) { watches.clear(); lua_settop(L, top); return; }
+		// Consume before invoking. A handler may cancel a later entry or register another.
+		for (const auto& [token, unit] : ready) {
+			if (!watches.erase(token)) continue;
+			lua_rawgeti(L, -1, token);
+			lua_pushnil(L);
+			lua_rawseti(L, -3, token);
+			lua_pushinteger(L, unit);
+			if (lua_pcall(L, 1, 0, 0) != 0) {
+				const char* error = lua_tostring(L, -1);
+				LOG_L(L_ERROR, "[KT1] OnUnitBuiltPercentage(%d): %s", unit, error ? error : "callback failed");
+				lua_pop(L, 1);
+			}
+		}
+		lua_settop(L, top);
+	}
+
 	struct Rebuild {
 		int builder;
 		int def;
@@ -200,6 +301,9 @@ private:
 		c.events.ForEachRaised([this, &c](const Event& e) {
 			CUnit* u = unitHandler.GetUnit(e.id);
 			if (u == nullptr || u->isDead) return;
+			if (e.type == EventType::UnitCreated && e.flags && u->unitDef->id == e.def && u->team == e.team) {
+				for (auto& [_, w] : watches) w.Created(e.id, e.team, e.def, c.frame);
+			}
 			Face(c, *u);   // port 02-069: the original faces a structure as it is created, not only when finished
 			Tilt(c, *u);
 			if (e.type != EventType::UnitFinished) return;
@@ -207,6 +311,7 @@ private:
 		});
 		Release(c);
 		if (terrainEvery > 0 && c.frame % terrainEvery == 0) Terrain(c);
+		if (!watches.empty()) c.Write([this, &c]() { NotifyBuilds(c.frame); });
 	}
 
 	void Face(const SimContext& c, CUnit& u) {

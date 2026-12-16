@@ -4,11 +4,33 @@
 #include "Game/KT1/Test/KT1Test.h"
 
 #include "Game/KT1/Core/Lifecycle/Regen.h"
+#include "Game/KT1/Core/Lifecycle/BuildWatch.h"
 #include <cmath>
 #include <map>
 #include <string>
 
 using namespace KT1::Core::Lifecycle;
+
+KT1_CASE("LIFE-BUILD-WATCH", "02-084: trigger filters starts, checks health once a second, and drops recycled ids") {
+	BuildWatch watch{3, 17, 0.5f, {}};
+	watch.Created(1, 2, 17, 1);
+	watch.Created(2, 3, 18, 1);
+	watch.Created(3, 3, 17, 1);
+	watch.Created(4, 3, 17, 2);
+	KT1_CHECK_EQ(watch.starts.size(), 2u);
+	float hp = 0.49f;
+	const auto sample = [&](int, int) { return hp; };
+	KT1_CHECK_EQ(watch.Ready(2, 10, sample), -1);
+	hp = 0.50f;
+	watch.Gone(3);
+	KT1_CHECK_EQ(watch.Ready(11, 10, sample), -1);
+	KT1_CHECK_EQ(watch.Ready(12, 10, sample), 4);
+	watch.Gone(4);
+	KT1_CHECK_EQ(watch.Ready(22, 10, sample), -1);
+	watch.def = -1;
+	watch.Created(5, 3, 18, 23);
+	KT1_CHECK_EQ(watch.Ready(23, 10, sample), 5);
+}
 
 KT1_CASE("LIFE-REGEN", "02-095: per-second rates persist until reverted and commanders never heal twice") {
 	struct Param { std::variant<bool, float> value; };

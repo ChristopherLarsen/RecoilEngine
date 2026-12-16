@@ -23,7 +23,7 @@ namespace KT1::Core::SimHost {
 
 // What each type fills in Event (unlisted fields are -1 or 0).
 enum class EventType : uint8_t {
-	UnitCreated,         // other = builder
+	UnitCreated,         // other = builder; flags = started unfinished
 	UnitFinished,
 	UnitFromFactory,     // other = factory; flags = user orders
 	UnitDestroyed,       // other = attacker; arg = weapon def

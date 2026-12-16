@@ -100,6 +100,7 @@ public:
 	void UnitCreated(const CUnit* u, const CUnit* builder) override {
 		Event e = UnitEvent(EventType::UnitCreated, u);
 		e.other = IdOf(builder);
+		e.flags = u->beingBuilt ? 1 : 0;
 		PushUnit(e, u);
 	}
 	void UnitFinished(const CUnit* u) override { PushUnit(UnitEvent(EventType::UnitFinished, u), u); }
