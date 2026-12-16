@@ -68,11 +68,12 @@ protected:
 		});
 		on("sv-skip", [] { Command("skip +" + std::to_string(static_cast<int>(B::SKIP_SECONDS))); });
 		if (!M::Replay()) return;
-		markFile = M::Config("KardashevReplayFile");
+		markFile = M::LocalReplay();
 		marks.Load(M::Config("KardashevReplayMarks"), markFile);
 		const auto seek = M::Config("KardashevReplaySeek");   // a seek handed over by a restart
 		if (seek.empty()) return;
 		M::SetConfig("KardashevReplaySeek", "");
+		if (markFile.empty() || M::Config("KardashevReplayPath") != markFile) return;
 		int target = 0, pause = 0;
 		if (std::sscanf(seek.c_str(), "%d;%1d", &target, &pause) == 2) StartSeek(static_cast<float>(target), pause == 1);   // DESIGN: argument place or text format
 	}
@@ -104,7 +105,7 @@ protected:
 			Release(ArgNumber(0));
 			lua_pushboolean(L, false);
 			return 1;
-		} else if (name == "line") demoEnded = demoEnded || ArgString(0).find("End of demo reached") != std::string::npos;
+		} else if (name == "line") demoEnded = demoEnded || B::EndNotice(ArgString(0));
 		else if (name == "hidden") since = REFRESH;
 		else if (name == "step") Step(static_cast<int>(ArgNumber(0)));
 		else if (name == "seek") Seek(ArgNumber(0));
@@ -164,6 +165,10 @@ private:
 		}
 	}
 	void Seeking() {
+		if (demoEnded) {
+			seekTo.reset();
+			return;
+		}
 		const float now = M::Seconds();
 		if (!seekSent) {
 			seekSent = true;

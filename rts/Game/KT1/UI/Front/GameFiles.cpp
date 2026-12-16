@@ -167,7 +167,8 @@ void GameFiles::KeepReplay(const std::string& name) {
 		host.Echo("recording " + demo + " named " + name);
 		return host.Toast(T("game.replay_named", One(name)), SAVED);
 	}
-	const std::filesystem::path from = dataDirsAccess.LocateFile(M::Config("KardashevReplayFile"));
+	const std::filesystem::path from = M::LocalReplay();
+	if (from.empty()) return Say("game.save_replay", T("game.replay_failed"));
 	std::error_code failed;
 	const auto to = from.parent_path() / (name + ".sdfz");
 	const bool made = std::filesystem::copy_file(from, to, std::filesystem::copy_options::none, failed);
@@ -267,13 +268,15 @@ void GameFiles::Load(const std::string& file) {
 	host.Restart("load", "app.loading_save", "[GAME]\n{\n\tSaveFile=" + host.InFolder(file) + ";\n\tIsHost=1;\n" + (player.empty() ? std::string() : "\tMyPlayerName=" + player + ";\n") + "}\n");
 }
 
-// Replays while watching (UI-SPEC 9.1): the demo being watched is named in the configuration
 bool GameFiles::RestartReplay(int seconds, bool paused) {
-	const auto path = M::Config("KardashevReplayPath");
-	if (path.empty()) {
+	return StartReplay(M::LocalReplay(), seconds, paused);
+}
+bool GameFiles::StartReplay(const std::string& path, int seconds, bool paused) {
+	if (path.empty() || path.find_first_of(";\r\n") != std::string::npos) {
 		host.Toast(T("game.no_setup"), SAVED);
 		return false;
 	}
+	M::SetConfig("KardashevReplayPath", path);
 	M::SetConfig("KardashevReplaySeek", seconds < 0 ? std::string() : std::to_string(seconds) + (paused ? ";1" : ";0"));
 	host.Echo("restarting replay " + path + (seconds < 0 ? std::string() : " to " + std::to_string(seconds) + " s"));
 	host.Toast(T("replays.opening"), LONG);
@@ -317,9 +320,8 @@ void GameFiles::Watch() {
 	}
 	if (!info->map.empty() && !Facts::Installed(info->map)) return Say("game.load_replay", T("replays.cannot_watch_map", One(info->map)));
 	M::SetConfig("KardashevReplayFile", file);
-	M::SetConfig("KardashevReplayPath", host.InFolder(file));
 	M::SetConfig("KardashevReplayVersion", verdict.played);
-	RestartReplay(-1, false);
+	StartReplay(host.InFolder(file), -1, false);
 }
 
 } // namespace KT1::Front

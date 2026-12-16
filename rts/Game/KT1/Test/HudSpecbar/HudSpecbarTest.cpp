@@ -6,6 +6,8 @@
 using namespace KT1::Core::HudSpecbar;
 
 KT1_CASE("HUD-SPECBAR-SPEED", "steps, slider positions and fractions") {
+	KT1_CHECK(EndNotice("End of demo reached"));
+	KT1_CHECK(!EndNotice("<viewer> End of demo reached") && !EndNotice("End of demo reached?"));
 	KT1_CHECK_EQ(StepIndex(1.0f), NORMAL);
 	KT1_CHECK_EQ(StepIndex(7.0f), 8);
 	KT1_CHECK_EQ(StepSpeed(0), 0.25f);

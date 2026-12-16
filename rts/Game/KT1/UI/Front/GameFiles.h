@@ -37,6 +37,7 @@ private:
 	std::string List(const char* prefix, const char* none, void (GameFiles::*show)());
 	void ShowLoad();
 	void ShowReplays();
+	bool StartReplay(const std::string& path, int seconds, bool paused);
 	void Picked(void (GameFiles::*run)(const File&));
 	void AskLoad(const File& f);
 	void AskDelete(const File& f);

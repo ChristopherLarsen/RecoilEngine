@@ -254,12 +254,12 @@ void GameMenu::Open(int recallVote) {
 		items.push_back({"game.load_title", [this] { files.LoadDialog(); }});
 	}
 	if (several) items.push_back({"game.connection", [] { Core::HudSession::ConnectionAsk::open = true; }});
-	items.push_back({"game.save_replay", [this] { files.SaveReplayDialog(); }, false, replay ? M::Config("KardashevReplayFile").empty() : M::DemoName().empty()});
+	items.push_back({"game.save_replay", [this] { files.SaveReplayDialog(); }, false, replay ? M::LocalReplay().empty() : M::DemoName().empty()});
 	if (replay) {
 		items.push_back({"game.load_replay", [this] { files.ReplayDialog(); }});
 		items.push_back({"game.restart_replay", [this] {
 			host.Confirm(T("game.restart_replay"), T("game.restart_replay_text"), T("game.restart"), [this] { files.RestartReplay(-1, false); });
-		}, false, M::Config("KardashevReplayPath").empty()});
+		}, false, M::LocalReplay().empty()});
 	}
 	items.push_back({"game.options", [this] {
 		menuReturn = true;

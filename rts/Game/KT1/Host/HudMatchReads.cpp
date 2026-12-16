@@ -16,7 +16,9 @@
 #include "Lua/LuaRulesParams.h"
 #include "Lua/LuaUtils.h"
 #include "Map/MapInfo.h"
+#include "Net/GameServer.h"
 #include "Net/Protocol/NetProtocol.h"
+#include "System/FileSystem/FileHandler.h"
 #include "System/LoadSave/DemoRecorder.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -114,6 +116,12 @@ int MyPlayer() { return gu->myPlayerNum; }
 bool Spectating() { return gu->spectating; }
 bool FullView() { return gu->spectatingFullView; }
 bool Replay() { return gameSetup->hostDemo; }
+std::string LocalReplay() {
+	// A remote viewer receives the host's path in the script. Only the
+	// server that opened the demo can resolve that filename locally.
+	if (!Replay() || gameServer == nullptr || gameSetup->demoName.empty()) return {};
+	return CFileHandler::GetFileAbsolutePath(gameSetup->demoName, SPRING_VFS_PWD_ALL);
+}
 bool Cheating() { return gs->cheatEnabled; }
 bool Paused() { return gs->paused; }
 float WantedSpeed() { return gs->wantedSpeedFactor; }

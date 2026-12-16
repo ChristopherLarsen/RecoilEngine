@@ -136,7 +136,7 @@ private:
 	}
 	// the length of the recording being watched, for the replay bar; nothing: not known
 	int ReplayLength() {
-		const auto file = M::Config("KardashevReplayFile");
+		const auto file = M::LocalReplay();
 		const auto info = file.empty() ? std::nullopt : Front::ReadDemo(file);
 		if (!info || info->length <= 0 || (!info->map.empty() && info->map != M::MapName())) return 0;
 		LOG("[REPLAYBAR] length %d s from %s", info->length, file.c_str());
