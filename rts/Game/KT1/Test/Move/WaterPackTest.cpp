@@ -25,6 +25,14 @@ KT1_CASE("MOVE-WATERPACK-SWITCH", "an amphibious unit goes to the seabed at its 
 	KT1_CHECK(!NextOnSeabed(true, 0.0f, 0.0f));
 }
 
+KT1_CASE("MOVE-WATERPACK-CURRENT", "a fresh spawn and an idle relocation use the current terrain for both layer and speed") {
+	const float sw = 2.4f;   // t2_land_amph_x, elmos
+	KT1_CHECK(SeabedAtHeight(-3.0f, sw));
+	KT1_CHECK_EQ(WaterSpeedFactor(SeabedAtHeight(-sw, sw), false, 0.9f), 0.9f * 0.9f);
+	KT1_CHECK_EQ(WaterSpeedFactor(SeabedAtHeight(-2.0f, sw), false, 0.9f), 1.0f);
+	KT1_CHECK(!SeabedAtHeight(0, 0) && SeabedAtHeight(-0.1f, 0));
+}
+
 KT1_CASE("MOVE-WATERPACK-SHORE", "a land-only unit with wade depth 0 stops at the shoreline; a wade depth lets it in that far") {
 	KT1_CHECK(!WaterBlocksLand(0.0f, 0.0f));      // dry ground
 	KT1_CHECK(WaterBlocksLand(0.01f, 0.0f));      // the first water blocks it

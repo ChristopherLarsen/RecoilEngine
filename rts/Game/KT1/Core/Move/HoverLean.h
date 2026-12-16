@@ -9,8 +9,7 @@
 // WOBBLE_RETAIN. Guards: maxAccel <= 0 or slope == 0 make the lean target zero (the original divides by zero
 // there); factor == 0 zeroes the wobble target; speed <= 0 zeroes the acceleration and, via the velocity cap,
 // the velocity. The state is x/z only: the y tilt and wobble targets are identically zero in the original and
-// never exist here. prevVel is bookkeeping for the caller (dv = velocity - prevVel, then store the velocity);
-// Step does not touch it. Our values are near the original's, never equal.
+// never exist here. StepFrame tracks the previous engine velocity and converts the change for Step.
 
 #ifndef KT1_CORE_MOVE_HOVER_LEAN_H
 #define KT1_CORE_MOVE_HOVER_LEAN_H
@@ -85,6 +84,16 @@ inline void Step(State& s, float dvx, float dvz, int tick, float slope, float ma
 	CapLen(s.wobVelX, s.wobVelZ, wspeed);
 	s.wobOffX = s.wobOffX * WOBBLE_RETAIN + s.wobVelX;
 	s.wobOffZ = s.wobOffZ * WOBBLE_RETAIN + s.wobVelZ;
+}
+
+// The lean law takes the velocity change in a reference tick divided by acceleration per second.
+// Engine dv over one frame and baked maxAcc both carry the same elmos/frame² conversion. Their
+// ratio is acceleration share, so multiply by the tick duration once to recover the law's input.
+inline void StepFrame(State& s, float vx, float vz, int frame, float slope, float maxAccel, float wobFactor, float wobSpeed) {
+	constexpr float TICK_S = 0.1f;   // REQ CMD-002 v3 R1: seconds in one reference tick
+	Step(s, (vx - s.prevVelX) * TICK_S, (vz - s.prevVelZ) * TICK_S, frame, slope, maxAccel, wobFactor, wobSpeed);
+	s.prevVelX = vx;
+	s.prevVelZ = vz;
 }
 
 } // namespace KT1::Core::Move::HoverLean

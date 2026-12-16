@@ -18,6 +18,21 @@ KT1_CASE("HOVER-LEAN", "slope 0.525 over maxAccel 10.5 with dv (2,-1): tilt (0.1
 	KT1_CHECK(std::fabs(s.tiltX - 0.3611f) < 1e-4f);
 }
 
+KT1_CASE("HOVER-LEAN-FRAME", "the same baked acceleration share produces the same tilt at 10 and 30 Hz") {
+	// t1_eng_y at maximum acceleration: 3.8 map units/s², so the reference tick gains 0.38 map units/s.
+	State reference;
+	Step(reference, 0.38f, -0.19f, 1, 0.5f, 3.8f, 0.015f, 0.015f);
+	KT1_CHECK(std::fabs(reference.tiltX - 0.09975f) < 1e-6f);
+	for (float fps : {10.0f, 30.0f}) {
+		State s;
+		const float accel = 3.8f * 8 / (fps * fps);
+		StepFrame(s, accel, -accel / 2, 1, 0.5f, accel, 0.015f, 0.015f);
+		KT1_CHECK(std::fabs(s.tiltX - reference.tiltX) < 1e-6f && std::fabs(s.tiltZ - reference.tiltZ) < 1e-6f);
+		StepFrame(s, accel, -accel / 2, 2, 0.5f, accel, 0.015f, 0.015f);
+		KT1_CHECK(std::fabs(s.tiltX - reference.tiltX * TILT_RETAIN) < 1e-6f);
+	}
+}
+
 KT1_CASE("HOVER-LEAN-WOBBLE", "factor 0.1, speed 0.01: no re-roll on tick 1, re-roll on tick 6 inside [-0.1, 0.1]; over 120 steps the velocity stays within the speed and moves by at most the capped acceleration each step, everything finite") {
 	State s;
 	s.rng = 12345u;

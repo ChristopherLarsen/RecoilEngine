@@ -2511,7 +2511,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		if (!md->FloatOnWater())
 			topSpeed *= md->GetDepthMod(terrain);
 		// hover units over water; amphibious units on the sea floor (their layer, MOV-009 R8)
-		const bool inWaterLayer = (md->speedModClass == MoveDef::Hover)? KT1::Core::Move::LayerTransition::Wet(terrain, layerChangeOffset): OnSeabed();
+		const bool inWaterLayer = (md->speedModClass == MoveDef::Hover)? KT1::Core::Move::LayerTransition::Wet(terrain, layerChangeOffset): KT1::Core::Move::SeabedAtHeight(terrain, seabedSwitchDepth);
 
 		topSpeed *= KT1::Core::Move::WaterSpeedFactor(inWaterLayer, submarine || md->speedModClass == MoveDef::Ship, waterSpeedFactor); // KT1 hook: Q-WATERPACK
 	}
@@ -3402,10 +3402,7 @@ const char* CSupComGroundMoveType::GetLayerName() const
 
 bool CSupComGroundMoveType::OnSeabed() const
 {
-	if (seabedSwitchDepth <= 0.0f)
-		return (CGround::GetHeightReal(owner->pos.x, owner->pos.z) < 0.0f);
-
-	return onSeabed;
+	return KT1::Core::Move::SeabedAtHeight(CGround::GetHeightReal(owner->pos.x, owner->pos.z), seabedSwitchDepth); // KT1 hook: Q-WATERPACK
 }
 
 bool CSupComGroundMoveType::LayerTransitionActive() const
@@ -3597,13 +3594,8 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 
 	// hover lean + wobble (03-064): one motion step, hover only, before it is applied below; dv is this step's
 	// velocity change against the stored previous velocity, which then takes the current one
-	if (hover) {
-		const float dvx = owner->speed.x - hoverLean.prevVelX;
-		const float dvz = owner->speed.z - hoverLean.prevVelZ;
-		KT1::Core::Move::HoverLean::Step(hoverLean, dvx, dvz, gs->frameNum, hoverLeanSlope, hoverLeanMaxAccel, hoverLeanWobbleFactor, hoverLeanWobbleSpeed);
-		hoverLean.prevVelX = owner->speed.x;
-		hoverLean.prevVelZ = owner->speed.z;
-	}
+	if (hover)
+		KT1::Core::Move::HoverLean::StepFrame(hoverLean, owner->speed.x, owner->speed.z, gs->frameNum, hoverLeanSlope, hoverLeanMaxAccel, hoverLeanWobbleFactor, hoverLeanWobbleSpeed); // KT1 hook: HoverLean (03-065)
 
 	// footprint corners: front right, front left, rear right, rear left
 	float3 corners[4] = {pos + fOff + rOff, pos + fOff - rOff, pos - fOff + rOff, pos - fOff - rOff};
@@ -3742,7 +3734,7 @@ bool CSupComGroundMoveType::Update()
 		LOG("[SupComYield] f=%d unit %d on impassable squares: moved in its update (%.2f, %.2f) to (%.1f, %.1f) brk %d ho %d blk %d", gs->frameNum, owner->id, owner->pos.x - updStart.x, owner->pos.z - updStart.z, owner->pos.x, owner->pos.z, int(scBraking), scHandoverFrames, scBlockedFrames);
 	dbgEndPos = owner->pos;
 
-	// MOV-009 R8: Land -> Seabed at the switch depth, back to Land as the depth falls to zero
+	// Keep the saved layer snapshot current. Live queries also work before this first update (03-074).
 	if (seabedSwitchDepth > 0.0f) {
 		SupComMoveTimers::Section st(SupComMoveTimers::GSeabed);
 		const float depth = -CGround::GetHeightReal(owner->pos.x, owner->pos.z);

@@ -2,7 +2,7 @@
 // KT1 Core: the water pack (Q-WATERPACK). No engine include: tested engine-free (Test/Move).
 // Three rules the per-unit water keys drive:
 //  - an amphibious unit changes layer between Land and Seabed at its own depth (customParams
-//    supcom_seabed_switch_depth, from profile.move.seabed_switch_depth); back to Land at depth zero (MOV-009 R8);
+//    supcom_seabed_switch_depth, from profile.move.seabed_switch_depth); back to Land above it (MOV-009 R8);
 //  - a land-only unit may enter water up to its wade depth (movedef maxWaterDepth, from profile.move.wade_depth);
 //    0 means it stops at the shoreline;
 //  - a hover or amphibious unit in water or on the seabed moves at its factor times its land speed
@@ -23,6 +23,11 @@ inline bool NextOnSeabed(bool onSeabed, float depth, float switchDepth) {
 		return depth > 0.0f;
 	(void)onSeabed;
 	return depth >= switchDepth;
+}
+
+// Layer queries can precede the first move update, or follow a position change while idle.
+inline bool SeabedAtHeight(float terrainHeight, float switchDepth) {
+	return NextOnSeabed(false, -terrainHeight, switchDepth);
 }
 
 // does water of this depth block a land unit with this wade depth (0: blocked at the shoreline)
