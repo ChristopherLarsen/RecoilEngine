@@ -82,7 +82,7 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 	const bool live = u && (gu->spectatingFullView || u->allyteam == gu->myAllyTeam) && u->unitDef == d;
 	// 06-093: compare the aggregate for each visible overlay category.
 	const auto dps = [](const WeaponDef* w) {
-		return w->damages.GetDefault() * w->salvosize * w->projectilespershot / std::max(w->reload, 0.01f);
+		return w->damages.GetDefault() * HudUnits::DisplaySalvo(*w) * w->projectilespershot / std::max(w->reload, 0.01f);
 	};
 	const auto roleOf = [](const WeaponDef* w) {
 		const auto p = [&](const char* key) {

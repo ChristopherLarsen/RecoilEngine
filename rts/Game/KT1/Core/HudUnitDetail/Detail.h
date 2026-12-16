@@ -25,6 +25,7 @@ struct WeaponRow { std::string name, type; float damage, shots, reload, range, d
 inline std::vector<WeaponRow> Weapons(const Def& d) {
 	std::vector<WeaponRow> out;
 	for (const auto& w: d.weapons) {
+		if (w.shield > 0.0f) continue;   // same as the build card, shown under regeneration
 		const float shots = static_cast<float>(w.salvo) * static_cast<float>(w.projectiles);
 		const float reload = std::max(w.reload, 0.01f);   // DESIGN: not by zero
 		out.push_back({!w.description.empty() ? w.description : !w.name.empty() ? w.name : "Weapon", w.damageType.empty() ? "kinetic" : w.damageType,
@@ -48,8 +49,13 @@ inline std::vector<Row> Regen(const Def& d) {
 	const auto number = [&](const char* key) { return d.Number(key).value_or(0.0f); };
 	add("Regeneration", d.autoHeal, "/s");
 	add("Idle regeneration", d.idleAutoHeal, "/s");
-	if (number("shd_max_health") > 0.0f) {
-		add("Shield capacity", number("shd_max_health"), "");
+	float shield = number("shd_max_health");
+	if (shield <= 0.0f) {
+		shield = 0.0f;
+		for (const auto& w: d.weapons) shield += std::max(0.0f, w.shield);
+	}
+	if (shield > 0.0f) {
+		add("Shield capacity", shield, "");
 		add("Shield regeneration", number("shd_regen_rate"), "/s");
 		add("Shield regeneration delay", number("shd_regen_delay"), " s");
 		add("Shield recharge time", number("shd_recharge_time"), " s");

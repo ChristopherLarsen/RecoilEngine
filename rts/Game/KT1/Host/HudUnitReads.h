@@ -8,9 +8,13 @@
 #include "Game/KT1/Core/HudKit/UnitText.h"
 #include "HudKit.h"
 
+struct WeaponDef;
+
 namespace KT1::HudUnits {
 
 using Def = Core::HudKit::Def;
+
+int DisplaySalvo(const WeaponDef& def);                 // number shown on the build card, details and overlays
 
 const Def* Find(int def);                               // UnitDefs[id]; null: none. The reference lives for the match
 const Def* Named(const std::string& name);

@@ -22,6 +22,13 @@ inline int32_t BeamIntervalSteps(float delaySeconds) {
 	return Rate::Every((intervalTicks + 1) / 10.5) - 1;
 }
 
+// One activation in the HUD. The first frame counts immediately, including
+// when the active window ends before the next scheduled event.
+inline int32_t DisplayPulses(float activeSeconds, float delaySeconds) {
+	const int32_t frames = std::max(1, static_cast<int32_t>(activeSeconds * Rate::StepsPerSecond()));
+	return 1 + (frames - 1) / (BeamIntervalSteps(delaySeconds) + 1);
+}
+
 // how a finished check lands against the current target (the original's Hit=0, Miss=1, Irrelevant=2):
 // a hit on the target itself outranks everything; any other stop by a projectile or shield is
 // irrelevant to this shot; anything else is a clean miss

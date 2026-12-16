@@ -15,6 +15,10 @@ KT1_CASE("HUD-DETAIL-ROWS", "weapons, regeneration, armour, economy and queue ro
 	w.range = 160.0f;
 	w.salvo = 3;
 	d.weapons.push_back(w);
+	w.shield = 500.0f;
+	d.weapons.push_back(w);
+	KT1_CHECK_EQ(Weapons(d).size(), size_t(1));
+	KT1_CHECK(Regen(d).size() == 1 && Regen(d).front().second == "500");
 	KT1_CHECK(WeaponsRml(d).find("Damage 10 x 3, reload 2s, range 20, kinetic, 15 dps") != std::string::npos);
 	d.autoHeal = 2.0f;
 	d.params = {{"shd_max_health", "500"}, {"shd_regen_rate", "0"}, {"eco_production_mass", "1.5"}, {"cmb_armour_class", "tank"}};

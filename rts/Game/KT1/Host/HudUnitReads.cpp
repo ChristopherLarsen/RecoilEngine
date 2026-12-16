@@ -50,12 +50,14 @@
 #include "Sim/Units/UnitTypes/Factory.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include "Game/KT1/Core/Projectiles/BeamCadence.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/Input/KeyInput.h"
 
 #include <SDL_keycode.h>
 #include <SDL_mouse.h>
 
+#include <cstdlib>
 #include <unordered_map>
 
 namespace KT1::HudUnits {
@@ -131,7 +133,7 @@ Def Make(const UnitDef& d) {
 		row.shield = w.def->shieldPower;
 		row.reload = w.def->reload;
 		row.range = w.def->range;
-		row.salvo = w.def->salvosize;
+		row.salvo = DisplaySalvo(*w.def);
 		row.projectiles = w.def->projectilespershot;
 		if (const auto type = w.def->customParams.find("damage_type"); type != w.def->customParams.end()) row.damageType = type->second;
 		out.weapons.push_back(std::move(row));
@@ -184,6 +186,13 @@ bool MayOrder(lua_State* L) {
 }
 
 } // namespace
+
+int DisplaySalvo(const WeaponDef& def) {
+	if (def.type != "BeamLaser" || def.beamburst) return def.salvosize;
+	const auto at = def.customParams.find("beam_interval");
+	if (at == def.customParams.end() || !Core::Rate::IsSet()) return def.salvosize;
+	return Core::Projectiles::DisplayPulses(def.beamtime, static_cast<float>(std::atof(at->second.c_str())));
+}
 
 const Def* Find(int id) {
 	auto& cache = Defs();
