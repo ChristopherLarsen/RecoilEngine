@@ -10,6 +10,7 @@
 #ifndef KT1_CORE_MOVE_RAISEDPLATFORM_H
 #define KT1_CORE_MOVE_RAISEDPLATFORM_H
 
+#include <algorithm>
 #include <cmath>
 
 namespace KT1::Core::Move {
@@ -38,6 +39,12 @@ inline float Lift(const float* quads, int n, float ox, float oz, float x, float 
 		return yOnLeft + (yOnRight - yOnLeft) * xBlend;
 	}
 	return 0.0f;
+}
+
+// 03-056: SolidObject tests height against bare ground (or water for a hover).
+// Deck height belongs to the deliberate lift along with footprint and hover offsets.
+inline float ContactLift(float snapped, float ground, bool hover) {
+	return std::max(0.0f, snapped - (hover ? std::max(ground, 0.0f) : ground));
 }
 
 // one platform candidate: its centre offset from the mover (dx,dy,dz) and whether it may be picked

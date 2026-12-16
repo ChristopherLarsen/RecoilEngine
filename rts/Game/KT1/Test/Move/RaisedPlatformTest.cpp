@@ -7,6 +7,15 @@
 
 using namespace KT1::Core::Move;
 
+KT1_CASE("MOVE-PLATFORM-CONTACT", "03-056 deliberate deck height must not turn a grounded unit airborne") {
+	const float ground = 10.0f;
+	const float deck = ground + 4.0f;
+	KT1_CHECK_EQ(deck - ContactLift(deck, ground, false), ground);
+	KT1_CHECK_EQ(ContactLift(4.0f, -8.0f, true), 4.0f);
+	KT1_CHECK_EQ(ContactLift(-6.0f, -8.0f, false), 2.0f);
+	KT1_CHECK_EQ(ContactLift(9.0f, ground, false), 0.0f);
+}
+
 KT1_CASE("MOVE-RAISED-PLATFORM", "a flat deck lifts its centre by the deck height and nothing outside; a ramp lifts midway and nothing at the low edge, the first of two overlapping quads wins; the pick takes the nearest immobile, alive owner with quads and none when there is none") {
 	// flat deck at owner (100, 100): every vertex at height 4.02
 	const float deck[] = {-8.0f, -12.0f, 4.02f, 8.0f, -12.0f, 4.02f, -8.0f, 14.0f, 4.02f, 8.0f, 14.0f, 4.02f};

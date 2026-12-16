@@ -3642,11 +3642,8 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 	};
 
 	float hMean = 0.0f;
-	float hMin = CGround::GetHeightReal(pos.x, pos.z);
-	// centre sample: hover clamps to the water surface first, then the deck lift joins it, so
-	// contactLift below is measured against the deck
-	hMin = (hover? std::max(hMin, 0.0f): hMin) + platLift(pos.x, pos.z);
-	const float hMinCentre = hMin;
+	const float centreGround = CGround::GetHeightReal(pos.x, pos.z);
+	float hMin = (hover? std::max(centreGround, 0.0f): centreGround) + platLift(pos.x, pos.z);
 	float hMax = hMin;
 
 	for (float3& c: corners) {
@@ -3671,8 +3668,7 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 
 	// the hover height and the footprint's height above the surface under the centre are contact, not flight: an
 	// object the engine thinks is in the air gets no terrain collision response and is not avoided by other units
-	const float centreSurface = hMinCentre;   // the clamped (hover) centre plus any deck lift (03-056)
-	contactLift = std::max(0.0f, owner->pos.y - centreSurface);
+	contactLift = KT1::Core::Move::ContactLift(owner->pos.y, centreGround, hover);
 
 	if (owner->upright)
 		return;
