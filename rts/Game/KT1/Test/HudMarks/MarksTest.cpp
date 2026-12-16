@@ -41,7 +41,7 @@ KT1_CASE("MARKS-LINKS", "a giver links to what takes its bonus, touching and of 
 	Adjacent power{true, true, false, 0.0f, 0.0f, 0.2f, 0.0f, 1.0f, 1.0f};
 	Adjacent user{true, false, false, 0.0f, 0.0f, 0.0f, 5.0f, 1.0f, 1.0f};
 	KT1_CHECK_EQ(Links({At(1, 0.0f, power), At(2, 2.0f, user)}, 1.0f).size(), 1u);
-	KT1_CHECK_EQ(Links({At(1, 0.0f, power), At(2, 3.0f, user)}, 1.0f).size(), 1u);
+	KT1_CHECK_EQ(Links({At(1, 0.0f, power), At(2, 3.0f, user)}, 1.0f).size(), 0u);
 	KT1_CHECK_EQ(Links({At(1, 0.0f, power), At(2, 3.5f, user)}, 1.0f).size(), 0u);
 	KT1_CHECK_EQ(Links({At(1, 0.0f, power), At(2, 2.0f, user, 1)}, 1.0f).size(), 0u);
 	auto corner = At(2, 2.0f, user);
@@ -50,6 +50,20 @@ KT1_CASE("MARKS-LINKS", "a giver links to what takes its bonus, touching and of 
 	const auto both = Links({At(10, 0.0f, power), At(2, 2.0f, user), At(-1, -2.0f, power), At(9, -4.0f, user)}, 1.0f);
 	KT1_CHECK_EQ(both.size(), 2u);
 	KT1_CHECK(both[0].from == 10 && both[1].from == -1);
+}
+
+KT1_CASE("MARKS-ADJ-SIZES", "links read the applicable size from roster bonus lists") {
+	Adjacent storage, plant;
+	storage.energy = KT1::Core::EconomyRules::Adjacency::ReadSizes("0.25,0,0.1");
+	storage.hx = storage.hz = 2;
+	plant.makesEnergy = true;
+	plant.hx = plant.hz = 1;
+	KT1_CHECK_EQ(Links({At(1, 0, storage), At(2, 3.5f, plant)}, 1).size(), 1u);
+	auto partial = At(2, 3.5f, plant);
+	partial.z = 1.5f;
+	KT1_CHECK(Links({At(1, 0, storage), partial}, 1).empty());
+	plant.hx = plant.hz = 2;
+	KT1_CHECK(Links({At(1, 0, storage), At(2, 4, plant)}, 1).empty());
 }
 
 KT1_CASE("MARKS-COMBAT", "a cell's heat rises to 1 and fades to nothing over its life") {

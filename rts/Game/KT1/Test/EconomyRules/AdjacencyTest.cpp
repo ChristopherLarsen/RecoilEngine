@@ -64,12 +64,18 @@ Structure At(float x, float z) {
 
 } // namespace
 
-KT1_CASE("ECOR-ADJ-TOUCH", "sides face with at most the gap between them and overlap; corners do not count") {
+KT1_CASE("ECOR-ADJ-TOUCH", "a full edge must fit and a whole cell of clearance breaks contact") {
 	KT1_CHECK(Touching(At(0, 0), At(2, 0), 0));
 	KT1_CHECK(Touching(At(0, 0), At(0, -2), 0));
-	KT1_CHECK(Touching(At(0, 0), At(3, 0), 1));
+	KT1_CHECK(!Touching(At(0, 0), At(3, 0), 1));
+	KT1_CHECK(Touching(At(0, 0), At(2.5f, 0), 1));
 	KT1_CHECK(!Touching(At(0, 0), At(3.001f, 0), 1));
-	KT1_CHECK(Touching(At(0, 0), At(2, 1.999f), 0));
+	KT1_CHECK(!Touching(At(0, 0), At(2, 1.999f), 0));
+	auto wide = At(0, 0);
+	wide.hz = 2;
+	KT1_CHECK(Touching(wide, At(2, 1), 0));
+	KT1_CHECK(Touching(At(2, 1), wide, 0));
+	KT1_CHECK(!Touching(wide, At(2, 1.5f), 0));
 	KT1_CHECK(!Touching(At(0, 0), At(2, 2), 0));          // a corner
 	KT1_CHECK(!Touching(At(0, 0), At(3, 3), 1));          // diagonally across the gap
 	KT1_CHECK(!Touching(At(0, 0), At(1, 0), 0));          // overlapping footprints
@@ -144,6 +150,20 @@ KT1_CASE("ECOR-ADJ-REACH", "only structures near the one that changed are writte
 	a.Reset(none);
 	a.Add(1, 0, 0, 80, 80, 1, log.Set());
 	KT1_CHECK(!a.Any() && log.Take().empty() && a.All().empty());
+}
+
+KT1_CASE("ECOR-ADJ-FACING", "turning a non-square structure changes which sides can receive the bonus") {
+	auto defs = Defs();
+	defs[MAKER].depth = 4;
+	Adjacency a;
+	a.Reset(defs);
+	Log log;
+	a.Add(1, STORE, 0, 0, 0, 0, log.Set());
+	a.Add(2, MAKER, 0, 24, 0, 0, log.Set());
+	KT1_CHECK_EQ(a.Bonus(a.All().at(2), 0).mass, 1.0f);
+	a.Remove(2, 0, log.Set());
+	a.Add(2, MAKER, 0, 24, 0, 0, log.Set(), true);
+	KT1_CHECK_EQ(a.Bonus(a.All().at(2), 0).mass, 1.5f);
 }
 
 KT1_CASE("ECOR-ADJ-SIZE", "a bonus is picked by the receiver size class; build and reload go only to those who use them") {

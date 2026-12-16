@@ -239,9 +239,10 @@ void System::Factors(int unit, const CR::Adjacency::Factors& f) {
 void System::Add(int unit, int def, float gap) {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	// UnitGiven also fires for incomplete sites. UnitFinished registers them later.
-	if (u == nullptr || u->beingBuilt) return;
+	if (u == nullptr || u->beingBuilt || !u->unitDef->IsImmobileUnit()) return;
+	const bool turned = (static_cast<int>(u->buildFacing) % 2) != 0;
 	adjacency.Add(unit, def, u->team, u->pos.x, u->pos.z, gap,
-		[this](int id, const CR::Adjacency::Factors& f) { Factors(id, f); });
+		[this](int id, const CR::Adjacency::Factors& f) { Factors(id, f); }, turned);
 }
 
 void System::Remove(int unit, float gap) {

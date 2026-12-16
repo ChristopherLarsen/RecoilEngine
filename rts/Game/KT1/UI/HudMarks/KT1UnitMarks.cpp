@@ -33,7 +33,7 @@ using Rgb = std::array<float, 3>;
 using Relation = HudMarks::Relation;
 
 constexpr float MU = 8.0f;                         // REQ OUT-0001: elmos a map unit
-constexpr float GAP = 1.0f;                        // PLACEHOLDER: cells between neighbours (OUT-TBD-ADJ)
+constexpr float GAP = 1.0f;                        // 09-002: exclusive tolerance in map units
 constexpr float REFRESH = 0.5f;                    // DESIGN: seconds between structure scans while shown
 constexpr float LINK_LIFT = 6.0f, ASSIST_LIFT = 4.0f;   // DESIGN: elmos above the ground
 constexpr size_t LINK_MAX = 400;                   // DESIGN
@@ -82,13 +82,13 @@ Look ReadLook() {
 C::Adjacent ReadAdjacent(int def) {
 	C::Adjacent out;
 	const auto* d = U::Find(def);
-	if (d == nullptr) return out;
+	if (d == nullptr || !d->immobile) return out;
 	const auto n = [&](const char* key, float other) { return d->Number(key).value_or(other); };
-	out.energy = n("adj_energy_production", 0.0f);
-	out.mass = n("adj_mass_production", 0.0f);
-	out.upkeep = n("adj_upkeep_energy", 0.0f);
-	out.makesEnergy = n("eco_production_energy", 0.0f) > 0.0f;
-	out.makesMass = n("eco_production_mass", 0.0f) > 0.0f;
+	out.energy = Core::EconomyRules::Adjacency::ReadSizes(d->Param("adj_energy_production").c_str());
+	out.mass = Core::EconomyRules::Adjacency::ReadSizes(d->Param("adj_mass_production").c_str());
+	out.upkeep = Core::EconomyRules::Adjacency::ReadSizes(d->Param("adj_upkeep_energy").c_str());
+	out.makesEnergy = d->Param("adj_gets_energy") != "0" && n("eco_production_energy", 0.0f) > 0.0f;
+	out.makesMass = d->Param("adj_gets_mass") != "0" && n("eco_production_mass", 0.0f) > 0.0f;
 	out.upkeepUsed = n("eco_upkeep_energy", 0.0f);
 	out.hx = n("adj_w", 1.0f) * C::HALF;
 	out.hz = n("adj_d", 1.0f) * C::HALF;
@@ -244,8 +244,12 @@ private:
 		if (!shown && !beams) return;
 		if (clock >= nextScan) {
 			structs.clear();
-			for (const auto& u: HudMarks::Units(L, Joins))
-				if (u.allied && u.built) structs.push_back({u.unit, u.team, u.x / MU, u.z / MU, AdjacentOf(u.def)});
+			for (const auto& u: HudMarks::Units(L, Joins)) {
+				if (!u.allied || !u.built) continue;
+				auto info = AdjacentOf(u.def);
+				if (U::Facing(L, u.unit) % 2 != 0) std::swap(info.hx, info.hz);
+				structs.push_back({u.unit, u.team, u.x / MU, u.z / MU, info});
+			}
 			nextScan = clock + (shown ? REFRESH : BEAM_REFRESH);
 		}
 		auto all = structs;

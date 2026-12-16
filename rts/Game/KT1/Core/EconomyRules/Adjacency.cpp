@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace KT1::Core::EconomyRules::Adjacency {
 
@@ -21,16 +22,38 @@ bool Gave(const Gives& g) {
 
 } // namespace
 
-int SizeClass(const DefInput& d) {
-	return std::clamp(static_cast<int>(std::lround((d.width + d.depth) / 4)) - 1, 0, SIZES - 1);   // DESIGN (2026-12-11): a class per 4 of width + depth
+// "x" for every receiver size, or "a,b,c,d,e" by size class (missing ones repeat the last)
+BySize ReadSizes(const char* at) {
+	BySize out;
+	if (at == nullptr) return out;
+	float last = 0;
+	for (float& x : out.v) {
+		char* end = nullptr;
+		const float read = std::strtof(at, &end);
+		if (end != at) {
+			last = read;
+			at = (*end == ',') ? end + 1 : end;
+		}
+		x = last;
+	}
+	return out;
+}
+
+int SizeClass(float width, float depth) {
+	return std::clamp(static_cast<int>(std::lround((width + depth) / 4)) - 1, 0, SIZES - 1);   // DESIGN (2026-12-11): a class per 4 of width + depth
+}
+
+bool SideContact(float dx, float dz, float ax, float az, float bx, float bz, float gap) {
+	const auto meets = [gap](float separation) {
+		return separation >= -EPS && (separation <= EPS || separation < gap);
+	};
+	const float x = std::fabs(dx), z = std::fabs(dz);
+	return (meets(x - ax - bx) && z <= std::fabs(az - bz) + EPS) ||
+	       (meets(z - az - bz) && x <= std::fabs(ax - bx) + EPS);
 }
 
 bool Touching(const Structure& a, const Structure& b, float gap) {
-	const float dx = std::fabs(a.x - b.x) - (a.hx + b.hx);      // negative: the footprints overlap in x
-	const float dz = std::fabs(a.z - b.z) - (a.hz + b.hz);
-	if (dx >= -EPS && dx <= gap + EPS && dz < -EPS) return true;
-	if (dz >= -EPS && dz <= gap + EPS && dx < -EPS) return true;
-	return false;
+	return SideContact(a.x - b.x, a.z - b.z, a.hx, a.hz, b.hx, b.hz, gap);
 }
 
 // where two giver defs share a code, the higher def id's values stand (the Lua's hash order: correction note C-ECO-R4)
@@ -62,10 +85,11 @@ bool Adjacency::Relevant(int def) const {
 	return def >= 0 && static_cast<size_t>(def) < defs.size() && defs[def].relevant;
 }
 
-bool Adjacency::Place(UnitId unit, int def, int team, float x, float z, Structure& out) {
+bool Adjacency::Place(UnitId unit, int def, int team, float x, float z, bool turned, Structure& out) {
 	if (!any || !Relevant(def)) return false;
 	const DefInput& in = defs[def].in;
 	out = {unit, def, team, x / MAP_UNIT, z / MAP_UNIT, in.width / 2, in.depth / 2};   // DESIGN: half extents
+	if (turned) std::swap(out.hx, out.hz);
 	structures[unit] = out;
 	return true;
 }

@@ -117,23 +117,9 @@ CR::Tech::DefInput TechOf(const UnitDef& def) {
 	return in;
 }
 
-// "x" for every receiver size, or "a,b,c,d,e" by size class (missing ones repeat the last)
 CR::Adjacency::BySize SizesOf(const UnitDef& def, const char* key) {
-	CR::Adjacency::BySize out;
 	const std::string* text = Text(def, key);
-	if (text == nullptr) return out;
-	const char* at = text->c_str();
-	float last = 0;
-	for (float& x : out.v) {
-		char* end = nullptr;
-		const float read = std::strtof(at, &end);
-		if (end != at) {
-			last = read;
-			at = (*end == ',') ? end + 1 : end;
-		}
-		x = last;
-	}
-	return out;
+	return CR::Adjacency::ReadSizes(text != nullptr ? text->c_str() : nullptr);
 }
 
 CR::Adjacency::DefInput AdjacencyOf(const UnitDef& def) {

@@ -69,9 +69,12 @@ struct Factors {
 	float reload = 1;          // times the reload time
 };
 
-int SizeClass(const DefInput& d);   // 0 to SIZES - 1
+BySize ReadSizes(const char* text);
+int SizeClass(float width, float depth);
+inline int SizeClass(const DefInput& d) { return SizeClass(d.width, d.depth); }   // 0 to SIZES - 1
 
-// a side of one footprint faces a side of the other with at most `gap` cells between them and the sides overlap
+// The smaller edge must fit entirely alongside the larger edge. The gap is an exclusive grid tolerance.
+bool SideContact(float dx, float dz, float ax, float az, float bx, float bz, float gap);
 bool Touching(const Structure& a, const Structure& b, float gap);
 
 class Adjacency {
@@ -81,9 +84,9 @@ public:
 	bool Relevant(int def) const;
 
 	// x, z: elmos. set(unit, factors) for each structure whose factors are written, in ascending unit id
-	template<class F> void Add(UnitId unit, int def, int team, float x, float z, float gap, F&& set) {
+	template<class F> void Add(UnitId unit, int def, int team, float x, float z, float gap, F&& set, bool turned = false) {
 		Structure s;
-		if (Place(unit, def, team, x, z, s)) Near(s, gap, set);
+		if (Place(unit, def, team, x, z, turned, s)) Near(s, gap, set);
 	}
 	template<class F> void Remove(UnitId unit, float gap, F&& set) {
 		const auto it = structures.find(unit);
@@ -105,7 +108,7 @@ private:
 		int code = NONE;       // index into the codes
 	};
 
-	bool Place(UnitId unit, int def, int team, float x, float z, Structure& out);
+	bool Place(UnitId unit, int def, int team, float x, float z, bool turned, Structure& out);
 	bool Close(const Structure& n, const Structure& s, float gap) const;
 	template<class F> void Near(const Structure& s, float gap, F&& set) {
 		for (const auto& [unit, n] : structures) {

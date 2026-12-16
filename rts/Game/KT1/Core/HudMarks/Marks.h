@@ -13,6 +13,8 @@
 #include <utility>
 #include <vector>
 
+#include "Game/KT1/Core/EconomyRules/Adjacency.h"
+
 namespace KT1::Core::HudMarks {
 
 constexpr float HALF = 0.5f;              // DESIGN: halves
@@ -44,16 +46,15 @@ inline float MinimapHalf(float cell, float mapX, float pixels) { return std::max
 enum class LinkKind { Energy, Mass, Upkeep };   // in name order
 struct Adjacent {                         // what a structure kind gives and takes
 	bool any = false, makesEnergy = false, makesMass = false;
-	float energy = 0, mass = 0, upkeep = 0, upkeepUsed = 0;
+	EconomyRules::Adjacency::BySize energy, mass, upkeep;
+	float upkeepUsed = 0;
 	float hx = HALF, hz = HALF;           // half the footprint, map units
-	bool Gives() const { return energy > 0.0f || mass > 0.0f || upkeep > 0.0f; }
+	bool Gives() const { return energy.Any() || mass.Any() || upkeep.Any(); }
 };
 struct Structure { int id = 0, team = 0; float x = 0, z = 0; Adjacent info; };   // id below 0: the ghost; x, z in map units
 struct Link { int from = 0, to = 0; LinkKind kind = LinkKind::Energy; };
 inline bool Touching(const Structure& a, const Structure& b, float gap) {
-	constexpr float EPS = 1e-6f;          // DESIGN: float slack
-	const float dx = std::fabs(a.x - b.x) - (a.info.hx + b.info.hx), dz = std::fabs(a.z - b.z) - (a.info.hz + b.info.hz);
-	return (dx >= -EPS && dx <= gap + EPS && dz < -EPS) || (dz >= -EPS && dz <= gap + EPS && dx < -EPS);
+	return EconomyRules::Adjacency::SideContact(a.x - b.x, a.z - b.z, a.info.hx, a.info.hz, b.info.hx, b.info.hz, gap);
 }
 inline std::string LinkName(int id) { return id < 0 ? "ghost" : std::to_string(id); }
 inline std::vector<Link> Links(const std::vector<Structure>& all, float gap) {
@@ -62,9 +63,10 @@ inline std::vector<Link> Links(const std::vector<Structure>& all, float gap) {
 		if (!g.info.Gives()) continue;
 		for (const auto& r: all) {
 			if (&g == &r || r.team != g.team || !Touching(g, r, gap)) continue;
-			if (r.info.makesEnergy && g.info.energy > 0.0f) out.push_back({g.id, r.id, LinkKind::Energy});
-			if (r.info.makesMass && g.info.mass > 0.0f) out.push_back({g.id, r.id, LinkKind::Mass});
-			if (r.info.upkeepUsed > 0.0f && g.info.upkeep > 0.0f) out.push_back({g.id, r.id, LinkKind::Upkeep});
+			const int size = EconomyRules::Adjacency::SizeClass(r.info.hx * 2, r.info.hz * 2);
+			if (r.info.makesEnergy && g.info.energy.v[size] > 0.0f) out.push_back({g.id, r.id, LinkKind::Energy});
+			if (r.info.makesMass && g.info.mass.v[size] > 0.0f) out.push_back({g.id, r.id, LinkKind::Mass});
+			if (r.info.upkeepUsed > 0.0f && g.info.upkeep.v[size] > 0.0f) out.push_back({g.id, r.id, LinkKind::Upkeep});
 		}
 	}
 	std::sort(out.begin(), out.end(), [](const Link& p, const Link& q) {   // ids as text, as the Lua sorted them
