@@ -263,7 +263,11 @@ struct FollowWorld {                  // asked of the caller
 	bool (*unitNear)(void* ctx, const Vec3& pos, float radius) = nullptr;
 };
 
-struct ShotIn { int32_t projectile = -1; const Core::Fx::ShotSample* sample = nullptr; };
+struct ShotIn {
+	int32_t projectile = -1;
+	const Core::Fx::ShotSample* sample = nullptr;
+	bool fresh = false;   // no matching serial in the previous sample
+};
 
 void InitFollower(FollowerState& s, const FollowerConfig& c, int32_t maxProjectiles);
 void ClearFollowerView(FollowerState& s);

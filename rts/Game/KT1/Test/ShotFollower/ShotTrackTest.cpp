@@ -216,6 +216,28 @@ KT1_RATE_CASE("SHOTT-FOG", "an enemy shot is followed only in sight, and starts 
 	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
 }
 
+KT1_RATE_CASE("SHOTT-FOG-REUSE", "a reused id cannot inherit allied visibility, and an unknown owner needs sight") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotSample& m = rig.Shot(0);
+	rig.Step();
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 1);
+	m.ownerAllyTeam = 1;
+	rig.shots[0].fresh = true;   // same owner id and appearance, different snapshot serial
+	FollowStep(rig.state, rig.In(), rig.shots, rig.weaponPointers, rig.world);
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+	m.ownerAllyTeam = -1;
+	rig.Step();
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+	m.seen = 1u;
+	rig.Step();
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 1);
+	ShotEnd old;
+	old.projectile = 1;
+	old.owner = m.owner + 1;
+	EndShot(rig.state, rig.In(), old, rig.world);
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 1);
+}
+
 KT1_RATE_CASE("SHOTT-FOG-END", "a hidden end creates no impact, and switching focus clears old trails") {
 	Rig rig(testCase.StepsPerSecond());
 	ShotSample& m = rig.Shot(2);

@@ -339,7 +339,8 @@ void System::Gather(const DrawContext& ctx) {
 	for (const int id : samples->Ids()) {
 		if (shots.size() >= static_cast<size_t>(std::max(config.track.scan_max, 0))) break;
 		const Core::Fx::ShotSample* s = samples->Current(id);
-		if (s != nullptr && s->piece == 0 && ctx.view.VisibleWeaponProjectile(id)) shots.push_back({id, s});
+		if (s != nullptr && s->piece == 0 && ctx.view.VisibleWeaponProjectile(id))
+			shots.push_back({id, s, samples->Previous(id) == nullptr});
 	}
 }
 

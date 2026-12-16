@@ -226,12 +226,10 @@ void Publisher::Shots(int step, const CoreFx::WorldQuery& world) {
 			s.weaponDef = (wd != nullptr) ? wd->id : -1;
 		}
 		const int owner = static_cast<int>(p->GetOwnerID());
-		if (owner >= 0 && owner < maxUnits) {
-			s.owner = owner;
-			// as gfx_shots: the owner's ally team while the unit is there, else none
-			if (const CUnit* u = unitHandler.GetUnit(owner)) s.ownerAllyTeam = u->allyteam;
-		}
-		s.seen = world.seen(world.ctx, s.pos);
+		if (owner >= 0 && owner < maxUnits) s.owner = owner;
+		// The owner can disappear, change teams or have its id reused while the effect is alive.
+		s.ownerAllyTeam = p->GetAllyteamID();
+		s.seen = world.seen(world.ctx, p->hitscan ? ToVec(p->pos + p->speed) : s.pos);
 		s.piece = p->piece;
 		shots.Put(p->id, SerialOf(shotSerial, p->id), s);
 	}

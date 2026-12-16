@@ -47,7 +47,7 @@ Slot Adopt(Ctx& c, const ShotIn& shot, Core::Fx::RosterKey key) {
 	t.owner[slot] = m.owner;
 	t.recipe[slot] = key;
 	uint16_t flags = 0;
-	Set(flags, TrackFlag::Enemy, m.ownerAllyTeam >= 0 && m.ownerAllyTeam != c.in.allyTeam);
+	Set(flags, TrackFlag::Enemy, m.ownerAllyTeam < 0 || m.ownerAllyTeam != c.in.allyTeam);
 	Set(flags, TrackFlag::New, HasLayers(r));
 	t.flags[slot] = flags;
 	t.pos[slot] = PointOf(m);
@@ -77,7 +77,8 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 	ShotTracks& t = c.s.tracks;
 	const Core::Fx::ShotSample& m = *shot.sample;
 	Slot slot = t.shots.SlotOf(shot.projectile);
-	if (slot != Core::DenseIndex::NONE && t.weaponDef[slot] != m.weaponDef) {     // the engine used the id again
+	if (slot != Core::DenseIndex::NONE && (shot.fresh || t.weaponDef[slot] != m.weaponDef || t.owner[slot] != m.owner)) {
+		// A reused id must never join an old trail or inherit its owner's sight privileges.
 		RemoveTrack(c.s, shot.projectile);
 		slot = Core::DenseIndex::NONE;
 	}
