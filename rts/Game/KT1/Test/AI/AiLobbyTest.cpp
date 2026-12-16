@@ -18,6 +18,18 @@ KT1_CASE("AI-LOBBY", "the AI rows read with their defaults, ranges and unlimited
 		{"ai_naval_expansions", "0"}, {"ai_omni", "0"}};
 	l = ReadLobby(Opt);
 	KT1_CHECK(l.cheatMult == 5.9f && l.buildMult == MULT_MAX && l.tmlRandom == 12.5f && l.land == UNLIMITED && l.naval == 0 && !l.omni);
+	given = {{"ai_cheat_income", "25"}, {"ai_build_multiplier", "75"}, {"ai_land_expansion", "99"},
+		{"ai_naval_expansion", "3"}, {"ai_omniscience", "false"}};
+	l = ReadLobby(Opt);
+	KT1_CHECK(l.cheatMult == 1.25f && l.buildMult == 0.75f && l.land == UNLIMITED && l.naval == 3 && !l.omni);
+	given["ai_cheat_mult"] = "0.5";
+	given["ai_build_mult"] = "1.5";
+	given["ai_land_expansions"] = "0";
+	given["ai_naval_expansions"] = "99999";
+	given["ai_omni"] = "1";
+	l = ReadLobby(Opt);
+	KT1_CHECK(l.cheatMult == 0.5f && l.buildMult == 1.5f && l.land == 0 && l.naval == UNLIMITED && l.omni);
+	KT1_CHECK(LobbyCount("2.5", 4) == 4 && LobbyCount("5x", 3) == 3 && LobbyMult("1x", 2) == 2);
 	KT1_CHECK(LobbyMult("0.1", 1.5f) == MULT_MIN && LobbyMult("x", 2.0f) == 2.0f);
 	KT1_CHECK(ExpandCap(6, UNLIMITED) == 6 && ExpandCap(6, 3) == 3);
 	KT1_CHECK(!NavalBaseAllowed(0, 0) && NavalBaseAllowed(0, 4) && !NavalBaseAllowed(4, 4) && NavalBaseAllowed(9, UNLIMITED));
