@@ -30,6 +30,14 @@ KT1_CASE("ANM-WORK-02", "no value: build power above 0.001 counts as moving; a n
 	KT1_CHECK_EQ(Work::Step(w, true, false, 4, true, 1, 0, 5.5f), (int)WK_PAUSED);    // a value now but none before: no change
 }
 
+KT1_CASE("ANM-BUILDER-ARMS", "22-017 two arms sweep about the same target and hold on pause") {
+	const auto active = Work::ArmPose(1.0f, -0.5f, 0.125f, 0.25f);
+	KT1_CHECK(active.yaw == 1.125f && active.secondYaw == 0.875f);
+	KT1_CHECK(active.pitch == -0.25f && active.secondPitch == -0.75f);
+	const auto still = Work::ArmPose(1.0f, -0.5f, 0.0f, 0.0f);
+	KT1_CHECK(still.yaw == still.secondYaw && still.pitch == still.secondPitch);
+}
+
 KT1_CASE("ANM-FACTORY-RELEASE", "22-004 a release ends with its hold or when the next product takes the pad") {
 	WorkTrack w;
 	w.hasRel = true; w.relT0 = 140;

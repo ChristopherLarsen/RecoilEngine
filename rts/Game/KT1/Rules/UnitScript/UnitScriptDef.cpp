@@ -474,6 +474,10 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	out.hasWork = work != "none" || out.builder;
 	UA::WorkSaved& W = out.work;
 	W.armYaw = in.P("arm_yaw"); W.arm = in.P("arm"); W.act = in.P("act1");
+	if (work == "arm_emit" && in.P("arm_yaw_r") >= 0 && in.P("arm_r") >= 0) {
+		out.secondArmYaw = in.P("arm_yaw_r");
+		out.secondArm = in.P("arm_r");
+	}
 	W.kind = (work.empty() || work == "none") ? UA::WKD_NONE : (work == "dock_service" ? UA::WKD_DOCK : (work == "pad_build" ? UA::WKD_PAD : UA::WKD_OTHER));
 	W.armfix = D.Is1("a_armfix"); W.prel = D.Is1("a_prel"); W.wcyc = D.Is1("a_wcyc"); W.h = h;
 	// 22-004: CFactory::UpdateBuild aligns the product to its exit. Only animate a

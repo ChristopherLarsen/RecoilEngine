@@ -77,7 +77,8 @@ void CKT1UnitScript::WorkBlock(int f) {
 	UA::WorkSaved& M = s.work;
 	UA::WorkTrack& w = M.w;
 	const CUnit* tgt; bool holding, keyNil, hasVal; float key, val;
-	WorkHeld(unit, tgt, holding, keyNil, key, hasVal, val);
+	const CSolidObject* aim;
+	WorkHeld(unit, tgt, aim, holding, keyNil, key, hasVal, val);
 	const float bp = (holding && !hasVal) ? BuildPower(unit) : 1.0f;
 	int st = UA::Work::Step(w, holding, keyNil, key, hasVal, val, bp, s.unit.t);
 	if (M.kind == UA::WKD_NONE) st = UA::WK_IDLE;
@@ -93,22 +94,30 @@ void CKT1UnitScript::WorkBlock(int f) {
 			const float weave = st == UA::WK_ACTIVE ? Rad(UA::Work::WEAVE_DEG) * math::sin(float(f) * UA::Work::WEAVE_RATE) : 0.0f;
 			Turn(M.armYaw, Y, UA::Work::ARM_FIX_SPEED, Rad(UA::Work::FIX_NEUTRAL_DEG) + weave);
 		}
-	} else if (M.armYaw >= 0 && tgt != nullptr && st != UA::WK_IDLE) {
-		const float3 o = unit->pos, m = tgt->midPos;
+	} else if (M.armYaw >= 0 && aim != nullptr && st != UA::WK_IDLE) {
+		const float3 o = unit->pos, m = aim->midPos;
 		const float rel = Wrap(math::atan2(m.x - o.x, m.z - o.z) - s.unit.hd);
 		const float hor = math::sqrt(math::pow(m.x - o.x, 2.0f) + math::pow(m.z - o.z, 2.0f));   // DESIGN: Lua's ^ 2 (pow)
 		// a unit set to a work cycle but with no spinner piece sweeps the arm over the work instead
 		const float weave = (M.wcyc && M.act < 0 && st == UA::WK_ACTIVE) ? Rad(UA::Work::WEAVE_DEG) : 0.0f;
 		const float beat = float(f) * UA::Work::WEAVE_RATE;
-		Turn(M.armYaw, Y, UA::Work::ARM_SPEED, rel + weave * math::sin(beat));
-		if (M.arm >= 0)
-			Turn(M.arm, 0, UA::Work::ARM_SPEED,
-				-math::atan((m.y - (o.y + M.h * UA::Work::ARM_TOP)) / std::max(hor, 1.0f)) + weave * 0.5f * math::cos(beat * 2.0f));   // DESIGN: half the sweep, twice as fast
-	} else if (M.armYaw >= 0 && w.armWas && tgt == nullptr) {
+		const float pitch = -math::atan((m.y - (o.y + M.h * UA::Work::ARM_TOP)) / std::max(hor, 1.0f));
+		const auto pose = UA::Work::ArmPose(rel, pitch, weave * math::sin(beat), weave * 0.5f * math::cos(beat * 2.0f));
+		Turn(M.armYaw, Y, UA::Work::ARM_SPEED, pose.yaw);
+		if (M.arm >= 0) Turn(M.arm, 0, UA::Work::ARM_SPEED, pose.pitch);
+		if (definition->secondArmYaw >= 0) {
+			Turn(definition->secondArmYaw, Y, UA::Work::ARM_SPEED, pose.secondYaw);
+			Turn(definition->secondArm, 0, UA::Work::ARM_SPEED, pose.secondPitch);
+		}
+	} else if (M.armYaw >= 0 && w.armWas && aim == nullptr) {
 		Turn(M.armYaw, Y, UA::Work::ARM_REST_SPEED, 0);
 		if (M.arm >= 0) Turn(M.arm, 0, UA::Work::ARM_REST_SPEED, 0);
+		if (definition->secondArmYaw >= 0) {
+			Turn(definition->secondArmYaw, Y, UA::Work::ARM_REST_SPEED, 0);
+			Turn(definition->secondArm, 0, UA::Work::ARM_REST_SPEED, 0);
+		}
 	}
-	w.armWas = tgt != nullptr;
+	w.armWas = aim != nullptr;
 	if (M.kind == UA::WKD_PAD) {
 		if (tgt != nullptr) {
 			w.visible = tgt->buildProgress;

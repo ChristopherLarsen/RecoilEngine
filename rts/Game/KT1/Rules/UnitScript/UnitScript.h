@@ -124,6 +124,7 @@ private:
 		// pm/work.lua's upgrade, sensor, spinners, dock cranes
 		bool upgrade = false, sensor = false, sensorSpin = false, spinners = false, dock = false;
 		int upgradePiece = -1, sensorPiece = -1;
+		int secondArmYaw = -1, secondArm = -1;   // matched arm_yaw_r and arm_r on dual-arm builders
 		std::vector<int> gaugeBars;     // bottom to top, optional storage indicator
 		float gaugeSpan = 0.0f;
 		std::vector<int32_t> spinPieces, spinAxes;

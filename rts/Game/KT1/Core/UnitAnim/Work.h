@@ -66,6 +66,11 @@ namespace Work {
 		return w.hasRel;
 	}
 	constexpr float RELEASE_ARM_SPEED = 4;  // PARITY: work.lua
+	// Aim both arms at the work, sweeping in opposite phases when the cycle is active.
+	struct ArmAngles { float yaw, pitch, secondYaw, secondPitch; };
+	inline ArmAngles ArmPose(float yaw, float pitch, float sweep, float lift) {
+		return {yaw + sweep, pitch + lift, yaw - sweep, pitch - lift};
+	}
 	constexpr float ARM_SPEED = 6;          // PARITY: work.lua, the arm's Turn speed toward the work
 	constexpr float ARM_REST_SPEED = 2;     // PARITY: work.lua, back to rest
 	constexpr float ARM_FIX_SPEED = 1;      // PARITY: work.lua, the fixed arm

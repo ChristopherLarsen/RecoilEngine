@@ -42,11 +42,30 @@ inline bool ParamIs1(const CUnit* u, const char* name) {   // (Spring.GetUnitRul
 	return f != nullptr && *f == 1.0f;
 }
 // work.lua WorkState: the unit's build target (Spring.GetUnitIsBuilding), else its reclaim, capture or repair order
-inline void WorkHeld(const CUnit* u, const CUnit*& tgt, bool& holding, bool& keyNil, float& key, bool& hasVal, float& val) {
-	tgt = nullptr; holding = false; keyNil = false; key = 0; hasVal = false; val = 0;
-	if (const CBuilder* b = dynamic_cast<const CBuilder*>(u); b != nullptr && b->curBuild != nullptr) tgt = b->curBuild;
-	else if (const CFactory* f = dynamic_cast<const CFactory*>(u); f != nullptr && f->curBuild != nullptr) tgt = f->curBuild;
+inline void WorkHeld(const CUnit* u, const CUnit*& tgt, const CSolidObject*& aim, bool& holding, bool& keyNil, float& key, bool& hasVal, float& val) {
+	aim = nullptr; tgt = nullptr; holding = false; keyNil = false; key = 0; hasVal = false; val = 0;
+	if (const CBuilder* b = dynamic_cast<const CBuilder*>(u)) {
+		// 22-017: the arm follows the current work object, which may be a feature.
+		// Keep that separate from the product used for factory and upgrade progress.
+		tgt = b->curBuild;
+		if (!tgt && b->curReclaim) {
+			aim = b->curReclaim;
+			const auto* feature = dynamic_cast<const CFeature*>(aim);
+			key = static_cast<float>(aim->id + (feature ? unitHandler.MaxUnits() : 0));
+			val = feature ? -feature->reclaimLeft : -aim->health;
+		} else if (!tgt && b->curCapture) {
+			aim = b->curCapture;
+			key = static_cast<float>(aim->id);
+			val = b->curCapture->captureProgress;
+		} else if (!tgt && b->curResurrect) {
+			aim = b->curResurrect;
+			key = static_cast<float>(aim->id + unitHandler.MaxUnits());
+			val = b->curResurrect->resurrectProgress;
+		}
+		if (aim) { holding = hasVal = true; return; }
+	} else if (const CFactory* f = dynamic_cast<const CFactory*>(u); f != nullptr && f->curBuild != nullptr) tgt = f->curBuild;
 	if (tgt != nullptr) {
+		aim = tgt;
 		holding = true; key = (float)tgt->id; hasVal = true;
 		val = tgt->buildProgress + tgt->health / std::max(tgt->maxHealth, 1.0f);
 		return;
@@ -56,6 +75,7 @@ inline void WorkHeld(const CUnit* u, const CUnit*& tgt, bool& holding, bool& key
 	const int cmd = c->GetID();
 	const bool hasP1 = c->GetNumParams() > 0;
 	const float p1 = hasP1 ? c->GetParam(0) : 0.0f;
+	if (c->GetNumParams() == 4) return;   // an area order begins with a coordinate, not an object ID
 	if (cmd == CMD_RECLAIM && hasP1) {
 		holding = true; key = p1;
 		if (p1 >= unitHandler.MaxUnits()) {
