@@ -4,6 +4,7 @@
 #ifndef KT1_CORE_HUD_KIT_STRINGS_H
 #define KT1_CORE_HUD_KIT_STRINGS_H
 
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <map>
@@ -20,6 +21,8 @@ using TextArgs = std::map<std::string, std::string>;   // named or "1", "2", ...
 
 // CLDR plural category of a number that is not negative
 inline std::string PluralCategory(const std::string& lang, float n) {
+	if (!std::isfinite(n)) return "other";
+	n = std::fabs(n);
 	const auto l = lang.substr(0, lang.find_first_not_of("abcdefghijklmnopqrstuvwxyz"));
 	const bool whole = n == std::floor(n);
 	const int m10 = static_cast<int>(std::fmod(n, 10.0f)), m100 = static_cast<int>(std::fmod(n, 100.0f));   // DESIGN: plural digits
@@ -55,9 +58,9 @@ public:
 	}
 	bool Has(const std::string& key) const { return current.contains(key) || english.contains(key); }
 	std::string Plain(const std::string& key) const {   // the text as it is, empty: none
-		auto found = current.find(key);
-		if (found == current.end()) found = english.find(key);
-		return found == english.end() ? std::string() : found->second.text;
+		if (const auto found = current.find(key); found != current.end()) return found->second.text;
+		if (const auto found = english.find(key); found != english.end()) return found->second.text;
+		return {};
 	}
 
 private:

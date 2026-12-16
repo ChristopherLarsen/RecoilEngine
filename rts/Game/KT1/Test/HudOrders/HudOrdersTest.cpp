@@ -159,7 +159,10 @@ KT1_CASE("HUD-TEXT-LOOKUP", "language, then English, then the key; plurals and a
 	en["a"].text = "one {x} {2}";
 	en["n"].forms = {{"one", "{n} unit"}, {"other", "{n} units"}};
 	de["a"].text = "eins {x}";
+	en["fallback"].text = "English";
 	const Strings s("de", de, en, false);
+	KT1_CHECK(s.Plain("a") == "eins {x}" && s.Plain("fallback") == "English" && s.Plain("missing").empty());
+	KT1_CHECK(s.T("n", {{"n", "-1"}}) == "-1 unit" && s.T("n", {{"n", "inf"}}) == "inf units");
 	KT1_CHECK(s.T("a", {{"x", "y"}}) == "eins y" && s.T("zz") == "zz");
 	KT1_CHECK(s.T("n", {{"n", "1"}}) == "1 unit" && s.T("n", {{"n", "3"}}) == "3 units");
 	KT1_CHECK(Strings("en", {}, en, true).T("a", {{"x", "y"}}) == "one y {2}");
