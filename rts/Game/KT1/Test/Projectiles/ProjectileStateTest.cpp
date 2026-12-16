@@ -32,6 +32,8 @@ public:
 	void SetShotVelocity(int32_t p, const V3& v) override { shots[p].vel = v; }
 	void SetShotGravity(int32_t p, float g) override { shots[p].gravity = g; }
 	ShotTarget TargetOf(int32_t p) override { return shots[p].target; }
+	int32_t replacement = NONE;
+	int32_t Retarget(int32_t) override { return replacement; }
 	bool UnitValid(int32_t u) override { return units.count(u) != 0; }
 	bool UnitDead(int32_t u) override { return units[u].dead; }
 	bool UnitPosition(int32_t u, V3& v) override { if (!units.count(u)) return false; v = units[u].pos; return true; }
@@ -162,6 +164,26 @@ KT1_CASE("PRJ-GUIDED", "CMB-005: three draws a weave, the turn cap, a dead targe
 	w.shots.erase(10);
 	s.GameFrame(8, w);
 	KT1_CHECK(s.flights.empty());
+}
+
+KT1_CASE("PRJ-REFERENCE-REUSE", "07-027: losing a unit clears the old reference even without a pass list") {
+	ProjectileState s = Make();
+	Field w;
+	w.units[2] = {{400, 50, 0}, {}, 1};
+	w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+	w.draws = {0.5f, 0.5f, 0.5f};
+	s.Created(10, 1, MISSILE, 1, w);
+	s.UnitGone(2);
+	ProjectileState restored = Make();
+	KT1_CHECK(Loads(Bytes(s), restored));
+	w.units[2] = {{100, 50, 0}, {}, 0};
+	restored.GameFrame(2, w);
+	const Flight& f = restored.flights.at(10);
+	KT1_CHECK(f.unit == Flight::DETACHED && f.lost && !f.lastAim && w.drawn == 0);
+	w.units[3] = {{300, 50, 0}, {}, 1};
+	w.replacement = 3;
+	restored.GameFrame(3, w);
+	KT1_CHECK(f.unit == 3 && !f.lost);
 }
 
 KT1_CASE("PRJ-ZIG-DATA", "zigzag 1.05 mu every 0.42 s: three signed draws, held for 13 steps, then re-rolled") {

@@ -59,6 +59,9 @@ struct Values {
 };
 
 struct Flight {
+	// Keep "lost unit" distinct from a ground reference (NONE) in the
+	// existing signed save field, without retaining a recyclable unit ID.
+	static constexpr int32_t DETACHED = -2;
 	int32_t def = NONE;
 	int32_t created = 0;
 	int32_t unit = NONE;
@@ -107,7 +110,7 @@ inline void ReplaceTarget(Flight& f, const ShotTarget& target) {
 	f.point.reset();
 	f.lastAim.reset();
 	f.lastOff = {};
-	f.lost = f.unit == NONE && !f.aim;
+	f.lost = f.unit < 0 && !f.aim;
 }
 
 class World {

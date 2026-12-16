@@ -97,6 +97,7 @@ std::optional<V3> ProjectileState::GroundPoint(const Spec& w, const Flight& f, W
 // TargetPos: with `from` (a steered projectile) a unit target is led (CMB-005 v2 R1)
 std::optional<V3> ProjectileState::TargetPos(const Flight& f, const V3* from, World& world) {
 	if (f.unit == NONE) return f.aim;
+	if (f.unit == Flight::DETACHED) return std::nullopt;
 	V3 p, v;
 	if (!world.UnitValid(f.unit) || world.UnitDead(f.unit) || !world.UnitMid(f.unit, p)) return std::nullopt;
 	if (from != nullptr && world.UnitVelocity(f.unit, v) && (v.x != 0 || v.y != 0 || v.z != 0)) {
@@ -273,6 +274,11 @@ void ProjectileState::Destroyed(int32_t pro, World& world) {
 }
 
 void ProjectileState::UnitGone(int32_t unit) {
+	if (unit < 0) return;
+	for (auto& [id, f] : flights) {
+		if (f.unit != unit) continue;
+		ReplaceTarget(f, {Flight::DETACHED, {}});
+	}
 	// An old instance ending later must not restore its cached flag on a
 	// replacement unit, or decrement a count belonging to that replacement.
 	if (!passes.count(unit) && !pins.count(unit) && !origCollide.count(unit)) return;

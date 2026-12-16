@@ -367,7 +367,7 @@ private:
 		lua_newtable(L);
 		Field(L, "created", static_cast<float>(f->created));
 		Field(L, "offsets", static_cast<float>(f->offsets));
-		if (f->unit != NONE) Field(L, "unit", static_cast<float>(f->unit));
+		if (f->unit >= 0) Field(L, "unit", static_cast<float>(f->unit));
 		if (f->aim) { Field(L, "gx", f->aim->x); Field(L, "gy", f->aim->y); Field(L, "gz", f->aim->z); }
 		if (f->point) FieldV(L, "point", *f->point, Self(L)->state.values.elmosPerMu);
 		if (f->lastAim) { FieldV(L, "aim", *f->lastAim, 1); FieldV(L, "aimOffset", f->lastOff, 1); }
