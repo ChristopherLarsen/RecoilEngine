@@ -41,6 +41,13 @@ inline bool Indicated(std::string_view kind, std::string_view category) {   // R
 	return kind == "attack" || kind == "commander_attack" || kind == "commander_health" || category == "attack" || category == "commander";
 }
 
+// cargo_refused_f first appears on refusal. On HUD attach or transfer, ignore old notes outside the display window.
+inline bool NewRefusal(const std::map<int, float>& seen, int unit, float stamp, float frame, float fps) {
+	const auto was = seen.find(unit);
+	if (was != seen.end()) return stamp > was->second;
+	return stamp > 0.0f && stamp <= frame && frame - stamp <= SHOW_TIME * fps;
+}
+
 struct Pos { float x = 0, y = 0, z = 0; };
 struct Row { int id = 0; std::string text, level; float t = 0; std::optional<Pos> pos; };
 struct Placed { std::string kind; Pos pos; float t = 0; };

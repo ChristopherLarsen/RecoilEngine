@@ -5,6 +5,20 @@
 
 using namespace KT1::Core::HudAlerts;
 
+KT1_CASE("HUD-ALERTS-TRANSPORT", "first refusal without a previous rule, repeat polls, later refusals and stale notes") {
+	std::map<int, float> seen;
+	KT1_CHECK(!NewRefusal(seen, 1, 0, 300, 30));
+	KT1_CHECK(NewRefusal(seen, 1, 303, 330, 30));
+	seen[1] = 303;
+	KT1_CHECK(!NewRefusal(seen, 1, 303, 360, 30));
+	KT1_CHECK(NewRefusal(seen, 1, 350, 360, 30));
+	KT1_CHECK(!NewRefusal(seen, 2, 303, 600, 30));
+	Alerts a;
+	KT1_CHECK(a.Raise("transport_full", "Transport full", "caution", {}, 0.0f));
+	KT1_CHECK(!a.Raise("transport_full", "Transport full", "caution", {}, 1.0f));
+	KT1_CHECK(a.Raise("transport_full", "Transport full", "caution", {}, Throttle("transport_full")));
+}
+
 KT1_CASE("HUD-ALERTS-ROWS", "throttles, the row limit, expiry and the markup") {
 	Alerts a;
 	KT1_CHECK(a.Raise("attack", "Units under attack", "caution", Pos{1, 2, 3}, 0.0f) && !a.Raise("attack", "x", "caution", {}, 19.0f));

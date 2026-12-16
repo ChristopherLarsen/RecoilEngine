@@ -203,8 +203,8 @@ private:
 			const auto f = HudUnits::Rule(unit, "cargo_refused_f");
 			if (!f) continue;
 			now[unit] = *f;
-			const auto was = refusedSeen.find(unit);
-			if (was != refusedSeen.end() && *f > was->second) Raise("transport_full", "limits", "Transport full", "caution", Place(unit));
+			if (A::NewRefusal(refusedSeen, unit, *f, static_cast<float>(M::Frame()), M::FramesPerSecond()))
+				Raise("transport_full", "limits", "Transport full", "caution", Place(unit));
 		}
 		refusedSeen.swap(now);
 	}
