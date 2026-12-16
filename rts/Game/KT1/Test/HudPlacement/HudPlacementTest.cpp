@@ -7,6 +7,16 @@
 using namespace KT1::Core::HudPlacement;
 using KT1::Core::HudKit::Def;
 
+KT1_CASE("HUD-PLACE-STAMP-HOLD", "Shift release ends a stamp only after placing a valid order") {
+	StampHold hold;
+	KT1_CHECK(hold.Keep(true, false, false) && hold.Keep(false, false, false));
+	KT1_CHECK(hold.Keep(true, true, false) && hold.Keep(true, false, false));
+	KT1_CHECK(!hold.Keep(false, false, false));
+	hold = {};
+	KT1_CHECK(hold.Keep(false, false, false) && !hold.Keep(false, true, false));
+	KT1_CHECK(!hold.Keep(true, false, true));
+}
+
 KT1_CASE("HUD-PLACE-ROTATE", "stamp turns preserve saved offsets and rotate around the first structure") {
 	const Point p{10, -32};
 	const auto left = TurnOffset(p, 3);

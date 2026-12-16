@@ -61,7 +61,7 @@ protected:
 		scanned.reset();
 	}
 	void Update(float) override {
-		if (stamp && U::ActiveId().value_or(0) != 0) stamp.reset();
+		CheckStamp();
 		KeepFacing();
 		const bool armed = Armed() != 0;
 		EngineRange(armed);
@@ -203,8 +203,11 @@ private:
 	}
 	void Disarm() { Call("Spring.SetActiveCommand", {-1.0f}); }
 
+	void CheckStamp(bool issued = false) {
+		if (stamp && !stampHold.Keep(U::Keys().shift, issued, U::ActiveId().value_or(0) != 0)) stamp.reset();
+	}
 	bool Press(const std::optional<P::Point>& p, int button, bool overHud, bool overMap) {
-		if (stamp && U::ActiveId().value_or(0) != 0) stamp.reset();
+		CheckStamp();
 		if (stamp && !overHud && !overMap) {
 			if (button == MIDDLE) {
 				if (!ProfileIs("tplrotate", true)) return false;
@@ -212,7 +215,7 @@ private:
 				return true;
 			}
 			if (button != LEFT) stamp.reset();
-			else if (p && Issue(StampSites(*p)) && !U::Keys().shift) stamp.reset();   // UI-GAP-006: a refused one stays
+			else if (p) CheckStamp(Issue(StampSites(*p)));   // UI-GAP-006: a refused one stays
 			return true;
 		}
 		if (drag && button == RIGHT) {
@@ -245,6 +248,7 @@ private:
 		Disarm();
 		drag.reset();
 		stamp.emplace();
+		stampHold = {};
 		stampTurns = 0;   // a new stamp starts as saved, independent of the last structure's facing
 		for (int i = 0; !ArgNil(i); i += FIELDS)
 			stamp->push_back({static_cast<int>(ArgNumber(i)), static_cast<int>(ArgNumber(i + 3)), ArgNumber(i + 1), ArgNumber(i + 2)});   // DESIGN: argument places
@@ -372,6 +376,7 @@ private:
 
 	std::optional<Gesture> drag;
 	std::optional<std::vector<Part>> stamp;
+	P::StampHold stampHold;
 	int stampTurns = 0;
 	std::optional<H::Site> hover;
 	Sites entries;

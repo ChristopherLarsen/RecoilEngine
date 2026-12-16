@@ -11,6 +11,17 @@
 
 namespace KT1::Core::HudPlacement {
 
+// Template stamps have no active engine command, so they must handle the
+// same Shift release rule as ordinary build commands themselves (UI-139).
+class StampHold {
+	bool queued = false;
+public:
+	bool Keep(bool shift, bool issued, bool otherMode) {
+		if (issued && shift) queued = true;
+		return !otherMode && (shift || (!queued && !issued));
+	}
+};
+
 // UI-GAP-003 R9: a refused site does not reserve space for later parts.
 class Reservations {
 	struct Pair { Placement::Rect block, place; };
