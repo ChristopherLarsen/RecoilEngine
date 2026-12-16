@@ -4,6 +4,7 @@
 // and the last frame stepped), saved and loaded into a fresh state, comes back bit for bit and writes the same bytes; the held
 // ids come back as the ids to bind; another unit limit, bad values and a cut chunk are refused.
 
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -73,6 +74,35 @@ bool Refused(const std::string& bytes, size_t units = UNITS) {
 }
 
 } // namespace
+
+KT1_RATE_CASE("FUEL-ATTACH-BATCH", "13-033/048: a late batch credits exactly one frame at the new pad rate") {
+	using KT1::Core::Fuel::Advance;
+	const int fps = testCase.StepsPerSecond();
+	const float start = 36.0f;
+	const float cap = 360.0f;
+	// SPC-012 E: four frames approaching the pad, then one frame at 100 fuel per second.
+	const float level = Advance(start, cap, 5, fps, -1, 100);
+	const float approach = Advance(start, cap, 4, fps, -1, -1);
+	KT1_CHECK(std::abs(level - (start + 96.0f / fps)) < 1e-5f);
+	KT1_CHECK(level == Advance(approach, cap, 1, fps, -1, 100));
+	KT1_CHECK(Advance(0, cap, 5, fps, -1, 100) == 100.0f / fps);
+	KT1_CHECK(Advance(359, cap, 1, fps, -1, 100) == cap);
+	KT1_CHECK(Advance(start, cap, fps, fps, 0, -1) == start);   // aboard a transport
+	KT1_CHECK(Advance(start, cap, fps, fps, 0.5f, -1) == start + 0.5f);
+	KT1_CHECK(Advance(start, cap, fps, fps, -1, -1) == start - 1);
+}
+
+KT1_CASE("FUEL-SURFACE-SET", "03-009: aircraft parked over water recharge and explicit fuel writes reset the batch clock") {
+	using KT1::Core::Fuel::AboveSurface;
+	using KT1::Core::Fuel::SetFrame;
+	KT1_CHECK(!AboveSurface(0, -100, 4));
+	KT1_CHECK(!AboveSurface(14, 10, 4));
+	KT1_CHECK(AboveSurface(5, -100, 4));
+	KT1_CHECK(AboveSurface(15, 10, 4));
+	KT1_CHECK(SetFrame(40, 44) == 44);
+	KT1_CHECK(SetFrame(45, 44) == 45);   // a newly created aircraft
+	KT1_CHECK(SetFrame(0, -1) == 0);
+}
 
 KT1_CASE("FUEL-SAVE-ROUNDTRIP", "a loaded Fuel state writes the same bytes; every kept value comes back bit for bit") {
 	std::vector<char> held;

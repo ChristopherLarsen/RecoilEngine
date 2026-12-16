@@ -210,6 +210,11 @@ void State::ForgetCargo(int32_t u) {
 	}
 }
 
+// SPC-012 R5/R9: damage during refuelling starts another repair, without a second attachment charge.
+void State::CheckPadRepair(int32_t aircraft, float health, float maxHealth) {
+	if (health < maxHealth - EPS_HEALTH && padOf.count(aircraft)) repairDue.insert(aircraft);
+}
+
 float State::RepairPart(int32_t a, float health, float maxHealth, float perFrame) const {
 	const auto it = repPend.find(a);
 	const float left = maxHealth - health - (it == repPend.end() ? 0.0f : it->second);
@@ -286,9 +291,9 @@ bool ReadyToUndock(float fuelRatio, float health, float maxHealth) {
 	return fuelRatio > UNDOCK_FUEL && health >= maxHealth;
 }
 
-bool BreaksOffToPad(DockFront front, bool patrolQueued) {
+bool BreaksOffToPad(DockFront front, bool patrolQueued, bool internal) {
 	if (front == DockFront::Guard) return true;
-	return (front == DockFront::Patrol || front == DockFront::Fight) && patrolQueued;
+	return (front == DockFront::Patrol || (front == DockFront::Fight && internal)) && patrolQueued;
 }
 
 float PadCost(const Def& pad, const Def& aircraft) {

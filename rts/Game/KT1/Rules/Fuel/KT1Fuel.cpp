@@ -34,8 +34,7 @@
 // every low_every frames; an aircraft seen since is appended). An aircraft is seen first with a full tank. The aircraft at place i
 // (from 1) is due when i % low_every == frame % low_every, and every frame when it is docked (mult set), empty, or has at most
 // low_every / 30 s of fuel. A due aircraft steps by dt = the frames since its last step (a new one has none in its first frame):
-//   docked: fuel = min(cap, fuel + recharge x mult x dt / 30)      (so the first docked step credits the flying frames since the
-//                                                                    last step at the pad rate, as the Lua did)
+//   docked: the first step finishes the pending flight batch, then credits one step at the pad rate (SPC-012 R5)
 //   carried by a transport: unchanged
 //   else above the ground by more than climb_above: fuel = max(0, fuel - dt / 30); else fuel = min(cap, fuel + ground x dt / 30)
 //   then its events: gauge, empty / fuel again, and low (below the low fraction; the gadget skips the ones at a pad).
@@ -196,7 +195,6 @@ public:
 	}
 
 	void Step(int frame) {
-		lastStep = frame;
 		if (frame == stepped) return;
 		stepped = frame;
 		Grow();
@@ -230,18 +228,15 @@ public:
 			at[id] = frame;
 			const int d = u->unitDef->id;
 			const float c = cap[d];
-			const float fdt = (float)dt;
 			float v = fuel[id];
 			const bool wasLow = v < (low[d] >= 0.0f ? low[d] : lowDefault) * c;
-			// the operation order is the Lua's, so the floats are its floats
-			if (mult[id] >= 0.0f) {
-				v = std::min(c, v + recharge[d] * mult[id] * fdt / GAME_SPEED);
-			} else if (u->GetTransporter() == nullptr) {
-				if (u->pos.y - CGround::GetHeightReal(u->pos.x, u->pos.z, true) > climbAbove)
-					v = std::max(0.0f, v - fdt / GAME_SPEED);
-				else
-					v = std::min(c, v + ground[d] * fdt / GAME_SPEED);
+			const float padRate = mult[id] >= 0.0f ? recharge[d] * mult[id] : -1.0f;
+			float undockedRate = 0.0f;   // carried aircraft neither burn nor recharge
+			if ((padRate < 0.0f || dt > 1) && u->GetTransporter() == nullptr) {
+				const float terrain = CGround::GetHeightReal(u->pos.x, u->pos.z, true);
+				undockedRate = Core::Fuel::AboveSurface(u->pos.y, terrain, climbAbove) ? -1.0f : ground[d];   // SPC-012 R3
 			}
+			v = Core::Fuel::Advance(v, c, dt, GAME_SPEED, undockedRate, padRate);
 			fuel[id] = v;
 			const float s = sent[id];
 			if (s < 0.0f || std::fabs(v - s) >= gaugeStep * c || (v <= 0.0f) != (s <= 0.0f) || (v >= c) != (s >= c)) {
@@ -262,7 +257,11 @@ public:
 		v = fuel[id];
 		return true;
 	}
-	void NativeSet(int id, float v) { if (Tracked(id)) fuel[id] = std::max(0.0f, std::min(cap[owners.Of(id)->unitDef->id], v)); }
+	void NativeSet(int id, float v) {
+		if (!Tracked(id)) return;
+		fuel[id] = std::max(0.0f, std::min(cap[owners.Of(id)->unitDef->id], v));
+		at[id] = Core::Fuel::SetFrame(at[id], stepped);
+	}
 	bool NativeShort(int id) { return Tracked(id) && fuel[id] < cap[owners.Of(id)->unitDef->id]; }
 	void NativeDock(int id, float m) { if (Tracked(id)) mult[id] = m < 0.0f ? -1.0f : m; }
 	void NativeLowDefault(float f) { lowDefault = f; }
@@ -297,7 +296,6 @@ public:
 private:
 	static constexpr size_t MAX_EVENTS = 3 * 131072;   // DESIGN: events held between pulls (the gadget pulls every frame): room for 3 an aircraft at the unit limit
 	static constexpr int NONE = std::numeric_limits<int>::min();   // no frame
-	int lastStep = NONE;   // the frame of the last Step: a value set from Lua is the fuel at it (not saved: the setter is a test key)
 	static_assert(NONE == Core::Fuel::NO_FRAME && MAX_EVENTS == Core::Fuel::MAX_EVENTS, "the saved state's limits are the rule's");
 
 	void Push(int kind, int id, float v) {
@@ -369,11 +367,7 @@ private:
 	static int LSet(lua_State* L) {
 		Fuel* r = SyncedSelf(L);
 		const int id = luaL_checkint(L, 1);
-		if (r == nullptr || !r->Tracked(id) || lua_isnoneornil(L, 2)) return 0;
-		const float c = r->cap[r->owners.Of(id)->unitDef->id];
-		r->fuel[id] = std::max(0.0f, std::min(c, luaL_checkfloat(L, 2)));
-		// MOV-015-E: the set value counts from now; else the frames since its last batch step come off it (up to low_every - 1)
-		if (r->lastStep != NONE) r->at[id] = r->lastStep;
+		if (r != nullptr && !lua_isnoneornil(L, 2)) r->NativeSet(id, luaL_checkfloat(L, 2));
 		return 0;
 	}
 	static int LDock(lua_State* L) {

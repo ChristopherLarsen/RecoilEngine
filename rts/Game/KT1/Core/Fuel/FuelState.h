@@ -29,6 +29,13 @@ constexpr size_t MAX_EVENTS = 3 * 131072;   // DESIGN: events held between pulls
 constexpr int EVENT_KINDS = 5;              // DESIGN: event codes 1 empty, 2 fuel again, 3 low, 4 gauge, 5 gone (the Lua pull protocol)
 constexpr int32_t NO_FRAME = std::numeric_limits<int32_t>::min();   // at / begun: no frame
 
+// SPC-012 R3-R5: the pad rate starts at attachment. Only undocked time can accumulate between fuel passes.
+float Advance(float level, float capacity, int32_t frames, int32_t fps, float undockedRate, float padRate);
+// MOV-015: parked aircraft on water use the surface as their ground.
+bool AboveSurface(float height, float terrain, float clearance);
+// An explicit fuel write supersedes the pending batch, without moving a new unit's clock before its birth.
+int32_t SetFrame(int32_t at, int32_t stepped);
+
 struct State {
 	std::vector<float> fuel, sent, mult;    // per unit id: seconds left, gauge last sent (-1: none), dock multiplier (-1: not docked)
 	std::vector<char> empty;                // per unit id

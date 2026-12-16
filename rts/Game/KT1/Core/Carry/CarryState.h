@@ -116,6 +116,7 @@ struct State {
 	void DropOccupant(int32_t pad, int32_t aircraft);
 	void ForgetCargo(int32_t unit);                          // spc_cargo UnitDestroyed
 	float RepairPart(int32_t aircraft, float health, float maxHealth, float perFrame) const;
+	void CheckPadRepair(int32_t aircraft, float health, float maxHealth);
 	void Asked(int32_t aircraft, float amount);
 	void Settled(const Ask& ask, int32_t stepsPerSecond);
 	// one step of an aircraft's landing cycle (MOV-015 v5): the edge from its last phase to now, once; the first sighting only sets the phase
@@ -136,7 +137,7 @@ float TransportSpeedFactor(float maxSpeed, float sumReduction, float capFraction
 // internal fight in front of it) only with the patrol still queued; a guard always, the guard kept behind the dock
 // (PARITY:faf-re CUnitGuardTask Execute: a guard looks for a refuel or repair platform before anything else)
 enum class DockFront : uint8_t { Patrol, Fight, Guard, Other };
-bool BreaksOffToPad(DockFront front, bool patrolQueued);
+bool BreaksOffToPad(DockFront front, bool patrolQueued, bool internal);
 
 bool HoverInsteadOfLand(float hoverHeight, bool loading, int32_t loaded);
 // the idle lowering's target height: never below the transport hover height

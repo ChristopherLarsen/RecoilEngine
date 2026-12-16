@@ -22,6 +22,7 @@
 #include "Sim/MoveTypes/StrafeAirMoveType.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -309,9 +310,12 @@ static KT1::Core::Carry::DockFront DockFrontOf(int32_t id) {
 }
 
 bool Carry::MayBreakOff(const CUnit& u) const {
+	if (u.commandAI == nullptr) return false;
+	const auto& queue = u.commandAI->commandQue;
+	if (queue.empty()) return false;
 	size_t i = 0;
 	while (FrontId(u, i) != 0 && FrontId(u, i) != CMD_PATROL) ++i;
-	return KT1::Core::Carry::BreaksOffToPad(DockFrontOf(FrontId(u)), FrontId(u, i) != 0);
+	return CY::BreaksOffToPad(DockFrontOf(FrontId(u)), FrontId(u, i) != 0, queue.front().IsInternalOrder());
 }
 
 void Carry::LowDock(int32_t a) {
@@ -324,11 +328,11 @@ void Carry::LowDock(int32_t a) {
 
 // ORD-004 v5 R9: a badly damaged aircraft on patrol (11-079: or guard), with no enemy in its sight, goes to a pad near enough
 void Carry::DamagedDock() {
-	if (!(config.patrolDockHealth > 0)) return;
+	if (!state.autoDock || !(config.patrolDockHealth > 0)) return;
 	std::vector<int32_t> hurt;   // collected first: the order changes nothing in the list walked, but may later
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
 		if (!u->unitDef->canfly || u->beingBuilt || u->health > config.patrolDockHealth * u->maxHealth) continue;
-		if (state.Of(u->unitDef->id).fuelCap <= 0 || state.padOf.count(u->id) != 0) continue;
+		if (!state.Of(u->unitDef->id).canDock || state.padOf.count(u->id) != 0 || state.carrierOf.count(u->id) != 0) continue;
 		if (!MayBreakOff(*u)) continue;   // a patrol runs as an internal FIGHT in front of it; 11-079: a guard too
 		hurt.push_back(u->id);
 	}
@@ -483,6 +487,7 @@ void Carry::PadsFrame(int32_t f) {
 		const CUnit* u = Unit(a);
 		if (!IsPad(pad) || u == nullptr || u->team != Unit(pad)->team ||
 			(!ActiveDock(pad, a) && !Needs(a) && (state.Of(u->unitDef->id).fuelCap > 0 || FrontId(*u) != 0))) Leave(a);
+		else state.CheckPadRepair(a, u->health, u->maxHealth);
 	}
 	ServeQueues();
 	FuelStep();

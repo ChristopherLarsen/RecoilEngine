@@ -3,6 +3,7 @@
 
 #include "Game/KT1/Core/Fuel/FuelState.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace KT1::Core::Fuel {
@@ -15,6 +16,20 @@ bool SameBits(float a, float b) { return std::memcmp(&a, &b, sizeof a) == 0; }
 bool IsWhole(float v, float lo, float hi) { return v >= lo && v < hi && v == static_cast<float>(static_cast<int64_t>(v)); }
 
 } // namespace
+
+float Advance(float level, float capacity, int32_t frames, int32_t fps, float undockedRate, float padRate) {
+	if (frames <= 0 || fps <= 0) return level;
+	const bool docked = padRate >= 0;
+	const int32_t prior = frames - (docked ? 1 : 0);
+	if (prior > 0) level = std::clamp(level + undockedRate * static_cast<float>(prior) / static_cast<float>(fps), 0.0f, capacity);
+	return docked ? std::min(capacity, level + padRate / static_cast<float>(fps)) : level;
+}
+
+bool AboveSurface(float height, float terrain, float clearance) {
+	return height - std::max(terrain, 0.0f) > clearance;
+}
+
+int32_t SetFrame(int32_t at, int32_t stepped) { return stepped < 0 ? at : std::max(at, stepped); }
 
 void State::Save(Registry::Writer& w, const std::vector<char>& held) const {
 	w.F32(lowDefault);

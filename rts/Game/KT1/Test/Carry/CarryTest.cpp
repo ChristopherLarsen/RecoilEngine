@@ -52,6 +52,20 @@ KT1_CASE("CARRY-REPAIR", "a repair near full health asks only for what the unset
 	KT1_CHECK(s.repPend.empty());
 }
 
+KT1_CASE("CARRY-REPAIR-AGAIN", "13-048: a fresh hit during refuelling restarts repairs without another attach draw") {
+	State s;
+	s.padOf[7] = 10;
+	s.CheckPadRepair(7, 100, 100);
+	KT1_CHECK(s.repairDue.empty());
+	s.CheckPadRepair(7, 90, 100);
+	s.CheckPadRepair(7, 89, 100);
+	KT1_CHECK(s.repairDue.size() == 1 && s.repairDue.count(7) && s.extraDue.empty());
+	s.padOf.erase(7);
+	s.CancelRepair(7);
+	s.CheckPadRepair(7, 80, 100);
+	KT1_CHECK(s.repairDue.empty());
+}
+
 KT1_CASE("CARRY-CARGOSPEED", "cargo reductions slow a transport to a floor of (1 - cap) of its max speed") {
 	KT1_CHECK(std::abs(TransportSpeedFactor(10, 0.16f + 0.32f, 0.68f) - 0.952f) < 1e-6f);
 	KT1_CHECK(std::abs(TransportSpeedFactor(10, 5 * 0.62f, 0.68f) - 0.69f) < 1e-6f);   // five T3: below the cap
@@ -92,11 +106,12 @@ KT1_CASE("CARRY-SAVE", "a save that reads back to the same bytes; a cut one is r
 }
 
 KT1_CASE("CARRY-BREAKOFF-GUARD", "11-079: a guarding aircraft breaks off to a pad; a patrol only with its patrol queued") {
-	KT1_CHECK(BreaksOffToPad(DockFront::Guard, false));
-	KT1_CHECK(BreaksOffToPad(DockFront::Patrol, true));
-	KT1_CHECK(BreaksOffToPad(DockFront::Fight, true));
-	KT1_CHECK(!BreaksOffToPad(DockFront::Fight, false));   // a plain fight order
-	KT1_CHECK(!BreaksOffToPad(DockFront::Other, true));
+	KT1_CHECK(BreaksOffToPad(DockFront::Guard, false, false));
+	KT1_CHECK(BreaksOffToPad(DockFront::Patrol, true, false));
+	KT1_CHECK(BreaksOffToPad(DockFront::Fight, true, true));
+	KT1_CHECK(!BreaksOffToPad(DockFront::Fight, true, false));   // player's fight, with patrol queued behind it
+	KT1_CHECK(!BreaksOffToPad(DockFront::Fight, false, true));
+	KT1_CHECK(!BreaksOffToPad(DockFront::Other, true, false));
 }
 
 KT1_CASE("CARRY-PAD-COST", "11-046: a pad's own per-aircraft size wins; the staging cruiser takes a fighter, bomber or class-2 fighter in its one slot") {
