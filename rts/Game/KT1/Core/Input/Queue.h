@@ -140,7 +140,17 @@ inline Point Inside(const Point& p, float mapX, float mapZ) {
 // UI-152: a queue copied to every target, or shared by consecutive groups of like orders
 struct Given {
 	int unit = 0;
-	struct One { Order order; bool shift = false; };
+	struct One {
+		Order order;
+		bool shift = false;
+		unsigned char Options() const {
+			// Preserve the player's modifiers, never a simulation-only internal
+			// order bit. The new recipient's queue decides the Shift flag.
+			constexpr unsigned char PLAYER = 128 | 64 | 16 | 4;  // Alt, Ctrl, right mouse, Meta
+			constexpr unsigned char QUEUED = 32;
+			return static_cast<unsigned char>((order.options & PLAYER) | (shift ? QUEUED : 0));
+		}
+	};
 	std::vector<One> orders;
 };
 inline std::vector<Given> CopyPlan(const Queue& queue, const std::vector<int>& targets, bool distribute, bool append) {

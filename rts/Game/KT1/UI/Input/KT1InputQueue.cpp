@@ -599,7 +599,7 @@ private:
 	}
 
 	void GiveAll(const std::vector<I::Given>& plan) const {
-		for (const auto& g: plan) for (const auto& o: g.orders) Input::Give(L, {g.unit}, o.order.id, o.order.params, o.shift ? Input::SHIFT : 0);
+		for (const auto& g: plan) for (const auto& o: g.orders) Input::Give(L, {g.unit}, o.order.id, o.order.params, o.Options());
 	}
 	void Copy(bool append) {               // UI-152; wording PLACEHOLDER
 		const auto m = Input::Mouse();
@@ -622,7 +622,7 @@ private:
 		std::optional<std::pair<float, int>> source;
 		for (const int u: M::Selection()) {
 			const auto* d = U::Of(L, u);
-			if (d != nullptr && d->factory) continue;
+			if (!d || d->factory || d->MobileFactory()) continue;
 			units.push_back(u);
 			const auto p = HudSites::Place(L, u);
 			const float distance = p && at ? SquareTo(p->x, p->z, at->x, at->z) : 0.0f;

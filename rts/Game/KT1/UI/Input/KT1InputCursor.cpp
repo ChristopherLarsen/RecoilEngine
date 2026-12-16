@@ -463,7 +463,7 @@ private:
 		if (queue.empty() || units.empty()) return false;
 		if (!others.empty()) Input::Give(L, others, Input::GUARD, {static_cast<float>(target)}, options);
 		for (const auto& g: I::CopyPlan(queue, units, false, (options & Input::SHIFT) != 0))
-			for (const auto& o: g.orders) Input::Give(L, {g.unit}, o.order.id, o.order.params, o.shift ? Input::SHIFT : 0);
+			for (const auto& o: g.orders) Input::Give(L, {g.unit}, o.order.id, o.order.params, o.Options());
 		return true;
 	}
 	// port 17-038, off as in the original: assisting a paused structure of mine lets it work again

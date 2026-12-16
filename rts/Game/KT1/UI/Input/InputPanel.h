@@ -24,7 +24,7 @@ protected:
 		for (auto& o : HudUnits::Orders(L, unit)) {
 			const bool waypoint = o.id == Core::Orders::CUSTOM_WAYPOINT;
 			if (!o.internal || waypoint)
-				out.push_back({waypoint ? Core::Input::QueueDetail::MOVE : o.id, o.tag, std::move(o.params)});
+				out.push_back({waypoint ? Core::Input::QueueDetail::MOVE : o.id, o.tag, std::move(o.params), o.options});
 		}
 		return out;
 	}

@@ -203,6 +203,16 @@ KT1_CASE("INPUT-ASSIST-OPTIONS", "assist respects pause preferences and only upg
 	KT1_CHECK(!AssistUpgrade(1, "t2", true, true));
 }
 
+KT1_CASE("INPUT-COPY-FLAGS", "copy and distribute keep source modifiers but recalculate Shift per recipient") {
+	const Queue q{{10, 1, {1, 0, 2}, 64 | 32 | 8}, {10, 2, {2, 0, 3}, 128 | 16 | 4}};
+	const auto replace = CopyPlan(q, {1}, false, false);
+	KT1_CHECK(replace[0].orders[0].Options() == 64 && replace[0].orders[1].Options() == (128 | 32 | 16 | 4));
+	const auto distribute = CopyPlan(q, {1, 2}, true, false);
+	KT1_CHECK(distribute[0].orders[0].Options() == 64 && distribute[1].orders[0].Options() == (128 | 16 | 4));
+	const auto append = CopyPlan(q, {1, 2}, true, true);
+	KT1_CHECK(append[0].orders[0].Options() == (64 | 32) && append[1].orders[0].Options() == (128 | 32 | 16 | 4));
+}
+
 KT1_CASE("INPUT-COPY", "a queue goes whole to every unit, or in turn; only the first order replaces") {
 	const Queue q = {{10, 0, {1, 0, 1}}, {16, 0, {2, 0, 2}}, {20, 0, {9}}};
 	const auto all = CopyPlan(q, {1, 2}, false, false);
