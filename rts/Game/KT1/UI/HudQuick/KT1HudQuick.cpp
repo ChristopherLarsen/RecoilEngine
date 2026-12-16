@@ -174,23 +174,16 @@ private:
 
 	void Click(const std::string& kind, const Press& press) {
 		Scan();
-		const auto list = lists[kind];
-		if (list.empty()) return;
+		ClickList(kind, lists[kind], press);
+	}
+	void ClickList(const std::string& kind, const std::vector<int>& list, const Press& press) {
 		const auto keys = U::Keys();
 		const bool shift = press.known ? press.shift : keys.shift, ctrl = press.known ? press.ctrl : keys.ctrl;
-		const float now = HudKit::Now();
-		auto& last = clicks[kind];
-		const bool twice = last.on && last.button == press.button && now - last.t < DOUBLE;
-		last = {true, press.button, now};
 		const bool ours = Ours();
 		const bool original = !ours && kind != "cmd";
-		Q::Cursor cursor;
-		const int after = cursors.contains(kind) ? cursors.at(kind) : -1;   // unit zero is selectable too
-		for (const int u: list) cursor.Consider(u, u, after);
 		const auto button = press.button == LEFT ? Q::Button::Left : press.button == RIGHT ? Q::Button::Right : Q::Button::Middle;
-		const auto plan = Q::Click(cursor, button, original, twice, shift, ProfileIs("midclickidle", true));
+		const auto plan = clicks[kind].Take(list, button, original, shift, ProfileIs("midclickidle", true), HudKit::Now(), DOUBLE);
 		if (!plan) return;
-		if (plan->advance) cursors[kind] = plan->focus;
 		auto pick = plan->all ? list : std::vector<int>{plan->focus};
 		if (plan->screen) std::erase_if(pick, [this](int u) { return !U::OnScreen(L, u); });
 		U::Select(L, pick, ours ? ctrl : shift);
@@ -305,7 +298,8 @@ private:
 		for (const auto& e: Entries(flyout)) {
 			if (e.key != key || e.units.empty()) continue;
 			if (button != MIDDLE) {
-				U::Select(L, e.units, shift);
+				if (Ours()) U::Select(L, e.units, shift);
+				else ClickList(flyout + "/" + key, e.units, {button, true, shift, false});
 				return;
 			}
 			std::vector<int> keep;        // middle: keep that tier of the on-screen selection
@@ -394,7 +388,7 @@ private:
 			if (p.button == RIGHT && Ours()) p.button = LEFT;   // the original's right is its own gesture
 			Click(kind, p);
 		});
-		On("qb-" + kind, "mouseout", [this, kind](const Rml::Dictionary&) { cursors.erase(kind); });
+		On("qb-" + kind, "mouseout", [this, kind](const Rml::Dictionary&) { clicks.erase(kind); });
 	}
 
 	void Render() {
@@ -413,7 +407,10 @@ private:
 				int i = 0;
 				for (const auto& e: Entries(flyout)) {
 					++i;
-					if (!e.units.empty()) On("qf-" + std::to_string(i), "mousedown", [this, key = e.key](const Rml::Dictionary& ev) {
+					if (e.units.empty()) continue;
+					const auto cell = "qf-" + std::to_string(i);
+					On(cell, "mouseout", [this, id = flyout + "/" + e.key](const Rml::Dictionary&) { clicks.erase(id); });
+					On(cell, "mousedown", [this, key = e.key](const Rml::Dictionary& ev) {
 						FlyClick(key, Rml::Get(ev, "button", 0), Rml::Get(ev, "shift_key", 0) != 0);
 					});
 				}
@@ -470,10 +467,9 @@ private:
 		Render();
 	}
 
-	struct Clicked { bool on = false; int button = LEFT; float t = 0.0f; };
 	std::map<std::string, std::vector<int>> lists;
-	std::map<std::string, int> cursors, keyed;
-	std::map<std::string, Clicked> clicks;
+	std::map<std::string, int> keyed;
+	std::map<std::string, Q::ClickState> clicks;
 	Q::CreationOrder order;
 	int lastFrame = -1;
 	std::optional<std::string> lastMarkup;

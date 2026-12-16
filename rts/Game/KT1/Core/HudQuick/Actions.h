@@ -58,6 +58,28 @@ inline std::optional<ClickPlan> Click(Cursor cursor, Button button, bool origina
 	return ClickPlan{all ? *cursor.First() : cursor.Next(), !all, all, true, false};
 }
 
+// Main buttons and individual flyout rows each have their own cursor.
+class ClickState {
+public:
+	std::optional<ClickPlan> Take(const std::vector<int>& units, Button button, bool original, bool shift, bool middle, float now, float window) {
+		if (units.empty()) return std::nullopt;
+		Cursor cursor;
+		for (const int u: units) cursor.Consider(u, u, after);
+		const bool twice = last == button && now - at < window;
+		const auto plan = Click(cursor, button, original, twice, shift, middle);
+		if (!plan) return std::nullopt;
+		if (plan->advance) after = plan->focus;
+		if (twice) last.reset();
+		else last = button;
+		at = now;
+		return plan;
+	}
+private:
+	int after = -1;   // unit zero is selectable too
+	std::optional<Button> last;
+	float at = 0.0f;
+};
+
 inline float FacePriority(float tier, std::string_view domain, bool experimental, bool factory) {
 	if (!factory) return tier;
 	// REQ: BATCH4 follow-up #14. At equal tech land beats air, which beats naval.

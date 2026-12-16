@@ -104,6 +104,19 @@ KT1_CASE("HUD-QUICK-COMMANDER-SHIELD", "the commander bar tracks a granted shiel
 	KT1_CHECK(ShieldBar(commander, true, 200.0f, false).find("width: 0%") != std::string::npos);
 }
 
+KT1_CASE("HUD-QUICK-ROW", "independent flyout cursors cycle, jump and recognise one double click at a time") {
+	ClickState a, b;
+	const std::vector<int> units{0, 4};
+	const auto first = a.Take(units, Button::Left, true, false, false, 1.0f, 0.35f);
+	const auto second = a.Take(units, Button::Left, true, false, false, 1.1f, 0.35f);
+	const auto third = a.Take(units, Button::Left, true, false, false, 1.2f, 0.35f);
+	const auto right = b.Take(units, Button::Right, true, false, false, 1.2f, 0.35f);
+	KT1_CHECK(first && first->focus == 0 && !first->all && !first->zoom);
+	KT1_CHECK(second && second->focus == 4 && second->all);
+	KT1_CHECK(third && third->focus == 0 && !third->all);
+	KT1_CHECK(right && right->focus == 0 && right->zoom && !right->all);
+}
+
 KT1_CASE("HUD-QUICK-GESTURES", "the published and alternate profiles retain separate wrap and gesture policies") {
 	const std::array units{11, 31, 48};
 	Cursor next, wrap;
