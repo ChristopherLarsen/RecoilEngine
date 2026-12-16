@@ -255,6 +255,13 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 	IntelFactsApi::Run(cand, !all0, n, f, state.stamp, all0, out);
 	for (const auto& d : out.drop) book.Drop(d.a, d.b, *this);
 	for (const auto& e : out.events) FactEvent(e);
+	for (const auto& r : out.radii) {
+		CUnit* u = unitHandler.GetUnit(r.unit);
+		if (u == nullptr) continue;
+		LuaRulesParams::Param& p = u->modParams["int_vision_live"];
+		p.los = LuaRulesParams::RULESPARAMLOS_PRIVATE | LuaRulesParams::RULESPARAMLOS_ALLIED;
+		p.value.emplace<float>(r.elmos);
+	}
 	for (const auto& p : out.fin) Finish(f, p.a, p.b);
 }
 
@@ -522,24 +529,21 @@ bool IntelCoverage::FakeShown(int32_t army, int32_t fake, const FC::Row& row) {
 	const int32_t owner = row.own;
 	if (InGroup(army, owner)) return false;   // REQ INT-008 v2 R4: an ally of the jammer is shown no fake
 	const float x = row.px, z = row.pz;
-	const int own[1] = {owner};
-	const bool stealth = SupComIntIndex::SeesAny("stealth_radar", own, 1, x, z);
 	const int32_t j = state.fakeOf.at(fake);
 	const CUnit* jammer = unitHandler.GetUnit(j);
-	auto& known = state.ArmyOf(army).known;
+	IC::Army& viewer = state.ArmyOf(army);
+	if (viewer.known.count(fake) != 0 || jammer == nullptr || jammer->allyteam != owner) return false;
 	// REQ INT-008 v2 R1/R3: only a revealing sensor covering the fake itself reveals it
-	if (known.count(fake) != 0 || jammer == nullptr || jammer->allyteam != owner || Sees("omni", army, x, z) || Sees("vision", army, x, z)
-		|| x < 0 || z < 0 || x >= MapX() || z >= MapZ()) {
-		known.insert(fake);
-		return false;
-	}
-	if (stealth || !Sees("radar", army, x, z)) return false;
-	if (!state.values.On(V::JamNeedCover)) return true;
+	const bool revealed = x < 0 || z < 0 || x >= MapX() || z >= MapZ() || Sees("omni", army, x, z) || Sees("vision", army, x, z);
 	// REQ SPC-006 v3 R2 / INT-008 v2 R4, D2: only for an army whose radar covers the jammer itself
-	const auto it = state.jamSlot.find(j);
-	if (it == state.jamSlot.end() || state.book.UnitAt(it->second) != j) return false;
-	const FC::Row* at = IntelFactsApi::RowOf(it->second);
-	return at != nullptr && Sees("radar", army, at->px, at->pz);
+	bool covered = !state.values.On(V::JamNeedCover);
+	if (!revealed && !covered) {
+		const auto it = state.jamSlot.find(j);
+		if (it != state.jamSlot.end() && state.book.UnitAt(it->second) == j) {
+			if (const FC::Row* at = IntelFactsApi::RowOf(it->second)) covered = Sees("radar", army, at->px, at->pz);
+		}
+	}
+	return viewer.ShowFake(fake, revealed, !revealed && Sees("radar", army, x, z), covered);
 }
 
 void IntelCoverage::FakeContacts(int32_t f, int32_t army, const std::vector<int32_t>& list) {

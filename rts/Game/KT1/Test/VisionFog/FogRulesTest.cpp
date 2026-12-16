@@ -36,6 +36,13 @@ KT1_CASE("FOG-LANDED-CIRCLE", "a landed aircraft's circle has detection's share;
 	KT1_CHECK(Near(CircleElmos(200.0f, false, true, 0.5f), 200.0f));
 }
 
+KT1_CASE("FOG-LIVE-VISION", "12-034/066 fog follows shrinking optics and underwater sight without applying the landed share twice") {
+	for (const float live: {240.0f, 120.0f, 12.0f, 0.0f, 120.0f, 240.0f})
+		KT1_CHECK(Near(CircleElmos(240.0f, false, false, 0.5f, live), live));
+	KT1_CHECK(Near(CircleElmos(240.0f, false, false, 0.5f, 192.0f), 192.0f));
+	KT1_CHECK(Near(CircleElmos(240.0f, true, true, 0.5f, 96.0f), 96.0f));
+}
+
 KT1_CASE("FOG-VISION", "the parameter wins over the sight; none or 0 gives the least circle; a fake contact none") {
 	KT1_CHECK(Near(VisionElmos(true, 20.0f, 999.0f, false), 160.0f));
 	KT1_CHECK(Near(VisionElmos(false, 0.0f, 240.0f, false), 240.0f));

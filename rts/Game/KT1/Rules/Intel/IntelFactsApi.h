@@ -14,10 +14,12 @@ namespace KT1::IntelFactsApi {
 
 struct Pair { int32_t a = 0, b = 0; };
 struct Event { int32_t unit = 0; bool landed = false; bool on = false; };   // landed: the landed state became on; else the under-water state
+struct VisionRadius { int32_t unit; float elmos; };
 struct Out {
 	std::vector<Pair> fin;      // slot, batch flags: the units the caller finishes
 	std::vector<Pair> drop;     // slot, unit: gone without a destroy event
 	std::vector<Event> events;
+	std::vector<VisionRadius> radii;   // growing and water sources whose effective sight changed
 };
 
 bool Active();

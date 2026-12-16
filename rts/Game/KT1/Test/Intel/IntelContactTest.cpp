@@ -3,6 +3,7 @@
 
 #include "../KT1Test.h"
 
+#include <algorithm>
 #include <string>
 
 #include "Game/KT1/Core/Intel/IntelContact.h"
@@ -24,6 +25,50 @@ KT1_CASE("INTEL-SELFSTEALTH", "12-013 own radar or sonar stealth hides the unit 
 	Def d;
 	d.radarStealth = true;
 	KT1_CHECK(!d.sonarStealth);
+}
+
+KT1_CASE("INTEL-THIRD-ARMY", "INT-004 v2 F: a field hides another army's unit from outsiders only, and only for that sensor") {
+	// Observer 0, field 1, surface ship 2, Gaia 3. The observing army changes without moving the ship.
+	const auto sources = FieldOwners(4, 3);
+	const auto covered = [&](int observer, int field) {
+		const auto& list = sources.at(observer);
+		return std::find(list.begin(), list.end(), field) != list.end();
+	};
+	const Target ship{false, true, false, false, false};
+	KT1_CHECK(!ship.Radar(covered(0, 1), false, false));
+	KT1_CHECK(ship.Sonar(covered(0, 0)));
+	KT1_CHECK(!ship.Sonar(covered(0, 1)));
+	KT1_CHECK(ship.Radar(covered(1, 1), false, false) && ship.Sonar(covered(1, 1)));
+	KT1_CHECK(!covered(1, 3) && covered(1, 2));
+	KT1_CHECK(ship.Vision(false));
+}
+
+KT1_CASE("INTEL-DIVE-CONTACT", "INT-002 v3 R3/R8: a ship diving loses ordinary sight and radar, remains in sonar and water vision") {
+	Target ship{false, true, false, false, false};
+	KT1_CHECK(ship.Vision(false) && ship.Radar(false, false, false) && ship.Sonar(false));
+	KT1_CHECK(!ship.WaterVision(true));
+	const auto surface = ship.MemoBits();
+	ship.submerged = true;
+	KT1_CHECK(surface != ship.MemoBits());
+	KT1_CHECK(!ship.Vision(false) && !ship.Radar(false, false, false));
+	KT1_CHECK(ship.Sonar(false) && ship.WaterVision(true) && !ship.WaterVision(false));
+	ship.sonarStealth = true;
+	KT1_CHECK(!ship.Sonar(false) && ship.WaterVision(true));
+}
+
+KT1_CASE("INTEL-STEALTH-MEMO", "12-022/027/030: adding or removing stealth on a stationary unit changes the detection key") {
+	Target ship{false, true, false, false, false};
+	const auto plain = ship.MemoBits();
+	ship.radarStealth = true;
+	const auto radar = ship.MemoBits();
+	KT1_CHECK(plain != radar && !ship.Radar(false, false, false) && ship.Sonar(false));
+	ship.sonarStealth = true;
+	const auto both = ship.MemoBits();
+	KT1_CHECK(both != plain && both != radar && !ship.Sonar(false));
+	ship.radarStealth = ship.sonarStealth = false;
+	KT1_CHECK(plain == ship.MemoBits());
+	ship.cloak = true;
+	KT1_CHECK(ship.MemoBits() != plain && !ship.Vision(false) && ship.Radar(false, false, false));
 }
 
 KT1_CASE("INTEL-SELFSTEALTH-SAVE", "12-013 the sonar-stealth flag survives a save and load; the layout is version 4") {

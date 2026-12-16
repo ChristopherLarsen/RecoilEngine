@@ -36,6 +36,18 @@ KT1_CASE("JAMOFF-FIXED", "min equal to max gives the same radius whatever the ra
 	KT1_CHECK_EQ(c[0], 73.5f);
 }
 
+KT1_CASE("JAMOFF-VISIBLE", "12-024: false contacts reach hostile radar and are revealed independently to each observer") {
+	Army one, two;
+	const int fake = 23;
+	KT1_CHECK(!one.ShowFake(fake, false, false, true));
+	KT1_CHECK(!one.ShowFake(fake, false, true, false));
+	KT1_CHECK(one.ShowFake(fake, false, true, true));
+	KT1_CHECK(!one.ShowFake(fake, true, false, false));  // sight, even with radar off
+	KT1_CHECK(!one.ShowFake(fake, false, true, true));   // still known after sight leaves
+	KT1_CHECK(two.ShowFake(fake, false, true, true));
+	KT1_CHECK(one.ShowFake(fake + 1, false, true, true));
+}
+
 KT1_CASE("JAMOFF-SAVE", "a fake's offset and the def's minimum radius save and read back") {
 	State s;
 	s.book.Reset(64);

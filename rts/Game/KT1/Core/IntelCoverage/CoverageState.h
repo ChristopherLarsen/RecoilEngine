@@ -66,6 +66,11 @@ struct Source {
 struct Army {
 	std::vector<Seen> st;                 // by unit
 	std::set<int32_t> also, known;        // seen and also a contact; fakes known to be fake
+	// REQ INT-008 v2 R1/R4: a false contact is generated for hostile radar. A stealth field hides real units only.
+	bool ShowFake(int32_t fake, bool revealed, bool radarHere, bool jammerCovered) {
+		if (revealed) known.insert(fake);
+		return radarHere && jammerCovered && known.count(fake) == 0;
+	}
 	Seen Of(int32_t u) const { return u >= 0 && static_cast<size_t>(u) < st.size() ? st[u] : Seen::Nothing; }
 	void Set(int32_t u, Seen s) { if (static_cast<size_t>(u) >= st.size()) st.resize(u + 1, Seen::Nothing); st[u] = s; }
 };

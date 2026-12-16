@@ -17,8 +17,8 @@ float GroundLevel(bool insideCircle);
 float GhostDim(bool insideCircle, bool fogOn);
 // a def's circle in elmos: the vision parameter when there is one (map units), else the engine's sight (elmos); a fake: 0
 float VisionElmos(bool hasParam, float paramUnits, float sightElmos, bool fake);
-// the circle drawn: a landed aircraft's share, as in detection
-float CircleElmos(float visionElmos, bool flies, bool landed, float landedShare);
+// A live radius already includes the layer and landed adjustments. Without one, use the def and landed share.
+float CircleElmos(float visionElmos, bool flies, bool landed, float landedShare, float live = -1.0f);
 
 struct GhostFacts {           // of the unit a ghost would be of
 	bool immobile = false, canMove = false, fake = false, friendly = false;

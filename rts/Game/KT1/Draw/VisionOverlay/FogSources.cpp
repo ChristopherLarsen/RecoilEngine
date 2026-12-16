@@ -13,6 +13,7 @@ namespace {
 const std::string VISION_PARAM = "int_vision";
 const std::string FAKE_PARAM = "spc_blip";   // a fake contact (Host/Fakes.h): it lights nothing and leaves no ghost
 const std::string LANDED_PARAM = "int_landed";
+const std::string LIVE_PARAM = "int_vision_live";
 
 bool IsFake(const DrawView& view, int defId) {
 	std::string_view text;
@@ -50,10 +51,14 @@ float Sources::Radius(const DrawView& view, int unit, int defId) {
 		UnitDefView info;
 		def.flies = view.UnitDefInfo(defId, info) && info.canFly;
 		def.radius = VisionOf(view, defId);
+		std::string_view text;
+		def.dynamic = view.UnitDefParam(defId, "kt1_intel_expand_max", text) || view.UnitDefParam(defId, "int_water_vision", text);
 	}
 	float down = 0.0f;
 	const bool isDown = def.flies && view.UnitRulesParam(unit, LANDED_PARAM, down) && down == 1.0f;
-	return CircleElmos(def.radius, def.flies, isDown, landed);
+	float live = -1.0f;
+	if (def.dynamic) view.UnitRulesParam(unit, LIVE_PARAM, live);
+	return CircleElmos(def.radius, def.flies, isDown, landed, live);
 }
 
 void Sources::ReadUnits(const DrawView& view) {

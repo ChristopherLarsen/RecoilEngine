@@ -21,7 +21,8 @@ float VisionElmos(bool hasParam, float paramUnits, float sightElmos, bool fake) 
 	return (units > 0.0f ? units : DEFAULT_VISION) * MAP_UNIT;
 }
 
-float CircleElmos(float visionElmos, bool flies, bool landed, float landedShare) {
+float CircleElmos(float visionElmos, bool flies, bool landed, float landedShare, float live) {
+	if (live >= 0.0f) return live;
 	return flies && landed ? visionElmos * landedShare : visionElmos;
 }
 

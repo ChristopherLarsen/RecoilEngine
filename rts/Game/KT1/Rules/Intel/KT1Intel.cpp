@@ -26,8 +26,8 @@
 //   Spring.KT1.Intel.State(u, a) -> now, also, frame of the last change (nil when never set)
 // Rule, for each target u (ascending id) visited this frame, each pushed army a (ascending), a not Gaia, a not u's ally team:
 //   u in a's group (an ally's unit): seen, also a contact (Lua's trivial branch).
-//   Otherwise, fields of u's OWNER: stealth_radar, stealth_sonar, jam_field, cloak_field at u; cloak = u's own cloak or the field.
-//   Not a sub, or a ship: vision ok = not cloak; radar ok = not in stealth radar and (u jams or not in a jam field).
+//   Otherwise, jam_field and cloak_field of u's owner at u. Stealth fields of any army except a subtract from a's coverage.
+//   Above water: vision ok = not cloaked; radar ok = no radar stealth and (u jams or not in a jam field).
 //   Under water, or (sonar_ships) on the water surface and not hover (INT-002 v2 R5, S07g): sonar ok = not in stealth sonar.
 //   seen = omni, or (a sub, not self-cloaked, water_sees_sub) water vision; or (vision ok) vision; or (vision ok, cell rule, seen
 //   before) vision_leave (the leaving lag). contact = (radar ok and radar) or (sonar ok and sonar) or (radar ok, cell rule, a
@@ -168,7 +168,6 @@ private:
 	// applies at every visit (coordinator ruling 2026-12-07). Mod option supcomexactverify = 1 decides every skipped pair in full
 	// and checks that nothing changed (SupComExactVerify.h).
 	struct Memo { unsigned long long at = 0, sg = 0, ep = 0; float x = 0.0f, z = 0.0f; int owner = -1, def = -1; unsigned char bits = 0; };
-	static constexpr unsigned char M_SUB = 1, M_SONAR = 2, M_CLOAK = 4, M_STEALTH = 8;   // DESIGN: Memo bits
 	static bool SkipOn() { static const bool on = SupComSimSwitch::Get("SupComIntelSkip", true); return on; }
 	static bool SkipLog() { static const bool on = SupComSimSwitch::Get("SupComIntelSkipLog", false); return on; }
 	Memo& MemoOf(int a, int id) {
@@ -220,7 +219,7 @@ private:
 		const int d = u->unitDef->id;
 		const Def df = (d >= 0 && d < (int)defs.size()) ? defs[d] : Def{};
 		const float x = u->pos.x, z = u->pos.z;   // float sim maths (LUA-FREE-PLAN r7); SupComIntIndex widens them exactly
-		bool fieldsRead = false, vok = false, rok = false, sok = false;
+		bool fieldsRead = false, vok = false, inJam = false;
 		const bool sub = IsSub(u);
 		const bool stealth = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Stealth) ?
 			Toggles::Working(u->id, Core::Toggles::Cap::Stealth) : u->activated;
@@ -228,10 +227,12 @@ private:
 		const bool grantStealth = Toggles::Active() && !Toggles::Test(u->id, Core::Toggles::Cap::Stealth)
 			&& Toggles::Allowed(u->id, Core::Toggles::Cap::Stealth) && Toggles::Working(u->id, Core::Toggles::Cap::Stealth);
 		const bool skipOn = SkipOn();
-		int sonarCase = -1;                                           // sub || (sonar ships and on the water surface), read once
+		// KT1 hook: INTEL_RadarStealth (12-027), INTEL_SonarStealth (12-030): cache the effective flags, including grants.
+		const Core::IntelDetect::Target target{sub, sub || (rules.sonarShips && OnWaterSurface(u, df)), r.cloak,
+			(df.radarStealth && stealth) || grantStealth, (df.sonarStealth && stealth) || grantStealth};
 		for (auto& p : armies) {
 			const int a = p.first;
-			if (a == gaia || a == owner) continue;                 // Lua's loop: not Gaia's army, not the army's own units
+			if (a < 0 || a >= int(fieldOwners.size()) || a == gaia || a == owner) continue;
 			if (turns && !fresh && a != turn) continue;            // army turns: the others wait for theirs
 			Army& ar = p.second;
 			const std::vector<int>& g = ar.group;
@@ -246,8 +247,7 @@ private:
 			St was;
 			size_t evWas = 0, lcWas = 0;
 			if (!ally && skipOn) {
-				if (sonarCase < 0) sonarCase = (sub || (rules.sonarShips && OnWaterSurface(u, df))) ? 1 : 0;
-				bits = (sub ? M_SUB : 0) | (sonarCase != 0 ? M_SONAR : 0) | (r.cloak ? M_CLOAK : 0) | (stealth ? M_STEALTH : 0);
+				bits = target.MemoBits();
 				m = &MemoOf(a, u->id);
 				unsigned long long latest = 0;
 				if (s.set && m->at != 0 && m->ep == epoch && m->x == x && m->z == z && m->owner == owner && m->def == d
@@ -265,28 +265,22 @@ private:
 			} else {
 				if (!fieldsRead) {                                 // the owner's fields, once per unit
 					const int ol[1] = { owner };
-					const bool inStR = SeesAny("stealth_radar", ol, 1, x, z);
-					const bool inStS = SeesAny("stealth_sonar", ol, 1, x, z);
-					const bool inJam = SeesAny("jam_field", ol, 1, x, z);
-					const bool inCl = SeesAny("cloak_field", ol, 1, x, z);
-					const bool cloak = r.cloak || inCl;
-					// KT1 hook: INTEL_RadarStealth (12-027) personal radar stealth read here
-					if (!sub || df.floater) {
-						vok = !cloak;
-						rok = Core::IntelDetect::RadarOk(inStR, ((df.radarStealth && stealth) || grantStealth), df.jam, inJam);   // 12-027: a unit with its own radar stealth is no radar contact; omni still sees it (seen is decided apart)
-					}
-					if (sonarCase < 0) sonarCase = (sub || (rules.sonarShips && OnWaterSurface(u, df))) ? 1 : 0;
-					if (sonarCase != 0)
-						sok = Core::IntelDetect::SonarOk(inStS, ((df.sonarStealth && stealth) || grantStealth));   // 12-013: personal sonar stealth like the radar one
+					inJam = SeesAny("jam_field", ol, 1, x, z);
+					vok = target.Vision(SeesAny("cloak_field", ol, 1, x, z));
 					fieldsRead = true;
 				}
 				const int* gl = g.data();
 				const int gn = int(g.size());
 				bool seen = SeesAny("omni", gl, gn, x, z)
-					|| (sub && !r.cloak && rules.waterSeesSub && SeesAny("water_vision", gl, gn, x, z));
-				bool contact = (rok && SeesAny("radar", gl, gn, x, z)) || (sok && SeesAny("sonar", gl, gn, x, z));
-				if (!contact && rok && rules.cell > 0.0f && s.set && (s.now == ST_CONTACT || s.also))
-					contact = SeesAny("radar_leave", gl, gn, x, z);      // radar's leaving lag
+					|| (target.WaterVision(rules.waterSeesSub) && SeesAny("water_vision", gl, gn, x, z));
+				const auto& other = fieldOwners[a];
+				const auto field = [&](const char* kind) { return SeesAny(kind, other.data(), int(other.size()), x, z); };
+				// INT-004 v2 R1/R2: apply each field to this observer's contact kind, including radar's leaving lag.
+				const bool lag = rules.cell > 0.0f && s.set && (s.now == ST_CONTACT || s.also);
+				bool contact = !sub && (SeesAny("radar", gl, gn, x, z) || (lag && SeesAny("radar_leave", gl, gn, x, z)))
+					&& target.Radar(field("stealth_radar"), df.jam, inJam);
+				if (!contact && target.sonarLayer && SeesAny("sonar", gl, gn, x, z))
+					contact = target.Sonar(field("stealth_sonar"));
 				if (!seen && vok)
 					seen = SeesAny("vision", gl, gn, x, z);
 				if (!seen && vok && rules.cell > 0.0f && s.set && s.now == ST_SEEN)
@@ -316,7 +310,12 @@ private:
 		ev.clear();
 		lcode.clear();
 		if (!rules.exact) return;
-		gaia = teamHandler.GaiaAllyTeamID();
+		const int count = teamHandler.ActiveAllyTeams();
+		if (gaia != teamHandler.GaiaAllyTeamID() || int(fieldOwners.size()) != count) {
+			gaia = teamHandler.GaiaAllyTeamID();
+			fieldOwners = Core::IntelDetect::FieldOwners(count, gaia);
+			++epoch;
+		}
 		const int rate = rules.rate < 1 ? 1 : rules.rate;
 		ids.clear();
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
@@ -504,6 +503,7 @@ private:
 
 	// rules, turns, turn, defs, armies, recs: Core::IntelDetect::State (saved)
 	int gaia = -1;                      // read at each Run
+	std::vector<std::vector<int>> fieldOwners;  // per observer, derived from the active armies
 	std::vector<int> ids, ev;           // scratch; this frame's events
 	Los los = Los::Off;                 // IntelLos: apply the events' LOS state here (On) or report it (Check)
 	std::vector<int> lcode;             // check: per event the LOS code (LosApply), -1 when it sets nothing

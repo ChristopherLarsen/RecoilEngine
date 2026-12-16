@@ -183,7 +183,7 @@ public:
 	bool NativeRun(const std::vector<int32_t>& cand, bool part, int n, int frame, int stamp, bool all0, IntelFactsApi::Out& to) {
 		if (!cfg.ok) return false;
 		ScopedTimer t(hashString("KT1::IntelFacts"));
-		to.fin.clear(); to.drop.clear(); to.events.clear();
+		to.fin.clear(); to.drop.clear(); to.events.clear(); to.radii.clear();
 		out = &to;
 		lean = true;
 		lastShadow = false;
@@ -425,7 +425,11 @@ private:
 			if (g < tg) g = std::min(tg, g + cfg.growStep); else if (g > tg) g = std::max(tg, g - cfg.growStep);
 			if (g != s.grow) { s.grow = g; s.calm = false; }
 		}
+		const float oldRadius = s.dr;
 		if (Vision(s, u, row.own, row.px, row.pz, liveV, row.landed, air, row.sub, all0, f, stamp, shadow, L, EV, n.ev)) n.sh += 1;
+		// 12-034 / 12-066: the fog follows this source's live sight, including the layer and landed adjustments.
+		if (out != nullptr && (s.hasW || Flag(cfg.grow, row.def)) && (all0 || oldRadius != s.dr))
+			out->radii.push_back({u, s.dr * cfg.rules.geo.MU});
 		const int uv = row.sub ? 1 : 0;                                    // the engine's sight radius follows the water radius
 		if (s.hasW && liveV && s.under != uv) { s.under = uv; OutEv(L, EV, n.ev, u, EV_UNDER, uv); }
 		const bool other = s.nv || s.anySens;
