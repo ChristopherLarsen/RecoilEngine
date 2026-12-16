@@ -291,10 +291,10 @@ private:
 	static int LSetAim(lua_State* L) {
 		PR::Flight* f = FlightOf(L);
 		if (f != nullptr && lua_isnumber(L, 2)) {
-			f->unit = lua_toint(L, 2);
+			PR::ReplaceTarget(*f, {lua_toint(L, 2), {}});
 		} else if (f != nullptr) {
-			f->unit = NONE;
-			f->aim = PR::V3{luaL_checkfloat(L, 3), luaL_checkfloat(L, 4), luaL_checkfloat(L, 5)};
+			const PR::V3 pos{luaL_checkfloat(L, 3), luaL_checkfloat(L, 4), luaL_checkfloat(L, 5)};
+			PR::ReplaceTarget(*f, {NONE, pos});
 		}
 		lua_pushboolean(L, f != nullptr);
 		return 1;
@@ -418,14 +418,13 @@ PR::Flight* Of(int32_t projectile) {
 } // namespace
 bool SetAim(int32_t projectile, int32_t unit) {
 	PR::Flight* f = Of(projectile);
-	if (f != nullptr) f->unit = unit;
+	if (f != nullptr) PR::ReplaceTarget(*f, {unit, {}});
 	return f != nullptr;
 }
 bool SetAimAt(int32_t projectile, const float (&pos)[3]) {
 	PR::Flight* f = Of(projectile);
 	if (f == nullptr) return false;
-	f->unit = NONE;
-	f->aim = PR::V3{pos[0], pos[1], pos[2]};
+	PR::ReplaceTarget(*f, {NONE, PR::V3{pos[0], pos[1], pos[2]}});
 	return true;
 }
 bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) {

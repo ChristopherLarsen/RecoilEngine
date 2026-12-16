@@ -290,6 +290,24 @@ KT1_CASE("PRJ-GROUND-POINT-GROUND", "port 07-021: a ground aim is jittered in X 
 	KT1_CHECK(w.drawn == 2 && s.flights[10].unit == NONE && std::fabs(s.flights[10].aim->x - 100.936f) < 1e-4f && s.flights[10].aim->y == 4 && std::fabs(s.flights[10].aim->z - 199.064f) < 1e-4f);
 }
 
+KT1_CASE("PRJ-SCRIPT-REFERENCE", "07-021/027: changing script references clears stale cached fields and survives a save") {
+	ProjectileState s = Make();
+	Flight& f = s.flights[10];
+	f.def = POINT;
+	f.aim = f.point = f.lastAim = V3{1, 2, 3};
+	f.lastOff = {4, 5, 6};
+	f.lost = true;
+	ReplaceTarget(f, {3, {}});
+	KT1_CHECK(f.unit == 3 && !f.lost && !f.aim && !f.point && !f.lastAim && f.lastOff.x == 0);
+	ProjectileState restored = Make();
+	KT1_CHECK(Loads(Bytes(s), restored));
+	Flight& r = restored.flights.at(10);
+	KT1_CHECK(r.unit == 3 && !r.lost && !r.aim && !r.point && !r.lastAim);
+	r.lost = true;
+	ReplaceTarget(r, {NONE, V3{7, 8, 9}});
+	KT1_CHECK(r.unit == NONE && r.aim && r.aim->z == 9 && !r.point && !r.lost);
+}
+
 KT1_CASE("PRJ-SAVE", "flights, passes and flags come back; other defs and a cut chunk are refused") {
 	ProjectileState s = Make();
 	Field w;

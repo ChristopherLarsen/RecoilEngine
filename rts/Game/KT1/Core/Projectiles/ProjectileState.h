@@ -99,6 +99,17 @@ struct ShotTarget {
 	std::optional<V3> ground;
 };
 
+// Explicit script changes replace the whole reference. Never expose a previous
+// ground snapshot or its cached script fields alongside the new reference.
+inline void ReplaceTarget(Flight& f, const ShotTarget& target) {
+	f.unit = target.unit;
+	f.aim = target.unit == NONE ? target.ground : std::nullopt;
+	f.point.reset();
+	f.lastAim.reset();
+	f.lastOff = {};
+	f.lost = f.unit == NONE && !f.aim;
+}
+
 class World {
 public:
 	virtual ~World() = default;
