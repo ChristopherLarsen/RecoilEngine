@@ -141,12 +141,12 @@ std::string RaceLetter(const std::string& unit) {
 	}
 	return "a";
 }
-bool StartBase() {
-	const std::string v = MatchFacts::Option("start_base");
+} // namespace
+
+bool MatchStartApi::PrebuiltBase() {
+	const auto v = MatchFacts::Given("start_base");
 	return v == "1" || v == "true";
 }
-
-} // namespace
 
 void MatchStart::LuaPasses(std::vector<LuaPass>& out) const {
 	if (MatchFacts::SetupMenu()) return;                // the skirmish setup screen: no armies
@@ -192,12 +192,32 @@ void MatchStart::OptionLayout() {   // mch_start.lua Layout: the options' layout
 	MS::Spec spec;
 	spec.mode = MatchOptionsApi::Text("start_assignment", "fixed");
 	spec.autoTeam = MatchOptionsApi::Text("auto_team", "none");
+	const auto raw = MatchFacts::Given("start_mode").value_or("");
+	if (MatchFacts::Given("spawn") == "balanced_reveal_mirrored" || raw == "balanced_mirrored") {
+		spec.mode = "balanced_mirrored";
+		state.revealed = true;
+	}
 	const std::optional<float> seed = MatchFacts::ToNumber(MatchFacts::Option("mch_seed"));
 	// DESIGN: the lobby's; else drawn from the match's synced random numbers when the layout is a random one
 	spec.seed = seed ? *seed : (spec.mode == "fixed" ? 1.0f : static_cast<float>(1 + gsRNG.NextInt(1000000)));
 	spec.flexTolerance = MatchFacts::Number(v, "flex_tolerance", 0);
 	const std::vector<int32_t> teams = Teams();
+	const auto choices = Chosen(MatchFacts::Given(spec.mode == "fixed" ? "start_spots" : "start_group_points").value_or(""));
+	if (!choices.empty() || spec.mode == "balanced_mirrored") {
+		for (const auto& spot : ListedSpots(teams.size())) spec.points.push_back({spot.x, spot.z});
+		spec.preferred.resize(teams.size());
+		for (size_t i = 0; i + 1 < choices.size(); i += 2) {
+			const auto team = std::find(teams.begin(), teams.end(), choices[i]);
+			if (team != teams.end()) spec.preferred[team - teams.begin()] = choices[i + 1] + 1;
+		}
+	}
 	for (const int32_t t : teams) {
+		// Unlocked lobby teammates have separate allyTeam ids, but start
+		// mutually allied. Keep that initial grouping for the shuffle.
+		const auto ally = std::find_if(teams.begin(), teams.end(), [t](int32_t u) {
+			return t == u || (teamHandler.AlliedTeams(t, u) && teamHandler.AlliedTeams(u, t));
+		});
+		spec.alliances.push_back(*ally);
 		const auto& keys = teamHandler.Team(t)->GetAllValues();
 		const auto it = keys.find("rating");
 		const std::optional<float> rating = it != keys.end() ? MatchFacts::ToNumber(it->second) : std::nullopt;
@@ -234,7 +254,9 @@ void MatchStart::Begin() {
 	if (!state.fixture) OptionLayout();                 // the start positions are final at the start
 	if (!MatchOptionsApi::Yes("prebuilt")) return;
 	const std::vector<int32_t> teams = Teams();
-	const auto lists = PrebuiltLists(teams.size());
+	size_t count = teams.size();
+	for (const auto& [team, p] : state.pointOf) if (p > 0) count = std::max(count, static_cast<size_t>(p));
+	const auto lists = PrebuiltLists(count);
 	int32_t made = 0;
 	for (const int32_t t : teams) {
 		const auto p = state.pointOf.find(t);
@@ -248,17 +270,11 @@ void MatchStart::Begin() {
 
 void MatchStart::SpawnAll() {   // game_spawn.lua GameStart
 	const std::vector<int32_t> teams = Teams();
-	std::vector<MS::Place> spots = ListedSpots(teams.size());
-	if (spots.empty()) {
-		for (const int32_t t : teams) {
-			const float3& p = teamHandler.Team(t)->GetStartPos();
-			spots.push_back({p.x, p.y, p.z});
-		}
-	}
-	const std::optional<std::string> random = MatchFacts::Given("random_starts");
-	const bool mixed = random && (*random == "1" || *random == "true");
-	Positions(MatchFacts::Given("start_mode").value_or(mixed ? "random" : "fixed"), Chosen(MatchFacts::Given("start_spots").value_or("")), spots);
-	const bool base = StartBase();
+	// The labels, prebuilt lists, protection offsets and commanders must
+	// all use the same selected point, including on partially filled maps.
+	Begin();
+	state.spawned = state.positions;
+	const bool base = MatchStartApi::PrebuiltBase();
 	std::vector<MS::Point> points;
 	if (base) for (const auto& p : MatchFacts::MapPoints()) points.push_back({p.x, p.z});
 	for (const int32_t t : teams) {

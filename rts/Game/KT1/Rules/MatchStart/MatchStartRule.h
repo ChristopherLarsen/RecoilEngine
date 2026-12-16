@@ -38,7 +38,6 @@ public:
 	bool ProtectCentre(int32_t team, float& x, float& z) const;   // the no-rush circle's centre (spawn + the map's offset); false: no spot
 	bool Allow(int32_t team, int32_t cmd, const std::vector<float>& params) const;   // R9
 	// the armies (game_spawn): where each starts, then its units
-	void Positions(const std::string& mode, const std::vector<int32_t>& chosen, const std::vector<Core::MatchStart::Place>& spots);   // chosen: team, spot from 0
 	int32_t Spawn(const StartArmy& army, bool base, const std::vector<Core::MatchStart::Point>& points);   // the unit, -1: none
 
 	Core::MatchStart::State state;
@@ -47,7 +46,7 @@ private:
 	void Begin();                                                // once: the final layout, the prebuilt units
 	void SpawnAll();
 	std::vector<std::vector<std::string>> PrebuiltLists(size_t points) const;
-	std::vector<int32_t> Teams() const;   // without the neutral one, ascending
+	std::vector<int32_t> Teams() const;   // playable armies only, ascending
 	void Base(const StartArmy& army, float x, float z, const std::vector<Core::MatchStart::Point>& points);
 	// PARITY:15-060 the map's no-rush offsets by start point (from 1, index point - 1), elmos; read from the map list at
 	// every Initialize, so not saved

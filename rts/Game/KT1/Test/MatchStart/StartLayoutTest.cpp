@@ -56,6 +56,47 @@ KT1_CASE("MATCHSTART-BALANCED", "R3: the ratings' sums differ least; everyone ha
 	const MS::Layout f = MS::Assign(s);
 	KT1_CHECK(Everyone(f) && f.team[0] == 1 && f.team[1] == 2);
 }
+KT1_CASE("MATCHSTART-RESERVED", "selected markers use their actual map indices and free armies never take a reserved spot") {
+	auto s = Four("fixed", "none");
+	s.armies.resize(2);
+	s.preferred = {4, 1};
+	KT1_CHECK((MS::Assign(s).pointOf == std::vector<int32_t>{4, 1}));
+	s.preferred = {0, 1};
+	KT1_CHECK((MS::Assign(s).pointOf == std::vector<int32_t>{2, 1}));
+	s.preferred = {4, 4};
+	KT1_CHECK((MS::Assign(s).pointOf == std::vector<int32_t>{4, 1}));
+	s.preferred = {9, 0};
+	KT1_CHECK((MS::Assign(s).pointOf == std::vector<int32_t>{1, 2}));
+}
+
+KT1_CASE("MATCHSTART-GROUPS", "random and balanced positional starts retain the selected lobby sides") {
+	auto s = Four("random", "top_bottom");
+	s.alliances = {0, 1, 0, 1};
+	s.preferred = {2, 3, 1, 4};
+	for (const char* mode : {"random", "balanced", "balanced_flex"}) {
+		s.mode = mode;
+		const auto l = MS::Assign(s);
+		KT1_CHECK(Everyone(l));
+		for (size_t i = 0; i < l.pointOf.size(); ++i) KT1_CHECK((l.pointOf[i] <= 2) == (s.alliances[i] == 0));
+	}
+}
+
+KT1_CASE("MATCHSTART-MIRRORED", "opposing ranks share one shuffle even when marker and army numbers interleave") {
+	auto s = Four("balanced_mirrored", "left_right");
+	s.alliances = {0, 1, 0, 1};
+	s.preferred = {1, 4, 3, 2};
+	const auto l = MS::Assign(s);
+	KT1_CHECK(Everyone(l) && l.pointOf == MS::Assign(s).pointOf);
+	for (size_t i = 0; i < l.pointOf.size(); i += 2) {
+		const auto& a = s.points.at(l.pointOf[i] - 1);
+		const auto& b = s.points.at(l.pointOf[i + 1] - 1);
+		KT1_CHECK(a.x < s.centreX && a.x + b.x == 2 * s.centreX && a.z + b.z == 2 * s.centreZ);
+	}
+	s.preferred = {2, 1, 4, 3};
+	const auto right = MS::Assign(s);
+	KT1_CHECK(s.points.at(right.pointOf[0] - 1).x > s.centreX);
+}
+
 KT1_CASE("MATCHSTART-LINE", "R6: a point on the line joins the smaller team, then the lowest slot's") {
 	KT1_CHECK((MS::AutoTeams("left_right", {{5, 0}, {10, 0}, {2, 0}}, 10, 0) == std::vector<int32_t>{1, 2, 1}));
 	KT1_CHECK((MS::AutoTeams("left_right", {{10, 0}, {10, 0}}, 10, 0) == std::vector<int32_t>{1, 2}));

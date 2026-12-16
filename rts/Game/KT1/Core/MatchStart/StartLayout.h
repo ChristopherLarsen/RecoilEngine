@@ -29,6 +29,8 @@ struct Spec {
 	std::string mode, autoTeam;
 	std::vector<Point> points;             // one or more per army
 	std::vector<Army> armies;              // slot i + 1
+	std::vector<int32_t> preferred;        // by army: selected map point from 1, 0 for a free slot
+	std::vector<int32_t> alliances;        // actual lobby alliances, where the lobby already formed teams
 	float centreX = 0, centreZ = 0, flexTolerance = 0, seed = 1;
 };
 struct Layout {

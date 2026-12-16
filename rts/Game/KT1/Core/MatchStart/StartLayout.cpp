@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <numeric>
 #include <utility>
 
 namespace KT1::Core::MatchStart {
@@ -54,6 +56,26 @@ std::vector<float> Ratings(const std::vector<Army>& armies) {   // an army witho
 	for (const Army& a : armies) out.push_back(a.rated ? a.rating : median);
 	return out;
 }
+// Reserve every valid choice before filling empty places, including on maps
+// with more markers than players. A repeated marker is awarded once.
+std::vector<int32_t> SelectedPoints(const Spec& spec) {
+	std::vector<int32_t> points(spec.armies.size());
+	std::vector<bool> taken(spec.points.size() + 1);
+	for (size_t i = 0; i < points.size() && i < spec.preferred.size(); ++i) {
+		const int32_t p = spec.preferred[i];
+		if (p <= 0 || static_cast<size_t>(p) >= taken.size() || taken[p]) continue;
+		points[i] = p;
+		taken[p] = true;
+	}
+	size_t next = 1;
+	for (int32_t& p : points) {
+		if (p != 0) continue;
+		while (next < taken.size() && taken[next]) ++next;
+		if (next < taken.size()) p = static_cast<int32_t>(next++);
+	}
+	return points;
+}
+
 void Seat(Layout& out, const std::vector<int32_t>& slots, const std::vector<int32_t>& points, int32_t team) {
 	for (size_t i = 0; i < slots.size() && i < points.size(); ++i) {
 		out.pointOf[slots[i] - 1] = points[i];
@@ -125,8 +147,62 @@ Layout Assign(const Spec& spec) {
 	Layout out;
 	out.pointOf.assign(n, 0);
 	out.team.assign(n, 0);
+	if (n == 0 || spec.points.size() < spec.armies.size()) return out;
+	if (!spec.preferred.empty()) {
+		const auto chosen = SelectedPoints(spec);
+		Spec active = spec;
+		active.preferred.clear();
+		active.points.clear();
+		for (const int32_t point : chosen) active.points.push_back(spec.points[point - 1]);
+		out = Assign(active);
+		for (int32_t& point : out.pointOf) if (point > 0) point = chosen[point - 1];
+		return out;
+	}
 	std::vector<int32_t> slots;
 	for (int32_t i = 1; i <= n; ++i) slots.push_back(i);
+	if (spec.mode != "fixed" && spec.alliances.size() == spec.armies.size()) {
+		std::map<int32_t, std::vector<int32_t>> groups;
+		for (const int32_t i : slots) groups[spec.alliances[i - 1]].push_back(i);
+		if (spec.mode == "balanced_mirrored" && groups.size() == 2 && groups.begin()->second.size() * 2 == slots.size()) {
+			// A central reflection reverses lexicographic order, even when
+			// map markers interleave both teams. Shuffle the pairs together.
+			const bool vertical = spec.autoTeam == "top_bottom";
+			const auto before = [&](int32_t a, int32_t b) {
+				const auto& p = spec.points[a - 1];
+				const auto& q = spec.points[b - 1];
+				if (vertical && p.z != q.z) return p.z < q.z;
+				if (p.x != q.x) return p.x < q.x;
+				return p.z != q.z ? p.z < q.z : a < b;
+			};
+			const auto& one = groups.begin()->second;
+			const auto& two = groups.rbegin()->second;
+			if (spec.autoTeam == "left_right" || vertical || spec.autoTeam == "odd_even") {
+				// The first army in the script need not be on the left/top.
+				slots = one;
+				slots.insert(slots.end(), two.begin(), two.end());
+				std::sort(slots.begin(), slots.begin() + one.size(), before);
+				std::sort(slots.begin() + one.size(), slots.end(), before);
+			} else {
+				std::sort(slots.begin(), slots.end(), before);
+			}
+			std::vector<int32_t> order(one.size());
+			std::iota(order.begin(), order.end(), 0);
+			order = Shuffle(std::move(order), rng);
+			for (size_t i = 0; i < one.size(); ++i) {
+				const auto j = static_cast<size_t>(order[i]);
+				out.pointOf[one[i] - 1] = slots[j];
+				out.pointOf[two[i] - 1] = slots[slots.size() - 1 - j];
+			}
+			out.team = spec.alliances;
+			return out;
+		}
+		// 15-055/087: a second global shuffle would break the lobby's
+		// positional teams. Shuffle within each side's eligible markers.
+		if (groups.size() > 1 && (spec.autoTeam != "none" || (spec.mode == "random" && groups.size() < slots.size()))) {
+			for (const auto& [team, members] : groups) Seat(out, members, Shuffle(members, rng), team);
+			return out;
+		}
+	}
 	const bool fixed = spec.mode == "fixed";
 	if (fixed || spec.mode == "random") {            // R1, R2
 		out.pointOf = fixed ? slots : Shuffle(slots, rng);

@@ -53,6 +53,11 @@ struct Unit {
 	int32_t born = 0, team = 0, pod = NONE, under = NONE;   // under: 0, 1, NONE: not looked yet
 	bool arriving = false, atStart = false, dead = false;
 	float regen = 0, podGround = 0;
+	void SetArrival(int32_t frame, bool prebuilt) {
+		born = frame;
+		atStart = frame == 0;   // starting stores also apply to prebuilt armies
+		arriving = atStart && !prebuilt;
+	}
 	template<class A> void Walk(A& a) { a(born, team, pod, under, arriving, atStart, dead, regen, podGround); }
 };
 struct Shell {

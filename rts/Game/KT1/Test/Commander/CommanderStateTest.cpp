@@ -8,6 +8,16 @@
 namespace CO = KT1::Core::Commander;
 namespace Registry = KT1::Core::Registry;
 
+KT1_CASE("COMMANDER-PREBUILT", "prebuilt armies keep starting stores and skip the commander arrival delay") {
+	CO::Unit c;
+	c.SetArrival(0, true);
+	KT1_CHECK(c.atStart && !c.arriving);
+	c.SetArrival(0, false);
+	KT1_CHECK(c.atStart && c.arriving);
+	c.SetArrival(15, false);
+	KT1_CHECK(c.born == 15 && !c.atStart && !c.arriving);
+}
+
 KT1_CASE("COMMANDER-OUT", "the wanted damage leaves sheltered units out") {
 	float best = 0;
 	KT1_CHECK(!CO::LargestWanted({}, best));

@@ -17,6 +17,7 @@
 
 #include "Game/GameHelper.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -68,16 +69,24 @@ bool MatchStart::Load(Core::Registry::Reader& r, uint32_t version) {
 
 std::vector<int32_t> MatchStart::Teams() const {
 	std::vector<int32_t> out;
-	for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t) if (t != teamHandler.GaiaTeamID()) out.push_back(t);
+	for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t) {
+		if (t == teamHandler.GaiaTeamID()) continue;
+		// Civilian scenario groups have no player start, commander or start base.
+		const auto& keys = teamHandler.Team(t)->GetAllValues();
+		const auto it = keys.find("civilian");
+		if (it == keys.end() || !Core::Relations::CivilianKey(it->second)) out.push_back(t);
+	}
 	return out;
 }
 
 MS::Layout MatchStart::MakeLayout(MS::Spec spec) {
 	const std::vector<int32_t> teams = Teams();
-	spec.points.clear();
-	for (const int32_t t : teams) {
-		const float3& p = teamHandler.Team(t)->GetStartPos();
-		spec.points.push_back({p.x, p.z});
+	if (spec.points.size() < teams.size()) {
+		spec.points.clear();
+		for (const int32_t t : teams) {
+			const float3& p = teamHandler.Team(t)->GetStartPos();
+			spec.points.push_back({p.x, p.z});
+		}
 	}
 	spec.armies.resize(teams.size());
 	spec.centreX = static_cast<float>(mapDims.mapx * SQUARE_SIZE) / 2;   // DESIGN: the middle

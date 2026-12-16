@@ -105,7 +105,7 @@ constexpr std::string_view REVEAL = "_reveal";
 constexpr std::string_view MIRRORED = "balanced_reveal_mirrored";   // PARITY:15-087 the one revealed mode named mid-word
 inline bool Revealed(const std::string& spawn) { return spawn == MIRRORED || (spawn.size() > REVEAL.size() && spawn.ends_with(REVEAL)); }
 inline std::string SpawnMode(const std::string& spawn) {
-	if (spawn == MIRRORED) return "balanced_mirrored";
+	if (spawn == MIRRORED) return "balanced";   // the registry mode; opt_spawn carries the mirrored variant
 	return Revealed(spawn) ? spawn.substr(0, spawn.size() - REVEAL.size()) : spawn;
 }
 
@@ -119,7 +119,11 @@ inline void MatchKeys(Config& cfg) {
 	}
 	const auto positions = cfg.Option("start_positions");
 	const auto mode = cfg.Option("spawn");   // the slots' spots hold in fixed mode alone: random and balanced deal their own
-	if (!positions.empty() && (mode.empty() || mode == "fixed")) {
+	const bool fixed = mode.empty() || mode == "fixed";
+	const auto pattern = cfg.Option("auto_teams");
+	const bool positional = pattern == "top vs bottom" || pattern == "left vs right" || pattern == "odd vs even";
+	if (positional) o["auto_team"] = Value(pattern == "top vs bottom" ? "top_bottom" : pattern == "left vs right" ? "left_right" : "odd_even");
+	if (!positions.empty() && (fixed || positional || mode == MIRRORED)) {
 		const auto list = Occupied(cfg);
 		const auto plan = PlanTeams(list, cfg.Option("army_control") == "common");
 		std::vector<std::string> spots;
@@ -130,7 +134,7 @@ inline void MatchKeys(Config& cfg) {
 			for (const int t : plan.owners)   // one starting spot per shared army, chosen by its owner
 				if (list[t].slot == slot) spots.push_back(std::to_string(plan.teamOf[t]) + ":" + std::to_string(std::atoi(pair.c_str() + colon + 1) - 1));
 		}
-		if (!spots.empty()) o["start_spots"] = Value(Join(spots));
+		if (!spots.empty()) o[fixed ? "start_spots" : "start_group_points"] = Value(Join(spots));
 	}
 	std::vector<std::string> categories;
 	for (const auto& kind: Split(cfg.Option("restrict_kinds"), ',')) {

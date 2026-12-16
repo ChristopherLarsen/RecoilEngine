@@ -168,6 +168,14 @@ KT1_CASE("FRONT-SCRIPT", "a skirmish's start script") {
 		KT1_CHECK(Has(t, "start_mode=random;") && Has(t, "start_revealed=1;") && Has(t, "random_starts=1;") && !Has(t, "start_spots="));
 	}
 	KT1_CHECK(SpawnMode("balanced_flex_reveal") == "balanced_flex" && !Revealed("balanced") && !Revealed("_reveal"));
+	s.cfg.options["spawn"] = Value("balanced_reveal_mirrored");
+	s.cfg.options["auto_teams"] = Value("left vs right");
+	{
+		const auto t = MatchScript::Text(Resolve(ForStart(s.cfg, c), c, [](int n) { return n - 1; }), facts);
+		KT1_CHECK(Has(t, "start_mode=balanced;") && Has(t, "opt_spawn=balanced_reveal_mirrored;"));
+		KT1_CHECK(Has(t, "start_revealed=1;") && Has(t, "opt_auto_team=left_right;"));
+		KT1_CHECK(Has(t, "opt_start_group_points=0:0,1:3;") && !Has(t, "start_spots="));
+	}
 	s.cfg.options["spawn"] = Value("fixed");
 	s.cfg.slots[1].name = "Practice";
 	const auto lesson = MatchScript::Text(s.cfg, facts, {{"unit_cap", "tutorial"}, "NullAI", "0.1"});

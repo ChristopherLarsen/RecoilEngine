@@ -27,6 +27,7 @@
 #include "Game/KT1/Rules/Commander/CommanderRule.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
+#include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/CollisionVolume.h"
@@ -121,16 +122,15 @@ void Commander::Created(int32_t id) {
 	const int32_t f = gs->GetLuaSimFrame();
 	CO::Unit& c = state.units[id];
 	c = {};
-	c.born = f;
+	c.SetArrival(f, f == 0 && MatchStartApi::PrebuiltBase());
 	c.team = u->team;
-	c.arriving = c.atStart = f == 0;   // CMD-001 scope: match start
 	c.regen = state.DefOf(u->unitDef->id)->regen;
 	Box(*u, state.values.arrival);
-	if (c.atStart) {                   // CMD-001 R3, R4: hidden, not clickable, frozen until R5
+	if (c.arriving) {                  // CMD-001 R3, R4: hidden, not clickable, frozen until R5
 		Hide(*u, true);
 		u->EnableScriptMoveType();
 	}
-	Doors::Param(*u, "cmd_arriving", c.atStart ? 1.0f : 0.0f);
+	Doors::Param(*u, "cmd_arriving", c.arriving ? 1.0f : 0.0f);
 	Doors::Param(*u, "cmd_regen", c.regen);
 	Log("[M1] command unit %d created frame %d team %d", id, f, u->team);
 }
