@@ -10,9 +10,11 @@ KT1_CASE("HUD-PLACE-SIZE", "footprint, placement rectangle, skirt and row step, 
 	Def d;
 	KT1_CHECK(Footprint(4, 6, 0).w == 32.0f && Footprint(4, 6, 1).w == 48.0f);
 	KT1_CHECK(Place(d, 4, 6, 3).h == 32.0f);
+	KT1_CHECK(Skirt(d, 4, 6, 1).w == 48.0f);
 	d.params["place_x"] = "56";
 	d.params["place_z"] = "72";
 	KT1_CHECK(Place(d, 4, 6, 0).w == 56.0f && Place(d, 4, 6, 1).w == 72.0f);
+	KT1_CHECK(Skirt(d, 4, 6, 0).w == 56.0f && Skirt(d, 4, 6, 1).w == 72.0f);
 	KT1_CHECK(Pitch(d, 4, 6, 0, 16.0f).w == 72.0f);
 	d.params["skirt_x"] = d.params["skirt_z"] = "48";
 	KT1_CHECK(Skirt(d, 4, 6, 1).w == 48.0f && Pitch(d, 4, 6, 0, 0.0f).w == 48.0f);

@@ -32,12 +32,15 @@ inline Size Sized(const HudKit::Def& def, const char* x, const char* z, int xsiz
 	return Turn({*w, def.Number(z).value_or(*w)}, facing);
 }
 inline Size Place(const HudKit::Def& d, int xs, int zs, int facing) { return Sized(d, "place_x", "place_z", xs, zs, facing); }   // BLD-006 v2 R5
-inline Size Skirt(const HudKit::Def& d, int xs, int zs, int facing) { return Sized(d, "skirt_x", "skirt_z", xs, zs, facing); }   // BLD-010 R2
+// Structures without a separate visual skirt still reserve their full placement rectangle.
+inline Size Skirt(const HudKit::Def& d, int xs, int zs, int facing) {
+	return d.Number("skirt_x") ? Sized(d, "skirt_x", "skirt_z", xs, zs, facing) : Place(d, xs, zs, facing);
+}
 
 // REQ UI-GAP-003 v7 R1, R10: the row step; a kind with no skirt keeps its placement rectangle
 inline Size Pitch(const HudKit::Def& d, int xs, int zs, int facing, float gap) {
 	const auto f = Footprint(xs, zs, facing);
-	const auto p = d.Number("skirt_x") ? Skirt(d, xs, zs, facing) : Place(d, xs, zs, facing);
+	const auto p = Skirt(d, xs, zs, facing);
 	return {std::max(f.w, p.w) + gap, std::max(f.h, p.h) + gap};
 }
 inline int SiteCount(float d, float pitch) {
