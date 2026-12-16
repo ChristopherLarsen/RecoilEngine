@@ -7,6 +7,20 @@
 
 using namespace KT1::Core::Move;
 
+KT1_CASE("MOVE-AMPHIB-SHORE", "03-070/075 a floating hull crosses the configured shoreline in both directions") {
+	using namespace LayerTransition;
+	// The parity floating destroyer changes at one map unit of depth over four seconds.
+	constexpr float offset = -8.0f;
+	KT1_CHECK_EQ(FloatingHeight(4.0f, offset, 0.0f), 4.0f);
+	KT1_CHECK_EQ(FloatingHeight(-3.0f, offset, 0.0f), -3.0f);
+	KT1_CHECK(!Wet(-8.0f, offset) && Wet(-8.5f, offset));
+	const float walk = FloatingHeight(-8.0f, offset, 0.0f);
+	const float sail = FloatingHeight(-8.5f, offset, 0.0f);
+	KT1_CHECK_EQ(Blend(walk, sail, Share(30, 120)), -6.0f);
+	KT1_CHECK_EQ(Blend(sail, walk, Share(30, 120)), -2.0f);
+	KT1_CHECK_EQ(FloatingHeight(-3.0f, 0.0f, 0.0f), 0.0f);
+}
+
 KT1_CASE("MOVE-LAYERTRANS", "flip point shifted by the offset; share runs 0..1 over the frames; no frames = done at once") {
 	KT1_CHECK(LayerTransition::Wet(-0.5f, 0.0f));
 	KT1_CHECK(!LayerTransition::Wet(-0.5f, -1.0f));

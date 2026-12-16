@@ -4,6 +4,7 @@
 #include "../KT1Test.h"
 
 #include <cmath>
+#include <initializer_list>
 
 #include "Game/KT1/Core/SubDive/DiveState.h"
 
@@ -12,6 +13,20 @@ using namespace KT1::Core::SubDive;
 namespace {
 	bool Near(float a, float b) { return std::fabs(a - b) <= 0.001f; }
 	constexpr float CLEAR = 0.26f;   // PARITY: the 0.25 floor clearance of the original, as our default (DESIGN rounding)
+}
+
+KT1_CASE("SUBDIVE-FINAL-STEP", "03-071/084 idle units still apply the final pose on the frame their layer changes") {
+	// Surfacing from 1.75 of a 3-unit dive takes 17.5 of 30 frames.
+	for (const float duration : {17.5f, 18.0f}) {
+		const auto before = Timing(17, duration);
+		KT1_CHECK(before.changing && before.needsUpdate);
+		const auto end = Timing(18, duration);
+		KT1_CHECK(!end.changing && end.needsUpdate);
+		const auto after = Timing(19, duration);
+		KT1_CHECK(!after.changing && !after.needsUpdate);
+	}
+	KT1_CHECK(Timing(1, 0.25f).needsUpdate && !Timing(1, 0.25f).changing);
+	KT1_CHECK(!Timing(0, 0.0f).needsUpdate);
 }
 
 KT1_CASE("SUBDIVE-AVAIL", "the depth a dive can reach is the water above floor + clearance, never below 0") {

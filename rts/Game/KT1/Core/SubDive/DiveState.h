@@ -9,6 +9,15 @@
 
 namespace KT1::Core::SubDive {
 
+// MOV-011 R4: the layer changes on the first frame at the destination depth. Run the height update
+// on that frame too, even if surfacing from shallow water took a fractional number of frames.
+struct DiveTiming { bool changing; bool needsUpdate; };
+
+inline DiveTiming Timing(int elapsed, float duration) {
+	if (duration <= 0.0f) return {false, false};
+	return {static_cast<float>(elapsed) < duration, static_cast<float>(elapsed - 1) < duration};
+}
+
 // elmos of depth (positive down, the surface is 0) a dive can reach above floorY (negative under water)
 inline float AvailableDepth(float floorY, float clearance)
 {

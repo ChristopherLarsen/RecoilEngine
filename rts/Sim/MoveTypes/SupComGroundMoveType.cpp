@@ -2511,7 +2511,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		if (!md->FloatOnWater())
 			topSpeed *= md->GetDepthMod(terrain);
 		// hover units over water; amphibious units on the sea floor (their layer, MOV-009 R8)
-		const bool inWaterLayer = (md->speedModClass == MoveDef::Hover)? (terrain < 0.0f): OnSeabed();
+		const bool inWaterLayer = (md->speedModClass == MoveDef::Hover)? KT1::Core::Move::LayerTransition::Wet(terrain, layerChangeOffset): OnSeabed();
 
 		topSpeed *= KT1::Core::Move::WaterSpeedFactor(inWaterLayer, submarine || md->speedModClass == MoveDef::Ship, waterSpeedFactor); // KT1 hook: Q-WATERPACK
 	}
@@ -3106,11 +3106,8 @@ float CSupComGroundMoveType::CurrentDepth() const
 {
 	// PARITY: CUnitMotion SnapToWater stores the floor-clamped elevation in mSubElevation, so a shallow-floor lift is
 	// kept after the water deepens again, until the next dive order (recheck 03-119 #1)
-	if (liftDepth >= 0.0f && !IsDiving())
-		return std::min(liftDepth, depthTo);
-
-	if (depthFrames <= 0.0f)
-		return depthTo;
+	if (!IsDiving())
+		return (liftDepth >= 0.0f)? std::min(liftDepth, depthTo): depthTo;
 
 	// smoothstep: monotone, slow at both ends, fastest in the middle, no overshoot
 	const float u = std::clamp((gs->frameNum - depthStartFrame) / depthFrames, 0.0f, 1.0f);
@@ -3119,18 +3116,18 @@ float CSupComGroundMoveType::CurrentDepth() const
 
 bool CSupComGroundMoveType::IsDiving() const
 {
-	return (depthFrames > 0.0f && (gs->frameNum - depthStartFrame) < depthFrames);
+	return KT1::Core::SubDive::Timing(gs->frameNum - depthStartFrame, depthFrames).changing;
 }
 
 bool CSupComGroundMoveType::DepthMoving() const
 {
-	return (submarine && depthFrames > 0.0f && (gs->frameNum - depthStartFrame) <= depthFrames);
+	return submarine && KT1::Core::SubDive::Timing(gs->frameNum - depthStartFrame, depthFrames).needsUpdate;
 }
 
 float CSupComGroundMoveType::SubSpeedFactor() const
 {
 	// only once the dive has finished: while the depth is still changing the factor is 1, as it is surfaced
-	return KT1::Core::Move::SubSpeedFactor((subOrdered && !DepthMoving()), subSpeedMult);
+	return KT1::Core::Move::SubSpeedFactor(subOrdered && diveDepth > 0.0f && !IsDiving(), subSpeedMult);
 }
 
 void CSupComGroundMoveType::StartDive(bool submerge)
@@ -3395,11 +3392,10 @@ const char* CSupComGroundMoveType::GetLayerName() const
 	if (md->speedModClass == MoveDef::Ship)
 		return "water";
 
-	// terrain under the unit's position against the water surface (height 0)
-	const bool underWater = (CGround::GetHeightReal(owner->pos.x, owner->pos.z) < 0.0f);
-
-	if (md->speedModClass == MoveDef::Hover)
-		return (underWater? "water": "land");
+	if (md->speedModClass == MoveDef::Hover) {
+		const float terrain = CGround::GetHeightReal(owner->pos.x, owner->pos.z);
+		return KT1::Core::Move::LayerTransition::Wet(terrain, layerChangeOffset)? "water": "land";
+	}
 
 	return (OnSeabed()? "seabed": "land");
 }
@@ -3493,6 +3489,14 @@ void CSupComGroundMoveType::SnapToLayer()
 		// keeps the existing path bitwise. UpdateDirVectors rebuilds frontdir/rightdir from heading, so the
 		// heading (and the front direction's course) survive the roll; only the up vector leans.
 		CGroundMoveType::AdjustPosToWaterLine();
+		// 03-075: an amphibious hull with a lowered shoreline walks through the shallows until the
+		// same threshold used by its layer, speed and timed height blend. Ordinary hovercraft stay above it.
+		if (layerChangeOffset < 0.0f && owner->moveDef->speedModClass == MoveDef::Hover) {
+			const float terrain = CGround::GetHeightReal(owner->pos.x, owner->pos.z);
+			const float height = KT1::Core::Move::LayerTransition::FloatingHeight(terrain, layerChangeOffset, owner->pos.y);
+			if (height != owner->pos.y)
+				owner->Move(UpVector * (height - owner->pos.y), true);
+		}
 		if (!submarine) {
 			KT1::Core::Recoil::Step(recoilTilt, KT1::Core::Recoil::DAMPING, KT1::Core::Recoil::STABILITY);
 			if (recoilTilt.rx != 0.0f || recoilTilt.rz != 0.0f) {
@@ -3710,7 +3714,7 @@ bool CSupComGroundMoveType::Update()
 		scPushLen = std::min(scPushLen, supcomPushFromMovers.Length2D());
 
 	// 03-070, 03-075: the drive is held while a timed layer transition runs; only the blend steps
-	if (LayerTransitionActive()) {
+	if (LayerTransitionActive() && owner->GetTransporter() == nullptr) {
 		owner->SetVelocityAndSpeed(ZeroVector);
 		AdjustPosToWaterLine();
 		return false;

@@ -15,6 +15,12 @@ inline bool Wet(float terrainHeight, float changeOffset) {
 	return (terrainHeight < changeOffset);
 }
 
+// A floating amphibian walks on the terrain until its configured change depth. Snapping it to
+// the surface earlier would give the later timed transition two identical endpoint heights.
+inline float FloatingHeight(float terrainHeight, float changeOffset, float waterHeight) {
+	return Wet(terrainHeight, changeOffset) ? waterHeight : terrainHeight;
+}
+
 // share of the blend done after `elapsed` frames of `frames` (0..1); frames <= 0 = no transition (1)
 inline float Share(int elapsed, int frames) {
 	if (frames <= 0 || elapsed >= frames)
