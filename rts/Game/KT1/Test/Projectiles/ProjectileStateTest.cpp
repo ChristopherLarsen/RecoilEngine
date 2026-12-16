@@ -115,6 +115,34 @@ KT1_CASE("PRJ-CORRIDOR", "CMB-016 v2 R1: units on the line do not collide while 
 	KT1_CHECK(w.units[3].collides && s.passes.empty() && s.pins.empty() && s.origCollide.empty() && s.passList.empty());
 }
 
+KT1_CASE("PRJ-REUSE", "recycling entity ids before the sweep cannot transfer cached flags across instances or saves") {
+	ProjectileState s = Make();
+	Field w;
+	w.units[1] = {{0, 0, 0}, {}, 0};
+	w.units[2] = {{200, 0, 0}, {}, 1};
+	w.units[3] = {{100, 0, 0}, {}, 1};
+	w.shots[10] = {{0, 0, 0}, {5, 0, 0}, {2, {}}};
+	s.Created(10, 1, DIRECT, 1, w);
+	s.Created(10, 1, DIRECT, 2, w);   // missed destruction of the first instance
+	KT1_CHECK(s.passes.at(3) == 1 && s.pins.at(2) == 1);
+	s.UnitGone(3);
+	s.UnitGone(2);
+	KT1_CHECK(s.passList.at(10).list.empty() && s.passList.at(10).target == NONE);
+	KT1_CHECK(s.passes.empty() && s.pins.empty() && s.origCollide.empty());
+	ProjectileState restored = Make();
+	KT1_CHECK(Loads(Bytes(s), restored));
+	w.units[3].collides = false;  // the new occupant's own setting
+	w.shots[11] = w.shots[10];
+	restored.Created(11, 1, DIRECT, 3, w);
+	restored.Destroyed(10, w);
+	KT1_CHECK(restored.passes.at(3) == 1 && restored.pins.at(2) == 1);
+	restored.Destroyed(11, w);
+	KT1_CHECK(!w.units[3].collides && restored.origCollide.empty());
+	restored.flights[10].def = MISSILE;
+	restored.Created(10, 1, DIRECT, 4, w);
+	KT1_CHECK(restored.flights.empty());
+}
+
 KT1_CASE("PRJ-GUIDED", "CMB-005: three draws a weave, the turn cap, a dead target flies on; a gone shot is dropped") {
 	ProjectileState s = Make();
 	Field w;

@@ -148,6 +148,7 @@ public:
 
 	ShellLog Created(int32_t pro, int32_t owner, int32_t weapon, int32_t step, World& world);
 	void Destroyed(int32_t pro, World& world);
+	void UnitGone(int32_t unit);
 	void GameFrame(int32_t step, World& world);
 
 private:

@@ -213,6 +213,9 @@ void ProjectileState::Vary(int32_t pro, float share, World& world) {
 // gadget:ProjectileCreated
 ShellLog ProjectileState::Created(int32_t pro, int32_t owner, int32_t weapon, int32_t step, World& world) {
 	if (weapon < 0 || static_cast<size_t>(weapon) >= specs.size()) return {};
+	// A recycled id can arrive before the periodic sweep if a destroy event
+	// was missed. Release the previous instance's references before reuse.
+	Destroyed(pro, world);
 	const Spec& w = specs[weapon];
 	if (w.direct) {
 		Pass e;
@@ -267,6 +270,20 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t owner, int32_t weapon, in
 void ProjectileState::Destroyed(int32_t pro, World& world) {
 	EndPass(pro, world);
 	flights.erase(pro);
+}
+
+void ProjectileState::UnitGone(int32_t unit) {
+	// An old instance ending later must not restore its cached flag on a
+	// replacement unit, or decrement a count belonging to that replacement.
+	if (!passes.count(unit) && !pins.count(unit) && !origCollide.count(unit)) return;
+	passes.erase(unit);
+	pins.erase(unit);
+	origCollide.erase(unit);
+	for (auto& entry : passList) {
+		Pass& pass = entry.second;
+		if (pass.target == unit) pass.target = NONE;
+		std::erase(pass.list, unit);
+	}
 }
 
 // a high shell's step: the gravity made up, and what the tests read

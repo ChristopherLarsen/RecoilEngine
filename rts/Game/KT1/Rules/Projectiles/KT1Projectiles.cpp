@@ -112,7 +112,7 @@ public:
 
 	void Start() override { ReadDefs(); }
 	void LuaPasses(std::vector<LuaPass>& out) const override {
-		LuaPass p{"Combat projectiles", 0, {"GameFrame", "ProjectileCreated", "ProjectileDestroyed"}, {}, {}};
+		LuaPass p{"Combat projectiles", 0, {"GameFrame", "ProjectileCreated", "ProjectileDestroyed", "UnitDestroyed"}, {}, {}};
 		for (size_t id = 0; id < state.specs.size(); ++id) {
 			const PR::Spec& s = state.specs[id];
 			if (s.flight || s.low || s.straight || s.direct) p.shots.push_back(static_cast<int32_t>(id));
@@ -121,6 +121,10 @@ public:
 	}
 	void RunPass(const std::string&, int frame) override { state.GameFrame(frame, world); }
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
+		if (callin == "UnitDestroyed") {
+			state.UnitGone(luaL_checkint(L, first));
+			return 0;
+		}
 		return PassDoors::Answer(L, first, callin, {{"ProjectileCreated", LProjectileCreated, {0, 1, 2}}, {"ProjectileDestroyed", LProjectileDestroyed, {0}}});   // DESIGN: the call-ins' arguments
 	}
 
