@@ -35,7 +35,6 @@ constexpr double LAYER = -15;                            // KT1 lint: allow doub
 constexpr const char* PROPS_PASS = "Map prop (KT1)";     // DESIGN: sorts just before map_props' "Map props" at its layer (S28 step 7)
 constexpr double PROPS_LAYER = 5;                        // KT1 lint: allow double a Lua gadget layer is a Lua number (map_props.lua's)
 constexpr float MARGIN = 64;                             // DESIGN: game_placement's search margin around a rectangle (elmos)
-constexpr float SAME = 1;                                // DESIGN: elmos within which a frame is "at the site" (the Lua's 1)
 constexpr float SNAP_EPS = 0.01f;                        // DESIGN: the Lua's tolerance between our snap and the engine's
 constexpr float ROUND = 0.5f;                            // DESIGN: seconds to whole steps, rounded (game_placement Every)
 constexpr int CMD_UPGRADE = 39300;                       // DESIGN: eco_upgrade.lua's command (ECO-011)
@@ -118,7 +117,7 @@ private:
 	P::Rect UnitRect(const CUnit& u) const;
 	P::Rect UnitPlaceRect(const CUnit& u) const;
 	bool Outside(const P::Rect& r) const;
-	const CUnit* StructureIn(const P::Rect& r, int except, int knower, int assistDef, float ax, float az) const;
+	const CUnit* StructureIn(const P::Rect& r, int except, int knower, int assistDef) const;
 	const CUnit* Occupant(int def, float x, float z, int facing, int knower) const;
 	bool OnPoint(float x, float z, float hx, float hz, bool fine) const;
 	bool OnHydro(float x, float z, float hx, float hz, bool fine) const;
@@ -163,7 +162,6 @@ private:
 	std::optional<Site> Front(const CUnit& u) const;
 	bool StillOrdered(const ClearSite& s) const;
 	const CUnit* Blocker(int builder, const Site& s) const;
-	bool AssistFrame(CUnit& u, int def, const CUnit* occ);
 	void WatchFrame();
 	void LetThroughFrame();
 	void Frame(int frame);

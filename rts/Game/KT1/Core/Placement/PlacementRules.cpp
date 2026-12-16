@@ -53,6 +53,12 @@ bool SiteClash(const Rect& newBlock, const Rect& newPlace, const Rect& oldBlock,
 	return Overlap(newBlock, oldPlace) || Overlap(newPlace, oldBlock);
 }
 
+bool SameBuildSite(int def, const Rect& site, int otherDef, const Rect& other) {
+	constexpr float SAME = 1;   // DESIGN: game_placement's site tolerance in elmos
+	return def == otherDef && std::fabs(site.x1 - other.x1) < SAME && std::fabs(site.z1 - other.z1) < SAME
+		&& std::fabs(site.x2 - other.x2) < SAME && std::fabs(site.z2 - other.z2) < SAME;
+}
+
 float FreeWidth(const Rect& a, const Rect& b, int axis) {
 	const float alo = axis == 0 ? a.x1 : a.z1, ahi = axis == 0 ? a.x2 : a.z2;
 	const float blo = axis == 0 ? b.x1 : b.z1, bhi = axis == 0 ? b.x2 : b.z2;

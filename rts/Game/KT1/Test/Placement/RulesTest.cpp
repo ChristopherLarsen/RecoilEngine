@@ -64,6 +64,19 @@ std::string Fmt(const std::vector<Planned>& plan) {
 
 } // namespace
 
+KT1_CASE("BLD-SHARED-CELLS", "only identical snapped cells can share a reservation or a builder (BLD-004 F and F2)") {
+	constexpr int YARD = 1, LAB = 2;
+	const Rect first = Around(1000, 1000, FootprintHalf(4, 2, 0));
+	const Rect opposite = Around(1000, 1000, FootprintHalf(4, 2, 2));
+	const Rect turned = Around(1000, 1000, FootprintHalf(4, 2, 1));
+	const Rect offset = Around(1016, 1000, FootprintHalf(4, 2, 0));
+	KT1_CHECK(SameBuildSite(YARD, first, YARD, opposite));
+	KT1_CHECK(!SameBuildSite(YARD, first, LAB, first));
+	KT1_CHECK(Overlap(first, turned) && !SameBuildSite(YARD, first, YARD, turned));
+	KT1_CHECK(Overlap(first, offset) && !SameBuildSite(YARD, first, YARD, offset));
+	KT1_CHECK(!SameBuildSite(YARD, first, YARD, Site(2000, 1000)));
+}
+
 KT1_CASE("BLD-P1-A", "the idle own unit goes to the nearest free spot, (1032, 1000), outside the site") {
 	const Rect site = Site(1000, 1000);
 	const Result r = Run(site, {U(1, 0, 1010, 1000)});

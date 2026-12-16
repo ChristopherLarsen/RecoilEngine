@@ -171,7 +171,7 @@ bool PlacementRule::Free(float x, float z, const P::SiteUnit& su, const std::vec
 	for (const P::Rect& q : avoid) {
 		if (P::Overlap(r, q)) return false;
 	}
-	if (StructureIn(r, -1, -1, 0, 0, 0) != nullptr) return false;
+	if (StructureIn(r, -1, -1, 0) != nullptr) return false;
 	const CUnit* u = unitHandler.GetUnit(su.id);
 	if (u == nullptr) return false;
 	const DefRow* d = Def(u->unitDef->id);
@@ -179,18 +179,18 @@ bool PlacementRule::Free(float x, float z, const P::SiteUnit& su, const std::vec
 	return TestMoveOrder(u->unitDef, x, CGround::GetHeightReal(x, z), z);
 }
 
-// another builder at work on this very site: it builds the same kind next, or guards the builder that does
-bool Helps(const CUnit& u, const CUnit& builder, int def) {
-	const auto& q = u.commandAI->commandQue;
-	if (q.empty()) return false;
-	if (q.front().GetID() == -def) return true;
-	return q.front().GetID() == CMD_GUARD && q.front().GetNumParams() > 0 && static_cast<int>(q.front().GetParam(0)) == builder.id;
-}
-
 // the placing army's idle units go just outside with a move goal and no order (BLD-001 v12 R5, P1), and so does the builder itself
 Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int facing, const CUnit* builder) {
 	Cleared out;
 	const P::Rect site = PlaceRect(def, bx, bz, facing);
+	const auto helps = [&](const CUnit& u) {
+		const auto& q = u.commandAI->commandQue;
+		if (builder == nullptr || q.empty()) return false;
+		if (q.front().GetID() == CMD_GUARD && q.front().GetNumParams() > 0)
+			return static_cast<int>(q.front().GetParam(0)) == builder->id;
+		Site s;
+		return BuildOrder(q.front(), s) && P::SameBuildSite(def, Rect(def, bx, bz, facing), s.def, Rect(s.def, s.x, s.z, s.facing));
+	};
 	const float x1 = site.x1 - MARGIN, z1 = site.z1 - MARGIN, x2 = site.x2 + MARGIN, z2 = site.z2 + MARGIN;
 	QuadFieldQuery query;
 	quadField.GetUnitsExact(query, float3(x1, 0.0f, z1), float3(x2, 0.0f, z2));
@@ -202,7 +202,7 @@ Cleared PlacementRule::ClearUnits(int team, int def, float bx, float bz, int fac
 		P::SiteUnit r = Record(*u);
 		// BLD-005 v3 R7: a builder standing on its own site steps off before work starts, as an idle unit of the army is moved
 		if (u == builder) { r.idle = !r.airborne; r.moving = false; }
-		else if (builder != nullptr && u->team == team && !r.airborne && Helps(*u, *builder, def)) { r.idle = true; r.moving = false; }
+		else if (u->team == team && !r.airborne && helps(*u)) { r.idle = true; r.moving = false; }
 		out.units.push_back(r);
 	}
 	P::SortBlockers(site, team, out.units, out.b);
@@ -381,7 +381,7 @@ bool PlacementRule::Command(int unit, int team, int cmd, const std::vector<float
 	float bx = 0, bz = 0;
 	Snap(def, params[PARAM_X], params[PARAM_Z], facing, bx, bz);
 	// BLD-003, ECO-011 R1, R3: the same line's upgrade over its own finished structure upgrades it in place, one at a time
-	const CUnit* occ = StructureIn(Rect(def, bx, bz, facing), -1, team, def, bx, bz);   // on its own block
+	const CUnit* occ = StructureIn(Rect(def, bx, bz, facing), -1, team, def);   // on its own block
 	if (occ != nullptr && occ->team == team && defs[occ->unitDef->id].upgradeTo == def && occ->buildProgress >= 1 && !Upgrading(*occ)) {
 		Give(unitHandler.GetUnit(occ->id), CMD_UPGRADE, {}, 0);
 		Give(u, CMD_GUARD, {static_cast<float>(occ->id)}, shift ? SHIFT_KEY : 0);
@@ -527,10 +527,11 @@ std::optional<Site> PlacementRule::Front(const CUnit& u) const {
 // whether the builder still has the order (another gadget or the engine may have turned it down after this one)
 bool PlacementRule::StillOrdered(const ClearSite& s) const {
 	const CUnit* u = unitHandler.GetUnit(s.builder);
-	if (u == nullptr) return false;
+	if (u == nullptr || u->isDead || u->team != s.team) return false;
 	Site o;
 	for (const ::Command& c : u->commandAI->commandQue) {
-		if (c.GetID() == -s.def && BuildOrder(c, o) && std::fabs(o.x - s.x) < SAME && std::fabs(o.z - s.z) < SAME) return true;
+		if (c.GetID() == -s.def && BuildOrder(c, o) && o.facing == s.facing &&
+			P::SameBuildSite(s.def, Rect(s.def, s.x, s.z, s.facing), o.def, Rect(o.def, o.x, o.z, o.facing))) return true;
 	}
 	return false;
 }
@@ -542,13 +543,6 @@ const CUnit* PlacementRule::Blocker(int builder, const Site& s) const {
 		if (it != placementState.createdBy.end() && it->second == builder) return nullptr;   // its own finished work
 	}
 	return occ;
-}
-
-// BLD-004-F: a frame of the same kind another builder of the same army started over the site is assisted, not a drop
-bool PlacementRule::AssistFrame(CUnit& u, int def, const CUnit* occ) {
-	if (occ == nullptr || occ->buildProgress >= 1 || occ->unitDef->id != def || occ->team != u.team) return false;
-	Give(&u, CMD_INSERT, {0.0f, static_cast<float>(CMD_REPAIR), 0.0f, static_cast<float>(occ->id)}, ALT_KEY);   // at the front
-	return true;
 }
 
 // start-time check of sites a structure took after the order (BLD-004 R3, R5)
@@ -567,7 +561,9 @@ void PlacementRule::WatchFrame() {
 		std::optional<Site> s = Front(*u);
 		if (prev && (!s || s->tag != prev->tag)) {   // the order left the queue
 			const CUnit* occ = !prev->refused ? Blocker(id, *prev) : nullptr;
-			if (occ != nullptr && occ->id != prev->building && !AssistFrame(*u, prev->def, occ)) {   // BLD-005 R2
+			// Occupant already excluded a shared frame. An overlap must never
+			// insert a repair order, especially after cancellation.
+			if (occ != nullptr && occ->id != prev->building) {
 				placementState.lastOccupant = occ->id;
 				Refuse(u->team, id, prev->def, P::Reason::OVERLAPS, prev->x, prev->z);
 			}
@@ -581,10 +577,8 @@ void PlacementRule::WatchFrame() {
 			const bool sameOrder = prev && prev->tag == s->tag;
 			if (occ != nullptr && (occ->id == building || (sameOrder && occ->id == prev->building))) occ = nullptr;   // BLD-004-F2
 			if (occ != nullptr) {
-				if (!AssistFrame(*u, s->def, occ)) {
-					placementState.lastOccupant = occ->id;
-					Refuse(u->team, id, s->def, P::Reason::OVERLAPS, s->x, s->z);
-				}
+				placementState.lastOccupant = occ->id;
+				Refuse(u->team, id, s->def, P::Reason::OVERLAPS, s->x, s->z);
 				s->refused = true;
 				Give(u, CMD_REMOVE, {static_cast<float>(s->tag)}, 0);
 			}

@@ -117,10 +117,6 @@ bool Known(int team, const CUnit& u) {
 	return (los & (LOS_INLOS | LOS_PREVLOS)) != 0;
 }
 
-bool AssistAt(const CUnit& u, int assistDef, float ax, float az) {
-	return u.buildProgress < 1 && u.unitDef->id == assistDef && std::fabs(u.pos.x - ax) < SAME && std::fabs(u.pos.z - az) < SAME;
-}
-
 bool Listed(const CUnit& builder, int def) {
 	const UnitDef* ud = unitDefHandler->GetUnitDefByID(def);
 	for (const auto& [i, name] : builder.unitDef->buildOptions) {
@@ -325,11 +321,13 @@ bool PlacementRule::Outside(const P::Rect& r) const {
 	return r.x1 < 0 || r.z1 < 0 || r.x2 > siteValues.mapX || r.z2 > siteValues.mapZ;
 }
 
-// game_placement StructureIn: the structure a rectangle overlaps (a frame of assistDef at (ax, az) is an assist, BLD-005 R1)
-const CUnit* PlacementRule::StructureIn(const P::Rect& r, int except, int knower, int assistDef, float ax, float az) const {
+// A frame of assistDef occupying exactly these cells is an assist (BLD-005 R1).
+const CUnit* PlacementRule::StructureIn(const P::Rect& r, int except, int knower, int assistDef) const {
 	for (const CUnit* u : UnitsNear(r)) {
 		if (u->id == except || !IsStructure(u->unitDef->id) || u->isDead || !Known(knower, *u)) continue;
-		if (P::Overlap(r, UnitRect(*u)) && !AssistAt(*u, assistDef, ax, az)) return u;
+		const P::Rect block = UnitRect(*u);
+		if (u->buildProgress < 1 && P::SameBuildSite(assistDef, r, u->unitDef->id, block)) continue;
+		if (P::Overlap(r, block)) return u;
 	}
 	return nullptr;
 }
@@ -339,7 +337,9 @@ const CUnit* PlacementRule::Occupant(int def, float x, float z, int facing, int 
 	const P::Rect nb = Rect(def, x, z, facing), np = PlaceRect(def, x, z, facing);
 	for (const CUnit* u : UnitsNear(np)) {
 		if (!IsStructure(u->unitDef->id) || u->isDead || !Known(knower, *u)) continue;
-		if (P::SiteClash(nb, np, UnitRect(*u), UnitPlaceRect(*u)) && !AssistAt(*u, def, x, z)) return u;
+		const P::Rect block = UnitRect(*u);
+		if (u->buildProgress < 1 && P::SameBuildSite(def, nb, u->unitDef->id, block)) continue;
+		if (P::SiteClash(nb, np, block, UnitPlaceRect(*u))) return u;
 	}
 	return nullptr;
 }
@@ -493,11 +493,12 @@ const ::Command* PlacementRule::QueuedOver(int def, float x, float z, int facing
 	Snap(def, x, z, facing, bx, bz);
 	const P::Rect r = Rect(def, bx, bz, facing);
 	for (const CUnit* u : unitHandler.GetUnitsByTeam(team)) {
-		if (!u->unitDef->IsBuilderUnit() || u->commandAI == nullptr || skip(u->id)) continue;
+		if (u->isDead || !u->unitDef->IsBuilderUnit() || u->commandAI == nullptr || skip(u->id)) continue;
 		Site s;
 		for (const ::Command& c : u->commandAI->commandQue) {
-			if (!BuildOrder(c, s) || (s.def == def && std::fabs(s.x - bx) < SAME && std::fabs(s.z - bz) < SAME)) continue;
-			if (P::Overlap(r, Rect(s.def, s.x, s.z, s.facing))) return &c;
+			if (!BuildOrder(c, s)) continue;
+			const P::Rect other = Rect(s.def, s.x, s.z, s.facing);
+			if (P::Overlap(r, other) && !P::SameBuildSite(def, r, s.def, other)) return &c;
 		}
 	}
 	return nullptr;

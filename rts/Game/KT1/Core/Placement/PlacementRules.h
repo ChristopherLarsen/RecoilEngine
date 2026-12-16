@@ -19,6 +19,9 @@ Half PlaceHalf(int xsize, int zsize, bool hasPlace, float placeX, float placeZ, 
 // BLD-006 v3 R6: blocking in the other's placement, or placement over the other's blocking; skirts may overlap
 bool SiteClash(const Rect& newBlock, const Rect& newPlace, const Rect& oldBlock, const Rect& oldPlace);
 
+// BLD-005 R1: a shared build needs the same kind on the same snapped cells.
+bool SameBuildSite(int def, const Rect& site, int otherDef, const Rect& other);
+
 // BLD-009 v1 R3, R4: the free width between two footprints along an axis (0 = x, 1 = z), and whether a path passes it
 float FreeWidth(const Rect& a, const Rect& b, int axis);
 bool Passes(float width, float pathWidth);
