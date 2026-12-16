@@ -2,6 +2,7 @@
 
 
 #include "UnitLoader.h"
+#include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h"
 #include "Unit.h"
 #include "UnitDef.h"
@@ -198,9 +199,8 @@ void CUnitLoader::GiveUnits(const std::string& objectName, float3 pos, int amoun
 		unsigned int numRequestedUnits = unitDefHandler->NumUnitDefs();
 		unsigned int currentNumUnits = receivingTeam->GetNumUnits();
 
-		// make sure team unit-limit is not exceeded
-		if ((currentNumUnits + numRequestedUnits) > receivingTeam->GetMaxUnits())
-			numRequestedUnits = receivingTeam->GetMaxUnits() - currentNumUnits;
+		if (receivingTeam->AtUnitLimit()) return;
+		numRequestedUnits = std::min(numRequestedUnits, static_cast<unsigned int>(receivingTeam->GetMaxUnits()) - currentNumUnits);
 
 		// make sure square is entirely on the map
 		const int sqSize = math::ceil(math::sqrt((float) numRequestedUnits));
@@ -231,26 +231,22 @@ void CUnitLoader::GiveUnits(const std::string& objectName, float3 pos, int amoun
 				true,
 			};
 
-			auto* unit = LoadUnit(unitParams);
+			if (KT1::UnitCapApi::AllowSpawn(ud->id, team)) LoadUnit(unitParams);
 		}
 	} else {
-		unsigned int numRequestedUnits = amount;
-		unsigned int currentNumUnits = receivingTeam->GetNumUnits();
+		const UnitDef* unitDef = unitDefHandler->GetUnitDefByName(objectName);
+		const FeatureDef* featureDef = featureDefHandler->GetFeatureDef(objectName, false);
+		const unsigned int currentNumUnits = receivingTeam->GetNumUnits();
+		const unsigned int available = receivingTeam->AtUnitLimit() ? 0u : receivingTeam->GetMaxUnits() - currentNumUnits;
+		const unsigned int numRequestedUnits = std::min(static_cast<unsigned int>(amount), available);
 
-		if (receivingTeam->AtUnitLimit()) {
+		if (unitDef != nullptr && available == 0) {
 			LOG_L(L_WARNING,
 				"[%s] unable to give more units to team %d (current: %u, team limit: %u, global limit: %u)",
 				__FUNCTION__, team, currentNumUnits, receivingTeam->GetMaxUnits(), unitHandler.MaxUnits()
 			);
-			return;
+			if (featureDef == nullptr) return;
 		}
-
-		// make sure team unit-limit is not exceeded
-		if ((currentNumUnits + numRequestedUnits) > receivingTeam->GetMaxUnits())
-			numRequestedUnits = receivingTeam->GetMaxUnits() - currentNumUnits;
-
-		const UnitDef* unitDef = unitDefHandler->GetUnitDefByName(objectName);
-		const FeatureDef* featureDef = featureDefHandler->GetFeatureDef(objectName, false);
 
 		if (unitDef == nullptr && featureDef == nullptr) {
 			LOG_L(L_WARNING, "[%s] %s is not a valid object-name", __FUNCTION__, objectName.c_str());
@@ -267,10 +263,11 @@ void CUnitLoader::GiveUnits(const std::string& objectName, float3 pos, int amoun
 				pos.z - (((squareSize - 1) * zsize * SQUARE_SIZE) / 2)
 			);
 
-			int unitsLoaded = numRequestedUnits;
+			int unitsLoaded = 0;
+			int remaining = numRequestedUnits;
 
-			for (int z = 0; z < squareSize; ++z) {
-				for (int x = 0; x < squareSize && (unitsLoaded-- > 0); ++x) {
+			for (int z = 0; z < squareSize && remaining > 0; ++z) {
+				for (int x = 0; x < squareSize && remaining > 0; ++x, --remaining) {
 					const float px = squarePos.x + x * xsize * SQUARE_SIZE;
 					const float pz = squarePos.z + z * zsize * SQUARE_SIZE;
 
@@ -291,12 +288,16 @@ void CUnitLoader::GiveUnits(const std::string& objectName, float3 pos, int amoun
 						true,
 					};
 
-					auto* unit = LoadUnit(unitParams);
+					if (!KT1::UnitCapApi::AllowSpawn(unitDef->id, team)) {
+						remaining = 0;
+						break;
+					}
+					if (LoadUnit(unitParams) != nullptr) ++unitsLoaded;
 				}
 			}
 
 			LOG("[%s] spawned %i %s unit(s) for team %i",
-					__FUNCTION__, numRequestedUnits, objectName.c_str(), team);
+					__FUNCTION__, unitsLoaded, objectName.c_str(), team);
 		}
 
 		if (featureDef != nullptr) {
@@ -305,14 +306,16 @@ void CUnitLoader::GiveUnits(const std::string& objectName, float3 pos, int amoun
 
 			const int xsize = featureDef->xsize;
 			const int zsize = featureDef->zsize;
-			const int squareSize = math::ceil(math::sqrt((float) numRequestedUnits));
+			// Props have their own capacity. Keep each request bounded independently of army occupancy.
+			int total = std::min(amount, static_cast<int>(receivingTeam->GetMaxUnits()));
+			const int squareSize = math::ceil(math::sqrt((float) total));
 			const float3 squarePos = float3(
 				pos.x - (((squareSize - 1) * xsize * SQUARE_SIZE) / 2),
 				pos.y,
 				pos.z - (((squareSize - 1) * zsize * SQUARE_SIZE) / 2)
 			);
 
-			int total = amount; // FIXME -- feature count limit?
+			int loaded = 0;
 
 			for (int z = 0; z < squareSize; ++z) {
 				for (int x = 0; x < squareSize && total > 0; ++x) {
@@ -339,13 +342,13 @@ void CUnitLoader::GiveUnits(const std::string& objectName, float3 pos, int amoun
 						0, // smokeTime
 					};
 
-					auto* feature = featureHandler.LoadFeature(params);
+					if (featureHandler.LoadFeature(params) != nullptr) ++loaded;
 					--total;
 				}
 			}
 
 			LOG("[%s] spawned %i %s feature(s) for team %i",
-					__FUNCTION__, numRequestedUnits, objectName.c_str(), team);
+					__FUNCTION__, loaded, objectName.c_str(), team);
 		}
 	}
 }

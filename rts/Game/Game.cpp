@@ -2271,8 +2271,11 @@ void CGame::ActionReceived(const Action& action, int playerID)
 	const ISyncedActionExecutor* executor = syncedGameCommands->GetActionExecutor(action.command);
 
 	if (executor != nullptr) {
-		// an executor for that action was found
-		executor->ExecuteAction(SyncedAction(action, playerID));
+		const bool executed = executor->ExecuteAction(SyncedAction(action, playerID));
+		if (executor->IsCheatRequired()) {
+			const char* source = playerHandler.IsValidPlayer(playerID) ? playerHandler.Player(playerID)->name.c_str() : "server";
+			LOG("[MCH] cheat /%s from %s (player %d): %s", action.command.c_str(), source, playerID, executed ? "accepted" : "refused");
+		}
 		return;
 	}
 
