@@ -45,6 +45,21 @@ KT1_CASE("WATER-ROLL-SETTLE", "with no new impulse the up normal is within 1e-4 
 	KT1_CHECK(std::sqrt(dx * dx + dy * dy + dz * dz) < 1e-4f);
 }
 
+KT1_CASE("WATER-ROCK-WAKE", "03-086 idle ships rock without a wake and submerged hulls show neither") {
+	using namespace KT1::Core::UnitAnim;
+	using KT1::Core::UnitScript::RockBody;
+	using KT1::Core::UnitScript::ShowWake;
+	UnitState u;
+	u.body = B_ROCK; u.loco = L_WAKE; u.layer = Y_SURFACE;
+	KT1_CHECK(RockBody(u) && !ShowWake(u, false) && ShowWake(u, true));
+	u.layer = Y_UNDER;
+	KT1_CHECK(!RockBody(u) && !ShowWake(u, true));
+	u.layer = Y_LAND; u.loco = L_LEGS; u.locoWater = L_WAKE;
+	KT1_CHECK(!RockBody(u) && !ShowWake(u, true));
+	u.loco = u.locoWater = L_HOVER;
+	KT1_CHECK(RockBody(u));
+}
+
 KT1_CASE("WATER-ROLL-SURFACE", "03-089 turn banking is for a rocking surface ship, excluding submarines and hovercraft") {
 	using namespace KT1::Core::UnitAnim;
 	using KT1::Core::UnitScript::SurfaceTurn;

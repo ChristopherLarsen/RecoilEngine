@@ -228,7 +228,7 @@ struct Pose {
 		// the body (R8)
 		float tp = 0, tr = 0;
 		if (U.body == B_TERRAIN && U.land) GroundTilt(U, tp, tr);
-		else if (U.body == B_ROCK) {                  // gentle rock (R5, R7): ROCK[band], more while moving
+		else if (Core::UnitScript::RockBody(U)) {                  // gentle rock (R5, R7): ROCK[band], more while moving
 			const float a = U.rockAmp * (moving ? 1.3f : 1.0f);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			tr = a * math::sin(U.t * 1.7f); tp = a * 0.6f * math::sin(U.t * 1.2f + 1);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			if (Core::UnitScript::SurfaceTurn(U, submarine))
@@ -261,10 +261,10 @@ struct Pose {
 				SpinTo(S, U.fans[i], 1, moving ? 40.0f : 14.0f, 10.0f, U.fanSpun[i], U.fanSet[i]);   // DESIGN: animation tuning of scripts/pm/loco.lua
 		} else if (effLoco == L_WAKE) {
 			if (U.base >= 0 && U.body != B_ROCK)
-				S->Turn(U.base, 2, 1.0f, (float)Rad((submarine ? 0.2f : 0.8f) * math::sin(U.t * 1.3f)));   // the wake sway 0.8; DESIGN: animation tuning of scripts/pm/loco.lua
+				S->Turn(U.base, 2, 1.0f, (float)Rad(U.layer == Y_SURFACE ? (submarine ? 0.2f : 0.8f) * math::sin(U.t * 1.3f) : 0.0f));   // the wake sway 0.8; DESIGN: animation tuning of scripts/pm/loco.lua
 			if (U.prop >= 0)
 				SpinTo(S, U.prop, 2, moving ? (U.vs >= 0 ? std::min(PROP_MAX, 6 + math::fabs(U.vs) * 0.9f) : -10.0f) : 0.0f, 8.0f, U.propSpun, U.propSet);   // DESIGN: animation tuning of scripts/pm/loco.lua
-			if (U.wakeP >= 0) S->SetVisibility(U.wakeP, moving);
+			if (U.wakeP >= 0) S->SetVisibility(U.wakeP, Core::UnitScript::ShowWake(U, moving));
 			if (U.loco != L_WAKE) U.rollSentSet = false;   // the wake sway overrode the cached roll
 		} else if (U.locoWater == L_WAKE) {
 			if (U.propSet && U.propSpun != 0) SpinTo(S, U.prop, 2, 0, 8.0f, U.propSpun, U.propSet);   // DESIGN: same ramp as the water propeller

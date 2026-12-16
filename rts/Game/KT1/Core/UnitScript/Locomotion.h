@@ -20,6 +20,16 @@ inline bool HasLandCycle(int loco) {
 	return loco == UnitAnim::L_LEGS || loco == UnitAnim::L_WHEELS || loco == UnitAnim::L_TREADS;
 }
 
+// 03-086: a hull rocks at the surface, even when idle. Preserve hover bob on dry land.
+inline bool RockBody(const UnitAnim::UnitState& u) {
+	return u.body == UnitAnim::B_ROCK && (u.layer == UnitAnim::Y_SURFACE ||
+		(u.loco != UnitAnim::L_WAKE && u.locoWater != UnitAnim::L_WAKE));
+}
+
+inline bool ShowWake(const UnitAnim::UnitState& u, bool moving) {
+	return moving && u.layer == UnitAnim::Y_SURFACE;
+}
+
 // The ship's turn bank belongs to its rocking surface pose. A submarine also uses L_WAKE.
 inline bool SurfaceTurn(const UnitAnim::UnitState& u, bool submarine) {
 	return !submarine && u.loco == UnitAnim::L_WAKE && u.body == UnitAnim::B_ROCK && u.layer == UnitAnim::Y_SURFACE;
