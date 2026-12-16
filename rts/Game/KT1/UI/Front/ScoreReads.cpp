@@ -139,12 +139,19 @@ ScoreFacts ReadScore(const Host& host, const std::vector<int>& winners) {
 	auto* L = RmlGui::GetLuaState();
 	if (L == nullptr || game == nullptr) return out;
 	const auto score = M::ModOption("score");
-	if (Core::HudScore::VisibleStats(false, M::Spectating() || M::Replay(), game->IsGameOver(), score != "0" && score != "false").score)
+	const bool observer = M::Spectating() || M::Replay(), over = game->IsGameOver();
+	const bool scoresOn = score != "0" && score != "false";
+	if (Core::HudScore::VisibleStats(false, observer, over, scoresOn).score)
 		out.values = Values();
 	for (const auto& army: M::Armies()) if (!army.gaia) out.armies.push_back(ReadArmy(L, host, army, winners));
 	out.time = M::Seconds();
 	for (const auto& a: out.armies) out.time = std::max(out.time, a.Last().time);
-	for (auto& a: out.armies) Fill(a, *teamHandler.Team(a.team), LuaUtils::IsAlliedTeam(L, a.team), std::max(out.time, 1.0f), out.values);
+	for (auto& a: out.armies) {
+		const bool visible = M::Float(M::TeamParam(L, a.team, "st_show_score"), 1.0f) != 0.0f;
+		const bool allied = LuaUtils::IsAlliedTeam(L, a.team);
+		const auto access = Core::HudScore::VisibleStats(allied, observer, over, scoresOn, visible);
+		Fill(a, *teamHandler.Team(a.team), allied, std::max(out.time, 1.0f), access.score ? out.values : std::nullopt);
+	}
 	const auto deaths = M::GameParam("st_cmdkills");
 	out.recorder = !std::holds_alternative<std::monostate>(deaths);
 	for (int i = 1; i <= static_cast<int>(M::Float(deaths, 0.0f)); ++i) {

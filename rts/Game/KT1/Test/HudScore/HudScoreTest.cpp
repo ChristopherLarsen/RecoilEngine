@@ -41,7 +41,9 @@ KT1_CASE("HUD-SCORE-LIVE", "use the current totals without counting or duplicati
 }
 
 KT1_CASE("HUD-SCORE-VISIBILITY", "live score permission is independent of economy and detailed statistics") {
-	KT1_CHECK(!VisibleStats(true, false, false, true, false).score);
+	const auto hidden = VisibleStats(true, false, false, true, false);
+	KT1_CHECK(!hidden.score && hidden.details && hidden.economy);
+	KT1_CHECK(VisibleStats(false, true, false, true, false).score);
 	KT1_CHECK(VisibleStats(false, false, true, true, false).score);
 	const auto enemy = VisibleStats(false, false, false, true);
 	KT1_CHECK(enemy.score && !enemy.economy && !enemy.details);

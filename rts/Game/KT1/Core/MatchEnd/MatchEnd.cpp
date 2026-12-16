@@ -31,6 +31,21 @@ void Book::Reset() {
 	s.oneSide = fresh.oneSide;   // a fixture reset keeps the original match layout
 }
 
+// Older saves could list a civilian as a contender, or already have its defeat
+// cleanup pending. Preserve the other armies' progress and existing consent.
+void Book::RestoreParticipants() {
+	for (const int32_t t : w.Teams()) {
+		if (!w.Civilian(t)) continue;
+		s.inPlay.erase(t);
+		s.resigned.erase(t);
+		s.offers.erase(t);
+		s.recalling.erase(t);
+		s.leaving.erase(t);
+		s.defeatedAt.erase(t);
+		s.defeatHow.erase(t);
+	}
+}
+
 void Book::Begin(const std::string& mode) {
 	s.mode = mode;
 	auto teams = w.Teams();

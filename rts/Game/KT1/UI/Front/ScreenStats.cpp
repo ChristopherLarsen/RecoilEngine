@@ -206,7 +206,9 @@ std::string Stats::Dots() {
 	lines.clear();
 	for (const auto& d: facts.deaths) maxTime = std::max(maxTime, d.time);
 	for (const auto& a: facts.armies) {
-		lines.push_back(Score::Line(a, s.graph, facts.deaths, facts.values ? &*facts.values : nullptr));
+		// The graph must respect the same per-army visibility as the score table.
+		if (s.graph == "score" && !a.values.contains("general/count/score")) lines.emplace_back();
+		else lines.push_back(Score::Line(a, s.graph, facts.deaths, facts.values ? &*facts.values : nullptr));
 		for (const auto& [time, value]: lines.back()) maxValue = std::max(maxValue, value), maxTime = std::max(maxTime, time), ++points;
 	}
 	std::string t;

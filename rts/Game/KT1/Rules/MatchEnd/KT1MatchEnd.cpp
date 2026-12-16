@@ -90,12 +90,7 @@ public:
 		Core::Registry::WalkOut a(w);
 		a(copy);
 	}
-	bool Load(Core::Registry::Reader& r, uint32_t version) override {
-		if (version != ME::SAVE_VERSION) return false;
-		Core::Registry::WalkIn a(r);
-		a(state);
-		return a.Ok();
-	}
+	bool Load(Core::Registry::Reader& r, uint32_t version) override;
 	static MatchEnd* Find() {
 		Rule* r = Registry::Get().Find(NAME);
 		return (r != nullptr && r->SwitchMode() == Mode::On) ? static_cast<MatchEnd*>(r) : nullptr;
@@ -216,6 +211,15 @@ struct Asked {
 	EngineWorld world;
 	ME::Book book;
 };
+
+bool MatchEnd::Load(Core::Registry::Reader& r, uint32_t version) {
+	if (version != ME::SAVE_VERSION) return false;
+	Core::Registry::WalkIn a(r);
+	a(state);
+	if (!a.Ok()) return false;
+	Asked(*this).book.RestoreParticipants();
+	return true;
+}
 
 int32_t KindsOf(const UnitDef& ud) {
 	const auto Param = [&ud](const char* key) {

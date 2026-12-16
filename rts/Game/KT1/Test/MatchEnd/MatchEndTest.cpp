@@ -120,6 +120,23 @@ KT1_CASE("MATCHEND-CIVILIAN", "surviving civilians neither veto allied victory n
 	KT1_CHECK(!s.defeatHow.count(3));
 }
 
+KT1_CASE("MATCHEND-RESTORE-CIVILIANS", "legacy civilian entries cannot block a draw or trigger deferred removal") {
+	State s;
+	s.values = Set();
+	Fake w;
+	w.teams = {0, 1, 2, 3};
+	w.ai = w.civilians = {2, 3};
+	s.inPlay = {0, 1, 2};
+	s.offers = {0};
+	s.defeatedAt[3] = 0;
+	s.defeatHow[3] = "mode";
+	Book b(s, w);
+	b.RestoreParticipants();
+	KT1_CHECK(s.inPlay == std::set<int32_t>({0, 1}) && s.offers.count(0));
+	KT1_CHECK(!s.defeatedAt.count(3) && !s.defeatHow.count(3));
+	KT1_CHECK(b.Draw(1, true, 1) == nullptr && s.drawAt);
+}
+
 KT1_CASE("MATCHEND-RECALL", "a vote of two needs both; passed, the army is out at the next check (MCH-020)") {
 	State s;
 	s.values = Set();

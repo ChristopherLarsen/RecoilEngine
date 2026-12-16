@@ -99,6 +99,7 @@ public:
 	Book(State& state, World& world) : s(state), w(world) {}
 	void Begin(const std::string& mode);                                 // the match's armies
 	void Reset();
+	void RestoreParticipants();
 	bool SetAlliedVictory(int32_t team, bool on, bool locked);
 	bool Human(int32_t team) const;
 	std::string EndHow(const std::vector<int32_t>& winners) const;
