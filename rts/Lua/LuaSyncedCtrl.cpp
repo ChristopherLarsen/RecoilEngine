@@ -36,6 +36,7 @@
 #include "Map/ReadMap.h"
 #include "Rendering/Env/GrassDrawer.h"
 #include "Rendering/Env/IGroundDecalDrawer.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/IModelParser.h"
 #include "Rendering/Units/UnitDrawer.h"
 #include "Sim/Features/Feature.h"
@@ -616,7 +617,21 @@ static int SetSolidObjectCollisionVolumeData(lua_State* L, CSolidObject* o)
 	if (o == nullptr)
 		return 0;
 
-	return LuaUtils::ParseColVolData(L, 2, &o->collisionVolume);
+	if (lua_gettop(L) != 1)
+		return LuaUtils::ParseColVolData(L, 2, &o->collisionVolume);
+
+	// 02-018: restore the same shape that creation gets, including defaults
+	// based on the original model and the instance's oriented footprint.
+	const auto* def = o->GetDef();
+	if (def == nullptr)
+		return 0;
+	const float radius = o->model != nullptr ? o->model->radius : o->radius;
+	const float height = o->model != nullptr ? o->model->height : o->height;
+	o->collisionVolume = def->collisionVolume;
+	o->collisionVolume.InitDefault(float4(radius, height, o->xsize * SQUARE_SIZE, o->zsize * SQUARE_SIZE));
+	if (o->IsInVoid())
+		o->collisionVolume.SetIgnoreHits(true);
+	return 0;
 }
 
 /** - Not exported
@@ -3893,6 +3908,7 @@ int LuaSyncedCtrl::SetUnitPieceMatrix(lua_State* L)
  *    };
  * ```
  *
+ * Pass just the unit ID to restore the definition's collision volume.
  * @function Spring.SetUnitCollisionVolumeData
  * @param unitID UnitID
  * @param scaleX number
@@ -5359,6 +5375,7 @@ int LuaSyncedCtrl::SetFeatureRadiusAndHeight(lua_State* L)
 
 
 /***
+ * Pass just the feature ID to restore the definition's collision volume.
  * @function Spring.SetFeatureCollisionVolumeData
  *
  * Check `Spring.SetUnitCollisionVolumeData` for further explanation of the arguments.
