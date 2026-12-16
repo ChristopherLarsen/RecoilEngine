@@ -174,6 +174,27 @@ KT1_CASE("SHD-BOOK-BLAST", "CMB-010 v6 R8: the blast is absorbed once at the exp
 	KT1_CHECK(b.blasts.empty() && b.byShooter.empty());
 }
 
+KT1_CASE("SHD-BOOK-IDS", "08-032/033: do not borrow shelter from a previous event or a reused ID") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {90, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	const float p[3] = {110, 0, 0};
+	b.Exploded(s, SHELL, p, 7, 1, 10, 10, w);
+	bool stopped = false;
+	KT1_CHECK(b.PreDamaged(s, {6, NONE, SHELL, 10, 7}, 80, 10, stopped, w, w) == 0);
+	for (const int id: {11, 10}) {
+		w.shots[id] = {90, 0, 0, 1};
+		b.Created(s, id, 7, 1, SHELL, w, w);
+		KT1_CHECK(b.PreDamaged(s, {6, NONE, SHELL, id, 7}, 80, 10, stopped, w, w) == 80);
+		KT1_CHECK(!stopped);
+		b.Destroyed(s, id, 10, w, w);
+	}
+	KT1_CHECK(s.Find(5)->health == 700);
+}
+
 KT1_CASE("SHD-BOOK-FOLLOWUP", "CMB-006 v5 R6 (CMB-010 R4, R8): a pulse is a blast of its own, by its own amount, not the shot's blast") {
 	ShieldState s = Make();
 	ShieldBook b = Book();

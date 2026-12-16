@@ -23,6 +23,9 @@ bool Enemy(int32_t ally, int32_t unit, ShieldWorld& world) { return ally != NONE
 
 void ShieldBook::Created(const ShieldState& state, int32_t pro, int32_t owner, int32_t ally, int32_t weapon, ShieldWorld& world,
 		ShotWorld& shotWorld) {
+	// A recycled id starts a different event, even within the same frame.
+	blasts.erase(BlastKey{BlastKey::Projectile, pro, 0, 0});
+	flying.erase(pro);
 	if (state.shields.empty()) return;
 	Flight f;
 	if (!shotWorld.ShotPosition(pro, f.p)) return;
@@ -128,6 +131,7 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 			if (inNow && !p.Inside(s.unit) && s.up && Enemy(p.ally, s.unit, world) && stops) {
 				Absorb(state, s, amount, w->dtype, step, true, p.attacker, world, at, p.weapon);   // R2, R3 (CMB-012 R2); 13-025
 				if (d.kind == Kind::Bubble) Spill(state, s, amount, w->dtype, step, p.attacker, world);   // R5
+				p.stopped = true;  // deletion may immediately dispatch Destroyed
 				shotWorld.DeleteShot(pro);
 				flying.erase(pro);
 				break;
@@ -176,7 +180,7 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 		const auto own = blasts.find(BlastKey{BlastKey::Projectile, h.projectile, 0, 0});
 		if (own != blasts.end()) {
 			b = &own->second;
-		} else {
+		} else if (h.projectile < 0) {   // only callbacks without an id need the shared fallback
 			const auto by = byShooter.find({h.weapon, h.attacker});
 			if (by != byShooter.end()) b = &by->second;
 		}

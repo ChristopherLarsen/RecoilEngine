@@ -448,7 +448,7 @@ private:
 
 	static int LProjectileCreated(lua_State* L) {
 		ShieldsRule* r = Self(L);
-		if (r == nullptr || r->state.shields.empty()) return 0;
+		if (r == nullptr) return 0;
 		const int32_t owner = IdOr(L, 2);
 		r->book.Created(r->state, luaL_checkint(L, 1), owner, AllyOf(owner), luaL_checkint(L, 3), r->world, r->world);
 		return 0;
