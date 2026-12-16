@@ -743,7 +743,8 @@ void Patch::RecursGenBorderVertices(
 void Patch::GenerateBorderVertices()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!isTesselated)
+	// A split propagated from a neighbouring patch also changes the skirt's top edge.
+	if (!isTesselated && !isChanged)
 		return;
 
 	isTesselated = false;

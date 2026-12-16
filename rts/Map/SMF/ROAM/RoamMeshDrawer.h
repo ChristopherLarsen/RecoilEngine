@@ -69,7 +69,8 @@ private:
 	int numPatchesY = 0;
 	std::array<int, MESH_COUNT> lastGroundDetail = {};
 
-	bool heightMapChanged = false;
+	// The first pass to draw must not consume a deformation for the other mesh.
+	std::array<bool, MESH_COUNT> heightMapChanged = {};
 
 	std::array<float3, MESH_COUNT> lastCamPos;
 	std::array<float3, MESH_COUNT> lastCamDir;

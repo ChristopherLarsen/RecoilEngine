@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "RoamMeshDrawer.h"
+#include "RoamLod.h"
 #include "SupComMeshStats.h" // KT1 hook: RND-006 R12 mesh reads
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
@@ -204,7 +205,7 @@ void CRoamMeshDrawer::Update()
 	if ((!forceNextTesselation[shadowPass]) &&
 		(cam->GetPos().distance(lastCamPos[shadowPass]) < CAMERA_CHANGE_TRESHOLD) &&
 		(cam->GetDir().distance(lastCamDir[shadowPass]) < CAMERA_CHANGE_TRESHOLD * 0.001f) &&
-		(heightMapChanged == false) &&
+		!heightMapChanged[shadowPass] &&
 		!gldUpdated) {
 		return;
 	}
@@ -285,9 +286,9 @@ void CRoamMeshDrawer::Update()
 				const float currentDistanceFromCamera = playerCameraPosition.distance(p.midPos);
 
 				//high numbers means we zoomed in more:
-				const float distanceFromCameraRatio = p.camDistanceLastTesselation / currentDistanceFromCamera;
+				const float distanceFromCameraRatio = RoamLod::DistanceRatio(p.camDistanceLastTesselation, currentDistanceFromCamera);
 
-				if ((currentDistanceFromCamera > 500.0f) && (distanceFromCameraRatio > MAGIC_RETESSELATE_CAMERA_RATIO)) {
+				if (distanceFromCameraRatio > MAGIC_RETESSELATE_CAMERA_RATIO) {
 					patchesToTesselate[i] = true;
 					// Since we just retesselated,
 					totalCameraDistanceRatioInv += 1.0;
@@ -447,7 +448,7 @@ void CRoamMeshDrawer::Update()
 	lastCamPos[shadowPass] = cam->GetPos();
 	lastCamDir[shadowPass] = cam->GetDir();
 	forceNextTesselation[shadowPass] = false;
-	heightMapChanged = false;
+	heightMapChanged[shadowPass] = false;
 }
 
 
@@ -623,6 +624,6 @@ void CRoamMeshDrawer::UnsyncedHeightMapUpdate(const SRectangle& rect)
 			}
 		}
 	}
-	heightMapChanged = true;
+	heightMapChanged.fill(true);
 }
 
