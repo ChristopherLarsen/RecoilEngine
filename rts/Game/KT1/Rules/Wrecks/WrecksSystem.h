@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
+#include "WreckNames.h"
 #include "Game/KT1/Core/Wrecks/Book.h"
 #include "Game/KT1/Core/Wrecks/WrecksConfig.h"
 
@@ -19,7 +20,6 @@ namespace KT1::Wrecks {
 namespace CW = Core::Wrecks;
 
 constexpr char NAME[] = "Wrecks";
-constexpr char SOURCE_DEF[] = "kt1_wreck_source_def";
 
 // one reported value: the check's answer in check mode, a trace row of a recording run otherwise
 // (Core/Wrecks/WrecksReport.h has the keys)

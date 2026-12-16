@@ -420,15 +420,24 @@ private:
 		const auto t = Input::TraceAt(x, y);
 		if (t.kind != Input::Hit::Feature) return false;
 		const bool shift = U::Keys().shift;
-		bool given = false;
+		std::optional<int> lead;
+		std::vector<int> helpers;
 		for (const int u: M::Selection()) {
 			const auto r = Input::RebuildOf(L, t.id, u);
-			if (!r) continue;
+			if (!r) {
+				const auto* d = U::Of(L, u);
+				if (d != nullptr && d->builder && !d->factory && CanHelp(u, d->id)) helpers.push_back(u);
+				continue;
+			}
 			Input::Give(L, {u}, -r->def, {r->at.x, r->at.y, r->at.z, static_cast<float>(r->facing)}, shift ? Input::SHIFT : 0);
-			given = true;
+			if (!lead) lead = u;
 		}
-		if (given && !shift) Input::Disarm();
-		return given;
+		if (!lead) return false;
+		// Wreckage.Rebuild gives the remaining engineers the assist job.
+		// Guard the builder since the frame does not exist at issue time.
+		if (!helpers.empty()) Input::Give(L, helpers, Input::GUARD, {static_cast<float>(*lead)}, shift ? Input::SHIFT : 0);
+		if (!shift) Input::Disarm();
+		return true;
 	}
 	std::optional<float> Radius(const AreaDrag& a, float x, float y) const {
 		const auto p = Past(x, y, a.x, a.y, AREA_LEAST) ? Ground(x, y) : std::nullopt;

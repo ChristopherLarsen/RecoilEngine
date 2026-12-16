@@ -415,6 +415,16 @@ KT1_CASE("INPUT-ASSIST-LEAD", "the selection's lead engineer is the highest tier
 	KT1_CHECK(I::LeadEngineer({member(9, 2, true), {7, 0, 0, I::KindOf(engineer, {true})}, {3, 0, 0, I::KindOf(factory, {true})}}) == 7);
 }
 
+KT1_CASE("INPUT-WRECK-BLUEPRINT", "a shared model cannot offer a different wreck rebuild to a lower-tier engineer") {
+	using KT1::Wrecks::RebuildMatches;
+	const float def = 17;
+	KT1_CHECK(RebuildMatches(17, &def, false, false));
+	KT1_CHECK(!RebuildMatches(15, &def, true, true));
+	KT1_CHECK(RebuildMatches(15, nullptr, true, false));
+	KT1_CHECK(RebuildMatches(15, nullptr, false, true));
+	KT1_CHECK(!RebuildMatches(15, nullptr, false, false));
+}
+
 KT1_CASE("INPUT-WRECK-NAME", "port 10-081: a unit's own wreck is named after its model file") {
 	KT1_CHECK(KT1::Wrecks::OwnWreckName("units/T1_Pgen.s3o") == "pmu_t1_pgen");
 	KT1_CHECK(KT1::Wrecks::OwnWreckName("units/box.dae").empty());

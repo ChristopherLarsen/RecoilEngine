@@ -4,6 +4,7 @@
 #include "HudKit.h"
 #include "HudSites.h"
 #include <algorithm>
+#include <variant>
 #include "HudUnitReads.h"
 #include "MapDrawing.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
@@ -172,15 +173,17 @@ std::optional<Spot> FeaturePlace(lua_State* L, int id) {
 std::optional<Rebuild> RebuildOf(lua_State* L, int id, int builder) {
 	const auto* feature = featureHandler.GetFeature(id);
 	const auto* unit = unitHandler.GetUnit(builder);
-	if (feature == nullptr || unit == nullptr || !LuaUtils::IsFeatureVisible(L, feature)) return std::nullopt;
+	if (feature == nullptr || feature->deleteMe || unit == nullptr || !LuaUtils::IsFeatureVisible(L, feature)) return std::nullopt;
+	const auto it = feature->modParams.find(Wrecks::SOURCE_DEF);
+	const auto* source = it == feature->modParams.end() ? nullptr : std::get_if<float>(&it->second.value);
 	std::optional<int> found;
 	for (const auto& [slot, name]: unit->unitDef->buildOptions) {
 		const UnitDef* def = unitDefHandler->GetUnitDefByName(name);
 		if (def == nullptr || def->canmove) continue;
 		const auto placeholder = def->customParams.find("pm_wreck");
-		const bool leaves = Wrecks::OwnWreckName(def->modelName) == feature->def->name ||
-			(placeholder != def->customParams.end() && placeholder->second == feature->def->name);
-		if (!leaves) continue;
+		if (!Wrecks::RebuildMatches(def->id, source, Wrecks::OwnWreckName(def->modelName) == feature->def->name,
+			placeholder != def->customParams.end() && placeholder->second == feature->def->name)) continue;
+		if (!HudSites::CanBuild(builder, def->id)) continue;
 		if (found && *found != def->id) return std::nullopt;   // DESIGN: a shared placeholder wreck names no one structure
 		found = def->id;
 	}

@@ -3,6 +3,14 @@
 #include <string>
 
 namespace KT1::Wrecks {
+inline constexpr char SOURCE_DEF[] = "kt1_wreck_source_def";
+
+// A visible native wreck carries its exact blueprint even when the model
+// is shared. Use names only for legacy wrecks without that information.
+inline bool RebuildMatches(int candidate, const float* source, bool sameModel, bool samePlaceholder) {
+	return source != nullptr ? *source == static_cast<float>(candidate) : sameModel || samePlaceholder;
+}
+
 // the name of the wreck drawn with a unit's own model: "pmu_" and the model's file name without ".s3o", lower case; no
 // such file name: empty
 inline std::string OwnWreckName(const std::string& model) {
