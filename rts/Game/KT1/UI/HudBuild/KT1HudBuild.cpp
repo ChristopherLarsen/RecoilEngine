@@ -151,9 +151,10 @@ const Core::HudBuild::Upgrades& HudBuild::SetOf(int unit) const {
 	static const Core::HudBuild::Upgrades NONE;
 	const auto* def = U::Of(L, unit);
 	if (def == nullptr) return NONE;
-	if (def->CommandUnit()) return upgrades;
-	const auto found = unitUpgrades.find(def->Param("eco_code"));
-	return found == unitUpgrades.end() ? NONE : found->second;
+	const bool command = def->CommandUnit();
+	const auto found = unitUpgrades.find(def->Param(command ? "parity_code" : "eco_code"));
+	if (found != unitUpgrades.end()) return found->second;
+	return command ? upgrades : NONE;
 }
 void HudBuild::NameUpgrades() {   // as gamedata/kt1/abilities.lua orders names: a slot rules param is a place in it
 	upgradeNames.clear();

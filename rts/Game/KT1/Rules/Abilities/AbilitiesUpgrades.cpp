@@ -122,7 +122,7 @@ void Abilities::UpgradeCreated(int32_t id, int32_t def, int32_t team) {
 	Upgraded s;
 	s.team = team;
 	s.set = d.upgrades - 1;
-	s.other = s.set != 0;
+	s.other = !d.command;
 	s.baseRate = s.rate = s.other ? u->unitDef->buildSpeed : state.values.buildRate;
 	state.units[id] = s;
 	PublishSlots(id, s);

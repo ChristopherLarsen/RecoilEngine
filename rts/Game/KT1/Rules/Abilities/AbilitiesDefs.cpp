@@ -180,9 +180,11 @@ AB::Def Abilities::DefOf(const UnitDef& ud) const {
 		o.unit = DefId(own->unit);
 		o.retask = own->retask;
 	}
+	o.command = command;
 	if (command) o.upgrades = 1;
-	const auto set = std::find(setCodes.begin(), setCodes.end(), code);
-	if (!command && set != setCodes.end()) o.upgrades = static_cast<int32_t>(set - setCodes.begin()) + 2;   // DESIGN: 1 is the command unit's set
+	const std::string setCode = command ? Text(ud, "parity_code") : code;
+	const auto set = std::find(setCodes.begin(), setCodes.end(), setCode);
+	if (set != setCodes.end()) o.upgrades = static_cast<int32_t>(set - setCodes.begin()) + 2;   // DESIGN: 1 is the default Commander set
 	const std::string presetText = Text(ud, "cmd_preset");   // CMD-007 v3: Name1,Name2, in apply order
 	if (!presetText.empty()) {
 		std::vector<int32_t> preset;

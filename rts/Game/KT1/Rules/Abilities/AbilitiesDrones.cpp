@@ -248,7 +248,7 @@ bool Abilities::Register(int32_t id, int32_t def, bool upgraded) {
 	c.kind = d.kind;
 	if (upgraded) {
 		c.ownRate = true;
-		if (d.upgrades == 1 && state.values.drone) c.kind = state.values.drone;   // the command unit's drone kind stays CMD-008's
+		if (d.command && state.values.drone) c.kind = state.values.drone;   // the command unit's drone kind stays CMD-008's
 	}
 	if (d.toggle) Note("toggle_desc", {static_cast<float>(id)});
 	PublishToggle(id);

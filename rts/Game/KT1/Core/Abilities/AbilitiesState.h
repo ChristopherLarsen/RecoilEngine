@@ -40,6 +40,7 @@ struct Def {
 	int32_t count = -1, unit = 0;          // DESIGN: -1 no drone_count; unit: the drone's def
 	float fixed = 0, retask = 0;
 	int32_t upgrades = 0;                  // 1 + its upgrade set, 0: none
+	bool command = false;                  // a faction-specific set still uses Commander rules
 	std::vector<int32_t> preset;           // CMD-007 v3: its gate preset's upgrade places, in apply order
 	// SPC-008: SanitizeUnitDefs clears canAssist for all factories, including
 	// stations with yard maps. Their drones still work through the station.
