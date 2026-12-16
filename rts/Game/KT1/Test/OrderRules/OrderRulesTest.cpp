@@ -39,6 +39,24 @@ OrderView MoveTo(float x, float z, uint8_t params = 3) {
 
 } // namespace
 
+KT1_CASE("ORDR-INSERT-CAPS", "queue insertions check the embedded order against both capability lists without reissuing it") {
+	const auto offered = [](Condition cond, CommandKind inner) {
+		return CheckInsertedOrder(cond, CommandKind::Insert, 4) ? inner : CommandKind::Insert;
+	};
+	DefFacts d = Tank();
+	d.Set(DefFlag::HasAccepts, true);
+	d.Set(DefFlag::HasSpecAccepts, true);
+	d.accepts = BitOf(AcceptWord::Move);
+	d.specAccepts = BitOf(AcceptWord::Reclaim);
+	KT1_CHECK(PackAccepts(d, offered(Condition::NotAccepted, CommandKind::Move), false));
+	KT1_CHECK(!PackAccepts(d, offered(Condition::NotAccepted, CommandKind::Repair), false));
+	KT1_CHECK(!DefAccepts(d, offered(Condition::NotInDefAccepts, CommandKind::Repair)));
+	KT1_CHECK(DefAccepts(d, offered(Condition::NotInDefAccepts, CommandKind::Reclaim)));
+	KT1_CHECK(!CheckInsertedOrder(Condition::NearQueuedMove, CommandKind::Insert, 6));
+	KT1_CHECK(!CheckInsertedOrder(Condition::NotAccepted, CommandKind::Insert, 2));
+	KT1_CHECK(!CheckInsertedOrder(Condition::NotAccepted, CommandKind::Move, 3));
+}
+
 KT1_CASE("ORDR-NAMES", "every row name parses to its enum and an unknown one is refused") {
 	Condition c = Condition::Count;
 	KT1_CHECK(ParseCondition("always", c) && c == Condition::Always);

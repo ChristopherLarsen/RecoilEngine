@@ -131,6 +131,13 @@ struct CompiledRow {
 	bool internalToo = false;
 	int32_t source = -1;                // index in the config's rows (name, gadget, reason; the reissue guard bit)
 };
+// Capability checks apply to the order placed in the queue. Rewrites and
+// other actions still handle the insertion itself, preserving its position.
+inline bool CheckInsertedOrder(Condition condition, Orders::CommandKind kind, unsigned params) {
+	return kind == Orders::CommandKind::Insert && params >= 3
+		&& (condition == Condition::NotAccepted || condition == Condition::NotInDefAccepts);
+}
+
 bool ParseCallIn(std::string_view name, CallIn& out);
 bool ParseAction(std::string_view name, Action& out);
 bool ParseCondition(std::string_view name, Condition& out);

@@ -282,6 +282,14 @@ private:
 		const CommandAsk ask{u, c, Orders::Internal::KindOf(c.GetID()), defs[def], gs->frameNum};
 		if (Rows::RefusesUnbuilt(ask.def, u.beingBuilt, c.IsInternalOrder())) return false;   // 11-125
 		return Run(table, CallIn::Command, only, u.id, c.GetID(), [&](const CompiledRow& row) {
+			if (Rows::CheckInsertedOrder(row.condition, ask.kind, c.GetNumParams())) {
+				// CMD_INSERT parameters are position, order id, options, then order arguments.
+				::Command inner(static_cast<int>(c.GetParam(1)), static_cast<unsigned char>(c.GetParam(2)));
+				const auto kind = Orders::Internal::KindOf(inner.GetID());
+				if (!Rows::Matches(row, kind, ask.def, c.IsInternalOrder() || inner.IsInternalOrder())) return true;
+				for (unsigned p = 3; p < c.GetNumParams(); ++p) inner.PushParam(c.GetParam(p));
+				return AskCommandRow(table, row, {u, inner, kind, ask.def, ask.frame});
+			}
 			if (!Rows::Matches(row, ask.kind, ask.def, c.IsInternalOrder())) return true;
 			return AskCommandRow(table, row, ask);
 		});
