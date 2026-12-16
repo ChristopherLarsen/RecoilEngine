@@ -14,6 +14,7 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <map>
 #include <variant>
@@ -308,6 +309,20 @@ void RelationsApi::BookOverflow(const Core::Economy::EconomyStep& step) {
 }
 
 // ------------------------------------------------------------------ gifts (R5, R6)
+// Freeze the audience at the time of the transfer. A third party in a
+// non-transitive alliance must not learn the new owner's unit position.
+static void NotifyGift(int32_t from, int32_t to, std::string text, const CUnit* unit = nullptr) {
+	PingInbox::Gift gift{from, to, std::move(text), {}};
+	for (int32_t team = 0; team < teamHandler.ActiveTeams(); ++team)
+		if (Relations::Allied(team, from) && Relations::Allied(team, to)) gift.audience.push_back(team);
+	if (unit) {
+		gift.linked = true;
+		gift.x = unit->pos.x;
+		gift.z = unit->pos.z;
+	}
+	PingInbox::PutGift(std::move(gift));
+}
+
 float Relations::GiveResource(int32_t giver, int32_t receiver, size_t resource, float share) {
 	if (!RelationsApi::MayShare(giver, receiver)) return 0;
 	CTeam& g = *teamHandler.Team(giver);
@@ -323,6 +338,8 @@ float Relations::GiveResource(int32_t giver, int32_t receiver, size_t resource, 
 	if (gift.received > 0) {
 		to = std::min(max, to + gift.received);   // KT1 lint: allow direct-write the rule has no check mode
 		state.books[receiver].stored[resource].reset();
+		NotifyGift(giver, receiver, ArmyName(giver) + " sent " + std::to_string(static_cast<int>(std::floor(gift.received))) +
+			(metal ? " Material to " : " Power to ") + ArmyName(receiver));
 	}
 	return gift.received;
 }
@@ -355,6 +372,11 @@ const char* Relations::GiveUnits(int32_t giver, int32_t receiver, const std::vec
 			ok = u != nullptr && u->team == receiver;
 		}
 		(ok ? done : refused).push_back(id);
+	}
+	if (!done.empty()) {
+		const std::string no = refused.empty() ? "" : " (" + std::to_string(refused.size()) + " refused)";
+		NotifyGift(giver, receiver, ArmyName(giver) + " gave " + std::to_string(done.size()) +
+			(done.size() == 1 ? " unit to " : " units to ") + ArmyName(receiver) + no, Doors::Unit(done.front()));
 	}
 	return nullptr;
 }

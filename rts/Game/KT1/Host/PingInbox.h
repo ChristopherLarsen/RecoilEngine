@@ -22,6 +22,17 @@ struct Note {
 
 void Put(Note note);
 std::vector<Note> Take();
+
+// Taken separately by HudChat. The console is public, including on enemy clients.
+struct Gift {
+	int32_t from, to;
+	std::string text;
+	std::vector<int32_t> audience;
+	bool linked = false;
+	float x = 0, z = 0;
+};
+void PutGift(Gift gift);
+std::vector<Gift> TakeGifts();
 void Clear();                        // a new match
 
 } // namespace KT1::PingInbox

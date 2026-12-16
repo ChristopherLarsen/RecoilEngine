@@ -6,6 +6,7 @@
 
 #include "Game/ChatMessage.h"
 #include "Game/KT1/Host/MapDrawing.h"
+#include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Core/HudChat/Chat.h"
 #include "Game/KT1/Core/HudAlerts/Alerts.h"
 #include "Game/KT1/Core/HudSession/Eject.h"
@@ -123,6 +124,8 @@ protected:
 		open = false;
 	}
 	void Update(float dt) override {
+		RefreshGiftView();
+		for (const auto& gift: PingInbox::TakeGifts()) Gifted(gift);
 		PortLeavesTest(dt);
 		const bool copy = U::Keys().ctrl;
 		if (copy != copyMode) {
@@ -136,6 +139,7 @@ protected:
 		Render();
 	}
 	int Event(const std::string& name) override {
+		RefreshGiftView();
 		if (name == "open") Open(ArgString(0) == "allies", std::nullopt);
 		else if (name == "openapi") Open(ArgBool(0), std::nullopt);
 		else if (name == "prompt") Open(false, ArgString(0));
@@ -232,7 +236,7 @@ private:
 		return out;
 	}
 	const Line* Find(int id) const {
-		for (const auto& l: lines) if (l.id == id) return &l;
+		for (const auto& l: lines) if (l.id == id) return l.kind == "gift" && giftView != GiftView() ? nullptr : &l;
 		return nullptr;
 	}
 
@@ -522,17 +526,24 @@ private:
 		}
 		return msg;
 	}
-	// port 18-182: a gift line is for the giver's side (and observers), can be turned off, and links to the units
-	bool Gifted(std::string& text, C::Link& link) const {
-		const auto tag = text.rfind(" #gift:");
-		if (tag == std::string::npos) return true;
-		int from = 0, x = 0, z = 0;
-		const int read = std::sscanf(text.c_str() + tag, " #gift:%d:%d:%d", &from, &x, &z);
-		text.resize(tag);
-		if (read < 1 || ProfileIs("chatgifts", false)) return false;
-		if (!M::Spectating() && from != M::MyTeam() && !M::Allied(from, M::MyTeam())) return false;
-		if (read == 3) link = C::MarkerView(M::CameraState().name, static_cast<float>(x), HudUnits::Height(static_cast<float>(x), static_cast<float>(z)), static_cast<float>(z));   // DESIGN: all three numbers
-		return true;
+	static int GiftView() {
+		if (Observing() && M::FullView()) return -2;
+		return M::Spectating() && !M::Replay() ? -1 : M::MyTeam();
+	}
+	void RefreshGiftView() {
+		const int view = GiftView();
+		if (view == giftView) return;
+		giftView = view;
+		if (std::erase_if(lines, [](const Line& l) { return l.kind == "gift"; })) dirty = true;
+	}
+	void Gifted(const PingInbox::Gift& gift) {
+		const int me = M::MyTeam();
+		const auto ally = [me](int team) { return me == team || (me >= 0 && M::Allied(team, me) && M::Allied(me, team)); };
+		const bool addressed = std::find(gift.audience.begin(), gift.audience.end(), me) != gift.audience.end();
+		if (!C::ReceivesGift(ProfileIs("chatgifts", false), Observing(), M::Replay(), M::FullView(), addressed, ally(gift.from), ally(gift.to))) return;
+		C::Link link;
+		if (gift.linked) link = C::MarkerView(M::CameraState().name, gift.x, HudUnits::Height(gift.x, gift.z), gift.z);
+		Add(gift.text, "gift", std::move(link));
 	}
 	void Console(const std::string& raw) {
 		const auto msg = AsPlayerLine(raw);
@@ -546,11 +557,8 @@ private:
 		if (!name.empty() && muted.contains(name)) return;
 		if (!name.empty() && ProfileIs("taunts", false) && C::PresetTaunt(msg)) { sent.erase(name); return; }   // port 18-115: preset taunts switched off
 		C::Link link;
-		std::string text = msg;
-		if (kind == "system" && C::Gift(msg)) {
-			kind = "gift";
-			if (!Gifted(text, link)) return;
-		}
+		// Only the typed inbox can supply an addressed gift. Ignore legacy public echoes.
+		if (kind == "system" && C::Gift(msg)) return;
 		std::optional<int> team;
 		bool observer = false;
 		if (!name.empty()) {
@@ -563,7 +571,7 @@ private:
 			if (p) team = p->team;
 			observer = kind == "spec" || (p && p->spectator);
 		}
-		auto [line, sender] = C::Head(text);        // UI-GAP-027 v3 R2
+		auto [line, sender] = C::Head(msg);        // UI-GAP-027 v3 R2
 		Add(line, kind, std::move(link), team, std::move(sender), observer, diagnostic);
 	}
 
@@ -732,6 +740,7 @@ private:
 	float testAge = 0.0f;
 
 	std::deque<Line> lines;
+	int giftView = -1;
 	int pageRows = C::WINDOW_LINES;
 	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;
 	C::Target target;

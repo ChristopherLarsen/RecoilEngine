@@ -131,6 +131,17 @@ KT1_CASE("HUD-CHAT-LINE", "a console line's kind, sender and heading") {
 	KT1_CHECK(BadgeFor("human", false).letter == "H" && BadgeFor("", false).observer && BadgeFor("human", true).letter == "O");
 }
 
+KT1_CASE("HUD-CHAT-GIFT-PRIVACY", "gift links respect original audience, current alliances, observer view and mute") {
+	KT1_CHECK(ReceivesGift(false, false, false, false, true, true, true));
+	KT1_CHECK(!ReceivesGift(false, false, false, false, false, true, true));
+	KT1_CHECK(!ReceivesGift(false, false, false, false, true, true, false));
+	KT1_CHECK(!ReceivesGift(false, false, false, false, true, false, true));
+	KT1_CHECK(!ReceivesGift(false, true, false, false, true, true, true));
+	KT1_CHECK(ReceivesGift(false, true, true, false, true, true, true));
+	KT1_CHECK(!ReceivesGift(false, true, true, false, false, false, false));
+	KT1_CHECK(ReceivesGift(false, true, false, true, false, false, false));
+	KT1_CHECK(!ReceivesGift(true, true, false, true, true, true, true));
+}
 KT1_CASE("HUD-CHAT-ROWS", "word wrap; badge and camera on the first row") {
 	const auto w = Wrap("aa bb cccccc", 5);
 	KT1_CHECK(w.size() == 3 && w[0] == "aa bb" && w[1] == "ccccc" && w[2] == "c" && Wrap("", 5).size() == 1);
