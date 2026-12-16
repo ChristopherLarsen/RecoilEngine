@@ -47,6 +47,18 @@ KT1_CASE("FXR-DUST", "dust: 640 grey motes a second from a disc on the target, 1
 	KT1_CHECK_EQ(rig.s.particles.size(), size_t(64));          // the first have reached the nozzle
 }
 
+KT1_CASE("FXR-DISABLE", "disabling a paused stream drops all old particles and source positions") {
+	Rig rig;
+	rig.Step(1, {Pair()}, 0.1f);
+	rig.Build(1);
+	KT1_CHECK(!rig.s.vertices.empty() && !rig.memory.nozzles.empty());
+	rig.Step(0, {Pair()}, 0.0f);
+	KT1_CHECK(rig.s.vertices.empty() && rig.s.particles.empty() && rig.s.emitters.empty() && rig.memory.nozzles.empty());
+	rig.Step(1, {}, 0.0f);
+	rig.Build(1);
+	KT1_CHECK(rig.s.vertices.empty() && rig.s.particles.empty());
+}
+
 KT1_CASE("FXR-DEBRIS", "debris: 70 flakes a second in palette or ember colours, one quad each") {
 	Rig rig;
 	rig.Step(2, {Pair()}, 0.1f);

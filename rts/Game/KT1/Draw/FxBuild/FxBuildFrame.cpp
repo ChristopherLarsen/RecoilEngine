@@ -48,6 +48,7 @@ CriteriaEnv EnvOf(const SwitchState& blasts, const SwitchState& shake) {
 	CriteriaEnv env;
 	env.optional = blasts.effects && blasts.on && !(blasts.limiting && blasts.guard);
 	env.shakeOn = shake.on;
+	env.seen = &DrawSight::PosSeen;
 	return env;
 }
 
@@ -76,10 +77,24 @@ void System::Step(const DrawContext& ctx) {
 	}
 	KT1::FxDraw::FxView& view = KT1::FxDraw::View();
 	view.Frame(ctx.facts);
+	if (viewer.NeedsClear(view.LocalAllyTeam(), view.FullView(), ctx.facts.Step())) {
+		for (auto& pool : criteria.pools) KT1::FxDraw::ClearPool(pool);
+		criteria.queue.clear();
+		criteria.plumes.clear();
+		criteria.dying.clear();
+		criteria.shake.reset();
+		book = {};
+		fog = {};
+		unplaced.clear();
+		InitBeamsState(beams, config.beams);
+		beamsMemory = {};
+		InitReclaim(reclaim, config.reclaim);
+		reclaimMemory = {};
+		pairs.clear();
+		clock = {};
+	}
 	clock = KT1::FxDraw::TimeOf(ctx.facts, clock);
 	const CriteriaEnv env = EnvOf(view.State(Switch::Blasts), view.State(Switch::Shake));
-	// the stream steps with the pairs of the last frame the beams were made, as the Lua's Update before its DrawWorld
-	StepReclaim(reclaim, config.reclaim, reclaimVersion, pairs, clock.delta, reclaimMemory);
 	HandleAsks(ctx, env);
 	if (criteriaOn) {
 		marks.clear();
@@ -88,6 +103,9 @@ void System::Step(const DrawContext& ctx) {
 	}
 	ExpirePuffs(fog, config.fog_puff, clock.now);
 	StepBuild(ctx);
+	// Only the current visible pairs can emit. A disabled stream discards even
+	// the in-flight particles, including when toggled during a pause.
+	StepReclaim(reclaim, config.reclaim, buildOn ? reclaimVersion : 0, pairs, clock.delta, reclaimMemory);
 	const CameraFacts& cam = ctx.facts.Camera();
 	BuildVertices(reclaim, config.reclaim, reclaimVersion, reclaimMemory, {cam.right.x, cam.right.y, cam.right.z},
 		{cam.up.x, cam.up.y, cam.up.z});
@@ -122,9 +140,8 @@ void System::HandleHit(const DrawContext& ctx, const HitAsk& hit, const Criteria
 	OnHit(criteria, config.criteria, config.shake, hit.pos, weapon, env, clock.now);
 }
 
-// no sight gate: the shake's falloff with distance does it (the shake switch is AddShake's)
 void System::HandleFootShake(const FootShakeAsk& ask, const CriteriaEnv& env) {
-	if (!criteriaOn) return;
+	if (!criteriaOn || !env.Visible(ask.pos)) return;
 	AddShake(criteria, env, ask.pos, ask.reach, ask.strength, ask.time, clock.now);
 }
 
@@ -144,13 +161,18 @@ void System::PlaceMarks() {
 	marks.clear();
 }
 
-// with the build effects off nothing is made or drawn, and the stream keeps the last pairs (as the Lua's)
 void System::StepBuild(const DrawContext& ctx) {
 	const SwitchState state = KT1::FxDraw::View().State(Switch::BuildFx);
 	buildOn = state.effects && state.on;
 	UnitArtShade::SetConstruction(buildOn);
 	limiting = state.limiting && state.guard;
-	if (!buildOn) return;
+	if (!buildOn) {
+		pairs.clear();
+		beams.zaps.clear();
+		beams.sparks.clear();
+		beamsMemory.targets.clear();
+		return;
+	}
 	if (!warned && ctx.facts.Step() > Core::Rate::Every(SAMPLES_DUE_S) && ctx.view.Snapshots<Fx::UnitFxSample>() == nullptr) {
 		warned = true;
 		LOG_L(L_WARNING, "[KT1] FxBuild: no unit samples are published (the fxevents system): no build effect shows");
@@ -185,7 +207,13 @@ void System::GatherBuilders(const DrawContext& ctx) {
 	UnitView u;
 	for (const int id : samples->Ids()) {
 		const Fx::BuildSample* s = samples->Current(id);
-		if (s == nullptr || !ctx.facts.IsVisible(id) || !ctx.view.Unit(id, u) || !u.inLos || u.icon) continue;
+		if (s == nullptr || !ctx.facts.IsVisible(id) || !ctx.view.Unit(id, u) || !u.inLos || u.icon || u.hidden) continue;
+		if (s->targetIsFeature != 0) {
+			if (!DrawSight::PosSeen(s->targetMid.x, s->targetMid.y, s->targetMid.z)) continue;
+		} else {
+			UnitView target;
+			if (!ctx.view.Unit(s->target, target) || !target.inLos || target.hidden) continue;
+		}
 		Fx::BuildSample& w = work.emplace_back(*s);
 		Move(w.source, DrawnShift(units, id, fraction));
 		if (w.targetIsFeature == 0) {
@@ -216,7 +244,7 @@ void System::GatherFrames(const DrawContext& ctx) {
 	for (const int id : ctx.facts.VisibleUnits()) {
 		const Fx::UnitFxSample* s = units->Current(id);
 		if (s == nullptr || (s->flags & Fx::UnitFlag::BeingBuilt) == 0) continue;
-		if (!ctx.view.Unit(id, u) || !u.inLos || u.icon) continue;
+		if (!ctx.view.Unit(id, u) || !u.inLos || u.icon || u.hidden) continue;
 		const Fx::UnitDefFx* def = defs->Current(u.defId);
 		if (def == nullptr) continue;
 		const Vec3 at{u.drawPos.x, u.drawPos.y, u.drawPos.z};

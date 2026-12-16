@@ -126,6 +126,9 @@ struct Light {                        // one light of the list
 
 struct LightStats { uint32_t shots = 0, flashes = 0, merged = 0, engine = 0, glows = 0, skipped = 0, dropped = 0; };
 
+struct LightTail { int32_t steps; float gain; };
+LightTail RemainingLight(const Flash& flash, float stepSeconds, int32_t elapsedSteps);
+
 struct LightList {
 	std::vector<Flash> flashes;                                         // by weapon def id
 	std::vector<Light> engineLights;                                    // alive, at most the engine limit

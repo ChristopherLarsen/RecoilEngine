@@ -218,7 +218,7 @@ void RunQueue(Step& st) {
 		if (st.now < q.at) continue;
 		st.s.queue.erase(st.s.queue.begin() + i);
 		const DeathRec* d = Find(st.book, q.death);
-		if (d == nullptr) continue;
+		if (d == nullptr || !st.env.Visible(d->pos)) continue;
 		if (q.kind == Timed::Chain) ChainBlast(st, *d, q.at);
 		else MainBlast(st, *d);
 	}
@@ -232,7 +232,7 @@ void RunArcs(Step& st) {
 			st.book.arcs.erase(st.book.arcs.begin() + i);
 		} else if (st.now >= a.next && st.now >= a.from) {
 			a.next = st.now + st.c.arc_every_s;
-			ArcTick(st, *d);
+			if (st.env.Visible(d->pos)) ArcTick(st, *d);
 		}
 	}
 }
@@ -248,6 +248,7 @@ void RunPlumes(Step& st) {
 		}
 		if (st.now < p.next) continue;
 		p.next = st.now + st.c.plume_every_s;
+		if (!st.env.Visible(p.pos)) continue;
 		const PlumeMore more = st.book.plumes[i];
 		Seed(st, Draws::Plume, static_cast<int32_t>(i), st.now);
 		if (more.kind == PlumeKind::Cloud) CloudPuff(st, p, more);

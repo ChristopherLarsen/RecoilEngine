@@ -12,6 +12,7 @@
 #include "Game/KT1/Draw/FxBuild/SiteGhostDraw.h"
 #include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h"
 #include "Game/KT1/Host/DrawShape.h"
+#include "Game/KT1/Host/DrawSight.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/GL/myGL.h"
@@ -132,7 +133,7 @@ void System::DrawDying() {
 	using namespace GL::State;
 	auto state = GL::SubState(DepthTest(GL_TRUE), DepthFunc(GL_LEQUAL), DepthMask(GL_TRUE));
 	for (const Dying& g : criteria.dying) {
-		if (clock.now > g.until) continue;
+		if (clock.now > g.until || !DrawSight::PosSeen(g.pos.x, g.pos.y, g.pos.z)) continue;
 		if (drawCull && !camera->InView(float3(g.pos.x, g.pos.y, g.pos.z), g.radius)) continue;
 		DrawGhost(g, config.criteria, clock.now);
 	}
@@ -156,7 +157,7 @@ void System::DrawSites() {
 }
 
 void System::DrawStream() {
-	if (reclaim.particles.empty()) return;
+	if (!buildOn || reclaim.particles.empty()) return;
 	const WorldMatrices matrices;
 	using namespace GL::State;
 	auto state = GL::SubState(Blending(GL_TRUE), BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA), DepthTest(GL_TRUE),

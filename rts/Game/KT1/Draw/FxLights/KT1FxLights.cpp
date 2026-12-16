@@ -204,7 +204,7 @@ private:
 		const bool was = on;
 		on = value != "0" && value != "false";
 		limiting = Setting(LIMITING_KEY) == "1";
-		if (was && !on) Dim();
+		if (was && !on) Clear();
 	}
 
 	void Genesis(const DrawContext& ctx) {
@@ -213,6 +213,8 @@ private:
 			return;
 		}
 		Poll();
+		const auto& view = KT1::FxDraw::View();
+		if (viewer.NeedsClear(view.LocalAllyTeam(), view.FullView(), ctx.facts.Step())) Clear();
 		clock = KT1::FxDraw::TimeOf(ctx.facts, clock);
 		const float stepS = Core::Rate::StepSeconds();
 		const bool nothing = mapLights == 0 && modelLights == 0 && !drawable;
@@ -229,7 +231,7 @@ private:
 					} else if (Wanted(ctx, s)) shots.push_back({At(s), s.weaponDef});
 				}
 				first = i;
-				RunStep(ctx, static_cast<float>(step) * stepS);
+				RunStep(ctx, static_cast<float>(step) * stepS, ctx.facts.Step() - step);
 			}
 		}
 		waiting.clear();
@@ -245,11 +247,10 @@ private:
 		return unmoving[s.weaponDef] ? MuzzleOf(s.pos, s.vel) : s.pos;
 	}
 
-	// a shot that flashes: its weapon has a flash, it is in view and still at its owner. No sight test: the gadget had
-	// none (correction note D04-2).
+	// The ground glow is drawn independently of the engine light's LOS test.
 	bool Wanted(const DrawContext& ctx, const Core::Fx::ShotStart& s) const {
 		if (s.weaponDef < 0 || s.weaponDef >= weapons || !list.flashes[s.weaponDef].on) return false;
-		if (!InView(ctx.facts.Camera().viewProj, s.pos)) return false;
+		if (!InView(ctx.facts.Camera().viewProj, s.pos) || !KT1::FxDraw::View().Sees(s.seen)) return false;
 		if (s.owner < 0) return true;
 		const auto* units = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
 		const Core::Fx::UnitFxSample* owner = (units != nullptr) ? units->Current(s.owner) : nullptr;
@@ -262,7 +263,7 @@ private:
 		return InView(ctx.facts.Camera().viewProj, s.pos) && KT1::FxDraw::View().Sees(s.seen);
 	}
 
-	void RunStep(const DrawContext& ctx, float born) {
+	void RunStep(const DrawContext& ctx, float born, int32_t elapsed) {
 		if (shots.empty()) return;
 		const uint32_t count = static_cast<uint32_t>(shots.size());
 		list.stats.shots += count;
@@ -283,15 +284,17 @@ private:
 		for (size_t j = 0; j < offers; j++) {
 			const Light& l = list.engineLights[list.engineLights.size() - offers + j];
 			const Flash& f = list.flashes[list.plan[j].weaponDef];
-			if (static_cast<int>(j) < mapLights) Shine(true, l, f);
-			if (static_cast<int>(j) < modelLights) Shine(false, l, f);
+			const auto tail = RemainingLight(f, Core::Rate::StepSeconds(), elapsed);
+			if (tail.steps == 0) continue;
+			if (static_cast<int>(j) < mapLights) Shine(true, l, f, tail);
+			if (static_cast<int>(j) < modelLights) Shine(false, l, f, tail);
 		}
 	}
 
-	void Shine(bool map, const Light& l, const Flash& f) {
+	void Shine(bool map, const Light& l, const Flash& f, LightTail tail) {
 		GL::LightHandler* handler = HandlerOf(map);
 		if (handler == nullptr) return;
-		const float3 color(l.color.r, l.color.g, l.color.b);
+		const float3 color(l.color.r * tail.gain, l.color.g * tail.gain, l.color.b * tail.gain);
 		const float position[3] = {l.pos.x, l.pos.y, l.pos.z};
 		const float decay[3] = {f.decayPerStep, f.decayPerStep, f.decayPerStep};
 		const float keep[3] = {1.0f, 1.0f, 1.0f};     // DESIGN: factors of 1; 1 as the decay type: multiply each step
@@ -304,7 +307,7 @@ private:
 		light.SetAmbientDecayRate(keep);
 		light.SetDecayFunctionType(keep);
 		light.SetRadius(l.radius);
-		light.SetTTL(static_cast<unsigned>(std::lround(l.life / Core::Rate::StepSeconds())));
+		light.SetTTL(static_cast<unsigned>(tail.steps));
 		light.SetPriority(0);            // DESIGN: the gadget's priority below 1 reads as 0
 		light.SetIgnoreLOS(false);
 		const unsigned id = handler->AddLight(light);
@@ -351,6 +354,7 @@ private:
 	std::vector<Held> held;
 	std::vector<bool> unmoving;                   // by weapon def id
 	KT1::FxDraw::FxTime clock;
+	KT1::FxDraw::EffectView viewer;
 	spring_time nextPoll;
 	ZoomGates::GateId gate = ZoomGates::NO_GATE;
 	int32_t lastReport = 0;

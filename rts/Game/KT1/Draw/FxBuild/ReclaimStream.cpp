@@ -232,6 +232,7 @@ void StepReclaim(ReclaimState& s, const ReclaimConfig& c, int32_t version, std::
 	if (v == nullptr) {
 		s.particles.clear();
 		s.emitters.clear();
+		s.vertices.clear();
 		memory.nozzles.clear();
 		s.stats.parts = s.stats.emitters = 0;
 		return;

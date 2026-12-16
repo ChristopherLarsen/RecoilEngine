@@ -162,6 +162,14 @@ void AddFlashes(LightList& list, const LightsConfig& c, std::span<const PlannedL
 	}
 }
 
+LightTail RemainingLight(const Flash& flash, float stepSeconds, int32_t elapsedSteps) {
+	if (stepSeconds <= 0.0f) return {};
+	const auto elapsed = std::max(0, elapsedSteps);
+	const int32_t steps = static_cast<int32_t>(std::lround(flash.life / stepSeconds)) - elapsed;
+	if (steps <= 0) return {};
+	return {steps, elapsed == 0 ? 1.0f : std::pow(flash.decayPerStep, static_cast<float>(elapsed))};
+}
+
 void ExpireLights(LightList& list, float now) {
 	std::erase_if(list.engineLights, [&](const Light& l) { return now >= l.born + l.life - EXPIRY_SLACK; });
 	std::erase_if(list.glows.items, [&](const KT1::FxDraw::GroundQuad& q) {

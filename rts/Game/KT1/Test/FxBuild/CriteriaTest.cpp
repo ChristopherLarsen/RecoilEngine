@@ -198,6 +198,25 @@ KT1_CASE("FXC-DEATH-MAIN", "the main blast flashes, throws debris, shakes, asks 
 	KT1_CHECK(rig.s.plumes.empty() && rig.book.plumes.empty() && rig.book.deaths.empty() && rig.book.arcs.empty());
 }
 
+KT1_CASE("FXC-DEATH-FOG", "delayed effects expire in fog without a mark, shake or new plume") {
+	Rig hidden;
+	const float due = hidden.Die(Fx::DeathMedium::Land, 3.0f);
+	hidden.env.seen = [](float, float, float) { return false; };
+	hidden.Step(due);
+	KT1_CHECK(hidden.s.queue.empty() && hidden.s.plumes.empty() && hidden.marks.empty());
+	KT1_CHECK_EQ(hidden.s.stats.shakes, 0u);
+	KT1_CHECK_EQ(hidden.s.stats.chains, 0u);
+	Rig visible;
+	const float end = visible.Die(Fx::DeathMedium::Land, 3.0f);
+	visible.Step(end);
+	const auto smoke = visible.P(CriteriaPool::Smoke).added;
+	visible.env.seen = hidden.env.seen;
+	visible.Step(end + 0.5f, 2);
+	KT1_CHECK_EQ(visible.P(CriteriaPool::Smoke).added, smoke);
+	visible.Step(end + 60.0f, 3);
+	KT1_CHECK(visible.s.plumes.empty() && visible.book.plumes.empty());
+}
+
 KT1_CASE("FXC-DEATH-GUARDED", "while the guard limits a death keeps its flash, mark and shake and loses debris and smoke") {
 	Rig rig;
 	rig.env.optional = false;

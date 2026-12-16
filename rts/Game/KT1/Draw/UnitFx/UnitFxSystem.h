@@ -125,6 +125,7 @@ private:
 	std::map<std::string, std::string_view, std::less<>> terrainBiomes;
 	std::string_view BiomeAt(const Vec3& at) const;
 	KT1::FxDraw::FxTime clock;
+	KT1::FxDraw::EffectView viewer;
 	const DrawContext* drawing = nullptr;     // while the logic runs: what its questions are answered from
 	int zoomFull = -1, zoomAny = -1;
 	int32_t lastStep = -1;

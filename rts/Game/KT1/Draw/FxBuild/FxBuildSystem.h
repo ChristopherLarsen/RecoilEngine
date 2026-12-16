@@ -121,6 +121,7 @@ private:
 	std::array<bool, CRITERIA_POOLS> drawable{};
 	KT1::FxDraw::BeamRenderer beamRenderer;
 	KT1::FxDraw::FxTime clock;
+	KT1::FxDraw::EffectView viewer;
 	int32_t reclaimVersion = 0;
 	uint32_t hitCalls = 0, ghostsDrawn = 0;
 	bool beamsDrawable = false, buildOn = false, limiting = false, criteriaOn = true, shaking = false;

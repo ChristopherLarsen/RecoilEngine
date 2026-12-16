@@ -42,6 +42,21 @@ struct FxTime {
 // previous: the last frame's FxTime (default: the first frame)
 FxTime TimeOf(const FrameFacts& facts, const FxTime& previous);
 
+// Cached display particles have no per-view sight mask. Drop them when the
+// new viewer might not know their source, including while the sim is paused.
+struct EffectView {
+	int32_t ally = -1, step = -1;
+	bool full = false;
+
+	bool NeedsClear(int32_t nextAlly, bool nextFull, int32_t nextStep) {
+		const bool clear = step >= 0 && (nextStep < step || (!nextFull && (full || ally != nextAlly)));
+		ally = nextAlly;
+		full = nextFull;
+		step = nextStep;
+		return clear;
+	}
+};
+
 } // namespace FxDraw
 } // namespace KT1
 

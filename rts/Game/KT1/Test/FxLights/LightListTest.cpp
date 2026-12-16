@@ -178,6 +178,18 @@ KT1_CASE("FXL-LIMITS", "each step offers its first flashes up to the smaller of 
 	KT1_CHECK(none.engineLights.empty() && none.glows.items.size() == 5 && none.stats.glows == 5);
 }
 
+KT1_CASE("FXL-CATCHUP", "a late draw only starts the unexpired portion of a flash at its current brightness") {
+	Flash flash;
+	flash.life = 3 * STEP;
+	flash.decayPerStep = 0.5f;
+	const auto fresh = RemainingLight(flash, STEP, 0);
+	KT1_CHECK(fresh.steps == 3 && Near(fresh.gain, 1.0f));
+	const auto late = RemainingLight(flash, STEP, 2);
+	KT1_CHECK(late.steps == 1 && Near(late.gain, 0.25f));
+	KT1_CHECK_EQ(RemainingLight(flash, STEP, 3).steps, 0);
+	KT1_CHECK_EQ(RemainingLight(flash, STEP, 40).steps, 0);
+}
+
 KT1_CASE("FXL-EXPIRE", "a light goes after its steps, late in a long game too; the others keep their order") {
 	const LightsConfig c;
 	LightList l = Lists(c, 2);

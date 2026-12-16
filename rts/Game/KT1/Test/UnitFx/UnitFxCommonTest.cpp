@@ -8,6 +8,17 @@
 using namespace UnitFxTest;
 namespace FxDraw = KT1::FxDraw;
 
+KT1_CASE("UFXC-VIEW", "a paused focus change clears old particles, returning to full view preserves them") {
+	FxDraw::EffectView viewer;
+	KT1_CHECK(!viewer.NeedsClear(0, true, 20));
+	KT1_CHECK(!viewer.NeedsClear(1, true, 20));
+	KT1_CHECK(viewer.NeedsClear(1, false, 20));
+	KT1_CHECK(!viewer.NeedsClear(1, false, 21));
+	KT1_CHECK(viewer.NeedsClear(2, false, 21));
+	KT1_CHECK(!viewer.NeedsClear(2, true, 21));
+	KT1_CHECK(viewer.NeedsClear(2, true, 0));
+}
+
 KT1_CASE("UFXC-POOL-RING", "the pool is a ring: the oldest gives way, the dirty range and the end time follow") {
 	FxDraw::ParticlePool pool;
 	FxDraw::ParticlePoolConfig c;
