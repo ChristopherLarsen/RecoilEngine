@@ -258,18 +258,22 @@ void Brain::GameFrame(int f) {
 			// the opening pause (AiBuild Task, AI-001): Task only runs on an empty queue, so it is lifted here, once
 			// open_delay is reached, only while a CMD_WAIT is in front (giving it again takes it out; idempotent)
 			Order front;
-			if (Valid(u) && KindOf(u) == Kind::Cu && now >= F(A.open_delay) && world.FirstCommand(u, front) && front.id == CMD_WAIT) {
+			if (!Alive(u) || world.TeamOf(u) != team || world.BeingBuilt(u)) continue;
+			const auto opening = t.jobs.find(u);
+			if (KindOf(u) == Kind::Cu && opening != t.jobs.end() && opening->second.what == "gen"
+					&& opening->second.start < F(A.open_delay) && now >= F(A.open_delay)
+					&& world.FirstCommand(u, front) && front.id == CMD_WAIT) {
 				world.Give(u, CMD_WAIT, {}, 0);
 				continue;
 			}
-			if (Valid(u) && world.CommandCount(u) <= 0) Task(t, u);
+			if (world.CommandCount(u) <= 0) Task(t, u);
 		}
 		for (const int u : Keys(t.nextPoll)) {   // factories on their timer (AI-003 R2)
 			const auto due = t.nextPoll.find(u);
 			if (due == t.nextPoll.end() || !(due->second <= now)) continue;
 			due->second = now + Retask(A.factory_retry);
-			if (!Valid(u)) t.nextPoll.erase(u);
-			else if (world.FactoryCommandCount(u) <= 0 && world.Building(u) == NONE) Produce(t, u);
+			if (!Alive(u) || world.TeamOf(u) != team || !IsFactory(KindOf(u))) t.nextPoll.erase(u);
+			else if (!world.BeingBuilt(u) && !world.Upgrading(u) && world.FactoryCommandCount(u) <= 0 && world.Building(u) == NONE) Produce(t, u);
 		}
 		if (config.log && f % (10 * config.fps) == 0) LogFrame(t, f);   // DESIGN: the Lua's 10 s
 		if (config.log && f % (60 * config.fps) == 0) Census(t, f);     // DESIGN: the Lua's 60 s
@@ -314,7 +318,8 @@ void Brain::UnitIdle(int unit, int def, int team) {
 	const Kind k = config.DefAt(def).kind;
 	if (k != Kind::Cu && k != Kind::Engineer) return;
 	if (t->jobs.erase(unit) != 0) Emit(Make("job_end", team).N("unit", unit));
-	t->retask[unit] = Frame() + Retask(A.engineer_retask);
+	// Repeated idle notifications must not keep pushing the deadline away.
+	t->retask.try_emplace(unit, Frame() + Retask(A.engineer_retask));
 }
 
 std::pair<float, float> Brain::Multipliers(int owner) const {
@@ -348,7 +353,14 @@ void Brain::OwnerRates(int unit, const Def& d, int team, int oldTeam) {
 void Brain::UnitGiven(int unit, int def, int team, int oldTeam) {
 	if (team == oldTeam) return;
 	UnitDestroyed(unit, oldTeam);
-	if (world.BuildProgress(unit) >= 1) OwnerRates(unit, config.DefAt(def), team, oldTeam);
+	if (world.BuildProgress(unit) < 1) return;
+	const Def& d = config.DefAt(def);
+	OwnerRates(unit, d, team, oldTeam);
+	if (Team* t = Find(team)) {
+		// A transferred factory won't get another UnitFinished callback.
+		if (IsFactory(d.kind)) t->nextPoll[unit] = Frame();
+		if (d.kind == Kind::Engineer || d.kind == Kind::Cu) t->retask[unit] = Frame();
+	}
 }
 
 void Brain::UnitFinished(int unit, int def, int team) {
@@ -481,6 +493,10 @@ void Brain::UnitDestroyed(int unit, int team) {
 	t->inWave.erase(unit);
 	t->expanders.erase(unit);
 	t->defendUntil.erase(unit);
+	t->engOrder.erase(unit);
+	t->carried.erase(unit);
+	t->carryBusy.erase(unit);
+	t->landedUnits.erase(unit);
 	if (t->scoutAlive != unit) return;
 	t->scoutAlive = NONE;
 	t->lastScout = Frame();

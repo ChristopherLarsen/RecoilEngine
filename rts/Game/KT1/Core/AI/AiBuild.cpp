@@ -499,7 +499,7 @@ void Brain::Task(Team& t, int unit) {
 			t.retask[unit] = static_cast<float>(config.fps) * A.open_delay;
 			return;
 		}
-		t.retask[unit] = f + static_cast<float>(config.fps);
+		t.retask[unit] = std::min(F(A.open_delay), f + static_cast<float>(config.fps));
 		return;
 	}
 	const bool gen = o.Any(Kind::Gen), mex = o.Any(Kind::Mex);

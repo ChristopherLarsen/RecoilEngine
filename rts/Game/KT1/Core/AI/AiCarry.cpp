@@ -51,7 +51,7 @@ void Brain::Carry(Team& t, const std::vector<int>& ground, float tx, float tz) {
 	if ((t.hasWater && !t.fleetOut) || static_cast<float>(able.size()) < A.carry_min) return;   // the fleet escorts only where there is one
 	std::vector<int> trans;
 	for (const int u : world.TeamUnits(t.team))
-		if (KindOf(u) == Kind::Trans && t.carryBusy.count(u) == 0) trans.push_back(u);
+		if (KindOf(u) == Kind::Trans && !world.BeingBuilt(u) && world.CommandCount(u) <= 0 && !t.carryBusy.contains(u)) trans.push_back(u);
 	if (trans.empty()) return;
 	std::sort(trans.begin(), trans.end());
 	const Point2 l = Toward(tx, tz, t.sx, t.sz, A.carry_standoff * MU);
@@ -101,14 +101,14 @@ void Brain::CarryOne(Team& t, int transport, const std::vector<int>& loads, floa
 
 void Brain::LandedOne(Team& t, int u) {
 	const Carried c = t.carried[u];
-	if (!Alive(u)) {
+	if (!Alive(u) || world.TeamOf(u) != t.team) {
 		t.carried.erase(u);
 		return;
 	}
 	const float f = Frame();
 	const int in = world.Transporter(u);
 	if (in != NONE) {   // aboard a transport that stands with no order left: told again to set it down
-		if (world.CommandCount(in) > 0 || f - (c.again != NEVER ? c.again : c.from) < F(3)) return;   // DESIGN: the Lua's 3 s
+		if (world.TeamOf(in) != t.team || world.CommandCount(in) > 0 || f - (c.again != NEVER ? c.again : c.from) < F(3)) return;   // DESIGN: the Lua's 3 s
 		t.carried[u].again = f;
 		world.Give(in, CMD_UNLOAD_UNITS, {c.x, world.Height(c.x, c.z), c.z, UNLOAD_RADIUS}, 0);
 		Emit(Make("unload_again", t.team).N("unit", u).N("transport", in));
@@ -123,7 +123,7 @@ void Brain::LandedOne(Team& t, int u) {
 		return;
 	}
 	const int tr = c.transport;   // neither aboard nor landed: back to the pool once its carrier is gone or done
-	const bool gone = !Alive(tr);
+	const bool gone = !Alive(tr) || world.TeamOf(tr) != t.team;
 	if (!gone && world.CommandCount(tr) > 0) return;
 	t.carried.erase(u);
 	t.pool.insert(u);
@@ -141,11 +141,14 @@ void Brain::Landed(Team& t) {
 	for (const auto& [u, c] : t.carried) ids.push_back(u);
 	for (const int u : ids)
 		if (t.carried.count(u) != 0) LandedOne(t, u);
-	if (t.carried.empty()) t.carryBusy.clear();
+	// One slow ferry must not keep all the other transports reserved.
+	t.carryBusy.clear();
+	for (const auto& [u, c] : t.carried)
+		if (Alive(c.transport) && world.TeamOf(c.transport) == t.team) t.carryBusy.insert(c.transport);
 	ids = Keys(t.landedUnits);
 	const float f = Frame();
 	for (const int u : ids) {   // a landed unit with no order goes on to the enemy's nearest known structure
-		if (!Alive(u)) {
+		if (!Alive(u) || world.TeamOf(u) != t.team) {
 			t.landedUnits.erase(u);
 		} else if (f - t.landedUnits[u] >= F(5) && world.CommandCount(u) <= 0) {   // DESIGN: the Lua's 5 s
 			const Target to = EnemyTarget(t, "");

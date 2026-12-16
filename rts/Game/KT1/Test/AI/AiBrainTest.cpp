@@ -51,7 +51,12 @@ public:
 		return out;
 	}
 	int CommandCount(int u) override { return units.count(u) != 0 ? units[u].commands : NONE; }
-	bool FirstCommand(int, Order&) override { return false; }
+	int paused = NONE;
+	bool FirstCommand(int u, Order& out) override {
+		if (u != paused) return false;
+		out.id = CMD_WAIT;
+		return true;
+	}
 	int FactoryCommandCount(int) override { return 0; }
 	int Building(int) override { return NONE; }
 	int Transporter(int) override { return NONE; }
@@ -166,6 +171,74 @@ Config MakeConfig() {
 	return c;
 }
 } // namespace
+
+KT1_CASE("AI-OPENING-PAUSE", "14-069: the first generator is queued once and only the opening wait is lifted") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.values.open_delay = 12.5f;
+	b.UseConfig();
+	b.state.waiting = {0};
+	w.units[5] = {2, 0, {1000, 0, 1000}};
+	const int fps = b.config.fps;
+	for (int s = 0; s <= 6; ++s) {
+		w.frame = s * fps;
+		b.GameFrame(w.frame);
+	}
+	KT1_CHECK(w.given.size() == 2 && w.given.front().cmd == CMD_WAIT && w.given.back().cmd == -3);
+	w.paused = 5;
+	w.units[5].commands = 2;
+	w.frame = 12 * fps + fps / 2;
+	b.GameFrame(w.frame);
+	KT1_CHECK(w.given.size() == 3 && w.given.back().cmd == CMD_WAIT);
+	b.state.teams.at(0).jobs.clear();
+	b.state.teams.at(0).retask[5] = 0;
+	b.GameFrame(++w.frame);
+	KT1_CHECK(w.given.size() == 3);
+}
+
+KT1_CASE("AI-TRANSFER-WORK", "14-071: transfers start polling on the new owner, duplicate idle leaves its deadline alone") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs[4] = MakeDef("T1-FAC-LAND-A", false);
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	w.frame = 7;
+	w.units[7] = {4, 0, {1000, 0, 1000}};
+	w.units[8] = {2, 0, {1000, 0, 1000}};
+	b.UnitGiven(7, 4, 0, 1);
+	b.UnitGiven(8, 2, 0, 1);
+	KT1_CHECK(t.nextPoll.at(7) == 7 && t.retask.at(8) == 7);
+	t.retask.clear();
+	b.UnitIdle(8, 2, 0);
+	const float first = t.retask.at(8);
+	w.frame += 2;
+	b.UnitIdle(8, 2, 0);
+	KT1_CHECK(first == t.retask.at(8));
+	b.UnitGiven(7, 4, 1, 0);
+	KT1_CHECK(!t.nextPoll.contains(7));
+}
+
+KT1_CASE("AI-FERRY-REUSE", "14-067: a completed ferry returns to the pool while a second is still busy") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	w.units[5] = {1, 0, {1000, 0, 1000}};
+	w.units[6] = {1, 0, {1000, 0, 1000}, true, 1};
+	w.units[7] = {1, 0, {1200, 0, 1200}};
+	t.carryBusy = {5, 6};
+	t.carried[7].transport = 6;
+	w.frame = b.config.framesPerTick;
+	b.GameFrame(w.frame);
+	KT1_CHECK(!t.carryBusy.contains(5) && t.carryBusy.contains(6));
+	b.UnitGiven(7, 1, 1, 0);
+	KT1_CHECK(!t.carried.contains(7));
+}
 
 KT1_CASE("AI-STYLE-SETUP", "14-027: random draws once and adaptive applies the map style to the live army") {
 	for (bool random : {true, false}) {
