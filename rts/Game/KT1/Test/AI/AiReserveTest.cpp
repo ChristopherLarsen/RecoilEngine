@@ -141,8 +141,8 @@ std::vector<const Given*> Builds(const Fake& w, int cmd) {
 }
 } // namespace
 
-KT1_CASE("AI-TECH-BUILDERS", "14-070/075: opening leaves room for the next engineers without exceeding the cap") {
-	for (const int tier : {1, 2, 3}) {
+KT1_CASE("AI-TECH-BUILDERS", "14-070/075: fill the opening cap and only add a specialist when its factory exists") {
+	for (const int tier : {1, 2, 3}) for (const bool full : {false, true}) {
 		Fake w;
 		Brain b(w);
 		b.config = MakeConfig();
@@ -164,10 +164,14 @@ KT1_CASE("AI-TECH-BUILDERS", "14-070/075: opening leaves room for the next engin
 		w.units[5] = {tier + 3, 0, {1000, 0, 1000}};
 		w.units[6] = w.units[7] = {7, 0, {1050, 0, 1050}};
 		if (tier == 3) w.units[8] = {8, 0, {1100, 0, 1100}};
+		if (full) {
+			w.units[9] = {7, 0, {1100, 0, 1120}};
+			w.units[10] = {7, 0, {1100, 0, 1140}};
+		}
 		t.nextPoll[5] = 0;
 		w.frame = 301;
 		b.GameFrame(w.frame);
-		KT1_CHECK(Builds(w, -(tier + 6)).size() == (tier == 1 ? 0u : 1u));
+		KT1_CHECK(Builds(w, -(tier + 6)).size() == (full && tier == 1 ? 0u : 1u));
 	}
 }
 

@@ -366,22 +366,6 @@ int Brain::EngQueued(const Team& t, int self) {
 	return n;
 }
 
-// Reserve a place under the engineer cap for each future tier reachable
-// through this builder's factory options. A single-tier roster loses no slots.
-int Brain::SpecialistSlots(const Def& engineer, float ownedTier) const {
-	int slots = 0;
-	for (const int id : engineer.options) {
-		const Def& plant = config.DefAt(id);
-		if (plant.kind != Kind::FacLand || plant.tier != engineer.tier + 1 || plant.testOnly) continue;
-		for (const int next : plant.options) {
-			const Def& builder = config.DefAt(next);
-			if (builder.kind != Kind::Engineer || builder.tier != plant.tier || builder.testOnly) continue;
-			slots = std::max(slots, (builder.tier > ownedTier ? 1 : 0) + SpecialistSlots(builder, ownedTier));
-		}
-	}
-	return slots;
-}
-
 // ---------------------------------------------------------------------------- the next product
 
 int Brain::ProduceLand(Team& t, int factory, const Options& o, const Counts& c) {
@@ -391,11 +375,13 @@ int Brain::ProduceLand(Team& t, int factory, const Options& o, const Counts& c) 
 	const bool even = DetMath::Mod(n, 2) == 0;   // DESIGN: the Lua's
 	const bool engineer = o.Any(Kind::Engineer), scout = o.Any(Kind::Scout);
 	const auto Room = [&]() {
-		const float used = static_cast<float>(c[Kind::Engineer] + EngQueued(t, factory));
-		if (used >= cap) return false;
+		const int pending = EngQueued(t, factory);
 		const Def& candidate = config.DefAt(o.First(Kind::Engineer));
-		if (candidate.tier > c.engineerTier) return candidate.tier == 1 || EngQueued(t, factory) == 0;
-		return used + static_cast<float>(SpecialistSlots(candidate, c.engineerTier)) < cap;
+		// Fill the opening workforce. A theoretical factory several tiers away cannot
+		// reserve a spot. Once a higher factory exists, allow its first specialist
+		// even if the opening quota filled. Count unfinished engineers and orders.
+		if (candidate.tier >= 2 && candidate.tier > c.engineerTier) return cap > 0 && pending == 0;
+		return static_cast<float>(c[Kind::Engineer] + pending) < cap;
 	};
 	const bool capped = t.waterLine && static_cast<float>(c[Kind::Land] + c[Kind::Arty]) >= A.land_cap_water
 		&& !(o.Any(Kind::Land) && config.DefAt(o.First(Kind::Land)).tier >= 2 && static_cast<float>(c.land2) < A.water_cap_tier2);   // DESIGN: the Lua's

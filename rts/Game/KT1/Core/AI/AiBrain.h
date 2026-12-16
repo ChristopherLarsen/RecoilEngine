@@ -170,7 +170,6 @@ private:
 	void Efficiency(Team& t);
 	int PickByJob(Team& t, int factory, bool& known);
 	int EngQueued(const Team& t, int self);
-	int SpecialistSlots(const Def& engineer, float ownedTier) const;
 	void Produce(Team& t, int factory);
 	int ProduceLand(Team& t, int factory, const Options& o, const Counts& c);
 	int ProduceAir(Team& t, int factory, const Options& o, const Counts& c);
