@@ -423,7 +423,7 @@ private:
 		std::map<int, Group> kinds;            // by definition
 		for (const int unit: units) {
 			const auto u = SoundReads::Unit(unit);
-			if (!u || !player.Visible(u->at, u->team)) continue;
+			if (!u || !u->audible) continue;
 			const float x = u->at.x - camera.x, y = u->at.y - camera.y, z = u->at.z - camera.z;
 			const float distance = x * x + y * y + z * z;
 			if (reach > 0.0f && distance > reach * reach) continue;
@@ -456,24 +456,6 @@ private:
 	}
 	// port 23-001: the units sounding one lane (a unit gone from the world leaves its lane here; a late joiner
 	// starts with none, as with the build loops before)
-	std::vector<int> LaneUnits(uint8_t kind) {
-		std::vector<int> units;
-		for (auto it = laneOf.begin(); it != laneOf.end(); ) {
-			if (!SoundReads::Unit(it->first)) { it = laneOf.erase(it); continue; }
-			if (it->second == kind) units.push_back(it->first);
-			++it;
-		}
-		return units;
-	}
-	std::vector<int> BeamUnits() {
-		std::vector<int> units;
-		for (auto it = beamUnits.begin(); it != beamUnits.end(); ) {
-			if (!SoundReads::Unit(it->first)) { it = beamUnits.erase(it); continue; }
-			units.push_back(it->first);
-			++it;
-		}
-		return units;
-	}
 	// one shared pass per lane, exactly like the build loops were; the sim's lanes replace the old structure scan.
 	// The budget is the viewer's pool: kinds still sounding (a pass time still in the future, in any lane) are
 	// charged against it first, so at most LANE_MOST lane kinds sound at once however often the sweep retries.
@@ -484,9 +466,10 @@ private:
 		for (uint8_t kind = 1; kind <= 7; ++kind)
 			for (const auto& pass : laneNext[kind]) sounding += pass.second > now ? 1 : 0;
 		int budget = std::max(0, static_cast<int>(LANE_MOST) - sounding);
+		const auto groups = C::LoopGroups(laneOf, beamUnits, [](int id) { return U::Valid(id); });
 		for (uint8_t kind = 1; kind <= 6; ++kind)
-			Shared(laneNext[kind], LaneUnits(kind), EVENTS[kind], now, LANE_REACH, &budget);
-		Shared(laneNext[7], BeamUnits(), "beam_loop", now, LANE_REACH, &budget);
+			Shared(laneNext[kind], groups[kind], EVENTS[kind], now, LANE_REACH, &budget);
+		Shared(laneNext[7], groups.back(), "beam_loop", now, LANE_REACH, &budget);
 	}
 	// port 23-007: units tracking a target are heard while they track
 	void BarrelLoops(float now) {

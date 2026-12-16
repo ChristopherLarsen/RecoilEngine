@@ -101,6 +101,14 @@ KT1_CASE("SOUND-DEVICE", "four refusals of different sounds lose the device; it 
 	KT1_CHECK(d.Ok() && !d.Lost() && !d.Ok());
 }
 
+KT1_CASE("SOUND-LOOP-GROUPS", "keep live loop requests across sight changes and prune stopped or destroyed sources") {
+	std::map<int, uint8_t> lanes{{3, 1}, {4, 2}, {7, 6}, {9, 0}};
+	std::map<int, int> beams{{3, 2}, {4, 1}, {8, 0}};
+	const auto groups = LoopGroups(lanes, beams, [](int id) { return id != 4; });
+	KT1_CHECK(groups[1] == std::vector<int>{3} && groups[2].empty() && groups[6] == std::vector<int>{7});
+	KT1_CHECK(groups[7] == std::vector<int>{3} && beams.size() == 1 && beams.at(3) == 2);
+	KT1_CHECK(lanes.size() == 2 && lanes.contains(3) && lanes.contains(7));
+}
 KT1_CASE("SOUND-LOOPS", "the nearest builders' passes, each after the last") {
 	std::map<int, float> state;
 	KT1_CHECK(LoopDue(state, {{1, 9}, {2, 1}, {3, 4}}, 10.0f, 2) == (std::vector<int>{2, 3}));

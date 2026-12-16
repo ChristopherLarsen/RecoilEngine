@@ -6,7 +6,9 @@
 #define KT1_AUDIO_SOUND_POLICY_H
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cstdint>
 #include <limits>
 #include <map>
 #include <set>
@@ -51,6 +53,25 @@ constexpr float LOOP_MIN = 0.5f, LOOP_OVERLAP = 0.95f;     // DESIGN: fx_build_l
 constexpr float LOOP_DELAY = 0.8f;                         // DESIGN: a moving unit's first pass
 constexpr size_t HEAR_MAX = 4;                             // DESIGN (2026-10-30): builders heard at once
 inline float NextPass(float now, float length) { return now + std::max(LOOP_MIN, length * LOOP_OVERLAP); }
+
+// A loop's on/off edges are sent only once. Losing sight mutes playback, but
+// the request must survive until its stop event or actual unit destruction.
+template<class Alive>
+inline std::array<std::vector<int>, 8> LoopGroups(std::map<int, uint8_t>& lanes, std::map<int, int>& beams, Alive alive) {
+	std::array<std::vector<int>, 8> groups;
+	std::erase_if(lanes, [&](const auto& entry) {
+		const auto [id, kind] = entry;
+		if (!alive(id) || kind == 0 || kind >= groups.size() - 1) return true;
+		groups[kind].push_back(id);
+		return false;
+	});
+	std::erase_if(beams, [&](const auto& entry) {
+		if (!alive(entry.first) || entry.second <= 0) return true;
+		groups.back().push_back(entry.first);
+		return false;
+	});
+	return groups;
+}
 
 struct Worker { int unit = 0; float distance = 0.0f; };
 // the builders whose pass is due among the nearest; the others leave the state (unit -> time of its next pass)
