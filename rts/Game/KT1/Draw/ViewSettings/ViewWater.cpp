@@ -167,7 +167,7 @@ void ViewWorld::UpdateWater(const ViewNow& now) {
 			});
 		}
 		std::erase_if(liveWaves, [&](const View::LiveWave& wave) {
-			return nowSec >= wave.birth + wave.emission.lifetime;
+			return wave.Expired(nowSec);
 		});
 		for (const auto& e : waves.Update(nowSec, now.dist, waves.cache)) {
 			if (liveWaves.size() >= WAVE_QUAD_MAX) break;

@@ -21,6 +21,12 @@ KT1_CASE("TERRAIN-WALL", "20-055: an explicit whole-map rectangle has no wall") 
 	KT1_CHECK(Inset(1, 0, 128, 256, 128, 256));
 }
 
+KT1_CASE("TERRAIN-WEATHER", "map cloud emitters stay above the water plane and follow land elevation") {
+	KT1_CHECK_EQ(WeatherBase(-120.0f, 300.0f), 300.0f);
+	KT1_CHECK_EQ(WeatherBase(50.0f, 300.0f), 350.0f);
+	KT1_CHECK_EQ(WeatherBase(-120.0f, 0.0f), 0.0f);
+}
+
 KT1_CASE("TERRAIN-DISTANCE-FOG", "20-024: biome curves alone cannot enable distance fog") {
 	KT1_CHECK(!FogEnabled(true, false, 300, 1));
 	KT1_CHECK(!FogEnabled(false, true, 300, 1));

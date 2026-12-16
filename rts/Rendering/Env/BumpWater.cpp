@@ -508,7 +508,8 @@ void CBumpWater::InitResources(bool loadShader)
 		waterShader->SetUniform("infotex"       , 10);
 		waterShader->SetUniform("fogMaskTex"    , 12); // supcom
 		waterShader->SetUniform("shadowColorTex", 11);
-		waterShader->SetUniform("windVector"    , 15.0f, 15.0f);
+		const float drift = 15.0f * waterRendering->windSpeed;
+		waterShader->SetUniform("windVector"    , drift, drift);
 
 		waterShader->Disable();
 		waterShader->Validate();

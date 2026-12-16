@@ -22,6 +22,7 @@
 
 #include "Game/KT1/Draw/FxCommon/FxGl.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainView.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/MapOverlay.h"
@@ -90,6 +91,7 @@ uniform vec3 camRight;
 uniform vec3 camUp;
 uniform vec3 boxMin;
 uniform vec3 boxSize;
+uniform int spot;
 uniform vec3 fall;
 uniform float sway;
 uniform float size;
@@ -104,11 +106,16 @@ void main() {
 	vec3 rel = p / boxSize;                               // fade near the box's faces so the wrap never shows
 	vEdge = min(min(rel.x, 1.0 - rel.x), min(rel.z, 1.0 - rel.z)) * 6.0;
 	vEdge = clamp(vEdge, 0.0, 1.0) * clamp(min(rel.y, 1.0 - rel.y) * 6.0, 0.0, 1.0);
+	if (spot != 0) {
+		// Map weather has a radius, so fade away the corners of its wrapping box.
+		vEdge *= 1.0 - smoothstep(0.8, 1.0, length(rel.xz * 2.0 - 1.0));
+	}
 	vUV = corner;
 	vec3 off;
 	if (stretch > 1.0) {
 		vec3 dir = normalize(fall);
-		vec3 side = normalize(cross(dir, cross(camUp, camRight)));
+		vec3 axis = cross(dir, cross(camUp, camRight));
+		vec3 side = dot(axis, axis) > 1e-8 ? normalize(axis) : camRight;
 		off = dir * corner.y * size * stretch + side * corner.x * size;
 	} else {
 		off = camRight * corner.x * size + camUp * corner.y * size;
@@ -137,12 +144,14 @@ public:
 	WeatherRule(): Rule({NAME, 1, false, "gfx_weather", false, true}) {}
 
 	void Start() override {
+		layers.clear();
 		if (Looks::FrontEnd()) return;
 		const Looks::MapLook map = Looks::ReadMapLook();
 		bool known = false;
 		if (!map.weather.empty()) layers = LayersOf(map.weather, known);
 		if (!known) layers = LayersOf(map.biome, known);
 		for (const MapOverlay::Weather& w: MapOverlay::Current().weather) {
+			if (w.radius <= 0.0f) continue; // never turn an empty marker into camera-wide weather
 			for (Layer l: LayersOf(w.look, known)) {
 				l.at[0] = w.x;
 				l.at[1] = w.z;
@@ -171,7 +180,7 @@ public:
 			allowed = Looks::SettingOn("KardashevFxWeather", true) && scale > LOW_SCALE && !Looks::GuardLimits();
 		}
 		const CameraFacts& cam = ctx.facts.Camera();
-		const float height = cam.pos.y - ctx.view.GroundHeight(cam.pos.x, cam.pos.z);
+		const float height = cam.pos.y - Core::TerrainView::WeatherBase(ctx.view.GroundHeight(cam.pos.x, cam.pos.z), 0.0f);
 		const float want = allowed ? 1.0f - std::clamp((height - FADE_FROM) / (FADE_TO - FADE_FROM), 0.0f, 1.0f) : 0.0f;
 		fade += (want - fade) * std::min(1.0f, dt * EASE);
 		if (want == 0.0f && fade < GONE) fade = 0.0f;
@@ -218,7 +227,8 @@ private:
 			const float h = d.low ? BOX_LOW : BOX_H;
 			const bool spot = d.box > 0.0f;
 			const float wide = spot ? d.box : BOX_W;
-			const float3 at = spot ? float3(d.at[0], ctx.view.GroundHeight(d.at[0], d.at[1]) + d.lift, d.at[1]) : look;
+			float3 at = spot ? float3(d.at[0], ctx.view.GroundHeight(d.at[0], d.at[1]), d.at[1]) : look;
+			at.y = Core::TerrainView::WeatherBase(at.y, d.lift);
 			Shader::IProgramObject& sh = *gl[i]->shader;
 			sh.Enable();
 			sh.SetUniformMatrix4x4("viewProj", false, &cam.viewProj.m[0]);
@@ -227,6 +237,7 @@ private:
 			sh.SetUniform("time", clock);
 			sh.SetUniform("boxMin", at.x - wide * HALF, at.y - (d.low ? UNDER_LOW : h * UNDER_SHARE), at.z - wide * HALF);
 			sh.SetUniform("boxSize", wide, h, wide);
+			sh.SetUniform("spot", spot ? 1 : 0);
 			sh.SetUniform("fall", d.fall[0], d.fall[1], d.fall[2]);     // DESIGN: x, y, z
 			sh.SetUniform("sway", d.sway);
 			sh.SetUniform("size", d.size);

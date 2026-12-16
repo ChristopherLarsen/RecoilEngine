@@ -59,6 +59,8 @@ struct LiveWave {
 	float birth = 0.0f;
 	struct Shape { float x, z, halfSize; };
 
+	bool Expired(float now) const { return now >= birth + emission.lifetime; }
+
 	Shape At(float now) const {
 		const auto& e = emission;
 		const float age = std::clamp(now - birth, 0.0f, std::max(0.0f, e.lifetime));

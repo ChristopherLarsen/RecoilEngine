@@ -38,6 +38,11 @@ KT1_CASE("WAVEGEN-TRAVEL", "an in-view wave travels from its origin and grows fr
 	KT1_CHECK_EQ(out.size(), size_t(1));
 	if (out.empty()) return;
 	const LiveWave wave{out.front(), 1.0f};
+	KT1_CHECK(!wave.Expired(2.99f) && wave.Expired(3.0f));
+	// The reusable emission buffer must not overwrite a crest already in flight.
+	state.gens.front().p.pos[0] = 500.0f;
+	const auto next = state.Update(2.0f, 100.0f, state.cache);
+	KT1_CHECK(!next.empty() && Near(next.front().pos[0], 500.0f));
 	const auto start = wave.At(1.0f), mid = wave.At(2.0f), end = wave.At(3.0f);
 	KT1_CHECK(Near(start.x, 100.0f) && Near(start.z, 12.0f) && Near(start.halfSize, 2.0f));
 	KT1_CHECK(Near(mid.x, 103.0f) && Near(mid.z, 8.0f) && Near(mid.halfSize, 2.5f));

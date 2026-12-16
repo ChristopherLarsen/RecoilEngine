@@ -31,6 +31,11 @@ inline bool Inset(float x0, float z0, float x1, float z1, float width, float dep
 	return x1 > x0 && z1 > z0 && (x0 > 0 || z0 > 0 || x1 < width || z1 < depth);
 }
 
+// Weather sits above the visible surface, including over deep water.
+inline float WeatherBase(float ground, float lift) {
+	return std::max(ground, 0.0f) + lift;
+}
+
 inline bool FogEnabled(bool atmosphere, bool requested, float end, float slope) {
 	return atmosphere && requested && end > 0.0f && slope > 0.0f;
 }

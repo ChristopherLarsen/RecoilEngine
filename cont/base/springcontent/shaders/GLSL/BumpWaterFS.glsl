@@ -66,7 +66,7 @@ vec2 reftexcoord = screenPos * ScreenInverse;
 //////////////////////////////////////////////////
 // shorewaves functions
 #ifdef opt_shorewaves
-float InvWavesLength = 1.0 / WaveLength;
+float InvWavesLength = 1.0 / max(WaveLength, 0.0001);
 
 float smoothlimit(const float x, const float edge) {
 	float limitcurv = edge - (mod(x,edge) * edge) / (1.0 - edge);
@@ -161,7 +161,7 @@ vec3 GetNormal(out vec3 octave)
 	octave4 = (octave4 * 2.0 - 1.0) * a * a * a * a;
 
 	vec3 normal = octave1 + octave2 + octave3 + octave4;
-	normal = normalize(normal).xzy;
+	normal = dot(normal, normal) > 1e-12 ? normalize(normal).xzy : vec3(0.0, 1.0, 0.0);
 
 	octave = octave3;
 
@@ -194,7 +194,7 @@ vec3 GetShorewaves(vec2 coast, vec3 octave, float waterdepth , float invwaterdep
 	vec3 color = vec3(0.0, 0.0, 0.0);
 #ifdef opt_shorewaves
 	float coastdist = coast.g + octave.x * 0.1;
-	if (coastdist > 0.0) {
+	if (coastdist > 0.0 && WaveLength > 0.0) {
 		// no shorewaves/foam under terrain (is 0.0 underground, 1.0 else)
 		float underground = 1.0 - step(1.0, invwaterdepth);
 
