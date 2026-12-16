@@ -238,7 +238,8 @@ void System::Factors(int unit, const CR::Adjacency::Factors& f) {
 
 void System::Add(int unit, int def, float gap) {
 	const CUnit* u = unitHandler.GetUnit(unit);
-	if (u == nullptr) return;
+	// UnitGiven also fires for incomplete sites. UnitFinished registers them later.
+	if (u == nullptr || u->beingBuilt) return;
 	adjacency.Add(unit, def, u->team, u->pos.x, u->pos.z, gap,
 		[this](int id, const CR::Adjacency::Factors& f) { Factors(id, f); });
 }
