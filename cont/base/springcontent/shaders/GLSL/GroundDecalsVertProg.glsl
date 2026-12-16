@@ -31,7 +31,7 @@ flat out vec4 vuvNorm;
 flat out vec4 vData2;
 flat out vec4 vData3;
 flat out vec4 vData4;
-flat out float vWaterOnly;
+flat out vec2 vTerrainMark; // map dressing, water-only
 
 flat out mat3 vRotMat;
 
@@ -237,7 +237,7 @@ void main() {
 
 	// KT1 map dressing tag in DecalEngine.cpp, vector 1.y selects water-only marks.
 	bool mapDressing = decalType == 4u && userDefined1.x == -20009.0;
-	vWaterOnly = float(mapDressing && userDefined1.y > 0.5);
+	vTerrainMark = mapDressing ? vec2(1.0, userDefined1.y) : vec2(0.0);
 
 	// supcom (TER-008 v2 R5, case G): a Lua decal with userDefined0.y > 0 is cut off at that camera distance (elmos), over a
 	// 10 % band so it does not pop; y = 0 (the default) changes nothing. Render-only.

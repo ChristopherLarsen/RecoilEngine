@@ -50,7 +50,7 @@ flat in vec4 vuvNorm;
 flat in vec4 vData2;
 flat in vec4 vData3;
 flat in vec4 vData4;
-flat in float vWaterOnly;
+flat in vec2 vTerrainMark; // map dressing, water-only
 
 flat in mat3 vRotMat;
 
@@ -381,7 +381,7 @@ float SupComFogMul(vec2 xz) {
 
 void main() {
 	vec3 worldPos = GetFragmentWorldPos();
-	if (vWaterOnly > 0.5 && worldPos.y > 0.0) {
+	if (vTerrainMark.y > 0.5 && worldPos.y > 0.0) {
 		fragColor = vec4(0.0);
 		return;
 	}
@@ -438,7 +438,12 @@ void main() {
 
 	fragColor.rgb = mainCol.rgb * lightCol;
 	
-	if (vGlowColor.a == 0.0) {
+	if (vTerrainMark.x > 0.5) {
+		// Authored terrain glow emits its own colour across the painted area.
+		// Keep texture and distance alpha below. The explosion response depends on a
+		// normal texture's alpha, which is zero on a colour-only terrain decal.
+		fragColor.rgb = mix(fragColor.rgb, mainCol.rgb, glow);
+	} else if (vGlowColor.a == 0.0) {
 		// overglow
 		glow += smoothstep(0.75, 1.0, glow) * 0.2 * abs(sin(0.02 * curAdjustedFrame));
 

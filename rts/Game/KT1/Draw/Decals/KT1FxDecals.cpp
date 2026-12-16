@@ -186,11 +186,11 @@ void System::PlaceTerrain() {
 	// 05-004: the decals the map's author placed (data/kt1/map_terrain.json), over the scattered ones
 	{
 		const std::vector<MapOverlay::Decal>& mapDecals = MapOverlay::Current().decals;
-		std::vector<float> areas;     // every map decal's area, for the fidelity thresholds
+		struct Layer { const MapOverlay::Decal* decal; TerrainDecalType type; };
+		std::vector<Layer> layers;
+		std::vector<float> areas;
+		layers.reserve(mapDecals.size());
 		areas.reserve(mapDecals.size());
-		for (const MapOverlay::Decal& d : mapDecals) areas.push_back((2.0f * d.width) * (2.0f * d.length));
-		const std::array<float, 10> thresholds = LodThresholds(areas);
-		const int fidelityIndex = std::clamp(laid.fidelity_index, 0, 9);
 		bool skipWarned = false;
 		for (const MapOverlay::Decal& d : mapDecals) {
 			const TerrainDecalType type = LookupTerrainDecalType(d.type);
@@ -202,6 +202,16 @@ void System::PlaceTerrain() {
 				continue;
 			}
 			if (d.width <= 0.0f || d.length <= 0.0f) continue;
+			layers.push_back({&d, type});
+			areas.push_back((2.0f * d.width) * (2.0f * d.length));
+		}
+		std::stable_sort(layers.begin(), layers.end(), [](const Layer& a, const Layer& b) {
+			return TerrainPass(a.type) < TerrainPass(b.type);
+		});
+		const std::array<float, 10> thresholds = LodThresholds(areas);
+		const int fidelityIndex = std::clamp(laid.fidelity_index, 0, 9);
+		for (const auto& [decal, type] : layers) {
+			const MapOverlay::Decal& d = *decal;
 			if (d.fidelity != 0 && (2.0f * d.width) * (2.0f * d.length) < thresholds[static_cast<size_t>(fidelityIndex)]) continue;
 			DecalRequest r;
 			std::snprintf(r.texture, sizeof(r.texture), "%s", d.texture.c_str());
@@ -213,7 +223,7 @@ void System::PlaceTerrain() {
 			} else if (type == TerrainDecalType::Normals || type == TerrainDecalType::WaterNormals
 					|| type == TerrainDecalType::AlphaNormals)
 				r.normalMap = 1;     // the normal image is <texture>_normal
-			r.glow = type == TerrainDecalType::Glow || type == TerrainDecalType::GlowMask ? 1.0f : 0.0f;
+			r.glow = type == TerrainDecalType::Glow ? 1.0f : 0.0f;
 			r.fadeFraction = laid.fade_fraction;
 			r.minAlpha = laid.min_alpha;
 			r.x = d.x;

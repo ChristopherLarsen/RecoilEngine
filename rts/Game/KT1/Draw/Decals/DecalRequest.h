@@ -41,7 +41,7 @@ struct DecalRequest {
 	                                  // farview.decal_fade x this (SupComDecalCut::fade) against the camera zoom (RND-006 R3)
 	float fadeFraction = 0.0f;        // Create: share of the cut-off where its fade starts; 0: the engine global (TER-008)
 	float nearCutoff = 0.0f;          // positive selects the near fade instead of the far fade
-	float glow = 0.0f;                // Create: its glow; Glow and Glow Mask terrain types get 1
+	float glow = 0.0f;                // Create: emission for Glow decals. Glow Mask is a separate pass.
 	float lifeS = 0.0f;               // Create: its lifetime, seconds, for the reads (Spring.KT1.FxDecals.Info); 0: until removed
 	float minAlpha = 0.0f;            // Create: terrain LOD visibility threshold
 	bool mapDressing = false;         // Create: regenerated from the map on load

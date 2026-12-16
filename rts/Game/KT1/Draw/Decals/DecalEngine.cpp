@@ -77,8 +77,8 @@ bool EngineDecals::Apply(const DecalRequest& r) {
 		d->alphaFalloff = r.alphaFalloff / GAME_SPEED;     // KT1 lint: allow frame-literal the engine stores a loss per frame, as its Lua call does
 		d->tintColor = SColor{float4(r.tint[0], r.tint[1], r.tint[2], r.tint[3])};
 		if (r.zoomFade != 0) d->userDefined[0].x = 1.0f;     // DESIGN: gfx_tracks.lua's fade flag, user data 0 x
-		if (terrainType == TerrainDecalType::Glow || terrainType == TerrainDecalType::GlowMask)
-			d->glow = r.glow > 0.0f ? r.glow : 1.0f;     // TER-008: Glow types glow; the maker gives them 1
+		if (terrainType == TerrainDecalType::Glow)
+			d->glow = r.glow > 0.0f ? r.glow : 1.0f;     // TER-008: Glow takes the main image, independent of normal alpha
 		if (r.cutoff > 0.0f) {     // RND-006 R3: its own cut-off (user data 0 y), against the camera zoom (0 z; SupComDecalCut.h)
 			d->userDefined[0].y = r.cutoff;
 			d->userDefined[0].z = 1.0f;     // DESIGN: the flag's value

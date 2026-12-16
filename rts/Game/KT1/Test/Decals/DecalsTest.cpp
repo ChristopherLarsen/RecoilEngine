@@ -616,6 +616,12 @@ KT1_CASE("DEC-TEXTURES", "a kind with one known texture takes it twice; a kind w
 	KT1_CHECK(none.missing && empty.requests.empty() && none.done);
 }
 
+KT1_CASE("DEC-TERRAIN-PASSES", "terrain glow is drawn over albedo, separate from the earlier glow mask") {
+	KT1_CHECK(TerrainPass(TerrainDecalType::GlowMask) < TerrainPass(TerrainDecalType::Albedo));
+	KT1_CHECK(TerrainPass(TerrainDecalType::Albedo) < TerrainPass(TerrainDecalType::AlbedoXP));
+	KT1_CHECK(TerrainPass(TerrainDecalType::AlbedoXP) < TerrainPass(TerrainDecalType::Glow));
+}
+
 KT1_CASE("DEC-MAP-OWNERSHIP", "only map dressing is regenerated after loading and water types stay off dry land") {
 	DressingState state;
 	DecalOutput out;

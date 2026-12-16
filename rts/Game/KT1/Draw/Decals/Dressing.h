@@ -34,6 +34,16 @@ enum class TerrainDecalType : uint8_t {
 	AlbedoXP = 9,
 };
 
+// Masks are laid before albedo. The glowing colour pass goes over both albedo passes.
+constexpr int TerrainPass(TerrainDecalType type) {
+	switch (type) {
+		case TerrainDecalType::GlowMask: return 0;
+		case TerrainDecalType::AlbedoXP: return 2;
+		case TerrainDecalType::Glow: return 3;
+		default: return 1;
+	}
+}
+
 constexpr bool WaterOnly(TerrainDecalType type) {
 	return type == TerrainDecalType::WaterAlbedo || type == TerrainDecalType::WaterNormals;
 }
