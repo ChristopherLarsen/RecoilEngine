@@ -39,6 +39,33 @@ KT1_CASE("OFFMAP-ALLOWED-SECONDS", "allowed seconds come from the max speed, the
 	KT1_CHECK(Near(AllowedSeconds(10.0f, Kind::Transport, true, p), 21.0f));
 }
 
+KT1_CASE("OFFMAP-ROSTER-SPEED", "baked speeds are converted to map units before computing the timeout") {
+	const Params p;
+	constexpr float elmos = 8;   // one map unit, as used in the roster bake
+	const float scout = AllowedFromDef(152, elmos, Classify(false, false), false, p);
+	KT1_CHECK(Near(scout, 19));   // t1_air_scout_x
+	KT1_CHECK(Near(AllowedFromDef(80, elmos, Classify(true, false), false, p), 10.0f / 5.2f));
+	KT1_CHECK(Near(AllowedFromDef(86, elmos, Classify(false, true), false, p), 2.1f));
+	KT1_CHECK(Near(AllowedFromDef(120, elmos, Classify(true, true), false, p), 15.0f / 5.2f));
+	KT1_CHECK(Near(AllowedFromDef(120, elmos, Classify(true, true), true, p), 31.5f));
+	Watcher w;
+	Begin(w, p);
+	for (int s = 1; s <= 19; ++s) KT1_CHECK(Step(w, false, scout) == StepResult::None);
+	KT1_CHECK(Step(w, false, scout) == StepResult::Order);
+}
+
+KT1_CASE("OFFMAP-EDGE", "an aircraft on an edge is picked up by the scan and its return point is inside") {
+	KT1_CHECK(Zone(RECT, 0, 500, 102) == BorderZone::Left);
+	KT1_CHECK(Zone(RECT, 1000, 500, 102) == BorderZone::Right);
+	KT1_CHECK(Zone(RECT, 500, 0, 102) == BorderZone::Above);
+	KT1_CHECK(Zone(RECT, 500, 1000, 102) == BorderZone::Below);
+	const Point corner = NearestPoint(RECT, -10, 1000, 5.2f);
+	KT1_CHECK(OnMap(RECT, corner.x, corner.z));
+	const Rect narrow{10, 20, 14, 23};
+	const Point centre = NearestPoint(narrow, 14, 20, 5.2f);
+	KT1_CHECK(OnMap(narrow, centre.x, centre.z) && centre.x == 12 && centre.z == 21.5f);
+}
+
 KT1_CASE("OFFMAP-WATCHER", "the watcher orders past the allowed seconds off the map and ends after 6 on the map") {
 	Watcher w;
 	Begin(w, Params{});

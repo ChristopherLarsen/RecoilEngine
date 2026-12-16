@@ -22,8 +22,8 @@
 //             whose team a human leads (a team with a skirmish AI in it, the Gaia team and leaderless teams are
 //             never watched) gets a watcher; fake contacts are left out (Fakes::Is, seesFakes = false). Every
 //             watcher_every_s each watcher steps once (OffMapCore.h):
-//             more than on_map_s consecutive seconds on the map ends it; off the map, past the allowed seconds
-//             (its max speed from the def; a bomber's speed over bomber_divisor; a transport's transport_s; a
+//             more than on_map_s counted seconds on the map ends it; off the map, past the allowed seconds
+//             (its speed in map units/s; a bomber's speed over bomber_divisor; a transport's transport_s; a
 //             chasing unit's speed times chasing_mult, which wins) the unit's orders are cleared and it is
 //             ordered to the nearest playable point, again each second while it stays off
 // Determinism: the scan walks the active units, the watchers step in ascending id (std::map); no other order
@@ -121,8 +121,7 @@ public:
 		kinds.assign(uds.size(), OM::Kind::Normal);
 		for (size_t id = 1; id < uds.size(); ++id) {
 			const UnitDef& ud = uds[id];
-			if (Transport(ud)) kinds[id] = OM::Kind::Transport;
-			else if (Bomber(ud)) kinds[id] = OM::Kind::Bomber;
+			kinds[id] = OM::Classify(Bomber(ud), Transport(ud));
 		}
 		watchers.clear();
 		Phases::Add(NAME, Phase::AfterUnits, 0, 0, [this](const SimContext& c) { Step(c); });
@@ -195,7 +194,7 @@ private:
 				continue;
 			}
 			const bool onMap = OM::OnMap(rect, u->pos.x, u->pos.z);
-			const float allowed = OM::AllowedSeconds(u->unitDef->speed, KindOf(*u), Chasing(*u), params);
+			const float allowed = OM::AllowedFromDef(u->unitDef->speed, SQUARE_SIZE, KindOf(*u), Chasing(*u), params);
 			if (OM::Step(it->second, onMap, allowed) == OM::StepResult::Order) Send(c, *u);
 			if (it->second.active) ++it;
 			else it = watchers.erase(it);
