@@ -133,8 +133,8 @@ float fogFactor = 1.0f;
 Shader::IProgramObject* shader = nullptr;
 bool glTried = false;
 // Made in InitGL, never at static init: VBO's constructor asks the GL for buffer support, and before a context exists that
-// answer (cached by the engine) is "no", which broke UniformConstants and the window setup (L10646, L10664). Never freed: the
-// process exit has no GL context to free them in.
+// answer (cached by the engine) is "no", which broke UniformConstants and the window setup (L10646, L10664). Freed at world shutdown,
+// before the GL context goes away.
 VBO* vboP = nullptr;
 VBO* iboP = nullptr;
 VAO* vaoP = nullptr;
@@ -402,6 +402,29 @@ private:
 };
 
 } // namespace
+
+void Kill() {
+	// FarView is a world-pass hook. A new match can reuse the process, never
+	// its predecessor's texture, grid, fog handle or forced camera state.
+	if (glTried) shaderHandler->ReleaseProgramObject("[KT1]", "KT1 FarView");
+	if (ownTex != 0) glDeleteTextures(1, &ownTex);
+	delete vaoP;
+	delete iboP;
+	delete vboP;
+	vaoP = nullptr;
+	iboP = vboP = nullptr;
+	shader = nullptr;
+	glTried = active = manual = farNow = false;
+	ownTex = fogTex = 0;
+	fogFactor = 1.0f;
+	force = modelsOverride = -1;
+	luaZoom = -1.0f;
+	luaZoomAge = 0;
+	lastHeight = 0.0f;
+	sinceRefresh = stRefreshes = stFrames = indexCount = 0;
+	stDrawMs = 0.0;
+	cfg = FarViewConfig{};
+}
 
 void SetManual(bool on) { manual = on; }
 

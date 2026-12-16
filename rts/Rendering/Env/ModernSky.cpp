@@ -73,9 +73,6 @@ void CModernSky::Draw()
 
 	skyShader->Enable();
 
-	const float3 midMap{ static_cast<float>(SQUARE_SIZE * mapDims.mapx >> 1), 0.0f, static_cast<float>(SQUARE_SIZE * mapDims.mapy >> 1) };
-	skyShader->SetUniform("midMap", midMap.x, midMap.y, midMap.z);
-
 	const float4& sunDir = skyLight->GetLightDir();
 	skyShader->SetUniform("sunDir", sunDir.x, sunDir.y, sunDir.z);
 

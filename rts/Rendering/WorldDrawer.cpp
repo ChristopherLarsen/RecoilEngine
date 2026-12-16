@@ -180,6 +180,7 @@ void CWorldDrawer::InitPost() const
 void CWorldDrawer::Kill()
 {
 	KT1::DrawPhases::Kill(); // KT1 hook: DrawPhases (draw systems release their GL objects)
+	KT1::FarView::Kill(); // KT1 hook: FarView owns its mesh outside DrawPhases
 	infoTextureHandler = nullptr;
 
 	IWater::KillWater();

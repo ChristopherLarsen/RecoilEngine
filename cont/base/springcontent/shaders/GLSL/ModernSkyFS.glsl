@@ -81,18 +81,25 @@ void main()
 	float cirrus  = cloudInfo.w * cirrus1;
 	float cumulus = cloudInfo.w * cumulus1;
 
-	float sunContrib = pow(max(0.0, dot(pos, normalize(sunDir))), 64.0);
+	vec3 light = sunDir * inversesqrt(max(dot(sunDir, sunDir), 1e-8));
+	float sunContrib = pow(max(0.0, dot(pos, light)), 64.0);
 
 	float wpContrib = (1.0 - smoothstep(-0.5, -0.2, pos.y)) * planeColor.w;
 	fragColor.rgb = mix(skyColor, planeColor.rgb, wpContrib);
 	fragColor.rgb = mix(fragColor.rgb, sunColor.rgb * sunColor.w * 1.3, sunContrib);
+
+	fragColor.a = max(0.0, 0.5 - csstep(-0.8, 0.0, -0.5, 0.3, pos.y));
+
+	// A clear sky has no noise bands. At and below the horizon they contribute
+	// zero and their projected coordinates divide by zero.
+	if (cloudInfo.w <= 0.0 || pos.y <= 0.0) return;
 
     vec3 day_extinction = vec3(1.0);
     vec3 night_extinction = vec3(1.0 - exp(sunDir.y)) * 0.2;
     vec3 extinction = mix(day_extinction, night_extinction, -sunDir.y * 0.2 + 0.5);
 
 	// Cirrus Clouds
-	float density = smoothstep(1.0 - cirrus, 1.0, fbm(pos.xyz / pos.y * 2.0 + time * 0.05)) * 0.3;
+	float density = smoothstep(1.0 - cirrus, 1.0, fbm(pos.xyz / max(pos.y, 0.0001) * 2.0 + time * 0.05)) * 0.3;
 	fragColor.rgb = mix(fragColor.rgb, cloudInfo.rgb * extinction * 4.0, density * max(pos.y, 0.0));
 
 	// Cumulus Clouds
@@ -113,5 +120,4 @@ void main()
 	}
 	#endif
 
-	fragColor.a = (0.5 - csstep(-0.8, -0.0, -0.5, 0.3, pos.y));
 }

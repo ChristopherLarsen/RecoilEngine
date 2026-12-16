@@ -46,20 +46,13 @@ const vec3 CUBE_VERT[36] = vec3[36](
 	vec3(-1.0f,  1.0f, -1.0f)
 );
 
-uniform vec3 midMap;
-
 out vec3 dir;
 
 void main()
 {
-	vec3 camPos = gl_ModelViewMatrixInverse[3].xyz;
-
-	float R = sqrt(16.0 * (midMap.x * midMap.x + midMap.z * midMap.z));
-
-	vec3 pos  = midMap + CUBE_VERT[gl_VertexID] * R;
-
-	dir = pos - camPos.xyz;
-
-	gl_Position = gl_ModelViewProjectionMatrix * vec4(pos, 1.0);
+	// A sky direction is independent of eye position. A cube centred on the map
+	// can leave the camera outside it at strategic zoom or on a small map.
+	dir = CUBE_VERT[gl_VertexID];
+	gl_Position = gl_ProjectionMatrix * vec4(mat3(gl_ModelViewMatrix) * dir, 1.0);
 	gl_Position = gl_Position.xyww;
 }
