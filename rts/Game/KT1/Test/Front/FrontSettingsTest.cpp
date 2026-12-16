@@ -12,6 +12,23 @@
 using namespace KT1::Core::Front;
 namespace HudScore = KT1::Core::HudScore;
 
+KT1_CASE("FRONT-SAVE-DELETE", "a failed save deletion preserves the version and UI files") {
+	std::vector<std::string> attempts;
+	const auto erase = [&](const std::string& file, bool required) {
+		attempts.push_back(file);
+		return !required;
+	};
+	KT1_CHECK(!Saves::Remove("Saves/slot.ssf", erase));
+	KT1_CHECK(attempts.size() == 1 && attempts.front() == "Saves/slot.ssf");
+	attempts.clear();
+	KT1_CHECK(!Saves::Remove("Saves/slot.ssf", [&](const std::string& file, bool required) {
+		attempts.push_back(file);
+		return required || file.ends_with(".ui.lua");
+	}));
+	KT1_CHECK(attempts.size() == 3 && attempts[1] == "Saves/slot.meta.lua" && attempts[2] == "Saves/slot.ui.lua");
+	KT1_CHECK(Saves::Remove("Saves/slot.ssf", [](const auto&, bool) { return true; }));
+}
+
 KT1_CASE("FRONT-SAVE-RECEIPT", "wait for the correct async writer, including a same-second overwrite") {
 	using S = SaveRequest::Status;
 	auto first = SaveRequest::Prepare("Saves/slot.ssf");

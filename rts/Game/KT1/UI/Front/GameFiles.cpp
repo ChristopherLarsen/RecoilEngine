@@ -244,10 +244,13 @@ void GameFiles::AskDelete(const File& f) {
 }
 void GameFiles::Delete(const File& f) {
 	if (!notes.empty()) return host.Toast(T("game.save_title"), PICK);
-	for (const auto& file: {f.path, Beside(f.path, ".meta.lua"), Beside(f.path, ".ui.lua")}) {
+	const bool removed = F::Saves::Remove(f.path, [](const std::string& file, bool required) {
 		const auto at = dataDirsAccess.LocateFile(file, FileQueryFlags::WRITE);
-		if (FileSystem::FileExists(at)) FileSystem::DeleteFile(at);
-	}
+		if (at.empty()) return false;
+		if (!FileSystem::FileExists(at)) return !required;
+		return FileSystem::DeleteFile(at);
+	});
+	if (!removed) host.Toast(T("game.delete_failed", One(f.name)), SAVED);
 	if (saving) SaveDialog(std::move(saveAfter));
 	else LoadDialog();
 }

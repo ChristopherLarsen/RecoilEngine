@@ -6,6 +6,7 @@
 #define KT1_CORE_FRONT_SAVES_H
 
 #include "Launch.h"
+#include <string_view>
 
 namespace KT1::Core::Front {
 
@@ -38,6 +39,13 @@ struct Saves {
 		}
 		while (!name.empty() && name.back() == '_') name.pop_back();
 		return Wrong(name).empty() ? name : "Replay";
+	}
+	// A locked save must keep both its build stamp and its UI state.
+	static bool Remove(const std::string& path, const auto& erase) {
+		if (!path.ends_with(".ssf") || !erase(path, true)) return false;
+		const auto base = path.substr(0, path.size() - std::string_view(".ssf").size());
+		const bool meta = erase(base + ".meta.lua", false);
+		return erase(base + ".ui.lua", false) && meta;
 	}
 	// #32: single player only, and no save after the end
 	static bool CanSave(bool several, bool ended, bool replay) { return !several && !ended && !replay; }
