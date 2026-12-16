@@ -49,12 +49,18 @@ KT1_CASE("COMMANDER-CLAMPS", "a hit splits the energy and clamps") {
 }
 KT1_CASE("COMMANDER-ONCE", "a shell is released once") {
 	CO::State s;
-	s.shells[7] = {1, CO::NONE, true, false};
-	s.inFlight[1] = 2;
-	s.Release(7);
-	s.Release(7);
-	s.Release(8);
+	KT1_CHECK(s.Begin(7, 1, CO::NONE));
+	KT1_CHECK(!s.Begin(7, 2, 99));
+	KT1_CHECK(s.Begin(9, 1, 99));
+	KT1_CHECK(s.inFlight[1] == 2 && !s.inFlight.contains(2));
+	KT1_CHECK_EQ(s.Release(7), 2);
+	KT1_CHECK_EQ(s.Release(7), 0);
+	KT1_CHECK_EQ(s.Release(8), 0);
 	KT1_CHECK(s.inFlight[1] == 1);
+	s.ForgetTarget(99);
+	KT1_CHECK(s.shells[9].ground && s.shells[9].target == CO::NONE);
+	KT1_CHECK_EQ(s.Release(9), 1);
+	KT1_CHECK_EQ(s.inFlight[1], 0);
 }
 KT1_CASE("COMMANDER-WRAP", "heading differences wrap") {
 	KT1_CHECK(CO::Wrap(40000) == 40000.0f - 65536.0f);
@@ -68,6 +74,9 @@ KT1_CASE("COMMANDER-BACK", "saved state comes back") {
 	s.units[9].regen = 4;
 	s.direct[9] = {1, 2, 3, 40};
 	s.automatic[9] = 1;
+	s.Begin(1, 4, 9);
+	s.Begin(2, 4, CO::NONE);
+	s.Release(1);
 	Registry::Writer w;
 	Registry::WalkOut a(w);
 	a(s);
@@ -76,6 +85,9 @@ KT1_CASE("COMMANDER-BACK", "saved state comes back") {
 	b(t);
 	KT1_CHECK((b.Ok() && t.values.shot.radius == 12 && t.IsCommand(3) && t.units[9].regen == 4 && t.direct[9].since == 40));
 	KT1_CHECK(t.automatic.count(9) == 1);
+	KT1_CHECK_EQ(t.Release(1), 0);
+	KT1_CHECK_EQ(t.Release(2), 1);
+	KT1_CHECK_EQ(t.inFlight[4], 0);
 }
 
 KT1_CASE("COMMANDER-PAUSED", "13-044: the special shot is paused during its cooldown and while the store is short") {

@@ -17,13 +17,27 @@ bool State::IsCommand(int32_t def) const {
 	const Def* d = DefOf(def);
 	return d != nullptr && d->command;
 }
-void State::Release(int32_t projectile) {
+bool State::Begin(int32_t projectile, int32_t team, int32_t target) {
+	if (!shells.emplace(projectile, Shell{team, target, target == NONE, false}).second) return false;
+	++inFlight[team];
+	return true;
+}
+void State::ForgetTarget(int32_t unit) {
+	// The numeric ID may refer to a new object by the time the event completes.
+	for (auto& [id, s] : shells) {
+		if (s.target != unit) continue;
+		s.target = NONE;
+		s.ground = true;
+	}
+}
+int32_t State::Release(int32_t projectile) {
 	const auto it = shells.find(projectile);
-	if (it == shells.end() || it->second.paid) return;
+	if (it == shells.end() || it->second.paid) return 0;
 	it->second.paid = true;
 	const auto n = inFlight.find(it->second.team);
 	const int32_t had = n != inFlight.end() ? n->second : 1;
 	inFlight[it->second.team] = std::max(0, had - 1);
+	return std::max(1, had);
 }
 
 bool LargestWanted(const std::vector<Wanted>& list, float& best) {

@@ -59,14 +59,9 @@ void Commander::ShotCreated(int32_t projectile, int32_t owner) {
 	const CProjectile* p = projectileHandler.GetProjectileBySyncedID(projectile);
 	if (u == nullptr) return;
 	const auto* target = p != nullptr && p->weapon ? dynamic_cast<const CUnit*>(static_cast<const CWeaponProjectile*>(p)->GetTargetObject()) : nullptr;
-	CO::Shell& s = state.shells[projectile];
-	s = {};
-	s.team = u->team;
-	s.ground = target == nullptr;
-	s.target = target != nullptr ? target->id : CO::NONE;
-	state.inFlight[u->team] = state.inFlight[u->team] + 1;
+	if (!state.Begin(projectile, u->team, target != nullptr ? target->id : CO::NONE)) return;
 	state.lastShot[owner] = gs->GetLuaSimFrame();
-	Log("[M1J] {\"tag\":\"shot_launch\",\"frame\":%d,\"unit\":%d,\"ground\":%s}", gs->GetLuaSimFrame(), owner, s.ground ? "true" : "false");
+	Log("[M1J] {\"tag\":\"shot_launch\",\"frame\":%d,\"unit\":%d,\"ground\":%s}", gs->GetLuaSimFrame(), owner, target == nullptr ? "true" : "false");
 }
 
 void Commander::ShotGone(int32_t projectile) {
@@ -75,16 +70,15 @@ void Commander::ShotGone(int32_t projectile) {
 }
 
 void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker) {
-	const auto it = state.shells.find(projectile);
-	if (it == state.shells.end()) return;
+	// 13-041: claim settlement before any resource writes or nested callbacks.
+	const int32_t split = state.Release(projectile);
+	if (split == 0) return;
 	const CO::Shot& v = state.values.shot;
-	CO::Shell& s = it->second;
+	CO::Shell s = state.shells.at(projectile);
 	const int32_t team = s.team;
 	if (s.target != CO::NONE && Doors::Living(s.target) == nullptr) s.ground = true;   // case I: it lands on the ground
 	const bool ground = s.ground, shields = ShieldsApi::Active();
 	const float energy = Energy(team);
-	const auto n = state.inFlight.find(team);
-	const int32_t split = std::max(1, n != state.inFlight.end() ? n->second : 1);
 	float wanted = v.dmgMin;
 	if (!ground) {
 		std::vector<CO::Wanted> list;
@@ -102,7 +96,7 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 	// bubble (a structure's: the minimum); 13-097: a unit flagged spc_oc_shield_dies dies, no wreck, when the shot empties it
 	CUnit* aimed = (!ground && shields && s.target != CO::NONE) ? Doors::Unit(s.target) : nullptr;
 	bool dies = false;
-	if (aimed != nullptr) {
+	if (aimed != nullptr && !teamHandler.AlliedTeams(aimed->team, team)) {
 		const float bubble = ShieldsApi::BubbleMax(aimed->id);
 		if (bubble > 0) {
 			const CO::Def* d = state.DefOf(aimed->unitDef->id);
@@ -115,7 +109,6 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 		CTeam* t = teamHandler.Team(team);
 		t->res.energy = std::min(t->resStorage.energy, std::max(0.0f, energy - hit.cost));
 	}
-	state.Release(projectile);
 	const int32_t f = gs->GetLuaSimFrame();
 	// 13-092: the blast meets the bubbles first; what each unit takes is what its shelter lets through
 	const int32_t ally = teamHandler.IsValidTeam(team) ? teamHandler.AllyTeam(team) : Doors::NO_UNIT;
@@ -134,7 +127,10 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 		Doors::Damage(*u, amount, Doors::Unit(attacker), static_cast<int32_t>(v.weapon));
 		Log("[M1J] {\"tag\":\"shot_hit\",\"frame\":%d,\"victim\":%d,\"amount\":%.3f}", f, id, amount);
 	}
-	if (dies && Doors::Living(aimed->id) != nullptr && ShieldsApi::BubbleDown(aimed->id)) {
+	// Damage callbacks can remove a unit or change its ownership.
+	const auto active = state.shells.find(projectile);
+	aimed = dies && active != state.shells.end() && active->second.target == s.target ? Doors::Living(s.target) : nullptr;
+	if (aimed != nullptr && !teamHandler.AlliedTeams(aimed->team, team) && ShieldsApi::BubbleDown(s.target)) {
 		Log("[M1J] {\"tag\":\"shot_shield_kill\",\"frame\":%d,\"unit\":%d}", f, aimed->id);
 		aimed->ForcedKillUnit(Doors::Unit(attacker), false, true, static_cast<int32_t>(v.weapon));   // no wreck
 	}
@@ -217,6 +213,7 @@ void Commander::ShotFrame(int32_t f) {
 }
 
 void Commander::ShotForget(int32_t id) {
+	state.ForgetTarget(id);
 	state.automatic.erase(id);
 	state.lastShot.erase(id);
 }

@@ -91,7 +91,9 @@ struct State {
 	template<class A> void Walk(A& a) { a(values, defs, units, shells, inFlight, lastShot, automatic, direct); }
 	const Def* DefOf(int32_t def) const;
 	bool IsCommand(int32_t def) const;
-	void Release(int32_t projectile);      // the shell no longer shares the army's energy
+	bool Begin(int32_t projectile, int32_t team, int32_t target);
+	int32_t Release(int32_t projectile);   // prior share count, or 0 if already resolved or unknown
+	void ForgetTarget(int32_t unit);
 };
 
 struct Wanted {                            // F36: one unit near the impact
