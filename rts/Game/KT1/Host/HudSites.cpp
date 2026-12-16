@@ -148,6 +148,11 @@ bool CanBuild(int builder, int def) {
 	return false;
 }
 
+bool HasBuildingPlate(int def) {
+	const UnitDef* ud = Def(def);
+	return ud && ud->decalDef.useGroundDecal && !ud->decalDef.groundDecalTypeName.empty();
+}
+
 P::Size Footprint(int def, int facing) {
 	const auto* d = Def(def);
 	return d == nullptr ? P::Size{} : P::Footprint(d->xsize, d->zsize, facing);

@@ -19,6 +19,7 @@ struct Site {
 	P::Verdict verdict = {};
 };
 
+bool HasBuildingPlate(int def);
 P::Size Footprint(int def, int facing);
 P::Size PlaceSize(int def, int facing);
 P::Size SkirtSize(int def, int facing);

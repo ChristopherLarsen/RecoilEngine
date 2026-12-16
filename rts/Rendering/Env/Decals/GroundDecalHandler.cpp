@@ -63,6 +63,7 @@
 #include "System/Misc/TracyDefs.h"
 
 CONFIG(int, GroundScarAlphaFade).deprecated(true);
+CONFIG(bool, KardashevTarmacs).defaultValue(true).description("Draw KT1 structure pads.");
 CONFIG(bool, HighQualityDecals).defaultValue(false).description("Forces MSAA processing of decals. Improves decals quality, but may ruin the performance.");
 
 CR_BIND(CGroundDecalHandlerData::UnitMinMaxHeight, )
@@ -919,6 +920,8 @@ void CGroundDecalHandler::MoveSolidObject(const CSolidObject* object, const floa
 	const SolidObjectDecalDef& decalDef = object->GetDef()->decalDef;
 
 	if (!decalDef.useGroundDecal || decalDef.groundDecalTypeName.empty())
+		return;
+	if (decalDef.groundDecalTypeName == KT1::FxDecals::Plate::PLACEHOLDER && !configHandler->GetBool("KardashevTarmacs"))
 		return;
 
 	int sizex = decalDef.groundDecalSizeX * SQUARE_SIZE;

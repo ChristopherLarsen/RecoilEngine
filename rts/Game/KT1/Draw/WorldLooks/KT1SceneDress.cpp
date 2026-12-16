@@ -143,7 +143,8 @@ private:
 		if (it != pads.end()) return it->second;
 		Pad pad;
 		UnitDefView def;
-		if (view.UnitDefInfo(defId, def) && def.immobile && !def.canFly) {
+		// A building decal owns the whole pad, including its zoom fade. Keep the flat fallback for unplated sites only.
+		if (view.UnitDefInfo(defId, def) && def.immobile && !def.canFly && !HudSites::HasBuildingPlate(defId)) {
 			pad.halfX = def.xsize * SQUARE * HALF * PAD_SCALE;
 			pad.halfZ = def.zsize * SQUARE * HALF * PAD_SCALE;
 			std::string_view code;
