@@ -30,6 +30,7 @@
 #include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/BuilderCaches.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -185,7 +186,7 @@ bool Arriving(const CUnit* t) {
 
 // true when t is acceptable; failed = a check failed (sight, layer, line: skip memory) rather than the target being gone
 // port 06-055 (the original's target exemption): a unit the shooter itself is ordered to reclaim or capture, or one an
-// engineer of the shooter's team is capturing right now, is not a target
+// engineer of the shooter's team is reclaiming or capturing right now, is not a target
 bool Exempt(const CUnit* u, const CUnit* t) {
 	if (u->commandAI != nullptr) {
 		for (const Command& c : u->commandAI->commandQue) {
@@ -193,6 +194,12 @@ bool Exempt(const CUnit* u, const CUnit* t) {
 			    && static_cast<int>(c.GetParam(0)) == t->id)
 				return true;
 		}
+	}
+	// Consult the small active builder set rather than walking an entire
+	// army for each candidate. Check the live job in case a row went stale.
+	for (const int id: CBuilderCaches::reclaimers) {
+		const auto* b = dynamic_cast<const CBuilder*>(U(id));
+		if (b != nullptr && !b->isDead && b->team == u->team && b->curReclaim == t) return true;
 	}
 	if (!(t->captureProgress > 0.0f))
 		return false;
@@ -207,7 +214,7 @@ bool Exempt(const CUnit* u, const CUnit* t) {
 bool Acceptable(const CUnit* u, const WDef& w, int tid, bool noLine, bool& failed) {
 	failed = false;
 	const CUnit* t = U(tid);
-	if (t == nullptr || t->isDead)
+	if (t == nullptr || t->isDead || t->IsNeutral())   // 06-112: also applies to held, inherited and focused ids
 		return false;
 	if (teamHandler.AlliedTeams(u->team, t->team))
 		return false;
@@ -351,8 +358,10 @@ void SetReg(int u, Gun& g) {
 	const int t = g.target;
 	if (t == g.reg)
 		return;
-	if (g.reg >= 0 && g.reg < (int)shooters.size()) {
-		auto& sh = shooters[g.reg];
+	const int previous = g.reg;
+	g.reg = t;
+	if (previous >= 0 && previous < (int)shooters.size() && !KT1::Core::Targeting::StillRegistered(guns[u], previous)) {
+		auto& sh = shooters[previous];
 		sh.erase(std::remove(sh.begin(), sh.end(), u), sh.end());
 	}
 	if (t >= 0) {
@@ -361,7 +370,6 @@ void SetReg(int u, Gun& g) {
 		if (std::find(sh.begin(), sh.end(), u) == sh.end())
 			sh.push_back(u);
 	}
-	g.reg = t;
 }
 
 // weapon flags read from the weapon def (not saved: defs are rebuilt on load)
@@ -380,6 +388,7 @@ int SniperMode(const CWeapon* wp) {
 constexpr float STILL_SQ = 0.01f;  // DESIGN: elmos per frame, squared, below which a unit counts as still
 // port 06-066: the gun took a new target since `seen`: its blacklist ages (an entry whose target moved or is gone leaves)
 void AgeOnNewTarget(Gun& g, int& seen) {
+	if (g.target != seen) g.misses = 0;
 	if (g.target >= 0 && g.target != seen && !g.black.empty())
 		KT1::Core::Targeting::BlacklistAge(g.black, [](int32_t t) {
 			const CUnit* tu = U(t);
@@ -412,6 +421,7 @@ void Visit(int uid, int f) {
 		if (sm >= 0) {
 			if ((sm == 1) != u->activated) {
 				g.target = -1;
+				g.misses = 0;
 				wp->DropCurrentTarget();
 				wp->reloadStatus = std::max(wp->reloadStatus, f + MODE_HOLD);
 				g.nextScan = std::min(g.nextScan > f ? g.nextScan : f + MODE_HOLD / 2, f + MODE_HOLD / 2);
@@ -745,7 +755,8 @@ int Add(lua_State* L) {
 int SetGunRanks(lua_State* L) {
 	const int uid = luaL_checkint(L, 1), n = luaL_checkint(L, 2) - 1, f = luaL_checkint(L, 4);
 	const CUnit* u = U(uid);
-	if (u == nullptr || uid >= (int)guns.size()) return 0;
+	if (u == nullptr || n < 0 || n >= (int)u->weapons.size() || GunOf(uid, n) == nullptr) return 0;
+	if (!lua_istable(L, 3) && !lua_isnil(L, 3)) return 0;
 	for (Gun& g: guns[uid]) {
 		if (g.n != n) continue;
 		g.own.clear();
@@ -760,6 +771,7 @@ int SetGunRanks(lua_State* L) {
 			if (g.own.empty()) g.own.push_back(0);   // an empty table: nothing is a target (keeps it apart from "def ranks")
 		}
 		g.target = -1;
+		g.misses = 0;
 		g.noticing = false;
 		g.nextScan = f;
 		if (g.n >= 0 && g.n < (int)u->weapons.size()) u->weapons[g.n]->DropCurrentTarget();
@@ -866,6 +878,7 @@ void SupComTargeting::SetPriorities(int uid, int mode, int f) {
 	for (Gun& g: guns[uid]) {
 		if (g.snipe == s) continue;
 		g.snipe = s;
+		g.misses = 0;
 		g.target = -1;   // the original's ResetTarget
 		g.noticing = false;
 		g.nextScan = f;
@@ -886,6 +899,7 @@ void SupComTargeting::SetPreferred(int uid, int cls, int f) {
 	for (Gun& g: guns[uid]) {
 		if (g.pref == cls) continue;
 		g.pref = cls;
+		g.misses = 0;
 		g.target = -1;   // as SetPriorities: the old target is dropped, the next scan picks by the new order
 		g.noticing = false;
 		g.nextScan = f;
@@ -928,15 +942,7 @@ void SupComTargeting::Update(int f)
 	if (mode == 0)
 		return;
 	todo.clear();
-	const auto it = due.find(f);
-	if (it != due.end()) {
-		for (int u: it->second) {
-			if (u < (int)nextVisit.size() && nextVisit[u] == f) {
-				nextVisit[u] = -1;
-				todo.push_back(u);
-			}
-		}
-	}
+	KT1::Core::Targeting::TakeDue(f, due, nextVisit, todo);
 	// as the Lua: focus units are added unless their next visit is this frame (the due list cleared those it took, so a unit in
 	// both is visited twice, as in cmb_targeting.lua)
 	for (int u: focusUnits) {
@@ -949,9 +955,6 @@ void SupComTargeting::Update(int f)
 	for (int u: deadNow)
 		deadFlag[u] = 0;
 	deadNow.clear();
-	// frames at or before this one are done (a wake for this frame during the visits is dropped, as in the Lua)
-	while (!due.empty() && due.begin()->first <= f)
-		due.erase(due.begin());
 }
 
 bool SupComTargeting::OwnsAutoTarget(const CWeapon* w)

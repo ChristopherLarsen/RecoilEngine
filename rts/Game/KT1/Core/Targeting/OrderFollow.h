@@ -9,7 +9,31 @@
 #ifndef KT1_CORE_TARGET_ORDER_FOLLOW_H
 #define KT1_CORE_TARGET_ORDER_FOLLOW_H
 
+#include <map>
+#include <vector>
+
 namespace KT1::Core::Targeting {
+
+// A scripted change can arrive after this frame's callback has run. Carry
+// the wake forward, ignoring obsolete schedules and duplicate entries.
+inline void TakeDue(int frame, std::map<int, std::vector<int>>& due, std::vector<int>& next, std::vector<int>& out) {
+	while (!due.empty() && due.begin()->first <= frame) {
+		const auto& [at, ids] = *due.begin();
+		for (int id: ids) {
+			if (id < 0 || id >= static_cast<int>(next.size()) || next[id] < 0 || next[id] != at) continue;
+			next[id] = -1;
+			out.push_back(id);
+		}
+		due.erase(due.begin());
+	}
+}
+
+// The reverse index is per owner. Keep it until its last slot lets go.
+template<class Slots>
+bool StillRegistered(const Slots& slots, int previous) {
+	for (const auto& slot: slots) if (slot.reg == previous) return true;
+	return false;
+}
 
 enum class OrderRole { Free, Follow, Hold };
 

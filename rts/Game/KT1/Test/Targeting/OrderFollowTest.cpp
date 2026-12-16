@@ -8,6 +8,26 @@ namespace {
 using namespace KT1::Core::Targeting;
 }
 
+KT1_CASE("TGT-SCRIPT-WAKE", "06-069: a late script wake runs once and preserves newer requests") {
+	std::map<int, std::vector<int>> due{{8, {1, 2, 3}}, {9, {1, 3, 3}}, {12, {2}}};
+	std::vector<int> next{-1, 8, 12, 9}, out;
+	TakeDue(10, due, next, out);
+	KT1_CHECK(out == std::vector<int>({1, 3}));
+	KT1_CHECK(next[1] == -1 && next[3] == -1 && next[2] == 12 && due.size() == 1);
+	out.clear();
+	TakeDue(12, due, next, out);
+	KT1_CHECK(out == std::vector<int>{2} && due.empty());
+}
+
+KT1_CASE("TGT-SHARED-REG", "06-062: a shared id stays registered until the last slot releases it") {
+	struct Slot { int reg; };
+	std::vector<Slot> slots{{5}, {5}};
+	slots.front().reg = 7;
+	KT1_CHECK(StillRegistered(slots, 5));
+	slots.back().reg = -1;
+	KT1_CHECK(!StillRegistered(slots, 5));
+}
+
 KT1_CASE("TGT-ORDER-FALLBACK", "06-054: under an attack order only the weapons that can hit the target follow it") {
 	KT1_CHECK(WeaponOrderRole(false, false, false) == OrderRole::Free);   // no order: own targets
 	KT1_CHECK(WeaponOrderRole(false, true, true) == OrderRole::Follow);   // can hit: takes the ordered target
