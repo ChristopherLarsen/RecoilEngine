@@ -138,6 +138,8 @@ private:
 	bool PropStep(lua_State* L, int first);
 	static int LSnap(lua_State* L);
 	static int LCheck(lua_State* L);
+	static int LHasBlocking(lua_State* L);
+	bool HasBlocking(const P::Rect& r) const;
 	static int LSiteClearing(lua_State* L);
 	static int LWatched(lua_State* L);
 	static int LLastOccupant(lua_State* L);

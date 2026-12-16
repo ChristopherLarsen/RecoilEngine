@@ -173,7 +173,7 @@ bool PlacementRule::Free(float x, float z, const P::SiteUnit& su, const std::vec
 	for (const P::Rect& q : avoid) {
 		if (P::Overlap(r, q)) return false;
 	}
-	if (StructureIn(r, -1, -1, 0) != nullptr) return false;
+	if (HasBlocking(r)) return false;
 	const CUnit* u = unitHandler.GetUnit(su.id);
 	if (u == nullptr) return false;
 	const DefRow* d = Def(u->unitDef->id);

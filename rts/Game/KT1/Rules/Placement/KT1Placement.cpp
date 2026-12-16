@@ -232,6 +232,7 @@ void PlacementRule::PushLua(lua_State* L) {
 	LuaPushRawNamedCFunc(L, "Drain", LDrain);
 	LuaPushRawNamedCFunc(L, "Snap", LSnap);
 	LuaPushRawNamedCFunc(L, "Check", LCheck);
+	LuaPushRawNamedCFunc(L, "RectHasBlockingUnit", LHasBlocking);
 	LuaPushRawNamedCFunc(L, "SiteClearing", LSiteClearing);
 	LuaPushRawNamedCFunc(L, "Watched", LWatched);
 	LuaPushRawNamedCFunc(L, "LastOccupant", LLastOccupant);
@@ -329,6 +330,25 @@ bool PlacementRule::Outside(const P::Rect& r) const {
 }
 
 // A frame of assistDef occupying exactly these cells is an assist (BLD-005 R1).
+// 04-029: occupancy tests use the whole skirt. Keep the distinct pairwise
+// construction rule below, which also knows about same-site assistance.
+bool PlacementRule::HasBlocking(const P::Rect& r) const {
+	for (const CUnit* u: UnitsNear(r)) {
+		if (u->isDead || !u->unitDef->IsImmobileUnit() || !Def(u->unitDef->id)) continue;
+		if (P::Overlap(r, UnitPlaceRect(*u))) return true;
+	}
+	return false;
+}
+int PlacementRule::LHasBlocking(lua_State* L) {
+	auto* rule = Self(L);
+	if (!rule || !CLuaHandle::GetHandleFullRead(L)) return 0;
+	const P::Rect rect{luaL_checkfloat(L, 1), luaL_checkfloat(L, 2), luaL_checkfloat(L, 3), luaL_checkfloat(L, 4)};
+	if (!(rect.x1 < rect.x2 && rect.z1 < rect.z2) || !std::isfinite(rect.x1) || !std::isfinite(rect.x2)
+		|| !std::isfinite(rect.z1) || !std::isfinite(rect.z2)) return 0;
+	lua_pushboolean(L, rule->HasBlocking(rect));
+	return 1;
+}
+
 const CUnit* PlacementRule::StructureIn(const P::Rect& r, int except, int knower, int assistDef) const {
 	for (const CUnit* u : UnitsNear(r)) {
 		if (u->id == except || !IsStructure(u->unitDef->id) || u->isDead || !Known(knower, *u)) continue;

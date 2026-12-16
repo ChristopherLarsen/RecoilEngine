@@ -236,6 +236,14 @@ KT1_CASE("BLD-P2-CLEAR", "a reclaim in front of a build order over its prop is t
 	KT1_CHECK(!SiteClearing(move, f, MAX_UNITS, false, RECLAIM, &site));    // not a build order behind it
 }
 
+KT1_CASE("BLD-SKIRT-OCCUPANCY", "a clearance rectangle can miss the hull but overlap its foundation") {
+	const Rect block = Site(100, 100, 16), skirt = Site(100, 100, 24);
+	const Rect probe = Site(124, 100, 4);
+	KT1_CHECK(!Overlap(probe, block));
+	KT1_CHECK(Overlap(probe, skirt));
+	KT1_CHECK(!Overlap(Site(128, 100, 4), skirt));
+}
+
 KT1_CASE("BLD-006-CLASH", "a site clashes by blocking over the other's skirt or skirt over its blocking; skirts may overlap") {
 	const Rect block = Site(100, 100, 16), skirt = Site(100, 100, 24);
 	KT1_CHECK(!SiteClash(Site(140, 100, 16), Site(140, 100, 24), block, skirt));      // edges touch both ways
