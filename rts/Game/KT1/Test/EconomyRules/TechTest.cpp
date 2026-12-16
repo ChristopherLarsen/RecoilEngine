@@ -8,6 +8,15 @@ namespace {
 
 using namespace KT1::Core::EconomyRules::Tech;
 
+KT1_CASE("ECOR-TECH-QUEUE", "upgrading a plant defers production without discarding the order") {
+	for (const bool freeBuild : {false, true}) {
+		const auto waiting = Start(false, freeBuild, true);
+		KT1_CHECK(!waiting.allow && !waiting.drop);
+		KT1_CHECK(Start(false, freeBuild, false).allow);
+	}
+	KT1_CHECK(!Start(true, false, false).allow);
+}
+
 enum Def { LAND1, LAND2, SECOND2, AIR1, SEA1, TANK, NAMED, ROLE_ONLY, ODD, EVEN_NAMED };
 
 std::vector<DefInput> Defs() {

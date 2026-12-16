@@ -192,7 +192,7 @@ int TechAllow(lua_State* L) {
 	if (system == nullptr) return 0;
 	const Check::Running scope(NAME, system->Checking());
 	const int builder = luaL_checkint(L, 1);
-	const bool allowed = CR::Tech::Start(system->Frozen(builder), lua_toboolean(L, 2) != 0).allow;
+	const bool allowed = CR::Tech::Start(system->Frozen(builder), lua_toboolean(L, 2) != 0, system->upgrades.Find(builder) != nullptr).allow;
 	CR::ReportCreationAnswer(builder, allowed, Reporter(system->Checking()));
 	lua_pushboolean(L, allowed);
 	return 1;

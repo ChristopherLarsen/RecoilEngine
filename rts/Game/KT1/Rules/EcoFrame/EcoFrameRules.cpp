@@ -228,7 +228,7 @@ int EcoFrame::TechCallIn(const std::string& callin, lua_State* L, int first) {
 	if (callin == "AllowUnitCreation") {
 		if (!lua_isnumber(L, first + DEF)) return Yes(L, true);
 		const int builder = lua_toint(L, first + DEF);
-		const auto answer = CR::Tech::Start(rules->Frozen(builder), state.Free(luaL_checkint(L, first + TEAM)));
+		const auto answer = CR::Tech::Start(rules->Frozen(builder), state.Free(luaL_checkint(L, first + TEAM)), Upgrading(builder));
 		CR::ReportCreationAnswer(builder, answer.allow, EconomyRules::Reporter(false));
 		if (answer.allow) return Yes(L, true);
 		lua_pushboolean(L, false);

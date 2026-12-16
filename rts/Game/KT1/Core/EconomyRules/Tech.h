@@ -36,8 +36,9 @@ struct DefTech {
 
 // REQ ECO-013 R3/R4: a missing primary is temporary. A refusal must keep the queued order.
 struct Creation { bool allow, drop; };
-inline Creation Start(bool frozen, bool freeBuild) {
-	return frozen && !freeBuild ? Creation{false, false} : Creation{true, true};
+inline Creation Start(bool frozen, bool freeBuild, bool upgrading = false) {
+	// The current plant is occupied. Keep orders for its replacement even with free construction.
+	return upgrading || (frozen && !freeBuild) ? Creation{false, false} : Creation{true, true};
 }
 
 class Tech {
