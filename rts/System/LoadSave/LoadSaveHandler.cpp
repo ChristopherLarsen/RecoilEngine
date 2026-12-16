@@ -41,9 +41,10 @@ bool ILoadSaveHandler::CreateSave(
 
 	ILoadSaveHandler* ls = CreateHandler(saveFile);
 
-	ls->SaveInfo(gameSetup->mapName, gameSetup->mapName);
+	ls->SaveInfo(gameSetup->mapName, gameSetup->modName);
 	ls->SaveGame(saveFile);
-	LOG("[ILoadSaveHandler::%s] saved game to file \"%s\"", __func__, saveFile.c_str());
+	if (FileSystem::GetExtensionLowerCase(saveFile) != "ssf")
+		LOG("[ILoadSaveHandler::%s] saved game to file \"%s\"", __func__, saveFile.c_str());
 	delete ls;
 	return true;
 }

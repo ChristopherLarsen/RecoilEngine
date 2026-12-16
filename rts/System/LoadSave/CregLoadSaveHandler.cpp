@@ -1,6 +1,10 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
+#include "Game/KT1/Core/Front/SaveRequest.h"
 #include <zlib.h>
 
 #include "ExternalAI/SkirmishAIHandler.h"
@@ -264,6 +268,7 @@ static void PrintSize(const char* txt, int size)
 static void ReadString(std::istream& s, std::string& str)
 {
 	std::getline(s, str, '\0');
+	if (!s || s.eof()) throw content_error("[creg::ReadString] incomplete save header");
 	if (str.length() > MAX_STRING_SIZE)
 		throw content_error("[creg::ReadString] string too long");
 }
@@ -295,11 +300,80 @@ static void LoadLuaState(CSplitLuaHandle* handle, creg::CInputStreamSerializer& 
 }
 
 
+#ifdef USING_CREG
+// Publish only a complete gzip. Stage optional interface files alongside it so a
+// failed write (including a full disk at close) leaves the previous slot usable.
+using SaveRequest = KT1::Core::Front::SaveRequest;
+static bool WriteSave(const std::string& file, const std::string& data, const SaveRequest::Ptr& request)
+{
+	namespace fs = std::filesystem;
+	const fs::path target(file);
+	const fs::path work(file + ".saving");
+	const fs::path archive = work / "game";
+	struct Sidecar {
+		fs::path path, temp, backup;
+		const std::string* text;
+		bool backed = false, installed = false;
+	};
+	Sidecar parts[] = {
+		{fs::path(target).replace_extension(".ui.lua"), work / "ui", work / "old-ui", request ? &request->ui : nullptr},
+		{fs::path(target).replace_extension(".meta.lua"), work / "meta", work / "old-meta", request ? &request->note : nullptr},
+	};
+	std::error_code ec;
+	if (!fs::create_directory(work, ec)) return false; // another writer or an interrupted save
+	const auto publish = [&]() {
+		gzFile out = gzopen(archive.string().c_str(), "wb5");
+		if (!out) return false;
+		size_t pos = 0;
+		while (pos < data.size()) {
+			const int count = static_cast<int>(std::min<size_t>(data.size() - pos, 1u << 20));
+			if (gzwrite(out, data.data() + pos, count) != count) break;
+			pos += count;
+		}
+		if (gzclose(out) != Z_OK || pos != data.size()) return false;
+		for (auto& part: parts) {
+			if (!part.text || part.text->empty()) continue;
+			std::ofstream stream(part.temp, std::ios::binary);
+			stream << *part.text;
+			stream.close();
+			if (!stream) return false;
+		}
+		for (auto& part: parts) {
+			if (!part.text || part.text->empty()) continue;
+			if (fs::exists(part.path, ec)) {
+				if (!fs::is_regular_file(part.path, ec)) return false;
+				fs::rename(part.path, part.backup, ec);
+				if (ec) return false;
+				part.backed = true;
+			} else if (ec) return false;
+			fs::rename(part.temp, part.path, ec);
+			if (ec) return false;
+			part.installed = true;
+		}
+		fs::rename(archive, target, ec);
+		return !ec;
+	};
+	const bool saved = publish();
+	for (auto& part: parts) {
+		if (!saved && part.installed) fs::remove(part.path, ec);
+		if (part.backed) {
+			if (saved) fs::remove(part.backup, ec);
+			else fs::rename(part.backup, part.path, ec);
+		}
+		fs::remove(part.temp, ec);
+	}
+	if (!saved) fs::remove(archive, ec);
+	fs::remove(work, ec); // only if empty, leave a backup if rollback failed
+	return saved;
+}
+#endif
+
 void CCregLoadSaveHandler::SaveGame(const std::string& path)
 {
 #ifdef USING_CREG
 	LOG("[LSH::%s] saving game to \"%s\"", __func__, path.c_str());
 
+	const auto request = SaveRequest::Take(path);
 	// NB: Selection leaves CObject reference as Unit's listener,
 	//     But isn't serialized - leak on load.
 	selectedUnitsHandler.ClearSelected();
@@ -380,27 +454,25 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 			PrintSize("AIs", ((int)oss.tellp()) - aiStart);
 		}
 
-		{
-			gzFile file = gzopen(dataDirsAccess.LocateFile(path, FileQueryFlags::WRITE).c_str(), "wb5");
-
-			if (file == nullptr) {
-				LOG_L(L_ERROR, "[LSH::%s] could not open save-file", __func__);
-				return;
+		if (!oss.good()) throw content_error("Failed to serialize game");
+		const auto file = dataDirsAccess.LocateFile(path, FileQueryFlags::WRITE);
+		if (file.empty()) throw content_error("No writable save location");
+		auto write = [file, request, data = std::move(oss).str()] {
+			bool saved = false;
+			try {
+				saved = WriteSave(file, data, request);
+			} catch (...) {
+				// Never leave the interface waiting on a failed worker.
 			}
-
-			std::string data = oss.str();
-			std::function<void(gzFile, std::string&&)> func = [](gzFile file, std::string&& data) {
-				gzwrite(file, data.c_str(), data.size());
-				gzflush(file, Z_FINISH);
-				gzclose(file);
-			};
-
-			// gzFile is just a plain typedef (struct gzFile_s {}* gzFile), can be copied
-			// need to keep a reference to the future around or its destructor will block
-			ThreadPool::AddExtJob(std::move(std::async(std::launch::async, std::move(func), file, std::move(data))));
-		}
-
-		//FIXME add lua state
+			if (request) request->status = saved ? SaveRequest::Status::Saved : SaveRequest::Status::Failed;
+			if (saved) {
+				LOG("[LSH::SaveGame] saved game to file \"%s\"", file.c_str());
+			} else {
+				LOG_L(L_ERROR, "[LSH::SaveGame] failed writing save \"%s\"", file.c_str());
+			}
+		};
+		ThreadPool::AddExtJob(std::async(std::launch::async, std::move(write)));
+		return;
 	} catch (const content_error& ex) {
 		LOG_L(L_ERROR, "[LSH::%s] content error \"%s\"", __func__, ex.what());
 	} catch (const std::exception& ex) {
@@ -412,6 +484,7 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 	} catch (...) {
 		LOG_L(L_ERROR, "[LSH::%s] unknown error", __func__);
 	}
+	if (request) request->status = SaveRequest::Status::Failed;
 #else //USING_CREG
 	LOG_L(L_ERROR, "[LSH::%s] creg is disabled", __func__);
 #endif //USING_CREG
@@ -443,7 +516,7 @@ bool CCregLoadSaveHandler::LoadGameStartInfo(const std::string& path, const CGam
 	const std::string syncVersion = SpringVersion::GetSync() + KT1::Core::Registry::SaveFormatStamp(layout);
 
 	// Read the exact archive names PreGame will use, from the saved script.
-	// The old auxiliary modName field is historically another copy of mapName.
+	// Older saves wrote the map into both auxiliary fields. The script remains authoritative.
 	ReadString(iss, scriptText);
 	ReadString(iss, modName);
 	ReadString(iss, mapName);

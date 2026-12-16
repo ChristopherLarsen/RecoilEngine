@@ -55,15 +55,6 @@ std::vector<GameFiles::File> GameFiles::Saves() {
 }
 // the note beside it (Q79 5a, Q128): an engine save loads only in the build that wrote it
 bool GameFiles::Fits(const File& f) { return Mine().Fits(Facts::Read(Beside(f.path, ".meta.lua"), SPRING_VFS_RAW)); }
-bool GameFiles::WriteNote(const std::string& name) {
-	auto* out = std::fopen(dataDirsAccess.LocateFile("Saves/" + name + ".meta.lua", FileQueryFlags::WRITE).c_str(), "wb");
-	if (out == nullptr) return false;
-	const auto text = Mine().Write();
-	std::fwrite(text.data(), 1, text.size(), out);
-	std::fclose(out);
-	return true;
-}
-
 unsigned GameFiles::Written(const std::string& file) {
 	const auto at = dataDirsAccess.LocateFile(file);
 	return FileSystem::FileExists(at) ? FileSystem::GetFileModificationTime(at) : 0;
@@ -80,14 +71,14 @@ std::string GameFiles::Detail(const File& f) {
 void GameFiles::Update(float dt) {
 	for (auto it = notes.begin(); it != notes.end();) {
 		it->second.left -= dt;
-		const auto now = Written("Saves/" + it->first + SSF);
-		const bool made = now != 0 && now != it->second.was && WriteNote(it->first);
-		const bool failed = !made && it->second.left <= 0.0f;
+		const auto& request = *it->second.request;
+		const bool made = request.status == F::SaveRequest::Status::Saved;
+		const bool failed = request.Failed(it->second.left <= 0.0f);
 		if (made) {
 			host.Echo("note written for save " + it->first);
 			host.Toast(T("game.saved_as", One(it->first)), SAVED);
 		} else if (failed) {
-			host.Echo("save " + it->first + " failed: the save file did not appear");
+			host.Echo("save " + it->first + " failed: could not finish writing the save");
 			chain = {};   // leaving now would lose the game
 			Say("game.save_title", T("game.save_failed", One(it->first)));
 		}
@@ -99,8 +90,11 @@ void GameFiles::Update(float dt) {
 }
 
 void GameFiles::Save(const std::string& name, Fn after) {
+	if (!notes.empty()) return host.Toast(T("game.save_failed", One(name)), PICK);
 	host.Remember("lastSave", Value(name));
-	notes[name] = {NOTE_WAIT, Written("Saves/" + name + SSF)};
+	auto request = F::SaveRequest::Prepare("Saves/" + name + SSF);
+	request->note = Mine().Write();
+	notes[name] = {NOTE_WAIT, request};
 	host.Ask("save", {Value(name)});           // with the interface's own state (ui_save_state.lua)
 	host.Echo("saving " + name);
 	if (!after) return;
@@ -248,6 +242,7 @@ void GameFiles::AskDelete(const File& f) {
 	host.Confirm(T("game.delete_title"), T("game.delete_confirm", One(f.name)), T("game.delete"), [this, f] { Delete(f); });
 }
 void GameFiles::Delete(const File& f) {
+	if (!notes.empty()) return host.Toast(T("game.save_title"), PICK);
 	for (const auto& file: {f.path, Beside(f.path, ".meta.lua"), Beside(f.path, ".ui.lua")}) {
 		const auto at = dataDirsAccess.LocateFile(file, FileQueryFlags::WRITE);
 		if (FileSystem::FileExists(at)) FileSystem::DeleteFile(at);
@@ -256,6 +251,7 @@ void GameFiles::Delete(const File& f) {
 	else LoadDialog();
 }
 void GameFiles::Load(const std::string& file) {
+	if (!notes.empty()) return host.Toast(T("game.save_title"), PICK);
 	const File f{file, Cut(file, SSF)};
 	if (!Fits(f)) {
 		host.Echo("save " + f.name + " is from another build");

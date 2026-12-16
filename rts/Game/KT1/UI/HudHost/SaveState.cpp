@@ -4,19 +4,16 @@
 
 #include "Glue.h"
 #include "Game/KT1/Host/HudMatchReads.h"
-#include "Game/KT1/Host/HudScene.h"
+#include "Game/KT1/Core/Front/SaveRequest.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "HudCoreState.h"
 #include "Lua/LuaHandle.h"
-#include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileHandler.h"
-#include "System/FileSystem/FileQueryFlags.h"
 #include "System/Log/ILog.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <fstream>
 #include <optional>
 
 namespace KT1::SaveState {
@@ -30,7 +27,7 @@ struct State {
 	int spring = LUA_NOREF, registry = LUA_NOREF, loaded = LUA_NOREF;   // registry: key -> { get, set }; loaded: the file's table
 	std::vector<std::string> order;
 	std::optional<std::string> pending;                     // the save asked for
-	std::optional<std::pair<std::string, std::string>> later;   // the state file when Saves/ did not exist yet: path, text
+	Core::Front::SaveRequest::Ptr request;
 	std::optional<std::vector<int>> reselect;
 	std::optional<int> restoreAt;
 };
@@ -101,12 +98,6 @@ void Write(lua_State* L, int index, std::string& out) {     // NOLINT: recursion
 	}
 	out += '}';
 }
-bool Store(const std::string& path, const std::string& text) {
-	HudScene::MakeFolder("Saves");                          // a new data folder has none until the engine's first save
-	std::ofstream file(dataDirsAccess.LocateFile(path, FileQueryFlags::WRITE), std::ios::binary);
-	return file.good() && (file << text << '\n').good();
-}
-
 // ---- saving ----
 void Capture(lua_State* L) {                                // the state as a table on the top
 	const auto selected = M::Selection();
@@ -144,11 +135,10 @@ void Save(lua_State* L, const std::string& name) {
 	std::string text = "return ";
 	Write(L, lua_gettop(L), text);
 	lua_pop(L, 1);
-	const std::string path = "Saves/" + name + ".ui.lua";
 	state.reselect = M::Selection();
-	if (Store(path, text)) {
-		LOG("[SAVESTATE] saved %s at frame %d (%d selected)", name.c_str(), M::Frame(), static_cast<int>(state.reselect->size()));
-	} else state.later = {path, text};                      // once the engine has made Saves/ for its save
+	state.request = Core::Front::SaveRequest::Prepare("Saves/" + name + ".ssf");
+	state.request->ui = std::move(text);
+	state.request->ui += '\n';
 	HudKit::Panel::RunCommand("save " + name + " -y");
 }
 int LSave(lua_State* L) {
@@ -253,9 +243,8 @@ int LUpdate(lua_State* L) {                                 // after the frames 
 		Save(L, name);
 		return 0;
 	}
-	if (const auto late = std::exchange(state.later, std::nullopt)) {
-		LOG("[SAVESTATE] %s %s", Store(late->first, late->second) ? "saved" : "could not write", late->first.c_str());
-	}
+	if (state.request && state.request->status != Core::Front::SaveRequest::Status::Waiting)
+		state.request.reset();
 	if (const auto units = std::exchange(state.reselect, std::nullopt)) {
 		std::vector<int> alive;
 		for (const int u: *units) if (HudUnits::Valid(u)) alive.push_back(u);

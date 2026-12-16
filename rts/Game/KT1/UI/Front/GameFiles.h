@@ -6,6 +6,7 @@
 #define KT1_UI_FRONT_GAME_FILES_H
 
 #include "FrontHost.h"
+#include "Game/KT1/Core/Front/SaveRequest.h"
 
 namespace KT1::Front {
 
@@ -24,7 +25,7 @@ public:
 
 private:
 	struct File { std::string path, name; };
-	struct Pending { float left = 0.0f; unsigned was = 0; };   // was: the file's time before this save
+	struct Pending { float left = 0.0f; Core::Front::SaveRequest::Ptr request; };
 	static std::vector<File> Saves();
 	static unsigned Written(const std::string& file);
 	static std::string Detail(const File& f);
@@ -33,7 +34,6 @@ private:
 	void NameDialog(Dialog d, const std::string& start);
 	void KeepReplay(const std::string& name);
 	static bool Fits(const File& f);
-	static bool WriteNote(const std::string& name);
 	std::string List(const char* prefix, const char* none, void (GameFiles::*show)());
 	void ShowLoad();
 	void ShowReplays();

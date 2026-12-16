@@ -6,10 +6,32 @@
 #include "Game/KT1/Core/Front/Displays.h"
 #include "Game/KT1/Core/Front/Presets.h"
 #include "Game/KT1/Core/Front/Saves.h"
+#include "Game/KT1/Core/Front/SaveRequest.h"
 #include "Game/KT1/Core/Front/Score.h"
 
 using namespace KT1::Core::Front;
 namespace HudScore = KT1::Core::HudScore;
+
+KT1_CASE("FRONT-SAVE-RECEIPT", "wait for the correct async writer, including a same-second overwrite") {
+	using S = SaveRequest::Status;
+	auto first = SaveRequest::Prepare("Saves/slot.ssf");
+	first->note = "version";
+	auto capture = SaveRequest::Prepare("Saves/slot.ssf");
+	capture->ui = "camera";
+	KT1_CHECK(!SaveRequest::Take("Saves/other.ssf"));
+	KT1_CHECK(first->Failed(true) && !first->Failed(false));
+	auto writer = SaveRequest::Take("Saves/slot.ssf");
+	KT1_CHECK(writer && writer == first && writer->note == "version" && writer->ui == "camera");
+	KT1_CHECK(!first->Failed(true) && first->status == S::Writing);
+	writer->status = S::Saved;
+	auto second = SaveRequest::Prepare("Saves/slot.ssf");
+	KT1_CHECK(second != first && second->status == S::Waiting && second->ui.empty());
+	auto third = SaveRequest::Prepare("Saves/another.ssf");
+	KT1_CHECK(second->Failed(false) && first->status == S::Saved);
+	KT1_CHECK(SaveRequest::Take("Saves/another.ssf") == third);
+	third->status = S::Failed;
+	KT1_CHECK(third->Failed(false));
+}
 
 KT1_CASE("FRONT-PRESETS", "presets are written, matched, migrated and recommended") {
 	std::map<std::string, std::string> cfg;
