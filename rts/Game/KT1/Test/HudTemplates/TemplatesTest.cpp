@@ -4,8 +4,28 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/HudTemplates/Templates.h"
+#include "Game/KT1/Core/HudTemplates/ContextTemplates.h"
 
 using namespace KT1::Core::HudTemplates;
+
+KT1_CASE("HUD-CTX-RINGS", "deposits get an anchor, existing extractors and optics get only adjacent structures") {
+	const auto& all = CtxBuiltIn();
+	const auto size = [](const std::string& name) { return name == "T1-PGEN" ? KT1::Core::Input::Half{8, 8} : KT1::Core::Input::Half{16, 16}; };
+	const auto expand = [&](size_t i) {
+		const auto p = CtxResolve(all[i].parts, {"T2-MEX", "T1-MSTOR", "T2-MFAB", "T1-PGEN"}, [](const std::string& s) { return s + "-A"; });
+		return p ? CtxExpand(all[i], *p, {16, 16}, size) : std::vector<Part>{};
+	};
+	CtxContext deposit;
+	deposit.mass = 1;
+	const auto builds = CtxCandidates(deposit, all);
+	KT1_CHECK(builds.size() == 3 && expand(builds[1]).size() == 5 && expand(builds[2]).size() == 13);
+	CtxContext low{"MEX", "T1-MEX"}, high{"MEX", "T2-MEX"};
+	const auto a = CtxCandidates(low, all), b = CtxCandidates(high, all);
+	KT1_CHECK(low != high && a.size() == 1 && b.size() == 2 && expand(a[0]).size() == 4 && expand(b[1]).size() == 12);
+	const auto power = CtxCandidates({"OPTICS", "T3-OPTICS"}, all);
+	KT1_CHECK(power.size() == 1 && expand(power.front()).size() == 8);
+	if (!power.empty()) for (const auto& p: expand(power.front())) KT1_CHECK(p.name == "T1-PGEN" && (p.dx || p.dz));
+}
 
 KT1_CASE("HUD-TEMPLATES-RENAME", "editing the icon and sharing a renamed template keep its full UTF-8 name") {
 	Template t{1, false, "base", "A", "", "", "", {{"w"}, {"v"}}};

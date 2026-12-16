@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/HudTemplates/Templates.h"
 #include "Game/KT1/Host/DrawOrderReads.h"
 #include "Game/KT1/Host/InputReads.h"
+#include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -427,10 +428,9 @@ private:
 			c.hydro = near(MatchFacts::MapHydroPoints(), HYDRO_REACH);
 			c.onLand = U::Height(ground->x, ground->z) + 0.1f >= ground->y;   // PARITY: the ground's height at the point, not below the pointed height
 		}
-		const std::string key = c.family + "|" + std::to_string(c.mass) + std::to_string(c.hydro) + (c.onLand ? "L" : "W") + (c.fromCommand ? "C" : "H");
-		if (key != ctxKey || can != ctxBuildable || ctxList.empty()) {
+		if (c != ctxKey || can != ctxBuildable || ctxList.empty()) {
 			ctxBuildable = can;
-			ctxKey = key;
+			ctxKey = c;
 			ctxStep = 0;
 			ctxList.clear();
 			const auto& all = T::CtxBuiltIn();
@@ -438,8 +438,17 @@ private:
 				const auto single = T::CtxSingleton(c.unitBase);
 				if (auto parts = T::CtxResolve(single.parts, can, CodeOf)) ctxList.push_back({"Single", std::move(*parts)});
 			}
-			for (const size_t i: T::CtxCandidates(c, all))
-				if (auto parts = T::CtxResolve(all[i].parts, can, CodeOf)) ctxList.push_back({all[i].name, std::move(*parts)});
+			const auto half = [](const U::Def* d) {
+				if (!d) return Core::Input::Half{};
+				const auto s = HudSites::PlaceSize(d->id, 0);
+				return Core::Input::Half{s.w * 0.5f, s.h * 0.5f};
+			};
+			for (const size_t i: T::CtxCandidates(c, all)) {
+				const auto parts = T::CtxResolve(all[i].parts, can, CodeOf);
+				if (!parts) continue;
+				auto sites = T::CtxExpand(all[i], *parts, half(unit), [&](const std::string& name) { return half(U::Named(name)); });
+				if (!sites.empty()) ctxList.push_back({all[i].name, std::move(sites)});
+			}
 		}
 		if (ctxList.empty()) {
 			Call("WG.sound.UI", {std::string("denied")});
@@ -474,7 +483,7 @@ private:
 	float notice = 0.0f;
 	struct CtxOffer { std::string name; std::vector<T::Part> parts; };
 	std::vector<CtxOffer> ctxList;                 // leaves 17-051/052: this cycle's candidates
-	std::string ctxKey;
+	T::CtxContext ctxKey;
 	std::set<std::string> ctxBuildable;
 	int stamped = 0;
 	int ctxStep = 0;
