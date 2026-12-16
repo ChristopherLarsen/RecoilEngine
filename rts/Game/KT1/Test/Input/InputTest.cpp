@@ -624,6 +624,18 @@ KT1_CASE("INPUT-RING", "port 10-013, 10-014: a ring's pieces touch the structure
 		return true;
 	};
 	const I::Half mex{16, 16};
+	I::CapTaps taps;
+	taps.Press(1);
+	KT1_CHECK(!taps.Fabricators(3, false, true, "inner"));
+	taps.Press(1);
+	KT1_CHECK(taps.Fabricators(3, false, true, "inner") && !taps.Fabricators(3, false, true, "off"));
+	KT1_CHECK(!taps.Fabricators(2, true, true, "all") && !taps.Fabricators(3, false, false, "inner"));
+	taps.Press(1);
+	KT1_CHECK(taps.Fabricators(2, true, true, "all") && !taps.Fabricators(2, false, true, "all"));
+	taps.Press(5);
+	KT1_CHECK(!taps.Fabricators(3, false, true, "all"));
+	const auto inner = I::RingSpots(I::Ring::Corners, mex, mex);
+	KT1_CHECK(inner.size() == 4 && inner.front().first < 0 && inner.front().second < 0);
 	const auto sides = I::RingSpots(I::Ring::Sides, mex, mex);
 	KT1_CHECK(sides.size() == 4 && sides[1].first == 32.0f && sides[1].second == 0.0f && apart(sides, mex));
 	auto both = I::RingSpots(I::Ring::Second, mex, mex);

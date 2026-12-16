@@ -97,6 +97,7 @@ protected:
 		area.reset();
 		patrolText.reset();
 		upgradePauses.clear();
+		capTaps = {};
 	}
 	void Update(float dt) override {
 		PortLeavesTest(dt);
@@ -391,20 +392,34 @@ private:
 	}
 	// port 17-036, off as in the original: an assist order on my extractor, radar or artillery rings it (storages round an
 	// extractor, power round the others)
+	I::CapTaps capTaps;
 	bool AutoRing() {
 		constexpr int ALL = 3;             // DESIGN: the order, one target, the options
-		if (Args() != ALL || static_cast<int>(ArgNumber(0)) != Input::GUARD || !ProfileIs("autoring", true)) return false;
+		if (Args() != ALL || static_cast<int>(ArgNumber(0)) != Input::GUARD || !ProfileIs("autoring", true)) {
+			capTaps = {};
+			return false;
+		}
 		const int target = static_cast<int>(ArgNumber(1));
 		if (target < 0 || target >= Input::MaxUnits() || !U::Valid(target) || U::TeamOf(target) != M::MyTeam()) return false;
 		const int def = U::Seen(target).def;
 		const auto grows = Input::GrowsAs(def, false);   // final tiers still take rings
-		bool artillery = false;
 		const auto* d = U::Find(def);
-		if (grows == Input::Grows::No && d != nullptr && d->Param("armour_class") == "structure")
-			for (const auto& w: Input::RangesOf(def)) artillery = artillery || (w.role == "indirect" && !w.interceptor);
+		if (!d || !d->Structure()) return false;
+		capTaps.Press(target);
+		const int tier = I::KindOf(*d, {}).tier;
+		const bool artillery = d->Param("eco_code").find("-ARTY-") != std::string::npos;
 		const auto options = static_cast<unsigned char>(ArgNumber(2));
-		if (grows == Input::Grows::Extractor) return RingUnit(target, "MSTOR", I::Ring::Sides, options);
-		if (grows == Input::Grows::Radar || artillery) return RingUnit(target, "PGEN", I::Ring::Perimeter, options);
+		if (grows == Input::Grows::Extractor) {
+			const auto fabricators = ProfileString("cap_fabs");
+			const bool upgrading = U::Rule(target, "eco_upgrade_state").value_or(0.0f) > 0;
+			if (capTaps.Fabricators(tier, upgrading, (options & Input::SHIFT) != 0, fabricators))
+				return RingUnit(target, "MFAB", fabricators == "all" ? I::Ring::Second : I::Ring::Corners, options);
+			return ProfileString("cap_extractor") != "off" && RingUnit(target, "MSTOR", I::Ring::Sides, options);
+		}
+		if (grows == Input::Grows::Radar || d->Param("eco_code").find("-OMNI-") != std::string::npos)
+			return ProfileString("cap_radar") != "off" && RingUnit(target, "PGEN", I::Ring::Perimeter, options);
+		if (artillery && ProfileString(tier >= 3 ? "cap_artend" : "cap_art") != "off")
+			return RingUnit(target, "PGEN", I::Ring::Perimeter, options);
 		return false;
 	}
 	bool RingUnit(std::optional<int> target, const char* kind, I::Ring shape, std::optional<unsigned char> guard = {}) {

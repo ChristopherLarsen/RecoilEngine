@@ -486,6 +486,7 @@ struct CardContext {
 	std::string key, decorTag, decorCost, why, mode = "full", description;
 	int some = 0, of = 0;                        // builder kinds that can build it, of how many; 0: not counted
 	HudKit::UnitValues values;
+	bool armament = true;
 };
 inline std::string MinutesSeconds(float t) {
 	const int s = std::max(1, static_cast<int>(std::floor(t + 0.5f)));   // UI-169: nearest second, never zero
@@ -564,7 +565,7 @@ inline std::string Card(const Def& def, const CardContext& c) {
 	if (def.metalStorage > 0.0f) div("", "Stores Material " + CardNumber(def.metalStorage));
 	if (def.energyStorage > 0.0f) div("", "Stores Power " + CardNumber(def.energyStorage));
 	if (!full) return rml;
-	for (const auto& w: def.weapons) {
+	if (c.armament) for (const auto& w: def.weapons) {
 		if (w.shield > 0.0f) continue;
 		const int shots = w.salvo * w.projectiles;
 		const float reload = std::max(w.reload, 0.01f);   // DESIGN: the Lua's floor

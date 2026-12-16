@@ -547,6 +547,7 @@ float HudBuild::BuilderRate(int unit) const {
 void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why) {
 	B::CardContext c;
 	c.builder = builder;
+	c.armament = !ProfileIs("armamentbuild", false);
 	c.why = why;
 	c.values = values;
 	c.description = HudData::UnitText(def.name, "desc");
