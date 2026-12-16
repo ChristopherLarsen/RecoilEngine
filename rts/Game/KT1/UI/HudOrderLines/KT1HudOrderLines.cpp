@@ -62,7 +62,9 @@ Screen ToScreen(const CameraFacts& c, const float3& at) {     // Spring.WorldToS
 std::vector<int> Army(const DrawView& view, int most) {
 	std::vector<int> out;
 	view.TeamUnits(M::MyTeam(), out);
-	if (static_cast<int>(out.size()) > most) out.resize(most);
+	const auto& facts = DrawPhases::Facts();
+	const auto& hit = facts.Pointer().hit;
+	OG::LimitArmy(out, most, hit.kind == RayHit::Unit ? hit.unitId : -1, [&](int unit) { return facts.IsSelected(unit); });
 	return out;
 }
 // width and waypoint clamps use the measured scale at the view's centre (owner review 2026-11-13)
@@ -157,13 +159,16 @@ protected:
 		}};
 	}
 	void Update(float) override {
-		if (++etaAt < ETA_EVERY) return;
-		etaAt = 0;
-		Labels(Inputs());
+		if (hidden || ArgBool(OFF) || !ArgBool(HELD)) {
+			labels.clear();
+			etaRefresh.remaining = 0;
+		}
 	}
 	int Event(const std::string& name) override {
 		auto* port = OrderLinesPort::Get();
 		if (port == nullptr) return 0;
+		if (etaClassic && (name == "command" || name == "queue" || name == "gone")
+				&& (Int(0) == etaRefresh.hover || U::Selected(Int(0)))) etaRefresh.remaining = 0;
 		if (name == "genesis") {
 			const auto in = Inputs();
 			port->SetView({true, in.hidden, in.held, in.force, in.style == "classic", OldHues()});
@@ -358,11 +363,14 @@ private:
 	void World(OrderLinesPort& port, const In& in) {
 		lines = rallies = 0;
 		if (in.hidden) {
+			labels.clear();
+			etaRefresh.remaining = 0;
 			port.DrawMarks({});
 			return;
 		}
 		if (in.style == "classic") fresh = true;
 		else Ribbons(port, in);
+		Labels(port, in);
 		glDisable(GL_DEPTH_TEST);
 		glLineWidth(2.0f);                        // DESIGN: the widget's
 		if (in.held) Sites(port);
@@ -468,28 +476,36 @@ private:
 	// item 12 (Option ordereta): above each waypoint the time to reach it, minutes and seconds
 	struct Label { float3 at; std::string text; };
 	struct Ranked { OG::Group group; int rank; };
-	std::vector<Ranked> Ranks() const {
-		const auto mouse = U::Mouse();
-		const auto hover = U::UnitAt(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
+	std::vector<Ranked> Ranks(std::vector<OG::Group> groups, int hover) const {
 		std::vector<Ranked> list;
-		for (auto& g: OG::Groups(entries)) {
+		for (auto& g: groups) {
 			int rank = OTHERS;
 			for (const int i: g.members) {
-				if (hover && entries[i].unit == *hover) rank = HOVERED;
-				else if (rank == OTHERS && U::Selected(entries[i].unit)) rank = SELECTED;
+				if (entries[i].unit == hover) rank = HOVERED;
+				else if (rank == OTHERS && DrawPhases::Facts().IsSelected(entries[i].unit)) rank = SELECTED;
 			}
 			list.push_back({std::move(g), rank});
 		}
 		std::stable_sort(list.begin(), list.end(), [](const Ranked& a, const Ranked& b) { return a.rank < b.rank; });
 		return list;
 	}
-	void Labels(const In& in) {
+	void Labels(OrderLinesPort& port, const In& in) {
+		const auto& facts = DrawPhases::Facts();
+		const auto& hit = facts.Pointer().hit;
+		const int hover = hit.kind == RayHit::Unit ? hit.unitId : -1;
+		const bool classic = in.style == "classic";
+		const bool visible = in.held && !ProfileIs("ordereta", false) && (classic || !fresh);
+		const auto revision = classic ? 0u : port.Ribbon().WaypointRevision();
+		if (revision != etaRevision || classic != etaClassic) etaRefresh.remaining = 0;
+		etaRevision = revision;
+		etaClassic = classic;
+		if (!visible) labels.clear();
+		if (!etaRefresh.Due(visible, facts.SelectionChanges(), hover, ETA_EVERY)) return;
 		labels.clear();
-		auto* port = OrderLinesPort::Get();
-		if (ProfileIs("ordereta", false) || !in.held || port == nullptr || !port->On()) return;
-		const auto& view = *port->View();
-		port->Entries(view, Army(view, MAX_UNITS), entries);
-		for (const auto& [g, rank]: Ranks()) {
+		const auto& view = *port.View();
+		if (classic) port.Entries(view, Army(view, MAX_UNITS), entries);
+		auto groups = classic ? OG::Groups(entries) : port.Ribbon().LabelGroups(view, facts, entries, hover);
+		for (const auto& [g, rank]: Ranks(std::move(groups), hover)) {
 			if (rank == OTHERS || g.leader < 0 || entries[g.leader].factory) continue;   // UI-153 v10 R18: an unselected unit's line has no labels (R9)
 			std::vector<OG::Pt> pts = {g.n == 1 ? OG::Pt{entries[g.members[0]].x, entries[g.members[0]].z} : OG::Pt{g.x, g.z}};
 			float speed = std::numeric_limits<float>::max(), power = 0.0f;
@@ -500,16 +516,18 @@ private:
 				speed = std::min(speed, known ? def.speed : 0.0f);
 				if (known) power += def.buildSpeed;
 			}
-			for (const auto& l: g.legs) pts.push_back({l.x, l.z});
+			for (const auto& l: g.legs) {
+				OG::Pt point{l.x, l.z};
+				if (UnitDefView built; l.id < 0 && power > 0.0f && view.UnitDefInfo(-l.id, built)) point.workSeconds = built.buildTime / power;
+				pts.push_back(point);
+			}
 			const auto eta = OG::Eta(pts, speed);
-			float work = 0.0f;                         // 20-048: the building time of the orders before this one
 			for (size_t i = 0; i < eta.size(); ++i) {
 				if (static_cast<int>(labels.size()) >= ETA_MAX) return;
 				const auto& l = g.legs[i];
-				const float t = eta[i] + work;
+				const float t = eta[i];
 				labels.push_back({{l.x, view.GroundHeight(l.x, l.z) + ETA_LIFT, l.z},
 					Core::HudKit::Fmt("%d:%02d", static_cast<int>(t / MINUTE), static_cast<int>(std::fmod(t, MINUTE)))});
-				if (UnitDefView built; l.id < 0 && power > 0.0f && view.UnitDefInfo(-l.id, built)) work += built.buildTime / power;
 			}
 		}
 	}
@@ -541,7 +559,10 @@ private:
 	std::vector<OG::Entry> entries;
 	std::vector<Label> labels;
 	bool fresh = true, queueOn = false;
-	int lines = 0, rallies = 0, etaAt = 0;
+	int lines = 0, rallies = 0;
+	OG::EtaRefresh etaRefresh;
+	unsigned etaRevision = 0;
+	bool etaClassic = false;
 };
 
 } // namespace

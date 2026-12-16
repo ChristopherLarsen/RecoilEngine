@@ -74,6 +74,7 @@ inline bool ExcludedTarget(int id, bool hasDef, bool defFactory, bool defStockpi
 }
 
 struct RGroup {
+	struct Waypoint { LuaNumber x, z; int leg, command; };
 	std::vector<int> members;    // units, in join order
 	int n = 0;
 	LuaNumber x = 0, z = 0;
@@ -89,6 +90,7 @@ struct RGroup {
 	std::set<FanCell> fanCells;
 	bool keySel = false;
 	bool hasBox = false;
+	std::vector<Waypoint> waypoints;  // centres and leg indices in the uploaded slot
 	std::array<LuaNumber, 4> box{};   // waypoints' x0, z0, x1, z1
 	int lines = 0, rallies = 0, pathLegs = 0;
 	LuaNumber markW = 0;         // info.markW (the hover pick's radius)

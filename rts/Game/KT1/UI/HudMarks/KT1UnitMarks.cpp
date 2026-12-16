@@ -212,7 +212,7 @@ private:
 			t->fields = {{"links", static_cast<float>(held ? links.size() : 0)}, {"ghost", static_cast<float>(ghostLinks.size())}, {"shown", shown}, {"structs", static_cast<float>(structs.size())}};
 			HudKit::PushValue(L, t);
 		} else if (name == "target") {
-			if (target == 0) return 0;
+			if (target < 0) return 0;
 			lua_pushinteger(L, target);
 		} else if (name == "sets") lua_pushinteger(L, last.sets);
 		else if (name == "state") return State();
@@ -326,7 +326,7 @@ private:
 
 	// ---- the factory a lone selected factory assists
 	void UpdateAssist() {
-		target = 0;
+		target = -1;
 		constexpr int MOST = 8;                    // DESIGN: orders read
 		const auto selection = M::Selection();
 		if (selection.size() != 1) return;
@@ -343,7 +343,7 @@ private:
 		}
 	}
 	void Assist() const {
-		if (target == 0) return;
+		if (target < 0) return;
 		const auto at = HudSites::Place(L, target);
 		if (!at) return;
 		const auto h = HudMarks::Half(U::Seen(target).def);
@@ -457,7 +457,7 @@ private:
 	std::map<int, std::array<float, 2>> places;    // elmos
 	bool held = false, shown = false;
 	bool beams = false;                        // the faint links of normal play
-	int key = 0, target = 0;
+	int key = 0, target = -1;  // unit zero is a valid assisted factory
 	float clock = 0.0f, nextScan = 0.0f;
 	Last last;
 };

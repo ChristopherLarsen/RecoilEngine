@@ -80,6 +80,9 @@ public:
 	const std::vector<int>& BookUnits() const;
 	int HoverKey() const;                  // checks: the hovered slot key (0: none) and leg (0: none, else 1-based), as the shader gets them
 	int HoverLeg() const;
+	unsigned WaypointRevision() const;
+	std::vector<Core::OrderGeom::Group> LabelGroups(const DrawView& view, const FrameFacts& facts,
+		std::vector<Core::OrderGeom::Entry>& entries, int hover) const;
 	// the previews (RibbonPreviewDraw.cpp) in this buffer: the shader and buffer made (false: cannot draw); Epoch changes when the
 	// buffer is made again (each range is written again); a range written (no unit data); a range drawn at the selected intensity
 	Previews& Preview();

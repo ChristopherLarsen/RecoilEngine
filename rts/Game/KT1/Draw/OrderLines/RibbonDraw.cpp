@@ -33,6 +33,7 @@
 
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -203,9 +204,8 @@ public:
 		for (const CommandView& c : cmds) {
 			// UI-153 v10 R9 (L16437): the orders rule's waypoint step (OrderEvents.h ID_STEP) is the player's move in its rule form: it draws
 			// and is labelled as a move; every other internal step stays undrawn
-			const bool step = c.id == OG::ID_STEP;
-			const int id = step ? OG::CMD_MOVE : c.id;
-			OG::Fam fam = step ? OG::Fam::Movement : ((c.options & 8) != 0 ? OG::Fam::None : OG::FamilyOf(c.id));   // DESIGN: CMD.OPT_INTERNAL (8), the queue's own steps
+			const int id = OG::VisibleOrder(c.id, c.options);
+			OG::Fam fam = OG::FamilyOf(id);
 			LuaNumber x = 0, y = 0, z = 0;
 			const bool at = Target(c, x, y, z);
 			if (fam != OG::Fam::None && at) {                   // path-decals item 8: no line to a factory or silo site, a commander
@@ -406,6 +406,42 @@ const std::vector<OG::Instance>& Ribbons::BookInstances() const { return impl->b
 const std::vector<int>& Ribbons::BookUnits() const { return impl->book.unitOf; }
 int Ribbons::HoverKey() const { return impl->book.HoverKey(); }
 int Ribbons::HoverLeg() const { return impl->book.HoverLeg(); }
+unsigned Ribbons::WaypointRevision() const { return impl->book.waypointRevision; }
+
+// UI-153 R9: labels follow the visible ribbon's actual waypoints, including
+// short stops and fan lanes. A closing patrol leg adds no second label.
+std::vector<OG::Group> Ribbons::LabelGroups(const DrawView& view, const FrameFacts& facts,
+		std::vector<OG::Entry>& entries, int hover) const {
+	const auto& groups = impl->book.grouper;
+	std::vector<OG::Group> out;
+	entries.clear();
+	for (const int handle : groups.list) {
+		const auto& g = groups.pool[handle];
+		if (g.first < 0 || g.n <= 0 || g.waypoints.empty()) continue;
+		if (std::none_of(g.members.begin(), g.members.end(), [&](int u) { return u == hover || facts.IsSelected(u); })) continue;
+		if (groups.entries.at(g.leader).factory) continue;
+		OG::Group line;
+		for (const int unit : g.members) {
+			UnitStatus status;
+			if (!view.Status(unit, status)) continue;
+			line.members.push_back(static_cast<int>(entries.size()));
+			auto& entry = entries.emplace_back();
+			entry.unit = unit;
+			entry.x = status.pos.x;
+			entry.z = status.pos.z;
+			line.x += entry.x;
+			line.z += entry.z;
+		}
+		if (line.members.empty()) continue;
+		line.n = static_cast<int>(line.members.size());
+		line.x /= line.n;
+		line.z /= line.n;
+		line.leader = line.members.front();
+		for (const auto& p : g.waypoints) line.legs.push_back({p.command, OG::FamilyOf(p.command), p.x, 0, p.z});
+		out.push_back(std::move(line));
+	}
+	return out;
+}
 void Ribbons::Resume() { impl->book.ForceRegroup(); impl->logged = {-1, -1, -1, -1}; }   // the proof line prints again after a switch
 void Ribbons::Kill() { impl->KillGL(); impl->failed = false; impl->book.ForceRegroup(); impl->markerDef = -1; impl->previews.ClearFormation(); }
 Previews& Ribbons::Preview() { return impl->previews; }
@@ -485,7 +521,8 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 		m.units = in.replay.units;
 	} else if (in.shown) {                                    // GEOM.ShownUnits: the army's units, at most MAX_UNITS
 		view.TeamUnits(view.Viewer().team, m.units);
-		if (static_cast<int>(m.units.size()) > MAX_UNITS) m.units.resize(MAX_UNITS);
+		const auto& hit = facts.Pointer().hit;
+		OG::LimitArmy(m.units, MAX_UNITS, hit.kind == RayHit::Unit ? hit.unitId : -1, [&](int unit) { return facts.IsSelected(unit); });
 	}
 	book.rallyMarkers = in.rallyMarkers;
 	OG::RibbonReplayTrace trace;
@@ -522,7 +559,7 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 	}
 	const auto hover = [&] {
 		const PointerFacts& p = facts.Pointer();
-		book.Hover(p.hit.kind == RayHit::Unit ? p.hit.unitId : -1, p.hit.hasGround, p.hit.ground.x, p.hit.ground.z, in.epp);
+		book.Hover(p.hit.kind == RayHit::Unit ? p.hit.unitId : -1, p.hit.hasGround, p.hit.ground.x, p.hit.ground.z, in.lepp, in.viewH, in.width);
 	};
 	if (any && in.replay.active && !in.replay.submit && !in.replay.frozen) hover();
 	if (in.replay.active && !in.replay.submit && Capture::DueDraw() == facts.Frame()) {

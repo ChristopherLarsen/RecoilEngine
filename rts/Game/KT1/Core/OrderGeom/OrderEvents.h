@@ -24,6 +24,40 @@ constexpr LuaNumber SAME_PLACE = 16, SAME_TIME = 0.05f;   // DESIGN: elmos, seco
 constexpr LuaNumber FORM_WINDOW = 3;                      // DESIGN: seconds a released formation's own slot orders are expected within
 constexpr LuaNumber BUILD_LIFE = 0.7f;                    // DESIGN: a build order's mark, seconds
 
+// A waypoint step is the rules' representation of a player move. Other internal
+// commands (e.g. the intermediate move of an attack-move) have no waypoint.
+inline int VisibleOrder(int id, int options) {
+	constexpr int INTERNAL = 8; // engine CMD.OPT_INTERNAL
+	if (id == ID_STEP) return 10; // CMD.MOVE
+	return (options & INTERNAL) != 0 ? 0 : id; // STOP has no line
+}
+
+// Preserve team order within each priority. Only reorder when a draw cap applies.
+template<class Selected>
+inline void LimitArmy(std::vector<int>& units, size_t limit, int hover, Selected selected) {
+	if (units.size() <= limit) return;
+	std::stable_partition(units.begin(), units.end(), selected);
+	if (const auto it = std::find(units.begin() + limit, units.end(), hover); it != units.end() && limit > 0)
+		units[limit - 1] = hover;
+	units.resize(limit);
+}
+
+// UI-153 R9: drop or redraw on the same frame as input changes. A steady
+// selection still needs periodic travel-time updates while it moves.
+struct EtaRefresh {
+	int remaining = 0;
+	unsigned selection = 0;
+	int hover = -1;
+	bool Due(bool visible, unsigned changes, int unit, int interval) {
+		if (!visible) { remaining = 0; return false; }
+		if (remaining > 1 && selection == changes && hover == unit) { --remaining; return false; }
+		selection = changes;
+		hover = unit;
+		remaining = interval;
+		return true;
+	}
+};
+
 struct Ack {
 	LuaNumber x = 0, y = 0, z = 0, t = 0;
 	Fam fam = Fam::Movement;
@@ -134,7 +168,7 @@ inline Polygon PolygonOf(AckGlyph g, const SegTrig& trig) {  // DESIGN
 }
 
 // orderline_geom Curve + Eta: the seconds to each leg's end along the centripetal curve through the start and every waypoint
-struct Pt { LuaNumber x, z; };
+struct Pt { LuaNumber x, z, workSeconds = 0; };
 inline LuaNumber Between(Pt a, Pt b) { return std::sqrt((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z)); }
 inline std::vector<LuaNumber> Eta(const std::vector<Pt>& pts, LuaNumber speed) {
 	std::vector<LuaNumber> out;
@@ -153,7 +187,7 @@ inline std::vector<LuaNumber> Eta(const std::vector<Pt>& pts, LuaNumber speed) {
 		const LuaNumber u = (tb - t) / (tb - ta), v = (t - ta) / (tb - ta);
 		return Pt{a.x * u + b.x * v, a.z * u + b.z * v};
 	};
-	LuaNumber d = 0;
+	LuaNumber d = 0, work = 0;
 	for (int i = 0; i + 1 < m; ++i) {
 		const Pt p0 = at(i - 1), p1 = pts[i], p2 = pts[i + 1], p3 = at(i + 2);
 		const LuaNumber t0 = 0, t1 = t0 + knot(p0, p1), t2 = t1 + knot(p1, p2), t3 = t2 + knot(p2, p3);
@@ -169,7 +203,10 @@ inline std::vector<LuaNumber> Eta(const std::vector<Pt>& pts, LuaNumber speed) {
 			d += Between(last, c);
 			last = c;
 		}
-		out.push_back(d / speed);
+		// 20-048: the label is arrival at this site. Its build time delays
+		// every later arrival, including another order at the same location.
+		out.push_back(d / speed + work);
+		work += pts[i + 1].workSeconds;
 	}
 	return out;
 }

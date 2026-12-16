@@ -166,8 +166,8 @@ public:
 		if (trace != nullptr) trace->Add("units=" + RibbonReplayTrace::IDs(units));
 		if (pathStyle != pathLook) { pathLook = pathStyle; regroup = true; }
 		if (hues != oldHues) { oldHues = hues; regroup = true; }
-		const Key key{static_cast<int>(units.size()), units.empty() ? -1 : units.front(), units.empty() ? -1 : units.back()};
-		if (regroup || key != lastKey) { regroup = false; lastKey = key; Regroup(units, rd); }
+		// A transfer can replace an interior member without changing either end or the count.
+		if (regroup || units != lastUnits) { regroup = false; lastUnits = units; Regroup(units, rd); }
 		if (selDirty) {
 			selDirty = false;
 			for (const int h : grouper.list) {
@@ -223,30 +223,32 @@ public:
 
 	// HoverKey (UI-153 hovered intensity, R8): every HOVER_EVERY drawn frames, the slot key of the unit under the pointer, else
 	// of the waypoint marker under it (its drawn half size at epp elmos a pixel). hoverUnit -1: none.
-	void Hover(int hoverUnit, bool hasGround, LuaNumber gx, LuaNumber gz, LuaNumber epp) {
+	void Hover(int hoverUnit, bool hasGround, LuaNumber gx, LuaNumber gz, LuaNumber epp, LuaNumber viewHeight, LuaNumber width) {
 		hoverAt += 1;
 		if (hoverAt < hoverEvery) return;
 		hoverAt = 0;
 		hoverLeg = 0;
 		const auto e = grouper.entries.find(hoverUnit);
 		const RGroup* g = (hoverUnit >= 0 && e != grouper.entries.end() && e->second.group >= 0) ? &grouper.pool[e->second.group] : nullptr;
-		hoverKey = (g != nullptr && g->first >= 0) ? g->first + 1 : 0;
+		hoverKey = (g != nullptr && g->first >= 0 && g->nInst > 0) ? g->first + 1 : 0;
 		if (hoverKey != 0 || !hasGround) return;
-		const LuaNumber rMax = PickR(1e9f, epp);
+		// Match RibbonShader's marker quad at the centre scale, including the
+		// screen-height correction and its minimum and maximum pixel sizes.
+		const LuaNumber heightScale = viewHeight > 0 ? viewHeight / 1440.0f : 1.0f;
+		const LuaNumber radius = epp > 0 ? std::clamp(47.0f * heightScale * pw.pow(0.207f / epp, 0.45f), markPxLo, markPxHi) * epp : 0;
 		int bestKey = 0, bestLeg = 0;
 		LuaNumber bestD = 0;
 		bool found = false;
 		for (const int h : grouper.list) {
 			const RGroup& c = grouper.pool[h];
 			const auto& b = c.box;
-			if (c.first < 0 || c.n <= 0 || !c.emitted || !c.hasBox || !(gx >= b[0] - rMax && gx <= b[2] + rMax && gz >= b[1] - rMax && gz <= b[3] + rMax)) continue;
-			const LuaNumber r = PickR(c.markW, epp);
+			const LuaNumber r = epp > 0 ? radius : c.markW * width;
+			if (c.first < 0 || c.n <= 0 || !c.emitted || !c.hasBox || !(gx >= b[0] - r && gx <= b[2] + r && gz >= b[1] - r && gz <= b[3] + r)) continue;
 			int bi = 0;
 			LuaNumber bd = 0;
-			for (size_t i = 0; i < c.legs.size(); ++i) {            // GEOM.PickWaypoint
-				const RLeg& l = c.legs[i];
+			for (const auto& l : c.waypoints) {
 				const LuaNumber d = std::sqrt(pw.Sq(l.x - gx) + pw.Sq(l.z - gz));
-				if (d <= r && (bi == 0 || d < bd) && !l.closing) { bi = static_cast<int>(i) + 1; bd = d; }
+				if (d <= r && (bi == 0 || d < bd)) { bi = l.leg; bd = d; }
 			}
 			if (bi > 0 && (!found || bd < bestD)) { found = true; bestKey = c.first + 1; bestLeg = bi; bestD = bd; }
 		}
@@ -272,14 +274,14 @@ public:
 	}
 	LuaNumber markPxLo = 3.5f, markPxHi = 80;   // DESIGN (MARK_PX)
 	int hoverEvery = 4;                         // DESIGN (HOVER_EVERY): drawn frames between hover picks
+	unsigned waypointRevision = 0;
 
 private:
-	using Key = std::tuple<int, int, int>;   // hud_orderribbons Key: count, first, last
 	// PLACEHOLDER (hud_orderribbons WORK_MS): 0.16 ms of measured draw work per frame.
 	static constexpr auto workPerFrame = std::chrono::duration_cast<WorkClock::duration>(std::chrono::microseconds{160});
 	WorkClock::duration credit{};
 	const Pow pw;
-	Key lastKey{-1, -1, -1};
+	std::vector<int> lastUnits;
 	bool regroup = true, selDirty = false, ferryScan = true, pathLook = false, leadersStale = true;
 	RibbonPathCache paths;
 	int watchedUnit = -1, watchStep = -1;
@@ -297,11 +299,6 @@ private:
 	std::vector<int> ids;
 	std::vector<int> markers;
 
-	LuaNumber PickR(LuaNumber markW, LuaNumber epp) const {   // GEOM.MarkerPickR
-		LuaNumber w = markW;
-		if (epp > 0) { const LuaNumber m = (markPxHi * epp < w) ? markPxHi * epp : w; w = (markPxLo * epp > m) ? markPxLo * epp : m; }
-		return w;
-	}
 	bool GroupSelected(int h) const {
 		for (const int u : grouper.pool[h].members) if (grouper.entries.at(u).sel) return true;
 		return false;
@@ -356,6 +353,8 @@ private:
 	}
 	void FreeSlot(RGroup& g) {
 		if (g.first >= 0) {
+			++waypointRevision;
+			if (hoverKey == g.first + 1) hoverKey = hoverLeg = 0;
 			Clear(g.first, g.nInst);
 			slots.Free(g.first);
 			g.first = -1; g.nInst = 0;
@@ -503,11 +502,12 @@ private:
 		FanRegister(h);
 		RGroup& g = grouper.pool[h];
 		if (g.n == 0) { FreeSlot(g); grouper.Release(h); return; }   // a dead group: its handle may be used again
+		++waypointRevision;
 		Emit(g, rd);
 		const int n = static_cast<int>(tmp.size());
-		g.hasBox = true;
+		g.hasBox = !g.waypoints.empty();
 		g.box = {HUGE_VALF, HUGE_VALF, -HUGE_VALF, -HUGE_VALF};
-		for (const RLeg& l : g.legs) {
+		for (const auto& l : g.waypoints) {
 			if (l.x < g.box[0]) g.box[0] = l.x;
 			if (l.x > g.box[2]) g.box[2] = l.x;
 			if (l.z < g.box[1]) g.box[1] = l.z;
@@ -588,6 +588,7 @@ private:
 	// Emit both looks at their original call site. Path follows the first estimated route; ribbon connects its waypoints.
 	void Emit(RGroup& g, const RibbonReader& rd) {
 		tmp.clear();
+		g.waypoints.clear();
 		const REntry& lead = grouper.entries.at(g.leader);
 		auto H = [&rd](LuaNumber x, LuaNumber z) { return rd.Height(x, z); };
 		auto ground = [&](LuaNumber x, LuaNumber z) { const LuaNumber h = rd.Height(x, z); return ((h > 0) ? h : 0) + look.lift; };
@@ -643,7 +644,13 @@ private:
 			LuaNumber hx = leg.x - (i > 0 ? g.legs[i - 1].x : headX), hz = leg.z - (i > 0 ? g.legs[i - 1].z : headZ);
 			const LuaNumber hl = std::sqrt(hx * hx + hz * hz);
 			if (hl > look.headingMin) { hx = hx / hl; hz = hz / hl; }
-			if (!leg.closing && !leg.build) marker(e.x, e.z, col, markW, leg.shape, li, hx, hz);
+			// UI-153 R8: a short path or a fan lane can move the drawn marker
+			// away from the requested point. The build footprint stays at the site.
+			if (!leg.closing && leg.build && tmp.size() > pieces) g.waypoints.push_back({leg.x, leg.z, li, leg.id});
+			if (!leg.closing && !leg.build && static_cast<int>(tmp.size()) < look.maxInst) {
+				marker(e.x, e.z, col, markW, leg.shape, li, hx, hz);
+				g.waypoints.push_back({e.x, e.z, li, leg.id});
+			}
 		}
 		g.lines = static_cast<int>(g.legs.size());
 		g.rallies = 0;

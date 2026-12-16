@@ -57,4 +57,35 @@ KT1_CASE("HUD-ORDEV-ETA", "straight legs: distance over speed; none without spee
 	const auto e = Eta({{0, 0}, {100, 0}, {300, 0}}, 10);
 	KT1_CHECK(e.size() == 2 && std::fabs(e[0] - 10) < 0.05f && std::fabs(e[1] - 30) < 0.05f);
 	KT1_CHECK(Eta({{0, 0}, {1, 0}}, 0).empty() && Eta({{0, 0}}, 1).empty());
+	const auto builds = Eta({{0, 0}, {100, 0, 7}, {100, 0, 9}, {300, 0}}, 10);
+	KT1_CHECK(builds.size() == 3 && Near(builds[0], 10) && Near(builds[1], 17) && Near(builds[2], 46));
+}
+
+KT1_CASE("HUD-ORDEV-ETA-REFRESH", "labels follow the queue key, hover and selection immediately and refresh periodically") {
+	EtaRefresh r;
+	KT1_CHECK(!r.Due(false, 1, -1, 3));
+	KT1_CHECK(r.Due(true, 1, -1, 3));
+	KT1_CHECK(!r.Due(true, 1, -1, 3));
+	KT1_CHECK(!r.Due(true, 1, -1, 3));
+	KT1_CHECK(r.Due(true, 1, -1, 3));
+	KT1_CHECK(r.Due(true, 1, 0, 3));
+	KT1_CHECK(r.Due(true, 2, 0, 3));
+	KT1_CHECK(!r.Due(false, 2, 0, 3));
+	KT1_CHECK(r.Due(true, 2, 0, 3));
+	KT1_CHECK(r.Due(true, 2, -1, 3));
+}
+
+KT1_CASE("HUD-ORDEV-SHOWN", "bounded army reads prefer selected and hovered members and omit internal commands") {
+	const auto selected = [](int unit) { return unit == 1 || unit == 4; };
+	std::vector<int> units{0, 1, 2, 3, 4, 5};
+	LimitArmy(units, 6, 5, selected);
+	KT1_CHECK((units == std::vector<int>{0, 1, 2, 3, 4, 5}));
+	LimitArmy(units, 3, 5, selected);
+	KT1_CHECK((units == std::vector<int>{1, 4, 5}));
+	LimitArmy(units, 2, 8, selected);
+	KT1_CHECK((units == std::vector<int>{1, 4}));
+	KT1_CHECK_EQ(VisibleOrder(ID_STEP, 8), 10);
+	KT1_CHECK_EQ(VisibleOrder(10, 8), 0);
+	KT1_CHECK_EQ(VisibleOrder(15, 32), 15);
+	KT1_CHECK_EQ(VisibleOrder(-4, 32), -4);
 }

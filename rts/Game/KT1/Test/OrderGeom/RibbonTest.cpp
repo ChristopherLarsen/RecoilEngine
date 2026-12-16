@@ -471,6 +471,11 @@ KT1_CASE("RIBBON-QUEUED-STOP", "both looks end at the reachable point, follow th
 	w.plans[1] = RibbonPath{{{0, 0, 0}, {50, 0, 40}, {100, 0, 50}, {200, 0, 0}}, 4};
 	RibbonBook b(PW);
 	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 100, 50));
+	b.hoverEvery = 1;
+	b.Hover(-1, true, 100, 50, 1, 1440, 1);
+	KT1_CHECK(b.HoverKey() != 0 && b.HoverLeg() == 1);
+	b.Hover(-1, true, 200, 0, 1, 1440, 1);
+	KT1_CHECK(b.HoverKey() == 0 && b.HoverLeg() == 0);
 	KT1_CHECK_EQ(b.pathLegs, 0);
 	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 100, 50));
 	KT1_CHECK_EQ(b.pathLegs, 1);
@@ -489,6 +494,53 @@ KT1_CASE("RIBBON-QUEUED-STOP", "both looks end at the reachable point, follow th
 	b.ForceRegroup();
 	KT1_CHECK(b.Frame({1}, false, w, true) && FirstMarkerAt(b, 193, 0));
 	KT1_CHECK(b.Frame({1}, false, w) && FirstMarkerAt(b, 193, 0));
+}
+
+KT1_CASE("RIBBON-HOVER", "UI-153-F: hover the third marker in a four-command selection, then the unit, then neither") {
+	Fake w;
+	auto& e = w.units[0];
+	e = E(0, 0, 0, 100, 0);
+	e.legs.clear();
+	for (const int cmd : {10, 20, 15, 90}) {
+		RLeg leg;
+		leg.id = cmd;
+		leg.fam = FamilyOf(cmd);
+		leg.x = 100 * static_cast<int>(e.legs.size() + 1);
+		leg.shape = ShapeOf(cmd);
+		e.legs.push_back(leg);
+	}
+	w.sel[0] = true;
+	RibbonBook b(PW);
+	b.hoverEvery = 1;
+	KT1_CHECK(b.Frame({0}, false, w));
+	const int key = b.GroupKeyOf(0);
+	KT1_CHECK(key > 0);
+	b.Hover(-1, true, 300, 0, 1, 1440, 1);
+	KT1_CHECK(b.HoverKey() == key && b.HoverLeg() == 3);
+	// The shader's half width is ~23 elmos at this scale, ~11 at half height.
+	b.Hover(-1, true, 300, 16, 1, 1440, 1);
+	KT1_CHECK(b.HoverKey() == key && b.HoverLeg() == 3);
+	b.Hover(-1, true, 300, 16, 1, 720, 1);
+	KT1_CHECK(b.HoverKey() == 0 && b.HoverLeg() == 0);
+	b.Hover(0, false, 0, 0, 1, 1440, 1);
+	KT1_CHECK(b.HoverKey() == key && b.HoverLeg() == 0);
+	b.Hover(-1, false, 0, 0, 1, 1440, 1);
+	KT1_CHECK(b.HoverKey() == 0 && b.HoverLeg() == 0);
+}
+
+KT1_CASE("RIBBON-ROSTER", "a change inside a fixed-size army drops the departing unit's path and hover slot") {
+	Fake w;
+	FixtureUnits(w, 4);
+	RibbonBook b(PW);
+	b.hoverEvery = 1;
+	KT1_CHECK(b.Frame({1, 2, 4}, false, w));
+	b.Hover(2, false, 0, 0, 1, 1440, 1);
+	KT1_CHECK(b.HoverKey() != 0);
+	const auto revision = b.waypointRevision;
+	KT1_CHECK(b.Frame({1, 3, 4}, false, w));
+	KT1_CHECK(b.waypointRevision != revision);
+	KT1_CHECK(b.GroupKeyOf(2) == 0 && b.GroupKeyOf(3) != 0);
+	KT1_CHECK(b.HoverKey() == 0 && b.HoverLeg() == 0);
 }
 
 KT1_CASE("RIBBON-QUEUED-RESUME", "returning to the same widget keeps its path cache; a widget restart rereads it") {

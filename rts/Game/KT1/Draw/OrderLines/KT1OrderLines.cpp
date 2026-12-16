@@ -176,7 +176,7 @@ private:
 			OG::Entry e;
 			for (const CommandView& c : cmds) {
 				// UI-153 v10 R9 (L16491): the orders rule's waypoint step is the player's move in its rule form; its label is a move's
-				const int id = c.id == OG::ID_STEP ? 10 : c.id;   // 10: the engine's CMD.MOVE
+				const int id = OG::VisibleOrder(c.id, c.options);
 				const OG::Fam fam = OG::FamilyOf(id);
 				LuaNumber x = 0.0f, y = 0.0f, z = 0.0f;
 				if (fam == OG::Fam::None || !Target(view, c, x, y, z)) continue;
@@ -217,7 +217,8 @@ private:
 		if (shown) {
 			const DrawView& dv = ctx.view;
 			dv.TeamUnits(dv.Viewer().team, units);
-			if (static_cast<int>(units.size()) > MAX_UNITS) units.resize(MAX_UNITS);
+			const auto& hit = ctx.facts.Pointer().hit;
+			OG::LimitArmy(units, MAX_UNITS, hit.kind == RayHit::Unit ? hit.unitId : -1, [&](int unit) { return ctx.facts.IsSelected(unit); });
 			Entries(dv, units, entries);
 			if (!entries.empty()) {
 				const std::vector<OG::Group> groups = OG::Groups(entries);
