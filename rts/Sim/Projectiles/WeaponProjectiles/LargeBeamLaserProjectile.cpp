@@ -8,6 +8,12 @@
 #include "Sim/Projectiles/ExplosionGenerator.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include "Sim/Weapons/Weapon.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include <algorithm>
+#include <cstdlib>
 #include "System/SpringMath.h"
 #include <cstring> //memset
 
@@ -71,6 +77,35 @@ CLargeBeamLaserProjectile::CLargeBeamLaserProjectile(const ProjectileParams& par
 void CLargeBeamLaserProjectile::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// KT1: keep only the last continuous strip on screen for its release
+	// interval. Values above the normal lifetime encode the visual tail in
+	// the already serialized TTL. Never repeat impacts, sparks or gameplay.
+	const auto delay = weaponDef->customParams.find("beam_off_delay_ticks");
+	if (delay != weaponDef->customParams.end()) {
+		const CUnit* u = owner();
+		const CWeapon* slot = u && weaponNum < u->weapons.size() ? u->weapons[weaponNum] : nullptr;
+		if (!slot || slot->weaponDef != weaponDef || u->isDead || u->IsStunned()) {
+			deleteMe = true;
+			return;
+		}
+		const int normal = weaponDef->beamLaserTTL;
+		const bool released = ttl > normal;
+		const bool renewed = slot->nextSalvo - slot->salvoDelay == gs->frameNum;
+		if (released) {
+			deleteMe = renewed || --ttl <= normal;
+			return;
+		}
+		const auto& target = slot->GetCurrentTarget();
+		const bool lost = !slot->HaveTarget() || (slot->HaveUnitTarget() &&
+			(target.unit == nullptr || target.unit->isDead || !slot->TestRange(target.unit->aimPos, target)));
+		if (!renewed && lost && u->fireState != FIRESTATE_HOLDFIRE) {
+			const int frames = std::clamp(std::atoi(delay->second.c_str()), 0, 10 * GAME_SPEED);
+			if (frames > 0) {
+				ttl = normal + frames;
+				return;
+			}
+		}
+	}
 	if ((--ttl) <= 0) {
 		deleteMe = true;
 	} else {
@@ -97,6 +132,7 @@ void CLargeBeamLaserProjectile::Update()
 void CLargeBeamLaserProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (deleteMe && ttl > 0) return;
 	if (!validTextures[0])
 		return;
 
