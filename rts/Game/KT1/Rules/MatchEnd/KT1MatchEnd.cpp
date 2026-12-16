@@ -178,7 +178,9 @@ public:
 	void Event(const char* kind, int32_t f, int32_t t) override { match.Note({kind, "", f, t}); }
 	void EventSet(const char* kind, int32_t f, const std::string& set) override { match.Note({kind, set, f, -1}); }   // DESIGN: -1 nobody
 	void Defeated(int32_t t, int32_t f) override {
-		const std::vector<int32_t> left(book.inPlay.begin(), book.inPlay.end());
+		std::vector<int32_t> left;
+		for (const int32_t other : book.inPlay)
+			if (other != t && !Civilian(other)) left.push_back(other);   // PARITY:15-095 only surviving, non-civilian armies
 		UnitCapApi::Defeated(t, left);
 		const auto how = book.defeatHow.find(t);
 		if (how != book.defeatHow.end() && how->second == "disconnect") RelationsApi::Abandoned(t, f);
