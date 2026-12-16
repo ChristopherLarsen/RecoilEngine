@@ -50,7 +50,6 @@ namespace CO = Core::Orders;
 namespace {
 constexpr const char* NAME = "Pickup";
 constexpr int32_t CMD_PICKUP = Core::Orders::CUSTOM_PICKUP;
-constexpr size_t QUEUE_LOOK = 64;          // DESIGN (ord_pickup.lua): orders looked at
 constexpr float SAME = 1e-3f;              // DESIGN (ord_pickup.lua): the same point, elmos
 constexpr float CLOSER = 0.5f;             // DESIGN (ord_pickup.lua): of the reach, what counts as getting closer
 constexpr int FULL_FILL = 1000000;         // DESIGN (ord_pickup.lua): squares, so that a closed region is always filled
@@ -86,10 +85,18 @@ bool LoadOf(const Command& o, int32_t& cargo) {   // a pickup or a load of one u
 	cargo = static_cast<int32_t>(o.GetParam(0));
 	return true;
 }
-std::vector<std::pair<int32_t, Command>> Look(const CUnit& u) {
+// Keep the front order and all outstanding pickups. A long rally queue must not
+// orphan a pickup beyond an arbitrary lookahead, or hand it off before its turn.
+std::vector<std::pair<int32_t, Command>> Look(const CUnit& u, bool frontGroup = false) {
 	std::vector<std::pair<int32_t, Command>> out;
-	const CCommandQueue& q = Doors::Queue(u);
-	for (size_t i = 0; i < std::min(q.size(), QUEUE_LOOK); ++i) out.emplace_back(static_cast<int32_t>(q.at(i).GetTag()), q.at(i));
+	for (const Command& o : Doors::Queue(u)) {
+		int32_t cargo = 0;
+		if (!LoadOf(o, cargo)) {
+			if (frontGroup) break;
+			if (!out.empty()) continue;
+		}
+		out.emplace_back(static_cast<int32_t>(o.GetTag()), o);
+	}
 	return out;
 }
 bool Fits(const CUnit& t, const CUnit& c) { const Carry* r = Carry::Find(); return r == nullptr || r->FitsCargo(t, c); }
@@ -287,6 +294,8 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 	const CUnit* u = Doors::Unit(id);
 	if (u == nullptr) return true;
 	if (!internal && !Keeps(cmd) && (!shift || cmd == CMD_REMOVE || cmd == CMD_STOP)) {
+		// A replacement issued before the next frame also cancels the pending assist.
+		std::erase_if(assistOrders, [id](const AssistOrder& a) { return a.unit == id; });
 		// A player removing a load (or replacing the queue) is not a failed boarding.
 		if (auto it = state.jobs.find(id); it != state.jobs.end())
 			for (PK::Member& m : it->second.seq) m.CancelRetry();
@@ -294,7 +303,7 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 	const CUnit* other = p.size() == 1 ? Doors::Unit(static_cast<int32_t>(p[0])) : nullptr;
 	// Q-PORT11D-A (PARITY:faf-re CUnitGuardTask, the transport's guard of a stationary factory): an air transport's guard
 	// of its team's factory is the order to ferry that factory's output; any other order of the player's ends it
-	if (!internal && !Keeps(cmd)) state.factoryFerry.erase(id);
+	if (!internal && !Keeps(cmd) && (!shift || cmd == CMD_STOP || cmd == CMD_REMOVE)) state.factoryFerry.erase(id);
 	if (cmd == CMD_GUARD && other != nullptr && other->id != id && other->team == team && KindOf(u) != nullptr
 	    && u->unitDef->canfly && other->unitDef->IsFactoryUnit() && !other->unitDef->canmove) {
 		state.factoryFerry[id] = PK::FactoryFerry{other->id, false};
@@ -366,11 +375,14 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 			if (job != state.jobs.end()) pending = job->second.PendingBefore(id);
 			if (!r->Reserve(other->id, pending, id)) return false;
 		}
+		// Let ExecuteLoadOnto start a queued boarding when it reaches the front.
+		if (shift && !Doors::Queue(*u).empty()) return true;
 		Take(other->id, id, state.jobs.count(other->id) > 0);
 		return false;
 	}
 	const auto it = state.jobOf.find(id);
-	if (it != state.jobOf.end() && !internal && !Keeps(cmd)) Drop(it->second, id, "left", false);   // R5: the cargo got another task
+	if (it != state.jobOf.end() && !internal && !Keeps(cmd) && (!shift || cmd == CMD_STOP || cmd == CMD_REMOVE))
+		Drop(it->second, id, "left", false);   // R5: the cargo got another task
 	return true;
 }
 
@@ -387,6 +399,7 @@ bool Pickup::Loaded(int32_t c, int32_t t) {
 }
 
 void Pickup::Destroyed(int32_t u, bool given) {
+	std::erase_if(assistOrders, [u](const AssistOrder& a) { return a.unit == u; });
 	state.LeaveFactoryFerry(u);
 	const auto it = state.jobOf.find(u);
 	if (it != state.jobOf.end()) Drop(it->second, u, given ? "left" : "destroyed", false);   // R5: the rest are loaded
@@ -506,7 +519,7 @@ void Pickup::Step(int32_t id, int32_t f) {
 		const auto job = state.jobs.find(id);
 		PK::Member* m = job == state.jobs.end() ? nullptr : job->second.Of(c);
 		if (m == nullptr) continue;
-		for (const auto& [tag, o] : Look(*t)) {
+		for (const auto& [tag, o] : Look(*t, true)) {
 			if (o.GetID() != CMD_PICKUP || o.GetNumParams() != 1 || static_cast<int32_t>(o.GetParam(0)) != c) continue;
 			m->HandedOver();
 			attachDist[c] = d;
@@ -546,8 +559,8 @@ void Pickup::Assist() {
 			const AssistOrder& o = orders[j];
 			if (o.team != g.team || o.shift != g.shift || o.x != g.x || o.z != g.z) continue;
 			done[j] = true;
-			const CUnit* u = Doors::Unit(o.unit);
-			if (u == nullptr) continue;
+			const CUnit* u = Doors::Living(o.unit);
+			if (u == nullptr || u->team != g.team || u->GetTransporter() != nullptr) continue;
 			if (o.transport) {
 				carriers.push_back({o.unit, std::max(0, u->unitDef->transportCapacity)});
 			} else if (!u->unitDef->canfly) {
@@ -619,6 +632,9 @@ void Pickup::FactoryFerries() {
 			return u == nullptr || u->team != t->team || u->GetTransporter() != nullptr;
 		}), riders.end());
 		const CCommandQueue& q = Doors::Queue(*t);
+		if (!ff.onTrip && CO::FindFerryGuard(q, [&](const Command& command) {
+			return command.GetID() == CMD_GUARD && command.GetNumParams() == 1 && command.GetParam(0) == static_cast<float>(ff.factory);
+		}, [](const Command& command) { return command.IsInternalOrder(); }) == CO::FerryGuard::Queued) continue;
 		const CCommandQueue& fq = fac->commandAI->commandQue;   // the build queue (Doors::Queue gives a factory's rally orders)
 		PK::FerryFacts facts;
 		facts.onTrip = ff.onTrip;

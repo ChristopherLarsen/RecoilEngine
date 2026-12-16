@@ -45,7 +45,6 @@ constexpr float LOOK_S = 0.5f;            // DESIGN (spc_cargo.lua H.Every(0.5))
 constexpr float FLIGHT_HEIGHT = 4;        // DESIGN (elmos, the height the fuel rules use; spc_cargo.lua)
 constexpr float EPS_FRAME = 1e-6f;        // DESIGN (spc_cargo.lua)
 constexpr int32_t UNLOAD_RINGS = 3;       // DESIGN (rings of footprint cells searched for a free spot; port 13-084)
-constexpr size_t QUEUE_LOOK = 64;         // DESIGN (orders looked at for refused loads; spc_cargo.lua)
 
 void SetBlocking(CUnit& u, bool on) {     // Spring.SetUnitBlocking(u, on, on, on)
 	if (on) u.SetCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
@@ -377,9 +376,7 @@ bool Carry::LoadRoom(const OrderIn& o) {
 	if (t == nullptr || c == nullptr || c->GetTransporter() == t) return true;
 	std::vector<int32_t> cands;
 	if (o.shift) {
-		size_t looked = 0;
 		for (const Command& q : t->commandAI->commandQue) {
-			if (looked++ >= QUEUE_LOOK) break;
 			// Pickup replaces a one-unit load with CUSTOM_PICKUP until the rider is in reach.
 			if ((q.GetID() != CMD_LOAD_UNITS && q.GetID() != Core::Orders::CUSTOM_PICKUP) || q.GetNumParams() != 1) continue;
 			const int32_t id = static_cast<int32_t>(q.GetParam(0));
@@ -597,10 +594,9 @@ void Carry::DropRefused() {   // drop the orders for units that do not fit
 		if (CUnit* u = Unit(t)) {
 			const std::set<int32_t> set = it->second;
 			std::vector<uint32_t> tags;
-			size_t looked = 0;
 			for (const Command& c : u->commandAI->commandQue) {
-				if (looked++ >= QUEUE_LOOK) break;
-				if (c.GetID() == CMD_LOAD_UNITS && c.GetNumParams() == 1 && set.count(static_cast<int32_t>(c.GetParam(0))) != 0) tags.push_back(c.GetTag());
+				if ((c.GetID() == CMD_LOAD_UNITS || c.GetID() == Core::Orders::CUSTOM_PICKUP) && c.GetNumParams() == 1
+						&& set.count(static_cast<int32_t>(c.GetParam(0))) != 0) tags.push_back(c.GetTag());
 			}
 			for (const uint32_t tag : tags) Order(*u, CMD_REMOVE, {static_cast<float>(tag)});
 			NoteRefused(t, static_cast<int32_t>(tags.size()), true);

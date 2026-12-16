@@ -35,6 +35,19 @@ inline FerryJoin FerryJoinOf(const FerryJoinFacts& f) {
 	return FerryJoin::None;
 }
 
+// 11-047: a shifted trip remains queued while the rider completes earlier player orders.
+// An internal steering step belongs to its parent and does not block the active guard.
+enum class FerryGuard { Missing, Queued, Active };
+template<class Queue, class IsGuard, class IsInternal>
+FerryGuard FindFerryGuard(const Queue& queue, IsGuard matches, IsInternal internal) {
+	bool queued = false;
+	for (const auto& order : queue) {
+		if (matches(order)) return queued ? FerryGuard::Queued : FerryGuard::Active;
+		if (!internal(order)) queued = true;
+	}
+	return FerryGuard::Missing;
+}
+
 // The joiner's route: the source's beacon, end and riders; its own trip state is new
 inline void JoinRoute(FerryRoute& dst, const FerryRoute& src) {
 	FerryRoute r;

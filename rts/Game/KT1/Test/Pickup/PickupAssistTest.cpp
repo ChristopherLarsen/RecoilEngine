@@ -35,6 +35,16 @@ KT1_CASE("PICKUP-RETRY", "13-075: a dropped boarding retries once in reach, unle
 	}
 }
 
+KT1_CASE("PICKUP-FERRY-QUEUE", "11-047 a shifted beacon waits behind player orders without expiring at four commands") {
+	const auto status = [](const std::vector<int>& queue) {
+		return Orders::FindFerryGuard(queue, [](int id) { return id == 7; }, [](int id) { return id == 0; });
+	};
+	KT1_CHECK(status({0, 7, 5}) == Orders::FerryGuard::Active);
+	KT1_CHECK(status({5, 7}) == Orders::FerryGuard::Queued);
+	KT1_CHECK(status({1, 2, 3, 4, 5, 7}) == Orders::FerryGuard::Queued);
+	KT1_CHECK(status({0, 1, 5}) == Orders::FerryGuard::Missing);
+}
+
 KT1_CASE("ASSIST-PAIR", "11-101: each land unit goes to the first transport with room that fits it; the rest walk") {
 	const auto all = [](int32_t, int32_t) { return true; };
 	const auto p = Pickup::PairAssist({{20, 1}, {10, 2}}, {7, 5, 6, 5, 8}, all);

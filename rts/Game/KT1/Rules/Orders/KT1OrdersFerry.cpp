@@ -37,7 +37,6 @@ namespace CO = Core::Orders;
 
 namespace {
 
-constexpr int GUARD_READ = 4;            // DESIGN (the Lua's Spring.GetUnitCommands(u, 4)): entries read for the guard order
 constexpr size_t UNLOAD_ONE = 1;         // DESIGN (ORD-007 R5): a lone unit is set down at the end point
 constexpr int POINT = 3;                 // DESIGN (engine fact): x, y, z
 
@@ -59,16 +58,6 @@ void Unload(CO::State& s, int t, const CO::FerryRoute& fr, size_t n, const CO::F
 		const float q[] = {fr.ex, fr.ey, fr.ez, p.dropRadius};
 		FerryOrder(s, t, CMD_UNLOAD_UNITS, q, 0);
 	}
-}
-
-// Lua: the guard order on the marker among the first four entries
-bool GuardsMarker(const CUnit* u, int marker) {
-	int n = 0;
-	for (const Command& c : u->commandAI->commandQue) {
-		if (n++ >= GUARD_READ) break;
-		if (c.GetID() == CMD_GUARD && c.GetNumParams() >= 1 && static_cast<int>(c.GetParam(0)) == marker) return true;
-	}
-	return false;
 }
 
 // GG.SpcCargo and the unit facts PlanFerry reads
@@ -104,14 +93,12 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 		if (!rq.empty() && rq.front().GetID() == CMD_LOAD_ONTO && rq.front().GetNumParams() == 1 && static_cast<int>(rq.front().GetParam(0)) == t) { ++boarding; return false; }
 		// UI-GAP-024 v6 R7: handed to the transport's pickup (sent straight to it, case I, or by a Load below): still boarding
 		if (pickup != nullptr && pickup->Loading(t, r)) { ++boarding; return false; }
-		return !GuardsMarker(u, fr.marker);
+		const auto guard = CO::FindFerryGuard(rq, [&](const Command& c) {
+			return c.GetID() == CMD_GUARD && c.GetNumParams() == 1 && c.GetParam(0) == static_cast<float>(fr.marker);
+		}, [](const Command& c) { return c.IsInternalOrder(); });
+		if (guard == CO::FerryGuard::Active) guarding.push_back(r);
+		return guard == CO::FerryGuard::Missing;
 	});
-	// UI-GAP-024 v4 R7: every rider still on its way counts, wherever it is: once the transport stops, each starts toward it
-	// within ferry_board_start, those still walking to the marker included (riders are kept ascending)
-	for (const CO::UnitId r : fr.riders) {
-		const CUnit* u = U(r);
-		if (u != nullptr && u->GetTransporter() == nullptr && GuardsMarker(u, fr.marker)) guarding.push_back(r);
-	}
 	const CCommandQueue& q = tr->commandAI->commandQue;
 	std::vector<CO::UnitId> carried;
 	for (const CUnit::TransportedUnit& tu : tr->transportedUnits) carried.push_back(tu.unit->id);
