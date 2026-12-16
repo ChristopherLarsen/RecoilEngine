@@ -62,7 +62,12 @@ void CLaserCannon::FireImpl(const bool scriptCall)
 	ProjectileParams params = GetProjectileParams();
 	params.pos = weaponMuzzlePos;
 	params.speed = dir * projectileSpeed;
-	params.ttl = mix(std::max(ttlreq, ttlmax), std::min(ttlreq, ttlmax), weaponDef->selfExplode);
+	// KT1 horizontal range is a map-plane eligibility check. The accepted
+	// endpoint can be farther away in 3D, especially for airborne units.
+	// Keep the effect through that endpoint without extending nearer hits.
+	params.ttl = (weaponDef->supcomRangeHorizontal && weaponDef->selfExplode)
+		? ttlreq
+		: mix(std::max(ttlreq, ttlmax), std::min(ttlreq, ttlmax), weaponDef->selfExplode);
 
 	WeaponProjectileFactory::LoadProjectile(params);
 }
