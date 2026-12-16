@@ -384,6 +384,10 @@ private:
 				}
 			}
 			host.Echo("replay delete " + name + (removed ? " true" : " nil (" + Path(file) + ")"));
+			if (!removed) {
+				host.Toast(T("replays.delete_failed", One(name)), OPENING);
+				return;
+			}
 			sel = 0;
 			Scan();
 			Render();
