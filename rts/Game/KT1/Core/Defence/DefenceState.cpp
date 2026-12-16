@@ -69,6 +69,12 @@ void DefenceState::DefenderCreated(int32_t unit, const std::vector<std::pair<int
 void DefenceState::DefenderGone(int32_t unit) {
 	defenders.erase(std::remove_if(defenders.begin(), defenders.end(),
 		[unit](const Defender& d) { return d.unit == unit; }), defenders.end());
+	sharedReady.erase(unit);
+	// Pending callbacks can outlive their source. Keep the event and its
+	// deadline, but release the unit ID before another unit inherits it.
+	for (Missile& m : missiles) if (m.launcher == unit) m.launcher = NONE;
+	for (Flare& f : flares) if (f.launcher == unit) f.launcher = NONE;
+	for (Charge& c : charges) if (c.launcher == unit) c.launcher = NONE;
 }
 
 void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld& world) {

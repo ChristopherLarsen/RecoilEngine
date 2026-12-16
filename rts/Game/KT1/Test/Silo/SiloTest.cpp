@@ -96,6 +96,27 @@ KT1_CASE("SILO-FLIGHT", "a missile's place is the straight line; an interceptor'
 	KT1_CHECK(!Hittable(m, 13, 3));
 }
 
+KT1_CASE("SILO-REUSE", "07-003: pending events do not credit or follow a recycled unit id") {
+	State s;
+	Missile& m = s.all[5];
+	m.owner = 5;
+	m.team = 2;
+	m.aim = Aim{6};
+	m.target = 6;
+	m.shot = Shot{5};
+	m.engageable = {{5, 1}, {6, 2}};
+	s.allIcpt[3].target = 5;  // a different ID space
+	s.allIcpt[3].by = 5;
+	s.waves.emplace_back().owner = 5;
+	s.redirectReady[5] = 101;
+	s.ReuseUnit(5);
+	KT1_CHECK(m.owner == -1 && m.team == 2 && m.target == 6 && m.aim && m.shot && m.shot->by == -1);
+	KT1_CHECK(s.allIcpt[3].by == -1 && s.allIcpt[3].target == 5 && s.waves.front().owner == -1);
+	KT1_CHECK(s.redirectReady.empty() && m.engageable.size() == 1 && m.engageable.count(6) == 1);
+	s.ReuseUnit(6);
+	KT1_CHECK(m.target == -1 && !m.aim && m.engageable.empty());
+}
+
 KT1_CASE("SILO-PURGE", "an ended missile stays while an interceptor of the step before names it") {
 	State s;
 	s.all[1].dead = 2; s.all[1].deadFrame = 5;

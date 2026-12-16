@@ -161,6 +161,7 @@ struct State {
 	}
 	const Def& Of(int32_t def) const;
 	void Purge(int32_t frame);   // forgets what ended before the step before and nothing follows any more
+	void ReuseUnit(int32_t unit);
 };
 
 float Dist(float ax, float az, float bx, float bz);

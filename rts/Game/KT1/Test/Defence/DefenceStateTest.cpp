@@ -137,6 +137,23 @@ KT1_CASE("DEF-HEALTH-TIERS", "07-026 CMB-015 v1 R4: no health dies on the first 
 	}
 }
 
+KT1_CASE("DEF-REUSE", "07-001/002: pending callbacks retain their deadline, not a recycled source id") {
+	DefenceState s = Make();
+	s.DefenderCreated(5, {{1, 1}});
+	s.sharedReady[5] = 80;
+	s.FlareCreated(1, 2, 5, 1);
+	s.ChargeCreated(2, 2, 5, 1);
+	s.ChargeCreated(3, 2, 6, 1);
+	s.MissileCreated(4, 1, 1, MissileKind::Rocket);
+	s.missiles.front().killAt = 12;
+	s.missiles.front().launcher = 5;
+	s.DefenderGone(5);
+	s.DefenderCreated(5, {{1, 1}});
+	KT1_CHECK(s.SharedReady(5) == 0 && s.defenders.size() == 1);
+	KT1_CHECK(s.missiles.front().killAt == 12 && s.missiles.front().launcher == NONE);
+	KT1_CHECK(s.flares.front().launcher == NONE && s.charges[0].launcher == NONE && s.charges[1].launcher == 6);
+}
+
 KT1_CASE("DEF-SAVE", "the missiles, guns and shared periods come back; a gun of another def and a cut chunk are refused") {
 	DefenceState s = Make();
 	s.DefenderCreated(5, {{1, 1}, {3, 2}});

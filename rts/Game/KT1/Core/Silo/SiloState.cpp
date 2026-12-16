@@ -15,6 +15,23 @@ const Def& State::Of(int32_t def) const {
 	return def >= 0 && static_cast<size_t>(def) < defs.size() ? defs[static_cast<size_t>(def)] : NONE;
 }
 
+// Unit IDs can be reused while an earlier event still holds the ID. Keep the
+// old event and its team, but never look up the replacement as its source.
+void State::ReuseUnit(int32_t unit) {
+	redirectReady.erase(unit);
+	for (auto& [id, m] : all) {
+		if (m.owner == unit) m.owner = -1;
+		if (m.target == unit) m.target = -1;
+		if (m.aim && m.aim->unit == unit) m.aim.reset();
+		if (m.shot && m.shot->by == unit) m.shot->by = -1;
+		m.engageable.erase(unit);
+	}
+	for (auto& [id, i] : allIcpt)
+		if (i.by == unit) i.by = -1;
+	for (Wave& wave : waves)
+		if (wave.owner == unit) wave.owner = -1;
+}
+
 void State::Purge(int32_t frame) {
 	std::erase_if(allIcpt, [frame](const auto& i) { return i.second.result != 0 && i.second.lastFrame < frame; });
 	std::erase_if(all, [this, frame](const auto& m) {
