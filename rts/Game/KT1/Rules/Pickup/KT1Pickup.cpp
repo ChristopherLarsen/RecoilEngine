@@ -487,7 +487,8 @@ void Pickup::Step(int32_t id, int32_t f) {
 		if (f % state.values.creepEvery != 0) return;
 		for (const PK::Member& m : state.jobs[id].seq) {
 			CUnit* c = Doors::Unit(m.unit);
-			if (m.way != PK::WALK || c == nullptr || c->GetTransporter() != nullptr || OurMoveFront(*c, m)) continue;
+			// A queued handoff changes the retry phase, not how the rider approaches the ferry.
+			if (m.Travel() != PK::WALK || c == nullptr || c->GetTransporter() != nullptr || OurMoveFront(*c, m)) continue;
 			Doors::Goal(*c, t->pos.x, CGround::GetHeightReal(t->pos.x, t->pos.z), t->pos.z, reach * state.values.creepShare);
 		}
 		return;
