@@ -88,6 +88,7 @@ public:
 	// with id % mod == rem. dropDead: a destroyed record goes as soon as its unit is gone.
 	void Sweep(int a, std::span<const int> group, int mod, int rem, bool dropDead, const Units& units, std::vector<Candidate>& out) const;
 	void Drop(int a, int u);
+	void Suppress(int a, int u);   // Never: remove the current occupant's record and mobile marker
 	// unit u was destroyed; sees: army a saw it then (its record goes), else its record is marked dead
 	void Died(int a, int u, bool sees);
 	void Unwatch(int u);                   // given: no army watches it until it is seen again

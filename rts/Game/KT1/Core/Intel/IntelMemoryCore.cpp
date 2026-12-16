@@ -138,6 +138,19 @@ void Memory::Drop(int a, int u) {
 	if (it != armies.end() && it->second.records.erase(u) != 0) ++it->second.recordVersion;
 }
 
+void Memory::Suppress(int a, int u) {
+	const auto it = armies.find(a);
+	if (it == armies.end()) return;
+	Army& army = it->second;
+	army.watched.erase(u);
+	const auto record = army.records.find(u);
+	if (record != army.records.end() && !record->second.dead) {
+		army.records.erase(record);
+		++army.recordVersion;
+	}
+	if (army.marks.erase(u) != 0) ++army.markVersion;
+}
+
 void Memory::Died(int a, int u, bool sees) {
 	const auto found = armies.find(a);
 	if (found == armies.end()) return;

@@ -121,6 +121,23 @@ KT1_CASE("INTMEM-ANONYMOUS", "12-037/045: radar alone cannot seed an identified 
 	KT1_CHECK_EQ(copies.size(), size_t(1));
 }
 
+KT1_CASE("INTMEM-SUPPRESS", "Never suppresses a structure and mobile markers for just one observer") {
+	World w;
+	Memory m;
+	w.Put(5, 1, 100, 200);
+	KT1_CHECK(m.Reveal(0, 5, w) && m.Reveal(2, 5, w));
+	m.Watch(0, 5, true);
+	m.OnChange(0, 7, To(Seen::Contact, Seen::None, true, true), w);
+	m.Suppress(0, 5);
+	m.Suppress(0, 7);
+	m.Structures(0, ARMY0, w);
+	KT1_CHECK(Of(m, 0, 5) == nullptr && Of(m, 2, 5) != nullptr);
+	KT1_CHECK(m.Marks(0) && m.Marks(0)->empty());
+	m.Died(2, 5, false);
+	m.Suppress(2, 5);
+	KT1_CHECK(Of(m, 2, 5) && Of(m, 2, 5)->dead);
+}
+
 KT1_CASE("INTMEM-REVEAL", "civilian reveal seeds a one-time snapshot without giving persistent sight") {
 	World w;
 	Memory m;

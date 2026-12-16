@@ -57,6 +57,12 @@ struct SupComGhostsAccess {
 		d->UnitLeftLos(unit, allyTeam);
 	}
 
+	static void Hide(int allyTeam, const CUnit* unit) {
+		// A Never override clears the same live ghost as a re-sighting, without a simulation event.
+		CUnitDrawerData* d = Data();
+		if (ValidAllyTeam(d, allyTeam)) d->UnitEnteredLos(unit, allyTeam);
+	}
+
 	// the list and index holding the ghost of unitID for allyTeam, or nullptr
 	static GhostList* Find(CUnitDrawerData* d, int allyTeam, int unitID, int& index) {
 		if (!ValidAllyTeam(d, allyTeam))
@@ -134,6 +140,7 @@ bool SupComGhosts::LuaOwned()
 
 void SupComGhosts::SetOwned(bool owned) { luaOwned = owned; }
 void SupComGhosts::Reveal(int allyTeam, const CUnit* unit, int fromAllyTeam) { SupComGhostsAccess::Reveal(allyTeam, unit, fromAllyTeam); }
+void SupComGhosts::Hide(int allyTeam, const CUnit* unit) { SupComGhostsAccess::Hide(allyTeam, unit); }
 bool SupComGhosts::Remove(int allyTeam, int unitID) { return LuaOwned() && SupComGhostsAccess::Remove(allyTeam, unitID); }
 bool SupComGhosts::Share(int fromAllyTeam, int toAllyTeam, int unitID) { return LuaOwned() && SupComGhostsAccess::Share(fromAllyTeam, toAllyTeam, unitID); }
 

@@ -18,6 +18,7 @@
 //   Spring.KT1.Intel.Defs{[defID] = {floater, jam, canMove, hover, radarStealth}}   hover: motion class hover (absent: the hull test, def floater)
 //   Spring.KT1.Intel.Group(a, {ally teams of a's group, a included})
 //   Spring.KT1.Intel.UnitFlags(u, cloak, fake)                              a fake unit is skipped (Lua decides it)
+//   Spring.KT1.Intel.SetVisibility(u, "focus"|"allies"|"enemies"|"neutrals", "always"|"never"|"intel"|"default")
 //   Spring.KT1.Intel.Forget(u)                                              a unit died: its states start over
 //   Spring.KT1.Intel.Turn(a)                                                army turns on: until the next call only army a (-1: none) decides
 //                                                                           the units visited this frame (a new or given unit: every army);
@@ -58,6 +59,9 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
+#include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
+#include "Game/KT1/Rules/Intel/Visibility.h"
+#include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include clear a hidden structure from the drawer
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
 #include "Lua/LuaHandle.h"
@@ -111,6 +115,7 @@ public:
 		LuaPushRawNamedCFunc(L, "Defs", LDefs);
 		LuaPushRawNamedCFunc(L, "Group", LGroup);
 		LuaPushRawNamedCFunc(L, "UnitFlags", LUnitFlags);
+		LuaPushRawNamedCFunc(L, "SetVisibility", LSetVisibility);
 		LuaPushRawNamedCFunc(L, "Forget", LForget);
 		LuaPushRawNamedCFunc(L, "Turn", LTurn);
 		LuaPushRawNamedCFunc(L, "Run", LRun);
@@ -229,13 +234,14 @@ private:
 		// 11-115: stealth an installed upgrade granted (the def has none of its own): on while its toggle is on
 		const bool grantStealth = Toggles::Active() && !Toggles::Test(u->id, Core::Toggles::Cap::Stealth)
 			&& Toggles::Allowed(u->id, Core::Toggles::Cap::Stealth) && Toggles::Working(u->id, Core::Toggles::Cap::Stealth);
-		const bool skipOn = SkipOn();
+		const int modes = Visibility::Read(u->modParams);
+		const bool skipOn = modes < 0 && SkipOn();
 		// KT1 hook: INTEL_RadarStealth (12-027), INTEL_SonarStealth (12-030): cache the effective flags, including grants.
 		const Core::IntelDetect::Target target{sub, sub || (rules.sonarShips && OnWaterSurface(u, df)), r.cloak,
 			(df.radarStealth && stealth) || grantStealth, (df.sonarStealth && stealth) || grantStealth};
 		for (auto& p : armies) {
 			const int a = p.first;
-			if (a < 0 || a >= int(fieldOwners.size()) || a == gaia || a == owner) continue;
+			if (a < 0 || a >= int(fieldOwners.size()) || a == gaia || (a == owner && modes < 0)) continue;
 			if (turns && !fresh && a != turn) continue;            // army turns: the others wait for theirs
 			Army& ar = p.second;
 			const std::vector<int>& g = ar.group;
@@ -243,8 +249,12 @@ private:
 			bool also;
 			uint8_t channels = 0;
 			St& s = StOf(ar, u->id);
-			// PARITY:02-031 a neutral (Gaia) unit is shown to every army with no intel test, as the original renders neutrals
-			const bool ally = owner == gaia || InGroup(g, owner);
+			// Resolve on the observer's army, never the local client's focus in synced code.
+			using Viz = Core::Visibility::Mode;
+			const bool allied = owner == a || InGroup(g, owner);
+			const auto relation = Core::Visibility::For(owner == a, owner == gaia || u->IsNeutral(), allied);
+			const Viz mode = modes < 0 ? Viz::Default : Core::Visibility::Get(static_cast<uint8_t>(modes), relation);
+			const bool ally = mode == Viz::Always || (mode == Viz::Default && (owner == gaia || allied));
 			Memo* m = nullptr;
 			unsigned char bits = 0;
 			bool verify = false;                                   // supcomexactverify: a skip decided in full, then checked
@@ -264,7 +274,7 @@ private:
 				}
 				++nDecide;
 			}
-			if (d == markerDef) {
+			if (d == markerDef || mode == Viz::Never) {
 				now = ST_NONE; also = false;                            // 12-061: a sight source never creates a contact
 			} else if (ally) {
 				now = ST_SEEN; also = true;                              // an ally's unit
@@ -302,11 +312,16 @@ private:
 				now = seen ? ST_SEEN : (contact ? ST_CONTACT : ST_NONE);
 				also = seen && contact;
 			}
-			const bool first = !s.set, change = first || s.now != now;
-			if (s.Update(now, also, channels, f)) {   // a first visit sends every army, none too (Lua sets the LOS mask then)
+			const bool hideGhost = mode == Viz::Never && (u->losStatus[a] & LOS_PREVLOS) != 0;
+			const bool first = !s.set, change = first || s.now != now || hideGhost;
+			if (s.Update(now, also, channels, f) || hideGhost) {   // a first visit sends every army, none too (Lua sets the LOS mask then)
 				ev.push_back(u->id); ev.push_back(a); ev.push_back(now + ALSO * (also ? 1 : 0));
 				if (los != Los::Off) {
-					const int code = change ? LosApply(u, a, now, first, df.canMove, los == Los::On) : -1;
+					const int code = change ? LosApply(u, a, now, first, df.canMove || mode == Viz::Never, los == Los::On) : -1;
+					if (mode == Viz::Never && los == Los::On) {
+						if (auto* memory = IntelMemoryApi::Get()) memory->Suppress(a, u->id);
+						SupComGhosts::Hide(a, u);
+					}
 					if (los == Los::Check || rules.losVerify) lcode.push_back(code);
 				}
 			}
@@ -389,6 +404,31 @@ private:
 		lua_getfield(L, 1, "rate"); q.rate = lua_isnumber(L, -1) ? lua_toint(L, -1) : 1; lua_pop(L, 1);
 		r->NativeRules(q);
 		return 0;
+	}
+
+	static int LSetVisibility(lua_State* L) {
+		Intel* r = SyncedSelf(L);
+		if (r == nullptr || r->los != Los::On || !CLuaHandle::GetHandleFullCtrl(L)) return 0;
+		const int id = luaL_checkint(L, 1);
+		if (id < 0 || static_cast<size_t>(id) >= unitHandler.MaxUnits()) return 0;
+		CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->unitDef->id == r->markerDef || r->Rec(id).fake) return 0;
+		static const char* const relations[] = {"focus", "allies", "enemies", "neutrals", nullptr};
+		static const char* const values[] = {"default", "always", "never", "intel", nullptr};
+		const auto relation = static_cast<Core::Visibility::Relation>(luaL_checkoption(L, 2, nullptr, relations));
+		const auto mode = static_cast<Core::Visibility::Mode>(luaL_checkoption(L, 3, nullptr, values));
+		const uint8_t old = static_cast<uint8_t>(std::max(0, Visibility::Read(u->modParams)));
+		const uint8_t next = Core::Visibility::Set(old, relation, mode);
+		if (next != old) {
+			auto& param = u->modParams[Visibility::KEY];
+			param.los = LuaRulesParams::RULESPARAMLOS_PRIVATE;
+			param.value = static_cast<float>(next);
+			r->Rec(id).seen = false;
+			for (auto& entry : r->armies) r->StOf(entry.second, id) = St{};
+			r->ForgetMemo(id);
+		}
+		lua_pushboolean(L, true);
+		return 1;
 	}
 
 	static int LDefs(lua_State* L) {

@@ -20,6 +20,7 @@ namespace SupComGhosts {
 	void SetOwned(bool owned);
 	/// Show a live building as remembered without granting the observer sight.
 	void Reveal(int allyTeam, const CUnit* unit, int fromAllyTeam);
+	void Hide(int allyTeam, const CUnit* unit);
 	bool Remove(int allyTeam, int unitID);
 	bool Share(int fromAllyTeam, int toAllyTeam, int unitID);
 

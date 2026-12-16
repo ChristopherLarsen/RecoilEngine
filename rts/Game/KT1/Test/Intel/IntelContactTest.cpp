@@ -8,8 +8,24 @@
 
 #include "Game/KT1/Core/Intel/IntelContact.h"
 #include "Game/KT1/Core/Intel/IntelDetectState.h"
+#include "Game/KT1/Core/Intel/Visibility.h"
 
 using namespace KT1::Core::IntelDetect;
+
+KT1_CASE("INTEL-RELATION-VIS", "02-031: focus, neutral, ally and enemy can choose independent modes") {
+	namespace V = KT1::Core::Visibility;
+	auto modes = V::Set(0, V::Relation::Focus, V::Mode::Never);
+	modes = V::Set(modes, V::Relation::Enemies, V::Mode::Always);
+	modes = V::Set(modes, V::Relation::Neutrals, V::Mode::Intel);
+	KT1_CHECK(V::Get(modes, V::For(true, true, true)) == V::Mode::Never);
+	KT1_CHECK(V::Get(modes, V::For(false, true, true)) == V::Mode::Intel);
+	KT1_CHECK(V::Get(modes, V::For(false, false, true)) == V::Mode::Default);
+	KT1_CHECK(V::Get(modes, V::For(false, false, false)) == V::Mode::Always);
+	modes = V::Set(modes, V::Relation::Allies, V::Mode::Never);
+	modes = V::Set(modes, V::Relation::Enemies, V::Mode::Default);
+	KT1_CHECK(V::Get(modes, V::Relation::Allies) == V::Mode::Never);
+	KT1_CHECK(V::Get(modes, V::Relation::Enemies) == V::Mode::Default);
+}
 
 KT1_CASE("INTEL-SELFSTEALTH", "12-013 own radar or sonar stealth hides the unit from that sensor only; a field still hides it") {
 	KT1_CHECK(RadarOk(false, false, false, false));          // nothing hides it

@@ -14,6 +14,7 @@
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
+#include "Game/KT1/Rules/Intel/Visibility.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
@@ -65,6 +66,16 @@ bool Allied(int a, int b) {   // an ally team's relation is read through its fir
 	};
 	const int ta = first(a), tb = first(b);
 	return ta != NONE && tb != NONE && teamHandler.AlliedTeams(tb, ta) && teamHandler.AlliedTeams(ta, tb);
+}
+
+bool Suppressed(const CUnit* unit, int observer) {
+	if (unit == nullptr) return false;
+	const int modes = Visibility::Read(unit->modParams);
+	if (modes < 0) return false;
+	const int owner = unit->allyteam;
+	const bool neutral = owner == teamHandler.GaiaAllyTeamID() || unit->IsNeutral();
+	const auto relation = Core::Visibility::For(owner == observer, neutral, Allied(observer, owner));
+	return Core::Visibility::Get(static_cast<uint8_t>(modes), relation) == Core::Visibility::Mode::Never;
 }
 
 float MapX() { return static_cast<float>(mapDims.mapx * SQUARE_SIZE); }
@@ -445,6 +456,10 @@ void IntelCoverage::AllyTakes(int32_t army, int32_t from, int32_t unit, bool dea
 	if (dead) { notes.push_back({true, army, unit, from}); return; }
 	CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return;
+	if (Suppressed(u, army)) {
+		IntelMemoryApi::Get()->Suppress(army, unit);
+		return;
+	}
 	const IC::Seen current = state.Remember(army, unit);
 	if (current == IC::Seen::Sight) return;
 	IntelDetectApi::SeenBefore(u, army, current == IC::Seen::Contact);
@@ -520,7 +535,7 @@ void IntelCoverage::OnState(int32_t army, int32_t unit, const FC::Row& row, IC::
 	c.before = static_cast<Core::IntelMemory::Seen>(was);
 	c.now = static_cast<Core::IntelMemory::Seen>(now);
 	c.track = d.canMove && state.fakeOf.count(unit) == 0;
-	c.markers = state.values[V::LastKnownFade] > 0;
+	c.markers = state.values[V::LastKnownFade] > 0 && !Suppressed(unitHandler.GetUnit(unit), army);
 	c.x = row.px; c.z = row.pz;
 	c.frame = f;
 	IntelMemoryApi::Get()->OnChange(army, unit, c, *IntelMemoryApi::UnitReads());
