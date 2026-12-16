@@ -100,6 +100,41 @@ KT1_RATE_CASE("INTF-INT-005-R1", "CMD-010-I: moved 3.2 (under 5.25) the disc sta
 	KT1_CHECK_EQ(s.stamps, 2);
 }
 
+KT1_CASE("INTF-REDRAW-PHASE", "CMD-010-I: all six source phases redraw at the interval after an immediate initial stamp") {
+	Rules r = Sf(30, false);
+	r.steps.FG = 6;
+	for (int id = 0; id < r.steps.FG; ++id) {
+		Stamped s;
+		float x, z;
+		Stamp(r, s, 4.4f, 4.4f, 21.0f, 3108, CELL, x, z);
+		for (int f = 3112; f <= 3132; ++f) {
+			if (f % r.steps.FG == id || PendingRedraw(r, s, id) == f)
+				Stamp(r, s, 7.6f, 4.4f, 21.0f, static_cast<float>(f), CELL, x, z);
+			KT1_CHECK_EQ(x, f == 3132 ? 7.6f : 4.4f);
+		}
+		KT1_CHECK_EQ(s.stamps, 2);
+		KT1_CHECK_EQ(PendingRedraw(r, s, id), -1);
+	}
+}
+
+KT1_CASE("INTF-STOP-LAG", "a source stopping after a cell change must finish both delayed samples before settling") {
+	Steps st; st.lagE = 6; st.lagL = 12;
+	Shots shots;
+	Stamped stamp; stamp.fresh = 1;
+	float x, z;
+	Shot(st, shots, 4.4f, 4.4f, CELL, 0, x, z);
+	Shot(st, shots, 7.6f, 4.4f, CELL, 6, x, z);
+	KT1_CHECK(!VisionSettled(stamp, shots));
+	KT1_CHECK_EQ(x, 4.5f);
+	Shot(st, shots, 7.6f, 4.4f, CELL, 12, x, z);
+	KT1_CHECK(!VisionSettled(stamp, shots));
+	KT1_CHECK_EQ(x, 7.5f);
+	KT1_CHECK_EQ(shots.lcx, 4.5f);
+	Shot(st, shots, 7.6f, 4.4f, CELL, 18, x, z);
+	KT1_CHECK(VisionSettled(stamp, shots));
+	KT1_CHECK_EQ(shots.lcx, 7.5f);
+}
+
 KT1_RATE_CASE("INTF-INT-005-R1-DIST", "moving past a quarter of the radius restamps at once; a radius change restamps") {
 	const Rules r = Sf(testCase.StepsPerSecond(), false);
 	Stamped s;

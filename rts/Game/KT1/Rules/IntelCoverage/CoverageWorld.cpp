@@ -385,14 +385,11 @@ void IntelCoverage::DrawField(int32_t f, int32_t unit, size_t k, IC::Field& fiel
 // F.TurnAlly: the ally team whose turn the step's reference tick is; NONE: nobody's
 int32_t IntelCoverage::TurnArmy(int32_t f) {
 	if (turns.empty()) {
-		std::vector<int32_t> seen;
 		for (int t = 0; t < teamHandler.ActiveTeams(); ++t) {
 			if (teamHandler.Team(t) == nullptr) continue;
-			const int a = teamHandler.AllyTeam(t);
-			const bool again = std::find(seen.begin(), seen.end(), a) != seen.end();
-			turns.push_back(a != gaia && !again ? a : NONE);
-			seen.push_back(a);
+			IC::AddArmyTurn(turns, teamHandler.AllyTeam(t), teamHandler.Team(t)->gaia);
 		}
+		if (turns.empty()) return NONE;
 	}
 	return turns[(f / state.plan.RT) % static_cast<int32_t>(turns.size())];
 }

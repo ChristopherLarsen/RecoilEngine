@@ -16,6 +16,9 @@ namespace KT1::Core::IntelCoverage {
 
 constexpr int32_t NONE = -1;   // DESIGN: no unit, no army
 
+// One tick per army, including passive armies. Gaia is the engine's world team.
+void AddArmyTurn(std::vector<int32_t>& turns, int32_t allyTeam, bool gaia);
+
 class UnitList {
 public:
 	virtual ~UnitList() = default;

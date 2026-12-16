@@ -99,12 +99,25 @@ struct Stamped {
 };
 void Stamp(const Rules& r, Stamped& s, float x, float z, float rE, float f, float c, float& ox, float& oz);
 
+// A new unit's initial stamp can be off its normal facts phase. When a
+// cell crossing is held until the interval, do not add another slice wait.
+inline int32_t PendingRedraw(const Rules& r, const Stamped& s, int32_t unit) {
+	if (r.restampOnCell || r.redrawFraction <= 0 || !s.has || s.fresh != 0 || r.steps.FG <= 1 || r.steps.ri <= 0) return -1;
+	const int32_t due = static_cast<int32_t>(s.f) + r.steps.ri;
+	return due % r.steps.FG == unit % r.steps.FG ? -1 : due;
+}
+
 // The shot record (VI.Shot): the place detection uses, lagE steps old (scx, scz), and the leaving point, lagL old (lcx, lcz).
 struct Shots {
 	std::vector<float> hf, hx, hz;
 	bool hasC = false; float c = 0, g = 0, scx = 0, scz = 0, lcx = 0, lcz = 0;
 };
 void Shot(const Steps& st, Shots& s, float x, float z, float c, float f, float& ox, float& oz);
+
+// Even a stationary source needs to drain its entering and leaving samples.
+inline bool VisionSettled(const Stamped& stamp, const Shots& shots) {
+	return stamp.fresh != 0 && shots.hf.size() <= 1;
+}
 
 // CMD-010 v6 R8 (VI.Reach): the radius in whole cells, as a length.
 inline float Reach(float radius, float MU, float c) { return std::floor(radius * MU / c + static_cast<float>(1e-9)) * c; }

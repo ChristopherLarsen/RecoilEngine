@@ -10,6 +10,13 @@
 
 namespace KT1::Core::IntelCoverage {
 
+void AddArmyTurn(std::vector<int32_t>& turns, int32_t allyTeam, bool gaia) {
+	if (gaia) return;
+	// Allied teams share detection but still count towards the grid period.
+	const bool shared = std::find(turns.begin(), turns.end(), allyTeam) != turns.end();
+	turns.push_back(shared ? NONE : allyTeam);
+}
+
 void SlotBook::Reset(size_t maxUnits) {
 	*this = SlotBook{};
 	pos.assign(maxUnits, 0);

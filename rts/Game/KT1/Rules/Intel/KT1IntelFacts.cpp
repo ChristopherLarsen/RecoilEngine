@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <set>
 #include <utility>
 #include "Game/KT1/Core/Intel/IntelFactsCore.h"
 #include "Game/KT1/Core/Intel/IntelReasons.h"
@@ -94,6 +95,7 @@ public:
 		units.assign(unitHandler.MaxUnits(), Unit{});
 		srcs.assign(unitHandler.MaxUnits(), Src{});
 		slots.clear();
+		redraws.clear();
 	}
 
 	// after Start on load: everything int_coverage handed it (Init's cfg included: int_coverage does not call Init again after a
@@ -105,6 +107,13 @@ public:
 		C::State got;
 		if (!C::LoadState(got, in) || got.units.size() != units.size()) return false;   // per unit id: the same unit limit
 		static_cast<C::State&>(*this) = std::move(got);
+		redraws.clear();
+		for (int u = 0; u < (int)srcs.size(); ++u) {
+			auto& s = srcs[u];
+			if (!s.present || !s.hasV || !s.hasDr) continue;
+			if (!C::VisionSettled(s.st, s.sh)) s.calm = false;
+			ScheduleRedraw(u, s.st, -1);
+		}
 		return true;
 	}
 
@@ -199,6 +208,7 @@ public:
 			const int i = part ? cand[ci] : ci + 1;
 			if (i >= 1 && i < (int)slots.size()) Candidate(i, f, FG, ff, stamp, all0, false, nullptr, counts);
 		}
+		RedrawDue(frame, stamp);
 		EndRun(all0, stamp);
 		out = nullptr;
 		return true;
@@ -292,6 +302,28 @@ private:
 		} else if (c.trail) { SupComIntIndex::FreeC("radar_leave", a, u); c.trail = false; }
 	}
 
+	// Derived from saved stamps. An earlier stamp may have been superseded
+	// or its unit id reused by the time its deadline comes around.
+	std::set<std::pair<int, int>> redraws;
+	void ScheduleRedraw(int u, const C::Stamped& st, int frame) {
+		const int due = C::PendingRedraw(cfg.rules, st, u);
+		if (due > frame) redraws.emplace(due, u);
+	}
+	void RedrawDue(int frame, int stamp) {
+		while (!redraws.empty() && redraws.begin()->first <= frame) {
+			const auto [due, u] = *redraws.begin();
+			redraws.erase(redraws.begin());
+			Src& s = srcs[u];
+			if (due != frame || !s.present || !s.hasV || !s.hasDr || C::PendingRedraw(cfg.rules, s.st, u) != frame) continue;
+			const int j = units[u].slot;
+			if (j < 1 || j >= (int)slots.size() || slots[j].u != u || !slots[j].hasRow) continue;
+			// Use the last sampled facts. Do not advance growth, sensors or
+			// detection a second time by running a full extra candidate.
+			const auto& row = slots[j].row;
+			if (s.slotA == row.own) DrawVision(s, u, row.own, row.px, row.pz, false, (float)frame, stamp, false);
+		}
+	}
+
 	// the vision part of one source; returns whether its circle was redrawn (int_prof's shot count)
 	bool Vision(Src& s, int u, int a, float x, float z, bool liveV, bool landed, bool air, bool sub, bool all0, float f,
 	            int stamp, bool shadow, lua_State* L, int EV, int& nEv) {
@@ -310,9 +342,15 @@ private:
 			s.rda = NONE;
 		}
 		if (!s.hasDr) return false;
+		return DrawVision(s, u, a, x, z, all0, f, stamp, shadow);
+	}
+
+	bool DrawVision(Src& s, int u, int a, float x, float z, bool all0, float f, int stamp, bool shadow) {
+		const C::Rules& R = cfg.rules;
 		const float cell = R.cell;
 		float qx, qz;
 		C::Stamp(R, s.st, x, z, s.dr * R.geo.MU, f, cell, qx, qz);
+		if (out != nullptr && s.st.fresh == 0) ScheduleRedraw(u, s.st, static_cast<int>(f));
 		const float kx = C::Floor(qx / cell), kz = C::Floor(qz / cell);
 		const bool k0 = !all0 && s.slotA == a;
 		if (k0 && s.sh.hf.size() == 1 && s.sh.hasC && s.sh.c == cell && s.hasRk && s.rkx == kx && s.rkz == kz && s.rdr == s.dr && s.rda == a) {
@@ -445,7 +483,7 @@ private:
 		const bool other = s.nv || s.anySens;
 		un.nv = other;
 		// DESIGN: a growing circle never settles; the calm skip reads no switch change (design note, 12-066)
-		s.calm = !other && un.built && !carried && !Flag(cfg.cloak, row.def) && !Flag(cfg.grow, row.def) && s.hasDr && s.st.fresh != 0;
+		s.calm = !other && un.built && !carried && !Flag(cfg.cloak, row.def) && !Flag(cfg.grow, row.def) && s.hasDr && C::VisionSettled(s.st, s.sh);
 	}
 
 	void Sweep(int stamp) {                                                // all0: circles not written this pass (VI.Sweep)

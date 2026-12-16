@@ -46,6 +46,20 @@ KT1_CASE("INTCOV-PLAN", "the periods of the production values at 30 steps a seco
 	KT1_CHECK(!Plan::From(off, 30).production);
 }
 
+KT1_CASE("INTCOV-ARMY-TURNS", "two armies at 30 Hz get a six-frame grid regardless of Gaia") {
+	const Plan p = Plan::From(Production(), 30);
+	std::vector<int32_t> turns;
+	AddArmyTurn(turns, 0, false);
+	AddArmyTurn(turns, 2, true);
+	AddArmyTurn(turns, 1, false);
+	KT1_CHECK_EQ(turns.size() * p.RT, size_t(6));
+	KT1_CHECK_EQ(turns.at(0), 0);
+	KT1_CHECK_EQ(turns.at(1), 1);
+	AddArmyTurn(turns, 1, false);
+	KT1_CHECK_EQ(turns.size() * p.RT, size_t(9));
+	KT1_CHECK_EQ(turns.back(), NONE);
+}
+
 KT1_CASE("INTCOV-SLOTS", "a dead unit leaves a hole and the next new unit takes it; phase lists follow") {
 	SlotBook b;
 	Units u;
