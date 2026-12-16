@@ -106,6 +106,22 @@ KT1_CASE("FRONT-SETUP", "slots, occupants, teams, maps and what is remembered") 
 	KT1_CHECK(std::string(NextAiName("Ingot")) == "Anvil" && std::string(NextAiName("?")) == "Beacon");
 }
 
+KT1_CASE("FRONT-COLOURS", "20-058: activating open slots preserves other armies' selected colours") {
+	const auto c = Maps();
+	Setup s(c, SkirmishOptions(false));
+	s.cfg = s.Fresh("Flat 0.0.3");
+	s.SetOccupant(1, "Open");
+	s.SetOccupant(3, "Remote");
+	s.cfg.slots[3].colour = 2;
+	s.SetOccupant(1, "AI Normal");
+	KT1_CHECK(s.cfg.slots[3].colour == 2 && s.cfg.slots[1].colour == 3);
+	s.SetOccupant(2, "Remote");
+	KT1_CHECK(s.cfg.slots[2].colour == 4 && s.cfg.slots[1].colour == 3);
+	s.cfg.slots[1].colour = 1;
+	const auto restored = s.Restore(s.cfg.ToValue());
+	KT1_CHECK(restored && restored->slots[0].colour == 1 && restored->slots[1].colour == 3 && restored->slots[3].colour == 2);
+}
+
 KT1_CASE("FRONT-CHECK", "why a match cannot start") {
 	const auto c = Maps();
 	Setup s(c, SkirmishOptions(false));

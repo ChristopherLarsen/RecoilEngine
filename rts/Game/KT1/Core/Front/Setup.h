@@ -9,6 +9,8 @@
 #include "Options.h"
 #include "../MatchStart/StartLayout.h"
 
+#include <array>
+
 namespace KT1::Core::Front {
 
 constexpr int MOST_ARMIES = 8;
@@ -161,17 +163,23 @@ public:
 		for (const auto& o: options) if (const auto v = old.options.find(o.key); v != old.options.end()) c.options[o.key] = v->second;
 		Defaults(c);
 		if (!me) c.slots[0].kind = "me";
+		ResolveColours(c, me ? nullptr : &c.slots[0]);
 		return c;
 	}
 	void ResizeSlots() {
 		const int n = SlotCount(cfg.map);
+		bool relocated = false;
 		while (cfg.Count() > n) {
 			const bool me = cfg.slots.back().kind == "me";
 			cfg.slots.pop_back();
-			if (me) cfg.slots[0].kind = "me";   // the player never loses their slot to a smaller map
+			if (me) {
+				relocated = true;
+				cfg.slots[0].kind = "me";   // the player never loses their slot to a smaller map
+			}
 		}
 		while (cfg.Count() < n) cfg.slots.push_back(NewSlot(cfg.Count() + 1, "open"));
 		for (auto& s: cfg.slots) if (s.start == 0) s.start = 1;
+		ResolveColours(cfg, relocated ? &cfg.slots[0] : nullptr);
 	}
 	// "Me" takes another slot on purpose and opens the old one; the player's own slot is not switched away
 	void SetOccupant(int i, const std::string& label) {
@@ -180,6 +188,7 @@ public:
 		if (label == "Me") for (auto& o: cfg.slots) if (o.kind == "me" && &o != &s) o.kind = "open";
 		s.kind = label == "Me" ? "me" : label == "Remote" ? "human" : label == "Open" ? "open" : label == "Closed" ? "closed" : "ai";
 		if (s.kind == "ai") s.difficulty = label == "AI Cheating" ? "cheating" : "normal";
+		ResolveColours(cfg, &s);
 		AutoTeams(cfg.Option("auto_teams"));
 	}
 	void AutoTeams(const std::string& mode) {
@@ -232,6 +241,25 @@ public:
 	const std::vector<OptionRow>& Options() const { return options; }
 
 private:
+	// Open slots don't reserve colours. Preserve existing armies' picks when a slot joins or a saved setup has duplicates.
+	static void ResolveColours(Config& c, Slot* joining = nullptr) {
+		std::array<bool, MOST_ARMIES + 1> used{};
+		const auto reserve = [&](Slot& s) {
+			if (!s.Army()) return;
+			if (s.colour < 1 || s.colour > MOST_ARMIES || used[s.colour]) s.colour = 0;
+			else used[s.colour] = true;
+		};
+		for (auto& s: c.slots) if (&s != joining) reserve(s);
+		if (joining) reserve(*joining);
+		for (auto& s: c.slots) {
+			if (!s.Army() || s.colour != 0) continue;
+			for (int i = 1; i <= MOST_ARMIES; ++i) if (!used[i]) {
+				used[i] = true;
+				s.colour = i;
+				break;
+			}
+		}
+	}
 	// PARITY:15-055 the original's positional auto teams: the armies by their start position's side of the map's middle
 	// (top vs bottom, left vs right) or by their slot number (odd vs even), into teams 1 and 2 (DESIGN: the two teams)
 	void SideTeams(const std::string& mode) {
