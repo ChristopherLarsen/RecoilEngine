@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/Placement/PlacementSite.h"
 #include "Game/KT1/Core/Placement/PlacementKinds.h"
 #include "Game/KT1/Test/KT1Test.h"
+#include "Game/KT1/Rules/Common/DepositRows.h"
 
 #include <limits>
 #include <string>
@@ -13,6 +14,21 @@
 namespace {
 
 using namespace KT1::Core::Placement;
+
+KT1_CASE("PLACEMENT-DEPOSIT-ROWS", "02-064/066: preserve deposit dimensions without creating malformed sites") {
+	KT1::Data::Node root;
+	std::string error;
+	KT1_CHECK(KT1::Data::ReadObject(R"({"points":[[32,48],[null,12],[64,96,4,2],[0,2,-1,1]],"hydrocarbon":[[128,192,2,2]]})", root, error));
+	std::vector<Deposit> mass, hydro;
+	KT1::MatchFacts::AppendDeposits(mass, root.Find("points"));
+	KT1::MatchFacts::AppendDeposits(hydro, root.Find("hydrocarbon"));
+	KT1_CHECK(mass.size() == 2 && mass[0].nx == 0 && mass[0].x == 32 && mass[1].nx == 4 && mass[1].nz == 2);
+	KT1_CHECK(hydro.size() == 1 && hydro[0].x == 128 && hydro[0].nz == 2);
+	if (mass.size() == 2) {
+		const auto rect = DepositRect(mass[1], 16);
+		KT1_CHECK(rect.x1 == 32 && rect.x2 == 96 && rect.z1 == 80 && rect.z2 == 112);
+	}
+}
 
 constexpr float SITE_HALF = 16;          // a k22 site: 2 by 2 cells of 16 elmos
 

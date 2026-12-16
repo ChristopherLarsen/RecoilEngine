@@ -75,17 +75,7 @@ const MapDeposits& Deposits() {
 	match = now;
 	map = gameSetup->mapName;
 	points = {};
-	CFileHandler file("mapconfig/m2_resource_points.json", SPRING_VFS_MAP);
-	std::string text, error;
-	Data::Node root;
-	if (file.FileExists() && file.LoadStringData(text) && Data::ReadObject(text, root, error)) {
-		if (const auto* list = root.Find("points"); list != nullptr) {
-			for (const auto& p: list->items) {
-				if (p.items.size() < 2) continue;                                       // DESIGN: x, z
-				points.mass.push_back({std::strtof(p.items[0].text.c_str(), nullptr), std::strtof(p.items[1].text.c_str(), nullptr)});
-			}
-		}
-	}
+	points.mass = MatchFacts::MapPoints();
 	points.hydrocarbon = MatchFacts::MapHydroPoints();
 	return points;
 }

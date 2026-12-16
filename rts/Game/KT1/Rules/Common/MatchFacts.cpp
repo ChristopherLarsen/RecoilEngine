@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "MatchFacts.h"
+#include "DepositRows.h"
 
 #include "MapOverlay.h"
 
@@ -89,10 +90,7 @@ std::vector<Core::Placement::Deposit> MapPoints() {
 		std::string text, error;
 		Data::Node root;
 		if (!file.LoadStringData(text) || !Data::ReadObject(text, root, error)) return out;
-		const Data::Node* list = root.Find("points");
-		if (list == nullptr) return out;
-		for (const Data::Node& p : list->items)
-			if (p.items.size() > 1) out.push_back({Number(&p.items[0], 0), Number(&p.items[1], 0)});
+		AppendDeposits(out, root.Find("points"));
 		return out;
 	}
 	if (!CFileHandler::FileExists(OLDER, SPRING_VFS_MAP)) return out;
@@ -112,10 +110,7 @@ std::vector<Core::Placement::Deposit> MapHydroPoints() {
 	std::string text, error;
 	Data::Node root;
 	if (!file.FileExists() || !file.LoadStringData(text) || !Data::ReadObject(text, root, error)) return out;
-	const Data::Node* list = root.Find("hydrocarbon");
-	if (list == nullptr) return out;
-	for (const Data::Node& p : list->items)
-		if (p.items.size() > 1) out.push_back({Number(&p.items[0], 0), Number(&p.items[1], 0)});
+	AppendDeposits(out, root.Find("hydrocarbon"));
 	return out;
 }
 float DepositCell() {
