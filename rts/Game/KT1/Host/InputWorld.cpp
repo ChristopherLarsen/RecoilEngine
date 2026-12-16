@@ -34,7 +34,8 @@ float SplashRadius(int def) {
 	float most = 0.0f;
 	if (d == nullptr) return most;
 	for (const auto& w: d->weapons)
-		if (w.def != nullptr && !w.def->isShield) most = std::max(most, w.def->damages.damageAreaOfEffect);
+		if (w.def != nullptr && !w.def->isShield && !w.def->manualfire && w.def->canAttackGround)
+			most = std::max(most, w.def->damages.damageAreaOfEffect);
 	return most;
 }
 

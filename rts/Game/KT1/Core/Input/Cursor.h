@@ -5,6 +5,8 @@
 #ifndef KT1_CORE_INPUT_CURSOR_H
 #define KT1_CORE_INPUT_CURSOR_H
 
+#include "Game/KT1/Core/HudKit/UnitText.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -72,7 +74,29 @@ inline std::optional<bool> ValidTarget(int cmd, const OrderIds& c, const TargetF
 }
 
 // the special shot's prediction (gamedata cmd_values shot)
-struct ShotValues { float vsStructure = 0, vsCommand = 0, energyFraction = 0, energyPerDamage = 0, dmgMin = 0, dmgMax = 0, minStored = 0; };
+struct ShotValues { float vsStructure = 0, vsCommand = 0, energyFraction = 0, energyPerDamage = 0, dmgMin = 0, dmgMax = 0, minStored = 0, radius = 0; };
+
+// 17-068: each armed mode reads its own game data. A selection can include
+// unrelated units. A larger radius from a different mode must not leak in.
+enum class AimMode { None, Attack, Tactical, Strategic, Overcharge };
+struct AimRings {
+	float outer = 0, inner = 0;  // elmos
+	void Include(AimMode mode, const HudKit::Def& d, const ShotValues* shot) {
+		const auto radius = [&](const char* key) { return d.Number(key).value_or(0) * HudKit::ELMOS_PER_MU; };
+		if (mode == AimMode::Overcharge) {
+			if (shot && d.CommandUnit()) outer = std::max(outer, shot->radius * HudKit::ELMOS_PER_MU);
+			return;
+		}
+		if (d.Param("spc_silo_manual") != "true") return;
+		const auto kind = d.Param("spc_silo_kind");
+		if (mode == AimMode::Tactical && kind == "tactical missile")
+			outer = std::max(outer, radius("spc_silo_damage_radius"));
+		if (mode == AimMode::Strategic && kind == "strategic missile") {
+			inner = std::max(inner, radius("spc_silo_ring_inner_radius"));
+			outer = std::max(outer, radius("spc_silo_ring_outer_radius"));
+		}
+	}
+};
 enum class ShotTarget { None, Structure, Command, Mobile };
 inline const char* ShotCursor(const ShotValues* s, std::optional<float> energy, ShotTarget target, float health) {
 	constexpr const char* UNKNOWN = "SpShotUnknown";

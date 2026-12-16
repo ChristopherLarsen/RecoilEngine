@@ -35,6 +35,34 @@ KT1_CASE("INPUT-ORDER-SOURCE", "skip escorts and unavailable upgrades in mixed s
 	KT1_CHECK(!OrderSource(units, [](int) { return false; }));
 }
 
+KT1_CASE("INPUT-AIM-RINGS", "17-068: armed mode, mixed selections, two distinct zones and map units") {
+	KT1::Core::HudKit::Def d;
+	d.params = {{"spc_silo_manual","true"}, {"spc_silo_kind","strategic missile"},
+		{"spc_silo_ring_inner_radius","30"}, {"spc_silo_ring_outer_radius","40"}, {"spc_silo_damage_radius","2"}};
+	AimRings rings;
+	rings.Include(AimMode::Tactical, d, nullptr);
+	KT1_CHECK_EQ(rings.outer, 0);
+	rings.Include(AimMode::Strategic, d, nullptr);
+	KT1_CHECK_EQ(rings.inner, 240);
+	KT1_CHECK_EQ(rings.outer, 320);
+	d.params["spc_silo_ring_outer_radius"] = "5";
+	rings.Include(AimMode::Strategic, d, nullptr);
+	KT1_CHECK_EQ(rings.outer, 320);
+	d.params["spc_silo_kind"] = "tactical missile";
+	rings = {};
+	rings.Include(AimMode::Tactical, d, nullptr);
+	KT1_CHECK_EQ(rings.inner, 0);
+	KT1_CHECK_EQ(rings.outer, 16);
+	rings = {};
+	ShotValues shot;
+	shot.radius = 2.5f;
+	rings.Include(AimMode::Overcharge, d, &shot);
+	KT1_CHECK_EQ(rings.outer, 0);
+	d.params["command_unit"] = "1";
+	rings.Include(AimMode::Overcharge, d, &shot);
+	KT1_CHECK_EQ(rings.outer, 20);
+}
+
 KT1_CASE("INPUT-SHOT-CURSOR", "18-156: require enemy health and enough energy to issue the order, including fixed damage classes") {
 	const ShotValues v{1000, 500, 0.8f, 7.5f, 1500, 18000, 9000};
 	const auto predict = [&](float energy, ShotTarget target, float health) { return std::string(ShotCursor(&v, energy, target, health)); };

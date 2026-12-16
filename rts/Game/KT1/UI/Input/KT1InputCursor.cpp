@@ -5,6 +5,7 @@
 #include "InputPanel.h"
 
 #include "Game/KT1/Core/HudBuild/Menu.h"
+#include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Input/Cursor.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/Input/Split.h"
@@ -169,7 +170,7 @@ private:
 			const auto* n = t->Find(key);
 			return n == nullptr ? 0.0f : std::strtof(n->text.c_str(), nullptr);
 		};
-		shot = I::ShotValues{num("vs_structure"), num("vs_command"), num("energy_fraction"), num("energy_per_damage"), num("dmg_min"), num("dmg_max"), num("min_stored")};
+		shot = I::ShotValues{num("vs_structure"), num("vs_command"), num("energy_fraction"), num("energy_per_damage"), num("dmg_min"), num("dmg_max"), num("min_stored"), num("radius")};
 	}
 
 	// ---- what the pointer is over: nothing under fog, a contact never its real unit, cargo as its transport ----
@@ -422,21 +423,37 @@ private:
 		};
 		jump = JumpValues{num("flat"), num("k_e"), num("exponent"), num("cap_e"), num("delay"), num("k_t"), num("cap_t")};
 	}
-	// port 17-071, off as in the original: while an attack is being aimed, a ring shows how wide the selection's shot lands
+	// Only the ordinary attack preview is optional (17-071). The other
+	// cursor modes always show their own area when armed (17-068).
 	void Splash() const {
+		using Mode = I::AimMode;
 		const int active = U::ActiveId().value_or(0);
-		if ((active != Input::ATTACK && active != Input::AREA_ATTACK) || !ProfileIs("splashcursor", true) || HudKit::OverHud()) return;
-		float radius = 0.0f;
-		for (const int u: M::Selection()) radius = std::max(radius, Input::SplashRadius(U::Seen(u).def));
+		Mode mode = Mode::None;
+		if (active == Input::ATTACK || active == Input::AREA_ATTACK) {
+			if (ProfileIs("splashcursor", true)) mode = Mode::Attack;
+		} else if (active == Input::MANUALFIRE) mode = Mode::Overcharge;
+		else if (active == Core::HudOrders::TACTICAL) mode = Mode::Tactical;
+		else if (active == Core::HudOrders::STRATEGIC) mode = Mode::Strategic;
+		if (mode == Mode::None || HudKit::OverHud()) return;
 		const auto m = Input::Mouse();
 		const auto g = Input::GroundAt(m.x, m.y);
-		if (radius <= 0.0f || !g) return;
+		if (!g) return;
+		I::AimRings rings;
+		for (const int u: M::Selection()) {
+			const auto def = U::Seen(u).def;
+			if (mode == Mode::Attack) rings.outer = std::max(rings.outer, Input::SplashRadius(def));
+			else if (const auto* d = U::Find(def)) rings.Include(mode, *d, shot ? &*shot : nullptr);
+		}
+		if (rings.outer > 0) Ring(g->x, g->z, rings.outer, SPLASH);
+		if (rings.inner > 0 && rings.inner != rings.outer) Ring(g->x, g->z, rings.inner, HIGH);
+	}
+	void Ring(float cx, float cz, float radius, const HudDraw::Rgba& colour) const {
+		const float h = DOT * Scale();
 		for (int i = 0; i < SPLASH_DOTS; ++i) {
 			const float a = TURN * static_cast<float>(i) / SPLASH_DOTS;
-			const float x = g->x + radius * std::cos(a), z = g->z + radius * std::sin(a);
+			const float x = cx + radius * std::cos(a), z = cz + radius * std::sin(a);
 			const auto at = HudSites::OnScreen(x, std::max(0.0f, U::Height(x, z)), z);
-			const float h = DOT * Scale();
-			HudDraw::Rect(SPLASH, {at.x - h, at.y - h, at.x + h, at.y + h});
+			HudDraw::Rect(colour, {at.x - h, at.y - h, at.x + h, at.y + h});
 		}
 		HudDraw::End();
 	}
