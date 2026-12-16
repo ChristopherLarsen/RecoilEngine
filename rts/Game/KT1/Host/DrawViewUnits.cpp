@@ -14,6 +14,7 @@
 #include "Game/Camera.h"
 #include "Game/Game.h"
 #include "Game/KT1/Core/DrawHost/UnitSphere.h"
+#include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Core/DrawHost/VisibleUnitOrder.h"
 #include "Lua/LuaRulesParams.h"
@@ -209,9 +210,7 @@ bool DrawView::FireClock(int id, float& done) const {
 	for (const CWeapon* w: u->weapons) {
 		if (w->weaponDef->customParams.find("render_fire_clock") == w->weaponDef->customParams.end()) continue;
 		const int left = w->reloadStatus - gs->frameNum;
-		if (left <= 0 || w->reloadTime <= 0) return false;
-		done = 1.0f - static_cast<float>(left) / static_cast<float>(w->reloadTime);
-		return true;
+		if (Core::UnitScript::ReloadProgress(left, w->reloadTime, u->reloadSpeed, done)) return true;
 	}
 	return false;
 }

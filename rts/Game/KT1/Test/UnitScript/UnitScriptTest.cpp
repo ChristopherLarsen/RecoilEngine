@@ -170,6 +170,16 @@ KT1_CASE("UNITSCRIPT-PERIOD", "06-023: scripted clocks round to the same simulat
 	KT1_CHECK(PeriodFrames(0.0f, true) == 1);
 }
 
+KT1_CASE("UNITSCRIPT-RELOAD-CLOCK", "22-007/06-018: the animation clock and HUD follow modified frame deadlines") {
+	float done = -1.0f;
+	KT1_CHECK(ReloadProgress(24, 31, 1.25f, done) && done == 0.0f);
+	KT1_CHECK(ReloadProgress(12, 31, 1.25f, done) && done == 0.5f);
+	KT1_CHECK(ReloadProgress(30, 30, 0.5f, done) && done == 0.5f);
+	KT1_CHECK(ReloadProgress(60, 30, 1.0f, done) && done == 0.0f);
+	KT1_CHECK(!ReloadProgress(0, 30, 1.0f, done));
+	KT1_CHECK(!ReloadProgress(1, 30, 0.0f, done));
+}
+
 KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: pay once per pulse, without carrying credit to another target") {
 	ShotDef d;
 	d.pulse = 0.5f;

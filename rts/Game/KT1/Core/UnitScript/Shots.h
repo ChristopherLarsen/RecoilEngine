@@ -56,6 +56,15 @@ inline int PeriodFrames(float ticks, bool scripted) {
 	return std::max(1, static_cast<int>(ticks + (scripted ? 0.5f : 0.0f)));
 }
 
+// The live deadline uses the unit's reload speed and drops fractional frames.
+// Base time alone makes an accelerated clock start partway through its bar.
+inline bool ReloadProgress(int remaining, int baseFrames, float speed, float& done) {
+	if (remaining <= 0 || baseFrames <= 0 || !(speed > 0.0f)) return false;
+	const float duration = std::max(1.0f, std::floor(static_cast<float>(baseFrames) / speed));
+	done = std::clamp(1.0f - static_cast<float>(remaining) / duration, 0.0f, 1.0f);
+	return true;
+}
+
 // m3_unit.lua Block after the hold fire and minimum range tests; true: no shot
 inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, ShotWorld& w) {
 	if (d.charge > 0) {

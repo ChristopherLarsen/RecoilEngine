@@ -202,7 +202,10 @@ void CKT1UnitScript::FireWeapon(int weapon) {
 	US::Kicked(w->order, w->barrelCount, s.shots, list);
 	ProbeKicks(weapon, list);
 	if (!w->kicks) return;
-	const float reload = float(unit->weapons[weapon]->reloadTime) / GAME_SPEED;
+	// The deadline has already been set, including speed modifiers. A buff
+	// triggered by this event may have changed the next cycle's base time.
+	const int remaining = unit->weapons[weapon]->reloadStatus - gs->frameNum;
+	const float reload = static_cast<float>(std::max(0, remaining)) / GAME_SPEED;
 	for (const int k : list) {
 		const int barrel = k < static_cast<int>(w->barrels.size()) ? w->barrels[k] : -1;
 		Kick(*w, (w->gunKick >= 0 && !w->rack) ? w->gunKick : barrel, reload);
@@ -221,5 +224,7 @@ void CKT1UnitScript::Kick(const WeaponDef& w, int piece, float reload) {
 	constexpr float RUN_OUT = 0.7f;       // DESIGN: share of the reload the run-out takes
 	float home = k.home;
 	if (reload >= SLOW_RELOAD && k.back != 0) home = std::min(home, math::fabs(k.back) / (reload * RUN_OUT));
+	// A new animation on this piece supersedes its previous return timer.
+	std::erase_if(state->homes, [piece](const Home& h) { return h.piece == piece; });
 	state->homes.push_back({piece, gs->GetLuaSimFrame() + US::SleepFrames(k.holdMs, GAME_SPEED), home * c, k.angle != 0 ? home * sn : 0.0f});
 }
