@@ -135,6 +135,14 @@ KT1_CASE("INPUT-EDGE", "the edge band is the wanted pixels on the longer axis") 
 	}
 }
 
+KT1_CASE("INPUT-WAYPOINT-REINSERT", "moving a shared marker retains per-unit radii, facings and flags") {
+	const Order reclaim{90, 1, {8, 0, 4, 64}, 32}, build{-71, 2, {8, 0, 4, 3}, 0};
+	const Point to{24, 2, 20};
+	KT1_CHECK(InsertAt(1, reclaim, MovedParams(reclaim, to)) == (std::vector<float>{1, 90, 32, 24, 2, 20, 64}));
+	KT1_CHECK(InsertAt(0, build, MovedParams(build, to)) == (std::vector<float>{0, -71, 0, 24, 2, 20, 3}));
+	KT1_CHECK(reclaim.params.front() == 8 && build.params.front() == 8);
+}
+
 KT1_CASE("INPUT-RETARGET", "a dropped order keeps to the targets it takes") {
 	constexpr int MOVE = 10, ATTACK = 20, GUARD = 25, RECLAIM = 90;
 	const Drop ground{Drop::Kind::Ground, 0, {1, 2, 3}, false}, own{Drop::Kind::Unit, 7, {}, true}, enemy{Drop::Kind::Unit, 8, {}, false}, rock{Drop::Kind::Feature, 5, {}, false};

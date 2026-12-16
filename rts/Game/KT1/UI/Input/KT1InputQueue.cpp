@@ -191,7 +191,7 @@ private:
 
 	static I::Queue QueueOf(lua_State* L, int unit) {
 		I::Queue out;
-		for (auto& o: U::Orders(L, unit)) out.push_back({o.id, o.tag, std::move(o.params)});
+		for (auto& o: U::Orders(L, unit)) out.push_back({o.id, o.tag, std::move(o.params), o.options});
 		return out;
 	}
 	static bool CanHelp(int u, int def) {
@@ -537,9 +537,7 @@ private:
 	}
 	// the order in place i of a queue, given again with other params
 	void Replace(int unit, const I::Order& c, size_t i, const std::vector<float>& params) const {
-		std::vector<float> insert{static_cast<float>(i), static_cast<float>(c.id), 0.0f};
-		insert.insert(insert.end(), params.begin(), params.end());
-		Input::Give(L, {unit}, Input::INSERT, insert, Input::ALT);
+		Input::Give(L, {unit}, Input::INSERT, I::InsertAt(i, c, params), Input::ALT);
 		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)});
 	}
 	// UI-T13: the shared order is removed from every own unit's queue
@@ -553,7 +551,6 @@ private:
 	}
 	// the shared order moves on every own unit: a point order to dest, a target order to what was hit
 	void MoveWaypoint(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit) const {
-		constexpr size_t FOURTH = 3;       // DESIGN: the param after x, y, z
 		const auto map = Input::MapSize();
 		if (dest) dest = I::Inside(*dest, map.x, map.z);
 		for (const int u: OwnUnits()) {
@@ -569,9 +566,7 @@ private:
 				const auto i = I::WaypointIn(queue, w.pos, w.cmd);
 				if (!i) continue;
 				const auto& c = queue[*i];
-				std::vector<float> params{dest->x, dest->y, dest->z};
-				if ((c.id == Input::ATTACK || c.id < 0) && c.params.size() > FOURTH) params.push_back(c.params[FOURTH]);   // a ground attack keeps its area, a build its facing
-				Replace(u, c, *i, params);
+				Replace(u, c, *i, I::MovedParams(c, *dest));
 			}
 		}
 	}

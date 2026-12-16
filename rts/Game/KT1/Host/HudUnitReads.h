@@ -37,7 +37,7 @@ std::optional<int> Target(lua_State* L, int unit);      // the unit its first we
 struct Feature { std::string name; bool reclaimable = false; float metal = 0, energy = 0; };
 std::optional<Feature> FeatureOf(lua_State* L, int feature);
 
-struct Order { int id = 0; unsigned tag = 0; std::vector<float> params; bool internal = false; };
+struct Order { int id = 0; unsigned tag = 0; std::vector<float> params; bool internal = false; unsigned char options = 0; };
 std::vector<Order> Orders(lua_State* L, int unit, int most = -1);          // Spring.GetUnitCommands
 std::vector<Order> ShownOrders(lua_State* L, int unit, int most = -1);     // without an armed builder's hidden steps (hidden_steps.lua)
 std::vector<Order> FactoryOrders(lua_State* L, int unit, int most = -1);   // Spring.GetFactoryCommands

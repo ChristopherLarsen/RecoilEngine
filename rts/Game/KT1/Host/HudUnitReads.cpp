@@ -169,6 +169,7 @@ std::vector<Order> Copy(const CCommandQueue& queue, int most) {
 		o.id = c.GetID();
 		o.tag = c.GetTag();
 		o.internal = c.IsInternalOrder();
+		o.options = c.GetOpts();
 		for (unsigned i = 0; i < c.GetNumParams(); ++i) o.params.push_back(c.GetParam(i));
 		out.push_back(std::move(o));
 	}

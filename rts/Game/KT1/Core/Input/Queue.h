@@ -16,6 +16,7 @@ struct Order {
 	int id = 0;
 	unsigned tag = 0;
 	std::vector<float> params;
+	unsigned char options = 0;
 };
 using Queue = std::vector<Order>;
 
@@ -82,6 +83,19 @@ inline std::optional<size_t> WaypointIn(const Queue& queue, const Point& pos, st
 		if ((!command || queue[i].id == *command) && Draggable(queue[i].id) &&
 			queue[i].params.size() >= QueueDetail::PLACE && SamePlace(queue[i].params, pos)) return i;
 	return std::nullopt;
+}
+// Moving the marker changes only its position. Each unit keeps its own
+// radius, facing or other trailing parameters and its command flags.
+inline std::vector<float> MovedParams(const Order& order, const Point& p) {
+	std::vector<float> params{p.x, p.y, p.z};
+	if (order.params.size() > QueueDetail::PLACE)
+		params.insert(params.end(), order.params.begin() + QueueDetail::PLACE, order.params.end());
+	return params;
+}
+inline std::vector<float> InsertAt(size_t index, const Order& order, const std::vector<float>& params) {
+	std::vector<float> insert{static_cast<float>(index), static_cast<float>(order.id), static_cast<float>(order.options)};
+	insert.insert(insert.end(), params.begin(), params.end());
+	return insert;
 }
 // UI-151 v2 R6: a drop outside the map is brought back inside
 inline Point Inside(const Point& p, float mapX, float mapZ) {
