@@ -20,6 +20,11 @@ constexpr uint8_t Collect(bool toggledOff, bool upgradeOff, bool stunned, bool h
 // does the sensor of this kind work for these reasons; switched: the kind is one the reasons can switch off
 constexpr bool Works(bool switched, uint8_t why) { return !switched || why == WHY_NONE; }
 
+// 12-063: only ordinary and water vision can operate during construction. Transport hides both.
+constexpr bool Available(bool switched, uint8_t why, bool built, bool carried, bool unfinishedVision) {
+	return !carried && (built || (!switched && unfinishedVision)) && Works(switched, why);
+}
+
 // the reason to show: the lowest bit that holds, WHY_NONE when none
 constexpr uint8_t Shown(uint8_t why) { return uint8_t(why & -why); }
 

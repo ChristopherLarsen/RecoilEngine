@@ -7,6 +7,16 @@
 
 using namespace KT1::Core::IntelReasons;
 
+KT1_CASE("INTEL-BUILD-GATE", "12-055/063 construction, transport and stun independently gate active sensors") {
+	KT1_CHECK(Available(false, WHY_STUN, false, false, true));
+	KT1_CHECK(!Available(false, WHY_NONE, false, false, false));
+	KT1_CHECK(!Available(false, WHY_NONE, true, true, true));
+	KT1_CHECK(!Available(true, WHY_NONE, false, false, true));
+	KT1_CHECK(!Available(true, WHY_STUN, true, false, true));
+	KT1_CHECK(!Available(true, WHY_NONE, true, true, true));
+	KT1_CHECK(Available(true, WHY_NONE, true, false, true));
+}
+
 KT1_CASE("INTEL-WHY", "12-055 a stunned unit loses its switched sensors, keeps its vision, and returns when every reason clears") {
 	const uint8_t stun = Collect(false, false, true, false);
 	KT1_CHECK_EQ(int(stun), int(WHY_STUN));

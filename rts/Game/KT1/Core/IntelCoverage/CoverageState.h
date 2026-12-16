@@ -77,6 +77,9 @@ struct Army {
 
 struct Reset { int32_t n = 0, at = 0; };
 
+// A combined source has an independently switched jammer and counter field. Keep the jammer on its original save key.
+enum class ReactSwitch : int32_t { Primary = 0, SeparateField = 1 << 30 };   // DESIGN: above the engine's unit-id range
+
 struct State {
 	Values values;
 	Plan plan;                            // as of the last pass
@@ -116,7 +119,7 @@ struct State {
 	bool ResetStep(int32_t u, int32_t step, int32_t stepsPerSecond);
 	// 12-015/12-057: may source u work this step? Switched off it may not; switched back on it waits reactSteps steps
 	// (PARITY:12-057 ReactivateTime) for its fields and its jam fakes alike. Same answer for repeat calls in a step.
-	bool React(int32_t u, bool switchedOn, int32_t step, int32_t reactSteps);
+	bool React(int32_t u, bool switchedOn, int32_t step, int32_t reactSteps, ReactSwitch which = ReactSwitch::Primary);
 	void UnitGiven(int32_t u);
 	void UnitGone(int32_t u);             // after its armies' memories were told
 

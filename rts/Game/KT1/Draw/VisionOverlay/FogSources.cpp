@@ -52,7 +52,8 @@ float Sources::Radius(const DrawView& view, int unit, int defId) {
 		def.flies = view.UnitDefInfo(defId, info) && info.canFly;
 		def.radius = VisionOf(view, defId);
 		std::string_view text;
-		def.dynamic = view.UnitDefParam(defId, "kt1_intel_expand_max", text) || view.UnitDefParam(defId, "int_water_vision", text);
+		def.dynamic = view.UnitDefParam(defId, "kt1_intel_expand_max", text) || view.UnitDefParam(defId, "int_water_vision", text)
+			|| (view.UnitDefParam(defId, "eco_code", text) && text == "spc_vision_point");
 	}
 	float down = 0.0f;
 	const bool isDown = def.flies && view.UnitRulesParam(unit, LANDED_PARAM, down) && down == 1.0f;

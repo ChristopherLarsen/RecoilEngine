@@ -20,6 +20,24 @@ KT1_CASE("VPT-EXPIRE", "a point goes at its end frame; one with no lifetime stay
 	KT1_CHECK(s.Remove(9) && !s.Remove(9));
 }
 
+KT1_CASE("VPT-REUSE", "an externally removed marker cannot move or remove a new point using the same id") {
+	State s;
+	s.Add(9, 10, 0.0f, 30);
+	s.viewers[40] = {Phase::Up, 12.5f, 30, 9, 77};
+	KT1_CHECK(s.Destroyed(9) && !s.Destroyed(9));
+	s.Add(9, 20, 21.0f, 30);
+	KT1_CHECK(s.viewers[40].point == -1 && !s.Remove(s.viewers[40].point));
+	KT1_CHECK(s.Expire(649).empty());
+	KT1_CHECK(s.Expire(650) == std::vector<int32_t>{9});
+}
+
+KT1_CASE("VPT-SHORT", "even a positive subframe lifetime grants one coverage step") {
+	State s;
+	s.Add(7, 100, 0.001f, 30);
+	KT1_CHECK(s.Expire(100).empty());
+	KT1_CHECK(s.Expire(101) == std::vector<int32_t>{7});
+}
+
 KT1_CASE("VPT-SAVE", "the saved points come back and write the same bytes; a cut chunk is refused") {
 	State a;
 	a.Add(5, 0, 2.0f, 30); a.Add(9, 0, 0.0f, 30);

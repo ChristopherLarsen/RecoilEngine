@@ -209,15 +209,14 @@ void IntelCoverage::SetRadius(int32_t unit, IC::Kind kind, float r) {
 	s.r[kind] = on ? r : 0;
 	if (kind >= IC::FIELD0) {
 		IC::Field& f = s.field[kind - IC::FIELD0];
-		const auto placed = f.pc;
+		// A disabled field is skipped by Finish. Remove its old circle while we still know its owner.
+		if (f.pc.placed) SupComIntIndex::FreeC(IC::KIND_NAME[kind], f.pc.a, unit);
 		f = IC::Field{};
 		f.has = on;
 		f.r = s.r[kind];
-		f.pc = placed;
 	}
 	IntelFactsApi::Unsettle(unit);
 	Push(unit);
-	if (kind == IC::VISION && !on) FreeFields(s, unit);   // its circles go now
 }
 
 // the jammers (REQ SPC-006, INT-008 v2 R2): which place their fakes and which lose them this step; RunPass makes the units
@@ -243,10 +242,11 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 		if (gap != state.jamGap.end() && f >= gap->second && state.jamming.count(j) == 0) state.jamGap.erase(gap);
 		const CUnit* u = unitHandler.GetUnit(j);
 		if (u == nullptr) continue;
-		const bool active = Toggles::Active() && Toggles::Test(j, Core::Toggles::Cap::Jamming) ?
-			Toggles::Working(j, Core::Toggles::Cap::Jamming) : u->activated;
-		// 12-015 / 12-057: switched back on, a jammer places its fakes only after its reactivate time (State::React, the
-		// same hold its fields get in Finish); the jam gap is the lost-sight reset's only (REQ SPC-006).
+		const auto cap = Core::Toggles::Cap::Jamming;
+		const bool hasToggle = Toggles::Active() && Toggles::Test(j, cap);
+		// For a multi-switch unit CMD_ONOFF controls activation separately from the jamming switch.
+		const bool active = u->activated && (!hasToggle || (Toggles::Allowed(j, cap) && Toggles::Working(j, cap)));
+		// 12-057: the jammer and its other fields have independent switch histories.
 		const bool ready = state.React(j, active, f, IC::Steps(state.DefOf(u->unitDef->id).react, stepsPerSecond));
 		// 12-035/055: a stunned jammer loses its false contacts along with its fields.
 		const bool on = ready && !u->beingBuilt && !u->IsStunned() && u->GetTransporter() == nullptr

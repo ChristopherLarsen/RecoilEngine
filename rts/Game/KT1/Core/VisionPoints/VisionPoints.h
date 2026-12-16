@@ -7,6 +7,7 @@
 #ifndef KT1_CORE_VISION_POINTS_H
 #define KT1_CORE_VISION_POINTS_H
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <vector>
@@ -42,7 +43,7 @@ struct State {
 	std::map<int32_t, Viewer> viewers;  // by viewer unit id
 
 	void Add(int32_t unit, int32_t frame, float seconds, int32_t fps) {
-		points[unit] = {unit, seconds > 0 ? frame + static_cast<int32_t>(seconds * fps + 0.5f) : FOREVER};
+		points[unit] = {unit, seconds > 0 ? frame + std::max<int32_t>(1, static_cast<int32_t>(seconds * fps + 0.5f)) : FOREVER};
 	}
 	// the markers whose time is up at frame, ascending; they leave the state
 	std::vector<int32_t> Expire(int32_t frame) {
@@ -54,6 +55,13 @@ struct State {
 		return out;
 	}
 	bool Remove(int32_t unit) { return points.erase(unit) != 0; }
+	// External removals detach the viewer before the unit id can be reused. Its next step starts cooldown.
+	bool Destroyed(int32_t unit) {
+		if (!Remove(unit)) return false;
+		for (auto& [id, v] : viewers)
+			if (v.phase == Phase::Up && v.point == unit) v.point = -1;
+		return true;
+	}
 
 	void Save(Registry::Writer& w) const {
 		w.U32(static_cast<uint32_t>(points.size()));

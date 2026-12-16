@@ -86,6 +86,8 @@ public:
 	                Core::Registry::Persist::Saved}) {}
 
 	void Start() override {
+		const UnitDef* marker = unitDefHandler->GetUnitDefByName("spc_vision_point");
+		markerDef = marker != nullptr ? marker->id : -1;
 		const int n = int(unitHandler.MaxUnits());
 		recs.assign(n, UnitRec{});
 		turns = false; turn = -1;
@@ -262,7 +264,9 @@ private:
 				}
 				++nDecide;
 			}
-			if (ally) {
+			if (d == markerDef) {
+				now = ST_NONE; also = false;                            // 12-061: a sight source never creates a contact
+			} else if (ally) {
 				now = ST_SEEN; also = true;                              // an ally's unit
 			} else {
 				if (!fieldsRead) {                                 // the owner's fields, once per unit
@@ -512,6 +516,7 @@ private:
 
 	// rules, turns, turn, defs, armies, recs: Core::IntelDetect::State (saved)
 	int gaia = -1;                      // read at each Run
+	int markerDef = -1;
 	std::vector<std::vector<int>> fieldOwners;  // per observer, derived from the active armies
 	std::vector<int> ids, ev;           // scratch; this frame's events
 	Los los = Los::Off;                 // IntelLos: apply the events' LOS state here (On) or report it (Check)

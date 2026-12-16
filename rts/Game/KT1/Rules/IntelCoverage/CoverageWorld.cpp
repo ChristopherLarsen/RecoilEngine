@@ -299,7 +299,7 @@ bool IntelCoverage::IsCloaked(const CUnit& u, const IC::Def& d) const {
 	const auto it = u.modParams.find("int_cloak");
 	if (it != u.modParams.end() && std::holds_alternative<float>(it->second.value) && std::get<float>(it->second.value) == 1.0f) return true;
 	const bool cloak = Toggles::Active() && Toggles::Test(u.id, Core::Toggles::Cap::Cloak) ?
-		Toggles::Working(u.id, Core::Toggles::Cap::Cloak) : u.activated;
+		Toggles::Allowed(u.id, Core::Toggles::Cap::Cloak) && Toggles::Working(u.id, Core::Toggles::Cap::Cloak) : u.activated;
 	// 11-115: cloak an installed upgrade granted (the def has none of its own); the def needs mayCloak (int_cloak_param)
 	const bool grant = Toggles::Active() && !Toggles::Test(u.id, Core::Toggles::Cap::Cloak)
 		&& Toggles::Allowed(u.id, Core::Toggles::Cap::Cloak) && Toggles::Working(u.id, Core::Toggles::Cap::Cloak);
@@ -313,26 +313,37 @@ void IntelCoverage::Finish(int32_t f, int32_t slot, int32_t flags) {
 	const FC::Row* row = IntelFactsApi::RowOf(slot);
 	if (u == nullptr || row == nullptr) return;
 	const IC::Def& d = state.DefOf(row->def);
-	state.cloaked[slot] = d.mayCloak && IsCloaked(*u, d) ? 1 : 0;
+	const bool built = (flags & IntelFactsLua::FL_BUILDING) == 0;
+	const bool available = built && (flags & (IntelFactsLua::FL_CARRIED | IntelFactsLua::FL_STUNNED)) == 0;
+	const bool cloak = d.mayCloak && IsCloaked(*u, d);
+	const int32_t hold = IC::Steps(d.react, stepsPerSecond);
+	// 12-057: the personal cloak uses its actual switch, including a human player's initial off state.
+	const bool cloakReady = !d.cloak || state.React(unit, cloak, f, hold);
+	state.cloaked[slot] = cloak && cloakReady && available ? 1 : 0;
 	if (d.fakes > 0) state.jamSlot[unit] = slot;   // REQ SPC-006 v3 R2: its fakes ask its cover
 	const auto it = state.sources.find(unit);
 	if (it == state.sources.end()) return;
 	IC::Source& s = it->second;
 	const SimContext c = Context(f);
-	if ((flags & IntelFactsLua::FL_BUILDING) == 0) state.built.insert(unit);
-	const bool built = state.built.count(unit) != 0, carried = (flags & IntelFactsLua::FL_CARRIED) != 0;
-	// 12-015 / 12-057: switched back on, every field (stealth, cloak, jam) waits its def's reactivate time (State::React)
-	const bool ready = state.React(unit, !d.onoff || (flags & IntelFactsLua::FL_ACTIVE) != 0, f, IC::Steps(d.react, stepsPerSecond));
-	const bool on = ready
-	                 && (flags & IntelFactsLua::FL_STUNNED) == 0   // 12-055: a stunned source's fields are off
-	                 && !(d.fakes > 0 && state.jamGap.count(unit) != 0 && state.jamming.count(unit) == 0);   // REQ SPC-006: a jammer's fields wait out its reset gap
+	if (built) state.built.insert(unit); else state.built.erase(unit);
+	if (!s.NeedsFinish()) return;
+	bool active = !d.onoff || (flags & IntelFactsLua::FL_ACTIVE) != 0;
+	if (Toggles::Active()) {
+		// Single-cap CMD_ONOFF changes the script bit only. The T3 cloak mast controls both fields together.
+		using Core::Toggles::Cap;
+		const Cap cap = Toggles::Test(unit, Cap::Stealth) ? Cap::Stealth : Cap::Cloak;
+		if (Toggles::Test(unit, cap)) active = active && Toggles::Allowed(unit, cap) && Toggles::Working(unit, cap);
+	}
+	const auto which = d.fakes > 0 || d.cloak ? IC::ReactSwitch::SeparateField : IC::ReactSwitch::Primary;
+	const bool ready = state.React(unit, active, f, hold, which);
 	for (size_t k = 0; k < IC::FIELDS; ++k) {
 		IC::Field& field = s.field[k];
 		if (!field.has) continue;
 		float r = field.r;
 		if (IC::FieldScales(k)) r = r * Economy::FieldScale(c, unit);
 		else if (Economy::UpkeepBlocksWork(c, unit)) r = 0;   // cloak does not use averaged power
-		field.live = !carried && built && on && r > 0;
+		const bool on = k + IC::FIELD0 == IC::JAM_FIELD && d.fakes > 0 ? state.jamming.count(unit) != 0 : ready;
+		field.live = available && on && r > 0;
 		field.dr = field.live ? r : 0;
 		DrawField(f, unit, k, field, row->own, row->px, row->pz);
 	}

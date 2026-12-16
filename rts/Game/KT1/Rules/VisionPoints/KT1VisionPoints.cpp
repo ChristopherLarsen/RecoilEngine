@@ -76,6 +76,10 @@ public:
 		if (Economy::Active()) consumer = Economy::AddConsumer(NAME, this, &VisionPoints::Granted);
 		CommandHooks::AddFallback(NAME, FALLBACK_ORDER, [this](const CUnit* u, const Command& c, Faked) { return Order(u, c); });
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) {
+			if (u->unitDef->name == MARKER) {
+				state.Destroyed(u->id);
+				return;
+			}
 			const int d = u->unitDef->id;
 			if (d < (int)deathR.size() && deathR[d] > 0) deaths.push_back({u->team, u->pos.x, u->pos.z, deathR[d], deathS[d]});
 		});
@@ -111,7 +115,7 @@ public:
 		m->UnBlock();                                                    // KT1 lint: allow direct-write blocks nothing
 		m->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);   // KT1 lint: allow direct-write stops no shot
 		m->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, false);   // KT1 lint: allow direct-write never picked
-		Doors::Param(*m, "int_cloak", 1.0f, Doors::ALLIED);
+		Doors::Param(*m, "int_vision_live", r * config.elmos_per_mu, Doors::ALLIED);
 		m->realLosRadius = static_cast<int>(r * config.elmos_per_mu);
 		m->realAirLosRadius = m->realLosRadius;
 		m->ChangeLos(m->realLosRadius, m->realAirLosRadius);
@@ -153,7 +157,7 @@ private:
 				continue;
 			}
 			if (v.phase == VP::Phase::Up) {
-				if (!u->activated) Stop(it->first, v, f);
+				if (!u->activated || !state.points.contains(v.point)) Stop(it->first, v, f);
 				else if (consumer != 0) Economy::Request(ctx, u->team, {0, RvOf(*u).upkeep / GAME_SPEED}, consumer, -1, static_cast<uint32_t>(it->first) * 2 + 1);
 			}
 			++it;
@@ -177,7 +181,7 @@ private:
 		v.z = c.GetParam(2);
 		const int f = gs->frameNum;
 		if (v.phase == VP::Phase::Up) {
-			if (CUnit* m = Doors::Unit(v.point)) Doors::Place(*m, v.x, v.z);
+			if (CUnit* m = Marker(v.point)) Doors::Place(*m, v.x, v.z);
 		} else if (v.phase == VP::Phase::Idle && f >= v.readyAt && u->activated) {
 			v.phase = VP::Phase::Charging;
 			if (consumer != 0) Economy::Request(Doors::Now(), u->team, {0, RvOf(*u).charge}, consumer, -1, static_cast<uint32_t>(u->id) * 2);
@@ -209,8 +213,13 @@ private:
 		}
 	}
 
+	static CUnit* Marker(int32_t id) {
+		CUnit* m = id >= 0 ? Doors::Living(id) : nullptr;
+		return m != nullptr && m->unitDef->name == MARKER ? m : nullptr;
+	}
+
 	static void Drop(int32_t id) {
-		if (CUnit* m = Doors::Unit(id)) Doors::Kill(*m, false, true);   // reclaimed: no wreck, no death effects
+		if (CUnit* m = Marker(id)) Doors::Kill(*m, false, true);   // reclaimed: no wreck, no death effects
 	}
 
 	static VisionPoints* SyncedSelf(lua_State* L) {
@@ -230,7 +239,7 @@ private:
 		VisionPoints* r = SyncedSelf(L);
 		if (r == nullptr) return 0;
 		const int32_t id = luaL_checkint(L, 1);
-		CUnit* m = r->state.points.count(id) ? Doors::Unit(id) : nullptr;
+		CUnit* m = r->state.points.count(id) ? Marker(id) : nullptr;
 		if (m != nullptr) Doors::Place(*m, luaL_checkfloat(L, 2), luaL_checkfloat(L, 3));
 		return 0;
 	}
@@ -238,7 +247,7 @@ private:
 		VisionPoints* r = SyncedSelf(L);
 		if (r == nullptr) return 0;
 		const int32_t id = luaL_checkint(L, 1);
-		if (r->state.Remove(id)) Drop(id);
+		if (r->state.Destroyed(id)) Drop(id);
 		return 0;
 	}
 

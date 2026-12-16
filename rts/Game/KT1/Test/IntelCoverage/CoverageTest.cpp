@@ -139,6 +139,29 @@ KT1_CASE("INTCOV-REACT", "switched back on, a source waits its reactivate time b
 	KT1_CHECK(s.reactUntil.empty() && s.reactOff.empty());
 }
 
+KT1_CASE("INTCOV-DUAL-REACT", "12-057: jamming and stealth toggles cannot restart or cancel each other's recharge") {
+	State s;
+	s.book.Reset(64);
+	const auto field = ReactSwitch::SeparateField;
+	KT1_CHECK(!s.React(7, false, 20, 30));
+	KT1_CHECK(s.React(7, true, 20, 30, field));
+	KT1_CHECK(!s.React(7, true, 30, 30));
+	KT1_CHECK(!s.React(7, false, 30, 30, field));
+	KT1_CHECK(!s.React(7, true, 40, 30, field));
+	Writer w;
+	Save(s, w);
+	State loaded;
+	loaded.book.Reset(64);
+	Reader r(w.Bytes());
+	KT1_CHECK(Load(loaded, 64, r) && r.AtEnd());
+	KT1_CHECK(loaded.React(7, true, 60, 30));
+	KT1_CHECK(!loaded.React(7, true, 60, 30, field));
+	KT1_CHECK(loaded.React(7, true, 70, 30, field));
+	loaded.React(7, false, 80, 30, field);
+	loaded.UnitGone(7);
+	KT1_CHECK(loaded.reactUntil.empty() && loaded.reactOff.empty());
+}
+
 KT1_CASE("INTCOV-SHARED-CONTACT", "12-039: an ally's remembered identity preserves a live contact and its count") {
 	State s;
 	KT1_CHECK(s.Remember(0, 3) == Seen::None);

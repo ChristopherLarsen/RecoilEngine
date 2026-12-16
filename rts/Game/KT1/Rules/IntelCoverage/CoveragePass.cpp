@@ -82,6 +82,8 @@ void IntelCoverage::ReadValues(const LuaTable& t) {
 
 IC::Def IntelCoverage::DefOf(const UnitDef& ud) const {
 	IC::Def d;
+	// 12-061: a marker carries only its assigned radii. Its stealth flags do not grant neighbours a field.
+	if (ud.name == "spc_vision_point") return d;
 	for (const char* key : RADIUS_KEYS) {
 		const float r = Number(ud, std::string("int_") + key);
 		if (const size_t k = KindNamed(key); k < IC::KINDS && r > 0) d.r[k] = r;

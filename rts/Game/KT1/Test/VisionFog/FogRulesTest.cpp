@@ -36,6 +36,11 @@ KT1_CASE("FOG-LANDED-CIRCLE", "a landed aircraft's circle has detection's share;
 	KT1_CHECK(Near(CircleElmos(200.0f, false, true, 0.5f), 200.0f));
 }
 
+KT1_CASE("FOG-MARKER", "12-060 the 63 map unit death point overrides its zero sight marker definition") {
+	const float marker = VisionElmos(false, 0.0f, 0.0f, false);
+	KT1_CHECK(Near(CircleElmos(marker, false, false, 1.0f, 63.0f * 8.0f), 504.0f));
+}
+
 KT1_CASE("FOG-LIVE-VISION", "12-034/066 fog follows shrinking optics and underwater sight without applying the landed share twice") {
 	for (const float live: {240.0f, 120.0f, 12.0f, 0.0f, 120.0f, 240.0f})
 		KT1_CHECK(Near(CircleElmos(240.0f, false, false, 0.5f, live), live));

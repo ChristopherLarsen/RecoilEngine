@@ -139,6 +139,12 @@ private:
 			return;
 		}
 		s.present = true;
+		// Removing only ordinary sight leaves other sensors alive, so FreeAll did not run.
+		if (vision == nullptr && s.hasV) {
+			FreeVision(s, u);
+			s.hasDr = false;
+			s.dr = 0;
+		}
 		s.hasV = vision != nullptr; s.vr = s.hasV ? *vision : 0.0f;
 		s.hasW = water != nullptr; s.wr = s.hasW ? *water : 0.0f;
 		s.nv = nv;
@@ -254,7 +260,7 @@ private:
 		for (int k = 0; k < NSENS; ++k) {
 			Sens& c = s.sens[k];
 			if (!c.has) continue;
-			bool live = !carried && (built || (cfg.unfinished && k == WATER_VISION)) && Core::IntelReasons::Works(SENS_SWITCHED[k], why);
+			bool live = Core::IntelReasons::Available(SENS_SWITCHED[k], why, built, carried, cfg.unfinished);
 			float r = c.r;
 			if (SENS_POWER[k]) r = r * s.scale;
 			else if (SENS_SWITCHED[k] && s.upOff) live = false;   // omni uses the unaveraged switch
@@ -379,7 +385,12 @@ private:
 		if (!s.defDone && !unit->beingBuilt) {                             // PLACEHOLDER 12-067: switchable stealth starts off for humans
 			s.defDone = true;
 			const int ad = unit->allyteam;
-			if (Flag(cfg.defOff, unit->unitDef->id) && Flag(cfg.human, ad) && unit->activated) const_cast<CUnit*>(unit)->Deactivate();
+			if (Flag(cfg.defOff, unit->unitDef->id) && Flag(cfg.human, ad)) {
+				if (unit->activated) const_cast<CUnit*>(unit)->Deactivate();
+				// The cloak bit is inverted; a single-cap order subsequently changes this bit, not activated.
+				const auto cap = Core::Toggles::Cap::Cloak;
+				if (Toggles::Active() && Toggles::Test(u, cap)) Toggles::Set(u, cap, true);
+			}
 		}
 		const bool calm = s.present && s.calm;
 		const C::Row& o = sr.row;
@@ -407,7 +418,7 @@ private:
 	void SourceOf(Src& s, int u, const C::Row& row, int fl, bool air, float f, int stamp, bool all0, bool shadow,
 	              lua_State* L, int EV, Counts& n) {
 		Unit& un = units[u];
-		if (!un.built) un.built = (fl & FL_BUILDING) == 0;
+		un.built = (fl & FL_BUILDING) == 0;   // 12-063: an unfinished source never keeps a formerly active sensor
 		const bool carried = (fl & FL_CARRIED) != 0;
 		if (cfg.sensors != SENS_LUA && s.anySens)
 			SensorKinds(s, u, row.def, row.own, row.px, row.pz, un.built, carried, row.landed, fl, row.wet, f, stamp, shadow);
@@ -415,7 +426,7 @@ private:
 			if (cfg.sensors == SENS_ON) { un.nv = true; s.calm = false; }
 			return;
 		}
-		const bool liveV = !carried && (un.built || cfg.unfinished);
+		const bool liveV = Core::IntelReasons::Available(false, Core::IntelReasons::WHY_NONE, un.built, carried, cfg.unfinished);
 		if (Flag(cfg.grow, row.def)) {                                     // PLACEHOLDER 12-066: the circle grows step by step while powered
 			const bool active = Toggles::Active() && Toggles::Test(u, Core::Toggles::Cap::Intel) ?
 				Toggles::Working(u, Core::Toggles::Cap::Intel) : (fl & FL_ACTIVE) != 0;

@@ -51,7 +51,8 @@ bool State::ResetStep(int32_t u, int32_t step, int32_t sps) {
 	return off;
 }
 
-bool State::React(int32_t u, bool switchedOn, int32_t step, int32_t reactSteps) {
+bool State::React(int32_t unit, bool switchedOn, int32_t step, int32_t reactSteps, ReactSwitch which) {
+	const int32_t u = unit | static_cast<int32_t>(which);
 	if (reactSteps <= 0) {
 		reactOff.erase(u);
 		reactUntil.erase(u);
@@ -96,6 +97,8 @@ void State::UnitGone(int32_t u) {
 	jamSlot.erase(u);
 	reactUntil.erase(u);
 	reactOff.erase(u);
+	reactUntil.erase(u | static_cast<int32_t>(ReactSwitch::SeparateField));
+	reactOff.erase(u | static_cast<int32_t>(ReactSwitch::SeparateField));
 	spoof.erase(u);
 	error.erase(u);
 	fakeOf.erase(u);
