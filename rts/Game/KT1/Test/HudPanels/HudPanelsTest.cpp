@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/HudPanels/Fps.h"
 #include "Game/KT1/Core/HudPanels/MapWindow.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
+#include "Game/KT1/Core/HudPanels/Reclaim.h"
 #include "Game/KT1/Core/HudPanels/TeamColours.h"
 #include "Game/KT1/Core/HudPanels/Tutorial.h"
 
@@ -97,6 +98,55 @@ KT1_CASE("HUD-PANELS-PINGS", "one ping a place, at most 24, the oldest first out
 	const auto right = AtEdge(2000, 300, false, 800, 600, 28), behind = AtEdge(2000, 300, true, 800, 600, 28);
 	KT1_CHECK(right.x == 772.0f && right.y == 300.0f && right.angle == 0.0f && behind.x == 28.0f);
 	KT1_CHECK(TextPx(11, 1, "normal") == 12.0f && TextPx(20, 1, "large") == 23.0f && TextPx(20, 2, "larger") == 52.0f && ReclaimSize(1e9f) == 22.0f);
+}
+KT1_CASE("HUD-PANELS-RECLAIM", "18-094/097: toggle, Ctrl+Shift or armed Reclaim, with value, text and interface scaling") {
+	KT1_CHECK(!ReclaimRequested(false, false, false, false));
+	KT1_CHECK(!ReclaimRequested(false, true, false, false) && !ReclaimRequested(false, false, true, false));
+	KT1_CHECK(ReclaimRequested(false, true, true, false));
+	KT1_CHECK(ReclaimRequested(true, false, false, false) && ReclaimRequested(false, false, false, true));
+	const float small = ReclaimSize(10), large = ReclaimSize(500);
+	KT1_CHECK(TextPx(small, 1, "normal") < TextPx(large, 1, "normal"));
+	KT1_CHECK(TextPx(large, 1, "larger") > TextPx(large, 1, "large") && TextPx(large, 2, "normal") > TextPx(large, 1, "larger"));
+}
+KT1_CASE("HUD-PANELS-RECLAIM-CLIP", "18-095/096: map, playable rectangle and lifted screen anchor all restrict eligibility") {
+	const float whole[4]{}, part[4]{100, 200, 300, 400}, oversized[4]{-10, -10, 600, 600};
+	KT1_CHECK(InReclaimArea(0, 500, 500, 500, whole) && !InReclaimArea(0, 501, 500, 500, whole));
+	KT1_CHECK(InReclaimArea(100, 400, 500, 500, part) && !InReclaimArea(99, 400, 500, 500, part));
+	KT1_CHECK(!InReclaimArea(-1, 200, 500, 500, oversized) && !InReclaimArea(200, 501, 500, 500, oversized));
+	KT1_CHECK(ReclaimAnchorVisible(0, 599, 0.5f, 800, 600) && !ReclaimAnchorVisible(0, 600, 0.5f, 800, 600));
+	KT1_CHECK(!ReclaimAnchorVisible(-1, 20, 0.5f, 800, 600) && !ReclaimAnchorVisible(1, 20, 1, 800, 600));
+}
+KT1_CASE("HUD-PANELS-RECLAIM-BATCH", "18-093/096: weighted centre, inclusive merge distance, stable equal seeds and cap after summing") {
+	std::vector<ReclaimLabel> labels{{6, 8, 10}, {0, 0, 30}, {30, 0, 35}};
+	BatchReclaim(labels, 10);
+	KT1_CHECK(labels.size() == 2 && labels[0].metal == 40 && labels[0].x == 1.5f && labels[0].y == 2 && labels[1].metal == 35);
+	labels = {{5, 5, 10}, {5, 5, 10}};
+	BatchReclaim(labels, 0);
+	KT1_CHECK(labels.size() == 2);
+	labels = {{20, 0, 20}, {0, 0, 20}, {10, 0, 10}};
+	BatchReclaim(labels, 10);
+	KT1_CHECK(labels.size() == 2 && labels[0].x < 5 && labels[0].metal == 30 && labels[1].x == 20);
+	labels.clear();
+	for (int i = 1; i <= 1000; ++i) labels.push_back({3.0f * i, 0, 15});
+	labels.push_back({0, 0, 10});
+	labels.push_back({1, 0, 10});
+	BatchReclaim(labels, 1);
+	KT1_CHECK(labels.size() == 1000 && labels[0].metal == 20 && labels[0].x == 0.5f);
+}
+KT1_CASE("HUD-PANELS-RECLAIM-CELLS", "18-093: large views keep moving centroids indexed and prefer the earliest matching seed") {
+	std::vector<ReclaimLabel> small{
+		{9, 5, 40}, {15, 5, 30}, {21, 5, 20},          // after the first merge the next point is two cells from the seed
+		{39, 39, 50}, {45, 45, 20}, {50, 42, 15},      // the centre crosses both cell boundaries
+		{90, 5, 37}, {75, 5, 32}, {82, 5, 20},         // cell 7 is visited before 9, but the seed at 90 wins
+	};
+	auto large = small;
+	for (int i = 0; i < 200; ++i) large.push_back({200.0f + 11.0f * i, 100, 10});
+	BatchReclaim(small, 10);
+	BatchReclaim(large, 10);
+	KT1_CHECK(small.size() == 4 && small[0].metal == 90 && small[1].metal == 85 && small[2].metal == 57 && small[3].metal == 32);
+	KT1_CHECK(large.size() == small.size() + 200);
+	for (std::size_t i = 0; i < small.size() && i < large.size(); ++i)
+		KT1_CHECK(large[i].metal == small[i].metal && large[i].x == small[i].x && large[i].y == small[i].y);
 }
 KT1_CASE("HUD-PANELS-CAMSHARE", "camera sends due when moved and as a heartbeat, unseen cameras drop, the drawn focus glides, off-view points are outside, the message round-trips") {
 	KT1_CHECK(!Due(0.20f, 0.0f, true) && Due(0.21f, 0.0f, true));

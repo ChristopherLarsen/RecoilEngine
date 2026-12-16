@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 interface system: HudOverlays, information overlays.
-//   Reclaim labels (UI-SPEC 6.9.3, REQ UI-150 v3 R3): while the key is on or Shift is held, each wreck and prop shows its Material.
+//   Reclaim labels (18-093 to 18-097): toggle, Ctrl+Shift or armed Reclaim shows Material on eligible wrecks and props.
 //   Relation colours (UI-SPEC 6.9.4): armies in the colours of their role; again restores their own. Not in replays.
 //   Off-screen indicators (UI-SPEC 6.9.5): a ping or map mark outside the view has an arrow at its edge; a click looks at it.
 //   Unit labels (leaves 18-064, 18-140): army names over commanders in sight (option "playernames"), the names players gave
@@ -15,9 +15,11 @@
 // Lua:        WG.hudOverlays { SetReclaim, Reclaim, Labels, ReclaimShown, SetRelation, Relation, AddPing, Arrows, Pings }
 
 #include "Game/KT1/Core/HudPanels/Pings.h"
+#include "Game/KT1/Core/HudPanels/Reclaim.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/UI/ZoomFar.h"
 #include "Game/UI/Groups/Group.h"
@@ -42,7 +44,6 @@ namespace S = HudScene;
 namespace U = HudUnits;
 
 constexpr char NAME[] = "HudOverlays";
-constexpr size_t LABELS = 1000;           // near the original: most drawn
 constexpr float PING_LIFE = 6.0f;         // UI-SPEC 11.2 starting value, PLACEHOLDER
 constexpr float GLIDE = 0.3f;             // DESIGN: seconds
 
@@ -106,7 +107,7 @@ private:
 	}
 
 	int Reply(const std::string& name) {
-		if (name == "labels") lua_pushnumber(L, static_cast<float>(drawn));
+		if (name == "labels") lua_pushnumber(L, hidden ? 0.0f : static_cast<float>(drawn));
 		else if (name == "reclaim") lua_pushboolean(L, reclaim);
 		else if (name == "shown") lua_pushboolean(L, Shown());
 		else if (name == "relation") lua_pushboolean(L, relation);
@@ -141,9 +142,9 @@ private:
 		C::AddEdgePing(pings, {ArgNumber(X - skip), ArgNumber(Y - skip), ArgNumber(Z - skip), HudKit::Now(), text == nullptr ? std::string() : *text, team});
 	}
 	bool Shown() const {
-		// port 02-052 #1: the momentary labels need Control held inside the Shift order view, not Shift alone (PARITY: 02-052)
-		const auto keys = HudUnits::Keys();
-		return reclaim || ((ArgNil(0) ? keys.shift : ArgBool(0)) && keys.ctrl);
+		const auto keys = U::Keys();
+		const bool shift = ArgNil(0) ? keys.shift : ArgBool(0);
+		return !hidden && C::ReclaimRequested(reclaim, shift, keys.ctrl, U::ActiveId() == Input::RECLAIM) && !HudZoom::FarOut();
 	}
 
 	// ---- relation colours ----
@@ -156,6 +157,7 @@ private:
 
 	// ---- drawing ----
 	void Screen() {
+		drawn = 0;
 		const bool bars = !ProfileIs("bars", false);
 		Upgrades(bars);
 		if (hidden) return;
@@ -164,55 +166,26 @@ private:
 		Labels();
 		Arrows();
 	}
-	// leaf 18-093: wrecks whose labels fall within the merge distance on screen (option "reclaimmerge", interface
-	// pixels; 0: never) become one label with their Material summed, at their Material-weighted middle. Zoomed in the
-	// labels stand apart and stay single; zoomed out nearby wrecks merge.
-	struct Heap { float x = 0, y = 0, metal = 0; };
-	std::vector<Heap> Heaps(const std::vector<S::Wreck>& list) const {
-		constexpr float LIFT = 10.0f;                                    // PLACEHOLDER
-		const float reach = ProfileNumber("reclaimmerge", 14.0f) * Scale();
-		std::vector<Heap> heaps;
-		for (const auto& w: list) {                                      // largest first: they seed the heaps
-			const auto at = S::OnScreen({w.at.x, w.at.y + LIFT, w.at.z});
-			if (at.z >= 1.0f) continue;
-			Heap* into = nullptr;
-			if (reach > 0.0f) {
-				for (auto& h: heaps) {
-					const float dx = h.x - at.x, dy = h.y - at.y;
-					if (dx * dx + dy * dy <= reach * reach) {
-						into = &h;
-						break;
-					}
-				}
-			}
-			if (into == nullptr) {
-				heaps.push_back({at.x, at.y, w.metal});
-				continue;
-			}
-			const float sum = into->metal + w.metal;
-			if (sum > 0.0f) {
-				into->x = (into->x * into->metal + at.x * w.metal) / sum;
-				into->y = (into->y * into->metal + at.y * w.metal) / sum;
-			}
-			into->metal = sum;
-		}
-		std::sort(heaps.begin(), heaps.end(), [](const Heap& a, const Heap& b) { return a.metal > b.metal; });
-		heaps.resize(std::min(heaps.size(), LABELS));                    // largest win under the cap
-		return heaps;
-	}
 	void Labels() {
-		drawn = 0;
-		if (!Shown() || HudZoom::FarOut()) return;   // 19-071: no reclaim labels zoomed far out
-		auto list = S::WrecksInView();
-		std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.metal > b.metal; });
-		const auto heaps = Heaps(list);
-		const auto size = ProfileString("textsize");
-		for (auto h = heaps.rbegin(); h != heaps.rend(); ++h) {                                         // larger drawn last, on top
-			constexpr float SMALL = 10.0f, FAINT = 0.6f;   // PLACEHOLDER
-			HudDraw::Text(std::to_string(static_cast<int>(std::floor(h->metal + 0.5f))), h->x, h->y, C::TextPx(C::ReclaimSize(h->metal), Scale(), size),   // DESIGN: rounding
-				{0.85f, 0.95f, 0.75f, h->metal < SMALL ? FAINT : 1.0f}, HudDraw::Align::Middle);   // PLACEHOLDER
-			++drawn;
+		if (!Shown()) return;
+		constexpr float LIFT = 10.0f;   // PLACEHOLDER: height above the feature
+		const auto view = HudKit::ViewSize();
+		const auto list = S::WrecksInView();
+		std::vector<C::ReclaimLabel> labels;
+		labels.reserve(list.size());
+		for (const auto& w: list) {
+			const auto at = S::OnScreen({w.at.x, w.at.y + LIFT, w.at.z});
+			// The lifted label can fall outside the view even when the feature's centre is visible.
+			if (C::ReclaimAnchorVisible(at.x, at.y, at.z, view.width, view.height)) labels.push_back({at.x, at.y, w.metal});
 		}
+		const float scale = Scale();
+		C::BatchReclaim(labels, ProfileNumber("reclaimmerge", 14.0f) * scale);   // DESIGN: interface pixels, 0 never merges
+		const auto size = ProfileString("textsize");
+		for (auto h = labels.rbegin(); h != labels.rend(); ++h) {   // larger drawn last, on top
+			HudDraw::Text(std::to_string(static_cast<int>(std::floor(h->metal + 0.5f))), h->x, h->y, C::TextPx(C::ReclaimSize(h->metal), scale, size),
+				{0.85f, 0.95f, 0.75f, 1.0f}, HudDraw::Align::Middle);   // PLACEHOLDER
+		}
+		drawn = labels.size();
 		HudDraw::End();
 	}
 	// the selection set (control group) a unit of the player's is in, -1: none

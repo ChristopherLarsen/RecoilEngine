@@ -5,6 +5,7 @@
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/UI/MiniMap.h"
+#include "Game/KT1/Core/HudPanels/Reclaim.h"
 #include "Game/KT1/Rules/Common/MapOverlay.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
@@ -86,14 +87,13 @@ constexpr float MIN_RECLAIM = 10.0f;   // near the original: a label exists from
 std::vector<Wreck> WrecksInView() {
 	std::vector<Wreck> out;
 	const float width = static_cast<float>(mapDims.mapx * SQUARE_SIZE), depth = static_cast<float>(mapDims.mapy * SQUARE_SIZE);
+	const auto& playable = MapOverlay::Current().playable;
 	for (const int id: featureHandler.GetActiveFeatureIDs()) {
 		const auto* f = featureHandler.GetFeature(id);
 		// port 02-052 #3: unreclaimable or indestructible features carry no label (PARITY: 02-052)
 		if (f == nullptr || f->noDraw || f->def->geoThermal || !f->def->reclaimable || !f->def->destructable || f->resources.metal < MIN_RECLAIM) continue;
 		if (!gu->spectatingFullView && !f->IsInLosForAllyTeam(gu->myAllyTeam)) continue;
-		const auto& pl = MapOverlay::Current().playable;   // port 02-052: labels only inside the playable rectangle (all 0 = whole map)
-		const bool rect = pl[2] > pl[0] && pl[3] > pl[1];
-		if (f->pos.x < (rect ? pl[0] : 0.0f) || f->pos.z < (rect ? pl[1] : 0.0f) || f->pos.x > (rect ? pl[2] : width) || f->pos.z > (rect ? pl[3] : depth) || !camera->InView(f->drawMidPos, 0.0f)) continue;
+		if (!Core::HudPanels::InReclaimArea(f->pos.x, f->pos.z, width, depth, playable) || !camera->InView(f->drawMidPos, 0.0f)) continue;
 		out.push_back({{f->pos.x, f->pos.y, f->pos.z}, f->resources.metal});
 	}
 	return out;
