@@ -89,13 +89,13 @@ void ShieldIndices(std::span<const RingPlace> places, int32_t shieldCount, const
 }
 
 void ChoosePlaces(std::span<const RingPlace> places, std::span<const Num> cosA, std::span<const Num> sinA, Num gx, Num gz,
-                  std::span<const GuardUnit> units, Num mu, std::vector<GuardPlace>& out) {
+                  std::span<const GuardUnit> units, Num mu, std::vector<GuardPlace>& out, const GuardValues& values) {
 	out.assign(units.size(), {});
 	std::vector<size_t> shieldOrder, otherOrder;
 	for (size_t i = 0; i < units.size(); ++i) (units[i].shield ? shieldOrder : otherOrder).push_back(i);
 	std::sort(shieldOrder.begin(), shieldOrder.end(), [&units](size_t a, size_t b) { return units[a].id < units[b].id; });
 	std::vector<int32_t> designated;
-	ShieldIndices(places, static_cast<int32_t>(shieldOrder.size()), GuardValues{}, designated);
+	ShieldIndices(places, static_cast<int32_t>(shieldOrder.size()), values, designated);
 	std::vector<bool> isDesignated(places.size(), false);
 	for (const int32_t d: designated)
 		if (d >= 0 && static_cast<size_t>(d) < places.size()) isDesignated[static_cast<size_t>(d)] = true;

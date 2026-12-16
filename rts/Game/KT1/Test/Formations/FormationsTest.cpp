@@ -735,6 +735,13 @@ KT1_CASE("FRM-CORE-LANDBLOCK-BIG", "03-046: a 3-cell front unit takes the centre
 	KT1_CHECK(Find(s, 6)->across == -4 && Find(s, 6)->behind == 8);
 	for (const Slot& x: s)
 		if (x.id != 1) KT1_CHECK(!(x.across >= 0 && x.across <= 8 && x.behind <= 8));   // inside id 1's block (across 0, 4, 8; behind 0, 4, 8)
+	// Assign by position used to put the large member in a one-cell slot at the left edge.
+	m[0].x = -100;
+	Plan plan;
+	MakePlan(m, {0, 0, 0, 1, 0, 8}, LandFixture(), Sf1Width, plan);
+	const Slot* large = Find(plan.slots, 1);
+	KT1_CHECK(large && large->across == 4 && large->behind == 4);
+	KT1_CHECK(Replan(plan.slots, m, 0, 0, 1, 0).empty());
 }
 
 KT1_CASE("FRM-CORE-LANDBLOCK-ROLES", "03-046: row 0 prefers front, then support at the ends; the 3-cell artillery waits for row 1") {
@@ -975,6 +982,19 @@ KT1_CASE("FRM-LANE-ATTACK", "03-036: a capped member that attacks leaves its lan
 	KT1_CHECK(!SameFormationLayer(1, 1, true, false) && SameFormationLayer(1, 1, false, false));
 }
 
+KT1_CASE("FRM-LANE-RESUME", "03-036/041: all travellers can leave and resume, an uncapped click stays uncapped") {
+	HoldRecord m;
+	m.x = 100;
+	KT1_CHECK(LaneStepOf(m, false, 0, 0, 1, 0, 8) == LaneStep::Out);
+	m.slowest = 30;
+	m.capped = true;
+	KT1_CHECK(LaneStepOf(m, true, 0, 0, 1, 0, 8) == LaneStep::Leave);
+	m.capped = false;
+	KT1_CHECK(LaneStepOf(m, false, 0, 0, 0, 0, 8) == LaneStep::Out);
+	KT1_CHECK(LaneStepOf(m, false, 100, 0, 1, 0, 8) == LaneStep::Out);
+	KT1_CHECK(LaneStepOf(m, false, 0, 0, 1, 0, 8) == LaneStep::Rejoin);
+}
+
 KT1_CASE("FRM-REPLAN-CENTRE", "03-047: slots paired again around the live centre; units the route swapped across trade slots, a second pass changes nothing") {
 	// two front slots across -4 and +4 (unit 1 left, unit 2 right); on the way unit 1 drifted to x = +20, unit 2 to
 	// x = -20 around the live centre (0, 0), right = +x: Assign pairs by across, so they trade
@@ -989,6 +1009,34 @@ KT1_CASE("FRM-REPLAN-CENTRE", "03-047: slots paired again around the live centre
 	KT1_CHECK(slots[0].id == 2 && slots[1].id == 1);
 	KT1_CHECK(Replan(slots, m, 0, 0, 1, 0).empty());
 	KT1_CHECK(!ReplanDue(0, 0, 30) && !ReplanDue(89, 0, 30) && ReplanDue(90, 0, 30) && ReplanDue(190, 10, 30));
+}
+
+KT1_CASE("FRM-REPLAN-PHASE", "03-047: each three-second boundary is caught once at every offset between lag visits") {
+	for (const int fps: {10, 30}) {
+		const int visit = fps / 5;
+		for (int order = 0; order < visit; ++order) {
+			int visits = 0;
+			for (int frame = 0; frame < 7 * fps; frame += visit) {
+				if (!ReplanDue(frame, order, fps, visit)) continue;
+				const int due = order + ++visits * 3 * fps;
+				KT1_CHECK(frame >= due && frame < due + visit);
+			}
+			KT1_CHECK(visits == 2);
+		}
+	}
+}
+
+KT1_CASE("FRM-GUARD-CONFIG", "03-045: custom shield shares are used when assigning guards to rings") {
+	GuardValues values{1, 6, static_cast<Num>(1.17), 0};
+	values.shieldHalfShare = 0;
+	std::vector<RingPlace> places;
+	Places(std::vector<Num>(12, 1), values, places);
+	const std::vector<Num> c(12, 1), sn(12, 0);
+	std::vector<GuardUnit> units;
+	for (UnitId id = 1; id <= 12; ++id) units.push_back({id, 0, 0, id == 1});
+	std::vector<GuardPlace> out;
+	ChoosePlaces(places, c, sn, 0, 0, units, 8, out, values);
+	KT1_CHECK(out.size() == 12 && out[0].place == 5);
 }
 
 KT1_CASE("FRM-CAT-AA-SHIELD", "03-049: anti-air from the weapons (every one air-only), shields from the def; each its own category") {

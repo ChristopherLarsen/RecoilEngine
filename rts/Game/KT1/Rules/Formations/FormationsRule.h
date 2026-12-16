@@ -40,6 +40,7 @@ public:
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Formations* Find();   // the running rule, else nullptr
+	bool PreviewMember(int32_t def, Core::Formations::Member& member) const;
 
 	// GG.Frm.Move: gives the units their slots
 	std::vector<Core::Formations::Slot> Move(const std::vector<int32_t>& units, const MoveOrder& o);

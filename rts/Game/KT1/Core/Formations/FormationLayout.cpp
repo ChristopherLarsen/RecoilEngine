@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <tuple>
 
 namespace KT1::Core::Formations {
 
@@ -839,24 +841,36 @@ Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const 
 }
 
 void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Num z, Num rx, Num rz) {
-	// categories in the order their first slot comes (the Lua's cats list)
-	std::vector<Category> cats;
-	for (const Slot& s: slots)
-		if (std::find(cats.begin(), cats.end(), s.cat) == cats.end()) cats.push_back(s.cat);
+	// 03-032, 03-046: a slot was built for its original occupant's size and chevron.
+	// Only exchange compatible slots, including on a re-plan. Visit pools in first-slot order.
 	struct Unit {
 		Num a;
 		UnitId id;
 	};
-	std::vector<Unit> us;
-	std::vector<Slot*> ss;
+	struct Pool {
+		std::vector<Unit> units;
+		std::vector<Slot*> places;
+	};
+	using Key = std::tuple<Category, Num, bool, int32_t, bool>;
+	std::map<Key, Pool> pools;
+	std::map<UnitId, Pool*> byId;
+	for (const Member& m: members) {
+		Pool& pool = pools[{m.cat, RowFootprint(m), m.fly, m.fly ? m.airPriority : 0, m.fly && m.stratBomber}];
+		pool.units.push_back({(m.x - x) * rx + (m.z - z) * rz, m.id});
+		byId[m.id] = &pool;
+	}
+	std::vector<Pool*> order;
+	for (Slot& s: slots) {
+		const auto it = byId.find(s.id);
+		if (it == byId.end()) continue;
+		Pool* pool = it->second;
+		if (pool->places.empty()) order.push_back(pool);
+		pool->places.push_back(&s);
+	}
 	int32_t nextPriority = 1;   // FRM-002 v2: per successful pairing, across the categories of this Assign
-	for (const Category c: cats) {
-		us.clear();
-		ss.clear();
-		for (const Member& m: members)
-			if (m.cat == c) us.push_back({(m.x - x) * rx + (m.z - z) * rz, m.id});
-		for (Slot& s: slots)
-			if (s.cat == c) ss.push_back(&s);
+	for (Pool* pool: order) {
+		auto& us = pool->units;
+		auto& ss = pool->places;
 		// ties across (a column): the unit id (DESIGN 2026-10-27, Q115 F5)
 		std::sort(us.begin(), us.end(), [](const Unit& a, const Unit& b) {
 			if (a.a != b.a) return a.a < b.a;
@@ -1025,7 +1039,6 @@ bool PlanLayers(std::span<const Member> members, const PlanOrder& o, const Layou
 std::vector<UnitId> Replan(std::vector<Slot>& slots, std::span<const Member> members, Num cx, Num cz, Num rx, Num rz) {
 	std::vector<std::pair<UnitId, std::pair<Num, Num>>> before;
 	for (const Slot& s: slots) before.push_back({s.id, {s.across, s.behind}});
-	for (Slot& s: slots) s.id = -1;
 	Assign(slots, members, cx, cz, rx, rz);
 	std::vector<UnitId> changed;
 	for (const Slot& s: slots) {
@@ -1037,9 +1050,11 @@ std::vector<UnitId> Replan(std::vector<Slot>& slots, std::span<const Member> mem
 	return changed;
 }
 
-bool ReplanDue(int32_t frame, int32_t orderFrame, int32_t fps) {
+bool ReplanDue(int32_t frame, int32_t orderFrame, int32_t fps, int32_t visitSteps) {
 	const int32_t every = std::max<int32_t>(1, static_cast<int32_t>(REPLAN_S * static_cast<Num>(fps)));
-	return frame > orderFrame && (frame - orderFrame) % every == 0;
+	// Lags runs on global frame multiples. An order can start between those visits.
+	const int32_t elapsed = frame - orderFrame;
+	return elapsed >= every && elapsed % every < visitSteps;
 }
 
 bool AntiAirByWeapons(std::span<const uint32_t> onlyTargetMasks, uint32_t airMask) {

@@ -35,7 +35,7 @@ struct HoldRecord {
 	bool boostSet = false;
 	Num boost = 0;
 	int32_t group = -1;            // the group record's index (the Lua's grp table)
-	Num slowest = 0;
+	Num slowest = 0;               // positive for pace-matched travel, retained while fighting
 	template<class A> void Walk(A& a) {
 		a(x, z, across, behind, fx, fz, front, queued, order, capped, capPending, retries, retryAt, settledSet, settled, boostSet, boost, group, slowest);
 	}
@@ -63,6 +63,7 @@ bool SameFormationLayer(int32_t a, int32_t b, bool attackingA, bool attackingB);
 // clears and it moves off its slot. What one Lags pass does with a held member:
 enum class LaneStep { Keep, Leave, Rejoin, Out };
 LaneStep LaneStepOf(bool capped, bool capPending, bool attacking, bool offSlotMoving);
+LaneStep LaneStepOf(const HoldRecord& m, bool attacking, Num x, Num z, Num vx, Num vz, Num mu);
 
 // The lag of one member along the route (what is left to its slot), map units
 Num Lag(const HoldRecord& m, Num ux, Num uz, Num dx, Num dz, Num mu);

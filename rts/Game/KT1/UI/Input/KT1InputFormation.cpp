@@ -11,6 +11,7 @@
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Rules/Formations/FormationsRule.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
 #include "System/float4.h"
@@ -105,7 +106,6 @@ I::FormationValues Values() {
 	if (blocks == nullptr) return out;
 	v.hasBlocks = true;
 	v.separation = Num(blocks->Find("separation"), v.separation);  // FRM-001 v10: 2.28 by default (section 2)
-	v.separation = Num(blocks->Find("separation"), 2.28f);  // DESIGN (03-046): near the layout's own 2.25
 	if (const auto* b = Child(blocks, "land")) {
 		v.hasLand = true;
 		Rows(b->Find("steps"), v.landSteps, step);
@@ -243,6 +243,10 @@ private:
 		if (found != defs.end()) return found->second;
 		I::FormationUnit u;
 		auto& m = u.member;
+		if (const auto* rule = Formations::Find(); rule != nullptr && rule->PreviewMember(d.id, m)) {
+			u.mobile = m.speed > 0.0f;
+			return defs.emplace(d.id, u).first->second;
+		}
 		const auto role = d.params.contains("frm_role") ? d.Param("frm_role") : d.weapons.empty() ? "support" : "front";
 		m.def = d.id;
 		m.role = role == "front" ? F::Role::Front : role == "artillery" ? F::Role::Artillery : role == "support" ? F::Role::Support : F::Role::Other;
@@ -268,7 +272,6 @@ private:
 		m.shield = d.Param("frm_shield") == "1";       // FRM-001 v10
 		m.antiAir = d.Param("frm_antiair") == "1";
 		m.intel = d.Param("frm_intel") == "1";
-		m.footprint = d.Number("frm_footprint").value_or(static_cast<float>(Input::XSize(d.id)));
 		m.speed = d.speed;
 		m.fly = d.canFly;
 		m.stratBomber = d.Param("frm_strat_bomber") == "1";

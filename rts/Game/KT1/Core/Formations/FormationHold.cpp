@@ -174,4 +174,9 @@ LaneStep LaneStepOf(bool capped, bool capPending, bool attacking, bool offSlotMo
 	return offSlotMoving ? LaneStep::Rejoin : LaneStep::Out;
 }
 
+LaneStep LaneStepOf(const HoldRecord& m, bool attacking, Num x, Num z, Num vx, Num vz, Num mu) {
+	const bool resume = !m.capped && m.slowest > 0 && !Stopped(vx, vz) && !OnSlot(OffSlot(m, x, z), mu);
+	return LaneStepOf(m.capped, m.capPending, attacking, resume);
+}
+
 } // namespace KT1::Core::Formations

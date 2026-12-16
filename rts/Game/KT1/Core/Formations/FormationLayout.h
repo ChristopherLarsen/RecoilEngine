@@ -185,7 +185,8 @@ bool BlockOf(std::span<const Member> members, Kind kind, const LayoutValues& F, 
 // member's cat to front, as the Lua does.
 Num Slots(std::vector<Member>& members, Kind kind, const LayoutValues& F, const RankWidthFn& rankWidth,
           std::vector<Slot>& out);
-// L.Assign: within each category the units take its slots in (across, behind, id) order, units in (a, id) order
+// L.Assign: within each category, size and air group, pair slots (across, behind, id) to units (a, id).
+// Each input slot carries the id of the member it was built for.
 void Assign(std::vector<Slot>& slots, std::span<const Member> members, Num x, Num z, Num rx, Num rz);
 
 // L.Plan's result
@@ -255,7 +256,7 @@ bool PlanLayers(std::span<const Member> members, const PlanOrder& o, const Layou
 std::vector<UnitId> Replan(std::vector<Slot>& slots, std::span<const Member> members, Num cx, Num cz, Num rx, Num rz);
 // 03-047: a re-plan is due every REPLAN_S seconds after the order frame
 constexpr Num REPLAN_S = 3;
-bool ReplanDue(int32_t frame, int32_t orderFrame, int32_t fps);
+bool ReplanDue(int32_t frame, int32_t orderFrame, int32_t fps, int32_t visitSteps = 1);
 // 03-049: a def's anti-air flag when its customParams give none: it has weapons and every one may only target air
 // (each onlyTargetCategory mask non-zero and within the air mask)
 bool AntiAirByWeapons(std::span<const uint32_t> onlyTargetMasks, uint32_t airMask);

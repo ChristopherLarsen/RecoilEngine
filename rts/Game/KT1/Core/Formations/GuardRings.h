@@ -62,7 +62,7 @@ void ShieldIndices(std::span<const RingPlace> places, int32_t shieldCount, const
 // on a tie); FRM-001 v10: shields first (ascending id) to the nearest free designated place, then the rest as
 // before. cosA, sinA: of each place's angle.
 void ChoosePlaces(std::span<const RingPlace> places, std::span<const Num> cosA, std::span<const Num> sinA, Num gx, Num gz,
-                  std::span<const GuardUnit> units, Num mu, std::vector<GuardPlace>& out);
+                  std::span<const GuardUnit> units, Num mu, std::vector<GuardPlace>& out, const GuardValues& values = {});
 
 // frm_guard_rings.lua: a group needs two or more units guarding one target in the same frame
 bool RingsWanted(int32_t units);

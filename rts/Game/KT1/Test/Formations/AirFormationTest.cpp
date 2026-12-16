@@ -119,7 +119,21 @@ KT1_CASE("FRM-AIR-LARGE", "GetLargeAirPositions (Line, 9 footprint-1 + 2 footpri
 	KT1_CHECK(a != nullptr && b != nullptr);
 	KT1_CHECK(Near(a->across, -b->across) && Near(a->behind, b->behind));
 	KT1_CHECK(std::fabs(a->across) >= 9 && std::fabs(b->across) >= 9);
+	Plan plan;
+	MakePlan(m, {0, 0, 0, 1, 0, 8}, AirF(), NoRank, plan);
+	const Slot* left = Find(plan.slots, 10);
+	const Slot* right = Find(plan.slots, 11);
+	KT1_CHECK(left && right && Near(left->across, -right->across) && std::fabs(left->across) >= 9);
 	for (size_t i = 0; i < s.size(); ++i)
 		for (size_t j = i + 1; j < s.size(); ++j)
 			KT1_CHECK(!(Near(s[i].across, s[j].across) && Near(s[i].behind, s[j].behind)));
+}
+
+KT1_CASE("FRM-AIR-STRAT-ASSIGN", "03-032: a mixed compact group preserves the bomber apex after assignment") {
+	std::vector<Member> members{Flyer(1, 4, 1, true), Flyer(2), Flyer(3)};
+	members[0].x = -100;
+	Plan plan;
+	MakePlan(members, {0, 0, 0, 1, 1, 8}, AirF(), NoRank, plan);
+	const Slot* apex = Find(plan.slots, 1);
+	KT1_CHECK(apex && apex->across == 0 && apex->behind == 0);
 }

@@ -315,12 +315,6 @@ void Formations::Start() {
 		i.member.stratBomber = Custom(*def, "frm_strat_bomber") == "1";
 		const std::string airPriority = Custom(*def, "frm_air_priority");
 		i.member.airPriority = airPriority.empty() ? 8 : std::max(0, std::min(8, std::atoi(airPriority.c_str())));
-		i.member.footprint = Footprint(*def);
-		i.member.speed = def->speed;
-		i.member.fly = def->canfly;   // FRM-002 v2: the layer SplitByLayer reads (Info::fly below carries the same fact)
-		i.member.fly = def->canfly;
-		i.member.water = def->minWaterDepth >= 1.0f;
-		i.member.sub = !Custom(*def, "supcom_submarine").empty() && Custom(*def, "supcom_submarine") != "0";
 		// FRM-001 v10; 03-049: with no frm_shield / frm_antiair the flags come from the def itself, so AA and mobile
 		// shields get their own formation categories (shields spread in the block) without per-def data
 		const std::string shield = Custom(*def, "frm_shield");
@@ -338,7 +332,6 @@ void Formations::Start() {
 		i.member.intel = Custom(*def, "frm_intel") == "1";
 		i.member.footprint = Footprint(*def);
 		i.member.speed = def->speed;
-		i.member.fly = def->canfly;
 		i.member.water = def->minWaterDepth >= 1.0f;
 		const std::string submarine = Custom(*def, "supcom_submarine");
 		i.member.sub = !submarine.empty() && submarine != "0";
@@ -369,6 +362,13 @@ void Formations::LuaPasses(std::vector<LuaPass>& out) const {
 void Formations::UseFixture(const std::string& name) { layout = layouts.count(name) > 0 ? name : std::string(); }
 
 const Formations::Info& Formations::InfoOf(const CUnit& u) const { return infos[u.unitDef->id]; }
+
+// Only immutable definition facts. No live unit positions or orders cross into the HUD.
+bool Formations::PreviewMember(int32_t def, F::Member& member) const {
+	if (def <= 0 || static_cast<size_t>(def) >= infos.size() || infos[def].member.def != def) return false;
+	member = infos[def].member;
+	return true;
+}
 
 // FRM-005 v1: group from the hold (absent: -1, no lane); attacking from HaveTarget (Core predicate)
 bool Formations::ShareLane(const CUnit& a, const CUnit& b) const {
@@ -431,8 +431,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 	}
 	const Layout& values = layouts[layout];
 	const F::RankWidthFn rankWidth = [&values](int32_t n) { return F::RankWidthTable(values.ranks, n); };
-	// per layer: each layer's slowest top speed paces its own layer (ground and air separately). Member.fly is not
-	// populated in Start(), so the layer is Info's fly
+	// Per layer, each layer's slowest top speed paces its own layer.
 	Num groundSlowest = 0, airSlowest = 0;
 	bool groundHas = false, airHas = false;
 	for (const F::Member& m: members) {
@@ -576,7 +575,7 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		m.order = order;
 		m.retries = fallback ? NO_RETRY : 0;
 		m.group = sg;
-		m.slowest = slowest;
+		m.slowest = cap ? slowest : 0;   // only a pace-matched move may resume after combat
 		state.groups[sg].ids.push_back(s.id);
 		if (const auto old = state.held.find(s.id); old != state.held.end()) Uncap(s.id, old->second);
 		if (cap && o.shift) m.capPending = true;                              // from when this order is next
@@ -652,35 +651,30 @@ void Formations::Serve() {
 void Formations::Lags() {
 	state.DropEmptyGroups();
 	for (auto& [key, g] : state.groups) {
-		std::vector<int32_t> ids, loose;
+		std::vector<int32_t> ids;
 		for (const int32_t id : g.ids) {
 			const auto it = state.held.find(id);
-			const CUnit* u = Doors::Unit(id);
-			if (it == state.held.end() || it->second.group != key || u == nullptr) continue;
-			// FRM-005 v1, 03-036: an attacking member shares no lane: it leaves the formation (uncapped, out of this pass,
-			// its hold kept) and re-joins through the loose path below once its target clears
-			const F::LaneStep step = F::LaneStepOf(it->second.capped, it->second.capPending, u->HaveTarget(), true);
-			if (step == F::LaneStep::Keep) ids.push_back(id);
-			else if (step == F::LaneStep::Leave) Uncap(id, it->second);
-			else if (!it->second.capPending) loose.push_back(id);
-		}
-		if (ids.empty()) continue;
-		// a member of a travelling group that lost its cap on the way (an at-rest step while it stood to fire on an attack-move, AI-005-F)
-		// and is moving again off its slot: capped again
-		for (const int32_t id : loose) {
 			CUnit* u = Doors::Unit(id);
-			F::HoldRecord& m = state.held[id];
-			if (!F::SameFormationLayer(m.group, key, u->HaveTarget(), false)) continue;   // FRM-005 v1: attacking; re-capped once the target clears, moving off its slot
-			if (F::OnSlot(F::OffSlot(m, u->pos.x, u->pos.z), MU) || F::Stopped(u->speed.x, u->speed.z)) continue;
-			if (!F::CapOnMove(true, static_cast<int32_t>(g.ids.size()), InfoOf(*u).fly, F::GroupPace(m.slowest, g.speed), InfoOf(*u).member.speed)) continue;
-			if (!SetSpeed(*u, F::GroupPace(m.slowest, g.speed))) continue;
-			m.capped = true;
-			m.boostSet = false;
+			if (it == state.held.end() || it->second.group != key || u == nullptr) continue;
+			// 03-036: each member may resume independently, even when everyone left to fight.
+			F::HoldRecord& m = it->second;
+			const auto step = F::LaneStepOf(m, u->HaveTarget(), u->pos.x, u->pos.z, u->speed.x, u->speed.z, MU);
+			if (step == F::LaneStep::Out) continue;
+			if (step == F::LaneStep::Leave) {
+				Uncap(id, m);
+				continue;
+			}
+			if (step == F::LaneStep::Rejoin) {
+				if (!SetSpeed(*u, F::GroupPace(m.slowest, g.speed))) continue;
+				m.capped = true;
+				m.boostSet = false;
+			}
 			ids.push_back(id);
 		}
+		if (ids.empty()) continue;
 		// 03-047 (CAiFormationInstance::Update): every REPLAN_S while the group travels, its slots are paired to its
 		// units again around their live centre, so a member the route swapped across takes the slot on its side
-		if (F::ReplanDue(gs->GetLuaSimFrame(), g.orderFrame, GAME_SPEED) && ids.size() > 1) Replan(g, ids);
+		if (F::ReplanDue(gs->GetLuaSimFrame(), g.orderFrame, GAME_SPEED, Core::Rate::Every(LAG_S)) && ids.size() > 1) Replan(g, ids);
 		Num cx = 0, cz = 0;
 		for (const int32_t id : ids) {
 			cx = cx + state.held[id].x;
@@ -828,21 +822,31 @@ void Formations::Replan(F::Group& g, const std::vector<int32_t>& ids) {
 	}
 	cx = cx / static_cast<Num>(ids.size());
 	cz = cz / static_cast<Num>(ids.size());
+	// Validate the whole exchange before giving orders. A partial swap would leave two
+	// members on the same slot. Never overwrite a queued route or an intervening order.
+	std::vector<F::Slot> updates;
 	for (const int32_t id : F::Replan(slots, members, cx, cz, g.rx, g.rz)) {
 		const auto s = std::find_if(slots.begin(), slots.end(), [id](const F::Slot& t) { return t.id == id; });
-		CUnit* u = Doors::Unit(id);
-		if (s == slots.end() || u == nullptr) continue;
-		F::HoldRecord& h = state.held[id];
-		if (h.queued) continue;
-		Num x = 0, z = 0;
-		F::SlotWorld(g.cx, g.cz, g.fx, g.fz, g.rx, g.rz, s->across, s->behind, MU, x, z);
-		if (!CanStand(*u->unitDef, static_cast<float>(x), static_cast<float>(z))) continue;
-		h.across = s->across;
-		h.behind = s->behind;
-		h.front = s->behind == 0;
-		h.x = x;
-		h.z = z;
-		Give(*u, h.order, {static_cast<float>(x), Height(static_cast<float>(x), static_cast<float>(z)), static_cast<float>(z)}, 0);
+		const CUnit* u = Doors::Unit(id);
+		if (s == slots.end() || u == nullptr) return;
+		const F::HoldRecord& h = state.held[id];
+		const auto& q = Doors::Queue(*u);
+		if (h.queued || q.size() != 1 || q.front().GetID() != h.order) return;
+		F::SlotWorld(g.cx, g.cz, g.fx, g.fz, g.rx, g.rz, s->across, s->behind, MU, s->x, s->z);
+		if (!CanStand(*u->unitDef, s->x, s->z)) return;
+		updates.push_back(*s);
+	}
+	for (const auto& s : updates) {
+		CUnit* u = Doors::Unit(s.id);
+		const auto it = state.held.find(s.id);
+		if (u == nullptr || it == state.held.end()) continue;
+		F::HoldRecord& h = it->second;
+		h.across = s.across;
+		h.behind = s.behind;
+		h.front = s.behind == 0;
+		h.x = s.x;
+		h.z = s.z;
+		Give(*u, h.order, {s.x, Height(s.x, s.z), s.z}, 0);
 	}
 }
 
@@ -931,7 +935,8 @@ void Formations::NoteGuard(const Command& c, const CUnit& u) {
 	Orders::Internal::DropRing(u.id);       // a new guard order drops an old place
 	const auto [it, made] = state.guards.try_emplace(t);
 	if (made) it->second.frame = gs->GetLuaSimFrame();
-	it->second.units.push_back(u.id);
+	auto& units = it->second.units;
+	if (std::find(units.begin(), units.end(), u.id) == units.end()) units.push_back(u.id);
 }
 
 void Formations::RingFrame(int32_t f) {
@@ -974,7 +979,7 @@ void Formations::Rings(const CUnit& target, std::vector<int32_t> units) {
 		sinA[i] = math::sin(a);
 	}
 	std::vector<F::GuardPlace> out;
-	F::ChoosePlaces(places, cosA, sinA, target.pos.x, target.pos.z, list, MU, out);
+	F::ChoosePlaces(places, cosA, sinA, target.pos.x, target.pos.z, list, MU, out, guard);
 	for (const F::GuardPlace& g : out) if (g.place >= 0) Orders::Internal::SetRing(g.unit, target.id, g.dx, g.dz);
 }
 

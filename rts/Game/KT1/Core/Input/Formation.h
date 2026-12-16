@@ -104,6 +104,21 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 	}
 	const auto kind = F::Shape(mobile, d.pick);
 	F::Plan plan;
+	const auto rankWidth = [&](int32_t n) { return F::RankWidthTable(values.ranks, n); };
+	// The preview, click centring and passability checks all use the same layer grids as Move.
+	const auto layout = [&](const F::PlanOrder& o) {
+		if (F::TypeOf(mobile) != F::FormationType::Mixed) {
+			F::MakePlan(mobile, o, values.layout, rankWidth, plan);
+			return;
+		}
+		F::LayerPlans layers;
+		F::PlanLayers(mobile, o, values.layout, rankWidth, layers);
+		plan = std::move(layers.ground);
+		plan.type = F::FormationType::Mixed;
+		plan.slot = std::max(plan.slot, layers.air.slot);
+		plan.slots.insert(plan.slots.end(), layers.air.slots.begin(), layers.air.slots.end());
+		std::sort(plan.slots.begin(), plan.slots.end(), [](const F::Slot& a, const F::Slot& b) { return a.id < b.id; });
+	};
 	Point at = d.press;                   // the formation's point: a drag's front rank is at the press
 	for (;;) {                            // until every slot is a place
 		plan = {};
@@ -114,8 +129,7 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 		o.fz = fz;
 		o.kind = static_cast<float>(kind);
 		o.mu = HudKit::ELMOS_PER_MU;
-		const auto rankWidth = [&](int32_t n) { return F::RankWidthTable(values.ranks, n); };
-		F::MakePlan(mobile, o, values.layout, rankWidth, plan);
+		layout(o);
 		if (!d.release && !plan.slots.empty()) {
 			// MOV-PAR M-2: a click's block is centred on the point (the slots' mean), not its front rank
 			float sx = 0.0f, sz = 0.0f;
@@ -127,7 +141,7 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 			o.x = d.press.x + (d.press.x - sx / n);
 			o.z = d.press.z + (d.press.z - sz / n);
 			plan = {};
-			F::MakePlan(mobile, o, values.layout, rankWidth, plan);
+			layout(o);
 			at.x = o.x;
 			at.z = o.z;
 		}

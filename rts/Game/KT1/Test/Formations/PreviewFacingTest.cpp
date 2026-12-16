@@ -22,6 +22,35 @@ const Point FAR{103, 0, 104};
 
 } // namespace
 
+KT1_CASE("FRM-PREVIEW-MIXED", "03-033/043: drag and centred click preview the same air and ground slots as the rule") {
+	std::vector<FormationUnit> units(4);
+	for (int i = 0; i < 4; ++i) {
+		units[i].mobile = true;
+		units[i].member.id = i + 1;
+		units[i].member.role = F::Role::Front;
+		units[i].member.fly = i % 2 == 0;
+	}
+	Release d;
+	d.press = {300, 0, 400};
+	d.order = 10;
+	for (const bool drag: {false, true}) {
+		if (drag) d.release = Point{300, 0, 700};
+		const auto result = Decide(d, units, [](int, float, float) { return true; }, {});
+		KT1_CHECK(result.plan && result.plan->type == F::FormationType::Mixed && result.plan->slots.size() == 4);
+		KT1_CHECK(result.orders.size() == 1 && result.travel == drag);
+		const auto& p = result.orders.front().params;
+		std::vector<F::Member> members;
+		for (const auto& u: units) members.push_back(u.member);
+		F::LayerPlans synced;
+		F::PlanLayers(members, {p[0], p[2], p[3], p[4], p[5], 8}, {}, [](int n) { return n; }, synced);
+		for (const auto& layer: {synced.ground, synced.air})
+			for (const auto& s: layer.slots) KT1_CHECK(result.plan->slots[s.id - 1] == s);
+		float x = 0, z = 0;
+		for (const auto& s: result.plan->slots) { x += s.x; z += s.z; }
+		if (!drag) KT1_CHECK(std::fabs(x / 4 - d.press.x) < 0.001f && std::fabs(z / 4 - d.press.z) < 0.001f);
+	}
+}
+
 KT1_CASE("FRM-PREVIEW-GATE", "03-037: no re-orient while the 0.52 s countdown runs (0.30 + 0.21 s); the next tick accepts with facing (0.6, 0.8)") {
 	auto s = AtPress();
 	float fx = -1.0f, fz = -1.0f;
