@@ -98,7 +98,11 @@ int Building(const CUnit& u) {
 	return (b != nullptr && b->curBuild != nullptr) ? b->curBuild->id : -1;
 }
 
-bool InRect(const CUnit& u, const P::Rect& r) { return u.pos.x > r.x1 && u.pos.x < r.x2 && u.pos.z > r.z1 && u.pos.z < r.z2; }
+// Match SortBlockers: the last passing unit has to clear the site with
+// its whole footprint. Its centre can cross the edge several frames sooner.
+bool InRect(const CUnit& u, const P::Rect& r) {
+	return u.transporter == nullptr && P::Overlap(r, P::Around(u.pos.x, u.pos.z, P::FootprintHalf(u.xsize, u.zsize, 0)));
+}
 
 const char* DefName(int def) { return unitDefHandler->GetUnitDefByID(def)->name.c_str(); }
 
@@ -378,7 +382,10 @@ bool PlacementRule::AllowCommand(lua_State* L, int first) {
 }
 
 bool PlacementRule::Command(int unit, int team, int cmd, const std::vector<float>& params, bool shift, uint8_t coded) {
-	if ((cmd < 0 || IsQueuedCmd(cmd)) && !shift) placementState.ordered.erase(unit);   // a new queue
+	if ((cmd < 0 || IsQueuedCmd(cmd)) && !shift) {   // a new queue
+		placementState.ordered.erase(unit);
+		placementState.waiting.erase(unit);   // retries and foreign-unit timeouts belong to the cancelled order
+	}
 	const float maxUnits = static_cast<float>(unitHandler.MaxUnits());
 	if (cmd == CMD_RECLAIM && params.size() == 1 && params[0] >= maxUnits) {
 		placementState.ordered[unit].insert(static_cast<int>(params[0] - maxUnits));
@@ -491,7 +498,7 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 		for (const int i : c.b.moving) {
 			CUnit* u = unitHandler.GetUnit(c.units[i].id);
 			if (u == nullptr) continue;
-			placementState.passing.emplace_back(u->id, ReadBlocking(*u));
+			placementState.PassOnce(u->id, ReadBlocking(*u));
 			ListRecord rec;
 			rec.kind = 'p'; rec.unit = u->id; rec.def = def; rec.builder = builder;
 			Note(std::move(rec));
@@ -504,7 +511,7 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 
 // ---------------------------------------------------------------------- events
 void PlacementRule::UnitCreated(int unit, int def, int builder) {
-	if (builder >= 0) placementState.createdBy[unit] = builder;
+	if (builder >= 0 && IsStructure(def)) placementState.createdBy[unit] = builder;
 	if (!placementState.passStart || placementState.passStart->def != def) return;
 	CUnit* u = unitHandler.GetUnit(unit);
 	const UnitDef* ud = unitDefHandler->GetUnitDefByID(def);
@@ -519,9 +526,7 @@ void PlacementRule::UnitCreated(int unit, int def, int builder) {
 }
 
 void PlacementRule::UnitDestroyed(int unit) {
-	placementState.ordered.erase(unit);
-	placementState.waiting.erase(unit);
-	placementState.letThrough.erase(unit);
+	placementState.UnitGone(unit);
 }
 
 void PlacementRule::FeatureDestroyed(int feature) {

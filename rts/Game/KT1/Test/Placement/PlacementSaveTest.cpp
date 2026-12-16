@@ -65,6 +65,28 @@ KT1_CASE("BLD-START-REFUSAL", "only the watched order refused at construction st
 	KT1_CHECK(s.watched.count(11) == 0);
 }
 
+KT1_CASE("PLACEMENT-PASS-TWICE", "a mover crossing two new sites restores its original blocking flags once") {
+	State s;
+	s.PassOnce(17, Blocking{});
+	s.PassOnce(17, Blocking{false});
+	KT1_CHECK_EQ(s.passing.size(), 1u);
+	KT1_CHECK(s.passing.front().second.blocking);
+}
+
+KT1_CASE("PLACEMENT-REUSED-IDS", "a replacement unit cannot inherit builder credit, pending work or collision flags") {
+	State s = Pending();
+	s.UnitGone(BUILDER);
+	KT1_CHECK(!s.watched.count(BUILDER) && !s.ordered.count(BUILDER) && !s.createdBy.count(21));
+	KT1_CHECK_EQ(s.clearNext.size(), 1u);
+	s.UnitGone(11);
+	KT1_CHECK(s.waiting.empty() && s.clearNext.empty());
+	s.UnitGone(17);
+	KT1_CHECK_EQ(s.passing.size(), 1u);
+	KT1_CHECK_EQ(s.letThrough.at(21).units.size(), 1u);
+	KT1_CHECK_EQ(s.passStart->units.size(), 1u);
+	KT1_CHECK_EQ(s.passing.front().first, 30);
+}
+
 KT1_CASE("PLACEMENT-SAVE-BUSY", "save keeps pending placement commands, original blocking and the Lua handoffs") {
 	const State before = Pending();
 	const std::string bytes = Saved(before);

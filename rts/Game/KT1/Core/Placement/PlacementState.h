@@ -2,6 +2,7 @@
 #ifndef KT1_CORE_PLACEMENT_STATE_H
 #define KT1_CORE_PLACEMENT_STATE_H
 
+#include <algorithm>
 #include <map>
 #include <optional>
 #include <set>
@@ -70,10 +71,30 @@ struct State {
 	}
 	std::vector<ClearSite> clearNext;                   // sites placed this frame: their units move next frame
 	std::vector<std::pair<int, Blocking>> passing;      // own units let through for one frame
+	// One mover can straddle two adjacent starts in the same frame. The second
+	// callback sees it unblocked, so keep only the first snapshot.
+	void PassOnce(int id, const Blocking& state) {
+		if (std::none_of(passing.begin(), passing.end(), [&](const auto& p) { return p.first == id; }))
+			passing.emplace_back(id, state);
+	}
 	std::map<int, LetThrough> letThrough;               // structure -> the units it lets through
 	std::optional<PassStart> passStart;                 // the start being allowed
 	std::map<int, int> createdBy;                       // structure -> the builder that started it
 	std::map<int, std::string> waiting;                 // builder -> site key, to log a wait once
+	// Unit ids are reused. No replacement builder inherits a queue or credit
+	// for the previous builder's work, or a departed mover's collision flags.
+	void UnitGone(int id) {
+		ordered.erase(id);
+		waiting.erase(id);
+		watched.erase(id);
+		createdBy.erase(id);
+		std::erase_if(createdBy, [id](const auto& entry) { return entry.second == id; });
+		std::erase_if(clearNext, [id](const ClearSite& s) { return s.builder == id; });
+		std::erase_if(passing, [id](const auto& p) { return p.first == id; });
+		letThrough.erase(id);
+		for (auto& [site, through] : letThrough) std::erase(through.units, id);
+		if (passStart) std::erase(passStart->units, id);
+	}
 	std::vector<ListRecord> records;                    // not yet drained into GG.Placement
 	bool paysFeatureEnergy = false;                     // GG.Eco.paysFeatureEnergy, handed by game_placement (map_props R2)
 	bool propsHanded = false;                           // a game with step 7 handed it: the props pass answers (else map_props does)
