@@ -112,7 +112,8 @@ struct ResourceGift { float spent = 0, received = 0; };
 inline bool MayShare(bool allied, bool alliedBack, bool neutral, bool giverOut, bool receiverOut) {
 	return allied && alliedBack && !neutral && !giverOut && !receiverOut;
 }
-bool GiftAllowed(const std::string& mode, bool builder, bool commander, bool capturing, int32_t owner, int32_t giver);
+std::string CleanName(const std::string& name, int limit, bool marker);
+bool GiftAllowed(const std::string& mode, bool builder, bool commander, bool capturing, int32_t owner, int32_t giver, bool unfinished = false);
 bool CurrentGift(const Arrived& arrived, int32_t cmd, int32_t receiver, int32_t giver, int32_t owner);
 ResourceGift Gift(float giverStored, float share, float allyStored, float allyMax);
 // R4: record the final settlement, including the first tick and the tick after a gift.

@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::Lifecycle;
@@ -12,6 +13,14 @@ KT1_CASE("LIFE-FAMILY", "02-069 #6: a code is of a family when it is it or conti
 KT1_CASE("LIFE-VALUE", "02-069 #6: name:number entries, by family; 0 when not listed") {
 	KT1_CHECK(ValueOf("T2-ABM-B", {"T1-PD:2", "T2-ABM:3.5"}) == 3.5f);
 	KT1_CHECK(ValueOf("T3-X", {"T1-PD:2", "bad"}) == 0.0f);
+}
+
+KT1_RATE_CASE("LIFE-ACTIVATION", "02-116 lock only the two activating walkers for their animation durations") {
+	const auto values = ActivationTimes();
+	const int sps = testCase.StepsPerSecond();
+	KT1_CHECK(KT1::Core::Rate::Every(ValueOf("T4-LAND-MEGA-X", values)) == (sps == 30 ? 130 : 43));
+	KT1_CHECK(KT1::Core::Rate::Every(ValueOf("T4-LAND-MEGA-C-X", values)) == 5 * sps);
+	KT1_CHECK(ValueOf("T4-LAND-MEGA-B-X", values) == 0 && ValueOf("T4-LAND-MEGA-Y", values) == 0);
 }
 
 KT1_CASE("LIFE-SNAP", "02-069 #3/#6: headings snap to whole steps from the start, flooring halves") {

@@ -129,6 +129,13 @@ bool KnownTargetInRange(float range, float distSq);
 bool Still(float vx, float vz, float limit);   // elmos per step
 bool AskReclaim(ReclaimStill& record, bool still, Step now, Step latency);
 
+// ORD-012 R5: a location order's first coordinate is never the id of a unit.
+inline bool EndsOnTransfer(const Orders::OrderView& order, int32_t target) {
+	using Orders::CommandKind;
+	return order.numParams == 1 && order.params[0] == static_cast<float>(target)
+		&& (order.kind == CommandKind::Guard || order.kind == CommandKind::Repair || order.kind == CommandKind::Attack);
+}
+
 // ORD-012 v3 R6: queued builds kept by a transfer
 int32_t TransferKeep(bool building, int32_t builds);
 

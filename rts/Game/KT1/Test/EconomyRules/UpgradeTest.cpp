@@ -201,6 +201,22 @@ KT1_CASE("ECOR-UP-DEFS", "the buttons of a def: an upgrade by name, none for a p
 	KT1_CHECK(w.Take(NOTHING));
 }
 
+KT1_CASE("ECOR-UP-GUARDS", "02-101 retarget guards in place without changing unrelated orders") {
+	struct Order {
+		int id, count, target, tag;
+		int GetID() const { return id; }
+		int GetNumParams() const { return count; }
+		float GetParam(int) const { return static_cast<float>(target); }
+		bool SetParam(int, float value) { target = static_cast<int>(value); return true; }
+	};
+	std::vector<Order> q{{1, 1, 7, 100}, {2, 1, 7, 101}, {1, 1, 9, 102}, {1, 3, 7, 103}, {1, 1, 7, 104}};
+	std::vector<int> attached;
+	RetargetGuards(q, 1, 7, 11, [&](const Order& c) { attached.push_back(c.tag); });
+	KT1_CHECK(attached == std::vector<int>({100, 104}));
+	KT1_CHECK(q[0].target == 11 && q[4].target == 11);
+	KT1_CHECK(q[1].target == 7 && q[2].target == 9 && q[3].target == 7);
+}
+
 KT1_CASE("ECOR-UP-START", "an order starts the target's cost; a structure being built and an idle extractor refuse") {
 	Upgrades up;
 	Fake w;

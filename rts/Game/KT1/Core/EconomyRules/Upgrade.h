@@ -20,6 +20,16 @@
 
 namespace KT1::Core::EconomyRules::Upgrade {
 
+// PARITY:02-101 keep current and queued guards in their slots, including factory rally orders.
+// Changing only the target preserves each command's tag, options and surrounding orders.
+template<class Queue, class Bind>
+void RetargetGuards(Queue& commands, int guard, UnitId old, UnitId made, Bind bind) {
+	for (auto& c : commands) {
+		if (c.GetID() != guard || c.GetNumParams() != 1 || c.GetParam(0) != static_cast<float>(old)) continue;
+		if (c.SetParam(0, static_cast<float>(made))) bind(c);
+	}
+}
+
 enum class Kind : uint8_t { Upgrade, Enhance };
 enum class Param : uint8_t { State, Ahead, Progress };       // rules params eco_upgrade_state, _ahead, _progress
 enum class Refusal : uint8_t { None, Unfinished, PauseIdle };

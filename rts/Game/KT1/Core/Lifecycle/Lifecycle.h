@@ -18,6 +18,11 @@ inline bool OfFamily(const std::string& code, const std::vector<std::string>& fa
 	return false;
 }
 
+// PARITY:02-116 the two played walkers with a post-build activation at normal animation speed.
+inline std::vector<std::string> ActivationTimes() {
+	return {"T4-LAND-MEGA-X:4.3333335", "T4-LAND-MEGA-C-X:5"};
+}
+
 // the value of "name:number" for `name`, or of a family of it; 0: not listed
 inline float ValueOf(const std::string& name, const std::vector<std::string>& entries) {
 	for (const std::string& e : entries) {

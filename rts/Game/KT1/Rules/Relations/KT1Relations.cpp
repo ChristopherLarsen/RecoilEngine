@@ -41,6 +41,7 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitTypes/Factory.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
@@ -70,7 +71,7 @@ bool CommandUnit(const UnitDef& d) {
 	return it != d.customParams.end() && it->second == "1";
 }
 bool Eligible(const CUnit& u, int32_t giver, const std::string& mode) {
-	return !u.isDead && RL::GiftAllowed(mode, BuilderKind(*u.unitDef), CommandUnit(*u.unitDef), u.captureProgress > 0, u.team, giver);
+	return !u.isDead && RL::GiftAllowed(mode, BuilderKind(*u.unitDef), CommandUnit(*u.unitDef), u.captureProgress > 0, u.team, giver, u.beingBuilt);
 }
 // PARITY:15-105 transfer the most valuable units first when space is limited.
 void MostValuableFirst(std::vector<int32_t>& ids) {
@@ -355,6 +356,15 @@ bool Relations::CanGive(const CUnit& u, int32_t giver, int32_t receiver, const s
 	if (!RelationsApi::MayShare(giver, receiver)) return false;
 	if (!Eligible(u, giver, mode) || u.GetTransporter() != nullptr) return false;
 	std::vector<int32_t> defs = {u.unitDef->id};
+	// PARITY:02-109 a frame cannot be gifted separately. A factory takes its active item
+	// with it, so reserve both cap costs before moving either unit.
+	if (const auto* factory = dynamic_cast<const CFactory*>(&u); factory && factory->curBuild) {
+		const CUnit* item = factory->curBuild;
+		if (!item->isDead && item->team == giver) {
+			defs.push_back(item->unitDef->id);
+			if (cargo) cargo->push_back(item->id);
+		}
+	}
 	for (const CUnit::TransportedUnit& c : u.transportedUnits) {
 		if (c.unit == nullptr || !Eligible(*c.unit, giver, mode)) return false;
 		if (cargo != nullptr) cargo->push_back(c.unit->id);

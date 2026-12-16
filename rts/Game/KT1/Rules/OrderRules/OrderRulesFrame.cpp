@@ -122,25 +122,20 @@ CUnit* BuiltFrame(CUnit& u) {
 	return (factory != nullptr) ? factory->curBuild : nullptr;
 }
 
-void RemoveByTag(int unit, const std::vector<float>& tags) {
-	// one order for each tag: the removals of one Spring order
-	for (const float tag : tags) {
-		const std::array<float, 1> param{tag};
-		Internal::Give(unit, CMD_REMOVE, param, 0);
-	}
-}
-
 // R6: every queued item but the one in progress; the frame goes with its factory
 void TrimFactory(const SimContext& c, CUnit& u, int newTeam) {
 	const CCommandQueue* q = FactoryQueue(u);
 	if (q == nullptr) return;
 	CUnit* frame = BuiltFrame(u);
+	// Removing a paused head by tag calls ExecuteStop and destroys the current frame.
+	// Toggle the wait off first, then address the production queue with CONTROL_KEY.
+	if (!q->empty() && q->front().GetID() == CMD_WAIT) Internal::Give(u.id, CMD_WAIT, {}, 0);
 	std::vector<float> tags;   // entries that are not builds go by tag: a right-click on them removes nothing
 	for (const ::Command& command : *q) {
 		if (command.GetID() >= 0) tags.push_back(static_cast<float>(command.GetTag()));
 	}
 	const int32_t builds = Builds(u);
-	if (!tags.empty()) RemoveByTag(u.id, tags);
+	if (!tags.empty()) Internal::Give(u.id, CMD_REMOVE, tags, CONTROL_KEY);
 	const int32_t keep = Rows::TransferKeep(frame != nullptr, builds);
 	for (int32_t i = 0; i < builds - keep; ++i) {
 		int32_t left = 0;
@@ -163,13 +158,15 @@ void EndAimedOrders(int target) {
 	for (const CUnit* other : unitHandler.GetActiveUnits()) {
 		if (other->id == target) continue;
 		tags.clear();
-		for (const ::Command& command : other->commandAI->commandQue) {
-			const int id = command.GetID();
-			const bool aimed = id == CMD_ATTACK || id == CMD_GUARD || id == CMD_REPAIR;
-			if (aimed && command.GetNumParams() == 1 && static_cast<int>(command.GetParam(0)) == target)
+		// Factory rally orders live in newUnitCommands. CMD_REMOVE without CONTROL_KEY
+		// addresses that queue on a factory and the normal queue on other units.
+		const auto* factory = dynamic_cast<const CFactoryCAI*>(other->commandAI);
+		const auto& queue = factory ? factory->newUnitCommands : other->commandAI->commandQue;
+		for (const ::Command& command : queue) {
+			if (command.GetNumParams() == 1 && Rows::EndsOnTransfer(Internal::ViewOf(command), target))
 				tags.push_back(static_cast<float>(command.GetTag()));
 		}
-		if (!tags.empty()) RemoveByTag(other->id, tags);
+		if (!tags.empty()) Internal::Give(other->id, CMD_REMOVE, tags, 0);
 	}
 }
 
@@ -178,7 +175,12 @@ void ChangedOwner(Table& table, const SimContext& c, int unit, int newTeam) {
 	if (u == nullptr || Internal::State() == nullptr) return;   // the fire state is Orders'
 	const Core::Orders::DefFacts* facts = FactsOf(*u);
 	if (facts == nullptr) return;
+	if (u->commandAI->repeatOrders) {
+		const std::array<float, 1> off{0.0f};
+		Internal::Give(unit, CMD_REPEAT, off, 0);
+	}
 	if (u->unitDef->IsFactoryUnit()) {
+		Internal::Give(unit, CMD_STOP, {}, 0);   // factory stop clears inherited rally orders, preserving production
 		const CCommandQueue* q = FactoryQueue(*u);
 		const int32_t keep = (BuiltFrame(*u) != nullptr && q != nullptr && !q->empty()) ? 1 : 0;
 		TrimFactory(c, *u, newTeam);

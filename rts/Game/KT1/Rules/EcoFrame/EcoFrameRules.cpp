@@ -27,6 +27,8 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -56,6 +58,49 @@ int Refuse(lua_State* L, int unit, const char* reason) {
 	return Yes(L, false);
 }
 
+// PARITY:02-101 an upgrade replaces the unit, unlike a gift. Preserve queued work and repeat.
+struct UpgradeOrders {
+	bool repeat;
+	bool factory;
+	std::vector<::Command> queue, rally;
+
+	explicit UpgradeOrders(const CCommandAI& ai)
+		: repeat(ai.repeatOrders), factory(false), queue(ai.commandQue.begin(), ai.commandQue.end()) {
+		if (const auto* fac = dynamic_cast<const CFactoryCAI*>(&ai)) {
+			factory = true;
+			rally.assign(fac->newUnitCommands.begin(), fac->newUnitCommands.end());
+		}
+	}
+
+	void Restore(CUnit& made, int upgrade) const {
+		const auto append = [&](const ::Command& command, bool production) {
+			if (command.GetID() == upgrade || command.GetID() == CMD_STOP) return;
+			// A production queue already contains one entry per item, even for a batch order.
+			const int opts = production ? command.GetOpts() & ~(SHIFT_KEY | CONTROL_KEY) : command.GetOpts();
+			std::vector<float> params{-1.0f, static_cast<float>(command.GetID()), static_cast<float>(opts)};
+			for (unsigned i = 0; i < command.GetNumParams(); ++i) params.push_back(command.GetParam(i));
+			Doors::Order(made, CMD_INSERT, params, ALT_KEY | (production ? CONTROL_KEY : 0));
+		};
+		if (repeat) Doors::Order(made, CMD_REPEAT, {1});
+		if (factory && !made.unitDef->IsFactoryUnit()) return;
+		for (const auto& command : queue) append(command, factory);
+		for (const auto& command : rally) append(command, false);
+	}
+};
+
+void MoveGuards(int old, CUnit& made) {
+	for (CUnit* other : unitHandler.GetActiveUnits()) {
+		if (other->isDead || other == &made || other->id == old) continue;
+		CCommandAI& ai = *other->commandAI;
+		auto* fac = dynamic_cast<CFactoryCAI*>(&ai);
+		auto& orders = fac ? fac->newUnitCommands : ai.commandQue;
+		CR::Upgrade::RetargetGuards(orders, CMD_GUARD, old, made.id, [&](const ::Command& c) {
+			ai.AddCommandDependency(c);
+			if (!fac && &c == &orders.front() && ai.orderTarget && ai.orderTarget->id == old) ai.SetOrderTarget(&made);
+		});
+	}
+}
+
 } // namespace
 
 // ---- structure upgrades (ECO-011)
@@ -71,6 +116,7 @@ int EcoFrame::Replace(int unit, int def) {
 	const float3 at = u->pos;
 	const int facing = u->buildFacing, team = u->team;
 	const float health = u->health, maxHealth = u->maxHealth;
+	const UpgradeOrders orders(*u->commandAI);
 	Wrecks::NoWreck(Doors::Now(), unit);
 	Abilities* abilities = Abilities::Find();
 	if (abilities != nullptr) abilities->HandOver(unit);   // SPC-016 R5: a station's drones move to the new one
@@ -80,6 +126,8 @@ int EcoFrame::Replace(int unit, int def) {
 	if (made == nullptr) return CR::NONE;
 	Doors::Param(*made, "upgraded_from", static_cast<float>(unit), Doors::ALLIED);   // UI-111: the interface moves the old unit's control groups
 	if (maxHealth > 0) Doors::Health(*made, made->maxHealth * health / maxHealth);
+	MoveGuards(unit, *made);
+	orders.Restore(*made, EconomyRules::Running()->upgrades.Values().upgradeCommand);
 	return made->id;
 }
 

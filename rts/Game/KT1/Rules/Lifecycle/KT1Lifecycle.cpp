@@ -93,6 +93,7 @@ public:
 		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitFinished), [this](const SimContext& c) { Step(c); });
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit* by, int) {
 			Count(u, by);
+			if (u != nullptr) locked.erase(u->id);   // a recycled unit id must never inherit the lock
 			if (config.rebuild) Died(u);
 		});
 		if (!config.activation.empty()) {

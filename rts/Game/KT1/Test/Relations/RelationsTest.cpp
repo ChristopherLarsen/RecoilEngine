@@ -24,8 +24,17 @@ KT1_CASE("RELATIONS-SHARE-PAIR", "overflow and manual gifts require reciprocal a
 	KT1_CHECK(!MayShare(true, true, false, false, true));
 }
 
+KT1_CASE("RELATIONS-UNIT-NAME", "02-089 preserve full UTF-8 characters and unit punctuation within the name limit") {
+	const std::string name = "A:\xC3\xA9\nB";
+	KT1_CHECK(CleanName(name, 3, false) == "A:\xC3\xA9");
+	KT1_CHECK(CleanName(name, 5, false) == "A:\xC3\xA9 B");
+	KT1_CHECK(CleanName(name, 3, true) == "A \xC3\xA9");
+	KT1_CHECK(CleanName("", 40, false).empty());
+}
+
 KT1_CASE("RELATIONS-CARGO-GIFT", "a passenger has to satisfy the same gift policy as its transport") {
 	KT1_CHECK(GiftAllowed("all", true, false, false, 1, 1));
+	KT1_CHECK(!GiftAllowed("all", true, false, false, 1, 1, true));
 	KT1_CHECK(GiftAllowed("no_builders", false, false, false, 1, 1));
 	KT1_CHECK(!GiftAllowed("no_builders", true, false, false, 1, 1));
 	KT1_CHECK(!GiftAllowed("none", false, false, false, 1, 1));

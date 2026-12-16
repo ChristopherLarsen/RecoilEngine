@@ -198,6 +198,21 @@ KT1_RATE_CASE("ORDR-STILL", "reclaim starts a latency after the builder stands s
 	KT1_CHECK(Still(0.05f, 0, 0.05f) && !Still(0.05f, 0.01f, 0.05f));
 }
 
+KT1_CASE("ORDR-TRANSFER-TARGET", "02-115 remove attack, repair and guard on the transferred unit, never coordinates") {
+	OrderView order;
+	order.numParams = 1;
+	order.params[0] = 17;
+	for (const auto kind : {CommandKind::Guard, CommandKind::Attack, CommandKind::Repair}) {
+		order.kind = kind;
+		KT1_CHECK(EndsOnTransfer(order, 17) && !EndsOnTransfer(order, 18));
+	}
+	order.kind = CommandKind::Reclaim;
+	KT1_CHECK(!EndsOnTransfer(order, 17));
+	order.kind = CommandKind::Attack;
+	order.numParams = 3;
+	KT1_CHECK(!EndsOnTransfer(order, 17));
+}
+
 KT1_CASE("ORDR-TRANSFER", "a transferred factory keeps only the item in progress") {
 	KT1_CHECK_EQ(TransferKeep(true, 5), 1);
 	KT1_CHECK_EQ(TransferKeep(false, 5), 0);

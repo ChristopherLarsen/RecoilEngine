@@ -86,11 +86,13 @@ Marker* State::Mark(int32_t team, int32_t id) {
 	return m != t->second.end() ? &m->second : nullptr;
 }
 
-std::string State::Clean(const std::string& name) const {
+std::string State::Clean(const std::string& name) const { return CleanName(name, values.nameMax, true); }
+
+std::string CleanName(const std::string& name, int limit, bool marker) {
 	std::string out = name;
-	for (char& c : out) if (Control(c) || c == ':') c = ' ';
+	for (char& c : out) if (Control(c) || (marker && c == ':')) c = ' ';
 	// The limit counts characters, so never stop in the middle of a UTF-8 sequence.
-	int left = std::max(0, values.nameMax);
+	int left = std::max(0, limit);
 	size_t end = 0;
 	for (; end < out.size(); ++end) {
 		if ((static_cast<unsigned char>(out[end]) & 0xc0) == 0x80) continue;
@@ -101,8 +103,8 @@ std::string State::Clean(const std::string& name) const {
 }
 
 // MCH-004 R6, ORD-012 R8: the same rules apply to a transport and every passenger.
-bool GiftAllowed(const std::string& mode, bool builder, bool commander, bool capturing, int32_t owner, int32_t giver) {
-	return owner == giver && !commander && !capturing && (mode == "all" || (mode == "no_builders" && !builder));
+bool GiftAllowed(const std::string& mode, bool builder, bool commander, bool capturing, int32_t owner, int32_t giver, bool unfinished) {
+	return owner == giver && !unfinished && !commander && !capturing && (mode == "all" || (mode == "no_builders" && !builder));
 }
 
 bool CurrentGift(const Arrived& arrived, int32_t cmd, int32_t receiver, int32_t giver, int32_t owner) {

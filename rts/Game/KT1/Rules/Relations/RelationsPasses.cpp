@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <charconv>
 
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
@@ -177,11 +178,15 @@ bool Relations::AllowOrder(lua_State* L, int first) const {
 static void NameUnit(int32_t team, const std::string& msg) {
 	const size_t at = msg.find(':', HEAD);
 	if (at == std::string::npos) return;
-	CUnit* u = Doors::Unit(std::atoi(msg.substr(HEAD, at - HEAD).c_str()));
+	int32_t id = -1;
+	const auto end = msg.data() + at;
+	const auto parsed = std::from_chars(msg.data() + HEAD, end, id);
+	if (parsed.ec != std::errc{} || parsed.ptr != end || id < 0) return;
+	CUnit* u = Doors::Unit(id);
 	if (u == nullptr || u->team != team) return;
 	LuaRulesParams::Param& p = u->modParams["kt1_name"];   // as Spring.SetUnitRulesParam writes it, { allied = true }
 	p.los = LuaRulesParams::RULESPARAMLOS_ALLIED;
-	p.value.emplace<std::string>(msg.substr(at + 1, NAME_MAX_CHARS));
+	p.value.emplace<std::string>(Core::Relations::CleanName(msg.substr(at + 1), NAME_MAX_CHARS, false));
 }
 
 int Relations::PassCallIn(const std::string& pass, const std::string& callin, lua_State* L, int first) {
