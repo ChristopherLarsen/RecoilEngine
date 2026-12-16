@@ -37,7 +37,7 @@ CO::FillAnswer FillOf(CO::UnitId unit, float gx, float gz) {
 	CO::FillAnswer a;
 	const CUnit* u = unitHandler.GetUnit(unit);
 	UnitReachPoint r;
-	if (u == nullptr || !GetUnitReach(*u, gx, gz, UnitReachPoint::DEFAULT_SQUARES, r)) return a;
+	if (u == nullptr || !GetUnitReach(*u, gx, gz, UnitReachPoint::DEFAULT_SQUARES, r, true)) return a;
 	a.verdict = r.reached ? CO::Reach::Reachable : (r.limited ? CO::Reach::Undecided : CO::Reach::Unreachable);
 	a.hasNearest = true;
 	a.nx = r.x;

@@ -155,9 +155,13 @@ void WriteStop(Pass& w, const Mover& u, float x, float z) {
 }
 
 // PTH-003 R1: only a newly inserted move can own the redirect. INSERT can be refused or finish immediately.
-void ApplyRedirect(Pass& w, const Mover& u, const MoveTrack& m, float nx, float nz) {
+void ApplyRedirect(Pass& w, const Mover& u, const MoveTrack& m, const FillAnswer& answer) {
+	float nx = answer.nx, nz = answer.nz;
 	const bool exact = w.port.Route(u.f.unit).exactGoal;
-	BreakTies(w, u, m, exact, nx, nz);
+	// A completed exact fill has already ranked every reachable footprint centre against
+	// the player's point. Probing a circle with a tolerance can only replace it with a worse stop.
+	if (!exact || answer.verdict != Reach::Unreachable)
+		BreakTies(w, u, m, exact, nx, nz);
 	const int32_t tries = m.tries;
 	float tx = 0;
 	float tz = 0;
@@ -264,7 +268,7 @@ bool RunFill(Pass& w, const Mover& u, MoveTrack& m, bool here) {
 	if (!WantsRedirect(w, u, m, a))
 		return false;
 	Store(w.state, u, m);
-	ApplyRedirect(w, u, m, a.nx, a.nz);
+	ApplyRedirect(w, u, m, a);
 	return true;
 }
 
@@ -331,7 +335,7 @@ bool RedirectDropped(Pass& w, const Mover& u, const MoveTrack& m) {
 	const FillAnswer a = w.port.Fill(u.f.unit, m.gx, m.gz, FillKind::Drop);
 	if (a.verdict == Reach::Reachable || !a.hasNearest || !ShortOfGoal(u.f.x, u.f.z, a.nx, a.nz, w.p))
 		return false;
-	ApplyRedirect(w, u, m, a.nx, a.nz);
+	ApplyRedirect(w, u, m, a);
 	return true;
 }
 

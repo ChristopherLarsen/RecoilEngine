@@ -16,8 +16,9 @@ struct UnitReachPoint {
 	int visited = 0;                  // squares
 };
 
-// the fill itself; synced, main thread only. false: the unit has no move class (the Lua call returns nothing)
-bool GetUnitReach(const CUnit& unit, float gx, float gz, int maxSquares, UnitReachPoint& out);
+// The fill itself, synced main thread only. A movement goal uses the oriented stop footprint.
+// Pickup probes keep their route check. False means no move class or no legal stop point.
+bool GetUnitReach(const CUnit& unit, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal = false);
 
 class LuaPathFinder {
 public:

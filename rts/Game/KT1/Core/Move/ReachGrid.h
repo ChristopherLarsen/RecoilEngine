@@ -1,0 +1,70 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 PTH-003: centres of standable footprints in the move-order fill.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+
+namespace KT1::Core::Move {
+
+struct ReachAxis {
+	int span;
+	float margin;
+
+	// A fractional side covers the next square too. KeepInsideMap uses the larger
+	// of the physical side and the unit def, even when the planner is narrower.
+	static ReachAxis From(float side, int defSquares, int square) {
+		return {std::max(1, int(std::ceil(side / square))), std::max(side, float(defSquares * square)) * 0.5f};
+	}
+
+	// Odd footprints stand in a cell centre. Even footprints stand on a cell boundary.
+	float Centre(int cell, int square) const { return (cell + (span % 2) * 0.5f) * square; }
+
+	int Nearest(float pos, int cells, int square) const {
+		const float shift = (span % 2) ? 0.0f : 0.5f;
+		return (pos == pos) ? int(std::clamp(pos / square + shift, 0.0f, float(cells - 1))) : 0;
+	}
+
+	// The current pose can be exactly against a map edge between grid centres.
+	// Seed from the inward centre so a unit at a corner can leave without a diagonal jump.
+	int Start(float pos, int cells, int square) const {
+		const int first = int(std::ceil(margin / square - (span % 2) * 0.5f));
+		const int last = cells - first - (span % 2);
+		const int cell = Nearest(pos, cells, square);
+		return first <= last ? std::clamp(cell, first, last) : cell;
+	}
+
+	bool Fits(int cell, int cells, int square) const {
+		const float centre = Centre(cell, square);
+		return centre >= margin && centre <= cells * square - margin;
+	}
+};
+
+struct ReachGrid {
+	ReachAxis x, z;
+
+	static ReachGrid Oriented(float width, float depth, int defX, int defZ, int square, bool alongX) {
+		const ReachAxis across = ReachAxis::From(width, defX, square);
+		const ReachAxis along = ReachAxis::From(depth, defZ, square);
+		return alongX ? ReachGrid{along, across} : ReachGrid{across, along};
+	}
+};
+
+// Rank actual stop points, independently of which flood traversal discovered them first.
+struct ReachRank {
+	float goalSq, startSq;
+	int index;
+
+	static ReachRank At(float x, float z, int index, float gx, float gz, float sx, float sz) {
+		const float dx = x - gx, dz = z - gz, ux = x - sx, uz = z - sz;
+		return {dx * dx + dz * dz, ux * ux + uz * uz, index};
+	}
+
+	bool Before(const ReachRank& other) const {
+		if (goalSq != other.goalSq) return goalSq < other.goalSq;
+		if (startSq != other.startSq) return startSq < other.startSq;
+		return index < other.index;
+	}
+};
+
+} // namespace KT1::Core::Move

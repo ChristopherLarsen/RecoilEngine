@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Move/Arrival.h"
+#include "Game/KT1/Core/Move/ReachGrid.h"
 
 using namespace KT1::Core::Move;
 
@@ -17,6 +18,44 @@ struct TravelCommand {
 };
 
 } // namespace
+
+KT1_CASE("MOVE-REACH-CENTRE", "03-091: odd and even footprints have different centre grids and turn with the facing") {
+	const auto north = ReachGrid::Oriented(16, 24, 2, 3, 8, false);
+	const auto east = ReachGrid::Oriented(16, 24, 2, 3, 8, true);
+	KT1_CHECK(north.x.span == 2 && north.z.span == 3);
+	KT1_CHECK(east.x.span == 3 && east.z.span == 2);
+	KT1_CHECK(north.x.Centre(north.x.Nearest(15.9f, 32, 8), 8) == 16);
+	KT1_CHECK(north.z.Centre(north.z.Nearest(15.9f, 32, 8), 8) == 12);
+	KT1_CHECK(east.x.Centre(east.x.Nearest(15.9f, 32, 8), 8) == 12);
+	KT1_CHECK(east.z.Centre(east.z.Nearest(15.9f, 32, 8), 8) == 16);
+	KT1_CHECK(!north.x.Fits(0, 32, 8) && north.x.Fits(1, 32, 8) && north.x.Fits(31, 32, 8));
+	KT1_CHECK(!north.z.Fits(0, 32, 8) && north.z.Fits(1, 32, 8) && !north.z.Fits(31, 32, 8));
+}
+
+KT1_CASE("MOVE-REACH-MARGIN", "03-091: fractional sides cover whole cells and the wider definition sets the map margin") {
+	const auto grid = ReachGrid::Oriented(5.6f, 8.8f, 2, 4, 8, false);
+	KT1_CHECK(grid.x.span == 1 && grid.z.span == 2);
+	KT1_CHECK(!grid.x.Fits(0, 32, 8) && !grid.z.Fits(1, 32, 8));
+	KT1_CHECK(grid.x.Fits(1, 32, 8) && grid.z.Fits(2, 32, 8));
+	KT1_CHECK(grid.x.Start(248, 32, 8) == 30 && grid.z.Start(240, 32, 8) == 30);
+	KT1_CHECK(grid.x.Start(8, 32, 8) == 1 && grid.z.Start(16, 32, 8) == 2);
+	const auto turned = ReachGrid::Oriented(5.6f, 8.8f, 2, 4, 8, true);
+	KT1_CHECK(turned.x.margin == 16 && turned.z.margin == 8);
+	KT1_CHECK(turned.x.Start(16, 32, 8) == 2 && turned.z.Start(8, 32, 8) == 1);
+}
+
+KT1_CASE("MOVE-REACH-RANK", "03-091: closest to the click wins, then closest to the mover, then lower index") {
+	// A blocked centre at 16. The click is just to its right, so the far shore wins despite the closer start.
+	const auto near = ReachRank::At(8, 16, 1, 16.25f, 16, 0, 16);
+	const auto far = ReachRank::At(24, 16, 3, 16.25f, 16, 0, 16);
+	KT1_CHECK(far.Before(near) && !near.Before(far));
+	const auto left = ReachRank::At(8, 16, 1, 16, 16, 0, 16);
+	const auto right = ReachRank::At(24, 16, 3, 16, 16, 0, 16);
+	KT1_CHECK(left.Before(right) && !right.Before(left));
+	const auto a = ReachRank::At(8, 16, 1, 16, 16, 16, 0);
+	const auto b = ReachRank::At(24, 16, 3, 16, 16, 16, 0);
+	KT1_CHECK(a.Before(b) && !b.Before(a) && !a.Before(a));
+}
 
 KT1_CASE("MOVE-THROUGH-QUEUE", "03-101: ground and hover carry speed across consecutive moves, including cut waypoints") {
 	using namespace KT1::Core::Orders;

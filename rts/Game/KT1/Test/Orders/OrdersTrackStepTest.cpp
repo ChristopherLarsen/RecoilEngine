@@ -241,6 +241,18 @@ KT1_RATE_CASE("ORD-TRK-STEP-REDIRECT", "a closed goal: redirected to the nearest
 	KT1_CHECK_EQ(sim.orders.size(), 3u);
 }
 
+KT1_RATE_CASE("ORD-TRK-REDIRECT-CENTRE", "03-091 an exact completed fill keeps the ranked legal centre instead of probing a circle") {
+	Sim sim(testCase.StepsPerSecond());
+	Unit& ship = sim.Mover(3, SHIP);
+	ship.route.exactGoal = true;
+	ship.fill = Fill(Reach::Unreachable, 704, 112);
+	sim.Pass(0);
+	KT1_CHECK(sim.w.probes == 0 && sim.out.stops.size() == 1);
+	KT1_CHECK(ship.queue.size() == 1 && ship.queue.front().x == 704 && ship.queue.front().z == 112);
+	const MoveTrack* track = TrackOf(*sim.s, 3);
+	KT1_CHECK(track && track->failOnEnd && track->gx == 704 && track->gz == 112);
+}
+
 KT1_RATE_CASE("ORD-TRK-REDIRECT-EDGE", "03-091 the arrival allowance cannot move the redirect off the map") {
 	Sim sim(testCase.StepsPerSecond());
 	sim.run.settings.mapZ = MAP / 2;

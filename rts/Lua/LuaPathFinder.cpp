@@ -2,6 +2,7 @@
 
 
 #include "LuaPathFinder.h"
+#include "Game/KT1/Core/Move/ReachGrid.h" // KT1 hook: move-order reach (03-091)
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "LuaInclude.h"
 #include "LuaHandle.h"
@@ -10,6 +11,7 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Map/ReadMap.h"
 #include "System/SpringMath.h"
@@ -281,7 +283,7 @@ int LuaPathFinder::GetUnitReachablePoint(lua_State* L)
 	const int maxSquares = std::max(1, luaL_optint(L, 4, UnitReachPoint::DEFAULT_SQUARES));
 	UnitReachPoint answer;
 
-	if (!GetUnitReach(*unit, gx, gz, maxSquares, answer))
+	if (!GetUnitReach(*unit, gx, gz, maxSquares, answer, true))
 		return 0;
 
 	if (answer.reached)
@@ -297,7 +299,7 @@ int LuaPathFinder::GetUnitReachablePoint(lua_State* L)
 	return 4;
 }
 
-bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out)
+bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachPoint& out, bool moveGoal)
 {
 	const CUnit* unit = &u;
 
@@ -313,20 +315,28 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 	const auto goalSquare = [](float v, int maxSquare) {
 		return (v == v)? int(std::clamp(v / SQUARE_SIZE, 0.0f, float(maxSquare))): 0;
 	};
-	const int gsx = goalSquare(gx, W - 1);
-	const int gsz = goalSquare(gz, H - 1);
-	const int ssx = std::clamp(int(unit->pos.x / SQUARE_SIZE), 0, W - 1);
-	const int ssz = std::clamp(int(unit->pos.z / SQUARE_SIZE), 0, H - 1);
-
 	// the footprint in squares: the fork's ground move type's own (exact, possibly even; it drives through a gap that
 	// wide), else the move class's (the engine makes it odd, a square wider than an even unit footprint)
 	int fx = md.xsize;
 	int fz = md.zsize;
 
-	if (const CSupComGroundMoveType* mt = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType)) {
+	const auto* mt = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
+	const bool oriented = moveGoal && mt != nullptr;
+	KT1::Core::Move::ReachGrid grid{};
+	if (oriented) {
+		const float3& dir = mt->GetFlatFrontDir();
+		grid = KT1::Core::Move::ReachGrid::Oriented(mt->GetFootprintX(), mt->GetFootprintZ(),
+			unit->unitDef->xsize, unit->unitDef->zsize, SQUARE_SIZE, math::fabs(dir.x) > math::fabs(dir.z));
+		fx = grid.x.span;
+		fz = grid.z.span;
+	} else if (mt != nullptr) {
 		fx = std::max(1, int(std::lround(mt->GetFootprintX() / SQUARE_SIZE)));
 		fz = std::max(1, int(std::lround(mt->GetFootprintZ() / SQUARE_SIZE)));
 	}
+	const int gsx = oriented ? grid.x.Nearest(gx, W, SQUARE_SIZE) : goalSquare(gx, W - 1);
+	const int gsz = oriented ? grid.z.Nearest(gz, H, SQUARE_SIZE) : goalSquare(gz, H - 1);
+	const int ssx = oriented ? grid.x.Start(unit->pos.x, W, SQUARE_SIZE) : goalSquare(unit->pos.x, W - 1);
+	const int ssz = oriented ? grid.z.Start(unit->pos.z, H, SQUARE_SIZE) : goalSquare(unit->pos.z, H - 1);
 
 	MoveTypes::CheckCollisionQuery collisionQuery(unit);
 
@@ -335,6 +345,8 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 
 	// a square the unit can stand on: every square of its footprint passable, no structure there
 	const auto standableUncached = [&](int sx, int sz) {
+		if (oriented && (!grid.x.Fits(sx, W, SQUARE_SIZE) || !grid.z.Fits(sz, H, SQUARE_SIZE)))
+			return false;
 		const int x0 = sx - (fx >> 1);
 		const int z0 = sz - (fz >> 1);
 
@@ -364,6 +376,23 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 		return (fb.memoVal[i] != 0);
 	};
 
+	// A unit pushed onto a blocked start can still leave it. Never advertise the seed as a legal stop.
+	const bool seedFits = !oriented || standable(ssx, ssz);
+	const float aimX = (gx == gx) ? std::clamp(gx, 0.0f, float(W * SQUARE_SIZE)) : 0.0f;
+	const float aimZ = (gz == gz) ? std::clamp(gz, 0.0f, float(H * SQUARE_SIZE)) : 0.0f;
+	const auto rank = [&](int x, int z) {
+		return KT1::Core::Move::ReachRank::At(grid.x.Centre(x, SQUARE_SIZE), grid.z.Centre(z, SQUARE_SIZE),
+			z * W + x, aimX, aimZ, unit->pos.x, unit->pos.z);
+	};
+	auto closest = rank(ssx, ssz);
+	const auto consider = [&](int x, int z, int& best) {
+		const auto candidate = rank(x, z);
+		if (best < 0 || candidate.Before(closest)) {
+			closest = candidate;
+			best = candidate.index;
+		}
+	};
+
 	if (SupComSimSwitch::Get("ReachFillBestFirst", true)) {
 		using Item = std::pair<std::int64_t, int>;
 		const auto distSq = [&](int x, int z) { return std::int64_t(x - gsx) * (x - gsx) + std::int64_t(z - gsz) * (z - gsz); };
@@ -378,11 +407,11 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 		// the lower index alone took the far shore, and the unit drove round to it (5.51 cells off, order 3 s late)
 		const auto stepsFromStart = [&](int x, int z) { return std::max(std::abs(x - ssx), std::abs(z - ssz)); };
 		const auto sqFromStart = [&](int x, int z) { return std::int64_t(x - ssx) * (x - ssx) + std::int64_t(z - ssz) * (z - ssz); };
-		int best = start;
+		int best = seedFits ? start : -1;
 		std::int64_t bestSq = distSq(ssx, ssz);
 		int bestSteps = 0;
 		std::int64_t bestStartSq = 0;
-		bool reached = (ssx == gsx && ssz == gsz);
+		bool reached = seedFits && (ssx == gsx && ssz == gsz);
 		bool limited = false;
 		int pushed = 1;
 		int expanded = 0;
@@ -431,7 +460,9 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 					std::push_heap(heap.begin(), heap.end(), std::greater<Item>());
 					pushed++;
 
-					if (dSq <= bestSq) {
+					if (oriented) {
+						consider(nx, nz, best);
+					} else if (dSq <= bestSq) {
 						const int st = stepsFromStart(nx, nz);
 						const std::int64_t ss = sqFromStart(nx, nz);
 
@@ -450,6 +481,7 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 			}
 		}
 
+		if (best < 0) return false;
 		out = {reached, limited, ((best % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE,
 			((best / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE, pushed};
 		return true;
@@ -459,9 +491,9 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 	queue.push_back(ssz * W + ssx);
 	fb.seenGen[ssz * W + ssx] = gen;
 
-	int best = ssz * W + ssx;
+	int best = seedFits ? ssz * W + ssx : -1;
 	float bestSq = float((ssx - gsx) * (ssx - gsx) + (ssz - gsz) * (ssz - gsz));
-	bool reached = (ssx == gsx && ssz == gsz);
+	bool reached = seedFits && (ssx == gsx && ssz == gsz);
 	bool limited = false;
 
 	for (size_t head = 0; head < queue.size() && !reached; head++) {
@@ -505,7 +537,9 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 
 				const float dSq = float((nx - gsx) * (nx - gsx) + (nz - gsz) * (nz - gsz));
 
-				if (dSq < bestSq) {
+				if (oriented) {
+					consider(nx, nz, best);
+				} else if (dSq < bestSq) {
 					bestSq = dSq;
 					best = ni;
 				}
@@ -519,6 +553,7 @@ bool GetUnitReach(const CUnit& u, float gx, float gz, int maxSquares, UnitReachP
 
 	// the centre of the footprint standing on the square (an even footprint's centre is the square's corner): the
 	// point a move order can reach (PTH-001-F; half a square off, the order to it stopped short)
+	if (best < 0) return false;
 	out = {reached, limited, ((best % W) - (fx >> 1) + fx * 0.5f) * SQUARE_SIZE,
 		((best / W) - (fz >> 1) + fz * 0.5f) * SQUARE_SIZE, int(queue.size())};
 	return true;
