@@ -130,7 +130,11 @@ void Abilities::UpgradeCreated(int32_t id, int32_t def, int32_t team) {
 	state.units[id].carrier = Register(id, def, true);
 }
 
-void Abilities::UpgradeDestroyed(int32_t u) { state.units.erase(u); Rules::Buffs::Forget(u); }
+void Abilities::UpgradeDestroyed(int32_t u) {
+	state.units.erase(u);
+	state.auras.erase(u);
+	Rules::Buffs::Forget(u);
+}
 
 // CMD-008 v5: the model's enhancement pieces follow the installed set (unit.lua's ShowEnhancementBones)
 void Abilities::Bones(int32_t id, const Upgraded& s) {
@@ -572,7 +576,7 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 		}
 		const auto plan = AB::PlanTask(s.task.has_value(), first, paused, s.task && tag == s.task->tag);
 		if (plan.cancel) Cancel(f, id, s);
-		if (plan.begin && kind == AB::Task::Teleport && (q.front().GetNumParams() < params.size()
+		if (plan.begin && cmd == TELEPORT && (q.front().GetNumParams() < params.size()
 			|| !std::isfinite(params[0]) || !std::isfinite(params[2]))) {
 			if (CUnit* live = Doors::Living(id)) Doors::Order(*live, CMD_REMOVE, {static_cast<float>(tag)});
 			continue;
@@ -589,27 +593,33 @@ void Abilities::AurasFrame(int32_t f) {
 		u.maxHealth = std::max(0.1f, u.maxHealth + delta);   // KT1 lint: allow direct-write the rule has no check mode
 		if (u.health > u.maxHealth) Doors::Health(u, u.maxHealth);
 	};
-	if (f % AB::AURA_PERIOD_FRAMES == 0) {
-		for (const auto& [id, s] : state.units) {
-			if (s.other) continue;
-			const int32_t adv = state.extraRoles[AB::AURA_ADV], base = state.extraRoles[AB::AURA];
-			const AB::RegenFieldDef* d = adv != 0 && s.installed.count(adv) != 0 ? &AB::ADVANCED_REGEN_AURA
-				: base != 0 && s.installed.count(base) != 0 ? &AB::REGEN_AURA : nullptr;   // the advanced one wins
-			const CUnit* src = d != nullptr ? Doors::Living(id) : nullptr;
-			if (src == nullptr || src->beingBuilt) continue;
-			std::vector<int32_t> near = Doors::InSphere(src->pos.x, src->pos.y, src->pos.z, d->radius);
-			std::sort(near.begin(), near.end());   // DESIGN: a fixed order
-			for (const int32_t t : near) {
-				CUnit* u = Doors::Unit(t);
-				if (t == id || u == nullptr || u->isDead || u->beingBuilt || !teamHandler.AlliedTeams(src->team, u->team)) continue;
-				if (u->unitDef->IsImmobileUnit()) continue;   // PARITY: mobile units only
-				const float tier = DefParams::Num(*u->unitDef, "tier").value_or(DefParams::Num(*u->unitDef, "techlevel").value_or(1.0f));
-				const AB::Tech tech = AB::TechOfTier(tier, state.units.count(t) != 0);   // DESIGN: a command unit takes the SCU ceiling (OUTBOX)
-				AB::AuraBuff& b = state.auras[t];
-				setMax(*u, AB::AuraHealthDelta(u->maxHealth, b.added, d->healthMult));
-				b.regen = AB::RegenFromField(*d, u->maxHealth - b.added, tech);
-				b.until = f + AB::AURA_BUFF_FRAMES;
-			}
+	const int32_t adv = state.extraRoles[AB::AURA_ADV], base = state.extraRoles[AB::AURA];
+	constexpr int privateLos = LuaRulesParams::RULESPARAMLOS_PRIVATE;
+	for (const auto& [id, s] : state.units) {
+		if (s.other) continue;
+		CUnit* src = Doors::Living(id);
+		if (src == nullptr || src->beingBuilt) continue;
+		const bool advanced = adv != 0 && s.installed.contains(adv);
+		const int grade = advanced ? 2 : (base != 0 && s.installed.contains(base) ? 1 : 0);
+		const int prior = static_cast<int>(Doors::ParamOf(*src, "kt1_aura_grade", 0));
+		if (prior != grade) Doors::Param(*src, "kt1_aura_grade", static_cast<float>(grade), privateLos);
+		if (grade == 0 || !AB::AuraDue(f, static_cast<int>(Doors::ParamOf(*src, "kt1_aura_next", 0)), prior, grade)) continue;
+		Doors::Param(*src, "kt1_aura_next", static_cast<float>(f + AB::PulseInterval()), privateLos);
+		const auto& d = advanced ? AB::ADVANCED_REGEN_AURA : AB::REGEN_AURA;
+		std::vector<int32_t> near = Doors::InCylinder(src->pos.x, src->pos.z, AB::AuraRadius(d, MU));
+		std::sort(near.begin(), near.end());
+		for (const int32_t t : near) {
+			CUnit* u = Doors::Living(t);
+			if (t == id || u == nullptr || u->beingBuilt || !teamHandler.AlliedTeams(src->team, u->team)) continue;
+			if (u->unitDef->IsImmobileUnit()) continue;
+			if (!AB::AuraAccepted(f, static_cast<int>(Doors::ParamOf(*u, "kt1_advanced_aura_until", 0)), advanced)) continue;
+			const float tier = DefParams::Num(*u->unitDef, "tier").value_or(DefParams::Num(*u->unitDef, "techlevel").value_or(1.0f));
+			const AB::Tech tech = AB::TechOfTier(tier, DefParams::Is(*u->unitDef, "command_unit", "1"));
+			AB::AuraBuff& b = state.auras[t];
+			setMax(*u, AB::AuraHealthDelta(u->maxHealth, b.added, d.healthMult));
+			b.regen = AB::RegenFromField(d, u->unitDef->health, tech);
+			b.until = f + AB::AuraDuration();
+			if (advanced) Doors::Param(*u, "kt1_advanced_aura_until", static_cast<float>(b.until), privateLos);
 		}
 	}
 	for (auto it = state.auras.begin(); it != state.auras.end(); ) {
@@ -620,7 +630,7 @@ void Abilities::AurasFrame(int32_t f) {
 			it = state.auras.erase(it);
 			continue;
 		}
-		const float hp = AB::AuraHealed(u->health, u->maxHealth, it->second.regen, static_cast<float>(GAME_SPEED));
+		const float hp = AB::AuraHealed(u->health, u->maxHealth, it->second.regen, FPS);
 		if (hp != u->health) Doors::Health(*u, hp);
 		++it;
 	}

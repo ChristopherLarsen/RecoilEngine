@@ -1,6 +1,7 @@
 // PARITY-VALUES: regen aura (13-049 / 13-010), values from the original's ACU regen aura enhancements.
 #pragma once
 #include <algorithm>
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::Core::Abilities {
 
@@ -8,7 +9,7 @@ namespace KT1::Core::Abilities {
 enum class Tech { T1 = 0, T2, T3, T4, SCU, COUNT };
 
 struct RegenFieldDef {
-	float radius;          // elmos
+	float radius;          // map units
 	float perSecond;       // fraction of the target's max health per second
 	float floor;           // hp/s minimum
 	float ceiling[(int)Tech::COUNT];   // hp/s maximum by target tech
@@ -29,6 +30,20 @@ inline float RegenFromField(const RegenFieldDef& d, float targetMaxHealth, Tech 
 // PARITY:G0-CMD the aura's pulse every 51 ticks (frames at 10 Hz), each buff lasting 5 s = 50 frames
 inline constexpr int AURA_PERIOD_FRAMES = 51;
 inline constexpr int AURA_BUFF_FRAMES = 50;
+inline int PulseInterval() { return Rate::Every(AURA_PERIOD_FRAMES / 10.0); }
+inline int AuraDuration() { return Rate::Steps(AURA_BUFF_FRAMES / 10.0); }
+inline float AuraRadius(const RegenFieldDef& aura, float elmosPerMapUnit) { return aura.radius * elmosPerMapUnit; }
+
+// A fitted field starts on its own first update and restarts when upgraded.
+inline bool AuraDue(int frame, int next, int oldGrade, int grade) {
+	return grade != 0 && (grade != oldGrade || frame >= next);
+}
+
+// The advanced buff replaces a basic one. A second commander may not
+// overwrite it with a basic pulse, regardless of unit id or pulse order.
+inline bool AuraAccepted(int frame, int advancedUntil, bool advanced) {
+	return advanced || frame >= advancedUntil;
+}
 
 // Tech from a def's tier number (1..3, 4 experimental); an SCU apart. DESIGN: our defs carry no categories (OUTBOX)
 inline Tech TechOfTier(float tier, bool scu) {

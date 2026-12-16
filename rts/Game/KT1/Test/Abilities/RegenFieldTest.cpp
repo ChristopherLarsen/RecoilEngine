@@ -5,6 +5,24 @@
 
 using namespace KT1::Core::Abilities;
 
+KT1_RATE_CASE("13-049-PULSE", "map-unit radii and per-owner pulses with five seconds of healing at both sim rates") {
+	const int rate = testCase.StepsPerSecond();
+	KT1::Core::Rate::SetStepsPerSecond(rate);
+	KT1_CHECK_EQ(AuraRadius(REGEN_AURA, 8), 240.0f);
+	KT1_CHECK_EQ(AuraRadius(ADVANCED_REGEN_AURA, 8), 280.0f);
+	const int installed = 23, next = installed + PulseInterval();
+	KT1_CHECK_EQ(next - installed, 51 * rate / 10);
+	KT1_CHECK_EQ(AuraDuration(), 5 * rate);
+	KT1_CHECK(AuraDue(installed, next, 0, 1));
+	KT1_CHECK(!AuraDue(next - 1, next, 1, 1));
+	KT1_CHECK(AuraDue(next, next, 1, 1));
+	KT1_CHECK(AuraDue(installed + 1, next, 1, 2));
+	KT1_CHECK(!AuraDue(next, next, 1, 0));
+	KT1_CHECK(AuraAccepted(installed, next, true));
+	KT1_CHECK(!AuraAccepted(next - 1, next, false));
+	KT1_CHECK(AuraAccepted(next, next, false));
+}
+
 KT1_CASE("13-049", "regen aura: fraction of max health between floor and tech ceiling") {
 	KT1_CHECK_EQ(RegenFromField(REGEN_AURA, 400.0f, Tech::T1), 8.0f);    // 2% of 400
 	KT1_CHECK_EQ(RegenFromField(REGEN_AURA, 50.0f, Tech::T1), 3.0f);     // floor
