@@ -218,7 +218,7 @@ inline Config ForStart(const Config& cfg, const Catalog& catalog) {
 	if (const auto* m = catalog.Find(cfg.map)) {
 		for (const auto& o: m->options) {
 			const auto v = cfg.mapOptions.find(o.key);
-			out.mapOptions[o.key] = v == cfg.mapOptions.end() ? Value(o.def) : v->second;
+			out.mapOptions[o.key] = Value(v == cfg.mapOptions.end() ? o.def : o.Choice(v->second.Text()));
 		}
 	}
 	std::vector<std::string> starts;

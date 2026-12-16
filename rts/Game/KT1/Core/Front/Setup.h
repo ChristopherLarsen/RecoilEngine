@@ -145,9 +145,13 @@ public:
 		const Config old = Config::FromValue(last);
 		Config c;
 		c.map = catalog.PreviousMapName(old.map);
-		if (catalog.Find(c.map) == nullptr || old.slots.empty()) return std::nullopt;
+		const auto* map = catalog.Find(c.map);
+		if (map == nullptr || old.slots.empty()) return std::nullopt;
 		c.title = old.title;
-		c.mapOptions = old.mapOptions;
+		for (const auto& option: map->options) {
+			const auto entry = old.mapOptions.find(option.key);
+			if (entry != old.mapOptions.end()) c.mapOptions.emplace(option.key, Value(option.Choice(entry->second.Text())));
+		}
 		bool me = false;
 		for (int i = 1; i <= old.Count(); ++i) {
 			Slot s = old.slots[i - 1];
@@ -163,6 +167,7 @@ public:
 		for (const auto& o: options) if (const auto v = old.options.find(o.key); v != old.options.end()) c.options[o.key] = v->second;
 		Defaults(c);
 		if (!me) c.slots[0].kind = "me";
+		ResolveStarts(c, map);
 		ResolveColours(c, me ? nullptr : &c.slots[0]);
 		return c;
 	}
@@ -178,7 +183,7 @@ public:
 			}
 		}
 		while (cfg.Count() < n) cfg.slots.push_back(NewSlot(cfg.Count() + 1, "open"));
-		for (auto& s: cfg.slots) if (s.start == 0) s.start = 1;
+		ResolveStarts(cfg, MapInfo());
 		ResolveColours(cfg, relocated ? &cfg.slots[0] : nullptr);
 	}
 	// "Me" takes another slot on purpose and opens the old one; the player's own slot is not switched away
@@ -234,7 +239,7 @@ public:
 		const int left = s.start == 0 ? slot + 1 : s.start;
 		for (int i = cfg.Count() - 1; i >= 0; --i) {
 			auto& o = cfg.slots[i];
-			if (!o.Army() || (o.start == 0 ? i + 1 : o.start) != position) continue;
+			if ((o.start == 0 ? i + 1 : o.start) != position) continue;
 			if (i != slot) o.start = left;
 			break;
 		}
@@ -245,6 +250,24 @@ public:
 	const std::vector<OptionRow>& Options() const { return options; }
 
 private:
+	// A remembered map revision may have fewer starts. Preserve occupied positions first
+	// and give unused slots distinct positions so adding an opponent cannot duplicate one.
+	static void ResolveStarts(Config& c, const Map* map) {
+		const int last = map ? std::max(c.Count(), static_cast<int>(map->starts.size())) : c.Count();
+		std::set<int> used;
+		for (const bool occupied: {true, false}) {
+			for (auto& s : c.slots) {
+				if (s.Army() != occupied) continue;
+				if (s.start < 1 || s.start > last || !used.insert(s.start).second) s.start = 0;
+			}
+		}
+		int next = 1;
+		for (auto& s : c.slots) if (s.start == 0) {
+			while (used.contains(next)) ++next;
+			s.start = next++;
+		}
+	}
+
 	// Open slots don't reserve colours. Preserve existing armies' picks when a slot joins or a saved setup has duplicates.
 	static void ResolveColours(Config& c, Slot* joining = nullptr) {
 		std::array<bool, MOST_ARMIES + 1> used{};

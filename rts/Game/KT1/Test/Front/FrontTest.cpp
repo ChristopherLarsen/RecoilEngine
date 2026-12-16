@@ -136,6 +136,24 @@ KT1_CASE("FRONT-SETUP", "slots, occupants, teams, maps and what is remembered") 
 	KT1_CHECK(std::string(NextAiName("Ingot")) == "Anvil" && std::string(NextAiName("?")) == "Beacon");
 }
 
+KT1_CASE("FRONT-MAP-RESTORE", "26-027/028/052 map revisions keep valid options and non-overlapping starts") {
+	const auto catalog = Maps();
+	Setup s(catalog, SkirmishOptions(false));
+	s.cfg = s.Fresh("Flat 0.0.3");
+	s.Place(0, 3);
+	s.SetOccupant(2, "AI Normal");
+	KT1_CHECK(s.cfg.slots[0].start == 3 && s.cfg.slots[2].start == 1);
+	s.cfg.slots[2].start = 3;
+	s.cfg.slots[3].start = 9;
+	s.cfg.mapOptions = {{"props", Value("removed")}, {"obsolete", Value("yes")}};
+	const auto restored = s.Restore(s.cfg.ToValue());
+	KT1_CHECK(restored && restored->slots[0].start == 3 && restored->slots[2].start == 1 && restored->slots[3].start == 4);
+	KT1_CHECK(restored->mapOptions.size() == 1 && restored->mapOptions.at("props").Text() == "dense");
+	KT1_CHECK(ForStart(s.cfg, catalog).mapOptions.at("props").Text() == "dense");
+	s.cfg.mapOptions["props"] = Value("none");
+	KT1_CHECK(ForStart(s.cfg, catalog).mapOptions.at("props").Text() == "none");
+}
+
 KT1_CASE("FRONT-COLOURS", "20-058: activating open slots preserves other armies' selected colours") {
 	const auto c = Maps();
 	Setup s(c, SkirmishOptions(false));

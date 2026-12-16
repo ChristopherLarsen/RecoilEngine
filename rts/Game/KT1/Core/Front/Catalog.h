@@ -18,6 +18,10 @@ namespace KT1::Core::Front {
 struct MapOption {
 	std::string key, label, desc, def;
 	std::vector<std::pair<std::string, std::string>> values;   // key, label
+	std::string Choice(const std::string& saved) const {
+		for (const auto& entry: values) if (entry.first == saved) return saved;
+		return values.empty() ? saved : def;
+	}
 };
 struct Map {
 	std::string name, title, label, description, version, biome, preview, sizeLabel, aiNotes;
