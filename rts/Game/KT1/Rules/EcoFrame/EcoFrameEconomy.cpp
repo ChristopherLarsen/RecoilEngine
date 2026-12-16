@@ -79,8 +79,9 @@ void EcoFrame::Granted(void* self, const SimContext&, int, uint32_t tag, float s
 	if (ask.kind == EF::UPGRADE) {
 		if (!r->UpgradeGranted(ask.unit, static_cast<uint32_t>(ask.other), ask.amount, share))
 			Economy::Running()->Done(false);   // cancelled or replaced since the request
-	} else if (ask.kind == EF::SHIELD) ShieldsApi::TopUp(ask.unit, ask.amount * share);
-	else if (ask.kind == EF::CHARGE) TimedRules::ChargeGranted(ask.unit, ask.other, ask.amount, share);
+	} else if (ask.kind == EF::SHIELD) {
+		if (share > 0 && !(ShieldsApi::TopUp(ask.unit, ask.amount * share) > 0)) Economy::Running()->Done(false);
+	} else if (ask.kind == EF::CHARGE) TimedRules::ChargeGranted(ask.unit, ask.other, ask.amount, share);
 }
 
 void EcoFrame::NoRemains(int32_t unit, bool noWreck) {
@@ -211,8 +212,8 @@ void EcoFrame::ShieldTopUp() {
 void EcoFrame::TopUp(int builder, int unit) {
 	const CUnit* b = Doors::Unit(builder);
 	const CUnit* g = Doors::Unit(unit);
-	float room = 0, max = 0, rate = 0;
-	if (b == nullptr || g == nullptr || !ShieldsApi::Room(unit, room, max)) return;
+	float room = 0, max = 0, rate = 0, perWork = -1;
+	if (b == nullptr || g == nullptr || !ShieldsApi::Room(unit, room, max, &perWork)) return;
 	if (!Economy::Live()->Core().Units().Rate(builder, rate) || !(rate > 0) || !(g->unitDef->buildTime > 0)) return;
 	if (Doors::Building(*b) != Doors::NO_UNIT || Doors::Paused(*b) || !Guarding(*b, unit) || Upgrading(unit)) return;
 	if (!teamHandler.AlliedTeams(b->team, g->team) || !(max > 0)) return;
@@ -221,10 +222,12 @@ void EcoFrame::TopUp(int builder, int unit) {
 	if (dx * dx + dz * dz > reach * reach) return;
 	const UnitDef& def = *g->unitDef;
 	// All helpers read the same missing health until the grants arrive.
-	const float left = room - state.Pending(EF::SHIELD, unit);
-	const float health = std::min(left, config.shieldTopUp * rate * max / def.buildTime / settlesPerSecond);   // ECO-007 R1
+	const float left = room - state.Pending(EF::SHIELD, unit) - BuildSteps::Live()->Core().PendingShield(unit);
+	const float health = perWork < 0 ? std::min(left, config.shieldTopUp * rate * max / def.buildTime / settlesPerSecond)
+		: std::min(left, rate * perWork / settlesPerSecond);
 	if (!(health > 0)) return;
-	const float k = BuildSteps::Live()->Core().ActiveValues().repairFactor * health / max;   // ECO-007 R2
+	const float factor = BuildSteps::Live()->Core().ActiveValues().repairFactor;
+	const float k = perWork < 0 ? factor * health / max : factor * health / perWork / def.buildTime;   // ECO-007 R2
 	Ask(b->team, {def.cost.metal * k, def.cost.energy * k}, {EF::SHIELD, unit, 0, health});
 }
 

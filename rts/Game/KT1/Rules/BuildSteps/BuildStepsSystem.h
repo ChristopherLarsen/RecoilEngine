@@ -45,6 +45,8 @@ public:
 	float TeamValue(int32_t team, CB::Param param) override;
 	void Near(const Core::Placement::Rect& rect, std::vector<CB::NearUnit>& out) override;
 
+	CB::ShieldWork ShieldOf(CB::UnitId unit) override;
+	void RepairShield(CB::UnitId unit, float amount) override;
 	void SetHealth(CB::UnitId unit, float health) override;
 	void SetBuild(CB::UnitId unit, float health, float progress) override;
 	void SetMaxHealth(CB::UnitId unit, float health) override;

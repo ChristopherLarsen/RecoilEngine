@@ -175,6 +175,11 @@ template<class... A> Trace::ByteReader Replayer::Written(Write which, A... args)
 	return in;
 }
 
+ShieldWork Replayer::ShieldOf(UnitId unit) {
+	return NextRead(Read::ShieldOf) ? Answered<ShieldWork>(Read::ShieldOf, unit) : ShieldWork{};
+}
+void Replayer::RepairShield(UnitId unit, float amount) { Written(Write::RepairShield, unit, amount); }
+
 void Replayer::SetHealth(UnitId unit, float health) { Written(Write::Health, unit, health); }
 
 void Replayer::SetBuild(UnitId unit, float health, float progress) { Written(Write::Build, unit, health, progress); }

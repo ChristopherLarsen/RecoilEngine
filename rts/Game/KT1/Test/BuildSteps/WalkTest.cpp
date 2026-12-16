@@ -67,6 +67,9 @@ Values Active() {
 // a world of a few units and features; `changed` hears the changes a write raises, as the Lua call-ins would
 struct Small: World {
 	std::map<int32_t, UnitFacts> units;
+	ShieldWork shield;
+	ShieldWork ShieldOf(UnitId id) override { return id == 2 ? shield : ShieldWork{}; }
+	void RepairShield(UnitId id, float amount) override { if (id == 2) shield.room -= amount; }
 	std::map<int32_t, FeatureFacts> features;
 	std::map<int32_t, int32_t> building;
 	std::map<int32_t, Guards> guards;
@@ -311,6 +314,32 @@ KT1_CASE("ECOB-BUILD-DISCOUNT", "refundable spending uses the same adjacency at 
 	r.Step(3);
 	r.walk.Grant(0, 1, 3, r.world);
 	KT1_CHECK(r.walk.PaidOf(2, paid) && paid.m == 2.5f && paid.e == 4.5f);
+}
+
+KT1_CASE("ECOB-SHIELD-REPAIR", "08-027/039: share work between hull and shield, honor funding and cap simultaneous requests") {
+	Run r;
+	r.world.Add(2, SITE, 0, 1, 50);
+	r.world.building[1] = 2;
+	r.world.shield = {10, 2};
+	r.Step(0);
+	KT1_CHECK(r.world.asked.size() == 3 && std::fabs(r.world.asked[1] - 1) < 1e-4f);
+	r.walk.Grant(0, 0.5f, 0, r.world);
+	KT1_CHECK(r.world.units[2].health == 50.25f && r.world.shield.room == 9.5f);
+	r.world.units[2].health = 100;
+	r.world.shield.room = 3;
+	for (const int id: {3, 4}) {
+		r.world.Add(id, BUILDER, 0, 1, 100);
+		r.walk.Apply(Change(Op::Existing, id, NONE, BUILDER));
+		r.world.building[id] = 2;
+	}
+	r.world.asked.clear();
+	r.Step(3);
+	KT1_CHECK(r.world.asked.size() == 6);
+	KT1_CHECK(std::fabs(r.world.asked[1] + r.world.asked[4] - 1.5f) < 1e-4f);
+	KT1_CHECK(r.walk.PendingShield(2) == 3);
+	r.walk.Grant(0, 1, 3, r.world);
+	r.walk.Grant(1, 1, 3, r.world);
+	KT1_CHECK(r.world.units[2].health == 100 && r.world.shield.room == 0);
 }
 
 KT1_CASE("ECOB-ASSIST-REMAINDER", "several builders share only the remaining build or repair cost, including after shortage") {

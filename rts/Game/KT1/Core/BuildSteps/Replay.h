@@ -25,9 +25,9 @@ namespace KT1::Core::BuildSteps {
 
 enum class Row : uint8_t { Init, Input, Step, Grant, AllowCommand, AllowCreation, Read, Return };
 enum class Read : uint8_t { Unit, Where, Building, Paused, Queued, HasOrders, GuardsOf, Order, Feature, Stored, Storage,
-	TeamValue, Near, CargoOf, Allied, MayCreate, BuildFactors };
+	TeamValue, Near, CargoOf, Allied, MayCreate, BuildFactors, ShieldOf };
 enum class Write : uint8_t { Health, Build, MaxHealth, Capture, Destroy, Create, DestroyFeature, SetFeature, Request,
-	Gain, ReclaimOrder, UnitValue, TeamValue };
+	Gain, ReclaimOrder, UnitValue, TeamValue, RepairShield };
 
 void PutInit(Trace::Bytes& bytes, int32_t maxUnits, int32_t teams, const Values& values, std::span<const DefFacts> defs,
 	CommandIds commands);
@@ -44,6 +44,8 @@ public:
 	using Sink = std::function<void(std::span<const uint8_t>)>;
 	Recorder(World& inner, Sink sink): inner(inner), sink(std::move(sink)) {}
 
+	ShieldWork ShieldOf(UnitId unit) override;
+	void RepairShield(UnitId unit, float amount) override;
 	Amounts BuildFactors(UnitId unit) override;
 	UnitFacts Unit(UnitId unit) override;
 	CaptureCargo CargoOf(UnitId unit) override;
@@ -105,6 +107,8 @@ public:
 	bool Failed() const { return failed; }             // the walk asked what the trace does not hold next
 	const Walk& Replayed() const { return walk; }
 
+	ShieldWork ShieldOf(UnitId unit) override;
+	void RepairShield(UnitId unit, float amount) override;
 	Amounts BuildFactors(UnitId unit) override;
 	UnitFacts Unit(UnitId unit) override;
 	CaptureCargo CargoOf(UnitId unit) override;

@@ -46,6 +46,8 @@ struct ShieldDef {
 	float spill = -1;              // fraction; < 0: the values' spill_fraction_default
 	std::vector<std::pair<std::string, float>> absorb;   // shd_absorb "type:mult", in the string's order (a repeat: the last)
 	std::string armour;            // cmb_armour_class or armour_profile or "unassigned"
+	float assistMult = -1;         // shd_regen_assist_mult: absent uses the legacy build-time formula, zero disables help
+	float AssistPerWork() const { return assistMult < 0 ? -1.0f : assistMult > 0 ? regen / assistMult : 0.0f; }
 	bool HasAbsorb(const std::string& dtype, float& mult) const;
 };
 

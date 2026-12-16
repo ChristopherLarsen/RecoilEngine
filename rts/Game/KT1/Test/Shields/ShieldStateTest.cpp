@@ -61,6 +61,18 @@ ShieldState Make() {
 
 } // namespace
 
+KT1_CASE("SHD-ASSIST", "08-027: a shield's own assist multiplier sets health per unit of work") {
+	ShieldDef d;
+	d.regen = 30;
+	KT1_CHECK(d.AssistPerWork() < 0);
+	d.assistMult = 60;
+	KT1_CHECK(d.AssistPerWork() == 0.5f);
+	d.assistMult = 10;
+	KT1_CHECK(d.AssistPerWork() == 3);
+	d.assistMult = 0;
+	KT1_CHECK(d.AssistPerWork() == 0);
+}
+
 KT1_CASE("SHD-ABSORB", "CMB-010 R2, R3, R5: absorb multiplier, else armour; a direct hit passes nothing; a hit restarts regen") {
 	ShieldState s = Make();
 	World w;

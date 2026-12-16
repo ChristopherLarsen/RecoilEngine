@@ -124,6 +124,12 @@ template<class... A> void Recorder::Returned(Write which, A... args) {
 	Send();
 }
 
+ShieldWork Recorder::ShieldOf(UnitId unit) { return Answer(Read::ShieldOf, unit, inner.ShieldOf(unit)); }
+void Recorder::RepairShield(UnitId unit, float amount) {
+	inner.RepairShield(unit, amount);
+	Returned(Write::RepairShield, unit, amount);
+}
+
 void Recorder::SetHealth(UnitId unit, float health) {
 	inner.SetHealth(unit, health);
 	Returned(Write::Health, unit, health);

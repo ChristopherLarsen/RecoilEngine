@@ -228,6 +228,7 @@ private:
 			d.height = ParamNumber(cp, "shd_center_height", 0) * elmosPerMu;
 			d.decay = ParamNumber(cp, "shd_decay_time", NONE);
 			d.regen = ParamNumber(cp, "shd_regen_rate", 0);
+			d.assistMult = ParamNumber(cp, "shd_regen_assist_mult", -1);
 			d.regenDelay = ParamNumber(cp, "shd_regen_delay", 0);
 			d.recharge = ParamNumber(cp, "shd_recharge_time", NONE);
 			d.drainRecharge = ParamNumber(cp, "shd_drain_recharge_time", 0);
@@ -631,7 +632,11 @@ public:
 		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, kind, ally, owner, gs->frameNum, world);
 		return seq;
 	}
-	bool NativeRoom(int32_t unit, float& room, float& max) const { return SH::Room(state, unit, room, max); }
+	bool NativeRoom(int32_t unit, float& room, float& max, float* perWork) const {
+		if (!SH::Room(state, unit, room, max)) return false;
+		if (perWork != nullptr) *perWork = state.defs[state.Find(unit)->def].AssistPerWork();
+		return true;
+	}
 	float NativeFraction(int32_t unit) const {
 		const SH::Shield* s = state.Find(unit);
 		if (s == nullptr || s->def < 0 || static_cast<size_t>(s->def) >= state.defs.size() || !(state.defs[s->def].max > 0)) return 1.0f;
@@ -895,7 +900,7 @@ float BeamStop(int32_t weaponDef, int32_t attacker, bool collideFriendly, const 
 float BubbleMax(int32_t unit) { return Active() ? ShieldsRule::Live()->NativeBubbleMax(unit) : 0.0f; }
 bool BubbleDown(int32_t unit) { return Active() && ShieldsRule::Live()->NativeBubbleDown(unit); }
 float PersonalHealth(int32_t unit) { return Active() ? ShieldsRule::Live()->NativePersonal(unit) : 0.0f; }
-bool Room(int32_t unit, float& room, float& max) { return Active() && ShieldsRule::Live()->NativeRoom(unit, room, max); }
+bool Room(int32_t unit, float& room, float& max, float* perWork) { return Active() && ShieldsRule::Live()->NativeRoom(unit, room, max, perWork); }
 float TopUp(int32_t unit, float amount) { return Active() ? ShieldsRule::Live()->NativeTopUp(unit, amount) : 0.0f; }
 void SetFraction(int32_t unit, float share) { if (Active()) ShieldsRule::Live()->NativeSetFraction(unit, share); }
 } // namespace ShieldsApi

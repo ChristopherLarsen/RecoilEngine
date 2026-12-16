@@ -103,6 +103,7 @@ void Walk::FinishWalk(int32_t now, World& world) {
 
 // KT1 hot
 void Walk::BuildWalk(int32_t now, World& world) {
+	shieldAsked.clear();
 	proposed.resize(units.size());
 	walk.assign(builders.begin(), builders.end());
 	for (const UnitId b : walk) {
@@ -253,19 +254,33 @@ void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, i
 		const Amounts cost{d.metal * factors.m, d.energy * factors.e};
 		world.Note(Column::WorkPart, builder, 0, part);
 		Ask(team, {cost.m * part, cost.e * part}, builder, {JobKind::Build, builder, target, part, 0, cost}, world);
-	} else if (u.health < u.maxHealth && fixed) {
-		world.SetHealth(target, u.maxHealth);   // a fixed-time army repairs at once, free
-	} else if (u.health < u.maxHealth) {
-		const Repair r = RepairStep(rate, d.buildTime, u.maxHealth, values.repairFactor, tps);   // REQ ECO-007 R1, R2
+	} else if (fixed) {
+		if (u.health < u.maxHealth) world.SetHealth(target, u.maxHealth);   // a fixed-time army repairs at once, free
+		const ShieldWork shield = world.ShieldOf(target);
+		if (shield.perWork > 0 && shield.room > 0) world.RepairShield(target, shield.room);
+	} else {
+		// 08-027/039: one work budget for a damaged hull and its raised shield.
+		const ShieldWork shield = world.ShieldOf(target);
 		const float from = std::max(u.health, proposed[target]);
-		const float gain = std::min(r.health, u.maxHealth - from);
-		if (!(gain > 0)) return;
+		float shieldGain = 0, hullRate = rate;
+		if (shield.perWork > 0 && shield.room > 0 && d.buildTime > 0) {
+			float& reserved = shieldAsked[target];
+			const float shieldRate = from < u.maxHealth ? rate * 0.5f : rate;
+			shieldGain = std::min(std::max(0.0f, shield.room - reserved), shieldRate * shield.perWork / tps);
+			reserved += shieldGain;
+			if (shieldGain > 0) hullRate -= shieldRate;
+		}
+		if (from >= u.maxHealth && !(shieldGain > 0)) return;
+		const Repair r = RepairStep(hullRate, d.buildTime, u.maxHealth, values.repairFactor, tps);
+		const float gain = std::min(r.health, std::max(0.0f, u.maxHealth - from));
+		if (!(gain > 0 || shieldGain > 0)) return;
 		proposed[target] = from + gain;
 		MarkWorking(builder, now, target, false, world);
-		const float part = gain < r.health ? values.repairFactor * gain / u.maxHealth : r.costPart;
+		float part = gain < r.health ? values.repairFactor * gain / u.maxHealth : r.costPart;
+		if (shieldGain > 0) part += values.repairFactor * shieldGain / shield.perWork / d.buildTime;
 		const Amounts factors = world.BuildFactors(builder);
 		Ask(team, {d.metal * part * factors.m, d.energy * part * factors.e}, builder,
-			{JobKind::Repair, builder, target, 0, gain, {}}, world);
+			{JobKind::Repair, builder, target, shieldGain, gain, {}}, world);
 	}
 }
 
@@ -373,9 +388,12 @@ void Walk::Grant(uint32_t tag, float share, int32_t now, World& world) {
 		WorkShare(job.builder, share, now, world);
 		const UnitFacts u = world.Unit(job.target);
 		if (!u.exists) return;
-		const float health = Repaired(u.health, u.maxHealth, job.gain * share);   // full exactly
-		world.Note(Column::Health, job.target, 0, health);
-		world.SetHealth(job.target, health);
+		if (job.part > 0) world.RepairShield(job.target, job.part * share);
+		if (job.gain > 0) {
+			const float health = Repaired(u.health, u.maxHealth, job.gain * share);   // full exactly
+			world.Note(Column::Health, job.target, 0, health);
+			world.SetHealth(job.target, health);
+		}
 	} else {
 		if (!world.Unit(job.target).exists) return;
 		if (job.kind == JobKind::CaptureGroup) {

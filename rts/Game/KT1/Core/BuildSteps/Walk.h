@@ -105,6 +105,10 @@ public:
 	bool AllowCreation(const CreationAsk& ask, World& world);
 
 	const Core::BuildSteps::Values& ActiveValues() const { return values; }
+	float PendingShield(UnitId unit) const {
+		const auto it = shieldAsked.find(unit);
+		return it == shieldAsked.end() ? 0.0f : it->second;
+	}
 	bool FixedTime(int32_t team) const {
 		return team >= 0 && static_cast<size_t>(team) < teams.size() && teams[static_cast<size_t>(team)].isFixed;
 	}
@@ -127,7 +131,7 @@ private:
 		JobKind kind = JobKind::Build;
 		UnitId builder = NONE;
 		UnitId target = NONE;
-		float part = 0;            // build: progress asked. capture: the step
+		float part = 0;            // build: progress asked. repair: shield gain. capture: the step
 		float gain = 0;            // repair: health asked. capture group: advance to fund
 		Amounts cost;              // build: the target's. capture group: fraction of target energy requested
 	};
@@ -276,6 +280,7 @@ private:
 	// the settle under way
 	Stage stage = Stage::Idle;
 	std::vector<UnitId> walk;                      // scratch: the ids of the walk under way
+	std::map<UnitId, float> shieldAsked;           // scratch: help reserved for the same shield this settle
 	std::vector<float> proposed;                   // scratch: progress or health after earlier builders' requests
 	std::map<UnitId, StationJob> stationJobs;       // scratch: idle stations' auto work, from this settle's scan
 	std::vector<NearUnit> nearby;                  // scratch

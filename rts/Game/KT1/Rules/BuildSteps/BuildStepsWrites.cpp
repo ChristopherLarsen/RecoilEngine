@@ -4,6 +4,7 @@
 
 #include "BuildStepsSystem.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
 
 #include <algorithm>
 #include <array>
@@ -45,6 +46,17 @@ SimContext Context() {
 CUnit* Writable(CB::UnitId unit) { return Check::MayWrite() ? unitHandler.GetUnit(unit) : nullptr; }
 
 } // namespace
+
+CB::ShieldWork EngineWorld::ShieldOf(CB::UnitId unit) {
+	CB::ShieldWork aid;
+	float max = 0;
+	if (!ShieldsApi::Room(unit, aid.room, max, &aid.perWork) || !(aid.perWork > 0)) return {};
+	return aid;
+}
+
+void EngineWorld::RepairShield(CB::UnitId unit, float amount) {
+	if (Writable(unit) != nullptr) ShieldsApi::TopUp(unit, amount);
+}
 
 void EngineWorld::SetHealth(CB::UnitId unit, float health) {
 	if (CUnit* u = Writable(unit)) u->health = std::clamp(health, 0.0f, u->maxHealth);   // KT1 lint: allow direct-write Writable asks MayWrite
