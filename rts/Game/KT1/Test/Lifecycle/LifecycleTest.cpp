@@ -4,12 +4,36 @@
 #include "Game/KT1/Test/KT1Test.h"
 
 #include "Game/KT1/Core/Lifecycle/Regen.h"
+#include "Game/KT1/Core/Lifecycle/Health.h"
 #include "Game/KT1/Core/Lifecycle/BuildWatch.h"
 #include <cmath>
+#include <limits>
 #include <map>
 #include <string>
 
 using namespace KT1::Core::Lifecycle;
+
+KT1_CASE("LIFE-HEALTH-UPDATE", "02-023/024/083: a completion observes new health, invalid fields make no changes") {
+	struct Unit {
+		float health = 5, maxHealth = 100, captureProgress = 0, paralyzeDamage = 0, buildProgress = 0;
+		float finishedHealth = -1;
+		bool stunned = false, isDead = false;
+		void SetStunned(bool on) { stunned = on; }
+		void FinishedBuilding(bool) { finishedHealth = health; }
+		void TurnIntoNanoframe() { finishedHealth = -1; }
+	} unit;
+	HealthUpdate update;
+	update.build = 1.5f;
+	update.paralyze = 10;
+	update.health = 75;
+	KT1_CHECK(update.Apply(unit, false));
+	KT1_CHECK(unit.finishedHealth == 75 && !unit.stunned && unit.buildProgress == 1);
+	update.health = 150;
+	update.build = std::numeric_limits<float>::quiet_NaN();
+	KT1_CHECK(!update.Apply(unit, false) && unit.health == 75 && unit.buildProgress == 1);
+	update.build = -0.1f;
+	KT1_CHECK(update.Apply(unit, false) && unit.health == 100 && unit.buildProgress == 0 && unit.finishedHealth < 0);
+}
 
 KT1_CASE("LIFE-BUILD-WATCH", "02-084: trigger filters starts, checks health once a second, and drops recycled ids") {
 	BuildWatch watch{3, 17, 0.5f, {}};

@@ -6,6 +6,7 @@
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
+#include "Game/KT1/Core/Lifecycle/Health.h"
 #include "LuaSyncedCtrl.h"
 #include "Rendering/Units/SupComGhosts.h"
 #include "Lua/SupComIntIndex.h"
@@ -2392,48 +2393,24 @@ int LuaSyncedCtrl::SetUnitHealth(lua_State* L)
 	if (unit == nullptr)
 		return 0;
 
+	KT1::Core::Lifecycle::HealthUpdate update;
 	if (lua_isnumber(L, 2)) {
-		unit->health = std::clamp(lua_tofloat(L, 2), 0.0f, unit->maxHealth);
+		update.health = lua_tofloat(L, 2);
 	} else if (lua_istable(L, 2)) {
-		constexpr int tableIdx = 2;
-
-		for (lua_pushnil(L); lua_next(L, tableIdx) != 0; lua_pop(L, 1)) {
-			if (!lua_israwstring(L, LUA_TABLE_KEY_INDEX) || !lua_isnumber(L, LUA_TABLE_VALUE_INDEX))
-				continue;
-
-			switch (hashString(lua_tolstring(L, LUA_TABLE_KEY_INDEX, nullptr))) {
-				case hashString("health"): {
-					unit->health = std::clamp(lua_tofloat(L, LUA_TABLE_VALUE_INDEX), 0.0f, unit->maxHealth);
-				} break;
-				case hashString("capture"): {
-					unit->captureProgress = lua_tofloat(L, LUA_TABLE_VALUE_INDEX);
-				} break;
-				case hashString("paralyze"): {
-					const float argValue = lua_tofloat(L, LUA_TABLE_VALUE_INDEX);
-					const float refValue = modInfo.paralyzeOnMaxHealth? unit->maxHealth: unit->health;
-
-					if ((unit->paralyzeDamage = std::max(0.0f, argValue)) > refValue) {
-						unit->SetStunned(true);
-					} else if (argValue < 0.0f) {
-						unit->SetStunned(false);
-					}
-				} break;
-				case hashString("build"): {
-					const float progress = lua_tofloat(L, LUA_TABLE_VALUE_INDEX);
-					if (!std::isfinite(progress)) return luaL_error(L, "expected finite build progress");
-					if ((unit->buildProgress = std::clamp(progress, 0.0f, 1.0f)) >= 1.0f)
-						unit->FinishedBuilding(false);
-					else
-						unit->TurnIntoNanoframe();
-				} break;
-				default: {
-				} break;
-			}
-		}
+		const auto read = [&](const char* key, std::optional<float>& value) {
+			lua_pushstring(L, key);
+			lua_rawget(L, 2);
+			if (lua_isnumber(L, -1)) value = lua_tofloat(L, -1);
+			lua_pop(L, 1);
+		};
+		read("health", update.health);
+		read("capture", update.capture);
+		read("paralyze", update.paralyze);
+		read("build", update.build);
 	} else {
-		luaL_error(L, "Incorrect arguments to SetUnitHealth()");
+		return luaL_error(L, "Incorrect arguments to SetUnitHealth()");
 	}
-
+	if (!update.Apply(*unit, modInfo.paralyzeOnMaxHealth)) return luaL_error(L, "expected finite SetUnitHealth values");
 	return 0;
 }
 
@@ -2479,7 +2456,9 @@ int LuaSyncedCtrl::SetUnitMaxHealth(lua_State* L)
 	if (unit == nullptr)
 		return 0;
 
-	unit->maxHealth = std::max(0.1f, luaL_checkfloat(L, 2));
+	const float maximum = luaL_checkfloat(L, 2);
+	if (!std::isfinite(maximum)) return luaL_error(L, "expected finite maximum health");
+	unit->maxHealth = std::max(0.1f, maximum);
 	unit->health = std::min(unit->maxHealth, unit->health);
 	return 0;
 }
