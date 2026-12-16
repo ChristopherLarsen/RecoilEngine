@@ -95,7 +95,7 @@ bool System::UnitAt(void* ctx, int32_t unit, UnitNow& out) {
 	const System& s = *static_cast<const System*>(ctx);
 	const DrawContext& draw = *s.drawing;
 	UnitView u;
-	if (!draw.view.Unit(unit, u)) return false;
+	if (!draw.view.Unit(unit, u) || u.hidden) return false;
 	out.pos = {u.drawPos.x, u.drawPos.y, u.drawPos.z};
 	const auto* defs = draw.view.Snapshots<Core::Fx::UnitDefFx>();
 	if (const Core::Fx::UnitDefFx* def = defs != nullptr ? defs->Current(u.defId) : nullptr) {
@@ -107,6 +107,11 @@ bool System::UnitAt(void* ctx, int32_t unit, UnitNow& out) {
 	out.dist = draw.facts.Camera().pos.distance(u.drawPos);
 	out.icon = u.icon;
 	out.visible = u.inLos;
+	if (out.visible && u.allyTeam != KT1::FxDraw::View().LocalAllyTeam()) {
+		const auto* samples = draw.view.Snapshots<Core::Fx::UnitFxSample>();
+		const auto* sample = samples != nullptr ? samples->Current(unit) : nullptr;
+		if (sample != nullptr && (sample->flags & Core::Fx::UnitFlag::Cloaked) != 0) out.visible = false;
+	}
 	return true;
 }
 
@@ -193,7 +198,7 @@ void System::Handle(const Ask& ask, const Frame& f, Env& e) {
 	} else if (const auto* sac = std::get_if<Core::Fx::Sacrifice>(&ask)) {
 		UnitNow site;     // the site has to stand still
 		if (UnitAt(this, sac->site, site))
-			OnSacrifice(state, f, e, *sac, SeenPlace(nullptr, sac->pos) || SeenPlace(nullptr, sac->sitePos));
+			OnSacrifice(state, f, e, *sac, f.fullView || (site.visible && SeenPlace(nullptr, sac->pos) && SeenPlace(nullptr, sac->sitePos)));
 	} else if (const auto* remnant = std::get_if<Core::Fx::Remnant>(&ask)) {
 		OnRemnant(state, f, e, *remnant);
 	} else if (const auto* crash = std::get_if<Core::Fx::Crash>(&ask)) {
@@ -232,6 +237,8 @@ std::string_view System::BiomeAt(const Vec3& at) const {
 }
 
 void System::HandleFoot(const FootAsk& m, const Frame& f, const Env& e) {
+	UnitNow walker;
+	if (!UnitAt(this, m.unit, walker) || (!f.fullView && !walker.visible)) return;
 	Env local = e;
 	local.biome = BiomeAt(m.at);
 	Footfall(state, f, local, walkers, m.unit, m.at, GroundOf(this, m.at.x, m.at.z), m.size, m.legs, m.step);

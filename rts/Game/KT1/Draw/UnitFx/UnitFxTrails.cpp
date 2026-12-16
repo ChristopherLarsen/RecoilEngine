@@ -32,7 +32,8 @@ void Dust(UnitFxState& s, const Frame& f, const Recipe& recipe, const Vec3& at, 
 void Contact(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const Vec3& foot, float groundY, SizeBucket size,
 	const float biomeRgb[3]) {
 	const Medium medium = FootMedium(f.config, foot.y, groundY);
-	const Vec3 at{foot.x, (medium == Medium::Ground ? groundY : foot.y) + Shape::FOOT_LIFT, foot.z};
+	const float y = medium == Medium::Water ? 0.0f : (medium == Medium::Ground ? groundY : foot.y) + Shape::FOOT_LIFT;
+	const Vec3 at{foot.x, y, foot.z};
 	const int bucket = std::clamp(static_cast<int>(size), 0, static_cast<int>(SizeBucket::Count) - 1);
 	const float mul = f.config.foot_size[bucket];
 	Reseed(s, Seed::Foot, unit, f.time.step);
@@ -112,6 +113,7 @@ void EmitWreckTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<con
 	int32_t n = 0;
 	for (size_t i = 0; i < wrecks.size() && n < t.max_wrecks; i++) {
 		const Vec3 pos = wrecks[i].pos;
+		if (DetailOf(f.config, Distance(e.camera, pos), false, e.fullOpen, e.anyOpen) == DetailBand::None) continue;
 		if (pos.y - GroundAt(e, pos.x, pos.z) <= t.wreck_min_air || !SeenAt(f, e, pos)) continue;
 		n++;
 		Reseed(s, Seed::Wreck, static_cast<int32_t>(i), f.time.step);
@@ -130,7 +132,8 @@ void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const
 	for (size_t i = 0; i < aircraft.size() && n < t.max_air; i++) {
 		const SeenUnit& u = aircraft[i];
 		if (u.def == nullptr || u.sample == nullptr || (u.def->flags & Core::Fx::UnitDefFlag::CanFly) == 0) continue;
-		if (!f.fullView && !u.visible) continue;
+		if (!f.fullView && (!u.visible || (!u.allied && (u.sample->flags & Core::Fx::UnitFlag::Cloaked) != 0))) continue;
+		if (DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) == DetailBand::None) continue;
 		const Vec3 v = u.sample->vel;     // elmos per step
 		const float height = u.pos.y - std::max(GroundAt(e, u.pos.x, u.pos.z), 0.0f);
 		const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) * perSecond;
@@ -153,8 +156,8 @@ void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 	for (size_t i = 0; i < aircraft.size() && n < t.max_exhaust; i++) {
 		const SeenUnit& u = aircraft[i];
 		if (u.def == nullptr || u.sample == nullptr || (u.def->flags & Core::Fx::UnitDefFlag::CanFly) == 0) continue;
-		if (!f.fullView && !u.visible) continue;
-		if (u.icon || u.dist > f.config.near_dist) continue;
+		if (!f.fullView && (!u.visible || (!u.allied && (u.sample->flags & Core::Fx::UnitFlag::Cloaked) != 0))) continue;
+		if (DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) != DetailBand::Full) continue;
 		if (u.pos.y - std::max(GroundAt(e, u.pos.x, u.pos.z), 0.0f) < t.exhaust_min_height) continue;
 		const Vec3 v = u.sample->vel;     // elmos per step
 		const float flat = std::sqrt(v.x * v.x + v.z * v.z);

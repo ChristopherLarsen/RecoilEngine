@@ -35,12 +35,6 @@ struct BlastAsk {
 using Ask = std::variant<Core::Fx::Teleport, Core::Fx::Sacrifice, Core::Fx::Remnant, Core::Fx::Crash, Core::Fx::Death,
 	Core::TimedRules::ChargeProgress, Core::TimedRules::ChargeFired, Core::Damage::DotTick, FootAsk, BlastAsk>;
 
-// a structure with an ambient effect as the last ambient poll saw it (copies: the samples move on)
-struct Pulsing {
-	SeenUnit seen;
-	Core::Fx::UnitFxSample sample;
-	Core::Fx::UnitDefFx def;
-};
 struct Wreck { int32_t feature = -1; float radius = 0.0f; };
 
 class System final : public Rule, public DrawSystem {
@@ -123,7 +117,7 @@ private:
 	std::array<bool, POOLS> drawable{};
 	std::vector<Ask> asks;
 	std::vector<SeenUnit> seen;               // gathered this drawn frame
-	std::vector<Pulsing> pulsing;
+	std::vector<int32_t> pulsing;             // admitted ambient units, ascending id
 	std::vector<SeenUnit> pulsingNow;
 	std::vector<Wreck> wrecks;                // unit wrecks on the map, ascending feature id
 	std::vector<std::string> scars;

@@ -238,6 +238,10 @@ void EmitTrees(UnitFxState& s, const Frame& f, const Env& e, DecalOut& out) {
 		PlantNow now;
 		now.pos = b.pos;
 		if (e.world.plant != nullptr && e.world.plant(e.world.ctx, b.feature, now)) b.pos = now.pos;     // knocked over, sinking
+		if (!e.gates.Open(Gate::Trees) || !SeenAt(f, e, b.pos)) {
+			i++;
+			continue;
+		}
 		Reseed(s, Seed::Tree, b.feature, f.time.step);
 		if (b.charred == 0 && tick >= burnSteps) {
 			const float radius = std::max(now.radius > 0.0f ? now.radius : Shape::PLANT_RADIUS, Shape::PLANT_RADIUS_MIN);
@@ -250,6 +254,7 @@ void EmitTrees(UnitFxState& s, const Frame& f, const Env& e, DecalOut& out) {
 }
 
 void OnUnitWreck(UnitFxState& s, const Frame& f, const Env& e, const Vec3& pos, float radius, DecalOut& out) {
+	if (!SeenAt(f, e, pos)) return;
 	Count(e, &Counters::unitWrecks);
 	if (e.criteriaDeaths || !e.gates.Open(Gate::Decals)) return;     // the criteria effects mark the death
 	Reseed(s, Seed::Char, static_cast<int32_t>(pos.x), f.time.step);

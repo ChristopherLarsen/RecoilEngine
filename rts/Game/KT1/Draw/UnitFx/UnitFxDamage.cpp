@@ -120,6 +120,9 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 	UnitNow now;
 	now.pos = s.pos[slot];
 	if (e.world.unit != nullptr && !e.world.unit(e.world.ctx, unit, now)) return;
+	if (!f.fullView && e.world.unit != nullptr && !now.visible) return;
+	if (!e.gates.Open(Gate::Damage)) return;
+	const DetailBand detail = e.world.unit != nullptr ? DetailOf(f.config, now.dist, now.icon, e.fullOpen, e.anyOpen) : key.detail;
 	s.pos[slot] = now.pos;
 	const Part* plume = nullptr;
 	for (const Part& p : recipe.parts)
@@ -128,7 +131,7 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 	const float mul = s.size[slot];
 	Part p;
 	for (const Part& in : recipe.parts) {
-		if (!DuePart(f.config, in, plume, tick, key.detail, p) || !AdmitOrSkip(e, Priority::State)) continue;
+		if (!DuePart(f.config, in, plume, tick, detail, p) || !AdmitOrSkip(e, Priority::State)) continue;
 		const Rgb colour = PartColour(f, key.faction, p);
 		for (int32_t i = 0; i < p.count; i++) {
 			const Vec3 at = DamageSpot(s.random, e, unit, now, p.onBody, i);
@@ -136,7 +139,7 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 		}
 		CountDamage(e, p);
 	}
-	if (!burst || key.detail == DetailBand::None) return;
+	if (!burst || detail == DetailBand::None) return;
 	for (const Part& b : e.book->burst[static_cast<int>(key.faction)].parts) {
 		const Rgb colour = PartColour(f, key.faction, b);
 		for (int32_t i = 0; i < b.count; i++) {
@@ -183,6 +186,7 @@ void Pulse(UnitFxState& s, const Frame& f, const Part& p, const UnitNow& u, cons
 
 void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& seen) {
 	if (seen.def == nullptr || seen.sample == nullptr) return;
+	if (!f.fullView && (!seen.visible || (!seen.allied && (seen.sample->flags & UnitFlag::Cloaked) != 0))) return;
 	const AmbientKind kind = AmbientOf(*seen.def);
 	if (kind == AmbientKind::None) return;
 	const Recipe& recipe = e.book->ambient[static_cast<int>(kind) - 1];
@@ -192,12 +196,14 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 	const Faction faction = seen.def->faction;
 	const bool smoky = faction == Faction::Human || faction == Faction::Arachnid;     // DESIGN: U.AmbientParts' factions
 	const auto shows = [smoky, detail](const Part& p) { return PartShows(p, smoky, detail); };
-	if (std::none_of(recipe.parts.begin(), recipe.parts.end(), shows) || !Admit(e, Priority::Ambient)) return;
+	if (std::none_of(recipe.parts.begin(), recipe.parts.end(), shows)) return;
 	UnitNow u;
 	u.pos = seen.pos;
 	u.radius = seen.def->radius;
 	u.height = seen.def->height;
 	if (e.world.unit != nullptr && !e.world.unit(e.world.ctx, seen.unit, u)) return;
+	if (!f.fullView && e.world.unit != nullptr && !u.visible) return;
+	if (!Admit(e, Priority::Ambient)) return;
 	const float gy = GroundAt(e, u.pos.x, u.pos.z);
 	Reseed(s, Seed::Ambient, seen.unit, f.time.step);
 	for (const Part& p : recipe.parts) {
@@ -266,7 +272,7 @@ void UnitGone(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const 
 	const Recipe& heavy = e.book->damage[static_cast<int>(key.faction)][1];
 	const bool smoke = std::any_of(heavy.parts.begin(), heavy.parts.end(),
 		[](const Part& p) { return p.role == static_cast<int8_t>(PaletteRole::Smoke); });
-	if (key.health != HealthBand::Heavy || !smoke || key.detail == DetailBand::None) return;
+	if (key.health != HealthBand::Heavy || !smoke || key.detail == DetailBand::None || !SeenAt(f, e, pos)) return;
 	if (static_cast<int32_t>(s.lingering.size()) >= f.config.lingering_max) return;
 	const float until = TimeOfStep(f.time.step + Core::Rate::Steps(f.config.lingering_s));
 	s.lingering.push_back({Up(pos, height * Shape::LINGER_HEIGHT), size, until, TimeOfStep(f.time.step), key.faction});
@@ -285,7 +291,7 @@ void EmitLingering(UnitFxState& s, const Frame& f, const Env& e) {
 		}
 		if (f.time.step >= StepOfTime(l.next)) {
 			l.next = TimeOfStep(f.time.step + Core::Rate::Every(f.config.lingering_every_s));
-			if (e.gates.Open(Gate::Damage) && !light.parts.empty() && Admit(e, Priority::Ambient)) {
+			if (e.gates.Open(Gate::Damage) && !light.parts.empty() && SeenAt(f, e, l.pos) && Admit(e, Priority::Ambient)) {
 				const float fade = static_cast<float>(until - f.time.step) / static_cast<float>(whole);
 				Part q = light.parts[0];     // the human light smoke, fading, without its tints
 				q.pool = Made(s, Pool::Wreck) ? Pool::Wreck : q.pool;
@@ -321,6 +327,7 @@ void PollAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 }
 
 void EmitAmbient(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> structures) {
+	if (!e.gates.Open(Gate::Ambient)) return;
 	for (const int32_t unit : s.ambient) {
 		const auto it = std::lower_bound(structures.begin(), structures.end(), unit,
 			[](const SeenUnit& u, int32_t id) { return u.unit < id; });

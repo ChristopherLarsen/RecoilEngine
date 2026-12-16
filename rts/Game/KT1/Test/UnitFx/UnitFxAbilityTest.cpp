@@ -85,6 +85,38 @@ KT1_CASE("UFXA-PORTAL-CAP", "at most eight portals charge at once") {
 	}
 	KT1_CHECK_EQ(rig.s.teleports.size(), size_t(8));
 	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Cap)], 2u);
+	OnTeleport(rig.s, rig.At(1), e, Jump(Fx::TeleportKind::Start, 4), Faction::Human, true);
+	KT1_CHECK_EQ(rig.s.teleports.size(), size_t(8));
+	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Cap)], 2u);
+	KT1_CHECK(Near(rig.s.teleports.back().seconds, 4.0f));
+}
+
+KT1_CASE("UFXA-PORTAL-LOSS", "a charge stops revealing a hidden unit and always ends when the jump completes") {
+	Rig rig(testCase, 30);
+	Env e = rig.Ask();
+	rig.scene.units[7] = At(100, 5, 100);
+	OnTeleport(rig.s, rig.At(0), e, Jump(Fx::TeleportKind::Start, 2), Faction::Human, false);
+	rig.scene.units[7].visible = false;
+	EmitTeleports(rig.s, rig.At(3), e);
+	KT1_CHECK_EQ(rig.Total(), 0u);
+	rig.scene.units[7].visible = true;
+	EmitTeleports(rig.s, rig.At(6), e);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), 6u);
+	e.gates.why[size_t(Gate::Abilities)] = Why::Switch;
+	OnTeleport(rig.s, rig.At(9), e, Jump(Fx::TeleportKind::Jump, 120), Faction::Human, false);
+	KT1_CHECK(rig.s.teleports.empty());
+}
+
+KT1_CASE("UFXA-FOG-BUDGET", "a hidden unit on visible ground consumes no flash budget") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	rig.scene.units[2] = At(50, 0, 50);
+	rig.scene.units[2].visible = false;
+	for (int i = 0; i < 30; i++) OnDotTick(rig.s, rig.At(1), e, {2, {0, 0, 0}, 0}, {50, 0, 50});
+	KT1_CHECK_EQ(rig.Total(), 0u);
+	rig.scene.units[2].visible = true;
+	OnDotTick(rig.s, rig.At(1), e, {2, {0, 0, 0}, 0}, {50, 0, 50});
+	KT1_CHECK_EQ(rig.counters.dotTicks, 1u);
 }
 
 KT1_CASE("UFXA-SACRIFICE", "56 motes flow into the site, a ring of 32 and a flash at the new height") {

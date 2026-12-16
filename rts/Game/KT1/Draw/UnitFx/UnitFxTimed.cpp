@@ -148,18 +148,19 @@ void OnDotTick(UnitFxState& s, const Frame& f, const Env& e, const Core::Damage:
 		s.dotTicksThisFrame = 0;
 	}
 	if (s.dotTicksThisFrame >= f.config.dot_ticks_a_frame) return;
-	s.dotTicksThisFrame++;
 	const bool single = m.unit >= 0;
 	Vec3 centre = at;
 	Core::Fx::Faction faction = Core::Fx::Faction::Human;
 	if (single && e.world.unit != nullptr) {
 		UnitNow u;
 		if (!e.world.unit(e.world.ctx, m.unit, u)) return;     // unit gone
+		if (!f.fullView && !u.visible) return;
 		const float height = u.height > 0.0f ? u.height : Shape::DOT_HEIGHT;
 		centre = Up(u.pos, height * Shape::DOT_LIFT);
 		faction = u.faction;
 	}
 	if (!SeenAt(f, e, centre)) return;
+	s.dotTicksThisFrame++;
 	Reseed(s, Seed::Dot, single ? m.unit : s.dotTicksThisFrame, f.time.step);
 	const int32_t points = single ? 1 : f.config.dot_area_points;
 	for (int32_t i = 1; i <= points; i++) {
@@ -169,6 +170,7 @@ void OnDotTick(UnitFxState& s, const Frame& f, const Env& e, const Core::Damage:
 			const float r = m.radius * Shape::DOT_AREA * s.random.Unit();
 			p = {centre.x + std::cos(a) * r, 0.0f, centre.z + std::sin(a) * r};
 			p.y = GroundAt(e, p.x, p.z) + Shape::DOT_AREA_LIFT;
+			if (!SeenAt(f, e, p)) continue;
 		}
 		Tick(s, f, e, p, faction);
 	}

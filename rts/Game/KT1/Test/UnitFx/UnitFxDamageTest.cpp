@@ -88,6 +88,33 @@ KT1_CASE("UFXD-POLL", "who burns: damaged, seen, not a hidden cloak; the nearest
 	KT1_CHECK_EQ(rig.counters.skipped[size_t(Skip::Switch)], 1u);
 }
 
+KT1_CASE("UFXD-RECHECK", "attachments recheck sight and zoom even between emitter polls") {
+	Rig rig(testCase, 30);
+	std::vector<Seen> units{Seen(0, 20)};
+	units[0].def.flags = Fx::UnitDefFlag::Building;
+	units[0].def.ambient = Fx::AmbientKind::Power;
+	const Env e = rig.Ask();
+	PollDamage(rig.s, rig.At(0), e, Views(units));
+	PollAmbient(rig.s, rig.At(0), e, Views(units));
+	auto& now = rig.scene.units[0];
+	now = Now(units[0]);
+	now.visible = false;
+	EmitDamage(rig.s, rig.At(0), e);
+	EmitAmbient(rig.s, rig.At(0), e, Views(units));
+	KT1_CHECK_EQ(rig.Total(), 0u);
+	now.visible = true;
+	now.dist = rig.config.mid_dist + 1;
+	EmitDamage(rig.s, rig.At(24), e);
+	KT1_CHECK_EQ(rig.Total(), 1u);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 1u);
+	UnitGone(rig.s, rig.At(25), e, 0, now.pos, now.height);
+	rig.scene.sees = false;
+	EmitLingering(rig.s, rig.At(25), e);
+	KT1_CHECK_EQ(rig.counters.wreck, 0u);
+	EmitLingering(rig.s, rig.At(900), e);
+	KT1_CHECK(rig.s.lingering.empty());
+}
+
 KT1_CASE("UFXD-BURST", "a burning unit that is hit bursts once, from its body") {
 	Rig rig(testCase, 30);
 	std::vector<Seen> units{Seen(1, 20)};

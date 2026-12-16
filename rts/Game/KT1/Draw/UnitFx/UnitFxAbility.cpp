@@ -90,12 +90,8 @@ std::vector<Teleporting>::iterator Charge(UnitFxState& s, int32_t unit) {
 
 void StartCharge(UnitFxState& s, const Frame& f, const Env& e, const Core::Fx::Teleport& m, bool seenDepart) {
 	if (!seenDepart) return CountSkip(e, Skip::Los);
-	// the Lua counts the portals before it looks for this unit's, so a restart at the cap is refused too
 	if (static_cast<int32_t>(s.teleports.size()) >= f.config.teleport.max_charging) return CountSkip(e, Skip::Cap);
-	const Teleporting t{m.unit, m.from, m.to, f.time.now, std::max(Shape::TELEPORT_MIN_S, m.value), TimeOfStep(f.time.step)};
-	const auto old = Charge(s, m.unit);
-	if (old != s.teleports.end()) *old = t;
-	else s.teleports.push_back(t);
+	s.teleports.push_back({m.unit, m.from, m.to, f.time.now, std::max(Shape::TELEPORT_MIN_S, m.value), TimeOfStep(f.time.step)});
 	Count(e, &Counters::charges);
 }
 
@@ -122,26 +118,23 @@ void ChargePulse(UnitFxState& s, const Frame& f, const Env& e, const UnitNow& u,
 } // namespace
 
 void OnTeleport(UnitFxState& s, const Frame& f, const Env& e, const Core::Fx::Teleport& m, Faction faction, bool allied) {
-	if (m.kind == TeleportKind::Cancel) {
-		const auto old = Charge(s, m.unit);
-		if (old != s.teleports.end()) s.teleports.erase(old);
-		return;
-	}
+	// Every event supersedes the previous charge, even with rendering switched off.
+	const auto old = Charge(s, m.unit);
+	if (old != s.teleports.end()) s.teleports.erase(old);
+	if (m.kind == TeleportKind::Cancel) return;
 	if (!Made(s, Pool::Glow)) return;
 	if (!e.gates.Open(Gate::Abilities)) return CountClosed(e, Gate::Abilities);
 	const bool own = f.fullView || allied;     // the owner's side sees both ends and the line
 	const bool depart = own || Core::Fx::Sees(m.seenFrom, e.allyTeam, f.fullView);
 	const bool arrive = own || Core::Fx::Sees(m.seenTo, e.allyTeam, f.fullView);
 	if (m.kind == TeleportKind::Start) return StartCharge(s, f, e, m, depart);
-	const auto old = Charge(s, m.unit);
-	if (old != s.teleports.end()) s.teleports.erase(old);
+	if (!depart && !arrive) return CountSkip(e, Skip::Los);
 	if (!AdmitOrSkip(e, Priority::State)) return;
 	const Rgb colour = Energy(f, faction);
 	Reseed(s, Seed::Teleport, m.unit, f.time.step);
 	if (depart) Depart(s, f, e, m.from, colour);
 	if (arrive) Arrive(s, f, e, m.to, m.value, colour);
 	if (own) Line(s, f, e, m.from, m.to, colour);
-	if (!depart && !arrive) CountSkip(e, Skip::Los);
 }
 
 void EmitTeleports(UnitFxState& s, const Frame& f, const Env& e) {
@@ -154,7 +147,8 @@ void EmitTeleports(UnitFxState& s, const Frame& f, const Env& e) {
 			s.teleports.erase(s.teleports.begin() + static_cast<std::ptrdiff_t>(i));
 			continue;
 		}
-		if (f.time.step >= StepOfTime(t.next) && e.gates.Open(Gate::Abilities)) {
+		if (f.time.step >= StepOfTime(t.next) && e.gates.Open(Gate::Abilities) &&
+			(f.fullView || (e.world.unit != nullptr ? u.visible : SeenAt(f, e, t.from)))) {
 			t.next = TimeOfStep(f.time.step + Core::Rate::Every(f.config.teleport.charge_every_s));
 			Reseed(s, Seed::Teleport, t.unit, f.time.step);
 			ChargePulse(s, f, e, u, (f.time.now - t.start) / t.seconds);

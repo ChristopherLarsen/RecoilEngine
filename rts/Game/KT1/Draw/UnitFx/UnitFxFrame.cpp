@@ -110,30 +110,31 @@ void System::Polls(const DrawContext& ctx, const Frame& f, const Env& e) {
 
 void System::PollPulsing(const DrawContext& ctx, const Frame& f, const Env& e) {
 	Gather(ctx);
-	pulsing.clear();
-	for (const SeenUnit& s : seen)
-		if (s.def->ambient != Core::Fx::AmbientKind::None) pulsing.push_back({s, *s.sample, *s.def});
-	pulsingNow.clear();
-	for (const Pulsing& p : pulsing) {
-		SeenUnit s = p.seen;
-		s.sample = &p.sample;
-		s.def = &p.def;
-		pulsingNow.push_back(s);
-	}
-	PollAmbient(state, f, e, pulsingNow);
+	PollAmbient(state, f, e, seen);
+	pulsing = state.ambient;
+	std::sort(pulsing.begin(), pulsing.end());
 }
 
 // the structures of the last ambient poll, where they are now (a mobile jammer moves)
 void System::Pulse(const DrawContext& ctx, const Frame& f, const Env& e) {
-	if (state.ambient.empty()) return;
+	if (pulsing.empty() || !e.gates.Open(Gate::Ambient)) return;
+	const auto* samples = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
+	const auto* defs = ctx.view.Snapshots<Core::Fx::UnitDefFx>();
+	if (samples == nullptr || defs == nullptr) return;
 	pulsingNow.clear();
 	UnitView u;
-	for (const Pulsing& p : pulsing) {
-		if (!ctx.view.Unit(p.seen.unit, u)) continue;
-		SeenUnit s = p.seen;
+	for (const int32_t id : pulsing) {
+		if (!ctx.view.Unit(id, u) || u.hidden || u.icon || (!f.fullView && !u.inLos)) continue;
+		SeenUnit s;
+		s.unit = id;
+		s.defId = u.defId;
 		s.pos = {u.drawPos.x, u.drawPos.y, u.drawPos.z};
-		s.sample = &p.sample;
-		s.def = &p.def;
+		s.dist = ctx.facts.Camera().pos.distance(u.drawPos);
+		s.visible = u.inLos;
+		s.allied = u.allyTeam == e.allyTeam;
+		s.sample = samples->Current(id);
+		s.def = defs->Current(u.defId);
+		if (s.sample == nullptr || s.sample->build < 1.0f) continue;
 		pulsingNow.push_back(s);
 	}
 	EmitAmbient(state, f, e, pulsingNow);

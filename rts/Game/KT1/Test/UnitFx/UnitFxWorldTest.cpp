@@ -38,6 +38,9 @@ KT1_CASE("UFXW-FOOT", "dust in the biome's colour on the ground, a ring for larg
 	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 10u);
 	KT1_CHECK(Coloured(rig.P(Pool::Smoke).slots[8], 0.5f, 0.46f, 0.38f));
 	KT1_CHECK_EQ(rig.counters.foot, 4u);
+	Footfall(rig.s, rig.At(10), e, w, 5, {10, -3, 10}, -20, Fx::SizeBucket::M, 2, 1);
+	KT1_CHECK_EQ(rig.Added(Pool::Spark), 6u);
+	KT1_CHECK(Near(rig.P(Pool::Spark).slots[3].posBirth[1], 0));
 }
 
 KT1_CASE("UFXW-FOOT-RULES", "six legs: every second contact; far contacts skip; the walker cap counts the last second") {
@@ -86,6 +89,26 @@ KT1_CASE("UFXW-TRAILS", "pieces smoke every other step and spark on even ids; wr
 	KT1_CHECK_EQ(rig.counters.contrail, 1u);
 	const auto& p = rig.P(Pool::Smoke).slots[rig.Added(Pool::Smoke) - 1];
 	KT1_CHECK(Near(p.posBirth[0], 100 - 6, 0.01f) && Coloured(p, 0.92f, 0.94f, 0.96f));
+}
+
+KT1_CASE("UFXW-TRAIL-VIEW", "distant and enemy cloaked aircraft never reveal themselves through their trails") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	std::vector<Seen> air{Seen(1, 100), Seen(2, 100, 5000)};
+	for (Seen& u : air) {
+		u.def.flags = Fx::UnitDefFlag::CanFly;
+		u.view.pos.y = 200;
+		u.sample.vel = {5, 0, 0};
+	}
+	air[0].sample.flags |= Fx::UnitFlag::Cloaked;
+	EmitContrails(rig.s, rig.At(6), e, Views(air));
+	EmitExhaust(rig.s, rig.At(6), e, Views(air));
+	KT1_CHECK_EQ(rig.Total(), 0u);
+	air[0].view.allied = true;
+	EmitContrails(rig.s, rig.At(12), e, Views(air));
+	EmitExhaust(rig.s, rig.At(12), e, Views(air));
+	KT1_CHECK_EQ(rig.counters.contrail, 1u);
+	KT1_CHECK_EQ(rig.counters.exhaust, 1u);
 }
 
 KT1_CASE("PORT-03-006-EXHAUST", "flying aircraft draw an exhaust glow behind the hull, larger with speed; landed ones none") {
