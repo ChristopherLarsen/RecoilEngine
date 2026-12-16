@@ -29,6 +29,7 @@
 #include "Game/KT1/KT1UnitData.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
+#include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageRule.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
@@ -75,6 +76,13 @@ public:
 		}
 		if (Economy::Active()) consumer = Economy::AddConsumer(NAME, this, &VisionPoints::Granted);
 		CommandHooks::AddFallback(NAME, FALLBACK_ORDER, [this](const CUnit* u, const Command& c, Faked) { return Order(u, c); });
+		// A transfer can happen between the order and its payment. Cancel the old
+		// owner's request even if the structure is switched on again immediately.
+		SimHooks::AddUnitGiven(NAME, 0, [this](const CUnit* u, int oldTeam, int newTeam) {
+			const auto it = state.viewers.find(u->id);
+			if (oldTeam != newTeam && it != state.viewers.end() && it->second.phase == VP::Phase::Charging)
+				it->second.phase = VP::Phase::Idle;
+		});
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) {
 			if (u->unitDef->name == MARKER) {
 				state.Destroyed(u->id);
@@ -157,11 +165,16 @@ private:
 				continue;
 			}
 			if (v.phase == VP::Phase::Up) {
-				if (!u->activated || !state.points.contains(v.point)) Stop(it->first, v, f);
+				if (!LivePoint(*u, v)) Stop(it->first, v, f);
 				else if (consumer != 0) Economy::Request(ctx, u->team, {0, RvOf(*u).upkeep / GAME_SPEED}, consumer, -1, static_cast<uint32_t>(it->first) * 2 + 1);
 			}
 			++it;
 		}
+	}
+
+	bool LivePoint(const CUnit& u, const VP::Viewer& v) const {
+		const CUnit* m = state.points.contains(v.point) ? Marker(v.point) : nullptr;
+		return u.activated && m != nullptr && m->team == u.team;
 	}
 
 	void Stop(int32_t id, VP::Viewer& v, int f) {
@@ -176,12 +189,13 @@ private:
 		if (c.GetID() != CMD_REMOTE_VIEW) return Fallback::Pass;
 		const auto it = state.viewers.find(u->id);
 		if (it == state.viewers.end() || c.GetNumParams() < 3) return Fallback::Done;
+		if (!float3(c.GetParam(0), 0, c.GetParam(2)).IsInBounds()) return Fallback::Done;
 		VP::Viewer& v = it->second;
 		v.x = c.GetParam(0);
 		v.z = c.GetParam(2);
 		const int f = gs->frameNum;
 		if (v.phase == VP::Phase::Up) {
-			if (CUnit* m = Marker(v.point)) Doors::Place(*m, v.x, v.z);
+			if (LivePoint(*u, v)) Doors::Place(*Marker(v.point), v.x, v.z);
 		} else if (v.phase == VP::Phase::Idle && f >= v.readyAt && u->activated) {
 			v.phase = VP::Phase::Charging;
 			if (consumer != 0) Economy::Request(Doors::Now(), u->team, {0, RvOf(*u).charge}, consumer, -1, static_cast<uint32_t>(u->id) * 2);
@@ -192,7 +206,7 @@ private:
 
 	void Up(int32_t id, VP::Viewer& v, int f) {
 		const CUnit* u = Doors::Living(id);
-		if (u == nullptr) { v.phase = VP::Phase::Idle; return; }
+		if (u == nullptr || !u->activated) { v.phase = VP::Phase::Idle; return; }
 		v.point = Add(u->team, v.x, v.z, RvOf(*u).r, 0, false, f);
 		v.phase = v.point >= 0 ? VP::Phase::Up : VP::Phase::Idle;
 	}
@@ -201,16 +215,21 @@ private:
 		VisionPoints* r = static_cast<VisionPoints*>(self);
 		const int32_t id = static_cast<int32_t>(tag / 2);
 		const auto it = r->state.viewers.find(id);
-		if (it == r->state.viewers.end()) return;
-		VP::Viewer& v = it->second;
-		const bool full = share >= 0.999f;   // DESIGN: a float share of a whole grant
-		if (tag % 2 == 0) {
-			if (v.phase != VP::Phase::Charging) return;
-			if (full) r->Up(id, v, gs->frameNum);
-			else v.phase = VP::Phase::Idle;   // PLACEHOLDER: a part charge is lost, as nothing refunds it
-		} else if (v.phase == VP::Phase::Up && !full) {
-			r->Stop(id, v, gs->frameNum);
+		// Only accept a complete charge for an active point. Rejecting the
+		// grant returns the exact amount drawn by this settlement.
+		if (it != r->state.viewers.end()) {
+			VP::Viewer& v = it->second;
+			if (tag % 2 == 0 && v.phase == VP::Phase::Charging) {
+				if (share >= 1.0f) r->Up(id, v, gs->frameNum);
+				else v.phase = VP::Phase::Idle;
+				if (v.phase == VP::Phase::Up) return;
+			} else if (tag % 2 == 1 && v.phase == VP::Phase::Up) {
+				const CUnit* u = Doors::Living(id);
+				if (share >= 1.0f && u != nullptr && r->LivePoint(*u, v)) return;
+				r->Stop(id, v, gs->frameNum);
+			}
 		}
+		Economy::Running()->Done(false);
 	}
 
 	static CUnit* Marker(int32_t id) {
