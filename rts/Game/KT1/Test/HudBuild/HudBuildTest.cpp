@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudBuild/DevMode.h"
+#include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 
 using namespace KT1::Core::HudBuild;
@@ -29,6 +30,31 @@ KT1_CASE("HUD-SPAWN-FILTER", "27-012: combine faction, unit type and tech, cycle
 	KT1_CHECK(!f.Matches(d));
 	KT1_CHECK(f.Placeable("tree_02") && !f.Placeable("all") && !f.Placeable("tree 2"));
 	KT1_CHECK(f.NextArmy({0, 3}, 0) == 3 && f.NextArmy({0, 3}, 3) == 0);
+}
+
+KT1_CASE("HUD-SPAWN-TEMPLATE", "27-012: saved offsets and facing, invalid layouts issue no partial commands") {
+	using namespace KT1::Core::DevMode;
+	using KT1::Core::MatchGuard::GiveFacing;
+	KT1::Core::HudTemplates::Template t;
+	t.name = "Factory pair";
+	t.parts = {{"factory", 0, 0, 3}, {"storage", -16, 32, 1}};
+	HK::Def d;
+	const auto find = [&](const std::string& n) { return n == "missing" ? nullptr : &d; };
+	KT1_CHECK(Spawnable(t, find));
+	const auto list = SpawnLayout(t, 2, 80, 120, 512, 512);
+	KT1_CHECK_EQ(list.size(), size_t(2));
+	KT1_CHECK_EQ(list.at(0), std::string("give 1 factory 2 @80,0,120:f3"));
+	KT1_CHECK_EQ(list.at(1), std::string("give 1 storage 2 @64,0,152:f1"));
+	KT1_CHECK(GiveFacing("@64,0,152:f1", 1, 0) == 1 && GiveFacing("@64,0,152", 1, 0) == 0);
+	KT1_CHECK(!GiveFacing("@64,0,152:f4", 1, 0) && !GiveFacing("@64,0,152:f2", 3, 0));
+	KT1_CHECK(SpawnLayout(t, 2, 8, 120, 512, 512).empty());
+	t.prod = true;
+	KT1_CHECK(!Spawnable(t, find));
+	t.prod = false;
+	t.parts.back().name = "missing";
+	KT1_CHECK(!Spawnable(t, find));
+	t.parts.back().name = "all";
+	KT1_CHECK(!Spawnable(t, find) && SpawnLayout(t, 2, 80, 120, 512, 512).empty());
 }
 
 KT1_CASE("HUD-MOBILE-PRODUCT", "mobile product positions are per factory and mirror at the map edge") {

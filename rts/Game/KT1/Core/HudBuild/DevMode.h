@@ -6,6 +6,7 @@
 #define KT1_CORE_HUD_BUILD_DEV_MODE_H
 
 #include "Game/KT1/Core/HudKit/UnitText.h"
+#include "Game/KT1/Core/HudTemplates/Templates.h"
 
 #include <algorithm>
 #include <array>
@@ -55,12 +56,13 @@ inline bool Allowed(const HudKit::Def& def, char own) {
 // 27-012: the cheat picker is independent of the player's normal build list.
 struct SpawnFilter {
 	static constexpr std::array FACTIONS{'\0', 'a', 'x', 'y', 'z'};
-	enum Kind { Units, Land, Air, Naval, Structures, Props };
-	static constexpr std::array KINDS{"All units", "Land", "Air", "Naval", "Structures", "Props"};
+	enum Kind { Units, Land, Air, Naval, Structures, Props, Templates };
+	static constexpr std::array KINDS{"All units", "Land", "Air", "Naval", "Structures", "Props", "Saved templates"};
 	size_t faction = 0, type = Units;
 	int tier = 0;
+	bool UsesFilters() const { return type != Props && type != Templates; }
 	bool Matches(const HudKit::Def& d) const {
-		if (type == Props || (faction && FactionOf(d) != FACTIONS[faction])) return false;
+		if (!UsesFilters() || (faction && FactionOf(d) != FACTIONS[faction])) return false;
 		const auto cls = HudKit::ClassOf(d);
 		const int tech = static_cast<int>(d.Number("tier").value_or(d.Number("eco_tier").value_or(
 			d.Number("techlevel").value_or(cls.tier.value_or(1)))));
@@ -79,6 +81,32 @@ struct SpawnFilter {
 		return it == armies.end() || it + 1 == armies.end() ? armies.front() : *(it + 1);
 	}
 };
+
+// A template name is a display label only. Validate every actual definition
+// and offset before sending the first ordinary cheat command.
+template<class Find>
+inline bool Spawnable(const HudTemplates::Template& layout, Find find) {
+	if (layout.prod || layout.parts.empty()) return false;
+	for (const auto& part: layout.parts) {
+		if (!SpawnFilter::Placeable(part.name) || part.facing < 0 || part.facing > 3) return false;
+		const auto* d = find(part.name);
+		if (d == nullptr || d->canMove || d->canFly) return false;
+	}
+	return true;
+}
+
+inline std::vector<std::string> SpawnLayout(const HudTemplates::Template& layout, int team, int x, int z, int width, int height) {
+	std::vector<std::string> commands;
+	if (layout.prod || team < 0) return commands;
+	for (const auto& part: layout.parts) {
+		const auto px = static_cast<long long>(x) + part.dx;
+		const auto pz = static_cast<long long>(z) + part.dz;
+		if (px < 0 || pz < 0 || px >= width || pz >= height || !SpawnFilter::Placeable(part.name) || part.facing < 0 || part.facing > 3) return {};
+		commands.push_back("give 1 " + part.name + " " + std::to_string(team) + " @" + std::to_string(px) + ",0," +
+			std::to_string(pz) + ":f" + std::to_string(part.facing));
+	}
+	return commands;
+}
 
 } // namespace KT1::Core::DevMode
 

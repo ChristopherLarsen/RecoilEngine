@@ -3,6 +3,7 @@
 
 #include "UnitLoader.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
+#include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Sim/MoveTypes/SupComAirMoveType.h"
 #include "Unit.h"
 #include "UnitDef.h"
@@ -190,11 +191,12 @@ void CUnitLoader::ParseAndExecuteGiveUnitsCommand(const std::vector<std::string>
 		return;
 	}
 
-	GiveUnits(objectName, pos, amount, team, featureAllyTeam);
+	const auto facing = KT1::Core::MatchGuard::GiveFacing(args.back(), amount, FACING_SOUTH);
+	if (facing) GiveUnits(objectName, pos, amount, team, featureAllyTeam, *facing);
 }
 
 
-void CUnitLoader::GiveUnits(const std::string& objectName, float3 pos, int amount, int team, int featureAllyTeam)
+void CUnitLoader::GiveUnits(const std::string& objectName, float3 pos, int amount, int team, int featureAllyTeam, int facing)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const CTeam* receivingTeam = teamHandler.Team(team);
@@ -286,7 +288,7 @@ void CUnitLoader::GiveUnits(const std::string& objectName, float3 pos, int amoun
 
 						-1,
 						team,
-						FACING_SOUTH,
+						facing,
 
 						false,
 						true,

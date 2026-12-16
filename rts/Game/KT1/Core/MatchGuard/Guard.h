@@ -116,6 +116,14 @@ inline bool CheatsAllowed(const std::string& param, const std::string& option) {
 	if (!option.empty()) return option == "1";
 	return true;
 }
+// 27-012: only a single unit from a saved layout supplies a facing.
+// Unadorned /give requests retain their previous south-facing placement.
+inline std::optional<int> GiveFacing(const std::string& position, int amount, int fallback) {
+	const auto marker = position.find(":f");
+	if (marker == std::string::npos) return fallback;
+	if (amount != 1 || marker + 3 != position.size() || position.back() < '0' || position.back() > '3') return {};
+	return position.back() - '0';
+}
 // 15-023: a match whose setup turned cheats on opens with them on, so the cheats panel (spawning) is in the game menu
 inline bool CheatsAtStart(const std::string& param, const std::string& option) { return option == "1" && CheatsAllowed(param, option); }
 // 15-081: the disconnection delay (seconds, the match option; empty: none set). A player silent this long may be ejected; the

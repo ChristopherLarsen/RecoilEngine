@@ -4,7 +4,8 @@
 
 #include "Game/KT1/Core/HudKit/Format.h"
 #include "Game/KT1/Core/HudTemplates/ContextTemplates.h"
-#include "Game/KT1/Core/HudTemplates/Templates.h"
+#include "Saved.h"
+#include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Host/DrawOrderReads.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/HudSites.h"
@@ -50,6 +51,11 @@ std::string CodeOf(const std::string& name) {
 class HudTemplates final: public HudKit::Panel {
 public:
 	HudTemplates(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_templates.lua")) {}
+	T::List Structures() const {
+		T::List list;
+		for (const auto& t: all) if (!t.prod && !t.parts.empty()) list.push_back(t);
+		return list;
+	}
 
 protected:
 	HudKit::Entry Doors() const override {
@@ -495,6 +501,11 @@ private:
 };
 
 } // namespace
+
+Core::HudTemplates::List SavedStructureTemplates() {
+	const auto* panel = dynamic_cast<const HudTemplates*>(Registry::Get().Find(NAME));
+	return panel && panel->Enabled() && panel->SwitchMode() == Rule::Mode::On ? panel->Structures() : Core::HudTemplates::List{};
+}
 
 KT1_REGISTER_SYSTEM(HudTemplates, 8016, HudTemplates)
 

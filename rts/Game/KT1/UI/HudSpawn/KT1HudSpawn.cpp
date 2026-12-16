@@ -16,6 +16,9 @@
 #include "Game/KT1/Host/HudDraw.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
+#include "Game/KT1/Host/HudSites.h"
+#include "Game/KT1/Host/InputReads.h"
+#include "Game/KT1/UI/HudTemplates/Saved.h"
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/MatchFacts.h"
@@ -76,6 +79,7 @@ private:
 		return G::CheatsAllowed(param, MatchFacts::Given("cheats").value_or(""));
 	}
 	void Show(bool on) {
+		if (M::Replay()) on = false;
 		menu = on;
 		unit.clear();
 		if (on) {
@@ -87,6 +91,19 @@ private:
 	}
 	void Load() {
 		names.clear();
+		layouts.clear();
+		if (filter.type == SpawnFilter::Templates) {
+			layouts = SavedStructureTemplates();
+			std::erase_if(layouts, [](const auto& t) {
+				return !Core::DevMode::Spawnable(t, [](const std::string& name) { return U::Named(name); });
+			});
+			for (const auto& t: layouts) {
+				const auto label = Core::HudTemplates::CleanName(t.name).value_or("Template");
+				names.push_back(label + " (" + std::to_string(t.parts.size()) + ")");
+			}
+			page = std::min(page, Pages() - 1);
+			return;
+		}
 		if (filter.type == SpawnFilter::Props) {
 			const DrawView view;
 			for (int id = 1; id <= view.FeatureDefCount(); ++id) {
@@ -115,7 +132,7 @@ private:
 		}
 		if (i == TYPE) return std::string("Type  ") + SpawnFilter::KINDS[filter.type];
 		if (i == FACTION || i == TIER) {
-			if (filter.type == SpawnFilter::Props) return i == TIER ? "Tech  -" : "Faction  -";
+			if (!filter.UsesFilters()) return i == TIER ? "Tech  -" : "Faction  -";
 			if (i == TIER) return filter.tier ? "Tech  T" + std::to_string(filter.tier) : "Tech  All";
 			return filter.faction ? "Faction  " + std::string(Core::DevMode::TagOf(SpawnFilter::FACTIONS[filter.faction]).text) : "Faction  All";
 		}
@@ -164,6 +181,21 @@ private:
 		return false;
 	}
 	void Place(const HudScene::Spot& at) {
+		if (!M::Cheating() || M::Replay() || !Allowed() || team < 0) return;
+		if (filter.type == SpawnFilter::Templates) {
+			if (pick >= layouts.size()) return;
+			const auto& layout = layouts[pick];
+			const auto& first = layout.parts.front();
+			const auto* d = U::Named(first.name);
+			if (!d) return;
+			const auto origin = HudSites::Snap(d->id, at.x, at.z, first.facing);
+			const auto map = Input::MapSize();
+			const auto commands = Core::DevMode::SpawnLayout(layout, team, static_cast<int>(origin.x), static_cast<int>(origin.z),
+				static_cast<int>(map.x), static_cast<int>(map.z));
+			if (commands.empty()) return Call("Spring.Echo", {std::string("[HUD] Template crosses the map edge")});
+			for (const auto& cmd: commands) RunCommand(cmd);
+			return;
+		}
 		const std::string where = std::to_string(static_cast<int>(at.x)) + "," + std::to_string(static_cast<int>(at.y)) + "," + std::to_string(static_cast<int>(at.z));
 		LOG("[HUDSPAWN] place %s @%s", unit.c_str(), where.c_str());
 		RunCommand("give " + unit + " " + std::to_string(team) + " @" + where);
@@ -209,7 +241,7 @@ private:
 			team = SpawnFilter::NextArmy(armies, team);
 		} else if (i == TYPE || i == FACTION || i == TIER) {
 			if (i == TYPE) filter.type = (filter.type + 1) % SpawnFilter::KINDS.size();
-			else if (filter.type == SpawnFilter::Props) return;
+			else if (!filter.UsesFilters()) return;
 			else if (i == FACTION) filter.faction = (filter.faction + 1) % SpawnFilter::FACTIONS.size();
 			else filter.tier = (filter.tier + 1) % 5;   // all, then T1 through T4
 			page = 0;
@@ -218,7 +250,8 @@ private:
 		else if (i == NEXT) page = (page + 1) % Pages();
 		else {
 			LOG("[HUDSPAWN] pick %s", names[page * PAGE + (i - FIRST_UNIT)].c_str());
-			unit = names[page * PAGE + (i - FIRST_UNIT)];
+			pick = page * PAGE + (i - FIRST_UNIT);
+			unit = names[pick];
 			menu = false;   // spawn mode: the menu steps aside
 		}
 	}
@@ -226,6 +259,8 @@ private:
 	SpawnFilter filter;
 	int team = -1;
 	std::vector<std::string> names;
+	Core::HudTemplates::List layouts;
+	size_t pick = 0;
 	std::string unit;       // empty: not spawning
 	size_t page = 0;
 	bool menu = false;
