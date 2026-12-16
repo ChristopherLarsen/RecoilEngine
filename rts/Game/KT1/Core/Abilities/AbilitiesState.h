@@ -251,6 +251,14 @@ Effects EffectsOf(const State& s, const Upgraded& u);
 // PARITY: lua sim/weapon.lua SetWeaponEnabled (Blueprint.EnabledByEnhancement)
 bool GatedOn(const State& s, const Upgraded& u, const std::string& gate);
 float ApproachRange(const Effects& e, bool submerged);   // 11-130: the torpedo's reach submerged with it fitted, else the guns'
+// A waiting task can retain progress. An install merely queued behind a
+// wait must not activate effects or interrupt the navigator before its turn.
+struct TaskPlan { bool cancel, begin, step; };
+inline TaskPlan PlanTask(bool active, bool first, bool paused, bool sameTag) {
+	const bool retained = active && (first || paused) && sameTag;
+	return {active && !retained, first && !retained, first};
+}
+
 // 10-096: the engineering suite's tab: base is 0, ENG2 1, ENG3 2 (the higher suite's tab includes the lower's)
 inline int SuiteTab(bool eng2, bool eng3) { return eng3 ? 2 : eng2 ? 1 : 0; }
 // 10-096: a build target's tab needs the suite to reach it: 0 always, 1 ENG2, 2 ENG3 (the menu's tabs)

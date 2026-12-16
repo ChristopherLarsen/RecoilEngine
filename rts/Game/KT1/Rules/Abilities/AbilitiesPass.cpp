@@ -101,7 +101,7 @@ void Abilities::Flush() {
 
 void Abilities::LuaPasses(std::vector<LuaPass>& out) const {   // DESIGN: the layers are the gadgets'
 	out.push_back({SPECIAL, 5, {"GameFrame", "UnitCreated", "UnitFinished", "UnitGiven", "UnitDestroyed", "AllowCommand", "CommandFallback"}, {}, {}});   // DESIGN: the gadget layer
-	out.push_back({UPGRADES, 0, {"GameFrame", "UnitCreated", "UnitFinished", "UnitDestroyed", "AllowCommand", "CommandFallback"}, {}, {}});
+	out.push_back({UPGRADES, 0, {"GameFrame", "UnitCreated", "UnitFinished", "UnitDestroyed", "AllowCommand", "AllowUnitCreation", "CommandFallback"}, {}, {}});
 	out.push_back({SETTLED, 1000.5, {}, {}, {}});   // DESIGN: after the settlement's layer, 1000: what the settled requests completed
 }
 void Abilities::RunPass(const std::string& name, int frame) {
@@ -191,6 +191,15 @@ const char* Abilities::UpgradeReason(int32_t cmd) const {   // nullptr: none of 
 }
 
 int Abilities::UpgradeCallIn(const std::string& callin, lua_State* L, int first) {
+	if (callin == "AllowUnitCreation") {
+		// Recheck at the actual start. A queued prerequisite may have been
+		// removed, or CMD_INSERT may have put a build ahead of its install.
+		if (!lua_isnumber(L, first + 1) || BuildCommandAllowed(lua_toint(L, first + 1), lua_toint(L, first), false))
+			return Yes(L, true);
+		Yes(L, false);
+		Yes(L, true);   // drop the invalid order
+		return 2;
+	}
 	const int32_t unit = lua_toint(L, first), def = lua_toint(L, first + 1), cmd = lua_toint(L, first + 3);   // DESIGN: the call-in's arguments
 	if (callin == "AllowCommand") {
 		if (cmd < 0) return Yes(L, BuildCommandAllowed(unit, -cmd, PassDoors::Shift(L, first + 5)));   // 10-096: a build target's tab

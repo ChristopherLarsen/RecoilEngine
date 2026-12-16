@@ -282,7 +282,7 @@ bool Abilities::BuildCommandAllowed(int32_t id, int32_t target, bool shifted) co
 // (PARITY:faf-re PruneQueuedCommandsInvalidatedByUpgradeChange)
 void Abilities::PruneSuiteBuilds(const CUnit& u, const Upgraded& s) {
 	if (u.commandAI == nullptr) return;
-	CCommandQueue& q = u.commandAI->commandQue;
+	const CCommandQueue& q = u.commandAI->commandQue;
 	const auto installed = [&](AB::Role role) {
 		const int32_t name = state.values.roles[static_cast<size_t>(role)];
 		return name != 0 && s.installed.count(name) != 0;
@@ -290,18 +290,22 @@ void Abilities::PruneSuiteBuilds(const CUnit& u, const Upgraded& s) {
 	const int32_t suite = AB::SuiteTab(installed(AB::ENG2), installed(AB::ENG3));
 	std::array<int32_t, AB::SLOTS> slots = s.slots;
 	std::vector<int> steps;
-	for (auto it = q.begin(); it != q.end(); ) {
-		const int32_t cmd = it->GetID();
+	std::vector<float> invalid;
+	for (const auto& c : q) {
+		const int32_t cmd = c.GetID();
 		if (cmd < 0 && !AB::BuildTabAllowed(BuildTabOf(-cmd), AB::ReachTab(suite, steps))) {
 			const UnitDef* target = unitDefHandler->GetUnitDefByID(-cmd);
 			LOG("[M1] queued build of %s dropped for unit %d: beyond the engineering suite", target != nullptr ? target->name.c_str() : "?", u.id);
-			it = q.erase(it);   // KT1 lint: allow direct-write the rule has no check mode
+			invalid.push_back(static_cast<float>(c.GetTag()));
 			continue;
 		}
-		const int step = SuiteStep(state, s, *it, slots);
+		const int step = SuiteStep(state, s, c, slots);
 		if (step != 0) steps.push_back(step);
-		++it;
 	}
+	// The active builder owns a target and command state. Removing by tag
+	// finishes a cancelled front once, without restarting valid tail orders.
+	if (!invalid.empty())
+		if (auto* live = Doors::Living(u.id)) Doors::Order(*live, CMD_REMOVE, invalid, SHIFT_KEY);
 }
 
 float Abilities::AssistRate(int32_t id) const {   // R9: builders guarding (11-034: or drones repairing) the command unit add their build rate
@@ -345,6 +349,9 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 	const float me = static_cast<float>(id);
 	const AB::Values& v = state.values;
 	if (kind == AB::Task::Install) {
+		// A replaced move leaves its navigator running even though the queue
+		// starts with a custom command. Stop it before waiting for STILL.
+		if (u->moveType != nullptr && u->commandAI != nullptr) u->commandAI->StopMove();
 		const AB::Upgrade& up = *state.Find(s, which);
 		t.name = which;
 		t.work = up.work; t.mass = up.mass; t.energy = up.energy;
@@ -530,6 +537,7 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 		}
 		if (!s.other) {   // 11-130: the approach follows the layer and the fitted upgrades
 			PruneSuiteBuilds(*u, s);   // 10-096: a queued build past the suite's reach goes
+			if (!state.units.contains(id) || Doors::Living(id) != u) continue;
 			const float approach = AB::ApproachRange(AB::EffectsOf(state, s), CGround::GetHeightReal(u->pos) < 0.0f);
 			if (approach != s.approachRange) {
 				s.approachRange = approach;
@@ -551,9 +559,10 @@ void Abilities::UpgradesFrame(int32_t f, const std::map<int32_t, float>& fixed) 
 			tag = static_cast<int32_t>(c.GetTag());
 			for (size_t k = 0; k < params.size() && k < c.GetNumParams(); ++k) params[k] = c.GetParam(static_cast<unsigned>(k));
 		}
-		if (s.task && (cmd == 0 || tag != s.task->tag)) Cancel(f, id, s);
-		if (cmd != 0 && !s.task) Begin(f, id, s, cmd, tag, params.data());
-		if (s.task && !paused) StepTask(id, s, fixed);
+		const auto plan = AB::PlanTask(s.task.has_value(), first, paused, s.task && tag == s.task->tag);
+		if (plan.cancel) Cancel(f, id, s);
+		if (plan.begin) Begin(f, id, s, cmd, tag, params.data());
+		if (plan.step && s.task) StepTask(id, s, fixed);
 	}
 }
 

@@ -13,6 +13,19 @@ using KT1::Core::HudBuild::MenuTab;
 using KT1::Core::HudBuild::RequiredSuite;
 }
 
+KT1_CASE("INSTALL-WAIT-REPLACE", "waiting holds a running install but cannot start a queued one or retain a replaced one") {
+	const auto queued = PlanTask(false, false, true, false);
+	KT1_CHECK(!queued.begin && !queued.step);
+	const auto paused = PlanTask(true, false, true, true);
+	KT1_CHECK(!paused.cancel && !paused.begin && !paused.step);
+	const auto resumed = PlanTask(true, true, false, true);
+	KT1_CHECK(!resumed.cancel && !resumed.begin && resumed.step);
+	const auto changed = PlanTask(true, false, true, false);
+	KT1_CHECK(changed.cancel && !changed.begin && !changed.step);
+	const auto next = PlanTask(true, true, false, false);
+	KT1_CHECK(next.cancel && next.begin && next.step);
+}
+
 KT1_CASE("ENGINEERING-SUITE-TAB", "T3 and T4 use distinct tabs and share the final engineering suite (10-096)") {
 	KT1_CHECK_EQ(SuiteTab(false, false), 0);
 	KT1_CHECK_EQ(SuiteTab(true, false), 1);
