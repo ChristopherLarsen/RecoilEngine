@@ -95,9 +95,19 @@ void CLargeBeamLaserProjectile::Update()
 			deleteMe = renewed || u->fireState == FIRESTATE_HOLDFIRE || --ttl <= normal;
 			return;
 		}
+		// A strip normally expires just before its refresh. Keep the final
+		// visible frame until the refresh can actually replace it, so contact
+		// loss between samples still gets a tail. Do not extend a paused slot.
+		if (renewed && ttl < normal) {
+			deleteMe = true;
+			return;
+		}
 		const auto& target = slot->GetCurrentTarget();
 		const bool lost = !slot->HaveTarget() || (slot->HaveUnitTarget() &&
 			(target.unit == nullptr || target.unit->isDead || !slot->TestRange(target.unit->aimPos, target)));
+		if (ttl == 1 && normal > 1 && !lost && !renewed && slot->reloadStatus > gs->frameNum &&
+				slot->reloadStatus - gs->frameNum <= normal && u->fireState != FIRESTATE_HOLDFIRE)
+			return;
 		if (!renewed && lost && u->fireState != FIRESTATE_HOLDFIRE) {
 			const int frames = std::clamp(std::atoi(delay->second.c_str()), 0, 10 * GAME_SPEED);
 			if (frames > 0) {
