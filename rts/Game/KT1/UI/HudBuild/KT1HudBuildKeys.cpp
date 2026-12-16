@@ -273,6 +273,7 @@ HudKit::Entry HudBuild::Doors() const {
 		{"action", "viewcycle", "viewcycle"},
 		{"callin", "CommandsChanged", "dirty"},
 		{"callin", "UnitCommand", "unit"},
+		{"callin", "UnitCmdDone", "finishedorder"},
 		{"callin", "UnitFinished", "unit"},
 		{"callin", "ViewResize", "dirty"},
 		{"api", "hudBuild.Tier", "tier"},
@@ -299,6 +300,10 @@ int HudBuild::Event(const std::string& name) {
 	if (name == "dirty") dirty = true;
 	else if (name == "selection") SelectionChanged();
 	else if (name == "unit") dirty = dirty || U::Selected(static_cast<int>(ArgNumber(0)));
+	else if (name == "finishedorder") {
+		const int id = static_cast<int>(ArgNumber(3)); // DESIGN: UnitCmdDone(unit, def, team, command, ...)
+		if (B::SlotInstall(id) || B::SlotRemoval(id)) dirty = dirty || U::Selected(static_cast<int>(ArgNumber(0)));
+	}
 	else if (name == "layout") Layout();
 	else if (name == "repeat") ToggleRepeat();
 	else if (name == "pause") TogglePause();

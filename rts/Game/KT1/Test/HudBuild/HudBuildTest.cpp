@@ -120,6 +120,95 @@ KT1_CASE("HUD-BUILD-UPGRADES", "chains, prerequisites, the confirmation and the 
 	u.all.push_back({"Radar", "back", ""});
 	KT1_CHECK(!u.Conflict("Radar", {"Arm"}));
 }
+KT1_CASE("HUD-BUILD-SUITE-QUEUE", "17-222 queued removals reset the correct slot, including installs before that removal") {
+	Upgrades set;
+	set.all = {{"ENG2", "left", ""}, {"ENG3", "left", "ENG2"}, {"Pod", "back", ""}, {"Repair", "left", ""}};
+	const std::vector<std::string> names{"ENG2", "ENG3", "Pod", "Repair"};
+	const auto& base = set.all[0];
+	const auto& high = set.all[1];
+	UpgradeQueue queue;
+	KT1_CHECK(!queue.Has(base, "") && queue.Has(high, "ENG3"));
+	queue.Observe(39201, set, names);
+	queue.Observe(39202, set, names);
+	queue.Observe(39203, set, names);
+	queue.Observe(39252, set, names); // unrelated right slot
+	queue.Observe(-31, set, names);   // construction
+	KT1_CHECK(queue.Has(base, "") && queue.Has(high, ""));
+	queue.Observe(39251, set, names);
+	KT1_CHECK(!queue.Has(base, "ENG2") && !queue.Has(high, "ENG3"));
+	KT1_CHECK(queue.pending == std::set<std::string>({"Pod"}));
+	queue.Observe(39201, set, names);
+	KT1_CHECK(queue.Has(base, "ENG3") && !queue.Has(high, "ENG3"));
+	const auto extension = PlanUpgrade(set, high, "ENG3", queue, false, false);
+	KT1_CHECK(extension.append && !extension.remove && extension.steps == std::vector<std::string>({"ENG3"}));
+	queue.Observe(39251, set, names);
+	const auto reinstall = PlanUpgrade(set, high, "ENG3", queue, false, false);
+	KT1_CHECK(reinstall.append && !reinstall.remove && reinstall.steps == std::vector<std::string>({"ENG2", "ENG3"}));
+	queue.Observe(39204, set, names);
+	KT1_CHECK(!queue.Has(high, "ENG3") && set.Conflict("ENG3", queue.pending));
+}
+KT1_CASE("HUD-BUILD-REPLACEMENT", "17-009 and 17-225 order prerequisites in each branch and recheck the slot on confirmation") {
+	Upgrades set;
+	set.all = {{"Root", "left", ""}, {"A", "left", "Root"}, {"B", "left", "Root"}, {"Other", "left", ""}};
+	KT1_CHECK(set.Listed("left") == std::vector<std::string>({"Root", "A", "B", "Other"}));
+	const auto& target = set.all[2];
+	const auto replace = PlanUpgrade(set, target, "Other", {}, false, false);
+	KT1_CHECK(replace.remove && !replace.append && !replace.Authorized("") && replace.Authorized("Other"));
+	KT1_CHECK(replace.steps == std::vector<std::string>({"Root", "B"}));
+	const auto changed = PlanUpgrade(set, target, "A", {}, true, false);
+	KT1_CHECK(changed.append && changed.remove && !changed.Authorized("Other"));
+	const auto extend = PlanUpgrade(set, target, "Root", {}, false, false);
+	KT1_CHECK(!extend.remove && extend.Authorized("") && extend.steps == std::vector<std::string>({"B"}));
+	const auto toggle = PlanUpgrade(set, target, "B", {}, false, true);
+	KT1_CHECK(toggle.remove && toggle.steps.empty());
+	const auto keep = PlanUpgrade(set, target, "B", {}, false, false);
+	KT1_CHECK(!keep.remove && keep.steps.empty());
+	UpgradeQueue queued;
+	queued.pending.insert("Root");
+	const auto append = PlanUpgrade(set, target, "", queued, false, false);
+	KT1_CHECK(append.append && append.steps == std::vector<std::string>({"B"}));
+	queued.pending.insert("A");
+	const auto conflict = PlanUpgrade(set, target, "", queued, false, false);
+	KT1_CHECK(!conflict.remove && conflict.steps.empty());
+}
+KT1_CASE("HUD-BUILD-CHAINS", "17-017 and 17-227 a later target is reachable only on its own chain") {
+	HK::Def extractor, mid, high, radar, sensor;
+	extractor.params["eco_upgrade_to"] = "mid";
+	mid.params["eco_upgrade_to"] = "high";
+	radar.params["eco_upgrade_to"] = "sensor";
+	const std::map<std::string, const HK::Def*> defs{{"mid", &mid}, {"high", &high}, {"sensor", &sensor}};
+	const auto named = [&](const std::string& key) { return defs.contains(key) ? defs.at(key) : nullptr; };
+	KT1_CHECK(UpgradeChain(extractor, named) == std::vector<const HK::Def*>({&mid, &high}));
+	KT1_CHECK(UpgradeChain(mid, named) == std::vector<const HK::Def*>({&high}));
+	KT1_CHECK(UpgradeChain(radar, named) == std::vector<const HK::Def*>({&sensor}));
+	KT1_CHECK(UpgradeChain(sensor, named).empty());
+	high.params["eco_upgrade_to"] = "mid";
+	KT1_CHECK(UpgradeChain(extractor, named).size() == 2 && UpgradeChain(mid, named).size() == 1);
+	sensor.params["eco_upgrade_to"] = "missing";
+	KT1_CHECK(UpgradeChain(sensor, named).empty());
+}
+KT1_CASE("HUD-BUILD-SPLIT", "17-221 only factory selections shift builder and factory tabs, with no underflow") {
+	HK::Def d;
+	d.params["tier"] = "3";
+	KT1_CHECK(OptionTab(d, true) == T3 && OptionTab(d, false) == T3);
+	d.builder = true;
+	KT1_CHECK(OptionTab(d, true) == T2 && OptionTab(d, false) == T3);
+	d.builder = false;
+	d.factory = true;
+	KT1_CHECK(OptionTab(d, true) == T2 && OptionTab(d, false) == T3);
+	KT1_CHECK(UpgradeTab(d, true, true) == T2 && UpgradeTab(d, false, true) == T3);
+	KT1_CHECK(UpgradeTab(d, false, false) == T1);
+	d.params["tier"] = "1";
+	KT1_CHECK(OptionTab(d, true) == T1);
+}
+KT1_CASE("HUD-BUILD-RESTRICTIONS", "17-014 hide restrictions and tier dependencies by default but keep cap refusals visible") {
+	KT1_CHECK(HiddenOption(true, "Restricted in this game", false));
+	KT1_CHECK(HiddenOption(true, "Needs a tier 2 factory", false));
+	KT1_CHECK(!HiddenOption(true, "Needs a tier 3 factory", true));
+	KT1_CHECK(!HiddenOption(true, "Restricted in this game", true));
+	KT1_CHECK(!HiddenOption(true, "Unit cap reached", false));
+	KT1_CHECK(!HiddenOption(false, "Restricted in this game", false));
+}
 KT1_CASE("HUD-STRIP-TECH", "the selection panel's tech rank: tiers 1-4 from tier, eco_tier or techlevel; none last") {
 	HK::Def a, b, c, d;
 	a.params = {{"tier", "3"}};

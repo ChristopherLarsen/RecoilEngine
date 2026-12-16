@@ -48,8 +48,8 @@ private:
 	void PortLeavesTest(float dt);   // test only: mod option kt1_portleavestest
 	bool testDone = false;
 	float testAge = 0.0f;
-	void ShowUpgrade(const std::string& name);   // UI-171: the hover card of a command-unit upgrade
-	std::set<std::string> Queued(int unit) const;
+	void ShowUpgrade(const std::string& name, bool slotTab = false);   // UI-171: the hover card of a command-unit upgrade
+	Core::HudBuild::UpgradeQueue Queued(int unit) const;
 	using Model = std::array<std::array<std::vector<Item>, Core::HudBuild::TIERS>, Core::HudBuild::TYPES>;
 	Model MenuModel(const std::vector<int>& sel);
 	void AddOptions(Model& model, const std::vector<int>& sel);
@@ -74,9 +74,9 @@ private:
 	// actions
 	void ClickItem(const Item& item, int button, int forced);
 	void ClickOption(const Item& item, int button, int forced);
-	void Upgrade(const std::string& name);
-	void Install(int unit, const std::string& name, bool shift, bool removeFirst = false);
-	void Replace(const std::string& packed);
+	void Upgrade(const std::string& name, bool fromCell = false);
+	std::string Install(int unit, const std::string& name, bool shift, bool toggle, const std::string& confirmed = {});
+	void Replace(const std::string& name);
 	void ToggleRepeat();
 	void TogglePause();
 	std::vector<int> PausableUnits() const;
@@ -153,6 +153,12 @@ private:
 	bool canSaveQueue = false;
 	bool queueAll = false;               // UI-T11: every queued group shown
 	Core::HudBuild::Upgrades upgrades;
+	struct Replacement {
+		std::string name;
+		bool shift = false;
+		std::map<int, std::string> held;
+	};
+	Replacement replacement;
 	std::map<std::string, Core::HudBuild::Upgrades> unitUpgrades;   // leaf 17-009: by unit code, as the Abilities rule has them
 	std::vector<std::string> upgradeNames;                          // the rule's names: the command unit's sorted, then the rest sorted
 	Core::HudKit::UnitValues values;

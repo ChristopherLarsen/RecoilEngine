@@ -22,6 +22,7 @@ inline constexpr std::array TYPE_ID{"build", "selection", "upgrades"};
 inline constexpr std::array TYPE_LABEL{"Build", "Selection", "Upgrades"};
 inline constexpr std::array TIER_LABEL{"T1", "T2", "T3", "T4", "Templates"};
 inline constexpr std::array SLOT_LABEL{"Left", "Right", "Back"};
+inline constexpr std::array SLOT_NAMES{"left", "right", "back"};
 constexpr int SMALL = 5, BIG = 10;                       // UI-SPEC 11.2 starting value; BLD-QTY: Shift and Ctrl together
 inline constexpr std::string_view KEYS = "qwertyuiop";   // the letters after B, by place (owner 2026-10-30)
 inline constexpr std::string_view ORIG_LETTERS = "acdefghijklmnopqrstuvwxyz";   // REQ BATCH4 #12
@@ -115,6 +116,8 @@ struct QueueCell {
 };
 inline bool QueueButton(int button) { return button == 0 || button == 1; } // DESIGN: RmlUi left and right
 inline constexpr int REMOVE_BASE = 39250; // DESIGN: Abilities::REMOVE followed by one command per slot
+inline constexpr int INSTALL_BASE = 39200; // DESIGN: Abilities::INSTALL followed by one command per upgrade name
+inline bool SlotInstall(int id) { return id > INSTALL_BASE && id < REMOVE_BASE; }
 inline bool SlotRemoval(int id) { return id > REMOVE_BASE && id <= REMOVE_BASE + static_cast<int>(SLOT_LABEL.size()); }
 inline bool Pausable(const Def& def) {
 	return def.factory || def.builder || def.CommandUnit() || def.MobileFactory() || !def.Param("eco_upgrade_to").empty();
@@ -204,6 +207,35 @@ inline int MenuTier(const Def& def) {            // 0..3
 	if (!def.params.contains("tier")) t = def.Number("eco_tier");
 	if (!def.params.contains("tier") && !def.params.contains("eco_tier")) t = def.Number("techlevel");
 	return MenuTab(t);
+}
+// UI-212: only a factory-only selection shifts builder and factory options down a tab.
+inline int OptionTab(const Def& def, bool factoryOnly) {
+	const int tier = MenuTier(def);
+	return factoryOnly && tier > T1 && (def.factory || def.builder) ? tier - 1 : tier;
+}
+inline int UpgradeTab(const Def& target, bool factoryOnly, bool builderLed) {
+	return factoryOnly || builderLed ? OptionTab(target, factoryOnly) : T1;
+}
+// UI-214, UI-215: the cap is transient and must stay visible. Match the
+// restriction and dependency descriptions supplied by EconomyRules::Reasons.
+inline bool HiddenOption(bool disabled, std::string_view reason, bool showRestricted) {
+	return disabled && !showRestricted && (reason == "Restricted in this game"
+		|| (reason.starts_with("Needs a tier ") && reason.ends_with(" factory")));
+}
+// UI-247, UI-248: share the same traversal between display and command routing.
+template<typename Lookup>
+inline std::vector<const Def*> UpgradeChain(const Def& source, Lookup named) {
+	constexpr size_t LIMIT = 8; // DESIGN: guard against a broken definition chain
+	std::vector<const Def*> result;
+	const Def* current = &source;
+	while (result.size() < LIMIT) {
+		const auto next = current->Param("eco_upgrade_to");
+		if (next.empty()) break;
+		current = named(next);
+		if (current == nullptr || current == &source || std::find(result.begin(), result.end(), current) != result.end()) break;
+		result.push_back(current);
+	}
+	return result;
 }
 // the selection panel's order (port leaf 17-189, as the reference): tech 1, 2, 3, the super-unit tier 4, then units with no tier
 inline int TechRank(const Def& def) {
@@ -309,18 +341,65 @@ public:
 	}
 	std::vector<std::string> Listed(const std::string& slot) const {   // each chain of a slot, base first
 		std::vector<std::string> out;
-		for (const auto& base: all) {
-			if (base.slot != slot || !base.requires_.empty()) continue;
-			for (std::string n = base.name; !n.empty();) {
-				out.push_back(n);
-				std::string next;
-				for (const auto& other: all) if (other.requires_ == n) next = other.name;
-				n = out.size() > all.size() ? std::string() : next;
+		const auto append = [&](auto& self, const std::string& parent) -> void {
+			for (const auto& u: all) {
+				if (u.slot != slot || u.requires_ != parent || std::find(out.begin(), out.end(), u.name) != out.end()) continue;
+				out.push_back(u.name);
+				self(self, u.name);
 			}
-		}
+		};
+		append(append, {});
 		return out;
 	}
 };
+
+// UI-214, UI-253: replay slot changes in order. A removal clears both the
+// installed chain and any pending steps before it, leaving later installs intact.
+struct UpgradeQueue {
+	std::set<std::string> pending, cleared;
+	void Observe(int order, const Upgrades& set, const std::vector<std::string>& names) {
+		if (SlotRemoval(order)) {
+			const std::string slot = SLOT_NAMES[order - REMOVE_BASE - 1];
+			cleared.insert(slot);
+			std::erase_if(pending, [&](const std::string& name) {
+				const auto* u = set.Find(name);
+				return u != nullptr && u->slot == slot;
+			});
+		} else if (SlotInstall(order)) {
+			const size_t i = order - INSTALL_BASE - 1;
+			if (i < names.size() && set.Find(names[i]) != nullptr) pending.insert(names[i]);
+		}
+	}
+	bool Has(const Upgrade& u, const std::string& installed) const {
+		return pending.contains(u.name) || (!cleared.contains(u.slot) && installed == u.name);
+	}
+};
+
+struct UpgradeOrder {
+	bool append = false, remove = false;
+	std::string confirm;
+	std::vector<std::string> steps;
+	bool Authorized(const std::string& previouslyConfirmed) const { return confirm == previouslyConfirmed; }
+};
+inline UpgradeOrder PlanUpgrade(const Upgrades& set, const Upgrade& target, const std::string& installed,
+	const UpgradeQueue& queue, bool append, bool toggleInstalled) {
+	if (set.Conflict(target.name, queue.pending)) return {};
+	UpgradeOrder order;
+	const bool clearing = queue.cleared.contains(target.slot);
+	order.append = append || clearing;
+	for (const auto& step: queue.pending) if (set.PrerequisiteOf(step, target.name)) order.append = true;
+	const std::string held = clearing ? std::string() : installed;
+	if (target.name == held) {
+		order.remove = toggleInstalled;
+		return order;
+	}
+	if (set.NeedsConfirm(held, target.name)) {
+		order.remove = true;
+		order.confirm = held;
+	}
+	order.steps = set.Steps(target.name, order.remove ? std::string() : held, queue.pending);
+	return order;
+}
 
 // markup
 inline std::string Tab(const std::string& id, bool current, bool usable, const std::string& text, const char* tip) {

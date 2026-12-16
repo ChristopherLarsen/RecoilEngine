@@ -21,11 +21,9 @@ namespace {
 constexpr float STALL_HOLD = 1.0f;        // REQ UI-GAP-008 v2 R5 (proposed): seconds
 constexpr float EMPTY = 0.5f, MARGIN = 0.01f;   // REQ UI-GAP-008 v2 R3, R6: an empty store, a pull above the expense
 constexpr int UPGRADE_ORDER = 39300;      // eco_upgrade.lua CMD_UPGRADE: DESIGN (order id)
-constexpr int INSTALL_FROM = 39200, INSTALL_TO = 39249;   // DESIGN (order ids): unit_cmd_upgrades.lua
 constexpr int ICON = 36;                  // DESIGN: the strip's icon size, dp
 constexpr int ASSIST_ORDERS = 3;          // DESIGN: a guard's own assist step stands in front of it
 
-bool Installing(int id) { return id >= INSTALL_FROM && id <= INSTALL_TO; }
 std::string CellId(int i) { return "bq-" + std::to_string(i); }
 int MouseButton(const Rml::Dictionary& parameters) { return Rml::Get<int>(parameters, "button", 0); }
 } // namespace
@@ -129,7 +127,7 @@ std::optional<int> HudBuild::CommandQueueUnit() const {
 	const auto sel = M::Selection();
 	if (sel.size() != 1) return std::nullopt;
 	if (SetOf(sel.front()).all.empty()) return std::nullopt;
-	for (const auto& o: U::Orders(L, sel.front())) if (Installing(o.id)) return sel.front();
+	for (const auto& o: U::Orders(L, sel.front())) if (B::SlotInstall(o.id)) return sel.front();
 	return std::nullopt;
 }
 std::string HudBuild::CommandQueue() {
@@ -146,7 +144,7 @@ std::string HudBuild::CommandQueue() {
 			rml += Fmt("<div class=\"qmore\" id=\"bq-more\">(...) + %d</div>", static_cast<int>(orders.size()) - B::QUEUE_MAX);
 			break;
 		}
-		const bool upgrade = Installing(o.id);
+		const bool upgrade = B::SlotInstall(o.id);
 		std::string name = upgrade ? std::to_string(o.id) : "order";
 		if (upgrade) {
 			for (const auto& b: buttons) if (b.id == o.id) name = b.name;
