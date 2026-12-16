@@ -258,13 +258,16 @@ float Carry::Interval(const Def& d) const { return d.loadRate && *d.loadRate > 0
 void Carry::Orbit(int32_t a, float r) { SetMove(a, "supcomOrbitRadius", r); }
 
 void Carry::Store(int32_t c, int32_t a) {
+	const CUnit* carrier = Unit(c);
+	CUnit* u = Unit(a);
+	if (carrier == nullptr || u == nullptr || u == carrier || u->isDead || carrier->isDead || u->team != carrier->team
+		|| state.carrierOf.count(a) || state.padOf.count(a) || u->GetTransporter() != nullptr) return;
 	Orbit(a, 0);
 	state.stored[c].push_back(a);
 	state.carrierOf[a] = c;
+	state.CancelArrival(a);
 	HoverHold(c);   // MOV-015 v5: a carrier holding aircraft holds its hover height
-	CUnit* u = Unit(a);
-	if (u == nullptr) return;
-	Order(*u, CMD_STOP, {});
+	if (!state.dockOrdered.count(a)) Order(*u, CMD_STOP, {});
 	SetHidden(*u, true);
 	u->allowUseWeapons = false;   // recheck 02-093: a stored aircraft fires nothing (the original disables its weapons)
 	u->EnableScriptMoveType();   // its own move type stops while it rides inside
@@ -275,38 +278,51 @@ int32_t Carry::Release(int32_t c) {
 	const auto it = state.stored.find(c);
 	if (it != state.stored.end()) list = it->second;
 	state.stored.erase(c);
-	state.DropPending(c);   // 11-046: inbound aircraft leave their Dock markers here too
+	CancelLandings(c);
+	state.launching.erase(c);
 	for (const int32_t a : list) {
 		state.carrierOf.erase(a);
-		state.dockOrdered.erase(a);
+		const bool dock = state.dockOrdered.erase(a) != 0;
+		state.CancelRepair(a);
 		Show(a);
+		if (dock) FinishDock(c, a);
 	}
 	HoverHold(c);   // MOV-015 v5: nothing stored any more
 	return static_cast<int32_t>(list.size());
 }
 
-// 11-046: a Dock order on a carrier takes the same load path as a load order; the marker lets the undock walk tell them apart
-void Carry::MarkDocked(int32_t a) { state.dockOrdered.insert(a); }
+void Carry::CancelLandings(int32_t c) {
+	const auto it = state.pending.find(c);
+	if (it == state.pending.end()) return;
+	const auto list = it->second;
+	state.DropPending(c);
+	for (const int32_t a : list) {
+		if (state.carrierOf.count(a)) continue;
+		Orbit(a, 0);
+		FinishDock(c, a);
+	}
+	if (const CUnit* carrier = Unit(c); carrier != nullptr && !carrier->isDead) HoverHold(c);
+}
 
-void Carry::Pend(int32_t c, int32_t a) {
-	std::vector<int32_t>& list = state.pending[c];
-	if (std::find(list.begin(), list.end(), a) != list.end()) return;
+void Carry::Pend(int32_t c, int32_t a, bool dock) {
 	const CUnit* carrier = Unit(c);
-	const Def& d = state.Of(carrier != nullptr ? carrier->unitDef->id : -1);   // DESIGN: -1 no def
-	const bool fresh = list.empty() && state.StoredCount(c) == 0;
+	const CUnit* aircraft = Unit(a);
+	if (!IsCarrier(c) || carrier->isDead || carrier->beingBuilt || aircraft == nullptr || aircraft->isDead || aircraft->beingBuilt
+		|| aircraft->team != carrier->team || !aircraft->unitDef->canfly || aircraft->GetTransporter() != nullptr) return;
+	if (!state.QueueArrival(c, a, true, dock)) return;
+	const Def& d = state.Of(carrier->unitDef->id);
+	const bool fresh = state.pending.at(c).size() == 1 && state.StoredCount(c) == 0;
 	const int32_t f = gs->GetLuaSimFrame();
 	if (fresh) {                                                             // a new load
 		state.runStart.erase(c);
 		state.runCount[c] = 0;
 		if (d.naval && d.loadRate) state.nextNaval[c] = f + CY::FramesOf(Interval(d), FPS);
-		const CUnit* u = Unit(a);
-		if (!d.loadTime.empty() && carrier != nullptr && u != nullptr) {
-			const float dist = std::sqrt(Sq(u->pos.x - carrier->pos.x) + Sq(u->pos.z - carrier->pos.z)) / MU;
+		if (!d.loadTime.empty()) {
+			const float dist = std::sqrt(Sq(aircraft->pos.x - carrier->pos.x) + Sq(aircraft->pos.z - carrier->pos.z)) / MU;
 			state.firstDue[c] = f + CY::FramesOf(CY::LoadTimeAt(d.loadTime, dist), FPS);
 			state.nextNaval[c] = state.firstDue[c];
 		}
 	}
-	list.push_back(a);
 	HoverHold(c);   // MOV-015 v5: a pending load is loading (it may idle before the first one arrives)
 }
 
@@ -317,7 +333,6 @@ bool Carry::AllowCargoOrder(const OrderIn& o) {
 	if (o.id == CMD_LOAD_UNITS) {                                            // ORD-009 R5: a carrier takes own aircraft
 		const CUnit* a = o.params.size() == 1 ? Unit(static_cast<int32_t>(o.params[0])) : nullptr;
 		if (a != nullptr && a->team == o.team && a->unitDef->canfly) {
-			state.dockOrdered.erase(a->id);   // 11-046: a plain load replaces any Dock intent the aircraft carried
 			Pend(o.unit, a->id);
 		}
 		return false;
@@ -330,7 +345,7 @@ bool Carry::AllowCargoOrder(const OrderIn& o) {
 		if (l.hasZ) { l.x = o.params[0]; l.y = o.params[1]; l.z = o.params[2]; }
 		state.launching[o.unit] = l;
 	}
-	state.DropPending(o.unit);   // 11-046: the unload order ends every inbound Dock marker
+	CancelLandings(o.unit);
 	return false;
 }
 
@@ -433,16 +448,20 @@ void Carry::Launches(int32_t f) {
 		const auto it = state.launching.find(c);
 		if (it == state.launching.end()) continue;
 		CUnit* carrier = Unit(c);
-		if (carrier == nullptr) {
+		if (carrier == nullptr || carrier->isDead) {
 			state.launching.erase(it);
 			continue;
 		}
+		if (state.Of(carrier->unitDef->id).naval && carrier->IsUnderWater()) continue;
 		const CY::Launching l = it->second;
+		const auto stored = state.stored.find(c);
+		const bool dock = stored != state.stored.end() && !stored->second.empty() && state.dockOrdered.count(stored->second.front());
 		const int32_t a = state.LaunchFront(c, f, state.Of(carrier->unitDef->id).launchInterval, FPS);
 		if (a < 0) continue;
 		Orbit(a, 0);
 		HoverHold(c);   // MOV-015 v5: the last stored aircraft launched
 		Show(a);
+		if (dock) FinishDock(c, a);
 		CUnit* u = Unit(a);
 		if (u != nullptr && l.hasZ) Order(*u, CMD_MOVE, {l.x, l.y, l.z});
 	}
@@ -456,23 +475,28 @@ void Carry::CarrierUndocks() {
 	for (const auto& [c, list] : state.stored) keys.push_back(c);
 	for (const int32_t c : keys) {
 		const CUnit* carrier = Unit(c);
-		if (carrier == nullptr || carrier->IsUnderWater()) continue;
+		if (carrier == nullptr || carrier->isDead) continue;
 		const auto it = state.stored.find(c);
 		if (it == state.stored.end()) continue;
 		const std::vector<int32_t> list = it->second;
 		for (const int32_t a : list) {
-			if (state.dockOrdered.count(a) == 0) continue;
 			CUnit* u = Unit(a);
-			if (u == nullptr) {
-				state.dockOrdered.erase(a);
+			// A gift transfers the platform and its cargo in separate calls.
+			// Retain those that arrived together and free any left behind.
+			if (u == nullptr || u->team != carrier->team) {
+				state.Undock(c, a);
+				if (u != nullptr) { Show(a); FinishDock(c, a); }
+				HoverHold(c);
 				continue;
 			}
+			if (!state.dockOrdered.count(a) || state.launching.count(c) || carrier->IsUnderWater()) continue;
 			float ratio = 1.0f;   // DESIGN: no tank, no wait
 			float fuel = 0;
 			if (const float cap = state.Of(u->unitDef->id).fuelCap; cap > 0 && FuelApi::Get(a, fuel)) ratio = fuel / cap;
 			if (!CY::ReadyToUndock(ratio, u->health, u->maxHealth)) continue;
 			state.Undock(c, a);
 			Show(a);
+			FinishDock(c, a);
 			HoverHold(c);
 		}
 	}
@@ -584,7 +608,9 @@ bool Carry::LoadOne(int32_t f, int32_t c, CUnit& carrier, std::vector<int32_t>& 
 		CUnit* u = Unit(a);
 		const float d2 = Sq(u->pos.x - cx) + Sq(u->pos.z - cz);
 		if (f % every == (static_cast<int32_t>(i) + 1) % every) {
-			Order(*u, CMD_MOVE, {cx, cy, cz});
+			if (state.dockOrdered.count(a))
+				u->moveType->StartMoving(carrier.pos, 0, u->moveType->GetMaxSpeed());   // keep the Dock and its follow-ups
+			else Order(*u, CMD_MOVE, {cx, cy, cz});
 			if (d.naval) {
 				const float r = carrier.unitDef->GetModelRadius() + u->unitDef->GetModelRadius() + ORBIT_MARGIN * MU;
 				Orbit(a, std::min(r, AIR_REACH * MU * ORBIT_SHARE));
@@ -613,16 +639,19 @@ void Carry::Loads(int32_t f) {
 		const auto it = state.pending.find(c);
 		if (it == state.pending.end()) continue;
 		CUnit* carrier = Unit(c);
-		if (carrier == nullptr) {
-			state.DropPending(c);   // 11-046: the carrier is gone; so are its inbound Dock markers
+		if (carrier == nullptr || carrier->isDead || carrier->beingBuilt) {
+			CancelLandings(c);
 			continue;
 		}
 		std::vector<int32_t>& own = it->second;
 		const float room = std::max(0.0f, FreePlaces(c));
-		std::erase_if(own, [this](int32_t a) {
+		std::erase_if(own, [this, carrier, c](int32_t a) {
 			if (state.carrierOf.count(a) != 0) return true;   // stored elsewhere: the marker stands with its dock
-			if (Unit(a) != nullptr) return false;
-			state.dockOrdered.erase(a);                       // 11-046: a dead aircraft's Dock marker goes too
+			const CUnit* u = Unit(a);
+			if (u != nullptr && !u->isDead && u->team == carrier->team && !state.padOf.count(a) && !u->GetTransporter()
+				&& (!state.dockOrdered.count(a) || ActiveDock(c, a))) return false;
+			state.dockOrdered.erase(a);
+			Orbit(a, 0);
 			return true;
 		});
 		if (static_cast<float>(own.size()) > room) {
@@ -640,9 +669,9 @@ void Carry::Loads(int32_t f) {
 }
 
 void Carry::CargoFrame(int32_t f) {
+	CarrierUndocks();   // validate transfers before any launch or ride
 	Launches(f);
 	PaceUnloads(f);
-	CarrierUndocks();   // 11-046: before Ride, so a released aircraft flies free this frame
 	Ride();
 	Board(f);
 	if (f % Core::Rate::Every(LOOK_S) == 0) DropRefused();

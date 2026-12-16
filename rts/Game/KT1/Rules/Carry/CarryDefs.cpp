@@ -206,7 +206,7 @@ void Carry::BuildDefs() {
 }
 
 void Carry::LuaPasses(std::vector<LuaPass>& out) const {
-	out.push_back({STAGING, -1, {"GameFrame", "UnitDamaged", "UnitCreated", "CommandFallback", "AllowCommand", "UnitCommand", "UnitDestroyed"}, {}, {}});   // DESIGN: the gadget layer
+	out.push_back({STAGING, -1, {"GameFrame", "UnitDamaged", "UnitCreated", "UnitGiven", "CommandFallback", "AllowCommand", "UnitCommand", "UnitDestroyed"}, {}, {}});   // DESIGN: the gadget layer
 	out.push_back({CARGO, -1, {"GameFrame", "UnitLoaded", "UnitUnloaded", "AllowCommand", "AllowUnitTransportLoad", "AllowUnitTransportUnload", "UnitPreDamaged", "UnitDestroyed"}, {}, {}});
 }
 void Carry::RunPass(const std::string& name, int frame) {
@@ -247,6 +247,8 @@ int Carry::StagingCallIn(const std::string& callin, lua_State* L, int first) {
 	} else if (callin == "UnitCreated") {
 		Created(unit, lua_toint(L, first + 1));
 		if (CUnit* u = Doors::Unit(unit)) Buttons(*u);
+	} else if (callin == "UnitGiven") {
+		PlatformChanged(unit);
 	} else if (callin == "UnitCommand") {
 		Ordered(unit, lua_toint(L, first + 3));           // DESIGN: the call-in's arguments
 	} else if (callin == "UnitDestroyed") {

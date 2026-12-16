@@ -36,13 +36,50 @@ float State::UnreservedPlaces(int32_t carrier, int32_t carrierDef) const {
 	return std::max(0.0f, FreePlaces(carrier, carrierDef) - inbound);
 }
 
+int32_t State::Destination(int32_t aircraft) const {
+	if (const auto at = padOf.find(aircraft); at != padOf.end()) return at->second;
+	if (const auto at = carrierOf.find(aircraft); at != carrierOf.end()) return at->second;
+	for (const auto& [carrier, list] : pending)
+		if (std::find(list.begin(), list.end(), aircraft) != list.end()) return carrier;
+	for (const auto& [pad, list] : waiting)
+		if (std::find(list.begin(), list.end(), aircraft) != list.end()) return pad;
+	return -1;
+}
+
+// One approach per aircraft. Repeated fallbacks must not reset the landing timer.
+bool State::QueueArrival(int32_t platform, int32_t aircraft, bool carrier, bool dock) {
+	if (platform == aircraft || carrierOf.count(aircraft) || padOf.count(aircraft)) return false;
+	auto& queues = carrier ? pending : waiting;
+	const auto it = queues.find(platform);
+	const bool queued = it != queues.end() && std::find(it->second.begin(), it->second.end(), aircraft) != it->second.end();
+	if (!queued) {
+		CancelArrival(aircraft);
+		queues[platform].push_back(aircraft);
+	}
+	if (carrier && dock) dockOrdered.insert(aircraft);
+	else dockOrdered.erase(aircraft);
+	return !queued;
+}
+
 void State::CancelArrival(int32_t aircraft) {
+	for (auto it = waiting.begin(); it != waiting.end();) {
+		std::erase(it->second, aircraft);
+		if (it->second.empty()) it = waiting.erase(it);
+		else ++it;
+	}
 	for (auto it = pending.begin(); it != pending.end();) {
 		std::erase(it->second, aircraft);
 		if (it->second.empty()) it = pending.erase(it);
 		else ++it;
 	}
 	if (!carrierOf.count(aircraft)) dockOrdered.erase(aircraft);
+}
+
+void State::CancelRepair(int32_t aircraft) {
+	repairDue.erase(aircraft);
+	extraDue.erase(aircraft);
+	if (repPend.erase(aircraft) != 0)
+		std::erase_if(asks, [aircraft](const auto& a) { return a.second.unit == aircraft; });
 }
 
 // SPC-015 v11: the front aircraft leaves the deck, and with one still stored the next launch is due a def's interval later
@@ -55,6 +92,7 @@ int32_t State::LaunchFront(int32_t carrier, int32_t frame, float interval, int32
 		return -1;
 	}
 	const int32_t aircraft = list->second.front();
+	CancelRepair(aircraft);
 	list->second.erase(list->second.begin());
 	carrierOf.erase(aircraft);
 	dockOrdered.erase(aircraft);
@@ -119,6 +157,9 @@ void State::DropPending(int32_t carrier) {
 
 // 11-046: the aircraft leaves every book a docked carrier aircraft can be in; the empty list goes too
 void State::Undock(int32_t carrier, int32_t aircraft) {
+	const auto at = carrierOf.find(aircraft);
+	if (at == carrierOf.end() || at->second != carrier) return;
+	CancelRepair(aircraft);
 	const auto it = stored.find(carrier);
 	if (it != stored.end()) {
 		Remove(it->second, aircraft);
@@ -135,6 +176,7 @@ void State::DropOccupant(int32_t pad, int32_t aircraft) {
 
 void State::ForgetCargo(int32_t u) {
 	CancelArrival(u);
+	CancelRepair(u);
 	runStart.erase(u);
 	runCount.erase(u);
 	firstDue.erase(u);
@@ -160,6 +202,7 @@ void State::ForgetCargo(int32_t u) {
 	const auto s = stored.find(u);   // a destroyed carrier's docked aircraft leave the marker and their carrier behind with its list
 	if (s != stored.end()) {
 		for (const int32_t a : s->second) {
+			CancelRepair(a);
 			dockOrdered.erase(a);
 			carrierOf.erase(a);
 		}

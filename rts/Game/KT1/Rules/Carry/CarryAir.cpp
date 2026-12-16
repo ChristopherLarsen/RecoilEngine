@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
+#include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -315,7 +316,8 @@ bool Carry::MayBreakOff(const CUnit& u) const {
 
 void Carry::LowDock(int32_t a) {
 	CUnit* u = Unit(a);
-	if (u == nullptr || !MayBreakOff(*u)) return;
+	if (u == nullptr || u->isDead || !state.Of(u->unitDef->id).canDock || u->GetTransporter() != nullptr
+		|| state.carrierOf.count(a) || state.padOf.count(a) || !MayBreakOff(*u)) return;
 	const int32_t pad = NearestPad(a);
 	if (pad >= 0) Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_DOCK), 0.0f, static_cast<float>(pad)}, ALT_KEY);   // the patrol or guard stays behind it
 }
@@ -390,7 +392,11 @@ void Carry::Apply(const CY::Ask& ask, float share) {
 void Carry::Granted(void* self, const SimContext&, int, uint32_t tag, float share) {
 	Carry& r = *static_cast<Carry*>(self);
 	const auto it = r.state.asks.find(static_cast<int32_t>(tag));
-	if (it == r.state.asks.end()) return;   // the attach step's extra draw asks for nothing
+	if (it == r.state.asks.end()) {
+		// Tag zero is the attach draw. Other missing requests were canceled on release or loss.
+		if (tag != 0) Economy::Running()->Done(false);
+		return;
+	}
 	const CY::Ask ask = it->second;
 	r.state.asks.erase(it);
 	r.Apply(ask, share);
@@ -416,7 +422,7 @@ void Carry::RepairStored() {   // SPC-015 v7 R2a: a carrier services what it hol
 		const float amount = CarrierRepairRate(c), energy = state.Of(carrier->unitDef->id).repairEnergy;
 		for (const int32_t a : list) {
 			const CUnit* u = Unit(a);
-			if (u == nullptr || u->buildProgress < 1 || !(u->health < u->maxHealth - CY::EPS_HEALTH)) continue;
+			if (u == nullptr || u->team != carrier->team || u->buildProgress < 1 || !(u->health < u->maxHealth - CY::EPS_HEALTH)) continue;
 			Repair(a, carrier->team, amount, energy, u->health, u->maxHealth);
 		}
 	}
@@ -464,12 +470,20 @@ void Carry::PadsFrame(int32_t f) {
 		CUnit* t = Unit(c[0]);
 		if (t != nullptr && Unit(c[1]) != nullptr) Order(*t, CMD_LOAD_UNITS, {static_cast<float>(c[1])});
 	}
-	if (f % Core::Rate::Every(QUEUE_LOOK_S) == 0) {                           // a waiting aircraft whose dock order is gone leaves the queue
-		for (auto& [pad, w] : state.waiting)
-			std::erase_if(w, [](int32_t a) { const CUnit* u = Unit(a); return u == nullptr || FrontId(*u) != CMD_DOCK; });
-		DamagedDock();
+	if (f % Core::Rate::Every(QUEUE_LOOK_S) == 0) DamagedDock();
+	for (const int32_t pad : KeysOf(state.waiting)) {
+		auto& w = state.waiting.at(pad);
+		std::erase_if(w, [this, pad](int32_t a) {
+			return !IsPad(pad) || !ActiveDock(pad, a) || Unit(a)->team != Unit(pad)->team;
+		});
+		if (w.empty()) state.waiting.erase(pad);
 	}
-	for (const int32_t a : KeysOf(state.padOf)) if (Unit(a) == nullptr) Leave(a);   // R3
+	for (const int32_t a : KeysOf(state.padOf)) {
+		const int32_t pad = state.padOf.at(a);
+		const CUnit* u = Unit(a);
+		if (!IsPad(pad) || u == nullptr || u->team != Unit(pad)->team ||
+			(!ActiveDock(pad, a) && !Needs(a) && (state.Of(u->unitDef->id).fuelCap > 0 || FrontId(*u) != 0))) Leave(a);
+	}
 	ServeQueues();
 	FuelStep();
 	RepairStored();

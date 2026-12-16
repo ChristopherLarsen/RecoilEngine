@@ -40,7 +40,7 @@ public:
 	const char* SetOverflow(int32_t team, bool on);              // nullptr: done
 	float GiveResource(int32_t giver, int32_t receiver, size_t resource, float share);   // share < 0: the default
 	const char* GiveUnits(int32_t giver, int32_t receiver, const std::vector<int32_t>& units, const std::string& mode, std::vector<int32_t>& done, std::vector<int32_t>& refused);
-	bool CanGive(const CUnit& u, int32_t giver, int32_t receiver, const std::string& mode) const;
+	bool CanGive(const CUnit& u, int32_t giver, int32_t receiver, const std::string& mode, std::vector<int32_t>* cargo = nullptr) const;
 	void QueueGive(int32_t giver, int32_t receiver, const std::vector<int32_t>& units);   // each gives itself when it gets to the order
 	void Arrivals(int32_t f, const std::string& giftMode);
 	void Begin();                                                // the relations at the start

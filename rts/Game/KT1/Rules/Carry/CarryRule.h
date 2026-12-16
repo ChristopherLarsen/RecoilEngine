@@ -59,8 +59,8 @@ public:
 	void Unloaded(int32_t c, int32_t t);
 	void Store(int32_t c, int32_t a);
 	int32_t Release(int32_t c);
-	void Pend(int32_t c, int32_t a);
-	void MarkDocked(int32_t a);   // 11-046: a Dock that reaches a carrier shares the load path; this tells them apart
+	void Pend(int32_t c, int32_t a, bool dock = false);
+	void CancelLandings(int32_t c);
 	bool IsCarrier(int32_t c) const;
 	float FreePlaces(int32_t c) const;
 	bool AllowCargoOrder(const OrderIn& o);
@@ -75,6 +75,9 @@ public:
 	float Size(int32_t a) const;
 	float Size(int32_t pad, int32_t a) const;   // on this pad (PadCost)
 	bool IsPad(int32_t p) const;
+	bool ActiveDock(int32_t pad, int32_t aircraft) const;
+	void FinishDock(int32_t pad, int32_t aircraft);
+	void PlatformChanged(int32_t unit);
 	float Capacity(int32_t pad) const;
 	float FreeSlots(int32_t pad) const;
 	bool Fits(int32_t pad, int32_t a) const;

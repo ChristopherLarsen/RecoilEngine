@@ -24,6 +24,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Core/Economy/EconomyStep.h"
+#include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
@@ -289,15 +290,16 @@ const char* Relations::GiveUnits(int32_t giver, int32_t receiver, const std::vec
 	}
 	for (const int32_t id : units) {
 		CUnit* u = Doors::Unit(id);
-		bool ok = u != nullptr && CanGive(*u, giver, receiver, mode);
 		std::vector<int32_t> cargo;
-		if (ok) for (const CUnit::TransportedUnit& c : u->transportedUnits) cargo.push_back(c.unit->id);
+		bool ok = u != nullptr && CanGive(*u, giver, receiver, mode, &cargo);
 		if (ok) {
 			Lend(*u, giver, receiver);
 			Doors::Give(*u, receiver);
+			u = Doors::Unit(id);
+			if (u == nullptr || u->team != receiver) cargo.clear();
 			for (const int32_t c : cargo) {
 				CUnit* x = Doors::Unit(c);
-				if (x == nullptr) continue;
+				if (x == nullptr || (x->team != giver && x->team != receiver)) continue;
 				Lend(*x, giver, receiver);
 				if (x->team != receiver) Doors::Give(*x, receiver);
 			}
@@ -309,12 +311,31 @@ const char* Relations::GiveUnits(int32_t giver, int32_t receiver, const std::vec
 	return nullptr;
 }
 
-bool Relations::CanGive(const CUnit& u, int32_t giver, int32_t receiver, const std::string& mode) const {
+bool Relations::CanGive(const CUnit& u, int32_t giver, int32_t receiver, const std::string& mode, std::vector<int32_t>* cargo) const {
 	if (u.team != giver || giver == receiver || !Allied(giver, receiver) || Out(giver) || Out(receiver)) return false;
 	if (mode == "none" || (mode == "no_builders" && BuilderKind(*u.unitDef))) return false;
 	if (CommandUnit(*u.unitDef)) return false;                  // commanders are never given (parity)
 	if (u.captureProgress > 0 || u.GetTransporter() != nullptr) return false;   // ORD-012 R8; carried units go with their transport
-	return !UnitCapApi::AtCap(receiver, 1 + static_cast<int>(u.transportedUnits.size()));   // over the receiver's cap
+	int count = 1;
+	for (const CUnit::TransportedUnit& c : u.transportedUnits) {
+		if (cargo != nullptr) cargo->push_back(c.unit->id);
+		++count;
+	}
+	// MCH-004: stored aircraft travel with the carrier and consume the recipient's cap too.
+	if (const Carry* carry = Carry::Find()) {
+		if (carry->state.carrierOf.count(u.id)) return false;
+		const auto stored = carry->state.stored.find(u.id);
+		if (stored != carry->state.stored.end()) {
+			for (const int32_t a : stored->second) {
+				const CUnit* aircraft = Doors::Living(a);
+				const auto owner = carry->state.carrierOf.find(a);
+				if (aircraft == nullptr || aircraft->team != giver || owner == carry->state.carrierOf.end() || owner->second != u.id) continue;
+				if (cargo != nullptr) cargo->push_back(a);
+				++count;
+			}
+		}
+	}
+	return !UnitCapApi::AtCap(receiver, count);
 }
 
 void Relations::QueueGive(int32_t giver, int32_t receiver, const std::vector<int32_t>& units) {
