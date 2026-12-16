@@ -3,6 +3,7 @@
 // Watch, Rename (a label in the profile) and Delete.
 
 #include "FrontScreens.h"
+#include "GameFiles.h"
 
 #include "Game/GameVersion.h"
 #include "Game/KT1/Core/Front/Demo.h"
@@ -178,11 +179,7 @@ private:
 	}
 	// the engine's folder is not the write folder
 	static std::string Path(const std::string& file) {
-		const auto folder = HudMatch::ModOption("setup_writedir");
-		if (folder.empty()) return file;
-		std::string out = folder + "\\" + file;
-		for (size_t i = folder.size(); i < out.size(); ++i) if (out[i] == '/') out[i] = '\\';
-		return out;
+		return dataDirsAccess.LocateFile(file, FileQueryFlags::WRITE);
 	}
 	Value Kept(const char* key) const {
 		const Value& v = host.Recall(key);
@@ -192,7 +189,7 @@ private:
 	// unpacking a whole recording is slow: its length and result are kept by file name and size
 	void ReadHead(Replay& r, Value& lengths, Value& results) {
 		r.inspected = true;
-		const auto data = Facts::Read(r.file, SPRING_VFS_RAW);
+		const auto data = Facts::Read(Path(r.file), SPRING_VFS_RAW);
 		if (!data || data->empty()) {          // the demo of a session still open has no bytes
 			if (!data) host.Echo("replay header: cannot read " + r.file);
 			r.unreadable = true;
@@ -249,7 +246,7 @@ private:
 	void Scan() {
 		list.clear();
 		const Value labels = Kept("replayNames");
-		for (const auto& file: CFileHandler::DirList("demos/", "*.sdfz", SPRING_VFS_RAW, false)) {
+		for (const auto& file: UserRecordings()) {
 			Replay r;
 			r.file = file;
 			r.name = file.substr(file.find_last_of("/\\") + 1);
@@ -281,7 +278,8 @@ private:
 	}
 	static std::string Cannot(const Replay& r) {
 		if (!r.inspected) return {};
-		if (!r.info) return T("replays.cannot_watch_game", One("?"));
+		if (!r.info || Path(r.file).find_first_of(";\r\n") != std::string::npos)
+			return T("replays.cannot_watch_game", One("?"));
 		const auto plan = Plan(r);
 		if (plan.kind == F::ReplayPlan::Kind::Refuse) {
 			if (plan.failed == "game") return T("replays.cannot_watch_game", One(r.info->game));
@@ -407,7 +405,7 @@ private:
 		for (const char c: F::BuildStamp::Trim(text).substr(0, LABEL))
 			name += std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-' ? c : '_';
 		if (name.empty()) return;
-		const std::filesystem::path from = dataDirsAccess.LocateFile(r.file);
+		const std::filesystem::path from = Path(r.file);
 		std::error_code error;
 		const bool copied = std::filesystem::copy_file(from, from.parent_path() / (name + ".sdfz"), error);
 		host.Echo("replay copy " + r.name + " to " + name + (copied ? " true" : " nil (" + error.message() + ")"));

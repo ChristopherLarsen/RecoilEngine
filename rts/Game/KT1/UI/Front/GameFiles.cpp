@@ -40,6 +40,9 @@ std::string Cut(const std::string& path, const std::string& end) {
 	return name;
 }
 std::string Beside(const std::string& save, const char* end) { return save.substr(0, save.size() - std::string(SSF).size()) + end; }
+std::string UserPath(const std::string& file) {
+	return dataDirsAccess.LocateFile(file, FileQueryFlags::WRITE);
+}
 F::SaveNote Mine() {
 	const auto build = Facts::Build();
 	return {modInfo.humanName, build.describe.empty() ? Facts::GameVersion() : build.describe, SpringVersion::GetFull()};
@@ -47,16 +50,27 @@ F::SaveNote Mine() {
 
 } // namespace
 
+// Relative raw scans merge every installed data directory, but deletion and playback target the write folder.
+static std::vector<std::string> UserFiles(const std::string& dir, const char* pattern, const std::string& recording = {}) {
+	const auto folder = UserPath(dir);
+	if (folder.empty()) return {};
+	return F::DialogFiles(dir, CFileHandler::DirList(folder, pattern, SPRING_VFS_RAW, false), recording);
+}
+
+std::vector<std::string> UserRecordings() {
+	return UserFiles("demos/", "*.sdfz", M::DemoName());
+}
+
 std::vector<GameFiles::File> GameFiles::Saves() {
 	std::vector<File> out;
-	for (const auto& f: CFileHandler::DirList("Saves/", "*.ssf", SPRING_VFS_RAW, false)) out.push_back({f, Cut(f, SSF)});
+	for (const auto& f: UserFiles("Saves/", "*.ssf")) out.push_back({f, Cut(f, SSF)});
 	std::stable_sort(out.begin(), out.end(), [](const File& a, const File& b) { return F::Lower(a.name) < F::Lower(b.name); });
 	return out;
 }
 // the note beside it (Q79 5a, Q128): an engine save loads only in the build that wrote it
-bool GameFiles::Fits(const File& f) { return Mine().Fits(Facts::Read(Beside(f.path, ".meta.lua"), SPRING_VFS_RAW)); }
+bool GameFiles::Fits(const File& f) { return Mine().Fits(Facts::Read(UserPath(Beside(f.path, ".meta.lua")), SPRING_VFS_RAW)); }
 unsigned GameFiles::Written(const std::string& file) {
-	const auto at = dataDirsAccess.LocateFile(file);
+	const auto at = UserPath(file);
 	return FileSystem::FileExists(at) ? FileSystem::GetFileModificationTime(at) : 0;
 }
 // a save's date, and whether this version can load it
@@ -245,7 +259,7 @@ void GameFiles::AskDelete(const File& f) {
 void GameFiles::Delete(const File& f) {
 	if (!notes.empty()) return host.Toast(T("game.save_title"), PICK);
 	const bool removed = F::Saves::Remove(f.path, [](const std::string& file, bool required) {
-		const auto at = dataDirsAccess.LocateFile(file, FileQueryFlags::WRITE);
+		const auto at = UserPath(file);
 		if (at.empty()) return false;
 		if (!FileSystem::FileExists(at)) return !required;
 		return FileSystem::DeleteFile(at);
@@ -256,6 +270,9 @@ void GameFiles::Delete(const File& f) {
 }
 void GameFiles::Load(const std::string& file) {
 	if (!notes.empty()) return host.Toast(T("game.save_title"), PICK);
+	const auto path = UserPath(file);
+	if (path.empty() || path.find_first_of(";\r\n") != std::string::npos || !FileSystem::FileExists(path))
+		return Say("game.load_title", T("game.no_saves"));
 	const File f{file, Cut(file, SSF)};
 	if (!Fits(f)) {
 		host.Echo("save " + f.name + " is from another build");
@@ -265,9 +282,9 @@ void GameFiles::Load(const std::string& file) {
 	host.Toast(T("game.loading"), LONG);
 	// under another name the client joins as a new player, and the server ignores its speed commands
 	std::string player;
-	if (const auto ui = Facts::Read(Beside(file, ".ui.lua"), SPRING_VFS_RAW)) if (const auto t = F::LuaReader::Read(*ui)) player = t->At(Value("player")).Str();
+	if (const auto ui = Facts::Read(Beside(path, ".ui.lua"), SPRING_VFS_RAW)) if (const auto t = F::LuaReader::Read(*ui)) player = t->At(Value("player")).Str();
 	if (const auto me = M::Player(M::MyPlayer()); player.empty() && me) player = me->name;
-	host.Restart("load", "app.loading_save", "[GAME]\n{\n\tSaveFile=" + host.InFolder(file) + ";\n\tIsHost=1;\n" + (player.empty() ? std::string() : "\tMyPlayerName=" + player + ";\n") + "}\n");
+	host.Restart("load", "app.loading_save", "[GAME]\n{\n\tSaveFile=" + path + ";\n\tIsHost=1;\n" + (player.empty() ? std::string() : "\tMyPlayerName=" + player + ";\n") + "}\n");
 }
 
 bool GameFiles::RestartReplay(int seconds, bool paused) {
@@ -288,7 +305,7 @@ bool GameFiles::StartReplay(const std::string& path, int seconds, bool paused) {
 void GameFiles::ReplayDialog() {
 	files.clear();
 	sel = -1;
-	for (const auto& f: CFileHandler::DirList("demos/", "*.sdfz", SPRING_VFS_RAW, false)) files.push_back({f, Cut(f, ".sdfz")});
+	for (const auto& f: UserRecordings()) files.push_back({f, Cut(f, ".sdfz")});
 	std::stable_sort(files.begin(), files.end(), [](const File& a, const File& b) { return a.name > b.name; });   // the name starts with the date
 	if (files.size() > MOST) files.resize(MOST);
 	const Value labels = host.Recall("replayNames");
@@ -309,7 +326,7 @@ void GameFiles::ShowReplays() {
 void GameFiles::Watch() {
 	if (sel < 0 || sel >= static_cast<int>(files.size())) return;
 	const auto file = files[sel].path;
-	const auto info = ReadDemo(file);
+	const auto info = ReadDemo(UserPath(file));
 	if (!info) return Say("game.load_replay", T("replays.cannot_watch_game", One("?")));
 	// MCH-008 v1: the recorded stamps decide, as in the replay browser
 	const auto allowText = M::Config("DisableDemoVersionCheck");
@@ -323,7 +340,7 @@ void GameFiles::Watch() {
 	if (!info->map.empty() && !Facts::Installed(info->map)) return Say("game.load_replay", T("replays.cannot_watch_map", One(info->map)));
 	M::SetConfig("KardashevReplayFile", file);
 	M::SetConfig("KardashevReplayVersion", verdict.played);
-	StartReplay(host.InFolder(file), -1, false);
+	StartReplay(UserPath(file), -1, false);
 }
 
 } // namespace KT1::Front

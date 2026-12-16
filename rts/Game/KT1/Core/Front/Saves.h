@@ -7,10 +7,22 @@
 
 #include "Launch.h"
 #include <string_view>
+#include <vector>
 
 namespace KT1::Core::Front {
 
 constexpr const char* QUICK_SAVE = "quicksave";   // DESIGN: the quick save's file name
+
+// The browser scans the absolute write directory. Profiles and commands use relative names.
+inline std::vector<std::string> DialogFiles(const std::string& dir, const std::vector<std::string>& files, const std::string& recording = {}) {
+	std::vector<std::string> out;
+	for (const auto& file: files) {
+		const auto name = file.substr(file.find_last_of("/\\") + 1);
+		if (name.empty() || name == recording) continue;
+		out.push_back(dir + name);
+	}
+	return out;
+}
 
 struct Saves {
 	static constexpr size_t LONGEST = 30;         // KT1 lint: allow frame-literal letters (REQ #31)

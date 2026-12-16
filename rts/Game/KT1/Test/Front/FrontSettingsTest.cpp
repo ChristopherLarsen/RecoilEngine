@@ -12,6 +12,13 @@
 using namespace KT1::Core::Front;
 namespace HudScore = KT1::Core::HudScore;
 
+KT1_CASE("FRONT-USER-FILES", "save and recording dialogs keep relative keys and omit the open recorder") {
+	const auto demos = DialogFiles("demos/", {"C:\\profile\\demos\\live.sdfz", "C:/profile/demos/old.sdfz"}, "live.sdfz");
+	KT1_CHECK(demos.size() == 1 && demos.front() == "demos/old.sdfz");
+	const auto saves = DialogFiles("Saves/", {"/home/player/Saves/slot.ssf"});
+	KT1_CHECK(saves.size() == 1 && saves.front() == "Saves/slot.ssf");
+}
+
 KT1_CASE("FRONT-SAVE-DELETE", "a failed save deletion preserves the version and UI files") {
 	std::vector<std::string> attempts;
 	const auto erase = [&](const std::string& file, bool required) {

@@ -10,6 +10,8 @@
 
 namespace KT1::Front {
 
+std::vector<std::string> UserRecordings();
+
 class GameFiles {
 public:
 	explicit GameFiles(Host& h): host(h) {}
