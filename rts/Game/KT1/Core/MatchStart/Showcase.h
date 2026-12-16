@@ -18,7 +18,7 @@ struct Exhibit {
 // DESIGN: Showcase Tundra has four land sections and a southern channel
 // centred 336 elmos from the edge. Pack the largest docks first across it.
 inline void Arrange(std::vector<Exhibit>& units, int width, int depth) {
-	constexpr int CELL = 16, SHORE = 336, HALF_CHANNEL = 256, LAND_STEP = 160;
+	constexpr int CELL = 16, SHORE = 336, HALF_CHANNEL = 272, LAND_STEP = 160;
 	std::sort(units.begin(), units.end(), [](const Exhibit& a, const Exhibit& b) {
 		if (a.naval != b.naval) return !a.naval;
 		if (a.naval && a.depth != b.depth) return a.depth > b.depth;
