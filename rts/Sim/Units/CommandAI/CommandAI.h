@@ -130,6 +130,7 @@ public:
 
 	bool targetDied;
 	bool repeatOrders;
+	bool kt1RemovingFront = false; // KT1 hook: 11-028 consumed by the current FinishCommand only
 	int lastSelectedCommandPage;
 	int inCommand;
 protected:

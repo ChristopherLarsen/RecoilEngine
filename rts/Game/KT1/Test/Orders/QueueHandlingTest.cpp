@@ -6,12 +6,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <vector>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
+#include "Game/KT1/Core/Orders/QueueRemoval.h"
 
 using namespace KT1::Core::Orders;
 using KT1::Core::Rate;
@@ -585,4 +587,44 @@ KT1_CASE("ORDERS-PATROL-INSERT", "a queued patrol point goes in front of the old
 	const std::vector<uint32_t> fresh{11, 12, 13};
 	KT1_CHECK(PatrolInsertIndex(fresh, true) == -1);
 	KT1_CHECK(PatrolInsertIndex(std::vector<uint32_t>{11}, true) == -1);
+}
+
+KT1_CASE("ORDERS-PATROL-INTERRUPTED", "11-024: a temporary action over a patrol leg keeps the loop insertion point") {
+	auto prefix = ScanPatrol(PatrolPrefix::Searching, false, false, true);
+	KT1_CHECK(prefix == PatrolPrefix::Searching);
+	prefix = ScanPatrol(prefix, false, true, true);
+	KT1_CHECK(prefix == PatrolPrefix::Active);
+	// Temporary action, internal leg, remaining points, start, queued move.
+	const std::vector<uint32_t> tags{0, 0, 12, 13, 11, 0};
+	KT1_CHECK_EQ(PatrolInsertIndex(tags, prefix == PatrolPrefix::Active), 4);
+	KT1_CHECK_EQ(PatrolInsertIndex(std::vector<uint32_t>{0, 0}, true), -1);
+	// An ordinary move followed by a future patrol is still an append.
+	prefix = ScanPatrol(PatrolPrefix::Searching, false, false, false);
+	KT1_CHECK(ScanPatrol(prefix, true, false, false) == PatrolPrefix::Other);
+}
+
+KT1_CASE("ORDERS-REMOVE-MULTI", "11-026: a single edit removes all selected tail orders before the active one completes") {
+	std::deque<int> q{1, 2, 3, 4, 5};
+	std::vector<int> seen;
+	const auto record = [&](int id) { seen.push_back(id); };
+	const bool head = RemoveQueued(q, [](int id) { return id == 1 || id == 2 || id == 4; }, record);
+	KT1_CHECK(head && seen == (std::vector<int>{1, 2, 4}));
+	KT1_CHECK(q == (std::deque<int>{1, 3, 5}));
+	q.pop_front(); // FinishCommand now starts 3, never 2
+	KT1_CHECK(!RemoveQueued(q, [](int id) { return id == 5; }, record));
+	KT1_CHECK(q == std::deque<int>{3});
+	KT1_CHECK(RemoveQueued(q, [](int) { return true; }, record));
+	q.pop_front();
+	KT1_CHECK(!RemoveQueued(q, [](int) { return true; }, record));
+}
+
+KT1_CASE("ORDERS-REMOVE-REPEAT", "11-028: suppress repeat for the cancelled head only, even on immediate completion") {
+	bool removing = true;
+	KT1_CHECK(!RequeueFinished(true, true, removing));
+	KT1_CHECK(RequeueFinished(true, true, removing));
+	removing = true;
+	KT1_CHECK(!RequeueFinished(false, false, removing));
+	KT1_CHECK(!removing);
+	KT1_CHECK(!RequeueFinished(true, false, removing));
+	KT1_CHECK(!RequeueFinished(false, true, removing));
 }

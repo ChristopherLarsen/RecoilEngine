@@ -24,6 +24,7 @@
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/BuildInfo.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
+#include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
 #include "Game/KT1/Rules/Exp/ExpApi.h"   // KT1 hook: SPC-015 mobile factory products
 #include "Sim/Units/QueuedBuildOverlap.h"
 #include "Sim/Units/UnitDef.h"
@@ -81,6 +82,7 @@ CR_REG_METADATA(CCommandAI, (
 	CR_MEMBER(orderTarget),
 	CR_MEMBER(targetDied),
 	CR_MEMBER(repeatOrders),
+	CR_IGNORED(kt1RemovingFront),
 	CR_MEMBER(lastSelectedCommandPage),
 	CR_MEMBER(inCommand),
 	CR_MEMBER(commandDeathDependences),
@@ -833,14 +835,17 @@ bool CCommandAI::KT1PatrolInsert(const Command& c)
 {
 	if (commandQue.empty())
 		return false;
-	const Command& front = commandQue.front();
-	const bool rotated = front.GetID() == CMD_FIGHT && (front.GetOpts() & INTERNAL_ORDER) != 0 &&
-		std::any_of(commandQue.begin(), commandQue.end(), [](const Command& q) { return q.GetID() == CMD_PATROL; });
+	using KT1::Core::Orders::PatrolPrefix;
+	PatrolPrefix prefix = PatrolPrefix::Searching;
 	std::vector<uint32_t> tags;
 	tags.reserve(commandQue.size());
-	for (const Command& q: commandQue)
-		tags.push_back(q.GetTag());
-	const int32_t at = KT1::Core::Orders::PatrolInsertIndex(tags, front.GetID() == CMD_PATROL || rotated);
+	for (const Command& q: commandQue) {
+		const bool point = q.GetID() == CMD_PATROL;
+		prefix = KT1::Core::Orders::ScanPatrol(prefix, point, q.GetID() == CMD_FIGHT, q.IsInternalOrder());
+		if (prefix == PatrolPrefix::Other) return false;
+		tags.push_back(point ? q.GetTag() : 0);
+	}
+	const int32_t at = KT1::Core::Orders::PatrolInsertIndex(tags, prefix == PatrolPrefix::Active);
 	if (at < 0)
 		return false;
 	commandQue.insert(commandQue.begin() + at, c);
@@ -1248,11 +1253,24 @@ void CCommandAI::ExecuteRemove(const Command& c)
 
 	// if false, remove commands by tag
 	const bool removeByID = (c.GetOpts() & ALT_KEY);
-	// disable repeating during the removals
-	const bool prevRepeat = repeatOrders;
+	// KT1 11-026: finish a removed head only after every selected tail
+	// entry is gone. Factories maintain their own build counts below.
+	if (facCAI == nullptr) {
+		if (c.GetNumParams() == 0) return;
+		const auto selected = [&](const Command& order) {
+			const int value = removeByID ? order.GetID() : static_cast<int>(order.GetTag());
+			for (unsigned int p = 0; p < c.GetNumParams(); ++p)
+				if (value == static_cast<int>(c.GetParam(p))) return true;
+			return false;
+		};
+		kt1RemovingFront = KT1::Core::Orders::RemoveQueued(commandQue, selected, [this](const Command& order) {
+			if (order.GetID() == CMD_WAIT) waitCommandsAI.RemoveWaitCommand(owner, order);
+		});
+		if (kt1RemovingFront) FinishCommand();
+		return;
+	}
 
-	// erase commands by a list of command types
-	bool active = false;
+	const bool prevRepeat = repeatOrders;
 	bool facBuildQueue = false;
 
 	if (facCAI) {
@@ -1304,16 +1322,6 @@ void CCommandAI::ExecuteRemove(const Command& c)
 						ci = queue->begin();
 						break;
 					}
-				}
-
-				if (!facCAI && (ci == queue->begin())) {
-					if (!active) {
-						active = true;
-						FinishCommand();
-						ci = queue->begin();
-						break;
-					}
-					active = true;
 				}
 
 				queue->erase(ci);
@@ -1694,7 +1702,7 @@ void CCommandAI::FinishCommand()
 	const bool dontRepeat = (cmd.IsInternalOrder());
 	const bool pushCommand = (cmd.GetID() != CMD_STOP && cmd.GetID() != CMD_PATROL);
 
-	if (repeatOrders && !dontRepeat && pushCommand)
+	if (KT1::Core::Orders::RequeueFinished(repeatOrders, !dontRepeat && pushCommand, kt1RemovingFront))
 		commandQue.push_back(cmd);
 
 	commandQue.pop_front();

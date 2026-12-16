@@ -1,0 +1,33 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 ordinary queue edits, 11-026 and 11-028. No engine include.
+
+#pragma once
+
+#include <algorithm>
+#include <utility>
+
+namespace KT1::Core::Orders {
+
+// Finishing the active order can immediately start the next one. Remove
+// all selected tail entries first and leave the active entry for its normal
+// cleanup, completion events and transition to the first surviving order.
+template<class Queue, class Selected, class OnRemove>
+bool RemoveQueued(Queue& q, Selected selected, OnRemove onRemove) {
+	if (q.empty()) return false;
+	const auto remove = [&](const auto& order) {
+		if (!selected(order)) return false;
+		onRemove(order);
+		return true;
+	};
+	const bool front = remove(q.front());
+	q.erase(std::remove_if(q.begin() + 1, q.end(), remove), q.end());
+	return front;
+}
+
+// Consume the cancellation before any callback can complete another order.
+inline bool RequeueFinished(bool repeat, bool eligible, bool& removingFront) {
+	const bool cancelled = std::exchange(removingFront, false);
+	return !cancelled && repeat && eligible;
+}
+
+} // namespace KT1::Core::Orders
