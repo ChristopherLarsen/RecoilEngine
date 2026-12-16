@@ -145,7 +145,7 @@ void System::ResetUpgrades(CR::Upgrade::Settings settings) {
 	for (const int def : only) {
 		names += (names.empty() ? "" : ", ") + inputs[static_cast<size_t>(def)].name;
 	}
-	LOG_L(L_NOTICE, "[KT1] EconomyRules: upgrade-only defs (%zu): %s", only.size(),
+	LOG_L(L_NOTICE, "[KT1] EconomyRules: upgrade-only defs (%u): %s", static_cast<unsigned>(only.size()),
 		names.empty() ? "none" : names.c_str());
 }
 

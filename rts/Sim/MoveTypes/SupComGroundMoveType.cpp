@@ -3099,7 +3099,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			if (YieldLog() && scBlockedFrames == 0 && !stop) {
 				const bool byTerrain = FootprintBlocked(owner->pos + moveRequest) && !FootprintBlocked(owner->pos);
 				LOG("[SupComYield] f=%d unit %d step refused by %s at (%.1f, %.1f) heading (%.2f, %.2f) step (%.2f, %.2f) wp (%.0f, %.0f)", gs->frameNum, owner->id,
-					byStructure? "a structure": (byTerrain? "terrain": "a unit or the engine"), owner->pos.x, owner->pos.z, flatFrontDir.x, flatFrontDir.z, moveRequest.x, moveRequest.z, currWayPoint.x, currWayPoint.z);
+					byStructure? "a structure": (byTerrain? "terrain": "a unit or the engine"), owner->pos.x, owner->pos.z, flatFrontDir.x, flatFrontDir.z, moveRequest.x, moveRequest.z,
+					static_cast<float>(currWayPoint.x), static_cast<float>(currWayPoint.z));
 			}
 			scBlockedFrames += int(!stop);
 			scBlockPos = owner->pos;
