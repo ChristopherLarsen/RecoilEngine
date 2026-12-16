@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <set>
+#include <map>
 
 namespace KT1 {
 namespace {
@@ -66,6 +67,7 @@ protected:
 			{"action", "softstop", "softstop"},
 			{"action", "abortnav", "abortnav"},
 			{"action", "upgradehover", "upgradehover"},
+			{"action", "upgradehover_pause", "upgradepause"},
 			{"action", "dockdamaged", "dockdamaged"},
 			{"action", "loadtransports", "load"},
 			{"action", "ringstorage", "ringstorage"},
@@ -94,8 +96,12 @@ protected:
 		drag.reset();
 		area.reset();
 		patrolText.reset();
+		upgradePauses.clear();
 	}
-	void Update(float dt) override { PortLeavesTest(dt); }
+	void Update(float dt) override {
+		PortLeavesTest(dt);
+		if (!upgradePauses.empty()) PauseStartedUpgrades();
+	}
 	// 17-045: a factory assisting another factory copies its repeat setting.
 	// InputCursor owns assist-to-unpause so WAIT is only toggled once.
 	void AssistHooks() const {
@@ -173,7 +179,7 @@ protected:
 		else if (name == "assist") AssistHighest();
 		else if (name == "softstop") SoftStop();
 		else if (name == "abortnav") AbortNav();
-		else if (name == "upgradehover") UpgradeHovered();
+		else if (name == "upgradehover" || name == "upgradepause") UpgradeHovered(name == "upgradepause");
 		else if (name == "dockdamaged") DockDamaged();
 		else if (name == "load") LoadTransports();
 		else if (name == "engineers") ToEngineers();
@@ -218,7 +224,7 @@ private:
 		if (!ids.empty()) RulesMsg("kt1_abortnav " + ids);
 	}
 	// port 17-118: the own structure under the pointer gets the upgrade order; none there: the selected structures that offer it
-	void UpgradeHovered() {
+	void UpgradeHovered(bool pause) {
 		constexpr int CMD_UPGRADE = 39300;   // DESIGN: eco_upgrade.lua's order (ECO-011)
 		const auto m = Input::Mouse();
 		const auto t = Input::TraceAt(m.x, m.y);
@@ -227,7 +233,28 @@ private:
 			return false;
 		});
 		if (targets.empty()) return Echo("[HUD] Upgrade: point at one of your structures that can be upgraded");
+		for (const int u: targets) {
+			upgradePauses.erase(u);
+			if (pause && U::Rule(u, "eco_upgrade_state").value_or(0) == 0)
+				upgradePauses[u] = {U::Seen(u).def, M::Frame()};
+		}
 		Input::Give(L, targets, CMD_UPGRADE, {}, U::Keys().shift ? Input::SHIFT : 0);
+	}
+	std::map<int, I::UpgradePause> upgradePauses;
+	void PauseStartedUpgrades() {
+		using Step = I::UpgradePause::Step;
+		std::vector<int> pause;
+		std::erase_if(upgradePauses, [&](const auto& entry) {
+			const int u = entry.first;
+			const auto* d = U::TeamOf(u) == M::MyTeam() ? U::Of(L, u) : nullptr;
+			if (!d) return true;
+			const auto q = d->factory ? U::FactoryOrders(L, u, 1) : U::Orders(L, u, 1);
+			const auto step = entry.second.Next(M::Frame(), M::FramesPerSecond(), d->id,
+				U::Rule(u, "eco_upgrade_state").value_or(0) > 0, !q.empty() && q.front().id == U::CMD_WAIT_ID);
+			if (step == Step::Pause) pause.push_back(u);
+			return step != Step::Pending;
+		});
+		if (!pause.empty()) U::Give(L, pause, U::CMD_WAIT_ID);
 	}
 	// 17-140: protect work in progress, including a mobile producer's
 	// product. Its build commands share the normal queue with navigation.

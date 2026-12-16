@@ -152,6 +152,16 @@ KT1_CASE("INPUT-SHARED-MARKER", "a queued order at another point does not count 
 	KT1_CHECK(SharesWaypoint(q, 20, {5, 0, 6}, {}) && !SharesWaypoint(q, 20, {50, 0, 60}, {}));
 	KT1_CHECK(SharesWaypoint(q, 20, {}, 7) && !SharesWaypoint(q, 20, {}, 8));
 }
+KT1_CASE("INPUT-UPGRADE-PAUSE", "pause newly accepted upgrades once, ignoring denied, already-paused or replaced work") {
+	using Step = UpgradePause::Step;
+	const UpgradePause p{34, 100};
+	KT1_CHECK(p.Next(100, 30, 34, true, false) == Step::Pending);
+	KT1_CHECK(p.Next(101, 30, 34, false, false) == Step::Pending);
+	KT1_CHECK(p.Next(102, 30, 34, true, false) == Step::Pause);
+	KT1_CHECK(p.Next(102, 30, 34, true, true) == Step::Drop && p.Next(102, 30, 35, true, false) == Step::Drop);
+	KT1_CHECK(p.Next(125, 10, 34, false, false) == Step::Drop);
+}
+
 KT1_CASE("INPUT-UPGRADE-TARGETS", "an eligible hovered structure takes priority, otherwise use enabled selected structures") {
 	const auto enabled = [](int u) { return u == 1 || u == 3; };
 	KT1_CHECK(UpgradeTargets(3, {1, 2}, enabled) == std::vector<int>{3});

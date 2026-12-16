@@ -110,6 +110,17 @@ inline bool SharesWaypoint(const Queue& queue, int command, const Point& pos, st
 	});
 }
 
+// Never send WAIT to a refused order or toggle a pre-existing pause off.
+struct UpgradePause {
+	int def = 0, issued = 0;
+	enum class Step { Pending, Pause, Drop };
+	Step Next(int frame, float fps, int ownedDef, bool started, bool paused) const {
+		if (ownedDef != def || frame < issued || frame - issued > 2 * fps) return Step::Drop;
+		if (frame == issued || !started) return Step::Pending;
+		return paused ? Step::Drop : Step::Pause;
+	}
+};
+
 template<class Available>
 std::vector<int> UpgradeTargets(int hovered, const std::vector<int>& selected, Available canUpgrade) {
 	if (hovered >= 0 && canUpgrade(hovered)) return {hovered};

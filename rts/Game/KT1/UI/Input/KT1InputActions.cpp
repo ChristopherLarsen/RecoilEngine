@@ -118,6 +118,7 @@ std::vector<A::Action> Actions() {
 	for (const auto& o: Core::HudOrders::Customs(upgrades)) parts.specials.push_back({o.action, o.label});
 	for (const char* kind: Core::HudOrders::ToggleKindList())   // UI-T3: a toggle per kind is bindable too
 		parts.specials.push_back({std::string("toggle_") + kind, Core::HudOrders::ToggleLabel(kind) + " toggle", true});
+	parts.specials.push_back({"upgradehover_pause", "Upgrade and pause the hovered or selected structures", true});
 	parts.specials.push_back({"toggle_cloakjammingstealth", "Toggle cloak, jamming and stealth", true});
 	parts.specials.push_back({"toggle_intelshield", "Toggle intel and shield", true});
 	return Core::Input::ActionList(parts);
