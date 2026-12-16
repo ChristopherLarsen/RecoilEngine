@@ -1,5 +1,5 @@
 #pragma once
-// 19-071: zoom-gated overlays. Floating overlays (reclaim labels, ping rings) hide when the view is zoomed far out, as the
+// 19-071: zoom-gated overlays. Floating overlays (reclaim labels) hide when the view is zoomed far out, as the
 // unit bars do. The camera's own distance and its furthest fit give the share (Core::Input::FarShare); a stock camera
 // (no "kardashev" state) never gates.
 

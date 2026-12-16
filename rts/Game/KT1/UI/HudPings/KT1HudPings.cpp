@@ -16,7 +16,6 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScene.h"
 #include "Game/KT1/KT1Register.h"
-#include "Game/KT1/UI/ZoomFar.h"
 #include "lib/lua/include/LuaInclude.h"
 
 #include <cmath>
@@ -91,7 +90,7 @@ protected:
 			pingButton.Cancel();
 			grabbed = 0;
 		}
-		else if (name == "screen") { if (!hidden) Names(); }
+		else if (name == "screen") { if (!hidden) { ScreenPings(); Names(); } }
 		else if (name == "press") {
 			lua_pushboolean(L, Grab(ArgNumber(0), ArgNumber(1), static_cast<int>(ArgNumber(2))));
 			return 1;
@@ -272,12 +271,35 @@ private:
 	}
 
 	// ---- drawing ----
+	bool FarPing() const {
+		if (pings.empty()) return false;
+		const auto cam = M::CameraState();
+		if (cam.name != "kardashev") return false;
+		const auto target = cam.state.find("zoomTarget"), low = cam.state.find("zoomMin"), high = cam.state.find("zoomMax");
+		return target != cam.state.end() && low != cam.state.end() && high != cam.state.end()
+			&& C::ScreenPing(target->second, low->second, high->second);
+	}
+	void ScreenPings() const {
+		if (!FarPing()) return;
+		const float now = HudKit::Now();
+		const bool reduced = ProfileIs("reducemotion", true);
+		for (const auto& p: pings) {
+			const auto [x, y, depth] = S::OnScreen(p.place);
+			if (depth >= 1.0f) continue;
+			const float age = now - p.at;
+			const auto colour = Colour(p.kind, std::max(0.0f, 1.0f - age / p.Life()));
+			const float r = (12.0f + (reduced ? 0.0f : 5.0f * C::PingPulse(age))) * Scale();   // DESIGN: screen pixels
+			const float a = r * 0.41421356f;   // DESIGN: octagon tangent
+			S::Loop(colour, 2.0f, {{x-a,y-r,0}, {x+a,y-r,0}, {x+r,y-a,0}, {x+r,y+a,0},
+				{x+a,y+r,0}, {x-a,y+r,0}, {x-r,y+a,0}, {x-r,y-a,0}});
+		}
+		S::End();
+	}
 	void World() const {
 		if (pings.empty() && markers.empty()) return;
 		const float now = HudKit::Now();
 		S::DepthTest(false);
-		for (const auto& p: pings) {
-			if (HudZoom::FarOut()) break;   // 19-071: no ping rings zoomed far out
+		if (!FarPing()) for (const auto& p: pings) {
 			const float age = now - p.at;
 			const auto c = Colour(p.kind, std::max(0.0f, 1.0f - age / p.Life()));
 			S::GroundCircle(c, 3.0f, p.place, 40.0f + std::fmod(age, 1.0f) * 80.0f, 32);   // PLACEHOLDER: ring size and pulse

@@ -25,9 +25,12 @@ struct CartoState {
 	bool Toggle() { on = !on; return on; }
 
 	// The at-max switch from the camera distance and its far limit; the band between leave and enter holds the
-	// last answer. No limit, or no distance: unchanged. Returns atMax.
+	// last answer. A controller without zoom limits clears the automatic switch. Returns atMax.
 	bool UpdateAtMax(const CartoConfig& cfg, float dist, float dMax) {
-		if (dMax <= 0.0f || dist < 0.0f) return atMax;
+		if (dMax <= 0.0f || dist < 0.0f) {
+			atMax = false;
+			return false;
+		}
 		atMax = dist >= dMax * (atMax ? cfg.leave : cfg.enter);
 		return atMax;
 	}

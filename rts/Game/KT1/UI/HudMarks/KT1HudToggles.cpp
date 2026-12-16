@@ -110,8 +110,8 @@ private:
 			LOG("[PL19] 19-059 always icons %s", ok ? "ok" : "FAIL");
 		}
 		if (on("19-071")) {
-			const float edge = Core::Input::RECLAIM_FAR_HEIGHT;
-			const bool ok = Core::Input::ReclaimTooFar(edge + 1.0f) && !Core::Input::ReclaimTooFar(edge - 1.0f) && HudZoom::HIDE_SHARE > 0.0f
+			const float edge = Core::Input::RECLAIM_FAR_ZOOM;
+			const bool ok = Core::Input::ReclaimTooFar(edge) && !Core::Input::ReclaimTooFar(edge - 1.0f) && HudZoom::HIDE_SHARE > 0.0f
 				&& HudZoom::HIDE_SHARE < 1.0f;
 			LOG("[PL19] 19-071 zoom gates %s", ok ? "ok" : "FAIL");
 		}

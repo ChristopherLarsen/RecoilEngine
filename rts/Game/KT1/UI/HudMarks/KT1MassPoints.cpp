@@ -204,6 +204,7 @@ private:
 			p.z = d.z;
 			const float half = cell * HYDRO_CELLS;
 			p.rect = {d.x - half, d.z - half, d.x + half, d.z + half};
+			if (p.rect.x1 < 0 || p.rect.z1 < 0 || p.rect.x2 > map.x || p.rect.z2 > map.z) continue;
 			points.push_back(p);
 		}
 	}
@@ -275,7 +276,7 @@ private:
 		for (auto& p: points) {
 			p.y = U::Height(p.x, p.z);
 			const float dx = eye.x - p.x, dy = eye.y - p.y, dz = eye.z - p.z;
-			p.stage = shown && p.taken == Taken::No ? C::StageAt(math::sqrt(dx * dx + dy * dy + dz * dz)) : C::Stage{};
+			p.stage = shown && p.taken == Taken::No ? C::StageAt(math::sqrt(dx * dx + dy * dy + dz * dz), p.hydro) : C::Stage{};
 			p.inView = HudMarks::InView(p.x, p.y, p.z, cell);
 			if (!p.inView) continue;
 			if (site && !p.hydro && P::Nested({site->x - 1.0f, site->z - 1.0f, site->x + 1.0f, site->z + 1.0f}, p.rect)) Outline(p);   // item 7
@@ -308,13 +309,15 @@ private:
 	void Icons() {                                 // item 6: the far icon; item 8: the taken mark at the cell's corner
 		constexpr float PIP_AT = 0.52f, PIP_SIZE = 0.21f, PIP_LEAST = 2.0f;   // DESIGN
 		const auto text = M::Config("DepositIconScale");
-		const float scale = text.empty() ? 1.0f : std::strtof(text.c_str(), nullptr);
+		const float scale = C::DepositScale(text);
+		if (scale == 0.0f) return;
 		const float px = ICON_PX * scale, tpx = TAKEN_PX * scale;
 		for (const auto& p: points) {
 			if (!p.inView) continue;
 			if (p.stage.icon > SEEN) {
 				const auto s = HudSites::OnScreen(p.x, p.y, p.z);
-				Glyph({s.x, s.y, 0.0f, px * C::HALF, true}, p.Colour(), p.stage.icon);
+				// PARITY:19-048 RenderResources snaps splats to whole screen pixels.
+				Glyph({std::floor(s.x), std::floor(s.y), 0.0f, px * C::HALF, true}, p.Colour(), p.stage.icon);
 			}
 			if (!shown || p.taken == Taken::No) continue;
 			const auto s = HudSites::OnScreen(p.rect.x2, p.y, p.rect.z1);

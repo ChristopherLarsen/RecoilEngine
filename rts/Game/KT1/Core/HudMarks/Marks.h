@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <string>
@@ -28,9 +29,16 @@ inline float Ramp(float v, float a, float b) {
 	const float t = (v - a) / (b - a);
 	return t * t * (3.0f - 2.0f * t);     // DESIGN: smoothstep
 }
-inline Stage StageAt(float d) {           // the prop and the far icon cross-fade: their sum is 1
+inline Stage StageAt(float d, bool hydro = false) {           // the prop and the far icon cross-fade: their sum is 1
 	const float icon = Ramp(d, PROP_FROM, PROP_TO);
+	// Hydro has no 3D prop. Keep its badge until the strategic icon takes over.
+	if (hydro) return {1.0f - icon, 0.0f, icon};
 	return {1.0f - Ramp(d, BADGE_FROM, BADGE_TO), 1.0f - icon, icon};
+}
+inline float DepositScale(const std::string& text) {
+	char* end = nullptr;
+	const float scale = std::strtof(text.c_str(), &end);
+	return end != text.c_str() && *end == '\0' && std::isfinite(scale) && scale >= 0.0f ? scale : 1.0f;
 }
 // the prop's heading of a deposit's cell, degrees; the Lua's own single-precision arithmetic
 inline float Heading(float x, float z, float cell) {

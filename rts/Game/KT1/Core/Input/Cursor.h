@@ -18,8 +18,9 @@ enum class HoverKind { None, Unit, Contact, Feature };
 
 // 19-071: reclaim is not taken with the camera this high over the ground (UI-143 v5 F); the cursor shows it unavailable and a
 // reclaim order given there is dropped, as in the original
-constexpr float RECLAIM_FAR_HEIGHT = 2600.0f;   // DESIGN (UI-143 v5 F): elmos above ground
-inline bool ReclaimTooFar(float cameraAboveGround) { return cameraAboveGround > RECLAIM_FAR_HEIGHT; }
+constexpr float RECLAIM_FAR_ZOOM = 150.0f;   // PARITY:19-071 CanIssueReclaimOrders, visible width in map units
+inline bool ReclaimTooFar(float zoom) { return zoom >= RECLAIM_FAR_ZOOM; }
+constexpr float RECLAIM_FAR_HEIGHT = 2600.0f;   // DESIGN: fallback for stock cameras without a width
 
 struct HoverFacts { bool transported = false, fullView = false, allied = false, los = false, radar = false, cloaked = false; };
 inline HoverKind Classify(const HoverFacts& f) {
@@ -106,7 +107,7 @@ inline std::string PickCursor(const CursorFacts& s) {
 	if (s.queued) return "Move";
 	if (s.alt && !s.ctrl && s.altFight) return "Fight";
 	if (s.hover && s.hostile) return "Attack";
-	if (s.reclaim && !s.hover) return "Reclaim";
+	if (s.reclaim && !s.hover) return s.reclaimFar ? "SpReclaimUnavailable" : "Reclaim";
 	return {};
 }
 // "attack_ground_red" -> "SpAttackGroundRed"

@@ -414,7 +414,7 @@ bool Draw() {
 	if (!active) return false;
 	farNow = DecideFar();
 	if (!farNow) return false;
-	if (!InitGL()) { active = false; return false; }
+	if (!InitGL()) { active = farNow = false; return false; }
 
 	SCOPED_TIMER("KT1::FarView");
 	const spring_time t0 = spring_gettime();

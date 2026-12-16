@@ -81,6 +81,8 @@ KT1_CASE("HUD-PANELS-TEAM-COLOURS", "18-063: self precedes alliance, palette cha
 	KT1_CHECK(RoleColour(first, "default", "blue") == blue && RoleColour(changed, "white", "blue") == white);
 }
 KT1_CASE("HUD-PANELS-PING-ROUTING", "18-088/091/092: only allied pings, a timed overview pulse and short drags without deletion") {
+	KT1_CHECK(!ScreenPing(40, 10, 110) && ScreenPing(41, 10, 110));
+	KT1_CHECK(!ScreenPing(20, 10, 10));
 	KT1_CHECK(ReceivesPing(false, false, true, false, false));
 	KT1_CHECK(ReceivesPing(false, false, false, true, true));
 	KT1_CHECK(!ReceivesPing(false, false, false, true, false) && !ReceivesPing(false, false, false, false, true));

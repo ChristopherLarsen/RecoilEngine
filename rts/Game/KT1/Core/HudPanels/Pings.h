@@ -19,6 +19,11 @@ inline bool ReceivesPing(bool spectator, bool replay, bool own, bool fromAlly, b
 	return (!spectator || replay) && (own || (fromAlly && toAlly));
 }
 
+// PARITY:19-071 worldview.lua uses the camera's target width for the on-screen ping ring.
+inline bool ScreenPing(float target, float minimum, float maximum) {
+	return maximum > minimum && target > (maximum - minimum) * 0.4f;
+}
+
 // The grab radius is deliberately generous. Only click jitter counts as a deletion.
 inline bool MarkerClick(float dx, float dy) {
 	constexpr float JITTER = 4.0f;   // DESIGN: screen pixels

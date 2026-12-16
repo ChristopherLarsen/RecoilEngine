@@ -40,6 +40,14 @@ KT1_CASE("CARTO-ATMAX", "the at-max switch enters at 99 percent, holds to 97 per
 	KT1_CHECK(s.Want(false));
 }
 
+KT1_CASE("CARTO-CONTROLLER", "a camera without a zoom range drops the automatic view but respects the manual choice") {
+	CartoState s;
+	KT1_CHECK(s.UpdateAtMax(1000, 1000));
+	KT1_CHECK(!s.UpdateAtMax(-1, 0) && !s.Want());
+	s.Toggle();
+	KT1_CHECK(!s.UpdateAtMax(-1, 0) && s.Want());
+}
+
 KT1_CASE("CARTO-FORCE", "forced wants the far view with everything else off; unforced below the band does not") {
 	constexpr float dMax = 1000.0f;
 	CartoState s;

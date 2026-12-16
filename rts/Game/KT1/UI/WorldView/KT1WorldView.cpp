@@ -50,7 +50,8 @@ protected:
 		}};
 	}
 	void Taken() override {
-		carto.on = ProfileIs("cartoview", true);
+		carto.on = ProfileIs("cartoview", true);   // only an explicit true restores the toggle
+		carto.atMax = false;
 		const auto& options = CGameSetup::GetModOptions();
 		const auto it = options.find("kt1_farview_force");
 		forced = it != options.end() && it->second == "1";   // test only
@@ -62,7 +63,7 @@ protected:
 		camHandler->GetState(state);
 		const auto most = state.find("dMax");
 		const float dist = camHandler->GetCurrentController().GetSupComDist();
-		if (most != state.end()) carto.UpdateAtMax(dist, most->second);
+		carto.UpdateAtMax(dist, most != state.end() ? most->second : 0.0f);
 		Apply();
 	}
 	int Event(const std::string& name) override {

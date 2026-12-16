@@ -18,6 +18,18 @@
 
 using namespace KT1::Core::Input;
 
+KT1_CASE("INPUT-RECLAIM-ZOOM", "reclaim becomes unavailable at exactly 150 MU for armed and context orders") {
+	KT1_CHECK(!ReclaimTooFar(149.99f) && ReclaimTooFar(150.0f) && ReclaimTooFar(200.0f));
+	CursorFacts s;
+	s.reclaim = true;
+	KT1_CHECK(PickCursor(s) == "Reclaim");
+	s.reclaimFar = true;
+	KT1_CHECK(PickCursor(s) == "SpReclaimUnavailable");
+	s.active = 1;
+	s.valid = true;
+	KT1_CHECK(PickCursor(s) == "SpReclaimUnavailable");
+}
+
 namespace {
 
 Member At(int id, float x, float z, int def = 1) {

@@ -255,6 +255,7 @@ private:
 		s.hover = unit || kind == I::HoverKind::Contact;
 		s.hostile = s.hover && !M::FullView() && !(unit && Input::Allied(id));
 		s.reclaim = kind == I::HoverKind::Feature && Input::DefaultCommand() == Input::RECLAIM;       // the smart right click's reclaim
+		if (s.reclaim) s.reclaimFar = ReclaimFar();
 	}
 	void Armed(I::CursorFacts& s, int cmd, I::HoverKind kind, int id) {
 		int type = -1;
@@ -278,8 +279,11 @@ private:
 
 	// an order on cargo goes to its transport; a capture that the rules will refuse says so
 	static bool ReclaimFar() {
+		const auto cam = M::CameraState();
+		const auto zoom = cam.state.find("zoom");
+		if (cam.name == "kardashev" && zoom != cam.state.end()) return I::ReclaimTooFar(zoom->second);
 		const auto c = Input::CameraPosition();
-		return I::ReclaimTooFar(c.y - std::max(0.0f, U::Height(c.x, c.z)));
+		return c.y - std::max(0.0f, U::Height(c.x, c.z)) > I::RECLAIM_FAR_HEIGHT;
 	}
 	bool Order() {
 		constexpr int ALL = 3;             // DESIGN: the order, one target, the options
