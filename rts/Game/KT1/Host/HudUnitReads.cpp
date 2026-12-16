@@ -402,6 +402,10 @@ std::optional<float> ButtonState(lua_State* L, int id, int command) {
 	const float v = std::strtof(d->params[0].c_str(), &end);
 	return end == d->params[0].c_str() ? std::nullopt : std::optional<float>(v);
 }
+bool EnabledButton(lua_State* L, int id, int command) {
+	const auto* d = Own(L, id, command);
+	return d != nullptr && !d->disabled;
+}
 bool HasButton(lua_State* L, int id, int command) { return Own(L, id, command) != nullptr; }
 std::string CommandName(int id) {
 	switch (id) {

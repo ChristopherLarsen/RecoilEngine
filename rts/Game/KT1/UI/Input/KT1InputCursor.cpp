@@ -309,7 +309,7 @@ private:
 	}
 	// ports 17-073 and 17-065, both off as in the original: dots under the pointer show the water's depth, and the height
 	// a lone selected bomber flies at
-	void Aids() const {
+	void Aids() {
 		Splash();
 		Jump();
 		Capture();
@@ -340,14 +340,15 @@ private:
 		}
 		HudDraw::End();
 	}
-	// port 17-072: while the teleport order is armed, the energy and time of the jump from the first selected unit to the pointer,
+	// port 17-072: while the teleport order is armed, the energy and time of the jump from the first eligible unit to the pointer,
 	// worked out as the abilities rule does when the jump starts (CMD-008 v4 R5)
 	void Jump() const {
 		constexpr int TELEPORT = 39260;    // DESIGN: the abilities rule's order id (Abilities::TELEPORT)
 		if (!jump || U::ActiveId().value_or(0) != TELEPORT || HudKit::OverHud()) return;
-		const auto selected = M::Selection();
-		const auto g = Input::GroundAt(Input::Mouse().x, Input::Mouse().y);
-		const auto from = selected.empty() ? std::nullopt : HudSites::Place(L, selected.front());
+		const auto source = I::OrderSource(M::Selection(), [&](int u) { return U::EnabledButton(L, u, TELEPORT); });
+		if (!source) return;
+		const auto g = Input::GroundAt(Input::Mouse().x, Input::Mouse().y, true);
+		const auto from = HudSites::Place(L, *source);
 		if (!g || !from) return;
 		const float dx = g->x - from->x, dz = g->z - from->z;
 		const float d = std::sqrt(dx * dx + dz * dz) / Core::HudKit::ELMOS_PER_MU;
@@ -360,18 +361,19 @@ private:
 	}
 	// port 17-066: while the capture order is armed over another army's unit, its energy cost and the capture time, worked out as
 	// the original's capture cost does: time = build time / (the selected capturers' summed capture rate) / 2, energy as built
-	void Capture() const {
-		constexpr int CMD_CAPTURE = 130;   // DESIGN: the engine's id
-		if (U::ActiveId().value_or(0) != CMD_CAPTURE || HudKit::OverHud()) return;
+	void Capture() {
+		if (U::ActiveId().value_or(0) != Input::CAPTURE || HudKit::OverHud()) return;
+		// Use the same visible target and eligibility as the cursor, including
+		// transport and shield resolution. A radar return has no known cost.
+		const auto [kind, target] = Over();
+		if (kind != I::HoverKind::Unit || !Valid(Input::CAPTURE, -1, kind, target).value_or(false)) return;
 		const auto m = Input::Mouse();
-		const auto target = U::UnitAt(m.x, m.y);
-		if (!target || Input::Allied(*target)) return;
-		const auto* d = U::Find(U::Seen(*target).def);
+		const auto* d = U::Find(U::Seen(target).def);
 		if (d == nullptr) return;
 		float rate = 0.0f;
 		for (const int u: M::Selection()) {
 			const auto* c = U::Find(U::Seen(u).def);
-			if (c != nullptr) rate += c->captureSpeed;
+			if (c != nullptr && c->captureSpeed > 0.0f && U::EnabledButton(L, u, Input::CAPTURE)) rate += c->captureSpeed;
 		}
 		const std::string text = CaptureText(d, rate);
 		if (text.empty()) return;
@@ -479,7 +481,7 @@ private:
 			U::Give(L, {target}, U::CMD_WAIT_ID);
 	}
 	// a strategic icon or a radar blip: a light frame round it on screen
-	void Draw() const {
+	void Draw() {
 		Aids();
 		const auto p = mark && mark->box && U::Valid(mark->id) ? HudSites::Place(L, mark->id) : std::nullopt;
 		if (!p) return;

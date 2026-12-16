@@ -18,6 +18,12 @@
 
 using namespace KT1::Core::Input;
 
+KT1_CASE("INPUT-ORDER-SOURCE", "skip escorts and unavailable upgrades in mixed selections") {
+	const std::array<int, 4> units{5, 4, 2, 1};
+	KT1_CHECK(OrderSource(units, [](int id) { return id <= 2; }) == 2);
+	KT1_CHECK(!OrderSource(units, [](int) { return false; }));
+}
+
 KT1_CASE("INPUT-SHOT-CURSOR", "18-156: require enemy health and enough energy to issue the order, including fixed damage classes") {
 	const ShotValues v{1000, 500, 0.8f, 7.5f, 1500, 18000, 9000};
 	const auto predict = [&](float energy, ShotTarget target, float health) { return std::string(ShotCursor(&v, energy, target, health)); };

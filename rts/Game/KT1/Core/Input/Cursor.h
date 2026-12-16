@@ -40,6 +40,12 @@ struct TargetFacts {
 	bool self = false, canLoad = false;
 	bool featureReclaimable = false;
 };
+// A mixed selection may put an escort or an unupgraded unit first.
+inline std::optional<int> OrderSource(const auto& selected, const auto& enabled) {
+	for (const int id: selected) if (enabled(id)) return id;
+	return std::nullopt;
+}
+
 struct OrderIds { int attack = 0, manualFire = 0, capture = 0, reclaim = 0, repair = 0, load = 0; };
 // true, false ("not allowed"), nothing: the order does not target this
 inline std::optional<bool> ValidTarget(int cmd, const OrderIds& c, const TargetFacts& t, bool unitOrder) {

@@ -51,6 +51,7 @@ std::optional<int> ActiveId();                          // the armed order's id
 std::optional<float> MoveState(lua_State* L, int unit);
 std::optional<float> ButtonState(lua_State* L, int unit, int id);   // the first parameter of an allied unit's own button
 bool HasButton(lua_State* L, int unit, int id);
+bool EnabledButton(lua_State* L, int unit, int id);
 std::string CommandName(int id);                        // Lua's CMD[id]; empty: none
 bool ActiveCommand();                                   // an order is armed
 void Arm(int index);                                    // Spring.SetActiveCommand(index)
