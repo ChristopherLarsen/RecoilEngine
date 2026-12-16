@@ -71,7 +71,7 @@ protected:
 			doors.doors.push_back({"action", n.view.c_str(), "pick", {n.pass.c_str(), "=view"}});
 		}
 		static const auto slots = [] {   // catselect_<n>: the expression the player saved in profile catexpr<n> (17-198)
-			std::array<std::pair<std::string, std::string>, 8> out;
+			std::array<std::pair<std::string, std::string>, I::CATEGORY_SLOTS> out;
 			for (size_t i = 0; i < out.size(); ++i) out[i] = {"catselect_" + std::to_string(i + 1), "=" + std::to_string(i + 1)};
 			return out;
 		}();
@@ -86,8 +86,8 @@ protected:
 		else if (name == "all") return All(ArgString(0), ArgNil(1) ? U::Keys().shift : ArgBool(1), ArgBool(2));
 		else if (name == "pick") return PickKey(ArgString(0), ArgString(1) == "view");
 		else if (name == "nextextractor") return NextExtractorKey();
-			else if (name == "catexpr") return CatSelect(ArgString(0));
-			else if (name == "catslot") return CatSelect(ProfileString(("catexpr" + ArgString(0)).c_str()));
+		else if (name == "catexpr") return CatSelect(ArgString(0));
+		else if (name == "catslot") return CatSelect(ProfileString(("catexpr" + ArgString(0)).c_str()));
 		else if (name == "commander") {
 			Choose();
 			return Number(chosen);

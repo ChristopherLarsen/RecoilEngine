@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Input/ActionList.h"
+#include "Game/KT1/Core/Input/CatExpr.h"
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudKit.h"
@@ -121,6 +122,10 @@ std::vector<A::Action> Actions() {
 	parts.specials.push_back({"upgradehover_pause", "Upgrade and pause the hovered or selected structures", true});
 	parts.specials.push_back({"toggle_cloakjammingstealth", "Toggle cloak, jamming and stealth", true});
 	parts.specials.push_back({"toggle_intelshield", "Toggle intel and shield", true});
+	for (size_t i = 1; i <= Core::Input::CATEGORY_SLOTS; ++i) {
+		const auto n = std::to_string(i);
+		parts.table.push_back({"catselect_" + n, "Selection", "", "Custom category " + n, {}});
+	}
 	return Core::Input::ActionList(parts);
 }
 A::KeyMap& Map() {                                        // another match starts with a new map

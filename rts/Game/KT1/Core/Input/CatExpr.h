@@ -2,7 +2,7 @@
 // Category-expression select (ports 17-181, 17-198; owner rule: match the community-patched original).
 // An expression is words split by spaces: a plain word is a category all picked units must be in, "-word" removes
 // units in that category, "+idle", "+inview" and "+add" are modifiers. A word we do not know makes the whole
-// expression select nothing. No engine include. NOT COMPILED.
+// expression select nothing. No engine include.
 
 #ifndef KT1_CORE_INPUT_CATEXPR_H
 #define KT1_CORE_INPUT_CATEXPR_H
@@ -11,9 +11,18 @@
 
 #include <cctype>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace KT1::Core::Input {
+
+constexpr size_t CATEGORY_SLOTS = 8;
+inline std::string CategoryKey(const std::string& action) {
+	constexpr std::string_view prefix = "catselect_";
+	if (!action.starts_with(prefix) || action.size() != prefix.size() + 1) return {};
+	const int slot = action.back() - '0';
+	return slot > 0 && slot <= static_cast<int>(CATEGORY_SLOTS) ? "catexpr" + std::to_string(slot) : std::string();
+}
 
 struct CatExpr {
 	std::vector<std::string> yes, no;      // upper-case category words
@@ -77,6 +86,8 @@ inline CatExpr ParseCatExpr(const std::string& text) {
 		} else if (!InCategory(word, none)) e.valid = false;
 		else e.yes.push_back(word);
 	}
+	// An unconfigured key must leave the selection alone.
+	if (e.yes.empty() && e.no.empty() && !e.idle && !e.inView) e.valid = false;
 	return e;
 }
 

@@ -3,6 +3,7 @@
 // go through WG.actions, which forwards them there, and the captured key comes back as an event.
 
 #include "Game/KT1/Core/HudHelp/Help.h"
+#include "Game/KT1/Core/Input/CatExpr.h"
 #include "Game/KT1/Host/HudActions.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/KT1Register.h"
@@ -111,6 +112,7 @@ protected:
 
 private:
 	void Prompt(const std::string& rml) {
+		if (auto* field = HudKit::El("ke-category")) field->Blur();
 		if (!assigning.empty()) {
 			assigning.clear();
 			Call("WG.actions.Capture");
@@ -131,6 +133,34 @@ private:
 		std::vector<HudKit::Value> args{id};
 		if (!spec.empty()) args.emplace_back(spec);
 		Change("WG.hudNative.SetKeys", args);
+	}
+	void EditCategory(const std::string& key) {
+		Prompt("<input type=\"text\" id=\"ke-category\" maxlength=\"120\" style=\"width: 55%;\" /> "
+			"<span class=\"ksmall\" id=\"ke-savecat\">Save</span> <span class=\"ksmall\" id=\"ke-nocat\">Cancel</span>"
+			"<div id=\"ke-cathint\">Example: AIR MOBILE +idle -TRANSPORTATION. Clear the field to disable this shortcut.</div>");
+		auto* field = HudKit::El("ke-category");
+		if (!field) return;
+		field->SetAttribute("value", ProfileString(key.c_str()));
+		const auto save = [this, key] {
+			auto* input = HudKit::El("ke-category");
+			if (!input) return;
+			const auto value = Core::HudKit::Trim(input->GetAttribute<Rml::String>("value", ""));
+			if (!value.empty() && !Core::Input::ParseCatExpr(value).valid) {
+				HudKit::Text("ke-cathint", "Unknown category or modifier. Try ENGINEER +idle +inview.");
+				return;
+			}
+			input->Blur();
+			SetProfile(key.c_str(), value);
+			Call("WG.hud.SaveProfile");
+			Prompt("");
+			Render();
+		};
+		On("ke-category", "focus", [this](const Rml::Dictionary&) { Call("WG.hudNative.TextFocus", {std::string("ke-category")}); });
+		On("ke-category", "blur", [this](const Rml::Dictionary&) { Call("WG.hudNative.TextFocus"); });
+		On("ke-category", "change", [save](const Rml::Dictionary& d) { if (Rml::Get(d, "linebreak", false)) save(); });
+		OnClick("ke-savecat", save);
+		OnClick("ke-nocat", [this] { Prompt(""); });
+		field->Focus();
 	}
 	void Assign(const std::string& id) {
 		const auto* a = HudActions::Map().Find(id);
@@ -198,10 +228,14 @@ private:
 				const auto& keys = map.KeysOf(a);
 				++total;
 				if (!keys.empty()) ++bound;
-				if (!H::Matches(query, a.id + " " + a.desc + " " + cat + " " + H::Joined(keys, " ")) || (conflicts && !shared.contains(a.id))) continue;
+				const auto category = Core::Input::CategoryKey(a.id);
+				const auto expr = category.empty() ? std::string() : ProfileString(category.c_str());
+				if (!H::Matches(query, a.id + " " + a.desc + " " + expr + " " + cat + " " + H::Joined(keys, " ")) || (conflicts && !shared.contains(a.id))) continue;
 				ids.push_back(a.id);
 				const auto n = std::to_string(ids.size());
-				rows += "<div class=\"krow" + std::string(shared.contains(a.id) ? " kconf" : "") + "\"><div class=\"kdesc\">" + Esc(a.desc) + "</div><div class=\"kkeys\">"
+				rows += "<div class=\"krow" + std::string(shared.contains(a.id) ? " kconf" : "") + "\"><div class=\"kdesc\">" + Esc(a.desc)
+					+ (category.empty() ? std::string() : " <span class=\"ksmall\" id=\"kc-" + n + "\">Edit</span> " + Esc(expr.size() > 22 ? expr.substr(0, 19) + "..." : expr))
+					+ "</div><div class=\"kkeys\">"
 					+ Esc(H::PrettyKeys(keys)) + "</div><div class=\"ksmall\" id=\"ka-" + n + "\">Assign</div><div class=\"ksmall\" id=\"ku-" + n
 					+ "\">Unbind</div><div class=\"ksmall\" id=\"kr-" + n + "\">Default</div></div>";
 			}
@@ -217,6 +251,8 @@ private:
 		for (size_t i = 0; i < ids.size(); ++i) {
 			const auto n = std::to_string(i + 1);
 			const auto id = ids[i];
+			if (const auto key = Core::Input::CategoryKey(id); !key.empty())
+				OnClick("kc-" + n, [this, key] { EditCategory(key); });
 			OnClick("ka-" + n, [this, id] { Assign(id); });
 			OnClick("ku-" + n, [this, id] { SetKeys(id); });
 			OnClick("kr-" + n, [this, id] { Confirm(id); });

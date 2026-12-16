@@ -9,6 +9,15 @@
 
 using namespace KT1::Core::HudQuick;
 
+KT1_CASE("HUD-CATEGORY-SLOTS", "eight custom keys resolve to independent profiles and blank slots are inert") {
+	namespace I = KT1::Core::Input;
+	KT1_CHECK(I::CategoryKey("catselect_1") == "catexpr1" && I::CategoryKey("catselect_8") == "catexpr8");
+	KT1_CHECK(I::CategoryKey("catselect_9").empty() && I::CategoryKey("catselect_11").empty());
+	KT1_CHECK(!I::ParseCatExpr("").valid && !I::ParseCatExpr("  +add ").valid);
+	KT1_CHECK(I::ParseCatExpr("AIR MOBILE +idle -TRANSPORTATION").valid);
+	KT1_CHECK(I::ParseCatExpr("+idle").valid && !I::ParseCatExpr("AIR +UNKNOWN").valid);
+}
+
 KT1_CASE("HUD-QUICK-ROSTER", "02-017: category expressions and quick picks read the shipped roster") {
 	namespace I = KT1::Core::Input;
 	Def d;
