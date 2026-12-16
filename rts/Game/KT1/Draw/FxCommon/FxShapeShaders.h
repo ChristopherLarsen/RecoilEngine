@@ -63,12 +63,12 @@ void main() {
 	bool historyCap = head < 0.5 && continued < 0.5 && p1t.w > simT - 0.5 / simFps;
 	if (cap > 0.0 && (headCap || historyCap)) {
 		float extent = headCap ? min(cap * w, len) : cap * w;
-		float k = smoothstep(0.0, extent, (1.0 - corner.x) * len);   // (owner 2026-11-26: "the texture appears to be chopped in half")
+		float k = smoothstep(0.0, max(extent, 1e-5), (1.0 - corner.x) * len);
 		w *= mix(0.3, 1.0, k);
 		vColor.a *= mix(0.15, 1.0, k);
 	}
 	if (cap > 0.0 && spd > 0.0) {              // the back end likewise: narrow and faint over cap x w before the ribbon's life ends
-		float k = smoothstep(0.0, cap * w, (life - (now - t)) * spd);
+		float k = smoothstep(0.0, max(cap * w, 1e-5), (life - (now - t)) * spd);
 		w *= mix(0.3, 1.0, k);
 		vColor.a *= mix(0.15, 1.0, k);
 	}

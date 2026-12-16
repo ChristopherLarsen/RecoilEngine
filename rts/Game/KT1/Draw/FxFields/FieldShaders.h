@@ -250,7 +250,7 @@ void main() {
 			frag = vec4(vColor.rgb * (rim * 0.8 + sweep * (0.25 + rim) * 0.5) * (0.7 + 0.6 * wob) * amt + vec3(0.12) * sweep * amt, 0.0);
 		}
 	} else if (mode == 4) {                                 // shockwave: the picture behind bends at the front
-		float front = smoothstep(0.75, 0.15, facing) * amt;
+		float front = (1.0 - smoothstep(0.15, 0.75, facing)) * amt;
 		if (refract > 0.5 && gl_FrontFacing) {
 			vec2 suv = (gl_FragCoord.xy - view.xy) / view.zw;
 			float wob = noise(n * 6.0 + vec3(now * 6.0)) - 0.5;

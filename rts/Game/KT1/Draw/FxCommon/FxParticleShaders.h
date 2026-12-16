@@ -126,7 +126,7 @@ void main() {
 	if (soft > 0.0) {                     // soft edge and noise: coverage falls off towards the rim and is eroded in drifting lumps
 		float r = length(q);
 		float n = vnoise(q * 3.0 + vSeed * 17.0 + vAge * 1.5) * 0.65 + vnoise(q * 7.0 - vSeed * 11.0) * 0.35;
-		float e = mix(1.0, smoothstep(1.0, 0.15, r) * smoothstep(0.15, 0.75, n + 0.35 * (1.0 - r)), soft);
+		float e = mix(1.0, (1.0 - smoothstep(0.15, 1.0, r)) * smoothstep(0.15, 0.75, n + 0.35 * (1.0 - r)), soft);
 		s *= e;
 	}
 	float a = s.a * vColor.a * fade * rk.a;
@@ -176,7 +176,7 @@ void main() {
 	float edge = 1.0 - smoothstep(0.35 + 0.3 * n, 1.0, r);
 	float dens = edge * smoothstep(0.15, 0.55, n + 0.35 * (1.0 - r));
 	// soft where it meets the ground instead of a straight cut along the terrain
-	float ground = smoothstep(0.0, 0.35 * vSize, vWorld.y - vBase + 0.1 * vSize);
+	float ground = smoothstep(0.0, max(0.35 * vSize, 1e-5), vWorld.y - vBase + 0.1 * vSize);
 	float a = dens * ground * vColor.a * pow(1.0 - vAge, 1.5) * min(vAge * 10.0, 1.0);
 	if (a < 0.004) discard;
 	float lit = 0.82 + 0.22 * (vUV.y * 0.5 + 0.5) + 0.08 * (n - 0.5);

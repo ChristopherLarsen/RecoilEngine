@@ -105,7 +105,7 @@ void main() {
 		c += vec3(1.0, 0.9, 0.6) * orb;
 		a += orb;
 	}
-	float ends = smoothstep(0.0, 0.04, x) * smoothstep(1.0, 0.96, x);
+	float ends = smoothstep(0.0, 0.04, x) * (1.0 - smoothstep(0.96, 1.0, x));
 	frag = vec4(c * vColor.a * ends, a * vColor.a * ends);
 }
 )";
