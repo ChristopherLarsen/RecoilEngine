@@ -64,11 +64,28 @@ float Sources::Radius(const DrawView& view, int unit, int defId) {
 
 void Sources::ReadUnits(const DrawView& view) {
 	units.clear();
-	const int me = view.Viewer().team;
+	const auto who = view.Viewer();
+	const int me = who.team;
+	const Focus focus{me, who.allyTeam, who.fullView, who.globalLos};
+	if (!focus.CanReadTeam(view.TeamAllyTeam(me))) return;
+	bool dynamic = false;
+	sharedTeams.assign(view.TeamCount(), false);
 	for (int team = 0; team < view.TeamCount(); ++team) {
-		if (team != me && !view.TeamsAllied(me, team)) continue;
-		if (!view.TeamUnits(team, teamUnits)) continue;
+		if (!SharesSight(team == me, view.TeamsAllied(me, team), view.TeamsAllied(team, me))) continue;
+		if (!view.TeamUnits(team, teamUnits)) {
+			// TeamUnits deliberately exposes only the fixed ally team.
+			// A negotiated alliance shares sight, not private team data.
+			sharedTeams[team] = true;
+			dynamic = true;
+			continue;
+		}
 		units.insert(units.end(), teamUnits.begin(), teamUnits.end());
+	}
+	if (!dynamic) return;
+	for (const int id : view.UnitIds()) {
+		UnitStatus s;
+		if (view.Status(id, s) && s.inLos && s.team >= 0 && s.team < view.TeamCount() && sharedTeams[s.team])
+			units.push_back(id);
 	}
 }
 
@@ -105,7 +122,7 @@ void Ghosts::Note(const DrawView& view, int unit, bool live) {
 	UnitDefView def;
 	if (!view.Status(unit, s) || !view.UnitDefInfo(s.defId, def)) return;
 	const int me = view.Viewer().team;
-	const bool friendly = s.team == me || view.TeamsAllied(me, s.team);
+	const bool friendly = SharesSight(s.team == me, view.TeamsAllied(me, s.team), view.TeamsAllied(s.team, me));
 	if (!LeavesGhost({def.immobile, def.canMove, IsFake(view, s.defId), friendly})) return;
 	book.Note(unit, {def.immobile, def.canMove, false, friendly}, {s.defId, s.team, s.pos, view.Heading(unit), live});
 }

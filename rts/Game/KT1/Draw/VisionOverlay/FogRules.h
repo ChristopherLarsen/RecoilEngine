@@ -11,6 +11,23 @@ namespace KT1::VisionFog {
 
 constexpr float FOG = 0.675f;              // PARITY R1 C16, C18: explored and not visible, a plain multiply
 
+// An unrestricted observer gets fullView from the host. A spectator
+// following an army has that army's fog, even with zero emitters.
+struct Focus {
+	int team = -1, allyTeam = -1;
+	bool fullView = false, globalLos = false;
+	bool operator==(const Focus&) const = default;
+	bool CanReadTeam(int teamAlly) const { return team >= 0 && allyTeam >= 0 && allyTeam == teamAlly; }
+	bool FogOn(bool enabled) const { return enabled && !fullView && !globalLos; }
+};
+
+inline bool SharesSight(bool own, bool allied, bool reciprocal) { return own || (allied && reciprocal); }
+
+struct Source {
+	float x = 0.0f, z = 0.0f, radius = 0.0f;   // elmos
+	bool operator==(const Source&) const = default;
+};
+
 // the ground's level: outside every circle one level, seen before or never
 float GroundLevel(bool insideCircle);
 // a ghost is darkened as the ground around it, and opaque

@@ -37,7 +37,6 @@ constexpr const char* CIRCLE = "VisionFogMinimapCircle";
 constexpr const char* TINT = "VisionFogMinimap";
 constexpr const char* BLACK = "VisionFogVoid";
 constexpr const char* GHOST = "VisionFogGhost";
-constexpr int CAPACITY = 16384;         // DESIGN: mask instances (gfx_vision.lua)
 constexpr float TEXEL = 8.0f;           // DESIGN: elmos one mask texel covers (the distance is linear: bilinear stays exact)
 constexpr float MARGIN = 96.0f;         // DESIGN: elmos of falloff outside a circle kept in the mask
 constexpr float FAR_OUTSIDE = 4.0f;     // DESIGN: margins below the edge the empty mask holds
@@ -137,7 +136,7 @@ void Bind(int unit, const std::string& image) {
 
 } // namespace
 
-bool Renderer::Init(float mapX, float mapZ) {
+bool Renderer::Init(float mapX, float mapZ, int unitCapacity) {
 	Kill();
 	mapW = mapX;
 	mapH = mapZ;
@@ -149,7 +148,7 @@ bool Renderer::Init(float mapX, float mapZ) {
 	std::string vertex = MASK_VS;
 	Icons::Replace(vertex, "@UNITS@", units);
 	const bool target = world.Make(static_cast<int>(std::ceil(mapX / TEXEL)), static_cast<int>(std::ceil(mapZ / TEXEL)), GL_R16F, true);
-	if (target) mask = FxDraw::MakeFxGl("VisionFogMask", vertex.c_str(), MASK_FS, CAPACITY, sizeof(Lit), FxDraw::FX_QUAD);
+	if (target) mask = FxDraw::MakeFxGl("VisionFogMask", vertex.c_str(), MASK_FS, std::max(1, unitCapacity), sizeof(Lit), FxDraw::FX_QUAD);
 	if (mask == nullptr) {
 		LOG_L(L_WARNING, "[VISION] native fog off: no float mask texture or shader");
 		world.Kill();

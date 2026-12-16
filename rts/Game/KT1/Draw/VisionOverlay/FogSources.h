@@ -15,10 +15,6 @@
 
 namespace KT1::VisionFog {
 
-struct Source {
-	float x = 0.0f, z = 0.0f, radius = 0.0f;   // elmos
-};
-
 struct Lit {                  // one mask instance (FogGL.cpp): radius, the unit's place in the engine's uniform block
 	float radius = 0.0f, slot = 0.0f, pad0 = 0.0f, pad1 = 0.0f;
 };
@@ -55,6 +51,7 @@ private:
 	std::vector<DefFacts> defs;
 	std::unordered_map<int, float> overrides;
 	std::vector<int> units, teamUnits;
+	std::vector<bool> sharedTeams;
 	std::vector<Source> circles;
 };
 

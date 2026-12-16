@@ -19,6 +19,35 @@ constexpr GhostFacts BUILDING = {true, false, false, false};
 
 } // namespace
 
+KT1_CASE("FOG-FOCUS", "20-019/020: focused viewers keep fog with zero sources, unrestricted views clear it") {
+	Focus following{0, 0, false, false};
+	KT1_CHECK(following.FogOn(true));
+	KT1_CHECK(following.CanReadTeam(0));
+	KT1_CHECK(!following.CanReadTeam(1));
+	KT1_CHECK(!Focus{}.CanReadTeam(-1));
+	KT1_CHECK(!following.FogOn(false));
+	Focus next = following;
+	next.team = 1;
+	KT1_CHECK(next != following);
+	next.fullView = true;
+	KT1_CHECK(!next.FogOn(true));
+	next.fullView = false;
+	next.globalLos = true;
+	KT1_CHECK(!next.FogOn(true));
+	next.globalLos = false;
+	KT1_CHECK(next.FogOn(true));
+}
+
+KT1_CASE("FOG-CIRCLES", "20-021: share only reciprocal sight and detect equal-sum diagonal moves") {
+	KT1_CHECK(SharesSight(true, false, false));
+	KT1_CHECK(SharesSight(false, true, true));
+	KT1_CHECK(!SharesSight(false, false, true));
+	KT1_CHECK(!SharesSight(false, true, false));
+	const Source a{40, 80, 90}, b{42, 76, 90};
+	KT1_CHECK(a != b);
+	KT1_CHECK_EQ(a.x + a.z * 0.5f, b.x + b.z * 0.5f);
+}
+
 KT1_CASE("FOG-NEVER-SEEN-LEVEL", "ground outside every circle has one level, seen before or never; inside it is full") {
 	KT1_CHECK(Near(GroundLevel(false), 0.675f));
 	KT1_CHECK(Near(GroundLevel(true), 1.0f));

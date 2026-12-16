@@ -22,7 +22,7 @@ struct Tint {
 
 class Renderer {
 public:
-	bool Init(float mapX, float mapZ);               // false: no fog can be drawn (logged)
+	bool Init(float mapX, float mapZ, int unitCapacity);   // false: no fog can be drawn (logged)
 	bool Ready() const { return mask != nullptr; }
 	GLuint Mask() const { return world.Texture(); }
 	void Upload(const std::vector<Lit>& lit);

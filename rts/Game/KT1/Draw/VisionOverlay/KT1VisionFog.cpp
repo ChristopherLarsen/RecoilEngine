@@ -56,13 +56,11 @@ constexpr const char* NAME = "VisionFog";
 using VisionFog::FOG;
 constexpr float RADII_S = 1.0f / 6.0f;     // DESIGN: seconds between two reads of the units' radii
 constexpr float MINIMAP_S = 0.1f;          // DESIGN: seconds between two reads of the minimap's circles
-constexpr int MASK_EVERY = 2;              // DESIGN: the mask is redrawn every 2nd drawn frame (presentation only)
-constexpr unsigned REFRESH_FRAMES = 150;   // DESIGN: drawn frames at most between two paints of the minimap's mask
+constexpr int MASK_EVERY = 1;              // vision follows the interpolated unit positions each drawn frame
 constexpr float LOS_CHECK_S = 1.0f;        // DESIGN: the engine's own LOS overlay is closed this often
 constexpr float GHOST_MARGIN = 24.0f;      // DESIGN: elmos inside a circle that count as covered (detection's cells, R2M N3)
 constexpr float GHOST_RADIUS = 160.0f;     // DESIGN: the view test
 constexpr int NEVER = -1000000;            // DESIGN: earlier than any step
-constexpr int SUMS = 3;                    // DESIGN: numbers in the circles' signature
 constexpr VisionFog::Tint OUTSIDE = {0.70f, 0.70f, 0.67f};   // PARITY away batch 2026-11-14 R1: the minimap, outside over inside
 
 const std::string LOS_MODE = "los";
@@ -103,13 +101,25 @@ public:
 		if (Option("frontend") == "1") return;
 		sources.Init(LandedShare());
 		const int rate = std::atoi(Option("vis_engrate").c_str());
-		every = rate > 0 ? rate : (Option("vision_scene") == "1" ? 1 : MASK_EVERY);
+		every = rate > 0 ? rate : MASK_EVERY;
 		DrawPhases::Add(this);
 		using DrawFeed::Kind;
 		const auto kinds = DrawFeed::Bit(Kind::UnitEnteredLos) | DrawFeed::Bit(Kind::UnitLeftLos) | DrawFeed::Bit(Kind::UnitDestroyed)
+			| DrawFeed::Bit(Kind::UnitCreated) | DrawFeed::Bit(Kind::UnitRemoved)
 			| DrawFeed::Bit(Kind::UnitGiven) | DrawFeed::Bit(Kind::UnitTaken) | DrawFeed::Bit(Kind::PlayerChanged);
 		DrawFeed::Listen(kinds, [](const DrawFeed::Event& e) {
-			if (current != nullptr && current->view != nullptr && current->Active()) current->ghosts.Apply(*current->view, e);
+			if (current == nullptr || current->view == nullptr || !current->Active()) return;
+			current->ghosts.Apply(*current->view, e);
+			if (e.kind == Kind::PlayerChanged) current->Resumed();
+			else if (e.kind != Kind::UnitEnteredLos && e.kind != Kind::UnitLeftLos) {
+				const auto* view = current->view;
+				const int me = view->Viewer().team;
+				const auto friendly = [view, me](int t) {
+					return VisionFog::SharesSight(t == me, view->TeamsAllied(me, t), view->TeamsAllied(t, me));
+				};
+				// A removed emitter's uniform slot can be reused by an enemy.
+				if (friendly(e.team) || (e.oldTeam >= 0 && friendly(e.oldTeam))) current->InvalidateCircles();
+			}
 		});
 	}
 
@@ -119,8 +129,13 @@ public:
 	}
 	int Order() const override { return 7320; }   // DESIGN: WORLDDRAW
 	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }
+	void InvalidateCircles() {
+		builtStep = circleStep = NEVER;
+		painted = false;
+	}
 	void Resumed() override {
-		builtStep = circleStep = losStep = NEVER;
+		InvalidateCircles();
+		losStep = NEVER;
 		rescan = true;
 		miniBuilt = false;
 	}
@@ -129,12 +144,11 @@ public:
 		view = &ctx.view;
 		if (failed) return;
 		if (!gl.Ready()) {
-			failed = !gl.Init(float3::maxxpos + 1.0f, float3::maxzpos + 1.0f);
+			failed = !gl.Init(float3::maxxpos + 1.0f, float3::maxzpos + 1.0f, ctx.view.UnitCapacity());
 			if (failed) return;
 			LOG("[VISION] native fog on: %.3f multiply on ground, decals and water, exact circles", FOG);
 		}
-		const ViewerView who = ctx.view.Viewer();
-		full = who.fullView || who.globalLos;
+		SyncFocus();
 		if (ctx.phase == DrawPhase::Genesis) {
 			Genesis(ctx);
 		} else if (ctx.phase == DrawPhase::World) {
@@ -157,7 +171,9 @@ public:
 	void PushLua(lua_State* L) override;
 
 	void Minimap() {
-		if (!Active() || view == nullptr || !gl.Ready() || full || !enabled || miniW <= 0 || miniH <= 0) return;
+		if (!Active() || view == nullptr || !gl.Ready() || miniW <= 0 || miniH <= 0) return;
+		SyncFocus();
+		if (!focus.FogOn(enabled)) return;
 		if (!miniBuilt || Due(circleStep, view->Step(), MINIMAP_S)) ReadCircles();
 		if (!MinimapSame()) {
 			const float mapX = float3::maxxpos + 1.0f, mapZ = float3::maxzpos + 1.0f;
@@ -167,9 +183,22 @@ public:
 	}
 
 	float Level(float x, float z) {
-		if (full || view == nullptr) return 1.0f;
+		if (view == nullptr) return 1.0f;
+		SyncFocus();
+		if (!focus.FogOn(enabled)) return 1.0f;
 		ReadCircles();
 		return VisionFog::GroundLevel(sources.Inside(x, z));
+	}
+	void SyncFocus() {
+		if (view == nullptr) return;
+		const ViewerView who = view->Viewer();
+		const VisionFog::Focus next{who.team, who.allyTeam, who.fullView, who.globalLos};
+		if (focus == next) return;
+		if (focus.team >= 0) sources.Reset();
+		focus = next;
+		Resumed();
+		ghosts.Clear();
+		lit.clear();
 	}
 	bool EngineFog() const { return gl.Ready(); }
 
@@ -187,23 +216,13 @@ private:
 		FarView::SetFogTexture(0, 1.0f);
 	}
 
-	// the minimap's mask still shows the circles; notes what it will show
+	// Compare complete circles. A diagonal move can leave a weighted sum unchanged.
 	bool MinimapSame() {
-		float sums[SUMS] = {};
-		for (const VisionFog::Source& c: sources.Circles()) {
-			sums[0] += c.x + c.z * 0.5f + c.radius * 0.25f;                     // DESIGN: weights of a signature
-			sums[1] += (c.x * 0.37f + c.z * 0.61f + c.radius) * sums[2];        // DESIGN: weights of a signature
-			sums[2] += 1.0f;                                                    // DESIGN: the count
-		}
-		const unsigned frame = globalRendering->drawFrame;
-		const bool same = miniBuilt && frame - miniFrame < REFRESH_FRAMES && std::equal(sums, sums + SUMS, miniSums)
-			&& miniW == miniSigW && miniH == miniSigH;
-		if (same) return true;
+		if (miniBuilt && miniW == miniSigW && miniH == miniSigH && miniCircles == sources.Circles()) return true;
 		miniBuilt = true;
-		miniFrame = frame;
 		miniSigW = miniW;
 		miniSigH = miniH;
-		std::copy(sums, sums + SUMS, miniSums);
+		miniCircles = sources.Circles();
 		return false;
 	}
 
@@ -218,14 +237,16 @@ private:
 			if (infoTextureHandler->GetMode() == LOS_MODE) infoTextureHandler->ToggleMode(LOS_MODE);
 		}
 		ViewSet::Shared().engineFog = true;
-		if (!enabled || full) return NoFog();
+		if (!focus.FogOn(enabled)) return NoFog();
 		if (Due(builtStep, step, RADII_S)) {
 			builtStep = step;
+			const bool wasEmpty = lit.empty();
 			sources.ReadLit(ctx.view, lit);
+			if (wasEmpty != lit.empty()) painted = false;
 			gl.Upload(lit);
 		}
-		if (lit.empty()) return NoFog();
-		if (globalRendering->drawFrame % every == 0 || !painted) {
+		// Zero emitters still require a cleared (fully fogged) mask.
+		if (!painted || (!lit.empty() && globalRendering->drawFrame % every == 0)) {
 			painted = true;
 			gl.PaintMask(static_cast<int>(lit.size()));
 		}
@@ -242,7 +263,7 @@ private:
 	}
 
 	void World(const DrawContext& ctx) {
-		if (full) {
+		if (!focus.FogOn(true)) {
 			if (enabled) gl.BlackOffMap();
 			return;
 		}
@@ -270,10 +291,11 @@ private:
 	std::vector<const VisionFog::Ghost*> draw;
 	std::vector<float> dims;
 	int builtStep = NEVER, circleStep = NEVER, losStep = NEVER;
-	unsigned every = MASK_EVERY, miniFrame = 0;
-	bool painted = false, rescan = true, full = false, failed = false, miniBuilt = false;
+	unsigned every = MASK_EVERY;
+	VisionFog::Focus focus;
+	bool painted = false, rescan = true, failed = false, miniBuilt = false;
 	int miniW = 0, miniH = 0, miniSigW = 0, miniSigH = 0;
-	float miniSums[SUMS] = {};
+	std::vector<VisionFog::Source> miniCircles;
 };
 
 int LSetHosted(lua_State* L) {
@@ -304,7 +326,10 @@ int LSetGhosts(lua_State* L) {
 	return 0;
 }
 int LSetDrawRadius(lua_State* L) {
-	if (current != nullptr) current->sources.SetRadius(luaL_checkint(L, 1), luaL_optfloat(L, 2, -1.0f));
+	if (current != nullptr) {
+		current->sources.SetRadius(luaL_checkint(L, 1), luaL_optfloat(L, 2, -1.0f));
+		current->InvalidateCircles();
+	}
 	return 0;
 }
 int LGhostGone(lua_State* L) {
@@ -313,6 +338,7 @@ int LGhostGone(lua_State* L) {
 }
 // dev checks: the circles of the last read, flat { x1, z1, r1, x2, ... } in elmos, then the count of numbers and the stride (3)
 int LSources(lua_State* L) {
+	if (current != nullptr) current->SyncFocus();
 	const int n = (current != nullptr) ? static_cast<int>(current->sources.Circles().size()) * 3 : 0;
 	lua_createtable(L, n, 0);
 	if (current != nullptr) {
@@ -328,6 +354,7 @@ int LSources(lua_State* L) {
 	return 3;
 }
 int LGhostCount(lua_State* L) {
+	if (current != nullptr) current->SyncFocus();
 	lua_pushinteger(L, current != nullptr ? static_cast<int>(current->ghosts.All().size()) : 0);
 	return 1;
 }

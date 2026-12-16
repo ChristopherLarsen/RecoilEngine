@@ -14,12 +14,12 @@ namespace KT1::DrawSight {
 
 bool PosSeen(float x, float y, float z) {
 	if (gu->spectatingFullView) return true;
-	return losHandler != nullptr && losHandler->InLos(float3(x, y, z), gu->myAllyTeam);
+	return losHandler != nullptr && teamHandler.IsValidAllyTeam(gu->myAllyTeam) && losHandler->InLos(float3(x, y, z), gu->myAllyTeam);
 }
 
 bool PosInRadar(float x, float y, float z) {
 	if (gu->spectatingFullView) return true;
-	return losHandler != nullptr && losHandler->InRadar(float3(x, y, z), gu->myAllyTeam);
+	return losHandler != nullptr && teamHandler.IsValidAllyTeam(gu->myAllyTeam) && losHandler->InRadar(float3(x, y, z), gu->myAllyTeam);
 }
 
 std::string LeaderName(int team) {
