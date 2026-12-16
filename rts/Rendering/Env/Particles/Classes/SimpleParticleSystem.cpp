@@ -217,7 +217,9 @@ void CSimpleParticleSystem::Init(const CUnit* owner, const float3& offset)
 		float az = guRNG.NextFloat() * math::TWOPI;
 		float ay = (emitRot + (emitRotSpread * guRNG.NextFloat())) * math::DEG_TO_RAD;
 
-		p.pos = offset;
+		// CProjectile::Init already added the effect origin to the layer's
+		// authored position. Start particles at the same point used for LOS.
+		p.pos = pos;
 		p.speed = ((up * emitMul.y) * fastmath::cos(ay) - ((right * emitMul.x) * fastmath::cos(az) - (forward * emitMul.z) * fastmath::sin(az)) * fastmath::sin(ay)) * (particleSpeed + (guRNG.NextFloat() * particleSpeedSpread));
 		p.rotVal = rotParams.z; //initial rotation value
 		p.rotVel = rotParams.x; //initial rotation velocity
