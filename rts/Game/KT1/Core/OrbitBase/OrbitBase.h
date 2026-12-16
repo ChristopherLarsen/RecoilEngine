@@ -28,8 +28,12 @@ struct State {
 	}
 	// a satellite order given by hand: refused while the base has a living satellite or one already ordered (queued or in
 	// the build); `ordered` counts the base's queued and current satellite orders
-	bool RefusesManual(int32_t base, bool childAlive, int ordered) const {
-		return childAlive || ordered > 0 || Of(base) != NONE;
+	bool RefusesManual(int32_t base, bool childAlive, int ordered, bool multiple = false) const {
+		return multiple || childAlive || ordered > 0 || Of(base) != NONE;
+	}
+	// A child id is only valid until that unit is removed. A new unit may reuse it before the next poll.
+	void Unlink(int32_t unit) {
+		for (auto& entry : child) if (entry.second == unit) entry.second = NONE;
 	}
 	void Adopt(int32_t base, int32_t unit) { child[base] = unit; }
 	// the base is gone: its child (NONE: none)

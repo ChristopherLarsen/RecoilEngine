@@ -40,11 +40,16 @@ KT1_CASE("ORB-SAVE", "the saved pairs come back and write the same bytes; a cut 
 
 KT1_CASE("ORB-MANUAL", "a satellite ordered by hand is refused while one lives or is already ordered") {
 	State s;
+	KT1_CHECK(s.RefusesManual(10, false, 0, true)); // one click must not queue a batch
 	KT1_CHECK(!s.RefusesManual(10, false, 0));   // none, none ordered: allowed
 	KT1_CHECK(s.RefusesManual(10, true, 0));     // a living satellite
 	KT1_CHECK(s.RefusesManual(10, false, 1));    // one queued or in the build
 	s.Adopt(10, 20);
 	KT1_CHECK(s.RefusesManual(10, false, 0));    // linked child still recorded
-	s.Gone(10);
+	s.Adopt(11, 21);
+	s.Unlink(20);
+	KT1_CHECK(s.Of(10) == NONE && s.Of(11) == 21);
+	KT1_CHECK(s.Wants(10, false, true));
+	KT1_CHECK(s.Gone(10) == NONE);
 	KT1_CHECK(!s.RefusesManual(10, false, 0));
 }

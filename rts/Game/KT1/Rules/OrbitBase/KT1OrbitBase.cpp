@@ -51,13 +51,29 @@ public:
 		AllowChain::AddCommand(NAME, 0, [this](const CUnit* u, const Command& c, int, bool, bool, Faked) {
 			if (u == nullptr || u->unitDef->id >= (int)childDef.size() || childDef[u->unitDef->id] == 0) return true;
 			const int cd = childDef[u->unitDef->id];
-			if (c.GetID() != -cd) return true;
+			// CTRL+INSERT addresses a factory's build queue. Its inner command adds exactly one item.
+			const bool insert = c.GetID() == CMD_INSERT && (c.GetOpts() & CONTROL_KEY) &&
+				c.GetNumParams() >= 3 && c.GetParam(1) == -cd;
+			if (!insert && c.GetID() != -cd) return true;
+			const bool multiple = !insert && (c.GetOpts() & (SHIFT_KEY | CONTROL_KEY));
 			int ordered = 0;
 			const CFactory* fac = dynamic_cast<const CFactory*>(u);
 			if (fac != nullptr && fac->curBuild != nullptr && fac->curBuild->unitDef->id == cd) ++ordered;
 			if (u->commandAI != nullptr)
 				for (const Command& q : u->commandAI->commandQue) if (q.GetID() == -cd) ++ordered;
-			return !state.RefusesManual(u->id, Doors::Living(state.Of(u->id)) != nullptr, ordered);
+			return !state.RefusesManual(u->id, Doors::Living(state.Of(u->id)) != nullptr, ordered, multiple);
+		});
+		// Repeated commands and pre-existing queues do not pass through AllowCommand a second time.
+		AllowChain::AddUnitCreation(NAME, 0, [this](const UnitDef* d, const CUnit* u, const BuildInfo*, bool& drop, Faked) {
+			if (!d || !u || u->unitDef->id >= (int)childDef.size() || childDef[u->unitDef->id] != d->id) return true;
+			if (Doors::Living(state.Of(u->id)) == nullptr) return true;
+			drop = true;
+			return false;
+		});
+		SimHooks::AddUnitDeleted(NAME, 0, [this](int id) {
+			state.Unlink(id);
+			doomed.erase(std::remove(doomed.begin(), doomed.end(), id), doomed.end());
+			handed.erase(std::remove_if(handed.begin(), handed.end(), [id](const auto& p) { return p.first == id; }), handed.end());
 		});
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit*, int) {
 			const int32_t c = state.Gone(u->id);
@@ -86,7 +102,7 @@ public:
 			if (fac != nullptr && fac->curBuild != nullptr && fac->curBuild->unitDef->id == cd) state.Adopt(id, fac->curBuild->id);
 			const bool alive = Doors::Living(state.Of(id)) != nullptr;
 			const bool idle = (fac == nullptr || fac->curBuild == nullptr) && u->commandAI != nullptr && u->commandAI->commandQue.empty();
-			if (state.Wants(id, alive, idle)) Doors::Order(*u, -cd, {});
+			if (state.Wants(id, alive, idle)) Doors::Order(*u, -cd, {}, INTERNAL_ORDER);
 		}
 	}
 
