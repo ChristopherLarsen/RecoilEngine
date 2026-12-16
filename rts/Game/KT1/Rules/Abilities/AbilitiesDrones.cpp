@@ -516,7 +516,12 @@ void Abilities::StationDrones(int32_t id, float reach) {
 			if (own != nullptr && g != s.given.end() && g->second == *picked) continue;
 			s.given.erase(d);
 			Doors::Order(*x, picked->id, {picked->target}, INTERNAL_ORDER);
-			if (WorkingOn(*x, *picked)) s.given[d] = *picked;
+			const bool repair = picked->id == CMD_REPAIR;
+			const auto target = repair ? state.units.find(static_cast<int32_t>(picked->target)) : state.units.end();
+			const bool upgrading = target != state.units.end() && target->second.task
+				&& static_cast<AB::Task>(target->second.task->kind) == AB::Task::Install;
+			if (AB::KeepPodAssignment(WorkingOn(*x, *picked), Doors::Queue(*x).empty(), repair, upgrading))
+				s.given[d] = *picked;
 		} else if (g != s.given.end()) {
 			s.given.erase(g);
 			if (own != nullptr) Doors::Order(*x, CMD_REMOVE, {static_cast<float>(own->GetTag())});

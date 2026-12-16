@@ -87,4 +87,9 @@ KT1_CASE("POD-UPGRADE", "a finished healthy unit mid-upgrade is repaired itself,
 	KT1_CHECK(RepairedItself(true, false, false));
 	KT1_CHECK(RepairedItself(false, true, false));
 	KT1_CHECK(!RepairedItself(false, false, false));
+	KT1_CHECK(KeepPodAssignment(true, false, false, false));
+	KT1_CHECK(KeepPodAssignment(false, true, true, true));
+	KT1_CHECK(!KeepPodAssignment(false, true, true, false));
+	KT1_CHECK(!KeepPodAssignment(false, true, false, true));
+	KT1_CHECK(!KeepPodAssignment(false, false, true, true));
 }

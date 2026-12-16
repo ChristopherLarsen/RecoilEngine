@@ -320,9 +320,11 @@ float Abilities::AssistRate(int32_t id) const {   // R9: builders guarding (11-0
 	for (const auto& [sid, st] : state.stations)
 		for (const auto& [d, w] : st.given) if (w == mend) mending.insert(d);
 	float total = 0;
-	for (const int32_t b : Doors::InCylinder(u->pos.x, u->pos.z, HELPERS, u->team)) {
+	for (const int32_t b : Doors::InCylinder(u->pos.x, u->pos.z, HELPERS, Doors::NO_UNIT)) {
 		const CUnit* x = Doors::Living(b);
 		if (b == id || x == nullptr || x->beingBuilt || x->IsStunned() || x->GetTransporter() != nullptr) continue;
+		// Station pods scan allies too. Recheck ownership here in case of a transfer.
+		if (x->allyteam != u->allyteam || (x->team != u->team && !mending.count(b))) continue;
 		// Factory queues hold rally orders for future units.
 		if (!x->unitDef->IsBuilderUnit() || x->unitDef->IsFactoryUnit() || !x->unitDef->canAssist) continue;
 		if (Core::Builders::AssistsUpgrade(Doors::Queue(*x), id, mending.count(b) != 0, CMD_GUARD, CMD_MOVE, CMD_REPAIR))

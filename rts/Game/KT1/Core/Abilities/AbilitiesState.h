@@ -305,5 +305,10 @@ float AssistScale(int32_t alive, int32_t want);   // SPC-016: the share of a sta
 // 11-034: a scanned unit a station drone repairs itself: under construction, damaged, or mid-upgrade (the repair
 // speeds the upgrade). PARITY:faf-re CUnitPodAssist (the assist target resolve)
 bool RepairedItself(bool underConstruction, bool damaged, bool upgrading);
+// The native repair command can complete synchronously on a full-health
+// commander. Its ongoing upgrade still uses the pod's assigned build rate.
+inline bool KeepPodAssignment(bool working, bool idle, bool repairing, bool upgrading) {
+	return working || (idle && repairing && upgrading);
+}
 
 } // namespace KT1::Core::Abilities
