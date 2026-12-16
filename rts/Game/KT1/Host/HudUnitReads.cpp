@@ -203,6 +203,10 @@ bool KnownFake(int unit) {
 	const auto* u = unitHandler.GetUnit(unit);
 	return u != nullptr && Fakes::Is(u) && (gu->spectatingFullView || u->allyteam == gu->myAllyTeam);
 }
+bool Selectable(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	return unit != nullptr && !unit->isDead && !unit->noSelect;
+}
 bool Valid(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	return unit != nullptr && !unit->isDead;
@@ -489,7 +493,7 @@ void Select(lua_State* L, const std::vector<int>& units, bool add) {
 	const int team = CLuaHandle::GetHandleSelectTeam(L);
 	for (const int id: units) {
 		auto* unit = unitHandler.GetUnit(id);
-		if (unit == nullptr || unit->noSelect) continue;
+		if (unit == nullptr || unit->isDead || unit->noSelect) continue;
 		const bool mine = team < 0 ? team == CEventClient::AllAccessTeam : team == unit->team;
 		if (mine || gu->GetMyPlayer()->CanControlTeam(unit->team)) selectedUnitsHandler.AddUnit(unit);
 	}

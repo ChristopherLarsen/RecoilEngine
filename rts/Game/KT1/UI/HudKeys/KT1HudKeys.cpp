@@ -137,7 +137,7 @@ private:
 	void EditCategory(const std::string& key) {
 		Prompt("<input type=\"text\" id=\"ke-category\" maxlength=\"120\" style=\"width: 55%;\" /> "
 			"<span class=\"ksmall\" id=\"ke-savecat\">Save</span> <span class=\"ksmall\" id=\"ke-nocat\">Cancel</span>"
-			"<div id=\"ke-cathint\">Example: AIR MOBILE +idle -TRANSPORTATION. Clear the field to disable this shortcut.</div>");
+			"<div id=\"ke-cathint\">Try ENGINEER +idle +nearest +zoom or AIR +inview -TRANSPORTATION. Clear to disable.</div>");
 		auto* field = HudKit::El("ke-category");
 		if (!field) return;
 		field->SetAttribute("value", ProfileString(key.c_str()));

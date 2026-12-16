@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // Category-expression select (ports 17-181, 17-198; owner rule: match the community-patched original).
 // An expression is words split by spaces: a plain word is a category all picked units must be in, "-word" removes
-// units in that category, "+idle", "+inview" and "+add" are modifiers. A word we do not know makes the whole
+// units in that category, "+idle", "+inview", "+nearest", "+zoom" and "+add" are modifiers. A word we do not know makes the whole
 // expression select nothing. No engine include.
 
 #ifndef KT1_CORE_INPUT_CATEXPR_H
@@ -26,7 +26,7 @@ inline std::string CategoryKey(const std::string& action) {
 
 struct CatExpr {
 	std::vector<std::string> yes, no;      // upper-case category words
-	bool idle = false, inView = false, add = false, valid = true;
+	bool idle = false, inView = false, add = false, valid = true, nearest = false, zoom = false;
 };
 
 inline std::string UpperWord(std::string w) {
@@ -84,6 +84,8 @@ inline CatExpr ParseCatExpr(const std::string& text) {
 		if (word == "+IDLE") e.idle = true;
 		else if (word == "+EXCLUDEENGINEERS") e.no.push_back("ENGINEER");
 		else if (word == "+INVIEW") e.inView = true;
+		else if (word == "+NEAREST") e.nearest = true;
+		else if (word == "+ZOOM") e.zoom = true;
 		else if (word == "+ADD") e.add = true;
 		else if (word[0] == '+') e.valid = false;                       // a modifier we do not know
 		else if (word[0] == '-') {
@@ -95,6 +97,19 @@ inline CatExpr ParseCatExpr(const std::string& text) {
 	// An unconfigured key must leave the selection alone.
 	if (e.yes.empty() && e.no.empty() && !e.idle && !e.inView) e.valid = false;
 	return e;
+}
+
+inline Units NearestCategory(const Members& units, float x, float z) {
+	const Member* found = nullptr;
+	float distance = 0;
+	for (const auto& u: units) {
+		const float dx = x - u.x, dz = z - u.z, d = dx * dx + dz * dz;
+		if (!found || d < distance || (d == distance && u.id < found->id)) {
+			found = &u;
+			distance = d;
+		}
+	}
+	return found ? Units{found->id} : Units{};
 }
 
 inline bool Matches(const CatExpr& e, const PickFacts& u) {

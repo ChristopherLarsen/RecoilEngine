@@ -355,7 +355,7 @@ private:
 	}
 	Units Boxable(const Units& list, bool shift = false) const {
 		return S::Boxable(list, shift, [this, shift](int u) -> std::optional<int> {
-			if (U::TeamOf(u) != M::MyTeam() || !U::Valid(u) || U::Transporter(u)) return {};
+			if (U::TeamOf(u) != M::MyTeam() || !U::Selectable(u) || U::Transporter(u)) return {};
 			const auto* d = U::Of(L, u);
 			if (d == nullptr) return {};
 			if (shift) return 0;

@@ -240,13 +240,27 @@ private:
 		I::Units out;
 		if (expr.valid) for (const int u: U::OfTeam(M::MyTeam())) {
 			const auto* d = U::Of(L, u);
-			if (d == nullptr || (expr.inView && !U::OnScreen(L, u))) continue;
+			if (d == nullptr || !U::Selectable(u) || (expr.inView && !U::OnScreen(L, u))) continue;
 			if (I::Matches(expr, FactsOf(u, *d))) out.push_back(u);
 		}
-		if (!out.empty()) U::Select(L, out, expr.add || U::Keys().shift);
+		if (!out.empty() && expr.nearest) {
+			const auto at = PointerGround();
+			if (!at) return PushUnits({});
+			I::Members candidates;
+			for (const int u: out) if (const auto pos = HudSites::Place(L, u)) candidates.push_back({u, pos->x, pos->z, {}});
+			out = I::NearestCategory(candidates, at->x, at->z);
+		}
+		if (!out.empty()) {
+			U::Select(L, out, expr.add || U::Keys().shift);
+			if (expr.zoom) {
+				std::vector<HudKit::Value> args;
+				for (const int u: out) args.emplace_back(static_cast<float>(u));
+				Call("WG.hudSelect.JumpTo", args);
+			}
+		}
 		return PushUnits(out);
 	}
-	int NextExtractorKey() {
+	std::optional<U::Spot> PointerGround() const {
 		// Ground takes native top-left coordinates. Input::Mouse is bottom-left.
 		const auto pointer = U::Mouse();
 		auto ground = U::Ground(static_cast<int>(pointer.x), static_cast<int>(pointer.y));
@@ -254,11 +268,15 @@ private:
 			const auto view = HudKit::ViewSize();
 			ground = U::Ground(static_cast<int>(view.width / 2), static_cast<int>(view.height / 2));
 		}
+		return ground;
+	}
+	int NextExtractorKey() {
+		const auto ground = PointerGround();
 		if (!ground) return 0;
 		std::vector<std::pair<I::Member, I::PickFacts>> units;
 		for (const int u: U::OfTeam(M::MyTeam())) {
 			const auto* d = U::Of(L, u);
-			if (d == nullptr || !d->Extractor()) continue;
+			if (d == nullptr || !d->Extractor() || !U::Selectable(u)) continue;
 			const auto facts = FactsOf(u, *d);
 			const auto at = HudSites::Place(L, u).value_or(U::Spot{});
 			units.push_back({{u, at.x, at.z, facts.kind}, facts});

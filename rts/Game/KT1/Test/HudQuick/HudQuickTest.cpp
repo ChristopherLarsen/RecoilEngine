@@ -41,6 +41,12 @@ KT1_CASE("HUD-CATEGORY-SLOTS", "eight custom keys resolve to independent profile
 	KT1_CHECK(I::CategoryKey("catselect_9").empty() && I::CategoryKey("catselect_11").empty());
 	KT1_CHECK(!I::ParseCatExpr("").valid && !I::ParseCatExpr("  +add ").valid);
 	KT1_CHECK(I::ParseCatExpr("AIR MOBILE +idle -TRANSPORTATION").valid);
+	const auto nearest = I::ParseCatExpr("ENGINEER +idle +nearest +zoom");
+	KT1_CHECK(nearest.valid && nearest.idle && nearest.nearest && nearest.zoom);
+	KT1_CHECK(I::NearestCategory({}, 0, 0).empty());
+	const I::Members candidates{{7, 1, 0, {}}, {2, 3, 0, {}}};
+	KT1_CHECK(I::NearestCategory(candidates, 0, 0) == I::Units{7});
+	KT1_CHECK(I::NearestCategory(candidates, 2, 0) == I::Units{2});
 	KT1_CHECK(I::ParseCatExpr("+idle").valid && !I::ParseCatExpr("AIR +UNKNOWN").valid);
 }
 
