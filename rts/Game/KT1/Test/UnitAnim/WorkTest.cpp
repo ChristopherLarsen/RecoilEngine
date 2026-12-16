@@ -18,8 +18,11 @@ KT1_CASE("ANM-WORK-01", "a new target is active for 0.35 s; a moving value keeps
 	KT1_CHECK_EQ(Work::Step(w, true, false, 7, true, 0.5f, 1, 1.3f), (int)WK_ACTIVE);
 	KT1_CHECK_EQ(Work::Step(w, true, false, 7, true, 0.5f, 1, 1.4f), (int)WK_PAUSED);
 	KT1_CHECK_EQ(Work::Step(w, true, false, 7, true, 0.6f, 1, 1.5f), (int)WK_ACTIVE);
+	KT1_CHECK(w.hasChange && w.lastChange == 1.5f);
 	KT1_CHECK_EQ(Work::Step(w, false, false, 0, false, 0, 1, 1.6f), (int)WK_IDLE);
-	KT1_CHECK(!w.hasKey && w.hasChange && w.lastChange == 1.5f);   // the Lua keeps lastChange
+	// The timestamp remains available for serialization, but the next order cannot borrow its active window.
+	KT1_CHECK(!w.hasKey && !w.hasVal && !w.hasChange && w.lastChange == 1.5f);
+	KT1_CHECK_EQ(Work::Step(w, true, true, 0, false, 0, 0, 1.7f), (int)WK_PAUSED);
 }
 
 KT1_CASE("ANM-WORK-02", "no value: build power above 0.001 counts as moving; a nil key equals a nil last key") {
