@@ -4,6 +4,8 @@
 //   Place(team, x, z): a test's   Position(team) -> x, y, z, point | nil   Prebuilt(team, { defs }) -> made   Spawned(team) -> x, y, z | nil
 //   Fixture(on): a test's positions   Own(): the options' layout and values again
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -12,6 +14,8 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
+#include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 
 namespace KT1 {
 
@@ -89,6 +93,15 @@ int LPlace(lua_State* L) {
 	Self(L)->state.positions[Int(L, A1)] = {x, CGround::GetHeightReal(x, z), z};
 	return 0;
 }
+int LNoRushTicks(lua_State* L) {
+	const auto* r = Self(L);
+	const auto it = r->state.positions.find(Int(L, A1));
+	if (it == r->state.positions.end()) return 0;
+	const auto remaining = std::max(0.0f, r->state.protectSteps - static_cast<float>(gs->GetLuaSimFrame()));
+	constexpr float HZ = 10.0f;   // PARITY:15-060 script timers are in tenths of a second
+	lua_pushinteger(L, static_cast<int>(std::ceil(remaining * HZ / GAME_SPEED)));
+	return 1;
+}
 int LPosition(lua_State* L) {
 	const MatchStart* r = Self(L);
 	const auto it = r->state.positions.find(Int(L, A1));
@@ -112,7 +125,7 @@ int LOwn(lua_State* L) { Self(L)->OptionLayout(); return 0; }                   
 
 void MatchStart::PushLua(lua_State* L) {
 	static constexpr luaL_Reg DOORS[] = {{"Set", LSet}, {"Layout", LLayout}, {"Place", LPlace}, {"Position", LPosition}, {"Prebuilt", LPrebuilt},
-		{"Spawned", LSpawned}, {"Fixture", LFixture}, {"Own", LOwn}};
+		{"GetNoRushTicks", LNoRushTicks}, {"Spawned", LSpawned}, {"Fixture", LFixture}, {"Own", LOwn}};
 	for (const luaL_Reg& d : DOORS) LuaPushRawNamedCFunc(L, d.name, d.func);
 }
 

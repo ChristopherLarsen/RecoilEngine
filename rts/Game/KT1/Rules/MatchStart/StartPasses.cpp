@@ -166,7 +166,11 @@ int MatchStart::PassCallIn(const std::string& pass, const std::string& callin, l
 		constexpr int TEAM = 2, COMMAND = 3, PARAMS = 4;   // DESIGN: the call-in's arguments
 		const int cmd = luaL_checkint(L, first + COMMAND);
 		std::vector<float> params;
-		const int n = (cmd < 0 || cmd == CMD_MOVE || cmd == CMD_FIGHT || cmd == CMD_PATROL || cmd == CMD_ATTACK) && lua_istable(L, first + PARAMS) ? static_cast<int>(lua_objlen(L, first + PARAMS)) : 0;
+		// Commands inserted into the queue carry three header fields before their target.
+		constexpr int MAX_TARGET = 7;   // DESIGN: insert header plus an area order
+		const bool active = state.protectSteps > static_cast<float>(gs->GetLuaSimFrame());
+		const int n = active && lua_istable(L, first + PARAMS)
+			? std::min(MAX_TARGET, static_cast<int>(lua_objlen(L, first + PARAMS))) : 0;
 		for (int i = 1; i <= n; ++i) {
 			lua_rawgeti(L, first + PARAMS, i);
 			params.push_back(lua_tofloat(L, -1));

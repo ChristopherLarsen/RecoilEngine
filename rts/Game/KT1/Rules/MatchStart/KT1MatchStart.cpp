@@ -23,7 +23,10 @@
 #include "Game/KT1/Rules/MatchStart/MatchStartRule.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/UnitHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/BuildInfo.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -123,15 +126,37 @@ bool MatchStart::ProtectCentre(int32_t team, float& x, float& z) const {
 
 bool MatchStart::Allow(int32_t team, int32_t cmd, const std::vector<float>& params) const {
 	if (state.protectSteps <= 0 || static_cast<float>(gs->GetLuaSimFrame()) >= state.protectSteps) return true;
-	// orders that would take a unit out: moving, fighting, patrolling, attacking and building
-	if (cmd >= 0 && cmd != CMD_MOVE && cmd != CMD_FIGHT && cmd != CMD_PATROL && cmd != CMD_ATTACK) return true;
-	const CUnit* target = (cmd == CMD_ATTACK && params.size() == 1) ? Doors::Unit(static_cast<int32_t>(params[0])) : nullptr;
-	if (target == nullptr && params.size() < POINT) return true;
+	// Check the destination for both direct and inserted orders. Untargeted
+	// factory production, stops and state toggles remain available.
+	size_t first = 0;
+	if (cmd == CMD_INSERT) {
+		if (params.size() < POINT) return false;
+		cmd = static_cast<int>(params[1]);
+		first = POINT;
+		if (cmd == CMD_INSERT) return false;
+	}
+	Command order(cmd);
+	if (!order.IsMoveCommand() && cmd != CMD_LOAD_ONTO) return true;
+	for (size_t i = first; i < params.size(); ++i) order.PushParam(params[i]);
 	float cx = 0, cz = 0;
 	if (!ProtectCentre(team, cx, cz)) return true;
-	const float x = (target != nullptr) ? target->pos.x : params[0], z = (target != nullptr) ? target->pos.z : params[2];   // DESIGN: x, y, z
-	const float dx = x - cx, dz = z - cz;
-	return math::sqrt(dx * dx + dz * dz) <= state.protectRadius;
+	const auto inside = [&](float x, float z) {
+		const float dx = x - cx, dz = z - cz;
+		return math::sqrt(dx * dx + dz * dz) <= state.protectRadius;
+	};
+	int index = 0;
+	// UNLOAD_UNIT has a passenger id in slot four, but its target is the ground.
+	if (cmd != CMD_UNLOAD_UNIT && order.IsObjectCommand(index)) {
+		const int id = static_cast<int>(params[first + index]);
+		const int limit = static_cast<int>(unitHandler.MaxUnits());
+		if (id >= limit && (cmd == CMD_RECLAIM || cmd == CMD_RESURRECT)) {
+			const auto* f = featureHandler.GetFeature(id - limit);
+			return f != nullptr && inside(f->pos.x, f->pos.z);
+		}
+		const auto* unit = Doors::Unit(id);
+		return unit != nullptr && inside(unit->pos.x, unit->pos.z);
+	}
+	return params.size() - first < POINT || inside(params[first], params[first + 2]);
 }
 
 // ORDER: 4825, no phase: the gadgets call it
