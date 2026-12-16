@@ -295,13 +295,15 @@ private:
 		look.draw = look.winners && (look.winners->empty() || M::String(M::GameParam("mch_end_how")) == "draw");
 		NoRush(clock->frozenSeconds.value_or(clock->seconds));
 		Defeats(view->rows);
-		HudKit::Text("sb-speed", "speed " + Decimal(M::WantedSpeed()) + " / " + Decimal(M::ActualSpeed()));
+		// Only older layouts without the central clock need a second speed readout.
+		if (!CentralClock()) HudKit::Text("sb-speed", "speed " + Decimal(M::WantedSpeed()) + " / " + Decimal(M::ActualSpeed()));
 		HudKit::Text("sb-units", full ? "" : "units " + Whole(view->count) + (view->cap && *view->cap >= 0 ? " / " + Whole(*view->cap) : ""));
 		Attribute("sb-units", "tip", "Unit count and unit cap for the viewed army");
 		const auto fall = M::ModOption("share_on_defeat");   // port 18-103: what happens to a defeated army's units
 		const auto id = GameId();
 		const auto info = Score::MatchLine(gift, map, sizeX, sizeZ, ranked) + "  on defeat: " + std::string(Score::DefeatRule(fall));
-		const auto match = info + (id.empty() ? std::string() : "  id " + id.substr(0, 8)); // DESIGN: compact id, full id on hover
+		// Keep the map visible. Rules, ranking and the full replay id share its tooltip.
+		const auto match = map.empty() ? info : map;
 		HudKit::Text("sb-match", Esc(match));
 		Attribute("sb-match", "tip", (info + (id.empty() ? std::string() : "  replay id " + id)).c_str());
 		ObserverRow();
@@ -331,6 +333,11 @@ private:
 	}
 
 	// UI-365 / UI-331 (18-174): count down the active opening restrictions even with the board closed.
+	static bool CentralClock() {
+		auto* bar = HudKit::El("clockbar");
+		return bar && bar->GetOffsetHeight() > 0.0f;
+	}
+
 	void NoRush(float elapsed) {
 		const float minutes = M::Float(M::GameParam("mch_protect_time"), 0.0f);
 		auto truce = M::ModOption("truce");
@@ -348,7 +355,7 @@ private:
 			Attribute("sb-clock", "tip", "No-rush period: time left");
 			return;
 		}
-		HudKit::Text("sb-clock", Core::HudKit::Clock(static_cast<int>(std::floor(elapsed))));
+		if (!CentralClock()) HudKit::Text("sb-clock", Core::HudKit::Clock(static_cast<int>(std::floor(elapsed))));
 		Attribute("sb-clock", "tip", "Game time");
 		if (!ended) return;
 		Call("WG.hudAlerts.Raise", {std::string("norush_end"), std::string("match"), std::string("No-rush period over"), std::string("caution")});

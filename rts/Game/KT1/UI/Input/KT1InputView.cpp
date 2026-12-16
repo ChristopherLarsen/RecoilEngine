@@ -31,11 +31,11 @@ constexpr char NAME[] = "InputView";
 constexpr float GLIDE = 0.3f;             // DESIGN: seconds, camera back
 constexpr int SLOTS = 10;                 // parity plan 2 C-9: bookmarks
 constexpr size_t BACK = 10;    // DESIGN: kept states
-constexpr int SEGMENTS = 72;              // DESIGN: of a ring
+constexpr int SEGMENTS = 128;              // DESIGN: of a ring
 constexpr float LIFT = 3.0f;              // DESIGN: elmos
 constexpr float SHADOW_SHARE = 0.55f, SHADOW_WIDTH = 2.0f;                      // DESIGN (2026-10-30)
-constexpr float WEAPON = 0.6f, WEAPON_WIDTH = 1.5f;                             // DESIGN: close-view opacity, pixels
-constexpr float INTEL_BRIGHT = 0.7f, INTEL_FAINT = 0.4f;                        // DESIGN (2026-10-31)
+constexpr float WEAPON = 0.82f, WEAPON_WIDTH = 2.0f;                             // DESIGN: close-view opacity, pixels
+constexpr float INTEL_BRIGHT = 0.86f, INTEL_FAINT = 0.4f;                        // DESIGN (2026-10-31)
 constexpr float INTEL_WIDTH = 2.0f, INTEL_WIDTH_FAINT = 1.0f;                   // DESIGN: pixels
 constexpr float MERGED_WIDTH = 1.6f * 1.5f;                                     // DESIGN (UI-GAP-017 R3)
 constexpr float LABEL_OFF = 16.0f, LABEL = 14.0f;                               // DESIGN: pixels
@@ -449,7 +449,9 @@ private:
 		auto units = highlighted;
 		if (!filters.text.empty() && filters.When("all")) for (const int u: Input::AlliedInView()) units.insert(u);
 		const auto zoom = ZoomNow();
-		const float focus = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true), other = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, false);
+		// DESIGN: keep the selected unit legible over terrain at strategic zoom.
+		const float focus = std::max(0.90f, I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true));
+		const float other = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, false);
 		const float width = I::RingWidth(WEAPON_WIDTH, zoom.iconAlpha);
 		for (const int u: units) {
 			const float fade = highlighted.contains(u) ? focus : other;

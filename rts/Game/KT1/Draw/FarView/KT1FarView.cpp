@@ -109,7 +109,14 @@ void main() {
 		c -= vec3(clamp(edgeGain * contourStep * line * 0.5, 0.0, 1.0)) * c;
 	} else {
 		c = texture(tex, uv).rgb * brightness;
-		if (wy < waterLevel) c = mix(c, waterColor.rgb, waterColor.a);
+		if (carto == 2) {
+			// DESIGN: use the same terrain image as the minimap. Blend the shallows into deep water
+			// before applying the common vision mask. Keep some seabed detail at every depth.
+			float depth = max(waterLevel - wy, 0.0);
+			float shelf = smoothstep(0.0, max(1.0, (waterLevel - hRange.x) * 0.72), depth);
+			vec3 water = mix(vec3(0.30, 0.56, 0.58), vec3(0.065, 0.20, 0.32), shelf);
+			c = mix(c, water, 0.76 * smoothstep(0.0, 3.0, depth));
+		} else if (wy < waterLevel) c = mix(c, waterColor.rgb, waterColor.a);
 	}
 	if (hasFog == 1) {
 		float lit = clamp(texture(fogTex, uv).r * 0.5 + 0.5, 0.0, 1.0);
@@ -123,6 +130,7 @@ FarViewConfig cfg;
 bool active = false;       // the rule is on (mod option)
 bool farNow = false;       // this frame is drawn far
 int force = -1;            // -1 by height, 0 never, 1 always (tests)
+bool overview = false;     // Natural map colours for automatic zoom-out, contours for an explicit toggle.
 bool manual = false;       // the player's cartographic toggle (RND-005 R1: a key action and a map option)
 float luaZoom = -1.0f;     // the game camera's zoom, when Lua sets it
 int luaZoomAge = 1000;     // drawn frames since Lua last set it; DESIGN: starts as long unset
@@ -257,7 +265,7 @@ void DrawMesh() {
 	shader->SetUniform("waterLevel", cfg.waterLevel);
 	shader->SetUniform("waterColor", cfg.waterColor[0], cfg.waterColor[1], cfg.waterColor[2], cfg.waterColor[3]);
 	shader->SetUniform("brightness", cfg.brightness);
-	shader->SetUniform("carto", cfg.carto ? 1 : 0);
+	shader->SetUniform("carto", overview && tex != 0 ? 2 : (cfg.carto ? 1 : 0));
 	shader->SetUniform("hRange", readMap->GetCurrMinHeight(), readMap->GetCurrMaxHeight());
 	shader->SetUniform("rampDark", cfg.rampDark[0], cfg.rampDark[1], cfg.rampDark[2]);
 	shader->SetUniform("rampLight", cfg.rampLight[0], cfg.rampLight[1], cfg.rampLight[2]);
@@ -391,7 +399,7 @@ private:
 	static int LIsFar(lua_State* L) { lua_pushboolean(L, farNow); return 1; }
 	static int LSetManual(lua_State* L) {
 		if (CLuaHandle::GetHandleSynced(L)) return 0;
-		manual = lua_toboolean(L, 1);
+		SetManual(lua_toboolean(L, 1));
 		return 0;
 	}
 	static int LForce(lua_State* L) {
@@ -414,7 +422,7 @@ void Kill() {
 	vaoP = nullptr;
 	iboP = vboP = nullptr;
 	shader = nullptr;
-	glTried = active = manual = farNow = false;
+	glTried = active = manual = overview = farNow = false;
 	ownTex = fogTex = 0;
 	fogFactor = 1.0f;
 	force = modelsOverride = -1;
@@ -426,7 +434,7 @@ void Kill() {
 	cfg = FarViewConfig{};
 }
 
-void SetManual(bool on) { manual = on; }
+void SetManual(bool on, bool natural) { manual = on; overview = on && natural; }
 
 void SetZoom(float zoom) {
 	luaZoom = zoom >= 0.0f ? zoom : -1.0f;
@@ -441,6 +449,10 @@ bool Draw() {
 
 	SCOPED_TIMER("KT1::FarView");
 	const spring_time t0 = spring_gettime();
+	// DESIGN: the map is the brightest layer at strategic scale. The full world
+	// has already cleared depth and stencil and no scene geometry has been drawn.
+	glClearColor(0.026f, 0.042f, 0.060f, 0.0f);
+	glClear(GL_COLOR_BUFFER_BIT);
 	DrawMesh();
 	depthBufferCopy->MakeDepthBufferCopy();   // Lua DrawWorld widgets that read the depth copy keep working
 

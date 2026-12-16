@@ -31,3 +31,11 @@ KT1_CASE("SHOWCASE-DDS", "Packed unit maps share the export orientation without 
 	KT1_CHECK(TopDownDDS("unittextures/t1_fac_land_a_normal.dds"));
 	KT1_CHECK(!TopDownDDS("unittextures/other_tex1.dds") && !TopDownDDS("maps/t1_fac_land_a_tex1.dds"));
 }
+
+KT1_CASE("TERRAIN-DDS", "Packed terrain prop atlases keep the palette at the exported UVs") {
+	using KT1::Core::UnitMaterial::TopDownDDS;
+	KT1_CHECK(TopDownDDS("unittextures/ta_meadow_tex1.dds"));
+	KT1_CHECK(TopDownDDS("unittextures/ta_tundra_tex2.dds"));
+	KT1_CHECK(!TopDownDDS("unittextures/ta_meadow_normal.dds"));
+	KT1_CHECK(!TopDownDDS("maps/ta_meadow_tex1.dds"));
+}

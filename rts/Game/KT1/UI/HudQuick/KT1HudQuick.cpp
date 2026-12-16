@@ -433,7 +433,11 @@ private:
 		if (auto* column = HudKit::El("rcol")) for (int i = 0; i < column->GetNumChildren(); ++i) avoid(column->GetChild(i));
 		for (const char* id: {"minimap", "chatfeed", "chatline", "ucard", "info", "relpanel"}) avoid(HudKit::El(id));
 		const float height = HudKit::ViewSize().height;
-		return Q::FreeBand(height, HudKit::DpRatio(), band.value_or(height), static_cast<int>(Kinds().size()), std::move(occupied));
+		// With a scoreboard, pin the first shortcut to the top of the free gap.
+		// Keep the normal centre preference when the board has been closed.
+		auto* score = HudKit::El("score");
+		const bool dock = score && !score->IsClassSet("hidden") && score->GetOffsetHeight() > 0.0f;
+		return Q::FreeBand(dock ? 0.0f : height, HudKit::DpRatio(), band.value_or(height), static_cast<int>(Kinds().size()), std::move(occupied));
 	}
 	// the pin (owner 2026-10-30): the strip's top stays put while kinds come and go
 	void Place() {

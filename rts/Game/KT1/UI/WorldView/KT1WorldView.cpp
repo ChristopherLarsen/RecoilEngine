@@ -109,9 +109,11 @@ private:
 	}
 	void Apply() {
 		const bool want = carto.Want(forced);
-		if (applied == want) return;
+		const bool natural = want && !forced && !carto.on;
+		if (applied == want && natural == appliedNatural) return;
 		applied = want;
-		FarView::SetManual(want);
+		appliedNatural = natural;
+		FarView::SetManual(want, natural);
 		LOG("[FARVIEW] cartographic %s%s", want ? "on" : "off", forced ? " (forced)" : carto.on ? " (player)" : carto.atMax ? " (max zoom)" : "");
 	}
 	static bool Optional(const std::string& kind) {   // DESIGN (owner 2026-10-28): what the guard may skip
@@ -125,7 +127,7 @@ private:
 	}
 
 	Core::WorldView::CartoState carto;   // REQ (RND-005 R1): the main view starts with the cartographic view off
-	bool forced = false;
+	bool forced = false, appliedNatural = false;
 	std::optional<bool> applied;
 };
 

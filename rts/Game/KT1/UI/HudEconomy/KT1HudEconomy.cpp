@@ -130,8 +130,9 @@ std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Re
 	auto word = row.word;
 	auto eta = forcedEta != nullptr ? std::string(forcedEta) : row.eta.value_or("");
 	if (!forcedEta && (!row.showEta || eta == "full")) eta.clear();
-	if (row.limiting) word = "Stalling" + std::string(DOT) + "work " + std::to_string(E::WorkPercent(*row.limiting)) + "%";
-	else if (word.starts_with("WASTING ")) word = "Wasting " + Amount(row.net) + "/s";
+	// Keep the warning and work share together. The inspector spells out the cause.
+	if (row.limiting) word = "Stall " + std::to_string(E::WorkPercent(*row.limiting)) + "%";
+	else if (word.starts_with("WASTING ")) word = "Wasting";  // rate is alongside
 	else if (!eta.empty()) {
 		if (word == "OK") word.clear();
 		if (word == "STALL" && eta.starts_with("empty in ")) eta.erase(0, 6);

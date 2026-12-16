@@ -4,6 +4,7 @@
 // count, "watch" order and units; "buttons", "mode", "firepopup", "lastrefusal", "silotile" read it.
 
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudUnitPanel/Tiles.h"
 #include <cstring>
 #include <set>
@@ -79,11 +80,14 @@ protected:
 		}};
 	}
 	void Attach() override {
-		OnClick("orders-prev", [this] { --orderPage; PlaceTiles(); });
-		OnClick("orders-next", [this] { ++orderPage; PlaceTiles(); });
+		OnClick("orders-more", [this] {
+			ClosePopup();
+			expanded = !expanded;
+			PlaceTiles();
+		});
 	}
 	void Taken() override {
-		orderPage = 0;
+		expanded = false;
 		dirty = true;
 		markup.reset();
 		popup = false;
@@ -91,6 +95,11 @@ protected:
 	void Update(float dt) override {
 		const auto mouse = U::Mouse();
 		const bool pressed = mouse.left || mouse.right;
+		if (expanded && pressed && !pointerDown) {
+			auto* over = HudKit::Hover();
+			while (over && over->GetId() != "orders") over = over->GetParentNode();
+			if (!over) { expanded = false; PlaceTiles(); }
+		}
 		if (popup && pressed && !pointerDown) {
 			bool inside = false;
 			for (auto* e = HudKit::Hover(); e; e = e->GetParentNode()) {
@@ -118,7 +127,7 @@ protected:
 	int Event(const std::string& name) override {
 		if (name == "selection") {
 			if (popup) ClosePopup();
-			orderPage = 0;
+			expanded = false;
 			markup.reset();
 			dirty = true;
 		} else if (name == "dirty") dirty = true;
@@ -288,7 +297,18 @@ private:
 				on |= drones == 1.0f;
 				off |= drones == 0.0f;
 			}
-			std::erase_if(in.cmds, [&](const auto& cmd) { return !support.Supports(cmd.id); });
+			// Installation and slot removal are already in the Upgrades tab. Secondary
+			// commands stay available directly when the primary order isn't offered.
+			const auto has = [&](int id) {
+				return std::any_of(in.cmds.begin(), in.cmds.end(), [id](const auto& c) { return c.id == id && !c.disabled; });
+			};
+			const bool special = has(O::MANUAL_FIRE), dive = has(O::DIVE);
+			std::erase_if(in.cmds, [&](const auto& cmd) {
+				return !support.Supports(cmd.id) || Core::HudBuild::SlotInstall(cmd.id) || Core::HudBuild::SlotRemoval(cmd.id)
+					|| (special && cmd.id == O::AUTO_SHOT) || (dive && cmd.id == O::AUTO_SURFACE);
+			});
+			if (std::none_of(in.cmds.begin(), in.cmds.end(), [](const auto& c) { return c.id == O::FIRE_STATE; }))
+				in.cmds.push_back({O::FIRE_STATE, O::TYPE_ICON, true, "Fire control", "firestate", {}});
 		}
 		in.droneMixed = on && off;
 		if (popup && std::none_of(in.cmds.begin(), in.cmds.end(), [](const auto& b) { return b.id == O::FIRE_STATE && !b.disabled; })) ClosePopup();
@@ -323,30 +343,39 @@ private:
 		MarkPriorities();
 	}
 
-	int orderPage = 0;
+	bool expanded = false;
 	void PlaceTiles() {
 		namespace P = Core::HudUnitPanel;
 		auto* tiles = HudKit::El("orders-grid");
 		if (!tiles) return;
 		std::vector<std::string> actions;
-		for (int i = 0; i < tiles->GetNumChildren(); ++i)
-			actions.push_back(tiles->GetChild(i)->GetAttribute<Rml::String>("data-action", ""));
-		const auto positions = P::Arrange(actions);
-		const int pages = P::PageCount(positions);
-		orderPage = std::clamp(orderPage, 0, pages - 1);
+		std::vector<Rml::Element*> buttons;
 		for (int i = 0; i < tiles->GetNumChildren(); ++i) {
 			auto* tile = tiles->GetChild(i);
-			const int cell = P::VisibleCell(positions[i], orderPage);
-			tile->SetClass("pl", cell >= 0);
-			tile->SetClass("offpage", cell < 0);
-			if (cell < 0) continue;
+			const auto action = tile->GetAttribute<Rml::String>("data-action", "");
+			if (action == "reclaim" && !grid.slots[O::RING1 - 1].value().cmd) {
+				tile->SetClass("offpage", true);
+				continue;
+			}
+			buttons.push_back(tile);
+			actions.push_back(action);
+		}
+		const auto positions = P::Arrange(actions);
+		const bool overflow = P::HasOverflow(positions);
+		if (!overflow) expanded = false;
+		for (size_t i = 0; i < buttons.size(); ++i) {
+			auto* tile = buttons[i];
+			const int cell = positions[i];
+			const bool visible = expanded || cell < P::CAPACITY;
+			tile->SetClass("pl", visible);
+			tile->SetClass("offpage", !visible);
+			if (!visible) continue;
 			tile->SetProperty("left", std::to_string(P::Left(cell)) + "dp");
 			tile->SetProperty("top", std::to_string(P::Top(cell)) + "dp");
 		}
-		Class("orders-pages", "hidden", pages == 1);
-		Class("orders-prev", "disabled", orderPage == 0);
-		Class("orders-next", "disabled", orderPage + 1 == pages);
-		HudKit::Text("orders-page", std::to_string(orderPage + 1) + " / " + std::to_string(pages));
+		Class("orders-more", "hidden", !overflow);
+		Class("hud", "orders-expanded", expanded);
+		HudKit::Text("orders-more", expanded ? "Less" : "More");
 	}
 
 	// port 06-061 / 17-199: 1 every selected unit with guns on the snipe list, 0 none, 2 mixed, -1 no unit with guns
@@ -448,6 +477,7 @@ private:
 		if (right && c.id == O::ATTACK) return TogglePriorities();
 		if (right && c.id == O::TRANSPORT) return ToggleAutoDeploy();
 		if (c.id == O::FIRE_STATE) {
+			if (expanded) { expanded = false; PlaceTiles(); }
 			if (popup) ClosePopup(); else OpenPopup();
 			return;
 		}

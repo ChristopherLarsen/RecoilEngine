@@ -17,6 +17,9 @@ namespace {
 using std::to_string;
 constexpr const char* DOT = "  \xC2\xB7  ";
 
+// DESIGN: leave room for the header and footer, even when the HUD is enlarged.
+int ColumnHeight() { return std::max(540, int(HudKit::ViewSize().height / HudKit::DpRatio()) - 164); }
+bool Compact() { return HudKit::ViewSize().width < 1900.0f * HudKit::DpRatio(); }
 std::string Dp(int n) { return to_string(n) + "dp;"; }
 std::string Percent(float v) { return HudKit::Number(v * 100.0f, "%.2f") + "%"; }   // DESIGN: a share in percent
 std::string Capital(std::string s) {
@@ -163,7 +166,10 @@ std::string Skirmish::Preview() {
 	bool real = false;
 	const auto spots = Starts(real);
 	const bool picture = m != nullptr && !m->preview.empty() && Facts::Exists(m->preview);
-	std::string t = "<div class=\"th-glass sk-prev\"><div class=\"sk-sq\">";
+	// DESIGN: keep the preview square and inside its column.
+	const int side = std::min({592, int(HudKit::ViewSize().width * 0.36f / HudKit::DpRatio()) - 36, ColumnHeight() - 236});
+	std::string t = "<div class=\"th-glass sk-prev\" style=\"height: " + Dp(side + 36) + "\"><div class=\"sk-sq\" style=\"width: " + Dp(side)
+		+ " height: " + Dp(side) + " margin-left: " + Dp(-side / 2) + "\">";
 	if (picture) t += "<img src=\"../../" + m->preview + "\" class=\"sk-img\"/>";
 	t += "<div class=\"sk-grid\"></div>";
 	if (m != nullptr && m->size != 0)
@@ -207,7 +213,7 @@ std::string Skirmish::SlotDrops(int i) {
 		d.cur = Value(s.Occupant());
 		d.show = [](const Value& v) { return Occupant(v.s); };
 		d.pick = [this, i](const Value& v) { setup.SetOccupant(i, v.s), Changed(); };
-		d.style = "width: " + Dp(Look::OCCUPANT);
+		d.style = "width: " + Dp(Compact() ? 132 : Look::OCCUPANT);
 		t = th.Drop(host.screen, sl + "o", std::move(d));
 	}
 	DropSpec faction;
@@ -217,7 +223,7 @@ std::string Skirmish::SlotDrops(int i) {
 	faction.disabled = !s.Army();
 	faction.show = [](const Value& v) { return v.s == "Random" ? T("skirmish.faction_random") : v.s; };
 	faction.pick = [this, i](const Value& v) { setup.cfg.slots[i].faction = v.s, Changed(); };
-	faction.style = "width: " + Dp(Look::FACTION);
+	faction.style = "width: " + Dp(Compact() ? 130 : Look::FACTION);
 	t += th.Drop(host.screen, sl + "f", std::move(faction));
 	DropSpec team;
 	for (int k = 1; k <= setup.cfg.Count(); ++k) team.values.emplace_back(k);
@@ -225,7 +231,7 @@ std::string Skirmish::SlotDrops(int i) {
 	team.disabled = !s.Army();
 	team.show = [](const Value& v) { return T("skirmish.team", One(v.Text())); };
 	team.pick = [this, i](const Value& v) { setup.cfg.slots[i].team = v.Int(1), Changed(); };
-	team.style = "width: " + Dp(Look::TEAM);
+	team.style = "width: " + Dp(Compact() ? 96 : Look::TEAM);
 	return t + th.Drop(host.screen, sl + "t", std::move(team));
 }
 std::string Skirmish::SlotColour(int i) {
@@ -291,11 +297,13 @@ std::string Skirmish::SlotRow(int i) {
 	return t + Palette(i);
 }
 std::string Skirmish::Armies() {
-	const int height = Look::SLOTS_FRAME + Look::SLOT_ROW * setup.cfg.Count() + (palette >= 0 ? Look::PALETTE : 0);
-	std::string t = "<div class=\"sk-col sk-right\"><div class=\"th-glass sk-armies\" style=\"height: " + Dp(height) + "\"><div class=\"th-h2\">" + TE("skirmish.armies_title")
+	// DESIGN: let crowded armies scroll independently of the options below.
+	const int rows = (Compact() ? 72 : Look::SLOT_ROW) * setup.cfg.Count();
+	const int height = std::min(ColumnHeight() / 2, Look::SLOTS_FRAME + rows + (palette >= 0 ? Look::PALETTE : 0));
+	std::string t = "<div class=\"sk-col sk-right\"><div class=\"th-glass sk-armies\" id=\"sk-armies\" style=\"height: " + Dp(height) + "\"><div class=\"th-h2\">" + TE("skirmish.armies_title")
 		+ "<span class=\"th-help sk-hint\">" + TE("skirmish.armies_hint") + "</span></div>";
 	for (int i = 0; i < setup.cfg.Count(); ++i) t += SlotRow(i);
-	return t + "</div>" + Options(Look::COLUMN - Look::SPACE - height) + "</div>";
+	return t + "</div>" + Options(ColumnHeight() - Look::SPACE - height) + "</div>";
 }
 
 std::string Skirmish::RestrictionControl(const std::string& id, const Value& v) {
@@ -351,6 +359,7 @@ std::string Skirmish::Options(int height) {
 		const auto label = g == "Map" ? T("skirmish.tab_map_count", One(to_string(m == nullptr ? 0 : m->options.size()))) : T("skirmish.tab." + F::Lower(g));
 		t += th.Tab("sk-tab-" + g, label, tab == g);
 		host.screen.On("sk-tab-" + g, [this, g] {
+			help.clear();
 			tab = g;
 			Render();
 		});
@@ -405,7 +414,9 @@ void Skirmish::Render() {
 	setup.ResizeSlots();
 	th.Begin();
 	const auto why = Invalid();
-	std::string t = "<div class=\"th-screen\" id=\"sk-root\">" + Header();
+	th.KeepScroll("sk-right", tab);
+	th.KeepScroll("sk-armies", "armies");
+	std::string t = std::string("<div class=\"th-screen") + (Compact() ? " sk-compact" : "") + "\" id=\"sk-root\">" + Header();
 	t += MapColumn();
 	t += "<div class=\"sk-col sk-mid\">" + Preview() + Info() + "</div>";
 	t += Armies();

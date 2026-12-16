@@ -10,7 +10,7 @@
 namespace KT1::Core::HudUnitPanel {
 
 constexpr int COLUMNS = 7; // PARITY:UI-ORDERS
-constexpr int PITCH = 42, INSET = 8, TOP = 52; // DESIGN: glass tile pitch, frame and heading in dp
+constexpr int PITCH = 42, INSET = 8, TOP = 42; // DESIGN: glass tile pitch, frame and heading in dp
 
 inline int Preferred(const std::string& action) {
 	constexpr std::array common{"fight", "move", "attack", "patrol", "stop", "guard", "firestate"};
@@ -29,7 +29,7 @@ inline int Preferred(const std::string& action) {
 }
 
 // Reserve preferred places first. A collision takes the next free contextual button,
-// then another page. Preserve native command ids and the order of unranked actions.
+// then a place in the expandable tray. Preserve native command ids and the order of unranked actions.
 inline std::vector<int> Arrange(const std::vector<std::string>& actions) {
 	std::array<bool, 2 * COLUMNS> taken{};
 	std::vector<int> slots;
@@ -49,14 +49,13 @@ inline std::vector<int> Arrange(const std::vector<std::string>& actions) {
 	return slots;
 }
 
-inline int PageCount(const std::vector<int>& slots) {
-	return slots.empty() ? 1 : std::max(1, *std::max_element(slots.begin(), slots.end()) / COLUMNS);
-}
-inline int VisibleCell(int slot, int page) {
-	if (slot < COLUMNS) return slot;
-	return slot / COLUMNS == page + 1 ? COLUMNS + slot % COLUMNS : -1;
+constexpr int CAPACITY = 2 * COLUMNS;
+inline bool HasOverflow(const std::vector<int>& slots) {
+	return std::any_of(slots.begin(), slots.end(), [](int slot) { return slot >= CAPACITY; });
 }
 inline int Left(int cell) { return INSET + cell % COLUMNS * PITCH; }
-inline int Top(int cell) { return TOP + cell / COLUMNS * PITCH; }
+inline int Top(int cell) {
+	return cell < CAPACITY ? TOP + cell / COLUMNS * PITCH : -(1 + (cell - CAPACITY) / COLUMNS) * PITCH;
+}
 
 } // namespace KT1::Core::HudUnitPanel

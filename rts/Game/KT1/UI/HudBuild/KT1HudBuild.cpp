@@ -13,6 +13,7 @@
 #include "lib/lua/include/LuaInclude.h"
 #include "Sim/Misc/GlobalSynced.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace KT1 {
@@ -48,6 +49,21 @@ std::set<std::string> InstallNames(const std::vector<U::Button>& buttons) {
 HudBuild::HudBuild(): Panel(PanelInfo(NAME, "LuaUI/Widgets/hud_build.lua")) {}
 
 void HudBuild::Attach() {
+	OnClick("bp-prev", [this] { TurnPage(-1); });
+	OnClick("bp-next", [this] { TurnPage(1); });
+	OnClick("bp-left", [this] { ScrollChoices(-1); });
+	OnClick("bp-right", [this] { ScrollChoices(1); });
+	const auto scroll = [](int direction, bool full) {
+		if (auto* row = HudKit::El("build-queue")) {
+			const float pitch = 44.0f * HudKit::DpRatio();
+			const float step = full ? std::max(pitch, std::floor(row->GetClientWidth() / pitch) * pitch) : pitch;
+			row->SetScrollLeft(row->GetScrollLeft() + direction * step);
+		}
+	};
+	OnClick("bq-prev", [scroll] { scroll(-1, true); });
+	OnClick("bq-next", [scroll] { scroll(1, true); });
+	OnClick("bq-left", [scroll] { scroll(-1, false); });
+	OnClick("bq-right", [scroll] { scroll(1, false); });
 	answers.clear();
 	asked.clear();
 }
@@ -57,7 +73,6 @@ void HudBuild::Taken() {
 	lastTabs.reset();
 	lastTiers.reset();
 	lastGrid.reset();
-	lastPager.reset();
 	lastQueue.reset();
 	lastControls.reset();
 	answers.clear();
@@ -311,7 +326,7 @@ void HudBuild::ChooseTier(const std::vector<int>& sel) {
 	// UI-210: keep templates open while available construction tiers change.
 	if (count != lastTierCount && tier != B::TEMPLATES) {
 		tier.reset();
-		page = 1;
+		firstCell = 0;
 	}
 	if (!tier) {
 		const auto ty = B::Pick(usable, type, std::nullopt).type;
@@ -327,7 +342,7 @@ void HudBuild::ChooseTier(const std::vector<int>& sel) {
 	tier = pick.tier;
 	if (commander && type == B::BUILD && tier && tier != B::TEMPLATES) for (const int u: sel) commanderTier[u][*type] = *tier;
 	lastTierCount = type ? B::TierCount(usable, *type) : 0;
-	if (before != type) page = 1;
+	if (before != type) firstCell = 0;
 }
 
 void HudBuild::Rebuild() {
@@ -337,11 +352,12 @@ void HudBuild::Rebuild() {
 	Call("WG.hudBuildData.Templates");
 	shown = any;
 	Show("build", shown);
+	Class("hud", "bottom-cluster", shown);
 	if (!shown) {
 		usable = {};
 		type.reset();
 		tier.reset();
-		queueAll = false;
+		if (auto* row = HudKit::El("build-queue")) row->SetScrollLeft(0);
 		HideDetail();
 		keys = Keys::Off;
 		selectionKnown = false;
@@ -353,12 +369,12 @@ void HudBuild::Rebuild() {
 	usable[B::SELECTION][0] = static_cast<int>(sel.size());
 	if (!selectionKnown || sel != lastSelection) {
 		HideDetail();
-		queueAll = false;
+		if (auto* row = HudKit::El("build-queue")) row->SetScrollLeft(0);
 		selectionKnown = true;
 		lastSelection = sel;
 		tier.reset();
 		type.reset();
-		page = 1;
+		firstCell = 0;
 		CountKinds(sel);
 	}
 	ChooseTier(sel);
@@ -367,12 +383,13 @@ void HudBuild::Rebuild() {
 	Class("build", "show-selection", selection);
 	const bool queueVisible = !selection && (!Producers().empty() || CommandQueueUnit().has_value());
 	Class("build-queue", "hidden", !queueVisible);
+	Class("queue-pager", "hidden", !queueVisible);
 	Class("build-foot", "hidden", !queueVisible && PausableUnits().empty());
 	Controls();
 	if (selection) {
 		keys = Keys::Off;
 		cells.clear();
-		pages = 1;
+		firstCell = lastStart = 0;
 		Pager();
 		return;
 	}
@@ -422,19 +439,9 @@ void HudBuild::Tabs() {
 }
 
 void HudBuild::Pager() {
-	std::string text;
-	if (pages > 1)
-		text = Fmt("<span class=\"pbtn%s\" id=\"bp-prev\">&lt;</span> %d / %d <span class=\"pbtn%s\" id=\"bp-next\">&gt;</span>",
-			page > 1 ? "" : " disabled", page, pages, page < pages ? "" : " disabled");
-	auto* pager = HudKit::El("build-pager");
-	if (pager != nullptr && lastPager != text) {
-		lastPager = text;
-		pager->SetInnerRML(text);
-		Class("build-pager", "hidden", text.empty());   // empty, it covered the tier chips under it
-		OnClick("bp-prev", [this] { TurnPage(-1); });
-		OnClick("bp-next", [this] { TurnPage(1); });
-	}
-	Class("build-tierbar", "paged", pages > 1);
+	Class("build-pager", "hidden", type == B::SELECTION);
+	for (const char* id: {"bp-prev", "bp-left"}) Class(id, "disabled", firstCell == 0);
+	for (const char* id: {"bp-next", "bp-right"}) Class(id, "disabled", firstCell >= lastStart);
 }
 
 // a build option's render (unitpics/), else its icon
@@ -455,17 +462,18 @@ std::string HudBuild::Image(const Def* def, int px, bool option) {
 }
 
 void HudBuild::Grid(std::vector<Item> items) {
-	const auto at = B::Page(static_cast<int>(items.size()), barSize, page);
-	page = at.page;
-	pages = at.pages;
+	const int total = static_cast<int>(items.size());
+	lastStart = std::max(0, total - barSize);
+	firstCell = std::clamp(firstCell, 0, lastStart);
+	const int first = firstCell + 1, last = std::min(total, firstCell + barSize);
 	Pager();
 	std::string rml;
 	const bool original = ProfileString("buildkeyscheme") != "ours";
 	const bool keyLetters = ProfileIs("keyletters", true);   // leaf 17-081: the option (values [true, false], default false)
 	for (int k = 1; k <= barSize; ++k) {
-		const int i = at.first + k - 1;
+		const int i = first + k - 1;
 		B::Cell c;
-		if (i <= at.last) {
+		if (i <= last) {
 			const auto& it = items[i - 1];
 			c.empty = false;
 			c.shortcut = B::Shortcut(k, original);
@@ -503,7 +511,7 @@ void HudBuild::Grid(std::vector<Item> items) {
 	HideDetail();
 	lastGrid = rml;
 	if (auto* e = HudKit::El("build-grid")) e->SetInnerRML(rml);
-	for (int i = at.first; i <= at.last; ++i) {
+	for (int i = first; i <= last; ++i) {
 		// BLD-007 v5 D: the left button acts on the release over the same cell (click), so a press dragged away, onto the queue, queues
 		// nothing; the other buttons act on the press as before (RmlUi sends click for the left button only)
 		On(CellId(i), "mousedown", [this, i](const Rml::Dictionary& parameters) {
@@ -612,16 +620,16 @@ void HudBuild::HideDetail() {
 	Show("detail", false);
 	Call("WG.hud.emit", {std::string("detail"), false});
 }
-// the card beside the menu, bottom-aligned with it, kept on screen
+// Keep build details above the strip and clear of the queue.
 void HudBuild::PlaceCard() {
 	auto* card = HudKit::El("detail");
 	auto* menu = HudKit::El("build");
 	if (card == nullptr || menu == nullptr) return;
 	const float ratio = HudKit::DpRatio();
 	const auto view = HudKit::ViewSize();
-	const float left = menu->GetAbsoluteLeft() + menu->GetOffsetWidth() + CARD_GAP * ratio;
+	const float left = menu->GetAbsoluteLeft();
 	card->SetProperty("left", Fmt("%dpx", static_cast<int>(std::floor(std::max(0.0f, std::min(view.width - CARD_WIDTH * ratio, left))))));
-	card->SetProperty("bottom", Fmt("%dpx", static_cast<int>(std::floor(view.height - menu->GetAbsoluteTop() - menu->GetOffsetHeight()))));
+	card->SetProperty("bottom", Fmt("%dpx", static_cast<int>(std::floor(view.height - menu->GetAbsoluteTop() + CARD_GAP * ratio))));
 }
 
 void HudBuild::ClickItem(const Item& it, int button, int forced) {
@@ -808,6 +816,19 @@ void HudBuild::SelectionChanged() {
 
 // arguments: a placement drag is held; a text field or a dialog has the keys
 void HudBuild::Update(float dt) {
+	// Match the skin's side margins and the cell pitch. Use the actual
+	// available grid width so changing UI scale keeps the last cell clickable.
+	if (auto* strip = HudKit::El("build-grid"); strip && strip->GetClientWidth() > 0) {
+		const int capacity = std::max(1, static_cast<int>(strip->GetClientWidth() / (52.0f * HudKit::DpRatio())));
+		if (capacity != barSize) { barSize = capacity; dirty = true; }
+	}
+	if (shown && !hidden) {
+		if (auto* row = HudKit::El("build-queue")) {
+			const float x = row->GetScrollLeft();
+			for (const char* id: {"bq-prev", "bq-left"}) Class(id, "disabled", x < 1.0f);
+			for (const char* id: {"bq-next", "bq-right"}) Class(id, "disabled", x + row->GetClientWidth() >= row->GetScrollWidth() - 1.0f);
+		}
+	}
 	if (detail && (hidden || ProfileString("buildcard") == "off")) HideDetail();
 	PortLeavesTest(dt);
 	DragWatch();

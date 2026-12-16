@@ -3,6 +3,7 @@
 // start-up camera switches are past, and at game frame 1 the view glides to the player's commander. A wheel turn before then
 // cancels the glide; a test run keeps the camera where its case puts it.
 
+#include <algorithm>
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/KT1Register.h"
@@ -18,7 +19,7 @@ constexpr char NAME[] = "InputStart";
 constexpr int HELD = 5;                   // DESIGN: the frame after the start-up camera switches
 constexpr int GIVE_UP = 90;               // DESIGN: frames
 constexpr float GLIDE = 1.5f;             // DESIGN: seconds
-constexpr float SHARE = 0.55f;            // DESIGN (2026-11-12): of the zoom range
+constexpr float OPENING_WIDTH = 40.0f;    // PARITY: measured visible width at the opening commander, in map units
 
 class InputStart final: public HudKit::Panel {
 public:
@@ -80,12 +81,12 @@ private:
 			break;
 		}
 		const auto camera = M::CameraState();
-		const auto least = Field(camera, "dMin"), most = Field(camera, "dMax");
+		const auto least = Field(camera, "zoomMin"), most = Field(camera, "zoomMax");
 		const auto at = unit < 0 ? std::nullopt : HudSites::Place(L, unit);
 		if (!at || !least || !most) return;
-		const float dist = *least * std::pow(*most / *least, SHARE);
-		Input::SetCamera({{"px", at->x}, {"pz", at->z}, {"dist", dist}, {"track", 0.0f}}, GLIDE);
-		Call("Spring.Echo", {"[CAMSTART] zoom to commander " + std::to_string(unit) + " at dist " + HudKit::Number(dist, "%.0f") + ", game frame " + std::to_string(frame)});
+		const float width = std::clamp(OPENING_WIDTH, *least, *most);
+		Input::SetCamera({{"px", at->x}, {"pz", at->z}, {"zoom", width}, {"track", 0.0f}}, GLIDE);
+		Call("Spring.Echo", {"[CAMSTART] zoom to commander " + std::to_string(unit) + " at width " + HudKit::Number(width, "%.0f") + ", game frame " + std::to_string(frame)});
 	}
 
 	bool glide = true, done = false, glided = false, cancelled = false, over = false;

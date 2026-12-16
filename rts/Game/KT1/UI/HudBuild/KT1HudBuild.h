@@ -118,6 +118,7 @@ private:
 	bool OpenType(int type);
 	bool OpenTier(int tier);
 	void TurnPage(int d);
+	void ScrollChoices(int delta);
 	void Denied() { Call("WG.sound.UI", {std::string("denied")}); }
 	bool BuildKeys();
 	void NextType();
@@ -132,9 +133,9 @@ private:
 	int Query(const std::string& name);
 
 	std::optional<int> type, tier;
-	static constexpr int barSize = Core::HudBuild::PAGE_SIZE;
+	int barSize = 1, firstCell = 0, lastStart = 0;
 	Core::HudBuild::Usable usable{};
-	int page = 1, pages = 1, lastTierCount = 0;
+	int lastTierCount = 0;
 	Keys keys = Keys::Off;
 	bool dirty = true, textOrModal = false, shown = false, dragging = false, altReplace = false, liveShown = false, keysShown = false;
 	bool detail = false, decorated = false, answered = false;
@@ -149,10 +150,9 @@ private:
 	float progress = 0;
 	std::vector<Item> cells;
 	std::vector<QueueCell> queue;                      // index from 1 less one
-	std::optional<std::string> lastTabs, lastTiers, lastGrid, lastPager, lastQueue, lastControls;
+	std::optional<std::string> lastTabs, lastTiers, lastGrid, lastQueue, lastControls;
 	std::vector<Template> templates;
 	bool canSaveQueue = false;
-	bool queueAll = false;               // UI-T11: every queued group shown
 	Core::HudBuild::Upgrades upgrades;
 	struct Replacement {
 		std::string name;

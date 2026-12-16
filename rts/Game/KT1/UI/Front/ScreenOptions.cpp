@@ -222,15 +222,11 @@ private:
 		set("uiscale", preset->ui);
 		set("iconscale", preset->icon);
 	}
-	void Step(size_t i, int by) {
-		if (i >= rows.size()) return;
+	void Choose(size_t i, const Value& value) {
 		const auto& r = rows[i];
-		const int n = static_cast<int>(r.values.size());
-		int at = 0;
-		for (int k = 0; k < n; ++k) if (r.values[k] == copy[r.id]) at = k;
-		const int next = n > 0 ? std::clamp(at + by, 0, n - 1) : 0;
-		if (n > 0) copy[r.id] = r.values[next];
-		if (r.id == "layout" && at != next) LayoutScales(copy[r.id], false);
+		const bool changed = copy[r.id] != value;
+		copy[r.id] = value;
+		if (r.id == "layout" && changed) LayoutScales(value, false);
 		if (r.id == "v_monitor" || r.id == "v_res" || r.id == "v_display") DisplayChoices(r.id);
 		static constexpr const char* OF_PRESET[] = {"v_shadows", "v_aa", "v_tracks", "v_fx", "v_decals", "v_groundshade", "v_lod", "v_texture", "v_water", "v_shots"};
 		for (const char* id: OF_PRESET) if (r.id == id) copy["v_preset"] = Value("Custom");
@@ -242,17 +238,18 @@ private:
 		}
 		Render();
 	}
-	std::string Stepper(size_t i) {
+	std::string Picker(size_t i) {
 		const auto& r = rows[i];
-		const auto id = "op" + std::to_string(i + 1);
-		host.screen.On(id + "-dn", [this, i] { Step(i, -1); });
-		host.screen.On(id + "-up", [this, i] { Step(i, 1); });
+		DropSpec d;
+		d.values = r.values;
+		d.cur = copy[r.id];
+		d.wrap = false;
+		d.show = [this, i](const Value& v) { return Shown(rows[i], v); };
+		d.pick = [this, i](const Value& v) { Choose(i, v); };
 		return "<div class=\"th-row op-row\"><div class=\"th-text op-label\">" + Esc(r.restart ? T("options.next_start", One(r.label)) : r.label)
-			+ "</div><div class=\"th-drop op-ctl\"><div class=\"arr\" id=\"" + id + "-dn\">&lt;</div><div class=\"arr r\" id=\"" + id + "-up\">&gt;</div><div class=\"val\">"
-			+ Esc(Shown(r)) + "</div></div></div>";
+			+ "</div><div class=\"op-ctl\">" + th.Drop(host.screen, "op" + std::to_string(i + 1), std::move(d)) + "</div></div>";
 	}
-	std::string Shown(const OptionRow& r) {
-		const auto& v = copy[r.id];
+	static std::string Shown(const OptionRow& r, const Value& v) {
 		if (r.id == "palette") for (const char* k: {"match", "cbsafe", "protan", "deutan", "tritan"}) if (v == Value(k)) return T(std::string("options.access.palette_") + k);
 		if (r.id == "textsize" && v == Value("normal")) return T("options.access.text_100");
 		if (r.id == "textsize" && v == Value("large")) return T("options.access.text_115");
@@ -291,7 +288,7 @@ private:
 			if (rows[i].id == "v_refresh" && copy["v_display"].Str() != "Fullscreen") continue;
 			any = true;
 			if (!rows[i].head.empty()) t += Heading(rows[i].head);
-			t += Stepper(i);
+			t += Picker(i);
 		}
 		return any ? t : t + Heading(T("options.empty"));
 	}
@@ -327,6 +324,7 @@ private:
 	// in a match the page is a bounded panel over a dimmed view of the game (owner 2026-10-28)
 	void Render() {
 		th.Begin();
+		th.KeepScroll("fe-opt-list", tab);
 		std::string t = host.overlay ? "<div class=\"th-scrim th\" id=\"op-root\"><div class=\"th-modal\">" : "<div class=\"th-screen th\" id=\"op-root\">";
 		t += "<div class=\"op-headbar\"><span class=\"th-h1\">" + TE("options.title") + "</span><span class=\"th-brand op-brand\">" + TE("options.brand")
 			+ "</span></div><div class=\"th-glass op-main\"><div class=\"th-tabs\">" + Tabs() + "</div><div class=\"op-list\" id=\"fe-opt-list\">";

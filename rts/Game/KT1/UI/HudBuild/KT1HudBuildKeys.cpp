@@ -2,6 +2,7 @@
 // U07: the build panel's keys and the widget's events.
 
 #include "KT1HudBuild.h"
+#include <algorithm>
 
 #include "lib/lua/include/LuaInclude.h"
 
@@ -39,14 +40,14 @@ bool HudBuild::OpenType(int t) {
 	if (t == B::SELECTION) keys = Keys::Off;
 	type = t;
 	tier.reset();
-	page = 1;
+	firstCell = 0;
 	dirty = true;
 	return true;
 }
 bool HudBuild::OpenTier(int t) {
 	if (!type || type == B::SELECTION || t < 0 || t >= B::TIERS || usable[*type][t] == 0) return false;
 	tier = t;
-	page = 1;
+	firstCell = 0;
 	dirty = true;
 	return true;
 }
@@ -56,7 +57,7 @@ void HudBuild::NextType() {
 	for (int k = 1; k <= B::TYPES; ++k) if (OpenType((from + k) % B::TYPES)) return;
 }
 bool HudBuild::PickItem(int n, bool shift) {      // the n-th cell of the shown page; keys go off after a pick unless Shift is held
-	const int i = (page - 1) * barSize + n;
+	const int i = firstCell + n;
 	if (n > barSize || i > static_cast<int>(cells.size()) || cells[i - 1].kind == Item::Kind::Arrow) return false;
 	ClickItem(Item(cells[i - 1]), 0, 0);
 	if (!shift) keys = Keys::Off;
@@ -77,9 +78,10 @@ void HudBuild::Number(int d, bool shift) {
 	}
 }
 void HudBuild::TurnPage(int d) {
-	const int np = std::max(1, std::min(pages, page + d));
-	if (np == page) return;
-	page = np;
+	ScrollChoices(d * barSize);
+}
+void HudBuild::ScrollChoices(int delta) {
+	firstCell = std::clamp(firstCell + delta, 0, lastStart);
 	dirty = true;
 }
 bool HudBuild::OriginalKey(int key, bool shift) {
@@ -95,7 +97,7 @@ bool HudBuild::OriginalKey(int key, bool shift) {
 	} else {
 		if (dirty) Rebuild();
 		keys = Keys::Items;
-		const int i = (page - 1) * barSize + got->item;
+		const int i = firstCell + got->item;
 		if (got->item <= barSize && i <= static_cast<int>(cells.size()) && cells[i - 1].kind != Item::Kind::Arrow) {
 			ClickItem(Item(cells[i - 1]), 0, 0);
 			if (!shift) keys = Keys::Off;
@@ -186,7 +188,7 @@ void HudBuild::Layout() {
 
 void HudBuild::SetFilter() {                      // the allowed definitions, comma-separated; none: no filter
 	filter.reset();
-	page = 1;
+	firstCell = 0;
 	dirty = true;
 	if (ArgNil(0)) return;
 	filter.emplace();
@@ -242,7 +244,7 @@ int HudBuild::Query(const std::string& name) {    // what still-Lua parts and th
 		if (keys == Keys::Off) lua_pushnil(L);
 		else lua_pushstring(L, keys == Keys::Types ? "cats" : keys == Keys::Tiers ? "tiers" : "items");
 	} else if (name == "page") {
-		lua_pushinteger(L, page);
+		lua_pushinteger(L, firstCell / barSize + 1);
 	} else if (name == "key") {
 		constexpr int BLOCKED = 4;                // DESIGN: the last argument's place
 		lua_pushboolean(L, Key(static_cast<int>(ArgNumber(0)), ArgBool(1), ArgBool(2), ArgBool(BLOCKED - 1), ArgBool(BLOCKED)));   // DESIGN: argument places
@@ -369,10 +371,10 @@ int HudBuild::Event(const std::string& name) {
 		else if (id == "other") {
 			if (!OpenType(B::UPGRADES) && OpenType(B::BUILD)) OpenTier(B::TEMPLATES);
 		} else for (int t = 0; t < B::TYPES; ++t) if (id == B::TYPE_ID[t]) OpenType(t);
-		page = 1;
+		firstCell = 0;
 		dirty = true;
 	} else if (name == "setpage") {
-		page = static_cast<int>(ArgNumber(0));
+		firstCell = (static_cast<int>(ArgNumber(0)) - 1) * barSize;
 		Rebuild();
 	} else if (name == "click") {
 		const int i = static_cast<int>(ArgNumber(0));

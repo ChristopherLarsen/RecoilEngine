@@ -19,7 +19,7 @@ namespace F = Core::Front;
 struct Entry { const char* id; const char* word; const char* target; };
 constexpr Entry ENTRIES[] = {{"mm-skirmish", "skirmish", "skirmish"}, {"mm-multi", "multiplayer", "lobby"}, {"mm-load", "load", "load"}, {"mm-replays", "replays", "replays"},
 	{"mm-tutorial", "tutorial", "tutorial"}, {"mm-showcase", "showcase", "showcase"}, {"mm-options", "options", "options"},
-	{"mm-extras", "extras", "extras"}, {"mm-credits", "credits", "credits"}, {"mm-licence", "licence", "licence"}, {"mm-quit", "quit", "quit"}};
+	{"mm-extras", "extras", "extras"}, {"mm-quit", "quit", "quit"}};
 constexpr int COUNT = static_cast<int>(std::size(ENTRIES));
 
 F::Slot Army(const std::string& kind, const std::string& side, int number) {
@@ -135,13 +135,28 @@ private:
 	}
 	void Render() {
 		th.Begin();
+		// Register controls in visual order so Tab starts at Skirmish on every compiler.
 		std::string t = "<div class=\"th-screen th\" id=\"mm-root\"><div class=\"mm-brand\"><div class=\"mm-logo\">" + TE("main.game_name")
-			+ "</div><div class=\"th-brand\">" + TE("main.tagline") + "</div></div>" + Menu() + "<div class=\"mm-side\">" + LobbyCard() + LastCard() + ProfileCard();
+			+ "</div><div class=\"th-brand\">" + TE("main.tagline") + "</div></div>";
+		t += Menu();
+		t += "<div class=\"mm-side\">";
 		t += RejoinCard();
-		t += "</div><div class=\"th-label mm-ver\" id=\"fe-ver\">" + Esc(Facts::BuildLine()) + "<br/>" + TE("main.stamp", One(Facts::GameVersion())) + "</div>"
+		t += LobbyCard();
+		t += LastCard();
+		t += ProfileCard();
+		// Retain direct access to both Extras pages as secondary actions.
+		t += "<div class=\"mm-links\">";
+		t += th.Btn("mm-credits", T("extras.credits"));
+		t += th.Btn("mm-licence", T("extras.licence"));
+		host.screen.On("mm-credits", [this] { host.Go("credits"); });
+		host.screen.On("mm-licence", [this] { host.Go("licence"); });
+		t += "</div><div class=\"mm-ver\" id=\"fe-ver\">" + Esc(Facts::BuildLine()) + "<br/>" + TE("main.stamp", One(Facts::GameVersion())) + "</div></div>"
 			+ Theme::Layer() + "</div>";
 		host.screen.Html(t);
 		th.Apply();
+		if (!th.focus.empty()) {
+			if (auto* e = host.El(th.focus)) e->ScrollIntoView(false);
+		}
 	}
 	// once, for a profile that finished the first run before the tutorial existed
 	void OfferTutorial() {

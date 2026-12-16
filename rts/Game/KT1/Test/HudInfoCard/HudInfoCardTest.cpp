@@ -93,12 +93,7 @@ KT1_CASE("HUD-INFO-04", "commands keep their places and overflow only the contex
 	KT1_CHECK(slots[0] == 13 && slots[1] == 5 && slots[2] == 1 && slots[5] == 6);
 	KT1_CHECK(slots[6] == 11 && slots[7] == 12);
 	KT1_CHECK(slots[3] != slots[4] && slots[11] >= 14);
-	KT1_CHECK(PageCount(slots) == 2);
-	for (int page = 0; page < 2; ++page) {
-		std::set<int> occupied;
-		for (int slot: slots) {
-			const int cell = VisibleCell(slot, page);
-			if (cell >= 0) KT1_CHECK(cell < 14 && occupied.insert(cell).second);
-		}
-	}
+	KT1_CHECK(HasOverflow(slots));
+	KT1_CHECK(!HasOverflow(Arrange({"move", "firestate", "repair"})));
+	KT1_CHECK(std::set<int>(slots.begin(), slots.end()).size() == slots.size());
 }

@@ -91,9 +91,9 @@ inline Rgb RgbOf(unsigned hex) {          // 0xRRGGBB
 // DESIGN (2026-11-10, UI-GAP-017 R2): one weight and dash a role, all distinct; the colours of the scheme in use and of the older one
 struct RingStyle { const char* role; float width; int on, period; unsigned now, old; };
 inline constexpr RingStyle RING_STYLES[] = {
-	{"direct", 1.6f, 0, 0, 0xFF8A1F, 0xFF4738}, {"indirect", 1.0f, 4, 6, 0xFFB866, 0xFF991A}, {"antiair", 1.0f, 1, 3, 0xF04BC8, 0xCCFF26},
-	{"antinaval", 1.3f, 5, 8, 0xD9772B, 0xFF59CC}, {"defence", 1.6f, 4, 6, 0xC9A86B, 0xFFE073}, {"build", 0.7f, 0, 0, 0xEBDCB2, 0x40FF8C},
-	{"radar", 1.3f, 0, 0, 0x33C8E0, 0x26E6FF}, {"sonar", 0.7f, 4, 6, 0x2EA0E0, 0x5973FF}, {"omni", 1.6f, 1, 3, 0xBFEFF5, 0xCC73FF},
+	{"direct", 1.6f, 0, 0, 0xFF5145, 0xFF4738}, {"indirect", 1.0f, 4, 6, 0xFFB866, 0xFF991A}, {"antiair", 1.0f, 1, 3, 0xF04BC8, 0xCCFF26},
+	{"antinaval", 1.3f, 5, 8, 0xD9772B, 0xFF59CC}, {"defence", 1.6f, 4, 6, 0xC9A86B, 0xFFE073}, {"build", 1.25f, 0, 0, 0xFFCF36, 0x40FF8C},
+	{"radar", 1.3f, 0, 0, 0xFFF580, 0x26E6FF}, {"sonar", 0.7f, 4, 6, 0x2EA0E0, 0x5973FF}, {"omni", 1.6f, 1, 3, 0xBFEFF5, 0xCC73FF},
 	{"stealth_radar", 0.7f, 1, 3, 0xC7A6F2, 0x9E9E9E}, {"stealth_sonar", 1.3f, 4, 6, 0x6A4FB0, 0x739EB3}, {"cloak_field", 1.6f, 5, 8, 0xE2D1FF, 0xF7F7F7},
 	{"jam", 0.7f, 5, 8, 0x9A6BFF, 0xFFF24D}};
 inline bool Dashed(const RingLook& look, int segment) { return look.period == 0 || segment % look.period < look.on; }   // segment from 0

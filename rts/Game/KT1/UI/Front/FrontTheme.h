@@ -15,6 +15,7 @@ struct DropSpec {
 	std::function<void(const Value&)> pick;
 	bool disabled = false;
 	std::string style;
+	bool wrap = true;                    // cyclic in setup, clamped in Options
 };
 
 class Theme {
@@ -24,6 +25,7 @@ public:
 	std::string focus, menu;            // the focused control, the dropdown whose list is open; empty: none
 
 	void Reset() { focus.clear(), menu.clear(), pending = false; }
+	void KeepScroll(const std::string& list, const std::string& tab);
 	void Begin();                       // a new render
 	std::string Btn(const std::string& id, const std::string& text, const std::string& cls = {});
 	std::string Chip(const std::string& id, const std::string& text, bool on);
@@ -52,6 +54,9 @@ private:
 	int marked = 1;                     // the marked item of the open list, from 1
 	bool pending = false;
 	std::string placed;
+	struct Scroll { std::string tab; float top; };
+	std::map<std::string, Scroll> scrolls;
+	bool restoreList = false, revealItem = false;
 };
 
 } // namespace KT1::Front

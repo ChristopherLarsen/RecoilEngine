@@ -89,7 +89,8 @@ protected:
 			Class("clockbar", "idle", !now);
 		}
 		const float speed = M::WantedSpeed();
-		if (since >= REFRESH || speed != shown) Draw();
+		// Track the simulation second, including fast-forward and replay seeks.
+		if (static_cast<int>(M::Seconds()) != lastSecond || since >= REFRESH || speed != shown) Draw();
 		centred += dt;
 		if (centred < CENTRE) return;
 		centred = 0.0f;
@@ -168,6 +169,7 @@ private:
 		shown = M::WantedSpeed();
 		const auto input = ReadHudClockbar(L, MayChange());
 		if (!input) return;
+		lastSecond = static_cast<int>(input->seconds);
 		const auto out = C::Project(*input);
 		HudKit::Text("cb-clock", Core::HudKit::Fmt("%02d:%02d", out.minutes, out.seconds));
 		if (auto* clock = HudKit::El("cb-clock")) {
@@ -179,6 +181,8 @@ private:
 			}
 		}
 		HudKit::Text("cb-speed", HudKit::Number(out.speed, "%.1f") + "x");
+		if (auto* speed = HudKit::El("cb-speed"))
+			speed->SetAttribute("tip", "Game speed " + HudKit::Number(input->actual, "%.1f") + "x / requested " + HudKit::Number(input->requested, "%.1f") + "x");
 		Class("cb-speed", "lag", out.lag);
 		Class("clockbar", "fixed", out.fixed);
 		Class("cb-slower", "off", out.fixed);
@@ -216,6 +220,7 @@ private:
 	C::Pending pending;
 	std::map<std::string, float> shift;   // pixels
 	std::optional<bool> over;
+	int lastSecond = -1;
 	float shown = -1.0f, since = REFRESH, centred = CENTRE;
 };
 
