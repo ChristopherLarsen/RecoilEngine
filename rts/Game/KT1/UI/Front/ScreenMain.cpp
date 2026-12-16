@@ -60,7 +60,7 @@ public:
 		}
 		if (th.Key(key, shift)) return true;
 		if (key == Key::ESC) {               // the root has nothing to go back to: Esc asks to leave (26-007)
-			Leave();
+			RequestQuit();
 			return true;
 		}
 		if (key != Key::ENTER) return false;
@@ -85,12 +85,12 @@ private:
 	void Choose(const std::string& target) {
 		if (target == "tutorial") host.Confirm(T("tut.menu.title"), T("tut.menu.confirm"), T("tut.menu.start"), [this] { StartTutorial(host); });
 		else if (target == "showcase") StartShowcase(host);
-		else if (target == "quit") Leave();
+		else if (target == "quit") RequestQuit();
 		else if (target == "load") files.LoadDialog();
 		else host.Go(target);
 	}
-	// Quit asks, unless the player turned the question off
-	void Leave() {
+	// Screen::Leave is also called on navigation. Only explicit Quit and Escape ask to exit.
+	void RequestQuit() {
 		if (HudProfile::Flag("quickexit")) host.Quit();
 		else host.Confirm(T("main.quit"), T("main.quit_text"), T("main.quit"), [this] { host.Quit(); });
 	}
