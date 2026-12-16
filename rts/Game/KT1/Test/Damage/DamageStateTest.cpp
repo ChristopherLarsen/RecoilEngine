@@ -188,13 +188,33 @@ KT1_CASE("DMG-BOMBER-OWN", "a strategic bomber takes nothing from its own team's
 	KT1_CHECK(Chain(s, d, Params(30), H(1, TANK, 0, 50, RIFLE, 10, 2), 0, w).damage > 0);
 }
 
-KT1_CASE("DMG-CMB-006-R2", "an allied attacker's hit is refused unless the weapon has friendly fire; the firer itself is not refused") {
+KT1_CASE("DMG-CMB-006-R2", "an allied attacker's hit is refused unless the weapon has friendly fire; a self hit is governed separately") {
 	DamageState s; s.Init(64); DamageDefs d = Defs(); FakeWorld w;
 	w.units[1] = {}; w.units[2] = {}; w.units[2].team = 1;
 	KT1_CHECK(Chain(s, d, Params(30), H(1, TANK, 0, 50, RIFLE, 9, 2), 0, w).rules & RULE_FRIENDLY);
 	KT1_CHECK(!(Chain(s, d, Params(30), H(2, TANK, 1, 50, RIFLE, 10, 2), 0, w).rules & RULE_FRIENDLY));   // attacker == unit
 	d.weapons[RIFLE].friendlyFire = true;
 	KT1_CHECK(Chain(s, d, Params(30), H(1, TANK, 0, 50, RIFLE, 11, 2), 0, w).damage > 0);
+}
+
+KT1_CASE("DMG-CMB-006-R3", "08-054: self damage is separate from friendly fire for direct, splash and delayed effects") {
+	for (const bool self: {false, true}) {
+		DamageState s; s.Init(64); DamageDefs d = Defs(); FakeWorld w;
+		const DamageParams p = Params(30);
+		w.units[1] = {}; w.units[1].hp = 1000;
+		for (const int id: {PLAIN, BOMB, FIRE}) {
+			d.weapons[id].friendlyFire = !self;
+			d.weapons[id].selfDamage = self;
+		}
+		const float at[3] = {};
+		KT1_CHECK(Chain(s, d, p, H(1, TANK, 0, 6, PLAIN, 9, 1), 0, w).damage == (self ? 6.0f : 0.0f));
+		RunDotPulses(s, d, 30, w);
+		KT1_CHECK(w.adds.size() == (self ? 2u : 0u));
+		KT1_CHECK(SplashExplosion(s, d, p, BOMB, at, 1, w) == (self ? 1 : 0));
+		KT1_CHECK(PatternImpact(s, d, p, FIRE, at, 1, 0));
+		RunPatternPulses(s, d, 60, w);
+		KT1_CHECK(w.adds.size() == (self ? 7u : 0u));
+	}
 }
 
 KT1_CASE("DMG-CMB-006-R5", "a point shot adds its initial damage on the first hit only; an area shot once per unit") {

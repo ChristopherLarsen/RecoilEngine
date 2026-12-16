@@ -149,6 +149,7 @@ HitResult DamageRules(DamageState& state, const DamageDefs& defs, const DamagePa
 	float damage = hit.damage;
 	uint8_t rules = RULE_NONE;
 	if (w != nullptr) {
+		if (hit.attacker == hit.unit && !w->selfDamage) return Zero(hit, RULE_NO_DAMAGE);   // CMB-006 R3
 		if (hit.attacker != NONE && hit.attacker != hit.unit && world.ValidUnit(hit.attacker) && !w->friendlyFire
 			&& world.Allied(world.UnitTeam(hit.attacker), hit.unitTeam))
 			return Zero(hit, RULE_FRIENDLY);                                                  // CMB-006 R2
@@ -252,7 +253,7 @@ int32_t SplashExplosion(DamageState& state, const DamageDefs& defs, const Damage
 		if (!world.Position(v, p)) continue;
 		const float dx = p[0] - pos[0], dz = p[2] - pos[2];
 		const float d = std::sqrt(dx * dx + dz * dz) / params.elmosPerMu;
-		if (d <= w->splashRadiusMu && v != attacker) {                                         // the edge counts as inside
+		if (d <= w->splashRadiusMu && (v != attacker || w->selfDamage)) {                                         // the edge counts as inside
 			state.inSplash = true;
 			world.AddDamage(v, full, attacker, weaponDef);
 			state.inSplash = false;
@@ -427,7 +428,7 @@ void RunDotPulses(DamageState& state, const DamageDefs& defs, int32_t step, Worl
 			for (const int32_t v : units)
 				if (v != p.attacker || (w != nullptr && w->selfDamage))                  // CMB-006 R3: never the firing unit
 					world.AddDamage(v, p.amount, p.attacker, p.weaponDef);
-		} else if (world.ValidUnit(p.unit) && !world.DeadUnit(p.unit)) {            // a single target: stops if gone
+		} else if (world.ValidUnit(p.unit) && !world.DeadUnit(p.unit) && (p.unit != p.attacker || (w && w->selfDamage))) {            // a single target: stops if gone
 			world.AddDamage(p.unit, p.amount, p.attacker, p.weaponDef);
 		}
 		state.inDot = false;
@@ -572,9 +573,11 @@ void RunPatternPulses(DamageState& state, const DamageDefs& defs, int32_t step, 
 		units.clear();
 		world.FollowUpShield(p.weaponDef, p.pos, p.radius, p.amount, p.attacker);    // CMB-022 v4 R3, R4
 		world.UnitsInCylinder(p.pos[0], p.pos[2], p.radius, units);
-		for (const int32_t v : units) world.AddDamage(v, p.amount, p.attacker, p.weaponDef);
-		state.inStage = false;
 		const WeaponRules* w = defs.Weapon(p.weaponDef);
+		for (const int32_t v : units)
+			if (v != p.attacker || (w != nullptr && w->selfDamage))
+				world.AddDamage(v, p.amount, p.attacker, p.weaponDef);
+		state.inStage = false;
 		if (w != nullptr && (w->pattern == Pattern::Incendiary || w->pattern == Pattern::TwoStage)) {   // R4: the second stage's area look too
 			DotTick t;
 			t.unit = NONE;
