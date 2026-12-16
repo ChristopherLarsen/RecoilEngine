@@ -119,9 +119,10 @@ inline void MatchKeys(Config& cfg) {
 	}
 	// The legacy registry has no Recall command. Keep it out of the
 	// regular share and signal the departure separately to Relations.
-	if (cfg.Option("disconnect_command") == "recall") {
+	const auto command = cfg.Option("disconnect_command");
+	if (command == "recall" || command == "delayed") {
 		o["disconnect_command"] = Value("keep");
-		o["disconnect_recall"] = Value(1);
+		o["disconnect_recall"] = Value(command == "delayed" ? 2 : 1);
 	}
 	// 15-041: the match registry stores presence separately from allegiance.
 	if (cfg.Option("civilian_alliance") == "removed") {

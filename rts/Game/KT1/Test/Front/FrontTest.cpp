@@ -152,6 +152,11 @@ KT1_CASE("FRONT-DISCONNECT-COMMAND", "the commander option round-trips without i
 	KT1_CHECK(s.cfg.Option("disconnect_command") == "keep" && s.cfg.Option("disconnect_recall") == "1");
 	for (const auto& row : SkirmishOptions(false)) if (row.key == "disconnect_command")
 		KT1_CHECK(MatchValue(row, {{"opt_disconnect_command", "keep"}, {"opt_disconnect_recall", "1"}}) == "recall");
+	s.SetOption("disconnect_command", Value("delayed"));
+	MatchKeys(s.cfg);
+	KT1_CHECK(s.cfg.Option("disconnect_recall") == "2" && s.cfg.Option("disconnect_command") == "keep");
+	for (const auto& row : SkirmishOptions(false)) if (row.key == "disconnect_command")
+		KT1_CHECK(MatchValue(row, {{"opt_disconnect_recall", "2"}}) == "delayed");
 }
 
 KT1_CASE("FRONT-CIVILIANS", "civilian removal uses the presence switch and suppresses structure reveal") {
