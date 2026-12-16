@@ -195,6 +195,15 @@ KT1_CASE("HUD-PANELS-RECLAIM-CELLS", "18-093: large views keep moving centroids 
 	for (std::size_t i = 0; i < small.size() && i < large.size(); ++i)
 		KT1_CHECK(large[i].metal == small[i].metal && large[i].x == small[i].x && large[i].y == small[i].y);
 }
+KT1_CASE("HUD-PANELS-CURSOR-SHARE", "24-081/082: live observers follow the selected army and ignore off-map or malformed samples") {
+	KT1_CHECK(CanFollow(true, false, true, 2, 3) && CanFollow(true, false, false, 2, 2));
+	KT1_CHECK(!CanFollow(true, true, true, 2, 3) && !CanFollow(false, false, true, 2, 3));
+	KT1_CHECK(!CanFollow(true, false, false, 2, 3));
+	const auto cursor = ParseCursor("kt1cur:34:999", 2, 1000, 1000, 4);
+	KT1_CHECK(cursor && cursor->player == 2 && cursor->cx == 34 && cursor->cz == 999 && cursor->at == 4);
+	for (const auto* bad: {"kt1cur:1:1000", "kt1cur:-1:2", "kt1cur:1:2:3", "kt1cur:1:2abc", "kt1cur::0"})
+		KT1_CHECK(!ParseCursor(bad, 2, 1000, 1000, 4));
+}
 KT1_CASE("HUD-PANELS-CAMSHARE", "camera sends due when moved and as a heartbeat, unseen cameras drop, the drawn focus glides, off-view points are outside, the message round-trips") {
 	KT1_CHECK(!Due(0.20f, 0.0f, true) && Due(0.21f, 0.0f, true));
 	KT1_CHECK(!Due(2.04f, 0.0f, false) && Due(2.05f, 0.0f, false));

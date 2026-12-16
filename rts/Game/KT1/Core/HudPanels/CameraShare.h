@@ -27,6 +27,26 @@ constexpr float CAM_MAP_RING = 150.5f;      // DESIGN: elmos on the overview map
 
 struct CamView { int player = 0; float x = 0, z = 0, dist = 0, at = 0, cx = 0, cz = 0; };   // focus, when seen, the drawn focus
 
+inline bool CanFollow(bool observer, bool replay, bool fullView, int focusTeam, int senderTeam) {
+	return observer && !replay && senderTeam >= 0 && (fullView || focusTeam == senderTeam);
+}
+inline bool InsideMap(float x, float z, float width, float depth) {
+	return x >= 0 && z >= 0 && x < width && z < depth;
+}
+inline std::optional<CamView> ParseCursor(std::string_view text, int player, float width, float depth, float now) {
+	constexpr std::string_view PREFIX = "kt1cur:";
+	if (!text.starts_with(PREFIX)) return {};
+	const char* end = text.data() + text.size();
+	int x = 0, z = 0;
+	const auto first = std::from_chars(text.data() + PREFIX.size(), end, x);
+	if (first.ec != std::errc{} || first.ptr == end || *first.ptr != ':') return {};
+	const auto last = std::from_chars(first.ptr + 1, end, z);
+	if (last.ec != std::errc{} || last.ptr != end) return {};
+	const float px = static_cast<float>(x), pz = static_cast<float>(z);
+	if (!InsideMap(px, pz, width, depth)) return {};
+	return CamView{player, px, pz, 0, now, px, pz};
+}
+
 inline bool Due(float now, float lastAt, bool changed) {
 	return now - lastAt >= (changed ? CAM_SEND_EVERY : CAM_HEARTBEAT);
 }

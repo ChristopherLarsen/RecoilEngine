@@ -26,7 +26,6 @@ namespace S = Core::HudSession;
 constexpr char NAME[] = "HudConnection";
 constexpr float REFRESH = 0.5f;       // DESIGN: seconds, as the Lua
 constexpr float SHARE_EVERY = 0.2f;   // DESIGN: seconds between two mouse positions sent to observers (24-081)
-constexpr float CURSOR_LIFE = 3.0f;   // DESIGN: seconds a still mouse stays drawn
 
 class HudConnection final: public HudKit::Panel {
 public:
@@ -104,7 +103,6 @@ protected:
 	}
 
 private:
-	struct Cursor { float x = 0, z = 0, at = 0; };
 	struct CamArrow { float x = 0, y = 0; C::CamView view; };
 
 	// a player's mouse on the ground, to observers alone, a few times a second while it moves; profile shareMouse = false: not sent
@@ -115,11 +113,17 @@ private:
 		if (HudMatch::Spectating() || HudMatch::Replay() || ProfileIs("shareMouse", false)) return;
 		const auto mouse = Input::Mouse();
 		const auto at = Input::GroundAt(mouse.x, mouse.y);
-		if (!at) return;
+		const auto map = Input::MapSize();
+		if (!at || !C::InsideMap(at->x, at->z, map.x, map.z)) {
+			sent.clear();
+			return;
+		}
 		char text[48];                    // DESIGN: the message's length
 		std::snprintf(text, sizeof(text), "kt1cur:%d:%d", static_cast<int>(at->x), static_cast<int>(at->z));
-		if (sent == text) return;
+		const float now = HudKit::Now();
+		if (sent == text && !C::Due(now, cursorSentAt, false)) return;
 		sent = text;
+		cursorSentAt = now;
 		Call("Spring.SendLuaUIMsg", {sent, std::string("spectators")});
 	}
 	// a player's camera focus and distance, to observers alone, often while it moves and as a heartbeat standing still; profile shareCamera = false: not sent, never in a replay
@@ -145,10 +149,21 @@ private:
 	bool CamShown() const {
 		return HudMatch::Spectating() && !HudMatch::Replay() && !ProfileIs("showCameras", false);
 	}
+	bool CursorShown() const {
+		return HudMatch::Spectating() && !HudMatch::Replay() && ProfileIs("showCursors", true);
+	}
+	static bool CanFollow(const HudPlayer& who) {
+		return who.active && !who.spectator && who.id != HudMatch::MyPlayer()
+			&& C::CanFollow(HudMatch::Spectating(), HudMatch::Replay(), HudMatch::FullView(), HudMatch::MyTeam(), who.team);
+	}
+	static bool CanFollow(int player) {
+		const auto who = HudMatch::Player(player);
+		return who && CanFollow(*who);
+	}
 	static std::optional<HudDraw::Rgba> CamColour(int player, float alpha) {
 		constexpr float FULL = 255.0f;   // DESIGN: bytes
 		const auto who = HudMatch::Player(player);
-		if (!who || who->spectator) return std::nullopt;
+		if (!who || !CanFollow(*who)) return std::nullopt;
 		const auto army = HudMatch::Army(who->team);
 		if (!army) return std::nullopt;
 		return HudDraw::Rgba{static_cast<float>(army->rgb[0]) / FULL, static_cast<float>(army->rgb[1]) / FULL, static_cast<float>(army->rgb[2]) / FULL, alpha};
@@ -157,8 +172,7 @@ private:
 		if (message.starts_with("kt1cam:")) {
 			auto view = C::ParseCam(message, player);
 			if (!view) return 0;
-			const auto sender = HudMatch::Player(player);
-			if (HudMatch::Spectating() && !HudMatch::Replay() && player != HudMatch::MyPlayer() && sender && !sender->spectator) {
+			if (CanFollow(player)) {
 				const auto found = cameras.find(player);
 				if (found != cameras.end()) {   // keep the drawn focus gliding from where it is
 					view->cx = found->second.cx;
@@ -170,27 +184,41 @@ private:
 			lua_pushboolean(L, true);
 			return 1;
 		}
-		int x = 0, z = 0;
-		if (std::sscanf(message.c_str(), "kt1cur:%d:%d", &x, &z) != 2) return 0;   // DESIGN: two coordinates
-		if (HudMatch::Spectating()) cursors[player] = {static_cast<float>(x), static_cast<float>(z), HudKit::Now()};
+		if (!message.starts_with("kt1cur:")) return 0;
+		if (CursorShown() && CanFollow(player)) {
+			const auto map = Input::MapSize();
+			if (auto view = C::ParseCursor(message, player, map.x, map.z, HudKit::Now())) {
+				const auto old = cursors.find(player);
+				if (old != cursors.end() && C::Live(old->second, view->at)) {
+					view->cx = old->second.cx;
+					view->cz = old->second.cz;
+				}
+				cursors[player] = *view;
+			}
+		}
 		lua_pushboolean(L, true);
 		return 1;
 	}
 	void Cursors() {
-		if (!HudMatch::Spectating()) return;
+		if (!HudMatch::Spectating() || HudMatch::Replay()) {
+			cursors.clear();
+			cameras.clear();
+			return;
+		}
 		if (cursors.empty() && cameras.empty()) return;
-		constexpr float FULL = 255.0f, ALPHA = 0.9f, RADIUS = 20.0f, WIDTH = 2.0f;   // DESIGN: the ring
+		constexpr float ALPHA = 0.9f, RADIUS = 20.0f, WIDTH = 2.0f;   // DESIGN: the ring
 		constexpr float CAM_RADIUS = 35.0f;                                          // DESIGN: elmos, the camera ring
 		constexpr int PARTS = 12;                                                    // DESIGN
 		const float now = HudKit::Now();
 		const bool showCameras = CamShown();
 		HudScene::DepthTest(false);
-		for (const auto& [id, c]: cursors) {
-			const auto player = HudMatch::Player(id);
-			if (!player || player->spectator || now - c.at > CURSOR_LIFE) continue;
-			const auto army = HudMatch::Army(player->team);
-			if (!army) continue;
-			HudScene::GroundCircle({army->rgb[0] / FULL, army->rgb[1] / FULL, army->rgb[2] / FULL, ALPHA}, WIDTH, {c.x, 0.0f, c.z}, RADIUS, PARTS);
+		if (!CursorShown()) cursors.clear();
+		std::erase_if(cursors, [&](const auto& entry) { return !C::Live(entry.second, now) || !CanFollow(entry.first); });
+		for (auto& [id, cursor]: cursors) {
+			const auto colour = CamColour(id, ALPHA);
+			if (!colour) continue;
+			C::StepToward(cursor);
+			HudScene::GroundCircle(*colour, WIDTH, {cursor.cx, 0.0f, cursor.cz}, RADIUS, PARTS);
 		}
 		if (showCameras) {
 			std::erase_if(cameras, [&](const auto& entry) { return !C::Live(now, entry.second.at); });
@@ -206,6 +234,17 @@ private:
 	}
 	void CamScreen() {
 		arrows.clear();
+		if (!cursors.empty() && CursorShown()) {
+			const auto view = HudKit::ViewSize();
+			for (const auto& [id, cursor]: cursors) {
+				const auto who = HudMatch::Player(id);
+				const auto colour = CamColour(id, 1.0f);
+				if (!who || !colour || !C::Live(cursor, HudKit::Now())) continue;
+				const auto at = HudScene::OnScreen({cursor.cx, HudUnits::Height(cursor.cx, cursor.cz), cursor.cz});
+				if (!C::Outside(at.x, at.y, at.z, view.width, view.height))
+					HudDraw::Text(who->name, at.x, at.y - C::CAM_LABEL_LIFT * Scale(), C::CAM_LABEL_FONT * Scale(), *colour, HudDraw::Align::Centre);
+			}
+		}
 		if (!CamShown() || cameras.empty()) return;
 		constexpr float BACK = -0.7f, SIDE = 0.6f, DEGREES = 180.0f / std::numbers::pi_v<float>;   // DESIGN: the arrowhead, as HudOverlays
 		const float now = HudKit::Now();
@@ -243,6 +282,7 @@ private:
 		if (ArgNumber(BUTTON) != 1.0f || !CamShown()) return false;
 		const float reach = C::CAM_CLICK_REACH * Scale();
 		for (const auto& a: arrows) {
+			if (!CanFollow(a.view.player) || !C::Live(a.view, HudKit::Now())) continue;
 			if (std::hypot(a.x - ArgNumber(X), a.y - ArgNumber(Y)) > reach) continue;
 			Call("Spring.SetCameraTarget", {a.view.x, HudUnits::Height(a.view.x, a.view.z), a.view.z, ProfileIs("reducemotion", true) ? 0.0f : C::CAM_GLIDE});
 			return true;
@@ -302,7 +342,8 @@ private:
 	bool shown = false;
 	float since = 0.0f, sinceShare = 0.0f;
 	std::string sent;
-	std::map<int, Cursor> cursors;
+	float cursorSentAt = 0.0f;
+	std::map<int, C::CamView> cursors;
 	std::map<int, C::CamView> cameras;
 	std::vector<CamArrow> arrows;   // drawn this frame
 	float lastCamAt = 0.0f;
