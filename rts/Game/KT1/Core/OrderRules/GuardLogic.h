@@ -131,9 +131,17 @@ bool HoldsSpot(float ux, float uz, float radius, float sx, float sz, float cargo
 template<class Fits>
 bool ShortDropSpot(float x, float z, float stride, Fits fits) {
 	if (fits(x, z)) return true;
+	// A model's radius may extend just past the requested gap. Check a half
+	// stride before moving a whole diameter, and the four sides before corners.
+	const auto sides = [&](float step) {
+		return fits(x, z - step) || fits(x + step, z) || fits(x, z + step) || fits(x - step, z);
+	};
+	if (sides(stride * 0.5f)) return true;
 	constexpr int rings = 2;   // DESIGN: a local adjustment, never a search across the map
 	for (int r = 1; r <= rings; ++r) {
+		if (sides(stride * r)) return true;
 		for (int n = -r; n < r; ++n) {
+			if (n == 0) continue;
 			if (fits(x + stride * n, z - stride * r) || fits(x + stride * r, z + stride * n) ||
 				fits(x - stride * n, z + stride * r) || fits(x - stride * r, z - stride * n))
 				return true;

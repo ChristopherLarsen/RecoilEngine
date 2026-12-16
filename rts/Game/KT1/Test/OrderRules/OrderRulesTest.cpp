@@ -214,6 +214,13 @@ KT1_CASE("ORDR-UNLOAD-BATCH", "03-114 a second passenger avoids the first and a 
 	int visits = 0;
 	KT1_CHECK(ShortDropSpot(90, 100, 10, [&](float x, float z) { ++visits; return x == 90 && z == 100; }));
 	KT1_CHECK_EQ(visits, 1);
+	// A parked unit at the target overlaps a nominal 16-elmo gap by nine elmos.
+	float dropX = 0, dropZ = 0;
+	KT1_CHECK(ShortDropSpot(84, 100, 25, [&](float x, float z) {
+		dropX = x; dropZ = z;
+		return !HoldsSpot(x, z, 12.5f, 100, 100, 12.5f);
+	}));
+	KT1_CHECK(dropX == 71.5f && dropZ == 100);
 	KT1_CHECK(ShortDropSpot(90, 100, 10, [](float x, float z) { return x == 90 && z == 110; }));
 	KT1_CHECK(!ShortDropSpot(90, 100, 10, [](float, float) { return false; }));
 }
