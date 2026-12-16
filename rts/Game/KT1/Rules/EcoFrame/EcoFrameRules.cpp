@@ -258,7 +258,11 @@ int EcoFrame::TechCallIn(const std::string& callin, lua_State* L, int first) {
 	if (callin == "AllowUnitCreation") {
 		if (!lua_isnumber(L, first + DEF)) return Yes(L, true);
 		const int builder = lua_toint(L, first + DEF);
-		const auto answer = CR::Tech::Start(rules->Frozen(builder), state.Free(luaL_checkint(L, first + TEAM)), Upgrading(builder));
+		const int team = luaL_checkint(L, first + TEAM);
+		// Direct engineer placement needs the same HQ as an in-place conversion.
+		// A lost HQ freezes production inside existing support factories separately.
+		const bool locked = rules->tech.Frozen(luaL_checkint(L, first), team);
+		const auto answer = CR::Tech::Start(locked || rules->Frozen(builder), state.Free(team), Upgrading(builder));
 		CR::ReportCreationAnswer(builder, answer.allow, EconomyRules::Reporter(false));
 		if (answer.allow) return Yes(L, true);
 		lua_pushboolean(L, false);

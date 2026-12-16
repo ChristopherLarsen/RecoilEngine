@@ -59,7 +59,7 @@ private:
 	void AddUpgrades(Model& model, const std::vector<int>& sel);
 	void CountKinds(const std::vector<int>& sel);
 	void Rebuild();
-	void ChooseTier(const std::vector<int>& sel);
+	void ChooseTier(const std::vector<int>& sel, const Model& model);
 	void Tabs();
 	void Grid(std::vector<Item> items);
 	void Pager();

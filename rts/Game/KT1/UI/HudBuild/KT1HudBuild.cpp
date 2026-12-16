@@ -320,7 +320,7 @@ void HudBuild::CountKinds(const std::vector<int>& sel) {
 	}
 }
 
-void HudBuild::ChooseTier(const std::vector<int>& sel) {
+void HudBuild::ChooseTier(const std::vector<int>& sel, const Model& model) {
 	const bool commander = CommanderSelection(sel);
 	const auto before = type;
 	const int count = type ? B::TierCount(usable, *type) : 0;
@@ -337,6 +337,17 @@ void HudBuild::ChooseTier(const std::vector<int>& sel) {
 			if (unit != commanderTier.end() && unit->second.contains(*ty)) remembered = unit->second[*ty];
 		}
 		tier = B::StartTier(usable, ty, commander, remembered);
+		// An upgrade chain can reach one tab above production. Keep it accessible
+		// without opening a newly selected plant on a page of upgrades alone.
+		if (!tier && ty == B::BUILD && !sel.empty() && Producers().size() == sel.size()) {
+			for (int t = B::T3; t >= B::T1; --t) {
+				const auto& row = model[B::BUILD][t];
+				if (std::any_of(row.begin(), row.end(), [](const Item& i) { return i.kind == Item::Kind::Option; })) {
+					tier = t;
+					break;
+				}
+			}
+		}
 	}
 	const auto pick = B::Pick(usable, type, tier);
 	type = pick.type;
@@ -378,7 +389,7 @@ void HudBuild::Rebuild() {
 		firstCell = 0;
 		CountKinds(sel);
 	}
-	ChooseTier(sel);
+	ChooseTier(sel, model);
 	Tabs();
 	const bool selection = type == B::SELECTION;
 	Class("build", "show-selection", selection);
