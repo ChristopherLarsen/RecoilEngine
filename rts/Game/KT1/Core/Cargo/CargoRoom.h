@@ -84,8 +84,11 @@ struct Cell {
 std::vector<Cell> UnloadSpots(int32_t rings);
 // 11-071: an area unload also generates a four-parameter command internally.
 // Only the explicit portrait order overrides the transport's unload-all policy.
+inline bool ExplicitPassenger(bool single, bool hasPassenger, bool areaChild) {
+	return single && hasPassenger && !areaChild;
+}
 inline bool ReleaseBatch(bool unloadAll, bool hasPassenger, bool areaChild) {
-	return unloadAll && (!hasPassenger || areaChild);
+	return unloadAll && !ExplicitPassenger(true, hasPassenger, areaChild);
 }
 
 // A stale single-rider order must never release another unit.

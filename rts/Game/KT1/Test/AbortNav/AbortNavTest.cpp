@@ -85,6 +85,11 @@ KT1_CASE("ABORTNAV-DROP", "a stopped unloading transport close to its order poin
 	KT1_CHECK(!TransportMayDrop(v, 1.0f, 160, 20, 70, 48));  // still moving
 	KT1_CHECK(!TransportMayDrop(v, 0, 170, 20, 70, 48));     // too far from the order point
 	KT1_CHECK(!TransportMayDrop(v, 0, 160, 22, 70, 48));     // too far from the navigator goal
+	// 03-106: the roster's paced transports hover at 28 elmos and use the drop point directly.
+	KT1_CHECK(TransportMayDrop(v, 0, 20, 20, 28, 28));
+	KT1_CHECK(!TransportMayDrop(v, 0, 20, 20, 50, 28));
+	KT1_CHECK(!TransportMayDrop(v, 0, 40, 40, 28, 28));
+	KT1_CHECK(!TransportMayDrop(v, 1, 20, 20, 28, 28));
 }
 
 KT1_CASE("ABORTNAV-HOVER-KEY", "the hover height is the ground-hover key, else the air load height, else the fallback (03-090)") {

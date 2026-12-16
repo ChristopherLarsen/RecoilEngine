@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "Game/KT1/Core/AbortNav/AbortNavState.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
@@ -19,6 +20,7 @@
 #include "Sim/MoveTypes/HoverAirMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
+#include "Sim/MoveTypes/SupComAirMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -94,6 +96,21 @@ std::optional<float3> LandingSpot(const CUnit& c, const CUnit& by) {
 }
 
 bool UnloadsAt(const Command& c) { return (c.GetID() == CMD_UNLOAD_UNIT || c.GetID() == CMD_UNLOAD_UNITS); }
+
+// 03-106: paced transports bypass MobileCAI's docking check. Do not count
+// a flyover as arrival or start the release clock while still descending.
+bool AtUnloadPoint(const CUnit& u, const Command& order, float reach) {
+	if (u.IsStunned() || u.GetTransporter() != nullptr) return false;
+	const float3 point = order.GetPos(0);
+	const float d2 = u.pos.SqDistance2D(point);
+	if (d2 > Sq(reach)) return false;
+	const auto* air = dynamic_cast<const CSupComAirMoveType*>(u.moveType);
+	if (air == nullptr || !air->HoldsLoadHeight()) return true;
+	const float ground = CGround::GetHeightAboveWater(u.pos);
+	const float hover = air->TransportHeight(u.pos, ground) - ground;
+	const float distance = std::sqrt(d2);
+	return Core::AbortNav::TransportMayDrop({}, u.speed.Length2D(), distance, distance, u.pos.y - ground, hover);
+}
 } // namespace
 
 CC::Transport Carry::View(const CUnit& t) const {
@@ -537,15 +554,18 @@ void Carry::PaceUnloads(int32_t f) {
 			state.unloading.erase(t);
 			continue;
 		}
-		const float dx = u->pos.x - q.front().GetParam(0), dz = u->pos.z - q.front().GetParam(2);   // DESIGN: x, y, z
-		if (dx * dx + dz * dz > Sq(UNLOAD_REACH * MU)) continue;
+		if (!AtUnloadPoint(*u, q.front(), UNLOAD_REACH * MU)) {
+			state.unloading.erase(t);
+			continue;
+		}
 		const int32_t since = state.unloading.emplace(t, f).first->second;
 		const auto last = state.lastRelease.find(t);
 		const int32_t from = std::max(since, last != state.lastRelease.end() ? last->second : 0);
 		if (static_cast<float>(f - from) < *iv * static_cast<float>(FPS) - EPS_FRAME) continue;
 		std::optional<int32_t> named;
 		const float tag = static_cast<float>(q.front().GetTag());
-		if (q.front().GetID() == CMD_UNLOAD_UNIT && q.front().GetNumParams() > 3) {   // DESIGN: x, y, z, unit
+		const bool areaChild = q.front().IsInternalOrder() && q.size() > 1 && q.at(1).GetID() == CMD_UNLOAD_UNITS;
+		if (CC::ExplicitPassenger(q.front().GetID() == CMD_UNLOAD_UNIT, q.front().GetNumParams() > 3, areaChild)) {
 			named = static_cast<int32_t>(q.front().GetParam(3));
 		}
 		const auto next = CC::UnloadTarget(seq->second, named);

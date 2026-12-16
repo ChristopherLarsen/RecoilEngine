@@ -143,6 +143,10 @@ KT1_CASE("CARGO-CALL-NONE", "port 11-118: nothing selected and nothing idle near
 }
 
 KT1_CASE("CARGO-UNLOAD-BATCH", "11-071 a portrait releases one passenger while area and point unloads retain the batch") {
+	KT1_CHECK(ExplicitPassenger(true, true, false));
+	KT1_CHECK(!ExplicitPassenger(true, true, true));      // generated area child must retain last-in-first-out order
+	KT1_CHECK(!ExplicitPassenger(false, true, false));    // area parameter four is the radius
+	KT1_CHECK(!ExplicitPassenger(true, false, false));
 	KT1_CHECK(!ReleaseBatch(true, true, false));
 	KT1_CHECK(ReleaseBatch(true, true, true));
 	KT1_CHECK(ReleaseBatch(true, false, false));
