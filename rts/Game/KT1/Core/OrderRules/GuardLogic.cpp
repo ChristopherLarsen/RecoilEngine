@@ -113,6 +113,8 @@ bool PackAccepts(const DefFacts& def, CommandKind kind, bool factoryRally) {
 	AcceptWord word = AcceptWord::Count;
 	if (!Orders::AcceptWordOf(asked, word)) return true;
 	if ((def.accepts & Orders::BitOf(word)) != 0) return true;
+	if (word == AcceptWord::AttackMove && def.Has(DefFlag::PointerOnly) && def.escortHalt > 0
+		&& (def.accepts & Orders::BitOf(AcceptWord::Move)) != 0) return true;
 	return word == AcceptWord::AttackMove && (def.accepts & Orders::BitOf(AcceptWord::Attack)) != 0;
 }
 

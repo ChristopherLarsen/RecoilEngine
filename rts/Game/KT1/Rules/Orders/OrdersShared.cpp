@@ -5,6 +5,7 @@
 #include "OrdersInternal.h"
 
 #include "Game/KT1/Core/Orders/OrdersSave.h"
+#include "Game/KT1/Core/Formations/FormationLayout.h"
 
 #include <algorithm>
 #include <array>
@@ -17,6 +18,7 @@
 #include "Game/KT1/Host/Check.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/CategoryHandler.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -202,15 +204,22 @@ DefFacts FactsOf(const UnitDef& ud, const OrdersConfig& config) {
 	scan.structure = !ud.canmove;
 	scan.mobileBuilder = ud.canmove && ud.buildSpeed > 0.0f && ud.builder;
 	scan.armed = ud.NumWeapons() > 0 && d.primaryRange > 0 && !d.Has(DefFlag::PointerOnly);
-	scan.antiAir = ud.NumWeapons() > 0 && !ud.GetWeapon(0).def->canAttackGround;
+	// Use the same fallback as formations. A mixed loadout is not a dedicated AA unit.
+	const std::string* aa = Param(ud.customParams, "frm_antiair");
+	if (aa != nullptr && !aa->empty()) scan.antiAir = *aa == "1";
+	else if (scan.armed) {
+		std::vector<uint32_t> masks;
+		for (unsigned i = 0; i < ud.NumWeapons(); ++i) masks.push_back(static_cast<uint32_t>(ud.GetWeapon(i).onlyTargetCat));
+		scan.antiAir = Core::Formations::AntiAirByWeapons(masks, CCategoryHandler::Instance()->GetCategory("AIR"));
+	}
 	scan.naval = d.Has(DefFlag::Naval);
 	scan.land = ud.canmove && !ud.canfly && !scan.naval;
 	scan.primaryRangeMu = d.primaryRange / config.elmos_per_mu;
 	if (NumberOf(ud.customParams, "tier", tier)) d.tier = static_cast<int32_t>(tier);
 	float amoveStrip = 0;   // 11-003: an attack-move strip set on the unit, map units
 	if (NumberOf(ud.customParams, "ord_guard_scan", amoveStrip) && amoveStrip > 0) d.amoveStrip = amoveStrip * config.elmos_per_mu;
-	const std::string* aa = Param(ud.customParams, "frm_antiair");
-	d.Set(DefFlag::LandAntiAir, aa != nullptr && *aa == "1" && !d.Has(DefFlag::CanFly));
+	else if (scan.handed && scan.handedMu > 0) d.amoveStrip = scan.handedMu * config.elmos_per_mu;
+	d.Set(DefFlag::LandAntiAir, scan.land && scan.antiAir);
 	scan.tier = d.tier;
 	scan.experimental = d.tier >= config.fire.experimental_tier;
 	d.guardScan = Core::Orders::GuardScanRadiusMu(scan) * config.elmos_per_mu;

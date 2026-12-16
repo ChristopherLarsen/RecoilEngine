@@ -183,6 +183,21 @@ KT1_RATE_CASE("AM-ESCORT-HALT", "a pointer-only escort halts at its own place fo
 	KT1_CHECK(run.world.Take().find("drive 1 1000,0") != std::string::npos);
 }
 
+KT1_RATE_CASE("AM-ESCORT-PASSIVE", "11-129 an escort without a native pointer pauses for surface threats only") {
+	Run run;
+	auto escort = Escort();
+	escort.primaryRange = 0;
+	run.world.Add(1, 0, 0, escort);
+	run.world.Add(2, 50, 0, Soldier(), 1).def.Set(Ord::DefFlag::CanFly, true);
+	run.world.Add(3, 130, 0, Soldier(), 1);
+	run.Start(1, 1000, 0);
+	run.world.Take();
+	run.Step();
+	KT1_CHECK(run.ModeOf(1) == Mode::Halt);
+	KT1_CHECK_EQ(run.TargetOf(1), 3);
+	KT1_CHECK_EQ(run.world.Take(), std::string("goal 1 0,0 r1"));
+}
+
 KT1_RATE_CASE("AM-HOLD-FIRE", "on hold fire the unit only drives") {
 	Run run;
 	run.world.Add(1, 0, 0, Soldier()).holds = true;

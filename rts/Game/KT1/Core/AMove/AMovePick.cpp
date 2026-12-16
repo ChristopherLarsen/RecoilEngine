@@ -79,7 +79,11 @@ namespace {
 			float ex = 0, ez = 0;
 			w.port.Position(e, ex, ez);
 			const float dd = DistSq(ex, ez, x, z);
-			if (dd <= limit * limit && (harmless == Orders::NO_UNIT || dd < best) && w.port.Engage(unit, e, true, 0).can) {
+			// A roster-defined support escort has no native targeter. Its only
+			// response to a visible ground threat is to pause at its current spot.
+			const bool passive = escort && def.primaryRange <= 0;
+			if (dd <= limit * limit && (harmless == Orders::NO_UNIT || dd < best)
+					&& (passive ? !w.port.Facts(e).Air() : w.port.Engage(unit, e, true, 0).can)) {
 				harmless = e;
 				best = dd;
 			}

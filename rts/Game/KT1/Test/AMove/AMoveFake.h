@@ -114,7 +114,7 @@ public:
 		const Body& on = At(t);
 		if (by.holds || (only == 1 && !on.primary)) return {};
 		// a pointer can take a target (its reach here is the halt radius; the pick tests the distance itself)
-		if (by.def.Has(Ord::DefFlag::PointerOnly)) return {noLine || on.line, by.def.escortHalt, on.rank};
+		if (by.def.Has(Ord::DefFlag::PointerOnly) && by.def.primaryRange > 0) return {noLine || on.line, by.def.escortHalt, on.rank};
 		if (!by.def.Armed()) return {};
 		return {noLine || on.line, by.def.reach, on.rank};
 	}
