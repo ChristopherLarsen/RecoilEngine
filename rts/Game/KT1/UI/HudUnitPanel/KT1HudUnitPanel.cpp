@@ -254,7 +254,7 @@ private:
 	void OrderLine() const {                  // the current order with its icon
 		const auto orders = U::ShownOrders(L, *lead, 1);
 		if (orders.empty()) {
-			Text("uc-ord", "Idle");
+			Text("uc-ord", "");   // uc-state already owns the idle indicator
 			return;
 		}
 		const auto& o = orders.front();

@@ -412,7 +412,9 @@ KT1_CASE("FRONT-AUTOTEAMS-SIDES", "auto teams split the armies by their start's 
 KT1_CASE("FRONT-SHOWCASE", "The gallery uses the current map, a full-view observer and a passive display team") {
 	Catalog catalog;
 	catalog.AddRevision("Showcase Tundra 0.0.1", "Showcase Tundra 0.0.4", {});
-	const auto s = ShowcaseScript(catalog, "Human", {"Game 1", {}, {}});
+	const auto defaults = SwitchLines({{"kt1_showcase", "0"}, {"kt1_unitanim", "1"}}, {}, false);
+	const auto s = ShowcaseScript(catalog, "Human", {"Game 1", {}, defaults});
+	KT1_CHECK(!Has(s, "kt1_showcase=0;") && Has(s, "kt1_unitanim=1;"));
 	KT1_CHECK(Has(s, "MapName=Showcase Tundra 0.0.4;"));
 	KT1_CHECK(Has(s, "Spectator=1;") && !Has(s, "Spectator=0;"));
 	KT1_CHECK(Has(s, "ShortName=NullAI;") && !Has(s, "[TEAM1]"));

@@ -185,8 +185,8 @@ private:
 		const auto given = U::GivenName(u);
 		out += "<div class=\"ic-name\">" + Esc(given.empty() ? def.title : given) + (tier.empty() ? std::string() : "  T" + Esc(tier)) + "</div>";
 		auto line = K::ClassLine(def);
-		if (line.empty() && !def.tooltip.empty()) line = (tier.empty() ? std::string() : "T" + tier + " ") + def.tooltip;
-		out += "<div class=\"ic-desc\">" + Esc(line) + "</div>";
+		if (line.empty() && !def.tooltip.empty() && !def.tooltip.ends_with("(development roster)")) line = (tier.empty() ? std::string() : "T" + tier + " ") + def.tooltip;
+		if (!line.empty()) out += "<div class=\"ic-desc\">" + Esc(line) + "</div>";
 		if (const auto text = HudData::UnitText(def.name, "desc"); !text.empty()) out += "<div class=\"ic-desc\" id=\"ic-text\">" + Esc(text) + "</div>";   // leaf 18-146
 		out += Core::HudOrders::InstalledRow(U::TextParam(u, "cmd_installed"));
 		if (most > 0.0f) {
@@ -235,7 +235,7 @@ private:
 			+ "</span><span class=\"ic-cell ic-r2\">Power " + K::SignedFigure(f->energyMade - f->energyUsed) + "</span>";
 		if (const float kills = U::Rule(u, "kills").value_or(0.0f); kills > 0.0f) out += Fmt("<span class=\"ic-cell\">Kills %d</span>", static_cast<int>(kills));
 		out += "</div>";
-		if (const auto rates = K::RateLine(def); !rates.empty()) out += "<div class=\"ic-row ic-rates\" id=\"ic-rates\">" + Esc(rates) + "</div>";
+		// Abilities already includes build and reclaim rates with their units.
 		K::AbilityFacts extra;
 		extra.teleport = def.params.contains("teleport");
 		std::string cells;

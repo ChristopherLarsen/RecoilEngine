@@ -139,7 +139,17 @@ private:
 		for (const char* key: {"setup_writedir", "setup_config", "m0_autotest", "m0_quitframe", "m0_scenario", "ai_log", "match_probe", "e2e_player",
 				"e2e_plan", "rng_seed", "build_describe", "net_hash", "net_orders", "net_quitframe", "fe_netsecs", "fe_lobby", "fe_probe"})
 			if (facts.Has(key)) t.Set(key, facts.Get(key));
-		for (const auto& line: facts.switches) t.Raw(line);
+		// A mode can explicitly set one of the catalog switches. Never append its
+		// inherited value after it or the parser will silently undo the selection.
+		for (const auto& line: facts.switches) {
+			const auto begin = line.find_first_not_of(" \t");
+			const auto end = line.find('=');
+			if (begin < end && end != std::string::npos) {
+				const auto key = line.substr(begin, end - begin);
+				if (style.plain.contains(key) && cfg.options.contains(key)) continue;
+			}
+			t.Raw(line);
+		}
 		for (const char* key: {"fe_loadvariant", "fe_loadprobe"}) if (facts.Has(key)) t.Set(key, facts.Get(key));
 		if (!facts.Get("fe_next").empty()) t.Set("fe_test", facts.Get("fe_next"));
 		t.Close();
