@@ -335,7 +335,10 @@ bool Brain::TaskGiant(Team& t, int unit, const Counts& c) {
 		const Def& d = config.DefAt(r.def);
 		if (d.tier >= 4 && d.canMove) return false;
 	}
-	for (const int id : DefOf(unit).options) {
+	// Commander definitions include future engineering suites. Rank only legal orders.
+	const Def& builder = DefOf(unit);
+	for (const int id : builder.options) {
+		if (builder.kind == Kind::Cu && !world.SuiteAllows(unit, id)) continue;
 		const Def& d = config.DefAt(id);
 		if (d.tier != 4 || !d.canMove || d.testOnly || d.kind != Kind::Land) continue;
 		Vec p;

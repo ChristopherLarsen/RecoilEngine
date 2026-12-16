@@ -77,6 +77,7 @@ public:
 	State state;
 	std::vector<Doors::Note> notes;
 
+	bool BuildCommandAllowed(int32_t u, int32_t target, bool shifted) const;   // 10-096: a build target's tab against the suite's reach
 private:
 	std::vector<std::string> setCodes;                       // the unit code of each set behind the command unit's
 	std::map<std::string, CarrierConfig> carrierConfigs;     // codes in lower case
@@ -94,7 +95,6 @@ private:
 	void UpgradeButtons(CUnit& u, int32_t set);
 	const char* UpgradeReason(int32_t cmd) const;
 	int UpgradeCallIn(const std::string& callin, lua_State* L, int first);
-	bool BuildCommandAllowed(int32_t u, int32_t target, bool shifted) const;   // 10-096: a build target's tab against the suite's reach
 	void PruneSuiteBuilds(const CUnit& u, const Upgraded& s);                  // 10-096: queued builds past the suite's reach
 	bool SpawnDrone(int32_t u);
 	bool SpawnCmdDrone(int32_t u);

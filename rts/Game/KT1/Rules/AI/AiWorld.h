@@ -39,6 +39,7 @@ public:
 	CA::Sight Seen(int unit, int ally) override;
 	std::string SightName(int unit, int ally) override;
 	std::vector<CA::MemoryRecord> Memory(int ally) override;
+	bool SuiteAllows(int unit, int def) override;
 	bool TestBuild(int def, const CA::Vec& p) override;
 	CA::Vec BuildPos(int def, const CA::Vec& p) override;
 	bool PlacementRefuses(int def, const CA::Vec& p, int team) override;

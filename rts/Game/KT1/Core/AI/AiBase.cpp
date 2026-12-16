@@ -92,7 +92,10 @@ Options Brain::OptionsOf(int unit) {
 	std::array<bool, KINDS> has{};
 	float fighterTop = 0;
 	bool anyFighter = false;
-	for (const int id : DefOf(unit).options) {
+	// Commander definitions include future engineering suites. Rank only legal orders.
+	const Def& builder = DefOf(unit);
+	for (const int id : builder.options) {
+		if (builder.kind == Kind::Cu && !world.SuiteAllows(unit, id)) continue;
 		const Def& d = config.DefAt(id);
 		const Kind k = d.kind;
 		if (k == Kind::Air && d.cls == "fighter") {

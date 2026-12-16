@@ -73,6 +73,8 @@ public:
 	Sight Seen(int, int) override { return Sight::NoTable; }
 	std::string SightName(int, int) override { return "nil"; }
 	std::vector<MemoryRecord> Memory(int) override { return memory; }
+	int locked = NONE;
+	bool SuiteAllows(int, int def) override { return def != locked; }
 	bool TestBuild(int, const Vec&) override { return true; }
 	Vec BuildPos(int, const Vec& p) override { return p; }
 	bool PlacementRefuses(int, const Vec&, int) override { return false; }
@@ -950,6 +952,29 @@ KT1_CASE("AI-OPENING", "AI-001: the command unit's first job is a generator") {
 	bool built = false;
 	for (const Given& g : w.given) built = built || (g.unit == 5 && g.cmd == -3);
 	KT1_CHECK(built);
+}
+
+KT1_CASE("AI-OPENING-SUITE", "a higher generator is eligible only after the Commander installs its suite") {
+	for (const bool locked : {true, false}) {
+		Fake w;
+		Brain b(w);
+		b.config = MakeConfig();
+		b.config.defs.push_back(MakeDef("X-PGEN-3", false));
+		b.config.defs[5].tier = 3;
+		b.config.defs[2].options.push_back(5);
+		if (locked) w.locked = 5;
+		b.UseConfig();
+		b.state.waiting = {0};
+		w.units[5] = {2, 0, {1000, 0, 1000}, true, 0};
+		b.GameFrame(0);
+		bool built = false;
+		for (const Given& g : w.given) {
+			if (g.unit != 5 || g.cmd >= 0) continue;
+			KT1_CHECK(g.cmd == (locked ? -3 : -5));
+			built = true;
+		}
+		KT1_CHECK(built);
+	}
 }
 
 KT1_CASE("AI-SAVE", "the state read back equals the state written; a cut chunk is refused and changes nothing") {

@@ -9,6 +9,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
@@ -210,6 +211,11 @@ std::vector<CA::MemoryRecord> EngineWorld::Memory(int ally) {
 	out.reserve(records->size());
 	for (const auto& [u, m] : *records) out.push_back({u, m.x, m.z, m.def, m.dead});
 	return out;
+}
+
+bool EngineWorld::SuiteAllows(int unit, int def) {
+	const auto* abilities = Abilities::Find();
+	return !abilities || abilities->BuildCommandAllowed(unit, def, false);
 }
 
 bool EngineWorld::TestBuild(int def, const CA::Vec& p) {

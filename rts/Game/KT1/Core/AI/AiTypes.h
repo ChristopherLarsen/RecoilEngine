@@ -208,6 +208,7 @@ public:
 	virtual Sight Seen(int unit, int ally) = 0;
 	virtual std::string SightName(int unit, int ally) = 0;      // as Lua's tostring
 	virtual std::vector<MemoryRecord> Memory(int ally) = 0;     // ascending unit id
+	virtual bool SuiteAllows(int, int) { return true; }
 	virtual bool TestBuild(int def, const Vec& p) = 0;
 	virtual Vec BuildPos(int def, const Vec& p) = 0;
 	virtual bool PlacementRefuses(int def, const Vec& p, int team) = 0;   // PARITY:10-019 also refuses a site over a builder's queued one
