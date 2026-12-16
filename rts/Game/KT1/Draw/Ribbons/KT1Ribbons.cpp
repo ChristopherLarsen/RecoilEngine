@@ -50,6 +50,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Ribbons/RibbonsConfig.h"
+#include "Game/KT1/Draw/FxCommon/FxRandom.h"
 #include "Game/KT1/Draw/ShotFollower/ShotFollowerApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -365,6 +366,7 @@ private:
 
 	void DrawFallback() {
 		const spring_time t0 = spring_gettime();
+		if (viewer.NeedsClear(gu->myAllyTeam, gu->spectatingFullView, gs->frameNum)) ClearTrails();
 		if (gs->frameNum != lastFrame) { Plan(gs->frameNum); lastFrame = gs->frameNum; }
 		const spring_time t1 = spring_gettime();
 		Heads();
@@ -823,6 +825,7 @@ private:
 	std::unordered_map<int, Emitter> live;
 	std::vector<Shot> shots;
 	int lastFrame = -1; unsigned int lastDrawFrame = ~0u;
+	KT1::FxDraw::EffectView viewer;
 	uint32_t deferredFrame = 0;
 	bool luaFallback = false;
 	bool heavyNow = false;

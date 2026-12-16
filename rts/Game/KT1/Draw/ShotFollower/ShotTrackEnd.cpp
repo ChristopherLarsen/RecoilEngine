@@ -122,6 +122,10 @@ void Hit(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
 void EndShot(FollowerState& s, const FollowIn& in, const Core::Fx::ShotEnd& end, const FollowWorld& world) {
 	const Parts::Slot slot = s.tracks.shots.SlotOf(end.projectile);
 	if (slot == Core::DenseIndex::NONE) return;     // not followed, or out of the viewer's sight
+	if ((s.tracks.flags[slot] & TrackFlag::Enemy) != 0 && !Core::Fx::Sees(end.seen, in.allyTeam, in.fullView)) {
+		Parts::RemoveTrack(s, end.projectile);
+		return;
+	}
 	Parts::Ctx c = Parts::MakeCtx(s, in);
 	const ShotRecipe& r = in.config.recipes[s.tracks.recipe[slot]];
 	s.tracks.pos[slot] = Parts::Sub(end.pos, end.vel);     // its point at the step it ended in: one step on is the end

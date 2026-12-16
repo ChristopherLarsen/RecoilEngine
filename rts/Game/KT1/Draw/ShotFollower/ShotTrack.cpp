@@ -59,14 +59,14 @@ Slot Adopt(Ctx& c, const ShotIn& shot, Core::Fx::RosterKey key) {
 	return slot;
 }
 
-// sight and the owner's icon are asked again every check_every_s
+// Sight may change on any step. Only the more expensive owner lookup is polled.
 void Look(Ctx& c, const FollowWorld& world, Slot slot, const Core::Fx::ShotSample& m) {
 	ShotTracks& t = c.s.tracks;
-	if (c.in.step < t.checkAt[slot]) return;
-	t.checkAt[slot] = c.in.step + Core::Rate::Every(c.in.config.track.check_every_s);
 	uint16_t& flags = t.flags[slot];
 	const bool enemy = Has(flags, TrackFlag::Enemy);
 	Set(flags, TrackFlag::InLos, !enemy || Core::Fx::Sees(m.seen, c.in.allyTeam, c.in.fullView));
+	if (c.in.step < t.checkAt[slot]) return;
+	t.checkAt[slot] = c.in.step + Core::Rate::Every(c.in.config.track.check_every_s);
 	Set(flags, TrackFlag::OwnerIcon,
 		t.owner[slot] >= 0 && world.ownerIcon != nullptr && world.ownerIcon(world.ctx, t.owner[slot]));
 }
@@ -401,6 +401,19 @@ void RemoveTrack(FollowerState& s, int32_t projectile) {
 }
 
 } // namespace Parts
+
+void ClearFollowerView(FollowerState& s) {
+	while (s.tracks.shots.Size() > 0) Parts::RemoveTrack(s, s.tracks.shots.IdOf(s.tracks.shots.Size() - 1));
+	for (auto& ribbons : s.ribbons) {
+		KT1::FxDraw::ClearRibbons(ribbons.core);
+		KT1::FxDraw::ClearRibbons(ribbons.head);
+	}
+	for (auto& list : s.bodies) list.items.clear();
+	s.prims.items.clear();
+	for (auto& pool : s.puffs) KT1::FxDraw::ClearPool(pool);
+	for (auto& layer : s.layers) KT1::FxDraw::ClearPool(layer.pool);
+	s.glows.clear();
+}
 
 // KT1 hot
 void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> shots,

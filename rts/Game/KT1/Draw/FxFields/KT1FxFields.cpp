@@ -194,7 +194,15 @@ void System::ReadShieldLooks(const DrawView& view) {
 
 void System::Genesis(const DrawContext& ctx) {
 	if (!Prepare(ctx.view)) return;          // the events wait for the def tables (a shield that came up meanwhile)
-	KT1::FxDraw::View().Frame(ctx.facts);
+	auto& view = KT1::FxDraw::View();
+	view.Frame(ctx.facts);
+	if (viewer.NeedsClear(view.LocalAllyTeam(), view.FullView(), ctx.facts.Step())) {
+		for (auto* pool : {&blasts.smoke, &blasts.spark, &blasts.fire, &blasts.bubble}) KT1::FxDraw::ClearPool(*pool);
+		for (auto& pool : depth.pools) KT1::FxDraw::ClearPool(pool);
+		shocks.clear();
+		pings.clear();
+		for (auto& sh : shields.shields.Live(shields.units)) sh.ClearHits();
+	}
 	clock = KT1::FxDraw::TimeOf(ctx.facts, clock);
 	const bool fresh = ctx.facts.Frame() != blasts.frame;
 	if (fresh) {
@@ -213,6 +221,10 @@ void System::Genesis(const DrawContext& ctx) {
 }
 
 void System::On(const Core::Fx::Blast& m, const DrawContext& ctx) {
+	if (!KT1::FxDraw::View().Sees(m.seen)) {
+		++blasts.stats.skipView;
+		return;
+	}
 	const auto* weapons = ctx.view.Snapshots<Core::Fx::WeaponFx>();
 	const Core::Fx::WeaponFx* w = (weapons != nullptr && m.weaponDef >= 0) ? weapons->Current(m.weaponDef) : nullptr;
 	const uint32_t flags = w != nullptr ? w->flags : 0;
@@ -226,6 +238,8 @@ void System::On(const Core::Fx::Blast& m, const DrawContext& ctx) {
 
 // a large blast bends the picture behind it as its front spreads (heat haze and shockwave)
 void System::AddShock(const Core::Fx::Blast& m) {
+	const auto state = KT1::FxDraw::View().State(Switch::Blasts);
+	if (!state.effects || !state.on || Limited(state)) return;
 	float radius = 0.0f, life = 0.0f;
 	if (m.cls == Core::Fx::BlastClass::Artillery) { radius = 70.0f; life = 0.35f; }                    // DESIGN: elmos, seconds
 	else if (m.cls == Core::Fx::BlastClass::BuildingDeath) { radius = 150.0f; life = 0.6f; }           // DESIGN
@@ -235,7 +249,11 @@ void System::AddShock(const Core::Fx::Blast& m) {
 }
 
 bool System::GatherShocks() {
-	std::erase_if(shocks, [&](const Shock& s) { return clock.now - s.born >= s.life; });
+	const auto state = KT1::FxDraw::View().State(Switch::Blasts);
+	if (!state.effects || !state.on || Limited(state)) shocks.clear();
+	std::erase_if(shocks, [&](const Shock& s) {
+		return clock.now - s.born >= s.life || !DrawSight::PosSeen(s.x, s.y, s.z);
+	});
 	auto& list = cloaks.instances;
 	bool any = false;
 	for (const Shock& s: shocks) {
@@ -292,12 +310,7 @@ void System::PlayBlast(const Core::Fx::Blast& m, const DrawContext& ctx) {
 	const int cls = static_cast<int>(m.cls) - 1;
 	++st.blasts;
 	if (cls < 0 || cls >= BLAST_CLASSES) return;
-	if (++blasts.blastsThisFrame > config.blasts.blasts_per_frame) {
-		++st.skipCap;
-		return;
-	}
-	if (!KT1::FxDraw::View().Sees(m.seen)
-			|| !InView(m.pos, config.blasts.view_pad + config.blasts.classes[cls].smoke_size * 2.0f)) {   // DESIGN: twice the size
+	if (!InView(m.pos, config.blasts.view_pad + config.blasts.classes[cls].smoke_size * 2.0f)) {   // DESIGN: twice the size
 		++st.skipView;
 		return;
 	}
@@ -309,6 +322,10 @@ void System::PlayBlast(const Core::Fx::Blast& m, const DrawContext& ctx) {
 	if (plan.skipped != nullptr) {
 		const std::string_view why = plan.skipped;
 		++(why == "guard" ? st.skipGuard : why == "switch" ? st.skipSwitch : why == "far" ? st.skipFar : st.skipOff);
+		return;
+	}
+	if (++blasts.blastsThisFrame > config.blasts.blasts_per_frame) {
+		++st.skipCap;
 		return;
 	}
 	const bool death = m.cls == Core::Fx::BlastClass::BuildingDeath || m.cls == Core::Fx::BlastClass::ExperimentalDeath;

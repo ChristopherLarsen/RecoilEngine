@@ -266,6 +266,7 @@ struct FollowWorld {                  // asked of the caller
 struct ShotIn { int32_t projectile = -1; const Core::Fx::ShotSample* sample = nullptr; };
 
 void InitFollower(FollowerState& s, const FollowerConfig& c, int32_t maxProjectiles);
+void ClearFollowerView(FollowerState& s);
 // Report parts backed by valid data and usable pools. Use only after the renderer has been prepared to claim a draw.
 RecipeCoverage DescribeRecipeCoverage(const FollowerState& state, const ShotRecipe& recipe, bool stainsReady);
 // every shot of this step: adopts the new ones, plans the cap, lays ribbons, puffs, wakes, arcs and bodies

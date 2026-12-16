@@ -89,6 +89,7 @@ struct Walkers { std::vector<Walker> list; int32_t counted = 0; };           // 
 // ---------------------------------------------------------------- damage, lingering smoke, ambience
 
 float UnitSize(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def);       // SizeFactor, larger for structures
+void ClearDamaged(UnitFxState& s);
 void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units);
 void EmitDamage(UnitFxState& s, const Frame& f, const Env& e);
 // a unit died at `pos`: lingering smoke if it burned

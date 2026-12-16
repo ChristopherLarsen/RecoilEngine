@@ -71,6 +71,7 @@ private:
 	FxFieldsConfig config;
 	KT1::FxDraw::RosterConfig roster;
 	KT1::FxDraw::FxTime clock;
+	KT1::FxDraw::EffectView viewer;
 	std::vector<Event> events;
 	std::vector<Shock> shocks;
 	static constexpr size_t MAX_SHOCKS = 24;        // DESIGN: live at once

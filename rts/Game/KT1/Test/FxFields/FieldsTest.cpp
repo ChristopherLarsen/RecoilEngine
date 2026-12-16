@@ -57,6 +57,18 @@ KT1_CASE("FXF-HIT", "four ripples, the oldest replaced; a dome's stay above the 
 	KT1_CHECK(OnShieldState(s, c, State(0, 1.0f), 1.7f) == ShieldChange::PowerDown);
 }
 
+KT1_CASE("FXF-FOCUS", "a new viewer sees the active shield without old hit ripples or a false collapse") {
+	ShieldConfig c;
+	ShieldState s;
+	InitShields(s, c, 16);
+	OnShieldState(s, c, State(1, 1.0f), 0.0f);
+	OnShieldHit(s, c, 5, {100, 0, 0}, {0, 0, 0}, 1.0f);
+	Shield& sh = s.shields[s.units.SlotOf(5)];
+	sh.ClearHits();
+	KT1_CHECK(sh.up && RippleAge(c, sh, 0, 1.01f) < 0.0f);
+	KT1_CHECK(OnShieldState(s, c, State(0, 1.0f), 1.02f) == ShieldChange::PowerDown);
+}
+
 KT1_CASE("FXF-PB-DRAW", "a personal bubble draws as a full sphere at pos+height with its own radius, not a dome nor the unit's") {
 	ShieldConfig c;
 	ShieldState s;

@@ -40,10 +40,6 @@ void Forget(UnitFxState& s, int32_t unit) {
 	s.pos.Apply(move);
 }
 
-void ClearDamaged(UnitFxState& s) {
-	while (s.damaged.Size() > 0) Forget(s, s.damaged.IdOf(s.damaged.Size() - 1));
-}
-
 void Look(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
 	const Core::Fx::UnitFxSample& sample = *u.sample;
 	const bool fresh = !s.damaged.Has(u.unit);
@@ -223,6 +219,10 @@ void EmitStructure(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit&
 }
 
 } // namespace
+
+void ClearDamaged(UnitFxState& s) {
+	while (s.damaged.Size() > 0) Forget(s, s.damaged.IdOf(s.damaged.Size() - 1));
+}
 
 float UnitSize(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def) {
 	return SizeFactor(c, def.radius) * (IsStructure(def) ? c.structure_size : 1.0f);

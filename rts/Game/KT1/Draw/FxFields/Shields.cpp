@@ -65,8 +65,7 @@ ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx
 	if (up && !was) {
 		sh.upSince = now;
 		sh.down = ShieldDown::None;
-		sh.lastHit = Shield{}.lastHit;
-		for (auto& hit : sh.hits) hit = {};
+		sh.ClearHits();
 		return ShieldChange::Assemble;
 	}
 	if (up || !was) return ShieldChange::None;

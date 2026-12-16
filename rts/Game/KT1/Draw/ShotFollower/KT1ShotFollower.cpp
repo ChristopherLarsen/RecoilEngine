@@ -399,6 +399,13 @@ void System::Genesis(const DrawContext& ctx) {
 	KT1::FxDraw::View().Frame(ctx.facts);
 	clock = KT1::FxDraw::TimeOf(ctx.facts, clock);
 	const int32_t step = ctx.facts.Step();
+	const auto& fxView = KT1::FxDraw::View();
+	if (effectView.NeedsClear(fxView.LocalAllyTeam(), fxView.FullView(), step)) {
+		DropStains();
+		ClearFollowerView(state);
+		ends.clear();
+		ownership.plannedStep = -1;
+	}
 	if (!ownership.BeginPlan(step)) return;
 	const spring_time from = spring_gettime();
 	const FollowIn in = MakeIn(ctx, step);

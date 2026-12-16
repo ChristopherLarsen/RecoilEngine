@@ -109,6 +109,11 @@ struct Shield {
 	float upSince = -100.0f, downSince = -100.0f, lastHit = -100.0f, seed = 0.0f;
 	ShieldDown down = ShieldDown::None;
 	ShieldHitMark hits[SHIELD_HITS];
+
+	void ClearHits() {
+		lastHit = Shield{}.lastHit;
+		for (auto& hit : hits) hit = {};
+	}
 };
 
 struct ShieldStats { uint32_t drawn = 0, draws = 0, ripples = 0, skipped = 0, collapses = 0, fades = 0, breaker = 0; };

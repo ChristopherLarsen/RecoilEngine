@@ -104,6 +104,7 @@ private:
 	std::vector<Core::Fx::ShotEnd> ends;      // since the last step followed, in order
 	std::vector<ShotIn> shots;
 	KT1::FxDraw::FxTime clock;
+	KT1::FxDraw::EffectView effectView;
 	HeavyStats heavy;
 	Costs costs;
 	const DrawContext* drawing = nullptr;     // while the follower runs: what its questions are answered from

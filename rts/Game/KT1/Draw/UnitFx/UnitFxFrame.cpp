@@ -39,7 +39,7 @@ void System::Genesis(const DrawContext& ctx) {
 	fxView.Frame(ctx.facts);
 	if (viewer.NeedsClear(fxView.LocalAllyTeam(), fxView.FullView(), ctx.facts.Step())) {
 		for (auto& pool : state.pools) KT1::FxDraw::ClearPool(pool);
-		state.damaged.Clear();
+		ClearDamaged(state);
 		state.ambient.clear();
 		state.charging.clear();
 		state.teleports.clear();

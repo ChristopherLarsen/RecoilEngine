@@ -210,8 +210,30 @@ KT1_RATE_CASE("SHOTT-FOG", "an enemy shot is followed only in sight, and starts 
 	rig.Step();
 	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 1);
 	m.seen = 0u;
+	rig.Step();
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
 	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
 	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+}
+
+KT1_RATE_CASE("SHOTT-FOG-END", "a hidden end creates no impact, and switching focus clears old trails") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotSample& m = rig.Shot(2);
+	m.ownerAllyTeam = 1;
+	m.seen = 1u;
+	m.pos.y = 5.0f;
+	rig.Step();
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 1);
+	rig.End(1);
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+	KT1_CHECK(rig.state.stains.empty() && rig.state.stats.impacts == 0);
+	rig.Shot(0);
+	for (int i = 0; i < testCase.StepsPerSecond(); ++i) rig.Step();
+	KT1_CHECK(rig.Ribbons("smoke")->core.used > 0);
+	ClearFollowerView(rig.state);
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 0);
+	KT1_CHECK_EQ(rig.Ribbons("smoke")->core.used, 0);
+	KT1_CHECK(rig.state.glows.empty() && rig.state.bodies[0].items.empty());
 }
 
 KT1_RATE_CASE("SHOTT-GONE", "a shot absent from a step is kept for its end one step, then dropped") {
