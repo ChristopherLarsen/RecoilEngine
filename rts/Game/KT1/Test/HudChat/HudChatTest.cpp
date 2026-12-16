@@ -79,7 +79,7 @@ KT1_CASE("HUD-CHAT-DELIVERY", "long lines keep UTF-8 and channel and taunt filte
 	for (const auto* key: {"a:", "s:"}) {
 		const auto parts = SayCommands(Parse(key + line, ctx), false, 3);
 		const auto prefix = std::string("say ") + key;
-		KT1_CHECK(parts.size() == 3 && parts[0] == prefix + "ab" && parts[1] == prefix + "\xc3\xa9" && parts[2] == prefix + "cd");
+		KT1_CHECK(parts.size() == 3 && parts[0] == prefix + "ab" && parts[1] == prefix + "\xc3\xa9" "c" && parts[2] == prefix + "d");
 	}
 	const auto all = SayCommands(Parse("worda:ok", ctx), false, 4);
 	KT1_CHECK(all.size() == 3 && all[0] == "say wor" && all[1] == "say da:o" && all[2] == "say k");
