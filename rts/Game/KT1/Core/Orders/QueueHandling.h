@@ -171,6 +171,16 @@ void PlanFerry(FerryRoute& route, const FerryFacts& facts, const FerryWorld& wor
 // Lua UnitUnloaded: a unit of the trip is stopped the moment it is set down (its guard order would walk it back)
 bool StopOnSetDown(const FerryRoute& route, UnitId cargo);
 
+// An accepted direct order replaces the old route, including any step
+// deferred until the next frame. Goal cell records belong to the adapter.
+inline void ResetWaypoint(State& s, UnitId unit) {
+	const auto slot = s.SlotOf(unit);
+	if (slot == DenseIndex::NONE) return;
+	s.waypointUnits.Erase(unit);
+	s.waypointDue[slot] = WaypointDue{};
+	s.waypointStep[slot] = WaypointStep{};
+}
+
 // Lua GameFrame: for u, p in SortedPairs(waypointDue) do ... INSERT the waypoint step; waypointDue[u] = nil. Visits the
 // units due at the call, ascending, reading each point at its visit. give(due) runs BEFORE the entry is cleared, so a
 // point set for the same unit during the insert (the command it displaces reported done) is lost with it, as in the

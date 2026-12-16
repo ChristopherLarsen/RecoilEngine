@@ -144,9 +144,13 @@ bool GoalCell(Table& table, const CompiledRow& row, const CommandAsk& ask) {
 	}
 	float rx = 0, rz = 0;
 	Rows::RestPoint(x, z, fx, fz, Elmos(values.goal_cell_mu), Elmos(values.rest_short_mu), rx, rz);
-	if (std::abs(rx - x) < values.goal_same_elmo && std::abs(rz - z) < values.goal_same_elmo) return true;
 	Core::DenseIndex::Slot slot{};
-	if (Core::Orders::State* state = Tracked(ask.unit, slot); state != nullptr)
+	Core::Orders::State* state = Tracked(ask.unit, slot);
+	// Direct moves replace the route. A new click can snap to the same
+	// cell as a cancelled point, but must use its own ordered position.
+	if (state != nullptr && slot != Core::DenseIndex::NONE && !Shifted(c)) state->goalCells[slot].clear();
+	if (std::abs(rx - x) < values.goal_same_elmo && std::abs(rz - z) < values.goal_same_elmo) return true;
+	if (state != nullptr && slot != Core::DenseIndex::NONE)
 		Core::Orders::AddGoalCell(state->goalCells[slot], {rx, rz, x, y, z}, values.goal_records);
 	const std::array<float, POINT> point{rx, Ground(rx, rz), rz};
 	Reissue(table, row, ask.unit.id, CMD_MOVE, point, c.GetOpts());

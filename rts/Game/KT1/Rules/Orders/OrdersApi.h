@@ -22,6 +22,8 @@ struct SimContext;
 
 namespace Orders {
 
+void QueueReplaced(int unit); // accepted replacement invalidates deferred waypoint work
+
 // ---- attack-move (asks system AMove) -------------------------------------------------------------------------------
 
 bool IsAMove(const SimContext& context, int unit);                 // the unit has a running attack-move task

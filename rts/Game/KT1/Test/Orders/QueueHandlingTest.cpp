@@ -540,6 +540,26 @@ KT1_RATE_CASE("ORDQ-FERRY-PLAN-DELAY", "on mode: not full, stopped, none waiting
 	KT1_CHECK(r.onTrip);
 }
 
+KT1_RATE_CASE("ORDQ-WP-CANCEL", "11-073, 11-102: editing the active move cannot restore its old goal on the next frame") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	State s;
+	s.Init(32, 2, 1024.0f, 1024.0f, OrdersConfig{});
+	const auto slot = s.Track(8, 1);
+	s.waypointUnits.Insert(8);
+	s.waypointDue[slot] = WaypointDue{true, 10, 0, 15};
+	s.waypointStep[slot].active = true;
+	ResetWaypoint(s, 8);
+	KT1_CHECK(!s.waypointStep[slot].active && !s.waypointDue[slot].active && !s.waypointUnits.Contains(8));
+	int first = 10, nested = 10;
+	{
+		const InterruptedOrder interrupted(first);
+		KT1_CHECK(InterruptedOrder<int>::Is(first) && !InterruptedOrder<int>::Is(nested));
+		{ const InterruptedOrder edit(nested); KT1_CHECK(InterruptedOrder<int>::Is(nested)); }
+		KT1_CHECK(InterruptedOrder<int>::Is(first));
+	}
+	KT1_CHECK(!InterruptedOrder<int>::Is(first));
+}
+
 KT1_RATE_CASE("ORDQ-WP-DUE-GONE", "on mode: a due unit no longer in the state is dropped from the list") {
 	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
 	State s;

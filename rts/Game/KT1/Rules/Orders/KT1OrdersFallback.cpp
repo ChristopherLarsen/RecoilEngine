@@ -17,6 +17,8 @@
 #include <vector>
 
 #include "OrdersInternal.h"
+#include "Game/KT1/Rules/Orders/OrdersApi.h"
+#include "Game/KT1/Core/Orders/QueueRemoval.h"
 
 #include "Game/KT1/Rules/Cargo/CargoApi.h"
 
@@ -107,7 +109,10 @@ void OnCmdDone(const CUnit* u, const Command& c) {
 	const auto slot = s->SlotOf(u->id);
 	if (slot == Core::DenseIndex::NONE) return;
 	// (the Lua's first branch reads supcomRouteEndFrame, which this fork does not report: it never applies here)
-	if (c.GetID() == CMD_MOVE && c.GetNumParams() >= POINT_PARAMS) {
+	const bool interrupted = CO::InterruptedOrder<Command>::Is(c);
+	if (interrupted && c.GetID() == CO::CUSTOM_WAYPOINT && !Check::InCheck(SYSTEM))
+		s->waypointStep[slot] = CO::WaypointStep{};
+	if (c.GetID() == CMD_MOVE && c.GetNumParams() >= POINT_PARAMS && !interrupted) {
 		const CO::DefFacts* d = s->DefOf(u->id);
 		CO::MoveDoneFacts f;
 		f.internal = c.IsInternalOrder();
@@ -159,6 +164,10 @@ void InsertDue(const SimContext& c) {
 }
 
 } // namespace
+
+void QueueReplaced(int unit) {
+	if (auto* s = Internal::State(); s != nullptr && !Check::InCheck(SYSTEM)) CO::ResetWaypoint(*s, unit);
+}
 
 namespace Internal {
 

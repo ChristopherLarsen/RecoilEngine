@@ -24,6 +24,7 @@
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/Units/BuildInfo.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
+#include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
 #include "Game/KT1/Rules/Exp/ExpApi.h"   // KT1 hook: SPC-015 mobile factory products
 #include "Sim/Units/QueuedBuildOverlap.h"
@@ -1042,6 +1043,7 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 		// current work. Rejected placements, state changes and tail edits keep it.
 		if (auto* builder = dynamic_cast<CBuilderCAI*>(this))
 			builder->InterruptWork();
+		KT1::Orders::QueueReplaced(owner->id);
 		waitCommandsAI.ClearUnitQueue(owner, commandQue);
 		ClearTargetLock((commandQue.empty())? Command(CMD_STOP): commandQue.front());
 		ClearCommandDependencies();
@@ -1238,6 +1240,7 @@ void CCommandAI::ExecuteInsert(const Command& c, bool fromSynced)
 		SetOrderTarget(nullptr);
 		const Command& cmd = queue->front();
 		eoh->CommandFinished(*owner, cmd);
+		const KT1::Core::Orders::InterruptedOrder interrupted(cmd);
 		eventHandler.UnitCmdDone(owner, cmd);
 		ClearTargetLock(cmd);
 	}
@@ -1714,6 +1717,7 @@ void CCommandAI::FinishCommand()
 	const bool dontRepeat = (cmd.IsInternalOrder());
 	const bool pushCommand = (cmd.GetID() != CMD_STOP && cmd.GetID() != CMD_PATROL);
 
+	const bool cancelled = kt1RemovingFront;
 	if (KT1::Core::Orders::RequeueFinished(repeatOrders, !dontRepeat && pushCommand, kt1RemovingFront))
 		commandQue.push_back(cmd);
 
@@ -1724,7 +1728,12 @@ void CCommandAI::FinishCommand()
 
 	SetOrderTarget(nullptr);
 	eoh->CommandFinished(*owner, cmd);
-	eventHandler.UnitCmdDone(owner, cmd);
+	if (cancelled) {
+		const KT1::Core::Orders::InterruptedOrder interrupted(cmd);
+		eventHandler.UnitCmdDone(owner, cmd);
+	} else {
+		eventHandler.UnitCmdDone(owner, cmd);
+	}
 	ClearTargetLock(cmd);
 
 	if (commandQue.empty()) {

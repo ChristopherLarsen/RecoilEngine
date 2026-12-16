@@ -31,6 +31,19 @@ bool StopOnRemoval(const Queue& q, Wait wait) {
 	return q.size() == 1 || (q.size() > 1 && wait(q[1]));
 }
 
+// The engine still publishes UnitCmdDone for a suspended or removed
+// command. Only its own callback must skip the normal waypoint follow-up.
+template<class Cmd>
+class InterruptedOrder {
+	inline static thread_local const Cmd* current = nullptr;
+	const Cmd* previous;
+public:
+	explicit InterruptedOrder(const Cmd& order) : previous(std::exchange(current, &order)) {}
+	~InterruptedOrder() { current = previous; }
+	InterruptedOrder(const InterruptedOrder&) = delete;
+	static bool Is(const Cmd& order) { return current == &order; }
+};
+
 // Consume the cancellation before any callback can complete another order.
 inline bool RequeueFinished(bool repeat, bool eligible, bool& removingFront) {
 	const bool cancelled = std::exchange(removingFront, false);
