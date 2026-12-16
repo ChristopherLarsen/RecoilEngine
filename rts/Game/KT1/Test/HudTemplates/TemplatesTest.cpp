@@ -7,6 +7,17 @@
 
 using namespace KT1::Core::HudTemplates;
 
+KT1_CASE("HUD-TEMPLATES-RENAME", "editing the icon and sharing a renamed template keep its full UTF-8 name") {
+	Template t{1, false, "base", "A", "", "", "", {{"w"}, {"v"}}};
+	const std::string title = std::string(NAME_MAX_CHARS - 1, 'a') + "\xc3\xa9";
+	KT1_CHECK(Rename(t, title + "x"));
+	NextIcon(t);
+	KT1_CHECK(t.name == title && !Rename(t, "   "));
+	std::string why;
+	const auto msg = Encode(t, why);
+	KT1_CHECK(msg && Decode(*msg) && Decode(*msg)->name == title);
+}
+
 KT1_CASE("HUD-TEMPLATES-NAME", "names are cleaned and cut; icons and keys follow the template's units") {
 	KT1_CHECK(CleanName("  a|b,,c  ") == std::string("a b c") && !CleanName(" ;|") && CleanName(std::string(40, 'x'))->size() == 24);
 	Template t{1, false, "t", "", "", "", "", {{"a"}, {"b"}, {"a"}}};

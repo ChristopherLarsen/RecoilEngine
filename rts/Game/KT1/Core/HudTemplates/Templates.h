@@ -50,11 +50,22 @@ inline std::optional<std::string> CleanName(const std::string& text) {
 		else if (!out.empty() && out.back() != ' ') out += ' ';
 	}
 	if (!out.empty() && out.back() == ' ') out.pop_back();
-	if (out.size() > NAME_MAX_CHARS) out.resize(NAME_MAX_CHARS);
+	size_t chars = 0;
+	for (size_t i = 0; i < out.size(); ++i) {
+		if ((static_cast<unsigned char>(out[i]) & 0xc0) == 0x80) continue;
+		if (chars++ == NAME_MAX_CHARS) { out.resize(i); break; }
+	}
 	if (!out.empty() && out.back() == ' ') out.pop_back();
 	if (out.empty()) return std::nullopt;
 	return out;
 }
+inline bool Rename(Template& t, const std::string& input) {
+	const auto name = CleanName(input);
+	if (!name || *name == t.name) return false;
+	t.name = *name;
+	return true;
+}
+
 inline std::vector<std::string> IconChoices(const Template& t) {   // each unit of it once, in order
 	std::vector<std::string> out;
 	for (const auto& p: t.parts) if (std::find(out.begin(), out.end(), p.name) == out.end()) out.push_back(p.name);

@@ -82,6 +82,7 @@ protected:
 		OnClick("tm-nexticon", [this] {
 			auto* t = Find(managing);
 			if (t == nullptr) return;
+			T::Rename(*t, Value("tm-name"));
 			T::NextIcon(*t);
 			Keep();
 			Show(*t);
@@ -282,6 +283,7 @@ private:
 		LOG("[HUD] template saved: %s (%d structures)", t.name.c_str(), static_cast<int>(t.parts.size()));
 		all.push_back(std::move(t));
 		Keep();
+		Dirty();
 	}
 	bool CanSaveQueue() {
 		if (!ProdOn()) return false;
@@ -307,12 +309,14 @@ private:
 		LOG("[HUD] production template saved: %s (%d runs)", t.name.c_str(), static_cast<int>(t.parts.size()));
 		all.push_back(std::move(t));
 		Keep();
+		Dirty();
 	}
 
 	// ---- allies ----
 	void Send() {
-		const auto* t = Find(managing);
+		auto* t = Find(managing);
 		if (t == nullptr) return;
+		if (T::Rename(*t, Value("tm-name"))) Keep();
 		std::string why;
 		const auto msg = T::Encode(*t, why);
 		if (msg) {
@@ -325,7 +329,8 @@ private:
 		auto t = T::Decode(msg);
 		if (!t || ProfileIs("tplaccept", false)) return;   // OPT-TPLACCEPT
 		const auto sender = M::Player(player);
-		const auto from = sender ? sender->name : std::string("?");
+		if (!sender || sender->spectator || !M::Allied(M::MyTeam(), sender->team)) return;
+		const auto& from = sender->name;
 		T::Receive(all, *t, from);
 		t->handle = ++handles;
 		LOG("[HUD] template received from %s: %s (%d)", from.c_str(), t->name.c_str(), static_cast<int>(t->parts.size()));
@@ -367,10 +372,7 @@ private:
 	void Close() {
 		auto* t = Find(managing);
 		if (t == nullptr) return;
-		if (const auto name = T::CleanName(Value("tm-name")); name && *name != t->name) {
-			t->name = *name;
-			Keep();
-		}
+		if (T::Rename(*t, Value("tm-name"))) Keep();
 		managing = 0;
 		Closed();
 	}
