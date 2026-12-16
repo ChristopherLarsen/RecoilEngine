@@ -347,19 +347,17 @@ bool Carry::AllowCargoOrder(const OrderIn& o) {
 	}
 	if (o.id != CMD_UNLOAD_UNITS && o.id != CMD_UNLOAD_UNIT) return true;
 	const bool named = o.id == CMD_UNLOAD_UNIT && o.params.size() > 3;
-	if ((!state.launching.count(o.unit) || !o.shift) && state.StoredCount(o.unit) > 0) {   // R6; SPC-015 v5 R2
-		CY::Launching l;
+	if (state.StoredCount(o.unit) > 0) {   // R6; SPC-015 v5 R2
+		CY::LaunchRequest l;
 		if (named) {
 			const auto& deck = state.stored.at(o.unit);
 			const auto chosen = std::find_if(deck.begin(), deck.end(), [&](int32_t a) { return static_cast<float>(a) == o.params[3]; });
 			if (chosen == deck.end()) return false;
 			l.aircraft = *chosen;
 		}
-		const auto previous = state.launching.find(o.unit);
-		l.next = previous == state.launching.end() ? gs->GetLuaSimFrame() : previous->second.next;
 		l.hasZ = o.params.size() > 2;   // DESIGN: x, y, z
 		if (l.hasZ) { l.x = o.params[0]; l.y = o.params[1]; l.z = o.params[2]; }
-		state.launching[o.unit] = l;
+		state.QueueLaunch(o.unit, l, o.shift, gs->GetLuaSimFrame());
 	}
 	if (!named) CancelLandings(o.unit);
 	return false;
@@ -467,7 +465,7 @@ void Carry::Launches(int32_t f) {
 			continue;
 		}
 		if (state.Of(carrier->unitDef->id).naval && carrier->IsUnderWater()) continue;
-		const CY::Launching l = it->second;
+		const CY::LaunchRequest l = it->second;
 		const auto stored = state.stored.find(c);
 		const bool dock = stored != state.stored.end() && !stored->second.empty()
 			&& state.dockOrdered.count(l.aircraft >= 0 ? l.aircraft : stored->second.front());

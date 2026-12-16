@@ -107,14 +107,35 @@ KT1_CASE("CARRY-NAMED-LAUNCH", "11-071 one selected launch keeps the rest of the
 	KT1_CHECK_EQ(t.LaunchFront(5, 11, 1.0f, 30), -1);
 	KT1_CHECK_EQ(t.StoredCount(5), 2);
 
-	// v7 ended before the single I32 selection and always launched in deck order.
-	const std::string legacy = w.Bytes().substr(0, w.Bytes().size() - sizeof(int32_t));
+	// v7 ended before the single selection and queued count, and always launched in deck order.
+	const std::string legacy = w.Bytes().substr(0, w.Bytes().size() - sizeof(int32_t) - sizeof(uint32_t));
 	Reader old(legacy);
 	State u;
 	KT1_CHECK(Load(u, 100, old, 7) && old.AtEnd());
 	KT1_CHECK_EQ(u.LaunchFront(5, 10, 1.0f, 30), 20);
 	Reader cut(legacy);
 	KT1_CHECK(!Load(u, 100, cut));
+}
+
+KT1_CASE("CARRY-SHIFT-LAUNCH", "11-071 selected launches keep order, destination and cooldown across a save") {
+	State s;
+	s.stored[5] = {20, 21, 22};
+	for (int32_t a : s.stored[5]) s.carrierOf[a] = 5;
+	s.QueueLaunch(5, {true, 1, 0, 1, 22}, false, 10);
+	s.QueueLaunch(5, {true, 2, 0, 3, 20}, true, 10);
+	s.QueueLaunch(5, {true, 4, 0, 4, 20}, true, 10);
+	Writer w;
+	Save(s, w);
+	Reader r(w.Bytes());
+	State t;
+	KT1_CHECK(Load(t, 100, r) && r.AtEnd());
+	KT1_CHECK_EQ(t.LaunchFront(5, 10, 1, 30), 22);
+	KT1_CHECK(t.launching[5].x == 2 && t.launching[5].z == 3 && t.launching[5].queued.empty());
+	KT1_CHECK_EQ(t.LaunchFront(5, 39, 1, 30), -1);
+	KT1_CHECK_EQ(t.LaunchFront(5, 40, 1, 30), 20);
+	KT1_CHECK(!t.launching.count(5) && t.stored[5] == std::vector<int32_t>({21}));
+	s.ForgetCargo(22);
+	KT1_CHECK_EQ(s.LaunchFront(5, 10, 1, 30), 20);
 }
 
 KT1_CASE("CARRY-SAVE", "a save that reads back to the same bytes; a cut one is refused") {

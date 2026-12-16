@@ -58,11 +58,20 @@ struct Def {
 	float transportReduction = 0;             // elmos/s off a transport's max speed for one carried unit of this def; 0: none (skipped)
 };
 
-struct Launching {
-	int32_t next = 0;
+struct LaunchRequest {
 	bool hasZ = false;
 	float x = 0, y = 0, z = 0;
 	int32_t aircraft = -1;   // 11-071: -1 launches the whole deck in order
+};
+struct Launching : LaunchRequest {
+	int32_t next = 0;
+	std::vector<LaunchRequest> queued;
+	bool Advance() {
+		if (queued.empty()) return false;
+		static_cast<LaunchRequest&>(*this) = queued.front();
+		queued.erase(queued.begin());
+		return true;
+	}
 };
 struct Note { int32_t n = 0, frame = 0; };
 struct Ask { int32_t unit = 0; float rate = 0, part = 0, maxHealth = 0; };   // a repair request not yet settled
@@ -111,6 +120,7 @@ struct State {
 	void CancelArrival(int32_t aircraft);
 	void CancelRepair(int32_t aircraft);
 	// the front stored aircraft a carrier launches at this frame, if the launch is due; -1: none (SPC-015 v11)
+	void QueueLaunch(int32_t carrier, const LaunchRequest& request, bool shift, int32_t frame);
 	int32_t LaunchFront(int32_t carrier, int32_t frame, float interval, int32_t stepsPerSecond);
 	std::vector<int32_t> Aboard(int32_t transport) const;   // the size classes aboard, in loading order
 	bool WaitsAt(int32_t pad, int32_t unit) const;

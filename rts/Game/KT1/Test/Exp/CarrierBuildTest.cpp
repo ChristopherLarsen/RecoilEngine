@@ -99,7 +99,7 @@ KT1_CASE("CARRIER-LAUNCH", "0.52 s at 30 steps/s: the front aircraft launches ev
 	KT1_CHECK(s.Of(1).launchInterval == 0.52f);
 	s.stored[5] = {10, 11, 12};
 	s.carrierOf = {{10, 5}, {11, 5}, {12, 5}};
-	s.launching[5] = {0, false, 0, 0, 0};
+	s.launching[5] = {};
 	std::vector<int32_t> launched, at;
 	for (int32_t f = 0; f <= 40; ++f) {
 		const int32_t a = s.LaunchFront(5, f, s.Of(1).launchInterval, 30);

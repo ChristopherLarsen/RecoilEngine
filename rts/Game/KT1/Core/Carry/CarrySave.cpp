@@ -33,6 +33,7 @@ template<class A> void F(A& a, int32_t& v) { a.N(v); }
 template<class A> void F(A& a, float& v) { a.N(v); }
 template<class A> void F(A& a, bool& v) { a.N(v); }
 template<class A> void F(A& a, Launching& v) { a.N(v.next); a.N(v.hasZ); a.N(v.x); a.N(v.y); a.N(v.z); }
+template<class A> void F(A& a, LaunchRequest& v) { a.N(v.aircraft); a.N(v.hasZ); a.N(v.x); a.N(v.y); a.N(v.z); }
 template<class A> void F(A& a, Note& v) { a.N(v.n); a.N(v.frame); }
 template<class A> void F(A& a, Ask& v) { a.N(v.unit); a.N(v.rate); a.N(v.part); a.N(v.maxHealth); }
 template<class A> void F(A& a, AirPhase& v) {
@@ -83,7 +84,7 @@ template<class T> void F(In& a, std::map<int32_t, T>& v) {
 	}
 }
 
-template<class A> void All(A& a, State& s) {
+template<class A> void All(A& a, State& s, uint32_t version) {
 	F(a, s.defs); F(a, s.room.need); F(a, s.room.use); F(a, s.empty.speed); F(a, s.empty.accel); F(a, s.empty.turn);
 	F(a, s.navalInterval); F(a, s.lowFuel); F(a, s.repairSteps); F(a, s.cargoCap); F(a, s.cargoDies); F(a, s.autoDock); F(a, s.fuelTold);
 	F(a, s.idleLandFailures);
@@ -92,29 +93,33 @@ template<class A> void All(A& a, State& s) {
 	F(a, s.occupants); F(a, s.waiting); F(a, s.padOf); F(a, s.slotOf); F(a, s.dockSince); F(a, s.repPend); F(a, s.dockSent);
 	F(a, s.repairDue); F(a, s.extraDue); F(a, s.idleFallback); F(a, s.callBusy); F(a, s.callDue); F(a, s.emptied);
 	F(a, s.restoring); F(a, s.speedBase); F(a, s.cargoFactor); F(a, s.asks); F(a, s.nextAsk); F(a, s.airPhase);
+	// V8 appends the per-carrier launch queues after the complete V7 payload.
+	if (version >= 8) {
+		for (auto& [carrier, launch] : s.launching) {
+			a.N(launch.aircraft);
+			F(a, launch.queued);
+		}
+	}
 }
 
 } // namespace
 
 void Save(const State& s, Writer& w) {
 	Out a{w};
-	All(a, const_cast<State&>(s));   // the walk is shared with Load; Out changes nothing
-	// Append to the v7 chunk in the same ascending carrier order as the map.
-	for (const auto& [carrier, launch] : s.launching) w.I32(launch.aircraft);
+	All(a, const_cast<State&>(s), SAVE_VERSION);   // the walk is shared with Load; Out changes nothing
 }
 
 bool Load(State& s, size_t maxUnits, Reader& r, uint32_t version) {
 	if (version < MIN_SAVE_VERSION || version > SAVE_VERSION) return false;
 	In a{r};
-	All(a, s);
+	All(a, s, version);
 	if (!a.ok || !r.Ok()) return false;
-	if (version >= 8) {
-		for (auto& [carrier, launch] : s.launching) {
-			launch.aircraft = r.I32();
-			if (launch.aircraft < -1 || (launch.aircraft >= 0 && static_cast<size_t>(launch.aircraft) >= maxUnits)) return false;
-		}
+	const auto valid = [maxUnits](int32_t id) { return id == -1 || (id >= 0 && static_cast<size_t>(id) < maxUnits); };
+	for (const auto& [carrier, launch] : s.launching) {
+		if (!valid(launch.aircraft) || launch.queued.size() > maxUnits) return false;
+		for (const auto& pending : launch.queued) if (!valid(pending.aircraft)) return false;
 	}
-	return r.Ok();
+	return true;
 }
 
 } // namespace KT1::Core::Carry

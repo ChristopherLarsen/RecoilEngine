@@ -82,6 +82,22 @@ void State::CancelRepair(int32_t aircraft) {
 		std::erase_if(asks, [aircraft](const auto& a) { return a.second.unit == aircraft; });
 }
 
+void State::QueueLaunch(int32_t carrier, const LaunchRequest& request, bool shift, int32_t frame) {
+	auto [it, fresh] = launching.try_emplace(carrier);
+	Launching& launch = it->second;
+	if (fresh || !shift) {
+		if (fresh) launch.next = frame;   // replacement retains any remaining deck cooldown
+		static_cast<LaunchRequest&>(launch) = request;
+		launch.queued.clear();
+		return;
+	}
+	// A launch-all already covers every remaining aircraft. Never queue the same rider twice.
+	if (launch.aircraft < 0 || launch.aircraft == request.aircraft) return;
+	for (const auto& pending : launch.queued)
+		if (pending.aircraft < 0 || pending.aircraft == request.aircraft) return;
+	launch.queued.push_back(request);
+}
+
 // SPC-015 v11: the front aircraft leaves the deck, and with one still stored the next launch is due a def's interval later
 int32_t State::LaunchFront(int32_t carrier, int32_t frame, float interval, int32_t stepsPerSecond) {
 	const auto it = launching.find(carrier);
@@ -94,12 +110,13 @@ int32_t State::LaunchFront(int32_t carrier, int32_t frame, float interval, int32
 	if (it->second.aircraft >= 0) {
 		// A stale selection never falls back to launching the next aircraft.
 		const int32_t aircraft = it->second.aircraft;
-		launching.erase(it);
-		if (std::find(list->second.begin(), list->second.end(), aircraft) == list->second.end()) return -1;
 		const auto at = carrierOf.find(aircraft);
-		if (at == carrierOf.end() || at->second != carrier) return -1;
-		Undock(carrier, aircraft);
-		return aircraft;
+		const bool aboard = at != carrierOf.end() && at->second == carrier
+			&& std::find(list->second.begin(), list->second.end(), aircraft) != list->second.end();
+		if (aboard) Undock(carrier, aircraft);
+		if (!StoredCount(carrier) || !it->second.Advance()) launching.erase(it);
+		else if (aboard) it->second.next = frame + FramesOf(interval, stepsPerSecond);
+		return aboard ? aircraft : -1;
 	}
 	const int32_t aircraft = list->second.front();
 	CancelRepair(aircraft);
@@ -208,8 +225,10 @@ void State::ForgetCargo(int32_t u) {
 		const int32_t carrier = c->second;
 		carrierOf.erase(c);
 		DropStored(carrier, u);
-		if (const auto launch = launching.find(carrier); launch != launching.end() && launch->second.aircraft == u)
-			launching.erase(launch);
+		if (const auto launch = launching.find(carrier); launch != launching.end()) {
+			std::erase_if(launch->second.queued, [u](const LaunchRequest& l) { return l.aircraft == u; });
+			if (launch->second.aircraft == u && !launch->second.Advance()) launching.erase(launch);
+		}
 	}
 	const auto s = stored.find(u);   // a destroyed carrier's docked aircraft leave the marker and their carrier behind with its list
 	if (s != stored.end()) {
