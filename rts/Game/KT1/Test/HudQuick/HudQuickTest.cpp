@@ -9,6 +9,32 @@
 
 using namespace KT1::Core::HudQuick;
 
+KT1_CASE("HUD-QUICK-CLASS-KEYS", "role selection separates air and factory classes and recognises roster variants") {
+	namespace I = KT1::Core::Input;
+	I::PickFacts p;
+	p.kind.layer = I::Layer::Air;
+	p.code = "T2-AIR-FB-A";
+	KT1_CHECK(I::Picked(I::Pick::SurfaceBombers, p));
+	p.code = "T2-AIR-TORP-A";
+	KT1_CHECK(I::Picked(I::Pick::AirBombers, p) && !I::Picked(I::Pick::SurfaceBombers, p));
+	p.code = "T2-AIR-DRONE-B-A";
+	KT1_CHECK(I::Matches(I::ParseCatExpr("AIR STATIONASSISTPOD"), p));
+	p.kind.layer = I::Layer::Land;
+	p.code = "T3-LAND-LTANK-Z";
+	KT1_CHECK(I::Picked(I::Pick::Direct, p));
+	p.code = "T2-LAND-AMPH-X";
+	KT1_CHECK(I::Matches(I::ParseCatExpr("+excludeengineers LAND OVERLAYDIRECTFIRE"), p));
+	p.factory = true;
+	p.code = "T4-LAND-MEGA-A";
+	KT1_CHECK(I::Picked(I::Pick::MobileFactories, p));
+	p.kind.immobile = true;
+	p.code = "T2-FAC-NAV-A";
+	KT1_CHECK(!I::Picked(I::Pick::MobileFactories, p) && I::Matches(I::ParseCatExpr("NAVAL FACTORY"), p));
+	p.kind.tier = 2;
+	p.code = "T2-ENGSTN-B-X";
+	KT1_CHECK(I::Picked(I::Pick::T2Stations, p));
+}
+
 KT1_CASE("HUD-CATEGORY-SLOTS", "eight custom keys resolve to independent profiles and blank slots are inert") {
 	namespace I = KT1::Core::Input;
 	KT1_CHECK(I::CategoryKey("catselect_1") == "catexpr1" && I::CategoryKey("catselect_8") == "catexpr8");

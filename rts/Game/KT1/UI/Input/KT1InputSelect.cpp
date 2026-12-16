@@ -244,8 +244,14 @@ private:
 		return PushUnits(out);
 	}
 	int NextExtractorKey() {
-		const auto pointer = Input::Mouse();
-		const auto ground = U::Ground(pointer.x, pointer.y);
+		// Ground takes native top-left coordinates. Input::Mouse is bottom-left.
+		const auto pointer = U::Mouse();
+		auto ground = U::Ground(static_cast<int>(pointer.x), static_cast<int>(pointer.y));
+		if (!ground) {
+			const auto view = HudKit::ViewSize();
+			ground = U::Ground(static_cast<int>(view.width / 2), static_cast<int>(view.height / 2));
+		}
+		if (!ground) return 0;
 		std::vector<std::pair<I::Member, I::PickFacts>> units;
 		for (const int u: U::OfTeam(M::MyTeam())) {
 			const auto* d = U::Of(L, u);
@@ -254,7 +260,7 @@ private:
 			const auto at = HudSites::Place(L, u).value_or(U::Spot{});
 			units.push_back({{u, at.x, at.z, facts.kind}, facts});
 		}
-		const auto next = I::NextExtractor(units, ground ? ground->x : 0.0f, ground ? ground->z : 0.0f);
+		const auto next = I::NextExtractor(units, ground->x, ground->z);
 		if (!next) return 0;
 		U::Select(L, {*next});
 		return Number(*next);

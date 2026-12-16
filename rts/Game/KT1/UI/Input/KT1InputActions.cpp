@@ -122,9 +122,23 @@ std::vector<A::Action> Actions() {
 	parts.specials.push_back({"upgradehover_pause", "Upgrade and pause the hovered or selected structures", true});
 	parts.specials.push_back({"toggle_cloakjammingstealth", "Toggle cloak, jamming and stealth", true});
 	parts.specials.push_back({"toggle_intelshield", "Toggle intel and shield", true});
+	const auto select = [&](const std::string& id, const std::string& desc) {
+		if (std::none_of(parts.table.begin(), parts.table.end(), [&](const auto& a) { return a.id == id; }))
+			parts.table.push_back({id, "Selection", "", desc, {}});
+	};
+	for (const auto* domain: {"land", "air", "naval"})
+		select(std::string("nearestfac_") + domain, std::string("Nearest ") + domain + " factory");
+	const auto pair = [&](const std::string& id, const std::string& desc) {
+		select("pick_" + id, "Select all " + desc);
+		select("pickview_" + id, "Select " + desc + " on screen");
+	};
+	pair("surface_bombers", "surface bombers");
+	pair("mobile_factories", "mobile factories");
+	pair("station_drones", "station drones");
+	pair("t2_stations", "tier 2 drone stations");
 	for (size_t i = 1; i <= Core::Input::CATEGORY_SLOTS; ++i) {
 		const auto n = std::to_string(i);
-		parts.table.push_back({"catselect_" + n, "Selection", "", "Custom category " + n, {}});
+		select("catselect_" + n, "Custom category " + n);
 	}
 	return Core::Input::ActionList(parts);
 }

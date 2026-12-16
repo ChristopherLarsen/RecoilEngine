@@ -14,7 +14,8 @@ enum class Pick {
 	Extractors, IdleExtractors, UpgradingExtractors, Radars,
 	AirGunships, AirBombers, AirTorpedo, AirFighters, IdleAirScouts,   // port 17-147
 	ExpLand, ExpAir, Indirect, Direct, Subs, Battleships, T1Engineers,   // port 17-149
-	MissileLaunchers, DroneStations,   // port 17-155 (NOT COMPILED)
+	MissileLaunchers, DroneStations,
+	SurfaceBombers, MobileFactories, StationDrones, T2Stations,
 	Count
 };
 inline constexpr std::array<const char*, static_cast<size_t>(Pick::Count)> PICKS{
@@ -23,7 +24,7 @@ inline constexpr std::array<const char*, static_cast<size_t>(Pick::Count)> PICKS
 	"extractors", "idle_extractors", "upgrading_extractors", "radars",
 	"air_gunships", "air_bombers", "air_torpedo", "air_fighters", "air_idle_scouts",
 	"exp_land", "exp_air", "indirect", "direct", "subs", "battleships", "t1_engineers",
-	"missile_launchers", "drone_stations"};
+	"missile_launchers", "drone_stations", "surface_bombers", "mobile_factories", "station_drones", "t2_stations"};
 
 // what the keys read of one unit
 struct PickFacts {
@@ -87,19 +88,24 @@ inline bool Picked(Pick p, const PickFacts& u) {
 		// DESIGN: the class keys read the code's words (GUN, BOMB, TORP, FIGHT, SCOUT, MEGA, ARTY, SUB, BATT ...)
 		case Pick::AirGunships: return air && HasToken(u.code, "GUN");
 		case Pick::AirBombers: return air && Bomber(u);
+		case Pick::SurfaceBombers: return air && Bomber(u) && !HasToken(u.code, "TORP");
 		case Pick::AirTorpedo: return air && HasToken(u.code, "TORP");
 		case Pick::AirFighters: return air && HasToken(u.code, "FIGHT");
 		case Pick::IdleAirScouts: return air && HasToken(u.code, "SCOUT") && u.idle;
 		case Pick::ExpLand: return army && u.kind.layer == Layer::Land && HasToken(u.code, "MEGA");
 		case Pick::ExpAir: return air && (HasToken(u.code, "MEGA") || HasToken(u.code, "ORBIT"));
 		case Pick::Indirect: return army && u.kind.layer == Layer::Land && (HasToken(u.code, "ARTY") || HasToken(u.code, "MML") || HasToken(u.code, "MSL"));
-		case Pick::Direct: return army && u.kind.layer == Layer::Land && (HasToken(u.code, "TANK") || HasToken(u.code, "ASSAULT") || HasToken(u.code, "BOT"));
+		case Pick::Direct: return army && u.kind.layer == Layer::Land && (HasToken(u.code, "TANK") || HasToken(u.code, "ASSAULT") ||
+			HasToken(u.code, "BOT") || HasToken(u.code, "LTANK") || HasToken(u.code, "AMPH"));
 		case Pick::Subs: return naval && (HasToken(u.code, "SUB") || HasToken(u.code, "STRIKESUB"));
 		case Pick::Battleships: return naval && HasToken(u.code, "BATT");
 		case Pick::T1Engineers: return u.kind.engineer && u.kind.tier == 1;
 		// DESIGN (17-155): the tactical missile launchers and the drone (pod) stations are read from the code's words
 		case Pick::MissileLaunchers: return u.kind.immobile && HasToken(u.code, "TML");
 		case Pick::DroneStations: return u.kind.immobile && HasToken(u.code, "ENGSTN");
+		case Pick::T2Stations: return u.kind.tier == 2 && Picked(Pick::DroneStations, u);
+		case Pick::StationDrones: return u.kind.layer == Layer::Air && HasToken(u.code, "DRONE");
+		case Pick::MobileFactories: return u.factory && !u.kind.immobile;
 		default: return false;
 	}
 }

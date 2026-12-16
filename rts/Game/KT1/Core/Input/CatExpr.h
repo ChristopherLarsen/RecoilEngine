@@ -42,11 +42,16 @@ inline std::optional<bool> InCategory(const std::string& word, const PickFacts& 
 	if (word == "MOBILE") return mobile;
 	if (word == "STRUCTURE") return u.kind.immobile;
 	if (word == "AIR") return (u.kind.layer == Layer::Air && mobile) || (u.factory && HasToken(u.code, "AIR"));
-	if (word == "NAVAL") return u.kind.layer == Layer::Naval;
+	if (word == "NAVAL") return u.kind.layer == Layer::Naval || (u.factory && HasToken(u.code, "NAV"));
 	if (word == "LAND") return (u.kind.layer == Layer::Land && mobile) || (u.factory && HasToken(u.code, "LAND"));
 	if (word == "ENGINEER") return u.kind.engineer;
 	if (word == "COMMAND") return u.command;
 	if (word == "FACTORY") return u.factory;
+	if (word == "EXTERNALFACTORYUNIT") return Picked(Pick::MobileFactories, u);
+	if (word == "STATIONASSISTPOD") return Picked(Pick::StationDrones, u);
+	if (word == "PODSTAGINGPLATFORM") return Picked(Pick::DroneStations, u);
+	if (word == "OVERLAYDIRECTFIRE") return Picked(Pick::Direct, u);
+	if (word == "OVERLAYINDIRECTFIRE") return Picked(Pick::Indirect, u);
 	if (word == "TRANSPORTATION") return u.transport;
 	if (word == "RADAR") return u.radar;
 	if (word == "SONAR") return u.sonar;
@@ -57,7 +62,7 @@ inline std::optional<bool> InCategory(const std::string& word, const PickFacts& 
 	if (word == "TECH3") return u.kind.tier == 3;
 	if (word == "EXPERIMENTAL") return u.kind.tier == 4 || HasToken(u.code, "MEGA") || HasToken(u.code, "ORBIT");
 	if (word == "BOMBER") return Bomber(u);
-	if (word == "GUNSHIP") return HasToken(u.code, "GUN");
+	if (word == "GUNSHIP" || word == "GROUNDATTACK") return HasToken(u.code, "GUN");
 	if (word == "FIGHTER") return HasToken(u.code, "FIGHT");
 	if (word == "SCOUT") return HasToken(u.code, "SCOUT");
 	if (word == "TORPEDOBOMBER") return HasToken(u.code, "TORP") && u.kind.layer == Layer::Air;
@@ -77,6 +82,7 @@ inline CatExpr ParseCatExpr(const std::string& text) {
 		if (word.empty()) continue;
 		const PickFacts none;
 		if (word == "+IDLE") e.idle = true;
+		else if (word == "+EXCLUDEENGINEERS") e.no.push_back("ENGINEER");
 		else if (word == "+INVIEW") e.inView = true;
 		else if (word == "+ADD") e.add = true;
 		else if (word[0] == '+') e.valid = false;                       // a modifier we do not know

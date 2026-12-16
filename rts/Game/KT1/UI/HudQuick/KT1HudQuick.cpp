@@ -51,6 +51,9 @@ protected:
 			{"action", "fac_naval", "domain", {"=naval"}},
 			{"action", "nearestidleb", "nearest"},
 			{"action", "nearestfac", "nearestfac"},
+			{"action", "nearestfac_land", "nearestfac", {"nil", "=land"}},
+			{"action", "nearestfac_air", "nearestfac", {"nil", "=air"}},
+			{"action", "nearestfac_naval", "nearestfac", {"nil", "=naval"}},
 			{"action", "addnearestfac", "nearestfac", {"=yes"}},
 			{"action", "addnearestidleb", "nearest", {"=yes"}},
 			{"api", "hudQuick.Flyout", "flyout"},
@@ -110,7 +113,7 @@ protected:
 		} else if (name == "key") return Push(KeyCycle(ArgString(0), ArgBool(1)));
 		else if (name == "domain") return Push(DomainCycle(ArgString(0)));
 		else if (name == "nearest") return Push(Nearest(ArgBool(0)));
-		else if (name == "nearestfac") return Push(NearestFactory(ArgBool(0)));
+		else if (name == "nearestfac") return Push(NearestFactory(ArgBool(0), ArgString(1)));
 		else if (name == "goidle") {           // #20: the camera only, the selection stays
 			const auto before = M::Selection();
 			if (KeyCycle("builders", true)) U::Select(L, before);
@@ -225,7 +228,7 @@ private:
 		return unit;
 	}
 	// port 17-152: the own factory (idle or not) nearest the cursor's ground point, else the view centre's; add: it joins the selection
-	std::optional<int> NearestFactory(bool add) {
+	std::optional<int> NearestFactory(bool add, const std::string& domain) {
 		const auto mouse = U::Mouse();
 		auto at = U::Ground(static_cast<int>(mouse.x), static_cast<int>(mouse.y));
 		if (!at) {
@@ -237,6 +240,7 @@ private:
 		for (const int u: U::OfTeam(M::MyTeam())) {
 			const auto* d = U::Of(L, u);
 			if (!U::Valid(u) || d == nullptr || !d->ProductionFactory() || d->CommandUnit()) continue;
+			if (!domain.empty() && Domain(*d) != domain) continue;
 			const auto p = M::Unit(L, u);
 			if (p.valid && p.build >= 1.0f) best.Consider(u, -((p.x - at->x) * (p.x - at->x) + (p.z - at->z) * (p.z - at->z)));
 		}
