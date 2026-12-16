@@ -21,8 +21,8 @@ struct LifecycleConfig {
 	float aim_range_factor = 1.1f;     // PLACEHOLDER: search radius over weapon range
 	bool rebuild = true;               // DESIGN (port 02-070): repairers of a structure that dies rebuild it
 	float rebuild_overkill = 1.0f;     // PARITY:02-070 overkill ratio above which no wreck is left, so no rebuild
-	std::vector<std::string> terrain_health;   // DESIGN (port 02-098): "terrain type name:health per second"; our maps have none
-	float terrain_period_s = 1.05f;    // DESIGN (port 05-036: near the original's 1.0 s, never equal)
+	std::vector<std::string> terrain_health;   // DESIGN (port 02-098): "terrain type name:health per second"
+	float terrain_period_s = 1.0f;     // PARITY:05-036 one health update per second
 	std::vector<std::string> activation = Core::Lifecycle::ActivationTimes();   // PARITY:02-116 "unit code:seconds"
 	std::vector<std::string> slope_families = {"T1-WALL", "T1-PD", "T1-MEX", "T2-MEX", "T3-MEX"};   // DESIGN (port 02-120)
 

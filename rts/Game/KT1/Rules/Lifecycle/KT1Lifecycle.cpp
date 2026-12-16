@@ -89,7 +89,7 @@ public:
 	void Start() override {
 		rebuilds.clear();
 		locked.clear();
-		terrainEvery = Core::Rate::Every(config.terrain_period_s);
+		terrainEvery = config.terrain_period_s > 0 ? Core::Rate::Every(config.terrain_period_s) : 0;
 		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitFinished), [this](const SimContext& c) { Step(c); });
 		SimHooks::AddUnitDestroyed(NAME, 0, [this](const CUnit* u, const CUnit* by, int) {
 			Count(u, by);
@@ -305,6 +305,8 @@ private:
 	}
 
 	void Terrain(const SimContext& c) {
+		// Per-second effects must use the elapsed ticks after rounding the configured period.
+		const float seconds = Core::Rate::Seconds(terrainEvery);
 		const uint8_t* types = readMap->GetTypeMapSynced();
 		const std::span<const uint8_t> grid(types, static_cast<size_t>(mapDims.hmapx) * static_cast<size_t>(mapDims.hmapy));
 		const Core::TerrainTypes::Table& table = Core::TerrainTypes::SharedTable();
@@ -312,10 +314,9 @@ private:
 			if (u->isDead || u->beingBuilt || !u->IsOnGround()) continue;
 			const uint8_t code = Core::TerrainTypes::FootprintType(grid, mapDims.hmapx, mapDims.hmapy,
 				u->pos.x, u->pos.z, u->xsize, u->zsize, SQUARE_SIZE);
-			float amount = Core::TerrainTypes::HealthDelta(Core::TerrainTypes::RowAt(table, code), u->maxHealth,
-				config.terrain_period_s);
+			float amount = Core::TerrainTypes::HealthDelta(Core::TerrainTypes::RowAt(table, code), u->maxHealth, seconds);
 			if (amount == 0.0f) {   // the Core row says nothing: the name list is the fallback (health per second)
-				amount = LC::ValueOf(mapInfo->terrainTypes[code].name, config.terrain_health) * config.terrain_period_s;
+				amount = LC::ValueOf(mapInfo->terrainTypes[code].name, config.terrain_health) * seconds;
 			}
 			if (amount == 0.0f) continue;
 			c.Write([u, amount]() {

@@ -19,7 +19,7 @@ namespace {
 	constexpr int W = 4;
 	constexpr int H = 3;
 	constexpr int LAVA = 230;
-	constexpr float PERIOD = 1.05f;   // DESIGN: terrain_period_s (near the original's 1.0, never equal)
+	constexpr float PERIOD = 1.05f;   // fractional override for the health calculation
 
 	Table LavaTable() {
 		Table table = DefaultTable();
@@ -77,6 +77,15 @@ KT1_RATE_CASE("TERRAIN-TYPES-HEALTH", "lava takes 0.021 x maxHealth x 1.05 s per
 	}
 	KT1_CHECK(health <= 0.0f);   // lethal at or below zero
 	KT1_CHECK_EQ(visits, 46);    // 45 periods leave 7.75 health, the 46th kills
+}
+
+KT1_RATE_CASE("TERRAIN-ELAPSED", "rounded terrain intervals use the actual simulation time") {
+	const auto lava = LavaTable()[LAVA];
+	for (const float requested: {1.0f, PERIOD}) {
+		const int every = Rate::Every(requested);
+		const float perUpdate = HealthDelta(lava, 1000.0f, Rate::Seconds(every));
+		KT1_CHECK(std::abs(10 * perUpdate + 21 * Rate::Seconds(every * 10)) < 0.001f);
+	}
 }
 
 KT1_CASE("TERRAIN-LIMITS", "script edits clip to the map, reject empty areas and allow an explicit reset") {
