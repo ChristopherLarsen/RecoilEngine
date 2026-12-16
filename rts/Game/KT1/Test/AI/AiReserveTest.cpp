@@ -214,7 +214,7 @@ KT1_CASE("AI-TECH-PROJECT", "14-075: two builders share one project only after t
 }
 
 KT1_CASE("AI-STAGING-PAD", "14-068: engineers reserve one staging pad per completed air base, at most two") {
-	for (int n : {0, 1, 2, 3}) {
+	for (int n : {0, 1, 2, 3, 4}) {
 		Fake w;
 		Brain b(w);
 		b.config = MakeConfig();
@@ -225,6 +225,8 @@ KT1_CASE("AI-STAGING-PAD", "14-068: engineers reserve one staging pad per comple
 		c.defs[5] = MakeDef("T1-AIRPAD-A", false);
 		c.defs[6] = MakeDef("T1-FAC-AIR-A", false);
 		c.values.eff_window = 10;
+		c.values.strike_at = 1000;
+		c.values.store_after_fac = n == 4 ? 5 : 1;  // last case remains in the opening
 		b.UseConfig();
 		b.state.started = true;
 		auto& team = b.state.teams[0];
@@ -236,7 +238,7 @@ KT1_CASE("AI-STAGING-PAD", "14-068: engineers reserve one staging pad per comple
 		w.frame = 301;
 		b.GameFrame(w.frame);
 		const auto pads = Builds(w, -5);
-		KT1_CHECK(static_cast<int>(pads.size()) == (n > 2 ? 2 : n));
+		KT1_CHECK(static_cast<int>(pads.size()) == (n == 4 ? 0 : (n > 2 ? 2 : n)));
 	}
 }
 

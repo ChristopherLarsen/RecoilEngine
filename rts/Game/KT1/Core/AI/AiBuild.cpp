@@ -267,7 +267,7 @@ bool Brain::TaskDefences(Team& t, int unit, const Options& o, const Counts& c) {
 // 14-068: one staging pad per air base, two per army, once its economy
 // supports construction. KT1 offers the pad to engineers starting at tier one.
 bool Brain::TaskAirPad(Team& t, int unit, const Options& o, const Counts& c) {
-	if (!o.Any(Kind::AirPad) || !c[Kind::FacAir] || c[Kind::AirPad] >= 2 || KindOf(unit) != Kind::Engineer) return false;
+	if (t.phase == "opening" || !o.Any(Kind::AirPad) || !c[Kind::FacAir] || c[Kind::AirPad] >= 2 || KindOf(unit) != Kind::Engineer) return false;
 	Efficiency(t);
 	if (t.effMass < 0.9f || t.effEnergy < 1.2f) return false;   // PARITY:14-068 air staging builder
 	DropStale(t);
