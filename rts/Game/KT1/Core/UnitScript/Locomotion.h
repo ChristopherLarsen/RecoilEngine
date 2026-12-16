@@ -20,6 +20,11 @@ inline bool HasLandCycle(int loco) {
 	return loco == UnitAnim::L_LEGS || loco == UnitAnim::L_WHEELS || loco == UnitAnim::L_TREADS;
 }
 
+// The ship's turn bank belongs to its rocking surface pose. A submarine also uses L_WAKE.
+inline bool SurfaceTurn(const UnitAnim::UnitState& u, bool submarine) {
+	return !submarine && u.loco == UnitAnim::L_WAKE && u.body == UnitAnim::B_ROCK && u.layer == UnitAnim::Y_SURFACE;
+}
+
 inline void ReadLocomotion(const Desc& d, UnitAnim::UnitState& u, bool& submarine) {
 	constexpr float FOLD_DEG = 58;   // DESIGN: MOV-009 shared walker and engineer fold in degrees
 	const std::string base = d.Str("a_loco", "fixed");

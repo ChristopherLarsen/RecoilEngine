@@ -19,6 +19,7 @@
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Unit.h"
+#include "Game/KT1/Core/Recoil/RecoilTilt.h"   // 03-089: TurnRoll, after the engine's creg declarations
 
 namespace KT1::UnitScripts {
 
@@ -230,6 +231,8 @@ struct Pose {
 		else if (U.body == B_ROCK) {                  // gentle rock (R5, R7): ROCK[band], more while moving
 			const float a = U.rockAmp * (moving ? 1.3f : 1.0f);   // DESIGN: animation tuning of scripts/pm/loco.lua
 			tr = a * math::sin(U.t * 1.7f); tp = a * 0.6f * math::sin(U.t * 1.2f + 1);   // DESIGN: animation tuning of scripts/pm/loco.lua
+			if (Core::UnitScript::SurfaceTurn(U, submarine))
+				tr += Core::Recoil::TurnRoll(U.turn, U.cap, U.bankRate);
 		}
 		else if (U.body == B_BANK) {
 			const float share = std::min(1.0f, math::fabs(U.turn) / U.bankRate);

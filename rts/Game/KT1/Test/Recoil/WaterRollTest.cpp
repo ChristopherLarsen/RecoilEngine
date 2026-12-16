@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "Game/KT1/Core/Recoil/RecoilTilt.h"
+#include "Game/KT1/Core/UnitScript/Locomotion.h"
 
 using namespace KT1::Core::Recoil;
 
@@ -42,6 +43,20 @@ KT1_CASE("WATER-ROLL-SETTLE", "with no new impulse the up normal is within 1e-4 
 	UpNormal(t, n);
 	const float dx = n[0], dy = n[1] - 1.0f, dz = n[2];
 	KT1_CHECK(std::sqrt(dx * dx + dy * dy + dz * dz) < 1e-4f);
+}
+
+KT1_CASE("WATER-ROLL-SURFACE", "03-089 turn banking is for a rocking surface ship, excluding submarines and hovercraft") {
+	using namespace KT1::Core::UnitAnim;
+	using KT1::Core::UnitScript::SurfaceTurn;
+	UnitState u;
+	u.body = B_ROCK; u.loco = L_WAKE; u.layer = Y_SURFACE;
+	KT1_CHECK(SurfaceTurn(u, false) && !SurfaceTurn(u, true));
+	u.layer = Y_LAND;
+	KT1_CHECK(!SurfaceTurn(u, false));
+	u.layer = Y_SURFACE; u.loco = L_HOVER;
+	KT1_CHECK(!SurfaceTurn(u, false));
+	u.loco = L_WAKE; u.body = B_STATIC;
+	KT1_CHECK(!SurfaceTurn(u, false));
 }
 
 KT1_CASE("WATER-ROLL-TURN", "TurnRoll banks nothing at zero or under the deadband, -cap at +bankRate, +cap at -bankRate, and stays capped beyond") {
