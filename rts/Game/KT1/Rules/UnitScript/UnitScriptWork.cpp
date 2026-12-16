@@ -21,6 +21,8 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Projectiles/PieceProjectile.h"
+#include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "Sim/Units/UnitDef.h"
 
 using namespace KT1::UnitScripts;
@@ -385,6 +387,14 @@ void CKT1UnitScript::Killed() {
 		probe.deathDelay = played;
 		DeathPlay(played);
 		if (d.kind != Base::Combat) wait = played;   // R4: the sequence fills the delay
+	} else if (sinks) {
+		// Created registers only animated and combat scripts. A plain builder
+		// otherwise never wakes up to finish the pending underwater death.
+		if (d.kind != Base::Combat) unitScriptEngine->AddNativeInstance(this);
+		if (FloatsOnWater(unit->unitDef)) {
+			probe.deathDelay = wait;
+			DeathPlay(wait);
+		}
 	}
 	wait = UA::Death::HoldSeconds(wait, sinksOverWater, KT1::Damage::ShipDeathToWreckSeconds());   // (recheck 02-082 #1)
 	s.deathFrame = f + US::SleepFrames(wait * MS, GAME_SPEED);
@@ -399,9 +409,14 @@ void CKT1UnitScript::DeathPlay(float delay) {
 	in.variant = d.deathVariants > 0 ? std::min(static_cast<int>(gsRNG.NextFloat() * d.deathVariants), d.deathVariants - 1) : 0;   // math.random's draw
 	in.delay = delay;
 	in.base = d.base;
+	if (in.cls == UA::DC_SINK && in.base < 0 && rootPiece != nullptr) {
+		const auto root = std::find(pieces.begin(), pieces.end(), rootPiece);
+		if (root != pieces.end()) in.base = static_cast<int>(root - pieces.begin());
+	}
 	probe.deathVariant = d.deathVariants > 0 ? in.variant : -1;
 	probe.deathPlayed = true;
 	in.h = state->unit.h;
+	in.attachedFlag = PF_AttachedPose;
 	for (int p = 0; p < static_cast<int>(pieces.size()); ++p) in.pieces.push_back(p);
 	// (02-077/078) a ground unit's pieces are thrown when it falls apart; a sinking one keeps them
 	if (in.cls != UA::DC_SINK && CGround::GetHeightReal(unit->pos.x, unit->pos.z) >= 0.0f) in.thrown = in.pieces;

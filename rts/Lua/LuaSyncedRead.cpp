@@ -7535,7 +7535,7 @@ int LuaSyncedRead::GetPieceProjectileParams(lua_State* L)
 
 	const CPieceProjectile* ppro = static_cast<const CPieceProjectile*>(pro);
 
-	lua_pushnumber(L, ppro->explFlags);
+	lua_pushnumber(L, ppro->explFlags & ~PF_AttachedPose);
 	lua_pushnumber(L, ppro->spinAngle);
 	lua_pushnumber(L, ppro->spinSpeed);
 	lua_pushnumber(L, ppro->spinVec.x);

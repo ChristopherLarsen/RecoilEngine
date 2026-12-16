@@ -509,6 +509,9 @@ void CProjectileDrawer::UpdateDrawFlags()
 		p->previousDrawFlag = p->drawFlag;
 		p->ResetDrawFlag();
 
+		if (p->piece && (static_cast<const CPieceProjectile*>(p)->explFlags & PF_AttachedPose))
+			return;
+
 		if (!CanDrawProjectile(p, p->GetAllyteamID()))
 			return;
 

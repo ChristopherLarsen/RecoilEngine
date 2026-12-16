@@ -35,6 +35,7 @@ struct DeathIn {
 	bool crit = true;    // CRIT_ON: the criteria effects are on (no shatter)
 	int32_t shatterFlags = 0, throwFlags = 0;
 	float depth = 0;     // sink over water: the drop to the sea floor below the unit, elmos (0: none, the pose drops SINK_DROP * h)
+	int32_t attachedFlag = 0;
 };
 
 namespace Death {
@@ -104,7 +105,13 @@ namespace Death {
 				break;
 			}
 		}
-		for (const int32_t p : in.thrown) { out.push_back({DTH_EXPLODE, p, 0, 0, 0, in.throwFlags}); out.push_back({DTH_HIDE, p}); }
+		for (const int32_t p : in.thrown) {
+			// Keep the scheduled pose visible for the death delay. The projectile
+			// is still created in its original order, but never draws a second body.
+			const bool attached = b >= 0 && p == b && (in.cls == DC_TOPPLE || in.cls == DC_COLLAPSE);
+			out.push_back({DTH_EXPLODE, p, 0, 0, 0, in.throwFlags | (attached ? in.attachedFlag : 0)});
+			if (!attached) out.push_back({DTH_HIDE, p});
+		}
 	}
 } // namespace Death
 

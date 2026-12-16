@@ -15,6 +15,9 @@ const int PF_NONE       = (1 <<  5); // 32
 const int PF_NoCEGTrail = (1 <<  6); // 64
 const int PF_NoHeatCloud= (1 <<  7); // 128
 const int PF_Recursive  = (1 << 14); // 16384 (OTA-inherited COB scripts map [1<<8, 1<<13] to BITMAP* explosions)
+// Internal only. A death animation still owns this mesh. Keep the projectile
+// in the simulation, including all its random draws and collision timing.
+const int PF_AttachedPose = (1 << 15);
 
 class CSmokeTrailProjectile;
 struct S3DModelPiece;

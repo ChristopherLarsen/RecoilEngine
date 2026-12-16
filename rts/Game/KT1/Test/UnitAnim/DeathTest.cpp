@@ -45,6 +45,20 @@ KT1_CASE("ANM-DEATH-02", "topple, collapse and sink move the base by the variant
 	KT1_CHECK(c.size() == 2 && c[0].op == DTH_EXPLODE && c[0].flags == 3 && c[1].op == DTH_HIDE && c[1].piece == 6);
 }
 
+KT1_CASE("ANM-DEATH-POSE", "the animated body stays attached while other debris keeps its throw order") {
+	for (const auto cls: {DC_TOPPLE, DC_COLLAPSE}) {
+		DeathIn in;
+		in.cls = cls; in.base = 2; in.delay = 1; in.h = 10;
+		in.thrown = {4, 2, 3}; in.throwFlags = 1; in.attachedFlag = 8;
+		std::vector<DeathCall> calls;
+		Death::Play(in, calls);
+		KT1_CHECK(calls.size() == 7);
+		KT1_CHECK(calls[2].op == DTH_EXPLODE && calls[2].piece == 4 && calls[2].flags == 1 && calls[3].op == DTH_HIDE);
+		KT1_CHECK(calls[4].op == DTH_EXPLODE && calls[4].piece == 2 && calls[4].flags == 9);
+		KT1_CHECK(calls[5].op == DTH_EXPLODE && calls[5].piece == 3 && calls[5].flags == 1 && calls[6].op == DTH_HIDE);
+	}
+}
+
 KT1_CASE("ANM-DEATH-SINK-WATER", "only a sinking unit over water is held for the slow sink") {
 	KT1_CHECK_EQ(Death::Duration(DC_SINK, true, 0.3f, 4.0f), 8.0f);    // scale 0.5 clamps to 2: 8 s
 	KT1_CHECK_EQ(Death::Duration(DC_SINK, true, 0.3f, 100.0f), 28.0f);  // clamps to 7: 28 s
