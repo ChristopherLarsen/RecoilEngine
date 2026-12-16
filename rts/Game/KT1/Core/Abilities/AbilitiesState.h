@@ -41,6 +41,11 @@ struct Def {
 	float fixed = 0, retask = 0;
 	int32_t upgrades = 0;                  // 1 + its upgrade set, 0: none
 	std::vector<int32_t> preset;           // CMD-007 v3: its gate preset's upgrade places, in apply order
+	// SPC-008: SanitizeUnitDefs clears canAssist for all factories, including
+	// stations with yard maps. Their drones still work through the station.
+	bool StationCanAssist(bool canAssist, bool factory) const {
+		return reach.has_value() && (canAssist || (factory && drones > 0));
+	}
 	template<class A> void Walk(A& a) {
 		a(shareM, shareE, reach, exact, kind, drones, carrier, toggle, removeUpgrade, fixedTime, count, unit, fixed, retask, upgrades, preset);
 	}

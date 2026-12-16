@@ -391,12 +391,14 @@ void Abilities::Assist(int32_t id, float reach) {
 	state.assistingWork.erase(id);
 	const CUnit* u = Doors::Unit(id);
 	if (u == nullptr) return;
+	const AB::Def& def = state.Of(u->unitDef->id);
+	const bool canAssist = def.StationCanAssist(u->unitDef->canAssist, u->unitDef->IsFactoryUnit());
 	std::vector<AB::Fact> facts;
 	for (const int32_t t : Doors::InCylinder(u->pos.x, u->pos.z, reach + SLACK, Doors::NO_UNIT)) {
 		if (t == id) continue;
 		const CUnit* x = Doors::Living(t);
 		if (x == nullptr || x->GetTransporter() != nullptr) continue;
-		if (Building(x) ? !u->unitDef->canAssist : (!u->unitDef->canRepair || !x->unitDef->repairable)) continue;
+		if (Building(x) ? !canAssist : (!u->unitDef->canRepair || !x->unitDef->repairable)) continue;
 		const float dx = x->pos.x - u->pos.x, dz = x->pos.z - u->pos.z;
 		facts.push_back({x->id, dx * dx + dz * dz, x->radius, x->allyteam == u->allyteam, x->unitDef->canfly, x->speed.w > WALKING,
 			x->buildProgress < 1, x->health < x->maxHealth, false});
@@ -411,7 +413,7 @@ void Abilities::Assist(int32_t id, float reach) {
 			facts.push_back({target, dx * dx + dz * dz, f->radius, true, false, false, false, false, true});
 		}
 	}
-	const std::optional<AB::AssistPick> pick = AB::PickAssist(facts, reach, state.Of(u->unitDef->id).exact);
+	const std::optional<AB::AssistPick> pick = AB::PickAssist(facts, reach, def.exact);
 	if (!pick) return;
 	state.assistingWork[id] = AB::Work{OrderOf(pick->kind), static_cast<float>(pick->id)};
 }
@@ -526,7 +528,7 @@ std::vector<AbilitiesApi::StationJob> AbilitiesApi::StationJobs() {
 			const CUnit* target = Doors::Living(static_cast<int32_t>(work.target));
 			if (target == nullptr || target == u || target->allyteam != u->allyteam || target->unitDef->canfly
 				|| target->speed.w > WALKING || target->GetTransporter() != nullptr || !inReach(*target)) continue;
-			if (Building(target) ? !u->unitDef->canAssist
+			if (Building(target) ? !def.StationCanAssist(u->unitDef->canAssist, u->unitDef->IsFactoryUnit())
 				: (!u->unitDef->canRepair || !target->unitDef->repairable || target->health >= target->maxHealth)) continue;
 			jobs.push_back({id, target->id, share, false});
 		}
