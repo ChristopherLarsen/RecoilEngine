@@ -66,7 +66,6 @@ ParticlePoolConfig PoolOf(int max, const char* look, const char* texture = "", i
 }
 
 bool Limited(const SwitchState& s) { return s.limiting && s.guard; }
-bool IsDome(Core::Fx::ShieldKind k) { return k == Core::Fx::ShieldKind::Bubble || k == Core::Fx::ShieldKind::AntiArtillery; }
 bool InView(const Core::Fx::Vec3& p, float r) { return camera->InView(float3(p.x, p.y, p.z), r); }
 Core::Fx::Vec3 Of(const float3& v) { return {v.x, v.y, v.z}; }
 
@@ -377,7 +376,7 @@ void System::On(const Core::Fx::ShieldState& m, const DrawContext& ctx) {
 	}
 	if (OnShieldState(shields, config.shields, e, clock.now) != ShieldChange::Collapse) return;
 	const SwitchState s = KT1::FxDraw::View().State(Switch::Shields);
-	if (s.on && !s.limiting) return;
+	if (s.on && !Limited(s)) return;
 	shields.shields[shields.units.SlotOf(m.unit)].down = ShieldDown::Power;   // the plain fade
 	++shields.stats.skipped;
 }
@@ -386,14 +385,14 @@ void System::On(const Core::Fx::ShieldHit& m, const DrawContext& ctx) {
 	const Core::DenseIndex::Slot at = shields.units.SlotOf(m.unit);
 	UnitView u;
 	const SwitchState s = KT1::FxDraw::View().State(Switch::Shields);
-	if (at == Core::DenseIndex::NONE || !s.on || !ctx.view.Unit(m.unit, u)) return;
+	if (at == Core::DenseIndex::NONE || !s.on || !s.effects || !ctx.view.Unit(m.unit, u) || !u.inLos || u.hidden) return;
 	const Shield& sh = shields.shields[at];
-	const Core::Fx::Vec3 centre = IsDome(sh.kind) ? Core::Fx::Vec3{u.drawPos.x, u.drawPos.y + sh.height, u.drawPos.z} : Of(u.drawMidPos);
+	const auto centre = ShieldCentre(sh, Of(u.drawPos), Of(u.drawMidPos));
 	const bool known = m.weaponDef >= 0 && m.weaponDef < static_cast<int32_t>(shields.ripples.size());
 	const int ripples = known ? shields.ripples[m.weaponDef] : 1;
 	if (ripples > 1) ++shields.stats.breaker;
 	for (int i = 0; i < ripples; ++i) {
-		if (s.limiting || !KT1::FxDraw::View().Admit(Core::Fx::Priority::Shield)) {
+		if (Limited(s) || !KT1::FxDraw::View().Admit(Core::Fx::Priority::Shield)) {
 			++shields.stats.skipped;
 			continue;
 		}
@@ -479,7 +478,7 @@ void System::GatherShields(const DrawContext& ctx) {
 	UnitView u;
 	for (Core::DenseIndex::Slot i = 0; i < shields.units.Size() && static_cast<int32_t>(list.items.size()) < list.max; ++i) {
 		const Shield& sh = shields.shields[i];
-		if (!ShieldVisible(config.shields, sh, clock.now, detail) || !ctx.view.Unit(shields.units.IdOf(i), u) || !u.inLos) continue;
+		if (!ShieldVisible(config.shields, sh, clock.now, detail) || !ctx.view.Unit(shields.units.IdOf(i), u) || !u.inLos || u.hidden) continue;
 		float team[4] = {1.0f, 1.0f, 1.0f, 1.0f};   // DESIGN: red, green, blue, alpha
 		ctx.view.TeamColour(u.team, team);
 		const ShieldPlace place{Of(u.drawPos), Of(u.drawMidPos), u.radius, {team[0], team[1], team[2]}};   // DESIGN: red, green, blue

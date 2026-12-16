@@ -127,6 +127,7 @@ struct ShieldPlace {                     // where a shield's unit is this frame
 	float unitRadius = 0.0f;
 	Rgb teamColour;
 };
+Vec3 ShieldCentre(const Shield& shield, const Vec3& pos, const Vec3& mid);
 
 void InitShields(ShieldState& s, const ShieldConfig& c, int32_t maxUnits);
 // ShieldState event; up -1 removes the shield. Returns what changed

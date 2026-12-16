@@ -65,6 +65,8 @@ ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx
 	if (up && !was) {
 		sh.upSince = now;
 		sh.down = ShieldDown::None;
+		sh.lastHit = Shield{}.lastHit;
+		for (auto& hit : sh.hits) hit = {};
 		return ShieldChange::Assemble;
 	}
 	if (up || !was) return ShieldChange::None;
@@ -184,9 +186,13 @@ float DomeCode(const Shield& shield, float radius) {
 	return 1.0f + std::clamp(shield.height / std::max(radius, TINY), 0.0f, 1.0f);
 }
 
+Vec3 ShieldCentre(const Shield& sh, const Vec3& pos, const Vec3& mid) {
+	return IsDome(sh.kind) || sh.kind == ShieldKind::PersonalBubble ? Vec3{pos.x, pos.y + sh.height, pos.z} : mid;
+}
+
 ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldPlace& place, float now, bool detail) {
 	const float r = DrawRadius(c, sh, place.unitRadius);
-	const Vec3 at = IsDome(sh.kind) || sh.kind == ShieldKind::PersonalBubble ? Vec3{place.pos.x, place.pos.y + sh.height, place.pos.z} : place.mid;
+	const Vec3 at = ShieldCentre(sh, place.pos, place.mid);
 	const ShieldStyle& st = StyleOf(c, sh.faction);
 	const Rgb fill = ShieldTint(c, sh.faction, sh.fraction), rim = ShieldRim(c, fill, place.teamColour);
 	ShieldInstance o{{at.x, at.y, at.z, r}, {fill.r, fill.g, fill.b, st.alpha * ShieldOpacity(c, sh.fraction)},

@@ -52,6 +52,9 @@ KT1_CASE("FXF-HIT", "four ripples, the oldest replaced; a dome's stay above the 
 	KT1_CHECK(OnShieldState(s, c, State(0, 0.5f), 1.5f) == ShieldChange::Collapse);
 	const ShieldInstance o = PackShield(c, sh, {{1, 2, 3}, {1, 9, 3}, 20.0f, {}}, 1.6f, true);
 	KT1_CHECK(Near(o.posRad[1], 2) && Near(o.state[3], 1) && Near(o.posRad[3], 100) && o.hit[0][3] > 0.0f);
+	KT1_CHECK(OnShieldState(s, c, State(1, 1.0f), 1.65f) == ShieldChange::Assemble);
+	KT1_CHECK(RippleAge(c, sh, 0, 1.66f) < 0.0f);
+	KT1_CHECK(OnShieldState(s, c, State(0, 1.0f), 1.7f) == ShieldChange::PowerDown);
 }
 
 KT1_CASE("FXF-PB-DRAW", "a personal bubble draws as a full sphere at pos+height with its own radius, not a dome nor the unit's") {
@@ -66,6 +69,9 @@ KT1_CASE("FXF-PB-DRAW", "a personal bubble draws as a full sphere at pos+height 
 	const Shield& sh = s.shields[s.units.SlotOf(5)];
 	const ShieldInstance o = PackShield(c, sh, {{1, 2, 3}, {1, 9, 3}, 20.0f, {}}, 1.0f, true);
 	KT1_CHECK(Near(DrawRadius(c, sh, 20.0f), 25.0f) && Near(o.posRad[1], 12) && Near(o.posRad[3], 25) && Near(o.state[3], 0));
+	const auto centre = ShieldCentre(sh, {1, 2, 3}, {1, 9, 3});
+	KT1_CHECK_EQ(OnShieldHit(s, c, 5, {26, 12, 3}, centre, 1.1f), 0);
+	KT1_CHECK(Near(sh.hits[0].dir.x, 1) && Near(sh.hits[0].dir.y, 0));
 }
 
 KT1_CASE("FXF-CLOAK", "own haze, ally outline, enemy nothing, a flash for who sees the decloak") {
