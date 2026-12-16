@@ -119,6 +119,7 @@ void Rally::SetByScript(int32_t fac, int32_t cmd, const std::vector<float>& p, b
 }
 void Rally::Set(int32_t fac, int32_t cmd, const std::vector<float>& p, bool add) {
 	if (p.empty()) return;
+	state.scriptRally.erase(fac);   // PlayerMessage calls Set directly. Script callers restore the flag after Set.
 	std::vector<Kept>& list = state.rally[fac];
 	if (!add) list.clear();
 	if (static_cast<int32_t>(list.size()) < RA::RallyList::MaxOrders()) {
@@ -169,12 +170,16 @@ void Rally::Destroyed(int32_t u) {
 	state.driven.erase(u);
 	state.scriptRally.erase(u);
 	state.drivenRally.erase(u);
+	state.TargetGone(u, [this](int32_t factory) { Publish(factory); });
 }
 bool Rally::ScriptRally(int32_t fac) const {
 	const auto it = state.scriptRally.find(fac);
 	return it != state.scriptRally.end() && it->second;
 }
 void Rally::Given(int32_t u) {
+	state.assist.erase(u);
+	state.leaving.erase(u);
+	state.drivenRally.erase(u);
 	if (state.rally.count(u) > 0) Clear(u);                 // a given factory starts without the old owner's rally
 }
 
@@ -242,7 +247,8 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 		const auto* cai = dynamic_cast<const CFactoryCAI*>(a->commandAI);
 		// A repeating factory keeps the item it is making. Even a one-item loop can feed an assistant.
 		copyRunning = b->commandAI->repeatOrders && t.targetBuilding && t.targetQueue == 1;
-		if (cai != nullptr && !a->beingBuilt && !a->IsStunned() && !Doors::Paused(*a) && !Doors::Paused(*b))
+		if (cai != nullptr && !a->beingBuilt && !b->beingBuilt && !a->IsStunned() && !b->IsStunned()
+			&& !Doors::Paused(*a) && !Doors::Paused(*b))
 			t.firstWaiting = RA::FirstBuildable(copyRunning ? cmds : waiting, cai->buildOptions);
 	}
 	RA::AssistRecord r;
@@ -256,13 +262,13 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 			Doors::Order(*a, r.def, {});
 			return;
 		}
-		Doors::Order(*b, r.def, {}, RIGHT_MOUSE_KEY);   // the player's own removal
-		// the engine applies the removal at once: hand the item to A now (REQ FAC-002 v10 R10: removed at the moment A starts it). Waiting
-		// for the count to fall let B finishing its own unit stand in for the removal, which then cancelled B's next unit (an item lost, L15720)
-		if (Builds(*b) < s.n0) {
-			s.waiting = false;
-			GiveItem(*a, *b, r.def);
-		}
+		const int32_t tag = RA::WaitingTag(b->commandAI->commandQue, t.targetBuilding, r.def);
+		// CTRL selects the factory production queue. Native removal is synchronous:
+		// do not mistake an unrelated completion after a refusal for a hand-off.
+		s.waiting = false;
+		if (tag == 0) return;
+		Doors::Order(*b, CMD_REMOVE, {static_cast<float>(tag)}, CONTROL_KEY);
+		if (Builds(*b) < s.n0) GiveItem(*a, *b, r.def);
 	}
 	else if (act == RA::AssistAct::GiveAssistant) {
 		GiveItem(*a, *b, r.def);

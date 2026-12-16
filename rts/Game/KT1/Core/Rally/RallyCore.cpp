@@ -186,14 +186,19 @@ bool RebuildDrops(std::span<const QueueEntry> queue, std::span<const int32_t> ra
 	drop.clear();
 	const int32_t q = static_cast<int32_t>(queue.size());
 	const int32_t n = given;
-	if (q < n) return false;
+	if (n <= 0 || q < n || rallyCmds.size() != static_cast<size_t>(n)) return false;
 	for (int32_t k = 0; k < n; ++k) {   // the tail must still be the rally orders
 		const QueueEntry& c = queue[static_cast<size_t>(q - n + k)];
-		if (k >= static_cast<int32_t>(rallyCmds.size())) return false;
 		if (!(c.cmd == rallyCmds[static_cast<size_t>(k)] || c.cmd == WAYPOINT_CMD)) return false;
 	}
 	for (int32_t i = 0; i < q - n; ++i) {
 		const QueueEntry& c = queue[static_cast<size_t>(i)];
+		// A guard, wait or other inherited task cannot be a free-spot step.
+		// Leave the whole queue to its owner, including any earlier moves.
+		if ((!c.move && !c.waypoint) || !c.point) {
+			drop.clear();
+			return false;
+		}
 		bool keep = i == 0 && !fly && !side;
 		const Num d = c.point ? Sq(c.x - fx) + Sq(c.z - fz) : 0;
 		if (c.point && d > ENGINE_NEAR * ENGINE_NEAR && c.cmd != WAYPOINT_CMD) keep = true;   // someone's order far off

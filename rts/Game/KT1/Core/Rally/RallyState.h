@@ -68,6 +68,25 @@ struct State {
 	std::map<int32_t, DrivePlan> driven;                       // by unit: driven out of its factory (FAC-002 v8 R8d)
 	std::map<int32_t, bool> scriptRally;                       // by factory: its rally was set by script (FAC-002 v9 R8e)
 	std::map<int32_t, int32_t> drivenRally;                    // by unit: driven to the rally of this factory (R8e)
+	// Factory rallies kept outside the native queue have no command death dependency.
+	// Forget references before an id can be reused, including a removed ferry beacon.
+	template<class Publish> void TargetGone(int32_t unit, Publish publish) {
+		for (auto it = rally.begin(); it != rally.end();) {
+			const int32_t factory = it->first;
+			auto& orders = it->second;
+			const auto removed = std::erase_if(orders, [unit](const KeptOrder& order) {
+				return !order.point && order.target == unit;
+			});
+			if (removed && orders.empty()) {
+				scriptRally.erase(factory);
+				it = rally.erase(it);
+			} else ++it;
+			if (removed) publish(factory);
+		}
+		std::erase_if(assist, [unit](const auto& pair) { return pair.second.of == unit; });
+		std::erase_if(leaving, [unit](const auto& pair) { return pair.second.fac == unit; });
+		std::erase_if(drivenRally, [unit](const auto& pair) { return pair.second == unit; });
+	}
 	template<class A> void Walk(A& a) { a(values, points, pointsSet, rally, held, leaving, assist, driven, scriptRally, drivenRally); }
 	template<class A> void WalkV2(A& a) { a(values, points, pointsSet, rally, held, leaving, assist, driven); }
 	template<class A> void WalkV1(A& a) { a(values, points, pointsSet, rally, held, leaving, assist); }

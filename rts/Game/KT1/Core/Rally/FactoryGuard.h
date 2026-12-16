@@ -41,6 +41,18 @@ int32_t FirstBuildable(std::span<const int32_t> waiting, const Options& options)
 	return 0;
 }
 
+// A type can occur on either side of another type, or already be in production.
+// Remove the exact waiting item, never the last matching item or the running one.
+template<class Queue>
+int32_t WaitingTag(const Queue& queue, bool building, int32_t command) {
+	for (const auto& order : queue) {
+		if (order.GetID() >= 0) continue;
+		if (building) { building = false; continue; }
+		if (order.GetID() == command) return static_cast<int32_t>(order.GetTag());
+	}
+	return 0;
+}
+
 // fac_guard.lua assist[a]
 struct AssistRecord {
 	UnitId of = -1;

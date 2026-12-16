@@ -201,7 +201,8 @@ void Rally::EndDrive(CUnit& u, bool toRest) {
 		for (size_t i = 0; i < keep.size(); ++i) {
 			std::vector<float> params;
 			for (size_t j = 0; j < keep[i].GetNumParams(); ++j) params.push_back(keep[i].GetParam(j));
-			Doors::Order(u, keep[i].GetID(), params, i == 0 ? 0 : SHIFT_KEY);
+			const int32_t options = keep[i].GetOpts() & ~SHIFT_KEY;
+			Doors::Order(u, keep[i].GetID(), params, i == 0 ? options : options | SHIFT_KEY);
 		}
 		// an order the unit gave itself (an engagement on its way: internal) does not end the factory's rally: the rally's own
 		// first point, which the drive went to, and the rest follow it, as they would from the queue of an undriven unit (ORD-010-I).

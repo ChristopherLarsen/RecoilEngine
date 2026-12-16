@@ -3,9 +3,9 @@
 #pragma GCC optimize("fp-contract=off")
 
 #include <algorithm>
-#include <memory>
 #include <string>
 
+#include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -44,7 +44,13 @@ bool SetSpeed(CUnit& u, float value) {   // Spring.MoveCtrl.SetGroundMoveTypeDat
 
 void Rally::Order(CUnit& u, const Kept& k, int32_t options) {
 	if (k.point) Doors::Order(u, k.cmd, {k.x, k.y, k.z}, options);
-	else Doors::Order(u, k.cmd, {static_cast<float>(k.target)}, options);
+	else if (Doors::Living(k.target) != nullptr) {
+		// 13-029: the native factory marks inherited guards so Pickup registers
+		// a rider at a ferry beacon. KT1's own rally list needs that mark too.
+		PickupApi::FactoryOrders(true);
+		Doors::Order(u, k.cmd, {static_cast<float>(k.target)}, options);
+		PickupApi::FactoryOrders(false);
+	}
 }
 
 // ECO-012 v4 R3 (b): a released land unit stays at rest before it first moves
@@ -56,7 +62,7 @@ void Rally::Hold(CUnit& u) {
 }
 
 static bool GuardGone(const RA::KeptOrder& o) {
-	return o.cmd == CMD_GUARD && Doors::Unit(o.point ? static_cast<int32_t>(o.x) : o.target) == nullptr;
+	return o.cmd == CMD_GUARD && Doors::Living(o.point ? static_cast<int32_t>(o.x) : o.target) == nullptr;
 }
 
 // the whole queue is given once, on the release frame (docs/engine/PATHING-ROOT-CAUSE.md)
@@ -64,7 +70,8 @@ static bool GuardGone(const RA::KeptOrder& o) {
 bool Rally::EngineOnly(const CUnit& u, const CUnit& fac) const {
 	std::vector<RA::QueuedView> view;
 	const CCommandQueue& q = Doors::Queue(u);
-	for (size_t i = 0; i < std::min(q.size(), EXIT_LOOK); ++i) {
+	if (q.size() > EXIT_LOOK) return false;   // an unchecked tail may belong to the player
+	for (size_t i = 0; i < q.size(); ++i) {
 		const Command& c = q.at(i);
 		const bool point = IsPoint(c);
 		view.push_back({c.GetID() == CMD_MOVE, point, point ? c.GetParam(0) : 0.0f, point ? c.GetParam(2) : 0.0f});   // DESIGN: x, z
@@ -79,11 +86,7 @@ void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vect
 	const std::vector<RA::ExitPoint> points = ship ? std::vector<RA::ExitPoint>() : ExitPoints(fac);
 	std::vector<RA::RallyOrder> orders;
 	const size_t n = list != nullptr ? list->size() : 0;
-	const std::unique_ptr<bool[]> valid(new bool[n + 1]);
-	for (size_t i = 0; i < n; ++i) {
-		orders.push_back(CoreOf((*list)[i]));
-		valid[i] = !GuardGone((*list)[i]);
-	}
+	for (size_t i = 0; i < n; ++i) orders.push_back(CoreOf((*list)[i]));
 	RA::GroundExitFacts f;
 	f.fx = fac.pos.x; f.fz = fac.pos.z;
 	f.facing = fac.buildFacing;
@@ -91,7 +94,6 @@ void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vect
 	f.unitXsize = u.unitDef->xsize; f.unitZsize = u.unitDef->zsize;
 	f.points = points;
 	f.rally = orders;
-	f.guardValid = {valid.get(), n};
 	f.exitSide = state.values.exitSide; f.exitFwd = state.values.exitFwd;
 	const CUnit* r = Doors::Unit(rest);
 	f.rest = r != nullptr;
@@ -105,7 +107,6 @@ void Rally::GroundExit(CUnit& u, const CUnit& fac, int32_t rest, const std::vect
 		k.cmd = CMD_MOVE;
 		k.x = e.order.x; k.z = e.order.z;
 		if (n > 0 && !e.internal) {                                 // the rally's own orders, in their order
-			while (!valid[kept]) ++kept;
 			k = (*list)[kept++];
 		} else {
 			k.y = CGround::GetHeightReal(k.x, k.z);
@@ -128,7 +129,10 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	}
 	const int32_t home = assisted != Doors::NO_UNIT ? assisted : facId;
 	const auto it = state.rally.find(home);
-	const std::vector<Kept> list = it != state.rally.end() ? it->second : std::vector<Kept>();
+	std::vector<Kept> list = it != state.rally.end() ? it->second : std::vector<Kept>();
+	// Exclude dead targets before choosing the exit. A missing first guard
+	// leaves the next point in charge, or the default exit if none remain.
+	std::erase_if(list, GuardGone);
 	// FAC-002 v8 R8d, v9 R8e: the default rally or a rally set by script, and no assist: driven out on a fixed path
 	// (RallyDrive.cpp); a rally set by the player keeps ECO-012 v11 R3d (today's orders)
 	const bool script = !list.empty() && ScriptRally(home);
@@ -142,7 +146,6 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	if (list.empty()) return;                                       // aircraft keep their launch, ships their dock exit (T36)
 	RA::Leaving p;
 	for (const Kept& o : list) {                                    // R7: the rally orders, queued behind the engine's steps
-		if (GuardGone(o)) continue;
 		Order(*u, o, SHIFT_KEY);
 		p.given++;
 	}
@@ -175,7 +178,8 @@ bool Rally::Rebuild(CUnit& u, RA::Leaving& p) {
 	if (it == state.rally.end() || it->second.empty()) return false;
 	std::vector<RA::QueueEntry> view;
 	const CCommandQueue& q = Doors::Queue(u);
-	for (size_t i = 0; i < std::min(q.size(), QUEUE_LOOK); ++i) {
+	if (q.size() > QUEUE_LOOK) return false;   // only the real tail can identify the inherited orders
+	for (size_t i = 0; i < q.size(); ++i) {
 		const Command& c = q.at(i);
 		RA::QueueEntry e;
 		e.cmd = c.GetID();
@@ -187,7 +191,7 @@ bool Rally::Rebuild(CUnit& u, RA::Leaving& p) {
 		view.push_back(e);
 	}
 	std::vector<int32_t> cmds, drop;
-	for (const Kept& o : it->second) cmds.push_back(o.cmd);
+	for (const Kept& o : it->second) if (!GuardGone(o)) cmds.push_back(o.cmd);
 	if (!RA::RebuildDrops(view, cmds, p.given, u.unitDef->canfly, p.hasSide, p.sideTag.has_value(), p.sideTag.value_or(0), p.fx, p.fz, drop)) return false;
 	if (!drop.empty()) Doors::Order(u, CMD_REMOVE, std::vector<float>(drop.begin(), drop.end()));
 	return true;
@@ -202,7 +206,7 @@ void Rally::Look(int32_t id, int32_t f) {
 	}
 	const bool ok = Rebuild(*u, p);
 	u = Doors::Unit(id);
-	if (p.hasSide && !p.sideGiven && u != nullptr) {                // R3d: the exit point, in front of the rally orders
+	if (ok && p.hasSide && !p.sideGiven && u != nullptr && state.leaving.contains(id)) {   // R3d: only while the rally still owns the queue
 		p.sideGiven = true;
 		Doors::Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_MOVE), 0.0f, p.x, p.y, p.z}, ALT_KEY);
 		const CCommandQueue& q = Doors::Queue(*u);

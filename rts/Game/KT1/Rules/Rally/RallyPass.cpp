@@ -32,6 +32,7 @@ constexpr const char* GUARD = "Factory guard";
 constexpr int RALLY_LAYER = -200, GUARD_LAYER = 5;   // DESIGN: the gadgets' layers
 constexpr int FROM_LUA = 9;                          // DESIGN: AllowCommand's argument after the unit (..., tag, player, fromSynced, fromLua)
 constexpr int FACTORY = 3;                           // DESIGN: UnitFromFactory's argument after the unit
+constexpr int USER_ORDERS = 5;                       // DESIGN: UnitFromFactory's final argument
 constexpr float EXIT = 4;                            // DESIGN default (ord_rally.lua), map units; parity: fac_gap_values.lua
 constexpr float ASSIST_S = 0.5f;                     // DESIGN default (fac_guard.lua), seconds
 const std::string SET = "rally_set:", CLEAR = "rally_clear:";
@@ -111,19 +112,25 @@ int Rally::PassCallIn(const std::string& name, const std::string& callin, lua_St
 		const Command c = PlacedAsk::ReadCommand(L, first);
 		const CUnit* u = Doors::Unit(unit);
 		const RallyKind kind = KindOf(c.GetID());
+		// A new player destination supersedes the air/ship exit watch, even when
+		// the replacement is the same command id as the original rally.
+		const bool fromLua = lua_toboolean(L, first + FROM_LUA) != 0;
+		if (name == RALLY && !fromLua && !c.IsInternalOrder() && (c.IsMoveCommand() || c.GetID() == CMD_STOP))
+			state.leaving.erase(unit);
 		if (name == RALLY ? (u == nullptr || !Factory(*u) || kind == RallyKind::Other) : c.GetID() != CMD_GUARD) return 0;
 		std::vector<float> params;
 		for (unsigned i = 0; i < c.GetNumParams(); ++i) params.push_back(c.GetParam(i));
-		const bool fromLua = lua_toboolean(L, first + FROM_LUA) != 0;
 		lua_pushboolean(L, name == RALLY ? Allow(unit, c.GetID(), params, (c.GetOpts() & SHIFT_KEY) != 0, fromLua) : GuardAllow(unit, c.GetID(), params, fromLua));
 		return 1;
 	}
 	if (callin == "UnitCreated") {
 		if (CUnit* u = Doors::Unit(unit)) Created(*u, name == GUARD);
 	} else if (callin == "UnitFromFactory") {
-		FromFactory(unit, luaL_checkint(L, first + FACTORY));
+		// Factory.cpp records this before adding any launch steps. Preserve a
+		// preassigned task, including a nearby move indistinguishable by distance.
+		if (!lua_toboolean(L, first + USER_ORDERS)) FromFactory(unit, luaL_checkint(L, first + FACTORY));
 	} else if (callin == "UnitDestroyed") {
-		Destroyed(unit);
+		if (name == RALLY) Destroyed(unit);
 	} else if (callin == "UnitGiven") {
 		Given(unit);
 	}

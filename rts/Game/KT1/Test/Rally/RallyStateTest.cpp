@@ -59,6 +59,56 @@ KT1_CASE("FACG-ASSIST-COMPATIBLE", "a factory takes the first waiting job it can
 	KT1_CHECK(FirstBuildable(orders, options) == -3);
 }
 
+KT1_CASE("FACG-ASSIST-TAG", "sharing a repeated build type takes its earliest waiting copy and preserves queue order") {
+	using namespace KT1::Core::Rally;
+	struct Order {
+		int32_t cmd, tag;
+		int32_t GetID() const { return cmd; }
+		int32_t GetTag() const { return tag; }
+	};
+	const Order queue[] = {{0, 0}, {-3, 10}, {-3, 11}, {-5, 12}, {-3, 13}};
+	KT1_CHECK(WaitingTag(queue, true, -3) == 11);
+	KT1_CHECK(WaitingTag(queue, false, -3) == 10);
+	KT1_CHECK(WaitingTag(queue, true, -5) == 12);
+	KT1_CHECK(WaitingTag(queue, true, -6) == 0);
+}
+
+KT1_CASE("RALLY-TARGET-GONE", "losing a ferry marker removes only its target orders and restores a now-empty default rally") {
+	using namespace KT1::Core::Rally;
+	State s;
+	const KeptOrder marker{25, 8, false}, move{10, -1, true, 8, 0, 64}, guard{25, 7, false};
+	s.rally[1] = {marker, move, marker, guard};
+	s.rally[2] = {marker};
+	s.rally[3] = {guard};
+	s.scriptRally[1] = s.scriptRally[2] = true;
+	s.assist[4].of = 8;
+	s.assist[5].of = 3;
+	s.leaving[6].fac = 8;
+	s.drivenRally[9] = 8;
+	std::vector<int32_t> published;
+	s.TargetGone(8, [&](int32_t factory) { published.push_back(factory); });
+	KT1_CHECK(published == std::vector<int32_t>({1, 2}));
+	KT1_CHECK(s.rally[1].size() == 2 && s.rally[1][0].x == 8 && s.rally[1][1].target == 7);
+	KT1_CHECK(s.rally[3].size() == 1 && !s.rally.contains(2) && !s.scriptRally.contains(2) && s.scriptRally[1]);
+	KT1_CHECK(!s.assist.contains(4) && s.assist.contains(5) && s.leaving.empty() && s.drivenRally.empty());
+}
+
+KT1_CASE("RALLY-PRESERVE-ORDERS", "launch cleanup requires an intact rally and leaves unrelated tasks alone") {
+	using namespace KT1::Core::Rally;
+	const QueueEntry step{10, true, false, true, 100, 100, 1};
+	const QueueEntry guard{25, false, false, false, 0, 0, 2};
+	const QueueEntry goal{10, true, false, true, 1200, 1200, 3};
+	const std::vector<int32_t> rally{10};
+	std::vector<int32_t> drop;
+	const auto clean = [&](const std::vector<QueueEntry>& queue, int n) {
+		return RebuildDrops(queue, rally, n, false, true, false, 0, 100, 100, drop);
+	};
+	KT1_CHECK(clean({step, goal}, 1) && drop == std::vector<int32_t>{1});
+	KT1_CHECK(!clean({step, guard, goal}, 1) && drop.empty());
+	KT1_CHECK(!clean({step, guard}, 1) && drop.empty());
+	KT1_CHECK(!clean({step}, 0) && drop.empty());
+}
+
 KT1_CASE("RALLYSTATE-SAVE", "a save that reads back to the same bytes; a cut one is refused") {
 	KT1::Core::Rally::State s;
 	s.points[1] = {{1, 2}};
