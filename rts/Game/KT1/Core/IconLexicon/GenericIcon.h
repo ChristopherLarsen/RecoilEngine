@@ -8,6 +8,8 @@
 
 #include "IconClass.h"
 #include "IconState.h"
+#include <algorithm>
+#include <cmath>
 
 namespace KT1::Core::IconLexicon {
 
@@ -32,6 +34,19 @@ inline Shape GenericShape(GenericLayer layer) {
 		case GenericLayer::Air: return Shape::Triangle;
 		default: return Shape::Diamond;
 	}
+}
+
+// Inscribed circle about the contact's shown point, excluding space for
+// bars below it. Never use a hidden model's size or selection volume.
+inline float ContactPickRadius(const IconState& state, int id) {
+	if (!state.units.Has(id)) return 0;
+	const auto slot = state.units.SlotOf(id);
+	if (state.kind[slot] != static_cast<uint8_t>(IconKind::Contact)) return 0;
+	const int place = state.place[slot];
+	if (place < 0 || place >= static_cast<int>(state.instances.size()) || place >= static_cast<int>(state.order.size())) return 0;
+	if (state.order[place] != id) return 0;
+	const auto& icon = state.instances[place];
+	return std::max(0.0f, std::min(icon.width * 0.5f, icon.height * 0.5f - std::abs(icon.lift)));
 }
 
 } // namespace KT1::Core::IconLexicon

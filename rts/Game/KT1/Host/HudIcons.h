@@ -8,6 +8,8 @@
 
 namespace KT1::HudIcons {
 
+float ContactRadius(int unit);                  // on-screen pixels, zero if not drawn
+
 std::string Lexicon(int def, int px);             // the lexicon's markup, empty: none
 std::string OfUnit(int unit, int px);             // with the unit's live badges
 std::string Image(int def, const std::string& attributes);   // the engine's icon file as an img, empty: no file

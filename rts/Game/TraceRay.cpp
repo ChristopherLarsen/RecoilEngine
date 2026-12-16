@@ -2,6 +2,7 @@
 
 
 #include "TraceRay.h"
+#include "Game/KT1/Host/HudIcons.h"
 #include "Game/SupComLocalView.h"
 #include "Camera.h"
 #include "GlobalUnsynced.h"
@@ -437,8 +438,13 @@ float GuiTraceRay(
 		// Unit Intersection
 		for (const CUnit* u: quad.units) {
 			const bool unitIsEnemy = !teamHandler.Ally(u->allyteam, gu->myAllyTeam);
-			const bool unitOnRadar = (useRadar && losHandler->InRadar(u, gu->myAllyTeam));
-			const bool unitInSight = (u->losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_CONTRADAR));
+			const auto status = u->losStatus[gu->myAllyTeam];
+			// Scripted contacts override the stock sensor map. Continuous
+			// radar on its own does not identify a never-seen contact.
+			const bool masked = (status & LOS_INRADAR_MASK) != 0;
+			const bool unitOnRadar = useRadar && (masked ? (status & LOS_INRADAR) != 0 : losHandler->InRadar(u, gu->myAllyTeam));
+			const bool identified = !masked || ((status & LOS_PREVLOS) && (status & LOS_INRADAR));
+			const bool unitInSight = (status & LOS_INLOS) || (identified && (status & LOS_CONTRADAR));
 			const bool unitVisible = !unitIsEnemy || unitOnRadar || unitInSight || SupComLocalView::OrderFullView();
 
 			if (u == exclude)
@@ -453,21 +459,33 @@ float GuiTraceRay(
 			if (!unitVisible)
 				continue;
 
-			CollisionVolume cv = u->selectionVolume;
+			const bool contact = masked && unitIsEnemy && unitOnRadar && !unitInSight && !SupComLocalView::OrderFullView();
+			CollisionVolume cv = contact ? CollisionVolume{} : u->selectionVolume;
+			CMatrix44f transform = u->GetTransformMatrix(false);
 
 			// for iconified units, just pretend the collision
 			// volume is a sphere of radius <unit->IconRadius>
 			// (count radar blips as such too)
-			if (u->GetIsIcon() || (!unitInSight && unitOnRadar && unitIsEnemy))
+			if (contact) {
+				// The public contact is drawn at the displaced base, not
+				// the hidden model's interpolated midpoint or pieces.
+				const float3 shown = u->pos + u->GetErrorVector(gu->myAllyTeam);
+				const float depth = (shown - camera->GetPos()).dot(camera->GetForward());
+				const float pixels = KT1::HudIcons::ContactRadius(u->id);
+				transform.SetPos(shown);
+				cv.InitSphere(pixels > 0.0f ? pixels * camera->GetLPPScale() * depth : u->iconRadius);
+				cv.SetOffsets(-u->relMidPos);
+			} else if (u->GetIsIcon() || (!unitInSight && unitOnRadar && unitIsEnemy)) {
 				cv.InitSphere(u->iconRadius);
+			}
 
-			if (CCollisionHandler::MouseHit(u, u->GetTransformMatrix(false), start, start + dir * guiRayLength, &cv, &cq)) {
+			if (CCollisionHandler::MouseHit(u, transform, start, start + dir * guiRayLength, &cv, &cq)) {
 				// get the distance to the ray-volume ingress point
 				// (not likely to generate inside-hit special cases)
 				const float ingressDist = cq.GetIngressPosDist(start, dir);
 				const float  egressDist = cq.GetEgressPosDist(start, dir);
 
-				const bool factoryUnderCursor = u->unitDef->IsFactoryUnit();
+				const bool factoryUnderCursor = !contact && u->unitDef->IsFactoryUnit();
 				const bool factoryHitBeforeUnit = ((hitFactory && ingressDist < minIngressDist) || (!hitFactory &&  egressDist < minIngressDist));
 				const bool unitHitInsideFactory = ((hitFactory && ingressDist <  minEgressDist) || (!hitFactory && ingressDist < minIngressDist));
 

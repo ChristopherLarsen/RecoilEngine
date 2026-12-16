@@ -3,10 +3,13 @@
 
 #include "HudIcons.h"
 
+#include "Game/KT1/Core/IconLexicon/GenericIcon.h"
 #include "Game/KT1/Draw/StrategicIcons/IconSet.h"
 #include "HudUnitReads.h"
 
 namespace KT1::HudIcons {
+
+float ContactRadius(int unit) { return Core::IconLexicon::ContactPickRadius(Icons::Set(), unit); }
 
 std::string Lexicon(int def, int px) { return Icons::Running() ? Icons::Markup(def, px, -1, {}) : std::string(); }
 std::string OfUnit(int unit, int px) { return Icons::Running() ? Icons::UnitMarkup(unit, px) : std::string(); }

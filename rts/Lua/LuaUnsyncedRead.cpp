@@ -2564,7 +2564,15 @@ int LuaUnsyncedRead::GetUnitsInScreenRectangle(lua_State* L)
 
 				unit->tempNum = tempNum;
 
-				const float3 vpPos = camera->CalcViewPortCoordinates(unit->drawPos);
+				// Match the contact shown to this reader. Boxing the real
+				// model otherwise discloses its position behind radar error.
+				float3 shown = unit->drawPos;
+				if (readATeam >= 0 && !CLuaHandle::GetHandleFullRead(L) && !LuaUtils::IsAllyUnit(L, unit)) {
+					const auto status = unit->losStatus[readATeam];
+					if ((status & (LOS_INRADAR | LOS_INLOS)) == LOS_INRADAR)
+						shown = unit->pos + unit->GetErrorVector(readATeam);
+				}
+				const float3 vpPos = camera->CalcViewPortCoordinates(shown);
 
 				if (vpPos.x > r || vpPos.x < l)
 					continue;

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/IconLexicon/IconState.h"
+#include "Game/KT1/Core/IconLexicon/GenericIcon.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::IconLexicon;
@@ -57,6 +58,17 @@ struct World {
 };
 
 } // namespace
+
+KT1_CASE("ICOSET-CONTACT-PICK", "only a displayed contact supplies a pick radius, independent of its hidden model") {
+	World w;
+	w.Rebuild({w.Own(1), w.Enemy(2, false, true), w.Enemy(3, false, true, -1)});
+	const float radius = ContactPickRadius(w.state, 2);
+	KT1_CHECK(radius > 0);
+	KT1_CHECK_EQ(ContactPickRadius(w.state, 3), radius);
+	KT1_CHECK_EQ(ContactPickRadius(w.state, 1), 0.0f);
+	IconGone(w.state, 2);
+	KT1_CHECK_EQ(ContactPickRadius(w.state, 2), 0.0f);
+}
 
 KT1_CASE("ICOSET-KIND", "past the switch every known unit; below it radar-only enemies alone; a known fake never") {
 	World w;
