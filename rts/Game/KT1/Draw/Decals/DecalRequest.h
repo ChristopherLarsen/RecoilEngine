@@ -181,6 +181,7 @@ struct MarkWorld {                            // asked of the caller
 	void* ctx = nullptr;
 	float (*groundHeight)(void* ctx, float x, float z) = nullptr;
 	float mapSizeX = 0.0f, mapSizeZ = 0.0f;
+	float hiddenSeconds = 0.0f;      // age when first revealed
 };
 
 ScorchTier TierOf(const ScorchConfig& c, const Core::Fx::WeaponFx& weapon, bool death);

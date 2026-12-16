@@ -77,22 +77,25 @@ float NamedCut(ScorchState& s, const ScorchConfig& c, float sizeElmos) {
 	return (c.impact_cut_base + c.impact_cut_a * a * (1.0f + s.random.Unit())) * c.elmos_per_mu;
 }
 
-void Create(ScorchState& s, const ScorchConfig& c, const NewMark& n, float now, DecalOutput& out) {
+void Create(ScorchState& s, const ScorchConfig& c, const NewMark& n, float now, DecalOutput& out, float hiddenSeconds) {
 	if (s.textures.empty()) return;
 	const std::string& texture = s.textures[static_cast<size_t>(s.random.Int(0, static_cast<int32_t>(s.textures.size()) - 1))];
 	ScorchMark m;
-	m.handle = out.nextHandle++;
 	m.x = n.x;
 	m.z = n.z;
 	m.size = n.size;
 	m.alpha = m.alpha0 = n.alpha < 0.0f ? c.alpha : n.alpha;
-	m.born = now;
+	m.born = now - hiddenSeconds;
 	if (n.lifeS > 0.0f)
 		m.life = n.lifeS;
 	else if (n.death)
 		m.life = c.death_life_s + c.death_life_random_s * s.random.Unit();
 	else
 		m.life = c.life_s * (1.0f - c.life_spread + 2.0f * c.life_spread * s.random.Unit());     // DESIGN: plus or minus
+	if (hiddenSeconds >= m.life) return;
+	m.handle = out.nextHandle++;
+	if (hiddenSeconds > 0.0f && m.life - hiddenSeconds < c.fade_s)
+		m.alpha = m.alpha0 * (m.life - hiddenSeconds) / c.fade_s;
 	m.cutoff = n.cutoff >= 0.0f ? n.cutoff : NamedCut(s, c, n.size * 2.0f);     // DESIGN: n.size is the half side
 	DecalRequest r;
 	r.kind = n.kind;
@@ -104,7 +107,7 @@ void Create(ScorchState& s, const ScorchConfig& c, const NewMark& n, float now, 
 	r.rotation = s.random.Unit() * TAU;
 	r.alpha = m.alpha;
 	r.cutoff = m.cutoff;
-	r.lifeS = m.life;
+	r.lifeS = m.life - hiddenSeconds;
 	out.requests.push_back(r);
 	m.cell = CellOf(c, n.x, n.z);
 	s.marks.push_back(m);
@@ -137,7 +140,7 @@ void OnParity(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 	if (e.weaponDef >= 0 && e.weaponDef < static_cast<int32_t>(s.parityWeapon.size())) s.parityWeapon[e.weaponDef] = 1;
 	if (s.scale <= 0.0f || Ground(world, e.pos.x, e.pos.z) < c.min_ground || !Admit(s, c, step)) return;
 	const float size = std::max(c.parity_size_min, std::min(e.size, c.size_max));
-	Create(s, c, {e.pos.x, e.pos.z, size, MarkKind::Scorch, false, c.parity_alpha, e.lifeS}, now, out);
+	Create(s, c, {e.pos.x, e.pos.z, size, MarkKind::Scorch, false, c.parity_alpha, e.lifeS}, now, out, world.hiddenSeconds);
 }
 
 // a mark near an older one renews it (darker, later expiry) instead of a new one on top
@@ -176,7 +179,7 @@ ScorchTier TierOf(const ScorchConfig& c, const Core::Fx::WeaponFx& weapon, bool 
 // mark's full side (the original's decal size is its whole width), so the engine's half side is size x 8 / 2.
 namespace {
 void OnImpact(ScorchState& s, const ScorchConfig& c, const ScorchTier& tier, float x, float z, int32_t step, float now,
-	DecalOutput& out) {
+	DecalOutput& out, float hiddenSeconds) {
 	if (!(tier.radiusMu > 0.0f)) return;                                         // made_when: a damage radius
 	// made_when: a one-in-ten draw, or far enough from the last position any impact made effects at (squared, map units)
 	const bool drawn = s.random.Unit() < c.impact_draw;
@@ -193,11 +196,11 @@ void OnImpact(ScorchState& s, const ScorchConfig& c, const ScorchTier& tier, flo
 	n.alpha = c.weapon_alpha;
 	n.cutoff = (c.impact_cut_base + c.impact_cut_a * a * (1.0f + u)) * c.elmos_per_mu;
 	n.lifeS = c.impact_life_base + c.impact_life_a * a * (1.0f + u);
-	if (!(n.size > 0.0f)) return;
+	if (!(n.size > 0.0f) || hiddenSeconds >= n.lifeS) return;
 	s.lastX = x;
 	s.lastZ = z;
 	s.hasLast = true;
-	Create(s, c, n, now, out);
+	Create(s, c, n, now, out, hiddenSeconds);
 }
 } // namespace
 
@@ -218,10 +221,10 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 	if (e.pos.y - ground > tier.size * c.air_share + c.air_add) return;   // an air burst
 	if (x < c.edge || z < c.edge || x > world.mapSizeX - c.edge || z > world.mapSizeZ - c.edge) return;
 	if (!tier.death) {     // RND-006 R3: the generic scorch; no merge, made_when decides
-		OnImpact(s, c, tier, x, z, step, now, out);
+		OnImpact(s, c, tier, x, z, step, now, out, world.hiddenSeconds);
 		return;
 	}
-	if (Merge(s, c, x, z, now, out) || !Admit(s, c, step)) return;
+	if ((world.hiddenSeconds == 0.0f && Merge(s, c, x, z, now, out)) || !Admit(s, c, step)) return;
 	NewMark n;
 	n.x = x;
 	n.z = z;
@@ -229,13 +232,13 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 	n.kind = tier.death ? MarkKind::Death : MarkKind::Weapon;
 	n.death = tier.death;
 	n.alpha = tier.death ? -1.0f : c.weapon_alpha;
-	Create(s, c, n, now, out);
+	Create(s, c, n, now, out, world.hiddenSeconds);
 }
 
 bool DeathMark(ScorchState& s, const ScorchConfig& c, float x, float z, float size, float lifeS, float alpha, float now,
 	const MarkWorld& world, DecalOutput& out) {
 	if (s.scale <= 0.0f || Ground(world, x, z) < c.min_ground) return false;
-	Create(s, c, {x, z, size, MarkKind::Death, true, alpha, lifeS}, now, out);
+	Create(s, c, {x, z, size, MarkKind::Death, true, alpha, lifeS}, now, out, world.hiddenSeconds);
 	return true;
 }
 

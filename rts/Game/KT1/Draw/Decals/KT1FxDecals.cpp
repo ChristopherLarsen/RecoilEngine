@@ -341,18 +341,23 @@ void System::Genesis(const DrawContext& ctx) {
 		scorch.span = step - from + 1;
 		const float now = Now(step);
 		ReadOptions(now);
-		const MarkWorld world = World();
+		MarkWorld world = World();
 		// 20-008: a mark shows only where the viewer can see; the rest wait until the spot comes into sight
 		for (const Core::Fx::Scorch& e : events)
-			unseen.push_back(e);
+			unseen.push_back({e, now});
 		events.clear();
-		std::erase_if(unseen, [&](const Core::Fx::Scorch& e) {
+		std::erase_if(unseen, [&](const HeldScorch& held) {
+			const auto& e = held.event;
+			world.hiddenSeconds = std::max(0.0f, now - held.born);
+			if (e.lifeS > 0.0f && world.hiddenSeconds >= e.lifeS) return true;
 			if (!Engine::SpotSeen(e.pos.x, e.pos.y, e.pos.z)) return false;
 			OnScorch(scorch, config.scorch, e, config.criteria_deaths, step, now, world, out);
 			return true;
 		});
 		if (unseen.size() > UNSEEN_MAX) unseen.erase(unseen.begin(), unseen.end() - UNSEEN_MAX);
 		std::erase_if(unseenDeaths, [&](const HeldDeath& d) {
+			world.hiddenSeconds = std::max(0.0f, now - d.born);
+			if (d.lifeS > 0.0f && world.hiddenSeconds >= d.lifeS) return true;
 			if (!Engine::SpotSeen(d.x, GroundOf(nullptr, d.x, d.z), d.z)) return false;
 			DeathMark(scorch, config.scorch, d.x, d.z, d.size, d.lifeS, d.alpha, now, world, out);
 			return true;
@@ -395,7 +400,7 @@ uint32_t System::TestDecal(const DecalRequest& request) {
 bool System::ScorchDeath(float x, float z, float size, float lifeS, float alpha) {
 	if (!prepared) return false;
 	if (!Engine::SpotSeen(x, GroundOf(nullptr, x, z), z)) {
-		unseenDeaths.push_back({x, z, size, lifeS, alpha});
+		unseenDeaths.push_back({x, z, size, lifeS, alpha, Now(std::max(0, lastStep))});
 		return true;     // taken: it shows when the spot is seen
 	}
 	const bool made = DeathMark(scorch, config.scorch, x, z, size, lifeS, alpha, Now(lastStep), World(), out);

@@ -141,8 +141,9 @@ private:
 	DecalOutput out;
 	EngineDecals engine;
 	std::vector<Core::Fx::Scorch> events;           // since the last step, in order
-	std::vector<Core::Fx::Scorch> unseen;           // 20-008: marks out of the viewer's sight, made when the spot is seen
-	struct HeldDeath { float x, z, size, lifeS, alpha; };
+	struct HeldScorch { Core::Fx::Scorch event; float born; };
+	std::vector<HeldScorch> unseen;           // 20-008: marks out of the viewer's sight, made when the spot is seen
+	struct HeldDeath { float x, z, size, lifeS, alpha, born; };
 	std::vector<HeldDeath> unseenDeaths;            // 20-008: the same for death marks
 	std::vector<Core::Fx::UnitDefFx> unitDefs;      // by unit def id, the track descriptor's defaults filled in
 	std::vector<int32_t> followed;                  // by unit id: the def the tracks follow it as; -1: none
