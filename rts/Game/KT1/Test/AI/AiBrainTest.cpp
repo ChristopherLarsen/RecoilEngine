@@ -333,6 +333,47 @@ KT1_CASE("AI-MOBILE-FACTORY", "14-051 mobile producers hold, respect existing or
 	KT1_CHECK(order.params.size() == 3 && order.params[0] == 4050 && order.params[2] == 1200);
 }
 
+KT1_CASE("AI-ADOPT-WORK", "14-001/051/052 army takeover keeps work, movement, rally and explicit mode settings") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs[4].kind = Kind::Engineer;
+	b.config.defs.push_back(MakeDef("T1-FAC-LAND-A", false));
+	b.config.defs[1].fields = UnitFields::Read("hold_fire", "0", 0, true);
+	b.config.settings[0] = "mine";
+	b.config.levels["mine"] = {{"held_rally_share", 0.25f}};
+	b.UseConfig();
+	b.state.started = true;
+	w.units[5] = {4, 0, {1000, 0, 1000}, true, 2};
+	w.units[6] = {1, 0, {1000, 0, 1000}, true, 1};
+	w.units[7] = {5, 0, {1000, 0, 1000}, true, 1};
+	w.units[8] = {1, 0, {1000, 0, 1000}};
+	b.Adopt(0);
+	const auto& t = b.state.teams.at(0);
+	KT1_CHECK(w.given.empty() && t.retask.contains(5) && t.nextPoll.contains(7));
+	KT1_CHECK(!t.pool.contains(6) && t.pool.contains(8));
+	KT1_CHECK(t.hx == 1500 && t.hz == 1500);
+}
+
+KT1_CASE("AI-SCOUT-EDGE", "14-052 transferred idle scout starts a patrol inside the map") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.defs[4].kind = Kind::Scout;
+	b.UseConfig();
+	b.state.started = true;
+	auto& t = b.state.teams[0];
+	t.team = 0;
+	t.ex = 4000;
+	t.ez = 100;
+	w.units[5] = {4, 0, {1000, 0, 1000}};
+	b.UnitGiven(5, 4, 0, 1);
+	KT1_CHECK(t.scoutAlive == 5 && w.given.size() == 2);
+	if (w.given.empty()) return;
+	const auto& g = w.given.back();
+	KT1_CHECK(g.cmd == CMD_PATROL && g.params.size() == 3 && g.params[0] == 3700 && g.params[2] == 400);
+}
+
 KT1_CASE("AI-ASSIST-EXPIRY", "14-052 only the expired guard is removed, preserving replacement and queued work") {
 	Fake w;
 	Brain b(w);

@@ -203,6 +203,7 @@ private:
 	void NavalGroup(Team& t);
 	void PruneFleet(Team& t);
 	void PoolIdle(Team& t, int unit, Kind kind);
+	void ResumeUnit(Team& t, int unit, Kind kind);
 	void ScoutOut(Team& t, int unit);
 	void ReactivePd(Team& t, int structure, float x, float z, int attacker);
 

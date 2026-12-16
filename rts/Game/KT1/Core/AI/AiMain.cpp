@@ -80,6 +80,10 @@ void Brain::Setup(int team) {
 		const auto style = "style_" + pick;
 		t.setting = config.levels.contains(style) ? style : "level_standard";
 	}
+	// Initial routing, rally and water checks need this army's settings,
+	// even when another AI was the last one stepped.
+	A = TeamValues(t);
+	state.usingTeam = NONE;   // Use below also applies the resolved map template
 	struct Foe { int team; float x, z, d; };
 	std::vector<Foe> foes;
 	for (const int o : world.Teams()) {
@@ -241,8 +245,13 @@ void Brain::Adopt(int team) {
 	}
 	if (state.teams.count(team) != 0) return;
 	Setup(team);
-	for (const int u : world.TeamUnits(team))
-		if (world.BuildProgress(u) >= 1) UnitFinished(u, world.DefOf(u), team);
+	Team& t = state.teams.at(team);
+	for (const int u : world.TeamUnits(team)) {
+		if (!Alive(u) || world.BuildProgress(u) < 1) continue;
+		const Def& d = DefOf(u);
+		OwnerRates(u, d, team, NONE);
+		ResumeUnit(t, u, d.kind);
+	}
 }
 
 void Brain::GameFrame(int f) {
@@ -402,11 +411,23 @@ void Brain::UnitGiven(int unit, int def, int team, int oldTeam) {
 	if (world.BuildProgress(unit) < 1) return;
 	const Def& d = config.DefAt(def);
 	OwnerRates(unit, d, team, oldTeam);
-	if (Team* t = Find(team)) {
-		PoolIdle(*t, unit, d.kind);
-		// A transferred factory won't get another UnitFinished callback.
-		if (IsFactory(d.kind)) t->nextPoll[unit] = Frame();
-		if (d.kind == Kind::Engineer || d.kind == Kind::Cu) t->retask[unit] = Frame();
+	if (Team* t = Find(team)) ResumeUnit(*t, unit, d.kind);
+}
+
+// Inherited units have already finished. Preserve movement, builds, rally
+// orders and mode settings, then register them with the new army's timers.
+void Brain::ResumeUnit(Team& t, int unit, Kind kind) {
+	Use(t);
+	PoolIdle(t, unit, kind);
+	if (IsFactory(kind)) t.nextPoll[unit] = Frame();
+	if (kind == Kind::Engineer || kind == Kind::Cu) t.retask[unit] = Frame();
+	if (kind == Kind::Scout && Alive(unit) && world.Transporter(unit) == NONE) {
+		if (world.CommandCount(unit) == 0) ScoutOut(t, unit);
+		else {
+			t.scouted = true;
+			t.scoutAlive = unit;
+			t.lastScout = Frame();
+		}
 	}
 }
 

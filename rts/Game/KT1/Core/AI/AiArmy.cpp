@@ -547,7 +547,7 @@ void Brain::ScoutOut(Team& t, int unit) {
 	t.scoutAlive = unit;
 	t.lastScout = Frame();
 	Point2 g{t.ex, t.ez};
-	const auto Queue = [&](int cmd, float x, float hx, float hz, float z) { world.Give(unit, cmd, {x, world.Height(hx, hz), z}, OPT_SHIFT); };
+	const auto Queue = [&](int cmd, float x, float z) { world.Give(unit, cmd, {x, world.Height(x, z), z}, OPT_SHIFT); };
 	if (t.scoutN > 1 && PointCount() > 0) {
 		struct Row { int i; float d; };
 		std::vector<Row> rows;
@@ -559,10 +559,17 @@ void Brain::ScoutOut(Team& t, int unit) {
 		const int n = std::max(1, static_cast<int>(std::min(static_cast<float>(rows.size()), A.scout_points)));
 		const auto& p = config.points[static_cast<size_t>(rows[static_cast<size_t>((t.scoutN - 2) % n)].i)];
 		g = {p.x, p.z};
-		Queue(CMD_MOVE, g.x, g.x, g.z, g.z);
+		Queue(CMD_MOVE, g.x, g.z);
 	}
-	Queue(CMD_MOVE, t.ex, t.ex, t.ez, t.ez);
-	Queue(CMD_PATROL, t.ex + 300, t.ex, t.ez, t.ez - 300);   // DESIGN: the Lua's leg
+	Queue(CMD_MOVE, t.ex, t.ez);
+	// Mirror a patrol leg that would cross an edge. Use the destination
+	// height, including after reflection on small maps.
+	const auto leg = [](float origin, float delta, float extent) {
+		const float edge = std::max(0.0f, extent - 1.0f);
+		if (origin + delta < 0 || origin + delta > edge) delta = -delta;
+		return std::clamp(origin + delta, 0.0f, edge);
+	};
+	Queue(CMD_PATROL, leg(t.ex, 300, config.mapX), leg(t.ez, -300, config.mapZ));   // DESIGN: the Lua's leg
 	Emit(Make("scout", t.team).N("unit", unit).N("n", t.scoutN).N("x", std::floor(g.x)).N("z", std::floor(g.z)));
 }
 
