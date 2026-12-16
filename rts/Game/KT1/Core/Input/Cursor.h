@@ -50,6 +50,7 @@ struct OrderIds { int attack = 0, manualFire = 0, capture = 0, reclaim = 0, repa
 // true, false ("not allowed"), nothing: the order does not target this
 inline std::optional<bool> ValidTarget(int cmd, const OrderIds& c, const TargetFacts& t, bool unitOrder) {
 	if (t.kind == HoverKind::None) return std::nullopt;
+	if (cmd == c.attack && t.kind == HoverKind::Unit && t.allied) return false;   // UI-143-D
 	if (cmd == c.attack || cmd == c.manualFire) {
 		if (t.kind == HoverKind::Feature || (t.kind == HoverKind::Unit && t.allied)) return std::nullopt;
 		return true;
@@ -115,6 +116,7 @@ inline std::string PickCursor(const CursorFacts& s) {
 	}
 	// PLACEHOLDER art (coordinator 2026-12-06): the queued-waypoint cursor is the engine's move cursor for now; not a waypoint
 	// cursor, which UI-151 A keeps for the pointer on a waypoint marker
+	if (s.hostile && s.valid == false && !s.altFight) return "notallowed";
 	if (s.queued) return "Move";
 	if (s.alt && !s.ctrl && s.altFight) return "Fight";
 	if (s.hover && s.hostile) return "Attack";

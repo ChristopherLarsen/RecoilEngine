@@ -253,10 +253,13 @@ private:
 		if (active && *active > 0) return Armed(s, *active, kind, id);
 		if (active) return;
 		s.altFight = keys.alt && !keys.ctrl && AltMove(m.x, m.y);
-		s.queued = keys.shift && Input::DefaultCommand().value_or(0) > 0;   // UI-GAP-024 R9: an order Shift would queue
 		s.hover = unit || kind == I::HoverKind::Contact;
-		s.hostile = s.hover && !M::FullView() && !(unit && Input::Allied(id));
-		s.reclaim = kind == I::HoverKind::Feature && Input::DefaultCommand() == Input::RECLAIM;       // the smart right click's reclaim
+		const bool enemy = s.hover && !M::FullView() && !(unit && Input::Allied(id));
+		const auto smart = keys.shift || enemy || kind == I::HoverKind::Feature ? Input::DefaultCommand() : std::nullopt;
+		s.queued = keys.shift && smart.value_or(0) > 0;   // UI-GAP-024 R9: an order Shift would queue
+		s.hostile = enemy && smart == Input::ATTACK;
+		if (s.hostile) s.valid = Valid(Input::ATTACK, -1, kind, id);
+		s.reclaim = kind == I::HoverKind::Feature && smart == Input::RECLAIM;
 		if (s.reclaim) s.reclaimFar = ReclaimFar();
 	}
 	void Armed(I::CursorFacts& s, int cmd, I::HoverKind kind, int id) {
