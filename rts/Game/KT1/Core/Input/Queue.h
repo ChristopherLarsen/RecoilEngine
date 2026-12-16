@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <optional>
+#include <set>
 
 namespace KT1::Core::Input {
 
@@ -20,7 +21,7 @@ using Queue = std::vector<Order>;
 struct Point { float x = 0, y = 0, z = 0; };
 
 namespace QueueDetail {
-constexpr int MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, RECLAIM = 90, CAPTURE = 130, AMOVE = 39404;   // DESIGN: the engine's order ids, and ours
+constexpr int MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, UNLOAD = 80, RECLAIM = 90, CAPTURE = 130, AMOVE = 39404;   // DESIGN: the engine's order ids, and ours
 constexpr size_t PLACE = 3;               // DESIGN: x, y, z
 constexpr float SAME = 4.0f;              // DESIGN: elmos, waypoints closer than this are the same
 inline bool AtPoint(int id) { return id == MOVE || id == FIGHT || id == PATROL || id == AMOVE; }
@@ -75,22 +76,71 @@ inline Point Inside(const Point& p, float mapX, float mapZ) {
 	return {std::min(std::max(p.x, MARGIN), mapX - MARGIN), p.y, std::min(std::max(p.z, MARGIN), mapZ - MARGIN)};
 }
 
-// UI-152: a queue copied to every target, or spread over the targets in turn
+// UI-152: a queue copied to every target, or shared by consecutive groups of like orders
 struct Given {
 	int unit = 0;
 	struct One { Order order; bool shift = false; };
 	std::vector<One> orders;
 };
 inline std::vector<Given> CopyPlan(const Queue& queue, const std::vector<int>& targets, bool distribute, bool append) {
+	using namespace QueueDetail;
 	std::vector<Given> out;
-	if (queue.empty()) return out;
+	if (queue.empty() || targets.empty()) return out;
 	for (const int t: targets) out.push_back({t, {}});
-	for (size_t k = 0; k < queue.size(); ++k)
+	const auto give = [&](size_t i, const Order& order) {
+		auto& commands = out[i].orders;
+		commands.push_back({order, append || !commands.empty()});
+	};
+	if (!distribute) {
 		for (size_t i = 0; i < out.size(); ++i)
-			// dealt one each; units beyond the number of orders start over, so all are spread across the orders
-			if (!distribute || k % out.size() == i || (i >= queue.size() && i % queue.size() == k))
-				out[i].orders.push_back({queue[k], append || !out[i].orders.empty()});
-	std::erase_if(out, [](const Given& g) { return g.orders.empty(); });
+			for (const auto& order : queue) give(i, order);
+		return out;
+	}
+
+	// 11-110: keep each phase of a mixed queue. Distribute consecutive moves, then
+	// consecutive builds (irrespective of blueprint), etc. Duplicate entity targets
+	// only collapse within their own phase, never across a change of command.
+	const auto kind = [](int id) { return id < 0 ? -1 : id; };
+	for (size_t first = 0; first < queue.size();) {
+		const int cmd = kind(queue[first].id);
+		std::vector<const Order*> group;
+		std::set<float> seen;
+		do {
+			const Order& o = queue[first++];
+			if (o.params.size() == 1 && Target(cmd) != Want::None && !seen.insert(o.params[0]).second) continue;
+			group.push_back(&o);
+		} while (first < queue.size() && kind(queue[first].id) == cmd);
+
+		const size_t n = group.size();
+		const size_t units = out.size();
+		if (cmd == PATROL || cmd == UNLOAD) {
+			const size_t count = std::min<size_t>(cmd == PATROL ? 3 : 1, n);
+			size_t offset = 0;
+			for (size_t i = 0; i < units; ++i)
+				for (size_t j = 0; j < count; ++j) give(i, *group[offset++ % n]);
+			continue;
+		}
+		// Keep contiguous runs together. The first batches take any surplus.
+		const bool shared = cmd == REPAIR || cmd == ATTACK || cmd == CAPTURE;
+		const size_t batches = shared ? n : std::min(n, units);
+		const size_t total = shared ? units : std::max(n, units);
+		size_t start = 0;
+		for (size_t b = 0; b < batches && start < total; ++b) {
+			const size_t end = start + total / batches + (b < total % batches);
+			for (size_t i = start; i < end; ++i) {
+				if (shared) {
+					// Adjacent groups visit follow-up targets in opposite directions.
+					size_t index = (b + 1) % n;
+					for (size_t j = 0; j < std::min<size_t>(10, n); ++j) {
+						give(i, *group[index]);
+						index = (index + ((b % 2) ? n - 1 : 1)) % n;
+					}
+				} else if (units < n) give(b, *group[i]);
+				else give(i, *group[b]);
+			}
+			start = end;
+		}
+	}
 	return out;
 }
 

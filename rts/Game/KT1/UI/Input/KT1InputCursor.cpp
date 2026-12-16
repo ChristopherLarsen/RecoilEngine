@@ -449,7 +449,7 @@ private:
 		const auto* d = U::Find(U::Seen(target).def);
 		if (d == nullptr || !Input::CanAssist(d->id)) return false;
 		I::Queue queue;
-		for (auto& o: U::Orders(L, target)) queue.push_back({o.id, o.tag, std::move(o.params)});
+		for (auto& o: U::Orders(L, target)) if (!o.internal) queue.push_back({o.id, o.tag, std::move(o.params)});
 		auto units = M::Selection();
 		std::erase(units, target);
 		if (queue.empty() || units.empty()) return false;

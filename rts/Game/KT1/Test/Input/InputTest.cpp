@@ -128,10 +128,28 @@ KT1_CASE("INPUT-COPY", "a queue goes whole to every unit, or in turn; only the f
 	const Queue q = {{10, 0, {1, 0, 1}}, {16, 0, {2, 0, 2}}, {20, 0, {9}}};
 	const auto all = CopyPlan(q, {1, 2}, false, false);
 	KT1_CHECK(all.size() == 2 && all[1].orders.size() == 3 && !all[1].orders[0].shift && all[1].orders[1].shift);
-	const auto spread = CopyPlan(q, {1, 2}, true, true);
+	const auto mixed = CopyPlan(q, {1, 2}, true, false);
+	KT1_CHECK(mixed.size() == 2 && mixed[0].orders.size() == 3 && mixed[1].orders.size() == 3);
+	KT1_CHECK(!mixed[1].orders[0].shift && mixed[1].orders[1].shift && mixed[1].orders[2].order.id == 20);
+	const auto spread = CopyPlan({{10, 1, {}}, {10, 2, {}}, {10, 3, {}}}, {1, 2}, true, true);
 	KT1_CHECK(spread.size() == 2 && spread[0].orders.size() == 2 && spread[1].orders.size() == 1 && spread[0].orders[0].shift);
 	KT1_CHECK(CopyPlan(q, {1, 2, 3, 4}, true, false).size() == 4 && CopyPlan({}, {1}, false, false).empty());
 	KT1_CHECK(WaypointIn(q, {3, 0, 3}) == std::optional<size_t>(0) && !WaypointIn(q, {30, 0, 30}));
+}
+
+KT1_CASE("INPUT-DISTRIBUTE", "11-110 each phase spreads across all units, in contiguous batches") {
+	const Queue q = {{10, 1, {}}, {10, 2, {}}, {10, 3, {}}, {-10, 4, {}}, {-11, 5, {}}, {25, 6, {7}}, {25, 7, {7}}};
+	const auto two = CopyPlan(q, {1, 2}, true, false);
+	KT1_CHECK(two[0].orders.size() == 4 && two[1].orders.size() == 3);
+	KT1_CHECK(two[0].orders[1].order.tag == 2 && two[1].orders[0].order.tag == 3);
+	KT1_CHECK(two[0].orders[2].order.id == -10 && two[1].orders[1].order.id == -11);
+	const auto five = CopyPlan(q, {1, 2, 3, 4, 5}, true, false);
+	KT1_CHECK(five.size() == 5 && five[1].orders[0].order.tag == 1 && five[4].orders[0].order.tag == 3);
+	KT1_CHECK(five[2].orders[1].order.id == -10 && five[3].orders[1].order.id == -11);
+	const auto shared = CopyPlan({{40, 1, {7}}, {40, 2, {9}}, {15, 3, {}}, {15, 4, {}}}, {1, 2}, true, false);
+	KT1_CHECK(shared[0].orders.size() == 4 && shared[1].orders.size() == 4);
+	KT1_CHECK(shared[0].orders[0].order.tag == 2 && shared[1].orders[0].order.tag == 1);
+	KT1_CHECK(CopyPlan(q, {}, true, false).empty());
 }
 
 KT1_CASE("INPUT-CAMERA", "limits follow the view and the map; keys and the turn stay in range") {
