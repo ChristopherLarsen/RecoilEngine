@@ -18,7 +18,10 @@
 // Writes:     piece turns (script Turn), unit position (Move), damage and kill
 // Determinism: units scanned by id ascending
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <vector>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -43,8 +46,8 @@ using Data::ParamNumber;
 constexpr const char* NAME = "Giants";
 constexpr float TAU = 6.28318531f;
 
-struct Barrel { int piece = -1; int step = 0; int lastReload = -1; int count = 0; };
-struct Claw { int target = -1; int nextGrab = 0; int nextHurt = 0; };
+struct Barrel { std::int64_t owner = -1; int piece = -1; int step = 0; int lastReload = -1; int count = 0; };
+struct Claw { std::int64_t owner = -1; std::int64_t instance = -1; int target = -1; int nextGrab = 0; int nextHurt = 0; };
 
 int Tier(const CUnit* u) { return static_cast<int>(ParamNumber(u->unitDef->customParams, "tier", 1)); }
 
@@ -53,20 +56,43 @@ public:
 	Giants() : Rule({NAME, 1, true, "", true, false, false, Core::Registry::Persist::Stateless}) {}
 
 	void GameFrame(int frame) override {
-		for (int id = 0; id < static_cast<int>(unitHandler.MaxUnits()); ++id) {
+		// Drop old handles before the next owner of a recycled ID can act.
+		for (auto it = claws.begin(); it != claws.end();) {
+			const CUnit* g = unitHandler.GetUnit(it->first);
+			Claw& c = it->second;
+			if (g == nullptr || g->isDead || g->GetSyncID() != c.owner) {
+				held.erase(c.target);
+				it = claws.erase(it);
+				continue;
+			}
+			if (c.target >= 0) {
+				const auto* t = unitHandler.GetUnit(c.target);
+				if (!t || t->isDead || t->GetSyncID() != c.instance || t->GetTransporter() || teamHandler.Ally(g->allyteam, t->allyteam)) {
+					held.erase(c.target);
+					c.target = -1;
+				}
+			}
+			++it;
+		}
+		for (auto it = barrels.begin(); it != barrels.end();) {
+			const auto* u = unitHandler.GetUnit(it->first);
+			if (!u || u->isDead || u->GetSyncID() != it->second.owner) it = barrels.erase(it); else ++it;
+		}
+		// Only the owners need sorting. Do not hold an active-list iterator
+		// across an effect that can create or remove units.
+		owners.clear();
+		for (const CUnit* u: unitHandler.GetActiveUnits()) {
+			if (u->isDead || u->beingBuilt) continue;
+			const auto& cp = u->unitDef->customParams;
+			if (cp.contains("spc_barrel_count") || cp.contains("spc_tractor_range")) owners.push_back(u->id);
+		}
+		std::sort(owners.begin(), owners.end());
+		for (int id: owners) {
 			CUnit* u = unitHandler.GetUnit(id);
-			if (u == nullptr || u->isDead || u->beingBuilt) continue;
+			if (!u || u->isDead || u->beingBuilt) continue;
 			const auto& cp = u->unitDef->customParams;
 			if (ParamNumber(cp, "spc_barrel_count", 0) > 0) Barrels(u, cp);
 			if (ParamNumber(cp, "spc_tractor_range", 0) > 0) Tractor(u, cp, frame);
-		}
-		// giants gone: their targets go free
-		for (auto it = claws.begin(); it != claws.end();) {
-			const CUnit* g = unitHandler.GetUnit(it->first);
-			if (g == nullptr || g->isDead) { held.erase(it->second.target); it = claws.erase(it); } else ++it;
-		}
-		for (auto it = barrels.begin(); it != barrels.end();) {
-			if (unitHandler.GetUnit(it->first) == nullptr) it = barrels.erase(it); else ++it;
 		}
 	}
 
@@ -75,9 +101,13 @@ private:
 		if (u->script == nullptr || u->weapons.empty()) return;
 		Barrel& b = barrels[u->id];
 		if (b.count == 0) {
-			b.count = static_cast<int>(ParamNumber(cp, "spc_barrel_count", 6));
-			for (size_t i = 0; i < u->script->pieces.size(); ++i)
-				if (u->script->pieces[i]->original->name == "barrels") b.piece = static_cast<int>(i);
+			b.owner = u->GetSyncID();
+			b.count = std::max(1, static_cast<int>(ParamNumber(cp, "spc_barrel_count", 6)));
+			for (size_t i = 0; i < u->script->pieces.size(); ++i) {
+				const auto& name = u->script->pieces[i]->original->name;
+				if (name == "barrels") { b.piece = static_cast<int>(i); break; }
+				if (name == "barrel1") b.piece = static_cast<int>(i);
+			}
 		}
 		if (b.piece < 0) return;
 		const int r = u->weapons[0]->reloadStatus;
@@ -90,7 +120,7 @@ private:
 	}
 
 	bool Grabbable(const CUnit* g, const CUnit* t) const {
-		if (t == g || t->isDead || t->beingBuilt || teamHandler.Ally(g->allyteam, t->allyteam)) return false;
+		if (t == g || t->isDead || t->beingBuilt || t->GetTransporter() || teamHandler.Ally(g->allyteam, t->allyteam)) return false;
 		if (t->unitDef->IsImmobileUnit() || Tier(t) >= 4 || held.count(t->id) != 0) return false;
 		if (!t->unitDef->canfly && t->IsInWater()) return false;   // naval
 		return true;
@@ -98,6 +128,7 @@ private:
 
 	template<class CP> void Tractor(CUnit* g, const CP& cp, int frame) {
 		Claw& c = claws[g->id];
+		c.owner = g->GetSyncID();
 		CUnit* t = c.target >= 0 ? unitHandler.GetUnit(c.target) : nullptr;
 		if (t != nullptr && t->isDead) t = nullptr;
 		if (t == nullptr) {
@@ -106,14 +137,13 @@ private:
 			c.nextGrab = frame + static_cast<int>(ParamNumber(cp, "spc_tractor_reload", 5));
 			const float lo = ParamNumber(cp, "spc_tractor_min", 2), hi = ParamNumber(cp, "spc_tractor_range", 30);
 			float best = hi * hi + 1;
-			for (int id = 0; id < static_cast<int>(unitHandler.MaxUnits()); ++id) {
-				CUnit* o = unitHandler.GetUnit(id);
-				if (o == nullptr || !Grabbable(g, o)) continue;
+			for (CUnit* o: unitHandler.GetActiveUnits()) {
+				if (!Grabbable(g, o)) continue;
 				const float d2 = g->pos.SqDistance2D(o->pos);
-				if (d2 >= lo * lo && d2 <= hi * hi && d2 < best) { best = d2; t = o; }
+				if (d2 >= lo * lo && d2 <= hi * hi && (d2 < best || (d2 == best && t && o->id < t->id))) { best = d2; t = o; }
 			}
 			if (t == nullptr) return;
-			c.target = t->id; held.insert(t->id);
+			c.target = t->id; c.instance = t->GetSyncID(); held.insert(t->id);
 			c.nextHurt = frame + static_cast<int>(ParamNumber(cp, "spc_tractor_damage_frames", 11));
 		}
 		const float floorHp = ParamNumber(cp, "spc_tractor_floor", 241);
@@ -135,6 +165,7 @@ private:
 		t->Move(to * (std::min(step, d) / d), true);   // KT1 lint: allow direct-write no check mode
 	}
 
+	std::vector<int> owners;
 	std::unordered_map<int, Barrel> barrels;
 	std::unordered_map<int, Claw> claws;
 	std::unordered_set<int> held;
