@@ -23,6 +23,11 @@ bool SiteClash(const Rect& newBlock, const Rect& newPlace, const Rect& oldBlock,
 bool SameBuildSite(int def, const Rect& site, int otherDef, const Rect& other);
 // BLD-004 R4, BLD-005 B2: an order queued before the frame started may assist on a partial overlap.
 bool QueuedBuildAssist(int team, int def, const Rect& site, int otherTeam, int otherDef, const Rect& other, bool unfinished);
+// Multiple adjacent frames may overlap an offset order. Prefer the closest
+// centre, then unit id, independently of quad-field insertion order.
+inline bool PreferAssist(float distanceSq, int id, float heldDistanceSq, int heldId) {
+	return distanceSq < heldDistanceSq || (distanceSq == heldDistanceSq && id < heldId);
+}
 // A queued helper must aim at the frame's actual cells. Leave a native assist or a builder already at work alone.
 bool RedirectQueuedBuild(int def, const Rect& site, int frameDef, const Rect& frame, int building);
 

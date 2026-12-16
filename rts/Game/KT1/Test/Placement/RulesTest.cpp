@@ -131,6 +131,10 @@ KT1_CASE("BLD-QUEUED-ASSIST", "BLD-004 F/F2 and BLD-005 B2: queued overlapping s
 	const Rect touching = Around(first.x2 + (first.x2 - first.x1) / 2, 1296, FootprintHalf(4, 4, 0));
 	KT1_CHECK(!SameBuildSite(YARD, first, YARD, shifted));
 	KT1_CHECK(QueuedBuildAssist(0, YARD, first, 0, YARD, first, true));
+	KT1_CHECK(PreferAssist(0, 9, 64, 1));
+	KT1_CHECK(!PreferAssist(64, 1, 0, 9));
+	KT1_CHECK(PreferAssist(64, 0, 64, 1));
+	KT1_CHECK(!PreferAssist(64, 1, 64, 0));
 	KT1_CHECK(QueuedBuildAssist(0, YARD, shifted, 0, YARD, first, true));
 	KT1_CHECK(RedirectQueuedBuild(YARD, shifted, YARD, first, -1));
 	KT1_CHECK(!RedirectQueuedBuild(YARD, shifted, YARD, first, 9523));   // already assisting

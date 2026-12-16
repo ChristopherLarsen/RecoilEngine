@@ -8,6 +8,7 @@
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Builders/SubmergedBuild.h"
+#include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "Map/Ground.h"
 #include "Map/MapDamage.h"
@@ -850,7 +851,12 @@ bool CBuilder::StartBuild(BuildInfo& buildInfo, CFeature*& feature, bool& inWait
 
 	// Pass -1 as allyteam to behave like we have maphack.
 	// This is needed to prevent building on top of cloaked stuff.
-	const CGameHelper::BuildSquareStatus tbs = CGameHelper::TestUnitBuildSquare(buildInfo, feature, -1, true);
+	// KT1 10-088: a shared frame may be temporarily unblocked while own
+	// units cross its footprint. The grid alone would spawn a duplicate.
+	const CUnit* shared = KT1::Placement::SharedFrame(buildInfo.def->id, team, buildInfo.pos.x, buildInfo.pos.z, buildInfo.buildFacing);
+	if (shared != nullptr && !CanAssistUnit(shared, buildInfo.def)) return false;
+	const CGameHelper::BuildSquareStatus tbs = shared != nullptr ? CGameHelper::BUILDSQUARE_OCCUPIED
+		: CGameHelper::TestUnitBuildSquare(buildInfo, feature, -1, true);
 
 	switch (tbs) {
 		case CGameHelper::BUILDSQUARE_OPEN:
@@ -858,12 +864,12 @@ bool CBuilder::StartBuild(BuildInfo& buildInfo, CFeature*& feature, bool& inWait
 
 		case CGameHelper::BUILDSQUARE_BLOCKED:
 		case CGameHelper::BUILDSQUARE_OCCUPIED: {
-			const CUnit* u = nullptr;
+			const CUnit* u = shared;
 
 			const int2 mins = CSolidObject::GetMapPosStatic(buildInfo.pos, buildInfo.GetXSize(), buildInfo.GetZSize());
 			const int2 maxs = mins + int2(buildInfo.GetXSize(), buildInfo.GetZSize());
 
-			for (int z = mins.y; z < maxs.y; ++z) {
+			for (int z = mins.y; u == nullptr && z < maxs.y; ++z) {
 				for (int x = mins.x; x < maxs.x; ++x) {
 					const CGroundBlockingObjectMap::BlockingMapCell& cell = groundBlockingObjectMap.GetCellUnsafeConst(float3{
 						static_cast<float>(x * SQUARE_SIZE),

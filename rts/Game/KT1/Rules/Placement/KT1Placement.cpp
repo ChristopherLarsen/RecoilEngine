@@ -372,13 +372,23 @@ const CUnit* PlacementRule::Occupant(int def, float x, float z, int facing, int 
 		const P::Rect block = UnitRect(*u);
 		if (queuedTeam >= 0) {
 			if (P::QueuedBuildAssist(queuedTeam, def, nb, u->team, u->unitDef->id, block, u->beingBuilt && u->buildProgress < 1)) {
-				if (assist != nullptr) *assist = u;
+				if (assist != nullptr) {
+					const float3 centre(x, 0, z);
+					if (*assist == nullptr || P::PreferAssist(u->pos.SqDistance2D(centre), u->id,
+						(*assist)->pos.SqDistance2D(centre), (*assist)->id)) *assist = u;
+				}
 				continue;
 			}
 		} else if (u->buildProgress < 1 && P::SameBuildSite(def, nb, u->unitDef->id, block)) continue;
 		if (P::SiteClash(nb, np, block, UnitPlaceRect(*u))) return u;
 	}
 	return nullptr;
+}
+
+const CUnit* PlacementRule::SharedFrame(int def, int team, float x, float z, int facing) const {
+	if (!IsStructure(def)) return nullptr;
+	const CUnit* assist = nullptr;
+	return Occupant(def, x, z, facing, -1, team, &assist) == nullptr ? assist : nullptr;
 }
 
 // GG.Eco.OnPoint(x, z, hx, hz, fine): the deposit nested with the footprint placed by the R10 snap
@@ -589,6 +599,10 @@ void Placement::PaysFeatureEnergy(bool on) {
 }
 void Placement::DropRecords() {
 	if (PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live()) r->DropRecords();
+}
+const CUnit* Placement::SharedFrame(int def, int team, float x, float z, int facing) {
+	const auto* r = PlacementImpl::PlacementRule::Live();
+	return r != nullptr ? r->SharedFrame(def, team, x, z, facing) : nullptr;
 }
 float Placement::ConstructionRadius(int def, int facing, float dx, float dz, float dy, float modelRadius) {
 	const auto* r = PlacementImpl::PlacementRule::Live();

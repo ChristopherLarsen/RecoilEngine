@@ -102,6 +102,7 @@ public:
 	void GivePoints(std::vector<P::Deposit>& points, float& cell) const;
 	void TakePays(bool on) { placementState.paysFeatureEnergy = on; }
 	void DropRecords() { placementState.records.clear(); }
+	const CUnit* SharedFrame(int def, int team, float x, float z, int facing) const;
 	float ConstructionRadius(int def, int facing, float dx, float dz, float dy, float modelRadius) const;
 	const ::Command* QueuedOver(int def, float x, float z, int facing, int team, const std::function<bool(int)>& skip) const;
 

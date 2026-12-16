@@ -382,6 +382,13 @@ bool CBuilderCAI::IsBuildPosBlocked(const BuildInfo& bi, const CUnit** nanoFrame
 	if (status != CGameHelper::BUILDSQUARE_BLOCKED)
 		return false;
 
+	// A passing unit can occupy the first slot in every cell of the frame.
+	if (const auto* shared = KT1::Placement::SharedFrame(bi.def->id, owner->team, bi.pos.x, bi.pos.z, bi.buildFacing)) {
+		if (!ownerBuilder->CanAssistUnit(shared, bi.def)) return true;
+		if (nanoFrame != nullptr) *nanoFrame = shared;
+		return false;
+	}
+
 	const CSolidObject* s = nullptr;
 	const CUnit* u = nullptr;
 
