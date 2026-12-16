@@ -126,11 +126,30 @@ KT1_CASE("RELATIONS-TAKEOVER", "recheck 01-019: a connected ally takes over an a
 	KT1_CHECK(!State::TakesOver(1, 3, true, true, true));    // abandoned itself
 }
 
+KT1_CASE("RELATIONS-RECIPIENT", "killer credit never falls back to another enemy or an ally, and defectors skip neutrals") {
+	KT1_CHECK(EligibleRecipient("killer", false, false, true));
+	KT1_CHECK(!EligibleRecipient("killer", false, false, false) && !EligibleRecipient("killer", true, false, true));
+	KT1_CHECK(!EligibleRecipient("defect", false, true, false) && EligibleRecipient("defect", false, false, false));
+	KT1_CHECK(EligibleRecipient("partial", true, false, false) && !EligibleRecipient("share", false, false, false));
+	const Recipient weak{0, std::nullopt, 5}, strong{1, std::nullopt, 10}, rated{2, 1200, 1}, best{3, 1400, 0};
+	KT1_CHECK(strong.BetterThan(weak) && rated.BetterThan(strong) && best.BetterThan(rated));
+	KT1_CHECK((strong.BetterThan(Recipient{4, std::nullopt, 10})));
+}
+
+KT1_CASE("RELATIONS-SHARED-LOANS", "full and partial shares keep only eligible loans") {
+	KT1_CHECK(KeepLoan("share", false) && KeepLoan("share", true));
+	KT1_CHECK(!KeepLoan("partial", false) && KeepLoan("partial", true));
+	KT1_CHECK(!KeepLoan("until_death", true) && !KeepLoan("keep", false));
+}
+
 KT1_CASE("RELATIONS-ABANDON", "recheck 01-019: disconnect_command decides an abandoned army's commanders; they explode before the rest is handed over") {
 	KT1_CHECK(AbandonedCommand("destroy") == CommandFate::Explode);
 	KT1_CHECK(AbandonedCommand("share") == CommandFate::Share);
 	KT1_CHECK(AbandonedCommand("keep") == CommandFate::Keep);
 	KT1_CHECK(AbandonedCommand("") == CommandFate::Keep);
+	KT1_CHECK(AbandonedCommand("recall") == CommandFate::Recall);
+	KT1_CHECK(DisconnectMode("keep", CommandFate::Share) == "share");
+	KT1_CHECK(DisconnectMode("until_death", CommandFate::Recall) == "until_death");
 	KT1_CHECK(ABANDON_EXPLODE_S < ABANDON_SHARE_S);
 }
 

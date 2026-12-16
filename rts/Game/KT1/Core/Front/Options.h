@@ -25,6 +25,10 @@ struct OptionRow {
 
 // 18-176: launch scripts carry options either directly or under opt_, including false and zero.
 inline std::string MatchValue(const OptionRow& row, const std::map<std::string, std::string>& options) {
+	if (row.key == "disconnect_command") {
+		const auto it = options.find(options.contains("disconnect_recall") ? "disconnect_recall" : "opt_disconnect_recall");
+		if (it != options.end() && (it->second == "1" || it->second == "true")) return "recall";
+	}
 	if (row.key == "civilian_alliance") {
 		const auto it = options.find(options.contains("civilians") ? "civilians" : "opt_civilians");
 		if (it != options.end() && (it->second == "0" || it->second == "false")) return "removed";
@@ -92,6 +96,7 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Numbers("Game", "protect_time", 0, {0, 1, 2, 5, 10, 15, 20, 30, 45, 60});   // PARITY: the no-rush times the original offers, minutes
 	for (auto& c: o.rows.back().choices) c.text = std::string("skirmish.opt.protect_time.v.") + (c.value.n == 0 ? "none" : "minutes");
 	o.Named("Team", "disconnect_share", true, {"keep", "share", "neutral", "until_death", "partial", "defect", "civilian"});
+	o.Named("Team", "disconnect_command", true, {"keep", "destroy", "recall", "share"});
 	o.Numbers("Team", "disconnect_delay", 90, {10, 30, 90});   // PARITY:DisconnectionDelay seconds; regular (90) by default (15-081)
 	for (auto& c: o.rows.back().choices) c.text = "skirmish.opt.disconnect_delay.v." + std::to_string(static_cast<int>(c.value.n));
 	o.Named("Game", "game_speed", false, {"normal", "adjustable", "fast"}, "speed");

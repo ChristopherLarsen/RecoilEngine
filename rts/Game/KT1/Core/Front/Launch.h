@@ -117,6 +117,12 @@ inline void MatchKeys(Config& cfg) {
 		o["start_mode"] = Value(SpawnMode(chosen));
 		if (Revealed(chosen)) o["start_revealed"] = Value(1);
 	}
+	// The legacy registry has no Recall command. Keep it out of the
+	// regular share and signal the departure separately to Relations.
+	if (cfg.Option("disconnect_command") == "recall") {
+		o["disconnect_command"] = Value("keep");
+		o["disconnect_recall"] = Value(1);
+	}
 	// 15-041: the match registry stores presence separately from allegiance.
 	if (cfg.Option("civilian_alliance") == "removed") {
 		o.erase("civilian_alliance");

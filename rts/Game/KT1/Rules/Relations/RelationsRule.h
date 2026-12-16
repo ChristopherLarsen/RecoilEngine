@@ -64,7 +64,7 @@ public:
 	void Abandon(int32_t team, int32_t f, const std::string& how, const std::string& command);   // recheck 01-019
 	void Handovers(int32_t f);
 	void Handover(const Core::Relations::Pending& p, bool keepCommand = false, const std::string& mode = std::string());
-	void Removing(int32_t team);
+	void Removing(int32_t team, const std::string& mode = "keep");
 	void TakeBack(int32_t team);                                 // the units it lent to others come home
 
 	bool Message(int32_t team, const std::string& msg, const std::string& giftMode);   // a player's: true when it was one of these

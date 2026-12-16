@@ -21,11 +21,38 @@ constexpr float ABANDON_EXPLODE_S = 3;    // PARITY: AbandonedArmyGracePeriod, b
 constexpr float ABANDON_SHARE_S = 10;     // PARITY: EndGameGracePeriod, before an abandoned army's other units are handed over
 
 // recheck 01-019: what becomes of an abandoned army's commanders (option disconnect_command)
-enum class CommandFate { Keep, Explode, Share };
+enum class CommandFate { Keep, Explode, Share, Recall };
 inline CommandFate AbandonedCommand(const std::string& option) {
+	if (option == "recall") return CommandFate::Recall;
 	if (option == "destroy") return CommandFate::Explode;   // PARITY: the original's default, Explode
 	if (option == "share") return CommandFate::Share;       // PARITY: Permanent shares them with the rest
 	return CommandFate::Keep;                                // DESIGN: kept, destroyed after the grace (MCH-002 v6 R7)
+}
+
+inline bool KeepLoan(const std::string& mode, bool structureOrBuilder) {
+	return mode == "share" || (mode == "partial" && structureOrBuilder);
+}
+inline std::string DisconnectMode(const std::string& mode, CommandFate fate) {
+	return fate == CommandFate::Share ? "share" : mode;
+}
+
+// 15-054: higher-rated humans have priority. Unrated players and AI
+// are ordered by current score, with team order breaking ties.
+struct Recipient {
+	int32_t team = -1;
+	std::optional<float> rating;
+	float score = 0;
+	bool BetterThan(const Recipient& other) const {
+		if (other.team < 0) return true;
+		if (rating.has_value() != other.rating.has_value()) return rating.has_value();
+		if (rating != other.rating) return rating > other.rating;
+		return score != other.score ? score > other.score : team < other.team;
+	}
+};
+inline bool EligibleRecipient(const std::string& mode, bool allied, bool neutral, bool killed) {
+	if (mode == "killer") return killed && !allied && !neutral;
+	if (mode == "defect") return !allied && !neutral;
+	return allied;
 }
 
 struct Values {

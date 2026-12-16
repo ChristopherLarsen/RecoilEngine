@@ -252,7 +252,8 @@ void RelationsApi::Abandoned(int32_t team, int32_t f) {
 	Relations* r = Relations::Find();
 	if (r == nullptr) return;
 	const std::string how = MatchOptionsApi::Text("disconnect_share", "keep");
-	r->Abandon(team, f, how, MatchOptionsApi::Text("disconnect_command", "keep"));
+	const auto recall = MatchFacts::Given("disconnect_recall");
+	r->Abandon(team, f, how, (recall == "1" || recall == "true") ? "recall" : MatchOptionsApi::Text("disconnect_command", "keep"));
 }
 
 void RelationsApi::Removing(int32_t team) {

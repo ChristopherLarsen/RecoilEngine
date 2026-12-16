@@ -323,6 +323,15 @@ private:
 			killer = attackerTeam;
 			Bump(killer, NS::Kills, c, u.unitDef->id);
 		}
+		// 15-054: preserve the deciding kill across delayed defeat cleanup.
+		// Zero means no enemy credit. Team zero is encoded as one.
+		if (!teamHandler.Team(team)->isDead) {
+			Doors::TeamParam(team, "mch_last_killer", static_cast<float>(killer + 1));
+			if (c == NS::Commander) {
+				Doors::TeamParam(team, "mch_command_killer", static_cast<float>(killer + 1));
+				Doors::TeamParam(team, "mch_command_death", static_cast<float>(gs->GetLuaSimFrame() + 1));
+			}
+		}
 		if (c != NS::Commander) return;
 		state.commandDeaths = state.commandDeaths + 1;
 		Doors::GameParam("st_cmdkill_" + std::to_string(state.commandDeaths),
