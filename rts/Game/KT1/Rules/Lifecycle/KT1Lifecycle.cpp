@@ -3,7 +3,7 @@
 //
 // Switch:     mod option kt1_lifecycle = 1 (default) / 0 / check
 // Config:     data/kt1/lifecycle.json (LifecycleConfig.h)
-// Events:     UnitFinished
+// Events:     UnitCreated, UnitFinished
 // Hooks:      UnitDestroyed (who was repairing it, asked while the orders still stand)
 // Allow:      AllowCommand: an activating unit takes no order from a player
 // State:      rebuild orders due next step; the step each activating unit is released (both saved)
@@ -12,7 +12,7 @@
 //             02-070 builders repairing a finished structure when it dies are told to build it again on the same spot.
 //             02-098 a ground unit on a listed terrain type gains or loses health; 05-036 reads the terrain type's
 //             Core row first (a fraction of max health), with the name list as the fallback.
-//             02-120 a listed structure on land leans with the slope it stands on.
+//             02-120 a listed structure on land or the seabed leans with its site from creation.
 //             02-099 a unit counts its kills (rules param kills).
 //             02-116 a listed unit cannot be selected or ordered for some seconds after it is finished.
 // Determinism: units in active-list or id order; std::map by id.
@@ -34,11 +34,13 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Lua/LuaRulesParams.h"
+#include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
@@ -199,8 +201,8 @@ private:
 			CUnit* u = unitHandler.GetUnit(e.id);
 			if (u == nullptr || u->isDead) return;
 			Face(c, *u);   // port 02-069: the original faces a structure as it is created, not only when finished
-			if (e.type != EventType::UnitFinished) return;
 			Tilt(c, *u);
+			if (e.type != EventType::UnitFinished) return;
 			Lock(c, *u);
 		});
 		Release(c);
@@ -237,12 +239,22 @@ private:
 		c.Write([&u, heading]() { u.SetHeading(heading, !u.upright, false, 0.0f); });   // KT1 lint: allow direct-write inside c.Write
 	}
 
-	// 02-120: a structure that does not level its ground leans with it
+	// 02-120: apply the footprint slope after facing, including during
+	// construction. A submerged extractor rests on the seabed.
 	void Tilt(const SimContext& c, CUnit& u) {
-		if (!u.unitDef->IsImmobileUnit() || u.IsInWater() || !LC::OfFamily(CodeOf(*u.unitDef), config.slope_families)) return;
-		c.Write([&u]() {
+		if (!u.unitDef->IsImmobileUnit() || !LC::OfFamily(CodeOf(*u.unitDef), config.slope_families)) return;
+		const std::string_view layer = SupComLayer::StaticName(u);
+		if (layer != "land" && layer != "seabed") return;
+		const auto angles = LC::SiteSlope(u.xsize, u.zsize, SQUARE_SIZE,
+			[&u](float dx, float dz) { return CGround::GetHeightReal(u.pos.x + dx, u.pos.z + dz, true); },
+			[](float dy, float run) { return math::atan2(dy, run); });
+		const float cr = math::cos(angles.roll);
+		const float3 normal(-math::sin(angles.roll), cr * math::cos(angles.pitch), cr * math::sin(angles.pitch));
+		c.Write([&u, normal]() {
 			u.upright = false;                      // KT1 lint: allow direct-write inside c.Write
-			u.SetHeading(u.heading, true, false, 0.0f);   // KT1 lint: allow direct-write inside c.Write
+			u.UpdateDirVectors(normal);
+			u.UpdateMidAndAimPos();
+			u.CondUpdatePrevTransform();
 		});
 	}
 

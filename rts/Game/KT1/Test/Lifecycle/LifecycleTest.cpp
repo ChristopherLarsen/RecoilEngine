@@ -3,7 +3,23 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <cmath>
+
 using namespace KT1::Core::Lifecycle;
+
+KT1_CASE("LIFE-SITE-SLOPE", "02-120: a single cell samples two edges and larger sites average opposite angles") {
+	const auto angle = [](float rise, float run) { return std::atan2(rise, run); };
+	const auto hollow = [](float x, float z) { return -32.0f + std::abs(x) + std::abs(z) * 0.5f; };
+	const auto one = SiteSlope(1, 1, 8, hollow, angle);
+	KT1_CHECK_EQ(one.roll, angle(4, 4));
+	KT1_CHECK_EQ(one.pitch, angle(2, 4));
+	const auto two = SiteSlope(2, 2, 8, hollow, angle);
+	KT1_CHECK_EQ(two.roll, 0.0f);
+	KT1_CHECK_EQ(two.pitch, 0.0f);
+	const auto plane = SiteSlope(2, 1, 8, [](float x, float z) { return x * 0.25f + z; }, angle);
+	KT1_CHECK_EQ(plane.roll, angle(2, 8));
+	KT1_CHECK_EQ(plane.pitch, angle(-4, 4));
+}
 
 KT1_CASE("LIFE-FAMILY", "02-069 #6: a code is of a family when it is it or continues it with '-'") {
 	KT1_CHECK(OfFamily("T1-PD", {"T1-PD"}) && OfFamily("T1-PD-X", {"T2-ABM", "T1-PD"}));

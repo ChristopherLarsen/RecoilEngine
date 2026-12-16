@@ -18,6 +18,21 @@ inline bool OfFamily(const std::string& code, const std::vector<std::string>& fa
 	return false;
 }
 
+// 02-120: one-cell sites sample east and north. Wider sites average
+// edge angles on each axis, so a symmetric hollow has zero tilt.
+struct SlopeAngles { float roll, pitch; };
+
+template<typename Height, typename Atan2>
+SlopeAngles SiteSlope(int cellsX, int cellsZ, float square, Height height, Atan2 angle) {
+	const float hx = square * cellsX * 0.5f, hz = square * cellsZ * 0.5f;
+	const float centre = height(0.0f, 0.0f);
+	float roll = angle(height(hx, 0.0f) - centre, hx);
+	float pitch = angle(height(0.0f, -hz) - centre, hz);
+	if (cellsX >= 2) roll = (roll - angle(height(-hx, 0.0f) - centre, hx)) * 0.5f;
+	if (cellsZ >= 2) pitch = (pitch - angle(height(0.0f, hz) - centre, hz)) * 0.5f;
+	return {roll, pitch};
+}
+
 // PARITY:02-116 the two played walkers with a post-build activation at normal animation speed.
 inline std::vector<std::string> ActivationTimes() {
 	return {"T4-LAND-MEGA-X:4.3333335", "T4-LAND-MEGA-C-X:5"};
