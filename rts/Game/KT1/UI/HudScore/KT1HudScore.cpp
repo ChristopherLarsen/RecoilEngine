@@ -5,6 +5,7 @@
 
 #include "Game/Game.h"
 #include "Game/KT1/Core/HudScore/Quick.h"
+#include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Host/HudClockbarReads.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudScoreReads.h"
@@ -19,7 +20,6 @@
 #include <RmlUi/Core.h>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <optional>
 #include <set>
 #include <string>
@@ -335,7 +335,11 @@ private:
 		const float minutes = M::Float(M::GameParam("mch_protect_time"), 0.0f);
 		auto truce = M::ModOption("truce");
 		if (truce.empty()) truce = M::ModOption("opt_truce");
-		const auto duration = Score::NoRushSeconds(minutes, std::strtof(truce.c_str(), nullptr));
+		// Match the simulation's whole-value parse. A token such as "10s"
+		// must not advertise a truce that the match rejected.
+		Core::DetMath::LuaNumber seconds = 0;
+		if (!Core::MatchOptions::LuaToNumber(truce, seconds)) seconds = 0;
+		const auto duration = Score::NoRushSeconds(minutes, seconds);
 		const bool ended = truceClock.Update(duration, elapsed);
 		const int left = truceClock.left;
 		Class("sb-clock", "norush", left > 0);
