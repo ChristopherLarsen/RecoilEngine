@@ -239,7 +239,7 @@ private:
 	}
 	std::string FullMap(const std::string& name) const {
 		if (const auto* m = FindMap(name)) return m->name;
-		return world.catalog->maps.empty() ? name : world.catalog->maps.front().name;
+		return name;   // Preserve an unknown vote so launch validation can reject it.
 	}
 	void Show(Room r) {
 		for (auto& p: r.players) p.faction = world.catalog->SideName(p.faction);   // a host of an earlier build may name it otherwise
@@ -354,6 +354,12 @@ private:
 			if (maps.empty()) return CancelCountdown("skirmish.no_random_map");
 			cfg.map = maps[world.pick(static_cast<int>(maps.size()))]->name;
 		}
+		// Check the resolved room before any participant is instructed to disconnect.
+		// Keep seated observers connected so the players can reverse a policy vote.
+		if (!room.ObserversAllowed() && !room.observers.empty())
+			return CancelCountdown("lobby.refuse_observing");
+		if (const auto v = Check(cfg, *world.catalog); !v.ok)
+			return CancelCountdown("lobby.cannot_start", {T(v.key.c_str(), {v.arg})});
 		room.status = "started";                      // the options are frozen from here
 		for (auto& p: peers) {
 			Value m = Message("start");
@@ -374,7 +380,7 @@ private:
 		At(1.0f, [this, n, gen] { Tick(n - 1, gen); });
 	}
 	void BeginCountdown() {
-		if (room.status == "countdown") return;
+		if (room.status != "waiting") return;
 		room.status = "countdown";
 		++room.gen;
 		Sys("lobby.starting_in", {std::to_string(COUNT)});

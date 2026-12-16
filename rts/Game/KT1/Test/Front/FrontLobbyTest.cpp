@@ -185,6 +185,53 @@ KT1_CASE("FRONT-LOBBY-ROOM", "a room: join, ready, votes, chat, the start") {
 	KT1_CHECK(t.joins.size() == 1 && t.joins[0].At("password").s == "aaaaaaaaaa" && t.joins[0].At("hostIP").s == "127.0.0.1" && t.joins[0].At("wait").n == 14 && t.errors.size() == 3);
 }
 
+KT1_CASE("FRONT-LOBBY-RETRY", "invalid teams or a seated observer block all starts until corrected in the same room") {
+	for (const bool spectator: {false, true}) {
+		Table t;
+		auto& host = t.Add("Host");
+		auto& guest = t.Add("Guest");
+		host.Host("Big 0.0.1", {}, 9000, false);
+		guest.Join("x", false);
+		t.Run(1);
+		auto launch = [&]() {
+			host.Send("ready", V("value", true));
+			guest.Send("ready", V("value", true));
+			t.Run(1);
+			host.Send("start");
+			t.Run(7);
+		};
+		Lobby* viewer = nullptr;
+		if (spectator) {
+			viewer = &t.Add("Viewer");
+			viewer->Join("x", true);
+			t.Run(1);
+			Value proposal = V("kind", "option");
+			proposal.Set("key", "allow_observers");
+			proposal.Set("value", 0);
+			host.Send("propose", proposal);
+			t.Run(1);
+			Value yes = V("id", 1);
+			yes.Set("yes", true);
+			guest.Send("vote", yes);
+			t.Run(1);
+			KT1_CHECK(!host.Now()->ObserversAllowed() && host.Now()->Observes("Viewer"));
+		} else {
+			guest.Send("team", V("value", 1));
+			t.Run(1);
+		}
+		launch();
+		KT1_CHECK(!t.started && t.joins.empty());
+		KT1_CHECK(host.Now() && host.Now()->status == "waiting" && guest.Now() && guest.Now()->status == "waiting");
+		KT1_CHECK(host.Chat().back().text == (spectator ? "lobby.refuse_observing" : "lobby.cannot_start"));
+		if (viewer) viewer->Leave();
+		else guest.Send("team", V("value", 2));
+		t.Run(1);
+		launch();
+		KT1_CHECK(t.started && t.started->slots.size() == 2 && t.joins.size() == 1);
+		if (spectator) KT1_CHECK(t.started && t.started->Option("observers") == "0");
+	}
+}
+
 KT1_CASE("FRONT-LOBBY-RANDOM", "15-051: the host chooses before peers leave, or cancels when no map fits") {
 	for (bool available: {false, true}) {
 		Table t;
