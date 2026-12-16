@@ -92,6 +92,34 @@ KT1_CASE("SAVE-MATCH-RELATIONS", "Relations, Pickup: mid-match chunks") {
 	KT1_CHECK(RoundTrip(p).empty());
 }
 
+KT1_CASE("SAVE-MATCH-SCORE", "score samples retain progress-scaled value and older chunks discard absent columns") {
+	MatchStats::State source;
+	source.begun = true;
+	source.counts = {{0, 1}};
+	source.Sample(0, 90);
+	source.fighting[0][90] = {42.5f, 3, 1000, 5, 1};
+	KT1_CHECK(RoundTrip(source).empty());
+	for (uint32_t version = 1; version <= MatchStats::SAVE_VERSION; ++version) {
+		Registry::Writer writer;
+		Registry::WalkOut out(writer);
+		out(source.begun, source.commandDeaths, source.counts);
+		if (version >= 2) out(source.series);
+		if (version >= 3) out(source.fighting);
+		MatchStats::State loaded;
+		loaded.Sample(7, 100);
+		loaded.fighting[7][100] = {};
+		const auto bytes = writer.Bytes();
+		Reader reader(bytes);
+		Registry::WalkIn in(reader);
+		KT1_CHECK(loaded.Read(in, version) && reader.AtEnd());
+		KT1_CHECK(loaded.counts == source.counts && loaded.At(7, 100) == nullptr && loaded.At(0, 89) == nullptr);
+		KT1_CHECK(version == 1 ? loaded.series.empty() : loaded.series == source.series);
+		const auto* score = loaded.At(0, 90);
+		if (version < 3) KT1_CHECK(score == nullptr);
+		else KT1_CHECK(score && score->massDestroyed == 42.5f && score->commanders == 1);
+	}
+}
+
 KT1_CASE("SAVE-MATCH-END", "MatchEnd, MatchFreeze, MatchStats, MatchStart, MatchObservers: mid-match chunks") {
 	MatchEnd::State e;
 	e.kinds = {0, 1, 2};

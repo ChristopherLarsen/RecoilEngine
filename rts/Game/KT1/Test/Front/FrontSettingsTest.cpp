@@ -144,6 +144,29 @@ KT1_CASE("FRONT-SAVES", "saved games: names and the note of the build") {
 	KT1_CHECK(mine.Fits("return { game = \"K\" }") && !mine.Fits("return { _v = 2, game = \"K\" }"));
 }
 
+KT1_CASE("FRONT-SCORE-HISTORY", "archived fighting values stay with their sample including early commander bonuses") {
+	// REQ SCO-001 v1 fixture. The first of two kills is a commander, the second much more expensive.
+	const HudScore::ScoreValues v{0.5f, 10.0f, 100.0f, 1000.0f, 500.0f};
+	ScoreArmy a;
+	a.totals = {2500, 100, 2000, 0, 1};
+	a.history = {
+		{.time = 0, .fighting = HudScore::Totals{}},
+		{.time = 10, .metalUsed = 1000, .energyUsed = 20000, .died = 1, .killed = 1, .fighting = HudScore::Totals{500, 100, 2000, 0, 1}},
+		{.time = 20, .metalUsed = 1000, .energyUsed = 20000, .died = 1, .killed = 2}
+	};
+	const auto line = Score::Line(a, "score", {}, &v);
+	KT1_CHECK(line.size() == 3 && line[0].second == 0 && line[1].second == 2200 && line[2].second == 3200);
+	a.totals.massLost = 6000;
+	const auto later = Score::Line(a, "score", {}, &v);
+	KT1_CHECK(later[1].second == 2200 && later[2].second == 2000);
+	// The final totals may include a partial unit without a corresponding whole kill.
+	ScoreArmy old;
+	old.history = {{.time = 0}, {.time = 10}};
+	old.totals.massDestroyed = 100;
+	const auto legacy = Score::Line(old, "score", {}, &v);
+	KT1_CHECK(legacy.front().second == 0 && legacy.back().second == 50);
+}
+
 KT1_CASE("FRONT-SCORE", "the score screen: pages, rows, lines and charts") {
 	Score s;
 	KT1_CHECK(s.page == "graph" && !s.SetPage("graph") && s.SetPage("dual") && s.chart == "overview" && !s.SetPage("other"));

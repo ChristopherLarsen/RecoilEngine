@@ -52,7 +52,12 @@ void History(F::ScoreArmy& a, const CTeam& team) {
 	for (size_t i = 0; i < h.size(); ++i) {
 		const bool running = i + 1 == h.size();
 		// CTeam timestamps the running entry with the next archive deadline.
-		a.AppendSnapshot(Of(h[i], static_cast<float>(running ? M::Frame() : h[i].frame)), running);
+		auto sample = Of(h[i], static_cast<float>(running ? M::Frame() : h[i].frame));
+		Core::MatchStats::Fighting totals;
+		if (running) sample.fighting = a.totals;
+		else if (MatchStatsApi::FightingAt(a.team, h[i].frame, totals))
+			sample.fighting = Core::HudScore::Totals{totals.massDestroyed, totals.massLost, totals.energyDestroyed, totals.energyLost, totals.commanders};
+		a.AppendSnapshot(sample, running);
 	}
 }
 

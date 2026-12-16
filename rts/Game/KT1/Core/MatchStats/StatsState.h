@@ -11,7 +11,7 @@
 
 namespace KT1::Core::MatchStats {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format (2: the counts over time)
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: v2 added class history, v3 adds the fighting totals at each archive step
 constexpr int32_t KINDS = 3, CLASSES = 6;   // DESIGN (stats_recorder.lua)
 enum Kind : int32_t { Built, Lost, Kills };
 enum Class : int32_t { Commander, Super, Air, Naval, Structure, Land };
@@ -31,6 +31,12 @@ inline Class ClassOf(const DefFacts& d) {
 	if (d.minWaterDepth > 0) return Naval;
 	return Land;
 }
+
+// SCO-001, 15-073. Value and commander credit cannot be recovered from kill counts.
+struct Fighting {
+	float massDestroyed = 0, massLost = 0, energyDestroyed = 0, energyLost = 0, commanders = 0;
+	template<class A> void Walk(A& a) { a(massDestroyed, massLost, energyDestroyed, energyLost, commanders); }
+};
 
 struct State {
 	bool begun = false;
@@ -54,8 +60,21 @@ struct State {
 				s.push_back(it != counts.end() ? it->second : 0);
 			}
 	}
-	template<class A> void Walk(A& a) { a(begun, commandDeaths, counts, series); }
-	template<class A> void WalkV1(A& a) { a(begun, commandDeaths, counts); }
+	std::map<int32_t, std::map<int32_t, Fighting>> fighting;   // team -> statistics frame -> running totals
+	const Fighting* At(int32_t team, int32_t frame) const {
+		const auto t = fighting.find(team);
+		if (t == fighting.end()) return nullptr;
+		const auto item = t->second.find(frame);
+		return item == t->second.end() ? nullptr : &item->second;
+	}
+	template<class A> void Walk(A& a) { a(begun, commandDeaths, counts, series, fighting); }
+	template<class A> bool Read(A& a, uint32_t version) {
+		if (version < 1 || version > SAVE_VERSION) return false;
+		a(begun, commandDeaths, counts);
+		if (version >= 2) a(series); else series.clear();
+		if (version >= 3) a(fighting); else fighting.clear();
+		return a.Ok();
+	}
 };
 
 } // namespace KT1::Core::MatchStats

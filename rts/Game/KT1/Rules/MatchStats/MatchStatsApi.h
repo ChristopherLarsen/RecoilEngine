@@ -8,7 +8,12 @@
 #include <cstdint>
 #include <vector>
 
+namespace KT1::Core::MatchStats { struct Fighting; }
+
 namespace KT1::MatchStatsApi {
+
+// A copy for a single archived frame. Old saves need not have this sample.
+bool FightingAt(int32_t team, int32_t frame, Core::MatchStats::Fighting& out);
 
 // the team's samples (Core/MatchStats/StatsState.h State::series); false: the recorder is not running or has none
 bool ClassSeries(int32_t team, std::vector<int32_t>& out);

@@ -25,6 +25,7 @@
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/MatchStats/MatchStatsApi.h"
+#include "Game/KT1/Rules/UnitCap/UnitCapWorld.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -95,17 +96,15 @@ public:
 		return 0;
 	}
 	uint32_t SaveVersion() const override { return NS::SAVE_VERSION; }
+	uint32_t MinLoadVersion() const override { return 1; }   // DESIGN: counts-only saves are still readable
 	void Save(Core::Registry::Writer& w) const override {
 		NS::State copy = state;
 		Core::Registry::WalkOut a(w);
 		a(copy);
 	}
 	bool Load(Core::Registry::Reader& r, uint32_t version) override {
-		if (version != NS::SAVE_VERSION && version != 1) return false;
 		Core::Registry::WalkIn a(r);
-		if (version == 1) state.WalkV1(a);   // a save before 18-027: no counts over time
-		else a(state);
-		return a.Ok();
+		return state.Read(a, version);
 	}
 
 private:
@@ -134,8 +133,14 @@ private:
 		Doors::TeamParam(team, key.c_str(), static_cast<float>(n), Doors::PUBLIC);
 	}
 	void Sample(int frame) {
-		for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t)
-			if (t != teamHandler.GaiaTeamID()) state.Sample(t, frame);
+		for (int32_t t = 0; t < teamHandler.ActiveTeams(); ++t) {
+			if (t == teamHandler.GaiaTeamID()) continue;
+			state.Sample(t, frame);
+			// Snapshot the same cumulative, progress-scaled values as the live score.
+			const auto value = [t](const char* key) { return UnitCapWorld::ScoreValue(t, key); };
+			state.fighting[t][frame] = {value("mch_score_md"), value("mch_score_ml"),
+				value("mch_score_ed"), value("mch_score_el"), value("mch_score_kills")};
+		}
 	}
 	void Bump(int32_t team, NS::Kind k, NS::Class c) { Show(team, k, c, state.Bump(team, k, c)); }
 
@@ -166,6 +171,13 @@ private:
 };
 
 } // namespace
+
+bool MatchStatsApi::FightingAt(int32_t team, int32_t frame, Core::MatchStats::Fighting& out) {
+	const auto* sample = live != nullptr ? live->Counts().At(team, frame) : nullptr;
+	if (sample == nullptr) return false;
+	out = *sample;
+	return true;
+}
 
 bool MatchStatsApi::ClassSeries(int32_t team, std::vector<int32_t>& out) {
 	out.clear();

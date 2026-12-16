@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,6 +23,7 @@ struct Snapshot {
 	float time = 0.0f;
 	float metalUsed = 0.0f, metalProduced = 0.0f, metalExcess = 0.0f, energyUsed = 0.0f, energyProduced = 0.0f, energyExcess = 0.0f;
 	float produced = 0.0f, died = 0.0f, received = 0.0f, sent = 0.0f, captured = 0.0f, outCaptured = 0.0f, killed = 0.0f, damage = 0.0f;
+	std::optional<HudScore::Totals> fighting;
 };
 struct CommandDeath { float time = 0.0f; int victim = -1, killer = -1; };
 
@@ -165,11 +167,14 @@ struct Score {
 		else out.back().second = Final(a, stat);
 		return out;
 	}
-	// 15-073: the fighting totals are recorded at the end only; each sample takes its share by the kills and losses counted so far
-	// DESIGN: shared by unit counts (the statistics hold counts over time, not the value killed)
+	// 15-073: later losses, high-value kills and commander bonuses must not rewrite earlier samples.
 	static HudScore::Totals FightingAt(const ScoreArmy& a, const Snapshot& h) {
+		if (h.fighting) return *h.fighting;
 		const auto last = a.Last();
-		const auto share = [](float now, float end) { return end > 0.0f ? std::clamp(now / end, 0.0f, 1.0f) : 1.0f; };
+		if (h.time == last.time) return a.totals;
+		// DESIGN: pre-v3 saves store counts only. Keep their estimate where possible,
+		// but never spread a value backwards when no corresponding units were counted.
+		const auto share = [](float now, float end) { return end > 0.0f ? std::clamp(now / end, 0.0f, 1.0f) : 0.0f; };
 		const float k = share(h.killed, last.killed), d = share(h.died, last.died);
 		const auto& t = a.totals;
 		return {t.massDestroyed * k, t.massLost * d, t.energyDestroyed * k, t.energyLost * d, std::floor(t.kills * k)};
