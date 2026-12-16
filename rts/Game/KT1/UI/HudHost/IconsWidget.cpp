@@ -140,7 +140,7 @@ void SendOptions(lua_State* L) {          // the engine remakes its set only for
 		if (u != nullptr) in.uiscale = *u;
 		o.uiScale = lua_istable(L, hud.hud) ? Core::HudHost::ChosenScale(in) : 1.0f;
 		o.hidden = hud.Flag("hidden", false);
-		o.iconsHideWithUi = hud.Flag("iconsHideWithUI");
+		o.iconsHideWithUi = Core::HudHost::HideIconsWithHud(hud.Flag("hideAll", false), hud.Flag("iconsHideWithUI"));
 		o.minimapHidden = hud.Flag("minimapHidden");
 		o.bars = hud.Flag("bars", true, true);
 		o.enemyBars = hud.Flag("enemybars");
@@ -162,7 +162,7 @@ void TellIcons(bool on) {
 }
 void TellIconsNow(lua_State* L) {
 	const Hud hud(L);
-	const bool gone = state->paused || (hud.Flag("hidden", false) && hud.Flag("iconsHideWithUI")) || !Running("Icons");
+	const bool gone = state->paused || (hud.Flag("hidden", false) && Core::HudHost::HideIconsWithHud(hud.Flag("hideAll", false), hud.Flag("iconsHideWithUI"))) || !Running("Icons");
 	TellIcons(!gone && Icons::Failure() == nullptr && (Icons::PastSwitch() || FarView::IsFar()));
 }
 

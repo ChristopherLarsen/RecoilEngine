@@ -98,6 +98,18 @@ KT1_CASE("HUDHOST-VISIBILITY-WISHES", "hidden updates retain panel wishes, inclu
 	KT1_CHECK(classes.at("absent") && !classes.at("tracking") && state.Visible("tracking"));
 }
 
+KT1_CASE("HUDHOST-RESTORE-MAP", "18-034/044: F11 hides strategic icons and restores a closed map as closed") {
+	PanelVisibility state;
+	std::map<std::string, bool> classes;
+	auto apply = [&](const std::string& id, const char*, bool value) { classes[id] = value; };
+	state.SetHidden(true, true, apply, false);
+	KT1_CHECK(classes.at("minimap") && HideIconsWithHud(true, false));
+	state.SetHidden(false, false, apply, true);
+	KT1_CHECK(classes.at("minimap") && !classes.at("eco"));
+	state.SetHidden(false, false, apply, false);
+	KT1_CHECK(!classes.at("minimap") && !HideIconsWithHud(false, false) && HideIconsWithHud(false, true));
+}
+
 KT1_CASE("HUDHOST-VISIBILITY-HIDE-ALL", "the root class is distinct and frame panels override wishes last") {
 	PanelVisibility state;
 	state.SetWanted("minimap", false);

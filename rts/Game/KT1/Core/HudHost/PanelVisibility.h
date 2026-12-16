@@ -11,6 +11,9 @@
 
 namespace KT1::Core::HudHost {
 
+// F11 hides every layer even on a profile that retains icons when just the panels are hidden.
+inline bool HideIconsWithHud(bool hideAll, bool profile) { return hideAll || profile; }
+
 class PanelVisibility {
 public:
 	explicit PanelVisibility(bool hidden = false) : hidden(hidden) {}
@@ -26,13 +29,13 @@ public:
 	}
 
 	template<typename SetClass>
-	void SetHidden(bool on, std::optional<bool> hideAll, SetClass setClass) {
+	void SetHidden(bool on, std::optional<bool> hideAll, SetClass setClass, bool minimapClosed = false) {
 		hidden = on;
 		if (hideAll.has_value()) setClass("hud", "hide-all", *hideAll);
 		for (const auto& [id, show] : wanted) setClass(id, "hidden", hidden || !show);
 		// The Lua core applies these frame panels last. Their classes can differ from Visible().
 		setClass("eco", "hidden", hidden);
-		setClass("minimap", "hidden", hidden);
+		setClass("minimap", "hidden", hidden || minimapClosed);
 	}
 
 	const auto& Wants() const { return wanted; }

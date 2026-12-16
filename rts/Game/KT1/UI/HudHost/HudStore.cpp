@@ -307,7 +307,9 @@ void SaveProfile(lua_State* L) {
 }
 void SetHidden(lua_State* L, bool on, std::optional<bool> hideAll) {
 	SetFlag(L, "hidden", on);
-	state->visibility.SetHidden(on, hideAll, [](const std::string& id, const char* name, bool set) { HudKit::Class(id, name, set); });
+	state->visibility.SetHidden(on, hideAll, [](const std::string& id, const char* name, bool set) {
+		HudKit::Class(id, name, set);
+	}, ProfileFlag(L, "minimapHidden"));
 	UpdateMinimap(L);
 	lua_pushboolean(L, on);
 	Emit(L, "hidden", 1);

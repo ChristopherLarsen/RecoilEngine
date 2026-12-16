@@ -82,7 +82,7 @@ bool PastSwitch() { return current != nullptr && current->pastDefault; }
 
 // KT1 hot
 std::span<const IL::IconRect> Rects() {
-	if (current == nullptr) return {};
+	if (current == nullptr || current->paused || (current->options.hidden && current->options.iconsHideWithUi)) return {};
 	Runtime& r = *current;
 	const uint32_t frame = DrawPhases::Facts().Frame();
 	if (r.rectsValid && frame == r.rectsFrame && r.state.changes == r.rectsChanges) return r.rects;
