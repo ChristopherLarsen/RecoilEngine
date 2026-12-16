@@ -11,6 +11,8 @@
 #include "OrdersInternal.h"
 
 #include "Game/KT1/Rules/AMove/AMoveApi.h"
+#include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
+#include "Sim/Units/CommandAI/BuilderCaches.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
@@ -161,6 +163,8 @@ bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
 	out.beingBuilt = u->beingBuilt;
 	out.dead = u->isDead;
 	out.holdsFire = HoldsFire(*u);
+	out.airborne = u->unitDef->canfly && u->IsInAir();
+	out.reclaimable = u->unitDef->reclaimable;
 	out.neutral = u->IsNeutral();
 	return true;
 }
@@ -269,6 +273,18 @@ float EngineActPort::EnergyShare(CO::UnitId unit) {
 	return t->resStorage.energy > 0.0f ? t->res.energy / t->resStorage.energy : 0.0f;
 }
 
+CO::PatrolArea EngineActPort::WorkArea(CO::UnitId unit) {
+	const CUnit* u = U(unit);
+	CO::PatrolArea area;
+	if (u == nullptr || !MatchStartApi::Protection(u->team, area.x, area.z, area.radius)) return {};
+	return area;
+}
+
+bool EngineActPort::BeingReclaimed(CO::UnitId unit) {
+	const CUnit* u = U(unit);
+	return u != nullptr && CBuilderCaches::IsUnitBeingReclaimed(u);
+}
+
 bool EngineActPort::IsWreck(int32_t feature) {
 	const CFeature* f = featureHandler.GetFeature(feature);
 	return f != nullptr && Wrecks::IsWreckDef(f->def->name);
@@ -279,7 +295,7 @@ void EngineActPort::Reclaimable(float x, float z, float radius, std::vector<int3
 	QuadFieldQuery query;
 	quadField.GetFeaturesExact(query, float3(x, 0.0f, z), radius, false);
 	for (const CFeature* f : *query.features) {
-		if (f->def->reclaimable) out.push_back(f->id);
+		if (f->def->reclaimable && !f->deleteMe && f->reclaimLeft > 0) out.push_back(f->id);
 	}
 }
 

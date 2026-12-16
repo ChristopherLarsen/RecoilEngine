@@ -4,6 +4,8 @@
 
 #include "AMoveRuntime.h"
 #include "Game/KT1/Core/Orders/PatrolWork.h"
+#include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
+#include "Sim/Units/CommandAI/BuilderCaches.h"
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
 #include "Sim/Misc/TeamHandler.h"
 
@@ -145,6 +147,12 @@ bool EnginePort::SeesNow(int32_t ally, UnitId enemy) {
 namespace {
 
 // ORD-004 v6: what the builder's army may pick up now
+CO::PatrolArea WorkArea(const CUnit& u) {
+	CO::PatrolArea area;
+	if (!MatchStartApi::Protection(u.team, area.x, area.z, area.radius)) return {};
+	return area;
+}
+
 CO::PatrolWork WorkOf(const CUnit& u) {
 	if (!teamHandler.IsValidTeam(u.team)) return {};
 	const CTeam* t = teamHandler.Team(u.team);
@@ -160,6 +168,7 @@ void EnginePort::Friends(UnitId builder, float x, float z, float radius, std::ve
 	const CUnit* self = U(builder);
 	asking = builder;   // the reclaim question that may follow is this builder's
 	if (self == nullptr || !WorkOf(*self).repair) return;
+	const auto area = WorkArea(*self);
 	const float r2 = radius * radius;
 	const float3 centre(x, 0.0f, z);
 	QuadFieldQuery q;
@@ -167,6 +176,8 @@ void EnginePort::Friends(UnitId builder, float x, float z, float radius, std::ve
 	for (const CUnit* u : *q.units) {
 		if (u->id == builder || u->allyteam != self->allyteam || u->beingBuilt || Fakes::Is(u)) continue;
 		if (!CO::StandsStill(u->speed.x, u->speed.z) || u->midPos.SqDistance2D(centre) > r2) continue;
+		if (u->isDead || (u->unitDef->canfly && u->IsInAir()) || !area.Contains(u->pos.x, u->pos.z)) continue;
+		if (u->health >= u->maxHealth || CBuilderCaches::IsUnitBeingReclaimed(u)) continue;
 		out.push_back({u->id, u->pos.x, u->pos.z, u->health, u->maxHealth});
 	}
 }
@@ -176,9 +187,11 @@ void EnginePort::Wrecks(float x, float z, float radius, std::vector<CA::Wreck>& 
 	const CUnit* self = U(asking);
 	if (self == nullptr) return;
 	const CO::PatrolWork may = WorkOf(*self);
+	const auto area = WorkArea(*self);
 	QuadFieldQuery q;
 	quadField.GetFeaturesExact(q, float3(x, 0.0f, z), radius, false);
 	for (const CFeature* f : *q.features) {
+		if (f->deleteMe || f->reclaimLeft <= 0 || !area.Contains(f->pos.x, f->pos.z)) continue;
 		if (f->def->reclaimable && (KT1::Wrecks::IsWreckDef(f->def->name) ? may.wrecks : may.objects))
 			out.push_back({f->id, f->pos.x, f->pos.z, f->resources.metal});
 	}
@@ -188,6 +201,8 @@ void EnginePort::Wrecks(float x, float z, float radius, std::vector<CA::Wreck>& 
 	for (const CUnit* u : *units.units) {
 		if (u->allyteam == self->allyteam || u->IsNeutral() || Fakes::Is(u) || !u->unitDef->reclaimable) continue;
 		if (!CO::StandsStill(u->speed.x, u->speed.z) || !(u->losStatus[self->allyteam] & LOS_INLOS)) continue;
+		if (u->isDead || (u->unitDef->canfly && u->IsInAir()) || !area.Contains(u->pos.x, u->pos.z)) continue;
+		if (u->midPos.SqDistance2D(float3(x, 0.0f, z)) > radius * radius) continue;
 		// DESIGN: an enemy is listed below the feature ids, so InsertStep's unit limit plus id names the unit
 		out.push_back({u->id - static_cast<int32_t>(unitHandler.MaxUnits()), u->pos.x, u->pos.z, 1.0f});
 	}

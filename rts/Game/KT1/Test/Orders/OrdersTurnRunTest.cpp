@@ -37,6 +37,11 @@ public:
 	std::vector<std::string> log;
 	uint32_t nextTag = 100;
 	bool shield = false;
+	PatrolArea area;
+	UnitId reclaiming = NO_UNIT;
+	UnitId radarOnly = NO_UNIT;
+	PatrolArea WorkArea(UnitId) override { return area; }
+	bool BeingReclaimed(UnitId unit) override { return unit == reclaiming; }
 	bool refuse = false;             // inserts are refused
 	bool energyEmpty = false;
 	float massShare = 1;
@@ -58,7 +63,7 @@ public:
 				out.push_back(id);
 		}
 	}
-	bool Seen(int32_t, UnitId) override { return true; }
+	bool Seen(int32_t, UnitId u) override { return u != radarOnly; }
 	bool Blip(int32_t, UnitId) override { return true; }
 	UnitId Building(UnitId u) override { return building.count(u) ? building[u] : NO_UNIT; }
 	void Queue(UnitId u, int32_t max, std::vector<OrderView>& out) override {
@@ -216,6 +221,65 @@ KT1_RATE_CASE("ORD-ACT-PATROL-RETURN", "a periodic patrol scan cannot restart a 
 	rig.world.units[4].z = 180;
 	CheckPatrol(a, 1);
 	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-SCAN", "11-078 scan radius, radar-only contacts and route filtering precede distance") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.params.pursuitLimit = 20;
+	rig.state.defs[DEF_TANK].guardScan = 360;
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 1, 100, 121);
+	rig.Put(3, DEF_TANK, 1, 430, 100);
+	rig.world.radarOnly = 3;
+	auto start = Order(CommandKind::Patrol, 1, 100);
+	auto end = Order(CommandKind::Patrol, 2, 440);
+	start.numParams = end.numParams = 3;
+	start.params[2] = end.params[2] = 100;
+	rig.world.queues[1] = {start, end};
+	Actor a = rig.At(0);
+	CheckPatrol(a, 1);
+	KT1_CHECK_EQ(rig.Own(1).target, 3);
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-ELIGIBLE", "11-106 invalid nearby jobs cannot mask an eligible one on the no-rush boundary") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 140, 100);
+	rig.world.area = {100, 100, 50};
+	rig.world.massShare = 0.1f;
+	rig.world.features[1] = {151, 100};
+	rig.world.features[2] = {100, 150};
+	rig.Put(2, DEF_TANK, 1, 141, 100);
+	rig.Put(3, DEF_TANK, 1, 142, 100);
+	rig.Put(4, DEF_TANK, 1, 143, 100);
+	rig.world.units[2].dead = true;
+	rig.world.units[3].airborne = true;
+	rig.world.units[4].reclaimable = false;
+	Actor a = rig.At(0);
+	CheckPatrol(a, 1);
+	KT1_CHECK_EQ(rig.Own(1).target, MAX_UNITS + 2);
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-RANK", "11-106 compare weighted squared distance across reclaim and repair jobs") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 120, 100, 40);
+	rig.Put(3, DEF_TANK, 1, 135, 100);
+	Actor a = rig.At(0);
+	CheckPatrol(a, 1);
+	KT1_CHECK_EQ(rig.Own(1).target, 3); // 35^2 * 0.5 < 20^2 * 2
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-REPAIR", "11-128 skip allies being reclaimed and keep the patrol queued behind the repair") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 120, 100, 40);
+	rig.Put(3, DEF_TANK, 0, 130, 100, 50);
+	rig.world.queues[1] = {Order(CommandKind::Patrol, 1, 120)};
+	rig.world.reclaiming = 2;
+	Actor a = rig.At(0);
+	CheckPatrol(a, 1);
+	KT1_CHECK_EQ(rig.Own(1).target, 3);
+	KT1_CHECK(rig.world.queues[1].size() == 2 && rig.world.queues[1][1].kind == CommandKind::Patrol);
 }
 
 KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM", "a patrolling builder reclaims the nearest map object only with no energy and a full store") {
@@ -381,6 +445,19 @@ KT1_RATE_CASE("ORD-ACT-ASSIST", "a guard of a builder takes its work through a c
 	KT1_CHECK(!CheckAssist(a, 1, 2));
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("remove 1 100"));
 	KT1_CHECK(rig.Own(1).kind == OwnKind::None);
+}
+
+KT1_RATE_CASE("ORD-ACT-GUARD-TRANSFER", "11-075 a command chain ends when its leader changes sides") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_BUILDER, 0, 120, 100);
+	rig.Put(3, DEF_FACTORY, 1, 140, 100);
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	rig.world.queues[2] = {Order(CommandKind::Guard, 8, 3)};
+	Actor a = rig.At(0);
+	KT1_CHECK(GuardTask(a, 1).kind == WorkKind::None);
+	CheckGuard(a, 2, 3, 8);
+	KT1_CHECK(rig.world.queues[2].empty());
 }
 
 KT1_RATE_CASE("ORD-ACT-ASSIST-LOOP", "guards that guard each other have no work") {

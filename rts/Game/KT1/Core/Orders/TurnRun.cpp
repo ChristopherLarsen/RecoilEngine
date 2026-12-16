@@ -73,13 +73,17 @@ void SetShield(Actor& a, UnitId unit, DenseIndex::Slot slot, UnitId guarded) {
 
 float Gap(const UnitView& a, const UnitView& b) { return DetMath::Dist2(a.x - b.x, a.z - b.z); }
 
-// the nearest enemy the unit's army sees within `reach`; ties: unit id
-UnitId NearestSeenEnemy(Actor& a, const UnitView& me, float reach) {
+bool NearRoute(const std::vector<OrderView>& route, float x, float z, float reach);
+
+// Filter before ranking so an ineligible contact cannot mask an eligible one.
+UnitId NearestPatrolEnemy(Actor& a, const UnitView& me, float reach) {
 	Nearest best;
 	a.port.InCylinder(me.x, me.z, reach, a.scratch.near);
 	for (const UnitId e: a.scratch.near) {
 		UnitView v;
-		if (!a.port.Unit(e, v) || v.ally == me.ally || v.dead || !a.port.Seen(me.ally, e))
+		if (!a.port.Unit(e, v) || v.ally == me.ally || v.dead || v.neutral || !a.port.Blip(me.ally, e))
+			continue;
+		if (a.params.pursuitLimit > 0 && !NearRoute(a.scratch.queue, v.x, v.z, a.params.pursuitLimit))
 			continue;
 		best.OfferByLowestId(e, Gap(me, v));
 	}
@@ -99,7 +103,7 @@ UnitId EnemyNearGuarded(Actor& a, const UnitView& me, const UnitView& guarded, c
 	a.port.InCylinder(guarded.x, guarded.z, GuardScan(def, a.params.guard), a.scratch.near);
 	for (const UnitId e: a.scratch.near) {
 		UnitView v;
-		if (!a.port.Unit(e, v) || v.ally == me.ally || !a.port.Blip(me.ally, e))
+		if (!a.port.Unit(e, v) || v.ally == me.ally || v.dead || v.neutral || !a.port.Blip(me.ally, e))
 			continue;
 		best.OfferFirst(e, Gap(guarded, v));
 	}
@@ -319,13 +323,12 @@ bool NearRoute(const std::vector<OrderView>& route, float x, float z, float reac
 	return false;
 }
 
-// MOV-PAR M-8 (parity plan 3): the original weighs a patrolling engineer's candidates (distance over weight: a damaged
-// friend counts as twice as near, an enemy to reclaim as half as near as a wreck or other object); values near the original's
-constexpr float REPAIR_WEIGHT = 1.96f;
+// 11-106: the patrol helper minimizes weighted squared distance.
+constexpr float REPAIR_WEIGHT = 2.0f;
 constexpr float OBJECT_WEIGHT = 1.0f;
-constexpr float ENEMY_WEIGHT = 0.49f;
+constexpr float ENEMY_WEIGHT = 0.5f;
 
-// ORD-004 v6 R3 to R6: one job, the nearest of everything the stores allow (the builder's vision is its scan radius)
+// ORD-004 R3 to R6: choose one eligible job in the scan radius.
 void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def) {
 	const bool repairs = def.Has(DefFlag::Repairs), reclaims = def.Has(DefFlag::Reclaims);
 	if (!repairs && !reclaims)
@@ -334,7 +337,9 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	                                     a.params.massGate, a.params.energyGate);
 	PatrolRoute(a, unit);
 	const std::vector<OrderView>& route = a.scratch.queue;
-	const float reach = def.vision * a.params.patrolReachScale;
+	const PatrolArea area = a.port.WorkArea(unit);
+	const float scan = def.guardScan > 0 ? def.guardScan : def.vision;
+	const float reach = scan * a.params.patrolReachScale;
 	// a target this builder stalled on and dropped (CheckReach) is not taken again while the stall remembers it
 	const DenseIndex::Slot slot = SlotOf(a, unit);
 	const ReachStall* dropped = (slot != DenseIndex::NONE && a.state.stall[slot].active && a.state.stall[slot].tries >= a.params.reach.tries)? &a.state.stall[slot]: nullptr;
@@ -345,11 +350,12 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	// the next wreck within its own scan radius (a chain), however far that lies from the route
 	const bool sweep = may.wrecks && route.size() >= 2 && !NearRoute(route, me.x, me.z, def.buildReach);
 	const auto offer = [&](CommandKind k, int32_t p, float x, float z, float weight, bool chain = false) {
-		if (!chain && !NearRoute(route, x, z, reach))
+		if (!area.Contains(x, z) || (!chain && !NearRoute(route, x, z, reach)))
 			return;
 		if (dropped != nullptr && dropped->kind == k && dropped->target == static_cast<float>(p))
 			return;
-		const float d = DetMath::Dist2(me.x - x, me.z - z) / weight;
+		const float dx = me.x - x, dz = me.z - z;
+		const float d = (dx * dx + dz * dz) * weight;
 		if (best.id != NO_UNIT && d >= best.distance)
 			return;
 		best.id = p;
@@ -359,21 +365,21 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 	};
 	a.scratch.near.clear();
 	if ((repairs && may.repair) || (reclaims && may.enemies))
-		a.port.InCylinder(me.x, me.z, def.vision, a.scratch.near);
+		a.port.InCylinder(me.x, me.z, scan, a.scratch.near);
 	for (const UnitId v: a.scratch.near) {
 		UnitView o;
-		if (v == unit || !a.port.Unit(v, o) || !StandsStill(o.vx, o.vz))
+		if (v == unit || !a.port.Unit(v, o) || o.dead || o.airborne || o.neutral || !StandsStill(o.vx, o.vz))
 			continue;
 		if (o.ally != me.ally) {
-			if (reclaims && may.enemies && !o.neutral && a.port.Seen(me.ally, v))
+			if (reclaims && may.enemies && o.reclaimable && a.port.Seen(me.ally, v))
 				offer(CommandKind::Reclaim, v, o.x, o.z, ENEMY_WEIGHT);
 		} else if (repairs && may.repair && !o.beingBuilt &&
-		           NeedsRepair(o.health, o.maxHealth, a.params.repairThreshold, a.params.repairEpsilon)) {
+		           NeedsRepair(o.health, o.maxHealth, a.params.repairThreshold, a.params.repairEpsilon) && !a.port.BeingReclaimed(v)) {
 			offer(CommandKind::Repair, v, o.x, o.z, REPAIR_WEIGHT);
 		}
 	}
 	if (reclaims && (may.wrecks || may.objects)) {
-		a.port.Reclaimable(me.x, me.z, def.vision, a.scratch.features);
+		a.port.Reclaimable(me.x, me.z, scan, a.scratch.features);
 		for (const int32_t f: a.scratch.features) {
 			float x = 0, z = 0, radius = 0;
 			const bool wreck = a.port.IsWreck(f);
@@ -411,18 +417,13 @@ void CheckPatrol(Actor& a, UnitId unit) {
 	if (def == nullptr || !a.port.Unit(unit, me))
 		return;
 	if (def->Armed() && !me.holdsFire) {
-		const UnitId e = NearestSeenEnemy(a, me, def->reach);
+		// ORD-004-Q: never restart a diversion outside the route limit.
+		if (a.params.pursuitLimit > 0) {
+			PatrolRoute(a, unit);
+			if (!NearRoute(a.scratch.queue, me.x, me.z, a.params.pursuitLimit)) return;
+		}
+		const UnitId e = NearestPatrolEnemy(a, me, def->guardScan > 0 ? def->guardScan : def->reach);
 		if (e != NO_UNIT) {
-			// ORD-004-Q: the periodic scan is independent of the movement
-			// controller. Do not reinsert the diversion it just ended.
-			if (a.params.pursuitLimit > 0) {
-				PatrolRoute(a, unit);
-				UnitView other;
-				if (!NearRoute(a.scratch.queue, me.x, me.z, a.params.pursuitLimit)
-				 || !a.port.Unit(e, other)
-				 || !NearRoute(a.scratch.queue, other.x, other.z, a.params.pursuitLimit))
-					return;
-			}
 			InsertOnUnit(a, unit, CommandKind::Attack, e, OwnKind::Attack, e);
 			return;
 		}
@@ -432,6 +433,8 @@ void CheckPatrol(Actor& a, UnitId unit) {
 
 Task GuardTask(Actor& a, UnitId unit) {
 	Task none;
+	UnitView me;
+	if (!a.port.Unit(unit, me) || me.dead) return none;
 	OrderView c;
 	if (!LeadWork(a, unit, c) || c.kind != CommandKind::Guard)
 		return none;
@@ -440,7 +443,7 @@ Task GuardTask(Actor& a, UnitId unit) {
 	for (;;) {
 		const UnitId g = c.numParams > 0 ? static_cast<UnitId>(c.params[0]) : NO_UNIT;
 		UnitView v;
-		if (g == NO_UNIT || !a.port.Unit(g, v) || std::find(seen.begin(), seen.end(), g) != seen.end())
+		if (g == NO_UNIT || !a.port.Unit(g, v) || v.dead || v.ally != me.ally || std::find(seen.begin(), seen.end(), g) != seen.end())
 			return none;
 		const DefFacts* def = a.state.Def(v.defId);
 		if (def != nullptr && def->Has(DefFlag::FactoryOrPlant))
@@ -519,8 +522,9 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	OrderView front;
 	bool hasFront = Front(a, unit, front);
 	const bool frontOwn = hasFront && IsOwnEntry(a.state.own[slot], front);
-	UnitView g;
-	if (!a.port.Unit(guarded, g) || g.dead) {   // R6: the order ends, with the step put ahead of it
+	UnitView g, me;
+	if (!a.port.Unit(unit, me)) return;
+	if (!a.port.Unit(guarded, g) || g.dead || g.ally != me.ally) {   // R6: the order ends, with the step put ahead of it
 		if (frontOwn)
 			RemoveOne(a, unit, front.tag);
 		RemoveOne(a, unit, orderTag);
@@ -528,9 +532,6 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	}
 	const OwnKind ownKind = a.state.own[slot].kind;
 	if (frontOwn && ownKind != OwnKind::Follow && ownKind != OwnKind::Assist)
-		return;
-	UnitView me;
-	if (!a.port.Unit(unit, me))
 		return;
 	// R2, but not for a pointer-only escort (11-129): its pointer deals no damage, so the guard order itself is
 	// the off-switch and it falls through to Follow, keeping station; the halt is on again once the guard ends
@@ -580,7 +581,8 @@ void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {
 	// walked the builder to a further untried spot and the commander left its route for good.
 	PatrolRoute(a, unit);
 	const bool onPatrol = a.scratch.queue.size() >= 2;
-	const float routeReach = def->vision * a.params.patrolReachScale;
+	const float scan = def->guardScan > 0 ? def->guardScan : def->vision;
+	const float routeReach = scan * a.params.patrolReachScale;
 	const auto drop = [&]() {
 		a.port.Queue(unit, 1, a.scratch.queue2);
 		if (!a.scratch.queue2.empty() && a.scratch.queue2[0].kind == kind)
@@ -599,7 +601,7 @@ void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {
 	const bool chained = onPatrol && found && t.feature && a.port.IsWreck(t.id) &&
 	                     PatrolWorkFor(a.port.MassShare(unit), a.port.EnergyShare(unit), a.port.EnergyEmpty(unit),
 	                                   a.params.massGate, a.params.energyGate).wrecks &&
-	                     DetMath::Dist2(me.x - sx, me.z - sz) <= def->vision;
+	                     DetMath::Dist2(me.x - sx, me.z - sz) <= scan;
 	if (onPatrol && (!found || (!chained && !NearRoute(a.scratch.queue, sx, sz, routeReach)))) {
 		drop();
 		return;

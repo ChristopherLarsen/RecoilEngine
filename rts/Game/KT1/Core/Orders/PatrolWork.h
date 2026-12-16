@@ -8,6 +8,15 @@ constexpr float STORE_FULL = 0.999f;       // DESIGN: float slack on a full stor
 constexpr float STANDING_SPEED = 0.05f;    // DESIGN: elmos per frame below which a unit stands still
 constexpr float GATE_SLACK = 0.001f;       // DESIGN: float slack at the mass gate; at the gate both repair and wreck reclaim run (G0-ORD v4: 0.77)
 
+// 11-106: the start region only restricts work while no-rush is active.
+struct PatrolArea {
+	float x = 0, z = 0, radius = 0;
+	bool Contains(float px, float pz) const {
+		const float dx = px - x, dz = pz - z;
+		return radius <= 0 || dx * dx + dz * dz <= radius * radius;
+	}
+};
+
 struct PatrolWork {
 	bool repair = false;    // R3: mass at or above the gate, energy above its gate
 	bool wrecks = false;    // R5: mass at or below the gate, any energy

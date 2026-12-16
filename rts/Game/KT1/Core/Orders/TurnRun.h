@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "GuardRules.h"
+#include "PatrolWork.h"
 #include "OrdersState.h"
 #include "TurnStep.h"
 
@@ -33,6 +34,8 @@ struct UnitView {
 	bool beingBuilt = false;
 	bool dead = false;               // Spring.GetUnitIsDead
 	bool holdsFire = false;          // rules param fire_state is "hold"
+	bool airborne = false;
+	bool reclaimable = true;
 	bool neutral = false;            // a neutral unit (ORD-004 v6 R5: not reclaimed)
 };
 
@@ -67,6 +70,8 @@ public:
 	virtual bool EnergyEmpty(UnitId unit) = 0;             // the energy store of the unit's team is empty
 	virtual float MassShare(UnitId unit) = 0;              // the mass store of the unit's team, 0 to 1
 	virtual float EnergyShare(UnitId unit) = 0;            // the energy store of the unit's team, 0 to 1
+	virtual PatrolArea WorkArea(UnitId unit) = 0;
+	virtual bool BeingReclaimed(UnitId unit) = 0;
 	virtual bool IsWreck(int32_t feature) = 0;
 	// the reclaimable features of the circle; `out` is cleared
 	virtual void Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) = 0;
