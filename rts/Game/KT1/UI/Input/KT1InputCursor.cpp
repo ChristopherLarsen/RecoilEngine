@@ -276,7 +276,7 @@ private:
 			auto target = I::ShotTarget::None;
 			const auto seen = kind == I::HoverKind::Unit && !Input::Allied(id) ? U::Seen(id) : U::Facts{};
 			if (const auto* d = seen.valid ? U::Find(seen.def) : nullptr)
-				target = d->CommandUnit() ? I::ShotTarget::Command : d->Param("armour_class") == "structure" ? I::ShotTarget::Structure : I::ShotTarget::Mobile;
+				target = d->CommandUnit() ? I::ShotTarget::Command : d->Structure() ? I::ShotTarget::Structure : I::ShotTarget::Mobile;
 			const auto energy = M::Resources(L, M::MyTeam(), false);
 			s.shot = I::ShotCursor(shot ? &*shot : nullptr, energy ? std::optional<float>(energy->current) : std::nullopt, target, seen.health);
 		}
@@ -496,7 +496,7 @@ private:
 		const auto* d = U::Find(seen.def);
 		if (d == nullptr || seen.team != M::MyTeam()) return;
 		const auto queue = d->factory ? U::FactoryOrders(L, target, 1) : U::Orders(L, target, 1);
-		if (I::AssistResumes(seen.team == M::MyTeam(), d->Param("armour_class") == "structure",
+		if (I::AssistResumes(seen.team == M::MyTeam(), d->Structure(),
 			!queue.empty() && queue.front().id == U::CMD_WAIT_ID, enabled, startingUpgrade))
 			U::Give(L, {target}, U::CMD_WAIT_ID);
 	}
