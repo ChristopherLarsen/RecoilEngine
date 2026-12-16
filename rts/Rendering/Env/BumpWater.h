@@ -7,7 +7,7 @@
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "IWater.h"
-#include "CoastSchedule.h"
+#include "Game/KT1/Draw/TerrainStack/CoastSchedule.h"
 
 #include "System/EventClient.h"
 #include "System/Misc/RectangleOverlapHandler.h"

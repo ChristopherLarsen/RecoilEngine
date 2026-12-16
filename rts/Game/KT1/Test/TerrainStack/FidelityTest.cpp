@@ -2,7 +2,7 @@
 // Draw/TerrainStack/TerrainStack.h FidelityTier, engine-free (20-070).
 
 #include "../KT1Test.h"
-#include "Map/SMF/ROAM/RoamLod.h"
+#include "Game/KT1/Draw/TerrainStack/RoamLod.h"
 
 #include "Game/KT1/Draw/TerrainStack/TerrainStack.h"
 

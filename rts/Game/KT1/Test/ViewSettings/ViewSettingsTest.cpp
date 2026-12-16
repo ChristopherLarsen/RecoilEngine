@@ -4,7 +4,7 @@
 #include <cmath>
 #include <vector>
 
-#include "Rendering/Env/CoastSchedule.h"
+#include "Game/KT1/Draw/TerrainStack/CoastSchedule.h"
 
 #include "Game/KT1/Core/ViewSettings/ViewCullState.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"

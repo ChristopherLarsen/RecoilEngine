@@ -1,7 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "RoamMeshDrawer.h"
-#include "RoamLod.h"
+#include "Game/KT1/Draw/TerrainStack/RoamLod.h"
 #include "SupComMeshStats.h" // KT1 hook: RND-006 R12 mesh reads
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
