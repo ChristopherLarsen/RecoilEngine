@@ -35,6 +35,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
 #include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
+#include "Game/KT1/Core/Move/Reverse.h" // KT1 hook: 03-111
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: exact goals and speed through queued points
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
 #include "Game/KT1/Core/Move/RaisedPlatform.h" // KT1 hook: 03-056 raised platforms
@@ -441,14 +442,10 @@ static constexpr float TURN_CIRCLE_SHARE = 0.49f;
 // MOV-PAR M-4 (parity plan 3): the reverse rules, near the original's
 static constexpr float BACKUP_DEPTHS = 2.9f;        // default back-up distance, footprint depths
 static constexpr float BACKUP_MIN = 5.9f * SQUARE_SIZE; // and at least this (elmos; the original's land units carry about 6 map units)
-static constexpr float REVERSE_START_SHARE = 0.5f;  // a reverse starts only under this share of the top speed
-static constexpr float BACK_STRAIGHT_ALIGN = -0.5f; // backing straight: the goal more than 120 degrees off the front
-static constexpr float SWING_END_ALIGN = 0.16f;     // a three-point turn drives forwards once the goal is within about 81 degrees
-static constexpr float NO_FIT_ALIGN = 0.866f;       // the no-room test runs in turns of more than about 30 degrees
 // MOV-PAR M-11 (parity plan 3): hover defaults, near the original's
 static constexpr float HOVER_HEIGHT_DEFAULT = 0.24f * SQUARE_SIZE;   // elmos above the floor (terrain or water)
 static constexpr float HOVER_STEER_DEFAULT = 2.9f;                  // sideways grip, map units per second squared
-CONFIG(bool, SupComParityReverse).defaultValue(true).description("supcom: MOV-PAR M-4 (parity plan 3): SupComGroundMoveType units without customParams.supcom_reverse_angle back up as the original does: a goal behind within supcom_backup_distance is reached backing straight, one further away by backing while the front swings to it (a three-point turn), and a unit that cannot fit ahead in a sharp turn backs out; only from under half speed; ships too. 0: the older supcom_reverse_dist rules.");
+CONFIG(bool, SupComParityReverse).defaultValue(true).description("supcom: MOV-PAR M-4: units without supcom_reverse_angle back up to nearby goals behind them, turn forward for distant goals and back out of blocked turns. Start backing only below half speed. 0: the older supcom_reverse_dist rules.");
 static bool ParityReverseOn() { static const bool on = SupComSimSwitch::Get("SupComParityReverse", true); return on; }
 
 CONFIG(bool, SupComDirectCost).defaultValue(true).description("supcom: a straight line to the goal is driven directly only if no square on it is slower than open ground (PTH-001-D: costly areas are left to the path); 0 checks only impassable squares, as before.");
@@ -531,12 +528,7 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	reorderDipFrames = std::max(0, int(CustomParam(ud, "supcom_reorder_dip_frames", 0.0f)));
 	footprintX = std::max(0.0f, CustomParam(ud, "supcom_footprint_x", md->xsize * SQUARE_SIZE));
 	footprintZ = std::max(0.0f, CustomParam(ud, "supcom_footprint_z", md->zsize * SQUARE_SIZE));
-	backUpDist = CustomParam(ud, "supcom_backup_distance", -1.0f);
-	// PARITY:03-111 the def's baked supcom_reverse_dist (the blueprint's back-up distance) is used when no supcom_backup_distance is given
-	if (backUpDist < 0.0f && reverseDist > 0.0f)
-		backUpDist = reverseDist;
-	if (backUpDist < 0.0f)
-		backUpDist = std::max(BACKUP_DEPTHS * footprintZ, BACKUP_MIN);
+	backUpDist = KT1::Core::Move::BackUpDistance(CustomParam(ud, "supcom_backup_distance", -1.0f), reverseDist, std::max(BACKUP_DEPTHS * footprintZ, BACKUP_MIN));
 	sinkLower = (CustomParam(ud, "supcom_sink_lower", 0.0f) != 0.0f);
 	// MOV-PAR M-11: a hover unit rides HOVER_HEIGHT_DEFAULT above the floor when its def gives no height (was the stock waterline)
 	{
@@ -3174,13 +3166,11 @@ bool CSupComGroundMoveType::ReverseMayStart() const
 {
 	// already backing (a reverse or a three-point turn under way) or slow enough. PARITY:03-111 the radius clause (any speed when
 	// the turn radius lifts the rate above the def's) is gone: it held for every baked tank, so full-speed units braked to reverse
-	return (scDir < 0 || math::fabs(scSpeed) < REVERSE_START_SHARE * maxSpeed);
+	return KT1::Core::Move::ReverseMayStart(scDir < 0, math::fabs(scSpeed), maxSpeed);
 }
 
-bool CSupComGroundMoveType::NoRoomAhead(float align) const
+bool CSupComGroundMoveType::NoRoomAhead() const
 {
-	if (align >= NO_FIT_ALIGN)
-		return false;
 	// the footprint's length plus the braking distance ahead along the front
 	const float probe = std::max(footprintX, footprintZ) + StoppingDistance(scSpeed);
 	return (FootprintBlocked(owner->pos + flatFrontDir * probe) && !FootprintBlocked(owner->pos));
@@ -3217,7 +3207,7 @@ bool CSupComGroundMoveType::WantReverse(const float3& wpDir, const float3& ffDir
 			return false;
 		float d = 0.0f;
 		const float align = GoalAlign(d);
-		return (d > 1e-3f && d <= backUpDist && align < BACK_STRAIGHT_ALIGN && ReverseMayStart());
+		return KT1::Core::Move::SelectReverse(d, align, backUpDist, ReverseMayStart(), backTurn) == KT1::Core::Move::ReverseChoice::Straight;
 	}
 	if (reverseAngle <= 0.0f || reverseDist <= 0.0f)
 		return CGroundMoveType::WantReverse(wpDir, ffDir);
@@ -3235,20 +3225,15 @@ bool CSupComGroundMoveType::WantReverse(const float3& wpDir, const float3& ffDir
 
 bool CSupComGroundMoveType::WantBackTurn() const
 {
-	// MOV-PAR M-4: a three-point turn: from under half speed with the goal behind (and not a straight back-up), or with no room
-	// ahead in a sharp turn, back while the front swings to the goal, until the goal is within about 81 degrees of it
+	// MOV-PAR M-4: swing the front around while backing to a nearby goal or clearing a blocked turn.
 	if (ParityReverse()) {
 		if (!CanBackUp())
 			return false;
 		float d = 0.0f;
 		const float align = GoalAlign(d);
-		if (d <= 1e-3f)
-			return false;
-		if (backTurn)
-			return (align < SWING_END_ALIGN || NoRoomAhead(align));   // backed out of a tight spot: until there is room
-		if (d <= backUpDist && align < BACK_STRAIGHT_ALIGN)
-			return false;   // WantReverse backs straight
-		return ((align < 0.0f && ReverseMayStart()) || NoRoomAhead(align));
+		using KT1::Core::Move::ReverseChoice;
+		const auto choice = KT1::Core::Move::SelectReverse(d, align, backUpDist, ReverseMayStart(), backTurn);
+		return choice == ReverseChoice::Swing || (choice == ReverseChoice::CheckClearance && NoRoomAhead());
 	}
 	// MOV-005 R5, second branch: the goal behind (more than a right angle off the heading) but not a reverse goal
 	if (reverseAngle <= 0.0f || reverseDist <= 0.0f || HeadingLocked())

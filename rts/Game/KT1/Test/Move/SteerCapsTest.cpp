@@ -6,10 +6,39 @@
 #include <cmath>
 
 #include "Game/KT1/Core/Move/SteerCaps.h"
+#include "Game/KT1/Core/Move/Reverse.h"
 
 using namespace KT1::Core::Move;
 
 static bool Near(float a, float b, float tol) { return std::fabs(a - b) <= tol; }
+
+KT1_CASE("MOVE-REVERSE-GOAL", "03-111 uses the authored distance and turns forward for distant open goals") {
+	// Played t1_land_tank_a. The M4-A acceptance goal is four map units behind it.
+	const float limit = BackUpDistance(-1.0f, 35.2f, 47.2f);
+	KT1_CHECK_EQ(limit, 35.2f);
+	KT1_CHECK_EQ(BackUpDistance(0.0f, 35.2f, 47.2f), 0.0f);
+	KT1_CHECK_EQ(BackUpDistance(-1.0f, 0.0f, 47.2f), 47.2f);
+	KT1_CHECK(SelectReverse(32.0f, -1.0f, limit, true, false) == ReverseChoice::Straight);
+	KT1_CHECK(SelectReverse(limit, -0.51f, limit, true, false) == ReverseChoice::Straight);
+	KT1_CHECK(SelectReverse(limit, -0.50f, limit, true, false) == ReverseChoice::Swing);
+	KT1_CHECK(SelectReverse(36.0f, -1.0f, limit, true, false) == ReverseChoice::CheckClearance);
+	KT1_CHECK(SelectReverse(96.0f, -1.0f, limit, true, false) == ReverseChoice::CheckClearance);
+	KT1_CHECK(SelectReverse(32.0f, 1.0f, limit, true, false) == ReverseChoice::Forward);
+	KT1_CHECK(SelectReverse(0.0f, -1.0f, limit, true, true) == ReverseChoice::Forward);
+}
+
+KT1_CASE("MOVE-REVERSE-START", "03-111 a blocked turn cannot bypass the speed gate, an ongoing swing can finish") {
+	constexpr float top = 27.2f / 30.0f; // played t1_land_tank_a in elmos per frame
+	KT1_CHECK(!ReverseMayStart(false, top, top));
+	KT1_CHECK(!ReverseMayStart(false, top * 0.5f, top));
+	KT1_CHECK(ReverseMayStart(false, top * 0.49f, top));
+	KT1_CHECK(ReverseMayStart(true, top, top));
+	KT1_CHECK(SelectReverse(32.0f, -1.0f, 35.2f, false, false) == ReverseChoice::Forward);
+	KT1_CHECK(SelectReverse(96.0f, -1.0f, 35.2f, false, false) == ReverseChoice::Forward);
+	KT1_CHECK(SelectReverse(96.0f, 0.15f, 35.2f, false, true) == ReverseChoice::Swing);
+	KT1_CHECK(SelectReverse(96.0f, 0.16f, 35.2f, true, true) == ReverseChoice::CheckClearance);
+	KT1_CHECK(SelectReverse(96.0f, 0.87f, 35.2f, true, true) == ReverseChoice::Forward);
+}
 
 KT1_CASE("MOVE-STEERCAP-CORNER", "a path bend caps the speed at turnRate x arrival / (sec(d/2) - 1); straight on: no cap; braking room raises it") {
 	// straight on and a 5 deg bend: no cap

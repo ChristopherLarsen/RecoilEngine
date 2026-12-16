@@ -137,11 +137,11 @@ protected:
 	bool CanBackUp() const;
 	/// MOV-PAR M-4: the cosine of the angle between the front and the goal (1 ahead, -1 behind); d gets the distance (elmos)
 	float GoalAlign(float& d) const;
-	/// MOV-PAR M-4: a reverse may start: under half the top speed, already backing, or a radius-dominant unit
+	/// MOV-PAR M-4: a reverse may start under half the top speed or while already backing
 	bool ReverseMayStart() const;
 	/// MOV-PAR M-4: in a turn of more than 30 degrees, the footprint does not fit ahead (a probe of the footprint plus the
 	/// braking distance)
-	bool NoRoomAhead(float align) const;
+	bool NoRoomAhead() const;
 	void HeldLegProgress();
 public:
 	/// read-only state for Spring.GetUnitMoveTypeData (keys supcom*)
