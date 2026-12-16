@@ -67,6 +67,7 @@ protected:
 	void Taken() override {
 		lastMarkup.reset();
 		lastTop.reset();
+		lastRight.reset();
 		limit.reset();
 		since = REFRESH;
 		for (const int u: U::OfTeam(M::MyTeam())) if (U::Valid(u)) order.Observe(u);
@@ -421,26 +422,44 @@ private:
 		Place();
 	}
 
-	// the free band between what stands above the strip (minimap, the right column's panels) and below it (chat)
-	std::pair<float, float> Band(Rml::Element& strip) const {
-		const float x0 = strip.GetAbsoluteLeft(), x1 = x0 + strip.GetOffsetWidth();
-		const auto over = [&](Rml::Element* e) {
-			return e != nullptr && e->GetOffsetWidth() > 0.0f && e->GetOffsetHeight() > 0.0f && !e->IsClassSet("hidden")
-				&& e->GetAbsoluteLeft() < x1 && e->GetAbsoluteLeft() + e->GetOffsetWidth() > x0;
+	Q::Placement Band(float x0, float x1) const {
+		Q::Obstacles occupied;
+		const auto avoid = [&](Rml::Element* e) {
+			if (e != nullptr && e->GetOffsetWidth() > 0.0f && e->GetOffsetHeight() > 0.0f && !e->IsClassSet("hidden")
+				&& e->GetAbsoluteLeft() < x1 && e->GetAbsoluteLeft() + e->GetOffsetWidth() > x0)
+				occupied.emplace_back(e->GetAbsoluteTop(), e->GetAbsoluteTop() + e->GetOffsetHeight());
 		};
-		float top = 0.0f, bottom = HudKit::ViewSize().height;
-		const auto above = [&](Rml::Element* e) { if (over(e)) top = std::max(top, e->GetAbsoluteTop() + e->GetOffsetHeight()); };
-		above(HudKit::El("minimap"));
-		if (auto* column = HudKit::El("rcol")) for (int i = 0; i < column->GetNumChildren(); ++i) above(column->GetChild(i));
-		for (const char* id: {"chatfeed", "chatline", "ucard", "info"}) if (auto* e = HudKit::El(id); over(e)) bottom = std::min(bottom, e->GetAbsoluteTop());
-		return {top, bottom};
+		if (auto* column = HudKit::El("rcol")) for (int i = 0; i < column->GetNumChildren(); ++i) avoid(column->GetChild(i));
+		for (const char* id: {"minimap", "chatfeed", "chatline", "ucard", "info", "relpanel"}) avoid(HudKit::El(id));
+		const float height = HudKit::ViewSize().height;
+		return Q::FreeBand(height, HudKit::DpRatio(), band.value_or(height), static_cast<int>(Kinds().size()), std::move(occupied));
 	}
 	// the pin (owner 2026-10-30): the strip's top stays put while kinds come and go
 	void Place() {
 		auto* strip = HudKit::El("quick");
 		if (strip == nullptr || strip->IsClassSet("hidden") || strip->GetOffsetWidth() <= 0.0f) return;
-		const auto [lo, hi] = Band(*strip);
-		const auto at = Q::Place(HudKit::ViewSize().height, HudKit::DpRatio(), lo, band.value_or(hi), static_cast<int>(Kinds().size()));
+		// Always try the skin's original edge first, including after a panel moves away.
+		const float width = HudKit::ViewSize().width, dp = HudKit::DpRatio(), edge = width - 4.0f * dp;
+		// The expand arrows project about 22dp to the left of the buttons.
+		const float span = strip->GetOffsetWidth() + 22.0f * dp;
+		auto at = Band(edge - span, edge);
+		float right = 0;
+		if (at.fit == 0) {
+			if (auto* column = HudKit::El("rcol")) {
+				const float side = column->GetAbsoluteLeft() - 8.0f * dp;
+				if (side > span) {
+					at = Band(side - span, side);
+					if (at.fit > 0) right = width - side;
+				}
+			}
+			// Even if both lanes are entirely blocked, keep the commander reachable.
+			if (at.fit == 0) at = {8.0f * dp, 1.0f};
+		}
+		if (right != lastRight) {
+			lastRight = right;
+			if (right > 0) strip->SetProperty("right", std::to_string(static_cast<int>(right)) + "px");
+			else strip->RemoveProperty("right");
+		}
 		if (at.top != lastTop) {
 			lastTop = at.top;
 			strip->SetProperty("top", std::to_string(static_cast<int>(at.top)) + "px");
@@ -458,7 +477,7 @@ private:
 	Q::CreationOrder order;
 	int lastFrame = -1;
 	std::optional<std::string> lastMarkup;
-	std::optional<float> lastTop, limit, band, idleSince;
+	std::optional<float> lastTop, lastRight, limit, band, idleSince;
 	std::string flyout;
 	bool inFlyout = false;
 	float since = REFRESH;

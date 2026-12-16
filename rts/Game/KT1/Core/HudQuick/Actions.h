@@ -7,6 +7,8 @@
 #include <map>
 #include <optional>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace KT1::Core::HudQuick {
 
@@ -86,10 +88,30 @@ inline Placement Place(float height, float scale, float lo, float hi, int kinds)
 	constexpr float gap = 8.0f, pad = 4.0f, button = 44.0f, space = 4.0f;
 	const float visualPad = pad * scale;
 	const float full = 2.0f * visualPad + kinds * (button * scale) + ((kinds - 1) * space) * scale;
-	const float top = DetMath::RoundHalfUp(std::max(lo + gap * scale, (height - full) / 2.0f));
-	const float fit = std::max(1.0f, DetMath::Floor(((hi - gap * scale) - top - 2.0f * visualPad + space * scale)
+	const float latest = DetMath::Floor(hi - (gap + 2.0f * pad + button) * scale);
+	const float top = DetMath::RoundHalfUp(std::max(lo + gap * scale, std::min(latest, (height - full) / 2.0f)));
+	const float fit = std::max(0.0f, DetMath::Floor(((hi - gap * scale) - top - 2.0f * visualPad + space * scale)
 		/ ((button + space) * scale) + 0.001f));
 	return {top, fit};
+}
+
+using Obstacles = std::vector<std::pair<float, float>>;
+inline Placement FreeBand(float height, float scale, float bottom, int kinds, Obstacles occupied) {
+	// Floating score, map and chat windows can be above or below the strip.
+	// Compare free gaps using the usual pin wherever it fits.
+	std::sort(occupied.begin(), occupied.end());
+	float lo = 0;
+	Placement best{};
+	const auto consider = [&](float hi) {
+		const auto p = Place(height, scale, lo, std::min(hi, bottom), kinds);
+		if (p.fit > best.fit) best = p;
+	};
+	for (const auto& [start, end]: occupied) {
+		if (start > lo) consider(start);
+		lo = std::max(lo, end);
+	}
+	consider(bottom);
+	return best;
 }
 
 } // namespace KT1::Core::HudQuick

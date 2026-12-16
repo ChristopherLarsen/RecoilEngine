@@ -109,6 +109,12 @@ KT1_CASE("HUD-QUICK-PLACEMENT", "an occupied band cannot move the fixed pin up a
 	const auto occupied = Place(720.0f, 1.0f, 320.0f, 470.0f, 5);
 	KT1_CHECK(open.top == 238.0f && open.fit == 9.0f);
 	KT1_CHECK(occupied.top == 328.0f && occupied.fit == 2.0f);
+	const auto moved = FreeBand(720, 1, 720, 5, {{430, 720}, {0, 82}, {385, 520}});
+	KT1_CHECK(moved.top >= 90 && moved.top + 52 <= 377 && moved.fit >= 1);
+	const auto high = FreeBand(720, 1, 720, 5, {{150, 720}});
+	KT1_CHECK(high.top == 90 && high.fit == 1);
+	KT1_CHECK(FreeBand(720, 1, 720, 5, {{0, 400}, {420, 720}}).fit == 0);
+	KT1_CHECK(FreeBand(1440, 2, 1440, 5, {{0, 640}, {940, 1440}}).fit == 2);
 }
 
 KT1_CASE("HUD-QUICK-STRIP", "the kinds, a unit's domain and tier, the flyout and the badge") {
