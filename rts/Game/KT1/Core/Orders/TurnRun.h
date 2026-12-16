@@ -87,6 +87,7 @@ struct ActParams {
 	float repairEpsilon = 0;
 	float massGate = 0;
 	float energyGate = 0;            // ORD-004 v6 R3
+	float pursuitLimit = 0;          // ORD-004 R8: distance from the patrol route in elmos, zero disables the limit
 	float patrolReachScale = 1;      // ORD-004 v11 R6: share of the scan radius off the route (config patrol.reach_scale)
 	int32_t maxUnits = 0;            // reclaim parameters from here up name features
 };

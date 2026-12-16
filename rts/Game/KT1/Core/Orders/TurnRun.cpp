@@ -396,6 +396,7 @@ ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig
 	p.repairEpsilon = config.patrol.repair_epsilon;
 	p.massGate = config.patrol.mass_gate;
 	p.energyGate = config.patrol.energy_gate;
+	p.pursuitLimit = config.patrol.pursuit_limit_mu * config.elmos_per_mu;
 	p.patrolReachScale = config.patrol.reach_scale;
 	p.maxUnits = maxUnits;
 	return p;
@@ -412,6 +413,16 @@ void CheckPatrol(Actor& a, UnitId unit) {
 	if (def->Armed() && !me.holdsFire) {
 		const UnitId e = NearestSeenEnemy(a, me, def->reach);
 		if (e != NO_UNIT) {
+			// ORD-004-Q: the periodic scan is independent of the movement
+			// controller. Do not reinsert the diversion it just ended.
+			if (a.params.pursuitLimit > 0) {
+				PatrolRoute(a, unit);
+				UnitView other;
+				if (!NearRoute(a.scratch.queue, me.x, me.z, a.params.pursuitLimit)
+				 || !a.port.Unit(e, other)
+				 || !NearRoute(a.scratch.queue, other.x, other.z, a.params.pursuitLimit))
+					return;
+			}
 			InsertOnUnit(a, unit, CommandKind::Attack, e, OwnKind::Attack, e);
 			return;
 		}

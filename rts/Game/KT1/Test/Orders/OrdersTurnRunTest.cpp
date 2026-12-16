@@ -194,6 +194,30 @@ KT1_RATE_CASE("ORD-ACT-PATROL", "a patrol engages the nearest seen enemy; on hol
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 repair 3"));
 }
 
+KT1_RATE_CASE("ORD-ACT-PATROL-RETURN", "a periodic patrol scan cannot restart a detour outside the route limit") {
+	Rig rig(testCase.StepsPerSecond());
+	OrdersConfig config;
+	config.patrol.pursuit_limit_mu = 10;
+	rig.params = MakeActParams(config, MAX_UNITS, {Cos, Sin, Atan2});
+	auto left = Order(CommandKind::Patrol, 1, 100);
+	auto right = Order(CommandKind::Patrol, 2, 300);
+	left.numParams = right.numParams = 3;
+	left.params[2] = right.params[2] = 100;
+	rig.world.queues[1] = {left, right};
+	rig.Put(1, DEF_TANK, 0, 200, 181);
+	rig.Put(4, DEF_TANK, 1, 220, 180);
+	Actor a = rig.At(0);
+	CheckPatrol(a, 1);
+	KT1_CHECK(rig.world.log.empty());
+	rig.world.units[1].z = 180;
+	rig.world.units[4].z = 181;
+	CheckPatrol(a, 1);
+	KT1_CHECK(rig.world.log.empty());
+	rig.world.units[4].z = 180;
+	CheckPatrol(a, 1);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+}
+
 KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM", "a patrolling builder reclaims the nearest map object only with no energy and a full store") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(2, DEF_BUILDER, 0, 100, 100);

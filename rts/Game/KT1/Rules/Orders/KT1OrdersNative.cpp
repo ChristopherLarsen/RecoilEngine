@@ -251,6 +251,7 @@ void TimedAMove(const SimContext& context) {
 void DeriveParams() {
 	turn.config.guard.half_radius_mu = turn.guardRadius * HALF;
 	turn.config.patrol.repair_threshold = turn.repairThreshold;
+	turn.config.patrol.pursuit_limit_mu = Internal::Config().patrol.pursuit_limit_mu;
 	if (turn.massGate > 0) turn.config.patrol.mass_gate = turn.massGate;
 	if (turn.energyGate > 0) turn.config.patrol.energy_gate = turn.energyGate;
 	turn.params = CO::MakeTurnParams(turn.config);
@@ -395,6 +396,7 @@ void DryRun(const CO::TurnUnit& unit) {
 		turn.config.patrol.repair_threshold = turn.repairThreshold;
 		if (turn.massGate > 0) turn.config.patrol.mass_gate = turn.massGate;
 		if (turn.energyGate > 0) turn.config.patrol.energy_gate = turn.energyGate;
+		turn.config.patrol.pursuit_limit_mu = Internal::Config().patrol.pursuit_limit_mu;
 		actParams = CO::MakeActParams(turn.config, unitHandler.MaxUnits(), {TrigCos, TrigSin, TrigAtan2});
 		turn.paramsStale = false;
 	}
