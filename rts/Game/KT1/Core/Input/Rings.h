@@ -34,6 +34,11 @@ struct RangeWeapon {
 	float range = 0, least = 0;           // elmos; least 0: no inner ring
 	std::string role;
 	bool interceptor = false;
+	// Native maximum range is in elmos. The KT1 range_min parameter is in map units.
+	void SetRadii(float maxElmos, float minMapUnits) {
+		range = maxElmos;
+		least = std::max(0.0f, minMapUnits) * HudKit::ELMOS_PER_MU;
+	}
 };
 inline std::string WeaponRole(const std::string& targets, const std::string& arc, const std::string& artillery, bool high) {
 	const auto has = [&](const char* k) { return ("," + targets + ",").find("," + std::string(k) + ",") != std::string::npos; };

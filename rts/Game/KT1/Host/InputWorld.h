@@ -10,7 +10,7 @@
 
 namespace KT1::Input {
 
-std::vector<Core::Input::RangeWeapon> RangesOf(int def);       // UnitDefs[def].weapons with a range
+std::vector<Core::Input::RangeWeapon> RangesOf(int def, int unit = -1); // preview or live allied ranges
 float BuildDistance(int def);                                  // 0: none
 bool CanAttack(int unit, int target);                          // a weapon of the unit takes the seen target's kind; if it cannot move, in reach
 float SplashRadius(int def);                                   // the widest damage area of its weapons, elmos

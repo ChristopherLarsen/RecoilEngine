@@ -18,6 +18,14 @@
 
 using namespace KT1::Core::Input;
 
+KT1_CASE("INPUT-RING-UNITS", "18-161: inner range follows the map scale while the native outer radius is already scaled") {
+	RangeWeapon ring;
+	ring.SetRadii(256.0f, 6.0f);
+	KT1_CHECK(ring.range == 256.0f && ring.least == 48.0f);
+	ring.SetRadii(300.0f, 0.0f);
+	KT1_CHECK(ring.range == 300.0f && ring.least == 0.0f);
+}
+
 KT1_CASE("INPUT-RETICLE", "20-063: preserve near stroke, keep a screen-space floor, avoid filling tiny brackets") {
 	KT1_CHECK(ReticleStroke(10.0f, 0.1f) == 0.6f && ReticleStroke(100.0f, 0.1f) == 3.5f);
 	KT1_CHECK(ReticleStroke(20.0f, 1.0f) == 1.5f && ReticleStroke(20.0f, 2.0f) == 3.0f);

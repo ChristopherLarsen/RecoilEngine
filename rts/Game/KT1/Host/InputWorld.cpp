@@ -19,6 +19,7 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/PlasmaRepulser.h"
+#include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Input/KeyInput.h"
 
@@ -71,10 +72,12 @@ bool CanAttack(int unit, int target) {
 	return false;
 }
 
-std::vector<Core::Input::RangeWeapon> RangesOf(int id) {
+std::vector<Core::Input::RangeWeapon> RangesOf(int id, int unit) {
 	std::vector<Core::Input::RangeWeapon> out;
 	const auto* d = unitDefHandler->GetUnitDefByID(id);
 	if (d == nullptr) return out;
+	const auto* u = unit >= 0 ? Unit(unit) : nullptr;
+	const bool live = u && (gu->spectatingFullView || u->allyteam == gu->myAllyTeam) && u->unitDef == d;
 	// port 06-093: a weapon whose range group (the ring role) deals under a share of the strongest group's DPS gets no
 	// ring; never for countermeasures (interceptors) or commanders. PARITY:06-093 share 0.19 (the
 	// original flags a category weak under one fifth of the top category's summed DPS)
@@ -105,8 +108,10 @@ std::vector<Core::Input::RangeWeapon> RangesOf(int id) {
 			return found == w->customParams.end() ? std::string() : found->second;
 		};
 		Core::Input::RangeWeapon r;
-		r.range = w->range;
-		r.least = std::strtof(param("range_min").c_str(), nullptr);
+		const auto* slot = live && i < u->weapons.size() ? u->weapons[i] : nullptr;
+		const float reach = slot && slot->weaponDef == w ? slot->range : w->range;
+		if (reach <= 0.0f) continue;
+		r.SetRadii(reach, std::strtof(param("range_min").c_str(), nullptr));
 		r.role = Core::Input::WeaponRole(param("targets"), param("arc"), param("artillery"), w->highTrajectory == 1);
 		r.interceptor = w->interceptor > 0;
 		out.push_back(r);

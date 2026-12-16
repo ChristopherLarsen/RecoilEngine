@@ -402,8 +402,8 @@ private:
 			}
 		}
 	}
-	void Weapons(const U::Def& d, const U::Spot& p, float alpha, float width) {
-		for (const auto& w: Input::RangesOf(d.id)) {
+	void Weapons(const U::Def& d, const U::Spot& p, float alpha, float width, int unit = -1) {
+		for (const auto& w: Input::RangesOf(d.id, unit)) {
 			const auto& c = looks[w.role].colour;
 			const Look look{d.Structure() ? I::Mixed(c, looks["defence"].colour) : c, WEAPON * alpha, width};
 			if (!Ring(p, w.range, look, w.role, d.title, w.interceptor)) continue;
@@ -470,14 +470,14 @@ private:
 			const auto p = HudSites::Place(L, u);
 			if (d == nullptr || !p) continue;
 			const float bold = I::RangeWidth(width, u == hovered);
-			Weapons(*d, *p, fade, bold);
+			Weapons(*d, *p, fade, bold, u);
 			const float reach = I::BuildRing(*d) ? Input::BuildDistance(d->id) : 0.0f;
 			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * fade, bold}, "build", d->title)) ++weapons;
 		}
 		if (Truthy("weaponsall") && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {   // port 18-060: every allied weapon
 			const auto* d = units.contains(u) ? nullptr : U::Find(U::Seen(u).def);
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
-			if (p) Weapons(*d, *p, other, width);
+			if (p) Weapons(*d, *p, other, width, u);
 		}
 		auto sources = units;
 		if (Truthy("intelall")) for (const int u: Input::AlliedInView()) sources.insert(u);
