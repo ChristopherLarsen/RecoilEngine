@@ -521,15 +521,6 @@ void CBuilderCAI::GiveCommandReal(const Command& c, bool fromSynced)
 		return;
 	}
 
-	// stop building/reclaiming/... if the new command is not queued, i.e. replaces our current activity
-	// FIXME should happen just before CMobileCAI::GiveCommandReal? (the new cmd can still be skipped!)
-	if ((c.GetID() != CMD_WAIT) && !(c.GetOpts() & SHIFT_KEY)) {
-		if (nonQueingCommands.find(c.GetID()) == nonQueingCommands.end()) {
-			building = false;
-			static_cast<CBuilder*>(owner)->StopBuild();
-		}
-	}
-
 	if (buildOptions.find(c.GetID()) != buildOptions.end()) {
 		if (c.GetNumParams() < 3)
 			return;
@@ -728,15 +719,20 @@ void CBuilderCAI::ReclaimFeature(CFeature* f)
 }
 
 
+void CBuilderCAI::InterruptWork()
+{
+	building = false;
+	ownerBuilder->StopBuild();
+}
+
+
 void CBuilderCAI::FinishCommand()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	// KT1 10-033: SHIFT+REMOVE skips GiveCommandReal's normal stop. A
-	// removed build must release its target before the next command runs.
-	if (kt1RemovingFront && !commandQue.empty() && commandQue.front().GetID() < 0) {
-		building = false;
-		ownerBuilder->StopBuild();
-	}
+	// KT1 10-033, 10-057: a removed work order releases its target before
+	// the next order starts, including a repair or reclaim removed with SHIFT.
+	if (kt1RemovingFront)
+		InterruptWork();
 	buildRetries = 0;
 	CMobileCAI::FinishCommand();
 }

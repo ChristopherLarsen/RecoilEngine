@@ -33,6 +33,7 @@ public:
 	void SlowUpdate();
 
 	void FinishCommand();
+	void InterruptWork();   // KT1 10-057: accepted edits that replace the active order
 	void GiveCommandReal(const Command& c, bool fromSynced = true);
 	void BuggerOff(const float3& pos, float radius);
 	bool TargetInterceptable(const CUnit* unit, float uspeed);

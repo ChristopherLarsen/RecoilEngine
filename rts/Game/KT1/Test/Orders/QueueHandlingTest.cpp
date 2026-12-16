@@ -603,6 +603,17 @@ KT1_CASE("ORDERS-PATROL-INTERRUPTED", "11-024: a temporary action over a patrol 
 	KT1_CHECK(ScanPatrol(prefix, true, false, false) == PatrolPrefix::Other);
 }
 
+KT1_CASE("ORDERS-EDIT-BUILD", "10-057: editing a queued site preserves the active build, removing the active site releases it") {
+	std::deque<int> q{-17, -22, -33};
+	const auto ignore = [](int) {};
+	KT1_CHECK(!RemoveQueued(q, [](int id) { return id == -22; }, ignore));
+	KT1_CHECK(q == (std::deque<int>{-17, -33}));
+	KT1_CHECK(!RemoveQueued(q, [](int id) { return id == -22; }, ignore));
+	KT1_CHECK(RemoveQueued(q, [](int id) { return id == -17; }, ignore));
+	q.pop_front();
+	KT1_CHECK(q == std::deque<int>{-33});
+}
+
 KT1_CASE("ORDERS-REMOVE-MULTI", "11-026: a single edit removes all selected tail orders before the active one completes") {
 	std::deque<int> q{1, 2, 3, 4, 5};
 	std::vector<int> seen;

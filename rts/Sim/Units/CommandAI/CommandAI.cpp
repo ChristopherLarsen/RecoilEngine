@@ -1038,6 +1038,10 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	// flush the queue for immediate commands
 	// NOTE: CMD_STOP can be a queued order (!)
 	if (!(c.GetOpts() & SHIFT_KEY)) {
+		// KT1 10-057: only an accepted replacement should break a builder's
+		// current work. Rejected placements, state changes and tail edits keep it.
+		if (auto* builder = dynamic_cast<CBuilderCAI*>(this))
+			builder->InterruptWork();
 		waitCommandsAI.ClearUnitQueue(owner, commandQue);
 		ClearTargetLock((commandQue.empty())? Command(CMD_STOP): commandQue.front());
 		ClearCommandDependencies();
@@ -1226,6 +1230,8 @@ void CCommandAI::ExecuteInsert(const Command& c, bool fromSynced)
 
 	// shutdown the current order if the insertion is at the beginning
 	if (!queue->empty() && (insertIt == queue->begin())) {
+		if (auto* builder = dynamic_cast<CBuilderCAI*>(this))
+			builder->InterruptWork();
 		inCommand = CMD_STOP;
 		targetDied = false;
 
