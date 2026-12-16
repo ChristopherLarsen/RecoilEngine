@@ -193,6 +193,24 @@ void Brain::Census(Team& t, int f) {
 
 // ---------------------------------------------------------------------------- the call-ins
 
+// 14-019: the original grants OmniCheat through a commander. A shared
+// ally team retains it while any of its cheating AI commanders survives.
+std::map<int, bool> Brain::OmniAllies(int removed) {
+	std::map<int, bool> allies;
+	if (!config.lobby.omni) return allies;
+	for (const int team : config.cheats) {
+		if (!state.teams.contains(team) && !state.waiting.contains(team)) continue;
+		bool& active = allies[world.AllyOf(team)];
+		if (active) continue;
+		for (const int u : world.TeamUnits(team)) {
+			if (u == removed || !Alive(u) || KindOf(u) != Kind::Cu || world.BeingBuilt(u)) continue;
+			active = true;
+			break;
+		}
+	}
+	return allies;
+}
+
 // an army whose players left: set up like one of the start's, from what it owns now
 void Brain::Adopt(int team) {
 	if (!state.started) {

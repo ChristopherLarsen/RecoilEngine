@@ -60,6 +60,7 @@ public:
 
 	// the gadget's call-ins
 	void GameFrame(int f);
+	std::map<int, bool> OmniAllies(int removed = NONE);
 	void Adopt(int team);                                       // an army taken over in a running match
 	void UnitFromFactory(int factory, int team);
 	void UnitIdle(int unit, int def, int team);

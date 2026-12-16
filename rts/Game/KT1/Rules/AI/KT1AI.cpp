@@ -98,10 +98,19 @@ public:
 		if (callin == "Initialize") Begin();
 		else if (callin == "UnitFromFactory") Run(false, [&](CA::Brain& b) { b.UnitFromFactory(I(A3), I(A2)); });
 		else if (callin == "UnitIdle") Run(false, [&](CA::Brain& b) { b.UnitIdle(I(A0), I(A1), I(A2)); });
-		else if (callin == "UnitFinished") Run(false, [&](CA::Brain& b) { b.UnitFinished(I(A0), I(A1), I(A2)); });
+		else if (callin == "UnitFinished") Run(false, [&](CA::Brain& b) {
+			b.UnitFinished(I(A0), I(A1), I(A2));
+			if (b.state.started && b.config.DefAt(I(A1)).kind == CA::Kind::Cu) Omni();
+		});
 		else if (callin == "UnitDamaged") Run(false, [&](CA::Brain& b) { b.UnitDamaged(I(A0), I(A1), I(A2), Or(A7), Or(A7 + 1), Or(A7 + 2)); });   // DESIGN: attacker, its def and team
-		else if (callin == "UnitDestroyed") Run(false, [&](CA::Brain& b) { b.UnitDestroyed(I(A0), I(A2)); });
-		else Run(false, [&](CA::Brain& b) { b.UnitGiven(I(A0), I(A1), I(A2), I(A3)); });
+		else if (callin == "UnitDestroyed") Run(false, [&](CA::Brain& b) {
+			b.UnitDestroyed(I(A0), I(A2));
+			if (b.state.started && b.config.DefAt(I(A1)).kind == CA::Kind::Cu) Omni(I(A0));
+		});
+		else Run(false, [&](CA::Brain& b) {
+			b.UnitGiven(I(A0), I(A1), I(A2), I(A3));
+			if (b.state.started && b.config.DefAt(I(A1)).kind == CA::Kind::Cu) Omni();
+		});
 		return 0;
 	}
 
@@ -124,7 +133,7 @@ public:
 		auto* r = static_cast<AIRule*>(Registry::Get().Find(NAME));
 		if (r == nullptr || !r->Enabled() || !Replacing() || !r->playing) return false;
 		if (r->brain.state.waiting.count(team) == 0 && r->brain.state.teams.count(team) == 0)
-			r->Run(false, [team](CA::Brain& b) { b.Adopt(team); });
+			r->Run(false, [r, team](CA::Brain& b) { b.Adopt(team); r->Omni(); });
 		return r->playing;
 	}
 
@@ -182,6 +191,13 @@ private:
 		brain.UseConfig();
 		brain.state.waiting.insert(armies.begin(), armies.end());
 	}
+	void Omni(int removed = CA::NONE) {
+		if (brain.config.cheats.empty() || !brain.config.lobby.omni) return;
+		const auto fog = MatchFacts::Given("fog");
+		if (fog && *fog != "1" && *fog != "true") return;   // MatchOptions grants sight independently
+		for (const auto& [ally, active] : brain.OmniAllies(removed))
+			if (losHandler->GetGlobalLOS(ally) != active) losHandler->SetGlobalLOS(ally, active);
+	}
 	// the tables are not in a save: read again, then the match's own data before a call-in that needs them
 	template<class F> void Run(bool frame, F&& run) {
 		if (!playing) return;
@@ -196,8 +212,7 @@ private:
 		}
 		if (brain.NeedsMatch(frame)) {
 			AIRules::ReadMatch(brain.config);
-			if (brain.config.lobby.omni)   // 15-038: a cheating army sees the whole map (PARITY:OmniCheat on by default)
-				for (const int t : brain.config.cheats) if (teamHandler.IsValidTeam(t)) losHandler->SetGlobalLOS(teamHandler.AllyTeam(t), true);
+			Omni();
 			brain.MatchGiven();
 		}
 		run(brain);

@@ -74,7 +74,8 @@ public:
 	Store Energy(int) override { return {100, 100, 5, 1}; }
 	float Income(int, bool) override { return 5; }
 	int UnitLimit(int) override { return 500; }
-	int AllyOf(int team) override { return team; }
+	bool shared = false;
+	int AllyOf(int team) override { return shared ? 0 : team; }
 	bool Allied(int a, int b) override { return a == b; }
 	std::vector<int> Teams() override { return {0, 1}; }
 	int Gaia() override { return 9; }
@@ -163,6 +164,27 @@ Config MakeConfig() {
 	return c;
 }
 } // namespace
+
+KT1_CASE("AI-OMNI", "14-019: only live cheating commanders confer sight to their ally team") {
+	Fake w;
+	Brain b(w);
+	b.config = MakeConfig();
+	b.config.cheats = {0, 1, 2};   // team 2 is not run by the AI
+	b.state.waiting = {0, 1};
+	w.units[5] = {2, 0, {}, true};
+	w.units[6] = {2, 1, {}, false};
+	w.units[7] = {2, 2, {}, true};
+	const auto first = b.OmniAllies();
+	KT1_CHECK(first.size() == 2 && first.at(0) && !first.at(1));
+	w.shared = true;
+	KT1_CHECK(!b.OmniAllies(5).at(0));
+	w.units[6].built = true;
+	KT1_CHECK(b.OmniAllies(5).at(0));
+	w.units[6].team = 2;
+	KT1_CHECK(!b.OmniAllies(5).at(0));
+	b.config.lobby.omni = false;
+	KT1_CHECK(b.OmniAllies().empty());
+}
 
 KT1_CASE("AI-OWNER-RATES", "15-038: income and work bonuses follow the owner of a finished unit") {
 	Fake w;
