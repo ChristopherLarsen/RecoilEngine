@@ -53,6 +53,18 @@ KT1_CASE("ORDQ-WP-ARRIVE", "MOV-020 R1: within the radius of the ordered point t
 	KT1_CHECK(!a.setGoal);
 }
 
+KT1_RATE_CASE("ORDQ-WP-REVISIT", "03-103: returning to the same cut waypoint sets a new goal and restarts the timeout") {
+	const int sps = testCase.StepsPerSecond();
+	const WaypointParams p = Wp(sps);
+	WaypointStep w;
+	KT1_CHECK(RunWaypoint(w, At(20, 0, 0, 0, 10, 0), p).setGoal);
+	KT1_CHECK(RunWaypoint(w, At(9, 0, 0, 0, 10, 1), p).finished);
+	KT1_CHECK(!w.active);
+	const auto next = RunWaypoint(w, At(30, 0, 0, 0, 10, 10 * sps), p);
+	KT1_CHECK(next.setGoal && !next.finished);
+	KT1_CHECK(w.active && w.bestAt == 10 * sps && w.best == 30);
+}
+
 KT1_CASE("ORDQ-WP-GOAL", "a new step sets the move goal once: the radius for an advance unit, else a share of it") {
 	const WaypointParams p = Wp();
 	WaypointStep w;

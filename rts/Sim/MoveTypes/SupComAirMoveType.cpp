@@ -3,6 +3,7 @@
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Core/AirAttack/AirAttackState.h" // KT1 hook: AirAttack (MOV-016 v10 bomb pass)
 #include "Game/KT1/Core/Move/ElevationControl.h" // KT1 hook: elevation control (MOV-013 v4)
+#include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: speed through queued points (03-101)
 #include "Game/KT1/Core/Carry/CarryState.h" // KT1 hook: Carry (MOV-015 v5 transport hover)
 #include "Game/KT1/Core/AirMove/AirDamping.h" // KT1 hook: AirMove (MOV-012 v7 speed damping)
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
@@ -34,19 +35,6 @@
 #include "System/SpringHash.h"
 
 // the per-frame approach rate to the top speed that reaches 90 % of it in rise90 seconds
-// PARITY: Unit.cpp speed-through (recheck 03-101 #2): the current command and the next are both movement ones (move,
-// attack, patrol, fight, guard), so the unit flies through its goal at top speed instead of slowing into it
-static bool HoverSpeedThrough(const CUnit* owner)
-{
-	if (owner->commandAI == nullptr)
-		return false;
-	const CCommandQueue& q = owner->commandAI->commandQue;
-	if (q.size() <= 1)
-		return false;
-	const auto busy = [](int id) { return (id == CMD_MOVE || id == CMD_ATTACK || id == CMD_PATROL || id == CMD_FIGHT || id == CMD_GUARD); };
-	return busy(q[0].GetID()) && busy(q[1].GetID());
-}
-
 static float RiseRate(float rise90)
 {
 	return (math::log(10.0f) / std::max(1.0f / GAME_SPEED, rise90) / GAME_SPEED);
@@ -585,6 +573,7 @@ void CSupComAirMoveType::UpdateFlight()
 		topSpeed = std::min(topSpeed, std::max(0.1f, turnRate * math::TWOPI / SPRING_CIRCLE_DIVS * orbitRadius));
 
 	float3 dir;
+	bool reachPoint = false;
 
 	if (winged) {
 		// attacking a unit: aim at its current position, refreshed every frame
@@ -687,8 +676,9 @@ void CSupComAirMoveType::UpdateFlight()
 			float3 flatSpeed = owner->speed * XZVector;
 			dir = (flatSpeed.SqLength2D() > 0.0f)? flatSpeed.SafeNormalize2D(): ZeroVector;
 		} else {
-			if (!HoverSpeedThrough(owner))
+			if (owner->commandAI == nullptr || !KT1::Core::Move::SpeedThrough(owner->commandAI->commandQue))
 				horSpeed = std::min(horSpeed, response * goalDist);
+			reachPoint = KT1::Core::Move::ReachHoverPoint(goalDist, std::min(horSpeed, topSpeed));
 			dir = (goalDist > 0.0f)? (toGoal / goalDist): ZeroVector;
 
 			if (goalDist > 1.0f)
@@ -698,7 +688,7 @@ void CSupComAirMoveType::UpdateFlight()
 
 	horSpeed = std::min(horSpeed, topSpeed);
 
-	float3 step = dir * horSpeed;
+	float3 step = reachPoint ? toGoal : dir * horSpeed;
 
 	const float3 next = pos + step;
 	const float ref = ReferenceHeight(next.x, next.z);

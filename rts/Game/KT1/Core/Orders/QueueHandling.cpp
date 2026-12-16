@@ -73,7 +73,9 @@ WaypointAnswer RunWaypoint(WaypointStep& w, const WaypointFacts& f, const Waypoi
 	WaypointAnswer a;
 	const float R = f.radius;
 	const float d2 = Sq(f.ux - f.orderedX) + Sq(f.uz - f.orderedZ);
-	if (d2 <= R * R) {   // arrived (the Lua keeps the step's record here)
+	if (d2 <= R * R) {
+		// A later visit to this point must issue a fresh goal with its own progress clock.
+		w = WaypointStep{};
 		a.finished = true;
 		return a;
 	}

@@ -35,6 +35,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
 #include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
+#include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: exact goals and speed through queued points
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
 #include "Game/KT1/Core/Move/RaisedPlatform.h" // KT1 hook: 03-056 raised platforms
 #include "Game/KT1/Core/Move/Priority.h" // KT1 hook: 03-023 unit priority rules
@@ -600,6 +601,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 {
 	scBraking = false;
 	scStopNow = false;
+	backTurn = false;   // the previous goal's three-point turn cannot veto a new straight reverse
 	scBlockedFrames = 0;
 	scRestart = false;  // recheck 03-113: a fresh order accelerates from rest, not at a pending restart speed
 	smoothPathID = 0;
@@ -660,17 +662,20 @@ bool CSupComGroundMoveType::ExactGoalEnabled() { return ExactGoalOn(); }
 
 void CSupComGroundMoveType::ExactGoalRadius()
 {
-	if (ExactGoalOn() && extraRadius > 0.0f && FootprintFitsAt(goalPos)) {
-		extraRadius = 0.0f;
-		atGoal = (goalPos.SqDistance2D(owner->pos) < Square(goalRadius));   // the smaller stop radius decides arrival again (03-091)
-	}
-
 	// supcom_goal_radius: a plain move order (the command AI's default radius, one square or less) to ground the footprint fits
 	// on ends within this radius of the ordered point (no footprint widening); orders with a wider radius (build range, guard) keep theirs
-	if (goalRadiusParam >= 0.0f && goalRadius <= SQUARE_SIZE && FootprintFitsAt(goalPos)) {
-		goalRadius = goalRadiusParam;
-		extraRadius = 0.0f;
-		atGoal = (goalPos.SqDistance2D(owner->pos) < Square(goalRadius));
+	const bool customRadius = goalRadiusParam >= 0.0f && goalRadius <= SQUARE_SIZE;
+	if (!customRadius && !(ExactGoalOn() && extraRadius > 0.0f)) return;
+	if (!FootprintFitsAt(goalPos)) return;
+
+	if (customRadius) goalRadius = goalRadiusParam;
+	extraRadius = 0.0f;
+	const auto check = KT1::Core::Move::CheckTighterGoal(goalPos.SqDistance2D(owner->pos), goalRadius, atGoal, useRawMovement);
+	atGoal = check.arrived;
+	if (check.requestPath) {
+		// StartMoving returned before refreshing the path, possibly leaving a previous order's waypoints.
+		ReRequestPath(true);
+		bestReattemptedLastWaypointDist = std::numeric_limits<float>::infinity();
 	}
 }
 
@@ -750,9 +755,9 @@ void CSupComGroundMoveType::StopMoving(bool callScript, bool hardStop, bool canc
 	// (a build order has a point too, but a builder in reach builds where it stands: L17369, 8.5 s glide while building; and a stop
 	// repeated during a coast keeps the coast's dip time, so the coast end one slow update after the dip always comes)
 	const bool wasCoasting = wpCoast;
-	const bool frontMoves = owner->commandAI != nullptr && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetNumParams() >= 3
-		&& owner->commandAI->commandQue.front().GetID() >= 0;
-	wpCoast = (wasMoving && frontMoves && !hardStop && wpDip > 0.0f && wpDipFrames > 0 && scSpeed > 0.0f && owner->commandAI != nullptr && owner->commandAI->commandQue.size() > 1);
+	const bool frontMoves = owner->commandAI != nullptr && KT1::Core::Move::SpeedThrough(owner->commandAI->commandQue)
+		&& owner->commandAI->commandQue.front().GetNumParams() >= 3;
+	wpCoast = (wasMoving && frontMoves && !hardStop && wpDip > 0.0f && wpDipFrames > 0 && scSpeed > 0.0f);
 	if (wpCoast && wasCoasting)
 		return;
 	if (wpCoast) {
@@ -793,13 +798,9 @@ bool CSupComGroundMoveType::HoldLastLeg()
 
 // recheck 03-101/03-102: the original drives through a goal at top speed only when the current command and the next are both
 // movement ones (move, attack, patrol, fight, guard); a build, reclaim or other work order queued behind a move still brakes into it
-static bool IsBusyMoveCmd(int id) { return (id == CMD_MOVE || id == CMD_ATTACK || id == CMD_PATROL || id == CMD_FIGHT || id == CMD_GUARD); }
 static bool SpeedThroughQueued(const CUnit* owner)
 {
-	const CCommandQueue& q = owner->commandAI->commandQue;
-	if (q.size() <= 1)
-		return false;
-	return IsBusyMoveCmd(q[0].GetID()) && IsBusyMoveCmd(q[1].GetID());
+	return owner->commandAI != nullptr && KT1::Core::Move::SpeedThrough(owner->commandAI->commandQue);
 }
 
 bool CSupComGroundMoveType::ArrivalAllowed() const
@@ -902,8 +903,9 @@ float CSupComGroundMoveType::Advance(float topSpeed, float stopDist, bool stop)
 		return dist;
 	}
 
-	if (scPhase == PHASE_REST)
-		scPhase = PHASE_DRIVE;
+	// The gap queue may have released us during an exponential settle. A later
+	// stop starts with the regular brake phase, even if we never reached rest.
+	scPhase = PHASE_DRIVE;
 
 	// braking starts at the moment the remaining distance equals the stopping distance
 	const auto remainder = [&](float tau) {
@@ -1103,7 +1105,8 @@ bool CSupComGroundMoveType::HasFurtherPoint() const
 {
 	// a queued command with a position away from the current goal (not the order that is arriving now)
 	for (const Command& c: owner->commandAI->commandQue) {
-		if (c.GetNumParams() >= 3 && float3(c.GetParam(0), 0.0f, c.GetParam(2)).distance2D(goalPos * XZVector) > SQUARE_SIZE)
+		if (!KT1::Core::Move::TravelOrder(c.GetID()) || c.GetNumParams() < 3) break;
+		if (float3(c.GetParam(0), 0.0f, c.GetParam(2)).distance2D(goalPos * XZVector) > SQUARE_SIZE)
 			return true;
 	}
 	return false;
@@ -2431,7 +2434,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	// update after the dip (the next move order comes ~12 frames after the stop)
 	if (wpCoast && progressState == Done && owner->commandAI != nullptr) {
 		const auto& q = owner->commandAI->commandQue;
-		const bool frontMoves = !q.empty() && q.front().GetNumParams() >= 3 && q.front().GetID() >= 0;
+		const bool frontMoves = !q.empty() && q.front().GetNumParams() >= 3 && KT1::Core::Move::TravelOrder(q.front().GetID());
 		if (!frontMoves || gs->frameNum > wpDipUntil + UNIT_SLOWUPDATE_RATE) {
 			wpCoast = false;
 			wpThrough = false;
@@ -2443,8 +2446,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	// queued, and the game's waypoint step only starts about 12 frames later; a unit with the waypoint dip does not
 	// brake for that arrival but takes the dip there and coasts at the dip speed until the next order starts
 	// (KT1 ORD-004 v11: and the front order has a point; a reclaim or build in reach starts no move, so no coast: L17351)
-	if (progressState == Done && !wpCoast && wpDip > 0.0f && wpDipFrames > 0 && scSpeed > 0.0f && owner->commandAI != nullptr && HasFurtherPoint()
-	    && !owner->commandAI->commandQue.empty() && owner->commandAI->commandQue.front().GetNumParams() >= 3 && owner->commandAI->commandQue.front().GetID() >= 0) {
+	if (progressState == Done && !wpCoast && !scStopNow && wpDip > 0.0f && wpDipFrames > 0 && scSpeed > 0.0f && owner->commandAI != nullptr && HasFurtherPoint()) {
 		wpCoast = true;
 		scSpeed = std::min(scSpeed, wpDip * maxSpeed);
 		wpDipUntil = gs->frameNum + wpDipFrames; dipCap = wpDip;
@@ -2538,8 +2540,8 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 		bool seenGoal = false;
 
 		for (size_t k = 0; k < q.size() && k < 8 && !haveNext; k++) {
-			if (q[k].GetNumParams() < 3)
-				continue;
+			if (!KT1::Core::Move::TravelOrder(q[k].GetID()) || q[k].GetNumParams() < 3)
+				break;
 			const float3 pk(q[k].GetParam(0), 0.0f, q[k].GetParam(2));
 			if (!seenGoal) {
 				seenGoal = (pk.distance2D(p0) < SQUARE_SIZE);
@@ -2664,7 +2666,12 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	// for move orders, the goal radius for orders that only need to come within reach
 	float stopDist = NO_STOP;
 
-	if (!stop && !SpeedThroughQueued(owner)) {
+	const bool through = wpCoast || SpeedThroughQueued(owner);
+	if (KT1::Core::Move::ResumeTravel(scBraking, stop || scStopNow, gqHeld, through)) {
+		scBraking = false;
+		scPhase = PHASE_DRIVE;
+	}
+	if (!stop && !through) {
 		const float stopRadius = ((goalRadius > SQUARE_SIZE)? goalRadius: 0.0f) + extraRadius;
 
 		stopDist = goalPos.distance2D(owner->pos) - stopRadius;
@@ -2734,7 +2741,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			dist = 0.0f;
 		} else {
 			scPhase = PHASE_DRIVE;
-			scSpeed = std::min(topSpeed, blockedRestart * maxSpeed);
+			scSpeed = KT1::Core::Move::RestartStep(blockedRestart * maxSpeed, topSpeed, stopDist);
 			dist = scSpeed;
 		}
 	} else if (scSpeed > 0.0f && wantDir != scDir) {
