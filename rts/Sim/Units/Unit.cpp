@@ -18,6 +18,8 @@
 #include "UnitTypes/Factory.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Game/KT1/Rules/Carry/CarryGlide.h" // KT1 hook: A13 13-069 boarding glide
+#include "Game/KT1/Rules/Carry/CarryAnchor.h"
+#include "Game/KT1/Core/Carry/Attachment.h"
 #include "Scripts/NullUnitScript.h"
 #include "Scripts/UnitScriptFactory.h"
 #include "UnitTypes/Factory.h"
@@ -785,7 +787,17 @@ void CUnit::UpdateTransportees()
 			absPiecePos = this->GetObjectSpacePos(relPiecePos);
 		}
 
-		if (unitDef->holdSteady) {
+		int anchor = -1;
+		float3 offset;
+		if (KT1::CarryAnchor::Read(transportee->modParams, anchor, offset)) {
+			// Parent bone * local offset * inverse passenger bone. Both pieces can animate.
+			CMatrix44f pose = GetTransformMatrix(true);
+			if (tu.piece >= 0) pose = pose * script->GetPieceMatrix(tu.piece);
+			pose.Translate(offset);
+			if (anchor >= 0) pose = pose * transportee->script->GetPieceMatrix(anchor).InvertAffine();
+			absPiecePos = pose.GetPos();
+			transportee->SetDirVectors(pose);
+		} else if (unitDef->holdSteady) {
 			// slave transportee orientation to piece
 			if (tu.piece >= 0) {
 				const CMatrix44f& transMat = GetTransformMatrix(true);
@@ -823,6 +835,7 @@ void CUnit::ReleaseTransportees(CUnit* attacker, bool selfDestruct, bool reclaim
 		if (transportee->isDead)
 			continue;
 
+		KT1::CarryAnchor::Clear(transportee->modParams);
 		transportee->SetTransporter(nullptr);
 		transportee->DeleteDeathDependence(this, DEPENDENCE_TRANSPORTER);
 		transportee->UpdateVoidState(false);
@@ -2629,24 +2642,14 @@ bool CUnit::CanTransport(const CUnit* unit) const
 	if (!CanLoadUnloadAtPos(unit->pos, unit))
 		return false;
 
-	// check if <unit> is already (in)directly transporting <this>
-	const CUnit* u = this;
-
-	while (u != nullptr) {
-		if (u == unit)
-			return false;
-
-		u = u->GetTransporter();
-	}
-
-	return true;
+	return KT1::Core::Carry::CanAttach(this, unit);
 }
 
 
 bool CUnit::AttachUnit(CUnit* unit, int piece, bool force)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	assert(unit != this);
+	if (unit == nullptr || !KT1::Core::Carry::CanAttach(this, unit)) return false;
 
 	if (unit->GetTransporter() == this) {
 		// assume we are already transporting this unit,
@@ -2656,6 +2659,7 @@ bool CUnit::AttachUnit(CUnit* unit, int piece, bool force)
 		//
 		for (TransportedUnit& tu: transportedUnits) {
 			if (tu.unit == unit) {
+				KT1::CarryAnchor::Clear(unit->modParams);
 				tu.piece = piece;
 				break;
 			}
@@ -2668,8 +2672,11 @@ bool CUnit::AttachUnit(CUnit* unit, int piece, bool force)
 
 	// handle transfers from another transport to us
 	// (can still fail depending on CanTransport())
-	if (unit->GetTransporter() != nullptr)
-		unit->GetTransporter()->DetachUnit(unit);
+	if (unit->GetTransporter() != nullptr) {
+		if (!unit->GetTransporter()->DetachUnit(unit)) return false;
+		// UnitUnloaded may itself have attached either participant.
+		if (unit->GetTransporter() != nullptr || !KT1::Core::Carry::CanAttach(this, unit)) return false;
+	}
 
 	// covers the case where unit->transporter != NULL
 	if (!force && !CanTransport(unit))
@@ -2740,6 +2747,7 @@ bool CUnit::DetachUnitCore(CUnit* unit)
 
 		this->DeleteDeathDependence(unit, DEPENDENCE_TRANSPORTEE);
 		unit->DeleteDeathDependence(this, DEPENDENCE_TRANSPORTER);
+		KT1::CarryAnchor::Clear(unit->modParams);
 		unit->SetTransporter(nullptr);
 		unit->unloadingTransportId = id;
 

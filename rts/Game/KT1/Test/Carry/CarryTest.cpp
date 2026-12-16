@@ -5,12 +5,27 @@
 #include <string>
 
 #include "Game/KT1/Core/Carry/CarryState.h"
+#include "Game/KT1/Core/Carry/Attachment.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
 using namespace KT1::Core::Carry;
 using KT1::Core::Registry::Reader;
 using KT1::Core::Registry::Writer;
+}
+
+KT1_CASE("CARRY-ATTACH", "02-014: forced transfers cannot introduce parent cycles") {
+	struct Node {
+		const Node* parent = nullptr;
+		const Node* GetTransporter() const { return parent; }
+	};
+	Node root, middle{&root}, leaf{&middle}, other;
+	KT1_CHECK(CanAttach(&leaf, &other));
+	KT1_CHECK(!CanAttach(&leaf, &leaf));
+	KT1_CHECK(!CanAttach(&leaf, &middle));
+	KT1_CHECK(!CanAttach(&leaf, &root));
+	root.parent = &middle;
+	KT1_CHECK(!CanAttach(&leaf, &other));
 }
 
 KT1_CASE("CARRY-QUEUE", "a freed slot goes by band, then health, then fuel, then id (SPC-012 v13 R1)") {

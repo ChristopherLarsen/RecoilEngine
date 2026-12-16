@@ -52,13 +52,17 @@ inline void Step(const ScrollerDef& def, ScrollerTrack& t, const ScrollerIn& in,
 	case ScrollMode::PingPong: {
 		bool flipped = false;
 		for (int a = 0; a < 2; ++a) {
-			t.count[a] -= dt;
-			if (t.count[a] <= 0) {
-				const bool was = t.dir[a];
-				t.dir[a] = !was;
-				t.count[a] = std::floor((was ? def.pongDur[a] : def.pingDur[a]) * SCROLL_RATE);
-				flipped = true;
-			}
+			// The first tick installs ping. Carry fractional overshoot across phase boundaries,
+			// even if a delayed update spans several complete cycles.
+			t.count[a] -= t.count[a] <= 0 ? std::max(0.0f, dt - 1.0f) : dt;
+			if (t.count[a] > 0) continue;
+			const float ping = std::max(1.0f, std::floor(def.pingDur[a] * SCROLL_RATE));
+			const float pong = std::max(1.0f, std::floor(def.pongDur[a] * SCROLL_RATE));
+			const float rest = std::fmod(-t.count[a], ping + pong);
+			const float next = t.dir[a] ? pong : ping;
+			if (rest < next) t.dir[a] = !t.dir[a];
+			t.count[a] = (rest < next ? next : ping + pong) - rest;
+			flipped = true;
 		}
 		if (flipped) for (int a = 0; a < 2; ++a) { const float v = t.dir[a] ? def.ping[a] : def.pong[a]; t.start[a] = v; t.end[a] = v; }
 		break;
@@ -71,9 +75,8 @@ inline void Step(const ScrollerDef& def, ScrollerTrack& t, const ScrollerIn& in,
 		const float fx = std::sin(in.heading), fz = std::cos(in.heading);
 		const float px = std::sin(t.prevHeading), pz = std::cos(t.prevHeading);
 		const float rx = -fz, rz = fx, qx = -pz, qz = px;   // the local X (right) axes, now and last
-		float ax = fx + px, az = fz + pz;                   // the average local Z (forward) axis
-		const float len = std::sqrt(ax * ax + az * az);
-		if (len > 1e-6f) { ax /= len; az /= len; } else { ax = fx; az = fz; }   // DESIGN: a half-turn between steps leaves no average
+		// Project on the mean of both forward axes. Normalizing it overstates travel through a turn.
+		const float ax = (fx + px) * 0.5f, az = (fz + pz) * 0.5f;
 		const float leadX = (in.x + rx * def.side) - (t.prevX + qx * def.side);
 		const float leadZ = (in.z + rz * def.side) - (t.prevZ + qz * def.side);
 		const float trailX = (in.x - rx * def.side) - (t.prevX - qx * def.side);

@@ -251,6 +251,7 @@ class LuaSyncedCtrl
 
 		static int UnitAttach(lua_State* L);
 		static int UnitDetach(lua_State* L);
+		static int UnitDetachAll(lua_State* L);
 		static int UnitDetachFromAir(lua_State* L);
 		static int SetUnitLoadingTransport(lua_State* L);
 

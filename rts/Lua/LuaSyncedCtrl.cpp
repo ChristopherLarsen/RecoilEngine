@@ -4,6 +4,7 @@
 #include <cctype>
 
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
+#include "Game/KT1/Rules/Carry/CarryAnchor.h"
 #include "LuaSyncedCtrl.h"
 #include "Rendering/Units/SupComGhosts.h"
 #include "Lua/SupComIntIndex.h"
@@ -375,6 +376,7 @@ bool LuaSyncedCtrl::PushEntries(lua_State* L)
 
 	REGISTER_LUA_CFUNC(UnitAttach);
 	REGISTER_LUA_CFUNC(UnitDetach);
+	REGISTER_LUA_CFUNC(UnitDetachAll);
 	REGISTER_LUA_CFUNC(UnitDetachFromAir);
 	REGISTER_LUA_CFUNC(SetUnitLoadingTransport);
 
@@ -7309,6 +7311,10 @@ int LuaSyncedCtrl::ForceUnitCollisionUpdate(lua_State* L)
  * @param passengerID UnitID
  * @param pieceNum integer
  * @param force boolean?
+ * @param passengerPiece integer? 1-based piece to align with the parent piece, 0 for the passenger origin
+ * @param offsetX number? Offset in the parent piece's local coordinates
+ * @param offsetY number?
+ * @param offsetZ number?
  * @return nil
  */
 int LuaSyncedCtrl::UnitAttach(lua_State* L)
@@ -7339,8 +7345,47 @@ int LuaSyncedCtrl::UnitAttach(lua_State* L)
 
 	const bool force = luaL_optboolean(L, 4, !transporter->unitDef->IsTransportUnit());
 
+	const int child = luaL_optint(L, 5, 0);
+	if (child < 0 || static_cast<size_t>(child) > transportee->localModel.pieces.size())
+		return luaL_error(L, "invalid passenger piece number");
+	const int anchor = child == 0 ? -1 : transportee->localModel.pieces[child - 1].scriptPieceIndex;
+	if (child != 0 && anchor < 0) return luaL_error(L, "passenger piece is not mapped to the script");
+	const float3 offset(luaL_optfloat(L, 6, 0), luaL_optfloat(L, 7, 0), luaL_optfloat(L, 8, 0));
+	if (!std::isfinite(offset.x) || !std::isfinite(offset.y) || !std::isfinite(offset.z))
+		return luaL_error(L, "attachment offset must be finite");
 	transporter->AttachUnit(transportee, piece, force);
+	if (lua_gettop(L) >= 5 && transportee->GetTransporter() == transporter)
+		KT1::CarryAnchor::Set(transportee->modParams, anchor, offset);
 	return 0;
+}
+
+/***
+ * @function Spring.UnitDetachAll
+ * @param transporterID UnitID
+ * @param pieceNum integer? Only detach passengers on this piece if provided.
+ * @return integer number of passengers detached
+ */
+int LuaSyncedCtrl::UnitDetachAll(lua_State* L)
+{
+	CUnit* parent = ParseUnit(L, __func__, 1);
+	if (parent == nullptr) return 0;
+	const bool filter = !lua_isnoneornil(L, 2);
+	const int piece = luaL_optint(L, 2, 0);
+	if (piece < 0 || static_cast<size_t>(piece) > parent->localModel.pieces.size())
+		return luaL_error(L, "invalid parent piece number");
+	const int scriptPiece = piece == 0 ? -1 : parent->localModel.pieces[piece - 1].scriptPieceIndex;
+	// Unload call-ins can edit the transport list. Only detach the original passengers still aboard.
+	std::vector<int> passengers;
+	for (const auto& entry: parent->transportedUnits)
+		if (!filter || entry.piece == scriptPiece) passengers.push_back(entry.unit->id);
+	int count = 0;
+	for (const int id: passengers) {
+		CUnit* child = unitHandler.GetUnit(id);
+		if (child == nullptr || child->GetTransporter() != parent || !CanControlUnit(L, child)) continue;
+		if (parent->DetachUnit(child)) ++count;
+	}
+	lua_pushinteger(L, count);
+	return 1;
 }
 
 

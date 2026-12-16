@@ -41,6 +41,26 @@ KT1_CASE("UNITSCRIPT-SCROLL-PINGPONG", "ping-pong: tick one snaps to ping, the p
 	KT1_CHECK(Near(u.start[1], 0.011f) && Near(u.end[1], 0.011f));
 }
 
+KT1_CASE("UNITSCRIPT-SCROLL-TIMING", "ping-pong preserves fractional phase and catches up over several cycles") {
+	ScrollerDef d; d.mode = ScrollMode::PingPong;
+	d.pingDur[0] = 0.5f; d.pongDur[0] = 0.3f;   // 5 ticks then 3
+	ScrollerTrack t;
+	Step(d, t, {}, 0);
+	Step(d, t, {}, 5.25f);
+	KT1_CHECK(!t.dir[0] && Near(t.count[0], 2.75f));
+	Step(d, t, {}, 18.75f);
+	KT1_CHECK(t.dir[0] && Near(t.count[0], 5));
+	KT1_CHECK(t.dir[1] && Near(t.count[1], 1));   // zero durations still take one tick per phase
+}
+
+KT1_CASE("UNITSCRIPT-SCROLL-TURN", "a heading change uses mean forward travel for the two tread lanes") {
+	ScrollerDef d; d.mode = ScrollMode::Thread; d.side = 1; d.mult = 1;
+	ScrollerTrack t;
+	Step(d, t, {}, 0);
+	Step(d, t, {1, 1, 1.57079633f}, 1);
+	KT1_CHECK(Near(t.end[0], 2) && Near(t.end[1], 0));
+}
+
 KT1_CASE("UNITSCRIPT-09", "motion: a heading-only change does not scroll, forward motion scrolls both treads; none freezes") {
 	ScrollerDef d; d.mode = ScrollMode::Thread; d.mult = 0.5f;
 	KT1_CHECK(Near(d.side, 1.05f) && Near(ScrollerDef().mult, 0.21f));
