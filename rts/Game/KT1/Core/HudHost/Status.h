@@ -10,12 +10,12 @@
 namespace KT1::Core::HudHost {
 
 struct StatusParts {
-	std::string order, freeCamera, buildKeys;
+	std::string matchMode, order, freeCamera, buildKeys;
 	bool operator==(const StatusParts&) const = default;
 
 	std::string Line() const {
 		std::string line;
-		for (const std::string* part : {&order, &freeCamera, &buildKeys}) {
+		for (const std::string* part : {&matchMode, &order, &freeCamera, &buildKeys}) {
 			if (part->empty()) continue;
 			if (!line.empty()) line += "   ";
 			line += *part;
@@ -24,9 +24,12 @@ struct StatusParts {
 	}
 };
 
-inline StatusParts Status(bool hidden, int command, std::string_view name, std::string_view cameraMode, bool preview) {
+inline StatusParts Status(bool hidden, int command, std::string_view name, std::string_view cameraMode, bool preview,
+                          bool replay = false, bool observing = false) {
 	StatusParts parts;
 	if (hidden) return parts;
+	if (replay) parts.matchMode = "Replay";
+	else if (observing) parts.matchMode = "Observing";
 	if (command != 0) {
 		std::string label = name.empty() ? std::to_string(command) : std::string(name);
 		if (label.front() >= 'a' && label.front() <= 'z') label.front() -= 'a' - 'A';

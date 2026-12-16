@@ -155,6 +155,11 @@ private:
 		}
 	}
 	void OpenMenu() {
+		// FrontGlue owns F10 once the full menu is available. Match the session button's drop-down rules.
+		if (host->DialogOpen() || menu->Page()) return;
+		Call("WG.hudSession.Reveal", {false});
+		Call("WG.hudRelations.Close");
+		Call("WG.hudTools.SetOpen", {false});
 		host->profile = ReadProfile();
 		menu->Open(static_cast<int>(M::Float(M::TeamParam(L, M::MyTeam(), "mch_recall_vote"), 0.0f)));
 	}

@@ -70,6 +70,17 @@ struct ScriptStyle {
 	std::string aiVersion;
 };
 
+// 18-047: only skirmishes can restart directly. Reusing a lobby script would reopen its network listener.
+inline bool CanRematch(const Config& cfg, bool replay, std::size_t players) {
+	if (replay || players != 1 || cfg.port != 0 || cfg.map.empty()) return false;
+	bool local = false;
+	for (const auto& slot: cfg.slots) {
+		if (slot.kind == "human" || slot.kind == "observer") return false;
+		if (slot.kind == "me") local = true;
+	}
+	return local;
+}
+
 class MatchScript {
 public:
 	static std::string Text(const Config& cfg, const ScriptFacts& facts, const ScriptStyle& style = {}) { return MatchScript(cfg, facts, style).Make(); }

@@ -162,6 +162,23 @@ KT1_CASE("FRONT-SCRIPT", "a skirmish's start script") {
 	KT1_CHECK(Has(lesson, "ShortName=NullAI;\n\t\tVersion=0.1;") && Has(lesson, "Name=Practice;"));
 }
 
+KT1_CASE("FRONT-SCRIPT-REMATCH", "18-047: a saved lobby setup cannot rehost through the menu or results") {
+	Config cfg;
+	cfg.map = "Flat 0.0.3";
+	cfg.slots.resize(2);
+	cfg.slots[0].kind = "me";
+	cfg.slots[1].kind = "ai";
+	KT1_CHECK(CanRematch(Config::FromValue(cfg.ToValue()), false, 1));
+	KT1_CHECK(!CanRematch(cfg, true, 1) && !CanRematch(cfg, false, 2));
+	cfg.port = 9000;
+	KT1_CHECK(!CanRematch(Config::FromValue(cfg.ToValue()), false, 1));
+	cfg.port = 0;
+	cfg.slots[1].kind = "human";
+	KT1_CHECK(!CanRematch(cfg, false, 1));
+	cfg.slots[1].kind = "observer";
+	KT1_CHECK(!CanRematch(cfg, false, 1));
+}
+
 KT1_CASE("FRONT-SCRIPT-TEAMS", "lobby humans: passwords, shared teams, observers") {
 	Config cfg;
 	cfg.map = "Flat 0.0.3";

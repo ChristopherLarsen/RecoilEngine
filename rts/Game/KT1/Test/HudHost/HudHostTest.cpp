@@ -80,6 +80,10 @@ KT1_CASE("HUDHOST-STATUS", "status reports the engine's modes in HUD order") {
 	KT1_CHECK_EQ(Status(false, 0, "", "fps", false).Line(), std::string("Free camera"));
 	KT1_CHECK(Status(false, 0, "ignored", "kardashev", false).Line().empty());
 	KT1_CHECK(Status(true, 17, "move", "free", true).Line().empty());
+	KT1_CHECK_EQ(Status(false, 0, "", "kardashev", false, false, true).Line(), std::string("Observing"));
+	KT1_CHECK_EQ(Status(false, 0, "", "free", false, true, true).Line(), std::string("Replay   Free camera"));
+	KT1_CHECK_EQ(Status(false, 0, "", "kardashev", false, true, false).Line(), std::string("Replay"));
+	KT1_CHECK(Status(true, 0, "", "free", false, true, true).Line().empty());
 }
 
 KT1_CASE("HUDHOST-VISIBILITY-WISHES", "hidden updates retain panel wishes, including those with no current element") {

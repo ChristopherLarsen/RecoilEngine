@@ -29,6 +29,13 @@ int Humans() {
 	return static_cast<int>(std::count_if(players.begin(), players.end(), [](const HudPlayer& p) { return p.active && !p.spectator; }));
 }
 bool Several() { return !M::Replay() && Humans() > 1; }
+std::optional<F::Config> RestartSetup(const Value& last) {
+	if (!last.IsTable()) return std::nullopt;
+	auto cfg = F::Config::FromValue(last);
+	// A disconnect or defeat can leave just one active army in a multiplayer session.
+	if (!F::CanRematch(cfg, M::Replay(), M::Players().size())) return std::nullopt;
+	return cfg;
+}
 std::string How() { return M::String(M::GameParam("mch_end_how")); }
 std::string Row(const std::string& label, const std::string& value) {
 	return "<div class=\"fe-row\"><div class=\"fe-label\">" + Esc(label) + "</div><div class=\"fe-value\" style=\"width: 400dp; text-align: left;\">" + Esc(value) + "</div></div>";
@@ -100,13 +107,12 @@ void GameMenu::ReturnToMenu() {
 	host.Toast(T("game.returning"), LONG);
 }
 void GameMenu::Rematch() {
-	const Value last = host.Recall("lastMatch");
-	if (!last.Truthy()) return host.Toast(T("game.no_setup"), SHORT);
+	const auto cfg = RestartSetup(host.Recall("lastMatch"));
+	if (!cfg) return host.Toast(T("game.no_setup"), SHORT);
 	host.Toast(T("game.restarting"), LONG);
-	const auto cfg = F::Config::FromValue(last);
 	const auto& catalog = host.data.Catalog();
-	if (const auto v = F::Check(cfg, catalog); !v.ok) return host.Toast(T(v.key, One(v.arg)), WHY);
-	const auto match = F::Resolve(cfg, catalog, [](int n) { return Facts::Pick(n); });
+	if (const auto v = F::Check(*cfg, catalog); !v.ok) return host.Toast(T(v.key, One(v.arg)), WHY);
+	const auto match = F::Resolve(*cfg, catalog, [](int n) { return Facts::Pick(n); });
 	host.RememberFolders();
 	host.Restart("start", "app.starting_match", F::MatchScript::Text(match, Facts::Script()));
 }
@@ -119,7 +125,7 @@ void GameMenu::Results() {
 		if (CanMenu()) ReturnToMenu();
 		else Quit();
 	};
-	if (!M::Replay() && host.Recall("lastMatch").Truthy()) o.rematch = [this] { Rematch(); };
+	if (RestartSetup(host.Recall("lastMatch"))) o.rematch = [this] { Rematch(); };
 	if (!ended) o.close = [this] { Back(); };
 	host.Class("ig-banner", "hidden", true);
 	ShowPage("stats");
@@ -163,7 +169,7 @@ void GameMenu::AddMatch(std::vector<Item>& items, bool replay, bool several, int
 		}});
 		items.push_back({"game.resign", [this, send] { host.Confirm(T("game.resign"), T("game.resign_text"), T("game.resign"), send("mch:resign")); }});
 	}
-	if (!replay && !several && host.Recall("lastMatch").Truthy())
+	if (!replay && !several && RestartSetup(host.Recall("lastMatch")))
 		items.push_back({"game.restart", [this] { host.Confirm(T("game.restart"), T("game.restart_text"), T("game.restart"), [this] { Rematch(); }); }});
 }
 // a question; a running match of one player offers to save first
@@ -195,7 +201,11 @@ void GameMenu::Open(int recallVote) {
 	const bool replay = M::Replay(), several = Several(), paused = M::Paused();
 	std::vector<Item> items;
 	const auto action = [this](const char* name) { return [this, name] { host.Ask("action", {Value(name)}); }; };
-	if (paused) items.push_back({"game.resume", [this] { host.Ask("command", {Value("pause")}); }, true});
+	const bool resume = paused && (replay || !M::Spectating());
+	if (resume) items.push_back({"game.resume", [this] {
+		// Another player may already have resumed while the menu was open. Use the HUD's normal resume rules.
+		if (M::Paused()) host.Ask("action", {Value("pausegame")});
+	}, true});
 	if (!replay && !several) {
 		items.push_back({"game.save_title", [this] { files.SaveDialog({}); }, false, ended});
 		items.push_back({"game.load_title", [this] { files.LoadDialog(); }});
@@ -222,7 +232,7 @@ void GameMenu::Open(int recallVote) {
 	d.title = T(paused ? "game.paused" : "game.menu");
 	d.menu = true;
 	for (auto& i: items) d.buttons.push_back({.label = T(i.key), .primary = i.primary, .disabled = i.disabled, .fn = std::move(i.fn)});
-	d.buttons.push_back({.label = T("game.close"), .primary = !paused, .cancel = true});
+	d.buttons.push_back({.label = T("game.close"), .primary = !resume, .cancel = true});
 	host.Open(std::move(d));
 	host.Echo(paused ? "game menu opened (paused)" : "game menu opened");
 }
