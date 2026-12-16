@@ -94,6 +94,7 @@ public:
 	virtual ~TimedWorld() = default;
 	virtual bool ValidUnit(int32_t unit) = 0;
 	virtual bool DeadUnit(int32_t unit) = 0;
+	virtual bool CanStartPulse(int32_t) { return true; } // completed, able to act
 	virtual int32_t UnitTeam(int32_t unit) = 0;                 // NONE: gone
 	virtual int32_t UnitDef(int32_t unit) = 0;                  // NONE: gone
 	virtual bool Allied(int32_t teamA, int32_t teamB) = 0;

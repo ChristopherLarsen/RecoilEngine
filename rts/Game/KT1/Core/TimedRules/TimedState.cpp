@@ -305,7 +305,7 @@ void RunPulses(TimedState& state, const TimedContext& cx, int32_t step, TimedWor
 	std::vector<int32_t> list;
 	for (int32_t unit : state.pulsers.Ids()) {   // ascending id
 		const DenseIndex::Slot ps = state.units.index.SlotOf(unit);
-		if (ps == DenseIndex::NONE || step < state.pulseReady[ps] || world.DeadUnit(unit)) continue;
+		if (ps == DenseIndex::NONE || step < state.pulseReady[ps] || world.DeadUnit(unit) || !world.CanStartPulse(unit)) continue;
 		const int32_t team = world.UnitTeam(unit);
 		float pos[3];
 		if (team == NONE || !world.MidPosition(unit, pos)) continue;

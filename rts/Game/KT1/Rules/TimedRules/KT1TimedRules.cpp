@@ -100,6 +100,10 @@ public:
 	static CUnit* U(int32_t id) { return id >= 0 ? unitHandler.GetUnit(id) : nullptr; }
 
 	bool ValidUnit(int32_t u) override { return U(u) != nullptr; }
+	bool CanStartPulse(int32_t u) override {
+		const CUnit* x = U(u);
+		return x != nullptr && !x->beingBuilt && !x->IsStunned() && Doors::ParamOf(*x, "cmd_arriving", 0.0f) == 0.0f;
+	}
 	bool DeadUnit(int32_t u) override { const CUnit* x = U(u); return x != nullptr && x->isDead; }
 	int32_t UnitTeam(int32_t u) override { const CUnit* x = U(u); return x != nullptr ? x->team : NONE; }
 	int32_t UnitDef(int32_t u) override { const CUnit* x = U(u); return (x != nullptr && x->unitDef != nullptr) ? x->unitDef->id : NONE; }

@@ -41,6 +41,8 @@ struct FakeWorld : TimedWorld {
 	bool damageLive = true;                   // the Damage rule is live (DamageActive)
 	TimedState* state = nullptr;
 
+	bool ready = true;
+	bool CanStartPulse(int32_t) override { return ready; }
 	bool ValidUnit(int32_t u) override { return units.count(u) != 0; }
 	bool DeadUnit(int32_t u) override { return units.count(u) && units[u].dead; }
 	int32_t UnitTeam(int32_t u) override { return units.count(u) ? units[u].team : NONE; }
@@ -143,6 +145,19 @@ KT1_CASE("TMR-PULSE-3", "a pulser fires only with an enemy in reach; each enemy 
 	f.Run(120);
 	KT1_CHECK(f.world.paralyze.count(2) == 0);  // slice 1 covers 3.5 only
 	f.Run(125);
+	KT1_CHECK(f.world.paralyze.count(2) == 1);
+}
+
+KT1_CASE("TMR-PULSE-DISABLED", "13-056, 13-094: a disabled unit starts no pulse and spends no cooldown") {
+	Fixture f;
+	f.Add(1, At(0, 0));
+	f.Add(2, At(2, 2));
+	SetPulse(f.state, 1, true);
+	f.world.ready = false;
+	f.Run(0);
+	KT1_CHECK(f.state.pulses.empty() && f.world.paralyze.empty());
+	f.world.ready = true;
+	f.Run(1);
 	KT1_CHECK(f.world.paralyze.count(2) == 1);
 }
 
