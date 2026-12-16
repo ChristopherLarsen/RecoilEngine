@@ -54,7 +54,7 @@ Kind KindOf(const std::string& name) {
 	if (name == "personal_bubble") return Kind::PersonalBubble;
 	if (name == "transport") return Kind::Transport;
 	if (name == "anti_artillery") return Kind::AntiArtillery;
-	if (name == "czar") return Kind::Czar;
+	if (name == "air_hull" || name == "czar") return Kind::Czar; // accept the previous roster key too
 	return Kind::Other;
 }
 

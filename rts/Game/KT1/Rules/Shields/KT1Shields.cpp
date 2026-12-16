@@ -91,7 +91,7 @@ const char* KindName(SH::Kind k) {
 		case SH::Kind::PersonalBubble: return "personal_bubble";
 		case SH::Kind::Transport: return "transport";
 		case SH::Kind::AntiArtillery: return "anti_artillery";
-		case SH::Kind::Czar: return "czar";
+		case SH::Kind::Czar: return "air_hull";
 		case SH::Kind::Other: break;
 	}
 	return "other";

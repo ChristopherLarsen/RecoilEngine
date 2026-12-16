@@ -42,7 +42,7 @@ ShieldState Make() {
 	s.defs.resize(2);
 	s.hasDef.assign(2, false);
 	ShieldDef& d = s.defs[CZAR];
-	d.kind = KindOf("czar");
+	d.kind = KindOf("air_hull");
 	d.max = 31500;
 	d.regen = 252;
 	d.regenDelay = 2.1f;
@@ -62,6 +62,7 @@ ShieldBook Book() {
 } // namespace
 
 KT1_CASE("SHD-CZAR-EXCESS", "czar is a named personal shield: the excess passes and a drained shield collapses for its recharge time") {
+	KT1_CHECK(KindOf("air_hull") == Kind::Czar);
 	KT1_CHECK(KindOf("czar") == Kind::Czar);
 	KT1_CHECK(KindOf("nope") == Kind::Other);
 	ShieldState s = Make();
