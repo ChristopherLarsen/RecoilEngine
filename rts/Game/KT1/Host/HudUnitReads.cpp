@@ -77,6 +77,7 @@ Def Make(const UnitDef& d) {
 	out.name = d.name;
 	out.title = d.humanName;
 	out.tooltip = d.tooltip;
+	out.iconType = d.iconName;
 	out.factory = d.IsFactoryUnit();
 	out.builder = d.IsBuilderUnit();
 	out.immobile = d.IsImmobileUnit();

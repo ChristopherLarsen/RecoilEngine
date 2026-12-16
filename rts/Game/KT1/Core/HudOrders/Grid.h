@@ -61,6 +61,25 @@ inline std::string InstallIcon(std::string_view key) {
 	return "upgrade";
 }
 
+// The installed list is already filtered to the viewer and ordered by slot.
+// Use the same family of icons as the installation grid, retaining readable names.
+inline std::string InstalledRow(std::string_view installed) {
+	std::string out;
+	while (!installed.empty()) {
+		const size_t comma = installed.find(',');
+		const auto name = HudKit::Trim(installed.substr(0, comma));
+		if (!name.empty()) {
+			out += "<span style=\"display: inline-block; margin-right: 6dp; white-space: nowrap;\">"
+				"<span class=\"ti ic-" + InstallIcon(HudKit::Lower(name)) +
+				"\" style=\"display: inline-block; vertical-align: middle; margin-right: 2dp;\"></span>" + HudKit::Esc(name) + "</span>";
+		}
+		if (comma == std::string_view::npos) break;
+		installed.remove_prefix(comma + 1);
+	}
+	if (out.empty()) return {};
+	return "<div class=\"ic-desc\" id=\"ic-upgrades\" style=\"clear: both;\" tip=\"Installed upgrades\">" + out + "</div>";
+}
+
 inline std::vector<Spec> Customs(const std::vector<std::string>& upgrades) {
 	std::vector<Spec> out{   // DESIGN: KT1 command ids
 		{39100, "Auto special shot", "cmd_shot_auto", "autoshot"}, {39260, "Teleport", "cmd_teleport", "teleport"},

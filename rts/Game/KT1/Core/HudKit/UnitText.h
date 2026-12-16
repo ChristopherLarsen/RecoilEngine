@@ -5,6 +5,7 @@
 #pragma once
 
 #include "Format.h"
+#include "Game/KT1/Core/UnitCap/UnitCapCore.h"
 
 #include <array>
 #include <cstdlib>
@@ -35,6 +36,11 @@ struct Def {                              // a unit definition's fields, named a
 	int radar = 0, sonar = 0, jammer = 0;
 	std::vector<Weapon> weapons;
 	std::map<std::string, std::string> params;
+
+	std::string IconPath(const std::string* original) const {
+		const auto& type = original && !original->empty() ? *original : iconType;
+		return type.empty() ? std::string() : "icons/" + type + ".png";
+	}
 
 	std::string Param(const std::string& key) const {
 		const auto found = params.find(key);
@@ -157,7 +163,12 @@ inline std::vector<std::string> MetaLines(const Def& def, const UnitValues& valu
 	const auto i = IntelOf(def, values);
 	std::vector<std::string> out{"Vision: " + Whole(i.vision), "Underwater Vision: " + Whole(i.water)};
 	if (const auto regen = RegenOf(def, values)) out.push_back("Regen: " + Whole(*regen) + "/s");
-	out.push_back(std::string("Cap Cost: ") + (def.Param("cap_exempt") == "1" ? "0" : "1"));
+	const auto cost = def.Number("cap_cost").value_or(1.0f);
+	const int milli = def.Param("cap_exempt") == "1" || !std::isfinite(cost) ? 0 : std::max(0, UnitCap::ToMilli(cost));
+	std::string cap = Fmt("%d.%03d", milli / UnitCap::MILLI, milli % UnitCap::MILLI);
+	while (cap.back() == '0') cap.pop_back();
+	if (cap.back() == '.') cap.pop_back();
+	out.push_back("Cap Cost: " + cap);
 	return out;
 }
 

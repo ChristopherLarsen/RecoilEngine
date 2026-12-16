@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudUnitPanel/Condition.h"
 #include "Game/KT1/Host/HudDraw.h"
+#include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Host/HudUnitReads.h"
@@ -189,8 +190,8 @@ public:
 		for (const auto& e: entries) {
 			D::Rect(CELL, {x, y, x + icon, y + icon});
 			const auto* d = U::Find(e.def);
-			const auto file = d == nullptr ? std::string() : "icons/" + d->iconType + ".png";
-			if (!file.empty() && U::FileExists(file)) D::Image(file, {x + inset, y + inset, x + icon - inset, y + icon - inset});
+			const auto file = HudIcons::ImagePath(e.def);
+			if (!file.empty()) D::Image(file, {x + inset, y + inset, x + icon - inset, y + icon - inset});
 			else D::Text((d == nullptr ? "?" : d->title).substr(0, SHORT), x + icon / 2.0f, y + icon / 2.0f, fs * SMALL, WHITE, D::Align::Middle);
 			if (e.count > 1) D::Text(std::to_string(e.count), x + icon - inset, y + inset, fs, WHITE, D::Align::Right);
 			x += icon + pad;

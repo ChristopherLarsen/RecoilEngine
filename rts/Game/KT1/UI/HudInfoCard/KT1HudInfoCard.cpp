@@ -6,6 +6,7 @@
 #include "KT1HudPlates.h"
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
+#include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -187,7 +188,7 @@ private:
 		if (line.empty() && !def.tooltip.empty()) line = (tier.empty() ? std::string() : "T" + tier + " ") + def.tooltip;
 		out += "<div class=\"ic-desc\">" + Esc(line) + "</div>";
 		if (const auto text = HudData::UnitText(def.name, "desc"); !text.empty()) out += "<div class=\"ic-desc\" id=\"ic-text\">" + Esc(text) + "</div>";   // leaf 18-146
-		if (const auto fitted = U::TextParam(u, "cmd_installed"); !fitted.empty()) out += "<div class=\"ic-desc\" id=\"ic-upgrades\">Upgrades: " + Esc(fitted) + "</div>";   // leaf 18-152
+		out += Core::HudOrders::InstalledRow(U::TextParam(u, "cmd_installed"));
 		if (most > 0.0f) {
 			const float part = hp / most;
 			out += Fmt("<div class=\"ic-bar\"><div class=\"ic-bar-fill %s\" style=\"width: %d%%;\"></div></div>",

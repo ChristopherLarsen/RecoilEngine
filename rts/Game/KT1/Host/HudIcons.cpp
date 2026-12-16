@@ -13,12 +13,16 @@ float ContactRadius(int unit) { return Core::IconLexicon::ContactPickRadius(Icon
 
 std::string Lexicon(int def, int px) { return Icons::Running() ? Icons::Markup(def, px, -1, {}) : std::string(); }
 std::string OfUnit(int unit, int px) { return Icons::Running() ? Icons::UnitMarkup(unit, px) : std::string(); }
-std::string Image(int def, const std::string& attributes) {
+std::string ImagePath(int def) {
 	const auto* d = HudUnits::Find(def);
 	if (d == nullptr) return {};
 	const auto* kept = Icons::EngineIconType(def);   // the definition's own: the engine reads a transparent one while the lexicon draws
-	const auto path = "icons/" + (kept != nullptr ? *kept : d->iconType) + ".png";
-	return HudUnits::FileExists(path) ? "<img " + attributes + " src=\"../../" + path + "\"/>" : std::string();
+	const auto path = d->IconPath(kept);
+	return !path.empty() && HudUnits::FileExists(path) ? path : std::string();
+}
+std::string Image(int def, const std::string& attributes) {
+	const auto path = ImagePath(def);
+	return !path.empty() ? "<img " + attributes + " src=\"../../" + path + "\"/>" : std::string();
 }
 
 } // namespace KT1::HudIcons

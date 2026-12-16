@@ -1,11 +1,37 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
+#include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/HudUnitPanel/Tiles.h"
 #include "Game/KT1/Test/KT1Test.h"
 #include <set>
 
 using namespace KT1::Core::HudKit;
+
+KT1_CASE("HUD-INFO-BLUEPRINT", "the factory queue uses the original icon and unit cards show fractional cap cost") {
+	Def d;
+	KT1_CHECK(d.IconPath(nullptr).empty());
+	d.iconType = "land_direct_1_a";
+	KT1_CHECK(d.IconPath(nullptr) == "icons/land_direct_1_a.png");
+	const auto original = d.iconType;
+	d.iconType = "transparent";
+	KT1_CHECK(d.IconPath(&original) == "icons/land_direct_1_a.png");
+	KT1_CHECK(MetaLines(d, {}).back() == "Cap Cost: 1");
+	d.params["cap_cost"] = "0.1";
+	KT1_CHECK(MetaLines(d, {}).back() == "Cap Cost: 0.1");
+	d.params["cap_cost"] = "1.025";
+	KT1_CHECK(MetaLines(d, {}).back() == "Cap Cost: 1.025");
+	d.params["cap_exempt"] = "1";
+	KT1_CHECK(MetaLines(d, {}).back() == "Cap Cost: 0");
+}
+
+KT1_CASE("HUD-INFO-UPGRADES", "visible upgrades retain slot order and use installation icons, unseen lists leave no row") {
+	using KT1::Core::HudOrders::InstalledRow;
+	KT1_CHECK(InstalledRow("").empty() && InstalledRow(", ,").empty());
+	const auto row = InstalledRow("SHIELD, eng3, <new>");
+	KT1_CHECK(row.find("ic-mod-shield") < row.find("ic-mod-eng3") && row.find("ic-mod-eng3") < row.find("ic-upgrade\""));
+	KT1_CHECK(row.find("&lt;new&gt;") != std::string::npos && row.find("<new>") == std::string::npos);
+}
 
 KT1_CASE("HUD-INFO-01", "figures, rates and abilities read as unit_info.lua's") {
 	KT1_CHECK(CardFigure(123.4f) == "123" && CardFigure(12.34f) == "12.3" && CardFigure(1.0f) == "1.00");
