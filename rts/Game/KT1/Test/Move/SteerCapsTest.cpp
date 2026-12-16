@@ -12,6 +12,19 @@ using namespace KT1::Core::Move;
 
 static bool Near(float a, float b, float tol) { return std::fabs(a - b) <= tol; }
 
+KT1_CASE("MOVE-HEAD-ON-SIDE", "03-117 mixed widths choose opposite world sides when meeting head-on") {
+	// Played t1_land_scout_x and t2_land_msl_z. At 1.25 elmos the wide mover alone used to call them in line.
+	constexpr float narrow = 8.0f;
+	constexpr float wide = 12.8f;
+	KT1_CHECK_EQ(HeadOnSide(1.25f, narrow, wide), -1.0f);
+	KT1_CHECK_EQ(HeadOnSide(1.25f, wide, narrow), -1.0f);
+	KT1_CHECK_EQ(HeadOnSide(-1.25f, wide, narrow), 1.0f);
+	KT1_CHECK_EQ(HeadOnSide(0.0f, wide, narrow), 1.0f);
+	KT1_CHECK_EQ(HeadOnSide(0.9f, narrow, wide), 1.0f);
+	KT1_CHECK_EQ(HeadOnSide(1.0f, wide, narrow), -1.0f);
+	KT1_CHECK_EQ(HeadOnSide(1.25f, wide, wide), 1.0f);
+}
+
 KT1_CASE("MOVE-REVERSE-GOAL", "03-111 uses the authored distance and turns forward for distant open goals") {
 	// Played t1_land_tank_a. The M4-A acceptance goal is four map units behind it.
 	const float limit = BackUpDistance(-1.0f, 35.2f, 47.2f);

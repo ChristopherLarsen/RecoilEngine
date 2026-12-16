@@ -22,6 +22,14 @@ inline constexpr float CORNER_MIN_SEC = 1e-3f;            // DESIGN: the same fl
 inline constexpr float CORNER_MIN_RADIUS = 1.0f;          // DESIGN: elmos, the same smallest arc as the queued-corner block
 inline constexpr float CIRCLE_EPS = 1e-3f;                // DESIGN: a target this near, or this nearly ahead, has no circle cap
 
+// 03-117: approaching in opposite directions, both movers see the same sign
+// for the lateral offset. Treat them as in line only if both would do so.
+inline constexpr float HeadOnSide(float lateral, float footprint, float otherFootprint) {
+	constexpr float inLineShare = 0.125f; // DESIGN: PTH-002-E one eighth of a footprint
+	const float smaller = footprint < otherFootprint ? footprint : otherFootprint;
+	return lateral > 0.0f && lateral >= smaller * inLineShare ? -1.0f : 1.0f;
+}
+
 // the arc speed (elmos/frame) at a point whose legs run in (inX, inZ) and out (outX, outZ), unit 2D vectors; arrival in
 // elmos; turnRate in radians a frame. 0 when the legs run straight on (no cap).
 inline float PathCornerCap(float inX, float inZ, float outX, float outZ, float arrival, float turnRate) {

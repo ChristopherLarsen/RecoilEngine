@@ -1398,7 +1398,8 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 		// rule 2, head-on: step one footprint aside, away from the other's offset (to the right when in line); both
 		// units see the offset with the same sign, so they take opposite sides
 		if (facing < -0.7f && along > 0.0f && along < fp * 5.0f && math::fabs(lat) < fp) {
-			const float side = (math::fabs(lat) < fp * 0.125f)? 1.0f: ((lat > 0.0f)? -1.0f: 1.0f);
+			const auto* other = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+			const float side = KT1::Core::Move::HeadOnSide(lat, fp, other ? other->HalfSize() * 2.0f : fp); // KT1 hook: 03-117
 			const float3 p = opos + front * (fp * 2.0f) + right * (side * fp);
 
 			if (!FootprintBlocked(p))
