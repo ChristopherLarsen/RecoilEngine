@@ -324,6 +324,27 @@ KT1_CASE("DMG-REUSED-UNIT", "08-016: a replacement unit inherits neither a kill 
 	KT1_CHECK(w.adds.size() == 2 && w.adds[0].unit == 2 && w.adds[1].unit == 2);
 }
 
+KT1_CASE("DMG-REUSED-SOURCE", "queued effects survive their source but cannot transfer credit to a recycled unit id") {
+	DamageState s; s.Init(64);
+	const DamageDefs d = Defs();
+	FakeWorld w;
+	w.units[0] = {};
+	w.units[1] = {};
+	s.dots.push_back({1, 1, PLAIN, 0, false, {}, 4});
+	s.dots.push_back({2, 0, PLAIN, 1, true, {}, 3});
+	s.stages.push_back({2, PLAIN, 0, {}, 8, 2});
+	s.parents.push_back({7, PLAIN, 0});
+	s.shots.emplace_back().hit = {0, 1};
+	KT1_CHECK(!s.hurt.Has(0));
+	s.UnitCreated(0);
+	KT1_CHECK(s.dots.size() == 2 && s.dots[0].attacker == NONE && s.dots[1].attacker == 1);
+	KT1_CHECK(s.stages[0].attacker == NONE && s.parents[0].owner == NONE);
+	KT1_CHECK(s.shots[0].hit.size() == 1 && s.shots[0].hit.front() == 1);
+	RunDotPulses(s, d, 1, w);
+	KT1_CHECK(w.adds.size() == 1 && w.adds[0].unit == 1 && w.adds[0].attacker == NONE);
+	KT1_CHECK(s.dots.size() == 1 && s.dots.front().area);
+}
+
 KT1_CASE("DMG-CMB-008-R2", "a hit that leaves less than the threshold kills: at least the health is dealt and the kill is recorded") {
 	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
 	w.units[1] = {}; w.units[1].hp = 11;

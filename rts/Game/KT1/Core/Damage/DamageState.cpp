@@ -134,12 +134,18 @@ void DamageState::Init(int32_t maxUnits) {
 }
 
 void DamageState::UnitCreated(int32_t unit) {
+	// A source need never have been hurt. Keep outstanding effects, but the
+	// next occupant of its id cannot own them or receive their kill credit.
+	for (DotPulse& p : dots) if (p.attacker == unit) p.attacker = NONE;
+	for (PatternPulse& p : stages) if (p.attacker == unit) p.attacker = NONE;
+	for (SplitParent& p : parents) if (p.owner == unit) p.owner = NONE;
+	for (ShotMemory& m : shots) std::erase(m.hit, unit);
+	// Point effects belonged to the previous unit. Area effects still apply to the location.
+	std::erase_if(dots, [unit](const DotPulse& p) { return !p.area && p.unit == unit; });
 	if (!hurt.Has(unit)) return;
 	const auto move = hurt.Remove(unit);
 	lastHit.Apply(move);
 	lastKill.Apply(move);
-	// Point effects belonged to the previous unit. Area effects still apply to the location.
-	std::erase_if(dots, [unit](const DotPulse& p) { return !p.area && p.unit == unit; });
 }
 
 // ---- UnitPreDamaged, cmb_damage (layer -10) ----
