@@ -8,6 +8,8 @@ namespace KT1::SceneDraw {
 
 // false: no such unit. The caller has checked that the viewer may see it.
 bool UnitModel(int unitId);
+// View ray for a selected model. Ignores radar contacts and water.
+bool Obscured(int unitId, float clearance);
 
 // what one unit made and used per second over the last second; false: no such unit
 struct Flow { float massMade = 0, massUsed = 0, energyMade = 0, energyUsed = 0; };

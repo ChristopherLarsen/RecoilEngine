@@ -4,7 +4,7 @@
 //   clutter:   small stones and tufts on dry, gentle ground near where the camera looks, close zoom only (REN-001)
 //   glow:      an additive glow over the map overlay's lava and glow zones (REN-073)
 //   wall:      a translucent wall on the edges of a playable rectangle smaller than the map (REN-055)
-//   ghosts:    a see-through copy of a seen unit that the ground hides from the camera (REN-044)
+//   ghosts:    a seen unit behind terrain, or a selected unit behind a visible obstacle (REN-044)
 //   storage:   a block on each of your stores that rides higher the fuller the army's storage is
 //   upgrading: sparks circling a seen unit while it builds an enhancement
 //   economy:   what each of your own and allied units in view makes and uses, as a label over it (UI-454)
@@ -53,7 +53,7 @@ constexpr float CLUTTER_PROBE = 8.0f;     // DESIGN
 constexpr float CLUTTER_SIZE = 3.0f;      // DESIGN: base size, elmos
 constexpr float GLOW_ALPHA = 0.45f;       // DESIGN
 constexpr float GLOW_PULSE = 0.15f;       // DESIGN: share of the alpha that pulses
-constexpr float GLOW_RATE = 0.06f;        // DESIGN: radians per sim step
+constexpr float GLOW_RATE = 1.8f;         // DESIGN: radians per second
 constexpr int GLOW_SIDES = 32;            // DESIGN
 constexpr float WALL_HEIGHT = 220.0f;     // DESIGN: elmos above the ground
 constexpr float WALL_STEP = SQUARE;       // sample every map square along the boundary
@@ -70,7 +70,8 @@ constexpr float STORE_LOW = 0.6f;         // DESIGN: block height at empty, in u
 constexpr float STORE_HIGH = 1.5f;        // DESIGN: and at full
 constexpr float STORE_HALF = 0.28f;       // DESIGN: block half-width, in unit radii
 constexpr int SPARKS = 10;                // DESIGN: per upgrading unit
-constexpr float SPARK_RATE = 0.12f;       // DESIGN: radians per sim step
+constexpr float SPARK_RATE = 3.6f;        // DESIGN: radians per second
+constexpr float SPARK_RISE = 0.6f;        // DESIGN: climbs per second
 constexpr float SPARK_PX = 4.0f;          // DESIGN: point size
 constexpr float TAU = 6.2831853f;         // DESIGN: a full turn
 
@@ -107,6 +108,7 @@ public:
 	unsigned Phases() const override { return PhaseBit(DrawPhase::WorldPreUnit) | PhaseBit(DrawPhase::World) | PhaseBit(DrawPhase::WorldAlpha) | PhaseBit(DrawPhase::Screen); }
 	int Order() const override { return 7460; }   // DESIGN: WORLDDRAW, after MapEdge
 	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }
+	bool ReadsVisibleUnits() const override { return true; }   // silhouettes, storage, upgrades and the economy overlay
 
 	void Draw(const DrawContext& ctx) override {
 		if (ctx.phase == DrawPhase::Screen) {
@@ -235,7 +237,8 @@ private:
 
 	void Glow(const DrawContext& ctx) {
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-		const float pulse = 1.0f + GLOW_PULSE * std::sin(ctx.facts.Step() * GLOW_RATE);
+		const float seconds = Looks::AnimationSeconds(ctx.facts.Step(), ctx.facts.StepFraction());
+		const float pulse = 1.0f + GLOW_PULSE * std::sin(seconds * GLOW_RATE);
 		for (const auto& zone: MapOverlay::Current().zones) {
 			if (zone.type != "lava" && zone.type != "Lava" && zone.type != "glow") continue;
 			glBegin(GL_TRIANGLES);
@@ -262,16 +265,25 @@ private:
 	void Ghosts(const DrawContext& ctx) {
 		const float3 eye = ctx.facts.Camera().pos;
 		glDepthFunc(GL_GREATER);
-		glBlendColor(0.0f, 0.0f, 0.0f, GHOST_ALPHA);
-		glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
-		int drawn = 0;
+		glEnable(GL_CULL_FACE);
+		const int rayBudget = Looks::GuardLimits() ? 0 : MAX_GHOSTS;
+		int drawn = 0, rays = 0;
 		UnitView unit;
 		for (const int id: ctx.facts.VisibleUnits()) {
 			if (drawn >= MAX_GHOSTS) break;
 			if (!ctx.view.Unit(id, unit) || !unit.inLos || unit.hidden || unit.icon) continue;
-			if (!GroundHides(ctx.view, eye, unit.drawMidPos)) continue;
+			if (!GroundHides(ctx.view, eye, unit.drawMidPos)) {
+				// Reserve the more expensive obstacle test for the player's current selection.
+				if (rays >= rayBudget || !ctx.facts.IsSelected(id)) continue;
+				++rays;
+				if (!SceneDraw::Obscured(id, RAY_CLEAR)) continue;
+			}
+			float rgba[4];
+			if (!ctx.view.TeamColour(unit.team, rgba)) continue;
+			glColor4f(rgba[0], rgba[1], rgba[2], GHOST_ALPHA);
 			if (SceneDraw::UnitModel(id)) ++drawn;
 		}
+		glDisable(GL_CULL_FACE);
 	}
 
 	void Stores(const DrawContext& ctx) {
@@ -302,7 +314,8 @@ private:
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
 		glPointSize(SPARK_PX);
 		UnitView unit;
-		const float turn = ctx.facts.Step() * SPARK_RATE;
+		const float seconds = Looks::AnimationSeconds(ctx.facts.Step(), ctx.facts.StepFraction());
+		const float turn = seconds * SPARK_RATE;
 		glBegin(GL_POINTS);
 		for (const int id: ctx.facts.VisibleUnits()) {
 			float on = 0.0f;
@@ -311,7 +324,7 @@ private:
 			for (int i = 0; i < SPARKS; ++i) {
 				const float share = static_cast<float>(i) / SPARKS;
 				const float a = turn + TAU * share * 3.0f;                                    // DESIGN: three loops
-				const float rise = std::fmod(share + ctx.facts.Step() * 0.02f, 1.0f);         // DESIGN: climbing
+				const float rise = std::fmod(share + seconds * SPARK_RISE, 1.0f);
 				glColor4f(0.5f, 0.85f, 1.0f, 1.0f - rise);                                    // DESIGN: pale blue
 				glVertex3f(unit.drawPos.x + std::cos(a) * unit.radius, unit.drawPos.y + rise * unit.radius * 2.0f,   // DESIGN: two radii high
 					unit.drawPos.z + std::sin(a) * unit.radius);

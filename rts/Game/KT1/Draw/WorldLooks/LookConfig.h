@@ -5,8 +5,13 @@
 #define KT1_LOOK_CONFIG_H
 
 #include <string>
+#include "Game/KT1/Core/Common/Rate.h"
 
 namespace KT1::Looks {
+
+inline float AnimationSeconds(int step, float fraction) {
+	return (static_cast<float>(step) + fraction) * Core::Rate::StepSeconds();
+}
 
 bool FrontEnd();                                           // mod option frontend=1: no world is drawn
 bool SettingOn(const std::string& key, bool fallback);     // "1"/"true", "0"/"false"; else the fallback (fx_settings.lua)

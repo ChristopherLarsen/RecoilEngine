@@ -44,7 +44,6 @@ constexpr int CAPACITY = 8192;          // DESIGN: dots a frame
 constexpr float POLL_S = 0.5f;          // DESIGN: seconds between two reads of the settings
 constexpr float CELLS = 3.0f;           // DESIGN: cells of the icon atlas
 constexpr float HALF = 0.5f;            // DESIGN: the view's middle
-constexpr float STEPS_A_SECOND = 30.0f; // KT1 lint: allow frame-literal the Lua's GetGameSeconds (steps / GAME_SPEED), the glow's clock only
 
 constexpr const char* VS = R"(#version 330
 layout (location = 0) in vec2 quad;  // -1..1
@@ -156,7 +155,7 @@ public:
 		const CameraFacts& cam = ctx.facts.Camera();
 		if (!SF::PrjDotOn(base, Zoom(ctx, cam))) return;       // R1: one hard gate, no fade
 		const ViewerView who = ctx.view.Viewer();
-		DrawShots::Visible(who.fullView ? -1 : who.allyTeam, shots);   // R3: only what the viewer may see
+		DrawShots::Visible(who.fullView ? -1 : who.allyTeam, ctx.facts.StepFraction(), shots);
 		Fill(ctx);
 		if (dots.empty() || !Init()) return;
 		using namespace GL::State;
@@ -220,7 +219,7 @@ private:
 
 	void Fill(const DrawContext& ctx) {
 		dots.clear();
-		const float glow = SF::PrjDotGlow(base, ctx.facts.Step() / STEPS_A_SECOND);
+		const float glow = SF::PrjDotGlow(base, Looks::AnimationSeconds(ctx.facts.Step(), ctx.facts.StepFraction()));
 		const float iconSide = SF::PrjIconPixels(base, scale);
 		for (const DrawShots::Shot& shot: shots) {
 			if (dots.size() >= CAPACITY) break;

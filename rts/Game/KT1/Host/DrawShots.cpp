@@ -16,14 +16,16 @@
 
 namespace KT1::DrawShots {
 
-void Visible(int allyTeam, std::vector<Shot>& out) {
+void Visible(int allyTeam, float fraction, std::vector<Shot>& out) {
 	out.clear();
 	for (const CProjectile* p: projectileHandler.GetActiveProjectiles(true)) {
 		if (p == nullptr || p->piece) continue;
 		if (allyTeam >= 0 && !losHandler->InLos(p, allyTeam)) continue;
-		if (!camera->InView(p->pos, p->GetDrawRadius())) continue;
+		// Use the same sample as ProjectileDrawer after checking the viewer's LOS.
+		const float3 pos = p->GetDrawPos(fraction);
+		if (!camera->InView(pos, p->GetDrawRadius())) continue;
 		Shot shot;
-		shot.pos = p->pos;
+		shot.pos = pos;
 		shot.team = p->GetTeamID();
 		if (p->weapon) {
 			const WeaponDef* def = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();

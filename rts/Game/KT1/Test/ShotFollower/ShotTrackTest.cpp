@@ -11,6 +11,7 @@
 #include "Game/KT1/Draw/ShotFollower/PrjDot.h"
 #include "Game/KT1/Draw/ShotFollower/ShotOwnership.h"
 #include "Game/KT1/Draw/ShotFollower/ShotTrack.h"
+#include "Game/KT1/Draw/WorldLooks/LookConfig.h"
 
 #include <algorithm>
 #include <cmath>
@@ -60,6 +61,12 @@ KT1_RATE_CASE("SHOTT-POINT", "a shot's point is where the engine draws it as the
 	rig.Step();
 	KT1_CHECK_EQ(static_cast<int>(rig.state.bodies[0].items.size()), 1);
 	KT1_CHECK(Near(rig.state.bodies[0].items[0].posLen[0], 3.5f - step));     // the capsule leads by 0.35 of its 10
+}
+
+KT1_RATE_CASE("SHOTT-PRJDOT-CLOCK", "20-028: glow animation samples the fractional beat at either simulation rate") {
+	const float step = 0.625f * testCase.StepsPerSecond();
+	const float seconds = KT1::Looks::AnimationSeconds(static_cast<int>(step), step - std::floor(step));
+	KT1_CHECK(Near(seconds, 0.625f) && Near(PrjDotGlow(PrjDotConfig{}, seconds), 0.2f));
 }
 
 KT1_CASE("SHOTT-PRJDOT", "projectile dots as prjdot.lua") {

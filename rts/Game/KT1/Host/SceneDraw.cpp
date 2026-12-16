@@ -2,7 +2,10 @@
 #include "SceneDraw.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 
-#include "Rendering/Units/UnitDrawer.h"
+#include "Game/Camera.h"
+#include "Game/GlobalUnsynced.h"
+#include "Game/TraceRay.h"
+#include "Rendering/GL/myGL.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -12,9 +15,30 @@ namespace KT1::SceneDraw {
 
 bool UnitModel(int unitId) {
 	const CUnit* unit = unitHandler.GetUnit(unitId);
-	if (unit == nullptr || unitDrawer == nullptr) return false;
-	unitDrawer->DrawIndividual(unit, true);
+	if (unit == nullptr || !unit->model) return false;
+	// DrawIndividual enters the opaque pass and turns depth writes back on. A silhouette must
+	// test against the existing world depth without replacing it or changing the flat colour.
+	glPushMatrix();
+	glMultMatrixf(unit->GetTransformMatrix());
+	unit->localModel.Draw();
+	glPopMatrix();
 	return true;
+}
+
+bool Obscured(int unitId, float clearance) {
+	const CUnit* unit = unitHandler.GetUnit(unitId);
+	if (!unit) return false;
+	const float3 eye = camera->GetPos();
+	const float3 ray = unit->drawMidPos - eye;
+	const float length = ray.Length();
+	if (length <= clearance) return false;
+	const CUnit* blocker = nullptr;
+	const CFeature* feature = nullptr;
+	const float hit = TraceRay::GuiTraceRay(eye, ray / length, length, unit, blocker, feature, false, false, true);
+	if (hit < 0.0f || hit + clearance >= length) return false;
+	if (!blocker) return true;   // visible feature or ground
+	return !blocker->noDraw && !blocker->GetIsIcon() && !blocker->IsInVoid() &&
+		(gu->spectatingFullView || (blocker->losStatus[gu->myAllyTeam] & LOS_INLOS) != 0);
 }
 
 bool Economy(int unitId, Flow& out) {

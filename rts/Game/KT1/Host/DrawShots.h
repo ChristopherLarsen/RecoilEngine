@@ -34,7 +34,7 @@ std::vector<int> UnitWeapons(int unitDefId);                    // the weapon de
 WeaponFacts Facts(int weaponDefId);
 
 // synced weapon projectiles (no pieces) in the view; allyTeam >= 0: only those it sees
-void Visible(int allyTeam, std::vector<Shot>& out);
+void Visible(int allyTeam, float fraction, std::vector<Shot>& out);
 std::string WeaponName(int weaponDefId);                        // "": none
 std::string WeaponParam(int weaponDefId, const char* key);      // "": unset
 
