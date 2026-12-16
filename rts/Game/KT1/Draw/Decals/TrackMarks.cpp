@@ -389,16 +389,19 @@ void SwitchTreads(TrackState& s, std::span<TreadCandidate> candidates, bool deca
 	}
 }
 
-// run-out marks go (from the oldest, as far as they have run out), then the cap, which the option may have lowered
 void ExpireTracks(TrackState& s, float now, DecalOutput& out) {
-	for (std::vector<LiveMark>* ring : {&s.prints, &s.shortMarks}) {
-		size_t n = 0;
-		while (n < ring->size() && (*ring)[n].expires <= now) {
-			Simple(out, ring == &s.prints ? MarkKind::Print : MarkKind::Scuff, (*ring)[n].handle);
-			++n;
-		}
-		ring->erase(ring->begin(), ring->begin() + static_cast<std::ptrdiff_t>(n));
+	// Footprints share one lifetime. Scuffs and downwash share a queue but expire out of order.
+	size_t n = 0;
+	while (n < s.prints.size() && s.prints[n].expires <= now) {
+		Simple(out, MarkKind::Print, s.prints[n].handle);
+		++n;
 	}
+	s.prints.erase(s.prints.begin(), s.prints.begin() + static_cast<std::ptrdiff_t>(n));
+	std::erase_if(s.shortMarks, [&](const LiveMark& mark) {
+		if (mark.expires > now) return false;
+		Simple(out, MarkKind::Scuff, mark.handle);
+		return true;
+	});
 	Trim(s, out);
 }
 

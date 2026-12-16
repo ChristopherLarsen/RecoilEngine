@@ -319,6 +319,20 @@ struct TrackRig {
 };
 } // namespace
 
+KT1_CASE("DEC-MIXED-EXPIRY", "expired downwash frees capacity before older scuffs or footprints are evicted") {
+	TrackState state;
+	DecalOutput out;
+	state.budget.cap = 3;
+	state.prints = {{1, 4.0f}};
+	state.shortMarks = {{2, 3.0f}, {3, 1.75f}, {4, 3.5f}};
+	ExpireTracks(state, 1.75f, out);
+	KT1_CHECK(out.requests.size() == 1 && out.requests.front().op == DecalOp::Remove && out.requests.front().handle == 3);
+	KT1_CHECK(state.prints.size() == 1 && state.stats.capped == 0);
+	KT1_CHECK(state.shortMarks.size() == 2 && state.shortMarks[0].handle == 2 && state.shortMarks[1].handle == 4);
+	ExpireTracks(state, 4.0f, out);
+	KT1_CHECK(out.requests.size() == 4 && state.shortMarks.empty() && state.prints.empty());
+}
+
 KT1_RATE_CASE("DEC-WALK", "a walker prints once per leg contact along the distance walked") {
 	TrackRig rig(testCase.StepsPerSecond(), Locomotion::Legs, 4);
 	rig.Run(4.0f, 30.0f);     // 120 elmos: 10 cycles of 12, 4 legs
