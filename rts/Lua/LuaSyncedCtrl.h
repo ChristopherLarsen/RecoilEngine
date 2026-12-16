@@ -88,6 +88,8 @@ class LuaSyncedCtrl
 		static int SetUnitCosts(lua_State* L);
 		static int SetUnitTooltip(lua_State* L);
 		static int SetUnitHealth(lua_State* L);
+		static int SetUnitRegenRate(lua_State* L);
+		static int RevertUnitRegenRate(lua_State* L);
 		static int SetUnitMaxHealth(lua_State* L);
 		static int SetUnitStockpile(lua_State* L);
 		static int SetUnitUseWeapons(lua_State* L);

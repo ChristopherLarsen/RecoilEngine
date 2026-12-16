@@ -5,6 +5,7 @@
 
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
+#include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "LuaSyncedCtrl.h"
 #include "Rendering/Units/SupComGhosts.h"
 #include "Lua/SupComIntIndex.h"
@@ -199,6 +200,8 @@ bool LuaSyncedCtrl::PushEntries(lua_State* L)
 	REGISTER_LUA_CFUNC(SetUnitStorage);
 	REGISTER_LUA_CFUNC(SetUnitTooltip);
 	REGISTER_LUA_CFUNC(SetUnitHealth);
+	REGISTER_LUA_CFUNC(SetUnitRegenRate);
+	REGISTER_LUA_CFUNC(RevertUnitRegenRate);
 	REGISTER_LUA_CFUNC(SetUnitMaxHealth);
 	REGISTER_LUA_CFUNC(SetUnitStockpile);
 	REGISTER_LUA_CFUNC(SetUnitUseWeapons);
@@ -2417,6 +2420,34 @@ int LuaSyncedCtrl::SetUnitHealth(lua_State* L)
 	return 0;
 }
 
+
+/***
+ * @function Spring.SetUnitRegenRate
+ * @param unitID UnitID
+ * @param rate number Base health regenerated per second, before idle and veterancy bonuses.
+ */
+int LuaSyncedCtrl::SetUnitRegenRate(lua_State* L)
+{
+	CUnit* unit = ParseUnit(L, __func__, 1);
+	if (unit == nullptr) return 0;
+	const float rate = luaL_checkfloat(L, 2);
+	if (!std::isfinite(rate) || rate < 0.0f) return luaL_error(L, "expected a finite nonnegative regeneration rate");
+	auto& param = unit->modParams[KT1::Core::Lifecycle::REGEN_KEY];
+	param.los = LuaRulesParams::RULESPARAMLOS_PRIVATE;
+	param.value = rate;
+	return 0;
+}
+
+/***
+ * @function Spring.RevertUnitRegenRate
+ * @param unitID UnitID
+ */
+int LuaSyncedCtrl::RevertUnitRegenRate(lua_State* L)
+{
+	if (CUnit* unit = ParseUnit(L, __func__, 1))
+		unit->modParams.erase(KT1::Core::Lifecycle::REGEN_KEY);
+	return 0;
+}
 
 /***
  * @function Spring.SetUnitMaxHealth

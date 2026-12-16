@@ -18,6 +18,7 @@
 #include <cstdarg>
 #include <cstdio>
 
+#include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/FxEvents/FxEvent.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Host/DisplayEvents.h"
@@ -230,7 +231,7 @@ void Commander::Step(int32_t id, CO::Unit& c, int32_t f, float incomeTick, float
 	CUnit* u = Doors::Unit(id);
 	if (u == nullptr || f % static_cast<int32_t>(v.tick) != 0) return;
 	if (u->health < u->maxHealth) {    // CMD-011 R2: no pause after damage
-		const float regen = Doors::ParamOf(*u, "cmd_regen", c.regen);
+		const float regen = KT1::Core::Lifecycle::RegenOverride(u->modParams).value_or(Doors::ParamOf(*u, "cmd_regen", c.regen));
 		Doors::Health(*u, std::min(u->maxHealth, u->health + regen * v.refTick));
 	}
 	const int32_t under = u->pos.y < 0 ? 1 : 0;   // CMD-010 R2

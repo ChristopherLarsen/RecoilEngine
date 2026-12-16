@@ -20,6 +20,7 @@
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Game/KT1/Rules/Carry/CarryGlide.h" // KT1 hook: A13 13-069 boarding glide
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
+#include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/Carry/Attachment.h"
 #include "Scripts/NullUnitScript.h"
 #include "Scripts/UnitScriptFactory.h"
@@ -1174,7 +1175,9 @@ void CUnit::SlowUpdate()
 
 	if (health < maxHealth) {
 		health += (unitDef->idleAutoHeal * (restTime > unitDef->idleTime));
-		health += unitDef->autoHeal;
+		const auto rate = KT1::Core::Lifecycle::RegenOverride(modParams);
+		health += KT1::Core::Lifecycle::SlowRegen(unitDef->autoHeal, rate, UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED,
+			rate && modParams.find("cmd_arriving") != modParams.end());
 		health = std::min(health, maxHealth);
 	}
 

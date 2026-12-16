@@ -38,6 +38,7 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -88,8 +89,10 @@ Def Make(const UnitDef& d) {
 	out.reclaimSpeed = d.canReclaim ? d.reclaimSpeed : 0.0f;
 	out.repairSpeed = d.canRepair ? d.repairSpeed : 0.0f;
 	out.captureSpeed = d.canCapture ? d.captureSpeed : 0.0f;
-	out.autoHeal = d.autoHeal;
-	out.idleAutoHeal = d.idleAutoHeal;
+	// UnitDef stores the amount per slow update. The detail panel labels both rows per second.
+	constexpr float slowSeconds = UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED;
+	out.autoHeal = d.autoHeal / slowSeconds;
+	out.idleAutoHeal = d.idleAutoHeal / slowSeconds;
 	out.transportCapacity = d.transportCapacity;
 	out.options = static_cast<int>(d.buildOptions.size());
 	if (const auto first = d.buildOptions.find(1); first != d.buildOptions.end()) {

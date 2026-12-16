@@ -3,9 +3,28 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include "Game/KT1/Core/Lifecycle/Regen.h"
 #include <cmath>
+#include <map>
+#include <string>
 
 using namespace KT1::Core::Lifecycle;
+
+KT1_CASE("LIFE-REGEN", "02-095: per-second rates persist until reverted and commanders never heal twice") {
+	struct Param { std::variant<bool, float> value; };
+	std::map<std::string, Param> params;
+	const auto slow = [&](bool commander) { return SlowRegen(7, RegenOverride(params), 0.5f, commander); };
+	KT1_CHECK_EQ(slow(false), 7.0f);
+	params[REGEN_KEY].value = 0.0f;
+	KT1_CHECK_EQ(slow(false), 0.0f);
+	params[REGEN_KEY].value = 24.0f;
+	KT1_CHECK_EQ(slow(false), 12.0f);
+	KT1_CHECK_EQ(slow(true), 0.0f);
+	KT1_CHECK_EQ(RegenOverride(params).value_or(13.0f), 24.0f);
+	params.erase(REGEN_KEY);
+	KT1_CHECK_EQ(slow(false), 7.0f);
+	KT1_CHECK_EQ(RegenOverride(params).value_or(13.0f), 13.0f);
+}
 
 KT1_CASE("LIFE-SITE-SLOPE", "02-120: a single cell samples two edges and larger sites average opposite angles") {
 	const auto angle = [](float rise, float run) { return std::atan2(rise, run); };
