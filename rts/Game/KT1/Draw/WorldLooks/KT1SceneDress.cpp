@@ -20,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 #include "LookConfig.h"
 
@@ -31,6 +32,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Rules/Common/MapOverlay.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainView.h"
 #include "Rendering/GL/myGL.h"
 
 namespace KT1 {
@@ -44,7 +46,7 @@ constexpr float PAD_ALPHA = 0.38f;        // DESIGN
 constexpr int PAD_CELLS = 4;              // DESIGN: tarmac mesh cells per side, so it follows the ground
 constexpr float LIFT = 0.8f;              // DESIGN: elmos above the ground
 constexpr float CLUTTER_CELL = 48.0f;     // DESIGN: one clutter spot per cell at most, elmos
-constexpr float CLUTTER_RADIUS = 900.0f;  // DESIGN: around the point the camera looks at
+constexpr float CLUTTER_RADIUS = 900.0f;  // DESIGN: distance from the camera, in elmos
 constexpr float CLUTTER_ZOOM = 2200.0f;   // DESIGN: no clutter when zoomed farther than this
 constexpr float CLUTTER_STEEP = 6.0f;     // DESIGN: height change over CLUTTER_PROBE that reads as too steep
 constexpr float CLUTTER_PROBE = 8.0f;     // DESIGN
@@ -54,7 +56,7 @@ constexpr float GLOW_PULSE = 0.15f;       // DESIGN: share of the alpha that pul
 constexpr float GLOW_RATE = 0.06f;        // DESIGN: radians per sim step
 constexpr int GLOW_SIDES = 32;            // DESIGN
 constexpr float WALL_HEIGHT = 220.0f;     // DESIGN: elmos above the ground
-constexpr float WALL_STEP = 128.0f;       // DESIGN: segment length
+constexpr float WALL_STEP = SQUARE;       // sample every map square along the boundary
 constexpr float WALL_ALPHA = 0.35f;       // DESIGN
 constexpr int RAY_STEPS = 24;             // DESIGN: ground samples between the camera and a unit
 constexpr float RAY_CLEAR = 4.0f;         // DESIGN: elmos of ground above the ray that count as hiding
@@ -122,7 +124,7 @@ public:
 		if (ctx.phase == DrawPhase::WorldPreUnit) {
 			glEnable(GL_POLYGON_OFFSET_FILL);
 			glPolygonOffset(-2.0f, -2.0f);   // DESIGN: pulled over the ground
-			if (tarmacs) Tarmacs(ctx);
+			if (tarmacs || clutter) Tarmacs(ctx);
 			if (clutter) Clutter(ctx);
 			Glow(ctx);
 		} else if (ctx.phase == DrawPhase::World) {
@@ -134,10 +136,10 @@ public:
 		}
 		glPopAttrib();
 	}
-	void Kill() override { pads.clear(); }
+	void Kill() override { pads.clear(); sites.clear(); }
 
 private:
-	struct Pad { float halfX = 0, halfZ = 0; Tint tint{}; };   // halfX 0: no tarmac
+	struct Pad { float halfX = 0, halfZ = 0; Tint tint{}; bool plated = false; };   // halfX 0: no structure
 
 	const Pad& PadOf(const DrawView& view, int defId) {
 		const auto it = pads.find(defId);
@@ -145,7 +147,8 @@ private:
 		Pad pad;
 		UnitDefView def;
 		// A building decal owns the whole pad, including its zoom fade. Keep the flat fallback for unplated sites only.
-		if (view.UnitDefInfo(defId, def) && def.immobile && !def.canFly && !HudSites::HasBuildingPlate(defId)) {
+		if (view.UnitDefInfo(defId, def) && def.immobile && !def.canFly) {
+			pad.plated = HudSites::HasBuildingPlate(defId);
 			pad.halfX = def.xsize * SQUARE * HALF * PAD_SCALE;
 			pad.halfZ = def.zsize * SQUARE * HALF * PAD_SCALE;
 			std::string_view code;
@@ -157,13 +160,18 @@ private:
 	static void OnGround(const DrawView& view, float x, float z) { glVertex3f(x, std::max(view.GroundHeight(x, z), 0.0f) + LIFT, z); }
 
 	void Tarmacs(const DrawContext& ctx) {
+		sites.clear();
 		UnitStatus unit;
 		for (const int id: ctx.view.UnitIds()) {
 			if (!ctx.view.Status(id, unit) || !unit.inLos) continue;
-			const Pad& pad = PadOf(ctx.view, unit.defId);
+			Pad pad = PadOf(ctx.view, unit.defId);
 			if (pad.halfX <= 0.0f) continue;
+			if (unit.hasFront && std::abs(unit.front.x) > std::abs(unit.front.z)) std::swap(pad.halfX, pad.halfZ);
 			const float x = unit.drawPos.x, z = unit.drawPos.z;
 			if (Wet(ctx.view, x, z) || !HudMarks::InView(x, unit.drawPos.y, z, std::max(pad.halfX, pad.halfZ))) continue;
+			// Clear clutter on plated sites too, without exposing hidden structures.
+			if (clutter) sites.push_back({x, z, pad.halfX, pad.halfZ});
+			if (!tarmacs || pad.plated) continue;
 			glColor4f(pad.tint.r, pad.tint.g, pad.tint.b, PAD_ALPHA);
 			const float dx = 2.0f * pad.halfX / PAD_CELLS, dz = 2.0f * pad.halfZ / PAD_CELLS;   // DESIGN: whole width
 			glBegin(GL_QUADS);
@@ -184,24 +192,29 @@ private:
 	void Clutter(const DrawContext& ctx) {
 		const float zoom = ctx.facts.ZoomDist();
 		const auto& cam = ctx.facts.Camera();
-		if (zoom <= 0.0f || zoom > CLUTTER_ZOOM || cam.forward.y >= 0.0f) return;
-		const float reach = (cam.pos.y - ctx.view.GroundHeight(cam.pos.x, cam.pos.z)) / -cam.forward.y;
-		const float3 focus = cam.pos + cam.forward * std::max(reach, 0.0f);
+		if (zoom <= 0.0f || zoom > CLUTTER_ZOOM) return;
 		const auto map = HudMarks::Map();
-		const int x0 = static_cast<int>(std::max(focus.x - CLUTTER_RADIUS, 0.0f) / CLUTTER_CELL);
-		const int x1 = static_cast<int>(std::min(focus.x + CLUTTER_RADIUS, map.x - CLUTTER_CELL) / CLUTTER_CELL);
-		const int z0 = static_cast<int>(std::max(focus.z - CLUTTER_RADIUS, 0.0f) / CLUTTER_CELL);
-		const int z1 = static_cast<int>(std::min(focus.z + CLUTTER_RADIUS, map.z - CLUTTER_CELL) / CLUTTER_CELL);
+		const auto xs = Core::TerrainView::Cells(cam.pos.x, CLUTTER_RADIUS, map.x, CLUTTER_CELL);
+		const auto zs = Core::TerrainView::Cells(cam.pos.z, CLUTTER_RADIUS, map.z, CLUTTER_CELL);
 		glDisable(GL_POLYGON_OFFSET_FILL);
 		glBegin(GL_TRIANGLES);
-		for (int cx = x0; cx <= x1; ++cx) {
-			for (int cz = z0; cz <= z1; ++cz) {
+		for (int cx = xs.first; cx <= xs.last; ++cx) {
+			for (int cz = zs.first; cz <= zs.last; ++cz) {
 				const uint32_t h = Hash(cx, cz);
 				if ((h & 3u) != 0u) continue;   // DESIGN: one cell in four holds something
 				const float x = (cx + Unit01(h, 8)) * CLUTTER_CELL, z = (cz + Unit01(h, 16)) * CLUTTER_CELL;   // DESIGN: bytes
-				const float y = ctx.view.GroundHeight(x, z);
-				if (y <= 0.0f || std::fabs(ctx.view.GroundHeight(x + CLUTTER_PROBE, z) - y) > CLUTTER_STEEP) continue;
 				const float size = CLUTTER_SIZE * (HALF + Unit01(h, 24));   // DESIGN
+				if (x < size || z < size || x + size >= map.x || z + size >= map.z) continue;
+				const float y = ctx.view.GroundHeight(x, z);
+				if (y <= 0.0f || !Core::TerrainView::InRadius(x - cam.pos.x, y - cam.pos.y, z - cam.pos.z, CLUTTER_RADIUS)
+					|| !HudMarks::InView(x, y, z, size * 2.0f)) continue;
+				const auto gentle = [&](float dx, float dz) {
+					const float sampled = ctx.view.GroundHeight(x + dx, z + dz);
+					return sampled > 0.0f && std::fabs(sampled - y) <= CLUTTER_STEEP;
+				};
+				if (!gentle(CLUTTER_PROBE, 0) || !gentle(-CLUTTER_PROBE, 0)
+					|| !gentle(0, CLUTTER_PROBE) || !gentle(0, -CLUTTER_PROBE)) continue;
+				if (std::any_of(sites.begin(), sites.end(), [&](const auto& site) { return site.Covers(x, z, size); })) continue;
 				const float shade = 0.18f + 0.12f * Unit01(h, 4);           // DESIGN
 				const bool tuft = (h & 4u) != 0u;                           // DESIGN: half tufts, half stones
 				const Tint base = tuft ? Tint{shade, shade * 1.35f, shade * 0.7f} : Tint{shade * 1.15f, shade * 1.1f, shade};   // DESIGN
@@ -343,10 +356,12 @@ private:
 	void Wall(const DrawContext& ctx) {
 		const auto& bounds = Core::TerrainTypes::PathBounds();
 		if (!bounds.bounded) return;
+		const auto map = HudMarks::Map();
+		if (!Core::TerrainView::Inset(bounds.x0, bounds.z0, bounds.x1, bounds.z1, map.x, map.z)) return;
 		const float p[] = {bounds.x0, bounds.z0, bounds.x1, bounds.z1};
 		const auto side = [&](float ax, float az, float bx, float bz) {
 			const float length = std::hypot(bx - ax, bz - az);
-			const int n = std::max(static_cast<int>(length / WALL_STEP), 1);
+			const int n = std::max(static_cast<int>(std::ceil(length / WALL_STEP)), 1);
 			glBegin(GL_QUAD_STRIP);
 			for (int i = 0; i <= n; ++i) {
 				const float x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n;
@@ -365,6 +380,7 @@ private:
 	}
 
 	std::unordered_map<int, Pad> pads;
+	std::vector<Core::TerrainView::Site> sites;
 	bool tarmacs = true, clutter = true, ghosts = true, econ = false;
 	int econRead = -1;
 };

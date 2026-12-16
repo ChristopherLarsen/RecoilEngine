@@ -18,6 +18,7 @@
 #include "LookConfig.h"
 
 #include "Game/KT1/Draw/FxCommon/FxRender.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainView.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -97,7 +98,9 @@ private:
 	}
 	void Poll() {
 		const int a = Looks::SettingOn("KardashevFxAtmosphere", true), w = Looks::SettingOn("KardashevFxWater", true);
-		if (a != atmosphere) {
+		const bool requestFog = Looks::SettingOn("KardashevDistanceFog", false);
+		if (a != atmosphere || requestFog != distanceFog) {
+			distanceFog = requestFog;
 			atmosphere = a;
 			SetAtmosphere(a == 1);
 		}
@@ -128,8 +131,7 @@ private:
 	// set every frame: the focus and the far plane move with the zoom.
 	void Fog() const {
 		// TER-008 v8 R8 (owner 2026-12-05: "Use TER-008"): no distance fog unless KardashevDistanceFog is set (RND-002 v7 R6, a reference fact)
-		if (!Looks::SettingOn("KardashevDistanceFog", false)) return;
-		if (distFog.endElmos <= 0.0f || distFog.slope <= 0.0f || atmosphere != 1) return;
+		if (!Core::TerrainView::FogEnabled(atmosphere == 1, distanceFog, distFog.endElmos, distFog.slope)) return;
 		const auto& sky = ISky::GetSky();
 		const float farPlane = camera != nullptr ? camera->GetFarPlaneDist() : 0.0f;
 		if (sky == nullptr || farPlane <= 0.0f) return;
@@ -165,7 +167,6 @@ private:
 				const auto end = Numbers(*b, "fog_end_elmos"), curve = Numbers(*table, "fog_curve");   // slope, cap, onset, water lead (elmos)
 				if (end.size() == 1 && curve.size() == 4 && end[0] > 0.0f && curve[0] > 0.0f) {
 					distFog = {end[0], curve[0], curve[1], curve[2], curve[3]};
-					want.fogStart = 0.0f;
 				}
 				if (tint.size() == 3) want.sky = {own.sky.x * tint[0], own.sky.y * tint[1], own.sky.z * tint[2]};   // DESIGN: r, g, b
 			}
@@ -174,7 +175,9 @@ private:
 		sky->skyColor = want.sky;
 		sky->fogStart = want.fogStart;
 		sky->fogEnd = want.fogEnd;
-		globalRendering->drawFog = want.fogStart <= 0.99f;   // as CSkyBox sets it at load
+		// A biome may supply a distance curve even while fog is disabled.
+		// Clear legacy fog together with the shader cap when turning it off.
+		globalRendering->drawFog = Core::TerrainView::FogEnabled(on, distanceFog, distFog.endElmos, distFog.slope);
 		sky->SetUpdated();
 	}
 	static int Level(const char* key) {
@@ -218,7 +221,7 @@ private:
 	DistFog distFog;
 	spring_time polled, drawnAt;
 	int atmosphere = -1, water = -1, scanIn = 0, cap = 0;
-	bool skyOn = true;
+	bool skyOn = true, distanceFog = false;
 	bool started = false, drawable = false, decals = true;
 };
 
