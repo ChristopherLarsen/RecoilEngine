@@ -72,7 +72,7 @@ private:
 		o.volume = s.onScreen ? 1.0f : tactical ? TACTICAL_FAR : STRATEGIC_FAR;
 		o.seen = true;
 		o.flat = !s.onScreen;
-		if (s.variant == "commander" && s.defId >= 0) who = {0, s.defId, s.team, at};
+		if (s.variant == "commander" && s.defId >= 0) who = {-1, s.defId, s.team, at};
 		else {
 			o.at = at;
 			o.variant = tactical ? "big" : "structure";

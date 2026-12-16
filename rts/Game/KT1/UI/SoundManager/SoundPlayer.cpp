@@ -158,7 +158,7 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 
 	int def = subject.def, team = subject.team;
 	std::optional<At> at = subject.at;
-	if (subject.unit != 0) {
+	if (subject.unit >= 0) {
 		const auto unit = SoundReads::Unit(subject.unit);
 		if (!unit || unit->def == 0) return Drop(event, "no_unit", ch);
 		// A remembered radar contact can have a known definition over visible terrain.
@@ -182,7 +182,7 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 
 	if (ev.ownerOnly && team >= 0 && team != HudMatch::MyTeam()) return Drop(event, "not_owner", ch);
 	if (ev.los && at && !o.seen && !Visible(*at, team)) return Drop(event, "los", ch);
-	const std::string unitKey = subject.unit != 0 ? event + std::to_string(subject.unit) : std::string();
+	const std::string unitKey = subject.unit >= 0 ? event + std::to_string(subject.unit) : std::string();
 	const Audio::PlaybackRate rate{ev.rate, ev.unitRate};
 	switch (limits.CheckRate(event, View(unitKey), rate, now)) {
 		case Audio::RateCheck::Event: return Drop(event, "rate", ch);

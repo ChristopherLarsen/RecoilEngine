@@ -20,8 +20,8 @@ namespace KT1::Cues {
 
 // at the unit's position, for those who may see it. False: no live unit, or over the cue limit (counted).
 bool Raise(std::string_view cue, int unitId, std::string_view variant = {});
-// at a point; team: whose cue it is, 0 as Lua's nil
-bool RaiseAt(std::string_view cue, const float3& pos, int team = 0, std::string_view variant = {});
+// at a point; negative team means no owner, so listeners need sight of the location
+bool RaiseAt(std::string_view cue, const float3& pos, int team = -1, std::string_view variant = {});
 // an alert for one ally team, of the kind's own severity and without a position
 void Alert(std::string_view kind, int allyTeam);
 void AlertAt(std::string_view kind, std::string_view severity, float x, float z, int allyTeam);

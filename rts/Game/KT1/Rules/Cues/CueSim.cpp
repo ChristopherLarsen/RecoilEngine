@@ -86,7 +86,7 @@ CueClient* client = nullptr;
 // one answer per value the manager reads (snd_events answers the same names): x under the cue's own name
 void CheckCue(const std::string& cue, const Subject& s) {
 	const auto answer = [&s](const std::string& what, float value) {
-		Check::Native(NAME, what.c_str(), s.unit, CheckKeyOf(s.pos.x), CheckKeyOf(s.pos.z), value);
+		Check::Native(NAME, what.c_str(), Core::Cues::LogUnit(s.unit), CheckKeyOf(s.pos.x), CheckKeyOf(s.pos.z), value);
 	};
 	answer(cue, s.pos.x);
 	answer(cue + "/y", s.pos.y);
@@ -502,7 +502,7 @@ void CueSim::Impact(int weaponDef, const CUnit* owner, const float3& pos, bool h
 		}
 	}
 	Subject s;                          // an impact is at a point: no unit, no def
-	s.team = owner == nullptr ? 0 : owner->team;
+	s.team = owner == nullptr ? -1 : owner->team;
 	s.weapon = weaponDef;
 	s.pos = pos;
 	Trigger("Explosion", s, {}, wd->name);
@@ -546,7 +546,7 @@ bool CueSim::Send(std::string_view cue, const Subject& subject) {
 
 void CueSim::Emit(std::string_view cue, const Subject& s) {
 	const float pos[3] = {s.pos.x, s.pos.y, s.pos.z};
-	Cue::Log(state, s.unit, Cue::CueId(state, cue), pos);
+	Cue::Log(state, Cue::LogUnit(s.unit), Cue::CueId(state, cue), pos);
 	if (check) {
 		// keyed by unit and place: one step holds many impacts, and one unit many shots
 		CheckCue(std::string(cue), s);

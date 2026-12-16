@@ -25,7 +25,7 @@ namespace C = Audio::Rules;
 using SoundReads::At;
 
 struct Subject {
-	int unit = 0;                          // 0: none
+	int unit = -1;                         // negative: none
 	int def = 0, team = -1;                // of a point
 	std::optional<At> at;
 };

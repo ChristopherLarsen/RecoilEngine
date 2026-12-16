@@ -28,9 +28,9 @@ constexpr float CHECK_GRID = 256.0f;
 
 // what a cue is about
 struct Subject {
-	int unit = 0;                     // 0: a point
+	int unit = -1;                    // negative: a point
 	int def = 0;
-	int team = 0;
+	int team = -1;
 	int weapon = 0;                   // the weapon def of a fire or impact cue
 	float3 pos;
 	std::string_view variant;

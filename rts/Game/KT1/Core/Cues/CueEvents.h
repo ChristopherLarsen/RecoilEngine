@@ -27,12 +27,17 @@ template<size_t N> inline void SetName(char (&field)[N], std::string_view name) 
 	field[n] = 0;
 }
 
+// Zero is a live unit and a live army. Only the historical log and comparison
+// keys use zero for point events, never the viewer's playback path.
+constexpr int32_t LogUnit(int32_t unit) { return unit < 0 ? 0 : unit; }
+
 // one cue at a unit or a point
 struct CueEvent {
 	static constexpr int32_t TYPE = Core::DisplayRange::FRAME + 0;
-	int32_t unit = 0;                  // 0: a cue at a point
+	int32_t unit = -1;                 // negative: a cue at a point
 	int32_t def = 0;                   // the unit's def; 0: none
-	int32_t team = 0;
+	int32_t team = -1;
+	bool HasUnit() const { return unit >= 0; }
 	int32_t weapon = 0;                // the weapon def of a fire or impact cue; 0: none
 	float pos[3] = {0.0f, 0.0f, 0.0f};
 	char cue[CUE_TEXT] = {0};
@@ -44,6 +49,7 @@ struct CueAlertEvent {
 	static constexpr int32_t TYPE = Core::DisplayRange::FRAME + 1;
 	int32_t allyTeam = 0;
 	float x = 0.0f, z = 0.0f;          // 0, 0: no position
+	bool HasPosition() const { return x != 0.0f || z != 0.0f; }
 	char kind[CUE_TEXT] = {0};
 	char severity[SEVERITY_TEXT] = {0};   // empty: the kind's own
 };

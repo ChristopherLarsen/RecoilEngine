@@ -2,12 +2,25 @@
 // KT1 sound cues (LUA-FREE D10): the rules snd_events held, at 30 and 10 sim steps per second.
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Cues/CueEvents.h"
 #include "Game/KT1/Core/Cues/CueState.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::Cues;
 using KT1::Core::Rate;
 using KT1::Core::TeamRelation;
+
+KT1_CASE("CUES-ORIGIN", "ownerless points, unit zero and map-edge alerts keep distinct playback identities") {
+	CueEvent event;
+	KT1_CHECK(!event.HasUnit() && event.team < 0 && LogUnit(event.unit) == 0);
+	event.unit = 0;
+	event.team = 0;
+	KT1_CHECK(event.HasUnit() && LogUnit(event.unit) == 0 && LogUnit(42) == 42);
+	CueAlertEvent alert;
+	KT1_CHECK(!alert.HasPosition());
+	alert.z = 80.0f;
+	KT1_CHECK(alert.HasPosition());
+}
 
 namespace {
 

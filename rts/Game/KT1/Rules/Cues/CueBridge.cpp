@@ -46,7 +46,7 @@ int LRaise(lua_State* L) {
 }
 
 int LRaiseAt(lua_State* L) {
-	const bool sent = Synced(L) && Cues::RaiseAt(Text(L, 1), Point(L, 2), luaL_optint(L, 5, 0), Text(L, 6));   // DESIGN: Lua argument places
+	const bool sent = Synced(L) && Cues::RaiseAt(Text(L, 1), Point(L, 2), luaL_optint(L, 5, -1), Text(L, 6));   // DESIGN: Lua argument places
 	lua_pushboolean(L, sent);
 	return 1;
 }

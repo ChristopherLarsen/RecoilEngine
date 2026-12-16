@@ -81,7 +81,7 @@ public:
 			const auto facts = SoundReads::Weapon(e.weapon);
 			o.variant = C::WeaponVariant(e.weapon > 0 && facts ? &*facts : nullptr);
 		}
-		if (e.unit != 0) {
+		if (e.HasUnit()) {
 			if (event == "move_start") loops[e.unit] = player.Now() + C::LOOP_DELAY;
 			else if (event == "move_stop") loops.erase(e.unit);
 			else if (event == "barrel_start") barrelLoops[e.unit] = {player.Now() + C::LOOP_DELAY, o.variant};   // port 23-007: the tracking loop, its variant remembered for its passes
@@ -90,8 +90,8 @@ public:
 		o.at = At{e.pos[0], e.pos[1], e.pos[2]};   // DESIGN: x, y, z
 		Subject s;
 		// A removed source is not a map point. Player rechecks the viewer's access.
-		if (e.unit != 0) s.unit = e.unit;
-		else s = {0, e.def, e.team, o.at};
+		if (e.HasUnit()) s.unit = e.unit;
+		else s = {-1, e.def, e.team, o.at};
 		player.Play(event, s, o);
 	}
 	void Loop(const Core::Cues::CueLoopEvent& e) override {
@@ -109,7 +109,7 @@ public:
 		if (!M::FullView() && e.allyTeam != M::MyAllyTeam()) return;
 		Audio::AlertRequest r{e.kind, {}, {}};
 		if (e.severity[0] != 0) r.severity = e.severity;
-		if (e.x != 0.0f) r.position = Audio::AlertPosition{e.x, e.z};
+		if (e.HasPosition()) r.position = Audio::AlertPosition{e.x, e.z};
 		Request(r);
 	}
 
@@ -274,7 +274,8 @@ private:
 		Options o;
 		std::optional<At> at;
 		if (!ArgNil(X) && !ArgNil(Z)) at = At{ArgNumber(X), ArgNumber(Y), ArgNumber(Z)};
-		s.unit = static_cast<int>(ArgNumber(UNIT));
+		const int legacyUnit = static_cast<int>(ArgNumber(UNIT));
+		if (legacyUnit > 0) s.unit = legacyUnit;   // the Lua API reserves zero for a point
 		s.def = static_cast<int>(ArgNumber(DEF));
 		s.team = ArgNil(TEAM) ? -1 : static_cast<int>(ArgNumber(TEAM));
 		s.at = at;
@@ -299,7 +300,7 @@ private:
 		const auto* d = U::Find(def);
 		if ((blastOwnsCommanders && d != nullptr && d->CommandUnit()) || Sounds::RemovedWithoutBlast(unit)) return;
 		// (recheck 02-080 #3) PARITY: Unit.lua plays the killed cue for every death, finished or not; only the animation is gated
-		if (facts && facts->inSight) player.Play("death", {0, facts->def, facts->team, facts->at});
+		if (facts && facts->inSight) player.Play("death", {-1, facts->def, facts->team, facts->at});
 	}
 	void Selected() {
 		Core::HudSelect::Units own;
