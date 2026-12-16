@@ -647,7 +647,12 @@ void CMobileCAI::ExecuteFight(Command& c)
 		// condition, but is actually updated correctly if you click somewhere
 		// outside the area close to the line (for a new command).
 		commandPos1 = ClosestPointOnLine(commandPos1, commandPos2, owner->pos);
-		if ((owner->pos - commandPos1).SqLength2D() > (96 * 96)) {
+		// ORD-004 R8: after a diversion the unit can be far from the route.
+		// Re-anchoring a resumed patrol leg at that position lets it leave
+		// again immediately, even when it just reached the return limit.
+		// FinishCommand resets inCommand even though the queued leg keeps its endpoint.
+		const bool resumingPatrol = c.IsInternalOrder() && c.GetPos(0) == commandPos2 && KT1OnPatrol(commandQue);
+		if (!resumingPatrol && (owner->pos - commandPos1).SqLength2D() > (96 * 96)) {
 			commandPos1 = owner->pos;
 		}
 	}
