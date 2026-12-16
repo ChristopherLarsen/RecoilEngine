@@ -261,7 +261,7 @@ int32_t Silo::Allow(int32_t id, int32_t /*def*/, int32_t cmd, const std::vector<
 		const CUnit* u = Unit(id);
 		if (!silo || p.empty() || u == nullptr) return REFUSE_LAUNCH;
 		const Def& d = state.Of(it->second.def);
-		if ((cmd == CMD_TACTICAL) != (d.kind == static_cast<int32_t>(SI::Kind::Tactical))) return REFUSE_LAUNCH;
+		if (SI::ManualKind(d) != (cmd == CMD_TACTICAL ? SI::Kind::Tactical : SI::Kind::Strategic)) return REFUSE_LAUNCH;
 		if (u->beingBuilt) return REFUSE_LAUNCH;
 		// SPC-004 v4 R6 (queued behind a move: measured on a mobile launcher) and UI-153 v10 R2 (a queued launch has its waypoint): a
 		// launch queued behind other orders stands in the queue on every launcher and is carried out in Fallback when it reaches the front
@@ -276,10 +276,7 @@ int32_t Silo::Allow(int32_t id, int32_t /*def*/, int32_t cmd, const std::vector<
 			default: return YES;
 		}
 	}
-	if (cmd == CMD_STOP && silo) {                                            // PARITY: stop pauses; the missile in progress keeps its work
-		it->second.automatic = false;
-		return STOPPED;
-	}
+	if (cmd == CMD_STOP && state.Stop(id)) return STOPPED;   // 17-215: keep stored and partial work, discard queue timing
 	if (cmd != CMD_BUILD) return YES;
 	if (!silo) return REFUSE_BUILD;
 	it->second.automatic = p.empty() || p[0] != 0;
@@ -291,6 +288,12 @@ void Silo::Fallback(int32_t id, int32_t cmd, const std::vector<float>& p, int32_
 	refuse = 0;
 	const auto it = state.silos.find(id);
 	if (it == state.silos.end()) return;
+	// Inserted orders can reach the front without passing Allow individually.
+	if (p.empty() || SI::ManualKind(state.Of(it->second.def)) != (cmd == CMD_TACTICAL ? SI::Kind::Tactical : SI::Kind::Strategic)) {
+		state.queuedAt.erase(id);
+		refuse = REFUSE_LAUNCH;
+		return;
+	}
 	const int32_t f = gs->GetLuaSimFrame();
 	auto q = state.queuedAt.find(id);
 	if (q == state.queuedAt.end() || q->second.tag != tag) q = state.queuedAt.insert_or_assign(id, SI::Queued{tag, f}).first;
@@ -325,7 +328,7 @@ void Silo::Fallback(int32_t id, int32_t cmd, const std::vector<float>& p, int32_
 bool Silo::Target(const std::vector<float>& p, float& x, float& z) const {
 	if (p.size() > 2) { x = p[0]; z = p[2]; return true; }   // DESIGN: x, y, z
 	const CUnit* t = p.empty() ? nullptr : Unit(static_cast<int32_t>(p[0]));
-	if (t == nullptr) return false;
+	if (t == nullptr || t->isDead) return false;
 	x = t->pos.x; z = t->pos.z;
 	return true;
 }
@@ -336,7 +339,7 @@ SI::FireAt Silo::Plan(int32_t id, const std::vector<float>& p, bool& inBand) con
 	const auto it = state.silos.find(id);
 	const CUnit* u = Unit(id);
 	float tx = 0, tz = 0;
-	if (it == state.silos.end() || u == nullptr || !Target(p, tx, tz)) return SI::FireAt::Fire;   // Order handles a lost target as before
+	if (it == state.silos.end() || u == nullptr || u->isDead || u->beingBuilt || !Target(p, tx, tz)) return SI::FireAt::Fail;
 	const Def& d = state.Of(it->second.def);
 	const float dist = SI::Dist(u->pos.x, u->pos.z, tx, tz) / MU;
 	inBand = dist >= d.rmin - SI::EPS && dist <= d.rmax + SI::EPS;

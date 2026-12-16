@@ -59,6 +59,15 @@ struct Def {
 			abmDamage, prjHealth, splitDamage, splitRadius, zigMu);
 	}
 };
+// Both the button and scripted orders use the same capability. In
+// particular, an automatic-only store is not a strategic order source.
+inline std::optional<Kind> ManualKind(const Def& d) {
+	if (!d.silo || !d.manual) return std::nullopt;
+	if (d.kind == static_cast<int32_t>(Kind::Tactical)) return Kind::Tactical;
+	if (d.kind == static_cast<int32_t>(Kind::Strategic)) return Kind::Strategic;
+	return std::nullopt;
+}
+
 // the engine-wide values (gamedata/spc_core.lua V.engine)
 struct Values {
 	float tacticalDelay = 0, strategicDelay = 0, tacticalSpeed = 1, strategicSpeed = 1, timeFactor = 1, spread = 0, margin = 0,
@@ -142,6 +151,13 @@ struct State {
 	int32_t nextMissile = 1, nextIcpt = 1, nextAsk = 1, nextSerial = 1;
 	template<class A> void Walk(A& a) {
 		a(defs, values, silos, queuedAt, all, missiles, allIcpt, interceptors, waves, redirectReady, asks, nextMissile, nextIcpt, nextAsk, nextSerial);
+	}
+	bool Stop(int32_t id) {
+		const auto it = silos.find(id);
+		if (it == silos.end()) return false;
+		queuedAt.erase(id);
+		it->second.automatic = false;
+		return true;
 	}
 	const Def& Of(int32_t def) const;
 	void Purge(int32_t frame);   // forgets what ended before the step before and nothing follows any more

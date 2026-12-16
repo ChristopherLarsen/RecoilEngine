@@ -171,11 +171,13 @@ void Silo::RunPass(const std::string&, int frame) {
 }
 
 void Silo::Buttons(CUnit& u, const SI::Def& d) {
-	if (d.manual) {
-		const bool tactical = d.kind == static_cast<int32_t>(SI::Kind::Tactical);
+	if (const auto kind = SI::ManualKind(d)) {
+		const bool tactical = *kind == SI::Kind::Tactical;
 		SCommandDescription c;
 		c.id = tactical ? CMD_TACTICAL : CMD_STRATEGIC;
-		c.type = CMDTYPE_ICON_UNIT_OR_MAP;
+		// 17-231: capture the clicked ground position before a queued order
+		// can follow a moving entity. Tactical retains SPC-013 R4.
+		c.type = tactical ? CMDTYPE_ICON_UNIT_OR_MAP : CMDTYPE_ICON_MAP;
 		c.name = tactical ? "Launch tactical missile" : "Launch strategic missile";
 		c.action = tactical ? "missilelaunch" : "strategiclaunch";
 		c.mouseicon = "Attack";
@@ -222,7 +224,12 @@ int Silo::PassCallIn(const std::string&, const std::string& callin, lua_State* L
 		Launched o;
 		bool remove = false;
 		int32_t refuse = 0;
+		const auto it = state.silos.find(unit);
+		const bool wasPaused = it != state.silos.end() && !it->second.automatic;
 		Fallback(unit, cmd, PassDoors::Numbers(L, first + 4), lua_toint(L, first + 6), remove, refuse, o);   // DESIGN: the call-in's arguments
+		// A queued order without stock can restart previously paused work.
+		if (wasPaused && it->second.automatic)
+			if (CUnit* u = Doors::Unit(unit)) ShowSwitch(*u, true);
 		Ping(o);
 		Refused(unit, refuse);
 		return Yes(L, true) + Yes(L, remove);
