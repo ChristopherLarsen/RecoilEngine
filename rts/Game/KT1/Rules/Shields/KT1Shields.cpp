@@ -337,6 +337,7 @@ private:
 		else
 			in.active = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Shield) ?
 				Toggles::Working(u->id, Core::Toggles::Cap::Shield) : u->activated;
+		in.active = in.active && !u->beingBuilt && !u->isDead;
 		in.carried = u->GetTransporter() != nullptr;
 		in.upkeepRequested = d.upkeep > 0 || d.paidUpkeep;
 		if (in.active && !in.carried && in.upkeepRequested) {
@@ -396,10 +397,14 @@ private:
 	}
 	static int32_t IdOr(lua_State* L, int i) { return lua_isnumber(L, i) ? lua_toint(L, i) : NONE; }
 
+	void RegisterShield(int unit, int def) {
+		const CUnit* u = unitHandler.GetUnit(unit);
+		state.UnitCreated(unit, def, u != nullptr && u->beingBuilt);
+	}
 	static int LUnitCreated(lua_State* L) {
 		if (ShieldsRule* r = Self(L)) {
 			r->look.erase(luaL_checkint(L, 1));   // an id that is reused starts without the last unit's look events
-			r->state.UnitCreated(luaL_checkint(L, 1), luaL_checkint(L, 2));
+			r->RegisterShield(luaL_checkint(L, 1), luaL_checkint(L, 2));
 			if (r->state.Find(luaL_checkint(L, 1)) != nullptr) AddButton(luaL_checkint(L, 1));
 		}
 		return 0;
@@ -420,7 +425,7 @@ private:
 	static int LAdopt(lua_State* L) {
 		ShieldsRule* r = Self(L);
 		const int unit = luaL_checkint(L, 1);
-		if (r != nullptr && r->state.Find(unit) == nullptr) r->state.UnitCreated(unit, luaL_checkint(L, 2));
+		if (r != nullptr && r->state.Find(unit) == nullptr) r->RegisterShield(unit, luaL_checkint(L, 2));
 		return 0;
 	}
 

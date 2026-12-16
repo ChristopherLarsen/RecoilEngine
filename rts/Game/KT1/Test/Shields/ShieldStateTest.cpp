@@ -172,7 +172,10 @@ KT1_CASE("SHD-STATE", "CMB-009 R7, R8, R10: off and carried drop it; back after 
 	in.powerFraction = 0;
 	KT1_CHECK(StepShield(s, sh, 200, in) & static_cast<uint8_t>(StepEvent::DecayStart));
 	KT1_CHECK_EQ(sh.decaying, 350);
-	for (int32_t f = 201; f <= 350 && sh.up; ++f) StepShield(s, sh, f, in);
+	KT1_CHECK(sh.health == 1000);
+	for (int32_t f = 201; f < 350; ++f) StepShield(s, sh, f, in);
+	KT1_CHECK(sh.up && sh.health > 0);
+	StepShield(s, sh, 350, in);
 	KT1_CHECK(!sh.up && sh.reason == Reason::Drained && sh.shortage);
 	in.powerFraction = 1;
 	in.returnLevel = false;
@@ -182,6 +185,95 @@ KT1_CASE("SHD-STATE", "CMB-009 R7, R8, R10: off and carried drop it; back after 
 	StepShield(s, sh, 401, in);
 	KT1_CHECK(!sh.shortage);
 	KT1_CHECK_EQ(sh.upAt, 401 + 180);
+	StepShield(s, sh, 581, in);
+	KT1_CHECK(sh.up && sh.health == 0);
+	StepShield(s, sh, 582, in);
+	KT1_CHECK(sh.health == 1);
+}
+
+KT1_CASE("SHD-INITIAL-STATE", "08-036/043: no protection before completion or installation of the required upgrade") {
+	ShieldState s = Make();
+	s.defs[PERSONAL].byUpgrade = true;
+	s.UnitCreated(5, BUBBLE, true);
+	s.UnitCreated(6, PERSONAL);
+	for (const int unit: {5, 6}) {
+		Shield& sh = *s.Find(unit);
+		KT1_CHECK(!sh.up && sh.wantOn);
+		StepInputs in;
+		in.active = false;
+		StepShield(s, sh, 1, in);
+		KT1_CHECK(!sh.up);
+		in.active = true;
+		StepShield(s, sh, 2, in);
+		StepShield(s, sh, 182, in);
+		KT1_CHECK(sh.up && sh.health == s.defs[sh.def].max);
+	}
+}
+
+KT1_CASE("SHD-TOGGLE-COOLDOWN", "08-044/046/057: a toggle or a ride cannot shorten a collapse") {
+	for (const bool carried: {false, true}) {
+		ShieldState s = Make();
+		s.defs[BUBBLE].recharge = 15;
+		s.UnitCreated(5, BUBBLE);
+		Shield& sh = *s.Find(5);
+		Collapse(s, sh, 10);
+		StepInputs in;
+		in.upkeepRequested = true;
+		in.active = carried;
+		in.carried = carried;
+		StepShield(s, sh, 11, in);
+		in.active = true;
+		in.carried = false;
+		StepShield(s, sh, 12, in);
+		StepShield(s, sh, 459, in);
+		KT1_CHECK(!sh.up && sh.upAt == 460);
+		StepShield(s, sh, 460, in);
+		KT1_CHECK(sh.up && sh.reason == Reason::None && sh.health == 1000);
+	}
+}
+
+KT1_CASE("SHD-RETURN-STORE", "08-038/050: restart the charge when the store recovers and stop flicker while off") {
+	ShieldState s = Make();
+	s.UnitCreated(5, BUBBLE);
+	Shield& sh = *s.Find(5);
+	StepInputs in;
+	in.upkeepRequested = true;
+	in.powerFraction = 0;
+	StepShield(s, sh, 1, in);
+	in.active = false;
+	StepShield(s, sh, 2, in);
+	KT1_CHECK(sh.decaying == NONE);
+	const float before = sh.health;
+	in.active = true;
+	in.powerFraction = 1;
+	in.returnLevel = false;
+	KT1_CHECK(NeedsReturnLevel(sh, in));
+	StepShield(s, sh, 3, in);
+	StepShield(s, sh, 200, in);
+	KT1_CHECK(!sh.up && sh.shortage);
+	in.returnLevel = true;
+	StepShield(s, sh, 201, in);
+	KT1_CHECK(sh.upAt == 381);
+	in.powerFraction = 0;
+	StepShield(s, sh, 350, in);
+	in.powerFraction = 1;
+	StepShield(s, sh, 360, in);
+	StepShield(s, sh, 381, in);
+	KT1_CHECK(!sh.up && sh.upAt == 540);
+	StepShield(s, sh, 540, in);
+	KT1_CHECK(sh.up && sh.health == before);
+}
+
+KT1_CASE("SHD-DOWN-SPILL", "08-040: an inactive bubble cannot pass a hit on to its neighbour") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};
+	w.units[6] = {150, 0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(6, BUBBLE);
+	Collapse(s, *s.Find(5), 10);
+	KT1_CHECK(Hit(s, 5, 100, "kinetic", true, 3, 20, w) == 100);
+	KT1_CHECK(s.Find(6)->health == 1000);
 }
 
 KT1_CASE("SHD-REGEN", "CMB-009 R6: regen_rate per second after the delay, scaled by the power fraction") {

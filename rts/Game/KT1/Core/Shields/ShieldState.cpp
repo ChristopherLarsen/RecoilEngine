@@ -83,12 +83,17 @@ Shield* ShieldState::Find(int32_t unit) {
 }
 const Shield* ShieldState::Find(int32_t unit) const { return const_cast<ShieldState*>(this)->Find(unit); }
 
-void ShieldState::UnitCreated(int32_t unit, int32_t unitDef) {
+void ShieldState::UnitCreated(int32_t unit, int32_t unitDef, bool building) {
 	if (unitDef < 0 || static_cast<size_t>(unitDef) >= hasDef.size() || !hasDef[unitDef]) return;
 	Shield s;
 	s.unit = unit;
 	s.def = unitDef;
 	s.health = defs[unitDef].max;
+	if (building || defs[unitDef].byUpgrade) {
+		s.up = false;
+		s.reason = Reason::Off;
+		s.wantOn = true;
+	}
 	auto at = std::lower_bound(shields.begin(), shields.end(), unit, [](const Shield& a, int32_t u) { return a.unit < u; });
 	if (at != shields.end() && at->unit == unit) *at = s;   // Lua: shields[u] = {...} replaces
 	else shields.insert(at, s);
@@ -167,6 +172,7 @@ float Mult(const ShieldDef& def, const std::string& dtype, ShieldWorld& world) {
 void Down(ShieldState& state, Shield& s, int32_t step, Reason reason) {
 	s.up = false;
 	s.reason = reason;
+	s.decaying = NONE;
 	s.upAt = NONE;
 	state.Log(NoteKind::Down, s, step);
 }
@@ -260,7 +266,7 @@ float Hit(ShieldState& state, int32_t unit, float amount, const std::string& dty
 	if (s == nullptr) return amount;
 	const AbsorbResult r = Absorb(state, *s, amount, dtype, step, direct, attacker, world, point, weapon);
 	s = state.Find(unit);
-	if (direct && state.defs[s->def].kind == Kind::Bubble) Spill(state, *s, amount, dtype, step, attacker, world);
+	if (direct && r.absorbed && state.defs[s->def].kind == Kind::Bubble) Spill(state, *s, amount, dtype, step, attacker, world);
 	return r.passed;
 }
 
@@ -399,7 +405,7 @@ CzarImpact CzarImpactOf(float dirY) {
 }
 
 bool NeedsReturnLevel(const Shield& s, const StepInputs& in) {
-	return in.active && !in.carried && in.upkeepRequested && in.powerFraction > 0 && s.shortage;
+	return in.active && !in.carried && in.upkeepRequested && in.powerFraction > 0 && (s.shortage || s.wantOn);
 }
 
 // GameFrame's state walk, for one shield
@@ -408,7 +414,8 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 	const ShieldDef& d = state.defs[s.def];
 	if ((!in.active || in.carried) && (s.up || s.upAt != NONE)) {
 		if (s.up) { Down(state, s, f, in.carried ? Reason::Carried : Reason::Off); ev |= static_cast<uint8_t>(StepEvent::Down); }   // R7, R8
-		s.upAt = NONE;
+		// A switch or transport cannot bypass a longer collapse cooldown.
+		if (!s.collapsed) s.upAt = NONE;
 		s.wantOn = true;
 	}
 	if (!in.active || in.carried) return ev;
@@ -418,9 +425,9 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 		s.hasFrac = true;
 		if (frac > 0) {
 			if (s.decaying != NONE) { s.decaying = NONE; state.Log(NoteKind::DecayEnd, s, f); ev |= static_cast<uint8_t>(StepEvent::DecayEnd); }   // R10
-			if (s.shortage && in.returnLevel) {
-				s.shortage = false;
-				if (s.upAt == NONE) s.upAt = f + state.Steps(d.drainRecharge);
+			if (s.shortage || s.wantOn) {
+				s.shortage = !in.returnLevel;
+				if (!s.shortage) s.wantOn = true;
 			}
 		} else if (s.up) {   // R10: zero power, decay
 			if (s.decaying == NONE) {
@@ -429,7 +436,9 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 				ev |= static_cast<uint8_t>(StepEvent::DecayStart);
 			}
 			const int32_t left = s.decaying - f;
-			s.health = left > 0 ? std::max(0.0f, s.health - s.health / static_cast<float>(left)) : 0;
+			if (left <= 0) s.health = 0;
+			else if (!(ev & static_cast<uint8_t>(StepEvent::DecayStart)))
+				s.health = std::max(0.0f, s.health - s.health / static_cast<float>(left + 1));
 			if (s.health <= 0) {
 				s.decaying = NONE;
 				Down(state, s, f, Reason::Drained);
@@ -441,18 +450,19 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 			s.shortage = true;
 		}
 	}
-	if (!s.up && s.wantOn) {
+	if (!s.up && s.wantOn && !s.shortage) {
 		s.wantOn = false;
-		s.upAt = f + state.Steps(d.drainRecharge);   // R7
+		s.upAt = std::max(s.upAt, f + state.Steps(d.drainRecharge));   // R2, R4, R7
 	}
 	if (!s.up && s.upAt != NONE && f >= s.upAt && !s.shortage) {
 		s.up = true;
+		s.reason = Reason::None;
 		if (s.collapsed) { s.health = d.max; s.collapsed = false; }   // R4
 		s.upAt = NONE;
 		state.Log(NoteKind::Up, s, f);
 		ev |= static_cast<uint8_t>(StepEvent::Up);
 	}
-	if (s.up && s.decaying == NONE && s.health < d.max && f >= s.regenAt && d.regen > 0) {   // R6, scaled by the power fraction
+	if (s.up && !(ev & static_cast<uint8_t>(StepEvent::Up)) && s.decaying == NONE && s.health < d.max && f >= s.regenAt && d.regen > 0) {   // R6, scaled by the power fraction
 		s.health = std::min(d.max, s.health + d.regen * (s.hasFrac ? s.frac : 1.0f) / static_cast<float>(state.stepsPerSecond));
 		if (s.health >= d.max) { state.Log(NoteKind::Full, s, f); ev |= static_cast<uint8_t>(StepEvent::Full); }
 	}

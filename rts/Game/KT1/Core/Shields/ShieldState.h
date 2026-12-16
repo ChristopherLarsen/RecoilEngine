@@ -141,7 +141,7 @@ struct ShieldState {
 
 	Shield* Find(int32_t unit);
 	const Shield* Find(int32_t unit) const;
-	void UnitCreated(int32_t unit, int32_t unitDef);   // a shield at full health, up
+	void UnitCreated(int32_t unit, int32_t unitDef, bool building = false);
 	void UnitDestroyed(int32_t unit, int32_t step);
 	int32_t Steps(float seconds) const;                // floor(seconds x rate + 0.5), as the Lua
 	float DecayTime(const ShieldDef& d) const;
