@@ -18,6 +18,7 @@
 // KT1 lint: allow stock-includes-kt1 the server holds the eject votes
 #include "Game/KT1/Core/HudSession/Eject.h"
 #include "Game/KT1/Core/MatchGuard/PauseOwner.h"
+#include "Game/KT1/Core/MatchGuard/SyncDiagnostics.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamBase.h"
 #include "System/float3.h"
@@ -238,6 +239,7 @@ private:
 	/////////////////// sync stuff ///////////////////
 #ifdef SYNCCHECK
 	std::set<int> outstandingSyncFrames;
+	KT1::Core::MatchGuard::SyncDiagnostics syncDiagnostics;
 #endif
 
 	/////////////////// game status variables ///////////////////

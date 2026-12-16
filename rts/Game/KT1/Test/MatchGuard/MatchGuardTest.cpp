@@ -1,9 +1,27 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "Game/KT1/Core/MatchGuard/Guard.h"
 #include "Game/KT1/Core/MatchGuard/PauseOwner.h"
+#include "Game/KT1/Core/MatchGuard/SyncDiagnostics.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::MatchGuard;
+
+KT1_CASE("GUARD-SYNC-DIAGNOSTICS", "01-007: retain late peers and both digests through notice cooldown without repeating an outstanding frame") {
+	SyncDiagnostics d;
+	KT1_CHECK(!d.Record(120, 0, 0, 42, 42) && d.history.empty());
+	KT1_CHECK(d.Record(120, 1, 2, 42, 60));
+	KT1_CHECK(!d.Record(120, 1, 2, 42, 60));
+	KT1_CHECK(d.Record(120, 2, 3, 42, 61));
+	KT1_CHECK(d.history.at(120).size() == 2);
+	KT1_CHECK(d.NotifySpectator(1, 120, 400));
+	KT1_CHECK(!d.NotifySpectator(1, 520, 400) && d.NotifySpectator(2, 520, 400));
+	KT1_CHECK(d.Record(520, 1, 2, 12, 80) && d.NotifySpectator(1, 521, 400));
+	const auto& entry = d.history.at(520).at(1);
+	KT1_CHECK(entry.team == 2 && entry.expected == 12 && entry.received == 80);
+	for (int frame = 521; frame <= 647; ++frame) d.Record(frame, 2, 3, 8, 9);
+	KT1_CHECK(d.history.size() == 128 && d.history.begin()->first == 520);
+	KT1_CHECK(!d.Record(120, 1, 2, 42, 60));
+}
 
 KT1_CASE("GUARD-CHEAT-SETUP", "15-040: server respects explicit match settings and leaves legacy launches alone") {
 	std::map<std::string, std::string> options;

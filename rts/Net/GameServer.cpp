@@ -709,6 +709,10 @@ void CGameServer::CheckSync()
 			const unsigned pChecksum = pChecksumIt->second;
 
 			if ((p.desynced = (haveCorrectChecksum && pChecksum != correctChecksum))) {
+				if (syncDiagnostics.Record(outstandingSyncFrame, p.id, p.team, correctChecksum, pChecksum)) {
+					LOG_L(L_DEBUG, "[SyncMismatch] frame=%d peer=%d team=%d expected=%08x received=%08x",
+						outstandingSyncFrame, int(p.id), int(p.team), correctChecksum, pChecksum);
+				}
 				if (demoReader || !p.spectator) {
 					desyncGroups[pChecksum].push_back(p.id);
 				} else {
@@ -731,10 +735,15 @@ void CGameServer::CheckSync()
 
 
 
-		// If anything's in it, we have a desync.
+		// A spectator-only difference must not consume the players' alert or their first state dump.
+		for (const auto& [peer, checksum]: desyncSpecs) {
+			if (!syncDiagnostics.NotifySpectator(peer, outstandingSyncFrame, SYNCCHECK_MSG_TIMEOUT)) continue;
+			PrivateMessage(peer, spring::format(SyncError, players[peer].name.c_str(), outstandingSyncFrame, checksum, correctChecksum));
+		}
+
 		// TODO take care of !completeResponseSet case?
 		// Should we start resync then immediately or wait for the missing packets (while paused)?
-		if (/*completeResponseSet && */ (!desyncGroups.empty() || !desyncSpecs.empty())) {
+		if (!desyncGroups.empty()) {
 			if (syncErrorFrame == 0 || (outstandingSyncFrame - syncErrorFrame > static_cast<int>(SYNCCHECK_MSG_TIMEOUT))) {
 				syncErrorFrame = outstandingSyncFrame;
 
@@ -772,13 +781,6 @@ void CGameServer::CheckSync()
 					Message(spring::format(SyncError, playerNames.c_str(), outstandingSyncFrame, desyncGroup.first, correctChecksum));
 				}
 
-				// send spectator desyncs as private messages to reduce spam
-				for (const auto& p: desyncSpecs) {
-					LOG_L(L_ERROR, "%s", spring::format(SyncError, players[p.first].name.c_str(), outstandingSyncFrame, p.second, correctChecksum).c_str());
-					Message(spring::format(SyncError, players[p.first].name.c_str(), outstandingSyncFrame, p.second, correctChecksum));
-
-					PrivateMessage(p.first, spring::format(SyncError, players[p.first].name.c_str(), outstandingSyncFrame, p.second, correctChecksum));
-				}
 			}
 		}
 
