@@ -57,7 +57,7 @@ struct Snapshot {
 	std::vector<Pose> poses;
 	int w = 0, h = 0, x = 0, y = 0;
 	Vec4 shift{}, inverseW{};
-	Scene::CameraMove camera;
+	Scene::CameraMove panView;
 	bool translation = false;
 	float left = 0, exponent = 0;
 	bool zeroOne = false, cursor = false, check = false;
@@ -327,10 +327,10 @@ void Run(State* ptr) {
 			const bool moved = cursor.x != px || cursor.y != py;
 			const bool pan = t != fraction;
 			const float pose = (f.strategic || (mode>=6 && s.scene.sealed)) ? f.clock.Sample(std::chrono::duration<float,std::milli>(now-f.completed).count()) : 1.f;
-			auto camera=f.camera;
-			for (auto& x:camera.delta) x*=t;
+			auto panView=f.panView;
+			for (auto& x:panView.delta) x*=t;
 			const auto bytes=s.scene.ubo[0].size;
-			const bool travel = pan && f.translation && Core::DrawHost::SafePan(camera.delta) &&
+			const bool travel = pan && f.translation && Core::DrawHost::SafePan(panView.delta) &&
 				bytes>=GLint64(sizeof(UniformMatricesBuffer)) && bytes<=1048576;
 			const bool geometry = mode>=6 && Core::DrawHost::MeshRefresh(!s.scene.patches.empty(),s.scene.unitCount,
 				s.scene.sealed && f.clock.smooth,f.left<=0 || travel,previous,pose);
@@ -359,7 +359,7 @@ void Run(State* ptr) {
 					if (geometry && travel)
 						glUniform4fv(glGetUniformLocation(p,"shift"),1,(advance ? delta : zero).data());
 					if (geometry) {
-						drawn = scene.Draw(s.scene,f.w,f.h,at,f.zeroOne,(advance && travel ? &camera : nullptr),[&] {
+						drawn = scene.Draw(s.scene,f.w,f.h,at,f.zeroOne,(advance && travel ? &panView : nullptr),[&] {
 							glDisable(GL_DEPTH_TEST);
 							glDisable(GL_CULL_FACE);
 							glBindVertexArray(vao);
@@ -433,7 +433,7 @@ void Run(State* ptr) {
 							if (std::abs(int(still[i+c])-int(advanced[i+c]))>2) { ++shifted; break; }
 						}
 					}
-					LOG("[KT1Travel] tick=%d dx=%.5f dy=%.5f dz=%.5f changed=%d",s.tick,camera.delta[0],camera.delta[1],camera.delta[2],shifted);
+					LOG("[KT1Travel] tick=%d dx=%.5f dy=%.5f dz=%.5f changed=%d",s.tick,panView.delta[0],panView.delta[1],panView.delta[2],shifted);
 				}
 				render(pose,true);
 				if (drawn) {
@@ -673,12 +673,12 @@ void World(const CCamera& view, int tick) {
 	f.exponent = exponent;
 	f.translation = mode>=8 && translating && f.left>0;
 	if (f.translation) {
-		f.camera.eye={view.GetPos().x,view.GetPos().y,view.GetPos().z};
-		f.camera.delta={delta.x,delta.y,delta.z};
-		f.camera.view=f.view;
-		std::copy_n(m,16,f.camera.vp.begin());
-		std::copy_n(view.GetViewMatrixInverse().m,16,f.camera.inverse.begin());
-		std::copy_n(inv,16,f.camera.inverseVP.begin());
+		f.panView.eye={view.GetPos().x,view.GetPos().y,view.GetPos().z};
+		f.panView.delta={delta.x,delta.y,delta.z};
+		f.panView.view=f.view;
+		std::copy_n(m,16,f.panView.vp.begin());
+		std::copy_n(view.GetViewMatrixInverse().m,16,f.panView.inverse.begin());
+		std::copy_n(inv,16,f.panView.inverseVP.begin());
 	}
 	remaining = 0;
 	Copy(s, 0);

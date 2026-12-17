@@ -230,7 +230,7 @@ struct Renderer {
 		glDeleteVertexArrays(2,vao);
 	}
 	template<typename RestoreMarks>
-	bool Draw(const Frame& f,int w,int h,float at,bool zeroOne, const CameraMove* camera, RestoreMarks restoreMarks) {
+	bool Draw(const Frame& f,int w,int h,float at,bool zeroOne, const CameraMove* panView, RestoreMarks restoreMarks) {
 		if (!BindTarget(w,h)) return false;
 		if (zeroOne) glClipControl(GL_LOWER_LEFT,GL_ZERO_TO_ONE);
 		glViewport(0,0,w,h);
@@ -241,15 +241,15 @@ struct Renderer {
 		glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
 		glMatrixMode(GL_PROJECTION); glLoadMatrixf(f.proj.data());
 		glMatrixMode(GL_MODELVIEW);
-		if (camera) glLoadMatrixf(Core::DrawHost::ShiftView(f.view,camera->delta).data());
+		if (panView) glLoadMatrixf(Core::DrawHost::ShiftView(f.view,panView->delta).data());
 		else glLoadMatrixf(f.view.data());
 		glFogfv(GL_FOG_COLOR,f.fog.data());
 		glFogf(GL_FOG_START,f.fogStart); glFogf(GL_FOG_END,f.fogEnd); glFogf(GL_FOG_DENSITY,f.density);
 		glBindVertexArray(vao[0]);
 		glEnableVertexAttribArray(0);
 		f.ground.Bind();
-		if (camera && f.ground.pipeline->eye>=0)
-			glUniform3f(f.ground.pipeline->eye,camera->eye[0]+camera->delta[0],camera->eye[1]+camera->delta[1],camera->eye[2]+camera->delta[2]);
+		if (panView && f.ground.pipeline->eye>=0)
+			glUniform3f(f.ground.pipeline->eye,panView->eye[0]+panView->delta[0],panView->eye[1]+panView->delta[1],panView->eye[2]+panView->delta[2]);
 		if (f.ground.pipeline->color==5) {
 			const GLenum mrt[] = {GL_NONE,GL_NONE,GL_NONE,GL_NONE,GL_NONE,GL_COLOR_ATTACHMENT0};
 			glDrawBuffers(6,mrt);
@@ -265,7 +265,7 @@ struct Renderer {
 		}
 		glDrawBuffer(GL_COLOR_ATTACHMENT0);
 		if (f.marks) restoreMarks();
-		if (camera) {
+		if (panView) {
 			// Preserve the entire source range. Patch only the four player
 			// transforms on a private buffer in the worker context.
 			const auto& source=f.ubo[0];
@@ -276,11 +276,11 @@ struct Renderer {
 			auto patch=[](size_t offset,const Matrix& value) {
 				glBufferSubData(GL_COPY_WRITE_BUFFER,offset,sizeof(Matrix),value.data());
 			};
-			const auto& d=camera->delta;
-			patch(offsetof(UniformMatricesBuffer,cameraView),Core::DrawHost::ShiftView(camera->view,d));
-			patch(offsetof(UniformMatricesBuffer,cameraViewProj),Core::DrawHost::ShiftView(camera->vp,d));
-			patch(offsetof(UniformMatricesBuffer,cameraViewInv),Core::DrawHost::ShiftInverse(camera->inverse,d));
-			patch(offsetof(UniformMatricesBuffer,cameraViewProjInv),Core::DrawHost::ShiftInverse(camera->inverseVP,d));
+			const auto& d=panView->delta;
+			patch(offsetof(UniformMatricesBuffer,cameraView),Core::DrawHost::ShiftView(panView->view,d));
+			patch(offsetof(UniformMatricesBuffer,cameraViewProj),Core::DrawHost::ShiftView(panView->vp,d));
+			patch(offsetof(UniformMatricesBuffer,cameraViewInv),Core::DrawHost::ShiftInverse(panView->inverse,d));
+			patch(offsetof(UniformMatricesBuffer,cameraViewProjInv),Core::DrawHost::ShiftInverse(panView->inverseVP,d));
 			glBindBufferBase(GL_UNIFORM_BUFFER,0,buf[2]);
 		} else f.ubo[0].Bind(GL_UNIFORM_BUFFER,0);
 		// UniformParamsBuffer starts with a 16-byte header, then vec4 timeInfo.
