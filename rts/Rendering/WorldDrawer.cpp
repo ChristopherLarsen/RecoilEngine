@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Host/AsyncView.h" // KT1 hook: independent opaque draws
 #include "Rendering/GL/myGL.h"
 
 #include "WorldDrawer.h"
@@ -335,6 +336,7 @@ void CWorldDrawer::Draw() const
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
 	camera->Update();
+	KT1::AsyncView::SceneStart(); // KT1 hook: opaque mesh snapshot
 
 	if (!KT1::FarView::Draw()) { DrawOpaqueObjects(); DrawAlphaObjects(); } // KT1 hook: FarView (far above the map: a baked map mesh only)
 	{
@@ -395,8 +397,10 @@ void CWorldDrawer::DrawOpaqueObjects() const
 	{
 		SCOPED_TIMER("Draw::World::Models::Opaque");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Models::Opaque");
+		KT1::AsyncView::Opaque(true); // KT1 hook: opaque mesh snapshot
 		if (!SupComZoomLevel::Skip(SupComZoomLevel::Units)) unitDrawer->Draw(false);
 		if (!SupComZoomLevel::Skip(SupComZoomLevel::Features)) featureDrawer->Draw(false);
+		KT1::AsyncView::Opaque(false); // KT1 hook: opaque mesh snapshot
 	}
 	{
 		SCOPED_TIMER("Draw::World::Models::Projectiles");

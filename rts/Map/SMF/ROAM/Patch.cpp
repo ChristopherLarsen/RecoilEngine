@@ -11,6 +11,7 @@
 // Much help and hints provided by Seumas McNally, LDA.
 //
 
+#include "Game/KT1/Host/AsyncView.h" // KT1 hook: independent opaque draws
 #include "Patch.h"
 #include "RoamMeshDrawer.h"
 #include "Map/ReadMap.h"
@@ -651,6 +652,7 @@ void Patch::Draw() const
 		return;
 
 	mainVAO.Bind();
+	KT1::AsyncView::Terrain(int(indices.size())); // KT1 hook: opaque mesh snapshot
 	glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices.size()), GL_UNSIGNED_INT, nullptr);
 	mainVAO.Unbind();
 }

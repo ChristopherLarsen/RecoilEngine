@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Host/AsyncView.h" // KT1 hook: independent opaque draws
 #include "3DModelVAO.hpp"
 
 #include <algorithm>
@@ -464,6 +465,7 @@ void S3DModelVAO::Submit(GLenum mode, bool bindUnbind)
 	if (bindUnbind)
 		Bind();
 
+	if (mode == GL_TRIANGLES) KT1::AsyncView::Models(submitCmds.data(),unsigned(submitCmds.size()),allRenderModelData.data(),unsigned(allRenderModelData.size())); // KT1 hook: opaque mesh snapshot
 	glMultiDrawElementsIndirect(mode, GL_UNSIGNED_INT, submitCmds.data(), submitCmds.size(), sizeof(SDrawElementsIndirectCommand));
 
 	if (bindUnbind)

@@ -2,6 +2,8 @@
 #pragma once
 
 class CCamera;
+struct SDrawElementsIndirectCommand;
+struct SInstanceData;
 class float3;
 
 namespace KT1::Core::IconLexicon { struct IconState; struct IconConfig; struct IconInstance; }
@@ -9,6 +11,11 @@ namespace KT1::AsyncView {
 	const Core::IconLexicon::IconInstance* BeginIcons(const Core::IconLexicon::IconState&, const Core::IconLexicon::IconConfig&);
 	void EndIcons();
 	void InvalidateIcons();
+	float ModelPhase(int tick, float normal);
+	void SceneStart();
+	void Terrain(int count);
+	void Opaque(bool active);
+	void Models(const SDrawElementsIndirectCommand*,unsigned,const SInstanceData*,unsigned);
 	void Target(const float3& pos, float remainingMs, float exponent);
 	void World(const CCamera& view, int tick);
 	void Overlay(int x, int y);

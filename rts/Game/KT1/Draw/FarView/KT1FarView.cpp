@@ -24,6 +24,7 @@
 //             Spring.KT1.FarView.Force(b)   true: far view at any height; false: never; nil: by height (tests, A/B)
 // Determinism: draw only. Reads the unsynced heightmap and the camera; writes no sim state.
 
+#include "Game/KT1/Host/AsyncView.h" // KT1 hook: independent opaque draws
 #include "Game/KT1/Data/Check.h"
 #include "KT1FarView.h"
 
@@ -278,6 +279,7 @@ void DrawMesh() {
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, tex);
 	vaoP->Bind();
+	AsyncView::Terrain(indexCount);
 	glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, nullptr);
 	vaoP->Unbind();
 	glBindTexture(GL_TEXTURE_2D, 0);
@@ -465,8 +467,10 @@ bool Draw() {
 	const bool drawModels = models();
 	if (drawModels) {
 		SCOPED_TIMER("KT1::FarView::Models");
+		AsyncView::Opaque(true);
 		unitDrawer->Draw(false);
 		featureDrawer->Draw(false);
+		AsyncView::Opaque(false);
 	}
 
 	// Effects (D-Z3 withdrawn): as the full pass draws them, past their cutoffs culled in ProjectileDrawer (FxCulled).
