@@ -1557,6 +1557,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 
 
 bool CGame::Draw() {
+	KT1::StepCosts::Draw drawTimer;
 	KT1::FrameCount::DrawFrame(); // KT1 hook: FrameCount
 	const spring_time currentTimePreUpdate = spring_gettime();
 
@@ -1908,15 +1909,35 @@ void CGame::SimFrame() {
 
 			// keep garbage-collection rate tied to sim-speed
 			// (fixed 30Hz gc is not enough while catching up)
-			if (luaGCControl == 0)
+			using KT1::StepCosts::Slice;
+			if (luaGCControl == 0) {
+				Slice timer(KT1::StepCosts::Collect);
 				eventHandler.CollectGarbage(false);
-
-			SupComUnitQuery::OnUnitsUpdated(); // supcom: change lists for Spring.GetUnitChanges
-			SupComTargeting::Update(gs->frameNum); // supcom: CMB-004 target choice (unitpass_target), before the Lua GameFrame
-			KT1::Registry::GameFrame(gs->frameNum); // KT1 hook: registry (engine rules, before the Lua GameFrame)
-			KT1::Phases::Run(KT1::Core::SimHost::Phase::FrameStart, gs->frameNum); // KT1 hook: SimHost
-			eventHandler.GameFrame(gs->frameNum);
-			KT1::Fx::CaptureShotVelocities(gs->frameNum); // KT1 hook: presentation samples before projectile movement
+			}
+			{
+				Slice timer(KT1::StepCosts::Changes);
+				SupComUnitQuery::OnUnitsUpdated(); // supcom: change lists for Spring.GetUnitChanges
+			}
+			{
+				Slice timer(KT1::StepCosts::Target);
+				SupComTargeting::Update(gs->frameNum); // supcom: CMB-004 target choice (unitpass_target), before the Lua GameFrame
+			}
+			{
+				Slice timer(KT1::StepCosts::Rules);
+				KT1::Registry::GameFrame(gs->frameNum); // KT1 hook: registry (engine rules, before the Lua GameFrame)
+			}
+			{
+				Slice timer(KT1::StepCosts::FrameStart);
+				KT1::Phases::Run(KT1::Core::SimHost::Phase::FrameStart, gs->frameNum); // KT1 hook: SimHost
+			}
+			{
+				Slice timer(KT1::StepCosts::LuaFrame);
+				eventHandler.GameFrame(gs->frameNum);
+			}
+			{
+				Slice timer(KT1::StepCosts::Effects);
+				KT1::Fx::CaptureShotVelocities(gs->frameNum); // KT1 hook: presentation samples before projectile movement
+			}
 			KT1::StepCosts::Mark(KT1::StepCosts::GameFrame);
 		}
 
@@ -1992,7 +2013,7 @@ void CGame::SimFrame() {
 	KT1::SysHash::Frame(gs->frameNum); // KT1 S3: per-system hashes (off unless SysHashPeriodS > 0)
 	KT1::StepCosts::Mark(KT1::StepCosts::Post);
 	KT1::AsyncView::EndStep(); // KT1 hook: AsyncView
-	KT1::StepCosts::Emit(gs->frameNum);
+	KT1::StepCosts::Emit(gs->frameNum, gs->speedFactor, gs->wantedSpeedFactor);
 
 	ASSERT_SYNCED(gsRNG.GetGenState());
 	LEAVE_SYNCED_CODE();

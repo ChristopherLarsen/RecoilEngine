@@ -18,8 +18,42 @@ namespace KT1::StepCosts {
 	inline std::array<int,Count> costs{};
 	inline std::array<Lane,8> lanes{};
 	inline int Us(Clock::duration d) { return int(std::chrono::duration_cast<std::chrono::microseconds>(d).count()); }
+	// Serial-only nested slices, separate from the exclusive phase clock.
+	// Sample one of 13 residues so the eight-tick structure scan rotates
+	// through all of them. Costs here are nanoseconds, not microseconds.
+	enum Part { Collect, Changes, Target, Rules, FrameStart, LuaFrame, Effects, Gap, Waypoints, Structures, Crossing, Yield, CrossQuery, Parts };
+	inline std::array<long long, Parts> times{};
+	inline std::array<int, Parts> calls{};
+	inline Clock::time_point previous, current;
+	inline int draws=0, drawUs=0;
+	inline bool Sample(int frame, int id) { return trace && (frame + 3*id) % 13 == 0; }
+	struct Slice {
+		Part part;
+		bool enabled;
+		Clock::time_point at;
+		explicit Slice(Part p, bool on=true):part(p),enabled(trace && on) {
+			if (enabled) at=Clock::now();
+		}
+		~Slice() {
+			if (!enabled) return;
+			times[part]+=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-at).count();
+			++calls[part];
+		}
+	};
+	struct Draw {
+		Clock::time_point at;
+		Draw() { if (trace) at=Clock::now(); }
+		~Draw() {
+			if (!trace) return;
+			drawUs+=Us(Clock::now()-at);
+			++draws;
+		}
+	};
 	inline void StartStep() {
 		if (!trace) return;
+		times={}; calls={};
+		previous=current;
+		current=Clock::now();
 		costs={};
 		lanes={};
 		last=Clock::now();
@@ -44,7 +78,7 @@ namespace KT1::StepCosts {
 			if (s.longest<elapsed) s.longest=elapsed;
 		}
 	};
-	inline void Emit(int tick) {
+	inline void Emit(int tick, float speed, float wanted) {
 		if (!trace) return;
 		Mark(Wait);
 		const auto& c=costs;
@@ -56,5 +90,13 @@ namespace KT1::StepCosts {
 		LOG("[KT1Lanes] f=%d jobs=%d,%d,%d %d,%d,%d %d,%d,%d %d,%d,%d %d,%d,%d %d,%d,%d %d,%d,%d %d,%d,%d",
 			tick,KT1_LANE(0),KT1_LANE(1),KT1_LANE(2),KT1_LANE(3),KT1_LANE(4),KT1_LANE(5),KT1_LANE(6),KT1_LANE(7));
 		#undef KT1_LANE
+		const int interval=previous==Clock::time_point{} ? 0 : Us(current-previous);
+		LOG("[KT1Pace] f=%d us=%d draw=%d count=%d speed=%.6f wanted=%.6f", tick,interval,drawUs,draws,speed,wanted);
+		drawUs=draws=0;
+		#define KT1_NS(i) calls[i],times[i]
+		LOG("[KT1Slice] f=%d ns=%d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld %d,%lld",
+			tick,KT1_NS(Collect),KT1_NS(Changes),KT1_NS(Target),KT1_NS(Rules),KT1_NS(FrameStart),KT1_NS(LuaFrame),
+			KT1_NS(Effects),KT1_NS(Gap),KT1_NS(Waypoints),KT1_NS(Structures),KT1_NS(Crossing),KT1_NS(Yield),KT1_NS(CrossQuery));
+		#undef KT1_NS
 	}
 }

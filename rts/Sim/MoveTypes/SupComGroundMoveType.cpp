@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
+#include "Game/KT1/Host/StepCosts.h"
 #include "SupComGroundMoveType.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
 #include "Game/KT1/Core/SubDive/SubDiveHeight.h"   // KT1 hook: seabed-following dive height (03-119)
@@ -3803,8 +3804,15 @@ bool CSupComGroundMoveType::Update()
 
 	{
 	SupComMoveTimers::Section st(SupComMoveTimers::GGapQueue);
-	UpdateGapQueue();
-	UpdateCrossing();
+	const bool sample=KT1::StepCosts::Sample(gs->frameNum,owner->id);
+	{
+		KT1::StepCosts::Slice timer(KT1::StepCosts::Gap,sample);
+		UpdateGapQueue();
+	}
+	{
+		KT1::StepCosts::Slice timer(KT1::StepCosts::Crossing,sample);
+		UpdateCrossing();
+	}
 	}
 	// held behind a queue that moves (a stuck unit ahead is passed over): not idle, so the engine neither re-plans nor
 	// fails the order (it failed units waiting their turn after eight seconds, PTH-002-B)
@@ -3813,6 +3821,7 @@ bool CSupComGroundMoveType::Update()
 		numIdlingSlowUpdates = 0;
 	}
 	SupComMoveTimers::Section st(SupComMoveTimers::GYield);
+	KT1::StepCosts::Slice yieldTimer(KT1::StepCosts::Yield,KT1::StepCosts::Sample(gs->frameNum,owner->id));
 	CheckYield();
 	if (yieldMover >= 0)
 		UpdateYieldReturn();
@@ -4008,22 +4017,26 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// a new gap: the current or the next waypoint, at least half a footprint ahead with the goal beyond it, not the one
 	// passed on this order
 	if (gqKey < 0) {
-		for (const float3& wp: {currWayPoint, nextWayPoint}) {
-			float3 at;
-			float3 dir;
+		{
+			KT1::StepCosts::Slice timer(KT1::StepCosts::Waypoints,KT1::StepCosts::Sample(gs->frameNum,owner->id));
+			for (const float3& wp: {currWayPoint, nextWayPoint}) {
+				float3 at;
+				float3 dir;
 
-			if (wp.SqDistance2D(pos) > Square(GAPQ_REACH * 3.0f) || !GapAt(wp, at, dir))
-				continue;
+				if (wp.SqDistance2D(pos) > Square(GAPQ_REACH * 3.0f) || !GapAt(wp, at, dir))
+					continue;
 
-			if (!TakeGap(at, dir))
-				continue;
+				if (!TakeGap(at, dir))
+					continue;
 
-			gqWidth = 0.0f;
-			gqDepth = 0.0f;
-			break;
+				gqWidth = 0.0f;
+				gqDepth = 0.0f;
+				break;
+			}
 		}
 		// between structures: along the straight way to the next waypoint and to the goal, which may skip the gap's own
 		if (gqKey < 0 && StructGapOn() && ((gs->frameNum + owner->id) % SGAP_SCAN_EVERY) == 0) {
+			KT1::StepCosts::Slice timer(KT1::StepCosts::Structures,KT1::StepCosts::Sample(gs->frameNum,owner->id));
 			for (const float3& to: {static_cast<float3>(currWayPoint), static_cast<float3>(goalPos)}) {
 				float3 way = (to - pos) * XZVector;
 				const float len = std::min(way.Length2D(), SGAP_LOOK);
@@ -4222,7 +4235,10 @@ void CSupComGroundMoveType::UpdateCrossing()
 
 	QuadFieldQuery q;
 	q.threadOwner = ThreadPool::GetThreadNum(); // supcom: own per-thread query slot (desync 11460)
-	quadField.GetUnitsExact(q, owner->pos, reach, false);
+	{
+		KT1::StepCosts::Slice timer(KT1::StepCosts::CrossQuery,KT1::StepCosts::Sample(gs->frameNum,owner->id));
+		quadField.GetUnitsExact(q, owner->pos, reach, false);
+	}
 
 	const KT1::Core::Move::PriorityFacts ownFacts = PriorityFactsOf(owner, this);
 
