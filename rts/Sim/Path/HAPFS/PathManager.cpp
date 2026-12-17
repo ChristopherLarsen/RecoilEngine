@@ -35,6 +35,7 @@
 #include "System/Config/ConfigHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 
+CONFIG(bool, KT1PathStamps).defaultValue(false).description("KT1: separate physical worker counters during joined HAPFS requests."); // KT1 hook: PathStamps
 CONFIG(bool, SupComPathLog).defaultValue(false).description("supcom: log each path request's searches (raw line, max-, med- and low-res results), for diagnosis; no effect on the game.");
 static bool SupComPathLogOn() { static const bool on = configHandler->GetBool("SupComPathLog"); return on; }
 
@@ -925,6 +926,8 @@ void CPathManager::Update()
 			std::optional<SupComPathBatch::Scope> batchScope;
 			if (SupComThreading::PathRequestsSerial() && planned.size() > 1)
 				batchScope.emplace();
+			static const bool pad = configHandler->GetBool("KT1PathStamps"); // KT1 hook: PathStamps
+			const auto stamps = gs->PathStampScope(pad && statRequests >= SupComThreading::PATH_LANES && SupComThreading::PathRequestsSerial() && SupComThreading::PathLanes()); // KT1 hook: PathStamps
 			KT1::PathWork::Run(gs->frameNum, statRequests, statLeft, pathSearchFn); // KT1 hook: PathWork, wraps ForPathRequests
 			if (batchScope && batchScope->active && planned.size() >= 64) {
 				unsigned int h, m, r;

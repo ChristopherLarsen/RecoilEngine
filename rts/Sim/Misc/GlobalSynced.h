@@ -5,6 +5,7 @@
 
 #include "System/creg/creg_cond.h"
 #include "System/GlobalRNG.h"
+#include "Game/KT1/Core/Move/PathStamps.h" // KT1 hook: PathStamps
 #include "System/Threading/ThreadPool.h"
 
 
@@ -42,8 +43,9 @@ public:
 	int GetLuaSimFrame() { return (frameNum * (frameNum > 0)); }
 	int GetTempNum() { return tempNum++; }
 
-	int GetMtTempNum() { return mtTempNum[ThreadPool::GetThreadNum()]++; }
-	int GetMtTempNum(int tid) { return mtTempNum[tid]++; }
+	int GetMtTempNum() { return GetMtTempNum(ThreadPool::GetThreadNum()); } // KT1 hook: PathStamps
+	int GetMtTempNum(int tid) { return KT1::Core::PathStamps<ThreadPool::MAX_THREADS>::Next(mtTempNum, tid); } // KT1 hook: PathStamps
+	auto PathStampScope(bool enabled) { return KT1::Core::PathStamps<ThreadPool::MAX_THREADS>::Scope(mtTempNum, enabled); } // KT1 hook: PathStamps
 
 	// remains true until first SimFrame call
 	bool PreSimFrame() const { return (frameNum == -1); }
