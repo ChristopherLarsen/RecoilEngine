@@ -28,7 +28,7 @@ public:
 	bool Valid() const { return shader != nullptr; }
 	const std::string& Why() const { return why; }
 
-	void Sync(Core::IconLexicon::IconState& state);   // copies what changed and consumes state.dirty
+	void Sync(Core::IconLexicon::IconState& state, const Core::IconLexicon::IconInstance* poses = nullptr);   // copies what changed and consumes state.dirty
 	void MarkAll() { batch.Instances().MarkAll(); }
 	void Draw(const FrameFacts& facts, bool check);   // `check`: also count the GPU buffer's differences
 	const InstanceBatchStats& Stats() const { return batch.Stats(); }
@@ -38,6 +38,7 @@ private:
 
 	InstanceBatch<Core::IconLexicon::IconInstance> batch;
 	Shader::IProgramObject* shader = nullptr;
+	bool overridden = false;
 	std::string why;
 };
 

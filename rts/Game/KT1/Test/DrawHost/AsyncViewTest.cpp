@@ -22,3 +22,22 @@ KT1_CASE("ASYNCVIEW-PAN", "presentation evaluates only the requested camera tran
 	KT1_CHECK(PanFraction(20, 0, 1) == 0 && PanFraction(20, 10, 1) == 1);
 	KT1_CHECK(PanFraction(20, 10, std::numeric_limits<float>::quiet_NaN()) == 0);
 }
+
+KT1_CASE("ASYNCVIEW-POSE", "completed steps only, no extrapolation or cross-pause interpolation") {
+	KT1::Core::DrawHost::PoseClock clock;
+	clock.Next(700, 50, true);
+	KT1_CHECK(clock.Sample(0) == 1);
+	for (int i=701; i<1200; ++i) {
+		clock.Next(i, float(33 + i % 60), true);
+		KT1_CHECK(clock.Sample(0) == 0 && clock.Sample(200) == 1);
+		for (int t=0; t<150; ++t) KT1_CHECK(clock.Sample(float(t)) <= clock.Sample(float(t+1)));
+	}
+	clock.Next(1200, 40, false);
+	KT1_CHECK(clock.Sample(1) == 1);
+	clock.Next(1202, 35, true);
+	KT1_CHECK(clock.Sample(1) == 1);
+	clock.Next(1203, 200, true);
+	KT1_CHECK(clock.Sample(1) == 1);
+	clock.Next(1204, std::numeric_limits<float>::quiet_NaN(), true);
+	KT1_CHECK(clock.Sample(1) == 1);
+}

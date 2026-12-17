@@ -6,6 +6,13 @@
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
 #include "Game/Camera.h"
+#include "ViewerRules.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Rendering/Models/ModelsMemStorage.h"
+#include "Game/KT1/Core/IconLexicon/IconState.h"
+#include "Game/KT1/Draw/StrategicIcons/IconShaderText.h"
+#include <utility>
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 #include <windows.h>
@@ -16,7 +23,7 @@
 #include <thread>
 #include <vector>
 
-CONFIG(int, KT1AsyncPresent).defaultValue(0).minimumValue(0).maximumValue(3).description("Experimental Windows presentation during simulation. 0 off, 1 measure normal swaps, 2 reproject camera pans and update the software cursor, 3 add sparse pixel checks.");
+CONFIG(int, KT1AsyncPresent).defaultValue(0).minimumValue(0).maximumValue(5).description("Experimental Windows presentation during simulation. 0 off, 1 measure normal swaps, 2 reproject camera pans and update the software cursor, 3 add sparse pixel checks, 4 redraw the native strategic layer, 5 add pixel checks to 4.");
 
 namespace KT1::AsyncView {
 namespace {
@@ -25,7 +32,21 @@ using namespace std::chrono_literals;
 using Time = Clock::time_point;
 using Vec4 = std::array<float, 4>;
 
+using Icon = Core::IconLexicon::IconInstance;
+struct Pose {
+	Icon icon;
+	Vec4 end;
+};
+static_assert(sizeof(Pose) == 96);
+
 struct Snapshot {
+	Core::DrawHost::PoseClock clock;
+	Time completed{};
+	bool strategic = false;
+	int moving = 0;
+	float base = 1;
+	std::array<float,16> view{}, projection{};
+	std::vector<Pose> poses;
 	int w = 0, h = 0, x = 0, y = 0;
 	Vec4 shift{}, inverseW{};
 	float left = 0, exponent = 0;
@@ -50,7 +71,14 @@ struct State {
 	bool quit = false, running = false, work = false, initialized = false, ok = false;
 	bool valid = false, staged = false;
 	int tick = -1, serial = 0, width = 0, height = 0;
-	GLuint tex[4] = {};
+	GLuint tex[6] = {};
+	std::vector<Icon> primary;
+	std::string vs, fs;
+	unsigned pipeline = 0;
+	int audits = 0, different = 0, changedArea = 0;
+	int nativeDraws = 0, movingDraws = 0, maxMoving = 0, poseSkips = 0;
+	int liveViewer = -1;
+	bool liveFull = false;
 	GLsync released = nullptr;
 	Snapshot frame;
 	std::vector<Sample> samples;
@@ -79,6 +107,8 @@ uniform sampler2D worldImage, depthImage, hudImage, pointerImage;
 uniform vec4 shift, inverseW;
 uniform vec2 depthRange, origin, pointerDelta;
 uniform bool softCursor;
+uniform int layer;
+uniform sampler2D beforeIcons, afterIcons;
 bool different(vec3 a, vec3 b) {return any(greaterThan(abs(a-b),vec3(0.5/255.0)));}
 void main() {
 	vec2 pixels = vec2(textureSize(worldImage,0));
@@ -89,7 +119,21 @@ void main() {
 	// Retain screen-space overlay pixels. Do not translate labels or UI with terrain.
 	vec3 fixedColor = hadCursor ? hud : original;
 	color = vec4(fixedColor,1.0);
-	if (!different(world, fixedColor)) {
+	if (layer == 2) {
+		// Preserve every pixel painted after the strategic pass. The
+		// original icon pixels are replaced by geometry, never translated.
+		bool paint = different(texture(afterIcons,uv).rgb, fixedColor);
+		vec2 q = uv - pointerDelta;
+		if (softCursor && all(lessThan(abs((q-origin)*pixels),vec2(96.0))) &&
+		    all(greaterThanEqual(q,vec2(0.0))) && all(lessThanEqual(q,vec2(1.0)))) {
+			vec3 c = texture(pointerImage,q).rgb;
+			if (different(c,texture(hudImage,q).rgb)) { color.rgb = c; paint = true; }
+		}
+		if (!paint) discard;
+		return;
+	}
+	if (layer == 1) color.rgb = texture(beforeIcons,uv).rgb;
+	if (!different(world, color.rgb)) {
 		vec2 dst = uv*2.0-1.0, src = dst;
 		// Inverse lookup. Project the requested translation at the sampled
 		// depth and refine the source coordinate once across terrain slopes.
@@ -102,6 +146,7 @@ void main() {
 		if (all(greaterThanEqual(p,vec2(0.0))) && all(lessThanEqual(p,vec2(1.0))))
 			color.rgb = texture(worldImage,p).rgb;
 	}
+	if (layer == 1) return;
 	vec2 q = uv - pointerDelta;
 	if (softCursor && all(lessThan(abs((q-origin)*pixels),vec2(96.0))) &&
 	    all(greaterThanEqual(q,vec2(0.0))) && all(lessThanEqual(q,vec2(1.0)))) {
@@ -111,7 +156,7 @@ void main() {
 }
 )";
 
-GLuint Program() {
+GLuint Program(const char* vertex, const char* fragment) {
 	auto compile = [](GLenum type, const char* src) {
 		GLuint sh = glCreateShader(type);
 		glShaderSource(sh, 1, &src, nullptr);
@@ -138,7 +183,26 @@ GLuint Program() {
 void Run(State* ptr) {
 	State& s = *ptr;
 	const bool bound = s.bindContext(s.dc, s.context);
-	const GLuint p = bound ? Program() : 0;
+	const GLuint p = bound ? Program(vertex, fragment) : 0;
+	GLuint icons = 0, mesh = 0, buffers[2] = {};
+	unsigned pipeline = 0;
+	std::vector<unsigned char> still, advanced;
+	if (p && mode >= 4) {
+		constexpr float quad[] = {-1,-1, 1,-1, 1,1, -1,-1, 1,1, -1,1};
+		glGenVertexArrays(1, &mesh);
+		glBindVertexArray(mesh);
+		glGenBuffers(2, buffers);
+		glBindBuffer(GL_ARRAY_BUFFER, buffers[0]);
+		glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
+		glEnableVertexAttribArray(0);
+		glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);
+		glBindBuffer(GL_ARRAY_BUFFER, buffers[1]);
+		for (unsigned i=1; i<=6; ++i) {
+			glEnableVertexAttribArray(i);
+			glVertexAttribDivisor(i,1);
+			glVertexAttribPointer(i,4,GL_FLOAT,GL_FALSE,sizeof(Pose),reinterpret_cast<void*>(size_t(i-1)*16));
+		}
+	}
 	GLuint vao = 0;
 	if (p) {
 		glGenVertexArrays(1, &vao);
@@ -148,13 +212,15 @@ void Run(State* ptr) {
 		glUniform1i(glGetUniformLocation(p, "depthImage"), 1);
 		glUniform1i(glGetUniformLocation(p, "hudImage"), 2);
 		glUniform1i(glGetUniformLocation(p, "pointerImage"), 3);
+		glUniform1i(glGetUniformLocation(p, "beforeIcons"), 4);
+		glUniform1i(glGetUniformLocation(p, "afterIcons"), 5);
 	}
 	std::unique_lock lock(s.mutex);
 	s.initialized = true;
 	s.ok = (p != 0);
 	s.changed.notify_all();
 	int serial = -1, px = 0, py = 0;
-	float fraction = 0;
+	float fraction = 0, previous = 1;
 	while (s.ok && !s.quit) {
 		s.changed.wait(lock, [&]{ return s.quit || s.work; });
 		if (s.quit) break;
@@ -165,11 +231,22 @@ void Run(State* ptr) {
 			px = f.x;
 			py = f.y;
 			fraction = 0;
+			previous = f.base;
+			if (f.strategic) {
+				if (pipeline != s.pipeline) {
+					if (icons) glDeleteProgram(icons);
+					icons = Program(s.vs.c_str(), s.fs.c_str());
+					pipeline = s.pipeline;
+				}
+				if (!icons) { s.fail = -9; s.ok = s.running = false; s.changed.notify_all(); break; }
+				glBindBuffer(GL_ARRAY_BUFFER, buffers[1]);
+				glBufferData(GL_ARRAY_BUFFER, f.poses.size()*sizeof(Pose), f.poses.data(), GL_STREAM_DRAW);
+			}
 		}
 		while (s.work && !s.quit) {
 			// Windows condition-variable timeouts may overshoot by an entire
 			// scheduler tick. Keep the timer private and cancellable at step end.
-			const auto deadline = s.last + 14ms;
+			const auto deadline = s.last + (mode >= 4 ? 12ms : 14ms);
 			const auto remainingNs = std::chrono::duration_cast<std::chrono::nanoseconds>(deadline - Clock::now()).count();
 			if (remainingNs > 0) {
 				LARGE_INTEGER due{};
@@ -194,12 +271,14 @@ void Run(State* ptr) {
 				cursor = {f.x, f.y};
 			const bool moved = cursor.x != px || cursor.y != py;
 			const bool pan = t != fraction;
+			const float pose = f.strategic ? f.clock.Sample(std::chrono::duration<float,std::milli>(now-f.completed).count()) : 1.f;
+			const bool animate = f.strategic && f.moving && pose > previous;
 			RECT size;
 			const bool visible = age < 150 && GetClientRect(s.window, &size) && size.right == f.w && size.bottom == f.h && !IsIconic(s.window);
-			if (visible && (pan || moved)) {
+			if (visible && (pan || moved || animate)) {
 				glWaitSync(f.ready, 0, GL_TIMEOUT_IGNORED);
 				glViewport(0, 0, f.w, f.h);
-				for (int i = 0; i < 4; ++i) {
+				for (int i = 0; i < (f.strategic ? 6 : 4); ++i) {
 					glActiveTexture(GL_TEXTURE0+i);
 					glBindTexture(GL_TEXTURE_2D, s.tex[i]);
 				}
@@ -211,8 +290,59 @@ void Run(State* ptr) {
 				glUniform2f(glGetUniformLocation(p, "origin"), float(f.x)/f.w, 1.f-float(f.y)/f.h);
 				glUniform2f(glGetUniformLocation(p, "pointerDelta"), float(cursor.x-f.x)/f.w, float(f.y-cursor.y)/f.h);
 				glUniform1i(glGetUniformLocation(p, "softCursor"), f.cursor);
-				glDrawArrays(GL_TRIANGLES, 0, 3);
-				if (f.check && pan) {
+				const auto render = [&](float at) {
+					glUniform1i(glGetUniformLocation(p, "layer"), f.strategic ? 1 : 0);
+					glDrawArrays(GL_TRIANGLES, 0, 3);
+					if (f.strategic) {
+						glBindVertexArray(mesh);
+						glUseProgram(icons);
+						glUniformMatrix4fv(glGetUniformLocation(icons,"camView"),1,GL_FALSE,f.view.data());
+						glUniformMatrix4fv(glGetUniformLocation(icons,"camProj"),1,GL_FALSE,f.projection.data());
+						glUniform2f(glGetUniformLocation(icons,"viewSize"),float(f.w),float(f.h));
+						glUniform4fv(glGetUniformLocation(icons,"panClip"),1,delta.data());
+						glUniform1f(glGetUniformLocation(icons,"phase"),at);
+						glEnable(GL_BLEND);
+						glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+						glDrawArraysInstanced(GL_TRIANGLES,0,6,GLsizei(f.poses.size()));
+						glDisable(GL_BLEND);
+						glBindVertexArray(vao);
+						glUseProgram(p);
+						glUniform1i(glGetUniformLocation(p,"layer"),2);
+						glDrawArrays(GL_TRIANGLES,0,3);
+					}
+				};
+				// Diagnostic only. Hold camera, cursor and all textures fixed, and
+				// compare the same pass at the previous and current pose. Neither
+				// the reference draw nor its pixels leave this context.
+				const bool audit = f.check && animate && mode == 5 && f.w >= 1024 && f.h >= 512;
+				auto sample = [&](std::vector<unsigned char>& pixels) {
+					pixels.resize(1024*512*4);
+					glReadPixels((f.w-1024)/2,(f.h-512)/2,1024,512,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+				};
+				if (audit) {
+					render(previous);
+					sample(still);
+				}
+				render(pose);
+				if (audit) {
+					sample(advanced);
+					int changes = 0;
+					for (size_t i=0; i<still.size(); i+=4) {
+						for (size_t c=0; c<3; ++c) {
+							if (std::abs(int(still[i+c])-int(advanced[i+c]))>1) { ++changes; break; }
+						}
+					}
+					++s.audits;
+					s.different += changes > 0;
+					s.changedArea += changes;
+				}
+				if (f.strategic) {
+					++s.nativeDraws;
+					s.movingDraws += animate;
+					s.maxMoving = std::max(s.maxMoving, f.moving);
+					previous = pose;
+				}
+				if (f.check && (pan || animate)) {
 					decltype(f.pixels) result{};
 					glReadPixels((f.w-128)/2, f.h/2, 128, 1, GL_RGBA, GL_UNSIGNED_BYTE, result.data());
 					int changed = 0;
@@ -237,7 +367,7 @@ void Run(State* ptr) {
 					break;
 				}
 				s.last = Clock::now();
-				if (s.samples.size() < 262144) s.samples.push_back({s.last, pan ? 'P' : 'C', serial, s.tick, age, t});
+				if (s.samples.size() < 262144) s.samples.push_back({s.last, animate ? (pan ? 'B' : 'I') : (pan ? 'P' : 'C'), serial, s.tick, age, animate ? pose : t});
 				fraction = t;
 				px = cursor.x;
 				py = cursor.y;
@@ -252,6 +382,11 @@ void Run(State* ptr) {
 	}
 	lock.unlock();
 	if (p) {
+		if (mesh) {
+			glDeleteVertexArrays(1, &mesh);
+			glDeleteBuffers(2, buffers);
+		}
+		if (icons) glDeleteProgram(icons);
 		glDeleteVertexArrays(1, &vao);
 		glDeleteProgram(p);
 	}
@@ -284,7 +419,7 @@ void Init() {
 	// GL context. Only the shared, fenced snapshot textures cross the boundary.
 	using Create = HGLRC (WINAPI*)(HDC, HGLRC, const int*);
 	auto create = reinterpret_cast<Create>(getExtension("wglCreateContextAttribsARB"));
-	const int attrs[] = {0x2091, 3, 0x2092, 3, 0x9126, 2, 0};
+	const int attrs[] = {0x2091, mode >= 4 ? 4 : 3, 0x2092, 3, 0x9126, 2, 0};
 	if (!create || !(s.context = create(s.dc, currentContext(), attrs))) { s.fail = -3; return; }
 	using CreateTimer = HANDLE (WINAPI*)(LPSECURITY_ATTRIBUTES, LPCWSTR, DWORD, DWORD);
 	auto createTimer = reinterpret_cast<CreateTimer>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "CreateWaitableTimerExW"));
@@ -307,13 +442,13 @@ void Copy(State& s, int i) {
 }
 
 void Allocate(State& s, int w, int h) {
-	if (s.tex[0]) glDeleteTextures(4, s.tex);
-	glGenTextures(4, s.tex);
+	if (s.tex[0]) glDeleteTextures(6, s.tex);
+	glGenTextures(6, s.tex);
 	GLint saved, unpack;
 	glGetIntegerv(GL_TEXTURE_BINDING_2D, &saved);
 	glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
 	glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-	for (int i = 0; i < 4; ++i) {
+	for (int i = 0; i < (mode >= 4 ? 6 : 4); ++i) {
 		glBindTexture(GL_TEXTURE_2D, s.tex[i]);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, i == 0 ? GL_LINEAR : GL_NEAREST);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, i == 0 ? GL_LINEAR : GL_NEAREST);
@@ -365,6 +500,19 @@ void World(const CCamera& view, int tick) {
 	if (w != s.width || h != s.height) Allocate(s, w, h);
 	f.w = w; f.h = h;
 	f.captured = Clock::now();
+	f.strategic = false;
+	if (mode >= 4) {
+		if (f.clock.tick != tick) {
+			const float elapsed = std::chrono::duration<float,std::milli>(f.captured - f.completed).count();
+			f.clock.Next(tick, elapsed, !gs->paused && s.liveViewer == gu->myAllyTeam && s.liveFull == gu->spectatingFullView);
+			f.completed = f.captured;
+		}
+		if (gs->paused || s.liveViewer != gu->myAllyTeam || s.liveFull != gu->spectatingFullView) f.clock.smooth = false;
+		s.liveViewer = gu->myAllyTeam;
+		s.liveFull = gu->spectatingFullView;
+		std::copy_n(view.GetViewMatrix().m,16,f.view.begin());
+		std::copy_n(view.GetProjectionMatrix().m,16,f.projection.begin());
+	}
 	f.zeroOne = globalRendering->supportClipSpaceControl;
 	const float* m = view.GetViewProjectionMatrix();
 	const float* inv = view.GetViewProjectionMatrixInverse();
@@ -380,6 +528,73 @@ void World(const CCamera& view, int tick) {
 	Copy(s, 1);
 	s.staged = true;
 }
+// Producer side. Only value types cross the step boundary. Never dereference a
+// unit or use mutable simulation-owned OpenGL buffers on the display thread.
+void InvalidateIcons() {
+	if (state) state->vs.clear();
+}
+const Icon* BeginIcons(const Core::IconLexicon::IconState& data, const Core::IconLexicon::IconConfig& config) {
+	if (mode < 4 || !state || !state->staged || data.instances.empty() || data.instances.size() != data.order.size()) return nullptr;
+	auto& s = *state;
+	auto& f = s.frame;
+	if (!f.clock.smooth || f.strategic) return nullptr;
+	GLint src = 0;
+	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &src);
+	if (src != 0) { ++s.poseSkips; return nullptr; }
+	if (s.vs.empty()) {
+		const auto block = Icons::UnitBlock();
+		auto shader = Icons::VertexSource(config);
+		const std::string anchor = "wpos.w > 0.5 ? wpos.xyz : uni[uint(rect.y + 0.5)].drawPos.xyz";
+		if (block.empty() || shader.find(block) == std::string::npos || shader.find(anchor) == std::string::npos) return nullptr;
+		Icons::Replace(shader,block,"layout(location=6) in vec4 endpoint; uniform float phase; uniform vec4 panClip;");
+		Icons::Replace(shader,anchor,"mix(wpos.xyz,endpoint.xyz,phase)");
+		Icons::Replace(shader,"if (cp.w <=", "cp -= panClip; if (cp.w <=");
+		s.vs = std::move(shader);
+		s.fs = Icons::FragmentSource(config,"","");
+		++s.pipeline;
+	}
+	f.poses.resize(data.instances.size());
+	s.primary.resize(data.instances.size());
+	f.moving = 0;
+	f.base = f.clock.Sample(std::chrono::duration<float,std::milli>(f.captured-f.completed).count());
+	for (size_t i=0; i<data.instances.size(); ++i) {
+		auto& pose = f.poses[i];
+		auto& icon = pose.icon;
+		icon = data.instances[i];
+		if (icon.world[3] > 0.5f || icon.width <= 0 || icon.height <= 0) {
+			// Radar contacts already carry the authorized, error-shifted
+			// position. Do not resolve an id or infer a velocity for them.
+			pose.end = {icon.world[0],icon.world[1],icon.world[2],1};
+			s.primary[i] = icon;
+			continue;
+		}
+		const CUnit* u = unitHandler.GetUnit(data.order[i]);
+		if (!u || !ViewerRules::InSight(*u) || float(std::as_const(modelUniformsStorage).GetObjOffset(u)) != icon.unitSlot) {
+			++s.poseSkips;
+			return nullptr;
+		}
+		// No interpolation through fog or transport changes. Enemy icons
+		// use only the position currently available to the native painter.
+		float3 from = u->drawPos, to = from;
+		if (ViewerRules::ReadsAsAlly(*u) && !u->GetTransporter()) {
+			from = u->GetDrawPos(0.f);
+			to = u->GetDrawPos(1.f);
+			if ((to-from).SqLength() > 4096.f) from = to; // presentation guard against teleport streaks
+		}
+		icon.world[0] = from.x; icon.world[1] = from.y; icon.world[2] = from.z; icon.world[3] = 1;
+		pose.end = {to.x,to.y,to.z,1};
+		s.primary[i] = icon;
+		for (int k=0; k<3; ++k) s.primary[i].world[k] = icon.world[k]*(1-f.base) + pose.end[k]*f.base;
+		f.moving += icon.fade < 1 && (to-from).SqLength() > 0.000001f;
+	}
+	Copy(s,4);
+	return s.primary.data();
+}
+void EndIcons() {
+	Copy(*state,5);
+	state->frame.strategic = true;
+}
+
 void Overlay(int x, int y) {
 	if (!state || !state->staged) return;
 	state->frame.x = x;
@@ -394,7 +609,7 @@ void Complete() {
 	auto& s = *state;
 	s.staged = false;
 	Copy(s, 3);
-	s.frame.check = mode == 3 && s.serial % 13 == 0 && s.width >= 128;
+	s.frame.check = (mode == 3 || mode == 5) && s.serial % (mode == 5 ? 37 : 13) == 0 && s.width >= 128;
 	if (s.frame.check) {
 		// A small slice of the actual window, never read during timing trials.
 		GLint pack, row, skipX, skipY;
@@ -451,7 +666,9 @@ void Shutdown() {
 	if (s.context) s.deleteContext(s.context);
 	if (s.frame.ready) glDeleteSync(s.frame.ready);
 	if (s.released) glDeleteSync(s.released);
-	if (s.tex[0]) glDeleteTextures(4, s.tex);
+	if (s.tex[0]) glDeleteTextures(6, s.tex);
+	LOG("[KT1PoseCheck] sampled=%d different=%d changed=%d", s.audits, s.different, s.changedArea);
+	LOG("[KT1Layer] native=%d moving=%d peak=%d skipped=%d", s.nativeDraws, s.movingDraws, s.maxMoving, s.poseSkips);
 	LOG("[KT1Present] swaps=%u failure=%d checked=%d changed=%d pixels=%d", unsigned(s.samples.size()), s.fail, s.comparisons, s.changedLines, s.changedPixels);
 	for (const auto& row: s.samples)
 		LOG("[KT1Swap] %lld %c %d %d %.3f %.7f", static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(row.at-s.epoch).count()), row.kind, row.serial, row.tick, row.age, row.movement);
@@ -463,6 +680,9 @@ void Shutdown() {
 }
 #else
 namespace KT1::AsyncView {
+	void InvalidateIcons() {}
+	const Core::IconLexicon::IconInstance* BeginIcons(const Core::IconLexicon::IconState&, const Core::IconLexicon::IconConfig&) { return nullptr; }
+	void EndIcons() {}
 	void Target(const float3&, float, float) {}
 	void World(const CCamera&, int) {}
 	void Overlay(int, int) {}

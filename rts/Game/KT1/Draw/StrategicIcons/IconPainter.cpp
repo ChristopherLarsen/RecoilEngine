@@ -61,11 +61,19 @@ void IconPainter::Kill() {
 
 // the batch's ids are the places of the draw order, added in order and removed from the end only: slot and place agree
 // KT1 hot
-void IconPainter::Sync(IL::IconState& state) {
+void IconPainter::Sync(IL::IconState& state, const IL::IconInstance* poses) {
 	InstanceStore<IL::IconInstance>& store = batch.Instances();
 	const int count = static_cast<int>(state.instances.size());
 	while (store.Size() > count) store.Remove(store.Size() - 1);
 	const int held = store.Size();
+	if (poses || overridden) {
+		// Restore the entire store on the first unmodified draw as well.
+		const auto* src = poses ? poses : state.instances.data();
+		for (int i = 0; i < count; ++i) store.Set(i, src[i]);
+		overridden = poses != nullptr;
+		state.dirty.clear();
+		return;
+	}
 	for (const SlotRange& range: state.dirty) {
 		const int end = std::min(range.first + range.count, held);
 		for (int place = range.first; place < end; ++place) store.Set(place, state.instances[place]);

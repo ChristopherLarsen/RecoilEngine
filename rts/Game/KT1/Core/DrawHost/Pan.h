@@ -13,3 +13,22 @@ namespace KT1::Core::DrawHost {
 		return 1.0f - std::pow(std::max(0.0f, 1.0f - ageMs / leftMs), exponent);
 	}
 }
+
+namespace KT1::Core::DrawHost {
+	// Display time follows completed ticks. Never exceed the supplied segment,
+	// including during a stall, and never carry phase over a discontinuity.
+	struct PoseClock {
+		int tick = -1;
+		float interval = 1000.f / 30.f;
+		bool smooth = false;
+
+		void Next(int frame, float elapsedMs, bool playing) {
+			smooth = playing && tick >= 0 && frame == tick + 1 && elapsedMs > 0 && elapsedMs < 150;
+			tick = frame;
+			interval = smooth ? std::clamp(interval + (elapsedMs - interval) * 0.25f, 16.f, 100.f) : 1000.f / 30.f;
+		}
+		float Sample(float elapsedMs) const {
+			return smooth && std::isfinite(elapsedMs) ? std::clamp(elapsedMs / interval, 0.f, 1.f) : 1.f;
+		}
+	};
+}

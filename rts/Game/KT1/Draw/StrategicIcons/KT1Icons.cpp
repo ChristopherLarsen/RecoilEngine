@@ -18,6 +18,7 @@
 #include <memory>
 
 #include "IconPainter.h"
+#include "Game/KT1/Host/AsyncView.h"
 #include "IconRuntime.h"
 #include "IconsBridge.h"
 
@@ -46,6 +47,7 @@ public:
 	}
 
 	void ConfigReloaded() override {
+		AsyncView::InvalidateIcons();
 		if (runtime == nullptr) return;
 		runtime->Init(config);
 		painter.Kill();
@@ -88,8 +90,10 @@ public:
 		if (camHandler != nullptr && camHandler->GetCurrentController().SupComIconsHidden()) return;   // PARITY (icons I-12)
 		r.SwapEngineIcons();
 		r.Update(ctx);
-		painter.Sync(r.state);
+		const auto* poses = AsyncView::BeginIcons(r.state, config);
+		painter.Sync(r.state, poses);
 		painter.Draw(ctx.facts, SwitchMode() == Mode::Check);
+		if (poses) AsyncView::EndIcons();
 	}
 
 	void Kill() override {
