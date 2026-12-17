@@ -414,7 +414,7 @@ void Shutdown() {
 	if (s.frame.ready) glDeleteSync(s.frame.ready);
 	if (s.released) glDeleteSync(s.released);
 	if (s.tex[0]) glDeleteTextures(4, s.tex);
-	LOG("[KT1Present] swaps=%zu failure=%d checked=%d changed=%d pixels=%d", s.samples.size(), s.fail, s.comparisons, s.changedLines, s.changedPixels);
+	LOG("[KT1Present] swaps=%u failure=%d checked=%d changed=%d pixels=%d", unsigned(s.samples.size()), s.fail, s.comparisons, s.changedLines, s.changedPixels);
 	for (const auto& row: s.samples)
 		LOG("[KT1Swap] %lld %c %d %d %.3f %.7f", static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(row.at-s.epoch).count()), row.kind, row.serial, row.tick, row.age, row.movement);
 	delete state;

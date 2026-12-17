@@ -3,3 +3,8 @@
 file(GLOB kt1_host_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/*.cpp")
 list(SORT kt1_host_sources)
 list(APPEND KT1_SOURCES ${kt1_host_sources})
+
+# WGL context management for the optional Windows presentation worker.
+if(WIN32)
+	list(APPEND KT1_LIBRARIES opengl32)
+endif()
