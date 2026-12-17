@@ -2801,8 +2801,15 @@ void CGameServer::PushAction(const Action& action, bool fromAutoHost)
 				InverseOrSetBool(newPausedState, action.extra);
 			}
 
+			const bool changed = (newPausedState != isPaused);
+
 			isPaused = newPausedState;
 			pauseOwner.Set(KT1::Core::MatchGuard::PauseOwner::NONE, isPaused);
+
+			// KT1: PostLoad pauses the clients with a pause message, so an autohost resume must reach them
+			// the same way; otherwise frames run while gs->paused stays set (factories stop producing)
+			if (changed && HasLocalClient())
+				Broadcast(CBaseNetProtocol::Get().SendPause(localClientNumber, isPaused));
 		} break;
 
 		default: {
