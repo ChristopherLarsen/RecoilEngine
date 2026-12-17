@@ -294,6 +294,15 @@ extern DECLSPEC int SDLCALL SDL_GetWindowDisplayMode(SDL_Window* window, SDL_Dis
 	return SDL_GetDesktopDisplayMode(0, mode);
 }
 
+extern DECLSPEC int SDLCALL SDL_SetWindowDisplayMode(SDL_Window* window, const SDL_DisplayMode* mode) {
+	return 0;
+}
+
+extern DECLSPEC SDL_DisplayMode* SDLCALL SDL_GetClosestDisplayMode(int displayIndex, const SDL_DisplayMode* mode, SDL_DisplayMode* closest) {
+	*closest = *mode;
+	return closest;
+}
+
 extern DECLSPEC int SDLCALL SDL_GetWindowDisplayIndex(SDL_Window* window) {
 	return 0;
 }
