@@ -223,6 +223,7 @@ bool LuaSyncedRead::PushEntries(lua_State* L)
 	REGISTER_LUA_CFUNC(GetUnitTeam);
 	REGISTER_LUA_CFUNC(GetUnitAllyTeam);
 	REGISTER_LUA_CFUNC(GetUnitNeutral);
+	REGISTER_LUA_CFUNC(GetUnitReclaimable);
 	REGISTER_LUA_CFUNC(GetUnitHealth);
 	REGISTER_LUA_CFUNC(GetUnitIsDead);
 	REGISTER_LUA_CFUNC(GetUnitIsStunned);
@@ -323,6 +324,7 @@ bool LuaSyncedRead::PushEntries(lua_State* L)
 	REGISTER_LUA_CFUNC(GetFeatureTeam);
 	REGISTER_LUA_CFUNC(GetFeatureAllyTeam);
 	REGISTER_LUA_CFUNC(GetFeatureHealth);
+	REGISTER_LUA_CFUNC(GetFeatureReclaimable);
 	REGISTER_LUA_CFUNC(GetFeatureHeight);
 	REGISTER_LUA_CFUNC(GetFeatureRadius);
 	REGISTER_LUA_CFUNC(GetFeaturePosition);
@@ -3901,7 +3903,7 @@ int LuaSyncedRead::GetUnitLeavesGhost(lua_State* L)
  *
  * @function Spring.GetUnitSelfDTime
  * @param unitID UnitID
- * @return integer? selfDTime
+ * @return number? selfDTime Seconds until the unit self-destructs, `nil` if it is not counting down.
  */
 int LuaSyncedRead::GetUnitSelfDTime(lua_State* L)
 {
@@ -3909,7 +3911,12 @@ int LuaSyncedRead::GetUnitSelfDTime(lua_State* L)
 	if (unit == nullptr)
 		return 0;
 
-	lua_pushnumber(L, unit->selfDCountdown);
+	const std::optional<float> secondsLeft = unit->GetSelfDSecondsLeft();
+	if (secondsLeft.has_value())
+		lua_pushnumber(L, *secondsLeft);
+	else
+		lua_pushnil(L);
+
 	return 1;
 }
 
@@ -4174,6 +4181,22 @@ int LuaSyncedRead::GetUnitNeutral(lua_State* L)
 		return 0;
 
 	lua_pushboolean(L, unit->IsNeutral());
+	return 1;
+}
+
+/***
+ *
+ * @function Spring.GetUnitReclaimable
+ * @param unitID UnitID
+ * @return boolean? isReclaimable
+ */
+int LuaSyncedRead::GetUnitReclaimable(lua_State* L)
+{
+	const CUnit* unit = ParseInLosUnit(L, __func__, 1);
+	if (unit == nullptr)
+		return 0;
+
+	lua_pushboolean(L, unit->isReclaimable);
 	return 1;
 }
 
@@ -6461,11 +6484,13 @@ int LuaSyncedRead::GetUnitCurrentCommand(lua_State* L)
 		return 0;
 
 	const Command& cmd = queue->at(cmdIndex);
+	const unsigned int numParams = cmd.GetNumParams();
+	luaL_checkstack(L, 3 + numParams, __func__);
+
 	lua_pushnumber(L, cmd.GetID());
 	lua_pushnumber(L, cmd.GetOpts());
 	lua_pushnumber(L, cmd.GetTag());
 
-	const unsigned int numParams = cmd.GetNumParams();
 	for (unsigned int i = 0; i < numParams; ++i)
 		lua_pushnumber(L, cmd.GetParam(i));
 
@@ -7063,6 +7088,22 @@ int LuaSyncedRead::GetFeatureHealth(lua_State* L)
 	lua_pushnumber(L, feature->maxHealth);
 	lua_pushnumber(L, feature->resurrectProgress);
 	return 3;
+}
+
+/***
+ *
+ * @function Spring.GetFeatureReclaimable
+ * @param featureID FeatureID
+ * @return boolean? isReclaimable
+ */
+int LuaSyncedRead::GetFeatureReclaimable(lua_State* L)
+{
+	const CFeature* feature = ParseFeature(L, __func__, 1);
+	if (feature == nullptr || !LuaUtils::IsFeatureVisible(L, feature))
+		return 0;
+
+	lua_pushboolean(L, feature->isReclaimable);
+	return 1;
 }
 
 

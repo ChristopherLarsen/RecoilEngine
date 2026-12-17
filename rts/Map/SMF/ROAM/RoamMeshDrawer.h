@@ -1,8 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
-#ifndef _ROAM_MESH_DRAWER_H_
-#define _ROAM_MESH_DRAWER_H_
+#pragma once
 
+#include <array>
 #include <vector>
 
 #include "Patch.h"
@@ -93,5 +93,3 @@ private:
 	std::vector<float3> debugColors;
 #endif
 };
-
-#endif // _ROAM_MESH_DRAWER_H_

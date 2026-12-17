@@ -45,6 +45,7 @@
 #include "ExternalAI/EngineOutHandler.h"
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Rendering/WorldDrawer.h"
+#include "Rendering/GL/SceneTarget.h"
 #include "Rendering/Env/IWater.h"
 #include "Rendering/Env/WaterRendering.h"
 #include "Rendering/Env/MapRendering.h"
@@ -557,6 +558,9 @@ void CGame::Load(const std::string& mapFileName)
 		}
 	}
 
+	if (!forcedQuit && IsSavedGame())
+		saveFileHandler->PostLoad();
+
 	// The native load screen uses this final milestone only once local startup, including any AI, succeeded.
 	if (!forcedQuit && !globalQuit && KT1::FrontLoading::On())
 		loadscreen->SetLoadMessage("Loading complete");
@@ -567,11 +571,14 @@ void CGame::Load(const std::string& mapFileName)
 	if (forcedQuit)
 		spring::exitCode = spring::EXIT_CODE_NOLOAD;
 
+	// set before the message box: on the main thread it does not return, and
+	// KillSimulation() needs globalQuit to skip the half-loaded simulation
+	globalQuit = globalQuit | forcedQuit;
+
 	if (!contentErrors.empty())
 		ErrorMessageBox(fmt::format("Errors:\n{}", fmt::join(contentErrors, "\n")).c_str(), "Recoil: caught content_error(s)", MBF_OK | MBF_CRASH);
 
 	loadDone = true;
-	globalQuit = globalQuit | forcedQuit;
 }
 
 
@@ -1061,6 +1068,7 @@ void CGame::KillRendering()
 	icon::iconHandler.Kill();
 	spring::SafeDelete(geometricObjects);
 	worldDrawer.Kill();
+	sceneTarget.Kill();
 
 	modelUniformsStorage.Kill();
 	//transformsMemStorage.Kill(); //Add?
@@ -1288,6 +1296,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 		// update game timings
 		globalRendering->lastFrameStart = currentTime;
 		globalRendering->lastFrameTime = deltaDrawFrameTime.toMilliSecsf();
+		globalRendering->UpdatePresentedFrameTime(globalRendering->lastFrameTime);
 
 		gu->avgFrameTime = mix(gu->avgFrameTime, deltaDrawFrameTime.toMilliSecsf(), 0.05f);
 		gu->gameTime += modGameDeltaTimeSecs;
@@ -1426,6 +1435,36 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 
 		lastSimFrameTime = currentTime;
 		lastFrameTime = currentTime;
+	}
+
+	{
+		// the game may replace this frame's time offset and presented frame time
+		constexpr float MIN_TIME_OFFSET = -0.5f;
+		constexpr float MAX_TIME_OFFSET = 1.5f;
+		// ceiling for a replaced presented time while the display period is unknown
+		constexpr float MAX_PRESENTED_SECS_NO_PERIOD = 0.25f;
+
+		const float engineTimeOffset = globalRendering->timeOffset;
+		const float enginePresentedSecs = globalRendering->presentedFrameTime * 0.001f;
+
+		float timeOffset = engineTimeOffset;
+		float presentedSecs = enginePresentedSecs;
+
+		eventHandler.UpdateTimeOffset(timeOffset, gu->simFPS * gu->avgFrameTime * 0.001f, presentedSecs);
+
+		// clamp only a replaced value: the engine's own can exceed these on a slow frame
+		if (timeOffset != engineTimeOffset)
+			globalRendering->timeOffset = std::clamp(timeOffset, MIN_TIME_OFFSET, MAX_TIME_OFFSET);
+
+		if (presentedSecs != enginePresentedSecs) {
+			const float period = globalRendering->displayPeriod;
+			const float maxSecs = std::max((period > 0.0f) ? (period * CGlobalRendering::MAX_SNAP_PERIODS * 0.001f) : MAX_PRESENTED_SECS_NO_PERIOD, enginePresentedSecs);
+
+			globalRendering->OverridePresentedFrameTime(std::clamp(presentedSecs, 0.0f, maxSecs) * 1000.0f);
+		}
+
+		TracyPlot("PresentedFrameTime", globalRendering->presentedFrameTime);
+		TracyPlot("PresentedFrameLag", globalRendering->presentedFrameLag);
 	}
 
 	if ((currentTime - frameStartTime).toMilliSecsf() >= 1000.0f) {
@@ -1594,9 +1633,12 @@ bool CGame::Draw() {
 			FBO::Unbind();
 		camera->LoadViewport();
 
+		sceneTarget.BeginFrame();
 		worldDrawer.Draw();
 		worldDrawer.ResetMVPMatrices();
 	}
+
+	sceneTarget.Present(CSceneTarget::Boundary::AfterWorld);
 
 	{
 		SCOPED_TIMER("Draw::Screen");
@@ -1607,6 +1649,7 @@ bool CGame::Draw() {
 		}
 
 		eventHandler.DrawScreenEffects();
+		sceneTarget.Present(CSceneTarget::Boundary::AfterScreenEffects);
 
 		hudDrawer->Draw((gu->GetMyPlayer())->fpsController.GetControllee());
 		debugDrawerAI->Draw();
@@ -1686,8 +1729,8 @@ void CGame::DrawInterfaceWidgets()
 	#define INF_FONT_FLAGS (FONT_RIGHT | FONT_SCALE | FONT_NORM | (FONT_OUTLINE * guihandler->GetOutlineFonts()))
 
 	if (showClock) {
-		static constexpr float4 white(0.9f, 0.9f, 0.9f, 1.0f);
-		smallFont->SetColors(&white, NULL);
+		static constexpr SColor white(0.9f, 0.9f, 0.9f, 1.0f);
+		smallFont->SetColors(&white, nullptr);
 
 		const int seconds = (gs->frameNum / GAME_SPEED);
 		if (seconds < 3600) {
@@ -1698,14 +1741,14 @@ void CGame::DrawInterfaceWidgets()
 	}
 
 	if (showFPS) {
-		static constexpr float4 yellow(1.0f, 1.0f, 0.25f, 1.0f);
-		smallFont->SetColors(&yellow,NULL);
+		static constexpr SColor yellow(1.0f, 1.0f, 0.25f, 1.0f);
+		smallFont->SetColors(&yellow, nullptr);
 		smallFont->glFormat(0.99f, 0.92f, 1.0f, INF_FONT_FLAGS, "%.0f", globalRendering->FPS);
 	}
 
 	if (showSpeed) {
-		const float4 speedcol(1.0f, gs->speedFactor < gs->wantedSpeedFactor * 0.99f ? 0.25f : 1.0f, 0.25f, 1.0f);
-		smallFont->SetColors(&speedcol, NULL);
+		const SColor speedcol(1.0f, gs->speedFactor < gs->wantedSpeedFactor * 0.99f ? 0.25f : 1.0f, 0.25f, 1.0f);
+		smallFont->SetColors(&speedcol, nullptr);
 		smallFont->glFormat(0.99f, 0.90f, 1.0f, INF_FONT_FLAGS, "%2.2f", gs->speedFactor);
 	}
 

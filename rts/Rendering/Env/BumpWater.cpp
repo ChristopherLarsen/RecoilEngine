@@ -5,6 +5,7 @@
  */
 
 #include "BumpWater.h"
+#include "Rendering/GL/SceneTarget.h"
 
 #include "ISky.h"
 #include "SunLighting.h"
@@ -356,8 +357,8 @@ void CBumpWater::InitResources(bool loadShader)
 		// Distorted UVs can leave the screen. Match the colour copy at viewport edges.
 		glTexParameteri(target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 		glTexParameteri(target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-		GLuint depthFormat = CGlobalRendering::DepthBitsToFormat(globalRendering->supportDepthBufferBitDepth);
-		glTexImage2D(target, 0, depthFormat, screenTextureX, screenTextureY, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
+		depthTextureFormat = CGlobalRendering::DepthBitsToFormat(globalRendering->supportDepthBufferBitDepth);
+		glTexImage2D(target, 0, depthTextureFormat, screenTextureX, screenTextureY, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
 	}
 
 	if (dynWaves) {
@@ -914,6 +915,8 @@ void CBumpWater::Draw()
 	if (!waterRendering->forceRendering && !readMap->HasVisibleWater())
 		return;
 
+	ScopedSceneReadResolve sceneRead;
+
 	if (refraction == 1) {
 		// _SCREENCOPY_ REFRACT TEXTURE
 		glBindTexture(target, refractTexture);
@@ -923,6 +926,12 @@ void CBumpWater::Draw()
 	if (depthCopy) {
 		// _SCREENCOPY_ DEPTH TEXTURE
 		glBindTexture(target, depthTexture);
+
+		if (const GLint copyFormat = sceneTarget.GetDepthCopyFormat(); copyFormat != depthTextureFormat) {
+			depthTextureFormat = copyFormat;
+			glTexImage2D(target, 0, depthTextureFormat, screenTextureX, screenTextureY, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
+		}
+
 		glCopyTexSubImage2D(target, 0, 0, 0, globalRendering->viewPosX, globalRendering->viewPosY, globalRendering->viewSizeX, globalRendering->viewSizeY);
 	}
 

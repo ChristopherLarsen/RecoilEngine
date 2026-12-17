@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cstring>
 #include "Builder.h"
-#include "Building.h"
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Builders/SubmergedBuild.h"
@@ -692,12 +691,12 @@ void CBuilder::SetReclaimTarget(CSolidObject* target)
 	if (target->detached)
 		return;
 
-	if (dynamic_cast<CFeature*>(target) != nullptr && !static_cast<CFeature*>(target)->def->reclaimable)
+	if (dynamic_cast<CFeature*>(target) != nullptr && !static_cast<CFeature*>(target)->isReclaimable)
 		return;
 
 	CUnit* recUnit = dynamic_cast<CUnit*>(target);
 
-	if (recUnit != nullptr && !recUnit->unitDef->reclaimable)
+	if (recUnit != nullptr && !recUnit->isReclaimable)
 		return;
 
 	if (curReclaim == target || this == target)

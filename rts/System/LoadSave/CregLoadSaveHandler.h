@@ -17,6 +17,7 @@ public:
 	bool UsesFullState() const override { return fullState; }
 	void LoadGame() override;
 	void LoadAIData() override;
+	void PostLoad() override;
 	void SaveGame(const std::string& path) override;
 
 protected:

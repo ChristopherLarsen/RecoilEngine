@@ -75,7 +75,6 @@ CR_REG_METADATA(CCommandAI, (
 	CR_MEMBER(nonQueingCommands),
 	CR_MEMBER(commandQue),
 	CR_MEMBER(lastUserCommand),
-	CR_MEMBER(selfDCountdown),
 	CR_MEMBER(lastFinishCommand),
 	CR_MEMBER(finishCommandBudget),
 
@@ -96,7 +95,6 @@ CR_REG_METADATA(CCommandAI, (
 CCommandAI::CCommandAI():
 	stockpileWeapon(0),
 	lastUserCommand(-1000),
-	selfDCountdown(0),
 	lastFinishCommand(0),
 	finishCommandBudget(0),
 	owner(NULL),
@@ -111,7 +109,6 @@ CCommandAI::CCommandAI():
 CCommandAI::CCommandAI(CUnit* owner):
 	stockpileWeapon(0),
 	lastUserCommand(-1000),
-	selfDCountdown(0),
 	lastFinishCommand(0),
 	finishCommandBudget(0),
 	owner(owner),
@@ -760,7 +757,7 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 				return false;
 
 			if (reclaimeeUnit != nullptr) {
-				if (!reclaimeeUnit->unitDef->reclaimable)
+				if (!reclaimeeUnit->isReclaimable)
 					return false;
 				if (!reclaimeeUnit->AllowedReclaim(owner))
 					return false;
@@ -772,7 +769,7 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 				if (reclaimeeFeatureID >= unitHandler.MaxUnits()) {
 					reclaimeeFeature = featureHandler.GetFeature(reclaimeeFeatureID - unitHandler.MaxUnits());
 
-					if (reclaimeeFeature != nullptr && !reclaimeeFeature->def->reclaimable)
+					if (reclaimeeFeature != nullptr && !reclaimeeFeature->isReclaimable)
 						return false;
 				}
 			}
@@ -1009,11 +1006,10 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 		case CMD_SELFD: {
 			if (owner->unitDef->canSelfD) {
 				if (!(c.GetOpts() & SHIFT_KEY) || commandQue.empty()) {
-					if (owner->selfDCountdown != 0) {
-						owner->selfDCountdown = 0;
-					} else {
-						owner->selfDCountdown = owner->unitDef->selfDCountdown*2+1;
-					}
+					if (owner->selfDTargetFrame > 0)
+						owner->CancelSelfD();
+					else
+						owner->StartSelfD(owner->unitDef->selfDCountdown);
 				}
 				else if (commandQue.back().GetID() == CMD_SELFD) {
 					commandQue.pop_back();
@@ -1611,11 +1607,10 @@ void CCommandAI::SlowUpdate()
 			return;
 		}
 		case CMD_SELFD: {
-			if ((owner->selfDCountdown != 0) || !owner->unitDef->canSelfD) {
-				owner->selfDCountdown = 0;
-			} else {
-				owner->selfDCountdown = (owner->unitDef->selfDCountdown * 2) + 1;
-			}
+			if (owner->selfDTargetFrame > 0)
+				owner->CancelSelfD();
+			else if (owner->unitDef->canSelfD)
+				owner->StartSelfD(owner->unitDef->selfDCountdown);
 			FinishCommand();
 			return;
 		}
@@ -1754,10 +1749,12 @@ void CCommandAI::FinishCommand()
 	// avoid infinite loops: allow as many re-entries per frame as there were
 	// orders queued when the first one finished, so a run of orders that end
 	// as soon as they start (dead or crashing targets) is worked through in
-	// one update, while repeat orders re-pushing themselves still terminate
+	// one update, while repeat orders re-pushing themselves still terminate.
+	// Also cap recursion: a large queue must not exhaust the native stack.
 	if (lastFinishCommand != gs->frameNum) {
 		lastFinishCommand = gs->frameNum;
-		finishCommandBudget = static_cast<int>(commandQue.size());
+		constexpr size_t MAX_FINISH_COMMAND_REENTRIES = 64;
+		finishCommandBudget = static_cast<int>(std::min(commandQue.size(), MAX_FINISH_COMMAND_REENTRIES));
 	} else if (finishCommandBudget <= 0) {
 		return;
 	} else {

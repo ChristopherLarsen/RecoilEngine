@@ -190,7 +190,7 @@ public:
 
 private:
 	static bool Idle(const CUnit* u) {
-		if (u->isDead || u->IsSkidding() || u->selfDCountdown > 0 || u->unitDef->IsBuilderUnit())
+		if (u->isDead || u->IsSkidding() || u->selfDTargetFrame > 0 || u->unitDef->IsBuilderUnit())
 			return false;
 		if (Tiers::LiveWake(u))
 			return false;

@@ -25,6 +25,8 @@ public:
 	virtual void SetLuaTexture(const MapTextureData& td) {}
 
 	virtual bool IsValid() const = 0;
+	// a painted skybox has the sun in its texels and cannot leave it out
+	virtual bool SupportsSunFreeDraw() const { return false; }
 
 	virtual std::string GetName() const = 0;
 
@@ -67,6 +69,9 @@ public:
 	float fogCap = 0.0f;        // KT1 (TER-008 v8 R8, owner 2026-12-05): 0, no distance fog on ground, models or water; was 1 (stock).        // KT1 (RND-002 v7 R6): the largest fog share; through GL_FOG_DENSITY to the fog shaders (1: stock, no cap)
 	float fogWaterLead = 0.0f;  // KT1 (RND-002 v7 R6): depth (elmos) the water surface runs ahead of ground
 	float cloudDensity;
+
+	// set around one Draw() by gl.RenderEnvironmentFace(..., sunFree = true)
+	bool drawWithoutSunLobe = false;
 protected:
 	float4 skyAxisAngle;
 protected:

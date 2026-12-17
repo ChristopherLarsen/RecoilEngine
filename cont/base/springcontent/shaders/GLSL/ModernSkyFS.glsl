@@ -10,6 +10,8 @@ uniform vec3 fogColor;
 uniform vec4 planeColor; // .w signals if enabled
 uniform vec3 sunDir;
 uniform vec4 sunColor;
+// 0 leaves the sun's glow out (lighting captures)
+uniform float sunLobe;
 
 const float cirrus1  = 0.9;
 const float cumulus1 = 1.8;
@@ -82,7 +84,7 @@ void main()
 	float cumulus = cloudInfo.w * cumulus1;
 
 	vec3 light = sunDir * inversesqrt(max(dot(sunDir, sunDir), 1e-8));
-	float sunContrib = pow(max(0.0, dot(pos, light)), 64.0);
+	float sunContrib = sunLobe * pow(max(0.0, dot(pos, light)), 64.0);
 
 	float wpContrib = (1.0 - smoothstep(-0.5, -0.2, pos.y)) * planeColor.w;
 	fragColor.rgb = mix(skyColor, planeColor.rgb, wpContrib);

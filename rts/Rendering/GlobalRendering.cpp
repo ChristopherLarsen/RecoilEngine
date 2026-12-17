@@ -1,5 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <algorithm>
+#include <cmath>
+#include <numeric>
 #include <string>
 #include <sstream>
 #include <iomanip>
@@ -47,6 +50,11 @@
 
 #include <SDL_syswm.h>
 #include <SDL_rect.h>
+
+// SDL before 2.0.18 (the Linux builds use Ubuntu 18.04's 2.0.8) has no name for this hint and ignores it
+#ifndef SDL_HINT_WINDOW_NO_ACTIVATION_WHEN_SHOWN
+#define SDL_HINT_WINDOW_NO_ACTIVATION_WHEN_SHOWN "SDL_WINDOW_NO_ACTIVATION_WHEN_SHOWN"
+#endif
 
 #include "System/Misc/TracyDefs.h"
 #include "System/Misc/TracyGpu.h"
@@ -135,6 +143,16 @@ CR_REG_METADATA(CGlobalRendering, (
 	CR_MEMBER(lastFrameTime),
 	CR_MEMBER(lastFrameStart),
 	CR_MEMBER(lastSwapBuffersEnd),
+	CR_MEMBER(lastSwapBuffersDuration),
+	CR_IGNORED(presentedFrameTime),
+	CR_IGNORED(presentedTime),
+	CR_IGNORED(presentedFrameLag),
+	CR_IGNORED(displayPeriod),
+	CR_IGNORED(recentFrameTimes),
+	CR_IGNORED(recentFrameTimeIdx),
+	CR_IGNORED(recentFrameTimeCnt),
+	CR_IGNORED(recentFrameTimeSum),
+	CR_IGNORED(fastSyncDetected),
 	CR_MEMBER(weightedSpeedFactor),
 	CR_MEMBER(drawFrame),
 	CR_MEMBER(FPS),
@@ -243,6 +261,11 @@ CGlobalRendering::CGlobalRendering()
 	, lastFrameTime(0.0f)
 	, lastFrameStart(spring_notime)
 	, lastSwapBuffersEnd(spring_notime)
+	, lastSwapBuffersDuration(spring_notime)
+	, presentedFrameTime(0.0f)
+	, presentedTime(0.0)
+	, presentedFrameLag(0.0f)
+	, displayPeriod(0.0f)
 	, weightedSpeedFactor(0.0f)
 	, drawFrame(1)
 	, FPS(1.0f)
@@ -356,6 +379,7 @@ CGlobalRendering::CGlobalRendering()
 	, dualScreenMiniMapOnLeft(false)
 	, fullScreen(configHandler->GetBool("Fullscreen"))
 	, borderless(configHandler->GetBool("WindowBorderless"))
+	, backgroundWindow(false)
 	, underExternalDebug(false)
 	, forceDWMFlush(configHandler->GetInt("DWMFlush"))
 	, sdlWindow{nullptr}
@@ -396,8 +420,8 @@ CGlobalRendering::~CGlobalRendering()
 	configHandler->RemoveObserver(this);
 	verticalSync->WrapRemoveObserver();
 
-	// protect against aborted startup
-	if (glContext) {
+	// protect against aborted startup (also when glDeleteQueries was not loaded)
+	if (glContext && glDeleteQueries != nullptr) {
 		glDeleteQueries(glTimerQueries.size(), glTimerQueries.data());
 	}
 
@@ -477,6 +501,8 @@ SDL_Window* CGlobalRendering::CreateSDLWindow(const char* title) const
 
 	uint32_t sdlFlags  = (SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
 	         sdlFlags |= GetFullScreenFlag(borderless_) * (fullScreen_ || IsBorderlessFullScreen(borderless_, winPosX_, winPosY_, newRes.x, newRes.y));
+	         // a background window is shown later, once it is behind the other windows
+	         sdlFlags |= (SDL_WINDOW_HIDDEN * backgroundWindow);
 	         sdlFlags |= (SDL_WINDOW_BORDERLESS * borderless_);
 
 #ifdef MAC_EGL_BRIDGE_AVAILABLE
@@ -636,6 +662,13 @@ bool CGlobalRendering::CreateWindowAndContext(const char* title)
 			++msaaLevel;
 	}
 
+	// a background window is created hidden and shown without activation, so it does
+	// not take the keyboard focus
+	if (backgroundWindow) {
+		SDL_SetHint(SDL_HINT_WINDOW_NO_ACTIVATION_WHEN_SHOWN, "1");
+		WindowManagerHelper::DisableWindowGhosting();
+	}
+
 	if ((sdlWindow = CreateSDLWindow(title)) == nullptr)
 		return false;
 
@@ -643,7 +676,19 @@ bool CGlobalRendering::CreateWindowAndContext(const char* title)
 	MacKeyboard::Init();
 #endif
 
-	if (configHandler->GetInt("MinimizeOnFocusLoss") == 0)
+	// a window shown without activation still opens on top of the others, so it is
+	// lowered too; it stays behind until the user clicks it
+	if (backgroundWindow) {
+		WindowManagerHelper::SetNoInitialFocus(sdlWindow);
+		WindowManagerHelper::LowerWindow(sdlWindow);
+		SDL_ShowWindow(sdlWindow);
+		WindowManagerHelper::LowerWindow(sdlWindow);
+		// CreateSDLWindow measured the borders while the window was hidden
+		UpdateWindowBorders(sdlWindow);
+		LOG("[GR::%s] background window: shown without activation, lowered, never minimized", __func__);
+	}
+
+	if (backgroundWindow || configHandler->GetInt("MinimizeOnFocusLoss") == 0)
 		SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
 	SetWindowAttributes(sdlWindow);
@@ -666,6 +711,12 @@ bool CGlobalRendering::CreateWindowAndContext(const char* title)
 	else
 #endif
 	gladLoadGL();
+	// Some drivers (Intel, Parallels) report GL_EXT_framebuffer_blit but do not export glBlitFramebufferEXT.
+	// Use the core GL 3.0 glBlitFramebuffer, which has the same signature, or report the extension as missing.
+	if (glBlitFramebufferEXT == nullptr) {
+		glad_glBlitFramebufferEXT = glad_glBlitFramebuffer;
+		GLAD_GL_EXT_framebuffer_blit &= (glBlitFramebufferEXT != nullptr);
+	}
 	GL::VRAMTracker::Init(); // before anything allocates
 	GLX::Load(sdlWindow);
 
@@ -767,6 +818,7 @@ void CGlobalRendering::PostInit() {
 void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 {
 	spring_time pre;
+	spring_time swapEnd;
 	{
 		SCOPED_TIMER("Misc::SwapBuffers");
 		SCOPED_GL_DEBUGGROUP("Misc::SwapBuffers");
@@ -813,6 +865,8 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 			}
 		#endif
 
+		swapEnd = spring_now();
+
 		FrameMark;
 		CollectTracyGpuZones();
 		GL::DebugGroupTimers::EndFrame();
@@ -821,6 +875,7 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 	// exclude debug from SCOPED_TIMER("Misc::SwapBuffers");
 	eventHandler.DbgTimingInfo(TIMING_SWAP, pre, spring_now());
 	globalRendering->lastSwapBuffersEnd = spring_now();
+	globalRendering->lastSwapBuffersDuration = swapEnd - pre;
 }
 
 bool TracyGpu::ready = false;
@@ -1297,6 +1352,118 @@ void CGlobalRendering::LogVersionInfo(const char* sdlVersionStr, const char* glV
 	LOG("\tCompressed texture formats: %s", ss.str().c_str());
 }
 
+// the current mode of the window's display: SDL3 keeps this call (by display id), not SDL_GetWindowDisplayMode
+void CGlobalRendering::UpdateDisplayPeriod()
+{
+	static bool loggedFailure = false;
+
+	SDL_DisplayMode dmode;
+
+	displayPeriod = 0.0f;
+
+	if (sdlWindow == nullptr)
+		return;
+
+	if (SDL_GetCurrentDisplayMode(GetCurrentDisplayIndex(), &dmode) != 0 || dmode.refresh_rate <= 0) {
+		if (!loggedFailure)
+			LOG_L(L_WARNING, "[GR::%s] display refresh rate unknown (%s), the presented frame time is the raw frame time", __func__, SDL_GetError());
+
+		loggedFailure = true;
+		return;
+	}
+
+	displayPeriod = 1000.0f / dmode.refresh_rate;
+}
+
+// With vsync on a frame is shown for whole display periods however unevenly draws start, so the
+// frame time is snapped to periods and the remainder paid back over LAG_PAYBACK_SECONDS.
+// Vsync off, fast sync, an unknown refresh rate or a slow frame: the raw frame time.
+void CGlobalRendering::UpdatePresentedFrameTime(float frameTimeMs)
+{
+	// spreads a dropped frame's extra period over many frames, follows a frame rate change within a second
+	constexpr float LAG_PAYBACK_SECONDS = 0.5f;
+
+	float presentedMs = frameTimeMs;
+
+	const bool vsyncPeriodKnown = (verticalSync->IsEnabled() && displayPeriod > 0.0f);
+
+	if (vsyncPeriodKnown) {
+		UpdateFastSyncDetection(frameTimeMs);
+	} else {
+		recentFrameTimes = {};
+		recentFrameTimeSum = 0.0f;
+		recentFrameTimeCnt = 0;
+		fastSyncDetected = false;
+	}
+
+	if (vsyncPeriodKnown && !fastSyncDetected && frameTimeMs > 0.0f) {
+		// a slow frame takes the raw frame time, the lag is still paid back
+		const bool snap = (frameTimeMs < MAX_SNAP_PERIODS * displayPeriod);
+		const float targetMs = snap ? std::max(1.0f, std::round(frameTimeMs / displayPeriod)) * displayPeriod : frameTimeMs;
+		const float lag = presentedFrameLag + frameTimeMs - targetMs;
+		const float payback = lag * std::min(1.0f, targetMs / (LAG_PAYBACK_SECONDS * 1000.0f));
+
+		presentedFrameLag = lag - payback;
+		presentedMs = targetMs + payback;
+	} else {
+		presentedFrameLag = 0.0f;
+	}
+
+	presentedFrameTime = presentedMs;
+	presentedTime += presentedMs;
+}
+
+// the UpdateTimeOffset call-in's value for this frame
+void CGlobalRendering::OverridePresentedFrameTime(float frameTimeMs)
+{
+	presentedTime += (frameTimeMs - presentedFrameTime);
+	presentedFrameTime = frameTimeMs;
+}
+
+// vsync on but the mean frame time well under a period: frames outpace the refresh (fast sync).
+// The mean, not the median: frames queued after a sim frame bunch up but still drain at the refresh rate.
+void CGlobalRendering::UpdateFastSyncDetection(float frameTimeMs)
+{
+	// a vsync'd frame lasts a period or more: 0.75 leaves room for timer noise, the gap to 0.9 stops flapping
+	constexpr float ENTER_BELOW_PERIODS = 0.75f;
+	constexpr float LEAVE_ABOVE_PERIODS = 0.9f;
+
+	static bool loggedEnter = false;
+	static bool loggedLeave = false;
+
+	recentFrameTimeSum += (frameTimeMs - recentFrameTimes[recentFrameTimeIdx]);
+	recentFrameTimes[recentFrameTimeIdx] = frameTimeMs;
+	recentFrameTimeIdx = (recentFrameTimeIdx + 1) % FAST_SYNC_WINDOW;
+	recentFrameTimeCnt = std::min(recentFrameTimeCnt + 1, FAST_SYNC_WINDOW);
+
+	// resum once per window so float rounding cannot accumulate
+	if (recentFrameTimeIdx == 0)
+		recentFrameTimeSum = std::accumulate(recentFrameTimes.begin(), recentFrameTimes.end(), 0.0f);
+
+	if (recentFrameTimeCnt < FAST_SYNC_WINDOW)
+		return;
+
+	const float meanPeriods = recentFrameTimeSum / (FAST_SYNC_WINDOW * displayPeriod);
+	const bool detected = fastSyncDetected ? (meanPeriods < LEAVE_ABOVE_PERIODS) : (meanPeriods < ENTER_BELOW_PERIODS);
+
+	if (detected == fastSyncDetected)
+		return;
+
+	fastSyncDetected = detected;
+	presentedFrameLag = 0.0f;
+
+	// once each way: a frame rate near the thresholds would spam the log
+	bool& logged = detected ? loggedEnter : loggedLeave;
+
+	if (logged)
+		return;
+
+	logged = true;
+	LOG("[GR::%s] frames %s the display refresh (mean %.2f ms, period %.2f ms), the presented frame time is %s", __func__,
+		detected ? "outpace" : "are held to", meanPeriods * displayPeriod, displayPeriod,
+		detected ? "the raw frame time" : "snapped to whole periods");
+}
+
 void CGlobalRendering::LogDisplayMode(SDL_Window* window) const
 {
 	// print final mode (call after SetupViewportGeometry, which updates viewSizeX/Y)
@@ -1370,7 +1537,9 @@ void CGlobalRendering::SetWindowAttributes(SDL_Window* window)
 {
 	// Get wanted state
 	borderless = configHandler->GetBool("WindowBorderless");
-	fullScreen = configHandler->GetBool("Fullscreen");
+	// SetFullScreen's overlay only covers start-up; a later Fullscreen=1 (Spring.SetWindowGeometry)
+	// must not take a background window to fullscreen either
+	fullScreen = configHandler->GetBool("Fullscreen") && !backgroundWindow;
 	winPosX = configHandler->GetInt("WindowPosX");
 	winPosY = configHandler->GetInt("WindowPosY");
 
@@ -1415,10 +1584,15 @@ void CGlobalRendering::SetWindowAttributes(SDL_Window* window)
 
 	SDL_SetWindowBordered(window, borderless ? SDL_FALSE : SDL_TRUE);
 
-	if (newRes == maxRes)
+	// maximizing activates the window, which a background window must not be
+	if (newRes == maxRes && !backgroundWindow)
 		SDL_MaximizeWindow(window);
 
 	WindowManagerHelper::SetWindowResizable(window, !borderless && !fullScreen);
+
+	// openbox raises the window again on the border and geometry changes above
+	if (backgroundWindow && (SDL_GetWindowFlags(window) & SDL_WINDOW_SHOWN) != 0)
+		WindowManagerHelper::LowerWindow(window);
 }
 
 void CGlobalRendering::ConfigNotify(const std::string& key, const std::string& value)
@@ -1427,7 +1601,8 @@ void CGlobalRendering::ConfigNotify(const std::string& key, const std::string& v
 
 	// neither needs the window updated; SDL reads the hint on each focus loss
 	if (key == "MinimizeOnFocusLoss") {
-		SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, (configHandler->GetInt(key) == 0) ? "0" : "1");
+		const bool minimize = (configHandler->GetInt(key) != 0) && !backgroundWindow;
+		SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, minimize ? "1" : "0");
 		return;
 	}
 	if (key == "TeamNanoSpray") {
@@ -1595,6 +1770,12 @@ void CGlobalRendering::SetFullScreen(bool cliWindowed, bool cliFullScreen)
 		configHandler->Set("Fullscreen", 1, true);
 
 	fullScreen = configHandler->GetBool("Fullscreen");
+
+	// a background window is never fullscreen; the overlay keeps the saved setting
+	if (backgroundWindow) {
+		fullScreen = false;
+		configHandler->Set("Fullscreen", fullScreen, true);
+	}
 }
 
 void CGlobalRendering::SetDualScreenParams()
@@ -1922,6 +2103,7 @@ void CGlobalRendering::InitGLState()
 	// this does not accomplish much
 	// SwapBuffers(true, true);
 	LogDisplayMode(sdlWindow);
+	UpdateDisplayPeriod();
 }
 
 void CGlobalRendering::ToggleMultisampling() const
@@ -2114,6 +2296,12 @@ bool CGlobalRendering::SetWindowMinMaximized(bool maximize) const
 	};
 	if ((SDL_GetWindowFlags(sdlWindow) & mmFlags[maximize]) != 0)
 		return false; //already in desired state
+
+	// minimizing stalls rendering, maximizing activates the window
+	if (backgroundWindow) {
+		LOG_L(L_WARNING, "[GR::%s] not %s: --background-window is set", __func__, maximize ? "maximizing" : "minimizing");
+		return false;
+	}
 
 	if (maximize)
 		SDL_MaximizeWindow(sdlWindow);

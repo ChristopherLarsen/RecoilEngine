@@ -499,18 +499,21 @@ bool LuaUtils::CheckTableForNaNs(lua_State* L, int table, const std::string& nam
 // copied from lua/src/lauxlib.cpp:luaL_checkudata()
 void* LuaUtils::GetUserData(lua_State* L, int index, const string& type)
 {
-	const char* tname = type.c_str();
 	void *p = lua_touserdata(L, index);
-	if (p != nullptr) {                               // value is a userdata?
-		if (lua_getmetatable(L, index)) {            // does it have a metatable?
-			lua_getfield(L, LUA_REGISTRYINDEX, tname); // get correct metatable
-			if (lua_rawequal(L, -1, -2)) {             // the correct mt?
-				lua_pop(L, 2);                           // remove both metatables
-				return p;
-			}
-		}
-	}
-	return nullptr;
+	if (p == nullptr)
+		return nullptr;
+
+	if (!lua_getmetatable(L, index))
+		return nullptr;
+
+	lua_getfield(L, LUA_REGISTRYINDEX, type.c_str());
+	// -1 is the correct metatable for the type, -2 is our userdata's
+	const bool isCorrectMT = lua_rawequal(L, -1, -2);
+	lua_pop(L, 2);
+	if (!isCorrectMT)
+		return nullptr;
+
+	return p;
 }
 
 
@@ -792,7 +795,7 @@ int LuaUtils::PushModelTable(lua_State* L, const SolidObjectDef* def) {
 	 * access it in the slower way without realizing it */
 	const S3DModel* model = def->LoadModel();
 
-	lua_createtable(L, 0, 10);
+	lua_createtable(L, 0, 11);
 
 	if (model != nullptr) {
 		// unit, or non-tree feature
@@ -818,6 +821,14 @@ int LuaUtils::PushModelTable(lua_State* L, const SolidObjectDef* def) {
 		LuaPushNamedNumber(L, "midy", 0.0f);
 		LuaPushNamedNumber(L, "midz", 0.0f);
 	}
+
+	// whether the importer found authored per-vertex colour (glTF COLOR_0) on all, some or none
+	// of the model's primitives; models without vertex colour (S3O, ...) and missing models say "none"
+	static constexpr const char* VERTEX_COLOR_NAMES[] = { "none", "partial", "all" };
+	static_assert(S3DModel::VERTEX_COLOR_NONE == 0);
+	static_assert(S3DModel::VERTEX_COLOR_PARTIAL == 1);
+	static_assert(S3DModel::VERTEX_COLOR_ALL == 2);
+	LuaPushNamedString(L, "vertexColor", VERTEX_COLOR_NAMES[(model != nullptr) ? model->GetVertexColorReport() : S3DModel::VERTEX_COLOR_NONE]);
 
 	LuaPushString(L, "textures");
 	lua_createtable(L, 0, model != nullptr ? 2 : 0);
