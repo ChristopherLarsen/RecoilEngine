@@ -26,7 +26,7 @@ struct Uniform {
 struct Value { GLfloat f[16]{}; GLint i[4]{}; };
 struct Pipeline {
 	GLuint program = 0;
-	GLint square = -1, color = 0;
+	GLint square = -1, eye = -1, color = 0;
 	std::vector<Uniform> vars;
 	// Link a private instance of the driver's actual compiled shader. None
 	// of the worker's uniforms can change the producer's shader cache.
@@ -68,6 +68,7 @@ struct Pipeline {
 				continue;
 			}
 			if (std::strcmp(name,"texSquare")==0) square = to;
+			if (std::strcmp(name,"cameraPos")==0 && type==GL_FLOAT_VEC3) eye = to;
 			bool integral = false;
 			switch (type) {
 				case GL_INT: case GL_BOOL: case GL_INT_VEC2: case GL_SAMPLER_2D: case GL_SAMPLER_CUBE:
@@ -186,15 +187,20 @@ struct Frame {
 	}
 };
 
+struct CameraMove {
+	Core::DrawHost::PanStep eye{}, delta{};
+	Matrix view{}, vp{}, inverse{}, inverseVP{};
+};
+
 // Geometry, color target, instance stream and presentation-time UBO belong
 // to this context. Source vertex/index buffers are only read until release.
 struct Renderer {
-	GLuint target=0, color=0, depth=0, vao[2]={}, buf[2]={};
+	GLuint target=0, color=0, depth=0, vao[2]={}, buf[3]={};
 	int width=0, height=0;
 	bool BindTarget(int w, int h) {
 		if (!target) {
 			glGenVertexArrays(2,vao);
-			glGenBuffers(2,buf);
+			glGenBuffers(3,buf);
 			glGenFramebuffers(1,&target);
 			glGenTextures(1,&color);
 			glGenRenderbuffers(1,&depth);
@@ -220,11 +226,11 @@ struct Renderer {
 		glDeleteFramebuffers(1,&target);
 		glDeleteTextures(1,&color);
 		glDeleteRenderbuffers(1,&depth);
-		glDeleteBuffers(2,buf);
+		glDeleteBuffers(3,buf);
 		glDeleteVertexArrays(2,vao);
 	}
 	template<typename RestoreMarks>
-	bool Draw(const Frame& f,int w,int h,float at,bool zeroOne, RestoreMarks restoreMarks) {
+	bool Draw(const Frame& f,int w,int h,float at,bool zeroOne, const CameraMove* camera, RestoreMarks restoreMarks) {
 		if (!BindTarget(w,h)) return false;
 		if (zeroOne) glClipControl(GL_LOWER_LEFT,GL_ZERO_TO_ONE);
 		glViewport(0,0,w,h);
@@ -234,12 +240,16 @@ struct Renderer {
 		glDepthMask(GL_TRUE);
 		glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
 		glMatrixMode(GL_PROJECTION); glLoadMatrixf(f.proj.data());
-		glMatrixMode(GL_MODELVIEW); glLoadMatrixf(f.view.data());
+		glMatrixMode(GL_MODELVIEW);
+		if (camera) glLoadMatrixf(Core::DrawHost::ShiftView(f.view,camera->delta).data());
+		else glLoadMatrixf(f.view.data());
 		glFogfv(GL_FOG_COLOR,f.fog.data());
 		glFogf(GL_FOG_START,f.fogStart); glFogf(GL_FOG_END,f.fogEnd); glFogf(GL_FOG_DENSITY,f.density);
 		glBindVertexArray(vao[0]);
 		glEnableVertexAttribArray(0);
 		f.ground.Bind();
+		if (camera && f.ground.pipeline->eye>=0)
+			glUniform3f(f.ground.pipeline->eye,camera->eye[0]+camera->delta[0],camera->eye[1]+camera->delta[1],camera->eye[2]+camera->delta[2]);
 		if (f.ground.pipeline->color==5) {
 			const GLenum mrt[] = {GL_NONE,GL_NONE,GL_NONE,GL_NONE,GL_NONE,GL_COLOR_ATTACHMENT0};
 			glDrawBuffers(6,mrt);
@@ -255,7 +265,24 @@ struct Renderer {
 		}
 		glDrawBuffer(GL_COLOR_ATTACHMENT0);
 		if (f.marks) restoreMarks();
-		f.ubo[0].Bind(GL_UNIFORM_BUFFER,0);
+		if (camera) {
+			// Preserve the entire source range. Patch only the four player
+			// transforms on a private buffer in the worker context.
+			const auto& source=f.ubo[0];
+			glBindBuffer(GL_COPY_READ_BUFFER,source.id);
+			glBindBuffer(GL_COPY_WRITE_BUFFER,buf[2]);
+			glBufferData(GL_COPY_WRITE_BUFFER,source.size,nullptr,GL_STREAM_DRAW);
+			glCopyBufferSubData(GL_COPY_READ_BUFFER,GL_COPY_WRITE_BUFFER,source.start,0,source.size);
+			auto patch=[](size_t offset,const Matrix& value) {
+				glBufferSubData(GL_COPY_WRITE_BUFFER,offset,sizeof(Matrix),value.data());
+			};
+			const auto& d=camera->delta;
+			patch(offsetof(UniformMatricesBuffer,cameraView),Core::DrawHost::ShiftView(camera->view,d));
+			patch(offsetof(UniformMatricesBuffer,cameraViewProj),Core::DrawHost::ShiftView(camera->vp,d));
+			patch(offsetof(UniformMatricesBuffer,cameraViewInv),Core::DrawHost::ShiftInverse(camera->inverse,d));
+			patch(offsetof(UniformMatricesBuffer,cameraViewProjInv),Core::DrawHost::ShiftInverse(camera->inverseVP,d));
+			glBindBufferBase(GL_UNIFORM_BUFFER,0,buf[2]);
+		} else f.ubo[0].Bind(GL_UNIFORM_BUFFER,0);
 		// UniformParamsBuffer starts with a 16-byte header, then vec4 timeInfo.
 		// Preserve every other byte, including the palette and lighting.
 		const auto& params=f.ubo[1];

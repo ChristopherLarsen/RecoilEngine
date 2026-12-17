@@ -21,3 +21,24 @@ KT1_CASE("ASYNCVIEW-GEOMETRY", "mesh frames require both passes, an advancing bo
 	for (float t: {-1.f,0.f,0.4f,0.5f,1.1f,std::numeric_limits<float>::quiet_NaN()})
 		KT1_CHECK(!MeshRefresh(true,4000,true,true,0.5f,t));
 }
+
+KT1_CASE("ASYNCVIEW-CAMERA", "camera translations preserve inverse projection and reject large or invalid shifts") {
+	using namespace KT1::Core::DrawHost;
+	KT1_CHECK(!SafePan({0,0,0}));
+	KT1_CHECK(!SafePan({17,0,0}));
+	KT1_CHECK(!SafePan({std::numeric_limits<float>::quiet_NaN(),1,0}));
+	KT1_CHECK(SafePan({0,16,0}));
+	// Non-affine invertible projection with w=-z and z'=1.
+	const ViewMatrix p{2,0,0,0, 0,4,0,0, 0,0,0,-1, 0,0,1,0};
+	const ViewMatrix inv{0.5f,0,0,0, 0,0.25f,0,0, 0,0,0,1, 0,0,-1,0};
+	for (int k=-256;k<=256;++k) {
+		PanStep d{k/32.f, k/64.f, k/128.f};
+		auto a=ShiftView(p,d), b=ShiftInverse(inv,d);
+		KT1_CHECK(a[12]==-2*d[0] && a[13]==-4*d[1] && a[15]==d[2]);
+		for (int i=0;i<4;++i) for (int j=0;j<4;++j) {
+			float cell=0;
+			for (int q=0;q<4;++q) cell+=a[q*4+i]*b[j*4+q];
+			KT1_CHECK(cell==float(i==j));
+		}
+	}
+}

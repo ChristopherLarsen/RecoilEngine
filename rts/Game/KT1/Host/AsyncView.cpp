@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/DrawHost/Pan.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
+#include "Rendering/UniformConstants.h"
 #include "Game/Camera.h"
 #include "ViewerRules.h"
 #include "Rendering/Models/VertexData.hpp"
@@ -28,7 +29,7 @@
 #include <thread>
 #include <vector>
 
-CONFIG(int, KT1AsyncPresent).defaultValue(0).minimumValue(0).maximumValue(7).description("Experimental Windows presentation during simulation. 0 off, 1 measure normal swaps, 2 reproject camera pans and update the software cursor, 3 add sparse pixel checks, 4 redraw the native strategic layer, 5 add pixel checks to 4, 6 replay opaque terrain and models at fixed camera, 7 add geometry diagnostics.");
+CONFIG(int, KT1AsyncPresent).defaultValue(0).minimumValue(0).maximumValue(9).description("Experimental Windows presentation during simulation. 0 off, 1 measure normal swaps, 2 reproject camera pans and update the software cursor, 3 add sparse pixel checks, 4 redraw the native strategic layer, 5 add pixel checks to 4, 6 replay opaque terrain and models at fixed camera, 7 add geometry diagnostics, 8 translate camera for mesh redraws, 9 add camera diagnostics.");
 
 namespace KT1::AsyncView {
 namespace {
@@ -56,6 +57,8 @@ struct Snapshot {
 	std::vector<Pose> poses;
 	int w = 0, h = 0, x = 0, y = 0;
 	Vec4 shift{}, inverseW{};
+	Scene::CameraMove camera;
+	bool translation = false;
 	float left = 0, exponent = 0;
 	bool zeroOne = false, cursor = false, check = false;
 	std::array<unsigned char, 4 * 128> pixels = {};
@@ -101,6 +104,7 @@ struct State {
 State* state = nullptr;
 int mode = 0;
 float3 target = {};
+bool translating = false;
 float remaining = 0, exponent = 0;
 
 static constexpr char vertex[] = R"(
@@ -127,6 +131,17 @@ void main() {
 		// Reapply only the pixels painted between terrain and models. This
 		// preserves ground marks under moving units without baking them in.
 		ivec2 pixel = ivec2(gl_FragCoord.xy);
+		// Only the intervening effect layer uses the previous depth image.
+		// Both the ground below and meshes above get new camera transforms.
+		if (any(notEqual(shift,vec4(0.0)))) {
+			vec2 dst=uv*2.0-1.0, src=dst;
+			for (int i=0;i<2;++i) {
+				float z=texture(depthImage,src*0.5+0.5).r*depthRange.x+depthRange.y;
+				src=dst+(shift.xy-dst*shift.w)*dot(inverseW,vec4(src,z,1.0));
+			}
+			if (any(greaterThanEqual(abs(src),vec2(1.0)))) discard;
+			pixel=ivec2((0.5*src+0.5)*vec2(textureSize(opaqueImage,0)));
+		}
 		vec3 ground = texelFetch(opaqueImage,pixel,0).rgb;
 		vec3 marks = texelFetch(freshScene,pixel,0).rgb;
 		if (!different(ground,marks)) discard;
@@ -312,8 +327,13 @@ void Run(State* ptr) {
 			const bool moved = cursor.x != px || cursor.y != py;
 			const bool pan = t != fraction;
 			const float pose = (f.strategic || (mode>=6 && s.scene.sealed)) ? f.clock.Sample(std::chrono::duration<float,std::milli>(now-f.completed).count()) : 1.f;
+			auto camera=f.camera;
+			for (auto& x:camera.delta) x*=t;
+			const auto bytes=s.scene.ubo[0].size;
+			const bool travel = pan && f.translation && Core::DrawHost::SafePan(camera.delta) &&
+				bytes>=GLint64(sizeof(UniformMatricesBuffer)) && bytes<=1048576;
 			const bool geometry = mode>=6 && Core::DrawHost::MeshRefresh(!s.scene.patches.empty(),s.scene.unitCount,
-				s.scene.sealed && f.clock.smooth,f.left<=0,previous,pose);
+				s.scene.sealed && f.clock.smooth,f.left<=0 || travel,previous,pose);
 			const bool animate = geometry || (f.strategic && f.moving && pose > previous);
 			RECT size;
 			const bool visible = age < 150 && GetClientRect(s.window, &size) && size.right == f.w && size.bottom == f.h && !IsIconic(s.window);
@@ -332,15 +352,21 @@ void Run(State* ptr) {
 				glUniform2f(glGetUniformLocation(p, "origin"), float(f.x)/f.w, 1.f-float(f.y)/f.h);
 				glUniform2f(glGetUniformLocation(p, "pointerDelta"), float(cursor.x-f.x)/f.w, float(f.y-cursor.y)/f.h);
 				glUniform1i(glGetUniformLocation(p, "softCursor"), f.cursor);
-				const bool compareMesh = geometry && f.check && mode==7 && !s.reference.empty() && previous==f.base;
+				const bool compareMesh = geometry && f.check && (mode==7 || mode==9) && !s.reference.empty() && previous==f.base;
 				bool drawn = false;
-				const auto render = [&](float at) {
+				const auto render = [&](float at,bool advance,bool diagnostics=false) {
+					const Vec4 zero{};
+					if (geometry && travel)
+						glUniform4fv(glGetUniformLocation(p,"shift"),1,(advance ? delta : zero).data());
 					if (geometry) {
-						drawn = scene.Draw(s.scene,f.w,f.h,at,f.zeroOne,[&] {
+						drawn = scene.Draw(s.scene,f.w,f.h,at,f.zeroOne,(advance && travel ? &camera : nullptr),[&] {
 							glDisable(GL_DEPTH_TEST);
 							glDisable(GL_CULL_FACE);
 							glBindVertexArray(vao);
 							glUseProgram(p);
+							glActiveTexture(GL_TEXTURE1);
+							glBindSampler(1,0);
+							glBindTexture(GL_TEXTURE_2D,s.tex[1]);
 							for (int i=6; i<8; ++i) {
 								glActiveTexture(GL_TEXTURE0+i);
 								glBindSampler(i,0);
@@ -350,7 +376,7 @@ void Run(State* ptr) {
 							glDrawArrays(GL_TRIANGLES,0,3);
 							glEnable(GL_DEPTH_TEST);
 						});
-						if (compareMesh && drawn) {
+						if (compareMesh && drawn && !diagnostics) {
 							auto& pixels = at==f.base ? initialMesh : nextMesh;
 							pixels.resize(1024*512*4);
 							glBindFramebuffer(GL_READ_FRAMEBUFFER,scene.target);
@@ -373,7 +399,7 @@ void Run(State* ptr) {
 						glUniformMatrix4fv(glGetUniformLocation(icons,"camView"),1,GL_FALSE,f.view.data());
 						glUniformMatrix4fv(glGetUniformLocation(icons,"camProj"),1,GL_FALSE,f.projection.data());
 						glUniform2f(glGetUniformLocation(icons,"viewSize"),float(f.w),float(f.h));
-						glUniform4fv(glGetUniformLocation(icons,"panClip"),1,delta.data());
+						glUniform4fv(glGetUniformLocation(icons,"panClip"),1,(advance || !geometry ? delta : zero).data());
 						glUniform1f(glGetUniformLocation(icons,"phase"),at);
 						glEnable(GL_BLEND);
 						glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -394,10 +420,22 @@ void Run(State* ptr) {
 					glReadPixels((f.w-1024)/2,(f.h-512)/2,1024,512,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
 				};
 				if (audit || compareMesh) {
-					render(previous);
+					render(previous,false);
 					sample(still);
 				}
-				render(pose);
+				if (compareMesh && travel) {
+					// Isolate displacement with the model phase held fixed.
+					render(previous,true,true);
+					sample(advanced);
+					int shifted=0;
+					for (size_t i=0; i<still.size(); i+=4) {
+						for (int c=0;c<3;++c) {
+							if (std::abs(int(still[i+c])-int(advanced[i+c]))>2) { ++shifted; break; }
+						}
+					}
+					LOG("[KT1Travel] tick=%d dx=%.5f dy=%.5f dz=%.5f changed=%d",s.tick,camera.delta[0],camera.delta[1],camera.delta[2],shifted);
+				}
+				render(pose,true);
 				if (drawn) {
 					++s.rendered;
 					previous=pose;
@@ -475,7 +513,7 @@ void Run(State* ptr) {
 					break;
 				}
 				s.last = Clock::now();
-				if (s.samples.size() < 262144) s.samples.push_back({s.last, drawn ? 'G' : (animate ? (pan ? 'B' : 'I') : (pan ? 'P' : 'C')), serial, s.tick, age, animate ? pose : t});
+				if (s.samples.size() < 262144) s.samples.push_back({s.last, drawn ? (travel ? 'H' : 'G') : (animate ? (pan ? 'B' : 'I') : (pan ? 'P' : 'C')), serial, s.tick, age, animate ? pose : t});
 				fraction = t;
 				px = cursor.x;
 				py = cursor.y;
@@ -573,7 +611,8 @@ void Allocate(State& s, int w, int h) {
 }
 } // namespace
 
-void Target(const float3& pos, float remainingMs, float power) {
+void Target(const float3& pos, float remainingMs, float power,bool translation) {
+	translating = translation;
 	target = pos;
 	remaining = remainingMs;
 	exponent = power;
@@ -632,6 +671,15 @@ void World(const CCamera& view, int tick) {
 	}
 	f.left = (delta.SqLength() > 0.000001f && delta.SqLength() < 16777216.f) ? remaining : 0;
 	f.exponent = exponent;
+	f.translation = mode>=8 && translating && f.left>0;
+	if (f.translation) {
+		f.camera.eye={view.GetPos().x,view.GetPos().y,view.GetPos().z};
+		f.camera.delta={delta.x,delta.y,delta.z};
+		f.camera.view=f.view;
+		std::copy_n(m,16,f.camera.vp.begin());
+		std::copy_n(view.GetViewMatrixInverse().m,16,f.camera.inverse.begin());
+		std::copy_n(inv,16,f.camera.inverseVP.begin());
+	}
 	remaining = 0;
 	Copy(s, 0);
 	Copy(s, 1);
@@ -733,7 +781,7 @@ void Opaque(bool active) {
 	if (!f.failed && !fb && f.used && !f.patches.empty()) {
 		Copy(s,6);
 		s.reference.clear();
-		if (mode==7 && (s.serial+1)%37==0 && s.width>=1024 && s.height>=512) {
+		if ((mode==7 || mode==9) && (s.serial+1)%37==0 && s.width>=1024 && s.height>=512) {
 			GLint pack=0,row=0,x=0,y=0;
 			glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&pack);
 			glGetIntegerv(GL_PACK_ROW_LENGTH,&row);
@@ -746,7 +794,7 @@ void Opaque(bool active) {
 		}
 		f.sealed=true;
 	}
-	if (mode==7 && (s.serial%180)==0)
+	if ((mode==7 || mode==9) && (s.serial%180)==0)
 		LOG("[KT1Geometry] tick=%d patches=%u batches=%u instances=%d params=%lld failed=%d sealed=%d",
 			s.tick,unsigned(f.patches.size()),unsigned(f.used),f.unitCount,(long long)f.ubo[1].size,int(f.failed),int(f.sealed));
 }
@@ -765,11 +813,11 @@ void Models(const SDrawElementsIndirectCommand* draws, unsigned nd, const SInsta
 		}
 		glGetVertexAttribiv(0,GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,&f.vertices);
 		glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING,&f.indices);
-		if (f.ubo[1].id && !f.ubo[1].size) {
+		for (auto& range:f.ubo) if (range.id && !range.size) {
 			GLint prev=0;
 			glGetIntegerv(GL_COPY_READ_BUFFER_BINDING,&prev);
-			glBindBuffer(GL_COPY_READ_BUFFER,f.ubo[1].id);
-			glGetBufferParameteri64v(GL_COPY_READ_BUFFER,GL_BUFFER_SIZE,&f.ubo[1].size);
+			glBindBuffer(GL_COPY_READ_BUFFER,range.id);
+			glGetBufferParameteri64v(GL_COPY_READ_BUFFER,GL_BUFFER_SIZE,&range.size);
 			glBindBuffer(GL_COPY_READ_BUFFER,prev);
 		}
 		if (!f.vertices || !f.indices || !f.ubo[0].id || !f.ubo[1].id || !f.ssbo[0].id || !f.ssbo[1].id ||
@@ -865,7 +913,7 @@ void Complete() {
 	auto& s = *state;
 	s.staged = false;
 	Copy(s, 3);
-	s.frame.check = (mode == 3 || mode == 5 || mode==7) && s.serial % (mode >= 5 ? 37 : 13) == 0 && s.width >= 128;
+	s.frame.check = (mode == 3 || mode == 5 || (mode==7 || mode==9)) && s.serial % (mode >= 5 ? 37 : 13) == 0 && s.width >= 128;
 	if (s.frame.check) {
 		// A small slice of the actual window, never read during timing trials.
 		GLint pack, row, skipX, skipY;
@@ -878,7 +926,7 @@ void Complete() {
 		else
 			s.frame.check = false;
 	}
-	if (mode==7 && s.frame.check && s.scene.sealed && !s.reference.empty()) {
+	if ((mode==7 || mode==9) && s.frame.check && s.scene.sealed && !s.reference.empty()) {
 		s.composite.resize(s.reference.size());
 		glReadPixels((s.width-1024)/2,(s.height-512)/2,1024,512,GL_RGBA,GL_UNSIGNED_BYTE,s.composite.data());
 	}
@@ -951,7 +999,7 @@ namespace KT1::AsyncView {
 	void AfterGround() {}
 	void Opaque(bool) {}
 	void Models(const SDrawElementsIndirectCommand*,unsigned,const SInstanceData*,unsigned) {}
-	void Target(const float3&, float, float) {}
+	void Target(const float3&, float, float, bool) {}
 	void World(const CCamera&, int) {}
 	void Overlay(int, int) {}
 	void SoftwareCursor() {}

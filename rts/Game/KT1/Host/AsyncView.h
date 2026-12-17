@@ -17,7 +17,7 @@ namespace KT1::AsyncView {
 	void AfterGround();
 	void Opaque(bool active);
 	void Models(const SDrawElementsIndirectCommand*,unsigned,const SInstanceData*,unsigned);
-	void Target(const float3& pos, float remainingMs, float exponent);
+	void Target(const float3& pos, float remainingMs, float exponent, bool translation);
 	void World(const CCamera& view, int tick);
 	void Overlay(int x, int y);
 	void SoftwareCursor();

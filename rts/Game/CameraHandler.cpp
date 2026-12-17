@@ -440,7 +440,8 @@ void UpdateTransitionExpDecay(const CCameraController* currCam, CCameraHandler::
 		0.0f;
 
 	float tweenFact = 1.0f - math::pow(timeRatio, camTransState.timeExponent);
-	if (camera->useInterpolate == 0) KT1::AsyncView::Target(camTransState.tweenPos, camTransState.timeEnd - transTime, camTransState.timeExponent); // KT1 hook: AsyncView
+	if (camera->useInterpolate == 0) KT1::AsyncView::Target(camTransState.tweenPos, camTransState.timeEnd - transTime, camTransState.timeExponent,
+		(camTransState.tweenRot-camera->GetRot()).SqLength()<1e-8f && std::abs(camTransState.tweenFOV-camera->GetVFOV())<1e-4f); // KT1 hook: AsyncView
 
 
 	if (vsync && camera->useInterpolate == 1) {
