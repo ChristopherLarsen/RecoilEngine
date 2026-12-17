@@ -2,6 +2,7 @@
 
 #include "PassHost.h"
 #include "PassWatch.h"
+#include "StepCosts.h"
 
 #include <algorithm>
 #include <iterator>
@@ -118,18 +119,32 @@ public:
 
 	void GameFrame(int frame) override {
 		if (!missing.empty()) return Refuse();
+		// Profile native GameFrame callbacks separately. Timing never crosses
+		// the bridge to the synced Lua state, and this list is diagnostic only.
+		std::string measured;
+		if (KT1::StepCosts::trace) measured.reserve(1024);
 		for (const Listed& l : PassesOf("GameFrame").list) {
 			const auto& p = *l.pass;
 			Rule* rule = Of(p);
 			if (rule == nullptr) continue;
 			ScopedTimer t(l.timer);
+			const auto start = KT1::StepCosts::trace ? KT1::StepCosts::Clock::now() : KT1::StepCosts::Clock::time_point{};
 			rule->RunPass(p.name, frame);
+			if (KT1::StepCosts::trace) {
+				const int us = KT1::StepCosts::Us(KT1::StepCosts::Clock::now() - start);
+				measured += p.name;
+				measured += '=';
+				measured += std::to_string(us);
+				measured += ';';
+			}
 			if (PassWatch::Watched(p.name, "GameFrame")) {
 				lua_pushnumber(stack.L, frame);
 				Watcher(false, p, "GameFrame", lua_gettop(stack.L), 0);
 				lua_pop(stack.L, 1);
 			}
 		}
+		if (KT1::StepCosts::trace)
+			LOG("[KT1Native] f=%d us=%s", frame, measured.c_str());
 	}
 	// the handler's gadgets get Initialize as they load, in their order
 	void Begin() {

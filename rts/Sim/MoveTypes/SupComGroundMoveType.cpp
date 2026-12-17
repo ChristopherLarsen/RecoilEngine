@@ -2,6 +2,8 @@
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Host/StepCosts.h"
+#include "Game/KT1/Core/Move/TrafficChecks.h"
+#include <optional>
 #include "SupComGroundMoveType.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
 #include "Game/KT1/Core/SubDive/SubDiveHeight.h"   // KT1 hook: seabed-following dive height (03-119)
@@ -4101,7 +4103,11 @@ void CSupComGroundMoveType::UpdateGapQueue()
 	// between the two by the GapDist ahead of this unit; one variable with two keys would depend on iteration order
 	const CSupComGroundMoveType* aheadEqual = nullptr;
 	const CSupComGroundMoveType* aheadHigher = nullptr;
-	const KT1::Core::Move::PriorityFacts ownFacts = PriorityFactsOf(owner, this);
+	// Both priority reads are pure. No command, position or priority
+	// field of the owner changes in this serial candidate loop.
+	static const bool lazy = (configHandler->GetInt("KT1PathProbe") & 128) != 0;
+	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
+	if (!lazy) ownFacts.emplace(PriorityFactsOf(owner, this));
 
 	for (const CUnit* u: *q.units) {
 		if (u == owner)
@@ -4121,7 +4127,8 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		// behind a moving predecessor, rule 9 would otherwise hand this unit the priority, release gqAhead and
 		// let it accelerate unchecked until the Moving threshold flips it back; a held positive counts as equal
 		// here, so the predecessor is still chosen by the arrival/position test below
-		int priority = KT1::Core::Move::ComparePriority(ownFacts, PriorityFactsOf(u, mt));
+		if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
+		int priority = KT1::Core::Move::ComparePriority(*ownFacts, PriorityFactsOf(u, mt));
 
 		if (priority > 0 && gapHeld)
 			priority = 0;
@@ -4240,7 +4247,11 @@ void CSupComGroundMoveType::UpdateCrossing()
 		quadField.GetUnitsExact(q, owner->pos, reach, false);
 	}
 
-	const KT1::Core::Move::PriorityFacts ownFacts = PriorityFactsOf(owner, this);
+	// Both priority reads are pure. No command, position or priority
+	// field of the owner changes in this serial candidate loop.
+	static const bool lazy = (configHandler->GetInt("KT1PathProbe") & 128) != 0;
+	std::optional<KT1::Core::Move::PriorityFacts> ownFacts;
+	if (!lazy) ownFacts.emplace(PriorityFactsOf(owner, this));
 
 	for (const CUnit* u: *q.units) {
 		if (u == owner || u->allyteam != owner->allyteam)
@@ -4269,13 +4280,18 @@ void CSupComGroundMoveType::UpdateCrossing()
 		const float need = HalfSize() + mt->HalfSize() + CROSS_MARGIN;
 		const float room = a - need;  // this unit's way to the conflict
 
-		// recheck 03-019: a mover whose path ends before the conflict never reaches it, and takes no part in it
-		if (((goalPos - owner->pos) * XZVector).Length2D() < a || ((mt->goalPos - u->pos) * XZVector).Length2D() < b)
-			continue;
-
-		// not this unit's turn to act: in or past the conflict, still far from it, or the other one is through
-		if (room <= 0.0f || room > CROSS_LOOK || b <= -need)
-			continue;
+		// recheck 03-019: a path ending before the crossing never reaches it.
+		const auto ownDistance = [&]{ return ((goalPos - owner->pos) * XZVector).Length2D(); };
+		const auto otherDistance = [&]{ return ((mt->goalPos - u->pos) * XZVector).Length2D(); };
+		if (lazy) {
+			if (!KT1::Core::Move::ReachableCrossing(room, CROSS_LOOK, need, a, b, ownDistance, otherDistance))
+				continue;
+		} else {
+			if (ownDistance() < a || otherDistance() < b)
+				continue;
+			if (room <= 0.0f || room > CROSS_LOOK || b <= -need)
+				continue;
+		}
 
 		// the second to arrive gives way (ties by unit id); once giving way it stays so. 03-023: a higher-priority
 		// unit keeps its line and a lower one gives way; only an equal pair keeps the arrival/id test. The held
@@ -4284,7 +4300,8 @@ void CSupComGroundMoveType::UpdateCrossing()
 		const float mine = room / maxSpeed;
 		const float theirs = (b - need) / mt->maxSpeed;
 
-		const int priority = KT1::Core::Move::ComparePriority(ownFacts, PriorityFactsOf(u, mt));
+		if (!ownFacts) ownFacts.emplace(PriorityFactsOf(owner, this));
+		const int priority = KT1::Core::Move::ComparePriority(*ownFacts, PriorityFactsOf(u, mt));
 
 		if (priority > 0 && held != u->id)
 			continue;
