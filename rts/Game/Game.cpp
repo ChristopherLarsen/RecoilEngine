@@ -14,6 +14,7 @@
 #include "Game/KT1/Host/RunPlan.h"
 #include "Game/KT1/UI/Front/FrontLoading.h"
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
+#include "Game/KT1/Host/WorldDraw.h" // KT1 hook: WorldDraw
 #include "Game/KT1/Host/Phases.h" // KT1 hook: SimHost
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h" // KT1 hook: projectile presentation
 #include "Lua/SupComUnitQuery.h"
@@ -1500,6 +1501,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 	shadowHandler.Update();
 	{
 		worldDrawer.Update(newSimFrame);
+		KT1::WorldDraw::DrawReady(); // KT1 hook: WorldDraw
 		transformsUploader.Update();
 		modelUniformsUploader.Update();
 	}
@@ -1926,6 +1928,7 @@ void CGame::SimFrame() {
 
 	ASSERT_SYNCED(gsRNG.GetGenState());
 	LEAVE_SYNCED_CODE();
+	KT1::WorldDraw::StepComplete(); // KT1 hook: WorldDraw
 }
 
 

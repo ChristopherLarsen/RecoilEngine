@@ -4,6 +4,10 @@
 
 #include "DrawView.h"
 #include "DrawStatusMirror.h"
+#include "WorldDraw.h"
+#include "Game/KT1/Core/DrawHost/WorldWorker.h"
+#include "Rendering/GlobalRendering.h"
+#include <memory>
 
 #include <bit>
 
@@ -39,6 +43,9 @@
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
+
+CONFIG(int, KT1WorldThread).defaultValue(0).headlessValue(0).minimumValue(0).maximumValue(2)
+	.description("KT1 native display worker. 0 off, 1 compare, 2 use matching results, live fallback for late frames.");
 
 CONFIG(int, KT1StatusCopy).defaultValue(0).headlessValue(0).minimumValue(0).maximumValue(2)
 	.description("KT1 unit status for native draw phases: 0 live, 1 compare every read, 2 published values. Serial producer.");
@@ -251,7 +258,7 @@ bool SameStatus(const UnitStatus& a, const UnitStatus& b) {
 		a.paused == b.paused && a.stunned == b.stunned;
 }
 
-bool LiveStatus(int id, UnitStatus& out) {   // KT1 hot
+bool LiveStatus(int id, UnitStatus& out, float3* worldError = nullptr) {   // KT1 hot
 	const CUnit* u = SeenUnit(id);
 	if (u == nullptr) return false;
 
@@ -260,14 +267,15 @@ bool LiveStatus(int id, UnitStatus& out) {   // KT1 hot
 	out.defId = ViewerRules::DefId(*u);
 	out.team = u->team;
 	out.allyTeam = u->allyteam;
-	out.uniformSlot = static_cast<int>(std::as_const(modelUniformsStorage).GetObjOffset(u));
+	if (!worldError) out.uniformSlot = static_cast<int>(std::as_const(modelUniformsStorage).GetObjOffset(u));
 	out.readAsAlly = ViewerRules::ReadsAsAlly(*u);
 	ReadLos(*u, out);
 
 	const float3 error = out.readAsAlly ? float3() : u->GetLuaErrorVector(gu->myAllyTeam, false);
 	out.pos = u->pos + error;
 	out.midPos = u->midPos + error;
-	out.drawPos = u->drawPos + error;
+	if (worldError) *worldError = error;
+	else out.drawPos = u->drawPos + error;
 
 	if (ViewerRules::InSight(*u)) ReadInSight(*u, out);
 	if (out.readAsAlly) {
@@ -283,6 +291,190 @@ bool LiveStatus(int id, UnitStatus& out) {   // KT1 hot
 
 } // namespace
 
+namespace WorldDraw {
+namespace {
+struct Lens {
+	CCamera::Frustum frustum;
+	uint8_t mask;
+	bool operator()(const VisibilityFrame::Bounds& b) const {
+		return frustum.IntersectSphere(float3(b.x, b.y, b.z), b.radius, mask);
+	}
+	bool Matches(const Lens& other) const {
+		if (mask != other.mask) return false;
+		for (size_t i = 0; i < frustum.planes.size(); ++i) {
+			if ((mask & (1u << i)) == 0) continue;
+			const auto& a = frustum.planes[i];
+			const auto& b = other.frustum.planes[i];
+			if (!SameFloat(a.x, b.x) || !SameFloat(a.y, b.y) || !SameFloat(a.z, b.z) || !SameFloat(a.w, b.w)) return false;
+		}
+		return true;
+	}
+};
+
+Lens ActiveLens() {
+	const CCamera* cam = CCamera::GetActive();
+	// Same inViewPlanesMask as CCamera::CCamera. Only the planes participate.
+	Lens lens{};
+	lens.frustum.planes = cam->GetFrustum().planes;
+	lens.mask = cam->GetCamType() == CCamera::CAMTYPE_SHADOW ? 0x0F : 0x3F;
+	return lens;
+}
+
+struct Facts {
+	UnitStatus status;
+	float3 error;
+};
+using Worker = WorldWorker<Facts, Lens>;
+
+// The engine thread owns all mutable host state. The worker receives only
+// values, including the exact per-draw frustum and interpolated bounds.
+struct Session {
+	std::unique_ptr<Worker> cpu;
+	int mode = 0;
+	int capacity = 0;
+	bool failed = false;
+	uint64_t serial = 0;
+	WorldViewer viewer{};
+	const Worker::Channel::Frame* world = nullptr;
+	uint32_t submitted = 0;
+	uint32_t bound = 0;
+	unsigned draws = 0, accepted = 0, cameras = 0, scans = 0;
+	unsigned long long reads = 0, found = 0, fallback = 0;
+};
+Session state;
+
+WorldViewer Audience(const DrawView& view) {
+	const ViewerView v = view.Viewer();
+	return {state.serial, v.team, v.allyTeam, v.spectating, v.fullView, v.fullSelect, v.globalLos};
+}
+
+uint64_t Generation(const CUnit& u) {
+	// The epoch is fresh on EVERY completed tick, including a reload of
+	// the same tick. Handles never survive that fence.
+	return uint64_t(uint32_t(u.creationFrame)) + 1;
+}
+
+void Report() {
+	LOG("[KT1WORLD] mode=%d steps=%llu draws=%u bound=%u scans=%u culled=%u reads=%llu hits=%llu fallback=%llu failed=%d",
+		state.mode, static_cast<unsigned long long>(state.serial), state.draws, state.accepted,
+		state.scans, state.cameras, state.reads, state.found, state.fallback, int(state.failed));
+}
+} // namespace
+
+void Start(const DrawView& view) {
+	if (state.cpu || state.failed) return;
+	static const int mode = configHandler->GetInt("KT1WorldThread");
+	if (mode == 0 || view.UnitCapacity() <= 0) return;
+	state.mode = mode;
+	state.capacity = view.UnitCapacity();
+	state.cpu = std::make_unique<Worker>(state.capacity);
+	LOG("[KT1WORLD] start mode=%d capacity=%d", mode, state.capacity);
+}
+
+void Shutdown() {
+	if (state.cpu) Report();
+	state = Session{};
+}
+
+void Reject(const char* reason) {
+	if (!state.failed) LOG_L(L_ERROR, "[KT1WORLD] mismatch %s, reverting to live draw reads", reason);
+	state.failed = true;
+	state.world = nullptr;
+}
+
+void StepComplete() {
+	if (!state.cpu || state.failed) return;
+	SCOPED_TIMER("KT1::WorldCapture");
+	const DrawView view{};
+	state.world = nullptr;
+	if (view.UnitCapacity() != state.capacity) { Reject("capacity"); return; }
+	++state.serial;
+	state.viewer = Audience(view);
+	auto& rows = state.cpu->NewStep(state.viewer, view.Step()).rows;
+	for (const CUnit* u: unitHandler.GetActiveUnits()) {
+		Facts facts{};
+		if (!LiveStatus(u->id, facts.status, &facts.error)) continue;
+		std::optional<Worker::Channel::Sphere> sphere;
+		if (facts.status.inLos && !Fakes::Is(u)) {
+			const auto& p = u->midPos;
+			sphere = Worker::Channel::Sphere{p.x, p.y, p.z, u->radius};
+		}
+		rows.push_back({u->id, Generation(*u), facts, sphere});
+	}
+	state.cpu->SendStep();
+}
+
+void DrawReady() {
+	if (!state.cpu || state.failed || state.serial == 0) return;
+	SCOPED_TIMER("KT1::WorldDrawInputs");
+	const DrawView view{};
+	state.world = nullptr;
+	if (state.viewer != Audience(view) || view.UnitCapacity() != state.capacity) return;
+	const auto* world = state.cpu->Acquire(state.viewer);
+	if (!world || world->Step() != view.Step()) return;
+	state.world = world;
+	state.submitted = globalRendering->drawFrame;
+	auto& positions = state.cpu->NewDraw(state.viewer, view.Step(), state.submitted, ActiveLens());
+	// Only enumerate sighted non-fakes. Re-read visual bounds every draw,
+	// even on the same step. Simulator positions cannot replace interpolated ones.
+	bool ok = world->Cull(state.viewer, [](const auto&) { return true; }, [&](WorldUnit h) {
+		const CUnit* u = unitHandler.GetUnit(h.id);
+		if (!u || Generation(*u) != h.incarnation || !ViewerRules::InSight(*u)) return;
+		const auto& p = u->drawMidPos;
+		positions.Add(h.id, u->noDraw || u->IsInVoid(), true, p.x, p.y, p.z, u->GetDrawRadius());
+	});
+	if (!ok) { state.world = nullptr; return; }
+	state.cpu->SendDraw();
+}
+
+bool Bind(const DrawView& view, uint32_t draw) {
+	if (!state.cpu || state.failed) return false;
+	if (++state.draws % 500 == 0) Report();
+	if (!state.world || state.submitted != draw || state.world->Step() != view.Step() || Audience(view) != state.viewer) return false;
+	state.bound = draw;
+	++state.accepted;
+	return true;
+}
+
+bool Visible(const DrawView& view, uint32_t draw, IdBits& out, bool& compare) {
+	if (!state.world || state.bound != draw || state.submitted != draw || state.failed) return false;
+	++state.scans;
+	const auto* r = state.cpu->Ready();
+	if (!r || r->draw != draw || r->tick != view.Step() || r->viewer != Audience(view)
+		|| !r->lens.Matches(ActiveLens()) || r->ids.Capacity() != out.Capacity()) return false;
+	out = r->ids;
+	++state.cameras;
+	compare = state.mode == 1;
+	return true;
+}
+
+bool Read(const DrawView& view, int id, UnitStatus& out) {
+	if (!state.world || state.bound != globalRendering->drawFrame || state.failed ||
+		state.world->Step() != view.Step() || state.viewer != Audience(view)) {
+		++state.fallback;
+		return LiveStatus(id, out);
+	}
+	++state.reads;
+	const CUnit* u = id >= 0 && id < state.capacity ? SeenUnit(id) : nullptr;
+	Facts copy{};
+	const bool have = u && state.world->Read(state.viewer, {state.serial, id, Generation(*u)}, copy);
+	if (have) {
+		++state.found;
+		// Rendering owns both fields. Retain the exact order of radar error arithmetic.
+		copy.status.drawPos = u->drawPos + copy.error;
+		copy.status.uniformSlot = static_cast<int>(std::as_const(modelUniformsStorage).GetObjOffset(u));
+	}
+	if (state.mode == 1) {
+		const bool live = LiveStatus(id, out);
+		if (live != have || (live && !SameStatus(copy.status, out))) Reject("status");
+		return live;
+	}
+	if (!have && u) { ++state.fallback; return LiveStatus(id, out); }
+	if (have) out = copy.status;
+	return have;
+}
+} // namespace WorldDraw
+
 bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 	return statusMirror ? statusMirror->Read(*this, id, out) : LiveStatus(id, out);
 }
@@ -290,7 +482,7 @@ bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 DrawStatusMirror::Scope::Scope(DrawView& v, DrawStatusMirror* source)
 	: view(v), previous(v.statusMirror)
 {
-	view.statusMirror = source && source->published && !source->failed ? source : nullptr;
+	view.statusMirror = source && (source->threaded || (source->published && !source->failed)) ? source : nullptr;
 }
 
 DrawStatusMirror::Scope::~Scope() { view.statusMirror = previous; }
@@ -304,6 +496,7 @@ void DrawStatusMirror::Reset() {
 	published = nullptr;
 	exchange.Reset([](Frame& f) { f.Init(0); });
 	capacity = 0;
+	threaded = false;
 	mode = 0;
 	failed = false;
 	captures = 0;
@@ -311,6 +504,9 @@ void DrawStatusMirror::Reset() {
 }
 
 void DrawStatusMirror::Capture(const DrawView& view) {   // KT1 hot
+	WorldDraw::Start(view);
+	threaded = WorldDraw::Bind(view, view.frame);
+	if (threaded) { published = nullptr; return; }
 	static const int configured = configHandler->GetInt("KT1StatusCopy");
 	if (configured == 0 || failed) return;
 	mode = configured;
@@ -349,6 +545,7 @@ void DrawStatusMirror::Capture(const DrawView& view) {   // KT1 hot
 }
 
 bool DrawStatusMirror::Read(const DrawView& view, int id, UnitStatus& out) {   // KT1 hot
+	if (threaded) return WorldDraw::Read(view, id, out);
 	// This guard still reads the serial host's current clock and viewer. Revalidate
 	// on every query. No old spectator answer survives a change of perspective.
 	const StatusKey key = Key(view);

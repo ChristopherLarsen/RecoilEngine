@@ -3,6 +3,7 @@
 
 #include "DrawPhases.h"
 #include "DrawStatusMirror.h"
+#include "WorldDraw.h"
 #include "DisplaySink.h"
 #include "HostAudit.h"
 
@@ -147,8 +148,8 @@ void RunPhase(DrawPhase phase) {
 	if (phase == DrawPhase::PreDraw) SyncSwitches();
 	// Genesis is where the frame's camera and positions are settled: the facts are made there for every later phase
 	if (phase == DrawPhase::Genesis && s.systems.AnyEnabled()) {
-		RefreshFacts(VisibleWanted());
 		s.statuses.Capture(s.view);
+		RefreshFacts(VisibleWanted());
 	}
 	if (!s.systems.Wants(phase)) return;
 	DrawStatusMirror::Scope statusScope(s.view, phase >= DrawPhase::Genesis ? &s.statuses : nullptr);
@@ -197,6 +198,7 @@ void DrawPhases::Kill() {
 	DrawFeed::Reset();      // its listeners point into the systems
 	s.client.reset();       // ~CEventClient removes it from the event handler
 	s.lastClient.reset();
+	WorldDraw::Shutdown();
 	s.statuses.Reset();
 	s.facts.Reset();
 	s.view.Reset();

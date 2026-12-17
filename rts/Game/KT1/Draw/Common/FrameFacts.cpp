@@ -2,6 +2,7 @@
 // KT1 draw: filling FrameFacts (see FrameFacts.h). Units only through DrawView.
 
 #include "FrameFacts.h"
+#include "Game/KT1/Host/WorldDraw.h"
 
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
@@ -126,7 +127,17 @@ void FrameFacts::ReadLive(const DrawView& view, IdBits& bits) const {   // KT1 h
 // tick (camera, visibility and draw positions may differ between draws).
 void FrameFacts::ReadVisible(const DrawView& view) {   // KT1 hot
 	static const int mode = configHandler->GetInt("KT1VisibilityCopy");
-	if (mode == 0 || copyFailed) {
+	bool compare = false;
+	if (WorldDraw::Visible(view, frame, visibleBits, compare)) {
+		if (compare) {
+			if (reference.Capacity() != visibleBits.Capacity()) reference.Init(visibleBits.Capacity());
+			ReadLive(view, reference);
+			if (!(visibleBits == reference)) {
+				visibleBits.Swap(reference);
+				WorldDraw::Reject("camera");
+			}
+		}
+	} else if (mode == 0 || copyFailed) {
 		ReadLive(view, visibleBits);
 	} else {
 		const int capacity = visibleBits.Capacity();

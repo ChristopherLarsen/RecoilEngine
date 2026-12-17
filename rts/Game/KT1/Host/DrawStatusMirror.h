@@ -37,6 +37,7 @@ private:
 	const Frame* published = nullptr;
 	int capacity = 0;
 	int mode = 0;
+	bool threaded = false;
 	bool failed = false;
 	uint32_t captures = 0;
 	uint64_t reads = 0;
