@@ -27,7 +27,14 @@ using namespace Core::UnitAnim;
 
 constexpr float TAU = 2.0f * 3.14159265358979323846f;   // DESIGN: math constant
 constexpr float PI = TAU / 2.0f;                         // DESIGN: math constant
-inline float Wrap(float a) { while (a > PI) a -= TAU; while (a < -PI) a += TAU; return a; }
+// a NaN, an infinity or a value too large for -= TAU to change made the loops below spin forever (sim hang): fold
+// those first, and a non-finite angle becomes 0
+inline float Wrap(float a) {
+	if (!(a > -1024.0f && a < 1024.0f)) { a = math::fmod(a, TAU); if (!(a == a)) return 0.0f; }
+	while (a > PI) a -= TAU;
+	while (a < -PI) a += TAU;
+	return a;
+}
 inline float LuaMod(float a, float b) { return a - math::floor(a / b) * b; }   // Lua's %
 inline float Rad(float d) { return d * math::DEG_TO_RAD; }
 inline float Deg(float r) { return r / math::DEG_TO_RAD; }
