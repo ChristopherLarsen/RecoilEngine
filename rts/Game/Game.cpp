@@ -1819,7 +1819,7 @@ void CGame::StartPlaying()
 
 static const char* const tracingSimFrameName = "SimFrame";
 
-CONFIG(int, KT1PatrolProbe).defaultValue(0).minimumValue(0).maximumValue(15).description("KT1 trials: 1 bounded queue reads, 2 sensor presence lookup");
+CONFIG(int, KT1PatrolProbe).defaultValue(0).minimumValue(0).maximumValue(15).description("KT1 trials: 1 bounded queue reads, 2 sensor presence lookup, 4 local speed 2 one step per draw with 3D worker");
 CONFIG(int, KT1MoveGroup).defaultValue(1).minimumValue(1).maximumValue(64).description("Experimental movement job group size. One preserves the default scheduler.");
 CONFIG(bool, KT1StepProfile).defaultValue(false).description("Record per-step wall times and logical path lane costs.");
 

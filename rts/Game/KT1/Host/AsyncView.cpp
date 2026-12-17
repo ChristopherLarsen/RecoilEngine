@@ -936,6 +936,12 @@ void Complete() {
 
 }
 
+// Main thread only, after EndStep has joined the reader of the last scene.
+bool HasGeometry() {
+	return mode >= 6 && state && state->ok && state->valid && globalRendering->active
+		&& state->scene.sealed && state->scene.unitCount > 0 && !state->scene.patches.empty();
+}
+
 void BeginStep() {
 	if (!state || !state->valid || !state->ok || !globalRendering->active) return;
 	std::lock_guard lock(state->mutex);
@@ -1004,6 +1010,7 @@ namespace KT1::AsyncView {
 	void Overlay(int, int) {}
 	void SoftwareCursor() {}
 	void Complete() {}
+	bool HasGeometry() { return false; }
 	void BeginStep() {}
 	void EndStep() {}
 	void Presented() {}

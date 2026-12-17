@@ -4,6 +4,11 @@
 #include <cinttypes>
 
 #include "Game/Game.h"
+#include "Game/ClientSetup.h"
+#include "Game/KT1/Core/DrawHost/Pan.h"
+#include "Game/KT1/Host/AsyncView.h"
+#include "Game/KT1/Host/Patrol.h"
+#include "Game/KT1/Host/StepCosts.h"
 #include "Game/SupComFrameStep.h"
 #include "GameServer.h"
 
@@ -274,6 +279,7 @@ void CGame::ClientReadNet()
 	const bool haveServerDemo = (gameServer != nullptr && gameServer->GetDemoReader() != nullptr);
 	const bool haveClientDemo = (clientNet->GetDemoRecorder() != nullptr);
 
+	const int tickOnEntry = gs->frameNum;
 	// now really process the messages
 	while (true) {
 		if (msgProcTimeLeft <= 0.0f)
@@ -305,6 +311,20 @@ void CGame::ClientReadNet()
 					const uint32_t syncCheckSum = localSyncChecksums[syncFrameNum];
 
 					memcpy(peekPacket->data + sizeof(uint8_t) + sizeof(uint8_t) + sizeof(int32_t), &syncCheckSum, sizeof(syncCheckSum));
+				}
+			}
+			if ((KT1::Patrol::mode & 4) && gs->frameNum != tickOnEntry && gameServer && peekPacket
+				&& (peekPacket->data[0] == NETMSG_NEWFRAME || peekPacket->data[0] == NETMSG_KEYFRAME)) {
+				// Leave this packet in place. Consume earlier non-frame messages normally.
+				const auto setup = gameServer->GetClientSetup();
+				const bool local = gameServer->HasLocalClient() && setup && setup->isHost && setup->hostIP == "127.0.0.1";
+				if (KT1::Core::DrawHost::YieldForDraw(speedControl, gameSetup->GetPlayerStartingDataCont().size(),
+					playerHandler.ActivePlayers(), local, haveServerDemo, gu->spectating, gs->paused,
+					skipping, KT1::AsyncView::HasGeometry())) {
+					static bool logged = false;
+					if (!logged) LOG("[KT1Limit] engaged at %d", gs->frameNum);
+					logged = true;
+					break;
 				}
 			}
 			if (SupComFrameStep::Hold(peekPacket)) break; // supcom: SupComStep holds sim frames between steps
@@ -629,6 +649,17 @@ void CGame::ClientReadNet()
 				lastSimFrameNetPacketTime = spring_gettime();
 
 				SimFrame();
+
+				// Diagnostic only. Do not use GetNumQueuedSimFrameMessages here, it removes pings.
+				if (KT1::StepCosts::trace && gameServer && speedControl == 2 && gs->frameNum % 30 == 0) {
+					unsigned queued = 0;
+					for (unsigned i=0; i<256; ++i) {
+						const auto waiting = clientNet->Peek(i);
+						if (!waiting) break;
+						queued += waiting->data[0] == NETMSG_NEWFRAME || waiting->data[0] == NETMSG_KEYFRAME;
+					}
+					LOG("[KT1Queue] f=%d pending=%u", gs->frameNum, queued);
+				}
 
 #ifdef SYNCCHECK
 				// both NETMSG_SYNCRESPONSE and NETMSG_NEWFRAME are used for ping calculation by server

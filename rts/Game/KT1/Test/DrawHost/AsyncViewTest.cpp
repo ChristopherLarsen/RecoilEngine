@@ -23,6 +23,17 @@ KT1_CASE("ASYNCVIEW-PAN", "presentation evaluates only the requested camera tran
 	KT1_CHECK(PanFraction(20, 10, std::numeric_limits<float>::quiet_NaN()) == 0);
 }
 
+KT1_CASE("ASYNCVIEW-YIELD", "only the solo speed 2 host with an active geometry worker") {
+	using KT1::Core::DrawHost::YieldForDraw;
+	for (int mode=1; mode<=3; ++mode) {
+		for (int flags=0; flags<256; ++flags) {
+			const bool hold = YieldForDraw(mode, 1+(flags&1), 1+((flags>>1)&1), !(flags&4),
+				flags&8, flags&16, flags&32, flags&64, !(flags&128));
+			KT1_CHECK(hold == (mode == 2 && flags == 0));
+		}
+	}
+}
+
 KT1_CASE("ASYNCVIEW-POSE", "completed steps only, no extrapolation or cross-pause interpolation") {
 	KT1::Core::DrawHost::PoseClock clock;
 	clock.Next(700, 50, true);

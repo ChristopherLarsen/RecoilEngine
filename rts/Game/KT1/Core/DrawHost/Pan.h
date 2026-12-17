@@ -15,6 +15,13 @@ namespace KT1::Core::DrawHost {
 }
 
 namespace KT1::Core::DrawHost {
+	// A second step would skip a pose and disable interpolation on the next draw.
+	inline bool YieldForDraw(int speedControl, int startingPlayers, int players, bool localHost,
+		bool replay, bool spectator, bool paused, bool skipping, bool geometry) {
+		return speedControl == 2 && startingPlayers == 1 && players == 1 && localHost
+			&& !replay && !spectator && !paused && !skipping && geometry;
+	}
+
 	// Display time follows completed ticks. Never exceed the supplied segment,
 	// including during a stall, and never carry phase over a discontinuity.
 	struct PoseClock {

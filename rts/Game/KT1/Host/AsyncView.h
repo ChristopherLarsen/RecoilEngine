@@ -22,6 +22,7 @@ namespace KT1::AsyncView {
 	void Overlay(int x, int y);
 	void SoftwareCursor();
 	void Complete();
+	bool HasGeometry();
 	void BeginStep();
 	void EndStep();
 	void Presented();
