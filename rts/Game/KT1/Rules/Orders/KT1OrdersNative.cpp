@@ -19,6 +19,7 @@
 //                               guardShield|nil)   check: what the Lua holds of a unit now
 
 #include "KT1OrdersAdapter.h"
+#include "Game/KT1/Host/Patrol.h"
 
 #include <algorithm>
 #include <string>
@@ -125,6 +126,11 @@ public:
 		CO::RunTurnWork(actor, unit, work);
 	}
 	int32_t QueueLenAfter(const CO::TurnUnit& unit) {
+		// Act can mutate or delete the unit. Resolve it again after the call.
+		if (KT1::Patrol::Orders()) {
+			const CUnit* u = unitHandler.GetUnit(unit.unit);
+			return u ? Internal::QueueCount(*u) : 0;
+		}
 		Internal::ReadQueue(unit.unit, -1, turn.queue);
 		return static_cast<int32_t>(turn.queue.size());
 	}
@@ -143,6 +149,10 @@ private:
 void BusyUnits(std::vector<CO::UnitId>& out) {
 	out.clear();
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+		if (KT1::Patrol::Orders()) {
+			if (Internal::QueueCount(*u) > 0) out.push_back(u->id);
+			continue;
+		}
 		Internal::ReadQueue(u->id, 1, turn.queue);
 		if (!turn.queue.empty()) out.push_back(u->id);
 	}

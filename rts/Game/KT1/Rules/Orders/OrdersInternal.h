@@ -28,6 +28,7 @@ class CUnit;
 
 namespace KT1::Core::Orders {
 struct RuleSave;
+struct TurnUnit;
 }
 
 namespace KT1 {
@@ -99,6 +100,8 @@ Core::Orders::State* State();            // nullptr while system Orders is off
 void ClearOwn(int unit, std::uint32_t tag);
 
 // the unit's queue as the engine holds it (a factory: its orders for new units), at most `max` entries; `out` is cleared
+int32_t QueueCount(const CUnit& unit);
+void ReadTurnPrefix(const CUnit& unit, Core::Orders::TurnUnit& out);
 void ReadQueue(int unit, int max, std::vector<Core::Orders::OrderView>& out);
 Core::Orders::CommandKind KindOf(int commandID);       // engine and game command ids to kinds
 Core::Orders::OrderView ViewOf(const ::Command& command);

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <string>
 #include <variant>
+#include "Game/KT1/Host/Patrol.h"
 
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Host/SimContext.h"
@@ -292,10 +293,14 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 	book.ClearNew();
 	for (int32_t i = 0; i < n; ++i) {
 		const int32_t u = book.UnitAt(all0 ? i + 1 : cand[i]);
-		const auto it = u != NONE ? state.sources.find(u) : state.sources.end();
-		if (it == state.sources.end()) continue;
-		const auto& has = it->second.has;
-		if (has[IC::RADAR] || has[IC::SONAR] || has[IC::OMNI] || has[IC::WATER_VISION])
+		if (u == NONE) continue;
+		const auto lookup = [&] {
+			const auto it = state.sources.find(u);
+			if (it == state.sources.end()) return false;
+			const auto& has = it->second.has;
+			return has[IC::RADAR] || has[IC::SONAR] || has[IC::OMNI] || has[IC::WATER_VISION];
+		};
+		if (KT1::Patrol::Sensors() ? sensorFlags.NeedsAnswers(u, lookup) : lookup())
 			IntelFactsApi::Answers(u, Economy::UpkeepBlocksWork(c, u), Economy::FieldScale(c, u));
 	}
 	IntelFactsApi::Run(cand, !all0, n, f, state.stamp, all0, out);

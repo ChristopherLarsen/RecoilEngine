@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/IntelCoverage/CoverageState.h"
+#include "Game/KT1/Core/IntelCoverage/SensorFlags.h"
 #include "Game/KT1/Core/IntelCoverage/ExploredMap.h"
 #include "Game/KT1/KT1Rule.h"
 #include "Game/KT1/Rules/Intel/IntelFactsApi.h"
@@ -119,6 +120,7 @@ private:
 	std::vector<uint8_t> globalSight;             // last observer-independent LOS flags, by army
 	std::vector<int32_t> turns;                  // the armies' rotation (made once: teams never change)
 	IntelFactsApi::Out out;                      // scratch from here
+	Core::IntelCoverage::SensorFlags sensorFlags;
 	std::vector<int32_t> cand, slice, turnList, freshList;
 	std::vector<JamAction> actions;
 	bool hasCloakSource = false;                            // no field lookups for rosters without cloak fields

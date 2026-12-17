@@ -3,6 +3,8 @@
 // config and def facts, built on first use, the queue reads, the orders the family gives and its refusals.
 
 #include "OrdersInternal.h"
+#include "Game/KT1/Core/Orders/QueuePrefix.h"
+#include "Game/KT1/Core/Orders/TurnStep.h"
 
 #include "Game/KT1/Core/Orders/OrdersSave.h"
 #include "Game/KT1/Core/Formations/FormationLayout.h"
@@ -379,6 +381,14 @@ Core::Orders::OrderView ViewOf(const ::Command& command) {
 	v.numParams = static_cast<uint8_t>(std::min<unsigned>(n, UINT8_MAX));
 	for (unsigned i = 0; i < n && i < v.params.size(); ++i) v.params[i] = command.GetParam(i);
 	return v;
+}
+
+int32_t QueueCount(const CUnit& unit) {
+	return static_cast<int32_t>(QueueOf(unit).size());
+}
+
+void ReadTurnPrefix(const CUnit& unit, Core::Orders::TurnUnit& out) {
+	Core::Orders::ReadPrefix(out, QueueOf(unit), ViewOf);
 }
 
 void ReadQueue(int unit, int max, std::vector<Core::Orders::OrderView>& out) {

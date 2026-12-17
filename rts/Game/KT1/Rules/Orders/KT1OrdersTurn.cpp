@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "OrdersInternal.h"
+#include "Game/KT1/Host/Patrol.h"
 
 #include "Game/KT1/Core/Orders/TurnTrace.h"
 #include "Game/KT1/Host/Check.h"
@@ -75,9 +76,13 @@ void ReadEngine(CO::TurnUnit& unit) {
 	const CUnit* u = unitHandler.GetUnit(unit.unit);
 	if (u == nullptr) return;
 	unit.defId = u->unitDef->id;
-	Internal::ReadQueue(unit.unit, -1, turn.queue);
-	unit.queueLen = static_cast<int32_t>(turn.queue.size());
-	CO::SetTurnQueue(unit, turn.queue);
+	if (KT1::Patrol::Orders()) {
+		Internal::ReadTurnPrefix(*u, unit);
+	} else {
+		Internal::ReadQueue(unit.unit, -1, turn.queue);
+		unit.queueLen = static_cast<int32_t>(turn.queue.size());
+		CO::SetTurnQueue(unit, turn.queue);
+	}
 	unit.unarmedAttacks = UnarmedAttacks(unit);
 }
 

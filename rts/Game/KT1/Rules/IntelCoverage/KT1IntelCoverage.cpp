@@ -82,6 +82,7 @@ void IntelCoverage::Start() {
 	}
 	SupComGhosts::SetOwned(true);   // the rule drops the dead ghosts (new game and load alike: the opt-in is not saved)
 	stepsPerSecond = Core::Rate::StepsPerSecond();
+	sensorFlags.Reset(unitHandler.MaxUnits());
 	state.book.Reset(unitHandler.MaxUnits());
 	state.indexCell.fill(INDEX_OFF);
 	state.fieldCell = INDEX_OFF;
@@ -96,6 +97,7 @@ void IntelCoverage::Save(Core::Registry::Writer& w) const {
 bool IntelCoverage::Load(Core::Registry::Reader& r, uint32_t version) {
 	needInit = true;
 	if ((version != MinLoadVersion() && version != SaveVersion()) || !IC::Load(state, unitHandler.MaxUnits(), r)) return false;
+	sensorFlags.Reset(unitHandler.MaxUnits());
 	explored = {};
 	if (version == SaveVersion() && !explored.Load(r)) return false;
 	groups.clear();
@@ -146,6 +148,7 @@ void IntelCoverage::UnitCreated(int32_t unit, int32_t def) {
 		if (d.r[k] > 0) set(k, d.r[k]);
 	if (jammer && state.values.On(V::JamHides)) set(IC::JAM_FIELD, d.jamRadius);
 	if (s.has[IC::WATER_VISION] && !s.has[IC::VISION]) set(IC::VISION, 0);   // under water only
+	sensorFlags.Forget(unit);
 	state.sources[unit] = std::move(s);
 	Push(unit);
 }
@@ -182,6 +185,7 @@ void IntelCoverage::UnitDestroyed(int32_t unit) {
 	IntelFactsApi::Unsettle(unit);
 	if (const auto it = state.sources.find(unit); it != state.sources.end()) {
 		FreeFields(it->second, unit);
+		sensorFlags.Forget(unit);
 		state.sources.erase(it);
 	}
 	state.jammers.erase(unit);
@@ -214,6 +218,7 @@ void IntelCoverage::FakesGone(int32_t jammer) {
 
 // GG.Int.SetRadius (engine cases)
 void IntelCoverage::SetRadius(int32_t unit, IC::Kind kind, float r) {
+	sensorFlags.Forget(unit);
 	IC::Source& s = state.sources[unit];
 	s.Resize(kind, r);
 	if (kind == IC::VISION || kind == IC::WATER_VISION) {

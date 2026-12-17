@@ -5,6 +5,7 @@
 #include <Rml/Backends/RmlUi_Backend.h>
 #include <RmlUi/Core.h>
 #include "Game.h"
+#include "Game/KT1/Host/Patrol.h"
 #include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 #include "Game/KT1/Data/DefsBakeEngine.h" // KT1 hook (T07)
@@ -1818,12 +1819,16 @@ void CGame::StartPlaying()
 
 static const char* const tracingSimFrameName = "SimFrame";
 
+CONFIG(int, KT1PatrolProbe).defaultValue(0).minimumValue(0).maximumValue(15).description("KT1 trials: 1 bounded queue reads, 2 sensor presence lookup");
 CONFIG(int, KT1MoveGroup).defaultValue(1).minimumValue(1).maximumValue(64).description("Experimental movement job group size. One preserves the default scheduler.");
 CONFIG(bool, KT1StepProfile).defaultValue(false).description("Record per-step wall times and logical path lane costs.");
 
 void CGame::SimFrame() {
 	static const bool profile = configHandler->GetBool("KT1StepProfile");
 	static const int group = configHandler->GetInt("KT1MoveGroup");
+	static const int patrolMode = configHandler->GetInt("KT1PatrolProbe");
+	KT1::Patrol::mode = patrolMode;
+	if (gs->frameNum==0) LOG("[KT1Patrol] mode=%d", patrolMode);
 	KT1::StepCosts::trace = profile;
 	KT1::StepCosts::width = group;
 	if (gs->frameNum==0) LOG("[KT1Group] width=%d profile=%d",group,int(profile));
