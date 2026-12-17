@@ -33,7 +33,7 @@ std::vector<uint8_t>& ExploredMap::Of(int32_t army) {
 	return v;
 }
 
-int32_t ExploredMap::Mark(int32_t army, float x, float z, float r) {
+int32_t ExploredMap::Mark(int32_t army, float x, float z, float r, bool skipKnown) {
 	if (!Ready() || army < 0 || !(r > 0.0f)) return 0;
 	std::vector<uint8_t>& v = Of(army);
 	int32_t fresh = 0;
@@ -45,6 +45,28 @@ int32_t ExploredMap::Mark(int32_t army, float x, float z, float r) {
 	set(CellOf(x, cols), CellOf(z, rows));   // the cell under the unit is always seen
 	const int32_t x0 = CellOf(x - r, cols), x1 = CellOf(x + r, cols), z0 = CellOf(z - r, rows), z1 = CellOf(z + r, rows);
 	const float r2 = r * r;
+	// On a repeat visit only clear bits can contribute. Walk one byte at
+	// a time, including partial bytes at both ends of unaligned rows.
+	if (skipKnown) {
+		for (int32_t cz = z0; cz <= z1; ++cz) {
+			const size_t row = static_cast<size_t>(cz) * cols;
+			const size_t last = row + x1;
+			const float dz = (static_cast<float>(cz) + 0.5f) * cell - z;
+			for (size_t b = (row + x0) >> 3; b <= (last >> 3); ++b) {
+				unsigned todo = v[b] ^ 255u;
+				if (!todo) continue;
+				if (b == ((row + x0) >> 3)) todo &= 255u << ((row + x0) & 7);
+				if (b == (last >> 3)) todo &= 255u >> (7 - (last & 7));
+				while (todo) {
+					const int32_t cx = static_cast<int32_t>((b << 3) + std::countr_zero(todo) - row);
+					const float dx = (static_cast<float>(cx) + 0.5f) * cell - x;
+					if (dx * dx + dz * dz < r2) set(cx, cz);
+					todo &= todo - 1;
+				}
+			}
+		}
+		return fresh;
+	}
 	for (int32_t cz = z0; cz <= z1; ++cz) {
 		const float dz = (static_cast<float>(cz) + 0.5f) * cell - z;
 		for (int32_t cx = x0; cx <= x1; ++cx) {

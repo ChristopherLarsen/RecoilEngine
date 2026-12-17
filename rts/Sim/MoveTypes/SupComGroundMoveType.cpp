@@ -1306,6 +1306,16 @@ static bool SupComOwnMover(const CUnit* u, const CUnit* owner)
 	return (u->speed.SqLength2D() >= 0.01f);
 }
 
+// Avoid an RTTI hierarchy walk only for the exact type. Other move types
+// (including subclasses and null) retain the original dynamic cast.
+static const CSupComGroundMoveType* TrafficMover(const AMoveType* m)
+{
+	static const bool fast = (configHandler->GetInt("KT1PathProbe") & 8) != 0;
+	if (fast && m && typeid(*m) == typeid(CSupComGroundMoveType))
+		return static_cast<const CSupComGroundMoveType*>(m);
+	return dynamic_cast<const CSupComGroundMoveType*>(m);
+}
+
 // recheck 03-019: the line a mover travels along is its velocity, not its facing (a reversing unit or a facing-rate hover
 // moves along another line); the facing stands in at rest or while it differs from the velocity by under about 45 degrees
 // (DESIGN: keeps the normal driving case unchanged)
@@ -1409,7 +1419,7 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 		// rule 2, head-on: step one footprint aside, away from the other's offset (to the right when in line); both
 		// units see the offset with the same sign, so they take opposite sides
 		if (facing < -0.7f && along > 0.0f && along < fp * 5.0f && math::fabs(lat) < fp) {
-			const auto* other = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+			const auto* other = TrafficMover(u->moveType);
 			const float side = KT1::Core::Move::HeadOnSide(lat, fp, other ? other->HalfSize() * 2.0f : fp); // KT1 hook: 03-117
 			const float3 p = opos + front * (fp * 2.0f) + right * (side * fp);
 
@@ -1427,7 +1437,7 @@ float3 CSupComGroundMoveType::TrafficAim(const float3& aim, const float3& opos) 
 
 		// 03-023: a higher-priority unit keeps its line and a lower one gives way; only an equal pair keeps the
 		// behind/id test (PTH-002 v8 R9)
-		const CSupComGroundMoveType* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
 		const int priority = KT1::Core::Move::ComparePriority(ownFacts, PriorityFactsOf(u, mt));
 
 		if (priority > 0)
@@ -4084,7 +4094,7 @@ void CSupComGroundMoveType::UpdateGapQueue()
 		if (u == owner)
 			continue;
 
-		const CSupComGroundMoveType* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
 
 		if (GapPluggedOn() && mt != nullptr && u->allyteam == owner->allyteam && mt->progressState != Active && !mt->scYielding &&
 			u->pos.SqDistance2D(gqPos) < Square(HalfSize() + mt->HalfSize()))
@@ -4222,7 +4232,7 @@ void CSupComGroundMoveType::UpdateCrossing()
 		if (!KT1::Core::Move::GroundTraffic(u->isDead, u->GetTransporter() != nullptr, u->IsFlying(), u->IsBlocking()))
 			continue;
 
-		const CSupComGroundMoveType* mt = dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+		const CSupComGroundMoveType* mt = TrafficMover(u->moveType);
 
 		if (mt == nullptr || mt->progressState != Active || mt->maxSpeed <= 0.0f || mt->crossYieldTo == owner->id)
 			continue;

@@ -28,7 +28,7 @@
 
 // #include "Game/SelectedUnitsHandler.h"
 
-CONFIG(int, KT1PathProbe).defaultValue(0).minimumValue(0).maximumValue(3).description("KT1 exact path checks: bit 1 empty point steps, bit 2 structure gap filter");
+CONFIG(int, KT1PathProbe).defaultValue(0).minimumValue(0).maximumValue(15).description("KT1 experiments: 1 empty point steps, 2 structure gap filter, 4 known vision cells, 8 ground mover fast cast");
 
 namespace HAPFS {
 static bool pointProbe = false;

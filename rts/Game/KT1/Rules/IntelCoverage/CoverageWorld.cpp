@@ -33,6 +33,7 @@
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
+#include "System/Config/ConfigHandler.h"
 
 namespace KT1 {
 
@@ -298,7 +299,8 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 			IntelFactsApi::Answers(u, Economy::UpkeepBlocksWork(c, u), Economy::FieldScale(c, u));
 	}
 	IntelFactsApi::Run(cand, !all0, n, f, state.stamp, all0, out);
-	for (const auto& s : out.vision) if (s.army != gaia) explored.Mark(s.army, s.x, s.z, s.radius);
+	static const bool skipKnown = (configHandler->GetInt("KT1PathProbe") & 4) != 0;
+	for (const auto& s : out.vision) if (s.army != gaia) explored.Mark(s.army, s.x, s.z, s.radius, skipKnown);
 	for (const auto& d : out.drop) book.Drop(d.a, d.b, *this);
 	for (const auto& e : out.events) FactEvent(e);
 	for (const auto& r : out.radii)

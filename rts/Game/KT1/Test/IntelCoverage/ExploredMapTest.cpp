@@ -83,3 +83,27 @@ KT1_CASE("EXPLORED-SAVE", "save and load give the same bytes; a cut or wrong chu
 	KT1_CHECK(!c.Load(bad));
 	KT1_CHECK_EQ(c.Cols(), 4);
 }
+
+KT1_CASE("EXPLORED-SPARSE", "clear-bit traversal agrees with scalar circles and serialized memories") {
+	uint32_t seed = 48211;
+	auto pick = [&](int n) { seed = seed * 1664525u + 1013904223u; return int((seed >> 8) % n); };
+	for (const int width: {1, 7, 8, 9, 31, 33, 63, 65, 255, 256, 257}) {
+		ExploredMap a, b;
+		a.Reset(width * 8, 152, 8);
+		b.Reset(width * 8, 152, 8);
+		for (int i = 0; i < 10000; ++i) {
+			const int army = pick(4) - 1;
+			const float x = pick(width * 8 + 80) - 40;
+			const float z = pick(232) - 40;
+			const float radius = i % 7 == 0 ? 8.f : (pick(300) - 4) * 0.5f;
+			if (i % 83 == 0) { a.Forget(army); b.Forget(army); }
+			const int expected = a.Mark(army, x, z, radius);
+			KT1_CHECK_EQ(expected, b.Mark(army, x, z, radius, true));
+			if (i % 97 == 0 || i == 9999) {
+				Writer wa, wb;
+				a.Save(wa); b.Save(wb);
+				KT1_CHECK(wa.Bytes() == wb.Bytes());
+			}
+		}
+	}
+}

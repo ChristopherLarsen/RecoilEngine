@@ -28,7 +28,7 @@ public:
 
 	// a circle of vision at (x, z) with radius r elmos: every cell whose centre lies inside becomes explored for the army
 	// (a circle smaller than half a cell still marks the cell its centre is in). Returns the cells newly marked.
-	int32_t Mark(int32_t army, float x, float z, float r);
+	int32_t Mark(int32_t army, float x, float z, float r, bool skipKnown = false);
 	bool Explored(int32_t army, int32_t cx, int32_t cz) const;
 	bool ExploredAt(int32_t army, float x, float z) const;
 	// the user side: the viewer's army and its allies merged (explored by any of them)
