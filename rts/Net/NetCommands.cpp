@@ -38,6 +38,7 @@
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
 #include "System/LoadSave/DemoRecorder.h"
+#include "System/LoadSave/LoadSaveHandler.h"
 #include "System/Net/UnpackPacket.h"
 #include "System/Sound/ISound.h"
 #include "System/Sync/DumpState.h"
@@ -278,6 +279,9 @@ void CGame::ClientReadNet()
 		if (msgProcTimeLeft <= 0.0f)
 			break;
 		if (spring_gettime() > msgProcEndTime)
+			break;
+		// KT1: a save asked during a sim frame is written at the top of the next main loop; take no further frame until then
+		if (!globalSaveFileData.name.empty())
 			break;
 
 		lastNetPacketProcessTime = spring_gettime();

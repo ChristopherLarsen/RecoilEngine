@@ -945,7 +945,7 @@ int SpringApp::Run()
 			input.PushEvents();
 
 			// move to clear global data if a save is queued
-			ILoadSaveHandler::CreateSave(std::move(globalSaveFileData));
+			ILoadSaveHandler::CreateSave(std::move(globalSaveFileData)); globalSaveFileData = {}; // KT1: empty, so NetCommands takes frames again
 
 			if (gu->globalReload) {
 				// copy; reloadScript is cleared by ResetState
