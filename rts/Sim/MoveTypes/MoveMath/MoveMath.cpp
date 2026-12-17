@@ -185,7 +185,7 @@ CMoveMath::BlockType CMoveMath::IsBlockedNoSpeedModCheck(const MoveDef& moveDef,
 	return RangeIsBlocked(xSquare - moveDef.xsizeh, xSquare + moveDef.xsizeHi, zSquare - moveDef.zsizeh, zSquare + moveDef.zsizeHi, &collisionQuery, thread);
 }
 
-CMoveMath::BlockType CMoveMath::IsBlockedNoSpeedModCheckDiff(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider, int thread)
+CMoveMath::BlockType CMoveMath::IsBlockedNoSpeedModCheckDiff(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider, int thread, const MoveTypes::CheckCollisionQuery* origin)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (SupComPathFast::Mode() == 1 || (SupComPathFast::Mode() == 2 && !SupComPathFast::InStockCheck())) return SupComPathFast::IsBlockedDiff(moveDef, prevSqr, newSqr, collider, thread); // supcom
@@ -202,7 +202,7 @@ CMoveMath::BlockType CMoveMath::IsBlockedNoSpeedModCheckDiff(const MoveDef& move
 
 	BlockType ret = BLOCK_NONE;
 
-	MoveTypes::CheckCollisionQuery colliderInfo = (collider != nullptr)
+	MoveTypes::CheckCollisionQuery colliderInfo = origin ? *origin : (collider != nullptr)
 			? MoveTypes::CheckCollisionQuery(collider)
 			: MoveTypes::CheckCollisionQuery(&moveDef);
 	colliderInfo.UpdateElevationForPos(int2{newSqr.x, newSqr.y});
@@ -591,7 +591,7 @@ bool CMoveMath::SupComStepGapOn()
 // (1804, 604); the move type then refused the step at the wall ("step refused by a structure") and the order never ended.
 // Node steps are 2 squares, so a gap between the footprints is at most 1 square in each axis: the footprint at the
 // midpoint covers it. Squares with no object need no collision query (most steps).
-bool CMoveMath::SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider)
+bool CMoveMath::SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider, const MoveTypes::CheckCollisionQuery* origin)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (std::abs(newSqr.x - prevSqr.x) <= moveDef.xsize && std::abs(newSqr.y - prevSqr.y) <= moveDef.zsize)
@@ -612,7 +612,7 @@ bool CMoveMath::SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 
 	if (!occupied)
 		return false;
 
-	MoveTypes::CheckCollisionQuery colliderInfo = (collider != nullptr)
+	MoveTypes::CheckCollisionQuery colliderInfo = origin ? *origin : (collider != nullptr)
 			? MoveTypes::CheckCollisionQuery(collider)
 			: MoveTypes::CheckCollisionQuery(&moveDef);
 	colliderInfo.UpdateElevationForPos(mid);

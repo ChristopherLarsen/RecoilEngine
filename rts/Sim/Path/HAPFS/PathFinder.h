@@ -84,7 +84,8 @@ private:
 		const CPathFinderDef& pfDef,
 		const PathNode* parentSquare,
 		const CSolidObject* owner,
-		int thread
+		int thread,
+		const MoveTypes::CheckCollisionQuery* origin
 	);
 
 	/**

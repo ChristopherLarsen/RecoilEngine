@@ -86,7 +86,7 @@ public:
 	static inline BlockType IsBlocked(const MoveDef& moveDef, const float3& pos, const CSolidObject* collider, int thread);
 	static inline BlockType IsBlocked(const MoveDef& moveDef, int xSquare, int zSquare, const CSolidObject* collider, int thread);
 	static BlockType IsBlockedNoSpeedModCheck(const MoveDef& moveDef, int xSquare, int zSquare, const CSolidObject* collider, int thread);
-	static BlockType IsBlockedNoSpeedModCheckDiff(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider, int thread = 0);
+	static BlockType IsBlockedNoSpeedModCheckDiff(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider, int thread = 0, const MoveTypes::CheckCollisionQuery* origin = nullptr);
 	static inline BlockType IsBlockedStructure(const MoveDef& moveDef, int xSquare, int zSquare, const CSolidObject* collider, int thread);
 
 	// checks whether an object (collidee) is non-crushable by the given MoveDef
@@ -134,7 +134,7 @@ public:
 	// supcom (PTH-008 v4 R5, case E): the max-res search steps PATH_NODE_SPACING (2) squares and tests only the new node's
 	// footprint, so a footprint narrower than the step leaves the squares between two nodes untested. True when the two
 	// footprints leave a gap and a structure stands on the footprint halfway between them. Switch SupComStepGap (default 1)
-	static bool SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider);
+	static bool SupComStepGapBlocked(const MoveDef& moveDef, int2 prevSqr, int2 newSqr, const CSolidObject* collider, const MoveTypes::CheckCollisionQuery* origin = nullptr);
 	static bool SupComStepGapOn();
 
 public:

@@ -28,10 +28,11 @@
 
 // #include "Game/SelectedUnitsHandler.h"
 
-CONFIG(int, KT1PathProbe).defaultValue(0).minimumValue(0).maximumValue(15).description("KT1 experiments: 1 empty point steps, 2 structure gap filter, 4 known vision cells, 8 ground mover fast cast");
+CONFIG(int, KT1PathProbe).defaultValue(0).minimumValue(0).maximumValue(31).description("KT1 experiments: 1 empty point steps, 2 structure gap filter, 4 known vision cells, 8 ground mover fast cast, 16 search-local collision origin");
 
 namespace HAPFS {
 static bool pointProbe = false;
+static bool originProbe = false;
 
 // extern bool TEST_ACTIVE;
 
@@ -93,7 +94,8 @@ static constexpr float3 PF_DIRECTION_VECTORS_3D[] = {
 void CPathFinder::InitStatic() {
 	// Freeze before worker dispatch. Preserve the separate SupComPathFast modes.
 	pointProbe = (configHandler->GetInt("KT1PathProbe") & 1) && SupComPathFast::Mode() == 0;
-	LOG("[KT1PathProbe] point=%d", int(pointProbe));
+	originProbe = (configHandler->GetInt("KT1PathProbe") & 16) && SupComPathFast::Mode() == 0;
+	LOG("[KT1PathProbe] point=%d origin=%d", int(pointProbe), int(originProbe));
 	static_assert(PF_DIRECTION_COSTS[PATHOPT_LEFT                ] ==        1.0f, "");
 	static_assert(PF_DIRECTION_COSTS[PATHOPT_RIGHT               ] ==        1.0f, "");
 	static_assert(PF_DIRECTION_COSTS[PATHOPT_UP                  ] ==        1.0f, "");
@@ -190,6 +192,12 @@ IPath::SearchResult CPathFinder::DoSearch(
     //     LOG("%s Block Size [%d] search started", __func__, BLOCK_SIZE);
     // }}
 
+	// KT1: The collider and exit-only yard state are fixed during a synchronous
+	// search. Copy the original query per probe and recompute elevation there.
+	// No shared cache, altered collision order or change to query stamps.
+	const bool reuse = originProbe && owner != nullptr;
+	const MoveTypes::CheckCollisionQuery origin = reuse ? MoveTypes::CheckCollisionQuery(owner) : MoveTypes::CheckCollisionQuery(&moveDef);
+
 	while (!openBlocks.empty() && (openBlockBuffer.GetSize() < maxBlocksToBeSearched)) {
 
 		// get the open square with lowest expected path-cost
@@ -219,7 +227,7 @@ IPath::SearchResult CPathFinder::DoSearch(
 			continue;
 		}
 
-		TestNeighborSquares(moveDef, pfDef, openSquare, owner, curThread);
+		TestNeighborSquares(moveDef, pfDef, openSquare, owner, curThread, reuse ? &origin : nullptr);
 	}
 
 	if (foundGoal)
@@ -242,7 +250,8 @@ void CPathFinder::TestNeighborSquares(
 	const CPathFinderDef& pfDef,
 	const PathNode* square,
 	const CSolidObject* owner,
-	int thread
+	int thread,
+	const MoveTypes::CheckCollisionQuery* origin
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	struct SquareState {
@@ -289,7 +298,7 @@ void CPathFinder::TestNeighborSquares(
 		// KT1 hook: skip only collision setup on proven empty point steps.
 		const bool clear = point && KT1::Core::Move::ClearPointStep(squarePos.x, squarePos.y, ngbSquareCoors.x, ngbSquareCoors.y,
 			empty, [thread] { gs->GetMtTempNum(thread); });
-		sqState.blockMask = clear ? CMoveMath::BlockType(MMBT::BLOCK_NONE) : CMoveMath::IsBlockedNoSpeedModCheckDiff(moveDef, squarePos, ngbSquareCoors, owner, thread);
+		sqState.blockMask = clear ? CMoveMath::BlockType(MMBT::BLOCK_NONE) : CMoveMath::IsBlockedNoSpeedModCheckDiff(moveDef, squarePos, ngbSquareCoors, owner, thread, origin);
 		if (sqState.blockMask & MMBT::BLOCK_STRUCTURE) {
 			blockStates.nodeMask[ngbSquareIdx] |= PATHOPT_CLOSED;
 			dirtyBlocks.push_back(ngbSquareIdx);
@@ -298,7 +307,7 @@ void CPathFinder::TestNeighborSquares(
 
 		// supcom (CMoveMath::SupComStepGapBlocked, PTH-008 v4 R5): a structure between the two nodes refuses this step only;
 		// the node stays open for its other neighbours (speedMod 0: not tested, and no diagonal through it)
-		if (CMoveMath::SupComStepGapOn() && !clear && CMoveMath::SupComStepGapBlocked(moveDef, squarePos, ngbSquareCoors, owner)) {
+		if (CMoveMath::SupComStepGapOn() && !clear && CMoveMath::SupComStepGapBlocked(moveDef, squarePos, ngbSquareCoors, owner, origin)) {
 			sqState.blockMask = MMBT::BLOCK_IMPASSABLE;
 			continue;
 		}
