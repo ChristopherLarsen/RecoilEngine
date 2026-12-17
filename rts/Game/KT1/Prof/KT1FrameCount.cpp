@@ -133,7 +133,7 @@ namespace {
 	const char* const DRAW_TIMERS[] = {  // draw=: mean ms per drawn frame
 		"Update", "Draw", "Draw::World::CreateShadows", "Draw::World::Decals", "Draw::Screen", "Draw::Screen::DrawScreen",
 		"Update::WorldDrawer", "CUnitDrawerBase::Update", "Misc::SwapBuffers", "Lua::Callins::Unsynced", "Lua::CollectGarbage::Unsynced",
-		"KT1::VisibilityCapture", "KT1::VisibilityCull",
+		"KT1::VisibilityCapture", "KT1::VisibilityCull", "KT1::StatusCapture",
 	};
 
 	std::vector<std::pair<std::string, int64_t>> ProfSnapshot() {

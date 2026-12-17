@@ -55,6 +55,7 @@ struct RayHit {
 };
 
 class VisibleUnitOrder;
+class DrawStatusMirror;
 
 class DrawView {
 public:
@@ -128,6 +129,8 @@ public:
 	bool VisibleWeaponProjectile(int id) const;
 
 private:
+	friend class DrawStatusMirror;
+	DrawStatusMirror* statusMirror = nullptr; // scoped to a native draw phase
 	mutable IdBits idBits;
 	mutable std::vector<int> unitIds;
 	mutable uint32_t idsFrame = 0;

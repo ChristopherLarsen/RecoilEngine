@@ -3,6 +3,9 @@
 // the Spring.* call it replaces answers a widget (LuaSyncedRead, LuaUnsyncedRead).
 
 #include "DrawView.h"
+#include "DrawStatusMirror.h"
+
+#include <bit>
 
 #include <algorithm>
 #include <iterator>
@@ -33,6 +36,12 @@
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "System/Config/ConfigHandler.h"
+#include "System/Log/ILog.h"
+#include "System/TimeProfiler.h"
+
+CONFIG(int, KT1StatusCopy).defaultValue(0).headlessValue(0).minimumValue(0).maximumValue(2)
+	.description("KT1 unit status for native draw phases: 0 live, 1 compare every read, 2 published values. Serial producer.");
 
 namespace KT1 {
 
@@ -217,7 +226,32 @@ bool DrawView::FireClock(int id, float& done) const {
 	return false;
 }
 
-bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
+namespace {
+
+// Compare fields, never struct padding. The engine's float3 comparison has a
+// tolerance, whereas this diagnostic must also catch a single changed bit.
+bool SameFloat(float a, float b) {
+	return std::bit_cast<uint32_t>(a) == std::bit_cast<uint32_t>(b);
+}
+
+bool SameVector(const float3& a, const float3& b) {
+	return SameFloat(a.x, b.x) && SameFloat(a.y, b.y) && SameFloat(a.z, b.z);
+}
+
+bool SameStatus(const UnitStatus& a, const UnitStatus& b) {
+	return a.id == b.id && a.defId == b.defId && a.team == b.team && a.allyTeam == b.allyTeam &&
+		a.uniformSlot == b.uniformSlot && a.readAsAlly == b.readAsAlly && a.inLos == b.inLos &&
+		a.inRadar == b.inRadar && a.seenBefore == b.seenBefore &&
+		SameVector(a.pos, b.pos) && SameVector(a.midPos, b.midPos) && SameVector(a.drawPos, b.drawPos) &&
+		a.hasFront == b.hasFront && SameVector(a.front, b.front) && a.hasBuild == b.hasBuild &&
+		SameFloat(a.buildProgress, b.buildProgress) && a.beingBuilt == b.beingBuilt &&
+		a.hasHealth == b.hasHealth && SameFloat(a.health, b.health) && SameFloat(a.maxHealth, b.maxHealth) &&
+		a.hasOrders == b.hasOrders && a.cloaked == b.cloaked && a.active == b.active && a.building == b.building &&
+		a.buildTarget == b.buildTarget && a.commandCount == b.commandCount && a.idle == b.idle &&
+		a.paused == b.paused && a.stunned == b.stunned;
+}
+
+bool LiveStatus(int id, UnitStatus& out) {   // KT1 hot
 	const CUnit* u = SeenUnit(id);
 	if (u == nullptr) return false;
 
@@ -245,6 +279,96 @@ bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 		out.paused = (code != nullptr && *code == HOLD_PAUSED) || (u->unitDef->onoffable && !u->activated && !u->beingBuilt);
 	}
 	return true;
+}
+
+} // namespace
+
+bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
+	return statusMirror ? statusMirror->Read(*this, id, out) : LiveStatus(id, out);
+}
+
+DrawStatusMirror::Scope::Scope(DrawView& v, DrawStatusMirror* source)
+	: view(v), previous(v.statusMirror)
+{
+	view.statusMirror = source && source->published && !source->failed ? source : nullptr;
+}
+
+DrawStatusMirror::Scope::~Scope() { view.statusMirror = previous; }
+
+StatusKey DrawStatusMirror::Key(const DrawView& view) {
+	const ViewerView v = view.Viewer();
+	return {view.frame, view.Step(), v.team, v.allyTeam, v.spectating, v.fullView, v.fullSelect, v.globalLos};
+}
+
+void DrawStatusMirror::Reset() {
+	published = nullptr;
+	exchange.Reset([](Frame& f) { f.Init(0); });
+	capacity = 0;
+	mode = 0;
+	failed = false;
+	captures = 0;
+	reads = hits = 0;
+}
+
+void DrawStatusMirror::Capture(const DrawView& view) {   // KT1 hot
+	static const int configured = configHandler->GetInt("KT1StatusCopy");
+	if (configured == 0 || failed) return;
+	mode = configured;
+	published = nullptr;
+	SCOPED_TIMER("KT1::StatusCapture");
+	if (capacity != view.UnitCapacity()) {
+		capacity = view.UnitCapacity();
+		exchange.Reset([this](Frame& f) { f.Init(capacity); });
+	}
+	Frame& frame = exchange.Writing();
+	const StatusKey key = Key(view);
+	frame.Begin(key);
+	// Status is a direct query, including by id for contacts absent from UnitIds.
+	// Use the original visibility, decoy, radar error and allied-order rules.
+	for (const CUnit* u: unitHandler.GetActiveUnits()) {
+		UnitStatus value;
+		if (!LiveStatus(u->id, value)) continue;
+		if (!frame.Add(value)) {
+			failed = true;
+			LOG_L(L_ERROR, "[KT1STATUS] invalid publication draw=%u step=%d id=%d", key.draw, key.step, u->id);
+			return;
+		}
+	}
+	exchange.Publish();
+	published = exchange.Acquire();
+	if (published == nullptr || !published->Matches(key)) {
+		failed = true;
+		LOG_L(L_ERROR, "[KT1STATUS] missing publication draw=%u step=%d", key.draw, key.step);
+		return;
+	}
+	if (++captures == 1 || captures % 500 == 0) {
+		LOG("[KT1STATUS] mode=%d frames=%u draw=%u step=%d records=%d reads=%llu hits=%llu",
+			mode, captures, key.draw, key.step, published->Count(),
+			static_cast<unsigned long long>(reads), static_cast<unsigned long long>(hits));
+	}
+}
+
+bool DrawStatusMirror::Read(const DrawView& view, int id, UnitStatus& out) {   // KT1 hot
+	// This guard still reads the serial host's current clock and viewer. Revalidate
+	// on every query. No old spectator answer survives a change of perspective.
+	const StatusKey key = Key(view);
+	if (failed || published == nullptr || !published->Matches(key)) return LiveStatus(id, out);
+	++reads;
+	if (mode == 2) {
+		const bool found = published->Read(key, id, out);
+		hits += found;
+		return found;
+	}
+	UnitStatus copy;
+	const bool found = published->Read(key, id, copy);
+	const bool live = LiveStatus(id, out);
+	hits += found;
+	if (found != live || (live && !SameStatus(copy, out))) {
+		failed = true;
+		LOG_L(L_ERROR, "[KT1STATUS] mismatch draw=%u step=%d id=%d live=%d copy=%d, reverting to live reads",
+			key.draw, key.step, id, int(live), int(found));
+	}
+	return live;
 }
 
 bool DrawView::TeamUnits(int team, std::vector<int>& out) const {

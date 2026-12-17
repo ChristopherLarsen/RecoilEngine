@@ -2,6 +2,7 @@
 // KT1 host: calling the draw systems (see DrawPhases.h).
 
 #include "DrawPhases.h"
+#include "DrawStatusMirror.h"
 #include "DisplaySink.h"
 #include "HostAudit.h"
 
@@ -57,6 +58,7 @@ public:
 struct HostState {
 	PhaseList<DrawSystem> systems;
 	DrawView view;
+	DrawStatusMirror statuses;
 	FrameFacts facts;
 	std::unique_ptr<PhaseClient> client;
 	std::unique_ptr<LastUpdateClient> lastClient;
@@ -144,8 +146,12 @@ void RunPhase(DrawPhase phase) {
 	if (phase == DrawPhase::Update) DrawFeed::Deliver();     // the same for the unit and feature events
 	if (phase == DrawPhase::PreDraw) SyncSwitches();
 	// Genesis is where the frame's camera and positions are settled: the facts are made there for every later phase
-	if (phase == DrawPhase::Genesis && s.systems.AnyEnabled()) RefreshFacts(VisibleWanted());
+	if (phase == DrawPhase::Genesis && s.systems.AnyEnabled()) {
+		RefreshFacts(VisibleWanted());
+		s.statuses.Capture(s.view);
+	}
 	if (!s.systems.Wants(phase)) return;
+	DrawStatusMirror::Scope statusScope(s.view, phase >= DrawPhase::Genesis ? &s.statuses : nullptr);
 	DrawContext ctx{phase, s.view, s.facts};
 	if (phase == DrawPhase::MiniMap) {
 		if (minimap != nullptr) CallMiniMapSystems(ctx);
@@ -191,6 +197,7 @@ void DrawPhases::Kill() {
 	DrawFeed::Reset();      // its listeners point into the systems
 	s.client.reset();       // ~CEventClient removes it from the event handler
 	s.lastClient.reset();
+	s.statuses.Reset();
 	s.facts.Reset();
 	s.view.Reset();
 	s.endedFrame = 0;
