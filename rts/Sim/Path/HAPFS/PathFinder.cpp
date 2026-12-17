@@ -4,6 +4,11 @@
 #include <ostream>
 
 #include "PathFinder.h"
+#include "Game/KT1/Core/Move/PathProbe.h"
+#include "Sim/Misc/GroundBlockingObjectMap.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/MoveMath/SupComPathFast.h"
+#include "System/Config/ConfigHandler.h"
 #include "PathFinderDef.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
 #include "PathFlowMap.hpp"
@@ -23,7 +28,10 @@
 
 // #include "Game/SelectedUnitsHandler.h"
 
+CONFIG(int, KT1PathProbe).defaultValue(0).minimumValue(0).maximumValue(3).description("KT1 exact path checks: bit 1 empty point steps, bit 2 structure gap filter");
+
 namespace HAPFS {
+static bool pointProbe = false;
 
 // extern bool TEST_ACTIVE;
 
@@ -83,6 +91,9 @@ static constexpr float3 PF_DIRECTION_VECTORS_3D[] = {
 
 
 void CPathFinder::InitStatic() {
+	// Freeze before worker dispatch. Preserve the separate SupComPathFast modes.
+	pointProbe = (configHandler->GetInt("KT1PathProbe") & 1) && SupComPathFast::Mode() == 0;
+	LOG("[KT1PathProbe] point=%d", int(pointProbe));
 	static_assert(PF_DIRECTION_COSTS[PATHOPT_LEFT                ] ==        1.0f, "");
 	static_assert(PF_DIRECTION_COSTS[PATHOPT_RIGHT               ] ==        1.0f, "");
 	static_assert(PF_DIRECTION_COSTS[PATHOPT_UP                  ] ==        1.0f, "");
@@ -253,6 +264,9 @@ void CPathFinder::TestNeighborSquares(
 	const float span = std::max(moveDef.xsize, moveDef.zsize) * SQUARE_SIZE;
 	const bool limited = !pfDef.skipSubSearches && bounds.Applies(pfDef.wsStartPos.x, pfDef.wsStartPos.z, span);
 
+	const bool point = pointProbe && moveDef.xsizeh == 0 && moveDef.xsizeHi == 0 && moveDef.zsizeh == 0 && moveDef.zsizeHi == 0;
+	const auto empty = [](int x, int z) { return groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x).empty(); };
+
 	// precompute structure-blocked state and speedmod for all neighbors
 	for (SquareState& sqState: ngbStates) {
 		const unsigned int dirIdx = &sqState - &ngbStates[0];
@@ -272,7 +286,10 @@ void CPathFinder::TestNeighborSquares(
 			continue;
 
 		// IsBlockedNoSpeedModCheck; very expensive call but with a ~20% (?) chance of early-out
-		sqState.blockMask = CMoveMath::IsBlockedNoSpeedModCheckDiff(moveDef, squarePos, ngbSquareCoors, owner, thread);
+		// KT1 hook: skip only collision setup on proven empty point steps.
+		const bool clear = point && KT1::Core::Move::ClearPointStep(squarePos.x, squarePos.y, ngbSquareCoors.x, ngbSquareCoors.y,
+			empty, [thread] { gs->GetMtTempNum(thread); });
+		sqState.blockMask = clear ? CMoveMath::BlockType(MMBT::BLOCK_NONE) : CMoveMath::IsBlockedNoSpeedModCheckDiff(moveDef, squarePos, ngbSquareCoors, owner, thread);
 		if (sqState.blockMask & MMBT::BLOCK_STRUCTURE) {
 			blockStates.nodeMask[ngbSquareIdx] |= PATHOPT_CLOSED;
 			dirtyBlocks.push_back(ngbSquareIdx);
@@ -281,7 +298,7 @@ void CPathFinder::TestNeighborSquares(
 
 		// supcom (CMoveMath::SupComStepGapBlocked, PTH-008 v4 R5): a structure between the two nodes refuses this step only;
 		// the node stays open for its other neighbours (speedMod 0: not tested, and no diagonal through it)
-		if (CMoveMath::SupComStepGapOn() && CMoveMath::SupComStepGapBlocked(moveDef, squarePos, ngbSquareCoors, owner)) {
+		if (CMoveMath::SupComStepGapOn() && !clear && CMoveMath::SupComStepGapBlocked(moveDef, squarePos, ngbSquareCoors, owner)) {
 			sqState.blockMask = MMBT::BLOCK_IMPASSABLE;
 			continue;
 		}
