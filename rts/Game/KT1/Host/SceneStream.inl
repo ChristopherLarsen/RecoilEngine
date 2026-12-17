@@ -162,11 +162,11 @@ struct Frame {
 	size_t used = 0;
 	int unitCount = 0;
 	GLint vertices = 0, indices = 0;
-	bool failed = false, opaque = false, sealed = false;
+	bool marks = false, failed = false, opaque = false, sealed = false;
 	int invalid = 0;
 	void Reset() {
 		patches.clear(); used = 0; unitCount = 0;
-		failed = opaque = sealed = false;
+		marks = failed = opaque = sealed = false;
 	}
 	bool Capture(Material& mat, GLuint source) {
 		auto [it,added] = programs.try_emplace(source);
@@ -223,7 +223,8 @@ struct Renderer {
 		glDeleteBuffers(2,buf);
 		glDeleteVertexArrays(2,vao);
 	}
-	bool Draw(const Frame& f,int w,int h,float at,bool zeroOne) {
+	template<typename RestoreMarks>
+	bool Draw(const Frame& f,int w,int h,float at,bool zeroOne, RestoreMarks restoreMarks) {
 		if (!BindTarget(w,h)) return false;
 		if (zeroOne) glClipControl(GL_LOWER_LEFT,GL_ZERO_TO_ONE);
 		glViewport(0,0,w,h);
@@ -253,6 +254,7 @@ struct Renderer {
 			glDrawElements(GL_TRIANGLES,p.count,GL_UNSIGNED_INT,nullptr);
 		}
 		glDrawBuffer(GL_COLOR_ATTACHMENT0);
+		if (f.marks) restoreMarks();
 		f.ubo[0].Bind(GL_UNIFORM_BUFFER,0);
 		// UniformParamsBuffer starts with a 16-byte header, then vec4 timeInfo.
 		// Preserve every other byte, including the palette and lighting.

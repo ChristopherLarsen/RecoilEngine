@@ -363,6 +363,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			SCOPED_TIMER("Draw::World::Terrain");
 			SCOPED_GL_DEBUGGROUP("Draw::World::Terrain");
 			gd->Draw(DrawPass::Normal);
+			KT1::AsyncView::AfterGround(); // KT1 hook: preserve pre-model effects
 			depthBufferCopy->MakeDepthBufferCopy();
 		}
 		{

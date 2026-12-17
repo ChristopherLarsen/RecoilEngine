@@ -14,6 +14,7 @@ namespace KT1::AsyncView {
 	float ModelPhase(int tick, float normal);
 	void SceneStart();
 	void Terrain(int count);
+	void AfterGround();
 	void Opaque(bool active);
 	void Models(const SDrawElementsIndirectCommand*,unsigned,const SInstanceData*,unsigned);
 	void Target(const float3& pos, float remainingMs, float exponent);

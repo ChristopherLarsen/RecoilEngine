@@ -78,7 +78,7 @@ struct State {
 	bool quit = false, running = false, work = false, initialized = false, ok = false;
 	bool valid = false, staged = false;
 	int tick = -1, serial = 0, width = 0, height = 0;
-	GLuint tex[7] = {};
+	GLuint tex[9] = {};
 	Scene::Frame scene;
 	bool record = false;
 	int rendered=0, meshTests=0, motionTests=0;
@@ -123,6 +123,16 @@ uniform int layer;
 uniform sampler2D beforeIcons, afterIcons, opaqueImage, freshScene;
 bool different(vec3 a, vec3 b) {return any(greaterThan(abs(a-b),vec3(0.5/255.0)));}
 void main() {
+	if (layer == 5) {
+		// Reapply only the pixels painted between terrain and models. This
+		// preserves ground marks under moving units without baking them in.
+		ivec2 pixel = ivec2(gl_FragCoord.xy);
+		vec3 ground = texelFetch(opaqueImage,pixel,0).rgb;
+		vec3 marks = texelFetch(freshScene,pixel,0).rgb;
+		if (!different(ground,marks)) discard;
+		color = vec4(marks,1.0);
+		return;
+	}
 	vec2 pixels = vec2(textureSize(worldImage,0));
 	vec3 world = texture(worldImage,uv).rgb;
 	vec3 hud = texture(hudImage,uv).rgb;
@@ -326,7 +336,20 @@ void Run(State* ptr) {
 				bool drawn = false;
 				const auto render = [&](float at) {
 					if (geometry) {
-						drawn = scene.Draw(s.scene,f.w,f.h,at,f.zeroOne);
+						drawn = scene.Draw(s.scene,f.w,f.h,at,f.zeroOne,[&] {
+							glDisable(GL_DEPTH_TEST);
+							glDisable(GL_CULL_FACE);
+							glBindVertexArray(vao);
+							glUseProgram(p);
+							for (int i=6; i<8; ++i) {
+								glActiveTexture(GL_TEXTURE0+i);
+								glBindSampler(i,0);
+								glBindTexture(GL_TEXTURE_2D,s.tex[i+1]);
+							}
+							glUniform1i(glGetUniformLocation(p,"layer"),5);
+							glDrawArrays(GL_TRIANGLES,0,3);
+							glEnable(GL_DEPTH_TEST);
+						});
 						if (compareMesh && drawn) {
 							auto& pixels = at==f.base ? initialMesh : nextMesh;
 							pixels.resize(1024*512*4);
@@ -528,13 +551,13 @@ void Copy(State& s, int i) {
 }
 
 void Allocate(State& s, int w, int h) {
-	if (s.tex[0]) glDeleteTextures(7, s.tex);
-	glGenTextures(7, s.tex);
+	if (s.tex[0]) glDeleteTextures(9, s.tex);
+	glGenTextures(9, s.tex);
 	GLint saved, unpack;
 	glGetIntegerv(GL_TEXTURE_BINDING_2D, &saved);
 	glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack);
 	glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-	for (int i = 0; i < (mode >= 6 ? 7 : (mode >= 4 ? 6 : 4)); ++i) {
+	for (int i = 0; i < (mode >= 6 ? 9 : (mode >= 4 ? 6 : 4)); ++i) {
 		glBindTexture(GL_TEXTURE_2D, s.tex[i]);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, i == 0 ? GL_LINEAR : GL_NEAREST);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, i == 0 ? GL_LINEAR : GL_NEAREST);
@@ -682,12 +705,28 @@ void Terrain(int count) {
 	if (p.vertices && p.indices) f.patches.push_back(p);
 	else f.failed=true;
 }
+void AfterGround() {
+	if (mode < 6 || !state || !state->record || state->scene.failed || state->scene.patches.empty()) return;
+	GLint fb=0;
+	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&fb);
+	if (fb) return;
+	Copy(*state,7);
+	state->scene.marks=true;
+}
 void Opaque(bool active) {
 	if (mode < 6 || !state || !state->record) return;
 	auto& s=*state;
 	auto& f=s.scene;
 	f.opaque=active;
-	if (active) return;
+	if (active) {
+		if (f.marks) {
+			GLint fb=0;
+			glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&fb);
+			if (!fb) Copy(s,8);
+			else f.marks=false;
+		}
+		return;
+	}
 	s.record=false;
 	GLint fb=0;
 	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&fb);
@@ -887,7 +926,7 @@ void Shutdown() {
 	if (s.context) s.deleteContext(s.context);
 	if (s.frame.ready) glDeleteSync(s.frame.ready);
 	if (s.released) glDeleteSync(s.released);
-	if (s.tex[0]) glDeleteTextures(7, s.tex);
+	if (s.tex[0]) glDeleteTextures(9, s.tex);
 	s.scene.Clear();
 	LOG("[KT1Mesh] draws=%d invalid=%d tests=%d moving=%d diff=%lld abs=%lld motion=%lld",s.rendered,s.scene.invalid,s.meshTests,s.motionTests,s.replayDelta,s.replayError,s.motionDelta);
 	LOG("[KT1PoseCheck] sampled=%d different=%d changed=%d", s.audits, s.different, s.changedArea);
@@ -909,6 +948,7 @@ namespace KT1::AsyncView {
 	float ModelPhase(int,float t) {return t;}
 	void SceneStart() {}
 	void Terrain(int) {}
+	void AfterGround() {}
 	void Opaque(bool) {}
 	void Models(const SDrawElementsIndirectCommand*,unsigned,const SInstanceData*,unsigned) {}
 	void Target(const float3&, float, float) {}
