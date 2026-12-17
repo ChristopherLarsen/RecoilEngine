@@ -37,6 +37,7 @@
 #include "Game/KT1/Core/Move/SubSpeed.h" // KT1 hook: 03-121 submerged speed factor
 #include "Game/KT1/Core/Move/SteerCaps.h" // KT1 hook: recheck 03-100 path corner cap, travel turn step
 #include "Game/KT1/Core/Move/Reverse.h" // KT1 hook: 03-111
+#include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: exact goals and speed through queued points
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
 #include "Game/KT1/Core/Move/RaisedPlatform.h" // KT1 hook: 03-056 raised platforms
@@ -3860,6 +3861,20 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 	const int px = int(p.x / SQUARE_SIZE);
 	const int pz = int(p.z / SQUARE_SIZE);
 
+	// KT1 hook: a structure gap must have at least one immobile wall.
+	// Keep the full scan for every possible match, including ignored objects.
+	static const bool filter = (configHandler->GetInt("KT1PathProbe") & 2) != 0;
+	const auto possibleWall = [&](int start, int stride, int centre, int extent) {
+		return KT1::Core::Move::PossibleStructureWall(centre, extent, maxOpen, [&](int i) {
+			const auto cell = groundBlockingObjectMap.GetCellUnsafeConst(start + i * stride);
+			for (size_t j = 0, n = cell.size(); j < n; ++j) {
+				if (cell[j]->immobile)
+					return true;
+			}
+			return false;
+		});
+	};
+
 	// 0 open, 1 terrain, 2 structure
 	const auto wall = [&](int axis, int along, int across) {
 		const int sx = (axis == 0)? along: across;
@@ -3882,6 +3897,12 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 		const int along = (axis == 0)? px: pz;
 		const int across = (axis == 0)? pz: px;
 
+		if (filter) {
+			if (px < 0 || pz < 0 || px >= mapDims.mapx || pz >= mapDims.mapy)
+				return false;
+			if (!(axis == 0 ? possibleWall(px, mapDims.mapx, pz, mapDims.mapy) : possibleWall(pz * mapDims.mapx, 1, px, mapDims.mapx)))
+				continue;
+		}
 		if (wall(axis, along, across) != 0)
 			continue;
 
