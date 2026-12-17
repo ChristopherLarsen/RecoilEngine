@@ -38,6 +38,8 @@ struct Snapshot {
 struct Sample { Time at; char kind; int serial; int tick; float age; float movement; };
 struct State {
 	HDC dc = nullptr;
+	HANDLE alarm = nullptr;
+	HANDLE cancel = nullptr;
 	decltype(&::wglMakeCurrent) bindContext = nullptr;
 	decltype(&::wglDeleteContext) deleteContext = nullptr;
 	HGLRC context = nullptr;
@@ -165,8 +167,23 @@ void Run(State* ptr) {
 			fraction = 0;
 		}
 		while (s.work && !s.quit) {
-			const auto deadline = s.last + 16ms;
-			if (s.changed.wait_until(lock, deadline, [&]{ return !s.work || s.quit; })) break;
+			// Windows condition-variable timeouts may overshoot by an entire
+			// scheduler tick. Keep the timer private and cancellable at step end.
+			const auto deadline = s.last + 14ms;
+			const auto remainingNs = std::chrono::duration_cast<std::chrono::nanoseconds>(deadline - Clock::now()).count();
+			if (remainingNs > 0) {
+				LARGE_INTEGER due{};
+				due.QuadPart = -(remainingNs + 99) / 100;
+				if (s.alarm && s.cancel && SetWaitableTimer(s.alarm, &due, 0, nullptr, nullptr, FALSE)) {
+					HANDLE events[] = {s.cancel, s.alarm};
+					lock.unlock();
+					const DWORD wake = WaitForMultipleObjects(2, events, FALSE, 40);
+					lock.lock();
+					if (wake != WAIT_OBJECT_0 + 1 || !s.work || s.quit) break;
+				} else if (s.changed.wait_until(lock, deadline, [&]{ return !s.work || s.quit; })) {
+					break;
+				}
+			}
 			lock.unlock();
 			const auto now = Clock::now();
 			const float age = std::chrono::duration<float, std::milli>(now-f.captured).count();
@@ -269,6 +286,11 @@ void Init() {
 	auto create = reinterpret_cast<Create>(getExtension("wglCreateContextAttribsARB"));
 	const int attrs[] = {0x2091, 3, 0x2092, 3, 0x9126, 2, 0};
 	if (!create || !(s.context = create(s.dc, currentContext(), attrs))) { s.fail = -3; return; }
+	using CreateTimer = HANDLE (WINAPI*)(LPSECURITY_ATTRIBUTES, LPCWSTR, DWORD, DWORD);
+	auto createTimer = reinterpret_cast<CreateTimer>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "CreateWaitableTimerExW"));
+	if (createTimer) s.alarm = createTimer(nullptr, nullptr, 2 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_MODIFY_STATE | SYNCHRONIZE);
+	s.cancel = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+	LOG("[KT1Present] precise=%d", int(s.cancel && s.alarm));
 	s.worker = std::thread(Run, state);
 	std::unique_lock lock(s.mutex);
 	s.changed.wait(lock, [&]{ return s.initialized; });
@@ -394,6 +416,7 @@ void Complete() {
 void BeginStep() {
 	if (!state || !state->valid || !state->ok || !globalRendering->active) return;
 	std::lock_guard lock(state->mutex);
+	if (state->cancel) ResetEvent(state->cancel);
 	state->work = true;
 	state->changed.notify_all();
 }
@@ -402,6 +425,7 @@ void EndStep() {
 	if (!state || !state->valid) return;
 	std::unique_lock lock(state->mutex);
 	state->work = false;
+	if (state->cancel) SetEvent(state->cancel);
 	state->changed.notify_all();
 	state->changed.wait(lock, []{ return !state->running; });
 }
@@ -418,9 +442,12 @@ void Shutdown() {
 	{
 		std::lock_guard lock(s.mutex);
 		s.quit = true;
+		if (s.cancel) SetEvent(s.cancel);
 		s.changed.notify_all();
 	}
 	if (s.worker.joinable()) s.worker.join();
+	if (s.alarm) CloseHandle(s.alarm);
+	if (s.cancel) CloseHandle(s.cancel);
 	if (s.context) s.deleteContext(s.context);
 	if (s.frame.ready) glDeleteSync(s.frame.ready);
 	if (s.released) glDeleteSync(s.released);
