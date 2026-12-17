@@ -2,6 +2,19 @@
 #pragma once
 
 namespace KT1::Core::Move {
+	// Initialized before dispatch, just like the HAPFS point probe.
+	inline bool drySpeedProbe=false;
+
+	// GroundSpeedMod on land when GetDepthMod returns exactly one.
+	// Keep the original division and final terrain multiply in order.
+	inline bool DryGround(float h,float depthStart) {
+		return h>=0.f && h > -depthStart;
+	}
+	inline float LandSpeed(float height,float slope,float maxSlope,float depth,float slopeMod) {
+		if (slope>maxSlope || -height>depth) return 0.f;
+		return 1.f/(1.f+slope*slopeMod);
+	}
+
 
 // A single-file opening containing the centre has width <= maxOpen. Either
 // bounding wall is therefore at most maxOpen cells away. A terrain-only

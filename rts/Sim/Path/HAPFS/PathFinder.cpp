@@ -28,7 +28,7 @@
 
 // #include "Game/SelectedUnitsHandler.h"
 
-CONFIG(int, KT1PathProbe).defaultValue(0).minimumValue(0).maximumValue(31).description("KT1 experiments: 1 empty point steps, 2 structure gap filter, 4 known vision cells, 8 ground mover fast cast, 16 search-local collision origin");
+CONFIG(int, KT1PathProbe).defaultValue(0).minimumValue(0).maximumValue(63).description("KT1 experiments: 1 empty point steps, 2 structure gap filter, 4 known vision cells, 8 ground mover fast cast, 16 search-local collision origin, 32 exact dry ground");
 
 namespace HAPFS {
 static bool pointProbe = false;
@@ -95,7 +95,8 @@ void CPathFinder::InitStatic() {
 	// Freeze before worker dispatch. Preserve the separate SupComPathFast modes.
 	pointProbe = (configHandler->GetInt("KT1PathProbe") & 1) && SupComPathFast::Mode() == 0;
 	originProbe = (configHandler->GetInt("KT1PathProbe") & 16) && SupComPathFast::Mode() == 0;
-	LOG("[KT1PathProbe] point=%d origin=%d", int(pointProbe), int(originProbe));
+	KT1::Core::Move::drySpeedProbe = (configHandler->GetInt("KT1PathProbe") & 32) != 0;
+	LOG("[KT1PathProbe] point=%d origin=%d dry=%d", int(pointProbe), int(originProbe), int(KT1::Core::Move::drySpeedProbe));
 	static_assert(PF_DIRECTION_COSTS[PATHOPT_LEFT                ] ==        1.0f, "");
 	static_assert(PF_DIRECTION_COSTS[PATHOPT_RIGHT               ] ==        1.0f, "");
 	static_assert(PF_DIRECTION_COSTS[PATHOPT_UP                  ] ==        1.0f, "");

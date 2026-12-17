@@ -56,3 +56,25 @@ KT1_CASE("PATHPROBE-STEP", "point steps retain probe sequence across mixed empty
 	}
 	KT1_CHECK(valid && shortcuts > 0 && shortcuts < serial - 1);
 }
+
+KT1_CASE("PATHPROBE-LAND", "dry ground keeps stock float order, shore boundary and depth gates") {
+	using namespace KT1::Core::Move;
+	KT1_CHECK(!DryGround(0.f,0.f));
+	KT1_CHECK(!DryGround(-0.01f,1.f));
+	KT1_CHECK(!DryGround(0.5f,-0.5f));
+	KT1_CHECK(DryGround(0.f,0.1f));
+	for (float h: {0.f,0.1f,1.f,20.f}) for (float minD: {0.f,1.f,-1.f}) {
+		if (!DryGround(h,minD)) continue;
+		for (float depth: {-1.f,0.f,1.f}) for (float speed: {0.f,0.1f,1.f,1.3f})
+		for (int i=0;i<=1024;++i) {
+			const float slope=i/1024.f;
+			float stock=0;
+			if (slope<=0.75f && -h<=depth) {
+				stock=1.f/(1.f+slope*1.7f);
+				stock*=((h<0.f)? 0.f:1.f);
+				stock*=((h > -minD)? 1.f:0.5f);
+			}
+			KT1_CHECK(LandSpeed(h,slope,0.75f,depth,1.7f)*speed==stock*speed);
+		}
+	}
+}

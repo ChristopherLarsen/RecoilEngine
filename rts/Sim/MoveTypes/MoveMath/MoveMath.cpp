@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "MoveMath.h"
+#include "Game/KT1/Core/Move/PathProbe.h"
 #include "SupComPathFast.h" // supcom
 
 #include "Map/Ground.h"
@@ -125,6 +126,14 @@ float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsign
 	const float slope   = ClassSlope(moveDef, readMap->GetSlopeMapSynced()[square], xSquare >> 1, zSquare >> 1);
 
 	const CMapInfo::TerrainType& tt = mapInfo->terrainTypes[squareTerrType];
+
+	// KT1 probe only for the non-directional dry path. ClassSlope and
+	// terrain lookup above are common to both paths, including shore rules.
+	if (KT1::Core::Move::drySpeedProbe && (moveDef.speedModClass == MoveDef::Tank || moveDef.speedModClass == MoveDef::KBot)
+			&& KT1::Core::Move::DryGround(height,moveDef.depthModParams[MoveDef::DEPTHMOD_MIN_HEIGHT])) {
+		const float speed = KT1::Core::Move::LandSpeed(height,slope,moveDef.maxSlope,moveDef.depth,moveDef.slopeMod);
+		return speed * (moveDef.speedModClass == MoveDef::Tank ? tt.tankSpeed : tt.kbotSpeed);
+	}
 
 	switch (moveDef.speedModClass) {
 		case MoveDef::Tank:  { return (GroundSpeedMod(moveDef, height, slope) * tt.tankSpeed ); } break;
