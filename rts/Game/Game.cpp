@@ -5,6 +5,7 @@
 #include <Rml/Backends/RmlUi_Backend.h>
 #include <RmlUi/Core.h>
 #include "Game.h"
+#include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 #include "Game/KT1/Data/DefsBakeEngine.h" // KT1 hook (T07)
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
@@ -1816,8 +1817,18 @@ void CGame::StartPlaying()
 
 static const char* const tracingSimFrameName = "SimFrame";
 
+CONFIG(int, KT1MoveGroup).defaultValue(1).minimumValue(1).maximumValue(64).description("Experimental movement job group size. One preserves the default scheduler.");
+CONFIG(bool, KT1StepProfile).defaultValue(false).description("Record per-step wall times and logical path lane costs.");
+
 void CGame::SimFrame() {
+	static const bool profile = configHandler->GetBool("KT1StepProfile");
+	static const int group = configHandler->GetInt("KT1MoveGroup");
+	KT1::StepCosts::trace = profile;
+	KT1::StepCosts::width = group;
+	if (gs->frameNum==0) LOG("[KT1Group] width=%d profile=%d",group,int(profile));
+	KT1::StepCosts::StartStep();
 	KT1::AsyncView::BeginStep(); // KT1 hook: AsyncView
+	KT1::StepCosts::Mark(KT1::StepCosts::Start);
 	ENTER_SYNCED_CODE();
 	ASSERT_SYNCED(gsRNG.GetGenState());
 
@@ -1890,6 +1901,7 @@ void CGame::SimFrame() {
 		// so we need to save the previous unit state before it happened
 		unitHandler.UpdatePreFrame();
 		featureHandler.UpdatePreFrame();
+		KT1::StepCosts::Mark(KT1::StepCosts::Pre);
 
 		{
 			SCOPED_TIMER("Sim::GameFrame");
@@ -1905,15 +1917,19 @@ void CGame::SimFrame() {
 			KT1::Phases::Run(KT1::Core::SimHost::Phase::FrameStart, gs->frameNum); // KT1 hook: SimHost
 			eventHandler.GameFrame(gs->frameNum);
 			KT1::Fx::CaptureShotVelocities(gs->frameNum); // KT1 hook: presentation samples before projectile movement
+			KT1::StepCosts::Mark(KT1::StepCosts::GameFrame);
 		}
 
 		helper->Update();
 		readMap->Update();
 		smoothGround.UpdateSmoothMesh();
 		mapDamage->Update();
+		KT1::StepCosts::Mark(KT1::StepCosts::Map);
 		unitHandler.Update();
 		KT1::Phases::Run(KT1::Core::SimHost::Phase::AfterUnits, gs->frameNum); // KT1 hook: SimHost
+		KT1::StepCosts::Mark(KT1::StepCosts::AfterUnits);
 		pathManager->Update();
+		KT1::StepCosts::Mark(KT1::StepCosts::PathTail);
 		projectileHandler.Update();
 		NanoParticles::system.Update();
 		featureHandler.Update();
@@ -1932,7 +1948,9 @@ void CGame::SimFrame() {
 			unitHandler.UpdatePostAnimation();
 		}
 		envResHandler.Update();
+		KT1::StepCosts::Mark(KT1::StepCosts::Scripts);
 		losHandler->Update();
+		KT1::StepCosts::Mark(KT1::StepCosts::Los);
 		// dead ghosts have to be updated in sim, after los,
 		// to make sure they represent the current knowledge correctly.
 		// should probably be split from drawer
@@ -1972,7 +1990,9 @@ void CGame::SimFrame() {
 	// supcom: period -1 keeps the one /dumpstate set (1 reset it every frame, so every frame of the range was dumped)
 	DumpState(-1, -1, -1, std::nullopt);
 	KT1::SysHash::Frame(gs->frameNum); // KT1 S3: per-system hashes (off unless SysHashPeriodS > 0)
+	KT1::StepCosts::Mark(KT1::StepCosts::Post);
 	KT1::AsyncView::EndStep(); // KT1 hook: AsyncView
+	KT1::StepCosts::Emit(gs->frameNum);
 
 	ASSERT_SYNCED(gsRNG.GetGenState());
 	LEAVE_SYNCED_CODE();

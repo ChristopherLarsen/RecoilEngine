@@ -3,6 +3,7 @@
 // #undef NDEBUG
 
 #include "PathManager.h"
+#include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Game/KT1/Core/Move/PathQueue.h"
 #include "System/Threading/SupComPathRequests.h"
 #include "PathingState.h"
@@ -891,6 +892,7 @@ void CPathManager::Update()
 		const int statLeft = int(pathSearchView.size()) - statRequests;
 		const spring_time statStart = spring_gettime();
 		const auto pathSearchFn = [this, &pathSearchView](int idx){
+			KT1::StepCosts::Request timing(SupComThreading::pathLane);
 			entt::entity searchEntity = planned[idx];
 
 			PathSearch& pathSearch = pathSearchView.get<PathSearch>( searchEntity );
@@ -923,7 +925,9 @@ void CPathManager::Update()
 			std::optional<SupComPathBatch::Scope> batchScope;
 			if (SupComThreading::PathRequestsSerial() && planned.size() > 1)
 				batchScope.emplace();
-			SupComThreading::ForPathRequests(int(planned.size()), pathSearchFn); // supcom: SupComThreading.h, PathRequestsSerial
+			KT1::StepCosts::Mark(KT1::StepCosts::PathPrep);
+			SupComThreading::ForPathRequests(int(planned.size()), pathSearchFn);
+			KT1::StepCosts::Mark(KT1::StepCosts::PathBatch); // supcom: SupComThreading.h, PathRequestsSerial
 			if (batchScope && batchScope->active && planned.size() >= 64) {
 				unsigned int h, m, r;
 				SupComPathBatch::Counts(h, m, r);

@@ -21,6 +21,7 @@
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
+#include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
 #include "Sim/MoveTypes/Systems/GeneralMoveSystem.h"
 #include "Sim/MoveTypes/Systems/GroundMoveSystem.h"
 #include "Sim/MoveTypes/Systems/UnitTrapCheckSystem.h"
@@ -470,13 +471,17 @@ void CUnitHandler::Update()
 
 	DeleteUnits();
 	UpdateUnitMoveTypes();
+	KT1::StepCosts::Mark(KT1::StepCosts::General);
 	CSupComGroundMoveType::FlushCoastPolls(); // supcom
 	SupComUnitPass::Update(); // supcom: the unit pass (SupComUnitPass.h)
 	QueueDeleteUnits();
+	KT1::StepCosts::Mark(KT1::StepCosts::Pass);
 	UpdateUnitLosStates();
 	SlowUpdateUnits();
 	UpdateUnits();
+	KT1::StepCosts::Mark(KT1::StepCosts::Units);
 	UpdateUnitWeapons();
+	KT1::StepCosts::Mark(KT1::StepCosts::Weapons);
 
 	inUpdateCall = false;
 }

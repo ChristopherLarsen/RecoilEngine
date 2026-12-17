@@ -4,6 +4,8 @@
 
 #include "Sim/Units/SupComUnitState.h"
 #include "Sim/MoveTypes/GroundMoveType.h"
+#include "Game/KT1/Host/StepCosts.h" // KT1 hook: opt-in wall times
+#include "Game/KT1/Core/Move/JobRange.h"
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "GroundMoveSystem.h"
@@ -35,6 +37,19 @@ void issue_events(F func)
     });
 }
 
+// KT1 hook: retain existing MT phases, original unit indices and collision job IDs.
+template<class Run>
+static void MovementJobs(int n,Run run) {
+	const int width=KT1::StepCosts::width;
+	if (width==1) {
+		for_mt(0,n,run);
+		return;
+	}
+	for_mt(0,KT1::Core::Move::JobCount(n,width),[&](int group) {
+		KT1::Core::Move::RunGroup(n,width,group,run);
+	});
+}
+
 void GroundMoveSystem::Update() {
     // TODO: GroundMove could become a component (or series of components) and then the extra indirection wouldn't be
     // needed. Though that will be a bigger change.
@@ -48,8 +63,9 @@ void GroundMoveSystem::Update() {
         auto view = Sim::registry.view<GroundMoveType>();
 		SupComHalfRate::Prepare(int(unitHandler.MaxUnits()));   // supcom: the sleep bits, sized before the parallel pass
 		{
+		KT1::StepCosts::Mark(KT1::StepCosts::Snapshot);
 		SCOPED_TIMER("Sim::Unit::MoveType::1b::PathSwitch"); // with AvoidPlanSplit on: the new-path check only
-        for_mt(0, view.size(), [&view](const int i){
+        MovementJobs(int(view.size()), [&view](const int i){
             auto entity = (*view.storage<GroundMoveType>())[i];
             auto unitId = view.get<GroundMoveType>(entity);
 
@@ -65,12 +81,13 @@ void GroundMoveSystem::Update() {
 			moveType->UpdateTraversalPlan();
 		});
 		}
+		KT1::StepCosts::Mark(KT1::StepCosts::Switch);
 		// supcom: AvoidPlanSplit, every unit's avoidance, then every unit's speed and heading (SupComAvoidSnapshot.h)
 		if (SupComAvoidSnapshot::PlanSplit()) {
 			for (int part = 2; part <= 3; ++part) {
 				// supcom timers: part 2 is obstacle avoidance, part 3 speed and heading (FollowPath)
 				const spring_time t0 = spring_gettime();
-				for_mt(0, view.size(), [&view, part](const int i) {
+				MovementJobs(int(view.size()), [&view, part](const int i) {
 					auto entity = (*view.storage<GroundMoveType>())[i];
 					const int id = view.get<GroundMoveType>(entity).value;
 					if (SupComHalfRate::PlanSkipNow(id)) return; // supcom: the same bit, without reading the unit (SupComHalfRate.h)
@@ -78,6 +95,7 @@ void GroundMoveSystem::Update() {
 					if (unit->supcomState->supcomPlanSkip) return; // supcom: idle half rate (SupComHalfRate.h)
 					static_cast<CGroundMoveType*>(unit->moveType)->SupComPlanPart(part);
 				});
+				KT1::StepCosts::Mark(part==2? KT1::StepCosts::Avoid: KT1::StepCosts::Follow);
 				static TimerNameRegistrar tnrAvoid("Sim::Unit::MoveType::1c::Avoidance");
 				static TimerNameRegistrar tnrFollow("Sim::Unit::MoveType::1d::AccelHeadingFollowPath");
 				CTimeProfiler::GetInstance().AddTime((part == 2) ? hashString("Sim::Unit::MoveType::1c::Avoidance") : hashString("Sim::Unit::MoveType::1d::AccelHeadingFollowPath"), t0, spring_gettime() - t0);
@@ -114,8 +132,9 @@ void GroundMoveSystem::Update() {
 	{
         auto view = Sim::registry.view<GroundMoveType>();
 		{
+		KT1::StepCosts::Mark(KT1::StepCosts::Heading);
 		SCOPED_TIMER("Sim::Unit::MoveType::2b::UnitPosition");
-        for_mt(0, view.size(), [&view](const int i){
+        MovementJobs(int(view.size()), [&view](const int i){
             auto entity = (*view.storage<GroundMoveType>())[i];
             auto unitId = view.get<GroundMoveType>(entity);
 
@@ -130,6 +149,7 @@ void GroundMoveSystem::Update() {
 		});
 		}
 
+		KT1::StepCosts::Mark(KT1::StepCosts::Position);
 		SCOPED_TIMER("Sim::Unit::MoveType::2c::PreCollisions");
 		view.each([](GroundMoveType& unitId){
 			if (SupComHalfRate::AsleepNow(unitId.value)) {
@@ -153,10 +173,11 @@ void GroundMoveSystem::Update() {
 		});
 	}
     {
+        KT1::StepCosts::Mark(KT1::StepCosts::PreCollision);
         SCOPED_TIMER("Sim::Unit::MoveType::3::CollisionDetection");
         auto view = Sim::registry.view<GroundMoveType>();
         //size_t count = view.storage<GroundMoveType>().size();
-        for_mt(0, view.size(), [&view](const int i){
+        MovementJobs(int(view.size()), [&view](const int i){
             auto entity = (*view.storage<GroundMoveType>())[i];
             assert( Sim::registry.valid(entity) );
             assert( Sim::registry.all_of<GroundMoveType>(entity) );
@@ -175,6 +196,7 @@ void GroundMoveSystem::Update() {
         });
     }
 	{
+        KT1::StepCosts::Mark(KT1::StepCosts::Collision);
         SCOPED_TIMER("Sim::Unit::MoveType::4::ProcessCollisionEvents");
 
         issue_events<UnitCrushEvents>([](const UnitCrushEvent& event) {
@@ -199,6 +221,7 @@ void GroundMoveSystem::Update() {
         // TODO: the vars are synced and that's what is stopping this being MT'ed.
         // Need an alternative method to support sync values that doesn't stop MT.
         // Same for change heading above as well.
+        KT1::StepCosts::Mark(KT1::StepCosts::Events);
         SCOPED_TIMER("Sim::Unit::MoveType::5::UpdateGround");
         auto view = Sim::registry.view<GroundMoveType>();
         view.each([&view](GroundMoveType& unitId){
@@ -220,6 +243,7 @@ void GroundMoveSystem::Update() {
         });
     }
 	SupComMoveTimers::Flush();
+	KT1::StepCosts::Mark(KT1::StepCosts::Ground);
 }
 
 void GroundMoveSystem::Shutdown() {}
