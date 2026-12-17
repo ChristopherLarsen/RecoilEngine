@@ -6,6 +6,7 @@
 #include <cstdarg> // va_start
 
 #include "CameraHandler.h"
+#include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 
 #include "Action.h"
 #include "Camera.h"
@@ -439,6 +440,7 @@ void UpdateTransitionExpDecay(const CCameraController* currCam, CCameraHandler::
 		0.0f;
 
 	float tweenFact = 1.0f - math::pow(timeRatio, camTransState.timeExponent);
+	if (camera->useInterpolate == 0) KT1::AsyncView::Target(camTransState.tweenPos, camTransState.timeEnd - transTime, camTransState.timeExponent); // KT1 hook: AsyncView
 
 
 	if (vsync && camera->useInterpolate == 1) {

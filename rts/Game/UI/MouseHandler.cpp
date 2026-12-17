@@ -1,6 +1,7 @@
  /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "MouseHandler.h"
+#include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 
 #include "CommandColors.h"
 #include "InputReceiver.h"
@@ -1110,6 +1111,7 @@ void CMouseHandler::DrawCursor()
 	}
 
 	// draw the 'software' cursor
+	KT1::AsyncView::SoftwareCursor(); // KT1 hook: AsyncView
 	if (cursorScale >= 0.0f) {
 		loadedCursors[activeCursorIdx].Draw(lastx, lasty, cursorScale);
 		return;

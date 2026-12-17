@@ -5,6 +5,7 @@
 #include <Rml/Backends/RmlUi_Backend.h>
 #include <RmlUi/Core.h>
 #include "Game.h"
+#include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 #include "Game/KT1/Data/DefsBakeEngine.h" // KT1 hook (T07)
 #include "Game/KT1/Host/Capture/KT1Capture.h" // KT1 hook: Capture
 #include "Game/KT1/Host/LuaGate.h"
@@ -1067,6 +1068,7 @@ void CGame::KillRendering()
 	LOG("[Game::%s][1]", __func__);
 	icon::iconHandler.Kill();
 	spring::SafeDelete(geometricObjects);
+	KT1::AsyncView::Shutdown(); // KT1 hook: AsyncView
 	worldDrawer.Kill();
 	sceneTarget.Kill();
 
@@ -1639,6 +1641,7 @@ bool CGame::Draw() {
 	}
 
 	sceneTarget.Present(CSceneTarget::Boundary::AfterWorld);
+	KT1::AsyncView::World(*camera, gs->frameNum); // KT1 hook: AsyncView
 
 	{
 		SCOPED_TIMER("Draw::Screen");
@@ -1658,9 +1661,11 @@ bool CGame::Draw() {
 		DrawInputText();
 		DrawInterfaceWidgets();
 		RmlGui::RenderFrame();
+		KT1::AsyncView::Overlay(mouse->lastx, mouse->lasty); // KT1 hook: AsyncView
 		if (!KT1::Capture::PointerHidden()) mouse->DrawCursor(); // KT1 hook: Capture (no pointer in a capture run)
 
 		eventHandler.DrawScreenPost();
+		KT1::AsyncView::Complete(); // KT1 hook: AsyncView
 	}
 
 	glEnable(GL_DEPTH_TEST);
@@ -1812,6 +1817,7 @@ void CGame::StartPlaying()
 static const char* const tracingSimFrameName = "SimFrame";
 
 void CGame::SimFrame() {
+	KT1::AsyncView::BeginStep(); // KT1 hook: AsyncView
 	ENTER_SYNCED_CODE();
 	ASSERT_SYNCED(gsRNG.GetGenState());
 
@@ -1966,6 +1972,7 @@ void CGame::SimFrame() {
 	// supcom: period -1 keeps the one /dumpstate set (1 reset it every frame, so every frame of the range was dumped)
 	DumpState(-1, -1, -1, std::nullopt);
 	KT1::SysHash::Frame(gs->frameNum); // KT1 S3: per-system hashes (off unless SysHashPeriodS > 0)
+	KT1::AsyncView::EndStep(); // KT1 hook: AsyncView
 
 	ASSERT_SYNCED(gsRNG.GetGenState());
 	LEAVE_SYNCED_CODE();

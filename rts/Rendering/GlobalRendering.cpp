@@ -10,6 +10,7 @@
 #include <SDL.h>
 
 #include "GlobalRendering.h"
+#include "Game/KT1/Host/AsyncView.h" // KT1 hook: optional presentation
 #include "GlobalRenderingInfo.h"
 #include "Game/KT1/Host/DrawPhases.h" // KT1 hook: DrawPhases
 #include "Rendering/VerticalSync.h"
@@ -856,6 +857,7 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 		else
 #endif
 		SDL_GL_SwapWindow(sdlWindow);
+		KT1::AsyncView::Presented(); // KT1 hook: AsyncView
 
 		#ifdef _WIN32
 			if (forceDWMFlush == 2){ 
