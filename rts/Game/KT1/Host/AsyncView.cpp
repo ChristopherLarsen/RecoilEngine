@@ -38,6 +38,8 @@ struct Snapshot {
 struct Sample { Time at; char kind; int serial; int tick; float age; float movement; };
 struct State {
 	HDC dc = nullptr;
+	decltype(&::wglMakeCurrent) bindContext = nullptr;
+	decltype(&::wglDeleteContext) deleteContext = nullptr;
 	HGLRC context = nullptr;
 	HWND window = nullptr;
 	std::thread worker;
@@ -133,7 +135,7 @@ GLuint Program() {
 
 void Run(State* ptr) {
 	State& s = *ptr;
-	const bool bound = wglMakeCurrent(s.dc, s.context);
+	const bool bound = s.bindContext(s.dc, s.context);
 	const GLuint p = bound ? Program() : 0;
 	GLuint vao = 0;
 	if (p) {
@@ -236,7 +238,7 @@ void Run(State* ptr) {
 		glDeleteVertexArrays(1, &vao);
 		glDeleteProgram(p);
 	}
-	if (bound) wglMakeCurrent(nullptr, nullptr);
+	if (bound) s.bindContext(nullptr, nullptr);
 }
 
 void Init() {
@@ -249,15 +251,24 @@ void Init() {
 	LOG("[KT1Present] mode=%d", mode);
 	if (mode < 2) return;
 
-	s.dc = wglGetCurrentDC();
+	// Reuse the module SDL loaded for this window. Some builds supply only a dynamic GL loader.
+	HMODULE gl = GetModuleHandleW(L"opengl32.dll");
+	if (!gl) { s.fail = -6; return; }
+	auto currentDC = reinterpret_cast<decltype(&::wglGetCurrentDC)>(GetProcAddress(gl, "wglGetCurrentDC"));
+	auto currentContext = reinterpret_cast<decltype(&::wglGetCurrentContext)>(GetProcAddress(gl, "wglGetCurrentContext"));
+	auto getExtension = reinterpret_cast<decltype(&::wglGetProcAddress)>(GetProcAddress(gl, "wglGetProcAddress"));
+	s.bindContext = reinterpret_cast<decltype(s.bindContext)>(GetProcAddress(gl, "wglMakeCurrent"));
+	s.deleteContext = reinterpret_cast<decltype(s.deleteContext)>(GetProcAddress(gl, "wglDeleteContext"));
+	if (!currentDC || !currentContext || !getExtension || !s.bindContext || !s.deleteContext) { s.fail = -7; return; }
+	s.dc = currentDC();
 	s.window = WindowFromDC(s.dc);
-	if (!s.window || !wglGetCurrentContext() || !glFenceSync || !glWaitSync || !glDeleteSync) { s.fail = -2; return; }
+	if (!s.window || !currentContext() || !glFenceSync || !glWaitSync || !glDeleteSync) { s.fail = -2; return; }
 	// This is a separate context on the game window. Never migrate the simulation's
 	// GL context. Only the shared, fenced snapshot textures cross the boundary.
 	using Create = HGLRC (WINAPI*)(HDC, HGLRC, const int*);
-	auto create = reinterpret_cast<Create>(wglGetProcAddress("wglCreateContextAttribsARB"));
+	auto create = reinterpret_cast<Create>(getExtension("wglCreateContextAttribsARB"));
 	const int attrs[] = {0x2091, 3, 0x2092, 3, 0x9126, 2, 0};
-	if (!create || !(s.context = create(s.dc, wglGetCurrentContext(), attrs))) { s.fail = -3; return; }
+	if (!create || !(s.context = create(s.dc, currentContext(), attrs))) { s.fail = -3; return; }
 	s.worker = std::thread(Run, state);
 	std::unique_lock lock(s.mutex);
 	s.changed.wait(lock, [&]{ return s.initialized; });
@@ -410,7 +421,7 @@ void Shutdown() {
 		s.changed.notify_all();
 	}
 	if (s.worker.joinable()) s.worker.join();
-	if (s.context) wglDeleteContext(s.context);
+	if (s.context) s.deleteContext(s.context);
 	if (s.frame.ready) glDeleteSync(s.frame.ready);
 	if (s.released) glDeleteSync(s.released);
 	if (s.tex[0]) glDeleteTextures(4, s.tex);
