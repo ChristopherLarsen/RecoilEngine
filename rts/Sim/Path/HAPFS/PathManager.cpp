@@ -3,6 +3,7 @@
 // #undef NDEBUG
 
 #include "PathManager.h"
+#include "Game/KT1/Prof/KT1PathWork.h" // KT1 hook: PathWork
 #include "Game/KT1/Core/Move/PathQueue.h"
 #include "System/Threading/SupComPathRequests.h"
 #include "PathingState.h"
@@ -895,6 +896,7 @@ void CPathManager::Update()
 
 			PathSearch& pathSearch = pathSearchView.get<PathSearch>( searchEntity );
 			PathExtension* pathExtend = registry.try_get<PathExtension>( searchEntity );
+			KT1::PathWork::Kind(pathExtend != nullptr); // KT1 hook: PathWork
 
 			MultiPath newPath = (pathExtend == nullptr) ?
 					IssuePathRequest
@@ -923,7 +925,7 @@ void CPathManager::Update()
 			std::optional<SupComPathBatch::Scope> batchScope;
 			if (SupComThreading::PathRequestsSerial() && planned.size() > 1)
 				batchScope.emplace();
-			SupComThreading::ForPathRequests(int(planned.size()), pathSearchFn); // supcom: SupComThreading.h, PathRequestsSerial
+			KT1::PathWork::Run(gs->frameNum, statRequests, statLeft, pathSearchFn); // KT1 hook: PathWork, wraps ForPathRequests
 			if (batchScope && batchScope->active && planned.size() >= 64) {
 				unsigned int h, m, r;
 				SupComPathBatch::Counts(h, m, r);

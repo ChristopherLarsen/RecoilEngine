@@ -13,6 +13,7 @@
 // The counters force the engine profiler to record (as SupComProfiler=1) so sys= and draw= have data.
 
 #include "KT1FrameCount.h"
+#include "KT1PathWork.h"
 #include "KT1FrameCountAlloc.h"
 
 #include <algorithm>
@@ -33,6 +34,40 @@
 #include "System/Misc/SpringTime.h"
 #include "System/SupComProfiler.h"
 #include "System/TimeProfiler.h"
+
+CONFIG(int, KT1PathWork).defaultValue(0).headlessValue(0).minimumValue(0).maximumValue(1)
+	.description("KT1 dev: measure logical path request lanes. Diagnostic only, never used for decisions.");
+
+namespace KT1::PathWork {
+
+bool Enabled() {
+	static const bool on = configHandler->GetInt("KT1PathWork") == 1;
+	return on;
+}
+
+// Wall covers dispatch through join. Each lane's inclusive request durations
+// overlap the others. Keep log formatting outside that window.
+void Report(int step, int pending, Duration wall, const Lanes& lanes) {
+	const auto us = [](Duration t) { return static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(t).count()); };
+	char row[256];
+	std::snprintf(row, sizeof(row), "[KT1PATH] step=%d left=%d wall_us=%lld", step, pending, us(wall));
+	std::string line(row);
+	// lane=requests,extensions,busyUs,extensionUs,longestUs,fine,med,low,
+	//      fineTests,medTests,lowTests,rawOk,sharedHits,batchHits
+	for (size_t i = 0; i < lanes.size(); ++i) {
+		const auto& l = lanes[i];
+		if (!l.requests) continue;
+		std::snprintf(row, sizeof(row), " %u=%u,%u,%lld,%lld,%lld,%u,%u,%u,%llu,%llu,%llu,%u,%u,%u",
+			unsigned(i), l.requests, l.extended, us(l.busy), us(l.extensions), us(l.longest),
+			l.fine, l.medium, l.coarse, static_cast<unsigned long long>(l.fineTests),
+			static_cast<unsigned long long>(l.mediumTests), static_cast<unsigned long long>(l.coarseTests),
+			l.rawOk, l.sharedHits, l.batchHits);
+		line += row;
+	}
+	LOG("%s", line.c_str());
+}
+
+} // namespace KT1::PathWork
 
 CONFIG(int, KT1ReadCount).defaultValue(0).description("KT1 dev: with KT1FrameCount=1 report selected unsynced Spring reads per complete draw interval.");
 CONFIG(int, KT1FrameCount).defaultValue(0).description("KT1: 1 counts steps per drawn frame, step cost per system, allocations per frame and a frame-time histogram, printed as one [FRAMECOUNT] infolog line (dev only; 0 off).");

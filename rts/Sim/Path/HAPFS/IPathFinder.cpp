@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "IPathFinder.h"
+#include "Game/KT1/Prof/KT1PathWork.h" // KT1 hook: PathWork
 #include "PathFinderDef.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
 #include "PathLog.h"
@@ -155,6 +156,7 @@ IPath::SearchResult IPathFinder::GetPath(
 	if (cacheable) {
 		const CPathCache::CacheItem& ci = GetCache(mStartBlock, goalBlock, pfDef.sqGoalRadius, moveDef.pathType, pfDef.synced);
 		if (ci.pathType != -1) {
+			KT1::PathWork::CacheHit(false); // KT1 hook: PathWork
 			path = ci.path;
 			return ci.result;
 		}
@@ -164,6 +166,7 @@ IPath::SearchResult IPathFinder::GetPath(
 	const bool batch = cacheable && (BLOCK_SIZE != 1) && SupComPathBatch::Active();
 	if (batch) {
 		if (const CPathCache::CacheItem* bi = SupComPathBatch::Find(BLOCK_SIZE, mStartBlock, goalBlock, pfDef.sqGoalRadius, moveDef.pathType, pfDef.synced)) {
+			KT1::PathWork::CacheHit(true); // KT1 hook: PathWork
 			path = bi->path;
 			return bi->result;
 		}
@@ -316,6 +319,7 @@ IPath::SearchResult IPathFinder::InitSearch(const MoveDef& moveDef, const CPathF
 	// perform the search
 	results[RAW] = (allowRawPath                                )? DoRawSearch(moveDef, pfDef, owner): IPath::Error;
 	results[IPF] = (allowDefPath && results[RAW] == IPath::Error)? DoSearch(moveDef, pfDef, owner): results[RAW];
+	KT1::PathWork::Search(BLOCK_SIZE == 1, BLOCK_SIZE == MEDRES_PE_BLOCKSIZE, testedBlocks, results[RAW] == IPath::Ok); // KT1 hook: PathWork
 
 	if (results[IPF] == IPath::Ok)
 		return IPath::Ok;
