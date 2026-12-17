@@ -35,7 +35,7 @@ constexpr float MU = 8.0f;                         // REQ OUT-0001: elmos a map 
 constexpr float GAP = 1.0f;                        // 09-002: exclusive tolerance in map units
 constexpr float REFRESH = 0.5f;                    // DESIGN: seconds between structure scans while shown
 constexpr float LINK_LIFT = 6.0f, ASSIST_LIFT = 4.0f;   // DESIGN: elmos above the ground
-constexpr size_t LINK_MAX = 400;                   // DESIGN
+constexpr size_t MAX_LINKS = 400;                   // DESIGN
 constexpr float BEAM_REFRESH = 1.0f;               // DESIGN: seconds between scans for the always-on beams
 constexpr float BEAM_HEIGHT = 1400.0f;             // DESIGN: elmos of camera above ground up to which they show (21-024)
 constexpr float ARM = 0.3f;                        // DESIGN: a corner's arm as a share of the side
@@ -268,7 +268,7 @@ private:
 			places.clear();
 			for (const auto& s: structs) places[s.id] = {s.x * MU, s.z * MU};
 			links = C::Links(structs, GAP);
-			if (links.size() > LINK_MAX) links.resize(LINK_MAX);
+			if (links.size() > MAX_LINKS) links.resize(MAX_LINKS);
 			nextScan = clock + (shown ? REFRESH : BEAM_REFRESH);
 		}
 		if (ghost) {
