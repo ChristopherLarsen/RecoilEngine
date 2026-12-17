@@ -12,6 +12,7 @@
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/Objects/SolidObject.h"
 
+namespace KT1::Core::Move { class NodeTerrain; }
 struct MoveDef;
 class CPathFinderDef;
 
@@ -85,7 +86,8 @@ private:
 		const PathNode* parentSquare,
 		const CSolidObject* owner,
 		int thread,
-		const MoveTypes::CheckCollisionQuery* origin
+		const MoveTypes::CheckCollisionQuery* origin,
+		KT1::Core::Move::NodeTerrain* terrain
 	);
 
 	/**

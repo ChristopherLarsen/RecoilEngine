@@ -5,6 +5,8 @@
 
 #include "PathFinder.h"
 #include "Game/KT1/Core/Move/PathProbe.h"
+#include "Game/KT1/Core/Move/NodeTerrain.h"
+#include <optional>
 #include "Sim/Misc/GroundBlockingObjectMap.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/MoveMath/SupComPathFast.h"
@@ -28,11 +30,12 @@
 
 // #include "Game/SelectedUnitsHandler.h"
 
-CONFIG(int, KT1PathProbe).defaultValue(0).minimumValue(0).maximumValue(63).description("KT1 experiments: 1 empty point steps, 2 structure gap filter, 4 known vision cells, 8 ground mover fast cast, 16 search-local collision origin, 32 exact dry ground");
+CONFIG(int, KT1PathProbe).defaultValue(0).minimumValue(0).maximumValue(127).description("KT1 experiments: 1 empty point steps, 2 structure gap filter, 4 known vision cells, 8 ground mover fast cast, 16 search-local collision origin, 32 exact dry ground, 64 search-local terrain");
 
 namespace HAPFS {
 static bool pointProbe = false;
 static bool originProbe = false;
+static bool terrainProbe = false;
 
 // extern bool TEST_ACTIVE;
 
@@ -96,6 +99,8 @@ void CPathFinder::InitStatic() {
 	pointProbe = (configHandler->GetInt("KT1PathProbe") & 1) && SupComPathFast::Mode() == 0;
 	originProbe = (configHandler->GetInt("KT1PathProbe") & 16) && SupComPathFast::Mode() == 0;
 	KT1::Core::Move::drySpeedProbe = (configHandler->GetInt("KT1PathProbe") & 32) != 0;
+	terrainProbe = (configHandler->GetInt("KT1PathProbe") & 64) != 0;
+	LOG("[KT1PathProbe] terrain=%d", int(terrainProbe));
 	LOG("[KT1PathProbe] point=%d origin=%d dry=%d", int(pointProbe), int(originProbe), int(KT1::Core::Move::drySpeedProbe));
 	static_assert(PF_DIRECTION_COSTS[PATHOPT_LEFT                ] ==        1.0f, "");
 	static_assert(PF_DIRECTION_COSTS[PATHOPT_RIGHT               ] ==        1.0f, "");
@@ -193,6 +198,10 @@ IPath::SearchResult CPathFinder::DoSearch(
     //     LOG("%s Block Size [%d] search started", __func__, BLOCK_SIZE);
     // }}
 
+	// One table per synchronous search, never shared across requests or lanes.
+	std::optional<KT1::Core::Move::NodeTerrain> scratch;
+	auto* terrain = (terrainProbe && !moveDef.allowDirectionalPathing) ? &scratch.emplace() : nullptr;
+
 	// KT1: The collider and exit-only yard state are fixed during a synchronous
 	// search. Copy the original query per probe and recompute elevation there.
 	// No shared cache, altered collision order or change to query stamps.
@@ -228,7 +237,7 @@ IPath::SearchResult CPathFinder::DoSearch(
 			continue;
 		}
 
-		TestNeighborSquares(moveDef, pfDef, openSquare, owner, curThread, reuse ? &origin : nullptr);
+		TestNeighborSquares(moveDef, pfDef, openSquare, owner, curThread, reuse ? &origin : nullptr, terrain);
 	}
 
 	if (foundGoal)
@@ -252,7 +261,8 @@ void CPathFinder::TestNeighborSquares(
 	const PathNode* square,
 	const CSolidObject* owner,
 	int thread,
-	const MoveTypes::CheckCollisionQuery* origin
+	const MoveTypes::CheckCollisionQuery* origin,
+	KT1::Core::Move::NodeTerrain* terrain
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	struct SquareState {
@@ -310,6 +320,22 @@ void CPathFinder::TestNeighborSquares(
 		// the node stays open for its other neighbours (speedMod 0: not tested, and no diagonal through it)
 		if (CMoveMath::SupComStepGapOn() && !clear && CMoveMath::SupComStepGapBlocked(moveDef, squarePos, ngbSquareCoors, owner, origin)) {
 			sqState.blockMask = MMBT::BLOCK_IMPASSABLE;
+			continue;
+		}
+
+		// KT1 probe. Every edge still executes its collision and gap tests.
+		// Only positional speed and the fixed constraint can be reused.
+		if (terrain != nullptr) {
+			const auto sample = terrain->Lookup(ngbSquareIdx, ngbSquareCoors.x, ngbSquareCoors.y, [&] {
+				const float speed = CMoveMath::GetPosSpeedMod(moveDef, ngbSquareCoors.x, ngbSquareCoors.y);
+				return KT1::Core::Move::NodeTerrain::Sample{speed, speed != 0.0f && pfDef.WithinConstraints(ngbSquareCoors.x, ngbSquareCoors.y)};
+			});
+			sqState.speedMod = sample.speed;
+			sqState.insideDef = sample.inside;
+			if (sample.speed == 0.0f) {
+				blockStates.nodeMask[ngbSquareIdx] |= PATHOPT_CLOSED;
+				dirtyBlocks.push_back(ngbSquareIdx);
+			}
 			continue;
 		}
 
