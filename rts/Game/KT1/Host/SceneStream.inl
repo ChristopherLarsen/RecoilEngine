@@ -51,15 +51,30 @@ struct Pipeline {
 			const GLint from = glGetUniformLocation(source,name);
 			if (from < 0) continue; // uniform blocks and fixed-function state
 			const GLint to = glGetUniformLocation(program,name);
-			if (to < 0 || size != 1) return false;
+			if (to < 0 || size < 1 || size > 256) return false;
+			// KT1 terrain stack exposes one repeat distance and normal strength
+			// per layer. Query each active location, including on the clone.
+			if (size > 1) {
+				std::string base(name);
+				if (type != GL_FLOAT || base.size()<3 || base.substr(base.size()-3)!="[0]") return false;
+				base.resize(base.size()-3);
+				for (int j=0;j<size;++j) {
+					const auto item = base+"["+std::to_string(j)+"]";
+					const GLint a=glGetUniformLocation(source,item.c_str());
+					const GLint b=glGetUniformLocation(program,item.c_str());
+					if (a<0 || b<0) return false;
+					vars.push_back({type,a,b,false});
+				}
+				continue;
+			}
 			if (std::strcmp(name,"texSquare")==0) square = to;
 			bool integral = false;
 			switch (type) {
 				case GL_INT: case GL_BOOL: case GL_INT_VEC2: case GL_SAMPLER_2D: case GL_SAMPLER_CUBE:
-				case GL_SAMPLER_2D_SHADOW: integral = true; break;
+				case GL_SAMPLER_2D_ARRAY: case GL_SAMPLER_2D_SHADOW: integral = true; break;
 				case GL_FLOAT: case GL_FLOAT_VEC2: case GL_FLOAT_VEC3: case GL_FLOAT_VEC4:
 				case GL_FLOAT_MAT4: case GL_FLOAT_MAT3: break;
-				default: return false;
+				default: LOG("[KT1Mesh] unsupported %s type=%x",name,type); return false;
 			}
 			vars.push_back({type,from,to,integral});
 		}
@@ -90,13 +105,14 @@ struct Material {
 			auto& v = values[i];
 			if (u.integral) glGetUniformiv(source,u.input,v.i);
 			else glGetUniformfv(source,u.input,v.f);
-			if (u.type != GL_SAMPLER_2D && u.type != GL_SAMPLER_CUBE && u.type != GL_SAMPLER_2D_SHADOW) continue;
+			if (u.type != GL_SAMPLER_2D && u.type != GL_SAMPLER_CUBE && u.type != GL_SAMPLER_2D_ARRAY && u.type != GL_SAMPLER_2D_SHADOW) continue;
 			const bool cube = u.type == GL_SAMPLER_CUBE;
+			const bool array = u.type == GL_SAMPLER_2D_ARRAY;
 			glActiveTexture(GL_TEXTURE0+v.i[0]);
 			GLint id=0, sampler=0;
-			glGetIntegerv(cube ? GL_TEXTURE_BINDING_CUBE_MAP : GL_TEXTURE_BINDING_2D,&id);
+			glGetIntegerv(cube ? GL_TEXTURE_BINDING_CUBE_MAP : array ? GL_TEXTURE_BINDING_2D_ARRAY : GL_TEXTURE_BINDING_2D,&id);
 			glGetIntegerv(GL_SAMPLER_BINDING,&sampler);
-			textures.push_back({v.i[0],GLenum(cube ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D),GLuint(id),sampler});
+			textures.push_back({v.i[0],GLenum(cube ? GL_TEXTURE_CUBE_MAP : array ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D),GLuint(id),sampler});
 		}
 		glActiveTexture(active);
 	}

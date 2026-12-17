@@ -10,6 +10,7 @@
 #include "Rendering/Models/VertexData.hpp"
 #include "Game/KT1/Core/DrawHost/MeshRefresh.h"
 #include <map>
+#include <string>
 #include <cstring>
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/UnitHandler.h"
@@ -82,7 +83,7 @@ struct State {
 	bool record = false;
 	int rendered=0, meshTests=0, motionTests=0;
 	long long replayDelta=0, replayError=0, motionDelta=0;
-	std::vector<unsigned char> reference;
+	std::vector<unsigned char> reference, composite;
 	std::vector<Icon> primary;
 	std::string vs, fs;
 	unsigned pipeline = 0;
@@ -391,6 +392,21 @@ void Run(State* ptr) {
 						}
 						++s.meshTests; s.motionTests+=motion>0;
 						s.replayDelta+=delta; s.replayError+=error; s.motionDelta+=motion;
+						if (s.composite.size()==still.size()) {
+							sample(advanced);
+							long long absolute=0;
+							int different=0, severe=0, worst=0, moved=0;
+							for (size_t i=0; i<still.size(); i+=4) {
+								int d=0,m=0;
+								for (int c=0;c<3;++c) {
+									const int e=std::abs(int(still[i+c])-int(s.composite[i+c]));
+									d=std::max(d,e); absolute+=e;
+									m=std::max(m,std::abs(int(still[i+c])-int(advanced[i+c])));
+								}
+								different+=d>2; severe+=d>16; moved+=m>2; worst=std::max(worst,d);
+							}
+							LOG("[KT1Image] tick=%d diff=%d abs=%lld severe=%d max=%d moved=%d opaque=%d",s.tick,different,absolute,severe,worst,moved,delta);
+						}
 					}
 				}
 				if (audit) {
@@ -822,6 +838,10 @@ void Complete() {
 			glReadPixels((s.width-128)/2, s.height/2, 128, 1, GL_RGBA, GL_UNSIGNED_BYTE, s.frame.pixels.data());
 		else
 			s.frame.check = false;
+	}
+	if (mode==7 && s.frame.check && s.scene.sealed && !s.reference.empty()) {
+		s.composite.resize(s.reference.size());
+		glReadPixels((s.width-1024)/2,(s.height-512)/2,1024,512,GL_RGBA,GL_UNSIGNED_BYTE,s.composite.data());
 	}
 	s.frame.ready = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 	glFlush();
