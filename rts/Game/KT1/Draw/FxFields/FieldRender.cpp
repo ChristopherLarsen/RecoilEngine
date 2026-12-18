@@ -59,6 +59,7 @@ ShieldRenderer::~ShieldRenderer() = default;
 
 bool ShieldRenderer::Init(const ShieldConfig& c) {
 	Kill();
+	patch = c.hit_patch;
 	gl = KT1::FxDraw::MakeFxGl("FxFields.shields", SHIELD_VS, SHIELD_FS, c.max, sizeof(ShieldInstance), Sphere(c.rings, c.sectors), COMPONENTS);
 	return gl != nullptr;
 }
@@ -71,6 +72,7 @@ void ShieldRenderer::Draw(const KT1::FxDraw::InstanceList<ShieldInstance>& list,
 		DepthMask(GL_FALSE), Culling(GL_TRUE), CullFace(GL_BACK));   // the outer wall only
 	gl->shader->Enable();
 	Common(*gl->shader, facts.Camera(), now);
+	gl->shader->SetUniform("hitPatch", patch);
 	KT1::FxDraw::DrawFx(*gl, n);
 	gl->shader->Disable();
 }

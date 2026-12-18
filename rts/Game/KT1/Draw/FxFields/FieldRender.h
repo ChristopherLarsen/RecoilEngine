@@ -28,6 +28,7 @@ public:
 	void Kill();
 private:
 	std::unique_ptr<KT1::FxDraw::FxGl> gl;
+	float patch = 0.9f;   // ShieldConfig::hit_patch
 };
 
 class CloakRenderer {

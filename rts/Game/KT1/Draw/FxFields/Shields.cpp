@@ -124,6 +124,13 @@ float ShieldOpacity(const ShieldConfig& c, float fraction) {
 	return c.idle_opacity + (1.0f - c.idle_opacity) * (1.0f - std::clamp(fraction, 0.0f, 1.0f));
 }
 
+float ShownGlow(const ShieldConfig& c, const Shield& shield, float now) {
+	if (!shield.up) return 0.0f;
+	const float t = now - shield.upSince - c.shown_full_s;
+	if (t <= 0.0f) return 1.0f;
+	return c.shown_fade_s > 0.0f ? std::max(0.0f, 1.0f - t / c.shown_fade_s) : 0.0f;
+}
+
 float ShieldFlicker(const ShieldConfig& c, float fraction) {
 	fraction = std::clamp(fraction, 0.0f, 1.0f);
 	if (fraction >= c.flicker_from) return 0.0f;
@@ -162,6 +169,7 @@ float Down(const ShieldConfig& c, const Shield& shield, float now) {
 
 bool Animating(const ShieldConfig& c, const Shield& shield, float now) {
 	if ((shield.up && Assemble(c, shield, now) < 1.0f) || Down(c, shield, now) >= 0.0f) return true;
+	if (ShownGlow(c, shield, now) > 0.0f) return true;
 	for (int32_t i = 0; i < SHIELD_HITS; ++i)
 		if (RippleAge(c, shield, i, now) >= 0.0f) return true;
 	return false;
@@ -194,7 +202,7 @@ ShieldInstance PackShield(const ShieldConfig& c, const Shield& sh, const ShieldP
 	const Vec3 at = ShieldCentre(sh, place.pos, place.mid);
 	const ShieldStyle& st = StyleOf(c, sh.faction);
 	const Rgb fill = ShieldTint(c, sh.faction, sh.fraction), rim = ShieldRim(c, fill, place.teamColour);
-	ShieldInstance o{{at.x, at.y, at.z, r}, {fill.r, fill.g, fill.b, st.alpha * ShieldOpacity(c, sh.fraction)},
+	ShieldInstance o{{at.x, at.y, at.z, r}, {fill.r, fill.g, fill.b, st.alpha * std::max(ShieldOpacity(c, sh.fraction), detail ? ShownGlow(c, sh, now) : 0.0f)},
 		{rim.r, rim.g, rim.b, static_cast<float>(st.look)},
 		{detail ? Assemble(c, sh, now) : 1.0f, detail ? Down(c, sh, now) : -1.0f, detail ? ShieldFlicker(c, sh.fraction) : 0.0f,
 			DomeCode(sh, r)},
