@@ -41,6 +41,7 @@
 #include <cstring>
 #include <string>
 
+#include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
 #include "Game/KT1/Core/OrderGeom/RibbonBook.h"
 #include "Game/KT1/Draw/Common/FrameFacts.h"
@@ -224,6 +225,8 @@ public:
 			if (fam == OG::Fam::None || !at) continue;
 			OG::RLeg l;
 			l.id = id; l.fam = fam; l.x = x; l.y = y; l.z = z;
+			float cx = 0.0f, cz = 0.0f;   // UI-153 R27: a formation slot leg draws at the move's centre, shared by the formation
+			if (c.nParams >= 3 && OG::FormationCentres::Shared().Centre(unit, x, z, cx, cz)) { l.x = cx; l.z = cz; l.centred = true; }
 			l.hasTarget = c.nParams == 1;
 			l.target = c.params[0];
 			l.shape = OG::ShapeOf(id);

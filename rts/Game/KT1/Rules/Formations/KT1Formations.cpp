@@ -21,6 +21,7 @@
 #include <optional>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
@@ -545,6 +546,13 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		if (lp.hasAir) addLayer(lp.air, lp.airInfo, F::Layer::Air);
 		if (lp.merged) mergedSlowest = std::min(groundSlowest, airSlowest);
 	}
+	// UI-153 R27: the order lines draw each slot order at the move's centre, so the formation shares one line; a patrol's
+	// start (R25) is drawn at the members' mean place
+	auto& centres = Core::OrderGeom::FormationCentres::Shared();
+	centres.Prune([](int id) { return Doors::Living(id) != nullptr; });
+	float meanX = 0.0f, meanZ = 0.0f;
+	for (const F::Member& m : members) { meanX += static_cast<float>(m.x); meanZ += static_cast<float>(m.z); }
+	if (!members.empty()) { meanX /= static_cast<float>(members.size()); meanZ /= static_cast<float>(members.size()); }
 	std::vector<F::AssignedSlot> assigned;   // the slots this move has handed out, for the spiral below
 	for (size_t si = 0; si < slots.size(); ++si) {
 		const F::Slot& s = slots[si];
@@ -576,10 +584,13 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		} else {
 			assigned.push_back({px, pz, InfoOf(*u).member.footprint, fly});
 		}
+		const float startX = u->pos.x, startZ = u->pos.z;
 		const bool started = order == CMD_PATROL && PatrolStart(*u, o.shift);   // R25
+		if (started) centres.Note(s.id, startX, startZ, meanX, meanZ, o.shift);
 		if (started) u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
 		Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
+		if (!std::isnan(o.x) && !std::isnan(o.z)) centres.Note(s.id, px, pz, static_cast<float>(o.x), static_cast<float>(o.z), o.shift || started);
 		u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
 		const Num slowest = mergedSlowest >= 0 ? mergedSlowest : (fly ? airSlowest : groundSlowest);
@@ -873,6 +884,7 @@ void Formations::Replan(F::Group& g, const std::vector<int32_t>& ids) {
 		h.x = s.x;
 		h.z = s.z;
 		Give(*u, h.order, {s.x, Height(s.x, s.z), s.z}, 0);
+		Core::OrderGeom::FormationCentres::Shared().Note(s.id, s.x, s.z, static_cast<float>(g.cx), static_cast<float>(g.cz), false);   // UI-153 R27
 	}
 }
 
