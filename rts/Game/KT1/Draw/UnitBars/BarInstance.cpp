@@ -60,6 +60,7 @@ constexpr int FONT_OPTIONS_PIXELS = FONT_NEAREST | FONT_CENTER | FONT_OUTLINE;
 constexpr float OUTLINE_GREY = 0.15f;      // DESIGN (stock): gl.Text's dark outline colour
 constexpr float OUTLINE_ALPHA = 0.8f;      // DESIGN (stock)
 constexpr float HALF = 0.5f;               // DESIGN (stock CalcViewPortCoordinates): clip space to view px
+constexpr float SQUARE = 8.0f;             // the engine's SQUARE_SIZE: elmos a footprint square
 
 CB::BarState state;
 Core::UnitBars::BarOptions options;     // set by the HudBars panel; defaults: no HUD
@@ -112,6 +113,7 @@ struct DefFacts {
 	float shieldMax = 0.0f;        // customParams.shd_max_health
 	float fuelCapacity = 0.0f;     // customParams.spc_fuel_capacity
 	float fuelLow = 0.0f;          // customParams.spc_fuel_low_fraction or 0.19
+	float halfFoot = 0.0f;         // an immobile def: half its larger footprint side, elmos (first-minute 4 site track)
 	bool noModel = false;          // no model to draw: a bar there would float over nothing (parity: bars only on drawn units)
 	bool hideBars = false;         // customParams.hud_hide_bars (recheck 02-007: this unit never shows a life bar)
 	bool massStore = false;        // customParams.eco_code names a storage building
@@ -264,6 +266,7 @@ private:
 			if (view.UnitDefParam(id, "shd_max_health", s)) ParseNumber(s, d.shieldMax);
 			if (view.UnitDefParam(id, "spc_fuel_capacity", s)) ParseNumber(s, d.fuelCapacity);
 			d.hideBars = view.UnitDefParam(id, "hud_hide_bars", s) && s == "1";
+			if (info.immobile) d.halfFoot = static_cast<float>(std::max(info.xsize, info.zsize)) * SQUARE * HALF;
 			d.noModel = info.modelName.empty() || !(height > 0.0f);
 			if (view.UnitDefParam(id, "eco_code", s)) {
 				d.massStore = s.find("MSTOR") != std::string_view::npos;
@@ -366,6 +369,12 @@ private:
 			const float top = (d != nullptr) ? d->top : config.default_height + config.lift;
 			const float3 at(st.pos.x, st.pos.y + top, st.pos.z);
 			Project(cam, at, u.screen);
+			if (d != nullptr && d->halfFoot > 0.0f && u.buildProgress < 1.0f) {   // the footprint across the view at the bar's depth
+				float l[3], r[3];
+				Project(cam, at - cam.right * d->halfFoot, l);
+				Project(cam, at + cam.right * d->halfFoot, r);
+				u.siteWidth = std::hypot(r[0] - l[0], r[1] - l[1]);
+			}
 			const float3 rel = st.pos - cam.pos;
 			u.cameraDistance = std::sqrt(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z);
 			CB::AddUnitBars(state, config, options, u);

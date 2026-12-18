@@ -207,6 +207,23 @@ KT1_CASE("BARS-STACK", "R2: shield, then fuel, then progress below the health ba
 	KT1_CHECK(RectIs(r[7], 478, 285, 478 + 44 * 0.4f, 288));   // build progress
 }
 
+KT1_CASE("BARS-SITE", "first-minute 4: a site's build track above the health bar, footprint wide within 36..140 px, ticked") {
+	BarUnitFacts u = Own(30, 100);
+	u.buildProgress = 0.3f;
+	u.siteWidth = 200;
+	auto r = Draw(u);
+	KT1_CHECK_EQ(r.size(), size_t(7));                          // track, fill, 3 ticks, health backing and fill
+	KT1_CHECK(RectIs(r[1], 430, 308, 430 + 140 * 0.3f, 312));   // clamped to 140, above the 5 px bar + gap + border
+	KT1_CHECK(r[1].colour[0] == BarConfig{}.site_fill[0]);
+	KT1_CHECK(RectIs(r[2], 465, 308, 466, 312));                // the first quarter tick
+	KT1_CHECK(RectIs(r[6], 478, 300, 478 + 44 * 0.3f, 305));    // health stays its own width and row
+	u.siteWidth = 10;
+	r = Draw(u);
+	KT1_CHECK(RectIs(r[0], 481, 307, 519, 313));                // the 36 px minimum, with its border
+	u.buildProgress = 1.0f;
+	KT1_CHECK_EQ(Draw(u).size(), size_t(2));                    // complete: health only
+}
+
 KT1_CASE("BARS-FIRE-CLOCK", "06-018: a reloading fire-clock weapon fills the progress bar; build progress wins") {
 	BarUnitFacts u = Own();
 	u.reloading = true; u.reload = 0.25f;
