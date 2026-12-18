@@ -56,6 +56,7 @@
 #include "Lua/LuaHandle.h"
 #include "lib/lua/include/LuaInclude.h"
 #include "Rendering/GL/myGL.h"
+#include "Sim/Units/CommandAI/Command.h"
 #include "Rendering/ShadowHandler.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Shaders/ShaderHandler.h"
@@ -235,6 +236,9 @@ public:
 			l.build = c.id < 0;
 			out.legs.push_back(l);
 		}
+		// UI-153 R27: a cut slot move's route steps (each unit's own) are not drawn ahead of the formation's shared leg
+		if (const size_t head = OG::FormationCentres::RouteHead(out.legs, CMD_MOVE); head > 0)
+			out.legs.erase(out.legs.begin(), out.legs.begin() + static_cast<std::ptrdiff_t>(head));
 		if (out.legs.empty()) return false;
 		OG::RLeg closing;
 		if (OG::PatrolClosing(out.legs, closing)) out.legs.push_back(closing);

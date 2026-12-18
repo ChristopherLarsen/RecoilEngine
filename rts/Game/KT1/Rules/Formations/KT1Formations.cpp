@@ -593,8 +593,9 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		if (started) centres.Note(s.id, startX, startZ, meanX, meanZ, o.shift);
 		if (started) u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
-		Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
+		// noted before the order is given: its order event (the acknowledgement mark) reads the centre back
 		if (!std::isnan(o.x) && !std::isnan(o.z)) centres.Note(s.id, px, pz, static_cast<float>(o.x), static_cast<float>(o.z), o.shift || started);
+		Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
 		u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
 		const Num slowest = mergedSlowest >= 0 ? mergedSlowest : (fly ? airSlowest : groundSlowest);
@@ -887,8 +888,8 @@ void Formations::Replan(F::Group& g, const std::vector<int32_t>& ids) {
 		h.front = s.behind == 0;
 		h.x = s.x;
 		h.z = s.z;
-		Give(*u, h.order, {s.x, Height(s.x, s.z), s.z}, 0);
 		Core::OrderGeom::FormationCentres::Shared().Note(s.id, s.x, s.z, static_cast<float>(g.cx), static_cast<float>(g.cz), false);   // UI-153 R27
+		Give(*u, h.order, {s.x, Height(s.x, s.z), s.z}, 0);
 	}
 }
 
