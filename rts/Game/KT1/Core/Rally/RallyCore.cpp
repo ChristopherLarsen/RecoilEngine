@@ -99,7 +99,6 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 	std::vector<RallyOrder> orders;
 	int32_t nExit = 1;
 	if (!f.rally.empty()) {
-		orders.push_back(at(0, outLen));   // the step out of the front
 		const RallyOrder& r1 = f.rally[0];
 		if (!f.points.empty() && r1.point) {   // ECO-012 v10 R3d: the exit point nearest the first rally point
 			bool has = false;
@@ -116,8 +115,12 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 			}
 			// R3d: the unit is ordered to the nearer side point whenever the player has set a rally (ECO-012 case O: points at the
 			// side axis, inside the front step, were dropped before)
+			// PARITY (F1, FAF 3840 run P1-1797609653321339200): with a player rally the released unit goes to the side point and
+			// then to the rally, with no step out of the front first; the step lay further forward than the side point, so the
+			// unit backed about 0.32 factory depths to reach it
 			orders.push_back(bp);
-			nExit = 2;   // DESIGN: two exit points (ord_rally.lua GroundExit)
+		} else {
+			orders.push_back(at(0, outLen));   // DESIGN: no side point (no exit points, or a target rally): the step out of the front
 		}
 		for (size_t i = 0; i < f.rally.size(); ++i) {   // ORD-010 R7: the rally orders in their order
 			const RallyOrder& o = f.rally[i];
