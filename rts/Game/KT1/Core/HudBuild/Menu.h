@@ -561,7 +561,8 @@ inline std::string Tx(const CardContext& c, const char* key, const char* fallbac
 inline float CardParam(const Def& def, const char* key) { return def.Number(key).value_or(0.0f); }
 // "6.3%" for 0.0625; the card says whole or one-decimal per cent
 inline std::string Percent(float fraction) {
-	const float v = fraction * 100.0f;
+	// half up to one decimal: printf rounds 6.25 (0.0625, exact in a float) to even, "6.2"
+	const float v = std::round(fraction * 1000.0f) / 10.0f;
 	return std::abs(v - std::round(v)) < 0.05f ? HudKit::Fmt("%.0f%%", v) : HudKit::Fmt("%.1f%%", v);
 }
 // One line for an adj_* list (a fraction for each receiver size class): the largest to the smallest non-zero share.
