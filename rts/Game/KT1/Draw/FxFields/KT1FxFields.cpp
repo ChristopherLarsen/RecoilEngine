@@ -217,7 +217,7 @@ void System::Genesis(const DrawContext& ctx) {
 	lastStep = step;
 	FollowCharges(ctx);
 	ScanCloaks(ctx);
-	ScanPings(ctx);
+	// owner 2026-12-18: no sonar/radar ping rings (the original shows none); the pulse sound stays in the rules
 }
 
 void System::On(const Core::Fx::Blast& m, const DrawContext& ctx) {
@@ -527,7 +527,7 @@ void System::World(const DrawContext& ctx) {
 	}
 	bool haze = GatherCloaks(ctx);
 	haze = GatherShocks() || haze;
-	GatherPings(ctx);
+	// GatherPings: off, owner 2026-12-18 (see ScanPings)
 	const bool refract = haze && !KT1::FxDraw::View().State(Switch::Cloak).limiting;
 	if (refract) ++cloaks.stats.refract;
 	cloakRenderer.Draw(cloaks.instances, ctx.facts, clock.now, refract);
