@@ -144,6 +144,7 @@ protected:
 
 	void GiveAllowedCommand(const Command& c, bool fromSynced = true);
 	bool KT1PatrolInsert(const Command& c); // KT1 hook: 11-024
+	float3 KT1PatrolAnchor(bool shift) const; // KT1 hook: where a new patrol starts (queue tail with shift, else here)
 	void GiveWaitCommand(const Command& c);
 	/**
 	 * @brief Returns the command that keeps the unit close to the path

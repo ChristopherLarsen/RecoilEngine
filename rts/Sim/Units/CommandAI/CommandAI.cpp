@@ -1066,7 +1066,7 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	if (c.GetID() == CMD_PATROL && !kt1OrderFromLua) {
 		const bool hasPatrol = std::any_of(commandQue.begin(), commandQue.end(), [](const Command& q) { return q.GetID() == CMD_PATROL; });
 		if (!hasPatrol)
-			commandQue.push_back(Command(CMD_PATROL, c.GetOpts(), owner->pos));
+			commandQue.push_back(Command(CMD_PATROL, c.GetOpts(), KT1PatrolAnchor(true)));   // the queue was cleared without shift
 	}
 
 	// cancel duplicated commands
@@ -1947,4 +1947,16 @@ void CCommandAI::StopAttackingAllyTeam(int ally)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	StopAttackingTargetIf([&](const CUnit* t) { return (t != nullptr && t->allyteam == ally); });
+}
+
+// KT1 parity (faf-re CWldSession ResolveGroupMoveAnchorOrDetectPatrol, L20179): with shift a new patrol starts at the
+// end of the last queued order that has a place (Move A, Shift-Patrol B: the loop runs A, B), not where the unit stands
+// when the order is given; without shift, or with nothing placed queued, it starts where the unit stands.
+float3 CCommandAI::KT1PatrolAnchor(bool shift) const {
+	if (shift && !commandQue.empty()) {
+		const Command& last = commandQue.back();
+		if (last.GetNumParams() >= 3 && last.GetID() != CMD_PATROL)
+			return last.GetPos(0);
+	}
+	return owner->pos;
 }
