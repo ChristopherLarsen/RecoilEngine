@@ -114,6 +114,7 @@ public:
 	}
 	bool Working(UnitId builder, int32_t now, int32_t& target, bool& feature) const;   // a step in the last settle
 	UnitId BuiltBy(UnitId target) const;               // the factory building it; NONE
+	UnitId PadWatch(UnitId factory) const { return rolloff.Watching(factory); }   // Rolloff::Watching
 	void BuiltTargets(std::vector<UnitId>& out) const;
 	bool PaidOf(UnitId target, Amounts& out) const;
 	bool CaptureProgress(UnitId target, float& out) const;

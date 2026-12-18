@@ -47,6 +47,12 @@ public:
 	const RolloffTimes& Times() const { return times; }
 	void Forget(UnitId factory) { factories[static_cast<size_t>(factory)] = {}; }
 	float Until(UnitId factory) const { return factories[static_cast<size_t>(factory)].until; }   // the hold's end
+	// the finished ground unit the factory still waits to see clear of its pad, else -1 (KT1 F2: the click hit test)
+	UnitId Watching(UnitId factory) const {
+		if (factory < 0 || static_cast<size_t>(factory) >= factories.size()) return -1;
+		const State& s = factories[static_cast<size_t>(factory)];
+		return s.watching ? s.watch.unit : -1;
+	}
 
 	// a unit of a gap factory was started: an idle factory shows progress only after the restart
 	void Started(UnitId factory, float now);
