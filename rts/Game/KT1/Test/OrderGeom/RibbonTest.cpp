@@ -151,8 +151,10 @@ KT1_CASE("RIBBON-GROUP", "GEO-04/-10: four units with one queue share a group at
 	KT1_CHECK(far != a);
 	KT1_CHECK_EQ(g.pool[a].n, 4);
 	KT1_CHECK(Near(g.pool[a].x, 20) && Near(g.pool[a].legs[0].x, 1001));
+	KT1_CHECK_EQ(g.Add(E(12, 60, 60, 1100, 60), PW), a);                     // a formation offset: one chain
+	g.Remove(12, PW);
 	KT1_CHECK_EQ(g.Add(E(6, 0, 0, 1000, 0, 16), PW) != a, true);          // GEO-05: another order
-	KT1_CHECK_EQ(g.Add(E(7, 40, 0, 1040, 0), PW) != a, true);             // another point
+	KT1_CHECK_EQ(g.Add(E(7, 40, 0, 1400, 0), PW) != a, true);             // another point (beyond formR)
 	KT1_CHECK_EQ(g.Remove(4, PW), a);
 	KT1_CHECK_EQ(g.pool[a].n, 3);
 	KT1_CHECK(Near(g.pool[a].x, 13.3333f));

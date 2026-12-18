@@ -101,6 +101,10 @@ struct RibbonGroupLook {
 	LuaNumber groupR = 64;          // DESIGN (GROUP_R)
 	LuaNumber shareR = 8;           // DESIGN (SHARE_R)
 	LuaNumber groupSpread = 800;    // DESIGN (GROUP_SPREAD)
+	// DESIGN (PARITY): the original gives a group order one shared command and draws one node per waypoint; its units hold
+	// formation offsets around that node. A member whose every leg lies within formR of the group's (mean) leg joins it, so
+	// a formation's queue draws as one chain with one ring per waypoint at the formation's centre.
+	LuaNumber formR = 192;
 };
 
 // GEOM.NewGrouper over entries kept by unit
@@ -157,8 +161,9 @@ public:
 		Key key;
 		if (keyed) {
 			key = KeyOf(en, en.legs[0].x, en.legs[0].z);
-			for (int dx = -1; dx <= 1 && found < 0; ++dx) {
-				for (int dz = -1; dz <= 1 && found < 0; ++dz) {
+			const int r = std::max(1, static_cast<int>(std::ceil(look.formR / look.groupR)));
+			for (int dx = -r; dx <= r && found < 0; ++dx) {
+				for (int dz = -r; dz <= r && found < 0; ++dz) {
 					Key k = key;
 					std::get<2>(k) = std::get<2>(key) + static_cast<LuaNumber>(dx);
 					std::get<3>(k) = std::get<3>(key) + static_cast<LuaNumber>(dz);
@@ -227,7 +232,7 @@ private:
 		for (size_t i = 0; i < e.legs.size(); ++i) {
 			if (i >= g.legs.size()) return false;
 			const RLeg& l = g.legs[i];
-			if (pw.Sq(e.legs[i].x - l.x) + pw.Sq(e.legs[i].z - l.z) > pw.Sq(look.shareR)) return false;
+			if (pw.Sq(e.legs[i].x - l.x) + pw.Sq(e.legs[i].z - l.z) > pw.Sq(std::max(look.shareR, look.formR))) return false;
 			if (e.legs[i].hasTarget != l.hasTarget || (l.hasTarget && e.legs[i].target != l.target)) return false;
 		}
 		return true;
