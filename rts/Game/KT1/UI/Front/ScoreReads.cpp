@@ -5,6 +5,7 @@
 #include "Game/Game.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Front/Launch.h"
+#include "Game/KT1/Host/HudClockbarReads.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -145,6 +146,7 @@ ScoreFacts ReadScore(const Host& host, const std::vector<int>& winners) {
 	for (const auto& army: M::Armies()) if (!army.gaia) out.armies.push_back(ReadArmy(L, host, army, winners));
 	out.time = M::Seconds();
 	for (const auto& a: out.armies) out.time = std::max(out.time, a.Last().time);
+	out.matchTime = KT1::MatchClockSeconds(out.time);
 	for (auto& a: out.armies) {
 		const bool visible = M::Float(M::TeamParam(L, a.team, "st_show_score"), 1.0f) != 0.0f;
 		const bool allied = LuaUtils::IsAlliedTeam(L, a.team);

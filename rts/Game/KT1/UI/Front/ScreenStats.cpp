@@ -279,7 +279,7 @@ void Stats::Render() {
 	const char* cls = opts.outcome == "victory" ? "win" : opts.outcome == "defeat" ? "lose" : "";
 	const bool known = opts.outcome == "victory" || opts.outcome == "defeat" || opts.outcome == "draw";
 	std::string t = "<div class=\"th-screen th\" id=\"st-root\"><div class=\"st-head\"><div class=\"th-brand\">" + TE("main.game_name") + "</div><div class=\"st-out " + cls + "\">"
-		+ TE(known ? "stats." + opts.outcome : "stats.match_over") + "</div><div class=\"th-label st-time\">" + T("stats.game_time", One(Clock(facts.time)))
+		+ TE(known ? "stats." + opts.outcome : "stats.match_over") + "</div><div class=\"th-label st-time\">" + T("stats.game_time", One(Clock(facts.matchTime)))
 		+ "</div></div><div class=\"th-glass st-main\"><div class=\"th-tabs\">";
 	Tabs(t);
 	t += "</div>";
