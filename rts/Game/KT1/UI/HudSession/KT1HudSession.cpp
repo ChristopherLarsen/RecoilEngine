@@ -215,7 +215,8 @@ private:
 				text += c == '\n' ? std::string("<br/>") : std::string(1, c);
 			e->SetInnerRML(text);
 		}
-		if (byMe && !M::Replay()) Command(std::string("say ") + S::ChatLine(paused));
+		// Plan item 14: no "say" echo. The engine already tells every client "<name> paused/unpaused the game", and the
+		// banner shows it; the extra chat line was a duplicate (S::ChatLine stays for its tests).
 		if (!paused) bannerAt = HudKit::Now();
 		ShowPaused();
 		ShowPauseControl();

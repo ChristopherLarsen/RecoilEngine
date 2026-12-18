@@ -26,7 +26,7 @@ public:
 	int PassCallIn(const std::string& name, const std::string& callin, lua_State* L, int first) override;
 	bool PlayerMessage(const std::string& msg, int player) override;
 	void PushLua(lua_State* L) override;
-	uint32_t SaveVersion() const override { return Core::Commander::SAVE_VERSION; }
+	uint32_t SaveVersion() const override { return Core::Commander::SAVE_VERSION + 1; }   // 2: the state, then controlFrame
 	void Save(Core::Registry::Writer& out) const override;
 	bool Load(Core::Registry::Reader& in, uint32_t version) override;
 	static Commander* Find();   // the running rule, else nullptr
@@ -60,6 +60,9 @@ public:
 	bool portLeavesDone = false;
 
 	Core::Commander::State state;
+	// Match clock epoch (plan item 5): the frame every start commander became controllable; NONE while one still arrives.
+	// Published as game param mch_control_frame (-1 while pending); the HUD clock counts from it.
+	int32_t controlFrame = Core::Commander::NONE;
 	bool takes = false;               // a development gadget takes the notes
 	bool playerOrder = false;         // an order from a player's message
 	std::vector<Doors::Note> notes;   // for a development gadget: "impact" frame, E, split, wanted, damage, cost, ground; "death" unit, def, team, ally, x, y, z, hits
@@ -83,6 +86,8 @@ private:
 	bool StartShip(int32_t unit, Core::Commander::Unit& c);
 	void StepShip(int32_t unit, Core::Commander::Unit& c, int32_t age);
 	Core::Commander::ShipPlan PlanOf(const Ship& s) const;
+	void PublishControl() const;
+	void UpdateControl(int32_t f);
 	std::vector<float> list;          // the values, in their structs' order
 	std::map<std::string, float> deathScale;
 	float regen = 0, incomeTick = 0;

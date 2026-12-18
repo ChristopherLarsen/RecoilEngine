@@ -31,9 +31,9 @@ inline StatusParts Status(bool hidden, int command, std::string_view name, std::
 	if (replay) parts.matchMode = "Replay";
 	else if (observing) parts.matchMode = "Observing";
 	if (command != 0) {
-		std::string label = name.empty() ? std::to_string(command) : std::string(name);
-		if (label.front() >= 'a' && label.front() <= 'z') label.front() -= 'a' - 'A';
-		parts.order = "Order: " + label + " · right click cancels";
+		std::string label(name);       // plan item 14: never a raw command id
+		if (!label.empty() && label.front() >= 'a' && label.front() <= 'z') label.front() -= 'a' - 'A';
+		parts.order = (label.empty() ? std::string("Order") : "Order: " + label) + " · right click cancels";
 	}
 	if (cameraMode == "free" || cameraMode == "rot" || cameraMode == "fps") parts.freeCamera = "Free camera";
 	if (preview) parts.buildKeys = "Build keys: press again for the next item";
