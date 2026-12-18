@@ -31,6 +31,7 @@
 // Falls back: no GL4 shader (compile or link failure): DrawRibbons returns nothing and the widget draws them.
 // Doc:        game-build docs/engine/families/WORLDDRAW.md (D13)
 
+#include "Game/KT1/Draw/OrderLines/FactoryRally.h"
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
 
@@ -190,7 +191,8 @@ public:
 	bool Entry(int unit, int maxCmds, OG::REntry& out) const override {
 		UnitStatus s;
 		const bool visible = view.Status(unit, s);
-		if (visible && view.UnitCommands(unit, maxCmds, cmds) && port != nullptr) port->pending.Apply(unit, maxCmds, cmds);
+		if (visible && view.UnitCommands(unit, maxCmds, cmds) && port != nullptr)
+			port->pending.Apply(unit, maxCmds, cmds, Draw::FactoryRallyCommands(view, unit, maxCmds, cmds));
 		if (trace != nullptr) {
 			trace->Add("read=" + std::to_string(unit) + "," + std::to_string(maxCmds) + "," + std::to_string(visible));
 			if (visible) for (const CommandView& c : cmds) {

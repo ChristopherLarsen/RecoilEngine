@@ -36,16 +36,6 @@ KT1_CASE("RALLY-PICK", "the last shown order with a point, counting only those (
 	KT1_CHECK_EQ(RallyKey(r), std::string("2:300:401"));
 }
 
-KT1_CASE("RALLY-SHIFT-PREVIEW", "a factory's Shift preview starts at its last queued rally point (Move A, then Patrol B, C)") {
-	LuaNumber x = 1000, z = 1000;                                 // the factory
-	KT1_CHECK(!RallyQueueEnd({}, x, z) && x == 1000 && z == 1000);
-	KT1_CHECK(RallyQueueEnd({RallyOrder{10, true, 1200, 0, 1100}}, x, z) && x == 1200 && z == 1100);   // after A: from A
-	x = 1000; z = 1000;
-	KT1_CHECK(RallyQueueEnd({RallyOrder{10, true, 1200, 0, 1100}, RallyOrder{15, true, 1400, 0, 900}}, x, z) && x == 1400 && z == 900);
-	x = 1000; z = 1000;
-	KT1_CHECK(RallyQueueEnd({RallyOrder{10, true, 1200, 0, 1100}, RallyOrder{15, false, 0, 0, 0}}, x, z) && x == 1200 && z == 1100);
-}
-
 KT1_CASE("RALLY-RISE", "a changed rally grows from 0.2 to full over 0.45 s, then holds") {
 	const RallyLook look;
 	KT1_CHECK_EQ(RiseAt(0.0f, look).k, 0.2f);

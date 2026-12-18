@@ -48,6 +48,29 @@ KT1_CASE("QFEED-PREDICT", "11-124 replace, append, superseded clicks, delayed co
 	KT1_CHECK(expired == 2 && path.empty());
 }
 
+KT1_CASE("QFEED-FACTORY-RALLY", "a factory's published rally is its confirmed list: Move A, then Shift Patrol B, C draw A, B, C (L20180)") {
+	struct Cmd { int id = 0, nParams = 0; float params[3] = {}; };
+	PendingOrders<Cmd> pending;
+	const Cmd a{10, 3, {100, 0, 200}}, b{15, 3, {300, 0, 200}}, c{15, 3, {300, 0, 400}};
+	pending.Give(7, a, false);
+	pending.Give(7, b, true);
+	pending.Give(7, c, true);
+	std::vector<Cmd> path;                               // nothing published yet: the clicks alone
+	pending.Apply(7, -1, path, false);
+	KT1_CHECK(path.size() == 3 && path[0].params[0] == 100);
+	path = {a, b};                                       // A and B published, C still on its way: no doubles
+	pending.Apply(7, -1, path, true);
+	KT1_CHECK(path.size() == 3 && path[0].id == 10 && path[1].params[2] == 200 && path[2].params[2] == 400);
+	pending.Age(2, [](int) {});                          // the engine refuses rally orders: no echo, the clicks age out
+	path = {a, b, c};
+	pending.Apply(7, -1, path, true);
+	KT1_CHECK(path.size() == 3 && path[0].params[0] == 100);   // A stays first, after release and on re-hold
+	const Cmd d{10, 3, {500, 0, 500}};                   // changing the rally: a new plain click replaces it
+	pending.Give(7, d, false);
+	pending.Apply(7, -1, path, true);
+	KT1_CHECK(path.size() == 1 && path[0].params[0] == 500);
+}
+
 KT1_CASE("QFEED-REWRITES", "rejected orders age independently, and the sim may rewrite a group's fight per member") {
 	struct Cmd { int id = 0, nParams = 0; float params[3] = {}; };
 	PendingOrders<Cmd> pending;

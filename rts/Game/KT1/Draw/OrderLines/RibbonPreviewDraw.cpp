@@ -18,12 +18,11 @@
 
 #include "Game/KT1/Draw/OrderLines/RibbonPreviewDraw.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
-#include "Game/KT1/Core/OrderGeom/RallyDecal.h"
-#include <string>
 
 #include <cmath>
 
 #include "Game/KT1/Draw/Common/FrameFacts.h"
+#include "Game/KT1/Draw/OrderLines/FactoryRally.h"
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
 #include "Game/KT1/Host/DrawOrderReads.h"
@@ -74,30 +73,6 @@ bool Target(const DrawView& view, const CommandView& c, LuaNumber& x, LuaNumber&
 	return true;
 }
 
-// A factory's rally orders (rules params rally_n, rally_<i>_cmd, _t, _x, _y, _z), a unit target resolved when seen
-void FactoryRallyEnd(const DrawView& view, int unit, LuaNumber& x, LuaNumber& z) {
-	float n = 0;
-	if (!view.UnitRulesParam(unit, "rally_n", n) || n < 1) return;
-	std::vector<OG::RallyOrder> orders;
-	for (int i = 1; i <= static_cast<int>(n); ++i) {
-		const std::string p = "rally_" + std::to_string(i) + "_";
-		float cmd = 0, t = 0, px = 0, py = 0, pz = 0;
-		if (!view.UnitRulesParam(unit, p + "cmd", cmd) || cmd == 0) continue;
-		view.UnitRulesParam(unit, p + "t", t);
-		OG::RallyOrder o;
-		o.cmd = static_cast<int>(cmd);
-		if (t == 0) {
-			view.UnitRulesParam(unit, p + "x", px); view.UnitRulesParam(unit, p + "y", py); view.UnitRulesParam(unit, p + "z", pz);
-			o.hasPoint = true; o.x = px; o.y = py; o.z = pz;
-		} else {
-			UnitStatus s;
-			if (view.Status(static_cast<int>(t), s)) { o.hasPoint = true; o.x = s.pos.x; o.y = s.pos.y; o.z = s.pos.z; }
-		}
-		orders.push_back(o);
-	}
-	OG::RallyQueueEnd(orders, x, z);
-}
-
 int Floor(LuaNumber v) { return static_cast<int>(std::floor(v)); }
 
 } // namespace
@@ -144,10 +119,9 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 				if (in.queue) {                                     // Shift: from the leader's last queued place
 					std::vector<CommandView> cmds;
 					if (view.UnitCommands(lead, -1, cmds)) {
-						if (const auto* port = OrderLinesPort::Get()) port->pending.Apply(lead, -1, cmds);
+						if (const auto* port = OrderLinesPort::Get()) port->pending.Apply(lead, -1, cmds, Draw::FactoryRallyCommands(view, lead, -1, cmds));
 					}
 					OG::LastDestination(cmds, [&](const CommandView& c) { return Target(view, c, fx, fz); });
-					FactoryRallyEnd(view, lead, fx, fz);              // a factory's rally: from its last published point
 				}
 				pvAt += 1;
 				const std::array<int, 4> rk{Floor(fx / ROUTE_STEP), Floor(fz / ROUTE_STEP), Floor(tx / ROUTE_STEP), Floor(tz / ROUTE_STEP)};
