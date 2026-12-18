@@ -166,7 +166,7 @@ private:
 	static std::string Face(const Tile& t) {
 		if (const auto* def = U::Find(t.def)) {
 			const auto file = "unitpics/" + def->name + ".png";
-			if (U::FileExists(file)) return "<img class=\"face\" src=\"../../" + Esc(file) + "\"/>";
+			if (U::FileExists(file)) return "<img class=\"face dom-" + Core::HudKit::PortraitDomain(*def) + "\" src=\"../../" + Esc(file) + "\"/>";
 		}
 		std::string rml = HudIcons::Lexicon(t.def, FACE_PX);
 		if (rml.empty() && t.def != 0) rml = HudIcons::Image(t.def, "class=\"face\"");

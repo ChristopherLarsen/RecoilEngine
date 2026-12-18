@@ -160,7 +160,7 @@ private:
 		}
 		lead = selection.front();
 		const auto picture = "unitpics/" + def->name + ".png";
-		if (U::FileExists(picture)) Draw("<img class=\"face pic\" src=\"../../" + picture + "\"/>");
+		if (U::FileExists(picture)) Draw("<img class=\"face pic dom-" + K::PortraitDomain(*def) + "\" src=\"../../" + picture + "\"/>");
 		else {
 			constexpr int ICON = 72;      // DESIGN: dp, the card's icon
 			const auto lex = HudIcons::OfUnit(*lead, ICON);

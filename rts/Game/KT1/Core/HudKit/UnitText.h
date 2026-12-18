@@ -126,6 +126,26 @@ inline std::string ClassLine(const Def& def) {
 	return out;
 }
 
+// The backdrop a unit picture sits on (first-minute finding 3, 2026-12-18): "land", "sea", "air", or "open" when the
+// data names no single domain. The pictures are transparent; hud_glass.rcss paints .dom-<domain> behind them. Same rule,
+// same order as KardashevUnits unit-manager/render_thumbs.py domain(), which lists every playable unit's result.
+inline std::string PortraitDomain(const Def& def) {
+	const auto head = [](const std::string& text, char sep) { return Trim(text.substr(0, text.find(sep))); };
+	if (def.canFly) return "air";
+	const auto tech = head(def.Param("tech_domain"), '-');      // a factory's production domain
+	if (tech == "air") return "air";
+	if (tech == "nav") return "sea";
+	if (tech == "land") return "land";
+	const auto icon = head(def.Param("icon_key"), '|');        // a mobile unit's strategic icon class
+	if (icon == "land") return "land";
+	if (icon == "ship" || icon == "carrier" || icon.starts_with("sub")) return "sea";
+	if (icon == "amph" || icon == "hover") return "open";
+	const auto on = head(def.Param("build_on"), ',');          // a structure's placement
+	if (on == "land") return "land";
+	if (on.starts_with("water") || on == "sub" || on == "sea floor") return "sea";
+	return "open";
+}
+
 inline float MapUnits(float elmos) { return elmos / ELMOS_PER_MU; }
 inline std::string Whole(float v) { return std::to_string(static_cast<int>(std::floor(v + 0.5f))); }   // DESIGN: to the nearest
 // the card's number: whole from 100 up, one decimal under it

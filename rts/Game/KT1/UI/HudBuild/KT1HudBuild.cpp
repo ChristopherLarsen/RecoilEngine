@@ -467,7 +467,7 @@ std::string HudBuild::Image(const Def* def, int px, bool option) {
 	}
 	if (option) {
 		const std::string path = "unitpics/" + def->name + ".png";
-		if (U::FileExists(path)) return "<img class=\"bicon pic\" src=\"../../" + path + "\"/>";
+		if (U::FileExists(path)) return "<img class=\"bicon pic dom-" + Core::HudKit::PortraitDomain(*def) + "\" src=\"../../" + path + "\"/>";
 	}
 	const auto lex = HudIcons::Lexicon(def->id, px);
 	return lex.empty() ? HudIcons::Image(def->id, "class=\"bicon\"") : "<div class=\"bicon\">" + lex + "</div>";

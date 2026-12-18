@@ -179,7 +179,7 @@ private:
 		const auto tier = def.params.contains("tier") ? def.Param("tier") : def.Param("techlevel");
 		std::string out;
 		const auto picture = "unitpics/" + def.name + ".png";
-		const auto face = U::FileExists(picture) ? "<img class=\"face pic\" src=\"../../" + picture + "\"/>" : HudIcons::Lexicon(def.id, ICON);
+		const auto face = U::FileExists(picture) ? "<img class=\"face pic dom-" + K::PortraitDomain(def) + "\" src=\"../../" + picture + "\"/>" : HudIcons::Lexicon(def.id, ICON);
 		if (!face.empty()) out += "<div class=\"ic-port\" id=\"ic-port\">" + face + "</div>";
 		if (field != Field::Own) out += OwnerLine(facts.team);
 		const auto given = U::GivenName(u);

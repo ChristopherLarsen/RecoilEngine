@@ -79,6 +79,29 @@ KT1_CASE("HUD-TEMPLATE-LABEL", "template labels obey visibility and character li
 	KT1_CHECK(CellRml(c, 1, 1).find("Base center") != std::string::npos);
 }
 
+KT1_CASE("HUD-PORTRAIT-DOMAIN", "first-minute finding 3: a unit picture's backdrop follows flight, factory domain, icon class, then placement") {
+	const auto dom = [](std::map<std::string, std::string> params, bool fly = false) {
+		HK::Def d;
+		d.params = std::move(params);
+		d.canFly = fly;
+		return HK::PortraitDomain(d);
+	};
+	KT1_CHECK(dom({{"tech_domain", "land-t1"}}, true) == "air");
+	KT1_CHECK(dom({{"tech_domain", "air-t1"}}) == "air" && dom({{"tech_domain", "nav-t2"}}) == "sea" && dom({{"tech_domain", "land-t1"}}) == "land");
+	KT1_CHECK(dom({{"icon_key", "land|tank"}}) == "land" && dom({{"icon_key", "ship|frigate"}}) == "sea" && dom({{"icon_key", "sub_t2"}}) == "sea");
+	KT1_CHECK(dom({{"icon_key", "hover|tank"}, {"build_on", "land"}}) == "open");
+	KT1_CHECK(dom({{"build_on", "land, water"}}) == "land" && dom({{"build_on", "water_surface"}}) == "sea" && dom({{"build_on", "sea floor"}}) == "sea");
+	KT1_CHECK(dom({}) == "open");
+	Cell c;
+	c.empty = false;
+	c.option = true;
+	c.label = "Extractor";
+	c.image = "<img class=\"bicon pic dom-land\" src=\"x.png\"/>";
+	KT1_CHECK(CellRml(c, 1, 1).find("plabel") == std::string::npos);
+	c.image = "<div class=\"bicon strat\"></div>";
+	KT1_CHECK(CellRml(c, 1, 1).find("plabel") != std::string::npos);
+}
+
 KT1_CASE("HUD-BUILD-PICK", "the first usable type and its highest tier, kept choices, the commander's start tier and the pages") {
 	Usable u{};
 	KT1_CHECK(!Pick(u, {}, {}).type);
