@@ -15,77 +15,63 @@
 
 namespace KT1::Core::UnitBars {
 
+// The original's world-space life bars (docs/parity/unit-bars.md in the game build): sized in world units at the unit's
+// depth, dropped below the unit along the camera's up axis, opaque, health over at most two more rows.
 struct BarConfig {
 	int max_bars = 300;                       // PLACEHOLDER (R5 thinning cap): hovered and selected units win
-	float ref_distance = 600.0f;              // DESIGN: unit-to-camera distance of the base size
-	float min_factor = 0.7f;                  // DESIGN: size limits as a factor of the base
-	float max_factor = 1.25f;                 // DESIGN
-	float hide_zoom = 1584.0f;                // REQ CAM-003 v4 R2 bar_hide_zoom (198 map units): no bars from this camera zoom on
+	float hide_zoom = 1584.0f;                // REQ CAM-003 v4 R2 bar_hide_zoom (198 map units; PARITY:BAR-LOD ui_LifebarLOD 200)
 	std::string hide_sweep = "bars";          // REQ RND-006 v2 R14: the level-of-detail sweep that scales it
-	float healthy_from = 0.6f;                // REQ UI-GAP-002 v4 R7
-	float damaged_from = 0.3f;                // REQ UI-GAP-002 v4 R7
-	float width = 44.0f;                      // DESIGN: health bar at 100 % UI
-	float height[2] = {5.0f, 3.0f};           // DESIGN: health bar height and its minimum
-	float thin_height[2] = {3.0f, 2.0f};      // DESIGN: shield, fuel and progress bar height and its minimum
-	float gap = 2.0f;                         // DESIGN: px between stacked bars
-	float border = 1.0f;                      // DESIGN: the dark frame around a bar
-	float critical_mark[2] = {4.0f, 2.0f};    // REQ UI-GAP-002 v4 R7: the marker's left and right, x size left of the bar
-	float vet_offset = 4.0f;                  // DESIGN: first veterancy mark right of the bar, x size
+	float good_cutoff = 0.75f;                // PARITY:BAR-CUT ui_LifeBarGoodCutoff: health above it is good
+	float bad_cutoff = 0.25f;                 // PARITY:BAR-CUT ui_LifeBarBadCutoff: above it medium, else bad
+	float width = 12.0f;                      // PARITY:BAR-SIZE ui_LifebarWidth 1.5 MU, elmos, where a def has no hud_bar_size
+	float height = 1.0f;                      // PARITY:BAR-SIZE ui_lifebarHeight 0.125 MU, elmos, where no hud_bar_height
+	float offset = 0.8f;                      // PARITY:BAR-SIZE ui_LifebarOffset 0.1 MU, elmos, added to hud_bar_offset
+	float gap = 2.0f;                         // PARITY:BAR-ROW kLifebarRowGap: px between rows
+	float inset = 1.0f;                       // PARITY:BAR-ROW the fill's inset from its backdrop's left and top, px
+	float min_fill = 2.0f;                    // PARITY:BAR-ROW kLifebarMinFillHeight, px
+	float fuel_blink_rate = 0.1f;             // PARITY:BAR-FUEL ui_FuelEmptyBlinkRate, cycles per sim tick (10 a second)
+	float critical_mark[2] = {4.0f, 2.0f};    // REQ UI-GAP-002 v4 R7: with a colour-vision palette only, the marker's left and right, px left of the bar
+	float vet_offset = 4.0f;                  // DESIGN: first veterancy mark right of the bar, px
 	float vet_pitch = 5.0f;                   // DESIGN
 	float vet_width = 3.0f;                   // DESIGN
-	float lift = 6.0f;                        // DESIGN: elmos above the def's height
-	float default_height = 20.0f;             // DESIGN: elmos, for a def without a height
 	float text_size = 12.0f;                  // DESIGN: the self-destruct countdown
 	float text_offset = 4.0f;                 // DESIGN: above the bar
-	float text_min_alpha = 0.6f;              // DESIGN
-	float background_alpha = 0.7f;            // DESIGN
-	float fill_alpha = 0.95f;                 // DESIGN
-	float healthy[3] = {0.3f, 0.85f, 0.35f};  // PLACEHOLDER (art pass); a chosen palette replaces these three
-	float damaged[3] = {0.95f, 0.75f, 0.2f};  // PLACEHOLDER
-	float critical[3] = {0.95f, 0.25f, 0.2f}; // PLACEHOLDER
-	float shield[3] = {0.8f, 0.8f, 0.85f};    // PLACEHOLDER
-	float shield_down_alpha = 0.6f;           // DESIGN (2026-10-30): opacity factor of a down shield's bar
-	float shield_track_alpha = 0.2f;          // DESIGN (2026-10-30): the empty track of a down shield
-	float fuel[3] = {0.9f, 0.6f, 0.25f};      // PLACEHOLDER
-	float fuel_low[3] = {0.95f, 0.35f, 0.2f}; // PLACEHOLDER
-	float fuel_low_fraction = 0.19f;          // DESIGN (2026-11-10): where a def sets none (spc_fuel_low_fraction)
-	float progress[3] = {0.92f, 0.86f, 0.7f}; // PLACEHOLDER
+	float backdrop[4] = {0.0f, 0.0f, 0.0f, 1.0f};    // PARITY:BAR-COLOUR kLifebarBackdropColor 0xFF000000
+	float healthy[3] = {0.0f, 1.0f, 0.0f};    // PARITY:BAR-COLOUR ui_LifeBarGoodColor 0xFF00FF00; a chosen palette replaces these three
+	float damaged[3] = {1.0f, 1.0f, 0.0f};    // PARITY:BAR-COLOUR ui_LifeBarMedColor 0xFFFFFF00
+	float critical[3] = {1.0f, 0.0f, 0.0f};   // PARITY:BAR-COLOUR ui_LifeBarBadColor 0xFFFF0000
+	float shield[3] = {0.0f, 0.7647f, 0.9686f};      // PARITY:BAR-COLOUR ui_ShieldBarColor 0xFF00C3F7
+	float fuel[3] = {0.9569f, 0.9255f, 0.3020f};     // PARITY:BAR-COLOUR ui_FuelBarColor 0xFFF4EC4D
+	float fuel_low[3] = {1.0f, 0.0f, 0.0f};          // PARITY:BAR-COLOUR ui_FuelWarningColor 0xFFFF0000 (an empty tank's blink)
+	float progress[3] = {1.0f, 0.6f, 0.0f};          // PARITY:BAR-COLOUR ui_ProgressBarColor 0xFFFF9900
 	float veterancy[3] = {0.95f, 0.85f, 0.3f};    // PLACEHOLDER
 	float countdown[3] = {1.0f, 0.35f, 0.25f};    // PLACEHOLDER
 	template<class S> void Describe(S& s) {
 		s.Field("max_bars", max_bars);
-		s.Field("ref_distance", ref_distance);
-		s.Field("min_factor", min_factor);
-		s.Field("max_factor", max_factor);
 		s.Field("hide_zoom", hide_zoom);
 		s.Field("hide_sweep", hide_sweep);
-		s.Field("healthy_from", healthy_from);
-		s.Field("damaged_from", damaged_from);
+		s.Field("good_cutoff", good_cutoff);
+		s.Field("bad_cutoff", bad_cutoff);
 		s.Field("width", width);
 		s.Field("height", height);
-		s.Field("thin_height", thin_height);
+		s.Field("offset", offset);
 		s.Field("gap", gap);
-		s.Field("border", border);
+		s.Field("inset", inset);
+		s.Field("min_fill", min_fill);
+		s.Field("fuel_blink_rate", fuel_blink_rate);
 		s.Field("critical_mark", critical_mark);
 		s.Field("vet_offset", vet_offset);
 		s.Field("vet_pitch", vet_pitch);
 		s.Field("vet_width", vet_width);
-		s.Field("lift", lift);
-		s.Field("default_height", default_height);
 		s.Field("text_size", text_size);
 		s.Field("text_offset", text_offset);
-		s.Field("text_min_alpha", text_min_alpha);
-		s.Field("background_alpha", background_alpha);
-		s.Field("fill_alpha", fill_alpha);
+		s.Field("backdrop", backdrop);
 		s.Field("healthy", healthy);
 		s.Field("damaged", damaged);
 		s.Field("critical", critical);
 		s.Field("shield", shield);
-		s.Field("shield_down_alpha", shield_down_alpha);
-		s.Field("shield_track_alpha", shield_track_alpha);
 		s.Field("fuel", fuel);
 		s.Field("fuel_low", fuel_low);
-		s.Field("fuel_low_fraction", fuel_low_fraction);
 		s.Field("progress", progress);
 		s.Field("veterancy", veterancy);
 		s.Field("countdown", countdown);
@@ -123,9 +109,6 @@ struct BarUnitFacts {
 	bool seen = false;                 // allied, full view, or an enemy in sight now (never radar or fog)
 	bool selected = false, hovered = false;
 	float health = 0.0f, maxHealth = 0.0f;
-	float buildProgress = 1.0f;
-	bool upgrading = false;            // commander enhancement or structure upgrade
-	float upgradeProgress = 0.0f;
 	int veterancy = 0;                 // Core::Veterancy::VetMark, rules param vet_level
 	float selfDestructSeconds = -1.0f; // left of a countdown (selfd_frame); below 0: none
 	bool hasShield = false;            // shd_max_health and a shield_health value
@@ -133,14 +116,15 @@ struct BarUnitFacts {
 	bool shieldUp = false;             // shield_up
 	bool hasFuel = false;
 	float fuel = 0.0f;                 // 0..1
-	bool fuelLow = false;
-	bool fuelFlash = false;            // port 18-143: the tank is empty and this is the lit half of the blink
-	float work = -1.0f;                // port 18-143: allied work progress 0..1; below 0: none
-	float store = -1.0f;               // a storage building: its army's fill 0..1; below 0: not one
-	bool reloading = false;            // PARITY:06-018: an allied unit's fire-clock weapon is reloading
+	bool fuelFlash = false;            // PARITY:BAR-FUEL the tank is empty and this is the lit half of the blink
+	float work = -1.0f;                // port 18-143: allied work progress 0..1 (the original's workProgress: production, upgrade,
+	                                   // enhancement, silo, capture); below 0: none. Never a unit's own build progress.
+	bool reloading = false;            // PARITY:06-018: an allied unit's fire-clock weapon is reloading (feeds the work lane)
 	float reload = 1.0f;               // 0..1 of its reload done
-	float screen[3] = {0.0f, 0.0f, 0.0f};   // the point above the unit: view px x, y, depth
-	float cameraDistance = 0.0f;
+	float screen[3] = {0.0f, 0.0f, 0.0f};   // the anchor: the unit dropped by its offset along the camera's up axis; view px x, y (up), depth
+	float pxPerElmo = 0.0f;            // view px one elmo spans at the unit's depth (the original's 1 / viewport row 2)
+	float barSize = 0.0f;              // elmos, the def's hud_bar_size; 0: the config's width
+	float barHeight = 0.0f;            // elmos, the def's hud_bar_height; 0: the config's height
 };
 
 enum class HealthBand : uint8_t { Healthy, Damaged, Critical };
@@ -154,7 +138,9 @@ struct Work {
 		return -1.0f;   // idle
 	}
 };
-void ReadFuel(BarUnitFacts& unit, float capacity, float low, bool known, float fuel, bool lit);
+void ReadFuel(BarUnitFacts& unit, float capacity, bool known, float fuel, bool lit);
+// PARITY:BAR-FUEL FuelWarningBlinkPhase > 0.5: fmod(ticks * rate, 1), ticks of the original's 10 Hz sim
+bool FuelBlinkLit(const BarConfig& config, double ticks);
 
 struct BarState {
 	std::vector<BarInstance> instances;
@@ -170,11 +156,9 @@ struct BarState {
 float HideZoom(const BarConfig& config, float detailFactor);
 // false: nothing is drawn (HUD hidden, bars off, or the camera zoom at or beyond hide_zoom)
 bool BarsShown(const BarConfig& config, const IconLexicon::HudOptions& options, float cameraZoom, float detailFactor);
-float SizeFactor(const BarConfig& config, float distance);
 HealthBand BandOf(const BarConfig& config, float fraction);
-// a storage light: red when nearly empty, yellow while filling, green when nearly full
-HealthBand StoreBand(float fill);
-// R1, R1a, R4: own team always, allies on inspection, damage or work, enemies in sight on hover or by option.
+// PARITY:BAR-VIS: allied units always (at full health and being built too), enemies in sight on hover or by option
+
 bool ShowsBars(const IconLexicon::HudOptions& options, const BarUnitFacts& unit);
 // false: the cap is reached and the unit is neither selected nor hovered
 bool UnderCap(const BarState& state, const BarConfig& config, const BarUnitFacts& unit);

@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// Core/IconLexicon/BarState, engine-free: hud_bars.lua's Pass as rectangles (UNITDRAW D11; UI-GAP-002 v4 R1-R7,
-// CAM-003 v4 R2, ORD-010 R4). Expected values are the widget's own arithmetic.
+// Core/IconLexicon/BarState, engine-free: the original's life bars as rectangles (game-build docs/parity/unit-bars.md;
+// UNITDRAW D11; UI-GAP-002 v4 R3/R5/R7, CAM-003 v4 R2, ORD-010 R4). Expected values are the original's arithmetic
+// (DrawUnitLifebars): W = size * px, H = height * px, rows H + 2 apart, fills inset 1 px to f * (W - 1).
 
 #include "../KT1Test.h"
 
@@ -14,6 +15,7 @@ using KT1::Core::IconLexicon::HudOptions;
 
 namespace {
 
+// 4 px an elmo: the default bar is 12 x 1 elmos = 48 x 4 px; left 500 - 24 = 476, health row 298..302 (y up)
 BarUnitFacts Own(float hp = 100, float max = 100) {
 	BarUnitFacts u;
 	u.id = 7;
@@ -23,12 +25,16 @@ BarUnitFacts Own(float hp = 100, float max = 100) {
 	u.health = hp;
 	u.maxHealth = max;
 	u.screen[0] = 500; u.screen[1] = 300; u.screen[2] = 0.5f;
-	u.cameraDistance = 600;   // the base size: 44 x 5, thin bars 3
+	u.pxPerElmo = 4;
 	return u;
 }
 
 bool RectIs(const BarInstance& b, float x0, float y0, float x1, float y1) {
 	return b.rect[0] == x0 && b.rect[1] == y0 && b.rect[2] == x1 && b.rect[3] == y1;
+}
+
+bool ColourIs(const BarInstance& b, const float rgb[3]) {
+	return b.colour[0] == rgb[0] && b.colour[1] == rgb[1] && b.colour[2] == rgb[2] && b.colour[3] == 1.0f;
 }
 
 std::vector<BarInstance> Draw(const BarUnitFacts& u, HudOptions o = {}) {
@@ -38,22 +44,34 @@ std::vector<BarInstance> Draw(const BarUnitFacts& u, HudOptions o = {}) {
 	return s.instances;
 }
 
-} // namespace
-
-KT1_CASE("BARS-SIZE", "the size factor is REF_DIST / distance between 0.7 and 1.25") {
-	const BarConfig c;
-	KT1_CHECK(SizeFactor(c, 600) == 1.0f);
-	KT1_CHECK(SizeFactor(c, 100) == 1.25f);
-	KT1_CHECK(SizeFactor(c, 5000) == 0.7f);
-	KT1_CHECK(SizeFactor(c, 0) == 1.25f);   // math.max(d, 1)
+// the fill of row r (0: health) for fraction f at the fixture's size
+bool FillIs(const BarInstance& b, int r, float f) {
+	const float top = 302 - 6 * r;
+	return RectIs(b, 477, top - 3, 476 + f * 47, top - 1);
 }
 
-KT1_CASE("BARS-BANDS", "R7: healthy from 0.6, damaged from 0.3, else critical") {
+} // namespace
+
+KT1_CASE("BARS-BANDS", "PARITY:BAR-CUT strict cutoffs: good above 0.75, medium above 0.25, else bad") {
 	const BarConfig c;
-	KT1_CHECK(BandOf(c, 0.6f) == HealthBand::Healthy);
-	KT1_CHECK(BandOf(c, 0.59f) == HealthBand::Damaged);
-	KT1_CHECK(BandOf(c, 0.3f) == HealthBand::Damaged);
-	KT1_CHECK(BandOf(c, 0.29f) == HealthBand::Critical);
+	KT1_CHECK(BandOf(c, 1.0f) == HealthBand::Healthy);
+	KT1_CHECK(BandOf(c, 0.76f) == HealthBand::Healthy);
+	KT1_CHECK(BandOf(c, 0.75f) == HealthBand::Damaged);
+	KT1_CHECK(BandOf(c, 0.26f) == HealthBand::Damaged);
+	KT1_CHECK(BandOf(c, 0.25f) == HealthBand::Critical);
+	KT1_CHECK(BandOf(c, 0.0f) == HealthBand::Critical);
+}
+
+KT1_CASE("BARS-COLOURS", "PARITY:BAR-COLOUR green, yellow, red health; orange work; opaque black backdrop") {
+	const BarConfig c;
+	auto r = Draw(Own(100));
+	KT1_CHECK(r.size() == 2 && ColourIs(r[0], c.backdrop) && ColourIs(r[1], c.healthy));
+	KT1_CHECK(c.healthy[0] == 0 && c.healthy[1] == 1 && c.healthy[2] == 0);
+	r = Draw(Own(50));
+	KT1_CHECK(ColourIs(r[1], c.damaged) && c.damaged[0] == 1 && c.damaged[1] == 1 && c.damaged[2] == 0);
+	r = Draw(Own(25));
+	KT1_CHECK(r.size() == 2 && ColourIs(r[1], c.critical));   // no marker without a chosen palette
+	KT1_CHECK(c.progress[0] == 1 && c.progress[1] == 0.6f && c.progress[2] == 0);
 }
 
 KT1_CASE("BARS-CUT", "CAM-003 v4 R2: no bars at or beyond bar_hide_zoom times the detail factor; hidden HUD or bars off: none") {
@@ -68,35 +86,45 @@ KT1_CASE("BARS-CUT", "CAM-003 v4 R2: no bars at or beyond bar_hide_zoom times th
 	KT1_CHECK(!BarsShown(c, o, 100, 1));
 }
 
-KT1_CASE("BARS-FULL-OWN", "R1a: an own unit at full health shows its bar: frame, then fill, snapped to whole px") {
-	const auto r = Draw(Own());
+KT1_CASE("BARS-GEOMETRY", "PARITY:BAR-ROW centred on the anchor, backdrop then fill inset 1 px to f * (W - 1), max(2, H - 1) deep") {
+	auto r = Draw(Own());
 	KT1_CHECK_EQ(r.size(), size_t(2));
-	KT1_CHECK(RectIs(r[0], 477, 299, 523, 306));
-	KT1_CHECK(r[0].colour[3] == 0.7f);
-	KT1_CHECK(RectIs(r[1], 478, 300, 522, 305));
-	KT1_CHECK(r[1].colour[1] == 0.85f && r[1].colour[3] == 0.95f);
+	KT1_CHECK(RectIs(r[0], 476, 298, 524, 302));
+	KT1_CHECK(FillIs(r[1], 0, 1));
+	r = Draw(Own(50));
+	KT1_CHECK(FillIs(r[1], 0, 0.5f));
+	BarUnitFacts u = Own();
+	u.screen[0] = 500.7f; u.screen[1] = 299.2f;   // the anchor snaps: x down, y up (the original floors y down)
+	r = Draw(u);
+	KT1_CHECK(RectIs(r[0], 476, 298, 524, 302));
 }
 
-KT1_CASE("BARS-CRITICAL", "R7: a critical unit gets the marker left of the bar, in the critical colour") {
-	const auto r = Draw(Own(20));
-	KT1_CHECK_EQ(r.size(), size_t(3));
-	KT1_CHECK(RectIs(r[1], 478, 300, 478 + 44 * 0.2f, 305));
-	KT1_CHECK(RectIs(r[2], 474, 300, 476, 305));
-	KT1_CHECK(r[2].colour[0] == 0.95f && r[2].colour[1] == 0.25f && r[2].colour[3] == 1.0f);
+KT1_CASE("BARS-WORLD-SIZE", "PARITY:BAR-SIZE the def's LifeBar size and height in elmos, times px per elmo; no UI scale") {
+	BarUnitFacts u = Own();
+	u.barSize = 36;     // UEB0101 LifeBarSize 4.5 MU
+	u.barHeight = 0.6f; // LifeBarHeight 0.075 MU
+	u.pxPerElmo = 2;
+	HudOptions o;
+	o.uiScale = 2.0f;   // the original has no UI factor on world bars
+	const auto r = Draw(u, o);
+	KT1_CHECK_EQ(r.size(), size_t(2));
+	KT1_CHECK(r[0].rect[0] == 464 && r[0].rect[2] == 536);
+	KT1_CHECK(std::fabs((r[0].rect[3] - r[0].rect[1]) - 1.2f) < 1e-5f);
+	KT1_CHECK(std::fabs((r[1].rect[3] - r[1].rect[1]) - 1.0f) < 1e-5f);   // fill at least 2 px down from 1 px in
+	u.pxPerElmo = 1;    // further away: half the size
+	KT1_CHECK(Draw(u, o)[0].rect[2] == 518);
+	u.pxPerElmo = 0;    // no size: nothing drawn
+	KT1_CHECK(Draw(u, o).empty());
 }
 
-KT1_CASE("BARS-ALLY", "R1: an allied unit shows only when selected, hovered, damaged, building or upgrading") {
+KT1_CASE("BARS-ALLY", "PARITY:BAR-VIS allied units always show, at full health and unselected too") {
 	BarUnitFacts u = Own();
 	u.mine = false;
-	KT1_CHECK(Draw(u).empty());
-	u.hovered = true;
-	KT1_CHECK_EQ(Draw(u).size(), size_t(2));
-	u.hovered = false;
-	u.health = 99;
+	KT1_CHECK(ShowsBars(HudOptions{}, u));
 	KT1_CHECK_EQ(Draw(u).size(), size_t(2));
 }
 
-KT1_CASE("BARS-ENEMY", "R4: a damaged enemy in sight is shown by the enemy bars option") {
+KT1_CASE("BARS-ENEMY", "R4: an enemy in sight is shown by the enemy bars option or on hover") {
 	BarUnitFacts u = Own(50);
 	u.mine = false; u.allied = false; u.seen = true;
 	HudOptions o;
@@ -135,21 +163,23 @@ KT1_CASE("BARS-ATTACHED", "18-045: mounted units follow the option and stowed un
 	KT1_CHECK(!o.ShowsAttachment(false) && !o.ShowsAttachment(true));
 }
 
-KT1_CASE("BARS-ALLIED-WORK", "18-143: an undamaged allied factory displays active work until completion") {
+KT1_CASE("BARS-FACTORY", "PARITY:BAR-ROW a producing factory: health, then work 6 px lower; backdrops first") {
 	BarUnitFacts u = Own();
-	u.mine = false;
 	u.work = 0.25f;
 	const auto r = Draw(u);
 	KT1_CHECK_EQ(r.size(), size_t(4));
-	KT1_CHECK(RectIs(r[3], 478, 295, 489, 298));
-	u.upgrading = true;
-	u.upgradeProgress = 0.5f;
-	const auto upgrade = Draw(u);
-	KT1_CHECK_EQ(upgrade.size(), size_t(4));
-	KT1_CHECK(RectIs(upgrade[3], 478, 295, 500, 298));
-	u.upgrading = false;
-	u.work = -1.0f;
-	KT1_CHECK(Draw(u).empty());
+	KT1_CHECK(RectIs(r[0], 476, 298, 524, 302) && RectIs(r[1], 476, 292, 524, 296));
+	KT1_CHECK(FillIs(r[2], 0, 1) && FillIs(r[3], 1, 0.25f));
+	KT1_CHECK(ColourIs(r[3], BarConfig{}.progress));
+	u.work = 0;         // no work done yet: no row, as the original's "above 0"
+	KT1_CHECK_EQ(Draw(u).size(), size_t(2));
+}
+
+KT1_CASE("BARS-BEING-BUILT", "PARITY:BAR-ROW a unit under construction shows its health row only") {
+	BarUnitFacts u = Own(10);   // health grows with the build; no build-progress row
+	const auto r = Draw(u);
+	KT1_CHECK_EQ(r.size(), size_t(2));
+	KT1_CHECK(FillIs(r[1], 0, 0.1f) && ColourIs(r[1], BarConfig{}.critical));
 }
 
 KT1_CASE("BARS-WORK-SOURCES", "18-143: production, capture and reclaim fill one work bar, clearing at completion") {
@@ -166,7 +196,7 @@ KT1_CASE("BARS-WORK-SOURCES", "18-143: production, capture and reclaim fill one 
 	BarUnitFacts u = Own();
 	u.work = work.Progress();
 	const auto r = Draw(u);
-	KT1_CHECK(r.size() == 4 && RectIs(r[3], 478, 295, 489, 298));
+	KT1_CHECK(r.size() == 4 && FillIs(r[3], 1, 0.25f));
 	work.reclaimLeft = 0;
 	KT1_CHECK(work.Progress() < 0);
 	work.captured = 0.625f;
@@ -176,67 +206,82 @@ KT1_CASE("BARS-WORK-SOURCES", "18-143: production, capture and reclaim fill one 
 	KT1_CHECK(Draw(u).size() == 2);   // even hovering a visible enemy gives no work bar
 }
 
-KT1_CASE("BARS-FUEL-GAUGE", "18-143: empty blinks in low-fuel colour and a private enemy gauge never reads full") {
+KT1_CASE("BARS-FUEL", "PARITY:BAR-FUEL no shield: the larger of fuel and work; an empty tank blinks a full warning row") {
+	const BarConfig c;
 	BarUnitFacts u = Own();
-	ReadFuel(u, 120, 0.19f, false, 0, true);
-	KT1_CHECK(u.hasFuel && u.fuel == 1 && !u.fuelFlash);
-	ReadFuel(u, 120, 0, true, 0, true);
-	const auto bright = Draw(u);
-	KT1_CHECK(u.fuelFlash && u.fuelLow && bright.size() == 4 && RectIs(bright[3], 478, 295, 522, 298));
-	KT1_CHECK(bright.size() == 4 && bright[3].colour[0] == BarConfig{}.fuel_low[0]);
-	ReadFuel(u, 120, 0, true, 0, false);
-	const auto dark = Draw(u);
-	KT1_CHECK(!u.fuelFlash && dark.size() == 4 && RectIs(dark[3], 478, 295, 478, 298));
-	ReadFuel(u, 120, 0.19f, true, 12, true);
-	KT1_CHECK(u.fuelLow && !u.fuelFlash && u.fuel == 0.1f);
+	ReadFuel(u, 120, false, 0, true);
+	KT1_CHECK(u.hasFuel && u.fuel == 1 && !u.fuelFlash);   // own aircraft before the first gauge: full
+	ReadFuel(u, 120, true, 60, true);
+	u.work = 0.75f;
+	auto r = Draw(u);
+	KT1_CHECK(r.size() == 4 && FillIs(r[3], 1, 0.75f) && ColourIs(r[3], c.progress));
+	u.work = 0.25f;
+	r = Draw(u);
+	KT1_CHECK(r.size() == 4 && FillIs(r[3], 1, 0.5f) && ColourIs(r[3], c.fuel));
+	u.work = -1;
+	ReadFuel(u, 120, true, 0, true);
+	r = Draw(u);
+	KT1_CHECK(u.fuelFlash && r.size() == 4 && FillIs(r[3], 1, 1) && ColourIs(r[3], c.fuel_low));
+	ReadFuel(u, 120, true, 0, false);
+	KT1_CHECK(!u.fuelFlash && Draw(u).size() == 2);   // the dark half: an empty row is not drawn
 	u.mine = u.allied = false;
 	u.hovered = true;
-	ReadFuel(u, 120, 0.19f, false, 0, false);
-	KT1_CHECK(!u.hasFuel && Draw(u).size() == 2);
+	ReadFuel(u, 120, false, 0, false);   // a private enemy gauge is unknown: no fuel row
+	KT1_CHECK(!u.hasFuel);
 }
 
-KT1_CASE("BARS-STACK", "R2: shield, then fuel, then progress below the health bar, each h2 + 2 lower") {
+KT1_CASE("BARS-FUEL-BLINK", "PARITY:BAR-FUEL lit while fmod(ticks * 0.1, 1) is above 0.5") {
+	const BarConfig c;
+	KT1_CHECK(!FuelBlinkLit(c, 0));
+	KT1_CHECK(!FuelBlinkLit(c, 4));
+	KT1_CHECK(FuelBlinkLit(c, 5.5));
+	KT1_CHECK(FuelBlinkLit(c, 9.9));
+	KT1_CHECK(!FuelBlinkLit(c, 10));
+}
+
+KT1_CASE("BARS-SHIELD", "PARITY:BAR-ROW a shield is row 2; row 3 is fuel where there is a tank, else work") {
+	const BarConfig c;
 	BarUnitFacts u = Own();
 	u.hasShield = true; u.shieldUp = true; u.shield = 0.5f;
-	u.hasFuel = true; u.fuel = 0.25f;
-	u.buildProgress = 0.4f;
-	const auto r = Draw(u);
-	KT1_CHECK_EQ(r.size(), size_t(8));
-	KT1_CHECK(RectIs(r[3], 478, 295, 500, 298));               // shield fill: yy = 300 - 3 - 2
-	KT1_CHECK(RectIs(r[5], 478, 290, 489, 293));               // fuel
-	KT1_CHECK(RectIs(r[7], 478, 285, 478 + 44 * 0.4f, 288));   // build progress
+	u.work = 0.25f;
+	auto r = Draw(u);
+	KT1_CHECK_EQ(r.size(), size_t(6));
+	KT1_CHECK(RectIs(r[2], 476, 286, 524, 290));
+	KT1_CHECK(FillIs(r[4], 1, 0.5f) && ColourIs(r[4], c.shield));
+	KT1_CHECK(FillIs(r[5], 2, 0.25f) && ColourIs(r[5], c.progress));
+	u.hasFuel = true; u.fuel = 0.75f;
+	r = Draw(u);
+	KT1_CHECK(r.size() == 6 && FillIs(r[5], 2, 0.75f) && ColourIs(r[5], c.fuel));
+	u.shieldUp = false;   // a down shield has no row; the larger of fuel and work moves up
+	r = Draw(u);
+	KT1_CHECK(r.size() == 4 && FillIs(r[3], 1, 0.75f) && ColourIs(r[3], c.fuel));
 }
 
-KT1_CASE("BARS-FIRE-CLOCK", "06-018: a reloading fire-clock weapon fills the progress bar; build progress wins") {
+KT1_CASE("BARS-FIRE-CLOCK", "06-018: a reloading fire-clock weapon fills the work lane; real work wins") {
 	BarUnitFacts u = Own();
 	u.reloading = true; u.reload = 0.25f;
 	auto r = Draw(u);
-	KT1_CHECK_EQ(r.size(), size_t(4));
-	KT1_CHECK(RectIs(r[3], 478, 295, 478 + 44 * 0.25f, 298));
-	u.buildProgress = 0.5f;
+	KT1_CHECK(r.size() == 4 && FillIs(r[3], 1, 0.25f));
+	u.work = 0.5f;
 	r = Draw(u);
-	KT1_CHECK(RectIs(r[3], 478, 295, 478 + 44 * 0.5f, 298));
+	KT1_CHECK(r.size() == 4 && FillIs(r[3], 1, 0.5f));
 }
 
-KT1_CASE("BARS-SHIELD-DOWN", "a down shield: empty, dimmed, with its faint track") {
-	BarUnitFacts u = Own();
-	u.hasShield = true; u.shieldUp = false; u.shield = 0.8f;
-	const auto r = Draw(u);
-	KT1_CHECK_EQ(r.size(), size_t(5));
-	KT1_CHECK(r[2].colour[3] == 0.7f * 0.6f);
-	KT1_CHECK(RectIs(r[3], 478, 295, 478, 298));
-	KT1_CHECK(r[3].colour[3] == 0.95f * 0.6f);
-	KT1_CHECK(RectIs(r[4], 478, 295, 522, 298) && r[4].colour[3] == 0.2f);
+KT1_CASE("BARS-CRITICAL-PALETTE", "R7: with a colour-vision palette a bad unit also gets the marker left of the bar") {
+	HudOptions o;
+	o.paletteChosen = true;
+	const auto r = Draw(Own(20), o);
+	KT1_CHECK_EQ(r.size(), size_t(3));
+	KT1_CHECK(RectIs(r[2], 472, 298, 474, 302));
 }
 
-KT1_CASE("BARS-VET", "R3: veterancy marks right of the bar, also on an allied unit with no health stack") {
+KT1_CASE("BARS-VET", "R3: veterancy marks right of the bar") {
 	BarUnitFacts u = Own();
-	u.mine = false;
 	u.veterancy = 2;
 	const auto r = Draw(u);
-	KT1_CHECK_EQ(r.size(), size_t(2));
-	KT1_CHECK(RectIs(r[0], 526, 300, 529, 305));
-	KT1_CHECK(RectIs(r[1], 531, 300, 534, 305));
+	KT1_CHECK_EQ(r.size(), size_t(4));
+	KT1_CHECK(RectIs(r[2], 528, 298, 531, 302));
+	KT1_CHECK(RectIs(r[3], 533, 298, 536, 302));
 }
 
 KT1_CASE("BARS-COUNTDOWN", "ORD-010 R4: the self-destruct seconds, rounded up, above the bar") {
@@ -247,7 +292,7 @@ KT1_CASE("BARS-COUNTDOWN", "ORD-010 R4: the self-destruct seconds, rounded up, a
 	AddUnitBars(s, BarConfig{}, HudOptions{}, u);
 	KT1_CHECK_EQ(s.texts.size(), size_t(1));
 	KT1_CHECK_EQ(s.texts[0].seconds, 3);
-	KT1_CHECK(s.texts[0].x == 500 && s.texts[0].y == 309 && s.texts[0].size == 12);
+	KT1_CHECK(s.texts[0].x == 500 && s.texts[0].y == 306 && s.texts[0].size == 12);
 	u.selfDestructSeconds = 3.0f;
 	AddUnitBars(s, BarConfig{}, HudOptions{}, u);
 	KT1_CHECK_EQ(s.texts[1].seconds, 3);
@@ -258,15 +303,6 @@ KT1_CASE("BARS-BEHIND", "a point behind the camera (depth 1 or more) draws nothi
 	BarUnitFacts u = Own();
 	u.screen[2] = 1.0f;
 	KT1_CHECK(Draw(u).empty());
-}
-
-KT1_CASE("BARS-SCALE", "the UI scale and distance size the bars; heights keep their minimum") {
-	BarUnitFacts u = Own();
-	u.cameraDistance = 5000;   // 0.7
-	HudOptions o;
-	o.uiScale = 0.5f;          // ks 0.35: W round(15.4) = 15, H max(3, round(1.75)) = 3
-	const auto r = Draw(u, o);
-	KT1_CHECK(RectIs(r[1], std::floor(500 - 7.5f + 0.5f), 300, std::floor(500 - 7.5f + 0.5f) + 15, 303));
 }
 
 KT1_CASE("BARS-CAP", "R5: past the cap only selected or hovered units are drawn") {
@@ -289,7 +325,6 @@ KT1_CASE("BARS-PALETTE", "a chosen colour-vision palette replaces the health col
 	const auto r = Draw(Own(), o);
 	KT1_CHECK(r[1].colour[0] == 0.1f && r[1].colour[1] == 0.2f && r[1].colour[2] == 0.3f);
 }
-
 
 KT1_CASE("BARS-VISIBLE-ORDER", "the first eligible quad encounters retain their order without testing any id twice") {
 	KT1::VisibleUnitOrder order;
@@ -342,7 +377,7 @@ KT1_CASE("BARS-CAP-ORDER", "R5: skip ordinary entries after the cap while preser
 	KT1_CHECK_EQ(state.instances.size(), size_t(8));
 }
 
-KT1_CASE("BARS-INSPECTED-ALLY", "a healthy ally stays selected after the pointer leaves and can draw past the cap") {
+KT1_CASE("BARS-INSPECTED-ALLY", "an inspected ally stays selected after the pointer leaves and can draw past the cap") {
 	BarConfig config;
 	config.max_bars = 1;
 	constexpr int inspectedAlly = 15;
@@ -379,11 +414,11 @@ KT1_CASE("BARS-COUNTDOWN-OVERLAP", "the later overlapping rectangle is submitted
 	AddUnitBars(state, BarConfig{}, HudOptions{}, first);
 	BarUnitFacts glyphOnly = first;
 	glyphOnly.id = 2;
-	glyphOnly.mine = false; // An allied unit with no health stack can still have a countdown.
+	glyphOnly.screen[0] = 900; // Elsewhere: its bars sit before its own countdown.
 	AddUnitBars(state, BarConfig{}, HudOptions{}, glyphOnly);
 	BarUnitFacts later = Own();
 	later.id = 99;
-	later.screen[1] = 309; // Its background crosses the first countdown's anchor.
+	later.screen[1] = 306; // Its backdrop crosses the first countdown's anchor.
 	AddUnitBars(state, BarConfig{}, HudOptions{}, later);
 
 	std::vector<int> sequence;
@@ -393,12 +428,12 @@ KT1_CASE("BARS-COUNTDOWN-OVERLAP", "the later overlapping rectangle is submitted
 	}, [&](const BarText& text) {
 		sequence.push_back(-text.unit); // Glyphs are negative, range starts nonnegative.
 	});
-	const std::vector<int> expected{0, -41, -2, 2};
+	const std::vector<int> expected{0, -41, 2, -2, 4};
 	KT1_CHECK(sequence == expected);
 	KT1_CHECK_EQ(state.texts.size(), size_t(2));
 	KT1_CHECK_EQ(state.texts[0].rectangleEnd, 2);
-	KT1_CHECK_EQ(state.texts[1].rectangleEnd, 2);
-	const auto& overlap = state.instances[2].rect;
+	KT1_CHECK_EQ(state.texts[1].rectangleEnd, 4);
+	const auto& overlap = state.instances[4].rect;
 	const BarText& text = state.texts[0];
 	KT1_CHECK(overlap[0] < text.x && overlap[2] > text.x && overlap[1] < text.y && overlap[3] > text.y);
 }

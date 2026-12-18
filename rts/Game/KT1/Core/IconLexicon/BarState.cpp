@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 core: the in-world status bars and marks (BarState.h), ported from hud_bars.lua as the Lua has it (UNITDRAW D11;
-// port, then correct). Rectangles are appended in the widget's gl.Rect order.
+// KT1 core: the in-world status bars and marks (BarState.h): the original's life bars (game-build docs/parity/unit-bars.md;
+// UNITDRAW D11). Per unit, every row's backdrop, then the fills, as the original draws them.
 
 #include "BarState.h"
 
@@ -8,15 +8,13 @@
 #include <cmath>
 #include <cstddef>
 
-namespace KT1::Core::UnitBars {
-
-namespace {
+namespace KT1namespace {
 
 constexpr float TEXT_EPS = 1e-6f;   // DESIGN (the Lua's): math.ceil(sd - 1e-6)
-constexpr float HALF = 0.5f;        // DESIGN (the Lua's): math.floor(v + 0.5) snaps to whole px
+constexpr float HALF = 0.5f;        // PARITY:BAR-ROW the bar is centred on the anchor
 constexpr size_t RECTS_PER_UNIT = 8;   // DESIGN: reserve, the most bar rectangles one unit takes
+constexpr int MAX_ROWS = 3;         // PARITY:BAR-ROW health, then at most two more
 
-float Round(float v) { return std::floor(v + HALF); }   // Lua: math.floor(v + 0.5)
 float Clamp01(float v) { return std::max(0.0f, std::min(1.0f, v)); }
 
 void Rect(BarState& s, float x0, float y0, float x1, float y1, const float rgb[3], float alpha) {
@@ -26,15 +24,7 @@ void Rect(BarState& s, float x0, float y0, float x1, float y1, const float rgb[3
 	s.instances.push_back(b);
 }
 
-// Lua Bar(x, y, w, h, frac, col, a)
-void Bar(BarState& s, const BarConfig& c, float x, float y, float w, float h, float frac, const float rgb[3], float a) {
-	const float black[3] = {0.0f, 0.0f, 0.0f};
-	const float e = c.border;
-	Rect(s, x - e, y - e, x + w + e, y + h + e, black, c.background_alpha * a);
-	Rect(s, x, y, x + w * Clamp01(frac), y + h, rgb, c.fill_alpha * a);
-}
-
-// Lua HealthCol(b): a chosen colour-vision palette, else the bars' own
+// a chosen colour-vision palette, else the original's
 const float* HealthColour(const BarConfig& c, const IconLexicon::HudOptions& o, HealthBand b) {
 	switch (b) {
 		case HealthBand::Healthy: return o.paletteChosen ? o.healthy : c.healthy;
@@ -48,10 +38,41 @@ bool Allowed(const IconLexicon::HudOptions& o, const BarUnitFacts& u) {
 	return u.allied || ((o.enemyBars || u.hovered) && u.seen);
 }
 
-// After the visibility check an enemy gets a stack even at full health.
-bool HealthStack(const BarUnitFacts& u) {
-	return !u.allied || u.mine || u.selected || u.hovered || u.health < u.maxHealth ||
-	       u.buildProgress < 1.0f || u.upgrading || u.work >= 0.0f || u.reloading;
+struct Row {
+	float fraction = 0.0f;
+	const float* colour = nullptr;
+};
+
+// PARITY:BAR-ROW rows two and three: shield, then fuel or work; without a shield the larger of fuel and work.
+// An empty tank on the lit half of its blink is a full warning row. A row is drawn only above 0, and the third only
+// after the second.
+int ExtraRows(const BarConfig& c, const BarUnitFacts& u, Row (&rows)[MAX_ROWS - 1]) {
+	const float fuel = u.hasFuel ? u.fuel : -1.0f;   // the original's no-fuel-lane sentinel
+	float work = u.allied ? std::max(0.0f, u.work) : 0.0f;
+	if (u.allied && u.work < 0.0f && u.reloading) work = Clamp01(u.reload);   // PARITY:06-018
+	const bool warn = u.hasFuel && !(fuel > 0.0f) && u.fuelFlash;
+	const float shield = (u.hasShield && u.shieldUp) ? u.shield : 0.0f;
+	Row second, third;
+	if (shield > 0.0f) {
+		second = {shield, c.shield};
+		if (!u.hasFuel) third = {work, c.progress};
+		else third = warn ? Row{1.0f, c.fuel_low} : Row{fuel, c.fuel};
+	} else {
+		second = (fuel > work) ? Row{fuel, c.fuel} : Row{work, c.progress};
+		if (warn) second = {1.0f, c.fuel_low};
+	}
+	second.fraction = Clamp01(second.fraction);
+	third.fraction = Clamp01(third.fraction);
+	int n = 0;
+	if (second.fraction > 0.0f) {
+		rows[n++] = second;
+		if (third.fraction > 0.0f) rows[n++] = third;
+	}
+	return n;
+}
+
+} // namespace
+;
 }
 
 } // namespace
@@ -70,44 +91,34 @@ void BarState::Begin() {
 	healthShown.clear();
 }
 
-void ReadFuel(BarUnitFacts& u, float capacity, float low, bool known, float fuel, bool lit) {
+void ReadFuel(BarUnitFacts& u, float capacity, bool known, float fuel, bool lit) {
 	// Own aircraft start full before their first gauge update. A private enemy gauge is unknown.
 	u.hasFuel = capacity > 0.0f && (known || u.allied);
 	if (!u.hasFuel) return;
 	u.fuel = known ? Clamp01(fuel / capacity) : 1.0f;
-	u.fuelLow = u.fuel <= 0.0f || u.fuel < low;
 	u.fuelFlash = u.fuel <= 0.0f && lit;
 }
 
-HealthBand StoreBand(float fill) {
-	constexpr float STORE_LOW = 0.12f;    // DESIGN (2026-12-11): red below this share
-	constexpr float STORE_FULL = 0.88f;   // DESIGN (2026-12-11): green from this share on
-	if (fill < STORE_LOW) return HealthBand::Critical;
-	return fill < STORE_FULL ? HealthBand::Damaged : HealthBand::Healthy;
+bool FuelBlinkLit(const BarConfig& config, double ticks) {
+	return std::fmod(ticks * static_cast<double>(config.fuel_blink_rate), 1.0) > HALF;
 }
 
 // Lua BarHideZoom: BAR_HIDE_ZOOM * DetailOpt.Current("bars")
 float HideZoom(const BarConfig& config, float detailFactor) { return config.hide_zoom * detailFactor; }
 
-// Lua Pass: hud.hidden or not On() -> 0; CamZoom() >= BarHideZoom() -> 0
 bool BarsShown(const BarConfig& config, const IconLexicon::HudOptions& options, float cameraZoom, float detailFactor) {
 	if (options.hidden || !options.bars) return false;
 	return cameraZoom < HideZoom(config, detailFactor);
 }
 
-// Lua ZoomLook(d): math.max(MIN_K, math.min(MAX_K, REF_DIST / math.max(d, 1)))
-float SizeFactor(const BarConfig& config, float distance) {
-	return std::max(config.min_factor, std::min(config.max_factor, config.ref_distance / std::max(distance, 1.0f)));
-}
-
-// Lua Band(f)
+// PARITY:BAR-CUT strict: good above 0.75, medium above 0.25, else bad
 HealthBand BandOf(const BarConfig& config, float fraction) {
-	if (fraction >= config.healthy_from) return HealthBand::Healthy;
-	return (fraction >= config.damaged_from) ? HealthBand::Damaged : HealthBand::Critical;
+	if (fraction > config.good_cutoff) return HealthBand::Healthy;
+	return (fraction > config.bad_cutoff) ? HealthBand::Damaged : HealthBand::Critical;
 }
 
 bool ShowsBars(const IconLexicon::HudOptions& options, const BarUnitFacts& unit) {
-	return Allowed(options, unit) && HealthStack(unit);
+	return unit.maxHealth > 0.0f && Allowed(options, unit);
 }
 
 bool UnderCap(const BarState& state, const BarConfig& config, const BarUnitFacts& unit) {
@@ -115,61 +126,49 @@ bool UnderCap(const BarState& state, const BarConfig& config, const BarUnitFacts
 }
 
 void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions& o, const BarUnitFacts& u) {
-	if (!(u.maxHealth > 0.0f) || !Allowed(o, u)) return;
-	const bool show = HealthStack(u);
-	const bool building = u.buildProgress < 1.0f;
-	const bool countdown = u.allied && u.selfDestructSeconds >= 0.0f;   // Lua: sd = own and SelfdLeft(u)
-	if (!(u.screen[2] < 1.0f) || !(show || u.veterancy > 0 || countdown)) return;
-	const float a = 1.0f;   // Lua ZoomLook's opacity: always full (CAM-003 v4 R2, no fade)
-	const float ks = SizeFactor(c, u.cameraDistance) * o.uiScale;
-	const float W = Round(c.width * ks);
-	const float H = std::max(c.height[1], Round(c.height[0] * ks));
-	const float h2 = std::max(c.thin_height[1], Round(c.thin_height[0] * ks));
-	const float x = Round(u.screen[0] - W * HALF), y = Round(u.screen[1]);
-	if (show) {
-		s.healthShown.push_back(u.id);
-		const float f = u.health / u.maxHealth;
-		const HealthBand b = BandOf(c, f);
-		Bar(s, c, x, y, W, H, f, HealthColour(c, o, b), a);
-		if (b == HealthBand::Critical)   // R7: a marker besides the hue
-			Rect(s, x - c.critical_mark[0] * ks, y, x - c.critical_mark[1] * ks, y + H, HealthColour(c, o, b), a);
-		float yy = y - h2 - c.gap;
-		if (u.hasShield) {               // R2: our shield; down = empty and dimmed
-			const float sf = u.shieldUp ? Clamp01(u.shield) : 0.0f;
-			Bar(s, c, x, yy, W, h2, sf, c.shield, u.shieldUp ? a : a * c.shield_down_alpha);
-			if (!u.shieldUp) Rect(s, x, yy, x + W, yy + h2, c.shield, c.shield_track_alpha * a);
-			yy = yy - h2 - c.gap;
-		}
-		if (u.hasFuel) {                 // SPC-012 fuel
-			s.fuels += 1;
-			Bar(s, c, x, yy, W, h2, u.fuelFlash ? 1.0f : u.fuel, u.fuelLow ? c.fuel_low : c.fuel, a);
-			yy = yy - h2 - c.gap;
-		}
-		if (u.store >= 0.0f) {           // storage light, in the health colours
-			Bar(s, c, x, yy, W, h2, 1.0f, HealthColour(c, o, StoreBand(u.store)), a);
-			yy = yy - h2 - c.gap;
-		}
-		if (building || u.upgrading)     // progress beside the health bar
-			Bar(s, c, x, yy, W, h2, building ? u.buildProgress : u.upgradeProgress, c.progress, a);
-		else if (u.allied && u.work >= 0.0f)
-			Bar(s, c, x, yy, W, h2, u.work, c.progress, a);
-		else if (u.reloading)            // PARITY:06-018: the fire clock fills the progress bar over the reload
-			Bar(s, c, x, yy, W, h2, Clamp01(u.reload), c.progress, a);
+	if (!ShowsBars(o, u) || !(u.screen[2] < 1.0f) || !(u.pxPerElmo > 0.0f)) return;
+	const float a = 1.0f;   // PARITY:BAR-COLOUR opaque, no fade
+	// PARITY:BAR-SIZE world size at the unit's depth; the anchor snapped to whole px (y down in the original: floor there)
+	const float W = (u.barSize > 0.0f ? u.barSize : c.width) * u.pxPerElmo;
+	const float H = (u.barHeight > 0.0f ? u.barHeight : c.height) * u.pxPerElmo;
+	const float left = std::floor(u.screen[0]) - W * HALF;
+	const float top = std::ceil(u.screen[1]) + H * HALF;   // y up: the top edge of the health row
+	Row rows[MAX_ROWS - 1];
+	const int extra = ExtraRows(c, u, rows);
+	const float pitch = H + c.gap;
+	s.healthShown.push_back(u.id);
+	for (int r = 0; r <= extra; ++r)   // PARITY:BAR-ROW backdrops first
+		Rect(s, left, top - r * pitch - H, left + W, top - r * pitch, c.backdrop, c.backdrop[3] * a);
+	// PARITY:BAR-ROW fills: from one px in to f * (W - 1); one px down to max(2, H - 1)
+	const float track = W - 1.0f;
+	const float fillDepth = std::max(c.min_fill, H - c.gap + 1.0f);
+	auto fill = [&](int r, float f, const float rgb[3]) {
+		const float rowTop = top - r * pitch;
+		Rect(s, left + c.inset, rowTop - fillDepth, left + f * track, rowTop - c.inset, rgb, a);
+	};
+	float f = u.health / u.maxHealth;
+	f = (f < 1.0f) ? std::max(0.0f, f) : 1.0f;   // a NaN ratio reads full, as the original's compares
+	const HealthBand b = BandOf(c, f);
+	fill(0, f, HealthColour(c, o, b));
+	for (int r = 0; r < extra; ++r) fill(r + 1, rows[r].fraction, rows[r].colour);
+	if (u.hasFuel) s.fuels += 1;
+	const float rowBottom = top - H;
+	if (o.paletteChosen && b == HealthBand::Critical)   // REQ UI-GAP-002 v4 R7: a marker besides the hue
+		Rect(s, left - c.critical_mark[0], rowBottom, left - c.critical_mark[1], top, HealthColour(c, o, b), a);
+	for (int i = 1; i <= u.veterancy; ++i) {   // R3: one mark per level (KT1's own; the original shows none here)
+		const float mx = left + W + c.vet_offset + static_cast<float>(i - 1) * c.vet_pitch;
+		Rect(s, mx, rowBottom, mx + c.vet_width, top, c.veterancy, a);
 	}
-	for (int i = 1; i <= u.veterancy; ++i) {   // R3: one mark per level
-		const float mx = x + W + c.vet_offset * ks + static_cast<float>(i - 1) * c.vet_pitch * ks;
-		Rect(s, mx, y, mx + c.vet_width * ks, y + H, c.veterancy, a);
-	}
-	if (countdown) {                   // whole seconds rounded up, above the bar
+	if (u.allied && u.selfDestructSeconds >= 0.0f) {   // whole seconds rounded up, above the bar
 		BarText t;
 		t.unit = u.id;
 		t.rectangleEnd = static_cast<int32_t>(s.instances.size());
 		t.seconds = static_cast<int32_t>(std::ceil(u.selfDestructSeconds - TEXT_EPS));
-		t.x = u.screen[0];
-		t.y = y + H + c.text_offset * ks;
-		t.size = Round(c.text_size * ks);
+		t.x = std::floor(u.screen[0]);
+		t.y = top + c.text_offset;
+		t.size = c.text_size;
 		t.colour[0] = c.countdown[0]; t.colour[1] = c.countdown[1]; t.colour[2] = c.countdown[2];
-		t.colour[3] = std::max(a, c.text_min_alpha);
+		t.colour[3] = a;
 		s.texts.push_back(t);
 	}
 	s.drawn += 1;
