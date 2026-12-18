@@ -263,6 +263,12 @@ KT1_CASE("ORDR-TRANSFER", "a transferred factory keeps only the item in progress
 	KT1_CHECK_EQ(TransferKeep(true, 0), 0);
 }
 
+KT1_CASE("ORDR-TRANSFER-PAUSE", "a factory given mid-build comes out paused, as the original; an idle one does not") {
+	KT1_CHECK(PauseAfterTransfer(false, true));    // a factory building B, paused before the gift or not
+	KT1_CHECK(!PauseAfterTransfer(false, false));  // a factory with nothing in progress
+	KT1_CHECK(PauseAfterTransfer(true, false));    // 15-037 station or drone
+}
+
 KT1_CASE("ORDR-STATE", "guard state follows removals, and the re-issue guard is one bit per row") {
 	State state;
 	state.Init(64);
