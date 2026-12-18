@@ -52,6 +52,7 @@
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
 #include "System/SupComSimSwitch.h"
+#include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -590,6 +591,12 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		if (started) u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
 		// noted before the order is given: its order event (the acknowledgement mark) reads the centre back
+		{   // UI-153 R27 probe: the first slot orders, and whether their centre is noted
+			static int given = 0;
+			if (given < 6 && ++given)
+				LOG("[KT1FORMPROBE] slot unit %d order %d at %.1f,%.1f centre %.1f,%.1f noted %d", s.id, order, static_cast<float>(px), static_cast<float>(pz),
+				    static_cast<float>(o.x), static_cast<float>(o.z), !std::isnan(o.x) && !std::isnan(o.z) ? 1 : 0);
+		}
 		if (!std::isnan(o.x) && !std::isnan(o.z)) centres.Note(s.id, px, pz, static_cast<float>(o.x), static_cast<float>(o.z), o.shift || started);
 		Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
 		u = Doors::Unit(s.id);

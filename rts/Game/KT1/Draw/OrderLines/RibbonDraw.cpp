@@ -228,6 +228,14 @@ public:
 			l.id = id; l.fam = fam; l.x = x; l.y = y; l.z = z;
 			float cx = 0.0f, cz = 0.0f;   // UI-153 R27: a formation slot leg draws at the move's centre, shared by the formation
 			if (c.nParams >= 3 && OG::FormationCentres::Shared().Centre(unit, x, z, cx, cz)) { l.x = cx; l.z = cz; l.centred = true; }
+			else if (c.nParams >= 3) {   // UI-153 R27 probe: the first misses, with the nearest noted slot
+				static int misses = 0;
+				float sx = 0.0f, sz = 0.0f;
+				const bool has = OG::FormationCentres::Shared().Nearest(unit, x, z, sx, sz);
+				if (misses < 6 && ++misses)
+					LOG("[KT1FORMPROBE] leg miss unit %d cmd %d id %d at %.1f,%.1f nearest %s %.1f,%.1f", unit, c.id, id,
+					    static_cast<float>(x), static_cast<float>(z), has ? "slot" : "none", sx, sz);
+			}
 			l.hasTarget = c.nParams == 1;
 			l.target = c.params[0];
 			l.shape = OG::ShapeOf(id);
