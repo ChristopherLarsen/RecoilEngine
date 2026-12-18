@@ -203,7 +203,9 @@ bool Refuses(const CompiledRow& row, const CommandAsk& ask) {
 				mapDims.mapx * SQUARE_SIZE, mapDims.mapy * SQUARE_SIZE);
 		case Condition::EnemyUnseen: {
 			const CUnit* t = Target(c);
-			return t != nullptr && Rows::EnemyUnseen(Allied(*t, u), true, t->losStatus[u.allyteam]);
+			if (t == nullptr) return false;
+			const bool attackOnStructure = ask.kind == CommandKind::Attack && t->unitDef->IsImmobileUnit();
+			return Rows::EnemyUnseen(Allied(*t, u), true, t->losStatus[u.allyteam], attackOnStructure);
 		}
 		case Condition::EnemyTarget: {
 			const CUnit* t = Target(c);

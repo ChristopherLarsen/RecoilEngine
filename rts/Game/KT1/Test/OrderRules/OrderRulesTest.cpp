@@ -139,6 +139,10 @@ KT1_CASE("ORDR-SIGHT", "unseen enemies, known targets and their range") {
 	KT1_CHECK(EnemyUnseen(false, false, 0));
 	KT1_CHECK(!EnemyUnseen(false, true, 1) && !EnemyUnseen(false, true, 2));
 	KT1_CHECK(EnemyUnseen(false, true, 4) && EnemyUnseen(false, true, 8));
+	// INT-007 v5 R4b: an attack on a structure seen before is accepted; never seen, a mobile or no LOS state stays refused
+	KT1_CHECK(!EnemyUnseen(false, true, 4, true));
+	KT1_CHECK(EnemyUnseen(false, true, 4, false) && EnemyUnseen(false, true, 0, true) && EnemyUnseen(false, true, 8, true));
+	KT1_CHECK(EnemyUnseen(false, false, 4, true) && !EnemyUnseen(true, true, 0, true));
 	KT1_CHECK(KnownNotSeen(2) && KnownNotSeen(4) && !KnownNotSeen(3) && !KnownNotSeen(0) && !KnownNotSeen(8));
 	KT1_CHECK(KnownTargetInRange(10, 100) && !KnownTargetInRange(10, 101) && !KnownTargetInRange(0, 0));
 }
