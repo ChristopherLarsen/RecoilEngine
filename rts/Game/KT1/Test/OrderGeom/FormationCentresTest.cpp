@@ -63,3 +63,15 @@ KT1_CASE("RIBBON-FORM-WIDE", "UI-153 R27: 400 units of one 2-point formation mov
 	const float plain[2][2] = {{3000, 3000}, {6000, 3000}};
 	KT1_CHECK(g.Add(Slotted(book, 999, 0, 0, plain, 2), PW) != first);  // not a formation leg: the old nearness rule
 }
+
+KT1_CASE("RIBBON-FORM-ROUTE", "UI-153 R27: the per-unit route steps ahead of a centred formation leg are not drawn; a plain queue keeps them") {
+	std::vector<RLeg> legs(3);
+	legs[0].id = 10; legs[1].id = 10; legs[2].id = 10; legs[2].centred = true;
+	KT1_CHECK_EQ(FormationCentres::RouteHead(legs, 10), static_cast<size_t>(2));
+	legs[2].centred = false;
+	KT1_CHECK_EQ(FormationCentres::RouteHead(legs, 10), static_cast<size_t>(0));
+	legs[0].centred = true;
+	KT1_CHECK_EQ(FormationCentres::RouteHead(legs, 10), static_cast<size_t>(0));
+	legs[0].centred = false; legs[1].id = 20; legs[2].centred = true;   // an attack before the formation leg stays
+	KT1_CHECK_EQ(FormationCentres::RouteHead(legs, 10), static_cast<size_t>(0));
+}

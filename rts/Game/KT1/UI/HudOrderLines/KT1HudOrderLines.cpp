@@ -4,6 +4,7 @@
 // drawing runs here, in the widgets' world call-in, so the layer is theirs.
 
 #include "Game/KT1/Core/HudKit/Format.h"
+#include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/OrderGeom/OrderEvents.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -19,6 +20,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Map/Ground.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Textures/NamedTextures.h"
@@ -359,6 +361,14 @@ private:
 		const auto fam = OG::FamilyOf(order->cmd);
 		float3 at;
 		if (fam == OG::Fam::None || !At(port, order->params, at)) return;
+		// UI-153 R27: a formation slot order given without the press event (a synced formation order) marks the move's
+		// centre once, not each slot (book.Same takes the repeats)
+		float cx = 0.0f, cz = 0.0f;
+		if (order->params.size() >= 3 && OG::FormationCentres::Shared().Centre(unit, order->params[0], order->params[2], cx, cz)) {
+			at.x = cx;
+			at.z = cz;
+			at.y = CGround::GetHeightReal(cx, cz, false);
+		}
 		const int facing = order->cmd < 0 && order->params.size() >= 4 ? static_cast<int>(order->params[3]) : 0;
 		if (order->cmd < 0 && U::Find(-order->cmd) != nullptr) {
 			const auto site = HudSites::Snap(-order->cmd, at.x, at.z, facing);

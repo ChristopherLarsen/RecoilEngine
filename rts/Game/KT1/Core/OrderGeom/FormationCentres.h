@@ -46,6 +46,15 @@ public:
 		return false;
 	}
 
+	// UI-153 R27: the route steps the orders rule puts at the head of a cut slot move (plain moves, not noted) are each
+	// unit's own; while a formation leg follows them they are not drawn, so the formation's units share their first leg.
+	// Returns how many head legs to drop: the non-centred moves before the first centred leg (0 when none is centred).
+	template <typename LegT> static size_t RouteHead(const std::vector<LegT>& legs, int moveId) {
+		size_t i = 0;
+		while (i < legs.size() && !legs[i].centred && legs[i].id == moveId) ++i;
+		return i < legs.size() && legs[i].centred ? i : 0;
+	}
+
 	// drop the units the keep test refuses (dead ones)
 	template <typename Keep> void Prune(Keep keep) {
 		for (auto it = legs.begin(); it != legs.end();) it = keep(it->first) ? std::next(it) : legs.erase(it);
