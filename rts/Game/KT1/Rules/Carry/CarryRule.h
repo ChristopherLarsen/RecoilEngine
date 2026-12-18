@@ -88,6 +88,10 @@ public:
 	bool Needs(int32_t a) const;
 	void Leave(int32_t a);
 	void Attach(int32_t pad, int32_t a);
+	void Land(int32_t pad, int32_t a);              // KT1 airpad: fly down to the slot, then Attach
+	void LandingFrame();
+	float3 SlotPos(const CUnit& p, int32_t k) const;
+	void LowDueFrame(int32_t f);
 	void Fallback(const OrderIn& o, bool& remove);
 	Allow AllowOrder(const OrderIn& o);
 	void PadsDestroyed(int32_t u);

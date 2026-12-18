@@ -237,3 +237,18 @@ KT1_CASE("CARRY-PAD-COST", "11-046: a pad's own per-aircraft size wins; the stag
 	KT1_CHECK(PadCost(pad, none) == 1.0f);
 	KT1_CHECK(PadCost(cruiser, heavy) == 1.0f);
 }
+
+KT1_CASE("CARRY-PAD-PATROLTICK", "airpad: the low-fuel return is checked on the patrol task's 0.7 s tick, as the original") {
+	KT1_CHECK(PatrolCheckDue(100, 100));
+	KT1_CHECK(PatrolCheckDue(121, 100));
+	KT1_CHECK(!PatrolCheckDue(120, 100));
+	KT1_CHECK(!PatrolCheckDue(99, 100));
+}
+
+KT1_CASE("CARRY-PAD-APPROACH", "airpad: the landing moves at most one step a frame and ends exactly on the slot") {
+	const ApproachPos a = ApproachStep(0, 167, 0, 0, 36, 170, 10);
+	KT1_CHECK(!a.there);
+	KT1_CHECK(std::fabs(std::sqrt(a.x * a.x + (a.y - 167) * (a.y - 167) + a.z * a.z) - 10.0f) < 1e-3f);
+	const ApproachPos b = ApproachStep(0, 40, 165, 0, 36, 170, 10);
+	KT1_CHECK(b.there && b.x == 0 && b.y == 36 && b.z == 170);
+}

@@ -33,6 +33,7 @@ constexpr float HEAD_REACH = 3;                 // DESIGN (a waiting head hands 
 constexpr float PAD_QUEUE_BAND = 150;           // DESIGN spc.pad_queue_band (spc_staging.lua), elmos
 constexpr float DOCK_WIDE_AFTER_S = 10;         // PLACEHOLDER (spc_staging.lua)
 constexpr float DOCK_WIDE_SECONDS = 1.5f;       // PLACEHOLDER (spc_staging.lua)
+constexpr float LAND_MIN_STEP = 1;              // DESIGN (elmos a frame: a slowed aircraft still reaches its slot)
 constexpr float GOAL_SHARE = 0.5f;              // DESIGN (the move goal's radius, of the dock reach; spc_staging.lua)
 
 float Sq(float x) { return x * x; }
@@ -146,10 +147,19 @@ bool Carry::Needs(int32_t a) const {
 }
 
 void Carry::Leave(int32_t a) {
+	if (const auto l = state.landing.find(a); l != state.landing.end()) {   // flying down: the reserved slot is freed
+		const int32_t pad = l->second;
+		state.landing.erase(l);
+		state.slotOf.erase(a);
+		if (CUnit* u = Unit(a)) u->DisableScriptMoveType();
+		state.DropOccupant(pad, a);
+		return;
+	}
 	const auto it = state.padOf.find(a);
 	if (it == state.padOf.end()) return;
 	const int32_t pad = it->second;
 	state.padOf.erase(it);
+	state.patrolSince[a] = gs->GetLuaSimFrame();   // the patrol resumes after the pad: a new patrol task in the original
 	state.slotOf.erase(a);
 	if (CUnit* u = Unit(a)) u->DisableScriptMoveType();                       // it flies again
 	state.CancelRepair(a);
@@ -167,28 +177,65 @@ void Carry::Attach(int32_t pad, int32_t a) {
 	state.padOf[a] = pad;
 	const int32_t k = state.FreeSlot(pad, a);
 	state.slotOf[a] = k;
-	// dock_NN first (named pieces, slot k is 1-based), then padK, then the pad centre
-	const std::string dock = KT1::Core::UnitScript::DockName(k), name = "pad" + std::to_string(k);
-	const LocalModelPiece* piece = nullptr;
-	for (const LocalModelPiece& lp : p->localModel.pieces)
-		if (lp.original->name == dock) piece = &lp;
-	if (piece == nullptr)
-		for (const LocalModelPiece& lp : p->localModel.pieces)
-			if (lp.original->name == name) piece = &lp;                         // the last of its name, as the Lua's map
-	float3 pos(p->pos.x, CGround::GetHeightReal(p->pos.x, p->pos.z), p->pos.z);
 	u->EnableScriptMoveType();
-	if (piece != nullptr) {
-		float3 dir;
-		piece->GetEmitDirPos(pos, dir);
-		pos = p->GetObjectSpacePos(pos);
-	}
-	if (u->UsingScriptMoveType()) static_cast<CScriptMoveType*>(u->moveType)->SetPosition(pos);
+	if (u->UsingScriptMoveType()) static_cast<CScriptMoveType*>(u->moveType)->SetPosition(SlotPos(*p, k));
 	const Def& d = state.Of(p->unitDef->id);
 	if (d.repairAmount > 0) {                                                 // SPC-012 v5 R5
 		state.repairDue.insert(a);
 		if (d.repairEnergy > 0) state.extraDue.insert(a);                        // R9: one extra step's draw
 	} else if (u->health < u->maxHealth - CY::EPS_HEALTH) {
 		SetHealth(*u, u->maxHealth);                                             // REQ SPC-009 R2
+	}
+}
+
+// the world position of pad slot k: dock_NN first (named pieces, slot k is 1-based), then padK, then the pad centre
+float3 Carry::SlotPos(const CUnit& p, int32_t k) const {
+	const std::string dock = KT1::Core::UnitScript::DockName(k), name = "pad" + std::to_string(k);
+	const LocalModelPiece* piece = nullptr;
+	for (const LocalModelPiece& lp : p.localModel.pieces)
+		if (lp.original->name == dock) piece = &lp;
+	if (piece == nullptr)
+		for (const LocalModelPiece& lp : p.localModel.pieces)
+			if (lp.original->name == name) piece = &lp;                         // the last of its name, as the Lua's map
+	float3 pos(p.pos.x, CGround::GetHeightReal(p.pos.x, p.pos.z), p.pos.z);
+	if (piece != nullptr) {
+		float3 dir;
+		piece->GetEmitDirPos(pos, dir);
+		pos = p.GetObjectSpacePos(pos);
+	}
+	return pos;
+}
+
+// KT1 airpad: in reach, the aircraft reserves its slot and flies down to it; it docks (and refuels) only on arrival
+// (PARITY:faf-re CUnitCallAirStagingPlatform Starting/Processing; was a snap onto the slot with the fuel at once)
+void Carry::Land(int32_t pad, int32_t a) {
+	CUnit* u = Unit(a);
+	if (u == nullptr || state.landing.count(a) || state.padOf.count(a) || !Fits(pad, a)) return;
+	state.CancelArrival(a);
+	state.occupants[pad].push_back(a);
+	state.slotOf[a] = state.FreeSlot(pad, a);
+	state.landing[a] = pad;
+	u->EnableScriptMoveType();
+}
+
+void Carry::LandingFrame() {
+	std::vector<int32_t> keys;
+	for (const auto& l : state.landing) keys.push_back(l.first);
+	for (const int32_t a : keys) {
+		const int32_t pad = state.landing.at(a);
+		CUnit* u = Unit(a);
+		const CUnit* p = Unit(pad);
+		if (u == nullptr || u->isDead || !IsPad(pad) || p == nullptr || p->team != u->team || u->GetTransporter() != nullptr
+			|| FrontId(*u) != CMD_DOCK || !u->UsingScriptMoveType()) { Leave(a); continue; }
+		const float3 to = SlotPos(*p, state.slotOf.at(a));
+		const float step = std::max(u->moveType->GetMaxSpeed(), LAND_MIN_STEP);   // elmos a frame
+		const CY::ApproachPos at = CY::ApproachStep(u->pos.x, u->pos.y, u->pos.z, to.x, to.y, to.z, step);
+		static_cast<CScriptMoveType*>(u->moveType)->SetPosition(float3(at.x, at.y, at.z));
+		if (!at.there) continue;
+		state.landing.erase(a);
+		state.slotOf.erase(a);
+		state.DropOccupant(pad, a);
+		Attach(pad, a);
 	}
 }
 
@@ -200,6 +247,7 @@ void Carry::Fallback(const OrderIn& o, bool& remove) {
 	int32_t pad = o.params.empty() ? state.Destination(o.unit) : static_cast<int32_t>(o.params[0]);
 	if (o.params.empty() && pad < 0) pad = FindPad(o.unit, CY::PadSearch::DockOrder);
 	if (!IsPad(pad) || pad == o.unit || Unit(pad)->team != u->team || u->GetTransporter() != nullptr) return;
+	if (const auto l = state.landing.find(o.unit); l != state.landing.end() && l->second == pad) { remove = false; return; }   // flying down
 	const auto at = state.padOf.find(o.unit);
 	if (at != state.padOf.end() && at->second == pad) {                       // SPC-012 R4: held until full, R7 then the next order
 		if (Needs(o.unit)) { remove = false; return; }
@@ -218,7 +266,7 @@ void Carry::Fallback(const OrderIn& o, bool& remove) {
 	const int32_t first = PickWaiting(pad);
 	const bool head = first == o.unit;
 	if ((head || first < 0) && Fits(pad, o.unit) && (wide || d2 <= reach * reach || (head && d2 <= Sq(HEAD_REACH * reach)))) {
-		Attach(pad, o.unit);
+		Land(pad, o.unit);
 		return;
 	}
 	state.QueueArrival(pad, o.unit, false, true);    // SPC-012 v13 R1
@@ -305,6 +353,8 @@ void Carry::PadsDestroyed(int32_t u) {
 	state.dockOrdered.erase(u);   // 11-046
 	FuelApi::Destroyed(u);
 	state.dockSince.erase(u);
+	state.patrolSince.erase(u);
+	state.lowDue.erase(u);
 	PlatformChanged(u);
 }
 

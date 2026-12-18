@@ -381,7 +381,7 @@ void Carry::FuelEvents() {
 			case GAUGE: if (CUnit* u = Unit(a)) Param(*u, "spc_fuel", ev[i + 2], false); break;   // DESIGN: kind, unit, value
 			case EMPTY: if (state.emptied.count(a) == 0) Penalise(a); break;
 			case FUEL_AGAIN: if (state.emptied.count(a) != 0) Restore(a); break;
-			case LOW: if (state.autoDock && state.padOf.count(a) == 0) LowDock(a); break;
+			case LOW: if (state.autoDock && state.padOf.count(a) == 0) state.lowDue.insert(a); break;   // sent on the patrol's check
 			case GONE: state.emptied.erase(a); state.repairDue.erase(a); break;
 			default: break;
 		}
@@ -491,6 +491,8 @@ void Carry::PadsFrame(int32_t f) {
 			(!ActiveDock(pad, a) && !Needs(a) && (state.Of(u->unitDef->id).fuelCap > 0 || FrontId(*u) != 0))) Leave(a);
 		else state.CheckPadRepair(a, u->health, u->maxHealth);
 	}
+	LandingFrame();
+	LowDueFrame(f);
 	ServeQueues();
 	FuelStep();
 	RepairStored();
@@ -522,6 +524,25 @@ void Carry::Damaged(int32_t id, float damage) {
 
 // MOV-015 v5 R3c: an order to a fuelled fallback aircraft restored its fly-when-idle mode. MOV-PAR M-1: fuelled aircraft
 // land when idle too, so an order changes nothing now
-void Carry::Ordered(int32_t, int32_t) {}
+// the patrol's start is the phase of its low-fuel check (a new patrol task in the original)
+void Carry::Ordered(int32_t unit, int32_t cmd) {
+	if (cmd == CMD_PATROL) state.patrolSince[unit] = gs->GetLuaSimFrame();
+}
+
+// below the low fraction the aircraft breaks off only when the original's patrol task would look (CUnitPatrolTask
+// Execute, every 7 ticks): the return lands between about 0.193 and 0.187 of a 0.2 line, not on the first sample below
+void Carry::LowDueFrame(int32_t f) {
+	for (const int32_t a : std::vector<int32_t>(state.lowDue.begin(), state.lowDue.end())) {
+		const CUnit* u = Unit(a);
+		float fuel = 0;
+		const float cap = u != nullptr ? state.Of(u->unitDef->id).fuelCap : 0.0f;
+		if (u == nullptr || u->isDead || !state.autoDock || state.padOf.count(a) || state.landing.count(a) || state.carrierOf.count(a)
+			|| !(cap > 0) || !FuelApi::Get(a, fuel) || fuel >= state.lowFuel * cap) { state.lowDue.erase(a); continue; }
+		const auto since = state.patrolSince.find(a);
+		if (!CY::PatrolCheckDue(f, since != state.patrolSince.end() ? since->second : 0)) continue;
+		LowDock(a);
+		if (FrontId(*u) == CMD_DOCK) state.lowDue.erase(a);
+	}
+}
 
 } // namespace KT1

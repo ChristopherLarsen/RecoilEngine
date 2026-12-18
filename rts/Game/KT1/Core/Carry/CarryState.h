@@ -6,6 +6,7 @@
 #define KT1_CORE_CARRY_STATE_H
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -18,7 +19,7 @@
 namespace KT1::Core::Carry {
 
 constexpr uint32_t MIN_SAVE_VERSION = 7;
-constexpr uint32_t SAVE_VERSION = 8;        // DESIGN: the save's format (2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered; 7: Def.padEach; 8: named carrier launches)
+constexpr uint32_t SAVE_VERSION = 9;        // DESIGN: the save's format (9: State.landing, patrolSince, lowDue; 2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered; 7: Def.padEach; 8: named carrier launches)
 constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
 constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
 constexpr float UNDOCK_FUEL = 0.992f;       // DESIGN near-parity (11-046): the original's 0.99, strictly greater
@@ -110,6 +111,9 @@ struct State {
 	std::map<int32_t, Ask> asks;
 	int32_t nextAsk = 1;
 	std::map<int32_t, AirPhase> airPhase;   // each aircraft's last reported phase, for the landing edges
+	std::map<int32_t, int32_t> landing;      // V9: an aircraft flying down to its reserved pad slot (slotOf), not yet docked
+	std::map<int32_t, int32_t> patrolSince;  // V9: the frame its patrol (re)started: the phase of the low-fuel check
+	std::set<int32_t> lowDue;                // V9: below the low fuel fraction, not yet sent to a pad
 
 	const Def& Of(int32_t def) const;
 	int32_t StoredCount(int32_t carrier) const;
@@ -167,6 +171,21 @@ enum class DockFront : uint8_t { Patrol, Fight, Guard, Other, Move };
 bool BreaksOffToPad(DockFront front, bool patrolQueued, bool internal, bool guardNext = false);
 
 enum class PadSearch : uint8_t { DockOrder, LowFuel, Damage };
+
+// The original's patrol task looks for a refuel platform only when it runs: every 7 of its 10 Hz ticks, counted from the
+// task's start (PARITY:faf-re CUnitPatrolTask::Execute returns 7; FindPlatform needs NeedRefuelThresholdRatio > fuel)
+constexpr int32_t PATROL_CHECK_FRAMES = 21;   // 7 ticks of 100 ms at 30 frames a second
+inline bool PatrolCheckDue(int32_t frame, int32_t since) { return frame >= since && (frame - since) % PATROL_CHECK_FRAMES == 0; }
+
+// One frame of the flight down to a pad slot: at most `step` elmos along the straight line; `there` once it reaches it
+// (PARITY:faf-re CUnitCallAirStagingPlatform: Starting moves to the attach bone at its height, Processing attaches after)
+struct ApproachPos { float x, y, z; bool there; };
+inline ApproachPos ApproachStep(float x, float y, float z, float tx, float ty, float tz, float step) {
+	const float dx = tx - x, dy = ty - y, dz = tz - z, d = std::sqrt(dx * dx + dy * dy + dz * dz);
+	if (!(step > 0) || d <= step) return {tx, ty, tz, true};
+	const float k = step / d;
+	return {x + dx * k, y + dy * k, z + dz * k, false};
+}
 
 // SPC-012 R2/R8 and ORD-004 R9. Candidates are live own platforms able
 // to take the aircraft's size. A busy pad may accept an explicit wait.
