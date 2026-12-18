@@ -105,3 +105,12 @@ KT1_CASE("MOVE-STEERCAP-TURN", "the travel heading turns at max(def rate, speed 
 	while (h != short(16384) && frames < 100) { h = TurnHeadingToward(h, short(16384), 1000); frames++; }
 	KT1_CHECK_EQ(frames, 17);
 }
+
+KT1_CASE("MOVE-IDLE-SEPARATE", "F1 crowding (FAF P5): two idle overlapping units are pushed apart; an idle unit still holds against a mover") {
+	// before the fix an idle unit always held: both idle and overlapping, neither took a push (0.605 elmos apart for 10 s in KT1)
+	KT1_CHECK(!HoldsInPair(true, true, true, true));
+	KT1_CHECK(HoldsInPair(true, false, true, true));     // idle against a mover: holds (SupComGoRound kept)
+	KT1_CHECK(!HoldsInPair(false, true, true, true));    // the mover never holds
+	KT1_CHECK(HoldsInPair(true, true, false, true));     // a near miss of two idle units: no separation drift
+	KT1_CHECK(HoldsInPair(true, true, true, false));     // switch off: the old rule
+}

@@ -8,6 +8,7 @@
 #ifndef KT1_CORE_ORDERGEOM_QUEUE_FEEDBACK_H
 #define KT1_CORE_ORDERGEOM_QUEUE_FEEDBACK_H
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <optional>
@@ -111,16 +112,25 @@ public:
 			return;
 		}
 	}
-	void Apply(int unit, int limit, std::vector<Cmd>& visible) const {
+	// settled: the confirmed list is published without echoes (a factory's rally, kept by the rally rule and refused by the
+	// engine), so a queued click it already holds is drawn once, from the list
+	void Apply(int unit, int limit, std::vector<Cmd>& visible, bool settled = false) const {
 		const auto it = pending.find(unit);
 		if (it == pending.end()) return;
 		for (const auto& o : it->second.orders) {
+			if (settled && o.shift && std::any_of(visible.begin(), visible.end(), [&](const Cmd& v) { return Same(v, o.cmd); })) continue;
+			if (settled && !o.shift && !visible.empty() && Same(visible.front(), o.cmd)) continue;
 			if (!o.shift) visible.clear();
 			if (limit >= 0 && static_cast<int>(visible.size()) >= limit) break;
 			if (o.cmd.id != 0) visible.push_back(o.cmd); // STOP clears the path
 		}
 	}
 	void Forget(int unit) { pending.erase(unit); }
+	static bool Same(const Cmd& a, const Cmd& b) {
+		if (a.id != b.id || a.nParams != b.nParams) return false;
+		if (a.nParams == 1) return a.params[0] == b.params[0];
+		return a.nParams < 3 || (a.params[0] == b.params[0] && a.params[2] == b.params[2]);
+	}
 	template<class Notify> void Age(float dt, Notify redraw) {
 		for (auto it = pending.begin(); it != pending.end();) {
 			// Appending must not extend the life of an older rejected click.

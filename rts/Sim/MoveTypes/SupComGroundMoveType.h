@@ -148,6 +148,8 @@ public:
 	void PushLuaState(struct lua_State* L) const;
 protected:
 	bool IsAtGoal() const override;
+	bool CoverStopHolds(const float3& pos) const;
+	long long FrontCommandTag() const;
 public:
 	bool IsMovingTowards(const float3& pos, float radius, bool checkProgress) const override;
 	float GetGoalRadius(float s = 0.0f) const override;
@@ -317,6 +319,7 @@ private:
 	float turnGoCos = 2.0f;      ///< SupComTurnGo: cosine of the move-off angle; above 1 = off
 	float uprightSink = 0.0f;
 	float3 scLogTarget; ///< diagnosis only (SupComYieldLog): the last steering target logged
+	int coverOpenLog = 0; ///< diagnosis only (SupComCoverLog): the open lanes of the last classification
 	// SupComPathSmooth: the path's points (rebuilt from the path, not saved), the target and when it is re-checked
 	std::vector<float3> smoothPts;
 	// SupComCrowdArrive: frames this order's early arrival was held back (not saved: a load restarts it)
@@ -333,6 +336,9 @@ private:
 	float3 coverCross;
 	bool coverCrossOk = false;
 	bool coverHolding = false;
+	long long coverStopTag = -1;  // L20192: the tag of the command the R4b stop ended
+	bool coverStopped = false;  // L20192: the R4b stop ended the move to coverFor (the command finishes on it, no re-send)
+	int coverRecheckFrame = -1;   // L20180: the last frame a goal not covered at the order was looked at again
 	float3 scDetourGoal;
 	int scDetourSide = 0;
 	float3 scDetourNear;

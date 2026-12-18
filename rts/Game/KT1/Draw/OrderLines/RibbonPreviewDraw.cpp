@@ -22,6 +22,7 @@
 #include <cmath>
 
 #include "Game/KT1/Draw/Common/FrameFacts.h"
+#include "Game/KT1/Draw/OrderLines/FactoryRally.h"
 #include "Game/KT1/Draw/OrderLines/RibbonDraw.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
 #include "Game/KT1/Host/DrawOrderReads.h"
@@ -118,7 +119,7 @@ void Previews::MoveFrame(Ribbons& r, const DrawView& view, const FrameFacts& fac
 				if (in.queue) {                                     // Shift: from the leader's last queued place
 					std::vector<CommandView> cmds;
 					if (view.UnitCommands(lead, -1, cmds)) {
-						if (const auto* port = OrderLinesPort::Get()) port->pending.Apply(lead, -1, cmds);
+						if (const auto* port = OrderLinesPort::Get()) port->pending.Apply(lead, -1, cmds, Draw::FactoryRallyCommands(view, lead, -1, cmds));
 					}
 					OG::LastDestination(cmds, [&](const CommandView& c) { return Target(view, c, fx, fz); });
 				}
