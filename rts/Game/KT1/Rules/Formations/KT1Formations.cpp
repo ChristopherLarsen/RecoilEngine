@@ -52,7 +52,6 @@
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
 #include "System/SupComSimSwitch.h"
-#include "System/Log/ILog.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -410,6 +409,7 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 	cx /= static_cast<float>(members.size());
 	cz /= static_cast<float>(members.size());
 	std::vector<F::Slot> slots;
+	auto& centres = Core::OrderGeom::FormationCentres::Shared();   // UI-153 R27: the group's patrol legs draw as one line
 	for (const F::Member& m : members) {
 		CUnit* u = Doors::Unit(m.id);
 		if (u == nullptr) continue;
@@ -420,12 +420,14 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 		if (!hasPatrol) {   // R16: the start, here shared by the group
 			const float3 tail = u->commandAI->KT1PatrolAnchor(o.shift);   // L20179 parity: with shift the queue's tail
 			const bool queued = tail != u->pos;
+			if (!queued) centres.Note(m.id, cx, cz, cx, cz, o.shift);   // UI-153 R27: only a shared start is a centre
 			Give(*u, CMD_PATROL, queued ? std::vector<float>{tail.x, tail.y, tail.z} : std::vector<float>{cx, Height(cx, cz), cz},
 			     o.shift ? SHIFT_KEY : 0);
 			started = true;
 			u = Doors::Unit(m.id);
 			if (u == nullptr) continue;
 		}
+		centres.Note(m.id, static_cast<float>(o.x), static_cast<float>(o.z), static_cast<float>(o.x), static_cast<float>(o.z), o.shift || started);
 		Give(*u, CMD_PATROL, {o.x, Height(o.x, o.z), o.z}, (o.shift || started) ? SHIFT_KEY : 0);
 		F::Slot s;
 		s.id = m.id;
@@ -595,12 +597,6 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		if (started) u = Doors::Unit(s.id);
 		if (u == nullptr) continue;
 		// noted before the order is given: its order event (the acknowledgement mark) reads the centre back
-		{   // UI-153 R27 probe: the first slot orders, and whether their centre is noted
-			static int given = 0;
-			if (given < 6 && ++given)
-				LOG("[KT1FORMPROBE] slot unit %d order %d at %.1f,%.1f centre %.1f,%.1f noted %d", s.id, order, static_cast<float>(px), static_cast<float>(pz),
-				    static_cast<float>(o.x), static_cast<float>(o.z), !std::isnan(o.x) && !std::isnan(o.z) ? 1 : 0);
-		}
 		if (!std::isnan(o.x) && !std::isnan(o.z)) centres.Note(s.id, px, pz, static_cast<float>(o.x), static_cast<float>(o.z), o.shift || started);
 		Give(*u, order, {px, Height(px, pz), pz}, (o.shift || started) ? SHIFT_KEY : 0);
 		u = Doors::Unit(s.id);
