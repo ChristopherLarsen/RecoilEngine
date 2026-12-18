@@ -18,6 +18,7 @@
 	#include "Sim/Projectiles/Projectile.h"
 	#include "Sim/Units/Unit.h"
 	#include "Sim/Weapons/PlasmaRepulser.h"
+	#include "Game/KT1/Core/Projectiles/HitBox.h" // KT1 hook: HIT-QUAD
 #endif
 
 #include "System/Misc/TracyDefs.h"
@@ -404,6 +405,15 @@ void CQuadField::GetQuadsOnWideRay(QuadFieldQuery& qfq, const float3& start, con
 
 
 #ifndef UNIT_TEST
+// KT1 hook: HIT-QUAD. A unit is filed over the radius that holds its whole hit volume, not only its model radius, so
+// the projectile gather (GetUnitsAndFeaturesColVol around the shot) reaches every unit whose volume the shot's step
+// can touch, as the original's grid files each shape over its bounding box.
+static float UnitQuadReach(const CUnit* unit)
+{
+	const float3 c = unit->relMidPos + unit->collisionVolume.GetOffsets();
+	return KT1::Core::Projectiles::QuadReach(unit->radius, unit->collisionVolume.GetBoundingRadius(), c.x, c.y, c.z);
+}
+
 bool CQuadField::InsertUnitIf(CUnit* unit, const float3& wpos)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -440,7 +450,7 @@ bool CQuadField::RemoveUnitIf(CUnit* unit, const float3& wpos)
 		return false;
 
 	QuadFieldQuery qfQuery;
-	GetQuads(qfQuery, unit->pos, unit->radius);
+	GetQuads(qfQuery, unit->pos, UnitQuadReach(unit)); // KT1 hook: HIT-QUAD
 
 	// do nothing if the cells touched by unit now contain <wpos>
 	if (std::find(qfQuery.quads->begin(), qfQuery.quads->end(), wposQuadIdx) != qfQuery.quads->end()) {
@@ -526,7 +536,7 @@ void CQuadField::MovedUnit(CUnit* unit)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	QuadFieldQuery qfQuery;
-	GetQuads(qfQuery, unit->pos, unit->radius);
+	GetQuads(qfQuery, unit->pos, UnitQuadReach(unit)); // KT1 hook: HIT-QUAD
 
 	// compare if the quads have changed, if not stop here
 	if (qfQuery.quads->size() == unit->quads.size()) {
