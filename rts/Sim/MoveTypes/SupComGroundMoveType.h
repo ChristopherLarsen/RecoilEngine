@@ -317,6 +317,7 @@ private:
 	float turnGoCos = 2.0f;      ///< SupComTurnGo: cosine of the move-off angle; above 1 = off
 	float uprightSink = 0.0f;
 	float3 scLogTarget; ///< diagnosis only (SupComYieldLog): the last steering target logged
+	int coverOpenLog = 0; ///< diagnosis only (SupComCoverLog): the open lanes of the last classification
 	// SupComPathSmooth: the path's points (rebuilt from the path, not saved), the target and when it is re-checked
 	std::vector<float3> smoothPts;
 	// SupComCrowdArrive: frames this order's early arrival was held back (not saved: a load restarts it)

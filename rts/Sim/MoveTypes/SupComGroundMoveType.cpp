@@ -210,6 +210,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(yieldInternal),
 	CR_IGNORED(dbgEndPos),
 	CR_IGNORED(scLogTarget),
+	CR_IGNORED(coverOpenLog),
 	CR_IGNORED(rfScript),
 	CR_IGNORED(rfScriptPos),
 	// 03-121: appended so the members above keep their saved places
@@ -460,6 +461,10 @@ static bool ParityReverseOn() { static const bool on = SupComSimSwitch::Get("Sup
 CONFIG(bool, SupComDirectCost).defaultValue(true).description("supcom: a straight line to the goal is driven directly only if no square on it is slower than open ground (PTH-001-D: costly areas are left to the path); 0 checks only impassable squares, as before.");
 static bool DirectCostOn() { static const bool on = SupComSimSwitch::Get("SupComDirectCost", true); return on; }  // recheck 03-115/03-117 follow-up: synced mod option, not the per-machine setting (desync)
 static bool YieldLog() { static const bool on = configHandler->GetBool("SupComYieldLog"); return on; }
+// L20192 proof: one [SupComCover] line per frame for an active mover within COVER_CONTACT_REACH of its goal, and one per
+// classification (diagnosis; no effect on the game)
+CONFIG(bool, SupComCoverLog).defaultValue(false).description("supcom: log the covered-goal classification, recheck, crowd-obstacle, standing contact and stop decision of SupComGroundMoveType units near their goal (diagnosis; no effect on the game).");
+static bool CoverLog() { static const bool on = configHandler->GetBool("SupComCoverLog"); return on; }
 
 // a spot made way to: up to this many footprints ahead along the mover's direction and to either side
 static constexpr int YIELD_STEPS_AHEAD = 6;
@@ -1989,6 +1994,10 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 		standing.push_back(b);
 	}
 	const KT1::Core::Move::CoverResult cr = KT1::Core::Move::ClassifyCover(g.x, g.z, standing, {COVER_NEAR, COVER_LANE_REACH, COVER_LANE_SHIFT, COVER_CLEARANCE});
+	coverOpenLog = cr.open;
+	if (CoverLog())
+		LOG("[SupComCover] f=%d unit %d classify goal (%.2f, %.2f): standing %d, lane %d, cover %d, open lanes 0x%02x -> %s", gs->frameNum, owner->id, g.x, g.z,
+			int(standing.size()), int(cr.lane.size()), int(cr.cover.size()), cr.open, (cr.cls == KT1::Core::Move::COVER_STOP)? "STOP": (cr.cls == KT1::Core::Move::COVER_CROSS)? "CROSS": "NONE");
 	if (cr.cls == KT1::Core::Move::COVER_NONE)
 		return;
 	// lanes, inside test and shifts: see ClassifyCover (a lane may pass up to COVER_LANE_SHIFT to either side of the goal, the
@@ -2057,7 +2066,10 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 	// ordinary arrival (no crossing is started mid-move)
 	const bool inReach = (owner->pos.SqDistance2D(goalPos) <= Square(COVER_CONTACT_REACH));
 	const bool due = (coverRecheckFrame < 0 || gs->frameNum - coverRecheckFrame >= COVER_RECHECK_FRAMES);
-	if (KT1::Core::Move::CoverContactStep(coveredGoal, inReach, false, due).recheck) {
+	const bool contact = (supcomStandingContact.SqLength2D() > 0.0f);
+	const int before = coveredGoal;
+	const bool recheck = KT1::Core::Move::CoverContactStep(coveredGoal, inReach, false, due).recheck;
+	if (recheck) {
 		coverRecheckFrame = gs->frameNum;
 		ClassifyCoveredGoal(goalPos);
 		if (coveredGoal != COVERED_STOP) {
@@ -2065,12 +2077,20 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 			coverCrossOk = false;
 		}
 	}
-	if (!KT1::Core::Move::CoverContactStep(coveredGoal, inReach, supcomStandingContact.SqLength2D() > 0.0f, false).stop)
+	const bool stop = KT1::Core::Move::CoverContactStep(coveredGoal, inReach, contact, false).stop;
+	if (CoverLog() && inReach) {
+		// old31cb: what 31cb456bd2 did here (it returned before any recheck when there was no contact)
+		const char* why = (before != COVERED_NONE)? "skip: classified": !due? "skip: not due": contact? "ran: due, contact": "ran: due, no contact";
+		LOG("[SupComCover] f=%d unit %d goal (%.2f, %.2f) dist %.2f: cls %d->%d open 0x%02x recheck %s, old31cb %s, crowdObstacle %d, contact (%.3f, %.3f), stop %d",
+			gs->frameNum, owner->id, goalPos.x, goalPos.z, owner->pos.distance2D(goalPos), before, coveredGoal, coverOpenLog, why,
+			contact? "would recheck": "missed (no contact)", int(GoalCrowdIsObstacle()), supcomStandingContact.x, supcomStandingContact.z, int(stop));
+	}
+	if (!stop)
 		return;
 
 	pathingArrived = true;
 	crowdFrames = CROWD_MAX_FRAMES;
-	if (YieldLog())
+	if (YieldLog() || CoverLog())
 		LOG("[SupComSteer] f=%d unit %d stops at the covered goal's crowd, %.1f elmos from the goal (R4b)", gs->frameNum, owner->id, owner->pos.distance2D(goalPos));
 }
 

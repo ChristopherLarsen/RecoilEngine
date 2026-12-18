@@ -61,3 +61,37 @@ KT1_CASE("COVER-OPEN-LANE", "three tanks round the goal with a lane between them
 	const std::vector<CoverBox> side = {{1190.0f, 1010.0f, 8.0f, 8.0f}, {1210.0f, 1010.0f, 8.0f, 8.0f}};
 	KT1_CHECK(ClassifyCover(1200.0f, 1000.0f, side, P).cls == COVER_NONE);
 }
+
+KT1_CASE("COVER-PASSING-BLOCK", "a blocker that moves away is not a covered goal: the move goes on to the goal") {
+	// L20192's crowd while one of the three is still moving (moving units are not standing, so not in the set): two standing
+	// tanks on one side of the goal do not cover it, so the recheck leaves it NONE and nothing stops the move early, even in
+	// contact with a passing unit
+	const float gx = 1204.69f, gz = 978.04f;
+	const std::vector<CoverBox> twoStanding = {{1200.167f, 983.451f, 8.0f, 8.0f}, {1208.884f, 975.742f, 8.0f, 8.0f}};
+	const CoverResult r = ClassifyCover(gx, gz, twoStanding, P);
+	KT1_CHECK(r.cls == COVER_NONE);
+	KT1_CHECK(!CoverContactStep(r.cls, true, true, true).stop);
+	// the blocker gone entirely: still NONE, still no stop
+	KT1_CHECK(ClassifyCover(gx, gz, {}, P).cls == COVER_NONE);
+	// the same goal once all three stand (stays covered): STOP, and the move ends at contact (R4b)
+	const std::vector<CoverBox> threeStanding = {{1200.167f, 983.451f, 8.0f, 8.0f}, {1208.884f, 975.742f, 8.0f, 8.0f}, {1198.663f, 974.816f, 8.0f, 8.0f}};
+	const CoverResult s = ClassifyCover(gx, gz, threeStanding, P);
+	KT1_CHECK(s.cls == COVER_STOP);
+	KT1_CHECK(CoverContactStep(s.cls, true, true, false).stop);
+	// the classification reads only the units' boxes: it never moves the accepted goal (the stop sets the arrival flag only)
+	KT1_CHECK(threeStanding[0].x == 1200.167f && threeStanding[2].z == 974.816f);
+}
+
+KT1_CASE("COVER-QUEUED-AFTER-STOP", "a Move queued after the R4b stop is classified anew and runs normally") {
+	// after the stop the next order's goal is classified at its start (ClassifyCoveredGoal resets coveredGoal): an open goal
+	// 300 elmos away reads NONE and the crowd left behind neither stops nor holds it
+	const std::vector<CoverBox> crowd = {{1200.167f, 983.451f, 8.0f, 8.0f}, {1208.884f, 975.742f, 8.0f, 8.0f}, {1198.663f, 974.816f, 8.0f, 8.0f}};
+	const CoverResult next = ClassifyCover(1504.0f, 978.0f, crowd, P);
+	KT1_CHECK(next.cls == COVER_NONE);
+	KT1_CHECK(next.lane.empty());
+	// leaving the crowd in contact, the next move is out of its goal's reach and NONE: no recheck, no stop
+	const CoverStep leaving = CoverContactStep(next.cls, false, true, true);
+	KT1_CHECK(!leaving.recheck && !leaving.stop);
+	// at its own goal, in contact with nothing standing there: a recheck finds NONE and the ordinary arrival ends it
+	KT1_CHECK(!CoverContactStep(next.cls, true, false, true).stop);
+}
