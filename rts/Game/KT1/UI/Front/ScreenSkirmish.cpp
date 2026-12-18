@@ -6,6 +6,7 @@
 #include "System/Log/ILog.h"
 
 #include "Game/KT1/Core/MatchOptions/UnitPresets.h"
+#include "ModelKeep.h"
 
 namespace KT1::Front {
 
@@ -95,11 +96,21 @@ void Skirmish::Place(int position) {
 	Changed();
 }
 
+// KT1 launch speed: load the picked map's models while the player sets up; Launch waits for 100%
+void Skirmish::Update(float) {
+	th.Update();
+	if (!F::RandomAtStart(setup.cfg) && Facts::Installed(setup.cfg.map)) ModelKeep::Prepare(setup.cfg.map);
+	if (!ModelKeep::Tick()) return;
+	if (ModelKeep::Ready(setup.cfg.map)) { Render(); return; }
+	if (auto* m = host.El("sk-msg")) m->SetInnerRML(Esc(Invalid()));
+}
+
 std::string Skirmish::Invalid() const {
 	const auto v = F::Check(setup.cfg, host.data.Catalog());
 	if (!v.ok) return T(v.key, One(v.arg));
 	if (MapInfo() == nullptr) return T("skirmish.unknown_map");
 	if (!F::RandomAtStart(setup.cfg) && !Facts::Installed(setup.cfg.map)) return T("skirmish.map_not_installed", One(F::ShortName(setup.cfg.map)));
+	if (!F::RandomAtStart(setup.cfg) && !ModelKeep::Ready(setup.cfg.map)) return "Loading " + std::to_string(ModelKeep::Percent()) + "% ...";
 	return {};
 }
 
@@ -125,6 +136,7 @@ void Skirmish::Start() {
 	// setup above retains Random for the next new match.
 	host.Remember("lastMatch", match.ToValue());
 	host.RememberFolders();
+	ModelKeep::Arm(match.map);
 	host.Restart("start", "app.starting_match", F::MatchScript::Text(match, Facts::Script()));
 }
 

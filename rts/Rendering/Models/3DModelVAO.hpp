@@ -48,7 +48,7 @@ public:
 public:
 	explicit S3DModelVAO();
 
-	uint32_t GetVertOffset() const { return static_cast<uint32_t>(vertData.size()); }
+	uint32_t GetVertOffset() const { return static_cast<uint32_t>(vertBase + vertData.size()); }
 
 	void ProcessVertices(const S3DModel* model);
 	void ProcessIndicies(S3DModel* model);
@@ -126,6 +126,8 @@ private:
 	uint32_t batchedBaseInstance   = 0;
 	uint32_t immediateBaseInstance = 0; //note relative index
 
+	size_t vertBase = 0; // KT1 hook: ModelKeep (elements already uploaded and cleared from the CPU copy)
+	size_t indxBase = 0;
 	size_t vertUploadIndex = 0;
 	size_t indxUploadIndex = 0;
 	size_t vertUploadSize = 0;

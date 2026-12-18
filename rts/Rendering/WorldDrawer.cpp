@@ -6,6 +6,7 @@
 #include "WorldDrawer.h"
 #include "Game/KT1/Host/DrawPhases.h" // KT1 hook: DrawPhases
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
+#include "Game/KT1/UI/Front/ModelKeep.h" // KT1 hook: ModelKeep
 #include "Game/KT1/Draw/FarView/KT1FarView.h" // KT1 hook: FarView
 #include "SupComZoomLevel.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -68,12 +69,18 @@ void CWorldDrawer::InitPre() const
 
 	// these need to be loaded before featureHandler is created
 	// (maps with features have their models loaded at startup)
-	S3DModelVAO::Init();
-	modelLoader.Init();
+	// KT1 hook: ModelKeep (the skirmish setup loaded the map's models; they survive this reload)
+	const bool keptModels = KT1::Front::ModelKeep::Kept();
+	if (!keptModels) {
+		S3DModelVAO::Init();
+		modelLoader.Init();
+	}
 
 	loadscreen->SetLoadMessage("Creating Unit Textures");
-	textureHandler3DO.Init();
-	textureHandlerS3O.Init();
+	if (!keptModels) {
+		textureHandler3DO.Init();
+		textureHandlerS3O.Init();
+	}
 
 	loadscreen->SetLoadMessage("Creating Sky");
 
@@ -196,11 +203,14 @@ void CWorldDrawer::Kill()
 	CProjectileDrawer::KillStatic(gu->globalReload);
 	NanoParticles::Renderer::KillStatic();
 
-	S3DModelVAO::Kill();
-	modelLoader.Kill();
+	// KT1 hook: ModelKeep (Launch from the skirmish setup keeps the models, their VAO and textures)
+	if (!(gu->globalReload && KT1::Front::ModelKeep::TakeKeep())) {
+		S3DModelVAO::Kill();
+		modelLoader.Kill();
 
-	textureHandler3DO.Kill();
-	textureHandlerS3O.Kill();
+		textureHandler3DO.Kill();
+		textureHandlerS3O.Kill();
+	}
 
 	if (readMap != nullptr)
 		readMap->KillGroundDrawer();

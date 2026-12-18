@@ -22,7 +22,7 @@ class Skirmish final: public Screen {
 public:
 	explicit Skirmish(Host& h);
 	void Enter() override;
-	void Update(float) override { th.Update(); }
+	void Update(float) override;
 	bool Key(int key, bool shift) override;
 	std::vector<Value> Call(const std::string& name, const std::vector<Value>& args) override;
 

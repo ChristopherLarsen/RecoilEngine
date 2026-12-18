@@ -110,7 +110,7 @@ void S3DModelVAO::ProcessVertices(const S3DModel* model)
 	if (const auto* root = model->GetRootPiece(); root->vertIndex != ~0u)
 		return;
 
-	uint32_t vertIndex = static_cast<uint32_t>(vertData.size());
+	uint32_t vertIndex = static_cast<uint32_t>(vertBase + vertData.size()); // KT1 hook: ModelKeep (offsets survive a cleared CPU copy)
 	for (auto* modelPiece : model->pieceObjects) {
 		modelPiece->vertIndex = vertIndex;
 		const auto& modelPieceVerts = modelPiece->GetVerticesVec();
@@ -127,11 +127,11 @@ void S3DModelVAO::ProcessIndicies(S3DModel* model)
 		return;
 
 	//models should know their index offset
-	model->indxStart = static_cast<uint32_t>(std::distance(indxData.cbegin(), indxData.cend()));
+	model->indxStart = static_cast<uint32_t>(indxBase + indxData.size()); // KT1 hook: ModelKeep
 
 	for (auto* modelPiece : model->pieceObjects) {
 		if (!modelPiece->HasGeometryData()) {
-			modelPiece->indxStart = static_cast<uint32_t>(indxData.size());
+			modelPiece->indxStart = static_cast<uint32_t>(indxBase + indxData.size()); // KT1 hook: ModelKeep
 			modelPiece->indxCount = 0;
 			continue;
 		}
@@ -145,13 +145,13 @@ void S3DModelVAO::ProcessIndicies(S3DModel* model)
 		std::for_each(begIdx, endIdx, [offset = modelPiece->vertIndex](uint32_t& indx) { indx += offset; }); // add per piece vertex offset to indices
 
 		//model pieces should know their index offset
-		modelPiece->indxStart = static_cast<uint32_t>(std::distance(indxData.begin(), begIdx));
+		modelPiece->indxStart = static_cast<uint32_t>(indxBase + std::distance(indxData.begin(), begIdx)); // KT1 hook: ModelKeep
 
 		//model pieces should know their index count
 		modelPiece->indxCount = static_cast<uint32_t>(modelPieceIndcs.size());
 	}
 	//models should know their index count
-	model->indxCount = static_cast<uint32_t>(indxData.size() - model->indxStart);
+	model->indxCount = static_cast<uint32_t>(indxBase + indxData.size() - model->indxStart); // KT1 hook: ModelKeep
 
 	//add shatter indices to the end of indxData
 	for (const auto* modelPiece : model->pieceObjects) {
@@ -200,35 +200,36 @@ void S3DModelVAO::UploadVBOs()
 	CheckGPUAllocation(instVBO, instVBO.GetSize(), "instance");
 
 	if (vertData.size() > vertUploadIndex) {
-		assert(!safeToDeleteVectors);
+		// KT1 hook: ModelKeep (models loaded after the CPU copy was cleared append after vertBase)
 		vertVBO.Bind();
-		const size_t reqSize = AlignUp(std::max(vertData.size(), S3DModelVAO::VERT_SIZE0) * sizeof(SVertexData), MEM_STEP);
+		const size_t reqSize = AlignUp(std::max(vertBase + vertData.size(), S3DModelVAO::VERT_SIZE0) * sizeof(SVertexData), MEM_STEP);
 		reinitVAO |= (reqSize > vertVBO.GetSize());
 		vertVBO.Resize(reqSize, GL_STATIC_DRAW); //noop if size hasn't changed, will copy data if changed
 		CheckGPUAllocation(vertVBO, reqSize, "vertex");
-		vertVBO.SetBufferSubData(vertUploadIndex * sizeof(SVertexData), (vertData.size() - vertUploadIndex) * sizeof(SVertexData), vertData.data() + vertUploadIndex);
+		vertVBO.SetBufferSubData((vertBase + vertUploadIndex) * sizeof(SVertexData), (vertData.size() - vertUploadIndex) * sizeof(SVertexData), vertData.data() + vertUploadIndex);
 		vertVBO.Unbind();
 		vertUploadIndex = vertData.size();
-		vertUploadSize = vertUploadIndex;
+		vertUploadSize = vertBase + vertUploadIndex;
 	}
 
 	if (indxData.size() > indxUploadIndex) {
-		assert(!safeToDeleteVectors);
 		indxVBO.Bind();
-		const size_t reqSize = AlignUp(std::max(indxData.size(), S3DModelVAO::INDX_SIZE0) * sizeof(   uint32_t), MEM_STEP);
+		const size_t reqSize = AlignUp(std::max(indxBase + indxData.size(), S3DModelVAO::INDX_SIZE0) * sizeof(   uint32_t), MEM_STEP);
 		reinitVAO |= (reqSize > indxVBO.GetSize());
 		indxVBO.Resize(reqSize, GL_STATIC_DRAW); //noop if size hasn't changed, will copy data if changed
 		CheckGPUAllocation(indxVBO, reqSize, "index");
-		indxVBO.SetBufferSubData(indxUploadIndex * sizeof(   uint32_t), (indxData.size() - indxUploadIndex) * sizeof(   uint32_t), indxData.data() + indxUploadIndex);
+		indxVBO.SetBufferSubData((indxBase + indxUploadIndex) * sizeof(   uint32_t), (indxData.size() - indxUploadIndex) * sizeof(   uint32_t), indxData.data() + indxUploadIndex);
 		indxVBO.Unbind();
 		indxUploadIndex = indxData.size();
-		indxUploadSize = indxUploadIndex;
+		indxUploadSize = indxBase + indxUploadIndex;
 	}
 
 	if (reinitVAO)
 		CreateVAO();
 
-	if (safeToDeleteVectors && !vertData.empty()) {
+	if (safeToDeleteVectors && (!vertData.empty() || !indxData.empty())) {
+		vertBase += vertData.size(); // KT1 hook: ModelKeep
+		indxBase += indxData.size();
 		// all models have been uploaded in the calls above
 		// safe to clear CPU copy of the data
 		vertData.clear();
