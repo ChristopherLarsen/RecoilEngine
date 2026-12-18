@@ -206,10 +206,9 @@ public:
 		return !AtCap(w, newTeam, 0, CostMilli(def));
 	}
 	// AllowCommand CMD.CAPTURE of one unit: targetDef < 0 when the target is not valid.
-	bool AllowCapture(const World& w, int32_t team, int32_t targetDef) {
-		if (!enforced || targetDef < 0) return true;
-		return !(IsCounted(targetDef) && AtCap(w, team, 0, CostMilli(targetDef)));
-	}
+	// KT1-NEXT-1317: always true, as in the original: a capture order at the cap is accepted, runs to the end and spends its
+	// cost; only the transfer is refused (AllowTransfer). The original's capture task never checks the cap.
+	bool AllowCapture(const World&, int32_t, int32_t) { return true; }
 	// 10-078: an in-place upgrade releases its source's cap cost in the
 	// same operation. Refuse a larger target before destroying the source.
 	bool AllowReplacement(const World& w, int32_t from, int32_t to, int32_t team) {
