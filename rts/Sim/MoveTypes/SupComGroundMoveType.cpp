@@ -3,6 +3,7 @@
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Host/StepCosts.h"
 #include "Game/KT1/Core/Move/TrafficChecks.h"
+#include "Game/KT1/Core/Move/CoveredGoal.h" // KT1 hook: PTH-008 covered goal (L20192)
 #include <optional>
 #include "SupComGroundMoveType.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
@@ -1972,10 +1973,8 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 	if (!CoveredGoalOn() || owner->moveDef == nullptr)
 		return;
 
-	struct Box { float x, z, hx, hz; };
-	std::vector<Box> lane;   // standing units that can close a lane
-	std::vector<Box> cover;  // those that cover the goal
-
+	// the standing units near the goal, classified by Core/Move/CoveredGoal.h (native case COVER-L20192)
+	std::vector<KT1::Core::Move::CoverBox> standing;
 	QuadFieldQuery qf;
 	qf.threadOwner = ThreadPool::GetThreadNum();
 	quadField.GetUnitsExact(qf, g, COVER_LANE_REACH + 4.0f * SQUARE_SIZE);
@@ -1985,83 +1984,21 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 			continue;
 		if (u->IsMoving() || u->moveType == nullptr || u->moveType->progressState == AMoveType::Active)
 			continue;
-		Box b = {u->pos.x, u->pos.z, 0.0f, 0.0f};
+		KT1::Core::Move::CoverBox b = {u->pos.x, u->pos.z, 0.0f, 0.0f};
 		FootHalf(u, b.hx, b.hz);
-		if (Square(b.x - g.x) + Square(b.z - g.z) > Square(COVER_LANE_REACH))
-			continue;
-		lane.push_back(b);
-		const float ex = std::max(math::fabs(g.x - b.x) - b.hx, 0.0f);
-		const float ez = std::max(math::fabs(g.z - b.z) - b.hz, 0.0f);
-		if (ex * ex + ez * ez <= Square(COVER_NEAR) && (b.x != g.x || b.z != g.z))
-			cover.push_back(b);
+		standing.push_back(b);
 	}
-	if (cover.size() < 2)
+	const KT1::Core::Move::CoverResult cr = KT1::Core::Move::ClassifyCover(g.x, g.z, standing, {COVER_NEAR, COVER_LANE_REACH, COVER_LANE_SHIFT, COVER_CLEARANCE});
+	if (cr.cls == KT1::Core::Move::COVER_NONE)
 		return;
-
-	// inside: no line through the goal and one of them has all of them on one (closed) side
-	for (const Box& i: cover) {
-		const float ix = i.x - g.x, iz = i.z - g.z;
-		bool left = true, right = true;
-		for (const Box& j: cover) {
-			const float c = ix * (j.z - g.z) - iz * (j.x - g.x);
-			left &= (c >= 0.0f);
-			right &= (c <= 0.0f);
-		}
-		if (left || right)
-			return;
-	}
-
-	// a lane open at both ends: no standing unit's footprint nearer to the line than the clearance. A lane may pass up to
-	// COVER_LANE_SHIFT to either side of the goal: the goal-cell order rule moves a move's goal to a rest point in the cell
-	// ordered (a 1.25-cell goal cell), off the point ordered by a fraction of an elmo or more, PTH-008 D: (1002, 3804) for
-	// (1000, 3800). Each footprint shuts the offsets that bring the line nearer to it than the clearance (an open interval);
-	// the open offset nearest the goal is taken, the negative one on a tie. Exact intervals, not whole-elmo steps: in D the gap
-	// between the tanks is two clearances wide, so a single offset is open, and whole-elmo steps from the rest point missed it
-	int open = 0;
-	float laneShift[8] = {0.0f};
-	std::vector<std::pair<float, float>> shut;
-	shut.reserve(lane.size());
-	for (int k = 0; k < 8; k++) {
-		const float dx = COVER_LANES[k][0], dz = COVER_LANES[k][1];
-		shut.clear();
-		for (const Box& b: lane) {
-			float lo = std::numeric_limits<float>::max(), hi = -std::numeric_limits<float>::max();
-			for (int c = 0; c < 4; c++) {
-				const float px = b.x + ((c & 1)? b.hx: -b.hx) - g.x;
-				const float pz = b.z + ((c & 2)? b.hz: -b.hz) - g.z;
-				const float s = dx * pz - dz * px;
-				lo = std::min(lo, s);
-				hi = std::max(hi, s);
-			}
-			// the line at offset o passes this footprint nearer than the clearance, or through it, for o strictly inside
-			shut.emplace_back(lo - (COVER_CLEARANCE - 0.01f), hi + (COVER_CLEARANCE - 0.01f));
-		}
-		bool found = false;
-		float best = 0.0f;
-		const auto consider = [&](float o) {
-			if (o < -COVER_LANE_SHIFT || o > COVER_LANE_SHIFT)
-				return;
-			for (const auto& iv: shut) {
-				if (o > iv.first && o < iv.second)
-					return;
-			}
-			const float a = math::fabs(o), ab = math::fabs(best);
-			if (!found || a < ab || (a == ab && o < best)) {
-				best = o;
-				found = true;
-			}
-		};
-		// the goal itself, then the ends of the shut intervals: the nearest open offset is one of them
-		consider(0.0f);
-		for (const auto& iv: shut) {
-			consider(iv.first);
-			consider(iv.second);
-		}
-		if (found) {
-			open |= (1 << k);
-			laneShift[k] = best;
-		}
-	}
+	// lanes, inside test and shifts: see ClassifyCover (a lane may pass up to COVER_LANE_SHIFT to either side of the goal, the
+	// goal-cell rest point; exact shut intervals, the open offset nearest the goal, the negative one on a tie)
+	const int open = cr.open;
+	const std::vector<KT1::Core::Move::CoverBox>& lane = cr.lane;
+	const std::vector<KT1::Core::Move::CoverBox>& cover = cr.cover;
+	float laneShift[8];
+	for (int k = 0; k < 8; k++)
+		laneShift[k] = cr.shift[k];
 	coveredGoal = (open != 0)? COVERED_CROSS: COVERED_STOP;
 
 	// R4 (SLC-04): through the goal on the open lane most along the way in, to a stop beyond the crowd covering it (the farthest of
@@ -2087,7 +2024,7 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 		if (dir.dot(in) < 0.0f)
 			dir = -dir;
 		float reach = 0.0f;
-		for (const Box& c: cover) {
+		for (const KT1::Core::Move::CoverBox& c: cover) {
 			for (int k = 0; k < 4; k++) {
 				const float3 p = float3(c.x + ((k & 1)? c.hx: -c.hx) - lanePt.x, 0.0f, c.z + ((k & 2)? c.hz: -c.hz) - lanePt.z);
 				reach = std::max(reach, p.dot(dir));
@@ -2112,13 +2049,15 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 {
 	if (progressState != Active || pathingArrived || pathingFailed)
 		return;
-	if (supcomStandingContact.SqLength2D() <= 0.0f || owner->pos.SqDistance2D(goalPos) > Square(COVER_CONTACT_REACH))
-		return;
 	// L20180 (parity: faf-re CAiPathNavigator, a goal whose cells cannot be occupied ends the move): a goal classified when the
-	// order was given is looked at again while the mover touches standing units near it, since units sent there together
-	// arrive and stand after the order (one sat 13 elmos short with its move still queued). Only a covered goal with no
-	// lane ends the move here; an open lane leaves the ordinary arrival (no crossing is started mid-move)
-	if (coveredGoal == COVERED_NONE && (coverRecheckFrame < 0 || gs->frameNum - coverRecheckFrame >= COVER_RECHECK_FRAMES)) {
+	// order was given is looked at again while the mover is near it, since units sent there together arrive and stand after
+	// the order. L20192: the recheck no longer waits for contact. While the goal reads NONE its crowd is not an obstacle
+	// (GoalCrowdIsObstacle), so it never registers as contact and a mover held 13 elmos short stood with its move active.
+	// Only a covered goal with no lane ends the move, at contact (the crowd counts once STOP); an open lane leaves the
+	// ordinary arrival (no crossing is started mid-move)
+	const bool inReach = (owner->pos.SqDistance2D(goalPos) <= Square(COVER_CONTACT_REACH));
+	const bool due = (coverRecheckFrame < 0 || gs->frameNum - coverRecheckFrame >= COVER_RECHECK_FRAMES);
+	if (KT1::Core::Move::CoverContactStep(coveredGoal, inReach, false, due).recheck) {
 		coverRecheckFrame = gs->frameNum;
 		ClassifyCoveredGoal(goalPos);
 		if (coveredGoal != COVERED_STOP) {
@@ -2126,7 +2065,7 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 			coverCrossOk = false;
 		}
 	}
-	if (coveredGoal != COVERED_STOP)
+	if (!KT1::Core::Move::CoverContactStep(coveredGoal, inReach, supcomStandingContact.SqLength2D() > 0.0f, false).stop)
 		return;
 
 	pathingArrived = true;

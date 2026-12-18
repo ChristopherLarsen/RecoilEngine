@@ -1,0 +1,63 @@
+/* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+// KT1 regression cases for PTH-008 covered goals (SupComGroundMoveType::ClassifyCoveredGoal, CoveredStopOnContact).
+
+#include "../KT1Test.h"
+
+#include <cmath>
+#include <vector>
+
+#include "Game/KT1/Core/Move/CoveredGoal.h"
+
+using namespace KT1::Core::Move;
+
+namespace {
+// the engine's values: COVER_NEAR 2 squares, COVER_LANE_REACH 8, COVER_LANE_SHIFT 1, COVER_CLEARANCE 1 (SQUARE_SIZE 8)
+const CoverParams P = {16.0f, 64.0f, 8.0f, 8.0f};
+constexpr float CONTACT_REACH = 64.0f;
+}
+
+KT1_CASE("COVER-L20192", "a goal crowd standing after the order is rechecked without contact and ends the 13-elmo stop") {
+	// L20192 same-goal course: tank 4 (unit 7858) ordered to (1204.69, 978.04) while three tanks stood round it; it held at
+	// (1203.844, 964.848), 13.2 elmos short, with its move active from f1637 to f2440
+	const float gx = 1204.69f, gz = 978.04f;
+	const float mx = 1203.844f, mz = 964.848f;
+	const std::vector<CoverBox> crowd = {
+		{1200.167f, 983.451f, 8.0f, 8.0f},
+		{1208.884f, 975.742f, 8.0f, 8.0f},
+		{1198.663f, 974.816f, 8.0f, 8.0f},
+	};
+
+	// the goal is covered with every lane shut: R4b, stop at first contact
+	const CoverResult r = ClassifyCover(gx, gz, crowd, P);
+	KT1_CHECK(r.cover.size() == 3u);
+	KT1_CHECK(r.open == 0);
+	KT1_CHECK(r.cls == COVER_STOP);
+
+	// the stop point is within the contact reach
+	const float d = std::sqrt((mx - gx) * (mx - gx) + (mz - gz) * (mz - gz));
+	KT1_CHECK(d > 13.0f && d < 13.5f);
+	KT1_CHECK(d <= CONTACT_REACH);
+
+	// the bug: read NONE at the order, the goal crowd is no obstacle, so no contact ever registers. The recheck must still run
+	const CoverStep first = CoverContactStep(COVER_NONE, true, false, true);
+	KT1_CHECK(first.recheck);
+	KT1_CHECK(!first.stop);
+	// after the recheck the goal is STOP, its crowd counts as contact, and the move ends
+	KT1_CHECK(CoverContactStep(r.cls, true, true, false).stop);
+	// not before the 15-frame recheck is due, and never out of reach
+	KT1_CHECK(!CoverContactStep(COVER_NONE, true, false, false).recheck);
+	KT1_CHECK(!CoverContactStep(COVER_NONE, false, true, true).recheck);
+	KT1_CHECK(!CoverContactStep(COVER_STOP, false, true, false).stop);
+	// no timeout: STOP without contact does not end the move
+	KT1_CHECK(!CoverContactStep(COVER_STOP, true, false, false).stop);
+}
+
+KT1_CASE("COVER-OPEN-LANE", "three tanks round the goal with a lane between them: crossed, no stop at the crowd") {
+	const std::vector<CoverBox> ring = {{1176.0f, 992.0f, 8.0f, 8.0f}, {1224.0f, 992.0f, 8.0f, 8.0f}, {1200.0f, 1024.0f, 8.0f, 8.0f}};
+	const CoverResult r = ClassifyCover(1200.0f, 1000.0f, ring, P);
+	KT1_CHECK(r.cls == COVER_CROSS);
+	KT1_CHECK(!CoverContactStep(r.cls, true, true, false).stop);
+	// one-sided crowd: not covered
+	const std::vector<CoverBox> side = {{1190.0f, 1010.0f, 8.0f, 8.0f}, {1210.0f, 1010.0f, 8.0f, 8.0f}};
+	KT1_CHECK(ClassifyCover(1200.0f, 1000.0f, side, P).cls == COVER_NONE);
+}
