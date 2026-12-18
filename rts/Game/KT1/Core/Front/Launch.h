@@ -46,13 +46,20 @@ struct Verdict {
 	bool ok = true;
 	std::string key, arg;        // the string of the reason
 };
-inline Verdict Check(const Config& cfg, const Catalog& catalog) {
+// 15 (first-minute plan): a solo start is allowed only for a local skirmish in Sandbox with the player alone. The
+// match rules never end a Sandbox match by themselves (victory_mode "open"), so a lone army neither wins nor loses.
+// A room, a competitive or any non-Sandbox start still needs an opponent.
+inline bool SoloSandbox(const Config& cfg, bool local) {
+	return local && cfg.Option("m1_victory") == "sandbox" && Occupied(cfg).size() == 1;
+}
+inline Verdict Check(const Config& cfg, const Catalog& catalog, bool local = false) {
 	const auto list = Occupied(cfg);
 	if (list.empty()) return {false, "launch.need_self", ""};
-	if (list.size() < 2) return {false, "launch.need_opponent", ""};
+	const bool solo = SoloSandbox(cfg, local);
+	if (list.size() < 2 && !solo) return {false, "launch.need_opponent", ""};
 	std::set<int> teams;
 	for (const auto& a: list) teams.insert(a.Alliance());
-	if (teams.size() < 2) return {false, "launch.need_teams", ""};
+	if (teams.size() < 2 && !solo) return {false, "launch.need_teams", ""};
 	const auto* m = catalog.Find(catalog.MapName(cfg.map));
 	if (m == nullptr) return {false, "launch.unknown_map", ""};
 	if (static_cast<int>(list.size()) > m->maxOpponents + 1) return {false, "launch.map_room", std::to_string(m->maxOpponents + 1)};
