@@ -35,7 +35,8 @@ KT1_CASE("RIBBON-FORM-BOOK", "UI-153 R27: a slot leg reads back its move's centr
 	float cx = -1, cz = -1;
 	KT1_CHECK(b.Centre(1, 100.2f, 199.8f, cx, cz) && cx == 0 && cz == 0);
 	KT1_CHECK(b.Centre(1, 900, 200, cx, cz) && cx == 800 && cz == 0);
-	KT1_CHECK(!b.Centre(1, 102, 200, cx, cz));
+	KT1_CHECK(b.Centre(1, 101.9f, 203.8f, cx, cz) && cx == 0 && cz == 0);   // the engine snaps the order point (L20247)
+	KT1_CHECK(!b.Centre(1, 110, 200, cx, cz));
 	KT1_CHECK(!b.Centre(2, 100, 200, cx, cz));
 	b.Note(1, 50, 50, 10, 10, false);
 	KT1_CHECK(!b.Centre(1, 100, 200, cx, cz));

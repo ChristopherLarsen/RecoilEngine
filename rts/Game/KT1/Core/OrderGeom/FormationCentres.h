@@ -23,7 +23,7 @@ class FormationCentres {
 public:
 	struct Leg { float sx, sz, cx, cz; };
 	static constexpr size_t MAX_LEGS = 64;   // DESIGN: per unit; the oldest leg goes first (a queue rarely draws more)
-	static constexpr float MATCH = 0.5f;     // DESIGN: elmos; the slot order's point comes back as the same float
+	static constexpr float MATCH = 6.0f;     // DESIGN: elmos; the engine snaps a move order up to ~4 elmos (L20247 probe), slots stand >= 20 apart
 
 	// a slot order given: a fresh (unqueued) order replaces the unit's legs, a queued one adds to them
 	void Note(int unit, float sx, float sz, float cx, float cz, bool queued) {
