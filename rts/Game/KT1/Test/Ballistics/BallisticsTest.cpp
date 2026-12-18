@@ -82,6 +82,7 @@ KT1_CASE("BAL-TOL", "tolerance is checked on yaw and on pitch; yaw-only weapons 
 	KT1_CHECK(std::fabs(ClampAxis(1.0f, 0, 0.5f) - 0.5f) < 1e-5f);
 	KT1_CHECK(std::fabs(ClampAxis(1.0f, 0, PI) - 1.0f) < 1e-5f);
 	KT1_CHECK(std::fabs(Slew(0, 1.0f, 0.1f) - 0.1f) < 1e-6f);
+	KT1_CHECK(std::fabs(AngleDiff(0, 7.0f) - (7.0f - 2 * PI)) < 1e-5f);   // synced wrap, no fmod
 }
 
 KT1_CASE("BAL-BARREL", "the shell leaves along the barrel unless the weapon asks for the firing solution") {
@@ -118,7 +119,14 @@ KT1_CASE("BAL-TRACK", "closed-form intercept at top speed; turning is limited pe
 	const auto t = InterceptTime(Vec{0, 0, 0}, Vec{10, 0, 0}, Vec{0, 0, 1}, 2);
 	KT1_CHECK(t && std::fabs(*t - 5.7735f) < 1e-3f);
 	KT1_CHECK(!InterceptTime(Vec{0, 0, 0}, Vec{10, 0, 0}, Vec{3, 0, 0}, 2));
-	Vec pos{0, 0, 0}, vel{1, 0, 0};
-	TrackStep(pos, vel, Vec{0, 0, 10}, 0.1f, 0, 0);
-	KT1_CHECK(std::fabs(vel.x - std::cos(0.1f)) < 1e-5f && std::fabs(vel.z - std::sin(0.1f)) < 1e-5f);
+	Vec pos{0, 0, 0}, vel{1, 0, 0}, fwd{1, 0, 0};
+	TrackStep(T, pos, vel, fwd, Vec{0, 0, 10}, 0.1f, 0, 0, true);   // nose turns 0.1, velocity projected onto it
+	const float c = std::cos(0.1f), s = std::sin(0.1f);
+	KT1_CHECK(std::fabs(fwd.x - c) < 1e-5f && std::fabs(fwd.z - s) < 1e-5f);
+	KT1_CHECK(std::fabs(vel.x - c * c) < 1e-5f && std::fabs(vel.z - c * s) < 1e-5f && pos.x == vel.x);
+	Vec p2{0, 0, 0}, v2{1, 0, 0}, f2{1, 0, 0};
+	TrackStep(T, p2, v2, f2, Vec{10, 0, 0.1f}, 0.1f, 5, 2, false);   // within a turn: face the aim; speed capped at 2
+	KT1_CHECK(std::fabs(std::sqrt(v2.x * v2.x + v2.z * v2.z) - 2) < 1e-5f && v2.z > 0);
+	const Vec lp = LeadPoint(Vec{0, 0, 0}, Vec{10, 0, 0}, Vec{0, 0, 1}, 2);   // two passes, both from the aim point
+	KT1_CHECK(std::fabs(lp.x - 10) < 1e-5f && std::fabs(lp.z - 5.59017f) < 1e-4f);
 }

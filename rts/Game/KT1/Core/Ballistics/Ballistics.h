@@ -191,9 +191,10 @@ constexpr float PI = 3.14159265f;   // DESIGN: the constant
 
 // the signed smallest angle from a to b, radians
 inline float AngleDiff(float a, float b) {
-	float d = std::fmod(b - a, 2 * PI);
-	if (d > PI) d -= 2 * PI;
-	if (d < -PI) d += 2 * PI;
+	float d = b - a;   // wrapped by whole turns, no fmod: the same on every machine (sync)
+	if (!(d == d) || std::fabs(d) > 1e6f) return 0;
+	while (d > PI) d -= 2 * PI;
+	while (d < -PI) d += 2 * PI;
 	return d;
 }
 
@@ -315,29 +316,49 @@ inline std::optional<float> InterceptTime(const Vec& m, const Vec& p, const Vec&
 	return std::nullopt;
 }
 
-// A tracking shot: no gravity; the velocity turns towards the goal by at most turn radians a step, then speeds up by
-// accel to at most maxSpeed. The original's turning code was not read: the at-most-turn rule is PLACEHOLDER until it is.
-inline void TrackStep(Vec& pos, Vec& vel, const Vec& goal, float turn, float accel, float maxSpeed) {
-	const float sp = std::sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z);
-	Vec want{goal.x - pos.x, goal.y - pos.y, goal.z - pos.z};
+// The aim point a tracking shot steers at when it leads its target: the time is the distance over the top speed (per
+// step), first from the shot to the target's aim point, then again from the shot to that first guess; both guesses
+// project from the target's aim point along its velocity (per step).
+inline Vec LeadPoint(const Vec& pos, const Vec& aim, const Vec& tv, float maxSpeed) {
+	if (!(maxSpeed > 0)) return aim;
+	const auto dist = [](const Vec& a, const Vec& b) {
+		const float x = b.x - a.x, y = b.y - a.y, z = b.z - a.z;
+		return std::sqrt(x * x + y * y + z * z);
+	};
+	const float t1 = dist(pos, aim) / maxSpeed;
+	const Vec p1 = Add(aim, Mul(tv, t1));
+	const float t2 = dist(pos, p1) / maxSpeed;
+	return Add(aim, Mul(tv, t2));
+}
+
+// One step of a tracking shot (no gravity), in the original's order: the nose (fwd, unit) turns towards the aim by at
+// most turn radians; the velocity gains fwd times accel; with velocityAlign the velocity is projected onto the nose
+// (the sideways part is lost, not turned); the speed is capped at maxSpeed when it is above zero; the shot moves by the
+// new velocity. turn is the turn rate in degrees a second times pi/180 over the steps in a second.
+inline void TrackStep(const Trig& trig, Vec& pos, Vec& vel, Vec& fwd, const Vec& aim, float turn, float accel,
+		float maxSpeed, bool velocityAlign) {
+	const Vec want{aim.x - pos.x, aim.y - pos.y, aim.z - pos.z};
 	const float wl = std::sqrt(want.x * want.x + want.y * want.y + want.z * want.z);
-	Vec nv = vel;
-	if (sp > 0 && wl > 0) {
-		const Vec u{vel.x / sp, vel.y / sp, vel.z / sp}, w{want.x / wl, want.y / wl, want.z / wl};
-		const float cosA = std::clamp(u.x * w.x + u.y * w.y + u.z * w.z, -1.0f, 1.0f);
-		const float ang = std::acos(cosA);
-		Vec dir = w;
-		if (ang > turn && ang > 1e-6f) {   // rotate u towards w by turn in their plane
-			const Vec perp{w.x - u.x * cosA, w.y - u.y * cosA, w.z - u.z * cosA};
+	if (wl > 0) {
+		const Vec w{want.x / wl, want.y / wl, want.z / wl};
+		const float cosA = std::clamp(fwd.x * w.x + fwd.y * w.y + fwd.z * w.z, -1.0f, 1.0f);
+		const float c = trig.cos(turn);
+		if (cosA >= c) {
+			fwd = w;   // within one step's turn: face the aim
+		} else {       // turn the nose towards w by turn, in their plane
+			const Vec perp{w.x - fwd.x * cosA, w.y - fwd.y * cosA, w.z - fwd.z * cosA};
 			const float pl = std::sqrt(perp.x * perp.x + perp.y * perp.y + perp.z * perp.z);
-			const float c = std::cos(turn), s = std::sin(turn);
-			dir = pl > 1e-9f ? Vec{u.x * c + perp.x / pl * s, u.y * c + perp.y / pl * s, u.z * c + perp.z / pl * s} : u;
+			if (pl > 1e-9f) {
+				const float s = trig.sin(turn);
+				fwd = Vec{fwd.x * c + perp.x / pl * s, fwd.y * c + perp.y / pl * s, fwd.z * c + perp.z / pl * s};
+			}
 		}
-		const float ns = maxSpeed > 0 ? std::min(sp + accel, maxSpeed) : sp + accel;
-		nv = Vec{dir.x * ns, dir.y * ns, dir.z * ns};
 	}
-	pos = Add(pos, Mul(Add(vel, nv), 0.5f));
-	vel = nv;
+	vel = Add(vel, Mul(fwd, accel));
+	if (velocityAlign) vel = Mul(fwd, vel.x * fwd.x + vel.y * fwd.y + vel.z * fwd.z);
+	const float sp = std::sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z);
+	if (maxSpeed > 0 && sp > maxSpeed) vel = Mul(vel, maxSpeed / sp);
+	pos = Add(pos, vel);
 }
 
 } // namespace KT1::Core::Ballistics
