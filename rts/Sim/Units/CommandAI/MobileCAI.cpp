@@ -2345,7 +2345,10 @@ void CMobileCAI::UnloadLand(Command& c)
 			const auto* scmt = dynamic_cast<const CSupComAirMoveType*>(owner->moveType);
 			const bool dropFromAir = (scmt != nullptr && scmt->HoldsLoadHeight());
 			const auto release = [&](CUnit* u) {
-				if (dropFromAir)
+				// any rider still clear of the ground when let go falls to it; DetachUnit would leave it hanging in the
+				// air (owner playtest 2026-12-17: a Commander set down from a transport stayed floating)
+				const float aboveGround = u->pos.y - CGround::GetHeightReal(u->pos.x, u->pos.z);
+				if (dropFromAir || aboveGround > 1.0f)
 					owner->DetachUnitFromAir(u, wantedPos);
 				else
 					owner->DetachUnit(u);
