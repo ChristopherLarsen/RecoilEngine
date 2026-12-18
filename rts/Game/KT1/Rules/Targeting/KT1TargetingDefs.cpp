@@ -4,6 +4,7 @@
 
 #include "KT1TargetingDefs.h"
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
+#include "Game/KT1/Core/Targeting/TerrainBlock.h"   // KT1 hook: HIT-LOF
 
 #include <cctype>
 #include <cstdlib>
@@ -102,6 +103,7 @@ TG::WeaponTargets ReadWeapon(const WeaponDef* wd, const TG::TargetingConfig& cfg
 	w.retarget = Is1(cp, "recheck_target");
 	w.rangeMin = Num(cp, "range_min", 0) * cfg.elmos_per_mu;   // H.mu
 	w.direct = Text(cp, "arc", "") != "high" && !Is1(cp, "steer") && !Is1(cp, "underwater");   // CMB-016, CMB-018 R1
+	w.arc = static_cast<int32_t>(KT1::Core::Targeting::LofArcOf(Text(cp, "arc", "")));   // KT1 hook: HIT-LOF
 	return w;
 }
 
@@ -186,6 +188,7 @@ void FeedEngineStep(const TG::TargetingDefs& defs, const TG::TargetingParams& p,
 		r.notice = p.noticeSteps;
 		r.retarget = w.retarget;
 		r.direct = w.direct;
+		r.arc = w.arc;   // KT1 hook: HIT-LOF
 		r.air = w.reach.air;
 		r.surface = w.reach.surface;
 		r.under = w.reach.under;

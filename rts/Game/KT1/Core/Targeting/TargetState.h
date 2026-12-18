@@ -52,6 +52,7 @@ struct WeaponTargets {
 	bool manualFire = false;       // a manual-fire weapon: its orders are checked against manualReach
 	bool commandGun = false;       // the command gun config's weapon
 	bool direct = false;           // a straight shot meets terrain
+	int32_t arc = 0;               // HIT-LOF: KT1::Core::Targeting::LofArc of customParams.arc
 	bool retarget = false;         // customParams.recheck_target
 	float scanInterval = 0;        // seconds
 	float track = 0;               // customParams.tracking_factor or the default

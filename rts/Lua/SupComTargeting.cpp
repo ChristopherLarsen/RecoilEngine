@@ -7,6 +7,7 @@
 #include "Game/KT1/Core/Targeting/PreferredClass.h"
 #include "Game/KT1/Core/Targeting/OrderFollow.h"
 #include "Game/KT1/Core/Targeting/Blacklist.h"
+#include "Game/KT1/Core/Targeting/TerrainBlock.h"   // KT1 hook: HIT-LOF
 
 #include <algorithm>
 #include <cmath>
@@ -51,6 +52,7 @@ struct WDef {
 	double track = 1.0;
 	bool retarget = false, direct = false;
 	double rangeMin = 0.0;   // elmos
+	int arc = 0;             // KT1 hook: HIT-LOF, KT1::Core::Targeting::LofArc of customParams.arc
 	bool air = false, surface = false, under = false, seafloor = false, above = false, below = false, noGround = false;
 };
 
@@ -161,19 +163,29 @@ bool LayerOK(const WDef& w, const CUnit* t) {
 	return (!w.below && w.surface);
 }
 
-bool LineClear(const CUnit* u, const CUnit* t) {
-	const double ux = u->midPos.x, uy = u->midPos.y, uz = u->midPos.z;
-	const double tx = t->midPos.x, ty = t->midPos.y, tz = t->midPos.z;
-	const double dx = tx - ux, dz = tz - uz;
-	const int n = (int)std::floor(std::sqrt(dx * dx + dz * dz) / 8.0);
-	for (int i = 1; i <= n - 1; i++) {
-		const double k = (double)i / (double)n;
-		const float gx = (float)(ux + dx * k);
-		const float gz = (float)(uz + dz * k);
-		if ((double)CGround::GetHeightReal(gx, gz, true) > uy + (ty - uy) * k + 1.0)
-			return false;
+// KT1 hook: HIT-LOF. The original's terrain line of fire (Game/KT1/Core/Targeting/TerrainBlock.h): from the shooter's
+// position raised by its SizeZ x 2 (customParams.lof_rise, elmos, from the game's HIT-VOL data; without it DESIGN: twice
+// the def's collision volume depth) to the target's position raised by a quarter map unit, straight or along the weapon's
+// arc. The rise is read once per unit def.
+std::vector<float> lofRise;   // by unit def id; < 0 not read yet
+float LofRise(const UnitDef* ud) {
+	if (ud->id >= (int)lofRise.size())
+		lofRise.resize(ud->id + 1, -1.0f);
+	float& r = lofRise[ud->id];
+	if (r < 0.0f) {
+		const auto it = ud->customParams.find("lof_rise");
+		r = (it != ud->customParams.end()) ? std::max(0.0f, (float)std::atof(it->second.c_str()))
+			: KT1::Core::Targeting::LOF_RISE_PER_SIZE_Z * ud->collisionVolume.GetScale(2);
 	}
-	return true;
+	return r;
+}
+
+bool LineClear(const CUnit* u, const CUnit* t, const WDef& w) {
+	constexpr float ELMOS_PER_MU = 8.0f;   // REQ OUT-0001: elmos a map unit
+	const auto arc = static_cast<KT1::Core::Targeting::LofArc>(w.arc);
+	return !KT1::Core::Targeting::TerrainBlocks(u->IsInAir(), u->pos, LofRise(u->unitDef), t->pos,
+		KT1::Core::Targeting::LOF_END_RISE_MU * ELMOS_PER_MU, arc,
+		[](const float3& a, const float3& b) { return CGround::LineGroundCol(a, b, true) >= 0.0f; });
 }
 
 bool Arriving(const CUnit* t) {
@@ -231,7 +243,7 @@ bool Acceptable(const CUnit* u, const WDef& w, int tid, bool noLine, bool& faile
 	failed = true;
 	if (!LayerOK(w, t))
 		return false;
-	if (noLine || !w.direct || LineClear(u, t)) {
+	if (noLine || LineClear(u, t, w)) {   // KT1 hook: HIT-LOF, every weapon by its arc (was: direct weapons only)
 		failed = false;
 		return true;
 	}
@@ -490,7 +502,7 @@ void Visit(int uid, int f) {
 			FireIntoGround(wp, g, attack);   // CMB-016 R2
 		const double range = wp->range;
 		if (g.target >= 0) {
-			const bool ok = Acceptable(u, w, g.target, (f + uid) % 15 != 0, failed);
+			const bool ok = Acceptable(u, w, g.target, (f + uid) % 15 != 0 || !w.direct, failed);   // KT1 hook: HIT-LOF, a held target keeps the direct-only recheck
 			if (!ok || HDist(u, U(g.target)) > range * w.track) {   // R3, R5
 				if (failed) {   // skip memory
 					const int untilF = f + skipFrames;
@@ -621,6 +633,7 @@ void InitImpl(int m, double ins, int skip, bool over) {
 	inset = ins; skipFrames = skip; overkill = over;
 	Reset();
 	wdefs.assign(weaponDefHandler->NumWeaponDefs() + 1, WDef());
+	lofRise.clear();   // KT1 hook: HIT-LOF
 	ranks.assign(wdefs.size(), {});
 	mode = m;
 }
@@ -741,6 +754,7 @@ int InitL(lua_State* L) {
 		w.rangeMin = GetNumField(L, t, "range_min", 0.0);
 		w.retarget = GetBoolField(L, t, "retarget");
 		w.direct = GetBoolField(L, t, "direct");
+		w.arc = (int)GetNumField(L, t, "arc", 0);   // KT1 hook: HIT-LOF
 		w.air = GetBoolField(L, t, "air");
 		w.surface = GetBoolField(L, t, "surface");
 		w.under = GetBoolField(L, t, "under");
@@ -871,6 +885,7 @@ void SupComTargeting::SetWeapon(int wd, const WeaponRules& r) {
 	w.notice = std::max(0, r.notice);
 	w.track = r.track; w.rangeMin = r.rangeMin;
 	w.retarget = r.retarget; w.direct = r.direct;
+	w.arc = r.arc;   // KT1 hook: HIT-LOF
 	w.air = r.air; w.surface = r.surface; w.under = r.under; w.seafloor = r.seafloor;
 	w.above = r.above; w.below = r.below; w.noGround = r.noGround;
 }
@@ -1041,8 +1056,8 @@ void SupComTargeting::PushSyncedCtrl(lua_State* L)
 
 namespace {
 namespace SIO = HAPFS::StateIO;   // qualified: the file's own Lua Get(lua_State*) would win an unqualified lookup
-constexpr std::uint32_t TARGETING_STATE_VERSION = 7;   // 7: Gun.black, 06-066
-constexpr std::uint32_t TARGETING_STATE_VERSION_UNUSED_PREV = 6;   // DESIGN: bump when SaveState writes something else
+constexpr std::uint32_t TARGETING_STATE_VERSION = 8;   // 8: WDef.arc, HIT-LOF; 7: Gun.black, 06-066
+constexpr std::uint32_t TARGETING_STATE_VERSION_UNUSED_PREV = 7;   // DESIGN: bump when SaveState writes something else
 
 void PutGun(std::ostream& os, const Gun& g) {
 	SIO::Put(os, g.n); SIO::Put(os, g.wd); SIO::Put(os, g.target); SIO::Put(os, g.nextScan); SIO::Put(os, g.nextBetter); SIO::Put(os, g.reg);
@@ -1053,11 +1068,11 @@ void GetGun(std::istream& is, Gun& g) {
 	SIO::Get(is, g.groundOff); SIO::Get(is, g.avoid0); SIO::GetVec(is, g.skip); SIO::Get(is, g.hasSkip); SIO::Get(is, g.skipEnd); SIO::Get(is, g.noticing); SIO::Get(is, g.misses); SIO::Get(is, g.snipe); SIO::Get(is, g.pref); SIO::GetVec(is, g.own); SIO::GetVec(is, g.black);
 }
 void PutWDef(std::ostream& os, const WDef& w) {
-	SIO::Put(os, w.used); SIO::Put(os, w.scan); SIO::Put(os, w.notice); SIO::Put(os, w.track); SIO::Put(os, w.retarget); SIO::Put(os, w.direct); SIO::Put(os, w.rangeMin);
+	SIO::Put(os, w.used); SIO::Put(os, w.scan); SIO::Put(os, w.notice); SIO::Put(os, w.track); SIO::Put(os, w.retarget); SIO::Put(os, w.direct); SIO::Put(os, w.rangeMin); SIO::Put(os, w.arc);
 	SIO::Put(os, w.air); SIO::Put(os, w.surface); SIO::Put(os, w.under); SIO::Put(os, w.seafloor); SIO::Put(os, w.above); SIO::Put(os, w.below); SIO::Put(os, w.noGround);
 }
 void GetWDef(std::istream& is, WDef& w) {
-	SIO::Get(is, w.used); SIO::Get(is, w.scan); SIO::Get(is, w.notice); SIO::Get(is, w.track); SIO::Get(is, w.retarget); SIO::Get(is, w.direct); SIO::Get(is, w.rangeMin);
+	SIO::Get(is, w.used); SIO::Get(is, w.scan); SIO::Get(is, w.notice); SIO::Get(is, w.track); SIO::Get(is, w.retarget); SIO::Get(is, w.direct); SIO::Get(is, w.rangeMin); SIO::Get(is, w.arc);
 	SIO::Get(is, w.air); SIO::Get(is, w.surface); SIO::Get(is, w.under); SIO::Get(is, w.seafloor); SIO::Get(is, w.above); SIO::Get(is, w.below); SIO::Get(is, w.noGround);
 }
 // a count read from a save: refused above the limit (a corrupt save stops with a content error, not an allocation failure)
