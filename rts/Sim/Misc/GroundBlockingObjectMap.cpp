@@ -3,6 +3,7 @@
 #include <cassert>
 
 #include "GroundBlockingObjectMap.h"
+#include "Game/KT1/Host/Field.h" // KT1 hook: movement field
 #include "GlobalConstants.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
@@ -144,7 +145,8 @@ void CGroundBlockingObjectMap::RemoveGroundBlockingObject(CSolidObject* object)
 				// may need to be removed from ground map
 			}
 
-			CellErase(z * mapDims.mapx + x, object);
+			const unsigned sqr = z * mapDims.mapx + x;
+			if (CellErase(sqr, object) && GetArrCell(sqr).Empty()) KT1::field.Vacated(sqr); // KT1 hook: movement field
 		}
 	}
 
@@ -286,6 +288,7 @@ bool CGroundBlockingObjectMap::CellInsertUnique(unsigned int sqr, CSolidObject* 
 	ArrCell& ac = GetArrCell(sqr);
 	VecCell* vc = nullptr;
 
+	KT1::field.Insert(sqr, o->immobile); // KT1 hook: movement field
 	if (ac.Contains(o))
 		return false;
 	if (ac.Insert(o))

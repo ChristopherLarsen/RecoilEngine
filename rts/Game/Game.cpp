@@ -93,6 +93,7 @@
 #include "Sim/Misc/YardmapStatusEffectsMap.h"
 #include "Sim/Misc/GeometricObjects.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
+#include "Game/KT1/Host/Field.h" // KT1 hook: movement field
 #include "Sim/Misc/BuildingMaskMap.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/ModInfo.h"
@@ -161,6 +162,7 @@
 
 #undef CreateDirectory
 
+CONFIG(int, KT1FieldProbe).defaultValue(1).minimumValue(0).maximumValue(1).description("Compact movement and path occupancy broad phase");
 CONFIG(bool, GameEndOnConnectionLoss).defaultValue(true);
 // CONFIG(bool, LuaCollectGarbageOnSimFrame).defaultValue(true);
 
@@ -606,6 +608,8 @@ void CGame::LoadMap(const std::string& mapFileName)
 		buildingMaskMap.Init(mapDims.hmapx * mapDims.hmapy);
 
 		groundBlockingObjectMap.Init(mapDims.mapSquares);
+		if (configHandler->GetInt("KT1FieldProbe")) KT1::field.Reset(mapDims.mapx, mapDims.mapy); // KT1 hook: movement field
+		LOG("[KT1Field] enabled=%d", int(KT1::field.Active()));
 		yardmapStatusEffectsMap.InitNewYardmapStatusEffectsMap();
 	}
 
@@ -1140,6 +1144,7 @@ void CGame::KillSimulation()
 	smoothGround.Kill();
 
 	groundBlockingObjectMap.Kill();
+	KT1::field.Reset(); // KT1 hook: movement field
 	buildingMaskMap.Kill();
 
 	CLosHandler::KillStatic(gu->globalReload);
@@ -1819,7 +1824,7 @@ void CGame::StartPlaying()
 
 static const char* const tracingSimFrameName = "SimFrame";
 
-CONFIG(int, KT1PatrolProbe).defaultValue(0).minimumValue(0).maximumValue(15).description("KT1 trials: 1 bounded queue reads, 2 sensor presence lookup, 4 local speed 2 one step per draw with 3D worker, add 8 to bound the local server lead");
+CONFIG(int, KT1PatrolProbe).defaultValue(3).minimumValue(0).maximumValue(15).description("KT1 trials: 1 bounded queue reads, 2 sensor presence lookup, 4 local speed 2 one step per draw with 3D worker, add 8 to bound the local server lead");
 CONFIG(int, KT1MoveGroup).defaultValue(1).minimumValue(1).maximumValue(64).description("Experimental movement job group size. One preserves the default scheduler.");
 CONFIG(bool, KT1StepProfile).defaultValue(false).description("Record per-step wall times and logical path lane costs.");
 

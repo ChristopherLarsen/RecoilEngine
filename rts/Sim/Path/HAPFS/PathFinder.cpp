@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/Move/NodeTerrain.h"
 #include <optional>
 #include "Sim/Misc/GroundBlockingObjectMap.h"
+#include "Game/KT1/Host/Field.h" // KT1 hook: movement field
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/MoveMath/SupComPathFast.h"
 #include "System/Config/ConfigHandler.h"
@@ -30,7 +31,7 @@
 
 // #include "Game/SelectedUnitsHandler.h"
 
-CONFIG(int, KT1PathProbe).defaultValue(0).minimumValue(0).maximumValue(255).description("KT1 experiments: 1 empty point steps, 2 structure gap filter, 4 known vision cells, 8 ground mover fast cast, 16 search-local collision origin, 32 exact dry ground, 64 search-local terrain, 128 lazy traffic checks");
+CONFIG(int, KT1PathProbe).defaultValue(79).minimumValue(0).maximumValue(255).description("KT1 experiments: 1 empty point steps, 2 structure gap filter, 4 known vision cells, 8 ground mover fast cast, 16 search-local collision origin, 32 exact dry ground, 64 search-local terrain, 128 lazy traffic checks");
 
 namespace HAPFS {
 static bool pointProbe = false;
@@ -285,7 +286,10 @@ void CPathFinder::TestNeighborSquares(
 	const bool limited = !pfDef.skipSubSearches && bounds.Applies(pfDef.wsStartPos.x, pfDef.wsStartPos.z, span);
 
 	const bool point = pointProbe && moveDef.xsizeh == 0 && moveDef.xsizeHi == 0 && moveDef.zsizeh == 0 && moveDef.zsizeHi == 0;
-	const auto empty = [](int x, int z) { return groundBlockingObjectMap.GetCellUnsafeConst(z * mapDims.mapx + x).empty(); };
+	const auto empty = [](int x, int z) { // KT1 hook: movement field
+		const unsigned i = z * mapDims.mapx + x;
+		return KT1::field.Active() ? KT1::field.Empty(i) : groundBlockingObjectMap.GetCellUnsafeConst(i).empty();
+	};
 
 	// precompute structure-blocked state and speedmod for all neighbors
 	for (SquareState& sqState: ngbStates) {
@@ -307,8 +311,10 @@ void CPathFinder::TestNeighborSquares(
 
 		// IsBlockedNoSpeedModCheck; very expensive call but with a ~20% (?) chance of early-out
 		// KT1 hook: skip only collision setup on proven empty point steps.
-		const bool clear = point && KT1::Core::Move::ClearPointStep(squarePos.x, squarePos.y, ngbSquareCoors.x, ngbSquareCoors.y,
-			empty, [thread] { gs->GetMtTempNum(thread); });
+		const bool clearBox = !point && pointProbe && KT1::field.Active() && KT1::field.Clear(squarePos.x, squarePos.y, ngbSquareCoors.x, ngbSquareCoors.y, moveDef);
+		if (clearBox) gs->GetMtTempNum(thread); // KT1 hook: keep the stock query stamp for an empty footprint
+		const bool clear = clearBox || (point && KT1::Core::Move::ClearPointStep(squarePos.x, squarePos.y, ngbSquareCoors.x, ngbSquareCoors.y,
+			empty, [thread] { gs->GetMtTempNum(thread); }));
 		sqState.blockMask = clear ? CMoveMath::BlockType(MMBT::BLOCK_NONE) : CMoveMath::IsBlockedNoSpeedModCheckDiff(moveDef, squarePos, ngbSquareCoors, owner, thread, origin);
 		if (sqState.blockMask & MMBT::BLOCK_STRUCTURE) {
 			blockStates.nodeMask[ngbSquareIdx] |= PATHOPT_CLOSED;

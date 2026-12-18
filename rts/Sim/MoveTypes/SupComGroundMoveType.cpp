@@ -53,6 +53,7 @@
 #include "System/Log/ILog.h"
 #include "SupComPushCap.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
+#include "Game/KT1/Host/Field.h" // KT1 hook: movement field
 
 #include "System/Misc/TracyDefs.h"
 
@@ -3921,6 +3922,7 @@ bool CSupComGroundMoveType::StructureGapAt(const float3& p, float3& at, float3& 
 		if (filter) {
 			if (px < 0 || pz < 0 || px >= mapDims.mapx || pz >= mapDims.mapy)
 				return false;
+			if (KT1::field.Active() && !KT1::field.PossibleWall(px, pz, maxOpen, axis == 0)) continue; // KT1 hook: movement field
 			if (!(axis == 0 ? possibleWall(px, mapDims.mapx, pz, mapDims.mapy) : possibleWall(pz * mapDims.mapx, 1, px, mapDims.mapx)))
 				continue;
 		}

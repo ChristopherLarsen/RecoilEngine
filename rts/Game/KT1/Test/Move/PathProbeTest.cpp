@@ -2,6 +2,53 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Move/Arrival.h"
 #include "Game/KT1/Core/Move/PathProbe.h"
+#include "Game/KT1/Core/Move/Field.h"
+#include <vector>
+
+KT1_CASE("PATHPROBE-FIELD", "occupancy, overlapped cells, both wall axes, asymmetric extents and edge clipping") {
+	KT1::Core::Move::Field index;
+	struct Foot { int xsizeh, zsizeh, xsizeHi, zsizeHi; };
+	unsigned rng=23;
+	auto random = [&](int n) { rng=rng*1664525u+1013904223u; return int((rng>>8)%n); };
+	for (int w: {1, 15, 63, 64, 65, 131}) {
+		const int h=w+6;
+		index.Reset(w,h);
+		std::vector<unsigned> count(w*h), walls(w*h);
+		for (int k=0; k<20000; ++k) {
+			const int i=random(w*h);
+			if (count[i] && random(3)) {
+				if (--count[i]==0) { walls[i]=0; index.Vacated(i); }
+			} else {
+				const bool wall=random(5)==0;
+				++count[i];
+				walls[i]+=wall;
+				index.Insert(i,wall);
+			}
+			KT1_CHECK(index.Empty(i)==(count[i]==0));
+			const int x=random(w), z=random(h), d=1+random(8);
+			for (bool column: {false,true}) {
+				bool possible=false;
+				for (int a=-d; a<=d; ++a) {
+					const int px=x+(column?0:a), pz=z+(column?a:0);
+					if (px>=0 && pz>=0 && px<w && pz<h) possible |= walls[pz*w+px]!=0;
+				}
+				KT1_CHECK(!possible || index.PossibleWall(x,z,d,column));
+			}
+			const int nx=std::clamp(x+random(5)-2,0,w-1), nz=std::clamp(z+random(5)-2,0,h-1);
+			Foot f{random(3),random(3),random(3),random(3)};
+			bool clear=true;
+			for (int pass=0;pass<2; ++pass) {
+				const int cx=pass?nx:(x+nx)/2, cz=pass?nz:(z+nz)/2;
+				for (int a=std::max(0,cx-f.xsizeh);a<=std::min(w-1,cx+f.xsizeHi);++a)
+					for (int b=std::max(0,cz-f.zsizeh);b<=std::min(h-1,cz+f.zsizeHi);++b)
+						clear &= count[b*w+a]==0;
+			}
+			KT1_CHECK(clear || !index.Clear(x,z,nx,nz,f));
+		}
+		index.Reset();
+		KT1_CHECK(!index.Active());
+	}
+}
 
 KT1_CASE("PATHPROBE-WALL", "exhaustive nine-cell openings, asymmetric walls, terrain, edges and ignored immobiles") {
 	using namespace KT1::Core::Move;
