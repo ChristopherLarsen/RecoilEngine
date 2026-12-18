@@ -147,9 +147,10 @@ struct ExitCorrection {
 	bool naval = false;
 	Num lateral = 0;   // map units: the build point's offset along the factory's side axis
 	int32_t sizeZ = 0; // the built unit's footprint depth, squares
+	bool fly = false;  // the built unit flies: no side point (T36 launch leg is its exit; R3d side hop made a redundant loop)
 };
 
-// air and naval units: R3d's side point (the world point of the exit point nearest the first rally point); false: none
+// naval and land units (never aircraft): R3d's side point (the world point of the exit point nearest the first rally point); false: none
 bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points, const RallyOrder& first, Num& x, Num& z);
 bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points, const RallyOrder& first,
                const ExitCorrection& correction, Num& x, Num& z);

@@ -119,3 +119,30 @@ KT1_CASE("ROLLOFF-SPIN-OWN", "DS-000171: a product's own turn (ForcedBuildSpin) 
 	g.first = &guard;
 	KT1_CHECK_EQ(BuildSpin(g), static_cast<Num>(0));       // a rally on a unit picks no exit point
 }
+
+namespace {
+const std::vector<ExitPoint> PAD = {{-3, 4}, {3, 4}};
+}
+
+KT1_CASE("ROLLOFF-AIR-NO-SIDE", "#5: an aircraft gets no R3d side point at any facing, near rally or far; its exit is the T36 launch leg") {
+	const RallyOrder rallies[2] = {At(1000, 1150), At(1000, 4000)};   // near (inside LAUNCH_NEAR) and far
+	for (int32_t facing = 0; facing < 4; ++facing) {
+		for (const RallyOrder& r: rallies) {
+			ExitCorrection air;
+			air.fly = true;
+			Num x = -1, z = -1;
+			KT1_CHECK(!SidePoint(1000, 1000, facing, PAD, r, air, x, z));
+			KT1_CHECK_EQ(x, static_cast<Num>(-1));
+			ExitCorrection ground;   // control: the same pad, facing and rally still give a land unit its side point
+			KT1_CHECK(SidePoint(1000, 1000, facing, PAD, r, ground, x, z));
+		}
+	}
+}
+
+KT1_CASE("ROLLOFF-AIR-NAVAL-FAC", "#5: an aircraft from a naval factory (naval correction off, fly on) also gets no side point") {
+	ExitCorrection c;
+	c.fly = true;
+	c.sizeZ = 6;
+	Num x = 0, z = 0;
+	KT1_CHECK(!SidePoint(1000, 1000, 0, NAVAL, At(1000, -3000), c, x, z));
+}

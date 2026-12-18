@@ -174,7 +174,7 @@ bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points
 
 bool SidePoint(Num fx, Num fz, int32_t facing, std::span<const ExitPoint> points, const RallyOrder& first,
                const ExitCorrection& correction, Num& x, Num& z) {
-	if (points.empty() || !first.point) return false;
+	if (correction.fly || points.empty() || !first.point) return false;
 	Num f1 = 0, f2 = 1;
 	Forward(facing, f1, f2);
 	const Num sx = f2, sz = -f1;

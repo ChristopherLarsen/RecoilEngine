@@ -195,6 +195,7 @@ void Rally::FromFactory(int32_t id, int32_t facId) {
 	const std::vector<RA::ExitPoint> points = ExitPoints(*fac);
 	RA::ExitCorrection roll;
 	roll.sizeZ = u->unitDef->zsize;
+	roll.fly = u->unitDef->canfly;
 	const auto& cp = fac->unitDef->customParams;
 	const auto code = cp.find("eco_code");
 	roll.naval = code != cp.end() && Has(code->second, "FAC-NAV") && !u->unitDef->canfly;
