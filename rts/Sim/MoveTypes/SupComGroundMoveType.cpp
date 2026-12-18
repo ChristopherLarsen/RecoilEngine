@@ -180,6 +180,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(coverCross),
 	CR_MEMBER(coverCrossOk),
 	CR_MEMBER(coverHolding),
+	CR_MEMBER(coverRecheckFrame),
 	CR_MEMBER(scDetourGoal),
 	CR_MEMBER(scDetourSide),
 	CR_MEMBER(scDetourNear),
@@ -372,6 +373,7 @@ static constexpr float COVER_NEAR = 2.0f * SQUARE_SIZE;           // DESIGN: a s
 static constexpr float COVER_LANE_REACH = 8.0f * SQUARE_SIZE;     // DESIGN: standing units with centres this near the goal can close a lane
 static constexpr float COVER_LANE_SHIFT = 1.0f * SQUARE_SIZE;     // DESIGN: a lane may pass this far across itself from the goal (the goal-cell rest point)
 static constexpr float COVER_CLEARANCE = 1.0f * SQUARE_SIZE;      // PARITY G0-PTHSLIDE [crowd_on_goal] crossing_clearance 1.0 cell
+static constexpr int COVER_RECHECK_FRAMES = 15;   // DESIGN: how often a mover in contact near its goal looks at it again
 static constexpr float COVER_CONTACT_REACH = 8.0f * SQUARE_SIZE;  // DESIGN: a contact this near the goal is the first contact with its crowd
 static constexpr float COVER_CROSS_CLEAR = 0.5f * SQUARE_SIZE;    // DESIGN: the stop beyond the crowd keeps this clear of its footprints
 static constexpr float COVER_CROSS_RADIUS = 0.5f * SQUARE_SIZE;   // DESIGN: the arrival radius at that stop
@@ -599,6 +601,7 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 void CSupComGroundMoveType::ResetForNewOrder()
 {
 	scBraking = false;
+	coverRecheckFrame = -1;
 	scStopNow = false;
 	backTurn = false;   // the previous goal's three-point turn cannot veto a new straight reverse
 	scBlockedFrames = 0;
@@ -2107,9 +2110,23 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 // outside it (the stock arrival, from the move update's flag; no early-arrival hold)
 void CSupComGroundMoveType::CoveredStopOnContact()
 {
-	if (coveredGoal != COVERED_STOP || progressState != Active || pathingArrived || pathingFailed)
+	if (progressState != Active || pathingArrived || pathingFailed)
 		return;
 	if (supcomStandingContact.SqLength2D() <= 0.0f || owner->pos.SqDistance2D(goalPos) > Square(COVER_CONTACT_REACH))
+		return;
+	// L20180 (parity: faf-re CAiPathNavigator, a goal whose cells cannot be occupied ends the move): a goal classified when the
+	// order was given is looked at again while the mover touches standing units near it, since units sent there together
+	// arrive and stand after the order (one sat 13 elmos short with its move still queued). Only a covered goal with no
+	// lane ends the move here; an open lane leaves the ordinary arrival (no crossing is started mid-move)
+	if (coveredGoal == COVERED_NONE && (coverRecheckFrame < 0 || gs->frameNum - coverRecheckFrame >= COVER_RECHECK_FRAMES)) {
+		coverRecheckFrame = gs->frameNum;
+		ClassifyCoveredGoal(goalPos);
+		if (coveredGoal != COVERED_STOP) {
+			coveredGoal = COVERED_NONE;
+			coverCrossOk = false;
+		}
+	}
+	if (coveredGoal != COVERED_STOP)
 		return;
 
 	pathingArrived = true;
