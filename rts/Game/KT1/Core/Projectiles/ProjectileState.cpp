@@ -3,6 +3,7 @@
 // order of every float operation is the Lua's.
 
 #include "Game/KT1/Core/Projectiles/ProjectileState.h"
+#include "Game/KT1/Core/Ballistics/Ballistics.h"
 
 namespace KT1::Core::Projectiles {
 
@@ -143,39 +144,41 @@ void ProjectileState::LeadStraight(int32_t pro, World& world) {
 	world.SetShotVelocity(pro, V3{d.x / n * v, d.y / n * v, d.z / n * v});
 }
 
-// the high-arc launch (CMB-014 v2 R2, R3)
+// the high-arc launch: the original's arc solve, high root, at the weapon's speed (reduced at short range), led by
+// iterating the flight time, then jittered in pitch and heading (PARITY:BAL-ARC, BAL-MV, BAL-LEAD, BAL-FR)
 ShellLog ProjectileState::HighShell(int32_t pro, Flight& f, const Spec& w, const V3& p, World& world) {
+	namespace B = KT1::Core::Ballistics;
 	ShellLog log;
 	const std::optional<V3> target = TargetPos(f, nullptr, world);
 	if (!target) return log;
-	V3 a = *target, tv;
-	const float g = values.shellGravity, th = values.highArc;
-	if (f.unit != NONE && w.lead && world.UnitVelocity(f.unit, tv)) {   // CMB-021 v1 R2
-		a = ShellLead(tv, p.x, p.z, a, [&](float R, float& steps) {
-			steps = R / (std::sqrt(R * g / trig.sin(2 * th)) * trig.cos(th));   // DESIGN: the Lua formula's constant
-			return true;
-		});
-	}
-	if (w.spread > 0) {
-		const float r1 = world.Random();
-		const float r2 = world.Random();
-		const SpreadResult s = Spread(p.x, p.z, a.x, a.z, w.spread, r1, r2);
-		a.x = s.ax;
-		a.z = s.az;
+	V3 tv;
+	const bool moving = f.unit != NONE && w.lead && world.UnitVelocity(f.unit, tv);
+	const float g = values.shellGravity;
+	const B::Trig bt{trig.sin, trig.cos, trig.atan};
+	constexpr int32_t LEAD_ROUNDS = 10;   // PARITY:BAL-LEAD
+	constexpr float LEAD_TOL = 3;         // PARITY:BAL-LEAD: 0.1 s, three of our 30 Hz steps
+	const B::Aim aim = B::AimShell(bt, B::Vec{p.x, p.y, p.z}, B::Vec{target->x, target->y, target->z},
+		moving ? B::Vec{tv.x, tv.y, tv.z} : B::Vec{}, w.speed, w.reduceDist, g, true, moving, LEAD_ROUNDS, LEAD_TOL);
+	if (!aim.ok) return log;
+	float pitch = aim.pitch, dh = 0;   // dh: the heading jitter, turned onto (hx, hz) with the synced trig
+	if (w.randomness > 0) {
+		B::Gauss gauss;
+		const B::Jitter j = B::FiringJitter(gauss, [&] { return world.Random(); }, pitch, 0, w.randomness);
+		pitch = j.pitch;
+		dh = j.heading;
 		log.spread = true;
-		log.along = s.along;
-		log.across = s.across;
 	}
-	const Launch l = HighArc(trig, p.x, p.z, a.x, a.z, g, th);
+	const float c = trig.cos(dh), sn = trig.sin(dh);
+	const B::Vec v = B::LaunchVelocity(bt, aim.speed, pitch, aim.hx * c + aim.hz * sn, aim.hz * c - aim.hx * sn);
 	world.SetShotGravity(pro, -g);
 	f.extraG = g - w.gravity;   // the engine moves shells with the weapon's own gravity; the rest is made up each step
-	world.SetShotVelocity(pro, l.vel);
+	world.SetShotVelocity(pro, V3{v.x, v.y, v.z});
 	log.made = true;
-	log.v = l.v;
-	log.R = l.R;
+	log.v = aim.speed;
+	log.R = B::Len2D(aim.point.x - p.x, aim.point.z - p.z);
 	log.from = p;
-	log.aimX = a.x;
-	log.aimZ = a.z;
+	log.aimX = aim.point.x;
+	log.aimZ = aim.point.z;
 	return log;
 }
 

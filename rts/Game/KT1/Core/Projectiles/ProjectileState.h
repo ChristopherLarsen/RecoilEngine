@@ -36,6 +36,8 @@ struct Spec {
 	float turn = 0;                // radians a step
 	float spread = 0;              // elmos
 	float speed = 0;               // elmos a step
+	float reduceDist = 0;          // elmos: below it a high shell's speed falls with sqrt(d / reduce) (PARITY:BAL-MV)
+	float randomness = 0;          // degrees: the Gaussian pitch and heading jitter of a high shell (PARITY:BAL-FR)
 	float groundSpread = NONE, groundMargin = NONE;   // < 0: the values'
 	float gravity = 0;             // the weapon def's own (elmos a step squared)
 	float vary = 0;                // each shot's speed and heading differ by up to this share
