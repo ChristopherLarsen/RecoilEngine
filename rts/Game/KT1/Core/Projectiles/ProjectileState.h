@@ -168,7 +168,6 @@ public:
 private:
 	void Refresh(int32_t unit, World& world);
 	void EndPass(int32_t pro, World& world);
-	std::vector<int32_t> Corridor(int32_t pro, int32_t owner, int32_t target, World& world);
 	std::optional<V3> GroundPoint(const Spec& w, const Flight& f, World& world);
 	std::optional<V3> TargetPos(const Flight& f, const V3* from, World& world);
 	void LeadLow(int32_t pro, const Spec& w, World& world);

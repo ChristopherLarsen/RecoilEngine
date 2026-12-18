@@ -21,6 +21,8 @@
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
+#include "Game/KT1/Core/Projectiles/HitBox.h" // KT1 hook: HIT-BOX
+#include "Game/KT1/Rules/Projectiles/HitLand.h" // KT1 hook: HIT-LAND-BUILD
 #include "Game/KT1/Core/Carry/Attachment.h"
 #include "Scripts/NullUnitScript.h"
 #include "Scripts/UnitScriptFactory.h"
@@ -276,7 +278,7 @@ void CUnit::PreInit(const UnitLoadParams& params)
 	Move(params.pos.cClampInMap(), false);
 
 	UpdateDirVectors(!upright && IsOnGround(), false, 0.0f);
-	SetMidAndAimPos(model->relMidPos, model->relMidPos, true);
+	SetMidAndAimPos(KT1::Core::Projectiles::HitMid(model->relMidPos, unitDef->customParams), KT1::Core::Projectiles::HitMid(model->relMidPos, unitDef->customParams), true); // KT1 hook: HIT-BOX
 	SetRadiusAndHeight(model);
 	UpdateMidAndAimPos();
 
@@ -292,6 +294,7 @@ void CUnit::PreInit(const UnitLoadParams& params)
 	footprint = int2(unitDef->xsize, unitDef->zsize);
 
 	beingBuilt = params.beingBuilt;
+	KT1::HitLand::OnBuildState(this, false, beingBuilt); // KT1 hook: HIT-LAND-BUILD
 	mass = (beingBuilt)? mass: unitDef->mass;
 	crushResistance = unitDef->crushResistance;
 	power = unitDef->power;
@@ -454,6 +457,7 @@ void CUnit::FinishedBuilding(bool postInit)
 	if (!beingBuilt && !postInit)
 		return;
 
+	const bool wasBeingBuilt = beingBuilt; // KT1 hook: HIT-LAND-BUILD
 	beingBuilt = false;
 	buildProgress = 1.0f;
 	mass = unitDef->mass;
@@ -466,6 +470,7 @@ void CUnit::FinishedBuilding(bool postInit)
 	if (isDead) // Lua can kill a freshy spawned unit in UnitCreated
 		return;
 
+	KT1::HitLand::OnBuildState(this, wasBeingBuilt, false); // KT1 hook: HIT-LAND-BUILD
 	ChangeLos(realLosRadius, realAirLosRadius);
 
 	if (unitDef->activateWhenBuilt)
@@ -2136,6 +2141,7 @@ void CUnit::TurnIntoNanoframe()
 		return;
 
 	beingBuilt = true;
+	KT1::HitLand::OnBuildState(this, false, true); // KT1 hook: HIT-LAND-BUILD
 	SetStorage(0.0f);
 
 	// make sure neighbor extractors update

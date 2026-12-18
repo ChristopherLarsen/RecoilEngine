@@ -2,6 +2,7 @@
 
 
 #include "StrafeAirMoveType.h"
+#include "Game/KT1/Rules/Projectiles/HitLand.h" // KT1 hook: HIT-LAND
 #include "Game/Players/Player.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
@@ -1205,6 +1206,8 @@ void CStrafeAirMoveType::SetState(AAirMoveType::AircraftState newState)
 	if (newState == aircraftState)
 		return;
 
+	const bool wasLanded = (aircraftState == AIRCRAFT_LANDED); // KT1 hook: HIT-LAND
+
 	// make sure we only go into takeoff mode when landed
 	if (aircraftState == AIRCRAFT_LANDED) {
 		//assert(newState == AIRCRAFT_TAKEOFF);
@@ -1212,6 +1215,7 @@ void CStrafeAirMoveType::SetState(AAirMoveType::AircraftState newState)
 	} else {
 		aircraftState = newState;
 	}
+	KT1::HitLand::OnAircraftState(owner, wasLanded, aircraftState == AIRCRAFT_LANDED); // KT1 hook: HIT-LAND
 
 	owner->UpdatePhysicalStateBit(CSolidObject::PSTATE_BIT_MOVING, (aircraftState != AIRCRAFT_LANDED));
 	owner->useAirLos = (aircraftState != AIRCRAFT_LANDED);

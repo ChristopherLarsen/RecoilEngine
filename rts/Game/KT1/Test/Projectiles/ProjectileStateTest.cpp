@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Projectiles core cases (LUA-FREE S22): cmb_projectiles.lua's call-ins: the pass corridor's counts, the draws, the
-// steering and the saved state.
+// KT1 Projectiles core cases (LUA-FREE S22): cmb_projectiles.lua's call-ins: the target pins (the pass corridor is gone,
+// HIT-CORR), the draws, the steering and the saved state.
 
 #include <cmath>
 #include <map>
@@ -119,26 +119,35 @@ KT1_CASE("PRJ-LOAD-DRAW", "01-039: loaded effects retain balanced renderer creat
 	KT1_CHECK(live.count == 1 && retiring.count == 0 && newEffect.count == 1 && shortLived.count == 0);
 }
 
-KT1_CASE("PRJ-CORRIDOR", "CMB-016 v2 R1: units on the line do not collide while the shot lives; a pinned target does; the flag comes back") {
+KT1_CASE("HIT-CORR-ENEMY", "owner 2026-12-18, PARITY:faf-re projectile vs unit: an enemy on the shot's path keeps colliding; no unit is made to pass") {
 	ProjectileState s = Make();
 	Field w;
 	w.units[1] = {{0, 0, 0}, {}, 0};
 	w.units[2] = {{200, 0, 0}, {}, 1};    // the target
-	w.units[3] = {{100, 0, 5}, {}, 1};    // on the line
+	w.units[3] = {{100, 0, 5}, {}, 1};    // an enemy on the line: the original hits it
 	w.units[4] = {{100, 0, 60}, {}, 1};   // off it
-	w.units[5] = {{50, 0, 0}, {}, 0};     // own side
+	w.units[5] = {{50, 0, 0}, {}, 0};     // own side: left to the engine's CollideFriendly
 	w.shots[10] = {{0, 0, 0}, {5, 0, 0}, {2, {}}};
 	s.Created(10, 1, DIRECT, 1, w);
-	KT1_CHECK(!w.units[3].collides && w.units[4].collides && w.units[5].collides && w.units[2].collides);
-	w.shots[11] = {{0, 0, 100}, {5, 0, 0}, {3, {}}};   // aimed at the passed unit: never left uncollidable
-	s.Created(11, 1, DIRECT, 2, w);
-	KT1_CHECK(w.units[3].collides);
-	s.Destroyed(11, w);
-	KT1_CHECK(!w.units[3].collides);
-	w.shots.erase(10);
-	s.GameFrame(31, w);
-	KT1_CHECK(!w.units[3].collides);   // swept on whole seconds only
-	s.GameFrame(60, w);
+	KT1_CHECK(w.units[3].collides && w.units[4].collides && w.units[5].collides && w.units[2].collides);
+	KT1_CHECK(s.passes.empty() && s.origCollide.empty() && s.passList.at(10).list.empty() && s.pins.at(2) == 1);
+	w.units[3].collides = false;   // the unit's own setting is never overwritten
+	s.Destroyed(10, w);
+	KT1_CHECK(!w.units[3].collides && w.units[2].collides);
+	KT1_CHECK(s.passes.empty() && s.pins.empty() && s.origCollide.empty() && s.passList.empty());
+}
+
+KT1_CASE("HIT-CORR-OLD-SAVE", "a pass from a save made before HIT-CORR still gives the unit its own flag back when the shot ends") {
+	ProjectileState s = Make();
+	Field w;
+	w.units[2] = {{200, 0, 0}, {}, 1};
+	w.units[3] = {{100, 0, 5}, {}, 1};
+	s.passList[10] = Pass{{3}, 2};
+	s.passes[3] = 1;
+	s.pins[2] = 1;
+	s.origCollide[3] = true;
+	w.units[3].collides = false;   // as the older build left it
+	s.Destroyed(10, w);
 	KT1_CHECK(w.units[3].collides && s.passes.empty() && s.pins.empty() && s.origCollide.empty() && s.passList.empty());
 }
 
@@ -151,8 +160,7 @@ KT1_CASE("PRJ-REUSE", "recycling entity ids before the sweep cannot transfer cac
 	w.shots[10] = {{0, 0, 0}, {5, 0, 0}, {2, {}}};
 	s.Created(10, 1, DIRECT, 1, w);
 	s.Created(10, 1, DIRECT, 2, w);   // missed destruction of the first instance
-	KT1_CHECK(s.passes.at(3) == 1 && s.pins.at(2) == 1);
-	s.UnitGone(3);
+	KT1_CHECK(s.passes.empty() && s.pins.at(2) == 1);
 	s.UnitGone(2);
 	KT1_CHECK(s.passList.at(10).list.empty() && s.passList.at(10).target == NONE);
 	KT1_CHECK(s.passes.empty() && s.pins.empty() && s.origCollide.empty());
@@ -162,9 +170,9 @@ KT1_CASE("PRJ-REUSE", "recycling entity ids before the sweep cannot transfer cac
 	w.shots[11] = w.shots[10];
 	restored.Created(11, 1, DIRECT, 3, w);
 	restored.Destroyed(10, w);
-	KT1_CHECK(restored.passes.at(3) == 1 && restored.pins.at(2) == 1);
+	KT1_CHECK(restored.passes.empty() && restored.pins.at(2) == 1);
 	restored.Destroyed(11, w);
-	KT1_CHECK(!w.units[3].collides && restored.origCollide.empty());
+	KT1_CHECK(!w.units[3].collides && restored.pins.empty() && restored.origCollide.empty());
 	restored.flights[10].def = MISSILE;
 	restored.Created(10, 1, DIRECT, 4, w);
 	KT1_CHECK(restored.flights.empty());
@@ -385,6 +393,8 @@ KT1_CASE("PRJ-SAVE", "flights, passes and flags come back; other defs and a cut 
 	s.Created(12, 1, DIRECT, 1, w);
 	s.flights[10].zig = 3.0f;
 	s.GameFrame(1, w);
+	s.passList[12].list = {3};   // a pass as an older save holds it (HIT-CORR makes none now)
+	s.passes[3] = 1;
 	const std::string bytes = Bytes(s);
 	ProjectileState o = Make();
 	KT1_CHECK(Loads(bytes, o) && Bytes(o) == bytes && o.flights.size() == 1 && o.passes.size() == 1 && o.pins.size() == 1);

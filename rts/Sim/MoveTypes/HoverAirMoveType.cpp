@@ -3,6 +3,7 @@
 
 #include "HoverAirMoveType.h"
 #include "SupComAirMoveType.h" // supcom
+#include "Game/KT1/Rules/Projectiles/HitLand.h" // KT1 hook: HIT-LAND
 #include "Game/Players/Player.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
@@ -184,7 +185,9 @@ void CHoverAirMoveType::SetState(AircraftState newState)
 	owner->onTempHoldFire = (newState == AIRCRAFT_LANDED);
 	owner->useAirLos = (newState != AIRCRAFT_LANDED);
 
+	const bool wasLanded = (aircraftState == AIRCRAFT_LANDED); // KT1 hook: HIT-LAND
 	aircraftState = newState;
+	KT1::HitLand::OnAircraftState(owner, wasLanded, aircraftState == AIRCRAFT_LANDED); // KT1 hook: HIT-LAND
 
 	switch (aircraftState) {
 		case AIRCRAFT_CRASHING:

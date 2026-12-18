@@ -31,6 +31,7 @@ namespace SupComTargeting {
 		int notice = 0;
 		bool retarget = false, direct = false, air = false, surface = false, under = false, seafloor = false;
 		bool above = false, below = false, noGround = false;
+		int arc = 0;                   // KT1 hook: HIT-LOF, KT1::Core::Targeting::LofArc
 	};
 	void Init(int mode, double insetElmos, int skipSteps, bool overkill);   // also clears every gun and weapon
 	void SetRules(double insetElmos, int skipSteps, bool overkill);
