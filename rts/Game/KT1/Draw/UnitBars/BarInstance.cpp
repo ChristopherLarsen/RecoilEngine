@@ -5,7 +5,8 @@
 // Replaces:   the drawing of the widget hud_bars.lua. The HudBars panel (UI/HudMarks) is the host: its DrawScreen (layer -46, the
 //             Lua's place among the HUD widgets) calls UnitBars::Draw, and its steps set the options.
 // Switch:     mod option kt1_unitbars = 0 / 1 (default). Unsynced: draw only. No check mode (a draw system: pixel proof).
-// Config:     data/kt1/unitbars.json (BarConfig in Core/IconLexicon/BarState.h has the keys, defaults and labels)
+// Config:     data/kt1/unitbars.json (BarConfig in Core/IconLexicon/BarState.h has the keys, defaults and labels); per def
+//             customParams hud_bar_size / hud_bar_height / hud_bar_offset (elmos, the blueprint LifeBar values)
 // Reads:      DrawView and FrameFacts only; the HUD's choices and its effective selection from the HudBars panel (Options, Draw); the level-of-
 //             detail factor from ZoomGates::DetailFactor(config.hide_sweep). No Sim/ include; no pointer kept.
 // Draws:      from the HudBars panel (the Screen phase only keeps the frame's view and facts), in the Lua visible quad
@@ -24,7 +25,6 @@
 #include <vector>
 
 #include "Game/KT1/Core/Common/Rate.h"
-#include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/DrawHost/IdBits.h"
 #include "Game/KT1/Core/DrawHost/VisibleUnitOrder.h"
 #include "Game/KT1/Data/Config.h"
@@ -108,14 +108,13 @@ void main() { frag = vColour; }
 // per def, read once: what the widget read of UnitDefs each frame
 struct DefFacts {
 	bool known = false;
-	float top = 0.0f;              // (d.height or 20) + 6
+	float size = 0.0f;             // customParams.hud_bar_size, elmos (PARITY:BAR-SIZE LifeBarSize); 0: the config's
+	float height = 0.0f;           // customParams.hud_bar_height (LifeBarHeight)
+	float offset = 0.0f;           // customParams.hud_bar_offset (LifeBarOffset)
 	float shieldMax = 0.0f;        // customParams.shd_max_health
 	float fuelCapacity = 0.0f;     // customParams.spc_fuel_capacity
-	float fuelLow = 0.0f;          // customParams.spc_fuel_low_fraction or 0.19
 	bool noModel = false;          // no model to draw: a bar there would float over nothing (parity: bars only on drawn units)
 	bool hideBars = false;         // customParams.hud_hide_bars (recheck 02-007: this unit never shows a life bar)
-	bool massStore = false;        // customParams.eco_code names a storage building
-	bool energyStore = false;
 };
 
 // Lua tonumber(s): the whole string a number (spaces around it allowed), else false and `out` untouched
@@ -259,18 +258,14 @@ private:
 			DefFacts& d = defs[id];
 			d.known = true;
 			const float height = view.UnitDefModelHeight(id);
-			d.top = height + config.lift;   // Lua: (d.height or 20) + 6; a def always has a height
 			std::string_view s;
+			if (view.UnitDefParam(id, "hud_bar_size", s)) ParseNumber(s, d.size);
+			if (view.UnitDefParam(id, "hud_bar_height", s)) ParseNumber(s, d.height);
+			if (view.UnitDefParam(id, "hud_bar_offset", s)) ParseNumber(s, d.offset);
 			if (view.UnitDefParam(id, "shd_max_health", s)) ParseNumber(s, d.shieldMax);
 			if (view.UnitDefParam(id, "spc_fuel_capacity", s)) ParseNumber(s, d.fuelCapacity);
 			d.hideBars = view.UnitDefParam(id, "hud_hide_bars", s) && s == "1";
 			d.noModel = info.modelName.empty() || !(height > 0.0f);
-			if (view.UnitDefParam(id, "eco_code", s)) {
-				d.massStore = s.find("MSTOR") != std::string_view::npos;
-				d.energyStore = s.find("ESTOR") != std::string_view::npos;
-			}
-			d.fuelLow = config.fuel_low_fraction;
-			if (view.UnitDefParam(id, "spc_fuel_low_fraction", s)) ParseNumber(s, d.fuelLow);
 		}
 	}
 
@@ -309,7 +304,11 @@ private:
 		if (hoverOnly && hovered < 0) return;
 		const CameraFacts& cam = facts.Camera();
 		const float step = static_cast<float>(facts.Step());
-		const bool lit = (facts.Step() / Core::Rate::Every(0.5)) % 2 == 0;   // DESIGN: half-second phases for an empty tank
+		// PARITY:BAR-FUEL the original's blink runs on its 10 Hz sim ticks, the drawn frame's fraction included
+		constexpr double ORIGINAL_TICK_S = 0.1;   // PARITY:BAR-FUEL the original's sim tick, seconds
+		const double ticks = (static_cast<double>(facts.Step()) + facts.StepFraction()) /
+		                     static_cast<double>(std::max(1, Core::Rate::Every(ORIGINAL_TICK_S)));
+		const bool lit = CB::FuelBlinkLit(config, ticks);
 		ReadSelection(units, view.UnitCapacity());
 		view.ReadVisibleUnitsInQuadOrder(viewer.fullView ? ALL_TEAMS : viewer.allyTeam, viewer.fullView, visibleUnits);
 		CB::VisitUntilCap(state, config, visibleUnits.Ids(), hovered, [&](int id) { return selected.Test(id); },
@@ -330,15 +329,14 @@ private:
 			}
 			u.health = st.health;
 			u.maxHealth = st.maxHealth;
-			u.buildProgress = st.hasBuild ? st.buildProgress : 1.0f;
 			float v = 0.0f;
-			u.upgrading = view.UnitRulesParam(id, "cmd_upgrading", v) && v == 1.0f;
-			if (u.upgrading) {
-				u.upgradeProgress = view.UnitRulesParam(id, "cmd_upgrade_progress", v) ? v : 0.0f;
-			} else if (u.allied && view.UnitRulesParam(id, "eco_upgrade_state", v) && v == 2.0f) {   // DESIGN: active structure upgrade
-				u.upgrading = true;
-				u.upgradeProgress = view.UnitRulesParam(id, "eco_upgrade_progress", v) ? v : 0.0f;
-			}
+			// An enhancement or a structure upgrade is work on the unit doing it (the original's SetWorkProgress); a unit
+			// being built shows its health row only (PARITY:BAR-ROW).
+			float upgrade = -1.0f;
+			if (view.UnitRulesParam(id, "cmd_upgrading", v) && v == 1.0f)
+				upgrade = view.UnitRulesParam(id, "cmd_upgrade_progress", v) ? v : 0.0f;
+			else if (u.allied && view.UnitRulesParam(id, "eco_upgrade_state", v) && v == 2.0f)   // DESIGN: active structure upgrade
+				upgrade = view.UnitRulesParam(id, "eco_upgrade_progress", v) ? v : 0.0f;
 			u.veterancy = view.UnitRulesParam(id, "vet_level", v) ? static_cast<int>(v) : 0;
 			if (u.allied && view.UnitRulesParam(id, "selfd_frame", v) && v > 0.0f)
 				u.selfDestructSeconds = std::max(0.0f, (v - step) / GAME_FPS);
@@ -353,21 +351,21 @@ private:
 			}
 			if (d != nullptr && d->fuelCapacity > 0.0f) {   // hud.Fuel(u)
 				const bool known = view.UnitRulesParam(id, "spc_fuel", v);
-				CB::ReadFuel(u, d->fuelCapacity, d->fuelLow, known, v, lit);
+				CB::ReadFuel(u, d->fuelCapacity, known, v, lit);
 			}
 			if (u.allied && view.UnitRulesParam(id, "spc_silo_progress", v) && v > 0.0f && v < 1.0f) u.work = v;
 			else if (u.allied && UnitWorkProgress(id, v)) u.work = v;
-			float fill = 0.0f;
-			if (d != nullptr && (d->massStore || d->energyStore) &&
-			    Core::UnitAnim::Function::ShowStorage(st.readAsAlly, st.beingBuilt, st.buildProgress) &&
-			    view.TeamStorageFill(st.team, d->energyStore, fill))
-				u.store = fill;
+			else if (u.allied && upgrade >= 0.0f) u.work = upgrade;
 			if (u.allied && view.FireClock(id, v)) { u.reloading = true; u.reload = v; }   // PARITY:06-018
-			const float top = (d != nullptr) ? d->top : config.default_height + config.lift;
-			const float3 at(st.pos.x, st.pos.y + top, st.pos.z);
+			// PARITY:BAR-SIZE the drawn position dropped by (def offset + ui offset) along the camera's up axis, then
+			// projected; the size is world units at that depth
+			if (d != nullptr) { u.barSize = d->size; u.barHeight = d->height; }
+			const float drop = ((d != nullptr) ? d->offset : 0.0f) + config.offset;
+			const float3 at = st.drawPos - cam.up * drop;
 			Project(cam, at, u.screen);
-			const float3 rel = st.pos - cam.pos;
-			u.cameraDistance = std::sqrt(rel.x * rel.x + rel.y * rel.y + rel.z * rel.z);
+			float side[3];
+			Project(cam, at + cam.right, side);   // one elmo along the view's x axis
+			u.pxPerElmo = std::hypot(side[0] - u.screen[0], side[1] - u.screen[1]);
 			CB::AddUnitBars(state, config, options, u);
 		});
 	}
