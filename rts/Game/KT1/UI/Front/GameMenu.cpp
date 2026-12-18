@@ -112,7 +112,7 @@ void GameMenu::Rematch() {
 	const auto cfg = RestartSetup(host.Recall("lastMatch"));
 	if (!cfg) return host.Toast(T("game.no_setup"), SHORT);
 	const auto& catalog = host.data.Catalog();
-	if (const auto v = F::Check(*cfg, catalog); !v.ok) return host.Toast(T(v.key, One(v.arg)), WHY);
+	if (const auto v = F::Check(*cfg, catalog, true); !v.ok) return host.Toast(T(v.key, One(v.arg)), WHY);
 	host.Toast(T("game.restarting"), LONG);
 	const auto match = F::Resolve(*cfg, catalog, [](int n) { return Facts::Pick(n); });
 	host.RememberFolders();

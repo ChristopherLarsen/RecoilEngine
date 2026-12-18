@@ -106,7 +106,7 @@ void Skirmish::Update(float) {
 }
 
 std::string Skirmish::Invalid() const {
-	const auto v = F::Check(setup.cfg, host.data.Catalog());
+	const auto v = F::Check(setup.cfg, host.data.Catalog(), true);
 	if (!v.ok) return T(v.key, One(v.arg));
 	if (MapInfo() == nullptr) return T("skirmish.unknown_map");
 	if (!F::RandomAtStart(setup.cfg) && !Facts::Installed(setup.cfg.map)) return T("skirmish.map_not_installed", One(F::ShortName(setup.cfg.map)));
@@ -126,7 +126,7 @@ void Skirmish::Start() {
 	host.Toast(T("skirmish.starting"), Look::STARTING);
 	const auto& catalog = host.data.Catalog();
 	const auto out = F::ForStart(setup.cfg, catalog);
-	if (const auto v = F::Check(out, catalog); !v.ok) {
+	if (const auto v = F::Check(out, catalog, true); !v.ok) {
 		message = T(v.key, One(v.arg));
 		Render();
 		return;
