@@ -39,6 +39,8 @@ constexpr float INTEL_BRIGHT = 0.86f, INTEL_FAINT = 0.4f;                       
 constexpr float INTEL_WIDTH = 2.0f, INTEL_WIDTH_FAINT = 1.0f;                   // DESIGN: pixels
 constexpr float MERGED_WIDTH = 1.6f * 1.5f;                                     // DESIGN (UI-GAP-017 R3)
 constexpr float LABEL_OFF = 16.0f, LABEL = 14.0f;                               // DESIGN: pixels
+// first-minute 12: build reach reads at the opening zoom and wider: its own thicker stroke, a full dark edge and a larger label
+constexpr float BUILD_WIDTH = 3.0f, BUILD_SHADOW = 4.0f, BUILD_LABEL = 17.0f;    // DESIGN: pixels
 
 const std::pair<const char*, const char*> WORDS[] = {{"direct", "direct fire"}, {"indirect", "indirect fire"}, {"antiair", "anti-air"}, {"antinaval", "anti-naval"},
 	{"defence", "defensive structures"}, {"build", "build reach"}, {"radar", "radar"}, {"sonar", "sonar"}, {"omni", "omni"}, {"stealth_radar", "radar stealth"},
@@ -340,8 +342,9 @@ private:
 		const float w = look.width * style.width;
 		std::vector<U::Spot> pts;
 		for (int i = 0; i <= SEGMENTS; ++i) pts.push_back(OnCircle(p.x, p.z, r, static_cast<float>(i) / SEGMENTS * 2.0f * std::numbers::pi_v<float>));   // DESIGN: a turn
-		glLineWidth(w + SHADOW_WIDTH);
-		glColor4f(0.0f, 0.0f, 0.0f, look.alpha * SHADOW_SHARE);
+		const bool build = role == "build";
+		glLineWidth(w + (build ? BUILD_SHADOW : SHADOW_WIDTH));
+		glColor4f(0.0f, 0.0f, 0.0f, look.alpha * (build ? 1.0f : SHADOW_SHARE));
 		Stroke(pts, style);
 		glLineWidth(w);
 		glColor4f(look.colour[0], look.colour[1], look.colour[2], look.alpha);   // DESIGN: red, green, blue
@@ -462,7 +465,8 @@ private:
 			const float bold = I::RangeWidth(width, u == hovered);
 			Weapons(*d, *p, fade, bold, u);
 			const float reach = I::BuildRing(*d) ? Input::BuildDistance(d->id) : 0.0f;
-			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * fade, bold}, "build", d->title)) ++weapons;
+			const float buildWidth = I::RangeWidth(I::RingWidth(BUILD_WIDTH, zoom.iconAlpha), u == hovered);
+			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, std::max(WEAPON, focus) * fade, buildWidth}, "build", d->title)) ++weapons;
 		}
 		if (Truthy("weaponsall") && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {   // port 18-060: every allied weapon
 			const auto* d = units.contains(u) ? nullptr : U::Find(U::Seen(u).def);
@@ -501,7 +505,9 @@ private:
 		const auto p = Input::GroundAt(m.x, m.y);
 		const auto* g = p ? I::RingAt(drawn, p->x, p->z) : nullptr;
 		if (g == nullptr) return;
-		HudDraw::Text(LabelOf(*g), m.x + LABEL_OFF, m.y + LABEL_OFF, LABEL, {1.0f, 1.0f, 1.0f, 1.0f});
+		const bool build = g->role == "build";
+		const float size = build ? BUILD_LABEL : LABEL;
+		HudDraw::Text(LabelOf(*g), m.x + LABEL_OFF, m.y + LABEL_OFF, size, build ? HudDraw::Rgba{1.0f, 0.92f, 0.55f, 1.0f} : HudDraw::Rgba{1.0f, 1.0f, 1.0f, 1.0f});   // outlined text
 		HudDraw::End();
 	}
 
