@@ -125,10 +125,12 @@ inline CoverStep CoverContactStep(int covered, bool inReach, bool contact, bool 
 // same Move (IsMovingTowards false once not Active) while its finish test (IsAtGoal) stayed false 13 elmos out, so the
 // stop restarted the order every frame and the unit stood with its Move active. After the stop the move counts as
 // "moving towards" and "at" that same goal, so the command finishes; the next order (any other point) starts normally.
-// stopped: the R4b stop ended the move to stopGoal; nearGoal: the unit is still within the contact reach of it
-inline bool CoverStopHoldsOrder(bool stopped, bool sameGoal, bool nearGoal)
+// stopped: the R4b stop ended the move to stopGoal; nearGoal: the unit is still within the contact reach of it.
+// stopTag/frontTag: the stopped command's tag and the command asking now. A queued Move a few elmos away is another
+// order: ExecuteMove finishes the first without StopMove, so the flag is still set when the next one asks
+inline bool CoverStopHoldsOrder(bool stopped, bool sameGoal, bool nearGoal, long long stopTag, long long frontTag)
 {
-	return stopped && sameGoal && nearGoal;
+	return stopped && sameGoal && nearGoal && stopTag >= 0 && stopTag == frontTag;
 }
 
 } // namespace KT1::Core::Move

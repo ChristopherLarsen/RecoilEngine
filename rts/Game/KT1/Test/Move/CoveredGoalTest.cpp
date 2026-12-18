@@ -116,14 +116,26 @@ KT1_CASE("COVER-COVERED-AT-START", "KT1-T4-1321: a goal already covered when the
 	Cai before, after;
 	for (int frame = 0; frame < 30; frame++) {
 		execute(before, false);
-		execute(after, CoverStopHoldsOrder(true, true, true));
+		execute(after, CoverStopHoldsOrder(true, true, true, 7, 7));
 	}
 	KT1_CHECK(before.resends == 30 && !before.finished);
 	KT1_CHECK(after.resends == 0 && after.finished);
 
 	// a Move queued after the stop, to another point, is not held: it is sent and runs normally
-	KT1_CHECK(!CoverStopHoldsOrder(true, false, true));
+	KT1_CHECK(!CoverStopHoldsOrder(true, false, true, 7, 7));
 	// no stop, no hold (a passing block or an open goal keeps the ordinary arrival); away from the goal, no hold
-	KT1_CHECK(!CoverStopHoldsOrder(false, true, true));
-	KT1_CHECK(!CoverStopHoldsOrder(true, true, false));
+	KT1_CHECK(!CoverStopHoldsOrder(false, true, true, 7, 7));
+	KT1_CHECK(!CoverStopHoldsOrder(true, true, false, 7, 7));
+}
+
+KT1_CASE("COVER-NEAR-QUEUED-MOVES", "two queued Moves under 8 elmos apart: the second does not inherit the first's R4b stop") {
+	// Move A (tag 11) stopped at its covered goal; Move B (tag 12) queued 5 elmos away. ExecuteMove finishes A without
+	// StopMove (more moves queued), so coverStopped is still set when B asks IsMovingTowards/IsAtGoal with B at the front
+	const float ax = 1204.69f, az = 978.04f, bx = 1208.69f, bz = 981.04f;
+	const bool sameSquare = ((bx - ax) * (bx - ax) + (bz - az) * (bz - az)) <= 8.0f * 8.0f;
+	KT1_CHECK(sameSquare);
+	KT1_CHECK(CoverStopHoldsOrder(true, sameSquare, true, 11, 11));    // A itself: held, finishes
+	KT1_CHECK(!CoverStopHoldsOrder(true, sameSquare, true, 11, 12));   // B: not held, sent and run as its own order
+	KT1_CHECK(!CoverStopHoldsOrder(true, sameSquare, true, 11, -1));   // empty queue: nothing to hold
+	KT1_CHECK(!CoverStopHoldsOrder(true, sameSquare, true, -1, -1));   // no stopped tag recorded
 }

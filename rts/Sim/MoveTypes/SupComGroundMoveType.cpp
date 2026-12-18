@@ -182,6 +182,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(coverCrossOk),
 	CR_MEMBER(coverHolding),
 	CR_MEMBER(coverStopped),
+	CR_MEMBER(coverStopTag),
 	CR_MEMBER(coverRecheckFrame),
 	CR_MEMBER(scDetourGoal),
 	CR_MEMBER(scDetourSide),
@@ -2099,6 +2100,7 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 	// the order to this goal is done (IsMovingTowards, IsAtGoal): without this the command AI re-sent it at once (KT1-T4-1321)
 	coverStopped = true;
 	coverFor = goalPos;
+	coverStopTag = FrontCommandTag();
 	if (YieldLog() || CoverLog())
 		LOG("[SupComSteer] f=%d unit %d stops at the covered goal's crowd, %.1f elmos from the goal (R4b)", gs->frameNum, owner->id, owner->pos.distance2D(goalPos));
 }
@@ -2185,8 +2187,17 @@ bool CSupComGroundMoveType::CoverStopHolds(const float3& pos) const
 {
 	// the command AI asks with the command's point; the stop recorded the move's goal (the same point, or the goal-cell rest
 	// point a fraction of an elmo off it): within a square counts as the same order
+	// keyed to the command stopped (its tag), not only the point: a further queued Move within a square of it is another
+	// order (ExecuteMove finishes the first without StopMove, so coverStopped is still set when it asks)
 	return KT1::Core::Move::CoverStopHoldsOrder(coverStopped && progressState != Active, pos.SqDistance2D(coverFor) <= Square(SQUARE_SIZE),
-		owner->pos.SqDistance2D(coverFor) <= Square(COVER_CONTACT_REACH));
+		owner->pos.SqDistance2D(coverFor) <= Square(COVER_CONTACT_REACH), coverStopTag, FrontCommandTag());
+}
+
+long long CSupComGroundMoveType::FrontCommandTag() const
+{
+	if (owner->commandAI == nullptr || owner->commandAI->commandQue.empty())
+		return -1;
+	return (long long)owner->commandAI->commandQue.front().GetTag();
 }
 
 bool CSupComGroundMoveType::IsAtGoal() const

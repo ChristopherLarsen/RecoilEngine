@@ -149,6 +149,7 @@ public:
 protected:
 	bool IsAtGoal() const override;
 	bool CoverStopHolds(const float3& pos) const;
+	long long FrontCommandTag() const;
 public:
 	bool IsMovingTowards(const float3& pos, float radius, bool checkProgress) const override;
 	float GetGoalRadius(float s = 0.0f) const override;
@@ -335,6 +336,7 @@ private:
 	float3 coverCross;
 	bool coverCrossOk = false;
 	bool coverHolding = false;
+	long long coverStopTag = -1;  // L20192: the tag of the command the R4b stop ended
 	bool coverStopped = false;  // L20192: the R4b stop ended the move to coverFor (the command finishes on it, no re-send)
 	int coverRecheckFrame = -1;   // L20180: the last frame a goal not covered at the order was looked at again
 	float3 scDetourGoal;
