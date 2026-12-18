@@ -285,12 +285,12 @@ inline std::optional<float> AreaRadius(const Point& centre, const std::optional<
 	return r >= LEAST ? std::optional<float>(r) : std::nullopt;
 }
 
-// port 17-160: how a dragged queue marker ends. A left-button drop moves only that marker and keeps its order (the
-// original keeps A-B'-C as moves: Codex Shift-drag proof 2026-12-18). Only the right button pressed while dragging
-// restarts the moves as a patrol, and only when the queue allows it. A drop off the map deletes the marker.
-enum class DragEnd { None, Moved, Patrol, Deleted };
-inline DragEnd WaypointDragEnd(bool rightPress, bool canPatrol, bool onMap) {
-	if (rightPress) return canPatrol ? DragEnd::Patrol : DragEnd::None;
+// port 17-160: how a dragged queue marker ends. A plain drop moves only that marker and keeps its order (FAF 3840
+// keeps A-B'-C as moves: Codex Shift-drag proof 2026-12-18). Only a marker dragged with the Move order armed restarts the
+// moves as a patrol, when the queue allows it (original CWldSession IssueMoveOrderForDrag). Off the map it is deleted.
+enum class DragEnd { Moved, Patrol, Deleted };
+inline DragEnd WaypointDragEnd(bool moveArmed, bool canPatrol, bool onMap) {
+	if (moveArmed && canPatrol) return DragEnd::Patrol;
 	return onMap ? DragEnd::Moved : DragEnd::Deleted;
 }
 

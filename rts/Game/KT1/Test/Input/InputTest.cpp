@@ -737,12 +737,12 @@ KT1_CASE("INPUT-AREA-RADIUS", "17-001: only horizontal ground distance controls 
 	KT1_CHECK(AreaRadius(c, Point{97, 50, 204}) == 5.0f);
 }
 
-KT1_CASE("INPUT-DRAG-KEEPS-MOVES", "a left drop of a middle move marker moves it and keeps the moves; only right-click patrols") {
+KT1_CASE("INPUT-DRAG-KEEPS-MOVES", "a plain drop of a middle move marker moves it and keeps the moves; only Move armed patrols") {
 	KT1_CHECK(WaypointDragEnd(false, true, true) == DragEnd::Moved);     // the middle of A-B-C: B moves, still a move
 	KT1_CHECK(WaypointDragEnd(false, false, true) == DragEnd::Moved);    // the last marker
 	KT1_CHECK(WaypointDragEnd(false, true, false) == DragEnd::Deleted);  // dropped off the map
-	KT1_CHECK(WaypointDragEnd(true, true, true) == DragEnd::Patrol);     // the original's explicit patrol control
-	KT1_CHECK(WaypointDragEnd(true, false, true) == DragEnd::None);
+	KT1_CHECK(WaypointDragEnd(true, true, true) == DragEnd::Patrol);     // the original's Move-mode drag
+	KT1_CHECK(WaypointDragEnd(true, false, true) == DragEnd::Moved);     // Move armed on the last marker
 }
 
 KT1_CASE("INPUT-AREA-SPREAD", "an area ground attack spreads one point per unit over the circle, the outer ring on the edge") {

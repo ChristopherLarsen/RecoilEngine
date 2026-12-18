@@ -156,7 +156,7 @@ protected:
 		enum Place { KEY, X, Y, BUTTON };  // DESIGN: argument places of a press
 		if (name == "press") return Answer(Press(ArgBool(KEY), ArgNumber(X), ArgNumber(Y), static_cast<int>(ArgNumber(BUTTON))));
 		if (name == "dragging") return Answer(drag.has_value());
-		if (name == "patroldrop") return Answer(drag && CanRestartAsPatrol(drag->w));
+		if (name == "patroldrop") return Answer(drag && drag->moveArmed && CanRestartAsPatrol(drag->w));
 		if (name == "hovering") {
 			const auto m = Input::Mouse();
 			return Answer(!m.left && U::ActiveId().value_or(0) == 0 && ArgBool(KEY) && At(m.x, m.y));
@@ -192,7 +192,7 @@ protected:
 	}
 
 private:
-	struct Drag { Waypoint w; std::optional<I::Point> to; };
+	struct Drag { Waypoint w; std::optional<I::Point> to; bool moveArmed = false; };
 	struct AreaDrag { I::Point centre; std::optional<float> radius; };
 	struct CursorText { float x = 0, y = 0, at = 0; };
 
@@ -373,13 +373,6 @@ private:
 			area.reset();
 			return true;
 		}
-		if (drag && button == Input::RIGHT_BUTTON) {                    // port 17-160: right-click while dragging patrols
-			if (I::WaypointDragEnd(true, CanRestartAsPatrol(drag->w), true) != I::DragEnd::Patrol) return true;
-			RestartAsPatrol(drag->w);
-			patrolText = CursorText{x, y, HudKit::Now()};               // port 17-060
-			drag.reset();
-			return true;
-		}
 		if (button != Input::LEFT_BUTTON) return false;
 		const auto id = U::ActiveId();
 		if (id == Input::ATTACK && !HudKit::OverHud()) {
@@ -390,9 +383,10 @@ private:
 			return true;
 		}
 		if (id == Input::REPAIR && !HudKit::OverHud() && !OnMap(x, y) && Rebuild(x, y)) return true;
-		if (id.value_or(0) != 0 || HudKit::OverHud()) return false;
+		const bool moveArmed = id == Input::MOVE;                      // port 17-160: a marker grabbed in Move mode may patrol
+		if ((id.value_or(0) != 0 && !moveArmed) || HudKit::OverHud()) return false;
 		const auto w = key ? At(x, y) : std::nullopt;                   // R1: without the key no marker can be grabbed
-		if (w) drag = Drag{*w, std::nullopt};
+		if (w) drag = Drag{*w, std::nullopt, moveArmed};
 		return w.has_value();
 	}
 	// port 10-013, 10-014: the first selected unit that can build the kind rings the own structure under the pointer; the
@@ -525,8 +519,15 @@ private:
 		std::optional<I::Point> dest;
 		if (hit && hit->kind == I::Drop::Kind::Ground) dest = hit->at;
 		else if (!d->w.target) dest = d->to;
-		// UI-T13: dropped off the map, the waypoint goes. A left drop never patrols: only the dragged marker moves.
-		if (I::WaypointDragEnd(false, false, hit || d->to) == I::DragEnd::Deleted) return DeleteWaypoint(d->w);
+		// UI-T13: off the map the waypoint goes; port 17-160: Move armed restarts the moves as a patrol; else only it moves
+		const auto end = I::WaypointDragEnd(d->moveArmed, d->moveArmed && CanRestartAsPatrol(d->w), hit || d->to);
+		if (end == I::DragEnd::Deleted) return DeleteWaypoint(d->w);
+		if (end == I::DragEnd::Patrol) {
+			RestartAsPatrol(d->w);
+			patrolText = CursorText{x, y, HudKit::Now()};       // port 17-060
+			Input::Disarm();
+			return;
+		}
 		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
 		MoveWaypoint(d->w, dest, hit);
 		if (d->w.cmd == Input::ATTACK) Coordinate(d->w, dest, hit);
