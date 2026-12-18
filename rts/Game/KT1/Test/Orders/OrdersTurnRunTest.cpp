@@ -254,6 +254,7 @@ KT1_RATE_CASE("ORD-ACT-PATROL-ELIGIBLE", "11-106 invalid nearby jobs cannot mask
 	rig.world.massShare = 0.1f;
 	rig.world.features[1] = {151, 100};
 	rig.world.features[2] = {100, 150};
+	rig.world.yields[1] = rig.world.yields[2] = {20.0f, 0.0f};   // rocks (mass): energy is full, so a tree would not qualify
 	rig.Put(2, DEF_TANK, 1, 141, 100);
 	rig.Put(3, DEF_TANK, 1, 142, 100);
 	rig.Put(4, DEF_TANK, 1, 143, 100);
