@@ -41,24 +41,6 @@ void ProjectileState::Refresh(int32_t u, World& world) {
 	}
 }
 
-std::vector<int32_t> ProjectileState::Corridor(int32_t pro, int32_t owner, int32_t target, World& world) {
-	std::vector<int32_t> out;
-	V3 o, t;
-	if (!world.ShotPosition(pro, o) || target == NONE || !world.UnitPosition(target, t)) return out;
-	const float dx = t.x - o.x, dz = t.z - o.z;
-	const float len = std::sqrt(dx * dx + dz * dz);
-	if (len < 1) return out;
-	const int32_t ally = world.AllyTeam(owner);
-	std::vector<int32_t> near;
-	world.UnitsInCylinder((o.x + t.x) / 2, (o.z + t.z) / 2, len / 2 + 16, near);   // DESIGN: the Lua's half way and 16 elmos
-	for (const int32_t u : near) {
-		if (u == target || u == owner || !world.Passable(u) || world.AllyTeam(u) == ally) continue;
-		V3 p;
-		if (world.UnitPosition(u, p) && OnCorridor(o.x, o.z, t.x, t.z, p.x, p.z, world.Radius(u))) out.push_back(u);
-	}
-	return out;
-}
-
 void ProjectileState::EndPass(int32_t pro, World& world) {
 	const auto it = passList.find(pro);
 	if (it == passList.end()) return;
@@ -212,7 +194,7 @@ void ProjectileState::Vary(int32_t pro, float share, World& world) {
 }
 
 // gadget:ProjectileCreated
-ShellLog ProjectileState::Created(int32_t pro, int32_t owner, int32_t weapon, int32_t step, World& world) {
+ShellLog ProjectileState::Created(int32_t pro, int32_t /*owner*/, int32_t weapon, int32_t step, World& world) {
 	if (weapon < 0 || static_cast<size_t>(weapon) >= specs.size()) return {};
 	// A recycled id can arrive before the periodic sweep if a destroy event
 	// was missed. Release the previous instance's references before reuse.
@@ -221,7 +203,9 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t owner, int32_t weapon, in
 	if (w.direct) {
 		Pass e;
 		e.target = world.TargetOf(pro).unit;
-		e.list = Corridor(pro, owner, e.target, world);
+		// HIT-CORR (owner 2026-12-18: "Match the original, shots hit enemies in their path"): no pass corridor, so an
+		// enemy the segment crosses keeps colliding; allies pass on the engine's CollideFriendly. e.list stays empty here
+		// and is kept for older saves, whose passes EndPass still undoes.
 		passList[pro] = e;
 		if (e.target != NONE) { ++pins[e.target]; Refresh(e.target, world); }
 		for (const int32_t u : e.list) { ++passes[u]; Refresh(u, world); }
