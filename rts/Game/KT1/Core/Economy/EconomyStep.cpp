@@ -320,11 +320,12 @@ float EconomyStep::PowerScale(int32_t team) const {
 float EconomyStep::FieldScale(UnitId unit) const {
 	if (!ledger.Valid(unit)) return 1;
 	const UnitEconomy& u = ledger.At(unit);
-	// REQ ECO-003 R5: a zero grant still contributes to the moving average.
+	// REQ ECO-003 v9 R5: a field keeps its full radius while any averaged power reaches it (original: CIntel sets
+	// each radius once from the blueprint); it goes off only when the averaged share is zero.
 	// A manual switch or an upgrade suspension turns the field off immediately.
 	if (u.workSuspended || u.productionOff || (u.hasUpkeep && !u.upkeep.on && !u.upkeep.pay)) return 0;
 	if (!(u.hasUpkeep && u.team >= 0 && u.upkeep.pay)) return 1;
-	return PowerScale(u.team);
+	return PowerScale(u.team) > 0 ? 1.0f : 0.0f;
 }
 
 Amounts EconomyStep::TotalDrawn(int32_t team) const { return ValidTeam(team) ? armies[static_cast<size_t>(team)].drawnTotal : Amounts{}; }
