@@ -171,3 +171,24 @@ KT1_CASE("COVER-BLOCKER-REMOVED", "a blocker removed before contact lets the mov
 	KT1_CHECK(!CoverStopHoldsOrder(true, true, true, 21, 22));
 	KT1_CHECK(!CoverStopHoldsOrder(false, true, true, 21, 22));         // StopMoving cleared the stop on retirement
 }
+
+KT1_CASE("COVER-SHARED-RALLY", "one shared rally point: each factory unit's rally Move ends at its R4b stop, even if the order hold does not apply") {
+	// L20208: P5 factory, every unit rallied to (1195.75, 1009.94); three tanks stand there, the fourth (rally Move tag 4)
+	// classifies STOP (open lanes 0x00) and stops 14.7 elmos out. The order stayed in the queue for ~950 frames
+	const float gx = 1195.75f, gz = 1009.94f;
+	// the L20192 crowd's offsets from its goal, moved to this rally point (three standing round it, no lane open)
+	const CoverBox a = {gx - 4.523f, gz + 5.411f, 8.0f, 8.0f}, b = {gx + 4.194f, gz - 2.298f, 8.0f, 8.0f}, c = {gx - 6.027f, gz - 3.224f, 8.0f, 8.0f};
+	const CoverResult r = ClassifyCover(gx, gz, {a, b, c}, P);
+	KT1_CHECK(r.cls == COVER_STOP);
+	KT1_CHECK(CoverContactStep(COVER_STOP, true, true, false).stop);
+	// before: the stop set no atGoal; with the hold not applying the Move was neither re-sent nor finished
+	KT1_CHECK(!CoverStoppedMoveFinishes(false, false));
+	// after: the stop marks atGoal, so the rally Move finishes with or without the hold
+	KT1_CHECK(CoverStoppedMoveFinishes(CoverStopHoldsOrder(true, true, true, 4, 4), true));
+	KT1_CHECK(CoverStoppedMoveFinishes(CoverStopHoldsOrder(false, true, true, 4, 4), true));
+	KT1_CHECK(CoverStoppedMoveFinishes(CoverStopHoldsOrder(true, true, true, 4, 5), true));
+	// the next unit off the line (its own rally Move, tag 5 on its own queue) meets four standing: STOP too, and ends the same way
+	const CoverBox d = {gx - 3.3f, gz - 14.3f, 8.0f, 8.0f};   // the stopped tank, 14.7 elmos out
+	KT1_CHECK(ClassifyCover(gx, gz, {a, b, c, d}, P).cls == COVER_STOP);
+	KT1_CHECK(CoverStoppedMoveFinishes(CoverStopHoldsOrder(true, true, true, 5, 5), true));
+}

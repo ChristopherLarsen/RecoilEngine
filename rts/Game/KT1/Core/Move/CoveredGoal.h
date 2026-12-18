@@ -135,4 +135,12 @@ inline bool CoverStopHoldsOrder(bool stopped, bool sameGoal, bool nearGoal, long
 	return stopped && sameGoal && nearGoal && stopTag >= 0 && stopTag == frontTag;
 }
 
+// what the command AI's ExecuteMove does with a Move after the R4b stop (progress Done): IsMovingTowards is true for the same
+// goal (no progress check), so the order is never re-sent; it finishes only if IsAtGoal is true: the hold, or the stop's own
+// arrival mark (atGoal, L20208). Returns true when the order finishes
+inline bool CoverStoppedMoveFinishes(bool holds, bool atGoalMarked)
+{
+	return holds || atGoalMarked;
+}
+
 } // namespace KT1::Core::Move

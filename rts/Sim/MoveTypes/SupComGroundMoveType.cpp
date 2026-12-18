@@ -2096,6 +2096,10 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 		return;
 
 	pathingArrived = true;
+	// L20208: the stop is the arrival, as StopMoving and an ordinary arrival mark it. Without this, if the order hold below did
+	// not apply when the command AI asked, IsAtGoal fell through to atGoal (false) while IsMovingTowards (the same goal, no
+	// progress check) kept the order from being re-sent: the Move stayed in the queue for good. A new order's path clears it
+	atGoal = true;
 	crowdFrames = CROWD_MAX_FRAMES;
 	// the order to this goal is done (IsMovingTowards, IsAtGoal): without this the command AI re-sent it at once (KT1-T4-1321)
 	coverStopped = true;
@@ -2208,6 +2212,10 @@ bool CSupComGroundMoveType::IsAtGoal() const
 			LOG("[SupComCover] f=%d unit %d IsAtGoal: R4b stop, order finishes %.2f elmos from (%.2f, %.2f)", gs->frameNum, owner->id, owner->pos.distance2D(coverFor), coverFor.x, coverFor.z);
 		return true;
 	}
+
+	if (CoverLog() && coverStopTag >= 0 && progressState != Active && owner->pos.SqDistance2D(coverFor) <= Square(COVER_CONTACT_REACH))
+		LOG("[SupComCover] f=%d unit %d IsAtGoal: no R4b hold (stopped %d, tag %lld, front %lld, %.2f elmos from (%.2f, %.2f)), atGoal %d", gs->frameNum,
+			owner->id, int(coverStopped), coverStopTag, FrontCommandTag(), owner->pos.distance2D(coverFor), coverFor.x, coverFor.z, int(atGoal));
 
 	// PTH-008 v4 R4 (CoverCrossHold): at the stop beyond the crowd the order is held, unless a further point is queued
 	if (CoverCrossing() && owner->commandAI != nullptr && owner->commandAI->commandQue.size() <= 1)
