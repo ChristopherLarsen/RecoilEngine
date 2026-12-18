@@ -107,20 +107,25 @@ KT1_CASE("COVER-COVERED-AT-START", "KT1-T4-1321: a goal already covered when the
 	KT1_CHECK(ClassifyCover(gx, gz, crowd, P).cls == COVER_STOP);
 	KT1_CHECK(CoverContactStep(atStart, true, true, false).stop);
 
-	// the command AI after the stop (MobileCAI::ExecuteMove): re-send when not moving towards the point, finish when at goal.
-	// Before the fix neither held after the stop: the same Move was re-sent every frame, 13.2 elmos short
+	// the command AI after the stop (MobileCAI::ExecuteMove). L20208/handoff: ONE R4b stop, then Done, no path,
+	// at-goal false, same tag. ExecuteMove's IsMovingTowards(checkProgress=false) stays true for the same goal and
+	// radius, so nothing is re-sent; the order finishes only through IsAtGoal. Before bcf767126e atGoal stayed false
+	// 13-14 elmos out (radius 8): no re-send, no finish, the unit sat still (41.53 s / 30.73 s).
 	struct Cai { int resends = 0; bool finished = false; };
-	const auto execute = [](Cai& cai, bool holds) {
-		if (!holds) cai.resends++;          // !IsMovingTowards -> SetGoal -> StartMoving (same Move again)
-		if (holds) cai.finished = true;     // IsAtGoal -> FinishCommand
+	const auto execute = [](Cai& cai, bool holds, bool atGoalMarked) {
+		const bool movingTowards = true;   // checkProgress=false ignores progressState Done
+		if (!movingTowards) cai.resends++;
+		if (CoverStoppedMoveFinishes(holds, atGoalMarked)) cai.finished = true;  // IsAtGoal -> FinishCommand
 	};
-	Cai before, after;
+	Cai before, after, afterNoHold;
 	for (int frame = 0; frame < 30; frame++) {
-		execute(before, false);
-		execute(after, CoverStopHoldsOrder(true, true, true, 7, 7));
+		execute(before, false, false);
+		execute(after, CoverStopHoldsOrder(true, true, true, 7, 7), true);
+		execute(afterNoHold, false, true);  // completion does not depend on the hold
 	}
-	KT1_CHECK(before.resends == 30 && !before.finished);
+	KT1_CHECK(before.resends == 0 && !before.finished);
 	KT1_CHECK(after.resends == 0 && after.finished);
+	KT1_CHECK(afterNoHold.resends == 0 && afterNoHold.finished);
 
 	// a Move queued after the stop, to another point, is not held: it is sent and runs normally
 	KT1_CHECK(!CoverStopHoldsOrder(true, false, true, 7, 7));
