@@ -290,6 +290,12 @@ bool EngineActPort::IsWreck(int32_t feature) {
 	return f != nullptr && Wrecks::IsWreckDef(f->def->name);
 }
 
+void EngineActPort::Yield(int32_t feature, float& mass, float& energy) {
+	const CFeature* f = featureHandler.GetFeature(feature);
+	mass = f != nullptr ? f->resources.metal : 0.0f;
+	energy = f != nullptr ? f->resources.energy : 0.0f;
+}
+
 void EngineActPort::Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) {
 	out.clear();
 	QuadFieldQuery query;

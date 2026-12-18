@@ -47,6 +47,7 @@ public:
 	float massShare = 1;
 	float energyShare = 1;
 	std::vector<int32_t> wreckIds;
+	std::map<int32_t, std::pair<float, float>> yields;   // mass, energy; unset: a wreck gives mass, anything else energy
 	std::map<int32_t, std::pair<float, float>> features;
 
 	bool Unit(UnitId u, UnitView& out) override {
@@ -84,6 +85,11 @@ public:
 	float MassShare(UnitId) override { return massShare; }
 	float EnergyShare(UnitId) override { return energyEmpty ? 0.0f : energyShare; }
 	bool IsWreck(int32_t f) override { return std::find(wreckIds.begin(), wreckIds.end(), f) != wreckIds.end(); }
+	void Yield(int32_t f, float& mass, float& energy) override {
+		if (const auto y = yields.find(f); y != yields.end()) { mass = y->second.first; energy = y->second.second; return; }
+		mass = IsWreck(f) ? 100.0f : 0.0f;
+		energy = IsWreck(f) ? 0.0f : 50.0f;
+	}
 	void Reclaimable(float, float, float, std::vector<int32_t>& out) override {
 		out.clear();
 		for (const auto& [id, at]: features)
@@ -360,6 +366,7 @@ KT1_RATE_CASE("ORD-ACT-PATROL-V6", "ORD-004 v6: both jobs at the mass gate, the 
 	// a rock below the gate is reclaimed, not above it
 	rig.world.units.erase(5);
 	rig.world.features[9] = {130, 100};
+	rig.world.yields[9] = {20.0f, 0.0f};
 	Fresh();
 	rig.world.massShare = 0.9f;
 	CheckPatrol(a, 2);
@@ -367,6 +374,30 @@ KT1_RATE_CASE("ORD-ACT-PATROL-V6", "ORD-004 v6: both jobs at the mass gate, the 
 	rig.world.massShare = 0.5f;
 	CheckPatrol(a, 2);
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-TREE-ENERGY", "L20174 parity: mass store full, energy store with room: a tree (energy) is reclaimed, a wreck (mass) is not") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(2, DEF_BUILDER, 0, 100, 100);
+	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+	rig.world.features[6] = {120, 100};   // a wreck, nearer
+	rig.world.wreckIds = {6};
+	rig.world.features[9] = {150, 100};   // a tree
+	rig.world.massShare = 1;
+	rig.world.energyShare = 0.12f;
+	Actor a = rig.At(0);
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 2 reclaim 1009"));
+	// both stores near full: neither
+	rig.state.own[rig.state.SlotOf(2)] = {};
+	rig.world.log.clear();
+	rig.world.energyShare = 0.9f;
+	CheckPatrol(a, 2);
+	KT1_CHECK(rig.world.log.empty());
+	KT1_CHECK(WorthReclaiming(PatrolWorkFor(0.5f, 0.5f, false, 0.77f, 0.705f), 0, 0));    // both roomy: anything
+	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(0.5f, 0.9f, false, 0.77f, 0.705f), 0, 40));  // only energy, energy near full
+	KT1_CHECK(WorthReclaiming(PatrolWorkFor(0.5f, 0.9f, false, 0.77f, 0.705f), 60, 0));   // mass with mass room
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-GONE", "the guarded unit gone: the own step and the guard order are removed") {

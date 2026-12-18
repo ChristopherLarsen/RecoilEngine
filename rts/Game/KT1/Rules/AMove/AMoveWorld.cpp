@@ -192,7 +192,7 @@ void EnginePort::Wrecks(float x, float z, float radius, std::vector<CA::Wreck>& 
 	quadField.GetFeaturesExact(q, float3(x, 0.0f, z), radius, false);
 	for (const CFeature* f : *q.features) {
 		if (f->deleteMe || f->reclaimLeft <= 0 || !area.Contains(f->pos.x, f->pos.z)) continue;
-		if (f->def->reclaimable && (KT1::Wrecks::IsWreckDef(f->def->name) ? may.wrecks : may.objects))
+		if (f->def->reclaimable && CO::WorthReclaiming(may, f->resources.metal, f->resources.energy))
 			out.push_back({f->id, f->pos.x, f->pos.z, f->resources.metal});
 	}
 	if (!may.enemies) return;

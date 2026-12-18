@@ -6,6 +6,7 @@ namespace KT1::Core::Orders {
 
 constexpr float STORE_FULL = 0.999f;       // DESIGN: float slack on a full store
 constexpr float STANDING_SPEED = 0.05f;    // DESIGN: elmos per frame below which a unit stands still
+constexpr float ENERGY_NEAR_FULL = 0.75f;  // PARITY: CUnitPatrolTask prop gate, stored > 0.75 * max
 constexpr float GATE_SLACK = 0.001f;       // DESIGN: float slack at the mass gate; at the gate both repair and wreck reclaim run (G0-ORD v4: 0.77)
 
 // 11-106: the start region only restricts work while no-rush is active.
@@ -20,7 +21,9 @@ struct PatrolArea {
 struct PatrolWork {
 	bool repair = false;    // R3: mass at or above the gate, energy above its gate
 	bool wrecks = false;    // R5: mass at or below the gate, any energy
-	bool objects = false;   // R5: map objects that are no wreck: as wrecks, and with energy empty and mass full (case M)
+	bool objects = false;   // R5: some store has room, so some feature may be worth reclaiming
+	bool massRoom = false;  // the mass store is at or below the mass gate
+	bool energyRoom = false;// the energy store is not near full (original: > 0.75 of storage is near full)
 	bool enemies = false;   // R5: standing enemy units, at every store level
 };
 
@@ -28,9 +31,18 @@ inline PatrolWork PatrolWorkFor(float massShare, float energyShare, bool energyE
 	PatrolWork w;
 	w.repair = massShare >= massGate - GATE_SLACK && !energyEmpty && energyShare > energyGate;
 	w.wrecks = massShare <= massGate + GATE_SLACK;
-	w.objects = w.wrecks || (energyEmpty && massShare >= STORE_FULL);
+	w.massRoom = w.wrecks;
+	w.energyRoom = energyEmpty || energyShare <= ENERGY_NEAR_FULL;
+	w.objects = w.massRoom || w.energyRoom;
 	w.enemies = true;
 	return w;
+}
+
+// PARITY (CUnitPatrolTask prop branch): with both stores roomy any reclaimable feature; else only one that yields a
+// resource whose store has room (a tree's energy with the mass store full)
+inline bool WorthReclaiming(const PatrolWork& w, float mass, float energy) {
+	if (w.massRoom && w.energyRoom) return true;
+	return (w.massRoom && mass > 0.0f) || (w.energyRoom && energy > 0.0f);
 }
 
 inline bool StandsStill(float vx, float vz) { return vx * vx + vz * vz < STANDING_SPEED * STANDING_SPEED; }
