@@ -612,3 +612,18 @@ KT1_RATE_CASE("SILO-HATCH-LAUNCH", "a silo door opens at the launch order, holds
 	m.splitChild = true;
 	KT1_CHECK(!open(20, 0));
 }
+
+KT1_CASE("SILO-TWO-NUKES", "SPC-003 v3 R1 (PARITY: one interceptor per strategic missile): a claimed or ended missile is not engaged again; a second missile in flight stays engageable") {
+	Missile a, b;
+	a.kind = b.kind = static_cast<int32_t>(Kind::Strategic);
+	a.launchFrame = b.launchFrame = 0;
+	a.health = b.health = 25000;
+	KT1_CHECK(Hittable(a, 100, 30));
+	KT1_CHECK(!Hittable(a, 20, 30));                       // not yet engageable
+	a.icpt = 1;                                            // the one stored interceptor flies at a
+	KT1_CHECK(!Hittable(a, 100, 30));
+	KT1_CHECK(Hittable(b, 100, 30));                       // b waits for a defence with a round and a ready launcher
+	KT1_CHECK(DamageMissile(a, 30000, Dead::Intercepted)); // the hit ends a: no blast (dead, not hit)
+	KT1_CHECK(!a.Alive());
+	KT1_CHECK(!Hittable(a, 101, 30));
+}

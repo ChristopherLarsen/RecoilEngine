@@ -208,6 +208,16 @@ private:
 	std::vector<int32_t> at;         // by unit id; -1: not in the list
 };
 
+// ORD-010 v11 R4: one self-destruct order reaches the units of a selection one by one. The toggles of one team in one step
+// are one order: if any unit in it was already counting down, the order only cancels those, and the units it had started
+// earlier in the same order are stopped again.
+struct SelfDestructBatch {
+	Step frame = NO_STEP;
+	int team = -1;
+	bool cancelling = false;
+	std::vector<UnitId> started;
+};
+
 class State {
 public:
 	// every column is sized here; defCount is the number of unit defs (ids 1 .. defCount); map sizes in elmos
@@ -263,6 +273,9 @@ public:
 	SortedIdList shieldUnits;
 	SortedIdList waypointUnits;
 	SortedIdList selfDestructUnits;
+	// ORD-010 v11 R4: the self-destruct order being handed out now (one team, one step). Never saved: a save falls between
+	// steps, and a batch lives only while one order reaches its units.
+	SelfDestructBatch selfDestructBatch;
 	SortedIdList reclaimUnits;
 	SortedIdList ferryUnits;
 

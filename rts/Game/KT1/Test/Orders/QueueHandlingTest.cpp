@@ -288,6 +288,47 @@ KT1_RATE_CASE("ORDQ-SELFD-NEXT", "ORD-010 v10 R4: toggle, instant unit, and kill
 	KT1_CHECK_EQ(SelfDestructNext(250, 100, 5.0f, false, true), 100);                            // also when counting down
 }
 
+KT1_RATE_CASE("ORDQ-SELFD-REISSUE", "ORD-010 v11 R4 (PARITY: the original's toggle): cancel at 3 s, reissue at 4 s, death at 9 s") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	const Step sps = testCase.StepsPerSecond();
+	SelfDestructBatch b;
+	Step at = SelfDestructToggle(b, 1, 0, NO_STEP, 0, 5.0f, false).at(0).second;
+	KT1_CHECK_EQ(at, 5 * sps);
+	const auto cancel = SelfDestructToggle(b, 1, 0, at, 3 * sps, 5.0f, false);
+	KT1_CHECK_EQ(cancel.size(), size_t{1});
+	KT1_CHECK_EQ(cancel.at(0).second, NO_STEP);
+	at = SelfDestructToggle(b, 1, 0, NO_STEP, 4 * sps, 5.0f, false).at(0).second;
+	KT1_CHECK_EQ(at, 9 * sps);                                                                   // the full delay again
+}
+
+KT1_CASE("ORDQ-SELFD-BATCH", "ORD-010 v11 R4 (PARITY: the original's toggle): a selection with any unit counting down only cancels those") {
+	SelfDestructBatch b;
+	// units 1 and 3 idle, 2 counting down (at 300), handed out in id order in one step: 1 starts, then 2 turns the order into a
+	// cancel that also stops 1; 3 does not start
+	auto w = SelfDestructToggle(b, 1, 0, NO_STEP, 100, 5.0f, false);
+	KT1_CHECK_EQ(w.size(), size_t{1});
+	KT1_CHECK(w.at(0).second != NO_STEP);
+	w = SelfDestructToggle(b, 2, 0, 300, 100, 5.0f, false);
+	KT1_CHECK_EQ(w.size(), size_t{2});
+	KT1_CHECK_EQ(w.at(0).first, UnitId{1});
+	KT1_CHECK_EQ(w.at(0).second, NO_STEP);
+	KT1_CHECK_EQ(w.at(1).first, UnitId{2});
+	KT1_CHECK_EQ(w.at(1).second, NO_STEP);
+	KT1_CHECK(SelfDestructToggle(b, 3, 0, NO_STEP, 100, 5.0f, false).empty());
+	// another counting unit later in the same order is cancelled too
+	w = SelfDestructToggle(b, 4, 0, 280, 100, 5.0f, false);
+	KT1_CHECK_EQ(w.size(), size_t{1});
+	KT1_CHECK_EQ(w.at(0).second, NO_STEP);
+	// the next step, or another team, is a new order: an idle unit starts
+	KT1_CHECK_EQ(SelfDestructToggle(b, 3, 0, NO_STEP, 101, 5.0f, false).size(), size_t{1});
+	KT1_CHECK_EQ(SelfDestructToggle(b, 5, 1, NO_STEP, 101, 5.0f, false).size(), size_t{1});
+	// all idle: every unit starts; the same unit twice in one order changes nothing
+	SelfDestructBatch c;
+	KT1_CHECK_EQ(SelfDestructToggle(c, 1, 0, NO_STEP, 50, 5.0f, false).size(), size_t{1});
+	KT1_CHECK_EQ(SelfDestructToggle(c, 2, 0, NO_STEP, 50, 5.0f, true).at(0).second, Step{50});   // instant flag
+	KT1_CHECK(SelfDestructToggle(c, 1, 0, 200, 50, 5.0f, false).empty());
+}
+
 namespace {
 
 using K = FerryAction::Kind;

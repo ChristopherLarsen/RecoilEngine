@@ -178,8 +178,18 @@ void ToggleSelfDestruct(int unit, int frame, bool now) {
 		return it != u->unitDef->customParams.end() && it->second == "1";
 	}();
 	// REQ ORD-010 v10 R4: kill-selected (now) kills at once, also a unit already counting down
-	Countdown(unit, *state, slot, CO::SelfDestructNext(running ? state->selfDestruct[slot] : CO::NO_STEP, frame,
-		Config().selfdestruct_delay_s, instant, now));
+	if (now || u == nullptr) {
+		Countdown(unit, *state, slot, CO::SelfDestructNext(running ? state->selfDestruct[slot] : CO::NO_STEP, frame,
+			Config().selfdestruct_delay_s, instant, now));
+		return;
+	}
+	// REQ ORD-010 v11 R4: one order of a selection with any unit counting down only cancels those
+	for (const auto& [v, at]: CO::SelfDestructToggle(state->selfDestructBatch, unit, u->team,
+			running ? state->selfDestruct[slot] : CO::NO_STEP, frame, Config().selfdestruct_delay_s, instant)) {
+		CO::State* vs = nullptr;
+		Slot vslot{};
+		if (Tracked(v, vs, vslot)) Countdown(v, *vs, vslot, at);
+	}
 }
 
 void CancelSelfDestruct(int unit) {

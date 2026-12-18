@@ -387,4 +387,25 @@ Step SelfDestructNext(Step running, Step now, float delayS, bool instant, bool k
 	return SelfDestructAt(now, instant ? 0.0f : delayS);
 }
 
+std::vector<std::pair<UnitId, Step>> SelfDestructToggle(SelfDestructBatch& b, UnitId unit, int team, Step running, Step now,
+	float delayS, bool instant) {
+	if (b.frame != now || b.team != team) b = SelfDestructBatch{now, team, false, {}};
+	std::vector<std::pair<UnitId, Step>> out;
+	if (std::find(b.started.begin(), b.started.end(), unit) != b.started.end()) return out;   // the same unit twice: no change
+	if (b.cancelling) {
+		if (running != NO_STEP) out.emplace_back(unit, NO_STEP);
+		return out;
+	}
+	if (running != NO_STEP) {                                     // the order is a cancel: undo what it started
+		for (const UnitId u : b.started) out.emplace_back(u, NO_STEP);
+		out.emplace_back(unit, NO_STEP);
+		b.cancelling = true;
+		b.started.clear();
+		return out;
+	}
+	b.started.push_back(unit);
+	out.emplace_back(unit, SelfDestructAt(now, instant ? 0.0f : delayS));
+	return out;
+}
+
 } // namespace KT1::Core::Orders

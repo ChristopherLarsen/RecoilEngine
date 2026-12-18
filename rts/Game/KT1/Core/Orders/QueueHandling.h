@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "OrdersState.h"
@@ -228,6 +229,11 @@ Step SelfDestructAt(Step now, float delayS);
 // runs; otherwise a running countdown is cancelled (NO_STEP), and a unit with none starts one of the delay (0 for a unit
 // whose data sets the instant flag).
 Step SelfDestructNext(Step running, Step now, float delayS, bool instant, bool killNow);
+// ORD-010 v11 R4 (PARITY: the original's toggle only cancels, for the whole selection, when any selected unit counts
+// down): one unit's toggle within the order batch b of team at step now. running: the unit's countdown before. Returns
+// the countdowns to write, in order (NO_STEP: none). Kill-selected does not come here.
+std::vector<std::pair<UnitId, Step>> SelfDestructToggle(SelfDestructBatch& b, UnitId unit, int team, Step running, Step now,
+	float delayS, bool instant);
 inline constexpr float SELFD_NOW = 1.0f;   // DESIGN: the self-destruct order's first parameter that asks for kill-selected
 // Lua: for u, at in SortedPairs(selfd) do if f >= at then selfd[u] = nil; DestroyUnit(u, true). Visits the units
 // counting down at the call, ascending, reading each countdown at its visit and clearing it before kill(u): what an
