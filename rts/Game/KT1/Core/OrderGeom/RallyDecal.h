@@ -67,6 +67,15 @@ inline Rally RallyOf(const std::vector<RallyOrder>& orders) {
 	return r;
 }
 
+// The Shift preview's start for a factory: its rally is published in rules params, not in its unit command queue, so a
+// held-Shift leg starts at the last shown rally point (the queued Move A), not at the factory. False keeps the caller's start.
+inline bool RallyQueueEnd(const std::vector<RallyOrder>& orders, LuaNumber& x, LuaNumber& z) {
+	const Rally r = RallyOf(orders);
+	if (!r.set) return false;
+	x = r.x; z = r.z;
+	return true;
+}
+
 // the Lua's key, string.format("%d:%.0f:%.0f", n, x, z), or "" without a rally
 inline std::string RallyKey(const Rally& r) {
 	if (!r.set) return std::string();
