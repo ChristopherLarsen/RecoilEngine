@@ -377,7 +377,7 @@ KT1_CASE("HUD-BUILD-CARD-SIMTIME", "the card shows the sim step count and separa
 	c.upgradeTitle = "Big Generator";
 	const auto rml = Card(d, c);
 	KT1_CHECK(rml.find("Build time 0:12.5") != std::string::npos);
-	KT1_CHECK(rml.find("Produces Power +20/s") != std::string::npos);
+	KT1_CHECK(rml.find("Produces Power +20.0/s") != std::string::npos);   // CardNumber: one decimal below 100 (DESIGN)
 	KT1_CHECK(rml.find("Neighbours: power upkeep -6.3% - 1.3%") != std::string::npos);
 	KT1_CHECK(rml.find("Upgrades to Big Generator") != std::string::npos);
 	KT1_CHECK(rml.find("Hazard") == std::string::npos && rml.find("Upkeep") == std::string::npos);
