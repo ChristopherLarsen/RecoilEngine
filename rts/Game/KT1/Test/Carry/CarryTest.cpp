@@ -252,3 +252,12 @@ KT1_CASE("CARRY-PAD-APPROACH", "airpad: the landing moves at most one step a fra
 	const ApproachPos b = ApproachStep(0, 40, 165, 0, 36, 170, 10);
 	KT1_CHECK(b.there && b.x == 0 && b.y == 36 && b.z == 170);
 }
+
+KT1_CASE("CARRY-PAD-GLIDE", "airpad: level flight while the pad is far, then a glide down onto the slot, as FAF-air02") {
+	const ApproachPos far = GlideStep(0, 167, 0, 0, 36, 500, 10);
+	KT1_CHECK(!far.there && far.y == 167 && std::fabs(far.z - 10) < 1e-3f);
+	const ApproachPos near = GlideStep(0, 167, 0, 0, 36, 100, 10);
+	KT1_CHECK(!near.there && near.y < 167 && near.z > 0);
+	const ApproachPos end = GlideStep(0, 40, 99, 0, 36, 100, 10);
+	KT1_CHECK(end.there && end.y == 36 && end.z == 100);
+}

@@ -6,6 +6,7 @@
 #define KT1_CORE_CARRY_STATE_H
 
 #include <array>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -19,7 +20,7 @@
 namespace KT1::Core::Carry {
 
 constexpr uint32_t MIN_SAVE_VERSION = 7;
-constexpr uint32_t SAVE_VERSION = 9;        // DESIGN: the save's format (9: State.landing, patrolSince, lowDue; 2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered; 7: Def.padEach; 8: named carrier launches)
+constexpr uint32_t SAVE_VERSION = 9;        // DESIGN: the save's format (9: State.landing, patrolSince, lowDue, settle; 2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered; 7: Def.padEach; 8: named carrier launches)
 constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
 constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
 constexpr float UNDOCK_FUEL = 0.992f;       // DESIGN near-parity (11-046): the original's 0.99, strictly greater
@@ -114,6 +115,7 @@ struct State {
 	std::map<int32_t, int32_t> landing;      // V9: an aircraft flying down to its reserved pad slot (slotOf), not yet docked
 	std::map<int32_t, int32_t> patrolSince;  // V9: the frame its patrol (re)started: the phase of the low-fuel check
 	std::set<int32_t> lowDue;                // V9: below the low fuel fraction, not yet sent to a pad
+	std::map<int32_t, int32_t> settle;       // V9: on the slot, the frame it attaches (and starts refuelling)
 
 	const Def& Of(int32_t def) const;
 	int32_t StoredCount(int32_t carrier) const;
@@ -185,6 +187,21 @@ inline ApproachPos ApproachStep(float x, float y, float z, float tx, float ty, f
 	if (!(step > 0) || d <= step) return {tx, ty, tz, true};
 	const float k = step / d;
 	return {x + dx * k, y + dy * k, z + dz * k, false};
+}
+
+// KT1 airpad, from FAF-air02 (control plane f577-640, p1/p2 f1603-1828): the original flies in level at cruise height,
+// starts down when the pad is within GLIDE_START times its height over the slot (0.76 at p1 f1765), glides in on a straight
+// line about 1.5 times its cruise step, and refuels some 1 s after it sits on the slot
+constexpr float GLIDE_START = 0.8f;
+constexpr float GLIDE_SPEED = 1.5f;
+constexpr int32_t SETTLE_FRAMES = 30;
+inline ApproachPos GlideStep(float x, float y, float z, float tx, float ty, float tz, float step) {
+	const float dx = tx - x, dz = tz - z, flat = std::sqrt(dx * dx + dz * dz), high = y - ty;
+	if (flat > GLIDE_START * std::max(high, 0.0f) && flat > step) {           // level flight toward the pad
+		const float k = step / flat;
+		return {x + dx * k, y, z + dz * k, false};
+	}
+	return ApproachStep(x, y, z, tx, ty, tz, step * GLIDE_SPEED);
 }
 
 // SPC-012 R2/R8 and ORD-004 R9. Candidates are live own platforms able

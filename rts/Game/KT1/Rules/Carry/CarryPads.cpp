@@ -149,6 +149,7 @@ bool Carry::Needs(int32_t a) const {
 void Carry::Leave(int32_t a) {
 	if (const auto l = state.landing.find(a); l != state.landing.end()) {   // flying down: the reserved slot is freed
 		const int32_t pad = l->second;
+		state.settle.erase(a);
 		state.landing.erase(l);
 		state.slotOf.erase(a);
 		if (CUnit* u = Unit(a)) u->DisableScriptMoveType();
@@ -229,9 +230,13 @@ void Carry::LandingFrame() {
 			|| FrontId(*u) != CMD_DOCK || !u->UsingScriptMoveType()) { Leave(a); continue; }
 		const float3 to = SlotPos(*p, state.slotOf.at(a));
 		const float step = std::max(u->moveType->GetMaxSpeed(), LAND_MIN_STEP);   // elmos a frame
-		const CY::ApproachPos at = CY::ApproachStep(u->pos.x, u->pos.y, u->pos.z, to.x, to.y, to.z, step);
+		const CY::ApproachPos at = CY::GlideStep(u->pos.x, u->pos.y, u->pos.z, to.x, to.y, to.z, step);
 		static_cast<CScriptMoveType*>(u->moveType)->SetPosition(float3(at.x, at.y, at.z));
 		if (!at.there) continue;
+		const int32_t f = gs->GetLuaSimFrame();
+		const auto s = state.settle.try_emplace(a, f + CY::SETTLE_FRAMES).first;   // sat on the slot: attach after the settle
+		if (f < s->second) continue;
+		state.settle.erase(s);
 		state.landing.erase(a);
 		state.slotOf.erase(a);
 		state.DropOccupant(pad, a);
@@ -355,6 +360,7 @@ void Carry::PadsDestroyed(int32_t u) {
 	state.dockSince.erase(u);
 	state.patrolSince.erase(u);
 	state.lowDue.erase(u);
+	state.settle.erase(u);
 	PlatformChanged(u);
 }
 

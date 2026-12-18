@@ -101,7 +101,7 @@ template<class A> void All(A& a, State& s, uint32_t version) {
 		}
 	}
 	// V9: the flight down to a pad slot and the patrol's low-fuel check
-	if (version >= 9) { F(a, s.landing); F(a, s.patrolSince); F(a, s.lowDue); }
+	if (version >= 9) { F(a, s.landing); F(a, s.patrolSince); F(a, s.lowDue); F(a, s.settle); }
 }
 
 } // namespace
