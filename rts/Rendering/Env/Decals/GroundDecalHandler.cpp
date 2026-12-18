@@ -924,10 +924,18 @@ void CGroundDecalHandler::MoveSolidObject(const CSolidObject* object, const floa
 	if (decalDef.groundDecalTypeName == KT1::FxDecals::Plate::PLACEHOLDER && !configHandler->GetBool("KardashevTarmacs"))
 		return;
 
-	int sizex = decalDef.groundDecalSizeX * SQUARE_SIZE;
-	int sizey = decalDef.groundDecalSizeY * SQUARE_SIZE;
+	float sizex = decalDef.groundDecalSizeX * SQUARE_SIZE;
+	float sizey = decalDef.groundDecalSizeY * SQUARE_SIZE;
 
-	const float2 midPoint = float2(static_cast<int>(pos.x / SQUARE_SIZE), static_cast<int>(pos.z / SQUARE_SIZE)) * SQUARE_SIZE;
+	float2 midPoint = float2(static_cast<int>(pos.x / SQUARE_SIZE), static_cast<int>(pos.z / SQUARE_SIZE)) * SQUARE_SIZE;
+	if (decalDef.groundDecalTypeName == KT1::FxDecals::Plate::PLACEHOLDER) {
+		// KT1 hook: first-minute 8, the pad is centred on the structure and sized from its unrotated
+		// footprint plus a narrow margin; `rot` below turns it with the build facing. Visual only.
+		const SolidObjectDef* def = object->GetDef();
+		sizex = KT1::FxDecals::Plate::HalfSide(def->xsize * SQUARE_SIZE * 0.5f);
+		sizey = KT1::FxDecals::Plate::HalfSide(def->zsize * SQUARE_SIZE * 0.5f);
+		midPoint = float2(pos.x, pos.z);
+	}
 	const float midPointHeight = CGround::GetHeightReal(midPoint.x, midPoint.y);
 
 	auto posTL = midPoint + float2(-sizex, -sizey);
