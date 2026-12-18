@@ -2,7 +2,9 @@
 
 
 #include "TraceRay.h"
+#include "Game/KT1/Core/HudSelect/ClickHit.h"
 #include "Game/KT1/Host/HudIcons.h"
+#include "Game/KT1/Rules/BuildSteps/BuildStepsSystem.h"
 #include "Game/SupComLocalView.h"
 #include "Camera.h"
 #include "GlobalUnsynced.h"
@@ -372,6 +374,17 @@ void TraceRayShields(
 }
 
 
+// KT1 F2: `unit` is held by `factory` while being built or still on its pad: the factory's roll-off watch names it
+// (ECO-012 R3, until the unit is clear of the pad radius). Without the C++ build steps only the build counts.
+static bool HeldByFactory(const CUnit* unit, const CUnit* factory) {
+	if (unit == nullptr || factory == nullptr)
+		return false;
+	if (unit->beingBuilt)
+		return true;
+	const KT1::BuildSteps::System* steps = KT1::BuildSteps::Live();
+	return steps != nullptr && steps->Core().PadWatch(factory->id) == unit->id;
+}
+
 float GuiTraceRay(
 	const float3& start,
 	const float3& dir,
@@ -400,6 +413,7 @@ float GuiTraceRay(
 	float minEgressDist = length;
 
 	bool hitFactory = false;
+	bool hitContact = false;   // KT1 F2: a radar contact is never held
 
 	// if ray cares about water, take minimum
 	// of distance to ground and water surface
@@ -486,12 +500,16 @@ float GuiTraceRay(
 				const float  egressDist = cq.GetEgressPosDist(start, dir);
 
 				const bool factoryUnderCursor = !contact && u->unitDef->IsFactoryUnit();
-				const bool factoryHitBeforeUnit = ((hitFactory && ingressDist < minIngressDist) || (!hitFactory &&  egressDist < minIngressDist));
-				const bool unitHitInsideFactory = ((hitFactory && ingressDist <  minEgressDist) || (!hitFactory && ingressDist < minIngressDist));
-
 				// give units in a factory higher priority than the factory itself
-				if (hitUnit == nullptr || (factoryUnderCursor && factoryHitBeforeUnit) || (!factoryUnderCursor && unitHitInsideFactory)) {
+				// KT1 F2: except a unit being built or still on the pad, which loses to its factory (ClickHit.h)
+				const KT1::Core::HudSelect::RayHit best = {minIngressDist, minEgressDist, hitFactory};
+				const KT1::Core::HudSelect::RayHit next = {ingressDist, egressDist, factoryUnderCursor};
+				const CUnit* pairFactory = factoryUnderCursor ? u : (hitFactory ? hitUnit : nullptr);
+				const CUnit* pairUnit = factoryUnderCursor ? (hitFactory || hitContact ? nullptr : hitUnit) : (contact ? nullptr : u);
+				const bool held = HeldByFactory(pairUnit, pairFactory);
+				if (KT1::Core::HudSelect::ClickReplaces(hitUnit == nullptr ? nullptr : &best, next, held)) {
 					hitFactory = factoryUnderCursor;
+					hitContact = contact;
 					minIngressDist = ingressDist;
 					minEgressDist = egressDist;
 
@@ -525,6 +543,7 @@ float GuiTraceRay(
 				// give features in a factory (?) higher priority than the factory itself
 				if (hitUnit == nullptr || factoryHitBeforeUnit || unitHitInsideFactory) {
 					hitFactory = false;
+					hitContact = false;
 					minIngressDist = hitDist;
 
 					hitFeature = f;
