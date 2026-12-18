@@ -4,19 +4,22 @@
 #ifndef KT1_CORE_COMMANDER_STATE_H
 #define KT1_CORE_COMMANDER_STATE_H
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <vector>
 
 namespace KT1::Core::Commander {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format
 constexpr int32_t NONE = -1;           // DESIGN: no unit, no frame, not seen yet
 
 struct Def {                           // a unit def
 	bool command = false, mobile = false, structure = false;
 	float deathScale = 1, regen = 0;
-	template<class A> void Walk(A& a) { a(command, mobile, structure, deathScale, regen); }
+	int32_t ship = NONE;                   // the faction dropship's def (customParam drop_ship), else NONE: the pod
+	template<class A> void Walk(A& a) { a(command, mobile, structure, deathScale, regen, ship); }
 };
 struct Arrival {                       // CMD-001, CMD-003, CMD-009, CMD-010, CMD-011; elmos, steps
 	float hidden = 0, arrival = 0, storesDelay = 0, podDrop = 0, podDef = NONE, boxX = 0, boxY = 0, boxZ = 0;
@@ -59,6 +62,8 @@ struct Unit {
 	int32_t born = 0, team = 0, pod = NONE, under = NONE;   // under: 0, 1, NONE: not looked yet
 	bool arriving = false, atStart = false, dead = false;
 	float regen = 0, podGround = 0;
+	int32_t ship = NONE;                // the dropship's def while one carries this unit
+	float startX = 0, startZ = 0, rampX = 0, rampZ = 0;   // the start point and the foot of the ramp
 	bool AcceptsOrder(int32_t frame, float hidden, bool player) const {
 		return !arriving || !player || static_cast<float>(frame - born) >= hidden;
 	}
@@ -67,7 +72,38 @@ struct Unit {
 		atStart = frame == 0;   // starting stores also apply to prebuilt armies
 		arriving = atStart && !prebuilt;
 	}
-	template<class A> void Walk(A& a) { a(born, team, pod, under, arriving, atStart, dead, regen, podGround); }
+	template<class A> void Walk(A& a) { a(born, team, pod, under, arriving, atStart, dead, regen, podGround, ship, startX, startZ, rampX, rampZ); }
+};
+
+// the dropship's arrival (docs/plans/dropship-arrival.md): frames after the unit's creation
+struct Key { float t = 0, v = 0; };
+inline float Sample(const std::vector<Key>& k, float t) {   // linear between keys, held at the ends
+	if (k.empty()) return 0;
+	if (t <= k.front().t) return k.front().v;
+	for (size_t i = 1; i < k.size(); ++i) {
+		if (t > k[i].t) continue;
+		const float span = k[i].t - k[i - 1].t;
+		return span > 0 ? k[i - 1].v + (k[i].v - k[i - 1].v) * (t - k[i - 1].t) / span : k[i].v;
+	}
+	return k.back().v;
+}
+struct ShipPlan {
+	int32_t start = 0, land = 0, out = 0, release = 0, takeoff = 0;
+	// release: the old pod's end (hidden + arrival); the doors open before it, the commander walks out in the hold
+	static ShipPlan Of(float hidden, float arrival, float descendS, float openS, float holdS, float clipS, float fps) {
+		const auto fr = [fps](float s) { return static_cast<int32_t>(std::lround(s * fps)); };
+		ShipPlan p;
+		p.release = static_cast<int32_t>(std::lround(hidden + arrival));
+		p.land = std::max<int32_t>(1, p.release - fr(openS + holdS));
+		p.out = std::min(p.release, p.land + fr(openS));
+		p.start = std::max<int32_t>(1, p.land - fr(descendS));
+		p.takeoff = std::max(p.release, p.land + fr(clipS));
+		return p;
+	}
+	float Height(int32_t age, float drop) const {   // above the ground while descending
+		if (age >= land || land <= start) return 0;
+		return drop * static_cast<float>(land - age) / static_cast<float>(land - start);
+	}
 };
 struct Shell {
 	int32_t team = 0, target = NONE;

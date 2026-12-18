@@ -58,8 +58,20 @@ public:
 	bool playerOrder = false;         // an order from a player's message
 	std::vector<Doors::Note> notes;   // for a development gadget: "impact" frame, E, split, wanted, damage, cost, ground; "death" unit, def, team, ally, x, y, z, hits
 
+	struct Track { std::string piece; int axis = 0; bool turn = true; std::vector<Core::Commander::Key> keys; };
+	struct Ship {                     // a dropship def's customParams and its CargoBay clip: rebuilt at load, not saved
+		float descend = 0, height = 0, ramp = 0, open = 0, hold = 0, climb = 0, gone = 0, seconds = 0;
+		std::vector<Track> tracks;
+	};
+	std::map<int32_t, Ship> ships;
+	bool IsShip(int32_t def) const { return ships.count(def) != 0; }
+
 private:
 	void BuildDefs();
+	void LoadShip(int32_t def);
+	bool StartShip(int32_t unit, Core::Commander::Unit& c);
+	void StepShip(int32_t unit, Core::Commander::Unit& c, int32_t age);
+	Core::Commander::ShipPlan PlanOf(const Ship& s) const;
 	std::vector<float> list;          // the values, in their structs' order
 	std::map<std::string, float> deathScale;
 	float regen = 0, incomeTick = 0;
