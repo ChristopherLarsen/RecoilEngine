@@ -2,6 +2,8 @@
 
 #include "HudClockbarReads.h"
 
+#include <algorithm>
+
 #include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -30,12 +32,35 @@ std::optional<float> FrozenSeconds(lua_State* L) {
 	return std::nullopt;
 }
 
+// Match clock epoch (plan item 5): the frame the start commanders became controllable, set by the Commander rule.
+// Absent (old recordings, rule off): nullopt, the clock counts raw sim time. Negative: arrival pending, the clock shows 0.
+std::optional<float> ControlFrame() {
+	const auto& params = CSplitLuaHandle::GetGameParams();
+	const auto found = params.find("mch_control_frame");
+	if (found == params.end()) return std::nullopt;
+	if (const auto* number = std::get_if<float>(&found->second.value)) return *number;
+	return std::nullopt;
+}
+
+float MatchSeconds(float frame, const std::optional<float>& epoch) {
+	if (!epoch) return frame * INV_GAME_SPEED;
+	if (*epoch < 0.0f) return 0.0f;
+	return std::max(0.0f, frame - *epoch) * INV_GAME_SPEED;
+}
+
 } // namespace
 
 std::optional<Core::HudClockbar::Input> ReadHudClockbar(lua_State* L, bool canChangeSpeed) {
 	if (gs == nullptr) return std::nullopt;
-	const float live = gs->GetLuaSimFrame() * INV_GAME_SPEED;
-	return Core::HudClockbar::Input{live, FrozenSeconds(L), gs->wantedSpeedFactor, gs->speedFactor, gs->paused, canChangeSpeed};
+	const std::optional<float> epoch = ControlFrame();
+	const float live = MatchSeconds(static_cast<float>(gs->GetLuaSimFrame()), epoch);
+	std::optional<float> frozen = FrozenSeconds(L);
+	if (frozen) frozen = MatchSeconds(*frozen * float(GAME_SPEED), epoch);
+	return Core::HudClockbar::Input{live, frozen, gs->wantedSpeedFactor, gs->speedFactor, gs->paused, canChangeSpeed};
+}
+
+float MatchClockSeconds(float rawSeconds) {
+	return MatchSeconds(rawSeconds * float(GAME_SPEED), ControlFrame());
 }
 
 } // namespace KT1

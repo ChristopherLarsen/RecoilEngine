@@ -10,6 +10,8 @@ struct lua_State;
 namespace KT1 {
 
 std::optional<Core::HudClockbar::Input> ReadHudClockbar(lua_State* L, bool canChangeSpeed);
+// Match time for a raw sim time in seconds: counted from the moment the start commanders became controllable (plan item 5).
+float MatchClockSeconds(float rawSeconds);
 
 } // namespace KT1
 

@@ -63,10 +63,16 @@ Core::HudHost::StatusParts ReadStatus(bool hidden, bool buildPreview) {
 	if (hidden) return {};
 	int command = 0;
 	std::string_view commandName;
+	std::string title;
 	if (guihandler != nullptr && guihandler->inCommand >= 0 && guihandler->inCommand < int(guihandler->commands.size())) {
 		const auto& description = guihandler->commands[guihandler->inCommand];
 		command = description.id;
 		commandName = description.name;
+		// Plan item 14: a build order's name is the unit def's internal name (T1_mex_a); show the player-facing one.
+		if (command < 0) {
+			title = HudMatch::Def(-command).title;
+			if (!title.empty()) commandName = title;
+		}
 	}
 	const std::string mode = camHandler == nullptr ? std::string() : camHandler->GetCurrentController().GetName();
 	return Core::HudHost::Status(hidden, command, commandName, mode, buildPreview, HudMatch::Replay(), HudMatch::Spectating());

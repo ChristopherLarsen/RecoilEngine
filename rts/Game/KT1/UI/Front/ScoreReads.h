@@ -14,7 +14,8 @@ struct ScoreFacts {
 	std::vector<Core::Front::ScoreArmy> armies;
 	std::vector<Core::Front::CommandDeath> deaths;
 	std::optional<Core::HudScore::ScoreValues> values;
-	float time = 0.0f;
+	float time = 0.0f;                  // raw sim seconds (graphs, rates)
+	float matchTime = 0.0f;             // player-facing match clock (plan item 5)
 	bool recorder = false;              // the recorder gadget ran
 };
 ScoreFacts ReadScore(const Host& host, const std::vector<int>& winners);
