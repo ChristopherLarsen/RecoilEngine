@@ -12,6 +12,9 @@ namespace KT1::HitLand {
 // called by the aircraft move types when their state changes; a unit def without hit_land keeps its volume
 void OnAircraftState(CUnit* unit, bool wasLanded, bool landed);
 
+// called by CUnit when it is created, finished or turned back into a nanoframe (HIT-LAND-BUILD)
+void OnBuildState(CUnit* unit, bool wasBeingBuilt, bool beingBuilt);
+
 } // namespace KT1::HitLand
 
 #endif

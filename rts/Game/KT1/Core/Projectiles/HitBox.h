@@ -7,7 +7,8 @@
 // its own frame) has its mid and aim point there; the game data puts the volume's centre on it.
 // HIT-LAND: the original's aircraft goes back to its blueprint box when it lands and gets its sphere again when it takes
 // off (AirUnit OnMotionVertEventChange). customParams.hit_land ("sx sy sz mx my mz", elmos) is that box's full size and
-// its centre in the unit's frame; LandSwitch says which shape a state change asks for.
+// its centre in the unit's frame; LandSwitch says which shape a state change asks for. The original also uses that box
+// while the unit is being built and sets the sphere when it is finished (Unit OnStopBeingBuilt): BuildSwitch.
 // HIT-QUAD: the original files every collision shape in its grid over the shape's whole bounding box, so a shot's line
 // march finds any shape the line passes through. The quad field files a unit over its model radius around its position,
 // so a volume larger than the model, or moved off it by hit_mid, could reach a quad the unit is not filed in and be
@@ -57,6 +58,13 @@ enum class LandShape { Keep, Box, Flight };
 inline LandShape LandSwitch(bool wasLanded, bool landed) {
 	if (landed == wasLanded) return LandShape::Keep;
 	return landed ? LandShape::Box : LandShape::Flight;
+}
+
+// which shape a build state change asks for: the box while the unit is being built (a new nanoframe, or a finished
+// unit turned back into one), the def's flight volume when it is finished, nothing otherwise
+inline LandShape BuildSwitch(bool wasBeingBuilt, bool beingBuilt) {
+	if (beingBuilt == wasBeingBuilt) return LandShape::Keep;
+	return beingBuilt ? LandShape::Box : LandShape::Flight;
 }
 
 // the radius around the unit's position that holds its whole hit volume: the volume's centre sits (cx, cy, cz) from the

@@ -13,9 +13,10 @@
 
 namespace KT1::HitLand {
 
-void OnAircraftState(CUnit* unit, bool wasLanded, bool landed) {
+namespace {
+
+void Apply(CUnit* unit, Core::Projectiles::LandShape shape) {
 	using namespace Core::Projectiles;
-	const LandShape shape = LandSwitch(wasLanded, landed);
 	if (shape == LandShape::Keep || unit == nullptr || unit->unitDef == nullptr || unit->model == nullptr) return;
 
 	const UnitDef* def = unit->unitDef;
@@ -25,11 +26,13 @@ void OnAircraftState(CUnit* unit, bool wasLanded, bool landed) {
 
 	float3 m;
 	if (shape == LandShape::Box) {
-		// PARITY: AirUnit OnMotionVertEventChange, new state Bottom: RevertCollisionShape to the blueprint box
+		// PARITY: AirUnit OnMotionVertEventChange, new state Bottom: RevertCollisionShape to the blueprint box; a unit
+		// being built has that box too, its sphere is set only in OnStopBeingBuilt
 		unit->collisionVolume.InitBox(float3(scales[0], scales[1], scales[2]));
 		m = float3(mid[0], mid[1], mid[2]);
 	} else {
-		// PARITY: old state Bottom: SetCollisionShape('Sphere', ...) again; the def volume, set up as CUnit::PreInit does
+		// PARITY: old state Bottom, or Unit OnStopBeingBuilt: SetCollisionShape('Sphere', ...); the def volume, set up as
+		// CUnit::PreInit does
 		unit->collisionVolume = def->collisionVolume;
 		unit->collisionVolume.InitDefault(float4(unit->model->radius, unit->model->height, unit->xsize * SQUARE_SIZE, unit->zsize * SQUARE_SIZE));
 		m = HitMid(unit->model->relMidPos, def->customParams);
@@ -41,6 +44,16 @@ void OnAircraftState(CUnit* unit, bool wasLanded, bool landed) {
 	quadField.RemoveUnit(unit);
 	unit->SetMidAndAimPos(m, m, true);
 	quadField.MovedUnit(unit);
+}
+
+} // namespace
+
+void OnAircraftState(CUnit* unit, bool wasLanded, bool landed) {
+	Apply(unit, Core::Projectiles::LandSwitch(wasLanded, landed));
+}
+
+void OnBuildState(CUnit* unit, bool wasBeingBuilt, bool beingBuilt) {
+	Apply(unit, Core::Projectiles::BuildSwitch(wasBeingBuilt, beingBuilt));
 }
 
 } // namespace KT1::HitLand

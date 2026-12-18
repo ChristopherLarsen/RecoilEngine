@@ -73,3 +73,12 @@ KT1_CASE("HIT-QUAD-OFFSET", "HIT-QUAD: a volume moved off the position (hit_mid,
 	// every point of the volume lies within the reach: the far corner and the far face of the box
 	KT1_CHECK(30.0f + 20.0f <= reach && std::sqrt(50.0f * 50.0f + 4.0f * 4.0f + 4.0f * 4.0f) <= reach + 1e-3f);
 }
+
+KT1_CASE("HIT-LAND-BUILD", "HIT-LAND: a unit being built has the landed box; finishing it gives the flight volume") {
+	KT1_CHECK(BuildSwitch(false, true) == LandShape::Box);     // PARITY:HIT-LAND a new nanoframe keeps its blueprint box
+	KT1_CHECK(BuildSwitch(true, false) == LandShape::Flight);  // PARITY:HIT-LAND Unit OnStopBeingBuilt sets the sphere
+	KT1_CHECK(BuildSwitch(false, false) == LandShape::Keep);   // created finished (spawned): the def volume from the start
+	KT1_CHECK(BuildSwitch(true, true) == LandShape::Keep);
+	// a fighter finished on its factory pad is still landed, and takes off later: the flight volume stays
+	KT1_CHECK(BuildSwitch(true, false) == LandShape::Flight && LandSwitch(true, false) == LandShape::Flight);
+}
