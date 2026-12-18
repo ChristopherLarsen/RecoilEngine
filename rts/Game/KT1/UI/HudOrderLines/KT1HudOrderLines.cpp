@@ -22,6 +22,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Map/Ground.h"
 #include "Rendering/GL/myGL.h"
+#include "System/Log/ILog.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Textures/NamedTextures.h"
 #include "System/SpringMath.h"
@@ -368,6 +369,13 @@ private:
 			at.x = cx;
 			at.z = cz;
 			at.y = CGround::GetHeightReal(cx, cz, false);
+		} else if (order->params.size() >= 3) {   // UI-153 R27 probe: the first misses, with the nearest noted slot
+			static int misses = 0;
+			float sx = 0.0f, sz = 0.0f;
+			const bool has = OG::FormationCentres::Shared().Nearest(unit, order->params[0], order->params[2], sx, sz);
+			if (misses < 6 && ++misses)
+				LOG("[KT1FORMPROBE] ack miss unit %d cmd %d order %d at %.1f,%.1f nearest %s %.1f,%.1f units %d", unit, cmd, order->cmd,
+				    order->params[0], order->params[2], has ? "slot" : "none", sx, sz, static_cast<int>(OG::FormationCentres::Shared().Units()));
 		}
 		const int facing = order->cmd < 0 && order->params.size() >= 4 ? static_cast<int>(order->params[3]) : 0;
 		if (order->cmd < 0 && U::Find(-order->cmd) != nullptr) {
