@@ -60,8 +60,13 @@ Kind MakeKind(const DefFacts& d, const PlacementConfig& c) {
 		float mv = 0;
 		k.variation = (ToNumber(d.maxGroundVariation, mv) ? mv : c.default_ground_variation) * MU;
 	}
-	// Window C: a floating structure's own minimum water depth where it is above the generic surface depth
-	if (d.minWaterDepth > c.min_surface_depth * MU) k.surfaceDepth = d.minWaterDepth;
+	// WATER-1 G2: the kind's own minimum water depth, as the original's Footprint.MinWaterDepth (faf-re STIMap.cpp
+	// func_LocationIsFree: Water needs the skirt's highest ground at most water level - MinWaterDepth). First the def's
+	// customParams.min_water_depth (map units), then the engine's own positive minWaterDepth; min_surface_depth only
+	// where the def says neither.
+	float own = 0;
+	if (ToNumber(d.waterDepth, own) && own >= 0) k.surfaceDepth = own * MU;
+	else if (d.minWaterDepth > 0) k.surfaceDepth = d.minWaterDepth;
 	return k;
 }
 

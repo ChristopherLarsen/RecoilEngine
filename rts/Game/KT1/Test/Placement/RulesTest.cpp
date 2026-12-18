@@ -334,6 +334,59 @@ KT1_CASE("BLD-002-TERRAIN", "wrong terrain before too steep; one-stride footprin
 	KT1_CHECK_EQ(s[2].x, 108.0f);
 }
 
+KT1_CASE("WATER-1-G2-DEPTH", "a kind's own water depth (customParams.min_water_depth, map units) replaces min_surface_depth: 1.5 naval, 1 AA") {
+	PlacementConfig c;                      // min_surface_depth 2 map units = 16 elmos
+	DefFacts nav;
+	nav.buildOn = "water surface";
+	nav.floatOnWater = true;
+	nav.minWaterDepth = 12;
+	nav.waterDepth = "1.5";
+	Kind k = MakeKind(nav, c);
+	KT1_CHECK_EQ(k.surfaceDepth, 12.0f);    // was 16: the placeholder won over the def's 12
+	KT1_CHECK(TestTerrain(k.layers, [](float, float) { return -13.0f; }, Site(100, 100), 8, k.surfaceDepth, k.variation, false, 0) == Terrain::OK);
+	KT1_CHECK(TestTerrain(k.layers, [](float, float) { return -11.0f; }, Site(100, 100), 8, k.surfaceDepth, k.variation, false, 0) == Terrain::WRONG_TERRAIN);
+	DefFacts aa;
+	aa.buildOn = "land,water surface";
+	aa.floatOnWater = true;
+	aa.minWaterDepth = -10000000;           // the land-and-water engine value (eco_unitdef LAND_OK_MIN_DEPTH)
+	aa.waterDepth = "1";
+	k = MakeKind(aa, c);
+	KT1_CHECK_EQ(k.surfaceDepth, 8.0f);
+	KT1_CHECK(TestTerrain(k.layers, [](float, float) { return -9.0f; }, Site(100, 100), 8, k.surfaceDepth, k.variation, false, 0) == Terrain::OK);
+	KT1_CHECK(TestTerrain(k.layers, [](float, float) { return -7.0f; }, Site(100, 100), 8, k.surfaceDepth, k.variation, false, 0) == Terrain::WRONG_TERRAIN);
+}
+
+KT1_CASE("WATER-1-G3-STRADDLE", "a kind with several layers needs one layer for the whole site: half beach, half sea is refused") {
+	Layers aa;
+	aa.land = true;
+	aa.water = true;
+	Layers mex;
+	mex.land = true;
+	mex.seaFloor = true;
+	const auto shore = [](float x, float) { return x < 100 ? -20.0f : 1.0f; };   // west half deep water, east half dry
+	KT1_CHECK(TestTerrain(aa, shore, Site(100, 100), 8, 8, 1000, false, 0) == Terrain::WRONG_TERRAIN);
+	KT1_CHECK(TestTerrain(mex, shore, Site(100, 100), 8, 8, 1000, false, 0) == Terrain::WRONG_TERRAIN);
+	KT1_CHECK(TestTerrain(aa, [](float, float) { return 1.0f; }, Site(100, 100), 8, 8, 1000, false, 0) == Terrain::OK);
+	KT1_CHECK(TestTerrain(aa, [](float, float) { return -20.0f; }, Site(100, 100), 8, 8, 1000, false, 0) == Terrain::OK);
+	KT1_CHECK(TestTerrain(mex, [](float, float) { return -20.0f; }, Site(100, 100), 8, 8, 1000, false, 0) == Terrain::OK);
+}
+
+KT1_CASE("WATER-1-G4-FLOAT-SLOPE", "a floating structure ignores the seabed's slope; land and sea-floor kinds keep the limit") {
+	Layers sea;
+	sea.water = true;
+	Layers aa;
+	aa.land = true;
+	aa.water = true;
+	Layers floor;
+	floor.seaFloor = true;
+	const auto deepRamp = [](float x, float) { return -200.0f + x / 2; };   // -154 to -146 over the site: 8 elmos of slope, all deep
+	KT1_CHECK(TestTerrain(sea, deepRamp, Site(100, 100), 8, 12, 4, false, 0) == Terrain::OK);
+	KT1_CHECK(TestTerrain(aa, deepRamp, Site(100, 100), 8, 8, 4, false, 0) == Terrain::OK);
+	KT1_CHECK(TestTerrain(floor, deepRamp, Site(100, 100), 8, 0, 4, false, 0) == Terrain::TOO_STEEP);
+	const auto ramp = [](float x, float) { return x / 2; };                 // dry: the land limit holds
+	KT1_CHECK(TestTerrain(aa, ramp, Site(100, 100), 8, 8, 4, false, 0) == Terrain::TOO_STEEP);
+}
+
 KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list, map, terrain, slope, structure, deposit") {
 	Kind k;
 	k.structure = true;

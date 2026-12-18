@@ -26,7 +26,7 @@ struct Kind {
 	DepositKind deposit = DepositKind::NONE;   // customParams.eco_needs_point / eco_needs_hydrocarbon
 	Layers layers;
 	float variation = 0;               // elmos; deposit kinds and "unlimited": infinity
-	float surfaceDepth = 0;            // elmos: the kind's own minimum water depth, else min_surface_depth
+	float surfaceDepth = 0;            // elmos: the kind's own minimum water depth (WATER-1 G2), else min_surface_depth
 };
 
 struct SiteValues {

@@ -19,6 +19,7 @@ struct DefFacts {
 	int xsize = 2, zsize = 2;
 	float minWaterDepth = 0, maxWaterDepth = 0;
 	std::string buildOn;              // customParams.build_on: comma-separated layer names ("seabed" is the sea floor)
+	std::string waterDepth;           // customParams.min_water_depth: the water layer's own minimum depth, map units (WATER-1 G2)
 	std::string maxGroundVariation;   // customParams.max_ground_variation: map units, "unlimited", or empty (the default)
 	bool needsPoint = false;          // customParams.eco_needs_point == "1": a mass deposit
 	bool needsHydrocarbon = false;    // customParams.eco_needs_hydrocarbon == "1": a hydrocarbon deposit
