@@ -116,7 +116,9 @@ inline CoverStep CoverContactStep(int covered, bool inReach, bool contact, bool 
 	CoverStep s;
 	if (!inReach)
 		return s;
-	s.recheck = (covered == COVER_NONE && recheckDue);
+	// KT1-FIX-1343: a STOP goal is looked at again too, so a blocker that leaves before contact releases it (no early
+	// stop at a crowd that no longer covers the goal); a CROSS goal keeps its crossing
+	s.recheck = ((covered == COVER_NONE || covered == COVER_STOP) && recheckDue);
 	s.stop = (covered == COVER_STOP && contact);
 	return s;
 }

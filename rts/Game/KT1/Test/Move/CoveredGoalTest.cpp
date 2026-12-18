@@ -102,8 +102,9 @@ KT1_CASE("COVER-COVERED-AT-START", "KT1-T4-1321: a goal already covered when the
 	const std::vector<CoverBox> crowd = {{1200.167f, 983.451f, 8.0f, 8.0f}, {1208.884f, 975.742f, 8.0f, 8.0f}, {1198.663f, 974.816f, 8.0f, 8.0f}};
 	const int atStart = ClassifyCover(gx, gz, crowd, P).cls;
 	KT1_CHECK(atStart == COVER_STOP);
-	// no recheck is needed or run (already classified); the move ends at first contact
-	KT1_CHECK(!CoverContactStep(atStart, true, true, true).recheck);
+	// the recheck runs on a STOP goal too and finds it still covered; the move ends at first contact
+	KT1_CHECK(CoverContactStep(atStart, true, true, true).recheck);
+	KT1_CHECK(ClassifyCover(gx, gz, crowd, P).cls == COVER_STOP);
 	KT1_CHECK(CoverContactStep(atStart, true, true, false).stop);
 
 	// the command AI after the stop (MobileCAI::ExecuteMove): re-send when not moving towards the point, finish when at goal.
@@ -157,13 +158,13 @@ KT1_CASE("COVER-REVERSED-ORDER", "the class of a crowded goal does not depend on
 KT1_CASE("COVER-BLOCKER-REMOVED", "a blocker removed before contact lets the move reach the goal; removed after the stop, the order is already done") {
 	const float gx = 1204.69f, gz = 978.04f;
 	const CoverBox a = {1200.167f, 983.451f, 8.0f, 8.0f}, b = {1208.884f, 975.742f, 8.0f, 8.0f}, c = {1198.663f, 974.816f, 8.0f, 8.0f};
-	// early: STOP at the order, one tank leaves before contact. The recheck only runs on a NONE goal, but the stop needs
-	// contact with a standing unit that the goal crowd still counts (GoalCrowdIsObstacle): with the leaver gone the two
-	// left stand on one side, short of the mover's way in from the south, and the move goes on to the ordinary arrival.
-	// The next order to that goal classifies anew: NONE
+	// early: STOP at the order, one tank leaves before contact. The recheck (15 frames, within reach) runs on a STOP goal
+	// too and finds two on one side: NONE, the crowd is no obstacle and the move goes on to the ordinary arrival
 	KT1_CHECK(ClassifyCover(gx, gz, {a, b, c}, P).cls == COVER_STOP);
 	KT1_CHECK(ClassifyCover(gx, gz, {a, b}, P).cls == COVER_NONE);
+	KT1_CHECK(CoverContactStep(COVER_STOP, true, false, true).recheck);
 	KT1_CHECK(!CoverContactStep(COVER_STOP, true, false, true).stop);   // no contact yet: no stop, no timeout
+	KT1_CHECK(!CoverContactStep(COVER_NONE, true, true, false).stop);   // after the recheck: contact does not stop it
 	// late: the stop already retired the order (tag 21); a blocker leaving afterwards changes nothing for it, and a new
 	// Move (tag 22) to the same point is a new order: not held, sent, classified anew (NONE) and driven to the goal
 	KT1_CHECK(CoverStopHoldsOrder(true, true, true, 21, 21));

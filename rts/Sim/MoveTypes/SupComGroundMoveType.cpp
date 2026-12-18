@@ -2087,7 +2087,7 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 	const bool stop = KT1::Core::Move::CoverContactStep(coveredGoal, inReach, contact, false).stop;
 	if (CoverLog() && inReach) {
 		// old31cb: what 31cb456bd2 did here (it returned before any recheck when there was no contact)
-		const char* why = (before != COVERED_NONE)? "skip: classified": !due? "skip: not due": contact? "ran: due, contact": "ran: due, no contact";
+		const char* why = (before == COVERED_CROSS)? "skip: crossing": !due? "skip: not due": contact? "ran: due, contact": "ran: due, no contact";
 		LOG("[SupComCover] f=%d unit %d goal (%.2f, %.2f) dist %.2f: cls %d->%d open 0x%02x recheck %s, old31cb %s, crowdObstacle %d, contact (%.3f, %.3f), stop %d",
 			gs->frameNum, owner->id, goalPos.x, goalPos.z, owner->pos.distance2D(goalPos), before, coveredGoal, coverOpenLog, why,
 			contact? "would recheck": "missed (no contact)", int(GoalCrowdIsObstacle()), supcomStandingContact.x, supcomStandingContact.z, int(stop));
