@@ -116,3 +116,33 @@ KT1_CASE("COMMANDER-PAUSED", "13-044: the special shot is paused during its cool
 	KT1_CHECK(!CO::ShotPaused(v, 150, 100, 5000));        // cooldown over
 	KT1_CHECK(CO::ShotPaused(v, 150, 100, 0));            // over, but short
 }
+
+KT1_CASE("COMMANDER-SHIP-PLAN", "the dropship lands, opens, lets the commander out at the old release frame, then takes off") {
+	const CO::ShipPlan p = CO::ShipPlan::Of(1, 50, 2.0f, 2.1f, 0.8f, 5.0f, 10);
+	KT1_CHECK(p.release == 51 && p.land == 22 && p.out == 43 && p.start == 2 && p.takeoff == 72);
+	KT1_CHECK(p.Height(2, 600) == 600 && p.Height(12, 600) == 300 && p.Height(22, 600) == 0);
+	const CO::ShipPlan early = CO::ShipPlan::Of(0, 5, 2.0f, 2.1f, 0.8f, 5.0f, 10);
+	KT1_CHECK(early.start >= 1 && early.land >= early.start && early.out <= early.release);
+}
+
+KT1_CASE("COMMANDER-SHIP-SAMPLE", "a clip's keys are sampled linearly and held at both ends") {
+	const std::vector<CO::Key> k = {{0, 10}, {1, 20}, {3, 0}};
+	KT1_CHECK(CO::Sample(k, -1) == 10 && CO::Sample(k, 0.5f) == 15 && CO::Sample(k, 2) == 10 && CO::Sample(k, 9) == 0);
+	KT1_CHECK(CO::Sample({}, 1) == 0);
+}
+
+KT1_CASE("COMMANDER-SHIP-RAMP", "the commander walks from the bay down the ramp to its foot, then on to the start point") {
+	const CO::Ramp r = CO::Ramp::Of(0, 10, 0, 30, 20);   // a forward ramp: bay z 10, foot z 30, 20 on
+	KT1_CHECK(r.endX == 0 && r.endZ == 50);
+	float x = 1, z = 0;
+	r.At(0, x, z);    KT1_CHECK(x == 0 && z == 10);
+	r.At(0.5f, x, z); KT1_CHECK(x == 0 && z == 30);    // even pace: 20 down the ramp, 20 on
+	r.At(1, x, z);    KT1_CHECK(x == 0 && z == 50);
+	const CO::Ramp side = CO::Ramp::Of(20, -2, 24.5f, -2, 10);   // a side bay on +x
+	KT1_CHECK(std::fabs(side.endX - 34.5f) < 1e-4f && side.endZ == -2);
+	const CO::Ramp none = CO::Ramp::Of(0, 0, 0, 30, 10);   // no bay piece: out from the centre
+	KT1_CHECK(none.endZ == 40);
+	float wx = 0, wz = 0;   // model +x is the unit's left: facing +z, the right is world -x
+	CO::ModelToWorld(5, 10, 0, 1, -1, 0, wx, wz);
+	KT1_CHECK(wx == 5 && wz == 10);
+}

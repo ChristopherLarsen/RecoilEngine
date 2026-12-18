@@ -31,6 +31,9 @@
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Map/Ground.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/LocalModelPiece.hpp"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -180,11 +183,134 @@ void Commander::StartPod(int32_t id, CO::Unit& c) {
 	c.podGround = at.y;
 }
 
+CO::ShipPlan Commander::PlanOf(const Ship& s) const {
+	const CO::Arrival& v = state.values.arrival;
+	return CO::ShipPlan::Of(v.hidden, v.arrival, s.descend, s.open, s.hold, s.seconds, static_cast<float>(GAME_SPEED));
+}
+
+namespace {
+// one clip's keys on the ship's pieces at t seconds; turns in degrees about the clip's axis (the engine's piece rotation)
+void Pose(CUnit& ship, const Commander::Clip& clip, float t) {
+	for (const Commander::Track& tr : clip.tracks) {
+		for (LocalModelPiece& p : ship.localModel.pieces) {
+			if (p.original == nullptr || p.original->name != tr.piece) continue;
+			const float val = CO::Sample(tr.keys, t);
+			if (tr.turn) {
+				float3 rot = p.GetRotation();
+				rot[tr.axis] = val * math::DEG_TO_RAD;
+				p.SetRotation(rot);
+				p.SetRotationNoInterpolation(true);
+			} else {
+				float3 pos = p.GetPosition();
+				pos[tr.axis] = p.original->offset[tr.axis] + val;
+				p.SetPosition(pos);
+				p.SetPositionNoInterpolation(true);
+			}
+			break;
+		}
+	}
+}
+}
+
+// The faction dropship (DESIGN, dropship-arrival plan): lands beside the start point with its ramp foot towards it, opens,
+// the commander walks out of the bay, down the ramp and on to the start point, and the ship flies off.
+bool Commander::StartShip(int32_t id, CO::Unit& c) {
+	const int32_t def = state.DefOf(Doors::Unit(id) != nullptr ? Doors::Unit(id)->unitDef->id : -1) != nullptr
+		? state.DefOf(Doors::Unit(id)->unitDef->id)->ship : CO::NONE;
+	const auto it = ships.find(def);
+	const UnitDef* ud = def != CO::NONE ? unitDefHandler->GetUnitDefByID(def) : nullptr;
+	const CUnit* u = Doors::Unit(id);
+	if (it == ships.end() || ud == nullptr || u == nullptr) return false;
+	const Ship& s = it->second;
+	const float3 at = u->pos;
+	CUnit* ship = Doors::Create(ud, at.x, at.y, at.z, u->buildFacing, c.team);
+	if (ship == nullptr) return false;
+	ship->SetNeutral(true);
+	ship->noSelect = true;
+	ship->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
+	ship->UnBlock();
+	ship->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);
+	ship->EnableScriptMoveType();
+	// the walk in the ship's frame: the bay is the bind position of its ramp piece (the model's own data), else the centre
+	float bayX = 0, bayZ = 0;
+	for (const LocalModelPiece& p : ship->localModel.pieces)
+		if (p.original != nullptr && p.original->name == s.bayPiece) { bayX = p.original->bposeTransform.t.x; bayZ = p.original->bposeTransform.t.z; break; }
+	const CO::Ramp ramp = CO::Ramp::Of(bayX, bayZ, s.footX, s.footZ, s.away);
+	const auto world = [ship](float mx, float mz, float& wx, float& wz) {
+		CO::ModelToWorld(mx, mz, ship->frontdir.x, ship->frontdir.z, ship->rightdir.x, ship->rightdir.z, wx, wz);
+	};
+	float ox = 0, oz = 0;
+	world(ramp.endX, ramp.endZ, ox, oz);   // the commander ends on the start point: the ship sits back from it
+	c.startX = at.x - ox; c.startZ = at.z - oz;
+	c.endX = at.x; c.endZ = at.z;
+	world(ramp.bayX, ramp.bayZ, ox, oz);  c.bayX = c.startX + ox;  c.bayZ = c.startZ + oz;
+	world(ramp.footX, ramp.footZ, ox, oz); c.rampX = c.startX + ox; c.rampZ = c.startZ + oz;
+	c.podGround = CGround::GetHeightReal(c.startX, c.startZ);
+	if (CScriptMoveType* m = ScriptMove(*ship)) m->SetPosition(float3(c.startX, c.podGround + s.height, c.startZ));
+	SetVelocity(*ship, 0);
+	Pose(*ship, s.landing, 0.0f);
+	c.pod = ship->id;
+	c.ship = def;
+	return true;
+}
+
+void Commander::StepShip(int32_t id, CO::Unit& c, int32_t age) {
+	const auto it = ships.find(c.ship);
+	CUnit* ship = Doors::Unit(c.pod);
+	if (it == ships.end() || ship == nullptr) { c.pod = CO::NONE; return; }
+	const Ship& s = it->second;
+	const CO::ShipPlan plan = PlanOf(s);
+	const float fps = static_cast<float>(GAME_SPEED);
+	CScriptMoveType* m = ScriptMove(*ship);
+	if (age < plan.land) {   // Landing ends at touchdown (its last key is the landed rest)
+		if (m != nullptr) m->SetPosition(float3(c.startX, c.podGround + plan.Height(age, s.height), c.startZ));
+		Pose(*ship, s.landing, s.landing.seconds - static_cast<float>(plan.land - age) / fps);
+	} else if (age < plan.takeoff) {   // CargoBay from touchdown: shut, open, held while the commander walks out, shut
+		if (m != nullptr) m->SetPosition(float3(c.startX, c.podGround, c.startZ));
+		SetVelocity(*ship, 0);
+		Pose(*ship, s.cargo, std::min(s.seconds, static_cast<float>(age - plan.land) / fps));
+	} else {
+		SetVelocity(*ship, s.climb / fps);
+		Pose(*ship, s.takeoff, static_cast<float>(age - plan.takeoff) / fps);
+		if (ship->pos.y > c.podGround + s.gone) {
+			Doors::Kill(*ship, false, true);
+			c.pod = CO::NONE;
+			return;
+		}
+	}
+	CUnit* u = Doors::Unit(id);
+	if (u == nullptr || !c.arriving || age < plan.out) return;
+	CScriptMoveType* um = ScriptMove(*u);
+	if (age == plan.out) {   // out of the bay, still not clickable until release
+		Hide(*u, false);
+		u->noSelect = true;
+	}
+	if (um == nullptr) return;
+	// bay -> ramp foot -> start point, at an even pace over the hold; the commander faces the way it walks
+	const float span = static_cast<float>(std::max<int32_t>(1, plan.release - plan.out));
+	const CO::Ramp path{c.bayX, c.bayZ, c.rampX, c.rampZ, c.endX, c.endZ};
+	float x = 0, z = 0, nx = 0, nz = 0;
+	path.At(static_cast<float>(age - plan.out) / span, x, z);
+	path.At(static_cast<float>(age + 1 - plan.out) / span, nx, nz);
+	um->SetPosition(float3(x, CGround::GetHeightReal(x, z), z));
+	um->SetVelocity(float3(nx - x, 0.0f, nz - z));
+	if (std::fabs(nx - x) + std::fabs(nz - z) > 0.0f)
+		um->SetHeading(GetHeadingFromVector(nx - x, nz - z));
+}
+
 void Commander::EndArrival(int32_t id, CO::Unit& c, int32_t f) {
 	c.arriving = false;
-	if (CUnit* pod = Doors::Unit(c.pod)) Doors::Kill(*pod, false, true);
-	c.pod = CO::NONE;
 	CUnit* u = Doors::Unit(id);
+	if (c.ship == CO::NONE) {
+		if (CUnit* pod = Doors::Unit(c.pod)) Doors::Kill(*pod, false, true);
+		c.pod = CO::NONE;
+	} else if (u != nullptr) {   // the ship stays for its takeoff; the walk ended on the start point
+		u->noSelect = false;
+		if (CScriptMoveType* um = ScriptMove(*u)) {
+			um->SetVelocity(float3(0.0f, 0.0f, 0.0f));
+			um->SetPosition(float3(c.endX, CGround::GetHeightReal(c.endX, c.endZ), c.endZ));
+		}
+	}
 	if (u == nullptr) return;
 	Hide(*u, false);
 	Doors::Param(*u, "cmd_arriving", 0.0f);
@@ -217,7 +343,16 @@ void Commander::Step(int32_t id, CO::Unit& c, int32_t f, float incomeTick, float
 		Fill(t->res.metal, t->resStorage.metal, v.massStore + extraMass);
 		Fill(t->res.energy, t->resStorage.energy, v.energyStore + income + extraEnergy);
 	}
-	if (c.arriving) {
+	const CUnit* self = Doors::Unit(id);
+	const auto* cd = self != nullptr ? state.DefOf(self->unitDef->id) : nullptr;
+	const auto sit = cd != nullptr ? ships.find(cd->ship) : ships.end();
+	if (c.arriving && sit != ships.end()) {   // dropship arrival
+		const CO::ShipPlan plan = PlanOf(sit->second);
+		if (c.ship == CO::NONE && static_cast<int32_t>(age) == plan.start && StartShip(id, c))
+			Log("[M1] command unit %d dropship starts frame %d", id, f);
+		if (c.pod != CO::NONE) StepShip(id, c, static_cast<int32_t>(age));
+		if (age >= v.hidden + v.arrival) EndArrival(id, c, f);
+	} else if (c.arriving) {
 		if (age == v.hidden) {
 			StartPod(id, c);
 			Log("[M1] command unit %d arrival starts frame %d", id, f);
@@ -226,6 +361,8 @@ void Commander::Step(int32_t id, CO::Unit& c, int32_t f, float incomeTick, float
 		}
 		CUnit* pod = Doors::Unit(c.pod);
 		if (pod != nullptr && pod->pos.y <= c.podGround) SetVelocity(*pod, 0);
+	} else if (c.ship != CO::NONE && c.pod != CO::NONE) {
+		StepShip(id, c, static_cast<int32_t>(age));   // closing doors, takeoff, removal
 	}
 	CUnit* u = Doors::Unit(id);
 	if (u == nullptr || f % static_cast<int32_t>(v.tick) != 0) return;
