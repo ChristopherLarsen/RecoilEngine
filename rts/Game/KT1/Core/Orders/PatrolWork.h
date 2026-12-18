@@ -22,7 +22,8 @@ struct PatrolWork {
 	bool repair = false;    // R3: mass at or above the gate, energy above its gate
 	bool wrecks = false;    // R5: mass at or below the gate, any energy
 	bool objects = false;   // R5: some store has room, so some feature may be worth reclaiming
-	bool massRoom = false;  // the mass store is at or below the mass gate
+	bool massRoom = false;  // the mass store is at or below the mass gate. DESIGN deviation: the original calls mass near full
+	                        // above 0.75 of storage; KT1 keeps the owner's 0.77 gate (G0-ORD v4), so 0.75..0.77 still takes mass
 	bool energyRoom = false;// the energy store is not near full (original: > 0.75 of storage is near full)
 	bool enemies = false;   // R5: standing enemy units, at every store level
 };
