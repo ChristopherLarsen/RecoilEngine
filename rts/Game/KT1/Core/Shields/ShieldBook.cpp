@@ -97,14 +97,14 @@ void ShieldBook::Created(const ShieldState& state, int32_t pro, int32_t owner, i
 
 // NewBlast, then BlastAbsorb, as each of its callers
 Blast& ShieldBook::NewBlast(ShieldState& state, const BlastKey& key, const float (&p)[3], float r, float amount, const std::string& dtype,
-		int32_t ally, int32_t attacker, int32_t step, ShieldWorld& world, int32_t weapon, float vsStructure) {
+		int32_t ally, int32_t attacker, int32_t step, ShieldWorld& world, int32_t weapon, float vsStructure, float vsCommand) {
 	Blast& b = blasts[key];
 	b = Blast{};
 	b.weapon = weapon;
 	b.x = p[0]; b.y = p[1]; b.z = p[2];
 	b.r = r;
 	b.amount = amount;
-	b.vsStructure = vsStructure;
+	b.vsStructure = vsStructure; b.vsCommand = vsCommand;
 	b.dtype = dtype;
 	b.ally = ally;
 	b.attacker = attacker;

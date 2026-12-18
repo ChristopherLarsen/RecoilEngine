@@ -10,7 +10,8 @@
 namespace KT1::ShieldsApi {
 
 bool Active();
-int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind = "ordinary", float vsStructure = -1);   // vsStructure >= 0: what a structure bubble takes   // owner -1: none; a handle
+int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind = "ordinary",
+		float vsStructure = -1, float vsCommand = -1);   // PARITY:D18 overcharge on structure / commander shields   // owner -1: none; a handle
 float Shelter(int32_t blast, int32_t unit, float damage);
 float CrashHit(int32_t unit, const float (&pos)[3], float damage);   // a falling unit strikes an enemy bubble: what it took
 // a falling unit whose step crosses an enemy bubble surface (MOV-014): what it took, and the surface point and outward normal there; 0: no crossing

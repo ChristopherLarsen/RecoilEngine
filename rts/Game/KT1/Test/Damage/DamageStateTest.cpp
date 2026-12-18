@@ -121,6 +121,7 @@ DamageDefs Defs() {
 	cluster.clusterDamageShare = 0; cluster.clusterVelMode = ClusterVelMode::Scatter;
 	WeaponRules& cchild = d.weapons[CLUSTER_CHILD];
 	cchild.rules = true; cchild.damage = 10;
+	for (WeaponRules& w: d.weapons) w.friendlyFire = false;   // the cases below set friendly fire on purpose; the D20 default is checked in DMG-PARITY-FF-DEFAULT
 	d.units.resize(3);
 	d.units[TANK].profiled = true;
 	d.units[ROCK].damageable = false;
@@ -221,6 +222,10 @@ KT1_CASE("DMG-PARITY-CLUMP", "D5/D24: an area hit on a mixed clump takes every u
 
 KT1_CASE("DMG-PARITY-WALL-SPILL", "D23: the default wall spill is a fifth") {
 	KT1_CHECK_EQ(DamageConfig{}.wall_spill_fraction, 0.2f);
+}
+
+KT1_CASE("DMG-PARITY-FF-DEFAULT", "D20: a weapon with no friendly_fire hits allies, as the original's DamageFriendly nil") {
+	KT1_CHECK_EQ(WeaponRules{}.friendlyFire, true);
 }
 
 KT1_CASE("DMG-CMB-006-R3", "08-054: self damage is separate from friendly fire for direct, splash and delayed effects") {

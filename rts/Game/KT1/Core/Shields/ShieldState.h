@@ -57,6 +57,7 @@ struct ShieldDef {
 	float upkeep = 0;              // energy per second, requested by the shield itself
 	bool paidUpkeep = false;       // the economy already draws its upkeep (eco_upkeep_energy): drains with it
 	bool structure = true;         // only a structure's bubble absorbs a commander's death blast
+	bool command = false;          // command_unit: PARITY:D18 a commander's shield takes overcharge's commandDamage
 	float spill = -1;              // fraction; < 0: the values' spill_fraction_default
 	std::vector<std::pair<std::string, float>> absorb;   // shd_absorb "type:mult", in the string's order (a repeat: the last)
 	std::string armour;            // cmb_armour_class or armour_profile or "unassigned"
@@ -124,11 +125,12 @@ public:
 struct Blast {
 	float x = 0, y = 0, z = 0, r = 0;   // elmos
 	float amount = 0;
-	float vsStructure = -1;        // >= 0: what a structure's bubble takes instead (the original overcharge's structureDamage)
 	std::string dtype;
 	int32_t ally = NONE;           // NONE: no army (every bubble is "not enemy": Enemy needs an ally)
 	int32_t attacker = NONE;
 	int32_t step = 0;
+	float vsStructure = -1, vsCommand = -1;   // PARITY:D18 overcharge's fixed amounts on a structure's or commander's shield; < 0: the amount
+	float AmountOn(const ShieldDef& d) const { return d.structure && vsStructure >= 0 ? vsStructure : d.command && vsCommand >= 0 ? vsCommand : amount; }
 	std::vector<std::pair<int32_t, float>> got;       // bubble unit -> absorbed, ascending unit
 	std::vector<std::pair<int32_t, bool>> outside;    // bubble unit -> reached from outside, ascending unit
 	bool hasOutside = false;

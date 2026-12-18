@@ -209,6 +209,22 @@ KT1_CASE("SHD-BLAST-OC", "original shield.lua: an overcharge blast does its stru
 	KT1_CHECK_EQ(s.Find(6)->health, 100.0f);
 }
 
+KT1_CASE("SHD-PARITY-D18-OC", "D18: overcharge takes structureDamage (800) off a structure's shield, commandDamage (400) off a commander's") {
+	for (const bool command: {false, true}) {
+		ShieldState s = Make();
+		s.defs[BUBBLE].structure = !command;
+		s.defs[BUBBLE].command = command;
+		World w;
+		w.units[5] = {0, 0, 0, 0, 0};
+		s.UnitCreated(5, BUBBLE);
+		Blast b;
+		b.x = 150; b.r = 80; b.amount = 5000; b.dtype = "overcharge"; b.ally = 1; b.attacker = 9;
+		b.vsStructure = 800; b.vsCommand = 400;   // PARITY:D18 the original commander's Overcharge block
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, command ? 600.0f : 200.0f);
+	}
+}
+
 KT1_CASE("SHD-BLAST-PAIR", "CMB-010 v6 R8 measured case: one unit under exactly two allied bubbles, reached from outside: neither absorbs") {
 	ShieldState s = Make();
 	World w;

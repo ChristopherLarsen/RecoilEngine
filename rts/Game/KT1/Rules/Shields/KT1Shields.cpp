@@ -246,6 +246,7 @@ private:
 			d.upkeep = ParamNumber(cp, "shd_upkeep_energy", 0);
 			d.paidUpkeep = d.upkeep <= 0 && ParamNumber(cp, "eco_upkeep_energy", 0) > 0;
 			d.structure = ud->IsImmobileUnit();
+			if (const std::string* cu = Param(cp, "command_unit")) d.command = *cu == "1";
 			d.spill = ParamNumber(cp, "shd_spill", NONE);
 			if (const std::string* absorb = Param(cp, "shd_absorb")) d.absorb = ShieldsSide::ParseAbsorb(*absorb);
 			const std::string* armour = Param(cp, "cmb_armour_class");
@@ -671,9 +672,9 @@ public:
 		const SH::Shield* s = state.Find(unit);
 		return s != nullptr && s->up && state.defs[s->def].kind != SH::Kind::Bubble ? s->health : 0.0f;
 	}
-	int32_t NativeBlast(const float (&p)[3], float radius, float damage, int32_t ally, int32_t owner, const char* kind, float vsStructure) {
+	int32_t NativeBlast(const float (&p)[3], float radius, float damage, int32_t ally, int32_t owner, const char* kind, float vsStructure, float vsCommand) {
 		const int32_t seq = ++book.blastSeq;
-		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, kind, ally, owner, gs->frameNum, world, SH::NONE, vsStructure);
+		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, kind, ally, owner, gs->frameNum, world, SH::NONE, vsStructure, vsCommand);
 		return seq;
 	}
 	bool NativeRoom(int32_t unit, float& room, float& max, float* perWork) const {
@@ -925,9 +926,9 @@ void TakeLook(int32_t unit, std::vector<LookEvent>& out) {
 	out.clear();
 	if (Active()) ShieldsRule::Live()->NativeTakeLook(unit, out);
 }
-int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind, float vsStructure) {
+int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind, float vsStructure, float vsCommand) {
 	ShieldsRule* r = ShieldsRule::Live();
-	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner, kind, vsStructure) : 0;
+	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner, kind, vsStructure, vsCommand) : 0;
 }
 void Nuclear(bool on) { if (Active()) ShieldsRule::Live()->NativeNuclear(on); }
 bool MissileStop(const float (&prev)[2], const float (&at)[2], int32_t allyTeam, int32_t owner, float damage) {

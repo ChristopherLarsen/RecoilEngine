@@ -36,7 +36,7 @@ enum class ClusterVelMode : uint8_t { Inherit, Scatter, Rows };
 // per weapon def, made at Start from def data
 struct WeaponRules {
 	bool rules = false;            // customParams.scan_interval: cmb_damage's rules apply
-	bool friendlyFire = false;     // customParams.friendly_fire
+	bool friendlyFire = true;      // customParams.friendly_fire; PARITY:D20 the original defaults DamageFriendly to true
 	bool selfDamage = false;       // customParams.self_damage
 	bool patternDot = false;       // incendiary: the pulses are the pattern's, not cmb_damage's
 	bool split = false;            // split_on_water with a split_count

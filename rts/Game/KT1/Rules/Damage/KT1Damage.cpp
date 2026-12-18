@@ -262,7 +262,7 @@ private:
 				ruled += 1;
 				const std::string* ff = Param(cp, "friendly_fire");
 				const std::string* self = Param(cp, "self_damage");
-				w.friendlyFire = ff != nullptr && *ff == "1";
+				w.friendlyFire = ff == nullptr || *ff != "0";             // PARITY:D20 DamageFriendly unset = true
 				w.selfDamage = self != nullptr && *self == "1";
 				w.initial = Number(cp, "initial_damage", 0);
 				w.patternDot = pattern != nullptr && *pattern == "incendiary";
