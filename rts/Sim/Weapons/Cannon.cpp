@@ -131,6 +131,15 @@ void CCannon::FireImpl(const bool scriptCall)
 	float3 targetVec = currentTargetPos - weaponMuzzlePos;
 	float3 launchDir = (targetVec.SqLength() > 4.0f) ? GetWantedDir(targetVec) : targetVec; // prevent vertical aim when emit-sfx firing the weapon
 
+	// PARITY:BAL-BARREL: customParams.launch_axis = "barrel" leaves along the muzzle piece as it points now (the turret
+	// may still be slewing), "down" straight down; absent or "solution": the solved aim (stock).
+	if (const auto it = weaponDef->customParams.find("launch_axis"); it != weaponDef->customParams.end()) {
+		if (it->second == "down")
+			launchDir = -UpVector;
+		else if (it->second == "barrel" && weaponDir.SqLength() > 0.0f)
+			launchDir = weaponDir;
+	}
+
 	// KT1 port 06-110: customParams.fixed_spread_radius (elmos) scales the spray with target
 	// distance so shells land within that ground radius at any range.
 	float spray = SprayAngleExperience();

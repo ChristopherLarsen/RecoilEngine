@@ -106,6 +106,12 @@ bool CBombDropper::TestRange(const float3& tgtPos, const SWeaponTarget& trg) con
 	const float torpDist = torpMoveRange * (owner->frontdir.dot(tgtPos - aimFromPos) > 0.0f);
 
 	// SupCom: release when the predicted impact point reaches the target (customParams supcom_bomb_impact)
+	if (!dropTorpedoes) {
+		if (const float th = SupComBombRelease::Threshold(weaponDef); th > 0.0f) {
+			const float g = (weaponDef->myGravity == 0) ? -mapInfo->map.gravity : weaponDef->myGravity;
+			return SupComBombRelease::OriginalRelease(owner, tgtPos, g, th);
+		}
+	}
 	if (!dropTorpedoes && SupComBombRelease::Enabled(weaponDef))
 		return SupComBombRelease::InRange(owner, weaponMuzzlePos, tgtPos, fallTime, dropDist);
 

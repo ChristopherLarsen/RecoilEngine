@@ -89,6 +89,13 @@ KT1_CASE("BAL-BARREL", "the shell leaves along the barrel unless the weapon asks
 	const Dir barrel{20 * DEG, 0}, solution{22 * DEG, 0};
 	KT1_CHECK(LaunchDir(barrel, solution, false).pitch == barrel.pitch);
 	KT1_CHECK(LaunchDir(barrel, solution, true).pitch == solution.pitch);
+	const Vec bv{0.6f, 0.8f, 0}, sv{0, 3, 4};
+	const Vec a0 = LaunchAxis(bv, sv, LaunchMode::Barrel);
+	KT1_CHECK(a0.x == 0.6f && a0.y == 0.8f);                       // PARITY:BAL-BARREL: muzzle axis, not the solution
+	const Vec a1 = LaunchAxis(bv, sv, LaunchMode::Solution);
+	KT1_CHECK(std::fabs(a1.y - 0.6f) < 1e-6f && std::fabs(a1.z - 0.8f) < 1e-6f);
+	KT1_CHECK(LaunchAxis(bv, Vec{}, LaunchMode::Solution).x == 0.6f);   // no solution: keep the barrel
+	KT1_CHECK(LaunchAxis(bv, sv, LaunchMode::StraightDown).y == -1);
 	const Vec v = DirVelocity(T, V, barrel);
 	KT1_CHECK(std::fabs(v.y - V * std::sin(20 * DEG)) < 1e-5f && std::fabs(v.x) < 1e-6f);
 }
@@ -103,14 +110,22 @@ KT1_CASE("BAL-HIT", "segment-sphere sweep with the 1% extension; tiny steps use 
 	KT1_CHECK(!HitsProjectile(Vec{0, 0, 0}, Vec{1.3f, 0, 0}, Vec{1, 0, 0}));
 }
 
-KT1_CASE("BAL-BOMB", "release inside the threshold; 1-2x only when heading at the target within 30 degrees") {
-	const Vec plane{0, 20, 0}, vel{1, 0, 0};
-	KT1_CHECK(BombRelease(true, 1, 2, plane, vel, Vec{5, 0, 0}, 10));
-	KT1_CHECK(BombRelease(true, 1, 2, plane, vel, Vec{15, 0, 0}, 10));
-	KT1_CHECK(!BombRelease(true, 1, 2, plane, vel, Vec{10, 0, 10}, 10));
-	KT1_CHECK(!BombRelease(true, 1, 2, plane, vel, Vec{25, 0, 0}, 10));
-	KT1_CHECK(!BombRelease(true, 0.4f, 2, plane, vel, Vec{5, 0, 0}, 10));
-	KT1_CHECK(!BombRelease(false, 1, 2, plane, vel, Vec{5, 0, 0}, 10));
+KT1_CASE("BAL-BOMB", "PARITY:BAL-BOMB: release point from the fall; inside the threshold release; 1-2x only once the point is passed and the target is >= 0.866 ahead") {
+	// level flight at 2 per tick, 20 up, gravity 0.1 per tick^2: fall time 20 ticks, release 40 short of the target.
+	const auto p = BombDropPoint(Vec{2, 0, 0}, 0.1f, Vec{40, 0, 0}, Vec{0, 20, 0});
+	KT1_CHECK(p && std::fabs(p->x) < 1e-3f && std::fabs(p->z) < 1e-6f);
+	KT1_CHECK(!BombDropPoint(Vec{2, 0, 0}, 0, Vec{40, 0, 0}, Vec{0, 20, 0}));   // no gravity: no fall time
+	const Vec plane{0, 20, 0}, fwd{1, 0, 0}, tgt{40, 0, 0};
+	const float H = 0.866f;
+	KT1_CHECK(BombRelease(true, 1, 2, plane, fwd, Vec{5, 0, 0}, tgt, 10, H));        // inside the threshold
+	KT1_CHECK(!BombRelease(true, 1, 2, plane, fwd, Vec{15, 0, 0}, tgt, 10, H));      // 1-2x, point still ahead
+	KT1_CHECK(BombRelease(true, 1, 2, plane, fwd, Vec{-15, 0, 0}, tgt, 10, H));      // 1-2x, passed, target ahead
+	KT1_CHECK(!BombRelease(true, 1, 2, plane, fwd, Vec{-15, 0, 0}, Vec{0.8f, 0, 30}, 10, H));   // target 0.8 ahead < 0.866
+	KT1_CHECK(BombRelease(true, 1, 2, plane, fwd, Vec{-15, 0, 0}, Vec{0.9f, 0, 30}, 10, H));
+	KT1_CHECK(!BombRelease(true, 1, 2, plane, fwd, Vec{-25, 0, 0}, tgt, 10, H));     // 2x or more
+	KT1_CHECK(!BombRelease(true, 0.4f, 2, plane, fwd, Vec{5, 0, 0}, tgt, 10, H));    // under a quarter of top speed
+	KT1_CHECK(!BombRelease(false, 1, 2, plane, fwd, Vec{5, 0, 0}, tgt, 10, H));
+	KT1_CHECK(!BombRelease(true, 1, 2, plane, fwd, std::nullopt, tgt, 10, H));
 	const Vec b = BombVelocity(Vec{3, -1, 4}, plane, Vec{0, 0, 10});
 	KT1_CHECK(std::fabs(b.x) < 1e-5f && std::fabs(b.z - 5) < 1e-5f && b.y == -1);
 }

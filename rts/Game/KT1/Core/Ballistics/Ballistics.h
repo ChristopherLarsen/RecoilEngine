@@ -228,6 +228,17 @@ struct Dir { float pitch = 0, heading = 0; };
 inline Dir LaunchDir(const Dir& barrel, const Dir& solution, bool useSolution) {
 	return useSolution ? solution : barrel;
 }
+// The launch axis as a vector. The muzzle points along the barrel. A weapon that asks for the solution uses it when
+// there is one, and keeps the barrel when it has none. Straight-down ordnance leaves along -y.
+enum class LaunchMode { Barrel, Solution, StraightDown };
+inline Vec LaunchAxis(const Vec& barrel, const Vec& solution, LaunchMode mode) {
+	if (mode == LaunchMode::StraightDown) return Vec{0, -1, 0};
+	if (mode == LaunchMode::Solution) {
+		const float l = std::sqrt(solution.x * solution.x + solution.y * solution.y + solution.z * solution.z);
+		if (l > 0) return Mul(solution, 1 / l);   // a zero solution keeps the barrel
+	}
+	return barrel;
+}
 inline Vec DirVelocity(const Trig& trig, float v, const Dir& d) {
 	return LaunchVelocity(trig, v, d.pitch, trig.sin(d.heading), trig.cos(d.heading));   // heading 0 = +z
 }
@@ -269,19 +280,41 @@ inline bool HitsProjectile(const Vec& shot, const Vec& target, const Vec& target
 
 // ---- bombs (PARITY:BAL-BOMB) ----------------------------------------------------------------------------------------
 
-// Release on an attack run at a quarter of the top air speed or more, once the target is within the drop threshold
-// (horizontal). Between one and two thresholds out, release only when the plane is heading at the target within 30
-// degrees (the cosine 0.866).
-inline bool BombRelease(bool attackRun, float speed, float maxAirSpeed, const Vec& plane, const Vec& planeVel,
-		const Vec& target, float threshold) {
+// Where to release so that a bomb falling from pos with velocity vel under gravity g lands on target. The fall time
+// t solves the height drop; the release point is the target minus the fall (g t^2 / 2 + vel t). Empty with no real,
+// non-negative fall time. Units: any consistent set (elmos and frames here, map units and ticks in the original).
+inline std::optional<Vec> BombDropPoint(const Vec& vel, float g, const Vec& target, const Vec& pos) {
+	if (!(g > 0)) return std::nullopt;
+	const float vUp = vel.y;                       // speed along up (gravity pulls along -y)
+	const float sp = std::fabs(vUp);
+	const float drop = pos.y - target.y;           // height above the target
+	const float dist = std::fabs(drop);
+	const float scale = (drop < 0) ? -2.0f : 2.0f;
+	const float disc = scale * dist * g + sp * sp;
+	if (disc < 0) return std::nullopt;
+	const float root = std::sqrt(disc);
+	float t = -(root - sp) / g;
+	if (!(t >= 0)) t = -((-sp) - root) / g;
+	if (!(t >= 0)) return std::nullopt;
+	const float fall = 0.5f * g * t * t;
+	return Vec{target.x - vel.x * t, target.y + fall - vel.y * t, target.z - vel.z * t};
+}
+
+// The original's release test (PARITY:BAL-BOMB). Speed gate: the carrier's speed must be at least a quarter of its top
+// air speed. Then the horizontal distance from the carrier to the release point decides: under the threshold, release.
+// From one to two thresholds out, release only if the release point is already behind (its offset along the nose
+// <= 0) and the target lies ahead by at least headingMin along the nose. The nose is a unit vector; the target offset
+// is not normalised, so headingMin is a distance: 0.866 map units in the original.
+inline bool BombRelease(bool attackRun, float speed, float maxAirSpeed, const Vec& plane, const Vec& fwd,
+		const std::optional<Vec>& drop, const Vec& target, float threshold, float headingMin) {
 	if (!attackRun || speed < 0.25f * maxAirSpeed) return false;
-	const float dx = target.x - plane.x, dz = target.z - plane.z;
+	if (!drop) return false;
+	const float dx = drop->x - plane.x, dz = drop->z - plane.z;
 	const float d = Len2D(dx, dz);
-	if (d < threshold) return true;
 	if (d >= 2 * threshold) return false;
-	const float hv = Len2D(planeVel.x, planeVel.z);
-	if (!(hv > 0) || !(d > 0)) return false;
-	return (dx * planeVel.x + dz * planeVel.z) / (d * hv) >= 0.866f;
+	if (!(d >= threshold)) return true;
+	if (dz * fwd.z + dx * fwd.x > 0) return false;
+	return (target.z - plane.z) * fwd.z + (target.x - plane.x) * fwd.x >= headingMin;
 }
 
 // A realistic bomb starts with the plane's velocity, turned in the horizontal towards the target with its speed kept.

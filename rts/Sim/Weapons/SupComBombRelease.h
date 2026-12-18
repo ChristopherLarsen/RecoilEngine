@@ -23,6 +23,8 @@ class CUnit;
  */
 namespace SupComBombRelease {
 	bool Enabled(const WeaponDef* def);
+	float Threshold(const WeaponDef* def);   // > 0: the original release rule (PARITY:BAL-BOMB)
+	bool OriginalRelease(const CUnit* owner, const float3& tgtPos, float gravity, float threshold);
 	bool InRange(const CUnit* owner, const float3& dropPos, const float3& tgtPos, float fallTime, float stockWindow);
 }
 
