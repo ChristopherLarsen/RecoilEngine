@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Core/Carry/CarryState.h"
 #include "Game/KT1/Core/Carry/Attachment.h"
+#include "Game/KT1/Core/Registry/SaveLists.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -108,7 +109,9 @@ KT1_CASE("CARRY-NAMED-LAUNCH", "11-071 one selected launch keeps the rest of the
 	KT1_CHECK_EQ(t.StoredCount(5), 2);
 
 	// v7 ended before the single selection and queued count, and always launched in deck order.
-	const std::string legacy = w.Bytes().substr(0, w.Bytes().size() - sizeof(int32_t) - sizeof(uint32_t));
+	Writer v9;                                                                   // the V9 tail: four empty containers
+	for (int i = 0; i < 4; ++i) KT1::Core::Registry::PutCount(v9, 0);
+	const std::string legacy = w.Bytes().substr(0, w.Bytes().size() - v9.Bytes().size() - sizeof(int32_t) - sizeof(uint32_t));
 	Reader old(legacy);
 	State u;
 	KT1_CHECK(Load(u, 100, old, 7) && old.AtEnd());
