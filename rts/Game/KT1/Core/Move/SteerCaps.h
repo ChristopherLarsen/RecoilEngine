@@ -22,6 +22,14 @@ inline bool GroundTraffic(bool dead, bool carried, bool flying, bool blocking) {
 	return !dead && !carried && !flying && blocking;
 }
 
+// F1 crowding (KT1-FACTORY-FINAL P5, FAF 3840: settled tanks 0.135 D apart, KT1 0.0095 D, overlapping): SupComGoRound makes an
+// idle unit a fixed obstacle to a pushing mover. When both units of an overlapping pair are idle, neither would move and the
+// static response scales with the collider's speed (0 at rest), so the overlap stayed for good. Two idle overlapping units
+// take the ordinary mutual push instead; an idle unit still holds against a mover, and nothing changes for a near miss.
+inline bool HoldsInPair(bool holds, bool otherHolds, bool overlapping, bool idleSeparate) {
+	return holds && !(idleSeparate && otherHolds && overlapping);
+}
+
 inline constexpr float CORNER_STRAIGHT_COS = 0.98480775f; // DESIGN: cos 10 deg, the queued-corner block's straight-on dead zone
 inline constexpr float CORNER_MIN_COS_HALF = 0.05f;       // DESIGN: the same floor on cos(d / 2) as the queued-corner block
 inline constexpr float CORNER_MIN_SEC = 1e-3f;            // DESIGN: the same floor on sec(d / 2) - 1 as the queued-corner block

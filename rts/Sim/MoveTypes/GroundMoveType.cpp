@@ -21,6 +21,7 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Game/KT1/Core/Move/PropPath.h"
+#include "Game/KT1/Core/Move/SteerCaps.h"
 #include "Game/KT1/Core/Carry/CarryState.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GeometricObjects.h"
@@ -3124,8 +3125,13 @@ void CGroundMoveType::HandleUnitCollisions(
 		pushCollidee = pushCollidee && (alliedCollision || allowPEU || !collidee->blockEnemyPushing);
 		pushCollider = pushCollider && (!collider->beingBuilt && !collider->UsingScriptMoveType() && !collider->moveType->IsPushResistant());
 		pushCollidee = pushCollidee && (!collidee->beingBuilt && !collidee->UsingScriptMoveType() && !collidee->moveType->IsPushResistant());
-		pushCollider = pushCollider && !collider->moveType->HoldsAgainstPush();
-		pushCollidee = pushCollidee && !collidee->moveType->HoldsAgainstPush();   // supcom: SupComGoRound (an idle unit is never displaced)
+		// supcom: SupComGoRound (an idle unit is not displaced by a mover). F1 crowding: two idle units that overlap are pushed apart
+		// as ordinary units (KT1::Core::Move::HoldsInPair). Switch SupComIdleSeparate, default 1 (0 = the old rule)
+		static const bool idleSeparate = SupComSimSwitch::Get("SupComIdleSeparate", true);
+		const bool colliderHolds = collider->moveType->HoldsAgainstPush();
+		const bool collideeHolds = collideeMobile && collidee->moveType->HoldsAgainstPush();
+		pushCollider = pushCollider && !KT1::Core::Move::HoldsInPair(colliderHolds, collideeHolds, isCollision, idleSeparate);
+		pushCollidee = pushCollidee && !KT1::Core::Move::HoldsInPair(collideeHolds, colliderHolds, isCollision, idleSeparate);
 		// recheck 03-109 #1/#2 (PARITY: Sim DoCollisionsFor, CollisionImpulseAllowed and kMinPushFactor 0.1): a unit takes a push
 		// only when its footprint has no flags, or both footprints ignore structures (IgnoreStructures); and only when its
 		// mass share of the pair, other / (own + other), is above 0.1, so a unit about nine times heavier is not shoved.
