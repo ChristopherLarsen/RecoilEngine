@@ -16,7 +16,7 @@ namespace KT1::Core::Placement {
 // BLD-006 v2 R5: a kind's placement half sizes from place_x, place_z (elmos); hasPlace false: its footprint
 Half PlaceHalf(int xsize, int zsize, bool hasPlace, float placeX, float placeZ, int facing);
 
-// BLD-006 v3 R6: blocking in the other's placement, or placement over the other's blocking; skirts may overlap
+// PARITY (supersedes BLD-006 v3 R6 skirt overlap, owner 2026-12-18): skirts may not overlap; touching edges may
 bool SiteClash(const Rect& newBlock, const Rect& newPlace, const Rect& oldBlock, const Rect& oldPlace);
 
 // BLD-005 R1: a new order over an existing frame requires the same snapped cells.

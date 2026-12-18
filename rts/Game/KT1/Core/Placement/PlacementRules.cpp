@@ -50,7 +50,9 @@ Half PlaceHalf(int xsize, int zsize, bool hasPlace, float placeX, float placeZ, 
 }
 
 bool SiteClash(const Rect& newBlock, const Rect& newPlace, const Rect& oldBlock, const Rect& oldPlace) {
-	return Overlap(newBlock, oldPlace) || Overlap(newPlace, oldBlock);
+	// PARITY: the original's skirts are exclusive and sit flush (UEB1101 mass extractor ring of UEB1105 storages, skirt 2 each):
+	// skirt against skirt, touching edges allowed; blocking against either still clashes (a footprint never exceeds its skirt)
+	return Overlap(newPlace, oldPlace) || Overlap(newBlock, oldPlace) || Overlap(newPlace, oldBlock);
 }
 
 bool SameBuildSite(int def, const Rect& site, int otherDef, const Rect& other) {
