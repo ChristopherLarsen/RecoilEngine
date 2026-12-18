@@ -15,7 +15,7 @@ namespace {
 bool Near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
 }
 
-KT1_CASE("CARGODEATH-CUT", "each offset from the transport's centre is cut to the spread of the cargo; nearer ones stay") {
+KT1_CASE("CARGODEATH-CUT-SPREAD", "each offset from the transport's centre is cut to the spread of the cargo; nearer ones stay") {
 	std::vector<std::pair<float, float>> off = {{3, 0}, {-1, 0}, {0, 20}};   // spread: |(3,0)-(0,20)| = sqrt(409)
 	Cut(off);
 	const float spread = std::sqrt(409.0f);
