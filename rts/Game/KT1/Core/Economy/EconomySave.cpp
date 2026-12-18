@@ -94,11 +94,13 @@ void Put(Writer& w, const StepValues& v) {
 	w.F32(v.settlesPerSecond); w.I32(v.stepsPerSettle); w.F32(v.stepsPerSecond); w.F32(v.powerWindowSeconds);
 	w.F32(v.fieldRestartSeconds); w.F32(v.stallRestartSeconds); w.F32(v.spendSeconds); w.F32(v.fieldStep);
 	w.F32(v.accountingUnit);
+	w.F32(v.energyReturn.ratio); w.F32(v.energyReturn.largeStore); w.F32(v.energyReturn.amount);
 }
 void Get(Reader& r, StepValues& v) {
 	v.settlesPerSecond = r.F32(); v.stepsPerSettle = r.I32(); v.stepsPerSecond = r.F32(); v.powerWindowSeconds = r.F32();
 	v.fieldRestartSeconds = r.F32(); v.stallRestartSeconds = r.F32(); v.spendSeconds = r.F32(); v.fieldStep = r.F32();
 	v.accountingUnit = r.F32();
+	v.energyReturn.ratio = r.F32(); v.energyReturn.largeStore = r.F32(); v.energyReturn.amount = r.F32();
 }
 
 void Put(Writer& w, const std::vector<float>& v) { PutCount(w, v.size()); for (const float f : v) w.F32(f); }
@@ -167,7 +169,7 @@ void SaveAccess::Save(const EconomyStep& s, Registry::Writer& w) {
 		t.power.Save(w);
 		Put(w, t.spend.requested); Put(w, t.spend.granted);
 		Put(w, t.gain); Put(w, t.drawnTotal); Put(w, t.requested);
-		w.Bool(t.hasPower); w.Bool(t.gainMass); w.Bool(t.gainEnergy);
+		w.Bool(t.hasPower); w.Bool(t.gainMass); w.Bool(t.gainEnergy); w.Bool(t.depleted);
 	}
 	PutCount(w, s.pending.size());
 	for (const Request& q : s.pending) Put(w, q);
@@ -186,7 +188,7 @@ bool SaveAccess::Load(EconomyStep& s, Registry::Reader& r) {
 		if (!t.power.Load(r)) return false;
 		Get(r, t.spend.requested); Get(r, t.spend.granted);
 		Get(r, t.gain); Get(r, t.drawnTotal); Get(r, t.requested);
-		t.hasPower = r.Bool(); t.gainMass = r.Bool(); t.gainEnergy = r.Bool();
+		t.hasPower = r.Bool(); t.gainMass = r.Bool(); t.gainEnergy = r.Bool(); t.depleted = r.Bool();
 	}
 	if (!GetCount(r, n, MOST)) return false;
 	s.pending.assign(n, {});

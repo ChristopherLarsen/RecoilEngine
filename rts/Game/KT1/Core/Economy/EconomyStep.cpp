@@ -267,17 +267,29 @@ void EconomyStep::Close(Step now, const World& world) {
 		s.granted.m = s.granted.m + (a.drawn.m * tps - s.granted.m) * weight;
 		s.granted.e = s.granted.e + (a.drawn.e * tps - s.granted.e) * weight;
 	}
+	// REQ ECO-003 v9 R5: the original's EnergyDepleted trigger (the store's ratio at or below 0) switches maintained
+	// intel off; it comes back at the energy return level (the shields' rule, EnergyReturn)
+	for (int32_t team = 0; team < Teams(); ++team) {
+		const Army& a = settlement.ArmyOf(team);
+		if (!a.active) continue;
+		bool& depleted = armies[static_cast<size_t>(team)].depleted;
+		const float stored = settlement.Store(team).e;
+		if (stored <= 0) depleted = true;
+		else if (depleted && values.energyReturn.Reached(stored, a.max.e)) depleted = false;
+	}
 	CloseFields();
 	settling = false;
 }
 
-// ECO-003 v6 R5 (a): fields follow their army's averaged power fraction: range = full x sqrt(fraction)
+// ECO-003 v9 R5 (a): a field is at full range while its averaged power fraction is above zero and its army's store
+// has not run empty (or has come back to the return level); otherwise off. The range is never scaled by the fraction.
 // KT1 hot
 void EconomyStep::CloseFields() {
 	for (const UnitId unit : ledger.Upkeeps()) {
 		UnitEconomy& u = ledger.At(unit);
 		if (!u.def.Field()) continue;
-		const float fraction = (u.upkeep.pay && !u.productionOff && !u.workSuspended) ? FieldFraction(u.team) : 0.0f;
+		const bool on = u.upkeep.pay && !u.productionOff && !u.workSuspended && !Depleted(u.team) && FieldFraction(u.team) > 0;
+		const float fraction = on ? 1.0f : 0.0f;
 		if (u.hasFraction && fraction == u.fraction) continue;
 		u.hasFraction = true;
 		u.fraction = fraction;
@@ -325,6 +337,7 @@ float EconomyStep::FieldScale(UnitId unit) const {
 	// A manual switch or an upgrade suspension turns the field off immediately.
 	if (u.workSuspended || u.productionOff || (u.hasUpkeep && !u.upkeep.on && !u.upkeep.pay)) return 0;
 	if (!(u.hasUpkeep && u.team >= 0 && u.upkeep.pay)) return 1;
+	if (Depleted(u.team)) return 0;   // REQ ECO-003 v9 R5: off from an empty store to the return level
 	return PowerScale(u.team) > 0 ? 1.0f : 0.0f;
 }
 

@@ -40,6 +40,9 @@ template<class V, class Fn> void EachValue(V& v, Fn&& fn) {
 	fn(v.spendSeconds);
 	fn(v.fieldStep);
 	fn(v.accountingUnit);
+	fn(v.energyReturn.ratio);
+	fn(v.energyReturn.largeStore);
+	fn(v.energyReturn.amount);
 }
 
 void PutValues(Trace::Bytes& b, const StepValues& v) {
