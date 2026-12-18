@@ -49,7 +49,7 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 	int sectors = 32;            // DESIGN
 	float assemble_s = 0.9f;     // DESIGN
 	float ripple_life_s = 0.6f;  // DESIGN: the combat values' look.shield_impact_life wins (ANM-004 v2 R5)
-	float idle_opacity = 0.0f;   // PARITY:SHIELD-VFX-GAP R1: the original draws no dome at rest (REQ ANM-004 allows <= 0.1)
+	float idle_opacity = 0.1f;   // DESIGN: owner 2026-12-18, faint dome at rest (ANM-004 allows <= 0.1)
 	float shown_full_s = 2.0f;   // PARITY:SHIELD-VFX-GAP R2: after coming up the dome shows fully this long
 	float shown_fade_s = 5.0f;   // PARITY:SHIELD-VFX-GAP R2: then fades to its resting opacity over this long
 	float hit_patch = 0.9f;      // PLACEHOLDER (SHIELD-VFX-GAP R3, pending capture): the hit patch radius, as a chord of the unit sphere
