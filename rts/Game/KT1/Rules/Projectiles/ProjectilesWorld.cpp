@@ -64,6 +64,16 @@ ShotTarget EngineWorld::TargetOf(int32_t pro) {   // Spring.GetProjectileTarget
 	}
 	return t;
 }
+bool EngineWorld::UnitAirOrSub(int32_t unit) {
+	const CUnit* u = UnitOf(unit);
+	return u != nullptr && (u->IsInAir() || u->IsUnderWater());
+}
+
+void EngineWorld::SetShotPosition(int32_t pro, const Core::Projectiles::V3& p) {
+	CProjectile* s = Shot(pro);
+	if (s != nullptr) s->SetPosition(float3(p.x, p.y, p.z));
+}
+
 int32_t EngineWorld::Retarget(int32_t pro) {
 	const CProjectile* s = Shot(pro);
 	if (s == nullptr || !s->weapon) return Core::Projectiles::NONE;

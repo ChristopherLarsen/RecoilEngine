@@ -238,6 +238,7 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t owner, int32_t weapon, in
 	const ShotTarget t = world.TargetOf(pro);
 	f.unit = t.unit;
 	if (f.unit == NONE) f.aim = t.ground;
+	else f.keepLastAim = Ballistics::KeepLastAimAtLaunch(world.UnitAirOrSub(f.unit));   // PARITY:BAL-LOST
 	V3 p;
 	world.ShotPosition(pro, p);
 	f.y0 = p.y;
@@ -337,16 +338,29 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 		if (torp) f.off.y = 0;   // a water-phase torpedo weaves sideways only (CMB-022 v2 R9)
 		++f.offsets;
 	}
-	const float s = ZigScale(effZig, distToAim);
-	V3 p{aim.x + f.off.x * s, aim.y + f.off.y * s, aim.z + f.off.z * s};
+	const float s = ZigScale(effZig, distToAim);   // the original's blend: min(distance / max, 1)
+	V3 p = aim;
+	if (zig > 0 && every > 0 && distToAim > TINY) {   // PARITY:BAL-ZIGZAG: one top-speed second ahead toward the aim, plus the offset
+		const float ahead = (w.top > 0 ? w.top : w.speed) * static_cast<float>(values.stepsPerSecond);
+		const float k = ahead / distToAim;
+		const float base = at.y + (aim.y - at.y) * k;
+		p = V3{at.x + (aim.x - at.x) * k + f.off.x * s, base + f.off.y * s, at.z + (aim.z - at.z) * k + f.off.z * s};
+		const float clear = Ballistics::ZIGZAG_FLOOR_CLEAR * mu;
+		p.y = std::max(p.y, std::min(base, world.Ground(at.x, at.z) + clear));
+		if (!(w.under || torp)) p.y = std::max(p.y, std::min(base, clear));   // water surface at y 0
+	}
 	const float gy = world.Ground(p.x, p.z);   // R3: clearance at the aim point; the ground rule wins
-	if (w.under && !torp) p.y = f.unit == NONE ? values.waterLevel : std::min(p.y, values.waterLevel);   // a ground aim: the surface above it
+	if (w.under && !torp) p.y = Ballistics::ClampAimUnderwater(p.y / mu, 0) * mu;   // PARITY:BAL-WATER: 0.25 below the surface
 	p.y = std::max(p.y, gy + values.groundClearance);
 	f.lastAim = V3{aim.x / mu, aim.y / mu, aim.z / mu};
 	f.lastOff = V3{f.off.x * s / mu, f.off.y * s / mu, f.off.z * s / mu};
 	const float look = speed * 2 * static_cast<float>(values.stepsPerSecond);   // DESIGN: the Lua's two seconds ahead
 	p = ClearAhead(at, p, look, [&](float x, float z) { return world.Ground(x, z) + values.groundClearance; });
-	const V3 t{p.x - at.x, p.y - at.y, p.z - at.z};
+	V3 t{p.x - at.x, p.y - at.y, p.z - at.z};
+	if (w.under && !torp && at.y < 0) {   // PARITY:BAL-WATER: a steer behind the nose loses its climb
+		const Ballistics::Vec sv = Ballistics::SteerUnderwater({t.x, t.y, t.z}, {dir.x, dir.y, dir.z});
+		t = V3{sv.x, sv.y, sv.z};
+	}
 	const float tn = Length(t);
 	if (!(tn > TINY)) return dir;
 	const V3 u{t.x / tn, t.y / tn, t.z / tn};
@@ -356,7 +370,12 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 		turn = std::max(turn, 2 * Length(c) * speed / tn);
 	}
 	if (f.terminal && !climbing && zigMu > 0) turn *= 1 + TERM_BOOST * zigMu;   // 07-018: raised so the shrunk weave still hits; frequency unchanged
-	return Rotate(trig, dir, u, turn);
+	V3 out = Rotate(trig, dir, u, turn);
+	if (w.under && !torp && at.y < 0) {   // PARITY:BAL-WATER: the nose may not carry it through the surface
+		const Ballistics::Vec n = Ballistics::FlattenNoseUnderwater({out.x, out.y, out.z}, at.y / mu, 0);
+		out = V3{n.x, n.y, n.z};
+	}
+	return out;
 }
 
 void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world) {
@@ -383,6 +402,8 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 			if (aim) f.lost = false;
 		}
 	}
+	if (aim) f.heldAim = *aim;   // PARITY:BAL-LOST: the latch: a lost ground or surface target keeps its last aim
+	else if (f.keepLastAim && f.heldAim) aim = f.heldAim;
 	if (!aim) f.lost = true;   // R5
 	if (f.apex && aim) {   // port 07-017: it climbs to the top of its arc before it goes for the target
 		const float ax = f.apex->x - at.x, az = f.apex->z - at.z;
@@ -393,6 +414,10 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 	if (torp && aim) {
 		if (ticks < SINK_TICKS) aim->y = -values.sinkDepth * values.elmosPerMu;
 		else if (!(f.unit != NONE && aim->y < -0.5f * values.elmosPerMu)) aim->y = -values.runDepth * values.elmosPerMu;   // DESIGN: the Lua's half map unit
+	}
+	if (w.under && !torp && at.y < 0) {   // PARITY:BAL-WATER: a shot held under water stays 0.01 below the surface
+		const float cy = Ballistics::ClampPosUnderwater(at.y / values.elmosPerMu, 0) * values.elmosPerMu;
+		if (cy < at.y) { at.y = cy; world.SetShotPosition(pro, at); }
 	}
 	const float had = Length(v) > TINY ? Length(v) : speed;
 	V3 dir{v.x / had, v.y / had, v.z / had};

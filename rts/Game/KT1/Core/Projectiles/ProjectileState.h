@@ -77,6 +77,8 @@ struct Flight {
 	int32_t wetFrame = 0;
 	float airSpeed = 0;
 	bool lost = false;
+	bool keepLastAim = false;      // PARITY:BAL-LOST: set at launch; a ground or surface target keeps its last aim when lost
+	std::optional<V3> heldAim;     // PARITY:BAL-LOST: the last tracked aim (elmos)
 	std::optional<V3> dir;
 	bool dirOwn = false;
 	V3 off;                        // ox, oy, oz
@@ -140,6 +142,8 @@ public:
 	virtual float Random() = 0;                               // the synced math.random()
 	virtual int32_t Retarget(int32_t pro) { return NONE; }    // what the firing weapon aims at now; NONE: nothing
 	virtual void Detonate(int32_t pro) {}                     // it explodes where it is
+	virtual bool UnitAirOrSub(int32_t unit) { return true; }  // in the air or under water; default true keeps no held aim
+	virtual void SetShotPosition(int32_t pro, const V3& p) {} // PARITY:BAL-WATER position clamp
 };
 
 // a high-arc shell's record (GG.CmbProjectiles.log); elmos and steps

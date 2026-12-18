@@ -23,9 +23,9 @@ std::optional<int32_t> GetOptI(Reader& r) { return r.Bool() ? std::optional<int3
 
 void PutFlight(Writer& w, const Flight& f) {
 	for (const int32_t v : {f.def, f.created, f.unit, f.wetFrame, f.offsets}) w.I32(v);
-	for (const bool v : {f.wet, f.lost, f.dirOwn, f.terminal}) w.Bool(v);   // terminal: 07-018
+	for (const bool v : {f.wet, f.lost, f.dirOwn, f.terminal, f.keepLastAim}) w.Bool(v);   // terminal: 07-018
 	for (const float v : {f.y0, f.extraG, f.airSpeed, f.bx, f.bz, f.launchDist}) w.F32(v);
-	for (const auto* v : {&f.aim, &f.point, &f.dir, &f.lastAim, &f.apex}) PutOptV(w, *v);
+	for (const auto* v : {&f.aim, &f.point, &f.dir, &f.lastAim, &f.apex, &f.heldAim}) PutOptV(w, *v);
 	PutV(w, f.off);
 	PutV(w, f.lastOff);
 	for (const auto* v : {&f.nextZig, &f.zigEvery, &f.backFrame}) PutOptI(w, *v);
@@ -34,9 +34,9 @@ void PutFlight(Writer& w, const Flight& f) {
 
 bool GetFlight(Reader& r, Flight& f) {
 	for (int32_t* v : {&f.def, &f.created, &f.unit, &f.wetFrame, &f.offsets}) *v = r.I32();
-	for (bool* v : {&f.wet, &f.lost, &f.dirOwn, &f.terminal}) *v = r.Bool();
+	for (bool* v : {&f.wet, &f.lost, &f.dirOwn, &f.terminal, &f.keepLastAim}) *v = r.Bool();
 	for (float* v : {&f.y0, &f.extraG, &f.airSpeed, &f.bx, &f.bz, &f.launchDist}) *v = r.F32();
-	for (auto* v : {&f.aim, &f.point, &f.dir, &f.lastAim, &f.apex}) *v = GetOptV(r);
+	for (auto* v : {&f.aim, &f.point, &f.dir, &f.lastAim, &f.apex, &f.heldAim}) *v = GetOptV(r);
 	f.off = GetV(r);
 	f.lastOff = GetV(r);
 	for (auto* v : {&f.nextZig, &f.zigEvery, &f.backFrame}) *v = GetOptI(r);

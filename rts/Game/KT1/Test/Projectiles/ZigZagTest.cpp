@@ -21,6 +21,8 @@ public:
 	std::map<int32_t, S> shots;
 	std::vector<float> draws;      // what Random gives, in order; then 0.5
 	size_t drawn = 0;
+	bool airOrSub = true;
+	bool UnitAirOrSub(int32_t) override { return airOrSub; }
 	bool ShotPosition(int32_t p, V3& v) override { if (!shots.count(p)) return false; v = shots[p].pos; return true; }
 	bool ShotVelocity(int32_t p, V3& v) override { if (!shots.count(p)) return false; v = shots[p].vel; return true; }
 	void SetShotVelocity(int32_t p, const V3& v) override { shots[p].vel = v; }
@@ -162,4 +164,24 @@ KT1_CASE("PRJ-ZIG-TORP-TAPER", "07-055: a water-phase torpedo re-roll has no y o
 	s.GameFrame(7, w);
 	KT1_CHECK(w.drawn == 6 && Near(s.flights[10].off.x, -zig) && s.flights[10].off.y == 0 && Near(s.flights[10].off.z, zig));
 	KT1_CHECK(s.flights[10].lastOff.y == 0 && Near(s.flights[10].lastOff.x, -zig * 0.5f / 8));
+}
+
+KT1_CASE("BAL-LOST-WIRED", "PARITY:BAL-LOST: a shot at a ground or surface unit keeps steering at its last aim when the unit is gone; one at an air or sub unit is lost") {
+	for (const bool air : {false, true}) {
+		ProjectileState s = Make();
+		s.specs[MISSILE].zig = 0;
+		Field w;
+		w.airOrSub = air;
+		w.units[2] = {{400, 50, 0}, {0, 0, 0}, 1};
+		w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+		s.Created(10, 1, MISSILE, 1, w);
+		KT1_CHECK(s.flights[10].keepLastAim == !air);
+		s.GameFrame(1, w);
+		KT1_CHECK(s.flights[10].heldAim && Near(s.flights[10].heldAim->x, 400));
+		w.units.erase(2);
+		const V3 before = w.shots[10].vel;
+		s.GameFrame(2, w);
+		KT1_CHECK(s.flights[10].lost == air);
+		if (!air) KT1_CHECK(w.shots[10].vel.x > before.x);   // still turning toward x 400
+	}
 }

@@ -37,6 +37,8 @@ public:
 	float Random() override;
 	int32_t Retarget(int32_t pro) override;
 	void Detonate(int32_t pro) override;
+	bool UnitAirOrSub(int32_t unit) override;
+	void SetShotPosition(int32_t pro, const Core::Projectiles::V3& p) override;
 	std::vector<bool> passable;   // by unit def id: mobile and not a wall
 };
 
