@@ -42,6 +42,7 @@
 #include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -121,6 +122,11 @@ Def Make(const UnitDef& d) {
 	out.tidal = d.tidalGenerator.energy;
 	out.sight = d.losRadius;
 	out.minWaterDepth = d.minWaterDepth;
+	out.maxWaterDepth = d.maxWaterDepth;
+	if (const MoveDef* md = d.pathType == -1U ? nullptr : moveDefHandler.GetMoveDefByPathType(d.pathType)) {
+		out.moveClass = static_cast<int>(md->speedModClass);
+		if (md->speedModClass != MoveDef::Ship) out.maxWaterDepth = md->depth;   // the move class's own depth limit
+	}
 	out.radar = d.radarRadius;
 	out.sonar = d.sonarRadius;
 	out.jammer = d.jammerRadius;

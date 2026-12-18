@@ -32,7 +32,8 @@ struct Def {                              // a unit definition's fields, named a
 	float extracts = 0, energyMake = 0, metalMake = 0, energyUpkeep = 0, metalUpkeep = 0, energyStorage = 0, metalStorage = 0, wind = 0, tidal = 0;
 	float reclaimSpeed = 0, repairSpeed = 0, captureSpeed = 0, autoHeal = 0, idleAutoHeal = 0;
 	int transportCapacity = 0;
-	float sight = 0, minWaterDepth = 0;
+	float sight = 0, minWaterDepth = 0, maxWaterDepth = 0;
+	int moveClass = -1;                   // the move class's engine kind: 0 tank, 1 legged, 2 hover, 3 ship; -1 none
 	int radar = 0, sonar = 0, jammer = 0;
 	std::vector<Weapon> weapons;
 	std::map<std::string, std::string> params;
@@ -126,12 +127,27 @@ inline std::string ClassLine(const Def& def) {
 	return out;
 }
 
-// The backdrop a unit picture sits on (first-minute finding 3, 2026-12-18): "land", "sea", "air", or "open" when the
-// data names no single domain. The pictures are transparent; hud_glass.rcss paints .dom-<domain> behind them. Same rule,
-// same order as KardashevUnits unit-manager/render_thumbs.py domain(), which lists every playable unit's result.
+// DESIGN (2026-12-18): a ground move class that may go this deep (elmos) moves on land and under the sea. Land classes
+// stop at the shore (-2); the amphibious ones go to 200 (PARITY:MOV-009 v10 R2) or any depth.
+inline constexpr float AMPHIBIOUS_DEPTH = 100.0f;
+
+// The backdrop a unit picture sits on (first-minute finding 3, 2026-12-18): "land", "sea", "air", a pair for a unit
+// that moves in two domains ("land-sea", "land-air", "sea-air"), or "open" when the data names no domain. The pictures
+// are transparent; hud_glass.rcss paints .dom-<domain> behind them. A mobile unit's movement data decides first (flight,
+// then its move class: hover and amphibious ground classes are land-sea, ships sea); then the rule of KardashevUnits
+// unit-manager/render_thumbs.py domain(): a factory's production domain, the icon class, a structure's placement.
 inline std::string PortraitDomain(const Def& def) {
 	const auto head = [](const std::string& text, char sep) { return Trim(text.substr(0, text.find(sep))); };
-	if (def.canFly) return "air";
+	if (def.canFly) {
+		if (def.moveClass == 0 || def.moveClass == 1) return "land-air";        // also walks: a ground move class
+		if (def.moveClass >= 2 || def.floats || def.minWaterDepth > 0.0f) return "sea-air";   // lands on water
+		return "air";
+	}
+	if (def.canMove && def.moveClass >= 0) {
+		if (def.moveClass == 2) return "land-sea";                              // hover: land and the water surface
+		if (def.moveClass == 3) return "sea";
+		return def.maxWaterDepth >= AMPHIBIOUS_DEPTH ? "land-sea" : "land";      // tank / legged: amphibious if deep
+	}
 	const auto tech = head(def.Param("tech_domain"), '-');      // a factory's production domain
 	if (tech == "air") return "air";
 	if (tech == "nav") return "sea";
@@ -139,7 +155,7 @@ inline std::string PortraitDomain(const Def& def) {
 	const auto icon = head(def.Param("icon_key"), '|');        // a mobile unit's strategic icon class
 	if (icon == "land") return "land";
 	if (icon == "ship" || icon == "carrier" || icon.starts_with("sub")) return "sea";
-	if (icon == "amph" || icon == "hover") return "open";
+	if (icon == "amph" || icon == "hover") return "land-sea";
 	const auto on = head(def.Param("build_on"), ',');          // a structure's placement
 	if (on == "land") return "land";
 	if (on.starts_with("water") || on == "sub" || on == "sea floor") return "sea";

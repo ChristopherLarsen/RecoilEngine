@@ -89,7 +89,7 @@ KT1_CASE("HUD-PORTRAIT-DOMAIN", "first-minute finding 3: a unit picture's backdr
 	KT1_CHECK(dom({{"tech_domain", "land-t1"}}, true) == "air");
 	KT1_CHECK(dom({{"tech_domain", "air-t1"}}) == "air" && dom({{"tech_domain", "nav-t2"}}) == "sea" && dom({{"tech_domain", "land-t1"}}) == "land");
 	KT1_CHECK(dom({{"icon_key", "land|tank"}}) == "land" && dom({{"icon_key", "ship|frigate"}}) == "sea" && dom({{"icon_key", "sub_t2"}}) == "sea");
-	KT1_CHECK(dom({{"icon_key", "hover|tank"}, {"build_on", "land"}}) == "open");
+	KT1_CHECK(dom({{"icon_key", "hover|tank"}, {"build_on", "land"}}) == "land-sea" && dom({{"icon_key", "amph|guns"}}) == "land-sea");
 	KT1_CHECK(dom({{"build_on", "land, water"}}) == "land" && dom({{"build_on", "water_surface"}}) == "sea" && dom({{"build_on", "sea floor"}}) == "sea");
 	KT1_CHECK(dom({}) == "open");
 	Cell c;
@@ -100,6 +100,31 @@ KT1_CASE("HUD-PORTRAIT-DOMAIN", "first-minute finding 3: a unit picture's backdr
 	KT1_CHECK(CellRml(c, 1, 1).find("plabel") == std::string::npos);
 	c.image = "<div class=\"bicon strat\"></div>";
 	KT1_CHECK(CellRml(c, 1, 1).find("plabel") != std::string::npos);
+}
+
+KT1_CASE("HUD-PORTRAIT-DOMAIN-PAIR", "a unit that moves in two domains gets a pair backdrop from its movement data") {
+	const auto dom = [](int moveClass, float maxDepth, bool fly = false, bool floats = false, std::map<std::string, std::string> params = {}) {
+		HK::Def d;
+		d.canMove = moveClass >= 0 || fly;
+		d.moveClass = moveClass;
+		d.maxWaterDepth = maxDepth;
+		d.canFly = fly;
+		d.floats = floats;
+		d.params = std::move(params);
+		return HK::PortraitDomain(d);
+	};
+	KT1_CHECK(dom(2, 0) == "land-sea");                                   // hover
+	KT1_CHECK(dom(0, 200) == "land-sea" && dom(1, 10000) == "land-sea");  // amphibious tank / sea-floor walker
+	KT1_CHECK(dom(0, -2) == "land" && dom(0, 22) == "land");              // land classes stop at the shore
+	KT1_CHECK(dom(3, 0) == "sea" && dom(3, 0, false, false, {{"icon_key", "land|tank"}}) == "sea");   // movement beats the icon
+	KT1_CHECK(dom(-1, 0, true) == "air" && dom(-1, 0, true, true) == "sea-air" && dom(0, 0, true) == "land-air");
+	KT1_CHECK(dom(-1, 0, false, false, {{"build_on", "land"}}) == "land" && dom(-1, 0) == "open");   // structures: placement
+	Cell c;
+	c.empty = false;
+	c.option = true;
+	c.label = "Amphibious tank";
+	c.image = "<img class=\"bicon pic dom-land-sea\" src=\"x.png\"/>";
+	KT1_CHECK(CellRml(c, 1, 1).find("plabel") == std::string::npos);
 }
 
 KT1_CASE("HUD-BUILD-PICK", "the first usable type and its highest tier, kept choices, the commander's start tier and the pages") {
