@@ -139,3 +139,34 @@ KT1_CASE("COVER-NEAR-QUEUED-MOVES", "two queued Moves under 8 elmos apart: the s
 	KT1_CHECK(!CoverStopHoldsOrder(true, sameSquare, true, 11, -1));   // empty queue: nothing to hold
 	KT1_CHECK(!CoverStopHoldsOrder(true, sameSquare, true, -1, -1));   // no stopped tag recorded
 }
+
+KT1_CASE("COVER-REVERSED-ORDER", "the class of a crowded goal does not depend on the order the crowd arrived or is listed in") {
+	const float gx = 1204.69f, gz = 978.04f;
+	const CoverBox a = {1200.167f, 983.451f, 8.0f, 8.0f}, b = {1208.884f, 975.742f, 8.0f, 8.0f}, c = {1198.663f, 974.816f, 8.0f, 8.0f};
+	const std::vector<std::vector<CoverBox>> orders = {{a, b, c}, {c, b, a}, {b, a, c}, {a, c, b}, {b, c, a}, {c, a, b}};
+	for (const auto& o: orders) {
+		const CoverResult r = ClassifyCover(gx, gz, o, P);
+		KT1_CHECK(r.cls == COVER_STOP);
+		KT1_CHECK(r.open == 0);
+	}
+	// reversed arrival: whichever tank arrives while two stand is not stopped by two (one side); the third arrival is
+	KT1_CHECK(ClassifyCover(gx, gz, {c, b}, P).cls == COVER_NONE);
+	KT1_CHECK(ClassifyCover(gx, gz, {c, b, a}, P).cls == COVER_STOP);
+}
+
+KT1_CASE("COVER-BLOCKER-REMOVED", "a blocker removed before contact lets the move reach the goal; removed after the stop, the order is already done") {
+	const float gx = 1204.69f, gz = 978.04f;
+	const CoverBox a = {1200.167f, 983.451f, 8.0f, 8.0f}, b = {1208.884f, 975.742f, 8.0f, 8.0f}, c = {1198.663f, 974.816f, 8.0f, 8.0f};
+	// early: STOP at the order, one tank leaves before contact. The recheck only runs on a NONE goal, but the stop needs
+	// contact with a standing unit that the goal crowd still counts (GoalCrowdIsObstacle): with the leaver gone the two
+	// left stand on one side, short of the mover's way in from the south, and the move goes on to the ordinary arrival.
+	// The next order to that goal classifies anew: NONE
+	KT1_CHECK(ClassifyCover(gx, gz, {a, b, c}, P).cls == COVER_STOP);
+	KT1_CHECK(ClassifyCover(gx, gz, {a, b}, P).cls == COVER_NONE);
+	KT1_CHECK(!CoverContactStep(COVER_STOP, true, false, true).stop);   // no contact yet: no stop, no timeout
+	// late: the stop already retired the order (tag 21); a blocker leaving afterwards changes nothing for it, and a new
+	// Move (tag 22) to the same point is a new order: not held, sent, classified anew (NONE) and driven to the goal
+	KT1_CHECK(CoverStopHoldsOrder(true, true, true, 21, 21));
+	KT1_CHECK(!CoverStopHoldsOrder(true, true, true, 21, 22));
+	KT1_CHECK(!CoverStopHoldsOrder(false, true, true, 21, 22));         // StopMoving cleared the stop on retirement
+}
