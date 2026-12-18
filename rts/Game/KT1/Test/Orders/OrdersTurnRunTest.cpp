@@ -325,7 +325,7 @@ KT1_RATE_CASE("ORD-ACT-PATROL-GATE", "below the mass gate the wreck is reclaimed
 
 KT1_RATE_CASE("ORD-ACT-PATROL-V6", "ORD-004 v6: both jobs at the mass gate, the energy gate, enemies at any mass, no neutral") {
 	Rig rig(testCase.StepsPerSecond());
-	rig.params.massGate = 0.77f;
+	rig.params.massGate = 0.77f;   // the configured repair/sweep gate under test; the reclaim near-full share is fixed at 0.75
 	rig.params.energyGate = 0.705f;
 	rig.Put(2, DEF_BUILDER, 0, 100, 100);
 	rig.Put(3, DEF_TANK, 0, 120, 100, 50);
@@ -448,19 +448,17 @@ KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM-STORES", "L20174 brief: tree 1 mass / 11.3
 	KT1_CHECK(rig.world.queues[2][0].kind == CommandKind::Patrol);
 }
 
-KT1_RATE_CASE("ORD-PATROL-NEAR-FULL-PER-RESOURCE", "near-full is per store: energy at 0.75 (parity) and mass at the 0.77 gate (G0-ORD v4, DESIGN)") {
-	// energy near full alone (mass full): an energy-only tree qualifies at 0.75, not at 0.76
-	KT1_CHECK(WorthReclaiming(PatrolWorkFor(1, 0.75f, false, 0.77f, 0.705f), 0, 11.33f));
-	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(1, 0.76f, false, 0.77f, 0.705f), 0, 11.33f));
-	KT1_CHECK(WorthReclaiming(PatrolWorkFor(1, 0, true, 0.77f, 0.705f), 0, 11.33f));   // empty energy store
-	// mass alone (energy full): a mass-only wreck qualifies at the 0.77 gate, not at 0.78
-	KT1_CHECK(WorthReclaiming(PatrolWorkFor(0.77f, 1, false, 0.77f, 0.705f), 60, 0));
-	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(0.78f, 1, false, 0.77f, 0.705f), 60, 0));
-	// DESIGN deviation: the original calls mass near full above 0.75; KT1 keeps the owner's 0.77 gate (0.75..0.77 band)
-	KT1_CHECK(WorthReclaiming(PatrolWorkFor(0.76f, 1, false, 0.77f, 0.705f), 60, 0));
+KT1_RATE_CASE("ORD-PATROL-NEAR-FULL-PER-RESOURCE", "near-full is per store and the same for both: above 0.75 of storage (parity, owner 2026-12-18)") {
+	// energy alone (mass full): an energy-only tree qualifies at 0.75, not at 0.76
+	KT1_CHECK(WorthReclaiming(PatrolWorkFor(1, 0.75f, false, 0.75f, 0.705f), 0, 11.33f));
+	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(1, 0.76f, false, 0.75f, 0.705f), 0, 11.33f));
+	KT1_CHECK(WorthReclaiming(PatrolWorkFor(1, 0, true, 0.75f, 0.705f), 0, 11.33f));   // empty energy store
+	// mass alone (energy full): a mass-only wreck qualifies at 0.75, not at 0.76
+	KT1_CHECK(WorthReclaiming(PatrolWorkFor(0.75f, 1, false, 0.75f, 0.705f), 60, 0));
+	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(0.76f, 1, false, 0.75f, 0.705f), 60, 0));
 	// each store's room counts only for its own resource
-	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(0.5f, 1, false, 0.77f, 0.705f), 0, 11.33f));
-	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(1, 0.5f, false, 0.77f, 0.705f), 60, 0));
+	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(0.5f, 1, false, 0.75f, 0.705f), 0, 11.33f));
+	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(1, 0.5f, false, 0.75f, 0.705f), 60, 0));
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-GONE", "the guarded unit gone: the own step and the guard order are removed") {
