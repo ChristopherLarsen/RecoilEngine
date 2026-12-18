@@ -225,6 +225,19 @@ KT1_CASE("SHD-PARITY-D18-OC", "D18: overcharge takes structureDamage (800) off a
 	}
 }
 
+KT1_CASE("SHD-PARITY-ALLY-SKIP", "shield.lua OnCollisionCheck: own and allied shots pass a bubble; only an enemy blast is absorbed") {
+	for (const int32_t ally: {0, 1}) {
+		ShieldState s = Make();
+		World w;
+		w.units[5] = {0, 0, 0, 0, 0};   // the bubble's owner, ally team 0
+		s.UnitCreated(5, BUBBLE);
+		Blast b;
+		b.x = 150; b.r = 80; b.amount = 300; b.dtype = "kinetic"; b.ally = ally; b.attacker = 9;
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, ally == 0 ? 1000.0f : 700.0f);
+	}
+}
+
 KT1_CASE("SHD-BLAST-PAIR", "CMB-010 v6 R8 measured case: one unit under exactly two allied bubbles, reached from outside: neither absorbs") {
 	ShieldState s = Make();
 	World w;
