@@ -307,10 +307,18 @@ inline int RoleRank(const Def& def) {
 	for (size_t i = 0; i < ORDER.size(); ++i) if (role == ORDER[i]) return static_cast<int>(i);
 	return static_cast<int>(ORDER.size());
 }
+// first-minute 7: the land factory leads the construction group (the first build of a match), then the other
+// factories; the rest keep their order. Bound by the unit's own eco code, so it holds for every faction.
+inline int ConstructionRank(const Def& def) {
+	const auto code = def.Param("eco_code");
+	if (code.find("FAC-LAND") != std::string::npos) return 0;
+	return code.find("FAC-") != std::string::npos ? 1 : 2;
+}
 inline bool Before(const Def& a, const Def& b, bool split) {
 	const int ga = GroupRank(a, split), gb = GroupRank(b, split);
 	if (ga != gb) return ga < gb;
 	if (a.Structure() && b.Structure() && RoleRank(a) != RoleRank(b)) return RoleRank(a) < RoleRank(b);
+	if (a.Structure() && b.Structure() && ConstructionRank(a) != ConstructionRank(b)) return ConstructionRank(a) < ConstructionRank(b);
 	const float sa = a.Number("sort_priority").value_or(0.0f), sb = b.Number("sort_priority").value_or(0.0f);
 	if (sa != sb) return sa > sb;
 	return a.id < b.id;

@@ -2,6 +2,7 @@
 // Queued build sites of the selected builders, with Shift of all mine (code/LuaUI/Widgets/hud_buildsites.lua). Step
 // arguments: show every builder's, a placement preview is shown.
 
+#include "Game/KT1/Host/HudBuilderQueue.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
 #include "Game/KT1/Core/HudUnitPanel/OrderStamp.h"
@@ -21,12 +22,14 @@ namespace U = HudUnits;
 constexpr char NAME[] = "HudBuildSites";
 constexpr float REFRESH = 0.2f;           // DESIGN: seconds
 constexpr float GRID = 8.0f;              // REQ OUT-0001: elmos of a site key's cell
-constexpr float MODEL = 0.60f, QUEUED = 0.35f;            // DESIGN: model alpha of a hovered and a queued site
+constexpr float MODEL = 0.45f, QUEUED = 0.35f;            // DESIGN: model alpha of a hovered and a queued site (first-minute 2: hover is secondary)
 constexpr float IDLE = 0.25f, IDLE_SCALE = 0.6f;          // DESIGN: outside placement and Shift
 constexpr float ICON_SHARE = 0.5f, ICON_MIN = 12.0f, ICON_MAX = 40.0f, ICON_LIFT = 4.0f;   // DESIGN: of the smaller side; elmos
 constexpr float LINE_WIDTH = 1.5f, LINE_LIFT = 6.0f;      // PLACEHOLDER: the lines to the builders
+constexpr float PRIMARY_WIDTH = 2.5f;                     // DESIGN (first-minute 2): a builder's line to its next or current job
 constexpr float LABEL_LIFT = 24.0f, LABEL_SIZE = 11.0f, LABEL_ALPHA = 0.9f;   // DESIGN
-constexpr P::Colour BUILDER_LINE{0.92f, 0.86f, 0.7f, 0.8f};                  // PLACEHOLDER: construction family
+constexpr P::Colour BUILDER_LINE{0.92f, 0.86f, 0.7f, 0.45f};                 // PLACEHOLDER: construction family, hover (secondary)
+constexpr P::Colour PRIMARY_LINE{0.92f, 0.86f, 0.7f, 0.9f};                  // DESIGN (first-minute 2): the job the builder works on or goes to
 
 class HudBuildSites final: public HudKit::Panel {
 public:
@@ -174,7 +177,7 @@ private:
 	bool Active() const { return all || placing; }
 
 	void World() {
-		if (hidden || sites.empty()) return;
+		if (hidden) return;
 		const bool active = Active();
 		std::vector<const std::pair<const Key, Queued>*> order;
 		for (const auto& entry: sites) if (!entry.second.cancelled && !entry.second.started) order.push_back(&entry);
@@ -205,7 +208,27 @@ private:
 				H::DrawLine(BUILDER_LINE, LINE_WIDTH, *at, {q.site.x, q.site.y + LINE_LIFT, q.site.z});
 			}
 		}
+		Primary();
 		H::DrawEnd();
+	}
+	// first-minute 2: each selected builder's line and outline follow its ordered work (Core/HudBuild/BuilderQueue.h):
+	// the next site before construction, the actual build target during it. Nothing here follows the pointer.
+	void Primary() {
+		for (const int u: M::Selection()) {
+			const auto* d = U::Of(L, u);
+			if (d == nullptr || !d->builder || d->factory) continue;
+			const auto queue = HudBuilderQueue::Read(L, u);
+			const auto* t = queue.Primary();
+			auto at = t == nullptr ? std::nullopt : H::Place(L, u);
+			if (!at) continue;
+			const float y = U::Height(t->x, t->z);
+			at->y += LINE_LIFT;
+			H::DrawLine(PRIMARY_LINE, PRIMARY_WIDTH, *at, {t->x, y + LINE_LIFT, t->z});
+			if (t->state == Core::HudBuild::TargetState::Next) {
+				const auto key = std::find_if(sites.begin(), sites.end(), [&](const auto& e) { return e.first.def == t->def && Contains(e.second.site, t->x, t->z); });
+				if (key != sites.end()) H::DrawOutline(t->x, t->z, H::SkirtSize(t->def, key->second.site.facing), P::Look::QUEUED);
+			}
+		}
 	}
 	void Labels() {
 		if (hidden || sites.empty() || !Active()) return;

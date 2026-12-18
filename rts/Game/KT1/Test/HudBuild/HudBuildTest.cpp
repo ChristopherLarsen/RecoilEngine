@@ -398,3 +398,31 @@ KT1_CASE("HUD-ROLLOVER-TIME", "audit-unit-rollover: build time rounds down to wh
 	const auto rml = Card(d, c);
 	KT1_CHECK(rml.find("Material 50.0 (50.0/s) \xC2\xB7 Power 80.0 (80.0/s)") != std::string::npos && rml.find("Build time 00:01") != std::string::npos);
 }
+
+#include "Game/KT1/Core/HudBuild/BuilderQueue.h"
+
+KT1_CASE("HUD-BUILDER-QUEUE", "first-minute 1/2: the job under construction counts once; next before construction, current during it") {
+	const std::vector<QueuedBuild> four{{5, 100, 100}, {5, 200, 100}, {5, 300, 100}, {7, 400, 100}};
+	auto q = OrderBuilds(four, std::nullopt);
+	KT1_CHECK(q.building == 0 && q.waiting == 4 && q.Total() == 4);
+	KT1_CHECK(q.Primary() != nullptr && q.Primary()->state == TargetState::Next && q.Primary()->x == 100);
+	q = OrderBuilds(four, Construction{5, 104, 96});
+	KT1_CHECK(q.building == 1 && q.waiting == 3 && q.Total() == 4);
+	KT1_CHECK(q.Primary()->state == TargetState::Current && q.targets[1].x == 200 && q.targets[1].state == TargetState::Waiting);
+	const std::vector<QueuedBuild> three(four.begin() + 1, four.end());
+	q = OrderBuilds(three, Construction{5, 200, 100});
+	KT1_CHECK(q.building == 1 && q.waiting == 2 && q.Total() == 3);
+	q = OrderBuilds({}, Construction{9, 0, 0});   // repair or assist: no order behind it
+	KT1_CHECK(q.building == 1 && q.waiting == 0);
+	q = OrderBuilds(three, Construction{9, 50, 50});   // assisting elsewhere: the queue still waits
+	KT1_CHECK(q.building == 1 && q.waiting == 3);
+	KT1_CHECK(OrderBuilds({}, std::nullopt).Primary() == nullptr);
+}
+
+KT1_CASE("HUD-MENU-LAND-FIRST", "first-minute 7: the land factory leads the construction structures; the rest keep their order") {
+	auto make = [](int id, const char* code) { HK::Def d; d.id = id; d.params["eco_code"] = code; d.params["ui_role"] = "construction"; return d; };
+	const auto air = make(1, "T1-FAC-AIR-A"), land = make(9, "T1-FAC-LAND-A"), naval = make(5, "T1-FAC-NAV-A"), other = make(2, "T1-ENG-STRUCT-A");
+	KT1_CHECK(Before(land, air, false) && Before(land, naval, false) && Before(land, other, false));
+	KT1_CHECK(Before(air, naval, false) && Before(naval, other, false));
+	KT1_CHECK(!Before(air, land, false));
+}

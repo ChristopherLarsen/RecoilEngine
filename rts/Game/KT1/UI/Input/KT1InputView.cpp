@@ -39,6 +39,8 @@ constexpr float INTEL_BRIGHT = 0.86f, INTEL_FAINT = 0.4f;                       
 constexpr float INTEL_WIDTH = 2.0f, INTEL_WIDTH_FAINT = 1.0f;                   // DESIGN: pixels
 constexpr float MERGED_WIDTH = 1.6f * 1.5f;                                     // DESIGN (UI-GAP-017 R3)
 constexpr float LABEL_OFF = 16.0f, LABEL = 14.0f;                               // DESIGN: pixels
+// first-minute 12: build reach reads at the opening zoom and wider: its own thicker stroke, a full dark edge and a larger label
+constexpr float BUILD_WIDTH = 3.0f, BUILD_SHADOW = 4.0f, BUILD_LABEL = 17.0f;    // DESIGN: pixels
 
 const std::pair<const char*, const char*> WORDS[] = {{"direct", "direct fire"}, {"indirect", "indirect fire"}, {"antiair", "anti-air"}, {"antinaval", "anti-naval"},
 	{"defence", "defensive structures"}, {"build", "build reach"}, {"radar", "radar"}, {"sonar", "sonar"}, {"omni", "omni"}, {"stealth_radar", "radar stealth"},
@@ -358,8 +360,9 @@ private:
 		const float step = 2.0f * std::numbers::pi_v<float> / SEGMENTS;   // DESIGN: a turn
 		const int first = static_cast<int>(std::floor(from / step)), last = static_cast<int>(std::ceil(to / step));
 		for (const bool shadow: {true, false}) {
-			glLineWidth(shadow ? width + SHADOW_WIDTH : width);
-			if (shadow) glColor4f(0.0f, 0.0f, 0.0f, g.alpha * SHADOW_SHARE);
+			const bool build = g.role == "build";   // first-minute 12: build reach has a wider, full dark edge
+			glLineWidth(shadow ? width + (build ? BUILD_SHADOW : SHADOW_WIDTH) : width);
+			if (shadow) glColor4f(0.0f, 0.0f, 0.0f, g.alpha * (build ? 1.0f : SHADOW_SHARE));
 			else glColor4f(g.colour[0], g.colour[1], g.colour[2], g.alpha);   // DESIGN: red, green, blue
 			glBegin(GL_LINES);
 			for (int i = first; i < last; ++i) if (I::Dashed(style, i)) {
@@ -520,7 +523,8 @@ private:
 			Join(selected.contains(u), u == hovered);
 			Weapons(*d, *p, fade, bold, u);
 			const float reach = I::BuildRing(*d) ? Input::BuildDistance(d->id) : 0.0f;
-			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * fade, bold}, "build", d->title)) ++weapons;
+			const float buildWidth = I::RangeWidth(I::RingWidth(BUILD_WIDTH, zoom.iconAlpha), u == hovered);
+			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, std::max(WEAPON, focus) * fade, buildWidth}, "build", d->title)) ++weapons;
 		}
 		// PARITY (faf-re RangeRenderer::Render, the visible profiles over GetArmyUnitsInFrustum): the overlay draws the weapon
 		// ranges of every own unit in view; port 18-060 weaponsall adds the allies'
@@ -567,7 +571,9 @@ private:
 		const auto p = Input::GroundAt(m.x, m.y);
 		const auto* g = p ? I::RingAt(drawn, p->x, p->z) : nullptr;
 		if (g == nullptr) return;
-		HudDraw::Text(LabelOf(*g), m.x + LABEL_OFF, m.y + LABEL_OFF, LABEL, {1.0f, 1.0f, 1.0f, 1.0f});
+		const bool build = g->role == "build";
+		const float size = build ? BUILD_LABEL : LABEL;
+		HudDraw::Text(LabelOf(*g), m.x + LABEL_OFF, m.y + LABEL_OFF, size, build ? HudDraw::Rgba{1.0f, 0.92f, 0.55f, 1.0f} : HudDraw::Rgba{1.0f, 1.0f, 1.0f, 1.0f});   // outlined text
 		HudDraw::End();
 	}
 
