@@ -15,12 +15,12 @@ namespace KT1::Core::DrawHost {
 }
 
 namespace KT1::Core::DrawHost {
-	// The solo option is presentation only. Explicit mode 1 just records ordinary swaps.
-	inline int Presentation(int probe, bool localMotion, bool host, bool loopback,
-		bool replay, int initial, int players) {
-		if (probe == 1) return 1;
-		if (!host || !loopback || replay || initial != 1 || players != 1) return 0;
-		return probe ? probe : (localMotion ? 8 : 0);
+	// A renderer preference belongs to this client. It never selects a simulation
+	// speed or depends on whether this machine is the server or a joining peer.
+	inline int Presentation(int probe, bool enabled, bool replay) {
+		if (probe == 1) return 1; // record ordinary swaps
+		if (replay) return 0;
+		return probe ? probe : (enabled ? 8 : 0);
 	}
 
 	// A second step would skip a pose and disable interpolation on the next draw.

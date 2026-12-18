@@ -8,8 +8,6 @@
 #include "Rendering/UniformConstants.h"
 #include "Game/Camera.h"
 #include "Game/GameSetup.h"
-#include "Game/ClientSetup.h"
-#include "Game/Players/PlayerHandler.h"
 #include "Net/GameServer.h"
 #include "ViewerRules.h"
 #include "Rendering/Models/VertexData.hpp"
@@ -33,7 +31,7 @@
 #include <thread>
 #include <vector>
 
-CONFIG(int, KT1LocalMotion).defaultValue(0).minimumValue(0).maximumValue(1).description("Experimental terrain and model redraws between frames in solo matches only.");
+CONFIG(int, KT1LocalMotion).defaultValue(1).minimumValue(0).maximumValue(1).description("Draw extra terrain and model frames on this Windows client during live matches.");
 CONFIG(int, KT1SplitEffects).defaultValue(1).minimumValue(0).maximumValue(1).description("Separate world effects from fixed HUD paint during local 3D camera pans.");
 CONFIG(int, KT1AsyncPresent).defaultValue(0).minimumValue(0).maximumValue(9).description("Experimental Windows presentation during simulation. 0 off, 1 measure normal swaps, 2 reproject camera pans and update the software cursor, 3 add sparse pixel checks, 4 redraw the native strategic layer, 5 add pixel checks to 4, 6 replay opaque terrain and models at fixed camera, 7 add geometry diagnostics, 8 translate camera for mesh redraws, 9 add camera diagnostics.");
 
@@ -574,15 +572,13 @@ void Run(State* ptr) {
 void Init() {
 	initialized = true;
 	const int probe = configHandler->GetInt("KT1AsyncPresent");
-	const bool solo = configHandler->GetInt("KT1LocalMotion") != 0;
-	if (!probe && !solo) return;
-	const auto setup = gameServer ? gameServer->GetClientSetup() : nullptr;
-	mode = Core::DrawHost::Presentation(probe, solo, setup && setup->isHost && gameServer->HasLocalClient(),
-		setup && setup->hostIP == "127.0.0.1", gameServer && gameServer->GetDemoReader(),
-		gameSetup ? int(gameSetup->GetPlayerStartingDataCont().size()) : 0, playerHandler.ActivePlayers());
+	const bool enabled = configHandler->GetInt("KT1LocalMotion") != 0;
+	const bool replay = (gameSetup && (gameSetup->hostDemo || gameSetup->numDemoPlayers > 0)) ||
+		(gameServer && gameServer->GetDemoReader());
+	mode = Core::DrawHost::Presentation(probe, enabled, replay);
 	measure = probe != 0;
 	separateEffects = configHandler->GetInt("KT1SplitEffects") != 0;
-	LOG("[KT1Motion] option=%d layers=%d effective=%d", int(solo), int(separateEffects), mode);
+	LOG("[KT1Motion] option=%d layers=%d effective=%d", int(enabled), int(separateEffects), mode);
 	if (mode == 0) return;
 	state = new State;
 	State& s = *state;
@@ -661,11 +657,6 @@ void Target(const float3& pos, float remainingMs, float power,bool translation) 
 
 void World(const CCamera& view, int tick) {
 	if (!initialized) Init();
-	// A new player joining a local session invalidates its solo presentation.
-	if (mode >= 2 && playerHandler.ActivePlayers() != 1) {
-		Shutdown();
-		initialized = true;
-	}
 	if (state) { state->tick = tick; ++state->serial; }
 	if (!state || !state->ok) return;
 	auto& s = *state;

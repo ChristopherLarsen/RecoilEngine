@@ -150,8 +150,8 @@ void EngineRows(std::vector<OptionRow>& rows) {
 	};
 	rows.push_back(std::move(vsync));
 #if defined(_WIN32) && !defined(HEADLESS)
-	auto motion = Row("v_local_motion", "options.video.local_motion", Switch(), Value(false));
-	motion.get = [] { return Value(Video::Int("KT1LocalMotion", 0) != 0); };
+	auto motion = Row("v_local_motion", "options.video.local_motion", Switch(), Value(true));
+	motion.get = [] { return Value(Video::Int("KT1LocalMotion", 1) != 0); };
 	motion.set = [](const Value& v) { Video::SetInt("KT1LocalMotion", v.Truthy() ? 1 : 0); };
 	motion.restart = true;
 	rows.push_back(std::move(motion));

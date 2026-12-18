@@ -36,14 +36,14 @@ KT1_CASE("ASYNCVIEW-PAN", "presentation evaluates only the requested camera tran
 	KT1_CHECK(PanFraction(20, 10, std::numeric_limits<float>::quiet_NaN()) == 0);
 }
 
-KT1_CASE("ASYNCVIEW-SOLO", "local option ignores joiners, public hosts, replays and multiple players") {
+KT1_CASE("ASYNCVIEW-PREFERENCE", "per-client presentation, opt out, diagnostic overrides and replay guard") {
 	using KT1::Core::DrawHost::Presentation;
-	for (int i=0; i<32; ++i) {
-		for (int probe: {0,1,8,9}) {
-			for (bool on: {false,true}) {
-				const int mode=Presentation(probe,on,!(i&1),!(i&2),i&4,1+((i>>3)&1),1+((i>>4)&1));
-				KT1_CHECK(mode == (probe==1 ? 1 : i ? 0 : probe ? probe : on ? 8 : 0));
-			}
+	KT1_CHECK(Presentation(0,true,false)==8);
+	KT1_CHECK(Presentation(0,false,false)==0);
+	for (int probe=0; probe<=9; ++probe) {
+		for (bool on: {false,true}) {
+			KT1_CHECK(Presentation(probe,on,true)==(probe==1 ? 1 : 0));
+			if (probe) KT1_CHECK(Presentation(probe,on,false)==probe);
 		}
 	}
 }
