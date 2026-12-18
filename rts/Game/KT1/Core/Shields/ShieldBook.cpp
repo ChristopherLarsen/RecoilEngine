@@ -53,6 +53,7 @@ Blast& ShieldBook::NewBlast(ShieldState& state, const BlastKey& key, const float
 	b.ally = ally;
 	b.attacker = attacker;
 	b.step = step;
+	if (dtype == "overcharge") { b.vsStructure = ocStructure; b.vsCommand = ocCommand; }
 	if (!nuclear) BlastAbsorb(state, b, step, world);   // PARITY: a nuke bypasses bubble absorption (08-003)
 	return b;
 }

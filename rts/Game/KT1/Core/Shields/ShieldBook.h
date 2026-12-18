@@ -62,6 +62,7 @@ struct ShieldBook {
 	std::map<BlastKey, Blast> blasts;
 	std::map<std::pair<int32_t, int32_t>, Blast> byShooter;   // (weapon def, attacker or NONE)
 	int32_t blastSeq = 0;
+	float ocStructure = -1, ocCommand = -1;   // PARITY:D18 set while an overcharge blast is made; not saved
 	bool nuclear = false;   // set while a strategic warhead deals its damage; not saved
 
 	const ShotDef* Shot(int32_t weapon) const {
