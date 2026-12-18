@@ -4,6 +4,7 @@
 
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudSites.h"
+#include "Game/KT1/Core/HudUnitPanel/OrderStamp.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -49,7 +50,8 @@ protected:
 		all = showAll;
 		placing = ArgBool(1);
 		since += dt;
-		if (since < REFRESH) return;
+		if (!KT1::Core::HudUnitPanel::RefreshDue(since, REFRESH, seenOrders, KT1::Core::HudUnitPanel::OrderStamp())) return;
+		seenOrders = KT1::Core::HudUnitPanel::OrderStamp();
 		since = 0.0f;
 		Collect();
 		hovered = UnderCursor();
@@ -210,6 +212,7 @@ private:
 	std::map<Key, Queued> sites;
 	std::optional<Key> hovered;
 	float since = REFRESH;
+	uint32_t seenOrders = 0;   // item 7: the order stamp at the last refresh
 	bool all = false, placing = false;
 };
 

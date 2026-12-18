@@ -11,6 +11,8 @@
 #include "Rml/Backends/RmlUi_Backend.h"
 // KT1 lint: allow draw-sim-include plain command metadata from unsynced GuiHandler; there is no live simulation read
 #include "Sim/Units/CommandAI/CommandDescription.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitDefHandler.h"
 
 #include <string_view>
 #include <utility>
@@ -67,6 +69,10 @@ Core::HudHost::StatusParts ReadStatus(bool hidden, bool buildPreview) {
 		const auto& description = guihandler->commands[guihandler->inCommand];
 		command = description.id;
 		commandName = description.name;
+		// L20230: a build order names the unit as players see it ("T1 power generator"), not its def ("T1_pgen_a")
+		if (command < 0 && unitDefHandler != nullptr)
+			if (const UnitDef* def = unitDefHandler->GetUnitDefByID(-command); def != nullptr && !def->humanName.empty())
+				commandName = def->humanName;
 	}
 	const std::string mode = camHandler == nullptr ? std::string() : camHandler->GetCurrentController().GetName();
 	return Core::HudHost::Status(hidden, command, commandName, mode, buildPreview, HudMatch::Replay(), HudMatch::Spectating());

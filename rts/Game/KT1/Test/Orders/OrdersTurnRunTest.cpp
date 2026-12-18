@@ -47,6 +47,7 @@ public:
 	float massShare = 1;
 	float energyShare = 1;
 	std::vector<int32_t> wreckIds;
+	std::map<int32_t, std::pair<float, float>> yields;   // mass, energy; unset: a wreck gives mass, anything else energy
 	std::map<int32_t, std::pair<float, float>> features;
 
 	bool Unit(UnitId u, UnitView& out) override {
@@ -84,6 +85,11 @@ public:
 	float MassShare(UnitId) override { return massShare; }
 	float EnergyShare(UnitId) override { return energyEmpty ? 0.0f : energyShare; }
 	bool IsWreck(int32_t f) override { return std::find(wreckIds.begin(), wreckIds.end(), f) != wreckIds.end(); }
+	void FeatureYield(int32_t f, float& mass, float& energy) override {
+		if (const auto y = yields.find(f); y != yields.end()) { mass = y->second.first; energy = y->second.second; return; }
+		mass = IsWreck(f) ? 100.0f : 0.0f;
+		energy = IsWreck(f) ? 0.0f : 50.0f;
+	}
 	void Reclaimable(float, float, float, std::vector<int32_t>& out) override {
 		out.clear();
 		for (const auto& [id, at]: features)
@@ -248,6 +254,7 @@ KT1_RATE_CASE("ORD-ACT-PATROL-ELIGIBLE", "11-106 invalid nearby jobs cannot mask
 	rig.world.massShare = 0.1f;
 	rig.world.features[1] = {151, 100};
 	rig.world.features[2] = {100, 150};
+	rig.world.yields[1] = rig.world.yields[2] = {20.0f, 0.0f};   // rocks (mass): energy is full, so a tree would not qualify
 	rig.Put(2, DEF_TANK, 1, 141, 100);
 	rig.Put(3, DEF_TANK, 1, 142, 100);
 	rig.Put(4, DEF_TANK, 1, 143, 100);
@@ -318,7 +325,7 @@ KT1_RATE_CASE("ORD-ACT-PATROL-GATE", "below the mass gate the wreck is reclaimed
 
 KT1_RATE_CASE("ORD-ACT-PATROL-V6", "ORD-004 v6: both jobs at the mass gate, the energy gate, enemies at any mass, no neutral") {
 	Rig rig(testCase.StepsPerSecond());
-	rig.params.massGate = 0.77f;
+	rig.params.massGate = 0.77f;   // the configured repair/sweep gate under test; the reclaim near-full share is fixed at 0.75
 	rig.params.energyGate = 0.705f;
 	rig.Put(2, DEF_BUILDER, 0, 100, 100);
 	rig.Put(3, DEF_TANK, 0, 120, 100, 50);
@@ -360,6 +367,7 @@ KT1_RATE_CASE("ORD-ACT-PATROL-V6", "ORD-004 v6: both jobs at the mass gate, the 
 	// a rock below the gate is reclaimed, not above it
 	rig.world.units.erase(5);
 	rig.world.features[9] = {130, 100};
+	rig.world.yields[9] = {20.0f, 0.0f};
 	Fresh();
 	rig.world.massShare = 0.9f;
 	CheckPatrol(a, 2);
@@ -367,6 +375,90 @@ KT1_RATE_CASE("ORD-ACT-PATROL-V6", "ORD-004 v6: both jobs at the mass gate, the 
 	rig.world.massShare = 0.5f;
 	CheckPatrol(a, 2);
 	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-TREE-ENERGY", "L20174 parity: mass store full, energy store with room: a tree (energy) is reclaimed, a wreck (mass) is not") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(2, DEF_BUILDER, 0, 100, 100);
+	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+	rig.world.features[6] = {120, 100};   // a wreck, nearer
+	rig.world.wreckIds = {6};
+	rig.world.features[9] = {150, 100};   // a tree
+	rig.world.massShare = 1;
+	rig.world.energyShare = 0.12f;
+	Actor a = rig.At(0);
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 2 reclaim 1009"));
+	// both stores near full: neither
+	rig.state.own[rig.state.SlotOf(2)] = {};
+	rig.world.log.clear();
+	rig.world.energyShare = 0.9f;
+	CheckPatrol(a, 2);
+	KT1_CHECK(rig.world.log.empty());
+	KT1_CHECK(WorthReclaiming(PatrolWorkFor(0.5f, 0.5f, false, 0.77f, 0.705f), 0, 0));    // both roomy: anything
+	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(0.5f, 0.9f, false, 0.77f, 0.705f), 0, 40));  // only energy, energy near full
+	KT1_CHECK(WorthReclaiming(PatrolWorkFor(0.5f, 0.9f, false, 0.77f, 0.705f), 60, 0));   // mass with mass room
+}
+
+KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM-STORES", "L20174 brief: tree 1 mass / 11.33 energy, wreck 60 mass; each store level picks the right features") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(2, DEF_BUILDER, 0, 100, 100);
+	const auto Reset = [&]() {
+		rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+		rig.world.features.clear();
+		rig.world.features[6] = {120, 100};   // the wreck, nearer
+		rig.world.features[9] = {150, 100};   // the tree
+		rig.state.own[rig.state.SlotOf(2)] = {};
+		rig.world.log.clear();
+	};
+	rig.world.wreckIds = {6};
+	rig.world.yields[6] = {60.0f, 0.0f};
+	rig.world.yields[9] = {1.0f, 11.33f};
+	Actor a = rig.At(0);
+	// mass full, energy 12%: the tree, not the wreck
+	Reset();
+	rig.world.massShare = 1; rig.world.energyShare = 0.12f;
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 2 reclaim 1009"));
+	// both stores full: neither
+	Reset();
+	rig.world.massShare = 1; rig.world.energyShare = 1;
+	CheckPatrol(a, 2);
+	KT1_CHECK(rig.world.log.empty());
+	// both stores low: the nearer wreck, then the tree, then the patrol resumes with nothing left
+	Reset();
+	rig.world.massShare = 0.1f; rig.world.energyShare = 0.1f;
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1006"));
+	rig.world.features.erase(6);
+	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+	rig.state.own[rig.state.SlotOf(2)] = {};
+	rig.world.log.clear();
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1009"));
+	rig.world.features.erase(9);
+	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+	rig.state.own[rig.state.SlotOf(2)] = {};
+	rig.world.log.clear();
+	CheckPatrol(a, 2);
+	KT1_CHECK(rig.world.log.empty());
+	KT1_CHECK_EQ(rig.world.queues[2].size(), size_t(1));
+	KT1_CHECK(rig.world.queues[2][0].kind == CommandKind::Patrol);
+}
+
+KT1_RATE_CASE("ORD-PATROL-NEAR-FULL-PER-RESOURCE", "near-full is per store and the same for both: above 0.75 of storage (parity, owner 2026-12-18)") {
+	// energy alone (mass full): an energy-only tree qualifies at 0.75, not at 0.76
+	KT1_CHECK(WorthReclaiming(PatrolWorkFor(1, 0.75f, false, 0.75f, 0.705f), 0, 11.33f));
+	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(1, 0.76f, false, 0.75f, 0.705f), 0, 11.33f));
+	KT1_CHECK(WorthReclaiming(PatrolWorkFor(1, 0, true, 0.75f, 0.705f), 0, 11.33f));   // empty energy store
+	// mass alone (energy full): a mass-only wreck qualifies at 0.75, not at 0.76
+	KT1_CHECK(WorthReclaiming(PatrolWorkFor(0.75f, 1, false, 0.75f, 0.705f), 60, 0));
+	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(0.76f, 1, false, 0.75f, 0.705f), 60, 0));
+	// each store's room counts only for its own resource
+	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(0.5f, 1, false, 0.75f, 0.705f), 0, 11.33f));
+	KT1_CHECK(!WorthReclaiming(PatrolWorkFor(1, 0.5f, false, 0.75f, 0.705f), 60, 0));
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-GONE", "the guarded unit gone: the own step and the guard order are removed") {

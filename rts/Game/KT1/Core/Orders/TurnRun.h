@@ -73,6 +73,7 @@ public:
 	virtual PatrolArea WorkArea(UnitId unit) = 0;
 	virtual bool BeingReclaimed(UnitId unit) = 0;
 	virtual bool IsWreck(int32_t feature) = 0;
+	virtual void FeatureYield(int32_t feature, float& mass, float& energy) = 0;   // what reclaiming it gives now
 	// the reclaimable features of the circle; `out` is cleared
 	virtual void Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) = 0;
 	virtual bool Ring(UnitId unit, RingView& out) = 0;     // a group guard's ring place; false: none

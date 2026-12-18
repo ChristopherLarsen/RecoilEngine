@@ -223,5 +223,6 @@ bool AskReclaim(ReclaimStill& record, bool still, Step now, Step latency) {
 }
 
 int32_t TransferKeep(bool building, int32_t builds) { return (building && builds > 0) ? 1 : 0; }
+bool PauseAfterTransfer(bool stationOrDrone, bool factoryBuilding) { return stationOrDrone || factoryBuilding; }
 
 } // namespace KT1::Core::OrderRules

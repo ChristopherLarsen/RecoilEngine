@@ -210,10 +210,12 @@ void ChangedOwner(Table& table, const SimContext& c, int unit, int newTeam) {
 		const std::array<float, 1> off{0.0f};
 		Internal::Give(unit, CMD_REPEAT, off, 0);
 	}
+	bool factoryBuilding = false;
 	if (u->unitDef->IsFactoryUnit()) {
 		Internal::Give(unit, CMD_STOP, {}, INTERNAL_ORDER);   // factory stop clears inherited rally orders, preserving production
 		const CCommandQueue* q = FactoryQueue(*u);
 		const int32_t keep = (BuiltFrame(*u) != nullptr && q != nullptr && !q->empty()) ? 1 : 0;
+		factoryBuilding = keep == 1;
 		TrimFactory(c, *u, newTeam);
 		// the engine may still be moving the factory between teams: the trim is repeated until only the item stays
 		if (Builds(*u) > keep) {
@@ -225,7 +227,8 @@ void ChangedOwner(Table& table, const SimContext& c, int unit, int newTeam) {
 		Internal::Give(unit, CMD_STOP, {}, INTERNAL_ORDER);
 	}
 	// 15-037: the synchronous UnitGiven hook paused these before the deferred queue cleanup.
-	if (AbilitiesApi::PauseOnTransfer(unit) && !Doors::Paused(*u))
+	// the trim took the factory's pause off; it goes back on for the item kept (PARITY FAF SimUtils.lua)
+	if (Rows::PauseAfterTransfer(AbilitiesApi::PauseOnTransfer(unit), factoryBuilding) && !Doors::Paused(*u))
 		Internal::Give(unit, CMD_WAIT, {}, INTERNAL_ORDER);
 	Internal::SetFireState(unit, Core::Orders::DefaultFireState(*facts, Internal::Config().fire));
 	EndAimedOrders(unit);
@@ -253,6 +256,8 @@ void RepeatTrims(Table& table, const SimContext& c) {
 			done = left <= p.keep || p.tries >= table.config.values.transfer_trim_tries;
 			if (done && left > p.keep)
 				LOG("[KT1] %s: factory %d still holds %d queued items after the trim", NAME, id, left);
+			// a repeated trim takes the pause off again: the kept item stays paused (ORDR-TRANSFER-PAUSE)
+			if (done && Rows::PauseAfterTransfer(false, p.keep == 1) && !Doors::Paused(*u)) Internal::Give(id, CMD_WAIT, {}, INTERNAL_ORDER);
 		}
 		if (!done) continue;
 		if (slot != Core::DenseIndex::NONE) table.state.transfer[slot] = {};

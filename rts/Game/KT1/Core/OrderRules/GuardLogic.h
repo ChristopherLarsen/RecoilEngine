@@ -169,6 +169,9 @@ inline bool EndsOnTransfer(const Orders::OrderView& order, int32_t target) {
 
 // ORD-012 v3 R6: queued builds kept by a transfer
 int32_t TransferKeep(bool building, int32_t builds);
+// PARITY: FAF SimUtils.lua TransferUnitsOwnership (read for reference): a factory given mid-build keeps that item and
+// comes out paused, paused before or not; 15-037 stations and drones are paused too
+bool PauseAfterTransfer(bool stationOrDrone, bool factoryBuilding);
 
 } // namespace KT1::Core::OrderRules
 

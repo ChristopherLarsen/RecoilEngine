@@ -47,6 +47,7 @@ public:
 	Core::Orders::PatrolArea WorkArea(Core::Orders::UnitId unit) override;
 	bool BeingReclaimed(Core::Orders::UnitId unit) override;
 	bool IsWreck(int32_t feature) override;
+	void FeatureYield(int32_t feature, float& mass, float& energy) override;
 	bool EnergyEmpty(Core::Orders::UnitId unit) override;
 	void Reclaimable(float x, float z, float radius, std::vector<int32_t>& out) override;
 	bool Ring(Core::Orders::UnitId unit, Core::Orders::RingView& out) override;

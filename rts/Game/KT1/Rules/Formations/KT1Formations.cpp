@@ -378,7 +378,8 @@ void Formations::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, i
 bool Formations::PatrolStart(CUnit& u, bool shift) {
 	const CCommandQueue& q = u.commandAI->commandQue;
 	if (shift && std::any_of(q.begin(), q.end(), [](const Command& c) { return c.GetID() == CMD_PATROL; })) return false;
-	Give(u, CMD_PATROL, {u.pos.x, u.pos.y, u.pos.z}, shift ? SHIFT_KEY : 0);   // ORD-004 v11 R16: where the unit stands now
+	const float3 at = u.commandAI->KT1PatrolAnchor(shift);   // R16, L20179 parity: here, or with shift the queue's tail
+	Give(u, CMD_PATROL, {at.x, at.y, at.z}, shift ? SHIFT_KEY : 0);
 	return true;
 }
 
@@ -415,7 +416,10 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 		const bool hasPatrol = o.shift && std::any_of(q.begin(), q.end(), [](const Command& c) { return c.GetID() == CMD_PATROL; });
 		bool started = false;
 		if (!hasPatrol) {   // R16: the start, here shared by the group
-			Give(*u, CMD_PATROL, {cx, Height(cx, cz), cz}, o.shift ? SHIFT_KEY : 0);
+			const float3 tail = u->commandAI->KT1PatrolAnchor(o.shift);   // L20179 parity: with shift the queue's tail
+			const bool queued = tail != u->pos;
+			Give(*u, CMD_PATROL, queued ? std::vector<float>{tail.x, tail.y, tail.z} : std::vector<float>{cx, Height(cx, cz), cz},
+			     o.shift ? SHIFT_KEY : 0);
 			started = true;
 			u = Doors::Unit(m.id);
 			if (u == nullptr) continue;

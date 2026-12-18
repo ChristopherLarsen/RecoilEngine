@@ -285,6 +285,15 @@ inline std::optional<float> AreaRadius(const Point& centre, const std::optional<
 	return r >= LEAST ? std::optional<float>(r) : std::nullopt;
 }
 
+// port 17-160: how a dragged queue marker ends. A plain drop moves only that marker and keeps its order (FAF 3840
+// keeps A-B'-C as moves: Codex Shift-drag proof 2026-12-18). Only a marker dragged with the Move order armed restarts the
+// moves as a patrol, when the queue allows it (original CWldSession IssueMoveOrderForDrag). Off the map it is deleted.
+enum class DragEnd { Moved, Patrol, Deleted };
+inline DragEnd WaypointDragEnd(bool moveArmed, bool canPatrol, bool onMap) {
+	if (moveArmed && canPatrol) return DragEnd::Patrol;
+	return onMap ? DragEnd::Moved : DragEnd::Deleted;
+}
+
 // PARITY-VALUES: the area ground attack's spread (FAF lua sim/commands/area-attack-ground-order.lua, read for reference).
 // count points over a disc of the given radius: the outer ring holds about 2 sqrt(count) of them, the rest fill the inside
 // evenly, each turned on from the last by the golden angle. y is left at 0 for the caller's ground height.

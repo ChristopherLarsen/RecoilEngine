@@ -2,6 +2,7 @@
 
 #include "../KT1Test.h"
 #include "Game/KT1/Core/HudUnitPanel/Condition.h"
+#include "Game/KT1/Core/HudUnitPanel/OrderStamp.h"
 
 using namespace KT1::Core::HudUnitPanel;
 
@@ -108,4 +109,12 @@ KT1_CASE("HUD-UNIT-HOVER", "hover follows assisting factories, rejects cycles an
 	KT1_CHECK(!QueueOwner(1, [](int u) { return QueueSource{true, 1 - u}; }));
 	KT1_CHECK(ShortName("Use\xC3\xA9r", 4) == "Use\xC3\xA9");
 	KT1_CHECK(ShortName("Amy", 16) == "Amy");
+}
+
+KT1_CASE("HUD-ORDER-REFRESH", "a given order refreshes the HUD at once, paused or not (item 7, L20230)") {
+	const uint32_t seen = OrderStamp();
+	KT1_CHECK(!RefreshDue(0.0f, 0.25f, seen, OrderStamp()));
+	OrderGiven();
+	KT1_CHECK(RefreshDue(0.0f, 0.25f, seen, OrderStamp()));   // paused: dt stays small, the order still shows
+	KT1_CHECK(RefreshDue(0.25f, 0.25f, OrderStamp(), OrderStamp()));
 }

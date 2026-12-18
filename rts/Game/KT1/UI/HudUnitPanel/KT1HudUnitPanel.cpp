@@ -10,6 +10,7 @@
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudUnitPanelReads.h"
 #include "Game/KT1/Host/HudUnitReads.h"
+#include "Game/KT1/Core/HudUnitPanel/OrderStamp.h"
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -96,7 +97,8 @@ protected:
 			Class("hud", "alt-keys", held);
 		}
 		since += dt;
-		if (since < REFRESH) return;
+		if (!KT1::Core::HudUnitPanel::RefreshDue(since, REFRESH, seenOrders, KT1::Core::HudUnitPanel::OrderStamp())) return;
+		seenOrders = KT1::Core::HudUnitPanel::OrderStamp();
 		since = 0.0f;
 		const auto selection = M::Selection();
 		const auto sig = Signature(selection);
@@ -313,6 +315,7 @@ private:
 	std::optional<bool> alt;
 	int segments = 0, wanted = 0, epoch = 0;
 	float since = REFRESH;
+	uint32_t seenOrders = 0;   // item 7: the order stamp at the last refresh
 };
 
 } // namespace
