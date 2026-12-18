@@ -357,6 +357,27 @@ KT1_CASE("HUD-BUILD-CARD-DETAIL", "18-144: authored text and builder-only values
 	c.mode = "limited";
 	KT1_CHECK(Card(d, c).find("fallback") == std::string::npos && Card(d, c).find("Abilities") == std::string::npos);
 }
+KT1_CASE("HUD-BUILD-CARD-PRODUCTION", "first-minute 11: the card shows separate production, upkeep, adjacency and upgrade lines (Percent rounds half up)") {
+	KT1_CHECK(Percent(0.0625f) == "6.3%" && Percent(0.5f) == "50%" && Percent(0.0125f) == "1.3%");
+	HK::Def d;
+	d.title = "Generator";
+	d.buildTime = 125;
+	d.metalCost = 75;
+	d.energyCost = 750;
+	d.params["eco_production_energy"] = "20";
+	d.params["adj_upkeep_energy"] = "0.0625,0.03125,0.0208,0.01563,0.0125";
+	d.params["eco_upgrade_to"] = "t2";
+	CardContext c;
+	c.builder = true;
+	c.buildSpeed = 10;
+	c.upgradeTitle = "Big Generator";
+	const auto rml = Card(d, c);
+	KT1_CHECK(rml.find("Build time 00:12") != std::string::npos);   // audit-unit-rollover: whole seconds, rounded down
+	KT1_CHECK(rml.find("Produces Power +20/s") != std::string::npos);
+	KT1_CHECK(rml.find("Neighbours: power upkeep -6.3% - 1.3%") != std::string::npos);
+	KT1_CHECK(rml.find("Upgrades to Big Generator") != std::string::npos);
+	KT1_CHECK(rml.find("Hazard") == std::string::npos && rml.find("Upkeep") == std::string::npos);
+}
 KT1_CASE("HUD-BUILD-UPGRADE-CARD", "18-145: absolute range and build rate, added damage, reload multiplier and removal mode") {
 	UpgradeEffects effects;
 	effects.Change("gun damage", 125);

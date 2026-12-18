@@ -4,10 +4,13 @@
 
 #pragma once
 
+#include "../HudKit/Strings.h"
 #include "../HudKit/UnitText.h"
 
 #include <algorithm>
 #include <optional>
+#include <cmath>
+#include <functional>
 #include <set>
 #include <string>
 #include <vector>
@@ -511,11 +514,53 @@ struct CardContext {
 	HudKit::UnitValues values;
 	bool armament = true;
 	const Def* from = nullptr;                   // an upgrade's source: cost and time are the difference (PARITY: GetConstructEconomyModel)
+	// Item 11/16 of the first-minute plan. tr: the localized text of a key, empty: none (the English fallback is used).
+	std::function<std::string(const std::string&, const HudKit::TextArgs&)> tr;
+	std::string upgradeTitle;                    // the localized name of the def customParams.eco_upgrade_to names, empty: none
 };
 inline std::string MinutesSeconds(float t) {
 	// audit-unit-rollover: as the original's build card, whole seconds rounded down, never under one, mm:ss
 	const int s = std::max(1, static_cast<int>(std::floor(t)));
 	return HudKit::Fmt("%02d:%02d", s / 60, s % 60);
+}
+// the text of a key: the language's, else the English fallback; {name} in either is filled from args
+inline std::string Tx(const CardContext& c, const char* key, const char* fallback, const HudKit::TextArgs& args = {}) {
+	std::string text;
+	if (c.tr) text = c.tr(key, args);
+	const bool missing = text.empty() || text == key || text.rfind("[!", 0) == 0;
+	if (missing) {
+		text = fallback;
+		for (const auto& [name, value]: args) {
+			const std::string mark = "{" + name + "}";
+			for (size_t at = text.find(mark); at != std::string::npos; at = text.find(mark, at + value.size())) text.replace(at, mark.size(), value);
+		}
+	}
+	return text;
+}
+inline float CardParam(const Def& def, const char* key) { return def.Number(key).value_or(0.0f); }
+// "6.3%" for 0.0625; the card says whole or one-decimal per cent
+inline std::string Percent(float fraction) {
+	// half up to one decimal: printf rounds 6.25 (0.0625, exact in a float) to even, "6.2"
+	const float v = std::round(fraction * 1000.0f) / 10.0f;
+	return std::abs(v - std::round(v)) < 0.05f ? HudKit::Fmt("%.0f%%", v) : HudKit::Fmt("%.1f%%", v);
+}
+// One line for an adj_* list (a fraction for each receiver size class): the largest to the smallest non-zero share.
+inline std::string AdjacencyRange(const Def& def, const char* key) {
+	const std::string list = def.Param(key);
+	if (list.empty()) return {};
+	std::vector<float> v;
+	for (size_t at = 0; at < list.size();) {
+		const size_t comma = list.find(',', at);
+		const std::string part = list.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+		char* end = nullptr;
+		const float x = std::strtof(part.c_str(), &end);
+		if (end != part.c_str() && x > 0.0f) v.push_back(x);
+		if (comma == std::string::npos) break;
+		at = comma + 1;
+	}
+	if (v.empty()) return {};
+	const auto [low, high] = std::minmax_element(v.begin(), v.end());
+	return *low == *high ? Percent(*high) : Percent(*high) + " - " + Percent(*low);
 }
 // UI-171: hovering a command-unit upgrade shows its name and slot, cost and time, shield if any, and its effect; a
 // removal entry shows no economy figures. buildSpeed: the command unit's build rate (0: unknown, no time shown).
@@ -571,9 +616,9 @@ inline std::string Card(const Def& def, const CardContext& c) {
 			const float work = less(def.buildTime, c.from ? c.from->buildTime : 0.0f);
 			const float t = c.buildSpeed > 0.0f ? std::max(1.0f, work / c.buildSpeed) : 0.0f;   // audit-unit-rollover: the original clamps to 1 s
 			const auto cost = [&](float v) { return CardNumber(v) + (t > 0.0f ? " (" + CardNumber(v / t) + "/s)" : ""); };
-			div("dc-cost", "Material " + cost(less(def.metalCost, c.from ? c.from->metalCost : 0.0f))
-				+ " \xC2\xB7 Power " + cost(less(def.energyCost, c.from ? c.from->energyCost : 0.0f)));
-			if (t > 0.0f) div("", "Build time " + MinutesSeconds(t));
+			div("dc-cost", Tx(c, "hud.card.material", "Material") + " " + cost(less(def.metalCost, c.from ? c.from->metalCost : 0.0f))
+				+ " \xC2\xB7 " + Tx(c, "hud.card.power", "Power") + " " + cost(less(def.energyCost, c.from ? c.from->energyCost : 0.0f)));
+			if (t > 0.0f) div("", Tx(c, "hud.card.build_time", "Build time") + " " + MinutesSeconds(t));
 		}
 		if (c.some > 0 && c.some < c.of) div("dc-desc", HudKit::Fmt("%d of %d builder kinds can build this", c.some, c.of));
 	}
@@ -581,17 +626,38 @@ inline std::string Card(const Def& def, const CardContext& c) {
 	if (const auto line = HudKit::ClassLine(def); !line.empty()) div("dc-desc", Esc(line));
 	const auto& description = c.description.empty() ? def.tooltip : c.description;
 	if (full && !description.empty()) div("dc-desc", Esc(description));
-	div("", "Health " + CardNumber(def.health));   // PARITY: every detail card
+	div("", Tx(c, "hud.card.health", "Health") + " " + CardNumber(def.health));   // PARITY: every detail card
 	float shield = 0.0f;
 	for (const auto& w: def.weapons) shield += std::max(0.0f, w.shield);
-	if (shield > 0.0f) div("", "Shield " + CardNumber(shield));
-	const auto flow = [&](const char* label, float v) {
-		if (v != 0.0f) div(v > 0.0f ? "dc-yield" : "dc-cost", std::string(label) + " " + (v > 0.0f ? "+" : "") + CardNumber(v) + "/s");
+	if (shield > 0.0f) div("", Tx(c, "hud.card.shield", "Shield") + " " + CardNumber(shield));
+	// production, upkeep and storage, each its own line apart from the cost; a building's rates come from its customParams
+	const float powerMake = def.energyMake + CardParam(def, "eco_production_energy");
+	const float materialMake = def.metalMake + CardParam(def, "eco_production_mass");
+	const float powerUse = def.energyUpkeep + CardParam(def, "eco_upkeep_energy");
+	const float materialUse = def.metalUpkeep + CardParam(def, "eco_upkeep_mass");
+	const auto rate = [&](const char* cls, const char* key, const char* fallback, const char* sign, const char* what, const char* whatFallback, float v) {
+		if (v > 0.0f) div(cls, Tx(c, key, fallback, {{"amount", sign + CardNumber(v)}, {"what", Tx(c, what, whatFallback)}}));
 	};
-	flow("Power", def.energyMake - def.energyUpkeep);
-	flow("Material", def.metalMake - def.metalUpkeep);
-	if (def.metalStorage > 0.0f) div("", "Stores Material " + CardNumber(def.metalStorage));
-	if (def.energyStorage > 0.0f) div("", "Stores Power " + CardNumber(def.energyStorage));
+	rate("dc-yield", "hud.card.produces", "Produces {what} {amount}/s", "+", "hud.card.power", "Power", powerMake);
+	rate("dc-yield", "hud.card.produces", "Produces {what} {amount}/s", "+", "hud.card.material", "Material", materialMake);
+	rate("dc-cost", "hud.card.upkeep", "Upkeep {what} {amount}/s", "-", "hud.card.power", "Power", powerUse);
+	rate("dc-cost", "hud.card.upkeep", "Upkeep {what} {amount}/s", "-", "hud.card.material", "Material", materialUse);
+	if (def.metalStorage > 0.0f) div("", Tx(c, "hud.card.stores", "Stores {what} {amount}", {{"what", Tx(c, "hud.card.material", "Material")}, {"amount", CardNumber(def.metalStorage)}}));
+	if (def.energyStorage > 0.0f) div("", Tx(c, "hud.card.stores", "Stores {what} {amount}", {{"what", Tx(c, "hud.card.power", "Power")}, {"amount", CardNumber(def.energyStorage)}}));
+	// adjacency: only the bonuses this unit carries (an unset adj_* list shows nothing)
+	const struct { const char* param; const char* key; const char* fallback; } adjacency[] = {
+		{"adj_upkeep_energy", "hud.card.adj_upkeep", "Neighbours: power upkeep -{range}"},
+		{"adj_build_energy", "hud.card.adj_build_power", "Neighbours: power build cost -{range}"},
+		{"adj_build_mass", "hud.card.adj_build_material", "Neighbours: material build cost -{range}"},
+		{"adj_reload", "hud.card.adj_reload", "Neighbours: reload -{range}"},
+		{"adj_energy_production", "hud.card.adj_power_output", "Neighbours: power output +{range}"},
+		{"adj_mass_production", "hud.card.adj_material_output", "Neighbours: material output +{range}"},
+	};
+	for (const auto& a: adjacency) {
+		const std::string range = AdjacencyRange(def, a.param);
+		if (!range.empty()) div("dc-desc", Tx(c, a.key, a.fallback, {{"range", range}}));
+	}
+	if (!c.upgradeTitle.empty()) div("dc-desc", Tx(c, "hud.card.upgrades_to", "Upgrades to {name}", {{"name", Esc(c.upgradeTitle)}}));
 	if (!full) return rml;
 	if (c.armament) for (const auto& w: def.weapons) {
 		if (w.shield > 0.0f) continue;

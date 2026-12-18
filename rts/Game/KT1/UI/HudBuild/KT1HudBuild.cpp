@@ -595,6 +595,11 @@ void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why, 
 	c.why = why;
 	c.values = values;
 	c.description = HudData::UnitText(def.name, "desc");
+	c.tr = [](const std::string& key, const Core::HudKit::TextArgs& args) { return HudData::T(key, args); };
+	if (const auto up = def.Param("eco_upgrade_to"); !up.empty()) {
+		c.upgradeTitle = HudData::UnitText(up, "name");
+		if (c.upgradeTitle.empty()) c.upgradeTitle = up;
+	}
 	const auto mode = ProfileString("buildcard");
 	if (!mode.empty()) c.mode = mode;
 	if (builder) {
