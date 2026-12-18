@@ -392,7 +392,7 @@ void PatrolBuild(Actor& a, UnitId unit, const UnitView& me, const DefFacts& def)
 			float x = 0, z = 0, radius = 0;
 			const bool wreck = a.port.IsWreck(f);
 			float mass = 0, energy = 0;
-			a.port.Yield(f, mass, energy);
+			a.port.FeatureYield(f, mass, energy);
 			if (WorthReclaiming(may, mass, energy) && a.port.Feature(f, x, z, radius))
 				offer(CommandKind::Reclaim, a.params.maxUnits + f, x, z, OBJECT_WEIGHT, wreck && sweep);
 		}

@@ -85,7 +85,7 @@ public:
 	float MassShare(UnitId) override { return massShare; }
 	float EnergyShare(UnitId) override { return energyEmpty ? 0.0f : energyShare; }
 	bool IsWreck(int32_t f) override { return std::find(wreckIds.begin(), wreckIds.end(), f) != wreckIds.end(); }
-	void Yield(int32_t f, float& mass, float& energy) override {
+	void FeatureYield(int32_t f, float& mass, float& energy) override {
 		if (const auto y = yields.find(f); y != yields.end()) { mass = y->second.first; energy = y->second.second; return; }
 		mass = IsWreck(f) ? 100.0f : 0.0f;
 		energy = IsWreck(f) ? 0.0f : 50.0f;

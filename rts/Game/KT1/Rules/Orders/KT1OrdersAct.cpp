@@ -290,7 +290,7 @@ bool EngineActPort::IsWreck(int32_t feature) {
 	return f != nullptr && Wrecks::IsWreckDef(f->def->name);
 }
 
-void EngineActPort::Yield(int32_t feature, float& mass, float& energy) {
+void EngineActPort::FeatureYield(int32_t feature, float& mass, float& energy) {
 	const CFeature* f = featureHandler.GetFeature(feature);
 	mass = f != nullptr ? f->resources.metal : 0.0f;
 	energy = f != nullptr ? f->resources.energy : 0.0f;
