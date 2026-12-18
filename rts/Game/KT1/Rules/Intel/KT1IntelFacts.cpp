@@ -57,7 +57,7 @@ using C::NONE;
 using C::NSENS;                                                            // the sensor kinds, fixed order (size)
 const char* const SENS_NAME[NSENS] = { "radar", "sonar", "omni", "water_vision" };
 constexpr bool SENS_SWITCHED[NSENS] = { true, true, true, false };          // DESIGN: int_coverage SWITCHED (on/off-able)
-constexpr bool SENS_POWER[NSENS] = { true, true, false, false };            // DESIGN: int_coverage POWER_FIELD (ECO-003 v7 R5)
+constexpr bool SENS_POWER[NSENS] = { true, true, false, false };            // DESIGN: int_coverage POWER_FIELD (ECO-003 v9 R5: on/off only)
 constexpr int RADAR = 0, SONAR = 1, WATER_VISION = 3;                       // DESIGN: indices of SENS_NAME
 constexpr float EV_LANDED = 1.0f, EV_UNDER = 2.0f;                          // DESIGN: event codes of ev (int_landed, under water)
 
@@ -259,7 +259,7 @@ private:
 		const bool sShadow = shadow || cfg.sensors == SENS_SHADOW;
 		const bool active = Toggles::Active() && Toggles::Test(u, Core::Toggles::Cap::Intel) ?
 			Toggles::Working(u, Core::Toggles::Cap::Intel) : (fl & FL_ACTIVE) != 0;
-		// REQ ECO-003 R5: radar and sonar still have range while their averaged power is positive.
+		// REQ ECO-003 v9 R5: radar and sonar keep full range while their averaged power is positive (scale is 0 or 1).
 		const bool powered = s.scale > 0 && (s.sens[RADAR].has || s.sens[SONAR].has);
 		uint8_t why = Core::IntelReasons::Collect(Flag(cfg.onoff, d) && !active, s.upOff && !powered, (fl & FL_STUNNED) != 0, false);
 		bool on = why == Core::IntelReasons::WHY_NONE;

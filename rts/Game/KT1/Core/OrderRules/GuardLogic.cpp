@@ -21,6 +21,7 @@ namespace {
 
 constexpr int32_t LOS_IN_SIGHT = 1;       // DESIGN: the engine's raw line-of-sight bit
 constexpr int32_t LOS_IN_RADAR = 2;       // DESIGN: the engine's raw radar bit
+constexpr int32_t LOS_PREV_SIGHT = 4;     // DESIGN: the engine's raw seen-before bit
 constexpr int32_t LOS_SEEN_BEFORE = 4;    // DESIGN: the engine's raw previously-seen bit
 constexpr float DIVE_PARAM = 1.0f;        // DESIGN: the dive order's parameter for "dive"
 constexpr float STAY_IN_WATER_PARAM = 1.0f;   // DESIGN: the stay-in-water order's parameter for "stay in water"
@@ -95,6 +96,13 @@ bool BeyondMap(float x, float z, float mapX, float mapZ) { return x < 0 || z < 0
 bool EnemyUnseen(bool allied, bool hasLosState, int32_t losBits) {
 	if (allied) return false;
 	return !hasLosState || (losBits & (LOS_IN_SIGHT | LOS_IN_RADAR)) == 0;
+}
+
+// INT-007 v5 R4b: an attack on an enemy structure seen before is accepted where it is remembered, as the original
+// accepts an attack on a structure's recon blip; every other unseen target (mobiles, never-seen, reclaim, capture) is refused
+bool EnemyUnseen(bool allied, bool hasLosState, int32_t losBits, bool attackOnStructure) {
+	if (attackOnStructure && hasLosState && (losBits & LOS_PREV_SIGHT) != 0) return false;
+	return EnemyUnseen(allied, hasLosState, losBits);
 }
 
 bool Unreclaimable(UnitId unit, UnitId target, const DefFacts& targetDef) {

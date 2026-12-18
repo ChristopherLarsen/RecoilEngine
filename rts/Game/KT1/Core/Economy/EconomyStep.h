@@ -12,6 +12,7 @@
 #include <span>
 #include <vector>
 
+#include "Game/KT1/Core/Economy/EnergyReturn.h"
 #include "Game/KT1/Core/Economy/Ledger.h"
 #include "Game/KT1/Core/Economy/Settlement.h"
 
@@ -38,6 +39,7 @@ struct StepValues {
 	float spendSeconds = 0.5f;                 // DESIGN: set from the config
 	float fieldStep = 1;                       // DESIGN: set from the config
 	float accountingUnit = 0.001f;             // DESIGN: set from the config
+	EnergyReturn energyReturn;                 // DESIGN: the shields' return level (ECO-003 v9 R5, CMB-009 R10)
 };
 
 struct Spend {                                 // the HUD's average, per second
@@ -87,6 +89,7 @@ public:
 	float Income(int32_t team, Resource res, const World& world) const;   // per second
 	float PowerFraction(int32_t team) const;               // without the field wait; 1: army not seen
 	float FieldScale(UnitId unit) const;
+	bool Depleted(int32_t team) const { return ValidTeam(team) && armies[static_cast<size_t>(team)].depleted; }
 	float FieldFraction(int32_t team) const;
 	float PowerScale(int32_t team) const;
 	Amounts TotalDrawn(int32_t team) const;                // all settles
@@ -106,6 +109,7 @@ private:
 		bool hasPower = false;
 		bool gainMass = false;
 		bool gainEnergy = false;
+		bool depleted = false;                     // ECO-003 v9 R5: the store ran empty; maintained intel is off until the return level
 	};
 
 	bool ValidTeam(int32_t team) const { return team >= 0 && static_cast<size_t>(team) < armies.size(); }

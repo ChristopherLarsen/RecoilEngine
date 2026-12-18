@@ -262,7 +262,7 @@ KT1_CASE("ECOS-STEP-GRANT", "grants come one at a time in the order asked; a fai
 	KT1_CHECK_EQ(g.tag, uint32_t(103));
 }
 
-KT1_RATE_CASE("ECOS-STEP-FIELD", "a radar short of energy shrinks its range, and a unit lost mid-settle is not charged") {
+KT1_RATE_CASE("ECOS-STEP-FIELD", "a radar whose store runs empty goes off, and a unit lost mid-settle is not charged") {
 	const int sps = testCase.StepsPerSecond();
 	EconomyStep e;
 	e.Init(100, 2, At(sps));
@@ -273,11 +273,12 @@ KT1_RATE_CASE("ECOS-STEP-FIELD", "a radar short of energy shrinks its range, and
 	e.Units().Finished(3, Radar());
 	Settle(e, game, 0);
 	KT1_CHECK_EQ(e.FieldWrites().size(), size_t(1));
-	KT1_CHECK_EQ(e.FieldWrites()[0].range, 1000.0f);
+	KT1_CHECK_EQ(e.FieldWrites()[0].range, 0.0f);   // REQ ECO-003 v9 R5: the store ran empty this settle: off
 	KT1_CHECK(Near(game.stored[0].e, 0));
+	KT1_CHECK(e.Depleted(0));
 	Settle(e, game, sps / 10);                   // nothing left
 	KT1_CHECK(!e.Units().UpkeepOn(3));
-	KT1_CHECK(e.FieldWrites().size() == 1 && e.FieldWrites()[0].range < 1000);
+	KT1_CHECK(e.FieldWrites().empty() || e.FieldWrites()[0].range == 0.0f);
 	KT1_CHECK(e.PowerFraction(0) < 1);
 	game.stored[0] = {0, 100};
 	e.Units().Finished(4, Radar());
@@ -291,7 +292,7 @@ KT1_RATE_CASE("ECOS-STEP-FIELD", "a radar short of energy shrinks its range, and
 	KT1_CHECK(Near(e.Store(0).e, 100 - 1 - 8));   // at full supply the army's standing sum is drawn whole, as the Lua
 }
 
-KT1_RATE_CASE("ECOS-FIELD-POWER", "radar shrinks through a zero grant, but a manual pause or upgrade cuts range at once") {
+KT1_RATE_CASE("ECOS-FIELD-POWER", "radar keeps full range through a short grant, but a manual pause or upgrade cuts range at once") {
 	const int sps = testCase.StepsPerSecond();
 	const int tick = sps / 10;
 	EconomyStep e;
@@ -302,18 +303,56 @@ KT1_RATE_CASE("ECOS-FIELD-POWER", "radar shrinks through a zero grant, but a man
 	e.Units().Finished(3, Radar());
 	Settle(e, game, 0);
 	KT1_CHECK(!e.Units().UpkeepOn(3));
-	KT1_CHECK(e.FieldScale(3) > 0 && e.FieldScale(3) < 1);
+	KT1_CHECK_EQ(e.FieldScale(3), 0.0f);   // REQ ECO-003 v9 R5: an empty store switches maintained intel off
 	game.off.insert(3);
 	Settle(e, game, tick);
 	KT1_CHECK_EQ(e.FieldScale(3), 0.0f);
 	game.off.clear();
-	game.stored[0].e = 100;
+	game.stored[0].e = 200;                // above the return level (10 % of 1000)
 	e.Units().SetWorkSuspended(3, true);
 	Settle(e, game, tick * 2);
 	KT1_CHECK_EQ(e.FieldScale(3), 0.0f);
 	e.Units().SetWorkSuspended(3, false);
 	Settle(e, game, tick * 3);
-	KT1_CHECK(e.FieldScale(3) > 0);
+	KT1_CHECK_EQ(e.FieldScale(3), 1.0f);   // full radius, never a fraction
+}
+
+KT1_RATE_CASE("ECOS-FIELD-DEPLETED", "maintained intel goes off when the store is empty and back on only at the return level") {
+	const int sps = testCase.StepsPerSecond();
+	const int tick = sps / 10;
+	EconomyStep e;
+	e.Init(10, 1, At(sps));
+	Game game;
+	game.team[3] = 0;
+	e.Units().Finished(3, Radar());            // draws 4 energy a settle
+	game.stored[0] = {0, 300};
+	Settle(e, game, 0);
+	KT1_CHECK(!e.Depleted(0));
+	KT1_CHECK_EQ(e.FieldScale(3), 1.0f);
+	game.stored[0].e = 0;                      // REQ ECO-003 v9 R5: the original's EnergyDepleted (ratio <= 0)
+	Settle(e, game, tick);
+	KT1_CHECK(e.Depleted(0));
+	KT1_CHECK_EQ(e.FieldScale(3), 0.0f);
+	game.stored[0].e = 50;                     // 5 % of 1000: below the return level, stays off
+	Settle(e, game, tick * 2);
+	KT1_CHECK(e.Depleted(0));
+	KT1_CHECK_EQ(e.FieldScale(3), 0.0f);
+	game.stored[0].e = 150;                    // 10 % of 1000 reached: back on at full radius
+	Settle(e, game, tick * 3);
+	KT1_CHECK(!e.Depleted(0));
+	KT1_CHECK_EQ(e.FieldScale(3), 1.0f);
+	game.stored[0].e = 30;                     // above zero but under the return level: stays on (hysteresis)
+	Settle(e, game, tick * 4);
+	KT1_CHECK(!e.Depleted(0));
+	KT1_CHECK_EQ(e.FieldScale(3), 1.0f);
+	game.storage[0].e = 20000;                 // a large store: back at the fixed amount (1000), not at 10 %
+	game.stored[0].e = 0;
+	Settle(e, game, tick * 5);
+	KT1_CHECK(e.Depleted(0));
+	game.stored[0].e = 1500;
+	Settle(e, game, tick * 6);
+	KT1_CHECK(!e.Depleted(0));
+	KT1_CHECK_EQ(e.FieldScale(3), 1.0f);
 }
 
 KT1_RATE_CASE("ECOS-CONTINUOUS-UPKEEP", "a shield keeps requesting power during recovery and stops only when switched off") {

@@ -39,6 +39,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Economy/EnergyReturn.h"
 #include "Game/KT1/Core/Shields/ShieldSave.h"
 #include "Game/KT1/Data/LuaParams.h"
 #include "Game/KT1/Host/SimContext.h"
@@ -270,9 +271,7 @@ private:
 	bool ReturnLevel(int team) const {
 		const CTeam* t = teamHandler.Team(team);
 		if (t == nullptr) return true;
-		const float cur = t->res.energy, cap = t->resStorage.energy;
-		if (returnLargeStore >= 0 && returnAmount >= 0 && cap >= returnLargeStore) return cur >= returnAmount;
-		return cur >= returnRatio * cap;
+		return Core::Economy::EnergyReturn{returnRatio, returnLargeStore, returnAmount}.Reached(t->res.energy, t->resStorage.energy);
 	}
 
 	bool blastAmounts = false;   // the shots' area amounts are set (static defs: not saved)

@@ -265,7 +265,7 @@ void IntelCoverage::Destroyed(int32_t unit) {
 
 // ------------------------------------------------------------------ orders
 
-// a target known from elsewhere gives no aim; an attack on a fake becomes a ground attack on its spot
+// a target known from elsewhere gives no aim, but for a structure seen before; an attack on a fake becomes a ground attack on its spot
 bool IntelCoverage::AllowOrder(CUnit& u, int32_t team, const Command& c, bool fromSynced) const {
 	if (!fromSynced && Fakes::Is(&u)) return false;
 	const int32_t cmd = c.GetID();
@@ -278,7 +278,9 @@ bool IntelCoverage::AllowOrder(CUnit& u, int32_t team, const Command& c, bool fr
 	}
 	if (fromSynced) return true;
 	const int32_t army = teamHandler.AllyTeam(team);
-	return t->allyteam == army || (t->losStatus[army] & (LOS_INLOS | LOS_INRADAR)) != 0;
+	// a structure seen before may be attacked where it is remembered, as the original allows on a structure's recon blip
+	return t->allyteam == army || (t->losStatus[army] & (LOS_INLOS | LOS_INRADAR)) != 0
+	    || (t->unitDef->IsImmobileUnit() && (t->losStatus[army] & LOS_PREVLOS) != 0);
 }
 
 int IntelCoverage::PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) {

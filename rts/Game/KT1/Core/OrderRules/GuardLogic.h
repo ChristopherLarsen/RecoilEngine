@@ -78,6 +78,8 @@ public:
 bool BeyondMap(float x, float z, float mapX, float mapZ);
 // raw line-of-sight bits of the issuer's army: 1 in sight, 2 radar, 4 seen before
 bool EnemyUnseen(bool allied, bool hasLosState, int32_t losBits);
+// the same, except an attack on an enemy structure seen before is accepted (INT-007 v5 R4b)
+bool EnemyUnseen(bool allied, bool hasLosState, int32_t losBits, bool attackOnStructure);
 bool Unreclaimable(UnitId unit, UnitId target, const Orders::DefFacts& targetDef);
 // the kind an engine fight order to a point becomes: attack-move for an armed unit (or a pointer-only escort with a halt radius), else move
 Orders::CommandKind AttackMoveRewrite(const Orders::DefFacts& def);
