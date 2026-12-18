@@ -185,6 +185,161 @@ template<class H> Path Fly(Vec pos, Vec vel, float g, H&& height, int32_t maxSte
 	return p;
 }
 
+// ---- turret: tolerance, limits, slew (PARITY:BAL-TOL) ----------------------------------------------------------------
+
+constexpr float PI = 3.14159265f;   // DESIGN: the constant
+
+// the signed smallest angle from a to b, radians
+inline float AngleDiff(float a, float b) {
+	float d = std::fmod(b - a, 2 * PI);
+	if (d > PI) d -= 2 * PI;
+	if (d < -PI) d += 2 * PI;
+	return d;
+}
+
+// Each axis is checked on its own: yaw and pitch must each be within the tolerance (degrees). A weapon that fires on yaw
+// alone skips the pitch check.
+inline bool OnTarget(float yaw, float pitch, float wantYaw, float wantPitch, float toleranceDeg, bool yawOnly) {
+	const float tol = toleranceDeg * PI / 180;
+	if (std::fabs(AngleDiff(yaw, wantYaw)) > tol) return false;
+	return yawOnly || std::fabs(AngleDiff(pitch, wantPitch)) <= tol;
+}
+
+// The wanted angle held within centre plus or minus half the range; a half range of half a turn or more is no limit.
+inline float ClampAxis(float want, float centre, float halfRange) {
+	if (halfRange >= PI - 1e-4f) return want;
+	const float d = AngleDiff(centre, want);
+	return centre + std::clamp(d, -halfRange, halfRange);
+}
+
+// One step of turning towards the wanted angle at most maxStep radians (the turret speed per second over the steps in a
+// second: the original's tick is a tenth of a second).
+inline float Slew(float cur, float want, float maxStep) {
+	const float d = AngleDiff(cur, want);
+	return cur + std::clamp(d, -maxStep, maxStep);
+}
+
+// ---- launch direction (PARITY:BAL-BARREL) ---------------------------------------------------------------------------
+
+// The shell leaves along the barrel as it points now, not along the solved aim, unless the weapon asks for the solution
+// (or drops straight down). Within the firing tolerance the two differ by at most the tolerance on each axis.
+struct Dir { float pitch = 0, heading = 0; };
+inline Dir LaunchDir(const Dir& barrel, const Dir& solution, bool useSolution) {
+	return useSolution ? solution : barrel;
+}
+inline Vec DirVelocity(const Trig& trig, float v, const Dir& d) {
+	return LaunchVelocity(trig, v, d.pitch, trig.sin(d.heading), trig.cos(d.heading));   // heading 0 = +z
+}
+
+// ---- entities (PARITY:BAL-HIT) --------------------------------------------------------------------------------------
+
+// The share (0..1) of the step a..b where it first meets a sphere, or empty. The segment is lengthened by a hundredth at
+// each end; a step shorter than 0.01 is tested as a sphere of radius 1 round its end.
+inline std::optional<float> SweepSphere(const Vec& a, const Vec& b, const Vec& c, float r) {
+	const Vec d{b.x - a.x, b.y - a.y, b.z - a.z};
+	const float len2 = d.x * d.x + d.y * d.y + d.z * d.z;
+	if (len2 < 1e-4f) {
+		const float ex = b.x - c.x, ey = b.y - c.y, ez = b.z - c.z;
+		const float rr = r + 1;
+		if (ex * ex + ey * ey + ez * ez <= rr * rr) return 1.0f;
+		return std::nullopt;
+	}
+	const Vec s{a.x - d.x * 0.01f, a.y - d.y * 0.01f, a.z - d.z * 0.01f};
+	const float k = 1.02f;   // the lengthened segment s + d*k*t, t in 0..1
+	const Vec e{d.x * k, d.y * k, d.z * k};
+	const Vec m{s.x - c.x, s.y - c.y, s.z - c.z};
+	const float A = e.x * e.x + e.y * e.y + e.z * e.z;
+	const float B = 2 * (m.x * e.x + m.y * e.y + m.z * e.z);
+	const float C = m.x * m.x + m.y * m.y + m.z * m.z - r * r;
+	if (C <= 0) return 0.0f;
+	const float disc = B * B - 4 * A * C;
+	if (disc < 0) return std::nullopt;
+	const float t = (-B - std::sqrt(disc)) / (2 * A);
+	if (t < 0 || t > 1) return std::nullopt;
+	return std::clamp((t * k - 0.01f), 0.0f, 1.0f);   // back to a share of a..b
+}
+
+// Against a projectile target the hit is the distance squared within the target's step squared plus a half.
+inline bool HitsProjectile(const Vec& shot, const Vec& target, const Vec& targetVel) {
+	const float dx = shot.x - target.x, dy = shot.y - target.y, dz = shot.z - target.z;
+	const float v2 = targetVel.x * targetVel.x + targetVel.y * targetVel.y + targetVel.z * targetVel.z;
+	return dx * dx + dy * dy + dz * dz <= v2 + 0.5f;
+}
+
+// ---- bombs (PARITY:BAL-BOMB) ----------------------------------------------------------------------------------------
+
+// Release on an attack run at a quarter of the top air speed or more, once the target is within the drop threshold
+// (horizontal). Between one and two thresholds out, release only when the plane is heading at the target within 30
+// degrees (the cosine 0.866).
+inline bool BombRelease(bool attackRun, float speed, float maxAirSpeed, const Vec& plane, const Vec& planeVel,
+		const Vec& target, float threshold) {
+	if (!attackRun || speed < 0.25f * maxAirSpeed) return false;
+	const float dx = target.x - plane.x, dz = target.z - plane.z;
+	const float d = Len2D(dx, dz);
+	if (d < threshold) return true;
+	if (d >= 2 * threshold) return false;
+	const float hv = Len2D(planeVel.x, planeVel.z);
+	if (!(hv > 0) || !(d > 0)) return false;
+	return (dx * planeVel.x + dz * planeVel.z) / (d * hv) >= 0.866f;
+}
+
+// A realistic bomb starts with the plane's velocity, turned in the horizontal towards the target with its speed kept.
+inline Vec BombVelocity(const Vec& planeVel, const Vec& plane, const Vec& target) {
+	const float hv = Len2D(planeVel.x, planeVel.z);
+	const float dx = target.x - plane.x, dz = target.z - plane.z, d = Len2D(dx, dz);
+	if (!(hv > 0) || !(d > 0)) return planeVel;
+	return Vec{dx / d * hv, planeVel.y, dz / d * hv};
+}
+
+// ---- tracking projectiles (PARITY:BAL-TRACK) ------------------------------------------------------------------------
+
+// The time (steps) for a shot of top speed s from m to meet a target at p moving at tv, from |p + tv t - m| = s t; the
+// smaller positive root. Empty when it can never catch it.
+inline std::optional<float> InterceptTime(const Vec& m, const Vec& p, const Vec& tv, float s) {
+	const Vec r{p.x - m.x, p.y - m.y, p.z - m.z};
+	const float a = tv.x * tv.x + tv.y * tv.y + tv.z * tv.z - s * s;
+	const float b = 2 * (r.x * tv.x + r.y * tv.y + r.z * tv.z);
+	const float c = r.x * r.x + r.y * r.y + r.z * r.z;
+	if (std::fabs(a) < 1e-9f) {
+		if (std::fabs(b) < 1e-9f) return std::nullopt;
+		const float t = -c / b;
+		return t >= 0 ? std::optional<float>(t) : std::nullopt;
+	}
+	const float disc = b * b - 4 * a * c;
+	if (disc < 0) return std::nullopt;
+	const float q = std::sqrt(disc);
+	float t1 = (-b - q) / (2 * a), t2 = (-b + q) / (2 * a);
+	if (t1 > t2) std::swap(t1, t2);
+	if (t1 >= 0) return t1;
+	if (t2 >= 0) return t2;
+	return std::nullopt;
+}
+
+// A tracking shot: no gravity; the velocity turns towards the goal by at most turn radians a step, then speeds up by
+// accel to at most maxSpeed. The original's turning code was not read: the at-most-turn rule is PLACEHOLDER until it is.
+inline void TrackStep(Vec& pos, Vec& vel, const Vec& goal, float turn, float accel, float maxSpeed) {
+	const float sp = std::sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z);
+	Vec want{goal.x - pos.x, goal.y - pos.y, goal.z - pos.z};
+	const float wl = std::sqrt(want.x * want.x + want.y * want.y + want.z * want.z);
+	Vec nv = vel;
+	if (sp > 0 && wl > 0) {
+		const Vec u{vel.x / sp, vel.y / sp, vel.z / sp}, w{want.x / wl, want.y / wl, want.z / wl};
+		const float cosA = std::clamp(u.x * w.x + u.y * w.y + u.z * w.z, -1.0f, 1.0f);
+		const float ang = std::acos(cosA);
+		Vec dir = w;
+		if (ang > turn && ang > 1e-6f) {   // rotate u towards w by turn in their plane
+			const Vec perp{w.x - u.x * cosA, w.y - u.y * cosA, w.z - u.z * cosA};
+			const float pl = std::sqrt(perp.x * perp.x + perp.y * perp.y + perp.z * perp.z);
+			const float c = std::cos(turn), s = std::sin(turn);
+			dir = pl > 1e-9f ? Vec{u.x * c + perp.x / pl * s, u.y * c + perp.y / pl * s, u.z * c + perp.z / pl * s} : u;
+		}
+		const float ns = maxSpeed > 0 ? std::min(sp + accel, maxSpeed) : sp + accel;
+		nv = Vec{dir.x * ns, dir.y * ns, dir.z * ns};
+	}
+	pos = Add(pos, Mul(Add(vel, nv), 0.5f));
+	vel = nv;
+}
+
 } // namespace KT1::Core::Ballistics
 
 #endif // KT1_CORE_BALLISTICS_BALLISTICS_H

@@ -73,3 +73,52 @@ KT1_CASE("BAL-FR", "firing randomness: pitch then heading, each a normal draw ti
 	KT1_CHECK(Near(j.pitch / DEG, 0.5f * m, 1e-4f) && Near(j.heading, 0, 1e-6f));
 	KT1_CHECK(i == 2);   // one pair drawn, the second value kept for the heading
 }
+
+KT1_CASE("BAL-TOL", "tolerance is checked on yaw and on pitch; yaw-only weapons skip pitch") {
+	KT1_CHECK(!OnTarget(0, 3 * DEG, 0, 0, 2, false));
+	KT1_CHECK(OnTarget(0, 3 * DEG, 0, 0, 2, true));
+	KT1_CHECK(!OnTarget(3 * DEG, 0, 0, 0, 2, true));
+	KT1_CHECK(OnTarget(1 * DEG, 1.5f * DEG, 0, 0, 2, false));
+	KT1_CHECK(std::fabs(ClampAxis(1.0f, 0, 0.5f) - 0.5f) < 1e-5f);
+	KT1_CHECK(std::fabs(ClampAxis(1.0f, 0, PI) - 1.0f) < 1e-5f);
+	KT1_CHECK(std::fabs(Slew(0, 1.0f, 0.1f) - 0.1f) < 1e-6f);
+}
+
+KT1_CASE("BAL-BARREL", "the shell leaves along the barrel unless the weapon asks for the firing solution") {
+	const Dir barrel{20 * DEG, 0}, solution{22 * DEG, 0};
+	KT1_CHECK(LaunchDir(barrel, solution, false).pitch == barrel.pitch);
+	KT1_CHECK(LaunchDir(barrel, solution, true).pitch == solution.pitch);
+	const Vec v = DirVelocity(T, V, barrel);
+	KT1_CHECK(std::fabs(v.y - V * std::sin(20 * DEG)) < 1e-5f && std::fabs(v.x) < 1e-6f);
+}
+
+KT1_CASE("BAL-HIT", "segment-sphere sweep with the 1% extension; tiny steps use radius + 1") {
+	const auto t = SweepSphere(Vec{0, 0, 0}, Vec{10, 0, 0}, Vec{5, 0, 0}, 1);
+	KT1_CHECK(t && std::fabs(*t - 0.4f) < 1e-4f);
+	KT1_CHECK(!SweepSphere(Vec{0, 0, 0}, Vec{10, 0, 0}, Vec{5, 2, 0}, 1));
+	KT1_CHECK(SweepSphere(Vec{0, 0, 0}, Vec{10.05f, 0, 0}, Vec{11, 0, 0}, 1).has_value());   // reached by the extension
+	KT1_CHECK(SweepSphere(Vec{5, 0, 0}, Vec{5.001f, 0, 0}, Vec{6.8f, 0, 0}, 1).has_value());  // tiny step: radius 2
+	KT1_CHECK(HitsProjectile(Vec{0, 0, 0}, Vec{1, 0, 0}, Vec{1, 0, 0}));
+	KT1_CHECK(!HitsProjectile(Vec{0, 0, 0}, Vec{1.3f, 0, 0}, Vec{1, 0, 0}));
+}
+
+KT1_CASE("BAL-BOMB", "release inside the threshold; 1-2x only when heading at the target within 30 degrees") {
+	const Vec plane{0, 20, 0}, vel{1, 0, 0};
+	KT1_CHECK(BombRelease(true, 1, 2, plane, vel, Vec{5, 0, 0}, 10));
+	KT1_CHECK(BombRelease(true, 1, 2, plane, vel, Vec{15, 0, 0}, 10));
+	KT1_CHECK(!BombRelease(true, 1, 2, plane, vel, Vec{10, 0, 10}, 10));
+	KT1_CHECK(!BombRelease(true, 1, 2, plane, vel, Vec{25, 0, 0}, 10));
+	KT1_CHECK(!BombRelease(true, 0.4f, 2, plane, vel, Vec{5, 0, 0}, 10));
+	KT1_CHECK(!BombRelease(false, 1, 2, plane, vel, Vec{5, 0, 0}, 10));
+	const Vec b = BombVelocity(Vec{3, -1, 4}, plane, Vec{0, 0, 10});
+	KT1_CHECK(std::fabs(b.x) < 1e-5f && std::fabs(b.z - 5) < 1e-5f && b.y == -1);
+}
+
+KT1_CASE("BAL-TRACK", "closed-form intercept at top speed; turning is limited per step") {
+	const auto t = InterceptTime(Vec{0, 0, 0}, Vec{10, 0, 0}, Vec{0, 0, 1}, 2);
+	KT1_CHECK(t && std::fabs(*t - 5.7735f) < 1e-3f);
+	KT1_CHECK(!InterceptTime(Vec{0, 0, 0}, Vec{10, 0, 0}, Vec{3, 0, 0}, 2));
+	Vec pos{0, 0, 0}, vel{1, 0, 0};
+	TrackStep(pos, vel, Vec{0, 0, 10}, 0.1f, 0, 0);
+	KT1_CHECK(std::fabs(vel.x - std::cos(0.1f)) < 1e-5f && std::fabs(vel.z - std::sin(0.1f)) < 1e-5f);
+}
