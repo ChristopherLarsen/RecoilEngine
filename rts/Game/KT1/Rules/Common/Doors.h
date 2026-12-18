@@ -39,6 +39,7 @@ bool Paused(const CUnit& u);                                              // GG.
 int32_t Building(const CUnit& u);                                         // GetUnitIsBuilding: NO_UNIT: none
 
 void Order(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options = 0);   // GiveOrderToUnit
+void RallyOrder(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options = 0);   // Order, as the player whose factory rally it is (ORD-004 v14 R16)
 void Param(CUnit& u, const char* name, float value, int32_t los = 0);     // SetUnitRulesParam; los 0: as it is
 void Param(CUnit& u, const char* name, const std::string& value, int32_t los = 0);
 void TeamParam(int32_t team, const char* name, float value, int32_t los = 0);   // SetTeamRulesParam

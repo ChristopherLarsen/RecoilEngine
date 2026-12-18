@@ -25,6 +25,7 @@
 #include "Sim/Units/BuildInfo.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
+#include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
 #include "Game/KT1/Rules/Exp/ExpApi.h"   // KT1 hook: SPC-015 mobile factory products
@@ -855,6 +856,15 @@ bool CCommandAI::KT1PatrolInsert(const Command& c)
 // engine rules through Doors::Order), kept from GiveCommand to GiveAllowedCommand (the sub-classes call it with fromSynced
 // always true, and a player's order arrives from the net as synced too). The same on every client: set in synced code only.
 static bool kt1OrderFromLua = false;
+// KT1 ORD-004 v14 R16: a factory's player-set rally queue given on to a new unit (RallyExit) counts as the player's, so
+// a queued patrol in it anchors like a direct order. Set only around that call, in synced code.
+static bool kt1RallyForPlayer = false;
+void CCommandAI::KT1GiveRallyOrder(const Command& c) {
+	const bool outer = kt1RallyForPlayer;
+	kt1RallyForPlayer = true;
+	GiveCommand(c, -1, true, true);
+	kt1RallyForPlayer = outer;
+}
 
 void CCommandAI::GiveCommand(const Command& c, int playerNum, bool fromSynced, bool fromLua)
 {
@@ -1063,9 +1073,11 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	// KT1 UI-153 v11 R25 (parity, coordinator 2026-12-09): only a player-given patrol adds that start; a patrol given by
 	// Lua (a scene script, a gadget, Formations through Doors::Order, which adds the same start itself) holds only its own
 	// points. Not fromSynced: a player's order is synced too (from the net), and the sub-classes pass true for every order.
-	if (c.GetID() == CMD_PATROL && !kt1OrderFromLua) {
+	namespace KO = KT1::Core::Orders;
+	const KO::OrderOrigin kt1Origin = (!kt1OrderFromLua || kt1RallyForPlayer) ? KO::OrderOrigin::Player : KO::OrderOrigin::Script;
+	if (c.GetID() == CMD_PATROL && kt1Origin == KO::OrderOrigin::Player) {
 		const bool hasPatrol = std::any_of(commandQue.begin(), commandQue.end(), [](const Command& q) { return q.GetID() == CMD_PATROL; });
-		if (!hasPatrol)
+		if (KO::AddsPatrolStart(kt1Origin, hasPatrol))
 			commandQue.push_back(Command(CMD_PATROL, c.GetOpts(), KT1PatrolAnchor(true)));   // the queue was cleared without shift
 	}
 
@@ -1953,10 +1965,12 @@ void CCommandAI::StopAttackingAllyTeam(int ally)
 // end of the last queued order that has a place (Move A, Shift-Patrol B: the loop runs A, B), not where the unit stands
 // when the order is given; without shift, or with nothing placed queued, it starts where the unit stands.
 float3 CCommandAI::KT1PatrolAnchor(bool shift) const {
-	if (shift && !commandQue.empty()) {
-		const Command& last = commandQue.back();
-		if (last.GetNumParams() >= 3 && last.GetID() != CMD_PATROL)
-			return last.GetPos(0);
-	}
-	return owner->pos;
+	namespace KO = KT1::Core::Orders;
+	if (commandQue.empty()) return owner->pos;
+	const Command& last = commandQue.back();
+	const bool hasPos = last.GetNumParams() >= 3;
+	const float3 p = hasPos ? last.GetPos(0) : owner->pos;
+	const KO::StartPoint s = KO::PatrolStartPoint(shift, true, last.GetID() == CMD_PATROL, hasPos, {p.x, p.y, p.z},
+	                                              {owner->pos.x, owner->pos.y, owner->pos.z});
+	return {s.x, s.y, s.z};
 }

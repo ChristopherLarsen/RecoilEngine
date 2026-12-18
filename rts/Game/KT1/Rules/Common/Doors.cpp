@@ -120,6 +120,12 @@ void Order(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t opti
 	u.commandAI->GiveCommand(c, NO_UNIT, true, true);   // KT1 lint: allow direct-write the users have no check mode
 }
 
+void RallyOrder(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options) {
+	Command c(cmd, static_cast<unsigned char>(options));
+	for (const float p : params) c.PushParam(p);
+	u.commandAI->KT1GiveRallyOrder(c);   // KT1 lint: allow direct-write the users have no check mode
+}
+
 void Param(CUnit& u, const char* name, float value, int32_t los) {
 	LuaRulesParams::Param& p = u.modParams[name];   // KT1 lint: allow direct-write the users have no check mode
 	if (los != 0) p.los = los;

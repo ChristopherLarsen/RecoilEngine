@@ -46,12 +46,12 @@ bool SetSpeed(CUnit& u, float value) {   // Spring.MoveCtrl.SetGroundMoveTypeDat
 } // namespace
 
 void Rally::Order(CUnit& u, const Kept& k, int32_t options) {
-	if (k.point) Doors::Order(u, k.cmd, {k.x, k.y, k.z}, options);
+	if (k.point) Doors::RallyOrder(u, k.cmd, {k.x, k.y, k.z}, options);   // R16: a queued patrol anchors as the player's
 	else if (Doors::Living(k.target) != nullptr) {
 		// 13-029: the native factory marks inherited guards so Pickup registers
 		// a rider at a ferry beacon. KT1's own rally list needs that mark too.
 		PickupApi::FactoryOrders(true);
-		Doors::Order(u, k.cmd, {static_cast<float>(k.target)}, options);
+		Doors::RallyOrder(u, k.cmd, {static_cast<float>(k.target)}, options);
 		PickupApi::FactoryOrders(false);
 	}
 }

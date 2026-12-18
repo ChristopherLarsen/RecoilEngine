@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
+#include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h"
 
@@ -671,4 +672,73 @@ KT1_CASE("ORDERS-REMOVE-REPEAT", "11-028: suppress repeat for the cancelled head
 	KT1_CHECK(!removing);
 	KT1_CHECK(!RequeueFinished(true, false, removing));
 	KT1_CHECK(!RequeueFinished(false, true, removing));
+}
+
+// ORD-004 v14 R16 (owner 2026-12-18 "Yes, loop A-B-C"): the queue the CommandAI hook builds, modelled with its two core
+// rules. A factory passes its rally queue on as the player's (Doors::RallyOrder), so Move A then Shift-Patrol B, C loops
+// A, B, C, A for a land unit behind its exit steps, an aircraft after launch and a ship after its dock exit (L20180, L20183).
+namespace {
+enum class Q { Move, Patrol };
+struct Queued { Q kind; StartPoint at; };
+void GiveModel(std::vector<Queued>& q, Q kind, StartPoint at, bool shift, OrderOrigin origin, StartPoint unit) {
+	if (!shift) q.clear();
+	if (kind == Q::Patrol) {
+		const bool hasPatrol = std::any_of(q.begin(), q.end(), [](const Queued& o) { return o.kind == Q::Patrol; });
+		if (AddsPatrolStart(origin, hasPatrol)) {
+			const bool tail = !q.empty();
+			q.push_back({Q::Patrol, PatrolStartPoint(true, tail, tail && q.back().kind == Q::Patrol, tail,
+			                                         tail ? q.back().at : unit, unit)});
+		}
+	}
+	q.push_back({kind, at});
+}
+std::vector<float> PatrolXs(const std::vector<Queued>& q) {
+	std::vector<float> xs;
+	for (const Queued& o : q) if (o.kind == Q::Patrol) xs.push_back(o.at.x);
+	return xs;
+}
+// the factory's steps (none, or exit moves), then the rally Move A, Shift-Patrol B, C, all given as the player's
+std::vector<Queued> FromFactory(int exitSteps, OrderOrigin origin) {
+	std::vector<Queued> q;
+	const StartPoint unit{1024, 0, 1024};
+	for (int i = 0; i < exitSteps; ++i) GiveModel(q, Q::Move, {1030.0f + 10 * i, 0, 1040}, i > 0, origin, unit);
+	GiveModel(q, Q::Move, {1300, 0, 1000}, exitSteps > 0, origin, unit);
+	GiveModel(q, Q::Patrol, {1400, 0, 1100}, true, origin, unit);
+	GiveModel(q, Q::Patrol, {1500, 0, 1000}, true, origin, unit);
+	return q;
+}
+} // namespace
+
+KT1_CASE("ORD-R16-RALLY-LOOP-LAND", "factory rally Move A + Shift-Patrol B, C behind two exit steps: patrol A, B, C (loops back to A)") {
+	const std::vector<float> want{1300, 1400, 1500};
+	KT1_CHECK(PatrolXs(FromFactory(2, OrderOrigin::Player)) == want);
+}
+
+KT1_CASE("ORD-R16-RALLY-LOOP-AIR", "factory rally for an aircraft (no queued exit step): patrol A, B, C") {
+	const std::vector<float> want{1300, 1400, 1500};
+	KT1_CHECK(PatrolXs(FromFactory(0, OrderOrigin::Player)) == want);
+}
+
+KT1_CASE("ORD-R16-RALLY-LOOP-NAVAL", "factory rally for a ship behind its dock exit move: patrol A, B, C") {
+	const std::vector<float> want{1300, 1400, 1500};
+	KT1_CHECK(PatrolXs(FromFactory(1, OrderOrigin::Player)) == want);
+}
+
+KT1_CASE("ORD-R16-RALLY-LOOP-BUG", "the L20180 fault, given as script: no A leg (B, C only); kept so the origin matters") {
+	const std::vector<float> want{1400, 1500};
+	KT1_CHECK(PatrolXs(FromFactory(2, OrderOrigin::Script)) == want);
+}
+
+KT1_CASE("ORD-R16-UNQUEUED-AND-SOLO", "an unqueued patrol starts at the unit; a solo move adds no patrol; added points keep one loop") {
+	const StartPoint unit{1024, 0, 1024};
+	std::vector<Queued> q;
+	GiveModel(q, Q::Patrol, {1400, 0, 1100}, false, OrderOrigin::Player, unit);
+	KT1_CHECK((PatrolXs(q) == std::vector<float>{1024, 1400}));
+	GiveModel(q, Q::Patrol, {1500, 0, 1000}, true, OrderOrigin::Player, unit);
+	KT1_CHECK((PatrolXs(q) == std::vector<float>{1024, 1400, 1500}));
+	q.clear();
+	GiveModel(q, Q::Move, {1300, 0, 1000}, false, OrderOrigin::Player, unit);
+	KT1_CHECK(PatrolXs(q).empty());
+	KT1_CHECK(PatrolStartPoint(true, true, false, true, {1300, 0, 1000}, unit).x == 1300);
+	KT1_CHECK(PatrolStartPoint(false, true, false, true, {1300, 0, 1000}, unit).x == 1024);
 }
