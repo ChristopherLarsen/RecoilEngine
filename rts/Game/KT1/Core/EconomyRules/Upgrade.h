@@ -201,7 +201,6 @@ private:
 	friend struct EconomyRules::SaveAccess;   // a saved game (EconomyRulesSave.h)
 	void Start(UnitId unit, Kind kind, World& world, bool support = false);
 	void State(UnitId unit, float state, World& world);
-	std::optional<Refund> Return(UnitId unit, const Task& task, World& world);
 
 	Settings settings;
 	std::vector<DefUpgrade> defs;

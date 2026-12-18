@@ -133,22 +133,6 @@ void Upgrades::Start(UnitId unit, Kind kind, World& world, bool support) {
 	State(unit, STATE_RUNNING, world);
 }
 
-// BLD-REFUND: a cancelled upgrade returns what its progress paid; what does not fit the stores is lost
-std::optional<Refund> Upgrades::Return(UnitId unit, const Task& task, World& world) {
-	if (task.progress <= 0) return std::nullopt;
-	const int team = world.Team(unit);
-	if (team == NONE) return std::nullopt;
-	const Refund r{unit, team, task.m * task.progress, task.e * task.progress};
-	const float amount[RESOURCES] = {r.m, r.e};
-	for (int res = MASS; res <= ENERGY; ++res) {
-		float stored = 0;
-		float storage = 0;
-		if (world.Store(team, res, stored, storage) && amount[res] > 0)
-			world.SetStore(team, res, std::min(storage, stored + amount[res]));
-	}
-	return r;
-}
-
 bool Upgrades::Taken(UnitId unit, World& world) {
 	if (tasks.erase(unit) == 0) return false;
 	State(unit, STATE_NONE, world);
@@ -175,7 +159,8 @@ Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool int
 	const auto task = tasks.find(unit);
 	const bool running = task != tasks.end();
 	const auto cancel = [&]() {
-		a.refund = Return(unit, task->second, world);
+		// PARITY:faf-re CUnitUpgradeTask::~CUnitUpgradeTask: a cancel destroys the unfinished unit and returns
+		// nothing, as a site cancel (10-089); a.refund stays empty
 		tasks.erase(unit);
 		State(unit, STATE_NONE, world);
 	};
