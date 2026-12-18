@@ -109,8 +109,8 @@ KT1_CASE("BARS-WORLD-SIZE", "PARITY:BAR-SIZE the def's LifeBar size and height i
 	const auto r = Draw(u, o);
 	KT1_CHECK_EQ(r.size(), size_t(2));
 	KT1_CHECK(r[0].rect[0] == 464 && r[0].rect[2] == 536);
-	KT1_CHECK(std::fabs((r[0].rect[3] - r[0].rect[1]) - 1.2f) < 1e-5f);
-	KT1_CHECK(std::fabs((r[1].rect[3] - r[1].rect[1]) - 1.0f) < 1e-5f);   // fill at least 2 px down from 1 px in
+	KT1_CHECK(std::fabs((r[0].rect[3] - r[0].rect[1]) - 1.2f) < 1e-4f);   // float steps are ~3e-5 at y ~300 px
+	KT1_CHECK(std::fabs((r[1].rect[3] - r[1].rect[1]) - 1.0f) < 1e-4f);   // fill at least 2 px down from 1 px in
 	u.pxPerElmo = 1;    // further away: half the size
 	KT1_CHECK(Draw(u, o)[0].rect[2] == 518);
 	u.pxPerElmo = 0;    // no size: nothing drawn
