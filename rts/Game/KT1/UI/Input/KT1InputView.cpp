@@ -17,6 +17,7 @@
 #include "System/Log/ILog.h"
 #include "Rendering/GL/myGL.h"
 
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -331,34 +332,68 @@ private:
 		for (const auto& s: I::RING_STYLES) looks[s.role] = {I::RgbOf(proposed ? s.now : s.old), s.width, s.on, s.period};
 	}
 	struct Look { I::Rgb colour; float alpha, width; };
-	bool Ring(const U::Spot& p, float r, const Look& look, const std::string& role, const std::string& name, bool interceptor = false) {
+	// Records a ring (and its minimum-range edge, least > 0) for this frame; DrawRings draws them. The member `layer`
+	// says which merged layer it joins (requirements/ui/RANGE-RINGS-MERGE.md).
+	bool Ring(const U::Spot& p, float r, const Look& look, const std::string& role, const std::string& name, bool interceptor = false,
+			float least = 0.0f, float leastWidth = 0.0f) {
 		const auto filter = I::FilterOf(role, interceptor);
 		if (!filters.Shown(filter)) return false;
-		drawn.push_back({p.x, p.z, r, look.alpha, role, name, filter});
-		if (filters.Merged(filter)) return true;            // drawn once a section, after the loop
-		const auto& style = looks[role];
-		const float w = look.width * style.width;
-		std::vector<U::Spot> pts;
-		for (int i = 0; i <= SEGMENTS; ++i) pts.push_back(OnCircle(p.x, p.z, r, static_cast<float>(i) / SEGMENTS * 2.0f * std::numbers::pi_v<float>));   // DESIGN: a turn
-		glLineWidth(w + SHADOW_WIDTH);
-		glColor4f(0.0f, 0.0f, 0.0f, look.alpha * SHADOW_SHARE);
-		Stroke(pts, style);
-		glLineWidth(w);
-		glColor4f(look.colour[0], look.colour[1], look.colour[2], look.alpha);   // DESIGN: red, green, blue
-		Stroke(pts, style);
+		I::RangeRing g{p.x, p.z, r, look.alpha, role, name, filter};
+		const float weight = looks[role].width;
+		g.inner = least;
+		g.colour = look.colour;
+		g.width = look.width * weight;
+		g.innerWidth = leastWidth * weight;
+		g.layer = filters.Merged(filter) ? -1 : layer;      // a combined section is drawn once, by Merged
+		g.alone = alone;
+		drawn.push_back(std::move(g));
 		return true;
 	}
 	static U::Spot OnCircle(float x, float z, float r, float a) {
 		const float px = x + std::cos(a) * r, pz = z + std::sin(a) * r;
 		return {px, U::Height(px, pz) + LIFT, pz};
 	}
-	static void Stroke(const std::vector<U::Spot>& pts, const I::RingLook& look) {
-		glBegin(GL_LINES);
-		for (int i = 0; i + 1 < static_cast<int>(pts.size()); ++i) if (I::Dashed(look, i)) {
-			glVertex3f(pts[i].x, pts[i].y, pts[i].z);
-			glVertex3f(pts[i + 1].x, pts[i + 1].y, pts[i + 1].z);
+	// a piece of a ring, from..to radians, dashed by the ring's own segment count so a merged arc keeps the dashes in place
+	void Arc(const I::RangeRing& g, float r, float from, float to, float width) {
+		const auto& style = looks[g.role];
+		const float step = 2.0f * std::numbers::pi_v<float> / SEGMENTS;   // DESIGN: a turn
+		const int first = static_cast<int>(std::floor(from / step)), last = static_cast<int>(std::ceil(to / step));
+		for (const bool shadow: {true, false}) {
+			glLineWidth(shadow ? width + SHADOW_WIDTH : width);
+			if (shadow) glColor4f(0.0f, 0.0f, 0.0f, g.alpha * SHADOW_SHARE);
+			else glColor4f(g.colour[0], g.colour[1], g.colour[2], g.alpha);   // DESIGN: red, green, blue
+			glBegin(GL_LINES);
+			for (int i = first; i < last; ++i) if (I::Dashed(style, i)) {
+				const auto a = OnCircle(g.x, g.z, r, std::max(from, i * step)), b = OnCircle(g.x, g.z, r, std::min(to, (i + 1) * step));
+				glVertex3f(a.x, a.y, a.z);
+				glVertex3f(b.x, b.y, b.z);
+			}
+			glEnd();
 		}
-		glEnd();
+	}
+	void Whole(const I::RangeRing& g, float bold) {
+		constexpr float TURN = 2.0f * std::numbers::pi_v<float>;
+		Arc(g, g.r, 0.0f, TURN, g.width * bold);
+		if (g.inner > 0.0f) Arc(g, g.inner, 0.0f, TURN, g.innerWidth * bold);
+	}
+	// PARITY (the original's range renderer): every ring of one kind in one layer is one shape; only its outline shows
+	void DrawRings() {
+		std::map<std::pair<std::string, int>, std::vector<size_t>> layers;
+		for (size_t i = 0; i < drawn.size(); ++i) {
+			const auto& g = drawn[i];
+			if (g.layer == 0) Whole(g, 1.0f);
+			else if (g.layer > 0) layers[{g.filter, g.layer}].push_back(i);
+		}
+		std::vector<I::RingBand> bands;
+		for (const auto& [key, rings]: layers) {
+			bands.clear();
+			for (const size_t i: rings) bands.push_back({drawn[i].x, drawn[i].z, drawn[i].inner, drawn[i].r});
+			for (const auto& e: I::LayerEdges(bands)) {
+				const auto& g = drawn[rings[e.band]];
+				Arc(g, e.inner ? g.inner : g.r, e.from, e.to, e.inner ? g.innerWidth : g.width);
+			}
+		}
+		for (const auto& g: drawn) if (g.alone && g.layer >= 0) Whole(g, I::RangeWidth(1.0f, true));   // the hovered unit on top
 	}
 	void Merged() const {
 		const float width = I::RingWidth(MERGED_WIDTH, ZoomNow().iconAlpha);
@@ -392,9 +427,8 @@ private:
 		for (const auto& w: Input::RangesOf(d.id, unit)) {
 			const auto& c = looks[w.role].colour;
 			const Look look{d.Structure() ? I::Mixed(c, looks["defence"].colour) : c, WEAPON * alpha, width};
-			if (!Ring(p, w.range, look, w.role, d.title, w.interceptor)) continue;
+			if (!Ring(p, w.range, look, w.role, d.title, w.interceptor, w.least, I::RangeWidth(width, false, true))) continue;
 			++weapons;
-			if (w.least > 0.0f) Ring(p, w.least, {look.colour, look.alpha, I::RangeWidth(width, false, true)}, w.role, d.title, w.interceptor);
 		}
 	}
 	Core::IntelCoverage::RingRadii IntelOf(const U::Def& d) {
@@ -425,6 +459,11 @@ private:
 			Sources(*d, *p, INTEL_BRIGHT * focus, I::RingWidth(INTEL_WIDTH, zoom.iconAlpha), u);
 		}
 	}
+	// which layer the next rings join: the selection merges, the hovered unit alone is drawn whole and bold
+	void Join(bool selected, bool hovered) {
+		layer = selected ? SELECTED : hovered ? 0 : OTHERS;
+		alone = selected && hovered;
+	}
 	void Draw(const std::string& text) {
 		KT1::minimapWeaponRings = !hidden && Truthy("minimaprings");
 		drawn.clear();
@@ -433,15 +472,18 @@ private:
 		filters = {text};   // the selection-only path also consumes the current filters
 		if (!ranges) {   // 12-013: without the toggle the selection still shows its intel rings (DESIGN, Q-PORT12P-B)
 			if (filters.When("selected") && M::Config("HudRingsOnSelect") != "0") {
+				Join(true, false);
 				SelectedIntel();
+				DrawRings();
 				if (filters.Has("+intel")) Merged();
 			}
 			glLineWidth(1.0f);
 			glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 			return;
 		}
-		std::set<int> highlighted;
+		std::set<int> highlighted, selected;
 		if (filters.When("selected")) for (const int u: M::Selection()) highlighted.insert(u);
+		selected = highlighted;
 		const auto m = Input::Mouse();
 		int hovered = -1;
 		if (const auto t = Input::TraceAt(m.x, m.y); t.kind == Input::Hit::Unit && filters.When("hovered")
@@ -459,7 +501,8 @@ private:
 			const auto* d = U::Find(U::Seen(u).def);
 			const auto p = HudSites::Place(L, u);
 			if (d == nullptr || !p) continue;
-			const float bold = I::RangeWidth(width, u == hovered);
+			const float bold = I::RangeWidth(width, u == hovered && !selected.contains(u));
+			Join(selected.contains(u), u == hovered);
 			Weapons(*d, *p, fade, bold, u);
 			const float reach = I::BuildRing(*d) ? Input::BuildDistance(d->id) : 0.0f;
 			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * fade, bold}, "build", d->title)) ++weapons;
@@ -467,6 +510,7 @@ private:
 		if (Truthy("weaponsall") && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {   // port 18-060: every allied weapon
 			const auto* d = units.contains(u) ? nullptr : U::Find(U::Seen(u).def);
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
+			Join(false, false);
 			if (p) Weapons(*d, *p, other, width, u);
 		}
 		auto sources = units;
@@ -479,9 +523,11 @@ private:
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
 			if (!p || seen.beingBuilt) continue;
 			const float intelWidth = I::RingWidth(own ? INTEL_WIDTH : INTEL_WIDTH_FAINT, zoom.iconAlpha);
-			Sources(*d, *p, (own ? INTEL_BRIGHT : INTEL_FAINT) * fade, I::RangeWidth(intelWidth, u == hovered), u);
+			Join(selected.contains(u), u == hovered);
+			Sources(*d, *p, (own ? INTEL_BRIGHT : INTEL_FAINT) * fade, I::RangeWidth(intelWidth, u == hovered && !selected.contains(u)), u);
 		}
 		Preview(m, focus, width);
+		DrawRings();
 		if (!filters.text.empty()) Merged();
 		glLineWidth(1.0f);
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
@@ -492,6 +538,8 @@ private:
 		const auto* d = id < 0 && filters.When("preview") && I::FadeShown(focus) ? U::Find(-id) : nullptr;
 		const auto p = d == nullptr ? std::nullopt : Input::GroundAt(m.x, m.y);
 		if (!p) return;
+		layer = 0;
+		alone = false;
 		Weapons(*d, *p, focus, width);
 		Sources(*d, *p, INTEL_BRIGHT * focus, width);
 	}
@@ -514,6 +562,9 @@ private:
 	std::map<std::string, I::RingLook> looks;
 	std::map<int, Core::IntelCoverage::RingRadii> intelOf;
 	std::vector<I::RangeRing> drawn;       // this frame's
+	static constexpr int SELECTED = 1, OTHERS = 2;   // the merged layers: the selection, and every other unit's (the all-units options)
+	int layer = 0;                         // the layer Ring puts the next rings in
+	bool alone = false;
 	I::Filters filters;
 	int weapons = 0, intel = 0;
 };

@@ -481,6 +481,61 @@ KT1_CASE("INPUT-RINGS", "roles, filters and the outline of merged rings") {
 	KT1_CHECK(RingAt(rings, 95, 0) == &rings[0] && RingAt(rings, 0, 60) == nullptr);
 }
 
+KT1_CASE("INPUT-RINGS-MERGE", "PARITY (the original's range renderer): a layer's rings show only their joint outline; a minimum-range hole stays open") {
+	constexpr float TURN = 2 * std::numbers::pi_v<float>;
+	const auto length = [](const std::vector<RingBand>& b, const std::vector<RingEdge>& edges) {
+		float sum = 0;
+		for (const auto& e: edges) sum += (e.to - e.from) * (e.inner ? b[e.band].inner : b[e.band].outer);
+		return sum;
+	};
+	std::vector<RingBand> two{{0, 0, 0, 100}, {100, 0, 0, 100}, {0, 0, 0, 10}};   // the small one is inside the first
+	KT1_CHECK(Near(length(two, LayerEdges(two)), 2 * 100 * TURN * 2 / 3, 1.0f));
+	const std::vector<RingBand> twins{{5, 5, 0, 50}, {5, 5, 0, 50}};
+	const auto t = LayerEdges(twins);
+	KT1_CHECK(t.size() == 1 && t[0].band == 0 && Near(length(twins, t), 50 * TURN, 0.01f));
+	const std::vector<RingBand> hole{{0, 0, 50, 100}, {0, 0, 0, 20}, {75, 0, 0, 10}};   // the second sits in the hole, the third in the band
+	KT1_CHECK(Near(length(hole, LayerEdges(hole)), (100 + 50 + 20) * TURN, 0.1f));
+	const std::vector<RingBand> filled{{0, 0, 50, 100}, {0, 0, 0, 60}};   // the second fills the hole: only the outer edge is left
+	const auto f = LayerEdges(filled);
+	KT1_CHECK(f.size() == 1 && !f[0].inner && Near(length(filled, f), 100 * TURN, 0.1f));
+	KT1_CHECK(LayerEdges({}).empty());
+	// a blob: every edge drawn lies outside every other band, and every point of the union's boundary is drawn
+	std::vector<RingBand> blob;
+	unsigned seed = 7;
+	const auto next = [&seed]() { seed = seed * 1103515245u + 12345u; return static_cast<float>((seed >> 8) & 0xFFFF) / 65535.0f; };
+	for (int i = 0; i < 300; ++i) blob.push_back({next() * 600, next() * 600, i % 5 == 0 ? 20 + next() * 20 : 0.0f, 60 + next() * 90});
+	const auto inside = [&](size_t self, float x, float z) {
+		for (size_t j = 0; j < blob.size(); ++j) {
+			if (j == self) continue;
+			const float d = std::hypot(x - blob[j].x, z - blob[j].z);
+			if (d < blob[j].outer - 0.01f && d > blob[j].inner + 0.01f) return true;
+		}
+		return false;
+	};
+	const auto edges = LayerEdges(blob);
+	bool outside = true;
+	for (const auto& e: edges) {
+		const auto& b = blob[e.band];
+		const float r = e.inner ? b.inner : b.outer, a = (e.from + e.to) / 2;
+		if (e.to - e.from > 1e-3f && inside(e.band, b.x + std::cos(a) * r, b.z + std::sin(a) * r)) outside = false;
+	}
+	KT1_CHECK(outside);
+	size_t open = 0, found = 0;
+	for (size_t i = 0; i < blob.size(); ++i)
+		for (int k = 0; k < 64; ++k) {
+			const float a = (k + 0.5f) * TURN / 64;
+			const float px = blob[i].x + std::cos(a) * blob[i].outer;
+			const float pz = blob[i].z + std::sin(a) * blob[i].outer;
+			if (inside(i, px, pz)) continue;
+			++open;
+			for (const auto& e: edges) if (e.band == i && !e.inner && a >= e.from && a <= e.to) { ++found; break; }
+		}
+	KT1_CHECK(open > 0 && found == open);
+	std::vector<RingBand> big;                    // 2,000 units in one place: the outline is short
+	for (int i = 0; i < 2000; ++i) big.push_back(RingBand{float(next() * 400), float(next() * 400), 0.0f, 120.0f});
+	KT1_CHECK(LayerEdges(big).size() < 200);
+}
+
 KT1_CASE("INPUT-FORMATION", "a click spreads a group to slots (MOV-PAR M-2); carried units are left out, a unit with no place is dropped") {
 	std::vector<FormationUnit> units(3);
 	for (int i = 0; i < 3; ++i) {
