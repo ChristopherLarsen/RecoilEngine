@@ -13,6 +13,9 @@
 #include <cmath>
 #include <numbers>
 #include <string>
+#include <tuple>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace KT1::Core::Input {
@@ -107,13 +110,19 @@ inline Rgb Mixed(const Rgb& c, const Rgb& tint) {
 struct RangeRing {
 	float x = 0, z = 0, r = 0, alpha = 0;
 	std::string role, name, filter;
+	float inner = 0;                      // elmos; 0: no minimum-range edge
+	Rgb colour{};
+	float width = 1, innerWidth = 1;      // pixels, the role's weight applied
+	int layer = 0;                        // 0: drawn whole on its own; > 0: merged with the layer's other rings; < 0: a combined section's
+	bool alone = false;                   // in a layer and also drawn whole, bold (the hovered unit)
 };
 inline const RangeRing* RingAt(const std::vector<RangeRing>& rings, float x, float z) {
 	constexpr float NEAR = 14.0f;         // DESIGN: elmos from the line that count as on it
 	const RangeRing* best = nullptr;
 	float least = NEAR;
 	for (const auto& g: rings) {
-		const float d = std::abs(std::hypot(x - g.x, z - g.z) - g.r);
+		const float at = std::hypot(x - g.x, z - g.z);
+		const float d = std::min(std::abs(at - g.r), g.inner > 0.0f ? std::abs(at - g.inner) : NEAR + 1.0f);
 		if (d > least) continue;
 		best = &g;
 		least = d;
@@ -154,6 +163,152 @@ inline std::vector<Arc> Outline(const std::vector<const RangeRing*>& circles) {
 			at = std::max(at, b);
 		}
 		if (at < TURN) out.push_back({c.x, c.z, c.r, at, TURN});
+	}
+	return out;
+}
+
+// ---- merged layers (requirements/ui/RANGE-RINGS-MERGE.md, PARITY: the original's range renderer draws every selected
+// unit's ring of one kind as one shape) ----
+// A ring source in a layer: the band it covers, from its minimum range out to its reach (elmos).
+struct RingBand { float x = 0, z = 0, inner = 0, outer = 0; };
+// A visible piece of one band's edge: the outer edge, or the inner (minimum-range) edge; angles in radians, from < to.
+struct RingEdge { size_t band = 0; bool inner = false; float from = 0, to = 0; };
+
+namespace Merge {
+inline constexpr float TURN = 2.0f * std::numbers::pi_v<float>;
+inline constexpr float EPS = 1e-3f;      // DESIGN: elmos; closer counts as the same place or radius
+using Spans = std::vector<std::pair<float, float>>;
+inline float Wrap(float a) { return a - TURN * std::floor(a / TURN); }
+inline void Add(Spans& s, float a, float b) {          // a..b going round, wrapped into [0, TURN)
+	a = Wrap(a), b = Wrap(b);
+	if (a <= b) s.emplace_back(a, b);
+	else {
+		s.emplace_back(a, TURN);
+		s.emplace_back(0.0f, b);
+	}
+}
+// the part of the circle (c, R) strictly inside the disk (o, r): 0 none, 1 whole, 2 the span s
+inline int Inside(float cx, float cz, float R, float ox, float oz, float r, Spans& s) {
+	const float dx = ox - cx, dz = oz - cz, d = std::hypot(dx, dz);
+	if (d < EPS) return R < r - EPS ? 1 : 0;
+	if (d + R < r - EPS) return 1;
+	if (d >= R + r || d + r <= R + EPS || r <= 0.0f) return 0;
+	const float mid = std::atan2(dz, dx), half = std::acos(std::clamp((R * R + d * d - r * r) / (2.0f * R * d), -1.0f, 1.0f));
+	Add(s, mid - half, mid + half);
+	return 2;
+}
+// merge sorted spans in place; true when they cover the whole turn
+inline bool Join(Spans& s) {
+	std::sort(s.begin(), s.end());
+	Spans out;
+	for (const auto& p: s) {
+		if (!out.empty() && p.first <= out.back().second) out.back().second = std::max(out.back().second, p.second);
+		else out.push_back(p);
+	}
+	s.swap(out);
+	return s.size() == 1 && s[0].first <= 0.0f && s[0].second >= TURN;
+}
+// the part of circle (c, R) inside band b (inside its outer disk, outside its inner disk) added to cover; true: all of it
+inline bool Covered(float cx, float cz, float R, const RingBand& b, Spans& cover) {
+	Spans in, hole;
+	const int outer = Inside(cx, cz, R, b.x, b.z, b.outer, in);
+	if (outer == 0) return false;
+	const int inner = b.inner > 0.0f ? Inside(cx, cz, R, b.x, b.z, b.inner, hole) : 0;
+	if (inner == 1) return false;
+	if (outer == 1) in = {{0.0f, TURN}};
+	if (inner == 0) {
+		cover.insert(cover.end(), in.begin(), in.end());
+		return outer == 1;
+	}
+	Join(hole);                           // the span inside the hole is cut out of the span inside the band
+	float at = 0.0f;
+	Spans keep;
+	for (const auto& h: hole) {
+		if (h.first > at) keep.emplace_back(at, h.first);
+		at = std::max(at, h.second);
+	}
+	if (at < TURN) keep.emplace_back(at, TURN);
+	for (const auto& i: in)
+		for (const auto& k: keep) {
+			const float a = std::max(i.first, k.first), e = std::min(i.second, k.second);
+			if (a < e) cover.emplace_back(a, e);
+		}
+	return false;
+}
+inline bool Same(const RingBand& a, const RingBand& b) {
+	return std::abs(a.x - b.x) < EPS && std::abs(a.z - b.z) < EPS && std::abs(a.inner - b.inner) < EPS && std::abs(a.outer - b.outer) < EPS;
+}
+} // namespace Merge
+
+// The outline of a layer: each band's outer and inner edges, less the parts inside another band of the layer. A unit's
+// edge inside another unit's minimum-range hole stays. Of identical bands the first is kept. Neighbours are looked up
+// in a grid, nearest cells first, and an edge stops as soon as it is wholly covered, so a dense blob of thousands of
+// units costs a few neighbours a unit.
+inline std::vector<RingEdge> LayerEdges(const std::vector<RingBand>& bands) {
+	using namespace Merge;
+	std::vector<RingEdge> out;
+	if (bands.empty()) return out;
+	float reach = 0.0f;
+	for (const auto& b: bands) reach = std::max(reach, b.outer);
+	constexpr float LEAST_CELL = 8.0f;    // DESIGN: elmos
+	const float cell = std::max(LEAST_CELL, reach * 0.5f);
+	const auto key = [](long long gx, long long gz) { return (gx << 32) ^ (gz & 0xFFFFFFFFLL); };
+	std::unordered_map<long long, std::vector<size_t>> grid;
+	const auto cellOf = [&](float v) { return static_cast<long long>(std::floor(v / cell)); };
+	for (size_t i = 0; i < bands.size(); ++i) grid[key(cellOf(bands[i].x), cellOf(bands[i].z))].push_back(i);
+	std::vector<size_t> order(bands.size());   // identical bands sort next to each other; all but the first are twins
+	for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+	const auto less = [&](size_t a, size_t b) {
+		const auto& p = bands[a];
+		const auto& q = bands[b];
+		return std::tie(p.x, p.z, p.inner, p.outer, a) < std::tie(q.x, q.z, q.inner, q.outer, b);
+	};
+	std::sort(order.begin(), order.end(), less);
+	std::vector<char> twin(bands.size(), 0);
+	for (size_t k = 1, first = order[0]; k < order.size(); ++k) {
+		if (Same(bands[order[k]], bands[first])) {
+			const size_t keep = std::min(first, order[k]);
+			twin[keep == first ? order[k] : first] = 1;
+			first = keep;
+		} else first = order[k];
+	}
+	constexpr int CHECK_EVERY = 8;        // DESIGN: covers added between whole-turn checks
+	Spans cover;
+	for (size_t i = 0; i < bands.size(); ++i) {
+		const auto& c = bands[i];
+		if (c.outer <= 0.0f || twin[i]) continue;
+		const long long gx = cellOf(c.x), gz = cellOf(c.z);
+		for (const bool inner: {false, true}) {
+			const float R = inner ? c.inner : c.outer;
+			if (R <= 0.0f) continue;
+			cover.clear();
+			bool whole = false;
+			int added = 0;
+			const long long rings = static_cast<long long>(std::ceil((R + reach) / cell)) + 1;
+			for (long long k = 0; k <= rings && !whole; ++k) {
+				for (long long x = gx - k; x <= gx + k && !whole; ++x)
+					for (long long z = gz - k; z <= gz + k && !whole; ++z) {
+						if (std::max(std::abs(x - gx), std::abs(z - gz)) != k) continue;   // this ring of cells only
+						const auto found = grid.find(key(x, z));
+						if (found == grid.end()) continue;
+						for (size_t j: found->second) {
+							if (j == i || Same(bands[j], c)) continue;
+							const size_t before = cover.size();
+							if (Covered(c.x, c.z, R, bands[j], cover)) { whole = true; break; }
+							if (cover.size() > before && ++added % CHECK_EVERY == 0 && Join(cover)) { whole = true; break; }
+						}
+					}
+				if (!whole) whole = Join(cover);
+			}
+			if (whole) continue;
+			Join(cover);
+			float at = 0.0f;
+			for (const auto& [a, b]: cover) {
+				if (a > at) out.push_back({i, inner, at, a});
+				at = std::max(at, b);
+			}
+			if (at < TURN) out.push_back({i, inner, at, TURN});
+		}
 	}
 	return out;
 }
