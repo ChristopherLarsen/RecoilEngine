@@ -275,3 +275,9 @@ KT1_CASE("ORD-GUARD-FIXTURE", "a fixture overlays values by the Lua's keys on a 
 	KT1_CHECK(WithFixture(AMoveConfig{}, base, "AM").stop_share == 3 && WithFixture(AMoveConfig{}, base, "").stop_share == 0.98f);
 	KT1_CHECK(!SetValue(c, "no_such", 1));
 }
+
+KT1_CASE("ORD-GUARD-ABOARD", "KT1-NEXT-1317: a guard ends when its unit is loaded, as in the original's guard task") {
+	KT1_CHECK(GuardEndsAboard(true, false));
+	KT1_CHECK(!GuardEndsAboard(false, false));
+	KT1_CHECK(!GuardEndsAboard(true, true));
+}

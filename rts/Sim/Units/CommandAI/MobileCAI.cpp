@@ -2,6 +2,7 @@
 
 
 #include "MobileCAI.h"
+#include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: KT1-NEXT-1317 guard ends aboard a transport
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8); attack stop (ORD-003 R13)
@@ -779,6 +780,11 @@ void CMobileCAI::ExecuteGuard(Command& c)
 		return;
 	}
 	if (UpdateTargetLostTimer(guardee->id) == 0) {
+		StopMoveAndFinishCommand();
+		return;
+	}
+	// KT1 hook: KT1-NEXT-1317, the guard ends when the guarded unit is loaded into a transport, as in the original
+	if (KT1::Core::Orders::GuardEndsAboard(guardee->GetTransporter() != nullptr, guardee->beingBuilt)) {
 		StopMoveAndFinishCommand();
 		return;
 	}
