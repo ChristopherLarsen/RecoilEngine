@@ -45,6 +45,7 @@
 #include <assert.h>
 
 #include "System/Misc/TracyDefs.h"
+#include "Game/KT1/Core/HudUnitPanel/OrderStamp.h" // KT1 item 7: the HUD redraws on an order
 
 // number of SlowUpdate calls that a target (unit) must
 // be out of radar (and hence LOS) contact before it is
@@ -876,6 +877,7 @@ void CCommandAI::GiveCommand(const Command& c, int playerNum, bool fromSynced, b
 	const bool outer = kt1OrderFromLua;
 	kt1OrderFromLua = fromLua;
 	GiveCommandReal(c, fromSynced); // send to the sub-classes
+	if (owner->isSelected) KT1::Core::HudUnitPanel::OrderGiven(); // KT1 item 7 (L20230): draw-side only, the local selection
 	kt1OrderFromLua = outer;
 }
 

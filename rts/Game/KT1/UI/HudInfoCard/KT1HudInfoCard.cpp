@@ -283,9 +283,10 @@ private:
 					icon = K::OrderIcon(*named, " id=\"ic-ord\"");
 				} else {
 					text = U::CommandName(o.id);
-					if (text.empty() && o.id < 0) if (const auto* built = U::Find(-o.id)) text = "Build " + built->title;
-					if (text.empty()) text = "order " + std::to_string(o.id);
-					text = text.substr(0, 1) + K::Lower(text.substr(1));
+					if (!text.empty()) text = text.substr(0, 1) + K::Lower(text.substr(1));
+					// L20230: a build order keeps its unit's title as written ("T1 power generator", not "t1 ...")
+					else if (o.id < 0) if (const auto* built = U::Find(-o.id)) text = "Build " + built->title;
+					if (text.empty()) text = "Order " + std::to_string(o.id);
 				}
 			}
 		}
