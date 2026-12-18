@@ -13,7 +13,7 @@ namespace CB = KT1::Core::BuildSteps;
 namespace {
 
 // the winner of a factory and a unit under one ray, either hit first
-bool FactoryWins(const RayHit& factory, const RayHit& unit, bool held) {
+bool FactoryWins(KT1::Test::Case& testCase, const RayHit& factory, const RayHit& unit, bool held) {
 	const bool unitFirst = !ClickReplaces(&unit, factory, held);          // unit kept: unit wins
 	const bool factoryFirst = !ClickReplaces(&factory, unit, held);       // factory kept: factory wins
 	KT1_CHECK(unitFirst == !factoryFirst);   // the order of the walk does not change the pick
@@ -43,24 +43,24 @@ CB::Rolloff Watched() {
 } // namespace
 
 KT1_CASE("CLICK-HIT-STOCK", "with nothing held the stock rule stands: a unit in or over a factory wins it") {
-	KT1_CHECK(!FactoryWins(FACTORY, INSIDE, false));
-	KT1_CHECK(!FactoryWins(FACTORY, ABOVE, false));
+	KT1_CHECK(!FactoryWins(testCase, FACTORY, INSIDE, false));
+	KT1_CHECK(!FactoryWins(testCase, FACTORY, ABOVE, false));
 	KT1_CHECK(ClickReplaces(nullptr, FACTORY, false));
 }
 
 KT1_CASE("CLICK-HIT-BUILD-CENTRE", "F2, P5 building-center: a click on the factory centre during the build selects the factory") {
-	KT1_CHECK(FactoryWins(FACTORY, INSIDE, true));
+	KT1_CHECK(FactoryWins(testCase, FACTORY, INSIDE, true));
 }
 
 KT1_CASE("CLICK-HIT-BUILD-OVER", "F2, P5 building-child: a click directly over the unit being built selects the factory") {
-	KT1_CHECK(FactoryWins(FACTORY, ABOVE, true));
+	KT1_CHECK(FactoryWins(testCase, FACTORY, ABOVE, true));
 }
 
 KT1_CASE("CLICK-HIT-PAD-READY", "F2, P5 ready-child: a finished unit the factory's roll-off still watches loses to the factory") {
 	const CB::Rolloff r = Watched();
 	KT1_CHECK_EQ(r.Watching(3), 7);
-	KT1_CHECK(FactoryWins(FACTORY, ABOVE, r.Watching(3) == 7));
-	KT1_CHECK(FactoryWins(FACTORY, INSIDE, r.Watching(3) == 7));
+	KT1_CHECK(FactoryWins(testCase, FACTORY, ABOVE, r.Watching(3) == 7));
+	KT1_CHECK(FactoryWins(testCase, FACTORY, INSIDE, r.Watching(3) == 7));
 }
 
 KT1_CASE("CLICK-HIT-ROLLED-OFF", "control: once the roll-off sees the unit clear of the pad it is picked as stock") {
@@ -68,8 +68,8 @@ KT1_CASE("CLICK-HIT-ROLLED-OFF", "control: once the roll-off sees the unit clear
 	const auto away = [](CB::UnitId, float& x, float& z) { x = 1050; z = 1000; return true; };
 	r.Holding(3, 1, away);
 	KT1_CHECK_EQ(r.Watching(3), -1);
-	KT1_CHECK(!FactoryWins(FACTORY, ABOVE, r.Watching(3) == 7));
-	KT1_CHECK(!FactoryWins(FACTORY, INSIDE, r.Watching(3) == 7));
+	KT1_CHECK(!FactoryWins(testCase, FACTORY, ABOVE, r.Watching(3) == 7));
+	KT1_CHECK(!FactoryWins(testCase, FACTORY, INSIDE, r.Watching(3) == 7));
 	KT1_CHECK_EQ(r.Watching(-1), -1);
 	KT1_CHECK_EQ(r.Watching(99), -1);
 }
