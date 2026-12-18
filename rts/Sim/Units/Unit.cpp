@@ -21,6 +21,7 @@
 #include "Game/KT1/Rules/Carry/CarryAnchor.h"
 #include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Core/Lifecycle/Lifecycle.h"
+#include "Game/KT1/Core/Projectiles/HitBox.h" // KT1 hook: HIT-BOX
 #include "Game/KT1/Core/Carry/Attachment.h"
 #include "Scripts/NullUnitScript.h"
 #include "Scripts/UnitScriptFactory.h"
@@ -276,7 +277,7 @@ void CUnit::PreInit(const UnitLoadParams& params)
 	Move(params.pos.cClampInMap(), false);
 
 	UpdateDirVectors(!upright && IsOnGround(), false, 0.0f);
-	SetMidAndAimPos(model->relMidPos, model->relMidPos, true);
+	SetMidAndAimPos(KT1::Core::Projectiles::HitMid(model->relMidPos, unitDef->customParams), KT1::Core::Projectiles::HitMid(model->relMidPos, unitDef->customParams), true); // KT1 hook: HIT-BOX
 	SetRadiusAndHeight(model);
 	UpdateMidAndAimPos();
 
