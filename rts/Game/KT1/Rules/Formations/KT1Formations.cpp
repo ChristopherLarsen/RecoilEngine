@@ -400,6 +400,37 @@ void Formations::EndHold(int32_t unit) {
 	Hold(unit, false);
 }
 
+// ORD-004 v13 R10: one patrol for a group, no formation (see Move). Returns a slot per unit at the patrol point.
+std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& members, const MoveOrder& o) {
+	float cx = 0.0f, cz = 0.0f;
+	for (const F::Member& m : members) { cx += static_cast<float>(m.x); cz += static_cast<float>(m.z); }
+	cx /= static_cast<float>(members.size());
+	cz /= static_cast<float>(members.size());
+	std::vector<F::Slot> slots;
+	for (const F::Member& m : members) {
+		CUnit* u = Doors::Unit(m.id);
+		if (u == nullptr) continue;
+		EndHold(m.id);   // leaves any earlier formation
+		const CCommandQueue& q = u->commandAI->commandQue;
+		const bool hasPatrol = o.shift && std::any_of(q.begin(), q.end(), [](const Command& c) { return c.GetID() == CMD_PATROL; });
+		bool started = false;
+		if (!hasPatrol) {   // R16: the start, here shared by the group
+			Give(*u, CMD_PATROL, {cx, Height(cx, cz), cz}, o.shift ? SHIFT_KEY : 0);
+			started = true;
+			u = Doors::Unit(m.id);
+			if (u == nullptr) continue;
+		}
+		Give(*u, CMD_PATROL, {o.x, Height(o.x, o.z), o.z}, (o.shift || started) ? SHIFT_KEY : 0);
+		F::Slot s;
+		s.id = m.id;
+		s.x = o.x;
+		s.z = o.z;
+		slots.push_back(s);
+	}
+	state.DropEmptyGroups();
+	return slots;
+}
+
 // ------------------------------------------------------------------ the move
 
 std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const MoveOrder& o) {
@@ -415,6 +446,11 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		m.z = u->pos.z;
 		members.push_back(m);
 	}
+	// ORD-004 v13 R10 (CG-07, case R): a group given one patrol does not keep formation. As the original's one IssuePatrol
+	// over the whole selection, every unit gets the same route: the same patrol points, no slot offsets, no pace cap, no
+	// hold. The start (R16 for one unit) is one shared point for the group, so the loop is one route and is drawn once.
+	// DESIGN (PARITY-open): the original's group start is not captured; the group's centre at order time stands in for it.
+	if (order == CMD_PATROL && members.size() > 1) return PatrolGroup(members, o);
 	const Layout& values = layouts[layout];
 	const F::RankWidthFn rankWidth = [&values](int32_t n) { return F::RankWidthTable(values.ranks, n); };
 	// Per layer, each layer's slowest top speed paces its own layer.

@@ -71,6 +71,7 @@ private:
 	void Rings(const CUnit& target, std::vector<int32_t> units);
 	void Replan(Core::Formations::Group& g, const std::vector<int32_t>& ids);   // 03-047
 	void Give(CUnit& u, int32_t cmd, const std::vector<float>& params, int32_t options = 0);
+	std::vector<Core::Formations::Slot> PatrolGroup(const std::vector<Core::Formations::Member>& members, const MoveOrder& o);   // ORD-004 v13 R10
 	bool PatrolStart(CUnit& u, bool shift);   // UI-153 v11 R25: the start of a player-given patrol
 	void Uncap(int32_t unit, Core::Formations::HoldRecord& m);
 	void EndHold(int32_t unit);
