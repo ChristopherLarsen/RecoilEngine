@@ -181,6 +181,7 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(coverCross),
 	CR_MEMBER(coverCrossOk),
 	CR_MEMBER(coverHolding),
+	CR_MEMBER(coverStopped),
 	CR_MEMBER(coverRecheckFrame),
 	CR_MEMBER(scDetourGoal),
 	CR_MEMBER(scDetourSide),
@@ -608,6 +609,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 {
 	scBraking = false;
 	coverRecheckFrame = -1;
+	coverStopped = false;
 	scStopNow = false;
 	backTurn = false;   // the previous goal's three-point turn cannot veto a new straight reverse
 	scBlockedFrames = 0;
@@ -752,6 +754,7 @@ void CSupComGroundMoveType::StopMoving(bool callScript, bool hardStop, bool canc
 	const bool wasMoving = (progressState == Active) || wpCoast;
 	CGroundMoveType::StopMoving(callScript, hardStop, cancelRaw);
 	coverHolding = false;
+	coverStopped = false;
 
 	// MOV-020 R3/R4 (courses L6040, commander course 3): a waypoint step finishing sends a soft stop while the next point
 	// is already queued, and the next order starts about 12 frames later; a unit with the waypoint dip does not brake
@@ -2056,6 +2059,9 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 // outside it (the stock arrival, from the move update's flag; no early-arrival hold)
 void CSupComGroundMoveType::CoveredStopOnContact()
 {
+	if (CoverLog() && owner->pos.SqDistance2D(goalPos) <= Square(COVER_CONTACT_REACH) && (progressState != Active || pathingArrived || pathingFailed))
+		LOG("[SupComCover] f=%d unit %d gate: progress %d arrived %d failed %d stopped %d speed %.3f queue %d", gs->frameNum, owner->id, int(progressState), int(pathingArrived), int(pathingFailed),
+			int(coverStopped), owner->speed.w, (owner->commandAI != nullptr)? int(owner->commandAI->commandQue.size()): -1);
 	if (progressState != Active || pathingArrived || pathingFailed)
 		return;
 	// L20180 (parity: faf-re CAiPathNavigator, a goal whose cells cannot be occupied ends the move): a goal classified when the
@@ -2090,6 +2096,9 @@ void CSupComGroundMoveType::CoveredStopOnContact()
 
 	pathingArrived = true;
 	crowdFrames = CROWD_MAX_FRAMES;
+	// the order to this goal is done (IsMovingTowards, IsAtGoal): without this the command AI re-sent it at once (KT1-T4-1321)
+	coverStopped = true;
+	coverFor = goalPos;
 	if (YieldLog() || CoverLog())
 		LOG("[SupComSteer] f=%d unit %d stops at the covered goal's crowd, %.1f elmos from the goal (R4b)", gs->frameNum, owner->id, owner->pos.distance2D(goalPos));
 }
@@ -2153,6 +2162,11 @@ bool CSupComGroundMoveType::IsMovingTowards(const float3& pos, float radius, boo
 {
 	if (CoverCrossing() && (coverFor * XZVector).same(pos * XZVector))
 		return true;
+	if (CoverStopHolds(pos)) {
+		if (CoverLog())
+			LOG("[SupComCover] f=%d unit %d IsMovingTowards (%.2f, %.2f): R4b stop holds, no re-send", gs->frameNum, owner->id, pos.x, pos.z);
+		return true;
+	}
 
 	return CGroundMoveType::IsMovingTowards(pos, radius, checkProgress);
 }
@@ -2167,8 +2181,23 @@ float CSupComGroundMoveType::GetGoalRadius(float s) const
 	return CGroundMoveType::GetGoalRadius(s);
 }
 
+bool CSupComGroundMoveType::CoverStopHolds(const float3& pos) const
+{
+	// the command AI asks with the command's point; the stop recorded the move's goal (the same point, or the goal-cell rest
+	// point a fraction of an elmo off it): within a square counts as the same order
+	return KT1::Core::Move::CoverStopHoldsOrder(coverStopped && progressState != Active, pos.SqDistance2D(coverFor) <= Square(SQUARE_SIZE),
+		owner->pos.SqDistance2D(coverFor) <= Square(COVER_CONTACT_REACH));
+}
+
 bool CSupComGroundMoveType::IsAtGoal() const
 {
+	// L20192: after the R4b stop the order is done (the command AI finishes it instead of re-sending it)
+	if (CoverStopHolds(coverFor)) {
+		if (CoverLog())
+			LOG("[SupComCover] f=%d unit %d IsAtGoal: R4b stop, order finishes %.2f elmos from (%.2f, %.2f)", gs->frameNum, owner->id, owner->pos.distance2D(coverFor), coverFor.x, coverFor.z);
+		return true;
+	}
+
 	// PTH-008 v4 R4 (CoverCrossHold): at the stop beyond the crowd the order is held, unless a further point is queued
 	if (CoverCrossing() && owner->commandAI != nullptr && owner->commandAI->commandQue.size() <= 1)
 		return false;

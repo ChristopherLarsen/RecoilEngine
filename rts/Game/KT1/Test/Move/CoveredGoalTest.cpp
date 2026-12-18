@@ -95,3 +95,35 @@ KT1_CASE("COVER-QUEUED-AFTER-STOP", "a Move queued after the R4b stop is classif
 	// at its own goal, in contact with nothing standing there: a recheck finds NONE and the ordinary arrival ends it
 	KT1_CHECK(!CoverContactStep(next.cls, true, false, true).stop);
 }
+
+KT1_CASE("COVER-COVERED-AT-START", "KT1-T4-1321: a goal already covered when the Move starts stops at contact and the order finishes") {
+	// tanks 1-3 stood in their final places before tank 4's Move (f1026): the order-time classification is STOP
+	const float gx = 1204.69f, gz = 978.04f;
+	const std::vector<CoverBox> crowd = {{1200.167f, 983.451f, 8.0f, 8.0f}, {1208.884f, 975.742f, 8.0f, 8.0f}, {1198.663f, 974.816f, 8.0f, 8.0f}};
+	const int atStart = ClassifyCover(gx, gz, crowd, P).cls;
+	KT1_CHECK(atStart == COVER_STOP);
+	// no recheck is needed or run (already classified); the move ends at first contact
+	KT1_CHECK(!CoverContactStep(atStart, true, true, true).recheck);
+	KT1_CHECK(CoverContactStep(atStart, true, true, false).stop);
+
+	// the command AI after the stop (MobileCAI::ExecuteMove): re-send when not moving towards the point, finish when at goal.
+	// Before the fix neither held after the stop: the same Move was re-sent every frame, 13.2 elmos short
+	struct Cai { int resends = 0; bool finished = false; };
+	const auto execute = [](Cai& cai, bool holds) {
+		if (!holds) cai.resends++;          // !IsMovingTowards -> SetGoal -> StartMoving (same Move again)
+		if (holds) cai.finished = true;     // IsAtGoal -> FinishCommand
+	};
+	Cai before, after;
+	for (int frame = 0; frame < 30; frame++) {
+		execute(before, false);
+		execute(after, CoverStopHoldsOrder(true, true, true));
+	}
+	KT1_CHECK(before.resends == 30 && !before.finished);
+	KT1_CHECK(after.resends == 0 && after.finished);
+
+	// a Move queued after the stop, to another point, is not held: it is sent and runs normally
+	KT1_CHECK(!CoverStopHoldsOrder(true, false, true));
+	// no stop, no hold (a passing block or an open goal keeps the ordinary arrival); away from the goal, no hold
+	KT1_CHECK(!CoverStopHoldsOrder(false, true, true));
+	KT1_CHECK(!CoverStopHoldsOrder(true, true, false));
+}

@@ -121,4 +121,14 @@ inline CoverStep CoverContactStep(int covered, bool inReach, bool contact, bool 
 	return s;
 }
 
+// L20192 / KT1-T4-1321: the R4b stop arrives the move (progress Done), and the command AI's ExecuteMove then re-sent the
+// same Move (IsMovingTowards false once not Active) while its finish test (IsAtGoal) stayed false 13 elmos out, so the
+// stop restarted the order every frame and the unit stood with its Move active. After the stop the move counts as
+// "moving towards" and "at" that same goal, so the command finishes; the next order (any other point) starts normally.
+// stopped: the R4b stop ended the move to stopGoal; nearGoal: the unit is still within the contact reach of it
+inline bool CoverStopHoldsOrder(bool stopped, bool sameGoal, bool nearGoal)
+{
+	return stopped && sameGoal && nearGoal;
+}
+
 } // namespace KT1::Core::Move
