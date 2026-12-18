@@ -32,6 +32,7 @@ struct RLeg {
 	int shape = SHAPE_DOT;
 	bool build = false;
 	bool closing = false;        // PatrolClosing's leg: no marker of its own
+	bool centred = false;        // UI-153 R27: a formation leg drawn at its move's centre (FormationCentres)
 };
 
 struct REntry {
@@ -228,7 +229,9 @@ private:
 	}
 
 	bool Near(const RGroup& g, const REntry& e, const Pow& pw) const {
-		if (pw.Sq(e.x - g.x) + pw.Sq(e.z - g.z) > pw.Sq(look.groupSpread)) return false;
+		// UI-153 R27: one formation move is one line however far its members spread
+		const bool formation = !e.legs.empty() && !g.legs.empty() && e.legs[0].centred && g.legs[0].centred;
+		if (!formation && pw.Sq(e.x - g.x) + pw.Sq(e.z - g.z) > pw.Sq(look.groupSpread)) return false;
 		for (size_t i = 0; i < e.legs.size(); ++i) {
 			if (i >= g.legs.size()) return false;
 			const RLeg& l = g.legs[i];
