@@ -373,6 +373,13 @@ private:
 			area.reset();
 			return true;
 		}
+		if (drag && button == Input::RIGHT_BUTTON) {                    // port 17-160: right-click while dragging patrols
+			if (I::WaypointDragEnd(true, CanRestartAsPatrol(drag->w), true) != I::DragEnd::Patrol) return true;
+			RestartAsPatrol(drag->w);
+			patrolText = CursorText{x, y, HudKit::Now()};               // port 17-060
+			drag.reset();
+			return true;
+		}
 		if (button != Input::LEFT_BUTTON) return false;
 		const auto id = U::ActiveId();
 		if (id == Input::ATTACK && !HudKit::OverHud()) {
@@ -518,12 +525,8 @@ private:
 		std::optional<I::Point> dest;
 		if (hit && hit->kind == I::Drop::Kind::Ground) dest = hit->at;
 		else if (!d->w.target) dest = d->to;
-		if (!hit && !d->to) return DeleteWaypoint(d->w);       // UI-T13: dropped off the map, the waypoint goes
-		if (CanRestartAsPatrol(d->w)) {                         // port 17-160: the queue turns into a patrol instead
-			RestartAsPatrol(d->w);
-			patrolText = CursorText{x, y, HudKit::Now()};       // port 17-060
-			return;
-		}
+		// UI-T13: dropped off the map, the waypoint goes. A left drop never patrols: only the dragged marker moves.
+		if (I::WaypointDragEnd(false, false, hit || d->to) == I::DragEnd::Deleted) return DeleteWaypoint(d->w);
 		if (!hit && d->to) hit = I::Drop{I::Drop::Kind::Ground, 0, *d->to, false};
 		MoveWaypoint(d->w, dest, hit);
 		if (d->w.cmd == Input::ATTACK) Coordinate(d->w, dest, hit);
