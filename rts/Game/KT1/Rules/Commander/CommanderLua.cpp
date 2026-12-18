@@ -285,12 +285,16 @@ void Commander::LoadShip(int32_t def) {
 	Ship& s = ships[def];
 	s.descend = num("drop_descend_s", 2.0f);   // DESIGN defaults; the unit def's customParams label them
 	s.height = num("drop_height", 600.0f);
-	s.ramp = num("drop_ramp", 30.0f);
-	s.open = num("drop_open_s", 2.1f);
-	s.hold = num("drop_hold_s", 0.8f);
+	s.open = num("drop_open_s", 2.0f);
+	s.hold = num("drop_hold_s", 1.0f);
 	s.climb = num("drop_climb", 300.0f);
 	s.gone = num("drop_gone", 1200.0f);
-	s.seconds = s.open + s.hold + num("drop_close_s", 2.1f);
+	s.seconds = s.open + s.hold + num("drop_close_s", 1.6f);
+	s.footX = num("drop_foot_x", 0.0f);
+	s.footZ = num("drop_foot_z", -30.0f);
+	s.away = num("drop_away", 30.0f);
+	const auto bay = ud->customParams.find("drop_bay_piece");
+	s.bayPiece = bay != ud->customParams.end() ? bay->second : "apron";
 	const auto file = ud->customParams.find("drop_clips");
 	if (file == ud->customParams.end()) return;
 	LuaParser clips("scripts/clips/" + file->second, SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {true});
@@ -300,28 +304,34 @@ void Commander::LoadShip(int32_t def) {
 		LOG_L(L_ERROR, "[KT1] Commander: %s: %s", file->second.c_str(), clips.GetErrorLog().c_str());
 		return;
 	}
-	const LuaTable clip = clips.GetRoot().SubTable("CargoBay");
-	if (!clip.IsValid()) {
-		LOG_L(L_WARNING, "[KT1] Commander: %s has no CargoBay clip; the doors stay shut", file->second.c_str());
-		return;
-	}
-	s.seconds = std::max(s.seconds, clip.GetFloat("seconds", 0.0f));
-	const LuaTable pieces = clip.SubTable("pieces");
-	std::vector<std::string> names;
-	pieces.GetKeys(names);
-	std::sort(names.begin(), names.end());   // a fixed order: synced
-	for (const std::string& name : names) {
-		const LuaTable track = pieces.SubTable(name);
-		const std::string kind = track.GetString("kind", ""), axis = track.GetString("axis", "");
-		if ((kind != "turn" && kind != "move") || axis.size() != 1 || axis[0] < 'x' || axis[0] > 'z') continue;
-		Track t{name, axis[0] - 'x', kind == "turn", {}};
-		const LuaTable keys = track.SubTable("keys");
-		for (int i = 1; i <= keys.GetLength(); ++i) {
-			const LuaTable key = keys.SubTable(i);
-			t.keys.push_back({key.GetFloat(1, 0.0f), key.GetFloat(2, 0.0f)});
+	const auto read = [&clips, &file](const char* name, Clip& into) {
+		const LuaTable clip = clips.GetRoot().SubTable(name);
+		if (!clip.IsValid()) {
+			LOG_L(L_WARNING, "[KT1] Commander: %s has no %s clip", file->second.c_str(), name);
+			return;
 		}
-		if (!t.keys.empty()) s.tracks.push_back(std::move(t));
-	}
+		into.seconds = clip.GetFloat("seconds", 0.0f);
+		const LuaTable pieces = clip.SubTable("pieces");
+		std::vector<std::string> names;
+		pieces.GetKeys(names);
+		std::sort(names.begin(), names.end());   // a fixed order: synced
+		for (const std::string& piece : names) {
+			const LuaTable track = pieces.SubTable(piece);
+			const std::string kind = track.GetString("kind", ""), axis = track.GetString("axis", "");
+			if ((kind != "turn" && kind != "move") || axis.size() != 1 || axis[0] < 'x' || axis[0] > 'z') continue;
+			Track t{piece, axis[0] - 'x', kind == "turn", {}};
+			const LuaTable keys = track.SubTable("keys");
+			for (int i = 1; i <= keys.GetLength(); ++i) {
+				const LuaTable key = keys.SubTable(i);
+				t.keys.push_back({key.GetFloat(1, 0.0f), key.GetFloat(2, 0.0f)});
+			}
+			if (!t.keys.empty()) into.tracks.push_back(std::move(t));
+		}
+	};
+	read("Landing", s.landing);
+	read("CargoBay", s.cargo);
+	read("Takeoff", s.takeoff);
+	s.seconds = std::max(s.seconds, s.cargo.seconds);
 }
 
 void Commander::LuaPasses(std::vector<LuaPass>& out) const {

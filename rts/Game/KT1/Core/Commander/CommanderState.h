@@ -63,7 +63,8 @@ struct Unit {
 	bool arriving = false, atStart = false, dead = false;
 	float regen = 0, podGround = 0;
 	int32_t ship = NONE;                // the dropship's def while one carries this unit
-	float startX = 0, startZ = 0, rampX = 0, rampZ = 0;   // the start point and the foot of the ramp
+	float startX = 0, startZ = 0;       // where the ship sits (world); the commander ends on the start point
+	float bayX = 0, bayZ = 0, rampX = 0, rampZ = 0, endX = 0, endZ = 0;   // the walk: bay, ramp foot, start point
 	bool AcceptsOrder(int32_t frame, float hidden, bool player) const {
 		return !arriving || !player || static_cast<float>(frame - born) >= hidden;
 	}
@@ -72,7 +73,7 @@ struct Unit {
 		atStart = frame == 0;   // starting stores also apply to prebuilt armies
 		arriving = atStart && !prebuilt;
 	}
-	template<class A> void Walk(A& a) { a(born, team, pod, under, arriving, atStart, dead, regen, podGround, ship, startX, startZ, rampX, rampZ); }
+	template<class A> void Walk(A& a) { a(born, team, pod, under, arriving, atStart, dead, regen, podGround, ship, startX, startZ, bayX, bayZ, rampX, rampZ, endX, endZ); }
 };
 
 // the dropship's arrival (docs/plans/dropship-arrival.md): frames after the unit's creation
@@ -105,6 +106,35 @@ struct ShipPlan {
 		return drop * static_cast<float>(land - age) / static_cast<float>(land - start);
 	}
 };
+// The walk out of a dropship, in the ship's model frame (elmos, +z forward): from the bay down the ramp to its foot, then
+// `away` further on the same heading. End: where the commander stops (the start point); the ship sits at -end from it.
+struct Ramp {
+	float bayX = 0, bayZ = 0, footX = 0, footZ = 0, endX = 0, endZ = 0;
+	static Ramp Of(float bayX, float bayZ, float footX, float footZ, float away) {
+		Ramp r{bayX, bayZ, footX, footZ, footX, footZ};
+		float dx = footX - bayX, dz = footZ - bayZ, n = std::sqrt(dx * dx + dz * dz);
+		if (n <= 0) { dx = footX; dz = footZ; n = std::sqrt(dx * dx + dz * dz); }   // no bay: out from the centre
+		if (n <= 0) { dx = 0; dz = 1; n = 1; }
+		r.endX = footX + dx / n * away;
+		r.endZ = footZ + dz / n * away;
+		return r;
+	}
+	// the point at u (0: bay, 1: end), at an even pace along bay -> foot -> end
+	void At(float u, float& x, float& z) const {
+		const float a = std::hypot(footX - bayX, footZ - bayZ), b = std::hypot(endX - footX, endZ - footZ);
+		float d = std::clamp(u, 0.0f, 1.0f) * (a + b);
+		if (d <= a && a > 0) { x = bayX + (footX - bayX) * d / a; z = bayZ + (footZ - bayZ) * d / a; return; }
+		d -= a;
+		x = b > 0 ? footX + (endX - footX) * d / b : footX;
+		z = b > 0 ? footZ + (endZ - footZ) * d / b : footZ;
+	}
+};
+// model (x left, z forward) to world offsets for a unit facing (fx, fz) with right (rx, rz)
+inline void ModelToWorld(float mx, float mz, float fx, float fz, float rx, float rz, float& wx, float& wz) {
+	wx = fx * mz - rx * mx;
+	wz = fz * mz - rz * mx;
+}
+
 struct Shell {
 	int32_t team = 0, target = NONE;
 	bool ground = false, paid = false;
