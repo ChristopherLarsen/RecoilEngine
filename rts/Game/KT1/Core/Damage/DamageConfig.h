@@ -87,7 +87,7 @@ struct DamageConfig {
 	std::vector<SplashCode> splash_codes;          // REQ WINDOW-2026-11-12-C; DESIGN: empty, the data file names the units
 	float splash_query_pad = 1;                    // DESIGN: elmos added to the area hit's cylinder query
 
-	float wall_spill_fraction = 0.18f;             // DESIGN (2026-12-11): the share of a hit on a wall that each wall beside it also takes
+	float wall_spill_fraction = 0.2f;              // PARITY:D23 (2026-12-18; was DESIGN 0.18): the share of a hit on a wall that each wall beside it also takes
 
 	// the death delay (read by wrecks, cargo and death animation through DamageApi.h) and the death blast
 	float death_delay_s = -1;                      // DESIGN: unset (below 0); a combat fixture sets it

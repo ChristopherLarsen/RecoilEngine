@@ -165,8 +165,9 @@ HitResult DamageRules(DamageState& state, const DamageDefs& defs, const DamagePa
 	uint8_t rules = RULE_NONE;
 	if (w != nullptr) {
 		if (hit.attacker == hit.unit && !w->selfDamage) return Zero(hit, RULE_NO_DAMAGE);   // CMB-006 R3
-		if (hit.attacker != NONE && hit.attacker != hit.unit && world.ValidUnit(hit.attacker) && !w->friendlyFire
-			&& world.Allied(world.UnitTeam(hit.attacker), hit.unitTeam))
+		// PARITY (D20): DamageFriendly is an area rule; a direct hit on an ally (collide-friendly) lands
+		if ((w->radius > 0 || state.inSplash || state.inDot) && hit.attacker != NONE && hit.attacker != hit.unit
+			&& world.ValidUnit(hit.attacker) && !w->friendlyFire && world.Allied(world.UnitTeam(hit.attacker), hit.unitTeam))
 			return Zero(hit, RULE_FRIENDLY);                                                  // CMB-006 R2
 		if (w->initial > 0 && hit.projectile >= 0 && !state.inDot && !state.inSplash) {      // CMB-006 v3 R5
 			ShotMemory& m = Insert(state.shots, hit.projectile);
@@ -263,19 +264,16 @@ int32_t SplashExplosion(DamageState& state, const DamageDefs& defs, const Damage
 	if (w == nullptr || !w->rules || !(w->splashRadiusMu > 0)) return 0;
 	const float full = w->damage + w->initial;
 	std::vector<int32_t> units;
-	world.UnitsInCylinder(pos[0], pos[2], w->splashRadiusMu * params.elmosPerMu + params.splashQueryPad, units);
+	// PARITY (damage-parity 2026-12-18, D5/D24): the area hit reaches every unit whose collision volume meets a 3D sphere
+	// of the radius, the edge inside: the explosion's own test, so high air and deep subs escape ground splash
+	world.UnitsInBlast(pos, w->splashRadiusMu * params.elmosPerMu, units);
 	int32_t hit = 0;
 	for (const int32_t v : units) {
-		float p[3] = {};
-		if (!world.Position(v, p)) continue;
-		const float dx = p[0] - pos[0], dz = p[2] - pos[2];
-		const float d = std::sqrt(dx * dx + dz * dz) / params.elmosPerMu;
-		if (d <= w->splashRadiusMu && (v != attacker || w->selfDamage)) {                                         // the edge counts as inside
-			state.inSplash = true;
-			world.AddDamage(v, full, attacker, weaponDef);
-			state.inSplash = false;
-			hit += 1;
-		}
+		if (v == attacker && !w->selfDamage) continue;
+		state.inSplash = true;
+		world.AddDamage(v, full, attacker, weaponDef);
+		state.inSplash = false;
+		hit += 1;
 	}
 	return hit;
 }

@@ -4,6 +4,7 @@
 
 #include "../KT1Test.h"
 
+#include "Game/KT1/Core/Damage/DamageConfig.h"
 #include "Game/KT1/Core/Damage/DamageState.h"
 
 #include <array>
@@ -188,13 +189,38 @@ KT1_CASE("DMG-BOMBER-OWN", "a strategic bomber takes nothing from its own team's
 	KT1_CHECK(Chain(s, d, Params(30), H(1, TANK, 0, 50, RIFLE, 10, 2), 0, w).damage > 0);
 }
 
-KT1_CASE("DMG-CMB-006-R2", "an allied attacker's hit is refused unless the weapon has friendly fire; a self hit is governed separately") {
+KT1_CASE("DMG-CMB-006-R2", "an allied attacker's area hit is refused unless the weapon has friendly fire; a direct hit lands (D20); a self hit is governed separately") {
 	DamageState s; s.Init(64); DamageDefs d = Defs(); FakeWorld w;
 	w.units[1] = {}; w.units[2] = {}; w.units[2].team = 1;
-	KT1_CHECK(Chain(s, d, Params(30), H(1, TANK, 0, 50, RIFLE, 9, 2), 0, w).rules & RULE_FRIENDLY);
+	KT1_CHECK(!(Chain(s, d, Params(30), H(1, TANK, 0, 50, RIFLE, 9, 2), 0, w).rules & RULE_FRIENDLY));   // direct: lands
+	KT1_CHECK_EQ(Chain(s, d, Params(30), H(1, TANK, 0, 50, RIFLE, 12, 2), 0, w).damage, 55.0f);
+	s.inSplash = true;
+	KT1_CHECK(Chain(s, d, Params(30), H(1, TANK, 0, 50, BOMB, 13, 2), 0, w).rules & RULE_FRIENDLY);       // area: refused
+	s.inSplash = false;
 	KT1_CHECK(!(Chain(s, d, Params(30), H(2, TANK, 1, 50, RIFLE, 10, 2), 0, w).rules & RULE_FRIENDLY));   // attacker == unit
-	d.weapons[RIFLE].friendlyFire = true;
-	KT1_CHECK(Chain(s, d, Params(30), H(1, TANK, 0, 50, RIFLE, 11, 2), 0, w).damage > 0);
+	d.weapons[BOMB].friendlyFire = true;
+	s.inSplash = true;
+	KT1_CHECK(Chain(s, d, Params(30), H(1, TANK, 0, 50, BOMB, 11, 2), 0, w).damage > 0);
+	s.inSplash = false;
+}
+
+KT1_CASE("DMG-PARITY-CLUMP", "D5/D24: an area hit on a mixed clump takes every unit whose volume meets the sphere, full damage, no falloff; a unit above the sphere is missed") {
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	const DamageParams p = Params(30);
+	for (int i = 1; i <= 5; ++i) { w.units[i] = {}; w.units[i].team = 3; w.units[i].hp = 1000; }
+	w.units[1].pos[0] = 10;                            // tank near the centre
+	w.units[2].pos[2] = -30;                           // inside
+	w.units[3].pos[0] = 47; w.units[3].pos[1] = 5;     // edge, a little up
+	w.units[4].pos[1] = 60;                            // air above the sphere: missed
+	w.units[5].pos[0] = 60;                            // outside
+	const float c[3] = {0, 0, 0};
+	KT1_CHECK_EQ(SplashExplosion(s, d, p, BOMB, c, NONE, w), 3);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 3);
+	for (const auto& a : w.adds) KT1_CHECK_EQ(a.amount, 50.0f);
+}
+
+KT1_CASE("DMG-PARITY-WALL-SPILL", "D23: the default wall spill is a fifth") {
+	KT1_CHECK_EQ(DamageConfig{}.wall_spill_fraction, 0.2f);
 }
 
 KT1_CASE("DMG-CMB-006-R3", "08-054: self damage is separate from friendly fire for direct, splash and delayed effects") {
