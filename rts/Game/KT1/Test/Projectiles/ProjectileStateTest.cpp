@@ -259,18 +259,44 @@ KT1_CASE("PRJ-ZIG-TAPER", "zigzag halved at half the amplitude from the aim poin
 	KT1_CHECK(std::fabs(s.flights[10].lastOff.x - 0.525f) < 1e-5f && std::fabs(s.flights[10].lastOff.y + 0.525f) < 1e-5f && s.flights[10].lastOff.z == 0);
 }
 
-KT1_CASE("PRJ-SHELL", "CMB-014: along then across drawn, the shell gravity set and the rest made up each step") {
+KT1_CASE("PRJ-SHELL", "BAL-ARC: a reachable shell leaves on the high root at the weapon's speed, the shell gravity set and the rest made up each step") {
+	// speed 4 and gravity 0.1 a step reach 160 at most; 100 away: sin 2a = 100 * 0.1 / 16, a = 70.66 degrees
 	ProjectileState s = Make();
 	Field w;
-	w.units[2] = {{400, 0, 0}, {0, 0, 0}, 1};
+	w.units[2] = {{100, 0, 0}, {0, 0, 0}, 1};
 	w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
-	w.draws = {1.0f, 0.5f};
 	const ShellLog l = s.Created(10, 1, SHELL, 1, w);
-	KT1_CHECK(l.made && l.spread && l.along == 12 && l.across == 0 && l.aimX == 412 && w.drawn == 2);
+	const V3 v = w.shots[10].vel;
+	KT1_CHECK(l.made && !l.spread && l.aimX == 100 && w.drawn == 0 && std::fabs(l.v - 4) < 1e-5f);
+	KT1_CHECK(std::fabs(std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) - 4) < 1e-4f && std::fabs(v.z) < 1e-4f && v.y > v.x && v.x > 0);
+	KT1_CHECK(std::fabs(v.x * (2 * v.y / 0.1f) - 100) < 0.5f);   // back at launch height on the aim
 	KT1_CHECK(w.shots[10].gravity == -0.1f && std::fabs(s.flights[10].extraG + 0.15f) < 1e-6f);
-	const float vy = w.shots[10].vel.y;
+	const float vy = v.y;
 	s.GameFrame(2, w);
-	KT1_CHECK(std::fabs(w.shots[10].vel.y - vy - 0.15f) < 1e-5f && *s.flights[10].peak == 0);
+	KT1_CHECK(std::fabs(w.shots[10].vel.y - vy - 0.15f) < 1e-5f);
+}
+
+KT1_CASE("PRJ-SHELL-JITTER", "BAL-FR: firing randomness draws the pitch then the heading jitter from one Gaussian pair") {
+	ProjectileState s = Make();
+	s.specs[SHELL].randomness = 1;   // degrees
+	Field w;
+	w.units[2] = {{100, 0, 0}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
+	w.draws = {0.75f, 0.5f};   // u 0.5, w 0: the pitch moves by 1.665 degrees, the heading not at all
+	const ShellLog l = s.Created(10, 1, SHELL, 1, w);
+	const V3 v = w.shots[10].vel;
+	const float pitch = std::atan2(v.y, v.x) * 180 / 3.14159265f;
+	KT1_CHECK(l.made && l.spread && w.drawn == 2 && std::fabs(v.z) < 1e-4f && std::fabs(pitch - 72.33f) < 0.02f);
+}
+
+KT1_CASE("PRJ-SHELL-OUT", "BAL-ARC-OUT: beyond the weapon's reach there is no arc: no shell aim, no draw, the launch stands") {
+	ProjectileState s = Make();
+	s.specs[SHELL].randomness = 1;
+	Field w;
+	w.units[2] = {{400, 0, 0}, {0, 0, 0}, 1};   // 400 > 160
+	w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
+	const ShellLog l = s.Created(10, 1, SHELL, 1, w);
+	KT1_CHECK(!l.made && w.drawn == 0 && w.shots[10].vel.x == 0 && w.shots[10].vel.y == 0 && w.shots[10].vel.z == 4);
 }
 
 KT1_CASE("PRJ-POINT-TORP", "CMB-005 v3 R6: one ground point from three draws; CMB-022 v2 R8: straight to the water, then the entry stop") {
