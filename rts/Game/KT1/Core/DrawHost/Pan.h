@@ -15,6 +15,14 @@ namespace KT1::Core::DrawHost {
 }
 
 namespace KT1::Core::DrawHost {
+	// The solo option is presentation only. Explicit mode 1 just records ordinary swaps.
+	inline int Presentation(int probe, bool localMotion, bool host, bool loopback,
+		bool replay, int initial, int players) {
+		if (probe == 1) return 1;
+		if (!host || !loopback || replay || initial != 1 || players != 1) return 0;
+		return probe ? probe : (localMotion ? 8 : 0);
+	}
+
 	// A second step would skip a pose and disable interpolation on the next draw.
 	inline bool YieldForDraw(int speedControl, int startingPlayers, int players, bool localHost,
 		bool replay, bool spectator, bool paused, bool skipping, bool geometry) {

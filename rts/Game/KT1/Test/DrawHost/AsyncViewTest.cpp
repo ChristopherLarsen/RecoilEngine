@@ -36,6 +36,18 @@ KT1_CASE("ASYNCVIEW-PAN", "presentation evaluates only the requested camera tran
 	KT1_CHECK(PanFraction(20, 10, std::numeric_limits<float>::quiet_NaN()) == 0);
 }
 
+KT1_CASE("ASYNCVIEW-SOLO", "local option ignores joiners, public hosts, replays and multiple players") {
+	using KT1::Core::DrawHost::Presentation;
+	for (int i=0; i<32; ++i) {
+		for (int probe: {0,1,8,9}) {
+			for (bool on: {false,true}) {
+				const int mode=Presentation(probe,on,!(i&1),!(i&2),i&4,1+((i>>3)&1),1+((i>>4)&1));
+				KT1_CHECK(mode == (probe==1 ? 1 : i ? 0 : probe ? probe : on ? 8 : 0));
+			}
+		}
+	}
+}
+
 KT1_CASE("ASYNCVIEW-YIELD", "only the solo speed 2 host with an active geometry worker") {
 	using KT1::Core::DrawHost::YieldForDraw;
 	for (int mode=1; mode<=3; ++mode) {

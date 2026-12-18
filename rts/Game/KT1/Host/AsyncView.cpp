@@ -7,6 +7,10 @@
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/UniformConstants.h"
 #include "Game/Camera.h"
+#include "Game/GameSetup.h"
+#include "Game/ClientSetup.h"
+#include "Game/Players/PlayerHandler.h"
+#include "Net/GameServer.h"
 #include "ViewerRules.h"
 #include "Rendering/Models/VertexData.hpp"
 #include "Game/KT1/Core/DrawHost/MeshRefresh.h"
@@ -29,6 +33,8 @@
 #include <thread>
 #include <vector>
 
+CONFIG(int, KT1LocalMotion).defaultValue(0).minimumValue(0).maximumValue(1).description("Experimental terrain and model redraws between frames in solo matches only.");
+CONFIG(int, KT1SplitEffects).defaultValue(1).minimumValue(0).maximumValue(1).description("Separate world effects from fixed HUD paint during local 3D camera pans.");
 CONFIG(int, KT1AsyncPresent).defaultValue(0).minimumValue(0).maximumValue(9).description("Experimental Windows presentation during simulation. 0 off, 1 measure normal swaps, 2 reproject camera pans and update the software cursor, 3 add sparse pixel checks, 4 redraw the native strategic layer, 5 add pixel checks to 4, 6 replay opaque terrain and models at fixed camera, 7 add geometry diagnostics, 8 translate camera for mesh redraws, 9 add camera diagnostics.");
 
 namespace KT1::AsyncView {
@@ -103,6 +109,9 @@ struct State {
 };
 State* state = nullptr;
 int mode = 0;
+bool initialized = false;
+bool measure = false;
+bool separateEffects = false;
 float3 target = {};
 bool translating = false;
 float remaining = 0, exponent = 0;
@@ -122,7 +131,7 @@ out vec4 color;
 uniform sampler2D worldImage, depthImage, hudImage, pointerImage;
 uniform vec4 shift, inverseW;
 uniform vec2 depthRange, origin, pointerDelta;
-uniform bool softCursor;
+uniform bool softCursor, moveEffects;
 uniform int layer;
 uniform sampler2D beforeIcons, afterIcons, opaqueImage, freshScene;
 bool different(vec3 a, vec3 b) {return any(greaterThan(abs(a-b),vec3(0.5/255.0)));}
@@ -160,6 +169,27 @@ void main() {
 		vec3 overlay = layer == 3 ? texture(beforeIcons,uv).rgb : fixedColor;
 		vec3 opaque = texture(opaqueImage,uv).rgb;
 		color.rgb = different(opaque,overlay) ? overlay : texture(freshScene,uv).rgb;
+		if (moveEffects) {
+			// World was captured after particles, before the screen passes.
+			// Preserve HUD, screen effects and labels in screen coordinates.
+			// Sample only world paint from the previous camera. Uncovered pixels
+			// keep the new terrain and mesh rendering.
+			if (!different(world,overlay)) {
+				color.rgb = texture(freshScene,uv).rgb;
+				vec2 dst=uv*2.0-1.0, src=dst;
+				for (int i=0;i<2;++i) {
+					float z=texture(depthImage,src*0.5+0.5).r*depthRange.x+depthRange.y;
+					src=dst+(shift.xy-dst*shift.w)*dot(inverseW,vec4(src,z,1.0));
+				}
+				if (all(lessThan(abs(src),vec2(1.0)))) {
+					ivec2 pixel=ivec2((0.5*src+0.5)*pixels);
+					vec3 effects=texelFetch(worldImage,pixel,0).rgb;
+					if (different(effects,texelFetch(opaqueImage,pixel,0).rgb)) color.rgb=effects;
+				}
+			} else {
+				color.rgb = overlay;
+			}
+		}
 		if (layer == 4) {
 			vec2 q = uv - pointerDelta;
 			if (softCursor && all(lessThan(abs((q-origin)*pixels),vec2(96.0))) &&
@@ -391,6 +421,7 @@ void Run(State* ptr) {
 							glBindTexture(GL_TEXTURE_2D,i==7 ? scene.color : s.tex[i]);
 						}
 					}
+					glUniform1i(glGetUniformLocation(p, "moveEffects"), separateEffects && drawn && travel && advance && !f.strategic);
 					glUniform1i(glGetUniformLocation(p, "layer"), drawn ? (f.strategic ? 3 : 4) : (f.strategic ? 1 : 0));
 					glDrawArrays(GL_TRIANGLES, 0, 3);
 					if (f.strategic) {
@@ -513,7 +544,7 @@ void Run(State* ptr) {
 					break;
 				}
 				s.last = Clock::now();
-				if (s.samples.size() < 262144) s.samples.push_back({s.last, drawn ? (travel ? 'H' : 'G') : (animate ? (pan ? 'B' : 'I') : (pan ? 'P' : 'C')), serial, s.tick, age, animate ? pose : t});
+				if (measure && s.samples.size() < 262144) s.samples.push_back({s.last, drawn ? (travel ? 'H' : 'G') : (animate ? (pan ? 'B' : 'I') : (pan ? 'P' : 'C')), serial, s.tick, age, animate ? pose : t});
 				fraction = t;
 				px = cursor.x;
 				py = cursor.y;
@@ -541,12 +572,22 @@ void Run(State* ptr) {
 }
 
 void Init() {
-	mode = configHandler->GetInt("KT1AsyncPresent");
+	initialized = true;
+	const int probe = configHandler->GetInt("KT1AsyncPresent");
+	const bool solo = configHandler->GetInt("KT1LocalMotion") != 0;
+	if (!probe && !solo) return;
+	const auto setup = gameServer ? gameServer->GetClientSetup() : nullptr;
+	mode = Core::DrawHost::Presentation(probe, solo, setup && setup->isHost && gameServer->HasLocalClient(),
+		setup && setup->hostIP == "127.0.0.1", gameServer && gameServer->GetDemoReader(),
+		gameSetup ? int(gameSetup->GetPlayerStartingDataCont().size()) : 0, playerHandler.ActivePlayers());
+	measure = probe != 0;
+	separateEffects = configHandler->GetInt("KT1SplitEffects") != 0;
+	LOG("[KT1Motion] option=%d layers=%d effective=%d", int(solo), int(separateEffects), mode);
 	if (mode == 0) return;
 	state = new State;
 	State& s = *state;
 	s.epoch = s.last = Clock::now();
-	s.samples.reserve(32768);
+	if (measure) s.samples.reserve(32768);
 	LOG("[KT1Present] mode=%d", mode);
 	if (mode < 2) return;
 
@@ -619,10 +660,11 @@ void Target(const float3& pos, float remainingMs, float power,bool translation) 
 }
 
 void World(const CCamera& view, int tick) {
-	if (!state && mode == 0) {
-		static const int configured = configHandler->GetInt("KT1AsyncPresent");
-		if (!configured) return;
-		Init();
+	if (!initialized) Init();
+	// A new player joining a local session invalidates its solo presentation.
+	if (mode >= 2 && playerHandler.ActivePlayers() != 1) {
+		Shutdown();
+		initialized = true;
 	}
 	if (state) { state->tick = tick; ++state->serial; }
 	if (!state || !state->ok) return;
@@ -962,10 +1004,11 @@ void EndStep() {
 void Presented() {
 	if (!state) return;
 	state->last = Clock::now();
-	if (state->samples.size() < 262144) state->samples.push_back({state->last, 'F', state->serial, state->tick, 0.f, 0.f});
+	if (measure && state->samples.size() < 262144) state->samples.push_back({state->last, 'F', state->serial, state->tick, 0.f, 0.f});
 }
 
 void Shutdown() {
+	initialized = false;
 	if (!state) return;
 	auto& s = *state;
 	{

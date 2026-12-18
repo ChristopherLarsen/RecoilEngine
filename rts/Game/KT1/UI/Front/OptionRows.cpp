@@ -149,6 +149,13 @@ void EngineRows(std::vector<OptionRow>& rows) {
 		Video::Command(std::string("vsync ") + (v.Truthy() ? "1" : "0"));
 	};
 	rows.push_back(std::move(vsync));
+#if defined(_WIN32) && !defined(HEADLESS)
+	auto motion = Row("v_local_motion", "options.video.local_motion", Switch(), Value(false));
+	motion.get = [] { return Value(Video::Int("KT1LocalMotion", 0) != 0); };
+	motion.set = [](const Value& v) { Video::SetInt("KT1LocalMotion", v.Truthy() ? 1 : 0); };
+	motion.restart = true;
+	rows.push_back(std::move(motion));
+#endif
 	auto shadows = Row("v_shadows", "options.video.shadows", Steps(SHADOWS), Value(1));
 	shadows.show = Names(SHADOWS, 0);
 	shadows.get = [] { return Value(ShadowLevel(Video::Int("Shadows", 1), Video::Int("ShadowMapSize", SHADOW_SIZE[1]))); };
