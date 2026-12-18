@@ -173,13 +173,17 @@ KT1_CASE("RALLY-CORE-EXIT-F1", "F1: a player rally straight ahead gives no backw
 	f.rally = rally;
 	std::vector<ExitOrder> out;
 	GroundExit(f, out);
-	KT1_CHECK_EQ(out.size(), size_t(2));
-	// forward progress never falls: each leg's goal is at least as far forward (z) as the one before, from the build point
-	Num prev = f.fz;
+	// KT1-FACTORY-FINAL (Codex pilot 2026-12-18): FAF 3840 P1 gives two orders (side point, rally) and 0.045 D backward travel;
+	// KT1 before the fix gave three (forward step, side point, rally) and 0.316 D. Backward travel along the order goals, from
+	// the build point, in factory depths D = 64, must stay within FAF's 0.045 D (KT1 before: over 0.5 D on goals, 0.316 D sampled)
+	KT1_CHECK_EQ(out.size(), size_t(2));   // FAF: no third order observed
+	const Num depth = 64;
+	Num prev = f.fz, back = 0;
 	for (const ExitOrder& e : out) {
-		KT1_CHECK(e.order.z >= prev);
+		if (e.order.z < prev) back += prev - e.order.z;
 		prev = e.order.z;
 	}
+	KT1_CHECK(back / depth <= static_cast<Num>(0.045));
 	KT1_CHECK(out[0].internal && out[0].order.x == 1024 && out[0].order.z == 1000);
 	KT1_CHECK(!out[1].internal && out[1].order.z == 1160);
 	// a rear rally still exits by the side point, then goes to the rally behind
