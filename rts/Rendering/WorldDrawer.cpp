@@ -381,12 +381,8 @@ void CWorldDrawer::DrawOpaqueObjects() const
 		smoothHeightMeshDrawer->Draw(1.0f);
 	}
 
-	// not an opaque rendering, but makes sense to run after the terrain was rendered
-	{
-		SCOPED_GL_DEBUGGROUP("Draw::World::Sky");
-		const auto& sky = ISky::GetSky();
-		if (!SupComZoomLevel::Skip(SupComZoomLevel::Sky)) sky->Draw();
-	}
+	// KT1: no sky in the main view; the off-map void stays the black frame clear at every zoom (owner 2026-12-18:
+	// it was black at strategic zoom, sky-blue below it). Water reflections still draw the sky via CubeMapHandler.
 
 	{
 		SCOPED_GL_DEBUGGROUP("Draw::World::SelectedUnits");
