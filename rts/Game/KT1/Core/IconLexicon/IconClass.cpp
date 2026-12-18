@@ -34,7 +34,7 @@ bool IsDirectFire(std::string_view glyph) { return glyph == "guns" || glyph == "
 Domain DomainOf(std::string_view outline) {
 	if (outline == "square" || outline == "circle" || outline == "wall") return Domain::Build;
 	if (outline == "ship" || outline == "sub" || outline == "carrier") return Domain::Sea;
-	if (outline == "land" || outline == "hover" || outline == "amph") return Domain::Land;
+	if (outline == "land" || outline == "hover" || outline == "amph" || outline == "crest") return Domain::Land;
 	return Domain::Air;
 }
 
@@ -135,14 +135,14 @@ IconClass ClassFor(const IconDefFacts& def, const IconConfig& config) {
 	cls.command = !def.command.empty();
 	cls.domain = DomainOf(outline);
 	cls.shape = ShapeFor(outline, glyph, tier, cls.command);
-	if (def.walker && cls.shape == Shape::Diamond) cls.shape = Shape::Rect;
+	// DESIGN (ICON-03 revision): walkers share the fixed diamond; ground icons never turn, air and sea do
 	cls.tier = static_cast<uint8_t>(std::clamp(tier, 0, static_cast<int>(UINT8_MAX)));
 	cls.bars = (cls.command || tier == TIER_EXPERIMENTAL || outline == "wall") ? 0 : static_cast<uint8_t>(std::clamp(tier, 1, MAX_BARS));
 	cls.drawGroup = DrawGroupOf(def, outline, cls.domain);
 	cls.mark = glyph != "none" || cls.command;
 	cls.wall = outline == "wall";
 	cls.mobile = cls.domain != Domain::Build;
-	cls.rotates = config.sizes.rotate && cls.mobile;
+	cls.rotates = config.sizes.rotate && cls.mobile && cls.domain != Domain::Land;
 	cls.canMove = def.canMove;
 	cls.fake = def.fake;
 	cls.size = def.size >= 0.0f ? def.size : SizeOf(def.command, cls.domain, tier);

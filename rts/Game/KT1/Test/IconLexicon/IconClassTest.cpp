@@ -97,10 +97,14 @@ KT1_CASE("ICOCLS-FIELDS", "tier bars, mark, domain, draw group and size follow t
 	KT1_CHECK(ClassFor(sized, config).fake);
 }
 
-KT1_CASE("ICOCLS-ROTATE", "icons stay upright unless the size config turns rotation on, and buildings never turn") {
+KT1_CASE("ICOCLS-ROTATE", "icons stay upright unless the size config turns rotation on; ground units and buildings never turn") {
 	IconConfig config;
 	config.sizes.rotate = true;
-	KT1_CHECK(ClassFor(Def("land", "guns", "1"), config).rotates);
+	KT1_CHECK(!ClassFor(Def("land", "guns", "1"), config).rotates);
+	KT1_CHECK(!ClassFor(Def("hover", "none", "1"), config).rotates);
+	KT1_CHECK(!ClassFor(Def("crest", "star", "1"), config).rotates);
+	KT1_CHECK(ClassFor(Def("ship", "gunsIn", "1"), config).rotates);
+	KT1_CHECK(ClassFor(Def("intercept", "none", "1"), config).rotates);
 	KT1_CHECK(!ClassFor(Def("square", "bolt", "1"), config).rotates);
 }
 
@@ -128,7 +132,7 @@ KT1_CASE("ICOCLS-STEP", "a stored scale reads as its nearest step, a tie going u
 KT1_CASE("ICOCLS-BODIES", "World and minimap use filled pixels before the outline and selection") {
 	const IconConfig config;
 	const struct { const char* outline; const char* glyph; const char* tier; bool walker; int w, h, bars; } rows[] = {
-		{"land", "guns", "1", false, 11, 11, 1}, {"land", "guns", "1", true, 13, 7, 1},
+		{"land", "guns", "1", false, 11, 11, 1}, {"land", "guns", "1", true, 11, 11, 1},
 		{"square", "facLandA", "3", false, 13, 7, 3}, {"gunship", "none", "2", false, 13, 7, 2},
 		{"bomber", "none", "3", false, 15, 8, 3}, {"ship", "none", "2", false, 11, 8, 2},
 		{"sub", "none", "1", false, 11, 8, 1}, {"carrier", "deck", "3", false, 11, 8, 3},
