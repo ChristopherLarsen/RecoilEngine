@@ -1108,7 +1108,9 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 				return false;
 			if (trg.unit->IsCrashing() && !modInfo.fireAtCrashing)
 				return false;
-			if ((trg.unit->losStatus[owner->allyteam] & (LOS_INLOS | LOS_INRADAR)) == 0)
+			// KT1: a structure seen before stays a target the player chose, where it is remembered (the original's recon blip)
+			if ((trg.unit->losStatus[owner->allyteam] & (LOS_INLOS | LOS_INRADAR)) == 0
+			    && !(trg.isUserTarget && trg.unit->unitDef->IsImmobileUnit() && (trg.unit->losStatus[owner->allyteam] & LOS_PREVLOS) != 0))
 				return false;
 			if (!trg.isUserTarget && trg.unit->IsNeutral() && owner->fireState < FIRESTATE_FIREATNEUTRAL)
 				return false;
