@@ -8,7 +8,8 @@
 #include <cmath>
 #include <cstddef>
 
-namespace KT1namespace {
+namespace KT1::Core::UnitBars {
+namespace {
 
 constexpr float TEXT_EPS = 1e-6f;   // DESIGN (the Lua's): math.ceil(sd - 1e-6)
 constexpr float HALF = 0.5f;        // PARITY:BAR-ROW the bar is centred on the anchor
@@ -69,10 +70,6 @@ int ExtraRows(const BarConfig& c, const BarUnitFacts& u, Row (&rows)[MAX_ROWS - 
 		if (third.fraction > 0.0f) rows[n++] = third;
 	}
 	return n;
-}
-
-} // namespace
-;
 }
 
 } // namespace
