@@ -110,6 +110,10 @@ bool ShowsBars(const IconLexicon::HudOptions& options, const BarUnitFacts& unit)
 	return Allowed(options, unit) && HealthStack(unit);
 }
 
+float SiteTrackWidth(const BarConfig& c, float uiScale, float projected) {
+	return Round(std::max(c.site_width[0] * uiScale, std::min(c.site_width[1] * uiScale, projected)));
+}
+
 bool UnderCap(const BarState& state, const BarConfig& config, const BarUnitFacts& unit) {
 	return state.drawn < config.max_bars || unit.selected || unit.hovered;
 }
@@ -126,6 +130,19 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 	const float H = std::max(c.height[1], Round(c.height[0] * ks));
 	const float h2 = std::max(c.thin_height[1], Round(c.thin_height[0] * ks));
 	const float x = Round(u.screen[0] - W * HALF), y = Round(u.screen[1]);
+	const bool site = building && u.siteWidth > 0.0f;
+	if (show && site) {   // first-minute 4: the build track as its own row above the health bar, ticked, in the site hue
+		const float sw = SiteTrackWidth(c, o.uiScale, u.siteWidth);
+		const float sh = std::max(c.thin_height[1], Round(c.site_height * ks));
+		const float sx = Round(u.screen[0] - sw * HALF), sy = y + H + c.gap + c.border;
+		Bar(s, c, sx, sy, sw, sh, u.buildProgress, c.site_fill, a);
+		const float black[3] = {0.0f, 0.0f, 0.0f};
+		const int ticks = static_cast<int>(c.site_ticks);
+		for (int i = 1; i < ticks; ++i) {
+			const float tx = Round(sx + sw * static_cast<float>(i) / static_cast<float>(ticks));
+			Rect(s, tx, sy, tx + 1.0f, sy + sh, black, c.background_alpha * a);
+		}
+	}
 	if (show) {
 		s.healthShown.push_back(u.id);
 		const float f = u.health / u.maxHealth;
@@ -149,7 +166,8 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 			Bar(s, c, x, yy, W, h2, 1.0f, HealthColour(c, o, StoreBand(u.store)), a);
 			yy = yy - h2 - c.gap;
 		}
-		if (building || u.upgrading)     // progress beside the health bar
+		if (site) {}                     // the site track above carries the build progress
+		else if (building || u.upgrading)     // progress beside the health bar
 			Bar(s, c, x, yy, W, h2, building ? u.buildProgress : u.upgradeProgress, c.progress, a);
 		else if (u.allied && u.work >= 0.0f)
 			Bar(s, c, x, yy, W, h2, u.work, c.progress, a);

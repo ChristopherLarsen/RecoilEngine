@@ -50,6 +50,11 @@ struct BarConfig {
 	float fuel_low[3] = {0.95f, 0.35f, 0.2f}; // PLACEHOLDER
 	float fuel_low_fraction = 0.19f;          // DESIGN (2026-11-10): where a def sets none (spc_fuel_low_fraction)
 	float progress[3] = {0.92f, 0.86f, 0.7f}; // PLACEHOLDER
+	// first-minute 4: a structure site's build track, its own row above the health bar, sized to the projected footprint
+	float site_width[2] = {36.0f, 140.0f};    // DESIGN: min and max px at 100 % UI
+	float site_height = 4.0f;                 // DESIGN: px at 100 % UI (thin_height's minimum below)
+	float site_ticks = 4.0f;                  // DESIGN: quarter ticks on the track (a treatment the health bar lacks)
+	float site_fill[3] = {0.45f, 0.82f, 1.0f};    // DESIGN: pale cyan, the reveal seam's hue, unlike any health band
 	float veterancy[3] = {0.95f, 0.85f, 0.3f};    // PLACEHOLDER
 	float countdown[3] = {1.0f, 0.35f, 0.25f};    // PLACEHOLDER
 	template<class S> void Describe(S& s) {
@@ -87,6 +92,10 @@ struct BarConfig {
 		s.Field("fuel_low", fuel_low);
 		s.Field("fuel_low_fraction", fuel_low_fraction);
 		s.Field("progress", progress);
+		s.Field("site_width", site_width);
+		s.Field("site_height", site_height);
+		s.Field("site_ticks", site_ticks);
+		s.Field("site_fill", site_fill);
 		s.Field("veterancy", veterancy);
 		s.Field("countdown", countdown);
 	}
@@ -141,6 +150,7 @@ struct BarUnitFacts {
 	float reload = 1.0f;               // 0..1 of its reload done
 	float screen[3] = {0.0f, 0.0f, 0.0f};   // the point above the unit: view px x, y, depth
 	float cameraDistance = 0.0f;
+	float siteWidth = 0.0f;            // a structure: its footprint's projected width, view px; 0: not a site
 };
 
 enum class HealthBand : uint8_t { Healthy, Damaged, Critical };
@@ -192,6 +202,8 @@ void VisitUntilCap(const BarState& state, const BarConfig& config, const std::ve
 	}
 }
 
+// a site's build track width: the projected footprint clamped to site_width (scaled by uiScale)
+float SiteTrackWidth(const BarConfig& config, float uiScale, float projected);
 // appends the unit's rectangles and countdown in the widget's order
 void AddUnitBars(BarState& state, const BarConfig& config, const IconLexicon::HudOptions& options, const BarUnitFacts& unit);
 
