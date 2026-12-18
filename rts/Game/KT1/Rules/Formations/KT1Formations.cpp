@@ -408,6 +408,7 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 	cx /= static_cast<float>(members.size());
 	cz /= static_cast<float>(members.size());
 	std::vector<F::Slot> slots;
+	auto& centres = Core::OrderGeom::FormationCentres::Shared();   // UI-153 R27: the group's patrol legs draw as one line
 	for (const F::Member& m : members) {
 		CUnit* u = Doors::Unit(m.id);
 		if (u == nullptr) continue;
@@ -416,11 +417,13 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 		const bool hasPatrol = o.shift && std::any_of(q.begin(), q.end(), [](const Command& c) { return c.GetID() == CMD_PATROL; });
 		bool started = false;
 		if (!hasPatrol) {   // R16: the start, here shared by the group
+			centres.Note(m.id, cx, cz, cx, cz, o.shift);
 			Give(*u, CMD_PATROL, {cx, Height(cx, cz), cz}, o.shift ? SHIFT_KEY : 0);
 			started = true;
 			u = Doors::Unit(m.id);
 			if (u == nullptr) continue;
 		}
+		centres.Note(m.id, static_cast<float>(o.x), static_cast<float>(o.z), static_cast<float>(o.x), static_cast<float>(o.z), o.shift || started);
 		Give(*u, CMD_PATROL, {o.x, Height(o.x, o.z), o.z}, (o.shift || started) ? SHIFT_KEY : 0);
 		F::Slot s;
 		s.id = m.id;
