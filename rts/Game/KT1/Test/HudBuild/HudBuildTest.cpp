@@ -356,6 +356,32 @@ KT1_CASE("HUD-BUILD-CARD-DETAIL", "18-144: authored text and builder-only values
 	c.mode = "limited";
 	KT1_CHECK(Card(d, c).find("fallback") == std::string::npos && Card(d, c).find("Abilities") == std::string::npos);
 }
+// the card shows the sim's step count (item 16): generator 125 / 10 = 375 steps nominal, 376 with the float residue
+KT1_CASE("HUD-BUILD-CARD-SIMTIME", "the card shows the sim step count and separate production, upkeep, adjacency and upgrade lines") {
+	KT1_CHECK(BuildStepCount(125.0f, 10.0f, 30) == 376);
+	KT1_CHECK(StepTime(376, 30) == "0:12.5");
+	KT1_CHECK(BuildStepCount(300.0f, 10.0f, 30) == 901 && StepTime(901, 30) == "0:30");
+	KT1_CHECK(BuildStepCount(60.0f, 10.0f, 30) == 180 && StepTime(180, 30) == "0:06");
+	HK::Def d;
+	d.title = "Generator";
+	d.buildTime = 125;
+	d.metalCost = 75;
+	d.energyCost = 750;
+	d.params["eco_production_energy"] = "20";
+	d.params["adj_upkeep_energy"] = "0.0625,0.03125,0.0208,0.01563,0.0125";
+	d.params["eco_upgrade_to"] = "t2";
+	CardContext c;
+	c.builder = true;
+	c.buildSpeed = 10;
+	c.stepsPerSecond = 30;
+	c.upgradeTitle = "Big Generator";
+	const auto rml = Card(d, c);
+	KT1_CHECK(rml.find("Build time 0:12.5") != std::string::npos);
+	KT1_CHECK(rml.find("Produces Power +20/s") != std::string::npos);
+	KT1_CHECK(rml.find("Neighbours: power upkeep -6.3% - 1.3%") != std::string::npos);
+	KT1_CHECK(rml.find("Upgrades to Big Generator") != std::string::npos);
+	KT1_CHECK(rml.find("Hazard") == std::string::npos && rml.find("Upkeep") == std::string::npos);
+}
 KT1_CASE("HUD-BUILD-UPGRADE-CARD", "18-145: absolute range and build rate, added damage, reload multiplier and removal mode") {
 	UpgradeEffects effects;
 	effects.Change("gun damage", 125);
