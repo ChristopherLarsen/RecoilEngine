@@ -32,17 +32,6 @@ public:
 		if (v.size() >= MAX_LEGS) v.erase(v.begin());
 		v.push_back({sx, sz, cx, cz});
 	}
-	// UI-153 R27 probe: the unit's noted slot point nearest (x, z); false when the unit has none
-	bool Nearest(int unit, float x, float z, float& sx, float& sz) const {
-		const auto it = legs.find(unit);
-		if (it == legs.end() || it->second.empty()) return false;
-		float best = -1.0f;
-		for (const Leg& l : it->second) {
-			const float d = std::fabs(l.sx - x) + std::fabs(l.sz - z);
-			if (best < 0.0f || d < best) { best = d; sx = l.sx; sz = l.sz; }
-		}
-		return true;
-	}
 	void Forget(int unit) { legs.erase(unit); }
 	void Clear() { legs.clear(); }
 	size_t Units() const { return legs.size(); }
