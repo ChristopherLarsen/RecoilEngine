@@ -333,6 +333,7 @@ private:
 	float3 coverCross;
 	bool coverCrossOk = false;
 	bool coverHolding = false;
+	int coverRecheckFrame = -1;   // L20180: the last frame a goal not covered at the order was looked at again
 	float3 scDetourGoal;
 	int scDetourSide = 0;
 	float3 scDetourNear;
