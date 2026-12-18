@@ -65,6 +65,8 @@ public:
 	void KeepPointingTo(float3 pos, float distance, bool aggressive) override;
 	// RECHECK 04-008 #2: arrival tolerance, PARITY: CAiSteeringImpl ai_SteeringAirTolerance 4.0 elmos (Hover's 64 elmos stopped far short)
 	float GetGoalRadius(float s = 0.0f) const override { return 4.0f; }
+	// KT1-WRAP-1414 (L20208 air): through a queued travel point, reached within a second of top speed (PARITY: AtTarget)
+	bool IsAtGoal() const override;
 
 	/// Lua (Spring.MoveCtrl.SetGunshipMoveTypeData): supcomRise90 (winged: seconds to 90 % of the top speed),
 	/// supcomSpeedResponse (hovering: speed response per second) and supcomClimbRate (elmos per second), so the game

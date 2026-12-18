@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/AirMove/HoverBank.h"
 #include "Game/KT1/Core/AirMove/IdleLanding.h"
 #include "Game/KT1/Core/AirMove/WingedTakeoff.h"
+#include "Game/KT1/Core/AirMove/PassThrough.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace AM = KT1::Core::AirMove;
@@ -132,4 +133,15 @@ KT1_CASE("AIRMOVE-DAMPING-LEN", "MOV-012 v7: the goal distance (elmos) is held t
 	const float farLen = AM::DesiredLen(500.0f, topSpeed, 30.0f);
 	KT1_CHECK(farLen == formationTop);
 	KT1_CHECK(AM::DampingFactor(farLen, formationTop, 1.05f, 2.1f, false) == 1.05f);
+}
+
+KT1_CASE("AIR-PATROL-PASS-THROUGH", "a winged plane reaches a queued point within a second of top speed (L20208 air)") {
+	using namespace KT1::Core::AirMove;
+	// DESIGN: the L20208 scout passed B at 41.45 elmos flying about 150 elmos a second; base tolerance 4
+	KT1_CHECK(PassedPoint(41.45f, 4.0f, true, true, 150.0f));
+	KT1_CHECK(!PassedPoint(41.45f, 4.0f, false, true, 150.0f));        // a final goal keeps 4
+	KT1_CHECK(!PassedPoint(41.45f, 4.0f, true, false, 150.0f));        // hovering: a quarter, 37.5
+	KT1_CHECK(PassedPoint(37.0f, 4.0f, true, false, 150.0f));
+	KT1_CHECK(PassedPoint(3.0f, 4.0f, false, true, 0.0f));
+	KT1_CHECK(!PassedPoint(151.0f, 4.0f, true, true, 150.0f));
 }

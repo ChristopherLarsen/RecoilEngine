@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/AirMove/AirDamping.h" // KT1 hook: AirMove (MOV-012 v7 speed damping)
 #include "Game/KT1/Core/AirMove/HoverBank.h" // KT1 hook: AirMove (03-065)
 #include "Game/KT1/Core/AirMove/IdleLanding.h" // KT1 hook: AirMove (03-013)
+#include "Game/KT1/Core/AirMove/PassThrough.h" // KT1 hook: AirMove (KT1-WRAP-1414 air Patrol)
 #include "Game/KT1/Core/AirMove/WingedTakeoff.h" // KT1 hook: AirMove (MOV-013 v4)
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "SupComAirMoveType.h"
@@ -1214,4 +1215,15 @@ bool CSupComAirMoveType::AirPassThrough(const CUnit* owner, const CUnit* other)
 		return air && air->aircraftState != AIRCRAFT_LANDED && air->aircraftState != AIRCRAFT_CRASHING;
 	};
 	return flying(owner) || flying(other);
+}
+
+// KT1-WRAP-1414 (L20208 air): a queued travel point is passed within one second of top speed (a quarter when not
+// winged); the final goal keeps GetGoalRadius. PARITY: CUnitMotion::AtTarget with mAlwaysUseTopSpeed.
+bool CSupComAirMoveType::IsAtGoal() const
+{
+	const CCommandAI* cai = owner->commandAI;
+	if (cai == nullptr || !KT1::Core::Move::SpeedThrough(cai->commandQue))
+		return false;
+	const float dist = owner->pos.distance2D(goalPos);
+	return KT1::Core::AirMove::PassedPoint(dist, GetGoalRadius(), true, winged, maxSpeed * GAME_SPEED);
 }
