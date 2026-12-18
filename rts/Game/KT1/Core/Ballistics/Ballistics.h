@@ -361,6 +361,99 @@ inline void TrackStep(const Trig& trig, Vec& pos, Vec& vel, Vec& fwd, const Vec&
 	pos = Add(pos, vel);
 }
 
+// ---- lost target (PARITY:BAL-LOST) -------------------------------------------------------------------------------
+// At launch a tracking shot keeps steering at its last aim after losing the target only when that target was not in
+// the air or under water (a land or surface target). When the target goes: tracking switches off once (the lost-target
+// event) and, without the latch, the shot stops steering for good and flies on ballistically.
+struct TrackState { bool tracking = true; bool keepLastAim = false; Vec lastAim; };
+inline bool KeepLastAimAtLaunch(bool targetAirOrSub) { return !targetAirOrSub; }
+// Returns whether the shot steers this step, and the aim to steer at. lostEvent is set on the step tracking stops.
+inline bool TrackAim(TrackState& st, bool hasTarget, const Vec& targetAim, Vec& aim, bool& lostEvent) {
+	lostEvent = false;
+	if (hasTarget) {
+		st.lastAim = targetAim;
+	} else {
+		if (st.tracking) { st.tracking = false; lostEvent = true; }
+		if (!st.keepLastAim) return false;
+	}
+	aim = st.lastAim;
+	return true;
+}
+
+// ---- underwater shots (PARITY:BAL-WATER) -------------------------------------------------------------------------
+// Shots that must stay under water (torpedoes): the aim is held 0.25 below the surface; after the move the shot is
+// held 0.01 below it; a steer behind the nose loses its vertical part; a nose pointing up that would reach the surface
+// within one unit of travel has its rise scaled down to just reach it. NaN compares clamp, as in the original.
+constexpr float WATER_AIM_DEPTH = 0.25f;   // PARITY:BAL-WATER
+constexpr float WATER_POS_DEPTH = 0.01f;   // PARITY:BAL-WATER
+inline float ClampAimUnderwater(float aimY, float water) {
+	const float c = water - WATER_AIM_DEPTH;
+	return (c > aimY) ? aimY : c;
+}
+inline float ClampPosUnderwater(float posY, float water) {
+	const float c = water - WATER_POS_DEPTH;
+	return (c > posY) ? posY : c;
+}
+inline Vec SteerUnderwater(Vec steer, const Vec& fwd) {
+	if (0 > fwd.x * steer.x + fwd.y * steer.y + fwd.z * steer.z) steer.y = 0;
+	return steer;
+}
+inline Vec FlattenNoseUnderwater(const Vec& fwd, float posY, float water) {
+	if (!(fwd.y > 0)) return fwd;
+	const float t = (water - posY) / fwd.y;
+	if (!(t < 1)) return fwd;
+	const Vec c{fwd.x, fwd.y * t, fwd.z};
+	const float l2 = c.x * c.x + c.y * c.y + c.z * c.z;
+	if (1e-6f > l2) return fwd;   // degenerate: keep the nose (the original turns to its up axis; not reachable here)
+	const float l = std::sqrt(l2);
+	return Vec{c.x / l, c.y / l, c.z / l};
+}
+
+// ---- zig-zag (PARITY:BAL-ZIGZAG) -------------------------------------------------------------------------------
+// With a max zig-zag above zero and a frequency above zero, the shot re-rolls a random offset, each axis uniform in
+// [-max, max], every frequency seconds floored to whole 0.1 s ticks (3 of our steps each). It then steers at a point
+// one top-speed length (units per second) ahead along the steer direction plus the offset scaled by min(distance to
+// aim / max, 1). That point's height may not go below min(its base height, ground + 0.5), nor, for shots not held under
+// water, below min(base height, water + 0.5).
+constexpr float ZIGZAG_FLOOR_CLEAR = 0.5f;   // PARITY:BAL-ZIGZAG
+inline int ZigZagPeriodSteps(float seconds) {   // floor(seconds * 10) original ticks, 3 steps per tick
+	const float scaled = seconds * 10.0f;
+	int t = static_cast<int>(scaled);
+	if (static_cast<float>(t) > scaled) --t;
+	return t * 3;
+}
+struct ZigZagState { int nextStep = 0; Vec offset; };
+// rand(lo, hi) is the synced random stream. Returns the new steer vector (from pos).
+template <class Rand>
+inline Vec ZigZagSteer(ZigZagState& zz, int step, Rand&& rand, const Vec& pos, const Vec& aim, Vec steer, float maxZig,
+		float freqSeconds, float topSpeed, float ground, float water, bool stayUnderwater) {
+	if (!(maxZig > 0) || !(freqSeconds > 0)) return steer;
+	if (zz.nextStep <= step) {
+		zz.offset.x = rand(-maxZig, maxZig);
+		zz.offset.y = rand(-maxZig, maxZig);
+		zz.offset.z = rand(-maxZig, maxZig);
+		zz.nextStep = step + ZigZagPeriodSteps(freqSeconds);
+	}
+	const float dx = aim.x - pos.x, dy = aim.y - pos.y, dz = aim.z - pos.z;
+	float blend = std::sqrt(dx * dx + dz * dz + dy * dy) / maxZig;
+	if (blend >= 1) blend = 1;
+	const float sl = std::sqrt(steer.x * steer.x + steer.y * steer.y + steer.z * steer.z);
+	const Vec d = sl > 0 ? Vec{steer.x / sl, steer.y / sl, steer.z / sl} : Vec{};
+	const float jx = pos.x + d.x * topSpeed + zz.offset.x * blend;
+	const float jz = pos.z + d.z * topSpeed + zz.offset.z * blend;
+	const float base = pos.y + d.y * topSpeed;
+	float jy = base + zz.offset.y * blend;
+	const float g = ground + ZIGZAG_FLOOR_CLEAR;
+	const float gb = (base > g) ? g : base;
+	if (jy < gb) jy = gb;
+	if (!stayUnderwater) {
+		const float w = water + ZIGZAG_FLOOR_CLEAR;
+		const float wb = (base > w) ? w : base;
+		if (jy < wb) jy = wb;
+	}
+	return Vec{jx - pos.x, jy - pos.y, jz - pos.z};
+}
+
 } // namespace KT1::Core::Ballistics
 
 #endif // KT1_CORE_BALLISTICS_BALLISTICS_H

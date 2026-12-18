@@ -130,3 +130,45 @@ KT1_CASE("BAL-TRACK", "closed-form intercept at top speed; turning is limited pe
 	const Vec lp = LeadPoint(Vec{0, 0, 0}, Vec{10, 0, 0}, Vec{0, 0, 1}, 2);   // two passes, both from the aim point
 	KT1_CHECK(std::fabs(lp.x - 10) < 1e-5f && std::fabs(lp.z - 5.59017f) < 1e-4f);
 }
+
+KT1_CASE("BAL-LOST", "a shot at a land target keeps its last aim; at an air or sub target it stops steering") {
+	TrackState land; land.keepLastAim = KeepLastAimAtLaunch(false);
+	TrackState air;  air.keepLastAim = KeepLastAimAtLaunch(true);
+	Vec aim; bool lost = false;
+	KT1_CHECK(TrackAim(land, true, Vec{5, 0, 5}, aim, lost) && !lost);
+	KT1_CHECK(TrackAim(land, false, Vec{}, aim, lost) && lost && aim.x == 5 && !land.tracking);
+	KT1_CHECK(TrackAim(land, false, Vec{}, aim, lost) && !lost);   // event fires once
+	KT1_CHECK(TrackAim(air, true, Vec{5, 0, 5}, aim, lost));
+	KT1_CHECK(!TrackAim(air, false, Vec{}, aim, lost) && lost);
+}
+
+KT1_CASE("BAL-WATER", "underwater shots: aim 0.25 and body 0.01 below the surface; steer and nose clipped") {
+	KT1_CHECK(std::fabs(ClampAimUnderwater(3, 0) + 0.25f) < 1e-6f && ClampAimUnderwater(-4, 0) == -4);
+	KT1_CHECK(std::fabs(ClampPosUnderwater(1, 0) + 0.01f) < 1e-6f && ClampPosUnderwater(-2, 0) == -2);
+	KT1_CHECK(std::fabs(ClampAimUnderwater(NAN, 0) + 0.25f) < 1e-6f);
+	KT1_CHECK(SteerUnderwater(Vec{-1, 3, 0}, Vec{1, 0, 0}).y == 0 && SteerUnderwater(Vec{1, 3, 0}, Vec{1, 0, 0}).y == 3);
+	const float r = std::sqrt(0.5f);
+	const Vec n = FlattenNoseUnderwater(Vec{r, r, 0}, -0.5f, 0);   // t = 0.5/r < 1: rise scaled by t
+	KT1_CHECK(std::fabs(n.y / n.x - 0.5f / r) < 1e-5f);
+	KT1_CHECK(FlattenNoseUnderwater(Vec{r, r, 0}, -5, 0).y == r);   // surface too far: unchanged
+}
+
+KT1_CASE("BAL-ZIGZAG", "zig-zag re-rolls every floor(freq*10) ticks and blends by distance over max") {
+	KT1_CHECK(ZigZagPeriodSteps(0.25f) == 6 && ZigZagPeriodSteps(1.0f) == 30 && ZigZagPeriodSteps(0.05f) == 0);
+	ZigZagState zz; int rolls = 0;
+	auto rnd = [&](float, float hi) { ++rolls; return hi; };   // always the top of the range
+	Vec st = ZigZagSteer(zz, 0, rnd, Vec{0, 10, 0}, Vec{100, 10, 0}, Vec{100, 0, 0}, 2, 0.5f, 4, 0, -100, false);
+	KT1_CHECK(rolls == 3 && zz.nextStep == 15);
+	KT1_CHECK(std::fabs(st.x - 6) < 1e-5f && std::fabs(st.y - 2) < 1e-5f && std::fabs(st.z - 2) < 1e-5f);
+	ZigZagSteer(zz, 14, rnd, Vec{0, 10, 0}, Vec{100, 10, 0}, Vec{100, 0, 0}, 2, 0.5f, 4, 0, -100, false);
+	KT1_CHECK(rolls == 3);   // not yet due
+	// near the aim (distance 1, max 2): half the offset
+	st = ZigZagSteer(zz, 14, rnd, Vec{0, 10, 0}, Vec{1, 10, 0}, Vec{1, 0, 0}, 2, 0.5f, 4, 0, -100, false);
+	KT1_CHECK(std::fabs(st.x - 5) < 1e-5f && std::fabs(st.z - 1) < 1e-5f);
+	// a negative offset may not push the point below the ground + 0.5
+	ZigZagState low; auto rlo = [](float lo, float) { return lo; };
+	st = ZigZagSteer(low, 0, rlo, Vec{0, 1, 0}, Vec{100, 1, 0}, Vec{100, 0, 0}, 2, 0.5f, 4, 0, -100, false);
+	KT1_CHECK(std::fabs(st.y - (-0.5f)) < 1e-5f);   // base 1 > ground 0.5: floor 0.5, from y 1
+	KT1_CHECK(ZigZagSteer(low, 0, rlo, Vec{}, Vec{1, 0, 0}, Vec{1, 0, 0}, 0, 0.5f, 4, 0, 0, false).x == 1);   // off
+}
+
