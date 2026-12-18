@@ -16,6 +16,7 @@
 #include "AutohostInterface.h"
 
 #include "Game/ClientSetup.h"
+#include "Game/KT1/Core/DrawHost/LocalLead.h"
 #include "Game/GameSetup.h"
 
 #include "Game/Action.h"
@@ -2896,6 +2897,18 @@ void CGameServer::CreateNewFrame(bool fromServerThread, bool fixedFrameTime)
 			const unsigned int maxNewFrames = mix(curSimRate * 1.0f, 0.0f, simFrameMixRatio); // (fps + (0 - fps) * a)
 
 			numNewFrames = std::min(numNewFrames, maxNewFrames);
+
+			if (normalFrame && curSpeedCtrl == 2 && players.size() == 1 && !demoReader) {
+				const int completed = localCompletion.load(std::memory_order_relaxed);
+				const unsigned limited = KT1::Core::DrawHost::LimitLocalLead(numNewFrames, serverFrameNum, completed);
+				if (limited < numNewFrames) {
+					static bool logged = false;
+					if (!logged) LOG("[KT1Lead] engaged at %d completed=%d", serverFrameNum, completed);
+					logged = true;
+					// Elapsed time has already been charged above. No ticks are skipped.
+					numNewFrames = limited;
+				}
+			}
 
 			if (logDebugMessages) {
 				LOG_L(

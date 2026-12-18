@@ -279,6 +279,18 @@ void CGame::ClientReadNet()
 	const bool haveServerDemo = (gameServer != nullptr && gameServer->GetDemoReader() != nullptr);
 	const bool haveClientDemo = (clientNet->GetDemoRecorder() != nullptr);
 
+	const auto mayYield = [&]() {
+		const auto setup = gameServer->GetClientSetup();
+		const bool local = gameServer->HasLocalClient() && setup && setup->isHost && setup->hostIP == "127.0.0.1";
+		return KT1::Core::DrawHost::YieldForDraw(speedControl, gameSetup->GetPlayerStartingDataCont().size(),
+			playerHandler.ActivePlayers(), local, haveServerDemo, gu->spectating, gs->paused,
+			skipping, KT1::AsyncView::HasGeometry());
+	};
+	const auto publish = [&]() {
+		if ((KT1::Patrol::mode & 12) == 12 && gameServer)
+			gameServer->PublishLocalCompletion(mayYield() ? gs->frameNum : -1);
+	};
+	publish();
 	const int tickOnEntry = gs->frameNum;
 	// now really process the messages
 	while (true) {
@@ -316,11 +328,7 @@ void CGame::ClientReadNet()
 			if ((KT1::Patrol::mode & 4) && gs->frameNum != tickOnEntry && gameServer && peekPacket
 				&& (peekPacket->data[0] == NETMSG_NEWFRAME || peekPacket->data[0] == NETMSG_KEYFRAME)) {
 				// Leave this packet in place. Consume earlier non-frame messages normally.
-				const auto setup = gameServer->GetClientSetup();
-				const bool local = gameServer->HasLocalClient() && setup && setup->isHost && setup->hostIP == "127.0.0.1";
-				if (KT1::Core::DrawHost::YieldForDraw(speedControl, gameSetup->GetPlayerStartingDataCont().size(),
-					playerHandler.ActivePlayers(), local, haveServerDemo, gu->spectating, gs->paused,
-					skipping, KT1::AsyncView::HasGeometry())) {
+				if (mayYield()) {
 					static bool logged = false;
 					if (!logged) LOG("[KT1Limit] engaged at %d", gs->frameNum);
 					logged = true;
@@ -649,6 +657,7 @@ void CGame::ClientReadNet()
 				lastSimFrameNetPacketTime = spring_gettime();
 
 				SimFrame();
+				publish();
 
 				// Diagnostic only. Do not use GetNumQueuedSimFrameMessages here, it removes pings.
 				if (KT1::StepCosts::trace && gameServer && speedControl == 2 && gs->frameNum % 30 == 0) {

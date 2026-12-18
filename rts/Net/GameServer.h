@@ -100,6 +100,8 @@ public:
 	bool PreSimFrame() const { return (serverFrameNum == -1); }
 	bool HasStarted() const { return gameHasStarted; }
 	bool HasGameID() const { return generatedGameID; }
+	// Solo 3D pacing probe. The server never dereferences client or renderer state.
+	void PublishLocalCompletion(int frame) { localCompletion.store(frame, std::memory_order_relaxed); }
 	bool HasLocalClient() const { return (localClientNumber != -1u); }
 	/// Is the server still running?
 	bool HasFinished() const;
@@ -321,6 +323,7 @@ private:
 
 	mutable spring::recursive_mutex gameServerMutex;
 
+	std::atomic<int> localCompletion{-1};
 	std::atomic<bool> gameHasStarted{false};
 	std::atomic<bool> generatedGameID{false};
 	std::atomic<bool> reloadingServer{false};

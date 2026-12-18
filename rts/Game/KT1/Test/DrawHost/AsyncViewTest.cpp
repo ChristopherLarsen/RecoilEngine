@@ -2,6 +2,19 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/DrawHost/Pan.h"
 #include <limits>
+#include "Game/KT1/Core/DrawHost/LocalLead.h"
+
+KT1_CASE("ASYNCVIEW-LEAD", "allow the current step and one lookahead without replaying debt") {
+	using KT1::Core::DrawHost::LimitLocalLead;
+	for (unsigned n=0; n<64; ++n) {
+		KT1_CHECK(LimitLocalLead(n, 100, -1) == n);
+		KT1_CHECK(LimitLocalLead(n, 99, 100) == n);
+		for (int lag=0; lag<64; ++lag) {
+			const unsigned admit = LimitLocalLead(n, 100+lag, 100);
+			KT1_CHECK(admit == std::min(n, unsigned(std::max(0, 2-lag))));
+		}
+	}
+}
 
 KT1_CASE("ASYNCVIEW-PAN", "presentation evaluates only the requested camera transition, without extrapolation") {
 	using KT1::Core::DrawHost::PanFraction;
