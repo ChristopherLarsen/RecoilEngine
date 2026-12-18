@@ -510,3 +510,28 @@ void StoredLayout(KT1::Test::Case& testCase, int layout) {
 KT1_CASE("ORD-014-R5-STORED-LAYOUT", "stored aircraft pay through the carrier with the live ids, a full table and the slot swap: carrier before, after, last") {
 	for (int layout = 0; layout < 3; ++layout) StoredLayout(testCase, layout);
 }
+
+KT1_CASE("X1-CAPTURE-BASE", "a captured veteran's successor keeps the old unit's level-0 health, not one with its upgrade health folded in") {
+	Fixture f;
+	f.Add(1, TANK, 0);                                                           // control: never captured
+	f.Add(2, TANK, 0);                                                           // the veteran to capture
+	for (const int32_t u : {1, 2}) {
+		Credit(f.state, f.cx, u, 200, f.world);                                  // level 1: 110 max
+		f.world.units[u].maxHp += 50;                                            // an upgrade's additive health (AbilitiesUpgrades R1)
+		f.world.units[u].hp = 80;
+	}
+	KT1_CHECK_EQ(Level(f, 2), 1);
+	const float oldMax = f.world.units[2].maxHp;                                 // 160
+	const float base = CapturedBase(f.state, f.cx, 2, oldMax, 1);
+	KT1_CHECK(std::fabs(base - 100.0f) < 1e-4f);                                 // the stored base, not 160 / 1.1
+	f.Add(3, TANK, 1);                                                           // the successor: new id, new team
+	f.world.units[3].maxHp = oldMax;                                             // WalkCapture's CaptureCarry
+	f.world.units[3].hp = 80;
+	Carry(f.state, 3, true, Xp(f, 2), 1);
+	SetBase(f.state, f.cx, 3, base, f.world);
+	Credit(f.state, f.cx, 1, 200, f.world);                                      // both reach level 2
+	Credit(f.state, f.cx, 3, 200, f.world);
+	KT1_CHECK_EQ(Level(f, 3), Level(f, 1));
+	KT1_CHECK(std::fabs(f.world.units[3].maxHp - f.world.units[1].maxHp) < 1e-4f);   // same as the unit left uncaptured
+	KT1_CHECK(std::fabs(CapturedBase(f.state, f.cx, 99, 165.0f, 1) - 150.0f) < 1e-4f);   // nothing stored: the old derivation
+}

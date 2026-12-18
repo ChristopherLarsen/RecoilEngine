@@ -144,6 +144,7 @@ void EcoFrame::Pause(const CB::Pending& p) {
 			carried.level = Veterancy::Level(p.a);
 			carried.hasXp = Veterancy::Xp(p.a, carried.xp);
 			carried.maxHealth = u != nullptr ? u->maxHealth : 0;
+			carried.base = Veterancy::CapturedBase(p.a, carried.maxHealth, carried.level);   // X1: before the old unit goes
 			carried.silo = SiloApi::Store(p.a);   // port 10-038: missiles and shield charge survive capture
 			carried.siloProg = SiloApi::Progress(p.a);
 			carried.shield = ShieldsApi::Fraction(p.a);
@@ -162,7 +163,7 @@ void EcoFrame::Pause(const CB::Pending& p) {
 			carried.upgrades.reset();
 			if (CUnit* u = carrying ? Doors::Unit(p.b) : nullptr; u != nullptr && Veterancy::Active() && (carried.level > 0 || carried.hasXp)) {
 				Veterancy::Carry(p.b, carried.hasXp, carried.xp, carried.level);   // VET-001/002: level and experience carry over
-				Veterancy::SetBase(p.b, carried.maxHealth / (1 + static_cast<float>(carried.level) * config.healthStep));
+				Veterancy::SetBase(p.b, carried.base);   // X1: the old unit's own base, not one with its upgrade health folded in
 				Doors::Param(*u, "vet_level", static_cast<float>(carried.level), Doors::INLOS);
 				if (carried.hasXp) Doors::Param(*u, "vet_xp", carried.xp, Doors::INLOS);
 			}

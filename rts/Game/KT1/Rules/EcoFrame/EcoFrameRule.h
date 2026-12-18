@@ -112,7 +112,7 @@ private:
 	struct {
 		int level = 0;
 		bool hasXp = false;
-		float xp = 0, maxHealth = 0, silo = -1, siloProg = 0, shield = 1, fuel = -1;
+		float xp = 0, maxHealth = 0, base = 0, silo = -1, siloProg = 0, shield = 1, fuel = -1;
 		std::optional<bool> shieldOn;
 		std::optional<Core::Abilities::CarriedUpgrades> upgrades;
 	} carried;   // a captured unit's, within the call

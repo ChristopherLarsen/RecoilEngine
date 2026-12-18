@@ -17,6 +17,8 @@ void Credit(int32_t unit, float mass);              // REQ VET-001 R1, VET-002 R
 bool Xp(int32_t unit, float& xp);                   // false: none set
 void Carry(int32_t unit, bool hasXp, float xp, int32_t level);   // a captured unit's go on to the new one
 void SetBase(int32_t unit, float health);           // the health at level 0
+// X1: the level-0 health to carry to a captured unit's successor (its stored base, else maxHealth over the level's factor)
+float CapturedBase(int32_t unit, float maxHealth, int32_t level);
 // REQ ORD-014 R5: before a falling transport's cargo goes
 void PayKill(int32_t victim, int32_t team, int32_t attacker, float mass);   // DS-000021
 void CreditCargo(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam);
@@ -32,6 +34,7 @@ struct Answers {
 	virtual bool XpOf(int32_t unit, float& xp) const = 0;
 	virtual void CarryUnit(int32_t unit, bool hasXp, float xp, int32_t level) = 0;
 	virtual void SetBaseOf(int32_t unit, float health) = 0;
+	virtual float CapturedBaseOf(int32_t unit, float maxHealth, int32_t level) const = 0;
 protected:
 	~Answers() = default;
 };
