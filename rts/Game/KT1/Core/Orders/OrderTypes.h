@@ -93,6 +93,10 @@ bool ManualFireControl(bool enabled, const Params& params) {
 // port 06-033: whether an idle unit may take up an attack on its own (and so chase): not on hold fire,
 // and not on hold ground, where its weapons still fire at what comes in reach but it stays put
 inline bool IdleEngages(FireState state) { return state == FireState::Free; }
+// PARITY:faf-re CFactoryBuildTask.cpp (SetFireState at creation) and CUnitUpgradeTask.cpp (the owner's state at the
+// upgrade's start): a unit a factory starts, and a structure's upgrade, take the source's fire state as it is at
+// that moment, whatever their definition's default; any other new unit keeps its default
+inline FireState CreatedFireState(FireState own, const FireState* source) { return source != nullptr ? *source : own; }
 
 // the trace column front_class: what is at the front of a unit's queue at its turn
 enum class FrontClass : uint8_t { None, Plain, OwnFightOrPatrol, Guard, Assist, EngineWork };

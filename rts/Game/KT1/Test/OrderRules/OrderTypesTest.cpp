@@ -100,3 +100,11 @@ KT1_CASE("ORDT-FIRE", "a new unit's fire state: cannot move, then tier, then com
 	config.command_unit = "nothing";
 	KT1_CHECK(DefaultFireState(d, config) == FireState::Free);
 }
+
+// FAC-FIRE-INHERIT: a factory's product (and an upgrade) takes the source's state at creation, not its own default
+KT1_CASE("FAC-FIRE-INHERIT", "a factory product and an upgrade take the source fire state at creation") {
+	const FireState hold = FireState::Hold, ground = FireState::Ground;
+	KT1_CHECK(CreatedFireState(FireState::Free, &hold) == FireState::Hold);
+	KT1_CHECK(CreatedFireState(FireState::Free, &ground) == FireState::Ground);
+	KT1_CHECK(CreatedFireState(FireState::Ground, nullptr) == FireState::Ground);   // no factory: the default
+}

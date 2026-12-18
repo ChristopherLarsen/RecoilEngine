@@ -16,6 +16,7 @@
 #include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameRule.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
@@ -141,6 +142,9 @@ int EcoFrame::Replace(int unit, int def) {
 	const int facing = u->buildFacing, team = u->team;
 	const float health = u->health, maxHealth = u->maxHealth;
 	const UpgradeOrders orders(unit, *u->commandAI);
+	// PARITY:faf-re CUnitUpgradeTask.cpp: the upgrade takes the old structure's fire state
+	Core::Orders::FireState fire{};
+	const bool keptFire = Orders::KeptFireState(Doors::Now(), unit, fire);
 	const float loanOwner = Doors::ParamOf(*u, RelationsApi::LOAN_OWNER, 0);
 	Wrecks::NoWreck(Doors::Now(), unit);
 	Abilities* abilities = Abilities::Find();
@@ -153,6 +157,7 @@ int EcoFrame::Replace(int unit, int def) {
 	if (maxHealth > 0) Doors::Health(*made, made->maxHealth * health / maxHealth);
 	if (loanOwner > 0) Doors::Param(*made, RelationsApi::LOAN_OWNER, loanOwner);
 	MoveGuards(unit, *made);
+	if (keptFire) Orders::SetFireState(Doors::Now(), made->id, fire);
 	orders.Restore(*made, EconomyRules::Running()->upgrades.Values().upgradeCommand);
 	return made->id;
 }

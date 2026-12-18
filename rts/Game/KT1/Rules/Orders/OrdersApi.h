@@ -55,6 +55,7 @@ float AttackStopDistance(const SimContext& context);
 
 Core::Orders::FireState DefaultFireState(const SimContext& context, int unitDefID);
 Core::Orders::FireState FireStateOf(const SimContext& context, int unit);   // Free for a unit not tracked
+bool KeptFireState(const SimContext& context, int unit, Core::Orders::FireState& out);   // false: not tracked
 // rules param fire_state, the engine's fire-state order and the unit's button
 void SetFireState(const SimContext& context, int unit, Core::Orders::FireState state);
 

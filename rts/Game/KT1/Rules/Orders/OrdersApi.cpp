@@ -81,6 +81,13 @@ Core::Orders::FireState FireStateOf(const SimContext&, int unit) {
 	Core::DenseIndex::Slot slot{};
 	return Kept(unit, s, slot) ? static_cast<CO::FireState>(s->fireState[slot]) : CO::FireState::Free;
 }
+bool KeptFireState(const SimContext&, int unit, Core::Orders::FireState& out) {
+	CO::State* s = nullptr;
+	Core::DenseIndex::Slot slot{};
+	if (!Kept(unit, s, slot)) return false;
+	out = static_cast<CO::FireState>(s->fireState[slot]);
+	return true;
+}
 void SetFireState(const SimContext&, int unit, Core::Orders::FireState state) { Internal::SetFireState(unit, state); }
 
 bool EngineEndsBlocked(const SimContext&, int) { return false; }

@@ -25,6 +25,7 @@
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Buttons.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/KT1/Rules/OrderRules/OrderRulesAdapter.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
@@ -145,7 +146,7 @@ public:
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		Take();
 		if (callin == "UnitCreated") {
-			if (CUnit* u = Doors::Unit(luaL_checkint(L, first))) Created(*u);
+			if (CUnit* u = Doors::Unit(luaL_checkint(L, first))) Created(*u, Doors::Unit(luaL_optint(L, first + 3, -1)));   // unit, def, team, builder
 			return 0;
 		}
 		if (callin == "UnitFinished") {
@@ -189,9 +190,13 @@ private:
 		return Custom(def, "command_unit") == "1" ? command : other;
 	}
 
-	void Created(CUnit& u) {
+	void Created(CUnit& u, const CUnit* builder) {
 		const UnitDef& def = *u.unitDef;
-		const CO::FireState fire = Default(def);
+		// PARITY:faf-re CFactoryBuildTask.cpp: a factory's product starts with the factory's fire state of that moment
+		CO::FireState from{};
+		const bool factory = builder != nullptr && builder->unitDef->IsFactoryUnit()
+			&& Orders::KeptFireState(Doors::Now(), builder->id, from);
+		const CO::FireState fire = CO::CreatedFireState(Default(def), factory ? &from : nullptr);
 		const bool button = Buttons::Edit(u, CMD_FIRE_STATE, [](SCommandDescription& d) {
 			d.hidden = true;
 			d.action = "firestate_engine";   // renamed: the fire-state key reaches the game's button
