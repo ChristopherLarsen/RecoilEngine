@@ -27,12 +27,12 @@ inline std::string Name(std::string_view code) {
 }
 
 // First-minute 8: the pad follows the footprint, not the def's decal size. MARGIN is the solid
-// paving left visible past each footprint edge; OPAQUE is where the texture's feather begins, so
-// the quad's half side is (footprint half + MARGIN) / OPAQUE. Visual only: placement, spacing,
+// paving left visible past each footprint edge; OPAQUE_RADIUS is where the texture's feather begins, so
+// the quad's half side is (footprint half + MARGIN) / OPAQUE_RADIUS. Visual only: placement, spacing,
 // pathing, adjacency and reach never read it.
 constexpr float MARGIN = 4.0f;     // DESIGN: elmos, half a heightmap square on every side
-constexpr float OPAQUE = 0.95f;    // DESIGN: normalised radius where the rim starts to feather out
-constexpr float HalfSide(float footprintHalf) { return (std::max(footprintHalf, 0.0f) + MARGIN) / OPAQUE; }
+constexpr float OPAQUE_RADIUS = 0.95f;    // DESIGN: normalised radius where the rim starts to feather out
+constexpr float HalfSide(float footprintHalf) { return (std::max(footprintHalf, 0.0f) + MARGIN) / OPAQUE_RADIUS; }
 
 // DESIGN: original KT1 paving. Staggered cast plates with recessed seams, per-plate tone, fine
 // aggregate grain and corner fixings, inside a low bevelled curb with a short faction mark on
@@ -81,7 +81,7 @@ inline Texel Sample(char side, int x, int y, bool normal) {
 	if (normal) {
 		// Curb bevel falls away outward; seams are shallow V grooves; fixings are small domes.
 		float nx = 0, ny = 0;
-		if (d > OPAQUE - 0.04f && d <= 1.0f) {
+		if (d > OPAQUE_RADIUS - 0.04f && d <= 1.0f) {
 			const float r = std::max(std::hypot(u, v), 0.001f);
 			nx = 0.45f * u / r; ny = 0.45f * v / r;
 		} else if (groove) {
@@ -95,8 +95,8 @@ inline Texel Sample(char side, int x, int y, bool normal) {
 		return {uint8_t(128 + 127 * nx), uint8_t(128 + 127 * ny), uint8_t(128 + 127 * nz), 0};
 	}
 
-	const uint8_t alpha = uint8_t(214 * std::clamp((1.0f - d) / (1.0f - OPAQUE), 0.0f, 1.0f));
-	if (curb && lo < 0.16f && d > CURB + 0.015f && d < OPAQUE - 0.015f) {
+	const uint8_t alpha = uint8_t(214 * std::clamp((1.0f - d) / (1.0f - OPAQUE_RADIUS), 0.0f, 1.0f));
+	if (curb && lo < 0.16f && d > CURB + 0.015f && d < OPAQUE_RADIUS - 0.015f) {
 		switch (side) {   // restrained faction mark, centred on each side of the curb
 			case 'X': return {170, 128, 80, alpha};
 			case 'Y': return {112, 150, 128, alpha};

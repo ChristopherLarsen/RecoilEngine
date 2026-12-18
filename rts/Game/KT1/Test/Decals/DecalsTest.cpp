@@ -71,7 +71,7 @@ KT1_CASE("DEC-PLATE", "faction pads fit the footprint with feathered corners, a 
 	}
 	// First-minute 8: the solid pad ends MARGIN past the footprint edge on every size.
 	for (float half: {16.0f, 32.0f, 64.0f})
-		KT1_CHECK(Near(Plate::HalfSide(half) * Plate::OPAQUE - half, Plate::MARGIN));
+		KT1_CHECK(Near(Plate::HalfSide(half) * Plate::OPAQUE_RADIUS - half, Plate::MARGIN));
 }
 
 KT1_CASE("DEC-TIER", "scorch tiers by area and damage as gfx_scorch.lua") {
