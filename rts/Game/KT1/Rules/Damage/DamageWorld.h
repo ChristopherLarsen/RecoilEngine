@@ -376,6 +376,10 @@ public:
 		}
 		return take;
 	}
+	float CrashCross(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage) override {
+		float surface[3] = {}, normal[3] = {};
+		return ShieldsApi::CrashBounce(unit, prev, pos, damage, surface, normal);   // the strike only: a giant does not bounce
+	}
 	// Spring.DestroyUnit(u, false, false)
 	void Destroy(int32_t unit) override {
 		if (CUnit* u = U(unit)) u->ForcedKillUnit(nullptr, false, false, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write FrameStart, as the Lua

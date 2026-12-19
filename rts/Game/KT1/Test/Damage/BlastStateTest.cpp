@@ -5,6 +5,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/Damage/BlastState.h"
+#include "Game/KT1/Core/Shields/ShieldState.h"
 
 #include <algorithm>
 #include <cmath>
@@ -35,7 +36,23 @@ struct FakeWorld : BlastWorld {
 	bool crashTakes = true;
 	float shield = 0;      // what an enemy bubble around a falling unit would take
 	int strikes = 0;
-	float CrashShield(int32_t, const float (&)[3], float damage) override { if (shield > 0) ++strikes; return std::min(shield, damage); }
+	bool insideOnly = false;   // DS-000022: the inside strike tests the bubble (the older cases strike wherever they are)
+	float CrashShield(int32_t, const float (&p)[3], float damage) override {
+		if (insideOnly) {
+			float d2 = 0;
+			for (int i = 0; i < 3; ++i) d2 += (p[i] - bubbleCentre[i]) * (p[i] - bubbleCentre[i]);
+			if (!(bubbleRadius > 0) || d2 > bubbleRadius * bubbleRadius) return 0;
+		}
+		if (shield > 0) ++strikes;
+		return std::min(shield, damage);
+	}
+	int crosses = 0;
+	float CrashCross(int32_t u, const float (&prev)[3], const float (&pos)[3], float damage) override {
+		const int before = bounces;
+		const float take = CrashBounce(u, prev, pos, damage, 0);
+		if (bounces != before) { bounces = before; ++crosses; }
+		return take;
+	}
 	float bubbleCentre[3] = {};   // the enemy bubble a falling unit may cross (CRASH-BOUNCE)
 	float bubbleRadius = 0;
 	int bounces = 0;
@@ -347,4 +364,46 @@ KT1_CASE("CRASH-SHIELD-GIANT", "DS-000022: a giant aircraft is exempt from the b
 	KT1_CHECK_EQ(f.world.bounces, 0);
 	KT1_CHECK_EQ(f.world.strikes, 1);
 	KT1_CHECK_EQ(f.world.adds[0].amount, 200.0f);
+	KT1_CHECK_EQ(f.world.crosses, 0);   // struck where it is: the path is not tested as well
+}
+
+KT1_CASE("CRASH-SHIELD-SHARE", "DS-000022: a crash strike takes its damage up to a fifth of the bubble's max health, as FAF ShieldCollider") {
+	using KT1::Core::Shields::CrashShieldTake;
+	KT1_CHECK_EQ(CrashShieldTake(1000.0f, 500.0f), 100.0f);   // capped by 20% of max
+	KT1_CHECK_EQ(CrashShieldTake(50.0f, 500.0f), 50.0f);      // all of a small crash
+	KT1_CHECK_EQ(CrashShieldTake(300.0f, 0.0f), 0.0f);
+}
+
+KT1_CASE("CRASH-SHIELD-GIANT-PATH", "DS-000022: a dead giant's worked-out fall strikes a bubble it crosses on the way down, once") {
+	Fixture f(30);
+	f.Add(1, GIANTAIR, 0, 0, 100); f.world.units[1].air = AirState::Flying;
+	f.world.insideOnly = true;
+	f.world.bubbleCentre[1] = 20; f.world.bubbleRadius = 30; f.world.shield = 100;   // below it, not around it
+	BlastUnitDestroyed(f.state, f.Cx(), {1, GIANTAIR, 0, NONE, false, false}, 10, f.world);
+	KT1_CHECK_EQ(f.world.strikes, 0);
+	KT1_CHECK_EQ(f.world.crosses, 1);
+	RunBlasts(f.state, f.Cx(), 10 + 1000, f.world);
+	KT1_CHECK_EQ(f.state.lastBlast.damage, 200.0f);
+	KT1_CHECK_EQ(f.world.bounces, 0);
+}
+
+KT1_CASE("CRASH-SHIELD-GIANT-MIDFALL", "DS-000022: a crashing giant with a fall of its own strikes the bubble its fall reaches, mid-fall and once, with no bounce") {
+	Fixture f(30);
+	f.blasts.units[GIANTAIR].fall = true;
+	f.Add(1, GIANTAIR, 0, 0, 100); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
+	f.world.insideOnly = true;
+	f.world.bubbleCentre[1] = 20; f.world.bubbleRadius = 30; f.world.shield = 100;
+	BlastUnitDamaged(f.state, f.Cx(), {1, GIANTAIR, 0, NONE, NONE, false}, 10, f.world);
+	KT1_CHECK(f.state.giants.Contains(1));
+	KT1_CHECK_EQ(f.world.strikes + f.world.crosses, 0);   // outside the bubble as it starts
+	f.world.units[1].pos[1] = 60; RunBlasts(f.state, f.Cx(), 11, f.world);
+	KT1_CHECK_EQ(f.world.crosses, 0);
+	f.world.units[1].pos[1] = 40; RunBlasts(f.state, f.Cx(), 12, f.world);
+	KT1_CHECK_EQ(f.world.crosses, 1);
+	f.world.units[1].pos[1] = 5; RunBlasts(f.state, f.Cx(), 13, f.world);
+	KT1_CHECK_EQ(f.world.crosses, 1);                     // once per fall
+	BlastUnitDestroyed(f.state, f.Cx(), {1, GIANTAIR, 0, NONE, false, true}, 14, f.world);
+	KT1_CHECK(!f.state.giants.Contains(1));
+	KT1_CHECK_EQ(f.state.lastBlast.damage, 200.0f);
+	KT1_CHECK_EQ(f.world.bounces, 0);
 }

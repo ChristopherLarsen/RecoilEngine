@@ -24,6 +24,13 @@ constexpr int32_t NONE = -1;
 // a blast's ally for one that hurts every army (the Lua's -1: non-nil and no ally team), DS-000012
 constexpr int32_t EVERY_ARMY = -2;
 
+// DS-000022 (parity: FAF ShieldCollider OnImpact): a falling aircraft's strike on a bubble takes its crash damage, capped at
+// a fifth of the shield's MAX health (not of the damage); the wreck keeps the rest
+constexpr float CRASH_SHARE = 0.2f;
+constexpr float CrashShieldTake(float damage, float shieldMax) {
+	return damage < shieldMax * CRASH_SHARE ? damage : shieldMax * CRASH_SHARE;
+}
+
 enum class Kind : uint8_t { Bubble, Personal, PersonalBubble, Transport, AntiArtillery, Czar, Other };
 Kind KindOf(const std::string& name);   // shd_kind; an unknown name is Other (kept, never stops or absorbs)
 
