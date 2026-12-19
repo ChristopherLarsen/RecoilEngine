@@ -65,6 +65,7 @@ CR::Upgrade::DefInput UpgradeOf(const UnitDef& def) {
 	in.plant = Is(def, "plant", "1");
 	in.immediateUpgrade = Is(def, "eco_immediate_upgrade", "1");
 	in.queueUnbuilt = Is(def, "ord_queue_unbuilt", "1");
+	in.differential = Is(def, "eco_upgrade_differential", "1");
 	in.enhanceWork = MaybeNumber(def, "eco_enhance_work");
 	in.enhanceUpkeep = MaybeNumber(def, "eco_enhance_upkeep_energy");
 	in.extractor = Is(def, "eco_needs_point", "1");

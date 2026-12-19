@@ -43,6 +43,7 @@ void Upgrades::Reset(Settings values, const std::vector<DefInput>& inputs) {
 		d.name = in.name;
 		d.immediateUpgrade = in.immediateUpgrade;
 		d.queueUnbuilt = in.queueUnbuilt;
+		d.differential = in.differential;
 		d.enhanceWork = in.enhanceWork;
 		d.enhanceUpkeep = in.enhanceUpkeep;
 		d.extractor = in.extractor;
@@ -124,6 +125,12 @@ void Upgrades::Start(UnitId unit, Kind kind, World& world, bool support) {
 		t.work = to->buildTime;
 		t.m = to->metal;
 		t.e = to->energy;
+		// PARITY (nx2 game.lua GetConstructEconomyModel): a target flagged differential costs its mass and energy less the
+		// source's, not below 0; the work (build time) is the target's whole, never a difference
+		if (to->differential) {
+			t.m = std::max(to->metal - d->metal, 0.0f);
+			t.e = std::max(to->energy - d->energy, 0.0f);
+		}
 	} else {
 		if (!d->enhanceWork) return;
 		t.work = *d->enhanceWork;

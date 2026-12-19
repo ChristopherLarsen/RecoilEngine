@@ -695,3 +695,20 @@ KT1_CASE("ECOR-UP-SONAR-COST", "the ship step's request is the rate's share of t
 	KT1_CHECK(w.Take({"store 4 0 535", "store 4 1 6320", "state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
 	KT1_CHECK(up.Count() == 0);
 }
+
+KT1_CASE("ECOR-UP-DIFFERENTIAL", "a target flagged differential costs its cost less the source's, not below 0; the work stays whole") {
+	Upgrades up;
+	Fake w;
+	std::vector<DefInput> in = Inputs();
+	in[MEX1].metal = 15;
+	in[MEX1].energy = 100;                                           // above the target's energy: clamps to 0
+	in[MEX2].differential = true;
+	up.Reset(Values(), in);
+	w.units[1] = {MEX1};
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	const Task* t = up.Find(1);
+	KT1_CHECK(t != nullptr && t->work == 8 && t->m == 25 && t->e == 0);
+	w.units[2] = {MEX2};
+	up.Command(2, MEX2, UP, false, false, std::nullopt, w);          // mex3 is not flagged: its whole cost
+	KT1_CHECK(up.Find(2) != nullptr && up.Find(2)->m == 100 && up.Find(2)->e == 200);
+}
