@@ -147,7 +147,7 @@ void Runtime::ReadPaints(const DrawView& from) {
 // PARITY (icons I-1 to I-3): the view's zoom width times the detail scale (1 / the sweep's factor: a finer detail
 // level switches later) against each class's switch zoom, clamped to a share of the widest view
 void Runtime::ReadParams(const FrameFacts& frame) {
-	const float scale = IL::NearestStep(config.sizes, options.iconScale);
+	const float scale = config.sizes.world_base * IL::NearestStep(config.sizes, options.iconScale);   // strategic-icon-size: the owner's base
 	const bool alt = KeyInput::GetKeyModState(KMOD_ALT);
 	const float factor = ZoomGates::DetailFactor(config.view.switch_sweep);
 	const float lod = factor > 0.0f ? 1.0f / factor : 1.0f;
