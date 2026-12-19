@@ -145,6 +145,7 @@ KT1_CASE("INPUT-MAP-DRAWING", "18-084/086: expiry removes the exact received lin
 }
 
 KT1_CASE("INP-SPLIT-RALLY", "C-MIXED: a selected factory takes Move and Patrol as its rally, never attack-move") {
+	using namespace QueueDetail;
 	KT1_CHECK(RallyOrder(MOVE) && RallyOrder(PATROL));
 	KT1_CHECK(!RallyOrder(FIGHT) && !RallyOrder(ATTACK) && !RallyOrder(AMOVE) && !RallyOrder(GUARD));
 }
