@@ -794,3 +794,17 @@ KT1_CASE("INPUT-STOP-FILTER", "C-STOP: Stop leaves selected factories out and ke
 	KT1_CHECK(StopTargets({}, factory).empty());
 	KT1_CHECK(StopTargets({5}, factory) == std::vector<int>{5});
 }
+
+KT1_CASE("INPUT-FORM-ATTACK", "cmd-form-attack-unit: a group's right-press on an enemy starts FormAttack; a drag fights to the slots, then attacks") {
+	KT1_CHECK(FormAttackPress(3, false, true, true, false));
+	KT1_CHECK(!FormAttackPress(1, false, true, true, false));   // one unit: plain attack
+	KT1_CHECK(!FormAttackPress(3, true, true, true, false));    // armed order: UI-140 right-click cancel stays
+	KT1_CHECK(!FormAttackPress(3, false, false, true, false));  // default is not Attack
+	KT1_CHECK(!FormAttackPress(3, false, true, false, false));  // ground
+	KT1_CHECK(!FormAttackPress(3, false, true, true, true));    // allied unit
+	const auto drag = PlanFormAttack(true, false), dragShift = PlanFormAttack(true, true);
+	KT1_CHECK(drag.fight && !drag.fightShift && drag.attackShift);
+	KT1_CHECK(dragShift.fight && dragShift.fightShift && dragShift.attackShift);
+	const auto click = PlanFormAttack(false, false), clickShift = PlanFormAttack(false, true);
+	KT1_CHECK(!click.fight && !click.attackShift && !clickShift.fight && clickShift.attackShift);
+}

@@ -181,6 +181,18 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 	return out;
 }
 
+// cmd-form-attack-unit (the original's FormAttack): a right-press on an enemy unit with a group, nothing armed and
+// Attack as the default command starts a formation attack
+inline bool FormAttackPress(size_t selected, bool armed, bool attackDefault, bool unitHit, bool allied) {
+	return selected >= 2 && !armed && attackDefault && unitHit && !allied;
+}
+// the orders it gives: a drag is a formation fight to the slots (shift: appended) then the attack, queued after it;
+// a click is the plain attack (shift: appended)
+struct FormAttackPlan { bool fight; bool fightShift; bool attackShift; };
+inline FormAttackPlan PlanFormAttack(bool dragged, bool shift) {
+	return dragged ? FormAttackPlan{true, shift, true} : FormAttackPlan{false, false, shift};
+}
+
 } // namespace KT1::Core::Input
 
 #endif
