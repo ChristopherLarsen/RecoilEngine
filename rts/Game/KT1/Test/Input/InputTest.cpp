@@ -242,6 +242,13 @@ KT1_CASE("INPUT-SOFT-STOP", "a factory keeps only started work, ignoring waits a
 	KT1_CHECK(SoftStopTags(Queue{{-42, 5, {}}}, false) == std::vector<float>{5});
 }
 
+KT1_CASE("INPUT-STOP-FILTER", "C-STOP: Stop leaves selected factories out and keeps the order of the rest") {
+	const auto factory = [](int u) { return u == 2 || u == 5; };
+	KT1_CHECK(StopTargets({1, 2, 3, 5}, factory) == (std::vector<int>{1, 3}));
+	KT1_CHECK(StopTargets({2, 5}, factory).empty());
+	KT1_CHECK(StopTargets({}, factory).empty());
+}
+
 KT1_CASE("INPUT-DOCK-HEALTH", "only aircraft below ninety percent health need damaged-unit docking") {
 	KT1_CHECK(NeedsDock(89, 100) && NeedsDock(899, 1000));
 	KT1_CHECK(!NeedsDock(90, 100) && !NeedsDock(100, 100) && !NeedsDock(0, 0));

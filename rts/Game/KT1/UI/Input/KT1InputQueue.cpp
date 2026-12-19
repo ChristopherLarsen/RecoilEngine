@@ -681,8 +681,7 @@ private:
 	}
 	// owner ruling 2026-11-11: a factory keeps its build queue and its rally
 	void Stop(const std::vector<int>& units) const {
-		std::vector<int> others;
-		for (const int u: units) if (const auto* d = U::Of(L, u); d == nullptr || !d->factory) others.push_back(u);
+		const auto others = I::StopTargets(units, [&](int u) { const auto* d = U::Of(L, u); return d != nullptr && d->factory; });
 		Input::Give(L, others, Input::STOP, {});
 	}
 

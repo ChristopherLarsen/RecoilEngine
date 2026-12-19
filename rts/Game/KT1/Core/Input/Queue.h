@@ -47,6 +47,15 @@ struct Order {
 };
 using Queue = std::vector<Order>;
 
+// C-STOP (owner ruling 2026-11-11): Stop leaves factories out, so they keep their build queue and rally.
+// isFactory(unit) is false for an unknown unit, which then gets the stop.
+template<class IsFactory>
+std::vector<int> StopTargets(const std::vector<int>& units, IsFactory isFactory) {
+	std::vector<int> out;
+	for (const int u: units) if (!isFactory(u)) out.push_back(u);
+	return out;
+}
+
 // The current build survives soft stop only once work has begun. A
 // paused factory's first waiting order is still cancellable.
 template<class Orders>
