@@ -146,7 +146,7 @@ struct TimedRulesConfig {
 	// 1 mu), replaced when the game file lists footfalls; no friendly or self damage, Experimental armour immune
 	std::vector<FootfallConfig> footfalls = {
 		{"UAL0401", 3500.0f, 1.0f, 2, "T4-LAND-MEGA-Y"},
-		{"URL0402", 1500.0f, 1.0f, 6, "T4-LAND-MEGA-B-X"},
+		{"URL0402", 1500.0f, 1.0f, 6, "T4-LAND-MEGA-X"},
 		{"XRL0403", 2500.0f, 1.0f, 4, "T4-LAND-MEGA-C-X"},
 		{"XSL0401", 3500.0f, 1.0f, 2, "T4-LAND-MEGA-Z"}};
 
