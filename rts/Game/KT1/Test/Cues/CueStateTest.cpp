@@ -192,6 +192,7 @@ KT1_CASE("SND-CAPTURE", "start at the first progress, one stall after 30 steps w
 
 KT1_CASE("SND-CAPTURE-SWITCH", "DS-000015: an abandoned target keeps no captor; a new captor starts clean") {
 	Fixture f(10);
+	f.state.AddUnit(6, {true, true, false});
 	BeginStep(f.state, f.params, 1);
 	KT1_CHECK(CaptureStep(f.state, f.params, 5, 9, 0.5f) == CaptureCue::Start);   // E=9 on A=5
 	KT1_CHECK(CaptureStep(f.state, f.params, 6, 9, 0.5f) == CaptureCue::Start);   // E switches to B=6
