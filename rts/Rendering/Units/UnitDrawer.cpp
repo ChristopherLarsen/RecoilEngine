@@ -1250,7 +1250,7 @@ void CUnitDrawerGLSL::DrawAlphaUnit(CUnit* unit, uint8_t thisPassMask) const
 	const unsigned short losStatus = unit->losStatus[gu->myAllyTeam];
 
 	if ((losStatus & LOS_INLOS) || gu->spectatingFullView) {
-		SetTeamColor(unit->team, IModelDrawerState::alphaValues.x);
+		SetTeamColor(unit->team, unit->IsCloaked() ? 0.17f : IModelDrawerState::alphaValues.x);   // KT1 DESIGN: the original's cloak skin alpha
 		DrawUnitTrans(unit, 0, 0, false, false);
 	}
 }

@@ -525,8 +525,8 @@ void System::World(const DrawContext& ctx) {
 			depthRenderers[i].Draw(depth.pools[i], ctx.facts, clock.now);
 		}
 	}
-	bool haze = GatherCloaks(ctx);
-	haze = GatherShocks() || haze;
+	GatherCloaks(ctx);   // cloaks never refract: the original draws a translucent skin (owner 2026-12-19)
+	const bool haze = GatherShocks();
 	// GatherPings: off, owner 2026-12-18 (see ScanPings)
 	const bool refract = haze && !KT1::FxDraw::View().State(Switch::Cloak).limiting;
 	if (refract) ++cloaks.stats.refract;
