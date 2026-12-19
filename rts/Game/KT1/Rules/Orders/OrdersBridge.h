@@ -25,7 +25,6 @@
 //   ClearGuardShield(builderID)      ->
 //   Refused(unitID [, frame])        -> bool
 // Fire state:
-//   DefaultFireState(unitDefID)      -> "hold"|"free"|"ground"
 //   FireState(unitID)                -> "hold"|"free"|"ground"
 //   SetFireState(unitID, name)       ->
 // Move tracking:

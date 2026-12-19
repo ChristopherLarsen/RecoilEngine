@@ -75,7 +75,6 @@ float AttackStopDistance(const SimContext&) {
 	return Internal::State() != nullptr ? Internal::Config().attack_order.stop_mu * ELMOS_PER_MU : 0.0f;
 }
 
-Core::Orders::FireState DefaultFireState(const SimContext&, int) { return Core::Orders::FireState::Hold; }
 Core::Orders::FireState FireStateOf(const SimContext&, int unit) {
 	CO::State* s = nullptr;
 	Core::DenseIndex::Slot slot{};
