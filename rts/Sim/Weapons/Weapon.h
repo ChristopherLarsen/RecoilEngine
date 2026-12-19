@@ -60,6 +60,8 @@ public:
 public:
 	/// test if the weapon is able to attack an enemy/mapspot just by its properties (no range check, no FreeLineOfFire check, ...)
 	virtual bool TestTarget(const float3& pos, const SWeaponTarget& trg) const;
+	/// KT1 N1: whether this weapon can attack the unit on its layer now (target categories, under water), nothing else
+	bool CanTargetLayer(const CUnit* unit) const;
 	/// test if the enemy/mapspot is in range/angle
 	virtual bool TestRange(const float3& tgtPos, const SWeaponTarget& trg) const;
 	/// test if something is blocking our LineOfFire
