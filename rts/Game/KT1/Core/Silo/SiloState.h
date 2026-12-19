@@ -71,9 +71,10 @@ inline std::optional<Kind> ManualKind(const Def& d) {
 // the engine-wide values (gamedata/spc_core.lua V.engine)
 struct Values {
 	float tacticalDelay = 0, strategicDelay = 0, tacticalSpeed = 1, strategicSpeed = 1, timeFactor = 1, spread = 0, margin = 0,
-		interceptableAfter = 0, hitRadius = 0, accel = 0, speedMax = 0, turnRate = 0, queuedDelay = 0;
+		interceptableAfter = 0, hitRadius = 0, accel = 0, speedMax = 0, turnRate = 0, queuedDelay = 0,
+		strategicLift = 0;   // seconds a strategic missile climbs and turns before its cruise speed counts (owner bug nuke speed 2026-12-19)
 	template<class A> void Walk(A& a) {
-		a(tacticalDelay, strategicDelay, tacticalSpeed, strategicSpeed, timeFactor, spread, margin, interceptableAfter, hitRadius, accel, speedMax, turnRate, queuedDelay);
+		a(tacticalDelay, strategicDelay, tacticalSpeed, strategicSpeed, timeFactor, spread, margin, interceptableAfter, hitRadius, accel, speedMax, turnRate, queuedDelay, strategicLift);
 	}
 };
 struct SiloUnit {

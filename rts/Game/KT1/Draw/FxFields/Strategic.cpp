@@ -110,30 +110,46 @@ FlightPoint MissileAt(const StrategicLookConfig& c, const Core::Fx::StrategicLau
 	FlightPoint out;
 	if (now < plan.liftoff - EPS || now > plan.ends + EPS) return out;
 	const float g0 = At(ground, e.sx, e.sz), g1 = At(ground, e.x, e.z);
-	const float u = Clamp01((now - plan.liftoff) / std::max(EPS, plan.hit - plan.liftoff));
+	const float total = std::max(EPS, plan.hit - plan.liftoff);
+	const float tau = std::max(0.0f, std::min(total, now - plan.liftoff));
 	const float dist = Distance(e.x, e.z, e.sx, e.sz);
-	const float top = std::max(c.cruise_min, std::min(c.cruise_max, dist * c.cruise_factor)) + std::max(g0, g1);
-	const float riseTop = g0 + (top - g0) * c.rise_top;
-	if (u <= c.rise_end) {
-		const float t = u / c.rise_end;
+	// horizontal room for the two turns; a short flight shares the distance out
+	const float room = c.turn_radius + c.dive_radius;
+	const float fit = room > dist && room > 0.0f ? dist / room : 1.0f;
+	const float turnH = c.turn_radius * fit, diveH = c.dive_radius * fit;
+	const float riseTop = std::max(g0, g1) + c.rise_height;
+	const float top = riseTop + turnH;
+	const float diveV = std::min(diveH, top - g1);
+	const float dropS = std::max(0.0f, top - diveV - g1) / std::max(EPS, c.cruise_speed);
+	// fixed times; a flight shorter than them all runs them faster, with no cruise
+	const float fixed = c.rise_s + c.turn_s + c.dive_turn_s + dropS;
+	const float k = total < fixed ? total / std::max(EPS, fixed) : 1.0f;
+	const float riseS = c.rise_s * k, turnS = c.turn_s * k, diveS = c.dive_turn_s * k, drop = dropS * k;
+	const float cruiseS = std::max(0.0f, total - riseS - turnS - diveS - drop);
+	if (tau <= riseS) {
+		const float t = riseS > 0.0f ? tau / riseS : 1.0f;
 		return {FlightPhase::Climb, {e.sx, g0 + (riseTop - g0) * t * t, e.sz}, t};
 	}
-	float h = 0.0f, y = top;
-	if (u <= c.turn_end) {
-		const float t = (u - c.rise_end) / (c.turn_end - c.rise_end);
-		h = c.turn_share * (1.0f - std::cos(t * QUARTER));
-		y = riseTop + (top - riseTop) * std::sin(t * QUARTER);
-	} else if (u <= c.cruise_end) {
-		const float t = (u - c.turn_end) / (c.cruise_end - c.turn_end);
-		h = c.turn_share + (1.0f - c.turn_share - c.dive_share) * t;
+	float h = 0.0f, y = top, t = tau - riseS;
+	if (t <= turnS) {
+		const float a = (turnS > 0.0f ? t / turnS : 1.0f) * QUARTER;
+		h = turnH * (1.0f - std::cos(a));
+		y = riseTop + turnH * std::sin(a);
+	} else if ((t -= turnS) <= cruiseS) {
+		h = turnH + (dist - turnH - diveH) * (cruiseS > 0.0f ? t / cruiseS : 1.0f);
+	} else if ((t -= cruiseS) <= diveS) {
+		const float a = (diveS > 0.0f ? t / diveS : 1.0f) * QUARTER;
+		h = dist - diveH + diveH * std::sin(a);
+		y = top - diveV * (1.0f - std::cos(a));
 	} else {
-		const float t = (u - c.cruise_end) / (1.0f - c.cruise_end);
-		h = 1.0f - c.dive_share + c.dive_share * std::sin(t * QUARTER);
-		y = top + (g1 - top) * (1.0f - std::cos(t * QUARTER));
+		t -= diveS;
+		h = dist;
+		y = top - diveV + (g1 - (top - diveV)) * (drop > 0.0f ? Clamp01(t / drop) : 1.0f);
 	}
+	const float share = dist > 0.0f ? h / dist : 1.0f;
 	out.phase = FlightPhase::Arc;
-	out.pos = {e.sx + (e.x - e.sx) * h, y, e.sz + (e.z - e.sz) * h};
-	out.share = (u - c.rise_end) / (1.0f - c.rise_end);
+	out.pos = {e.sx + (e.x - e.sx) * share, y, e.sz + (e.z - e.sz) * share};
+	out.share = (tau - riseS) / std::max(EPS, total - riseS);
 	return out;
 }
 

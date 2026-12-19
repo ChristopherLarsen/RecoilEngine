@@ -90,7 +90,7 @@ void Silo::LoadConfig(const LuaTable& t) {
 	FPS = static_cast<float>(Core::Rate::StepsPerSecond());
 	const auto n = [&t](const char* key) { return t.GetFloat(key, 0); };
 	state.values = {n("tactical_delay"), n("strategic_delay"), n("tactical_speed"), n("strategic_speed"), n("time_factor"), n("spread"), n("margin"),
-		n("interceptable_after"), n("hit_radius"), n("accel"), n("speed_max"), n("turn_rate"), n("queued_delay")};
+		n("interceptable_after"), n("hit_radius"), n("accel"), n("speed_max"), n("turn_rate"), n("queued_delay"), n("strategic_lift")};
 	firePeriods = Floats(t.SubTable("fire_period"));
 	buildTimes = Floats(t.SubTable("build_time"));
 	tmdShotSpeed = n("tmd_shot_speed");

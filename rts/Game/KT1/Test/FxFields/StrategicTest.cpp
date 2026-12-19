@@ -111,7 +111,7 @@ KT1_CASE("STW-PLAN-HIT", "it leaves at the launch, reaches the target at the hit
 	KT1_CHECK(mid.pos.y > 700.0f);
 }
 
-KT1_CASE("STW-STRIKE-PATH", "straight up, over at 1.4 times the distance, a steep dive onto the target; three trail stages") {
+KT1_CASE("STW-STRIKE-PATH", "straight up, a quarter turn, level, a dive turn and a straight drop onto the target; three trail stages") {
 	const StrategicLookConfig c;
 	StrategicLaunch e;
 	e.x = 680.0f;
@@ -119,11 +119,24 @@ KT1_CASE("STW-STRIKE-PATH", "straight up, over at 1.4 times the distance, a stee
 	p.hit = p.ends = 477 * STEP;
 	const FlightPoint a = MissileAt(c, e, p, 200 * STEP, FLAT), b = MissileAt(c, e, p, 300 * STEP, FLAT), d = MissileAt(c, e, p, 440 * STEP, FLAT);
 	KT1_CHECK(a.phase == FlightPhase::Climb && Near(a.pos.x, 0.0f));
-	KT1_CHECK(b.phase == FlightPhase::Arc && Near(b.pos.y, 952.0f, 1.0f));
+	KT1_CHECK(b.phase == FlightPhase::Arc && Near(b.pos.y, 915.0f, 1.0f));
 	KT1_CHECK(d.pos.x > 600.0f && d.pos.y < b.pos.y);
 	KT1_CHECK(Near(MissileAt(c, e, p, p.hit, FLAT).pos.x, 680.0f, 0.1f));
 	KT1_CHECK_EQ(TrailStage(c, p, 0.0f), 1);
 	KT1_CHECK_EQ(TrailStage(c, p, 160 * STEP), 3);
+}
+
+KT1_CASE("STW-CRUISE-SPEED", "owner bug nuke speed: the level leg flies at the original's 30 map units a second, not a share of the flight") {
+	const StrategicLookConfig c;
+	StrategicLaunch e;
+	e.x = 4000.0f;                    // 500 map units
+	FlightPlan p;
+	p.hit = p.ends = 12.0f + 500.0f / 30.0f;   // the simulation's lift and cruise speed (silo.lua strategic_lift, strategic_speed)
+	const FlightPoint a = MissileAt(c, e, p, 12.0f, FLAT), b = MissileAt(c, e, p, 20.0f, FLAT);
+	KT1_CHECK(Near(a.pos.y, b.pos.y, 0.1f));
+	KT1_CHECK(Near((b.pos.x - a.pos.x) / 8.0f, 240.0f, 2.0f));
+	const FlightPoint r = MissileAt(c, e, p, 7.5f, FLAT);
+	KT1_CHECK(r.phase == FlightPhase::Climb && Near(r.pos.y, 675.0f, 1.0f));
 }
 
 KT1_CASE("STW-PLAN-INTERCEPT", "a known intercept: drawn liftoff 1.5 s before it, the interceptor meets it, nothing after") {

@@ -43,15 +43,15 @@ struct StrategicLookConfig {          // "strategic"
 	float climb_height = 700.0f;      // DESIGN
 	float apex_factor = 0.22f;        // DESIGN
 	float apex_max = 2400.0f;         // DESIGN
-	float rise_end = 0.47f;           // DESIGN: shares of the flight
-	float turn_end = 0.60f;           // DESIGN
-	float cruise_end = 0.72f;         // DESIGN
-	float rise_top = 0.9f;            // DESIGN: share of the cruise height the climb reaches
-	float cruise_factor = 1.4f;       // DESIGN
-	float cruise_min = 600.0f;        // DESIGN
-	float cruise_max = 2400.0f;       // DESIGN
-	float turn_share = 0.12f;         // DESIGN
-	float dive_share = 0.10f;         // DESIGN
+	// the drawn flight in seconds and elmos, not shares of it (owner bug nuke speed 2026-12-19: a share-based cruise flew 78% of the
+	// way in 12% of the time). PARITY: the original's strategic missile script and blueprint (MaxSpeed 30, Acceleration 3 a second).
+	float rise_s = 7.5f;              // PARITY: straight up for three 2.5 s waits before it tracks the target
+	float rise_height = 675.0f;       // PARITY: 3 map units a second squared for 7.5 s (84 map units)
+	float turn_s = 2.0f;              // PARITY: a 47.4 degree a second turn for 2 s, about a quarter turn
+	float turn_radius = 240.0f;       // PARITY: about 25 map units a second over that turn (30 map units)
+	float cruise_speed = 240.0f;      // PARITY: MaxSpeed 30 map units a second (elmos a second); the straight drop after the dive turn
+	float dive_radius = 256.0f;       // PARITY: it turns down within 32 map units of the target
+	float dive_turn_s = 1.8f;         // PARITY: a quarter turn at 50 degrees a second
 	float trail_stages[3] = {0.0f, 2.6f, 5.2f};   // DESIGN: seconds after liftoff
 	float intercept_lead_s = 1.5f;    // DESIGN
 	float interceptor_climb = 220.0f; // DESIGN
@@ -99,15 +99,13 @@ struct StrategicLookConfig {          // "strategic"
 		s.Field("climb_height", climb_height);
 		s.Field("apex_factor", apex_factor);
 		s.Field("apex_max", apex_max);
-		s.Field("rise_end", rise_end);
-		s.Field("turn_end", turn_end);
-		s.Field("cruise_end", cruise_end);
-		s.Field("rise_top", rise_top);
-		s.Field("cruise_factor", cruise_factor);
-		s.Field("cruise_min", cruise_min);
-		s.Field("cruise_max", cruise_max);
-		s.Field("turn_share", turn_share);
-		s.Field("dive_share", dive_share);
+		s.Field("rise_s", rise_s);
+		s.Field("rise_height", rise_height);
+		s.Field("turn_s", turn_s);
+		s.Field("turn_radius", turn_radius);
+		s.Field("cruise_speed", cruise_speed);
+		s.Field("dive_radius", dive_radius);
+		s.Field("dive_turn_s", dive_turn_s);
 		s.Field("trail_stages", trail_stages);
 		s.Field("intercept_lead_s", intercept_lead_s);
 		s.Field("interceptor_climb", interceptor_climb);
