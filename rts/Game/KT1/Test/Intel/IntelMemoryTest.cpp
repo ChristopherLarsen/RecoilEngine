@@ -97,6 +97,26 @@ KT1_CASE("INTMEM-LOST", "out of sight the record keeps owner and health as last 
 	KT1_CHECK_EQ(r->x, 100.0f);
 }
 
+KT1_CASE("INTMEM-RESEEN", "a structure re-seen unchanged keeps its record; losing sight again takes the snapshot anew") {
+	World w;
+	w.Put(5, 1, 100.0f, 200.0f);
+	Memory m;
+	m.Watch(0, 5, true);
+	m.Structures(0, ARMY0, w);
+	m.OnChange(0, 5, To(Seen::Sight, Seen::None), w);
+	KT1_CHECK_EQ(Of(m, 0, 5)->team, 1);
+	// seen again in the same place: captured and damaged while in sight
+	m.Watch(0, 5, true);
+	w.units[5].team = 2;
+	w.units[5].health = 30.0f;
+	m.Structures(0, ARMY0, w);
+	m.OnChange(0, 5, To(Seen::Sight, Seen::None), w);
+	const Record* r = Of(m, 0, 5);
+	KT1_CHECK(r->snapshot);
+	KT1_CHECK_EQ(r->team, 2);
+	KT1_CHECK_EQ(r->health, 30.0f);
+}
+
 KT1_CASE("INTMEM-ANONYMOUS", "12-037/045: radar alone cannot seed an identified structure record or refresh a sight snapshot") {
 	World w;
 	w.Put(5, 1, 100, 200);
