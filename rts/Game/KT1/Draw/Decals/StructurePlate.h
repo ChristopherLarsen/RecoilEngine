@@ -32,34 +32,20 @@ using Texel = std::array<uint8_t, 4>;
 inline Texel Sample(char side, int x, int y, bool normal) {
 	const float u = (x + 0.5f) * (2.0f / SIDE) - 1;
 	const float v = (y + 0.5f) * (2.0f / SIDE) - 1;
+	// bug-building-plate (owner 2026-12-19): as the original's tarmac, a plate is plain concrete with no pattern or relief,
+	// near opaque inside and fading out over a soft rounded-square rim. Two plates side by side then overlap as one
+	// continuous slab: the same colour over the same colour shows no seam, and the rims only add a little opacity.
 	const float a = std::abs(u), b = std::abs(v);
-	const float hi = std::max(a, b), lo = std::min(a, b);
-	const float cut = side == 'X' ? 1.38f : side == 'Z' ? 1.50f : 1.64f;
-	const float d = side == 'Y' ? std::hypot(a, b) : std::max(hi, 0.5f * (a + b + 2 - cut));
-	const float seam = std::min(lo, std::abs(hi - 0.5f));
-	const bool rim = d > 0.78f && d < 0.85f;
-	const bool stripe = rim && lo > 0.14f && lo < 0.39f;
-	if (normal) {
-		const float slope = d > 0.85f && d < 0.91f ? 0.48f : d > 0.73f && d < 0.78f ? -0.36f : 0;
-		const float s = slope / std::max(std::hypot(u, v), 0.001f);
-		return {uint8_t(128 + 127 * u * s), uint8_t(128 + 127 * v * s),
-		        uint8_t(128 + 127 * std::sqrt(1.0f - slope * slope)), 0};
-	}
-	// bug-building-plate (owner 2026-12-19): like the original's tarmac, the plate blends into the ground over a wide soft rim
-	// (smoothstep from d 0.62 to 0.98) instead of a hard edge, so neighbouring plates merge; the inset strips are muted.
-	const float t = std::clamp((0.98f - d) / 0.36f, 0.0f, 1.0f);
+	const float d = std::pow(std::pow(a, 6.0f) + std::pow(b, 6.0f), 1.0f / 6.0f);   // rounded square
+	if (normal)
+		return {128, 128, 255, 0};
+	const float t = std::clamp((0.98f - d) / 0.30f, 0.0f, 1.0f);
 	const float fade = t * t * (3 - 2 * t);
-	if (stripe) {
-		const uint8_t sa = uint8_t(120 * fade);
-		switch (side) {
-			case 'X': return {150, 122, 88, sa};
-			case 'Y': return {112, 136, 124, sa};
-			case 'Z': return {128, 124, 146, sa};
-			default:  return {98, 128, 142, sa};
-		}
-	}
-	const int light = d > 0.91f ? 40 : rim ? 80 : seam < 0.012f || std::abs(d - 0.71f) < 0.018f ? 48 : 67;
-	return {uint8_t(light), uint8_t(light + 6), uint8_t(light + 10), uint8_t(170 * fade)};
+	// faint low-frequency mottle in plate space so the slab is not flat grey; small enough not to show at overlaps
+	const float m = 0.5f + 0.25f * std::sin(u * 7.1f + v * 2.3f) * std::sin(v * 6.7f - u * 1.9f);
+	const int tone = side == 'X' ? 4 : side == 'Z' ? -2 : side == 'Y' ? 1 : 0;   // barely-there faction tint
+	const int light = 62 + int(6 * m);
+	return {uint8_t(light + tone), uint8_t(light + 3), uint8_t(light + 5 - tone), uint8_t(232 * fade)};
 }
 
 template<class Bitmap, class Atlas>
