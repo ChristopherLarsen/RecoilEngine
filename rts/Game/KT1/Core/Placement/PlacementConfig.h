@@ -12,7 +12,7 @@ namespace KT1::Core::Placement {
 struct PlacementConfig {
 	float min_surface_depth = 2.0f;                       // PLACEHOLDER (REQ BLD-002 R1), map units
 	float min_sub_depth = 6.0f;                           // PLACEHOLDER (REQ BLD-002 R1), map units
-	float default_ground_variation = 4.0f;                // PLACEHOLDER (REQ BLD-002 R3), map units
+	float default_ground_variation = 1.0f;                // PARITY:FLATTEN-4 the original's MaxGroundVariation default, map units
 	float cell_elmos = 16.0f;                             // PLACEHOLDER: the build grid
 	float sample_stride_elmos = 8.0f;                     // DESIGN: terrain samples
 	int clear_rings = 4;                                  // DESIGN: rings of spots around a site

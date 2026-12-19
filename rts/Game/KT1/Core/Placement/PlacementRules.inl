@@ -4,6 +4,7 @@
 #define KT1_PLACEMENT_RULES_INL
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace KT1::Core::Placement {
@@ -45,6 +46,30 @@ Terrain TestTerrain(const Layers& layers, HeightAt&& heightAt, const Rect& rect,
 	}
 	if (hi - lo > variation) return Terrain::TOO_STEEP;
 	return Terrain::OK;
+}
+
+template<class HeightAt>
+bool TestRing(HeightAt&& heightAt, const Rect& ring, float stride, float variation, float unit) {
+	if (!(variation < std::numeric_limits<float>::infinity())) return true;
+	std::vector<float> hs;
+	const auto add = [&](float x, float z) { hs.push_back(heightAt(x, z)); };
+	const float step = stride > 0 ? stride : 8.0f;
+	for (float x = ring.x1; x < ring.x2 + 0.5f * step; x += step) {
+		const float cx = std::min(x, ring.x2);
+		add(cx, ring.z1);
+		add(cx, ring.z2);
+	}
+	for (float z = ring.z1 + step; z < ring.z2; z += step) {
+		add(ring.x1, z);
+		add(ring.x2, z);
+	}
+	float lo = std::numeric_limits<float>::infinity();
+	for (const float h: hs) lo = std::min(lo, h);
+	const float base = std::ceil(lo / unit) * unit;
+	for (const float h: hs) {
+		if (std::fabs(h - base) > variation) return false;
+	}
+	return true;
 }
 
 template<class IsFree>

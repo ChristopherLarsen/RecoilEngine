@@ -380,7 +380,9 @@ void LevelSite(const CUnit& unit)
 	const auto horizontal = params.find("horizontal_skirt");
 	const bool level = horizontal != params.end() && (horizontal->second == "1" || horizontal->second == "true");
 	const auto site = KT1::Core::Placement::Foundation::Skirt(unit.pos.x, unit.pos.z,
-		dimension("place_x", unit.unitDef->xsize), dimension("place_z", unit.unitDef->zsize),
+		// PARITY:FLATTEN-2: the drawn skirt (skirt_x, skirt_z), never the pathing lane place_x, place_z adds
+		params.count("skirt_x") != 0 ? dimension("skirt_x", unit.unitDef->xsize) : dimension("place_x", unit.unitDef->xsize),
+		params.count("skirt_z") != 0 ? dimension("skirt_z", unit.unitDef->zsize) : dimension("place_z", unit.unitDef->zsize),
 		(unit.buildFacing & 1) != 0, SQUARE_SIZE, mapDims.mapx, mapDims.mapy);
 	const float* heights = readMap->GetCornerHeightMapSynced();
 	const bool changed = site.Level(level,

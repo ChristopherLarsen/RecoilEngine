@@ -332,6 +332,14 @@ KT1_CASE("BLD-002-TERRAIN", "wrong terrain before too steep; one-stride footprin
 	Samples(Around(100, 100, Half{12, 4}), 8, s);
 	KT1_CHECK_EQ(s.size(), size_t(3));                 // x: 92, 100, 108 (the far edge); z: 100
 	KT1_CHECK_EQ(s[2].x, 108.0f);
+
+	// PARITY:FLATTEN-4: only the ring outside the skirt counts, against ceil(min) +/- variation (map units)
+	const Rect ring{84, 84, 116, 116};
+	KT1_CHECK(TestRing(flat, ring, 8, 1.0f, 8.0f));
+	KT1_CHECK(TestRing([](float x, float) { return x < 100 ? 8.0f : 9.0f; }, ring, 8, 1.0f, 8.0f));
+	KT1_CHECK(!TestRing([](float x, float) { return x < 100 ? 8.0f : 9.5f; }, ring, 8, 1.0f, 8.0f));
+	KT1_CHECK(TestRing([](float x, float z) { return (x > 90 && x < 110 && z > 90 && z < 110) ? 99.0f : 8.0f; }, ring, 8, 1.0f, 8.0f)); // inside ignored
+	KT1_CHECK(TestRing(ramp, ring, 8, std::numeric_limits<float>::infinity(), 8.0f));
 }
 
 KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list, map, terrain, slope, structure, deposit") {
