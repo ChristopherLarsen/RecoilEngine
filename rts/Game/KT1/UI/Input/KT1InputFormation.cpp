@@ -224,6 +224,7 @@ private:
 		float at = -EVERY;
 		I::PreviewFacing orient;   // 03-037: the preview re-orient gate; last starts at the press (Press)
 		float lastTick = 0.0f;     // HudKit::Now() at the last Refresh tick, for the gate's dt
+		bool shift = false;        // DS-000006: the queue key at the press decides append or replace (FAF)
 	};
 	struct Stroke { I::Point last; bool erase = false, mute = false; int n = 0; std::vector<I::Point> drawn; };
 
@@ -406,6 +407,7 @@ private:
 			drag = Drag{x, y, *p, std::nullopt, Input::FIGHT, selected, false, false, *id};
 			drag->orient.last = *p;
 			drag->lastTick = HudKit::Now();
+			drag->shift = keys.shift;
 			ClearPreview();
 			return true;
 		}
@@ -417,6 +419,7 @@ private:
 			drag = Drag{x, y, *p, std::nullopt, guard ? Input::MOVE : *active, selected, true, guard};
 			drag->orient.last = *p;
 			drag->lastTick = HudKit::Now();
+			drag->shift = keys.shift;
 			ClearPreview();
 			return true;
 		}
@@ -428,6 +431,7 @@ private:
 		drag = Drag{x, y, *p, std::nullopt, keys.alt ? Input::FIGHT : cmd, selected, false};   // REQ UI-141: Alt is attack-move
 		drag->orient.last = *p;
 		drag->lastTick = HudKit::Now();
+		drag->shift = keys.shift;
 		ClearPreview();
 		return true;
 	}
@@ -472,12 +476,14 @@ private:
 			to = Ground(x, y);
 			if (!to) to = d->to;
 		}
-		if (d->target >= 0) return AttackUnit(*d, to, U::Keys());
+		auto keys = U::Keys();
+		const bool liveShift = keys.shift;
+		keys.shift = I::QueueKeyFromPress(true, d->shift, liveShift);   // DS-000006: append or replace as at the press
+		if (d->target >= 0) return AttackUnit(*d, to, keys);
 		if (d->guard && !to) return;                        // C-GUARD: a guard click on the ground gives nothing, and the order stays armed
 		if (d->armed && !to) return Input::Disarm();        // UI-140: a right-click cancels the armed order
-		const auto keys = U::Keys();
 		Give(hard && !to && d->cmd == Input::MOVE ? Plain(d->units, d->press) : Decide(d->units, d->press, to, d->cmd, keys.ctrl), d->press, keys.shift);
-		if (d->armed && !keys.shift) Input::Disarm();
+		if (d->armed && !liveShift) Input::Disarm();   // the armed order stays while Shift is held now
 	}
 	void ClearPreview() {
 		preview.reset();
