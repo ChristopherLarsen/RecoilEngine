@@ -193,12 +193,13 @@ private:
 			const float part = hp / most;
 			out += Fmt("<div class=\"ic-bar\"><div class=\"ic-bar-fill %s\" style=\"width: %d%%;\"></div></div>",
 				part >= HEALTHY ? "healthy" : part >= CRITICAL ? "damaged" : "critical", PercentDown(part));
-			out += "<div class=\"ic-hp\">" + K::Whole(hp) + " / " + K::Whole(most) + "</div>";
+			out += "<div class=\"ic-hp\">" + K::HealthLine(hp, most, def.autoHeal + U::Rule(u, "vet_regen").value_or(0.0f)) + "</div>";
 		}
 		if (const auto fill = K::ShieldFill(U::Rule(u, "shield_health"), def.Number("shd_max_health").value_or(0.0f), U::Rule(u, "shield_up") == 1.0f))
 			out += K::Bar("ic-shield", *fill, SHIELD_COLOUR, 4) + Fmt("<div class=\"ic-hp\" id=\"ic-shield-n\">Shield %d%%</div>", K::Percent(*fill));   // DESIGN: the bar's dp
 		out += FuelBar(def) + ProgressRow(facts);
 		if (field == Field::Own) out += OwnRows(def);
+		if (const float kills = U::Rule(u, "kills").value_or(0.0f); kills > 0.0f) out += Fmt("<div class=\"ic-row\" id=\"ic-kills\"><span class=\"ic-cell\">Kills %d</span></div>", static_cast<int>(kills));   // leaf hud-unit-minor: any unit, as the original
 		out += ReadHudVeterancy(u);
 		if (field != Field::Ally) out += Aims(field == Field::Own);
 		if (field == Field::Own && !facts.beingBuilt) out += CurrentAction(def);
@@ -233,7 +234,6 @@ private:
 		std::string out = "<div class=\"ic-row\">";
 		if (const auto f = U::Resources(L, u)) out += "<span class=\"ic-cell ic-r1\">Material " + K::SignedFigure(f->metalMade - f->metalUsed)
 			+ "</span><span class=\"ic-cell ic-r2\">Power " + K::SignedFigure(f->energyMade - f->energyUsed) + "</span>";
-		if (const float kills = U::Rule(u, "kills").value_or(0.0f); kills > 0.0f) out += Fmt("<span class=\"ic-cell\">Kills %d</span>", static_cast<int>(kills));
 		out += "</div>";
 		// Abilities already includes build and reclaim rates with their units.
 		K::AbilityFacts extra;
