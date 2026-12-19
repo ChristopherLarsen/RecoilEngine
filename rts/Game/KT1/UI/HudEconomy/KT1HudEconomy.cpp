@@ -69,20 +69,22 @@ std::string ReclaimNumber(float value) {
 	return std::abs(value) >= 100.0f ? E::PlainInt(value) : Decimal(value);   // DESIGN: economy-panel reclaim precision
 }
 
-// Whole values stay exact in the inspector. Abbreviate only the face of the card.
+// The card's face as the original's economy.lua: whole numbers, no abbreviation or separators, fmtnum's clamp
+// (0..99999999). The inspector keeps exact values with thousands separators.
+constexpr float FACE_MAX = 99999999.0f;   // PARITY: economy.lua fmtnum
 std::string Amount(float value, bool compact = true) {
+	if (compact) return E::PlainInt(std::clamp(value, 0.0f, FACE_MAX));
 	if (value < 0.0f) return "-" + Amount(-value, compact);
-	if (compact && value >= 100000.0f) {
-		const bool billion = value >= 999500000.0f, million = value >= 999500.0f;
-		const float scaled = value / (billion ? 1e9f : million ? 1e6f : 1e3f);
-		return (scaled >= 100.0f ? E::PlainInt(scaled) : Decimal(scaled)) + (billion ? "B" : million ? "M" : "k");
-	}
 	auto digits = E::PlainInt(value);
 	for (size_t i = digits.size(); i > 3; i -= 3) digits.insert(i - 3, ",");
 	return digits;
 }
 
 std::string Net(float value, bool compact = true) {
+	if (compact) {   // PARITY: economy.lua string.format("%+d", income - expense): "+0" at zero
+		const std::string n = E::PlainInt(std::clamp(value, -FACE_MAX, FACE_MAX));
+		return n[0] == '-' ? n : "+" + n;
+	}
 	if (std::abs(value) < 1000.0f) return E::SignedNet(value);
 	return (value > 0.0f ? "+" : "") + Amount(value, compact);
 }
@@ -120,9 +122,9 @@ std::string ApplyRow(const CardElements& el, const E::Resource& raw, const E::Re
 	Role(el.rate, "r-", RATE_NAMES, static_cast<size_t>(row.rateRole));
 	const auto spend = Flow(row.spend, maxText, maxValue);
 	Text(el.income, "+" + Flow(row.income, maxText, maxValue));
-	Text(el.expense, std::string(row.requested ? "REQ " : "") + (spend == "0" ? spend : "-" + spend));
+	Text(el.expense, std::string(row.requested ? "REQ " : "") + "-" + spend);   // PARITY: economy.lua "-%d", "-0" too
 	el.expense->SetClass("requested", row.requested);
-	Text(el.reclaim, "+" + (raw.reclaim < 100.0f ? Decimal(raw.reclaim) : Amount(raw.reclaim)));
+	Text(el.reclaim, "+" + Amount(raw.reclaim));   // PARITY: economy.lua '+' .. fmtnum(reclaimRate)
 	Width(el.balanceIn, row.balanceIn);
 	Width(el.balanceOut, row.balanceOut);
 	Role(el.status, "s-", STATUS_NAMES, static_cast<size_t>(row.status));
