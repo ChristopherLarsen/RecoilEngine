@@ -37,6 +37,10 @@ KT1_CASE("13-010", "advanced regen aura: higher floor and ceilings") {
 	KT1_CHECK_EQ(RegenFromField(ADVANCED_REGEN_AURA, 2000.0f, Tech::T2), 50.0f);  // 70 capped at 50
 	KT1_CHECK_EQ(RegenFromField(ADVANCED_REGEN_AURA, 2000.0f, Tech::T3), 70.0f);
 	KT1_CHECK_EQ(RegenFromField(ADVANCED_REGEN_AURA, 10000.0f, Tech::SCU), 140.0f);
+	// the floor is on base + aura: a unit that already heals 2/s needs only 1/s more to reach the basic floor of 3
+	KT1_CHECK_EQ(RegenFromField(REGEN_AURA, 50.0f, Tech::T1, 2.0f), 1.0f);
+	KT1_CHECK_EQ(RegenFromField(REGEN_AURA, 50.0f, Tech::T1, 5.0f), 0.0f);    // base alone is over the floor
+	KT1_CHECK_EQ(RegenFromField(REGEN_AURA, 400.0f, Tech::T1, 2.0f), 8.0f);   // above the floor: the aura share is unchanged
 }
 
 KT1_CASE("13-049-B", "regen aura buff: max health by the multiplier on its base, replaced not stacked, removed whole") {
