@@ -168,6 +168,7 @@ bool Silo::Created(int32_t u, int32_t def) {
 	if (!d.silo) return false;
 	SI::SiloUnit s;
 	s.store = d.start;
+	s.automatic = d.autoStart;
 	s.def = def;
 	s.serial = state.nextSerial++;
 	state.silos[u] = s;

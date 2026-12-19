@@ -13,7 +13,7 @@
 
 namespace KT1::Core::Silo {
 
-constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026)
+constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: autoStart, audit-unit-auto)
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
 enum class Kind : int32_t { Tactical = 0, Strategic = 1, Interceptor = 2 };
@@ -53,10 +53,11 @@ struct Def {
 	// a tactical missile that splits when intercepted (07-078)
 	std::optional<float> splitDamage, splitRadius;
 	std::optional<float> zigMu;   // 07-018: the missile's weave in map units; none: no weave
+	bool autoStart = true;   // audit-unit-auto: a new silo builds on its own (the original's InitialAutoMode; its missile subs start off)
 	template<class A> void Walk(A& a) {
 		a(silo, kind, max, start, manual, mobile, friendly, rmin, rmax, damage, radius, work, mass, energy, rate, firePeriod, inner, outer,
 			buildTime, charge, icpt, redirectRange, redirectPeriod, redirectOffset, redirectTactical, redirectStrategic, abmRange, abmPeriod, abmSpeed,
-			abmDamage, prjHealth, splitDamage, splitRadius, zigMu);
+			abmDamage, prjHealth, splitDamage, splitRadius, zigMu, autoStart);
 	}
 };
 // Both the button and scripted orders use the same capability. In

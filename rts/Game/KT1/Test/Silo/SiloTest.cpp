@@ -518,3 +518,19 @@ KT1_CASE("SILO-HOLDFIRE", "06-032: a launcher on hold fire keeps a ready launch;
 	KT1_CHECK(!HoldsLaunch(FireAt::Wait, true));
 	KT1_CHECK(!HoldsLaunch(FireAt::Fail, true));
 }
+
+KT1_CASE("SILO-AUTO-START", "a silo def starts auto-build on unless it says off (original InitialAutoMode; missile subs off), and the flag saves") {
+	KT1_CHECK(Def{}.autoStart && SiloUnit{}.automatic);
+	State s;
+	s.defs.resize(2);
+	s.defs[1].silo = true;
+	s.defs[1].autoStart = false;
+	Writer w;
+	WalkOut a(w);
+	a(s);
+	Reader r(w.Bytes());
+	State t;
+	WalkIn in(r);
+	in(t);
+	KT1_CHECK(in.Ok() && r.AtEnd() && t.defs.size() == 2 && t.defs[0].autoStart && !t.defs[1].autoStart);
+}
