@@ -64,6 +64,14 @@ inline bool PatrolClosing(const std::vector<RLeg>& legs, RLeg& out) {
 	return true;
 }
 
+// UI-153 R27: the queue is a whole patrol loop: two or more patrol points and PatrolClosing's leg, nothing else
+inline bool PatrolLoop(const std::vector<RLeg>& legs) {
+	constexpr int PATROL = 15;   // CMD.PATROL
+	if (legs.size() < 3 || !legs.back().closing) return false;
+	for (size_t i = 0; i + 1 < legs.size(); ++i) if (legs[i].id != PATROL || legs[i].closing) return false;
+	return true;
+}
+
 // GEOM.ExcludedTarget (path-decals item 8): a build of a factory or a stockpiling def, a guard on a commander ("_cmd_" in its
 // name, DESIGN) draw nothing
 inline bool ExcludedTarget(int id, bool hasDef, bool defFactory, bool defStockpile, bool defCommander) {
@@ -232,11 +240,24 @@ private:
 		// UI-153 R27: one formation move is one line however far its members spread
 		const bool formation = !e.legs.empty() && !g.legs.empty() && e.legs[0].centred && g.legs[0].centred;
 		if (!formation && pw.Sq(e.x - g.x) + pw.Sq(e.z - g.z) > pw.Sq(look.groupSpread)) return false;
+		const auto same = [&](const RLeg& a, const RLeg& l) {
+			if (pw.Sq(a.x - l.x) + pw.Sq(a.z - l.z) > pw.Sq(std::max(look.shareR, look.formR))) return false;
+			return a.hasTarget == l.hasTarget && (!l.hasTarget || a.target == l.target);
+		};
+		// UI-153 R27: a formation patrol is one loop whichever point each member walks to now (the patrol moves a reached
+		// point to the back of the queue, so the members' queues are the same loop turned)
+		if (formation && PatrolLoop(e.legs) && PatrolLoop(g.legs) && e.legs.size() == g.legs.size()) {
+			const size_t m = e.legs.size() - 1;   // the points, without the closing leg
+			for (size_t r = 0; r < m; ++r) {
+				size_t i = 0;
+				while (i < m && same(e.legs[(i + r) % m], g.legs[i])) ++i;
+				if (i == m) return true;
+			}
+			return false;
+		}
 		for (size_t i = 0; i < e.legs.size(); ++i) {
 			if (i >= g.legs.size()) return false;
-			const RLeg& l = g.legs[i];
-			if (pw.Sq(e.legs[i].x - l.x) + pw.Sq(e.legs[i].z - l.z) > pw.Sq(std::max(look.shareR, look.formR))) return false;
-			if (e.legs[i].hasTarget != l.hasTarget || (l.hasTarget && e.legs[i].target != l.target)) return false;
+			if (!same(e.legs[i], g.legs[i])) return false;
 		}
 		return true;
 	}

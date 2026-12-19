@@ -76,3 +76,27 @@ KT1_CASE("RIBBON-FORM-ROUTE", "UI-153 R27: the per-unit route steps ahead of a c
 	legs[0].centred = false; legs[1].id = 20; legs[2].centred = true;   // an attack before the formation leg stays
 	KT1_CHECK_EQ(FormationCentres::RouteHead(legs, 10), static_cast<size_t>(0));
 }
+
+KT1_CASE("RIBBON-FORM-PATROL", "UI-153 R27: a formation patrol's members, each at its own point of the loop, make one group; another loop stays apart") {
+	const auto loop = [](int unit, LuaNumber x, int turn, LuaNumber shift) {
+		const LuaNumber pts[3][2] = {{1000, 3000}, {1600, 3000}, {2000 + shift, 3000}};
+		REntry e;
+		e.unit = unit; e.x = x; e.z = 3000;
+		for (int i = 0; i < 3; ++i) {
+			RLeg l; l.id = 15; l.fam = Fam::Movement; l.x = pts[(i + turn) % 3][0]; l.z = pts[(i + turn) % 3][1]; l.centred = true;
+			e.legs.push_back(l);
+		}
+		RLeg c;
+		KT1_CHECK(PatrolClosing(e.legs, c));
+		e.legs.push_back(c);
+		return e;
+	};
+	RibbonGrouper g;
+	const int first = g.Add(loop(0, 900, 0, 0), PW);
+	for (int u = 1; u < 20; ++u) KT1_CHECK_EQ(g.Add(loop(u, 900 + u * 30, u % 3, 0), PW), first);
+	KT1_CHECK_EQ(g.list.size(), static_cast<size_t>(1));
+	KT1_CHECK(g.Add(loop(99, 900, 1, 900), PW) != first);   // a loop through another point
+	std::vector<RLeg> plain = loop(0, 0, 0, 0).legs;
+	plain[1].id = 10;
+	KT1_CHECK(!PatrolLoop(plain));
+}
