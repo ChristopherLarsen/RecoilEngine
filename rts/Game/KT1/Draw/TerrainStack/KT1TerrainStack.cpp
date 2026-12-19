@@ -337,8 +337,10 @@ private:
 			GLint minF = 0, base = 0;
 			const GLenum tgt = ta != 0 ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D;
 			if (t2 != 0 || ta != 0) {
+#ifndef HEADLESS     // the headless GL stubs have no glGetTexParameteriv
 				glGetTexParameteriv(tgt, GL_TEXTURE_MIN_FILTER, &minF);
 				glGetTexParameteriv(tgt, GL_TEXTURE_BASE_LEVEL, &base);
+#endif
 			}
 			char cell[96];
 			snprintf(cell, sizeof(cell), " u%d:2d=%d arr=%d smp=%d min=0x%x base=%d", un, t2, ta, smp, minF, base);
