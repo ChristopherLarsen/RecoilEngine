@@ -103,6 +103,10 @@ struct GuardScanFacts {
 	float primaryRangeMu = 0;
 };
 float GuardScanRadiusMu(const GuardScanFacts& f);
+// DS-000023: the short engineer scan goes by the original's ENGINEER category (our target class "maker": engineers,
+// drones, command and deputy command units), not by any build rate; an armed assault ship with a build rate is not one.
+// PARITY:fa-lua lua/system/blueprints-units.lua (isEngineer = CategoriesHash.ENGINEER)
+bool EngineerClass(std::string_view targetClasses);
 
 // ORD-010 v6 R1: a new unit's fire state (cannot move; then experimental tier; then command unit; then any other)
 FireState DefaultFireState(const DefFacts& def, const FireConfig& config);
