@@ -10,6 +10,8 @@
 #include "Game/KT1/KT1Register.h"
 #include "Rendering/GL/myGL.h"
 
+#include <algorithm>
+
 namespace KT1 {
 namespace {
 
@@ -30,11 +32,11 @@ constexpr I::Xz SIGNS[] = {{1.0f, 1.0f}, {-1.0f, 1.0f}, {-1.0f, -1.0f}, {1.0f, -
 struct Tone { float grey, alpha; };
 
 // a band on the ground along a bracket from offset d1 to d2 (across the line), split so it follows the slope; mitred joins
-void Band(float cx, float cz, const I::Bracket& pts, float d1, float d2, Tone a, Tone b) {
+void Band(float cx, float cz, float base, const I::Bracket& pts, float d1, float d2, Tone a, Tone b) {
 	const auto off = I::MitreOffsets(pts);
 	const auto put = [](float x, float z, Tone t) {
 		glColor4f(t.grey, t.grey, t.grey, t.alpha);
-		glVertex3f(x, U::Height(x, z) + LIFT, z);
+		glVertex3f(x, std::max(U::Height(x, z), base) + LIFT, z);
 	};
 	glBegin(GL_TRIANGLE_STRIP);
 	for (size_t i = 0; i + 1 < pts.size(); ++i) {
@@ -67,7 +69,7 @@ protected:
 	}
 
 private:
-	struct Place { float x, z, half, stroke; };
+	struct Place { float x, z, base, half, stroke; };
 
 	void Draw() const {
 		std::vector<Place> list;
@@ -77,8 +79,9 @@ private:
 			if (!p) continue;
 			const auto size = Input::SizesOf(U::Seen(u).def);
 			const float half = std::max(I::ReticleHalf(size.x, size.z, Input::RadiusOf(u)), HudMarks::SelectionSize(u) * SELECTION_SHARE);
-			const U::Spot ground{p->x, U::Height(p->x, p->z), p->z};
-			if (Input::InView(ground, half * AROUND)) list.push_back({p->x, p->z, half, I::ReticleStroke(half, HudMarks::PixelWidth(ground))});
+			const float base = HudMarks::ReticleFloor(L, u);
+			const U::Spot ground{p->x, std::max(U::Height(p->x, p->z), base), p->z};
+			if (Input::InView(ground, half * AROUND)) list.push_back({p->x, p->z, base, half, I::ReticleStroke(half, HudMarks::PixelWidth(ground))});
 		}
 		if (list.empty()) return;
 		glEnable(GL_DEPTH_TEST);
@@ -91,13 +94,13 @@ private:
 		for (const auto& p: list) for (const auto& s: SIGNS) {
 			const float h = p.stroke * 0.5f;
 			const auto b = I::ReticleBracket(p.half, s.x, s.z);
-			Band(p.x, p.z, b, -h, h, edge, edge);
-			Band(p.x, p.z, b, h, h + GLOW, edge, out);
-			Band(p.x, p.z, b, -h, -h - GLOW, edge, out);
+			Band(p.x, p.z, p.base, b, -h, h, edge, edge);
+			Band(p.x, p.z, p.base, b, h, h + GLOW, edge, out);
+			Band(p.x, p.z, p.base, b, -h, -h - GLOW, edge, out);
 		}
 		for (const auto& p: list) for (const auto& s: SIGNS) {
 			const float h = p.stroke * 0.5f;
-			Band(p.x, p.z, I::ReticleBracket(p.half, s.x, s.z), -h, h, white, white);
+			Band(p.x, p.z, p.base, I::ReticleBracket(p.half, s.x, s.z), -h, h, white, white);
 		}
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 		glDisable(GL_POLYGON_OFFSET_FILL);
