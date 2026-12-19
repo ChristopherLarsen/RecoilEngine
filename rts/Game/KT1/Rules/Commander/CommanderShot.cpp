@@ -93,7 +93,7 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 			list.push_back({u->health, shields ? ShieldsApi::PersonalHealth(id) : 0.0f, shields && ShieldsApi::Sheltered(id, at)});
 		}
 		float best = 0;
-		const bool any = CO::LargestWanted(list, best);
+		bool any = CO::LargestWanted(list, best);
 		// PARITY (OverchargeProjectile UnitsDetection): an enemy land experimental within 13.2 of the shell counts when its
 		// health is above the largest so far and it is closer than its smaller side plus the blast radius; the target
 		// itself counts when it is an experimental
@@ -102,6 +102,9 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 			const CUnit* u = Doors::Unit(id);
 			const CO::Def* d = u != nullptr ? state.DefOf(u->unitDef->id) : nullptr;
 			if (d == nullptr || !d->experimental || teamHandler.AlliedTeams(u->team, team)) continue;
+			// PARITY: a raised experimental bubble (the heavy UEF one) counts at its max health when that is the larger
+			const float bubbleMax = shields ? ShieldsApi::BubbleMax(id) : 0.0f;
+			if (CO::ShieldCounts(bubbleMax, best)) { best = bubbleMax; any = true; continue; }
 			const float gap = math::sqrt(Sq(u->pos.x - p[0]) + Sq(u->pos.y - p[1]) + Sq(u->pos.z - p[2]));
 			if (CO::ExperimentalCounts(u->health, best, any, gap, d->size, v.radius)) best = u->health;
 		}

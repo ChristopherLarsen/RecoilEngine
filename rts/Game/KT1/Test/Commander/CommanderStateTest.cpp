@@ -45,6 +45,11 @@ KT1_CASE("COMMANDER-EXPERIMENTAL", "an experimental near the shell sizes the sho
 	KT1_CHECK(CO::ExperimentalCounts(100, 0, false, 1, 6, 3));       // nothing counted before
 	KT1_CHECK(CO::EXPERIMENTAL_REACH > 4.8f && CO::EXPERIMENTAL_REACH < 4.9f);
 }
+KT1_CASE("COMMANDER-EXPERIMENTAL-SHIELD", "a raised experimental bubble sizes the shot at its max health only when bigger") {
+	KT1_CHECK(CO::ShieldCounts(30000, 20000));
+	KT1_CHECK(!CO::ShieldCounts(15000, 20000));   // not bigger
+	KT1_CHECK(!CO::ShieldCounts(0, 0));           // no bubble up
+}
 KT1_CASE("COMMANDER-CLAMPS", "a hit splits the energy and clamps") {
 	CO::Shot v;
 	v.dmgMin = 10; v.dmgMax = 100; v.fraction = 0.5f; v.perDamage = 2; v.minStored = 50;

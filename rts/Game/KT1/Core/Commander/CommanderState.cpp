@@ -55,6 +55,10 @@ bool ExperimentalCounts(float hp, float best, bool any, float gap, float size, f
 	return (!any || hp > best) && gap < size + radius;
 }
 
+bool ShieldCounts(float bubbleMax, float best) {
+	return bubbleMax > 0 && bubbleMax > best;
+}
+
 Hit HitOf(const Shot& v, float energy, float split, float wanted, bool ground) {
 	const float affordable = energy * v.fraction / split / v.perDamage;
 	Hit out;

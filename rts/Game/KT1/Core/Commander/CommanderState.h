@@ -176,6 +176,8 @@ struct Hit {
 constexpr float EXPERIMENTAL_REACH = 13.2f / 2.7f;   // PARITY: the experimental search reaches 13.2 where the plain one reaches 2.7
 // an experimental at `gap` from the shell sizes the shot when its health beats the best so far and it is nearer than its smaller side plus the blast radius
 bool ExperimentalCounts(float hp, float best, bool any, float gap, float size, float radius);
+// PARITY (OverchargeProjectile UnitsDetection): a raised experimental bubble counts at its max health when above the largest so far
+bool ShieldCounts(float bubbleMax, float best);
 Hit HitOf(const Shot& v, float energy, float split, float wanted, bool ground = false);
 // 13-092: the damage wanted at a unit under its own raised bubble of `bubble` (none: 0) - enough to break it, a structure's
 // the minimum; with no bubble the wanted damage stands
