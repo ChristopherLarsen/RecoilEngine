@@ -150,6 +150,24 @@ public:
 };
 
 // the amounts of one step's request
+// DS-000019 (parity: FAF CUnitRepairTask/CBuildTaskHelper, each assisting builder spends from its own army; REQ ECO-006
+// R2/R3): the upgrade's rate split by paying army. The upgraded unit's army comes first with its own rate; each
+// assistant's rate goes to its own army, so an allied engineer's army pays its own share.
+struct TeamRate {
+	int team;
+	float rate;
+};
+inline void RatesByTeam(int owner, float own, const std::vector<TeamRate>& helpers, std::vector<TeamRate>& out) {
+	out.clear();
+	out.push_back({owner, own});
+	for (const TeamRate& h : helpers) {
+		bool merged = false;
+		for (TeamRate& o : out)
+			if (o.team == h.team) { o.rate += h.rate; merged = true; break; }
+		if (!merged) out.push_back(h);
+	}
+}
+
 struct Cost {
 	uint32_t serial = 0;
 	int team = NONE;
