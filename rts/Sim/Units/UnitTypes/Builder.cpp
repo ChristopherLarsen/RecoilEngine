@@ -67,7 +67,9 @@ CR_REG_METADATA(CBuilder, (
 	CR_MEMBER(terraformCenter),
 	CR_MEMBER(terraformRadius),
 	CR_MEMBER(terraformType),
-	CR_MEMBER(nanoPieceCache)
+	CR_MEMBER(nanoPieceCache),
+	CR_MEMBER(repairLastPos),   // DS-000025: the moved-target refusal survives a load
+	CR_MEMBER(repairPosSeen)
 ))
 
 namespace {
@@ -349,8 +351,8 @@ bool CBuilder::UpdateBuild(const Command& fCommand)
 	if (curBuildee == nullptr)
 		return false;
 
-	// KT1 hook (port 10-069): did the target move since the previous repair tick? (transient cache, not saved)
-	const bool kt1RepairMoved = repairPosSeen && curBuildee->pos != repairLastPos;
+	// KT1 hook (port 10-069): did the target move since the previous repair tick? (saved, DS-000025)
+	const bool kt1RepairMoved = KT1::Core::Builders::RepairMoved(repairPosSeen, curBuildee->pos != repairLastPos);
 	repairLastPos = curBuildee->pos;
 	repairPosSeen = true;
 

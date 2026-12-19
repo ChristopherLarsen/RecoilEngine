@@ -96,7 +96,7 @@ public:
 private:
 	NanoPieceCache nanoPieceCache;
 
-	// KT1 hook (port 10-069): the repair target's position at the previous repair tick; transient, not saved
+	// KT1 hook (port 10-069): the repair target's position at the previous repair tick; saved (DS-000025)
 	float3 repairLastPos;
 	bool repairPosSeen;
 };
