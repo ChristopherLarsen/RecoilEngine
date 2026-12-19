@@ -154,6 +154,7 @@ private:
 	float3 kt1Stand = ZeroVector;
 	int kt1StandState = 0;
 	int kt1StandFrame = 0;
+	int kt1StandTries = 0;
 
 	bool range3D;
 };
