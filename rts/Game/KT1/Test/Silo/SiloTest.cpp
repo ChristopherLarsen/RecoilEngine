@@ -38,6 +38,13 @@ KT1_CASE("SILO-FINAL-STEP", "reserve unsettled cost and debit only the remaining
 	KT1_CHECK(WorkFrames(s, 4, 0, 0) == 0);
 }
 
+KT1_CASE("SILO-DS38-FRIENDLY", "DS-000038: a band hits allied units only when the def's friendly flag is set; enemies always") {
+	KT1_CHECK(SI::Hits(true, true));
+	KT1_CHECK(!SI::Hits(false, true));
+	KT1_CHECK(SI::Hits(false, false));
+	KT1_CHECK(SI::Hits(true, false));
+}
+
 KT1_CASE("SILO-BANDS", "CMB-010 v6 R10: a zone without spread is one area hit; a spread one a ring per step, inner first in a step") {
 	Def d;
 	d.inner = {2.0f, 10.0f, 1, 0.0f};
