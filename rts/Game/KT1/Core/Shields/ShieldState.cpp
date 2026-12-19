@@ -33,7 +33,10 @@ void EraseBy(std::vector<ByAttacker>& list, int32_t attacker) {
 }
 
 // Lua Enemy(ally, u): ally ~= nil and ally ~= Spring.GetUnitAllyTeam(u)
-bool Enemy(int32_t ally, int32_t unit, ShieldWorld& world) { return ally != NONE && ally != world.AllyTeam(unit); }
+// EVERY_ARMY is the Lua's -1: not nil and equal to no ally team, so every bubble meets it (DS-000012)
+bool Enemy(int32_t ally, int32_t unit, ShieldWorld& world) {
+	return ally == EVERY_ARMY || (ally != NONE && ally != world.AllyTeam(unit));
+}
 
 // GetUnitPosition(u, true): the mid point when given, else the base
 bool MidOrBase(ShieldWorld& world, int32_t unit, float (&p)[3]) {

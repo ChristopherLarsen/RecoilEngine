@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Damage/BlastState.h"
 #include "Game/KT1/Core/Damage/DamageConfig.h"
 #include "Game/KT1/Core/Damage/DamageState.h"
+#include "Game/KT1/Core/Shields/ShieldState.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -405,7 +406,8 @@ public:
 		else if (it != deadDef.end()) def = it->second;
 		else def = UnitDef(source);
 		const std::string type = (def >= 0 && static_cast<size_t>(def) < blastType.size()) ? blastType[def] : std::string();
-		return ShieldsApi::Blast(pos, radius, damage, NONE, source, type.empty() ? "ordinary" : type.c_str());
+		// the Lua passed -1, every army: own and enemy bubbles absorb a death or crash blast (DS-000012)
+		return ShieldsApi::Blast(pos, radius, damage, KT1::Core::Shields::EVERY_ARMY, source, type.empty() ? "ordinary" : type.c_str());
 	}
 	float Shelter(int32_t shelter, int32_t unit, float amount) override { return ShieldsApi::Shelter(shelter, unit, amount); }
 	void FollowUpShield(int32_t weaponDef, const float (&pos)[3], float radius, float amount, int32_t attacker) override {

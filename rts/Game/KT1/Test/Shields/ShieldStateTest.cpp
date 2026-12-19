@@ -150,6 +150,32 @@ KT1_CASE("SHD-BLAST", "CMB-010 v6 R4, R8: a blast reached from outside absorbs o
 	KT1_CHECK_EQ(s.Find(5)->health, 700.0f);
 }
 
+KT1_CASE("SHD-BLAST-EVERY-ARMY", "DS-000012: a death or crash blast (every army) is absorbed by own and enemy bubbles and shelters units under them") {
+	for (const int32_t bubbleAlly : {0, 1}) {   // the dying unit's ally is 1: an enemy bubble, then its own
+		ShieldState s = Make();
+		World w;
+		w.units[5] = {0, 0, 0, bubbleAlly, bubbleAlly};
+		w.units[20] = {80, 0, 0, bubbleAlly, bubbleAlly};   // under the bubble
+		w.units[21] = {130, 0, 0, 1, 1};                    // not under it
+		s.UnitCreated(5, BUBBLE);
+		Blast b;
+		b.x = 150; b.r = 80; b.amount = 300; b.dtype = "ordinary"; b.ally = EVERY_ARMY; b.attacker = 9;
+		BlastAbsorb(s, b, 40, w);
+		KT1_CHECK_EQ(s.Find(5)->health, 700.0f);
+		KT1_CHECK_EQ(Shelter(s, b, 20, 300, w), 0.0f);
+		KT1_CHECK_EQ(Shelter(s, b, 21, 300, w), 300.0f);
+	}
+	// NONE still meets no bubble
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	Blast b;
+	b.x = 150; b.r = 80; b.amount = 300; b.dtype = "ordinary"; b.ally = NONE;
+	BlastAbsorb(s, b, 40, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
+}
+
 KT1_CASE("SHD-BLAST-PAIR", "CMB-010 v6 R8 measured case: one unit under exactly two allied bubbles, reached from outside: neither absorbs") {
 	ShieldState s = Make();
 	World w;

@@ -21,6 +21,8 @@
 namespace KT1::Core::Shields {
 
 constexpr int32_t NONE = -1;
+// a blast's ally for one that hurts every army (the Lua's -1: non-nil and no ally team), DS-000012
+constexpr int32_t EVERY_ARMY = -2;
 
 enum class Kind : uint8_t { Bubble, Personal, PersonalBubble, Transport, AntiArtillery, Czar, Other };
 Kind KindOf(const std::string& name);   // shd_kind; an unknown name is Other (kept, never stops or absorbs)
