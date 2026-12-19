@@ -467,3 +467,10 @@ KT1_RATE_CASE("ECOS-CONVERTER-CAPACITY", "a large fabricator shuts down after st
 	Settle(e, game, tick * 5);
 	KT1_CHECK(Near(game.stored[0].m - mass, 1.6f));
 }
+
+KT1_CASE("ECOS-DEPLETED-INTEL-OFF", "DS-000008: energy-run intel is off while the store is depleted, even with a positive share from income") {
+	KT1_CHECK(EnergyIntelOff(false, true, true));     // store 0, income keeps the share: off (FAF EnergyDepleted)
+	KT1_CHECK(EnergyIntelOff(true, true, false));     // no share: off, as before
+	KT1_CHECK(!EnergyIntelOff(false, true, false));   // powered, store above the return level: on
+	KT1_CHECK(!EnergyIntelOff(false, false, true));   // no energy upkeep (maintenance-free): not touched
+}

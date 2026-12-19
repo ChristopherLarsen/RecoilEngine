@@ -34,6 +34,10 @@ bool UpkeepActive(UnitId unit, bool activated, Has has, Working working)
 	return !controlled && activated;
 }
 
+// DS-000008 (FAF EnergyDepleted -> DisableUnitIntel('Energy')): energy-run intel (self stealth, cloak, omni) is off while its
+// upkeep gets nothing, and also while its army's store is depleted (latched at 0 until the return level), whatever the income
+inline bool EnergyIntelOff(bool upkeepBlocks, bool energyUpkeep, bool depleted) { return upkeepBlocks || (energyUpkeep && depleted); }
+
 struct Upkeep {
 	Amounts perSecond;             // the def's, plus installed enhancements
 	bool on = true;
