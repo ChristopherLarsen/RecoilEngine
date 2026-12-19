@@ -39,6 +39,7 @@
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 
 #include "System/Misc/TracyDefs.h"
+#include <string_view>
 
 //constexpr float SAFE_INTERCEPT_EPS = (1.0 / 65536);
 
@@ -915,7 +916,13 @@ bool CWeapon::TargetUnderWater(const float3& tgtPos, const SWeaponTarget& target
 	RECOIL_DETAILED_TRACY_ZONE;
 	switch (target.type) {
 		case Target_None: return false;
-		case Target_Unit: return target.unit->IsUnderWater();
+		case Target_Unit: {
+			// KT1 N1 (parity, faf-re layer caps): a submarine is under water only on the Sub layer; surfaced it is on Water,
+			// where surface weapons hit it, though its hull rides below the waterline
+			if (const auto* sub = dynamic_cast<const CSupComGroundMoveType*>(target.unit->moveType); sub != nullptr && sub->IsSubmarine())
+				return std::string_view(sub->GetLayerName()) == "sub";
+			return target.unit->IsUnderWater();
+		}
 		case Target_Pos:  return (tgtPos.y < 0.0f); // consistent with CSolidObject::IsUnderWater (LT)
 		case Target_Intercept: return (target.intercept->pos.y < 0.0f);
 		default: return false;
