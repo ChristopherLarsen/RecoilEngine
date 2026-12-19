@@ -277,3 +277,11 @@ KT1_CASE("CARRY-RELEASE-FALLS", "owner 2026-12-19: cargo let go above the ground
 	KT1_CHECK(!FallsOnRelease(false, 0.5f));    // set down on the ground: stays put
 	KT1_CHECK(!FallsOnRelease(true, 120.0f));   // an aircraft let go flies on
 }
+
+KT1_CASE("CARRY-RELEASE-AT-GROUND", "coordinator 2026-12-19: an air transport lets go of a ground unit only near ground contact") {
+	KT1_CHECK(!MayRelease(false, 120.0f));   // still at flight height: keep descending
+	KT1_CHECK(MayRelease(false, 2.0f));      // down at the ground
+	KT1_CHECK(MayRelease(true, 120.0f));     // an aircraft cargo may leave at any height
+	KT1_CHECK(MayRelease(false, 20.0f, 10.0f));   // a transport holding its designed load hover
+	KT1_CHECK(!MayRelease(false, 120.0f, 10.0f));
+}
