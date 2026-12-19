@@ -349,6 +349,7 @@ private:
 			n += 1;
 			UnitStatus us;
 			if (!view.Status(u, us)) continue;
+			if (us.team != view.Viewer().team && !view.Viewer().fullView) continue;   // ENEMY-ORDERS: our own units' routes only, as the original
 			OG::Route r;
 			r.push_back({us.pos.x, us.pos.y, us.pos.z});
 			view.UnitCommands(u, queue.look.maxPoints, cmds);
