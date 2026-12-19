@@ -110,9 +110,7 @@ private:
 			LOG("[PL19] 19-059 always icons %s", ok ? "ok" : "FAIL");
 		}
 		if (on("19-071")) {
-			const float edge = Core::Input::RECLAIM_FAR_ZOOM;
-			const bool ok = Core::Input::ReclaimTooFar(edge) && !Core::Input::ReclaimTooFar(edge - 1.0f) && HudZoom::HIDE_SHARE > 0.0f
-				&& HudZoom::HIDE_SHARE < 1.0f;
+			const bool ok = HudZoom::HIDE_SHARE > 0.0f && HudZoom::HIDE_SHARE < 1.0f;   // labels and overlays hide far out; orders are not gated
 			LOG("[PL19] 19-071 zoom gates %s", ok ? "ok" : "FAIL");
 		}
 	}

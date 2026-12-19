@@ -261,7 +261,6 @@ private:
 		s.hostile = enemy && smart == Input::ATTACK;
 		if (s.hostile) s.valid = Valid(Input::ATTACK, -1, kind, id);
 		s.reclaim = kind == I::HoverKind::Feature && smart == Input::RECLAIM;
-		if (s.reclaim) s.reclaimFar = ReclaimFar();
 	}
 	void Armed(I::CursorFacts& s, int cmd, I::HoverKind kind, int id) {
 		int type = -1;
@@ -271,7 +270,6 @@ private:
 			break;
 		}
 		s.valid = Valid(cmd, type, kind, id);
-		if (cmd == Input::RECLAIM) s.reclaimFar = ReclaimFar();
 		if (cmd == Input::MANUALFIRE) {    // UI-143 v5 G
 			auto target = I::ShotTarget::None;
 			const auto seen = kind == I::HoverKind::Unit && !Input::Allied(id) ? U::Seen(id) : U::Facts{};
@@ -284,16 +282,8 @@ private:
 	}
 
 	// an order on cargo goes to its transport; a capture that the rules will refuse says so
-	static bool ReclaimFar() {
-		const auto cam = M::CameraState();
-		const auto zoom = cam.state.find("zoom");
-		if (cam.name == "kardashev" && zoom != cam.state.end()) return I::ReclaimTooFar(zoom->second);
-		const auto c = Input::CameraPosition();
-		return c.y - std::max(0.0f, U::Height(c.x, c.z)) > I::RECLAIM_FAR_HEIGHT;
-	}
 	bool Order() {
 		constexpr int ALL = 3;             // DESIGN: the order, one target, the options
-		if (Args() >= 1 && static_cast<int>(ArgNumber(0)) == Input::RECLAIM && ReclaimFar()) return true;   // 19-071: refused zoomed far out
 		if (Args() != ALL) return false;
 		const int cmd = static_cast<int>(ArgNumber(0)), target = static_cast<int>(ArgNumber(1));
 		if (target < 0 || target >= Input::MaxUnits() || !U::Valid(target)) return false;

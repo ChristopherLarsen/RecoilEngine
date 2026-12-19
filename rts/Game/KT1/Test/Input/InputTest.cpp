@@ -95,16 +95,13 @@ KT1_CASE("INPUT-RETICLE", "20-063: preserve near stroke, keep a screen-space flo
 	KT1_CHECK(ReticleStroke(6.0f, 10.0f) == 1.5f);
 }
 
-KT1_CASE("INPUT-RECLAIM-ZOOM", "reclaim becomes unavailable at exactly 150 MU for armed and context orders") {
-	KT1_CHECK(!ReclaimTooFar(149.99f) && ReclaimTooFar(150.0f) && ReclaimTooFar(200.0f));
+KT1_CASE("INPUT-RECLAIM-ZOOM", "reclaim on a tree at the default zoom (width 211) is neither refused nor shown unavailable") {
 	CursorFacts s;
 	s.reclaim = true;
 	KT1_CHECK(PickCursor(s) == "Reclaim");
-	s.reclaimFar = true;
-	KT1_CHECK(PickCursor(s) == "SpReclaimUnavailable");
 	s.active = 1;
 	s.valid = true;
-	KT1_CHECK(PickCursor(s) == "SpReclaimUnavailable");
+	KT1_CHECK(PickCursor(s) != "SpReclaimUnavailable");
 }
 
 namespace {
