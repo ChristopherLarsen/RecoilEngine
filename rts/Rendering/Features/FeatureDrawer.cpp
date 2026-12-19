@@ -19,6 +19,7 @@
 #include "Rendering/ShadowHandler.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Common/ModelDrawerHelpers.h"
+#include "Game/KT1/Draw/UnitMaterial/UnitArtShade.h" // KT1 hook: D06b
 #include "Rendering/Textures/S3OTextureHandler.h"
 #include "Rendering/Textures/3DOTextureHandler.h"
 #include "Rendering/Models/3DModelVAO.hpp"
@@ -356,6 +357,8 @@ void CFeatureDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bo
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
+		// KT1 hook: D06b: a wreck drawn with a unit's own finished model has our texture 2 (alpha is metalness, not a cut-out)
+		if (!drawReflection && !drawRefraction) KT1::UnitArtShade::BindType(modelDrawerState->ActiveShader(), modelType, mdlRenderer.GetObjectBinKey(i));
 
 		for (auto* o : mdlRenderer.GetObjectBin(i)) {
 			if (!ShouldDrawOpaqueFeature(o, thisPassMask))
@@ -367,6 +370,7 @@ void CFeatureDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bo
 		smv.Submit(GL_TRIANGLES, false);
 	}
 	smv.Unbind();
+	KT1::UnitArtShade::End(modelDrawerState->ActiveShader()); // KT1 hook: D06b
 }
 
 void CFeatureDrawerGL4::DrawAlphaObjects(int modelType, bool drawReflection, bool drawRefraction) const
