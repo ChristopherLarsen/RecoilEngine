@@ -333,13 +333,13 @@ KT1_CASE("BLD-002-TERRAIN", "wrong terrain before too steep; one-stride footprin
 	KT1_CHECK_EQ(s.size(), size_t(3));                 // x: 92, 100, 108 (the far edge); z: 100
 	KT1_CHECK_EQ(s[2].x, 108.0f);
 
-	// PARITY:FLATTEN-4: only the ring outside the skirt counts, against ceil(min) +/- variation (map units)
+	// PARITY:FLATTEN-4: only the ring outside the skirt counts, against ceil(min) +/- variation (heights here in map units: unit 1)
 	const Rect ring{84, 84, 116, 116};
-	KT1_CHECK(TestRing(flat, ring, 8, 1.0f, 8.0f));
-	KT1_CHECK(TestRing([](float x, float) { return x < 100 ? 8.0f : 9.0f; }, ring, 8, 1.0f, 8.0f));
-	KT1_CHECK(!TestRing([](float x, float) { return x < 100 ? 8.0f : 9.5f; }, ring, 8, 1.0f, 8.0f));
-	KT1_CHECK(TestRing([](float x, float z) { return (x > 90 && x < 110 && z > 90 && z < 110) ? 99.0f : 8.0f; }, ring, 8, 1.0f, 8.0f)); // inside ignored
-	KT1_CHECK(TestRing(ramp, ring, 8, std::numeric_limits<float>::infinity(), 8.0f));
+	KT1_CHECK(TestRing(flat, ring, 8, 1.0f, 1.0f));
+	KT1_CHECK(TestRing([](float x, float) { return x < 100 ? 8.0f : 9.0f; }, ring, 8, 1.0f, 1.0f));
+	KT1_CHECK(!TestRing([](float x, float) { return x < 100 ? 8.0f : 9.5f; }, ring, 8, 1.0f, 1.0f));
+	KT1_CHECK(TestRing([](float x, float z) { return (x > 90 && x < 110 && z > 90 && z < 110) ? 99.0f : 8.0f; }, ring, 8, 1.0f, 1.0f)); // inside ignored
+	KT1_CHECK(TestRing(ramp, ring, 8, std::numeric_limits<float>::infinity(), 1.0f));
 }
 
 KT1_CASE("WATER-1-G2-DEPTH", "a kind's own water depth (customParams.min_water_depth, map units) replaces min_surface_depth: 1.5 naval, 1 AA") {
@@ -425,7 +425,7 @@ KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list,
 	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, yes, bx, bz) == Reason::NONE);
 	Kind skirted = k;                                       // PARITY:FLATTEN-4: CheckSite refuses on the ring alone
 	skirted.deposit = DepositKind::NONE;
-	skirted.variation = 1;
+	skirted.variation = 8;                                 // 1 map unit, in elmos
 	skirted.skirtX = skirted.skirtZ = 32;
 	auto lip = [](float x, float) { return x > 220 ? 30.0f : 10.0f; };   // flat skirt, steep ring at x 224
 	KT1_CHECK(CheckSite(skirted, 200, 200, 0, true, v, flat, none, no, bx, bz) == Reason::NONE);
@@ -440,12 +440,12 @@ KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list,
 }
 
 KT1_CASE("BLD-002-KINDS", "a kind's layers from build_on (seabed is the sea floor), else the engine's flags; variation and surface depth") {
-	PlacementConfig c;                      // min_surface_depth 2, default_ground_variation 4 (map units)
+	PlacementConfig c;                      // min_surface_depth 2, default_ground_variation 1 (map units, PARITY:FLATTEN-4)
 	DefFacts d;
 	d.buildOn = "land,seabed";
 	Kind k = MakeKind(d, c);
 	KT1_CHECK(k.structure && k.layers.land && k.layers.seaFloor && !k.layers.water);
-	KT1_CHECK_EQ(k.variation, 32.0f);       // the default, 4 map units
+	KT1_CHECK_EQ(k.variation, 8.0f);        // the default, 1 map unit
 	KT1_CHECK_EQ(k.surfaceDepth, 16.0f);
 	d.buildOn.clear();
 	d.floatOnWater = true;
