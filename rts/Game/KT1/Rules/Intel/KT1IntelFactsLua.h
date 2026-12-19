@@ -68,7 +68,7 @@ inline int Flags(const CUnit* u, int layer) {
 	if (u->beingBuilt) fl |= FL_BUILDING;
 	if (u->isCloaked) fl |= FL_CLOAKED;
 	if (layer == LAYER_SUB) fl |= FL_SUB;
-	if (u->IsStunned()) fl |= FL_STUNNED;   // 12-055: read live each pass, so the end of the stun clears it (no saved state)
+	if (u->IsStunned()) fl |= FL_STUNNED;   // 12-055 flag, gated by IntelReasons::StunOff (off for parity); read live each pass, so the end of the stun clears it (no saved state)
 	return fl;
 }
 

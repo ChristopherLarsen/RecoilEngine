@@ -13,6 +13,13 @@ namespace KT1::Core::IntelReasons {
 
 enum Why : uint8_t { WHY_NONE = 0, WHY_TOGGLE = 1, WHY_UPGRADE = 2, WHY_STUN = 4, WHY_HOLD = 8 };   // DESIGN
 
+// PARITY (intel-stun-check, 2026-12-19): the original never ties stun to intel. faf-re reads Unit mStunTicks only in
+// weapons, aim, steering, motion, the attacker and the icon/blip sync (Unit.cpp SetStunned 0x006C6860 only stores the
+// ticks); CIntel, CAiReconDBImpl and the jammer code never read it, and FAF Lua has no stun disable reason. So a stunned
+// unit keeps its radar, sonar, omni, jamming fields and false blips. Every intel site asks StunOff, never IsStunned.
+constexpr bool kStunGatesIntel = false;
+constexpr bool StunOff(bool stunned) { return kStunGatesIntel && stunned; }
+
 constexpr uint8_t Collect(bool toggledOff, bool upgradeOff, bool stunned, bool held) {
 	return uint8_t((toggledOff ? WHY_TOGGLE : 0) | (upgradeOff ? WHY_UPGRADE : 0) | (stunned ? WHY_STUN : 0) | (held ? WHY_HOLD : 0));
 }

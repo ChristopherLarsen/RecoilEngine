@@ -25,6 +25,7 @@
 
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Intel/IntelReasons.h"
 #include "Game/KT1/Core/IntelCoverage/FieldReach.h"
 #include "Game/KT1/Core/UnitAnim/SonarPulse.h"
 #include "Game/KT1/Host/SimContext.h"
@@ -265,8 +266,8 @@ const std::vector<IntelCoverage::JamAction>& IntelCoverage::Begin(int32_t f) {
 		const bool active = u->activated && (!hasToggle || (Toggles::Allowed(j, cap) && Toggles::Working(j, cap)));
 		// 12-057: the jammer and its other fields have independent switch histories.
 		const bool ready = state.React(j, active, f, IC::Steps(state.DefOf(u->unitDef->id).react, stepsPerSecond));
-		// 12-035/055: a stunned jammer loses its false contacts along with its fields.
-		const bool on = ready && !u->beingBuilt && !u->IsStunned() && u->GetTransporter() == nullptr
+		// 12-035; intel-stun-check: stun keeps the false contacts, as the original (IntelReasons::StunOff).
+		const bool on = ready && !u->beingBuilt && !Core::IntelReasons::StunOff(u->IsStunned()) && u->GetTransporter() == nullptr
 			&& Economy::FieldScale(c, j) > 0 && state.jamGap.count(j) == 0;
 		const bool placed = state.jamming.count(j) != 0;
 		if (on == placed) continue;
@@ -289,7 +290,7 @@ bool IntelCoverage::SonarWorks(int32_t unit) const {
 	const auto it = state.sources.find(unit);
 	if (it == state.sources.end() || !it->second.has[IC::SONAR]) return false;
 	const CUnit* u = unitHandler.GetUnit(unit);
-	return u != nullptr && !u->beingBuilt && u->GetTransporter() == nullptr && !u->IsStunned()
+	return u != nullptr && !u->beingBuilt && u->GetTransporter() == nullptr && !Core::IntelReasons::StunOff(u->IsStunned())
 		&& IntelFactsApi::SonarLive(unit, u->allyteam);
 }
 
@@ -322,7 +323,7 @@ bool IntelCoverageApi::ReadRadii(int unit, int owner, IC::RingRadii& out) {
 	const auto it = r->state.sources.find(unit);
 	if (it == r->state.sources.end()) return true;
 	const CUnit* u = unitHandler.GetUnit(unit);
-	if (!u || u->allyteam != owner || u->beingBuilt || u->GetTransporter() || u->IsStunned()) return true;
+	if (!u || u->allyteam != owner || u->beingBuilt || u->GetTransporter() || Core::IntelReasons::StunOff(u->IsStunned())) return true;
 	// With JamHides off a working jammer still has a fake placement area, but no counter field.
 	const float fakeRadius = r->state.jamming.count(unit) ? r->state.DefOf(u->unitDef->id).jamRadius : 0.0f;
 	out = it->second.Rings(owner, IntelFactsApi::SourceOf(unit), fakeRadius);

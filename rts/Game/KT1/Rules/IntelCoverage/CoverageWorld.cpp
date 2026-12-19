@@ -11,6 +11,7 @@
 #include "Game/KT1/Host/Patrol.h"
 
 #include "ExternalAI/SkirmishAIHandler.h"
+#include "Game/KT1/Core/Intel/IntelReasons.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
@@ -365,7 +366,8 @@ void IntelCoverage::Finish(int32_t f, int32_t slot, int32_t flags) {
 	if (u == nullptr || row == nullptr) return;
 	const IC::Def& d = state.DefOf(row->def);
 	const bool built = (flags & IntelFactsLua::FL_BUILDING) == 0;
-	const bool available = built && (flags & (IntelFactsLua::FL_CARRIED | IntelFactsLua::FL_STUNNED)) == 0;
+	const bool available = built && (flags & IntelFactsLua::FL_CARRIED) == 0
+		&& !Core::IntelReasons::StunOff((flags & IntelFactsLua::FL_STUNNED) != 0);
 	const bool cloak = d.mayCloak && IsCloaked(*u, d);
 	const int32_t hold = IC::Steps(d.react, stepsPerSecond);
 	// 12-057: the personal cloak uses its actual switch, including a human player's initial off state.

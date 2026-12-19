@@ -30,3 +30,13 @@ KT1_CASE("INTEL-WHY", "12-055 a stunned unit loses its switched sensors, keeps i
 	KT1_CHECK(Works(true, Collect(false, false, false, false)));   // all clear
 	KT1_CHECK_EQ(int(Shown(WHY_NONE)), int(WHY_NONE));
 }
+
+KT1_CASE("INTEL-STUN-PARITY", "intel-stun-check: as the original, stun never switches off radar, sonar, omni, jamming or false blips") {
+	KT1_CHECK(!kStunGatesIntel);
+	KT1_CHECK(!StunOff(true));
+	KT1_CHECK(!StunOff(false));
+	const uint8_t why = Collect(false, false, StunOff(true), false);
+	KT1_CHECK_EQ(int(why), int(WHY_NONE));
+	KT1_CHECK(Works(true, why));
+	KT1_CHECK(Available(true, why, true, false, true));
+}
