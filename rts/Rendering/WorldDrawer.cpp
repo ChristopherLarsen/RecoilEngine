@@ -337,7 +337,10 @@ void CWorldDrawer::Draw() const
 	SCOPED_GL_DEBUGGROUP("Draw::World");
 
 	const auto& sky = ISky::GetSky();
-	glClearColor(sky->skyColor.x, sky->skyColor.y, sky->skyColor.z, 0.0f);   // KT1 (RND-002 v7 R6): the area outside the map is not fog
+	// KT1 (owner bug 2026-12-19): off the map is black at every zoom: FarView's clear colour, not the sky colour (it was
+	// blue below strategic zoom). RND-002 v7 R6 kept: it is not fog either.
+	(void) sky;
+	glClearColor(0.026f, 0.042f, 0.060f, 0.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
 	glDepthMask(GL_TRUE);

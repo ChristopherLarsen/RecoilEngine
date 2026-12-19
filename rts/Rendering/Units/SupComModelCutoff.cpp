@@ -11,6 +11,7 @@
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/ModelsMemStorage.h"
 #include "Rendering/SupComZoomLevel.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -28,11 +29,6 @@ CONFIG(float, SupComMeshDissolveBand).defaultValue(20.0f).minimumValue(0.0f).des
 namespace SupComModelCutoff {
 	static bool dissolveOn = true;
 	static float dissolveBand = KT1::Core::MeshDissolve::BAND;  // PARITY: ren_MeshDissolve 20, map units
-	// PARITY (icons I-10): near the original's last mesh LOD cutoffs plus their dissolve band (small units about 235,
-	// factories and large units about 520)
-	static constexpr float SMALL_CUTOFF = 230.0f;
-	static constexpr float LARGE_CUTOFF = 500.0f;
-	static constexpr float LARGE_RADIUS = 32.0f;   // DESIGN: elmos; a unit this large or larger uses LARGE_CUTOFF
 
 	static bool on = true;
 	static float width = 0.0f;
@@ -59,7 +55,8 @@ namespace SupComModelCutoff {
 			const float known = cutoffs[id].load(std::memory_order_relaxed);
 			if (known >= 0.0f) return known;
 		}
-		float value = unit->radius >= LARGE_RADIUS ? LARGE_CUTOFF : SMALL_CUTOFF;
+		// by size (bug-model-icon-zoom): the model's diameter in map units, like the original's blueprint SizeX/Z
+		float value = KT1::Core::MeshDissolve::CutoffForSize(unit->radius * 2.0f / float(SQUARE_SIZE));
 		const auto it = def->customParams.find("model_cutoff_zoom");
 		if (it != def->customParams.end()) {
 			const float read = std::strtof(it->second.c_str(), nullptr);

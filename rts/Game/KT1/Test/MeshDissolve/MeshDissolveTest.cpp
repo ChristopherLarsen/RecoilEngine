@@ -31,3 +31,13 @@ KT1_CASE("DISSOLVE-OFF", "a zero band pops at the cutoff; the parity constants")
 	KT1_CHECK(Alpha(235.1f, 235.0f, 0.0f, SKIP_BELOW) == 0.0f);
 	KT1_CHECK(BAND == 20.0f && SKIP_BELOW == 0.2f);
 }
+
+KT1_CASE("DISSOLVE-CUTOFF-BY-SIZE", "bots go first, factories later, experimentals last (bug-model-icon-zoom)") {
+	KT1_CHECK(Near(CutoffForSize(1.0f), 235.0f));     // small bot: the original's 215 + band
+	KT1_CHECK(Near(CutoffForSize(4.0f), 320.0f));
+	KT1_CHECK(std::fabs(CutoffForSize(8.0f) - (520.0f + 100.0f * 1.5f / 3.5f)) < 1e-3f);  // T1 factory
+	KT1_CHECK(Near(CutoffForSize(30.0f), 1020.0f));   // experimental cap
+	float last = 0.0f;
+	for (float s = 0.0f; s < 20.0f; s += 0.5f) { KT1_CHECK(CutoffForSize(s) >= last); last = CutoffForSize(s); }
+	KT1_CHECK(CutoffForSize(8.0f) > CutoffForSize(1.0f) + 250.0f);  // a factory outlives a bot by far
+}
