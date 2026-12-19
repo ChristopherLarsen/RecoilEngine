@@ -685,3 +685,41 @@ KT1_CASE("RIBBON-REPLAY-WORK", "recorded debits reproduce transient scheduler de
 	KT1_CHECK_EQ(timed.PendingSlots(), replay.PendingSlots());
 	KT1_CHECK_EQ(timed.slots.high, replay.slots.high);
 }
+
+namespace {
+int MarkersAtLeg(const RibbonBook& b, int leg) {
+	int n = 0;
+	for (int i = 0; i < b.slots.high; ++i) if (b.inst[i][13] == 1 && b.inst[i][16] == leg && b.inst[i][12] != 0) ++n;
+	return n;
+}
+}
+
+KT1_CASE("RIBBON-SHARED-LEGS", "owner 2026-12-19: far groups with one queue draw each line to the first waypoint, the shared leg after it once; it passes on when its drawer leaves") {
+	Fake w;
+	w.units[1] = E(1, 0, 0, 1000, 0);
+	w.units[2] = E(2, 2000, 0, 1000, 0);
+	RibbonBook b(PW);
+	for (int i = 0; i < 4; ++i) b.Frame({1, 2}, false, w);
+	KT1_CHECK_EQ(b.groups, 2);
+	KT1_CHECK_EQ(MarkersAtLeg(b, 1), 2);                                         // each group's own waypoint mark... at the shared point
+	KT1_CHECK_EQ(MarkersAtLeg(b, 2), 1);                                         // the shared leg's end drawn once
+	w.units.erase(1);
+	b.Event(1, true);
+	for (int i = 0; i < 4; ++i) b.Frame({1, 2}, false, w);
+	KT1_CHECK_EQ(MarkersAtLeg(b, 2), 1);                                         // the other group draws it now
+}
+
+KT1_CASE("RIBBON-SHARED-2000", "2,000 spread units with one three-point queue: one first leg each, the later legs once") {
+	Fake w;
+	std::vector<int> units;
+	for (int u = 1; u <= 2000; ++u) {
+		REntry e = E(u, (u % 50) * 200.0f, (u / 50) * 200.0f, 5000, 5000);
+		RLeg c = e.legs.back(); c.z += 300; e.legs.push_back(c);
+		w.units[u] = e;
+		units.push_back(u);
+	}
+	RibbonBook b(PW);
+	for (int i = 0; i < 2000 && (i == 0 || b.HasPendingWork()); ++i) b.Frame(units, false, w);
+	KT1_CHECK_EQ(MarkersAtLeg(b, 2), 1);
+	KT1_CHECK_EQ(MarkersAtLeg(b, 3), 1);
+}
