@@ -1218,6 +1218,22 @@ void CMobileCAI::ExecuteAttack(Command& c)
 	}
 
 
+	// KT1 N1 (parity, faf-re CUnitAttackTargetTask: the task ends once the attacker can no longer attack the target, by its
+	// weapons' layer caps): an attack on a unit ends when none of the owner's weapons can target it where it is now (a dived sub)
+	if (orderTarget != nullptr && !owner->weapons.empty()) {
+		SWeaponTarget trg(orderTarget, !c.IsInternalOrder());
+		trg.isManualFire = (c.GetID() == CMD_MANUALFIRE);
+		bool any = false;
+		for (const CWeapon* w: owner->weapons) {
+			if (w->TestTarget(orderTarget->pos, trg)) { any = true; break; }
+		}
+		if (!any) {
+			owner->DropCurrentAttackTarget();
+			StopMoveAndFinishCommand();
+			return;
+		}
+	}
+
 	// user clicked on enemy unit; either stop and attack or turn/move toward it
 	if (orderTarget != nullptr) {
 		ExecuteObjectAttack(c);
