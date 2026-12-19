@@ -66,6 +66,8 @@ struct Structure {
 	float z = 0;
 	float hx = 0;              // the footprint's half extents
 	float hz = 0;
+	bool giving = true;        // PARITY (StructureUnit OnAdjacentTo, MassCollectionUnit/MassFabricationUnit): a giver that is
+	                           // switched off, or whose upkeep is off, gives nothing until it is on again
 };
 
 struct Factors {
@@ -104,6 +106,17 @@ public:
 		set(unit, Factors{});
 		Near(gone, gap, set);      // the neighbours lose the bonus in the step the structure goes
 	}
+
+	// on: the giver gives. When it changes, its neighbours' factors are written again. Returns whether it changed.
+	template<class F> bool SetGiving(UnitId unit, bool on, float gap, F&& set) {
+		const auto it = structures.find(unit);
+		if (it == structures.end() || it->second.giving == on) return false;
+		it->second.giving = on;
+		const Structure s = it->second;
+		Near(s, gap, set);
+		return true;
+	}
+	bool Gives(int def) const;   // a def whose structures give something
 
 	Factors Bonus(const Structure& s, float gap) const;
 	const std::map<UnitId, Structure>& All() const { return structures; }

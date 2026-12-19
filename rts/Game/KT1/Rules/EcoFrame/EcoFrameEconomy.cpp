@@ -99,6 +99,7 @@ void EcoFrame::Construction(int frame) {
 	CB::Pending pending;
 	while (build->Step(pending)) Pause(pending);
 	if (!settles) return;
+	EconomyRules::Running()->RefreshGiving(config.adjGap);   // PARITY: a giver that is off gives nothing (ECO-014)
 	Settle();
 	const std::span<const CB::Event> drained = build->Core().Drain();
 	if (keepLogs) events.insert(events.end(), drained.begin(), drained.end());

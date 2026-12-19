@@ -219,6 +219,11 @@ KT1_CASE("ECOR-SAVE-ADJACENCY", "the structures come back; a def that is never p
 	a.Add(5, 0, 0, 32, 0, 1, none);
 	KT1_CHECK(RoundTrip(a, b, [&d](Adjacency::Adjacency& x) { x.Reset(d); }));
 	KT1_CHECK(b.Bonus(b.All().at(12), 1).energy == 1.25f);
+	KT1_CHECK(a.SetGiving(5, false, 1, none));        // a giver switched off stays off in the save (version 3)
+	Adjacency::Adjacency c;
+	KT1_CHECK(RoundTrip(a, c, [&d](Adjacency::Adjacency& x) { x.Reset(d); }));
+	KT1_CHECK(!c.All().at(5).giving);
+	KT1_CHECK(c.Bonus(c.All().at(12), 1).energy == 1.0f);
 	d.resize(1);
 	other.Reset(d);
 	KT1_CHECK(!Loaded(other, Saved(a)));
