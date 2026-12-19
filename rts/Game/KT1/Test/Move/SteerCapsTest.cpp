@@ -114,3 +114,41 @@ KT1_CASE("MOVE-IDLE-SEPARATE", "F1 crowding (FAF P5): two idle overlapping units
 	KT1_CHECK(HoldsInPair(true, true, false, true));     // a near miss of two idle units: no separation drift
 	KT1_CHECK(HoldsInPair(true, true, true, false));     // switch off: the old rule
 }
+
+KT1_CASE("MOVE-SETTLE-PUSH", "unit jitter (owner 2026-12-19): standing overlapping units settle as in the original, no 1-elmo floor") {
+	// under the original's 0.001 threshold nothing moves (ours pushed 0.5 elmos plus a sideways slide every frame)
+	KT1_CHECK_EQ(SettleStep(0.0005f, 0.5f), 0.0f);
+	KT1_CHECK_EQ(SettleStep(-1.0f, 0.5f), 0.0f);
+	// equal masses: each takes half, so the pair just touches after one step
+	KT1_CHECK_EQ(SettleStep(2.0f, 0.5f), 1.0f);
+	// the other cannot be pushed: this one takes it all; a share is never above 1
+	KT1_CHECK_EQ(SettleStep(2.0f, 1.0f), 2.0f);
+	KT1_CHECK_EQ(SettleStep(2.0f, 3.0f), 2.0f);
+	// the mean of n steps, and never more than 0.2 of top speed
+	KT1_CHECK_EQ(SettleScale(1.0f, 2, 10.0f), 0.5f);    // mean 0.5, under the cap 2
+	KT1_CHECK_EQ(SettleScale(8.0f, 2, 10.0f), 0.25f);   // mean 4, cut to 2
+	KT1_CHECK_EQ(SettleScale(0.0f, 3, 10.0f), 0.0f);
+	KT1_CHECK_EQ(SettleScale(1.0f, 0, 10.0f), 0.0f);
+	// a row of five standing units 1 elmo too close each (radius 4, centres 7 apart): settles without rocking; each step
+	// moves the inner units no further than the overlap they had, and the overlap only shrinks
+	float x[5] = {0.0f, 7.0f, 14.0f, 21.0f, 28.0f};
+	float prevWorst = 1.0f;
+	for (int frame = 0; frame < 300; frame++) {
+		float step[5] = {};
+		int n[5] = {};
+		for (int i = 0; i < 4; i++) {
+			const float pen = 8.0f - (x[i + 1] - x[i]);
+			const float s = SettleStep(pen, 0.5f);
+			if (s > 0.0f) { step[i] -= s; step[i + 1] += s; n[i]++; n[i + 1]++; }
+		}
+		float worst = 0.0f;
+		for (int i = 0; i < 5; i++) {
+			const float len = std::fabs(step[i]);
+			x[i] += step[i] * SettleScale(len, n[i], 10.0f);
+		}
+		for (int i = 0; i < 4; i++) worst = std::fmax(worst, 8.0f - (x[i + 1] - x[i]));
+		KT1_CHECK(worst <= prevWorst + 1e-6f);
+		prevWorst = worst;
+	}
+	KT1_CHECK(prevWorst < 0.01f);
+}
