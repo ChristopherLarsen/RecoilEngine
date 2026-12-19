@@ -196,7 +196,12 @@ void System::PlaceTerrain() {
 		return;
 	}
 	terrainPending = false;
-	PlaceDressing(dressing, laid, in, world, out);
+	// PARITY: a map whose original carries no scattered dressing sets terrainDressing = 0 in its map info;
+	// its own authored decals below are still laid
+	float mapDressing = 1.0f;
+	Engine::MapNumber("terrainDressing", mapDressing);
+	if (mapDressing > 0.0f) PlaceDressing(dressing, laid, in, world, out);
+	else LOG("[KT1] FxDecals: scattered terrain decals off for this map (terrainDressing 0)");
 	// 05-004: the decals the map's author placed (data/kt1/map_terrain.json), over the scattered ones
 	{
 		const std::vector<MapOverlay::Decal>& mapDecals = MapOverlay::Current().decals;
