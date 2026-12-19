@@ -72,6 +72,21 @@ inline bool PatrolLoop(const std::vector<RLeg>& legs) {
 	return true;
 }
 
+// UI-153 R27: how far the patrol loop a is turned from loop b (a's point (i + turn) % points lies at b's point i): the turn
+// that puts the points nearest; 0 when they are not two loops of the same size
+inline size_t LoopTurn(const std::vector<RLeg>& a, const std::vector<RLeg>& b, const Pow& pw) {
+	if (a.size() != b.size() || !PatrolLoop(a) || !PatrolLoop(b)) return 0;
+	const size_t m = a.size() - 1;
+	size_t best = 0;
+	LuaNumber bestD = HUGE_VALF;
+	for (size_t r = 0; r < m; ++r) {
+		LuaNumber d = 0;
+		for (size_t i = 0; i < m; ++i) d = d + pw.Sq(a[(i + r) % m].x - b[i].x) + pw.Sq(a[(i + r) % m].z - b[i].z);
+		if (d < bestD) { bestD = d; best = r; }
+	}
+	return best;
+}
+
 // GEOM.ExcludedTarget (path-decals item 8): a build of a factory or a stockpiling def, a guard on a commander ("_cmd_" in its
 // name, DESIGN) draw nothing
 inline bool ExcludedTarget(int id, bool hasDef, bool defFactory, bool defStockpile, bool defCommander) {
@@ -135,17 +150,22 @@ public:
 		if (n == 0) return;
 		LuaNumber sx = 0, sz = 0;
 		std::vector<std::array<LuaNumber, 3>> sum;
+		const REntry& lead = entries.at(g.members[0]);
+		const bool loop = !lead.legs.empty() && lead.legs[0].centred && PatrolLoop(lead.legs);
 		for (const int u : g.members) {
 			const REntry& m = entries.at(u);
 			sx = sx + m.x; sz = sz + m.z;
+			// UI-153 R27: a member's turn of the formation's patrol loop is read in the lead's order
+			const size_t turn = loop ? LoopTurn(m.legs, lead.legs, pw) : 0;
+			const size_t pts = m.legs.size() - 1;
 			for (size_t i = 0; i < m.legs.size(); ++i) {
 				if (i >= sum.size()) sum.push_back({0, 0, 0});
-				sum[i][0] = sum[i][0] + m.legs[i].x; sum[i][1] = sum[i][1] + m.legs[i].y; sum[i][2] = sum[i][2] + m.legs[i].z;
+				const RLeg& l = turn == 0 ? m.legs[i] : m.legs[i < pts ? (i + turn) % pts : turn];
+				sum[i][0] = sum[i][0] + l.x; sum[i][1] = sum[i][1] + l.y; sum[i][2] = sum[i][2] + l.z;
 			}
 		}
 		const LuaNumber fn = static_cast<LuaNumber>(n);
 		g.x = sx / fn; g.z = sz / fn;
-		const REntry& lead = entries.at(g.members[0]);
 		g.legs.clear();
 		for (size_t i = 0; i < sum.size() && i < lead.legs.size(); ++i) {
 			RLeg l = lead.legs[i];

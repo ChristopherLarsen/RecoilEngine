@@ -95,6 +95,8 @@ KT1_CASE("RIBBON-FORM-PATROL", "UI-153 R27: a formation patrol's members, each a
 	const int first = g.Add(loop(0, 900, 0, 0), PW);
 	for (int u = 1; u < 20; ++u) KT1_CHECK_EQ(g.Add(loop(u, 900 + u * 30, u % 3, 0), PW), first);
 	KT1_CHECK_EQ(g.list.size(), static_cast<size_t>(1));
+	const auto& gl = g.pool[first].legs;   // the loop in the lead's order, not an average of turned points
+	KT1_CHECK(gl.size() == 4 && gl[0].x == 1000 && gl[1].x == 1600 && gl[2].x == 2000 && gl[3].x == 1000 && gl[3].closing);
 	KT1_CHECK(g.Add(loop(99, 900, 1, 900), PW) != first);   // a loop through another point
 	std::vector<RLeg> plain = loop(0, 0, 0, 0).legs;
 	plain[1].id = 10;
