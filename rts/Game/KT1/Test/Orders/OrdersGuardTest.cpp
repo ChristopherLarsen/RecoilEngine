@@ -275,3 +275,18 @@ KT1_CASE("ORD-GUARD-FIXTURE", "a fixture overlays values by the Lua's keys on a 
 	KT1_CHECK(WithFixture(AMoveConfig{}, base, "AM").stop_share == 3 && WithFixture(AMoveConfig{}, base, "").stop_share == 0.98f);
 	KT1_CHECK(!SetValue(c, "no_such", 1));
 }
+
+KT1_CASE("ORD-DS23-ENGINEER-SCAN", "DS-000023: only the engineer class takes the 26 mu scan; an armed ship with a build rate scans by its weapon") {
+	KT1_CHECK(EngineerClass("earthbound,grade_1,maker,roamer"));
+	KT1_CHECK(EngineerClass("maker"));
+	KT1_CHECK(!EngineerClass("assault,grade_3,roamer,seafarer"));
+	KT1_CHECK(!EngineerClass("makers,unmaker"));
+	KT1_CHECK(!EngineerClass(""));
+	GuardScanFacts f;   // t3_nav_batt_z: tier 3 naval, first weapon 128 mu, not an engineer
+	f.mobileBuilder = EngineerClass("assault,grade_3,roamer,seafarer");
+	f.armed = true;
+	f.naval = true;
+	f.tier = 3;
+	f.primaryRangeMu = 128;
+	KT1_CHECK(Near(GuardScanRadiusMu(f), 140));
+}

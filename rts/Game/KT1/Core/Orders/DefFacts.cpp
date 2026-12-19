@@ -51,6 +51,16 @@ bool AcceptWordOf(CommandKind kind, AcceptWord& word) {
 	}
 }
 
+bool EngineerClass(std::string_view list) {
+	while (!list.empty()) {
+		const size_t comma = list.find(',');
+		if (list.substr(0, comma) == "maker") return true;
+		if (comma == std::string_view::npos) break;
+		list.remove_prefix(comma + 1);
+	}
+	return false;
+}
+
 float GuardScanRadiusMu(const GuardScanFacts& f) {
 	constexpr float BUILDER_MU = 26.0f;       // PARITY:fa-lua blueprints-units.lua (mobile builders)
 	constexpr float ANTI_AIR_SHARE = 0.80f;   // PARITY:fa-lua blueprints-units.lua (land anti-air)
