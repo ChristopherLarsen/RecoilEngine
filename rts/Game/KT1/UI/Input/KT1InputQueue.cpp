@@ -679,10 +679,9 @@ private:
 		lua_pushnumber(L, Attack(list, c, radius, ArgBool(units + 4)));                          // DESIGN: argument place
 		return 1;
 	}
-	// owner ruling 2026-11-11: a factory keeps its build queue and its rally
+	// owner 2026-12-19: Stop reaches factories too; FactoryCAI clears their build queue
 	void Stop(const std::vector<int>& units) const {
-		const auto others = I::StopTargets(units, [this](int u) { const auto* d = U::Of(L, u); return d != nullptr && d->factory; });
-		Input::Give(L, others, Input::STOP, {});
+		Input::Give(L, units, Input::STOP, {});
 	}
 
 	void GiveAll(const std::vector<I::Given>& plan) const {

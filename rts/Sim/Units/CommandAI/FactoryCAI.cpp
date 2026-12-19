@@ -5,6 +5,7 @@
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Core/EconomyRules/Cancel.h"
+#include "Game/KT1/Core/Input/Queue.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
@@ -197,6 +198,14 @@ void CFactoryCAI::GiveCommandReal(const Command& c, bool fromSynced)
  			waitCommandsAI.ClearUnitQueue(owner, newUnitCommands);
 			CCommandAI::ClearCommandDependencies();
 			newUnitCommands.clear();
+		}
+
+		// KT1 hook (owner 2026-12-19, C-STOP): a plain Stop also stops the current
+		// build and clears the build queue; the base path clears commandQue and
+		// queues STOP, whose ExecuteStop calls StopBuild.
+		if (cmdID == CMD_STOP && KT1::Core::Input::FactoryStopClearsQueue((c.GetOpts() & SHIFT_KEY) != 0)) {
+			CCommandAI::GiveAllowedCommand(c);
+			return;
 		}
 
 		CCommandAI::AddCommandDependency(c);
