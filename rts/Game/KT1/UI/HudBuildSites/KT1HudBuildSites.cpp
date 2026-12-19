@@ -8,6 +8,8 @@
 #include "Game/KT1/KT1Register.h"
 #include "lib/lua/include/LuaInclude.h"
 
+#include <algorithm>
+
 namespace KT1 {
 namespace {
 
@@ -21,6 +23,7 @@ constexpr float REFRESH = 0.2f;           // DESIGN: seconds
 constexpr float GRID = 8.0f;              // REQ OUT-0001: elmos of a site key's cell
 constexpr float MODEL = 0.60f, QUEUED = 0.35f;            // DESIGN: model alpha of a hovered and a queued site
 constexpr float IDLE = 0.25f, IDLE_SCALE = 0.6f;          // DESIGN: outside placement and Shift
+constexpr float ICON_SHARE = 0.5f, ICON_MIN = 12.0f, ICON_MAX = 40.0f, ICON_LIFT = 4.0f;   // DESIGN: of the smaller side; elmos
 constexpr float LINE_WIDTH = 1.5f, LINE_LIFT = 6.0f;      // PLACEHOLDER: the lines to the builders
 constexpr float LABEL_LIFT = 24.0f, LABEL_SIZE = 11.0f, LABEL_ALPHA = 0.9f;   // DESIGN
 constexpr P::Colour BUILDER_LINE{0.92f, 0.86f, 0.7f, 0.8f};                  // PLACEHOLDER: construction family
@@ -183,7 +186,13 @@ private:
 			if (active || bright || !valid) {
 				c.a = bright ? MODEL : QUEUED;
 				H::DrawModel(q.site, c);
-				H::DrawOutline(q.site.x, q.site.z, H::SkirtSize(q.site.def, q.site.facing), valid ? P::Look::QUEUED : P::Look::BLOCKED);
+				const auto skirt = H::SkirtSize(q.site.def, q.site.facing);
+				if (valid) {     // owner 2026-12-19: a wrench icon, not the yellow square; a blocked site keeps its outline
+					const float size = std::clamp(ICON_SHARE * std::min(skirt.w, skirt.h), ICON_MIN, ICON_MAX);
+					H::DrawSiteIcon(q.site.x, q.site.y + ICON_LIFT + size * 0.5f, q.site.z, size);
+				} else {
+					H::DrawOutline(q.site.x, q.site.z, skirt, P::Look::BLOCKED);
+				}
 			} else {
 				c.a = IDLE;
 				H::DrawModel(q.site, c, IDLE_SCALE);

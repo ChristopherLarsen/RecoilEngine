@@ -21,6 +21,7 @@
 #include "Map/ReadMap.h"
 #include "Rendering/Fonts/glFont.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/Textures/NamedTextures.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
@@ -362,6 +363,25 @@ void DrawOutline(float x, float z, P::Size size, P::Look look) {
 	glEnd();
 	glLineWidth(1.0f);
 	glDisable(GL_DEPTH_TEST);
+}
+void DrawSiteIcon(float x, float y, float z, float size) {
+	constexpr const char* ICON = "LuaUI/skin/img/site_wrench.png";     // DESIGN: tools/ui/make_site_wrench.py
+	if (camera == nullptr) return;
+	const float3 c(x, y, z), r = camera->GetRight() * (size * 0.5f), u = camera->GetUp() * (size * 0.5f);
+	glDisable(GL_DEPTH_TEST);     // DESIGN: over its own ghost model
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_TEXTURE_2D);
+	CNamedTextures::Bind(ICON);
+	glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+	glBegin(GL_QUADS);
+	glTexCoord2f(0.0f, 0.0f); glVertex3f(c.x - r.x + u.x, c.y - r.y + u.y, c.z - r.z + u.z);
+	glTexCoord2f(1.0f, 0.0f); glVertex3f(c.x + r.x + u.x, c.y + r.y + u.y, c.z + r.z + u.z);
+	glTexCoord2f(1.0f, 1.0f); glVertex3f(c.x + r.x - u.x, c.y + r.y - u.y, c.z + r.z - u.z);
+	glTexCoord2f(0.0f, 1.0f); glVertex3f(c.x - r.x - u.x, c.y - r.y - u.y, c.z - r.z - u.z);
+	glEnd();
+	glBindTexture(GL_TEXTURE_2D, 0);
+	glDisable(GL_TEXTURE_2D);
 }
 void DrawLine(const P::Colour& c, float width, const HudUnits::Spot& a, const HudUnits::Spot& b) {
 	glColor4f(c.r, c.g, c.b, c.a);
