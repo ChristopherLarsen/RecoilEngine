@@ -240,6 +240,7 @@ private:
 		in.owner = static_cast<int32_t>(p.GetOwnerID());
 		in.pos = ToVec(p.pos);
 		in.vel = ToVec(p.speed);
+		in.quiet = p.quietDelete;
 		return in;
 	}
 

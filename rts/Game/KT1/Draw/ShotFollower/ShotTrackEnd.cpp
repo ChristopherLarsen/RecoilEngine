@@ -133,8 +133,10 @@ void EndShot(FollowerState& s, const FollowIn& in, const Core::Fx::ShotEnd& end,
 	s.tracks.pos[slot] = Parts::Sub(end.pos, end.vel);     // its point at the step it ended in: one step on is the end
 	s.tracks.vel[slot] = end.vel;
 	Parts::Close(c, slot, r, world);
-	if (c.mode.puffs && r.impact.on) Parts::Impact(c, slot, r.impact, world);
-	Parts::Hit(c, slot, r, world);
+	if (!end.quiet) {     // DS-000014: a shield stop draws only the shield's own hit (FAF FxImpactShield)
+		if (c.mode.puffs && r.impact.on) Parts::Impact(c, slot, r.impact, world);
+		Parts::Hit(c, slot, r, world);
+	}
 	Parts::RemoveTrack(s, end.projectile);
 }
 
