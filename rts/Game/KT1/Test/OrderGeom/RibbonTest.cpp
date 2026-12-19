@@ -759,3 +759,76 @@ KT1_CASE("RIBBON-QUEUE-TAIL", "bug-queue-lines: units part way along one queued 
 	kind.legs[0].id = 16;
 	KT1_CHECK(g.Add(kind, PW) != first);
 }
+
+KT1_CASE("RIBBON-QUEUE-LOOP", "bug-queue-lines (L20361): a formation queue closing in a patrol loop is one group for the units walking to the loop and those on it, at either turn") {
+	// move, attack-move, move, then the patrol loop A -> B -> back to A, every leg at its formation centre
+	const LuaNumber pts[5][2] = {{1000, 1000}, {1400, 1200}, {1300, 1650}, {1700, 1550}, {1700, 1000}};
+	const int ids[5] = {10, 16, 10, 15, 15};
+	const auto leg = [&](int i) { RLeg l; l.id = ids[i]; l.fam = Fam::Movement; l.x = pts[i][0]; l.z = pts[i][1]; l.centred = true; return l; };
+	const auto closeLoop = [&](REntry& e) { RLeg c; KT1_CHECK(PatrolClosing(e.legs, c)); e.legs.push_back(c); };
+	const auto walking = [&](int unit, int passed) {   // still on the way: the queue from its next point on
+		REntry e;
+		e.unit = unit; e.x = passed == 0 ? 900 : pts[passed - 1][0] + 20; e.z = passed == 0 ? 1000 : pts[passed - 1][1];
+		for (int i = passed; i < 5; ++i) e.legs.push_back(leg(i));
+		closeLoop(e);
+		return e;
+	};
+	const auto patrolling = [&](int unit, bool toB) {   // on the loop: the patrol point it walks to first
+		REntry e;
+		e.unit = unit; e.x = 1700; e.z = toB ? 1300 : 1200;
+		e.legs.push_back(leg(toB ? 4 : 3));
+		e.legs.push_back(leg(toB ? 3 : 4));
+		closeLoop(e);
+		return e;
+	};
+	RibbonGrouper g;
+	const int first = g.Add(walking(0, 0), PW);
+	for (int u = 1; u < 30; ++u) {
+		const int stage = u % 5;   // 0..2: walking; 3: on the loop to A; 4: on the loop to B
+		KT1_CHECK_EQ(g.Add(stage < 3 ? walking(u, stage) : patrolling(u, stage == 4), PW), first);
+	}
+	// the loop's members join a group a patrolling unit started, too
+	RibbonGrouper h;
+	const int loopFirst = h.Add(patrolling(0, true), PW);
+	KT1_CHECK_EQ(h.Add(walking(1, 1), PW), loopFirst);
+	KT1_CHECK_EQ(h.Add(patrolling(2, false), PW), loopFirst);
+	KT1_CHECK_EQ(h.list.size(), static_cast<size_t>(1));
+	KT1_CHECK_EQ(h.pool[loopFirst].legs.size(), static_cast<size_t>(5));   // the walking member's queue is the longest
+	KT1_CHECK_EQ(g.list.size(), static_cast<size_t>(1));
+	const auto& gl = g.pool[first].legs;   // the longest queue's legs, the loop in its order
+	KT1_CHECK_EQ(gl.size(), static_cast<size_t>(6));
+	KT1_CHECK(gl[3].x == 1700 && gl[3].z == 1550 && gl[4].x == 1700 && gl[4].z == 1000 && gl[5].closing && gl[5].z == 1550);
+	KT1_CHECK_EQ(g.entries.at(0).skip, 0);
+	KT1_CHECK_EQ(g.entries.at(2).skip, 2);   // walking, two points passed
+	KT1_CHECK_EQ(g.entries.at(3).skip, 3);   // on the loop, walking to A
+	KT1_CHECK_EQ(g.entries.at(4).skip, 4);   // on the loop, walking to B
+	// a loop through another point, or a different leg before the loop, stays apart
+	REntry other = patrolling(90, false);
+	other.legs[1].z = 400;
+	other.legs.back().z = other.legs[0].z;
+	KT1_CHECK(g.Add(other, PW) != first);
+	REntry head = walking(91, 2);
+	head.legs[0].x = 2600;
+	KT1_CHECK(g.Add(head, PW) != first);
+}
+
+KT1_CASE("RIBBON-PATROL-NEXT", "bug-queue-lines: a patrolling unit's queue is turned so that the point it walks to (the queue's back) comes first") {
+	const auto legs = [](std::initializer_list<int> ids) {
+		std::vector<RLeg> v;
+		LuaNumber x = 0;
+		for (const int id : ids) { RLeg l; l.id = id; l.x = x; x = x + 100; v.push_back(l); }
+		return v;
+	};
+	std::vector<RLeg> loop = legs({15, 15, 15});
+	PatrolNext(loop);
+	KT1_CHECK(loop[0].x == 200 && loop[1].x == 0 && loop[2].x == 100);
+	std::vector<RLeg> headed = legs({10, 15, 15});
+	PatrolNext(headed);
+	KT1_CHECK(headed[0].x == 0 && headed[1].x == 200 && headed[2].x == 100);
+	std::vector<RLeg> one = legs({10, 15});
+	PatrolNext(one);
+	KT1_CHECK(one[0].x == 0 && one[1].x == 100);
+	std::vector<RLeg> none = legs({15, 10});
+	PatrolNext(none);
+	KT1_CHECK(none[0].x == 0 && none[1].x == 100);
+}
