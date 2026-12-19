@@ -224,6 +224,26 @@ void CKT1UnitScript::Scrollers(int f) {
 	tr.sent = true;
 }
 
+// Called in the same animation step as the pitch turn, including the last step back
+// to rest. The two slides have no queued animations or independent clock.
+void CKT1UnitScript::PitchUpdated(int piece, float angle) {
+	const auto& rig = definition->crane;
+	if (piece != rig.pivot) return;
+	const float elevation = -Wrap(angle);
+	const auto stroke = US::CraneBattery::Hydraulics(math::sin(elevation), math::cos(elevation),
+		[](float v) { return math::sqrt(v); }, [](float y, float z) { return math::atan2(y, z); });
+	for (const auto& arm : rig.arms) {
+		auto* lift = pieces[arm.lift];
+		lift->SetRotation(float3(stroke.rotation, 0, 0));
+		lift->SetRotationNoInterpolation(false);
+		for (const int slide : {arm.stage, arm.rod}) {
+			auto* p = pieces[slide];
+			p->SetPosition(p->original->offset + float3(0, stroke.y, stroke.z));
+			p->SetPositionNoInterpolation(false);
+		}
+	}
+}
+
 // pm/aim.lua Tick, R7: a weapon that unpacks before it fires
 void CKT1UnitScript::AimPose(int f) {
 	constexpr float DEPLOY_S = 0.4f, PACK_S = 8, LID = 1.4f, LID_SPEED = 4;   // DESIGN: aim.lua DEPLOY_S, PACK_AFTER, the lid's turn
@@ -239,7 +259,12 @@ void CKT1UnitScript::AimPose(int f) {
 		float& deploy = s.shots[i].deploy;
 		const bool want = f - s.unit.W[i].aimFrame < US::Frames(PACK_S, GAME_SPEED);
 		deploy = want ? std::min(1.0f, deploy + s.unit.dt / DEPLOY_S) : std::max(0.0f, deploy - s.unit.dt / DEPLOY_S);
-		if (w.lid >= 0) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
+		const auto& rig = definition->crane;
+		if (rig.Active()) {
+			const float angle = -deploy * US::CraneBattery::LID_OPEN;
+			for (const int lid : {w.lid, rig.secondLid}) Turn(lid, 0, US::CraneBattery::LID_OPEN / DEPLOY_S, angle);
+			SetVisibility(rig.secondGlow, s.unit.W[i].charging);
+		} else if (w.lid >= 0) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
 		if (w.unpackLocks && deploy > 0) s.lockMotion = true;   // 06-029: held from unpack start until fully repacked
 	}
 	unit->kt1MotionLock = s.lockMotion;   // 06-029: the sim hold; the pose's rate 0 alone left the unit walking
