@@ -264,3 +264,10 @@ KT1_CASE("CARRY-PAD-GLIDE", "airpad: level flight while the pad is far, then a g
 	const ApproachPos end = GlideStep(0, 40, 99, 0, 36, 100, 10);
 	KT1_CHECK(end.there && end.y == 36 && end.z == 100);
 }
+
+KT1_CASE("CARRY-LOAD-STOPS-BUILD", "owner 2026-12-19: a builder picked up by a transport stops building and keeps no queued work") {
+	KT1_CHECK(StopsWorkOnLoad(true, true, false));    // building now
+	KT1_CHECK(StopsWorkOnLoad(true, false, true));    // a queued build would start from the air
+	KT1_CHECK(!StopsWorkOnLoad(true, false, false));  // idle builder: nothing to stop
+	KT1_CHECK(!StopsWorkOnLoad(false, true, true));   // not a builder: its queue is left alone
+}
