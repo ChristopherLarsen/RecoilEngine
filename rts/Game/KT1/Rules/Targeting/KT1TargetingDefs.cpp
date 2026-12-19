@@ -121,6 +121,7 @@ TG::UnitTargets ReadUnit(const UnitDef* ud, const TG::TargetingConfig& cfg) {
 	const bool mobile = ud->canmove && ud->speed > 0;   // IsMobile
 	u.command = Is1(cp, "command_unit");
 	u.mobile = mobile && !u.command;
+	u.moves = mobile;
 	u.defence = Is1(cp, "defence");
 	u.constructor = mobile && ud->IsBuilderUnit();
 	u.plant = ud->IsFactoryUnit() || Is1(cp, "plant");

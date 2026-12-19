@@ -368,8 +368,12 @@ float InFlight(const TargetState& s, int32_t target) {
 	return (slot != DenseIndex::NONE) ? s.inFlight[slot] : 0;
 }
 
-bool Contact(TargetingWorld& world, int32_t target, int32_t allyTeam) {
-	return world.LosBits(target, allyTeam) % LOS_BITS > 0;
+bool Contact(TargetingWorld& world, int32_t target, int32_t allyTeam, const TargetingDefs* defs) {
+	const int32_t bits = world.LosBits(target, allyTeam) % LOS_BITS;
+	if ((bits & 3) != 0) return true;   // sight or radar (sonar is radar)
+	if (bits == 0) return false;
+	const UnitTargets* td = (defs != nullptr) ? UnitOf(*defs, world.UnitDef(target)) : nullptr;
+	return td == nullptr || !td->moves;   // seen before: structures only
 }
 
 // Lua Acceptable(u, w, t, noLine)
@@ -377,7 +381,7 @@ TargetTest Acceptable(const TargetingContext& c, int32_t u, int32_t weaponDef, i
 	if (!world.ValidUnit(t) || world.DeadUnit(t)) return {};
 	if (world.Allied(world.UnitTeam(u), world.UnitTeam(t))) return {};
 	if (world.Arriving(t) || world.TargetExempt(u, t)) return {};
-	if (!Contact(world, t, world.AllyTeam(u))) return {false, true};
+	if (!Contact(world, t, world.AllyTeam(u), &c.defs)) return {false, true};
 	const WeaponTargets* w = WeaponOf(c.defs, weaponDef);
 	if (w == nullptr) return {};
 	if (LayerOf(w->reach, t, c, world) != Refusal::None) return {false, true};
