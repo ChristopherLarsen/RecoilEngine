@@ -157,6 +157,7 @@ protected:
 	bool CoverCrossing() const;
 	void AdjustPosToWaterLine() override;
 	void SnapToLayer();                  ///< the land/water snap without the timed transition (03-070)
+	void SyncSubCategory();         ///< KT1 N1: a submarine's surface/underwater category follows its layer
 	bool LayerTransitionActive() const;  ///< a timed layer transition is blending (03-070)
 	void AdjustCornersToWaterLine(bool hover);
 	// exact reuse of the footprint water line step (SupComGroundMoveType.cpp, AdjustPosToWaterLine): every input and output of
@@ -484,6 +485,8 @@ private:
 	float liftDepth = -1.0f;     ///< recheck 03-119 #1: dive depth carried after a shallow-floor lift (elmos; < 0 = none)
 	float diveFrames = 0.0f;     ///< frames for a full dive or surfacing
 	float depthFrom = 0.0f;
+	unsigned int subCatSurface = 0, subCatUnder = 0; ///< KT1 N1: category bits (looked up once, not saved)
+	bool subCatInit = false;
 	bool diveFromSub = false;    ///< the transition left from the Sub layer (kept across a reversal)
 	float depthTo = 0.0f;
 	float depthFrames = 0.0f;    ///< frames for the current transition

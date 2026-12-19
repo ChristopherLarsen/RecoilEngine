@@ -6,6 +6,8 @@
 #include "Game/KT1/Core/Move/CoveredGoal.h" // KT1 hook: PTH-008 covered goal (L20192)
 #include <optional>
 #include "SupComGroundMoveType.h"
+#include "Sim/Misc/CategoryHandler.h"
+#include <string_view>
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
 #include "Game/KT1/Core/SubDive/SubDiveHeight.h"   // KT1 hook: seabed-following dive height (03-119)
 #include "Game/KT1/Core/SubDive/DiveState.h"   // KT1 hook: shallow dive end (03-071)
@@ -211,6 +213,9 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(yieldSettleFrames),
 	CR_MEMBER(yieldInternal),
 	CR_IGNORED(dbgEndPos),
+	CR_IGNORED(subCatSurface),
+	CR_IGNORED(subCatUnder),
+	CR_IGNORED(subCatInit),
 	CR_IGNORED(scLogTarget),
 	CR_IGNORED(coverOpenLog),
 	CR_IGNORED(rfScript),
@@ -3446,6 +3451,23 @@ bool CSupComGroundMoveType::SetMemberValue(unsigned int memberHash, void* member
 	return CGroundMoveType::SetMemberValue(memberHash, memberValue);
 }
 
+// KT1 N1 (parity: the original's FireTargetLayerCaps judge the target's layer now): a submarine carries the surface category on the
+// Water layer and the underwater one on the Sub layer, so weapon target categories follow its layer. Deterministic: the layer is synced.
+void CSupComGroundMoveType::SyncSubCategory()
+{
+	if (!submarine)
+		return;
+	if (!subCatInit) {
+		subCatSurface = CCategoryHandler::Instance()->GetCategory("surface");
+		subCatUnder = CCategoryHandler::Instance()->GetCategory("underwater");
+		subCatInit = true;
+	}
+	const bool under = std::string_view(GetLayerName()) == "sub";
+	unsigned int cat = owner->category & ~(subCatSurface | subCatUnder);
+	cat |= (under? subCatUnder: subCatSurface);
+	owner->category = cat;
+}
+
 const char* CSupComGroundMoveType::GetLayerName() const
 {
 	// a dive or surfacing keeps the layer it started in until it ends (Sub only at full depth)
@@ -3746,6 +3768,7 @@ bool CSupComGroundMoveType::Update()
 {
 	// diagnosis (PTH-004-E): with the footprint on impassable squares, where the unit was moved: between updates (the
 	// collision pass) or in this update
+	SyncSubCategory();
 	const float3 updStart = owner->pos;
 	if (YieldLog() && FootprintBlocked(owner->pos) && updStart.SqDistance2D(dbgEndPos) > 1e-4f)
 		LOG("[SupComYield] f=%d unit %d on impassable squares: moved between updates (%.2f, %.2f) to (%.1f, %.1f)", gs->frameNum, owner->id, updStart.x - dbgEndPos.x, updStart.z - dbgEndPos.z, updStart.x, updStart.z);
