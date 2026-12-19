@@ -23,6 +23,7 @@
 
 #include "Game/KT1/Draw/TerrainStack/TerrainStack.h"
 
+#include <cstdio>
 #include <string>
 
 #include "Game/Camera.h"
@@ -302,6 +303,51 @@ private:
 		return true;
 	}
 
+	// Diagnostic: the inputs that decide the stack's look, for the player camera at drawn frames 300, 1800 and 5400, so
+	// bright and dark launches can be compared line by line.
+	static void DumpState(System* s, Shader::IProgramObject* prog, bool fog, bool shadows) {
+		if (CCameraHandler::GetActiveCamera()->GetCamType() != CCamera::CAMTYPE_PLAYER) return;
+		const int f = static_cast<int>(globalRendering->drawFrame);
+		static int next = 300;   // DESIGN: drawn frames of the first dump; then x6, x3
+		if (f < next) return;
+		next = (next == 300) ? 1800 : (next == 1800 ? 5400 : 1 << 30);
+		GLint cur = 0;
+		glGetIntegerv(GL_CURRENT_PROGRAM, &cur);
+		GLfloat fogFactor = -1.0f, fogRect[4] = {};
+		const GLuint id = prog->GetObjID();
+		const GLint lf = glGetUniformLocation(id, "fogMaskFactor"), lr = glGetUniformLocation(id, "fogMaskRect");
+		if (lf >= 0) glGetUniformfv(id, lf, &fogFactor);
+		if (lr >= 0) glGetUniformfv(id, lr, fogRect);
+		const float3& a = sunLighting->groundAmbientColor;
+		const float3& d = sunLighting->groundDiffuseColor;
+		const float3& l = ISky::GetSky()->GetLight()->GetLightDir();
+		LOG("[TERSTACK] state frame %d: current program %d (stack %u), fog bound %d active %d factor %.3f rect %.1f %.1f %.5f %.5f, "
+		    "shadows %d density %.3f, ambient %.3f %.3f %.3f, diffuse %.3f %.3f %.3f, light %.3f %.3f %.3f, info on %d, tier %d",
+		    f, cur, id, fog ? 1 : 0, SupComFogMask::Active() ? 1 : 0, fogFactor, fogRect[0], fogRect[1], fogRect[2], fogRect[3],
+		    shadows ? 1 : 0, sunLighting->groundShadowDensity, a.x, a.y, a.z, d.x, d.y, d.z, l.x, l.y, l.z,
+		    infoTextureHandler->IsEnabled() ? 1 : 0, s->Tier());
+		const int units[] = {1, UNIT_SHADOW, UNIT_INFO, UNIT_FOG, UNIT_LAYER, UNIT_NORMAL, UNIT_MASK0, UNIT_MASK1, UNIT_TOP, UNIT_MAPNRM, UNIT_WATER};
+		std::string row;
+		for (const int un : units) {
+			glActiveTexture(GL_TEXTURE0 + un);
+			GLint t2 = 0, ta = 0, smp = 0;
+			glGetIntegerv(GL_TEXTURE_BINDING_2D, &t2);
+			glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY, &ta);
+			glGetIntegerv(GL_SAMPLER_BINDING, &smp);
+			GLint minF = 0, base = 0;
+			const GLenum tgt = ta != 0 ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D;
+			if (t2 != 0 || ta != 0) {
+				glGetTexParameteriv(tgt, GL_TEXTURE_MIN_FILTER, &minF);
+				glGetTexParameteriv(tgt, GL_TEXTURE_BASE_LEVEL, &base);
+			}
+			char cell[96];
+			snprintf(cell, sizeof(cell), " u%d:2d=%d arr=%d smp=%d min=0x%x base=%d", un, t2, ta, smp, minF, base);
+			row += cell;
+		}
+		glActiveTexture(GL_TEXTURE0);
+		LOG("[TERSTACK] bindings frame %d:%s", f, row.c_str());
+	}
+
 	// SupComLuaMapShadows: the ground's map shader is being enabled (program bound) or disabled
 	static void Hook(Shader::IProgramObject* prog, bool enable) {
 		System* s = installed;
@@ -348,6 +394,7 @@ private:
 		if (u.infoMul >= 0) glUniform1f(u.infoMul, float(infoTextureHandler->InMetalMode()) + 1.0f);
 		if (u.infoOn >= 0) glUniform1f(u.infoOn, infoTextureHandler->IsEnabled() ? 1.0f : 0.0f);
 		if (u.fidelity >= 0) glUniform1i(u.fidelity, s->Tier());
+		DumpState(s, prog, fog, shadows);
 		if (shadows) {     // SupComLuaMapShadows bound the depth texture to unit 4 with compare on
 			if (u.shadowTex >= 0) glUniform1i(u.shadowTex, UNIT_SHADOW);
 			if (u.shadowMat >= 0) glUniformMatrix4fv(u.shadowMat, 1, GL_FALSE, shadowHandler.GetShadowMatrixRaw());
