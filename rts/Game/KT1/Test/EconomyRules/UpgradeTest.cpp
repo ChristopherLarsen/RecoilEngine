@@ -304,8 +304,8 @@ KT1_CASE("ECOR-UP-CANCEL", "a right click or STOP returns the paid share, clippe
 	w.storage[1] = 50;
 	w.did.clear();
 	a = up.Command(1, MEX1, STOP, false, false, std::nullopt, w);
-	KT1_CHECK(a.allowed && a.refund && a.refund->team == 3 && a.refund->m == 20 && a.refund->e == 40);
-	KT1_CHECK(w.Take({"store 3 0 30", "store 3 1 50", "state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
+	KT1_CHECK(a.allowed && !a.refund);   // PARITY: a cancelled upgrade pays nothing back
+	KT1_CHECK(w.Take({"state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
 	KT1_CHECK(up.Command(1, MEX1, STOP, false, false, std::nullopt, w).allowed && w.did.empty());
 	KT1_CHECK(!up.Command(1, MEX1, UP, true, false, std::nullopt, w).allowed && w.did.empty());   // nothing to remove
 	// an enhancement costs nothing: no store is written
@@ -314,7 +314,7 @@ KT1_CASE("ECOR-UP-CANCEL", "a right click or STOP returns the paid share, clippe
 	up.Grant(2, up.Find(2)->serial, 0.5f, 1.0f, w);
 	w.did.clear();
 	a = up.Command(2, TUNE, STOP, false, false, std::nullopt, w);
-	KT1_CHECK(a.refund && a.refund->m == 0 && a.refund->e == 0);
+	KT1_CHECK(!a.refund);
 	KT1_CHECK(w.Take({"state 2 0 0", "suspend 2 0", "state 2 1 0", "state 2 2 0"}));
 }
 
@@ -674,7 +674,7 @@ KT1_CASE("ECOR-UP-SONAR-CHAIN", "a T1 sonar ordered to the ship chains through t
 	KT1_CHECK(!up.After(2, 3, Kind::Upgrade, second.task.chainTo, w) && up.Count() == 0 && w.did.empty());
 }
 
-KT1_CASE("ECOR-UP-SONAR-COST", "the ship step's request is the rate's share of the ship's work; cancelling at half refunds half the ship's cost") {
+KT1_CASE("ECOR-UP-SONAR-COST", "the ship step's request is the rate's share of the ship's work; cancelling at half refunds nothing") {
 	Upgrades up;
 	Fake w;
 	up.Reset(Values(), Inputs());
@@ -691,8 +691,8 @@ KT1_CASE("ECOR-UP-SONAR-COST", "the ship step's request is the rate's share of t
 	w.storage[1] = 20000;
 	w.did.clear();
 	Answer a = up.Command(1, SONAR2, STOP, false, false, std::nullopt, w);
-	KT1_CHECK(a.allowed && a.refund && a.refund->team == 4 && a.refund->m == 525 && a.refund->e == 6300);
-	KT1_CHECK(w.Take({"store 4 0 535", "store 4 1 6320", "state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
+	KT1_CHECK(a.allowed && !a.refund);
+	KT1_CHECK(w.Take({"state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
 	KT1_CHECK(up.Count() == 0);
 }
 
