@@ -786,3 +786,11 @@ KT1_CASE("INPUT-AREA-SPREAD", "an area ground attack spreads one point per unit 
 	KT1_CHECK(edge == 6);
 	KT1_CHECK(Near(std::hypot(many[0].x - c.x, many[0].z - c.z), 50 * std::sqrt(0.5f / 5.5f)));
 }
+
+KT1_CASE("INPUT-STOP-FILTER", "C-STOP: Stop leaves selected factories out and keeps the rest in order (owner 2026-11-11)") {
+	const auto factory = [](int u) { return u == 2 || u == 4; };
+	KT1_CHECK(StopTargets({1, 2, 3, 4}, factory) == (std::vector<int>{1, 3}));
+	KT1_CHECK(StopTargets({2, 4}, factory).empty());
+	KT1_CHECK(StopTargets({}, factory).empty());
+	KT1_CHECK(StopTargets({5}, factory) == std::vector<int>{5});
+}

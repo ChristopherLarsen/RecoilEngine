@@ -47,6 +47,14 @@ struct Order {
 };
 using Queue = std::vector<Order>;
 
+// Stop leaves factories out (owner 2026-11-11, C-STOP): their build queues stay.
+template<class IsFactory>
+std::vector<int> StopTargets(const std::vector<int>& units, IsFactory isFactory) {
+	std::vector<int> out;
+	for (const int u: units) if (!isFactory(u)) out.push_back(u);
+	return out;
+}
+
 // The current build survives soft stop only once work has begun. A
 // paused factory's first waiting order is still cancellable.
 template<class Orders>
