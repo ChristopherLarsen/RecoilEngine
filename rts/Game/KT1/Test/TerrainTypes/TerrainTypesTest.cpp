@@ -190,3 +190,10 @@ KT1_CASE("TERRAIN-TYPES-ORDER", "move, patrol, fight and attack orders onto a bl
 	KT1_CHECK(!allowed(CMD_MOVE, 3, 40.0f, 24.0f, bounded));   // a ground order inside it, on lava
 	KT1_CHECK(allowed(CMD_MOVE, 3, 8.0f, 8.0f, bounded));      // a ground order inside it, on free ground
 }
+
+KT1_CASE("TERRAIN-SCAR-PICK", "an explosion with no scar list picks only the scorch marks, never a dressing image") {
+	using namespace KT1::Core::TerrainTypes;
+	KT1_CHECK(ExplosionScarCount(93) == 20);     // scorch 1-20, dressing 21-92, the normal-only image 93
+	KT1_CHECK(ExplosionScarCount(4) == 4);       // a smaller atlas keeps all it has
+	KT1_CHECK(ExplosionScarCount(0) == 0);
+}

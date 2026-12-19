@@ -33,6 +33,7 @@
 #include "Rendering/SupComFogMask.h"
 #include "Rendering/Env/Decals/SupComDecalCut.h"
 #include "Game/KT1/Draw/Decals/StructurePlate.h" // KT1 hook: structure pads
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: explosion scars stay in the scorch range
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Textures/ColorMap.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -652,7 +653,7 @@ void CGroundDecalHandler::AddExplosion(AddExplosionInfo&& ei)
 
 	int scarIdx;
 	if (validScarIndices.empty())
-		scarIdx = 1 + guRNG.NextInt(maxUniqueScars); //not inclusive
+		scarIdx = 1 + guRNG.NextInt(KT1::Core::TerrainTypes::ExplosionScarCount(maxUniqueScars)); // KT1: never a dressing image
 	else
 		scarIdx = validScarIndices[guRNG.NextInt(validScarIndices.size())]; //not inclusive
 

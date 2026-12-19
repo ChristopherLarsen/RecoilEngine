@@ -209,6 +209,13 @@ inline bool OrderAllowed(const Table& table, std::span<const uint8_t> grid, int 
 	return !IsBlockingAt(table, grid, w, h, cellX, cellZ);
 }
 
+// The decal atlas (gamedata/resources.lua) holds the scorch marks first, five biomes of four: mainscar_1 to 20. From 21
+// on are the terrain dressing images, which draw only through the map-dressing cutout; as a plain scorch one shows as
+// a hard pale square. An explosion with no scarIndices picks at random among the scorch marks alone.
+inline constexpr int SCORCH_SCARS = 20;     // DESIGN: 5 biomes x 4
+
+constexpr int ExplosionScarCount(int uniqueScars) { return std::min(uniqueScars, SCORCH_SCARS); }
+
 } // namespace KT1::Core::TerrainTypes
 
 #endif
