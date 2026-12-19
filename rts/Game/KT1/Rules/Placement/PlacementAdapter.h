@@ -25,6 +25,8 @@ struct Command;
 struct UnitDef;
 struct lua_State;
 
+namespace KT1::Placement { bool SiteSkirt(int def, float x, float z, int facing, float& x1, float& z1, float& x2, float& z2); }
+
 namespace KT1::PlacementImpl {
 
 namespace P = Core::Placement;
@@ -127,6 +129,7 @@ private:
 	std::vector<P::Deposit> hydroPoints;   // map data, read at Start
 	friend bool SiteRefused(int def, float x, float z, int facing);   // PlacementApi.h
 	friend bool StartBlocked(int def, int builder, int team, float x, float z, int facing);   // PlacementApi.h
+	friend bool ::KT1::Placement::SiteSkirt(int def, float x, float z, int facing, float& x1, float& z1, float& x2, float& z2);   // PlacementApi.h
 	P::Reason Check(int team, int def, float x, float z, int facing, const CUnit* builder, bool known);
 	void Refuse(int team, int builder, int def, P::Reason reason, float x, float z);
 	void RefuseStart(int team, int builder, int def, float x, float z, int occupant);
