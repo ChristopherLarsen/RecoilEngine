@@ -62,7 +62,8 @@ Reason CheckSite(const Kind& k, float x, float z, int facing, bool listed, const
 		case Terrain::TOO_STEEP: return Reason::TOO_STEEP;
 		case Terrain::OK: break;
 	}
-	if (ring) {
+	// WATER-1 G4: a floating or sub site ignores the seabed slope, so the ring test does too
+	if (ring && heightAt(bx, bz) >= 0) {
 		const bool turned = (facing & 1) != 0;
 		const float hx = 0.5f * (turned ? k.skirtZ : k.skirtX) + v.stride, hz = 0.5f * (turned ? k.skirtX : k.skirtZ) + v.stride;
 		if (!TestRing(heightAt, Rect{bx - hx, bz - hz, bx + hx, bz + hz}, v.stride, k.variation, 8.0f))   // 8 elmos per map unit (OUT-0001)
