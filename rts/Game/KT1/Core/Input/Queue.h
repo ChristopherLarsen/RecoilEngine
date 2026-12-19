@@ -93,6 +93,7 @@ inline Want Target(int id) {
 	}
 }
 } // namespace QueueDetail
+using QueueDetail::RallyOrder;
 
 inline bool Draggable(int id) { return id < 0 || QueueDetail::AtPoint(id) || QueueDetail::Target(id) != QueueDetail::Want::None; }
 inline bool SamePlace(const std::vector<float>& params, const Point& p) {
