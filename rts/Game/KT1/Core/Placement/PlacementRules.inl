@@ -91,6 +91,30 @@ void Plan(const Rect& site, const std::vector<SiteUnit>& units, const std::vecto
 	}
 }
 
+template<class IsFree>
+bool StandSpot(const Rect& skirt, float grow, Half unit, float cx, float cz, float bx, float bz, float step, int maxTests,
+	IsFree&& isFree, float& outX, float& outZ) {
+	const Rect keep{skirt.x1 - grow, skirt.z1 - grow, skirt.x2 + grow, skirt.z2 + grow};
+	int tests = 0;
+	for (int ring = 1; tests < maxTests; ++ring) {
+		bool found = false;
+		float best = std::numeric_limits<float>::max();
+		for (int i = -ring; i <= ring; ++i) {
+			for (int j = -ring; j <= ring; ++j) {
+				if (std::max(i < 0 ? -i : i, j < 0 ? -j : j) != ring) continue;   // the ring's edge only
+				const float x = cx + i * step, z = cz + j * step;
+				if (Overlap(Around(x, z, unit), keep)) continue;
+				if (++tests > maxTests) break;
+				if (!isFree(x, z)) continue;
+				const float d = (x - bx) * (x - bx) + (z - bz) * (z - bz);
+				if (d < best) { best = d; outX = x; outZ = z; found = true; }
+			}
+		}
+		if (found) return true;
+	}
+	return false;
+}
+
 } // namespace KT1::Core::Placement
 
 #endif

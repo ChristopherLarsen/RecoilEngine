@@ -14,6 +14,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Map/Ground.h"
 #include "Map/MapDamage.h"
+#include "Map/ReadMap.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
@@ -23,6 +24,9 @@
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveType.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
+#include "System/Threading/ThreadPool.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Builder.h"
@@ -85,6 +89,9 @@ CR_REG_METADATA(CBuilderCAI , (
 	CR_MEMBER(lastPC3),
 	CR_MEMBER(kt1LegGoal),
 	CR_MEMBER(kt1LegStart),
+	CR_MEMBER(kt1Stand),
+	CR_MEMBER(kt1StandState),
+	CR_MEMBER(kt1StandFrame),
 	CR_POSTLOAD(PostLoad),
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -353,7 +360,15 @@ bool CBuilderCAI::MoveInBuildRange(const float3& objPos, float objRadius, const 
 		}
 
 		// too far away, start a move command
-		SetGoal(objPos, owner->pos, GetBuildRange(objRadius) * 0.9f);
+		const float goalRadius = GetBuildRange(objRadius) * 0.9f;
+		// KT1 (path-loops): the build range follows the builder (KT1SiteRadius), so its radius changes a little every
+		// update and the exact-radius check in SetGoal misses; a fresh StartMoving each update re-requests the path and
+		// resets the move type's orbit guard. Keep the running move to the same point while its radius is within a square
+		const AMoveType* mt = owner->moveType;
+		if (mt->progressState == AMoveType::Active && mt->goalPos.SqDistance2D(objPos) < 1.0f && math::fabs(mt->GetGoalRadius() - goalRadius) < SQUARE_SIZE)
+			return false;
+
+		SetGoal(objPos, owner->pos, goalRadius);
 		return false;
 	}
 
@@ -751,6 +766,89 @@ void CBuilderCAI::ExecuteStop(Command& c)
 }
 
 
+// KT1 hook (BLD-005 R7), the original's mobile build task (Preparing, then the unit's PrepareMove): before it builds a
+// structure, a ground builder whose box touches the site's skirt, or that is out of range, walks once to the free spot
+// nearest it in the first square ring round the site with its box clear of the skirt grown by a square. It never stands
+// where the structure or its skirt goes, so its own buildings never wall it in. True: still walking there
+bool CBuilderCAI::KT1StandWalk(float objRadius)
+{
+	if (kt1StandState == 2)
+		return false;
+
+	const UnitDef* ud = owner->unitDef;
+	if (!ud->canmove || ud->canfly || owner->moveDef == nullptr || !build.def->IsImmobileUnit()) {
+		kt1StandState = 2;
+		return false;
+	}
+
+	if (kt1StandState == 1) {
+		const AMoveType* mt = owner->moveType;
+		const bool there = owner->pos.SqDistance2D(kt1Stand) <= Square(SQUARE_SIZE);
+		// a walk the move type ended (arrived, failed or stopped), or one a crowd keeps from its spot for 10 s
+		const bool ended = mt->progressState != AMoveType::Active || mt->goalPos.SqDistance2D(kt1Stand) > 1.0f;
+		const bool late = gs->frameNum - kt1StandFrame > 10 * GAME_SPEED;
+		if (!there && !ended && !late)
+			return true;
+
+		kt1StandState = 2;
+		return false;
+	}
+
+	float x1 = 0.0f, z1 = 0.0f, x2 = 0.0f, z2 = 0.0f;
+	if (!KT1::Placement::SiteSkirt(build.def->id, build.pos.x, build.pos.z, build.buildFacing, x1, z1, x2, z2)) {
+		kt1StandState = 2;
+		return false;
+	}
+
+	const float hx = ud->xsize * SQUARE_SIZE * 0.5f;
+	const float hz = ud->zsize * SQUARE_SIZE * 0.5f;
+	const float3& p = owner->pos;
+	// the original's test: the builder's box touches the skirt (edges included), or the site is out of range
+	const bool touches = (p.x - hx <= x2 && x1 <= p.x + hx && p.z - hz <= z2 && z1 <= p.z + hz);
+	if (!touches && IsInBuildRange(build.pos, objRadius)) {
+		kt1StandState = 2;
+		return false;
+	}
+
+	// ring centre on the builder's grid: square centres for an odd size, square corners for an even one
+	const auto onGrid = [](float v, int size) {
+		return ((size & 1) != 0) ? (math::floor(v / SQUARE_SIZE) + 0.5f) * SQUARE_SIZE : math::floor(v / SQUARE_SIZE + 0.5f) * SQUARE_SIZE;
+	};
+	const MoveDef& md = *owner->moveDef;
+	const CUnit* self = owner;
+	const int thread = ThreadPool::GetThreadNum();
+	// the original: the footprint fits, nothing parked there (COORDS_CanMoveAt)
+	const auto isFree = [&](float x, float z) {
+		const int sx0 = static_cast<int>(math::floor((x - hx) / SQUARE_SIZE + 0.5f));
+		const int sz0 = static_cast<int>(math::floor((z - hz) / SQUARE_SIZE + 0.5f));
+		for (int sz = sz0; sz < sz0 + ud->zsize; ++sz) {
+			for (int sx = sx0; sx < sx0 + ud->xsize; ++sx) {
+				if (sx < 0 || sz < 0 || sx >= mapDims.mapx || sz >= mapDims.mapy)
+					return false;
+				if (CMoveMath::GetPosSpeedMod(md, sx, sz) <= 0.0f)
+					return false;
+				const CMoveMath::BlockType b = CMoveMath::IsBlockedNoSpeedModCheck(md, sx, sz, self, thread);
+				if ((b & CMoveMath::BLOCK_STRUCTURE) != 0 || (b & CMoveMath::BLOCK_MOBILE) != 0 || (b & CMoveMath::BLOCK_MOBILE_BUSY) != 0)
+					return false;
+			}
+		}
+		return true;
+	};
+
+	float sx = 0.0f, sz = 0.0f;
+	if (!KT1::Placement::StandSpot(build.def->id, build.pos.x, build.pos.z, build.buildFacing,
+			onGrid(build.pos.x, ud->xsize), onGrid(build.pos.z, ud->zsize), hx, hz, p.x, p.z, isFree, sx, sz)) {
+		kt1StandState = 2;
+		return false;
+	}
+
+	kt1Stand = float3(sx, CGround::GetHeightReal(sx, sz), sz);
+	kt1StandState = 1;
+	kt1StandFrame = gs->frameNum;
+	SetGoal(kt1Stand, owner->pos, SQUARE_SIZE * 0.5f);
+	return true;
+}
+
 void CBuilderCAI::ExecuteBuildCmd(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -797,6 +895,7 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 		// below tests the same footprint the rest of this function does
 		build.pos = CGameHelper::Pos2BuildPos(build, true);
 		inCommand = c.GetID();
+		kt1StandState = 0;   // KT1 BLD-005 R7: a new order chooses its own stand spot
 
 		// One-time early check: if repeating the order (or first run), skip immediately if now blocked
 		if (IsBuildPosBlocked(build)) {
@@ -831,6 +930,10 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 
 		return;
 	}
+
+	// KT1 hook (BLD-005 R7): first walk to where the builder stands, clear of the site's skirt
+	if (KT1StandWalk(objRadius))
+		return;
 
 	// keep moving until 3D distance to buildPos is LEQ our buildDistance
 	if (MoveInBuildRange(build.pos = CGameHelper::Pos2BuildPos(build, true), objRadius, true)) {

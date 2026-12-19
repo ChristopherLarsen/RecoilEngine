@@ -96,6 +96,16 @@ template<class IsFree>
 void Plan(const Rect& site, const std::vector<SiteUnit>& units, const std::vector<int>& move, const PlanOptions& o,
 	IsFree&& isFree, std::vector<Planned>& plan, std::vector<int>& none);
 
+// ---------------------------------------------------------------- where a mobile builder stands (BLD-005 R7)
+// The original's mobile build task walks its builder, before each structure, to the free spot nearest it in the first square
+// ring round the site centre that holds one, with the builder's box wholly outside the site's skirt grown by `grow` (touching
+// allowed). So a builder never stands where the structure or its skirt goes and is never walled in by its own buildings.
+// (cx, cz): the ring centre on the builder's grid; step: the ring stride; unit: the builder's half box; isFree(x, z): the
+// caller's ground test. false: nothing free in maxTests tests
+template<class IsFree>
+bool StandSpot(const Rect& skirt, float grow, Half unit, float cx, float cz, float bx, float bz, float step, int maxTests,
+	IsFree&& isFree, float& outX, float& outZ);
+
 // ---------------------------------------------------------------- props under a site (BLD-001 R3, R4; MAP-001 R5)
 struct Prop {
 	int id = 0;
