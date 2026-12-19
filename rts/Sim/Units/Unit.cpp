@@ -3169,6 +3169,7 @@ CR_REG_METADATA(CUnit, (
 
 	CR_MEMBER(stunned),
 	CR_MEMBER(kt1MotionLock),
+	CR_MEMBER(kt1Stored),
 	CR_MEMBER_UN(noGroup),
 
 //	CR_MEMBER(expMultiplier),

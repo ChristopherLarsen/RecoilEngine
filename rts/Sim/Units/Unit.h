@@ -571,6 +571,8 @@ private:
 public:
 	// KT1 06-029: an unpack weapon is deployed; the ground move type holds the unit still (stun's brake)
 	bool kt1MotionLock = false;
+	// KT1 DS-000012/13: held in a carrier's storage (Carry SetHidden); its switched intel is off, as FAF DisableUnitIntel('Cargo')
+	bool kt1Stored = false;
 };
 
 struct GlobalUnitParams {
