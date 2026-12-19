@@ -379,7 +379,7 @@ void Formations::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, i
 // Returns whether a start was given (the patrol point itself is then queued after it).
 bool Formations::PatrolStart(CUnit& u, bool shift) {
 	const CCommandQueue& q = u.commandAI->commandQue;
-	if (shift && std::any_of(q.begin(), q.end(), [](const Command& c) { return c.GetID() == CMD_PATROL; })) return false;
+	if (shift && Core::Orders::QueueEndsInPatrol(!q.empty(), !q.empty() && q.back().GetID() == CMD_PATROL)) return false;   // DS-000016
 	const float3 at = u.commandAI->KT1PatrolAnchor(shift);   // R16, L20179 parity: here, or with shift the queue's tail
 	Give(u, CMD_PATROL, {at.x, at.y, at.z}, shift ? SHIFT_KEY : 0);
 	return true;
@@ -411,18 +411,18 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 	cz /= static_cast<float>(members.size());
 	std::vector<F::Slot> slots;
 	auto& centres = Core::OrderGeom::FormationCentres::Shared();   // UI-153 R27: the group's patrol legs draw as one line
-	const auto isPatrol = [](const Command& c) { return c.GetID() == CMD_PATROL; };
+	const auto endsInPatrol = [](const auto& q) { return Core::Orders::QueueEndsInPatrol(!q.empty(), !q.empty() && q.back().GetID() == CMD_PATROL); };
 	bool anyPatrol = false;   // DS-000016: the original detects a queued patrol over the whole selection
 	for (const F::Member& m : members) {
 		const CUnit* v = Doors::Unit(m.id);
-		if (v != nullptr && std::any_of(v->commandAI->commandQue.begin(), v->commandAI->commandQue.end(), isPatrol)) anyPatrol = true;
+		if (v != nullptr && endsInPatrol(v->commandAI->commandQue)) anyPatrol = true;
 	}
 	for (const F::Member& m : members) {
 		CUnit* u = Doors::Unit(m.id);
 		if (u == nullptr) continue;
 		EndHold(m.id);   // leaves any earlier formation
 		const CCommandQueue& q = u->commandAI->commandQue;
-		const bool addsStart = Core::Orders::GroupPatrolAddsStart(o.shift, anyPatrol, std::any_of(q.begin(), q.end(), isPatrol));
+		const bool addsStart = Core::Orders::GroupPatrolAddsStart(o.shift, anyPatrol, endsInPatrol(q));
 		bool started = false;
 		if (addsStart) {   // R16: the start, here shared by the group
 			const float3 tail = u->commandAI->KT1PatrolAnchor(o.shift);   // L20179 parity: with shift the queue's tail

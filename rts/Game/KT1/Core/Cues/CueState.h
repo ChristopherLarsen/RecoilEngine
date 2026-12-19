@@ -83,8 +83,11 @@ constexpr uint8_t LANE_BEAM = 1u << 6;
 constexpr uint8_t LANE_ALL = LANE_ACTIVE | LANE_BUILD | LANE_CAPTURE | LANE_RECLAIM | LANE_ENHANCE | LANE_TELEPORT | LANE_BEAM;
 
 // DS-000017: a unit paused (CMD_WAIT at its queue front) keeps its build but sounds no build loop, as the original's
-// OnPaused stops ConstructLoop and OnUnpaused restarts it; other lanes keep their own rules
-constexpr uint8_t PausedWork(uint8_t work, bool paused) { return paused && work == LANE_BUILD ? uint8_t(0) : work; }
+// OnPaused stops ConstructLoop and OnUnpaused restarts it; it also stops ReclaimLoop (and plays StopReclaim), so a paused
+// reclaim is off the reclaim lane too; capture keeps its own rule
+constexpr uint8_t PausedWork(uint8_t work, bool paused) {
+	return paused && (work == LANE_BUILD || work == LANE_RECLAIM) ? uint8_t(0) : work;
+}
 
 enum class Lane : uint8_t { None = 0, Active = 1, Build = 2, Capture = 3, Reclaim = 4, Enhance = 5, Teleport = 6, Beam = 7 };
 enum class BarrelCue : uint8_t { None, Start, Stop };

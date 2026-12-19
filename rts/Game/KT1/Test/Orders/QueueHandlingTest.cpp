@@ -761,3 +761,12 @@ KT1_CASE("ORD-DS16-GROUP-PATROL-START", "DS-000016: a Shift group patrol with on
 	KT1_CHECK(GroupPatrolAddsStart(true, false, false));   // fresh group: shared start then Q
 	KT1_CHECK(GroupPatrolAddsStart(false, true, true));    // unshifted replaces the queue: start then Q
 }
+
+KT1_CASE("ORD-DS16-LAST-ORDER-PATROL", "DS-000016: only a unit's last queued order counts as already patrolling, as the original") {
+	using namespace KT1::Core::Orders;
+	KT1_CHECK(QueueEndsInPatrol(true, true));
+	KT1_CHECK(!QueueEndsInPatrol(true, false));    // patrol earlier, a move last: not patrolling, so a start is added
+	KT1_CHECK(!QueueEndsInPatrol(false, false));   // empty queue
+	KT1_CHECK(GroupPatrolAddsStart(true, QueueEndsInPatrol(true, false), QueueEndsInPatrol(true, false)));
+	KT1_CHECK(!GroupPatrolAddsStart(true, QueueEndsInPatrol(true, true), false));
+}

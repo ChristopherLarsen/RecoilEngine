@@ -25,8 +25,13 @@ KT1_CASE("CUES-ORIGIN", "ownerless points, unit zero and map-edge alerts keep di
 KT1_CASE("CUES-PAUSE-BUILD-LOOP", "a paused builder or factory sounds no build loop; unpaused it resumes; other lanes unchanged") {
 	KT1_CHECK(PausedWork(LANE_BUILD, true) == 0);
 	KT1_CHECK(PausedWork(LANE_BUILD, false) == LANE_BUILD);
-	KT1_CHECK(PausedWork(LANE_RECLAIM, true) == LANE_RECLAIM && PausedWork(LANE_CAPTURE, true) == LANE_CAPTURE);
+	KT1_CHECK(PausedWork(LANE_CAPTURE, true) == LANE_CAPTURE);
 	KT1_CHECK(PausedWork(0, true) == 0 && PausedWork(0, false) == 0);
+}
+
+KT1_CASE("CUES-PAUSE-RECLAIM-LOOP", "DS-000017: a paused reclaim sounds no reclaim loop, as FAF OnPaused stops ReclaimLoop; unpaused it resumes") {
+	KT1_CHECK(PausedWork(LANE_RECLAIM, true) == 0);
+	KT1_CHECK(PausedWork(LANE_RECLAIM, false) == LANE_RECLAIM);
 }
 
 namespace {

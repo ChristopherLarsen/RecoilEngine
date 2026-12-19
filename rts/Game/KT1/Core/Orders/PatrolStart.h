@@ -26,6 +26,10 @@ inline bool GroupPatrolAddsStart(bool shift, bool anyMemberHasPatrol, bool membe
 	return !(shift && (anyMemberHasPatrol || memberHasPatrol));
 }
 
+// DS-000016 (parity: FAF CWldSession ResolveGroupMoveAnchorOrDetectPatrol reads the last queued order only): a unit
+// counts as already patrolling when its last queued order is a patrol, not when a patrol sits earlier in its queue
+inline bool QueueEndsInPatrol(bool hasTail, bool tailIsPatrol) { return hasTail && tailIsPatrol; }
+
 struct StartPoint { float x = 0, y = 0, z = 0; };
 
 // shift: queued behind the current orders. tail: the last queued order, when there is one.

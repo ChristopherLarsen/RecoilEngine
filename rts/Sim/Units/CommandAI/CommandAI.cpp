@@ -1078,7 +1078,7 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	namespace KO = KT1::Core::Orders;
 	const KO::OrderOrigin kt1Origin = (!kt1OrderFromLua || kt1RallyForPlayer) ? KO::OrderOrigin::Player : KO::OrderOrigin::Script;
 	if (c.GetID() == CMD_PATROL && kt1Origin == KO::OrderOrigin::Player) {
-		const bool hasPatrol = std::any_of(commandQue.begin(), commandQue.end(), [](const Command& q) { return q.GetID() == CMD_PATROL; });
+		const bool hasPatrol = KO::QueueEndsInPatrol(!commandQue.empty(), !commandQue.empty() && commandQue.back().GetID() == CMD_PATROL);   // DS-000016
 		if (KO::AddsPatrolStart(kt1Origin, hasPatrol))
 			commandQue.push_back(Command(CMD_PATROL, c.GetOpts(), KT1PatrolAnchor(true)));   // the queue was cleared without shift
 	}
