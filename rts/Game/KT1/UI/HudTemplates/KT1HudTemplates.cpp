@@ -72,6 +72,7 @@ protected:
 			{"api", "hudTemplates.SaveQueue", "savequeue"},
 			{"api", "hudTemplates.ContextCycle", "ctxcycle"},   // port leaves 17-051/052: the context template key
 			{"action", "context_template", "ctxcycle"},
+			{"action", "template_prev", "cycleback"},   // REQ audit-hotkeys 2026-12-19: Shift+Tab, the template cycle back
 			{"api", "hudTemplates.Cycle", "cycle"},   // port leaf 17-082: the template group key
 		}};
 	}
@@ -122,6 +123,7 @@ protected:
 		} else if (name == "save") Save();
 		else if (name == "savequeue") SaveQueue();
 		else if (name == "cycle") Cycle(ArgBool(0));
+		else if (name == "cycleback") Cycle(true);
 		else if (name == "ctxcycle") ContextCycle();
 		else if (name == "message") {              // the call-in: text, player
 			const auto msg = ArgString(0);

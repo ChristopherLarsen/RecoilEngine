@@ -39,6 +39,10 @@ protected:
 			{"api", "hudScore.StepSpeed", "step"},
 			{"api", "hudScore.OverBar", "over"},
 			{"api", "hudScore.SpeedAllowed", "allowed"},
+			// REQ audit-hotkeys 2026-12-19: the numpad keys of the original (slow down, speed up, normal speed)
+			{"action", "slowdown", "slower"},
+			{"action", "speedup", "faster"},
+			{"action", "resetspeed", "normal"},
 			{"callin", "GamePaused", "draw"},
 		}};
 	}
@@ -97,6 +101,8 @@ protected:
 	int Event(const std::string& name) override {
 		if (name == "draw") Draw();
 		else if (name == "step") StepSpeed(static_cast<int>(ArgNumber(0)));
+		else if (name == "slower" || name == "faster") { StepSpeed(name == "faster" ? 1 : -1); Draw(); }
+		else if (name == "normal") { ResetSpeed(); Draw(); }
 		else if (name == "allowed") {
 			lua_pushboolean(L, MayChange());
 			return 1;
