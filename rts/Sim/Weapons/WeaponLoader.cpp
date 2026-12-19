@@ -177,13 +177,13 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 		const auto& cp = weaponDef->customParams;
 		const auto num = [&cp](const char* k) { const auto it = cp.find(k); return (it == cp.end()) ? 0.0f : (float)std::atof(it->second.c_str()); };
 		const auto arc = cp.find("arc");
-		const float deg = num("spread");
+		const float deg = KT1::Core::Projectiles::SpreadDegrees(num("spread"), num("firing_randomness"));   // BAL-FR-DIRECT
 		if (KT1::Core::Projectiles::SpreadIsAngular(deg, arc != cp.end() && arc->second == "high", num("fixed_spread_radius"), weapon->sprayAngle))
 			weapon->sprayAngle = KT1::Core::Projectiles::SprayFromSpread(math::sin(deg * math::DEG_TO_RAD));
 		// KT1 hook: port 06-108 customParams.spread_moving (degrees) is the spread while the unit moves
 		weapon->kt1SprayStill = weapon->sprayAngle;
-		if (cp.find("spread_moving") != cp.end())
-			weapon->kt1SprayMoving = KT1::Core::Projectiles::SprayFromSpread(math::sin(num("spread_moving") * math::DEG_TO_RAD));
+		if (const float mdeg = KT1::Core::Projectiles::SpreadDegrees(num("spread_moving"), num("firing_randomness_moving")); cp.find("spread_moving") != cp.end() || mdeg > 0.0f)   // BAL-FR-MOVING
+			weapon->kt1SprayMoving = KT1::Core::Projectiles::SprayFromSpread(math::sin(mdeg * math::DEG_TO_RAD));
 		// KT1 hook: port 06-111 salvo stops when the target is lost
 		weapon->kt1SalvoStopsOnLoss = (num("salvo_stops_on_target_loss") != 0.0f);
 		// KT1 hook: port 06-075 customParams.enhancement names the upgrade that fits this weapon: off until installed
