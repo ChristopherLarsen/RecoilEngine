@@ -37,12 +37,14 @@ struct IconSizeConfig {
 	};
 	std::string unmeasured = "land_vehicle";   // DESIGN: the group of a shape with no measured size; its bar strip serves groups without extent
 	float steps[3] = {1.0f, 1.5f, 2.0f};       // REQ UI-424 v2 R4: the scale option's steps
+	float world_base = 2.0f;                   // REQ (owner 2026-12-19, strategic-icon-size): world icons x this before the option step; T1 tank 22 -> 44 px at 5120
 	float selected_rim_px = 2.0f;              // PARITY (icons I-5): the selection ring, px each side (original: a 4 px larger box)
 	bool rotate = false;                       // REQ UI-424 R5: upright
 	template<class S> void Describe(S& s) {
 		s.List("groups", groups, [](auto& o, IconGroupSize& g) { g.Describe(o); });
 		s.Field("unmeasured", unmeasured);
 		s.Field("steps", steps);
+		s.Field("world_base", world_base);
 		s.Field("selected_rim_px", selected_rim_px);
 		s.Field("rotate", rotate);
 	}
