@@ -34,7 +34,7 @@ struct Tone { float grey, alpha; };
 // a band on the ground along a bracket from offset d1 to d2 (across the line), split so it follows the slope; mitred joins
 void Band(float cx, float cz, float base, const I::Bracket& pts, float d1, float d2, Tone a, Tone b) {
 	const auto off = I::MitreOffsets(pts);
-	const auto put = [](float x, float z, Tone t) {
+	const auto put = [base](float x, float z, Tone t) {
 		glColor4f(t.grey, t.grey, t.grey, t.alpha);
 		glVertex3f(x, std::max(U::Height(x, z), base) + LIFT, z);
 	};
