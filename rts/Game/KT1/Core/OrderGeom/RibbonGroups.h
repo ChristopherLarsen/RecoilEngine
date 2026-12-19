@@ -45,6 +45,7 @@ struct REntry {
 	int defId = 0;
 	bool sel = false;            // selected when read (re-keyed on a selection change)
 	int group = -1;              // its group's handle
+	int skip = 0;                // bug-queue-lines: the group path's legs this member has already passed (its legs are the tail)
 };
 
 // GEOM.PatrolClosing (UI-153 v6 R12): a queue ending in two or more patrol points also closes back to the first of them
@@ -143,32 +144,41 @@ public:
 	// a dead group's handle, once nothing refers to it (its queued rebuild ran): Add takes it again
 	void Release(int h) { if (h >= 0 && !pool[h].live && pool[h].n == 0 && !pool[h].released) { pool[h].released = true; spare.push_back(h); } }
 
-	// Fit: sums, the mean legs from the first member's, the leader
-	void Fit(RGroup& g, const Pow& pw) const {
+	// Fit: sums, the mean legs from the longest member's (bug-queue-lines: a member further along holds the path's tail and
+	// adds to those legs only), the centre of the members still at the path's head, the leader
+	void Fit(RGroup& g, const Pow& pw) {
 		const int n = static_cast<int>(g.members.size());
 		g.n = n;
 		if (n == 0) return;
 		LuaNumber sx = 0, sz = 0;
+		int nHead = 0;
 		std::vector<std::array<LuaNumber, 3>> sum;
-		const REntry& lead = entries.at(g.members[0]);
-		const bool loop = !lead.legs.empty() && lead.legs[0].centred && PatrolLoop(lead.legs);
+		std::vector<int> count;
+		const REntry* ref = &entries.at(g.members[0]);
+		const bool loop = !ref->legs.empty() && ref->legs[0].centred && PatrolLoop(ref->legs);
+		if (!loop) for (const int u : g.members) { const REntry& m = entries.at(u); if (m.legs.size() > ref->legs.size()) ref = &m; }
+		const REntry& lead = *ref;
 		for (const int u : g.members) {
-			const REntry& m = entries.at(u);
-			sx = sx + m.x; sz = sz + m.z;
+			REntry& m = entries.at(u);
+			m.skip = loop ? 0 : static_cast<int>(lead.legs.size() - std::min(lead.legs.size(), m.legs.size()));
+			if (m.skip == 0) { sx = sx + m.x; sz = sz + m.z; ++nHead; }
 			// UI-153 R27: a member's turn of the formation's patrol loop is read in the lead's order
 			const size_t turn = loop ? LoopTurn(m.legs, lead.legs, pw) : 0;
 			const size_t pts = m.legs.size() - 1;
 			for (size_t i = 0; i < m.legs.size(); ++i) {
-				if (i >= sum.size()) sum.push_back({0, 0, 0});
+				const size_t at = i + static_cast<size_t>(m.skip);
+				while (at >= sum.size()) { sum.push_back({0, 0, 0}); count.push_back(0); }
 				const RLeg& l = turn == 0 ? m.legs[i] : m.legs[i < pts ? (i + turn) % pts : turn];
-				sum[i][0] = sum[i][0] + l.x; sum[i][1] = sum[i][1] + l.y; sum[i][2] = sum[i][2] + l.z;
+				sum[at][0] = sum[at][0] + l.x; sum[at][1] = sum[at][1] + l.y; sum[at][2] = sum[at][2] + l.z;
+				++count[at];
 			}
 		}
-		const LuaNumber fn = static_cast<LuaNumber>(n);
-		g.x = sx / fn; g.z = sz / fn;
+		const LuaNumber fh = static_cast<LuaNumber>(std::max(1, nHead));
+		g.x = sx / fh; g.z = sz / fh;
 		g.legs.clear();
 		for (size_t i = 0; i < sum.size() && i < lead.legs.size(); ++i) {
 			RLeg l = lead.legs[i];
+			const LuaNumber fn = static_cast<LuaNumber>(std::max(1, count[i]));
 			l.x = sum[i][0] / fn; l.y = sum[i][1] / fn; l.z = sum[i][2] / fn;
 			g.legs.push_back(l);
 		}
@@ -197,7 +207,10 @@ public:
 					if (l.x < at->x || (l.x == at->x && l.z < at->z)) at = &l;
 				}
 			}
-			key = KeyOf(en, at->x, at->z);
+			// bug-queue-lines: any other queue is keyed at its last point, which a member further along the path shares
+			const bool loopKey = at->centred && PatrolLoop(en.legs);
+			if (!loopKey) at = &en.legs.back();
+			key = KeyOf(en, at->x, at->z, !loopKey);
 			const int r = std::max(1, static_cast<int>(std::ceil(look.formR / look.groupR)));
 			for (int dx = -r; dx <= r && found < 0; ++dx) {
 				for (int dz = -r; dz <= r && found < 0; ++dz) {
@@ -258,9 +271,10 @@ private:
 	std::map<Key, std::vector<int>> cells;
 	std::vector<int> spare;                         // released handles
 
-	Key KeyOf(const REntry& e, LuaNumber x, LuaNumber z) const {
+	Key KeyOf(const REntry& e, LuaNumber x, LuaNumber z, bool lastOnly) const {
 		std::vector<int> sig;
-		for (const RLeg& l : e.legs) sig.push_back(l.id);
+		if (lastOnly) sig.push_back(e.legs.back().id);
+		else for (const RLeg& l : e.legs) sig.push_back(l.id);
 		return Key{e.hasAir, std::move(sig), std::floor(x / look.groupR), std::floor(z / look.groupR)};
 	}
 
@@ -283,9 +297,15 @@ private:
 			}
 			return false;
 		}
-		for (size_t i = 0; i < e.legs.size(); ++i) {
-			if (i >= g.legs.size()) return false;
-			if (!same(e.legs[i], g.legs[i])) return false;
+		// bug-queue-lines (PARITY: the original draws a group's shared queue once): members part way along one path hold its
+		// tail, so the queues are matched from their last points back
+		const size_t n = std::min(e.legs.size(), g.legs.size());
+		if (n == 0) return e.legs.empty() && g.legs.empty();
+		const size_t ea = e.legs.size() - n, ga = g.legs.size() - n;
+		for (size_t k = 0; k < n; ++k) {
+			const RLeg& a = e.legs[ea + k];
+			const RLeg& l = g.legs[ga + k];
+			if (a.id != l.id || a.closing != l.closing || !same(a, l)) return false;
 		}
 		return true;
 	}
