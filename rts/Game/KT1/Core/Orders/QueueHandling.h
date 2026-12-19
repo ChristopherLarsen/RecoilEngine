@@ -16,6 +16,12 @@ namespace KT1::Core::Orders {
 
 struct OrdersConfig;
 
+// ---- the cancel-distance cut (DS-000004) ------------------------------------------------------------------------
+// The stock command AI finishes a move within cancelDistance when any move-like command follows. FAF has no such cut: a
+// queued Guard, Attack, Reclaim, Patrol... starts only once the move ends at its goal. The cut is kept only when the next
+// move-like command is a plain Move, which the waypoint step (ORD-001 R2) then corrects.
+inline bool CancelDistanceCut(bool moreMoveCommands, bool nextIsPlainMove) { return moreMoveCommands && nextIsPlainMove; }
+
 // ---- the waypoint step -------------------------------------------------------------------------------------------
 
 struct WaypointParams {
