@@ -65,6 +65,7 @@ struct DefUpgrade {
 	std::string name;
 	int to = NONE;                            // the def an upgrade makes
 	bool upgradeOnly = false;                 // an upgrade target no builder lists: only by upgrading
+	bool plant = false;                       // a factory: its HQ upgrade refuses Guard while it runs (BLD-MECH-3)
 	bool immediateUpgrade = false;
 	bool queueUnbuilt = false;
 	std::optional<float> enhanceWork;
@@ -83,6 +84,7 @@ struct Settings {
 	int enhanceCommand = 0;
 	int waitCommand = 0;                      // the engine's
 	int stopCommand = 0;                      // the engine's
+	int guardCommand = -1;                    // the engine's; -1: none
 	float assistRadius = 0;                   // handed in: where an upgrade looks for its guards
 	int assistLook = 0;                       // handed in: the orders of a builder looked through for its guard
 	float stepsPerSecond = 1;                 // handed in: the sim rate

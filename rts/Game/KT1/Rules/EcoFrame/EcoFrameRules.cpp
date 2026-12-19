@@ -224,7 +224,8 @@ int EcoFrame::UpgradeCallIn(const std::string& callin, lua_State* L, int first) 
 	const CR::Upgrade::Settings& s = rules->upgrades.Values();
 	if (fallback && luaL_checkint(L, first + 3) != s.upgradeCommand) return 0;
 	const ::Command c = PlacedAsk::ReadCommand(L, first);
-	if (c.GetID() != s.upgradeCommand && c.GetID() != s.enhanceCommand && c.GetID() != s.waitCommand && c.GetID() != s.stopCommand) return Yes(L, true);
+	if (c.GetID() != s.upgradeCommand && c.GetID() != s.enhanceCommand && c.GetID() != s.waitCommand && c.GetID() != s.stopCommand
+		&& c.GetID() != s.guardCommand) return Yes(L, true);
 	std::optional<float> want;
 	if (c.GetNumParams() > 0) want = c.GetParam(0);
 	const CUnit* source = Doors::Living(unit);

@@ -21,6 +21,7 @@ constexpr int UP = 100;
 constexpr int ENH = 101;
 constexpr int WAIT = 5;
 constexpr int STOP = 0;
+constexpr int GUARD = 25;
 
 std::vector<DefInput> Inputs() {
 	std::vector<DefInput> d(DEFS);
@@ -167,6 +168,7 @@ Settings Values(float stepsPerSecond = 10) {
 	s.enhanceCommand = ENH;
 	s.waitCommand = WAIT;
 	s.stopCommand = STOP;
+	s.guardCommand = GUARD;
 	s.assistRadius = 300;
 	s.assistLook = 2;
 	s.stepsPerSecond = stepsPerSecond;
@@ -694,4 +696,27 @@ KT1_CASE("ECOR-UP-SONAR-COST", "the ship step's request is the rate's share of t
 	KT1_CHECK(a.allowed && a.refund && a.refund->team == 4 && a.refund->m == 525 && a.refund->e == 6300);
 	KT1_CHECK(w.Take({"store 4 0 535", "store 4 1 6320", "state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
 	KT1_CHECK(up.Count() == 0);
+}
+
+KT1_CASE("ECOR-UP-HQ-GUARD", "BLD-MECH-3: a factory refuses Guard during its HQ upgrade, not before, after or on a support upgrade") {
+	auto inputs = Inputs();
+	inputs[MEX2].plant = inputs[MEX3].plant = true;
+	inputs[PLANT].supportTo = "mex3";
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), inputs);
+	w.units[1] = {PLANT, 0, 1.0f};
+	KT1_CHECK(up.Command(1, PLANT, GUARD, false, false, std::nullopt, w).allowed);           // not upgrading
+	up.Command(1, PLANT, UP, false, false, std::nullopt, w);
+	KT1_CHECK(up.Find(1) && up.Find(1)->target == MEX2);
+	Answer a = up.Command(1, PLANT, GUARD, false, false, std::nullopt, w);
+	KT1_CHECK(!a.allowed && a.refusal == Refusal::None && !a.refund && up.Find(1) != nullptr);   // refused; upgrade runs on
+	up.Command(1, PLANT, STOP, false, false, std::nullopt, w);
+	KT1_CHECK(up.Find(1) == nullptr && up.Command(1, PLANT, GUARD, false, false, std::nullopt, w).allowed);
+	up.Command(1, PLANT, UP, false, false, static_cast<float>(MEX3), w);                    // the support upgrade
+	KT1_CHECK(up.Find(1) && up.Find(1)->target == MEX3);
+	KT1_CHECK(up.Command(1, PLANT, GUARD, false, false, std::nullopt, w).allowed);
+	w.units[2] = {MEX1, 0, 1.0f};                                                            // not a factory
+	up.Command(2, MEX1, UP, false, false, std::nullopt, w);
+	KT1_CHECK(up.Find(2) && up.Command(2, MEX1, GUARD, false, false, std::nullopt, w).allowed);
 }

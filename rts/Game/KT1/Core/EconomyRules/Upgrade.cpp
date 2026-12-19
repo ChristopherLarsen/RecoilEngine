@@ -41,6 +41,7 @@ void Upgrades::Reset(Settings values, const std::vector<DefInput>& inputs) {
 		const DefInput& in = inputs[i];
 		DefUpgrade& d = defs[i];
 		d.name = in.name;
+		d.plant = in.plant;
 		d.immediateUpgrade = in.immediateUpgrade;
 		d.queueUnbuilt = in.queueUnbuilt;
 		d.enhanceWork = in.enhanceWork;
@@ -215,6 +216,11 @@ Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool int
 	} else if (command == settings.waitCommand && d != nullptr && d->extractor && !running && !internal) {
 		a.allowed = false;
 		a.refusal = Refusal::PauseIdle;
+	} else if (command == settings.guardCommand && running && d != nullptr && d->plant && task->second.kind == Kind::Upgrade
+		&& task->second.target != d->support) {
+		// BLD-MECH-3 (PARITY:FAF FactoryUnit.lua OnStartBuild): a factory's HQ upgrade takes away its own Guard while it
+		// runs, so assisting cannot cancel it; a support-factory upgrade keeps it. Refused silently, as a missing button.
+		a.allowed = false;
 	} else if (command == settings.stopCommand && running && !(internal && task->second.progress >= DONE_AT)) {
 		// PARITY:15-037 owner-change cleanup must not refund/cancel the already completed gift.
 		cancel();
