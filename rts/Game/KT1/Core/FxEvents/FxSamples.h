@@ -73,7 +73,7 @@ constexpr uint32_t AnimatedDeath = 1u << 10;   // fx_criteria.lua ANIMATED
 }
 
 enum class Locomotion : uint8_t { Fixed, Treads, Wheels, Legs, Hover, Rotor };
-enum class AmbientKind : uint8_t { None, Power, Extract, Jammer };
+enum class AmbientKind : uint8_t { None, Power, Extract, Jammer, Stealth };
 
 struct UnitDefFx {
 	char name[NAME_LEN] = {0};
