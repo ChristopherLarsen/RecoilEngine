@@ -2125,6 +2125,24 @@ void CSupComGroundMoveType::CoverCrossHold()
 	if (owner->commandAI == nullptr || owner->commandAI->commandQue.size() > 1)
 		return;
 
+	// DS-000002: the hold outlives its crowd no longer. Looked at again every COVER_RECHECK_FRAMES; once the goal is not
+	// covered with an open lane, the move goes on to the goal itself (StartMoving classifies it anew)
+	const bool due = (coverRecheckFrame < 0 || gs->frameNum - coverRecheckFrame >= COVER_RECHECK_FRAMES);
+	if (KT1::Core::Move::CrossHoldRecheck(coverHolding, due)) {
+		coverRecheckFrame = gs->frameNum;
+		const float3 goal = coverFor;
+		ClassifyCoveredGoal(goal);
+		if (KT1::Core::Move::CrossHoldReleases(coveredGoal)) {
+			if (YieldLog())
+				LOG("[SupComSteer] f=%d unit %d: the crowd at its covered goal (%.0f, %.0f) left: the hold ends, on to the goal", gs->frameNum, owner->id, goal.x, goal.z);
+			coveredGoal = COVERED_NONE;
+			coverCrossOk = false;
+			coverHolding = false;
+			StartMoving(goal, COVER_CROSS_RADIUS);
+			return;
+		}
+	}
+
 	pathingArrived = false;
 	if (!coverHolding && YieldLog())
 		LOG("[SupComSteer] f=%d unit %d at its stop beyond the covered goal (%.0f, %.0f): the order held (R4)", gs->frameNum, owner->id, coverFor.x, coverFor.z);
