@@ -701,15 +701,22 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		const float3 ppos1 = p->pos + p->speed;
 		// const float3 ppos1 = p->pos + p->dir * (p->speed.w + p->radius);
 
-		quadField.GetUnitsAndFeaturesColVol(p->pos, p->speed.w + p->radius, tempUnits, tempFeatures, &tempRepulsers);
+		// DS-000010: units and features take the original's stretched segment (1.05% each end; a 1.05 mu
+		// sphere on a short move); ground, water and shields keep the exact move
+		KT1::Core::Projectiles::V3 e0, e1;
+		KT1::Core::Projectiles::EntitySegment({ppos0.x, ppos0.y, ppos0.z}, {p->speed.x, p->speed.y, p->speed.z}, e0, e1);
+		const float3 epos0{e0.x, e0.y, e0.z};
+		const float3 epos1{e1.x, e1.y, e1.z};
+		const float gather = p->speed.w * (1.0f + KT1::Core::Projectiles::SEGMENT_EXTEND_FRAC) + KT1::Core::Projectiles::SHORT_SPHERE_ELMOS;
+		quadField.GetUnitsAndFeaturesColVol(p->pos, gather + p->radius, tempUnits, tempFeatures, &tempRepulsers);
 
 		// record every hit on the segment, in the incumbent order the original stamps them
 		// (water, terrain, then entities; ties keep the incumbent), across all four checks
 		hits.clear();
 		CheckGroundCollisions (p, ppos0, ppos1, synced, hits);
 		CheckShieldCollisions (p, tempRepulsers, ppos0, ppos1, hits); tempRepulsers.clear();
-		CheckUnitCollisions   (p, tempUnits    , ppos0, ppos1, hits); tempUnits.clear();
-		CheckFeatureCollisions(p, tempFeatures , ppos0, ppos1, hits); tempFeatures.clear();
+		CheckUnitCollisions   (p, tempUnits    , epos0, epos1, hits); tempUnits.clear();
+		CheckFeatureCollisions(p, tempFeatures , epos0, epos1, hits); tempFeatures.clear();
 
 		// fire only the earliest hit (07-042); a shield that does not act (vetoed, or too weak to
 		// absorb or repulse) leaves the projectile flying, so the next earliest is considered
