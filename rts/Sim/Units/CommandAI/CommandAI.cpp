@@ -26,6 +26,7 @@
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
+#include "Game/KT1/Core/Orders/GroundAttack.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
 #include "Game/KT1/Rules/Exp/ExpApi.h"   // KT1 hook: SPC-015 mobile factory products
@@ -87,6 +88,8 @@ CR_REG_METADATA(CCommandAI, (
 	CR_MEMBER(repeatOrders),
 	CR_IGNORED(kt1RemovingFront),
 	CR_MEMBER(lastSelectedCommandPage),
+	CR_MEMBER(kt1GroundShots),
+	CR_MEMBER(kt1GroundShotsTag),
 	CR_MEMBER(inCommand),
 	CR_MEMBER(commandDeathDependences),
 	CR_MEMBER(targetLostTimer),
@@ -1861,6 +1864,16 @@ void CCommandAI::WeaponFired(CWeapon* weapon, const bool searchForNewTarget, boo
 		// return argument says if a new area attack target was chosen, else finish current command
 		if (haveAreaAttackCmd) {
 			orderFinished = !SelectNewAreaAttackTargetOrPos(c);
+		}
+
+		// DS-000032 (parity: FAF AttackGroundTries / AAS_OverShotCount): after the primary weapon's tries at a ground
+		// point, a ground attack with another order behind it completes and the queue moves on
+		if (haveGroundAttackCmd && !owner->weapons.empty() && weapon == owner->weapons.front()) {
+			namespace KO = KT1::Core::Orders;
+			kt1GroundShots = KO::GroundShots(kt1GroundShots, kt1GroundShotsTag, c.GetTag()) + 1;
+			kt1GroundShotsTag = c.GetTag();
+			if (KO::GroundAttackDone(kt1GroundShots, commandQue.size() > 1))
+				orderFinished = true;
 		}
 	}
 

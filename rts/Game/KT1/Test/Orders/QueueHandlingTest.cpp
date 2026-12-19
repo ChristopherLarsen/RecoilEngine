@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
+#include "Game/KT1/Core/Orders/GroundAttack.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h"
 
@@ -769,4 +770,13 @@ KT1_CASE("ORD-DS16-LAST-ORDER-PATROL", "DS-000016: only a unit's last queued ord
 	KT1_CHECK(!QueueEndsInPatrol(false, false));   // empty queue
 	KT1_CHECK(GroupPatrolAddsStart(true, QueueEndsInPatrol(true, false), QueueEndsInPatrol(true, false)));
 	KT1_CHECK(!GroupPatrolAddsStart(true, QueueEndsInPatrol(true, true), false));
+}
+
+KT1_CASE("ORD-DS32-GROUND-ATTACK-TRIES", "DS-000032: a ground attack gives way to a queued order after AttackGroundTries shots, as FAF") {
+	using namespace KT1::Core::Orders;
+	KT1_CHECK(!GroundAttackDone(2, true));
+	KT1_CHECK(GroundAttackDone(3, true));          // third shot with an order behind it: advance
+	KT1_CHECK(!GroundAttackDone(10, false));       // a lone ground attack keeps firing
+	KT1_CHECK_EQ(GroundShots(2, 7u, 7u), 2);       // same front order keeps its count
+	KT1_CHECK_EQ(GroundShots(2, 7u, 8u), 0);       // a new front order starts again
 }
