@@ -389,6 +389,7 @@ private:
 	}
 	void Formation() {                            // order, x, y, z, team, the units: one mark at the press point
 		constexpr int X = 1, TEAM = 4, UNITS = 5; // DESIGN: argument places
+		if (Int(TEAM) != M::MyTeam()) return;     // ENEMY-ORDERS: another team's formation leaves no mark
 		const float now = Now();
 		auto fam = OG::FamilyOf(Int(0));
 		if (fam == OG::Fam::None) fam = OG::Fam::Movement;

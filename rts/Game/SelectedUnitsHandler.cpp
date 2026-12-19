@@ -912,11 +912,13 @@ void CSelectedUnitsHandler::DrawCommands()
 		const auto& groupUnits = groupHandler.GetGroup(selectedGroup)->units;
 
 		for (const int unitID: groupUnits) {
-			commandDrawer->Draw((unitHandler.GetUnit(unitID))->commandAI);
+			const CUnit* u = unitHandler.GetUnit(unitID);
+			if (u->team == gu->myTeam || gu->spectatingFullView) commandDrawer->Draw(u->commandAI);   // KT1 ENEMY-ORDERS: own queues only
 		}
 	} else {
 		for (const int unitID: selectedUnits) {
-			commandDrawer->Draw((unitHandler.GetUnit(unitID))->commandAI);
+			const CUnit* u = unitHandler.GetUnit(unitID);
+			if (u->team == gu->myTeam || gu->spectatingFullView) commandDrawer->Draw(u->commandAI);   // KT1 ENEMY-ORDERS: own queues only
 		}
 	}
 
