@@ -16,6 +16,7 @@ struct DropSpec {
 	bool disabled = false;
 	std::string style;
 	bool wrap = true;                    // cyclic in setup, clamped in Options
+	bool arrows = true;                  // the < > step buttons; Options has none (owner 2026-12-19)
 };
 
 class Theme {
@@ -45,6 +46,7 @@ private:
 	bool TabKey(bool shift);
 	bool Click(const std::string& id) const;
 	void OpenList(Rml::Element& control, const DropSpec& d);
+	void CloseList();
 	void Render() const { if (rerender) rerender(); }
 
 	Host& host;
