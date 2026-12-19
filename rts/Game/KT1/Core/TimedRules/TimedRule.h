@@ -142,19 +142,19 @@ struct TimedRulesConfig {
 	float crush_query_pad = 24;                // DESIGN: elmos added to the cylinder query
 	float crush_move_threshold = 1e-6f;        // DESIGN: squared horizontal speed, elmos per step, above which it walks
 
-	// footfall damage (REQ CMB-017 v2, SPC-014 R4): DESIGN values near the original (amounts x1.05, radius
-	// 1.05 mu), replaced when the game file lists footfalls; no friendly or self damage, Experimental armour immune
+	// footfall damage (REQ CMB-017 v2, SPC-014 R4): the original values (ExperimentalFootfall weapons, radius
+	// 1 mu), replaced when the game file lists footfalls; no friendly or self damage, Experimental armour immune
 	std::vector<FootfallConfig> footfalls = {
-		{"UAL0401", 3675.0f, 1.05f, 2, "T4-LAND-MEGA-Y"},
-		{"URL0402", 1575.0f, 1.05f, 6, "T4-LAND-MEGA-B-X"},
-		{"XRL0403", 2625.0f, 1.05f, 4, "T4-LAND-MEGA-C-X"},
-		{"XSL0401", 3675.0f, 1.05f, 2, "T4-LAND-MEGA-Z"}};
+		{"UAL0401", 3500.0f, 1.0f, 2, "T4-LAND-MEGA-Y"},
+		{"URL0402", 1500.0f, 1.0f, 6, "T4-LAND-MEGA-B-X"},
+		{"XRL0403", 2500.0f, 1.0f, 4, "T4-LAND-MEGA-C-X"},
+		{"XSL0401", 3500.0f, 1.0f, 2, "T4-LAND-MEGA-Z"}};
 
-	// tread crushing (REQ CMB-017 v3): DESIGN values near the original (amount x1.05, radius 1.05 mu, pulse
-	// 0.52 s), replaced when the game file lists tread_crushes; no friendly or self damage, Experimental
+	// tread crushing (REQ CMB-017 v3): the original values (Fatboy tread damage 400, radius 1.2 mu,
+	// pulse 0.5 s), replaced when the game file lists tread_crushes; no friendly or self damage, Experimental
 	// armour immune, exactly four contact points (the corners, see TreadCrushConfig)
 	std::vector<TreadCrushConfig> treadCrushes = {
-		{"UEL0401", 420.0f, 1.26f, 0.52f, "T4-LAND-MEGA-A"}};
+		{"UEL0401", 400.0f, 1.2f, 0.5f, "T4-LAND-MEGA-A"}};
 
 	template<class S> void Describe(S& s) {
 		s.Field("elmos_per_mu", elmos_per_mu);
