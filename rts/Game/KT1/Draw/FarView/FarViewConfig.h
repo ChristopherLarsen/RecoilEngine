@@ -24,6 +24,7 @@ struct FarViewConfig {
 	std::string texture;            // DESIGN: "" = the map's minimap image; else a game-archive image
 	bool carto = true;              // DESIGN: the far view takes the cartographic look; false = the baked image
 	bool autoSwitch = true;         // DESIGN: switch by zoom
+	bool realGround = true;         // PARITY (terrain-look-zoom): the automatic far view draws the real terrain shader, as the original does at every zoom; false = the baked image
 	float rampDark[3] = {0.31f, 0.63f, 0.21f};   // DESIGN: dark end of the height ramp (a per-map ramp still wins)
 	float rampLight[3] = {0.99f, 0.99f, 0.98f};   // DESIGN: light end of the height ramp
 	float contourStep = 0.0476f;      // DESIGN: contour spacing as a share of the height range (21 bands)
@@ -44,6 +45,7 @@ struct FarViewConfig {
 		s.Field("texture", texture);
 		s.Field("cartographic", carto);
 		s.Field("auto_switch", autoSwitch);
+		s.Field("real_ground", realGround);
 		s.Field("ramp_dark", rampDark);
 		s.Field("ramp_light", rampLight);
 		// the double nearest 0.0098, not the engine's float literal: a file may say exactly 0.0098

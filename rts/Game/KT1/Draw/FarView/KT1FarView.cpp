@@ -45,6 +45,7 @@
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
+#include "Map/BaseGroundDrawer.h"
 #include "Map/ReadMap.h"
 #include "Rendering/DepthBufferCopy.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
@@ -307,6 +308,7 @@ public:
 		cfg.texture = t.GetString("texture", cfg.texture);
 		cfg.carto = t.GetBool("cartographic", cfg.carto);
 		cfg.autoSwitch = t.GetBool("auto_switch", cfg.autoSwitch);
+		cfg.realGround = t.GetBool("real_ground", cfg.realGround);
 		const LuaTable rd = t.SubTable("ramp_dark"), rl = t.SubTable("ramp_light");
 		for (int i = 0; i < 3; ++i) { cfg.rampDark[i] = rd.GetFloat(i + 1, cfg.rampDark[i]); cfg.rampLight[i] = rl.GetFloat(i + 1, cfg.rampLight[i]); }   // DESIGN: 3 colour components
 		cfg.contourStep = std::max(0.0098f, t.GetFloat("contour_step", cfg.contourStep));   // DESIGN: smallest contour step
@@ -330,6 +332,7 @@ public:
 		v.Add("texture", cfg.texture);
 		v.Add("cartographic", cfg.carto);
 		v.Add("auto_switch", cfg.autoSwitch);
+		v.Add("real_ground", cfg.realGround);
 		v.Add("contour_step", cfg.contourStep);
 		v.Add("contour_edge_gain", cfg.edgeGain);
 		v.Add("draw_fx", cfg.drawFx);
@@ -455,7 +458,14 @@ bool Draw() {
 	// has already cleared depth and stencil and no scene geometry has been drawn.
 	glClearColor(0.026f, 0.042f, 0.060f, 0.0f);
 	glClear(GL_COLOR_BUFFER_BIT);
-	DrawMesh();
+	// PARITY (terrain-look-zoom): the original draws one terrain shader at every zoom, so the ground looks the same one step in
+	// and fully out. The automatic far view does too; only the player's cartographic toggle (or a forced test) keeps the mesh.
+	if (cfg.realGround && !manual && force < 0 && globalRendering->drawGround) {
+		SCOPED_TIMER("KT1::FarView::Ground");
+		readMap->GetGroundDrawer()->Draw(DrawPass::Normal);
+	} else {
+		DrawMesh();
+	}
 	depthBufferCopy->MakeDepthBufferCopy();   // Lua DrawWorld widgets that read the depth copy keep working
 
 	// Kept from the full opaque pass besides terrain and models: selection and Lua's pre-unit layer.
