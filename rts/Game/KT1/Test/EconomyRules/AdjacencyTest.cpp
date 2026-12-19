@@ -198,8 +198,8 @@ KT1_CASE("ECOR-ADJ-SIZE", "a bonus is picked by the receiver size class; build a
 }
 
 KT1_CASE("ECOR-ADJ-WEAPON-ENERGY", "a power generator takes the original's share off an armed structure's energy per shot, by size class") {
-	// PARITY: faforever.faf lua/sim/AdjacencyBuffs.lua T1/T2/T3PowerEnergyWeaponBonusSize4..20
-	const float t1[SIZES] = {0.025f, 0.0125f, 0.008333f, 0.00625f, 0.005f};
+	// PARITY: lua.nx2 lua/sim/AdjacencyBuffs.lua T1/T2/T3PowerGenerator EnergyWeapon
+	const float t1[SIZES] = {0.025f, 0.0125f, 0.0083f, 0.00625f, 0.005f};
 	const BySize t2(0.05f), t3(0.075f);
 	for (int tier = 0; tier < 3; ++tier) {
 		for (int c = 0; c < SIZES; ++c) {
