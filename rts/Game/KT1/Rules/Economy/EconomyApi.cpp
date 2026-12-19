@@ -158,6 +158,14 @@ bool UpkeepBlocksWork(const SimContext&, int unit) {
 	return u.workSuspended || (u.hasUpkeep && !u.upkeep.on);
 }
 
+bool EnergyIntelOff(const SimContext&, int unit) {
+	System* system = Live();
+	if (system == nullptr || !system->Core().Units().Valid(unit)) return false;
+	const auto& u = system->Core().Units().At(unit);
+	const bool blocks = u.workSuspended || (u.hasUpkeep && !u.upkeep.on);
+	return Core::Economy::EnergyIntelOff(blocks, u.hasUpkeep && u.upkeep.perSecond.e > 0, system->Core().Depleted(u.team));
+}
+
 bool UpkeepOn(const SimContext&, int unit) {
 	System* system = Live();
 	return system != nullptr && system->Core().Units().UpkeepOn(unit);
