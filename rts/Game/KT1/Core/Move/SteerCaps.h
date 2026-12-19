@@ -30,6 +30,32 @@ inline bool HoldsInPair(bool holds, bool otherHolds, bool overlapping, bool idle
 	return holds && !(idleSeparate && otherHolds && overlapping);
 }
 
+// Unit jitter (owner 2026-12-19: units vibrate in place in a clump). Two standing units that overlap (neither driving) settle as
+// in the original: a push straight apart, never sideways, and none under a penetration of 0.001 (PARITY: Sim DoCollisionsFor);
+// each takes its mass share of the penetration, and the summed step is capped at 0.2 of top speed a frame (PARITY: CUnitMotion
+// AddImpulse kSurfaceImpulseSpeedScale). Ours had a slide along the unit's right axis whose sign flips with the side of the
+// other unit, and a push of at least 1 elmo however small the overlap, so a clump never came to rest.
+inline constexpr float SETTLE_MIN_PEN = 0.001f;   // PARITY: DoCollisionsFor, smaller penetrations are no collision
+inline constexpr float SETTLE_SPEED_SHARE = 0.2f; // PARITY: AddImpulse, kSurfaceImpulseSpeedScale
+
+// The step one pair gives the unit: its share (the other's mass over the pair's) of the penetration, 0 under the threshold.
+inline float SettleStep(float penetration, float share) {
+	if (!(penetration >= SETTLE_MIN_PEN))
+		return 0.0f;
+	share = (share < 0.0f) ? 0.0f : ((share > 1.0f) ? 1.0f : share);
+	return penetration * share;
+}
+
+// The scale on the summed steps of n overlapping pairs: their mean (a sum would overshoot in a packed clump and rock it,
+// a Jacobi step on a crowd of six neighbours), cut to the speed cap. len is the length of the sum.
+inline float SettleScale(float len, int n, float maxSpeed) {
+	if (n <= 0 || !(len > 0.0f))
+		return 0.0f;
+	const float mean = len / float(n);
+	const float cap = maxSpeed * SETTLE_SPEED_SHARE;
+	return ((mean > cap) ? cap : mean) / len;
+}
+
 inline constexpr float CORNER_STRAIGHT_COS = 0.98480775f; // DESIGN: cos 10 deg, the queued-corner block's straight-on dead zone
 inline constexpr float CORNER_MIN_COS_HALF = 0.05f;       // DESIGN: the same floor on cos(d / 2) as the queued-corner block
 inline constexpr float CORNER_MIN_SEC = 1e-3f;            // DESIGN: the same floor on sec(d / 2) - 1 as the queued-corner block

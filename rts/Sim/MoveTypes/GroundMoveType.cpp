@@ -2993,6 +2993,15 @@ void CGroundMoveType::HandleUnitCollisions(
 	qfQuery.threadOwner = curThread;
 	quadField.GetUnitsExact(qfQuery, collider->pos, searchRadius);
 
+	// unit jitter (owner 2026-12-19, KT1::Core::Move::SettleStep): a standing unit (not moving, not driving) that overlaps
+	// another standing unit settles as in the original: straight apart by its mass share of the overlap, the mean over its
+	// overlaps, at most 0.2 of top speed a frame; no sideways slide, no 1-elmo floor, and no separation push between the two.
+	// Switch SupComSettlePush, default 1 (0 = the old push)
+	static const bool settleOn = SupComSimSwitch::Get("SupComSettlePush", true);
+	const bool colliderStanding = settleOn && !collider->IsMoving() && progressState != Active;
+	float3 settlePush;
+	int settlePairs = 0;
+
 	for (CUnit* collidee: *qfQuery.units) {
 		if (collidee == collider) continue;
 		if (collidee->IsSkidding()) continue;
@@ -3186,7 +3195,23 @@ void CGroundMoveType::HandleUnitCollisions(
 		}
 
 		const bool moveCollider = ((pushCollider || !pushCollidee) && colliderMobile);
-		if (moveCollider) {
+		const bool standingPair = colliderStanding && collideeMobile && !collidee->IsMoving() && collidee->moveType->progressState != AMoveType::Active;
+		if (moveCollider && standingPair) {
+			if (isCollision) {
+				const float3 sep = static_cast<float3>(separationVect) * XZVector;
+				const float dist = sep.Length2D();
+				const float radiusSum = colliderParams.y + collideeParams.y;
+				const float mSum = collider->mass + collidee->mass;
+				const float share = (!pushCollidee || mSum <= 0.0f) ? 1.0f : (collidee->mass / mSum);
+				const float step = KT1::Core::Move::SettleStep(radiusSum - dist, share);
+				if (step > 0.0f) {
+					// coincident centres: apart along x, opposite for the two (the original picks a random way; this is synced)
+					const float3 dir = (dist > 0.001f) ? (sep / dist) : float3((collider->id > collidee->id) ? 1.0f : -1.0f, 0.0f, 0.0f);
+					settlePush += dir * step;
+					++settlePairs;
+				}
+			}
+		} else if (moveCollider) {
 			if (isCollision) {
 				const float3 push = CalculatePushVector(colliderParams, collideeParams, allowUCO, separationVect, collider, collidee);
 				forceFromMovingCollidees += push;
@@ -3206,6 +3231,9 @@ void CGroundMoveType::HandleUnitCollisions(
 			}
 		}
 	}
+
+	if (settlePairs > 0)
+		forceFromMovingCollidees += settlePush * KT1::Core::Move::SettleScale(settlePush.Length2D(), settlePairs, maxSpeed);
 }
 
 float3 CGroundMoveType::CalculatePushVector(const float3 &colliderParams, const float2 &collideeParams, const bool allowUCO, const float4 &separationVect, CUnit *collider, CUnit *collidee)
