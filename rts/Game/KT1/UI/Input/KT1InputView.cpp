@@ -280,7 +280,7 @@ private:
 		if (list.cursor != 0) out << "cursor " << list.cursor << '\n';
 		if (!previous.empty()) Line(out, "previous", 0, previous);
 		if (!wide.empty()) Line(out, "wide", 0, wide);
-		if (!ranges) out << "ranges 0\n";
+		if (ranges) out << "ranges 1\n";   // PARITY: the military overlay starts off
 		return out.str();
 	}
 	void Restore(const std::string& text) {
@@ -289,7 +289,7 @@ private:
 		list = {};
 		wide.clear();
 		previous.clear();
-		ranges = true;
+		ranges = false;
 		std::istringstream in(text);
 		for (std::string line; std::getline(in, line);) {
 			std::istringstream row(line);
@@ -460,7 +460,8 @@ private:
 		filters = {text};
 		// PARITY (faf-re RangeRenderer::Render, RenderSelectedUnitsRange / RenderHighlightedUnitRange; multifunction.lua
 		// range_RenderSelected and range_RenderHighlighted default on): the selected and the hovered unit show every ring
-		// they have, weapons and intel, whether or not the toggle is on. The toggle (the original's overlay) adds the rest.
+		// they have, weapons and intel, whether or not the toggle is on. The toggle (Ctrl+O, the original's military overlay,
+		// keyactions.lua military_overlay; off by default) adds the rest.
 		const bool mine = ranges || M::Config("HudRingsOnSelect") != "0";
 		std::set<int> highlighted, selected;
 		if (mine && filters.When("selected")) for (const int u: M::Selection()) highlighted.insert(u);
@@ -488,7 +489,10 @@ private:
 			const float reach = I::BuildRing(*d) ? Input::BuildDistance(d->id) : 0.0f;
 			if (reach > 0.0f && Ring(*p, reach, {looks["build"].colour, WEAPON * fade, bold}, "build", d->title)) ++weapons;
 		}
-		if (ranges && Truthy("weaponsall") && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {   // port 18-060: every allied weapon
+		// PARITY (faf-re RangeRenderer::Render, the visible profiles over GetArmyUnitsInFrustum): the overlay draws the weapon
+		// ranges of every own unit in view; port 18-060 weaponsall adds the allies'
+		if (ranges && I::FadeShown(other)) for (const int u: Input::AlliedInView()) {
+			if (U::TeamOf(u) != M::MyTeam() && !Truthy("weaponsall")) continue;
 			const auto* d = units.contains(u) ? nullptr : U::Find(U::Seen(u).def);
 			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
 			Join(false, false);
@@ -538,7 +542,7 @@ private:
 	std::vector<State> history;
 	I::CameraPositions<State> list;
 	State wide, previous;
-	bool ranges = true;
+	bool ranges = false;   // Ctrl+O: the military overlay, off as in the original
 	I::OrderHold hold;
 	std::map<std::string, I::RingLook> looks;
 	std::map<int, Core::IntelCoverage::RingRadii> intelOf;
