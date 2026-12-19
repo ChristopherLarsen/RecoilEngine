@@ -57,7 +57,9 @@ struct ScorchRig {
 };
 } // namespace
 
-KT1_CASE("DEC-PLATE", "faction pads have feathered corners, raised rims and an independent relief cut") {
+// bug-building-plate (owner 2026-12-19, b2551a0fcd): a pad is plain tarmac as the original's, near opaque inside, fading
+// over a soft rounded-square rim, with a flat normal, so pads side by side merge as one slab
+KT1_CASE("DEC-PLATE", "faction pads are plain slabs with soft rims, a flat normal and an independent relief cut") {
 	KT1_CHECK(Near(Plate::ReliefCut(1125.0f), 337.5f));
 	KT1_CHECK(Plate::ReliefCut(0.0f) == 0.0f);
 	KT1_CHECK(Plate::Name("T1-PGEN-A") != Plate::Name("T1-PGEN-Z"));
@@ -65,9 +67,12 @@ KT1_CASE("DEC-PLATE", "faction pads have feathered corners, raised rims and an i
 	for (char side: Plate::FACTIONS) {
 		KT1_CHECK(Plate::Sample(side, 0, 0, false)[3] == 0);
 		KT1_CHECK(Plate::Sample(side, 64, 64, false)[3] > 0);
+		const auto centre = Plate::Sample(side, 64, 64, false);
+		const auto rim = Plate::Sample(side, 6, 64, false);
+		KT1_CHECK(rim[3] < centre[3]);                                   // the rim fades out
 		const auto left = Plate::Sample(side, 8, 64, true);
 		const auto right = Plate::Sample(side, 119, 64, true);
-		KT1_CHECK(left[0] < 128 && right[0] > 128 && left[2] == right[2]);
+		KT1_CHECK(left[0] == 128 && left[1] == 128 && left[2] == 255 && left == right);   // flat normal, no raised rim
 	}
 }
 
