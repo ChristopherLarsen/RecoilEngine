@@ -21,6 +21,7 @@
 #include <limits>
 
 #include "Game/GameSetup.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Draw/Common/DisplayListen.h"
@@ -240,8 +241,10 @@ void System::PlaceTerrain() {
 		}
 	}
 	if (dressing.missing) LOG_L(L_WARNING, "[KT1] FxDecals: a decal kind has no texture: terrain decals are off");
-	LOG("[KT1] FxDecals: terrain decals %u of %u on %s", dressing.created, dressing.wanted,
-		biome.empty() ? BIOMES[0] : biome.c_str());
+	LOG("[KT1] FxDecals: terrain decals %u of %u on %s (scale %.2f, biome %d, kinds %d, rates %d, map %.0fx%.0f, frame %d)",
+		dressing.created, dressing.wanted, biome.empty() ? BIOMES[0] : biome.c_str(), in.scale, in.biome,
+		static_cast<int>(laid.types.size()), static_cast<int>(laid.rates.size()), m.mapSizeX, m.mapSizeZ,
+		gs != nullptr ? gs->frameNum : -1);
 }
 
 void System::ReadTextures() {
@@ -296,6 +299,22 @@ void System::ReadOptions(float now) {
 	if (!Engine::ModNumber(config.tracks.mod_option, track)) Engine::ConfigNumber(config.tracks.setting, track);
 	tracks.scale = track;
 	tracks.budget = BudgetOf(config.tracks, track);
+	{   // diag toggle: KT1TerrainDressing 0 drops the laid terrain decals, 1 lays them again; unset leaves them as placed
+		static float forced = -1.0f;   // DESIGN: -1 unset
+		float want = -1.0f;
+		Engine::ConfigNumber("KT1TerrainDressing", want);
+		if (want != forced && decalsOn && prepared) {
+			forced = want;
+			if (want == 0.0f) {
+				Engine::DropRestoredTerrain();
+				dressing = {};
+				LOG("[KT1] FxDecals: terrain decals dropped (KT1TerrainDressing 0)");
+			} else if (want > 0.0f) {
+				dressing = {};
+				PlaceTerrain();
+			}
+		}
+	}
 	const bool on = Engine::DecalsOn();
 	if (on != decalsOn) {
 		decalsOn = on;
