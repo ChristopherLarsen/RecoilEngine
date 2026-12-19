@@ -83,7 +83,9 @@ bool NumberOf(const spring::unordered_map<std::string, std::string>& params, con
 
 bool IsNaval(const UnitDef& ud) {
 	if (!ud.canmove || ud.canfly || ud.pathType == -1u) return false;
-	return moveDefHandler.GetMoveDefByPathType(ud.pathType)->speedModClass == MoveDef::Ship;
+	const std::string* classes = Param(ud.customParams, "target_classes");   // DS-000031
+	return Core::Orders::NavalBody(moveDefHandler.GetMoveDefByPathType(ud.pathType)->speedModClass == MoveDef::Ship,
+		classes != nullptr && Core::Orders::HasClass(*classes, "seafarer"));
 }
 
 void SetBodyFlags(const UnitDef& ud, DefFacts& d) {
