@@ -24,5 +24,14 @@ inline bool StopsWorkOnLoad(bool builder, bool working, bool queued) {
 	return builder && (working || queued);
 }
 
+// Owner 2026-12-19: a transport set the Commander down in midair and it stayed there, unable to move. Every release
+// path (unit scripts, the paced unload, Lua, the stock unload) goes through DetachUnit, which left a unit at the
+// height it was let go. The original never leaves cargo hanging (CUnitMotion NotifyDetached: a released land unit
+// goes ballistic and falls to the ground). A unit that cannot fly and is let go clear of the ground falls.
+constexpr float RELEASE_CLEARANCE = 1.0f;   // DESIGN: elmos above the ground that count as clear of it
+inline bool FallsOnRelease(bool canFly, float aboveGround) {
+	return !canFly && aboveGround > RELEASE_CLEARANCE;
+}
+
 } // namespace KT1::Core::Carry
 #endif
