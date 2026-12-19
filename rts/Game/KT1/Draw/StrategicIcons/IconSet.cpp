@@ -50,6 +50,8 @@ IL::IconClass MakeClass(const DrawView& view, int defId, const IL::IconConfig& c
 	facts.fake = Param(view, defId, "spc_blip") == "1";
 	facts.canMove = def.canMove;
 	facts.canFly = def.canFly;
+	facts.extractor = def.extractsMetal > 0.0f;   // DS-000026
+	facts.radar = def.radarRadius > 0.0f;
 	IL::ParseNumber(Param(view, defId, "icon_switch_zoom"), facts.switchZoom);   // PARITY (icons I-2)
 	IL::ParseNumber(Param(view, defId, "icon_priority"), facts.priority);        // PARITY (icons I-4)
 	return IL::ClassFor(facts, config);
