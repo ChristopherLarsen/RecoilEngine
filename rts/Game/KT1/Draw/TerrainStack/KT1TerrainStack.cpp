@@ -25,6 +25,7 @@
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
@@ -348,6 +349,47 @@ private:
 		}
 		glActiveTexture(GL_TEXTURE0);
 		LOG("[TERSTACK] bindings frame %d:%s", f, row.c_str());
+#ifndef HEADLESS
+		// Content fingerprint of what is bound: per unit, the smallest mip at least 8 texels wide, each slice's mean
+		// RGBA (0-255) and an FNV-1a hash of its bytes. Texture ids alone do not prove contents.
+		const struct { int unit; bool arr; const char* name; } fp[] = {{UNIT_LAYER, true, "layer"}, {UNIT_NORMAL, true, "normal"},
+			{UNIT_MASK0, false, "mask0"}, {UNIT_MASK1, false, "mask1"}, {UNIT_TOP, false, "top"}};
+		for (const auto& e : fp) {
+			glActiveTexture(GL_TEXTURE0 + e.unit);
+			const GLenum tgt = e.arr ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D;
+			GLint bound = 0;
+			glGetIntegerv(e.arr ? GL_TEXTURE_BINDING_2D_ARRAY : GL_TEXTURE_BINDING_2D, &bound);
+			if (bound == 0) continue;
+			GLint lvl = 0, w = 0, h = 0, depth = 1;
+			for (;; ++lvl) {   // DESIGN: walk down to the first mip at most 64 wide (small read, still detailed)
+				glGetTexLevelParameteriv(tgt, lvl, GL_TEXTURE_WIDTH, &w);
+				if (w <= 64 || w == 0) break;
+			}
+			if (w == 0) continue;
+			glGetTexLevelParameteriv(tgt, lvl, GL_TEXTURE_HEIGHT, &h);
+			if (e.arr) glGetTexLevelParameteriv(tgt, lvl, GL_TEXTURE_DEPTH, &depth);
+			std::vector<unsigned char> px(static_cast<size_t>(w) * h * depth * 4);
+			glPixelStorei(GL_PACK_ALIGNMENT, 1);
+			glGetTexImage(tgt, lvl, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+			std::string out;
+			const size_t slice = static_cast<size_t>(w) * h * 4;
+			for (GLint z = 0; z < depth; ++z) {
+				double sum[4] = {};
+				uint32_t hash = 2166136261u;   // FNV-1a offset basis
+				for (size_t i = 0; i < slice; ++i) {
+					const unsigned char b = px[z * slice + i];
+					sum[i & 3] += b;
+					hash = (hash ^ b) * 16777619u;   // FNV-1a prime
+				}
+				const double n = static_cast<double>(w) * h;
+				char cell[96];
+				snprintf(cell, sizeof(cell), " [%d] %.0f %.0f %.0f %.0f #%08x", z, sum[0] / n, sum[1] / n, sum[2] / n, sum[3] / n, hash);
+				out += cell;
+			}
+			LOG("[TERSTACK] content frame %d %s tex %d mip %d %dx%dx%d:%s", f, e.name, bound, lvl, w, h, depth, out.c_str());
+		}
+		glActiveTexture(GL_TEXTURE0);
+#endif
 	}
 
 	// SupComLuaMapShadows: the ground's map shader is being enabled (program bound) or disabled
