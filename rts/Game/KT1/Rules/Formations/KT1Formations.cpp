@@ -23,6 +23,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -410,14 +411,20 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 	cz /= static_cast<float>(members.size());
 	std::vector<F::Slot> slots;
 	auto& centres = Core::OrderGeom::FormationCentres::Shared();   // UI-153 R27: the group's patrol legs draw as one line
+	const auto isPatrol = [](const Command& c) { return c.GetID() == CMD_PATROL; };
+	bool anyPatrol = false;   // DS-000016: the original detects a queued patrol over the whole selection
+	for (const F::Member& m : members) {
+		const CUnit* v = Doors::Unit(m.id);
+		if (v != nullptr && std::any_of(v->commandAI->commandQue.begin(), v->commandAI->commandQue.end(), isPatrol)) anyPatrol = true;
+	}
 	for (const F::Member& m : members) {
 		CUnit* u = Doors::Unit(m.id);
 		if (u == nullptr) continue;
 		EndHold(m.id);   // leaves any earlier formation
 		const CCommandQueue& q = u->commandAI->commandQue;
-		const bool hasPatrol = o.shift && std::any_of(q.begin(), q.end(), [](const Command& c) { return c.GetID() == CMD_PATROL; });
+		const bool addsStart = Core::Orders::GroupPatrolAddsStart(o.shift, anyPatrol, std::any_of(q.begin(), q.end(), isPatrol));
 		bool started = false;
-		if (!hasPatrol) {   // R16: the start, here shared by the group
+		if (addsStart) {   // R16: the start, here shared by the group
 			const float3 tail = u->commandAI->KT1PatrolAnchor(o.shift);   // L20179 parity: with shift the queue's tail
 			const bool queued = tail != u->pos;
 			if (!queued) centres.Note(m.id, cx, cz, cx, cz, o.shift);   // UI-153 R27: only a shared start is a centre

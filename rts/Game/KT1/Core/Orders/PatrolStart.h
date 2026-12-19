@@ -20,6 +20,12 @@ inline bool AddsPatrolStart(OrderOrigin origin, bool queueHasPatrol) {
 // cancels a queued patrol point (its own start, or another point) by the stock COMMAND_CANCEL_DIST test
 inline bool PatrolNearClickCancels(bool newIsPatrol, bool queuedIsPatrol) { return !(newIsPatrol && queuedIsPatrol); }
 
+// DS-000016 (parity: FAF ResolveGroupMoveAnchorOrDetectPatrol is group-wide): with shift, one member already patrolling
+// means no member of the group patrol gets a start; each gets only the clicked point.
+inline bool GroupPatrolAddsStart(bool shift, bool anyMemberHasPatrol, bool memberHasPatrol) {
+	return !(shift && (anyMemberHasPatrol || memberHasPatrol));
+}
+
 struct StartPoint { float x = 0, y = 0, z = 0; };
 
 // shift: queued behind the current orders. tail: the last queued order, when there is one.
