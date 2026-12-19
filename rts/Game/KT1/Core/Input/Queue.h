@@ -47,13 +47,13 @@ struct Order {
 };
 using Queue = std::vector<Order>;
 
-// Stop leaves factories out (owner 2026-11-11, C-STOP): their build queues stay.
-template<class IsFactory>
-std::vector<int> StopTargets(const std::vector<int>& units, IsFactory isFactory) {
-	std::vector<int> out;
-	for (const int u: units) if (!isFactory(u)) out.push_back(u);
-	return out;
-}
+// Stop goes to every selected unit, factories included (owner 2026-12-19, C-STOP;
+// replaces the 2026-11-11 "factories keep their queue" note). The original's hard
+// Stop (community patch orders.lua Stop) issues Stop to the whole selection; only
+// its optional soft-stop key leaves factories out.
+// A plain (unshifted) Stop on a factory stops the current build and clears the
+// build queue; a shifted Stop is a queued order and clears nothing.
+inline bool FactoryStopClearsQueue(bool shift) { return !shift; }
 
 // The current build survives soft stop only once work has begun. A
 // paused factory's first waiting order is still cancellable.

@@ -17,5 +17,12 @@ bool CanAttach(const Entity* parent, const Entity* child) {
 	return true;
 }
 
+// Owner 2026-12-19: a builder picked up by a transport stops building at once. The original gets there by the load
+// replacing the cargo's task (its attach only aborts the move, CAiTransportImpl::AttachUnitToBone); KT1 stops the
+// build and clears the queue, so no queued build resumes from the air.
+inline bool StopsWorkOnLoad(bool builder, bool working, bool queued) {
+	return builder && (working || queued);
+}
+
 } // namespace KT1::Core::Carry
 #endif
