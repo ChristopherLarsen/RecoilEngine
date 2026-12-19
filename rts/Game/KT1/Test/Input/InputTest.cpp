@@ -18,6 +18,12 @@
 
 using namespace KT1::Core::Input;
 
+KT1_CASE("INPUT-QUEUE-KEY-AT-PRESS", "DS-000006: append or replace is the Shift state at the press, not at the release (FAF)") {
+	KT1_CHECK(QueueKeyFromPress(true, true, false));    // Shift at press, let go before release: appends
+	KT1_CHECK(!QueueKeyFromPress(true, false, true));   // Shift only at release: replaces
+	KT1_CHECK(QueueKeyFromPress(false, false, true));   // no press held (keyboard order): live Shift
+}
+
 KT1_CASE("INPUT-ORDER-HOLD", "17-041: mode replacement and quick Shift releases follow UI-139") {
 	OrderHold h;
 	KT1_CHECK(!h.Sample(10, true) && !h.Sample(10, false));  // no order
