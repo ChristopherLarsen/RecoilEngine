@@ -151,6 +151,9 @@ uint8_t FuelStep(CueState& state, const CueParams& params, int32_t id, const Fue
 void FuelForget(CueState& state, int32_t id);                      // the unit has no fuel entry any more
 CaptureCue CaptureStep(CueState& state, const CueParams& params, int32_t target, int32_t captor, float progress);
 void CaptureEnd(CueState& state, int32_t target);                  // captured: no stall cue
+// DS-000015: the target is leaving; the captor whose capture lane ends with it, or -1 when none or when that captor
+// now captures another unit (captorTarget: the captor's current capture target, -1: none)
+int32_t CaptureLeaver(const CueState& state, int32_t target, int32_t captorTarget);
 LayerCue LayerStep(CueState& state, int32_t id, bool submerged);
 // up: 1 up, 0 down, -1 gone; collapsed: why a down shield is down. The first state seen plays nothing.
 ShieldCue ShieldStateStep(CueState& state, int32_t id, int up, bool collapsed);

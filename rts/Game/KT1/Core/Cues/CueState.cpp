@@ -289,6 +289,10 @@ CaptureCue CaptureStep(CueState& state, const CueParams& params, int32_t target,
 	const DenseIndex::Slot i = Slot(state, target);
 	if (i == DenseIndex::NONE) return CaptureCue::None;
 	uint8_t& phase = state.captureState[i];     // 0 none, 1 growing, 2 stalled
+	if (state.captor[i] != captor) {            // DS-000015: a new captor starts clean, as in FAF
+		phase = 0;
+		state.captureProgress[i] = 0.0f;
+	}
 	state.captor[i] = captor;
 	if (progress <= 0.0f) {                     // work that had begun is lost
 		const bool stalls = phase == 1;
@@ -320,6 +324,14 @@ void CaptureEnd(CueState& state, int32_t target) {
 	state.captureState[i] = 0;
 	state.captor[i] = NEVER;
 	state.captureProgress[i] = 0.0f;
+}
+
+int32_t CaptureLeaver(const CueState& state, int32_t target, int32_t captorTarget) {
+	const DenseIndex::Slot i = Slot(state, target);
+	if (i == DenseIndex::NONE) return -1;
+	const int32_t captor = state.captor[i];
+	if (captor < 0 || captor == target) return -1;
+	return captorTarget == target ? captor : -1;   // DS-000015: an abandoned target no longer holds its captor
 }
 
 LayerCue LayerStep(CueState& state, int32_t id, bool submerged) {
