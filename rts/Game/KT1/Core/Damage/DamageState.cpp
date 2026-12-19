@@ -589,7 +589,7 @@ void RunPatternPulses(DamageState& state, const DamageDefs& defs, int32_t step, 
 		state.inStage = true;
 		units.clear();
 		world.FollowUpShield(p.weaponDef, p.pos, p.radius, p.amount, p.attacker);    // CMB-022 v4 R3, R4
-		world.UnitsInCylinder(p.pos[0], p.pos[2], p.radius, units);
+		world.UnitsInBlast(p.pos, p.radius, units);   // DS-000036: a 3D area like the first hit (FAF DamageArea is a sphere)
 		const WeaponRules* w = defs.Weapon(p.weaponDef);
 		for (const int32_t v : units)
 			if (v != p.attacker || (w != nullptr && w->selfDamage))
