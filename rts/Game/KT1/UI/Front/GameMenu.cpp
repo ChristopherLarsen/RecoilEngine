@@ -89,6 +89,7 @@ void GameMenu::OutsideRead() {
 }
 void GameMenu::Back() {
 	if (page.empty()) return;
+	if (page == "stats" && finalResults) return Leave();
 	if (auto* s = Find(page)) s->Leave();
 	page.clear();
 	host.screen.Clear();
@@ -117,17 +118,21 @@ void GameMenu::Rematch() {
 	host.RememberFolders();
 	host.Restart("start", "app.starting_match", F::MatchScript::Text(match, Facts::Script()));
 }
-void GameMenu::Results() {
+void GameMenu::Leave() {
+	if (CanMenu()) ReturnToMenu();
+	else Quit();
+}
+// owner bug 2026-12-19: the score screen after the game ends (or is ended from the menu) has no way back into the match:
+// Close and Esc go to the main menu
+void GameMenu::Results(bool final) {
+	finalResults = final || ended;
 	StatsOptions o;
 	o.outcome = outcome;
 	o.winners = winners;
 	o.continueLabel = T(CanMenu() ? "game.continue" : "game.quit");
-	o.go = [this] {
-		if (CanMenu()) ReturnToMenu();
-		else Quit();
-	};
+	o.go = [this] { Leave(); };
 	if (RestartSetup(host.Recall("lastMatch"))) o.rematch = [this] { Rematch(); };
-	if (!ended) o.close = [this] { Back(); };
+	o.close = finalResults ? Fn([this] { Leave(); }) : Fn([this] { Back(); });
 	host.Class("ig-banner", "hidden", true);
 	ShowPage("stats");
 	stats->Show(std::move(o));
@@ -214,7 +219,7 @@ void GameMenu::AskFirst(const char* title, const char* text, const char* yes, bo
 void GameMenu::EndGame(bool replay) {
 	AskFirst(replay ? "game.end_replay" : "game.end_game", "game.end_text", "game.end", replay || ended, [this] {
 		if (!ended) outcome = "unknown";
-		Results();
+		Results(true);
 	});
 }
 void GameMenu::AddLeave(std::vector<Item>& items, bool replay, bool several) {

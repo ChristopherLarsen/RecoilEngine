@@ -150,6 +150,7 @@ private:
 
 	float3 ClampFocus(float3 p, float w) const;
 	float ClearElev(const float3& f, float d, float e) const;
+	float EyeAboveObjects(const float3& f, const float3& d, float dist) const;
 
 private:
 	float rotX = 2.677f;          // pitch as the engine reads it (pi/2 + elevation below the horizon)

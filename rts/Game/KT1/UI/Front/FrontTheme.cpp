@@ -61,29 +61,27 @@ std::string Theme::Drop(Pane& pane, const std::string& id, DropSpec spec) {
 	if (spec.disabled || spec.values.empty())
 		return "<div class=\"th-drop disabled\" id=\"" + id + "\"" + style + "><div class=\"val\">" + text + "</div></div>";
 	Focusable(id, id + "-open");
-	const auto step = [this, id](int by) {
-		const auto d = drops.find(id);
-		if (d == drops.end()) return;
-		const auto pick = d->second.pick;     // the pick renders, and that forgets this dropdown
-		pick(Cycle(d->second, by));
-	};
-	pane.On(id + "-dn", [step] { step(-1); });
-	pane.On(id + "-up", [step] { step(1); });
+	// owner bug 2026-12-19: opening or closing the list is an overlay only; the screen is not drawn again, so nothing moves
 	pane.On(id + "-open", [this, id] {
 		const auto d = drops.find(id);
 		if (d == drops.end()) return;
-		if (menu == id) menu.clear();
-		else {
-			menu = id;
-			marked = 1;
-		}
+		const bool closing = menu == id;
+		CloseList();
+		if (closing) return;
+		menu = id;
+		marked = 1;
 		for (size_t k = 0; k < d->second.values.size(); ++k) if (d->second.values[k] == d->second.cur) marked = static_cast<int>(k) + 1;
+		if (auto* old = host.El(focus)) old->SetClass("kf", false);
 		focus = id;
-		Render();
+		if (auto* e = host.El(id)) {
+			e->SetClass("kf", true);
+			e->SetClass("open", true);
+		}
+		placed.clear();
+		pending = true;                      // Update anchors the list to the control
 	});
 	drops[id] = std::move(spec);
-	return std::string("<div class=\"th-drop") + (menu == id ? " open" : "") + "\" id=\"" + id + "\"" + style + "><div class=\"arr\" id=\"" + id
-		+ "-dn\">&lt;</div><div class=\"arr r\" id=\"" + id + "-up\">&gt;</div><div class=\"val\" id=\"" + id + "-open\">" + text
+	return std::string("<div class=\"th-drop") + (menu == id ? " open" : "") + "\" id=\"" + id + "\"" + style + "><div class=\"val\" id=\"" + id + "-open\">" + text
 		+ "<span class=\"chev\"></span></div></div>";
 }
 
@@ -118,10 +116,16 @@ void Theme::OpenList(Rml::Element& control, const DropSpec& d) {
 			pick(v);
 		});
 	}
-	OnClick(host.El("th-catch"), [this] {
-		menu.clear();
-		Render();
-	});
+	OnClick(host.El("th-catch"), [this] { CloseList(); });
+}
+// the open list goes, and the screen stays as it is
+void Theme::CloseList() {
+	if (!menu.empty())
+		if (auto* e = host.El(menu)) e->SetClass("open", false);
+	menu.clear();
+	pending = false;
+	placed.clear();
+	if (auto* layer = host.El("th-layer")) layer->SetInnerRML("");
 }
 
 void Theme::Apply() {
@@ -189,8 +193,7 @@ bool Theme::Click(const std::string& id) const {
 }
 bool Theme::ListKey(int key) {
 	if (key == Key::ESC) {
-		menu.clear();
-		Render();
+		CloseList();
 		return true;
 	}
 	const auto d = drops.find(menu);
@@ -233,8 +236,12 @@ bool Theme::Key(int key, bool shift) {
 		return e != enter.end() && Click(std::string(e->second));
 	}
 	if (drops.contains(focus)) {
-		if (Key::Left(key)) return Click(focus + "-dn");
-		if (Key::Right(key)) return Click(focus + "-up");
+		if (Key::Left(key) || Key::Right(key)) {   // the keys still step the value; the arrow buttons are gone
+			const auto& d = drops.at(focus);
+			const auto pick = d.pick;          // the pick renders, and that forgets this dropdown
+			pick(Cycle(d, Key::Left(key) ? -1 : 1));
+			return true;
+		}
 	}
 	if (key != Key::ESC) return false;
 	focus.clear();

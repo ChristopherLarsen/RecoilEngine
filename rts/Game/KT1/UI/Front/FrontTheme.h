@@ -45,6 +45,7 @@ private:
 	bool TabKey(bool shift);
 	bool Click(const std::string& id) const;
 	void OpenList(Rml::Element& control, const DropSpec& d);
+	void CloseList();
 	void Render() const { if (rerender) rerender(); }
 
 	Host& host;

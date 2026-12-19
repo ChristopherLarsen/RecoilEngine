@@ -31,6 +31,10 @@
 #include "Game/UI/MouseHandler.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Misc/LosHandler.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Units/Unit.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -670,6 +674,39 @@ float CKardashevCamera::ClearElev(const float3& f, float d, float e) const
 	return e;
 }
 
+// owner bug 2026-12-19: the closest zoom (C-0, the original's 40-elmo width at 40 degrees) put the eye about 20 elmos up,
+// inside a commander or a tall building. The eye stays EYE_FLOOR above the ground and above the top of every unit and
+// feature under it that we can see: the view backs out along its own line, so the focus and the pitch are kept.
+float CKardashevCamera::EyeAboveObjects(const float3& f, const float3& d, float dist) const
+{
+	constexpr float EYE_FLOOR = 8.0f;
+	if (d.y >= -0.01f)
+		return dist;
+	const int ally = gu->myAllyTeam;
+	for (int pass = 0; pass < 3; pass++) {
+		const float3 eye = f - d * dist;
+		float floor = CGround::GetHeightReal(eye.x, eye.z, false);
+		QuadFieldQuery units;
+		quadField.GetUnitsExact(units, eye, 1.0f, false);
+		for (const CUnit* u: *units.units) {
+			if (!gu->spectatingFullView && !teamHandler.Ally(ally, u->allyteam) && !(u->losStatus[ally] & LOS_INLOS))
+				continue;
+			floor = std::max(floor, u->pos.y + u->height);
+		}
+		QuadFieldQuery features;
+		quadField.GetFeaturesExact(features, eye, 1.0f, false);
+		for (const CFeature* o: *features.features) {
+			if (o->IsInLosForAllyTeam(ally) || gu->spectatingFullView)
+				floor = std::max(floor, o->pos.y + o->height);
+		}
+		floor += EYE_FLOOR;
+		if (eye.y >= floor)
+			break;
+		dist += (floor - eye.y) / -d.y;
+	}
+	return dist;
+}
+
 void CKardashevCamera::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -747,6 +784,7 @@ void CKardashevCamera::Update()
 	fov = CI::VFovOf(hfov, Aspect());
 	rotX = math::HALFPI + ClearElev(pos, curDist, Elev());
 	dir = CCamera::GetFwdFromRot(GetRot());
+	curDist = EyeAboveObjects(pos, dir, curDist);
 
 	iconsHidden = feel.freeRotate || looking;
 }
