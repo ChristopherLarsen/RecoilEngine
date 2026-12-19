@@ -397,6 +397,18 @@ private:
 		if (u.infoOn >= 0) glUniform1f(u.infoOn, infoTextureHandler->IsEnabled() ? 1.0f : 0.0f);
 		if (u.fidelity >= 0) glUniform1i(u.fidelity, s->Tier());
 		DumpState(s, prog, fog, shadows);
+		{   // diag: KT1TerStackDebug (console /set KT1TerStackDebug N, 0 off) picks a per-term debug view in the stack shader
+			static int dbgFrame = -1, dbg = 0;
+			const int f = static_cast<int>(globalRendering->drawFrame);
+			if (f - dbgFrame >= 30 || f < dbgFrame) {   // DESIGN: re-read the key every 30 drawn frames
+				dbgFrame = f;
+				const int was = dbg;
+				dbg = configHandler->GetIntSafe("KT1TerStackDebug", 0);
+				if (dbg != was) LOG("[TERSTACK] debug view %d", dbg);
+			}
+			const GLint ld = glGetUniformLocation(prog->GetObjID(), "debugView");
+			if (ld >= 0) glUniform1i(ld, dbg);
+		}
 		if (shadows) {     // SupComLuaMapShadows bound the depth texture to unit 4 with compare on
 			if (u.shadowTex >= 0) glUniform1i(u.shadowTex, UNIT_SHADOW);
 			if (u.shadowMat >= 0) glUniformMatrix4fv(u.shadowMat, 1, GL_FALSE, shadowHandler.GetShadowMatrixRaw());
