@@ -264,6 +264,7 @@ void PlacementRule::ReadDefs() {
 		f.needsHydrocarbon = Param(*ud, "eco_needs_hydrocarbon") == "1";
 		f.fine = Param(*ud, "supcom_footprint_squares") == "1";
 		f.mobileBuild = Param(*ud, "need_mobile_build") == "1";
+		if (float sx = 0, sz = 0; ParseFloat(Param(*ud, "skirt_x"), sx) && ParseFloat(Param(*ud, "skirt_z"), sz)) { f.skirtX = sx; f.skirtZ = sz; }
 		DefRow& d = defs[id];
 		d.kind = P::MakeKind(f, config);
 		d.canFly = ud->canfly;

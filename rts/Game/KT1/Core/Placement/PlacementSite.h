@@ -8,6 +8,7 @@
 #include "PlacementRules.h"
 
 #include <cstdint>
+#include <limits>
 
 namespace KT1::Core::Placement {
 
@@ -27,6 +28,7 @@ struct Kind {
 	Layers layers;
 	float variation = 0;               // elmos; deposit kinds and "unlimited": infinity
 	float surfaceDepth = 0;            // elmos: the kind's own minimum water depth (WATER-1 G2), else min_surface_depth
+	float skirtX = 0, skirtZ = 0;      // elmos, facing 0; > 0: the slope is the ring one square outside it (PARITY:FLATTEN-4)
 };
 
 struct SiteValues {
@@ -52,10 +54,18 @@ Reason CheckSite(const Kind& k, float x, float z, int facing, bool listed, const
 	Snap(x, z, h, v.cell, k.fine, bx, bz);
 	const Rect r = Around(bx, bz, h);
 	if (outside(r)) return Reason::OUTSIDE_MAP;
-	switch (TestTerrain(k.layers, heightAt, r, v.stride, k.surfaceDepth, k.variation, v.hasSub, v.minSubDepth)) {   // BLD-002
+	// PARITY:FLATTEN-4: the original tests the slope only on the ring one square outside the skirt (the skirt itself is levelled)
+	const bool ring = k.skirtX > 0 && k.skirtZ > 0;
+	const float inside = ring ? std::numeric_limits<float>::infinity() : k.variation;
+	switch (TestTerrain(k.layers, heightAt, r, v.stride, k.surfaceDepth, inside, v.hasSub, v.minSubDepth)) {   // BLD-002
 		case Terrain::WRONG_TERRAIN: return Reason::WRONG_TERRAIN;
 		case Terrain::TOO_STEEP: return Reason::TOO_STEEP;
 		case Terrain::OK: break;
+	}
+	if (ring) {
+		const bool turned = (facing & 1) != 0;
+		const float hx = 0.5f * (turned ? k.skirtZ : k.skirtX) + v.stride, hz = 0.5f * (turned ? k.skirtX : k.skirtZ) + v.stride;
+		if (!TestRing(heightAt, Rect{bx - hx, bz - hz, bx + hx, bz + hz}, v.stride, k.variation, 8.0f))   // 8 elmos per map unit (OUT-0001) return Reason::TOO_STEEP;
 	}
 	if (occupied(bx, bz)) return Reason::OVERLAPS;                             // BLD-001 R2
 	const bool onDeposit = onPoint(k.deposit, x, z, (r.x2 - r.x1) / 2, (r.z2 - r.z1) / 2, k.fine);

@@ -55,6 +55,10 @@ void Samples(const Rect& rect, float stride, std::vector<Point>& out);
 template<class HeightAt>
 Terrain TestTerrain(const Layers& layers, HeightAt&& heightAt, const Rect& rect, float stride, float minSurfaceDepth,
 	float variation, bool hasSub, float minSubDepth);
+// PARITY:FLATTEN-4: the original's slope test: the heights on the ring `ring` (its edges, every `stride`) lie within
+// `variation` of ceil(lowest) in map units (`unit` elmos each). True: flat enough
+template<class HeightAt>
+bool TestRing(HeightAt&& heightAt, const Rect& ring, float stride, float variation, float unit);
 
 // ---------------------------------------------------------------- units on a site (BLD-001 v12 R5; P1, P3)
 struct SiteUnit {

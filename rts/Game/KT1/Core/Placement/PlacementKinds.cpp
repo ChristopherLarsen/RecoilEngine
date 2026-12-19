@@ -30,6 +30,8 @@ Kind MakeKind(const DefFacts& d, const PlacementConfig& c) {
 	k.xsize = d.xsize;
 	k.zsize = d.zsize;
 	k.fine = d.fine;
+	k.skirtX = d.skirtX;
+	k.skirtZ = d.skirtZ;
 	k.deposit = d.needsPoint ? DepositKind::MASS : (d.needsHydrocarbon ? DepositKind::HYDROCARBON : DepositKind::NONE);
 	k.surfaceDepth = c.min_surface_depth * MU;
 	k.variation = std::numeric_limits<float>::infinity();
