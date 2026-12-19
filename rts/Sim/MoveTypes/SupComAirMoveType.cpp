@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/Move/ElevationControl.h" // KT1 hook: elevation control (MOV-013 v4)
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: speed through queued points (03-101)
 #include "Game/KT1/Core/Carry/CarryState.h" // KT1 hook: Carry (MOV-015 v5 transport hover)
+#include "Game/KT1/Core/AirMove/BreakOff.h"
 #include "Game/KT1/Core/AirMove/AirDamping.h" // KT1 hook: AirMove (MOV-012 v7 speed damping)
 #include "Game/KT1/Core/AirMove/HoverBank.h" // KT1 hook: AirMove (03-065)
 #include "Game/KT1/Core/AirMove/IdleLanding.h" // KT1 hook: AirMove (03-013)
@@ -270,16 +271,16 @@ CSupComAirMoveType::CSupComAirMoveType(CUnit* owner): CHoverAirMoveType(owner)
 	// MOV-PAR M-5, M-6: combat values by role
 	const bool fighter = AirOnlyWeapons(ud);
 	minSpeedShare = std::clamp(CustomParam(ud, "supcom_air_min_speed_share", fighter? 0.66f: 1.0f), 0.05f, 1.0f);
-	breakOffTrigger = std::max(0.0f, CustomParam(ud, "supcom_air_break_off_trigger", fighter? 14.7f: 19.6f)) * SQUARE_SIZE;
-	breakOffDist = std::max(0.0f, CustomParam(ud, "supcom_air_break_off_distance", fighter? 9.8f: 31.4f)) * SQUARE_SIZE;
+	breakOffTrigger = KT1::Core::AirMove::ResolveBreakOff(CustomParam(ud, "supcom_air_break_off_trigger", -1.0f), CustomParam(ud, "air_break_off_trigger", -1.0f), fighter? 14.7f: 19.6f, SQUARE_SIZE) * SQUARE_SIZE;   // DS-000034
+	breakOffDist = KT1::Core::AirMove::ResolveBreakOff(CustomParam(ud, "supcom_air_break_off_distance", -1.0f), CustomParam(ud, "supcom_air_pass_swing", -1.0f), fighter? 9.8f: 31.4f, SQUARE_SIZE) * SQUARE_SIZE;   // DS-000034
 	breakOffMult = std::max(1.0f, CustomParam(ud, "supcom_air_break_off_random_mult", 1.48f));
 	engageDist = std::max(0.0f, CustomParam(ud, "supcom_air_engage_distance", 49.0f)) * SQUARE_SIZE;
 	breakOffNearNew = (CustomParam(ud, "supcom_air_break_off_near_new", fighter? 0.0f: 1.0f) != 0.0f);
 
 	// MOV-016 v10: the fighter-bomber bomb pass (a share of 1 in the def disables it)
 	bomberSpeedShare = std::clamp(CustomParam(ud, "supcom_air_bomber_speed_share", 0.67f), 0.05f, 1.0f);
-	bomberTriggerMult = std::max(1.0f, CustomParam(ud, "supcom_air_bomber_trigger_mult", 2.05f));
-	bomberDistMult = std::max(1.0f, CustomParam(ud, "supcom_air_bomber_distance_mult", 2.95f));
+	bomberTriggerMult = std::max(1.0f, CustomParam(ud, "supcom_air_bomber_trigger_mult", KT1::Core::AirMove::BOMBER_TRIGGER_MULT));
+	bomberDistMult = std::max(1.0f, CustomParam(ud, "supcom_air_bomber_distance_mult", KT1::Core::AirMove::BOMBER_DISTANCE_MULT));
 	fighterBomber = (winged && HasAirAndGroundWeapons(ud) && bomberSpeedShare < 1.0f);
 
 	// the cruise lane as defined, plus MOV-PAR M-5: a per-unit offset of up to about a map unit either way, one synced

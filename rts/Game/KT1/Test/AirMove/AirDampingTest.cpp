@@ -6,6 +6,7 @@
 #include "Game/KT1/Core/AirMove/IdleLanding.h"
 #include "Game/KT1/Core/AirMove/WingedTakeoff.h"
 #include "Game/KT1/Core/AirMove/PassThrough.h"
+#include "Game/KT1/Core/AirMove/BreakOff.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace AM = KT1::Core::AirMove;
@@ -144,4 +145,17 @@ KT1_CASE("AIR-PATROL-PASS-THROUGH", "a winged plane reaches a queued point withi
 	KT1_CHECK(PassedPoint(37.0f, 4.0f, true, false, 150.0f));
 	KT1_CHECK(PassedPoint(3.0f, 4.0f, false, true, 0.0f));
 	KT1_CHECK(!PassedPoint(151.0f, 4.0f, true, true, 150.0f));
+}
+
+KT1_CASE("AIR-DS34-LEGACY-BREAK-OFF", "DS-000034: per-aircraft break-off from the legacy elmo keys, FAF bomber mults") {
+	// t2_air_fb_a: air_break_off_trigger 80 elmos, supcom_air_pass_swing 40 elmos -> 10 / 5 map units
+	const float trig = AM::ResolveBreakOff(AM::BREAK_OFF_UNSET, 80.0f, 19.6f, 8.0f);
+	const float dist = AM::ResolveBreakOff(AM::BREAK_OFF_UNSET, 40.0f, 31.4f, 8.0f);
+	KT1_CHECK_EQ(trig, 10.0f);
+	KT1_CHECK_EQ(dist, 5.0f);
+	KT1_CHECK_EQ(trig * AM::BOMBER_TRIGGER_MULT, 20.0f);   // FAF DEA0202 bomb run
+	KT1_CHECK_EQ(dist * AM::BOMBER_DISTANCE_MULT, 40.0f);
+	// control: an explicit map-unit key wins; no key at all keeps the role default
+	KT1_CHECK_EQ(AM::ResolveBreakOff(14.7f, 80.0f, 19.6f, 8.0f), 14.7f);
+	KT1_CHECK_EQ(AM::ResolveBreakOff(AM::BREAK_OFF_UNSET, AM::BREAK_OFF_UNSET, 9.8f, 8.0f), 9.8f);
 }
