@@ -55,7 +55,7 @@ int LValues(lua_State* L) {
 	SI::Values& v = r->state.values;
 	v = {Num(L, "tactical_delay"), Num(L, "strategic_delay"), Num(L, "tactical_speed"), Num(L, "strategic_speed"), Num(L, "time_factor"),
 		Num(L, "spread"), Num(L, "margin"), Num(L, "interceptable_after"), Num(L, "hit_radius"), Num(L, "accel"), Num(L, "speed_max"),
-		Num(L, "turn_rate"), Num(L, "queued_delay")};
+		Num(L, "turn_rate"), Num(L, "queued_delay"), Num(L, "strategic_lift")};
 	return 0;
 }
 
