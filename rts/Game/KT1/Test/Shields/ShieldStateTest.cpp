@@ -129,6 +129,20 @@ KT1_CASE("SHD-SPILL", "CMB-010 R5, R6: spill to allied overlapping bubbles; a di
 	KT1_CHECK_EQ(s.Find(5)->health, 900.0f);
 }
 
+KT1_CASE("SHD-DS40-SPILL-UNTYPED", "DS-000040: spill reaches a neighbour as its own type, not with the incoming type's armour multiplier") {
+	ShieldState s = Make();
+	World w;
+	w.armour["light:surge"] = 0.25f;
+	w.units[5] = {0, 0, 0, 0, 0};
+	w.units[6] = {150, 0, 0, 0, 0};
+	for (int32_t u : {5, 6}) s.UnitCreated(u, BUBBLE);
+	Hit(s, 5, 100, "surge", true, 3, 20, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 975.0f);   // the direct hit still takes the armour: 100 x 0.25
+	KT1_CHECK_EQ(s.Find(6)->health, 975.0f);   // the spill does not: 0.25 x 100, not x 0.25 again
+	Hit(s, 5, 100, "laser", true, 4, 21, w);   // the absorb table applies to the direct hit only
+	KT1_CHECK_EQ(s.Find(6)->health, 950.0f);
+}
+
 KT1_CASE("SHD-BLAST", "CMB-010 v6 R4, R8: a blast reached from outside absorbs once; units under it are spared that") {
 	ShieldState s = Make();
 	World w;

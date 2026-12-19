@@ -178,6 +178,10 @@ struct AbsorbResult {
 AbsorbResult Absorb(ShieldState& state, Shield& s, float amount, const std::string& dtype, int32_t step, bool direct,
 	int32_t attacker, ShieldWorld& world, const float* point = nullptr, int32_t weapon = NONE);   // point, weapon: look only
 // CMB-010 R5, R6: a direct hit's spill to allied up bubbles overlapping b, ascending unit
+// DS-000040 (parity: FAF shield.lua overspill applies its spill as its own damage type 'ShieldSpill', so a neighbour
+// takes it through its absorb table or its owner's armour for that type, 1 when unlisted, never the incoming type's)
+inline const char* const SPILL_DTYPE = "shieldspill";
+
 void Spill(ShieldState& state, Shield& b, float amount, const std::string& dtype, int32_t step, int32_t attacker,
 	ShieldWorld& world);
 // GG.Shields.Hit: Absorb, then a bubble's spill when direct; returns what passed

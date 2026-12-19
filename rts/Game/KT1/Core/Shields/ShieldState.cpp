@@ -250,7 +250,7 @@ void Spill(ShieldState& state, Shield& b, float amount, const std::string& dtype
 		const ByAttacker* db = FindBy(o.directBy, attacker);
 		if (db != nullptr && db->step == step) continue;   // R6
 		const ShieldDef& od = state.defs[o.def];
-		const float take = frac * amount * Mult(od, dtype, world);
+		const float take = frac * amount * Mult(od, SPILL_DTYPE, world);   // DS-000040
 		o.health = o.health - take;
 		ByAttacker& sp = SetBy(o.spillBy, attacker, step);
 		sp.take = take + (sp.step == step ? sp.take : 0);
