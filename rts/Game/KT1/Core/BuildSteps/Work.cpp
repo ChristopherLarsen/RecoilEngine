@@ -82,7 +82,7 @@ Taken WreckStep(Amounts value, Amounts left, float rate, float factor, float mul
 	return t;
 }
 
-Taken PropStep(Amounts left, Amounts maxima, float rate, float factor, float tps, float free) {
+Taken PropStep(Amounts left, Amounts maxima, float rate, float factor, float tps) {
 	Taken t;
 	t.left = left;
 	const float step = factor * rate / tps;
@@ -90,7 +90,7 @@ Taken PropStep(Amounts left, Amounts maxima, float rate, float factor, float tps
 		const float taken = std::min(step, left.m);
 		float energy = 0;
 		if (taken > 0) {
-			t.gain.m = std::min(taken, free);     // what does not fit is lost
+			t.gain.m = taken;   // DS-000007, ECO-008 v4 R3: banked in full; settlement spends, shares or clamps it (FAF CUnitReclaimTask)
 			if (left.e > USED_UP) energy = left.e * taken / left.m;
 			t.left.m = left.m - taken;
 			if (energy > 0) {

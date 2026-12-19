@@ -604,6 +604,24 @@ KT1_CASE("ECOB-RECLAIM-PAUSE", "a queued reclaim step cannot run through pause, 
 	KT1_CHECK_EQ(r.world.gained.e, 2.0f);
 }
 
+KT1_CASE("ECOB-RECLAIM-FULL-BANKS", "DS-000007: a prop and a unit reclaimed at a full store offer their whole mass to settlement (FAF banks it)") {
+	Run r;
+	r.world.features[5] = {true, true, {8, 4}, {8, 4}};
+	r.world.stored = {1000, 1000};
+	r.walk.Apply(Change(Op::FeatureStep, 1, 5));
+	r.Step(0);
+	KT1_CHECK(r.world.gained.m > 0.0f);
+	KT1_CHECK_EQ(r.world.gained.m, 8.0f - r.world.features[5].left.m);
+	Run u;
+	u.world.stored = {1000, 1000};
+	u.world.Add(3, SITE, 1, 0.5f, 50);
+	u.world.orders[1] = {true, true, false, 1, 3.0f};
+	u.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	u.Step(3);
+	KT1_CHECK(u.world.units[3].progress < 0.5f);
+	KT1_CHECK(u.world.gained.m > 0.0f);
+}
+
 KT1_CASE("ECOB-WALK-RECLAIM-UNFINISHED", "an unfinished unit goes to a guard's step and to a one-target order") {
 	for (const auto& order : {CommandFacts{true, true, true, 1, 3.0f},      // a step the engine made
 	                          CommandFacts{true, true, false, 1, 3.0f}}) {  // the player's order
