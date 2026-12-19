@@ -37,6 +37,7 @@
 #include "Rendering/Textures/NamedTextures.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Misc/QuadField.h"
+#include "Game/KT1/Core/Input/PropPick.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -2146,17 +2147,15 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 				// footprint, so on a ground hit take the nearest visible reclaimable feature whose footprint covers it.
 				if (feature == nullptr && unit == nullptr && c.GetID() == CMD_RECLAIM && commands[tempInCommand].type == CMDTYPE_ICON_UNIT_FEATURE_OR_AREA && dist2 > 0.0f) {
 					const float3 at = cameraPos + mouseDir * dist2;
-					constexpr float PROP_PICK_MIN = 12.0f;   // PLACEHOLDER: elmos, smallest prop pick radius
 					QuadFieldQuery qfq;
 					quadField.GetFeaturesExact(qfq, at, 64.0f, false);
-					float best = 1e30f;
+					std::vector<KT1::Core::Input::PropSeen> seen;
 					for (const CFeature* f: *qfq.features) {
-						if (f->noSelect || !f->def->reclaimable) continue;
-						if (!SupComLocalView::OrderFullView() && !f->IsInLosForAllyTeam(gu->myAllyTeam)) continue;
-						const float r = std::max(PROP_PICK_MIN, f->radius);
-						const float d2 = f->pos.SqDistance2D(at);
-						if (d2 <= r * r && d2 < best) { best = d2; feature = f; }
+						const bool vis = SupComLocalView::OrderFullView() || f->IsInLosForAllyTeam(gu->myAllyTeam);
+						seen.push_back({f->pos.x - at.x, f->pos.z - at.z, f->radius, !f->noSelect && f->def->reclaimable && vis});
 					}
+					const int pick = KT1::Core::Input::PickProp(seen.begin(), seen.end());
+					if (pick >= 0) feature = (*qfq.features)[pick];
 				}
 
 				if (feature && commands[tempInCommand].type == CMDTYPE_ICON_UNIT_FEATURE_OR_AREA) { // clicked on feature

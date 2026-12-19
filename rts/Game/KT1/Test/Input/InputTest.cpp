@@ -10,6 +10,7 @@
 #include "Game/KT1/Core/Input/Formation.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Core/Input/Minimap.h"
+#include "Game/KT1/Core/Input/PropPick.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/Input/Ringing.h"
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
@@ -859,4 +860,15 @@ KT1_CASE("INPUT-FORM-ATTACK", "cmd-form-attack-unit: a group's right-press on an
 	KT1_CHECK(dragShift.fight && dragShift.fightShift && dragShift.attackShift);
 	const auto click = PlanFormAttack(false, false), clickShift = PlanFormAttack(false, true);
 	KT1_CHECK(!click.fight && !click.attackShift && !clickShift.fight && clickShift.attackShift);
+}
+
+KT1_CASE("INPUT-RECLAIM-PROP-PICK", "C-RECLAIM: an armed Reclaim click near a tree picks it by footprint (original queues a reclaim)") {
+	std::vector<PropSeen> v = {{30, 0, 8}, {5, 5, 4}, {3, 0, 4, false}};
+	KT1_CHECK(PickProp(v.begin(), v.end()) == 1);          // thin tree 7 elmos off: min radius covers it; hidden one skipped
+	v = {{20, 0, 8}};
+	KT1_CHECK(PickProp(v.begin(), v.end()) == -1);         // outside its footprint: ground reclaim
+	v = {{20, 0, 24}, {10, 0, 12}};
+	KT1_CHECK(PickProp(v.begin(), v.end()) == 1);          // nearest wins
+	v.clear();
+	KT1_CHECK(PickProp(v.begin(), v.end()) == -1);
 }
