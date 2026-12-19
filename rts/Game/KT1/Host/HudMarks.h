@@ -11,6 +11,8 @@ namespace KT1::HudMarks {
 struct Seen { int unit = 0, def = 0, team = 0; float x = 0, y = 0, z = 0; bool mine = false, allied = false, built = false; };   // mine: of my ally team
 std::vector<Seen> Units(lua_State* L, bool (*wanted)(int def));   // Spring.GetAllUnits of the kinds wanted
 struct Size { float x = 0, z = 0; };
+// an enemy structure is out of sight but its ghost stands for my ally team: alive and seen before, or dead with a ghost
+bool GhostStands(lua_State* L, int unit, int def);   // def: as seen, so a reused id is not taken for it
 Size Half(int def);                                      // half the footprint, elmos
 
 enum class Relation { None, Own, Allied, Enemy, Neutral };

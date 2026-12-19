@@ -126,6 +126,7 @@ struct Point {
 	float x = 0, z = 0, heading = 0;
 	P::Rect rect = {};
 	Taken taken = Taken::No;
+	int enemy = 0, enemyDef = 0;   // the enemy extractor last seen on it: the point stays taken while its ghost stands (parity, coordinator 12-18)
 	float y = 0;
 	C::Stage stage;
 	bool inView = false;
@@ -218,8 +219,10 @@ private:
 					if (!IsHydro(u.def) || u.x < p.rect.x1 || u.x > p.rect.x2 || u.z < p.rect.z1 || u.z > p.rect.z2) continue;
 				} else if (!NeedsPoint(u.def) || !P::Nested({u.x - half.x, u.z - half.z, u.x + half.x, u.z + half.z}, p.rect)) continue;
 				if (u.mine) p.taken = Taken::Own;
-				else if (p.taken == Taken::No) p.taken = Taken::Enemy;
+				else if (p.taken == Taken::No) { p.taken = Taken::Enemy; p.enemy = u.unit; p.enemyDef = u.def; }
 			}
+			if (p.taken == Taken::No && p.enemy != 0 && HudMarks::GhostStands(L, p.enemy, p.enemyDef)) p.taken = Taken::Enemy;
+			else if (p.taken != Taken::Enemy) p.enemy = 0;
 		}
 	}
 	// leaf 17-230 (option "extractorhover", off by default): with a mobile builder selected, the pointer over a free mass deposit

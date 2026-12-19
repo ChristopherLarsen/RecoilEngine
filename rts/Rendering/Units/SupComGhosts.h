@@ -23,6 +23,8 @@ namespace SupComGhosts {
 	void Hide(int allyTeam, const CUnit* unit);
 	bool Remove(int allyTeam, int unitID);
 	bool Share(int fromAllyTeam, int toAllyTeam, int unitID);
+	/// the allyTeam still has the dead unit's ghost (whoever owns the ghosts); false headless
+	bool HasDead(int allyTeam, int unitID);
 
 	/// LuaSyncedCtrl: SetDeadGhostsByLua, RemoveDeadGhost, ShareDeadGhost
 	void PushSyncedCtrl(lua_State* L);
