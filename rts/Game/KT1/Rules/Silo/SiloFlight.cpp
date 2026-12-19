@@ -2,6 +2,7 @@
 // KT1 rule Silo: missiles in flight, interceptors, redirection, defence shots and impacts, as spc_silo.lua has them.
 #pragma GCC optimize("fp-contract=off")
 
+#include "Game/KT1/Core/Defence/HoldFire.h"
 #include <algorithm>
 #include <cmath>
 
@@ -205,7 +206,7 @@ void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 	const CUnit* u = Unit(unit);
 	SI::SiloUnit& s = state.silos[unit];
 	const Def& d = state.Of(s.def);
-	if (u == nullptr || !u->CanUpdateWeapons()) return;
+	if (u == nullptr || !u->CanUpdateWeapons() || !Core::Defence::AutoIntercepts(u->fireState)) return;   // DS-000024
 	int32_t pick = 0, pickAt = 0;
 	for (const int32_t id : state.missiles) {
 		Missile& m = state.all[id];
@@ -363,7 +364,7 @@ void Silo::Missiles(int32_t f) {
 void Silo::Defences(int32_t f) {
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
 		const Def& a = state.Of(u->unitDef->id);
-		if (!a.abmRange || f < DefenceApi::AbmReady(u->id) || !u->CanUpdateWeapons()) continue;
+		if (!a.abmRange || f < DefenceApi::AbmReady(u->id) || !u->CanUpdateWeapons() || !Core::Defence::AutoIntercepts(u->fireState)) continue;
 		Missile* best = nullptr;
 		for (const int32_t id : state.missiles) {
 			Missile& m = state.all[id];
