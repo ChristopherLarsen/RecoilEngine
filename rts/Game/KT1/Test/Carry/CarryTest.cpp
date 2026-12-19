@@ -244,3 +244,9 @@ KT1_CASE("CARRY-LOAD-STOPS-BUILD", "owner 2026-12-19: a builder picked up by a t
 	KT1_CHECK(!StopsWorkOnLoad(true, false, false));  // idle builder: nothing to stop
 	KT1_CHECK(!StopsWorkOnLoad(false, true, true));   // not a builder: its queue is left alone
 }
+
+KT1_CASE("CARRY-RELEASE-FALLS", "owner 2026-12-19: cargo let go above the ground falls to it, never hangs") {
+	KT1_CHECK(FallsOnRelease(false, 120.0f));   // the Commander let go at flight height
+	KT1_CHECK(!FallsOnRelease(false, 0.5f));    // set down on the ground: stays put
+	KT1_CHECK(!FallsOnRelease(true, 120.0f));   // an aircraft let go flies on
+}
