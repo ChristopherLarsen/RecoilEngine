@@ -64,6 +64,29 @@ inline bool PatrolClosing(const std::vector<RLeg>& legs, RLeg& out) {
 	return true;
 }
 
+// UI-153 R27: the queue is a whole patrol loop: two or more patrol points and PatrolClosing's leg, nothing else
+inline bool PatrolLoop(const std::vector<RLeg>& legs) {
+	constexpr int PATROL = 15;   // CMD.PATROL
+	if (legs.size() < 3 || !legs.back().closing) return false;
+	for (size_t i = 0; i + 1 < legs.size(); ++i) if (legs[i].id != PATROL || legs[i].closing) return false;
+	return true;
+}
+
+// UI-153 R27: how far the patrol loop a is turned from loop b (a's point (i + turn) % points lies at b's point i): the turn
+// that puts the points nearest; 0 when they are not two loops of the same size
+inline size_t LoopTurn(const std::vector<RLeg>& a, const std::vector<RLeg>& b, const Pow& pw) {
+	if (a.size() != b.size() || !PatrolLoop(a) || !PatrolLoop(b)) return 0;
+	const size_t m = a.size() - 1;
+	size_t best = 0;
+	LuaNumber bestD = HUGE_VALF;
+	for (size_t r = 0; r < m; ++r) {
+		LuaNumber d = 0;
+		for (size_t i = 0; i < m; ++i) d = d + pw.Sq(a[(i + r) % m].x - b[i].x) + pw.Sq(a[(i + r) % m].z - b[i].z);
+		if (d < bestD) { bestD = d; best = r; }
+	}
+	return best;
+}
+
 // GEOM.ExcludedTarget (path-decals item 8): a build of a factory or a stockpiling def, a guard on a commander ("_cmd_" in its
 // name, DESIGN) draw nothing
 inline bool ExcludedTarget(int id, bool hasDef, bool defFactory, bool defStockpile, bool defCommander) {
@@ -127,17 +150,22 @@ public:
 		if (n == 0) return;
 		LuaNumber sx = 0, sz = 0;
 		std::vector<std::array<LuaNumber, 3>> sum;
+		const REntry& lead = entries.at(g.members[0]);
+		const bool loop = !lead.legs.empty() && lead.legs[0].centred && PatrolLoop(lead.legs);
 		for (const int u : g.members) {
 			const REntry& m = entries.at(u);
 			sx = sx + m.x; sz = sz + m.z;
+			// UI-153 R27: a member's turn of the formation's patrol loop is read in the lead's order
+			const size_t turn = loop ? LoopTurn(m.legs, lead.legs, pw) : 0;
+			const size_t pts = m.legs.size() - 1;
 			for (size_t i = 0; i < m.legs.size(); ++i) {
 				if (i >= sum.size()) sum.push_back({0, 0, 0});
-				sum[i][0] = sum[i][0] + m.legs[i].x; sum[i][1] = sum[i][1] + m.legs[i].y; sum[i][2] = sum[i][2] + m.legs[i].z;
+				const RLeg& l = turn == 0 ? m.legs[i] : m.legs[i < pts ? (i + turn) % pts : turn];
+				sum[i][0] = sum[i][0] + l.x; sum[i][1] = sum[i][1] + l.y; sum[i][2] = sum[i][2] + l.z;
 			}
 		}
 		const LuaNumber fn = static_cast<LuaNumber>(n);
 		g.x = sx / fn; g.z = sz / fn;
-		const REntry& lead = entries.at(g.members[0]);
 		g.legs.clear();
 		for (size_t i = 0; i < sum.size() && i < lead.legs.size(); ++i) {
 			RLeg l = lead.legs[i];
@@ -161,7 +189,15 @@ public:
 		const bool keyed = !en.legs.empty() && !en.factory;
 		Key key;
 		if (keyed) {
-			key = KeyOf(en, en.legs[0].x, en.legs[0].z);
+			// UI-153 R27: a centred patrol loop is keyed at its lowest point, the same for every turn of the loop
+			const RLeg* at = &en.legs[0];
+			if (at->centred && PatrolLoop(en.legs)) {
+				for (size_t i = 1; i + 1 < en.legs.size(); ++i) {
+					const RLeg& l = en.legs[i];
+					if (l.x < at->x || (l.x == at->x && l.z < at->z)) at = &l;
+				}
+			}
+			key = KeyOf(en, at->x, at->z);
 			const int r = std::max(1, static_cast<int>(std::ceil(look.formR / look.groupR)));
 			for (int dx = -r; dx <= r && found < 0; ++dx) {
 				for (int dz = -r; dz <= r && found < 0; ++dz) {
@@ -232,11 +268,24 @@ private:
 		// UI-153 R27: one formation move is one line however far its members spread
 		const bool formation = !e.legs.empty() && !g.legs.empty() && e.legs[0].centred && g.legs[0].centred;
 		if (!formation && pw.Sq(e.x - g.x) + pw.Sq(e.z - g.z) > pw.Sq(look.groupSpread)) return false;
+		const auto same = [&](const RLeg& a, const RLeg& l) {
+			if (pw.Sq(a.x - l.x) + pw.Sq(a.z - l.z) > pw.Sq(std::max(look.shareR, look.formR))) return false;
+			return a.hasTarget == l.hasTarget && (!l.hasTarget || a.target == l.target);
+		};
+		// UI-153 R27: a formation patrol is one loop whichever point each member walks to now (the patrol moves a reached
+		// point to the back of the queue, so the members' queues are the same loop turned)
+		if (formation && PatrolLoop(e.legs) && PatrolLoop(g.legs) && e.legs.size() == g.legs.size()) {
+			const size_t m = e.legs.size() - 1;   // the points, without the closing leg
+			for (size_t r = 0; r < m; ++r) {
+				size_t i = 0;
+				while (i < m && same(e.legs[(i + r) % m], g.legs[i])) ++i;
+				if (i == m) return true;
+			}
+			return false;
+		}
 		for (size_t i = 0; i < e.legs.size(); ++i) {
 			if (i >= g.legs.size()) return false;
-			const RLeg& l = g.legs[i];
-			if (pw.Sq(e.legs[i].x - l.x) + pw.Sq(e.legs[i].z - l.z) > pw.Sq(std::max(look.shareR, look.formR))) return false;
-			if (e.legs[i].hasTarget != l.hasTarget || (l.hasTarget && e.legs[i].target != l.target)) return false;
+			if (!same(e.legs[i], g.legs[i])) return false;
 		}
 		return true;
 	}
