@@ -467,3 +467,10 @@ KT1_RATE_CASE("ECOS-CONVERTER-CAPACITY", "a large fabricator shuts down after st
 	Settle(e, game, tick * 5);
 	KT1_CHECK(Near(game.stored[0].m - mass, 1.6f));
 }
+
+KT1_CASE("ECOS-ENERGY-RETURN-PARITY", "DS-000009: intel fields come back at FAF's level, 10 % of the store, at most 10000 (store of 100000 or more)") {
+	const KT1::Core::Economy::EnergyReturn r;
+	KT1_CHECK(!r.Reached(2009, 20100) && r.Reached(2010, 20100));        // two storages: 10 %, not 1000
+	KT1_CHECK(!r.Reached(9999, 100100) && r.Reached(10000, 100100));     // large store: 10000, not 1000
+	KT1_CHECK(!r.Reached(9, 100) && r.Reached(10, 100));                 // no storage: 10 %
+}
