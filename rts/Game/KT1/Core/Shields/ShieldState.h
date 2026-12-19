@@ -23,7 +23,8 @@ namespace KT1::Core::Shields {
 constexpr int32_t NONE = -1;
 
 enum class Kind : uint8_t { Bubble, Personal, PersonalBubble, Transport, AntiArtillery, Czar, Other };
-Kind KindOf(const std::string& name);   // shd_kind; an unknown name is Other (kept, never stops or absorbs)
+Kind KindOf(const std::string& name);
+bool OffWhenCarried(Kind k);   // shield-carried-personal: only a personal shield stays on while carried (the original's RemainEnabledWhenAttached)   // shd_kind; an unknown name is Other (kept, never stops or absorbs)
 
 // why a shield went down (the log's reason; "off" also when switched off)
 enum class Reason : uint8_t { None, Collapsed, Off, Carried, Drained };

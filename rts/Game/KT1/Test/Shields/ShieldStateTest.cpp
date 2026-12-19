@@ -358,3 +358,9 @@ KT1_CASE("SHD-PERSONAL-OVERKILL", "CMB-011: shield loss scales by absorb else ar
 		KT1_CHECK(!s.Find(9)->up && s.Find(9)->collapsed);
 	}
 }
+
+KT1_CASE("SHD-CARRIED-PERSONAL", "shield-carried-personal: only a personal shield stays on while carried; bubbles and the rest go down") {
+	KT1_CHECK(!OffWhenCarried(Kind::Personal));
+	for (const Kind k : {Kind::Bubble, Kind::PersonalBubble, Kind::Transport, Kind::AntiArtillery, Kind::Czar, Kind::Other})
+		KT1_CHECK(OffWhenCarried(k));
+}

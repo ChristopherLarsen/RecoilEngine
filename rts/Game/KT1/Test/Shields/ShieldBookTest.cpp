@@ -99,6 +99,37 @@ KT1_CASE("SHD-CROSS", "CMB-010 R1, R3: an enemy shot crossing in is stopped; one
 	KT1_CHECK(s.notes.size() == 2 && s.notes[0].kind == NoteKind::Hit && s.notes[1].kind == NoteKind::MsgHit && s.notes[1].weapon == SHOT);
 }
 
+KT1_CASE("SHD-OVERLAP-ORDER", "shield-overlap-order: a shot entering two overlapping bubbles in one step hits the one its path touches first, not the lowest id") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {150, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(6, BUBBLE);
+	w.shots[10] = {400, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHOT, w, w);
+	w.shots[10].x = 60;   // inside both after one step; the path meets unit 6's sphere at x 250, unit 5's at x 100
+	b.Crossing(s, 1, w, w);
+	KT1_CHECK(w.deleted == std::vector<int32_t>{10});
+	KT1_CHECK(s.Find(6)->health == 960 && s.Find(5)->health > 960);   // 5 takes no direct hit
+}
+
+KT1_CASE("SHD-MISSILE-STOP", "silo-tml-bubble: a tactical missile entering an enemy bubble is stopped and the bubble takes its damage; allied, started-inside and down bubbles let it pass") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	KT1_CHECK(!b.MissileStop(s, {300, 0}, {50, 0}, 0, 7, 100, 1, w));   // allied
+	KT1_CHECK(!b.MissileStop(s, {40, 0}, {10, 0}, 1, 7, 100, 1, w));    // started inside
+	KT1_CHECK(s.Find(5)->health == 1000);
+	KT1_CHECK(b.MissileStop(s, {300, 0}, {50, 0}, 1, 7, 100, 1, w));
+	KT1_CHECK(s.Find(5)->health == 900);
+	s.Find(5)->up = false;
+	KT1_CHECK(!b.MissileStop(s, {300, 0}, {50, 0}, 1, 7, 100, 2, w));   // down
+}
+
 KT1_CASE("SHD-RAISED", "one sphere: raised by shd_center_height; a shot below it passes, one inside it at firing passes; overlap in 3D") {
 	ShieldState s = Make();
 	s.defs[BUBBLE].height = 80;
@@ -433,6 +464,7 @@ KT1_CASE("SHD-PB-GEOM", "CMB-011 variant: personal_bubble kind, its sphere about
 
 KT1_CASE("SHD-TRANSPORT", "CMB-012 R1: a Transport shield up spares the carrier and its cargo; down (off, drained) both take the hit again") {
 	ShieldState s = Make();
+	s.defs[TRANSPORT].max = 1000;
 	ShieldBook b = Book();
 	Field w;
 	w.units[6] = {20, 0, 0, 0};
@@ -447,6 +479,22 @@ KT1_CASE("SHD-TRANSPORT", "CMB-012 R1: a Transport shield up spares the carrier 
 	KT1_CHECK_EQ(b.PreDamaged(s, {8, NONE, SHOT, NONE, 7}, 25, 2, stopped, w, w), 25.0f);
 	KT1_CHECK(!stopped);
 	KT1_CHECK_EQ(b.PreDamaged(s, {6, 8, SHOT, NONE, 7}, 25, 2, stopped, w, w), 25.0f);
+	KT1_CHECK(!stopped);
+}
+
+KT1_CASE("SHD-TRANSPORT-HEALTH", "shield-transport-health: a hit on the carrier or its cargo drains the transport shield; at 0 it collapses and the next hit lands") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[6] = {20, 0, 0, 0};
+	w.units[8] = {500, 0, 0, 0};
+	s.UnitCreated(8, TRANSPORT);   // max 50
+	bool stopped = false;
+	KT1_CHECK_EQ(b.PreDamaged(s, {8, NONE, SHOT, NONE, 7}, 30, 1, stopped, w, w), 0.0f);
+	KT1_CHECK(stopped && s.Find(8)->health == 20 && s.Find(8)->up);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, 8, SHOT, NONE, 7}, 30, 1, stopped, w, w), 0.0f);   // the cargo's hit takes the rest
+	KT1_CHECK(stopped && !s.Find(8)->up && s.Find(8)->collapsed);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, 8, SHOT, NONE, 7}, 30, 2, stopped, w, w), 30.0f);
 	KT1_CHECK(!stopped);
 }
 

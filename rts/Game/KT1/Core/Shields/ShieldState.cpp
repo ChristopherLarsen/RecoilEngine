@@ -404,6 +404,8 @@ CzarImpact CzarImpactOf(float dirY) {
 	return CzarImpact::Side;
 }
 
+bool OffWhenCarried(Kind k) { return k != Kind::Personal; }
+
 bool NeedsReturnLevel(const Shield& s, const StepInputs& in) {
 	return in.active && !in.carried && in.upkeepRequested && in.powerFraction > 0 && (s.shortage || s.wantOn);
 }
