@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <limits>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -108,6 +109,8 @@ public:
 	bool Alive(UnitId u) override { return units.count(u) != 0 && !units[u].dead; }
 	int Def(UnitId u) override { return units.count(u) != 0 ? units[u].def : NONE; }
 	int Team(UnitId u) override { return units.count(u) != 0 ? units[u].team : NONE; }
+	std::set<UnitId> producing;   // DS-000018
+	bool Producing(UnitId u) override { return producing.count(u) != 0; }
 	bool Built(UnitId u, float& progress) override {
 		if (units.count(u) == 0) return false;
 		progress = units[u].built;
@@ -272,6 +275,21 @@ KT1_CASE("ECOR-UP-QUEUE-UNBUILT", "a flagged def queues its upgrade while built;
 	KT1_CHECK(!up.CostOf(1, 2, std::nullopt, w, c));
 	w.units[1].built = 1;
 	KT1_CHECK(up.CostOf(1, 2, std::nullopt, w, c));
+}
+
+KT1_CASE("ECOR-UP-DS18-QUEUED-BEHIND-PRODUCT", "DS-000018: a factory upgrade waits behind the product in progress, as FAF queues it (clear false)") {
+	KT1_CHECK(UpgradeRuns(false) && !UpgradeRuns(true));
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1, 0, 1};
+	w.producing.insert(1);
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	KT1_CHECK(up.Count() == 1);
+	Cost c;
+	KT1_CHECK(!up.CostOf(1, 2, std::nullopt, w, c));    // the product finishes first: no cost, no progress
+	w.producing.clear();
+	KT1_CHECK(up.CostOf(1, 2, std::nullopt, w, c));     // then the upgrade runs
 }
 
 KT1_CASE("ECOR-UP-CHAIN-WANT", "a later step of the chain is kept; the target itself is not") {

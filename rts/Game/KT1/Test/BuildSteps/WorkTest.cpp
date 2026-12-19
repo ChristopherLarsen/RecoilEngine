@@ -8,7 +8,6 @@
 #include "Game/KT1/Core/BuildSteps/Capture.h"
 #include "Game/KT1/Core/BuildSteps/Rolloff.h"
 #include "Game/KT1/Core/BuildSteps/Work.h"
-#include "Game/KT1/Core/BuildSteps/World.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -209,10 +208,4 @@ KT1_CASE("ECOB-CAPTURE-OWNER", "transfer or death releases pending capture grant
 	KT1_CHECK(c.Of(1) == 8);
 	c.Given(1);
 	KT1_CHECK(!c.Progress(8, progress));
-}
-
-KT1_CASE("BSTEP-DS18-UPGRADE-FREEZES-PRODUCT", "DS-000018: an upgrading factory's product gets no work, as FAF runs the build or the upgrade, not both") {
-	KT1_CHECK(ProductWorked(42, true) == NONE);
-	KT1_CHECK(ProductWorked(42, false) == 42);
-	KT1_CHECK(ProductWorked(NONE, false) == NONE);
 }

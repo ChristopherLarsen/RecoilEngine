@@ -61,6 +61,12 @@ struct DefInput {
 	std::optional<std::string> supportTo = {};
 };
 
+// DS-000018 (parity: FAF issues a factory upgrade as a queued, non-clearing command, construction.lua
+// UNITCOMMAND_Upgrade with clear false, appended behind the build in progress by Sim UNIT_IssueCommand): the upgrade
+// waits, at no cost and no progress, until the factory's current product is finished; the factory starts no new
+// product meanwhile (Tech::Start refuses creation while upgrading)
+constexpr bool UpgradeRuns(bool producing) { return !producing; }
+
 struct DefUpgrade {
 	std::string name;
 	int to = NONE;                            // the def an upgrade makes
@@ -127,6 +133,7 @@ public:
 	virtual int Def(UnitId unit) = 0;                         // NONE: gone
 	virtual int Team(UnitId unit) = 0;                        // NONE: gone
 	virtual bool Built(UnitId unit, float& progress) = 0;     // false: gone
+	virtual bool Producing(UnitId) { return false; }          // DS-000018: a factory with an unfinished product on its pad
 	virtual bool Position(UnitId unit, Point& out) = 0;
 	virtual float Radius(UnitId unit) = 0;
 	// as Spring.GetUnitsInCylinder, in its order

@@ -19,10 +19,6 @@ using Core::Economy::Amounts;
 using Core::Economy::UnitId;
 
 constexpr int32_t NONE = -1;
-
-// DS-000018 (parity: FAF single-head command dispatch, IAiCommandDispatchImpl; a factory runs either its build task or
-// its upgrade task, never both): while a factory upgrades, its product gets no work from it or its assistants
-constexpr int32_t ProductWorked(int32_t product, bool upgrading) { return upgrading ? NONE : product; }
 constexpr int GUARDS = 3;      // DESIGN: the orders of a queue read for a guard, as game_eco.lua reads them
 
 // the active values, as the Lua that still runs holds them (a test's fixture may change them between steps)
@@ -215,7 +211,6 @@ public:
 	virtual Place Where(UnitId unit) = 0;
 	virtual UnitId Building(UnitId unit) = 0;          // what a builder or factory builds now; NONE
 	virtual bool Paused(UnitId unit) = 0;              // REQ ORD-008 R2: a WAIT in front
-	virtual bool Upgrading(UnitId) { return false; }   // DS-000018: a structure upgrade is running on it
 	virtual bool Queued(UnitId factory) = 0;           // a factory with a build queue
 	virtual bool HasOrders(UnitId unit) = 0;
 	virtual Guards GuardsOf(UnitId unit) = 0;
