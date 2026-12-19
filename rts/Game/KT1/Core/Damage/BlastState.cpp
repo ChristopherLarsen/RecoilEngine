@@ -332,6 +332,24 @@ void BlastUnitCreated(BlastState& s, int32_t unit) {
 	s.crashKill[slot] = {};
 }
 
+// DS-000022: a giant aircraft is exempt from the bubble bounce only, not from its damage (FAF ShieldCollider: "but not
+// damage"): inside an enemy bubble as its fall starts it strikes it once, and its crash blast loses what the shield took.
+// DESIGN: struck where the fall starts; the giant's fall is not stepped here, so a bubble crossed mid-fall is not met.
+void GiantShieldStrike(BlastState& s, const BlastDef& e, int32_t u, BlastWorld& world) {
+	const DenseIndex::Slot slot = Enter(s, u);
+	float p[3];
+	if (slot == DenseIndex::NONE || !world.Position(u, p)) return;
+	s.airFall[slot].shielded = world.CrashShield(u, p, e.zone.damage);
+}
+
+float TakeGiantShielded(BlastState& s, int32_t u) {
+	const DenseIndex::Slot slot = s.marked.SlotOf(u);
+	if (slot == DenseIndex::NONE || s.falling.Contains(u)) return 0;
+	const float spent = s.airFall[slot].shielded;
+	s.airFall[slot].shielded = 0;
+	return spent;
+}
+
 void MarkNoBlast(BlastState& s, int32_t unit) {
 	const DenseIndex::Slot slot = Enter(s, unit);
 	if (slot != DenseIndex::NONE) s.noBlast[slot] = 1;
@@ -348,6 +366,7 @@ void BlastUnitDamaged(BlastState& s, const BlastContext& cx, const UnitDamage& d
 	const DenseIndex::Slot slot = Enter(s, d.unit);
 	if (slot == DenseIndex::NONE) return;
 	s.crashingSince[slot] = step;
+	GiantShieldStrike(s, *e, d.unit, world);                                         // DS-000022
 	Credit(s, cx, d.unit, d.unitDef, d.team, d.attacker, d.attackerTeam, step, world);
 	world.SetNeutral(d.unit);                                                        // CMB-008 R5: no longer a target
 	world.ClearBlocking(d.unit);
@@ -382,12 +401,13 @@ void BlastUnitDestroyed(BlastState& s, const BlastContext& cx, const UnitDeath& 
 			QueueBlast(s, cx, u, d.unitDef, d.team, p, e->kind, step, world);   // CMB-008 R5
 		else Blast(s, cx, u, d.unitDef, d.team, p, e->kind, step, world);                                   // SPC-014 R2, R5
 	} else if (fell != NONE || d.aircraftCrashed) {
-		Blast(s, cx, u, d.unitDef, d.team, p, BlastKind::Crash, step, world);                               // R3: where it landed
+		Blast(s, cx, u, d.unitDef, d.team, p, BlastKind::Crash, step, world, TakeGiantShielded(s, u));      // R3: where it landed; DS-000022
 	} else if (InFlight(cx, u, world)) {
 		QueuedBlast q;
 		q.atStep = step + Landing(cx, u, q.pos, world);                                                     // R3, no fall of its own
 		q.unit = u; q.unitDef = d.unitDef; q.team = d.team; q.kind = BlastKind::CrashWorkedOut;
 		s.falls.push_back(q);
+		GiantShieldStrike(s, *e, u, world);                                                                 // DS-000022
 	} else {
 		Blast(s, cx, u, d.unitDef, d.team, p, BlastKind::Landed, step, world);                              // on the ground: CMB-008 R5
 	}
@@ -439,7 +459,7 @@ void RunBlasts(BlastState& s, const BlastContext& cx, int32_t step, BlastWorld& 
 	std::vector<QueuedBlast> keep;
 	for (size_t i = 0; i < s.falls.size(); ++i) {
 		const QueuedBlast p = s.falls[i];
-		if (step >= p.atStep) Blast(s, cx, p.unit, p.unitDef, p.team, p.pos, BlastKind::CrashWorkedOut, step, world);
+		if (step >= p.atStep) Blast(s, cx, p.unit, p.unitDef, p.team, p.pos, BlastKind::CrashWorkedOut, step, world, TakeGiantShielded(s, p.unit));
 		else keep.push_back(p);
 	}
 	s.falls = std::move(keep);
