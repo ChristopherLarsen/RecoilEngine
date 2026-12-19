@@ -219,6 +219,7 @@ private:
 		int cmd = Input::MOVE;
 		std::vector<int> units;
 		bool armed = false;
+		bool guard = false;        // C-GUARD: an armed guard's drag, a formation move only once it is a drag
 		float at = -EVERY;
 		I::PreviewFacing orient;   // 03-037: the preview re-orient gate; last starts at the press (Press)
 		float lastTick = 0.0f;     // HudKit::Now() at the last Refresh tick, for the gate's dt
@@ -382,9 +383,11 @@ private:
 		const auto selected = M::Selection();
 		const auto keys = U::Keys();
 		if (const auto active = U::ActiveId()) {            // UI-149 v5 R3: a right-drag is the armed order's formation
-			const auto p = GroundOrder(*active) && !selected.empty() ? Ground(x, y) : std::nullopt;
+			// C-GUARD: the original turns a guard drag whose formation settled into a formation move; a press on a unit stays a guard
+			const bool guard = *active == Input::GUARD && Input::TraceAt(x, y).kind == Input::Hit::Ground;
+			const auto p = (GroundOrder(*active) || guard) && !selected.empty() ? Ground(x, y) : std::nullopt;
 			if (!p) return false;
-			drag = Drag{x, y, *p, std::nullopt, *active, selected, true};
+			drag = Drag{x, y, *p, std::nullopt, guard ? Input::MOVE : *active, selected, true, guard};
 			drag->orient.last = *p;
 			drag->lastTick = HudKit::Now();
 			ClearPreview();
@@ -442,6 +445,7 @@ private:
 			to = Ground(x, y);
 			if (!to) to = d->to;
 		}
+		if (d->guard && !to) return;                        // C-GUARD: a guard click on the ground gives nothing, and the order stays armed
 		if (d->armed && !to) return Input::Disarm();        // UI-140: a right-click cancels the armed order
 		const auto keys = U::Keys();
 		Give(hard && !to && d->cmd == Input::MOVE ? Plain(d->units, d->press) : Decide(d->units, d->press, to, d->cmd, keys.ctrl), d->press, keys.shift);
