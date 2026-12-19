@@ -144,6 +144,10 @@ KT1_CASE("INPUT-MAP-DRAWING", "18-084/086: expiry removes the exact received lin
 	KT1_CHECK(cell3.size() == 1 && cell4.size() == 1);
 }
 
+KT1_CASE("INP-SPLIT-RALLY", "C-MIXED: a selected factory takes Move and Patrol as its rally, never attack-move") {
+	KT1_CHECK(RallyOrder(MOVE) && RallyOrder(PATROL));
+	KT1_CHECK(!RallyOrder(FIGHT) && !RallyOrder(ATTACK) && !RallyOrder(AMOVE) && !RallyOrder(GUARD));
+}
 KT1_CASE("INPUT-ATTACK-GROUND-SPLIT", "C-ATTACK: mobile units on return fire attack-move; static or hold/ground units attack the ground") {
 	const auto [fight, ground] = GroundAttackSplit({{1, true, true}, {2, false, true}, {3, true, false}, {4, true, true}});
 	KT1_CHECK(fight == (Units{1, 4}));
