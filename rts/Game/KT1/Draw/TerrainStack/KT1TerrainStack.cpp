@@ -116,6 +116,8 @@ int hookFrame = -1;
 int missLogs = 0;
 constexpr int MISS_LOG_FIRST = 20;      // DESIGN: log every miss for the first 20, then one in 300 drawn frames
 constexpr int MISS_LOG_EVERY = 300;     // DESIGN: drawn frames between later miss lines
+int reasserts = 0;
+constexpr int MAX_REASSERTS = 8;     // DESIGN: re-hands of the stack program before giving up (logged)
 
 class System : public Rule, public DrawSystem {
 public:
@@ -155,6 +157,7 @@ public:
 		stack = Stack{};
 		hookFrame = -1;
 		missLogs = 0;
+		reasserts = 0;
 		tried = false;
 		active = false;
 	}
@@ -173,11 +176,26 @@ private:
 		const int prev = static_cast<int>(globalRendering->drawFrame) - 1;
 		if (prev <= 0 || hookFrame >= prev || FarView::IsFar() || !globalRendering->drawGround) return;
 		missLogs += 1;
+		Reassert();
 		if (missLogs > MISS_LOG_FIRST && (prev % MISS_LOG_EVERY) != 0) return;
 		const CBaseGroundDrawer* gd = readMap->GetGroundDrawer();
 		LOG_L(L_WARNING, "[TERSTACK] ground drawn without the stack program: drawFrame %d (last stack frame %d, misses %d), "
 		      "advShading %d, camera height %.0f", prev, hookFrame, missLogs, gd->UseAdvShading() ? 1 : 0,
 		      camera->GetPos().y - readMap->GetCurrAvgHeight());
+	}
+
+	// The ground drawer lost the stack program (seen when the stack installs on frame 0 while the far view is drawing):
+	// hand it the program again, so the engine's SMF shader never draws a near frame. Capped so a drawer that keeps
+	// refusing it is logged, not churned.
+	void Reassert() {
+		if (program == nullptr || reasserts >= MAX_REASSERTS) return;
+		reasserts += 1;
+		LuaMapShaderData data;
+		data.shaderIDs[0] = program->GetObjID();
+		data.shaderIDs[1] = 0;
+		data.combinedShader = false;
+		readMap->GetGroundDrawer()->SetLuaShader(&data);
+		LOG("[TERSTACK] stack program handed to the ground drawer again (%d of %d)", reasserts, MAX_REASSERTS);
 	}
 
 	void Fallback(const std::string& why) {
