@@ -13,28 +13,31 @@ namespace {
 
 constexpr float EMPTY = 0.5f;          // PLACEHOLDER: RE UI-300, empty store in eco_readout.lua
 constexpr float FULL_SHARE = 0.995f;   // PLACEHOLDER: eco_readout.lua, full work despite averaging noise
-constexpr float FULL_AT = 0.8f;        // DESIGN: Material warning threshold (brief economy-panel)
-constexpr float LOW_AT = 0.2f;         // DESIGN: Power warning threshold (brief economy-panel)
-constexpr float MATERIAL_RED = 2.0f;   // DESIGN: Material income/spending threshold (brief economy-panel)
-constexpr float POWER_RED = 0.25f;     // DESIGN: Power income/spending threshold (brief economy-panel)
-constexpr float POWER_YELLOW = 0.75f;  // DESIGN: Power income/spending threshold (brief economy-panel)
-constexpr float HYST_STORE = 0.05f;    // DESIGN: storage hysteresis (value audit UI, UI-306)
-constexpr float HYST_RATIO = 0.1f;     // DESIGN: ratio hysteresis (value audit UI, UI-306)
+// PARITY ui/game/economy.lua:339-366, 441-446: thresholds against the efficiency in whole percent; between the bands
+// the warning keeps its state.
+constexpr float FULL_AT = 0.8f;        // PARITY economy.lua:340 Material store above
+constexpr float LOW_AT = 0.2f;         // PARITY economy.lua:354 Power store below
+constexpr float MATERIAL_RED = 2.0f;   // PARITY economy.lua:341
+constexpr float MATERIAL_YELLOW = 1.0f; // PARITY economy.lua:343
+constexpr float POWER_RED = 0.25f;     // PARITY economy.lua:355
+constexpr float POWER_YELLOW = 0.75f;  // PARITY economy.lua:357
+constexpr float POWER_CLEAR = 1.0f;    // PARITY economy.lua:359
 constexpr float ETA_DEAD = 0.5f;       // DESIGN: UI-GAP-009 R3, net rate per second
 constexpr float ETA_LIMIT = 600.0f;    // DESIGN: UI-GAP-009 R4, seconds
 constexpr float STALL_SOON = 15.0f;    // DESIGN: seconds to empty (docs/design/econ-hud)
 
-Level WarningLevel(bool material, float fraction, float gross, float spend, float ratio, bool leaving) {
-	const float storeMargin = leaving ? HYST_STORE : 0.0f;
-	const float ratioMargin = leaving ? HYST_RATIO : 0.0f;
+Level WarningLevel(bool material, float fraction, float gross, float spend, Level previous) {
+	const float eff = spend == 0.0f ? gross * 100.0f : std::round(gross / spend * 100.0f);   // PARITY economy.lua:443-446
 	if (material) {
-		if (fraction > FULL_AT - storeMargin && gross > spend * (1.0f - ratioMargin))
-			return ratio > MATERIAL_RED * (1.0f - ratioMargin) ? Level::Alert : Level::Caution;
-	} else if (fraction < LOW_AT + storeMargin && spend > gross * (1.0f - ratioMargin)) {
-		if (ratio < POWER_RED * (1.0f + ratioMargin)) return Level::Alert;
-		if (ratio < POWER_YELLOW * (1.0f + ratioMargin)) return Level::Caution;
+		if (!(fraction > FULL_AT)) return Level::Clear;
+		if (eff > MATERIAL_RED) return Level::Alert;
+		if (eff > MATERIAL_YELLOW) return Level::Caution;
+		return eff < MATERIAL_YELLOW ? Level::Clear : previous;
 	}
-	return Level::Clear;
+	if (!(fraction < LOW_AT)) return Level::Clear;
+	if (eff < POWER_RED) return Level::Alert;
+	if (eff < POWER_YELLOW) return Level::Caution;
+	return eff > POWER_CLEAR ? Level::Clear : previous;
 }
 
 std::optional<std::string> Eta(float store, float capacity, float net, bool full) {
@@ -104,11 +107,7 @@ Readout Read(const Resource& in, bool material, Level previous) {
 	if (in.capacity > 0.0f) {
 		const float fraction = out.store / in.capacity;
 		out.fill = 100.0f * std::clamp(fraction, 0.0f, 1.0f);
-		out.warning = WarningLevel(material, fraction, gross, out.spend, ratio, false);
-		if (previous > out.warning) {
-			const Level relaxed = WarningLevel(material, fraction, gross, out.spend, ratio, true);
-			out.warning = std::max(out.warning, std::min(previous, relaxed));
-		}
+		out.warning = WarningLevel(material, fraction, gross, out.spend, previous);
 	}
 	const float largest = std::max(gross, out.spend);
 	if (largest > 0.0f) {
