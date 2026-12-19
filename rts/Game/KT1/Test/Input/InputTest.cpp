@@ -665,6 +665,15 @@ KT1_CASE("INPUT-ACTIONS", "the action list: the table, the build groups with the
 	KT1_CHECK(list[4].id == "silobuild" && list[4].keys.empty());
 }
 
+KT1_CASE("INPUT-ACTIONS-UNBOUND", "keys the original gives to another action come off the build keys; the rest stay") {
+	ActionParts parts;
+	parts.groups = {{"power", "l", "Power", ""}, {"factory", "o", "Factories", ""}};
+	parts.unboundKeys = {{"buildgrp_power_back", {"alt+l"}}, {"buildgrp_factory", {"o", "shift+o"}}};
+	const auto list = ActionList(parts);
+	KT1_CHECK(list.size() == 4 && list[0].keys == Specs({"l", "shift+l"}) && list[1].id == "buildgrp_power_back" && list[1].keys.empty());
+	KT1_CHECK(list[2].id == "buildgrp_factory" && list[2].keys.empty() && list[3].id == "buildgrp_factory_back" && list[3].keys == Specs({"alt+o"}));
+}
+
 KT1_CASE("INPUT-PANEL-ACTIONS", "native panel shortcuts can be assigned without displacing a data binding") {
 	ActionParts parts;
 	parts.table = {{"rename_unit", "Selection", "", "Name", {"ctrl+r"}}};

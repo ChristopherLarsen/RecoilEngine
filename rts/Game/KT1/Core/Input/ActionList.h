@@ -20,6 +20,7 @@ struct ActionParts {
 	std::vector<BuildGroup> groups;
 	std::vector<SpecialOrder> specials;
 	std::map<std::string, Specs> specialKeys;                // the special orders with a default key
+	std::map<std::string, Specs> unboundKeys;                // action -> keys taken off it: the original gives them to another action
 };
 
 inline void IncludePanelActions(ActionParts& parts) {
@@ -46,6 +47,11 @@ inline std::vector<Action> ActionList(const ActionParts& parts) {
 		if (!have.insert(s.action).second) continue;
 		const auto keys = parts.specialKeys.find(s.action);
 		out.push_back({s.action, "Special orders", s.hud ? std::string() : s.action, s.label, keys == parts.specialKeys.end() ? Specs() : keys->second});
+	}
+	for (auto& a: out) {   // PARITY (2026-12-19): a key the original binds to another action is not a build key here
+		const auto drop = parts.unboundKeys.find(a.id);
+		if (drop == parts.unboundKeys.end()) continue;
+		a.keys.erase(std::remove_if(a.keys.begin(), a.keys.end(), [&](const auto& k) { return std::find(drop->second.begin(), drop->second.end(), k) != drop->second.end(); }), a.keys.end());
 	}
 	return out;
 }
