@@ -152,12 +152,16 @@ KT1_CASE("INP-SPLIT-RALLY", "C-MIXED: a selected factory takes Move and Patrol a
 KT1_CASE("INP-FORMATION-WAYPOINT", "Q1-H1: a formation order at another unit's offset point is the grabbed marker's order too") {
 	const Queue grabbed = {{10, 1, {0, 0, 0}}, {10, 2, {100, 0, 100}}, {10, 3, {200, 0, 200}}};
 	const Queue offset = {{10, 4, {8, 0, 0}}, {10, 5, {108, 0, 100}}, {10, 6, {208, 0, 200}}};
-	KT1_CHECK(SharedWaypoint(offset, {100, 0, 100}, 10, grabbed) == std::optional<size_t>(1));
-	KT1_CHECK(SharedWaypoint(grabbed, {200, 0, 200}, 10, grabbed) == std::optional<size_t>(2));
+	KT1_CHECK(SharedWaypoint(offset, {100, 0, 100}, 10, grabbed, 1) == std::optional<size_t>(1));
+	KT1_CHECK(SharedWaypoint(grabbed, {200, 0, 200}, 10, grabbed, 2) == std::optional<size_t>(2));
 	const Queue other = {{20, 7, {8, 0, 0}}, {10, 8, {108, 0, 100}}};
-	KT1_CHECK(!SharedWaypoint(other, {100, 0, 100}, 10, grabbed));
-	KT1_CHECK(!SharedWaypoint({{10, 9, {8, 0, 0}}}, {100, 0, 100}, 10, grabbed));
-	KT1_CHECK(!SharedWaypoint(offset, {100, 0, 100}, 10, {}));
+	KT1_CHECK(!SharedWaypoint(other, {100, 0, 100}, 10, grabbed, 1));
+	KT1_CHECK(!SharedWaypoint({{10, 9, {8, 0, 0}}}, {100, 0, 100}, 10, grabbed, 1));
+	KT1_CHECK(!SharedWaypoint(offset, {100, 0, 100}, 10, {}, 1));
+	// Q1-H2: a queue visiting one point twice; the second visit's marker edits the second order
+	const Queue twice = {{10, 1, {0, 0, 0}}, {10, 2, {100, 0, 100}}, {10, 3, {0, 0, 0}}};
+	KT1_CHECK(SharedWaypoint(twice, {0, 0, 0}, 10, twice, 2) == std::optional<size_t>(2));
+	KT1_CHECK(SharedWaypoint(twice, {0, 0, 0}, 10, twice, 0) == std::optional<size_t>(0));
 }
 KT1_CASE("INPUT-ATTACK-GROUND-SPLIT", "C-ATTACK: mobile units on return fire attack-move; static or hold/ground units attack the ground") {
 	const auto [fight, ground] = GroundAttackSplit({{1, true, true}, {2, false, true}, {3, true, false}, {4, true, true}});

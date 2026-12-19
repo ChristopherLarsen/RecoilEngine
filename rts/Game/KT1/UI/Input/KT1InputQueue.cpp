@@ -47,6 +47,8 @@ struct Waypoint {
 	I::Point pos;
 	int cmd = 0;
 	std::optional<float> target;          // the order's unit or feature
+	int unit = 0;                         // the unit whose marker was grabbed, and the order's place in its queue (Q1-H2)
+	size_t index = 0;
 };
 
 class InputQueue final: public InputPanel {
@@ -343,14 +345,16 @@ private:
 		std::optional<Waypoint> best;
 		float nearest = GRAB * Scale();
 		for (const int u: OwnUnits()) {
-			for (const auto& c: QueueOf(L, u)) {
+			const auto queue = QueueOf(L, u);
+			for (size_t i = 0; i < queue.size(); ++i) {
+				const auto& c = queue[i];
 				const auto p = I::Draggable(c.id) ? PointOf(c) : std::nullopt;
 				if (!p) continue;
 				const auto at = HudSites::OnScreen(p->x, p->y, p->z);
 				const float d = std::max(std::abs(at.x - x), std::abs(at.y - y));
 				if (d > nearest || (best && d >= nearest)) continue;
 				nearest = d;
-				best = Waypoint{*p, c.id, c.params.size() == 1 ? std::optional<float>(c.params[0]) : std::nullopt};
+				best = Waypoint{*p, c.id, c.params.size() == 1 ? std::optional<float>(c.params[0]) : std::nullopt, u, i};
 			}
 		}
 		return best;
@@ -598,21 +602,15 @@ private:
 		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)});
 	}
 	// UI-T13: the shared order is removed from every own unit's queue
-	// the queue of the first own unit with the order exactly at the marker (Q1-H1)
-	I::Queue Grabbed(const Waypoint& w) const {
-		for (const int u: OwnUnits()) {
-			auto queue = QueueOf(L, u);
-			if (I::WaypointIn(queue, w.pos, w.cmd)) return queue;
-		}
-		return {};
-	}
+	// the grabbed unit's queue (Q1-H1)
+	I::Queue Grabbed(const Waypoint& w) const { return w.unit != 0 ? QueueOf(L, w.unit) : I::Queue{}; }
 	void DeleteWaypoint(const Waypoint& w) const {
 		const auto grabbed = w.target ? I::Queue{} : Grabbed(w);
 		for (const int u: OwnUnits()) {
 			const auto queue = QueueOf(L, u);
 			if (w.target) {
 				for (const auto& c: queue) if (c.id == w.cmd && c.params.size() == 1 && c.params[0] == *w.target) { Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(c.tag)}); break; }
-			} else if (const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed)) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
+			} else if (const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed, w.index)) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
 		}
 	}
 	// the shared order moves on every own unit: a point order to dest, a target order to what was hit
@@ -630,7 +628,7 @@ private:
 					break;
 				}
 			} else if (dest) {
-				const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed);
+				const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed, w.index);
 				if (!i) continue;
 				const auto& c = queue[*i];
 				Replace(u, c, *i, I::MovedParams(c, *dest));
