@@ -167,6 +167,9 @@ private:
 	int32_t lastStep = -1;
 	std::vector<std::string> availableTextures;
 	bool prepared = false, decalsOn = true, warned = false;
+	static constexpr int MAX_TERRAIN_TRIES = 60;     // DESIGN: about a minute at one try per state_every_s
+	int terrainTries = 0;
+	bool terrainPending = false;     // PlaceTerrain found an input not ready yet: ReadOptions tries again
 };
 
 } // namespace KT1::FxDecals

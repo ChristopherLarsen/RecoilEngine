@@ -183,6 +183,19 @@ void System::PlaceTerrain() {
 	const DressingWorld world{this, &System::GroundOf, &System::NormalOf, m.mapSizeX, m.mapSizeZ};
 	DressingConfig laid = config.dressing;
 	if (laid.rates.empty()) laid.rates = Engine::GameRates(laid.rate_default);     // the config's rows, else the game's
+	// Inputs that arrive later in some launches: lay nothing yet and retry from ReadOptions, so the result
+	// never depends on which frame Prepare ran on. The scale is the player's own choice and is not waited on.
+	const bool ready = in.biome > 0 && m.mapSizeX > 0.0f && m.mapSizeZ > 0.0f && !known.empty()
+		&& laid.types.size() >= static_cast<size_t>(DressingType::Count);
+	if (!ready && in.scale > 0.0f && terrainTries < MAX_TERRAIN_TRIES) {
+		++terrainTries;
+		terrainPending = true;
+		LOG("[KT1] FxDecals: terrain decals wait (try %d: biome %d, kinds %d, textures %d, map %.0fx%.0f, frame %d)",
+			terrainTries, in.biome, static_cast<int>(laid.types.size()), static_cast<int>(known.size()), m.mapSizeX,
+			m.mapSizeZ, gs != nullptr ? gs->frameNum : -1);
+		return;
+	}
+	terrainPending = false;
 	PlaceDressing(dressing, laid, in, world, out);
 	// 05-004: the decals the map's author placed (data/kt1/map_terrain.json), over the scattered ones
 	{
@@ -314,6 +327,10 @@ void System::ReadOptions(float now) {
 				PlaceTerrain();
 			}
 		}
+	}
+	if (terrainPending && decalsOn && prepared) {
+		dressing = {};
+		PlaceTerrain();
 	}
 	const bool on = Engine::DecalsOn();
 	if (on != decalsOn) {
