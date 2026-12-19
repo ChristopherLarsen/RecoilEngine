@@ -35,10 +35,10 @@ constexpr float LAUNCH_LIFE = 10.0f;      // REQ: Reference follow-up 2026-11-11
 constexpr float PICK = 120.0f;            // PLACEHOLDER: elmos: the marker key over one of my markers edits it
 constexpr float GRAB = 24.0f;             // DESIGN (2026-12-11): pixels around a marker's foot
 
-S::Rgba Colour(const std::string& kind, float alpha) {   // DESIGN: the three kinds
-	if (kind == "move") return {0.3f, 0.9f, 0.4f, alpha};      // DESIGN
-	if (kind == "attack") return {1.0f, 0.75f, 0.2f, alpha};   // DESIGN
-	return {1.0f, 0.3f, 0.2f, alpha};                          // DESIGN
+S::Rgba Colour(const std::string& kind, float alpha) {   // PARITY: ping.lua alert yellow, move blue, attack red rings and arrows
+	if (kind == "move") return {0.25f, 0.55f, 1.0f, alpha};    // PARITY: blue
+	if (kind == "attack") return {1.0f, 0.15f, 0.1f, alpha};   // PARITY: red
+	return {1.0f, 0.9f, 0.15f, alpha};                         // PARITY: alert yellow
 }
 bool Allied(int team, bool launch = false) { // UI-GAP-027-L: an observer sees no army's pings or markers
 	const int me = M::MyTeam();
