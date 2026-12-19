@@ -113,7 +113,9 @@ private:
 		if (applied == want && natural == appliedNatural) return;
 		applied = want;
 		appliedNatural = natural;
-		FarView::SetManual(want, natural);
+		// terrain-look-zoom (Codex L20363/64): the automatic max-zoom overview keeps the real ground; only a forced or
+		// player cartographic view sets the far view manual.
+		FarView::SetManual(want && !natural, false);
 		LOG("[FARVIEW] cartographic %s%s", want ? "on" : "off", forced ? " (forced)" : carto.on ? " (player)" : carto.atMax ? " (max zoom)" : "");
 	}
 	static bool Optional(const std::string& kind) {   // DESIGN (owner 2026-10-28): what the guard may skip
