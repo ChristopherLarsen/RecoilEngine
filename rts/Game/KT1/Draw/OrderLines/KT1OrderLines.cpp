@@ -466,11 +466,48 @@ private:
 			drawn += 1;
 		}
 		if (stateSet) saved.Restore();
+		DrawRallyLines(ctx);
 		if (drawn != loggedRallies) {   // proof subject (lf_proof draw): rally decals drawn, on change only
 			loggedRallies = drawn;
 			LOG("[KT1ORD] rallies %d", drawn);
 		}
 	}
+
+	// OWNER CHOICE 2026-12-19 (beyond the original, which shows only the rally orders' own marks): a white line from each
+	// selected factory through its rally points to where new units go; with Shift held, every factory of our own team.
+	// Our team only (selection and TeamUnits), so an enemy factory never shows one.
+	void DrawRallyLines(const DrawContext& ctx) {
+		const DrawView& view = ctx.view;
+		lineFacs.assign(ctx.facts.Selected().begin(), ctx.facts.Selected().end());
+		if (ctx.facts.Pointer().shift) {
+			view.TeamUnits(view.Viewer().team, units);
+			for (const int u : units) if (std::find(lineFacs.begin(), lineFacs.end(), u) == lineFacs.end()) lineFacs.push_back(u);
+		}
+		bool stateSet = false;
+		int drawn = 0;
+		for (const int u : lineFacs) {
+			if (drawn >= look.maxFactories) break;
+			UnitStatus us;
+			if (!view.Status(u, us) || us.team != view.Viewer().team) continue;
+			Orders(view, u, orders);
+			if (std::none_of(orders.begin(), orders.end(), [](const OG::RallyOrder& o) { return o.hasPoint; })) continue;
+			if (!stateSet) {
+				saved.Save();
+				glDisable(GL_DEPTH_TEST);
+				glLineWidth(2.0f);   // DESIGN: as the order lines
+				glColor4f(1.0f, 1.0f, 1.0f, 0.8f);   // DESIGN: owner: white
+				stateSet = true;
+			}
+			glBegin(GL_LINE_STRIP);
+			glVertex3f(us.pos.x, us.pos.y + 4, us.pos.z);   // DESIGN: the order lines' lift
+			for (const OG::RallyOrder& o : orders) if (o.hasPoint) glVertex3f(o.x, std::max(view.GroundHeight(o.x, o.z), 0.0f) + 4, o.z);
+			glEnd();
+			drawn += 1;
+		}
+		if (stateSet) { glLineWidth(1.0f); saved.Restore(); }
+	}
+	std::vector<int> lineFacs;
+
 
 	// the Lua's state for the decals (LuaOpenGL::ResetGLState, then DepthTest(true), DepthMask(false), PolygonOffset(-2, -2),
 	// Culling(false)); restored after
