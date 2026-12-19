@@ -282,3 +282,13 @@ KT1_CASE("CARRY-REPAIR-STALL", "pad repair when energy is short: a step is paid 
 	s.CancelRepair(7);
 	KT1_CHECK(s.repairBank.count(7) == 0);
 }
+
+KT1_CASE("CARRY-PAD-COST-CLASS", "owner 2026-12-19: pad slots by the original's size class; a code entry beats its kind, an unknown kind costs big") {
+	const std::map<std::string, float> slots{{"fight", 1}, {"gun", 1}, {"bomb", 2}, {"hbomb", 4}, {"t3-air-gun-a", 2}, {"t2-air-bomb-y", 1}};
+	KT1_CHECK(CY::PadCost(slots, "t1-air-fight-a", "fight", 5) == 1);   // 4 interceptors on a 4-slot pad
+	KT1_CHECK(CY::PadCost(slots, "t3-air-gun-a", "gun", 5) == 2);
+	KT1_CHECK(CY::PadCost(slots, "t2-air-bomb-y", "bomb", 5) == 1);
+	KT1_CHECK(CY::PadCost(slots, "t1-air-bomb-a", "bomb", 5) == 2);
+	KT1_CHECK(CY::PadCost(slots, "t3-air-hbomb-a", "hbomb", 5) == 4);
+	KT1_CHECK(CY::PadCost(slots, "t4-air-mega-z", "mega", 5) == 5);
+}

@@ -12,6 +12,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
@@ -76,6 +77,13 @@ struct Launching : LaunchRequest {
 	}
 };
 struct Note { int32_t n = 0, frame = 0; };
+// pad slots an aircraft takes: its own code's entry first (the original's TransportClass where it differs from its kind), then its kind, else `big`
+inline float PadCost(const std::map<std::string, float>& slots, const std::string& code, const std::string& kind, float big) {
+	if (const auto it = slots.find(code); it != slots.end()) return it->second;
+	const auto k = slots.find(kind);
+	return k != slots.end() ? k->second : big;
+}
+
 struct Ask { int32_t unit = 0; float rate = 0, part = 0, maxHealth = 0; };   // a repair request not yet settled
 
 constexpr size_t MOVE_KEYS = 9;             // DESIGN: the move type values an empty tank scales, in the Lua's sorted order
