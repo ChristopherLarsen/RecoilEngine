@@ -305,24 +305,37 @@ private:
 		auto q = [](LuaNumber v) { return static_cast<int>(std::floor(v / SHARE_Q)); };
 		return LegKey{id, q(x0), q(z0), q(x1), q(z1)};
 	}
-	// drops the group's legs; a leg it drew goes to another user, which is rebuilt to draw it
-	void ReleaseLegs(int gid) {
+	// takes the group off its legs' users but keeps it as the drawer, so a redraw that claims the leg again keeps it
+	// (ribbon-shared-fix: handing a leg on at every redraw passed it back and forth and left no one drawing it)
+	std::vector<LegKey> DropLegs(int gid) {
 		const auto it = gidLegs.find(gid);
-		if (it == gidLegs.end()) return;
-		for (const LegKey& k : it->second) {
-			auto u = legUsers.find(k);
-			if (u == legUsers.end()) continue;
-			u->second.erase(gid);
-			const auto o = legOwner.find(k);
-			if (o == legOwner.end() || o->second != gid) continue;
-			legOwner.erase(o);
-			if (u->second.empty()) { legUsers.erase(u); continue; }
-			const int next = *u->second.begin();
-			legOwner[k] = next;
-			const auto h = byGid.find(next);
-			if (h != byGid.end()) Queue(h->second);
-		}
+		if (it == gidLegs.end()) return {};
+		std::vector<LegKey> old = std::move(it->second);
 		gidLegs.erase(it);
+		for (const LegKey& k : old) {
+			const auto u = legUsers.find(k);
+			if (u != legUsers.end()) u->second.erase(gid);
+		}
+		return old;
+	}
+	// a leg the group drew and no longer claims goes to another user, which is rebuilt to draw it
+	void PassLegs(int gid, const std::vector<LegKey>& old) {
+		const auto mine = gidLegs.find(gid);
+		for (const LegKey& k : old) {
+			if (mine != gidLegs.end() && std::find(mine->second.begin(), mine->second.end(), k) != mine->second.end()) continue;
+			const auto u = legUsers.find(k);
+			const auto o = legOwner.find(k);
+			if (o != legOwner.end() && o->second == gid) {
+				legOwner.erase(o);
+				if (u != legUsers.end() && !u->second.empty()) {
+					const int next = *u->second.begin();
+					legOwner[k] = next;
+					const auto h = byGid.find(next);
+					if (h != byGid.end()) Queue(h->second);
+				}
+			}
+			if (u != legUsers.end() && u->second.empty()) legUsers.erase(u);
+		}
 	}
 	// true: this group draws the leg
 	bool ClaimLeg(int gid, const LegKey& k) {
@@ -541,10 +554,11 @@ private:
 	void Slot(int h, const RibbonReader& rd) {
 		FanRegister(h);
 		RGroup& g = grouper.pool[h];
-		ReleaseLegs(g.gid);
-		if (g.n == 0) { FreeSlot(g); grouper.Release(h); return; }   // a dead group: its handle may be used again
+		const std::vector<LegKey> oldLegs = DropLegs(g.gid);
+		if (g.n == 0) { PassLegs(g.gid, oldLegs); FreeSlot(g); grouper.Release(h); return; }   // a dead group: its handle may be used again
 		++waypointRevision;
 		Emit(g, rd);
+		PassLegs(g.gid, oldLegs);   // only the legs this redraw no longer has go to another group
 		const int n = static_cast<int>(tmp.size());
 		g.hasBox = !g.waypoints.empty();
 		g.box = {HUGE_VALF, HUGE_VALF, -HUGE_VALF, -HUGE_VALF};
