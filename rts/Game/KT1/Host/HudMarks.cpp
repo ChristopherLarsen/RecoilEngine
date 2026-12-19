@@ -10,6 +10,7 @@
 #include "Game/UI/KeyCodes.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaUtils.h"
+#include "Rendering/Units/SupComGhosts.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/BuildInfo.h"
@@ -49,6 +50,13 @@ std::vector<Seen> Units(lua_State* L, bool (*wanted)(int def)) {
 			teamHandler.AlliedTeams(unit->team, gu->myTeam), unit->buildProgress >= 1.0f});
 	}
 	return out;
+}
+
+bool GhostStands(lua_State* L, int id, int def) {
+	const int ally = CLuaHandle::GetHandleReadAllyTeam(L);
+	if (ally < 0) return false;
+	if (const auto* u = Unit(id); u != nullptr && !u->isDead) return u->unitDef->id == def && (u->losStatus[ally] & LOS_PREVLOS) != 0;
+	return SupComGhosts::HasDead(ally, id);
 }
 
 Size Half(int id) {

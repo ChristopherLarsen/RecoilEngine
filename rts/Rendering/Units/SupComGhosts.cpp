@@ -142,6 +142,7 @@ void SupComGhosts::SetOwned(bool owned) { luaOwned = owned; }
 void SupComGhosts::Reveal(int allyTeam, const CUnit* unit, int fromAllyTeam) { SupComGhostsAccess::Reveal(allyTeam, unit, fromAllyTeam); }
 void SupComGhosts::Hide(int allyTeam, const CUnit* unit) { SupComGhostsAccess::Hide(allyTeam, unit); }
 bool SupComGhosts::Remove(int allyTeam, int unitID) { return LuaOwned() && SupComGhostsAccess::Remove(allyTeam, unitID); }
+bool SupComGhosts::HasDead(int allyTeam, int unitID) { int index = -1; return SupComGhostsAccess::Find(SupComGhostsAccess::Data(), allyTeam, unitID, index) != nullptr; }
 bool SupComGhosts::Share(int fromAllyTeam, int toAllyTeam, int unitID) { return LuaOwned() && SupComGhostsAccess::Share(fromAllyTeam, toAllyTeam, unitID); }
 
 static int SetDeadGhostsByLua(lua_State* L)
