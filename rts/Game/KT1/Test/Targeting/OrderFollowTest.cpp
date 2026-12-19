@@ -2,6 +2,7 @@
 // KT1 Targeting: weapons that cannot hit an ordered target keep picking their own (port 06-054).
 
 #include "Game/KT1/Core/Targeting/OrderFollow.h"
+#include "Game/KT1/Core/Targeting/TargetPick.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -47,4 +48,49 @@ KT1_CASE("TGT-ORDER-FALLBACK", "06-054: under an attack order only the weapons t
 	KT1_CHECK(CanTakeGroundOrder(true, false));
 	KT1_CHECK(!CanTakeGroundOrder(false, false));                         // anti-air only: free under a ground order
 	KT1_CHECK(!CanTakeGroundOrder(true, true));
+}
+
+KT1_CASE("TGT-PICK-RELOAD", "PARITY FindBestEnemy: a weapon that cannot fire now counts the squared distance x4, unless AutoInitiate") {
+	KT1_CHECK(PickDistanceSq(100.0, true, false) == 100.0);
+	KT1_CHECK(PickDistanceSq(100.0, false, false) == 400.0);
+	KT1_CHECK(PickDistanceSq(100.0, false, true) == 100.0);
+}
+
+KT1_CASE("TGT-PICK-DISTANCE-ONLY", "PARITY FindBestEnemy: same rank, the nearer wins; armed and health play no part") {
+	Candidate best;
+	Candidate unarmedNear{7, 1, 100.0, false};   // was ranked after an armed unit
+	Candidate armedFar{3, 1, 400.0, false};
+	KT1_CHECK(BetterPick(armedFar, best));
+	KT1_CHECK(BetterPick(unarmedNear, armedFar));
+	KT1_CHECK(!BetterPick(armedFar, unarmedNear));
+	KT1_CHECK(BetterPick(Candidate{2, 1, 100.0, false}, unarmedNear));   // full tie: lower id
+	KT1_CHECK(BetterPick(Candidate{9, 2, 1.0, false}, Candidate{8, 2, 1.0, true}));   // overkill (ours) still first
+	KT1_CHECK(BetterPick(Candidate{9, 1, 900.0, false}, Candidate{8, 2, 1.0, false}));   // rank before distance
+}
+
+KT1_CASE("TGT-PICK-SEEN", "PARITY RECON_LOSEver: a better rank counts only for a unit seen with own eyes, not radar alone") {
+	const Candidate radarFirst{5, PickRank(1, false), 1.0, false};
+	const Candidate seenSecond{6, PickRank(2, true), 900.0, false};
+	KT1_CHECK(PickRank(0, true) == 0 && PickRank(0, false) == 0);
+	KT1_CHECK(BetterPick(seenSecond, radarFirst));
+	KT1_CHECK(!BetterPick(radarFirst, seenSecond));
+	KT1_CHECK(BetterPick(Candidate{4, PickRank(3, false), 1.0, false}, radarFirst));   // two blips: the nearer
+}
+
+KT1_CASE("TGT-RECHECK-SCHEDULED", "PARITY TargetCheckInterval: a lost or killed target waits for the gun's next scheduled scan") {
+	KT1_CHECK(NextScheduledScan(100, 130, 31) == 130);   // scan still ahead: kept
+	KT1_CHECK(NextScheduledScan(130, 130, 31) == 130);
+	KT1_CHECK(NextScheduledScan(140, 130, 31) == 161);   // was f (at once)
+	KT1_CHECK(NextScheduledScan(200, 130, 31) == 223);
+	struct Slot { int reg, target, misses, nextScan; bool noticing; };
+	std::vector<Slot> slots{{4, 4, 1, 90, false}};
+	ForgetRegistration(slots, 4, 100, [](const Slot& s) { return NextScheduledScan(100, s.nextScan, 31); });
+	KT1_CHECK(slots[0].target == -1 && slots[0].nextScan == 121);   // not 100
+}
+
+KT1_CASE("TGT-AUTO-INITIATE", "PARITY AutoInitiateAttackCommand: an idle aircraft's order is its gun's own pick") {
+	KT1_CHECK(AutoAttackPick(true, 12, 30) == 12);    // the gun's priority pick, not the nearest unit
+	KT1_CHECK(AutoAttackPick(true, -1, 30) == -1);    // gun has none: no order
+	KT1_CHECK(AutoAttackPick(false, -1, 30) == 30);   // stock weapon: the stock search
+	KT1_CHECK(AUTO_INITIATE_IDLE_TICKS == 2);
 }
