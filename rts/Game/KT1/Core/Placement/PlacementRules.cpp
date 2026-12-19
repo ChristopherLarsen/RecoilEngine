@@ -33,8 +33,8 @@ void Axis(double a, double b, double stride, std::vector<double>& out) {   // KT
 }
 
 bool LayerOk(const Layers& layers, float h, float minSurfaceDepth, bool hasSub, float minSubDepth) {
-	return (layers.land && h >= 0) || (layers.seaFloor && h < 0) || (layers.water && -h >= minSurfaceDepth)
-		|| (layers.sub && hasSub && -h >= minSubDepth);
+	return (layers.land && h >= 0) || (layers.seaFloor && h < 0) || (layers.water && h < 0 && -h >= minSurfaceDepth)
+		|| (layers.sub && hasSub && h < 0 && -h >= minSubDepth);
 }
 
 Rect Around(double x, double z, Half half) {   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)

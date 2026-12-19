@@ -12,6 +12,7 @@ namespace Detail {
 // place_rules Axis: the stride squares' centres, and the far edge when the size is not whole strides
 void Axis(double a, double b, double stride, std::vector<double>& out);   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 bool LayerOk(const Layers& layers, float h, float minSurfaceDepth, bool hasSub, float minSubDepth);
+inline Layers Only(bool Layers::*layer) { Layers l; l.*layer = true; return l; }
 Rect Around(double x, double z, Half half);   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 } // namespace Detail
 
@@ -35,14 +36,25 @@ Terrain TestTerrain(const Layers& layers, HeightAt&& heightAt, const Rect& rect,
 			}
 		}
 	}
+	// WATER-1 G3: one layer for the whole site, as the original narrows its layer over the skirt (faf-re STIMap.cpp
+	// func_LocationIsFree): a layer stays only while every sample suits it, so a site half on the beach and half in
+	// the water is refused even for a kind that may stand on either.
+	Layers whole = layers;
 	for (const double x: xs) {   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 		for (const double z: zs) {   // KT1 lint: allow double the Lua computes this in double (place_rules.lua)
 			const float h = heightAt(static_cast<float>(x), static_cast<float>(z));
 			lo = std::min(lo, h);
 			hi = std::max(hi, h);
-			if (!Detail::LayerOk(layers, h, minSurfaceDepth, hasSub, minSubDepth)) return Terrain::WRONG_TERRAIN;   // R6: first
+			whole.land = whole.land && Detail::LayerOk(Detail::Only(&Layers::land), h, minSurfaceDepth, hasSub, minSubDepth);
+			whole.seaFloor = whole.seaFloor && Detail::LayerOk(Detail::Only(&Layers::seaFloor), h, minSurfaceDepth, hasSub, minSubDepth);
+			whole.water = whole.water && Detail::LayerOk(Detail::Only(&Layers::water), h, minSurfaceDepth, hasSub, minSubDepth);
+			whole.sub = whole.sub && Detail::LayerOk(Detail::Only(&Layers::sub), h, minSurfaceDepth, hasSub, minSubDepth);
+			if (!(whole.land || whole.seaFloor || whole.water || whole.sub)) return Terrain::WRONG_TERRAIN;   // R6: first
 		}
 	}
+	// WATER-1 G4: a slope failure strips only the land and sea-floor layers; a floating or submerged structure
+	// ignores the seabed's slope (faf-re STIMap.cpp func_LocationIsFree, flatness test)
+	if (whole.water || whole.sub) return Terrain::OK;
 	if (hi - lo > variation) return Terrain::TOO_STEEP;
 	return Terrain::OK;
 }

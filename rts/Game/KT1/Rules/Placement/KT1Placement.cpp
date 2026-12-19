@@ -258,6 +258,7 @@ void PlacementRule::ReadDefs() {
 		f.minWaterDepth = ud->minWaterDepth;
 		f.maxWaterDepth = ud->maxWaterDepth;
 		f.buildOn = Param(*ud, "build_on");
+		f.waterDepth = Param(*ud, "min_water_depth");
 		f.maxGroundVariation = Param(*ud, "max_ground_variation");
 		f.needsPoint = Param(*ud, "eco_needs_point") == "1";
 		f.needsHydrocarbon = Param(*ud, "eco_needs_hydrocarbon") == "1";
