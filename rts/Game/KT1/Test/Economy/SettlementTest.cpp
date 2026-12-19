@@ -234,6 +234,29 @@ KT1_CASE("ECOS-OVERFLOW", "a surplus goes to allies with room in equal parts up 
 	KT1_CHECK_EQ(s.Store(3).m, 0.0f);
 }
 
+KT1_CASE("ECOS-OVERFLOW-SEQUENTIAL", "overflow is one pass: recipient i of n takes 1/(n-i) of the rest, and a capped late ally's share is lost") {
+	Settlement s;
+	s.Init(4, 1, 0);
+	s.Begin();
+	s.SetStore(0, {100, 0}, {100, 10});
+	s.SetStore(1, {0, 0}, {100, 10});
+	s.SetStore(2, {0, 0}, {100, 10});
+	s.SetStore(3, {99, 0}, {100, 10});   // room for 1 only
+	s.AddIncome(0, MASS, 30);
+	for (int team = 1; team < 4; ++team) s.AddIncome(team, ENERGY, 0);
+	std::vector<Request> list;
+	s.AddRequests(list);
+	s.Share();
+	Rules rules(s);
+	rules.pass[0] = 1;
+	DrawAll(s, 0, rules);
+	KT1_CHECK(Near(s.ArmyOf(1).received.m, 10.0f));
+	KT1_CHECK(Near(s.ArmyOf(2).received.m, 10.0f));
+	KT1_CHECK(Near(s.ArmyOf(3).received.m, 1.0f));
+	KT1_CHECK(Near(s.ArmyOf(0).given.m, 21.0f));
+	KT1_CHECK(Near(s.Store(0).m, 100.0f));
+}
+
 KT1_CASE("ECOS-ARMY-TOTALS", "count upkeep and requested work before rationing, record excess after refunds and sharing, keep peak capacity while idle") {
 	Settlement s;
 	s.Init(2, 1, 1);

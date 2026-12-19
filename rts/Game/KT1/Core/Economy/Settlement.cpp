@@ -232,8 +232,8 @@ float Settlement::ShareOfStanding(size_t index) {
 	return share;
 }
 
-// MCH-004 v4 R4: a full store's surplus goes to allies with room, split equally, each up to its free capacity; the rest is
-// wasted. Armies are taken in ascending team id, so a later one sees what it was given.
+// MCH-004 v4 R4: a full store's surplus goes to allies with room in one pass (recipient i of n takes 1/(n-i) of the rest, up to
+// its free capacity); the rest is wasted. Armies are taken in ascending team id, so a later one sees what it was given.
 void Settlement::Overflow(const OverflowRules& rules) {
 	for (int32_t team = 0; team < Teams(); ++team) {
 		Army& a = armies[static_cast<size_t>(team)];
@@ -260,18 +260,14 @@ void Settlement::Overflow(const OverflowRules& rules) {
 				const Army& w = armies[static_cast<size_t>(other)];
 				if (other != team && Of(w.after, res) < Of(w.max, res) && rules.Takes(team, other)) room.push_back(other);
 			}
-			while (surplus > SURPLUS_LEFT && !room.empty()) {
-				const float each = surplus / static_cast<float>(room.size());
-				size_t kept = 0;
-				for (const int32_t other : room) {
-					Army& w = Active(other);   // write both stores back, including any untouched balance
-					const float give = std::min(each, Of(w.max, res) - Of(w.after, res));
-					Of(w.after, res) = Of(w.after, res) + give;
-					Of(w.received, res) += give;
-					surplus = surplus - give;
-					if (Of(w.after, res) < Of(w.max, res) - SURPLUS_LEFT) room[kept++] = other;
-				}
-				room.resize(kept);
+			// PARITY (exe, CEconomy ProcessArmyEconomy): one pass in army order; recipient i of n takes 1/(n-i) of what is left,
+			// capped by its room. What a capped ally cannot take is not offered again to the others.
+			for (size_t i = 0; i < room.size() && surplus > SURPLUS_LEFT; ++i) {
+				Army& w = Active(room[i]);   // write both stores back, including any untouched balance
+				const float give = std::min(surplus / static_cast<float>(room.size() - i), Of(w.max, res) - Of(w.after, res));
+				Of(w.after, res) = Of(w.after, res) + give;
+				Of(w.received, res) += give;
+				surplus = surplus - give;
 			}
 			a.gave = true;
 			Of(a.given, res) = Of(a.after, res) - Of(a.max, res) - surplus;
