@@ -261,4 +261,13 @@ inline bool Matches(Category c, const Kind* ref, const Kind& k) {
 	return ref->def == k.def;
 }
 
+// C-ATTACK (parity: the original's SplitSelectionForAggressiveMove): an attack click on bare ground sends the mobile
+// units on return fire (our "free") to attack-move; the rest attack the ground. first: attack-move, second: ground attack
+struct Mover { int id = 0; bool mobile = false; bool free = false; };
+inline std::pair<Units, Units> GroundAttackSplit(const std::vector<Mover>& units) {
+	std::pair<Units, Units> out;
+	for (const auto& u: units) (u.mobile && u.free ? out.first : out.second).push_back(u.id);
+	return out;
+}
+
 } // namespace KT1::Core::Input
