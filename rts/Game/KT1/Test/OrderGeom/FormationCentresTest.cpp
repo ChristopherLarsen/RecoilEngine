@@ -78,7 +78,7 @@ KT1_CASE("RIBBON-FORM-ROUTE", "UI-153 R27: the per-unit route steps ahead of a c
 }
 
 KT1_CASE("RIBBON-FORM-PATROL", "UI-153 R27: a formation patrol's members, each at its own point of the loop, make one group; another loop stays apart") {
-	const auto loop = [](int unit, LuaNumber x, int turn, LuaNumber shift) {
+	const auto loop = [&](int unit, LuaNumber x, int turn, LuaNumber shift) {
 		const LuaNumber pts[3][2] = {{1000, 3000}, {1600, 3000}, {2000 + shift, 3000}};
 		REntry e;
 		e.unit = unit; e.x = x; e.z = 3000;
