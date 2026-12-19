@@ -60,6 +60,7 @@ constexpr int FONT_OPTIONS_PIXELS = FONT_NEAREST | FONT_CENTER | FONT_OUTLINE;
 constexpr float OUTLINE_GREY = 0.15f;      // DESIGN (stock): gl.Text's dark outline colour
 constexpr float OUTLINE_ALPHA = 0.8f;      // DESIGN (stock)
 constexpr float HALF = 0.5f;               // DESIGN (stock CalcViewPortCoordinates): clip space to view px
+constexpr float BAR_CLEAR = 2.0f;          // DESIGN (owner 2026-12-19): elmos between the model's drawn sphere and the bar
 
 CB::BarState state;
 Core::UnitBars::BarOptions options;     // set by the HudBars panel; defaults: no HUD
@@ -360,7 +361,16 @@ private:
 			// PARITY:BAR-SIZE the drawn position dropped by (def offset + ui offset) along the camera's up axis, then
 			// projected; the size is world units at that depth
 			if (d != nullptr) { u.barSize = d->size; u.barHeight = d->height; }
-			const float drop = ((d != nullptr) ? d->offset : 0.0f) + config.offset;
+			float drop = ((d != nullptr) ? d->offset : 0.0f) + config.offset;
+			// DESIGN (owner 2026-12-19, over PARITY:BAR-SIZE): a bar never covers its unit. It drops at least to just under
+			// the model's drawn bounding sphere (seen along the view), so the bar's top edge clears the model.
+			UnitView shape;
+			if (view.Unit(id, shape)) {
+				const float3 mid = st.drawPos + (shape.drawMidPos - shape.drawPos);
+				const float half = HALF * ((d != nullptr && d->height > 0.0f) ? d->height : config.height);
+				const float under = shape.drawRadius + half + BAR_CLEAR - (mid - st.drawPos).dot(cam.up);
+				drop = std::max(drop, under);
+			}
 			const float3 at = st.drawPos - cam.up * drop;
 			Project(cam, at, u.screen);
 			float side[3];
