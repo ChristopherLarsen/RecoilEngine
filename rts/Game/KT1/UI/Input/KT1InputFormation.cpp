@@ -148,6 +148,7 @@ protected:
 			{"action", "move_hard", "hard"},
 			{"api", "hudFormation.AltFight", "altfight"},
 			{"api", "hudFormation.AtPoint", "atpoint"},
+			{"api", "hudFormation.FightAt", "fightat"},
 			{"api", "hudFormation.CycleShape", "shape"},
 			{"api", "hudFormation.Shape", "pick"},
 			{"api", "hudFormation.Dragging", "dragging"},
@@ -205,6 +206,7 @@ protected:
 		else if (name == "shape") CycleShape();
 		else if (name == "hard") ToggleHard();
 		else if (name == "atpoint") AtPoint();
+		else if (name == "fightat") FightAt();
 		else if (name == "ping") Ping(ArgString(0));
 		return 0;
 	}
@@ -356,6 +358,13 @@ private:
 		const bool shift = (static_cast<int>(ArgNumber(OPTIONS)) & Input::SHIFT) != 0;
 		// 03-033/03-040: a drag on the overview map is the main view's drag (press-to-release facing, travel)
 		Give(Decide(Listed(UNITS), p, to, Input::MOVE, true), p, shift);
+	}
+
+	void FightAt() {                       // the Attack order's ground click for a group: (x, y, z, options, units...)
+		constexpr int OPTIONS = 3, UNITS = 4;               // DESIGN: argument places
+		const I::Point p{ArgNumber(0), ArgNumber(1), ArgNumber(2)};             // DESIGN: argument places
+		const bool shift = (static_cast<int>(ArgNumber(OPTIONS)) & Input::SHIFT) != 0;
+		Give(Decide(Listed(UNITS), p, std::nullopt, Input::FIGHT, false), p, shift);   // C-ATTACK: one formation attack-move
 	}
 
 	// a selection of factories only: a right click on the ground is their rally order (ORD-010 R7)

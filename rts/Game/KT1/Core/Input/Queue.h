@@ -132,15 +132,17 @@ inline std::optional<size_t> WaypointIn(const Queue& queue, const Point& pos, st
 			queue[i].params.size() >= QueueDetail::PLACE && SamePlace(queue[i].params, pos)) return i;
 	return std::nullopt;
 }
-// Q1-H1 parity: the original removes a group order by its shared command id, so a unit given the same formation order
-// at its own offset point loses it too. A unit with no order at pos takes the order at the grabbed unit's place when
-// both queues hold the same commands up to and including it.
-inline std::optional<size_t> SharedWaypoint(const Queue& queue, const Point& pos, int command, const Queue& grabbed) {
-	if (const auto i = WaypointIn(queue, pos, command)) return i;
-	const auto g = WaypointIn(grabbed, pos, command);
-	if (!g || queue.size() <= *g) return std::nullopt;
-	for (size_t k = 0; k <= *g; ++k) if (queue[k].id != grabbed[k].id) return std::nullopt;
-	return g;
+// Q1-H1, Q1-H2 parity: the original edits a group order by its shared command id, so every unit given the same order
+// loses it, wherever its own offset point is, and only that order even when the queue visits the point twice. Ours:
+// the order at the grabbed marker's place (index in the grabbed unit's queue) when this queue holds the same commands
+// up to and including it; else the first order of that command at pos.
+inline std::optional<size_t> SharedWaypoint(const Queue& queue, const Point& pos, int command, const Queue& grabbed, size_t index) {
+	if (index < grabbed.size() && grabbed[index].id == command && index < queue.size()) {
+		bool same = true;
+		for (size_t k = 0; k <= index && same; ++k) same = queue[k].id == grabbed[k].id;
+		if (same) return index;
+	}
+	return WaypointIn(queue, pos, command);
 }
 // A command of the same type elsewhere in the queue does not mean this
 // unit already shares the dragged marker.

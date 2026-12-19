@@ -47,6 +47,8 @@ struct Waypoint {
 	I::Point pos;
 	int cmd = 0;
 	std::optional<float> target;          // the order's unit or feature
+	int unit = 0;                         // the unit whose marker was grabbed, and the order's place in its queue (Q1-H2)
+	size_t index = 0;
 };
 
 class InputQueue final: public InputPanel {
@@ -343,14 +345,16 @@ private:
 		std::optional<Waypoint> best;
 		float nearest = GRAB * Scale();
 		for (const int u: OwnUnits()) {
-			for (const auto& c: QueueOf(L, u)) {
+			const auto queue = QueueOf(L, u);
+			for (size_t i = 0; i < queue.size(); ++i) {
+				const auto& c = queue[i];
 				const auto p = I::Draggable(c.id) ? PointOf(c) : std::nullopt;
 				if (!p) continue;
 				const auto at = HudSites::OnScreen(p->x, p->y, p->z);
 				const float d = std::max(std::abs(at.x - x), std::abs(at.y - y));
 				if (d > nearest || (best && d >= nearest)) continue;
 				nearest = d;
-				best = Waypoint{*p, c.id, c.params.size() == 1 ? std::optional<float>(c.params[0]) : std::nullopt};
+				best = Waypoint{*p, c.id, c.params.size() == 1 ? std::optional<float>(c.params[0]) : std::nullopt, u, i};
 			}
 		}
 		return best;
@@ -598,21 +602,15 @@ private:
 		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)});
 	}
 	// UI-T13: the shared order is removed from every own unit's queue
-	// the queue of the first own unit with the order exactly at the marker (Q1-H1)
-	I::Queue Grabbed(const Waypoint& w) const {
-		for (const int u: OwnUnits()) {
-			auto queue = QueueOf(L, u);
-			if (I::WaypointIn(queue, w.pos, w.cmd)) return queue;
-		}
-		return {};
-	}
+	// the grabbed unit's queue (Q1-H1)
+	I::Queue Grabbed(const Waypoint& w) const { return w.unit != 0 ? QueueOf(L, w.unit) : I::Queue{}; }
 	void DeleteWaypoint(const Waypoint& w) const {
 		const auto grabbed = w.target ? I::Queue{} : Grabbed(w);
 		for (const int u: OwnUnits()) {
 			const auto queue = QueueOf(L, u);
 			if (w.target) {
 				for (const auto& c: queue) if (c.id == w.cmd && c.params.size() == 1 && c.params[0] == *w.target) { Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(c.tag)}); break; }
-			} else if (const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed)) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
+			} else if (const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed, w.index)) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
 		}
 	}
 	// the shared order moves on every own unit: a point order to dest, a target order to what was hit
@@ -630,7 +628,7 @@ private:
 					break;
 				}
 			} else if (dest) {
-				const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed);
+				const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed, w.index);
 				if (!i) continue;
 				const auto& c = queue[*i];
 				Replace(u, c, *i, I::MovedParams(c, *dest));
@@ -640,7 +638,7 @@ private:
 
 	// UIA-026: the enemies in sight in the circle, nearest the centre first; none: the centre as a ground attack, then
 	// (11-001, parity) one more ground attack per unit spread over the circle, each given to every unit
-	int Attack(const std::vector<int>& units, const I::Point& c, std::optional<float> radius, bool append) const {
+	int Attack(const std::vector<int>& units, const I::Point& c, std::optional<float> radius, bool append) {
 		std::vector<std::pair<float, int>> targets;
 		if (radius) for (const int u: Input::EnemiesNear(L, c.x, c.z, *radius)) {
 			const auto at = Input::SightOf(u).los ? HudSites::Place(L, u) : std::nullopt;
@@ -655,7 +653,12 @@ private:
 				movers.push_back({u, d != nullptr && d->canMove, M::String(U::Param(L, u, "fire_state")) == "free"});
 			}
 			const auto [fight, ground] = I::GroundAttackSplit(movers);
-			if (!fight.empty()) Input::Give(L, fight, Input::FIGHT, {c.x, c.y, c.z}, shift);
+			// C-ATTACK: as the original's one aggressive move with the formation's lanes, a group's fight goes through the formation
+			if (fight.size() > 1) {
+				std::vector<HudKit::Value> args{c.x, c.y, c.z, static_cast<float>(shift)};
+				for (const int u: fight) args.emplace_back(static_cast<float>(u));
+				Call("WG.hudFormation.FightAt", args);
+			} else if (!fight.empty()) Input::Give(L, fight, Input::FIGHT, {c.x, c.y, c.z}, shift);
 			if (!ground.empty()) Input::Give(L, ground, Input::ATTACK, {c.x, c.y, c.z}, shift);
 		} else if (targets.empty()) {
 			Input::Give(L, units, Input::ATTACK, {c.x, c.y, c.z}, shift);
@@ -665,7 +668,7 @@ private:
 		for (size_t i = 0; i < targets.size(); ++i) Input::Give(L, units, Input::ATTACK, {static_cast<float>(targets[i].second)}, i > 0 ? Input::SHIFT : shift);
 		return static_cast<int>(targets.size());
 	}
-	int Area() const {                     // checks: (units..., then x, y, z, radius or nil, append) as the driver spreads them
+	int Area() {                     // checks: (units..., then x, y, z, radius or nil, append) as the driver spreads them
 		constexpr int TAIL = 5;            // DESIGN: the arguments after the units
 		const int units = Args() - TAIL;
 		if (units < 0) return 0;
