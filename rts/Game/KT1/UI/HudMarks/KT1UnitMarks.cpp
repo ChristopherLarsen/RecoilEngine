@@ -362,10 +362,12 @@ private:
 	}
 
 	// ---- corner brackets
-	float Ground(float x, float z) const { return U::Height(x, z) + look.lift; }
-	std::optional<Bracket> Set(int unit, const Rgb& colour) const {
+	float base = 0.0f;   // the unit being bracketed: see HudMarks::ReticleFloor
+	float Ground(float x, float z) const { return std::max(U::Height(x, z), base) + look.lift; }
+	std::optional<Bracket> Set(int unit, const Rgb& colour) {
 		const auto at = HudMarks::BracketPlace(L, unit);
 		if (!at) return std::nullopt;
+		base = HudMarks::ReticleFloor(L, unit);
 		const float size = HudMarks::SelectionSize(unit);
 		const float h = (size > 0.0f ? look.scale * size : look.fallback * HudMarks::Radius(unit)) * C::HALF;   // R4
 		const float arm = 2.0f * h * ARM;   // DESIGN

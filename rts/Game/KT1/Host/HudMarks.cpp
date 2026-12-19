@@ -2,6 +2,8 @@
 
 #include "HudMarks.h"
 #include "HudMatchReads.h"
+
+#include <limits>
 #include "Fakes.h"
 
 #include "Game/Camera.h"
@@ -12,6 +14,7 @@
 #include "Lua/LuaUtils.h"
 #include "Rendering/Units/SupComGhosts.h"
 #include "Map/ReadMap.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/BuildInfo.h"
 #include "Sim/Units/Unit.h"
@@ -76,6 +79,14 @@ std::optional<HudUnits::Spot> BracketPlace(lua_State* L, int id) {
 	if (!unit) return std::nullopt;
 	const auto& p = unit->drawPos;
 	return HudUnits::Spot{p.x, p.y, p.z};
+}
+float ReticleFloor(lua_State* L, int id) {
+	const auto* unit = BracketUnit(L, id);
+	if (!unit) return -std::numeric_limits<float>::infinity();
+	const float bottom = unit->drawPos.y + (unit->model != nullptr ? unit->model->mins.y : 0.0f);
+	// DESIGN (owner 2026-12-19): ships and other floaters mark the waterline, never the sea floor under them
+	const bool afloat = !unit->IsUnderWater() && (unit->unitDef->floatOnWater || unit->IsInWater());
+	return afloat ? std::max(bottom, 0.0f) : bottom;
 }
 float PixelWidth(const HudUnits::Spot& at) {
 	return std::max(0.0f, camera->ProjectedDistance(float3(at.x, at.y, at.z)) * camera->GetLPPScale());

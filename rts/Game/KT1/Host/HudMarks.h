@@ -18,6 +18,7 @@ Size Half(int def);                                      // half the footprint, 
 enum class Relation { None, Own, Allied, Enemy, Neutral };
 Relation RelationOf(lua_State* L, int unit);             // None: not seen
 std::optional<HudUnits::Spot> BracketPlace(lua_State* L, int unit);   // interpolated model, never a radar position
+float ReticleFloor(lua_State* L, int unit);             // lowest height a selection mark may sit at: model bottom, waterline when afloat; -inf: none
 float PixelWidth(const HudUnits::Spot& at);              // world units per screen pixel at this depth
 bool OnScreen(lua_State* L, int unit, float radius);     // Spring.IsUnitVisible(unit, radius, false)
 float SelectionSize(int unit);                           // the selection volume's longer ground side, 0: none
