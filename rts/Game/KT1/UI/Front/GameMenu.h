@@ -41,7 +41,8 @@ private:
 	void ShowPage(const std::string& name);
 	void AskFirst(const char* title, const char* text, const char* yes, bool plain, const Fn& go);
 	void EndGame(bool replay);
-	void Results();
+	void Results(bool final = false);
+	void Leave();                       // to the main menu, or to the desktop when there is no menu
 	void Rematch();
 	void ReturnToMenu();
 	void Info();
@@ -57,6 +58,7 @@ private:
 	bool menuReturn = false;            // it was opened from the menu: Back reopens it
 	bool wantOptions = false;
 	bool ended = false;
+	bool finalResults = false;          // the score screen is the match's last page: leaving it leaves the match
 	std::string outcome = "unknown";
 	std::vector<int> winners;
 };
