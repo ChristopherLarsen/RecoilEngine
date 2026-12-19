@@ -754,3 +754,10 @@ KT1_CASE("ORD-R16-UNQUEUED-AND-SOLO", "an unqueued patrol starts at the unit; a 
 	KT1_CHECK(PatrolStartPoint(true, true, false, true, {1300, 0, 1000}, unit).x == 1300);
 	KT1_CHECK(PatrolStartPoint(false, true, false, true, {1300, 0, 1000}, unit).x == 1024);
 }
+
+KT1_CASE("ORD-DS16-GROUP-PATROL-START", "DS-000016: a Shift group patrol with one member patrolling gives no member a start") {
+	KT1_CHECK(!GroupPatrolAddsStart(true, true, false));   // idle C mixed with patrolling A/B: only Q
+	KT1_CHECK(!GroupPatrolAddsStart(true, true, true));    // A/B themselves
+	KT1_CHECK(GroupPatrolAddsStart(true, false, false));   // fresh group: shared start then Q
+	KT1_CHECK(GroupPatrolAddsStart(false, true, true));    // unshifted replaces the queue: start then Q
+}
