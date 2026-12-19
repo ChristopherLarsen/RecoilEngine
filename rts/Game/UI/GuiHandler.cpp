@@ -36,6 +36,7 @@
 #include "Rendering/Textures/Bitmap.h"
 #include "Rendering/Textures/NamedTextures.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -2139,6 +2140,24 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 
 				if (dist2 > (camera->GetFarPlaneDist() * 1.4f - 300) && (commands[tempInCommand].type != CMDTYPE_ICON_UNIT_FEATURE_OR_AREA))
 					return defaultRet;
+
+				// KT1 ORD-RECLAIM-CLICK: a thin prop (a tree) is easy to miss with the exact ray, and a miss became a
+				// zero-radius ground reclaim that reclaims nothing. The original picks a prop under the cursor by its
+				// footprint, so on a ground hit take the nearest visible reclaimable feature whose footprint covers it.
+				if (feature == nullptr && unit == nullptr && c.GetID() == CMD_RECLAIM && commands[tempInCommand].type == CMDTYPE_ICON_UNIT_FEATURE_OR_AREA && dist2 > 0.0f) {
+					const float3 at = cameraPos + mouseDir * dist2;
+					constexpr float PROP_PICK_MIN = 12.0f;   // PLACEHOLDER: elmos, smallest prop pick radius
+					QuadFieldQuery qfq;
+					quadField.GetFeaturesExact(qfq, at, 64.0f, false);
+					float best = 1e30f;
+					for (const CFeature* f: *qfq.features) {
+						if (f->noSelect || !f->def->reclaimable) continue;
+						if (!SupComLocalView::OrderFullView() && !f->IsInLosForAllyTeam(gu->myAllyTeam)) continue;
+						const float r = std::max(PROP_PICK_MIN, f->radius);
+						const float d2 = f->pos.SqDistance2D(at);
+						if (d2 <= r * r && d2 < best) { best = d2; feature = f; }
+					}
+				}
 
 				if (feature && commands[tempInCommand].type == CMDTYPE_ICON_UNIT_FEATURE_OR_AREA) { // clicked on feature
 					c.PushParam(unitHandler.MaxUnits() + feature->id);
