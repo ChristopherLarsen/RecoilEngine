@@ -414,8 +414,8 @@ public:
 		ShieldsApi::FollowUp(weaponDef, pos, radius, amount, attacker);
 	}
 	// REQ VET-001 R1
-	void CreditKill(int32_t attacker, float mass) override {
-		Veterancy::Credit(attacker, mass);
+	void CreditKill(int32_t victim, int32_t team, int32_t attacker, float mass) override {
+		Veterancy::PayKill(victim, team, attacker, mass);   // DS-000021: shared by damage dealt, as VeterancyDispersal
 	}
 	void CrashTrail(int32_t unit) override { Fx::Crash(unit); }
 	void CrashBurst(const float (&pos)[3]) override {

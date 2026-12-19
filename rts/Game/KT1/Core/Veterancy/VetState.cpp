@@ -360,6 +360,10 @@ void CreditCargo(VetState& s, const VetContext& cx, int32_t t, int32_t team, int
 	for (float m : shares) Pay(s, cx, t, team, attacker, m, world);
 }
 
+void PayKill(VetState& s, const VetContext& cx, int32_t victim, int32_t team, int32_t attacker, float mass, VetWorld& world) {
+	Pay(s, cx, victim, team, attacker, mass, world);
+}
+
 void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int32_t step, VetWorld& world) {
 	const int32_t u = e.unit;
 	const bool enemyKill = e.attacker != NONE && e.attacker != u && e.attackerTeam != NONE && !world.Allied(e.team, e.attackerTeam);
