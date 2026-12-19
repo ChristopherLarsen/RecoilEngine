@@ -163,7 +163,15 @@ const CCommandQueue* CurrentQueue(const CUnit* u) {
 
 // the work lane a builder is on (port 23-001): build or repair is the build lane, reclaim and capture their own;
 // a target out of reach is no work, as the build loop always asked
+uint8_t BeamOnWork(const CUnit* u);
+
+// DS-000017: a paused unit (front CMD_WAIT on its own queue, also a factory's) is off the build lane
 uint8_t BeamOn(const CUnit* u) {
+	const bool paused = u->commandAI != nullptr && !u->commandAI->commandQue.empty() && u->commandAI->commandQue.front().GetID() == CMD_WAIT;
+	return Cue::PausedWork(BeamOnWork(u), paused);
+}
+
+uint8_t BeamOnWork(const CUnit* u) {
 	const CBuilder* builder = dynamic_cast<const CBuilder*>(u);
 	if (builder != nullptr && builder->curBuild != nullptr) return Cue::LANE_BUILD;
 	const CFactory* factory = dynamic_cast<const CFactory*>(u);
