@@ -16,6 +16,8 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <map>
+#include <tuple>
 #include <optional>
 #include <set>
 #include <string>
@@ -292,6 +294,43 @@ private:
 	std::deque<int> dirtyList, pending;
 	FanUsers fanUsers;
 	std::unordered_map<int, int> byGid;   // fan id -> group handle (live groups)
+	// ORD shared legs (owner 2026-12-19, the original's shared command graph): a leg between two waypoints is drawn once
+	// for every group whose queue has it; each group draws only its own line to its first waypoint
+	using LegKey = std::tuple<int, int, int, int, int>;   // order id, the two ends in SHARE_Q cells
+	std::map<LegKey, std::set<int>> legUsers;              // leg -> the fan ids whose queues have it
+	std::map<LegKey, int> legOwner;                        // leg -> the fan id that draws it
+	std::unordered_map<int, std::vector<LegKey>> gidLegs;  // fan id -> its keyed legs
+	static constexpr LuaNumber SHARE_Q = 8;                // DESIGN: elmos a cell; ends nearer than this are one waypoint
+	LegKey KeyOfLeg(int id, LuaNumber x0, LuaNumber z0, LuaNumber x1, LuaNumber z1) const {
+		auto q = [](LuaNumber v) { return static_cast<int>(std::floor(v / SHARE_Q)); };
+		return LegKey{id, q(x0), q(z0), q(x1), q(z1)};
+	}
+	// drops the group's legs; a leg it drew goes to another user, which is rebuilt to draw it
+	void ReleaseLegs(int gid) {
+		const auto it = gidLegs.find(gid);
+		if (it == gidLegs.end()) return;
+		for (const LegKey& k : it->second) {
+			auto u = legUsers.find(k);
+			if (u == legUsers.end()) continue;
+			u->second.erase(gid);
+			const auto o = legOwner.find(k);
+			if (o == legOwner.end() || o->second != gid) continue;
+			legOwner.erase(o);
+			if (u->second.empty()) { legUsers.erase(u); continue; }
+			const int next = *u->second.begin();
+			legOwner[k] = next;
+			const auto h = byGid.find(next);
+			if (h != byGid.end()) Queue(h->second);
+		}
+		gidLegs.erase(it);
+	}
+	// true: this group draws the leg
+	bool ClaimLeg(int gid, const LegKey& k) {
+		legUsers[k].insert(gid);
+		gidLegs[gid].push_back(k);
+		const auto o = legOwner.emplace(k, gid).first;
+		return o->second == gid;
+	}
 	int nextGid = 0;
 	int curMaxCmds = 24;
 	int hoverAt = 0, hoverKey = 0, hoverLeg = 0;
@@ -369,6 +408,7 @@ private:
 		grouper.Clear();
 		inSet.clear(); dirty.clear(); dirtyList.clear(); pending.clear(); pendingSet.clear();
 		fanUsers.clear(); byGid.clear();
+		legUsers.clear(); legOwner.clear(); gidLegs.clear();
 		curMaxCmds = LegsPerUnit(static_cast<int>(units.size()), look);
 		slots.Reset();
 		Clear(0, high);
@@ -501,6 +541,7 @@ private:
 	void Slot(int h, const RibbonReader& rd) {
 		FanRegister(h);
 		RGroup& g = grouper.pool[h];
+		ReleaseLegs(g.gid);
 		if (g.n == 0) { FreeSlot(g); grouper.Release(h); return; }   // a dead group: its handle may be used again
 		++waypointRevision;
 		Emit(g, rd);
@@ -612,7 +653,8 @@ private:
 		LuaNumber prevOff = 0;
 		for (size_t i = 0; i < g.legs.size(); ++i) {
 			const RLeg& leg = g.legs[i];
-			const LuaNumber off = FanLane(fanUsers, FanCellOf(leg.x, leg.z, look), g.gid) * look.fanGap * w;
+			// shared legs: one line per leg, so no fan lane past the first waypoint
+			const LuaNumber off = 0;   // was FanLane(...): lanes split one shared order into parallel lines
 			if (off != 0 || prevOff != 0) legPts[i] = FanOffset(legPts[i], i > 0 ? prevOff : 0, off, pw);
 			prevOff = off;
 		}
@@ -620,6 +662,10 @@ private:
 		for (size_t i = 0; i < g.legs.size(); ++i) {
 			const RLeg& leg = g.legs[i];
 			const int li = static_cast<int>(i) + 1;
+			if (i > 0 && !leg.build && !ClaimLeg(g.gid, KeyOfLeg(leg.id, g.legs[i - 1].x, g.legs[i - 1].z, leg.x, leg.z))) {
+				if (!leg.closing) g.waypoints.push_back({leg.x, leg.z, li, leg.id});   // another group draws it: still hoverable
+				continue;
+			}
 			std::vector<FPt> f = Follow(legPts[i], H, u, look.lift, look, pw);
 			LuaNumber wl = w;
 			if (i == 0 && lead.hasAir) { f = AirFirstLeg(f, lead.air, look); wl = w * look.airFirstW; }
