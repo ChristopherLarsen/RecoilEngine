@@ -370,6 +370,16 @@ KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list,
 	k.deposit = DepositKind::MASS;
 	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, no, bx, bz) == Reason::NO_DEPOSIT);
 	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, flat, none, yes, bx, bz) == Reason::NONE);
+	Kind skirted = k;                                       // PARITY:FLATTEN-4: CheckSite refuses on the ring alone
+	skirted.deposit = DepositKind::NONE;
+	skirted.variation = 1;
+	skirted.skirtX = skirted.skirtZ = 32;
+	auto lip = [](float x, float) { return x > 220 ? 30.0f : 10.0f; };   // flat skirt, steep ring at x 224
+	KT1_CHECK(CheckSite(skirted, 200, 200, 0, true, v, flat, none, no, bx, bz) == Reason::NONE);
+	KT1_CHECK(CheckSite(skirted, 200, 200, 0, true, v, lip, none, no, bx, bz) == Reason::TOO_STEEP);
+	skirted.layers.water = true;                            // a floating site over a sloped seabed is not refused
+	auto seabed = [](float x, float) { return x > 220 ? -30.0f : -10.0f; };
+	KT1_CHECK(CheckSite(skirted, 200, 200, 0, true, v, seabed, none, no, bx, bz) != Reason::TOO_STEEP);
 	Kind mobile;
 	KT1_CHECK(CheckSite(mobile, -5, -5, 0, false, v, sea, taken, no, bx, bz) == Reason::NONE);    // not a structure: never refused
 	KT1_CHECK(std::string(ReasonText(Reason::OVERLAPS)) == "overlaps structure");
