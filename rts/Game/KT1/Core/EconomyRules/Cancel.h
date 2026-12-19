@@ -34,6 +34,12 @@ struct DefInput {
 };
 
 // handed in by the stub when the gadget loads
+// PARITY:MOVE-ATK-5: the original takes 5 for Shift or Ctrl, and 5 for both (no product); none takes 1
+constexpr int Take(bool shift, bool ctrl, int takeShift, int takeCtrl) {
+	if (shift && ctrl) return takeShift > takeCtrl ? takeShift : takeCtrl;
+	return shift ? takeShift : (ctrl ? takeCtrl : 1);
+}
+
 struct Settings {
 	float decayPerSecond = 0;        // handed in: progress an abandoned site loses
 	float decaySteps = 0;            // handed in: the steps one pass's loss stands for (correction note C-ECO-R8)

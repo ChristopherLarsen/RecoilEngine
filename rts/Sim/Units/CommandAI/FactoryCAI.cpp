@@ -148,11 +148,8 @@ CFactoryCAI::CFactoryCAI(CUnit* owner): CCommandAI(owner)
 
 static constexpr int GetCountMultiplierFromOptions(int opts)
 {
-	// The choice of keys and their associated multipliers are from OTA.
-	int ret = 1;
-	if (opts &   SHIFT_KEY) ret *=  5;
-	if (opts & CONTROL_KEY) ret *= 20;
-	return ret;
+	// KT1 PARITY:MOVE-ATK-5: Shift or Ctrl adds or removes 5, both together 5 (was OTA's 5, 20 and 100)
+	return KT1::Core::EconomyRules::Cancel::Take((opts & SHIFT_KEY) != 0, (opts & CONTROL_KEY) != 0, 5, 5);
 }
 
 void CFactoryCAI::BuildeeChangeCheck()
