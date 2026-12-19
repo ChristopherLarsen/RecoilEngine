@@ -186,10 +186,6 @@ bool SpotSeen(float x, float y, float z) {
 	return observer == -1 || (observer >= 0 && losHandler != nullptr && losHandler->InLos(float3(x, y, z), observer));
 }
 
-// the frame rate guard's session state: while it limits, KardashevDecalScale holds its temporary 0, not the player's
-bool GuardLimiting() { return configHandler != nullptr && configHandler->IsSet("KardashevFxGuardLimiting")
-		&& configHandler->GetString("KardashevFxGuardLimiting") == "1"; }
-
 bool DecalsOn() { return configHandler == nullptr || !configHandler->IsSet("GroundDecals") || configHandler->GetInt("GroundDecals") != 0; }
 
 void SetTreads(int32_t unit, bool on) {

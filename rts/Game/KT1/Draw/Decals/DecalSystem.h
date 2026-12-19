@@ -64,7 +64,6 @@ std::string MapBiome(const std::string& fallback = {}); // authored biome in the
 // the decal rates of gamedata/render_values.lua (RateRows); empty: the game ships none
 std::vector<RateRow> GameRates(float fallback);
 bool MapNumber(const std::string& key, float& value);   // a number of the map's mapinfo.lua; false: none
-bool GuardLimiting();                               // KardashevFxGuardLimiting "1": the decal scale is the guard's
 bool DecalsOn();                                    // engine config GroundDecals
 bool SpotSeen(float x, float y, float z);           // in the viewer's sight (a full-view spectator sees all)
 int Observer();                                      // -1 full view, -2 no valid observer
@@ -168,7 +167,6 @@ private:
 	int32_t lastStep = -1;
 	std::vector<std::string> availableTextures;
 	bool prepared = false, decalsOn = true, warned = false;
-	bool terrainPending = false;     // the guard was limiting when the terrain decals were due: laid once it clears
 };
 
 } // namespace KT1::FxDecals
