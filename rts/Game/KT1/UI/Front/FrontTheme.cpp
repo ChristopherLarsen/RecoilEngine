@@ -69,31 +69,22 @@ std::string Theme::Drop(Pane& pane, const std::string& id, DropSpec spec) {
 	};
 	pane.On(id + "-dn", [step] { step(-1); });
 	pane.On(id + "-up", [step] { step(1); });
-	// Owner bug 2026-12-19: opening or closing a list must not re-lay-out the screen. The list is an overlay in
-	// th-layer, so only the control's class and the layer change here; no Render.
 	pane.On(id + "-open", [this, id] {
 		const auto d = drops.find(id);
 		if (d == drops.end()) return;
-		const bool close = menu == id;
-		CloseList();
-		if (close) return;
-		menu = id;
-		marked = 1;
+		if (menu == id) menu.clear();
+		else {
+			menu = id;
+			marked = 1;
+		}
 		for (size_t k = 0; k < d->second.values.size(); ++k) if (d->second.values[k] == d->second.cur) marked = static_cast<int>(k) + 1;
-		if (auto* f = focus.empty() ? nullptr : host.El(focus)) f->SetClass("kf", false);
 		focus = id;
-		if (auto* e = host.El(id)) { e->SetClass("open", true); e->SetClass("kf", true); }
-		pending = true;   // placed after layout by the per-frame update
-		placed.clear();
+		Render();
 	});
-	const bool arrows = spec.arrows;
 	drops[id] = std::move(spec);
-	// Owner bug 2026-12-19: no step arrows where the spec says so (Options); the value fills the control.
-	const std::string arr = arrows ? "<div class=\"arr\" id=\"" + id + "-dn\">&lt;</div><div class=\"arr r\" id=\"" + id + "-up\">&gt;</div>" : "";
-	const std::string valStyle = arrows ? "" : " style=\"margin-left: 0dp; margin-right: 0dp; padding-right: 30dp;\"";
-	const std::string chevStyle = arrows ? "" : " style=\"right: 12dp;\"";
-	return std::string("<div class=\"th-drop") + (menu == id ? " open" : "") + "\" id=\"" + id + "\"" + style + ">" + arr + "<div class=\"val\" id=\""
-		+ id + "-open\"" + valStyle + ">" + text + "<span class=\"chev\"" + chevStyle + "></span></div></div>";
+	return std::string("<div class=\"th-drop") + (menu == id ? " open" : "") + "\" id=\"" + id + "\"" + style + "><div class=\"arr\" id=\"" + id
+		+ "-dn\">&lt;</div><div class=\"arr r\" id=\"" + id + "-up\">&gt;</div><div class=\"val\" id=\"" + id + "-open\">" + text
+		+ "<span class=\"chev\"></span></div></div>";
 }
 
 // an open list is drawn in the screen's top layer, under or above its control; a click anywhere else closes it
@@ -127,17 +118,10 @@ void Theme::OpenList(Rml::Element& control, const DropSpec& d) {
 			pick(v);
 		});
 	}
-	OnClick(host.El("th-catch"), [this] { CloseList(); });
-}
-
-// closes the open list in place: no re-render, so nothing under it moves
-void Theme::CloseList() {
-	if (menu.empty()) return;
-	if (auto* e = host.El(menu)) e->SetClass("open", false);
-	if (auto* layer = host.El("th-layer")) layer->SetInnerRML("");
-	menu.clear();
-	pending = false;
-	placed.clear();
+	OnClick(host.El("th-catch"), [this] {
+		menu.clear();
+		Render();
+	});
 }
 
 void Theme::Apply() {

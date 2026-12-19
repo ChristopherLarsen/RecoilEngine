@@ -244,7 +244,6 @@ private:
 		d.values = r.values;
 		d.cur = copy[r.id];
 		d.wrap = false;
-		d.arrows = false;   // owner 2026-12-19: the drop-down only
 		d.show = [this, i](const Value& v) { return Shown(rows[i], v); };
 		d.pick = [this, i](const Value& v) { Choose(i, v); };
 		return "<div class=\"th-row op-row\"><div class=\"th-text op-label\">" + Esc(r.restart ? T("options.next_start", One(r.label)) : r.label)
