@@ -651,12 +651,11 @@ public:
 	void NativeNuclear(bool on) { book.nuclear = on; }
 	// PORT08-2026-12-11: the first enemy bubble the falling unit is inside takes its crash damage, up to a share of its max
 	float NativeCrashHit(int32_t unit, const float (&p)[3], float damage) {
-		constexpr float SHARE = 0.18f;   // DESIGN (2026-12-11)
 		for (const SH::Shield& s : state.shields) {
 			const SH::ShieldDef& d = state.defs[s.def];
 			if (s.unit == unit || !s.up || d.kind != SH::Kind::Bubble || !(d.radius > 0) || world.TeamsAllied(unit, s.unit)) continue;
 			if (!SH::Inside(state, s.unit, p[0], p[1], p[2], world)) continue;
-			const float take = std::min(damage, d.max * SHARE);
+			const float take = SH::CrashShieldTake(damage, d.max);   // DS-000022: 20% of max, as FAF
 			const float before = s.health;
 			SH::Hit(state, s.unit, take, "", false, unit, gs->frameNum, world);
 			const SH::Shield* after = state.Find(s.unit);
@@ -670,7 +669,6 @@ public:
 	// that strike is NativeCrashHit's
 	float NativeCrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float (&surface)[3], float (&normal)[3]) {
 		if (!(damage > 0)) return 0;   // nothing left to transfer: no hit on the shield (Absorb would still reset its regen)
-		constexpr float SHARE = 0.18f;   // DESIGN (2026-12-11), as NativeCrashHit
 		float dir[3];
 		for (int i = 0; i < 3; ++i) dir[i] = pos[i] - prev[i];
 		const float a = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
@@ -707,7 +705,7 @@ public:
 			surface[i] = bestSurface[i];
 			normal[i] = (bestSurface[i] - bestCentre[i]) / bestRadius;
 		}
-		const float take = std::min(damage, d.max * SHARE);
+		const float take = SH::CrashShieldTake(damage, d.max);   // DS-000022: 20% of max, as FAF
 		if (take > 0) SH::Hit(state, s.unit, take, "", false, unit, gs->frameNum, world, surface);
 		return take;
 	}
