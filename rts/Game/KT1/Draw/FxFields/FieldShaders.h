@@ -235,20 +235,10 @@ void main() {
 	float rim = pow(1.0 - facing, 3.0);
 	int mode = int(vShape.y + 0.5);
 	float amt = vShape.z, seed = vShape.w;
-	if (mode == 1) {                                        // haze: refraction of the picture behind, moving
+	if (mode == 1) {                                        // own cloak: moving light bands over the translucent skin, no refraction (as the original)
 		float wob = noise(n * 4.0 + vec3(now * 1.3, now * 0.7, seed * 9.0));
-		float band = 0.5 + 0.5 * sin(n.y * 14.0 - now * 5.0 + seed * 6.0);
-		vec3 rc = (vColor.rgb * 0.7 + 0.3) * (rim * 0.8 + band * rim * 0.6) * amt;
-		if (refract > 0.5 && gl_FrontFacing) {
-			vec2 suv = (gl_FragCoord.xy - view.xy) / view.zw;
-			vec2 off = (vec2(wob, noise(n * 4.0 + vec3(seed, now * 1.1, 3.0))) - 0.5) * 0.035 * (0.4 + facing) * amt;
-			vec3 bg = texture(screenTex, clamp(suv + off, vec2(0.0), vec2(1.0))).rgb;
-			float cover = smoothstep(0.0, 0.5, facing) * 0.9 * amt;
-			frag = vec4(bg * cover + rc, cover);
-		} else {
-			float sweep = smoothstep(0.7, 1.0, 0.5 + 0.5 * sin(n.y * 9.0 + n.x * 3.0 - now * 4.0 + seed * 6.0));   // no screen copy: moving light bands
-			frag = vec4(vColor.rgb * (rim * 0.8 + sweep * (0.25 + rim) * 0.5) * (0.7 + 0.6 * wob) * amt + vec3(0.12) * sweep * amt, 0.0);
-		}
+		float sweep = smoothstep(0.7, 1.0, 0.5 + 0.5 * sin(n.y * 9.0 + n.x * 3.0 - now * 4.0 + seed * 6.0));
+		frag = vec4(vColor.rgb * (rim * 0.8 + sweep * (0.25 + rim) * 0.5) * (0.7 + 0.6 * wob) * amt + vec3(0.12) * sweep * amt, 0.0);
 	} else if (mode == 4) {                                 // shockwave: the picture behind bends at the front
 		float front = (1.0 - smoothstep(0.15, 0.75, facing)) * amt;
 		if (refract > 0.5 && gl_FrontFacing) {
