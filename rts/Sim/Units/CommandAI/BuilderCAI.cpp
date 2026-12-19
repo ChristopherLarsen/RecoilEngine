@@ -92,6 +92,7 @@ CR_REG_METADATA(CBuilderCAI , (
 	CR_MEMBER(kt1Stand),
 	CR_MEMBER(kt1StandState),
 	CR_MEMBER(kt1StandFrame),
+	CR_MEMBER(kt1StandTries),
 	CR_POSTLOAD(PostLoad),
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -790,8 +791,14 @@ bool CBuilderCAI::KT1StandWalk(float objRadius)
 		if (!there && !ended && !late)
 			return true;
 
-		kt1StandState = 2;
-		return false;
+		// the original re-runs PrepareMove while the builder is not in place: a walk a crowd or a new building
+		// cut short chooses its spot again, a few times, before the build approach takes over
+		if (there || kt1StandTries >= 3) {
+			kt1StandState = 2;
+			return false;
+		}
+		++kt1StandTries;
+		kt1StandState = 0;
 	}
 
 	float x1 = 0.0f, z1 = 0.0f, x2 = 0.0f, z2 = 0.0f;
@@ -896,6 +903,7 @@ void CBuilderCAI::ExecuteBuildCmd(Command& c)
 		build.pos = CGameHelper::Pos2BuildPos(build, true);
 		inCommand = c.GetID();
 		kt1StandState = 0;   // KT1 BLD-005 R7: a new order chooses its own stand spot
+		kt1StandTries = 0;
 
 		// One-time early check: if repeating the order (or first run), skip immediately if now blocked
 		if (IsBuildPosBlocked(build)) {
