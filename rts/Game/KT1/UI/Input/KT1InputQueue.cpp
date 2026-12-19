@@ -9,6 +9,8 @@
 #include "Game/KT1/Core/Input/Ringing.h"
 #include "Game/KT1/Core/Input/Split.h"
 #include "Game/KT1/Host/HudDraw.h"
+#include "Game/KT1/Host/HudMatchReads.h"
+#include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Map/Ground.h"
@@ -636,7 +638,16 @@ private:
 		}
 		std::sort(targets.begin(), targets.end());
 		const unsigned char shift = append ? Input::SHIFT : 0;
-		if (targets.empty()) {
+		if (targets.empty() && !radius) {
+			std::vector<I::Mover> movers;
+			for (const int u: units) {
+				const auto* d = U::Of(L, u);
+				movers.push_back({u, d != nullptr && d->canMove, M::String(U::Param(L, u, "fire_state")) == "free"});
+			}
+			const auto [fight, ground] = I::GroundAttackSplit(movers);
+			if (!fight.empty()) Input::Give(L, fight, Input::FIGHT, {c.x, c.y, c.z}, shift);
+			if (!ground.empty()) Input::Give(L, ground, Input::ATTACK, {c.x, c.y, c.z}, shift);
+		} else if (targets.empty()) {
 			Input::Give(L, units, Input::ATTACK, {c.x, c.y, c.z}, shift);
 			if (radius) for (const auto& p: I::AreaSpread(c, *radius, static_cast<int>(units.size())))
 				Input::Give(L, units, Input::ATTACK, {p.x, CGround::GetHeightReal(p.x, p.z, false), p.z}, Input::SHIFT);

@@ -144,6 +144,12 @@ KT1_CASE("INPUT-MAP-DRAWING", "18-084/086: expiry removes the exact received lin
 	KT1_CHECK(cell3.size() == 1 && cell4.size() == 1);
 }
 
+KT1_CASE("INPUT-ATTACK-GROUND-SPLIT", "C-ATTACK: mobile units on return fire attack-move; static or hold/ground units attack the ground") {
+	const auto [fight, ground] = GroundAttackSplit({{1, true, true}, {2, false, true}, {3, true, false}, {4, true, true}});
+	KT1_CHECK(fight == (Units{1, 4}));
+	KT1_CHECK(ground == (Units{2, 3}));
+	KT1_CHECK(GroundAttackSplit({}).first.empty());
+}
 KT1_CASE("INPUT-SPLIT", "a group splits across its spread, by type with the larger first, and into quarters") {
 	const Members row = {At(4, 30, 0), At(1, 0, 0), At(3, 20, 5), At(2, 10, 5)};
 	KT1_CHECK(PartsOf(Mode::Long, row) == (Parts{{1, 2}, {3, 4}}));
