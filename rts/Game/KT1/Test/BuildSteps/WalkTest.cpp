@@ -694,6 +694,18 @@ KT1_CASE("ECOB-WALK-CAPTURE", "a captor pays energy for its step; a complete cap
 	KT1_CHECK(events.size() == 1 && events[0].kind == EventKind::Captured && events[0].other == 7 && events[0].team == 0);
 }
 
+KT1_CASE("ECOB-WALK-CAPTURE-UNFINISHED", "an unfinished target is captured in one step for no energy, as in the original") {
+	Run r;
+	r.world.Add(3, SITE, 1, 0.5f, 30);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(0);
+	KT1_CHECK(r.world.asked.size() == 3 && r.world.asked[1] == 0.0f && r.world.asked[2] == 0.0f);
+	r.walk.Grant(0, 1, 0, r.world);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(3);
+	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("create 7"));
+}
+
 KT1_CASE("ECOB-WALK-CAPTURE-MULTI", "unequal captors finish in half the faster unit's time at one target cost") {
 	Run r;
 	auto defs = Defs();

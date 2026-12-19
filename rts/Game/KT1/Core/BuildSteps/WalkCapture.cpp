@@ -126,7 +126,9 @@ void Walk::CaptureWalk(int32_t now, World& world) {
 		const float count = static_cast<float>(end - i);
 		const int32_t targetDef = world.Unit(target).def;
 		const CaptureCargo cargo = world.CargoOf(target);
-		float cost = Def(targetDef).energy;
+		// The original's GetCaptureCosts gives an unfinished target no time and no energy: one tick, free (cargo still counts).
+		const bool unfinished = world.Unit(target).progress < 1.0f;
+		float cost = unfinished ? 0.0f : Def(targetDef).energy;
 		for (const int32_t def : cargo.defs) cost += Def(def).energy;
 		const auto tag = static_cast<uint32_t>(jobs.size());
 		float current = 0;
@@ -141,7 +143,7 @@ void Walk::CaptureWalk(int32_t now, World& world) {
 			const auto duration = [&](int32_t def) {
 				return std::max(1.0f, std::floor(Def(def).buildTime * values.settlesPerSecond / rate));
 			};
-			float ticks = duration(targetDef);
+			float ticks = unfinished ? 1.0f : duration(targetDef);
 			for (const int32_t def : cargo.defs) ticks += duration(def);
 			float next = 0;
 			const float step = capture.Offer(b, army, target, now, count, ticks, next);
