@@ -220,6 +220,7 @@ private:
 		std::vector<int> units;
 		bool armed = false;
 		bool guard = false;        // C-GUARD: an armed guard's drag, a formation move only once it is a drag
+		int target = -1;           // cmd-form-attack-unit: the enemy a group's attack drag closes on
 		float at = -EVERY;
 		I::PreviewFacing orient;   // 03-037: the preview re-orient gate; last starts at the press (Press)
 		float lastTick = 0.0f;     // HudKit::Now() at the last Refresh tick, for the gate's dt
@@ -368,6 +369,23 @@ private:
 		Give(Decide(Listed(UNITS), p, std::nullopt, Input::FIGHT, false), p, shift);   // C-ATTACK: one formation attack-move
 	}
 
+	// cmd-form-attack-unit: a group's right press on an enemy (Attack the default order, nothing armed) starts a formation attack
+	static std::optional<int> EnemyUnder(float x, float y, const std::vector<int>& selected) {
+		if (selected.size() < 2 || Input::DefaultCommand().value_or(0) != Input::ATTACK) return std::nullopt;
+		const auto t = Input::TraceAt(x, y);
+		if (t.kind != Input::Hit::Unit || Input::Allied(t.id)) return std::nullopt;
+		return t.id;
+	}
+	// original: a click is Attack (the group keeps its formation), a drag is FormAttack (the group closes in the dragged
+	// formation); ours: a formation attack-move to the slots, then the attack on the unit
+	void AttackUnit(const Drag& d, const std::optional<I::Point>& to, const U::Pressed& keys) {
+		const float target = static_cast<float>(d.target);
+		if (to) {
+			Give(Decide(d.units, d.press, to, Input::FIGHT, keys.ctrl), d.press, keys.shift);
+			Input::Give(L, d.units, Input::ATTACK, {target}, Input::SHIFT);
+		} else Input::Give(L, d.units, Input::ATTACK, {target}, keys.shift ? Input::SHIFT : 0);
+	}
+
 	// a selection of factories only: a right click on the ground is their rally order (ORD-010 R7)
 	bool FactoryRally(float x, float y) const {
 		bool any = false;
@@ -382,6 +400,15 @@ private:
 		if (OnMap(x, y) || HudKit::OverHud()) return false;               // the overview map's press is InputMinimap's
 		const auto selected = M::Selection();
 		const auto keys = U::Keys();
+		if (const auto id = U::ActiveId() ? std::nullopt : EnemyUnder(x, y, selected)) {    // cmd-form-attack-unit: the original's FormAttack
+			const auto p = Ground(x, y);
+			if (!p) return false;
+			drag = Drag{x, y, *p, std::nullopt, Input::FIGHT, selected, false, false, *id};
+			drag->orient.last = *p;
+			drag->lastTick = HudKit::Now();
+			ClearPreview();
+			return true;
+		}
 		if (const auto active = U::ActiveId()) {            // UI-149 v5 R3: a right-drag is the armed order's formation
 			// C-GUARD: the original turns a guard drag whose formation settled into a formation move; a press on a unit stays a guard
 			const bool guard = *active == Input::GUARD && Input::TraceAt(x, y).kind == Input::Hit::Ground;
@@ -445,6 +472,7 @@ private:
 			to = Ground(x, y);
 			if (!to) to = d->to;
 		}
+		if (d->target >= 0) return AttackUnit(*d, to, U::Keys());
 		if (d->guard && !to) return;                        // C-GUARD: a guard click on the ground gives nothing, and the order stays armed
 		if (d->armed && !to) return Input::Disarm();        // UI-140: a right-click cancels the armed order
 		const auto keys = U::Keys();
