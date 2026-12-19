@@ -729,6 +729,12 @@ KT1_CASE("ORD-R16-RALLY-LOOP-BUG", "the L20180 fault, given as script: no A leg 
 	KT1_CHECK(PatrolXs(FromFactory(2, OrderOrigin::Script)) == want);
 }
 
+KT1_CASE("ORD-PATROL-NEAR-CLICK", "DS-000005: a patrol click within 17 elmos of a queued patrol point (its start too) cancels nothing") {
+	KT1_CHECK(!PatrolNearClickCancels(true, true));
+	KT1_CHECK(PatrolNearClickCancels(false, false));   // other near clicks keep the stock cancel
+	KT1_CHECK(PatrolNearClickCancels(true, false));    // a patrol never matches another id anyway
+}
+
 KT1_CASE("ORD-R16-UNQUEUED-AND-SOLO", "an unqueued patrol starts at the unit; a solo move adds no patrol; added points keep one loop") {
 	const StartPoint unit{1024, 0, 1024};
 	std::vector<Queued> q;
