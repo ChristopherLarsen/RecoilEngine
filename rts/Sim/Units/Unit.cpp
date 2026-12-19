@@ -2752,6 +2752,12 @@ bool CUnit::AttachUnit(CUnit* unit, int piece, bool force)
 
 	unit->SetTransporter(this);
 	unit->loadingTransportId = -1;
+	if (auto* b = dynamic_cast<CBuilder*>(unit); KT1::Core::Carry::StopsWorkOnLoad(b != nullptr,
+			b != nullptr && (b->curBuild != nullptr || b->curReclaim != nullptr || b->curResurrect != nullptr || b->curCapture != nullptr || b->terraforming),
+			unit->commandAI != nullptr && !unit->commandAI->commandQue.empty())) {
+		b->StopBuild();                                          // owner 2026-12-19: picked up = stop building at once
+		unit->commandAI->GiveCommand(Command(CMD_STOP));
+	}
 	unit->SetStunned(!unitDef->isFirePlatform && unitDef->IsTransportUnit() && !unit->unitDef->kt1FireFromTransport); // 06-076
 	unit->UpdateVoidState(piece < 0);
 	SupComSelect::AfterAttach(unit); // supcom

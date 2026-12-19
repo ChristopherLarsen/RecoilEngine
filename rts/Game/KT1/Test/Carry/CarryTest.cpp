@@ -237,3 +237,10 @@ KT1_CASE("CARRY-PAD-COST", "11-046: a pad's own per-aircraft size wins; the stag
 	KT1_CHECK(PadCost(pad, none) == 1.0f);
 	KT1_CHECK(PadCost(cruiser, heavy) == 1.0f);
 }
+
+KT1_CASE("CARRY-LOAD-STOPS-BUILD", "owner 2026-12-19: a builder picked up by a transport stops building and keeps no queued work") {
+	KT1_CHECK(StopsWorkOnLoad(true, true, false));    // building now
+	KT1_CHECK(StopsWorkOnLoad(true, false, true));    // a queued build would start from the air
+	KT1_CHECK(!StopsWorkOnLoad(true, false, false));  // idle builder: nothing to stop
+	KT1_CHECK(!StopsWorkOnLoad(false, true, true));   // not a builder: its queue is left alone
+}
