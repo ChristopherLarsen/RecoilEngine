@@ -164,6 +164,14 @@ void System::PublishTreadCuts() {
 constexpr float NEVER_CUT = 1.0e9f;     // DESIGN (2026-12-11): a zoom distance no camera reaches
 
 void System::PlaceTerrain() {
+	// The terrain decals are laid once per match, so they must use the player's scale, not the guard's
+	// temporary 0 at a slow start. Wait for the guard to clear; ReadOptions lays them then.
+	if (Engine::GuardLimiting()) {
+		if (!terrainPending) LOG("[KT1] FxDecals: terrain decals wait for the frame rate guard to clear");
+		terrainPending = true;
+		return;
+	}
+	terrainPending = false;
 	Engine::DropRestoredTerrain();
 	DressingIn in;
 	in.mapNameLength = static_cast<int32_t>(gameSetup != nullptr ? gameSetup->mapName.size() : 0);
@@ -240,8 +248,8 @@ void System::PlaceTerrain() {
 		}
 	}
 	if (dressing.missing) LOG_L(L_WARNING, "[KT1] FxDecals: a decal kind has no texture: terrain decals are off");
-	LOG("[KT1] FxDecals: terrain decals %u of %u on %s", dressing.created, dressing.wanted,
-		biome.empty() ? BIOMES[0] : biome.c_str());
+	LOG("[KT1] FxDecals: terrain decals %u of %u on %s (scale %.2f)", dressing.created, dressing.wanted,
+		biome.empty() ? BIOMES[0] : biome.c_str(), in.scale);
 }
 
 void System::ReadTextures() {
@@ -296,6 +304,10 @@ void System::ReadOptions(float now) {
 	if (!Engine::ModNumber(config.tracks.mod_option, track)) Engine::ConfigNumber(config.tracks.setting, track);
 	tracks.scale = track;
 	tracks.budget = BudgetOf(config.tracks, track);
+	if (terrainPending && decalsOn && prepared && !Engine::GuardLimiting()) {
+		dressing = {};
+		PlaceTerrain();
+	}
 	const bool on = Engine::DecalsOn();
 	if (on != decalsOn) {
 		decalsOn = on;
