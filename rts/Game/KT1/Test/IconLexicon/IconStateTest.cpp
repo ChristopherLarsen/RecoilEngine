@@ -70,6 +70,16 @@ KT1_CASE("ICOSET-CONTACT-PICK", "only a displayed contact supplies a pick radius
 	KT1_CHECK_EQ(ContactPickRadius(w.state, 2), 0.0f);
 }
 
+KT1_CASE("ICOSET-ICON-PICK", "DS-000020: every drawn icon, own and enemy, supplies a pick radius from its drawn box; a gone icon none") {
+	World w;
+	w.Rebuild({w.Own(1), w.Enemy(2, false, true)});
+	KT1_CHECK(DrawnPickRadius(w.state, 1) > 0);
+	KT1_CHECK_EQ(DrawnPickRadius(w.state, 2), ContactPickRadius(w.state, 2));
+	KT1_CHECK_EQ(ContactPickRadius(w.state, 1), 0.0f);                          // the contact path is unchanged
+	IconGone(w.state, 1);
+	KT1_CHECK_EQ(DrawnPickRadius(w.state, 1), 0.0f);
+}
+
 KT1_CASE("ICOSET-KIND", "past the switch every known unit; below it radar-only enemies alone; a known fake never") {
 	World w;
 	const IconClass* tank = &w.classes[0];
