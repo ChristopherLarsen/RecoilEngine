@@ -58,6 +58,8 @@
 #include "Game/KT1/Core/Intel/IntelContact.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
+#include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Intel/IntelDetectApi.h"
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Rules/Intel/Visibility.h"
@@ -83,6 +85,12 @@
 
 namespace KT1 {
 namespace {
+
+// ECO-003 R5 c, the original's energy-dependent intel: a stealth whose upkeep got no power is off, as the cloak is
+bool Unpowered(int unit, int f) {
+	static const Core::SimHost::EventBatch* none = new Core::SimHost::EventBatch;   // never freed: no destructor at exit
+	return Economy::UpkeepBlocksWork(SimContext{f, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), *none, false}, unit);
+}
 
 // The state it keeps between frames is Core/Intel/IntelDetectState.h's (saved with the game, LUA-FREE H06 part 2).
 class Intel : public Rule, private Core::IntelDetect::State {
@@ -235,11 +243,12 @@ private:
 		// 11-115: stealth an installed upgrade granted (the def has none of its own): on while its toggle is on
 		const bool grantStealth = Toggles::Active() && !Toggles::Test(u->id, Core::Toggles::Cap::Stealth)
 			&& Toggles::Allowed(u->id, Core::Toggles::Cap::Stealth) && Toggles::Working(u->id, Core::Toggles::Cap::Stealth);
+		const bool powered = !((df.radarStealth || df.sonarStealth || grantStealth) && Unpowered(u->id, f));
 		const int modes = Visibility::Read(u->modParams);
 		const bool skipOn = modes < 0 && SkipOn();
 		// KT1 hook: INTEL_RadarStealth (12-027), INTEL_SonarStealth (12-030): cache the effective flags, including grants.
 		const Core::IntelDetect::Target target{sub, sub || (rules.sonarShips && OnWaterSurface(u, df)), r.cloak,
-			(df.radarStealth && stealth) || grantStealth, (df.sonarStealth && stealth) || grantStealth};
+			powered && ((df.radarStealth && stealth) || grantStealth), powered && ((df.sonarStealth && stealth) || grantStealth)};
 		for (auto& p : armies) {
 			const int a = p.first;
 			if (a < 0 || a >= int(fieldOwners.size()) || a == gaia || (a == owner && modes < 0)) continue;
