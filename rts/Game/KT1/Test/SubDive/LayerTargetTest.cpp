@@ -1,0 +1,30 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/SubDive/LayerTarget.h, engine-free (N1: a surfaced sub is a surface target; a dived one ends a surface attack).
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/SubDive/LayerTarget.h"
+
+using namespace KT1::Core::SubDive;
+
+namespace {
+	constexpr unsigned int SURF = 1u << 2, UNDER = 1u << 3, MOBILE = 1u << 5, AIR = 1u << 7;
+}
+
+KT1_CASE("SUBDIVE-LAYER-CAT", "a submarine carries surface on the Water layer and underwater on the Sub layer") {
+	KT1_CHECK(SubLayerCategory(UNDER | MOBILE, SURF, UNDER, false) == (SURF | MOBILE));
+	KT1_CHECK(SubLayerCategory(SURF | MOBILE, SURF, UNDER, true) == (UNDER | MOBILE));
+	KT1_CHECK(SubLayerCategory(MOBILE, SURF, UNDER, true) == (UNDER | MOBILE));
+	KT1_CHECK(SubLayerCategory(SURF | UNDER, SURF, UNDER, false) == SURF);
+}
+
+KT1_CASE("SUBDIVE-LAYER-ATTACK", "a surface gun attacks a surfaced sub; the attack ends once it dives; a torpedo keeps it") {
+	const unsigned int up = SubLayerCategory(UNDER | MOBILE, SURF, UNDER, false);
+	const unsigned int down = SubLayerCategory(UNDER | MOBILE, SURF, UNDER, true);
+	KT1_CHECK(LayerAllows(up, SURF, false, false, false));     // surfaced: the surface gun may attack
+	KT1_CHECK(!LayerAllows(down, SURF, false, false, true));   // dived: no surface weapon can, so the attack ends
+	KT1_CHECK(!LayerAllows(up, AIR, false, false, false));     // an anti-air weapon never could
+	KT1_CHECK(LayerAllows(down, UNDER, true, false, true));    // a torpedo can attack the dived sub
+	KT1_CHECK(!LayerAllows(down, UNDER, false, false, true));  // a weapon that is not a water weapon cannot reach under water
+	KT1_CHECK(LayerAllows(down, UNDER, false, true, true));    // unless its owner is itself under water
+}

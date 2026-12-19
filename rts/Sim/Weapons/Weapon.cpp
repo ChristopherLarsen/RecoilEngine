@@ -40,6 +40,7 @@
 
 #include "System/Misc/TracyDefs.h"
 #include <string_view>
+#include "Game/KT1/Core/SubDive/LayerTarget.h"
 
 //constexpr float SAFE_INTERCEPT_EPS = (1.0 / 65536);
 
@@ -1163,6 +1164,12 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 	}
 
 	return true;
+}
+
+bool CWeapon::CanTargetLayer(const CUnit* unit) const
+{
+	return KT1::Core::SubDive::LayerAllows(unit->category, onlyTargetCategory, weaponDef->waterweapon, owner->IsUnderWater(),
+		TargetUnderWater(unit->pos, SWeaponTarget(unit)));
 }
 
 bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const

@@ -7,6 +7,7 @@
 #include <optional>
 #include "SupComGroundMoveType.h"
 #include "Sim/Misc/CategoryHandler.h"
+#include "Game/KT1/Core/SubDive/LayerTarget.h"
 #include <string_view>
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: 04-047 playable path bounds
 #include "Game/KT1/Core/SubDive/SubDiveHeight.h"   // KT1 hook: seabed-following dive height (03-119)
@@ -3463,9 +3464,7 @@ void CSupComGroundMoveType::SyncSubCategory()
 		subCatInit = true;
 	}
 	const bool under = std::string_view(GetLayerName()) == "sub";
-	unsigned int cat = owner->category & ~(subCatSurface | subCatUnder);
-	cat |= (under? subCatUnder: subCatSurface);
-	owner->category = cat;
+	owner->category = KT1::Core::SubDive::SubLayerCategory(owner->category, subCatSurface, subCatUnder, under);
 }
 
 const char* CSupComGroundMoveType::GetLayerName() const
