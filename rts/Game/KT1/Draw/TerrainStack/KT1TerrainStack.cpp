@@ -28,6 +28,7 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/GameSetup.h"
+#include "Game/KT1/Draw/FarView/KT1FarView.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -43,6 +44,7 @@
 #include "Rendering/Env/WaterRendering.h"
 #include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/GlobalRendering.h"
 #include "Rendering/ShadowHandler.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/SupComFogMask.h"
@@ -108,6 +110,12 @@ std::string MapStem() {
 
 class System;
 System* installed = nullptr;     // the system whose program is the ground's map shader
+// Ground-program check (crossing pilot, 2026-12-19): the last draw frame in which the stack program drew the ground
+// for the player camera. A drawn frame without it means the engine's own SMF shader drew the ground instead.
+int hookFrame = -1;
+int missLogs = 0;
+constexpr int MISS_LOG_FIRST = 20;      // DESIGN: log every miss for the first 20, then one in 300 drawn frames
+constexpr int MISS_LOG_EVERY = 300;     // DESIGN: drawn frames between later miss lines
 
 class System : public Rule, public DrawSystem {
 public:
@@ -127,7 +135,7 @@ public:
 	int Order() const override { return DRAW_ORDER; }
 	bool Active() const override { return Enabled(); }
 	void Draw(const DrawContext&) override {
-		if (tried) return;
+		if (tried) { CheckLastFrame(); return; }
 		tried = true;
 		Install();
 	}
@@ -145,6 +153,8 @@ public:
 		program = nullptr;
 		FreeTextures(tex);
 		stack = Stack{};
+		hookFrame = -1;
+		missLogs = 0;
 		tried = false;
 		active = false;
 	}
@@ -155,6 +165,20 @@ private:
 	             infoMul = -1, infoOn = -1, fidelity = -1; bool mapSizeVec4 = false; };
 
 	static int LInfo(lua_State* L);
+
+	// The previous drawn frame drew the world but the stack's hook never ran for the player camera: log the state that
+	// picks the ground program (advanced map shading, the far view), so a capture shows which program drew its ground.
+	void CheckLastFrame() {
+		if (installed != this || !active || readMap == nullptr || readMap->GetGroundDrawer() == nullptr) return;
+		const int prev = static_cast<int>(globalRendering->drawFrame) - 1;
+		if (prev <= 0 || hookFrame >= prev || FarView::IsFar() || !globalRendering->drawGround) return;
+		missLogs += 1;
+		if (missLogs > MISS_LOG_FIRST && (prev % MISS_LOG_EVERY) != 0) return;
+		const CBaseGroundDrawer* gd = readMap->GetGroundDrawer();
+		LOG_L(L_WARNING, "[TERSTACK] ground drawn without the stack program: drawFrame %d (last stack frame %d, misses %d), "
+		      "advShading %d, camera height %.0f", prev, hookFrame, missLogs, gd->UseAdvShading() ? 1 : 0,
+		      camera->GetPos().y - readMap->GetCurrAvgHeight());
+	}
 
 	void Fallback(const std::string& why) {
 		LOG_L(L_WARNING, "[TERSTACK] fallback: %s; the engine's SMF shader stays", why.c_str());
@@ -277,6 +301,7 @@ private:
 			glActiveTexture(GL_TEXTURE0);
 			return;
 		}
+		if (CCameraHandler::GetActiveCamera()->GetCamType() == CCamera::CAMTYPE_PLAYER) hookFrame = static_cast<int>(globalRendering->drawFrame);
 		const bool shadows = shadowHandler.ShadowsLoaded();
 		if (u.lightDir >= 0) glUniform4fv(u.lightDir, 1, &ISky::GetSky()->GetLight()->GetLightDir().x);
 		if (u.ambient >= 0) glUniform3fv(u.ambient, 1, &sunLighting->groundAmbientColor[0]);
