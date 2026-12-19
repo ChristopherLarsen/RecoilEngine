@@ -80,14 +80,14 @@ KT1_CASE("ECOB-WRECK", "a wreck is used up mass and energy evenly; the last step
 	KT1_CHECK(t.gone && t.gain.m == 0.0f);
 }
 
-KT1_CASE("ECOB-PROP", "a prop gives mass at the rate with energy in proportion; mass that does not fit is lost") {
-	Taken t = PropStep({20, 40}, {20, 40}, 5, 4, 10, 100);   // 2 mass a settle
+KT1_CASE("ECOB-PROP", "a prop gives mass at the rate with energy in proportion; mass is banked in full (DS-000007; settlement decides what fits)") {
+	Taken t = PropStep({20, 40}, {20, 40}, 5, 4, 10);   // 2 mass a settle
 	KT1_CHECK(t.gain.m == 2.0f && t.gain.e == 4.0f && t.left.m == 18.0f && t.left.e == 36.0f && !t.gone);
-	t = PropStep({20, 40}, {20, 40}, 5, 4, 10, 0.5f);
-	KT1_CHECK(t.gain.m == 0.5f && t.left.m == 18.0f);
-	t = PropStep({0, 3}, {0, 40}, 5, 4, 10, 100);             // energy only
+	t = PropStep({20, 40}, {20, 40}, 5, 4, 10);   // DS-000007: no storage cap here, the whole step is gained
+	KT1_CHECK(t.gain.m == 2.0f && t.left.m == 18.0f);
+	t = PropStep({0, 3}, {0, 40}, 5, 4, 10);             // energy only
 	KT1_CHECK(t.gain.e == 2.0f && t.left.e == 1.0f && !t.gone);
-	t = PropStep({0, 1}, {0, 40}, 5, 4, 10, 100);
+	t = PropStep({0, 1}, {0, 40}, 5, 4, 10);
 	KT1_CHECK(t.gain.e == 1.0f && t.gone);
 }
 
