@@ -138,7 +138,7 @@ bool EcoFrame::Upgrading(int32_t unit) const { return EconomyRules::Running()->u
 
 std::vector<int32_t> EcoFrame::UpgradeUnits() const { return EconomyRules::Running()->upgrades.Ids(); }
 
-// the old structure's place is taken by the new one, its health in the same proportion (BLD-003 R6)
+// the old structure's place is taken by the new one; its damage is carried over as in the original (CR::Upgrade::CarriedHealth)
 int EcoFrame::Replace(int unit, int def) {
 	CUnit* u = Doors::Unit(unit);
 	if (u == nullptr) return CR::NONE;
@@ -162,7 +162,7 @@ int EcoFrame::Replace(int unit, int def) {
 	if (abilities != nullptr) abilities->state.handing.reset();
 	if (made == nullptr) return CR::NONE;
 	Doors::Param(*made, "upgraded_from", static_cast<float>(unit), Doors::ALLIED);   // UI-111: the interface moves the old unit's control groups
-	if (maxHealth > 0) Doors::Health(*made, made->maxHealth * health / maxHealth);
+	if (maxHealth > 0) Doors::Health(*made, CR::Upgrade::CarriedHealth(health, maxHealth, made->maxHealth));
 	if (loanOwner > 0) Doors::Param(*made, RelationsApi::LOAN_OWNER, loanOwner);
 	MoveGuards(unit, *made);
 	if (fire) Orders::Internal::SetFireState(made->id, *fire);

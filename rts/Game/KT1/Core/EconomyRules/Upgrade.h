@@ -20,6 +20,15 @@
 
 namespace KT1::Core::EconomyRules::Upgrade {
 
+// PARITY (2026-12-19, the original's unit finish hook): the new structure carries the damage of the old one in whole points, scaled by the
+// new maximum. damage = oldMax - oldHealth; share = damage / newMax; health = oldMax * (1 - share). Never below 1, never above newMax.
+inline float CarriedHealth(float oldHealth, float oldMax, float newMax) {
+	if (!(newMax > 0.0f) || !(oldMax > 0.0f)) return newMax;
+	const float share = (oldMax - oldHealth) / newMax;
+	const float health = oldMax * (1.0f - share);
+	return health < 1.0f ? 1.0f : (health > newMax ? newMax : health);
+}
+
 // PARITY:02-101 keep current and queued guards in their slots, including factory rally orders.
 // Changing only the target preserves each command's tag, options and surrounding orders.
 template<class Queue, class Bind>
