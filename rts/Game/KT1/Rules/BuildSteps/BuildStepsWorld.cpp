@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/Builders/AssistFocus.h"
 #include "Game/KT1/Host/SimContext.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Features/Feature.h"
@@ -95,6 +96,8 @@ CB::UnitId EngineWorld::Building(CB::UnitId unit) {
 	if (factory != nullptr && factory->curBuild != nullptr) return factory->curBuild->id;
 	return CB::NONE;
 }
+
+bool EngineWorld::Upgrading(CB::UnitId unit) { return EcoFrameApi::Upgrading(unit); }   // DS-000018
 
 bool EngineWorld::Paused(CB::UnitId unit) {
 	const CUnit* u = unitHandler.GetUnit(unit);

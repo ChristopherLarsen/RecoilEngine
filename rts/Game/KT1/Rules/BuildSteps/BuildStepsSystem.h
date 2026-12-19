@@ -35,6 +35,7 @@ public:
 	CB::Place Where(CB::UnitId unit) override;
 	CB::UnitId Building(CB::UnitId unit) override;
 	bool Paused(CB::UnitId unit) override;
+	bool Upgrading(CB::UnitId unit) override;
 	bool Queued(CB::UnitId factory) override;
 	bool HasOrders(CB::UnitId unit) override;
 	CB::Guards GuardsOf(CB::UnitId unit) override;

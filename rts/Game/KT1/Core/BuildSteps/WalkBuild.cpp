@@ -143,6 +143,7 @@ void Walk::BuildOne(UnitId builder, int32_t now, World& world) {
 		}
 	}
 	const bool factory = Def(DefOfBuilder(builder, world)).factory;
+	if (factory) target = ProductWorked(target, world.Upgrading(builder));   // DS-000018
 	// idle with nothing queued: nothing below applies
 	if (target == NONE && !factory && !world.HasOrders(builder)) return;
 	if (target != NONE && At(builder).refused) target = NONE;     // REQ ORD-004 R3: not the engine's patrol work
@@ -163,7 +164,8 @@ void Walk::BuildOne(UnitId builder, int32_t now, World& world) {
 			key = {WorkKind::Factory, maker};              // one set-up per factory assisted
 			SetHold(builder, HoldOf(maker));               // the assistant says why too
 			// REQ ECO-012 R5: the assistant works on the unit the factory is building
-			const UnitId made = world.Building(maker);
+			const UnitId made = ProductWorked(world.Building(maker), world.Upgrading(maker));   // DS-000018
+			if (made == NONE && world.Upgrading(maker)) target = NONE;   // its rate goes to the upgrade (Upgrades::Assist)
 			if (made != NONE) {
 				const UnitFacts u = world.Unit(made);
 				if (u.exists && u.progress < 1) {
