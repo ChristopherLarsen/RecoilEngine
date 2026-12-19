@@ -45,16 +45,21 @@ inline Texel Sample(char side, int x, int y, bool normal) {
 		return {uint8_t(128 + 127 * u * s), uint8_t(128 + 127 * v * s),
 		        uint8_t(128 + 127 * std::sqrt(1.0f - slope * slope)), 0};
 	}
+	// bug-building-plate (owner 2026-12-19): like the original's tarmac, the plate blends into the ground over a wide soft rim
+	// (smoothstep from d 0.62 to 0.98) instead of a hard edge, so neighbouring plates merge; the inset strips are muted.
+	const float t = std::clamp((0.98f - d) / 0.36f, 0.0f, 1.0f);
+	const float fade = t * t * (3 - 2 * t);
 	if (stripe) {
+		const uint8_t sa = uint8_t(120 * fade);
 		switch (side) {
-			case 'X': return {188, 138, 79, 218};
-			case 'Y': return {124, 166, 143, 218};
-			case 'Z': return {150, 141, 181, 218};
-			default:  return {103, 163, 190, 218};
+			case 'X': return {150, 122, 88, sa};
+			case 'Y': return {112, 136, 124, sa};
+			case 'Z': return {128, 124, 146, sa};
+			default:  return {98, 128, 142, sa};
 		}
 	}
-	const int light = d > 0.91f ? 31 : rim ? 91 : seam < 0.012f || std::abs(d - 0.71f) < 0.018f ? 43 : 67;
-	return {uint8_t(light), uint8_t(light + 6), uint8_t(light + 10), uint8_t(196 * std::clamp((0.99f - d) * 10, 0.0f, 1.0f))};
+	const int light = d > 0.91f ? 40 : rim ? 80 : seam < 0.012f || std::abs(d - 0.71f) < 0.018f ? 48 : 67;
+	return {uint8_t(light), uint8_t(light + 6), uint8_t(light + 10), uint8_t(170 * fade)};
 }
 
 template<class Bitmap, class Atlas>
