@@ -223,6 +223,26 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	if (d.kind == Base::Combat) ReadWeapons(def, in, d);
 	if (!d.animated) return d;
 	if (d.kind == Base::Combat) ReadAimWeapons(def, in, d);
+	// Spit Mound R2 encodes its parked bore in a single direction vertex.
+	// R1's empty muzzle keeps its original binding. Preserve the weapon's arc and recoil band.
+	if (def.name == "t2_arty_x" && d.weapons.size() == 1) {
+		auto& w = d.weapons.front();
+		const int tip = in.P("muzzle1");
+		if (tip >= 0 && model->pieceObjects[tip]->GetVerticesVec().size() == 1) {
+			const auto* muzzle = model->pieceObjects[tip];
+			const int slide = in.P("gun1");
+			const auto axis = muzzle->GetEmitDir();
+			if (w.pitch < 0 || w.muzzle != tip || slide < 0 || muzzle->parent != model->pieceObjects[slide] ||
+			    muzzle->parent->parent != model->pieceObjects[w.pitch] || axis.x != 0 || !(axis.y > 0 && axis.z > 0))
+				throw content_error("invalid Spit Mound pitch, slide or muzzle axis");
+
+			// Aim subtracts the rest angle. The slide travels in the pitch piece's local frame.
+			w.rest = math::atan2(axis.y, axis.z);
+			w.gunKick = slide;
+			w.kick.angle = w.rest;
+			w.kick.back = std::min(w.kick.back, 0.8f);   // DESIGN: R2 slide travel in elmos, limited by the breech well
+		}
+	}
 	ReadAnimation(def, in, d);
 	ReadLooks(def, in, d);
 	return d;
