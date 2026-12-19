@@ -1405,6 +1405,9 @@ static bool CommandsCancel(const Command& c, const Command& queuedCommand)
 
 	if ((c.GetPos(0) - queuedCommand.GetPos(0)).SqLength2D() >= (COMMAND_CANCEL_DIST * COMMAND_CANCEL_DIST))
 		return false;
+	// KT1 (DS-000005, FAF parity): a patrol click near a queued patrol point (its own start included) keeps both
+	if (!KT1::Core::Orders::PatrolNearClickCancels(cmdID == CMD_PATROL, queuedCmdID == CMD_PATROL))
+		return false;
 	if ((c.GetOpts() & SHIFT_KEY) != 0 && c.IsInternalOrder())
 		return false;
 

@@ -16,6 +16,10 @@ inline bool AddsPatrolStart(OrderOrigin origin, bool queueHasPatrol) {
 	return origin == OrderOrigin::Player && !queueHasPatrol;
 }
 
+// DS-000005 (parity: FAF ProcessIssuedUnitCommand / AddCommandToQueue have no near-click cancel): a patrol click never
+// cancels a queued patrol point (its own start, or another point) by the stock COMMAND_CANCEL_DIST test
+inline bool PatrolNearClickCancels(bool newIsPatrol, bool queuedIsPatrol) { return !(newIsPatrol && queuedIsPatrol); }
+
 struct StartPoint { float x = 0, y = 0, z = 0; };
 
 // shift: queued behind the current orders. tail: the last queued order, when there is one.
