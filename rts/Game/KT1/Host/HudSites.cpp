@@ -316,14 +316,16 @@ std::vector<Structure> OwnInView(lua_State* L) {
 	}
 	return out;
 }
-int Started(lua_State* L, const Site& s) {
+static int OnSite(lua_State* L, const Site& s, bool unfinished) {
 	constexpr float NEAR = 12.0f;         // DESIGN: elmos
 	for (const auto& [unit, at]: UnitsIn(L, {s.x - NEAR, s.z - NEAR, s.x + NEAR, s.z + NEAR})) {
 		const float dx = unit->midPos.x - s.x, dz = unit->midPos.z - s.z;
-		if (unit->team == HudMatch::MyTeam() && dx * dx + dz * dz <= NEAR * NEAR && unit->unitDef->id == s.def && unit->buildProgress < 1.0f) return unit->id;
+		if (unit->team == HudMatch::MyTeam() && dx * dx + dz * dz <= NEAR * NEAR && unit->unitDef->id == s.def && (!unfinished || unit->buildProgress < 1.0f)) return unit->id;
 	}
 	return -1;
 }
+int Started(lua_State* L, const Site& s) { return OnSite(L, s, true); }
+int Standing(lua_State* L, const Site& s) { return OnSite(L, s, false); }
 Screen OnScreen(float x, float y, float z) {
 	const auto at = camera->CalcViewPortCoordinates(float3(x, y, z));
 	return {at.x, at.y};
