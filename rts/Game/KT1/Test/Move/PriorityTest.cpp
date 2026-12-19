@@ -204,3 +204,41 @@ KT1_CASE("MOVE-PRIORITY-LINE", "the follower behind loses; a guard loses to the 
 	KT1_CHECK(!HigherPriority(high, low));
 	KT1_CHECK(HigherPriority(low, high));
 }
+
+KT1_CASE("MOVE-PRIORITY-ORDER", "the original's order: a formation's lead, then standing before moving, then the slot order or the role") {
+	// same formation, not the lead: the standing member outranks the moving one whatever the slot order
+	PriorityFacts early = Unit(1, 0.0f, 0.0f, 1.0f, 0.0f);
+	early.formation = 5;
+	early.lead = 99;
+	early.order = 0;
+	early.moving = true;
+	PriorityFacts late = Unit(2, 10.0f, 0.0f, 1.0f, 0.0f);
+	late.formation = 5;
+	late.lead = 99;
+	late.order = 4;
+
+	KT1_CHECK_EQ(ComparePriority(late, early), 1);
+	KT1_CHECK_EQ(ComparePriority(early, late), -1);
+
+	// the lead still outranks a standing member while it moves
+	PriorityFacts lead = early;
+	lead.id = 99;
+	KT1_CHECK_EQ(ComparePriority(lead, late), 1);
+	KT1_CHECK_EQ(ComparePriority(late, lead), -1);
+
+	// no shared formation: standing before the role order
+	PriorityFacts front = Unit(3, 0.0f, 0.0f, 1.0f, 0.0f);
+	front.role = Role::Front;
+	front.moving = true;
+	PriorityFacts support = Unit(4, 10.0f, 0.0f, 1.0f, 0.0f);
+	support.role = Role::Support;
+
+	KT1_CHECK_EQ(ComparePriority(support, front), 1);
+	KT1_CHECK_EQ(ComparePriority(front, support), -1);
+
+	// both moving: the slot order and the role order still decide
+	late.moving = true;
+	KT1_CHECK_EQ(ComparePriority(early, late), 1);
+	support.moving = true;
+	KT1_CHECK_EQ(ComparePriority(front, support), 1);
+}
