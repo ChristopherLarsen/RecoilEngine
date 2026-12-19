@@ -457,3 +457,20 @@ KT1_CASE("MAP-001-H-PROPS", "map_props: a fixed prop only as a site's clearing; 
 	KT1_CHECK(!PropStepDestroys(true, 0, 0, 0.5f));                                // a build step (part >= 0)
 	KT1_CHECK(!PropStepDestroys(true, 0, 1, -1));                                  // a fixed prop with energy in it
 }
+
+KT1_CASE("STAND-SPOT", "BLD-005 R7: the builder stands in the first free ring round the site, clear of the skirt grown by a square") {
+	const Rect skirt{92, 92, 108, 108};   // a T1 power generator's 2 x 2 square skirt round (100, 100)
+	const Half unit{4, 4};                // a 1 x 1 square engineer
+	const auto open = [](float, float) { return true; };
+	float x = 0, z = 0;
+	// from the site centre (boxed in): ring 3 is the first clear of the grown skirt; the first nearest in ring order wins
+	KT1_CHECK(StandSpot(skirt, 8, unit, 100, 100, 100, 100, 8, 900, open, x, z) && x == 76 && z == 100);
+	// from the east: the nearest spot of that ring
+	KT1_CHECK(StandSpot(skirt, 8, unit, 100, 100, 130, 101, 8, 900, open, x, z) && x == 124 && z == 100);
+	// the east blocked (a structure): the nearest free spot of the same ring, not a farther ring
+	const auto west = [](float px, float) { return px <= 110; };
+	KT1_CHECK(StandSpot(skirt, 8, unit, 100, 100, 130, 101, 8, 900, west, x, z) && x == 108 && z == 124);
+	// nothing free within the tests
+	const auto none = [](float, float) { return false; };
+	KT1_CHECK(!StandSpot(skirt, 8, unit, 100, 100, 100, 100, 8, 60, none, x, z));
+}

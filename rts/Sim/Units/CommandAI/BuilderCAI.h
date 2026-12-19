@@ -101,6 +101,7 @@ private:
 
 	bool MoveInBuildRange(const CWorldObject* obj, const bool checkMoveTypeForFailed = false);
 	bool MoveInBuildRange(const float3& pos, float radius, const bool checkMoveTypeForFailed = false);
+	bool KT1StandWalk(float objRadius);
 
 	bool IsBuildPosBlocked(const BuildInfo& bi, const CUnit** nanoFrame) const;
 	bool IsBuildPosBlocked(const BuildInfo& bi) const {
@@ -147,6 +148,12 @@ private:
 	// KT1 ORD-004: the patrol leg (its point) and the frame it began, for the leg's arrival
 	float3 kt1LegGoal = -OnesVector;
 	int kt1LegStart = 0;
+
+	// KT1 BLD-005 R7: where the builder stands for the current build order; state 0 not chosen, 1 walking there,
+	// 2 done (or none); the frame the walk began
+	float3 kt1Stand = ZeroVector;
+	int kt1StandState = 0;
+	int kt1StandFrame = 0;
 
 	bool range3D;
 };

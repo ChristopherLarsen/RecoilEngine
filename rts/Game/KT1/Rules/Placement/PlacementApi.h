@@ -23,6 +23,13 @@ float ConstructionRadius(int def, int facing, float dx, float dz, float dy, floa
 // BLD-004 R3, R4: the core drops a build order whose site is blocked at its start time; a structure in the way (of any
 // army) is the refusal "overlaps structure". True: refused and recorded; false: no structure, or the rule is off
 bool StartBlocked(int def, int builder, int team, float x, float z, int facing);
+// BLD-005 R7: the structure's skirt (its place rectangle) at the build position; false: not a structure, or the rule is off
+bool SiteSkirt(int def, float x, float z, int facing, float& x1, float& z1, float& x2, float& z2);
+// BLD-005 R7: where a mobile builder at (bx, bz) with a half box (hx, hz) stands to build the structure: the free spot
+// nearest it in the first ring round the site, its box clear of the skirt grown by one square. (cx, cz): the ring centre
+// on the builder's grid. isFree(x, z): the caller's ground test. false: not a structure, the rule is off, or nothing free
+bool StandSpot(int def, float x, float z, int facing, float cx, float cz, float hx, float hz, float bx, float bz,
+	const std::function<bool(float, float)>& isFree, float& outX, float& outZ);
 void SetPoints(const std::vector<Core::Placement::Deposit>& points, float cell);   // the resource points (Spring.KT1.Placement.Points)
 void GetPoints(std::vector<Core::Placement::Deposit>& points, float& cell);       // as set; the rule off: left as they are
 void PaysFeatureEnergy(bool on);

@@ -612,6 +612,21 @@ bool Placement::SiteRefused(int def, float x, float z, int facing) { return Plac
 bool Placement::StartBlocked(int def, int builder, int team, float x, float z, int facing) {
 	return PlacementImpl::StartBlocked(def, builder, team, x, z, facing);
 }
+bool Placement::SiteSkirt(int def, float x, float z, int facing, float& x1, float& z1, float& x2, float& z2) {
+	const auto* r = PlacementImpl::PlacementRule::Live();
+	if (r == nullptr || !r->IsStructure(def)) return false;
+	const Core::Placement::Rect s = r->PlaceRect(def, x, z, facing);
+	x1 = s.x1; z1 = s.z1; x2 = s.x2; z2 = s.z2;
+	return true;
+}
+bool Placement::StandSpot(int def, float x, float z, int facing, float cx, float cz, float hx, float hz, float bx, float bz,
+	const std::function<bool(float, float)>& isFree, float& outX, float& outZ) {
+	Core::Placement::Rect skirt;
+	if (!SiteSkirt(def, x, z, facing, skirt.x1, skirt.z1, skirt.x2, skirt.z2)) return false;
+	// the original: the skirt grown by one cell (one square here), rings of one cell, at most 900 cells checked
+	return Core::Placement::StandSpot(skirt, SQUARE_SIZE, Core::Placement::Half{hx, hz}, cx, cz, bx, bz, SQUARE_SIZE, 900,
+		isFree, outX, outZ);
+}
 const ::Command* Placement::OverQueuedSite(int def, float x, float z, int facing, int team, const std::function<bool(int)>& skip) {
 	const PlacementImpl::PlacementRule* r = PlacementImpl::PlacementRule::Live();
 	return r != nullptr ? r->QueuedOver(def, x, z, facing, team, skip) : nullptr;
