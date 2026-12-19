@@ -44,7 +44,7 @@ struct Def {
 	std::optional<float> storage;             // a carrier's places
 	bool naval = false;
 	std::optional<float> loadRate;
-	float launchInterval = 0.52f;             // seconds between launches; the original's 0.5 (SPC-015 v11)
+	float launchInterval = 0.5f;              // seconds between launches, the original's 0.5 (SPC-015 v11)
 	int32_t size = Cargo::NO_SIZE;            // as cargo
 	std::vector<float> spacing;               // load_spacing, seconds
 	std::vector<float> loadTime;              // two points, or none
@@ -110,6 +110,7 @@ struct State {
 	std::map<int32_t, std::array<float, 2>> speedBase;   // unaided max/wanted speed (elmos/s), captured at first touch: final speed = base x tank x cargo
 	std::map<int32_t, float> cargoFactor;                // the cargo speed multiplier in force, per transport
 	std::map<int32_t, Ask> asks;
+	std::map<int32_t, float> repairBank;   // granted share kept until a whole step is paid, as the original's economy request
 	int32_t nextAsk = 1;
 	std::map<int32_t, AirPhase> airPhase;   // each aircraft's last reported phase, for the landing edges
 	std::map<int32_t, int32_t> landing;      // V9: an aircraft flying down to its reserved pad slot (slotOf), not yet docked
@@ -141,6 +142,8 @@ struct State {
 	void CheckPadRepair(int32_t aircraft, float health, float maxHealth);
 	void Asked(int32_t aircraft, float amount);
 	void Settled(const Ask& ask, int32_t stepsPerSecond);
+	// the original repairs only once its energy request is granted in full: 1 when the banked share reaches a whole step, else 0
+	float Bank(int32_t aircraft, float share);
 	// one step of an aircraft's landing cycle (MOV-015 v5): the edge from its last phase to now, once; the first sighting only sets the phase
 	AirEdge AirStep(int32_t unit, int32_t def, AirPhase now);
 };

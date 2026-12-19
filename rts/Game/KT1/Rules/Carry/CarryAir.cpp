@@ -328,7 +328,7 @@ void Carry::LowDock(int32_t a, int32_t pad) {
 	if (pad >= 0) Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_DOCK), 0.0f, static_cast<float>(pad)}, ALT_KEY);   // the patrol or guard stays behind it
 }
 
-// ORD-004 v5 R9: a badly damaged aircraft on patrol (11-079: or guard), with no enemy in its sight, goes to a pad near enough
+// ORD-004 v5 R9: a badly damaged aircraft on patrol (11-079: or guard) goes to a pad near enough; the original's FindPlatform has no enemy check
 void Carry::DamagedDock() {
 	if (!state.autoDock || !(config.patrolDockHealth > 0)) return;
 	std::vector<int32_t> hurt;   // collected first: the order changes nothing in the list walked, but may later
@@ -341,13 +341,7 @@ void Carry::DamagedDock() {
 	for (const int32_t a : hurt) {
 		const CUnit* u = Unit(a);
 		const int32_t pad = FindPad(a, CY::PadSearch::Damage);
-		if (pad < 0) continue;
-		QuadFieldQuery q;
-		quadField.GetUnitsExact(q, u->pos - float3(u->losRadius, 0.0f, u->losRadius), u->pos + float3(u->losRadius, 0.0f, u->losRadius));
-		const bool enemy = std::any_of(q.units->begin(), q.units->end(), [u](const CUnit* o) {
-			return !teamHandler.AlliedTeams(u->team, o->team) && (o->losStatus[u->allyteam] & LOS_INLOS) != 0 && u->pos.distance2D(o->pos) <= u->losRadius;
-		});
-		if (!enemy) LowDock(a, pad);
+		if (pad >= 0) LowDock(a, pad);
 	}
 }
 
@@ -405,7 +399,7 @@ void Carry::Granted(void* self, const SimContext&, int, uint32_t tag, float shar
 	}
 	const CY::Ask ask = it->second;
 	r.state.asks.erase(it);
-	r.Apply(ask, share);
+	r.Apply(ask, r.state.Bank(ask.unit, share));   // a short grant stalls the step until it is paid in full, as the original
 }
 
 // health at `rate` a second for `energy` a second (0: free); a shortage scales it by the share (SPC-012 R9, SPC-015 R2a)

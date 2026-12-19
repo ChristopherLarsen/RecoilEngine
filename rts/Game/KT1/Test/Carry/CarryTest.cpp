@@ -271,3 +271,14 @@ KT1_CASE("CARRY-LOAD-STOPS-BUILD", "owner 2026-12-19: a builder picked up by a t
 	KT1_CHECK(!StopsWorkOnLoad(true, false, false));  // idle builder: nothing to stop
 	KT1_CHECK(!StopsWorkOnLoad(false, true, true));   // not a builder: its queue is left alone
 }
+
+KT1_CASE("CARRY-REPAIR-STALL", "pad repair when energy is short: a step is paid only once the granted share adds up to a whole one, as the original's request") {
+	CY::State s;
+	KT1_CHECK(s.Bank(7, 1.0f) == 1.0f && s.repairBank.count(7) == 0);
+	KT1_CHECK(s.Bank(7, 0.4f) == 0.0f);
+	KT1_CHECK(s.Bank(7, 0.4f) == 0.0f);
+	KT1_CHECK(s.Bank(7, 0.4f) == 1.0f);   // 1.2: one step, 0.2 kept
+	KT1_CHECK(s.repairBank.count(7) == 1);
+	s.CancelRepair(7);
+	KT1_CHECK(s.repairBank.count(7) == 0);
+}
