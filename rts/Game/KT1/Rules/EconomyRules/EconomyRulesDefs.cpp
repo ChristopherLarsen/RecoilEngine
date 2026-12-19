@@ -94,6 +94,7 @@ CR::Cancel::DefInput CancelOf(const UnitDef& def, const KT1::Core::EconomyRules:
 	in.canMove = def.canmove;
 	in.metal = def.cost.metal;
 	in.energy = def.cost.energy;
+	in.buildTime = def.buildTime;   // DS-000028
 	// port 02-110: both values are seconds of the unit's own build time
 	const std::string* code = Text(def, "eco_code");
 	if (def.buildTime > 0 && code != nullptr && FamilyIn(*code, config.fast_decay_families)) {
