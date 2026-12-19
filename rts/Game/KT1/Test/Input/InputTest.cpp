@@ -841,3 +841,25 @@ KT1_CASE("INPUT-AREA-SPREAD", "an area ground attack spreads one point per unit 
 	KT1_CHECK(edge == 6);
 	KT1_CHECK(Near(std::hypot(many[0].x - c.x, many[0].z - c.z), 50 * std::sqrt(0.5f / 5.5f)));
 }
+
+KT1_CASE("INPUT-STOP-FILTER", "C-STOP: Stop leaves selected factories out and keeps the rest in order (owner 2026-11-11)") {
+	const auto factory = [](int u) { return u == 2 || u == 4; };
+	KT1_CHECK(StopTargets({1, 2, 3, 4}, factory) == (std::vector<int>{1, 3}));
+	KT1_CHECK(StopTargets({2, 4}, factory).empty());
+	KT1_CHECK(StopTargets({}, factory).empty());
+	KT1_CHECK(StopTargets({5}, factory) == std::vector<int>{5});
+}
+
+KT1_CASE("INPUT-FORM-ATTACK", "cmd-form-attack-unit: a group's right-press on an enemy starts FormAttack; a drag fights to the slots, then attacks") {
+	KT1_CHECK(FormAttackPress(3, false, true, true, false));
+	KT1_CHECK(!FormAttackPress(1, false, true, true, false));   // one unit: plain attack
+	KT1_CHECK(!FormAttackPress(3, true, true, true, false));    // armed order: UI-140 right-click cancel stays
+	KT1_CHECK(!FormAttackPress(3, false, false, true, false));  // default is not Attack
+	KT1_CHECK(!FormAttackPress(3, false, true, false, false));  // ground
+	KT1_CHECK(!FormAttackPress(3, false, true, true, true));    // allied unit
+	const auto drag = PlanFormAttack(true, false), dragShift = PlanFormAttack(true, true);
+	KT1_CHECK(drag.fight && !drag.fightShift && drag.attackShift);
+	KT1_CHECK(dragShift.fight && dragShift.fightShift && dragShift.attackShift);
+	const auto click = PlanFormAttack(false, false), clickShift = PlanFormAttack(false, true);
+	KT1_CHECK(!click.fight && !click.attackShift && !clickShift.fight && clickShift.attackShift);
+}

@@ -373,17 +373,17 @@ private:
 	static std::optional<int> EnemyUnder(float x, float y, const std::vector<int>& selected) {
 		if (selected.size() < 2 || Input::DefaultCommand().value_or(0) != Input::ATTACK) return std::nullopt;
 		const auto t = Input::TraceAt(x, y);
-		if (t.kind != Input::Hit::Unit || Input::Allied(t.id)) return std::nullopt;
+		const bool unit = t.kind == Input::Hit::Unit;
+		if (!I::FormAttackPress(selected.size(), U::ActiveId().has_value(), true, unit, unit && Input::Allied(t.id))) return std::nullopt;
 		return t.id;
 	}
 	// original: a click is Attack (the group keeps its formation), a drag is FormAttack (the group closes in the dragged
 	// formation); ours: a formation attack-move to the slots, then the attack on the unit
 	void AttackUnit(const Drag& d, const std::optional<I::Point>& to, const U::Pressed& keys) {
 		const float target = static_cast<float>(d.target);
-		if (to) {
-			Give(Decide(d.units, d.press, to, Input::FIGHT, keys.ctrl), d.press, keys.shift);
-			Input::Give(L, d.units, Input::ATTACK, {target}, Input::SHIFT);
-		} else Input::Give(L, d.units, Input::ATTACK, {target}, keys.shift ? Input::SHIFT : 0);
+		const auto plan = I::PlanFormAttack(to.has_value(), keys.shift);
+		if (plan.fight) Give(Decide(d.units, d.press, to, Input::FIGHT, keys.ctrl), d.press, plan.fightShift);
+		Input::Give(L, d.units, Input::ATTACK, {target}, plan.attackShift ? Input::SHIFT : 0);
 	}
 
 	// a selection of factories only: a right click on the ground is their rally order (ORD-010 R7)
