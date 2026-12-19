@@ -190,6 +190,7 @@ public:
 	void CarryUnit(int32_t u, bool hasXp, float xp, int32_t level) override { Core::Veterancy::Carry(state, u, hasXp, xp, level); }
 	void SetBaseOf(int32_t u, float health) override { Core::Veterancy::SetBase(state, Cx(), u, health, world); }
 	void CreditUnit(int32_t u, float mass) override { Core::Veterancy::Credit(state, Cx(), u, mass, world); }
+	void PayKillOf(int32_t v, int32_t team, int32_t a, float mass) override { Core::Veterancy::PayKill(state, Cx(), v, team, a, mass, world); }
 	void CreditCargoOf(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam) override {
 		Core::Veterancy::CreditCargo(state, Cx(), transport, team, attacker, attackerTeam, gs->frameNum, world);
 	}

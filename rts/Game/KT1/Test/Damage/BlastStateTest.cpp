@@ -101,7 +101,7 @@ struct FakeWorld : BlastWorld {
 	void CargoFall(int32_t u, int32_t, int32_t, int32_t) override { cargoFell.push_back(u); }
 	int32_t ShieldBlast(const float (&)[3], float, float, int32_t, int32_t) override { return NONE; }
 	float Shelter(int32_t, int32_t, float amount) override { return amount; }
-	void CreditKill(int32_t attacker, float) override { credited.push_back(attacker); }
+	void CreditKill(int32_t, int32_t, int32_t attacker, float) override { credited.push_back(attacker); }
 	void CrashTrail(int32_t) override {}
 	void CrashBurst(const float (&)[3]) override {}
 	void Scorch(const float (&)[3]) override { scorched.push_back(1); }

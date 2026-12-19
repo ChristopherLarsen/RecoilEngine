@@ -442,7 +442,8 @@ private:
 			world.ClearBlocking(u->id);                                                // cmb_damage (-10)
 			if (!driven) Died(u, weaponDefID);                                         // driven: death_blast calls BlastDied (0)
 		});
-		SimHooks::AddUnitDamaged(NAME, 0, [this](const CUnit* u, const CUnit* a, float, int, int, bool paralyzer) {
+		// order 1: after Veterancy (0) has recorded the lethal hit's share, which AirFall then pays (DS-000021)
+		SimHooks::AddUnitDamaged(NAME, 1, [this](const CUnit* u, const CUnit* a, float, int, int, bool paralyzer) {
 			if (driven) return;                                                        // death_blast calls BlastDamaged
 			UnitDamage d;
 			d.unit = u->id;
