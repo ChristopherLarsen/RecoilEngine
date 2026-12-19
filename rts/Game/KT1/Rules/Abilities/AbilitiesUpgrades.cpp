@@ -363,8 +363,8 @@ void Abilities::Begin(int32_t f, int32_t id, Upgraded& s, int32_t cmd, int32_t t
 		t.slot = which;
 		t.work = v.removeWork; t.mass = v.removeMass; t.energy = v.removeEnergy;
 	} else {   // CMD-008 v4 R5: cost and time from the distance in map units
-		const float dx = params[0] - u->pos.x, dz = params[2] - u->pos.z;   // DESIGN: x and z
-		const float d = (legDistance >= 0.0f ? legDistance : std::sqrt(dx * dx + dz * dz)) / MU;
+		const float dx = params[0] - u->pos.x, dy = params[1] - u->pos.y, dz = params[2] - u->pos.z;   // PARITY: 3D, VDist3
+		const float d = (legDistance >= 0.0f ? legDistance : std::sqrt(dx * dx + dy * dy + dz * dz)) / MU;
 		t.energy = std::min(v.flat + v.kE * math::pow(d, v.exponent), v.capE);
 		t.time = std::min(v.delay + v.kT * math::pow(d, v.exponent), v.capT);
 		t.x = params[0]; t.z = params[2];   // DESIGN: x and z
