@@ -10,8 +10,8 @@ namespace KT1::Core::Economy {
 
 struct EnergyReturn {
 	float ratio = 0.1f;          // DESIGN shd.energy_return_ratio (original: 10 % of the store)
-	float largeStore = 10000;    // DESIGN shd.energy_return_large_store (below 0: none)
-	float amount = 1000;         // DESIGN shd.energy_return_amount (below 0: none)
+	float largeStore = 100000;   // PARITY (DS-000009): FAF EnergyManagerBrainComponent EnergyViable, as shd.energy_return_large_store
+	float amount = 10000;        // PARITY (DS-000009): 10 % of that store, as shd.energy_return_amount
 
 	bool Reached(float stored, float capacity) const {
 		if (largeStore >= 0 && amount >= 0 && capacity >= largeStore) return stored >= amount;
