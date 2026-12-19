@@ -169,7 +169,15 @@ public:
 		const bool keyed = !en.legs.empty() && !en.factory;
 		Key key;
 		if (keyed) {
-			key = KeyOf(en, en.legs[0].x, en.legs[0].z);
+			// UI-153 R27: a centred patrol loop is keyed at its lowest point, the same for every turn of the loop
+			const RLeg* at = &en.legs[0];
+			if (at->centred && PatrolLoop(en.legs)) {
+				for (size_t i = 1; i + 1 < en.legs.size(); ++i) {
+					const RLeg& l = en.legs[i];
+					if (l.x < at->x || (l.x == at->x && l.z < at->z)) at = &l;
+				}
+			}
+			key = KeyOf(en, at->x, at->z);
 			const int r = std::max(1, static_cast<int>(std::ceil(look.formR / look.groupR)));
 			for (int dx = -r; dx <= r && found < 0; ++dx) {
 				for (int dz = -r; dz <= r && found < 0; ++dz) {
