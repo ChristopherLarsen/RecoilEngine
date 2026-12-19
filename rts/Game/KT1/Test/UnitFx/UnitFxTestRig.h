@@ -73,7 +73,8 @@ constexpr const char* CONFIG = R"({
  {"name": "ambient.extract", "period_s": 1.5, "parts": [{"pool": "smoke", "dust": true, "count": 3, "size0": 8, "life": 1.3, "at": "ground"},
   {"pool": "glow", "role": "core", "size0": 5, "life": 0.8, "at": "base"}]},
  {"name": "ambient.jammer", "period_s": 3, "parts": [{"pool": "glow", "role": "shock", "size0": 6, "life": 0.7, "at": "top"},
-  {"pool": "glow", "role": "shock", "count": 16, "size0": 4, "life": 0.9, "ring": 60, "at": "base"}]}]
+  {"pool": "glow", "role": "shock", "count": 16, "size0": 4, "life": 0.9, "ring": 60, "at": "base"}]},
+ {"name": "ambient.stealth", "period_s": 1, "parts": [{"pool": "smoke", "sprite": "dust", "count": 10, "size0": 6, "life": 2.4, "ring": 160, "at": "base"}]}]
 })";
 
 constexpr const char* ROSTER = R"({"factions": [

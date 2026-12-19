@@ -14,7 +14,7 @@
 namespace KT1::UnitFx {
 
 constexpr int32_t FACTIONS = static_cast<int32_t>(Core::Fx::Faction::Count);
-constexpr int32_t AMBIENT_KINDS = 3;      // DESIGN: power, extract, jammer
+constexpr int32_t AMBIENT_KINDS = 4;      // DESIGN: power, extract, jammer, stealth field
 
 enum class Place : uint8_t { Body, Top, Base, Ground };
 
