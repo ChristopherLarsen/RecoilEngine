@@ -22,6 +22,13 @@ KT1_CASE("CUES-ORIGIN", "ownerless points, unit zero and map-edge alerts keep di
 	KT1_CHECK(alert.HasPosition());
 }
 
+KT1_CASE("CUES-PAUSE-BUILD-LOOP", "a paused builder or factory sounds no build loop; unpaused it resumes; other lanes unchanged") {
+	KT1_CHECK(PausedWork(LANE_BUILD, true) == 0);
+	KT1_CHECK(PausedWork(LANE_BUILD, false) == LANE_BUILD);
+	KT1_CHECK(PausedWork(LANE_RECLAIM, true) == LANE_RECLAIM && PausedWork(LANE_CAPTURE, true) == LANE_CAPTURE);
+	KT1_CHECK(PausedWork(0, true) == 0 && PausedWork(0, false) == 0);
+}
+
 namespace {
 
 struct Fixture {
