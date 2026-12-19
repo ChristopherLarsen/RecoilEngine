@@ -598,18 +598,28 @@ private:
 		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)});
 	}
 	// UI-T13: the shared order is removed from every own unit's queue
+	// the queue of the first own unit with the order exactly at the marker (Q1-H1)
+	I::Queue Grabbed(const Waypoint& w) const {
+		for (const int u: OwnUnits()) {
+			auto queue = QueueOf(L, u);
+			if (I::WaypointIn(queue, w.pos, w.cmd)) return queue;
+		}
+		return {};
+	}
 	void DeleteWaypoint(const Waypoint& w) const {
+		const auto grabbed = w.target ? I::Queue{} : Grabbed(w);
 		for (const int u: OwnUnits()) {
 			const auto queue = QueueOf(L, u);
 			if (w.target) {
 				for (const auto& c: queue) if (c.id == w.cmd && c.params.size() == 1 && c.params[0] == *w.target) { Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(c.tag)}); break; }
-			} else if (const auto i = I::WaypointIn(queue, w.pos, w.cmd)) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
+			} else if (const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed)) Input::Give(L, {u}, Input::REMOVE, {static_cast<float>(queue[*i].tag)});
 		}
 	}
 	// the shared order moves on every own unit: a point order to dest, a target order to what was hit
 	void MoveWaypoint(const Waypoint& w, std::optional<I::Point> dest, const std::optional<I::Drop>& hit) const {
 		const auto map = Input::MapSize();
 		if (dest) dest = I::Inside(*dest, map.x, map.z);
+		const auto grabbed = w.target ? I::Queue{} : Grabbed(w);
 		for (const int u: OwnUnits()) {
 			const auto queue = QueueOf(L, u);
 			if (w.target) {
@@ -620,7 +630,7 @@ private:
 					break;
 				}
 			} else if (dest) {
-				const auto i = I::WaypointIn(queue, w.pos, w.cmd);
+				const auto i = I::SharedWaypoint(queue, w.pos, w.cmd, grabbed);
 				if (!i) continue;
 				const auto& c = queue[*i];
 				Replace(u, c, *i, I::MovedParams(c, *dest));

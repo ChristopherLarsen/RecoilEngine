@@ -315,7 +315,9 @@ private:
 			std::vector<int> rest;
 			for (const int u: o.units) {
 				const auto* def = U::Of(L, u);
-				if (def != nullptr && def->factory) Rally(u, o.cmd, o.params, shift);
+				if (def != nullptr && def->factory) {
+					if (I::RallyOrder(o.cmd)) Rally(u, o.cmd, o.params, shift);
+				}
 				else rest.push_back(u);
 			}
 			if (!rest.empty()) Input::Give(L, rest, o.cmd, o.params, shift ? Input::SHIFT : 0);

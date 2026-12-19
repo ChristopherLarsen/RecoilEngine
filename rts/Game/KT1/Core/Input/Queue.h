@@ -79,6 +79,9 @@ namespace QueueDetail {
 constexpr int MOVE = 10, PATROL = 15, FIGHT = 16, ATTACK = 20, GUARD = 25, REPAIR = 40, UNLOAD = 80, RECLAIM = 90, CAPTURE = 130, AMOVE = 39404;   // DESIGN: the engine's order ids, and ours
 constexpr size_t PLACE = 3;               // DESIGN: x, y, z
 constexpr float SAME = 4.0f;              // DESIGN: elmos, waypoints closer than this are the same
+// C-MIXED (parity: SplitSelectionByRallyPointCategory runs only for Move, Patrol and CallTransport): a factory in the
+// selection takes these as its rally; any other order (attack-move) leaves the factory out
+inline bool RallyOrder(int id) { return id == MOVE || id == PATROL; }
 inline bool AtPoint(int id) { return id == MOVE || id == FIGHT || id == PATROL || id == AMOVE; }
 enum class Want { None, Enemy, Friend, Any };
 inline Want Target(int id) {
@@ -90,6 +93,7 @@ inline Want Target(int id) {
 	}
 }
 } // namespace QueueDetail
+using QueueDetail::RallyOrder;
 
 inline bool Draggable(int id) { return id < 0 || QueueDetail::AtPoint(id) || QueueDetail::Target(id) != QueueDetail::Want::None; }
 inline bool SamePlace(const std::vector<float>& params, const Point& p) {
@@ -127,6 +131,16 @@ inline std::optional<size_t> WaypointIn(const Queue& queue, const Point& pos, st
 		if ((!command || queue[i].id == *command) && Draggable(queue[i].id) &&
 			queue[i].params.size() >= QueueDetail::PLACE && SamePlace(queue[i].params, pos)) return i;
 	return std::nullopt;
+}
+// Q1-H1 parity: the original removes a group order by its shared command id, so a unit given the same formation order
+// at its own offset point loses it too. A unit with no order at pos takes the order at the grabbed unit's place when
+// both queues hold the same commands up to and including it.
+inline std::optional<size_t> SharedWaypoint(const Queue& queue, const Point& pos, int command, const Queue& grabbed) {
+	if (const auto i = WaypointIn(queue, pos, command)) return i;
+	const auto g = WaypointIn(grabbed, pos, command);
+	if (!g || queue.size() <= *g) return std::nullopt;
+	for (size_t k = 0; k <= *g; ++k) if (queue[k].id != grabbed[k].id) return std::nullopt;
+	return g;
 }
 // A command of the same type elsewhere in the queue does not mean this
 // unit already shares the dragged marker.
