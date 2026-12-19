@@ -30,10 +30,12 @@ namespace KT1 {
 namespace Core {
 namespace OrderGeom {
 
-// a ferry beacon's rules params (ord_orders: ferry_ex, ferry_ez, ferry_transport, ferry_end) and its place
+// a ferry beacon's rules params (ord_orders: ferry_ex, ferry_ez, ferry_transport, ferry_end; ferry_vn, ferry_vx<i>,
+// ferry_vz<i>) and its place
 struct RFerryFacts {
 	bool hasEnds = false;          // ferry_ex and ferry_ez both set
 	LuaNumber ex = 0, ez = 0;
+	std::vector<P3> via;           // the route's via points, beacon to end (y unused)
 	bool hasT = false, hasEm = false;
 	int t = -1, em = -1;           // the transport, the end beacon
 	bool hasPos = false;           // Spring.GetUnitPosition answered
@@ -64,6 +66,7 @@ struct UploadRange { int first = 0, count = 0; bool units = false; };
 // one drawn ferry route (hud_orderribbons ferries[m])
 struct RFerry {
 	LuaNumber sx = 0, sz = 0, ex = 0, ez = 0;
+	std::vector<P3> via;
 	int first = -1, cap = 0, nInst = 0;
 	bool keySel = false;
 };
@@ -325,6 +328,12 @@ private:
 			const RFerry& f = found->second;
 			trace.Add("route=" + RibbonReplayTrace::Number(f.sx) + "," + RibbonReplayTrace::Number(f.sz)
 				+ "," + RibbonReplayTrace::Number(f.ex) + "," + RibbonReplayTrace::Number(f.ez));
+			if (!f.via.empty()) {   // a native-only token: the Lua book draws no via points
+				std::string v = "via=";
+				for (size_t i = 0; i < f.via.size(); ++i)
+					v += (i == 0 ? "" : ";") + RibbonReplayTrace::Number(f.via[i].x) + "," + RibbonReplayTrace::Number(f.via[i].z);
+				trace.Add(v);
+			}
 			return;
 		}
 		const RGroup& g = grouper.pool[handle];
@@ -418,9 +427,11 @@ private:
 			if (!(inSet.count(m) != 0 || (f.hasT && inSet.count(f.t) != 0) || (f.hasEm && inSet.count(f.em) != 0) || guarded.count(m) != 0)) continue;
 			live.insert(m);
 			const auto it = ferries.find(m);
-			if (f.hasPos && !(it != ferries.end() && it->second.sx == f.sx && it->second.sz == f.sz && it->second.ex == f.ex && it->second.ez == f.ez)) {
+			if (f.hasPos && !(it != ferries.end() && it->second.sx == f.sx && it->second.sz == f.sz && it->second.ex == f.ex && it->second.ez == f.ez
+					&& SameVia(it->second.via, f.via))) {
 				RFerry& fr = ferries[m];
 				fr.sx = f.sx; fr.sz = f.sz; fr.ex = f.ex; fr.ez = f.ez;
+				fr.via = f.via;
 				QueueFerry(m);
 			}
 		}
@@ -430,13 +441,22 @@ private:
 			it = ferries.erase(it);
 		}
 	}
-	// EmitFerry: start beacon to end, straight on the ground (the transport flies it), in the ferry style; a ring at each end
+	static bool SameVia(const std::vector<P3>& a, const std::vector<P3>& b) {
+		if (a.size() != b.size()) return false;
+		for (size_t i = 0; i < a.size(); ++i) if (a[i].x != b[i].x || a[i].z != b[i].z) return false;
+		return true;
+	}
+	// EmitFerry: start beacon through the via points to the end, straight on the ground (the transport flies it), in the
+	// ferry style; a ring at each end
 	void EmitFerry(const RFerry& fr, const RibbonReader& rd) {
 		tmp.clear();
 		auto H = [&rd](LuaNumber x, LuaNumber z) { return rd.Height(x, z); };
 		const std::array<float, 4> col = FerryColour(oldHues);
 		LuaNumber u = 0;
-		const std::vector<FPt> f = Follow({P3{fr.sx, 0, fr.sz}, P3{fr.ex, 0, fr.ez}}, H, u, look.lift, look, pw);
+		std::vector<P3> route{P3{fr.sx, 0, fr.sz}};
+		for (const P3& v : fr.via) route.push_back(P3{v.x, 0, v.z});
+		route.push_back(P3{fr.ex, 0, fr.ez});
+		const std::vector<FPt> f = Follow(route, H, u, look.lift, look, pw);
 		const LuaNumber fw = LineHalf(ferryHalf, 1, look);       // fr.units is never set: one unit
 		EmitRibbon(tmp, look, f, col, 0, fw, false, 0, false, 1);
 		const FPt ends[2] = {f.front(), f.back()};

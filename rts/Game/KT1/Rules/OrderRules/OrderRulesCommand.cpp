@@ -319,7 +319,7 @@ bool AskCommandRow(Table& table, const CompiledRow& row, const CommandAsk& ask) 
 			std::array<float, Core::Orders::FERRY_PARAMS> params{};
 			const size_t n = std::min<size_t>(c.GetNumParams(), params.size());
 			for (size_t i = 0; i < n; ++i) params[i] = c.GetParam(i);
-			Internal::SetFerryRoute(u.id, std::span<const float>(params.data(), n), u.team, ask.frame);
+			Internal::SetFerryRoute(u.id, std::span<const float>(params.data(), n), u.team, ask.frame, (c.GetOpts() & SHIFT_KEY) != 0);
 			return false;
 		}
 		case Condition::EndsFerry: {

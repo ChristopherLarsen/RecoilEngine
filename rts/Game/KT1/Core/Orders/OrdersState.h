@@ -145,6 +145,12 @@ struct HoldClock {                   // dropHold[t], revHold[t]
 	Step last = NO_STEP;
 };
 
+struct FerryPoint {                  // a via point of a ferry route
+	float x = 0, y = 0, z = 0;
+	bool operator==(const FerryPoint&) const = default;
+};
+constexpr size_t FERRY_MOST_VIA = 16;   // DESIGN: a route's via points at most; a further shift order then moves the end
+
 struct FerryArrival {
 	UnitId unit = NO_UNIT;
 	Step step = NO_STEP;
@@ -153,7 +159,8 @@ struct FerryArrival {
 struct FerryRoute {                  // ferries[t]
 	bool active = false;
 	UnitId marker = NO_UNIT;
-	float ex = 0, ey = 0, ez = 0;    // the route's end
+	float ex = 0, ey = 0, ez = 0;    // the route's end, where the cargo is set down
+	std::vector<FerryPoint> via;     // PARITY:faf-re CUnitFerryTask: the points flown between beacon and end, out in order, back in reverse
 	std::vector<FerryArrival> arrived;   // ascending unit id
 	std::vector<UnitId> waiting;     // in arrival order
 	std::vector<UnitId> trip;        // the units taken on the way out

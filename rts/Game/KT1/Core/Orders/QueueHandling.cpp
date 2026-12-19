@@ -324,6 +324,13 @@ void PlanFerry(FerryRoute& route, const FerryFacts& f, const FerryWorld& world, 
 				if (world.SetDown(u)) out.push_back({K::Stop, u, 0, false});
 			route.trip.clear();
 			route.onTrip = false;
+			// PARITY:faf-re CUnitFerryTask Processing: back through the via points in reverse; the next visit, idle
+			// again, moves to the wait spot (Complete)
+			if (!route.via.empty()) {
+				route.loaded = carried;
+				out.push_back({K::FlyBack, NO_UNIT, static_cast<int32_t>(route.via.size()), false});
+				return;
+			}
 			break;
 		case TripState::NotOnTrip: break;
 	}
@@ -351,7 +358,10 @@ void PlanFerry(FerryRoute& route, const FerryFacts& f, const FerryWorld& world, 
 	if ((full || (left.size() == route.waiting.size() && f.boarding == 0)) && LeaveDue(route, carried, full, now, p)) {
 		if (!left.empty()) out.push_back({K::NoteRefused, NO_UNIT, static_cast<int32_t>(left.size()), false});
 		BeginTrip(route, f.carried, now);
-		out.push_back({K::Unload, NO_UNIT, carried, false});
+		// PARITY:faf-re CUnitFerryTask Waiting: out through the via points in order, then the set-down at the end
+		const bool via = !route.via.empty();
+		if (via) out.push_back({K::FlyOut, NO_UNIT, static_cast<int32_t>(route.via.size()), false});
+		out.push_back({K::Unload, NO_UNIT, carried, via});
 		return;
 	}
 	if (!f.queueEmpty) return;

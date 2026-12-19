@@ -49,14 +49,26 @@ void FerryOrder(CO::State& s, int t, int cmd, std::span<const float> params, std
 	s.givingFerryOrder = false;
 }
 
-// Lua Unload(t, fr, n)
-void Unload(CO::State& s, int t, const CO::FerryRoute& fr, size_t n, const CO::FerryParams& p) {
+// Lua Unload(t, fr, n); queued after the moves through the via points
+void Unload(CO::State& s, int t, const CO::FerryRoute& fr, size_t n, const CO::FerryParams& p, bool queued) {
+	const std::uint8_t opts = queued ? SHIFT_KEY : 0;
 	if (n == UNLOAD_ONE) {
 		const float q[] = {fr.ex, fr.ey, fr.ez};
-		FerryOrder(s, t, CMD_UNLOAD_UNIT, q, 0);
+		FerryOrder(s, t, CMD_UNLOAD_UNIT, q, opts);
 	} else {
 		const float q[] = {fr.ex, fr.ey, fr.ez, p.dropRadius};
-		FerryOrder(s, t, CMD_UNLOAD_UNITS, q, 0);
+		FerryOrder(s, t, CMD_UNLOAD_UNITS, q, opts);
+	}
+}
+
+// PARITY:faf-re CUnitFerryTask MoveToNextRoutePoint / MoveToPreviousRoutePoint: a move through each via point, out in
+// order or back in reverse; the first replaces the queue, the rest are queued
+void FlyVia(CO::State& s, int t, const CO::FerryRoute& fr, bool back) {
+	const size_t n = fr.via.size();
+	for (size_t i = 0; i < n; ++i) {
+		const CO::FerryPoint& v = fr.via[back ? n - 1 - i : i];
+		const float to[POINT] = {v.x, v.y, v.z};
+		FerryOrder(s, t, CMD_MOVE, to, (i == 0) ? 0 : SHIFT_KEY);
 	}
 }
 
@@ -123,7 +135,9 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 				break;
 			}
 			case K::NoteRefused: Cargo::NoteRefused(t, act.count, false, f); break;
-			case K::Unload: Unload(s, t, fr, static_cast<size_t>(act.count), p); break;
+			case K::Unload: Unload(s, t, fr, static_cast<size_t>(act.count), p, act.queued); break;
+			case K::FlyOut: FlyVia(s, t, fr, false); break;
+			case K::FlyBack: FlyVia(s, t, fr, true); break;
 			case K::MoveBack: {
 				float wx = mx, wz = mz;
 				CO::WaitSpot(facts, p, wx, wz);

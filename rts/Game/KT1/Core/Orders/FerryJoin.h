@@ -56,17 +56,23 @@ inline void JoinRoute(FerryRoute& dst, const FerryRoute& src) {
 	r.ex = src.ex;
 	r.ey = src.ey;
 	r.ez = src.ez;
+	r.via = src.via;
 	r.riders = src.riders;
 	dst = std::move(r);
 }
 
 // 13-031: one beacon has one destination. Editing it preserves each transport's own trip and arrival order.
-inline void SetFerryDestination(State& state, UnitId marker, float x, float y, float z) {
+// A plain order is a new route from the same beacon: its via points go (PARITY:faf-re, a new ferry order replaces the
+// route). `addPoint` (a shifted order): the old end becomes the last via point and the new point the end
+// (PARITY:faf-re CUnitFerryTask, the route is the queue of ferry orders; the last one is the set-down).
+inline void SetFerryDestination(State& state, UnitId marker, float x, float y, float z, bool addPoint = false) {
 	for (const UnitId t : state.ferryUnits.Ids()) {
 		const auto slot = state.SlotOf(t);
 		if (slot == DenseIndex::NONE) continue;
 		FerryRoute& r = state.ferry[slot];
 		if (!r.active || r.marker != marker) continue;
+		if (!addPoint) r.via.clear();
+		else if (r.via.size() < FERRY_MOST_VIA) r.via.push_back(FerryPoint{r.ex, r.ey, r.ez});
 		r.ex = x;
 		r.ey = y;
 		r.ez = z;

@@ -83,6 +83,7 @@ void Busy(State& s) {
 	s.ferry[t].marker = 33;
 	s.ferry[t].arrived.push_back({5, 44});
 	s.ferry[t].waiting = {5, 3};
+	s.ferry[t].via.push_back({300, 5, 200});   // v6: a via point
 	s.ferryUnits.Insert(12);
 	s.loading[t].active = true;
 	s.loading[t].intervalS = 0.75f;

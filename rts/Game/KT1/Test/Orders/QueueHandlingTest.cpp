@@ -406,6 +406,40 @@ KT1_RATE_CASE("ORDQ-FERRY-PLAN-DONE", "on mode: stop each trip unit set down, th
 	KT1_CHECK(out.empty());
 }
 
+KT1_RATE_CASE("ORDQ-FERRY-PLAN-VIA", "air-ferry-parity: out through the via points then the queued set-down; back through them in reverse, then the wait spot") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	const FerryParams p = MakeFerryParams(OrdersConfig{});
+	FerryRoute r;
+	r.via = {{300, 0, 0}, {300, 0, 300}};
+	FakeWorld w;
+	w.full = true;
+	std::vector<FerryAction> out;
+	const std::vector<UnitId> cargo = {4, 6};
+	FerryFacts f;
+	f.carried = cargo;
+	PlanFerry(r, f, w, 40, p, out);
+	KT1_CHECK_EQ(out.size(), size_t(2));
+	KT1_CHECK(out[0] == (FerryAction{K::FlyOut, NO_UNIT, 2, false}));
+	KT1_CHECK(out[1] == (FerryAction{K::Unload, NO_UNIT, 2, true}));
+	KT1_CHECK(r.onTrip);
+	f.queueEmpty = true;    // at the end, cargo still aboard: the set-down again, not the route again
+	PlanFerry(r, f, w, 60, p, out);
+	KT1_CHECK(out.size() == 1 && out[0] == (FerryAction{K::Unload, NO_UNIT, 2, false}));
+	f.carried = {};
+	f.x = 1000; f.z = 0;
+	PlanFerry(r, f, w, 80, p, out);   // all set down: stop them, back through the via points; no move to the marker yet
+	KT1_CHECK_EQ(out.size(), size_t(3));
+	KT1_CHECK(out[0] == (FerryAction{K::Stop, 4, 0, false}) && out[1] == (FerryAction{K::Stop, 6, 0, false}));
+	KT1_CHECK(out[2] == (FerryAction{K::FlyBack, NO_UNIT, 2, false}));
+	KT1_CHECK(!r.onTrip && r.trip.empty());
+	f.queueEmpty = false;   // flying back: nothing
+	PlanFerry(r, f, w, 90, p, out);
+	KT1_CHECK(out.empty());
+	f.queueEmpty = true;    // back at the first via point, idle: to the wait spot beside the marker
+	PlanFerry(r, f, w, 100, p, out);
+	KT1_CHECK(out.size() == 1 && out[0] == (FerryAction{K::MoveBack, NO_UNIT, 0, false}));
+}
+
 KT1_RATE_CASE("ORDQ-SELFD-DUE", "on mode: due units ascending and cleared; later and unknown ones kept") {
 	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
 	State s;

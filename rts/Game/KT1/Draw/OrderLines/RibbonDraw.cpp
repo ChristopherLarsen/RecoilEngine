@@ -125,6 +125,14 @@ public:
 		out.hasEnds = hx && hz; out.ex = ex; out.ez = ez;
 		out.hasT = view.UnitRulesParam(m, "ferry_transport", t); out.t = static_cast<int>(t);
 		out.hasEm = view.UnitRulesParam(m, "ferry_end", em); out.em = static_cast<int>(em);
+		float vn = 0.0f;
+		if (view.UnitRulesParam(m, "ferry_vn", vn))
+			for (int i = 1; i <= static_cast<int>(vn); ++i) {
+				float vx = 0.0f, vz = 0.0f;
+				const std::string k = std::to_string(i);
+				if (view.UnitRulesParam(m, ("ferry_vx" + k).c_str(), vx) && view.UnitRulesParam(m, ("ferry_vz" + k).c_str(), vz))
+					out.via.push_back(OG::P3{vx, 0, vz});
+			}
 		UnitStatus s;
 		out.hasPos = view.Status(m, s);
 		out.sx = s.pos.x; out.sz = s.pos.z;

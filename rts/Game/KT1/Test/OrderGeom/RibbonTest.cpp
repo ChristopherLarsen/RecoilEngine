@@ -286,6 +286,27 @@ KT1_CASE("RIBBON-FERRY", "ORD-007 R5: a shown transport's route from its beacon,
 	KT1_CHECK(b.ferryCount == 0 && b.ferries.empty());
 }
 
+KT1_CASE("RIBBON-FERRY-VIA", "air-ferry-parity: a route with a via point is drawn beacon to via to end, a ring at each end; a new via point rebuilds it") {
+	Fake w;
+	RFerryFacts f;
+	f.hasEnds = true; f.ex = 500; f.ez = 0; f.hasT = true; f.t = 5; f.hasPos = true; f.sx = 100; f.sz = 0;
+	f.via = {P3{300, 0, 200}};
+	w.beacons[9] = f;
+	w.units[5] = E(5, 0, 0, 0, 0);
+	RibbonBook b(PW);
+	b.Frame({5}, false, w);
+	const int at = b.ferries[9].first;
+	KT1_CHECK(at >= 0 && b.ferries[9].nInst == 4);                               // two pieces on flat ground, two rings
+	KT1_CHECK(b.inst[at][0] == 100 && b.inst[at][4] == 300 && b.inst[at][6] == 200);
+	KT1_CHECK(b.inst[at + 1][0] == 300 && b.inst[at + 1][2] == 200 && b.inst[at + 1][4] == 500);
+	KT1_CHECK(b.inst[at + 2][13] == 1 && b.inst[at + 2][0] == 100 && b.inst[at + 3][13] == 1 && b.inst[at + 3][0] == 500);
+	w.beacons[9].via.push_back(P3{400, 0, 300});
+	b.Event(5, false);
+	b.Frame({5}, false, w);
+	b.Frame({5}, false, w);
+	KT1_CHECK(b.ferries[9].nInst == 5 && b.ferries[9].via.size() == 2);
+}
+
 KT1_CASE("RIBBON-BOOK", "shared line from the centre, wider; selection re-keys; a destroyed member re-reads; the sync beat rebuilds shared lines") {
 	Fake w;
 	w.units[1] = E(1, 0, 0, 1000, 0);

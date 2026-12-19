@@ -69,6 +69,17 @@ void SetParam(CSolidObject& object, const char* name, float value, int los = Lua
 	p.value.emplace<float>(value);
 }
 
+// the route's via points for the order lines (drawing only): ferry_vn, then ferry_vx<i> and ferry_vz<i> from 1
+void PublishFerryVia(CUnit& marker, const CO::FerryRoute& route) {
+	constexpr int ALLIED = LuaRulesParams::RULESPARAMLOS_ALLIED;
+	SetParam(marker, "ferry_vn", static_cast<float>(route.via.size()), ALLIED);
+	for (size_t i = 0; i < route.via.size(); ++i) {
+		const std::string n = std::to_string(i + 1);
+		SetParam(marker, ("ferry_vx" + n).c_str(), route.via[i].x, ALLIED);
+		SetParam(marker, ("ferry_vz" + n).c_str(), route.via[i].z, ALLIED);
+	}
+}
+
 // the first parameter of the unit's button with this command id: what Spring.EditUnitCmdDesc changes
 void SetButton(CUnit& u, int commandID, const std::string& first) {
 	const auto& buttons = u.commandAI->GetPossibleCommands();
@@ -182,14 +193,16 @@ void CancelSelfDestruct(int unit) {
 	if (Tracked(unit, state, slot) && state->selfDestruct[slot] != CO::NO_STEP) Countdown(unit, *state, slot, CO::NO_STEP);
 }
 
-void SetFerryRoute(int transport, std::span<const float> params, int team, int) {
+void SetFerryRoute(int transport, std::span<const float> params, int team, int, bool addPoint) {
 	CO::State* state = nullptr;
 	Slot slot{};
 	if (params.size() < CO::FERRY_PARAMS || !Tracked(transport, state, slot)) return;
 	const float3 start(params[0], CGround::GetHeightReal(params[0], params[POINT_Z], true), params[POINT_Z]);
 	CUnit* marker = state->ferry[slot].active ? unitHandler.GetUnit(state->ferry[slot].marker) : nullptr;
-	// REQ UI-GAP-024 v3 R5: a further ferry order adds a route point but leaves the marker where the first order put it
+	// REQ UI-GAP-024 v3 R5: a further ferry order leaves the marker where the first order put it; shifted, it adds a
+	// route point (the old end is flown through, the new one is the set-down), else it is the route's new end
 	const bool editing = marker != nullptr && !marker->isDead && marker->team == team;
+	addPoint = addPoint && editing;
 	if (!editing) {
 		EndFerry(transport);
 		marker = MakeMarker(start, team);
@@ -198,7 +211,7 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int) 
 	state->ferry[slot].active = true;
 	state->ferry[slot].marker = marker->id;
 	state->ferryUnits.Insert(transport);
-	CO::SetFerryDestination(*state, marker->id, params[END_X], params[END_Y], params[END_Z]);
+	CO::SetFerryDestination(*state, marker->id, params[END_X], params[END_Y], params[END_Z], addPoint);
 	// UI-153 v6 R6: the order is carried out here, so the engine reports no UnitCommand
 	DisplayEvents::Send(CO::OrderAck{transport, CO::CUSTOM_FERRY, params[0], params[1], params[POINT_Z], team});
 	if (!Check::MayWrite()) return;
@@ -207,7 +220,9 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int) 
 	SetParam(*marker, "ferry_transport", static_cast<float>(transport), ALLIED);
 	SetParam(*marker, "ferry_ex", params[END_X], ALLIED);
 	SetParam(*marker, "ferry_ez", params[END_Z], ALLIED);
+	PublishFerryVia(*marker, state->ferry[slot]);
 	if (editing && !state->ferry[slot].onTrip) return;   // keep the boarding queue intact
+	if (addPoint) return;   // on the way out: the new end applies at the next trip, this one finishes as given
 	state->givingFerryOrder = true;
 	Give(transport, CMD_STOP, {}, 0);
 	state->givingFerryOrder = false;

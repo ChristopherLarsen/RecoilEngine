@@ -84,6 +84,7 @@ KT1_CASE("FERRY-JOIN-ROUTE", "11-079: the joiner copies beacon, end and riders, 
 	src.marker = 42;
 	src.ex = 100;
 	src.ez = 200;
+	src.via = {{50, 0, 60}};
 	src.riders = {3, 9};
 	src.waiting = {9};
 	src.onTrip = true;
@@ -91,7 +92,7 @@ KT1_CASE("FERRY-JOIN-ROUTE", "11-079: the joiner copies beacon, end and riders, 
 	Orders::FerryRoute dst;
 	dst.trip = {1};
 	Orders::JoinRoute(dst, src);
-	KT1_CHECK(dst.active && dst.marker == 42 && dst.ex == 100 && dst.ez == 200 && dst.riders == src.riders);
+	KT1_CHECK(dst.active && dst.marker == 42 && dst.ex == 100 && dst.ez == 200 && dst.riders == src.riders && dst.via == src.via);
 	KT1_CHECK(dst.waiting.empty() && dst.trip.empty() && !dst.onTrip && dst.loaded == 0);
 	Orders::State s;
 	s.Init(64, 1, 1024.0f, 1024.0f, Orders::OrdersConfig{});
@@ -108,11 +109,36 @@ KT1_CASE("FERRY-JOIN-ROUTE", "11-079: the joiner copies beacon, end and riders, 
 	KT1_CHECK(edited.ex == 400 && edited.ez == 600 && edited.riders == src.riders && edited.waiting == src.waiting);
 	KT1_CHECK(edited.onTrip && edited.loaded == 2 && !s.ferry[s.SlotOf(12)].onTrip);
 	KT1_CHECK(s.ferry[s.SlotOf(12)].ex == 400 && s.ferry[s.SlotOf(13)].ex == 100);
+	KT1_CHECK(edited.via.empty() && s.ferry[s.SlotOf(13)].via.size() == 1);   // a plain order: a new route, no via points
 	KT1_CHECK(Orders::FirstFerry(s, 42) == 11);
 	s.ferryUnits.Erase(11);
 	KT1_CHECK(Orders::FirstFerry(s, 42) == 12);
 	s.ferry[s.SlotOf(12)].active = false;
 	KT1_CHECK(Orders::FirstFerry(s, 42) == Orders::NO_UNIT);
+}
+
+KT1_CASE("FERRY-ADD-POINT", "air-ferry-parity: a shifted ferry order makes the old end a via point of every route on the beacon; capped") {
+	Orders::State s;
+	s.Init(64, 1, 1024.0f, 1024.0f, Orders::OrdersConfig{});
+	for (const int t : {11, 12}) {
+		s.Track(t, 1);
+		s.ferryUnits.Insert(t);
+		auto& r = s.ferry[s.SlotOf(t)];
+		r.active = true;
+		r.marker = 42;
+		r.ex = 100; r.ey = 1; r.ez = 200;
+	}
+	Orders::SetFerryDestination(s, 42, 400, 2, 600, true);
+	Orders::SetFerryDestination(s, 42, 700, 3, 800, true);
+	for (const int t : {11, 12}) {
+		const auto& r = s.ferry[s.SlotOf(t)];
+		KT1_CHECK(r.ex == 700 && r.ey == 3 && r.ez == 800);
+		KT1_CHECK(r.via == (std::vector<Orders::FerryPoint>{{100, 1, 200}, {400, 2, 600}}));
+	}
+	for (int i = 0; i < 40; ++i) Orders::SetFerryDestination(s, 42, static_cast<float>(i), 0, 0, true);
+	KT1_CHECK(s.ferry[s.SlotOf(11)].via.size() == Orders::FERRY_MOST_VIA && s.ferry[s.SlotOf(11)].ex == 39);
+	Orders::SetFerryDestination(s, 42, 5, 0, 6);
+	KT1_CHECK(s.ferry[s.SlotOf(12)].via.empty() && s.ferry[s.SlotOf(12)].ex == 5);
 }
 
 KT1_CASE("FERRY-LEAVE", "13-030/032: released or transferred units leave every queue and a lost beacon retires its shared routes") {

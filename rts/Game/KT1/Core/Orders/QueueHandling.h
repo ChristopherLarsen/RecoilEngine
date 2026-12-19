@@ -139,8 +139,11 @@ struct FerryAction {
 		Stop,          // CMD_STOP to `unit` (a trip unit set down)
 		Load,          // CMD_LOAD_UNITS `unit`, queued (SHIFT) when `queued`
 		NoteRefused,   // Cargo NoteRefused(t, count) for the units left behind
-		Unload,        // count == 1: CMD_UNLOAD_UNIT at the end point; else CMD_UNLOAD_UNITS with the drop radius
+		Unload,        // count == 1: CMD_UNLOAD_UNIT at the end point; else CMD_UNLOAD_UNITS with the drop radius;
+		               // queued (SHIFT) when `queued`, after FlyOut
 		MoveBack,      // CMD_MOVE to the marker
+		FlyOut,        // CMD_MOVE through the route's via points in order, the first unqueued, the rest SHIFT
+		FlyBack,       // CMD_MOVE through the route's via points in reverse, the first unqueued, the rest SHIFT
 	};
 	Kind kind = Kind::Stop;
 	UnitId unit = NO_UNIT;
