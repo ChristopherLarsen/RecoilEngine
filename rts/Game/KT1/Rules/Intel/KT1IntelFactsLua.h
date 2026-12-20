@@ -51,7 +51,7 @@ inline void Push2(lua_State* L, int t, int& n, float a, float b) {   // DESIGN: 
 }
 
 // DESIGN: the batch flags fl (SupComIntFactsRun's fin and Lua's F.SrcLua read them): carried, active, being built, cloaked, sub
-constexpr int FL_CARRIED = 1, FL_ACTIVE = 2, FL_BUILDING = 4, FL_CLOAKED = 8, FL_SUB = 16, FL_STUNNED = 32;   // DESIGN
+constexpr int FL_CARRIED = 1, FL_ACTIVE = 2, FL_BUILDING = 4, FL_CLOAKED = 8, FL_SUB = 16, FL_STUNNED = 32, FL_STORED = 64;   // DESIGN
 
 // the unit's move layer (CSupComGroundMoveType): one cast and no string per read
 constexpr int LAYER_NONE = 0, LAYER_SUB = 1, LAYER_WATER = 2;   // DESIGN
@@ -64,6 +64,7 @@ inline int Layer(const CUnit* u) {
 inline int Flags(const CUnit* u, int layer) {
 	int fl = 0;
 	if (u->GetTransporter() != nullptr) fl |= FL_CARRIED;
+	if (u->kt1Stored) fl |= FL_STORED;   // DS-000013: in carrier storage, not attached
 	if (u->activated) fl |= FL_ACTIVE;
 	if (u->beingBuilt) fl |= FL_BUILDING;
 	if (u->isCloaked) fl |= FL_CLOAKED;

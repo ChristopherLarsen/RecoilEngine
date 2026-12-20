@@ -26,8 +26,10 @@
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
+#include "Game/KT1/Core/Orders/GroundAttack.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
+#include "Game/KT1/Core/Orders/GuardAdmit.h" // KT1 hook: DS-000061
 #include "Game/KT1/Rules/Exp/ExpApi.h"   // KT1 hook: SPC-015 mobile factory products
 #include "Sim/Units/QueuedBuildOverlap.h"
 #include "Sim/Units/UnitDef.h"
@@ -87,6 +89,8 @@ CR_REG_METADATA(CCommandAI, (
 	CR_MEMBER(repeatOrders),
 	CR_IGNORED(kt1RemovingFront),
 	CR_MEMBER(lastSelectedCommandPage),
+	CR_MEMBER(kt1GroundShots),
+	CR_MEMBER(kt1GroundShotsTag),
 	CR_MEMBER(inCommand),
 	CR_MEMBER(commandDeathDependences),
 	CR_MEMBER(targetLostTimer),
@@ -733,6 +737,15 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 		case CMD_GUARD: {
 			if (!ud->canGuard)
 				return false;
+			// KT1 hook: DS-000061, refuse self and reciprocal Guard before the queue is touched.
+			if (c.GetNumParams() == 1) {
+				const CUnit* target = unitHandler.GetUnit(c.GetParam(0));
+				if (target != nullptr && target->commandAI != nullptr &&
+				    !KT1::Core::Orders::GuardAdmits(owner->id, target->id, target->commandAI->commandQue,
+					[](const Command& o) { return (o.GetOpts() & INTERNAL_ORDER) != 0; },
+					[](const Command& o) { return (o.GetID() == CMD_GUARD && o.GetNumParams() >= 1) ? (int)o.GetParam(0) : -1; }))
+					return false;
+			}
 		} break;
 
 		case CMD_PATROL: {
@@ -1078,7 +1091,7 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	namespace KO = KT1::Core::Orders;
 	const KO::OrderOrigin kt1Origin = (!kt1OrderFromLua || kt1RallyForPlayer) ? KO::OrderOrigin::Player : KO::OrderOrigin::Script;
 	if (c.GetID() == CMD_PATROL && kt1Origin == KO::OrderOrigin::Player) {
-		const bool hasPatrol = std::any_of(commandQue.begin(), commandQue.end(), [](const Command& q) { return q.GetID() == CMD_PATROL; });
+		const bool hasPatrol = KO::QueueEndsInPatrol(!commandQue.empty(), !commandQue.empty() && commandQue.back().GetID() == CMD_PATROL);   // DS-000016
 		if (KO::AddsPatrolStart(kt1Origin, hasPatrol))
 			commandQue.push_back(Command(CMD_PATROL, c.GetOpts(), KT1PatrolAnchor(true)));   // the queue was cleared without shift
 	}
@@ -1288,7 +1301,19 @@ void CCommandAI::ExecuteRemove(const Command& c)
 				if (value == static_cast<int>(c.GetParam(p))) return true;
 			return false;
 		};
-		kt1RemovingFront = KT1::Core::Orders::RemoveQueued(commandQue, selected, [this](const Command& order) {
+		// DS-000042: removing a Guard, Patrol or Fight also removes the internal work queued ahead of it
+		std::vector<unsigned int> ownedTags;
+		const std::size_t owned = KT1::Core::Orders::OwnedLeadOnRemoval(commandQue, selected,
+			[](const Command& order) { return (order.GetOpts() & INTERNAL_ORDER) != 0; },
+			[](const Command& order) {
+				const int id = order.GetID();
+				return id == CMD_GUARD || id == CMD_PATROL || id == CMD_FIGHT;
+			});
+		for (std::size_t i = 0; i < owned; ++i) ownedTags.push_back(commandQue[i].GetTag());
+		const auto selectedOrOwned = [&](const Command& order) {
+			return selected(order) || std::find(ownedTags.begin(), ownedTags.end(), order.GetTag()) != ownedTags.end();
+		};
+		kt1RemovingFront = KT1::Core::Orders::RemoveQueued(commandQue, selectedOrOwned, [this](const Command& order) {
 			if (order.GetID() == CMD_WAIT) waitCommandsAI.RemoveWaitCommand(owner, order);
 		});
 		if (kt1RemovingFront) {
@@ -1404,6 +1429,9 @@ static bool CommandsCancel(const Command& c, const Command& queuedCommand)
 	}
 
 	if ((c.GetPos(0) - queuedCommand.GetPos(0)).SqLength2D() >= (COMMAND_CANCEL_DIST * COMMAND_CANCEL_DIST))
+		return false;
+	// KT1 (DS-000005, FAF parity): a patrol click near a queued patrol point (its own start included) keeps both
+	if (!KT1::Core::Orders::PatrolNearClickCancels(cmdID == CMD_PATROL, queuedCmdID == CMD_PATROL))
 		return false;
 	if ((c.GetOpts() & SHIFT_KEY) != 0 && c.IsInternalOrder())
 		return false;
@@ -1858,6 +1886,16 @@ void CCommandAI::WeaponFired(CWeapon* weapon, const bool searchForNewTarget, boo
 		// return argument says if a new area attack target was chosen, else finish current command
 		if (haveAreaAttackCmd) {
 			orderFinished = !SelectNewAreaAttackTargetOrPos(c);
+		}
+
+		// DS-000032 (parity: FAF AttackGroundTries / AAS_OverShotCount): after the primary weapon's tries at a ground
+		// point, a ground attack with another order behind it completes and the queue moves on
+		if (haveGroundAttackCmd && !owner->weapons.empty() && weapon == owner->weapons.front()) {
+			namespace KO = KT1::Core::Orders;
+			kt1GroundShots = KO::GroundShots(kt1GroundShots, kt1GroundShotsTag, c.GetTag()) + 1;
+			kt1GroundShotsTag = c.GetTag();
+			if (KO::GroundAttackDone(kt1GroundShots, commandQue.size() > 1))
+				orderFinished = true;
 		}
 	}
 

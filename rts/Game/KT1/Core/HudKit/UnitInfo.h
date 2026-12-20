@@ -18,6 +18,9 @@ inline std::string CardFigure(float v) {  // the hover card's: whole, one or two
 	if (a >= 100.0f) return Fmt("%d", static_cast<int>(std::floor(v + 0.5f)));   // DESIGN: the card's rounding
 	return a >= 10.0f ? Fmt("%.1f", v) : Fmt("%.2f", v);                         // DESIGN: the card's rounding
 }
+// audit-unit-rollover: as the original, the hover card shows any seen unit's economy and kills, own, ally or enemy;
+// a unit out of sight (radar only) shows none
+inline bool CardShowsEconomy(bool allied, bool inSight, bool fullView) { return allied || inSight || fullView; }
 inline std::string SignedFigure(float v) { return (v >= 0.0f ? "+" : "") + CardFigure(v); }
 
 struct OrderName { int id; const char* key; const char* label; const char* glyph; };

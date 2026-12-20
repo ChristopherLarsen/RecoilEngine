@@ -327,6 +327,10 @@ bool ReadyToUndock(float fuelRatio, float health, float maxHealth) {
 	return fuelRatio > UNDOCK_FUEL && health >= maxHealth;
 }
 
+bool PlatformFree(size_t queued, bool submerged, bool scan) {
+	return queued == 0 && !(scan && submerged);
+}
+
 bool BreaksOffToPad(DockFront front, bool patrolQueued, bool internal, bool guardNext) {
 	if (front == DockFront::Move) return internal && guardNext;
 	if (front == DockFront::Guard) return true;

@@ -39,6 +39,15 @@ void Nearest::OfferFirst(UnitId unit, float d) {
 	}
 }
 
+void BestEnemy::Offer(UnitId unit, int32_t l, float d, bool lowestIdTie) {
+	if (l < 0) return;
+	const bool better = id == NO_UNIT || l < lane || (l == lane && (d < distance || (lowestIdTie && d == distance && unit < id)));
+	if (!better) return;
+	id = unit;
+	lane = l;
+	distance = d;
+}
+
 bool NeedsRepair(float health, float maxHealth, float threshold, float epsilon) {
 	return health <= threshold * maxHealth + epsilon && health < maxHealth;
 }

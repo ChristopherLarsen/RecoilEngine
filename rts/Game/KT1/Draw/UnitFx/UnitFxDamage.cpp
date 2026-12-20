@@ -58,6 +58,7 @@ void Look(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
 	key.detail = DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen);
 	key.moving = sample.vel.x != 0.0f || sample.vel.y != 0.0f || sample.vel.z != 0.0f;
 	key.airborne = u.def != nullptr && (u.def->flags & UnitDefFlag::CanFly) != 0;
+	key.submarine = u.def != nullptr && (u.def->flags & UnitDefFlag::Submarine) != 0;
 	s.health[slot] = sample.health;
 	s.pos[slot] = u.pos;
 }
@@ -127,6 +128,7 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 	const float mul = s.size[slot];
 	Part p;
 	for (const Part& in : recipe.parts) {
+		if (key.submarine && in.pool != Pool::Spark) continue;     // PARITY:DMGFX-SUB: no smoke or fire under water
 		if (!DuePart(f.config, in, plume, tick, detail, p) || !AdmitOrSkip(e, Priority::State)) continue;
 		const Rgb colour = PartColour(f, key.faction, p);
 		for (int32_t i = 0; i < p.count; i++) {
@@ -135,7 +137,7 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 		}
 		CountDamage(e, p);
 	}
-	if (!burst || detail == DetailBand::None) return;
+	if (!burst || detail == DetailBand::None || key.submarine) return;
 	for (const Part& b : e.book->burst[static_cast<int>(key.faction)].parts) {
 		const Rgb colour = PartColour(f, key.faction, b);
 		for (int32_t i = 0; i < b.count; i++) {

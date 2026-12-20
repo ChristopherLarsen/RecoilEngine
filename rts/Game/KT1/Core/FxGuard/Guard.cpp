@@ -132,6 +132,7 @@ void Overlay::Apply(bool decalsOn, bool limiting, const SettingsIo& io) {
 		if (!limiting && (!r.decal || decalsOn)) {
 			if (at == held.end()) continue;
 			if (now == at->second.value) io.set(r.key, at->second.player);
+			io.set(std::string(r.key) + PLAYER_SUFFIX, "");
 			held.erase(at);
 			continue;
 		}
@@ -139,6 +140,8 @@ void Overlay::Apply(bool decalsOn, bool limiting, const SettingsIo& io) {
 		const std::string player = at == held.end() || now != at->second.value ? Back(now, r.def) : at->second.player;
 		const std::string value = Text(std::min(r.value, Number(player).value_or(r.value)));
 		if (at == held.end() || now != at->second.value || at->second.value != value) io.set(r.key, value);
+		// the player's switch off (KardashevFxDecals) is the player's own 0
+		io.set(std::string(r.key) + PLAYER_SUFFIX, r.decal && !decalsOn ? std::string("0") : player);
 		held[r.key] = {player, value};
 	}
 }

@@ -11,7 +11,7 @@
 
 namespace KT1::Core::IntelReasons {
 
-enum Why : uint8_t { WHY_NONE = 0, WHY_TOGGLE = 1, WHY_UPGRADE = 2, WHY_STUN = 4, WHY_HOLD = 8 };   // DESIGN
+enum Why : uint8_t { WHY_NONE = 0, WHY_TOGGLE = 1, WHY_UPGRADE = 2, WHY_STUN = 4, WHY_HOLD = 8, WHY_CARGO = 16 };   // DESIGN
 
 // PARITY (intel-stun-check, 2026-12-19): the original never ties stun to intel. faf-re reads Unit mStunTicks only in
 // weapons, aim, steering, motion, the attacker and the icon/blip sync (Unit.cpp SetStunned 0x006C6860 only stores the
@@ -23,6 +23,9 @@ constexpr bool StunOff(bool stunned) { return kStunGatesIntel && stunned; }
 constexpr uint8_t Collect(bool toggledOff, bool upgradeOff, bool stunned, bool held) {
 	return uint8_t((toggledOff ? WHY_TOGGLE : 0) | (upgradeOff ? WHY_UPGRADE : 0) | (stunned ? WHY_STUN : 0) | (held ? WHY_HOLD : 0));
 }
+
+// DS-000013: an aircraft in carrier storage (FAF AircraftCarrier DisableIntelOfCargo: DisableUnitIntel('Cargo'))
+constexpr uint8_t Stored(bool stored) { return stored ? WHY_CARGO : WHY_NONE; }
 
 // does the sensor of this kind work for these reasons; switched: the kind is one the reasons can switch off
 constexpr bool Works(bool switched, uint8_t why) { return !switched || why == WHY_NONE; }

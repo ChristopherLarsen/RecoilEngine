@@ -94,13 +94,14 @@ protected:
 			if (key == Rml::Input::KI_TAB) {
 				refocus = true;
 				Tab();
-			} else if (key == Rml::Input::KI_PRIOR) Scroll(pageRows);   // port 18-005: page and line up and down
-			else if (key == Rml::Input::KI_NEXT) Scroll(-pageRows);
-			else if (console && (key == Rml::Input::KI_UP || key == Rml::Input::KI_DOWN)) {   // port 27-023: history, last 50 lines
-				const auto line = key == Rml::Input::KI_UP ? history.Older(Typed()) : history.Newer();
+			} else if (key == Rml::Input::KI_PRIOR) Scroll(U::Keys().shift ? 1 : pageRows);   // port 18-005; PARITY: Shift+Page moves one line
+			else if (key == Rml::Input::KI_NEXT) Scroll(U::Keys().shift ? -1 : -pageRows);
+			else if ((key == Rml::Input::KI_UP || key == Rml::Input::KI_DOWN) && (console || hints.empty())) {   // port 27-023 (console, 50 lines); PARITY: sent lines, 32
+				auto& h = console ? history : sentHistory;
+				const auto line = key == Rml::Input::KI_UP ? h.Older(Typed()) : h.Newer();
 				if (line) SetTyped(*line);
-			} else if (key == Rml::Input::KI_UP) hints.empty() ? Scroll(1) : MoveHint(-1);
-			else if (key == Rml::Input::KI_DOWN) hints.empty() ? Scroll(-1) : MoveHint(1);
+			} else if (key == Rml::Input::KI_UP) MoveHint(-1);
+			else if (key == Rml::Input::KI_DOWN) MoveHint(1);
 		});
 		On("chat-view", "mousedown", [this](const Rml::Dictionary&) {   // port 18-173: whether a line carries my view
 			camera = !camera;
@@ -305,7 +306,7 @@ private:
 		hintOff = false;
 		hintAt = 0;
 		prompt = std::move(ask);
-		target = {allies || ProfileString("chattarget") == "allies" ? C::Target::Kind::Allies : C::Target::Kind::All};
+		target = {C::ToAllies(ProfileString("chattarget") == "allies", allies) ? C::Target::Kind::Allies : C::Target::Kind::All};
 		open = true;
 		back = 0;
 		ShowTarget();
@@ -498,6 +499,7 @@ private:
 		}
 		const auto a = C::Parse(text, {target, Observing(), Players(), ++roll, console, M::Replay(), M::Frame(), !M::Replay() && M::Players().size() > 1});
 		if (console && a.kind == C::Action::Kind::Engine) history.Push(a.text);   // port 27-023
+		else if (!console && !prompt && (a.kind == C::Action::Kind::Say || a.kind == C::Action::Kind::Whisper)) sentHistory.Push(Core::HudKit::Trim(text));   // PARITY: the last 32 sent lines
 		Do(a);
 		if (a.kind != C::Action::Kind::Recipient) Close();
 	}
@@ -647,7 +649,8 @@ private:
 			// Passive feed rows cross the battlefield. Only links and names
 			// take normal clicks until the player opens chat or holds Ctrl to copy.
 			const char* pointer = open || linked || copyMode ? "" : " pointer-events: none;";
-			rml += Fmt("<div class=\"chatmsg %s%s\" id=\"chatln%d\" style=\"font-size: %ddp; height: auto;%s%s\">", l.kind.c_str(), linked ? " link" : "", l.id, static_cast<int>(font), pointer, KindColour(l.kind).c_str());
+			rml += Fmt("<div class=\"chatmsg %s%s\" id=\"chatln%d\" style=\"font-size: %ddp; height: auto;%s%s%s\">", l.kind.c_str(), linked ? " link" : "", l.id, static_cast<int>(font), pointer, KindColour(l.kind).c_str(),
+				open ? "" : Fmt(" opacity: %.2f;", C::FeedOpacity(now - l.at, fade)).c_str());
 			for (const auto& r: it->rows) {
 				if (skip > 0) { --skip; continue; }
 				if (remaining == 0) break;
@@ -749,6 +752,7 @@ private:
 	int lastId = 0, roll = 0, hintAt = 0, onIcon = 0, onName = 0, back = 0;
 	C::Target target;
 	C::History history;                            // port 27-023: console lines
+	C::History sentHistory{{}, -1, {}, C::SENT_HISTORY};   // PARITY: the last 32 sent chat lines
 	bool copyMode = false;
 	bool open = false, dirty = true, hintOff = false, refocus = false, camera = true, console = false;
 	std::optional<std::string> prompt;             // the label while the line is a name dialog

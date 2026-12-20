@@ -37,3 +37,25 @@ KT1_CASE("CARRY-HOVER-HEIGHT", "the idle lowering's target height never goes bel
 	KT1_CHECK_EQ(IdleTargetHeight(40, 33), 40.0f);
 	KT1_CHECK_EQ(IdleTargetHeight(2, 0), 2.0f);
 }
+
+#include "Game/KT1/Core/AirMove/IdleLanding.h"
+#include "Game/KT1/Core/Carry/HoverHeight.h"
+
+KT1_CASE("CARRY-DS50-TRANSPORT-HOVER", "DS-000050: the baked load height is the transport hover height, and a hover hold lowers despite the cargo's landing veto") {
+	// t1_air_trans_a: supcom_air_load_height 32 (the original's TransportHoverHeight 4 x 8), no own key
+	KT1_CHECK_EQ(TransportHoverHeightOf(std::nullopt, 32.0f), 32.0f);
+	KT1_CHECK_EQ(TransportHoverHeightOf(std::nullopt, 48.0f), 48.0f);
+	KT1_CHECK_EQ(TransportHoverHeightOf(20.0f, 32.0f), 20.0f);    // an explicit key wins
+	KT1_CHECK_EQ(TransportHoverHeightOf(std::nullopt, std::nullopt), 0.0f);   // not a transport: lands
+	namespace AM = KT1::Core::AirMove;
+	// loaded: dontLand is set; a hover hold still lowers, it never touches down
+	KT1_CHECK(AM::MayDescend(0, true, true, true));
+	// empty or no hover height: the veto still stops it
+	KT1_CHECK(!AM::MayDescend(0, true, true, false));
+	KT1_CHECK(AM::MayDescend(0, true, false, false));
+	KT1_CHECK(!AM::MayDescend(-1, true, true, true));
+	KT1_CHECK(!AM::MayDescend(0, false, true, true));
+	// the idle lowering holds at the hover height instead of landing
+	KT1_CHECK(HoverInsteadOfLand(32.0f, false, 1));
+	KT1_CHECK(!HoverInsteadOfLand(32.0f, false, 0));
+}

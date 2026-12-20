@@ -324,6 +324,7 @@ void PlanFerry(FerryRoute& route, const FerryFacts& f, const FerryWorld& world, 
 				if (world.SetDown(u)) out.push_back({K::Stop, u, 0, false});
 			route.trip.clear();
 			route.onTrip = false;
+			if (!route.via.empty()) { out.push_back({K::Return, NO_UNIT, 0, false}); return; }
 			break;
 		case TripState::NotOnTrip: break;
 	}
@@ -351,7 +352,7 @@ void PlanFerry(FerryRoute& route, const FerryFacts& f, const FerryWorld& world, 
 	if ((full || (left.size() == route.waiting.size() && f.boarding == 0)) && LeaveDue(route, carried, full, now, p)) {
 		if (!left.empty()) out.push_back({K::NoteRefused, NO_UNIT, static_cast<int32_t>(left.size()), false});
 		BeginTrip(route, f.carried, now);
-		out.push_back({K::Unload, NO_UNIT, carried, false});
+		out.push_back({K::Unload, NO_UNIT, carried, !route.via.empty()});
 		return;
 	}
 	if (!f.queueEmpty) return;

@@ -131,6 +131,8 @@ public:
 	bool repeatOrders;
 	bool kt1RemovingFront = false; // KT1 hook: 11-028 consumed by the current FinishCommand only
 	int lastSelectedCommandPage;
+	int kt1GroundShots = 0;          // KT1 hook DS-000032: primary-weapon salvos at the front ground attack
+	unsigned kt1GroundShotsTag = 0;  // the front order those shots count for
 	int inCommand;
 	float3 KT1PatrolAnchor(bool shift) const; // KT1 hook: where a new patrol starts (queue tail with shift, else here)   // public: KT1Formations calls it
 	void KT1GiveRallyOrder(const Command& c); // KT1 hook ORD-004 v14 R16: a factory rally order given on as the player's

@@ -36,6 +36,7 @@ public:
 	bool CanControlTeam(int teamID) const {
 		return (controlledTeams.find(teamID) != controlledTeams.end());
 	}
+	bool ControlsAnyTeam() const { return !controlledTeams.empty(); }   // DS-000064
 	void SetControlledTeams();
 	/// SetControlledTeams() for all players
 	static void UpdateControlledTeams();

@@ -485,3 +485,17 @@ KT1_CASE("PRJ-TERM", "07-018: above 1.08 mu the terminal phase shrinks the redra
 	l.GameFrame(2, t);
 	KT1_CHECK(!l.flights[10].apex && l.flights[10].terminal && std::fabs(l.flights[10].off.x - 33.6f * 0.27f) < 1e-4f);
 }
+
+KT1_CASE("PROJ-DS39-ACCEL-TTL", "DS-000039, PARITY:FAF ProjectileLifetime: a shot that starts slow and speeds up still lives long enough to cross its range") {
+	Spec w;   // AA-X-like: 160 -> 200 elmos/s over a 256-elmo range, at 30 steps a second
+	w.speed = 160.0f / 30; w.top = 200.0f / 30; w.accel = 0.01778f; w.range = 256;
+	const int32_t stock = static_cast<int32_t>(std::floor(w.range / w.top)) - 1;   // LaserCannon: range / top - 1
+	const int32_t need = AccelSteps(w.range, w.speed, w.accel, w.top);
+	KT1_CHECK(need > stock);
+	KT1_CHECK(SpedUpTtl(stock, w) > need);
+	KT1_CHECK(SpedUpTtl(1000, w) == 1000);   // never shortened
+	Spec flat = w; flat.accel = 0;
+	KT1_CHECK(SpedUpTtl(stock, flat) == stock);   // a shot that does not speed up keeps its stock lifetime
+	KT1_CHECK(AccelSteps(10, 0, 0, 0) == 0 && AccelSteps(0, 5, 1, 6) == 0);
+	KT1_CHECK(AccelSteps(12, 2, 1, 4) == 4);   // 3 + 4 + 4 = 11, then 15
+}

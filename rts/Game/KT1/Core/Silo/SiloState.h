@@ -178,6 +178,9 @@ enum class FireAt : int32_t { Fire, BackOff, Close, Wait, Fail };
 FireAt FireAtStep(float d, float rmin, float rmax, bool mobile, bool loaded, bool canBuild);
 // port 06-032 hold fire (PARITY:faf-re EFireState, changelog 3680 fire states on launchers): a launcher on hold fire
 // keeps a launch order that is ready to fire, so several strikes can be held and released together
+// DS-000038 (parity: CDamage skips allied targets unless the damage is DamageFriendly): a band or blast reaches a
+// unit of the firing ally team only when the weapon def's friendly flag is set
+inline bool Hits(bool friendly, bool sameAlly) { return friendly || !sameAlly; }
 inline bool HoldsLaunch(FireAt step, bool holdFire) { return holdFire && step == FireAt::Fire; }
 // where a backing-off launcher heads: from the target away through the launcher, to 1.1 x rmin (PARITY:faf-re CUnitFireAtTask)
 void BackOffPoint(float ux, float uz, float tx, float tz, float rmin, float& x, float& z);

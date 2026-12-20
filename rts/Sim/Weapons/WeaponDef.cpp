@@ -565,6 +565,7 @@ WeaponDef::WeaponDef(const LuaTable& wdTable, const std::string& name_, int id_)
 	// custom parameters table
 	wdTable.SubTable("customParams").GetMap(customParams);
 	supcomRangeHorizontal = (wdTable.SubTable("customParams").GetInt("supcom_range_horizontal", 0) != 0);
+	supcomNoFireSeabed = (wdTable.SubTable("customParams").GetInt("supcom_no_fire_seabed", 0) != 0); // KT1 hook: amph seabed cap
 
 	// internal only
 	isNulled = (STRCASECMP(name.c_str(), "noweapon") == 0);

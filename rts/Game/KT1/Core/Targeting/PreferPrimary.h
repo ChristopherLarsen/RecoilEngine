@@ -1,0 +1,19 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Targeting: the original's PrefersPrimaryWeaponTarget (CAcquireTargetTask). A weapon with the flag that is not the
+// unit's primary (weapon 1) takes the primary's target whenever the primary has one and this weapon has a firing solution
+// for it; otherwise it picks its own target as usual. customParams.prefers_primary. No engine include.
+
+#ifndef KT1_CORE_TARGETING_PREFER_PRIMARY_H
+#define KT1_CORE_TARGETING_PREFER_PRIMARY_H
+
+namespace KT1::Core::Targeting {
+
+// flag: the weapon prefers the primary's target; isPrimary: it is weapon 1; primaryHasTarget: weapon 1 has a unit target;
+// solution: this weapon could fire at that target now (range and aim)
+inline bool TakePrimaryTarget(bool flag, bool isPrimary, bool primaryHasTarget, bool solution) {
+	return flag && !isPrimary && primaryHasTarget && solution;
+}
+
+} // namespace KT1::Core::Targeting
+
+#endif

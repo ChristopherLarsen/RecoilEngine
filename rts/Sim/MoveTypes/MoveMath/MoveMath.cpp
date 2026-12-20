@@ -2,6 +2,7 @@
 
 #include "MoveMath.h"
 #include "Game/KT1/Core/Move/PathProbe.h"
+#include "Game/KT1/Core/Move/ShoreSlope.h" // DS-000027
 #include "SupComPathFast.h" // supcom
 
 #include "Map/Ground.h"
@@ -92,9 +93,9 @@ float CMoveMath::yLevel(const MoveDef& moveDef, const float3& pos)
 
 
 /* calculate the local speed-modifier for this MoveDef */
-// supcom (MOV-009 v7): the slope a class sees in slope cell (cx, cz). A class with supcom_shore_slope ignores the slope
-// limit where the cell reaches under the water surface (its lowest corner is below 0), so it can walk or hover down and
-// up a steep shore; dry cells keep the limit. The slope is clamped to the limit, so the speed term stays bounded.
+// supcom (MOV-009 v10 R11, DS-000027): the slope a class sees in slope cell (cx, cz). Under water the slope limit holds as
+// on land (v7's shore exemption is superseded): only a class that floats keeps a steep cell, and only where the water over
+// the cell's highest corner meets its floating minimum. The slope is clamped to the limit, so the speed term stays bounded.
 static float ClassSlope(const MoveDef& moveDef, float slope, unsigned cx, unsigned cz)
 {
 	if (!moveDef.supcomShoreSlope || slope <= moveDef.maxSlope)
@@ -103,13 +104,13 @@ static float ClassSlope(const MoveDef& moveDef, float slope, unsigned cx, unsign
 	const float* corners = readMap->GetCornerHeightMapSynced();
 	const unsigned x0 = cx * 2, z0 = cz * 2;
 	const unsigned x1 = std::min(x0 + 2, unsigned(mapDims.mapx)), z1 = std::min(z0 + 2, unsigned(mapDims.mapy));
-	float lowest = corners[x0 + z0 * mapDims.mapxp1];
+	float highest = corners[x0 + z0 * mapDims.mapxp1];
 
 	for (unsigned z = z0; z <= z1; z++)
 		for (unsigned x = x0; x <= x1; x++)
-			lowest = std::min(lowest, corners[x + z * mapDims.mapxp1]);
+			highest = std::max(highest, corners[x + z * mapDims.mapxp1]);
 
-	return (lowest < 0.0f)? moveDef.maxSlope: slope;
+	return KT1::Core::Move::SteepCellPassable(moveDef.speedModClass == MoveDef::Hover, highest)? moveDef.maxSlope: slope;
 }
 
 float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare)
