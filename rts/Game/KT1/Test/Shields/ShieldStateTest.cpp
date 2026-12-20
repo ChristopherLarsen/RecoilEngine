@@ -358,3 +358,29 @@ KT1_CASE("SHD-PERSONAL-OVERKILL", "CMB-011: shield loss scales by absorb else ar
 		KT1_CHECK(!s.Find(9)->up && s.Find(9)->collapsed);
 	}
 }
+
+KT1_CASE("SHD-TIER-HEAVY", "commander-shields-rest: an installed heavy-tier upgrade switches the shield to its tier's values (UAL0001 Shield 8000/30, recharge 75, upkeep 150; ShieldHeavy 25000/32, recharge 160, upkeep 250) and back on removal") {
+	ShieldState s = Make();
+	ShieldDef& p = s.defs[PERSONAL];
+	p.max = 8000; p.regen = 30; p.regenDelay = 1; p.recharge = 75; p.drainRecharge = 5; p.upkeep = 150; p.radius = 3;
+	const int32_t heavy = AddTier(s, PERSONAL, "SHIELD_HEAVY", 25000, 32, 1, 160, 5, 250, 3);
+	KT1_CHECK(heavy == 3);
+	KT1_CHECK(s.hasDef.size() == 4 && s.hasDef[heavy]);
+	KT1_CHECK(s.defs[PERSONAL].tier == heavy && s.defs[PERSONAL].tierGate == "SHIELD_HEAVY");
+	KT1_CHECK(s.defs[heavy].base == PERSONAL && s.defs[heavy].tier == NONE);
+	KT1_CHECK(s.defs[heavy].kind == Kind::Personal);   // kind and the rest kept from the base
+	s.UnitCreated(7, PERSONAL);
+	Shield& sh = *s.Find(7);
+	KT1_CHECK(sh.health == 8000);
+	KT1_CHECK(!SetTier(s, sh, false));                   // not installed: stays on the base
+	KT1_CHECK(SetTier(s, sh, true));
+	KT1_CHECK(sh.def == heavy);
+	KT1_CHECK(s.defs[sh.def].max == 25000 && s.defs[sh.def].regen == 32 && s.defs[sh.def].recharge == 160 && s.defs[sh.def].upkeep == 250);
+	KT1_CHECK(sh.health == 8000);                        // kept; regeneration fills it to the new max
+	KT1_CHECK(!SetTier(s, sh, true));
+	sh.health = 20000;
+	KT1_CHECK(SetTier(s, sh, false));                    // removed: back to the base, health capped at its max
+	KT1_CHECK(sh.def == PERSONAL && sh.health == 8000);
+	Shield bubble; bubble.def = BUBBLE;                  // a def with no tier never switches
+	KT1_CHECK(!SetTier(s, bubble, true) && bubble.def == BUBBLE);
+}

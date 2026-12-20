@@ -8,7 +8,7 @@
 // Config:     gamedata/kt1/shields.lua
 // Needs:      Economy on (the upkeep is a share consumer, ECO-003 v6)
 // Unit data:  customParams shd_kind, shd_max_health, shd_radius (map units), shd_center_height, shd_decay_time,
-//             shd_regen_rate, shd_regen_delay, shd_recharge_time, shd_drain_recharge_time, shd_upkeep_energy, shd_absorb
+//             shd_regen_rate, shd_regen_delay, shd_recharge_time, shd_drain_recharge_time, shd_upkeep_energy, shd_absorb, shd_tier_* (a second tier an installed upgrade switches to)
 //             ("type:mult,..."), shd_spill, cmb_armour_class / armour_profile; per weapon damages[0], damage_type, the area
 //             of effect, customParams artillery, BeamLaser
 // Phases:     none: the gadget's call-ins drive it
@@ -47,6 +47,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
@@ -243,6 +244,19 @@ private:
 			d.armour = armour != nullptr ? *armour : std::string("unassigned");
 			state.hasDef[id] = true;
 		}
+		// commander-shields-rest: a second tier an upgrade installs (shd_tier_*); its slot follows the unit defs, in def order
+		for (int id = 1; id <= nu; ++id) {
+			const UnitDef* ud = unitDefHandler->GetUnitDefByID(id);
+			if (ud == nullptr || !state.hasDef[id]) continue;
+			const auto& cp = ud->customParams;
+			const std::string* gate = Param(cp, "shd_tier_gate");
+			if (gate == nullptr || gate->empty()) continue;
+			const SH::ShieldDef& b = state.defs[id];
+			SH::AddTier(state, id, *gate, ParamNumber(cp, "shd_tier_max_health", b.max), ParamNumber(cp, "shd_tier_regen_rate", b.regen),
+				ParamNumber(cp, "shd_tier_regen_delay", b.regenDelay), ParamNumber(cp, "shd_tier_recharge_time", b.recharge),
+				ParamNumber(cp, "shd_tier_drain_recharge_time", b.drainRecharge), ParamNumber(cp, "shd_tier_upkeep_energy", b.upkeep),
+				ParamNumber(cp, "shd_tier_radius", b.radius / elmosPerMu) * elmosPerMu);
+		}
 		const int nw = static_cast<int>(weaponDefHandler->NumWeaponDefs());
 		book.shots.assign(nw + 1, SH::ShotDef{});
 		for (int id = 0; id < nw; ++id) {
@@ -329,6 +343,10 @@ private:
 	void StepOne(const SimContext& c, SH::Shield& s) {
 		CUnit* u = unitHandler.GetUnit(s.unit);
 		if (u == nullptr) return;   // (its UnitDestroyed takes the shield first)
+		{	// commander-shields-rest: the tier its gate upgrade installs
+			const SH::ShieldDef& b = state.defs[state.defs[s.def].base != NONE ? state.defs[s.def].base : s.def];
+			if (b.tier != NONE) SH::SetTier(state, s, AbilitiesApi::Installed(u->id, b.tierGate));
+		}
 		const SH::ShieldDef& d = state.defs[s.def];
 		SH::StepInputs in;
 		if (d.byUpgrade)   // 11-115: the shield an installed upgrade grants: up while granted and toggled on
