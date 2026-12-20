@@ -225,6 +225,9 @@ DefFacts FactsOf(const UnitDef& ud, const OrdersConfig& config) {
 	scan.tier = d.tier;
 	scan.experimental = d.tier >= config.fire.experimental_tier;
 	d.guardScan = Core::Orders::GuardScanRadiusMu(scan) * config.elmos_per_mu;
+	float leash = Core::Orders::GUARD_RETURN_MU;   // guard-leash
+	NumberOf(ud.customParams, "guard_return_radius", leash);
+	d.guardReturn = leash * config.elmos_per_mu;
 	// Dedicated mobile bubble escorts only. A transport or tank with an
 	// incidental shield still keeps its ordinary assist position.
 	const auto* code = Param(ud.customParams, "eco_code");

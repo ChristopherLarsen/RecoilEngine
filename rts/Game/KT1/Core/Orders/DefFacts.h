@@ -62,6 +62,7 @@ struct DefFacts {
 	float amoveStrip = 0;         // 11-003: customParams ord_guard_scan (map units) as elmos: the attack-move strip as set; 0: derived
 	float primaryRange = 0;       // weapon 1's range, elmos; 0: no weapon (the attack-move strip is a factor of it)
 	float vision = 0;             // elmos: customParams int_vision (map units) or sightDistance
+	float guardReturn = 0;        // elmos: a guard farther than this from its charge drops its target (guard_return_radius)
 	float guardScan = 0;          // elmos: how far a guard of this def looks for enemies (11-078, GuardScanRadiusMu)
 	float buildReach = 0;         // buildDistance, elmos
 	float speed = 0;              // UnitDef speed, elmos per second
@@ -103,6 +104,10 @@ struct GuardScanFacts {
 	float primaryRangeMu = 0;
 };
 float GuardScanRadiusMu(const GuardScanFacts& f);
+// the original's default return radius, map units; a def's guard_return_radius replaces it
+constexpr float GUARD_RETURN_MU = 50.0f;
+// a guard this far from its charge gives up its target and goes back (0: no leash)
+inline bool BeyondLeash(float gap, float leash) { return leash > 0 && gap > leash; }
 
 // ORD-010 v6 R1: a new unit's fire state (cannot move; then experimental tier; then command unit; then any other)
 FireState DefaultFireState(const DefFacts& def, const FireConfig& config);

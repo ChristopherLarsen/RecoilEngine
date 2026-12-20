@@ -531,7 +531,7 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		return;
 	OrderView front;
 	bool hasFront = Front(a, unit, front);
-	const bool frontOwn = hasFront && IsOwnEntry(a.state.own[slot], front);
+	bool frontOwn = hasFront && IsOwnEntry(a.state.own[slot], front);
 	UnitView g, me;
 	if (!a.port.Unit(unit, me)) return;
 	if (!a.port.Unit(guarded, g) || g.dead || g.ally != me.ally) {   // R6: the order ends, with the step put ahead of it
@@ -540,7 +540,14 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		RemoveOne(a, unit, orderTag);
 		return;
 	}
-	const OwnKind ownKind = a.state.own[slot].kind;
+	OwnKind ownKind = a.state.own[slot].kind;
+	// guard-leash: as in the original, a guard that chased too far from its charge drops the target and comes back
+	if (frontOwn && ownKind == OwnKind::Attack && BeyondLeash(Gap(g, me), def->guardReturn)) {
+		RemoveOne(a, unit, front.tag);
+		a.state.own[slot] = OwnStep{};
+		frontOwn = false;
+		ownKind = OwnKind::None;
+	}
 	if (frontOwn && ownKind != OwnKind::Follow && ownKind != OwnKind::Assist)
 		return;
 	// R2, but not for a pointer-only escort (11-129): its pointer deals no damage, so the guard order itself is
