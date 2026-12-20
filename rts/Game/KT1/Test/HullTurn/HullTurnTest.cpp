@@ -259,7 +259,11 @@ KT1_RATE_CASE("HULL-SLAVED-HYSTERESIS", "SlavedToBody: a started turn carries on
 KT1_RATE_CASE("HULL-SLAVED-LAST-STEP", "SlavedToBody: the last step is only what is left to the target") {
 	UnitState r; Shared sh;
 	r.slavedTurn = true;
-	const Out o = Update(r, Slaved(), SlavedAt(0.03f), P(), TRIG, sh);
+	// a 3 degree arc: its half (0.026) is under the 0.05 step, so 0.03 left still turns, by only 0.03
+	// (with the 10 degree arc the turn ends at 0.087 left, before a short last step can happen)
+	DefSpec narrow = Slaved();
+	narrow.w[0].slavedArc = 3 * TRIG.pi / 180;
+	const Out o = Update(r, narrow, SlavedAt(0.03f), P(), TRIG, sh);
 	KT1_CHECK(o.face && std::fabs(o.faceA - 0.33f) < 1e-6f);
 }
 
