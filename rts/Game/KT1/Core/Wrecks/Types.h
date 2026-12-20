@@ -43,6 +43,8 @@ struct DefFacts {
 	float tier = 1;            // DESIGN: eco_tier, 1 when absent
 	std::optional<float> massFactor, energyFactor, healthFactor;   // the unit's own (REQ ECO-009 R2 to R4)
 	std::optional<float> deathDelay;                               // customParams.death_delay, s
+	float deathAnimS = 0;      // death-wreck-timing: customParams.death_anim_s, the death animation length in s (0: none)
+	float sinkS = 0;           // death-wreck-timing: the time to the sea floor (0: unknown, the ship_s value is used)
 	int wreck = NONE;          // the wreck's feature def
 };
 

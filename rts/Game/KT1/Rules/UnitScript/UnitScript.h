@@ -101,6 +101,8 @@ private:
 		bool holdExempt = false;         // a combat fixture's gun fires on attack orders under hold fire
 		bool commandUnit = false;        // 13-096: customParams armour_class "command"; its gun waits while it works
 		float ownDeathDelay = -1;        // customParams death_delay; -1: none
+		float deathAnimS = 0;            // death-wreck-timing: customParams death_anim_s, the death animation length; 0: none
+		bool ship = false;               // death-wreck-timing: eco_mode surface ship or submarine
 		int base = -1, nano = -1;
 		std::vector<int> attachPoints;   // attach_point_01..: one carried unit each; empty: piece 0, as before
 		KT1::Core::UnitScript::BayPair bay;   // doors or clamps for loading and unloading

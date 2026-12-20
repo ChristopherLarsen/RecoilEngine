@@ -698,6 +698,28 @@ KT1_CASE("WRECK-CAP-WORTH", "over the cap the wreck worth least goes, never the 
 	KT1_CHECK(open.book.Ours(0) && open.book.Ours(1) && open.book.Ours(2));
 }
 
+KT1_CASE("WRECK-DEF-TIMING", "death-wreck-timing: the def's death animation and sea-floor time decide the wreck, not ship_s") {
+	Values v = Fixture();      // wreck_delay 0.2 s
+	v.shipDelay = 15;          // the old placeholder, no longer read once a def has its own sink time
+	const auto run = [&](int def, float animS, float sinkS) {
+		Game g(30, v);
+		std::vector<DefFacts> defs = Defs();
+		defs[def].deathAnimS = animS;
+		defs[def].sinkS = sinkS;
+		Settings s;
+		s.stepsPerSecond = 30;
+		g.book.Reset(s, defs, true, -1);
+		g.book.SetValues(v);
+		g.Spawn(LAND);
+		return g.Kill(LAND, def, 10).wreck.at - 10;
+	};
+	KT1_CHECK_EQ(run(T1, 0.0f, 0.0f), 6);       // 0.2 s
+	KT1_CHECK_EQ(run(T1, 2.0f, 0.0f), 60);      // after a 2 s death animation
+	KT1_CHECK_EQ(run(SHIP, 0.0f, 16.0f), 480);  // at the sea floor, 16 s
+	KT1_CHECK_EQ(run(SHIP, 9.0f, 16.0f), 270);  // its death animation ends first
+	KT1_CHECK_EQ(run(SHIP, 0.0f, 0.0f), 450);   // a def with no sink time keeps ship_s
+}
+
 KT1_CASE("WRECK-FLOAT-SINKS", "recheck 02-082: a hover or floating-amphibious unit dying over water gets the ship's sea-floor delay, on land the land delay") {
 	Values v = Fixture();      // wreck_delay 0.2 s
 	v.shipDelay = 3;           // our own test value

@@ -8,6 +8,7 @@
 
 #include "Game/KT1/Core/Touches/TouchesState.h"
 #include "Game/KT1/Core/UnitAnim/Death.h"
+#include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
@@ -429,7 +430,11 @@ void CKT1UnitScript::Killed() {
 			DeathPlay(wait);
 		}
 	}
-	wait = UA::Death::HoldSeconds(wait, sinksOverWater, KT1::Damage::ShipDeathToWreckSeconds());   // (recheck 02-082 #1)
+	// death-wreck-timing: the hull is held until its wreck is due (the wreck book uses the same times): on land after the death
+	// animation, over water when the sinking hull reaches the sea floor (no longer the ship_death_to_wreck_s placeholder)
+	namespace WT = KT1::Core::Wrecks::Timing;
+	const float seaS = WT::SeaSeconds(WT::SinkSeconds(WT::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize)), d.deathAnimS, d.ship);
+	wait = sinksOverWater ? UA::Death::HoldSeconds(wait, true, seaS) : WT::LandSeconds(wait, d.deathAnimS);
 	s.deathFrame = f + US::SleepFrames(wait * MS, GAME_SPEED);
 }
 

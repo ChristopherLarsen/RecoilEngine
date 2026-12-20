@@ -205,6 +205,8 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	d.holdExempt = gun != cp.end() && gun->second == "1";
 	{ const auto ac = cp.find("armour_class"); d.commandUnit = ac != cp.end() && ac->second == "command"; }
 	d.ownDeathDelay = Param(cp, "death_delay", -1);
+	d.deathAnimS = std::max(0.0f, Param(cp, "death_anim_s", 0.0f));
+	{ const auto m = cp.find("eco_mode"); d.ship = m != cp.end() && (m->second == "surface ship" || m->second == "submarine"); }
 	if (def.IsImmobileUnit() && (def.storage.metal > 0 || def.storage.energy > 0)) {
 		d.gaugeBars = in.List("gauge_bar_");
 		if (!d.gaugeBars.empty())
