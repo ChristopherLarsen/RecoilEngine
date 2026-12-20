@@ -17,12 +17,12 @@
 namespace KT1::Core::HudTemplates {
 
 struct CtxPart { std::string base; int dx = 0, dz = 0; };   // base: "T<tier>-<family>", the faction letter left out (Base(eco_code))
-enum class CtxLayout { Fixed, Storage, StorageAndFabs, Power };
+enum class CtxLayout { Fixed, Storage, StorageAndFabs, Power, Enclosed };   // Enclosed: the Power ring and the four corners
 struct CtxTemplate {
 	std::string name;
 	int order = 0;                                           // PARITY: ascending order is the cycle order
 	bool land = false, water = false, mass = false, hydro = false;
-	std::vector<std::string> onUnit;                         // families (the code's middle word) of a unit that triggers it
+	std::vector<std::string> onUnit;                         // families (the code's middle word) or bases ("T1-PD") of a unit that triggers it
 	std::vector<CtxPart> parts;                              // the first is the template's anchor
 	CtxLayout layout = CtxLayout::Fixed;
 };
@@ -40,6 +40,22 @@ inline const std::vector<CtxTemplate>& CtxBuiltIn() {
 		{"Storages", 100, false, false, false, false, {"MEX"}, {{"T1-MSTOR"}}, CtxLayout::Storage},
 		{"Storages and converters", 101, false, false, false, false, {"MEX"}, {{"T1-MSTOR"}, {"T2-MFAB"}}, CtxLayout::StorageAndFabs},
 		{"Power generators", 100, false, false, false, false, {"ARTY", "TML", "RADAR", "OMNI", "OPTICS"}, {{"T1-PGEN"}}, CtxLayout::Power},
+		// PARITY (AppendWallsToPointDefense): a T1 point defense gets a ring of eight walls
+		{"Walls", 100, false, false, false, false, {"T1-PD"}, {{"T1-WALL"}}, CtxLayout::Enclosed},
+		// PARITY (AppendPowerGeneratorsToEnergyStorage): one generator against each side of a T1 energy storage
+		{"Power generators", 100, false, false, false, false, {"T1-ESTOR"}, {{"T1-PGEN"}}, CtxLayout::Storage},
+		// PARITY (AppendT3FabricatorWithStorages): storages edge to edge round a T3 fabricator, three a side
+		{"Storages", 100, false, false, false, false, {"T3-MFAB"}, {{"T1-MSTOR"}}, CtxLayout::Power},
+		// PARITY (AppendAirGrid): round a T3 air factory, a T3 generator on each side and an air staging pad beyond each corner,
+		// at the original's 8-cell (64 elmo) spacing. The pads come first: the first part may fall back a tier, they have none
+		{"Air grid", 100, false, false, false, false, {"T3-FAC-AIR", "T3-SFAC-AIR"}, {
+			{"T1-AIRPAD", 64, 64}, {"T1-AIRPAD", -64, 64}, {"T1-AIRPAD", 64, -64}, {"T1-AIRPAD", -64, -64},
+			{"T3-PGEN", 64, 0}, {"T3-PGEN", -64, 0}, {"T3-PGEN", 0, -64}, {"T3-PGEN", 0, 64}}},
+		// PARITY (AppendPowerGeneratorsToSalvation): a pinwheel of four T3 and four T1 generators round the rapid-fire
+		// artillery (the original's 20-cell artillery; ours shares the T4-MEGA base with the Mavor), the T1 ones first likewise
+		{"Power generators", 100, false, false, false, false, {"T4-MEGA"}, {
+			{"T1-PGEN", 48, 32}, {"T1-PGEN", -32, 48}, {"T1-PGEN", -48, -32}, {"T1-PGEN", 32, -48},
+			{"T3-PGEN", 72, -8}, {"T3-PGEN", 8, 72}, {"T3-PGEN", -72, 8}, {"T3-PGEN", -8, -72}}},
 	};
 	return all;
 }
@@ -66,7 +82,7 @@ inline std::vector<size_t> CtxCandidates(const CtxContext& c, const std::vector<
 	std::vector<size_t> out;
 	if (!c.family.empty())
 		for (size_t i = 0; i < all.size(); ++i)
-			if (std::find(all[i].onUnit.begin(), all[i].onUnit.end(), c.family) != all[i].onUnit.end() &&
+			if (std::any_of(all[i].onUnit.begin(), all[i].onUnit.end(), [&](const std::string& on) { return on == c.family || on == c.unitBase; }) &&
 			    !(all[i].layout == CtxLayout::StorageAndFabs && c.unitBase == "T1-MEX")) out.push_back(i);
 	const bool unitContext = !c.family.empty() && !out.empty();
 	if (!unitContext) {
@@ -119,10 +135,13 @@ inline std::vector<Part> CtxExpand(const CtxTemplate& t, const std::vector<Part>
 	for (size_t i = first; i < parts.size(); ++i) {
 		const auto piece = size(parts[i].name);
 		if (piece.x <= 0 || piece.z <= 0) return {};
-		const auto ring = t.layout == CtxLayout::Power ? Input::Ring::Perimeter :
+		const auto ring = t.layout == CtxLayout::Power || t.layout == CtxLayout::Enclosed ? Input::Ring::Perimeter :
 			(i == first ? Input::Ring::Sides : Input::Ring::Second);
 		for (const auto& [x, z]: Input::RingSpots(ring, centre, piece))
 			out.push_back({parts[i].name, Offset(x), Offset(z)});
+		if (t.layout == CtxLayout::Enclosed)
+			for (const auto& [x, z]: Input::RingSpots(Input::Ring::Corners, centre, piece))
+				out.push_back({parts[i].name, Offset(x), Offset(z)});
 	}
 	return out;
 }

@@ -18,6 +18,7 @@
 #include "lib/lua/include/LuaInclude.h"
 
 #include <RmlUi/Core/Element.h>
+#include <RmlUi/Core/ElementDocument.h>
 
 #include <cmath>
 
@@ -32,6 +33,8 @@ constexpr char NAME[] = "HudTemplates";
 constexpr float NOTICE_TIME = 6.0f;       // DESIGN (2026-11-08): seconds the "Template from" notice stays
 constexpr const char* DIALOG = "tplmgr";
 constexpr int ARM = 0, MANAGE = 1;        // DESIGN: RmlUi's left and right button
+constexpr int UPGRADE_ORDER = 39300;      // eco_upgrade.lua CMD_UPGRADE: DESIGN (order id)
+constexpr const char* PLAYERS = "tm-players";   // the dialog's list of players a template can be sent to
 
 std::string Value(const char* id) {
 	const auto* e = HudKit::El(id);
@@ -70,6 +73,7 @@ protected:
 			{"api", "hudTemplates.Save", "save"},
 			{"action", "savetemplate", "save"},     // port leaf 17-028
 			{"api", "hudTemplates.SaveQueue", "savequeue"},
+			{"action", "savetemplatequeue", "savequeue"},   // PARITY: the factory template's save key
 			{"api", "hudTemplates.ContextCycle", "ctxcycle"},   // port leaves 17-051/052: the context template key
 			{"action", "context_template", "ctxcycle"},
 			{"action", "template_prev", "cycleback"},   // REQ audit-hotkeys 2026-12-19: Shift+Tab, the template cycle back
@@ -86,7 +90,11 @@ protected:
 			managing = 0;
 			Closed();
 		});
-		OnClick("tm-send", [this] { Send(); });
+		OnClick("tm-send", [this] {
+			const auto to = Recipients();
+			if (to.size() == 1) Send(to.front().id);
+			else Label("tm-note", to.empty() ? "No other player to send to" : "Choose a player below");
+		});
 		OnClick("tm-nexticon", [this] {
 			auto* t = Find(managing);
 			if (t == nullptr) return;
@@ -129,7 +137,7 @@ protected:
 			const auto msg = ArgString(0);
 			if (!msg.starts_with(T::PREFIX + "|")) return 0;
 			const int player = static_cast<int>(ArgNumber(1));
-			if (player != M::MyPlayer()) Receive(msg, player);
+			if (player != M::MyPlayer()) Receive(msg, player);   // Decode drops a message for another player
 			lua_pushboolean(L, true);
 			return 1;
 		} else if (name == "key") {                // the build panel's tab, the key: a template's key arms it on the Templates tab
@@ -206,13 +214,33 @@ private:
 			for (const auto& b: U::Buttons(u)) if (b.id < 0 && !b.disabled && (!can || can->contains(-b.id))) mine.insert(-b.id);
 			can = std::move(mine);
 		}
-		for (const auto& t: all) {
-			const bool ok = t.prod && !t.parts.empty() && std::all_of(t.parts.begin(), t.parts.end(), [&](const T::Part& p) {
-				const auto* d = U::Named(p.name);
-				return d != nullptr && can->contains(d->id);
-			});
-			if (ok) out.push_back({t.handle, t.parts});
+		const auto upgradeTo = UpgradeOf(factories);
+		const T::PartTest makes = [&](const T::Part& p) {
+			const auto* d = U::Named(p.name);
+			return d != nullptr && (can->contains(d->id) || (!upgradeTo.empty() && p.name == upgradeTo));
+		};
+		const T::PartTest upgrade = [this](const T::Part& p) { return IsUpgrade(p.name); };
+		for (const auto& t: all) if (t.prod && T::QueueFits(t.parts, makes, upgrade)) out.push_back({t.handle, t.parts});
+	}
+	// what every one of these factories upgrades to; empty: not the same for all, or none
+	std::string UpgradeOf(const std::vector<int>& factories) {
+		std::string to;
+		for (const int u: factories) {
+			const auto* d = U::Of(L, u);
+			const auto next = d ? d->Param("eco_upgrade_to") : std::string();
+			if (next.empty() || (!to.empty() && next != to)) return {};
+			to = next;
 		}
+		return to;
+	}
+	// a factory template's entry that stands for an upgrade order: a def some def upgrades to
+	bool IsUpgrade(const std::string& name) {
+		if (upgradeTargets.empty()) {
+			upgradeTargets.insert("");   // DESIGN: marks the set as built
+			for (int id = 1; id <= U::Count(); ++id)
+				if (const auto* d = U::Find(id)) if (const auto to = d->Param("eco_upgrade_to"); !to.empty()) upgradeTargets.insert(to);
+		}
+		return !name.empty() && upgradeTargets.contains(name);
 	}
 	int Rows() {                                   // a queue can be saved; then handle, label, count, icon of each
 		lua_pushboolean(L, CanSaveQueue());
@@ -222,7 +250,7 @@ private:
 			const auto& t = *Find(o.handle);
 			auto label = t.name;
 			if (!t.key.empty()) label += " [" + std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(t.key[0])))) + "]";
-			const auto* icon = U::Named(T::IconOf(t));
+			const auto* icon = U::Named(T::OfferIcon(t, o.parts));
 			const std::initializer_list<HudKit::Value> row = {static_cast<float>(t.handle), label, static_cast<float>(t.parts.size()), static_cast<float>(icon != nullptr ? icon->id : 0)};
 			for (const auto& v: row) {
 				HudKit::PushValue(L, v);
@@ -251,14 +279,20 @@ private:
 		stamped = handle;
 		Call("WG.hudNative.Send", args);
 	}
-	void Queue(const T::Template& t) {             // its runs appended to every selected factory's queue, one array order
+	// its runs appended to every selected factory's queue; PARITY: an upgrade entry is given as the upgrade order, in its place
+	void Queue(const T::Template& t) {
 		const auto factories = Factories(M::Selection());
 		if (factories.empty()) return;
+		for (const auto& p: t.parts) if (!U::Named(p.name)) return;
 		std::vector<int> products;
 		for (const auto& p: t.parts) {
-			const auto* d = U::Named(p.name);
-			if (!d) return;
-			for (int i = 0; i < p.n; ++i) products.push_back(d->id);
+			if (IsUpgrade(p.name)) {
+				U::QueueProducts(L, factories, products);
+				products.clear();
+				U::Give(L, factories, UPGRADE_ORDER, {}, U::SHIFT);   // appended behind what is queued
+				continue;
+			}
+			for (int i = 0; i < p.n; ++i) products.push_back(U::Named(p.name)->id);
 		}
 		U::QueueProducts(L, factories, products);
 	}
@@ -307,7 +341,7 @@ private:
 		const auto f = Factories(M::Selection());
 		if (f.empty()) return false;
 		const auto orders = ProductionOrders(f.front());
-		return std::any_of(orders.begin(), orders.end(), [](const U::Order& o) { return o.id < 0; });
+		return std::any_of(orders.begin(), orders.end(), [](const U::Order& o) { return o.id < 0 || o.id == UPGRADE_ORDER; });
 	}
 	void SaveQueue() {
 		if (!CanSaveQueue()) return;
@@ -315,7 +349,15 @@ private:
 		T::Template t;
 		t.handle = ++handles;
 		t.prod = true;
+		const auto* tier = U::Of(L, f);                // PARITY: an upgrade order is kept as an entry of what it makes
 		for (const auto& o: ProductionOrders(f)) {
+			if (o.id == UPGRADE_ORDER) {
+				const auto* next = tier ? U::Named(tier->Param("eco_upgrade_to")) : nullptr;
+				if (next == nullptr) continue;
+				t.parts.push_back({next->name});
+				tier = next;
+				continue;
+			}
 			const auto* d = o.id < 0 ? U::Find(-o.id) : nullptr;
 			if (d == nullptr) continue;
 			if (!t.parts.empty() && t.parts.back().name == d->name) ++t.parts.back().n;
@@ -329,21 +371,50 @@ private:
 		Dirty();
 	}
 
-	// ---- allies ----
-	void Send() {
+	// ---- sending ----
+	// PARITY: the other human players; DESIGN: allied ones only, the message goes over the allies' channel
+	std::vector<HudPlayer> Recipients() const {
+		std::vector<HudPlayer> out;
+		for (const auto& p: M::Players())
+			if (p.id != M::MyPlayer() && !p.spectator && M::Allied(M::MyTeam(), p.team)) out.push_back(p);
+		return out;
+	}
+	void Send(int to) {
 		auto* t = Find(managing);
-		if (t == nullptr) return;
+		const auto player = M::Player(to);
+		if (t == nullptr || !player) return;
 		if (T::Rename(*t, Value("tm-name"))) Keep();
 		std::string why;
-		const auto msg = T::Encode(*t, why);
+		const auto msg = T::Encode(*t, to, why);
 		if (msg) {
 			Call("Spring.SendLuaUIMsg", {*msg, std::string("allies")});
-			LOG("[HUD] template sent to allies: %s", t->name.c_str());
+			LOG("[HUD] template sent to %s: %s", player->name.c_str(), t->name.c_str());
 		}
-		Label("tm-note", msg ? "Sent to allies" : "Not sent: " + why);
+		Label("tm-note", msg ? "Sent to " + player->name : "Not sent: " + why);
+	}
+	// the dialog's player list; made here when the markup has none
+	void ShowRecipients() {
+		auto* list = HudKit::El(PLAYERS);
+		if (list == nullptr) {
+			auto* send = HudKit::El("tm-send");
+			auto* buttons = send ? send->GetParentNode() : nullptr;
+			auto* dialog = buttons ? buttons->GetParentNode() : nullptr;
+			if (dialog == nullptr) return;
+			auto made = dialog->GetOwnerDocument()->CreateElement("div");
+			made->SetId(PLAYERS);
+			made->SetClass("dlg-list", true);
+			list = dialog->InsertBefore(std::move(made), buttons);
+		}
+		const auto to = Recipients();
+		std::string rml = to.empty() ? std::string("<span class=\"ksmall\">Send to: no other player</span>") : std::string("<span class=\"ksmall\">Send to</span>");
+		for (size_t i = 0; i < to.size(); ++i)
+			rml += "<div class=\"dbtn\" id=\"tm-to-" + std::to_string(i + 1) + "\">" + Core::HudKit::Esc(to[i].name) + "</div>";
+		list->SetInnerRML(rml);
+		for (size_t i = 0; i < to.size(); ++i) OnClick("tm-to-" + std::to_string(i + 1), [this, id = to[i].id] { Send(id); });
+		HudKit::Text("tm-send", "Send");
 	}
 	void Receive(const std::string& msg, int player) {
-		auto t = T::Decode(msg);
+		auto t = T::Decode(msg, M::MyPlayer());
 		if (!t || ProfileIs("tplaccept", false)) return;   // OPT-TPLACCEPT
 		const auto sender = M::Player(player);
 		if (!sender || sender->spectator || !M::Allied(M::MyTeam(), sender->team)) return;
@@ -364,6 +435,7 @@ private:
 		if (t == nullptr) return;
 		managing = handle;
 		Show(*t);
+		ShowRecipients();
 		Call("WG.hudNative.OpenModal", {std::string(NAME), std::string(DIALOG), std::string("close")});
 	}
 	static void Show(const T::Template& t) {
@@ -378,13 +450,16 @@ private:
 		const auto* t = Find(managing);
 		if (t == nullptr) return;
 		const auto set = T::SetKey(all, managing, Value("tm-key"));
-		if (!set.ok) {
-			Label("tm-note", "a key is one letter or digit");
+		if (!set.ok) {   // PARITY: the original's three refusals
+			const auto typed = Value("tm-key");
+			Label("tm-note", set.why == T::KeyRefusal::B ? std::string("Key must not be B!") :
+				set.why == T::KeyRefusal::Used ? T::CleanKey(typed).value_or(typed) + " is already used by " + set.by + "!" : std::string("Key must be a-z!"));
 			SetValue("tm-key", t->key);
 			return;
 		}
 		Keep();
-		Label("tm-note", set.lost.empty() ? std::string() : "Taken from " + set.lost);
+		SetValue("tm-key", t->key);
+		HudKit::Text("tm-note", "");
 	}
 	void Close() {
 		auto* t = Find(managing);
@@ -485,9 +560,9 @@ private:
 	bool KeyPress(const std::string& tab, int key) {
 		const auto mods = U::Keys();
 		if (managing != 0 || mods.ctrl || mods.alt || tab != "T") return false;
-		if (!((key >= 'a' && key <= 'z') || (key >= '0' && key <= '9'))) return false;
+		if (!((key >= 'a' && key <= 'z') || (key >= 'A' && key <= 'Z'))) return false;
 		for (const auto& o: Available()) {
-			if (Find(o.handle)->key != std::string(1, static_cast<char>(key))) continue;
+			if (!T::KeyIs(Find(o.handle)->key, static_cast<char>(key))) continue;
 			Arm(o.handle);
 			return true;
 		}
@@ -504,6 +579,7 @@ private:
 	int stamped = 0;
 	int ctxStep = 0;
 	int cycled = 0;                                // leaf 17-082: the handle the group key armed last
+	std::set<std::string> upgradeTargets;          // the defs an upgrade makes, read once
 };
 
 } // namespace

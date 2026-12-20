@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <functional>
 #include <map>
@@ -20,7 +21,7 @@ namespace KT1::Core::HudTemplates {
 constexpr size_t NAME_MAX_CHARS = 24;     // DESIGN (2026-11-07): longest template name
 constexpr int MAX_SEND = 20;              // REQ BLD-TPL: the owner's "up to about 20 structures"
 constexpr char FIELD = '\x1f', RECORD = '\x1e';   // DESIGN: the stored form's separators
-inline const std::string PREFIX = "tpl1"; // the message header of a sent template
+inline const std::string PREFIX = "tpl2"; // the message header of a sent template (2: with the player it is for)
 
 // as the original, factory templates are off until the player turns them on
 inline bool FactoryTemplatesOn(std::optional<bool> stored) { return stored.value_or(false); }
@@ -79,38 +80,48 @@ inline std::string IconOf(const Template& t) {     // the chosen one, else the f
 	if (!t.icon.empty() && std::find(c.begin(), c.end(), t.icon) != c.end()) return t.icon;
 	return c.empty() ? std::string() : c.front();
 }
+// PARITY: a converted template's icon is converted too: the offered unit at the place of the stored icon's unit
+inline std::string OfferIcon(const Template& t, const std::vector<Part>& offered) {
+	const auto icon = IconOf(t);
+	const auto at = std::find_if(t.parts.begin(), t.parts.end(), [&](const Part& p) { return p.name == icon; });
+	const auto i = static_cast<size_t>(at - t.parts.begin());
+	return at != t.parts.end() && offered.size() == t.parts.size() ? offered[i].name : icon;
+}
 inline void NextIcon(Template& t) {
 	const auto c = IconChoices(t);
 	const auto at = std::find(c.begin(), c.end(), IconOf(t));
 	if (at != c.end()) t.icon = c[(static_cast<size_t>(at - c.begin()) + 1) % c.size()];
 }
-// one letter or digit, lower case; empty clears it; none: refused
+// PARITY: one letter a-z, stored upper case, never B (the build key); empty clears it; none: refused
 inline std::optional<std::string> CleanKey(const std::string& text) {
 	if (text.empty()) return text;
 	char c = text[0];
-	if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-	if (text.size() != 1 || !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) return std::nullopt;
+	if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+	if (text.size() != 1 || c < 'A' || c > 'Z' || c == 'B') return std::nullopt;
 	return std::string(1, c);
+}
+// a stored key matches a pressed letter in either case (profiles written before keys were stored upper case)
+inline bool KeyIs(const std::string& key, char pressed) {
+	const auto up = [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; };
+	return key.size() == 1 && up(key[0]) == up(pressed);
 }
 
 using List = std::vector<Template>;
-struct Keyed { bool ok = false; std::string lost; };       // lost: the template of the same list that held the key
-// one key, one template across both lists
+enum class KeyRefusal { None, Letter, B, Used };
+struct Keyed { bool ok = false; KeyRefusal why = KeyRefusal::None; std::string by; };   // by: the template that already uses the key
+// PARITY: a key another template of the same list uses is refused ("already used"); nothing moves
 inline Keyed SetKey(List& all, int handle, const std::string& text) {
-	const auto key = CleanKey(text);
-	if (!key) return {};
-	Keyed out{true, {}};
 	const auto it = std::find_if(all.begin(), all.end(), [&](const Template& t) { return t.handle == handle; });
 	if (it == all.end()) return {};
+	const auto key = CleanKey(text);
+	if (!key) return {false, text.size() == 1 && (text[0] == 'b' || text[0] == 'B') ? KeyRefusal::B : KeyRefusal::Letter, {}};
 	if (!key->empty()) {
-		for (auto& o: all) {
-			if (o.handle == handle || o.key != *key) continue;
-			if (o.prod == it->prod) out.lost = o.name;
-			o.key.clear();
+		for (const auto& o: all) {
+			if (o.handle != handle && o.prod == it->prod && KeyIs(o.key, (*key)[0])) return {false, KeyRefusal::Used, o.name};
 		}
 	}
 	it->key = *key;
-	return out;
+	return {true, KeyRefusal::None, {}};
 }
 
 inline std::string PartsText(const Template& t) {
@@ -153,8 +164,8 @@ inline std::optional<std::vector<Part>> ReadParts(const std::string& text, bool 
 	return out;
 }
 
-// the message to allies; none and a reason when it is too large
-inline std::optional<std::string> Encode(const Template& t, std::string& why) {
+// PARITY: the message goes to one chosen player; none and a reason when it is too large
+inline std::optional<std::string> Encode(const Template& t, int to, std::string& why) {
 	if (t.parts.empty()) { why = "nothing to send"; return std::nullopt; }
 	long long total = 0;
 	for (const auto& p: t.parts) total += t.prod ? p.n : 1;
@@ -162,12 +173,14 @@ inline std::optional<std::string> Encode(const Template& t, std::string& why) {
 		why = "more than " + std::to_string(MAX_SEND) + (t.prod ? " items" : " structures");
 		return std::nullopt;
 	}
-	return PREFIX + "|" + (t.prod ? "p" : "s") + "|" + CleanName(t.name).value_or("template") + "|" + t.faction + "|" + PartsText(t);
+	return PREFIX + "|" + std::to_string(to) + "|" + (t.prod ? "p" : "s") + "|" + CleanName(t.name).value_or("template") + "|" + t.faction + "|" + PartsText(t);
 }
-inline std::optional<Template> Decode(const std::string& msg) {
+// none as well when the message is addressed to another player than me
+inline std::optional<Template> Decode(const std::string& msg, int me) {
 	const auto f = Split(msg, '|');
-	enum { HEAD, KIND, NAME, FACTION, BODY, FIELDS };
+	enum { HEAD, TO, KIND, NAME, FACTION, BODY, FIELDS };
 	if (f.size() < FIELDS || f[HEAD] != PREFIX || (f[KIND] != "s" && f[KIND] != "p")) return std::nullopt;
+	if (const auto to = Whole(f[TO], false); !to || *to != me) return std::nullopt;
 	Template t;
 	t.prod = f[KIND] == "p";
 	t.name = CleanName(f[NAME]).value_or("template");
@@ -202,6 +215,17 @@ inline std::optional<std::vector<Part>> Convert(const std::vector<Part>& parts, 
 		p.name = it->second;
 	}
 	return out;
+}
+
+// PARITY: a factory template fits while the factories make each entry; at the first they cannot, it still fits when an earlier
+// entry is an upgrade (the upgraded factory makes the higher tech entries that follow)
+using PartTest = std::function<bool(const Part&)>;
+inline bool QueueFits(const std::vector<Part>& parts, const PartTest& makes, const PartTest& upgrade) {
+	for (size_t i = 0; i < parts.size(); ++i) {
+		if (makes(parts[i])) continue;
+		return std::any_of(parts.begin(), parts.begin() + static_cast<std::ptrdiff_t>(i), upgrade);
+	}
+	return !parts.empty();
 }
 
 // a received template gets a name free among its kind, the sender's mark, no key and no icon
