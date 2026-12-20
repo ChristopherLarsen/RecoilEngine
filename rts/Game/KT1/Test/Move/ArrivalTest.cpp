@@ -120,6 +120,20 @@ KT1_CASE("MOVE-REACH-CELL-ORDER", "PTH-003 the approach offset cannot turn a cen
 	KT1_CHECK(!FindGoalCell(cells, 1880, 2240, GOAL_CELL_EPS, click));
 }
 
+KT1_CASE("MOVE-FERRY-THROUGH", "ferry-routes f: a ferrying transport passes a route point before its unload; its last order still stops") {
+	using namespace KT1::Core::Orders;
+	using Queue = std::vector<TravelCommand>;
+	constexpr int move = 10, unloadUnits = 81, unloadUnit = 82;   // DESIGN: engine command ids
+	for (const int unload: {unloadUnits, unloadUnit}) {
+		KT1_CHECK(!SpeedThrough(Queue{{move}, {unload}}));          // a player's move then unload stops at the point
+		KT1_CHECK(SpeedThrough(Queue{{move}, {unload}}, true));     // a ferry's route point does not
+		KT1_CHECK(!SpeedThrough(Queue{{unload}, {move}}, true));    // the unload itself is no travel
+	}
+	KT1_CHECK(SpeedThrough(Queue{{move}, {move}}, true));
+	KT1_CHECK(!SpeedThrough(Queue{{move}}, true));                  // the wait spot ends the route
+	KT1_CHECK(!Ferrying(7) || ferryingHook != nullptr);
+}
+
 KT1_CASE("MOVE-THROUGH-QUEUE", "03-101: ground and hover carry speed across consecutive moves, including cut waypoints") {
 	using namespace KT1::Core::Orders;
 	using Queue = std::vector<TravelCommand>;

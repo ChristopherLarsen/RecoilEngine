@@ -19,6 +19,9 @@
 
 #include "Game/KT1/Core/Orders/FerryJoin.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
+#include "Game/KT1/Core/Move/Arrival.h"
+#include "Game/KT1/Rules/Common/Doors.h"
+#include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/SimContext.h"
@@ -250,6 +253,8 @@ void AddUnloadClient() {
 	if (unloadClient == nullptr) unloadClient = new UnloadClient();
 	else eventHandler.RemoveClient(unloadClient);
 	eventHandler.AddClient(unloadClient);
+	// ferry-routes f: a ferry transport speeds through its route points (Core/Move/Arrival.h)
+	Core::Move::ferryingHook = [](int t) { return ::KT1::Orders::HasFerry(::KT1::Doors::Now(), t); };
 }
 
 } // namespace KT1::Orders::Internal
