@@ -60,8 +60,8 @@ struct DefFacts {
 	float reach = 0;              // the longest non-interceptor weapon range, elmos; 0: unarmed
 	float escortHalt = 0;         // PointerOnly: an armed enemy this close (elmos) halts an attack-move; 0: none
 	float amoveStrip = 0;         // 11-003: customParams ord_guard_scan (map units) as elmos: the attack-move strip as set; 0: derived
-	float amoveLeash = 0;         // PARITY:MOVE-ATK-3: customParams guard_return_radius (map units) as elmos, the original's
-	                              // GuardReturnRadius: how far an attack-move chases from where it left; 0: the global leash
+	float amoveLeash = -1;        // PARITY:MOVE-ATK-3: customParams guard_return_radius (map units) as elmos, the original's
+	                              // GuardReturnRadius: how far an attack-move chases from where it left; 0: no chase; below 0: unset, the global leash
 	float primaryRange = 0;       // weapon 1's range, elmos; 0: no weapon (the attack-move strip is a factor of it)
 	float vision = 0;             // elmos: customParams int_vision (map units) or sightDistance
 	float guardScan = 0;          // elmos: how far a guard of this def looks for enemies (11-078, GuardScanRadiusMu)

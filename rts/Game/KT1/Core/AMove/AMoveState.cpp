@@ -88,6 +88,8 @@ Params MakeParams(const Orders::OrdersConfig& config, const Orders::AMoveConfig&
 }
 
 float LeashFor(const Orders::DefFacts& def, const Params& p) { return def.amoveLeash > 0 ? def.amoveLeash : p.leash; }
+// PARITY:MOVE-ATK-3 a GuardReturnRadius of 0 (set, not unset): the unit fires at what is in reach but never leaves to close
+FightPlan ChasePlan(FightPlan plan, const Orders::DefFacts& def) { return (def.amoveLeash == 0 && plan == FightPlan::Close) ? FightPlan::Drop : plan; }
 
 float GuardRadius(const Orders::DefFacts& def, const Params& p) {
 	// a pointer-only escort is unarmed, but its halt radius is its strip: without it the tick only drives (11-129);
