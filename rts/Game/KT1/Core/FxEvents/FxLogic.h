@@ -34,7 +34,7 @@ bool Spawn(const FxEnv& env, const EffectRef& effect, const Vec3& pos, const Vec
 bool Intercept(const FxEnv& env, const Vec3& pos, const Vec3* from);     // GG.Fx.Intercept
 
 // sim events, in the order raised
-struct ExplosionIn { int32_t weaponDef = -1, owner = -1; Vec3 pos; };
+struct ExplosionIn { int32_t weaponDef = -1, owner = -1; Vec3 pos; bool onGroundUnit = false; };   // onGroundUnit: it hit a unit standing on land
 // hit set, own and gated marks, depth hit, script tree, scorch request, blast core and blast, wreck push, Impact
 void OnExplosion(const FxEnv& env, const ExplosionIn& in);
 
