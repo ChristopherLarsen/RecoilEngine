@@ -44,6 +44,7 @@
 #include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: exact goals and speed through queued points
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
+#include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: Muster Gate R3
 #include "Game/KT1/Core/Move/RaisedPlatform.h" // KT1 hook: 03-056 raised platforms
 #include "Game/KT1/Core/Move/Priority.h" // KT1 hook: 03-023 unit priority rules
 #include "Game/KT1/Core/Move/LayerTransition.h" // KT1 hook: 03-070 timed layer transition
@@ -2274,13 +2275,13 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 	if (smt != nullptr && !smt->IsSubmarine() && !(owner->FloatOnWater() && !hover) && fx > 0.0f && fz > 0.0f)
 		platform = CMoveMath::SupComRaisedPlatformAt(owner, to, 0.5f * std::max(fx, fz) * 2.02f + SQUARE_SIZE * 1.02f);
 
-	if (platform != nullptr && platform->unitDef != nullptr && !platform->unitDef->raisedPlatforms.empty()) {
+	if (const auto deck = KT1::MusterGate::Deck(platform, owner); !deck.empty()) {
 		const float3 fDir = GetVectorFromHeading(owner->heading);
 		const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
 		const float3 fOff = fDir * (fz * 0.5f);
 		const float3 rOff = rDir * (fx * 0.5f);
-		const float* quads = platform->unitDef->raisedPlatforms.data();
-		const int nq = int(platform->unitDef->raisedPlatforms.size());
+		const float* quads = deck.data();
+		const int nq = int(deck.size());
 		const float3 corners[4] = {to + fOff + rOff, to + fOff - rOff, to - fOff + rOff, to - fOff - rOff};
 
 		for (const float3& c : corners) {
@@ -3673,9 +3674,11 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 	// raised platforms (03-056): the nearest immobile owner with quads near the footprint, refound
 	// every snap (no saved state); each corner and the centre sample that one deck only
 	const CUnit* platform = CMoveMath::SupComRaisedPlatformAt(owner, pos, HalfSize() * 2.02f + SQUARE_SIZE * 1.02f);
-	const bool onPlatform = (platform != nullptr && platform->unitDef != nullptr);
-	const float* platQuads = onPlatform? platform->unitDef->raisedPlatforms.data(): nullptr;
-	const int platN = onPlatform? int(platform->unitDef->raisedPlatforms.size()): 0;
+	const auto deck = KT1::MusterGate::Deck(platform, owner);
+	if (deck.data() == KT1::Core::MusterGate::QUADS && KT1::MusterGate::Snap(*platform, *owner, contactLift))
+		return;
+	const float* platQuads = deck.empty() ? nullptr : deck.data();
+	const int platN = int(deck.size());
 	const auto platLift = [&](float x, float z) {
 		return (platQuads != nullptr)? KT1::Core::Move::Lift(platQuads, platN, platform->pos.x, platform->pos.z, x, z, platform->buildFacing): 0.0f;
 	};
