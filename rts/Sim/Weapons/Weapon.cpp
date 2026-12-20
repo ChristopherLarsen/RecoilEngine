@@ -1220,6 +1220,12 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 	const bool inArc = CheckTargetAngleConstraint((tgtPos - aimFromPos).SafeNormalize(), owner->GetObjectSpaceVec(mainDir));
 	// KT1: a weapon slaved to the body keeps a target outside its arc on a mobile unit (the body turns to it); firing still
 	// waits for CheckAimingAngle
+	return Kt1ArcOk(inArc);
+}
+
+// KT1: a weapon slaved to the body keeps a target outside its arc on a mobile unit (SlavedAcquire); every TestRange uses it
+bool CWeapon::Kt1ArcOk(bool inArc) const
+{
 	return KT1::Core::Targeting::AcceptsArc(kt1SlavedToBody && Kt1ModeOn(), owner->unitDef->canmove, inArc);
 }
 

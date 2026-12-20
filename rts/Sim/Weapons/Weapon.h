@@ -110,6 +110,7 @@ public:
 	void UpdateWeaponErrorVector();
 	void UpdateWeaponVectors();
 protected:
+	bool Kt1ArcOk(bool inArc) const;   // KT1: SlavedAcquire, the arc test a slaved weapon passes
 	virtual void FireImpl(const bool scriptCall) {}
 	virtual void UpdateWantedDir();
 	virtual float GetPredictedImpactTime(const float3& p) const; //< how long time we predict it take for a projectile to reach target
