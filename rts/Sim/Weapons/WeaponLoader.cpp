@@ -189,6 +189,7 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 		// KT1 hook: port 06-075 customParams.enhancement names the upgrade that fits this weapon: off until installed
 		weapon->kt1Kamikaze = (num("kamikaze") != 0.0f);   // KT1 port 06-044
 		weapon->kt1TargetBeam = (num("target_beam") != 0.0f);   // KT1 port 06-046
+		weapon->kt1PrefersPrimary = (num("prefers_primary") != 0.0f);   // KT1: PrefersPrimaryWeaponTarget
 		if (const auto mode = cp.find("sniper_mode"); mode != cp.end())
 			weapon->kt1Mode = (mode->second == "1") ? 1 : 0;
 		if (const auto m = cp.find("toggle_mode"); m != cp.end()) weapon->kt1Mode = (m->second == "on") ? 1 : (m->second == "off" ? 0 : -1);   // KT1 port 06-047
