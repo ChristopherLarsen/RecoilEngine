@@ -304,3 +304,45 @@ KT1_CASE("FRONT-ROOM-OBSERVERS-NOCAP", "OBS-05: a room takes any number of obser
 	for (int i = 0; i < 40; ++i) KT1_CHECK(std::string(r.AddObserver("Watcher" + std::to_string(i))).empty());
 	KT1_CHECK(r.observers.size() == 40 && std::string(r.AddObserver("Watcher3")) == "lobby.refuse_name");
 }
+
+KT1_CASE("FRONT-LOBBY-SEAT-MOVES", "OBS-06: the host moves a player to the observers; an observer takes a free seat") {
+	Table t;
+	auto& host = t.Add("Host");
+	auto& guest = t.Add("Guest");
+	auto& watcher = t.Add("Watcher");
+	host.Host("Small 0.0.1", {}, 9000, false);
+	guest.Join("x", false);
+	watcher.Join("x", true);
+	t.Run(1);
+	KT1_CHECK(host.Now()->players.size() == 2 && host.Now()->Observes("Watcher"));
+	watcher.Send("seat");                                   // both seats taken: refused
+	guest.Send("observe", V("name", "Host"));               // only the host moves others
+	t.Run(1);
+	KT1_CHECK(host.Now()->players.size() == 2 && host.Now()->Observes("Watcher") && host.Now()->Find("Host") != nullptr);
+	host.Send("observe", V("name", "Guest"));
+	t.Run(1);
+	KT1_CHECK(host.Now()->Find("Guest") == nullptr && host.Now()->Observes("Guest") && guest.Now()->Observes("Guest"));
+	guest.Send("ready", V("value", true));                  // now an observer's command
+	watcher.Send("seat");
+	t.Run(1);
+	const auto* seated = host.Now()->Find("Watcher");
+	KT1_CHECK(seated != nullptr && !host.Now()->Observes("Watcher") && seated->faction == "Grey" && seated->colour == 2 && !seated->ready);
+	KT1_CHECK(host.Chat().back().text == "lobby.now_player");
+	watcher.Send("observe");                                // a player steps out on their own
+	t.Run(1);
+	KT1_CHECK(host.Now()->Observes("Watcher") && host.Now()->players.size() == 1);
+	watcher.Leave();                                        // left as an observer: removed from the observers
+	t.Run(1);
+	KT1_CHECK(!host.Now()->Observes("Watcher") && host.Now()->Observes("Guest"));
+	Room r;
+	r.max = 1;
+	r.status = "countdown";
+	r.players.push_back({"A", "Grey"});
+	KT1_CHECK(std::string(r.ToObserver("A")) == "lobby.refuse_started");
+	r.status = "waiting";
+	r.options["allow_observers"] = Value(0);
+	KT1_CHECK(std::string(r.ToObserver("A")) == "lobby.refuse_observing");
+	r.options.clear();
+	KT1_CHECK(std::string(r.ToObserver("B")) == "lobby.refuse_name" && std::string(r.ToObserver("A")).empty() && std::string(r.ToPlayer("A", "Red")).empty());
+	KT1_CHECK(r.players.size() == 1 && r.players[0].faction == "Red" && r.observers.empty());
+}
