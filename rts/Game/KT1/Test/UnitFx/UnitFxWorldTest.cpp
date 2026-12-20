@@ -96,7 +96,7 @@ KT1_CASE("FX-CONTRAIL-RIBBON", "a contrail is a continuous ribbon from each cont
 	Rig rig(testCase, 30);
 	const Env e = rig.Ask();
 	std::vector<Seen> air{Seen(1, 100)};
-	air[0].def.flags = Fx::UnitDefFlag::CanFly;
+	air[0].def.flags = Fx::UnitDefFlag::CanFly | Fx::UnitDefFlag::Contrail;
 	air[0].view.pos = {100, 200, 50};
 	air[0].sample.pos = {100, 200, 50};
 	air[0].sample.vel = {3, 0, 0};
@@ -165,7 +165,7 @@ KT1_CASE("UFXW-CONTRAIL-TOP", "contrails show only near the aircraft's own top s
 	Rig rig(testCase, 30);
 	const Env e = rig.Ask();
 	std::vector<Seen> air{Seen(1, 100), Seen(2, 100), Seen(3, 100)};
-	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly, u.view.pos.y = 200, u.view.allied = true;
+	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly | Fx::UnitDefFlag::Contrail, u.view.pos.y = 200, u.view.allied = true;
 	air[0].def.speed = 300, air[0].sample.vel = {5, 0, 0};     // 150 of 300 elmos/s: below 0.8, none
 	air[1].def.speed = 160, air[1].sample.vel = {5, 0, 0};     // 150 of 160: near top speed
 	air[2].sample.vel = {5, 0, 0};                             // no top speed known: the fixed floor (60)
@@ -340,4 +340,36 @@ KT1_CASE("UFXW-REPEAT", "the same scene emits the same particles twice") {
 	for (int i = 0; i < int(Pool::Count); i++)
 		for (int k = 0; k < a.s.pools[i].used; k++)
 			KT1_CHECK_EQ(a.s.pools[i].slots[k].posBirth[0], b.s.pools[i].slots[k].posBirth[0]);
+}
+
+KT1_CASE("FX-COMBO-GATES", "the contrail ribbon keeps every gate: listed contrail, fuel, top speed; the flag bits stay distinct") {
+	static_assert(Fx::UnitDefFlag::Contrail != Fx::UnitDefFlag::Submarine);
+	static_assert((Fx::UnitDefFlag::Contrail & (Fx::UnitDefFlag::Submarine | Fx::UnitDefFlag::AnimatedDeath | Fx::UnitDefFlag::TreadMarks)) == 0);
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	Fx::ContrailSample bones;
+	bones.count = 1;
+	bones.point[0] = {95, 200, 50};
+	std::vector<Seen> air{Seen(1, 100), Seen(2, 100), Seen(3, 100), Seen(4, 100)};
+	for (Seen& u : air) {
+		u.def.flags = Fx::UnitDefFlag::CanFly | Fx::UnitDefFlag::Contrail;
+		u.def.speed = 160;
+		u.view.pos = {100, 200, 50};
+		u.sample.pos = {100, 200, 50};
+		u.sample.vel = {5, 0, 0};     // 150 of 160 elmos/s
+		u.view.allied = true;
+	}
+	air[1].sample.flags |= Fx::UnitFlag::NoFuel;
+	air[2].def.flags = Fx::UnitDefFlag::CanFly | Fx::UnitDefFlag::Submarine;     // bit 11 is not the contrail
+	air[3].def.speed = 300;                                                     // far below its top speed
+	std::vector<SeenUnit> v = Views(air);
+	for (SeenUnit& u : v) u.contrail = &bones;
+	EmitContrails(rig.s, rig.At(6), e, v);
+	for (Seen& u : air) u.sample.pos.x += 9;
+	bones.point[0].x += 9;
+	for (SeenUnit& u : v) u.pos.x += 9;
+	EmitContrails(rig.s, rig.At(9), e, v);
+	KT1_CHECK_EQ(rig.s.tails.size(), 1u);
+	KT1_CHECK_EQ(rig.s.tails[0].unit, 1);
+	KT1_CHECK_EQ(rig.s.contrails.used, 1);
 }
