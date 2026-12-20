@@ -26,6 +26,7 @@
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
+#include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
@@ -198,8 +199,8 @@ void EcoFrame::UpgradeStep(int unit) {
 	CR::ReportVisit(unit, task != nullptr, EconomyRules::Reporter(false));
 	const CUnit* u = Doors::Unit(unit);
 	if (task == nullptr || u == nullptr) return;
-	// 15-037: a transferred upgrade is already paid and complete. Finish replacement
-	// even on a station that arrived paused. Its new unit inherits the pause.
+	// A task held at full progress (its replacement was unavailable) finishes even on a paused unit, which the new
+	// unit inherits. A carried upgrade below full waits for the new owner to unpause it (15-037).
 	if (task->progress >= 1.0f) {
 		UpgradeGranted(unit, task->serial, 0, 1);
 		return;
@@ -251,7 +252,9 @@ int EcoFrame::UpgradeCallIn(const std::string& callin, lua_State* L, int first) 
 	const int unit = luaL_checkint(L, first);
 	if (callin == "UnitCreated") rules->upgrades.Created(unit, luaL_checkint(L, first + DEF), rules->upgradeWorld);
 	else if (callin == "UnitDestroyed") rules->upgrades.Destroyed(unit);
-	else if (callin == "UnitTaken") rules->upgrades.Carried(unit, rules->upgradeWorld);   // 15-037
+	else if (callin == "UnitTaken")                                                        // 15-037
+		// PARITY:FAF lua/SimUtils.lua:257: upgrades carry over unless the match shares until death
+		rules->upgrades.Carried(unit, MatchOptionsApi::Text("share_on_defeat", "share") != "until_death", rules->upgradeWorld);
 	const bool fallback = callin == "CommandFallback";
 	if (!fallback && callin != "AllowCommand") return 0;
 	const CR::Upgrade::Settings& s = rules->upgrades.Values();
