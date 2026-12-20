@@ -209,3 +209,24 @@ KT1_CASE("UFXD-RIPPLE", "a jammer's ripple: sixteen glows on a ring moving outwa
 	KT1_CHECK_EQ(rig.Added(Pool::Glow), 19u);
 	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 0u);
 }
+
+KT1_CASE("UFXD-VOLUME", "damage plays by footprint volume: over 10 U^3 two at 1.5, over 20 three at 2.0; no footprint keeps one") {
+	const UnitFxConfig c;
+	KT1::Core::Fx::UnitDefFx def;
+	def.speed = 2.0f;
+	def.radius = 18.0f;
+	def.xsize = 2;
+	def.zsize = 2;
+	def.height = 16.0f;     // 2 x 2 x 2 U = 8
+	DamageLook look = DamageLookOf(c, def);
+	KT1_CHECK(look.plays == 1 && look.size == 1.0f);
+	def.height = 24.0f;     // 12
+	look = DamageLookOf(c, def);
+	KT1_CHECK(look.plays == 2 && look.size == 1.5f);
+	def.height = 48.0f;     // 24
+	look = DamageLookOf(c, def);
+	KT1_CHECK(look.plays == 3 && look.size == 2.0f);
+	def.xsize = 0;
+	look = DamageLookOf(c, def);
+	KT1_CHECK(look.plays == 1 && look.size == UnitSize(c, def));
+}
