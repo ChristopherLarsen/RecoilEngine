@@ -349,11 +349,12 @@ KT1_RATE_CASE("ECOS-FIELD-DEPLETED", "maintained intel goes off when the store i
 	game.stored[0].e = 0;
 	Settle(e, game, tick * 5);
 	KT1_CHECK(e.Depleted(0));
-	game.stored[0].e = 9999;                   // under the fixed amount: stays off
+	// The return rule reads the store after the radar's 4 is paid, as FAF's stats trigger reads Economy_Stored_Energy
+	game.stored[0].e = 9999 + 4;               // 9999 after the drain: under the fixed amount, stays off
 	Settle(e, game, tick * 6);
 	KT1_CHECK(e.Depleted(0));
 	KT1_CHECK_EQ(e.FieldScale(3), 0.0f);
-	game.stored[0].e = 10000;
+	game.stored[0].e = 10000 + 4;              // 10000 after the drain: back on
 	Settle(e, game, tick * 7);
 	KT1_CHECK(!e.Depleted(0));
 	KT1_CHECK_EQ(e.FieldScale(3), 1.0f);
