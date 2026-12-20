@@ -62,6 +62,9 @@ bool SameFormationLayer(int32_t a, int32_t b, bool attackingA, bool attackingB);
 // lane facts are dropped (the hold stays) so it is free to fight; a loose member re-joins (re-capped) once its target
 // clears and it moves off its slot. What one Lags pass does with a held member:
 enum class LaneStep { Keep, Leave, Rejoin, Out };
+// FRM-A2 (CUnitAttackTargetTask, HasFormationLeadDesiredTarget): the lead leaves on its own target; a follower with a target
+// waits until the lead has one too. A lead that is absent (dead, gone) no longer holds followers back.
+bool AttackLeavesLane(bool ownTarget, bool isLead, bool leadPresent, bool leadTarget);
 LaneStep LaneStepOf(bool capped, bool capPending, bool attacking, bool offSlotMoving);
 LaneStep LaneStepOf(const HoldRecord& m, bool attacking, Num x, Num z, Num vx, Num vz, Num mu);
 

@@ -1036,6 +1036,14 @@ KT1_CASE("FRM-LANE-ATTACK", "03-036: a capped member that attacks leaves its lan
 	KT1_CHECK(!SameFormationLayer(1, 1, true, false) && SameFormationLayer(1, 1, false, false));
 }
 
+KT1_CASE("FRM-LANE-LEAD", "FRM-A2: a follower leaves for its target only once the lead has one; the lead leaves on its own") {
+	KT1_CHECK(AttackLeavesLane(true, true, true, false));     // the lead: its own target is enough
+	KT1_CHECK(!AttackLeavesLane(true, false, true, false));   // follower, lead has no target: stays in rank
+	KT1_CHECK(AttackLeavesLane(true, false, true, true));     // lead has one: the follower leaves
+	KT1_CHECK(AttackLeavesLane(true, false, false, false));   // lead gone: no wait
+	KT1_CHECK(!AttackLeavesLane(false, false, true, true));   // no target of its own: nothing to leave for
+}
+
 KT1_CASE("FRM-LANE-RESUME", "03-036/041: all travellers can leave and resume, an uncapped click stays uncapped") {
 	HoldRecord m;
 	m.x = 100;
