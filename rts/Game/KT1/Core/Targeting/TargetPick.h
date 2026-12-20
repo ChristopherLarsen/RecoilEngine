@@ -3,7 +3,8 @@
 //
 // PARITY (faf-re CAiAttackerImpl::FindBestEnemy, read for reference):
 // - order: the priority category first, then the flat squared distance; nothing else (no armed-first, no health)
-// - a weapon that cannot fire now (no AutoInitiate) counts the squared distance x4
+// - a candidate without an available solution (no AutoInitiate) counts the squared distance x4; FindBestEnemy keys this on
+//   TargetSolutionStatusGun, never on the reload
 // - a better category counts only for a unit the army has seen with its own eyes (RECON_LOSEver); a radar-only blip
 //   gets the worst category, so it is taken only when no seen candidate is there
 // - a gun scans on its own fixed interval (TargetCheckInterval, default 3 s = 31 ticks: ScanSteps with scan_extra_ticks 1);
@@ -54,7 +55,8 @@ inline double FacingKey(double dx, double dy, double dz, double fx, double fy, d
 	return (ny * fy + nz * fz) + nx * fx;
 }
 
-// the not-ready surcharge: +4 on the facing key, x4 on the squared distance; none for an available solution or AutoInitiate
+// the no-solution surcharge: +4 on the facing key, x4 on the squared distance; none for an available solution or AutoInitiate.
+// available is the candidate's solution status (SOL_AVAILABLE), not whether the gun has reloaded
 inline double NotReadyKey(double key, bool facing, bool available, bool autoInitiate) {
 	if (available || autoInitiate)
 		return key;
