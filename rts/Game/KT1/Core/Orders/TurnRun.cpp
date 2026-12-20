@@ -110,6 +110,20 @@ UnitId EnemyNearGuarded(Actor& a, UnitId self, const UnitView& me, const UnitVie
 	return best.id;
 }
 
+// guard-repair-scope: as in the original, a guard that repairs also fixes any other ally near its charge that is
+// damaged or unfinished, the nearest first; aircraft are not repaired this way
+UnitId AllyNearGuarded(Actor& a, UnitId unit, const UnitView& me, UnitId guarded, const UnitView& g, const DefFacts& def) {
+	Nearest best;
+	a.port.InCylinder(g.x, g.z, GuardScan(def, a.params.guard), a.scratch.near);
+	for (const UnitId u: a.scratch.near) {
+		UnitView v;
+		if (u == unit || u == guarded || !a.port.Unit(u, v) || v.ally != me.ally || v.dead || v.airborne)
+			continue;
+		if (v.health < v.maxHealth || v.beingBuilt) best.OfferFirst(u, Gap(g, v));
+	}
+	return best.id;
+}
+
 // R5: follow the guarded unit, or keep to the group guard's ring place
 void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 	const DenseIndex::Slot slot = SlotOf(a, unit);
@@ -560,6 +574,14 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 				RemoveOne(a, unit, front.tag);
 			InsertOnUnit(a, unit, CommandKind::Repair, guarded, OwnKind::Repair, guarded);
 			a.state.guardRepair[slot] = guarded;
+			SetShield(a, unit, slot, NO_UNIT);
+			return;
+		}
+		if (const UnitId other = AllyNearGuarded(a, unit, me, guarded, g, *def); other != NO_UNIT) {
+			if (frontOwn)
+				RemoveOne(a, unit, front.tag);
+			InsertOnUnit(a, unit, CommandKind::Repair, other, OwnKind::Repair, other);
+			a.state.guardRepair[slot] = other;
 			SetShield(a, unit, slot, NO_UNIT);
 			return;
 		}

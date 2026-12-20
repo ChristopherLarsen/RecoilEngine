@@ -487,6 +487,23 @@ KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR", "a builder repairs the damaged guarded uni
 	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair);
 }
 
+KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR-NEAR", "a repairing guard fixes the nearest damaged ally near its charge, not aircraft or units far off") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 120, 100);
+	rig.Put(3, DEF_TANK, 0, 200, 100, 50);    // damaged, within guard.half (120) of the charge
+	rig.Put(4, DEF_TANK, 0, 160, 100, 50);    // damaged and nearer, but in the air
+	rig.world.units[4].airborne = true;
+	rig.Put(5, DEF_TANK, 0, 600, 100, 50);    // damaged, out of range
+	rig.Put(6, DEF_TANK, 1, 150, 100, 50);    // damaged enemy
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 repair 3"));
+	KT1_CHECK_EQ(rig.state.guardRepair[rig.state.SlotOf(1)], 3);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair);
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-SHIELD", "full health and room in the shield: the guard tops it up") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);
