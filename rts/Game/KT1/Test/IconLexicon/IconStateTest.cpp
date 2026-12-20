@@ -101,15 +101,16 @@ KT1_CASE("ICOSET-KIND", "past the switch every known unit; below it radar-only e
 KT1_CASE("ICOSET-SWITCH", "parity I-2: a class switches at its own zoom, clamped to a share of the widest view") {
 	World w;
 	const IconClass tank = w.classes[0];
-	KT1_CHECK_EQ(tank.switchZoom, 128.0f);
+	KT1_CHECK_EQ(tank.switchZoom, 130.0f);           // the original's fade-in zoom on most units
+	KT1_CHECK_EQ(w.config.view.switch_clamp, 0.89f);  // and its share of the widest view
 	IconDefFacts drone;
 	drone.outline = "gunship";
 	drone.switchZoom = 172.0f;
 	const IconClass droneClass = ClassFor(drone, w.config);
 	IconParams p;
-	p.zoom = 127.0f;
+	p.zoom = 129.0f;
 	KT1_CHECK(!PastSwitch(&tank, p));
-	p.zoom = 128.0f;
+	p.zoom = 130.0f;
 	KT1_CHECK(PastSwitch(&tank, p));
 	KT1_CHECK(!PastSwitch(&droneClass, p));
 	p.zoom = 172.0f;
