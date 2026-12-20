@@ -339,3 +339,11 @@ KT1_CASE("FRONT-SAVE-LOAD-RULES", "save and load are single player only, no repl
 	KT1_CHECK(!Saves::CanLoad(true, false));
 	KT1_CHECK(!Saves::CanLoad(false, true));
 }
+
+KT1_CASE("FRONT-FIDELITY", "fidelity has three levels, medium by default, each matching its own water and ground detail") {
+	KT1_CHECK(std::string(FIDELITY[FIDELITY_DEFAULT].name) == "medium");
+	for (int i = 0; i < 3; ++i) KT1_CHECK(FidelityOf(FIDELITY[i].water, FIDELITY[i].groundDetail) == i);
+	KT1_CHECK(FIDELITY[0].water < FIDELITY[1].water && FIDELITY[1].water < FIDELITY[2].water);
+	KT1_CHECK(FIDELITY[0].groundDetail < FIDELITY[1].groundDetail && FIDELITY[1].groundDetail < FIDELITY[2].groundDetail);
+	KT1_CHECK(FidelityOf(4, 30) == -1);
+}
