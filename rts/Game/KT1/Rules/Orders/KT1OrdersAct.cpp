@@ -13,6 +13,8 @@
 
 #include "Game/KT1/Rules/AMove/AMoveApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
+#include "Game/KT1/Rules/Targeting/TargetingApi.h"
+#include "Game/KT1/Core/Orders/GuardRules.h"
 #include "Sim/Units/CommandAI/BuilderCaches.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Lua/LuaHandle.h"
@@ -195,6 +197,17 @@ bool EngineActPort::Seen(int32_t ally, CO::UnitId enemy) {
 bool EngineActPort::Blip(int32_t ally, CO::UnitId enemy) {
 	const CUnit* u = U(enemy);
 	return u != nullptr && ally >= 0 && (u->losStatus[ally] & (LOS_INLOS | LOS_INRADAR)) != 0;
+}
+
+// DS-000051: the original's FindBestEnemy ranks by the weapon's target priorities. Weapon 1 first (group 0), then the
+// best other weapon; a unit with no weapon keeps the nearest
+int32_t EngineActPort::TargetLane(CO::UnitId unit, CO::UnitId enemy) {
+	const CUnit* u = U(unit);
+	const CUnit* t = U(enemy);
+	if (u == nullptr || t == nullptr || u->weapons.empty()) return 0;
+	int32_t group = 0, rank = 0;
+	if (!Targeting::BestKey(unit, t->unitDef->id, group, rank)) return -1;
+	return CO::TargetLaneOf(group, rank);
 }
 
 CO::UnitId EngineActPort::Building(CO::UnitId builder) {

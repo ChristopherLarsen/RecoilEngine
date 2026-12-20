@@ -66,6 +66,8 @@ public:
 	}
 	bool Seen(int32_t, UnitId u) override { return u != radarOnly; }
 	bool Blip(int32_t, UnitId) override { return true; }
+	std::map<UnitId, int32_t> lanes;   // DS-000051: an enemy's target-priority lane; unset: 0
+	int32_t TargetLane(UnitId, UnitId e) override { const auto it = lanes.find(e); return it == lanes.end() ? 0 : it->second; }
 	UnitId Building(UnitId u) override { return building.count(u) ? building[u] : NO_UNIT; }
 	void Queue(UnitId u, int32_t max, std::vector<OrderView>& out) override {
 		out = queues[u];
@@ -630,4 +632,40 @@ KT1_RATE_CASE("ORD-ACT-WORK", "the attack-move starts before the reach work; the
 	KT1_CHECK_EQ(rig.world.log[0], std::string("amove 1 5"));
 	KT1_CHECK_EQ(rig.world.log[1], std::string("remove 1 5"));
 	KT1_CHECK_EQ(rig.state.stripped[rig.state.SlotOf(1)], 12);
+}
+
+KT1_RATE_CASE("ORD-DS51-PATROL-PRIORITY", "DS-000051: patrol and guard engage by the weapon's target-priority lane, then the nearest") {
+	// pure: the lower lane wins at any distance; within a lane the nearest; a lane < 0 is never taken
+	BestEnemy b;
+	b.Offer(4, 3, 100, true);
+	b.Offer(5, 1, 400, true);
+	b.Offer(6, -1, 1, true);
+	KT1_CHECK_EQ(b.id, 5);
+	BestEnemy tie;
+	tie.Offer(7, 1, 50, false);
+	tie.Offer(6, 1, 50, false);
+	KT1_CHECK_EQ(tie.id, 7);   // guard: the first offered keeps a tie
+	tie.Offer(6, 1, 50, true);
+	KT1_CHECK_EQ(tie.id, 6);   // patrol: the lower id
+	// patrol: the nearer mex (lane 3) loses to the farther engineer (lane 1), as the original's FindBestEnemy
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.Put(4, DEF_TANK, 1, 200, 100);
+	rig.Put(5, DEF_TANK, 1, 220, 100);
+	rig.world.lanes[4] = 3;
+	rig.world.lanes[5] = 1;
+	rig.world.queues[1] = {Order(CommandKind::Patrol, 7, 0)};
+	Actor a = rig.At(0);
+	CheckPatrol(a, 1);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.log[0], std::string("insert 1 attack 5"));
+	// control: equal lanes keep the nearest
+	Rig same(testCase.StepsPerSecond());
+	same.Put(1, DEF_TANK, 0, 100, 100);
+	same.Put(4, DEF_TANK, 1, 200, 100);
+	same.Put(5, DEF_TANK, 1, 220, 100);
+	same.world.queues[1] = {Order(CommandKind::Patrol, 7, 0)};
+	Actor s = same.At(0);
+	CheckPatrol(s, 1);
+	KT1_CHECK_EQ(same.world.log[0], std::string("insert 1 attack 4"));
 }
