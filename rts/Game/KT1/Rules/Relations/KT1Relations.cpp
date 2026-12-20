@@ -693,10 +693,7 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		CUnit* u = Doors::Unit(id);
 		if (u == nullptr || u->isDead || u->team != p.team) continue;        // moved once only, units under construction included
 		if (keepCommand && CommandUnit(*u->unitDef)) continue;  // MCH-002 v6 R7: destroyed after the grace
-		if (NoGift(*u->unitDef)) {                              // PARITY:FAF lua/SimUtils.lua:259-260: never handed over;
-			Doors::Kill(*u, false, true);                         // it stays with the beaten army, which loses it
-			continue;
-		}
+		if (NoGift(*u->unitDef)) continue;                      // PARITY:FAF lua/SimUtils.lua:259-260: never handed over; it stays with the beaten army
 		const bool wall = std::binary_search(walls.begin(), walls.end(), u->unitDef->id);
 		const bool cmd = CommandUnit(*u->unitDef);
 		const bool keepKind = how == "partial" ? (!cmd && (u->unitDef->IsImmobileUnit() || u->unitDef->builder)) : !wall && !cmd;
