@@ -97,11 +97,12 @@ std::vector<int32_t> State::ClearMarkers(int32_t team) {
 
 std::vector<std::pair<int32_t, int32_t>> State::Renewals(int32_t a, int32_t b) const {
 	std::vector<std::pair<int32_t, int32_t>> out;
-	for (const int32_t team : {a, b}) {
-		if (team == b && a == b) break;
+	const auto append = [&](int32_t team) {
 		const auto t = markers.find(team);
 		if (t != markers.end()) for (const auto& [id, m] : t->second) out.emplace_back(team, id);
-	}
+	};
+	append(a);
+	if (b != a) append(b);
 	return out;
 }
 

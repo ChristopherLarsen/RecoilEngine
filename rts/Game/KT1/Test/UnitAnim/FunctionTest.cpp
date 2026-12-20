@@ -2,6 +2,7 @@
 // KT1 UnitAnim core cases (LUA-FREE S36): the function parts of scripts/pm/work.lua (ANM-004): door, activation, deploy, lights,
 // cargo door, carried pose and gear approach and move as the Lua's, in its order, and the saved part reads back the same.
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -53,7 +54,7 @@ KT1_CASE("ANM-FUNC-OPEN-S", "anim-open-clips: a door with its own open time open
 	std::vector<FuncCall> c;
 	Function::Tick(s, d, in, c);
 	KT1_CHECK_EQ(s.doorOpen, 0.25f);
-	KT1_CHECK_EQ(c[0].speed, 15.0f);   // 30 over 2 s, above the default 8
+	KT1_CHECK(!c.empty() && std::fabs(c[0].speed - 15.0f) < 0.00001f);   // 30 over 2 s, above the default 8
 	for (int k = 0; k < 3; ++k) { c.clear(); Function::Tick(s, d, in, c); }
 	KT1_CHECK_EQ(s.doorOpen, 1.0f);
 	KT1_CHECK_EQ(Function::OpenSeconds(FuncSpec{}), 0.5f);

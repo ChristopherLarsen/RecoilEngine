@@ -218,7 +218,8 @@ KT1_CASE("DEC-EXPIRE", "marks fade over their last seconds, go at their life, an
 	rig.out.requests.clear();
 	ExpireScorch(rig.state, rig.config, 90.0f, rig.out);     // 10 of the 25 fade seconds left
 	KT1_CHECK(Count(rig.out, DecalOp::Alpha) >= 1);
-	KT1_CHECK(Near(rig.state.marks[0].alpha, 0.2f));
+	KT1_CHECK(Near(rig.state.marks[0].alpha0, 1.0f));
+	KT1_CHECK(Near(rig.state.marks[0].alpha, 0.4f));
 	rig.out.requests.clear();
 	ExpireScorch(rig.state, rig.config, 90.5f, rig.out);     // not yet again
 	KT1_CHECK(rig.out.requests.empty());

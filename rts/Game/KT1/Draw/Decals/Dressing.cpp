@@ -369,19 +369,19 @@ void ApplyZoom(DressingState& s, float zoomElmos, float alpha, DecalOutput& out,
 	const auto first = std::upper_bound(s.cuts.begin(), s.cuts.end(), zoomElmos,
 		[](float zoom, const CutDecal& d) { return zoom < d.cutoff; });     // drawn: the cut-off lies beyond the zoom
 	const int32_t hidden = static_cast<int32_t>(first - s.cuts.begin());
-	const auto set = [&](int32_t from, int32_t to, float a) {
+	const auto set = [&](int32_t from, int32_t to, bool visible) {
 		for (int32_t i = from; i < to; ++i) {
 			const CutDecal& cut = s.cuts[static_cast<size_t>(i)];
 			DecalRequest r;
 			r.op = DecalOp::Alpha;
 			r.kind = MarkKind::Dressing;
 			r.handle = cut.handle;
-			r.alpha = a > 0.0f && cut.alpha >= 0.0f ? cut.alpha : a;
+			r.alpha = visible ? (cut.alpha >= 0.0f ? cut.alpha : alpha) : 0.0f;
 			out.requests.push_back(r);
 		}
 	};
-	if (hidden > s.hidden) set(s.hidden, hidden, 0.0f);
-	else set(hidden, s.hidden, alpha);
+	if (hidden > s.hidden) set(s.hidden, hidden, false);
+	else set(hidden, s.hidden, true);
 	s.hidden = hidden;
 }
 
