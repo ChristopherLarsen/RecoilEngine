@@ -18,6 +18,12 @@
 
 using namespace KT1::Core::Input;
 
+KT1_CASE("INPUT-QUEUE-KEY-AT-PRESS", "DS-000006: append or replace is the Shift state at the press, not at the release (FAF)") {
+	KT1_CHECK(QueueKeyFromPress(true, true, false));    // Shift at press, let go before release: appends
+	KT1_CHECK(!QueueKeyFromPress(true, false, true));   // Shift only at release: replaces
+	KT1_CHECK(QueueKeyFromPress(false, false, true));   // no press held (keyboard order): live Shift
+}
+
 KT1_CASE("INPUT-ORDER-HOLD", "17-041: mode replacement and quick Shift releases follow UI-139") {
 	OrderHold h;
 	KT1_CHECK(!h.Sample(10, true) && !h.Sample(10, false));  // no order
@@ -859,4 +865,10 @@ KT1_CASE("INPUT-FORM-ATTACK", "cmd-form-attack-unit: a group's right-press on an
 	KT1_CHECK(dragShift.fight && dragShift.fightShift && dragShift.attackShift);
 	const auto click = PlanFormAttack(false, false), clickShift = PlanFormAttack(false, true);
 	KT1_CHECK(!click.fight && !click.attackShift && !clickShift.fight && clickShift.attackShift);
+}
+
+KT1_CASE("INPUT-DS52-MINIMAP-ALT-FIGHT", "DS-000052: Alt on an overview-map ground click or drag is attack-move, as the main view") {
+	constexpr int MOVE = 10, FIGHT = 16;
+	KT1_CHECK_EQ(GroundMoveCommand(true, MOVE, FIGHT), FIGHT);
+	KT1_CHECK_EQ(GroundMoveCommand(false, MOVE, FIGHT), MOVE);
 }

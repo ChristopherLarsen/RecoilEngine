@@ -113,6 +113,7 @@ public:
 
 	bool createMe =  true;
 	bool deleteMe = false;
+	bool quietDelete = false;      // KT1 DS-000014: deleted without an impact (a bubble stopped it)
 
 	bool castShadow = false;
 	bool drawSorted = true;

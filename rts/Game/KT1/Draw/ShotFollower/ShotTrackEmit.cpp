@@ -85,16 +85,16 @@ Vec3 ConeVelocity(const PoolLayer& layer, const Vec3& axis, float cosMax, Random
 float Between(const float (&range)[2], Random& random) { return range[0] + (range[1] - range[0]) * random.Unit(); }
 
 ParticleAdd OneParticle(ParticlePool& pool, const PoolLayer& layer, const Vec3& pos, const Vec3& axis, float cosMax, float birth,
-	Random& random) {
+	Random& random, float scale) {
 	Vec3 at = pos, vel;
 	if (layer.radius > 0.0f) {
-		const float angle = random.Unit() * TAU, r = layer.radius * std::sqrt(random.Unit());
+		const float angle = random.Unit() * TAU, r = layer.radius * scale * std::sqrt(random.Unit());
 		at.x += std::cos(angle) * r;
 		at.z += std::sin(angle) * r;
 	}
-	if (layer.speed > 0.0f) vel = ConeVelocity(layer, axis, cosMax, random);
+	if (layer.speed > 0.0f) vel = Mul(ConeVelocity(layer, axis, cosMax, random), scale);
 	const float life = Between(layer.life, random);
-	const float size0 = Between(layer.size0, random), size1 = Between(layer.size1, random);
+	const float size0 = Between(layer.size0, random) * scale, size1 = Between(layer.size1, random) * scale;
 	const float gain = layer.dark != 0.0f ? 0.0f : layer.gain;     // a darkening layer's colour is its ramp's alpha alone
 	ParticleAdd p = Particle(at, vel, birth, life, size0, size1, {gain, gain, gain, 1.0f});
 	p.gravity = layer.gravity;
@@ -244,7 +244,8 @@ void EnterWater(Ctx& c, Slot slot, const ShotRecipe& r) {
 	}
 }
 
-uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed, const char* stage) {
+uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos, const Vec3& dir, uint32_t seed, const char* stage,
+	float scale) {
 	if (list.empty()) return 0;
 	const bool logOn = KT1::FxDraw::LogOn();
 	uint32_t added = 0;
@@ -255,7 +256,7 @@ uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos,
 	Random random;
 	random.SeedFrom(seed, static_cast<uint32_t>(c.in.step));
 	for (const PoolLayer& layer : list) {
-		if (!logOn && layer.cutoff >= 0.0f && depth > layer.cutoff) continue;
+		if (!logOn && layer.cutoff > 0.0f && depth > layer.cutoff) continue;
 		ParticlePool* pool = LayerPoolOf(c.s, layer.code);
 		if (pool == nullptr || pool->slots.empty()) continue;
 		const uint32_t before = pool->added;
@@ -264,7 +265,7 @@ uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos,
 		KT1::FxDraw::LogLayer log;
 		for (const Birth& birth : layer.births)
 			for (int n = 0; n < birth.count; ++n) {
-				const ParticleAdd made = OneParticle(*pool, layer, pos, axis, cosMax, c.in.simNow + birth.at_s, random);
+				const ParticleAdd made = OneParticle(*pool, layer, pos, axis, cosMax, c.in.simNow + birth.at_s, random, scale);
 				if (logOn) log.Add(made, pos, c.in.simNow);
 			}
 		added += pool->added - before;

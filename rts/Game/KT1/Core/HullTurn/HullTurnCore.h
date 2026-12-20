@@ -37,6 +37,8 @@ struct Weapon {
 	LuaNumber arc = 0;   // radians either side of the hull's front (customParams.yaw_range, degrees, default 180)
 	LuaNumber tol = 0;   // radians (customParams.fire_tolerance, degrees, default 2)
 	LuaNumber centre = 0;   // port 06-085: radians from the hull's front to the arc's middle (customParams.yaw_center, degrees, default 0)
+	bool slaved = false;    // the original's SlavedToBody (customParams.slaved_to_body): its target turns the whole body
+	LuaNumber slavedArc = 0;   // radians (customParams.slaved_arc, degrees, the original's SlavedToBodyArcRange, default 1)
 };
 
 // per unit def, made once at Start; only defs that can move, cannot fly, turn, and have a weapon with an arc under 180
@@ -64,6 +66,7 @@ inline LuaNumber Wrap(LuaNumber a, const Trig& t) {
 struct UnitState {
 	bool turning = false;
 	bool free = false;     // r.free: the gadget holds the hull direction (R7)
+	bool slavedTurn = false;   // SlavedToBody: turning until the target is within half the arc (the original's hysteresis)
 };
 
 // what the order queue's first command is, as the rule sees it
@@ -82,6 +85,9 @@ struct View {
 	// the first weapon whose engine target is a unit (kind 1) or a ground point (kind 2), in weapon order
 	int32_t wkind = 0;                     // 0: none
 	LuaNumber wx = 0, wz = 0;              // its position
+	// the first slaved weapon (DefSpec w[n].slaved) whose engine target is a unit or a ground point, in weapon order
+	int32_t sw = -1;                       // its index; -1: none
+	LuaNumber swx = 0, swz = 0;            // its target's position
 	int32_t weapons = 0;
 	std::array<LuaNumber, MAX_WEAPONS> range{};   // Spring.GetUnitWeaponState(u, n, "range")
 	bool groundMoveType = true;            // the move type is a ground one (else SetGroundMoveTypeData raises)
@@ -169,6 +175,26 @@ inline Out Update(UnitState& r, const DefSpec& s, const View& v, const Params& p
 		return o;
 	}
 	if (!travelling && v.speed > p.rest) return o;
+
+	// the original's SlavedToBody (CUnitMotion::CalcMoveCommon): at rest, the first slaved weapon with a target steers the
+	// body. Its turn starts once the bearing is past the arc and ends once it is inside half of it; an arc of 180 or more
+	// steers nothing, and the arcs of the other weapons are not asked while a slaved weapon has a target.
+	if (!travelling && v.sw >= 0 && v.sw < s.weapons) {
+		const LuaNumber arc = s.w[v.sw].slavedArc;
+		if (!(arc < t.pi)) { r.slavedTurn = false; return o; }
+		const LuaNumber have = t.atan2(v.dx, v.dz);
+		const LuaNumber b = Wrap(t.atan2(v.swx - v.ux, v.swz - v.uz) - have, t);
+		const LuaNumber ab = Abs(b);
+		if (r.slavedTurn) { if (ab < arc * DetMath::HALF) r.slavedTurn = false; }
+		else if (ab > arc) r.slavedTurn = true;
+		if (!r.slavedTurn) return o;
+		const int32_t sign = b > 0 ? 1 : -1;
+		const LuaNumber turn = (s.step < ab) ? s.step : ab;
+		Face(have + static_cast<LuaNumber>(sign) * turn, sign, p, t, o);
+		r.turning = true;
+		return o;
+	}
+	r.slavedTurn = false;
 
 	// the target: the attack order's (ground point or unit), else the first weapon's own target
 	bool hasT = false;

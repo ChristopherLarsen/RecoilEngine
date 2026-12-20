@@ -12,14 +12,14 @@ class IMapDamage
 public:
 	static IMapDamage* InitMapDamage();
 	static void FreeMapDamage(IMapDamage*);
+	/// DS-000046: refresh height-derived state (LOS, paths, features) for an edit even on a non-deformable map
+	static void RefreshTerrain(int x1, int x2, int y1, int y2);
 
 public:
 	virtual ~IMapDamage() {}
 
 	virtual void Explosion(const float3& pos, float strength, float radius, float& maxHeightDiff) = 0;
 	virtual void RecalcArea(int x1, int x2, int y1, int y2) = 0;
-	// KT1 PARITY:FLATTEN-3: refreshes heights, features, LOS and paths even on a non-deformable map
-	static void RecalcTerrain(int x1, int x2, int y1, int y2);
 	virtual void TerrainTypeHardnessChanged(int ttIndex) {}
 	virtual void TerrainTypeSpeedModChanged(int ttIndex) {}
 

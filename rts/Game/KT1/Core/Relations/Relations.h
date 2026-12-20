@@ -178,6 +178,11 @@ ResourceGift Gift(float giverStored, float share, float allyStored, float allyMa
 void Book(Books& b, size_t resource, float stored, float wasted, float given);
 
 bool CivilianKey(const std::string& value);                  // 15-012: a start script's civilian key: 1, true or yes
+// DS-000064: a spectator's client may send orders when it holds real control of some army (a defeated ally that took
+// over a disconnected one); the server still checks each unit against CanControlTeam. A lobby spectator controls none
+inline bool ClientMayOrder(bool spectating, bool godMode, bool controlsAnyTeam) {
+	return !spectating || godMode || controlsAnyTeam;   // PARITY: OkayToMessWith authorizes by command source, not spectator state
+}
 bool CivilianNeutral(const std::string& option);             // 15-025: the civilian_alliance option: neutral, else hostile
 
 } // namespace KT1::Core::Relations

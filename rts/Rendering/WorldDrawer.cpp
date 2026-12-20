@@ -5,6 +5,7 @@
 
 #include "WorldDrawer.h"
 #include "Game/KT1/Host/DrawPhases.h" // KT1 hook: DrawPhases
+#include "Game/KT1/Draw/WorldLooks/BloomGlow.h" // KT1 hook: TCB-05 bloom glow mask
 #include "Game/KT1/KT1Registry.h" // KT1 hook: registry
 #include "Game/KT1/UI/Front/ModelKeep.h" // KT1 hook: ModelKeep
 #include "Game/KT1/Draw/FarView/KT1FarView.h" // KT1 hook: FarView
@@ -407,10 +408,12 @@ void CWorldDrawer::DrawOpaqueObjects() const
 	{
 		SCOPED_TIMER("Draw::World::Models::Opaque");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Models::Opaque");
+		KT1::BloomGlow::GlowClear(); // KT1 hook: TCB-05
 		KT1::AsyncView::Opaque(true); // KT1 hook: opaque mesh snapshot
 		if (!SupComZoomLevel::Skip(SupComZoomLevel::Units)) unitDrawer->Draw(false);
 		if (!SupComZoomLevel::Skip(SupComZoomLevel::Features)) featureDrawer->Draw(false);
 		KT1::AsyncView::Opaque(false); // KT1 hook: opaque mesh snapshot
+		KT1::BloomGlow::GlowSnapshot(); // KT1 hook: TCB-05
 	}
 	{
 		SCOPED_TIMER("Draw::World::Models::Projectiles");

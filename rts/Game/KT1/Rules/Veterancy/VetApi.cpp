@@ -14,6 +14,7 @@ void Credit(int32_t unit, float mass) { if (Active()) answers->CreditUnit(unit, 
 bool Xp(int32_t unit, float& xp) { return Active() && answers->XpOf(unit, xp); }
 void Carry(int32_t unit, bool hasXp, float xp, int32_t level) { if (Active()) answers->CarryUnit(unit, hasXp, xp, level); }
 void SetBase(int32_t unit, float health) { if (Active()) answers->SetBaseOf(unit, health); }
+void PayKill(int32_t victim, int32_t team, int32_t attacker, float mass) { if (Active()) answers->PayKillOf(victim, team, attacker, mass); }
 void CreditCargo(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam) {
 	if (Active()) answers->CreditCargoOf(transport, team, attacker, attackerTeam);
 }

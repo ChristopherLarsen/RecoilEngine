@@ -61,7 +61,7 @@ void SetFocus(int32_t unit, int32_t target) {
 
 float InFlight(int32_t target) { TargetingRule* r = On(); return r ? TG::InFlight(r->state, target) : 0; }
 
-bool Contact(int32_t target, int32_t allyTeam) { TargetingRule* r = On(); return r != nullptr && TG::Contact(r->world, target, allyTeam); }
+bool Contact(int32_t target, int32_t allyTeam) { TargetingRule* r = On(); return r != nullptr && TG::Contact(r->world, target, allyTeam, &r->defs); }
 
 TG::Refusal ManualFireRefusal(int32_t unit, int32_t target) {
 	TargetingRule* r = On();

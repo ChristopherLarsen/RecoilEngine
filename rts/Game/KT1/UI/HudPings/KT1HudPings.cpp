@@ -264,7 +264,7 @@ private:
 		pings.push_back({team, kind, at, HudKit::Now()});
 		if (team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind, static_cast<float>(team)});   // port 18-078: edge arrow
 		const auto place = std::make_shared<HudKit::Table>(HudKit::Table{{{"x", at.x}, {"y", at.y}, {"z", at.z}}});
-		Call("WG.sound.Play", {std::string("ui_ping"), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
+		Call("WG.sound.Play", {std::string(C::PingCue(kind)), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
 	}
 	void Marked(const std::string& op, int team, int id, float x, float z, const std::string& title) {
 		if (M::Replay()) {
@@ -282,6 +282,10 @@ private:
 		const U::Spot at{x, U::Height(x, z), z};
 		const bool fresh = op == "add" && !list.contains(id);   // renewals restore the marker without a second chat link
 		list[id] = {at, title};
+		if (fresh) {
+			const auto place = std::make_shared<HudKit::Table>(HudKit::Table{{{"x", at.x}, {"y", at.y}, {"z", at.z}}});
+			Call("WG.sound.Play", {std::string(C::PingCue("marker")), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
+		}
 		if (fresh && !title.empty()) Call("WG.hudChat.Marker", {static_cast<float>(team), title, at.x, at.y, at.z});   // brief cr-match B
 	}
 	void Refused(int team, const std::string& why) {

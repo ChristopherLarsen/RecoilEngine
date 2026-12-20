@@ -12,6 +12,7 @@
 //
 // Differences from the Lua: none intended.
 
+#include "Game/KT1/Core/MatchEnd/ComputerArmy.h"
 #include "../AI/AiApi.h"
 #include <cctype>
 #include <string>
@@ -537,12 +538,15 @@ void MatchEnd::PushLua(lua_State* L) {
 
 namespace MatchEndApi {
 bool Human(int32_t team) {
-	const MatchEnd* r = MatchEnd::Find();
-	if (r != nullptr) {
+	return !Computer(team);
+}
+bool Computer(int32_t team) {
+	std::optional<bool> human;
+	if (const MatchEnd* r = MatchEnd::Find(); r != nullptr) {
 		const auto o = r->state.human.find(team);
-		if (o != r->state.human.end()) return o->second;
+		if (o != r->state.human.end()) human = o->second;
 	}
-	return !skirmishAIHandler.HasSkirmishAIsInTeam(team);
+	return KT1::Core::MatchEnd::ComputerArmy(human, skirmishAIHandler.HasSkirmishAIsInTeam(team));
 }
 std::vector<int32_t> InPlay() {
 	const MatchEnd* r = MatchEnd::Find();

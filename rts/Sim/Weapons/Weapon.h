@@ -110,6 +110,7 @@ public:
 	void UpdateWeaponErrorVector();
 	void UpdateWeaponVectors();
 protected:
+	bool Kt1ArcOk(bool inArc) const;   // KT1: SlavedAcquire, the arc test a slaved weapon passes
 	virtual void FireImpl(const bool scriptCall) {}
 	virtual void UpdateWantedDir();
 	virtual float GetPredictedImpactTime(const float3& p) const; //< how long time we predict it take for a projectile to reach target
@@ -136,6 +137,7 @@ private:
 	void UpdateInterceptTarget();
 	bool AllowWeaponAutoTarget() const;
 	bool Kt1ModeOn() const;   // KT1 port 06-047
+	bool Kt1TakePrimaryTarget();   // KT1: PrefersPrimaryWeaponTarget
 	bool CobBlockShot() const;
 	bool CheckAimingAngle() const;
 	bool CanCallAimingScript(bool validAngle) const;
@@ -232,6 +234,8 @@ public:
 	signed char kt1Mode;                    // KT1 port 06-047: -1 any; 0 fires only while the unit is off, 1 only while on (on/off toggle)
 	bool kt1Kamikaze;                       // KT1 port 06-044: firing kills the owner (suicide attack)
 	bool kt1TargetBeam;                     // KT1 port 06-046: draw a targeting beam to the target (anti-air)
+	bool kt1PrefersPrimary;                 // KT1: customParams.prefers_primary, the original's PrefersPrimaryWeaponTarget
+	bool kt1SlavedToBody;   // KT1: customParams slaved_to_body (SlavedAcquire)
 
 protected:
 	SWeaponTarget currentTarget;

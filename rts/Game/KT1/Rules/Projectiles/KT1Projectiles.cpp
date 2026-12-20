@@ -210,6 +210,7 @@ private:
 			if (s.steer && !s.water && wd->weaponacceleration > 0 && s.speed < wd->projectilespeed) {   // port 07-036
 				s.top = wd->projectilespeed;
 				s.accel = wd->weaponacceleration;
+				s.range = wd->range;   // DS-000039
 			}
 			if (s.steer && !s.water) s.vary = ParamNumber(cp, "shot_variance", shotVariance);   // not torpedoes
 			s.low = s.lead && arc != nullptr && *arc == "low";
