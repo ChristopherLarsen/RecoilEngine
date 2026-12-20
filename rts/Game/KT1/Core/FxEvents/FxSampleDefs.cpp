@@ -241,6 +241,7 @@ UnitNeed NeedOf(const UnitDefFx& def) {
 	if (def.loco == Locomotion::Legs) need.legs = static_cast<uint8_t>(std::min<int32_t>(def.legs, TRACK_FEET));
 	need.builder = (def.flags & UnitDefFlag::Builder) != 0;
 	need.mayCloak = (def.flags & UnitDefFlag::CanCloak) != 0;
+	need.contrail = (def.flags & UnitDefFlag::CanFly) != 0;
 	return need;
 }
 

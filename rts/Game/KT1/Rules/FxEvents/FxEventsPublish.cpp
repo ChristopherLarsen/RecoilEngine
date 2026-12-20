@@ -80,6 +80,7 @@ void Publisher::Start(const CoreFx::FxDrawDefs& defs, const CoreFx::BuildWorkCon
 	Samples(builds, maxUnits);
 	Samples(tracks, maxUnits);
 	Samples(muzzles, maxUnits);
+	Samples(contrails, maxUnits);
 	Samples(shots, MAX_PROJECTILES);
 	features.SetCarry(true);   // RND-003-A: only changed features are put (FeaturesChanged)
 	Samples(features, MAX_FEATURES);
@@ -178,6 +179,7 @@ void Publisher::Units(int step) {
 	builds.Begin(step);
 	tracks.Begin(step);
 	muzzles.Begin(step);
+	contrails.Begin(step);
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
 		if (Fakes::Is(u)) continue;
 		const size_t def = static_cast<size_t>(u->unitDef->id);
@@ -186,11 +188,13 @@ void Publisher::Units(int step) {
 		if (need.builder) Build(*u, need, step);
 		if (need.legs > 0) Track(*u);
 		if (need.charged) Muzzle(*u);
+		if (need.contrail) Contrail(*u);
 	}
 	units.Commit();
 	builds.Commit();
 	tracks.Commit();
 	muzzles.Commit();
+	contrails.Commit();
 }
 
 // KT1 hot

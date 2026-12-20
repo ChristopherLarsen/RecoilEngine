@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Draw/UnitFx/UnitFxState.h"
 
+#include <algorithm>
 #include <string>
 
 #include "Game/KT1/Draw/UnitFx/UnitFxEmit.h"
@@ -37,6 +38,11 @@ void InitState(UnitFxState& s, const UnitFxConfig& c, int32_t maxUnits) {
 			if (row.name == PoolName(static_cast<Pool>(i))) pool = row.pool;
 		KT1::FxDraw::InitPool(s.pools[i], pool);
 	}
+	KT1::FxDraw::RibbonPoolConfig ribbons;
+	ribbons.look = "smoke";
+	ribbons.max = std::max(c.trails.contrail_segments, 0);
+	KT1::FxDraw::InitRibbons(s.contrails, ribbons);
+	s.tails.clear();
 	s.random.Seed(SEED);
 	s.damaged.Init(maxUnits);
 	s.key.Init(s.damaged);

@@ -19,6 +19,7 @@
 #include "Game/KT1/Draw/FxCommon/FxParticles.h"
 #include "Game/KT1/Draw/FxCommon/FxRandom.h"
 #include "Game/KT1/Draw/FxCommon/FxRoster.h"
+#include "Game/KT1/Draw/FxCommon/FxShapes.h"
 #include "Game/KT1/Draw/UnitFx/EmitterKey.h"
 #include "Game/KT1/Draw/UnitFx/UnitFxConfig.h"
 
@@ -38,6 +39,7 @@ struct SeenUnit {
 	bool icon = false, visible = false, allied = false;
 	const Core::Fx::UnitFxSample* sample = nullptr;
 	const Core::Fx::UnitDefFx* def = nullptr;
+	const Core::Fx::ContrailSample* contrail = nullptr;   // its contrail pieces; nullptr: none published
 };
 
 struct Frame {                        // what every call needs
@@ -55,6 +57,15 @@ struct Flow { Vec3 from, to; float start = 0.0f; };          // sacrifice and re
 struct Falling { int32_t unit = -1; float next = 0.0f; };
 struct Crater { Vec3 pos; int32_t decal = -1; float born = 0.0f, life = 0.0f; };
 struct BurningPlant { int32_t feature = -1, points = 1; Vec3 pos; float height = 0.0f, start = 0.0f, burn = 0.0f; uint8_t charred = 0; };
+
+// one aircraft's contrail ribbons: where each ended at its last look
+struct ContrailTail {
+	int32_t unit = -1, step = -1;
+	uint8_t count = 0;
+	Vec3 last[Core::Fx::CONTRAIL_POINTS];
+	float u[Core::Fx::CONTRAIL_POINTS] = {};   // texture u along each ribbon, elmos
+	float time = 0.0f;
+};
 
 struct UnitFxState {
 	KT1::FxDraw::ParticlePool pools[static_cast<int>(Pool::Count)];   // spec column emitters
@@ -78,6 +89,8 @@ struct UnitFxState {
 	std::vector<int32_t> burnt;                  // plants that burned once, sorted
 	int32_t dotTicksThisFrame = 0;
 	uint32_t dotFrame = 0;
+	KT1::FxDraw::RibbonPool contrails;
+	std::vector<ContrailTail> tails;             // ascending unit
 };
 
 void InitState(UnitFxState& s, const UnitFxConfig& c, int32_t maxUnits);
@@ -91,6 +104,9 @@ void EmitTimed(UnitFxState& s, const Frame& f);              // lingering, charg
 void EmitPieceTrails(UnitFxState& s, const Frame& f, std::span<const Core::Fx::ShotSample> pieces);
 void EmitWreckTrails(UnitFxState& s, const Frame& f, std::span<const Core::Fx::FeatureFxSample> wrecksInAir);
 void EmitContrails(UnitFxState& s, const Frame& f, std::span<const SeenUnit> aircraft);
+// where a contrail starts on this aircraft: its contrail pieces moved to the drawn hull, else one point behind the
+// hull. Returns the points written to `out`.
+int32_t ContrailPoints(const SeenUnit& u, float backSteps, Vec3 (&out)[Core::Fx::CONTRAIL_POINTS]);
 void EmitExhaust(UnitFxState& s, const Frame& f, std::span<const SeenUnit> aircraft);     // 03-006
 
 void Footfall(UnitFxState& s, const Frame& f, const Vec3& foot, float groundY, Core::Fx::SizeBucket size, int32_t legs,

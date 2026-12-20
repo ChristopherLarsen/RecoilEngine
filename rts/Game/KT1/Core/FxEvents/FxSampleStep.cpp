@@ -68,6 +68,21 @@ int32_t FootPieces(std::span<const std::string_view> pieces, int32_t legs, std::
 	return leading;
 }
 
+int32_t ContrailPieces(std::span<const std::string_view> pieces, std::array<int32_t, CONTRAIL_POINTS>& out) {
+	out.fill(-1);
+	constexpr std::string_view PART = "contrail";
+	int32_t n = 0;
+	for (size_t i = 0; i < pieces.size() && n < CONTRAIL_POINTS; ++i) {
+		const std::string_view name = pieces[i];
+		if (name.size() < PART.size()) continue;
+		bool match = true;
+		for (size_t c = 0; c < PART.size() && match; ++c)
+			match = (name[c] | 0x20) == PART[c];   // ASCII lower case
+		if (match) out[n++] = static_cast<int32_t>(i);
+	}
+	return n;
+}
+
 bool AddMuzzle(MuzzleSample& sample, int32_t index, const Vec3& muzzle) {
 	if (sample.count >= CHARGE_WEAPONS || index < 0 || index >= UINT8_MAX) return false;
 	sample.weapon[sample.count] = static_cast<uint8_t>(index + 1);

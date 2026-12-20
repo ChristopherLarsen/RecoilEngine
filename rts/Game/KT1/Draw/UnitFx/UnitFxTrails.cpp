@@ -4,6 +4,8 @@
 // gfx_unit_fx.lua Foot, CountWalkers, EmitTrails).
 
 #include <algorithm>
+#include <cmath>
+#include <vector>
 
 #include "Game/KT1/Draw/UnitFx/UnitFxEmit.h"
 
@@ -122,12 +124,36 @@ void EmitWreckTrails(UnitFxState& s, const Frame& f, const Env& e, std::span<con
 	}
 }
 
+int32_t ContrailPoints(const SeenUnit& u, float backSteps, Vec3 (&out)[Core::Fx::CONTRAIL_POINTS]) {
+	if (u.contrail != nullptr && u.contrail->count > 0 && u.sample != nullptr) {
+		// the pieces are the step's; the hull is drawn between steps: move them with it
+		const Vec3 shift{u.pos.x - u.sample->pos.x, u.pos.y - u.sample->pos.y, u.pos.z - u.sample->pos.z};
+		const int32_t n = std::min<int32_t>(u.contrail->count, Core::Fx::CONTRAIL_POINTS);
+		for (int32_t i = 0; i < n; i++) {
+			const Vec3& p = u.contrail->point[i];
+			out[i] = {p.x + shift.x, p.y + shift.y, p.z + shift.z};
+		}
+		return n;
+	}
+	const Vec3 v = u.sample != nullptr ? u.sample->vel : Vec3{};
+	out[0] = {u.pos.x - v.x * backSteps, u.pos.y, u.pos.z - v.z * backSteps};
+	return 1;
+}
+
+// a ribbon per contrail point, laid from where it was at the last look to where it is now; an aircraft missed at a
+// look starts its ribbons afresh
 void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> aircraft) {
 	const TrailRules& t = f.config.trails;
-	const Recipe& recipe = e.book->contrail;
-	if (!e.gates.Open(Gate::Damage) || f.time.step % Core::Rate::Every(t.contrail_every_s) != 0 || recipe.parts.empty()) return;
+	const int32_t every = Core::Rate::Every(t.contrail_every_s);
+	if (!e.gates.Open(Gate::Damage) || f.time.step % every != 0 || s.contrails.slots.empty()) {
+		s.tails.clear();
+		return;
+	}
 	const float perSecond = static_cast<float>(Core::Rate::StepsPerSecond());
 	const float back = Shape::CONTRAIL_BACK_S * perSecond;     // steps of flight
+	const KT1::FxDraw::RibbonStyle style{t.contrail_width0, t.contrail_width1, t.contrail_life_s,
+		{1.0f, 1.0f, 1.0f, t.contrail_alpha}};
+	std::vector<ContrailTail> next;
 	int32_t n = 0;
 	for (size_t i = 0; i < aircraft.size() && n < t.max_air; i++) {
 		const SeenUnit& u = aircraft[i];
@@ -140,11 +166,26 @@ void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const
 		const float need = u.def->speed > 0.0f ? u.def->speed * t.contrail_top_ratio : t.contrail_min_speed;
 		if (height < t.contrail_min_height || speed < need) continue;
 		n++;
-		Reseed(s, Seed::Contrail, u.unit, f.time.step);
-		EmitPart(s, f, recipe.parts[0], {u.pos.x - v.x * back, u.pos.y, u.pos.z - v.z * back},
-			PartColour(f, Faction::Human, recipe.parts[0]), 1.0f);
+		ContrailTail tail;
+		tail.unit = u.unit;
+		tail.step = f.time.step;
+		tail.time = f.time.simNow;
+		tail.count = static_cast<uint8_t>(ContrailPoints(u, back, tail.last));
+		const auto old = std::lower_bound(s.tails.begin(), s.tails.end(), u.unit,
+			[](const ContrailTail& a, int32_t id) { return a.unit < id; });
+		const bool joined = old != s.tails.end() && old->unit == u.unit && old->step == f.time.step - every
+			&& old->count == tail.count;
+		for (int32_t k = 0; joined && k < tail.count; k++) {
+			const Vec3 &a = old->last[k], &b = tail.last[k];
+			const float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+			KT1::FxDraw::AddSegment(s.contrails, {a, old->time}, {b, tail.time}, style, old->u[k]);
+			tail.u[k] = old->u[k] + std::sqrt(dx * dx + dy * dy + dz * dz);
+		}
+		next.push_back(tail);
 		Count(e, &Counters::contrail);
 	}
+	std::sort(next.begin(), next.end(), [](const ContrailTail& a, const ContrailTail& b) { return a.unit < b.unit; });
+	s.tails = std::move(next);
 }
 
 // 03-006: the exhaust and thruster glow of flying aircraft, behind the hull along the motion, larger with speed
