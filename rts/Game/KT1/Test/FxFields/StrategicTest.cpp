@@ -192,6 +192,7 @@ KT1_CASE("STW-SHAKE", "strongest at the impact, gone beyond its reach and time")
 	const float at = ShakeAt(2000.0f, 0.0f, 28.0f, 4500.0f, 1.6f);
 	KT1_CHECK(at > 0.0f && at < 28.0f);
 	KT1_CHECK(Near(ShakeAt(4501.0f, 0.0f, 28.0f, 4500.0f, 1.6f), 0.0f) && Near(ShakeAt(0.0f, 1.6f, 28.0f, 4500.0f, 1.6f), 0.0f));
+	KT1_CHECK(Near(ShakeAt(2250.0f, 0.0f, 28.0f, 4500.0f, 1.6f, true), 14.0f));  // stacked phases are linear
 }
 
 KT1_CASE("STW-SHELL-CLASS", "long-range cannons of tier 3 and up; the weapon's own word wins") {

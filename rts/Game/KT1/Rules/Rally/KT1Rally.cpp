@@ -268,7 +268,10 @@ void Rally::AssistLook(int32_t id, int32_t f, std::vector<int32_t>& gone) {
 		s.waiting = false;
 		if (tag == 0) return;
 		Doors::Order(*b, CMD_REMOVE, {static_cast<float>(tag)}, CONTROL_KEY);
-		if (Builds(*b) < s.n0) GiveItem(*a, *b, r.def);
+		const bool taken = Builds(*b) < s.n0;
+		// DS-000037, PARITY:faf-re CUnitGuardTask (MoveCommandToBackOfQueue): a repeating leader keeps the item, at the back
+		if (taken && b->commandAI->repeatOrders) Doors::Order(*b, r.def, {});
+		if (taken) GiveItem(*a, *b, r.def);
 	}
 	else if (act == RA::AssistAct::GiveAssistant) {
 		GiveItem(*a, *b, r.def);

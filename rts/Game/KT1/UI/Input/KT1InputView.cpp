@@ -447,6 +447,21 @@ private:
 		for (const auto& [role, r]: rows)
 			if (r > 0 && Ring(p, r * Core::HudKit::ELMOS_PER_MU, {looks[role].colour, alpha, width}, role, d.title)) ++intel;
 	}
+	// the original draws every range profile of the selection with range_RenderSelected, on by default (FAF multifunction.lua:275-281;
+	// faf-re RangeRenderer.cpp RenderSelectedUnitsRange): weapon rings too, not only intel (PARITY, overlay-select-weapon-rings)
+	void SelectedWeapons() {
+		const auto zoom = ZoomNow();
+		const float focus = std::max(0.90f, I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true));
+		if (!I::FadeShown(focus)) return;
+		const float width = I::RingWidth(WEAPON_WIDTH, zoom.iconAlpha);
+		for (const int u: M::Selection()) {
+			if (!Input::SameAllyTeam(u)) continue;
+			const auto* d = U::Find(U::Seen(u).def);
+			const auto p = d == nullptr ? std::nullopt : HudSites::Place(L, u);
+			if (!p) continue;
+			Weapons(*d, *p, focus, width, u);
+		}
+	}
 	void SelectedIntel() {
 		const auto zoom = ZoomNow();
 		const float focus = I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true);
@@ -470,9 +485,10 @@ private:
 		weapons = intel = 0;
 		if (hidden) return;
 		filters = {text};   // the selection-only path also consumes the current filters
-		if (!ranges) {   // 12-013: without the toggle the selection still shows its intel rings (DESIGN, Q-PORT12P-B)
+		if (!ranges) {   // without the toggle the selection still shows its weapon and intel rings, as the original (PARITY; was intel only, 12-013)
 			if (filters.When("selected") && M::Config("HudRingsOnSelect") != "0") {
 				Join(true, false);
+				SelectedWeapons();
 				SelectedIntel();
 				DrawRings();
 				if (filters.Has("+intel")) Merged();

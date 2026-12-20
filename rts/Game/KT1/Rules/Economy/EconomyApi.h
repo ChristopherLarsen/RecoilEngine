@@ -50,7 +50,8 @@ void SetProductionOff(const SimContext& context, int unit, bool off);
 void SetWorkSuspended(const SimContext& context, int unit, bool suspended);   // REQ BLD-003 R4
 void AddUpkeep(const SimContext& context, int unit, Core::Economy::Amounts perSecond);   // an enhancement's
 
-bool UpkeepBlocksWork(const SimContext& context, int unit);        // GG.Eco.UpkeepOn(unit) == false
+bool UpkeepBlocksWork(const SimContext& context, int unit);
+bool EnergyIntelOff(const SimContext& context, int unit);         // DS-000008: UpkeepBlocksWork, or energy upkeep with the store depleted        // GG.Eco.UpkeepOn(unit) == false
 bool UpkeepOn(const SimContext& context, int unit);                // paid and not suspended
 bool UpkeepShare(const SimContext& context, int unit, float& out);   // false: none yet
 bool UpkeepEnergy(const SimContext& context, int unit, float& out);  // per second after adjacency; false: no upkeep

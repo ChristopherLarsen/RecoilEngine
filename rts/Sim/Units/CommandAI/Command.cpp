@@ -4,6 +4,7 @@
 #include "CommandParamsPool.hpp"
 
 CommandParamsPool cmdParamsPool;
+uint64_t Command::kt1IssueScope = 0;
 
 CR_BIND(Command, )
 CR_REG_METADATA(Command, (
@@ -14,6 +15,7 @@ CR_REG_METADATA(Command, (
 	CR_MEMBER(numParams),
 	CR_MEMBER(tag),
 	CR_MEMBER(options),
+	CR_MEMBER(kt1Issue),
 
 	CR_IGNORED(params),
 	CR_SERIALIZER(Serialize)

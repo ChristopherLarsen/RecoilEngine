@@ -360,19 +360,22 @@ private:
 		for (const int u: inspected) args.emplace_back(static_cast<float>(u));
 		Call("WG.hudSelect.Mirror", args);
 	}
+	static constexpr float UPGRADING = 2.0f;   // eco_upgrade_state: running
 	Units Boxable(const Units& list, bool shift = false) const {
 		return S::Boxable(list, shift, [this, shift](int u) -> std::optional<int> {
 			if (!U::CanSelectTeam(U::TeamOf(u)) || !U::Selectable(u) || U::Transporter(u)) return {};
 			const auto* d = U::Of(L, u);
 			if (d == nullptr) return {};
+			// PARITY: faf-re SelectionDragger skips a structure mid-upgrade, Shift or not; one being built keeps its rank
+			if (U::Rule(u, "eco_upgrade_state") == UPGRADING) return {};
 			if (shift) return 0;
-			if (d->Structure() && M::Unit(L, u).build < 1.0f) return {};
 			return ranks.Rank(*d);
 		});
 	}
 	Units OfKind(const U::Def* def, int team) const {
 		Units out;
-		if (def != nullptr) for (const int u: U::OfTeam(team)) if (U::Of(L, u) == def && U::Selectable(u) && !U::Transporter(u)) out.push_back(u);
+		if (def != nullptr) for (const int u: U::OfTeam(team)) if (U::Of(L, u) == def && U::Selectable(u) && !U::Transporter(u)
+		    && M::Unit(L, u).build >= 1.0f) out.push_back(u);   // PARITY: faf-re CWldSession Ctrl-click skips units being built
 		return out;
 	}
 

@@ -103,7 +103,11 @@ void MainBlast(Step& st, const DeathRec& d) {
 	Flash(st.s, st.c, d.pos, radius, life, st.now, st.c.death_core, st.c.death_gain);
 	if (st.env.optional) DeathDebris(st, d);
 	if (d.medium == DeathMedium::Land) {     // the death mark, footprint sized
-		const float mark = st.c.scorch_size * d.radius * unit;
+		// the original sizes it 0.25 x (SizeX + SizeZ) map units; the footprint is taken as engine squares
+		// of one map unit each, and a unit with no footprint falls back to its model radius
+		const int32_t foot = d.xsize + d.zsize;
+		const float mark = foot > 0 ? st.c.scorch_footprint_share * static_cast<float>(foot) * unit
+			: st.c.scorch_size * d.radius * unit;
 		const float stays = Between(st, st.c.scorch_life, st.c.scorch_life_random);
 		st.marks.push_back({d.pos.x, d.pos.z, mark, stays, st.c.scorch_alpha});
 		st.s.stats.scorches++;

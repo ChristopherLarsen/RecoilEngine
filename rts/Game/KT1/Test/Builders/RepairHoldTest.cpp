@@ -60,3 +60,12 @@ KT1_CASE("BLDR-REPAIR-MOVED", "a moved ground unit or moved being-built target i
 	f.moved = true;
 	KT1_CHECK(RepairRefused(f));             // a being-built ground unit follows it too
 }
+
+KT1_CASE("BLD-REPAIR-MOVED-AFTER-LOAD", "DS-000025: with the last repair position saved, a target that moves on the first tick after a load is refused") {
+	using namespace KT1::Core::Builders;
+	KT1_CHECK(RepairMoved(true, true));     // restored cache, target moved: refused before any work
+	KT1_CHECK(!RepairMoved(true, false));   // restored cache, target still: repair goes on
+	KT1_CHECK(!RepairMoved(false, true));   // no previous tick known (new order): not moved
+	RepairFacts f; f.damaged = true; f.moved = RepairMoved(true, true);
+	KT1_CHECK(RepairRefused(f));
+}

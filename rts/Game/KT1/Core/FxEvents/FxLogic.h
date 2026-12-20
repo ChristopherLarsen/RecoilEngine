@@ -34,7 +34,7 @@ bool Spawn(const FxEnv& env, const EffectRef& effect, const Vec3& pos, const Vec
 bool Intercept(const FxEnv& env, const Vec3& pos, const Vec3* from);     // GG.Fx.Intercept
 
 // sim events, in the order raised
-struct ExplosionIn { int32_t weaponDef = -1, owner = -1; Vec3 pos; };
+struct ExplosionIn { int32_t weaponDef = -1, owner = -1; Vec3 pos; bool onGroundUnit = false; };   // onGroundUnit: it hit a unit standing on land
 // hit set, own and gated marks, depth hit, script tree, scorch request, blast core and blast, wreck push, Impact
 void OnExplosion(const FxEnv& env, const ExplosionIn& in);
 
@@ -48,7 +48,7 @@ void OnDeathSets(const FxEnv& env, const UnitGoneIn& in);                // the 
 void OnUnitCreated(const FxEnv& env, int32_t unit, int32_t defId, float build);
 void OnUnitFinished(const FxEnv& env, int32_t unit);
 
-struct ProjectileIn { int32_t projectile = -1, weaponDef = -1, owner = -1; Vec3 pos, vel; };
+struct ProjectileIn { int32_t projectile = -1, weaponDef = -1, owner = -1; Vec3 pos, vel; bool quiet = false; };   // quiet: gone without an impact
 void OnProjectileCreated(const FxEnv& env, const ProjectileIn& in);      // ShotStart, DepthLaunch
 void OnProjectileDestroyed(const FxEnv& env, const ProjectileIn& in);    // ShotEnd
 void OnFeatureCreated(const FxEnv& env, int32_t feature, int32_t defId, const Vec3& pos);   // hides a unit wreck

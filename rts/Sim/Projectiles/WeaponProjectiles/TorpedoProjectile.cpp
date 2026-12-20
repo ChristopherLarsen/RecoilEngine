@@ -19,6 +19,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/SpringMath.h"
 #include "Game/KT1/Core/Projectiles/WaterEntryRamp.h"
+#include "Game/KT1/Core/Projectiles/TorpedoLife.h"
 
 #include "System/Misc/TracyDefs.h"
 
@@ -126,7 +127,7 @@ void CTorpedoProjectile::Update()
 			SetVelocityAndSpeed(speed + (UpVector * mygravity));
 		}
 	} else {
-		if (--ttl > 0) {
+		if (KT1::Core::Projectiles::TorpedoStepOf(--ttl) == KT1::Core::Projectiles::TorpedoStep::Run) {
 			if (!luaMoveCtrl) {
 				const KT1::Core::Projectiles::WaterEntryRamp ramp{weaponDef->waterEntryRampDelay, weaponDef->waterEntryRampStep};
 				if (ramp.On() && startedAbove && waterSteps < 0)
@@ -157,10 +158,9 @@ void CTorpedoProjectile::Update()
 				ExplosionHitObject()
 			);
 		} else {
-			if (!luaMoveCtrl) {
-				// must update dir and speed.w here
-				SetVelocityAndSpeed((speed * 0.98f) + (UpVector * mygravity));
-			}
+			// KT1 torpedo-ttl-detonate: the original fuzes it where it is when its lifetime ends, not after sinking
+			Collision();
+			return;
 		}
 	}
 

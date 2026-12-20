@@ -207,6 +207,8 @@ public:
 	/// KT1 depth-charge-water-entry: customParams.water_entry_ramp_step / _delay (seconds); a torpedo fired from above stops at the water and ramps up (step 0: off)
 	float waterEntryRampStep = 0.0f;
 	float waterEntryRampDelay = 0.0f;
+	/// supcom: customParams.supcom_no_fire_seabed = "1": the weapon cannot attack while its owner is on the Seabed layer (shooter-layer cap)
+	bool supcomNoFireSeabed = false;
 	/**
 	 * For beam-lasers only - always hit with some minimum intensity
 	 * (a damage coefficient normally dependent on distance).

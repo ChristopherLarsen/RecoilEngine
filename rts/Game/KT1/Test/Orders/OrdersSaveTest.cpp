@@ -223,3 +223,17 @@ KT1_CASE("ORDS-SAVE-RULE", "the rule's part (what the game handed over) loads ba
 	Reader r3(part);
 	KT1_CHECK(!LoadRule(back, r3, DEFS, MAX_UNITS) || !r3.Ok());
 }
+
+KT1_CASE("ORD-UPGRADE-FIRE", "an upgrade carries the old structure's fire state; an untracked one carries none") {
+	State s;
+	Fresh(s);
+	s.Track(3, 1);
+	KT1_CHECK(CarriedFireState(s, 3) == FireState::Free);     // the default an unset unit reads as
+	s.fireState[s.SlotOf(3)] = static_cast<uint8_t>(FireState::Ground);
+	KT1_CHECK(CarriedFireState(s, 3) == FireState::Ground);
+	s.fireState[s.SlotOf(3)] = static_cast<uint8_t>(FireState::Hold);
+	KT1_CHECK(CarriedFireState(s, 3) == FireState::Hold);
+	KT1_CHECK(!CarriedFireState(s, 4).has_value());
+	s.Forget(3);
+	KT1_CHECK(!CarriedFireState(s, 3).has_value());
+}

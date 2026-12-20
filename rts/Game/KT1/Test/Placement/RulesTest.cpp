@@ -29,6 +29,15 @@ KT1_CASE("TERRAIN-HEIGHT-UPDATE", "05-007/013: single height vertices invalidate
 	KT1_CHECK(!HeightUpdateRange(lo, hi, 8));
 }
 
+KT1_CASE("PLC-DS46-SKIRT-LEVELS-UNDEFORMABLE", "DS-000046: a skirt levels on a non-deformable map; the stock terraform job does not") {
+	KT1_CHECK(SiteLevels(true, true, true));
+	KT1_CHECK(SiteLevels(true, true, false));
+	KT1_CHECK(!SiteLevels(true, false, true));
+	KT1_CHECK(SiteLevels(true, false, false));
+	KT1_CHECK(!SiteLevels(false, true, false));
+	KT1_CHECK(!SiteLevels(false, false, false));
+}
+
 KT1_CASE("TERRAIN-SKIRT", "05-030: use rotated placement bounds, with a tilted surface or a horizontal corner mean") {
 	const auto f = Foundation::Skirt(24, 24, 16, 32, true, 8, 6, 6);
 	KT1_CHECK(f.x0 == 1 && f.x1 == 5 && f.z0 == 2 && f.z1 == 4);

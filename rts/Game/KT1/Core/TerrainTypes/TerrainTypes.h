@@ -165,6 +165,13 @@ struct PlayableRect {
 	bool AllowsStep(float fromX, float fromZ, float toX, float toZ, float span) const {
 		return !Applies(fromX, fromZ, span) || Fits(toX, toZ, span);
 	}
+	// Original UI parity (CWldSession click handling): a ground click past the edge is pulled one elmo inside the
+	// rectangle, [x0+1, x1-1] by [z0+1, z1-1], instead of being refused. A rectangle under 2 elmos wide pins to its centre.
+	void ClampClick(float& x, float& z) const {
+		if (!bounded) return;
+		x = x1 - x0 < 2.0f ? 0.5f * (x0 + x1) : std::clamp(x, x0 + 1.0f, x1 - 1.0f);
+		z = z1 - z0 < 2.0f ? 0.5f * (z0 + z1) : std::clamp(z, z0 + 1.0f, z1 - 1.0f);
+	}
 	// Terrain overlap is zero on clear ground beyond a scripted boundary. Keep the push along the edge.
 	void ClipPush(float x, float z, float span, float& dx, float& dz) const {
 		if (!Applies(x, z, span)) return;
@@ -172,6 +179,8 @@ struct PlayableRect {
 		dz = std::clamp(dz, (z0 + span) - z, (z1 - span) - z);
 	}
 };
+
+constexpr bool IsGroundOrder(int id) { return id == CMD_MOVE || id == CMD_PATROL || id == CMD_FIGHT || id == CMD_ATTACK; }
 
 // Clip a requested rectangle to the map. Preserve the previous limit on invalid edits.
 // The all-zero tuple is KT1's explicit reset to the whole map.

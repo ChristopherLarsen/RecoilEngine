@@ -261,7 +261,8 @@ private:
 			Toggles::Working(u, Core::Toggles::Cap::Intel) : (fl & FL_ACTIVE) != 0;
 		// REQ ECO-003 v9 R5: radar and sonar keep full range while their averaged power is positive (scale is 0 or 1).
 		const bool powered = s.scale > 0 && (s.sens[RADAR].has || s.sens[SONAR].has);
-		uint8_t why = Core::IntelReasons::Collect(Flag(cfg.onoff, d) && !active, s.upOff && !powered, (fl & FL_STUNNED) != 0, false);
+		uint8_t why = uint8_t(Core::IntelReasons::Collect(Flag(cfg.onoff, d) && !active, s.upOff && !powered, (fl & FL_STUNNED) != 0, false)
+			| Core::IntelReasons::Stored((fl & FL_STORED) != 0));
 		bool on = why == Core::IntelReasons::WHY_NONE;
 		const int rt = (d >= 0 && d < (int)cfg.reactDef.size() && cfg.reactDef[d] >= 0) ? cfg.reactDef[d] : cfg.reactTicks;
 		if (rt > 0) {                                                      // PLACEHOLDER 12-057/12-015: re-enabled intel waits before it works
