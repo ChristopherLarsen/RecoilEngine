@@ -482,7 +482,7 @@ KT1_CASE("SILO-REDIRECT-SAVE", "07-003: a redirected missile saves and reads bac
 	KT1_CHECK_EQ(SAVE_VERSION, 4u);
 }
 
-KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their button, Stop drops queued timing and preserves progress") {
+KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their button, Stop drops queued timing and the missile in progress, keeps the stock") {
 	Def d;
 	d.silo = true;
 	d.kind = static_cast<int32_t>(Kind::Strategic);
@@ -499,7 +499,7 @@ KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their bu
 	s.queuedAt[3] = {12, 230};
 	KT1_CHECK(s.Stop(3) && !s.Stop(4));
 	KT1_CHECK(!s.silos.at(3).automatic && !s.queuedAt.contains(3));
-	KT1_CHECK(s.silos.at(3).store == 1 && s.silos.at(3).prog == 0.625f);
+	KT1_CHECK(s.silos.at(3).store == 1 && s.silos.at(3).prog == 0.0f);
 }
 
 KT1_CASE("SILO-FIRE-AT", "11-100 (PARITY:faf-re CUnitFireAtTask): too close backs off, too far closes, empty waits for a round, a fixed launcher gives up") {

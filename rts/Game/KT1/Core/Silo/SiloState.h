@@ -170,6 +170,7 @@ struct State {
 		if (it == silos.end()) return false;
 		queuedAt.erase(id);
 		it->second.automatic = false;
+		it->second.prog = 0;   // PARITY: the original's silo stop turns auto off and drops the missile in progress; stored missiles stay
 		return true;
 	}
 	const Def& Of(int32_t def) const;
