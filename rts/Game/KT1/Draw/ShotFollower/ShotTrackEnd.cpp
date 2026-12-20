@@ -101,7 +101,8 @@ void Impact(Ctx& c, Slot slot, const ImpactPart& i, const FollowWorld& world) {
 }
 
 // a pooled look's impact by what is at the end point: a unit (its set and fragments), under the water (the
-// underwater set at a quarter size), on the water, else the ground; an empty water set falls back to the ground set
+// underwater set at a quarter size), on the water, else the ground; an empty water or underwater set falls back to
+// the ground set
 void Hit(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
 	if (r.muzzle.empty() && r.land.empty() && r.unit_hit.empty() && r.fragments.empty() && r.water.empty()
 		&& r.underwater.empty()) return;
@@ -120,7 +121,7 @@ void Hit(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
 		c.s.stats.pfxUnit += EmitLayers(c, r.unit_hit, at, up, seed, "unit");
 	else if (surface == HitSurface::Underwater && !r.underwater.empty())
 		c.s.stats.pfxUnderwater += EmitLayers(c, r.underwater, at, up, seed, "underwater", UNDERWATER_SCALE);
-	else if (surface != HitSurface::Land && !r.water.empty())
+	else if (surface == HitSurface::Water && !r.water.empty())   // an empty underwater set falls back to land
 		c.s.stats.pfxWater += EmitLayers(c, r.water, at, up, seed, "water");
 	else
 		c.s.stats.pfxLand += EmitLayers(c, r.land, at, up, seed, "land");
