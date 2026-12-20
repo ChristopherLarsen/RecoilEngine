@@ -1291,7 +1291,16 @@ void CCommandAI::ExecuteRemove(const Command& c)
 				if (value == static_cast<int>(c.GetParam(p))) return true;
 			return false;
 		};
-		kt1RemovingFront = KT1::Core::Orders::RemoveQueued(commandQue, selected, [this](const Command& order) {
+		// DS-000042: removing a Guard also removes the internal assist work queued ahead of it
+		std::vector<unsigned int> ownedTags;
+		const std::size_t owned = KT1::Core::Orders::OwnedLeadOnRemoval(commandQue, selected,
+			[](const Command& order) { return (order.GetOpts() & INTERNAL_ORDER) != 0; },
+			[](const Command& order) { return order.GetID() == CMD_GUARD; });
+		for (std::size_t i = 0; i < owned; ++i) ownedTags.push_back(commandQue[i].GetTag());
+		const auto selectedOrOwned = [&](const Command& order) {
+			return selected(order) || std::find(ownedTags.begin(), ownedTags.end(), order.GetTag()) != ownedTags.end();
+		};
+		kt1RemovingFront = KT1::Core::Orders::RemoveQueued(commandQue, selectedOrOwned, [this](const Command& order) {
 			if (order.GetID() == CMD_WAIT) waitCommandsAI.RemoveWaitCommand(owner, order);
 		});
 		if (kt1RemovingFront) {

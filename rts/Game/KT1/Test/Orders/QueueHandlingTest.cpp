@@ -664,6 +664,27 @@ KT1_CASE("ORDERS-REMOVE-MULTI", "11-026: a single edit removes all selected tail
 	KT1_CHECK(!RemoveQueued(q, [](int) { return true; }, record));
 }
 
+KT1_CASE("ORD-DS42-GUARD-REMOVE-CLEARS-ASSIST", "DS-000042: removing a Guard takes its leading internal assist work too") {
+	// negative = internal assist step, 50 = Guard, 60 = Move, 70 = Patrol
+	const auto internal = [](int id) { return id < 0; };
+	const auto guard = [](int id) { return id == 50; };
+	std::deque<int> q{-1, -2, 50, 60};
+	KT1_CHECK(OwnedLeadOnRemoval(q, [](int id) { return id == 50; }, internal, guard) == 2);
+	KT1_CHECK(OwnedLeadOnRemoval(q, [](int id) { return id == 60; }, internal, guard) == 0);   // Move removed: assist stays
+	KT1_CHECK(OwnedLeadOnRemoval(q, [](int id) { return id == -1; }, internal, guard) == 0);   // step removed directly
+	std::deque<int> patrol{-1, 70, 60};
+	KT1_CHECK(OwnedLeadOnRemoval(patrol, [](int id) { return id == 70; }, internal, guard) == 0);
+	std::deque<int> idle{50, 60};                                                                  // guard only following
+	KT1_CHECK(OwnedLeadOnRemoval(idle, [](int id) { return id == 50; }, internal, guard) == 0);
+	std::deque<int> only{-1, -2};
+	KT1_CHECK(OwnedLeadOnRemoval(only, [](int) { return true; }, internal, guard) == 0);
+	// the full edit: the head is removed, so FinishCommand starts the Move next
+	const bool head = RemoveQueued(q, [](int id) { return id == 50 || id == -1 || id == -2; }, [](int) {});
+	KT1_CHECK(head && q == (std::deque<int>{-1, 60}));
+	q.pop_front();
+	KT1_CHECK(q == std::deque<int>{60});
+}
+
 KT1_CASE("ORDERS-REMOVE-REPEAT", "11-028: suppress repeat for the cancelled head only, even on immediate completion") {
 	bool removing = true;
 	KT1_CHECK(!RequeueFinished(true, true, removing));
