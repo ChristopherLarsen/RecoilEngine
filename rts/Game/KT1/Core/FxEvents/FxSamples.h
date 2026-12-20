@@ -75,6 +75,7 @@ constexpr uint32_t Giant = 1u << 8;            // eco_tier 4
 constexpr uint32_t TreadMarks = 1u << 9;       // pm_desc a_trail has tread_marks
 constexpr uint32_t AnimatedDeath = 1u << 10;   // fx_criteria.lua ANIMATED
 constexpr uint32_t Submarine = 1u << 11;       // supcom_submarine 1
+constexpr uint32_t Contrail = 1u << 12;        // pm_desc a_trail lists contrail (the original: only units with contrail bones)
 }
 
 enum class Locomotion : uint8_t { Fixed, Treads, Wheels, Legs, Hover, Rotor };
@@ -132,6 +133,7 @@ constexpr uint16_t BeingBuilt = 1u << 2;
 constexpr uint16_t Carried = 1u << 3;
 constexpr uint16_t SonarWorks = 1u << 4;       // a sonar that is on, built and not carried (12-053): it pulses
 constexpr uint16_t InCloakField = 1u << 5;     // inside a live cloak field of its own army (12-006)
+constexpr uint16_t NoFuel = 1u << 6;           // uses fuel and the tank is empty: no contrail
 }
 
 struct UnitFxSample {                          // keyed by unit id: every unit

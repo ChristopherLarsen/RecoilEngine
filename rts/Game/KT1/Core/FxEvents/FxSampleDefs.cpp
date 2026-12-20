@@ -222,6 +222,7 @@ void ReadMoveDesc(std::string_view desc, UnitDefFx& out) {
 	out.descStride = DescNumber(desc, "stride", 0.0f);
 	out.parts = Byte(NumberOr(Match(desc, "nparts=", Digit), 0.0f));
 	Flag(out.flags, UnitDefFlag::TreadMarks, ListHas(DescValue(desc, "a_trail", found), "tread_marks"));
+	Flag(out.flags, UnitDefFlag::Contrail, ListHas(DescValue(desc, "a_trail", found), "contrail"));
 	const std::string_view death = Match(desc, "a_dclass=", Letter);
 	Flag(out.flags, UnitDefFlag::AnimatedDeath, std::find(ANIMATED.begin(), ANIMATED.end(), death) != ANIMATED.end());
 }

@@ -82,7 +82,7 @@ KT1_CASE("UFXW-TRAILS", "pieces smoke every other step and spark on even ids; wr
 	EmitWreckTrails(rig.s, rig.At(4), e, wrecks);
 	KT1_CHECK_EQ(rig.counters.wreckTrail, 1u);
 	std::vector<Seen> air{Seen(1, 100), Seen(2, 100)};
-	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly, u.def.speed = 0, u.view.pos.y = 200;     // no top speed known: the fixed floor
+	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly | Fx::UnitDefFlag::Contrail, u.def.speed = 0, u.view.pos.y = 200;     // no top speed known: the fixed floor
 	air[0].sample.vel = {3, 0, 0};
 	air[1].sample.vel = {1, 0, 0};     // 30 elmos/s: too slow
 	EmitContrails(rig.s, rig.At(6), e, Views(air));
@@ -91,12 +91,23 @@ KT1_CASE("UFXW-TRAILS", "pieces smoke every other step and spark on even ids; wr
 	KT1_CHECK(Near(p.posBirth[0], 100 - 6, 0.01f) && Coloured(p, 0.92f, 0.94f, 0.96f));
 }
 
+KT1_CASE("UFXW-CONTRAIL-FUEL", "an aircraft with an empty tank, or whose def lists no contrail, leaves none") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	std::vector<Seen> air{Seen(1, 100), Seen(2, 100), Seen(3, 100)};
+	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly | Fx::UnitDefFlag::Contrail, u.view.pos.y = 200, u.sample.vel = {5, 0, 0};
+	air[1].sample.flags |= Fx::UnitFlag::NoFuel;
+	air[2].def.flags = Fx::UnitDefFlag::CanFly;
+	EmitContrails(rig.s, rig.At(6), e, Views(air));
+	KT1_CHECK_EQ(rig.counters.contrail, 1u);
+}
+
 KT1_CASE("UFXW-TRAIL-VIEW", "distant and enemy cloaked aircraft never reveal themselves through their trails") {
 	Rig rig(testCase, 30);
 	const Env e = rig.Ask();
 	std::vector<Seen> air{Seen(1, 100), Seen(2, 100, 5000)};
 	for (Seen& u : air) {
-		u.def.flags = Fx::UnitDefFlag::CanFly;
+		u.def.flags = Fx::UnitDefFlag::CanFly | Fx::UnitDefFlag::Contrail;
 		u.view.pos.y = 200;
 		u.sample.vel = {5, 0, 0};
 	}

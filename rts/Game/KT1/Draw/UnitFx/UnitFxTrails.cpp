@@ -132,6 +132,7 @@ void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const
 	for (size_t i = 0; i < aircraft.size() && n < t.max_air; i++) {
 		const SeenUnit& u = aircraft[i];
 		if (u.def == nullptr || u.sample == nullptr || (u.def->flags & Core::Fx::UnitDefFlag::CanFly) == 0) continue;
+		if ((u.def->flags & Core::Fx::UnitDefFlag::Contrail) == 0 || (u.sample->flags & Core::Fx::UnitFlag::NoFuel) != 0) continue;   // listed contrails, and fuel
 		if (!f.fullView && (!u.visible || (!u.allied && (u.sample->flags & Core::Fx::UnitFlag::Cloaked) != 0))) continue;
 		if (DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) == DetailBand::None) continue;
 		const Vec3 v = u.sample->vel;     // elmos per step
