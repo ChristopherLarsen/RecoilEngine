@@ -21,6 +21,7 @@
 #include "Game/KT1/Host/SyncState.h"
 #include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h"
+#include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -228,7 +229,9 @@ void ChangedOwner(Table& table, const SimContext& c, int unit, int newTeam) {
 	}
 	// 15-037: the synchronous UnitGiven hook paused these before the deferred queue cleanup.
 	// the trim took the factory's pause off; it goes back on for the item kept (PARITY FAF SimUtils.lua)
-	if (Rows::PauseAfterTransfer(AbilitiesApi::PauseOnTransfer(unit), factoryBuilding) && !Doors::Paused(*u))
+	// PARITY:FAF lua/SimUtils.lua:228: a unit whose upgrade was carried over (EconomyRules Carried) arrives paused too
+	const bool upgradeKept = EcoFrameApi::Active() && EcoFrameApi::Upgrading(unit);
+	if ((upgradeKept || Rows::PauseAfterTransfer(AbilitiesApi::PauseOnTransfer(unit), factoryBuilding)) && !Doors::Paused(*u))
 		Internal::Give(unit, CMD_WAIT, {}, INTERNAL_ORDER);
 	Internal::SetFireState(unit, Core::Orders::DefaultFireState(*facts, Internal::Config().fire));
 	EndAimedOrders(unit);

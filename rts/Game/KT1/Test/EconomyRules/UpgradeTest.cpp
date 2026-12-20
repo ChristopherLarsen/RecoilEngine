@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/EconomyRules/Upgrade.h"
 #include "Game/KT1/Test/KT1Test.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -331,12 +332,12 @@ KT1_CASE("ECOR-UP-LOSE", "a gone unit and an army change lose the task with no r
 	KT1_CHECK(up.Taken(1, w) && !up.Taken(1, w) && up.Count() == 2);
 	KT1_CHECK(w.Take({"state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
 	const auto previous = up.Find(3)->serial;
-	KT1_CHECK(up.Carried(3, w) && !up.Grant(3, previous, 0.25f, 1.0f, w).live);
+	KT1_CHECK(up.Carried(3, true, w) && !up.Grant(3, previous, 0.25f, 1.0f, w).live);
 	const Answer cleanup = up.Command(3, MEX1, STOP, false, true, std::nullopt, w);
-	KT1_CHECK(cleanup.allowed && !cleanup.refund && up.Find(3) != nullptr);
+	KT1_CHECK(cleanup.allowed && !cleanup.refund && up.Find(3) != nullptr && up.Find(3)->progress == 0.5f);
 	Cost finish;
-	KT1_CHECK(up.CostOf(3, 1, std::nullopt, w, finish) && finish.m == 0 && finish.e == 0);
-	KT1_CHECK(up.Grant(3, finish.serial, finish.part, 1.0f, w).done && up.Count() == 1);   // 15-037
+	KT1_CHECK(up.CostOf(3, 1, std::nullopt, w, finish) && finish.serial != previous);
+	KT1_CHECK(up.Grant(3, finish.serial, 1.0f, 1.0f, w).done && up.Count() == 1);   // 15-037: the new owner finishes it
 	w.did.clear();
 	up.Command(3, MEX1, UP, false, false, std::nullopt, w);
 	w.did.clear();
@@ -344,6 +345,41 @@ KT1_CASE("ECOR-UP-LOSE", "a gone unit and an army change lose the task with no r
 	KT1_CHECK(up.Count() == 1 && up.Visit(3, w) != nullptr && up.Visit(2, w) == nullptr);
 	w.units[3].dead = true;
 	KT1_CHECK(up.Visit(3, w) == nullptr && up.Count() == 0 && w.did.empty());
+}
+
+// PARITY:FAF lua/SimUtils.lua:257, 346-353 and 201-231
+KT1_CASE("ECOR-UP-GIFT-KEEP", "a 40 % upgrade given away stays 40 %, unrefunded, and asks for the pause") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1};
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	up.Grant(1, up.Find(1)->serial, 0.4f, 1.0f, w);
+	w.did.clear();
+	KT1_CHECK(up.Carried(1, true, w));                                   // kept: the caller pauses the unit
+	KT1_CHECK(up.Find(1) != nullptr && up.Find(1)->progress == 0.4f);
+	KT1_CHECK(w.Take({"state 1 2 0.4"}));                                // no store written: nothing refunded
+	KT1_CHECK(KeepsOnGift(true, 0.4f, true) && !KeepsOnGift(true, GIFT_KEEP_ABOVE, true));
+}
+
+KT1_CASE("ECOR-UP-GIFT-DROP", "a given upgrade at <= 5 %, under share until death, or an enhancement is lost unrefunded") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	for (UnitId u = 1; u <= 2; ++u) {
+		w.units[u] = {MEX1};
+		up.Command(u, MEX1, UP, false, false, std::nullopt, w);
+	}
+	up.Grant(1, up.Find(1)->serial, 0.05f, 1.0f, w);                     // exactly 5 %: not above it
+	up.Grant(2, up.Find(2)->serial, 0.6f, 1.0f, w);
+	w.units[3] = {TUNE};
+	up.Command(3, TUNE, ENH, false, false, std::nullopt, w);
+	up.Grant(3, up.Find(3)->serial, 0.6f, 1.0f, w);
+	w.did.clear();
+	KT1_CHECK(!up.Carried(1, true, w) && up.Find(1) == nullptr);
+	KT1_CHECK(!up.Carried(2, false, w) && up.Find(2) == nullptr);       // until death: upgrades are not shared
+	KT1_CHECK(!up.Carried(3, true, w) && up.Find(3) == nullptr);        // only upgrades carry their progress
+	KT1_CHECK(up.Count() == 0 && std::none_of(w.did.begin(), w.did.end(), [](const std::string& s) { return s.rfind("store", 0) == 0; }));
 }
 
 KT1_CASE("ECOR-UP-ASSIST", "allied builders guarding the unit within reach, with what was seen of every guard") {

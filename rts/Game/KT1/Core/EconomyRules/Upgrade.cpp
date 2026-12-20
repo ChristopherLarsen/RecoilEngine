@@ -155,15 +155,18 @@ bool Upgrades::Taken(UnitId unit, World& world) {
 	return true;
 }
 
-bool Upgrades::Carried(UnitId unit, World& world) {
-	// PARITY:15-037 a structure given away mid-upgrade keeps the upgrade and completes it for the new owner
-	// (SimUtils re-issues and finishes it); here the task's progress is set full, so its next step completes it
+bool Upgrades::Carried(UnitId unit, bool shareUpgrades, World& world) {
+	// PARITY:15-037, FAF lua/SimUtils.lua:201-231 and 346-353: a structure given away mid-upgrade gets the upgrade
+	// re-issued at the same fraction (one free tick), then is paused; at <= 5 % or under ShareUntilDeath it is lost.
+	// Here the task itself is kept with its progress, which is already paid; the caller pauses the unit.
 	const auto it = tasks.find(unit);
 	if (it == tasks.end()) return false;
-	// A previously queued grant belongs to the old army. Only a fresh,
-	// zero-cost grant should complete this upgrade for its new owner.
+	if (!KeepsOnGift(it->second.kind == Kind::Upgrade, it->second.progress, shareUpgrades)) {
+		Taken(unit, world);                                           // lost, unrefunded, as the original's
+		return false;
+	}
+	// A previously queued grant belongs to the old army: a new serial turns it away.
 	it->second.serial = ++serial;
-	it->second.progress = DONE_AT;
 	world.State(unit, Param::Progress, it->second.progress);
 	return true;
 }

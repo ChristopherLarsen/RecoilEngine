@@ -42,6 +42,14 @@ const char* KindName(Kind k);
 constexpr float STATE_NONE = 0;      // DESIGN (eco_upgrade.lua): eco_upgrade_state
 constexpr float STATE_RUNNING = 2;   // DESIGN (eco_upgrade.lua): eco_upgrade_state
 constexpr int RESOURCES = 2;         // mass, then energy
+// PARITY:FAF lua/SimUtils.lua:351 (progress > 0.05, "EcoManager & auto-paused mexes"): a given unit keeps its upgrade
+// only above this fraction of the work
+constexpr float GIFT_KEEP_ABOVE = 0.05f;
+// PARITY:FAF lua/SimUtils.lua:257 (shareUpgrades = Share ~= 'ShareUntilDeath') and 346-353 (TransferUpgradeProgress is
+// set by an upgrade start only, lua/sim/Unit.lua:2909): what an army change keeps of a task
+constexpr bool KeepsOnGift(bool upgrade, float progress, bool shareUpgrades) {
+	return upgrade && shareUpgrades && progress > GIFT_KEEP_ABOVE;
+}
 
 // what a unit def says, as the gadget reads it at load
 struct DefInput {
@@ -173,7 +181,9 @@ public:
 	void Created(UnitId unit, int def, World& world);         // the buttons of its def
 	void Destroyed(UnitId unit) { tasks.erase(unit); }
 	bool Taken(UnitId unit, World& world);                    // an army change loses the task, unrefunded
-	bool Carried(UnitId unit, World& world);                  // 15-037: an army change keeps the task, done at its next step
+	// 15-037: an army change keeps an upgrade's progress when shareUpgrades and above GIFT_KEEP_ABOVE, else loses the task
+	// unrefunded. true: kept (the caller pauses the unit).
+	bool Carried(UnitId unit, bool shareUpgrades, World& world);
 	Answer Command(UnitId unit, int def, int command, bool right, bool internal, std::optional<float> want,
 		World& world, bool shift = false, bool priorWork = false);
 
