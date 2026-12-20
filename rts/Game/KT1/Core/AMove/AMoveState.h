@@ -97,6 +97,8 @@ struct Params {
 Params MakeParams(const Orders::OrdersConfig& config, const Orders::AMoveConfig& amove, std::span<const Orders::DefFacts> defs);
 // the strip half width of a def; 0: it has none (unarmed, or no primary weapon); a PointerOnly escort's is its halt radius
 float GuardRadius(const Orders::DefFacts& def, const Params& p);
+// PARITY:MOVE-ATK-3 the chase leash of a def: its own GuardReturnRadius when set, else the global one; 0: none
+float LeashFor(const Orders::DefFacts& def, const Params& p);
 StripShape ShapeFor(float guardRadius, const Params& p);
 
 class State {

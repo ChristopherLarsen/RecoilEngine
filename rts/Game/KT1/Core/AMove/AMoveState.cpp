@@ -87,6 +87,8 @@ Params MakeParams(const Orders::OrdersConfig& config, const Orders::AMoveConfig&
 	return p;
 }
 
+float LeashFor(const Orders::DefFacts& def, const Params& p) { return def.amoveLeash > 0 ? def.amoveLeash : p.leash; }
+
 float GuardRadius(const Orders::DefFacts& def, const Params& p) {
 	// a pointer-only escort is unarmed, but its halt radius is its strip: without it the tick only drives (11-129);
 	// with no halt radius set, the factor-of-primary strip is the pointer's scan radius, as the original derived it

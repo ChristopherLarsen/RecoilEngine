@@ -221,6 +221,8 @@ DefFacts FactsOf(const UnitDef& ud, const OrdersConfig& config) {
 	float amoveStrip = 0;   // 11-003: an attack-move strip set on the unit, map units
 	if (NumberOf(ud.customParams, "ord_guard_scan", amoveStrip) && amoveStrip > 0) d.amoveStrip = amoveStrip * config.elmos_per_mu;
 	else if (scan.handed && scan.handedMu > 0) d.amoveStrip = scan.handedMu * config.elmos_per_mu;
+	float leashMu = 0;      // PARITY:MOVE-ATK-3 the original's GuardReturnRadius set on the unit, map units
+	if (NumberOf(ud.customParams, "guard_return_radius", leashMu) && leashMu > 0) d.amoveLeash = leashMu * config.elmos_per_mu;
 	d.Set(DefFlag::LandAntiAir, scan.land && scan.antiAir);
 	scan.tier = d.tier;
 	scan.experimental = d.tier >= config.fire.experimental_tier;

@@ -323,3 +323,13 @@ KT1_RATE_CASE("AM-GUARDSCAN", "11-003: a set strip is used uncapped; land anti-a
 	set.amoveStrip = 2000;
 	KT1_CHECK_EQ(GuardRadius(set, run.params), 2000.0f);
 }
+
+KT1_CASE("AMOVE-LEASH-DEF", "a unit's own guard return radius is its chase leash; without one the global leash holds") {
+	Params p; p.leash = 392;
+	Ord::DefFacts d;
+	KT1_CHECK(LeashFor(d, p) == 392);                                 // the original's default 50 map units
+	d.amoveLeash = 240;
+	KT1_CHECK(LeashFor(d, p) == 240);                                 // PARITY:MOVE-ATK-3 GuardReturnRadius set
+	p.leash = 0;
+	KT1_CHECK(LeashFor(d, p) == 240);
+}
