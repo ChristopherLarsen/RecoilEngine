@@ -266,6 +266,14 @@ WeaponFx FxDefsPlan::SampleWeapon(const FxWeaponFacts& weapon) const {
 		Flag(out.flags, WeaponFlag::MuzzleColour, ReadMuzzleColour(*colour, out.muzzleRgb));
 	std::copy_n(weapon.rgb, 3, out.beamRgb);   // DESIGN: red, green, blue
 	out.flags |= WeaponFlag::BeamColour;       // every engine weapon has a visual colour
+	out.hitShakeReachMu = NumberOr(Value(p, "kt1_hit_shake_reach"), 0.0f);
+	out.hitShakeMax = NumberOr(Value(p, "kt1_hit_shake_max"), 0.0f);
+	out.hitShakeMin = NumberOr(Value(p, "kt1_hit_shake_min"), 0.0f);
+	out.hitShakeTimeS = NumberOr(Value(p, "kt1_hit_shake_time"), 0.0f);
+	out.fireShakeReachMu = NumberOr(Value(p, "kt1_fire_shake_reach"), 0.0f);
+	out.fireShakeMax = NumberOr(Value(p, "kt1_fire_shake_max"), 0.0f);
+	out.fireShakeMin = NumberOr(Value(p, "kt1_fire_shake_min"), 0.0f);
+	out.fireShakeTimeS = NumberOr(Value(p, "kt1_fire_shake_time"), 0.0f);
 	return out;
 }
 
@@ -301,6 +309,18 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 	out.footShakeReachMu = NumberOr(Value(p, "kt1_footfall_shake_reach"), 0.0f);
 	out.footShakeMax = NumberOr(Value(p, "kt1_footfall_shake_max"), 0.0f);
 	out.footShakeTimeS = NumberOr(Value(p, "kt1_footfall_shake_time"), 0.0f);
+	out.footShakeMin = NumberOr(Value(p, "kt1_footfall_shake_min"), 0.0f);
+	static const char* const deathKeys[3][5] = {
+		{"kt1_death_shake_1_reach", "kt1_death_shake_1_max", "kt1_death_shake_1_min", "kt1_death_shake_1_time", "kt1_death_shake_1_delay"},
+		{"kt1_death_shake_2_reach", "kt1_death_shake_2_max", "kt1_death_shake_2_min", "kt1_death_shake_2_time", "kt1_death_shake_2_delay"},
+		{"kt1_death_shake_3_reach", "kt1_death_shake_3_max", "kt1_death_shake_3_min", "kt1_death_shake_3_time", "kt1_death_shake_3_delay"}};
+	for (int i = 0; i < 3; i++) {
+		out.deathShake[i].reachMu = NumberOr(Value(p, deathKeys[i][0]), 0.0f);
+		out.deathShake[i].max = NumberOr(Value(p, deathKeys[i][1]), 0.0f);
+		out.deathShake[i].min = NumberOr(Value(p, deathKeys[i][2]), 0.0f);
+		out.deathShake[i].timeS = NumberOr(Value(p, deathKeys[i][3]), 0.0f);
+		out.deathShake[i].delayS = NumberOr(Value(p, deathKeys[i][4]), 0.0f);
+	}
 	return out;
 }
 

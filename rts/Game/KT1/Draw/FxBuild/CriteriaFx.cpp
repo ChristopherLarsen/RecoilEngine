@@ -112,9 +112,9 @@ void Flash(CriteriaState& s, const CriteriaConfig& c, const Fx::Vec3& pos, float
 }
 
 void AddShake(CriteriaState& s, const CriteriaEnv& env, const Fx::Vec3& pos, float reach, float strength, float time,
-	float now) {
+	float now, float floor, bool stack) {
 	if (!env.shakeOn || reach <= 0.0f || strength <= 0.0f || time <= 0.0f) return;
-	Core::ViewSettings::StartShake(s.shake, {pos, reach, strength, time, now});
+	Core::ViewSettings::StartShake(s.shake, {pos, reach, strength, time, now, floor, stack});
 	s.stats.shakes++;
 }
 
@@ -133,6 +133,8 @@ void OnHit(CriteriaState& s, const CriteriaConfig& c, const ShakeConfig& shake, 
 	s.stats.hits++;
 	if (weapon != nullptr && (weapon->flags & Fx::WeaponFlag::Gauss) != 0)
 		AddShake(s, env, pos, shake.gauss_reach, shake.gauss_strength, shake.gauss_time, now);
+	if (weapon != nullptr && weapon->hitShakeReachMu > 0.0f)     // the original's per-shell impact shake: stacks
+		AddShake(s, env, pos, weapon->hitShakeReachMu, weapon->hitShakeMax, weapon->hitShakeTimeS, now, weapon->hitShakeMin, true);
 }
 
 void OnHit(CriteriaState& s, const CriteriaConfig& c, const ShakeConfig& shake, const Fx::Vec3& pos,
@@ -157,6 +159,9 @@ void OnDeath(CriteriaState& s, CriteriaBook& book, const CriteriaConfig& c, cons
 		const float cull = Crit::GHOST_CULL_RADII * def.radius + def.height;
 		s.dying.push_back({e.unit, e.defId, e.team, e.heading, e.pos, cull, now, until});
 	}
+	for (const Fx::UnitDefFx::DeathShake& ds: def.deathShake)    // the original's scripted death shakes add to the generic one
+		if (ds.reachMu > 0.0f)
+			AddShake(s, CriteriaEnv{}, d.pos, ds.reachMu, ds.max, ds.timeS, now + ds.delayS, ds.min, true);
 	book.deaths.push_back(d);
 }
 
@@ -176,26 +181,38 @@ void StepCriteria(CriteriaState& s, const CriteriaConfig& c, const ShakeConfig& 
 float ShakeAmp(const ShakeConfig& c, const Shake& shake, float distance, float age) {
 	if (age < 0.0f || age > shake.time) return 0.0f;
 	const float reach = shake.reach * c.map_unit;
+	if (shake.floor > 0.0f) {     // the original's min-at-radius: a line from the epicentre value to the floor, held beyond
+		const float f = std::min(distance / reach, 1.0f);
+		return (shake.floor + (shake.strength - shake.floor) * (1.0f - f)) * c.strength_elmos;
+	}
 	if (distance >= reach) return 0.0f;
 	return shake.strength * c.strength_elmos * (1.0f - distance / reach);
 }
 
-// The ground distance determines the falloff. The eye height has no effect.
+// The ground distance determines the falloff. The eye height has no effect. Every live shake adds in.
 bool CameraOffset(ShakeState& s, const ShakeConfig& c, const Fx::Vec3& camera, float now, Fx::Vec3& offset) {
 	offset = {};
 	if (!s) return false;
-	if (now >= s->born + s->time) s.reset();
-	if (!s || !s->Live(now)) return false;
-	const float dx = s->pos.x - camera.x, dz = s->pos.z - camera.z;
-	const float distance = std::sqrt(dx * dx + dz * dz);
-	const float age = now - s->born;
-	const float amp = ShakeAmp(c, *s, distance, age) * (1.0f - age / s->time);
-	if (!(amp > c.threshold)) return false;
+	s.Prune(now);
+	bool any = false;
 	const float t = now * Crit::SHAKE_RATE;
-	const float radial = amp * std::sin(t * c.wobble[0]);
-	const float side = amp * Crit::SHAKE_SIDE_SHARE * std::sin(t * c.wobble[2] + Crit::SHAKE_Z_PHASE);
-	offset = Core::ViewSettings::ShakeOffset(dx, dz, distance, radial, side);
-	return true;
+	for (int i = 0; i < s.Count(); i++) {
+		const Shake& k = s.At(i);
+		if (!k.Live(now)) continue;
+		const float dx = k.pos.x - camera.x, dz = k.pos.z - camera.z;
+		const float distance = std::sqrt(dx * dx + dz * dz);
+		const float age = now - k.born;
+		const float amp = ShakeAmp(c, k, distance, age) * (1.0f - age / k.time);
+		if (!(amp > c.threshold)) continue;
+		const float radial = amp * std::sin(t * c.wobble[0]);
+		const float side = amp * Crit::SHAKE_SIDE_SHARE * std::sin(t * c.wobble[2] + Crit::SHAKE_Z_PHASE);
+		const Fx::Vec3 o = Core::ViewSettings::ShakeOffset(dx, dz, distance, radial, side);
+		offset.x += o.x;
+		offset.y += o.y;
+		offset.z += o.z;
+		any = true;
+	}
+	return any;
 }
 
 ShakeWrite ShakeStep(ShakeState& s, const ShakeConfig& c, const Fx::Vec3& camera, float now, bool paused,

@@ -56,6 +56,10 @@ struct WeaponFx {
 	float damageAreaOfEffect = 0.0f, areaOfEffect = 0.0f;
 	float muzzleRgb[3] = {0.0f, 0.0f, 0.0f};
 	float beamRgb[3] = {0.0f, 0.0f, 0.0f};
+	// camera shakes (kt1_hit_shake_*, kt1_fire_shake_*: reach in map units, max and min at the radius in strength units;
+	// reach 0: none). They stack, as the original's weapon shakes do.
+	float hitShakeReachMu = 0.0f, hitShakeMax = 0.0f, hitShakeMin = 0.0f, hitShakeTimeS = 0.0f;
+	float fireShakeReachMu = 0.0f, fireShakeMax = 0.0f, fireShakeMin = 0.0f, fireShakeTimeS = 0.0f;
 };
 
 namespace UnitDefFlag {
@@ -92,7 +96,10 @@ struct UnitDefFx {
 	uint8_t parts = 0;                         // nparts; 0: not given
 	float descW = 0.0f, descL = 0.0f, descVmax = 0.0f, descGait = 1.0f, descStride = 0.0f;
 	// the footfall camera shake (kt1_footfall_shake_*; reach 0: none)
-	float footShakeReachMu = 0.0f, footShakeMax = 0.0f, footShakeTimeS = 0.0f;
+	float footShakeReachMu = 0.0f, footShakeMax = 0.0f, footShakeTimeS = 0.0f, footShakeMin = 0.0f;
+	// scripted death shakes (kt1_death_shake_<1|2>_reach/max/min/time; reach 0: none), stacked from the start of the death
+	struct DeathShake { float reachMu = 0.0f, max = 0.0f, min = 0.0f, timeS = 0.0f, delayS = 0.0f; };     // delayS: after the death
+	DeathShake deathShake[3];
 };
 
 namespace FeatureDefFlag {
