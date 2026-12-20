@@ -298,8 +298,9 @@ struct UnitFxConfig {
 	float mid_dist = 3200.0f;         // DESIGN: half within this; beyond it the icon band
 	std::string gate_full = "unit_fx_full";   // DESIGN: zoom gate for full detail (data/kt1/viewsettings.json)
 	std::string gate_any = "unit_fx";         // DESIGN: zoom gate for any detail
-	float light_share = 0.6667f;      // DESIGN: owner 2026-10-30: smoke below this health share
-	float heavy_share = 0.3333f;      // DESIGN: coordinator ruling 2026-11-10: fire below this
+	float light_share = 0.75f;        // PARITY: owner 2026-12-20 "match original": first effects below this health share
+	float medium_share = 0.5f;        // PARITY: second step adds its effects below this
+	float heavy_share = 0.25f;        // PARITY: third step adds its effects below this
 	float poll_s = 0.5f;              // DESIGN: health looks
 	float ambient_poll_s = 1.0f;      // DESIGN
 	float size_ref = 18.0f;           // DESIGN: unit radius at which recipe sizes hold
@@ -346,6 +347,7 @@ struct UnitFxConfig {
 		s.Field("gate_full", gate_full);
 		s.Field("gate_any", gate_any);
 		s.Field("light_share", light_share);
+		s.Field("medium_share", medium_share);
 		s.Field("heavy_share", heavy_share);
 		s.Field("poll_s", poll_s);
 		s.Field("ambient_poll_s", ambient_poll_s);

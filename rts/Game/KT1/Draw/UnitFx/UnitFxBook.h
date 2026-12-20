@@ -37,7 +37,7 @@ struct Recipe {
 };
 
 struct Book {
-	Recipe damage[FACTIONS][2];       // light, heavy
+	Recipe damage[FACTIONS][3];       // light, medium, heavy; each step adds to the ones above it
 	Recipe burst[FACTIONS];
 	Recipe dotTick, crashTrail, footDust, footRing, footSpray, footSilt, treeFire, treeSmoulder, pieceTrail, wreckTrail,
 		contrail, exhaust, arriveSpark;

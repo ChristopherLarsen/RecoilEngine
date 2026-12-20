@@ -117,15 +117,13 @@ KT1_CASE("UFXC-ROSTER", "a faction's colour by role, white for a faction without
 	KT1_CHECK_EQ(FxDraw::KeyOf(table, "d"), Fx::NO_KEY);
 }
 
-KT1_CASE("UFXC-KEY", "health bands at 2/3 and 1/3, none while built; detail by distance, icon and gates; size by radius") {
+KT1_CASE("UFXC-KEY", "health bands at 75, 50 and 25%, none while built; detail by distance, icon and gates; size by radius") {
 	Rig rig(testCase, 30);
 	UnitFxConfig c;
-	c.light_share = float(2.0 / 3);
-	c.heavy_share = float(1.0 / 3);
-	const float health[] = {100, 67, 66, 34, 33, 1, 0};
-	const HealthBand band[] = {HealthBand::None, HealthBand::None, HealthBand::Light, HealthBand::Light, HealthBand::Heavy,
-		HealthBand::Heavy, HealthBand::None};
-	for (int i = 0; i < 7; i++) KT1_CHECK(HealthBandOf(c, health[i], 100, 1) == band[i]);
+	const float health[] = {100, 75, 74, 50, 49, 25, 24, 1, 0};
+	const HealthBand band[] = {HealthBand::None, HealthBand::None, HealthBand::Light, HealthBand::Light, HealthBand::Medium,
+		HealthBand::Medium, HealthBand::Heavy, HealthBand::Heavy, HealthBand::None};
+	for (int i = 0; i < 9; i++) KT1_CHECK(HealthBandOf(c, health[i], 100, 1) == band[i]);
 	KT1_CHECK(HealthBandOf(c, 10, 100, 0.5f) == HealthBand::None);
 	KT1_CHECK(HealthBandOf(c, 10, 0, 1) == HealthBand::None);
 	KT1_CHECK(DetailOf(c, 100, false, true, true) == DetailBand::Full);

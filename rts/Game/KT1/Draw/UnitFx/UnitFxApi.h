@@ -24,7 +24,7 @@ bool Active();
 void Foot(int32_t unit, float x, float y, float z, Core::Fx::SizeBucket size, int32_t legs, int32_t step);
 // a drawn blast (Draw/FxFields' blast pass): craters, burning plants, charged and XL hit marks
 void Blast(Core::Fx::BlastClass cls, float x, float y, float z, int32_t weaponDef);
-int32_t HealthBandOfUnit(int32_t unit);          // 0 none, 1 light, 2 heavy
+int32_t HealthBandOfUnit(int32_t unit);          // 0 none, 1..3 light, medium, heavy
 uint32_t Particles();                            // added since the game began
 
 void PushUnitFxBridge(lua_State* L);             // fills Spring.KT1.UnitFx (Rule::PushLua)
