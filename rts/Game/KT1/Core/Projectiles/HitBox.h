@@ -60,6 +60,11 @@ inline LandShape LandSwitch(bool wasLanded, bool landed) {
 	return landed ? LandShape::Box : LandShape::Flight;
 }
 
+// DS-000057: whether the Carry landing-cycle pass may set the volume itself. A def with hit_land has its landed box and
+// flight sphere set by HitLand on the same edges (AirUnit OnMotionVertEventChange keeps the box while parked), so the
+// Carry pass must leave it alone; other aircraft keep the Carry revert to the def volume
+inline bool CarrySetsAirShape(bool hasHitLand) { return !hasHitLand; }
+
 // which shape a build state change asks for: the box while the unit is being built (a new nanoframe, or a finished
 // unit turned back into one), the def's flight volume when it is finished, nothing otherwise
 inline LandShape BuildSwitch(bool wasBeingBuilt, bool beingBuilt) {

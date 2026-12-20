@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Projectiles/HitBox.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
@@ -159,6 +160,8 @@ void Carry::LandedFrame() {
 		CUnit* u = Unit(active->id);
 		if (u == nullptr) continue;
 		const CY::AirEdge edge = state.AirStep(u->id, u->unitDef->id, PhaseOf(*a));
+		// DS-000057: a hit_land def's landed box and flight sphere are HitLand's (HIT-LAND); only the phase is tracked here
+		if (!KT1::Core::Projectiles::CarrySetsAirShape(u->unitDef->customParams.count("hit_land") != 0)) continue;
 		switch (edge.action) {
 			case CY::AirAction::StopLoop: break;   // Core only, see above
 			case CY::AirAction::Land: {
