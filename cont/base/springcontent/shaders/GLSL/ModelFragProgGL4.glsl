@@ -168,6 +168,14 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 
 // KT1 hook: TCB-05: an opaque model's frame alpha is its glow (BloomGlow::ModelGlow); the opaque pass does not blend
 float kt1Glow(float emissive) { return clamp(emissive, 0.0, 0.99) + 0.01; }
+// KT1 hook: TCB-06: the faction's glow from team colour (BloomGlow::FactionGlow); mask is the team-colour mask (tex1 alpha)
+float kt1FactionGlow(float emissive, float mask, vec3 tc) {
+	float g = emissive;
+	if (kt1Faction == 4) g += mask * (1.0 - dot(tc, vec3(0.299, 0.587, 0.114))) * 0.06;
+	else if (kt1Faction == 3) g += mask * 0.13;
+	else if (kt1Faction == 2) g = min(g, 0.3);
+	return kt1Glow(g);
+}
 
 #define NORM2SNORM(value) (value * 2.0 - 1.0)
 #define SNORM2NORM(value) (value * 0.5 + 0.5)
@@ -208,7 +216,7 @@ void main(void)
 #if (DEFERRED_MODE == 0)
 	if (kt1Art) { // KT1 hook: D06b
 		fragColor = vec4(kt1ArtColor(texColor1, texColor2), 1.0) * colorMult;
-		fragColor.a = kt1Glow(texColor2.r); // KT1 hook: TCB-05 glow mask (BloomGlow.h)
+		fragColor.a = kt1FactionGlow(texColor2.r, texColor1.a, teamCol.rgb); // KT1 hook: TCB-05/06 glow mask (BloomGlow.h)
 		if (constructing) fragColor.rgb = constructionSurface(fragColor.rgb, grain);
 		fragColor.rgb *= kt1Tint;
 		return;
