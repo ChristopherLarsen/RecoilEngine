@@ -110,9 +110,10 @@ void SetLevel(VetState& s, const VetContext& cx, int32_t unit, int32_t n, bool h
 	if (def == nullptr || slot == DenseIndex::NONE) return;
 	float hp = 0, mx = 0;
 	const bool known = world.Health(unit, hp, mx);
-	const float base = s.baseMax[slot] >= 0 ? s.baseMax[slot] : (known ? mx : def->health);
+	const float base = s.baseMax[slot] >= 0 ? s.baseMax[slot] : def->health;                   // DS-000056: never the live max (it holds aura and upgrade adds)
 	s.baseMax[slot] = base;
-	const float newMax = base * (1 + static_cast<float>(n) * HealthStep(cx));                   // REQ VET-002 R3
+	const float newMax = known ? LevelMax(mx, s.level[slot], n, HealthStep(cx))                 // REQ VET-002 R3, DS-000056: adds compose
+	                           : base * (1 + static_cast<float>(n) * HealthStep(cx));
 	world.SetMaxHealth(unit, newMax);
 	hp = std::min(known ? hp : newMax, newMax);
 	if (heal) {
@@ -358,6 +359,10 @@ void CreditCargo(VetState& s, const VetContext& cx, int32_t t, int32_t team, int
 	std::vector<float> shares;
 	LiveCargo(s, cx, t, step, shares, world);
 	for (float m : shares) Pay(s, cx, t, team, attacker, m, world);
+}
+
+void PayKill(VetState& s, const VetContext& cx, int32_t victim, int32_t team, int32_t attacker, float mass, VetWorld& world) {
+	Pay(s, cx, victim, team, attacker, mass, world);
 }
 
 void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int32_t step, VetWorld& world) {

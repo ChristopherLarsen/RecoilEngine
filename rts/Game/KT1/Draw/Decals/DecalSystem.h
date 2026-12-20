@@ -156,6 +156,8 @@ private:
 	std::vector<WalkerIn> walkers;
 	std::vector<Core::Fx::TrackSample> feet;        // as walkers: their feet at the step's start
 	std::vector<Contact> contacts;
+	struct Stepper { float x = 0, y = 0, z = 0; };      // a walker whose last footfall shook the camera: the stop tail is owed
+	std::unordered_map<int32_t, Stepper> steppers;
 	std::vector<Contact> feetForLua;                // until Spring.KT1.FxDecals.Feet() takes them
 	std::vector<TreadCandidate> treaders;
 	IconView icons;                                 // the options' part every state_every_s, allIcons per frame

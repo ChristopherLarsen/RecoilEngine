@@ -32,7 +32,7 @@ struct Rig {
 		OnHit(s, c.criteria, c.shake, {100, 10, 200}, weapon, env, now);
 	}
 	// a finished structure 32 elmos in radius (4 U); returns the time its main blast is due by
-	float Die(Fx::DeathMedium medium, float now) {
+	float Die(Fx::DeathMedium medium, float now, int16_t xsize = 0, int16_t zsize = 0) {
 		Fx::CritDeath e;
 		e.unit = 77;
 		e.defId = 5;
@@ -44,6 +44,8 @@ struct Rig {
 		def.radius = 32;
 		def.height = 40;
 		def.parts = 6;
+		def.xsize = xsize;
+		def.zsize = zsize;
 		OnDeath(s, book, c.criteria, c.timing, e, def, now);
 		return now + Plan(medium).delayS + Plan(medium).mainS + 0.001f;
 	}
@@ -248,4 +250,15 @@ KT1_CASE("FXC-DEBRIS-CAP", "at most 400 debris pieces in one drawn frame") {
 	KT1_CHECK(Near(piece.shape[2], -220) && Near(piece.shape[0], 2.4f) && Near(piece.color[0], 1.0f) &&
 		Near(piece.posBirth[1], 2));
 	KT1_CHECK(piece.color[1] >= 0.5f && piece.color[1] <= 0.7f);
+}
+
+KT1_CASE("FXC-MARK-FOOTPRINT", "a land death mark is a quarter of footprint width plus depth in U; no footprint keeps the radius") {
+	Rig rig;
+	rig.Step(rig.Die(Fx::DeathMedium::Land, 3.0f, 6, 10));
+	KT1_CHECK_EQ(rig.marks.size(), size_t(1));
+	KT1_CHECK(Near(rig.marks[0].size, 0.25f * 16 * rig.c.shake.map_unit));
+	Rig bare;
+	bare.Step(bare.Die(Fx::DeathMedium::Land, 3.0f));
+	KT1_CHECK_EQ(bare.marks.size(), size_t(1));
+	KT1_CHECK(Near(bare.marks[0].size, 64));
 }

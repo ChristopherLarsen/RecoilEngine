@@ -32,6 +32,7 @@ CR_REG_METADATA(CProjectile,
 
 	CR_MEMBER(createMe),
 	CR_MEMBER(deleteMe),
+	CR_MEMBER(quietDelete),
 
 	CR_MEMBER(drawSorted),
 	CR_MEMBER(blockPreciseCol),

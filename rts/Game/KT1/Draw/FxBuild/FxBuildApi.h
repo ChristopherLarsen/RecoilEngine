@@ -24,7 +24,7 @@ bool CriteriaOn();
 // a weapon hit's flash (Draw/FxFields' blast pass; the Lua's GG.CriteriaFx.Hit)
 void Hit(float x, float y, float z, int32_t weaponDef);
 // a footfall's camera shake (reach in map units, strength, time in seconds; the Lua's ShakeCamera on a step)
-void FootShake(float x, float y, float z, float reach, float strength, float time);
+void FootShake(float x, float y, float z, float reach, float strength, float time, float floor = 0.0f);
 
 void PushFxBuildBridge(lua_State* L);   // fills Spring.KT1.FxBuild (Rule::PushLua)
 

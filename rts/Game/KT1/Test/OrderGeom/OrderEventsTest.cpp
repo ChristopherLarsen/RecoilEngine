@@ -101,3 +101,11 @@ KT1_CASE("HUD-ORDEV-SHOWN", "bounded army reads prefer selected and hovered memb
 	KT1_CHECK_EQ(VisibleOrder(15, 32), 15);
 	KT1_CHECK_EQ(VisibleOrder(-4, 32), -4);
 }
+
+KT1_CASE("QUEUE-ALLIED-TEAMS", "Shift queue lines read my team first, then allied teams, never enemies") {
+	const auto allied = [](int t) { return t == 0 || t == 3; };
+	KT1_CHECK(QueueTeams(2, 5, allied) == std::vector<int>({2, 0, 3}));
+	KT1_CHECK(QueueTeams(0, 5, allied) == std::vector<int>({0, 3}));
+	KT1_CHECK(QueueTeams(-1, 5, allied) == std::vector<int>({0, 3}));
+	KT1_CHECK(QueueTeams(1, 0, allied).empty());
+}

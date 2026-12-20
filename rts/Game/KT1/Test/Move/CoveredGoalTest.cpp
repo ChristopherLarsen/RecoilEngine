@@ -146,6 +146,17 @@ KT1_CASE("COVER-NEAR-QUEUED-MOVES", "two queued Moves under 8 elmos apart: the s
 	KT1_CHECK(!CoverStopHoldsOrder(true, sameSquare, true, -1, -1));   // no stopped tag recorded
 }
 
+KT1_CASE("COVER-CROSS-HOLD-RELEASE", "DS-000002: a CROSS hold beyond the crowd ends when the crowd leaves; it stays while the crowd stands") {
+	const float gx = 1200.0f, gz = 1000.0f;
+	const CoverBox a = {1176.0f, 992.0f, 8.0f, 8.0f}, b = {1224.0f, 992.0f, 8.0f, 8.0f}, c = {1200.0f, 1024.0f, 8.0f, 8.0f};
+	const int held = ClassifyCover(gx, gz, {a, b, c}, P).cls;
+	KT1_CHECK(held == COVER_CROSS);
+	KT1_CHECK(!CrossHoldReleases(held));                                       // crowd still there: held
+	KT1_CHECK(CrossHoldReleases(ClassifyCover(gx, gz, {}, P).cls));            // all blockers gone: released
+	KT1_CHECK(CrossHoldReleases(ClassifyCover(gx, gz, {a}, P).cls));           // one left: not covered, released
+	KT1_CHECK(CrossHoldRecheck(true, true) && !CrossHoldRecheck(true, false) && !CrossHoldRecheck(false, true));
+}
+
 KT1_CASE("COVER-REVERSED-ORDER", "the class of a crowded goal does not depend on the order the crowd arrived or is listed in") {
 	const float gx = 1204.69f, gz = 978.04f;
 	const CoverBox a = {1200.167f, 983.451f, 8.0f, 8.0f}, b = {1208.884f, 975.742f, 8.0f, 8.0f}, c = {1198.663f, 974.816f, 8.0f, 8.0f};

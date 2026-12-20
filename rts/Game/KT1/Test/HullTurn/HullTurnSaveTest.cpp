@@ -18,7 +18,7 @@ constexpr size_t UNITS = 32;
 
 Saved Busy() {
 	Saved s;
-	s.units = {{4, 1, {true, false}}, {9, 2, {false, true}}, {31, 1, {true, true}}};
+	s.units = {{4, 1, {true, false, true}}, {9, 2, {false, true, false}}, {31, 1, {true, true, false}}};
 	s.shared.switchOK = false;
 	s.luaSteps = true;
 	return s;
@@ -56,4 +56,16 @@ KT1_CASE("HULL-SAVE-REFUSALS", "ids out of range or order, defs that are not tra
 	KT1_CHECK(!Loads(Bytes(twice), s));
 	for (size_t cut = 0; cut < bytes.size(); ++cut) KT1_CHECK(!Loads(bytes.substr(0, cut), s));
 	KT1_CHECK(!Loads(bytes + std::string(1, '\0'), s));
+}
+
+KT1_CASE("HULL-SAVE-V1", "a version 1 save (no slavedTurn) still loads, the flag off; version 2 keeps it") {
+	Saved s;
+	KT1_CHECK(Loads(Bytes(Busy()), s) && s.units[0].s.slavedTurn && !s.units[1].s.slavedTurn);
+	Writer w;
+	w.Bool(true); w.Bool(true);
+	KT1::Core::Registry::PutCount(w, 1);
+	w.I32(4); w.I32(1); w.Bool(true); w.Bool(false);
+	Reader r(w.Bytes());
+	KT1_CHECK(LoadHullTurn(s, UNITS, {0, 1, 1}, r, 1) && r.Ok() && r.AtEnd());
+	KT1_CHECK(s.units.size() == 1 && s.units[0].s.turning && !s.units[0].s.slavedTurn);
 }

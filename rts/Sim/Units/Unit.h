@@ -203,6 +203,7 @@ public:
 
 	void SlowUpdateWeapons();
 	void SlowUpdateKamikaze(bool scanForTargets);
+	void SlowUpdateRegen(); // DS-000065
 	void SlowUpdateCloak(bool stunCheck);
 
 	bool ScriptCloak();
@@ -403,6 +404,7 @@ public:
 	unsigned int restTime = 0;
 
 	float reloadSpeed = 1.0f;
+	float kt1WeaponEnergy = 1.0f;   // KT1 ECO-014: times each weapon's energy per shot (adjacency)
 	float maxRange = 0.0f;
 
 	// used to determine muzzle flare size
@@ -571,6 +573,8 @@ private:
 public:
 	// KT1 06-029: an unpack weapon is deployed; the ground move type holds the unit still (stun's brake)
 	bool kt1MotionLock = false;
+	// KT1 DS-000012/13: held in a carrier's storage (Carry SetHidden); its switched intel is off, as FAF DisableUnitIntel('Cargo')
+	bool kt1Stored = false;
 };
 
 struct GlobalUnitParams {

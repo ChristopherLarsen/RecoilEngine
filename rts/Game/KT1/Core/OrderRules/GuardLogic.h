@@ -104,7 +104,14 @@ struct AssistPick {
 		if (!accepted || !remove || index < 0 || static_cast<std::size_t>(index) >= tags.size()) return 0;
 		return tags[index];
 	}
+	// DS-000037, PARITY:faf-re CUnitGuardTask::TryDispatchFactoryOrUpgradeFromGuardQueues: under repeat the taken slot
+	// goes to the back of the guarded queue (MoveCommandToBackOfQueue), so helpers work through the whole loop.
+	// The lone slot (index 0) is the one being built: moving it changes nothing, so it stays.
+	bool toBack = false;
+	bool Rotates(bool accepted) const { return accepted && toBack && index > 0; }
 };
+// the guarded queue after a helper takes `pick`: removed, rotated to the back, or (a lone repeat slot) left as it is
+void ApplyAssistTake(std::vector<int32_t>& queue, const AssistPick& pick);
 AssistPick PickAssistSlot(std::span<const int32_t> queueDefs, std::span<const uint8_t> buildable, bool repeat);
 bool DefAccepts(const Orders::DefFacts& def, Orders::CommandKind kind);      // ord_edge.lua R6 (spc_accepts)
 // the fire state a game fire-state order sets: its parameter, else the next in the cycle

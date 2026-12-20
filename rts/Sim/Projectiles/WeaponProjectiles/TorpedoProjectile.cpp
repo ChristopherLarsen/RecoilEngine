@@ -18,6 +18,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/SpringMath.h"
+#include "Game/KT1/Core/Projectiles/TorpedoLife.h"
 
 #include "System/Misc/TracyDefs.h"
 
@@ -120,7 +121,7 @@ void CTorpedoProjectile::Update()
 			SetVelocityAndSpeed(speed + (UpVector * mygravity));
 		}
 	} else {
-		if (--ttl > 0) {
+		if (KT1::Core::Projectiles::TorpedoStepOf(--ttl) == KT1::Core::Projectiles::TorpedoStep::Run) {
 			if (!luaMoveCtrl) {
 				speed.w += (std::max(0.2f, tracking) * (speed.w < maxSpeed));
 
@@ -142,10 +143,9 @@ void CTorpedoProjectile::Update()
 				ExplosionHitObject()
 			);
 		} else {
-			if (!luaMoveCtrl) {
-				// must update dir and speed.w here
-				SetVelocityAndSpeed((speed * 0.98f) + (UpVector * mygravity));
-			}
+			// KT1 torpedo-ttl-detonate: the original fuzes it where it is when its lifetime ends, not after sinking
+			Collision();
+			return;
 		}
 	}
 

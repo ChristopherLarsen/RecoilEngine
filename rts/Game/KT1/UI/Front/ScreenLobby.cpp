@@ -373,7 +373,11 @@ private:
 			t += Cell("fe-td", width(c++), SayE("lobby.team", {std::to_string(p.team)}), "rp-t" + n);
 			t += Cell("fe-td", width(c++), std::string("<div class=\"fe-swatch\" style=\"background-color: ") + F::ColourOf(p.colour, 1).hex + ";\"></div>", "rp-c" + n);
 			t += Cell("fe-td", width(c++), mine ? "-" : SayE("lobby.ms", {std::to_string(p.ping)}));
-			t += Cell("fe-td", width(c++), TE("lobby.map_ok")) + "</div>";
+			// The host moves another player to the observers from the row. PARITY: faforever.faf lua/ui/lobby/lobby.lua:444-446
+			// ('remove_to_observer' in the host's slot menu); KT1 has no slot menu, the row's last cell is the control.
+			const bool movable = !mine && r->host == lobby->Me() && r->status == "waiting";
+			t += Cell("fe-td", width(c++), TE(movable ? "lobby.to_observer" : "lobby.map_ok"), movable ? "rp-o" + n : std::string()) + "</div>";
+			if (movable) players.On("rp-o" + n, [this, name = p.name] { lobby->Send("observe", Field("name", name)); });
 			if (mine) BindMine(*r, p, n);
 		}
 		if (!r->observers.empty()) t += Note(Say("lobby.observers", {Joined(r->observers)}), "6dp 4dp");
@@ -451,6 +455,16 @@ private:
 		if (mine != nullptr) {
 			t += Button("rm-ready", T(mine->ready ? "lobby.not_ready" : "lobby.ready"), mine->ready ? "" : "primary");
 			foot.On("rm-ready", [this, now = mine->ready] { lobby->Send("ready", Field("value", !now)); });
+		}
+		// A player may step out to the observers; an observer asks for a free seat, which the host grants. PARITY:
+		// faforever.faf lua/ui/lobby/lobby.lua:397-410 (an observer's 'occupy' of an open slot).
+		if (r->status == "waiting" && mine != nullptr) {
+			t += Button("rm-observe", T("lobby.become_observer"));
+			foot.On("rm-observe", [this] { lobby->Send("observe"); });
+		} else if (r->status == "waiting" && r->Observes(lobby->Me())) {
+			const bool free = static_cast<int>(r->players.size()) < r->max;
+			t += Button("rm-seat", T("lobby.take_seat"), free ? "primary" : "disabled");
+			if (free) foot.On("rm-seat", [this] { lobby->Send("seat"); });
 		}
 		foot.On("rm-start", [this] { lobby->Send("start"); });
 		foot.On("rm-leave", [this] { lobby->Leave(); });

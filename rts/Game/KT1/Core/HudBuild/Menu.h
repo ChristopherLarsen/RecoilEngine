@@ -502,8 +502,9 @@ struct CardContext {
 	const Def* from = nullptr;                   // an upgrade's source: cost and time are the difference (PARITY: GetConstructEconomyModel)
 };
 inline std::string MinutesSeconds(float t) {
-	const int s = std::max(1, static_cast<int>(std::floor(t + 0.5f)));   // UI-169: nearest second, never zero
-	return HudKit::Fmt("%02d:%02d", s / 60, s % 60);   // PARITY: "%02d:%02d"
+	// audit-unit-rollover: as the original's build card, whole seconds rounded down, never under one, mm:ss
+	const int s = std::max(1, static_cast<int>(std::floor(t)));
+	return HudKit::Fmt("%02d:%02d", s / 60, s % 60);
 }
 // UI-171: hovering a command-unit upgrade shows its name and slot, cost and time, shield if any, and its effect; a
 // removal entry shows no economy figures. buildSpeed: the command unit's build rate (0: unknown, no time shown).
@@ -557,7 +558,7 @@ inline std::string Card(const Def& def, const CardContext& c) {
 		} else {
 			const auto less = [&](float v, float source) { return c.from == nullptr ? v : std::max(0.0f, v - source); };
 			const float work = less(def.buildTime, c.from ? c.from->buildTime : 0.0f);
-			const float t = c.buildSpeed > 0.0f ? work / c.buildSpeed : 0.0f;
+			const float t = c.buildSpeed > 0.0f ? std::max(1.0f, work / c.buildSpeed) : 0.0f;   // audit-unit-rollover: the original clamps to 1 s
 			const auto cost = [&](float v) { return CardNumber(v) + (t > 0.0f ? " (" + CardNumber(v / t) + "/s)" : ""); };
 			div("dc-cost", "Material " + cost(less(def.metalCost, c.from ? c.from->metalCost : 0.0f))
 				+ " \xC2\xB7 Power " + cost(less(def.energyCost, c.from ? c.from->energyCost : 0.0f)));

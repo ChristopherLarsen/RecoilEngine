@@ -187,6 +187,16 @@ KT1_RATE_CASE("TGT-ACCEPT", "allied, arriving, no contact, wrong layer, behind a
 	KT1_CHECK(!t.ok && t.failed);                     // DESIGN contact rule: a check failed: skipped for a while
 	w.u[10].los = 4;                                  // seen before (a remembered structure) is a contact
 	KT1_CHECK(Acceptable(c, 1, 1, 10, false, w).ok);
+	{
+		TargetingDefs dm = Defs();
+		dm.units[1].moves = true;                     // PARITY CAiReconDBImpl: a remembered mobile unit is no contact
+		const TargetingContext cm{dm, p};
+		KT1_CHECK(!Acceptable(cm, 1, 1, 10, false, w).ok);
+		KT1_CHECK(!Contact(w, 10, 1, &dm));
+		w.u[10].los = 2;                              // radar or sonar now
+		KT1_CHECK(Acceptable(cm, 1, 1, 10, false, w).ok);
+		w.u[10].los = 4;
+	}
 	w.u[10].arriving = true;
 	t = Acceptable(c, 1, 1, 10, false, w);
 	KT1_CHECK(!t.ok && !t.failed);

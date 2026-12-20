@@ -39,7 +39,7 @@ KT1_CASE("HUD-CLOCKBAR-SPEED", "lag is strict below threshold and pause shows re
 KT1_CASE("HUD-CLOCKBAR-STEPS", "who may change the speed, the steps, the commands and the retry") {
 	KT1_CHECK(MayChange({1, false, false, true, false}) && !MayChange({2, false, false, false, false}) && MayChange({2, true, false, false, false}));
 	KT1_CHECK(MayChange({2, false, true, false, false}) && !MayChange({2, false, true, true, false}) && MayChange({2, false, true, true, true}));
-	KT1_CHECK(NextStep(1.0f, 1) == 1.5f && NextStep(1.0f, -1) == 0.5f && !NextStep(8.0f, 1) && !NextStep(0.25f, -1));
+	KT1_CHECK(RateOf(*NextStep(1.0f, 1)) == 1 && RateOf(*NextStep(1.0f, -1)) == -1 && !NextStep(10.0f, 1) && !NextStep(0.1f, -1));
 	KT1_CHECK(Commands("2", true).size() == 3 && Commands("2", false).back() == "setmaxspeed 20");
 	KT1_CHECK(Commands("2", false, false) == std::vector<std::string>{"setspeed 2"});   // 01-068: a non-host sends no pins
 	Pending p;
@@ -66,4 +66,14 @@ KT1_CASE("HUD-CLOCKBAR-CENTRE", "the shift to the bar's middle settles and ignor
 	KT1_CHECK(!Shift(2.5f, 20.0f, 20.1f));
 	KT1_CHECK(!Shift(std::nullopt, 20.0f, 4000.0f) && !Shift(std::nullopt, 20.0f, 1.0f / 0.0f));
 	KT1_CHECK(FontPixels("18dp", 1.5f) == 27.0f && FontPixels(" 18px", 1.5f) == 18.0f && !FontPixels("auto", 1.0f));
+}
+KT1_CASE("HUD-CLOCKBAR-RATE", "audit-game-speed-pause: the original's rate ladder, speed 10^(r/10) from -10 to +10, one step per press") {
+	KT1_CHECK(RateOf(1.0f) == 0 && RateOf(10.0f) == 10 && RateOf(0.1f) == -10 && RateOf(2.0f) == 3 && RateOf(1.25f) == 1);
+	KT1_CHECK(std::abs(SpeedOfRate(3) - 1.9953f) < 1e-3f && std::abs(SpeedOfRate(-10) - 0.1f) < 1e-5f && std::abs(SpeedOfRate(10) - 10.0f) < 1e-4f);
+	float s = 1.0f;
+	for (int i = 0; i < 25; ++i) if (const auto next = NextStep(s, 1)) s = *next;
+	KT1_CHECK(RateOf(s) == RATE_MAX && !NextStep(s, 1));
+	for (int i = 0; i < 25; ++i) if (const auto next = NextStep(s, -1)) s = *next;
+	KT1_CHECK(RateOf(s) == RATE_MIN && !NextStep(s, -1));
+	KT1_CHECK(KT1::Core::HudKit::Fmt("%+d / %+d", RateOf(1.0f), RateOf(1.0f)) == "+0 / +0");
 }

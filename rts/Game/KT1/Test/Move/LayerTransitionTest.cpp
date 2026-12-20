@@ -49,3 +49,13 @@ KT1_CASE("MOVE-LAYERTRANS", "flip point shifted by the offset; share runs 0..1 o
 	KT1_CHECK_EQ(LayerTransition::Share(5, 0), 1.0f);
 	KT1_CHECK_EQ(LayerTransition::Blend(2.0f, -2.0f, 0.25f), 1.0f);
 }
+
+KT1_CASE("MOVE-DS63-FLOAT-AMPH-LAND-CORNERS", "DS-000063 a hover-height-0 floater on land takes the corner snap, not the ship path") {
+	using LayerTransition::UsesShipSnap;
+	KT1_CHECK(!UsesShipSnap(true, true, 0.0f, 10.0f, 0.0f)); // amphibious floater on land: corners
+	KT1_CHECK(UsesShipSnap(true, true, 0.0f, -10.0f, 0.0f)); // over water: ship ride
+	KT1_CHECK(!UsesShipSnap(true, true, 0.0f, -2.0f, -4.0f)); // shallows above the flip point: corners
+	KT1_CHECK(!UsesShipSnap(true, true, 5.0f, -10.0f, 0.0f)); // true hover: never
+	KT1_CHECK(UsesShipSnap(true, false, 0.0f, 10.0f, 0.0f)); // ship class unchanged
+	KT1_CHECK(!UsesShipSnap(false, true, 0.0f, -10.0f, 0.0f)); // not a floater
+}

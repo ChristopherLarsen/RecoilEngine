@@ -14,12 +14,22 @@ void Row::Describe(Data::Schema& s) {
 	s.Field("map", map);
 	s.List("hydrocarbon", hydrocarbon, [](Data::Schema& c, Point& p) { p.Describe(c); });
 	s.Field("playable", playable);
+	s.List("wrecks", wrecks, [](Data::Schema& c, Core::TerrainTypes::StartWreck& w) {
+		c.Field("feature", w.feature);
+		c.Field("x", w.x);
+		c.Field("z", w.z);
+		c.Field("heading", w.heading);
+		c.Field("metal", w.metal);
+		c.Field("energy", w.energy);
+		c.Field("health", w.health);
+	});
 	s.List("zones", zones, [](Data::Schema& c, Zone& z) { z.Describe(c); });
 	s.List("weather", weather, [](Data::Schema& c, Weather& w) { w.Describe(c); });
 	s.List("decals", decals, [](Data::Schema& c, Decal& d) { d.Describe(c); });
 	s.Field("ramp_dark", ramp_dark);
 	s.Field("ramp_light", ramp_light);
 	s.Field("far_texture", far_texture);
+	s.Object("horizon", [this](Data::Schema& c) { horizon.Describe(c); });
 }
 
 void Config::Describe(Data::Schema& s) {

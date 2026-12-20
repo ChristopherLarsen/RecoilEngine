@@ -18,6 +18,8 @@ public:
 	bool ShotVelocity(int32_t pro, V3& v) override;
 	void SetShotVelocity(int32_t pro, const V3& v) override;
 	void SetShotGravity(int32_t pro, float g) override;
+	int32_t ShotTtl(int32_t pro) override;
+	void SetShotTtl(int32_t pro, int32_t steps) override;
 	Core::Projectiles::ShotTarget TargetOf(int32_t pro) override;
 	bool UnitValid(int32_t unit) override;
 	bool UnitDead(int32_t unit) override;

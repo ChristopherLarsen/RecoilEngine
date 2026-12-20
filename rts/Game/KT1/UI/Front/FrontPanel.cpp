@@ -4,6 +4,14 @@
 #include "Game/KT1/Core/HudHost/HudHostRules.h"
 #include "FrontLua.h"
 #include "Game/KT1/UI/HudHost/SaveState.h"
+#include "Game/GameSetup.h"
+#include "Game/KT1/Core/Front/InMatchAsks.h"
+#include "Game/KT1/Draw/GroundShade/GroundShadeSystem.h"
+#include "Game/KT1/Draw/GroundShade/ShadeRules.h"
+#include "Game/KT1/Draw/ViewSettings/ZoomBridge.h"
+#include "Game/KT1/Host/HudActions.h"
+#include "Game/KT1/UI/Input/InputActions.h"
+#include "Game/GlobalUnsynced.h"
 
 #include "Game/KT1/UI/HudHost/HudCoreState.h"
 #include "Game/KT1/UI/SoundManager/Sounds.h"
@@ -156,23 +164,43 @@ void FrontPanel::Option(const std::string& id, const Value& value) {
 	SetProfile(Core::HudHost::OptionKey(id.c_str()), v);
 	if (id == "iconscale") Command("iconscaleui " + HudKit::Number(value.n, "%.2f"));
 }
+// the asks a running match sends: native calls only (zero Lua in a match)
+bool FrontPanel::RunInMatch(const Front::Ask& ask) {
+	namespace C = Core::Front;
+	const auto arg = ask.args.empty() ? Value() : ask.args[0];
+	switch (C::InMatchAsk(ask.what)) {
+		case C::InMatch::GroundShade:
+			if (auto* s = GroundShade::System::Running()) s->SetLevel(C::ShadeLevelOf(arg.n, GroundShade::LEVEL_MAX));
+			return true;
+		case C::InMatch::ShadowDistance: SetShadowDistance(static_cast<float>(arg.n)); return true;
+		case C::InMatch::Action:
+			// a key map action with no native handler is one a widget registered: that one is still asked
+			if (!HudActions::Run(arg.Str())) Call("WG.actions.Run", {ToKit(arg)});
+			return true;
+		case C::InMatch::ResetKeys: InputActions::ResetKeys(L); return true;
+		case C::InMatch::Restart: {
+			// Host::Restart sends this only when no launch cover took it; as Spring.Restart, the arguments are ignored
+			gameSetup->reloadScript = ask.args.size() > C::RESTART_SCRIPT ? ask.args[C::RESTART_SCRIPT].Str() : std::string();
+			gu->globalReload = true;
+			return true;
+		}
+		case C::InMatch::None: return false;
+	}
+	return false;
+}
 bool FrontPanel::Run(const Front::Ask& ask) {
 	const auto arg = ask.args.empty() ? Value() : ask.args[0];
 	if (ask.what == "option") Option(arg.Str(), ask.args[1]);
 	else if (ask.what == "optionsdone") {
 		Call("WG.hud.SaveProfile");
 		Call("WG.hud.emit", {std::string("options")});
-	} else if (ask.what == "groundshade") Call("WG.groundShade.SetLevel", {ToKit(arg)});
-	else if (ask.what == "shadowdistance") Call("Spring.KT1.Zoom.SetShadowDistance", {ToKit(arg)});
-	else if (ask.what == "action") Call("WG.actions.Run", {ToKit(arg)});
-	else if (ask.what == "resetkeys") Call("WG.actions.ResetKeys");
+	} else if (RunInMatch(ask)) return true;
 	else if (ask.what == "save") {
 		// Queue in the same native handler as WG.saveState.Save. Keep the engine-only
 		// fallback for a session launched without the save-state widget.
 		if (!SaveState::Queue(arg.Str())) Command("save " + arg.Str() + " -y");
 	} else if (ask.what == "quit") Command("quitforce");
 	else if (ask.what == "echo") LOG("[FE] %s", arg.Str().c_str());
-	else if (ask.what == "restart") Call("Spring.Restart", {ToKit(ask.args[2]), ToKit(ask.args[3])});   // DESIGN: (kind, text, arguments, script)
 	else return false;
 	return true;
 }

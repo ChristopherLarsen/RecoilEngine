@@ -132,8 +132,7 @@ int LShadowDistance(lua_State* L) {
 
 int LSetShadowDistance(lua_State* L) {
 	if (Synced(L)) return 0;
-	const View::ShadowCutConfig& c = Shared().config.shadow_cut;
-	configHandler->Set(c.setting, View::ShadowClamp(c, luaL_checkfloat(L, 1)));
+	SetShadowDistance(luaL_checkfloat(L, 1));
 	return 0;
 }
 
@@ -238,6 +237,11 @@ int LUnitDissolve(lua_State* L) {
 }
 
 } // namespace
+
+void SetShadowDistance(float value) {
+	const View::ShadowCutConfig& c = Shared().config.shadow_cut;
+	configHandler->Set(c.setting, View::ShadowClamp(c, value));
+}
 
 void PushZoomBridge(lua_State* L) {
 	const std::pair<const char*, lua_CFunction> calls[] = {

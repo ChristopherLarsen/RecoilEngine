@@ -120,6 +120,7 @@ private:
 	void TurnPage(int d);
 	void ScrollChoices(int delta);
 	void Denied() { Call("WG.sound.UI", {std::string("denied")}); }
+	void Cue(const char* name) { Call("WG.sound.UI", {std::string(name)}); }   // the left click and the hover are the SoundManager document cues
 	bool BuildKeys();
 	void NextType();
 
