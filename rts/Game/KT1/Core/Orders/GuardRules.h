@@ -25,6 +25,9 @@ struct Nearest {
 	void OfferFirst(UnitId unit, float d);
 };
 
+// a guard hits back at whoever struck its charge within the window (stock MobileCAI's test; AirCAI had it reversed)
+inline bool RecentAttack(int lastAttackFrame, int frame, int window) { return lastAttackFrame + window > frame; }
+
 // a unit at or below the threshold share of its health, and not full (ORD-004 v1 R3)
 bool NeedsRepair(float health, float maxHealth, float threshold, float epsilon);
 

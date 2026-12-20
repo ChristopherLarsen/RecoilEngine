@@ -275,3 +275,10 @@ KT1_CASE("ORD-GUARD-FIXTURE", "a fixture overlays values by the Lua's keys on a 
 	KT1_CHECK(WithFixture(AMoveConfig{}, base, "AM").stop_share == 3 && WithFixture(AMoveConfig{}, base, "").stop_share == 0.98f);
 	KT1_CHECK(!SetValue(c, "no_such", 1));
 }
+
+KT1_CASE("ORD-GUARD-RETALIATE", "a guard strikes back only while the attack on its charge is recent") {
+	KT1_CHECK(RecentAttack(100, 120, 40));
+	KT1_CHECK(RecentAttack(100, 139, 40));
+	KT1_CHECK(!RecentAttack(100, 140, 40));
+	KT1_CHECK(!RecentAttack(100, 400, 40));
+}
