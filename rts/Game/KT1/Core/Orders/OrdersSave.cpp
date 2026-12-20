@@ -17,6 +17,7 @@ constexpr size_t ID_BYTES = 4;       // DESIGN: an I32 or U32
 constexpr size_t GIVEN_BYTES = 5;    // DESIGN: GivenWork as written below
 constexpr size_t GOAL_BYTES = 20;    // DESIGN: GoalCellRecord as written below
 constexpr size_t ARRIVAL_BYTES = 8;  // DESIGN: FerryArrival as written below
+constexpr size_t VIA_BYTES = 4;      // DESIGN: one route-point coordinate
 constexpr size_t FAILURE_BYTES = 9;  // DESIGN: Failure as written below
 constexpr size_t DEF_BYTES = 68;     // DESIGN: DefFacts as written below
 constexpr size_t HAND_BYTES = 17;    // DESIGN: TransportHand as written below
@@ -171,6 +172,8 @@ bool Get(Reader& r, std::vector<UnitId>& v) {
 
 void Put(Writer& w, const FerryRoute& f) {
 	w.Bool(f.active); w.I32(f.marker); w.F32(f.ex); w.F32(f.ey); w.F32(f.ez);
+	PutCount(w, f.via.size());
+	for (const float v : f.via) w.F32(v);
 	PutCount(w, f.arrived.size());
 	for (const FerryArrival& a : f.arrived) { w.I32(a.unit); w.I32(a.step); }
 	Put(w, f.waiting);
@@ -181,6 +184,9 @@ void Put(Writer& w, const FerryRoute& f) {
 bool Get(Reader& r, FerryRoute& f) {
 	f.active = r.Bool(); f.marker = r.I32(); f.ex = r.F32(); f.ey = r.F32(); f.ez = r.F32();
 	size_t n = 0;
+	if (!GetCount(r, n, MOST, VIA_BYTES)) return false;
+	f.via.assign(n, 0.0f);
+	for (float& v : f.via) v = r.F32();
 	if (!GetCount(r, n, MOST, ARRIVAL_BYTES)) return false;
 	f.arrived.assign(n, {});
 	for (FerryArrival& a : f.arrived) { a.unit = r.I32(); a.step = r.I32(); }

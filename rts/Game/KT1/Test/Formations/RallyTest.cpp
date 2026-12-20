@@ -156,6 +156,32 @@ KT1_CASE("RALLY-CORE-EXITRALLY", "ord_rally.lua GroundExit with a rally: R3d's e
 	KT1_CHECK(out[0].internal && out[0].order.x == 1000 && out[0].order.z > 1000 && out[1].order.z == 3000);
 }
 
+KT1_CASE("RALLY-CORE-EXITRALLY-FACING", "DS-000003: with a rally, east/west-facing factories use the map-axis exit points (FAF CalculateRollOffPoint)") {
+	GroundExitFacts f;
+	f.fx = 1000;
+	f.fz = 1000;
+	f.facXsize = 8;
+	f.facZsize = 8;
+	f.unitXsize = 2;
+	f.unitZsize = 3;
+	f.exitSide = 4;
+	f.exitFwd = 4;
+	const std::vector<ExitPoint> land = {{3, 0}, {-3, 0}};
+	const std::vector<RallyOrder> east = {Point(Kind::Move, 1500, 1000)};
+	const std::vector<RallyOrder> west = {Point(Kind::Move, 500, 1000)};
+	f.points = land;
+	std::vector<ExitOrder> out;
+	for (int32_t facing = 0; facing < 4; ++facing) {
+		f.facing = facing;
+		f.rally = east;
+		GroundExit(f, out);
+		KT1_CHECK(out[0].internal && out[0].order.x == 1024 && out[0].order.z == 1000);
+		f.rally = west;
+		GroundExit(f, out);
+		KT1_CHECK(out[0].internal && out[0].order.x == 976 && out[0].order.z == 1000);
+	}
+}
+
 KT1_CASE("RALLY-CORE-EXIT-F1", "F1: a player rally straight ahead gives no backward leg (FAF 3840 P1: side point, then the rally)") {
 	// south-facing T1 land factory at (1000, 1000), depth 8 squares = 64; side points (3, 0), (-3, 0); rally A = O + (D/2 + 2D) forward
 	GroundExitFacts f;

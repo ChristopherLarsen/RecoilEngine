@@ -2,6 +2,7 @@
 // KT1 rule Silo: missiles in flight, interceptors, redirection, defence shots and impacts, as spc_silo.lua has them.
 #pragma GCC optimize("fp-contract=off")
 
+#include "Game/KT1/Core/Defence/HoldFire.h"
 #include <algorithm>
 #include <cmath>
 
@@ -89,13 +90,13 @@ void Silo::PickAim(int32_t f) {
 
 void Silo::Damage(int32_t owner, int32_t ally, bool friendly, int32_t id, float damage) {
 	CUnit* u = Unit(id);
-	if (!(damage > 0) || u == nullptr || u->isDead || (!friendly && u->allyteam == ally)) return;
+	if (!(damage > 0) || u == nullptr || u->isDead || !SI::Hits(friendly, u->allyteam == ally)) return;
 	DamageArray d;
 	d.Set(u->armorType, damage);
 	u->DoDamage(d, ZeroVector, Unit(owner), -1, -1);   // KT1 lint: allow direct-write,number-label as Spring.AddUnitDamage; no weapon
 }
 
-// one band: a unit within the inner radius takes both zones (SPC-002 v3 R5); a strategic band bypasses the bubbles and hits allies too (08-003)
+// one band: a unit within the inner radius takes both zones (SPC-002 v3 R5); a strategic band bypasses the bubbles; allies only when the def is friendly (08-003, DS-000038)
 void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 	const Def& d = state.Of(w.def);
 	const SI::Zone& zone = b.inner ? d.inner : d.outer;
@@ -110,7 +111,7 @@ void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 		const float dd = SI::Dist(u->pos.x, u->pos.z, w.x, w.z) / MU;
 		if (!(dd > b.lo + SI::EPS) || !(dd <= b.hi + SI::EPS)) continue;
 		const float damage = b.area ? ShieldsApi::Shelter(blast, id, base) : base;
-		Damage(w.owner, w.ally, true, id, damage);
+		Damage(w.owner, w.ally, d.friendly, id, damage);   // DS-000038: the def's flag, not always
 	}
 	ShieldsApi::Nuclear(false);
 }
@@ -205,7 +206,7 @@ void Silo::Defend(int32_t f, int32_t unit, int32_t after) {
 	const CUnit* u = Unit(unit);
 	SI::SiloUnit& s = state.silos[unit];
 	const Def& d = state.Of(s.def);
-	if (u == nullptr || !u->CanUpdateWeapons()) return;
+	if (u == nullptr || !u->CanUpdateWeapons() || !Core::Defence::AutoIntercepts(u->fireState)) return;   // DS-000024
 	int32_t pick = 0, pickAt = 0;
 	for (const int32_t id : state.missiles) {
 		Missile& m = state.all[id];
@@ -372,7 +373,7 @@ void Silo::Missiles(int32_t f) {
 void Silo::Defences(int32_t f) {
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
 		const Def& a = state.Of(u->unitDef->id);
-		if (!a.abmRange || f < DefenceApi::AbmReady(u->id) || !u->CanUpdateWeapons()) continue;
+		if (!a.abmRange || f < DefenceApi::AbmReady(u->id) || !u->CanUpdateWeapons() || !Core::Defence::AutoIntercepts(u->fireState)) continue;
 		Missile* best = nullptr;
 		for (const int32_t id : state.missiles) {
 			Missile& m = state.all[id];

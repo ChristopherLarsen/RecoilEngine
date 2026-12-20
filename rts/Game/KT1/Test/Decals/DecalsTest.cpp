@@ -46,8 +46,9 @@ struct ScorchRig {
 		state.textures = {"mainscar_1", "mainscar_2"};
 	}
 	void Hit(int def, float x, float z, int step, float y = 10.0f, ScorchSource source = ScorchSource::Explosion,
-		bool criteria = false) {
+		bool criteria = false, bool onGroundUnit = false) {
 		Scorch e;
+		e.onGroundUnit = onGroundUnit;
 		e.weaponDef = def;
 		e.pos = {x, y, z};
 		e.source = source;
@@ -143,6 +144,22 @@ KT1_CASE("DEC-IMPACT-GATE", "the generic scorch is made by the draw near the las
 	none.state.tiers = {{20.0f, false, 100.0f, 0.0f}};     // no damage radius: none
 	none.Hit(0, 1000.0f, 1000.0f, 1);
 	KT1_CHECK_EQ(static_cast<int>(none.state.stats.created), 0);
+}
+
+KT1_CASE("DEC-IMPACT-GATE-PLAIN", "the gate sets the squared distance against the plain radius") {
+	ScorchRig rig;
+	rig.config.impact_draw = 0.0f;     // no draw: only distance makes a mark
+	rig.state.tiers = {{40.0f, false, 100.0f, 4.0f}};
+	for (int i = 0; i < 10; ++i) rig.Hit(0, 1000.0f + 24.0f * static_cast<float>(i), 1000.0f, i);     // 3 mu apart: 9 > 4, under 16
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 10);
+}
+
+KT1_CASE("DEC-DEATH-CUT", "a death scorch's cut-off is 300 to 600 map units") {
+	ScorchRig rig;
+	for (int i = 0; i < 20; ++i) rig.Hit(1, 200.0f + 150.0f * static_cast<float>(i), 1000.0f, i * 100);
+	KT1_CHECK(!rig.state.marks.empty());
+	for (const auto& m : rig.state.marks)
+		KT1_CHECK_MSG(m.cutoff >= 300.0f * 8.0f && m.cutoff <= 600.0f * 8.0f, std::to_string(m.cutoff));
 }
 
 // RND-006-D: an engine tread mark's cut-off and life by tier, [treads]
@@ -703,4 +720,14 @@ KT1_CASE("DEC-TERRAIN-GROUPS-HIST", "terrain groups in first-seen order and the 
 	KT1_CHECK(Near(thresholds[9], 1600.0f));     // distinct areas 100, 400, 900, 1600: slot 9 is the last of them
 	KT1_CHECK(Near(thresholds[static_cast<size_t>(std::clamp(-3, 0, 9))], thresholds[0]));
 	KT1_CHECK(Near(thresholds[static_cast<size_t>(std::clamp(99, 0, 9))], thresholds[9]));
+}
+
+KT1_CASE("DEC-SCORCH-STRUCTURE", "a high hit on a unit standing on land marks; the same height with no ground unit is an air burst") {
+	ScorchRig rig;
+	rig.Hit(0, 2000.0f, 1000.0f, 1, 100.0f);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 0);
+	rig.Hit(0, 2000.0f, 1000.0f, 1, 100.0f, ScorchSource::Explosion, false, true);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 1);
+	rig.Hit(0, 100.0f, 1000.0f, 1, 100.0f, ScorchSource::Explosion, false, true);     // water still drops it
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 1);
 }

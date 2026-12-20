@@ -3,6 +3,7 @@
 // MayWrite() first: in check mode nothing is written. The economy is spent only through EconomyApi.h.
 
 #include "BuildStepsSystem.h"
+#include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 
@@ -85,6 +86,61 @@ void EngineWorld::SetCapture(CB::UnitId unit, float progress) {
 void EngineWorld::Destroy(CB::UnitId unit) {
 	if (CUnit* u = Writable(unit))
 		u->ForcedKillUnit(nullptr, false, true, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write Writable asks MayWrite
+}
+
+namespace {
+bool Capturable(const CUnit& u) {   // as the walk's DefFacts.capturable and UnitFacts.noCapture
+	const auto it = u.unitDef->customParams.find("eco_capturable");
+	return u.unitDef->capturable && !(it != u.unitDef->customParams.end() && it->second == "0")
+		&& Doors::ParamOf(u, "eco_capturable", 1) != 0;
+}
+}
+
+// DS-000045 (PARITY:faf-re Sim::TransferUnit, Unit.lua OnCaptured): cargo that cannot be captured dies; the rest is the
+// captor's and leaves the old transport before its destroy, so ReleaseTransportees and the cargo death rule find none
+CB::HeldCargo EngineWorld::HoldCargo(CB::UnitId transport, int32_t team) {
+	CB::HeldCargo held;
+	CUnit* t = Writable(transport);   // KT1 lint: allow direct-write Writable asks MayWrite
+	if (t == nullptr) return held;
+	const std::vector<CUnit::TransportedUnit> aboard = t->transportedUnits;
+	for (const CUnit::TransportedUnit& c : aboard) {
+		if (c.unit == nullptr || c.unit->isDead) continue;
+		if (!Capturable(*c.unit)) { c.unit->KillUnit(nullptr, false, false); continue; }   // KT1 lint: allow direct-write MayWrite asked above
+		if (!t->DetachUnit(c.unit)) continue;                                               // KT1 lint: allow direct-write MayWrite asked above
+		c.unit->ChangeTeam(team, CUnit::ChangeCaptured);                                    // KT1 lint: allow direct-write MayWrite asked above
+		held.aboard.push_back(c.unit->id);
+		held.pieces.push_back(c.piece);
+	}
+	if (Carry* carry = Carry::Find()) {
+		auto& s = carry->state;
+		const auto it = s.stored.find(transport);
+		const std::vector<int32_t> list = it != s.stored.end() ? it->second : std::vector<int32_t>{};
+		for (const int32_t a : list) {
+			CUnit* u = unitHandler.GetUnit(a);
+			if (u == nullptr || u->isDead) continue;
+			if (!Capturable(*u)) { u->KillUnit(nullptr, false, false); continue; }   // KT1 lint: allow direct-write MayWrite asked above
+			u->ChangeTeam(team, CUnit::ChangeCaptured);                              // KT1 lint: allow direct-write MayWrite asked above
+			held.stored.push_back(a);
+		}
+		s.stored.erase(transport);   // re-keyed to the successor in BoardCargo; hidden and parked as they were
+	}
+	return held;
+}
+
+void EngineWorld::BoardCargo(CB::UnitId successor, const CB::HeldCargo& held) {
+	CUnit* t = Writable(successor);   // KT1 lint: allow direct-write Writable asks MayWrite
+	if (t == nullptr) return;
+	for (size_t i = 0; i < held.aboard.size(); ++i)
+		if (CUnit* c = unitHandler.GetUnit(held.aboard[i]); c != nullptr && !c->isDead)
+			t->AttachUnit(c, held.pieces[i]);   // KT1 lint: allow direct-write MayWrite asked above
+	Carry* carry = Carry::Find();
+	if (carry == nullptr) return;
+	for (const int32_t a : held.stored) {
+		const CUnit* u = unitHandler.GetUnit(a);
+		if (u == nullptr || u->isDead) continue;
+		carry->state.stored[successor].push_back(a);
+		carry->state.carrierOf[a] = successor;
+	}
 }
 
 bool EngineWorld::MayCreate(int32_t defID, int32_t team) {

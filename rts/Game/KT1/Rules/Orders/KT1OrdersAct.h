@@ -36,6 +36,7 @@ public:
 	void InCylinder(float x, float z, float radius, std::vector<Core::Orders::UnitId>& out) override;
 	bool Seen(int32_t ally, Core::Orders::UnitId enemy) override;
 	bool Blip(int32_t ally, Core::Orders::UnitId enemy) override;
+	int32_t TargetLane(Core::Orders::UnitId unit, Core::Orders::UnitId enemy) override;
 	Core::Orders::UnitId Building(Core::Orders::UnitId builder) override;
 	void Queue(Core::Orders::UnitId unit, int32_t max, std::vector<Core::Orders::OrderView>& out) override;
 	bool Feature(int32_t feature, float& x, float& z, float& radius) override;

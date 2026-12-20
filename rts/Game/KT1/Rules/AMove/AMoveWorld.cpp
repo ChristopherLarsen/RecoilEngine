@@ -30,6 +30,14 @@
 #include "Sim/Units/UnitHandler.h"
 #include "System/SpringHash.h"
 #include "System/TimeProfiler.h"
+#include "Game/KT1/Core/Orders/AutoReclaim.h"
+
+namespace {
+bool AutoReclaimableDef(const UnitDef& ud) {
+	const auto it = ud.customParams.find("eco_reclaimable");
+	return KT1::Core::Orders::AutoReclaimable(ud.reclaimable, it == ud.customParams.end() ? nullptr : it->second.c_str());
+}
+}
 
 namespace KT1::AMove {
 
@@ -199,7 +207,7 @@ void EnginePort::Wrecks(float x, float z, float radius, std::vector<CA::Wreck>& 
 	QuadFieldQuery units;
 	quadField.GetUnitsExact(units, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *units.units) {
-		if (u->allyteam == self->allyteam || u->IsNeutral() || Fakes::Is(u) || !u->unitDef->reclaimable) continue;
+		if (u->allyteam == self->allyteam || u->IsNeutral() || Fakes::Is(u) || !AutoReclaimableDef(*u->unitDef)) continue;   // DS-000041
 		if (!CO::StandsStill(u->speed.x, u->speed.z) || !(u->losStatus[self->allyteam] & LOS_INLOS)) continue;
 		if (u->isDead || (u->unitDef->canfly && u->IsInAir()) || !area.Contains(u->pos.x, u->pos.z)) continue;
 		if (u->midPos.SqDistance2D(float3(x, 0.0f, z)) > radius * radius) continue;

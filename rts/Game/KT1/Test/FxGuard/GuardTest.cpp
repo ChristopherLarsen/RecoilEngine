@@ -69,6 +69,20 @@ KT1_CASE("FXG-OVERLAY", "lowers and gives back the player's values") {
 	KT1_CHECK_EQ(f.set["KardashevTrackScale"], "1.5");
 }
 
+KT1_CASE("FXG-OVERLAY-PLAYER", "publishes the player's own value while it holds one, for once-per-match setup") {
+	Fake f;
+	f.set["KardashevDecalScale"] = "0.5";
+	Overlay o;
+	o.Apply(true, true, f.Io());
+	KT1_CHECK_EQ(f.set["KardashevDecalScale"], "0");
+	KT1_CHECK_EQ(f.set["KardashevDecalScalePlayer"], "0.5");
+	o.Apply(false, true, f.Io());   // the player's decal switch off: their own 0
+	KT1_CHECK_EQ(f.set["KardashevDecalScalePlayer"], "0");
+	o.Release(f.Io());
+	KT1_CHECK_EQ(f.set["KardashevDecalScale"], "0.5");
+	KT1_CHECK_EQ(f.set["KardashevDecalScalePlayer"], "");
+}
+
 KT1_CASE("FXG-LADDER", "steps down in order, once each, and puts back what the player kept") {
 	Fake f;
 	f.set = {{"Water", "4"}, {"Shadows", "1"}, {"ShadowMapSize", "8192"}};

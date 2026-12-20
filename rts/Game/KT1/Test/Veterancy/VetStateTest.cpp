@@ -169,6 +169,22 @@ KT1_CASE("VET-003-R1", "a kill is shared by damage dealt; allies and self do not
 	KT1_CHECK_EQ(Xp(h, 1), 25.0f);                                               // VET-001 R1: built share of the mass
 }
 
+KT1_CASE("VET-CRASH-SHARE", "DS-000021: an aircraft killed in flight pays by damage dealt, killing shot included, not all to the killer") {
+	Fixture f;
+	f.Add(1, TANK, 2); f.Add(2, TANK, 2); f.Add(9, HEAVY, 0);                     // victim, mass 400
+	VetUnitDamaged(f.state, {9, 0, 1, 2, 200, false}, f.world);
+	VetUnitDamaged(f.state, {9, 0, 2, 2, 100, false}, f.world);                  // the lethal hit
+	PayKill(f.state, f.cx, 9, 0, 2, 60.0f, f.world);
+	KT1_CHECK(std::fabs(Xp(f, 1) - 40.0f) < 1e-3f);
+	KT1_CHECK(std::fabs(Xp(f, 2) - 20.0f) < 1e-3f);
+	VetUnitDestroyed(f.state, f.cx, {9, HEAVY, 0, NONE, NONE}, 20, f.world);     // crash contact: no attacker, no second pay
+	KT1_CHECK(std::fabs(Xp(f, 1) - 40.0f) < 1e-3f);
+	Fixture g;                                                                    // control: a lone killer takes it all
+	g.Add(2, TANK, 2); g.Add(9, HEAVY, 0);
+	PayKill(g.state, g.cx, 9, 0, 2, 60.0f, g.world);
+	KT1_CHECK(std::fabs(Xp(g, 2) - 60.0f) < 1e-3f);
+}
+
 KT1_CASE("VET-SHARE-DYING", "a dead attacker awaiting removal no longer takes a redistributed share") {
 	Fixture f;
 	f.config.lost_share = "redistribute";

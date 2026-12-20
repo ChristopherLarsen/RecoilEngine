@@ -13,6 +13,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -154,6 +155,8 @@ struct FerryRoute {                  // ferries[t]
 	bool active = false;
 	UnitId marker = NO_UNIT;
 	float ex = 0, ey = 0, ez = 0;    // the route's end
+	std::vector<float> via;          // x, y, z of each route point before the end, in order: flown out, and back reversed
+	                                 // (PARITY: faf-re CUnitFerryTask moves through every point and returns the same way)
 	std::vector<FerryArrival> arrived;   // ascending unit id
 	std::vector<UnitId> waiting;     // in arrival order
 	std::vector<UnitId> trip;        // the units taken on the way out
@@ -272,6 +275,13 @@ public:
 
 	std::vector<Failure> failures;   // dev instrument, never compared
 };
+
+// PARITY: what an upgraded structure takes from the one it replaces; nullopt: the old unit is not tracked
+inline std::optional<FireState> CarriedFireState(const State& s, UnitId old) {
+	const DenseIndex::Slot slot = s.SlotOf(old);
+	if (slot == DenseIndex::NONE) return std::nullopt;
+	return static_cast<FireState>(s.fireState[slot]);
+}
 
 } // namespace KT1::Core::Orders
 

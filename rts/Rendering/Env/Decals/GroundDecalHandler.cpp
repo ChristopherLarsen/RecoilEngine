@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <cmath>
 
 #include "Game/CameraHandler.h"
@@ -33,7 +34,9 @@
 #include "Rendering/SupComFogMask.h"
 #include "Rendering/Env/Decals/SupComDecalCut.h"
 #include "Game/KT1/Draw/Decals/StructurePlate.h" // KT1 hook: structure pads
+#include "Game/KT1/Core/TerrainTypes/SeabedTreads.h" // KT1 hook: no treads on the seabed
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: explosion scars stay in the scorch range
+#include "Game/KT1/Core/TerrainTypes/TreadSplats.h" // KT1 hook: tread splats
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Textures/ColorMap.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -1321,6 +1324,32 @@ static inline bool CanReceiveTracks(const float3& pos)
 	return mapInfo->terrainTypes[typeNum].receiveTracks;
 }
 
+// KT1 hook (tread-splats): the original's per-def splat values, from unit def customParams, parsed once per def
+namespace {
+struct KT1TreadSplatDef { bool on = false; int intervalFrames = 3; float sizeX = 0.0f, sizeZ = 0.0f, offsetZ = 0.0f; };
+float KT1Param(const UnitDef* d, const char* key, float dflt) {
+	const auto it = d->customParams.find(key);
+	return (it == d->customParams.end()) ? dflt : static_cast<float>(std::atof(it->second.c_str()));
+}
+const KT1TreadSplatDef& KT1TreadSplatDefOf(const UnitDef* d) {
+	static std::vector<KT1TreadSplatDef> cache;
+	static std::vector<bool> parsed;
+	const auto id = static_cast<size_t>(std::max(d->id, 0));
+	if (id >= cache.size()) { cache.resize(id + 1); parsed.resize(id + 1, false); }
+	if (!parsed[id]) {
+		parsed[id] = true;
+		KT1TreadSplatDef& s = cache[id];
+		const float interval = KT1Param(d, "tread_interval", -1.0f);
+		s.sizeX = KT1Param(d, "tread_size_x", 0.0f) * 8.0f; // map units to elmos
+		s.sizeZ = KT1Param(d, "tread_size_z", 0.0f) * 8.0f;
+		s.offsetZ = KT1Param(d, "tread_offset_z", 0.0f) * 8.0f;
+		s.on = interval >= 0.0f && s.sizeX > 0.0f && s.sizeZ > 0.0f;
+		if (s.on) s.intervalFrames = KT1::Core::TerrainTypes::SplatIntervalFrames(interval, GAME_SPEED);
+	}
+	return cache[id];
+}
+} // namespace
+
 void CGroundDecalHandler::AddTrack(const CUnit* unit, const float3& newPos, bool forceEval)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1349,9 +1378,64 @@ void CGroundDecalHandler::AddTrack(const CUnit* unit, const float3& newPos, bool
 
 	auto& mm = unitMinMaxHeights[unit->id];
 
-	if (!CanReceiveTracks(decalPos) || (unit->IsInWater() && !unit->IsOnGround())) {
+	if (!CanReceiveTracks(decalPos) || (unit->IsInWater() && !unit->IsOnGround())
+	|| !KT1::Core::TerrainTypes::TreadsOnGround(CGround::GetHeightReal(decalPos.x, decalPos.z, false))) { // KT1 hook: tread-seabed, none under water as the original
 		decalOwners.erase(unit); // restart with new decal next time
 		mm = {};
+		return;
+	}
+
+	// KT1 hook (tread-splats): a unit def with customParams tread_interval (seconds), tread_size_x, tread_size_z (map units) and
+	// optionally tread_offset_z lays the original's separate oriented splats instead of a strip; others keep the strip
+	if (const KT1TreadSplatDef& sd = KT1TreadSplatDefOf(unitDef); sd.on) {
+		const int frame = std::max(gs->frameNum, 0);
+		int& last = treadSplatLast.try_emplace(unit->id, -1).first->second;
+		if (unit->speed.SqLength2D() < 0.0001f || !KT1::Core::TerrainTypes::SplatDue(last, frame, sd.intervalFrames))
+			return;
+		last = frame;
+
+		const float3 c = newPos + unit->frontdir * sd.offsetZ;
+		const float2 f = float2(unit->frontdir.x, unit->frontdir.z).SafeNormalize();
+		const float2 r = float2(unit->rightdir.x, unit->rightdir.z).SafeNormalize();
+		KT1::Core::TerrainTypes::SplatV2 q[4];
+		KT1::Core::TerrainTypes::SplatCorners({c.x, c.z}, {f.x, f.y}, {r.x, r.y}, sd.sizeX, sd.sizeZ, q);
+
+		const auto& mainName = FileSystem::GetBasename(StringToLower(decalDef.trackDecalTypeName));
+		const auto  normName = GetExtraTextureName(mainName);
+		const float fr = static_cast<float>(frame);
+		const float h = CGround::GetHeightReal(c.x, c.z, false);
+		auto& splat = decals.emplace_back(GroundDecal{
+			.refHeight = 0.0f,
+			.minHeight = 0.0f,
+			.maxHeight = 0.0f,
+			.forceHeightMode = 0.0f,
+			.posTL = float2(q[0].x, q[0].z),
+			.posTR = float2(q[1].x, q[1].z),
+			.posBR = float2(q[2].x, q[2].z),
+			.posBL = float2(q[3].x, q[3].z),
+			.texMainOffsets = static_cast<float4>(atlasTex->GetTexture(mainName, "%FB_MAIN%")),
+			.texNormOffsets = static_cast<float4>(atlasTex->GetTexture(normName, "%FB_NORM%")),
+			.alpha = 1.0f,
+			.alphaFalloff = 1.0f / trackLifeTime,
+			.glow = 0.0f,
+			.glowFalloff = 0.0f,
+			.rot = 0.0f,
+			.height = std::max(25.0f, std::fabs(CGround::GetHeightReal(q[0].x, q[0].z, false) - h) + 25.0f),
+			.dotElimExp = 0.0f,
+			.cmAlphaMult = 1.0f,
+			.createFrameMin = fr,
+			.createFrameMax = fr,
+			.uvWrapDistance = sd.sizeZ,
+			.uvTraveledDistance = 0.0f,
+			.forcedNormal = float3{unit->updir},
+			.visMult = 1.0f,
+			.info = GroundDecal::TypeID{.type = static_cast<uint8_t>(GroundDecal::Type::DECAL_TRACK), .id = GetNextId() },
+			.tintColor = SColor{0.5f, 0.5f, 0.5f, 0.5f},
+			.glowColorMap = { SColor{0.0f, 0.0f, 0.0f, 0.0f}, SColor{0.0f, 0.0f, 0.0f, 0.0f} }
+		});
+		if (const float kt1Cut = SupComDecalCut::Of(SupComDecalCut::trackCut, unitDef->id); kt1Cut > 0.0f) splat.userDefined[0] = float4(0.0f, kt1Cut, 1.0f, 0.0f); // KT1 hook: RND-006 R4 tread cut-off by zoom
+		idToPos[splat.info.id] = decals.size() - 1;
+		decalsUpdateList.EmplaceBackUpdate();
 		return;
 	}
 
@@ -1815,6 +1899,7 @@ void CGroundDecalHandler::RenderUnitCreated(const CUnit* unit, int cloaked) { Ad
 void CGroundDecalHandler::RenderUnitDestroyed(const CUnit* unit) {
 	if (auto it = unitMinMaxHeights.find(unit->id); it != unitMinMaxHeights.end())
 		unitMinMaxHeights.erase(it);
+	treadSplatLast.erase(unit->id); // KT1 hook (tread-splats)
 
 	RemoveSolidObject(unit, nullptr);
 }

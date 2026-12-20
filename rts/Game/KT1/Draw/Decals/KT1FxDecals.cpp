@@ -171,6 +171,10 @@ void System::PlaceTerrain() {
 	if (biome.empty()) in.biome = 1;
 	float scale = 1.0f;
 	if (!Engine::ConfigNumber(config.scorch.setting, scale)) Engine::ConfigNumber(config.scorch.setting_alias, scale);
+	// laid once per match: a slow start has the frame rate guard hold the scale at 0, so take the player's own
+	// value it publishes while it holds (FxGuard Overlay, PLAYER_SUFFIX); no wait, no pop-in
+	float player = -1.0f;
+	if (Engine::ConfigNumber(config.scorch.setting + "Player", player) && player >= 0.0f) scale = player;
 	in.scale = scale;
 	const std::vector<std::string> known = Engine::KnownTextures();
 	in.known = &known;
@@ -240,8 +244,8 @@ void System::PlaceTerrain() {
 		}
 	}
 	if (dressing.missing) LOG_L(L_WARNING, "[KT1] FxDecals: a decal kind has no texture: terrain decals are off");
-	LOG("[KT1] FxDecals: terrain decals %u of %u on %s", dressing.created, dressing.wanted,
-		biome.empty() ? BIOMES[0] : biome.c_str());
+	LOG("[KT1] FxDecals: terrain decals %u of %u on %s (scale %.2f)", dressing.created, dressing.wanted,
+		biome.empty() ? BIOMES[0] : biome.c_str(), in.scale);
 }
 
 void System::ReadTextures() {

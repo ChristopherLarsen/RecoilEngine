@@ -69,6 +69,9 @@ struct FakeWorld : TimedWorld {
 		(void)a;
 	}
 	void DamageUnit(int32_t u, float d, int32_t a) override { damaged.push_back({u, d, a}); }
+	struct FeatHit { float x, z, r, damage; int32_t attacker; };
+	std::vector<FeatHit> featureHits;
+	void DamageFeaturesInCylinder(float x, float z, float r, float d, int32_t a) override { featureHits.push_back({x, z, r, d, a}); }
 	bool DamageActive() override { return damageLive; }
 	float ArmourMult(int32_t def, const char* type) override {
 		armourTypes.push_back(type != nullptr ? type : "");
@@ -307,4 +310,22 @@ KT1_CASE("TMR-FOOTFALL-SAVE", "a save keeps the footfallers list only: the last 
 	KT1_CHECK(g.world.damaged.empty());
 	g.MoveTo(1, 15, step2);                  // a full step from the seed: the (first, side -) foot lands
 	KT1_CHECK_EQ(Hits(g.world, 2), 1);
+}
+
+KT1_CASE("TMR-FOOTFALL-WRECKS", "each footfall also damages features (wrecks) at the foot with the full amount and the walker as attacker, the original DamageArea hitting props; none while stationary or with Damage off") {
+	Fixture f;
+	FakeUnit w = At(0, 0, 0, WALKER); w.vel[0] = 1;
+	f.Add(1, w);
+	int32_t step = 0;
+	f.Run(step);
+	f.MoveTo(1, 5, step);
+	KT1_CHECK(f.world.featureHits.empty());
+	f.MoveTo(1, 10, step);
+	KT1_CHECK_EQ(static_cast<int>(f.world.featureHits.size()), 1);
+	const FakeWorld::FeatHit& h = f.world.featureHits[0];
+	KT1_CHECK(std::fabs(h.x - 10.0f) < 1e-4f && std::fabs(h.z + 6.0f) < 1e-4f);   // the foot beside the body
+	KT1_CHECK(std::fabs(h.r - 10.0f) < 1e-6f && std::fabs(h.damage - 100.0f) < 1e-6f && h.attacker == 1);
+	f.world.damageLive = false;
+	f.MoveTo(1, 20, step);
+	KT1_CHECK_EQ(static_cast<int>(f.world.featureHits.size()), 1);
 }

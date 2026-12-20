@@ -33,7 +33,10 @@ void EraseBy(std::vector<ByAttacker>& list, int32_t attacker) {
 }
 
 // Lua Enemy(ally, u): ally ~= nil and ally ~= Spring.GetUnitAllyTeam(u)
-bool Enemy(int32_t ally, int32_t unit, ShieldWorld& world) { return ally != NONE && ally != world.AllyTeam(unit); }
+// EVERY_ARMY is the Lua's -1: not nil and equal to no ally team, so every bubble meets it (DS-000012)
+bool Enemy(int32_t ally, int32_t unit, ShieldWorld& world) {
+	return ally == EVERY_ARMY || (ally != NONE && ally != world.AllyTeam(unit));
+}
 
 // GetUnitPosition(u, true): the mid point when given, else the base
 bool MidOrBase(ShieldWorld& world, int32_t unit, float (&p)[3]) {
@@ -91,7 +94,7 @@ void ShieldState::UnitCreated(int32_t unit, int32_t unitDef, bool building) {
 	s.health = defs[unitDef].max;
 	if (building || defs[unitDef].byUpgrade) {
 		s.up = false;
-		s.reason = Reason::Off;
+		s.reason = Reason::Building;
 		s.wantOn = true;
 	}
 	auto at = std::lower_bound(shields.begin(), shields.end(), unit, [](const Shield& a, int32_t u) { return a.unit < u; });
@@ -247,7 +250,7 @@ void Spill(ShieldState& state, Shield& b, float amount, const std::string& dtype
 		const ByAttacker* db = FindBy(o.directBy, attacker);
 		if (db != nullptr && db->step == step) continue;   // R6
 		const ShieldDef& od = state.defs[o.def];
-		const float take = frac * amount * Mult(od, dtype, world);
+		const float take = frac * amount * Mult(od, SPILL_DTYPE, world);   // DS-000040
 		o.health = o.health - take;
 		ByAttacker& sp = SetBy(o.spillBy, attacker, step);
 		sp.take = take + (sp.step == step ? sp.take : 0);
@@ -454,7 +457,7 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 	}
 	if (!s.up && s.wantOn && !s.shortage) {
 		s.wantOn = false;
-		s.upAt = std::max(s.upAt, f + state.Steps(d.drainRecharge));   // R2, R4, R7
+		s.upAt = std::max(s.upAt, f + (FirstRaise(s.reason) ? 0 : state.Steps(d.drainRecharge)));   // R2, R4, R7; DS-000053
 	}
 	if (!s.up && s.upAt != NONE && f >= s.upAt && !s.shortage) {
 		s.up = true;

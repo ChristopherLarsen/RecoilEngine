@@ -57,6 +57,10 @@ struct SettingsIo {
 	std::function<void(const std::string&)> command;
 };
 
+// While a setting is held, its player's own value is published under the key plus this suffix (cleared on
+// release), for what is set up once per match and must not take the guard's temporary value (FxDecals terrain).
+constexpr const char* PLAYER_SUFFIX = "Player";
+
 // the older effect settings lowered in the session overlay, and given back
 class Overlay {
 public:

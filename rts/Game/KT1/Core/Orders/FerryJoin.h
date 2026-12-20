@@ -56,17 +56,20 @@ inline void JoinRoute(FerryRoute& dst, const FerryRoute& src) {
 	r.ex = src.ex;
 	r.ey = src.ey;
 	r.ez = src.ez;
+	r.via = src.via;
 	r.riders = src.riders;
 	dst = std::move(r);
 }
 
 // 13-031: one beacon has one destination. Editing it preserves each transport's own trip and arrival order.
-inline void SetFerryDestination(State& state, UnitId marker, float x, float y, float z) {
+// extend: a further ferry order: the old end becomes a route point (UI-GAP-024 v3 R5)
+inline void SetFerryDestination(State& state, UnitId marker, float x, float y, float z, bool extend = false) {
 	for (const UnitId t : state.ferryUnits.Ids()) {
 		const auto slot = state.SlotOf(t);
 		if (slot == DenseIndex::NONE) continue;
 		FerryRoute& r = state.ferry[slot];
 		if (!r.active || r.marker != marker) continue;
+		if (extend) r.via.insert(r.via.end(), {r.ex, r.ey, r.ez});
 		r.ex = x;
 		r.ey = y;
 		r.ez = z;

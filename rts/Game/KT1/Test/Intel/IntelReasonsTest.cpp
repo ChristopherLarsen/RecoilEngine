@@ -30,3 +30,14 @@ KT1_CASE("INTEL-WHY", "12-055 a stunned unit loses its switched sensors, keeps i
 	KT1_CHECK(Works(true, Collect(false, false, false, false)));   // all clear
 	KT1_CHECK_EQ(int(Shown(WHY_NONE)), int(WHY_NONE));
 }
+
+KT1_CASE("INTEL-STORED-CARGO", "DS-000013: an aircraft in carrier storage loses radar, sonar and omni, keeps vision, and gets them back on release") {
+	const uint8_t stored = uint8_t(Collect(false, false, false, false) | Stored(true));
+	KT1_CHECK_EQ(int(stored), int(WHY_CARGO));
+	KT1_CHECK(!Works(true, stored));                       // radar, sonar, omni
+	KT1_CHECK(Works(false, stored));                       // vision, water vision
+	KT1_CHECK(!Available(true, stored, true, false, true));
+	KT1_CHECK(Available(false, stored, true, false, true));
+	KT1_CHECK(Works(true, Collect(false, false, false, false) | Stored(false)));   // released
+	KT1_CHECK_EQ(int(Shown(Collect(false, false, true, false) | Stored(true))), int(WHY_STUN));
+}
