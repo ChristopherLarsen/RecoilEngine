@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
 #include "Game/KT1/UI/HudHost/Handler.h"
 #include "GuiHandler.h"
@@ -745,7 +746,15 @@ void CGuiHandler::GiveCommand(const Command& cmd, bool fromUser)
 
 void CGuiHandler::GiveCommandsNow() {
 	RECOIL_DETAILED_TRACY_ZONE;
-	for (const auto& [cmd, fromUser] : commandsToGive) {
+	for (const auto& [rawCmd, fromUser] : commandsToGive) {
+		Command cmd = rawCmd;
+		// KT1 parity: a ground click past the playable edge lands 1 elmo inside it (the original clamps; MapTerrain refuses)
+		if (fromUser && cmd.GetNumParams() >= 3 && KT1::Core::TerrainTypes::IsGroundOrder(cmd.GetID())) {
+			float x = cmd.GetParam(0), z = cmd.GetParam(2);
+			KT1::Core::TerrainTypes::PathBounds().ClampClick(x, z);
+			cmd.SetParam(0, x);
+			cmd.SetParam(2, z);
+		}
 		if (eventHandler.CommandNotify(cmd))
 			continue;
 
