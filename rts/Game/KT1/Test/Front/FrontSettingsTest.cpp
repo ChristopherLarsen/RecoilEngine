@@ -356,3 +356,13 @@ KT1_CASE("OPTIONS-STEPS", "the volume sliders step by 1 and shadow resolution ru
 	const auto res = ShadowResolutions();
 	KT1_CHECK(res.size() == 7 && res.front() == 512 && res.back() == 2048 && res[2] == SHADOW_RES_DEFAULT);
 }
+
+KT1_CASE("OPTIONS-HUD-VIDEO", "the in-game options dialog gets the Video tab once, and every video row but the display's") {
+	using Tabs = std::vector<std::string>;
+	KT1_CHECK(TabsWithVideo({"Gameplay", "Interface", "Accessibility", "Camera", "Sound"}) == Tabs({"Gameplay", "Interface", "Accessibility", "Camera", "Video", "Sound"}));
+	KT1_CHECK(TabsWithVideo({"Gameplay", "Accessibility", "Sound"}) == Tabs({"Gameplay", "Accessibility", "Video", "Sound"}));
+	KT1_CHECK(TabsWithVideo({"Gameplay"}) == Tabs({"Gameplay", "Video"}));
+	KT1_CHECK(TabsWithVideo({"Video", "Sound"}) == Tabs({"Video", "Sound"}));
+	for (const char* id: {"v_display", "v_monitor", "v_res", "v_refresh"}) KT1_CHECK(!HudVideoRow(id));
+	for (const char* id: {"v_preset", "v_shadows", "v_shadowres", "v_aa", "v_lod", "v_texture", "fx_bloom"}) KT1_CHECK(HudVideoRow(id));
+}

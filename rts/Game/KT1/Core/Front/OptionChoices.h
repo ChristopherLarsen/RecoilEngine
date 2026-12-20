@@ -5,8 +5,10 @@
 #ifndef KT1_CORE_FRONT_OPTION_CHOICES_H
 #define KT1_CORE_FRONT_OPTION_CHOICES_H
 
+#include <algorithm>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace KT1::Core::Front {
@@ -49,6 +51,20 @@ inline std::vector<int> ShadowResolutions() {
 	std::vector<int> out;
 	for (int s = SHADOW_RES_FROM; s <= SHADOW_RES_TO; s += SHADOW_RES_STEP) out.push_back(s);
 	return out;
+}
+
+// PARITY: the in-game options dialog has the Video tab. The display rows (mode, monitor, resolution, refresh) stay on the game
+// menu's Options page, which keeps or reverts a display change; every other video row is in the HUD dialog too.
+inline bool HudVideoRow(std::string_view id) {
+	return id != "v_display" && id != "v_monitor" && id != "v_res" && id != "v_refresh";
+}
+// the Video tab after Camera, else after Accessibility, else last; once
+inline std::vector<std::string> TabsWithVideo(std::vector<std::string> tabs) {
+	if (std::find(tabs.begin(), tabs.end(), "Video") != tabs.end()) return tabs;
+	auto at = std::find(tabs.begin(), tabs.end(), "Camera");
+	if (at == tabs.end()) at = std::find(tabs.begin(), tabs.end(), "Accessibility");
+	tabs.insert(at == tabs.end() ? tabs.end() : at + 1, "Video");
+	return tabs;
 }
 
 } // namespace KT1::Core::Front
