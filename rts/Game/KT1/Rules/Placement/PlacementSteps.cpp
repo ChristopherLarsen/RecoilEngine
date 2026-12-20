@@ -267,6 +267,8 @@ bool PlacementRule::ReclaimProps(int def, const P::Rect& site, int builder) {
 		if (id == keep) continue;
 		const CFeature* f = featureHandler.GetFeature(id);
 		if (f == nullptr || b == nullptr || !b->unitDef->canReclaim || !Reclaimable(*f)) continue;
+		const auto tree = f->def->customParams.find("is_tree");
+		if (!P::ReclaimBeforeBuild(tree != f->def->customParams.end() && tree->second == "1")) continue;   // cleared below, no yield
 		const std::string key = "reclaim:" + std::to_string(id) + ":";
 		const auto it = placementState.waiting.find(builder);
 		const int tries = (it != placementState.waiting.end() && it->second.compare(0, key.size(), key) == 0)

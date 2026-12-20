@@ -9,6 +9,7 @@
 #include "Game/KT1/Test/KT1Test.h"
 #include "Game/KT1/Rules/Common/DepositRows.h"
 
+#include <cmath>
 #include <limits>
 #include <string>
 
@@ -107,6 +108,58 @@ std::string Fmt(const std::vector<Planned>& plan) {
 	std::string s;
 	for (const Planned& p: plan) s += std::to_string(p.id) + "->(" + std::to_string(static_cast<int>(p.x)) + "," + std::to_string(static_cast<int>(p.z)) + ") ";
 	return s;
+}
+
+KT1_CASE("PLACE-AUDIT-DEPTH", "audit-placement-rules: no global minimum water depth; water and sub use the kind's own MinWaterDepth") {
+	PlacementConfig c;
+	c.min_surface_depth = 2;                // ignored now
+	c.min_sub_depth = 6;
+	DefFacts d;
+	d.buildOn = "water surface,sub";
+	d.floatOnWater = true;
+	Kind k = MakeKind(d, c);
+	KT1_CHECK_EQ(k.surfaceDepth, 0.0f);
+	SiteValues v = MakeSiteValues(c, 1024, 1024);
+	auto shallow = [](float, float) { return -1.0f; };
+	auto dry = [](float, float) { return 1.0f; };
+	auto none = [](float, float) { return false; };
+	auto no = [](DepositKind, float, float, float, float, bool) { return false; };
+	float bx = 0, bz = 0;
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, shallow, none, no, bx, bz) == Reason::NONE);   // was refused under 16 elmos
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, dry, none, no, bx, bz) == Reason::WRONG_TERRAIN);
+	DefFacts sub;
+	sub.buildOn = "sub";
+	sub.waterDepth = "3";                   // its own minimum, 24 elmos, for the sub layer too
+	k = MakeKind(sub, c);
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, [](float, float) { return -30.0f; }, none, no, bx, bz) == Reason::NONE);
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, [](float, float) { return -20.0f; }, none, no, bx, bz) == Reason::WRONG_TERRAIN);
+}
+
+KT1_CASE("PLACE-AUDIT-SKIRT", "audit-placement-rules: the slope ring and the deposit refusal both cover the skirt, not just the footprint") {
+	Kind k;
+	k.structure = true;
+	k.layers.land = true;
+	k.variation = 8;
+	k.skirtX = k.skirtZ = 64;               // a 2 by 2 footprint (16 elmos) in a 64-elmo skirt
+	SiteValues v;
+	v.mapX = v.mapZ = 1024;
+	auto none = [](float, float) { return false; };
+	auto no = [](DepositKind, float, float, float, float, bool) { return false; };
+	float bx = 0, bz = 0;
+	// a bump 24 elmos from the centre: outside the footprint, inside the skirt's ring
+	auto lip = [](float x, float z) { return (std::fabs(x - 200) > 36 && std::fabs(x - 200) < 44 && std::fabs(z - 200) < 44) ? 30.0f : 10.0f; };
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, lip, none, no, bx, bz) == Reason::TOO_STEEP);
+	// a deposit 24 elmos off the centre: under the skirt only
+	auto under = [](DepositKind, float x, float, float hx, float, bool) { return std::fabs(x + 24 - 200) <= hx; };
+	KT1_CHECK(CheckSite(k, 200, 200, 0, true, v, [](float, float) { return 10.0f; }, none, under, bx, bz) == Reason::ON_DEPOSIT);
+	Kind bare = k;
+	bare.skirtX = bare.skirtZ = 0;           // no skirt: the footprint alone, 8 elmos half, misses it
+	KT1_CHECK(CheckSite(bare, 200, 200, 0, true, v, [](float, float) { return 10.0f; }, none, under, bx, bz) == Reason::NONE);
+}
+
+KT1_CASE("PLACE-AUDIT-TREES", "audit-placement-rules: trees are not reclaimed before a build; they are destroyed at start with no yield") {
+	KT1_CHECK(!ReclaimBeforeBuild(true));
+	KT1_CHECK(ReclaimBeforeBuild(false));
 }
 
 } // namespace
@@ -343,14 +396,14 @@ KT1_CASE("BLD-002-TERRAIN", "wrong terrain before too steep; one-stride footprin
 }
 
 KT1_CASE("WATER-1-G2-DEPTH", "a kind's own water depth (customParams.min_water_depth, map units) replaces min_surface_depth: 1.5 naval, 1 AA") {
-	PlacementConfig c;                      // min_surface_depth 2 map units = 16 elmos
+	PlacementConfig c;
 	DefFacts nav;
 	nav.buildOn = "water surface";
 	nav.floatOnWater = true;
 	nav.minWaterDepth = 12;
 	nav.waterDepth = "1.5";
 	Kind k = MakeKind(nav, c);
-	KT1_CHECK_EQ(k.surfaceDepth, 12.0f);    // was 16: the placeholder won over the def's 12
+	KT1_CHECK_EQ(k.surfaceDepth, 12.0f);
 	KT1_CHECK(TestTerrain(k.layers, [](float, float) { return -13.0f; }, Site(100, 100), 8, k.surfaceDepth, k.variation, false, 0) == Terrain::OK);
 	KT1_CHECK(TestTerrain(k.layers, [](float, float) { return -11.0f; }, Site(100, 100), 8, k.surfaceDepth, k.variation, false, 0) == Terrain::WRONG_TERRAIN);
 	DefFacts aa;
@@ -440,13 +493,13 @@ KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list,
 }
 
 KT1_CASE("BLD-002-KINDS", "a kind's layers from build_on (seabed is the sea floor), else the engine's flags; variation and surface depth") {
-	PlacementConfig c;                      // min_surface_depth 2, default_ground_variation 4 (map units)
+	PlacementConfig c;                      // default_ground_variation 4 (map units)
 	DefFacts d;
 	d.buildOn = "land,seabed";
 	Kind k = MakeKind(d, c);
 	KT1_CHECK(k.structure && k.layers.land && k.layers.seaFloor && !k.layers.water);
 	KT1_CHECK_EQ(k.variation, 32.0f);       // the default, 4 map units
-	KT1_CHECK_EQ(k.surfaceDepth, 16.0f);
+	KT1_CHECK_EQ(k.surfaceDepth, 0.0f);     // no global minimum (audit-placement-rules)
 	d.buildOn.clear();
 	d.floatOnWater = true;
 	d.minWaterDepth = 33;                   // a naval factory, deeper than 2 map units
