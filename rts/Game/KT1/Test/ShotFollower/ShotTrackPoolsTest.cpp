@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "Game/KT1/Core/DrawHost/UnitSphere.h"
+#include "Game/KT1/Draw/ShotFollower/ShotTrackParts.h"
 
 using namespace KT1::ShotFollower;
 using namespace KT1::Test::ShotTrackFixture;

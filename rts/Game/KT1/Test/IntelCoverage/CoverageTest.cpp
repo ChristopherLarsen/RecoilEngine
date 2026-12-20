@@ -287,6 +287,7 @@ KT1_CASE("INTCOV-STATE", "contact counts over armies, and a save that reads back
 	KT1_CHECK(t.reactOff == s.reactOff && t.reactUntil == s.reactUntil && t.defs[2].react == 3.0f);
 	t.UnitGone(3);
 	KT1_CHECK(t.ArmyOf(0).Of(3) == Seen::Nothing);
+}
 
 KT1_CASE("INTEL-DS35-DEATH-SIGHT", "DS-000035: a killed unit keeps only its sight until removal; one killed while being built keeps none") {
 	Source s;
@@ -307,5 +308,4 @@ KT1_CASE("INTEL-DS35-DEATH-SIGHT", "DS-000035: a killed unit keeps only its sigh
 	Source blind;
 	blind.Resize(RADAR, 900);
 	KT1_CHECK(!HoldsDeathSight(false, blind));
-}
 }

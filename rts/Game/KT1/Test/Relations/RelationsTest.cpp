@@ -251,5 +251,5 @@ KT1_CASE("RELATIONS-DS64-HANDOVER-ORDERS", "a defeated ally holding a handed-ove
 	KT1_CHECK(ClientMayOrder(true, false, true));     // defeated, controls the disconnected ally's army
 	KT1_CHECK(!ClientMayOrder(true, false, false));   // lobby spectator, or defeated with nothing handed over
 	KT1_CHECK(ClientMayOrder(true, true, false));     // god mode
-	KT1_CHECK(TakesOver(1, 0, true, true, false));    // the defeated connected ally is a valid taker
+	KT1_CHECK(State::TakesOver(1, 0, true, true, false));    // the defeated connected ally is a valid taker
 }

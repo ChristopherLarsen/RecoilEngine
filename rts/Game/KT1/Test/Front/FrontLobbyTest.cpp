@@ -308,6 +308,10 @@ KT1_CASE("FRONT-ROOM-OBSERVERS-NOCAP", "OBS-05: a room takes any number of obser
 KT1_CASE("FRONT-LOBBY-SEAT-MOVES", "OBS-06: the host moves a player to the observers; an observer takes a free seat") {
 	Table t;
 	auto& host = t.Add("Host");
+	const auto player = [&host](const std::string& name) -> const RoomPlayer* {
+		for (const auto& p: host.Now()->players) if (p.name == name) return &p;
+		return nullptr;
+	};
 	auto& guest = t.Add("Guest");
 	auto& watcher = t.Add("Watcher");
 	host.Host("Small 0.0.1", {}, 9000, false);
@@ -318,14 +322,14 @@ KT1_CASE("FRONT-LOBBY-SEAT-MOVES", "OBS-06: the host moves a player to the obser
 	watcher.Send("seat");                                   // both seats taken: refused
 	guest.Send("observe", V("name", "Host"));               // only the host moves others
 	t.Run(1);
-	KT1_CHECK(host.Now()->players.size() == 2 && host.Now()->Observes("Watcher") && host.Now()->Find("Host") != nullptr);
+	KT1_CHECK(host.Now()->players.size() == 2 && host.Now()->Observes("Watcher") && player("Host") != nullptr);
 	host.Send("observe", V("name", "Guest"));
 	t.Run(1);
-	KT1_CHECK(host.Now()->Find("Guest") == nullptr && host.Now()->Observes("Guest") && guest.Now()->Observes("Guest"));
+	KT1_CHECK(player("Guest") == nullptr && host.Now()->Observes("Guest") && guest.Now()->Observes("Guest"));
 	guest.Send("ready", V("value", true));                  // now an observer's command
 	watcher.Send("seat");
 	t.Run(1);
-	const auto* seated = host.Now()->Find("Watcher");
+	const auto* seated = player("Watcher");
 	KT1_CHECK(seated != nullptr && !host.Now()->Observes("Watcher") && seated->faction == "Grey" && seated->colour == 2 && !seated->ready);
 	KT1_CHECK(host.Chat().back().text == "lobby.now_player");
 	watcher.Send("observe");                                // a player steps out on their own
