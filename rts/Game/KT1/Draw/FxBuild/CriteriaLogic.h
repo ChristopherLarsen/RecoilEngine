@@ -144,6 +144,7 @@ struct DeathRec {
 	bool structure = false;
 	bool smokes = false;                     // no death animation of its own
 	int32_t parts = 0;
+	int32_t xsize = 0, zsize = 0;           // footprint in engine squares (1 square = 1 U)
 };
 
 enum class PlumeKind : uint8_t { Wisp, Cloud, Foam };
