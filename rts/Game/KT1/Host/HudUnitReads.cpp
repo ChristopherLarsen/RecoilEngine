@@ -303,6 +303,15 @@ std::optional<Flows> Resources(lua_State* L, int id) {
 	if (Economy::ReadRates(id, rates)) return Flows{rates.made.m, rates.used.m, rates.made.e, rates.used.e};
 	return Flows{unit->resourcesMake.metal, unit->resourcesUse.metal, unit->resourcesMake.energy, unit->resourcesUse.energy};
 }
+std::optional<Flows> ResourcesSeen(lua_State* L, int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	if (unit == nullptr) return std::nullopt;
+	const bool allied = LuaUtils::IsAllyUnit(L, unit), seen = (unit->losStatus[gu->myAllyTeam] & LOS_INLOS) != 0;
+	if (!Core::HudKit::CardShowsEconomy(allied, seen, gu->spectatingFullView)) return std::nullopt;
+	Core::Economy::UnitRates rates;
+	if (Economy::ReadRates(id, rates)) return Flows{rates.made.m, rates.used.m, rates.made.e, rates.used.e};
+	return Flows{unit->resourcesMake.metal, unit->resourcesUse.metal, unit->resourcesMake.energy, unit->resourcesUse.energy};
+}
 std::optional<int> Target(lua_State* L, int id) {
 	const auto* unit = Ally(L, id);
 	if (unit == nullptr || unit->weapons.empty()) return std::nullopt;

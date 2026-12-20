@@ -39,6 +39,7 @@ struct Facts {                                          // what the viewer sees 
 Facts Seen(int unit);
 struct Flows { float metalMade = 0, metalUsed = 0, energyMade = 0, energyUsed = 0; };
 std::optional<Flows> Resources(lua_State* L, int unit); // Spring.GetUnitResources
+std::optional<Flows> ResourcesSeen(lua_State* L, int unit); // any unit in sight (the hover card); nothing: out of sight
 std::optional<int> Target(lua_State* L, int unit);      // the unit its first weapon aims at (Spring.GetUnitWeaponTarget)
 struct Feature { std::string name; bool reclaimable = false; float metal = 0, energy = 0; };
 std::optional<Feature> FeatureOf(lua_State* L, int feature);
