@@ -2,6 +2,7 @@
 
 
 #include "TraceRay.h"
+#include "Game/KT1/Core/Input/ScreenPick.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/SupComLocalView.h"
 #include "Camera.h"
@@ -526,7 +527,9 @@ float GuiTraceRay(
 
 				// we want the closest feature (intersection point) on the ray
 				// give features in a factory (?) higher priority than the factory itself
-				if (hitUnit == nullptr || factoryHitBeforeUnit || unitHitInsideFactory) {
+				// DS-000055: past zoom 150 a feature never takes the pick from a unit (the original's prop mask)
+				const float zoom = minIngressDist;   // the camera's distance to the unit it hit
+				if (KT1::Core::Input::FeatureTakesUnitPick(hitUnit != nullptr, zoom, factoryHitBeforeUnit || unitHitInsideFactory)) {
 					hitFactory = false;
 					minIngressDist = hitDist;
 
