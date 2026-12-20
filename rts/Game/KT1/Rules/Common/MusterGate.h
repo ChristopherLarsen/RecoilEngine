@@ -5,7 +5,6 @@
 #include "Game/KT1/Core/Move/MusterGate.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Core/Move/RaisedPlatform.h"
-#include "Map/Ground.h"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -42,9 +41,8 @@ inline std::span<const float> Deck(const CUnit* gate, const CUnit* mover) {
 
 // The normal follows the gate's facing, even when the deputy approaches diagonally.
 // Apply after heading changes. Settle back to upright at the toe without changing XZ orders.
-inline bool Snap(const CUnit& gate, CUnit& mover, float& contactLift) {
+inline bool Surface(const CUnit& gate, const float3& pos, float ground, float& height, float3& normal) {
 	namespace MG = Core::MusterGate;
-	const float3 pos = mover.pos;
 	const float dx = pos.x - gate.pos.x, dz = pos.z - gate.pos.z;
 	const int facing = gate.buildFacing;
 	const float fx = (facing == 1) - (facing == 3), fz = (facing == 0) - (facing == 2);
@@ -57,12 +55,8 @@ inline bool Snap(const CUnit& gate, CUnit& mover, float& contactLift) {
 	if (!ramp && Core::Move::Lift(MG::QUADS, std::size(MG::QUADS), gate.pos.x, gate.pos.z, pos.x, pos.z, facing) <= 0)
 		return false;
 	const auto pose = centerLane ? MG::Support(z) : MG::Contact{MG::HEIGHT, 0};
-	const float ground = CGround::GetHeightReal(pos.x, pos.z);
-	const float y = pose.lift > 0 ? std::max(ground, gate.pos.y + pose.lift) : ground;
-	mover.Move(UpVector * (y - pos.y), true);
-	contactLift = Core::Move::ContactLift(mover.pos.y, ground, false);
-	mover.UpdateDirVectors(float3{fx * pose.slope, 1.0f, fz * pose.slope}.Normalize());
-	mover.UpdateMidAndAimPos();
+	height = pose.lift > 0 ? std::max(ground, gate.pos.y + pose.lift) : ground;
+	normal = float3{fx * pose.slope, 1.0f, fz * pose.slope}.Normalize();
 	return true;
 }
 

@@ -3675,8 +3675,6 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 	// every snap (no saved state); each corner and the centre sample that one deck only
 	const CUnit* platform = CMoveMath::SupComRaisedPlatformAt(owner, pos, HalfSize() * 2.02f + SQUARE_SIZE * 1.02f);
 	const auto deck = KT1::MusterGate::Deck(platform, owner);
-	if (deck.data() == KT1::Core::MusterGate::QUADS && KT1::MusterGate::Snap(*platform, *owner, contactLift))
-		return;
 	const float* platQuads = deck.empty() ? nullptr : deck.data();
 	const int platN = int(deck.size());
 	const auto platLift = [&](float x, float z) {
@@ -3706,11 +3704,20 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 		height -= KT1::Core::Move::UprightSinkDrop(false, owner->upright, sinkLower, uprightSink, hMin, hMax);   // 03-076/078
 	}
 
+	// KT1 hook: fit the rigid soles to the gate before applying the normal ground contact step.
+	float3 gateNormal;
+	const bool onGate = deck.data() == KT1::Core::MusterGate::QUADS && KT1::MusterGate::Surface(*platform, pos, centreGround, height, gateNormal);
 	owner->Move(UpVector * (height - pos.y), true);
 
 	// the hover height and the footprint's height above the surface under the centre are contact, not flight: an
 	// object the engine thinks is in the air gets no terrain collision response and is not avoided by other units
 	contactLift = KT1::Core::Move::ContactLift(owner->pos.y, centreGround, hover);
+
+	if (onGate) {
+		owner->UpdateDirVectors(gateNormal);
+		owner->UpdateMidAndAimPos();
+		return;
+	}
 
 	if (owner->upright)
 		return;
