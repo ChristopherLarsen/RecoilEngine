@@ -234,6 +234,7 @@ public:
 	bool kt1Kamikaze;                       // KT1 port 06-044: firing kills the owner (suicide attack)
 	bool kt1TargetBeam;                     // KT1 port 06-046: draw a targeting beam to the target (anti-air)
 	bool kt1PrefersPrimary;                 // KT1: customParams.prefers_primary, the original's PrefersPrimaryWeaponTarget
+	bool kt1SlavedToBody;   // KT1: customParams slaved_to_body (SlavedAcquire)
 
 protected:
 	SWeaponTarget currentTarget;

@@ -42,6 +42,7 @@
 #include <string_view>
 #include "Game/KT1/Core/SubDive/LayerTarget.h"
 #include "Game/KT1/Core/Targeting/PreferPrimary.h"
+#include "Game/KT1/Core/Targeting/SlavedAcquire.h"
 
 //constexpr float SAFE_INTERCEPT_EPS = (1.0 / 65536);
 
@@ -134,7 +135,8 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1Mode),
 	CR_MEMBER(kt1Kamikaze),
 	CR_MEMBER(kt1TargetBeam),
-	CR_MEMBER(kt1PrefersPrimary)
+	CR_MEMBER(kt1PrefersPrimary),
+	CR_MEMBER(kt1SlavedToBody)
 ))
 
 
@@ -227,7 +229,8 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	kt1Mode(-1),
 	kt1Kamikaze(false),
 	kt1TargetBeam(false),
-	kt1PrefersPrimary(false)
+	kt1PrefersPrimary(false),
+	kt1SlavedToBody(false)
 {
 	assert(weaponMemPool.alloced(this));
 }
@@ -1214,7 +1217,10 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 		return false;
 
 	// NOTE: mainDir is in unit-space
-	return (CheckTargetAngleConstraint((tgtPos - aimFromPos).SafeNormalize(), owner->GetObjectSpaceVec(mainDir)));
+	const bool inArc = CheckTargetAngleConstraint((tgtPos - aimFromPos).SafeNormalize(), owner->GetObjectSpaceVec(mainDir));
+	// KT1: a weapon slaved to the body keeps a target outside its arc on a mobile unit (the body turns to it); firing still
+	// waits for CheckAimingAngle
+	return KT1::Core::Targeting::AcceptsArc(kt1SlavedToBody && Kt1ModeOn(), owner->unitDef->canmove, inArc);
 }
 
 
