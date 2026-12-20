@@ -478,6 +478,35 @@ Task GuardTask(Actor& a, UnitId unit) {
 	}
 }
 
+// PARITY:faf-re CUnitGuardTask.cpp:1829-1835: the guarded builder is about to build (a build order, no site yet): the
+// guard places the same building itself. Its own build step stays in front while the lead's order is unchanged; once the
+// site stands (or the lead's work changed) the step is taken back and the usual assist of the site follows.
+static bool MirrorBuild(Actor& a, UnitId unit, const Task& task, std::vector<OrderView>& queue, OwnStep& own) {
+	const bool haveOwn = !queue.empty() && IsOwnEntry(own, queue[0]) && queue[0].kind == CommandKind::Build;
+	OrderView lead;
+	const bool wants = task.kind == WorkKind::None && task.lead != NO_UNIT && LeadWork(a, task.lead, lead)
+		&& WantsMirrorBuild(lead, a.port.Building(task.lead) != NO_UNIT, *a.state.DefOf(unit));
+	if (haveOwn && wants && SameBuild(queue[0], lead))
+		return true;
+	if (haveOwn) {
+		RemoveOne(a, unit, queue[0].tag);
+		own = OwnStep{};
+		queue.erase(queue.begin());
+	}
+	if (!wants)
+		return false;
+	StepOrderSpec spec;
+	spec.kind = CommandKind::Build;
+	spec.id = lead.id;
+	spec.numParams = static_cast<uint8_t>(std::min<int32_t>(lead.numParams, 4));
+	std::copy_n(lead.params.begin(), spec.numParams, spec.params);
+	uint32_t tag = 0;
+	if (!a.port.Insert(unit, spec, tag))
+		return false;
+	own = {tag, OwnKind::Assist, task.lead};
+	return true;
+}
+
 bool CheckAssist(Actor& a, UnitId unit, UnitId guarded) {
 	const DefFacts* def = a.state.DefOf(unit);
 	const DenseIndex::Slot slot = SlotOf(a, unit);
@@ -492,6 +521,8 @@ bool CheckAssist(Actor& a, UnitId unit, UnitId guarded) {
 	const AssistWant want = WantedAssist(task, unit, guarded, *def, a.params.maxUnits);
 	if (want.leaveAlone)
 		return false;
+	if (MirrorBuild(a, unit, task, queue, own))
+		return true;
 	const AssistFound found = FindAssistStep(queue, a.state.walk[slot], a.state.given[slot], own);
 	if (found.step >= 0) {
 		const OrderView& have = queue[found.step];

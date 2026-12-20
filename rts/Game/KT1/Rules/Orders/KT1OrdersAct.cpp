@@ -349,7 +349,7 @@ void EngineActPort::Remove(CO::UnitId unit, std::span<const uint32_t> tags) {
 }
 
 bool EngineActPort::Insert(CO::UnitId unit, const CO::StepOrderSpec& order, uint32_t& tag) {
-	const int id = CommandId(order.kind);
+	const int id = order.kind == CO::CommandKind::Build ? order.id : CommandId(order.kind);
 	std::array<float, CO::ISSUE_PARAMS> params{};
 	params[0] = 0.0f;                                       // DESIGN: CMD.INSERT's position, id and options
 	params[1] = static_cast<float>(id);

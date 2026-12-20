@@ -85,6 +85,12 @@ AssistWant WantedAssist(const Task& task, UnitId unit, UnitId guarded, const Def
 // engineers): PARITY:faf-re CUnitGuardTask.cpp:551-555 sets the guard's reaction off for that pair
 bool GuardReacts(const DefFacts& guard, const DefFacts* guarded);
 
+// PARITY:faf-re CUnitGuardTask.cpp:1829-1835 (TryResolveGuardBuildBlueprint, DispatchMobileBuildTask): a guard of a
+// builder whose lead work is a build order with no site yet places the same building itself, at the same place
+bool WantsMirrorBuild(const OrderView& leadWork, bool leadHasSite, const DefFacts& guard);
+// the same build: command id and position (and facing, when both carry one)
+bool SameBuild(const OrderView& a, const OrderView& b);
+
 // the guard tops up the guarded unit's shield: full health, finished, and the shield has room
 bool WantsShield(float health, float maxHealth, bool beingBuilt, bool shieldHasRoom);
 

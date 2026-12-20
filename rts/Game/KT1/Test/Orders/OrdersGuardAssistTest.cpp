@@ -95,3 +95,39 @@ KT1_RATE_CASE("ORD-GUARD-FOLLOW", "follow beyond footprint + half the scan; an e
 	old.ux = p.half / 2;
 	KT1_CHECK(!PlanFollow(old, p).move);
 }
+
+// Found from the source only (no capture of the running original). PARITY:faf-re CUnitGuardTask.cpp:1829-1835
+// (TryResolveGuardBuildBlueprint, DispatchMobileBuildTask): when the guarded builder's work is a build whose site does
+// not stand yet, the guard issues its own build of the same blueprint at the same cell, so whichever arrives first starts
+// the site and the other assists it.
+KT1_CASE("ORD-GUARD-MIRROR-BUILD", "a guard of an engineer about to build places the same building itself") {
+	DefFacts engineer, factory, tank;
+	engineer.Set(DefFlag::IsBuilder, true);
+	engineer.Set(DefFlag::Engineer, true);
+	factory.Set(DefFlag::IsBuilder, true);
+	factory.Set(DefFlag::FactoryOrPlant, true);
+	OrderView build;
+	build.kind = CommandKind::Build;
+	build.id = -42;                                   // the def to build
+	build.numParams = 4;
+	build.params = {256, 10, 512, 1};
+	KT1_CHECK(WantsMirrorBuild(build, false, engineer));    // no site yet: the guard builds it too
+	KT1_CHECK(!WantsMirrorBuild(build, true, engineer));    // the site stands: the guard assists it instead
+	KT1_CHECK(!WantsMirrorBuild(build, false, tank));       // not a builder
+	KT1_CHECK(!WantsMirrorBuild(build, false, factory));    // a factory guard shares the queue instead
+	OrderView move = Order(CommandKind::Move, 1);
+	KT1_CHECK(!WantsMirrorBuild(move, false, engineer));
+	OrderView same = build;
+	KT1_CHECK(SameBuild(build, same));
+	same.params[3] = 2;                                // another facing
+	KT1_CHECK(!SameBuild(build, same));
+	same = build;
+	same.params[0] = 264;                              // another cell
+	KT1_CHECK(!SameBuild(build, same));
+	same = build;
+	same.id = -43;                                     // another blueprint
+	KT1_CHECK(!SameBuild(build, same));
+	same = build;
+	same.numParams = 3;                                // no facing on one side: position and blueprint decide
+	KT1_CHECK(SameBuild(build, same));
+}

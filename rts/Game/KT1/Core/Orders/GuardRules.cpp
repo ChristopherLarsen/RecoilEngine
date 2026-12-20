@@ -194,6 +194,19 @@ AssistWant WantedAssist(const Task& task, UnitId unit, UnitId guarded, const Def
 	return want;
 }
 
+bool WantsMirrorBuild(const OrderView& leadWork, bool leadHasSite, const DefFacts& guard) {
+	return leadWork.kind == CommandKind::Build && leadWork.id < 0 && leadWork.numParams >= 3 && !leadHasSite
+		&& guard.Has(DefFlag::IsBuilder) && !guard.Has(DefFlag::FactoryOrPlant);
+}
+
+bool SameBuild(const OrderView& a, const OrderView& b) {
+	if (a.kind != CommandKind::Build || b.kind != CommandKind::Build || a.id != b.id || a.numParams < 3 || b.numParams < 3)
+		return false;
+	for (size_t i = 0; i < 3; ++i)
+		if (a.params[i] != b.params[i]) return false;
+	return a.numParams < 4 || b.numParams < 4 || a.params[3] == b.params[3];
+}
+
 bool GuardReacts(const DefFacts& guard, const DefFacts* guarded) {
 	if (!guard.Armed() || guard.Has(DefFlag::PointerOnly))
 		return false;
