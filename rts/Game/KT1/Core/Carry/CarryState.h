@@ -226,6 +226,10 @@ float IdleTargetHeight(float height, float hoverHeight);
 // health gate is categorical, as the original's == (>= with FAF patch #169)
 bool ReadyToUndock(float fuelRatio, float health, float maxHealth);
 
+// DS-000043 (faf-re Unit::FindPlatform, CUnitRefuel::Execute): a platform takes or keeps a Dock only while idle, no order
+// of its own queued; a new dock (scan) also skips a submerged one. A moving carrier or mobile pad is passed over.
+bool PlatformFree(size_t queued, bool submerged, bool scan);
+
 // The slots an aircraft takes on a pad: the pad's own per-aircraft size when it has one (the original's staging cruiser
 // takes any aircraft class in its one slot, 11-046), else the aircraft's padSize, else 1.
 float PadCost(const Def& pad, const Def& aircraft);
