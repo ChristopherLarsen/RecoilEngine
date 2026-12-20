@@ -49,7 +49,7 @@ struct Row {
 // after the second.
 int ExtraRows(const BarConfig& c, const BarUnitFacts& u, Row (&rows)[MAX_ROWS - 1]) {
 	const float fuel = u.hasFuel ? u.fuel : -1.0f;   // the original's no-fuel-lane sentinel
-	float work = u.allied ? std::max(0.0f, u.work) : 0.0f;
+	float work = u.allied ? std::max(0.0f, u.work) : std::max(0.0f, u.ghostBuild);   // PARITY: a ghost's frozen build fraction
 	if (u.allied && u.work < 0.0f && u.reloading) work = Clamp01(u.reload);   // PARITY:06-018
 	const bool warn = u.hasFuel && !(fuel > 0.0f) && u.fuelFlash;
 	const float shield = (u.hasShield && u.shieldUp) ? u.shield : 0.0f;

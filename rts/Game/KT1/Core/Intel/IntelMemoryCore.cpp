@@ -48,6 +48,7 @@ MarkChange Memory::OnChange(int a, int u, const Change& c, const Units& units) {
 			r.team = now.exists ? now.team : 0;
 			r.health = now.exists ? now.health : 0.0f;
 			r.maxHealth = now.exists ? now.maxHealth : 0.0f;
+			r.build = now.exists ? now.build : 1.0f;
 			++army.recordVersion;
 		}
 	}
@@ -91,7 +92,7 @@ bool Memory::Reveal(int a, int u, const Units& units) {
 	const UnitNow now = units.Unit(u);
 	if (!now.exists || now.dead) return false;
 	Army& army = armies[a];
-	army.records[u] = Record{now.x, now.z, now.def, false, true, now.team, now.health, now.maxHealth};
+	army.records[u] = Record{now.x, now.z, now.def, false, true, now.team, now.health, now.maxHealth, now.build};
 	++army.recordVersion;
 	return true;
 }
@@ -207,6 +208,7 @@ void Memory::Hash(SimHost::StateHash& h) const {
 			h.Add(r.team);
 			h.Add(r.health);
 			h.Add(r.maxHealth);
+			h.Add(r.build);
 		}
 		for (const auto& [u, m] : army.marks) {
 			h.Add(u);
@@ -221,7 +223,7 @@ void Memory::Hash(SimHost::StateHash& h) const {
 namespace {
 	// DESIGN: the fewest bytes Save writes per army (id, two versions, three counts), record, marker and watched unit
 	// KT1 lint: allow frame-literal RECORD_BYTES is a byte count (the fields one record writes), not frames
-	constexpr size_t ARMY_BYTES = 24, RECORD_BYTES = 30, MARK_BYTES = 16, WATCHED_BYTES = 4;
+	constexpr size_t ARMY_BYTES = 24, RECORD_BYTES = 34, MARK_BYTES = 16, WATCHED_BYTES = 4;
 }
 
 void Memory::Save(Registry::Writer& out) const {
@@ -241,6 +243,7 @@ void Memory::Save(Registry::Writer& out) const {
 			out.I32(r.team);
 			out.F32(r.health);
 			out.F32(r.maxHealth);
+			out.F32(r.build);
 		}
 		out.U32(static_cast<uint32_t>(army.marks.size()));
 		for (const auto& [u, m] : army.marks) {
@@ -277,6 +280,7 @@ bool Memory::Load(Registry::Reader& in) {
 			r.team = in.I32();
 			r.health = in.F32();
 			r.maxHealth = in.F32();
+			r.build = in.F32();
 			if (!army.records.emplace(u, r).second) return false;
 		}
 		const uint32_t nm = in.U32();

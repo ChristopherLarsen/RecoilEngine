@@ -22,7 +22,7 @@
 
 namespace KT1::Core::IntelMemory {
 
-constexpr uint32_t SAVE_VERSION = 1;   // DESIGN: bump when what Memory::Save writes changes
+constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: bump when what Memory::Save writes changes (v2: the build fraction)
 
 // a pair's detection state, as Intel's event codes and int_coverage's F.NOW; NOTHING: the army had no state for the unit
 enum class Seen : int8_t { Nothing = -1, None = 0, Contact = 1, Sight = 2 };   // DESIGN
@@ -32,6 +32,7 @@ struct UnitNow {
 	bool exists = false, dead = false;     // dead: killed but still listed (its death runs)
 	int allyTeam = -1, team = -1, def = -1;
 	float x = 0.0f, z = 0.0f, health = 0.0f, maxHealth = 0.0f;
+	float build = 1.0f;                    // build progress 0..1; 1: finished
 };
 
 class Units {
@@ -48,6 +49,7 @@ struct Record {
 	bool snapshot = false;                 // team, health and maxHealth are held
 	int team = 0;
 	float health = 0.0f, maxHealth = 0.0f;
+	float build = 1.0f;                    // build fraction as last seen (the ghost's bar); 1: finished
 };
 
 struct Mark { float x = 0.0f, z = 0.0f; int frame = 0; };
