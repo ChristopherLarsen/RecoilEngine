@@ -27,9 +27,11 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/DrawHost/IdBits.h"
 #include "Game/KT1/Core/DrawHost/VisibleUnitOrder.h"
+#include "Game/KT1/Core/IconLexicon/GhostBar.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Draw/Common/InstanceBatch.h"
 #include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
+#include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Host/DrawPhases.h"
 #include "Game/KT1/KT1Register.h"
 #include "Lua/LuaHandle.h"
@@ -114,6 +116,7 @@ struct DefFacts {
 	float offset = 0.0f;           // customParams.hud_bar_offset (LifeBarOffset)
 	float shieldMax = 0.0f;        // customParams.shd_max_health
 	float fuelCapacity = 0.0f;     // customParams.spc_fuel_capacity
+	float modelHeight = 0.0f;      // the model's height, elmos (a ghost's bar clearance)
 	bool noModel = false;          // no model to draw: a bar there would float over nothing (parity: bars only on drawn units)
 	bool hideBars = false;         // customParams.hud_hide_bars (recheck 02-007: this unit never shows a life bar)
 };
@@ -267,6 +270,7 @@ private:
 			if (view.UnitDefParam(id, "spc_fuel_capacity", s)) ParseNumber(s, d.fuelCapacity);
 			d.hideBars = view.UnitDefParam(id, "hud_hide_bars", s) && s == "1";
 			d.noModel = info.modelName.empty() || !(height > 0.0f);
+			d.modelHeight = height;
 		}
 	}
 
@@ -384,6 +388,57 @@ private:
 			u.pxPerElmo = std::hypot(side[0] - u.screen[0], side[1] - u.screen[1]);
 			CB::AddUnitBars(state, config, options, u);
 		});
+		if (!viewer.fullView) CollectGhosts(ctx, viewer.allyTeam, hovered, hoverOnly);
+	}
+
+	// PARITY: structure ghosts (enemy structures remembered under fog) show their life bar and build fraction as last seen.
+	// Only the army's intel memory is read for the values (Core GhostBarOf), never the live unit: no info leak. The live
+	// unit is read only to know whether the viewer sees it now (then its live bar above draws instead).
+	void CollectGhosts(const DrawContext& ctx, int allyTeam, int hovered, bool hoverOnly) {
+		const auto* records = IntelMemoryApi::Records(allyTeam);
+		if (records == nullptr) return;
+		const DrawView& view = ctx.view;
+		const CameraFacts& cam = ctx.facts.Camera();
+		for (const auto& [id, record] : *records) {
+			CB::BarUnitFacts u;
+			u.id = id;
+			u.hovered = id == hovered;
+			u.selected = false;   // a ghost is never in the selection
+			if (hoverOnly && !u.hovered) continue;
+			if (!CB::UnderCap(state, config, u)) continue;
+			UnitStatus st;
+			const bool exists = !record.dead && view.Status(id, st);
+			if (exists && st.readAsAlly) continue;   // given to the viewer's side since: its own bar draws
+			const CB::GhostBar ghost = CB::GhostBarOf(record, exists && st.inLos);
+			if (!ghost.show) continue;
+			const DefFacts* d = DefOf(record.def);
+			if (d == nullptr || d->noModel || d->hideBars) continue;
+			u.seen = true;
+			u.health = ghost.health;
+			u.maxHealth = ghost.maxHealth;
+			u.ghostBuild = ghost.build;
+			u.barSize = d->size;
+			u.barHeight = d->height;
+			// DESIGN: no drawn sphere for a ghost; the def's model height stands in for it (half above the base as the
+			// sphere's middle, half as its radius), so the bar clears the ghost as the live bar clears its unit
+			const float3 base(record.x, view.GroundHeight(record.x, record.z), record.z);
+			const float radius = HALF * d->modelHeight;
+			const float half = HALF * (d->height > 0.0f ? d->height : config.height);
+			const float under = radius + half + BAR_CLEAR - (float3(0.0f, radius, 0.0f)).dot(cam.up);
+			const float drop = std::max(d->offset + config.offset, under);
+			const float3 at = base - cam.up * drop;
+			const float4 clip = cam.viewProj * float4(at, 1.0f);
+			if (!(clip.w > 0.0f)) continue;   // behind the camera
+			Project(cam, at, u.screen);
+			float side[3];
+			Project(cam, at + cam.right, side);
+			u.pxPerElmo = std::hypot(side[0] - u.screen[0], side[1] - u.screen[1]);
+			// off screen (the live bars' units are culled by the visible quads): a bar's width as margin
+			const float margin = u.pxPerElmo * (d->size > 0.0f ? d->size : config.width);
+			if (u.screen[0] < -margin || u.screen[0] > cam.viewW + margin || u.screen[1] < -margin || u.screen[1] > cam.viewH + margin)
+				continue;
+			CB::AddUnitBars(state, config, options, u);
+		}
 	}
 
 	// Spring.WorldToScreenCoords (CCamera::CalcViewPortCoordinates)

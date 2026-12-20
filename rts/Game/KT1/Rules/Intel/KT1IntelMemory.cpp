@@ -51,6 +51,7 @@ public:
 		now.z = u->pos.z;
 		now.health = u->health;
 		now.maxHealth = u->maxHealth;
+		now.build = u->buildProgress;
 		return now;
 	}
 };

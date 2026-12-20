@@ -111,7 +111,8 @@ struct BarUnitFacts {
 	int32_t id = -1;
 	bool mine = false;                 // the viewer's own team, or every team for a full-view observer
 	bool allied = false;               // the viewer's ally team
-	bool seen = false;                 // allied, full view, or an enemy in sight now (never radar or fog)
+	bool seen = false;                 // allied, full view, an enemy in sight now (never radar or fog), or a structure ghost
+	                                   // drawn from the values frozen at last sight (GhostBar.h)
 	bool selected = false, hovered = false;
 	float health = 0.0f, maxHealth = 0.0f;
 	int veterancy = 0;                 // Core::Veterancy::VetMark, rules param vet_level
@@ -125,6 +126,7 @@ struct BarUnitFacts {
 	bool fuelFlash = false;            // PARITY:BAR-FUEL the tank is empty and this is the lit half of the blink
 	float work = -1.0f;                // port 18-143: allied work progress 0..1 (the original's workProgress: production, upgrade,
 	                                   // enhancement, silo, capture); below 0: none. Never a unit's own build progress.
+	float ghostBuild = -1.0f;          // PARITY: a structure ghost's build fraction as last seen (GhostBar.h); below 0: none
 	bool reloading = false;            // PARITY:06-018: an allied unit's fire-clock weapon is reloading (feeds the work lane)
 	float reload = 1.0f;               // 0..1 of its reload done
 	float screen[3] = {0.0f, 0.0f, 0.0f};   // the anchor: the unit dropped by its offset along the camera's up axis; view px x, y (up), depth
