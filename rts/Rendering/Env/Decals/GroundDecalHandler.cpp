@@ -1389,7 +1389,7 @@ void CGroundDecalHandler::AddTrack(const CUnit* unit, const float3& newPos, bool
 	// optionally tread_offset_z lays the original's separate oriented splats instead of a strip; others keep the strip
 	if (const KT1TreadSplatDef& sd = KT1TreadSplatDefOf(unitDef); sd.on) {
 		const int frame = std::max(gs->frameNum, 0);
-		int& last = treadSplatLast.try_emplace(unit->id, -1).first->second;
+		int& last = treadSplatLast.emplace(unit->id, -1).first->second;
 		if (unit->speed.SqLength2D() < 0.0001f || !KT1::Core::TerrainTypes::SplatDue(last, frame, sd.intervalFrames))
 			return;
 		last = frame;

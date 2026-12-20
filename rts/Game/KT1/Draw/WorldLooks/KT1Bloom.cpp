@@ -86,6 +86,9 @@ void main() {
 
 using ViewKey = std::array<int, 4>;   // DESIGN: size and place of the view
 
+class BloomRule;
+BloomRule* the = nullptr;   // TCB-05: the registered rule, for the world drawer's two hooks
+
 class BloomRule: public Rule, public DrawSystem {
 public:
 	BloomRule(): Rule({NAME, 1, false, "gfx_fx_post", false, true}) { the = this; }
@@ -244,8 +247,6 @@ private:
 	bool on = false, limits = false, ready = false, failed = false, timed = false, polledOnce = false;
 	bool glowNow = false, glowFrame = false;   // TCB-05: cleared this frame; a mask taken this frame
 };
-
-BloomRule* the = nullptr;   // TCB-05: the registered rule, for the world drawer's two hooks
 
 } // namespace
 

@@ -20,6 +20,7 @@
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/LocalModel.hpp"
 #include "Rendering/Models/LocalModelPiece.hpp"
+#include "Sim/Units/UnitDef.h"        // KT1 lint: allow draw-sim-include damage bone definitions, read only
 #include "Sim/Units/Unit.h"           // KT1 lint: allow draw-sim-include model piece positions, read only
 #include "Sim/Units/UnitHandler.h"    // KT1 lint: allow draw-sim-include model piece positions, read only
 #include "System/Config/ConfigHandler.h"
