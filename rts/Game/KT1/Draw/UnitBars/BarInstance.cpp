@@ -296,7 +296,9 @@ private:
 		const bool hoverOnly = !options.bars;   // port 18-045: with bars off the unit under the pointer still shows its own
 		Core::IconLexicon::HudOptions shownOptions = options;
 		shownOptions.bars = true;
-		if (!CB::BarsShown(config, shownOptions, CameraZoom(ctx), ZoomGates::DetailFactor(config.hide_sweep))) return;
+		const float zoom = CameraZoom(ctx), detail = ZoomGates::DetailFactor(config.hide_sweep);
+		if (!CB::BarsShown(config, shownOptions, zoom, detail)) return;
+		const bool showCountdown = CB::CountdownShown(config, zoom, detail);
 		const DrawView& view = ctx.view;
 		const FrameFacts& facts = ctx.facts;
 		const ViewerView viewer = view.Viewer();
@@ -339,8 +341,12 @@ private:
 			else if (u.allied && view.UnitRulesParam(id, "eco_upgrade_state", v) && v == 2.0f)   // DESIGN: active structure upgrade
 				upgrade = view.UnitRulesParam(id, "eco_upgrade_progress", v) ? v : 0.0f;
 			u.veterancy = view.UnitRulesParam(id, "vet_level", v) ? static_cast<int>(v) : 0;
-			if (u.allied && view.UnitRulesParam(id, "selfd_frame", v) && v > 0.0f)
-				u.selfDestructSeconds = std::max(0.0f, (v - step) / GAME_FPS);
+			if (u.allied && showCountdown) {   // PARITY:SELFD-TEXT hidden when zoomed far out
+				if (view.UnitRulesParam(id, "selfd_frame", v) && v > 0.0f)
+					u.selfDestructSeconds = std::max(0.0f, (v - step) / GAME_FPS);
+				else if (view.UnitRulesParam(id, "selfd_cancel_frame", v) && v > 0.0f)
+					u.selfDestructCancelAge = std::max(0.0f, (step - v) / GAME_FPS);
+			}
 			const DefFacts* d = DefOf(st.defId);
 			if (d != nullptr && d->noModel) return;
 			if (d != nullptr && d->hideBars) return;   // recheck 02-007: a def that hides its bars
@@ -423,7 +429,7 @@ private:
 
 	static void DrawText(const CB::BarText& t) {
 		font->SetTextColor(t.colour[0], t.colour[1], t.colour[2], t.colour[3]);
-		font->glPrint(t.x, t.y, t.size, FONT_OPTIONS_PIXELS, "Self-destruct " + std::to_string(t.seconds));
+		font->glPrint(t.x, t.y, t.size, FONT_OPTIONS_PIXELS, t.cancelled ? std::string("Cancelled") : "Self-destruct " + std::to_string(t.seconds));
 	}
 
 	CB::BarConfig config;
