@@ -2,6 +2,7 @@
 
 #include "Game/KT1/Test/KT1Test.h"
 #include "Game/KT1/Core/Abilities/RegenField.h"
+#include "Game/KT1/Core/Veterancy/VetState.h"
 
 using namespace KT1::Core::Abilities;
 
@@ -57,4 +58,17 @@ KT1_CASE("13-049-C", "regen aura: heal per frame capped at max health; tech from
 	KT1_CHECK(TechOfTier(4, false) == Tech::T4);
 	KT1_CHECK(TechOfTier(2, true) == Tech::SCU);
 	KT1_CHECK_EQ(AURA_PERIOD_FRAMES, 51);
+}
+
+KT1_CASE("VET-DS56-AURA-COMPOSE", "a level-up scales the aura-raised max, the aura add scales with it, and the expiry leaves the level's max") {
+	using KT1::Core::Veterancy::LevelMax;
+	float added = 0, mx = 1000.0f;
+	mx += AuraHealthDelta(mx, added, REGEN_AURA.healthMult);                 // 1100, added 100
+	const float up = LevelMax(mx, 0, 1, 0.1f);                              // 1210, not 1100
+	KT1_CHECK(std::fabs(up - 1210.0f) < 0.01f);
+	added *= up / mx; mx = up;                                              // the Rules side: added 110
+	KT1_CHECK(std::fabs(AuraHealthDelta(mx, added, REGEN_AURA.healthMult)) < 0.01f);   // a refresh adds nothing
+	mx += AuraHealthDelta(mx, added, 1.0f);                                 // the aura ends
+	KT1_CHECK(std::fabs(mx - 1100.0f) < 0.01f);
+	KT1_CHECK(std::fabs(LevelMax(mx, 1, 2, 0.1f) - 1200.0f) < 0.01f);      // the next level, from the level-1 max
 }
