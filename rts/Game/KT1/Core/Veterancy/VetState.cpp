@@ -118,7 +118,7 @@ void SetLevel(VetState& s, const VetContext& cx, int32_t unit, int32_t n, bool h
 	hp = std::min(known ? hp : newMax, newMax);
 	if (heal) {
 		float share = 0;
-		if (HealShare(cx, *def, n, share)) hp = std::min(newMax, hp + share * base);               // R4
+		if (HealShare(cx, *def, n, share)) hp = std::min(newMax, hp + share * def->health);        // R4; PARITY: the def's max health, not a raised base (audit-veterancy-gain gap 3)
 		else if (cx.config.heal_on_level_up) hp = newMax;
 	}
 	world.SetHealth(unit, hp);
