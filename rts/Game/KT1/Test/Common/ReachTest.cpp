@@ -1,0 +1,44 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core/Common Reach, engine-free. The rule (audit-engineer-assist, PARITY:faf-re CUnitRepairTask, rows "reach
+// formula" and "leash while working"): gap = planar distance - larger builder footprint side - larger target skirt side;
+// work starts while gap <= build distance and goes on while gap <= 2 x build distance.
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/Common/Reach.h"
+
+using namespace KT1::Core;
+
+namespace {
+constexpr float BUILD = 40.0f;      // PARITY:faf-re UEL0105 MaxBuildDistance 5 map units, in elmos
+}
+
+KT1_CASE("COMMON-REACH-START", "a builder reaches a 5x5 factory at distance = build distance + both sides, not beyond") {
+	const float builder = Reach::Side(1, 1);              // an engineer, 8 elmos
+	const float factory = Reach::Side(5, 4);              // the larger side counts: 40 elmos
+	KT1_CHECK_EQ(builder, 8.0f);
+	KT1_CHECK_EQ(factory, 40.0f);
+	const float edge = BUILD + builder + factory;         // 88
+	KT1_CHECK(Reach::Starts(Reach::Gap(edge, 0, builder, factory), BUILD));
+	KT1_CHECK(!Reach::Starts(Reach::Gap(edge + 0.1f, 0, builder, factory), BUILD));
+	// planar: the same distance on a diagonal (3-4-5 triangle scaled)
+	KT1_CHECK(Reach::Starts(Reach::Gap(48, 64, 0, 40), BUILD));     // d = 80, gap 40
+	KT1_CHECK(!Reach::Starts(Reach::Gap(48, 65, 0, 40), BUILD));
+	// the old centre rule (d <= build distance + radius) refused what the original allows
+	KT1_CHECK(Reach::Starts(Reach::Gap(80, 0, builder, factory), BUILD));
+}
+
+KT1_CASE("COMMON-REACH-LEASH", "work under way goes on up to 2 x build distance; a new start does not") {
+	const float builder = Reach::Side(1, 1);
+	const float factory = Reach::Side(5, 5);
+	const float at19 = Reach::Gap(48 + BUILD * 1.9f, 0, builder, factory);   // pushed to 1.9 x
+	const float at21 = Reach::Gap(48 + BUILD * 2.1f, 0, builder, factory);   // pushed to 2.1 x
+	KT1_CHECK(Reach::Keeps(at19, BUILD));
+	KT1_CHECK(!Reach::Keeps(at21, BUILD));
+	KT1_CHECK(!Reach::Starts(at19, BUILD));
+	KT1_CHECK(Reach::InReach(at19, BUILD, true));
+	KT1_CHECK(!Reach::InReach(at19, BUILD, false));
+	KT1_CHECK(!Reach::InReach(at21, BUILD, true));
+	KT1_CHECK(Reach::Keeps(Reach::Gap(48 + BUILD * 2, 0, builder, factory), BUILD));   // exactly 2 x holds
+	KT1_CHECK_EQ(Reach::Side(-1, 0), 0.0f);                                          // no footprint: no side
+}

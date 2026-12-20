@@ -1,0 +1,47 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core/Common: Reach - may a builder work on a target from where it stands (assist, repair, upgrade, shield top-up).
+// The original measures the gap between the two bodies, not between their centres: planar distance less the larger
+//   footprint side of the builder and less the larger skirt side of the target. Work may start while that gap is at most
+//   the builder's build distance and goes on while it is at most twice that (audit-engineer-assist, rows "reach formula"
+//   and "leash while working"; PARITY:faf-re CUnitRepairTask).
+// Sides are footprint squares; a square is 8 elmos, as is a map unit (REQ OUT-0001). The engine's unit defs carry no
+//   skirt: the target's footprint stands for it. Build distances are elmos.
+// Float operations only in a fixed order, std::sqrt (correctly rounded): the same answer on every client. No engine
+//   include, no allocation.
+
+#ifndef KT1_CORE_COMMON_REACH_H
+#define KT1_CORE_COMMON_REACH_H
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace KT1::Core::Reach {
+
+constexpr float SQUARE = 8.0f;      // REQ OUT-0001: elmos of a footprint square and of a map unit
+constexpr float LEASH = 2.0f;       // PARITY:faf-re CUnitRepairTask: work goes on up to twice the build distance
+
+// the larger side of a footprint, in elmos
+inline float Side(int32_t xsize, int32_t zsize) {
+	return static_cast<float>(std::max(std::max(xsize, zsize), int32_t(0))) * SQUARE;
+}
+
+// the gap between the two bodies, elmos; dx, dz from the target to the builder
+inline float Gap(float dx, float dz, float builderSide, float targetSide) {
+	return std::sqrt(dx * dx + dz * dz) - builderSide - targetSide;
+}
+
+// PARITY:faf-re CUnitRepairTask: work may start
+inline bool Starts(float gap, float buildDistance) { return gap <= buildDistance; }
+
+// PARITY:faf-re CUnitRepairTask: work already under way goes on
+inline bool Keeps(float gap, float buildDistance) { return gap <= LEASH * buildDistance; }
+
+// one call for a site: working says whether the builder worked on this target last time
+inline bool InReach(float gap, float buildDistance, bool working) {
+	return working ? Keeps(gap, buildDistance) : Starts(gap, buildDistance);
+}
+
+}  // namespace KT1::Core::Reach
+
+#endif

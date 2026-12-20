@@ -211,7 +211,7 @@ private:
 	void BuildWalk(int32_t now, World& world);
 	void BuildOne(UnitId builder, int32_t now, World& world);
 	void WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, int32_t now, World& world);
-	UnitId GuardedFactory(UnitId builder, World& world);
+	UnitId GuardedFactory(UnitId builder, int32_t now, World& world);
 	bool SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world);
 	void MarkWorking(UnitId builder, int32_t now, int32_t target, bool feature, World& world);
 	void Ask(int32_t team, Amounts amount, UnitId unit, const Job& job, World& world);

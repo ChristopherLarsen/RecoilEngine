@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "Game/KT1/Core/Builders/AssistFocus.h"
+#include "Game/KT1/Core/Common/Reach.h"
 #include "Game/KT1/Core/EconomyRules/Report.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -79,6 +80,11 @@ bool UpgradeWorld::Position(CR::UnitId unit, CR::Point& out) {
 float UpgradeWorld::Radius(CR::UnitId unit) {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	return u != nullptr ? u->radius : 0.0f;
+}
+
+float UpgradeWorld::Side(CR::UnitId unit) {
+	const CUnit* u = unitHandler.GetUnit(unit);
+	return u != nullptr ? KT1::Core::Reach::Side(u->unitDef->xsize, u->unitDef->zsize) : 0.0f;
 }
 
 // as Spring.GetUnitsInCylinder: the quadfield's answer, held to the circle by the unit's middle; fake contacts are left
