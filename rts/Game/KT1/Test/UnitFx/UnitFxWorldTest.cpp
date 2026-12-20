@@ -97,6 +97,7 @@ KT1_CASE("FX-CONTRAIL-RIBBON", "a contrail is a continuous ribbon from each cont
 	const Env e = rig.Ask();
 	std::vector<Seen> air{Seen(1, 100)};
 	air[0].def.flags = Fx::UnitDefFlag::CanFly | Fx::UnitDefFlag::Contrail;
+	air[0].def.speed = 100.0f;   // 80 elmos/s gate: 3 per step clears it, 1 per step does not
 	air[0].view.pos = {100, 200, 50};
 	air[0].sample.pos = {100, 200, 50};
 	air[0].sample.vel = {3, 0, 0};
@@ -314,7 +315,7 @@ KT1_CASE("UFXW-HEADER", "the header's functions emit with every switch open, and
 	std::vector<Seen> units{Seen(1, 20)};
 	PollDamage(rig.s, rig.At(0), Views(units));
 	EmitDamage(rig.s, rig.At(0));
-	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 1u);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 2u);   // both populated damage steps contribute
 	KT1_CHECK_EQ(rig.Added(Pool::SpriteFire), 1u);
 	std::vector<MarkAsk> marks;
 	std::vector<int32_t> craters;
@@ -324,7 +325,7 @@ KT1_CASE("UFXW-HEADER", "the header's functions emit with every switch open, and
 	KT1_CHECK(craters.size() == 1 && marks.empty());
 	const float rgb[3] = {0.1f, 0.2f, 0.3f};
 	Footfall(rig.s, f, {0, 1, 0}, 1, Fx::SizeBucket::S, 2, 1, rgb);
-	KT1_CHECK(Coloured(rig.P(Pool::Smoke).slots[1], 0.1f, 0.2f, 0.3f));
+	KT1_CHECK(Coloured(rig.P(Pool::Smoke).slots[2], 0.1f, 0.2f, 0.3f));
 }
 
 KT1_CASE("UFXW-REPEAT", "the same scene emits the same particles twice") {

@@ -301,6 +301,7 @@ KT1_RATE_CASE("UFXD-STRUCTURE-STEPS", "a heavy building with its own recipe show
 	Rig rig(testCase, testCase.StepsPerSecond());
 	std::vector<Seen> units{Seen(1, 20)};
 	units[0].def.flags = Fx::UnitDefFlag::Building;
+	rig.book.damage[0][2] = rig.book.damage[0][1];   // populate the optional third step to exercise the override
 	Part own = rig.book.damage[0][2].parts.at(0);
 	own.pool = Pool::Smoke;
 	own.every = 1;
