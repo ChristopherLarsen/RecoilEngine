@@ -20,6 +20,7 @@
 #include "Game/KT1/UI/HudHost/HudDocument.h" // KT1 hook: HudHost
 #include "Game/KT1/UI/MinimapRings.h" // KT1 hook: MinimapRings
 #include "Game/KT1/Core/Input/Minimap.h" // KT1 hook: audit-minimap
+#include "Game/KT1/Core/MinimapTerrain/Cartographic.h" // KT1 hook: engine-minimap-terrain
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: visible mode
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -1926,6 +1927,21 @@ void CMiniMap::DrawBackground() const
 		glDisable(GL_SAMPLE_SHADING);
 
 	readMap->BindMiniMapTextures();
+	{	// KT1 hook: engine-minimap-terrain, the original's height shading replaces the map's own picture (built once)
+		static GLuint kt1Terrain = 0;
+		if (kt1Terrain == 0) {
+			constexpr int SIZE = 512;   // DESIGN: texels a side
+			const auto img = KT1::Core::MinimapTerrain::BuildImage(readMap->GetCornerHeightMapUnsynced(), mapDims.mapx, mapDims.mapy, SIZE, SIZE, 0.0f);
+			glGenTextures(1, &kt1Terrain);
+			glBindTexture(GL_TEXTURE_2D, kt1Terrain);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, img.data());
+		}
+		glActiveTexture(GL_TEXTURE1);
+		glBindTexture(GL_TEXTURE_2D, kt1Terrain);
+		glActiveTexture(GL_TEXTURE0);
+	}
 	bgShader->Enable();
 	bgShader->SetUniform("infotexMul", static_cast<float>(infoTextureHandler->IsEnabled()));
 	rb.DrawElements(GL_TRIANGLES);
