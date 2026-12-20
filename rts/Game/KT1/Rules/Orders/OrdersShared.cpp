@@ -110,6 +110,7 @@ void SetWorkFlags(const UnitDef& ud, DefFacts& d) {
 	d.Set(DefFlag::Assists, works && (ud.IsBuilderUnit() || ud.canAssist));
 	d.Set(DefFlag::Reclaims, works && ud.canReclaim);
 	d.Set(DefFlag::CanReclaim, ud.canReclaim);
+	d.Set(DefFlag::Captures, works && ud.canCapture);
 }
 
 void SetTransport(const UnitDef& ud, const OrdersConfig& config, DefFacts& d) {

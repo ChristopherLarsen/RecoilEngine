@@ -29,7 +29,7 @@ constexpr std::array<Custom, 10> CUSTOMS = {{   // KT1 lint: allow number-label 
 }};
 
 constexpr std::array FIRE_STATES = {"hold", "free", "ground"};
-constexpr std::array WORK_KINDS = {"", "build", "repair", "reclaim", "factory", "guard"};
+constexpr std::array WORK_KINDS = {"", "build", "repair", "reclaim", "factory", "guard", "capture"};
 constexpr std::array FAIL_REASONS = {"boxed in", "unreachable", "no progress"};
 static_assert(FIRE_STATES.size() == static_cast<size_t>(FireState::Count));
 

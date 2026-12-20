@@ -84,7 +84,7 @@ AssistFound FindAssistStep(std::span<const OrderView> queue, const ReachWalk& wa
 			return {-1, i};   // DESIGN: -1, the guard itself is in front
 		if (walk.Has(c.tag))
 			continue;
-		const bool stepKind = IsRepairOrReclaim(c.kind) || c.kind == CommandKind::Guard;
+		const bool stepKind = IsRepairOrReclaim(c.kind) || c.kind == CommandKind::Guard || c.kind == CommandKind::Capture;
 		const bool guardBehind = i + 1 < size && queue[i + 1].kind == CommandKind::Guard;
 		if (!stepKind || c.numParams != 1 || !guardBehind || !(c.internal || !WasGiven(given, c.kind, c.params[0])))
 			return {};
@@ -131,6 +131,12 @@ Task WorkOf(const OrderView& work, const WorkFacts& facts, int32_t maxUnits) {
 	const int32_t param = (work.numParams == 0) ? NO_UNIT : static_cast<int32_t>(work.params[0]);
 	if (work.kind == CommandKind::Guard) {
 		task.kind = WorkKind::Guard;
+		task.target = param;
+		return task;
+	}
+	// PARITY:faf-re CUnitGuardTask: a capture is work a guard can join
+	if (work.kind == CommandKind::Capture && oneParam) {
+		task.kind = WorkKind::Capture;
 		task.target = param;
 		return task;
 	}

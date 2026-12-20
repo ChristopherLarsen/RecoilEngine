@@ -101,8 +101,8 @@ enum class FrontClass : uint8_t { None, Plain, OwnFightOrPatrol, Guard, Assist, 
 enum class OwnKind : uint8_t { None, Attack, Repair, Reclaim, Assist, Follow };
 
 // what a guard's chain reaches (GG.Ord.GuardTask)
-enum class WorkKind : uint8_t { None, Build, Repair, Reclaim, Factory, Guard };
-const char* WorkKindName(WorkKind kind);            // "build", "repair", "reclaim", "factory", "guard"; "" for None
+enum class WorkKind : uint8_t { None, Build, Repair, Reclaim, Factory, Guard, Capture };   // new kinds go last
+const char* WorkKindName(WorkKind kind);            // "build", "repair", "reclaim", "factory", "guard", "capture"; "" for None
 
 struct Task {
 	WorkKind kind = WorkKind::None;

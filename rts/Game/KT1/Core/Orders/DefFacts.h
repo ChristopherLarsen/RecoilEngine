@@ -42,6 +42,7 @@ enum class DefFlag : uint32_t {
 	PointerOnly,       // every non-interceptor weapon deals 0 damage (a harmless pointer: its range is not reach)
 	LandAntiAir,       // customParams frm_antiair "1" on a unit that is not an aircraft (11-003: its strip is the lower factor)
 	QueueUnbuilt,      // customParams ord_queue_unbuilt "1": takes orders while being built (11-125)
+	Captures,          // canCapture with a build speed over 0 (a guard joins its guarded unit's capture)
 };
 constexpr uint32_t BitOf(DefFlag flag) { return uint32_t(1) << static_cast<unsigned>(flag); }
 

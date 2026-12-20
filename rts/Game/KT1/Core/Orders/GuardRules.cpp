@@ -179,6 +179,9 @@ AssistWant WantedAssist(const Task& task, UnitId unit, UnitId guarded, const Def
 		want = {false, true, CommandKind::Repair, task.target};
 	} else if (task.kind == WorkKind::Reclaim && def.Has(DefFlag::Reclaims)) {
 		want = {false, true, CommandKind::Reclaim, task.isFeature ? task.target + maxUnits : task.target};
+	} else if (task.kind == WorkKind::Capture && def.Has(DefFlag::Captures) && task.target != unit) {
+		// PARITY:faf-re CUnitGuardTask: the guard captures what the guarded unit captures (audit-engineer-assist)
+		want = {false, true, CommandKind::Capture, task.target};
 	} else if (task.kind == WorkKind::Factory && task.target != guarded) {
 		want = {false, true, CommandKind::Guard, task.target};   // the lead's factory, further down a chain
 	} else if (task.kind == WorkKind::Factory) {

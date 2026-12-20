@@ -73,7 +73,7 @@ FollowPlan PlanFerryGuard(const FollowFacts& facts, const GuardParams& p);
 struct AssistWant {
 	bool leaveAlone = false;
 	bool wanted = false;
-	CommandKind kind = CommandKind::Other;   // Repair, Reclaim or Guard
+	CommandKind kind = CommandKind::Other;   // Repair, Reclaim, Capture or Guard
 	int32_t param = NO_UNIT;                 // the order's parameter (a wreck: feature id plus maxUnits)
 };
 AssistWant WantedAssist(const Task& task, UnitId unit, UnitId guarded, const DefFacts& def, int32_t maxUnits);
