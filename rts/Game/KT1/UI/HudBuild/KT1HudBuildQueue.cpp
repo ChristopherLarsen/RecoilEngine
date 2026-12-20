@@ -72,12 +72,18 @@ std::vector<std::string> HudBuild::Stalled(int factory) {
 	return out;
 }
 
+// the factory's upgrade target is a tech 3 support factory, which the queue may not cancel
+bool HudBuild::UpgradeLocked(int factory) const {
+	const auto* def = U::Of(L, factory);
+	return def != nullptr && B::UpgradeLocked(U::Named(def->Param("eco_upgrade_to")));
+}
 // the factory's own upgrade as a queue entry, with its progress while it runs; a click removes it
 std::string HudBuild::UpgradeCell(int factory, int state) const {
 	const float p = state == 2 ? M::Float(U::Param(L, factory, "eco_upgrade_progress"), 0.0f) : 0.0f;   // DESIGN: eco_upgrade's running state
 	const int percent = static_cast<int>(std::floor(100.0f * p));   // DESIGN: percent
-	return Fmt("<div class=\"bcell qcmd upg\" id=\"bq-u\" tip=\"Factory upgrade \xC2\xB7 click: remove\"><div class=\"blabel\">Upgrade %d%%</div>"
-		"<div class=\"progress\"><div class=\"progress-fill\" style=\"width: %d%%;\"></div></div></div>", percent, percent);
+	const char* tip = UpgradeLocked(factory) ? "Factory upgrade" : "Factory upgrade \xC2\xB7 click: remove";
+	return Fmt("<div class=\"bcell qcmd upg\" id=\"bq-u\" tip=\"%s\"><div class=\"blabel\">Upgrade %d%%</div>"
+		"<div class=\"progress\"><div class=\"progress-fill\" style=\"width: %d%%;\"></div></div></div>", tip, percent, percent);
 }
 
 std::string HudBuild::FactoryQueue(int f) {
@@ -168,7 +174,10 @@ void HudBuild::Queue() {
 void HudBuild::QueueListeners() {
 	On("bq-u", "mousedown", [this](const Rml::Dictionary& parameters) {
 		if (drag || !B::SingleQueue(M::Selection().size()) || !B::QueueButton(MouseButton(parameters))) return;
-		U::Give(L, Producers(), UPGRADE_ORDER, {}, U::RIGHT);
+		auto producers = Producers();
+		std::erase_if(producers, [this](int f) { return UpgradeLocked(f); });
+		if (producers.empty()) return;
+		U::Give(L, producers, UPGRADE_ORDER, {}, U::RIGHT);
 		dirty = true;
 	});
 	for (int i = 1; i <= static_cast<int>(queue.size()); ++i) {

@@ -92,6 +92,7 @@ private:
 	std::string CommandQueue();
 	std::optional<int> CommandQueueUnit() const;
 	std::string UpgradeCell(int factory, int state) const;
+	bool UpgradeLocked(int factory) const;
 	void QueueListeners();
 	int Assisting(int factory) const;
 	std::vector<std::string> Stalled(int factory);
