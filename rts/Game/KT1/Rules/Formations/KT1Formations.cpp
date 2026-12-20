@@ -499,9 +499,11 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		for (const auto& kv : state.held) if (kv.second.group == heldGroup) ++heldCount;
 		Num nfx = 0, nfz = 1;
 		F::Facing(o.fx, o.fz, nfx, nfz);
-		if (git != state.groups.end() && heldCount == members.size() && nfx == git->second.fx && nfz == git->second.fz
+		// PARITY:MOVE-ATK-2: a turn under 108 degrees keeps the assignment too, the template turned about the centre
+		if (git != state.groups.end() && heldCount == members.size()
 		    && F::KindOf(o.kind) == git->second.kind && !std::isnan(o.x) && !std::isnan(o.z)
-		    && (o.x != git->second.cx || o.z != git->second.cz) && state.SetGroupCentre(heldGroup, o.x, o.z, MU)) {
+		    && (o.x != git->second.cx || o.z != git->second.cz || nfx != git->second.fx || nfz != git->second.fz)
+		    && state.SetGroupPose(heldGroup, o.x, o.z, nfx, nfz, MU)) {
 			F::Group& g = state.groups[heldGroup];
 			Num dx = 0, dz = 0;   // the move itself is new, as on the plan path below
 			F::RouteDirection(members, o.x, o.z, dx, dz);

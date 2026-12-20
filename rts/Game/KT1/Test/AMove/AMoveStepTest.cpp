@@ -323,3 +323,26 @@ KT1_RATE_CASE("AM-GUARDSCAN", "11-003: a set strip is used uncapped; land anti-a
 	set.amoveStrip = 2000;
 	KT1_CHECK_EQ(GuardRadius(set, run.params), 2000.0f);
 }
+
+KT1_CASE("AMOVE-LEASH-DEF", "a unit's own guard return radius is its chase leash; without one the global leash holds") {
+	Params p; p.leash = 392;
+	Ord::DefFacts d;
+	KT1_CHECK(LeashFor(d, p) == 392);                                 // the original's default 50 map units
+	d.amoveLeash = 240;
+	KT1_CHECK(LeashFor(d, p) == 240);                                 // PARITY:MOVE-ATK-3 GuardReturnRadius set
+	p.leash = 0;
+	KT1_CHECK(LeashFor(d, p) == 240);
+}
+
+KT1_CASE("AMOVE-LEASH-ZERO", "PARITY:MOVE-ATK-3 a GuardReturnRadius of 0 is no chase, not unset: fire in reach, never close") {
+	Params p; p.leash = 392;
+	Ord::DefFacts unset;                                              // no guard_return_radius: the global leash, chase allowed
+	KT1_CHECK(unset.amoveLeash < 0);
+	KT1_CHECK(LeashFor(unset, p) == 392);
+	KT1_CHECK(ChasePlan(FightPlan::Close, unset) == FightPlan::Close);
+	Ord::DefFacts zero; zero.amoveLeash = 0;                          // strategic subs, T4 navy: the original's 0
+	KT1_CHECK(ChasePlan(FightPlan::Close, zero) == FightPlan::Drop);
+	KT1_CHECK(ChasePlan(FightPlan::TryLine, zero) == FightPlan::TryLine);
+	Ord::DefFacts set; set.amoveLeash = 240;
+	KT1_CHECK(ChasePlan(FightPlan::Close, set) == FightPlan::Close);
+}

@@ -139,6 +139,7 @@ void System::ResetUpgrades(CR::Upgrade::Settings settings) {
 	made.upgrades = true;
 	settings.waitCommand = CMD_WAIT;
 	settings.stopCommand = CMD_STOP;
+	settings.guardCommand = CMD_GUARD;
 	upgradeWorld.checking = Checking();
 	upgradeWorld.stores.clear();
 	const std::vector<CR::Upgrade::DefInput> inputs = ReadUpgradeDefs();

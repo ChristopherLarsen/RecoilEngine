@@ -103,7 +103,7 @@ Settings Values(float stepsPerSecond = 10) {
 	s.stepsPerSecond = stepsPerSecond;
 	s.confirmSteps = 3;
 	s.takeShift = 5;
-	s.takeCtrl = 20;
+	s.takeCtrl = 5;
 	return s;
 }
 
@@ -127,8 +127,8 @@ KT1_CASE("ECOR-CANCEL-ORDER", "a factory's right click takes the running item wh
 	};
 	KT1_CHECK(Order(false, false, false, 1) == 2 && Order(false, false, false, 2) == NONE);
 	KT1_CHECK(Order(true, false, false, 5) == 2 && Order(true, false, false, 6) == NONE);
-	KT1_CHECK(Order(false, true, false, 20) == 2 && Order(false, true, false, 21) == NONE);
-	KT1_CHECK(Order(true, true, false, 100) == 2 && Order(true, true, false, 101) == NONE);
+	KT1_CHECK(Order(false, true, false, 5) == 2 && Order(false, true, false, 6) == NONE);
+	KT1_CHECK(Order(true, true, false, 5) == 2 && Order(true, true, false, 6) == NONE);   // PARITY:MOVE-ATK-5
 	KT1_CHECK(Order(false, false, true, 50) == 2);                                    // Alt takes from the front
 	c.Reset(Values(), Inputs());
 	Factory(w, 1);
@@ -139,6 +139,12 @@ KT1_CASE("ECOR-CANCEL-ORDER", "a factory's right click takes the running item wh
 	w.units[1].building = NONE;
 	KT1_CHECK(c.Command(1, FACTORY, ITEM_ORDER, true, false, false, false, w) == NONE);
 	KT1_CHECK(c.Pending() == 0);
+}
+
+KT1_CASE("ECOR-QUEUE-TAKE", "Shift or Ctrl takes 5, both together 5, none 1, as the original") {
+	KT1_CHECK(Take(false, false, 5, 5) == 1 && Take(true, false, 5, 5) == 5);
+	KT1_CHECK(Take(false, true, 5, 5) == 5 && Take(true, true, 5, 5) == 5);
+	KT1_CHECK(Take(true, true, 5, 20) == 20);                                          // the larger, never a product
 }
 
 KT1_CASE("ECOR-PAUSED-QUEUE", "tail edits preserve the paused product and priority orders leave WAIT in front") {

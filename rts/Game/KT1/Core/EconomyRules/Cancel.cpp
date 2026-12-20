@@ -67,7 +67,7 @@ UnitId Cancels::Command(UnitId factory, int def, int command, bool right, bool s
 	const int queued = world.Queued(factory, command);
 	// the engine takes Shift and Ctrl multiples of a kind from the back, Alt from the front: the running item goes with
 	// them when the order reaches it
-	const int take = (shift ? settings.takeShift : 1) * (ctrl ? settings.takeCtrl : 1);
+	const int take = Take(shift, ctrl, settings.takeShift, settings.takeCtrl);
 	if (!alt && queued > take) return NONE;
 	cancelling[item] = {factory, world.Frame()};
 	FactoryCancelled(item);      // REQ ECO-016 R4: nothing is returned for it

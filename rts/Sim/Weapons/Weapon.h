@@ -229,6 +229,8 @@ public:
 	float kt1SprayMoving;
 	bool kt1WasMoving;
 	bool kt1SalvoStopsOnLoss;               // KT1 port 06-111: customParams.salvo_stops_on_target_loss
+	int kt1GroundShots = 0;                 // KT1 hook: PARITY:MOVE-ATK-1 shots at the ground point below
+	float kt1GroundX = 0.0f, kt1GroundZ = 0.0f;
 	int kt1AimPiece;                        // KT1 hook: port 06-072 the target's model piece this aim cycle aims at (-1: stock)
 	bool kt1Off;                            // KT1 port 06-075/06-047: switched off (no aim, no fire) until a rule turns it on
 	signed char kt1Mode;                    // KT1 port 06-047: -1 any; 0 fires only while the unit is off, 1 only while on (on/off toggle)

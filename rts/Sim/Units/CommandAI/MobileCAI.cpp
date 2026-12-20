@@ -2,6 +2,7 @@
 
 
 #include "MobileCAI.h"
+#include "Game/KT1/Core/Orders/GroundTries.h"
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: cancel-distance cut only before a plain Move (DS-000004)
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
@@ -1083,6 +1084,16 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 	}
 }
 
+// KT1 PARITY:MOVE-ATK-1: a weapon that has fired its 3 tries at the point gives way to the next queued order
+bool CMobileCAI::KT1GroundTriesDone(const Command& c) const
+{
+	const float3 p = c.GetPos(0);
+	int shots = 0;
+	for (const CWeapon* w: owner->weapons)
+		shots = std::max(shots, KT1::Core::Orders::GroundShotsAt(w->kt1GroundShots, w->kt1GroundX, w->kt1GroundZ, p.x, p.z));
+	return KT1::Core::Orders::GroundAttackGivesWay(shots, KT1::Core::Orders::GROUND_TRIES, commandQue.size() > 1);
+}
+
 void CMobileCAI::ExecuteGroundAttack(Command& c)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1249,6 +1260,7 @@ void CMobileCAI::ExecuteAttack(Command& c)
 
 	// user wants to attack the ground
 	if (c.GetNumParams() >= 3) {
+		if (KT1GroundTriesDone(c)) { StopMoveAndFinishCommand(); return; }   // KT1 PARITY:MOVE-ATK-1
 		ExecuteGroundAttack(c);
 		return;
 	}

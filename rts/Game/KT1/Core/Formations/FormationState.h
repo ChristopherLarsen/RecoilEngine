@@ -113,6 +113,38 @@ struct State {
 		}
 		return true;
 	}
+	// PARITY:MOVE-ATK-2 (CAiFormationInstance::Update): a turn of the facing under 108 degrees (1.8849558 rad) turns
+	// the whole template about the centre: the unit-to-slot assignment stays and each slot is laid again from its
+	// offset round the new centre and facing. A larger turn lays a new plan. True when the turn is kept this way.
+	static bool RigidTurn(Num ofx, Num ofz, Num nfx, Num nfz) {
+		const Num dot = ofx * nfx + ofz * nfz;      // both normalised
+		return dot > Num(-0.30901699f);              // cos(108 degrees)
+	}
+	bool SetGroupPose(int32_t id, Num x, Num z, Num fx, Num fz, Num mu) {
+		const auto it = groups.find(id);
+		if (it == groups.end()) return false;
+		if (std::isnan(x) || std::isnan(z) || std::isnan(fx) || std::isnan(fz)) return false;
+		Group& g = it->second;
+		const bool turned = fx != g.fx || fz != g.fz;
+		if (!turned) return SetGroupCentre(id, x, z, mu);
+		if (!RigidTurn(g.fx, g.fz, fx, fz)) return false;
+		g.cx = x;
+		g.cz = z;
+		g.fx = fx;
+		g.fz = fz;
+		g.rx = fz;                                   // across, to the right of the facing (as FormationLayout)
+		g.rz = -fx;
+		for (auto& kv: held) {
+			HoldRecord& m = kv.second;
+			if (m.group != id) continue;
+			SlotWorld(g.cx, g.cz, g.fx, g.fz, g.rx, g.rz, m.across, m.behind, mu, m.x, m.z);
+			m.fx = fx;
+			m.fz = fz;
+			m.settledSet = false;
+			m.retryAt = 0;
+		}
+		return true;
+	}
 	// a group that no held unit is of any more goes
 	void DropEmptyGroups() {
 		for (auto it = groups.begin(); it != groups.end();) {

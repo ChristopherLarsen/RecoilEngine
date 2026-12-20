@@ -4,6 +4,7 @@
 #include "WeaponDefHandler.h"
 #include "WeaponMemPool.h"
 #include "Game/GameHelper.h"
+#include "Game/KT1/Core/Orders/GroundTries.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
 #include "Game/KT1/Core/Projectiles/WeaponBusy.h" // DS-000054
@@ -131,6 +132,9 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1SprayMoving),
 	CR_MEMBER(kt1WasMoving),
 	CR_MEMBER(kt1SalvoStopsOnLoss),
+	CR_MEMBER(kt1GroundShots),
+	CR_MEMBER(kt1GroundX),
+	CR_MEMBER(kt1GroundZ),
 	CR_MEMBER(kt1AimPiece),
 	CR_MEMBER(kt1Off),
 	CR_MEMBER(kt1Mode),
@@ -572,6 +576,9 @@ void CWeapon::UpdateFire()
 	}
 
 	reloadStatus = gs->frameNum + int(reloadTime / owner->reloadSpeed);
+	// KT1 hook: PARITY:MOVE-ATK-1 count the shots at an ordered ground point
+	KT1::Core::Orders::CountGroundShot(kt1GroundShots, kt1GroundX, kt1GroundZ, currentTarget.type == Target_Pos,
+		currentTarget.groundPos.x, currentTarget.groundPos.z);
 
 	salvoLeft = salvoSize;
 	nextSalvo = gs->frameNum + salvoWindup;
