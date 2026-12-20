@@ -71,7 +71,7 @@ KT1_CASE("ORD-GUARD-ENGINEER-NO-REACT", "an engineer guarding an engineer never 
 // PARITY:faf-re CUnitGuardTask.cpp:951-974, 1781: a guard follows once it is farther from the guarded unit than the
 // guarded footprint plus half its own GuardScanRadius; 1044-1048: an engineer guard stays put while inside twice its
 // MaxBuildDistance of the guarded unit.
-KT1_RATE_CASE("ORD-GUARD-FOLLOW", "follow beyond footprint + half the scan; an engineer holds inside 2 x build distance") {
+KT1_RATE_CASE("ORD-GUARD-FOLLOW-DISTANCE", "follow beyond footprint + half the scan; an engineer holds inside 2 x build distance") {
 	const GuardParams p = MakeGuardParams(OrdersConfig{});
 	FollowFacts f;
 	f.guardedSide = 16;                  // a 2x2 unit
