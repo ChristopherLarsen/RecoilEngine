@@ -22,6 +22,8 @@ namespace SupComTargeting {
 	// (MobileCAI::GenerateAttackCmd, AirCAI::AirAutoGenerateTarget) cannot produce an order and is skipped (SIM-RATE-001 R2:
 	// a weapon looks for targets only on its own interval; SIM-CUTS-RANKED R-E, 2026-11-24)
 	bool GunIdle(const CWeapon* w);
+	// the target the step's gun holds for this weapon (-1 none); -2: the step does not own it
+	int GunTarget(const CWeapon* w);
 
 	// LUA-FREE S19: the step for a native caller (the KT1 Targeting rule): the same operations as Spring.SupComTgt*.
 	// Weapon numbers are 0-based here, 1-based in Lua; -1 means none.
