@@ -127,6 +127,9 @@ void Follow(Actor& a, UnitId unit, UnitId guarded, const DefFacts& def) {
 	f.ux = me.x;
 	f.uz = me.z;
 	f.repairs = def.Has(DefFlag::Repairs);
+	if (const auto* guardedDef = a.state.Def(g.defId)) f.guardedSide = 2 * std::max(guardedDef->halfX, guardedDef->halfZ);
+	f.guardScan = def.guardScan;
+	if (def.Has(DefFlag::Engineer)) f.holdWithin = 2 * def.buildReach;   // PARITY:faf-re CUnitGuardTask
 	if (def.coverRadius > 0) {
 		const auto* target = a.state.Def(g.defId);
 		const float escort = std::max({me.radius, def.halfX, def.halfZ});

@@ -106,7 +106,11 @@ FollowPlan PlanFollow(const FollowFacts& f, const GuardParams& p) {
 	FollowPlan plan;
 	plan.ringSettled = f.ringSettled;
 	const float dist = DetMath::Dist2(f.ux - f.gx, f.uz - f.gz);
-	float near = p.half / 2;   // DESIGN: half of half the guard radius
+	float near = p.half / 2;   // DESIGN: half of half the guard radius, where the facts give no scan or footprint
+	// PARITY:faf-re CUnitGuardTask.cpp:951-974, 1781: follow once farther than the guarded footprint + half the scan radius
+	if (f.guardScan > 0 || f.guardedSide > 0) near = f.guardedSide + f.guardScan / 2;
+	// PARITY:faf-re CUnitGuardTask.cpp:1044-1048: an engineer stays put inside twice its build distance
+	if (f.coverRadius <= 0 && f.holdWithin > 0 && !(dist > f.holdWithin)) return plan;
 	float behind = p.behind;
 	if (f.coverRadius > 0) {
 		const float limit = CoverDistance(f, p);

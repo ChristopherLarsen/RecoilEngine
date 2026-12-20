@@ -57,6 +57,9 @@ struct FollowFacts {
 	float coverRadius = 0, coverDeltaY = 0, separation = 0;   // 17-216: mobile bubble and body clearance
 	int32_t spread = 0;              // a ferry marker's guard: its place round the marker, 0 to 7 (unit id mod 8)
 	bool still = false;              // the guard stands (horizontal speed below GuardParams::stillSpeed)
+	float guardedSide = 0;           // the guarded unit's larger footprint side, elmos
+	float guardScan = 0;             // the guard's own guard scan radius, elmos; with guardedSide 0 too: the DESIGN near
+	float holdWithin = 0;            // an engineer guard: twice its build distance, elmos; 0: none
 };
 struct FollowPlan {
 	bool removeOwnFront = false;     // take back the family's own step in front first

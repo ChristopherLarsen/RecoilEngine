@@ -67,3 +67,31 @@ KT1_CASE("ORD-GUARD-ENGINEER-NO-REACT", "an engineer guarding an engineer never 
 	KT1_CHECK(!GuardReacts(engineer, &tank));      // unarmed: nothing to fight with
 	KT1_CHECK(!GuardReacts(pointer, &tank));       // a pointer-only escort (11-129) as before
 }
+
+// PARITY:faf-re CUnitGuardTask.cpp:951-974, 1781: a guard follows once it is farther from the guarded unit than the
+// guarded footprint plus half its own GuardScanRadius; 1044-1048: an engineer guard stays put while inside twice its
+// MaxBuildDistance of the guarded unit.
+KT1_RATE_CASE("ORD-GUARD-FOLLOW", "follow beyond footprint + half the scan; an engineer holds inside 2 x build distance") {
+	const GuardParams p = MakeGuardParams(OrdersConfig{});
+	FollowFacts f;
+	f.guardedSide = 16;                  // a 2x2 unit
+	f.guardScan = 208;                   // PARITY:faf-re blueprints-units.lua: builders 26 map units
+	f.ux = 16 + 104;                     // exactly at footprint + scan / 2: stays
+	KT1_CHECK(!PlanFollow(f, p).move);
+	f.ux = 16 + 104 + 1;                 // beyond: follows
+	KT1_CHECK(PlanFollow(f, p).move);
+	f.holdWithin = 2 * 40;               // an engineer with build distance 5 map units: holds to 80, but near is larger
+	KT1_CHECK(PlanFollow(f, p).move);
+	f.guardScan = 0;
+	f.guardedSide = 8;
+	f.ux = 70;                           // beyond near (8), inside 2 x build distance: the engineer stays put
+	KT1_CHECK(!PlanFollow(f, p).move);
+	f.ux = 81;                           // beyond 2 x build distance: follows
+	KT1_CHECK(PlanFollow(f, p).move);
+	f.holdWithin = 0;
+	f.ux = 70;                           // the same place, not an engineer: follows
+	KT1_CHECK(PlanFollow(f, p).move);
+	FollowFacts old;                     // no scan, no footprint: the earlier DESIGN near (half of half the radius)
+	old.ux = p.half / 2;
+	KT1_CHECK(!PlanFollow(old, p).move);
+}
