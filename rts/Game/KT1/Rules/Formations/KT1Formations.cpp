@@ -769,12 +769,14 @@ void Formations::Lags() {
 				if (InfoOf(*u).fly) {
 					airLags.push_back(lags[i].second);
 					// 03-035: a merged air layer paces to the ground's slower speed, held on its members
-					const Num base = std::min(owns[i], state.held[lags[i].first].slowest > 0 ? state.held[lags[i].first].slowest : owns[i]);
+					const Num base = F::LayerPaceBase(owns[i], state.held[lags[i].first].slowest);
 					if (!airHas || base < airSlowest) airSlowest = base;
 					airHas = true;
 				} else {
 					groundLags.push_back(lags[i].second);
-					if (!groundHas || owns[i] < groundSlowest) groundSlowest = owns[i];
+					// DS-000049: a merged ground layer paces to the air's slower speed too, as in the original
+					const Num base = F::LayerPaceBase(owns[i], state.held[lags[i].first].slowest);
+					if (!groundHas || base < groundSlowest) groundSlowest = base;
 					groundHas = true;
 				}
 			}
