@@ -11,7 +11,6 @@ namespace KT1::Core::Economy {
 namespace {
 
 constexpr float UNIT_SLACK = 1e-6f;         // DESIGN: a quotient a hair under a whole unit counts as that unit
-constexpr float SURPLUS_LEFT = 1e-9f;       // DESIGN: less surplus than this is not passed on
 
 float& Of(Amounts& a, int res) { return res == MASS ? a.m : a.e; }
 float Of(const Amounts& a, int res) { return res == MASS ? a.m : a.e; }
@@ -232,8 +231,11 @@ float Settlement::ShareOfStanding(size_t index) {
 	return share;
 }
 
-// MCH-004 v4 R4: a full store's surplus goes to allies with room, split equally, each up to its free capacity; the rest is
-// wasted. Armies are taken in ascending team id, so a later one sees what it was given.
+// MCH-004 v4 R4: a full store's surplus goes to allies with room; the rest is wasted. Armies are taken in ascending team
+// id, so a later one sees what it was given.
+// PARITY:faf-re src/moho/sim/CEconomy.cpp:483-530 (and HasStorageRoom :298): the recipients are the allies with room in
+// either resource, in army-list order; one pass, the i-th of n offered surplus / (n - i) of each resource, capped by its
+// room, so what one cannot take rolls on to the later ones and what the last cannot take is lost.
 void Settlement::Overflow(const OverflowRules& rules) {
 	for (int32_t team = 0; team < Teams(); ++team) {
 		Army& a = armies[static_cast<size_t>(team)];
@@ -252,30 +254,36 @@ void Settlement::Overflow(const OverflowRules& rules) {
 	for (int32_t team = 0; team < Teams(); ++team) {
 		Army& a = armies[static_cast<size_t>(team)];
 		if (!a.active || !rules.Passes(team)) continue;
+		float surplus[RESOURCES];
+		bool any = false;
 		for (int res = 0; res < RESOURCES; ++res) {
-			float surplus = Of(a.after, res) - Of(a.max, res);
-			if (!(surplus > 0)) continue;
-			room.clear();
-			for (int32_t other = 0; other < Teams(); ++other) {
-				const Army& w = armies[static_cast<size_t>(other)];
-				if (other != team && Of(w.after, res) < Of(w.max, res) && rules.Takes(team, other)) room.push_back(other);
+			surplus[res] = std::max(0.0f, Of(a.after, res) - Of(a.max, res));
+			any = any || surplus[res] > 0;
+		}
+		if (!any) continue;
+		room.clear();
+		for (int32_t other = 0; other < Teams(); ++other) {
+			const Army& w = armies[static_cast<size_t>(other)];
+			const bool hasRoom = w.after.m < w.max.m || w.after.e < w.max.e;   // either resource
+			if (other != team && hasRoom && rules.Takes(team, other)) room.push_back(other);
+		}
+		const size_t n = room.size();
+		for (size_t i = 0; i < n; ++i) {
+			Army& w = Active(room[i]);   // write both stores back, including any untouched balance
+			const float fraction = 1.0f / static_cast<float>(n - i);
+			for (int res = 0; res < RESOURCES; ++res) {
+				if (!(surplus[res] > 0)) continue;
+				const float give = std::min(surplus[res] * fraction, std::max(0.0f, Of(w.max, res) - Of(w.after, res)));
+				Of(w.after, res) = Of(w.after, res) + give;
+				Of(w.received, res) += give;
+				surplus[res] = std::max(0.0f, surplus[res] - give);
 			}
-			while (surplus > SURPLUS_LEFT && !room.empty()) {
-				const float each = surplus / static_cast<float>(room.size());
-				size_t kept = 0;
-				for (const int32_t other : room) {
-					Army& w = Active(other);   // write both stores back, including any untouched balance
-					const float give = std::min(each, Of(w.max, res) - Of(w.after, res));
-					Of(w.after, res) = Of(w.after, res) + give;
-					Of(w.received, res) += give;
-					surplus = surplus - give;
-					if (Of(w.after, res) < Of(w.max, res) - SURPLUS_LEFT) room[kept++] = other;
-				}
-				room.resize(kept);
-			}
+		}
+		for (int res = 0; res < RESOURCES; ++res) {
+			if (!(Of(a.after, res) - Of(a.max, res) > 0)) continue;
 			a.gave = true;
-			Of(a.given, res) = Of(a.after, res) - Of(a.max, res) - surplus;
-			Of(a.after, res) = Of(a.max, res) + surplus;   // the rest is wasted by the clamp
+			Of(a.given, res) = Of(a.after, res) - Of(a.max, res) - surplus[res];
+			Of(a.after, res) = Of(a.max, res) + surplus[res];   // the rest is wasted by the clamp
 		}
 	}
 }
