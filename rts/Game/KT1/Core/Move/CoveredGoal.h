@@ -123,6 +123,12 @@ inline CoverStep CoverContactStep(int covered, bool inReach, bool contact, bool 
 	return s;
 }
 
+// DS-000002 (FAF parity: CAiPathNavigator keeps steering for the goal, so a crowd that leaves lets the mover reach it and finish):
+// a CROSS hold beyond the crowd looks at its goal again every recheck period; once the goal no longer reads CROSS (the crowd
+// left or changed) the hold is released and the move is sent on to the goal itself.
+inline bool CrossHoldRecheck(bool holding, bool recheckDue) { return holding && recheckDue; }
+inline bool CrossHoldReleases(int reclassified) { return reclassified != COVER_CROSS; }
+
 // L20192 / L20208 / KT1-T4-1321: the R4b stop arrives the move (progress Done) once. ExecuteMove's IsMovingTowards
 // (checkProgress=false) stays true for the same goal, so nothing is re-sent, but its finish test (IsAtGoal) stayed false
 // 13-14 elmos out (radius 8), so the unit stood with its Move active. After the stop the move counts as "at" that goal

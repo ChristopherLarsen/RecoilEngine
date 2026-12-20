@@ -35,6 +35,7 @@
 #include "Sim/Units/CommandAI/CommandDescription.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitLoader.h"
@@ -88,11 +89,16 @@ int EngineFire(CO::FireState state) {
 }
 
 void Countdown(int unit, CO::State& state, Slot slot, CO::Step at) {
+	const bool cancelled = at == CO::NO_STEP && state.selfDestruct[slot] != CO::NO_STEP;
 	state.selfDestruct[slot] = at;
 	if (at == CO::NO_STEP) state.selfDestructUnits.Erase(unit);
 	else state.selfDestructUnits.Insert(unit);
 	CUnit* u = unitHandler.GetUnit(unit);
-	if (u != nullptr && Check::MayWrite()) SetParam(*u, "selfd_frame", (at == CO::NO_STEP) ? 0.0f : static_cast<float>(at));
+	if (u != nullptr && Check::MayWrite()) {
+		SetParam(*u, "selfd_frame", (at == CO::NO_STEP) ? 0.0f : static_cast<float>(at));
+		// PARITY:SELFD-TEXT the frame a countdown was cancelled: the drawn 'Cancelled' word fades from it
+		if (cancelled) SetParam(*u, "selfd_cancel_frame", static_cast<float>(gs->frameNum));
+	}
 }
 
 // the marker of a new route, or null at the team's unit limit
@@ -198,7 +204,7 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int) 
 	state->ferry[slot].active = true;
 	state->ferry[slot].marker = marker->id;
 	state->ferryUnits.Insert(transport);
-	CO::SetFerryDestination(*state, marker->id, params[END_X], params[END_Y], params[END_Z]);
+	CO::SetFerryDestination(*state, marker->id, params[END_X], params[END_Y], params[END_Z], editing);
 	// UI-153 v6 R6: the order is carried out here, so the engine reports no UnitCommand
 	DisplayEvents::Send(CO::OrderAck{transport, CO::CUSTOM_FERRY, params[0], params[1], params[POINT_Z], team});
 	if (!Check::MayWrite()) return;

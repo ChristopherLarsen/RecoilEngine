@@ -198,6 +198,7 @@ void ScorchAsk(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	e.weaponDef = in.weaponDef;
 	e.pos = in.pos;
 	e.source = ScorchSource::Explosion;
+	e.onGroundUnit = in.onGroundUnit;
 	env.out.Raise(e);
 }
 
@@ -218,6 +219,7 @@ template<class T> void RaiseShot(const FxEnv& env, const ProjectileIn& in) {
 	e.owner = in.owner;
 	e.pos = in.pos;
 	e.vel = in.vel;
+	if constexpr (requires { e.quiet; }) e.quiet = in.quiet;
 	e.seen = env.world.seen(env.world.ctx, in.pos);
 	env.out.Raise(e);
 }

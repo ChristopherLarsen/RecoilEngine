@@ -5,6 +5,7 @@
 #ifndef KT1_CORE_PROJECTILES_PROJECTILESTATE_H
 #define KT1_CORE_PROJECTILES_PROJECTILESTATE_H
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -40,7 +41,29 @@ struct Spec {
 	float gravity = 0;             // the weapon def's own (elmos a step squared)
 	float vary = 0;                // each shot's speed and heading differ by up to this share
 	float top = 0, accel = 0;      // a shot that starts at `speed` and speeds up to `top` (elmos a step, a step squared)
+	float range = 0;               // DS-000039: the weapon's range (elmos), for a speeding-up shot's lifetime
 };
+
+// DS-000039: steps a shot needs to cover `dist` starting at `v0` and gaining `a` a step up to `top` (elmos, a step).
+// FAF gives a launched shot its weapon's ProjectileLifetime, not a top-speed time, so a shot that starts slow still
+// reaches its full range; the stock LaserCannon TTL (range / top speed) runs out short of it.
+inline int32_t AccelSteps(float dist, float v0, float a, float top) {
+	if (dist <= 0) return 0;
+	if (v0 <= 0 && a <= 0) return 0;
+	float covered = 0, v = v0;
+	int32_t n = 0;
+	while (covered < dist && n < 100000) {
+		v = a > 0 ? std::min(top > 0 ? top : v + a, v + a) : v;
+		covered += v;
+		++n;
+	}
+	return n;
+}
+// The lifetime a launched shot keeps: never shorter than the stock one, long enough to cross the weapon's range.
+inline int32_t SpedUpTtl(int32_t stockTtl, const Spec& w) {
+	if (w.accel <= 0 || w.range <= 0) return stockTtl;
+	return std::max(stockTtl, AccelSteps(w.range, w.speed, w.accel, w.top) + 1);
+}
 
 struct Values {
 	float elmosPerMu = 1;
@@ -120,6 +143,8 @@ public:
 	virtual bool ShotVelocity(int32_t pro, V3& v) = 0;
 	virtual void SetShotVelocity(int32_t pro, const V3& v) = 0;
 	virtual void SetShotGravity(int32_t pro, float g) = 0;
+	virtual int32_t ShotTtl(int32_t) { return -1; }          // DS-000039; < 0: unknown
+	virtual void SetShotTtl(int32_t, int32_t) {}
 	virtual ShotTarget TargetOf(int32_t pro) = 0;
 	virtual bool UnitValid(int32_t unit) = 0;
 	virtual bool UnitDead(int32_t unit) = 0;

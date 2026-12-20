@@ -103,11 +103,24 @@ struct GuardScanFacts {
 	float primaryRangeMu = 0;
 };
 float GuardScanRadiusMu(const GuardScanFacts& f);
+// DS-000023: the short engineer scan goes by the original's ENGINEER category (our target class "maker": engineers,
+// drones, command and deputy command units), not by any build rate; an armed assault ship with a build rate is not one.
+// PARITY:fa-lua lua/system/blueprints-units.lua (isEngineer = CategoriesHash.ENGINEER)
+bool EngineerClass(std::string_view targetClasses);
+// whether a comma-separated target_classes list names a class exactly
+bool HasClass(std::string_view targetClasses, std::string_view name);
+
+// DS-000031: a mobile unit is naval when its move class is a ship's or it carries the "seafarer" class, our stand-in
+// for the NAVAL category; a hover-primary amphibious ship (t2_nav_dest_x) is naval, as the original
+// PARITY:fa-lua lua/system/blueprints-units.lua (isNaval = CategoriesHash.NAVAL)
+constexpr bool NavalBody(bool shipMove, bool seafarer) { return shipMove || seafarer; }
 
 // ORD-010 v6 R1: a new unit's fire state (cannot move; then experimental tier; then command unit; then any other)
 FireState DefaultFireState(const DefFacts& def, const FireConfig& config);
 // audit-fire-states: an upgraded unit keeps the old unit's fire state (the original's CUnitUpgradeTask); with none known, its own
 inline FireState UpgradedFireState(FireState own, const FireState* old) { return old != nullptr ? *old : own; }
+// a new unit's fire state: the factory's when a factory built it (the original's CFactoryBuildTask), else its own default
+inline FireState BuiltFireState(FireState own, const FireState* factory) { return factory != nullptr ? *factory : own; }
 
 } // namespace KT1::Core::Orders
 

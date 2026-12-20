@@ -85,6 +85,10 @@ float DefaultPriority(const IconDefFacts& def, const IconClass& cls, std::string
 	if (cls.command) return 1.0f;
 	if (cls.tier == TIER_EXPERIMENTAL) return 44.0f;
 	if (cls.domain == Domain::Air && cls.tier >= 3) return 54.0f;
+	// DS-000026: FAF blueprints give every mass extractor, radar and omni StrategicIconSortPriority 64 (below the 65
+	// split: the high-priority run); storages (250) and sonars stay ground. Our data shares glyphs between those, so the
+	// def's own facts decide
+	if (cls.domain == Domain::Build && (def.extractor || def.radar)) return 63.0f;
 	if (cls.domain == Domain::Build && (glyph == "radar" || glyph == "sonar" || glyph == "omni" || glyph == "eye"))
 		return 63.0f;
 	return static_cast<float>(config.view.priority_default);

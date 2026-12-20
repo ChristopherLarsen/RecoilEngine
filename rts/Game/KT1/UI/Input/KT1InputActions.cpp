@@ -498,6 +498,11 @@ int LText(lua_State* L) {
 	return 1;
 }
 
+void ResetKeys(lua_State* L) {                            // WG.actions.ResetKeys() without the Lua call
+	Map().overrides.clear();
+	if (state) Changed(L);
+}
+
 namespace {
 
 class InputActions final: public Rule {

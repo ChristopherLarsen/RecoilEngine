@@ -345,13 +345,19 @@ private:
 		markup = grid.rml;
 		if (auto* e = HudKit::El("orders-grid")) e->SetInnerRML(grid.rml);
 		for (int i = 0; i < static_cast<int>(grid.toggleKinds.size()); ++i)
-			On("tg-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& p) { ClickToggle(i, Rml::Get<int>(p, "button", 0) == 1); });
+			On("tg-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& p) {
+				const bool right = Rml::Get<int>(p, "button", 0) == 1;
+				if (right) Call("WG.sound.UI", {std::string("click")});   // PARITY: the document click cue is for the left button only
+				ClickToggle(i, right);
+			});
 		PlaceTiles();
 		for (int i = 0; i < grid.Size(); ++i) {
 			const auto* slot = grid.At(i);
 			if (slot == nullptr || !slot->cmd) continue;
 			On("ob-" + std::to_string(i + 1), "mousedown", [this, i](const Rml::Dictionary& p) {
-				Click(i, Rml::Get<int>(p, "button", 0) == 1);
+				const bool right = Rml::Get<int>(p, "button", 0) == 1;
+				if (right) Call("WG.sound.UI", {std::string("click")});   // PARITY: the document click cue is for the left button only
+				Click(i, right);
 			});
 		}
 		MarkPriorities();

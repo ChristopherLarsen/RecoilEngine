@@ -138,9 +138,21 @@ AssistPick PickAssistSlot(std::span<const int32_t> queueDefs, std::span<const ui
 	const size_t n = std::min(queueDefs.size(), buildable.size());
 	for (size_t i = 0; i < n; ++i) {
 		const bool free = i > 0 || (queueDefs.size() == 1 && repeat);
-		if (free && buildable[i] != 0) return {static_cast<int32_t>(i), !repeat};
+		if (free && buildable[i] != 0) {
+			AssistPick p{static_cast<int32_t>(i), !repeat};
+			p.toBack = repeat;
+			return p;
+		}
 	}
 	return {};
+}
+
+void ApplyAssistTake(std::vector<int32_t>& queue, const AssistPick& pick) {
+	if (pick.index < 0 || static_cast<size_t>(pick.index) >= queue.size()) return;
+	if (!pick.remove && !pick.Rotates(true)) return;
+	const int32_t def = queue[pick.index];
+	queue.erase(queue.begin() + pick.index);
+	if (pick.Rotates(true)) queue.push_back(def);
 }
 
 bool DefAccepts(const DefFacts& def, CommandKind kind) {
@@ -151,6 +163,13 @@ bool DefAccepts(const DefFacts& def, CommandKind kind) {
 
 FireState NextFireState(FireState current, bool hasParam, float param) {
 	const int32_t count = static_cast<int32_t>(FireState::Count);
+	if (!hasParam) {   // the original's cycle (Unit.cpp ToggleFireState, (state + 1) % 3): return fire, hold fire, ground fire, return fire
+		switch (current) {
+			case FireState::Free: return FireState::Hold;
+			case FireState::Hold: return FireState::Ground;
+			default: return FireState::Free;
+		}
+	}
 	const int32_t asked = hasParam ? static_cast<int32_t>(Det::Floor(param)) : static_cast<int32_t>(current) + 1;
 	return static_cast<FireState>((asked % count + count) % count);   // the Lua's % is never negative
 }

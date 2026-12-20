@@ -31,6 +31,7 @@ protected:
 
 private:
 	bool Run(const Front::Ask& ask);                      // what every front panel does itself; false: FrontGlue.cpp's
+	bool RunInMatch(const Front::Ask& ask);               // the in-match asks, native; false: not one of them
 	void Option(const std::string& id, const Value& value);
 	bool Session(const std::string& id) const;            // a row of the diagnostics, not stored
 	void WriteProfile(const Value& key, const Value& value) const;

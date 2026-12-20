@@ -162,9 +162,18 @@ void VetUnitDestroyed(VetState& state, const VetContext& context, const VetDeath
 // REQ ORD-014 R5: a transport killed in flight pays its cargo's shares at the killing hit (GG.Vet.CreditCargo)
 void CreditCargo(VetState& state, const VetContext& context, int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam,
 	int32_t step, VetWorld& world);
+// DS-000021 (parity: FAF AirUnit.OnKilled -> VeterancyDispersal at the killing hit): an aircraft killed in flight pays
+// its worth `mass` by the recorded damage shares, as any enemy kill; with no damage on record it all goes to the killer
+void PayKill(VetState& state, const VetContext& context, int32_t victim, int32_t team, int32_t attacker, float mass, VetWorld& world);
 void VetAllowTransfer(VetState& state, int32_t unit, bool capture);
 void VetUnitGiven(VetState& state, const VetContext& context, int32_t unit, VetWorld& world);
 void RunRegen(VetState& state, const VetContext& context, VetWorld& world);
+
+// DS-000056: a level-up multiplies the live max health by the step ratio, so aura and upgrade adds scale with it
+// (the original multiplies the current max); the Rules side scales the aura's own add by the same ratio
+inline float LevelMax(float liveMax, int oldLevel, int newLevel, float step) {
+	return liveMax * (1 + static_cast<float>(newLevel) * step) / (1 + static_cast<float>(oldLevel) * step);
+}
 
 } // namespace KT1::Core::Veterancy
 

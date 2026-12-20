@@ -50,6 +50,15 @@ void EngineWorld::SetShotGravity(int32_t pro, float g) {
 	CProjectile* s = Shot(pro);
 	if (s != nullptr) s->mygravity = g;
 }
+int32_t EngineWorld::ShotTtl(int32_t pro) {   // DS-000039
+	const CProjectile* s = Shot(pro);
+	if (s == nullptr || !s->weapon) return -1;
+	return static_cast<const CWeaponProjectile*>(s)->GetTimeToLive();
+}
+void EngineWorld::SetShotTtl(int32_t pro, int32_t steps) {
+	CProjectile* s = Shot(pro);
+	if (s != nullptr && s->weapon) static_cast<CWeaponProjectile*>(s)->SetTimeToLive(steps);
+}
 ShotTarget EngineWorld::TargetOf(int32_t pro) {   // Spring.GetProjectileTarget
 	ShotTarget t;
 	const CProjectile* s = Shot(pro);

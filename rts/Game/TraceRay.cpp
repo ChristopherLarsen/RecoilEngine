@@ -2,6 +2,7 @@
 
 
 #include "TraceRay.h"
+#include "Game/KT1/Core/Input/ScreenPick.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/SupComLocalView.h"
 #include "Camera.h"
@@ -476,7 +477,10 @@ float GuiTraceRay(
 				cv.InitSphere(pixels > 0.0f ? pixels * camera->GetLPPScale() * depth : u->iconRadius);
 				cv.SetOffsets(-u->relMidPos);
 			} else if (u->GetIsIcon() || (!unitInSight && unitOnRadar && unitIsEnemy)) {
-				cv.InitSphere(u->iconRadius);
+				// DS-000020: the drawn strategic icon, not iconRadius from the transparent lex3_none size
+				const float depth = (u->midPos - camera->GetPos()).dot(camera->GetForward());
+				const float pixels = KT1::HudIcons::IconRadius(u->id);
+				cv.InitSphere(pixels > 0.0f ? std::max(pixels * camera->GetLPPScale() * depth, u->iconRadius) : u->iconRadius);
 			}
 
 			if (CCollisionHandler::MouseHit(u, transform, start, start + dir * guiRayLength, &cv, &cq)) {
@@ -523,7 +527,9 @@ float GuiTraceRay(
 
 				// we want the closest feature (intersection point) on the ray
 				// give features in a factory (?) higher priority than the factory itself
-				if (hitUnit == nullptr || factoryHitBeforeUnit || unitHitInsideFactory) {
+				// DS-000055: past zoom 150 a feature never takes the pick from a unit (the original's prop mask)
+				const float zoom = minIngressDist;   // the camera's distance to the unit it hit
+				if (KT1::Core::Input::FeatureTakesUnitPick(hitUnit != nullptr, zoom, factoryHitBeforeUnit || unitHitInsideFactory)) {
 					hitFactory = false;
 					minIngressDist = hitDist;
 

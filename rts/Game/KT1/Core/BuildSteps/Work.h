@@ -79,7 +79,7 @@ struct Taken {
 // REQ ECO-008 R1, R2: a wreck is used up in multiplier x max(value) / (factor x rate) seconds, mass and energy evenly
 Taken WreckStep(Amounts value, Amounts left, float rate, float factor, float multiplier, float tps);
 // a map prop (MAP-001 R3): mass at factor x rate, energy in proportion; one with no mass left pays its energy at that rate
-Taken PropStep(Amounts left, Amounts maxima, float rate, float factor, float tps, float free);
+Taken PropStep(Amounts left, Amounts maxima, float rate, float factor, float tps);
 
 // DESIGN (owner 2026-11-25): reclaiming a unit
 struct UnitReclaim {

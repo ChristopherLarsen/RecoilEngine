@@ -29,6 +29,13 @@ KT1_CASE("CARRY-ATTACH", "02-014: forced transfers cannot introduce parent cycle
 	KT1_CHECK(!CanAttach(&leaf, &other));
 }
 
+KT1_CASE("CARRY-DAMAGED-DOCK-ENEMY", "DS-000011, ORD-004 v14 R9: an enemy in sight does not stop a damaged aircraft going to a free pad") {
+	KT1_CHECK(DamagedDocks(true, true, true));
+	KT1_CHECK(DamagedDocks(true, true, false));
+	KT1_CHECK(!DamagedDocks(true, false, false));   // no pad: no dock
+	KT1_CHECK(!DamagedDocks(false, true, false));   // already fighting: finishes the fight first
+}
+
 KT1_CASE("CARRY-QUEUE", "a freed slot goes by band, then health, then fuel, then id (SPC-012 v13 R1)") {
 	KT1_CHECK(Before({9, 0, 1.0f, 1.0f}, {1, 1, 0.1f, 0.1f}));
 	KT1_CHECK(Before({9, 1, 0.5f, 1.0f}, {1, 1, 0.6f, 0.1f}));

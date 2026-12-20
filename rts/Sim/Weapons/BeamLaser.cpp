@@ -309,8 +309,8 @@ bool CBeamLaser::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 	if (const auto shapedRange = GetShapedWeaponRange(aimDir, range); targetDist > shapedRange)
 		return false;
 
-	// NOTE: mainDir is in unit-space
-	return (CheckTargetAngleConstraint(aimDir, owner->GetObjectSpaceVec(mainDir)));
+	// NOTE: mainDir is in unit-space; KT1: a slaved weapon keeps a target outside its arc (SlavedAcquire)
+	return Kt1ArcOk(CheckTargetAngleConstraint(aimDir, owner->GetObjectSpaceVec(mainDir)));
 }
 
 void CBeamLaser::FireInternal(float3 curDir)
