@@ -43,6 +43,7 @@ int32_t RankOf(std::string_view parts, std::string_view name) {
 } // namespace
 
 BuildTarget TargetOf(const BuilderOrder& order, int32_t maxUnits) {
+	if (order.paused) return {};   // audit-unit-pause: a paused builder draws no beam
 	if (order.building >= 0)
 		return {true, order.command == ENGINE_CMD_REPAIR ? BuildWork::Repair : BuildWork::Build, order.building, false};
 	// no command, no target, or an area order (no single target yet)
