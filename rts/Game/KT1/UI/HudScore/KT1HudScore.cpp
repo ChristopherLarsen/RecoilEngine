@@ -4,6 +4,7 @@
 // observer row's heights (live, replay) and the slider's inset. Event "badges", (side, markup)...; "winners", teams "1,2".
 
 #include "Game/Game.h"
+#include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudScore/Quick.h"
 #include "Game/KT1/Core/MatchOptions/MatchOptionsCore.h"
 #include "Game/KT1/Host/HudClockbarReads.h"
@@ -123,6 +124,7 @@ protected:
 			{"api", "hudScore.Mode", "mode"},
 			{"api", "hudScore.CycleMode", "cycle"},
 			{"api", "hudScore.Open", "openboard"},
+			{"api", "hudScore.Flash", "flash"},
 			{"action", "score", "toggle"},
 			{"on", "options", "options"},
 			{"callin", "GameOver", "ended"},
@@ -162,6 +164,7 @@ protected:
 	}
 
 	void Update(float dt) override {
+		Flashes();
 		const bool relationArg = std::holds_alternative<bool>(Arg(0));
 		originalColours = relationArg && ArgBool(0) && ProfileIs("relcol_score", false);
 		PortLeavesTest();
@@ -215,6 +218,7 @@ protected:
 			if (player && !player->spectator && !player->name.empty())
 				Call("WG.hudAlerts.Raise", {"left_" + std::to_string(player->id), std::string("match"), player->name + " left the game", std::string("caution")});
 		}
+		else if (name == "flash") flashes[static_cast<int>(ArgNumber(0))] = HudKit::Now();
 		else if (name == "toggle") Toggle();
 		else if (name == "redraw") Refresh();
 		else if (name == "cycle") Cycle();
@@ -240,6 +244,15 @@ protected:
 	}
 
 private:
+	void Flashes() {   // PARITY: a pinging army's row blinks (Core::HudPanels::ScoreFlashOn)
+		const float now = HudKit::Now();
+		for (auto it = flashes.begin(); it != flashes.end();) {
+			const float age = now - it->second;
+			if (auto* row = HudKit::El("sb-t" + std::to_string(it->first))) row->SetClass("ping", Core::HudPanels::ScoreFlashOn(age));
+			it = age >= Core::HudPanels::SCORE_FLASH_S ? flashes.erase(it) : std::next(it);
+		}
+	}
+	std::map<int, float> flashes;
 	bool Visible() const {
 		const auto* e = HudKit::El("score");
 		return !hidden && e != nullptr && !e->IsClassSet("hidden");

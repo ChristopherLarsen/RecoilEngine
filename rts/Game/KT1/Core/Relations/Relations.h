@@ -163,7 +163,8 @@ struct State {
 	bool LaunchPing(int32_t team, float x, float z, int32_t frame);   // false: merged
 	int32_t AddMarker(int32_t team, float x, float z, const std::string& name, int32_t frame);   // 0: full, -1: too soon
 	Marker* Mark(int32_t team, int32_t id);
-	std::vector<int32_t> ClearMarkers(int32_t team);   // PARITY: a defeated army loses its markers; the ids removed
+	std::vector<int32_t> ClearMarkers(int32_t team);
+	std::vector<std::pair<int32_t, int32_t>> Renewals(int32_t a, int32_t b) const;   // PARITY: (team, id) to resend when a and b ally   // PARITY: a defeated army loses its markers; the ids removed
 	std::string Clean(const std::string& name) const;
 };
 

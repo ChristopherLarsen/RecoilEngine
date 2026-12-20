@@ -206,6 +206,7 @@ const char* Relations::Offer(int32_t a, int32_t b, bool& done) {
 		Publish(a, b, false);
 		Publish(b, a, false);
 		SetRelation(a, b, true);
+		for (const auto& [team, id] : state.Renewals(a, b)) MarkRenew(team, id);   // PARITY: the new ally sees the markers
 		LOG("[MCH] armies %d and %d are allied", a, b);
 		LOG("[MCH] %s accepted the alliance with %s", ArmyName(a).c_str(), ArmyName(b).c_str());
 		return "allied";

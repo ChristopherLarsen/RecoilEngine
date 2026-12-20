@@ -30,15 +30,12 @@ namespace C = Core::HudPanels;
 using Core::HudKit::Fmt;
 
 constexpr char NAME[] = "HudPings";
-constexpr float LIFE = 6.0f;              // REQ: relations-chat-pings-setup.md part 3 (6 s)
-constexpr float LAUNCH_LIFE = 10.0f;      // REQ: Reference follow-up 2026-11-11 (strategic launch ping, 10 s)
 constexpr float PICK = 120.0f;            // PLACEHOLDER: elmos: the marker key over one of my markers edits it
 constexpr float GRAB = 24.0f;             // DESIGN (2026-12-11): pixels around a marker's foot
 
-S::Rgba Colour(const std::string& kind, float alpha) {   // DESIGN: the three kinds
-	if (kind == "move") return {0.3f, 0.9f, 0.4f, alpha};      // DESIGN
-	if (kind == "attack") return {1.0f, 0.75f, 0.2f, alpha};   // DESIGN
-	return {1.0f, 0.3f, 0.2f, alpha};                          // DESIGN
+S::Rgba Colour(const std::string& kind, float alpha) {   // PARITY: C::PingColour
+	const auto [r, g, b] = C::PingColour(kind);
+	return {r, g, b, alpha};
 }
 bool Allied(int team, bool launch = false) { // UI-GAP-027-L: an observer sees no army's pings or markers
 	const int me = M::MyTeam();
@@ -129,7 +126,7 @@ private:
 		std::string kind;
 		U::Spot place;
 		float at = 0;
-		float Life() const { return kind == "launch" ? LAUNCH_LIFE : LIFE; }
+		float Life() const { return C::PingLife(kind); }
 	};
 	struct Mark { U::Spot place; std::string name; };
 
@@ -262,6 +259,7 @@ private:
 		if (!Allied(team, kind == "launch")) return;
 		const U::Spot at{x, U::Height(x, z), z};
 		pings.push_back({team, kind, at, HudKit::Now()});
+		if (C::ScoreFlash(kind, team == M::MyTeam())) Call("WG.hudScore.Flash", {static_cast<float>(team)});   // PARITY: the sender's row
 		if (team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind, static_cast<float>(team)});   // port 18-078: edge arrow
 		const auto place = std::make_shared<HudKit::Table>(HudKit::Table{{{"x", at.x}, {"y", at.y}, {"z", at.z}}});
 		Call("WG.sound.Play", {std::string(C::PingCue(kind)), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
@@ -283,6 +281,7 @@ private:
 		const bool fresh = op == "add" && !list.contains(id);   // renewals restore the marker without a second chat link
 		list[id] = {at, title};
 		if (fresh) {
+			pings.push_back({team, "marker", at, HudKit::Now()});   // PARITY: a new marker rings for 5 s
 			const auto place = std::make_shared<HudKit::Table>(HudKit::Table{{{"x", at.x}, {"y", at.y}, {"z", at.z}}});
 			Call("WG.sound.Play", {std::string(C::PingCue("marker")), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
 		}
