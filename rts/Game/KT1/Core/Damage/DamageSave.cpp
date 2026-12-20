@@ -250,7 +250,7 @@ void SaveBlast(const BlastState& s, Writer& w) {
 }
 
 bool LoadBlast(BlastState& s, Reader& r, const SaveLimits& l) {
-	if (s.marked.Size() != 0 || !s.falling.Empty() || !s.beats.empty() || !s.falls.empty() || !s.log.empty()) return false;
+	if (s.marked.Size() != 0 || !s.falling.Empty() || !s.giants.Empty() || !s.beats.empty() || !s.falls.empty() || !s.log.empty()) return false;
 	if (r.I32() != s.marked.Capacity() || !r.Ok() || s.marked.Capacity() != l.maxUnits) return false;
 	size_t n = 0;
 	if (!GetCount(r, n, MARK_BYTES)) return false;
@@ -281,6 +281,12 @@ bool LoadBlast(BlastState& s, Reader& r, const SaveLimits& l) {
 		if (!r.Ok() || u <= last || !s.marked.Has(u)) return false;                  // ascending, and a falling unit is marked
 		last = u;
 		s.falling.Insert(u);
+	}
+	const auto marks = s.marked.SlotIds();
+	for (size_t i = 0; i < marks.size(); ++i) {                                     // DS-000022: giants are derived, not saved
+		const DenseIndex::Slot slot = static_cast<DenseIndex::Slot>(i);
+		const int32_t id = marks[i];
+		if (s.crashingSince[slot] != NONE && !s.falling.Contains(id)) s.giants.Insert(id);
 	}
 	if (!GetList(r, s.beats, QUEUED_BYTES, [&](QueuedBlast& q) { return Get(r, q, l); })) return false;
 	if (!GetList(r, s.falls, QUEUED_BYTES, [&](QueuedBlast& q) { return Get(r, q, l); })) return false;

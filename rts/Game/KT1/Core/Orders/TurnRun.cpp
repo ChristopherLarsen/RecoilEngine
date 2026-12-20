@@ -76,8 +76,8 @@ float Gap(const UnitView& a, const UnitView& b) { return DetMath::Dist2(a.x - b.
 bool NearRoute(const std::vector<OrderView>& route, float x, float z, float reach);
 
 // Filter before ranking so an ineligible contact cannot mask an eligible one.
-UnitId NearestPatrolEnemy(Actor& a, const UnitView& me, float reach) {
-	Nearest best;
+UnitId NearestPatrolEnemy(Actor& a, UnitId self, const UnitView& me, float reach) {
+	BestEnemy best;   // DS-000051: by the weapon's target priorities, then nearest
 	a.port.InCylinder(me.x, me.z, reach, a.scratch.near);
 	for (const UnitId e: a.scratch.near) {
 		UnitView v;
@@ -85,7 +85,7 @@ UnitId NearestPatrolEnemy(Actor& a, const UnitView& me, float reach) {
 			continue;
 		if (a.params.pursuitLimit > 0 && !NearRoute(a.scratch.queue, v.x, v.z, a.params.pursuitLimit))
 			continue;
-		best.OfferByLowestId(e, Gap(me, v));
+		best.Offer(e, a.port.TargetLane(self, e), Gap(me, v), true);
 	}
 	return best.id;
 }
@@ -98,14 +98,14 @@ float GuardScan(const DefFacts& def, const GuardParams& p) {
 	return def.guardScan > 0 ? def.guardScan : p.half;
 }
 
-UnitId EnemyNearGuarded(Actor& a, const UnitView& me, const UnitView& guarded, const DefFacts& def) {
-	Nearest best;
+UnitId EnemyNearGuarded(Actor& a, UnitId self, const UnitView& me, const UnitView& guarded, const DefFacts& def) {
+	BestEnemy best;   // DS-000051: by the weapon's target priorities, then nearest
 	a.port.InCylinder(guarded.x, guarded.z, GuardScan(def, a.params.guard), a.scratch.near);
 	for (const UnitId e: a.scratch.near) {
 		UnitView v;
 		if (!a.port.Unit(e, v) || v.ally == me.ally || v.dead || v.neutral || !a.port.Blip(me.ally, e))
 			continue;
-		best.OfferFirst(e, Gap(guarded, v));
+		best.Offer(e, a.port.TargetLane(self, e), Gap(guarded, v), false);
 	}
 	return best.id;
 }
@@ -432,7 +432,7 @@ void CheckPatrol(Actor& a, UnitId unit) {
 			PatrolRoute(a, unit);
 			if (!NearRoute(a.scratch.queue, me.x, me.z, a.params.pursuitLimit)) return;
 		}
-		const UnitId e = NearestPatrolEnemy(a, me, def->guardScan > 0 ? def->guardScan : def->reach);
+		const UnitId e = NearestPatrolEnemy(a, unit, me, def->guardScan > 0 ? def->guardScan : def->reach);
 		if (e != NO_UNIT) {
 			InsertOnUnit(a, unit, CommandKind::Attack, e, OwnKind::Attack, e);
 			return;
@@ -546,7 +546,7 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	// R2, but not for a pointer-only escort (11-129): its pointer deals no damage, so the guard order itself is
 	// the off-switch and it falls through to Follow, keeping station; the halt is on again once the guard ends
 	if (def->Armed() && !def->Has(DefFlag::PointerOnly)) {   // R2
-		const UnitId e = EnemyNearGuarded(a, me, g, *def);
+		const UnitId e = EnemyNearGuarded(a, unit, me, g, *def);
 		if (e != NO_UNIT) {
 			if (frontOwn)
 				RemoveOne(a, unit, front.tag);

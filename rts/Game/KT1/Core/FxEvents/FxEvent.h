@@ -115,6 +115,7 @@ struct ShotEnd {                        // a followed projectile is gone from th
 	int32_t projectile = -1, weaponDef = -1, owner = -1;
 	Vec3 pos, vel;                      // as last known
 	SeenMask seen = 0;
+	bool quiet = false;                 // gone without an impact (a bubble stopped it): no hit drawn (DS-000014)
 };
 
 struct Impact {                         // an explosion a draw system watches (ground shade, lights)

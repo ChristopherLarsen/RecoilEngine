@@ -355,6 +355,10 @@ void FactoryAssist() {
 		const bool accepted = !cai->commandQue.empty() && cai->commandQue.front().GetID() == -def;
 		if (const uint32_t tag = pick.TransferredTag(tags, accepted); tag != 0)
 			g->commandAI->GiveCommand(Command(CMD_REMOVE, CONTROL_KEY, static_cast<float>(tag)));
+		if (pick.Rotates(accepted) && tags[pick.index] != 0) {   // DS-000037: a repeating leader's slot goes to the back
+			g->commandAI->GiveCommand(Command(CMD_REMOVE, CONTROL_KEY, static_cast<float>(tags[pick.index])));
+			g->commandAI->GiveCommand(Command(-def, INTERNAL_ORDER));
+		}
 	}
 }
 

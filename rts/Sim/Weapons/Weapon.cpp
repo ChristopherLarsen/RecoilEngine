@@ -6,6 +6,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
+#include "Game/KT1/Core/Projectiles/WeaponBusy.h" // DS-000054
 #include "Game/KT1/Rules/Buffs/BuffApply.h" // KT1 port 06-081
 #include "Game/KT1/Rules/AimBones/AimBonesApply.h" // KT1 port 06-072
 #include "Game/TraceRay.h"
@@ -458,6 +459,20 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 }
 
 
+// DS-000054: customparams not_exclusive = "1", cached per weapon def (defs never change in a match)
+static bool KT1NotExclusive(const WeaponDef* def)
+{
+	static std::vector<int8_t> known;
+	if (def == nullptr) return false;
+	const size_t id = static_cast<size_t>(def->id);
+	if (id >= known.size()) known.resize(id + 1, -1);
+	if (known[id] < 0) {
+		const auto it = def->customParams.find("not_exclusive");
+		known[id] = (it != def->customParams.end() && it->second == "1") ? 1 : 0;
+	}
+	return known[id] == 1;
+}
+
 bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRequestedDir) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -469,6 +484,16 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 
 	if ((salvoLeft > 0) || (nextSalvo > gs->frameNum))
 		return false;
+
+	// DS-000054: another weapon's salvo holds the unit busy (the original's UNITSTATE_Busy)
+	if (owner != nullptr && owner->weapons.size() > 1) {
+		const auto get = [this](const CWeapon* w, int& left, bool& notExclusive) {
+			left = (w == this || w == nullptr) ? 0 : w->salvoLeft;
+			notExclusive = w != nullptr && KT1NotExclusive(w->weaponDef);
+		};
+		if (Core::Projectiles::BusyByOther(owner->weapons, owner->weapons.size(), get))
+			return false;
+	}
 
 	if (!ignoreTargetType && !HaveTarget())
 		return false;

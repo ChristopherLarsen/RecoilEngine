@@ -235,6 +235,8 @@ ShellLog ProjectileState::Created(int32_t pro, int32_t /*owner*/, int32_t weapon
 		if (w.accel > 0 && world.ShotVelocity(pro, v) && Length(v) > w.speed) {
 			const float k = w.speed / Length(v);
 			world.SetShotVelocity(pro, V3{v.x * k, v.y * k, v.z * k});
+			const int32_t ttl = world.ShotTtl(pro);   // DS-000039: keep it long enough to reach the full range
+			if (ttl >= 0) world.SetShotTtl(pro, SpedUpTtl(ttl, w));
 		}
 		if (w.loft) Loft(pro, f, p, world);
 		if (w.vary > 0) Vary(pro, w.vary, world);

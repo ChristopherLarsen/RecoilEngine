@@ -185,7 +185,7 @@ void CKT1UnitScript::Tick(int f) {
 	Crawlers();
 	WorkTick(f);
 	AimPose(f);
-	pose.AimTick(U, this, f);
+	pose.AimTick(U, this, f, unit->IsStunned());   // DS-000044: a stun holds the mount
 	if (d.hasLink) LinkTick();
 	U.wakeAt = f + US::SleepFrames(NextSleep(f), GAME_SPEED);
 }

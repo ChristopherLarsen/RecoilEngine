@@ -82,6 +82,13 @@ constexpr uint8_t LANE_TELEPORT = 1u << 5;
 constexpr uint8_t LANE_BEAM = 1u << 6;
 constexpr uint8_t LANE_ALL = LANE_ACTIVE | LANE_BUILD | LANE_CAPTURE | LANE_RECLAIM | LANE_ENHANCE | LANE_TELEPORT | LANE_BEAM;
 
+// DS-000017: a unit paused (CMD_WAIT at its queue front) keeps its build but sounds no build loop, as the original's
+// OnPaused stops ConstructLoop and OnUnpaused restarts it; it also stops ReclaimLoop (and plays StopReclaim), so a paused
+// reclaim is off the reclaim lane too; capture keeps its own rule
+constexpr uint8_t PausedWork(uint8_t work, bool paused) {
+	return paused && (work == LANE_BUILD || work == LANE_RECLAIM) ? uint8_t(0) : work;
+}
+
 enum class Lane : uint8_t { None = 0, Active = 1, Build = 2, Capture = 3, Reclaim = 4, Enhance = 5, Teleport = 6, Beam = 7 };
 enum class BarrelCue : uint8_t { None, Start, Stop };
 enum class ChargeCue : uint8_t { None, Start };
@@ -151,6 +158,9 @@ uint8_t FuelStep(CueState& state, const CueParams& params, int32_t id, const Fue
 void FuelForget(CueState& state, int32_t id);                      // the unit has no fuel entry any more
 CaptureCue CaptureStep(CueState& state, const CueParams& params, int32_t target, int32_t captor, float progress);
 void CaptureEnd(CueState& state, int32_t target);                  // captured: no stall cue
+// DS-000015: the target is leaving; the captor whose capture lane ends with it, or -1 when none or when that captor
+// now captures another unit (captorTarget: the captor's current capture target, -1: none)
+int32_t CaptureLeaver(const CueState& state, int32_t target, int32_t captorTarget);
 LayerCue LayerStep(CueState& state, int32_t id, bool submerged);
 // up: 1 up, 0 down, -1 gone; collapsed: why a down shield is down. The first state seen plays nothing.
 ShieldCue ShieldStateStep(CueState& state, int32_t id, int up, bool collapsed);

@@ -89,6 +89,8 @@ Num TravelWant(Num lag, Num refLag, Num cappedSlowest, Num ownSpeed, bool fly, c
 	return LawWant(lag, refLag, cappedSlowest, ownSpeed, fly);
 }
 
+Num LayerPaceBase(Num ownSpeed, Num heldSlowest) { return heldSlowest > 0 ? std::min(ownSpeed, heldSlowest) : ownSpeed; }
+
 Num MedianLag(std::vector<Num> lags) {
 	if (lags.empty()) return 0;
 	std::sort(lags.begin(), lags.end());

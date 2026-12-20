@@ -44,7 +44,9 @@ std::vector<CR::Point> QueuedMoves(const CUnit& u) {
 	size_t read = 0;
 	for (const ::Command& c : queue) {
 		if (read++ >= MOVES_READ) break;
-		if (c.GetID() == CMD_MOVE && c.GetNumParams() >= PLACE) moves.push_back({c.GetParam(0), c.GetParam(2)});   // DESIGN: x, z
+		// DS-000047: a rally of any point kind is the target (the original's GetRallyPoint), not only a Move
+		const int id = c.GetID();
+		if ((id == CMD_MOVE || id == CMD_PATROL || id == CMD_FIGHT) && c.GetNumParams() >= PLACE) moves.push_back({c.GetParam(0), c.GetParam(2)});   // DESIGN: x, z
 	}
 	return moves;
 }
@@ -59,6 +61,7 @@ bool ReadLeaver(int unit, int def, int factory, int factoryDef, CR::T36::Leaver&
 	const CUnit* f = unitHandler.GetUnit(factory);
 	if (built == nullptr || f == nullptr || unitHandler.GetUnit(unit) == nullptr) return false;
 	out.flies = built->canfly;
+	out.land = !built->canfly && built->minWaterDepth <= 0;   // as Rally::FromFactory, which gives it the ground exit
 	out.unitX = built->xsize;
 	out.unitZ = built->zsize;
 	out.factoryX = f->unitDef->xsize;

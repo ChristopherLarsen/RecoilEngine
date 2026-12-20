@@ -91,6 +91,9 @@ constexpr Num LAW_GAIN_AIR = 1.52;   // DESIGN (FRM-002 v2): near the original's
 Num LawWant(Num lag, Num refLag, Num slowest, Num ownSpeed, bool fly);
 // The lag loop visits capped members only. If the pace setter is already at top speed it is absent from that sample.
 Num TravelWant(Num lag, Num refLag, Num cappedSlowest, Num ownSpeed, bool fly, const HoldRecord& held, const SpeedValues& speed);
+// DS-000049: a member's pace base in the law: its own top speed, clamped to the merged slowest held on it (the original
+// gives both merged layers one group speed). 0 held means no merged value.
+Num LayerPaceBase(Num ownSpeed, Num heldSlowest);
 // R16: a member faster than the group's slowest, far enough behind the median lag to hold the front back
 bool Trails(Num lag, Num median, bool faster);
 bool SlowestFar(Num excess);

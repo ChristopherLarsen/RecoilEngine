@@ -48,7 +48,7 @@ void OnDeathSets(const FxEnv& env, const UnitGoneIn& in);                // the 
 void OnUnitCreated(const FxEnv& env, int32_t unit, int32_t defId, float build);
 void OnUnitFinished(const FxEnv& env, int32_t unit);
 
-struct ProjectileIn { int32_t projectile = -1, weaponDef = -1, owner = -1; Vec3 pos, vel; };
+struct ProjectileIn { int32_t projectile = -1, weaponDef = -1, owner = -1; Vec3 pos, vel; bool quiet = false; };   // quiet: gone without an impact
 void OnProjectileCreated(const FxEnv& env, const ProjectileIn& in);      // ShotStart, DepthLaunch
 void OnProjectileDestroyed(const FxEnv& env, const ProjectileIn& in);    // ShotEnd
 void OnFeatureCreated(const FxEnv& env, int32_t feature, int32_t defId, const Vec3& pos);   // hides a unit wreck

@@ -586,3 +586,20 @@ KT1_RATE_CASE("SHOTT-CAPTURE-TRAIL-HISTORY", "capture-off steps retain visible s
 	}
 	KT1_CHECK(rig.state.stats.segments == segments);
 }
+
+KT1_RATE_CASE("SHOTT-QUIET-END", "a shot a bubble stopped draws no land, unit or energy hit; a real end still does") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Shot(1);
+	rig.Shot(2).pos.y = 5.0f;
+	rig.Shot(1);
+	rig.world.groundHeight = [](void*, float, float) { return 1.0f; };
+	rig.Step();
+	rig.End(1, true);
+	rig.End(2, true);
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 1);
+	KT1_CHECK(rig.state.stats.pfxLand == 0 && rig.state.stats.pfxUnit == 0 && rig.state.stats.pfxFrag == 0);
+	KT1_CHECK(rig.state.stats.impacts == 0 && rig.state.stains.empty());
+	KT1_CHECK_EQ(static_cast<int>(rig.state.puffs[1].added), 0);
+	rig.End(3);
+	KT1_CHECK(rig.state.stats.pfxLand + rig.state.stats.pfxUnit > 0);
+}

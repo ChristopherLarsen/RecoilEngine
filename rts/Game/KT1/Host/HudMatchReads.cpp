@@ -8,6 +8,7 @@
 #include "Game/Game.h"
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -74,8 +75,8 @@ std::optional<HudArmy> Army(int id) {
 	if (const auto* side = team->GetSideName()) out.side = side;
 	for (int c = 0; c < 3; ++c)   // DESIGN: the Lua floors the byte's share of 255, times 255
 		out.rgb[c] = static_cast<unsigned>(std::floor(team->color[c] / 255.0f * 255.0f));   // DESIGN: byte range
-	out.ai = skirmishAIHandler.HasSkirmishAIsInTeam(id);
-	if (out.ai) {
+	out.ai = KT1::MatchEndApi::Computer(id);   // DS-000059: an army the computer took over shows as AI too
+	if (skirmishAIHandler.HasSkirmishAIsInTeam(id)) {
 		const auto& ais = skirmishAIHandler.GetSkirmishAIsInTeam(id);
 		if (const auto* ai = ais.empty() ? nullptr : skirmishAIHandler.GetSkirmishAI(ais.front())) out.name = ai->name;
 		if (!out.name.empty()) return out;

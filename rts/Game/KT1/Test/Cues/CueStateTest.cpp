@@ -22,6 +22,18 @@ KT1_CASE("CUES-ORIGIN", "ownerless points, unit zero and map-edge alerts keep di
 	KT1_CHECK(alert.HasPosition());
 }
 
+KT1_CASE("CUES-PAUSE-BUILD-LOOP", "a paused builder or factory sounds no build loop; unpaused it resumes; other lanes unchanged") {
+	KT1_CHECK(PausedWork(LANE_BUILD, true) == 0);
+	KT1_CHECK(PausedWork(LANE_BUILD, false) == LANE_BUILD);
+	KT1_CHECK(PausedWork(LANE_CAPTURE, true) == LANE_CAPTURE);
+	KT1_CHECK(PausedWork(0, true) == 0 && PausedWork(0, false) == 0);
+}
+
+KT1_CASE("CUES-PAUSE-RECLAIM-LOOP", "DS-000017: a paused reclaim sounds no reclaim loop, as FAF OnPaused stops ReclaimLoop; unpaused it resumes") {
+	KT1_CHECK(PausedWork(LANE_RECLAIM, true) == 0);
+	KT1_CHECK(PausedWork(LANE_RECLAIM, false) == LANE_RECLAIM);
+}
+
 namespace {
 
 struct Fixture {
@@ -188,6 +200,20 @@ KT1_CASE("SND-CAPTURE", "start at the first progress, one stall after 30 steps w
 	KT1_CHECK(CaptureStep(f.state, f.params, 5, 9, 0.3f) == CaptureCue::Start);
 	CaptureEnd(f.state, 5);
 	KT1_CHECK(CaptureStep(f.state, f.params, 5, 9, 0.0f) == CaptureCue::None);
+}
+
+KT1_CASE("SND-CAPTURE-SWITCH", "DS-000015: an abandoned target keeps no captor; a new captor starts clean") {
+	Fixture f(10);
+	f.state.AddUnit(6, {true, true, false});
+	BeginStep(f.state, f.params, 1);
+	KT1_CHECK(CaptureStep(f.state, f.params, 5, 9, 0.5f) == CaptureCue::Start);   // E=9 on A=5
+	KT1_CHECK(CaptureStep(f.state, f.params, 6, 9, 0.5f) == CaptureCue::Start);   // E switches to B=6
+	KT1_CHECK_EQ(CaptureLeaver(f.state, 5, 6), -1);   // A dies while E captures B: E keeps its lane
+	KT1_CHECK_EQ(CaptureLeaver(f.state, 6, 6), 9);    // control: B dies under E
+	KT1_CHECK_EQ(CaptureLeaver(f.state, 5, -1), -1);
+	KT1_CHECK(CaptureStep(f.state, f.params, 5, 8, 0.0f) == CaptureCue::None);   // fresh F=8 on A: no stall
+	KT1_CHECK(CaptureStep(f.state, f.params, 5, 8, 0.1f) == CaptureCue::Start);
+	KT1_CHECK_EQ(CaptureLeaver(f.state, 5, 5), 8);
 }
 
 KT1_CASE("SND-LAYER", "dive and surface on a change; the first sight plays nothing") {

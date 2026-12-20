@@ -65,6 +65,7 @@
 #include <SDL_mouse.h>
 
 #include "System/Misc/TracyDefs.h"
+#include "Game/KT1/Core/Input/Queue.h" // KT1 hook: the queue key at the press (DS-000006)
 
 CONFIG(bool, MiniMapMarker).defaultValue(true).headlessValue(false);
 CONFIG(bool, InvertQueueKey).defaultValue(false);
@@ -978,6 +979,9 @@ bool CGuiHandler::MousePress(int x, int y, int button)
 		if (button != SDL_BUTTON_LEFT && button != SDL_BUTTON_RIGHT && button != -SDL_BUTTON_RIGHT && button != -SDL_BUTTON_LEFT)
 			return false;
 
+		pressQueueKey = GetQueueKeystate();   // KT1 (DS-000006): append or replace is decided at the press
+		pressQueueHeld = true;
+
 		if (button < 0) {
 			// proxied click from the minimap
 			button = -button;
@@ -1025,6 +1029,9 @@ void CGuiHandler::MouseRelease(int x, int y, int button, const float3& cameraPos
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (button != SDL_BUTTON_LEFT && button != SDL_BUTTON_RIGHT && button != -SDL_BUTTON_RIGHT && button != -SDL_BUTTON_LEFT)
 		return;
+
+	// KT1 (DS-000006): the press's queue key holds through this release, then live reads again
+	struct PressQueueEnd { bool& held; ~PressQueueEnd() { held = false; } } pressQueueEnd{pressQueueHeld};
 
 	int lastIconCmd = curIconCommand;
 	int iconCmd = -1;
@@ -1408,7 +1415,7 @@ unsigned char CGuiHandler::CreateOptions(bool rightMouseButton)
 	if (rightMouseButton) {
 		options |= RIGHT_MOUSE_KEY;
 	}
-	if (GetQueueKeystate()) {
+	if (KT1::Core::Input::QueueKeyFromPress(pressQueueHeld, pressQueueKey, GetQueueKeystate())) {
 		// allow mouse button 'rocker' movements to force
 		// immediate mode (when queuing is the default mode)
 		if (!invertQueueKey ||

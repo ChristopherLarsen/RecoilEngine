@@ -138,9 +138,21 @@ AssistPick PickAssistSlot(std::span<const int32_t> queueDefs, std::span<const ui
 	const size_t n = std::min(queueDefs.size(), buildable.size());
 	for (size_t i = 0; i < n; ++i) {
 		const bool free = i > 0 || (queueDefs.size() == 1 && repeat);
-		if (free && buildable[i] != 0) return {static_cast<int32_t>(i), !repeat};
+		if (free && buildable[i] != 0) {
+			AssistPick p{static_cast<int32_t>(i), !repeat};
+			p.toBack = repeat;
+			return p;
+		}
 	}
 	return {};
+}
+
+void ApplyAssistTake(std::vector<int32_t>& queue, const AssistPick& pick) {
+	if (pick.index < 0 || static_cast<size_t>(pick.index) >= queue.size()) return;
+	if (!pick.remove && !pick.Rotates(true)) return;
+	const int32_t def = queue[pick.index];
+	queue.erase(queue.begin() + pick.index);
+	if (pick.Rotates(true)) queue.push_back(def);
 }
 
 bool DefAccepts(const DefFacts& def, CommandKind kind) {

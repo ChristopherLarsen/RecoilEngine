@@ -163,7 +163,15 @@ const CCommandQueue* CurrentQueue(const CUnit* u) {
 
 // the work lane a builder is on (port 23-001): build or repair is the build lane, reclaim and capture their own;
 // a target out of reach is no work, as the build loop always asked
+uint8_t BeamOnWork(const CUnit* u);
+
+// DS-000017: a paused unit (front CMD_WAIT on its own queue, also a factory's) is off the build lane
 uint8_t BeamOn(const CUnit* u) {
+	const bool paused = u->commandAI != nullptr && !u->commandAI->commandQue.empty() && u->commandAI->commandQue.front().GetID() == CMD_WAIT;
+	return Cue::PausedWork(BeamOnWork(u), paused);
+}
+
+uint8_t BeamOnWork(const CUnit* u) {
 	const CBuilder* builder = dynamic_cast<const CBuilder*>(u);
 	if (builder != nullptr && builder->curBuild != nullptr) return Cue::LANE_BUILD;
 	const CFactory* factory = dynamic_cast<const CFactory*>(u);
@@ -299,8 +307,16 @@ void CueSim::Forget(int unit) {
 	// is gone by then, so the captor's capture lane ends here, while the slot is still readable — before the
 	// capture_complete cue, not a Loops() pass after it
 	const auto slot = state.units.SlotOf(unit);
-	if (slot != Core::DenseIndex::NONE && state.captor[slot] >= 0 && state.captor[slot] != unit)
-		Lane(state.captor[slot], Cue::LANE_CAPTURE, false);
+	if (slot != Core::DenseIndex::NONE && state.captor[slot] >= 0 && state.captor[slot] != unit) {
+		int32_t on = -1;   // DS-000015: the captor's current capture target
+		if (const CUnit* c = unitHandler.GetUnit(state.captor[slot])) {
+			const CCommandQueue* queue = CurrentQueue(c);
+			if (queue != nullptr && !queue->empty() && queue->front().GetID() == CMD_CAPTURE)
+				if (const CSolidObject* t = OrderTarget(queue->front())) on = t->id;
+		}
+		const int32_t captor = Core::Cues::CaptureLeaver(state, unit, on);
+		if (captor >= 0) Lane(captor, Cue::LANE_CAPTURE, false);
+	}
 	const bool barrel = slot != Core::DenseIndex::NONE && state.barrelOn[slot] != 0;
 	if (state.RemoveUnit(unit)) Loop(unit, false);
 	if (barrel) {   // its tracking sound stops with it, outside the limit as a loop stop does

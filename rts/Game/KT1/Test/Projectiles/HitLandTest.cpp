@@ -82,3 +82,13 @@ KT1_CASE("HIT-LAND-BUILD", "HIT-LAND: a unit being built has the landed box; fin
 	// a fighter finished on its factory pad is still landed, and takes off later: the flight volume stays
 	KT1_CHECK(BuildSwitch(true, false) == LandShape::Flight && LandSwitch(true, false) == LandShape::Flight);
 }
+
+KT1_CASE("HIT-DS57-CARRY-KEEPS-LANDED-BOX", "HIT-LAND: the Carry landing pass leaves a hit_land aircraft's landed box in place") {
+	// PARITY:HIT-LAND AirUnit OnMotionVertEventChange: Bottom reverts to the box and only leaving Bottom sets the sphere,
+	// so after touchdown nothing else may put the flight sphere back while the aircraft is parked
+	KT1_CHECK(!CarrySetsAirShape(true));
+	KT1_CHECK(LandSwitch(false, true) == LandShape::Box);    // HitLand installs the box on touchdown
+	KT1_CHECK(LandSwitch(true, true) == LandShape::Keep);    // and nothing changes it while landed
+	KT1_CHECK(LandSwitch(true, false) == LandShape::Flight); // the sphere returns only on take-off
+	KT1_CHECK(CarrySetsAirShape(false));                      // control: an aircraft without hit_land keeps the Carry revert
+}

@@ -311,3 +311,26 @@ KT1_CASE("ORD-RULES-FACTORY-ASSIST", "an idle guarding factory takes one slot of
 	KT1_CHECK(PickAssistSlot(one, yes, true).index == 0);       // unless it repeats
 	KT1_CHECK(PickAssistSlot(std::span<const int32_t>{}, std::span<const uint8_t>{}, true).index == -1);
 }
+
+KT1_CASE("ORD-DS37-ASSIST-ROTATE", "DS-000037, PARITY:faf-re CUnitGuardTask: under repeat a taken slot goes to the back, so helpers work the whole loop") {
+	std::vector<int32_t> q{5, 7, 9};   // the front (5) is being built
+	const std::vector<uint8_t> all{1, 1, 1};
+	std::vector<int32_t> taken;
+	for (int i = 0; i < 4; ++i) {
+		const AssistPick p = PickAssistSlot(q, all, true);
+		KT1_CHECK(p.toBack && !p.remove && p.Rotates(true) && !p.Rotates(false));
+		taken.push_back(q[p.index]);
+		ApplyAssistTake(q, p);
+		KT1_CHECK(q.size() == 3);   // the loop keeps every item
+	}
+	KT1_CHECK((taken == std::vector<int32_t>{7, 9, 5, 7}));   // not 7, 7, 7, 7
+	std::vector<int32_t> once{5, 7, 9};
+	ApplyAssistTake(once, PickAssistSlot(once, all, false));
+	KT1_CHECK((once == std::vector<int32_t>{5, 9}));          // without repeat the slot is removed
+	std::vector<int32_t> lone{5};
+	const std::vector<uint8_t> yes{1};
+	const AssistPick l = PickAssistSlot(lone, yes, true);
+	KT1_CHECK(l.index == 0 && !l.Rotates(true));
+	ApplyAssistTake(lone, l);
+	KT1_CHECK((lone == std::vector<int32_t>{5}));             // a lone repeat slot stays put
+}

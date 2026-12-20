@@ -197,7 +197,13 @@ void EcoFrame::UpgradeStep(int unit) {
 	std::vector<CR::UnitId> builders;
 	rules->upgrades.Assist(unit, rules->upgradeWorld, builders);
 	CR::ReportAssist(unit, builders, rules->upgrades.Find(unit), EconomyRules::Reporter(false));
-	for (const CR::UnitId b : builders) others += ledger.Rate(b, rate) ? rate : 0.0f;
+	std::vector<CR::Upgrade::TeamRate> helpers;
+	for (const CR::UnitId b : builders) {
+		if (!ledger.Rate(b, rate)) continue;
+		others += rate;
+		const CUnit* bu = Doors::Unit(b);
+		helpers.push_back({bu != nullptr ? bu->team : u->team, rate});
+	}
 	std::optional<float> fixed;
 	if (const auto it = state.fixed.find(u->team); it != state.fixed.end()) fixed = it->second;
 	CR::Upgrade::Cost c;
@@ -205,7 +211,17 @@ void EcoFrame::UpgradeStep(int unit) {
 	if (!rules->upgrades.CostOf(unit, own + others, fixed, rules->upgradeWorld, c, pending)) return;
 	CR::ReportCost(unit, c, EconomyRules::Reporter(false));
 	if (fixed) UpgradeGranted(unit, c.serial, c.part, 1);
-	else Ask(c.team, {c.m, c.e}, {EF::UPGRADE, unit, static_cast<int32_t>(c.serial), c.part});
+	else {
+		// DS-000019: each paying army asks for its own rate's share of this step
+		std::vector<CR::Upgrade::TeamRate> shares;
+		CR::Upgrade::RatesByTeam(c.team, own, helpers, shares);
+		const float total = own + others;
+		for (const CR::Upgrade::TeamRate& s : shares) {
+			const float f = total > 0 ? s.rate / total : (s.team == c.team ? 1.0f : 0.0f);
+			if (f <= 0) continue;
+			Ask(s.team, {c.m * f, c.e * f}, {EF::UPGRADE, unit, static_cast<int32_t>(c.serial), c.part * f});
+		}
+	}
 }
 
 void EcoFrame::UpgradeFrame() {
