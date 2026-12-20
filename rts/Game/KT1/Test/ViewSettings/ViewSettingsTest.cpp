@@ -344,3 +344,10 @@ KT1_CASE("VIEW-WATER", "the far cut gives the player's mode back; dynamic water 
 	KT1_CHECK_EQ(GuardWaterMode(c, 2), 4);
 	KT1_CHECK_EQ(GuardWaterMode(c, 4), NO_WATER_MODE);
 }
+
+KT1_CASE("VIEW-FX-FIDELITY", "an effect element is made at its lowest fidelity level and above, never below") {
+	KT1_CHECK(FidelityLevel("low") == 0 && FidelityLevel("medium") == 1 && FidelityLevel("high") == 2 && FidelityLevel("") == 0);
+	KT1_CHECK(EffectAtFidelity(FidelityLevel("low"), 0));
+	KT1_CHECK(!EffectAtFidelity(FidelityLevel("medium"), 0) && EffectAtFidelity(FidelityLevel("medium"), 1));
+	KT1_CHECK(!EffectAtFidelity(FidelityLevel("high"), 1) && EffectAtFidelity(FidelityLevel("high"), 2));
+}

@@ -35,6 +35,18 @@ inline std::optional<float> SettingNumber(const std::string& text) {
 	return f;
 }
 
+// the Fidelity option (low, medium, high; medium by default, as in the original): one step sets water and ground detail
+// together. PARITY: three levels, medium default. DESIGN: what each level writes (our water and GroundDetail steps).
+// Effect filtering per level waits on per-effect fidelity flags in our effect data.
+struct Fidelity { const char* name; int water, groundDetail; };
+constexpr Fidelity FIDELITY[] = {{"low", 0, 30}, {"medium", 1, 60}, {"high", 4, 120}};   // DESIGN: the water and LOD rows' steps
+constexpr int FIDELITY_DEFAULT = 1;
+// the level the water and ground detail settings match; -1: none
+inline int FidelityOf(int water, int groundDetail) {
+	for (int i = 0; i < 3; ++i) if (FIDELITY[i].water == water && FIDELITY[i].groundDetail == groundDetail) return i;
+	return -1;
+}
+
 struct Reason {
 	std::string code;
 	std::vector<int> args;

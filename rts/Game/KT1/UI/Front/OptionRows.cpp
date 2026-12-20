@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
+#include <algorithm>
 #include "OptionRows.h"
 
 #include "FrontVideo.h"
@@ -194,6 +195,21 @@ void ScaleRows(Host& host, std::vector<OptionRow>& rows) {
 }
 // RND-002 v3 R8 to R10 and v4 R8, RND-004 v1
 void QualityRows(Host& host, std::vector<OptionRow>& rows) {
+	auto fidelity = Row("v_fidelity", "options.video.fidelity", {Value(0), Value(1), Value(2)}, Value(F::FIDELITY_DEFAULT));
+	fidelity.show = [](const Value& v) { return T(std::string("options.scale.") + F::FIDELITY[std::clamp(v.Int(F::FIDELITY_DEFAULT), 0, 2)].name); };
+	fidelity.get = [] {
+		return Value(std::clamp(Video::Int("KardashevFidelity", F::FIDELITY_DEFAULT), 0, 2));
+	};
+	fidelity.set = [](const Value& v) {
+		const int i = std::clamp(v.Int(F::FIDELITY_DEFAULT), 0, 2);
+		const auto& f = F::FIDELITY[i];
+		Video::SetInt("KardashevFidelity", i);   // the effect filter (CEG minSetting), read each drawn frame
+		Video::SetInt("Water", f.water);
+		Video::Command("water " + std::to_string(f.water));
+		Video::SetInt("GroundDetail", f.groundDetail);
+		Video::Command("grounddetail " + std::to_string(f.groundDetail));
+	};
+	rows.push_back(std::move(fidelity));
 	auto lod = Engine("v_lod", "options.video.lod", Steps(LOD), LOD_DEFAULT, "GroundDetail", "grounddetail");
 	lod.show = [](const Value& v) { return T(v.n <= LOD[0].value ? LOD[0].text : v.n >= LOD[2].value ? LOD[2].text : LOD[1].text); };   // DESIGN: the three steps
 	rows.push_back(std::move(lod));

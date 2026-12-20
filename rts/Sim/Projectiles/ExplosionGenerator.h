@@ -160,6 +160,8 @@ protected:
 
 		/// Kardashev: view-depth cut-off in elmos (CEG key "cullDistance"); <= 0 = never culled. Graphics only.
 		float cullDistance = 0.0f;
+		/// Kardashev: the lowest Fidelity level (0..2) it is made at (CEG key "minSetting"). Graphics only.
+		int minFidelity = 0;
 
 		/// parsed explosion script code
 		std::vector<char> code;
@@ -182,6 +184,7 @@ public:
 	/// cegCulled counts the elements not made (for runs)
 	static bool cegCullOn;
 	static float cegCullScale;
+	static int cegFidelity;
 	static unsigned int cegCulled;
 	static void ReloadCullConfig();
 	/// Kardashev effect log (mod option kt1_fxlog=1, KT1::FxDraw::LogOn): the CEG name for its [FXLOG] sys=ceg lines. Log only.

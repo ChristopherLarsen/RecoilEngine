@@ -228,7 +228,7 @@ private:
 		copy[r.id] = value;
 		if (r.id == "layout" && changed) LayoutScales(value, false);
 		if (r.id == "v_monitor" || r.id == "v_res" || r.id == "v_display") DisplayChoices(r.id);
-		static constexpr const char* OF_PRESET[] = {"v_shadows", "v_aa", "v_tracks", "v_fx", "v_decals", "v_groundshade", "v_lod", "v_texture", "v_water", "v_shots"};
+		static constexpr const char* OF_PRESET[] = {"v_shadows", "v_aa", "v_tracks", "v_fx", "v_decals", "v_groundshade", "v_lod", "v_texture", "v_water", "v_shots", "v_fidelity"};
 		for (const char* id: OF_PRESET) if (r.id == id) copy["v_preset"] = Value("Custom");
 		if (!r.key.empty()) copy["v_preset"] = Value("Custom");
 		// the rows a preset also sets follow it: a row left at its old value would undo the preset
