@@ -266,6 +266,7 @@ WeaponFx FxDefsPlan::SampleWeapon(const FxWeaponFacts& weapon) const {
 		Flag(out.flags, WeaponFlag::MuzzleColour, ReadMuzzleColour(*colour, out.muzzleRgb));
 	std::copy_n(weapon.rgb, 3, out.beamRgb);   // DESIGN: red, green, blue
 	out.flags |= WeaponFlag::BeamColour;       // every engine weapon has a visual colour
+	out.width = std::max(0.0f, Number(Find(p, "fx_width")).value_or(0.0f));
 	return out;
 }
 

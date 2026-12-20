@@ -56,6 +56,8 @@ struct WeaponFx {
 	float damageAreaOfEffect = 0.0f, areaOfEffect = 0.0f;
 	float muzzleRgb[3] = {0.0f, 0.0f, 0.0f};
 	float beamRgb[3] = {0.0f, 0.0f, 0.0f};
+	float width = 0.0f;                       // fx_width: the shot ribbon's own start width, elmos (the original's
+	                                          // per-weapon Thickness); 0: the recipe's class and tier width
 };
 
 namespace UnitDefFlag {
