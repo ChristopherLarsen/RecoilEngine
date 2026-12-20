@@ -198,6 +198,7 @@ private:
 		if (const auto fill = K::ShieldFill(U::Rule(u, "shield_health"), def.Number("shd_max_health").value_or(0.0f), U::Rule(u, "shield_up") == 1.0f))
 			out += K::Bar("ic-shield", *fill, SHIELD_COLOUR, 4) + Fmt("<div class=\"ic-hp\" id=\"ic-shield-n\">Shield %d%%</div>", K::Percent(*fill));   // DESIGN: the bar's dp
 		out += FuelBar(def) + ProgressRow(facts);
+		out += EconomyRow();   // audit-unit-rollover: every seen unit, as the original
 		if (field == Field::Own) out += OwnRows(def);
 		out += ReadHudVeterancy(u);
 		if (field != Field::Ally) out += Aims(field == Field::Own);
@@ -228,13 +229,17 @@ private:
 		if (const auto progress = ReadHudUpgrade(*id)) return row("Upgrading", *progress);
 		return {};
 	}
-	std::string OwnRows(const U::Def& def) const {
+	std::string EconomyRow() const {
 		const int u = *id;
 		std::string out = "<div class=\"ic-row\">";
-		if (const auto f = U::Resources(L, u)) out += "<span class=\"ic-cell ic-r1\">Material " + K::SignedFigure(f->metalMade - f->metalUsed)
+		if (const auto f = U::ResourcesSeen(L, u)) out += "<span class=\"ic-cell ic-r1\">Material " + K::SignedFigure(f->metalMade - f->metalUsed)
 			+ "</span><span class=\"ic-cell ic-r2\">Power " + K::SignedFigure(f->energyMade - f->energyUsed) + "</span>";
 		if (const float kills = U::Rule(u, "kills").value_or(0.0f); kills > 0.0f) out += Fmt("<span class=\"ic-cell\">Kills %d</span>", static_cast<int>(kills));
-		out += "</div>";
+		return out + "</div>";
+	}
+	std::string OwnRows(const U::Def& def) const {
+		const int u = *id;
+		std::string out;
 		// Abilities already includes build and reclaim rates with their units.
 		K::AbilityFacts extra;
 		extra.teleport = def.params.contains("teleport");
