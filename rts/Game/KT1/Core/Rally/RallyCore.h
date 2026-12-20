@@ -45,6 +45,28 @@ template<class T> bool RemoveRallyOrder(std::vector<T>& list, int32_t i) {
 	return true;
 }
 
+// audit-waypoint-editing W5 (the original's copy-queue reissues a factory's queue, its rally with it): what a copy from a
+// factory's rally list gives each target factory, in order. A guard on a unit is left out (rally_set takes points only);
+// the first order replaces the target's rally unless append, the rest add to it
+struct RallyCopy {
+	UnitId factory = -1;
+	size_t order = 0;                       // place in the source list
+	bool add = false;
+	bool operator==(const RallyCopy&) const = default;
+};
+template<class T> std::vector<RallyCopy> CopyRallyPlan(const std::vector<T>& orders, const std::vector<UnitId>& factories, bool append) {
+	std::vector<RallyCopy> plan;
+	for (const UnitId f: factories) {
+		bool first = true;
+		for (size_t i = 0; i < orders.size(); ++i) {
+			if (!orders[i].point) continue;
+			plan.push_back({f, i, append || !first});
+			first = false;
+		}
+	}
+	return plan;
+}
+
 // ord_rally.lua rally[fac] with Set and Clear
 class RallyList {
 public:

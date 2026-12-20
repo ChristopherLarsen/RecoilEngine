@@ -68,6 +68,22 @@ KT1_CASE("RALLY-EDIT-MOVE-DELETE", "audit-waypoint-editing W2, W3: a rally node 
 	KT1_CHECK(!l.Remove(2));
 }
 
+KT1_CASE("RALLY-COPY-FACTORY", "audit-waypoint-editing W5: copy orders from a factory gives each target factory its rally points, guards left out") {
+	std::vector<RallyOrder> src{Point(Kind::Move, 1, 1), Point(Kind::Patrol, 2, 2)};
+	RallyOrder guard;
+	guard.kind = Kind::Guard;
+	guard.point = false;
+	guard.target = 9;
+	src.insert(src.begin() + 1, guard);
+	const auto plan = CopyRallyPlan(src, {4, 5}, false);
+	KT1_CHECK_EQ(plan.size(), size_t(4));
+	KT1_CHECK(plan[0] == (RallyCopy{4, 0, false}) && plan[1] == (RallyCopy{4, 2, true}));
+	KT1_CHECK(plan[2] == (RallyCopy{5, 0, false}) && plan[3] == (RallyCopy{5, 2, true}));
+	const auto queued = CopyRallyPlan(src, {4}, true);
+	KT1_CHECK(queued.size() == 2 && queued[0].add && queued[1].add);
+	KT1_CHECK(CopyRallyPlan(std::vector<RallyOrder>{guard}, {4}, false).empty());
+}
+
 KT1_CASE("RALLY-CORE-ALLOW", "ord_rally.lua AllowCommand: what a factory keeps as rally and what it passes on") {
 	// half footprint = (24, 16) round (100, 100): (124, 100) is inside, (124.5, 100) outside
 	KT1_CHECK(AllowRally(FactoryAt(Kind::Move, 3, 500, 500)) == Allow::Keep);

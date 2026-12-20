@@ -13,6 +13,7 @@
 #include "Game/KT1/Host/HudUnitReads.h"
 #include "Game/KT1/Host/InputWorld.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
+#include "Game/KT1/Core/Rally/RallyCore.h"
 #include "Map/Ground.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
@@ -711,6 +712,42 @@ private:
 	void GiveAll(const std::vector<I::Given>& plan) const {
 		for (const auto& g: plan) for (const auto& o: g.orders) Input::Give(L, {g.unit}, o.order.id, o.order.params, o.Options());
 	}
+	// audit-waypoint-editing W5: from a factory with a rally, its rally points go to the target factories (rally_set) and,
+	// as orders, to the other units, as the original's copy-queue reissues the factory's queue
+	bool CopyRally(int source, const std::vector<int>& targets, bool append) const {
+		const auto* d = U::Of(L, source);
+		if (!d || !d->factory) return false;
+		struct Kept { int cmd; float x, y, z; bool point; };
+		std::vector<Kept> rally;
+		const int n = static_cast<int>(U::Rule(source, "rally_n").value_or(0.0f));
+		for (int i = 1; i <= n; ++i) {
+			const std::string at = "rally_" + std::to_string(i) + "_";
+			rally.push_back({static_cast<int>(U::Rule(source, (at + "cmd").c_str()).value_or(0.0f)), U::Rule(source, (at + "x").c_str()).value_or(0.0f),
+				U::Rule(source, (at + "y").c_str()).value_or(0.0f), U::Rule(source, (at + "z").c_str()).value_or(0.0f),
+				U::Rule(source, (at + "t").c_str()).value_or(0.0f) == 0.0f});
+		}
+		if (std::none_of(rally.begin(), rally.end(), [](const Kept& k) { return k.point; })) return false;
+		std::vector<int> factories, units;
+		for (const int u: targets) {
+			const auto* e = U::Of(L, u);
+			if (e && e->factory) factories.push_back(u);
+			else if (e && !e->MobileFactory()) units.push_back(u);
+		}
+		for (const auto& c: KT1::Core::Rally::CopyRallyPlan(rally, factories, append)) {
+			const auto& k = rally[c.order];
+			RulesMsg("rally_set:" + std::to_string(c.factory) + ":" + std::to_string(k.cmd) + ":" + std::to_string(k.x) + ":" + std::to_string(k.y) + ":" + std::to_string(k.z) + ":" + (c.add ? "1" : "0"));
+		}
+		for (const int u: units) {
+			bool first = true;
+			for (const auto& k: rally) {
+				if (!k.point) continue;
+				Input::Give(L, {u}, k.cmd, {k.x, k.y, k.z}, static_cast<unsigned char>((append || !first) ? Input::SHIFT : 0));
+				first = false;
+			}
+		}
+		Echo("[HUD] Copied the rally to " + std::to_string(factories.size() + units.size()) + " units");
+		return true;
+	}
 	void Copy(bool append) {               // UI-152; wording PLACEHOLDER
 		const auto m = Input::Mouse();
 		const auto t = Input::TraceAt(m.x, m.y);
@@ -718,6 +755,7 @@ private:
 		auto targets = M::Selection();
 		std::erase(targets, t.id);
 		if (targets.empty()) return Echo("[HUD] Copy orders: select the units that should get the orders");
+		if (CopyRally(t.id, targets, append)) return;
 		const auto queue = Copyable(L, t.id);
 		if (queue.empty()) return Echo("[HUD] Copy orders: that unit has no orders");
 		GiveAll(I::CopyPlan(queue, targets, false, append));
