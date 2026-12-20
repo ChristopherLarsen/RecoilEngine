@@ -14,12 +14,23 @@ struct PauseOwner {
 	int32_t by = NONE;   // the player whose pause holds; NONE while running
 
 	void Set(int32_t player, bool paused) { by = paused ? player : NONE; }
+	// PARITY: the original's pause.lua SessionResume: in a multiplayer match only the player who paused may resume at
+	// once; anyone else waits until the pause has lasted ResumeAfter seconds. Replays and solo play resume freely.
+	static constexpr double ResumeAfter = 10.0;
+	double since = 0.0;   // when the holding pause began, in seconds on the caller's clock
+
+	bool MayResume(int32_t player, double now, bool multiplayer) const {
+		return !multiplayer || by == NONE || by == player || now - since > ResumeAfter;
+	}
+
 	// 15-061, 15-062: only the first pause request takes ownership and spends
 	// a timeout. A demo instead uses every request as a playback toggle.
-	bool Request(int32_t player, bool& paused, bool requested, bool demo) {
+	bool Request(int32_t player, bool& paused, bool requested, bool demo, double now = 0.0, bool multiplayer = false) {
 		if (!demo && paused == requested) return false;
+		if (!demo && paused && !requested && !MayResume(player, now, multiplayer)) return false;
 		paused = demo ? !paused : requested;
 		Set(player, paused);
+		since = now;
 		return true;
 	}
 
