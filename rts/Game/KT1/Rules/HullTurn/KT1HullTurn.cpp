@@ -68,6 +68,7 @@ constexpr const char* NAME = "HullTurn";
 constexpr int PHASE_ORDER = 100;            // DESIGN: after Targeting (0) in FrameStart: the Lua gadget had layer 10, the gun gadget 0
 constexpr float FULL_ARC_DEG = 180;          // DESIGN: a weapon with no yaw_range turns all round (the Lua default)
 constexpr float FIRE_TOLERANCE_DEG = 2;      // DESIGN: the Lua default fire_tolerance
+constexpr float SLAVED_ARC_DEG = 1;          // the original's SlavedToBodyArcRange default (RUnitBlueprint)
 constexpr float ANGLE_UNITS = 65536;         // DESIGN (engine fact): the turn rate counts a full turn as 65536 angle units
 constexpr int32_t GROUND_PARAMS = 3;         // DESIGN (engine fact): a command with x, y, z is a ground point
 constexpr int32_t KIND_POS = 2;              // DESIGN (engine fact): the Lua weapon-target kind of a ground point (Target_Pos)
@@ -81,6 +82,12 @@ float ParamNum(const spring::unordered_map<std::string, std::string>& cp, const 
 	const auto it = cp.find(key);
 	if (it == cp.end()) return def;
 	return static_cast<float>(std::strtod(it->second.c_str(), nullptr));
+}
+
+// a flag customParam: "1" or "true" (a def's Lua boolean reaches customParams as "true")
+bool ParamOn(const spring::unordered_map<std::string, std::string>& cp, const char* key) {
+	const auto it = cp.find(key);
+	return it != cp.end() && (it->second == "true" || std::strtod(it->second.c_str(), nullptr) != 0);
 }
 
 constexpr double PASS_LAYER = 10;   // KT1 lint: allow double,number-label cmb_hullturn's layer
@@ -135,8 +142,8 @@ public:
 	}
 	bool Load(Core::Registry::Reader& in, uint32_t version) override {
 		HT::Saved saved;
-		if (version != HT::SAVE_VERSION || SwitchMode() != Mode::On || !ids.empty()) return false;
-		if (!HT::LoadHullTurn(saved, units.size(), has, in)) return false;
+		if ((version != HT::SAVE_VERSION && version != 1) || SwitchMode() != Mode::On || !ids.empty()) return false;
+		if (!HT::LoadHullTurn(saved, units.size(), has, in, version)) return false;
 		luaSteps = saved.luaSteps;
 		shared = saved.shared;
 		for (const HT::SavedUnit& u : saved.units) {
@@ -180,8 +187,11 @@ private:
 				const float arc = ParamNum(w.def->customParams, "yaw_range", FULL_ARC_DEG) * math::DEG_TO_RAD;
 				const float tol = ParamNum(w.def->customParams, "fire_tolerance", FIRE_TOLERANCE_DEG) * math::DEG_TO_RAD;
 				const float centre = ParamNum(w.def->customParams, "yaw_center", 0) * math::DEG_TO_RAD;   // port 06-085
-				s.w[s.weapons++] = {arc, tol, centre};
-				if (arc < pi) limited = true;
+				// the original's SlavedToBody and SlavedToBodyArcRange (default 1 degree, RUnitBlueprint)
+				const bool slaved = ParamOn(w.def->customParams, "slaved_to_body");
+				const float slavedArc = ParamNum(w.def->customParams, "slaved_arc", SLAVED_ARC_DEG) * math::DEG_TO_RAD;
+				s.w[s.weapons++] = {arc, tol, centre, slaved, slavedArc};
+				if (arc < pi || (slaved && slavedArc < pi)) limited = true;
 			}
 			const MoveDef* md = (ud->pathType != -1U) ? moveDefHandler.GetMoveDefByPathType(ud->pathType) : nullptr;
 			s.hover = (md != nullptr && md->name.find("hover") != std::string::npos)
@@ -288,6 +298,12 @@ private:
 			const SWeaponTarget& t = u->weapons[n]->GetCurrentTarget();
 			if (t.type == Target_Unit && t.unit != nullptr) { v.wkind = 1; v.wx = t.unit->pos.x; v.wz = t.unit->pos.z; }
 			else if (t.type == Target_Pos) { v.wkind = KIND_POS; v.wx = t.groundPos.x; v.wz = t.groundPos.z; }
+		}
+		for (int32_t n = 0; n < s.weapons && n < v.weapons && v.sw < 0; ++n) {
+			if (!s.w[n].slaved) continue;
+			const SWeaponTarget& t = u->weapons[n]->GetCurrentTarget();
+			if (t.type == Target_Unit && t.unit != nullptr) { v.sw = n; v.swx = t.unit->pos.x; v.swz = t.unit->pos.z; }
+			else if (t.type == Target_Pos) { v.sw = n; v.swx = t.groundPos.x; v.swz = t.groundPos.z; }
 		}
 	}
 

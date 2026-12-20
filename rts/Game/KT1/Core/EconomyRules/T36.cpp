@@ -73,7 +73,7 @@ Leg Leave(const Leaver& l, std::span<const Point> moves, const Values& v) {
 		leg.facing = l.facing;
 		return leg;
 	}
-	if (l.factory != Kind::Dock || l.flies) return leg;
+	if (l.factory != Kind::Dock || l.flies || l.land) return leg;   // DS-000047: one exit owner per product
 	if (moves.size() >= RALLIED) {
 		leg.hasRally = true;
 		leg.rally = moves.back();

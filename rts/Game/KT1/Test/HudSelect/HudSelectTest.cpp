@@ -3,6 +3,7 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Front/Profile.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
+#include "Game/KT1/Core/HudSelect/SelectionGrid.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
 
 using namespace KT1::Core::HudSelect;
@@ -234,4 +235,19 @@ KT1_CASE("HUD-SELECT-FACE", "command unit, experimental, tier, factory") {
 	t.params["tier"] = "3";
 	f.factory = true;
 	KT1_CHECK(FaceScore(c) > FaceScore(x) && FaceScore(x) > FaceScore(t) && FaceScore(t) > FaceScore(f));
+}
+
+KT1_CASE("HUD-SELECT-GRID", "selection strip tiles order by class bucket, then lowest tech, then size; counts only above one") {
+	namespace G = KT1::Core::HudSelect::Grid;
+	G::Kind land{true}, air{}, wall{}, eng{true};
+	air.air = true; wall.structure = true; eng.construction = true;
+	G::Kind factory = wall; factory.construction = true;
+	KT1_CHECK(G::BucketOf({}) == G::OTHER && G::BucketOf(land) == G::LAND && G::BucketOf(air) == G::AIR);
+	KT1_CHECK(G::BucketOf(wall) == G::STRUCTURE && G::BucketOf(eng) == G::CONSTRUCTION && G::BucketOf(factory) == G::CONSTRUCTION);
+	KT1_CHECK(G::Order(G::LAND, 3, 1, 9, 0) < G::Order(G::AIR, 1, 9, 1, 0));
+	KT1_CHECK(G::Order(G::LAND, 1, 1, 9, 0) < G::Order(G::LAND, 2, 9, 1, 0));
+	KT1_CHECK(G::Order(G::LAND, 1, 5, 9, 0) < G::Order(G::LAND, 1, 2, 1, 0));
+	KT1_CHECK(G::Order(G::LAND, 1, 2, 4, 0) < G::Order(G::LAND, 1, 2, 4, 1));
+	KT1_CHECK(G::Order(G::CONSTRUCTION, 4, 1, 1, 0) < G::Order(G::LOW_FUEL, 1, 1, 1, 0));
+	KT1_CHECK(!G::ShowCount(0) && !G::ShowCount(1) && G::ShowCount(2));
 }

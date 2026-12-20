@@ -46,10 +46,12 @@ class CCommandQueue {
 		void emplace_back(Command&& cmd) {
 			queue.emplace_back(cmd);
 			queue.back().SetTag(GetNextTag());
+			queue.back().KT1StampIssue();
 		}
 		void emplace_front(Command&& cmd) {
 			queue.emplace_front(cmd);
 			queue.front().SetTag(GetNextTag());
+			queue.front().KT1StampIssue();
 		}
 
 		inline iterator insert(iterator pos, const Command& cmd);
@@ -127,6 +129,7 @@ inline void CCommandQueue::push_back(const Command& cmd)
 {
 	queue.push_back(cmd);
 	queue.back().SetTag(GetNextTag());
+	queue.back().KT1StampIssue();
 }
 
 
@@ -134,6 +137,7 @@ inline void CCommandQueue::push_front(const Command& cmd)
 {
 	queue.push_front(cmd);
 	queue.front().SetTag(GetNextTag());
+	queue.front().KT1StampIssue();
 }
 
 
@@ -141,6 +145,7 @@ inline CCommandQueue::iterator CCommandQueue::insert(iterator pos, const Command
 {
 	Command tmpCmd = cmd;
 	tmpCmd.SetTag(GetNextTag());
+	tmpCmd.KT1StampIssue();
 	return queue.insert(pos, tmpCmd);
 }
 

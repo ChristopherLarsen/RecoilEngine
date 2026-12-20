@@ -1208,3 +1208,21 @@ KT1_CASE("AI-RESUME", "a busy match: read back, given its config and match again
 	SaveState(b2.state, two);
 	KT1_CHECK(one.Bytes() == two.Bytes());
 }
+
+KT1_CASE("AI-DS66-NO-DEFENCE-IN-BUILDUP", "AI-020 R6: no defence or sensor while the second factory is unbuilt or the stores are missing") {
+	Counts c;
+	c.fac = 2;
+	c.buildingFac = true;
+	KT1_CHECK(!DefencesOpen(c, 2.0f, true));   // the second factory still under construction
+	c.buildingFac = false;
+	KT1_CHECK(!DefencesOpen(c, 2.0f, true));   // both factories done, no stores yet
+	c.n[At(Kind::Mstor)] = 1;
+	KT1_CHECK(!DefencesOpen(c, 2.0f, true));   // the energy store still missing
+	c.n[At(Kind::Estor)] = 1;
+	KT1_CHECK(DefencesOpen(c, 2.0f, true));
+	Counts n;
+	n.fac = 2;
+	KT1_CHECK(DefencesOpen(n, 2.0f, false));   // stores not offered: the factory count alone
+	n.fac = 1;
+	KT1_CHECK(!DefencesOpen(n, 2.0f, false));
+}

@@ -28,6 +28,7 @@ struct DefInput {
 	bool canMove = false;
 	float metal = 0;
 	float energy = 0;
+	float buildTime = 0;             // DS-000028: the def's build time; 0: the flat handed-in rate
 	// port 02-110: a barely started frame decays fast. 0: this unit never does
 	float fastBelow = 0;             // progress below which it does
 	float fastPerSecond = 0;         // target fraction of maximum HP lost per second, including natural decay
@@ -42,6 +43,20 @@ struct Settings {
 	int takeShift = 1;               // handed in: entries a Shift order takes, a factor
 	int takeCtrl = 1;                // handed in: entries a Ctrl order takes, a factor
 };
+
+// DS-000028 (parity: FAF Unit::MotionTick, Materialize(-0.1 / max(BuildCostEnergy, BuildCostMass, BuildTime)) every 0.1 s):
+// the progress an abandoned unit loses a second follows its own def. A def with no costs keeps the flat handed-in rate
+constexpr float NaturalPerSecond(float metal, float energy, float buildTime, float flat) {
+	const float most = metal > energy ? (metal > buildTime ? metal : buildTime) : (energy > buildTime ? energy : buildTime);
+	return buildTime > 0 && most > 0 ? 1.0f / most : flat;
+}
+
+// DS-000028: Materialize lowers health by the same fraction of maximum health as the progress lost
+constexpr float DecayedHealth(float health, float maxHealth, float lost, float buildAfter) {
+	const float h = health - lost * maxHealth;
+	const float cap = buildAfter * maxHealth;
+	return h < cap ? h : cap;
+}
 
 enum class Flag : uint8_t { Abandoned, Cancelled, FactoryCancel };
 constexpr int FLAGS = 3;             // DESIGN: the number of flags

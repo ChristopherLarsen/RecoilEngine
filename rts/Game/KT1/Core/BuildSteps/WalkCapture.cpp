@@ -77,8 +77,10 @@ void Walk::CaptureDestroy(World& world, Pending& out) {
 		const Place place = world.Where(waiting);
 		oldHealth = u.health;
 		oldMaxHealth = u.maxHealth;
+		const HeldCargo held = world.HoldCargo(waiting, waitingTeam);   // DS-000045: the cargo is not lost with the transport
 		world.Destroy(waiting);
 		successor = world.Create(u.def, place, u.facing, waitingTeam);
+		if (successor != NONE && !held.Empty()) world.BoardCargo(successor, held);
 	}
 	stage = Stage::CaptureCarry;
 	out = {Await::Captured, waiting, successor};

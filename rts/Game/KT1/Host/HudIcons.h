@@ -9,6 +9,7 @@
 namespace KT1::HudIcons {
 
 float ContactRadius(int unit);                  // on-screen pixels, zero if not drawn
+float IconRadius(int unit);                     // any drawn icon, on-screen pixels, zero if not drawn (DS-000020)
 
 std::string Lexicon(int def, int px);             // the lexicon's markup, empty: none
 std::string OfUnit(int unit, int px);             // with the unit's live badges

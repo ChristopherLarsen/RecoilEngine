@@ -95,6 +95,7 @@ KT1_CASE("NUKE-LAYERS", "ground and water, unit hits, reduced, fog and far each 
 	NukeState s;
 	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock dust bits "));
 	KT1_CHECK(p.ok && p.decals != nullptr && p.light != nullptr && p.pulse);
+	KT1_CHECK(p.shake == nullptr);     // no phases of its own: the config's pulse
 	s.water = true;
 	KT1_CHECK_EQ(Planned(c, s, p), std::string("flash shock spray bits "));
 	KT1_CHECK(p.decals == nullptr);

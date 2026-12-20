@@ -11,6 +11,7 @@
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "Map/Ground.h"
 #include "Map/MapDamage.h"
+#include "Game/KT1/Core/Placement/TerrainHeights.h"
 #include "Map/SupComTerrain.h"
 #include "Game/SupComBuildSnap.h"
 #include "Map/ReadMap.h"
@@ -67,7 +68,9 @@ CR_REG_METADATA(CBuilder, (
 	CR_MEMBER(terraformCenter),
 	CR_MEMBER(terraformRadius),
 	CR_MEMBER(terraformType),
-	CR_MEMBER(nanoPieceCache)
+	CR_MEMBER(nanoPieceCache),
+	CR_MEMBER(repairLastPos),   // DS-000025: the moved-target refusal survives a load
+	CR_MEMBER(repairPosSeen)
 ))
 
 namespace {
@@ -349,8 +352,8 @@ bool CBuilder::UpdateBuild(const Command& fCommand)
 	if (curBuildee == nullptr)
 		return false;
 
-	// KT1 hook (port 10-069): did the target move since the previous repair tick? (transient cache, not saved)
-	const bool kt1RepairMoved = repairPosSeen && curBuildee->pos != repairLastPos;
+	// KT1 hook (port 10-069): did the target move since the previous repair tick? (saved, DS-000025)
+	const bool kt1RepairMoved = KT1::Core::Builders::RepairMoved(repairPosSeen, curBuildee->pos != repairLastPos);
 	repairLastPos = curBuildee->pos;
 	repairPosSeen = true;
 
@@ -937,7 +940,7 @@ bool CBuilder::StartBuild(BuildInfo& buildInfo, CFeature*& feature, bool& inWait
 
 	const UnitDef* buildeeDef = buildInfo.def;
 	// The fine-grid skirt is applied once at creation, not by the stock per-step terraform job.
-	const bool allowTerraform = buildeeDef->levelGround && !mapDamage->Disabled();
+	const bool allowTerraform = KT1::Core::Placement::SiteLevels(buildeeDef->levelGround, SupComBuildSnap::Fine(buildeeDef), mapDamage->Disabled());
 	const bool skirt = allowTerraform && SupComBuildSnap::Fine(buildeeDef);
 	const UnitLoadParams buildeeParams = {buildeeDef, this, buildInfo.pos, ZeroVector, -1, team, buildInfo.buildFacing, true, skirt};
 

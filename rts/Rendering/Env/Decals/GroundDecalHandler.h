@@ -91,6 +91,7 @@ protected:
 	using DecalOwner = std::variant<const CSolidObject*, const GhostSolidObject*>;
 	spring::unordered_map<DecalOwner, size_t, std::hash<DecalOwner>> decalOwners; // for tracks, plates and ghosts
 	spring::unordered_map<int, UnitMinMaxHeight> unitMinMaxHeights; // for tracks
+	spring::unordered_map<int, int> treadSplatLast; // KT1 hook (tread-splats): by unit id, the frame of its last splat
 	spring::unordered_map<uint32_t, size_t> idToPos;
 	spring::unordered_map<uint32_t, std::tuple<const CColorMap*, std::pair<size_t, size_t>>> idToCmInfo;
 	spring::unordered_map<std::string, std::string> texFileNames;

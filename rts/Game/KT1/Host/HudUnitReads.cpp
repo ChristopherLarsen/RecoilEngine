@@ -2,6 +2,7 @@
 
 #include "Game/KT1/Host/InputReads.h"
 #include "HudUnitReads.h"
+#include "Game/KT1/Core/Orders/VisibleQueue.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
 #include "Game/KT1/Rules/Builders/BuildersApi.h"
 #include <set>
@@ -254,14 +255,7 @@ std::vector<Order> Orders(lua_State* L, int id, int most) {
 	return Copy(factory == nullptr ? unit->commandAI->commandQue : factory->newUnitCommands, most);
 }
 std::vector<Order> ShownOrders(lua_State* L, int id, int most) {
-	auto all = Orders(L, id, 1);
-	if (!all.empty() && all.front().internal) {
-		all = Orders(L, id);
-		const auto shown = std::find_if(all.begin(), all.end(), [](const Order& o) { return o.id == CMD_AMOVE_ID || !o.internal; });
-		if (shown != all.end() && shown->id == CMD_AMOVE_ID) all.erase(all.begin(), shown);
-	} else if (most != 1) all = Orders(L, id, most);
-	if (most >= 0 && static_cast<int>(all.size()) > most) all.resize(most);
-	return all;
+	return KT1::Core::Orders::VisibleQueue(Orders(L, id), most);   // DS-000060: no internal entries anywhere in the queue
 }
 bool Stunned(int id) {
 	const CUnit* u = unitHandler.GetUnit(id);
@@ -305,6 +299,15 @@ Facts Seen(int id) {
 std::optional<Flows> Resources(lua_State* L, int id) {
 	const auto* unit = Ally(L, id);
 	if (unit == nullptr) return std::nullopt;
+	Core::Economy::UnitRates rates;
+	if (Economy::ReadRates(id, rates)) return Flows{rates.made.m, rates.used.m, rates.made.e, rates.used.e};
+	return Flows{unit->resourcesMake.metal, unit->resourcesUse.metal, unit->resourcesMake.energy, unit->resourcesUse.energy};
+}
+std::optional<Flows> ResourcesSeen(lua_State* L, int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	if (unit == nullptr) return std::nullopt;
+	const bool allied = LuaUtils::IsAllyUnit(L, unit), seen = (unit->losStatus[gu->myAllyTeam] & LOS_INLOS) != 0;
+	if (!Core::HudKit::CardShowsEconomy(allied, seen, gu->spectatingFullView)) return std::nullopt;
 	Core::Economy::UnitRates rates;
 	if (Economy::ReadRates(id, rates)) return Flows{rates.made.m, rates.used.m, rates.made.e, rates.used.e};
 	return Flows{unit->resourcesMake.metal, unit->resourcesUse.metal, unit->resourcesMake.energy, unit->resourcesUse.energy};

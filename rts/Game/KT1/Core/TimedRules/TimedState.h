@@ -49,6 +49,7 @@ struct WeaponStun {
 struct ChargeSpec {
 	float cost = 0;                         // customParams.shot_cost_energy; 0: not a charged weapon
 	float drain = 0;                        // energy a second: drain_energy, else cost / max(reload, 1 / rate)
+	bool firstFree = false;                 // customParams.charge_first_shot_free: the original's EnergyChargeForFirstShot = false
 };
 
 struct UnitTimed {
@@ -111,6 +112,8 @@ public:
 	virtual void SetParalyze(int32_t unit, float damage) = 0;
 	virtual void Destroy(int32_t unit, int32_t attacker) = 0;   // Spring.DestroyUnit(unit, false, false, attacker)
 	virtual void DamageUnit(int32_t unit, float damage, int32_t attacker) = 0;   // Spring.AddUnitDamage, through Doors::Damage
+	// the original's crush DamageArea also hits props: wrecks and other non-plant features within radius of (x, z), by base XZ; plants are left to PlantFall's own contact
+	virtual void DamageFeaturesInCylinder(float /*x*/, float /*z*/, float /*radius*/, float /*damage*/, int32_t /*attacker*/) {}
 	virtual bool DamageActive() = 0;                                            // the Damage rule is live: ArmourMult below is its table, not the neutral 1.0 it answers while off
 	virtual float ArmourMult(int32_t unitDef, const char* damageType) = 0;       // DamageApi::ArmourMult (only consulted while DamageActive)
 	virtual bool StunParam(int32_t unit) = 0;                   // the rules param stun_enabled is 1
@@ -128,7 +131,7 @@ struct RuleSlot {
 
 struct ChargeSlot {
 	bool used = false;                      // a weapon the script asked about
-	bool started = false;                   // REQ ECO-018 R5: it has had a first target
+	bool started = false;                   // REQ ECO-018 R5: armed (finished, idle) or had a first target
 	bool charging = false;
 	float drawn = 0;
 	float pending = 0;                      // asked of the economy and not yet answered
@@ -226,6 +229,9 @@ void SetStunEnabled(TimedState& state, int32_t unit, bool on, TimedWorld& world)
 bool ChargeFire(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, int32_t step, TimedWorld& world);
 void ChargeWind(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, float progress, int32_t step,
 	TimedWorld& world);
+// REQ ECO-018 R5: a finished unit's charged weapons start charging at once, idle (the original's IdleState drain);
+// a first-shot-free weapon starts full
+void ChargeArm(TimedState& state, const TimedContext& context, int32_t unit, TimedWorld& world);
 void ChargeSet(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, float drawn, TimedWorld& world);
 // the economy's answer to RequestEnergy: `share` of `want` was supplied
 void ChargeGrant(TimedState& state, const TimedContext& context, int32_t unit, int32_t weapon, float want, float share);

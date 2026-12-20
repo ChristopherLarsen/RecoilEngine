@@ -58,6 +58,10 @@ inline bool PlayerOrder(bool bridge, int32_t player, bool fromLua) {
 	return bridge || (player >= 0 && !fromLua);
 }
 
+// CMD-001: the original blocks a player's command queue for the whole warp-in (CommanderWarpDelay, then
+// PlayCommanderWarpInEffect unblocks after the arrival), so player orders wait for hidden + arrival steps.
+inline float OrderLock(const Arrival& v) { return v.hidden + v.arrival; }
+
 struct Unit {
 	int32_t born = 0, team = 0, pod = NONE, under = NONE;   // under: 0, 1, NONE: not looked yet
 	bool arriving = false, atStart = false, dead = false;

@@ -87,6 +87,9 @@ void CaptureProgress(int targetId, int captorId, float progress) {
 	// the capturing side hears these: the captor is the subject while it lives
 	const int subject = Live(captorId) != nullptr ? captorId : targetId;
 	Raise(cue == CaptureCue::Start ? "capture_start" : "capture_stall", subject);
+	// the target's own sounds, as the original's StartBeingCaptured, StopBeingCaptured and FailedBeingCaptured
+	const std::string_view own = Core::Cues::TargetCaptureCue(cue, progress);
+	if (!own.empty() && subject != targetId && Live(targetId) != nullptr && !sim->Checking()) Raise(own, targetId);
 	// DESIGN (port 23-001): work lost at progress 0 while it was growing also fails, beside the stall
 	if (cue == CaptureCue::Stall && progress <= 0.0f) Raise("capture_fail", subject);
 }

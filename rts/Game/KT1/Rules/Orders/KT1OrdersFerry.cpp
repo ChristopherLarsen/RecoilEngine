@@ -50,14 +50,35 @@ void FerryOrder(CO::State& s, int t, int cmd, std::span<const float> params, std
 }
 
 // Lua Unload(t, fr, n)
-void Unload(CO::State& s, int t, const CO::FerryRoute& fr, size_t n, const CO::FerryParams& p) {
+// via: first through the route points, in order (PARITY: faf-re CUnitFerryTask flies every point out)
+void Unload(CO::State& s, int t, const CO::FerryRoute& fr, size_t n, const CO::FerryParams& p, bool via) {
+	std::uint8_t opts = 0;
+	if (via) for (size_t i = 0; i + POINT <= fr.via.size(); i += POINT) {
+		FerryOrder(s, t, CMD_MOVE, std::span<const float>(fr.via.data() + i, POINT), opts);
+		opts = SHIFT_KEY;
+	}
 	if (n == UNLOAD_ONE) {
 		const float q[] = {fr.ex, fr.ey, fr.ez};
-		FerryOrder(s, t, CMD_UNLOAD_UNIT, q, 0);
+		FerryOrder(s, t, CMD_UNLOAD_UNIT, q, opts);
 	} else {
 		const float q[] = {fr.ex, fr.ey, fr.ez, p.dropRadius};
-		FerryOrder(s, t, CMD_UNLOAD_UNITS, q, 0);
+		FerryOrder(s, t, CMD_UNLOAD_UNITS, q, opts);
 	}
+}
+
+// after the drop: back through the route points in reverse, then to the wait spot (PARITY: faf-re CUnitFerryTask)
+void Return(CO::State& s, int t, const CO::FerryRoute& fr, const CO::FerryFacts& facts, const CO::FerryParams& p) {
+	std::uint8_t opts = 0;
+	for (size_t i = fr.via.size() / POINT; i-- > 0;) {
+		FerryOrder(s, t, CMD_MOVE, std::span<const float>(fr.via.data() + i * POINT, POINT), opts);
+		opts = SHIFT_KEY;
+	}
+	CO::FerryFacts last = facts;   // the wait spot on the side of the last route point
+	if (fr.via.size() >= POINT) { last.x = fr.via[0]; last.z = fr.via[2]; }
+	float wx = facts.markerX, wz = facts.markerZ;
+	CO::WaitSpot(last, p, wx, wz);
+	const float to[POINT] = {wx, CGround::GetHeightReal(wx, wz), wz};
+	FerryOrder(s, t, CMD_MOVE, to, opts);
 }
 
 // GG.SpcCargo and the unit facts PlanFerry reads
@@ -123,7 +144,8 @@ void Ferry(CO::State& s, int t, CO::FerryRoute& fr, int f, const CO::FerryParams
 				break;
 			}
 			case K::NoteRefused: Cargo::NoteRefused(t, act.count, false, f); break;
-			case K::Unload: Unload(s, t, fr, static_cast<size_t>(act.count), p); break;
+			case K::Unload: Unload(s, t, fr, static_cast<size_t>(act.count), p, act.queued); break;
+			case K::Return: Return(s, t, fr, facts, p); break;
 			case K::MoveBack: {
 				float wx = mx, wz = mz;
 				CO::WaitSpot(facts, p, wx, wz);

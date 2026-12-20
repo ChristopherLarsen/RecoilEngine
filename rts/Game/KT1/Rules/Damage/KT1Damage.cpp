@@ -66,6 +66,7 @@
 #include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Projectiles/ProjectileParams.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
@@ -442,7 +443,8 @@ private:
 			world.ClearBlocking(u->id);                                                // cmb_damage (-10)
 			if (!driven) Died(u, weaponDefID);                                         // driven: death_blast calls BlastDied (0)
 		});
-		SimHooks::AddUnitDamaged(NAME, 0, [this](const CUnit* u, const CUnit* a, float, int, int, bool paralyzer) {
+		// order 1: after Veterancy (0) has recorded the lethal hit's share, which AirFall then pays (DS-000021)
+		SimHooks::AddUnitDamaged(NAME, 1, [this](const CUnit* u, const CUnit* a, float, int, int, bool paralyzer) {
 			if (driven) return;                                                        // death_blast calls BlastDamaged
 			UnitDamage d;
 			d.unit = u->id;
@@ -489,6 +491,16 @@ private:
 
 	// KT1 hot
 	void PreDamaged(const PreDamage& d, float& damage, float& impulseMult) {
+		// PARITY: faf-re ferry beacon, its OnDamage is empty: a ferry route's marker takes no damage or push
+		if (markerDef < 0) {
+			const UnitDef* m = unitDefHandler != nullptr ? unitDefHandler->GetUnitDefByName("ord_ferry_marker") : nullptr;
+			markerDef = m != nullptr ? m->id : 0;
+		}
+		if (markerDef > 0 && d.unit->unitDef != nullptr && d.unit->unitDef->id == markerDef) {
+			damage = 0.0f;
+			impulseMult = 0.0f;
+			return;
+		}
 		Hit hit;
 		hit.unit = d.unit->id;
 		hit.unitDef = d.unit->unitDef != nullptr ? d.unit->unitDef->id : NONE;
@@ -504,6 +516,8 @@ private:
 		damage = r.damage;
 		impulseMult *= r.impulse;
 	}
+
+	int markerDef = -1;   // ord_ferry_marker's def id; -1 not looked up, 0 none
 
 	// the running rule for a synced caller, else nullptr
 	static DamageRule* Self(lua_State* L) {

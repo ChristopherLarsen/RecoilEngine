@@ -4,6 +4,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
 #include <utility>
 
 namespace KT1::Core::Orders {
@@ -22,6 +23,18 @@ bool RemoveQueued(Queue& q, Selected selected, OnRemove onRemove) {
 	const bool front = remove(q.front());
 	q.erase(std::remove_if(q.begin() + 1, q.end(), remove), q.end());
 	return front;
+}
+
+// DS-000042 (parity: faf-re IAiCommandDispatchImpl.cpp, removing the head Guard interrupts its child repair/capture
+// tasks with TaskInterruptSubtasks). Our assist work sits as internal entries at the queue front, ahead of the order
+// that spawned it. Returns how many leading internal entries belong to a removed owner: the run before the first
+// non-internal entry, when that entry is selected and owns such work; else 0. The caller removes those too.
+template<class Queue, class Selected, class Internal, class Owns>
+std::size_t OwnedLeadOnRemoval(const Queue& q, Selected selected, Internal internal, Owns owns) {
+	std::size_t n = 0;
+	while (n < q.size() && internal(q[n])) ++n;
+	if (n == 0 || n == q.size() || !owns(q[n]) || !selected(q[n])) return 0;
+	return n;
 }
 
 // 11-073: the current order is still at index 0 until FinishCommand.
