@@ -22,6 +22,7 @@ struct EmitterKey {
 	DetailBand detail = DetailBand::None;
 	bool moving = false;
 	bool airborne = false;
+	bool structure = false;           // a building: its own damage recipe
 };
 
 // a unit being built or without health shows no damage

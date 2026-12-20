@@ -209,3 +209,28 @@ KT1_CASE("UFXD-RIPPLE", "a jammer's ripple: sixteen glows on a ring moving outwa
 	KT1_CHECK_EQ(rig.Added(Pool::Glow), 19u);
 	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 0u);
 }
+
+KT1_CASE("UFXD-STRUCTURE", "a burning building uses its own recipe when the book has one; a mobile unit and an empty book keep the faction's") {
+	Rig rig(testCase, 30);
+	std::vector<Seen> units{Seen(1, 20), Seen(2, 20)};
+	units[0].def.flags = Fx::UnitDefFlag::Building;
+	units[1].def.speed = 2.0f;
+	Part own = rig.book.damage[0][1].parts.at(0);
+	own.every = 1;
+	own.count = 3;
+	own.secondary = false;
+	rig.book.structure[1].parts = {own};
+	const Env e = rig.Ask();
+	for (Seen& u : units) rig.scene.units[u.view.unit] = Now(u);
+	PollDamage(rig.s, rig.At(0), e, Views(units));
+	EmitDamage(rig.s, rig.At(0), e);
+	const uint32_t withOwn = rig.Added(Pool::Smoke);
+	KT1_CHECK(withOwn >= 3u);
+	rig.book.structure[1].parts.clear();     // no structure recipe: the faction's for both
+	Rig plain(testCase, 30);
+	plain.book.structure[1].parts.clear();
+	for (Seen& u : units) plain.scene.units[u.view.unit] = Now(u);
+	PollDamage(plain.s, plain.At(0), plain.Ask(), Views(units));
+	EmitDamage(plain.s, plain.At(0), plain.Ask());
+	KT1_CHECK(plain.Added(Pool::Smoke) < withOwn);
+}

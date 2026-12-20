@@ -39,6 +39,7 @@ struct Recipe {
 struct Book {
 	Recipe damage[FACTIONS][2];       // light, heavy
 	Recipe burst[FACTIONS];
+	Recipe structure[2];              // light, heavy: the buildings' own; empty: the faction recipe
 	Recipe dotTick, crashTrail, footDust, footRing, footSpray, footSilt, treeFire, treeSmoulder, pieceTrail, wreckTrail,
 		contrail, exhaust, arriveSpark;
 	Recipe ambient[AMBIENT_KINDS];    // by AmbientKind - 1
