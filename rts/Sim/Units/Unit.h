@@ -203,6 +203,7 @@ public:
 
 	void SlowUpdateWeapons();
 	void SlowUpdateKamikaze(bool scanForTargets);
+	void SlowUpdateRegen(); // DS-000065
 	void SlowUpdateCloak(bool stunCheck);
 
 	bool ScriptCloak();

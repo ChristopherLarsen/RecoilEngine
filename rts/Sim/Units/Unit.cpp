@@ -1126,6 +1126,16 @@ static auto SplitResourcePackIntoPositiveNegative (const SResourcePack &pack)
 	return std::make_pair (positive, negative);
 }
 
+void CUnit::SlowUpdateRegen()
+{
+	if (!(health < maxHealth)) return;
+	const auto rate = KT1::Core::Lifecycle::RegenOverride(modParams);
+	health = KT1::Core::Lifecycle::RegenStep(health, maxHealth,
+		unitDef->idleAutoHeal * (restTime > unitDef->idleTime),
+		KT1::Core::Lifecycle::SlowRegen(unitDef->autoHeal, rate, UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED,
+			rate && modParams.find("cmd_arriving") != modParams.end()));
+}
+
 void CUnit::SlowUpdate()
 {
 	ZoneScoped;
@@ -1163,6 +1173,10 @@ void CUnit::SlowUpdate()
 		// de-stun only if we are not (still) inside a non-firebase transport
 		if (notStunned && inFireBase)
 			SetStunned(false);
+
+		// DS-000065: a stunned unit keeps self-regenerating, as in the original.
+		if (KT1::Core::Lifecycle::SelfRegenRuns(beingBuilt, true))
+			SlowUpdateRegen();
 
 		SlowUpdateCloak(true);
 		return;
@@ -1234,13 +1248,7 @@ void CUnit::SlowUpdate()
 	AddResources(unitDef->tidalGenerator * (envResHandler.GetCurrentTidalStrength() * 0.5f));
 
 
-	if (health < maxHealth) {
-		health += (unitDef->idleAutoHeal * (restTime > unitDef->idleTime));
-		const auto rate = KT1::Core::Lifecycle::RegenOverride(modParams);
-		health += KT1::Core::Lifecycle::SlowRegen(unitDef->autoHeal, rate, UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED,
-			rate && modParams.find("cmd_arriving") != modParams.end());
-		health = std::min(health, maxHealth);
-	}
+	SlowUpdateRegen();
 
 	SlowUpdateCloak(false);
 	SlowUpdateKamikaze(fireState >= FIRESTATE_FIREATWILL);
