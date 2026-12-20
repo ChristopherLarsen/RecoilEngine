@@ -387,3 +387,26 @@ KT1_CASE("UFXW-TRAIL-LOD", "contrails and exhaust stop at their own LOD cutoffs 
 	KT1_CHECK_EQ(rig.counters.contrail, 2u);     // 1000 and 1200 within 1280
 	KT1_CHECK_EQ(rig.counters.exhaust, 1u);      // only 1000 within 1024
 }
+
+KT1_CASE("PORT-03-006-EXHAUST-BEAMS", "a def with exhaust bones beams from them: cruise when fast, idle when slow, each only if flagged") {
+	Rig rig(testCase, 30);
+	Env e = rig.Ask();
+	static int32_t flagsOf = 0;
+	e.world.exhaust = [](void*, int32_t, int32_t index, Vec3& out, int32_t& flags) {
+		if (index >= 0 && index < 2) { out = {10.0f * (index + 1), 50.0f, 0.0f}; flags = flagsOf; }
+		return 2;
+	};
+	std::vector<Seen> air{Seen(1, 100)};
+	air[0].def.flags = Fx::UnitDefFlag::CanFly, air[0].view.pos.y = 50, air[0].view.radius = 10;
+	air[0].sample.vel = {5, 0, 0};
+	flagsOf = EXHAUST_CRUISE;
+	EmitExhaust(rig.s, rig.At(6), e, Views(air));
+	const uint32_t cruise = rig.Added(Pool::Glow);
+	KT1_CHECK(cruise >= 2u);                         // one flame per bone
+	air[0].sample.vel = {0, 0, 0};
+	EmitExhaust(rig.s, rig.At(12), e, Views(air));   // idle while the bones only flag cruise: nothing more
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), cruise);
+	flagsOf = EXHAUST_IDLE;
+	EmitExhaust(rig.s, rig.At(18), e, Views(air));
+	KT1_CHECK(rig.Added(Pool::Glow) > cruise);
+}

@@ -79,6 +79,7 @@ Env System::MakeEnv(const DrawContext& ctx) {
 	e.world.unit = &System::UnitAt;
 	e.world.muzzle = &System::MuzzleAt;
 	e.world.bone = &System::BoneAt;
+	e.world.exhaust = &System::ExhaustAt;
 	e.world.seen = &SeenPlace;
 	e.world.ground = &System::GroundOf;
 	e.world.plant = &System::PlantAt;
@@ -152,6 +153,30 @@ std::vector<ListedBone> ListedBones(const std::string& text) {
 	return out;
 }
 } // namespace
+
+// the exhaust bones the def lists (customParams fx_exhaust_bones "piece,x,y,z;..."; fx_exhaust_idle / fx_exhaust_cruise "0" turn a beam
+// off, both default on): the count, and with a valid index the bone's place now and its flags
+int32_t System::ExhaustAt(void* ctx, int32_t unit, int32_t index, Vec3& out, int32_t& flags) {
+	const DrawContext& draw = *static_cast<const System*>(ctx)->drawing;
+	UnitView seen;
+	const CUnit* u = draw.view.Unit(unit, seen) ? unitHandler.GetUnit(unit) : nullptr;
+	if (u == nullptr) return 0;
+	const auto& params = u->unitDef->customParams;
+	const auto it = params.find("fx_exhaust_bones");
+	if (it == params.end()) return 0;
+	const std::vector<ListedBone> listed = ListedBones(it->second);
+	if (index < 0 || static_cast<size_t>(index) >= listed.size()) return static_cast<int32_t>(listed.size());
+	const auto off = [&](const char* key) { const auto f = params.find(key); return f != params.end() && f->second == "0"; };
+	flags = (off("fx_exhaust_idle") ? 0 : EXHAUST_IDLE) | (off("fx_exhaust_cruise") ? 0 : EXHAUST_CRUISE);
+	const ListedBone& b = listed[static_cast<size_t>(index)];
+	for (const LocalModelPiece& p : u->localModel.pieces) {
+		if (p.original->name != b.piece) continue;
+		const float3 world = u->GetObjectSpacePos(p.GetAbsolutePos() + b.offset) + (seen.drawPos - u->pos);
+		out = {world.x, world.y, world.z};
+		return static_cast<int32_t>(listed.size());
+	}
+	return 0;
+}
 
 // where one of the unit's model pieces is drawn now: `pick` >= 0 chooses at random among the def's listed damage bones (with their
 // offsets) when it lists any, else a piece with a mesh; below 0 the highest one

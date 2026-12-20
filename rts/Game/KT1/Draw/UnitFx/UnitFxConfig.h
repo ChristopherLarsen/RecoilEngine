@@ -268,6 +268,7 @@ struct TrailRules {
 	float exhaust_min_height = 4.0f;  // DESIGN: elmos above ground or water; a landed aircraft shows none
 	float exhaust_full_speed = 150.0f;    // DESIGN: elmos per s at which the glow is full size
 	float exhaust_idle = 0.35f;       // DESIGN: the size at hover or idle, of full
+	float exhaust_cruise_ratio = 0.5f;    // DESIGN: of the full speed from which a listed bone beams its long cruise flame, else the idle one
 	float exhaust_back = 0.8f;        // DESIGN: of the radius behind the centre
 	float exhaust_lod = 1024.0f;      // PARITY: the cruise beam's LOD cutoff, 128 map units (x 8 elmos); the idle glow has none in the original, DESIGN: it shares this one
 	int max_exhaust = 96;             // DESIGN
@@ -292,6 +293,7 @@ struct TrailRules {
 		s.Field("exhaust_min_height", exhaust_min_height);
 		s.Field("exhaust_full_speed", exhaust_full_speed);
 		s.Field("exhaust_idle", exhaust_idle);
+		s.Field("exhaust_cruise_ratio", exhaust_cruise_ratio);
 		s.Field("exhaust_back", exhaust_back);
 		s.Field("exhaust_lod", exhaust_lod);
 		s.Field("max_exhaust", max_exhaust);

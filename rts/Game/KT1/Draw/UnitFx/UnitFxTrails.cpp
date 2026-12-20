@@ -207,13 +207,31 @@ void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 		const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) * perSecond;
 		const float full = std::max(t.exhaust_full_speed, 1.0f);
 		const float mul = t.exhaust_idle + (1.0f - t.exhaust_idle) * std::min(speed / full, 1.0f);
+		n++;
+		Reseed(s, Seed::Exhaust, u.unit, f.time.step);
+		// the original beams from the def's exhaust bones: a long cruise flame while moving, a short idle one otherwise, each only
+		// when the blueprint flags it; a def listing none keeps the single glow behind the hull
+		Vec3 none;
+		int32_t noFlags = 0;
+		const int32_t bones = e.world.exhaust != nullptr ? e.world.exhaust(e.world.ctx, u.unit, -1, none, noFlags) : 0;
+		if (bones > 0) {
+			const bool cruise = speed >= full * t.exhaust_cruise_ratio;
+			const float beam = cruise ? 1.0f : t.exhaust_idle;
+			for (int32_t b = 0; b < bones; b++) {
+				Vec3 where;
+				int32_t flags = 0;
+				if (e.world.exhaust(e.world.ctx, u.unit, b, where, flags) <= 0) continue;
+				if ((flags & (cruise ? EXHAUST_CRUISE : EXHAUST_IDLE)) == 0) continue;
+				for (const Part& p : recipe.parts) EmitPart(s, f, p, where, PartColour(f, Faction::Human, p), beam);
+			}
+			Count(e, &Counters::exhaust);
+			continue;
+		}
 		Vec3 at = u.pos;
 		if (flat > 1e-4f) {
 			const float back = u.radius * t.exhaust_back / flat;
 			at = {u.pos.x - v.x * back, u.pos.y, u.pos.z - v.z * back};
 		}
-		n++;
-		Reseed(s, Seed::Exhaust, u.unit, f.time.step);
 		for (const Part& p : recipe.parts) EmitPart(s, f, p, at, PartColour(f, Faction::Human, p), mul);
 		Count(e, &Counters::exhaust);
 	}

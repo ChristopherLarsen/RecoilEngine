@@ -102,6 +102,7 @@ private:
 	static bool UnitAt(void* ctx, int32_t unit, UnitNow& out);
 	static bool MuzzleAt(void* ctx, int32_t unit, int32_t weapon, Vec3& out);
 	static bool BoneAt(void* ctx, int32_t unit, int32_t pick, Vec3& out);
+	static int32_t ExhaustAt(void* ctx, int32_t unit, int32_t index, Vec3& out, int32_t& flags);
 	static float GroundOf(void* ctx, float x, float z);
 	static bool PlantAt(void* ctx, int32_t feature, PlantNow& out);
 
