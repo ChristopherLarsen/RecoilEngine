@@ -3176,9 +3176,9 @@ float CSupComGroundMoveType::CurrentDepth() const
 	if (!IsDiving())
 		return (liftDepth >= 0.0f)? std::min(liftDepth, depthTo): depthTo;
 
-	// smoothstep: monotone, slow at both ends, fastest in the middle, no overshoot
+	// PARITY (audit-dive-surface): the original's sine-speed profile over the same total time (8 elmos a map unit)
 	const float u = std::clamp((gs->frameNum - depthStartFrame) / depthFrames, 0.0f, 1.0f);
-	return (depthFrom + (depthTo - depthFrom) * (u * u * (3.0f - 2.0f * u)));
+	return (depthFrom + (depthTo - depthFrom) * KT1::Core::SubDive::SineFraction(u, std::fabs(depthTo - depthFrom) / 8.0f));
 }
 
 bool CSupComGroundMoveType::IsDiving() const
