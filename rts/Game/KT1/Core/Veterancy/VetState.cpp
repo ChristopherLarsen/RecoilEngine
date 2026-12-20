@@ -154,6 +154,7 @@ void LiveCargo(VetState& s, const VetContext& cx, int32_t t, int32_t step, std::
 
 void Pay(VetState& s, const VetContext& cx, int32_t u, int32_t team, int32_t attacker, float mass, VetWorld& world) {
 	if (mass <= 0) return;
+	(void)team;
 	const DenseIndex::Slot slot = SlotOf(s, u);
 	float sum = slot != DenseIndex::NONE ? s.dealtSum[slot] : 0.0f;
 	if (sum > 0) {
@@ -161,14 +162,31 @@ void Pay(VetState& s, const VetContext& cx, int32_t u, int32_t team, int32_t att
 		float paidSum = 0;
 		for (const VetShare& sh : s.dealt[slot]) {                    // ascending attacker (the Lua: pairs, C-VET-1)
 			if (!world.ValidUnit(sh.attacker) || world.DeadUnit(sh.attacker)) continue;
-			const int32_t at = world.UnitTeam(sh.attacker);
-			if (at != NONE && !world.Allied(team, at)) { paid.push_back(sh); paidSum += sh.damage; }
+			paid.push_back(sh); paidSum += sh.damage;   // PARITY (audit-veterancy-gain gap 5): enemy at the hit is enough; no ally test at payment
 		}
 		if (cx.config.lost_share == REDISTRIBUTE) sum = paidSum;
 		for (const VetShare& sh : paid) Credit(s, cx, sh.attacker, mass * sh.damage / sum, world);   // REQ VET-003 R1
 	} else {
 		Credit(s, cx, attacker, mass, world);                                                          // REQ VET-001 R1
 	}
+}
+
+void ForgetShares(VetState& s, int32_t u, DenseIndex::Slot slot) {
+	for (int32_t v : s.victims[slot]) {                                // its share stays in the sum
+		const DenseIndex::Slot vs = SlotOf(s, v);
+		if (vs == DenseIndex::NONE) continue;
+		std::vector<VetShare>& d = s.dealt[vs];
+		d.erase(std::remove_if(d.begin(), d.end(), [u](const VetShare& x) { return x.attacker == u; }), d.end());
+	}
+	for (const VetShare& sh : s.dealt[slot]) {
+		const DenseIndex::Slot as = SlotOf(s, sh.attacker);
+		if (as == DenseIndex::NONE) continue;
+		std::vector<int32_t>& h = s.victims[as];
+		h.erase(std::remove(h.begin(), h.end(), u), h.end());
+	}
+	s.victims[slot].clear();
+	s.dealt[slot].clear();
+	s.dealtSum[slot] = 0;
 }
 
 } // namespace
@@ -398,18 +416,7 @@ void VetUnitDestroyed(VetState& s, const VetContext& cx, const VetDeath& e, int3
 	}
 	const DenseIndex::Slot slot = SlotOf(s, u);
 	if (slot != DenseIndex::NONE) {
-		for (int32_t v : s.victims[slot]) {                                // its share stays in the sum
-			const DenseIndex::Slot vs = SlotOf(s, v);
-			if (vs == DenseIndex::NONE) continue;
-			std::vector<VetShare>& d = s.dealt[vs];
-			d.erase(std::remove_if(d.begin(), d.end(), [u](const VetShare& x) { return x.attacker == u; }), d.end());
-		}
-		for (const VetShare& sh : s.dealt[slot]) {
-			const DenseIndex::Slot as = SlotOf(s, sh.attacker);
-			if (as == DenseIndex::NONE) continue;
-			std::vector<int32_t>& h = s.victims[as];
-			h.erase(std::remove(h.begin(), h.end(), u), h.end());
-		}
+		ForgetShares(s, u, slot);
 		s.units.RemoveUnit(u);
 	}
 	s.regenerating.Erase(u);
@@ -425,7 +432,12 @@ void VetAllowTransfer(VetState& s, int32_t unit, bool capture) {
 }
 
 void VetUnitGiven(VetState& s, const VetContext& cx, int32_t unit, VetWorld& world) {
-	if (const DenseIndex::Slot slot = SlotOf(s, unit); slot != DenseIndex::NONE) s.captureNow[slot] = 0;
+	if (const DenseIndex::Slot slot = SlotOf(s, unit); slot != DenseIndex::NONE) {
+		s.captureNow[slot] = 0;
+		// PARITY (audit-veterancy-gain gap 5): the original makes a new unit on a transfer, so damage records do not
+		// carry: the shares taken on this unit, and its shares on others (kept in their sums, as a dead attacker's)
+		ForgetShares(s, unit, slot);
+	}
 	Rebuild(s, cx, unit, world);
 }
 
