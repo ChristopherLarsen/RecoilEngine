@@ -330,7 +330,7 @@ KT1_CASE("ORD-DS37-ASSIST-ROTATE", "DS-000037, PARITY:faf-re CUnitGuardTask: und
 		ApplyAssistTake(q, p);
 		KT1_CHECK(q.size() == 3);   // the loop keeps every item
 	}
-	KT1_CHECK((taken == std::vector<int32_t>{7, 9, 5, 7}));   // not 7, 7, 7, 7
+	KT1_CHECK((taken == std::vector<int32_t>{7, 9, 7, 9}));   // not 7, 7, 7, 7; the front (5) is never taken
 	std::vector<int32_t> once{5, 7, 9};
 	ApplyAssistTake(once, PickAssistSlot(once, all, false));
 	KT1_CHECK((once == std::vector<int32_t>{5, 9}));          // without repeat the slot is removed
