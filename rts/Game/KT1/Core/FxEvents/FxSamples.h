@@ -70,6 +70,7 @@ constexpr uint32_t CloakByDef = 1u << 7;       // int_cloak 1
 constexpr uint32_t Giant = 1u << 8;            // eco_tier 4
 constexpr uint32_t TreadMarks = 1u << 9;       // pm_desc a_trail has tread_marks
 constexpr uint32_t AnimatedDeath = 1u << 10;   // fx_criteria.lua ANIMATED
+constexpr uint32_t Submarine = 1u << 11;       // supcom_submarine 1
 }
 
 enum class Locomotion : uint8_t { Fixed, Treads, Wheels, Legs, Hover, Rotor };
