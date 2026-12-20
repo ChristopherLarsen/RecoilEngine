@@ -698,7 +698,7 @@ void CSupComAirMoveType::UpdateFlight()
 			float3 flatSpeed = owner->speed * XZVector;
 			dir = (flatSpeed.SqLength2D() > 0.0f)? flatSpeed.SafeNormalize2D(): ZeroVector;
 		} else {
-			if (owner->commandAI == nullptr || !KT1::Core::Move::SpeedThrough(owner->commandAI->commandQue))
+			if (owner->commandAI == nullptr || !KT1::Core::Move::SpeedThrough(owner->commandAI->commandQue, KT1::Core::Move::Ferrying(owner->id)))
 				horSpeed = std::min(horSpeed, response * goalDist);
 			reachPoint = KT1::Core::Move::ReachHoverPoint(goalDist, std::min(horSpeed, topSpeed));
 			dir = (goalDist > 0.0f)? (toGoal / goalDist): ZeroVector;
@@ -1223,7 +1223,7 @@ bool CSupComAirMoveType::AirPassThrough(const CUnit* owner, const CUnit* other)
 bool CSupComAirMoveType::IsAtGoal() const
 {
 	const CCommandAI* cai = owner->commandAI;
-	if (cai == nullptr || !KT1::Core::Move::SpeedThrough(cai->commandQue))
+	if (cai == nullptr || !KT1::Core::Move::SpeedThrough(cai->commandQue, KT1::Core::Move::Ferrying(owner->id)))
 		return false;
 	const float dist = owner->pos.distance2D(goalPos);
 	return KT1::Core::AirMove::PassedPoint(dist, GetGoalRadius(), true, winged, maxSpeed * GAME_SPEED);

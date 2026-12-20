@@ -51,11 +51,17 @@ inline constexpr bool TravelOrder(int id)
 	       id == Orders::CUSTOM_WAYPOINT || id == Orders::CUSTOM_AMOVE;
 }
 
+// ferry-routes f (faf-re CUnitFerryTask sets UNITSTATE_ForceSpeedThrough while it flies the route out and back):
+// a ferrying transport passes a travel point whatever order follows it, the unload included; its last order still stops
 template<class Queue>
-bool SpeedThrough(const Queue& queue)
+bool SpeedThrough(const Queue& queue, bool ferrying = false)
 {
-	return queue.size() > 1 && TravelOrder(queue[0].GetID()) && TravelOrder(queue[1].GetID());
+	return queue.size() > 1 && TravelOrder(queue[0].GetID()) && (ferrying || TravelOrder(queue[1].GetID()));
 }
+
+// set at game setup by the ferry rules: whether a unit is a transport with an active ferry route
+inline bool (*ferryingHook)(int unitId) = nullptr;
+inline bool Ferrying(int unitId) { return ferryingHook != nullptr && ferryingHook(unitId); }
 
 // 03-101/102: a late Shift order can turn a final goal into a through point.
 // Release only the stop for that goal, leaving a traffic hold or explicit stop intact.
