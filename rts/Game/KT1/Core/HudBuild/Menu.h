@@ -499,10 +499,11 @@ struct CardContext {
 	int some = 0, of = 0;                        // builder kinds that can build it, of how many; 0: not counted
 	HudKit::UnitValues values;
 	bool armament = true;
+	const Def* from = nullptr;                   // an upgrade's source: cost and time are the difference (PARITY: GetConstructEconomyModel)
 };
 inline std::string MinutesSeconds(float t) {
 	const int s = std::max(1, static_cast<int>(std::floor(t + 0.5f)));   // UI-169: nearest second, never zero
-	return HudKit::Fmt("%d:%02d", s / 60, s % 60);
+	return HudKit::Fmt("%02d:%02d", s / 60, s % 60);   // PARITY: "%02d:%02d"
 }
 // UI-171: hovering a command-unit upgrade shows its name and slot, cost and time, shield if any, and its effect; a
 // removal entry shows no economy figures. buildSpeed: the command unit's build rate (0: unknown, no time shown).
@@ -554,9 +555,12 @@ inline std::string Card(const Def& def, const CardContext& c) {
 		if (!c.decorCost.empty()) {
 			div("dc-cost", Esc(c.decorCost));
 		} else {
-			const float t = c.buildSpeed > 0.0f ? def.buildTime / c.buildSpeed : 0.0f;
+			const auto less = [&](float v, float source) { return c.from == nullptr ? v : std::max(0.0f, v - source); };
+			const float work = less(def.buildTime, c.from ? c.from->buildTime : 0.0f);
+			const float t = c.buildSpeed > 0.0f ? work / c.buildSpeed : 0.0f;
 			const auto cost = [&](float v) { return CardNumber(v) + (t > 0.0f ? " (" + CardNumber(v / t) + "/s)" : ""); };
-			div("dc-cost", "Material " + cost(def.metalCost) + " \xC2\xB7 Power " + cost(def.energyCost));
+			div("dc-cost", "Material " + cost(less(def.metalCost, c.from ? c.from->metalCost : 0.0f))
+				+ " \xC2\xB7 Power " + cost(less(def.energyCost, c.from ? c.from->energyCost : 0.0f)));
 			if (t > 0.0f) div("", "Build time " + MinutesSeconds(t));
 		}
 		if (c.some > 0 && c.some < c.of) div("dc-desc", HudKit::Fmt("%d of %d builder kinds can build this", c.some, c.of));
@@ -565,7 +569,7 @@ inline std::string Card(const Def& def, const CardContext& c) {
 	if (const auto line = HudKit::ClassLine(def); !line.empty()) div("dc-desc", Esc(line));
 	const auto& description = c.description.empty() ? def.tooltip : c.description;
 	if (full && !description.empty()) div("dc-desc", Esc(description));
-	if (c.builder) div("", "Health " + CardNumber(def.health));
+	div("", "Health " + CardNumber(def.health));   // PARITY: every detail card
 	float shield = 0.0f;
 	for (const auto& w: def.weapons) shield += std::max(0.0f, w.shield);
 	if (shield > 0.0f) div("", "Shield " + CardNumber(shield));

@@ -229,7 +229,7 @@ void HudBuild::Answered() {                       // after the questions of one 
 	if (!answered) return;
 	answered = false;
 	Rebuild();
-	if (detail && cardDef != nullptr) ShowDetail(*cardDef, cardBuilder, std::string(cardWhy));
+	if (detail && cardDef != nullptr) ShowDetail(*cardDef, cardBuilder, std::string(cardWhy), cardFrom);
 }
 
 int HudBuild::Query(const std::string& name) {    // what still-Lua parts and the checks read
