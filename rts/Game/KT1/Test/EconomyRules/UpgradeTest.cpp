@@ -122,6 +122,7 @@ public:
 		return true;
 	}
 	float Radius(UnitId u) override { return units.count(u) != 0 ? units[u].radius : 0; }
+	float Side(UnitId u) override { return units.count(u) != 0 ? units[u].radius : 0; }   // the radius stands for a side here
 	void Near(const Point&, float r, std::vector<UnitId>& out) override {
 		radius = r;
 		for (const auto& [id, u] : units) out.push_back(id);
@@ -369,8 +370,8 @@ KT1_CASE("ECOR-UP-ASSIST", "allied builders guarding the unit within reach, with
 	Fake w;
 	up.Reset(Values(), Inputs());
 	w.units[1] = {MEX1, 0, 1, {0, 0}, 5};
-	w.units[2] = {BUILDER, 2, 1, {25, 0}, 5, false, 1, 0};     // allied, on the edge of its reach (20 + 5)
-	w.units[3] = {BUILDER, 0, 1, {30, 40}, 5, false, 1, 1};    // guards from 50: beyond reach
+	w.units[2] = {BUILDER, 2, 1, {25, 0}, 5, false, 1, 0};     // allied, gap 25 - 5 - 5 = 15 within 20 (PARITY:faf-re CUnitRepairTask)
+	w.units[3] = {BUILDER, 0, 1, {30, 40}, 5, false, 1, 1};    // guards from 50: gap 40, beyond reach
 	w.units[4] = {BUILDER, 1, 1, {1, 0}, 5, false, 1, 0};      // an enemy
 	w.units[5] = {BUILDER, 0, 1, {1, 0}, 5, false, 1, 2};      // the guard order too far down
 	w.units[6] = {BUILDER, 0, 1, {1, 0}, 5, false, 9, 0};      // guards another
@@ -383,7 +384,7 @@ KT1_CASE("ECOR-UP-ASSIST", "allied builders guarding the unit within reach, with
 	up.Assist(1, w, builders);
 	up.Assist(1, w, builders);
 	const Task* t = up.Find(1);
-	KT1_CHECK(t->guardSteps == 4 && t->assistSteps == 2 && t->maxAssistDist == 25);
+	KT1_CHECK(t->guardSteps == 4 && t->assistSteps == 2 && t->maxAssistDist == 20);   // gap 40 - build distance 20
 	w.units[3].guards = NONE;
 	Task before = *t;
 	up.Assist(1, w, builders);

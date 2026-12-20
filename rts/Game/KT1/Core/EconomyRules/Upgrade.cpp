@@ -4,6 +4,8 @@
 
 #include "Upgrade.h"
 
+#include "Game/KT1/Core/Common/Reach.h"
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -248,17 +250,17 @@ void Upgrades::Assist(UnitId unit, World& world, std::vector<UnitId>& builders) 
 		Point from;
 		if (!world.Position(b, from)) continue;
 		const DefUpgrade* d = Def(world.Def(b));
-		const float reach = (d != nullptr ? d->buildDistance : 0.0f) + world.Radius(unit);
-		const float dx = from.x - at.x;
-		const float dz = from.z - at.z;
-		const bool inReach = dx * dx + dz * dz <= reach * reach;
+		// PARITY:faf-re CUnitRepairTask: the gap between the bodies against the build distance (Core/Common/Reach.h)
+		const float reach = d != nullptr ? d->buildDistance : 0.0f;
+		const float gap = Reach::Gap(from.x - at.x, from.z - at.z, world.Side(b), world.Side(unit));
+		const bool inReach = Reach::Starts(gap, reach);
 		if (inReach) builders.push_back(b);
 		const auto it = tasks.find(unit);
 		if (it == tasks.end()) continue;
 		Task& t = it->second;
 		t.assistSteps += inReach ? 1 : 0;
 		t.guardSteps += 1;
-		t.maxAssistDist = std::max(t.maxAssistDist, std::sqrt(dx * dx + dz * dz) - reach);
+		t.maxAssistDist = std::max(t.maxAssistDist, gap - reach);
 	}
 }
 

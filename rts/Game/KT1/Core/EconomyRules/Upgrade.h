@@ -136,6 +136,8 @@ public:
 	virtual bool Producing(UnitId) { return false; }          // DS-000018: a factory with an unfinished product on its pad
 	virtual bool Position(UnitId unit, Point& out) = 0;
 	virtual float Radius(UnitId unit) = 0;
+	// the larger side of the unit's footprint, elmos (Core/Common/Reach.h); 0: none known
+	virtual float Side(UnitId) { return 0; }
 	// as Spring.GetUnitsInCylinder, in its order
 	virtual void Near(const Point& at, float radius, std::vector<UnitId>& out) = 0;
 	virtual bool Allied(int team, int other) = 0;             // as Spring.AreTeamsAllied(other, team)

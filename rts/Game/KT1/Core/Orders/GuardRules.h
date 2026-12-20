@@ -67,6 +67,9 @@ struct FollowFacts {
 	float coverRadius = 0, coverDeltaY = 0, separation = 0;   // 17-216: mobile bubble and body clearance
 	int32_t spread = 0;              // a ferry marker's guard: its place round the marker, 0 to 7 (unit id mod 8)
 	bool still = false;              // the guard stands (horizontal speed below GuardParams::stillSpeed)
+	float guardedSide = 0;           // the guarded unit's larger footprint side, elmos
+	float guardScan = 0;             // the guard's own guard scan radius, elmos; with guardedSide 0 too: the DESIGN near
+	float holdWithin = 0;            // an engineer guard: twice its build distance, elmos; 0: none
 };
 struct FollowPlan {
 	bool removeOwnFront = false;     // take back the family's own step in front first
@@ -83,10 +86,20 @@ FollowPlan PlanFerryGuard(const FollowFacts& facts, const GuardParams& p);
 struct AssistWant {
 	bool leaveAlone = false;
 	bool wanted = false;
-	CommandKind kind = CommandKind::Other;   // Repair, Reclaim or Guard
+	CommandKind kind = CommandKind::Other;   // Repair, Reclaim, Capture or Guard
 	int32_t param = NO_UNIT;                 // the order's parameter (a wreck: feature id plus maxUnits)
 };
 AssistWant WantedAssist(const Task& task, UnitId unit, UnitId guarded, const DefFacts& def, int32_t maxUnits);
+
+// R2: does an armed guard turn on enemies near the guarded unit? Not an engineer guarding an engineer (ACU and SACU are
+// engineers): PARITY:faf-re CUnitGuardTask.cpp:551-555 sets the guard's reaction off for that pair
+bool GuardReacts(const DefFacts& guard, const DefFacts* guarded);
+
+// PARITY:faf-re CUnitGuardTask.cpp:1829-1835 (TryResolveGuardBuildBlueprint, DispatchMobileBuildTask): a guard of a
+// builder whose lead work is a build order with no site yet places the same building itself, at the same place
+bool WantsMirrorBuild(const OrderView& leadWork, bool leadHasSite, const DefFacts& guard);
+// the same build: command id and position (and facing, when both carry one)
+bool SameBuild(const OrderView& a, const OrderView& b);
 
 // the guard tops up the guarded unit's shield: full health, finished, and the shield has room
 bool WantsShield(float health, float maxHealth, bool beingBuilt, bool shieldHasRoom);

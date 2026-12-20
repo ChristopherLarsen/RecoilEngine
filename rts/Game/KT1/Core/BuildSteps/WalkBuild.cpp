@@ -4,6 +4,8 @@
 
 #include "Walk.h"
 
+#include "Game/KT1/Core/Common/Reach.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -112,8 +114,10 @@ void Walk::BuildWalk(int32_t now, World& world) {
 	for (const Job& job : jobs) proposed[job.target] = 0;
 }
 
-// ECO-006 R3: a builder guarding a factory in its reach is that factory's assistant at once
-UnitId Walk::GuardedFactory(UnitId builder, World& world) {
+// ECO-006 R3: a builder guarding a factory in its reach is that factory's assistant at once. Reach is the gap between
+// the bodies (Core/Common/Reach.h, PARITY:faf-re CUnitRepairTask); one already working on the factory's line keeps on
+// up to twice its build distance.
+UnitId Walk::GuardedFactory(UnitId builder, int32_t now, World& world) {
 	const Guards g = world.GuardsOf(builder);
 	for (int32_t i = 0; i < g.count; ++i) {
 		const UnitId factory = g.target[static_cast<size_t>(i)];
@@ -121,10 +125,14 @@ UnitId Walk::GuardedFactory(UnitId builder, World& world) {
 		if (!f.exists || f.dead || !Def(f.def).factory || !world.Allied(world.Unit(builder).team, f.team)) continue;
 		const Place b = world.Where(builder);
 		const Place at = world.Where(factory);
-		const float reach = Def(DefOfBuilder(builder, world)).buildDistance + at.radius;
-		const float dx = b.x - at.x;
-		const float dz = b.z - at.z;
-		return (dx * dx + dz * dz <= reach * reach) ? factory : NONE;
+		const DefFacts& bd = Def(DefOfBuilder(builder, world));
+		const DefFacts& fd = Def(f.def);
+		const float gap = Reach::Gap(b.x - at.x, b.z - at.z, Reach::Side(bd.xsize, bd.zsize), Reach::Side(fd.xsize, fd.zsize));
+		int32_t worked = NONE;
+		bool feature = false;
+		const bool working = Working(builder, now, worked, feature) && !feature && worked != NONE
+			&& (worked == factory || BuiltBy(worked) == factory);
+		return Reach::InReach(gap, bd.buildDistance, working) ? factory : NONE;
 	}
 	return NONE;
 }
@@ -150,7 +158,7 @@ void Walk::BuildOne(UnitId builder, int32_t now, World& world) {
 	if (target != NONE) key = {WorkKind::Site, target};
 	bool viaFactory = false;
 	if (!factory) {
-		const UnitId guarded = GuardedFactory(builder, world);
+		const UnitId guarded = GuardedFactory(builder, now, world);
 		if (guarded != NONE) target = guarded;
 		if (target != NONE) key = {WorkKind::Site, target};
 		else key = {};

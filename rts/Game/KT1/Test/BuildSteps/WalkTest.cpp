@@ -684,6 +684,23 @@ KT1_CASE("ECOB-WALK-RECLAIM-PROTECTED", "a unit somebody is building takes no re
 	KT1_CHECK(r.world.units[3].progress < 0.5f);
 }
 
+// Source rule, faf-re CUnitRepairTask.cpp:546 and 610-613: reclaim refuses a target that is under repair.
+KT1_CASE("BSTEP-REPAIR-NORECLAIM", "a damaged finished unit somebody repairs takes no reclaim until the repair stops") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1.0f, 50);
+	r.world.Add(4, BUILDER, 1, 1, 100);
+	r.walk.Apply(Change(Op::Existing, 4, NONE, BUILDER));
+	r.world.building[4] = 3;
+	r.world.orders[1] = {true, true, false, 1, 3.0f};
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.Step(3);
+	KT1_CHECK(r.world.gained.m == 0 && r.world.gained.e == 0 && r.world.units.contains(3));
+	r.world.building.erase(4);
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.Step(6);
+	KT1_CHECK(r.world.gained.m > 0 || r.world.gained.e > 0 || !r.world.units.contains(3));
+}
+
 KT1_CASE("ECOB-RECLAIM-FIXED", "fixed-time construction protects the site even without a payment request") {
 	Run r;
 	r.world.Add(3, BUILDER, 0, 1, 100);

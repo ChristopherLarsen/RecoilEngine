@@ -46,9 +46,10 @@ struct RingView {
 };
 
 struct StepOrderSpec {               // an order the turn puts in front
-	CommandKind kind = CommandKind::Other;   // Attack, Repair, Reclaim, Guard or Move
+	CommandKind kind = CommandKind::Other;   // Attack, Repair, Reclaim, Capture, Guard, Move or Build
+	int32_t id = 0;                          // Build only: the engine's command id (minus the def id)
 	uint8_t numParams = 0;
-	float params[3] = {0, 0, 0};
+	float params[4] = {0, 0, 0, 0};         // a build: x, y, z, facing
 };
 
 class ActPort {

@@ -163,12 +163,21 @@ bool Walk::BeingBuilt(UnitId target, int32_t now) const {
 	return false;
 }
 
+// PARITY:faf-re CUnitRepairTask.cpp:546,610-613: a finished unit that somebody repairs this settle takes no reclaim;
+// the repairer holds it until the repair stops (our own rule from the source's: the repair claims the target).
+bool Walk::UnderRepair(UnitId target) const {
+	for (const Job& job : jobs)
+		if (job.kind == JobKind::Repair && job.target == target) return true;
+	return false;
+}
+
 bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& world, Pending& out) {
 	const float rate = At(builder).rate;
 	const UnitFacts u = Valid(target) ? world.Unit(target) : UnitFacts{};
 	const bool allowed = ReclaimAllowed(builder, target, u, world);
 	if (!allowed || !u.exists || u.dead || target == builder || !(rate > 0) || u.noReclaim || !Def(u.def).reclaimable) return false;
 	if (u.progress < 1 && BeingBuilt(target, now)) return false;
+	if (u.progress >= 1 && UnderRepair(target)) return false;
 	if (!SetupDone(builder, {WorkKind::Unit, target}, false, now, world)) return false;
 	const DefFacts& d = Def(u.def);
 	const DefFacts& own = Def(DefOfBuilder(builder, world));

@@ -115,7 +115,11 @@ FollowPlan PlanFollow(const FollowFacts& f, const GuardParams& p) {
 	FollowPlan plan;
 	plan.ringSettled = f.ringSettled;
 	const float dist = DetMath::Dist2(f.ux - f.gx, f.uz - f.gz);
-	float near = p.half / 2;   // DESIGN: half of half the guard radius
+	float near = p.half / 2;   // DESIGN: half of half the guard radius, where the facts give no scan or footprint
+	// PARITY:faf-re CUnitGuardTask.cpp:951-974, 1781: follow once farther than the guarded footprint + half the scan radius
+	if (f.guardScan > 0 || f.guardedSide > 0) near = f.guardedSide + f.guardScan / 2;
+	// PARITY:faf-re CUnitGuardTask.cpp:1044-1048: an engineer stays put inside twice its build distance
+	if (f.coverRadius <= 0 && f.holdWithin > 0 && !(dist > f.holdWithin)) return plan;
 	float behind = p.behind;
 	if (f.coverRadius > 0) {
 		const float limit = CoverDistance(f, p);
@@ -188,12 +192,34 @@ AssistWant WantedAssist(const Task& task, UnitId unit, UnitId guarded, const Def
 		want = {false, true, CommandKind::Repair, task.target};
 	} else if (task.kind == WorkKind::Reclaim && def.Has(DefFlag::Reclaims)) {
 		want = {false, true, CommandKind::Reclaim, task.isFeature ? task.target + maxUnits : task.target};
+	} else if (task.kind == WorkKind::Capture && def.Has(DefFlag::Captures) && task.target != unit) {
+		// PARITY:faf-re CUnitGuardTask: the guard captures what the guarded unit captures (audit-engineer-assist)
+		want = {false, true, CommandKind::Capture, task.target};
 	} else if (task.kind == WorkKind::Factory && task.target != guarded) {
 		want = {false, true, CommandKind::Guard, task.target};   // the lead's factory, further down a chain
 	} else if (task.kind == WorkKind::Factory) {
 		want.leaveAlone = true;
 	}
 	return want;
+}
+
+bool WantsMirrorBuild(const OrderView& leadWork, bool leadHasSite, const DefFacts& guard) {
+	return leadWork.kind == CommandKind::Build && leadWork.id < 0 && leadWork.numParams >= 3 && !leadHasSite
+		&& guard.Has(DefFlag::IsBuilder) && !guard.Has(DefFlag::FactoryOrPlant);
+}
+
+bool SameBuild(const OrderView& a, const OrderView& b) {
+	if (a.kind != CommandKind::Build || b.kind != CommandKind::Build || a.id != b.id || a.numParams < 3 || b.numParams < 3)
+		return false;
+	for (size_t i = 0; i < 3; ++i)
+		if (a.params[i] != b.params[i]) return false;
+	return a.numParams < 4 || b.numParams < 4 || a.params[3] == b.params[3];
+}
+
+bool GuardReacts(const DefFacts& guard, const DefFacts* guarded) {
+	if (!guard.Armed() || guard.Has(DefFlag::PointerOnly))
+		return false;
+	return !(guard.Has(DefFlag::Engineer) && guarded != nullptr && guarded->Has(DefFlag::Engineer));
 }
 
 bool WantsShield(float health, float maxHealth, bool beingBuilt, bool shieldHasRoom) {

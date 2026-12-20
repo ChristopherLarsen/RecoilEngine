@@ -84,6 +84,7 @@ public:
 	bool Producing(CR::UnitId unit) override;
 	bool Position(CR::UnitId unit, CR::Point& out) override;
 	float Radius(CR::UnitId unit) override;
+	float Side(CR::UnitId unit) override;
 	void Near(const CR::Point& at, float radius, std::vector<CR::UnitId>& out) override;
 	bool Allied(int team, int other) override;
 	bool Guards(CR::UnitId builder, CR::UnitId target, int look) override;

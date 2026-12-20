@@ -14,6 +14,7 @@
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Core/Builders/AssistFocus.h"
+#include "Game/KT1/Core/Common/Reach.h"
 #include "Game/KT1/Rules/EcoFrame/EcoFrameRule.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
@@ -217,9 +218,10 @@ void EcoFrame::TopUp(int builder, int unit) {
 	if (!Economy::Live()->Core().Units().Rate(builder, rate) || !(rate > 0) || !(g->unitDef->buildTime > 0)) return;
 	if (Doors::Building(*b) != Doors::NO_UNIT || Doors::Paused(*b) || !Guarding(*b, unit) || Upgrading(unit)) return;
 	if (!teamHandler.AlliedTeams(b->team, g->team) || !(max > 0)) return;
-	const float reach = b->unitDef->buildDistance + g->radius;
-	const float dx = b->pos.x - g->pos.x, dz = b->pos.z - g->pos.z;
-	if (dx * dx + dz * dz > reach * reach) return;
+	// PARITY:faf-re CUnitRepairTask: the gap between the bodies against the build distance (Core/Common/Reach.h)
+	const float gap = KT1::Core::Reach::Gap(b->pos.x - g->pos.x, b->pos.z - g->pos.z,
+		KT1::Core::Reach::Side(b->unitDef->xsize, b->unitDef->zsize), KT1::Core::Reach::Side(g->unitDef->xsize, g->unitDef->zsize));
+	if (!KT1::Core::Reach::Starts(gap, b->unitDef->buildDistance)) return;
 	const UnitDef& def = *g->unitDef;
 	// All helpers read the same missing health until the grants arrive.
 	const float left = room - state.Pending(EF::SHIELD, unit) - BuildSteps::Live()->Core().PendingShield(unit);
