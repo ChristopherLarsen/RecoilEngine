@@ -204,6 +204,9 @@ public:
 	float cylinderTargeting;
 	/// supcom: customParams.supcom_range_horizontal = "1": range by horizontal distance only (a vertical cylinder of any height)
 	bool supcomRangeHorizontal = false;
+	/// KT1 depth-charge-water-entry: customParams.water_entry_ramp_step / _delay (seconds); a torpedo fired from above stops at the water and ramps up (step 0: off)
+	float waterEntryRampStep = 0.0f;
+	float waterEntryRampDelay = 0.0f;
 	/**
 	 * For beam-lasers only - always hit with some minimum intensity
 	 * (a damage coefficient normally dependent on distance).

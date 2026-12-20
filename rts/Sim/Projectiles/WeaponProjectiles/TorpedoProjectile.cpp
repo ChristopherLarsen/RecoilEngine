@@ -18,6 +18,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/SpringMath.h"
+#include "Game/KT1/Core/Projectiles/WaterEntryRamp.h"
 
 #include "System/Misc/TracyDefs.h"
 
@@ -29,6 +30,8 @@ CR_REG_METADATA(CTorpedoProjectile,(
 	CR_MEMBER(tracking),
 	CR_MEMBER(maxSpeed),
 	CR_MEMBER(nextBubble),
+	CR_MEMBER(waterSteps),
+	CR_MEMBER(startedAbove),
 	CR_MEMBER(texx),
 	CR_MEMBER(texy)
 ))
@@ -41,12 +44,15 @@ CTorpedoProjectile::CTorpedoProjectile(const ProjectileParams& params): CWeaponP
 	, maxSpeed(0.0f)
 
 	, nextBubble(4)
+	, waterSteps(-1)
+	, startedAbove(false)
 	, texx(0.0f)
 	, texy(0.0f)
 {
 	projectileType = WEAPON_TORPEDO_PROJECTILE;
 
 	tracking = params.tracking;
+	startedAbove = (pos.y > 0.0f);
 
 	if (weaponDef != nullptr)
 		maxSpeed = weaponDef->projectilespeed;
@@ -122,7 +128,16 @@ void CTorpedoProjectile::Update()
 	} else {
 		if (--ttl > 0) {
 			if (!luaMoveCtrl) {
-				speed.w += (std::max(0.2f, tracking) * (speed.w < maxSpeed));
+				const KT1::Core::Projectiles::WaterEntryRamp ramp{weaponDef->waterEntryRampDelay, weaponDef->waterEntryRampStep};
+				if (ramp.On() && startedAbove && waterSteps < 0)
+					waterSteps = 0;   // KT1 depth-charge-water-entry: first step in the water
+				if (waterSteps >= 0) {
+					// the original: velocity 0 at entry, then acceleration 0.5 and 1..6 map units/s^2
+					speed.w = ramp.Next(speed.w, waterSteps, maxSpeed, GAME_SPEED);
+					waterSteps += (waterSteps < (1 << 20));
+				} else {
+					speed.w += (std::max(0.2f, tracking) * (speed.w < maxSpeed));
+				}
 
 				const float3 targetObjVel = UpdateTargetingPos();
 				const float3 targetHitVel = UpdateTargetingDir(targetObjVel);
