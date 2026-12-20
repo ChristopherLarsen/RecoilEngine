@@ -111,6 +111,8 @@ public:
 	virtual void SetParalyze(int32_t unit, float damage) = 0;
 	virtual void Destroy(int32_t unit, int32_t attacker) = 0;   // Spring.DestroyUnit(unit, false, false, attacker)
 	virtual void DamageUnit(int32_t unit, float damage, int32_t attacker) = 0;   // Spring.AddUnitDamage, through Doors::Damage
+	// the original's crush DamageArea also hits props: wrecks and other non-plant features within radius of (x, z), by base XZ; plants are left to PlantFall's own contact
+	virtual void DamageFeaturesInCylinder(float /*x*/, float /*z*/, float /*radius*/, float /*damage*/, int32_t /*attacker*/) {}
 	virtual bool DamageActive() = 0;                                            // the Damage rule is live: ArmourMult below is its table, not the neutral 1.0 it answers while off
 	virtual float ArmourMult(int32_t unitDef, const char* damageType) = 0;       // DamageApi::ArmourMult (only consulted while DamageActive)
 	virtual bool StunParam(int32_t unit) = 0;                   // the rules param stun_enabled is 1

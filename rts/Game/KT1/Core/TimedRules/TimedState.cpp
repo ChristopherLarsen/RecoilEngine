@@ -493,6 +493,7 @@ void RunFootfall(TimedState& state, const TimedContext& cx, int32_t, TimedWorld&
 		const float off = static_cast<float>(side) * 0.6f * ud.footfallRadiusElmos;   // DESIGN: the foot beside the body
 		const float foot[3] = {pos[0] - v[2] / len * off, pos[1], pos[2] + v[0] / len * off};
 		if (!world.DamageActive()) continue;   // DamageApi answers the neutral 1.0 while its rule is off, which would silently break the Experimental armour immunity (§2): the footfall stands down with Damage instead
+		world.DamageFeaturesInCylinder(foot[0], foot[2], ud.footfallRadiusElmos, ud.footfallAmount, u);   // wrecks under the foot, no armour (features have none)
 		const int32_t team = world.UnitTeam(u);
 		list.clear();
 		world.UnitsInCylinder(foot[0], foot[2], ud.footfallRadiusElmos, list);   // XZ candidates by base position: a sphere query pre-filters by mid-position height and would drop the victim under the foot
@@ -542,6 +543,7 @@ void RunTreadCrush(TimedState& state, const TimedContext& cx, int32_t step, Time
 			{pos[0] + hx * off + hz * off, pos[1], pos[2] + hz * off - hx * off},
 			{pos[0] - hx * off - hz * off, pos[1], pos[2] - hz * off + hx * off},
 			{pos[0] - hx * off + hz * off, pos[1], pos[2] - hz * off - hx * off}};
+		for (const float (&pt)[3] : points) world.DamageFeaturesInCylinder(pt[0], pt[2], ud.treadRadiusElmos, ud.treadAmount, u);   // the original's DamageArea per wheel bone: a wreck under two wheels takes two hits
 		const int32_t team = world.UnitTeam(u);
 		list.clear();
 		world.UnitsInCylinder(pos[0], pos[2], ud.treadRadiusElmos + off * std::sqrt(2.0f), list);   // one query at the centre: every corner point lies within it

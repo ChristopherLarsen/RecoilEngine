@@ -42,6 +42,9 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/QuadField.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
@@ -179,6 +182,18 @@ public:
 	void DamageUnit(int32_t u, float damage, int32_t attacker) override {
 		CUnit* x = U(u);
 		if (x != nullptr) Doors::Damage(*x, damage, U(attacker));
+	}
+	// the crush DamageArea on features (CMB-017 wrecks): wrecks and other non-plant features; plants keep their own contact rule
+	void DamageFeaturesInCylinder(float px, float pz, float r, float damage, int32_t attacker) override {
+		if (!(damage > 0) || !(r > 0)) return;
+		QuadFieldQuery q;
+		quadField.GetFeaturesExact(q, float3(px, 0.0f, pz), r, false);
+		std::vector<CFeature*> hit(q.features->begin(), q.features->end());   // DoDamage may remove a feature from the quad field
+		for (CFeature* f : hit) {
+			if (f == nullptr || f->def == nullptr || f->def->customParams.find("prop_class") != f->def->customParams.end()) continue;
+			if (f->pos.SqDistance2D(float3(px, 0.0f, pz)) > r * r) continue;
+			f->DoDamage(DamageArray(damage), ZeroVector, U(attacker), -1, -1);
+		}
 	}
 	bool DamageActive() override { return Damage::Active(); }
 	float ArmourMult(int32_t unitDef, const char* damageType) override { return Damage::ArmourMult(unitDef, damageType); }   // only reached while DamageActive: while the Damage rule is off DamageApi answers the neutral 1.0, and RunFootfall/RunTreadCrush stand down instead of using it
