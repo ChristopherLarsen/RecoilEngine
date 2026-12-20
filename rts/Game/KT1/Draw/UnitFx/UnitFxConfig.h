@@ -251,6 +251,7 @@ struct TrailRules {
 	float contrail_min_height = 90.0f;    // DESIGN
 	float contrail_min_speed = 60.0f;     // DESIGN: elmos per s (2 a frame); for a def with no top speed
 	float contrail_top_ratio = 0.8f;      // PARITY: contrails show near top speed, at this share of the def's speed
+	float contrail_lod = 1280.0f;     // PARITY: the contrail effect's own LOD cutoff, 160 map units (x 8 elmos), against camera distance
 	int max_pieces = 64;              // DESIGN
 	int max_wrecks = 32;              // DESIGN
 	int max_air = 48;                 // DESIGN
@@ -261,6 +262,7 @@ struct TrailRules {
 	float exhaust_full_speed = 150.0f;    // DESIGN: elmos per s at which the glow is full size
 	float exhaust_idle = 0.35f;       // DESIGN: the size at hover or idle, of full
 	float exhaust_back = 0.8f;        // DESIGN: of the radius behind the centre
+	float exhaust_lod = 1024.0f;      // PARITY: the cruise beam's LOD cutoff, 128 map units (x 8 elmos); the idle glow has none in the original, DESIGN: it shares this one
 	int max_exhaust = 96;             // DESIGN
 	template<class S> void Describe(S& s) {
 		s.Field("piece_every_s", piece_every_s);
@@ -270,6 +272,7 @@ struct TrailRules {
 		s.Field("contrail_min_height", contrail_min_height);
 		s.Field("contrail_min_speed", contrail_min_speed);
 		s.Field("contrail_top_ratio", contrail_top_ratio);
+		s.Field("contrail_lod", contrail_lod);
 		s.Field("max_pieces", max_pieces);
 		s.Field("max_wrecks", max_wrecks);
 		s.Field("max_air", max_air);
@@ -278,6 +281,7 @@ struct TrailRules {
 		s.Field("exhaust_full_speed", exhaust_full_speed);
 		s.Field("exhaust_idle", exhaust_idle);
 		s.Field("exhaust_back", exhaust_back);
+		s.Field("exhaust_lod", exhaust_lod);
 		s.Field("max_exhaust", max_exhaust);
 	}
 };

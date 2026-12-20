@@ -133,7 +133,7 @@ void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const
 		const SeenUnit& u = aircraft[i];
 		if (u.def == nullptr || u.sample == nullptr || (u.def->flags & Core::Fx::UnitDefFlag::CanFly) == 0) continue;
 		if (!f.fullView && (!u.visible || (!u.allied && (u.sample->flags & Core::Fx::UnitFlag::Cloaked) != 0))) continue;
-		if (DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) == DetailBand::None) continue;
+		if (u.icon || !e.anyOpen || u.dist > t.contrail_lod) continue;   // PARITY: the effect's own LOD cutoff, not the shared detail bands
 		const Vec3 v = u.sample->vel;     // elmos per step
 		const float height = u.pos.y - std::max(GroundAt(e, u.pos.x, u.pos.z), 0.0f);
 		const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) * perSecond;
@@ -158,7 +158,7 @@ void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 		const SeenUnit& u = aircraft[i];
 		if (u.def == nullptr || u.sample == nullptr || (u.def->flags & Core::Fx::UnitDefFlag::CanFly) == 0) continue;
 		if (!f.fullView && (!u.visible || (!u.allied && (u.sample->flags & Core::Fx::UnitFlag::Cloaked) != 0))) continue;
-		if (DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) != DetailBand::Full) continue;
+		if (u.icon || !e.fullOpen || u.dist > t.exhaust_lod) continue;   // PARITY: the beam's own LOD cutoff, not the shared detail bands
 		if (u.pos.y - std::max(GroundAt(e, u.pos.x, u.pos.z), 0.0f) < t.exhaust_min_height) continue;
 		const Vec3 v = u.sample->vel;     // elmos per step
 		const float flat = std::sqrt(v.x * v.x + v.z * v.z);
