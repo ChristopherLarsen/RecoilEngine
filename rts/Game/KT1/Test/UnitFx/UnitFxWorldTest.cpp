@@ -123,6 +123,21 @@ KT1_CASE("UFXW-CONTRAIL-TOP", "contrails show only near the aircraft's own top s
 	KT1_CHECK_EQ(rig.counters.contrail, 2u);
 }
 
+KT1_CASE("FX-TRAIL-CUT", "contrails stop past their own camera distance; far exhaust keeps only the idle glow") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	std::vector<Seen> air{Seen(1, 100, 1200), Seen(2, 100, 1300)};
+	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly, u.view.pos.y = 200, u.view.allied = true, u.sample.vel = {5, 0, 0};
+	EmitContrails(rig.s, rig.At(6), e, Views(air));
+	KT1_CHECK_EQ(rig.counters.contrail, 1u);     // 1300 is past 1280
+	air[0].view.dist = 1000, air[1].view.dist = 1100;
+	EmitExhaust(rig.s, rig.At(6), e, Views(air));
+	KT1_CHECK_EQ(rig.counters.exhaust, 2u);
+	const auto& near = rig.P(Pool::Glow).slots[0];
+	const auto& far = rig.P(Pool::Glow).slots[1];
+	KT1_CHECK(near.shape[0] > far.shape[0]);     // the same speed: past 1024 only the idle size
+}
+
 KT1_CASE("PORT-03-006-EXHAUST", "flying aircraft draw an exhaust glow behind the hull, larger with speed; landed ones none") {
 	Rig rig(testCase, 30);
 	const Env e = rig.Ask();

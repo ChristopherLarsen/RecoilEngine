@@ -133,7 +133,7 @@ void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const
 		const SeenUnit& u = aircraft[i];
 		if (u.def == nullptr || u.sample == nullptr || (u.def->flags & Core::Fx::UnitDefFlag::CanFly) == 0) continue;
 		if (!f.fullView && (!u.visible || (!u.allied && (u.sample->flags & Core::Fx::UnitFlag::Cloaked) != 0))) continue;
-		if (DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) == DetailBand::None) continue;
+		if (DetailOf(f.config, u.dist, u.icon, e.fullOpen, e.anyOpen) == DetailBand::None || u.dist > t.contrail_cut_dist) continue;
 		const Vec3 v = u.sample->vel;     // elmos per step
 		const float height = u.pos.y - std::max(GroundAt(e, u.pos.x, u.pos.z), 0.0f);
 		const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) * perSecond;
@@ -164,7 +164,8 @@ void EmitExhaust(UnitFxState& s, const Frame& f, const Env& e, std::span<const S
 		const float flat = std::sqrt(v.x * v.x + v.z * v.z);
 		const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) * perSecond;
 		const float full = std::max(t.exhaust_full_speed, 1.0f);
-		const float mul = t.exhaust_idle + (1.0f - t.exhaust_idle) * std::min(speed / full, 1.0f);
+		const float cruise = u.dist > t.exhaust_cut_dist ? 0.0f : std::min(speed / full, 1.0f);     // far: idle glow only
+		const float mul = t.exhaust_idle + (1.0f - t.exhaust_idle) * cruise;
 		Vec3 at = u.pos;
 		if (flat > 1e-4f) {
 			const float back = u.radius * t.exhaust_back / flat;
