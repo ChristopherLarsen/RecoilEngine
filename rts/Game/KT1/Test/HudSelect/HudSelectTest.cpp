@@ -19,6 +19,15 @@ KT1_CASE("HUD-SELECT-QUIET", "a scripted change suppresses only the matching cal
 	KT1_CHECK(!cue.Changed({}));
 }
 
+KT1_CASE("HUD-SELECT-CUE-ADDED", "audit-ui-sounds-selection: only the first added unit speaks, once per change; a deselect or shrink is silent") {
+	SelectionCue cue;
+	KT1_CHECK(cue.Changed({4, 5, 6}) == 4);     // a new selection: its first unit only
+	KT1_CHECK(!cue.Changed({4, 5, 6}));         // the same selection again: nothing
+	KT1_CHECK(!cue.Changed({5}));               // shrinking: nothing
+	KT1_CHECK(cue.Changed({5, 7, 8}) == 7);     // growing: the first unit added, not the kept one
+	KT1_CHECK(!cue.Changed({}));                // deselect: nothing
+}
+
 KT1_CASE("HUD-SELECT-THRESHOLD", "regular, replay and reclaim distances respect UI scale and the replay-only multiplier") {
 	const auto regular = DragThreshold(6, 1.5f);
 	const auto replay = DragThreshold(10, 1.5f, 2);
