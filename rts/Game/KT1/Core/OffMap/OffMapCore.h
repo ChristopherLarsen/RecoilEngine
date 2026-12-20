@@ -91,6 +91,14 @@ inline Point NearestPoint(const Rect& r, float x, float z, float inset) {
 	return {axis(x, r.x0, r.x1), axis(z, r.z0, r.z1)};
 }
 
+// Which rectangle the zones and the return point use: the config's, when its four numbers are set; else the map's own
+// playable rectangle (MapTerrain's, which a script may change in play), when it has one; else the whole map. The
+// original's playable rectangle is the map's own (STIMap::mPlayableRect), so a map that sets one needs no config.
+inline Rect ChooseRect(bool configSet, const Rect& config, bool playBounded, const Rect& play, const Rect& whole) {
+	if (configSet) return config;
+	return playBounded ? play : whole;
+}
+
 struct Watcher {
 	int onSeconds = 0;        // consecutive whole seconds on the map
 	int offSeconds = 0;       // whole seconds off the map since the last on-map second

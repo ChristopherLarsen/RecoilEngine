@@ -5,16 +5,20 @@
 // Config:     data/kt1/map_terrain.json (Rules/Common/MapOverlay.h), one row per map
 // Allow:      AllowCommand: a player's build, move, patrol, fight or attack order outside the playable rectangle;
 //             a move, patrol, fight or attack order onto a blocking terrain type (05-036)
-// State:      the playable rectangle (saved; it can change in play)
+// State:      the playable rectangle (saved; it can change in play). Start wrecks are features: the engine saves them
+//             and a loaded game places none again.
 // Lua:        Spring.KT1.MapTerrain.SetPlayable(x0, z0, x1, z1) (synced), GetPlayable(), GetTerrainOffset(x, z)
 // Rule:       05-014/05-027 orders stay inside the playable rectangle, which a script may change; it is published as
 //             game params playX0, playZ0, playX1, playZ1 (the camera reads them).
 //             05-031/05-035/05-036 zones paint their own terrain type, with a speed factor (0 blocks) and a name that
 //             other rules read (Lifecycle terrain_health, the ground effects).
-// Determinism: zones in file order.
+//             Start wrecks: the row's "wrecks" are made once, on the first sim frame, as reclaimable features at
+//             full value (the original's scenario WRECKAGE group).
+// Determinism: zones and start wrecks in file order.
 // Doc:        game-build docs/decisions/PORT05-2026-12-11.md
 
 #include "Game/KT1/Core/Registry/SaveChunks.h"
+#include "Game/KT1/Core/TerrainTypes/StartWrecks.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/Phases.h"
@@ -26,9 +30,16 @@
 #include "Lua/LuaUtils.h"
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Path/IPathManager.h"
+#include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureDefHandler.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "System/Log/ILog.h"
+#include "System/SpringMath.h"
 #include "Sim/Units/BuildInfo.h"
 #include "Sim/Units/CommandAI/Command.h"
 
@@ -66,6 +77,7 @@ public:
 		UpdatePathBounds();
 		painted = false;
 		published = false;
+		wrecksPlaced = false;
 		Phases::Add(NAME, Phase::FrameStart, 0, 0, [this](const SimContext& c) {
 			if (!painted) {
 				painted = true;
@@ -75,6 +87,10 @@ public:
 			if (!published) {
 				published = true;
 				Publish();
+			}
+			if (!wrecksPlaced) {
+				wrecksPlaced = true;
+				c.Write([]() { PlaceWrecks(); });
 			}
 		});
 		AllowChain::AddCommand(NAME, 0, [this](const CUnit*, const Command& c, int, bool fromSynced, bool, Faked) {
@@ -99,6 +115,7 @@ public:
 		FillCoreTable();   // rebuilt on load, as the painted type map is (neither is saved)
 		painted = false;   // the type table is not in a saved game
 		published = false;
+		wrecksPlaced = true;   // the saved game holds them (or what is left of them) as features
 		return in.Ok();
 	}
 
@@ -208,6 +225,43 @@ private:
 		}
 	}
 
+	// engine writes only, inside c.Write: the row's start wrecks as features with no team, at full value
+	static void PlaceWrecks() {
+		int refused = 0;
+		const std::vector<Core::TerrainTypes::WreckPlacement> plan = Core::TerrainTypes::PlanStartWrecks(
+			MapOverlay::Current().wrecks, mapDims.mapx * SQUARE_SIZE, mapDims.mapy * SQUARE_SIZE, &refused);
+		for (const Core::TerrainTypes::WreckPlacement& w : plan) {
+			const FeatureDef* def = featureDefHandler->GetFeatureDef(w.feature, false);
+			if (def == nullptr) {
+				++refused;
+				continue;
+			}
+			FeatureLoadParams params;
+			params.parentObj = nullptr;
+			params.unitDef = nullptr;
+			params.featureDef = def;
+			params.pos = float3(w.x, CGround::GetHeightReal(w.x, w.z), w.z);
+			params.speed = ZeroVector;
+			params.featureID = -1;
+			params.teamID = -1;
+			params.allyTeamID = -1;
+			params.heading = static_cast<short>(w.heading);
+			params.facing = GetFacingFromHeading(params.heading);
+			params.wreckLevels = 0;
+			params.smokeTime = 0;
+			CFeature* f = featureHandler.LoadFeature(params);   // KT1 lint: allow direct-write inside c.Write
+			if (f == nullptr) {
+				++refused;
+				continue;
+			}
+			f->defResources.metal = f->resources.metal = w.metal;      // KT1 lint: allow direct-write inside c.Write
+			f->defResources.energy = f->resources.energy = w.energy;   // KT1 lint: allow direct-write inside c.Write
+			f->reclaimLeft = 1.0f;                                     // KT1 lint: allow direct-write inside c.Write
+			if (w.health > 0) f->maxHealth = f->health = w.health;    // KT1 lint: allow direct-write inside c.Write
+		}
+		if (refused > 0) LOG_L(L_WARNING, "[KT1 MapTerrain] %d start wreck(s) not placed", refused);
+	}
+
 	static MapTerrain* Self(lua_State* L) {
 		Rule* r = Registry::Get().Find(NAME);
 		return r != nullptr && r->Enabled() ? static_cast<MapTerrain*>(r) : nullptr;
@@ -240,6 +294,7 @@ private:
 	bool painted = false;
 	bool published = false;
 	bool changed = false;
+	bool wrecksPlaced = false;
 };
 
 } // namespace

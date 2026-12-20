@@ -26,4 +26,19 @@ inline float SlowRegen(float configured, std::optional<float> rate, float second
 	return commander ? 0.0f : *rate * seconds;
 }
 
+// DS-000065: self-regeneration runs on every alive, finished unit, stunned or
+// not (the original heals in its motion tick with no stun check). Idle heal is
+// our own rest rule, so a stunned unit only gets it when it has rested.
+inline bool SelfRegenRuns(bool beingBuilt, bool stunned) {
+	(void)stunned;
+	return !beingBuilt;
+}
+
+// One slow update of self-regeneration: returns the new health, capped at max.
+inline float RegenStep(float health, float maxHealth, float idleHeal, float slowRegen) {
+	if (!(health < maxHealth)) return health;
+	const float next = health + idleHeal + slowRegen;
+	return next < maxHealth ? next : maxHealth;
+}
+
 } // namespace KT1::Core::Lifecycle

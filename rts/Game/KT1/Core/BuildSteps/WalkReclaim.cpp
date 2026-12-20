@@ -77,7 +77,7 @@ bool Walk::ReclaimProp(UnitId builder, int32_t feature, const FeatureFacts& f, i
 	const float rate = At(builder).rate * StationShare(builder);
 	const float step = values.reclaimFactor * rate / values.settlesPerSecond;          // REQ ECO-008 R1
 	const bool mass = f.left.m > USED_UP;
-	const Taken t = PropStep(f.left, f.maxima, rate, values.reclaimFactor, values.settlesPerSecond, room);
+	const Taken t = PropStep(f.left, f.maxima, rate, values.reclaimFactor, values.settlesPerSecond);
 	if (mass) {
 		if (room <= NOTHING) Full(builder, team);
 		if (!(std::min(step, f.left.m) > 0)) return false;
@@ -188,11 +188,9 @@ bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& wor
 	if (u.progress < 1) {                               // unfinished: it pays that share of its cost, no wreck
 		const float part = std::min(u.progress, step);
 		const int32_t team = world.Unit(builder).team;
-		const float stored = world.Stored(team).m;
-		const float room = std::max(0.0f, world.Storage(team).m - stored - TeamAt(team).gain);
-		AddGain(team, std::min(d.metal * part, room));
+		AddGain(team, d.metal * part);   // DS-000007: banked in full, as a wreck (settlement spends, shares or clamps it)
 		AddGainE(team, d.energy * part);
-		world.Reclaimed(builder, std::min(d.metal * part, room), d.energy * part);
+		world.Reclaimed(builder, d.metal * part, d.energy * part);
 		paid.Take(target, {d.metal, d.energy}, part);
 		if (u.progress - part <= NOTHING) {
 			waiting = target;
@@ -210,11 +208,9 @@ bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& wor
 		const float health = u.health - u.maxHealth * step;
 		const float part = u.maxHealth > 0 ? std::max(0.0f, std::min(u.health / u.maxHealth, step)) : 0.0f;
 		const int32_t team = world.Unit(builder).team;
-		const float stored = world.Stored(team).m;
-		const float room = std::max(0.0f, world.Storage(team).m - stored - TeamAt(team).gain);
-		AddGain(team, std::min(d.metal * part, room));
+		AddGain(team, d.metal * part);   // DS-000007: banked in full, as a wreck (settlement spends, shares or clamps it)
 		AddGainE(team, d.energy * part);
-		world.Reclaimed(builder, std::min(d.metal * part, room), d.energy * part);
+		world.Reclaimed(builder, d.metal * part, d.energy * part);
 		if (health <= USED_UP) {
 			waiting = target;
 			waitingBuilder = builder;

@@ -336,7 +336,10 @@ void RunPulses(TimedState& state, const TimedContext& cx, int32_t step, TimedWor
 bool ChargeFire(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, int32_t step, TimedWorld& world) {
 	ChargeSlot* c = ChargeOf(state, cx, unit, weapon, world);
 	if (c == nullptr) return true;
-	if (!c->started) { c->started = true; c->charging = true; }                                // R5: first target
+	if (!c->started) {                                                                           // R5: not armed (no finish seen): first target
+		c->started = true;
+		if (cx.defs.charges[c->weaponDef].firstFree) c->drawn = cx.defs.charges[c->weaponDef].cost; else c->charging = true;
+	}
 	const float cost = cx.defs.charges[c->weaponDef].cost;
 	if (c->drawn >= cost - cx.params.chargeReadyEpsilon) {
 		c->drawn = 0; c->charging = true;                                                       // R2: the next charge starts
@@ -356,6 +359,16 @@ void ChargeWind(TimedState& state, const TimedContext& cx, int32_t unit, int32_t
 	} else if (step % cx.params.chargeLookSteps == 0) {
 		ChargeProgress ev; ev.unit = unit; ev.weapon = weapon; ev.progress = progress;
 		Tell(state, cx.params, step, ev, world);
+	}
+}
+
+void ChargeArm(TimedState& state, const TimedContext& cx, int32_t unit, TimedWorld& world) {
+	for (int32_t n = 1; n <= MAX_UNIT_WEAPONS; ++n) {
+		ChargeSlot* c = ChargeOf(state, cx, unit, n, world);
+		if (c == nullptr || c->started) continue;
+		c->started = true;
+		if (cx.defs.charges[c->weaponDef].firstFree) c->drawn = cx.defs.charges[c->weaponDef].cost;   // first shot free
+		else c->charging = true;                                                                // idle drain
 	}
 }
 
@@ -493,6 +506,7 @@ void RunFootfall(TimedState& state, const TimedContext& cx, int32_t, TimedWorld&
 		const float off = static_cast<float>(side) * 0.6f * ud.footfallRadiusElmos;   // DESIGN: the foot beside the body
 		const float foot[3] = {pos[0] - v[2] / len * off, pos[1], pos[2] + v[0] / len * off};
 		if (!world.DamageActive()) continue;   // DamageApi answers the neutral 1.0 while its rule is off, which would silently break the Experimental armour immunity (§2): the footfall stands down with Damage instead
+		world.DamageFeaturesInCylinder(foot[0], foot[2], ud.footfallRadiusElmos, ud.footfallAmount, u);   // wrecks under the foot, no armour (features have none)
 		const int32_t team = world.UnitTeam(u);
 		list.clear();
 		world.UnitsInCylinder(foot[0], foot[2], ud.footfallRadiusElmos, list);   // XZ candidates by base position: a sphere query pre-filters by mid-position height and would drop the victim under the foot
@@ -542,6 +556,7 @@ void RunTreadCrush(TimedState& state, const TimedContext& cx, int32_t step, Time
 			{pos[0] + hx * off + hz * off, pos[1], pos[2] + hz * off - hx * off},
 			{pos[0] - hx * off - hz * off, pos[1], pos[2] - hz * off + hx * off},
 			{pos[0] - hx * off + hz * off, pos[1], pos[2] - hz * off - hx * off}};
+		for (const float (&pt)[3] : points) world.DamageFeaturesInCylinder(pt[0], pt[2], ud.treadRadiusElmos, ud.treadAmount, u);   // the original's DamageArea per wheel bone: a wreck under two wheels takes two hits
 		const int32_t team = world.UnitTeam(u);
 		list.clear();
 		world.UnitsInCylinder(pos[0], pos[2], ud.treadRadiusElmos + off * std::sqrt(2.0f), list);   // one query at the centre: every corner point lies within it

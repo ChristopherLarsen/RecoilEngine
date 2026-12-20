@@ -339,6 +339,10 @@ inline std::vector<Point> AreaSpread(const Point& centre, float radius, int coun
 	return out;
 }
 
+// DS-000006 (faf-re UiRuntimeTypes/CWldSession: the command is built from the modifiers at the press and dispatched at the
+// release): while a mouse press is held, the queue key (append or replace) is the one read at that press
+inline bool QueueKeyFromPress(bool pressHeld, bool atPress, bool live) { return pressHeld ? atPress : live; }
+
 } // namespace KT1::Core::Input
 
 #endif

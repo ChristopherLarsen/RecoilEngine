@@ -20,6 +20,16 @@ inline bool ReceivesPing(bool spectator, bool replay, bool own, bool fromAlly, b
 	return (!spectator || replay) && (own || (fromAlly && toAlly));
 }
 
+// PARITY: the original plays one cue per ping kind (alert, move, attack, marker) once per ping and none for a renewed one.
+// The launch ping is KT1's own and shares the alert cue. Empty: silent.
+inline const char* PingCue(std::string_view kind, bool renewed = false) {
+	if (renewed) return "";
+	if (kind == "move") return "ui_ping_move";
+	if (kind == "attack") return "ui_ping_attack";
+	if (kind == "marker") return "ui_ping_marker";
+	return "ui_ping";
+}
+
 // PARITY:19-071 worldview.lua uses the camera's target width for the on-screen ping ring.
 inline bool ScreenPing(float target, float minimum, float maximum) {
 	return maximum > minimum && target > (maximum - minimum) * 0.4f;

@@ -81,6 +81,7 @@ public:
 	int Def(CR::UnitId unit) override;
 	int Team(CR::UnitId unit) override;
 	bool Built(CR::UnitId unit, float& progress) override;
+	bool Producing(CR::UnitId unit) override;
 	bool Position(CR::UnitId unit, CR::Point& out) override;
 	float Radius(CR::UnitId unit) override;
 	float Side(CR::UnitId unit) override;

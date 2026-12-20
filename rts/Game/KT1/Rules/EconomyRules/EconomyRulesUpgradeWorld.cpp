@@ -26,6 +26,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitTypes/Factory.h"
 
 namespace KT1::EconomyRules {
 
@@ -68,6 +69,11 @@ bool UpgradeWorld::Built(CR::UnitId unit, float& progress) {
 	if (u == nullptr) return false;
 	progress = u->buildProgress;
 	return true;
+}
+
+bool UpgradeWorld::Producing(CR::UnitId unit) {
+	const CFactory* f = dynamic_cast<const CFactory*>(unitHandler.GetUnit(unit));
+	return f != nullptr && f->curBuild != nullptr && f->curBuild->beingBuilt;
 }
 
 bool UpgradeWorld::Position(CR::UnitId unit, CR::Point& out) {

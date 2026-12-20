@@ -25,6 +25,16 @@ struct Nearest {
 	void OfferFirst(UnitId unit, float d);
 };
 
+// DS-000051: the original's FindBestEnemy for guard and patrol: the lowest target-priority lane wins, distance only breaks
+// ties within a lane. lane < 0: the unit's weapons cannot take it (skipped); 0: no priority known (all equal: nearest).
+inline int32_t TargetLaneOf(int32_t group, int32_t rank) { return group * 256 + rank; }   // weapon 1's lanes first
+struct BestEnemy {
+	UnitId id = NO_UNIT;
+	int32_t lane = 0;
+	float distance = 0;
+	void Offer(UnitId unit, int32_t lane, float d, bool lowestIdTie);
+};
+
 // a unit at or below the threshold share of its health, and not full (ORD-004 v1 R3)
 bool NeedsRepair(float health, float maxHealth, float threshold, float epsilon);
 

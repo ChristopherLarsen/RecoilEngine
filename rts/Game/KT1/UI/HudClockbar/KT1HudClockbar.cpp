@@ -177,7 +177,8 @@ private:
 				clock->SetAttribute("tipdesc", "Local time " + C::FullTime(seconds));
 			}
 		}
-		HudKit::Text("cb-speed", HudKit::Number(out.speed, "%.1f") + "x");
+		// audit-game-speed-pause: as the original, requested and actual rate, signed: "+2 / +2"
+		HudKit::Text("cb-speed", Core::HudKit::Fmt("%+d / %+d", C::RateOf(input->requested), C::RateOf(input->actual)));
 		if (auto* speed = HudKit::El("cb-speed"))
 			speed->SetAttribute("tip", "Game speed " + HudKit::Number(input->actual, "%.1f") + "x / requested " + HudKit::Number(input->requested, "%.1f") + "x");
 		Class("cb-speed", "lag", out.lag);

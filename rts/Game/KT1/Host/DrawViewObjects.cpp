@@ -56,6 +56,8 @@ bool DrawView::UnitDefInfo(int defId, UnitDefView& out) const {
 	out.wantedHeight = def->wantedHeight;
 	out.buildTime = def->buildTime;
 	out.buildSpeed = def->buildSpeed;
+	out.extractsMetal = def->extractsMetal;
+	out.radarRadius = static_cast<float>(def->radarRadius);
 	return true;
 }
 

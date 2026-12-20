@@ -61,6 +61,9 @@ public:
 	virtual void InCylinder(float x, float z, float radius, std::vector<UnitId>& out) = 0;
 	virtual bool Seen(int32_t ally, UnitId enemy) = 0;     // the army's intel sees it
 	virtual bool Blip(int32_t ally, UnitId enemy) = 0;     // seen or on its radar (11-078: guards answer blips)
+	// DS-000051: the unit's target-priority lane for the enemy (BestEnemy): < 0 its weapons cannot take it, 0 no
+	// priorities known, else lower is better
+	virtual int32_t TargetLane(UnitId unit, UnitId enemy) { (void)unit; (void)enemy; return 0; }
 	virtual UnitId Building(UnitId builder) = 0;           // GetUnitIsBuilding; NO_UNIT: nothing
 	// the unit's queue now, at most `max` entries; `out` is cleared
 	virtual void Queue(UnitId unit, int32_t max, std::vector<OrderView>& out) = 0;

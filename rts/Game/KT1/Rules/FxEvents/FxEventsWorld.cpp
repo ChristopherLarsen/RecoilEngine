@@ -214,7 +214,9 @@ public:
 	}
 	bool Explosion(int weaponDefID, const WeaponDef*, const CExplosionParams& params) override {
 		if (weaponDefID < 0) return false;
-		const Core::Fx::ExplosionIn in = {weaponDefID, (params.owner != nullptr) ? params.owner->id : -1, ToVec(params.pos)};
+		const CUnit* hit = params.hitObject.GetTyped<CUnit>();
+		const bool onGround = hit != nullptr && hit->IsOnGround() && !hit->IsInWater();
+		const Core::Fx::ExplosionIn in = {weaponDefID, (params.owner != nullptr) ? params.owner->id : -1, ToVec(params.pos), onGround};
 		s.Run([&](const FxEnv& env) {
 			Core::Fx::OnExplosion(env, in);
 			s.PushWrecks(env, weaponDefID, params.pos);
@@ -240,6 +242,7 @@ private:
 		in.owner = static_cast<int32_t>(p.GetOwnerID());
 		in.pos = ToVec(p.pos);
 		in.vel = ToVec(p.speed);
+		in.quiet = p.quietDelete;
 		return in;
 	}
 

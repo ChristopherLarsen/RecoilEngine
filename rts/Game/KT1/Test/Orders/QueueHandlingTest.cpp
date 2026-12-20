@@ -13,6 +13,7 @@
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 #include "Game/KT1/Core/Orders/PatrolInsert.h"
 #include "Game/KT1/Core/Orders/PatrolStart.h"
+#include "Game/KT1/Core/Orders/GroundAttack.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h"
 
@@ -384,6 +385,24 @@ KT1_RATE_CASE("ORDQ-FERRY-REMAINING-ROOM", "13-032: a partial load leaves after 
 	KT1_CHECK(!out.empty() && out.back().kind == K::Load && out.back().unit == 9);
 }
 
+KT1_RATE_CASE("ORDQ-FERRY-PLAN-VIA", "a route with points: the drop flies them first, and back through them after (PARITY: faf-re CUnitFerryTask)") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	const FerryParams p = MakeFerryParams(OrdersConfig{});
+	FerryRoute r;
+	r.via = {500, 0, 0};
+	const std::vector<UnitId> trip = {4};
+	BeginTrip(r, trip, 100);
+	FakeWorld w;
+	std::vector<FerryAction> out;
+	FerryFacts f;
+	f.x = 1000; f.z = 0;
+	PlanFerry(r, f, w, 200, p, out);
+	KT1_CHECK_EQ(out.size(), size_t(2));
+	KT1_CHECK(out[0] == (FerryAction{K::Stop, 4, 0, false}));
+	KT1_CHECK(out[1] == (FerryAction{K::Return, NO_UNIT, 0, false}));
+	KT1_CHECK(!r.onTrip && r.trip.empty());
+}
+
 KT1_RATE_CASE("ORDQ-FERRY-PLAN-DONE", "on mode: stop each trip unit set down, then go back to the marker") {
 	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
 	const FerryParams p = MakeFerryParams(OrdersConfig{});
@@ -663,6 +682,27 @@ KT1_CASE("ORDERS-REMOVE-MULTI", "11-026: a single edit removes all selected tail
 	KT1_CHECK(!RemoveQueued(q, [](int) { return true; }, record));
 }
 
+KT1_CASE("ORD-DS42-GUARD-REMOVE-CLEARS-ASSIST", "DS-000042: removing a Guard takes its leading internal assist work too") {
+	// negative = internal assist step, 50 = Guard, 60 = Move, 70 = Patrol
+	const auto internal = [](int id) { return id < 0; };
+	const auto guard = [](int id) { return id == 50; };
+	std::deque<int> q{-1, -2, 50, 60};
+	KT1_CHECK(OwnedLeadOnRemoval(q, [](int id) { return id == 50; }, internal, guard) == 2);
+	KT1_CHECK(OwnedLeadOnRemoval(q, [](int id) { return id == 60; }, internal, guard) == 0);   // Move removed: assist stays
+	KT1_CHECK(OwnedLeadOnRemoval(q, [](int id) { return id == -1; }, internal, guard) == 0);   // step removed directly
+	std::deque<int> patrol{-1, 70, 60};                                                            // Patrol is not a Guard
+	KT1_CHECK(OwnedLeadOnRemoval(patrol, [](int id) { return id == 70; }, internal, guard) == 0);
+	std::deque<int> idle{50, 60};                                                                  // guard only following
+	KT1_CHECK(OwnedLeadOnRemoval(idle, [](int id) { return id == 50; }, internal, guard) == 0);
+	std::deque<int> only{-1, -2};
+	KT1_CHECK(OwnedLeadOnRemoval(only, [](int) { return true; }, internal, guard) == 0);
+	// the full edit: the head is removed, so FinishCommand starts the Move next
+	const bool head = RemoveQueued(q, [](int id) { return id == 50 || id == -1 || id == -2; }, [](int) {});
+	KT1_CHECK(head && q == (std::deque<int>{-1, 60}));
+	q.pop_front();
+	KT1_CHECK(q == std::deque<int>{60});
+}
+
 KT1_CASE("ORDERS-REMOVE-REPEAT", "11-028: suppress repeat for the cancelled head only, even on immediate completion") {
 	bool removing = true;
 	KT1_CHECK(!RequeueFinished(true, true, removing));
@@ -714,6 +754,12 @@ KT1_CASE("ORD-R16-RALLY-LOOP-LAND", "factory rally Move A + Shift-Patrol B, C be
 	KT1_CHECK(PatrolXs(FromFactory(2, OrderOrigin::Player)) == want);
 }
 
+KT1_CASE("ORD-CANCEL-CUT-FOLLOWER", "DS-000004: the cancel-distance cut only before a plain Move (FAF: Guard/Attack/Reclaim wait for the goal)") {
+	KT1_CHECK(CancelDistanceCut(true, true));     // Move then Move: cut, the waypoint step corrects it
+	KT1_CHECK(!CancelDistanceCut(true, false));   // Move then Guard, Attack, Reclaim, Patrol: no cut
+	KT1_CHECK(!CancelDistanceCut(false, true));   // nothing move-like behind: no cut (stock)
+}
+
 KT1_CASE("ORD-R16-RALLY-LOOP-AIR", "factory rally for an aircraft (no queued exit step): patrol A, B, C") {
 	const std::vector<float> want{1300, 1400, 1500};
 	KT1_CHECK(PatrolXs(FromFactory(0, OrderOrigin::Player)) == want);
@@ -729,6 +775,12 @@ KT1_CASE("ORD-R16-RALLY-LOOP-BUG", "the L20180 fault, given as script: no A leg 
 	KT1_CHECK(PatrolXs(FromFactory(2, OrderOrigin::Script)) == want);
 }
 
+KT1_CASE("ORD-PATROL-NEAR-CLICK", "DS-000005: a patrol click within 17 elmos of a queued patrol point (its start too) cancels nothing") {
+	KT1_CHECK(!PatrolNearClickCancels(true, true));
+	KT1_CHECK(PatrolNearClickCancels(false, false));   // other near clicks keep the stock cancel
+	KT1_CHECK(PatrolNearClickCancels(true, false));    // a patrol never matches another id anyway
+}
+
 KT1_CASE("ORD-R16-UNQUEUED-AND-SOLO", "an unqueued patrol starts at the unit; a solo move adds no patrol; added points keep one loop") {
 	const StartPoint unit{1024, 0, 1024};
 	std::vector<Queued> q;
@@ -741,4 +793,46 @@ KT1_CASE("ORD-R16-UNQUEUED-AND-SOLO", "an unqueued patrol starts at the unit; a 
 	KT1_CHECK(PatrolXs(q).empty());
 	KT1_CHECK(PatrolStartPoint(true, true, false, true, {1300, 0, 1000}, unit).x == 1300);
 	KT1_CHECK(PatrolStartPoint(false, true, false, true, {1300, 0, 1000}, unit).x == 1024);
+}
+
+KT1_CASE("ORD-DS16-GROUP-PATROL-START", "DS-000016: a Shift group patrol with one member patrolling gives no member a start") {
+	KT1_CHECK(!GroupPatrolAddsStart(true, true, false));   // idle C mixed with patrolling A/B: only Q
+	KT1_CHECK(!GroupPatrolAddsStart(true, true, true));    // A/B themselves
+	KT1_CHECK(GroupPatrolAddsStart(true, false, false));   // fresh group: shared start then Q
+	KT1_CHECK(GroupPatrolAddsStart(false, true, true));    // unshifted replaces the queue: start then Q
+}
+
+KT1_CASE("ORD-DS16-LAST-ORDER-PATROL", "DS-000016: only a unit's last queued order counts as already patrolling, as the original") {
+	using namespace KT1::Core::Orders;
+	KT1_CHECK(QueueEndsInPatrol(true, true));
+	KT1_CHECK(!QueueEndsInPatrol(true, false));    // patrol earlier, a move last: not patrolling, so a start is added
+	KT1_CHECK(!QueueEndsInPatrol(false, false));   // empty queue
+	KT1_CHECK(GroupPatrolAddsStart(true, QueueEndsInPatrol(true, false), QueueEndsInPatrol(true, false)));
+	KT1_CHECK(!GroupPatrolAddsStart(true, QueueEndsInPatrol(true, true), false));
+}
+
+KT1_CASE("ORD-DS32-GROUND-ATTACK-TRIES", "DS-000032: a ground attack gives way to a queued order after AttackGroundTries shots, as FAF") {
+	using namespace KT1::Core::Orders;
+	KT1_CHECK(!GroundAttackDone(2, true));
+	KT1_CHECK(GroundAttackDone(3, true));          // third shot with an order behind it: advance
+	KT1_CHECK(!GroundAttackDone(10, false));       // a lone ground attack keeps firing
+	KT1_CHECK_EQ(GroundShots(2, 7u, 7u), 2);       // same front order keeps its count
+	KT1_CHECK_EQ(GroundShots(2, 7u, 8u), 0);       // a new front order starts again
+}
+
+KT1_CASE("ORD-DS42-PATROL-REMOVE-CLEARS-RECLAIM", "DS-000042: removing a Patrol or Fight takes its leading internal reclaim/repair too") {
+	// negative = internal step, 50 = Guard, 60 = Move, 70 = Patrol, 80 = Fight (owners as wired in CommandAI)
+	const auto internal = [](int id) { return id < 0; };
+	const auto owner = [](int id) { return id == 50 || id == 70 || id == 80; };
+	std::deque<int> patrol{-1, 70, 60};
+	KT1_CHECK(OwnedLeadOnRemoval(patrol, [](int id) { return id == 70; }, internal, owner) == 1);
+	KT1_CHECK(OwnedLeadOnRemoval(patrol, [](int id) { return id == 60; }, internal, owner) == 0); // later Move removed: step stays
+	std::deque<int> fight{-1, -2, 80};
+	KT1_CHECK(OwnedLeadOnRemoval(fight, [](int id) { return id == 80; }, internal, owner) == 2);
+	std::deque<int> move{-1, 60, 70};                                                              // step belongs to the Move
+	KT1_CHECK(OwnedLeadOnRemoval(move, [](int id) { return id == 70; }, internal, owner) == 0);
+	const bool head = RemoveQueued(patrol, [](int id) { return id == 70 || id == -1; }, [](int) {});
+	KT1_CHECK(head && patrol == (std::deque<int>{-1, 60}));
+	patrol.pop_front();
+	KT1_CHECK(patrol == std::deque<int>{60});
 }

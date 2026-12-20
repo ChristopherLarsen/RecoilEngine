@@ -83,7 +83,9 @@ bool NumberOf(const spring::unordered_map<std::string, std::string>& params, con
 
 bool IsNaval(const UnitDef& ud) {
 	if (!ud.canmove || ud.canfly || ud.pathType == -1u) return false;
-	return moveDefHandler.GetMoveDefByPathType(ud.pathType)->speedModClass == MoveDef::Ship;
+	const std::string* classes = Param(ud.customParams, "target_classes");   // DS-000031
+	return Core::Orders::NavalBody(moveDefHandler.GetMoveDefByPathType(ud.pathType)->speedModClass == MoveDef::Ship,
+		classes != nullptr && Core::Orders::HasClass(*classes, "seafarer"));
 }
 
 void SetBodyFlags(const UnitDef& ud, DefFacts& d) {
@@ -206,7 +208,8 @@ DefFacts FactsOf(const UnitDef& ud, const OrdersConfig& config) {
 	Core::Orders::GuardScanFacts scan;
 	scan.handed = NumberOf(ud.customParams, "guard_scan_radius", scan.handedMu);
 	scan.structure = !ud.canmove;
-	scan.mobileBuilder = ud.canmove && ud.buildSpeed > 0.0f && ud.builder;
+	const std::string* classes = Param(ud.customParams, "target_classes");   // DS-000023: engineers only
+	scan.mobileBuilder = ud.canmove && ud.buildSpeed > 0.0f && ud.builder && classes != nullptr && Core::Orders::EngineerClass(*classes);
 	scan.armed = ud.NumWeapons() > 0 && d.primaryRange > 0 && !d.Has(DefFlag::PointerOnly);
 	// Use the same fallback as formations. A mixed loadout is not a dedicated AA unit.
 	const std::string* aa = Param(ud.customParams, "frm_antiair");

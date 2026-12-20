@@ -25,7 +25,8 @@ Contribution Applicable(const Gives& g, const DefInput& r, int size) {
 		r.upkeepEnergy > 0 ? g.upkeep.v[size] : 0.0f,
 		r.builds ? g.buildEnergy.v[size] : 0.0f,
 		r.builds ? g.buildMass.v[size] : 0.0f,
-		r.armed ? g.reload.v[size] : 0.0f
+		r.armed ? g.reload.v[size] : 0.0f,
+		r.armed ? g.weaponEnergy.v[size] : 0.0f
 	};
 }
 
@@ -114,6 +115,7 @@ Factors Adjacency::Bonus(const Structure& s, float gap) const {
 	float be = 0;
 	float bm = 0;
 	float r = 0;
+	float w = 0;
 	for (const auto& [unit, n] : structures) {
 		if (unit == s.unit) continue;
 		const std::optional<Gives>& v = values[defs[n.def].code];
@@ -125,9 +127,10 @@ Factors Adjacency::Bonus(const Structure& s, float gap) const {
 		be += add.buildEnergy;
 		bm += add.buildMass;
 		r += add.reload;
+		w += add.weaponEnergy;
 	}
 	const auto off = [](float x) { return std::max(0.0f, 1 - x); };
-	return {1 + e, 1 + m, off(u), off(be), off(bm), off(r)};
+	return {1 + e, 1 + m, off(u), off(be), off(bm), off(r), off(w)};
 }
 
 } // namespace KT1::Core::EconomyRules::Adjacency

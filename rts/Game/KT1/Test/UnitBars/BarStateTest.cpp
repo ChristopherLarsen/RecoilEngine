@@ -299,6 +299,28 @@ KT1_CASE("BARS-COUNTDOWN", "ORD-010 R4: the self-destruct seconds, rounded up, a
 	KT1_CHECK_EQ(s.drawn, 2);
 }
 
+KT1_CASE("BARS-COUNTDOWN-CANCEL", "PARITY:SELFD-TEXT: orange colour, 'Cancelled' fading over 1 s after a cancel, hidden when zoomed far out") {
+	const BarConfig c{};
+	KT1_CHECK(c.countdown[0] == 1.0f && c.countdown[1] > 0.49f && c.countdown[1] < 0.51f && c.countdown[2] == 0.0f);
+	BarState s;
+	s.Init(1);
+	BarUnitFacts u = Own();
+	u.selfDestructCancelAge = 0.25f;
+	AddUnitBars(s, c, HudOptions{}, u);
+	KT1_CHECK_EQ(s.texts.size(), size_t(1));
+	KT1_CHECK(s.texts[0].cancelled && s.texts[0].colour[3] == 0.75f);
+	u.selfDestructCancelAge = 1.0f;   // faded out: no word
+	AddUnitBars(s, c, HudOptions{}, u);
+	KT1_CHECK_EQ(s.texts.size(), size_t(1));
+	u.selfDestructCancelAge = 0.5f;   // a fresh countdown wins over the old cancel
+	u.selfDestructSeconds = 4.0f;
+	AddUnitBars(s, c, HudOptions{}, u);
+	KT1_CHECK(!s.texts[1].cancelled && s.texts[1].seconds == 4);
+	KT1_CHECK(CountdownShown(c, c.countdown_hide_zoom - 1.0f, 1.0f));
+	KT1_CHECK(!CountdownShown(c, c.countdown_hide_zoom, 1.0f));
+	KT1_CHECK(c.countdown_hide_zoom < c.hide_zoom);
+}
+
 KT1_CASE("BARS-BEHIND", "a point behind the camera (depth 1 or more) draws nothing") {
 	BarUnitFacts u = Own();
 	u.screen[2] = 1.0f;

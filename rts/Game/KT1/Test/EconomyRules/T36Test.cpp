@@ -176,6 +176,25 @@ KT1_CASE("ECOR-T36-AIR", "an aircraft from an air factory flies straight out alo
 	KT1_CHECK(!Leave(l, {}, Test()).move);
 }
 
+KT1_CASE("ECOR-DS47-DOCK-ONE-EXIT", "DS-000047: a land or hover product of a dock gets no T36 float-out; Rally owns its exit") {
+	Leaver l;
+	l.factory = Kind::Dock;
+	l.unitX = 2;
+	l.unitZ = 2;
+	l.factoryX = 16;
+	l.factoryZ = 16;
+	l.at = {1000, 2000};
+	l.facing = 0;
+	l.land = true;
+	const std::vector<Point> patrol{{1000, 2000}, {1000, 1840}};
+	KT1_CHECK(!Leave(l, patrol, Test()).move);
+	KT1_CHECK(!Leave(l, {}, Test()).move);
+	// a ship from the same dock still floats out, toward the exit nearest its (patrol) rally: the back
+	l.land = false;
+	const Leg leg = Leave(l, patrol, Test());
+	KT1_CHECK(leg.move && leg.hasRally && leg.facing == 2 && leg.to.z < 2000);
+}
+
 KT1_CASE("ECOR-T36-DOCK", "a ship floats out the exit nearest the rally, clear of the dock") {
 	Leaver l;
 	l.factory = Kind::Dock;

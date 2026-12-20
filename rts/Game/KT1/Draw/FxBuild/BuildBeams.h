@@ -44,6 +44,7 @@ struct BeamForm {                     // a faction's beam shape (1 lattice, 2 sp
 	float spread = 1.0f;              // DESIGN
 	float wave = 0.0f;                // DESIGN
 	float segment = 12.0f;            // DESIGN
+	float start_s = 0.0f;             // PARITY:AUD-BUILD-FX: seconds from the start of work on a target to its first beam
 	template<class S> void Describe(S& s) {
 		s.Field("id", id);
 		s.Field("width", width);
@@ -51,6 +52,7 @@ struct BeamForm {                     // a faction's beam shape (1 lattice, 2 sp
 		s.Field("spread", spread);
 		s.Field("wave", wave);
 		s.Field("segment", segment);
+		s.Field("start_s", start_s);
 	}
 };
 
@@ -110,8 +112,9 @@ struct BeamsConfig {                  // game/data/kt1/fxbuild.json "beams"
 		{{1.0f, 0.72f, 0.30f}, -1.0f, 2.6f, true, {1.0f, 0.88f, 0.55f}},
 		{{0.85f, 0.55f, 1.0f}, 1.0f, 2.2f, false, {1.0f, 1.0f, 1.0f}},
 	};
-	// DESIGN: by Core::Fx::Faction: Human, Arachnid, The Grey, Hadean
-	BeamForm forms[static_cast<int>(Core::Fx::Faction::Count)] = {{1, 1.7f, 2, 1.0f, 0.0f, 12.0f}, {3, 1.9f, 3, 1.0f, 0.15f, 0.0f},
+	// DESIGN: by Core::Fx::Faction: Human, Arachnid, The Grey, Hadean. start_s: PARITY:AUD-BUILD-FX (Arachnid beams wait
+	// 0.2 s, the others none; docs/parity/audit-build-effects-timing.tsv BFX-02)
+	BeamForm forms[static_cast<int>(Core::Fx::Faction::Count)] = {{1, 1.7f, 2, 1.0f, 0.0f, 12.0f}, {3, 1.9f, 3, 1.0f, 0.15f, 0.0f, 0.2f},
 		{2, 1.0f, 0, 2.8f, 0.0f, 0.0f}, {4, 1.5f, 1, 1.3f, 0.3f, 30.0f}};   // KT1 lint: allow frame-literal DESIGN: a segment length in elmos
 	WeldLook weld;
 	template<class S> void Describe(S& s) {
@@ -141,6 +144,7 @@ struct BeamLook {
 
 struct Spark { Vec3 pos, vel; float born = 0.0f; };
 struct Zap { Vec3 from, to; float born = 0.0f; int32_t builder = -1; };
+struct WorkStart { int32_t builder = -1, target = -1; float at = 0.0f; };   // when a builder began on its target
 
 struct BuilderIn {                    // one working builder, as seen this frame
 	int32_t builder = -1;
@@ -156,6 +160,7 @@ struct BeamsState {
 	KT1::FxDraw::InstanceList<KT1::FxDraw::BeamInstance> beams;
 	std::vector<Zap> zaps;
 	std::vector<Spark> sparks;
+	std::vector<WorkStart> starts;    // every builder at work, drawn or not
 	std::vector<int32_t> order;       // scratch: nearest first
 	KT1::FxDraw::Random random;
 	BuildStats stats;

@@ -31,6 +31,8 @@ public:
 
 	CB::UnitFacts Unit(CB::UnitId unit) override;
 	CB::CaptureCargo CargoOf(CB::UnitId unit) override;
+	CB::HeldCargo HoldCargo(CB::UnitId transport, int32_t team) override;
+	void BoardCargo(CB::UnitId successor, const CB::HeldCargo& held) override;
 	bool Allied(int32_t team, int32_t other) override;
 	CB::Place Where(CB::UnitId unit) override;
 	CB::UnitId Building(CB::UnitId unit) override;

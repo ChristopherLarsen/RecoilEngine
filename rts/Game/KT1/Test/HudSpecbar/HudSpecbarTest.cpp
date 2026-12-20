@@ -34,3 +34,12 @@ KT1_CASE("HUD-SPECBAR-MARKS", "marks sort, do not repeat, keep by demo file and 
 	KT1_CHECK(m.At(103.0f, 0, 200, 60.0f) && !m.At(106.0f, 0, 200, 60.0f));
 	KT1_CHECK(Time(std::nullopt) == "--:--" && Time(65.9f) == "01:05");
 }
+
+KT1_CASE("HUD-SPECBAR-PICKER", "OBS-13: the picker lists every army in order, then Observer (the full view)") {
+	const auto list = ViewChoices({{4, "Alpha"}, {7, "Beta"}}, 7, false);
+	KT1_CHECK(list.size() == 3 && list[0].target == 4 && list[0].label == "Alpha" && !list[0].current);
+	KT1_CHECK(list[1].current && list[2].target == -1 && list[2].label == "Observer" && !list[2].current);
+	const auto full = ViewChoices({{4, "Alpha"}}, 4, true);
+	KT1_CHECK(!full[0].current && full[1].current && ViewCommands(full[1].target) == std::vector<std::string>{"specfullview 1"});
+	KT1_CHECK(ViewChoices({}, 0, true).size() == 1);
+}
