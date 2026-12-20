@@ -3,6 +3,7 @@
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace B = KT1::Core::UnitScript::Burster;
+static const B::Trig TRIG{std::sin, std::cos, std::asin, std::acos, std::atan2};
 
 namespace {
 bool Close(float a, float b) { return std::fabs(a - b) < 0.00002f; }
@@ -54,7 +55,7 @@ KT1_CASE("BURSTER-PLANT", "Heel and toe hold position through the loaded half of
 			for (int k = -18; k <= 18; ++k) {
 				const float delta = k / 72.0f;
 				const float t = std::fmod(0.5f + 0.5f*i + delta, 1.0f);
-				const auto p = B::Sample(m, t);
+				const auto p = B::Sample(TRIG, m, t);
 				const auto& leg = p.legs[i];
 				KT1_CHECK(Close(leg.sleeve - leg.ram, leg.knee));
 				const float a = m.yaw*delta;
@@ -66,13 +67,13 @@ KT1_CASE("BURSTER-PLANT", "Heel and toe hold position through the loaded half of
 					KT1_CHECK(Close(foot.z + (m.yaw == 0 ? delta*m.travel : radius*std::sin(a)), toe - 1.193f));
 				}
 			}
-			KT1_CHECK(Sole(B::Sample(m, 0.5f*i), i, 0.57f).y > 0.22f);
+			KT1_CHECK(Sole(B::Sample(TRIG, m, 0.5f*i), i, 0.57f).y > 0.22f);
 		}
 	}
 }
 
 KT1_CASE("BURSTER-REST", "A stop returns both feet, jacks and the body to neutral at every phase") {
-	const auto p = B::Sample(B::Drive(0, 0), 0.83f);
+	const auto p = B::Sample(TRIG, B::Drive(0, 0), 0.83f);
 	KT1_CHECK(p.x == 0 && p.y == 0);
 	for (int i = 0; i < 2; ++i) {
 		const auto& l = p.legs[i];

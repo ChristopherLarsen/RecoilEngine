@@ -170,7 +170,12 @@ struct Pose {
 		// Reach each sample in one tick. Turn and Move retain renderer interpolation
 		// and replace pending targets on a pickup, drop or stop.
 		constexpr float angular = PI * GAME_SPEED, linear = 2.0f * GAME_SPEED;
-		const auto p = Core::UnitScript::Burster::Sample(motion, U.phase);
+		const Core::UnitScript::Burster::Trig trig{
+			[](float a) { return math::sin(a); }, [](float a) { return math::cos(a); },
+			[](float a) { return math::asin(a); }, [](float a) { return math::acos(a); },
+			[](float a, float b) { return math::atan2(a, b); }
+		};
+		const auto p = Core::UnitScript::Burster::Sample(trig, motion, U.phase);
 		S->Move(U.base, 0, linear, p.x);
 		S->Move(U.base, 1, linear, p.y);
 		for (int i = 0; i < 2; ++i) {

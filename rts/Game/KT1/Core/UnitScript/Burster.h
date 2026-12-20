@@ -33,6 +33,16 @@ constexpr float STRIDE = 5.978666667f;   // DESIGN: 3 cycles per 17.936 elmos, i
 constexpr float PIVOT = 0.523598776f;    // DESIGN: 30 degrees per turn cycle
 constexpr float PI = 3.141592654f;
 
+// Synced UnitScript supplies the engine's deterministic trig. The engine-free
+// tests use their local math library and compare against authored contacts.
+struct Trig {
+	float (*sin)(float);
+	float (*cos)(float);
+	float (*asin)(float);
+	float (*acos)(float);
+	float (*atan2)(float, float);
+};
+
 struct Motion {
 	float rate, travel, yaw;
 };
@@ -59,24 +69,24 @@ struct Point { float x, z; };
 
 // Express the fixed contact at mid-stance in the moving chassis frame.
 // The centre follows a circular arc when advancing and pivoting together.
-inline Point Anchor(Motion m, float side, float delta) {
+inline Point Anchor(const Trig& trig, Motion m, float side, float delta) {
 	const float x = side * 1.571f, z = -1.193f;
 	const float a = delta * m.yaw;
 	if (std::fabs(a) < 0.00001f) return {x, z + delta * m.travel};
-	const float c = std::cos(a), s = std::sin(a);
+	const float c = trig.cos(a), s = trig.sin(a);
 	const float dz = delta * m.travel * (s / a);
 	return {x*c + z*s + dz*s/(1+c), z*c - x*s + dz};
 }
 
-inline Leg Solve(Motion m, float side, float phase, float sway, float bob) {
+inline Leg Solve(const Trig& trig, Motion m, float side, float phase, float sway, float bob) {
 	// The foot is planted for half a cycle. Match contact velocity and
 	// acceleration at both ends of the return stroke.
 	const float u = std::max(0.0f, 2*phase - 1);
 	const float mix = u*u*u * (10 + u*(-15 + 6*u));
 	const float delta = 0.25f - phase;
-	const auto a = Anchor(m, side, delta);
-	const auto b = Anchor(m, side, delta + 1);
-	const float wave = std::sin(PI*u);
+	const auto a = Anchor(trig, m, side, delta);
+	const auto b = Anchor(trig, m, side, delta + 1);
+	const float wave = trig.sin(PI*u);
 	const float lift = (0.225f + 0.117f * std::fabs(m.travel)/STRIDE) * wave*wave;
 	const float heading = (delta + mix) * m.yaw;
 	const float dx = a.x + mix*(b.x - a.x) - side*1.571f - sway;
@@ -86,34 +96,34 @@ inline Leg Solve(Motion m, float side, float phase, float sway, float bob) {
 	const float dist = std::sqrt(drop*drop + aft*aft);
 	constexpr float thigh = 2.22472021f, shin = 2.81044000f;
 	const float cosine = (dist*dist + thigh*thigh - shin*shin) / (2*dist*thigh);
-	const float upper = std::atan2(-drop, aft) + std::acos(std::clamp(cosine, -1.0f, 1.0f));
-	const float cu = std::cos(upper), su = std::sin(upper);
-	const float lower = std::atan2(thigh*su + drop, thigh*cu - aft);
-	const float cl = std::cos(lower), sl = std::sin(lower);
+	const float upper = trig.atan2(-drop, aft) + trig.acos(std::clamp(cosine, -1.0f, 1.0f));
+	const float cu = trig.cos(upper), su = trig.sin(upper);
+	const float lower = trig.atan2(thigh*su + drop, thigh*cu - aft);
+	const float cl = trig.cos(lower), sl = trig.sin(lower);
 	const float hip = upper - 0.283362594f, calf = lower - 0.998090596f;
 
 	// Recoil composes Y-X-Z. Hip = Rz(-roll) Rx(hip), foot =
 	// Rx(-calf) Rz(roll) Ry(heading), so the sole stays level and planted.
-	const float sr = -dx/drop, cr = down/drop, sh = std::sin(hip), ch = std::cos(hip);
-	const float sc = std::sin(calf), cc = std::cos(calf), sy = std::sin(heading), cy = std::cos(heading);
-	const Angles h{std::asin(cr*sh), std::atan2(-sr*sh, ch), std::atan2(-sr, cr*ch)};
-	const Angles f{std::asin(-(cc*sr*sy + sc*cy)), std::atan2(cr*sy, cc*cy - sc*sr*sy), std::atan2(cc*sr*cy - sc*sy, cc*cr)};
+	const float sr = -dx/drop, cr = down/drop, sh = trig.sin(hip), ch = trig.cos(hip);
+	const float sc = trig.sin(calf), cc = trig.cos(calf), sy = trig.sin(heading), cy = trig.cos(heading);
+	const Angles h{trig.asin(cr*sh), trig.atan2(-sr*sh, ch), trig.atan2(-sr, cr*ch)};
+	const Angles f{trig.asin(-(cc*sr*sy + sc*cy)), trig.atan2(cr*sy, cc*cy - sc*sr*sy), trig.atan2(cc*sr*cy - sc*sy, cc*cr)};
 
 	// Sleeve on the thigh, rod on the shin. Split extension evenly along
 	// the sleeve's neutral axis so the middle stage never leaves either pin.
 	const float p = (thigh-0.05f)*cu - 0.29f*su + (1.45f-shin)*cl - 0.1f*sl;
 	const float q = (thigh-0.05f)*su + 0.29f*cu + (1.45f-shin)*sl + 0.1f*cl;
-	const float jack = std::atan2(q, p) + 0.169341212f;
+	const float jack = trig.atan2(q, p) + 0.169341212f;
 	const float scale = std::sqrt(p*p + q*q) / 1.20284241f - 1;
 	return {h, f, calf-hip, jack-hip, jack-calf, -0.101359333f*scale, -0.592818483f*scale};
 }
 
-inline Pose Sample(Motion m, float phase) {
+inline Pose Sample(const Trig& trig, Motion m, float phase) {
 	if (m.rate == 0) return {};
-	const float x = -0.036f * std::cos(2*PI*phase), y = 0.042f * std::cos(4*PI*phase);
+	const float x = -0.036f * trig.cos(2*PI*phase), y = 0.042f * trig.cos(4*PI*phase);
 	const float left = phase < 0.25f ? phase + 0.75f : phase - 0.25f;
 	const float right = left < 0.5f ? left + 0.5f : left - 0.5f;
-	return {x, y, {Solve(m, 1, left, x, y), Solve(m, -1, right, x, y)}};
+	return {x, y, {Solve(trig, m, 1, left, x, y), Solve(trig, m, -1, right, x, y)}};
 }
 
 } // namespace KT1::Core::UnitScript::Burster
