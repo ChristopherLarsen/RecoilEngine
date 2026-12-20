@@ -15,15 +15,15 @@ namespace F = Core::Front;
 // a value's text key, or a setting's value
 struct Named { float value; const char* text; };
 constexpr Named SCALES[] = {{0.0f, "options.scale.off"}, {0.5f, "options.scale.low"}, {1.0f, "options.scale.medium"}, {2.0f, "options.scale.high"}};   // DESIGN (2026-10-27): the scale's steps
-constexpr Named SHADOWS[] = {{0.0f, "options.shadows.off"}, {1.0f, "options.shadows.medium"}, {2.0f, "options.shadows.high"}};   // DESIGN: the scale's steps
+constexpr Named SHADOWS[] = {{0.0f, "options.shadows.off"}, {1.0f, "options.shadows.low"}, {2.0f, "options.shadows.medium"}, {3.0f, "options.shadows.high"}};   // the original's four steps
+constexpr Named SHADOW_SIZES[] = {{0.0f, "options.shadowsize.512"}, {1.0f, "options.shadowsize.1024"}, {2.0f, "options.shadowsize.2048"}};
 constexpr Named SHOTS[] = {{0.0f, "options.shots.none"}, {1.0f, "options.shots.short"}, {2.0f, "options.shots.full"}};   // DESIGN: the levels
 constexpr Named GROUND_SHADE[] = {{0.0f, "options.scale.off"}, {1.0f, "options.scale.low"}, {2.0f, "options.groundshade.full"}};   // DESIGN: the levels
 constexpr Named LOD[] = {{30.0f, "options.scale.low"}, {60.0f, "options.scale.medium"}, {120.0f, "options.scale.high"}};   // DESIGN: KT1 lint: allow frame-literal the engine's GroundDetail, not a frame count
 constexpr Named TEXTURES[] = {{1.0f, "options.scale.low"}, {4.0f, "options.scale.medium"}, {16.0f, "options.scale.high"}};   // DESIGN: anisotropy, RND-002 v3 R9
 constexpr Named WATER[] = {{0.0f, "options.scale.low"}, {1.0f, "options.scale.medium"}, {4.0f, "options.scale.high"}};   // DESIGN: RND-002 v3 R10: the engine's Water
 constexpr Named ZOOM_SWITCH[] = {{100.0f, "options.zoomswitch.normal"}, {50.0f, "options.zoomswitch.half"}, {25.0f, "options.zoomswitch.quarter"}};   // DESIGN: RND-004 v1: percent
-// RND-002 v4 R8: medium is the interface's default shadow size, high the top
-constexpr auto& SHADOW_SIZE = F::Presets::SHADOW_SIZE;
+using F::Presets;
 constexpr int DISTANCE_FROM = 200, DISTANCE_TO = 440, DISTANCE_STEP = 20, DISTANCE = 260;   // DESIGN: RND-002 v4 R8: pack G0-RND shadow_distance_range
 constexpr int LOD_DEFAULT = 60, ANISOTROPY = 4, WATER_DEFAULT = 4, ZOOM_DEFAULT = 50;       // DESIGN: the engine's and the game's defaults
 
@@ -37,7 +37,6 @@ std::string ViewText() {
 	const auto v = HudKit::ViewSize();
 	return Size(static_cast<int>(v.width), static_cast<int>(v.height));
 }
-int ShadowLevel(int on, int size) { return on <= 0 ? 0 : size >= SHADOW_SIZE[2] ? 2 : 1; }   // DESIGN: 2: high
 
 template<size_t N> std::function<std::string(const Value&)> Names(const Named (&list)[N], size_t other) {
 	return [&list, other](const Value& v) {
@@ -156,11 +155,16 @@ void EngineRows(std::vector<OptionRow>& rows) {
 	motion.restart = true;
 	rows.push_back(std::move(motion));
 #endif
-	auto shadows = Row("v_shadows", "options.video.shadows", Steps(SHADOWS), Value(1));
+	auto shadows = Row("v_shadows", "options.video.shadows", Steps(SHADOWS), Value(2));
 	shadows.show = Names(SHADOWS, 0);
-	shadows.get = [] { return Value(ShadowLevel(Video::Int("Shadows", 1), Video::Int("ShadowMapSize", SHADOW_SIZE[1]))); };
+	shadows.get = [] { return Value(Presets::ShadowQualityOf(Video::Int("Shadows", 1))); };
 	shadows.set = [](const Value& v) { Video::Presets().SetShadows(v.Int(0)); };
 	rows.push_back(std::move(shadows));
+	auto shadowSize = Row("v_shadow_size", "options.video.shadow_size", Steps(SHADOW_SIZES), Value(1));
+	shadowSize.show = Names(SHADOW_SIZES, 1);
+	shadowSize.get = [] { return Value(Presets::ShadowSizeStep(Video::Int("ShadowMapSize", Presets::SHADOW_SIZE_DEFAULT))); };
+	shadowSize.set = [](const Value& v) { Video::Presets().SetShadowSize(v.Int(1)); };
+	rows.push_back(std::move(shadowSize));
 	auto aa = Engine("v_aa", "options.video.aa", {Value(0), Value(2), Value(4), Value(8)}, 0, "MSAALevel", nullptr);   // DESIGN: samples
 	aa.show = [](const Value& v) { return v.n == 0.0f ? T("options.off") : T("options.times", One(v.Text())); };
 	aa.restart = true;
@@ -324,10 +328,8 @@ std::vector<std::pair<std::string, Value>> PresetRows(const std::string& preset)
 	std::map<std::string, float> set;
 	for (const auto& [key, value]: Video::Presets().Load(preset)) set[key] = F::SettingNumber(value).value_or(0.0f);
 	std::vector<std::pair<std::string, Value>> out;
-	if (set.contains("Shadows")) {
-		const int size = set.contains("ShadowMapSize") ? static_cast<int>(set["ShadowMapSize"]) : SHADOW_SIZE[1];
-		out.emplace_back("v_shadows", Value(ShadowLevel(static_cast<int>(set["Shadows"]), size)));
-	}
+	if (set.contains("Shadows")) out.emplace_back("v_shadows", Value(Presets::ShadowQualityOf(static_cast<int>(set["Shadows"]))));
+	if (set.contains("ShadowMapSize")) out.emplace_back("v_shadow_size", Value(Presets::ShadowSizeStep(static_cast<int>(set["ShadowMapSize"]))));
 	static constexpr std::pair<const char*, const char*> ROWS[] = {{"v_aa", "MSAALevel"}, {"v_tracks", "KardashevTrackScale"}, {"v_fx", "KardashevFxScale"},
 		{"v_decals", "KardashevDecalScale"}, {"v_shots", "KardashevFxShots"}, {"v_groundshade", "KardashevGroundShade"},
 		{"v_lod", "GroundDetail"}, {"v_texture", "SMFTexAniso"}, {"v_water", "Water"}};
