@@ -789,7 +789,7 @@ KT1_CASE("ECOB-WALK-CAPTURE-MULTI", "unequal captors finish in half the faster u
 	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("create 7"));
 }
 
-KT1_CASE("ECOB-WALK-CAPTURE-CARGO", "cargo adds time and cost, partial grants accumulate and zero supply halts work") {
+KT1_CASE("ECOB-WALK-CAPTURE-COST", "cargo adds time and cost, partial grants accumulate and zero supply halts work") {
 	Run r;
 	r.world.Add(3, SITE, 1, 1, 60);
 	r.world.cargo.defs.push_back(SITE);
