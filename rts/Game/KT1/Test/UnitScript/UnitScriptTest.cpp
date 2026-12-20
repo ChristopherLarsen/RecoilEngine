@@ -277,3 +277,26 @@ KT1_CASE("UNITSCRIPT-08", "port 06-019: a weapon that must unpack does not fire 
 	KT1_CHECK(!MoveBlocks(true, 0));
 	KT1_CHECK(!MoveBlocks(false, 1.5f));
 }
+
+KT1_CASE("UNITSCRIPT-UNPACK-01", "a weapon's own unpack time opens it, and the same time closes it once unwanted") {
+	const ShotDef plain;
+	KT1_CHECK(std::fabs((plain.unpackS) - (0.4f)) < 1e-6f);   // no unpack_s: the old fixed time
+	KT1_CHECK(std::fabs((plain.repackS) - (8.0f)) < 1e-6f);
+	float d = 0;
+	int ticks = 0;
+	while (d < 1 && ticks < 100) { d = DeployStep(d, true, 0.25f, 1.0f); ++ticks; }
+	KT1_CHECK_EQ(ticks, 4);                       // 1 s at 0.25 s a tick
+	d = DeployStep(d, false, 0.25f, 1.0f);
+	KT1_CHECK(std::fabs((d) - (0.75f)) < 1e-6f);
+}
+
+KT1_CASE("UNITSCRIPT-UNPACK-02", "an unpack time of 0 opens and closes at once") {
+	KT1_CHECK(std::fabs((DeployStep(0.0f, true, 0.1f, 0.0f)) - (1.0f)) < 1e-6f);
+	KT1_CHECK(std::fabs((DeployStep(1.0f, false, 0.1f, 0.0f)) - (0.0f)) < 1e-6f);
+}
+
+KT1_CASE("UNITSCRIPT-UNPACK-03", "the repack timeout is per weapon: frames since the last aim against repack_s") {
+	ShotDef quick; quick.repackS = 1.5f;
+	KT1_CHECK_EQ(Frames(quick.repackS, 30), 45);
+	KT1_CHECK_EQ(Frames(ShotDef{}.repackS, 30), 240);
+}
