@@ -482,7 +482,7 @@ KT1_CASE("SILO-REDIRECT-SAVE", "07-003: a redirected missile saves and reads bac
 	KT1_CHECK_EQ(SAVE_VERSION, 4u);
 }
 
-KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their button, Stop drops queued timing and preserves progress") {
+KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their button, Stop drops queued timing and the missile in progress, keeps the stock") {
 	Def d;
 	d.silo = true;
 	d.kind = static_cast<int32_t>(Kind::Strategic);
@@ -499,7 +499,7 @@ KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their bu
 	s.queuedAt[3] = {12, 230};
 	KT1_CHECK(s.Stop(3) && !s.Stop(4));
 	KT1_CHECK(!s.silos.at(3).automatic && !s.queuedAt.contains(3));
-	KT1_CHECK(s.silos.at(3).store == 1 && s.silos.at(3).prog == 0.625f);
+	KT1_CHECK(s.silos.at(3).store == 1 && s.silos.at(3).prog == 0.0f);
 }
 
 KT1_CASE("SILO-FIRE-AT", "11-100 (PARITY:faf-re CUnitFireAtTask): too close backs off, too far closes, empty waits for a round, a fixed launcher gives up") {
@@ -524,4 +524,13 @@ KT1_CASE("SILO-HOLDFIRE", "06-032: a launcher on hold fire keeps a ready launch;
 	KT1_CHECK(!HoldsLaunch(FireAt::Close, true));
 	KT1_CHECK(!HoldsLaunch(FireAt::Wait, true));
 	KT1_CHECK(!HoldsLaunch(FireAt::Fail, true));
+}
+
+KT1_CASE("SILO-AUTO-START", "a new silo takes its starting stock and auto build from its def; the strategic subs start with auto off") {
+	Def d;
+	d.start = 2;
+	SiloUnit s = NewSilo(d, 7, 3);
+	KT1_CHECK(s.automatic && s.store == 2.0f && s.def == 7 && s.serial == 3 && s.prog == 0.0f);
+	d.autoStart = false;
+	KT1_CHECK(!NewSilo(d, 7, 4).automatic);
 }

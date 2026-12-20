@@ -35,6 +35,7 @@ struct Def {
 	int32_t kind = 0;
 	float max = 1, start = 0;
 	bool manual = false, mobile = false, friendly = true;
+	bool autoStart = true;   // PARITY: InitialAutoMode; the strategic subs start with auto build off
 	float rmin = 0, rmax = 0, damage = 0, radius = 0, work = 1, mass = 0, energy = 0, rate = 0, firePeriod = 0;
 	Zone inner, outer;
 	std::optional<float> buildTime, charge;
@@ -56,7 +57,7 @@ struct Def {
 	template<class A> void Walk(A& a) {
 		a(silo, kind, max, start, manual, mobile, friendly, rmin, rmax, damage, radius, work, mass, energy, rate, firePeriod, inner, outer,
 			buildTime, charge, icpt, redirectRange, redirectPeriod, redirectOffset, redirectTactical, redirectStrategic, abmRange, abmPeriod, abmSpeed,
-			abmDamage, prjHealth, splitDamage, splitRadius, zigMu);
+			abmDamage, prjHealth, splitDamage, splitRadius, zigMu, autoStart);
 	}
 };
 // Both the button and scripted orders use the same capability. In
@@ -83,6 +84,15 @@ struct SiloUnit {
 	int32_t def = 0, readyAt = 0, serial = 0;
 	template<class A> void Walk(A& a) { a(store, prog, automatic, def, readyAt, serial); }
 };
+// a newly built silo: its starting stock and auto build from its def
+inline SiloUnit NewSilo(const Def& d, int32_t def, int32_t serial) {
+	SiloUnit s;
+	s.store = d.start;
+	s.automatic = d.autoStart;
+	s.def = def;
+	s.serial = serial;
+	return s;
+}
 struct Shot {
 	int32_t by = 0, ally = 0, frame = 0;
 	float sx = 0, sz = 0, x = 0, z = 0, speed = 0;
@@ -160,6 +170,7 @@ struct State {
 		if (it == silos.end()) return false;
 		queuedAt.erase(id);
 		it->second.automatic = false;
+		it->second.prog = 0;   // PARITY: the original's silo stop turns auto off and drops the missile in progress; stored missiles stay
 		return true;
 	}
 	const Def& Of(int32_t def) const;

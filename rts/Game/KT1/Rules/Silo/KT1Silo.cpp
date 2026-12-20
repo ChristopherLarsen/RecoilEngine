@@ -166,11 +166,7 @@ bool Silo::Created(int32_t u, int32_t def) {
 	state.ReuseUnit(u);
 	const Def& d = state.Of(def);
 	if (!d.silo) return false;
-	SI::SiloUnit s;
-	s.store = d.start;
-	s.def = def;
-	s.serial = state.nextSerial++;
-	state.silos[u] = s;
+	state.silos[u] = SI::NewSilo(d, def, state.nextSerial++);
 	return true;
 }
 
