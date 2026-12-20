@@ -336,7 +336,10 @@ void RunPulses(TimedState& state, const TimedContext& cx, int32_t step, TimedWor
 bool ChargeFire(TimedState& state, const TimedContext& cx, int32_t unit, int32_t weapon, int32_t step, TimedWorld& world) {
 	ChargeSlot* c = ChargeOf(state, cx, unit, weapon, world);
 	if (c == nullptr) return true;
-	if (!c->started) { c->started = true; c->charging = true; }                                // R5: first target
+	if (!c->started) {                                                                           // R5: not armed (no finish seen): first target
+		c->started = true;
+		if (cx.defs.charges[c->weaponDef].firstFree) c->drawn = cx.defs.charges[c->weaponDef].cost; else c->charging = true;
+	}
 	const float cost = cx.defs.charges[c->weaponDef].cost;
 	if (c->drawn >= cost - cx.params.chargeReadyEpsilon) {
 		c->drawn = 0; c->charging = true;                                                       // R2: the next charge starts
@@ -356,6 +359,16 @@ void ChargeWind(TimedState& state, const TimedContext& cx, int32_t unit, int32_t
 	} else if (step % cx.params.chargeLookSteps == 0) {
 		ChargeProgress ev; ev.unit = unit; ev.weapon = weapon; ev.progress = progress;
 		Tell(state, cx.params, step, ev, world);
+	}
+}
+
+void ChargeArm(TimedState& state, const TimedContext& cx, int32_t unit, TimedWorld& world) {
+	for (int32_t n = 1; n <= MAX_UNIT_WEAPONS; ++n) {
+		ChargeSlot* c = ChargeOf(state, cx, unit, n, world);
+		if (c == nullptr || c->started) continue;
+		c->started = true;
+		if (cx.defs.charges[c->weaponDef].firstFree) c->drawn = cx.defs.charges[c->weaponDef].cost;   // first shot free
+		else c->charging = true;                                                                // idle drain
 	}
 }
 

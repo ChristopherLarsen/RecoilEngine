@@ -288,6 +288,29 @@ KT1_RATE_CASE("TMR-ECO-018-R2-R5", "a charged weapon fires only when full; it st
 	}
 }
 
+KT1_RATE_CASE("TMR-ECO-018-R5-ARM", "a finished unit's charged weapon charges while idle, before any target; a first-shot-free weapon starts full and fires at once") {
+	const int sps = testCase.StepsPerSecond();
+	Fixture f(sps);
+	f.defs.charges.resize(6);
+	f.defs.charges[5] = {30.0f, 15.0f, true};      // first shot free
+	f.defs.units[PLANE].weapons[0] = 5;
+	f.Add(1, At(0, 3));
+	ChargeArm(f.state, f.cx, 1, f.world);
+	RunCharges(f.state, f.cx, 1, f.world);
+	KT1_CHECK_EQ(static_cast<int>(f.world.requests.size()), 1);   // idle: drawing with no target
+	KT1_CHECK(std::fabs(f.world.requests[0].want - 15.0f / sps) < 1e-6f);
+	ChargeSet(f.state, f.cx, 1, 2, 30.0f, f.world);
+	KT1_CHECK(ChargeFire(f.state, f.cx, 1, 2, 2, f.world));       // full at the first target: fires at once
+	FakeUnit p = At(0, 3); p.def = PLANE;
+	f.Add(2, p);
+	ChargeArm(f.state, f.cx, 2, f.world);
+	KT1_CHECK(ChargeFire(f.state, f.cx, 2, 1, 3, f.world));       // free first shot
+	KT1_CHECK(!ChargeFire(f.state, f.cx, 2, 1, 3, f.world));      // then a full charge each shot
+	FakeUnit q = At(0, 3); q.def = PLANE;
+	f.Add(3, q);                                                  // no finish seen: the first target starts it, still free
+	KT1_CHECK(ChargeFire(f.state, f.cx, 3, 1, 4, f.world));
+}
+
 KT1_RATE_CASE("TMR-ECO-018-LOOK", "progress is told every look period while it changes, at most charge_look_cap events a step (a dropped one counts as told); wind-up at 1 tells the shot") {
 	const int sps = testCase.StepsPerSecond();
 	Fixture f(sps);
