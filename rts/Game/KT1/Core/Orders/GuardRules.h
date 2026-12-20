@@ -78,6 +78,10 @@ struct AssistWant {
 };
 AssistWant WantedAssist(const Task& task, UnitId unit, UnitId guarded, const DefFacts& def, int32_t maxUnits);
 
+// R2: does an armed guard turn on enemies near the guarded unit? Not an engineer guarding an engineer (ACU and SACU are
+// engineers): PARITY:faf-re CUnitGuardTask.cpp:551-555 sets the guard's reaction off for that pair
+bool GuardReacts(const DefFacts& guard, const DefFacts* guarded);
+
 // the guard tops up the guarded unit's shield: full health, finished, and the shield has room
 bool WantsShield(float health, float maxHealth, bool beingBuilt, bool shieldHasRoom);
 

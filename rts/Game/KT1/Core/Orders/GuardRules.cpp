@@ -190,6 +190,12 @@ AssistWant WantedAssist(const Task& task, UnitId unit, UnitId guarded, const Def
 	return want;
 }
 
+bool GuardReacts(const DefFacts& guard, const DefFacts* guarded) {
+	if (!guard.Armed() || guard.Has(DefFlag::PointerOnly))
+		return false;
+	return !(guard.Has(DefFlag::Engineer) && guarded != nullptr && guarded->Has(DefFlag::Engineer));
+}
+
 bool WantsShield(float health, float maxHealth, bool beingBuilt, bool shieldHasRoom) {
 	return health >= maxHealth && !beingBuilt && shieldHasRoom;
 }

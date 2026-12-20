@@ -545,7 +545,8 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		return;
 	// R2, but not for a pointer-only escort (11-129): its pointer deals no damage, so the guard order itself is
 	// the off-switch and it falls through to Follow, keeping station; the halt is on again once the guard ends
-	if (def->Armed() && !def->Has(DefFlag::PointerOnly)) {   // R2
+	// PARITY:faf-re CUnitGuardTask.cpp:551-555: an engineer guarding an engineer never reacts to enemies
+	if (GuardReacts(*def, a.state.Def(g.defId))) {   // R2
 		const UnitId e = EnemyNearGuarded(a, me, g, *def);
 		if (e != NO_UNIT) {
 			if (frontOwn)

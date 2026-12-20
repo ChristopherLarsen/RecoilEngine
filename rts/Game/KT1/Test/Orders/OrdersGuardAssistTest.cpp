@@ -47,3 +47,23 @@ KT1_CASE("ORD-GUARD-CAPTURE", "a guard that can capture joins the guarded unit's
 	KT1_CHECK(found.step == 0 && found.guard == 1);
 	KT1_CHECK_EQ(std::string(WorkKindName(WorkKind::Capture)), std::string("capture"));
 }
+
+// Found from the source only (no capture of the running original). PARITY:faf-re CUnitGuardTask.cpp:551-555: a guard
+// with the ENGINEER category guarding a unit with the ENGINEER category turns its enemy reaction off; the ACU and the SACU
+// carry ENGINEER (UEL0001 Categories). Any other armed guard still fights first.
+KT1_CASE("ORD-GUARD-ENGINEER-NO-REACT", "an engineer guarding an engineer never reacts to enemies") {
+	DefFacts acu, engineer, tank, pointer;
+	acu.reach = 200;                               // armed
+	acu.Set(DefFlag::Engineer, true);
+	engineer.Set(DefFlag::Engineer, true);
+	tank.reach = 200;
+	pointer.reach = 200;
+	pointer.Set(DefFlag::PointerOnly, true);
+	KT1_CHECK(!GuardReacts(acu, &engineer));       // armed ACU guarding an engineer: no chase
+	KT1_CHECK(!GuardReacts(acu, &acu));            // ACU guarding an ACU (or SACU): none either
+	KT1_CHECK(GuardReacts(acu, &tank));            // guarding a non-engineer: it fights
+	KT1_CHECK(GuardReacts(acu, nullptr));          // guarded def unknown: as before
+	KT1_CHECK(GuardReacts(tank, &engineer));       // a tank guarding an engineer fights
+	KT1_CHECK(!GuardReacts(engineer, &tank));      // unarmed: nothing to fight with
+	KT1_CHECK(!GuardReacts(pointer, &tank));       // a pointer-only escort (11-129) as before
+}
