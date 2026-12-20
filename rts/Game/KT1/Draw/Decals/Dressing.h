@@ -171,7 +171,7 @@ struct WichmannHill {
 	int32_t s1 = 1, s2 = 1, s3 = 1;
 };
 
-struct CutDecal { float cutoff = 0.0f; uint32_t handle = 0; };
+struct CutDecal { float cutoff = 0.0f; uint32_t handle = 0; float alpha = -1.0f; };   // alpha below 0: the zoom's alpha
 struct NearDecal { float cutoff, alpha, current; uint32_t handle; };
 
 struct DressingState {
@@ -184,6 +184,8 @@ struct DressingState {
 	uint32_t byType[static_cast<int>(DressingType::Count)] = {};
 	bool done = false;
 	bool missing = false;             // a kind has no texture: nothing was laid
+	std::map<std::string, uint32_t> byTexture;         // map decals laid, by texture (dev diagnostic)
+	std::map<std::string, uint32_t> missingTextures;   // map decals whose texture the engine does not know
 };
 
 struct DressingWorld {                // asked of the caller
@@ -199,6 +201,7 @@ struct DressingIn {
 	float scale = 1.0f;               // the decal option
 	float alpha = 0.9f;
 	const std::vector<std::string>* known = nullptr;     // the engine's decal textures; nullptr: not asked
+	const std::vector<std::string>* kinds = nullptr;     // the map row's scatter_kinds; nullptr or empty: every kind
 };
 
 void SeedDressing(WichmannHill& rng, const DressingIn& in, const DressingWorld& world);
@@ -241,7 +244,42 @@ void PlaceDressing(DressingState& s, const DressingConfig& c, const DressingIn& 
 void ApplyZoom(DressingState& s, float zoomElmos, float alpha, DecalOutput& out, const DressingConfig& cfg = {});
 // dev scenes (TER-008 G, I, K, L, P, Q): one decal of the caller's own cut-off, kept in the cut list like a laid one; hidden at
 // once when the zoom already passed its cut-off. Returns its handle.
-uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& out, const std::string& group = {});
+// ownAlpha >= 0: the alpha a zoom shows it again at (a map decal's own opacity); below 0: ApplyZoom's alpha.
+uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& out, const std::string& group = {},
+	float ownAlpha = -1.0f);
+// removes a laid decal (cut list, near list, groups) and asks the engine to delete it; false: no such handle
+bool RemoveCutDecal(DressingState& s, uint32_t handle, DecalOutput& out);
+
+// --- map decal options (map_terrain.json rows; absent fields keep the old behaviour) ---
+// DESIGN: a map decal's place in its row as a share in [0, 1), from an integer hash (no generator)
+float MapDecalShare(uint32_t index);
+// whether a map decal is laid at the player's decal scale: not `scaled`: always; else none at scale <= 0, every one at
+// scale >= 1, and between, those whose share is under the scale (DressingCount's min(scale, 1) thinning)
+bool MapDecalKept(uint32_t index, float scale, bool scaled);
+// the share of the dressing weight a scatter_kinds list keeps; 1 for nullptr or an empty list
+float KindsShare(const DressingConfig& c, const std::vector<std::string>* kinds);
+
+// paired removal: a map decal painted under a reclaimable feature goes when that feature goes
+struct FeatureSpot { int32_t id = -1; std::string name; float x = 0.0f, z = 0.0f; bool reclaimable = false; };
+struct DecalPairQuery {
+	float x = 0.0f, z = 0.0f, width = 0.0f, length = 0.0f, rotation = 0.0f;
+	std::string pairName;             // explicit pair: the feature def's name ("" with pairGiven: any feature)
+	float pairX = 0.0f, pairZ = 0.0f;
+	bool pairGiven = false;           // the row names a pair feature
+	float radius = 0.0f;              // explicit: from (pairX, pairZ); auto: from the decal centre; 0 and not given: none
+};
+// whether (x, z) lies on the decal's rotated rectangle
+bool OverDecal(const DecalPairQuery& q, float x, float z);
+// the feature a decal is paired with; -1: none. Explicit: the nearest feature of that name within radius of the given
+// spot. Auto (none given, radius > 0): the nearest reclaimable feature within radius of the decal centre whose centre
+// lies on the decal. Ties go to the lower id.
+int32_t PairFeature(const DecalPairQuery& q, const std::vector<FeatureSpot>& features);
+struct DecalPair { int32_t feature = -1; float x = 0.0f, z = 0.0f; uint32_t handle = 0; uint32_t index = 0; };
+// removes the decal of every pair whose feature is gone (stillThere false) and drops the pair; returns the row indices
+std::vector<uint32_t> DropUnpaired(DressingState& s, std::vector<DecalPair>& pairs,
+	bool (*stillThere)(void* ctx, int32_t feature, float x, float z), void* ctx, DecalOutput& out);
+// the dev diagnostic: "[KT1DECAL] laid <texture> <count>" per texture in name order, then "[KT1DECAL] missing <texture> <count>"
+std::vector<std::string> DecalTallyLines(const DressingState& s);
 // false: hidden by its cut-off; nullopt: not in the cut list
 std::optional<bool> CutDecalDrawn(const DressingState& s, uint32_t handle);
 

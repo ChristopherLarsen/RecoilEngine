@@ -9,11 +9,14 @@
 #include "Game/KT1/Draw/Decals/Dressing.h"
 #include "Game/KT1/Draw/Decals/TrackMarks.h"
 #include "Game/KT1/Draw/Decals/StructurePlate.h"
+#include "Game/KT1/Data/Config.h"
+#include "Game/KT1/Rules/Common/MapOverlay.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 using namespace KT1::FxDecals;
@@ -703,4 +706,214 @@ KT1_CASE("DEC-TERRAIN-GROUPS-HIST", "terrain groups in first-seen order and the 
 	KT1_CHECK(Near(thresholds[9], 1600.0f));     // distinct areas 100, 400, 900, 1600: slot 9 is the last of them
 	KT1_CHECK(Near(thresholds[static_cast<size_t>(std::clamp(-3, 0, 9))], thresholds[0]));
 	KT1_CHECK(Near(thresholds[static_cast<size_t>(std::clamp(99, 0, 9))], thresholds[9]));
+}
+
+namespace {
+int KindOf(const DressingConfig& c, const DressingIn& in, const DecalRequest& r) {
+	const int number = std::atoi(std::strchr(r.texture, '_') + 1);
+	return (number - c.first_texture - (in.biome - 1) * c.per_biome - 1) / 2;
+}
+} // namespace
+
+KT1_CASE("DEC-KINDS-ABSENT", "no scatter_kinds (nullptr or empty) lays exactly the old dressing; absent map decal fields keep old values") {
+	DressingConfig c;
+	DressingWorld world{nullptr, &Coast, &Up, 4096.0f, 4096.0f};
+	DressingIn in;
+	in.mapNameLength = 6;
+	in.biome = 2;
+	const std::vector<std::string> none;
+	DressingState a, b;
+	DecalOutput one, two;
+	PlaceDressing(a, c, in, world, one);
+	in.kinds = &none;
+	PlaceDressing(b, c, in, world, two);
+	KT1_CHECK_EQ(a.wanted, 576u);
+	KT1_CHECK_EQ(a.wanted, b.wanted);
+	KT1_CHECK_EQ(a.created, b.created);
+	KT1_CHECK_EQ(one.requests.size(), two.requests.size());
+	for (size_t i = 0; i < one.requests.size() && i < two.requests.size(); ++i) {
+		const DecalRequest& r = one.requests[i];
+		const DecalRequest& q = two.requests[i];
+		KT1_CHECK(std::strcmp(r.texture, q.texture) == 0 && r.x == q.x && r.z == q.z && r.rotation == q.rotation
+			&& r.halfX == q.halfX && r.alpha == q.alpha && r.cutoff == q.cutoff);
+	}
+	for (int t = 0; t < static_cast<int>(DressingType::Count); ++t) KT1_CHECK_EQ(a.byType[t], b.byType[t]);
+	KT1_CHECK(Near(KindsShare(c, nullptr), 1.0f) && Near(KindsShare(c, &none), 1.0f));
+	KT1::MapOverlay::Decal d;     // the defaults an absent field leaves
+	KT1_CHECK(!d.scaled && d.alpha == 1.0f && d.pair_feature.empty());
+	KT1::MapOverlay::Row row;
+	KT1_CHECK(row.scatter_kinds.empty() && row.pair_radius == 0.0f);
+	// a cut decal without its own alpha shows again at the zoom's alpha, as before
+	DressingState s;
+	DecalOutput out;
+	DecalRequest r;
+	r.cutoff = 1000.0f;
+	r.alpha = 0.9f;
+	AddCutDecal(s, r, out);
+	ApplyZoom(s, 2000.0f, 0.9f, out);
+	ApplyZoom(s, 0.0f, 0.9f, out);
+	KT1_CHECK(Near(out.requests.back().alpha, 0.9f));
+}
+
+KT1_CASE("DEC-SCATTER-KINDS", "scatter_kinds lays only the listed kinds, at their old share of the count") {
+	DressingConfig c;
+	DressingWorld world{nullptr, &Coast, &Up, 4096.0f, 4096.0f};
+	DressingIn in;
+	in.mapNameLength = 6;
+	in.biome = 2;
+	const std::vector<std::string> shore{"shore"};
+	in.kinds = &shore;
+	// the engine knows only the shore textures: a filtered map needs no other kind's
+	std::vector<std::string> known;
+	for (int k = 1; k <= 2; ++k)
+		known.push_back("mainscar_" + std::to_string(c.first_texture + (in.biome - 1) * c.per_biome
+			+ static_cast<int>(DressingType::Shore) * 2 + k));
+	in.known = &known;
+	DressingState s;
+	DecalOutput out;
+	PlaceDressing(s, c, in, world, out);
+	KT1_CHECK(!s.missing);
+	KT1_CHECK(Near(KindsShare(c, &shore), 0.13f, 0.0001f));     // 13 of 100
+	KT1_CHECK_EQ(s.wanted, 75u);     // 576 x 0.13 = 74.88, rounded
+	KT1_CHECK(s.created > 0);
+	for (const DecalRequest& r : out.requests) KT1_CHECK_EQ(KindOf(c, in, r), static_cast<int>(DressingType::Shore));
+	for (int t = 0; t < static_cast<int>(DressingType::Count); ++t)
+		if (t != static_cast<int>(DressingType::Shore)) KT1_CHECK_EQ(s.byType[t], 0u);
+	KT1_CHECK_EQ(s.byType[static_cast<int>(DressingType::Shore)], s.created);
+	// the same map lays the same filtered decals
+	DressingState again;
+	DecalOutput two;
+	PlaceDressing(again, c, in, world, two);
+	KT1_CHECK_EQ(out.requests.size(), two.requests.size());
+	// a listed kind with no texture still turns the dressing off; scale 0 lays none
+	const std::vector<std::string> dirt{"dirt"};
+	in.kinds = &dirt;
+	DressingState off;
+	DecalOutput three;
+	PlaceDressing(off, c, in, world, three);
+	KT1_CHECK(off.missing && three.requests.empty());
+	in.kinds = &shore;
+	in.scale = 0.0f;
+	DressingState zero;
+	DecalOutput four;
+	PlaceDressing(zero, c, in, world, four);
+	KT1_CHECK(four.requests.empty());
+}
+
+KT1_CASE("DEC-MAP-SCALED", "scaled map decals follow the decal scale: none at 0, a stable half at 0.5, all at 1; unscaled always") {
+	constexpr uint32_t N = 1000;     // DESIGN: decals in the sample row
+	int at0 = 0, at25 = 0, at50 = 0, at1 = 0, unscaled = 0;
+	bool nested = true;
+	for (uint32_t i = 0; i < N; ++i) {
+		const float share = MapDecalShare(i);
+		KT1_CHECK(share >= 0.0f && share < 1.0f && share == MapDecalShare(i));
+		at0 += MapDecalKept(i, 0.0f, true) ? 1 : 0;
+		at25 += MapDecalKept(i, 0.25f, true) ? 1 : 0;
+		at50 += MapDecalKept(i, 0.5f, true) ? 1 : 0;
+		at1 += MapDecalKept(i, 1.0f, true) ? 1 : 0;
+		unscaled += MapDecalKept(i, 0.0f, false) ? 1 : 0;
+		if (MapDecalKept(i, 0.25f, true) && !MapDecalKept(i, 0.5f, true)) nested = false;
+		KT1_CHECK(MapDecalKept(i, 1.5f, true) && !MapDecalKept(i, -1.0f, true));
+	}
+	KT1_CHECK_EQ(at0, 0);
+	KT1_CHECK_EQ(at1, static_cast<int>(N));
+	KT1_CHECK_EQ(unscaled, static_cast<int>(N));     // an unscaled decal is laid even at scale 0, as before
+	KT1_CHECK_MSG(at50 > 440 && at50 < 560, "half the scaled decals at 0.5");
+	KT1_CHECK(at25 > 190 && at25 < 310 && nested);     // a lower scale keeps a subset
+}
+
+KT1_CASE("DEC-MAP-ALPHA", "map decal rows parse scaled, alpha and the pair fields; a decal's own alpha survives the zoom") {
+	using KT1::Data::Strictness;
+	KT1::MapOverlay::Decal d;
+	KT1_CHECK(KT1::Data::ParseInto(R"({"texture":"mainscar_94","x":10,"z":20,"width":50,"length":50,"scaled":true,
+		"alpha":0.35,"pair_feature":"rock_small_1","pair_x":12,"pair_z":21})", Strictness::Dev, d).accepted);
+	KT1_CHECK(d.scaled && Near(d.alpha, 0.35f, 0.0001f) && d.pair_feature == "rock_small_1");
+	KT1_CHECK(Near(d.pair_x, 12.0f) && Near(d.pair_z, 21.0f));
+	KT1::MapOverlay::Decal plain;
+	KT1_CHECK(KT1::Data::ParseInto(R"({"texture":"mainscar_94","width":50,"length":50})", Strictness::Dev, plain).accepted);
+	KT1_CHECK(!plain.scaled && plain.alpha == 1.0f && plain.pair_feature.empty());
+	KT1_CHECK(0.9f * plain.alpha == 0.9f);     // alpha 1 leaves the map alpha bit for bit
+	DressingState s;
+	DecalOutput out;
+	DecalRequest r;
+	r.cutoff = 1000.0f;
+	r.alpha = 0.9f * d.alpha;
+	AddCutDecal(s, r, out, {}, r.alpha);
+	ApplyZoom(s, 2000.0f, 0.9f, out);
+	KT1_CHECK(out.requests.back().alpha == 0.0f);
+	ApplyZoom(s, 0.0f, 0.9f, out);
+	KT1_CHECK(Near(out.requests.back().alpha, 0.9f * 0.35f, 0.0001f));
+}
+
+namespace {
+std::vector<int32_t> pairAlive;
+bool StillAlive(void*, int32_t feature, float, float) {
+	return std::find(pairAlive.begin(), pairAlive.end(), feature) != pairAlive.end();
+}
+} // namespace
+
+KT1_CASE("DEC-MAP-PAIR", "a map decal pairs with its stand-in feature (named, else the nearest reclaimable over it) and goes with it") {
+	const std::vector<FeatureSpot> features = {
+		{4, "rock_small_1", 7276.0f, 218.0f, true},
+		{2, "rock_small_1", 7290.0f, 230.0f, true},
+		{7, "tree_1", 7276.4f, 218.2f, false},     // not reclaimable: never auto-paired
+		{9, "rock_big_1", 9000.0f, 9000.0f, true},
+	};
+	DecalPairQuery q;
+	q.x = 7276.4f;
+	q.z = 218.2f;
+	q.width = 60.0f;
+	q.length = 60.0f;
+	KT1_CHECK_EQ(PairFeature(q, features), -1);     // no pair field and no pair_radius: nothing (the old behaviour)
+	q.radius = 48.0f;
+	KT1_CHECK_EQ(PairFeature(q, features), 4);     // the nearest reclaimable centre on the decal
+	q.pairGiven = true;
+	q.pairName = "rock_small_1";
+	q.pairX = 7290.0f;
+	q.pairZ = 230.0f;
+	KT1_CHECK_EQ(PairFeature(q, features), 2);     // a named pair takes the nearest of that name to its spot
+	q.pairName = "rock_gone";
+	KT1_CHECK_EQ(PairFeature(q, features), -1);
+	q.pairGiven = false;
+	q.width = 0.5f;
+	q.length = 0.5f;
+	q.x = 7000.0f;
+	KT1_CHECK_EQ(PairFeature(q, features), -1);     // a centre off the decal does not pair
+	KT1_CHECK(OverDecal({0.0f, 0.0f, 10.0f, 2.0f, 1.5707963f}, 1.0f, 9.0f));     // turned a quarter: long along z
+	KT1_CHECK(!OverDecal({0.0f, 0.0f, 10.0f, 2.0f, 1.5707963f}, 9.0f, 1.0f));
+	// removal: a pair whose feature is gone removes its decal once, and only that decal
+	DressingState s;
+	DecalOutput out;
+	DecalRequest r;
+	r.cutoff = 1000.0f;
+	const uint32_t h1 = AddCutDecal(s, r, out, "kt1-ai-decals");
+	const uint32_t h2 = AddCutDecal(s, r, out, "kt1-ai-decals");
+	std::vector<DecalPair> pairs = {{4, 7276.0f, 218.0f, h1, 11}, {2, 7290.0f, 230.0f, h2, 12}};
+	pairAlive = {4, 2};
+	out.requests.clear();
+	KT1_CHECK(DropUnpaired(s, pairs, &StillAlive, nullptr, out).empty() && out.requests.empty());
+	pairAlive = {2};     // rock 4 reclaimed
+	const std::vector<uint32_t> gone = DropUnpaired(s, pairs, &StillAlive, nullptr, out);
+	KT1_CHECK(gone.size() == 1 && gone[0] == 11u && pairs.size() == 1 && pairs[0].handle == h2);
+	KT1_CHECK(out.requests.size() == 1 && out.requests[0].op == DecalOp::Remove && out.requests[0].handle == h1);
+	KT1_CHECK(!CutDecalDrawn(s, h1).has_value() && CutDecalDrawn(s, h2).has_value());
+	KT1_CHECK(s.groups["kt1-ai-decals"].size() == 1);
+	KT1_CHECK(DropUnpaired(s, pairs, &StillAlive, nullptr, out).empty() && out.requests.size() == 1);
+	KT1_CHECK(!RemoveCutDecal(s, h1, out));     // removed already
+	// a hidden decal's removal keeps the hidden prefix right
+	ApplyZoom(s, 2000.0f, 0.9f, out);
+	KT1_CHECK_EQ(s.hidden, 1);
+	KT1_CHECK(RemoveCutDecal(s, h2, out) && s.hidden == 0 && s.cuts.empty());
+}
+
+KT1_CASE("DEC-MAP-DIAG", "the dev diagnostic gives one line per texture laid, then the missing ones") {
+	DressingState s;
+	s.byTexture["mainscar_94"] = 19;
+	s.byTexture["mainscar_100"] = 80;
+	s.missingTextures["mainscar_999"] = 2;
+	const std::vector<std::string> lines = DecalTallyLines(s);
+	KT1_CHECK_EQ(lines.size(), 3u);
+	KT1_CHECK(lines.size() == 3 && lines[0] == "[KT1DECAL] laid mainscar_100 80" && lines[1] == "[KT1DECAL] laid mainscar_94 19"
+		&& lines[2] == "[KT1DECAL] missing mainscar_999 2");
+	KT1_CHECK(DecalTallyLines(DressingState{}).empty());
 }

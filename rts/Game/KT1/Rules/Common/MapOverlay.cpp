@@ -20,6 +20,8 @@ void Row::Describe(Data::Schema& s) {
 	s.Field("ramp_dark", ramp_dark);
 	s.Field("ramp_light", ramp_light);
 	s.Field("far_texture", far_texture);
+	s.Field("scatter_kinds", scatter_kinds);
+	s.Field("pair_radius", pair_radius);
 }
 
 void Config::Describe(Data::Schema& s) {

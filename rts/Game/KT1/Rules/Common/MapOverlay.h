@@ -52,6 +52,10 @@ struct Decal {
 	float x = 0, z = 0, width = 0, length = 0, rotation = 0, cutoff = 0;
 	float near_cutoff = 0;
 	int fidelity = 1;
+	bool scaled = false;      // follows the player's decal scale (0: not laid; between 0 and 1: thinned by a hash)
+	float alpha = 1;          // its own opacity, times the map decal alpha
+	std::string pair_feature; // the feature def name it stands in for ("*": any feature); "": auto pairing (pair_radius)
+	float pair_x = 0, pair_z = 0;   // where that feature stands
 	void Describe(Data::Schema& s) {
 		s.Field("texture", texture);
 		s.Field("normal", normal);
@@ -65,6 +69,11 @@ struct Decal {
 		s.Field("cutoff", cutoff);
 		s.Field("near_cutoff", near_cutoff);
 		s.Field("fidelity", fidelity);
+		s.Field("scaled", scaled);
+		s.Field("alpha", alpha);
+		s.Field("pair_feature", pair_feature);
+		s.Field("pair_x", pair_x);
+		s.Field("pair_z", pair_z);
 	}
 };
 struct Row {
@@ -77,6 +86,9 @@ struct Row {
 	float ramp_dark[3] = {-1, -1, -1};    // DESIGN: below 0 = the far view keeps its own colours
 	float ramp_light[3] = {-1, -1, -1};   // DESIGN: as above
 	std::string far_texture;
+	std::vector<std::string> scatter_kinds;   // the dressing kinds scattered on the map; empty: every kind
+	// DESIGN: elmos; a decal pairs with a feature within this; 0: its decals without pair_feature pair with nothing
+	float pair_radius = 0;
 	void Describe(Data::Schema& s);
 };
 struct Config {

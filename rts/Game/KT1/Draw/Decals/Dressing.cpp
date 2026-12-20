@@ -114,16 +114,42 @@ size_t PickType(WichmannHill& rng, const DressingConfig& c) {
 	return 0;
 }
 
+using KindMask = std::array<bool, static_cast<size_t>(DressingType::Count)>;
+
+// the kinds a scatter_kinds list keeps; false: no list (every kind, the old path)
+bool KeptKinds(const DressingConfig& c, const std::vector<std::string>* kinds, KindMask& kept) {
+	kept.fill(true);
+	if (kinds == nullptr || kinds->empty()) return false;
+	for (size_t i = 0; i < kept.size(); ++i)
+		kept[i] = i < c.types.size() && std::find(kinds->begin(), kinds->end(), c.types[i].name) != kinds->end();
+	return true;
+}
+
+// PickType over the kept kinds only (a filtered row has weight 0 and is never picked)
+size_t PickKept(WichmannHill& rng, const DressingConfig& c, const KindMask& kept) {
+	float total = 0.0f;
+	size_t last = 0;
+	for (size_t i = 0; i < kept.size(); ++i)
+		if (kept[i]) { total += c.types[i].weight; last = i; }
+	float r = NextUnit(rng) * total;
+	for (size_t i = 0; i < kept.size(); ++i) {
+		if (!kept[i] || c.types[i].weight <= 0.0f) continue;
+		r -= c.types[i].weight;
+		if (r <= 0.0f) return i;
+	}
+	return last;
+}
+
 using KindTextures = std::array<std::array<int, 2>, static_cast<size_t>(DressingType::Count)>;     // DESIGN: two per kind
 
 // 12 textures per biome (6 kinds, 2 each), after the scorch marks. A kind of which the engine knows one texture takes it
 // twice; false: it knows none of a kind's.
-bool TexturesOf(const DressingConfig& c, const DressingIn& in, KindTextures& numbers) {
+bool TexturesOf(const DressingConfig& c, const DressingIn& in, const KindMask& kept, KindTextures& numbers) {
 	for (size_t kind = 0; kind < numbers.size(); ++kind) {
 		const int first = c.first_texture + (in.biome - 1) * c.per_biome + static_cast<int>(kind) * 2 + 1;     // DESIGN
 		std::array<int, 2>& pair = numbers[kind];     // DESIGN
 		pair = {first, first + 1};
-		if (in.known == nullptr) continue;
+		if (in.known == nullptr || !kept[kind]) continue;     // a kind not scattered needs no texture
 		bool has[2] = {};     // DESIGN
 		for (size_t i = 0; i < pair.size(); ++i) {
 			char name[TEXTURE_NAME];
@@ -319,10 +345,14 @@ void PlaceDressing(DressingState& s, const DressingConfig& c, const DressingIn& 
 	const float scale = std::min(c.scale_max, in.scale);
 	s.done = true;
 	if (scale <= 0.0f || in.biome <= 0 || c.types.size() < static_cast<size_t>(DressingType::Count)) return;
-	const int32_t want = DressingCount(c, world, scale);
+	KindMask kept{};
+	const bool filtered = KeptKinds(c, in.kinds, kept);
+	int32_t want = DressingCount(c, world, scale);
+	if (filtered)     // the kept kinds keep their old share of the count
+		want = static_cast<int32_t>(std::floor(static_cast<float>(want) * KindsShare(c, in.kinds) + 0.5f));     // DESIGN: rounded
 	s.wanted = static_cast<uint32_t>(std::max(want, 0));
 	KindTextures textures{};
-	if (!TexturesOf(c, in, textures)) {
+	if (!TexturesOf(c, in, kept, textures)) {
 		s.missing = true;
 		return;
 	}
@@ -332,7 +362,8 @@ void PlaceDressing(DressingState& s, const DressingConfig& c, const DressingIn& 
 	for (int32_t n = 0; n < want; ++n) {
 		bool placed = false;
 		for (int round = 0; round < c.rounds && !placed; ++round) {     // a kind without a spot is replaced by a new pick
-			const size_t kind = std::min(PickType(rng, c), static_cast<size_t>(DressingType::Count) - 1);
+			const size_t kind = std::min(filtered ? PickKept(rng, c, kept) : PickType(rng, c),
+				static_cast<size_t>(DressingType::Count) - 1);
 			for (int tried = 0; tried < c.tries; ++tried) {
 				Spot spot;
 				spot.x = Between(rng, c.margin, world.mapSizeX - c.margin);
@@ -374,8 +405,9 @@ void ApplyZoom(DressingState& s, float zoomElmos, float alpha, DecalOutput& out,
 			DecalRequest r;
 			r.op = DecalOp::Alpha;
 			r.kind = MarkKind::Dressing;
-			r.handle = s.cuts[static_cast<size_t>(i)].handle;
-			r.alpha = a;
+			const CutDecal& cut = s.cuts[static_cast<size_t>(i)];
+			r.handle = cut.handle;
+			r.alpha = (a > 0.0f && cut.alpha >= 0.0f) ? cut.alpha : a;     // a map decal shows again at its own alpha
 			out.requests.push_back(r);
 		}
 	};
@@ -384,7 +416,8 @@ void ApplyZoom(DressingState& s, float zoomElmos, float alpha, DecalOutput& out,
 	s.hidden = hidden;
 }
 
-uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& out, const std::string& group) {
+uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& out, const std::string& group,
+	float ownAlpha) {
 	DecalRequest r = create;
 	r.op = DecalOp::Create;
 	r.kind = MarkKind::Dressing;
@@ -398,7 +431,7 @@ uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& 
 		return r.handle;
 	}
 	out.requests.push_back(r);
-	const CutDecal cut{r.cutoff, r.handle};
+	const CutDecal cut{r.cutoff, r.handle, ownAlpha};
 	const auto at = std::upper_bound(s.cuts.begin(), s.cuts.end(), cut, [](const CutDecal& a, const CutDecal& b) {
 		return a.cutoff != b.cutoff ? a.cutoff < b.cutoff : a.handle < b.handle;
 	});
@@ -421,6 +454,112 @@ std::optional<bool> CutDecalDrawn(const DressingState& s, uint32_t handle) {
 	for (size_t i = 0; i < s.cuts.size(); ++i)
 		if (s.cuts[i].handle == handle) return static_cast<int32_t>(i) >= s.hidden;
 	return std::nullopt;
+}
+
+bool RemoveCutDecal(DressingState& s, uint32_t handle, DecalOutput& out) {
+	bool found = false;
+	for (size_t i = 0; i < s.cuts.size(); ++i) {
+		if (s.cuts[i].handle != handle) continue;
+		if (static_cast<int32_t>(i) < s.hidden) --s.hidden;     // the hidden prefix keeps its other members
+		s.cuts.erase(s.cuts.begin() + static_cast<std::ptrdiff_t>(i));
+		found = true;
+		break;
+	}
+	const auto near = std::find_if(s.nearCuts.begin(), s.nearCuts.end(), [&](const NearDecal& n) { return n.handle == handle; });
+	if (near != s.nearCuts.end()) {
+		s.nearCuts.erase(near);
+		found = true;
+	}
+	for (auto& entry : s.groups) std::erase(entry.second, handle);
+	if (!found) return false;
+	DecalRequest r;
+	r.op = DecalOp::Remove;
+	r.kind = MarkKind::Dressing;
+	r.handle = handle;
+	out.requests.push_back(r);
+	return true;
+}
+
+float MapDecalShare(uint32_t index) {
+	uint32_t h = index * 2654435761u + 0x9E3779B9u;     // DESIGN: Knuth's multiplier, then a 32-bit finaliser
+	h ^= h >> 16;
+	h *= 0x85EBCA6Bu;
+	h ^= h >> 13;
+	h *= 0xC2B2AE35u;
+	h ^= h >> 16;
+	return static_cast<float>(h >> 8) / 16777216.0f;     // DESIGN: 24 bits, exact in a float, so below 1
+}
+
+bool MapDecalKept(uint32_t index, float scale, bool scaled) {
+	if (!scaled) return true;
+	if (scale <= 0.0f) return false;
+	if (scale >= 1.0f) return true;
+	return MapDecalShare(index) < scale;
+}
+
+float KindsShare(const DressingConfig& c, const std::vector<std::string>* kinds) {
+	if (kinds == nullptr || kinds->empty()) return 1.0f;
+	float all = 0.0f, kept = 0.0f;
+	for (const DressingTypeRow& t : c.types) {
+		all += t.weight;
+		if (std::find(kinds->begin(), kinds->end(), t.name) != kinds->end()) kept += t.weight;
+	}
+	return all > 0.0f ? kept / all : 0.0f;
+}
+
+bool OverDecal(const DecalPairQuery& q, float x, float z) {
+	const float dx = x - q.x, dz = z - q.z;
+	const float ca = std::cos(q.rotation), sa = std::sin(q.rotation);
+	const float lx = dx * ca + dz * sa, lz = -dx * sa + dz * ca;     // into the decal's own axes
+	return std::fabs(lx) <= q.width && std::fabs(lz) <= q.length;
+}
+
+int32_t PairFeature(const DecalPairQuery& q, const std::vector<FeatureSpot>& features) {
+	if (!q.pairGiven && q.radius <= 0.0f) return -1;
+	const float cx = q.pairGiven ? q.pairX : q.x, cz = q.pairGiven ? q.pairZ : q.z;
+	int32_t best = -1;
+	float bestD = 0.0f;
+	for (const FeatureSpot& f : features) {
+		if (q.pairGiven) {
+			if (!q.pairName.empty() && f.name != q.pairName) continue;
+		} else if (!f.reclaimable || !OverDecal(q, f.x, f.z)) {
+			continue;
+		}
+		const float d = (f.x - cx) * (f.x - cx) + (f.z - cz) * (f.z - cz);
+		if (d > q.radius * q.radius) continue;
+		if (best < 0 || d < bestD || (d == bestD && f.id < best)) {
+			best = f.id;
+			bestD = d;
+		}
+	}
+	return best;
+}
+
+std::vector<uint32_t> DropUnpaired(DressingState& s, std::vector<DecalPair>& pairs,
+	bool (*stillThere)(void* ctx, int32_t feature, float x, float z), void* ctx, DecalOutput& out) {
+	std::vector<uint32_t> gone;
+	if (stillThere == nullptr) return gone;
+	std::erase_if(pairs, [&](const DecalPair& p) {
+		if (stillThere(ctx, p.feature, p.x, p.z)) return false;
+		RemoveCutDecal(s, p.handle, out);
+		gone.push_back(p.index);
+		return true;
+	});
+	return gone;
+}
+
+std::vector<std::string> DecalTallyLines(const DressingState& s) {
+	std::vector<std::string> lines;
+	char line[TEXTURE_NAME + 48];     // DESIGN: the prefix, the word and a count
+	for (const auto& [texture, count] : s.byTexture) {
+		std::snprintf(line, sizeof(line), "[KT1DECAL] laid %s %u", texture.c_str(), count);
+		lines.emplace_back(line);
+	}
+	for (const auto& [texture, count] : s.missingTextures) {
+		std::snprintf(line, sizeof(line), "[KT1DECAL] missing %s %u", texture.c_str(), count);
+		lines.emplace_back(line);
+	}
+	return lines;
 }
 
 } // namespace KT1::FxDecals

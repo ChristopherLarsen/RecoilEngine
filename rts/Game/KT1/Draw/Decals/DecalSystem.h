@@ -75,6 +75,9 @@ bool InView(float x, float y, float z, float radius);
 bool ConfigNumber(const std::string& key, float& value);   // false: unset or not a number
 bool ModNumber(const std::string& key, float& value);
 bool AllIconsTold();                                // the icon drawer's answer, engine config KT1AllIcons
+std::vector<FeatureSpot> Features();                // every live feature: id, def name, position, reclaimable
+bool FeatureAt(int32_t feature, float x, float z);  // that feature still lives where it stood
+bool DecalDiagOn();                                 // the dev decal diagnostic: config KT1DecalDiag or mod option dev_mode
 }
 
 class System final : public Rule, public DrawSystem {
@@ -166,6 +169,8 @@ private:
 	double nextZoomMs = 0.0;
 	int32_t lastStep = -1;
 	std::vector<std::string> availableTextures;
+	std::vector<DecalPair> mapPairs;                // map decals standing in for a feature, until it goes
+	std::vector<uint32_t> goneMapDecals;            // row indices of map decals whose feature went (kept over re-lays)
 	bool prepared = false, decalsOn = true, warned = false;
 };
 

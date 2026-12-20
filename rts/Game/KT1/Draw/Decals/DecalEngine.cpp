@@ -22,6 +22,9 @@
 #include "Rendering/Env/IGroundDecalDrawer.h"
 #include "Sim/Misc/LosHandler.h"     // KT1 lint: allow draw-sim-include 20-008: scorch marks wait for sight
 #include "Sim/Misc/TeamHandler.h"    // KT1 lint: allow draw-sim-include validate the local viewing army
+#include "Sim/Features/Feature.h"     // KT1 lint: allow draw-sim-include paired map decals read feature life (read only)
+#include "Sim/Features/FeatureDef.h"  // KT1 lint: allow draw-sim-include as above
+#include "Sim/Features/FeatureHandler.h"     // KT1 lint: allow draw-sim-include as above
 #include "Sim/Units/UnitHandler.h"     // KT1 lint: allow draw-sim-include the tread switch takes the unit itself
 #include "System/Config/ConfigHandler.h"
 #include "System/FileSystem/VFSHandler.h"
@@ -230,6 +233,33 @@ bool ConfigNumber(const std::string& key, float& value) {
 bool AllIconsTold() {
 	float told = 0.0f;
 	return ConfigNumber("KT1AllIcons", told) && told != 0.0f;
+}
+
+std::vector<FeatureSpot> Features() {
+	std::vector<int> ids(featureHandler.GetActiveFeatureIDs().begin(), featureHandler.GetActiveFeatureIDs().end());
+	std::sort(ids.begin(), ids.end());     // a set's order is not fixed: ties go by id
+	std::vector<FeatureSpot> spots;
+	spots.reserve(ids.size());
+	for (const int id : ids) {
+		const CFeature* f = featureHandler.GetFeature(static_cast<unsigned>(id));
+		if (f == nullptr || f->def == nullptr) continue;
+		spots.push_back({id, f->def->name, f->pos.x, f->pos.z, f->def->reclaimable});
+	}
+	return spots;
+}
+
+bool FeatureAt(int32_t feature, float x, float z) {
+	if (feature < 0) return false;
+	const CFeature* f = featureHandler.GetFeature(static_cast<unsigned>(feature));
+	// DESIGN: an id taken again by a new feature elsewhere is not the old one (1 elmo)
+	return f != nullptr && std::fabs(f->pos.x - x) <= 1.0f && std::fabs(f->pos.z - z) <= 1.0f;
+}
+
+bool DecalDiagOn() {
+	float value = 0.0f;
+	if (ConfigNumber("KT1DecalDiag", value) && value != 0.0f) return true;
+	value = 0.0f;
+	return ModNumber("dev_mode", value) && value != 0.0f;
 }
 
 bool ModNumber(const std::string& key, float& value) {

@@ -101,6 +101,7 @@ void System::Kill() {
 	events.clear();
 	unseen.clear();
 	unseenDeaths.clear();
+	mapPairs.clear();     // goneMapDecals stays: a re-lay leaves out the decals whose features went
 	prepared = false;
 	lastStep = -1;
 	fadeFar = -1.0f;
@@ -162,9 +163,14 @@ void System::PublishTreadCuts() {
 }
 
 constexpr float NEVER_CUT = 1.0e9f;     // DESIGN (2026-12-11): a zoom distance no camera reaches
+constexpr float PAIR_REACH = 32.0f;     // DESIGN: elmos from a named pair spot, when the row gives no pair_radius
+
+static bool FeatureThere(void*, int32_t feature, float x, float z) { return Engine::FeatureAt(feature, x, z); }
 
 void System::PlaceTerrain() {
 	Engine::DropRestoredTerrain();
+	mapPairs.clear();
+	const MapOverlay::Row& row = MapOverlay::Current();
 	DressingIn in;
 	in.mapNameLength = static_cast<int32_t>(gameSetup != nullptr ? gameSetup->mapName.size() : 0);
 	in.biome = BiomeNumber(biome);     // a map without a biome file counts as the first, as the gadget does
@@ -178,6 +184,7 @@ void System::PlaceTerrain() {
 	in.scale = scale;
 	const std::vector<std::string> known = Engine::KnownTextures();
 	in.known = &known;
+	in.kinds = &row.scatter_kinds;     // empty: every kind, as before
 	in.alpha = config.dressing.alpha;
 	Engine::MapNumber("decalAlpha", in.alpha);     // the map's own, under the dev option's
 	Engine::ModNumber("terlook_decalalpha", in.alpha);
@@ -189,7 +196,11 @@ void System::PlaceTerrain() {
 	PlaceDressing(dressing, laid, in, world, out);
 	// 05-004: the decals the map's author placed (data/kt1/map_terrain.json), over the scattered ones
 	{
-		const std::vector<MapOverlay::Decal>& mapDecals = MapOverlay::Current().decals;
+		const std::vector<MapOverlay::Decal>& mapDecals = row.decals;
+		std::vector<FeatureSpot> features;
+		bool pairing = row.pair_radius > 0.0f;
+		for (const MapOverlay::Decal& d : mapDecals) pairing = pairing || !d.pair_feature.empty();
+		if (pairing) features = Engine::Features();     // read only when the row pairs anything
 		struct Layer { const MapOverlay::Decal* decal; TerrainDecalType type; };
 		std::vector<Layer> layers;
 		std::vector<float> areas;
@@ -217,6 +228,28 @@ void System::PlaceTerrain() {
 		for (const auto& [decal, type] : layers) {
 			const MapOverlay::Decal& d = *decal;
 			if (d.fidelity != 0 && (2.0f * d.width) * (2.0f * d.length) < thresholds[static_cast<size_t>(fidelityIndex)]) continue;
+			const uint32_t index = static_cast<uint32_t>(decal - mapDecals.data());     // its place in the row
+			if (!MapDecalKept(index, in.scale, d.scaled)) continue;     // the player's decal scale, as the dressing
+			if (std::find(goneMapDecals.begin(), goneMapDecals.end(), index) != goneMapDecals.end()) continue;
+			int32_t paired = -1;
+			if (pairing) {
+				DecalPairQuery q;
+				q.x = d.x;
+				q.z = d.z;
+				q.width = d.width;
+				q.length = d.length;
+				q.rotation = d.rotation;
+				q.pairGiven = !d.pair_feature.empty();
+				q.pairName = d.pair_feature == "*" ? std::string() : d.pair_feature;
+				q.pairX = d.pair_x;
+				q.pairZ = d.pair_z;
+				q.radius = row.pair_radius > 0.0f ? row.pair_radius : (q.pairGiven ? PAIR_REACH : 0.0f);
+				paired = PairFeature(q, features);
+				if (q.pairGiven && paired < 0) {     // its stand-in feature is already gone: so is the decal
+					goneMapDecals.push_back(index);
+					continue;
+				}
+			}
 			DecalRequest r;
 			std::snprintf(r.texture, sizeof(r.texture), "%s", d.texture.c_str());
 			r.mapDressing = true;
@@ -235,17 +268,27 @@ void System::PlaceTerrain() {
 			r.halfX = d.width;
 			r.halfZ = d.length;
 			r.rotation = d.rotation;
-			r.alpha = in.alpha;
+			r.alpha = in.alpha * d.alpha;     // alpha 1 (absent): the map alpha alone
 			const float cutoff = d.cutoff > 0.0f ? d.cutoff
 				: TerrainCutoffLOD(type, TerrainDiagonal(d.width, d.length, d.rotation), 0.0f, laid);
 			r.cutoff = cutoff > 0.0f ? cutoff : NEVER_CUT;
 			r.nearCutoff = d.near_cutoff;
-			AddCutDecal(dressing, r, out, d.group);
+			const uint32_t handle = AddCutDecal(dressing, r, out, d.group, d.alpha != 1.0f ? r.alpha : -1.0f);
+			if (std::find(known.begin(), known.end(), d.texture) != known.end()) ++dressing.byTexture[d.texture];
+			else ++dressing.missingTextures[d.texture];
+			if (paired >= 0) {
+				const auto at = std::find_if(features.begin(), features.end(), [&](const FeatureSpot& f) { return f.id == paired; });
+				mapPairs.push_back({paired, at->x, at->z, handle, index});
+			}
 		}
 	}
 	if (dressing.missing) LOG_L(L_WARNING, "[KT1] FxDecals: a decal kind has no texture: terrain decals are off");
 	LOG("[KT1] FxDecals: terrain decals %u of %u on %s (scale %.2f)", dressing.created, dressing.wanted,
 		biome.empty() ? BIOMES[0] : biome.c_str(), in.scale);
+	if (Engine::DecalDiagOn()) {     // dev only: which map decal textures were laid
+		for (const std::string& line : DecalTallyLines(dressing)) LOG("%s", line.c_str());
+		LOG("[KT1DECAL] paired %u", static_cast<unsigned>(mapPairs.size()));
+	}
 }
 
 void System::ReadTextures() {
@@ -307,6 +350,7 @@ void System::ReadOptions(float now) {
 		ForgetMarks(tracks);
 		ClearScorch(scorch, out);
 		dressing = {};
+		mapPairs.clear();
 		nextZoomMs = 0.0;
 		if (on) {
 			ReadTextures();
@@ -386,6 +430,10 @@ void System::Genesis(const DrawContext& ctx) {
 		scorch.span = step - from + 1;
 		const float now = Now(step);
 		ReadOptions(now);
+		if (!mapPairs.empty()) {     // a reclaimed or destroyed stand-in feature takes its painted decal with it
+			const std::vector<uint32_t> gone = DropUnpaired(dressing, mapPairs, &FeatureThere, nullptr, out);
+			goneMapDecals.insert(goneMapDecals.end(), gone.begin(), gone.end());
+		}
 		MarkWorld world = World();
 		// 20-008: a mark shows only where the viewer can see; the rest wait until the spot comes into sight
 		for (const Core::Fx::Scorch& e : events)
