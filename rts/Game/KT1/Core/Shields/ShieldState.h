@@ -204,6 +204,10 @@ bool SetTier(ShieldState& state, Shield& s, bool tierOn);
 // the tier def slot made from the base def at baseId: kind, radius, height, absorb and the rest kept, the given values replaced
 int32_t AddTier(ShieldState& state, int32_t baseId, const std::string& gate, float max, float regen, float regenDelay,
 	float recharge, float drainRecharge, float upkeep, float radius);
+// deputy-enhancements: the same with the tier's own kind and centre height (UEL0301 ShieldGeneratorField: the personal shield
+// becomes a bubble); every shield rule reads the kind of the def the shield is on, so a tier switch switches the kind
+int32_t AddTier(ShieldState& state, int32_t baseId, const std::string& gate, float max, float regen, float regenDelay,
+	float recharge, float drainRecharge, float upkeep, float radius, Kind kind, float height);
 
 // one step of a shield's state (CMB-009 R2, R4, R6, R7, R8, R10), from GameFrame's walk
 struct StepInputs {

@@ -8,7 +8,7 @@
 // Config:     gamedata/kt1/shields.lua
 // Needs:      Economy on (the upkeep is a share consumer, ECO-003 v6)
 // Unit data:  customParams shd_kind, shd_max_health, shd_radius (map units), shd_center_height, shd_decay_time,
-//             shd_regen_rate, shd_regen_delay, shd_recharge_time, shd_drain_recharge_time, shd_upkeep_energy, shd_absorb, shd_tier_* (a second tier an installed upgrade switches to)
+//             shd_regen_rate, shd_regen_delay, shd_recharge_time, shd_drain_recharge_time, shd_upkeep_energy, shd_absorb, shd_tier_* (a second tier an installed upgrade switches to; shd_tier_kind, shd_tier_center_height)
 //             ("type:mult,..."), shd_spill, cmb_armour_class / armour_profile; per weapon damages[0], damage_type, the area
 //             of effect, customParams artillery, BeamLaser
 // Phases:     none: the gadget's call-ins drive it
@@ -251,11 +251,14 @@ private:
 			const auto& cp = ud->customParams;
 			const std::string* gate = Param(cp, "shd_tier_gate");
 			if (gate == nullptr || gate->empty()) continue;
-			const SH::ShieldDef& b = state.defs[id];
+			const SH::ShieldDef b = state.defs[id];   // a copy: AddTier grows state.defs
+			const std::string* kind = Param(cp, "shd_tier_kind");   // deputy-enhancements: a tier of another kind (personal to bubble)
 			SH::AddTier(state, id, *gate, ParamNumber(cp, "shd_tier_max_health", b.max), ParamNumber(cp, "shd_tier_regen_rate", b.regen),
 				ParamNumber(cp, "shd_tier_regen_delay", b.regenDelay), ParamNumber(cp, "shd_tier_recharge_time", b.recharge),
 				ParamNumber(cp, "shd_tier_drain_recharge_time", b.drainRecharge), ParamNumber(cp, "shd_tier_upkeep_energy", b.upkeep),
-				ParamNumber(cp, "shd_tier_radius", b.radius / elmosPerMu) * elmosPerMu);
+				ParamNumber(cp, "shd_tier_radius", b.radius / elmosPerMu) * elmosPerMu,
+				kind != nullptr && !kind->empty() ? SH::KindOf(*kind) : b.kind,
+				ParamNumber(cp, "shd_tier_center_height", b.height / elmosPerMu) * elmosPerMu);
 		}
 		const int nw = static_cast<int>(weaponDefHandler->NumWeaponDefs());
 		book.shots.assign(nw + 1, SH::ShotDef{});

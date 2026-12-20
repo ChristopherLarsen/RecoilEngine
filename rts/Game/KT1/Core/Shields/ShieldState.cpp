@@ -124,6 +124,14 @@ int32_t AddTier(ShieldState& state, int32_t baseId, const std::string& gate, flo
 	return id;
 }
 
+int32_t AddTier(ShieldState& state, int32_t baseId, const std::string& gate, float max, float regen, float regenDelay,
+	float recharge, float drainRecharge, float upkeep, float radius, Kind kind, float height) {
+	const int32_t id = AddTier(state, baseId, gate, max, regen, regenDelay, recharge, drainRecharge, upkeep, radius);
+	state.defs[id].kind = kind;
+	state.defs[id].height = height;
+	return id;
+}
+
 void ShieldState::Log(NoteKind kind, const Shield& s, int32_t step) {
 	Note n;
 	n.kind = kind;
