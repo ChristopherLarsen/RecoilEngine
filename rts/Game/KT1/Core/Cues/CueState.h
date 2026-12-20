@@ -54,6 +54,9 @@ struct CueUnitKind {
 	bool fuelled = false;            // it has a fuel capacity
 	bool builder = false;            // a builder with a build speed
 	bool active = false;             // DESIGN (port 23-001): the def gives it an entity (ActiveLoop) loop
+	bool air = false;                // it flies: take-off, landing and landed cues
+	bool opens = false;              // its def opts in (customParams snd_open): open and close with its weapons
+	float stride = 0.0f;             // elmos between footfalls (customParams snd_stride); 0: no footfalls
 };
 
 struct FuelFacts {
@@ -85,6 +88,20 @@ constexpr uint8_t LANE_ALL = LANE_ACTIVE | LANE_BUILD | LANE_CAPTURE | LANE_RECL
 enum class Lane : uint8_t { None = 0, Active = 1, Build = 2, Capture = 3, Reclaim = 4, Enhance = 5, Teleport = 6, Beam = 7 };
 enum class BarrelCue : uint8_t { None, Start, Stop };
 enum class ChargeCue : uint8_t { None, Start };
+// the air unit's vertical motion, as the original's motion events (Bottom on the ground, Up climbing, Top flying, Down landing)
+enum class AirMotion : int8_t { Bottom = 0, Up = 1, Top = 2, Down = 3 };
+enum class AirCue : uint8_t { None, TakeOff, Landing, Landed };
+enum class OpenCue : uint8_t { None, Open, Close };
+enum class FootCue : uint8_t { None, Left, Right };
+enum class WaterCross : uint8_t { None, Enter, Exit };
+
+// what a unit's death sounds over beside its own death cue
+struct DeathFacts {
+	bool air = false;                // a flying unit
+	bool hover = false;              // a hover move class
+	bool overWater = false;          // the sea floor is below the water line where it died
+	bool captured = false;           // destroyed by a capture: no death sound
+};
 
 constexpr int8_t SHIELD_UNSEEN = -2;   // DESIGN: no state seen of this shield yet
 
@@ -105,6 +122,13 @@ struct CueState {
 	Column<uint8_t> barrelOn;        // the aim controller is tracking a target
 	Column<uint8_t> chargeOn;        // this charge episode has raised its cue
 	Column<float> chargeProgress;    // the last charge progress seen
+	// DESIGN: the unit-sound episodes below are not saved: after a load the first look is silent, as at a unit's birth
+	Column<uint8_t> air, opens;      // kind flags
+	Column<float> stride;
+	Column<int8_t> airMotion;        // -1 not seen, else AirMotion
+	Column<uint8_t> opened;          // open with its weapons
+	Column<float> footDistance;      // elmos walked since the last footfall
+	Column<uint8_t> footRight;       // the next footfall is the right foot
 
 	std::vector<int32_t> beamStep;           // by weapon def: step of its last admitted beam impact
 	std::vector<uint8_t> beamOn;             // by weapon def: its beam loop is on
@@ -145,6 +169,21 @@ bool LaneStep(CueState& state, int32_t id, uint8_t lane, bool on);
 uint8_t TopLane(uint8_t bits);
 BarrelCue BarrelStep(CueState& state, int32_t id, bool tracking);  // start and stop of the barrel tracking sound
 ChargeCue ChargeStep(CueState& state, int32_t id, float progress); // once per charge episode: first progress over 0 after a reset
+// the original's motion-event sounds: climbing from the ground takes off, starting down lands, reaching the ground has
+// landed; the first motion seen is silent
+AirCue AirStep(CueState& state, int32_t id, AirMotion motion);
+// a unit that opts in opens when one of its weapons takes a target and closes when none has one
+OpenCue OpenStep(CueState& state, int32_t id, bool open);
+// walked elmos since the last look: one footfall per stride, left foot first, alternating; none when stopped
+FootCue FootStep(CueState& state, int32_t id, float walked);
+// a projectile's water line: under starts -1 (not seen); the first look is silent
+WaterCross WaterStep(int8_t& under, bool nowUnder);
+// the extra cue a death raises over water (air_water_impact, death_water), else empty
+std::string_view DeathWaterCue(const DeathFacts& facts);
+// the one-shot a work lane's change raises (reclaim_start/stop, capture_stop, build_stop), else empty
+std::string_view LaneChangeCue(uint8_t laneBit, bool on);
+// the capture target's own cue from the capture rule (being_captured_start, _stop, _fail), else empty
+std::string_view TargetCaptureCue(CaptureCue cue, float progress);
 // the variant of a shot fired underwater by a weapon that opts in: the base with the water suffix, else the base
 std::string WaterVariant(std::string_view base, bool underwater, bool optIn);
 uint8_t FuelStep(CueState& state, const CueParams& params, int32_t id, const FuelFacts& facts);   // FUEL_ bits
