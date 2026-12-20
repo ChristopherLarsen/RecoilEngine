@@ -55,12 +55,17 @@ struct UnitNow {                          // a unit as it is now (Spring.GetUnit
 };
 struct PlantNow { Vec3 pos; float rotX = 0.0f, rotZ = 0.0f, radius = 0.0f, dist = 0.0f; };
 
+constexpr int32_t EXHAUST_IDLE = 1, EXHAUST_CRUISE = 2;
+
 struct World {                            // every pointer may be null: the default of each is beside it
 	void* ctx = nullptr;
 	bool (*admit)(void* ctx, Core::Fx::Priority priority) = nullptr;                     // every request admitted
 	bool (*unit)(void* ctx, int32_t unit, UnitNow& out) = nullptr;                       // unknown: the stored place
 	bool (*muzzle)(void* ctx, int32_t unit, int32_t weapon, Vec3& out) = nullptr;        // the stored muzzle
 	bool (*bone)(void* ctx, int32_t unit, int32_t pick, Vec3& out) = nullptr;            // a spot about the body
+	// the exhaust bones the def lists (customParams fx_exhaust_bones): returns how many; with 0 <= index < count fills `out` and
+	// `flags` (EXHAUST_IDLE, EXHAUST_CRUISE: when the original beams from that bone); null or 0: none listed
+	int32_t (*exhaust)(void* ctx, int32_t unit, int32_t index, Vec3& out, int32_t& flags) = nullptr;
 	Core::Fx::Tier (*weaponTier)(void* ctx, int32_t unit, int32_t weapon) = nullptr;     // S
 	bool (*seen)(void* ctx, const Vec3& at) = nullptr;                                   // only with a full view
 	float (*ground)(void* ctx, float x, float z) = nullptr;                              // 0
