@@ -866,3 +866,9 @@ KT1_CASE("INPUT-FORM-ATTACK", "cmd-form-attack-unit: a group's right-press on an
 	const auto click = PlanFormAttack(false, false), clickShift = PlanFormAttack(false, true);
 	KT1_CHECK(!click.fight && !click.attackShift && !clickShift.fight && clickShift.attackShift);
 }
+
+KT1_CASE("INPUT-DS52-MINIMAP-ALT-FIGHT", "DS-000052: Alt on an overview-map ground click or drag is attack-move, as the main view") {
+	constexpr int MOVE = 10, FIGHT = 16;
+	KT1_CHECK_EQ(GroundMoveCommand(true, MOVE, FIGHT), FIGHT);
+	KT1_CHECK_EQ(GroundMoveCommand(false, MOVE, FIGHT), MOVE);
+}

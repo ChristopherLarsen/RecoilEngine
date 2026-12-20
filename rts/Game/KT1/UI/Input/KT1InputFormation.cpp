@@ -358,9 +358,11 @@ private:
 		constexpr int OPTIONS = 3, RELEASE = 4, UNITS = 7;  // DESIGN: argument places
 		const I::Point p{ArgNumber(0), ArgNumber(1), ArgNumber(2)};             // DESIGN: argument places
 		const I::Point to{ArgNumber(RELEASE), ArgNumber(RELEASE + 1), ArgNumber(RELEASE + 2)};
-		const bool shift = (static_cast<int>(ArgNumber(OPTIONS)) & Input::SHIFT) != 0;
+		const int options = static_cast<int>(ArgNumber(OPTIONS));
+		const bool shift = (options & Input::SHIFT) != 0;
+		const int cmd = I::GroundMoveCommand((options & Input::ALT) != 0, Input::MOVE, Input::FIGHT);   // DS-000052
 		// 03-033/03-040: a drag on the overview map is the main view's drag (press-to-release facing, travel)
-		Give(Decide(Listed(UNITS), p, to, Input::MOVE, true), p, shift);
+		Give(Decide(Listed(UNITS), p, to, cmd, true), p, shift);
 	}
 
 	void FightAt() {                       // the Attack order's ground click for a group: (x, y, z, options, units...)
