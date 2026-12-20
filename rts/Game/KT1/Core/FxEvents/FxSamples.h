@@ -60,6 +60,8 @@ struct WeaponFx {
 	// reach 0: none). They stack, as the original's weapon shakes do.
 	float hitShakeReachMu = 0.0f, hitShakeMax = 0.0f, hitShakeMin = 0.0f, hitShakeTimeS = 0.0f;
 	float fireShakeReachMu = 0.0f, fireShakeMax = 0.0f, fireShakeMin = 0.0f, fireShakeTimeS = 0.0f;
+	float width = 0.0f;                       // fx_width: the shot ribbon's own start width, elmos (the original's
+	                                          // per-weapon Thickness); 0: the recipe's class and tier width
 };
 
 namespace UnitDefFlag {

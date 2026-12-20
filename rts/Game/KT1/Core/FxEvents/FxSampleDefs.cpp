@@ -275,6 +275,7 @@ WeaponFx FxDefsPlan::SampleWeapon(const FxWeaponFacts& weapon) const {
 	out.fireShakeMax = NumberOr(Value(p, "kt1_fire_shake_max"), 0.0f);
 	out.fireShakeMin = NumberOr(Value(p, "kt1_fire_shake_min"), 0.0f);
 	out.fireShakeTimeS = NumberOr(Value(p, "kt1_fire_shake_time"), 0.0f);
+	out.width = std::max(0.0f, Number(Find(p, "fx_width")).value_or(0.0f));
 	return out;
 }
 

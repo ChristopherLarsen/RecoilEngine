@@ -79,6 +79,7 @@ template<class F> void ForEachColumn(ShotTracks& t, F f) {
 	f(t.weaponDef); f(t.owner); f(t.recipe); f(t.flags); f(t.pos); f(t.vel);
 	f(t.drawFrom); f(t.drawTo); f(t.prim); f(t.orient); f(t.history); f(t.prevPos); f(t.prevTime); f(t.u); f(t.phase);
 	f(t.checkAt); f(t.depth); f(t.d2); f(t.band); f(t.life); f(t.ribbonStep); f(t.path); f(t.wake); f(t.wakeTime); f(t.wakeU);
+	f(t.width);
 }
 
 // ShotTrack.cpp
