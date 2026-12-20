@@ -113,8 +113,25 @@ inline const char* ShotCursor(const ShotValues* s, std::optional<float> energy, 
 	return amount >= health ? "SpShotKill" : "SpShotNokill";
 }
 
+// PARITY (audit-order-cursors): the order the engine would give on a right-click over an unarmed hover names the cursor, as in the
+// original's order-to-cursor map: capture, reclaim (unavailable when the camera is high), repair, guard, load and unload. The ids are
+// the engine's: GUARD 25, REPAIR 40, LOAD_UNITS 75, LOAD_ONTO 76, UNLOAD_UNITS 80, RECLAIM 90, CAPTURE 130. Others (move, attack,
+// patrol) are handled elsewhere; empty: no hover cursor.
+inline std::string HoverOrderCursor(int cmd, bool reclaimFar) {
+	switch (cmd) {
+		case 25: return "guard";
+		case 40: return "repair";
+		case 75: case 76: return "load";
+		case 80: return "unload";
+		case 90: return reclaimFar ? "SpReclaimUnavailable" : "Reclaim";
+		case 130: return "capture";
+		default: return {};
+	}
+}
+
 struct CursorFacts {
 	std::string forced;
+	std::string hoverOrder;               // HoverOrderCursor of the default order over an unarmed hover
 	bool ping = false, middle = false, left = false, wpDrag = false, wpHover = false;
 	std::optional<int> active;            // the armed order
 	std::optional<bool> valid;
@@ -145,7 +162,7 @@ inline std::string PickCursor(const CursorFacts& s) {
 	if (s.alt && !s.ctrl && s.altFight) return "Fight";
 	if (s.hover && s.hostile) return "Attack";
 	if (s.reclaim && !s.hover) return s.reclaimFar ? "SpReclaimUnavailable" : "Reclaim";
-	return {};
+	return s.hoverOrder;
 }
 // "attack_ground_red" -> "SpAttackGroundRed"
 inline std::string CursorName(const std::string& kind) {

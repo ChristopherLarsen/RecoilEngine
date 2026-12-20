@@ -256,12 +256,16 @@ private:
 		s.altFight = keys.alt && !keys.ctrl && AltMove(m.x, m.y);
 		s.hover = unit || kind == I::HoverKind::Contact;
 		const bool enemy = s.hover && !M::FullView() && !(unit && Input::Allied(id));
-		const auto smart = keys.shift || enemy || kind == I::HoverKind::Feature ? Input::DefaultCommand() : std::nullopt;
+		const auto smart = keys.shift || s.hover || kind == I::HoverKind::Feature ? Input::DefaultCommand() : std::nullopt;
 		s.queued = keys.shift && smart.value_or(0) > 0;   // UI-GAP-024 R9: an order Shift would queue
 		s.hostile = enemy && smart == Input::ATTACK;
 		if (s.hostile) s.valid = Valid(Input::ATTACK, -1, kind, id);
 		s.reclaim = kind == I::HoverKind::Feature && smart == Input::RECLAIM;
 		if (s.reclaim) s.reclaimFar = ReclaimFar();
+		if (smart && !s.hostile && !s.reclaim) {   // audit-order-cursors: capture, reclaim, repair, guard, transport on hover
+			if (*smart == Input::RECLAIM) s.reclaimFar = ReclaimFar();
+			s.hoverOrder = I::HoverOrderCursor(*smart, s.reclaimFar);
+		}
 	}
 	void Armed(I::CursorFacts& s, int cmd, I::HoverKind kind, int id) {
 		int type = -1;
