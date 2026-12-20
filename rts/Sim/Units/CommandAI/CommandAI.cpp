@@ -1291,11 +1291,14 @@ void CCommandAI::ExecuteRemove(const Command& c)
 				if (value == static_cast<int>(c.GetParam(p))) return true;
 			return false;
 		};
-		// DS-000042: removing a Guard also removes the internal assist work queued ahead of it
+		// DS-000042: removing a Guard, Patrol or Fight also removes the internal work queued ahead of it
 		std::vector<unsigned int> ownedTags;
 		const std::size_t owned = KT1::Core::Orders::OwnedLeadOnRemoval(commandQue, selected,
 			[](const Command& order) { return (order.GetOpts() & INTERNAL_ORDER) != 0; },
-			[](const Command& order) { return order.GetID() == CMD_GUARD; });
+			[](const Command& order) {
+				const int id = order.GetID();
+				return id == CMD_GUARD || id == CMD_PATROL || id == CMD_FIGHT;
+			});
 		for (std::size_t i = 0; i < owned; ++i) ownedTags.push_back(commandQue[i].GetTag());
 		const auto selectedOrOwned = [&](const Command& order) {
 			return selected(order) || std::find(ownedTags.begin(), ownedTags.end(), order.GetTag()) != ownedTags.end();

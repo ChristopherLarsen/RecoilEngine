@@ -672,7 +672,7 @@ KT1_CASE("ORD-DS42-GUARD-REMOVE-CLEARS-ASSIST", "DS-000042: removing a Guard tak
 	KT1_CHECK(OwnedLeadOnRemoval(q, [](int id) { return id == 50; }, internal, guard) == 2);
 	KT1_CHECK(OwnedLeadOnRemoval(q, [](int id) { return id == 60; }, internal, guard) == 0);   // Move removed: assist stays
 	KT1_CHECK(OwnedLeadOnRemoval(q, [](int id) { return id == -1; }, internal, guard) == 0);   // step removed directly
-	std::deque<int> patrol{-1, 70, 60};
+	std::deque<int> patrol{-1, 70, 60};                                                            // Patrol is not a Guard
 	KT1_CHECK(OwnedLeadOnRemoval(patrol, [](int id) { return id == 70; }, internal, guard) == 0);
 	std::deque<int> idle{50, 60};                                                                  // guard only following
 	KT1_CHECK(OwnedLeadOnRemoval(idle, [](int id) { return id == 50; }, internal, guard) == 0);
@@ -800,4 +800,21 @@ KT1_CASE("ORD-DS32-GROUND-ATTACK-TRIES", "DS-000032: a ground attack gives way t
 	KT1_CHECK(!GroundAttackDone(10, false));       // a lone ground attack keeps firing
 	KT1_CHECK_EQ(GroundShots(2, 7u, 7u), 2);       // same front order keeps its count
 	KT1_CHECK_EQ(GroundShots(2, 7u, 8u), 0);       // a new front order starts again
+}
+
+KT1_CASE("ORD-DS42-PATROL-REMOVE-CLEARS-RECLAIM", "DS-000042: removing a Patrol or Fight takes its leading internal reclaim/repair too") {
+	// negative = internal step, 50 = Guard, 60 = Move, 70 = Patrol, 80 = Fight (owners as wired in CommandAI)
+	const auto internal = [](int id) { return id < 0; };
+	const auto owner = [](int id) { return id == 50 || id == 70 || id == 80; };
+	std::deque<int> patrol{-1, 70, 60};
+	KT1_CHECK(OwnedLeadOnRemoval(patrol, [](int id) { return id == 70; }, internal, owner) == 1);
+	KT1_CHECK(OwnedLeadOnRemoval(patrol, [](int id) { return id == 60; }, internal, owner) == 0); // later Move removed: step stays
+	std::deque<int> fight{-1, -2, 80};
+	KT1_CHECK(OwnedLeadOnRemoval(fight, [](int id) { return id == 80; }, internal, owner) == 2);
+	std::deque<int> move{-1, 60, 70};                                                              // step belongs to the Move
+	KT1_CHECK(OwnedLeadOnRemoval(move, [](int id) { return id == 70; }, internal, owner) == 0);
+	const bool head = RemoveQueued(patrol, [](int id) { return id == 70 || id == -1; }, [](int) {});
+	KT1_CHECK(head && patrol == (std::deque<int>{-1, 60}));
+	patrol.pop_front();
+	KT1_CHECK(patrol == std::deque<int>{60});
 }
