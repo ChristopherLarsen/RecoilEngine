@@ -18,14 +18,17 @@
 #include "System/Config/ConfigHandler.h"
 
 CONFIG(bool, KardashevCegCull).defaultValue(true).description("Kardashev: CEG elements with a cullDistance are not made past it (view depth). 0 draws every element (captures). Graphics only.");
+CONFIG(int, KardashevFidelity).defaultValue(1).minimumValue(0).maximumValue(2).description("Kardashev: the Fidelity option (0 low, 1 medium, 2 high); a CEG element with a higher minSetting is not made. Graphics only.");
 CONFIG(float, KardashevCegCullScale).defaultValue(1.0f).minimumValue(0.0f).description("Kardashev: multiplies every CEG cullDistance (detail option, RND-006 R8). 0 = no culling.");
 
 bool CCustomExplosionGenerator::cegCullOn = true;
 float CCustomExplosionGenerator::cegCullScale = 1.0f;
 unsigned int CCustomExplosionGenerator::cegCulled = 0;
+int CCustomExplosionGenerator::cegFidelity = 1;
 void CCustomExplosionGenerator::ReloadCullConfig() {
 	cegCullOn = configHandler->GetBool("KardashevCegCull");
 	cegCullScale = configHandler->GetFloat("KardashevCegCullScale");
+	cegFidelity = configHandler->GetInt("KardashevFidelity");
 }
 #include "Lua/LuaParser.h"
 #include "Map/Ground.h"
@@ -996,6 +999,7 @@ bool CCustomExplosionGenerator::Load(CExplosionGeneratorHandler* handler, const 
 		psi.flags = GetFlagsFromTable(spawnTable);
 		psi.count = std::max(0, spawnTable.GetInt("count", 1));
 		psi.cullDistance = spawnTable.GetFloat("cullDistance", 0.0f); // Kardashev: CEG-ZOOM-CULL-SPEC, RND-006 R8
+		psi.minFidelity = KT1::Core::View::FidelityLevel(spawnTable.GetString("minSetting", "low")); // Kardashev: fidelity-row
 
 		std::string code;
 		spring::unordered_map<string, string> props;
@@ -1150,6 +1154,10 @@ bool CCustomExplosionGenerator::Explosion(
 		if ((psi.flags & flags) == 0)
 			continue;
 
+		if (!KT1::Core::View::EffectAtFidelity(psi.minFidelity, cegFidelity)) {
+			cegCulled += psi.count;
+			continue;
+		}
 		if (!KT1::Core::View::EffectVisible(cullDepth, psi.cullDistance, cullScale)) {
 			cegCulled += psi.count;
 			continue;

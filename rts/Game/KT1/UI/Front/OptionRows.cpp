@@ -194,11 +194,12 @@ void QualityRows(Host& host, std::vector<OptionRow>& rows) {
 	auto fidelity = Row("v_fidelity", "options.video.fidelity", {Value(0), Value(1), Value(2)}, Value(F::FIDELITY_DEFAULT));
 	fidelity.show = [](const Value& v) { return T(std::string("options.scale.") + F::FIDELITY[std::clamp(v.Int(F::FIDELITY_DEFAULT), 0, 2)].name); };
 	fidelity.get = [] {
-		const int i = F::FidelityOf(Video::Int("Water", WATER_DEFAULT), Video::Int("GroundDetail", LOD_DEFAULT));
-		return Value(i < 0 ? F::FIDELITY_DEFAULT : i);
+		return Value(std::clamp(Video::Int("KardashevFidelity", F::FIDELITY_DEFAULT), 0, 2));
 	};
 	fidelity.set = [](const Value& v) {
-		const auto& f = F::FIDELITY[std::clamp(v.Int(F::FIDELITY_DEFAULT), 0, 2)];
+		const int i = std::clamp(v.Int(F::FIDELITY_DEFAULT), 0, 2);
+		const auto& f = F::FIDELITY[i];
+		Video::SetInt("KardashevFidelity", i);   // the effect filter (CEG minSetting), read each drawn frame
 		Video::SetInt("Water", f.water);
 		Video::Command("water " + std::to_string(f.water));
 		Video::SetInt("GroundDetail", f.groundDetail);
