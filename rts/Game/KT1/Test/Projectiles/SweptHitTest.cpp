@@ -61,3 +61,13 @@ KT1_CASE("PRJ-SWEPT-HOMING", "07-042: a projectile beside the segment's midpoint
 	SegmentPointDistSq(V3{0, 0, 0}, V3{nan, 0, 0}, 100, V3{50, 0, 0}, nanFrac);
 	KT1_CHECK(nanFrac == 1);
 }
+
+KT1_CASE("PRJ-SWEPT-ENTITY-SEGMENT", "DS-000010: a 100-elmo move from (0,0,0) along x is stretched 1.05% at both ends; a 0.05-elmo move becomes a 8.4-elmo sphere chord; a zero move stands vertical") {
+	V3 a, b;
+	EntitySegment(V3{0, 0, 0}, V3{100, 0, 0}, a, b);
+	KT1_CHECK(Near(a.x, -1.05f, 0.001f) && Near(b.x, 101.05f, 0.001f) && a.y == 0 && b.z == 0);
+	EntitySegment(V3{5, 0, 0}, V3{0.05f, 0, 0}, a, b);
+	KT1_CHECK(Near(a.x, 5 - 8.4f, 0.001f) && Near(b.x, 5 + 8.4f, 0.001f));
+	EntitySegment(V3{0, 2, 0}, V3{0, 0, 0}, a, b);
+	KT1_CHECK(Near(a.y, 2 - 8.4f, 0.001f) && Near(b.y, 2 + 8.4f, 0.001f) && a.x == 0 && b.x == 0);
+}

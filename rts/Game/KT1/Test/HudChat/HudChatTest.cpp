@@ -179,6 +179,16 @@ KT1_CASE("HUD-CHAT-CONSOLE-HISTORY", "console lines: older and newer, no repeats
 	KT1_CHECK(c.kind == Action::Kind::Engine && c.text == "pause 1" && Parse("/console", {{}, false, {}, 1, true}).kind == Action::Kind::Console);
 }
 
+KT1_CASE("HUD-CHAT-SENT-HISTORY", "sent lines: the last 32 recalled by Up and Down, a flip of the default channel, the feed fade ramp") {
+	History h;
+	h.cap = SENT_HISTORY;
+	for (int i = 0; i < 40; ++i) h.Push("m" + std::to_string(i));
+	KT1_CHECK(h.lines.size() == 32 && h.lines.front() == "m8" && h.Older("") == "m39" && h.Older("") == "m38");
+	KT1_CHECK(ToAllies(false, false) == false && ToAllies(false, true) == true && ToAllies(true, false) == true && ToAllies(true, true) == false);
+	KT1_CHECK(FeedOpacity(0.0f, 15.0f) == 1.0f && FeedOpacity(12.9f, 15.0f) == 1.0f && FeedOpacity(14.0f, 15.0f) == 0.5f && FeedOpacity(15.0f, 15.0f) == 0.0f);
+	KT1_CHECK(FeedOpacity(4.0f, 5.0f) == 0.5f && FeedOpacity(2.0f, 5.0f) == 1.0f);   // a 5 s fade ramps over 2 s
+}
+
 KT1_CASE("HUD-CHAT-FEED", "keep developer output in scrollback and leave the HUD clear") {
 	KT1_CHECK(OwnArrival("Player Owner finished loading and is now ingame", "Owner"));
 	KT1_CHECK(OwnArrival("Spectator Player One finished loading and is now ingame", "Player One"));

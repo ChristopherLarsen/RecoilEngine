@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/Damage/BlastState.h"
 #include "Game/KT1/Core/Damage/DamageConfig.h"
 #include "Game/KT1/Core/Damage/DamageState.h"
+#include "Game/KT1/Core/Shields/ShieldState.h"
 #include "Game/KT1/Host/AllowChain.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -375,6 +376,10 @@ public:
 		}
 		return take;
 	}
+	float CrashCross(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage) override {
+		float surface[3] = {}, normal[3] = {};
+		return ShieldsApi::CrashBounce(unit, prev, pos, damage, surface, normal);   // the strike only: a giant does not bounce
+	}
 	// Spring.DestroyUnit(u, false, false)
 	void Destroy(int32_t unit) override {
 		if (CUnit* u = U(unit)) u->ForcedKillUnit(nullptr, false, false, -CSolidObject::DAMAGE_KILLED_LUA);   // KT1 lint: allow direct-write FrameStart, as the Lua
@@ -405,15 +410,16 @@ public:
 		else if (it != deadDef.end()) def = it->second;
 		else def = UnitDef(source);
 		const std::string type = (def >= 0 && static_cast<size_t>(def) < blastType.size()) ? blastType[def] : std::string();
-		return ShieldsApi::Blast(pos, radius, damage, NONE, source, type.empty() ? "ordinary" : type.c_str());
+		// the Lua passed -1, every army: own and enemy bubbles absorb a death or crash blast (DS-000012)
+		return ShieldsApi::Blast(pos, radius, damage, KT1::Core::Shields::EVERY_ARMY, source, type.empty() ? "ordinary" : type.c_str());
 	}
 	float Shelter(int32_t shelter, int32_t unit, float amount) override { return ShieldsApi::Shelter(shelter, unit, amount); }
 	void FollowUpShield(int32_t weaponDef, const float (&pos)[3], float radius, float amount, int32_t attacker) override {
 		ShieldsApi::FollowUp(weaponDef, pos, radius, amount, attacker);
 	}
 	// REQ VET-001 R1
-	void CreditKill(int32_t attacker, float mass) override {
-		Veterancy::Credit(attacker, mass);
+	void CreditKill(int32_t victim, int32_t team, int32_t attacker, float mass) override {
+		Veterancy::PayKill(victim, team, attacker, mass);   // DS-000021: shared by damage dealt, as VeterancyDispersal
 	}
 	void CrashTrail(int32_t unit) override { Fx::Crash(unit); }
 	void CrashBurst(const float (&pos)[3]) override {

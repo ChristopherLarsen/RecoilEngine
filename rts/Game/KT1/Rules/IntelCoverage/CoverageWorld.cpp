@@ -301,7 +301,7 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 			return has[IC::RADAR] || has[IC::SONAR] || has[IC::OMNI] || has[IC::WATER_VISION];
 		};
 		if (KT1::Patrol::Sensors() ? sensorFlags.NeedsAnswers(u, lookup) : lookup())
-			IntelFactsApi::Answers(u, Economy::UpkeepBlocksWork(c, u), Economy::FieldScale(c, u));
+			IntelFactsApi::Answers(u, Economy::EnergyIntelOff(c, u), Economy::FieldScale(c, u));
 	}
 	IntelFactsApi::Run(cand, !all0, n, f, state.stamp, all0, out);
 	static const bool skipKnown = (configHandler->GetInt("KT1PathProbe") & 4) != 0;
@@ -354,7 +354,7 @@ bool IntelCoverage::IsCloaked(const CUnit& u, const IC::Def& d) const {
 	// 11-115: cloak an installed upgrade granted (the def has none of its own); the def needs mayCloak (int_cloak_param)
 	const bool grant = Toggles::Active() && !Toggles::Test(u.id, Core::Toggles::Cap::Cloak)
 		&& Toggles::Allowed(u.id, Core::Toggles::Cap::Cloak) && Toggles::Working(u.id, Core::Toggles::Cap::Cloak);
-	return ((d.cloak && cloak) || grant) && !Economy::UpkeepBlocksWork(Context(gs->GetLuaSimFrame()), u.id);
+	return ((d.cloak && cloak) || grant) && !Economy::EnergyIntelOff(Context(gs->GetLuaSimFrame()), u.id);
 }
 
 // F.SrcLua and the loop around it
@@ -365,7 +365,7 @@ void IntelCoverage::Finish(int32_t f, int32_t slot, int32_t flags) {
 	if (u == nullptr || row == nullptr) return;
 	const IC::Def& d = state.DefOf(row->def);
 	const bool built = (flags & IntelFactsLua::FL_BUILDING) == 0;
-	const bool available = built && (flags & (IntelFactsLua::FL_CARRIED | IntelFactsLua::FL_STUNNED)) == 0;
+	const bool available = built && (flags & (IntelFactsLua::FL_CARRIED | IntelFactsLua::FL_STUNNED | IntelFactsLua::FL_STORED)) == 0;
 	const bool cloak = d.mayCloak && IsCloaked(*u, d);
 	const int32_t hold = IC::Steps(d.react, stepsPerSecond);
 	// 12-057: the personal cloak uses its actual switch, including a human player's initial off state.
@@ -392,7 +392,7 @@ void IntelCoverage::Finish(int32_t f, int32_t slot, int32_t flags) {
 		if (!field.has) continue;
 		float r = field.r;
 		if (IC::FieldScales(k)) r = r * Economy::FieldScale(c, unit);
-		else if (Economy::UpkeepBlocksWork(c, unit)) r = 0;   // cloak does not use averaged power
+		else if (Economy::EnergyIntelOff(c, unit)) r = 0;   // cloak does not use averaged power
 		const bool on = k + IC::FIELD0 == IC::JAM_FIELD && d.fakes > 0 ? state.jamming.count(unit) != 0 : ready;
 		field.live = available && on && r > 0;
 		field.dr = field.live ? r : 0;

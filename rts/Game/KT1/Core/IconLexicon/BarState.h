@@ -45,7 +45,9 @@ struct BarConfig {
 	float fuel_low[3] = {1.0f, 0.0f, 0.0f};          // PARITY:BAR-COLOUR ui_FuelWarningColor 0xFFFF0000 (an empty tank's blink)
 	float progress[3] = {1.0f, 0.6f, 0.0f};          // PARITY:BAR-COLOUR ui_ProgressBarColor 0xFFFF9900
 	float veterancy[3] = {0.95f, 0.85f, 0.3f};    // PLACEHOLDER
-	float countdown[3] = {1.0f, 0.35f, 0.25f};    // PLACEHOLDER
+	float countdown[3] = {1.0f, 0.4980f, 0.0f};   // PARITY:SELFD-TEXT unittext.lua colour ffff7f00 (orange)
+	float countdown_hide_zoom = 1030.0f;          // PARITY:SELFD-TEXT the original hides the number past zoom 130 of its bar LOD 200: 0.65 of hide_zoom
+	float countdown_cancel_s = 1.0f;              // PARITY:SELFD-TEXT 'Cancelled' fades out over about a second
 	template<class S> void Describe(S& s) {
 		s.Field("max_bars", max_bars);
 		s.Field("hide_zoom", hide_zoom);
@@ -75,6 +77,8 @@ struct BarConfig {
 		s.Field("progress", progress);
 		s.Field("veterancy", veterancy);
 		s.Field("countdown", countdown);
+		s.Field("countdown_hide_zoom", countdown_hide_zoom);
+		s.Field("countdown_cancel_s", countdown_cancel_s);
 	}
 };
 
@@ -91,6 +95,7 @@ static_assert(sizeof(BarInstance) == 32, "the bar shader reads two vec4");
 struct BarText {
 	int32_t unit = -1;
 	int32_t seconds = 0;
+	bool cancelled = false;    // the word 'Cancelled' in place of the seconds, fading with the alpha
 	int32_t rectangleEnd = 0;  // exclusive end of the rectangles preceding this glyph draw
 	float x = 0.0f, y = 0.0f, size = 0.0f;
 	float colour[4] = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -111,6 +116,7 @@ struct BarUnitFacts {
 	float health = 0.0f, maxHealth = 0.0f;
 	int veterancy = 0;                 // Core::Veterancy::VetMark, rules param vet_level
 	float selfDestructSeconds = -1.0f; // left of a countdown (selfd_frame); below 0: none
+	float selfDestructCancelAge = -1.0f; // seconds since a countdown was cancelled (selfd_cancel_frame); below 0: none
 	bool hasShield = false;            // shd_max_health and a shield_health value
 	float shield = 0.0f;               // 0..1 of it
 	bool shieldUp = false;             // shield_up
@@ -156,6 +162,8 @@ struct BarState {
 float HideZoom(const BarConfig& config, float detailFactor);
 // false: nothing is drawn (HUD hidden, bars off, or the camera zoom at or beyond hide_zoom)
 bool BarsShown(const BarConfig& config, const IconLexicon::HudOptions& options, float cameraZoom, float detailFactor);
+// PARITY:SELFD-TEXT the countdown number and the 'Cancelled' word hide before the bars do (zoom at or beyond countdown_hide_zoom)
+bool CountdownShown(const BarConfig& config, float cameraZoom, float detailFactor);
 HealthBand BandOf(const BarConfig& config, float fraction);
 // PARITY:BAR-VIS: allied units always (at full health and being built too), enemies in sight on hover or by option
 

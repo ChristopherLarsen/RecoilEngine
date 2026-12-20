@@ -16,6 +16,12 @@ namespace KT1::Core::Orders {
 
 struct OrdersConfig;
 
+// ---- the cancel-distance cut (DS-000004) ------------------------------------------------------------------------
+// The stock command AI finishes a move within cancelDistance when any move-like command follows. FAF has no such cut: a
+// queued Guard, Attack, Reclaim, Patrol... starts only once the move ends at its goal. The cut is kept only when the next
+// move-like command is a plain Move, which the waypoint step (ORD-001 R2) then corrects.
+inline bool CancelDistanceCut(bool moreMoveCommands, bool nextIsPlainMove) { return moreMoveCommands && nextIsPlainMove; }
+
 // ---- the waypoint step -------------------------------------------------------------------------------------------
 
 struct WaypointParams {
@@ -139,8 +145,10 @@ struct FerryAction {
 		Stop,          // CMD_STOP to `unit` (a trip unit set down)
 		Load,          // CMD_LOAD_UNITS `unit`, queued (SHIFT) when `queued`
 		NoteRefused,   // Cargo NoteRefused(t, count) for the units left behind
-		Unload,        // count == 1: CMD_UNLOAD_UNIT at the end point; else CMD_UNLOAD_UNITS with the drop radius
+		Unload,        // count == 1: CMD_UNLOAD_UNIT at the end point; else CMD_UNLOAD_UNITS with the drop radius;
+		               // `queued`: first through the route points
 		MoveBack,      // CMD_MOVE to the marker
+		Return,        // back through the route points in reverse, then to the marker's wait spot
 	};
 	Kind kind = Kind::Stop;
 	UnitId unit = NO_UNIT;

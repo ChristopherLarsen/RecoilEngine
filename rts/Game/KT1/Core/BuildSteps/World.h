@@ -126,6 +126,16 @@ struct CaptureCargo {
 	template<class S> void Visit(S&& s) { s.List(defs); }
 };
 
+// DS-000045: a captured transport's cargo, taken off before the transport is destroyed and put aboard its successor
+// (PARITY:faf-re Sim::TransferUnit moves stored and attached cargo with the transport; Unit.lua OnCaptured first kills
+// the cargo that cannot be captured)
+struct HeldCargo {
+	std::vector<UnitId> aboard;    // carried by the transport, now the captor's
+	std::vector<int32_t> pieces;   // the piece each one rode on
+	std::vector<UnitId> stored;    // aircraft stored inside a carrier, now the captor's
+	bool Empty() const { return aboard.empty() && stored.empty(); }
+};
+
 struct Place {
 	float x = 0;
 	float y = 0;
@@ -207,6 +217,8 @@ public:
 
 	virtual UnitFacts Unit(UnitId unit) = 0;
 	virtual CaptureCargo CargoOf(UnitId) { return {}; }
+	virtual HeldCargo HoldCargo(UnitId /*transport*/, int32_t /*team*/) { return {}; }   // DS-000045: before Destroy
+	virtual void BoardCargo(UnitId /*successor*/, const HeldCargo& /*held*/) {}          // DS-000045: after Create
 	virtual bool Allied(int32_t team, int32_t other) { return team == other; }
 	virtual Place Where(UnitId unit) = 0;
 	virtual UnitId Building(UnitId unit) = 0;          // what a builder or factory builds now; NONE

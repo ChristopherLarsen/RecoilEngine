@@ -6,6 +6,7 @@
 
 #include "UnsyncedGameCommands.h"
 #include "Game/KT1/Core/MatchGuard/CheatArgs.h"
+#include "Game/KT1/Core/HudClockbar/Speed.h"
 
 #include "UnsyncedActionExecutor.h"
 #include "SyncedGameCommands.h"
@@ -2085,17 +2086,10 @@ public:
 			" The engine will try to simulate more frames per second") {}
 
 	bool Execute(const UnsyncedAction& action) const final {
-		float speed = gs->wantedSpeedFactor;
-		if (speed < 5) {
-			speed += (speed < 2) ? 0.1f : 0.2f;
-			float fPart = speed - (int)speed;
-			if (fPart < 0.01f || fPart > 0.99f)
-				speed = math::round(speed);
-		} else if (speed < 10) {
-			speed += 0.5f;
-		} else {
-			speed += 1.0f;
-		}
+		// audit-game-speed-pause: one step up the original's rate ladder, none past +10
+		const auto next = KT1::Core::HudClockbar::NextStep(gs->wantedSpeedFactor, 1);
+		if (!next) return true;
+		const float speed = *next;
 		clientNet->Send(CBaseNetProtocol::Get().SendUserSpeed(gu->myPlayerNum, speed));
 		return true;
 	}
@@ -2111,21 +2105,10 @@ public:
 	) {}
 
 	bool Execute(const UnsyncedAction& action) const final {
-		int index = 0;
-
-		float speed = gs->wantedSpeedFactor;
-		float fract = 0.0f;
-
-		constexpr float range[] = {2.0f, 5.0f, 10.0f, std::numeric_limits<float>::max()};
-		constexpr float steps[] = {0.1f, 0.2f, 0.5f, 1.0f};
-
-		while (index < 4 && speed > range[index])
-			index++;
-
-		speed -= steps[index];
-		fract  = speed - std::floor(speed);
-
-		clientNet->Send(CBaseNetProtocol::Get().SendUserSpeed(gu->myPlayerNum, mix(speed, std::round(speed), fract < 0.01f || fract > 0.99f)));
+		// audit-game-speed-pause: one step down the original's rate ladder, none past -10
+		const auto next = KT1::Core::HudClockbar::NextStep(gs->wantedSpeedFactor, -1);
+		if (!next) return true;
+		clientNet->Send(CBaseNetProtocol::Get().SendUserSpeed(gu->myPlayerNum, *next));
 		return true;
 	}
 };

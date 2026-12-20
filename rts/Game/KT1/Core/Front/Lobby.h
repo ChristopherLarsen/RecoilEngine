@@ -399,6 +399,7 @@ private:
 			if (!text.empty() && (p != nullptr || room.Observes(who))) Announce(who, text.substr(0, LINE), "chat");
 			return;
 		}
+		if (cmd == "observe" || cmd == "seat") return Move(who, a.At("name").Str(who), cmd == "observe");
 		if (p == nullptr) return;
 		if (cmd == "ready") Ready(*p, a);
 		else if (cmd == "faction" || cmd == "team" || cmd == "colour") {
@@ -426,6 +427,22 @@ private:
 			if (room.AllReady()) BeginCountdown();
 			else if (who == me) Error("", T("lobby.all_ready"));
 		}
+	}
+	// observe: a player becomes an observer; seat: an observer takes a free seat. The host moves anyone, others only
+	// themselves; an observer's own seat request is granted by the host at once. PARITY: faforever.faf
+	// lua/ui/lobby/lobby.lua:397-410 (RequestConvertToPlayer, handled by HostConvertObserverToPlayer), :444-446
+	// (the host's 'remove_to_observer'), :2200 (the system line).
+	void Move(const std::string& by, const std::string& name, bool toObserver) {
+		if (by != room.host && by != name) return;
+		const char* why = toObserver ? room.ToObserver(name) : room.ToPlayer(name, FirstRace());
+		if (*why != '\0') {
+			if (by == me) Error("", T(why));
+			return;
+		}
+		for (auto& peer: peers) if (peer->name == name) peer->observer = toObserver;
+		Sys(toObserver ? "lobby.now_observer" : "lobby.now_player", {name});
+		CancelCountdown("lobby.cancel_setting", {name});
+		PushRoom();
 	}
 	void Ready(RoomPlayer& p, const Value& a) {
 		const bool yes = a.At("value").Truthy();

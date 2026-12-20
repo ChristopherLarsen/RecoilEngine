@@ -83,6 +83,11 @@ float NamedCut(ScorchState& s, const ScorchConfig& c, float sizeElmos) {
 	return (c.impact_cut_base + c.impact_cut_a * a * (1.0f + s.random.Unit())) * c.elmos_per_mu;
 }
 
+// PARITY:SCORCH-DEATH-CUT: a unit's death scorch has its own cut-off, 300 + 300 x a draw map units
+float DeathCut(ScorchState& s, const ScorchConfig& c) {
+	return (c.death_cut_base + c.death_cut_rand * s.random.Unit()) * c.elmos_per_mu;
+}
+
 void Create(ScorchState& s, const ScorchConfig& c, const NewMark& n, float now, DecalOutput& out, float hiddenSeconds) {
 	if (s.textures.empty()) return;
 	const std::string& texture = s.textures[static_cast<size_t>(s.random.Int(0, static_cast<int32_t>(s.textures.size()) - 1))];
@@ -192,10 +197,11 @@ void OnImpact(ScorchState& s, const ScorchConfig& c, const ScorchTier& tier, con
 	DecalOutput& out, float hiddenSeconds) {
 	const float x = e.pos.x, z = e.pos.z;
 	if (!(tier.radiusMu > 0.0f)) return;                                         // made_when: a damage radius
-	// made_when: a one-in-ten draw, or far enough from the last position any impact made effects at (squared, map units)
+	// made_when: a one-in-ten draw, or far enough from the last position any impact made effects at
+	// PARITY:SCORCH-GATE: the original sets the squared distance against the plain radius, not the radius squared
 	const bool drawn = s.random.Unit() < c.impact_draw;
 	const float dx = (x - s.lastX) / c.elmos_per_mu, dz = (z - s.lastZ) / c.elmos_per_mu;
-	if (!drawn && s.hasLast && dx * dx + dz * dz <= tier.radiusMu * tier.radiusMu) return;
+	if (!drawn && s.hasLast && dx * dx + dz * dz <= tier.radiusMu) return;
 	if (!Admit(s, c, step)) return;
 	const float a = std::min(1.0f, tier.damage / c.impact_damage_full) * tier.radiusMu;
 	const float u = s.random.Unit();
@@ -230,7 +236,8 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 	const float x = e.pos.x, z = e.pos.z;
 	const float ground = Ground(world, x, z);
 	if (ground < c.min_ground) return;                                    // water and shallows
-	if (e.pos.y - ground > tier.size * c.air_share + c.air_add) return;   // an air burst
+	// an air burst; a hit on a unit standing on land (a structure) still marks, as the original does
+	if (!e.onGroundUnit && e.pos.y - ground > tier.size * c.air_share + c.air_add) return;
 	if (x < c.edge || z < c.edge || x > world.mapSizeX - c.edge || z > world.mapSizeZ - c.edge) return;
 	if (!tier.death) {     // RND-006 R3: the generic scorch; no merge, made_when decides
 		OnImpact(s, c, tier, e, step, now, out, world.hiddenSeconds);
@@ -245,13 +252,14 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 	n.death = tier.death;
 	n.seen = e.seen;
 	n.alpha = tier.death ? -1.0f : c.weapon_alpha;
+	if (tier.death) n.cutoff = DeathCut(s, c);
 	Create(s, c, n, now, out, world.hiddenSeconds);
 }
 
 bool DeathMark(ScorchState& s, const ScorchConfig& c, float x, float z, float size, float lifeS, float alpha, float now,
 	const MarkWorld& world, DecalOutput& out) {
 	if (s.scale <= 0.0f || Ground(world, x, z) < c.min_ground) return false;
-	Create(s, c, {x, z, size, MarkKind::Death, true, alpha, lifeS}, now, out, world.hiddenSeconds);
+	Create(s, c, {x, z, size, MarkKind::Death, true, alpha, lifeS, DeathCut(s, c)}, now, out, world.hiddenSeconds);
 	return true;
 }
 

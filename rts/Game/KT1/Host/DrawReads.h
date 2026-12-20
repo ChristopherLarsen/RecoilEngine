@@ -99,6 +99,8 @@ struct UnitDefView {
 	float wantedHeight = 0.0f;   // UnitDefs[].wantedHeight (= cruiseAltitude), elmos
 	float buildTime = 0.0f;      // UnitDefs[].buildTime, work units
 	float buildSpeed = 0.0f;     // UnitDefs[].buildSpeed, work units a second
+	float extractsMetal = 0.0f;  // UnitDefs[].extractsMetal
+	float radarRadius = 0.0f;    // UnitDefs[].radarRadius, elmos
 };
 
 struct FeatureDefView {

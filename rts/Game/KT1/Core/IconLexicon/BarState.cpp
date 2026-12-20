@@ -103,6 +103,10 @@ bool FuelBlinkLit(const BarConfig& config, double ticks) {
 // Lua BarHideZoom: BAR_HIDE_ZOOM * DetailOpt.Current("bars")
 float HideZoom(const BarConfig& config, float detailFactor) { return config.hide_zoom * detailFactor; }
 
+bool CountdownShown(const BarConfig& config, float cameraZoom, float detailFactor) {
+	return cameraZoom < config.countdown_hide_zoom * detailFactor;
+}
+
 bool BarsShown(const BarConfig& config, const IconLexicon::HudOptions& options, float cameraZoom, float detailFactor) {
 	if (options.hidden || !options.bars) return false;
 	return cameraZoom < HideZoom(config, detailFactor);
@@ -156,16 +160,19 @@ void AddUnitBars(BarState& s, const BarConfig& c, const IconLexicon::HudOptions&
 		const float mx = left + W + c.vet_offset + static_cast<float>(i - 1) * c.vet_pitch;
 		Rect(s, mx, rowBottom, mx + c.vet_width, top, c.veterancy, a);
 	}
-	if (u.allied && u.selfDestructSeconds >= 0.0f) {   // whole seconds rounded up, above the bar
+	const bool counting = u.selfDestructSeconds >= 0.0f;
+	const bool cancelled = !counting && u.selfDestructCancelAge >= 0.0f && u.selfDestructCancelAge < c.countdown_cancel_s;
+	if (u.allied && (counting || cancelled)) {   // whole seconds rounded up, above the bar; after a cancel the word fades out
 		BarText t;
 		t.unit = u.id;
 		t.rectangleEnd = static_cast<int32_t>(s.instances.size());
-		t.seconds = static_cast<int32_t>(std::ceil(u.selfDestructSeconds - TEXT_EPS));
+		t.cancelled = cancelled;
+		t.seconds = counting ? static_cast<int32_t>(std::ceil(u.selfDestructSeconds - TEXT_EPS)) : 0;
 		t.x = std::floor(u.screen[0]);
 		t.y = top + c.text_offset;
 		t.size = c.text_size;
 		t.colour[0] = c.countdown[0]; t.colour[1] = c.countdown[1]; t.colour[2] = c.countdown[2];
-		t.colour[3] = a;
+		t.colour[3] = cancelled ? a * (1.0f - u.selfDestructCancelAge / c.countdown_cancel_s) : a;
 		s.texts.push_back(t);
 	}
 	s.drawn += 1;

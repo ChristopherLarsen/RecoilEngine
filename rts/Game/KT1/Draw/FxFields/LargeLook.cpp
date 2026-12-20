@@ -165,6 +165,14 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 		Get(*p, "amp", c.pulseAmp);
 		Get(*p, "time", c.pulseTime);
 		Get(*p, "reach", c.pulseReach);
+		Each(*p, "extra", [&](const Node& n) {
+			NukePhase ph;
+			Get(n, "t0", ph.t0);
+			Get(n, "amp", ph.amp);
+			Get(n, "time", ph.time);
+			Get(n, "reach", ph.reach);
+			c.pulseExtra.push_back(ph);
+		});
 	}
 	Each(t, "sets", [&](const Node& n) {
 		NukeVariant v;
@@ -176,6 +184,14 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 		Get(n, "bodies", v.bodies);
 		if (v.bodies.empty()) Get(n, "body_set", v.bodies);   // DESIGN: either spelling of the set's name
 		Get(n, "pulse", v.pulse);
+		Each(n, "shake", [&](const Node& p) {     // the variant's own phases (the Cybran and Seraphim warheads shake differently)
+			NukePhase ph;
+			Get(p, "t0", ph.t0);
+			Get(p, "amp", ph.amp);
+			Get(p, "time", ph.time);
+			Get(p, "reach", ph.reach);
+			v.shake.push_back(ph);
+		});
 		Get(n, "tier_mid", v.tierMid);
 		Get(n, "tier_far", v.tierFar);
 		Get(n, "hit_radius", v.hitRadius);

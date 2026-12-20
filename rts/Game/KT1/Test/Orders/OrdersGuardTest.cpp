@@ -282,3 +282,34 @@ KT1_CASE("ORD-GUARD-RETALIATE", "a guard strikes back only while the attack on i
 	KT1_CHECK(!RecentAttack(100, 140, 40));
 	KT1_CHECK(!RecentAttack(100, 400, 40));
 }
+
+KT1_CASE("ORD-DS23-ENGINEER-SCAN", "DS-000023: only the engineer class takes the 26 mu scan; an armed ship with a build rate scans by its weapon") {
+	KT1_CHECK(EngineerClass("earthbound,grade_1,maker,roamer"));
+	KT1_CHECK(EngineerClass("maker"));
+	KT1_CHECK(!EngineerClass("assault,grade_3,roamer,seafarer"));
+	KT1_CHECK(!EngineerClass("makers,unmaker"));
+	KT1_CHECK(!EngineerClass(""));
+	GuardScanFacts f;   // t3_nav_batt_z: tier 3 naval, first weapon 128 mu, not an engineer
+	f.mobileBuilder = EngineerClass("assault,grade_3,roamer,seafarer");
+	f.armed = true;
+	f.naval = true;
+	f.tier = 3;
+	f.primaryRangeMu = 128;
+	KT1_CHECK(Near(GuardScanRadiusMu(f), 140));
+}
+
+KT1_CASE("ORD-DS31-HOVER-SHIP-NAVAL", "DS-000031: a hover-primary amphibious ship is naval, so t2_nav_dest_x scans 93 mu under the naval cap") {
+	KT1_CHECK(NavalBody(true, false) && NavalBody(false, true) && !NavalBody(false, false));
+	KT1_CHECK(HasClass("assault,grade_2,roamer,seafarer", "seafarer"));
+	KT1_CHECK(!HasClass("earthbound,grade_2,roamer", "seafarer"));
+	GuardScanFacts f;   // t2_nav_dest_x: tier 2, hover move class, seafarer, first weapon 85 mu
+	f.armed = true;
+	f.tier = 2;
+	f.primaryRangeMu = 85;
+	f.naval = NavalBody(false, HasClass("assault,grade_2,roamer,seafarer", "seafarer"));
+	f.land = !f.naval;
+	KT1_CHECK(Near(GuardScanRadiusMu(f), 93));
+	f.naval = false;   // control: a tier-2 land unit with the same weapon keeps the 80 mu cap
+	f.land = true;
+	KT1_CHECK(Near(GuardScanRadiusMu(f), 80));
+}

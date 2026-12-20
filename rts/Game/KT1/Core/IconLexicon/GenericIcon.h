@@ -38,15 +38,21 @@ inline Shape GenericShape(GenericLayer layer) {
 
 // Inscribed circle about the contact's shown point, excluding space for
 // bars below it. Never use a hidden model's size or selection volume.
-inline float ContactPickRadius(const IconState& state, int id) {
+// DS-000020: any drawn icon, own or enemy, as pick geometry: the original picks by mesh bounds plus a 4 px tolerance and
+// never by an icon size; the engine's iconRadius comes from the transparent lex3_none icon (about 1.4 px)
+inline float DrawnPickRadius(const IconState& state, int id) {
 	if (!state.units.Has(id)) return 0;
 	const auto slot = state.units.SlotOf(id);
-	if (state.kind[slot] != static_cast<uint8_t>(IconKind::Contact)) return 0;
 	const int place = state.place[slot];
 	if (place < 0 || place >= static_cast<int>(state.instances.size()) || place >= static_cast<int>(state.order.size())) return 0;
 	if (state.order[place] != id) return 0;
 	const auto& icon = state.instances[place];
 	return std::max(0.0f, std::min(icon.width * 0.5f, icon.height * 0.5f - std::abs(icon.lift)));
+}
+
+inline float ContactPickRadius(const IconState& state, int id) {
+	if (!state.units.Has(id) || state.kind[state.units.SlotOf(id)] != static_cast<uint8_t>(IconKind::Contact)) return 0;
+	return DrawnPickRadius(state, id);
 }
 
 } // namespace KT1::Core::IconLexicon

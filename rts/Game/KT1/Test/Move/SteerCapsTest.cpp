@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/Move/SteerCaps.h"
 #include "Game/KT1/Core/Move/Reverse.h"
+#include "Game/KT1/Core/Move/GroupOrder.h"
 
 using namespace KT1::Core::Move;
 
@@ -151,4 +152,14 @@ KT1_CASE("MOVE-SETTLE-PUSH", "unit jitter (owner 2026-12-19): standing overlappi
 		prevWorst = worst;
 	}
 	KT1_CHECK(prevWorst < 0.01f);
+}
+
+KT1_CASE("MOV-DS29-GROUP-ORDER-NO-PUSH", "DS-000029: units whose head commands are one shared player order do not push each other, as FAF") {
+	using namespace KT1::Core::Move;
+	const uint64_t a = IssueId(100, 0), b = IssueId(100, NextCountInFrame(100, 100, 0)), c = IssueId(101, NextCountInFrame(101, 100, 1));
+	KT1_CHECK(a != 0 && a != b && b != c && a != c);            // each order its own id, never 0
+	KT1_CHECK(SharedHeadOrder(a, 10, a, 10));                    // one group Move: no push
+	KT1_CHECK(!SharedHeadOrder(a, 10, b, 10));                   // two separate Move clicks: push as before
+	KT1_CHECK(!SharedHeadOrder(a, 10, a, 20));                   // same issue, different command
+	KT1_CHECK(!SharedHeadOrder(0, 10, 0, 10));                   // internal orders carry no issue
 }
