@@ -275,6 +275,21 @@ KT1_CASE("HUD-BUILD-CHAINS", "17-017 and 17-227 a later target is reachable only
 	sensor.params["eco_upgrade_to"] = "missing";
 	KT1_CHECK(UpgradeChain(sensor, named).empty());
 }
+KT1_CASE("HUD-BUILD-ORDER", "CM-05, CM-06 structures group by role, strategic before intel, then ascending sort priority") {
+	HK::Def mex, pgen, arty, radar, plain;
+	for (auto* d: {&mex, &pgen, &arty, &radar, &plain}) d->immobile = true;
+	mex.id = 2; mex.params["ui_role"] = "economy"; mex.params["sort_priority"] = "60";
+	pgen.id = 1; pgen.params["ui_role"] = "economy"; pgen.params["sort_priority"] = "70";
+	arty.id = 3; arty.params["ui_role"] = "strategic";
+	radar.id = 4; radar.params["ui_role"] = "intel";
+	plain.id = 0; plain.params["ui_role"] = "economy";
+	KT1_CHECK(Before(mex, pgen, false));
+	KT1_CHECK(!Before(pgen, mex, false));
+	KT1_CHECK(Before(pgen, plain, false));
+	KT1_CHECK(Before(plain, arty, false));
+	KT1_CHECK(Before(arty, radar, false));
+}
+
 KT1_CASE("HUD-BUILD-SPLIT", "17-221 only factory selections shift builder and factory tabs, with no underflow") {
 	HK::Def d;
 	d.params["tier"] = "3";

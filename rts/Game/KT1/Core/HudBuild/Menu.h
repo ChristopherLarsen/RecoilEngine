@@ -308,8 +308,10 @@ inline bool Before(const Def& a, const Def& b, bool split) {
 	const int ga = GroupRank(a, split), gb = GroupRank(b, split);
 	if (ga != gb) return ga < gb;
 	if (a.Structure() && b.Structure() && RoleRank(a) != RoleRank(b)) return RoleRank(a) < RoleRank(b);
-	const float sa = a.Number("sort_priority").value_or(0.0f), sb = b.Number("sort_priority").value_or(0.0f);
-	if (sa != sb) return sa > sb;
+	// PARITY: construction.lua FormatData sorts each group by ascending BuildIconSortPriority (CM-06); no value sorts last
+	constexpr float NONE = 1.0e9f;
+	const float sa = a.Number("sort_priority").value_or(NONE), sb = b.Number("sort_priority").value_or(NONE);
+	if (sa != sb) return sa < sb;
 	return a.id < b.id;
 }
 
