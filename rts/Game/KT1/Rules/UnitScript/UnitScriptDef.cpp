@@ -230,7 +230,6 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 
 // m3_unit.lua: one turret per weapon; the shot rules
 void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Definition& out) {
-	const std::string tier = [&] { const auto it = def.customParams.find("eco_tier"); return it != def.customParams.end() ? it->second : std::string(); }();
 	const bool fixture = !out.animated && def.scriptName != "scripts/m3_unit.lua";
 	for (size_t i = 0; i < def.NumWeapons(); ++i) {
 		const Params& cp = def.GetWeapon(i).def->customParams;
@@ -272,10 +271,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.shot.cost = Param(cp, "shot_cost_energy", 0);
 		w.shot.pulse = cp.contains("beam_on_time") ? Param(cp, "beam_on_time", 0) : Param(cp, "beam_duration", 0);
 		w.shot.period = Param(cp, "beam_period", 0);
-		const auto again = cp.find("charge_every_salvo");
-		constexpr float TOP_TIER = 4;   // DESIGN: m3_unit.lua, an experimental's charge repeats before every salvo (SPC-015)
-		float tierNumber = 0;
-		w.shot.again = (US::ToNumber(tier, tierNumber) && tierNumber == TOP_TIER) || (again != cp.end() && again->second == "1");
+		w.shot.again = US::ChargeEverySalvo(w.shot.charge);
 		const auto fx = cp.find("fx_muzzle");
 		if (fx != cp.end()) w.effect = fx->second;
 		out.weapons.push_back(std::move(w));

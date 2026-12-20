@@ -141,6 +141,7 @@ private:
 	bool CobBlockShot() const;
 	bool CheckAimingAngle() const;
 	bool CanCallAimingScript(bool validAngle) const;
+	int KT1AimKey() const;   // KT1: the current target's AimKey
 	bool CallAimingScript(bool waitForAim);
 	void HoldIfTargetInvalid();
 
@@ -229,6 +230,10 @@ public:
 	float kt1SprayMoving;
 	bool kt1WasMoving;
 	bool kt1SalvoStopsOnLoss;               // KT1 port 06-111: customParams.salvo_stops_on_target_loss
+	int kt1AimedKey;                        // KT1: the target the aim script was last asked for (AimKey)
+	int kt1RackLeft;                        // KT1: the shots a cut-short rack keeps (RackReloadTimeout)
+	int kt1RackUntil;                       // KT1: the frame they are dropped
+	int kt1RackTimeout;                     // KT1: customParams.rack_timeout, frames
 	int kt1GroundShots = 0;                 // KT1 hook: PARITY:MOVE-ATK-1 shots at the ground point below
 	float kt1GroundX = 0.0f, kt1GroundZ = 0.0f;
 	int kt1AimPiece;                        // KT1 hook: port 06-072 the target's model piece this aim cycle aims at (-1: stock)

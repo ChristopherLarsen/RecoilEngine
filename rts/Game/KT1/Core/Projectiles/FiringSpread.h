@@ -8,6 +8,7 @@
 #ifndef KT1_CORE_PROJECTILES_FIRINGSPREAD_H
 #define KT1_CORE_PROJECTILES_FIRINGSPREAD_H
 
+#include <cstdint>
 #include <algorithm>
 
 namespace KT1::Core::Projectiles {
@@ -29,6 +30,29 @@ inline float SprayFromSpread(float sinSpread) {
 // port 06-111 (PARITY:units XEL0306 script, OnLostTarget): a launcher marked salvo_stops_on_target_loss cuts
 // the rest of its salvo once it has no target; the next shot is the first one skipped
 inline bool SalvoStops(bool stopsOnLoss, bool haveTarget) { return stopsOnLoss && !haveTarget; }
+
+// PARITY:lua DefaultProjectileWeapon IdleState OnGotTarget: a new target starts the weapon at once, so the aim
+// script is asked on a target change instead of waiting out the 15-frame re-aim interval. A key names the
+// target: a unit's id, kAimGround for a ground point, kAimNone for none
+constexpr int kAimNone = -1, kAimGround = -2;
+inline int AimKey(bool isUnit, int unitId, bool isGround) { return isUnit ? unitId : (isGround ? kAimGround : kAimNone); }
+inline bool AimOnTargetChange(int aimedKey, int currentKey) { return currentKey != kAimNone && aimedKey != currentKey; }
+
+// PARITY:lua DefaultProjectileWeapon IdleState (RackReloadTimeout): a rack cut short keeps its unfired shots; the
+// next salvo fires only those if it starts before the timeout, else the rack has reloaded and the salvo is full
+struct RackKeep {
+	int32_t left = 0;     // shots kept
+	int32_t until = -1;   // frame the kept shots are dropped
+};
+inline void KeepRack(RackKeep& k, int left, int frame, int timeoutFrames) {
+	k.left = left;
+	k.until = frame + timeoutFrames;
+}
+inline int ResumeRack(RackKeep& k, int frame, int full) {
+	const int n = (k.left > 0 && frame < k.until) ? k.left : full;
+	k = RackKeep{};
+	return n;
+}
 
 // port 06-108 (PARITY:lua DefaultProjectileWeapon, the while-moving randomness): a weapon with a moving spread
 // switches only when its unit starts or stops moving, so a value script set in between stays until the next
