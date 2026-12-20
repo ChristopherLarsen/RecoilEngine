@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Orders/DefFacts.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
 #include "Game/KT1/Core/Orders/PatrolWork.h"
 #include "Game/KT1/Core/Orders/TurnRun.h"
@@ -473,6 +474,24 @@ KT1_RATE_CASE("ORD-ACT-GUARD-GONE", "the guarded unit gone: the own step and the
 	KT1_CHECK_EQ(rig.world.log.size(), size_t(2));
 	KT1_CHECK_EQ(rig.world.log[0], std::string("remove 1 9"));
 	KT1_CHECK_EQ(rig.world.log[1], std::string("remove 1 7"));
+}
+
+KT1_RATE_CASE("ORD-ACT-GUARD-LEASH", "a guard chasing past its return radius drops the target; inside it keeps the chase") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.state.defs[DEF_TANK].guardReturn = 300;
+	rig.Put(1, DEF_TANK, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 300, 100);    // 200 from the guard: inside
+	rig.world.queues[1] = {Order(CommandKind::Attack, 9, 5, true), Order(CommandKind::Guard, 7, 2)};
+	rig.state.own[rig.state.SlotOf(1)] = {9, OwnKind::Attack, 5};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.world.log.empty());
+	rig.world.units[2].x = 500;           // 400 from the guard: past the leash
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(!rig.world.log.empty());
+	KT1_CHECK_EQ(rig.world.log[0], std::string("remove 1 9"));
+	KT1_CHECK(rig.Own(1).kind != OwnKind::Attack);
+	KT1_CHECK(BeyondLeash(51, 50) && !BeyondLeash(50, 50) && !BeyondLeash(1000, 0));
 }
 
 KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR", "a builder repairs the damaged guarded unit and notes it") {
