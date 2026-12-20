@@ -19,6 +19,7 @@
 #include "Game/KT1/Host/DrawPhases.h" // KT1 hook: DrawPhases
 #include "Game/KT1/UI/HudHost/HudDocument.h" // KT1 hook: HudHost
 #include "Game/KT1/UI/MinimapRings.h" // KT1 hook: MinimapRings
+#include "Game/KT1/Core/Input/Minimap.h" // KT1 hook: audit-minimap
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: visible mode
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -1550,7 +1551,8 @@ void CMiniMap::DrawCameraFrustumAndMouseSelection()
 		rb.DrawArrays(GL_LINE_LOOP, false);
 
 		glLineWidth(1.5f);
-		sh.SetUniform("ucolor", 1.0f, 1.0f, 1.0f, 0.75f);
+		const auto outline = KT1::Core::Input::CameraOutlineColour(); // KT1 hook: audit-minimap, the original's yellow
+		sh.SetUniform("ucolor", outline.r, outline.g, outline.b, 0.9f);
 		rb.DrawArrays(GL_LINE_LOOP);
 
 		sh.SetUniform("ucolor", 1.0f, 1.0f, 1.0f, 1.0f);

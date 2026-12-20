@@ -860,3 +860,9 @@ KT1_CASE("INPUT-FORM-ATTACK", "cmd-form-attack-unit: a group's right-press on an
 	const auto click = PlanFormAttack(false, false), clickShift = PlanFormAttack(false, true);
 	KT1_CHECK(!click.fight && !click.attackShift && !clickShift.fight && clickShift.attackShift);
 }
+
+KT1_CASE("MINIMAP-AUDIT-COLOURS", "audit-minimap: camera outline yellow (red unfocused); ping colours are HUD-PING-PARITY") {
+	const auto o = CameraOutlineColour(), u = CameraOutlineColour(false);
+	KT1_CHECK(o.r == 1.0f && o.g == 1.0f && o.b == 0.0f);
+	KT1_CHECK(u.r == 1.0f && u.g == 0.0f);
+}

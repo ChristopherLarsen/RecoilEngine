@@ -23,6 +23,13 @@ inline std::pair<float, float> MapFractions(float x, float y, int turns) {
 	}
 }
 
+// audit-minimap: the original's colours. The camera outline is yellow for the view that has focus (one view here).
+// Ping colours live in HudPanels::PingColour.
+struct MapColour { float r, g, b; };
+inline constexpr MapColour CameraOutlineColour(bool focused = true) {
+	return focused ? MapColour{1.0f, 1.0f, 0.0f} : MapColour{1.0f, 0.0f, 0.0f};
+}
+
 class MapGesture {
 public:
 	bool Press(float x, float y, float now, float tolerance) {
