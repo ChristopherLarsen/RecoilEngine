@@ -86,6 +86,15 @@ Marker* State::Mark(int32_t team, int32_t id) {
 	return m != t->second.end() ? &m->second : nullptr;
 }
 
+std::vector<int32_t> State::ClearMarkers(int32_t team) {
+	std::vector<int32_t> ids;
+	const auto t = markers.find(team);
+	if (t == markers.end()) return ids;
+	for (const auto& [id, m] : t->second) ids.push_back(id);
+	markers.erase(t);
+	return ids;
+}
+
 std::string State::Clean(const std::string& name) const { return CleanName(name, values.nameMax, true); }
 
 std::string CleanName(const std::string& name, int limit, bool marker) {

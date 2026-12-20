@@ -42,7 +42,7 @@ inline bool MarkerClick(float dx, float dy) {
 }
 
 inline float PingPulse(float age) {
-	return std::clamp(1.0f - std::fmod(std::max(0.0f, age), 1.0f), 0.0f, 1.0f);   // DESIGN: one pulse a second
+	return std::clamp(1.0f - std::fmod(std::max(0.0f, age) * 2.0f, 1.0f), 0.0f, 1.0f);   // PARITY: two pulses a second
 }
 
 // The ping bar takes one click. A cancelled press is still consumed, so it cannot issue an order.

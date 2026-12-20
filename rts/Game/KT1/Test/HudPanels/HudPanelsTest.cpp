@@ -127,7 +127,7 @@ KT1_CASE("HUD-PANELS-PING-ROUTING", "18-088/091/092: only allied pings, a timed 
 	KT1_CHECK(!ReceivesPing(true, true, false, true, true, true));
 	KT1_CHECK(!ReceivesPing(false, true, true, true, true, true));
 	KT1_CHECK(MarkerClick(0, 0) && MarkerClick(2, -2) && !MarkerClick(6, 0) && !MarkerClick(-12, 9));
-	KT1_CHECK(PingPulse(0.0f) == 1.0f && PingPulse(0.75f) == 0.25f && PingPulse(1.0f) == 1.0f);
+	KT1_CHECK(PingPulse(0.0f) == 1.0f && PingPulse(0.375f) == 0.25f && PingPulse(0.5f) == 1.0f && PingPulse(1.0f) == 1.0f);
 }
 KT1_CASE("HUD-PANELS-PINGS", "one ping a place, at most 24, the oldest first out; the arrow at the edge, turned behind the camera") {
 	std::vector<EdgePing> list;

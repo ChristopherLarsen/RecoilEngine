@@ -543,6 +543,7 @@ void Relations::ClearOffers(int32_t team) {
 
 void Relations::Defeated(int32_t team, int32_t f, const std::string& how) {
 	ClearOffers(team);
+	for (const int32_t id : state.ClearMarkers(team)) Marked("del", team, id, 0, 0, "");   // PARITY: its markers go at the defeat
 	if (how == "keep") {                                        // R5: its walls are destroyed at the defeat, without waiting
 		for (const int32_t id : Doors::TeamUnits(team)) {
 			CUnit* u = Doors::Unit(id);
