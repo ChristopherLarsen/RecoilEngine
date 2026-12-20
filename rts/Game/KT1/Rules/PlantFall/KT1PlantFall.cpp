@@ -472,10 +472,11 @@ void PlantFall::Frame(int32_t f, const std::vector<int32_t>& contacts) {
 			const float half = std::max(u->xsize, u->zsize) * (SQUARE_SIZE * 0.5f);
 			Contact(u->pos.x, u->pos.z, t->id, f, PF::StemWithin(t->pos.x - u->pos.x, t->pos.z - u->pos.z, half));
 		}
-	if (!state.swaying.empty()) SwayStep(f);   // 20-002: after the contacts that push the plants
+	const bool fallTick = f % PF::FALL_EVERY == 0;   // PARITY: the swing and sway step at the original's 10 Hz
+	if (fallTick && !state.swaying.empty()) SwayStep(f);   // 20-002: after the contacts that push the plants
 	if (!state.burning.empty()) Burn(f);
 	if (!state.sinking.empty()) {
-		Topple(f);
+		if (fallTick) Topple(f);
 		if (f % state.values.sinkEvery == 0) Sink(f);
 	}
 }
