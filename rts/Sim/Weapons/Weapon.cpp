@@ -1153,6 +1153,13 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 	if (trg.type != Target_Intercept && weaponDef->interceptor)
 		return false;
 
+	// KT1 hook: shooter-layer cap, beside the layer checks (LayerAllows): no fire while the owner is on the seabed
+	if (weaponDef->supcomNoFireSeabed) {
+		const auto* smt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType);
+		if (smt != nullptr && KT1::Core::SubDive::SeabedFireBlocked(true, smt->OnSeabed()))
+			return false;
+	}
+
 	// water weapon checks
 	if (!weaponDef->waterweapon) {
 		// we cannot pick targets underwater, check where target is in relation to us
