@@ -163,7 +163,7 @@ void VetUnitDestroyed(VetState& state, const VetContext& context, const VetDeath
 void CreditCargo(VetState& state, const VetContext& context, int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam,
 	int32_t step, VetWorld& world);
 // DS-000021 (parity: FAF AirUnit.OnKilled -> VeterancyDispersal at the killing hit): an aircraft killed in flight pays
-// its worth `mass` by the recorded damage shares, as any enemy kill; with no damage on record it all goes to the killer
+// its worth `mass` by the recorded damage shares, as any enemy kill; with no damage on record nobody is paid (parity)
 void PayKill(VetState& state, const VetContext& context, int32_t victim, int32_t team, int32_t attacker, float mass, VetWorld& world);
 void VetAllowTransfer(VetState& state, int32_t unit, bool capture);
 void VetUnitGiven(VetState& state, const VetContext& context, int32_t unit, VetWorld& world);
