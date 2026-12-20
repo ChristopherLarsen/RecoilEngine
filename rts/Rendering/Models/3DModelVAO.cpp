@@ -10,6 +10,7 @@
 #include "3DModelPiece.hpp"
 #include "IModelParser.h"
 #include "Rendering/ModelsDataUploader.h"
+#include "Rendering/Units/SupComModelCutoff.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Features/Feature.h"
@@ -381,7 +382,8 @@ bool S3DModelVAO::AddToSubmission(const CUnit* unit)
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(unit);
 
-	const S3DModel* model = unit->model;
+	// KT1 hook (shlod-lod-meshes): the unit's LOD mesh, for the draw and the shadow pass alike; same pieces, own matrices
+	const S3DModel* model = SupComModelCutoff::LodModel(unit);
 	assert(model);
 
 	return AddToSubmissionImpl(unit, model->indxStart, model->indxCount, unit->paletteIndex);

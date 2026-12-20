@@ -5,10 +5,13 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "Game/KT1/Core/MeshDissolve/MeshDissolve.h"
+#include "Game/KT1/Core/ModelLod/ModelLod.h"
 #include "Game/KT1/Core/UnitMaterial/BuildLayer.h"
 #include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/IModelParser.h"
 #include "Rendering/Models/ModelsMemStorage.h"
 #include "Rendering/SupComZoomLevel.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -26,6 +29,10 @@ CONFIG(int, SupComMeshDissolve).defaultValue(1).minimumValue(0).maximumValue(1).
 CONFIG(float, SupComMeshDissolveBand).defaultValue(20.0f).minimumValue(0.0f).description(
 	"Kardashev: zoom width band (map units) below a unit's model cutoff over which its model fades out (ren_MeshDissolve).");
 
+CONFIG(int, SupComModelLod).defaultValue(1).minimumValue(0).maximumValue(1).description(
+	"Kardashev: unit models switch along their LOD mesh chain (custom parameters lod_models, lod_cutoffs) with the "
+	"view's zoom width, in the draw and the shadow pass. 0: always the full mesh. Presentation only.");
+
 namespace SupComModelCutoff {
 	static bool dissolveOn = true;
 	static float dissolveBand = KT1::Core::MeshDissolve::BAND;  // PARITY: ren_MeshDissolve 20, map units
@@ -37,6 +44,53 @@ namespace SupComModelCutoff {
 	// same value for a def).
 	static std::unique_ptr<std::atomic<float>[]> cutoffs;
 	static size_t numCutoffs = 0;
+
+	struct LodChain {
+		std::vector<const S3DModel*> meshes;  // 0: the def's own model
+		std::vector<float> cutoffs;           // one per mesh
+	};
+	static bool lodOn = true;
+	static std::vector<LodChain> lodChains;  // by def id; sized and filled on the main thread only (Update)
+	static bool lodLoaded = false;
+
+	static void LoadLodChains() {
+		if (lodLoaded || unitDefHandler == nullptr) return;
+		lodLoaded = true;
+		lodChains.assign(unitDefHandler->NumUnitDefs() + 1, LodChain{});
+		for (size_t id = 1; id < lodChains.size(); ++id) {
+			const UnitDef* def = unitDefHandler->GetUnitDefByID(static_cast<int>(id));
+			if (def == nullptr) continue;
+			const auto mi = def->customParams.find("lod_models");
+			const auto ci = def->customParams.find("lod_cutoffs");
+			if (mi == def->customParams.end() || ci == def->customParams.end()) continue;
+			const std::vector<std::string> names = KT1::Core::ModelLod::SplitList(mi->second);
+			const std::vector<float> cuts = KT1::Core::ModelLod::ParseCutoffs(ci->second);
+			if (names.empty() || cuts.size() != names.size() + 1) continue;
+			const S3DModel* base = def->LoadModel();
+			if (base == nullptr) continue;
+			LodChain chain;
+			chain.meshes.push_back(base);
+			for (const std::string& name: names) {
+				const S3DModel* m = modelLoader.LoadModel(name);
+				if (m == nullptr || m->numPieces != base->numPieces) { chain.meshes.clear(); break; }
+				chain.meshes.push_back(m);
+			}
+			if (chain.meshes.empty()) continue;
+			chain.cutoffs = cuts;
+			lodChains[id] = std::move(chain);
+		}
+	}
+
+	const S3DModel* LodModel(const CUnit* unit) {
+		const S3DModel* own = unit->model;
+		if (!lodOn) return own;
+		const size_t id = static_cast<size_t>(unit->unitDef->id);
+		if (id >= lodChains.size()) return own;
+		const LodChain& chain = lodChains[id];
+		if (chain.meshes.empty() || chain.meshes[0] != own) return own;
+		const int i = KT1::Core::ModelLod::Pick(width, chain.cutoffs.data(), static_cast<int>(chain.cutoffs.size()));
+		return chain.meshes[static_cast<size_t>(i)];
+	}
 
 	static void SizeCutoffs() {
 		const size_t n = (unitDefHandler != nullptr) ? unitDefHandler->NumUnitDefs() + 1 : 0;
@@ -74,6 +128,8 @@ namespace SupComModelCutoff {
 		SizeCutoffs();
 		dissolveOn = configHandler->GetInt("SupComMeshDissolve") != 0;
 		dissolveBand = configHandler->GetFloat("SupComMeshDissolveBand");
+		lodOn = configHandler->GetInt("SupComModelLod") != 0;
+		if (lodOn) LoadLodChains();
 	}
 
 	bool HideModel(const CUnit* unit) {
