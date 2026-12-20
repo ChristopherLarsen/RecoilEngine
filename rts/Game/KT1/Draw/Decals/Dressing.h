@@ -171,7 +171,7 @@ struct WichmannHill {
 	int32_t s1 = 1, s2 = 1, s3 = 1;
 };
 
-struct CutDecal { float cutoff = 0.0f; uint32_t handle = 0; };
+struct CutDecal { float cutoff = 0.0f; uint32_t handle = 0; float alpha = -1.0f; };     // alpha < 0: the dressing alpha
 struct NearDecal { float cutoff, alpha, current; uint32_t handle; };
 
 struct DressingState {

@@ -180,7 +180,9 @@ void System::PlaceTerrain() {
 	in.known = &known;
 	in.alpha = config.dressing.alpha;
 	Engine::MapNumber("decalAlpha", in.alpha);     // the map's own, under the dev option's
-	Engine::ModNumber("terlook_decalalpha", in.alpha);
+	float mapAlpha = in.alpha;                     // the map-authored decals take decalAlpha
+	Engine::MapNumber("dressingAlpha", in.alpha);  // DESIGN (R2 palette 2026-12-20): the scattered dressing alone, per map
+	if (Engine::ModNumber("terlook_decalalpha", mapAlpha)) in.alpha = mapAlpha;     // the dev option sets both
 	dressingAlpha = in.alpha;
 	const MarkWorld m = World();
 	const DressingWorld world{this, &System::GroundOf, &System::NormalOf, m.mapSizeX, m.mapSizeZ};
@@ -235,7 +237,7 @@ void System::PlaceTerrain() {
 			r.halfX = d.width;
 			r.halfZ = d.length;
 			r.rotation = d.rotation;
-			r.alpha = in.alpha;
+			r.alpha = mapAlpha;
 			const float cutoff = d.cutoff > 0.0f ? d.cutoff
 				: TerrainCutoffLOD(type, TerrainDiagonal(d.width, d.length, d.rotation), 0.0f, laid);
 			r.cutoff = cutoff > 0.0f ? cutoff : NEVER_CUT;
