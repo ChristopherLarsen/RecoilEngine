@@ -196,7 +196,8 @@ KT1_CASE("FXSM-UNIT", "a unit def's row and what its units need each step") {
 	u.name = "t3_land_walker_with_a_long_name_x";
 	u.params = {{"eco_code", "T4-LAND-WALK-X"}, {"eco_tier", "4"}, {"command_unit", "1"}, {"int_cloak", "1"},
 		{"pm_desc", "a_loco=legs;a_legs=12"}, {"kt1_footfall_shake_reach", "21"}, {"kt1_footfall_shake_max", "0.32"},
-		{"kt1_footfall_shake_time", "0.26"}};
+		{"kt1_footfall_shake_time", "0.26"}, {"kt1_footfall_shake_min", "0.05"},
+		{"kt1_death_shake_2_reach", "40"}, {"kt1_death_shake_2_max", "4"}, {"kt1_death_shake_2_min", "1"}, {"kt1_death_shake_2_time", "3.8"}};
 	u.canMove = u.builds = true;
 	u.speed = 30.0f;
 	u.radius = 40.0f;
@@ -220,6 +221,11 @@ KT1_CASE("FXSM-UNIT", "a unit def's row and what its units need each step") {
 	KT1_CHECK_EQ(d.footShakeReachMu, 21.0f);
 	KT1_CHECK_EQ(d.footShakeMax, 0.32f);
 	KT1_CHECK_EQ(d.footShakeTimeS, 0.26f);
+	KT1_CHECK_EQ(d.footShakeMin, 0.05f);
+	KT1_CHECK_EQ(d.deathShake[0].reachMu, 0.0f);
+	KT1_CHECK_EQ(d.deathShake[1].reachMu, 40.0f);
+	KT1_CHECK_EQ(d.deathShake[1].min, 1.0f);
+	KT1_CHECK_EQ(d.deathShake[1].timeS, 3.8f);
 	const UnitNeed need = NeedOf(d);
 	KT1_CHECK(need.builder && need.mayCloak && !need.charged);
 	KT1_CHECK_EQ(need.legs, TRACK_FEET);

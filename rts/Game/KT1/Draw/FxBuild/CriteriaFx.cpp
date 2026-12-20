@@ -159,6 +159,9 @@ void OnDeath(CriteriaState& s, CriteriaBook& book, const CriteriaConfig& c, cons
 		const float cull = Crit::GHOST_CULL_RADII * def.radius + def.height;
 		s.dying.push_back({e.unit, e.defId, e.team, e.heading, e.pos, cull, now, until});
 	}
+	for (const Fx::UnitDefFx::DeathShake& ds: def.deathShake)    // the original's scripted death shakes add to the generic one
+		if (ds.reachMu > 0.0f)
+			AddShake(s, CriteriaEnv{}, d.pos, ds.reachMu, ds.max, ds.timeS, now, ds.min, true);
 	book.deaths.push_back(d);
 }
 

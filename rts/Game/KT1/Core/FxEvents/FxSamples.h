@@ -96,6 +96,9 @@ struct UnitDefFx {
 	float descW = 0.0f, descL = 0.0f, descVmax = 0.0f, descGait = 1.0f, descStride = 0.0f;
 	// the footfall camera shake (kt1_footfall_shake_*; reach 0: none)
 	float footShakeReachMu = 0.0f, footShakeMax = 0.0f, footShakeTimeS = 0.0f, footShakeMin = 0.0f;
+	// scripted death shakes (kt1_death_shake_<1|2>_reach/max/min/time; reach 0: none), stacked from the start of the death
+	struct DeathShake { float reachMu = 0.0f, max = 0.0f, min = 0.0f, timeS = 0.0f; };
+	DeathShake deathShake[2];
 };
 
 namespace FeatureDefFlag {

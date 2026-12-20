@@ -309,6 +309,15 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 	out.footShakeMax = NumberOr(Value(p, "kt1_footfall_shake_max"), 0.0f);
 	out.footShakeTimeS = NumberOr(Value(p, "kt1_footfall_shake_time"), 0.0f);
 	out.footShakeMin = NumberOr(Value(p, "kt1_footfall_shake_min"), 0.0f);
+	static const char* const deathKeys[2][4] = {
+		{"kt1_death_shake_1_reach", "kt1_death_shake_1_max", "kt1_death_shake_1_min", "kt1_death_shake_1_time"},
+		{"kt1_death_shake_2_reach", "kt1_death_shake_2_max", "kt1_death_shake_2_min", "kt1_death_shake_2_time"}};
+	for (int i = 0; i < 2; i++) {
+		out.deathShake[i].reachMu = NumberOr(Value(p, deathKeys[i][0]), 0.0f);
+		out.deathShake[i].max = NumberOr(Value(p, deathKeys[i][1]), 0.0f);
+		out.deathShake[i].min = NumberOr(Value(p, deathKeys[i][2]), 0.0f);
+		out.deathShake[i].timeS = NumberOr(Value(p, deathKeys[i][3]), 0.0f);
+	}
 	return out;
 }
 
