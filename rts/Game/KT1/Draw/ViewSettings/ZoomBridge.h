@@ -34,6 +34,7 @@ struct lua_State;
 namespace KT1 {
 
 void PushZoomBridge(lua_State* L);   // fills the table on top of the stack
+void SetShadowDistance(float value); // the shadow cut setting, clamped; applies at once (unsynced, no Lua)
 
 } // namespace KT1
 

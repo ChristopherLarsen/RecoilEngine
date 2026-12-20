@@ -35,7 +35,8 @@ struct CriteriaConfig {               // "criteria"
 	float cloud_colour[3] = {0.5f, 0.5f, 0.5f};   // DESIGN
 	float smoke_colour[3] = {0.62f, 0.57f, 0.50f};    // DESIGN
 	float scorch_alpha = 0.3f;        // DESIGN
-	float scorch_size = 2.0f;         // DESIGN: the death mark's diameter over its radius in elmos
+	float scorch_size = 2.0f;         // DESIGN: the death mark's diameter over its radius, when no footprint is known
+	float scorch_footprint_share = 0.25f; // PARITY: the death mark is this share of footprint width plus depth, in U
 	float scorch_life = 200.0f;       // DESIGN: seconds, plus up to scorch_life_random
 	float scorch_life_random = 150.0f;    // DESIGN
 	float min_per_elmo = 0.05f;       // DESIGN
@@ -91,6 +92,7 @@ struct CriteriaConfig {               // "criteria"
 		s.Field("smoke_colour", smoke_colour);
 		s.Field("scorch_alpha", scorch_alpha);
 		s.Field("scorch_size", scorch_size);
+		s.Field("scorch_footprint_share", scorch_footprint_share);
 		s.Field("scorch_life", scorch_life);
 		s.Field("scorch_life_random", scorch_life_random);
 		s.Field("min_per_elmo", min_per_elmo);

@@ -1,0 +1,44 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript: the aimed mount's rest pose (Core/UnitScript/AimRest.h), DS-000044.
+
+#include "Game/KT1/Core/UnitScript/AimRest.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+using namespace KT1::Core::UnitScript;
+
+namespace {
+
+// Steps frames [from, to) and returns the first frame that rests the mount, or -1.
+int FirstRest(int from, int to, int& aimFrame, bool& rested, int restDelay, int stunFrom, int stunTo) {
+	for (int f = from; f < to; ++f) {
+		const AimRestStep s = AimRestTick(f, aimFrame, rested, restDelay, f >= stunFrom && f < stunTo);
+		if (s == AimRestStep::Rest) { rested = true; return f; }
+		if (s == AimRestStep::Clear) rested = false;
+	}
+	return -1;
+}
+
+} // namespace
+
+KT1_CASE("AIMREST-01", "aim rest: an unstunned mount with no fresh aim rests once the rest delay passes") {
+	int aim = 100; bool rested = false;
+	KT1_CHECK_EQ(FirstRest(100, 400, aim, rested, 90, -1, -1), 191);
+}
+
+KT1_CASE("AIMREST-02", "aim rest: a stun across the rest delay holds the mount, and the delay restarts at the stun's end") {
+	int aim = 100; bool rested = false;
+	KT1_CHECK_EQ(FirstRest(100, 400, aim, rested, 90, 104, 224), 314);   // 120-frame stun; last stunned frame 223 + 90 + 1
+	KT1_CHECK(rested);
+}
+
+KT1_CASE("AIMREST-03", "aim rest: a mount never aimed is never rested, stunned or not") {
+	int aim = AIM_NEVER; bool rested = false;
+	KT1_CHECK_EQ(FirstRest(0, 400, aim, rested, 90, 50, 150), -1);
+	KT1_CHECK_EQ(aim, AIM_NEVER);
+}
+
+KT1_CASE("AIMREST-04", "aim rest: an already rested mount stays put through a stun and re-issues rest only a full delay after the stun") {
+	int aim = 0; bool rested = false;
+	KT1_CHECK_EQ(FirstRest(0, 200, aim, rested, 90, -1, -1), 91);
+	KT1_CHECK_EQ(FirstRest(200, 400, aim, rested, 90, 210, 220), 310);   // last stunned frame 219 + 90 + 1; already at rest, so no visible slew
+}

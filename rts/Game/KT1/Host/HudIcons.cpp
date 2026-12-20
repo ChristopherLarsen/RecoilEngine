@@ -10,6 +10,7 @@
 namespace KT1::HudIcons {
 
 float ContactRadius(int unit) { return Core::IconLexicon::ContactPickRadius(Icons::Set(), unit); }
+float IconRadius(int unit) { return Core::IconLexicon::DrawnPickRadius(Icons::Set(), unit); }
 
 std::string Lexicon(int def, int px) { return Icons::Running() ? Icons::Markup(def, px, -1, {}) : std::string(); }
 std::string OfUnit(int unit, int px) { return Icons::Running() ? Icons::UnitMarkup(unit, px) : std::string(); }

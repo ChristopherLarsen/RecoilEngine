@@ -501,8 +501,9 @@ struct CardContext {
 	bool armament = true;
 };
 inline std::string MinutesSeconds(float t) {
-	const int s = std::max(1, static_cast<int>(std::floor(t + 0.5f)));   // UI-169: nearest second, never zero
-	return HudKit::Fmt("%d:%02d", s / 60, s % 60);
+	// audit-unit-rollover: as the original's build card, whole seconds rounded down, never under one, mm:ss
+	const int s = std::max(1, static_cast<int>(std::floor(t)));
+	return HudKit::Fmt("%02d:%02d", s / 60, s % 60);
 }
 // UI-171: hovering a command-unit upgrade shows its name and slot, cost and time, shield if any, and its effect; a
 // removal entry shows no economy figures. buildSpeed: the command unit's build rate (0: unknown, no time shown).
@@ -554,7 +555,7 @@ inline std::string Card(const Def& def, const CardContext& c) {
 		if (!c.decorCost.empty()) {
 			div("dc-cost", Esc(c.decorCost));
 		} else {
-			const float t = c.buildSpeed > 0.0f ? def.buildTime / c.buildSpeed : 0.0f;
+			const float t = c.buildSpeed > 0.0f ? std::max(1.0f, def.buildTime / c.buildSpeed) : 0.0f;   // audit-unit-rollover: the original clamps to 1 s
 			const auto cost = [&](float v) { return CardNumber(v) + (t > 0.0f ? " (" + CardNumber(v / t) + "/s)" : ""); };
 			div("dc-cost", "Material " + cost(def.metalCost) + " \xC2\xB7 Power " + cost(def.energyCost));
 			if (t > 0.0f) div("", "Build time " + MinutesSeconds(t));

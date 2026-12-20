@@ -71,6 +71,9 @@ struct FakeWorld : TimedWorld {
 		(void)a;
 	}
 	void DamageUnit(int32_t u, float d, int32_t a) override { damaged.push_back({u, d, a}); }
+	struct FeatHit { float x, z, r, damage; int32_t attacker; };
+	std::vector<FeatHit> featureHits;
+	void DamageFeaturesInCylinder(float x, float z, float r, float d, int32_t a) override { featureHits.push_back({x, z, r, d, a}); }
 	bool DamageActive() override { return damageLive; }
 	float ArmourMult(int32_t def, const char* type) override {
 		armourTypes.push_back(type != nullptr ? type : "");
@@ -246,4 +249,19 @@ KT1_CASE("TMR-TREAD-3", "a unit that is no tread crusher never fires and a destr
 	KT1_CHECK_EQ(Hits(h.world, 2), 1);
 	KT1_CHECK_EQ(h.world.damaged[0].attacker, 1);
 	KT1_CHECK(std::fabs(h.world.damaged[0].damage - 100.0f) < 1e-6f);
+}
+
+KT1_CASE("TMR-TREAD-WRECKS", "each pulse damages features (wrecks) at every corner point with the tread amount and the crusher as attacker, as the original DamageArea per wheel bone; none between pulses") {
+	Fixture f;
+	f.Add(1, Crusher());
+	f.Run(0);
+	KT1_CHECK_EQ(static_cast<int>(f.world.featureHits.size()), 4);
+	for (const FakeWorld::FeatHit& h : f.world.featureHits) {
+		KT1_CHECK(std::fabs(std::fabs(h.x) - 16.0f) < 1e-4f && std::fabs(std::fabs(h.z) - 16.0f) < 1e-4f);
+		KT1_CHECK(std::fabs(h.r - 10.0f) < 1e-6f && std::fabs(h.damage - 100.0f) < 1e-6f && h.attacker == 1);
+	}
+	f.Run(1);
+	KT1_CHECK_EQ(static_cast<int>(f.world.featureHits.size()), 4);
+	f.Run(5);
+	KT1_CHECK_EQ(static_cast<int>(f.world.featureHits.size()), 8);
 }

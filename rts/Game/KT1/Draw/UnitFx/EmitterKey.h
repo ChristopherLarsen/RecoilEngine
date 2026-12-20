@@ -22,6 +22,7 @@ struct EmitterKey {
 	DetailBand detail = DetailBand::None;
 	bool moving = false;
 	bool airborne = false;
+	bool submarine = false;     // PARITY:DMGFX-SUB: a damaged submarine only sparks
 };
 
 // a unit being built or without health shows no damage

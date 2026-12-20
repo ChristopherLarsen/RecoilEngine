@@ -6,6 +6,7 @@
 #include "Game/GameHelper.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Game/KT1/Core/Projectiles/FiringSpread.h" // KT1 port 06-111
+#include "Game/KT1/Core/Projectiles/WeaponBusy.h" // DS-000054
 #include "Game/KT1/Rules/Buffs/BuffApply.h" // KT1 port 06-081
 #include "Game/KT1/Rules/AimBones/AimBonesApply.h" // KT1 port 06-072
 #include "Game/TraceRay.h"
@@ -41,6 +42,8 @@
 #include "System/Misc/TracyDefs.h"
 #include <string_view>
 #include "Game/KT1/Core/SubDive/LayerTarget.h"
+#include "Game/KT1/Core/Targeting/PreferPrimary.h"
+#include "Game/KT1/Core/Targeting/SlavedAcquire.h"
 
 //constexpr float SAFE_INTERCEPT_EPS = (1.0 / 65536);
 
@@ -132,7 +135,9 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1Off),
 	CR_MEMBER(kt1Mode),
 	CR_MEMBER(kt1Kamikaze),
-	CR_MEMBER(kt1TargetBeam)
+	CR_MEMBER(kt1TargetBeam),
+	CR_MEMBER(kt1PrefersPrimary),
+	CR_MEMBER(kt1SlavedToBody)
 ))
 
 
@@ -224,7 +229,9 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	kt1Off(false),
 	kt1Mode(-1),
 	kt1Kamikaze(false),
-	kt1TargetBeam(false)
+	kt1TargetBeam(false),
+	kt1PrefersPrimary(false),
+	kt1SlavedToBody(false)
 {
 	assert(weaponMemPool.alloced(this));
 }
@@ -458,6 +465,20 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 }
 
 
+// DS-000054: customparams not_exclusive = "1", cached per weapon def (defs never change in a match)
+static bool KT1NotExclusive(const WeaponDef* def)
+{
+	static std::vector<int8_t> known;
+	if (def == nullptr) return false;
+	const size_t id = static_cast<size_t>(def->id);
+	if (id >= known.size()) known.resize(id + 1, -1);
+	if (known[id] < 0) {
+		const auto it = def->customParams.find("not_exclusive");
+		known[id] = (it != def->customParams.end() && it->second == "1") ? 1 : 0;
+	}
+	return known[id] == 1;
+}
+
 bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRequestedDir) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -469,6 +490,16 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 
 	if ((salvoLeft > 0) || (nextSalvo > gs->frameNum))
 		return false;
+
+	// DS-000054: another weapon's salvo holds the unit busy (the original's UNITSTATE_Busy)
+	if (owner != nullptr && owner->weapons.size() > 1) {
+		const auto get = [this](const CWeapon* w, int& left, bool& notExclusive) {
+			left = (w == this || w == nullptr) ? 0 : w->salvoLeft;
+			notExclusive = w != nullptr && KT1NotExclusive(w->weaponDef);
+		};
+		if (Core::Projectiles::BusyByOther(owner->weapons, owner->weapons.size(), get))
+			return false;
+	}
 
 	if (!ignoreTargetType && !HaveTarget())
 		return false;
@@ -511,8 +542,12 @@ void CWeapon::UpdateFire()
 	if (!TryTarget(currentTargetPos, currentTarget, true))
 		return;
 
+	// KT1 hook: ECO-014 adjacency takes a share off each shot's energy
+	SResourcePack shotCost = weaponDef->cost;
+	shotCost.energy *= owner->kt1WeaponEnergy;
+
 	// pre-check if we got enough resources (so CobBlockShot gets only called when really possible to shoot)
-	if (!weaponDef->stockpile && !owner->HaveResources(weaponDef->cost))
+	if (!weaponDef->stockpile && !owner->HaveResources(shotCost))
 		return;
 
 	if (CobBlockShot())
@@ -521,14 +556,14 @@ void CWeapon::UpdateFire()
 	if (!weaponDef->stockpile) {
 		// use resource for shoot
 		CTeam* ownerTeam = teamHandler.Team(owner->team);
-		if (!owner->UseResources(weaponDef->cost)) {
+		if (!owner->UseResources(shotCost)) {
 			// not enough resource, update pull (needs factor cause called each ::Update() and not at reloadtime!)
 			const int minPeriod = std::max(1, int(reloadTime / owner->reloadSpeed));
 			const float averageFactor = 1.0f / minPeriod;
-			ownerTeam->resPull += weaponDef->cost * averageFactor;
+			ownerTeam->resPull += shotCost * averageFactor;
 			return;
 		}
-		ownerTeam->resPull += weaponDef->cost;
+		ownerTeam->resPull += shotCost;
 	} else {
 		const int oldCount = numStockpiled;
 		numStockpiled--;
@@ -875,8 +910,23 @@ void CWeapon::SlowUpdate()
 		//Try to return fire
 		Attack(owner->lastAttacker);
 	}
-	// AutoTarget: Find new/better Target
-	AutoTarget();
+	// AutoTarget: Find new/better Target (KT1: a weapon that prefers the primary's target takes it first)
+	if (!Kt1TakePrimaryTarget())
+		AutoTarget();
+}
+
+// KT1: the original's PrefersPrimaryWeaponTarget (CAcquireTargetTask): weapon 1's unit target, when this weapon can fire at it
+bool CWeapon::Kt1TakePrimaryTarget()
+{
+	if (!kt1PrefersPrimary || kt1Off || !Kt1ModeOn() || owner->weapons.empty())
+		return false;
+	CWeapon* primary = owner->weapons[0];
+	const bool has = primary != this && primary->currentTarget.type == Target_Unit && primary->currentTarget.unit != nullptr;
+	if (!KT1::Core::Targeting::TakePrimaryTarget(true, primary == this, has, has && TryTarget(SWeaponTarget(primary->currentTarget.unit, false))))
+		return false;
+	if (currentTarget.type != Target_Unit || currentTarget.unit != primary->currentTarget.unit)
+		SetAttackTarget(SWeaponTarget(primary->currentTarget.unit));
+	return true;
 }
 
 
@@ -1153,6 +1203,13 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 	if (trg.type != Target_Intercept && weaponDef->interceptor)
 		return false;
 
+	// KT1 hook: shooter-layer cap, beside the layer checks (LayerAllows): no fire while the owner is on the seabed
+	if (weaponDef->supcomNoFireSeabed) {
+		const auto* smt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType);
+		if (smt != nullptr && KT1::Core::SubDive::SeabedFireBlocked(true, smt->OnSeabed()))
+			return false;
+	}
+
 	// water weapon checks
 	if (!weaponDef->waterweapon) {
 		// we cannot pick targets underwater, check where target is in relation to us
@@ -1196,7 +1253,16 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 		return false;
 
 	// NOTE: mainDir is in unit-space
-	return (CheckTargetAngleConstraint((tgtPos - aimFromPos).SafeNormalize(), owner->GetObjectSpaceVec(mainDir)));
+	const bool inArc = CheckTargetAngleConstraint((tgtPos - aimFromPos).SafeNormalize(), owner->GetObjectSpaceVec(mainDir));
+	// KT1: a weapon slaved to the body keeps a target outside its arc on a mobile unit (the body turns to it); firing still
+	// waits for CheckAimingAngle
+	return Kt1ArcOk(inArc);
+}
+
+// KT1: a weapon slaved to the body keeps a target outside its arc on a mobile unit (SlavedAcquire); every TestRange uses it
+bool CWeapon::Kt1ArcOk(bool inArc) const
+{
+	return KT1::Core::Targeting::AcceptsArc(kt1SlavedToBody && Kt1ModeOn(), owner->unitDef->canmove, inArc);
 }
 
 

@@ -47,4 +47,16 @@ KT1_CASE("BUFFS-INTEL", "13-008 / 12-014 vision, radar and omni radius buffs: (b
 	KT1_CHECK_EQ(Apply(30.0f, s[size_t(Affect::Vision)]), 0.0f);       // a zero multiplier blinds it
 	KT1_CHECK_EQ(Apply(50.0f, s[size_t(Affect::Omni)]), 50.0f);        // untouched stays the base
 }
+
+KT1_CASE("BUFFS-DS67-FRESH-REWRITES", "after a load the first recompute re-derives layer-only stats from the def") {
+	const Sum neutral{};
+	Sum gun;
+	gun.mult = 0.5f;
+	KT1_CHECK(MustWrite(true, neutral, neutral));    // fresh after load: removing GUN must restore the def reload
+	KT1_CHECK(!MustWrite(false, neutral, neutral));  // settled, no change: no write
+	KT1_CHECK(MustWrite(false, neutral, gun));       // in-match removal: the change is seen
+	KT1_CHECK(MustWrite(false, gun, neutral));
+	KT1_CHECK_EQ(ApplyReload(36.0f, neutral), 36.0f);  // the rewrite from the def gives hum_cmd_gun's 36 ticks back
+	KT1_CHECK_EQ(ApplyReload(36.0f, gun), 18.0f);
+}
 }

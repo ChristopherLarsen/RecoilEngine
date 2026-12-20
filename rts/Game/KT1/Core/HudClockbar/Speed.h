@@ -8,6 +8,7 @@
 #include "Game/KT1/Core/HudKit/Format.h"
 
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <optional>
 
@@ -22,15 +23,16 @@ inline bool MayChange(const Match& m) {   // UI-520, MCH-007
 	return m.adjustable && (!m.hostOnly || m.isHost);
 }
 
-inline constexpr std::array STEPS{0.25f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f};   // DESIGN: the replay bar's steps
+// audit-game-speed-pause: the original's sim rate ladder. A rate r is the speed 10^(r/10): each step about x1.26,
+// -10 is x0.1, +10 is x10 (the original's SetGameSpeed limit); the keys and the bar step it by one.
+constexpr int RATE_MIN = -10, RATE_MAX = 10;
 constexpr float TOLERANCE = 0.01f;        // DESIGN: a speed this near counts as the same
+inline float SpeedOfRate(int rate) { return std::pow(10.0f, static_cast<float>(rate) / 10.0f); }
+inline int RateOf(float speed) { return static_cast<int>(std::lround(10.0f * std::log10(std::max(speed, 1e-3f)))); }
 inline std::optional<float> NextStep(float now, int dir) {
-	if (dir > 0) {
-		for (const float v: STEPS) if (v > now + TOLERANCE) return v;
-	} else {
-		for (auto v = STEPS.rbegin(); v != STEPS.rend(); ++v) if (*v < now - TOLERANCE) return *v;
-	}
-	return std::nullopt;
+	const int rate = RateOf(now) + (dir > 0 ? 1 : -1);
+	if (rate < RATE_MIN || rate > RATE_MAX) return std::nullopt;
+	return SpeedOfRate(rate);
 }
 // Adjustable matches use a single attributed request. The server moves the
 // host-only pin or applies the open limits. Keep the host fallback for local

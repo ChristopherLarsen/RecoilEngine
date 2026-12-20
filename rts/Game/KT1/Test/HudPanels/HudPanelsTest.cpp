@@ -11,6 +11,14 @@
 
 using namespace KT1::Core::HudPanels;
 
+KT1_CASE("HUD-PANELS-PING-CUE", "each ping kind has its own cue and a renewed ping is silent") {
+	using namespace KT1::Core::HudPanels;
+	KT1_CHECK(std::string(PingCue("alert")) == "ui_ping" && std::string(PingCue("launch")) == "ui_ping");
+	KT1_CHECK(std::string(PingCue("move")) == "ui_ping_move" && std::string(PingCue("attack")) == "ui_ping_attack");
+	KT1_CHECK(std::string(PingCue("marker")) == "ui_ping_marker");
+	KT1_CHECK(std::string(PingCue("move", true)).empty() && std::string(PingCue("marker", true)).empty());
+}
+
 KT1_CASE("HUD-PANELS-FPS", "the graph's top, the newest bar on the right, the least and the mean") {
 	KT1_CHECK(FpsTop({}) == 60.0f && FpsTop({60}) == 60.0f && FpsTop({61}) == 90.0f && FpsTop({144}) == 150.0f);
 	KT1_CHECK(FpsBars({30, 60}, 4, 60) == std::vector<int>({0, 0, 30, 60}) && FpsBars({10, 20, 30, 60}, 2, 60) == std::vector<int>({30, 60}));

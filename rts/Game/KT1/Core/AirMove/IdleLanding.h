@@ -12,10 +12,11 @@ inline constexpr bool AtIdlePoint(bool winged, bool emptyQueue, float distance, 
 	return (!winged && emptyQueue) || distance <= turnDistance;
 }
 
-// A landing veto also applies to an approach already in progress.
-inline constexpr bool MayDescend(float delay, bool autoLand, bool dontLand)
+// A landing veto also applies to an approach already in progress. DS-000050: a transport hover hold never touches
+// down, so the veto (set while cargo is attached) does not stop it lowering to its hover height, as in the original.
+inline constexpr bool MayDescend(float delay, bool autoLand, bool dontLand, bool hoverHold = false)
 {
-	return delay >= 0.0f && autoLand && !dontLand;
+	return delay >= 0.0f && autoLand && (!dontLand || hoverHold);
 }
 
 enum class IdleDescent { Rate, Decay, Hold };

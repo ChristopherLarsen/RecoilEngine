@@ -191,6 +191,25 @@ KT1_CASE("TERRAIN-TYPES-ORDER", "move, patrol, fight and attack orders onto a bl
 	KT1_CHECK(allowed(CMD_MOVE, 3, 8.0f, 8.0f, bounded));      // a ground order inside it, on free ground
 }
 
+KT1_CASE("TERRAIN-CLICK-CLAMP", "a ground click past the playable edge clamps 1 elmo inside, as the original does") {
+	using namespace KT1::Core::TerrainTypes;
+	const PlayableRect r{true, 32.0f, 64.0f, 4064.0f, 3168.0f};
+	float x = 10.0f, z = 5000.0f;
+	r.ClampClick(x, z);
+	KT1_CHECK(x == 33.0f && z == 3167.0f);
+	x = 4100.0f; z = 100.0f;
+	r.ClampClick(x, z);
+	KT1_CHECK(x == 4063.0f && z == 100.0f);                 // inside on one axis: only the other moves
+	x = 500.0f; z = 500.0f;
+	r.ClampClick(x, z);
+	KT1_CHECK(x == 500.0f && z == 500.0f);                  // inside: untouched
+	const PlayableRect open;
+	x = -50.0f; z = 99999.0f;
+	open.ClampClick(x, z);
+	KT1_CHECK(x == -50.0f && z == 99999.0f);                // no rectangle: untouched
+	KT1_CHECK(IsGroundOrder(CMD_MOVE) && IsGroundOrder(CMD_ATTACK) && !IsGroundOrder(25) && !IsGroundOrder(-1));
+}
+
 KT1_CASE("TERRAIN-SCAR-PICK", "an explosion with no scar list picks only the scorch marks, never a dressing image") {
 	using namespace KT1::Core::TerrainTypes;
 	KT1_CHECK(ExplosionScarCount(93) == 20);     // scorch 1-20, dressing 21-92, the normal-only image 93

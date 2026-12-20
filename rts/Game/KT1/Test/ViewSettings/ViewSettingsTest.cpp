@@ -133,14 +133,17 @@ KT1_CASE("VIEW-GATES", "rows hold by level or distance; a row is written only wh
 	KT1_CHECK_EQ(FindGate(c, "none"), -1);
 }
 
-KT1_CASE("VIEW-SHADOW", "shadows end at the smaller of setting and cap, with a 2 percent band") {
+KT1_CASE("VIEW-SHADOW", "under the cap the setting scales the cut, the top step is the cap; a 2 percent band") {
 	const ShadowCutConfig c;
 	KT1_CHECK_EQ(ShadowClamp(c, 20), 100);
 	KT1_CHECK_EQ(ShadowClamp(c, 1000), 600);
 	KT1_CHECK_EQ(ShadowClamp(c, 304), 300);
 	KT1_CHECK_EQ(ShadowClamp(c, 306), 310);
-	const float cut = ShadowCutZoom(c, 300, true);
-	KT1_CHECK(cut == 102.5f);
+	const float cut = ShadowCutZoom(c, 600, true);
+	KT1_CHECK(cut == 102.5f);                                       // the top step is the cap
+	KT1_CHECK(ShadowCutZoom(c, 300, true) == 51.25f);               // half the range: half the cap
+	KT1_CHECK(ShadowCutZoom(c, 590, true) < cut);                   // every step below the top moves the cut
+	KT1_CHECK(ShadowCutZoom(c, 2000, true) == cut);                 // out of range: clamped to the top
 	KT1_CHECK(ShadowCutZoom(c, 300, false) == 300);
 	KT1_CHECK(!ShadowNext(false, cut * 1.019f, cut, c.hysteresis));
 	KT1_CHECK(ShadowNext(false, cut * 1.021f, cut, c.hysteresis));

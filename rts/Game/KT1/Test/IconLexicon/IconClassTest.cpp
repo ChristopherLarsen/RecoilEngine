@@ -219,3 +219,22 @@ KT1_CASE("ICOCLS-NUMBER", "a custom parameter is a number only when all of it is
 	BodyOf(Shape::Triangle, config, body);
 	KT1_CHECK(body[0] == 11.0f && body[1] == 11.0f);
 }
+
+KT1_CASE("ICOCLS-DS26-INTEL-PRIORITY", "DS-000026: extractors, radars and omnis take the high-priority run (63), storages and sonars stay 200") {
+	IconConfig c;
+	IconDefFacts mex = Def("square", "store", "1");
+	mex.extractor = true;
+	IconDefFacts radar = Def("square", "dot", "2");
+	radar.radar = true;
+	IconDefFacts omni = Def("square", "dish", "3");
+	omni.radar = true;
+	KT1_CHECK_EQ(static_cast<int>(ClassFor(mex, c).priority), 63);
+	KT1_CHECK_EQ(static_cast<int>(ClassFor(radar, c).priority), 63);
+	KT1_CHECK_EQ(static_cast<int>(ClassFor(omni, c).priority), 63);
+	KT1_CHECK_EQ(static_cast<int>(ClassFor(Def("square", "store", "1"), c).priority), static_cast<int>(c.view.priority_default));   // storage
+	KT1_CHECK_EQ(static_cast<int>(ClassFor(Def("square", "dot", "1"), c).priority), static_cast<int>(c.view.priority_default));     // sonar
+	IconDefFacts set = Def("square", "store", "1");
+	set.extractor = true;
+	set.priority = 120.0f;   // an explicit icon_priority still wins
+	KT1_CHECK_EQ(static_cast<int>(ClassFor(set, c).priority), 120);
+}

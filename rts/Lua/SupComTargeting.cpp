@@ -42,6 +42,7 @@
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
+#include "Game/KT1/Core/Targeting/TargetPick.h"
 
 namespace {
 
@@ -99,6 +100,7 @@ int stScans = 0, stCand = 0, stHolds = 0;
 constexpr int HOLD_CHECK = 3;   // as cmb_targeting.lua (DESIGN, T12)
 constexpr int HOLD_REST = 30;   // as cmb_targeting.lua
 constexpr int NOGROUND = 64;
+constexpr int STEPS_PER_TICK = GAME_SPEED / 10;   // the original's 0.1 s tick
 
 void Grow(int u) {
 	if (u < 0)
@@ -276,6 +278,11 @@ bool Doomed(int t) {
 	return (tu != nullptr && inflight[t] >= (double)tu->health);
 }
 
+// PARITY RECON_LOSEver: the army has had the unit in its own sight (LOS status 1 in sight, 4 seen before), not radar alone
+bool SeenEver(const CUnit* u, const CUnit* t) { return (t->losStatus[u->allyteam] & (1 | 4)) != 0; }
+
+bool WFlag(const CWeapon* wp, const char* key);
+
 int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) {
 	stScans++;
 	const double reach = range - inset;
@@ -287,9 +294,16 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 	const bool behindOff = u->speed.w > 0.1f && u->unitDef->customParams.count("spc_drop_behind") > 0;
 	QuadFieldQuery qfq;
 	quadField.GetUnitsExact(qfq, float3(fx - fr, 0.0f, fz - fr), float3(fx + fr, 0.0f, fz + fr));
-	int best = -1, bestR = 0, bestA = 0;
-	double bestD = 0.0, bestH = 0.0;
-	bool bestDoomed = false;
+	namespace TG = KT1::Core::Targeting;
+	const CWeapon* wp = (g.n >= 0 && g.n < (int)u->weapons.size())? u->weapons[g.n]: nullptr;
+	const bool ready = wp == nullptr || wp->reloadStatus <= f;
+	const bool autoInit = wp != nullptr && WFlag(wp, "auto_initiate");
+	// PARITY use3DDistance: a turreted or body-slaved weapon ranks by facing, not distance
+	const bool slaved = wp != nullptr && WFlag(wp, "slaved_to_body");
+	const bool facing = wp != nullptr && (slaved || wp->weaponDef->turret);
+	const bool mobile = u->moveDef != nullptr || u->unitDef->canfly;
+	const float3 fwd = (wp != nullptr)? wp->weaponDir: float3(0.0f, 0.0f, 0.0f);
+	TG::Candidate best;
 	for (const CUnit* t: *qfq.units) {
 		if (t->midPos.SqDistance2D(float3(fx, 0.0f, fz)) > radSqr)
 			continue;
@@ -302,28 +316,32 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 		if (r == 0)
 			continue;
 		const double d = HDist(u, t);
-		if (!(d <= reach && d >= w.rangeMin))
+		if (!(d <= reach))
+			continue;
+		// PARITY solution status: inside the minimum range is kept only for a mobile AutoInitiate or body-slaved weapon
+		const int sol = (d >= w.rangeMin)? TG::SOL_AVAILABLE: TG::SOL_INSIDE_MIN_RANGE;
+		if (!TG::SolutionKept(sol, mobile, autoInit, slaved))
 			continue;
 		if (Skipped(g, t->id, f) || KT1::Core::Targeting::Blacklisted(g.black, t->id))   // port 06-066
 			continue;
 		// overkill: a target the shots in flight already kill ranks after every other one
 		const bool doomed = (t->id == avoid) || Doomed(t->id);
-		const int armed = t->unitDef->HasWeapons()? 0: 1;
-		const double hp = t->health;
-		bool better = (best < 0) || (bestDoomed && !doomed);
-		if (!better && doomed == bestDoomed) {
-			if (r != bestR) better = (r < bestR);
-			else if (armed != bestA) better = (armed < bestA);
-			else if (d != bestD) better = (d < bestD);
-			else if (hp != bestH) better = (hp < bestH);
-			else better = (t->id < best);
+		TG::Candidate c;
+		c.id = t->id;
+		c.rank = TG::PickRank(r, SeenEver(u, t));   // E3
+		double key = d * d;
+		if (facing) {
+			const float3 dv = u->pos - t->pos;   // the original's unit minus candidate
+			key = TG::FacingKey(dv.x, dv.y, dv.z, fwd.x, fwd.y, fwd.z);
 		}
+		c.distSq = TG::NotReadyKey(key, facing, ready, autoInit);   // E1
+		c.solution = sol;
+		c.doomed = doomed;
 		bool failed;
-		if (better && Acceptable(u, w, t->id, false, failed)) {
-			best = t->id; bestD = d; bestR = r; bestDoomed = doomed; bestA = armed; bestH = hp;
-		}
+		if (TG::BetterPick(c, best) && Acceptable(u, w, t->id, false, failed))   // E2: rank, then distance only
+			best = c;
 	}
-	return best;
+	return best.id;
 }
 
 // hold fire, or a player (not internal) attack / manual-fire order at the front of the queue
@@ -516,7 +534,7 @@ void Visit(int uid, int f) {
 					g.hasSkip = true;
 				}
 				g.target = -1;
-				g.nextScan = f;   // R1: scan at once
+				g.nextScan = KT1::Core::Targeting::NextScheduledScan(f, g.nextScan, w.scan);   // PARITY E4: waits for its interval
 			}
 		}
 		// overkill: at each scan a gun whose target is already doomed takes another one if there is one
@@ -532,11 +550,11 @@ void Visit(int uid, int f) {
 		if (!locked && w.retarget && g.target >= 0 && !over && g.target != fo && f >= g.nextBetter) {
 			g.nextBetter = f + w.scan;
 			const CUnit* cur = U(g.target);
-			const int r0 = (cur != nullptr)? Rank(g, cur): 0;
+			const int r0 = (cur != nullptr)? KT1::Core::Targeting::PickRank(Rank(g, cur), SeenEver(u, cur)): 0;
 			if (r0 > 1) {
 				const int cand = Scan(u, g, w, range, f, -1);
 				const CUnit* cu = U(cand);
-				const int rc = (cand != g.target && cu != nullptr)? Rank(g, cu): 0;
+				const int rc = (cand != g.target && cu != nullptr)? KT1::Core::Targeting::PickRank(Rank(g, cu), SeenEver(u, cu)): 0;
 				if (rc != 0 && rc < r0)
 					g.target = cand;
 			}
@@ -554,7 +572,8 @@ void Visit(int uid, int f) {
 			} else {
 				g.noticing = false;
 				g.target = c;
-				g.nextScan = f + w.scan;   // R1
+				// R1; PARITY: an idle AutoInitiate weapon rechecks every 2 ticks
+				g.nextScan = f + ((c < 0 && WFlag(wp, "auto_initiate"))? KT1::Core::Targeting::AUTO_INITIATE_IDLE_TICKS * STEPS_PER_TICK: w.scan);
 			}
 		}
 		AgeOnNewTarget(g, seen);
@@ -672,7 +691,9 @@ void DestroyedImpl(int u, int nf) {
 	shooters[u].clear();
 	for (int s: sh) {
 		if (s < 0 || s >= static_cast<int>(guns.size())) continue;
-		KT1::Core::Targeting::ForgetRegistration(guns[s], u, nf);
+		KT1::Core::Targeting::ForgetRegistration(guns[s], u, nf, [&](const Gun& g) {   // PARITY E4: no early rescan after a kill
+			return KT1::Core::Targeting::NextScheduledScan(nf, g.nextScan, wdefs[g.wd].scan);
+		});
 		Wake(s, nf);
 	}
 	for (Gun& g: guns[u]) {
@@ -1021,6 +1042,20 @@ bool SupComTargeting::GunIdle(const CWeapon* w)
 			return (g.target < 0);
 	}
 	return false;
+}
+
+int SupComTargeting::GunTarget(const CWeapon* w)
+{
+	if (mode != 1 || w == nullptr || w->owner == nullptr)
+		return -2;
+	const int u = w->owner->id;
+	if (u < 0 || u >= (int)guns.size())
+		return -2;
+	for (const Gun& g: guns[u]) {
+		if (g.n == w->weaponNum)
+			return g.target;
+	}
+	return -2;
 }
 
 // Spring.SupComTgtProf(begin): the A/B section timer for the Lua side (synced Lua has no clock): true starts, false adds the

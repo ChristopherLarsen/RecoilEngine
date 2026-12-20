@@ -196,3 +196,39 @@ KT1_CASE("ECOR-ADJ-SIZE", "a bonus is picked by the receiver size class; build a
 	KT1_CHECK_EQ(large.buildMass, 1.0f);                 // it builds nothing
 	KT1_CHECK_EQ(large.reload, 0.875f);
 }
+
+KT1_CASE("ECOR-ADJ-WEAPON-ENERGY", "a power generator takes the original's share off an armed structure's energy per shot, by size class") {
+	// PARITY: lua.nx2 lua/sim/AdjacencyBuffs.lua T1/T2/T3PowerGenerator EnergyWeapon
+	const float t1[SIZES] = {0.025f, 0.0125f, 0.0083f, 0.00625f, 0.005f};
+	const BySize t2(0.05f), t3(0.075f);
+	for (int tier = 0; tier < 3; ++tier) {
+		for (int c = 0; c < SIZES; ++c) {
+			std::vector<DefInput> d(3);
+			d[0].code = "power";
+			d[0].width = d[0].depth = 2;
+			d[0].productionEnergy = 1;
+			for (int k = 0; k < SIZES; ++k) d[0].gives.weaponEnergy.v[k] = tier == 0 ? t1[k] : (tier == 1 ? t2 : t3).v[k];
+			d[1].code = "gun";
+			d[1].width = d[1].depth = static_cast<float>(2 * (c + 1));   // width + depth 4, 8, .. 20: class c
+			d[1].armed = true;
+			d[2].code = "unarmed";
+			d[2].width = d[2].depth = d[1].width;
+			d[2].builds = true;
+			KT1_CHECK_EQ(SizeClass(d[1]), c);
+			Adjacency a;
+			a.Reset(d);
+			Factors gun, plain;
+			const auto set = [&](int unit, const Factors& f) {
+				if (unit == 2) gun = f;
+				if (unit == 3) plain = f;
+			};
+			const float edge = 8 * (1 + d[1].width / 2);   // elmos: the two footprints touch
+			a.Add(1, 0, 0, 0, 0, 0, set);
+			a.Add(2, 1, 0, edge, 0, 0, set);
+			a.Add(3, 2, 0, -edge, 0, 0, set);
+			KT1_CHECK_EQ(gun.weaponEnergy, 1 - d[0].gives.weaponEnergy.v[c]);
+			KT1_CHECK_EQ(gun.reload, 1.0f);
+			KT1_CHECK_EQ(plain.weaponEnergy, 1.0f);           // no weapon, no bonus
+		}
+	}
+}

@@ -172,6 +172,10 @@ inline DropStep CargoDrop(float y, float vy, float groundAtDestination) {
 enum class DockFront : uint8_t { Patrol, Fight, Guard, Other, Move };
 bool BreaksOffToPad(DockFront front, bool patrolQueued, bool internal, bool guardNext = false);
 
+// ORD-004 v14 R9 (DS-000011; faf-re CUnitPatrolTask Execute: FindPlatform before FindTarget, Unit::FindPlatform has no
+// enemy test): a damaged aircraft that may break off goes to a found pad whether or not an enemy is in sight
+inline bool DamagedDocks(bool mayBreakOff, bool padFound, bool /*enemyInSight*/) { return mayBreakOff && padFound; }
+
 enum class PadSearch : uint8_t { DockOrder, LowFuel, Damage };
 
 // The original's patrol task looks for a refuel platform only when it runs: every 7 of its 10 Hz ticks, counted from the
@@ -221,6 +225,10 @@ float IdleTargetHeight(float height, float hoverHeight);
 // 11-046 (CUnitRefuel.cpp): a docked aircraft may leave once its tank is strictly past UNDOCK_FUEL and it is whole; the
 // health gate is categorical, as the original's == (>= with FAF patch #169)
 bool ReadyToUndock(float fuelRatio, float health, float maxHealth);
+
+// DS-000043 (faf-re Unit::FindPlatform, CUnitRefuel::Execute): a platform takes or keeps a Dock only while idle, no order
+// of its own queued; a new dock (scan) also skips a submerged one. A moving carrier or mobile pad is passed over.
+bool PlatformFree(size_t queued, bool submerged, bool scan);
 
 // The slots an aircraft takes on a pad: the pad's own per-aircraft size when it has one (the original's staging cruiser
 // takes any aircraft class in its one slot, 11-046), else the aircraft's padSize, else 1.

@@ -22,6 +22,7 @@
 //             takes the lowest id, the Lua's rule too since S22).
 // Doc:        game-build docs/engine/rules/defence.md
 
+#include "Game/KT1/Core/Defence/HoldFire.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -110,7 +111,7 @@ public:
 	}
 	bool Inactive(int32_t unit) override {
 		const CUnit* u = unitHandler.GetUnit(unit);
-		return u == nullptr || !u->CanUpdateWeapons();
+		return u == nullptr || !u->CanUpdateWeapons() || !Core::Defence::AutoIntercepts(u->fireState);   // DS-000024
 	}
 	bool MissilePosition(int32_t projectile, float (&p)[3]) override {
 		const CProjectile* m = projectileHandler.GetProjectileBySyncedID(projectile);

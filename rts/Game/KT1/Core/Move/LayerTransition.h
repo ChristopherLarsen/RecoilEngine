@@ -56,6 +56,20 @@ inline float Blend(float from, float to, float share) {
 	return from + (to - from) * share;
 }
 
+// DS-000063: does a float-on-water unit take the ship ride path (centre waterline, no corner tilt)?
+// A true hover (hover height > 0) never does. A hover-class unit with hover height 0 (amphibious
+// floater) does only over water; on dry land it falls through to the footprint-corner snap, as the
+// original routes RULEUMT_AmphibiousFloating on land through the ground snap (corner mean + tilt).
+inline bool UsesShipSnap(bool floatOnWater, bool hoverClass, float hoverHeight, float terrainHeight, float changeOffset) {
+	if (!floatOnWater)
+		return false;
+	if (hoverClass && hoverHeight > 0.0f)
+		return false;
+	if (hoverClass)
+		return Wet(terrainHeight, changeOffset);
+	return true;
+}
+
 } // namespace KT1::Core::Move::LayerTransition
 
 #endif

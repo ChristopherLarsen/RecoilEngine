@@ -192,7 +192,7 @@ Core::Fx::Vec3 InterceptorDrawn(const StrategicLookConfig& c, const Core::Fx::St
 	float ix, float iz, float startDistance, float age, float now, float stepSeconds, const GroundAt& ground);
 FlightPoint InterceptorAt(const FlightPlan& plan, const Core::Fx::Vec3& from, const Core::Fx::Vec3& meet, float now);
 ImpactLook ShellImpactAt(const StrategicLookConfig& c, float age);
-float ShakeAt(float distance, float age, float amplitude, float reach, float time);
+float ShakeAt(float distance, float age, float amplitude, float reach, float time, bool linear = false);
 bool StrategicOffset(const Core::ViewSettings::Shake& event, const Core::Fx::Vec3& eye, float now, bool ortho, float strength, Core::Fx::Vec3& offset);
 bool IsStrategicShell(const StrategicLookConfig& c, const ShellInfo& info);
 // where a shell comes down: velocity per step, gravity per step squared; false: not within landing_max_s

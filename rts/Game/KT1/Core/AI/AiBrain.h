@@ -40,6 +40,14 @@ struct Counts {
 	int operator[](Kind k) const { return n[At(k)]; }
 };
 
+// DS-000066 / AI-020 v3 R6: base defences and sensors wait for the build-up: the stores' factory count finished (a
+// factory still being built does not count) and, where offered, both stores standing. PARITY: the original's
+// T1BaseDefenses builder waits on stored mass and economy efficiency, which the build-up holds back.
+inline bool DefencesOpen(const Counts& c, float afterFac, bool storeOffered) {
+	const float done = static_cast<float>(c.fac - (c.buildingFac ? 1 : 0));
+	return done >= afterFac && (!storeOffered || (c[Kind::Mstor] >= 1 && c[Kind::Estor] >= 1));
+}
+
 struct Options {
 	std::array<std::vector<int>, KINDS> of;                     // the highest tier's, by kind
 	std::vector<int> fighter;

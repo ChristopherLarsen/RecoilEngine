@@ -104,6 +104,34 @@ void Stream(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, bool limiti
 	if (look.orbs) s.stats.orbs++;
 }
 
+// a builder's work start: kept while it works on the same target, new when it turns to another; the rest are forgotten
+void NoteStarts(BeamsState& s, std::span<const BuilderIn> builders, float now) {
+	std::erase_if(s.starts, [&](const WorkStart& st) {
+		return std::none_of(builders.begin(), builders.end(), [&st](const BuilderIn& b) {
+			return b.builder == st.builder && b.work != nullptr && b.work->target == st.target;
+		});
+	});
+	for (const BuilderIn& b : builders) {
+		if (b.work == nullptr) continue;
+		const bool known = std::any_of(s.starts.begin(), s.starts.end(), [&b](const WorkStart& st) {
+			return st.builder == b.builder && st.target == b.work->target;
+		});
+		if (!known) s.starts.push_back({b.builder, b.work->target, now});
+	}
+}
+
+// PARITY:AUD-BUILD-FX: the race's beam waits start_s after the work began (BFX-02)
+bool Waiting(const BeamsState& s, const BeamsConfig& c, const BuilderIn& b, float now) {
+	if (!Welds(b.work->kind) || b.work->targetIsFeature != 0) return false;   // build and repair only: reclaim, capture at once
+	int32_t f = static_cast<int32_t>(b.faction);
+	if (f < 0 || f >= static_cast<int32_t>(Core::Fx::Faction::Count)) f = 0;
+	const float wait = c.forms[f].start_s;
+	if (wait <= 0.0f) return false;
+	for (const WorkStart& st : s.starts)
+		if (st.builder == b.builder && st.target == b.work->target) return now - st.at < wait;
+	return false;
+}
+
 // a zap past its life is never drawn again: forgotten
 void ForgetZaps(BeamsState& s, const BeamsConfig& c, BeamsMemory* memory, float now) {
 	std::erase_if(s.zaps, [&](const Zap& z) { return now - z.born >= c.weld.life; });
@@ -204,6 +232,7 @@ void InitBeamsState(BeamsState& s, const BeamsConfig& c) {
 	KT1::FxDraw::InitBeams(s.beams, 2 * c.max_beams + Shape::BAND_EDGES * c.max_frames + sparks);   // DESIGN: halo and core
 	s.zaps.clear();
 	s.sparks.clear();
+	s.starts.clear();
 	s.order.clear();
 	s.zaps.reserve(static_cast<size_t>(std::max(c.max_beams, 0)));
 	s.sparks.reserve(static_cast<size_t>(sparks));
@@ -214,10 +243,12 @@ void InitBeamsState(BeamsState& s, const BeamsConfig& c) {
 void StepBeams(BeamsState& s, const BeamsConfig& c, std::span<const BuilderIn> builders, const BeamsEnv& env, float now) {
 	s.beams.items.clear();
 	if (env.stream != nullptr) env.stream->clear();
+	NoteStarts(s, builders, now);
 	Nearest(s.order, builders, c.max_beams, [](const BuilderIn& b) { return b.visible && b.work != nullptr; });
 	for (const int32_t i : s.order) {
 		const BuilderIn& b = builders[i];
 		const BuildSample& w = *b.work;
+		if (Waiting(s, c, b, now)) continue;
 		const bool reclaim = w.kind == BuildWork::Reclaim;
 		if (reclaim && env.memory != nullptr) env.memory->reclaim++;
 		if (reclaim && env.stream != nullptr)

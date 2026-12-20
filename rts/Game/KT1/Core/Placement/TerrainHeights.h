@@ -20,6 +20,12 @@ inline bool HeightUpdateRange(int& lo, int& hi, int limit) {
 	return true;
 }
 
+// DS-000046: the original levels a structure skirt with no map-deformability gate. Only the stock
+// per-step terraform job of a non-skirt structure still needs a deformable map.
+inline bool SiteLevels(bool levelGround, bool fineSkirt, bool mapDamageDisabled) {
+	return levelGround && (fineSkirt || !mapDamageDisabled);
+}
+
 struct Foundation {
 	int x0, z0, x1, z1;
 	// Placement widths and centre are in world units. Snap the two ends independently, then clip.
