@@ -220,16 +220,26 @@ inline Target NextTarget(const Target& cur, const std::vector<std::string>& play
 	const auto i = std::find(players.begin(), players.end(), cur.name);
 	return i == players.end() || i + 1 == players.end() ? Target{} : Target{K::Player, *(i + 1)};
 }
+// PARITY (ChatFeedInterface): a feed row fades out over its last min(2, fade/2) seconds, then goes
+inline float FeedOpacity(float age, float fade) {
+	const float ramp = std::min(2.0f, fade / 2.0f);
+	if (age >= fade) return 0.0f;
+	return age <= fade - ramp ? 1.0f : (fade - age) / ramp;
+}
+// PARITY (ChatController.ActivateChat): the default channel flips with Shift; Enter is the default, Shift+Enter the other
+inline bool ToAllies(bool defaultAllies, bool shift) { return defaultAllies != shift; }
 inline std::string TargetLabel(const Target& t) {
 	return t.kind == Target::Kind::All ? "All:" : t.kind == Target::Kind::Allies ? "Allies:" : "To " + t.name + ":";
 }
 
 // port 27-023: the console's typed lines, newest last. Up goes to older lines, Down to newer ones and back to the line being typed.
 constexpr size_t CONSOLE_HISTORY = 50;    // DESIGN: lines kept (owner brief 2026-12-14)
+constexpr size_t SENT_HISTORY = 32;       // PARITY: the original keeps the last 32 sent lines (ChatEditInterface MaxCommandHistorySize)
 struct History {
 	std::deque<std::string> lines = {};
 	int at = -1;                          // -1: the line being typed
 	std::string draft = {};
+	size_t cap = CONSOLE_HISTORY;         // lines kept
 
 	void Push(const std::string& line) {
 		at = -1;
@@ -237,7 +247,7 @@ struct History {
 		const auto t = Trim(line);
 		if (t.empty() || (!lines.empty() && lines.back() == t)) return;
 		lines.push_back(t);
-		while (lines.size() > CONSOLE_HISTORY) lines.pop_front();
+		while (lines.size() > cap) lines.pop_front();
 	}
 	// Up: the next older line, kept at the oldest; the line typed so far is kept for the way back
 	std::optional<std::string> Older(const std::string& current) {
