@@ -163,6 +163,13 @@ bool DefAccepts(const DefFacts& def, CommandKind kind) {
 
 FireState NextFireState(FireState current, bool hasParam, float param) {
 	const int32_t count = static_cast<int32_t>(FireState::Count);
+	if (!hasParam) {   // the original's cycle (Unit.cpp ToggleFireState, (state + 1) % 3): return fire, hold fire, ground fire, return fire
+		switch (current) {
+			case FireState::Free: return FireState::Hold;
+			case FireState::Hold: return FireState::Ground;
+			default: return FireState::Free;
+		}
+	}
 	const int32_t asked = hasParam ? static_cast<int32_t>(Det::Floor(param)) : static_cast<int32_t>(current) + 1;
 	return static_cast<FireState>((asked % count + count) % count);   // the Lua's % is never negative
 }
