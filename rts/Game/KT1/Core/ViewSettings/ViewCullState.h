@@ -86,7 +86,7 @@ struct ShadowState {
 };
 
 int ShadowClamp(const ShadowCutConfig& config, float value);                    // to the range and step
-float ShadowCutZoom(const ShadowCutConfig& config, int setting, bool capOn);    // mu: the smaller of setting and cap
+float ShadowCutZoom(const ShadowCutConfig& config, int setting, bool capOn);    // mu: with the cap, the cap times setting / setting_max
 bool ShadowNext(bool far, float zoom, float cut, float hysteresis);
 uint8_t ShadowMask(const ShadowCutConfig& config, uint8_t mask, bool far);      // a mask of 0 stays 0
 void StartSweep(IdSweep& sweep, std::span<const int32_t> ids, bool far);        // replaces an unfinished one

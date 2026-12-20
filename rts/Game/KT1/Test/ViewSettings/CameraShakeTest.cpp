@@ -54,3 +54,29 @@ KT1_CASE("CAMSHAKE-VIEW", "scale the applied offset once and clear it when muted
 	KT1_CHECK(ShakeStep(state.shake, {}, {}, 0.3f, true, shaking, full, false, 0) == ShakeWrite::End && !shaking);
 	KT1_CHECK(ShakeStep(state.shake, {}, {}, 1, false, shaking, full, false, 0) == ShakeWrite::Hold && !state.shake);
 }
+
+KT1_CASE("CAMSHAKE-STACK", "stacked shakes add, expire on their own, and never displace a priority shake") {
+	CriteriaState state;
+	const CriteriaEnv env;
+	AddShake(state, env, {}, 20, 1, 1, 0);
+	Vec3 one, both;
+	KT1_CHECK(CameraOffset(state.shake, {}, {}, 0.25f, one));
+	AddShake(state, env, {}, 20, 1, 4, 0, 0.0f, true);
+	KT1_CHECK(state.shake.Count() == 2);
+	KT1_CHECK(CameraOffset(state.shake, {}, {}, 0.25f, both));
+	KT1_CHECK(std::abs(both.x) + std::abs(both.z) > std::abs(one.x) + std::abs(one.z));
+	Vec3 later;
+	KT1_CHECK(CameraOffset(state.shake, {}, {}, 2.0f, later) && state.shake.Count() == 1);
+	KT1_CHECK(!CameraOffset(state.shake, {}, {}, 5.0f, later) && !state.shake);
+}
+
+KT1_CASE("CAMSHAKE-FLOOR", "a minimum holds beyond the radius and zero minimum fades out") {
+	CriteriaState state;
+	const CriteriaEnv env;
+	Vec3 far, none;
+	AddShake(state, env, {}, 10, 4, 2, 0, 1.0f, true);
+	KT1_CHECK(CameraOffset(state.shake, {}, {-800, 0, 0}, 0.0f, far));
+	CriteriaState flat;
+	AddShake(flat, env, {}, 10, 4, 2, 0, 0.0f, true);
+	KT1_CHECK(!CameraOffset(flat.shake, {}, {-800, 0, 0}, 0.0f, none));
+}

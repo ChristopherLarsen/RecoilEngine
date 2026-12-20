@@ -142,7 +142,9 @@ public:
 	// a falling aircraft crossing an enemy bubble surface between prev and pos strikes it and bounces (MOV-014):
 	// what the shield took of its crash damage; 0: no crossing. The adapter bounces the wreck at the surface it finds
 	virtual float CrashBounce(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage, float retain) { return 0; }
-	virtual void CreditKill(int32_t attacker, float mass) = 0;    // veterancy
+	// DS-000022: as CrashBounce with no bounce (a giant crosses a bubble surface between prev and pos): what the shield took
+	virtual float CrashCross(int32_t unit, const float (&prev)[3], const float (&pos)[3], float damage) { return 0; }
+	virtual void CreditKill(int32_t victim, int32_t team, int32_t attacker, float mass) = 0;    // veterancy: by damage shares (DS-000021)
 	virtual void CrashTrail(int32_t unit) = 0;                    // look: GG.FxEvents.Crash
 	virtual void CrashBurst(const float (&pos)[3]) = 0;           // look: GG.CombatFx.Forward
 	virtual void Scorch(const float (&pos)[3]) = 0;               // look: EFFECTS' scorch event
@@ -192,6 +194,7 @@ struct BlastState {
 	Column<CrashContact> crashContact;       // GG.SpcExp.crashContact (cargo)
 	Column<uint8_t> noBlast;                 // GG.RemoveWithoutBlast: removed, not dead
 	SortedIdList falling;                    // the units in airFall
+	SortedIdList giants;                     // DS-000022: crashing giants (crashingSince set, not falling); rebuilt on load
 	std::vector<QueuedBlast> beats;          // death blasts waiting for their beat, in queue order
 	std::vector<QueuedBlast> falls;          // falls worked out here
 	BlastRecord lastBlast;

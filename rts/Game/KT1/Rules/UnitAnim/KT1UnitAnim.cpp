@@ -54,6 +54,7 @@
 // Doc:        game-build docs/engine/rules/unitanim.md
 
 #include <limits>
+#include "Game/KT1/Core/UnitScript/AimRest.h"
 #include "Game/KT1/Core/Registry/Switch.h"
 #include "Game/KT1/Data/Check.h"
 #include "streflop_cond.h"   // math:: as the Lua math library (lmathlib): a pose is the same float either way
@@ -601,7 +602,7 @@ private:
 		Sense(U, u, f);
 		Loco(U, S);
 		if (U.gear) Gear(U, S);   // anim.lua Loop: Loco.Tick, Work.Tick (only its gear part reaches an engine unit), Aim.Tick
-		AimTick(U, S, f);
+		AimTick(U, S, f, u->IsStunned());   // DS-000044: a stun holds the mount
 		// sleep (anim.lua Loop tail)
 		float ms = U.quiet ? 1000.0f : (float)tickMs;   // PLACEHOLDER: idle back-off thresholds and times of scripts/pm/anim.lua (no label there)
 		if (U.canIdle && ms > 100) {   // PLACEHOLDER: idle back-off thresholds and times of scripts/pm/anim.lua (no label there)
@@ -825,19 +826,20 @@ private:
 	}
 
 	// pm/aim.lua Tick: the rest pose (R9)
-	void AimTick(Unit& U, CUnitScript* S, int f) {
+	void AimTick(Unit& U, CUnitScript* S, int f, bool stunned) {
 		// PARITY:AIM-REST-1: structures hold their last aim; mobile mounts go home at the weapon's own turret rates
 		const bool holds = U.owner->unitDef->IsImmobileUnit();
 		for (Weapon& w : U.W) {
 			if (w.glow >= 0) S->SetVisibility(w.glow, w.charging);   // R8: the glow shows while charging
-			if (f - w.aimFrame > restDelay && !w.rested && w.aimFrame > -9000) {   // DESIGN: never-aimed sentinel
+			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, restDelay, stunned);
+			if (step == KT1::Core::UnitScript::AimRestStep::Rest) {
 				w.rested = true;   // a holding structure still counts as rested, so its tick backs off
 				if (holds) continue;
 				const float yr = w.yawRate > 0 ? w.yawRate : restRate, pr = w.pitchRate > 0 ? w.pitchRate : restRate;
 				if (w.turret >= 0) S->Turn(w.turret, 1, yr, 0.0f);
 				if (w.barrel >= 0) S->Turn(w.barrel, 0, pr, 0.0f);
 				if (w.barrelb >= 0) S->Turn(w.barrelb, 0, pr, 0.0f);
-			} else if (f - w.aimFrame <= restDelay) w.rested = false;
+			} else if (step == KT1::Core::UnitScript::AimRestStep::Clear) w.rested = false;
 		}
 	}
 	static bool AimIdle(const Unit& U) {

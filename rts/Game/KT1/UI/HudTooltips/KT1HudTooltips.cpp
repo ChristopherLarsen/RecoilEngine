@@ -49,7 +49,7 @@ protected:
 	}
 	void Taken() override { Hide(); }
 
-	void Update(float) override {
+	void Update(float dt) override {
 		const bool shown = !shownTitle.empty() || current;
 		if (!T::Allowed(hidden, !ProfileIs("tooltips", false), forced)) {
 			if (shown) Hide();
@@ -69,16 +69,19 @@ protected:
 			current = el->GetObserverPtr();
 			since = HudKit::Now();
 			placed = 0;
+			Fade(0.0f);
 			Class("tooltip", "hidden", true);
 		}
 		if (!T::Ready(HudKit::Now() - since, ProfileNumber("tipdelay", 0.0f))) {
 			if (!shownTitle.empty()) {
 				shownTitle.clear();
 				Class("tooltip", "hidden", true);
+				Fade(0.0f);
 			}
 			return;
 		}
 		Write(*el, ArgNil(0) ? Key(*el) : ArgString(0));
+		Fade(T::FadeIn(alpha, dt));
 		// the size is known a frame after the text changes: place on the next frames
 		if (++placed >= 2) Place(*el);   // DESIGN: argument place or text format
 	}
@@ -98,6 +101,7 @@ protected:
 			current = el->GetObserverPtr();
 			placed = 0;
 			forced = true;
+			Fade(1.0f);
 			Write(*el, ArgNil(1) ? Key(*el) : ArgString(1));
 		} else if (name == "answer") {              // the action's key, when it changed
 			if (known && known->first == ArgString(0) && known->second == ArgString(1)) return 0;
@@ -118,6 +122,12 @@ private:
 		forced = false;
 		shownTitle.clear();
 		Class("tooltip", "hidden", true);
+		Fade(0.0f);
+	}
+	void Fade(float a) {
+		if (a == alpha) return;
+		alpha = a;
+		if (auto* tip = HudKit::El("tooltip")) tip->SetProperty("opacity", Core::HudKit::Fmt("%.3f", alpha));
 	}
 	// asked every time: a rebind shows at once
 	std::string Key(Rml::Element& el) {
@@ -156,6 +166,7 @@ private:
 	std::string shownTitle;
 	std::optional<std::pair<std::string, std::string>> known;   // an action and its first key
 	float since = 0.0f;
+	float alpha = -1.0f;   // forces the first Fade to write
 	int placed = 0;
 	bool forced = false;
 };

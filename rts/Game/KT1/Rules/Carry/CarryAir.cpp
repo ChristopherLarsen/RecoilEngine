@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "Game/KT1/Core/Common/Rate.h"
+#include "Game/KT1/Core/Projectiles/HitBox.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Economy/EconomySystem.h"
@@ -159,6 +160,8 @@ void Carry::LandedFrame() {
 		CUnit* u = Unit(active->id);
 		if (u == nullptr) continue;
 		const CY::AirEdge edge = state.AirStep(u->id, u->unitDef->id, PhaseOf(*a));
+		// DS-000057: a hit_land def's landed box and flight sphere are HitLand's (HIT-LAND); only the phase is tracked here
+		if (!KT1::Core::Projectiles::CarrySetsAirShape(u->unitDef->customParams.count("hit_land") != 0)) continue;
 		switch (edge.action) {
 			case CY::AirAction::StopLoop: break;   // Core only, see above
 			case CY::AirAction::Land: {
@@ -328,7 +331,8 @@ void Carry::LowDock(int32_t a, int32_t pad) {
 	if (pad >= 0) Order(*u, CMD_INSERT, {0.0f, static_cast<float>(CMD_DOCK), 0.0f, static_cast<float>(pad)}, ALT_KEY);   // the patrol or guard stays behind it
 }
 
-// ORD-004 v5 R9: a badly damaged aircraft on patrol (11-079: or guard), with no enemy in its sight, goes to a pad near enough
+// ORD-004 v14 R9 (DS-000011): a badly damaged aircraft on patrol (11-079: or guard) goes to a pad near enough; an enemy in
+// sight does not stop it (the pad check comes before the enemy check, as faf-re CUnitPatrolTask/Unit::FindPlatform)
 void Carry::DamagedDock() {
 	if (!state.autoDock || !(config.patrolDockHealth > 0)) return;
 	std::vector<int32_t> hurt;   // collected first: the order changes nothing in the list walked, but may later
@@ -339,15 +343,8 @@ void Carry::DamagedDock() {
 		hurt.push_back(u->id);
 	}
 	for (const int32_t a : hurt) {
-		const CUnit* u = Unit(a);
 		const int32_t pad = FindPad(a, CY::PadSearch::Damage);
-		if (pad < 0) continue;
-		QuadFieldQuery q;
-		quadField.GetUnitsExact(q, u->pos - float3(u->losRadius, 0.0f, u->losRadius), u->pos + float3(u->losRadius, 0.0f, u->losRadius));
-		const bool enemy = std::any_of(q.units->begin(), q.units->end(), [u](const CUnit* o) {
-			return !teamHandler.AlliedTeams(u->team, o->team) && (o->losStatus[u->allyteam] & LOS_INLOS) != 0 && u->pos.distance2D(o->pos) <= u->losRadius;
-		});
-		if (!enemy) LowDock(a, pad);
+		if (CY::DamagedDocks(true, pad >= 0, false)) LowDock(a, pad);
 	}
 }
 

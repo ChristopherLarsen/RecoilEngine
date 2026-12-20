@@ -21,12 +21,24 @@
 namespace KT1::Core::Shields {
 
 constexpr int32_t NONE = -1;
+// a blast's ally for one that hurts every army (the Lua's -1: non-nil and no ally team), DS-000012
+constexpr int32_t EVERY_ARMY = -2;
+
+// DS-000022 (parity: FAF ShieldCollider OnImpact): a falling aircraft's strike on a bubble takes its crash damage, capped at
+// a fifth of the shield's MAX health (not of the damage); the wreck keeps the rest
+constexpr float CRASH_SHARE = 0.2f;
+constexpr float CrashShieldTake(float damage, float shieldMax) {
+	return damage < shieldMax * CRASH_SHARE ? damage : shieldMax * CRASH_SHARE;
+}
 
 enum class Kind : uint8_t { Bubble, Personal, PersonalBubble, Transport, AntiArtillery, Czar, Other };
 Kind KindOf(const std::string& name);   // shd_kind; an unknown name is Other (kept, never stops or absorbs)
 
 // why a shield went down (the log's reason; "off" also when switched off)
-enum class Reason : uint8_t { None, Collapsed, Off, Carried, Drained };
+enum class Reason : uint8_t { None, Collapsed, Off, Carried, Drained, Building };   // Building: not yet raised since construction or upgrade
+
+// DS-000053: the original creates a shield at completion and raises it at once (no drain recharge wait)
+inline bool FirstRaise(Reason r) { return r == Reason::Building; }
 
 // per unit def with customParams shd_kind
 struct ShieldDef {
@@ -169,6 +181,10 @@ struct AbsorbResult {
 AbsorbResult Absorb(ShieldState& state, Shield& s, float amount, const std::string& dtype, int32_t step, bool direct,
 	int32_t attacker, ShieldWorld& world, const float* point = nullptr, int32_t weapon = NONE);   // point, weapon: look only
 // CMB-010 R5, R6: a direct hit's spill to allied up bubbles overlapping b, ascending unit
+// DS-000040 (parity: FAF shield.lua overspill applies its spill as its own damage type 'ShieldSpill', so a neighbour
+// takes it through its absorb table or its owner's armour for that type, 1 when unlisted, never the incoming type's)
+inline const char* const SPILL_DTYPE = "shieldspill";
+
 void Spill(ShieldState& state, Shield& b, float amount, const std::string& dtype, int32_t step, int32_t attacker,
 	ShieldWorld& world);
 // GG.Shields.Hit: Absorb, then a bubble's spill when direct; returns what passed

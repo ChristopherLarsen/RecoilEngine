@@ -216,3 +216,62 @@ KT1_RATE_CASE("HULL-06-077-REAR", "port 06-077: a stern weapon's arc sits on its
 		KT1_CHECK(!o.face);
 	}
 }
+
+namespace {
+	// a full-yaw weapon slaved to the body with a 10 degree arc (the original's SlavedToBody, SlavedToBodyArcRange 10)
+	DefSpec Slaved() {
+		DefSpec s = Fixed();
+		s.w[0] = {TRIG.pi, 2 * TRIG.pi / 180, 0.0f, true, 10 * TRIG.pi / 180};
+		return s;
+	}
+	View SlavedAt(float bearing) {   // bearing from the hull's front (0.3 rad), radians
+		View v = Idle(std::sin(0.3f + bearing) * 100, std::cos(0.3f + bearing) * 100);
+		v.sw = 0; v.swx = v.wx; v.swz = v.wz;
+		return v;
+	}
+}
+
+KT1_RATE_CASE("HULL-SLAVED-ENTER", "SlavedToBody: a target past the arc turns the body, though the turret could reach it") {
+	UnitState r; Shared sh;
+	const float deg = TRIG.pi / 180;
+	Out o = Update(r, Slaved(), SlavedAt(8 * deg), P(), TRIG, sh);   // inside the 10 degree arc: no turn
+	KT1_CHECK(!o.face && !r.slavedTurn);
+	o = Update(r, Slaved(), SlavedAt(40 * deg), P(), TRIG, sh);      // past it: a step towards
+	KT1_CHECK(o.face && r.slavedTurn && r.turning);
+	KT1_CHECK(std::fabs(o.faceA - (0.3f + 0.05f)) < 1e-6f);
+	o = Update(r, Slaved(), SlavedAt(-40 * deg), P(), TRIG, sh);     // the other side: the other way
+	KT1_CHECK(o.face && std::fabs(o.faceA - (0.3f - 0.05f)) < 1e-6f);
+}
+
+KT1_RATE_CASE("HULL-SLAVED-HYSTERESIS", "SlavedToBody: a started turn carries on inside the arc and ends inside half of it") {
+	UnitState r; Shared sh;
+	const float deg = TRIG.pi / 180;
+	Update(r, Slaved(), SlavedAt(40 * deg), P(), TRIG, sh);
+	Out o = Update(r, Slaved(), SlavedAt(8 * deg), P(), TRIG, sh);   // inside 10, outside 5: still turning
+	KT1_CHECK(o.face && r.slavedTurn);
+	KT1_CHECK(std::fabs(o.faceA - (0.3f + 0.05f)) < 1e-6f);
+	o = Update(r, Slaved(), SlavedAt(2 * 0.0174533f), P(), TRIG, sh);   // inside 5: stops
+	KT1_CHECK(!o.face && !r.slavedTurn && !r.turning);
+	o = Update(r, Slaved(), SlavedAt(8 * deg), P(), TRIG, sh);       // a stopped hull waits for the full arc again
+	KT1_CHECK(!o.face);
+}
+
+KT1_RATE_CASE("HULL-SLAVED-LAST-STEP", "SlavedToBody: the last step is only what is left to the target") {
+	UnitState r; Shared sh;
+	r.slavedTurn = true;
+	const Out o = Update(r, Slaved(), SlavedAt(0.03f), P(), TRIG, sh);
+	KT1_CHECK(o.face && std::fabs(o.faceA - 0.33f) < 1e-6f);
+}
+
+KT1_RATE_CASE("HULL-SLAVED-LIMITS", "SlavedToBody: no turn moving, on hold fire, with an arc of 180, or with no slaved target") {
+	const float deg = TRIG.pi / 180;
+	{ UnitState r; Shared sh; View v = SlavedAt(40 * deg); v.speed = 1; KT1_CHECK(!Update(r, Slaved(), v, P(), TRIG, sh).face); }
+	{ UnitState r; Shared sh; View v = SlavedAt(40 * deg); v.fireState = 0; KT1_CHECK(!Update(r, Slaved(), v, P(), TRIG, sh).face); }
+	{ UnitState r; Shared sh; DefSpec s = Slaved(); s.w[0].slavedArc = TRIG.pi; KT1_CHECK(!Update(r, s, SlavedAt(40 * deg), P(), TRIG, sh).face); }
+	{   // a limited arc with no slaved target keeps the arc rule
+		UnitState r; Shared sh; r.slavedTurn = true;
+		View v = Idle(100, 0);
+		const Out o = Update(r, Fixed(), v, P(), TRIG, sh);
+		KT1_CHECK(o.face && !r.slavedTurn);
+	}
+}

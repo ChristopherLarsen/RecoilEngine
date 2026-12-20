@@ -144,6 +144,7 @@ struct DeathRec {
 	bool structure = false;
 	bool smokes = false;                     // no death animation of its own
 	int32_t parts = 0;
+	int32_t xsize = 0, zsize = 0;           // footprint in engine squares (1 square = 1 U)
 };
 
 enum class PlumeKind : uint8_t { Wisp, Cloud, Foam };
@@ -182,7 +183,7 @@ void Flash(CriteriaState& s, const CriteriaConfig& c, const Core::Fx::Vec3& pos,
 int32_t Debris(CriteriaState& s, const CriteriaConfig& c, const ShakeConfig& shake, const Core::Fx::Vec3& pos, int32_t n,
 	float bound, float now, uint32_t frame);
 void AddShake(CriteriaState& s, const CriteriaEnv& env, const Core::Fx::Vec3& pos, float reach, float strength, float time,
-	float now);
+	float now, float floor = 0.0f, bool stack = false);
 
 // a mark waits for the Lua decals: past their cap the oldest goes, as there
 void KeepMark(std::vector<DeathMarkAsk>& waiting, const DeathMarkAsk& mark);
