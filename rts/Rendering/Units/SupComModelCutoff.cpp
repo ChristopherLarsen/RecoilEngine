@@ -8,6 +8,7 @@
 
 #include "Game/KT1/Core/MeshDissolve/MeshDissolve.h"
 #include "Game/KT1/Core/UnitMaterial/BuildLayer.h"
+#include "Game/Camera.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/ModelsMemStorage.h"
 #include "Rendering/SupComZoomLevel.h"
@@ -21,6 +22,10 @@ CONFIG(int, SupComModelCutoff).defaultValue(1).minimumValue(0).maximumValue(1).d
 	"Kardashev: unit models are hidden once the view's zoom width passes the def's model cutoff (custom parameter "
 	"model_cutoff_zoom, map units; default by size). 0: the stock icon test. Presentation only.");
 
+CONFIG(int, SupComModelCutoffDepth).defaultValue(1).minimumValue(0).maximumValue(1).description(
+	"Kardashev: the model cut-off and dissolve use each unit's own camera depth, as the original (1), or the "
+	"view's single zoom width (0). Presentation only.");
+
 CONFIG(int, SupComMeshDissolve).defaultValue(1).minimumValue(0).maximumValue(1).description(
 	"Kardashev: unit models fade out over a zoom band below their model cutoff instead of popping (ren_MeshDissolve).");
 CONFIG(float, SupComMeshDissolveBand).defaultValue(20.0f).minimumValue(0.0f).description(
@@ -32,6 +37,8 @@ namespace SupComModelCutoff {
 
 	static bool on = true;
 	static float width = 0.0f;
+	static bool byDepth = true;
+	static float eye[3] = {0, 0, 0}, dir[3] = {0, 0, 1};   // set per frame on the main thread, read by workers
 	// by def id; < 0: not read yet. Sized on the main thread in Update(); HideModel runs on the unit drawer's worker
 	// threads (for_mt_chunk), so a lookup never resizes and an entry is a relaxed atomic (every writer stores the
 	// same value for a def).
@@ -71,6 +78,12 @@ namespace SupComModelCutoff {
 	void Update() {
 		on = configHandler->GetInt("SupComModelCutoff") != 0;
 		width = SupComZoomLevel::ViewWidth();
+		byDepth = configHandler->GetInt("SupComModelCutoffDepth") != 0 && camera != nullptr;
+		if (byDepth) {
+			const float3 p = camera->GetPos(), f = camera->GetDir();
+			eye[0] = p.x; eye[1] = p.y; eye[2] = p.z;
+			dir[0] = f.x; dir[1] = f.y; dir[2] = f.z;
+		}
 		SizeCutoffs();
 		dissolveOn = configHandler->GetInt("SupComMeshDissolve") != 0;
 		dissolveBand = configHandler->GetFloat("SupComMeshDissolveBand");
@@ -82,7 +95,13 @@ namespace SupComModelCutoff {
 
 	float DissolveAlpha(const CUnit* unit) {
 		if (unit->unitDef == nullptr || !on) return 1.0f;
-		return KT1::Core::MeshDissolve::Alpha(width, CutoffOf(unit), dissolveOn ? dissolveBand : 0.0f);
+		float w = width;
+		if (byDepth) {
+			const float3& q = unit->drawMidPos;
+			const float pos[3] = {q.x, q.y, q.z};
+			w = KT1::Core::MeshDissolve::DepthWidth(eye, dir, pos, float(SQUARE_SIZE));
+		}
+		return KT1::Core::MeshDissolve::Alpha(w, CutoffOf(unit), dissolveOn ? dissolveBand : 0.0f);
 	}
 
 	void WriteDissolve(const CUnit* unit) {

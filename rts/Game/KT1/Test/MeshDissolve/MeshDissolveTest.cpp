@@ -41,3 +41,14 @@ KT1_CASE("DISSOLVE-CUTOFF-BY-SIZE", "bots go first, factories later, experimenta
 	for (float s = 0.0f; s < 20.0f; s += 0.5f) { KT1_CHECK(CutoffForSize(s) >= last); last = CutoffForSize(s); }
 	KT1_CHECK(CutoffForSize(8.0f) > CutoffForSize(1.0f) + 250.0f);  // a factory outlives a bot by far
 }
+
+KT1_CASE("DISSOLVE-UNIT-DEPTH", "shlod-per-unit-depth: each unit's cut-off width is its own camera depth in map units") {
+	const float eye[3] = {0, 800, 0}, down[3] = {0, -1, 0};
+	const float near_[3] = {50, 400, 0}, far_[3] = {0, 0, 0}, behind[3] = {0, 900, 0};
+	KT1_CHECK_EQ(DepthWidth(eye, down, near_), 50.0f);
+	KT1_CHECK_EQ(DepthWidth(eye, down, far_), 100.0f);
+	KT1_CHECK_EQ(DepthWidth(eye, down, behind), 0.0f);
+	// a near unit keeps its model while a far one at the same view is gone
+	KT1_CHECK(Alpha(DepthWidth(eye, down, near_), 60.0f) > 0.0f);
+	KT1_CHECK_EQ(Alpha(DepthWidth(eye, down, far_), 60.0f), 0.0f);
+}
