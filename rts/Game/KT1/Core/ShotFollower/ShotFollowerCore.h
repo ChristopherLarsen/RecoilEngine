@@ -148,6 +148,9 @@ float ViewDepth(float px, float py, float pz, float cx, float cy, float cz, floa
 // a ribbon part (dash, thread): its own cut-off (elmos, < 0 none) when it has one; else a layered look draws it; else the band rule
 // (tiers: the far band keeps the core only)
 bool PartIn(float cutoffElmos, bool hasCutoff, float depth, Band band, bool tiers, bool layered);
+// PARITY: a beam's cut-off is 200 map units (x 8 elmos); it draws while the nearer of its ends is within it; <= 0: never cut
+constexpr float BEAM_CUTOFF_ELMOS = 200.0f * 8.0f;
+bool BeamIn(float startDepth, float endDepth, float cutoffElmos);
 // past the core's own cut-off: the core stops (a layered look keeps its other parts)
 bool CoreOut(float cutoffElmos, bool hasCutoff, float depth);
 // a puff stream: within its own cut-off when it carries per-layer cut-offs (cutoff < 0 none), and in any case by the band rule

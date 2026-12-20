@@ -246,6 +246,11 @@ bool PartIn(float cutoffElmos, bool hasCutoff, float depth, Band band, bool tier
 	return !(tiers && band >= BAND_FAR);
 }
 
+bool BeamIn(float startDepth, float endDepth, float cutoffElmos)
+{
+	return cutoffElmos <= 0 || std::min(startDepth, endDepth) <= cutoffElmos;
+}
+
 bool CoreOut(float cutoffElmos, bool hasCutoff, float depth) { return hasCutoff && cutoffElmos >= 0 && depth > cutoffElmos; }
 
 bool StreamIn(bool layerCutoff, float cutoffElmos, float depth, Band band, bool bodyStream, bool tiers)

@@ -4,6 +4,8 @@
 #include "BeamLaserProjectile.h"
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
+#include "Game/KT1/Core/ShotFollower/ShotFollowerCore.h"
+#include "Game/KT1/Draw/ViewSettings/ZoomGatesApi.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Textures/TextureAtlas.h"
 #include "Sim/Projectiles/ExplosionGenerator.h"
@@ -110,6 +112,16 @@ void CBeamLaserProjectile::Draw()
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!validTextures[0])
 		return;
+
+	{	// KT1: the beam's depth cut-off on its nearer end, scaled by the effects detail option
+		const float3& cp = camera->GetPos();
+		const float3& fw = camera->GetForward();
+		const float cut = KT1::ZoomGates::DetailFactor("effects");
+		namespace SF = KT1::Core::ShotFollower;
+		if (!SF::BeamIn(SF::ViewDepth(startPos.x, startPos.y, startPos.z, cp.x, cp.y, cp.z, fw.x, fw.y, fw.z, cut),
+				SF::ViewDepth(targetPos.x, targetPos.y, targetPos.z, cp.x, cp.y, cp.z, fw.x, fw.y, fw.z, cut), SF::BEAM_CUTOFF_ELMOS))
+			return;
+	}
 
 	UpdateAnimParams();
 

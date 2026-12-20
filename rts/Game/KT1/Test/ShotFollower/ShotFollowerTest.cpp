@@ -142,6 +142,16 @@ KT1_RATE_CASE("SHOTF-LIFE", "ribbon life, extra life, stride and heavy lightenin
 }
 
 // ---- cut-offs -------------------------------------------------------------------------------------------------------
+KT1_CASE("SHOTF-BEAM-CUTOFF", "a beam draws while its nearer end is within 200 map units x 8; 0 or less never cuts") {
+	KT1_CHECK(BEAM_CUTOFF_ELMOS == 1600.0f);
+	KT1_CHECK(BeamIn(100.0f, 5000.0f, BEAM_CUTOFF_ELMOS));
+	KT1_CHECK(BeamIn(5000.0f, 1600.0f, BEAM_CUTOFF_ELMOS));
+	KT1_CHECK(!BeamIn(1601.0f, 3000.0f, BEAM_CUTOFF_ELMOS));
+	KT1_CHECK(BeamIn(9000.0f, 9000.0f, 0.0f));
+	// the detail factor scales the depth: at factor 2 a beam 3000 deep is 1500 and draws
+	KT1_CHECK(BeamIn(ViewDepth(0, 0, 3000, 0, 0, 0, 0, 0, 1, 2.0f), 4000.0f, BEAM_CUTOFF_ELMOS));
+}
+
 KT1_CASE("SHOTF-CUTOFF", "view depth with the detail factor; part, core and stream gates") {
 	// camera at the origin looking straight down: a point 1200 below is at depth 1200
 	CHECK(Near(ViewDepth(10, -1200, 5, 0, 0, 0, 0, -1, 0, 1), 1200), "depth along the view");
