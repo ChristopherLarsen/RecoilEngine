@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/ShotFollower/ShotMesh.h"
-#include "Rendering/Models/3DModel.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/IModelParser.h"
 #include "System/Log/ILog.h"
 
