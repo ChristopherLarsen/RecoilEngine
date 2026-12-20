@@ -345,12 +345,16 @@ KT1_RATE_CASE("ECOS-FIELD-DEPLETED", "maintained intel goes off when the store i
 	Settle(e, game, tick * 4);
 	KT1_CHECK(!e.Depleted(0));
 	KT1_CHECK_EQ(e.FieldScale(3), 1.0f);
-	game.storage[0].e = 20000;                 // a large store: back at the fixed amount (1000), not at 10 %
+	game.storage[0].e = 200000;                // DS-000009: a store of 100000 or more comes back at the fixed amount (10000), not at 10 %
 	game.stored[0].e = 0;
 	Settle(e, game, tick * 5);
 	KT1_CHECK(e.Depleted(0));
-	game.stored[0].e = 1500;
+	game.stored[0].e = 9999;                   // under the fixed amount: stays off
 	Settle(e, game, tick * 6);
+	KT1_CHECK(e.Depleted(0));
+	KT1_CHECK_EQ(e.FieldScale(3), 0.0f);
+	game.stored[0].e = 10000;
+	Settle(e, game, tick * 7);
 	KT1_CHECK(!e.Depleted(0));
 	KT1_CHECK_EQ(e.FieldScale(3), 1.0f);
 }
