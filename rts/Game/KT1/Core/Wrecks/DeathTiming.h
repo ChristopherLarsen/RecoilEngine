@@ -31,6 +31,16 @@ inline float LandSeconds(float delay, float animS) {
 inline float SeaSeconds(float sinkS, float animS, bool ship) {
 	return (ship && animS > 0) ? animS : sinkS;
 }
+// death-motion: a unit with no death clip plays its built-in death motion (fall, collapse or sink) over the whole hold, so
+// it is still moving when its wreck appears (the original plays the death animation until the wreck)
+inline float MotionSeconds(float delay, float holdS) {
+	return holdS > delay ? holdS : delay;
+}
+// death-motion: a structure with no unit script but a death animation length stays visible until its wreck, playing a
+// built-in collapse (sink over water) instead of vanishing at once
+inline bool HoldsStructure(bool animated, bool immobile, float animS) {
+	return !animated && immobile && animS > 0;
+}
 
 } // namespace KT1::Core::Wrecks::Timing
 
