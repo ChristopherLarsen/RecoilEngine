@@ -21,6 +21,17 @@ constexpr float SCALE = 2.0f;     // PARITY: GlowCopyScale
 // what an opaque model writes into the frame alpha for an emissive texel value
 inline float ModelGlow(float emissive) { return std::clamp(emissive, 0.0f, 1.0f - FLOOR) + FLOOR; }
 
+// TCB-06, PARITY: the faction's glow from team colour before ModelGlow. faction as FactionTeamColor::Faction; mask: the
+// team-colour mask; tcLum: the team colour's luminance. Seraphim: + mask * (1 - lum) * 0.06; Aeon: + mask * 0.13 (the original's
+// specular alpha, which is our team-colour mask); Cybran: the glow capped at 0.3. Mirrors ModelFragProgGL4.glsl kt1FactionGlow.
+constexpr float SERAPHIM_TC_GLOW = 0.06f, AEON_TC_GLOW = 0.13f, CYBRAN_GLOW_CAP = 0.3f;
+inline float FactionGlow(int faction, float emissive, float mask, float tcLum) {
+	if (faction == 4) return emissive + mask * (1.0f - tcLum) * SERAPHIM_TC_GLOW;
+	if (faction == 3) return emissive + mask * AEON_TC_GLOW;
+	if (faction == 2) return std::min(emissive, CYBRAN_GLOW_CAP);
+	return emissive;
+}
+
 // the bloom weight of a frame alpha: 0 for anything drawn without glow (cleared to 0, or the bare floor)
 inline float Mask(float alpha) { return std::clamp((alpha - CUT) * SCALE, 0.0f, 1.0f); }
 
