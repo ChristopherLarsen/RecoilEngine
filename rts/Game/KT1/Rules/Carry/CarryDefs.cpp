@@ -164,10 +164,7 @@ CY::Def Carry::DefOf(const UnitDef& ud) const {
 	d.canTransport = transport;
 	d.canDock = accepts.find(",dock,") != std::string::npos && !(transport && Is(ud, "air_transport", "1")) && config.noPadUse.count(code) == 0;
 	d.canCall = accepts.find(",call_carrier,") != std::string::npos;
-	if (const std::string kind = AirKind(code); !kind.empty()) {
-		const auto it = config.slotSize.find(kind);
-		d.padSize = it != config.slotSize.end() ? it->second : config.slotBig;
-	}
+	if (const std::string kind = AirKind(code); !kind.empty()) d.padSize = CY::PadCost(config.slotSize, code, kind, config.slotBig);   // owner 2026-12-19: by the original's size class
 	d.winged = Is(ud, "supcom_air_winged", "1");
 	d.idleLand = Num(ud, "air_idle_land_delay");
 	d.transportHoverHeight = CY::TransportHoverHeightOf(Num(ud, "supcom_air_transport_hover_height"), Num(ud, "supcom_air_load_height"));   // DS-000050

@@ -75,7 +75,17 @@ void State::CancelArrival(int32_t aircraft) {
 	if (!carrierOf.count(aircraft)) dockOrdered.erase(aircraft);
 }
 
+float State::Bank(int32_t a, float share) {
+	float& b = repairBank[a];
+	b += share;
+	if (b < 1.0f - 1e-4f) return 0.0f;
+	b = std::max(0.0f, b - 1.0f);
+	if (b < 1e-4f) repairBank.erase(a);
+	return 1.0f;
+}
+
 void State::CancelRepair(int32_t aircraft) {
+	repairBank.erase(aircraft);
 	repairDue.erase(aircraft);
 	extraDue.erase(aircraft);
 	if (repPend.erase(aircraft) != 0)

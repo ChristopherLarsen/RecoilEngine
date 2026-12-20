@@ -402,7 +402,7 @@ void Carry::Granted(void* self, const SimContext&, int, uint32_t tag, float shar
 	}
 	const CY::Ask ask = it->second;
 	r.state.asks.erase(it);
-	r.Apply(ask, share);
+	r.Apply(ask, r.state.Bank(ask.unit, share));   // a short grant stalls the step until it is paid in full, as the original
 }
 
 // health at `rate` a second for `energy` a second (0: free); a shortage scales it by the share (SPC-012 R9, SPC-015 R2a)

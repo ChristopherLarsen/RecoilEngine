@@ -12,6 +12,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
@@ -44,7 +45,7 @@ struct Def {
 	std::optional<float> storage;             // a carrier's places
 	bool naval = false;
 	std::optional<float> loadRate;
-	float launchInterval = 0.52f;             // seconds between launches; the original's 0.5 (SPC-015 v11)
+	float launchInterval = 0.5f;              // seconds between launches, the original's 0.5 (SPC-015 v11)
 	int32_t size = Cargo::NO_SIZE;            // as cargo
 	std::vector<float> spacing;               // load_spacing, seconds
 	std::vector<float> loadTime;              // two points, or none
@@ -76,6 +77,13 @@ struct Launching : LaunchRequest {
 	}
 };
 struct Note { int32_t n = 0, frame = 0; };
+// pad slots an aircraft takes: its own code's entry first (the original's TransportClass where it differs from its kind), then its kind, else `big`
+inline float PadCost(const std::map<std::string, float>& slots, const std::string& code, const std::string& kind, float big) {
+	if (const auto it = slots.find(code); it != slots.end()) return it->second;
+	const auto k = slots.find(kind);
+	return k != slots.end() ? k->second : big;
+}
+
 struct Ask { int32_t unit = 0; float rate = 0, part = 0, maxHealth = 0; };   // a repair request not yet settled
 
 constexpr size_t MOVE_KEYS = 9;             // DESIGN: the move type values an empty tank scales, in the Lua's sorted order
@@ -110,6 +118,7 @@ struct State {
 	std::map<int32_t, std::array<float, 2>> speedBase;   // unaided max/wanted speed (elmos/s), captured at first touch: final speed = base x tank x cargo
 	std::map<int32_t, float> cargoFactor;                // the cargo speed multiplier in force, per transport
 	std::map<int32_t, Ask> asks;
+	std::map<int32_t, float> repairBank;   // granted share kept until a whole step is paid, as the original's economy request
 	int32_t nextAsk = 1;
 	std::map<int32_t, AirPhase> airPhase;   // each aircraft's last reported phase, for the landing edges
 	std::map<int32_t, int32_t> landing;      // V9: an aircraft flying down to its reserved pad slot (slotOf), not yet docked
@@ -141,6 +150,8 @@ struct State {
 	void CheckPadRepair(int32_t aircraft, float health, float maxHealth);
 	void Asked(int32_t aircraft, float amount);
 	void Settled(const Ask& ask, int32_t stepsPerSecond);
+	// the original repairs only once its energy request is granted in full: 1 when the banked share reaches a whole step, else 0
+	float Bank(int32_t aircraft, float share);
 	// one step of an aircraft's landing cycle (MOV-015 v5): the edge from its last phase to now, once; the first sighting only sets the phase
 	AirEdge AirStep(int32_t unit, int32_t def, AirPhase now);
 };
