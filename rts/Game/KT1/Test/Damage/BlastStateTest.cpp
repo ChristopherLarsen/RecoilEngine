@@ -36,7 +36,9 @@ struct FakeWorld : BlastWorld {
 	bool crashTakes = true;
 	float shield = 0;      // what an enemy bubble around a falling unit would take
 	int strikes = 0;
-	bool insideOnly = false;   // DS-000022: the inside strike tests the bubble (the older cases strike wherever they are)
+	bool insideOnly = false;
+	float facing[2] = {0, 1};   // every unit faces +z
+	bool Facing(int32_t u, float (&d)[2]) override { if (!units.count(u)) return false; d[0] = facing[0]; d[1] = facing[1]; return true; }   // DS-000022: the inside strike tests the bubble (the older cases strike wherever they are)
 	float CrashShield(int32_t, const float (&p)[3], float damage) override {
 		if (insideOnly) {
 			float d2 = 0;
@@ -406,4 +408,30 @@ KT1_CASE("CRASH-SHIELD-GIANT-MIDFALL", "DS-000022: a crashing giant with a fall 
 	KT1_CHECK(!f.state.giants.Contains(1));
 	KT1_CHECK_EQ(f.state.lastBlast.damage, 200.0f);
 	KT1_CHECK_EQ(f.world.bounces, 0);
+}
+
+// The original's giant death scripts hit the area ahead of the unit (UAL0401 5, XRL0403 2.5, URL0402 3 elmos)
+KT1_RATE_CASE("DEATH-FORWARD", "a def's spc_death_forward moves its death blast ahead along the facing; 0 leaves it on the unit") {
+	const int sps = testCase.StepsPerSecond();
+	Fixture f(sps);
+	BlastDefSource own; own.deathBlast = "40, 1.5"; own.mobile = true; own.deathForward = 5;
+	f.blasts.units[TANK] = MakeBlastDef(own, f.config, f.armour);
+	KT1_CHECK_EQ(f.blasts.units[TANK].forward, 5.0f);
+	f.Add(1, TANK, 0, 0);
+	f.Add(2, TANK, 1, 0); f.world.units[2].pos[2] = 16;                // 11 from the moved centre, 16 from the unit (radius 1.5 x 8 = 12)
+	f.Add(3, TANK, 1, 0); f.world.units[3].pos[2] = -11;              // inside only if it did not
+	BlastUnitDestroyed(f.state, f.Cx(), {1, TANK, 0, NONE, false, false}, 100, f.world);
+	RunBlasts(f.state, f.Cx(), 100 + f.params.beatSteps, f.world);
+	KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
+	KT1_CHECK_EQ(f.world.adds[0].unit, 2);
+	KT1_CHECK_EQ(f.state.lastBlast.pos[2], 5.0f);
+	f.world.adds.clear();
+	BlastDefSource none; none.deathBlast = "40, 1.5"; none.mobile = true;
+	f.blasts.units[TANK] = MakeBlastDef(none, f.config, f.armour);
+	f.Add(4, TANK, 0, 0);
+	BlastUnitDestroyed(f.state, f.Cx(), {4, TANK, 0, NONE, false, false}, 200, f.world);
+	RunBlasts(f.state, f.Cx(), 200 + f.params.beatSteps, f.world);
+	KT1_CHECK_EQ(f.state.lastBlast.pos[2], 0.0f);
+	bool hit3 = false; for (auto& a : f.world.adds) hit3 = hit3 || a.unit == 3;
+	KT1_CHECK(hit3);
 }

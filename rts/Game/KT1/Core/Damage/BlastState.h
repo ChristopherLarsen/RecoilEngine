@@ -44,6 +44,7 @@ struct BlastDef {
 	float mass = 0;                // metal cost: the kill credit of a crash
 	float beatS = -1;              // customParams.spc_death_beat (13-022): its own beat in seconds; below 0: the config's
 	float delayS = -1;             // customParams.death_delay: its own death delay in seconds; below 0: the config's
+	float forward = 0;             // customParams.spc_death_forward: elmos ahead along the facing (a giant's script blast)
 };
 
 // the def data MakeBlastDef reads (spc_death.lua ForDef)
@@ -62,6 +63,7 @@ struct BlastDefSource {
 	float mass = 0;
 	float deathBeat = -1;          // customParams.spc_death_beat (seconds)
 	float deathDelay = -1;         // customParams.death_delay (seconds)
+	float deathForward = 0;        // customParams.spc_death_forward (elmos)
 };
 
 // def parameters first, else the config's roster values by code; the armour table gives the damage type's index
@@ -132,6 +134,7 @@ public:
 	virtual void SensorsOff(int32_t unit) = 0;                    // los, airLos, radar, sonar, seismic to 0
 	virtual void ShieldOff(int32_t unit) = 0;
 	virtual void Destroy(int32_t unit) = 0;                       // Spring.DestroyUnit(unit, false, false)
+	virtual bool Facing(int32_t unit, float (&dir)[2]) { return false; }   // the unit's facing in XZ, unit length; false: none
 	virtual bool CargoNoBlast(int32_t unit, int32_t weaponDef) = 0;   // GG.CargoDeath.NoBlast
 	virtual void CargoFall(int32_t unit, int32_t team, int32_t attacker, int32_t attackerTeam) = 0;   // GG.CargoDeath.Fall
 	// shields in a blast (GG.Shields.Blast and Shelter): NONE shelters nobody
