@@ -130,8 +130,10 @@ KT1_CASE("SND-IDS-LOG", "config rows name the first cue ids; the log keeps step,
 	Fixture f(30);
 	KT1_CHECK_EQ(CueId(f.state, "fire"), 0);
 	KT1_CHECK_EQ(CueId(f.state, "move_stop"), 3);
-	KT1_CHECK_EQ(CueId(f.state, "dock"), 4);
-	KT1_CHECK_EQ(CueId(f.state, "dock"), 4);
+	KT1_CHECK_EQ(CueId(f.state, "dive"), 4);     // DS-000062 rows come after the first four
+	KT1_CHECK_EQ(CueId(f.state, "surface"), 5);
+	KT1_CHECK_EQ(CueId(f.state, "dock"), 6);     // the first cue no row names
+	KT1_CHECK_EQ(CueId(f.state, "dock"), 6);
 	BeginStep(f.state, f.params, 7);
 	Log(f.state, 5, 4, {1.0f, 2.0f, 3.0f});
 	KT1_CHECK_EQ(f.state.log.size(), size_t(1));
