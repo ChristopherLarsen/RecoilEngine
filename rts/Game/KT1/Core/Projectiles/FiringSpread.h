@@ -38,7 +38,14 @@ inline float MoveSpreadStep(bool& wasMoving, bool moving, float stillSpray, floa
 	wasMoving = moving;
 	return moving ? movingSpray : stillSpray;
 }
+// PARITY (2026-12-19, audit-weapon-ballistics G1/G2): the data's firing_randomness (the original's FiringRandomness, degrees) is a
+// flat weapon's spread too: an explicit "spread" wins, else firing_randomness; likewise the while-moving value
+// (FiringRandomnessWhileMoving) from "spread_moving", else "firing_randomness_moving". Returns degrees, 0 for none.
+inline float SpreadDegrees(float spread, float firingRandomness) {
+	return spread > 0.0f ? spread : (firingRandomness > 0.0f ? firingRandomness : 0.0f);
+}
 
 } // namespace KT1::Core::Projectiles
+
 
 #endif
