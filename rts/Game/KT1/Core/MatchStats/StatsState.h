@@ -37,6 +37,16 @@ inline Class ClassOf(const DefFacts& d) {
 	if (d.minWaterDepth > 0) return Naval;
 	return Land;
 }
+// audit-score-stats: every class a unit belongs to, as the original's score counts by category (LAND, AIR, NAVAL, COMMAND,
+// EXPERIMENTAL, STRUCTURE): a commander also counts as land, a super unit also by how it moves. Bit (1 << class).
+inline uint32_t ClassesOf(const DefFacts& d) {
+	const Class own = ClassOf(d);
+	DefFacts plain = d;
+	plain.commandUnit = false;
+	plain.tier = 1;
+	const Class moves = ClassOf(plain);
+	return (1u << own) | ((own == Commander || own == Super) ? (1u << moves) : 0u);
+}
 
 // SCO-001, 15-073. Value and commander credit cannot be recovered from kill counts.
 struct Fighting {
@@ -161,6 +171,15 @@ struct State {
 		int32_t& n = counts[Key(team, k, c)];
 		n = n + 1;
 		return n;
+	}
+	// audit-score-stats: one unit counted once in its statistic row and once in each of its classes
+	template<class F> void BumpAll(int32_t team, Kind k, uint32_t classes, int32_t def, F&& shown) {
+		bool row = false;
+		for (int32_t c = 0; c < CLASSES; ++c) {
+			if (!(classes & (1u << c))) continue;
+			if (!row) { shown(static_cast<Class>(c), Bump(team, k, static_cast<Class>(c), def)); row = true; }
+			else shown(static_cast<Class>(c), ++counts[Key(team, k, static_cast<Class>(c))]);
+		}
 	}
 	// 18-027: the counts over time, per team: one sample is the step, then KINDS * CLASSES counts (kind major)
 	static constexpr int32_t SAMPLE = 1 + KINDS * CLASSES;
