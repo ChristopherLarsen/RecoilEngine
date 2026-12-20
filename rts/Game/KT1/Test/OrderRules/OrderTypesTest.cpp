@@ -100,3 +100,10 @@ KT1_CASE("ORDT-FIRE", "a new unit's fire state: cannot move, then tier, then com
 	config.command_unit = "nothing";
 	KT1_CHECK(DefaultFireState(d, config) == FireState::Free);
 }
+
+KT1_CASE("ORDT-FIRE-UPGRADE", "audit-fire-states: an upgraded unit keeps the old unit's fire state, else its own default") {
+	const FireState hold = FireState::Hold, free = FireState::Free;
+	KT1_CHECK(UpgradedFireState(FireState::Ground, &hold) == FireState::Hold);
+	KT1_CHECK(UpgradedFireState(FireState::Ground, &free) == FireState::Free);
+	KT1_CHECK(UpgradedFireState(FireState::Ground, nullptr) == FireState::Ground);
+}

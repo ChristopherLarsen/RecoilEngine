@@ -117,9 +117,10 @@ KT1_CASE("HUD-ORDERS-NEXT", "a click cycles a mode order; mixed goes on") {
 	KT1_CHECK(NextState(c, {2.0f, false}) == 0.0f && NextState(c, {0.0f, false}) == 1.0f && NextState(c, {2.0f, true}) == 1.0f);
 }
 
-KT1_CASE("HUD-ORDERS-CYCLEFIRE", "op-19: the fire-state key steps up and wraps; mixed or unknown starts at hold fire") {
-	KT1_CHECK(NextFire({0.0f, false}) == 1.0f && NextFire({1.0f, false}) == 2.0f && NextFire({2.0f, false}) == 0.0f);
-	KT1_CHECK(NextFire({2.0f, true}) == 0.0f && NextFire({}) == 0.0f && NextFire({1.0f, false}, 0) == 0.0f);
+KT1_CASE("HUD-ORDERS-CYCLEFIRE", "op-19: the fire-state key cycles free, hold, ground; mixed or unknown starts at free") {
+	KT1_CHECK(NextFire({1.0f, false}) == 0.0f && NextFire({0.0f, false}) == 2.0f && NextFire({2.0f, false}) == 1.0f);
+	KT1_CHECK(NextFire({2.0f, true}) == 1.0f && NextFire({}) == 1.0f && NextFire({1.0f, false}, 0) == 0.0f);
+	KT1_CHECK(NextFire({1.0f, false}, 2) == 0.0f && NextFire({0.0f, false}, 2) == 1.0f);
 }
 
 KT1_CASE("HUD-ORDERS-RIGHTCLICK", "op-23: a right-click flips the auto mode behind the manual-fire, dive and silo-build tiles") {

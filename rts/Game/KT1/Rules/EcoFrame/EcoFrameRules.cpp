@@ -9,10 +9,13 @@
 #include <cstdlib>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/EconomyRules/Report.h"
+#include "Game/KT1/Core/Orders/DefFacts.h"
+#include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Host/PlacedAsk.h"
 #include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -21,6 +24,7 @@
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
+#include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
@@ -133,6 +137,14 @@ bool EcoFrame::Upgrading(int32_t unit) const { return EconomyRules::Running()->u
 
 std::vector<int32_t> EcoFrame::UpgradeUnits() const { return EconomyRules::Running()->upgrades.Ids(); }
 
+// a unit's fire state (rules param fire_state, as OrderRules keeps it); false: none known
+static bool OldFireState(const CUnit& u, Core::Orders::FireState& fire) {
+	const auto it = u.modParams.find("fire_state");
+	if (it == u.modParams.end()) return false;
+	const std::string* name = std::get_if<std::string>(&it->second.value);
+	return name != nullptr && Core::Orders::ParseFireState(*name, fire);
+}
+
 // the old structure's place is taken by the new one, its health in the same proportion (BLD-003 R6)
 int EcoFrame::Replace(int unit, int def) {
 	CUnit* u = Doors::Unit(unit);
@@ -142,6 +154,8 @@ int EcoFrame::Replace(int unit, int def) {
 	const float health = u->health, maxHealth = u->maxHealth;
 	const UpgradeOrders orders(unit, *u->commandAI);
 	const float loanOwner = Doors::ParamOf(*u, RelationsApi::LOAN_OWNER, 0);
+	Core::Orders::FireState oldFire = Core::Orders::FireState::Free;
+	const bool hasFire = OldFireState(*u, oldFire);
 	Wrecks::NoWreck(Doors::Now(), unit);
 	Abilities* abilities = Abilities::Find();
 	if (abilities != nullptr) abilities->HandOver(unit);   // SPC-016 R5: a station's drones move to the new one
@@ -152,6 +166,10 @@ int EcoFrame::Replace(int unit, int def) {
 	Doors::Param(*made, "upgraded_from", static_cast<float>(unit), Doors::ALLIED);   // UI-111: the interface moves the old unit's control groups
 	if (maxHealth > 0) Doors::Health(*made, made->maxHealth * health / maxHealth);
 	if (loanOwner > 0) Doors::Param(*made, RelationsApi::LOAN_OWNER, loanOwner);
+	// audit-fire-states: the new unit keeps the old one's fire state (the original's CUnitUpgradeTask); Create gave it its default
+	Core::Orders::FireState own = Core::Orders::FireState::Free;
+	OldFireState(*made, own);
+	Orders::Internal::SetFireState(made->id, Core::Orders::UpgradedFireState(own, hasFire ? &oldFire : nullptr));
 	MoveGuards(unit, *made);
 	orders.Restore(*made, EconomyRules::Running()->upgrades.Values().upgradeCommand);
 	return made->id;
