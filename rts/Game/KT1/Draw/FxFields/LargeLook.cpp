@@ -165,6 +165,14 @@ void ReadNuke(const Node& t, NukeConfig& c) {
 		Get(*p, "amp", c.pulseAmp);
 		Get(*p, "time", c.pulseTime);
 		Get(*p, "reach", c.pulseReach);
+		Each(*p, "extra", [&](const Node& n) {
+			NukePhase ph;
+			Get(n, "t0", ph.t0);
+			Get(n, "amp", ph.amp);
+			Get(n, "time", ph.time);
+			Get(n, "reach", ph.reach);
+			c.pulseExtra.push_back(ph);
+		});
 	}
 	Each(t, "sets", [&](const Node& n) {
 		NukeVariant v;

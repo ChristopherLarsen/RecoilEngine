@@ -266,6 +266,14 @@ WeaponFx FxDefsPlan::SampleWeapon(const FxWeaponFacts& weapon) const {
 		Flag(out.flags, WeaponFlag::MuzzleColour, ReadMuzzleColour(*colour, out.muzzleRgb));
 	std::copy_n(weapon.rgb, 3, out.beamRgb);   // DESIGN: red, green, blue
 	out.flags |= WeaponFlag::BeamColour;       // every engine weapon has a visual colour
+	out.hitShakeReachMu = NumberOr(Value(p, "kt1_hit_shake_reach"), 0.0f);
+	out.hitShakeMax = NumberOr(Value(p, "kt1_hit_shake_max"), 0.0f);
+	out.hitShakeMin = NumberOr(Value(p, "kt1_hit_shake_min"), 0.0f);
+	out.hitShakeTimeS = NumberOr(Value(p, "kt1_hit_shake_time"), 0.0f);
+	out.fireShakeReachMu = NumberOr(Value(p, "kt1_fire_shake_reach"), 0.0f);
+	out.fireShakeMax = NumberOr(Value(p, "kt1_fire_shake_max"), 0.0f);
+	out.fireShakeMin = NumberOr(Value(p, "kt1_fire_shake_min"), 0.0f);
+	out.fireShakeTimeS = NumberOr(Value(p, "kt1_fire_shake_time"), 0.0f);
 	return out;
 }
 
@@ -300,6 +308,7 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 	out.footShakeReachMu = NumberOr(Value(p, "kt1_footfall_shake_reach"), 0.0f);
 	out.footShakeMax = NumberOr(Value(p, "kt1_footfall_shake_max"), 0.0f);
 	out.footShakeTimeS = NumberOr(Value(p, "kt1_footfall_shake_time"), 0.0f);
+	out.footShakeMin = NumberOr(Value(p, "kt1_footfall_shake_min"), 0.0f);
 	return out;
 }
 

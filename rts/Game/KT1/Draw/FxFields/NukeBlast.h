@@ -68,6 +68,8 @@ struct NukeVariant {
 	bool pulse = false;
 };
 
+struct NukePhase { float t0 = 0.0f, amp = 0.0f, time = 0.0f, reach = 0.0f; };   // one more stacked shake of a blast
+
 struct NukeConfig {
 	std::vector<NukeLayer> layers;
 	std::vector<NukeVariant> variants;
@@ -79,6 +81,7 @@ struct NukeConfig {
 	float reduced = 0.4f;             // DESIGN: count factor while reduced
 	float flashDim = 0.35f;           // DESIGN: flashes under reduce motion
 	float pulseT0 = 0.0f, pulseAmp = 0.0f, pulseTime = 0.0f, pulseReach = 0.0f;
+	std::vector<NukePhase> pulseExtra;   // pulse.extra: the original's later shake phases, stacked on the first
 	const NukeVariant* Find(std::string_view name) const;
 };
 

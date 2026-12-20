@@ -129,7 +129,7 @@ void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 		if (defId >= 0 && defId < static_cast<int32_t>(unitDefs.size())) {
 			const Core::Fx::UnitDefFx& def = unitDefs[defId];
 			if (def.footShakeReachMu > 0.0f)
-				KT1::FxBuild::FootShake(c.x, c.y, c.z, def.footShakeReachMu, def.footShakeMax, def.footShakeTimeS);
+				KT1::FxBuild::FootShake(c.x, c.y, c.z, def.footShakeReachMu, def.footShakeMax, def.footShakeTimeS, def.footShakeMin);
 		}
 	}
 }
