@@ -122,6 +122,14 @@ struct Small: World {
 	bool MayCreate(int32_t, int32_t) override { return mayCreate; }
 	bool Allied(int32_t team, int32_t other) override { return allies || team == other; }
 	CaptureCargo CargoOf(UnitId) override { return cargo; }
+	HeldCargo held;
+	HeldCargo HoldCargo(UnitId id, int32_t team) override {
+		done.push_back("hold " + std::to_string(id) + " " + std::to_string(team));
+		return held;
+	}
+	void BoardCargo(UnitId id, const HeldCargo& h) override {
+		done.push_back("board " + std::to_string(id) + " " + std::to_string(h.aboard.size()) + " " + std::to_string(h.stored.size()));
+	}
 	void Destroy(UnitId id) override {
 		done.push_back("destroy " + std::to_string(id));
 		units.erase(id);
@@ -710,6 +718,46 @@ KT1_CASE("ECOB-WALK-CAPTURE", "a captor pays energy for its step; a complete cap
 	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("create 7") && r.world.units[7].health == 60.0f);
 	const auto events = r.walk.Drain();
 	KT1_CHECK(events.size() == 1 && events[0].kind == EventKind::Captured && events[0].other == 7 && events[0].team == 0);
+}
+
+KT1_CASE("ECOB-WALK-CAPTURE-CARGO", "a captured transport's cargo is held before the destroy and boards the successor (DS-000045)") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1, 60);
+	r.world.held.aboard = {11};
+	r.world.held.pieces = {2};
+	r.world.held.stored = {12, 13};
+	Values v = Active();
+	v.captureFactor = 1000;
+	Input values = Change(Op::Values, NONE);
+	values.values = v;
+	r.walk.Apply(values);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(0);
+	r.walk.Grant(0, 1, 0, r.world);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(3);
+	const std::vector<std::string> want = {"hold 3 0", "destroy 3", "create 7", "board 7 1 2"};
+	std::vector<std::string> got;
+	for (const std::string& d : r.world.done)
+		if (d.rfind("hold", 0) == 0 || d.rfind("destroy", 0) == 0 || d.rfind("create", 0) == 0 || d.rfind("board", 0) == 0) got.push_back(d);
+	KT1_CHECK(got == want);
+}
+
+KT1_CASE("ECOB-WALK-CAPTURE-EMPTY", "an empty transport's capture boards nothing (DS-000045 control)") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1, 60);
+	Values v = Active();
+	v.captureFactor = 1000;
+	Input values = Change(Op::Values, NONE);
+	values.values = v;
+	r.walk.Apply(values);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(0);
+	r.walk.Grant(0, 1, 0, r.world);
+	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
+	r.Step(3);
+	KT1_CHECK(r.world.Did("hold 3 0") && r.world.Did("create 7"));
+	for (const std::string& d : r.world.done) KT1_CHECK(d.rfind("board", 0) != 0);
 }
 
 KT1_CASE("ECOB-WALK-CAPTURE-MULTI", "unequal captors finish in half the faster unit's time at one target cost") {
