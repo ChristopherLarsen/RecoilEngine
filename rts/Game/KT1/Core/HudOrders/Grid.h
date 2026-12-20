@@ -403,6 +403,28 @@ inline float NextState(const Cmd& c, const Mode& m) {
 // Rules/Exp reads); all on goes off, anything else (off, mixed) goes on
 inline float AutoDeployNext(const Mode& m) { return !m.mixed && m.value.value_or(0.0f) > 0.0f ? 0.0f : 1.0f; }   // DESIGN: off / on
 
+// audit-order-panel op-19, audit-fire-states: the `[` key (the original's "mode" action, CycleRetaliateStateUp) steps the
+// fire state in the original's order, free (return fire), hold, ground, free; a mixed or unknown selection starts at free.
+// Values are the button's: 0 hold, 1 free, 2 ground. A button with other than three states steps up and wraps.
+inline float NextFire(const Mode& m, int states = 3) {
+	if (states != 3) return m.mixed || !m.value ? 0.0f : static_cast<float>((static_cast<int>(*m.value) + 1) % std::max(1, states));
+	if (m.mixed || !m.value) return 1.0f;
+	switch (static_cast<int>(*m.value)) {
+		case 1: return 0.0f;   // free -> hold
+		case 0: return 2.0f;   // hold -> ground
+		default: return 1.0f;  // ground -> free
+	}
+}
+// op-23: the mode order a right-click on a tile flips (the auto mode behind it); 0: the tile has none
+inline int RightClickMode(int id) {
+	switch (id) {
+		case MANUAL_FIRE: return AUTO_SHOT;
+		case DIVE: return AUTO_SURFACE;
+		case SILO_BUILD: return SILO_BUILD;       // the silo's build switch is its auto mode (Rules/Silo: automatic)
+		default: return 0;
+	}
+}
+
 } // namespace KT1::Core::HudOrders
 
 #endif

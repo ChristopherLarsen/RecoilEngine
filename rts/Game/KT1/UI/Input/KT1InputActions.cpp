@@ -122,6 +122,7 @@ std::vector<A::Action> Actions() {
 	parts.specials.push_back({"upgradehover_pause", "Upgrade and pause the hovered or selected structures", true});
 	parts.specials.push_back({"toggle_cloakjammingstealth", "Toggle cloak, jamming and stealth", true});
 	parts.specials.push_back({"toggle_intelshield", "Toggle intel and shield", true});
+	parts.specials.push_back({"cycle_firestate", "Cycle the fire state", true});   // audit-order-panel op-19
 	const auto select = [&](const std::string& id, const std::string& desc) {
 		if (std::none_of(parts.table.begin(), parts.table.end(), [&](const auto& a) { return a.id == id; }))
 			parts.table.push_back({id, "Selection", "", desc, {}});

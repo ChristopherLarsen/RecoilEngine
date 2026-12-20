@@ -72,6 +72,7 @@ protected:
 			{"action", "toggleabilities", "abilities"},
 			{"action", "toggle_cloakjammingstealth", "counterintel"},
 			{"action", "toggle_intelshield", "intelshield"},
+			{"action", "cycle_firestate", "cyclefire"},   // audit-order-panel op-19: the original's `[`
 			{"action", "select_drones", "selectdrones"},   // port 17-131
 			{"action", "dive_all", "diveall"},        // port leaf 17-106
 			{"action", "undive_all", "surfaceall"},
@@ -140,6 +141,7 @@ protected:
 		else if (name == "counterintel") ToggleGroup(O::ToggleGroup::CounterIntel);
 		else if (name == "intelshield") ToggleGroup(O::ToggleGroup::IntelShield);
 		else if (name.rfind("toggle_", 0) == 0) ApplyToggle(name.substr(7));
+		else if (name == "cyclefire") CycleFire();
 		else if (name == "selectdrones") SelectDrones();
 		else if (name == "diveall" || name == "surfaceall") U::Give(L, M::Selection(), O::DIVE, {name == "diveall" ? 1.0f : 0.0f});   // DESIGN: the order's parameter
 		else if (name == "preferhover") PreferHovered();
@@ -489,8 +491,7 @@ private:
 		const auto* slot = grid.At(position);
 		if (slot == nullptr || !slot->cmd) return;
 		const auto c = *slot->cmd;
-		if (right && c.id == O::MANUAL_FIRE) return ToggleMode(O::AUTO_SHOT);
-		if (right && c.id == O::DIVE) return ToggleMode(O::AUTO_SURFACE);
+		if (right) if (const int flip = O::RightClickMode(c.id)) return ToggleMode(flip);
 		if (c.disabled || (O::IsLaunch(c.id) && !(launch && launch->Enabled(c.id)))) return;   // no missile ready
 		if (right && c.id == O::DOCK) { Call("WG.hudQueueEdit.DockDamaged"); return; }
 		if (right && c.id == O::ATTACK) return TogglePriorities();
@@ -530,6 +531,13 @@ private:
 		for (int i = 0; i < static_cast<int>(FIRE.size()); ++i) OnClick("fp-" + std::to_string(i + 1), [this, i] { if (popup) PickFire(i); });
 		popup = true;
 		e->SetClass("hidden", false);
+	}
+	void CycleFire() {                     // op-19: every selected unit with a fire-state button moves to the next state
+		auto units = M::Selection();
+		std::erase_if(units, [this](int u) { return !U::HasButton(L, u, O::FIRE_STATE); });
+		if (units.empty()) return;
+		U::Give(L, units, O::FIRE_STATE, {O::NextFire(ModeOf(O::FIRE_STATE), static_cast<int>(FIRE.size()))});
+		dirty = true;
 	}
 	void PickFire(int i) {
 		if (i < 0 || i >= static_cast<int>(FIRE.size())) return;

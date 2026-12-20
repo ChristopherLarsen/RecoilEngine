@@ -119,6 +119,8 @@ constexpr bool NavalBody(bool shipMove, bool seafarer) { return shipMove || seaf
 
 // ORD-010 v6 R1: a new unit's fire state (cannot move; then experimental tier; then command unit; then any other)
 FireState DefaultFireState(const DefFacts& def, const FireConfig& config);
+// audit-fire-states: an upgraded unit keeps the old unit's fire state (the original's CUnitUpgradeTask); with none known, its own
+inline FireState UpgradedFireState(FireState own, const FireState* old) { return old != nullptr ? *old : own; }
 // a new unit's fire state: the factory's when a factory built it (the original's CFactoryBuildTask), else its own default
 inline FireState BuiltFireState(FireState own, const FireState* factory) { return factory != nullptr ? *factory : own; }
 
