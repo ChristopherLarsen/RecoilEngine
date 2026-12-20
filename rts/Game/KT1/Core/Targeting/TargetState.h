@@ -78,6 +78,7 @@ struct UnitTargets {
 	bool command = false, mobile = false, defence = false, constructor = false, plant = false, generator = false,
 		sensorPost = false, barrier = false;   // the project's own class names
 	bool air = false;              // canFly
+	bool moves = false;            // IsMobile (canmove and speed > 0), command units too: a remembered blip of it is dropped
 	bool armed = false;
 };
 
@@ -246,8 +247,10 @@ bool AddShot(TargetState& state, const TargetingContext& context, int32_t projec
 bool RemoveShot(TargetState& state, const TargetingContext& context, int32_t projectile, int32_t& target, float& total);
 float InFlight(const TargetState& state, int32_t target);
 
-// DESIGN (was CMB-027 R2, withdrawn): the army of allyTeam holds the unit as a contact or remembers it
-bool Contact(TargetingWorld& world, int32_t target, int32_t allyTeam);
+// DESIGN (was CMB-027 R2, withdrawn): the army of allyTeam holds the unit as a contact (sight or radar/sonar now)
+// or remembers it; PARITY CAiReconDBImpl: a remembered blip is kept only for a unit that cannot move, so a
+// sub out of sonar is no target. defs null: no unit is known to move (the bit test alone).
+bool Contact(TargetingWorld& world, int32_t target, int32_t allyTeam, const TargetingDefs* defs = nullptr);
 
 struct TargetTest {
 	bool ok = false;
