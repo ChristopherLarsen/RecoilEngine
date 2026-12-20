@@ -703,7 +703,10 @@ void Formations::Lags() {
 			if (it == state.held.end() || it->second.group != key || u == nullptr) continue;
 			// 03-036: each member may resume independently, even when everyone left to fight.
 			F::HoldRecord& m = it->second;
-			const auto step = F::LaneStepOf(m, u->HaveTarget(), u->pos.x, u->pos.z, u->speed.x, u->speed.z, MU);
+			// FRM-A2: a follower leaves for its target only once the lead has one (the original's HasFormationLeadDesiredTarget)
+			const CUnit* leadUnit = Doors::Unit(g.leader);
+			const bool attacking = F::AttackLeavesLane(u->HaveTarget(), id == g.leader, leadUnit != nullptr, leadUnit != nullptr && leadUnit->HaveTarget());
+			const auto step = F::LaneStepOf(m, attacking, u->pos.x, u->pos.z, u->speed.x, u->speed.z, MU);
 			if (step == F::LaneStep::Out) continue;
 			if (step == F::LaneStep::Leave) {
 				Uncap(id, m);

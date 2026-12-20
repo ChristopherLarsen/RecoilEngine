@@ -176,6 +176,10 @@ bool SettleEnds(HoldRecord& m, int32_t f, int32_t fps) {
 	return f - m.settled > SETTLE_S * fps;
 }
 
+bool AttackLeavesLane(bool ownTarget, bool isLead, bool leadPresent, bool leadTarget) {
+	return ownTarget && (isLead || !leadPresent || leadTarget);
+}
+
 LaneStep LaneStepOf(bool capped, bool capPending, bool attacking, bool offSlotMoving) {
 	if (capped) return attacking ? LaneStep::Leave : LaneStep::Keep;
 	if (capPending || attacking) return LaneStep::Out;
