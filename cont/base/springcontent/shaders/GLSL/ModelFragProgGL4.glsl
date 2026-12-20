@@ -95,6 +95,7 @@ vec3 GetShadowMult(vec3 shadowCoord, float NdotL) {
 #if (DEFERRED_MODE == 0)
 layout(binding = 6) uniform sampler2D kt1NormalTex;
 uniform float kt1ArtEmissive = 2.0;
+uniform int kt1Faction; // KT1 hook: faction-teamcolor-strength, FactionTeamColor::Faction
 uniform float kt1ArtEnv = 1.0;
 #endif
 uniform int kt1ArtShading = 0;
@@ -127,7 +128,12 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 	vec3 V = normalize(worldCameraDir);
 	vec3 L = normalize(sunDir.xyz);
 
-	vec3 albedo = mix(t1.rgb, teamCol.rgb, t1.a);
+	// KT1 hook: faction-teamcolor-strength (FactionTeamColor.h): PARITY per-faction team colour blend
+	float kt1TcW = t1.a, kt1TcK = 1.0;
+	if (kt1Faction == 1) kt1TcK = 0.6;
+	else if (kt1Faction == 3) { kt1TcW = clamp(t1.a * 2.5, 0.0, 1.0); kt1TcK = t1.a * 0.4; }
+	else if (kt1Faction == 4) kt1TcK = clamp(dot(N, V), 0.0, 1.0);
+	vec3 albedo = mix(t1.rgb, teamCol.rgb * kt1TcK, kt1TcW);
 
 	float ndl = max(dot(N, L), 0.0);
 	// Match the model pass for coloured shadows as well as the depth comparison.
