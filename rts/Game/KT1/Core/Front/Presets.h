@@ -102,13 +102,35 @@ public:
 		if (live.contains("GroundDetail")) settings.command("grounddetail " + live["GroundDetail"]);
 		return true;
 	}
+	// Shadow quality, four steps (off, low, medium, high), and a separate resolution row, as the original's options.
+	// The engine's Shadows value: 0 off, 1 everything, above 1 a mask of the passes left out (map 2, model 4,
+	// projectile 8, tree 16). Low: models only; medium: no projectiles; high: all. DESIGN: the passes per step.
+	static constexpr int SHADOW_QUALITY[] = {0, 2 | 8 | 16, 8, 1};
+	static constexpr int SHADOW_SIZE[] = {512, 1024, 2048};   // the original's resolution range
+	static constexpr int SHADOW_SIZE_DEFAULT = 1024;
+	// the quality step of an engine Shadows value; an unknown mask counts as medium
+	static int ShadowQualityOf(int shadows) {
+		if (shadows <= 0) return 0;
+		for (int i = 1; i < 4; ++i) if (SHADOW_QUALITY[i] == shadows) return i;
+		return 2;
+	}
+	// the nearest listed resolution at or below a size (512 for anything smaller)
+	static int ShadowSizeStep(int size) {
+		int i = 0;
+		while (i < 2 && size >= SHADOW_SIZE[i + 1]) ++i;
+		return i;
+	}
 	// Reload reads any omitted size from the live shadow handler, not from config.
-	static constexpr int SHADOW_SIZE[] = {0, 1024, 2048};   // PARITY:G0-RND shadow_size_range
 	void SetShadows(int level) const {
-		const int size = SHADOW_SIZE[std::clamp(level, 0, 2)];
-		settings.set("Shadows", size == 0 ? "0" : "1");
-		if (size > 0) settings.set("ShadowMapSize", std::to_string(size));
-		settings.command(size == 0 ? "shadows 0" : "shadows 1 " + std::to_string(size));
+		const int shadows = SHADOW_QUALITY[std::clamp(level, 0, 3)];
+		settings.set("Shadows", std::to_string(shadows));
+		settings.command("shadows " + std::to_string(shadows));
+	}
+	void SetShadowSize(int step) const {
+		const int size = SHADOW_SIZE[std::clamp(step, 0, 2)];
+		settings.set("ShadowMapSize", std::to_string(size));
+		const std::string now = settings.get("Shadows");
+		if (!now.empty() && now != "0" && now[0] != '-') settings.command("shadows " + now + " " + std::to_string(size));
 	}
 	// one setting by the player; the preset the settings match now is recorded
 	void Set(const std::string& key, const std::string& value, const Hardware& hw) const {

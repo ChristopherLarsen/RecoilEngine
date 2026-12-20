@@ -96,12 +96,18 @@ KT1_CASE("FRONT-VIDEO", "shadow changes resize live maps, terrain presets honour
 		if (file.ends_with("ultra.cfg")) return "GroundDetail=150\n";
 		return "Water=0\n";
 	}, [&](const auto& k) { return cfg[k]; }, [&](const auto& k, const auto& v) { cfg[k] = v; }, [&](const auto& c) { commands.push_back(c); }});
+	p.SetShadows(3);
+	KT1_CHECK(cfg["Shadows"] == "1" && commands.back() == "shadows 1");
 	p.SetShadows(1);
-	KT1_CHECK(cfg["ShadowMapSize"] == "1024" && commands.back() == "shadows 1 1024");
-	p.SetShadows(2);
-	KT1_CHECK(cfg["ShadowMapSize"] == "2048" && commands.back() == "shadows 1 2048");
+	KT1_CHECK(cfg["Shadows"] == "26" && commands.back() == "shadows 26");      // models only
+	p.SetShadowSize(2);
+	KT1_CHECK(cfg["ShadowMapSize"] == "2048" && commands.back() == "shadows 26 2048");
 	p.SetShadows(0);
-	KT1_CHECK(cfg["ShadowMapSize"] == "2048" && cfg["Shadows"] == "0" && commands.back() == "shadows 0");
+	KT1_CHECK(cfg["Shadows"] == "0" && commands.back() == "shadows 0");
+	p.SetShadowSize(0);
+	KT1_CHECK(cfg["ShadowMapSize"] == "512" && commands.back() == "shadows 0");     // off: the size is kept for later
+	KT1_CHECK(Presets::ShadowQualityOf(1) == 3 && Presets::ShadowQualityOf(8) == 2 && Presets::ShadowQualityOf(-1) == 0);
+	KT1_CHECK(Presets::ShadowSizeStep(4096) == 2 && Presets::ShadowSizeStep(1500) == 1 && Presets::ShadowSizeStep(32) == 0);
 	KT1_CHECK(p.Apply("Low", {}) && cfg["GroundDetail"] == "30");
 	KT1_CHECK(p.Apply("Medium", {}) && cfg["Water"] == "1" && commands.back() == "grounddetail 60" && p.Current({}) == "medium");
 	KT1_CHECK(p.Apply("Ultra", {}) && cfg["GroundDetail"] == "150" && commands.back() == "grounddetail 150");
