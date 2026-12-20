@@ -16,6 +16,7 @@ HealthBand HealthBandOf(const UnitFxConfig& c, float health, float maxHealth, fl
 	const float share = health / maxHealth;
 	if (share <= 0.0f) return HealthBand::None;
 	if (share < c.heavy_share) return HealthBand::Heavy;
+	if (share < c.medium_share) return HealthBand::Medium;
 	return share < c.light_share ? HealthBand::Light : HealthBand::None;
 }
 

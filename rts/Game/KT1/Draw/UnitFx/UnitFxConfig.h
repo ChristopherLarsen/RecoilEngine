@@ -312,14 +312,20 @@ struct UnitFxConfig {
 	float mid_dist = 3200.0f;         // DESIGN: half within this; beyond it the icon band
 	std::string gate_full = "unit_fx_full";   // DESIGN: zoom gate for full detail (data/kt1/viewsettings.json)
 	std::string gate_any = "unit_fx";         // DESIGN: zoom gate for any detail
-	float light_share = 0.6667f;      // DESIGN: owner 2026-10-30: smoke below this health share
-	float heavy_share = 0.3333f;      // DESIGN: coordinator ruling 2026-11-10: fire below this
+	float light_share = 0.75f;        // PARITY: owner 2026-12-20 "match original": first effects below this health share
+	float medium_share = 0.5f;        // PARITY: second step adds its effects below this
+	float heavy_share = 0.25f;        // PARITY: third step adds its effects below this
 	float poll_s = 0.5f;              // DESIGN: health looks
 	float ambient_poll_s = 1.0f;      // DESIGN
 	float size_ref = 18.0f;           // DESIGN: unit radius at which recipe sizes hold
 	float size_min = 0.6f;            // DESIGN
 	float size_max = 3.0f;            // DESIGN
 	float structure_size = 1.4f;      // DESIGN: structures emit larger
+	float damage_volume_mid = 10.0f;  // PARITY: a footprint volume (U^3) over this plays the damage effect twice, at 1.5
+	float damage_volume_big = 20.0f;  // PARITY: over this, three times at 2.0
+	float damage_scale_mid = 1.5f;    // PARITY
+	float damage_scale_big = 2.0f;    // PARITY
+	float elmos_per_u = 8.0f;         // DESIGN: height elmos to U for the volume
 	float icon_smoke = 0.5f;          // DESIGN: puff size at icon distance
 	float smoke_grey = 0.78f;         // DESIGN
 	std::vector<CapPoint> damage_caps = {{0.0f, 0}, {0.5f, 0}, {1.0f, 60}, {2.0f, 200}};     // DESIGN
@@ -360,6 +366,7 @@ struct UnitFxConfig {
 		s.Field("gate_full", gate_full);
 		s.Field("gate_any", gate_any);
 		s.Field("light_share", light_share);
+		s.Field("medium_share", medium_share);
 		s.Field("heavy_share", heavy_share);
 		s.Field("poll_s", poll_s);
 		s.Field("ambient_poll_s", ambient_poll_s);
@@ -367,6 +374,11 @@ struct UnitFxConfig {
 		s.Field("size_min", size_min);
 		s.Field("size_max", size_max);
 		s.Field("structure_size", structure_size);
+		s.Field("damage_volume_mid", damage_volume_mid);
+		s.Field("damage_volume_big", damage_volume_big);
+		s.Field("damage_scale_mid", damage_scale_mid);
+		s.Field("damage_scale_big", damage_scale_big);
+		s.Field("elmos_per_u", elmos_per_u);
 		s.Field("icon_smoke", icon_smoke);
 		s.Field("smoke_grey", smoke_grey);
 		const auto cap = [](auto& o, CapPoint& p) { p.Describe(o); };

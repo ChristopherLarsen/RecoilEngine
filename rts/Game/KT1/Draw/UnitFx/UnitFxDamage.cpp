@@ -37,6 +37,7 @@ void Forget(UnitFxState& s, int32_t unit) {
 	s.since.Apply(move);
 	s.nextEmit.Apply(move);
 	s.size.Apply(move);
+	s.plays.Apply(move);
 	s.pos.Apply(move);
 }
 
@@ -50,9 +51,11 @@ void Look(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
 		s.since[slot] = TimeOfStep(f.time.step);
 		s.nextEmit[slot] = 0.0f;
 		key.faction = u.def != nullptr ? u.def->faction : Faction::Human;
-		s.size[slot] = u.def != nullptr ? UnitSize(f.config, *u.def) : 1.0f;
+		const DamageLook look = u.def != nullptr ? DamageLookOf(f.config, *u.def) : DamageLook{};
+		s.size[slot] = look.size;
+		s.plays[slot] = look.plays;
 		key.structure = u.def != nullptr && IsStructure(*u.def);
-	} else if (key.health == HealthBand::Heavy && sample.health < s.health[slot]) {
+	} else if (key.health >= HealthBand::Medium && sample.health < s.health[slot]) {
 		s.nextEmit[slot] = 1.0f;     // hit while burning: a burst is due
 	}
 	key.health = HealthBandOf(f.config, sample.health, sample.maxHealth, sample.build);
@@ -109,12 +112,23 @@ bool DuePart(const UnitFxConfig& c, const Part& in, const Part* plume, int32_t t
 
 void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::DenseIndex::Slot slot) {
 	const EmitterKey key = s.key[slot];
-	const int32_t band = key.health == HealthBand::Heavy ? 1 : 0;
-	const Recipe& own = e.book->structure[band];
-	const Recipe& recipe = (key.structure && !own.parts.empty()) ? own : e.book->damage[static_cast<int>(key.faction)][band];
+	const int32_t band = static_cast<int32_t>(key.health);   // 1..3: the steps reached, each adds its recipe
+	const Recipe* groups[3] = {};
+	int32_t n = 0;
+	const Recipe& own = e.book->structure[band >= static_cast<int32_t>(HealthBand::Heavy) ? 1 : 0];   // light, heavy
+	if (key.structure && band > 0 && !own.parts.empty()) {   // a building has its own recipe in place of the faction's steps
+		groups[n++] = &own;
+	} else {
+		for (int32_t g = std::min(band, 3) - 1; g >= 0; g--) {   // highest step first
+			const Recipe& r = e.book->damage[static_cast<int>(key.faction)][g];
+			if (!r.parts.empty()) groups[n++] = &r;
+		}
+	}
 	const int32_t tick = f.time.step - StepOfTime(s.since[slot]);
 	const bool burst = s.nextEmit[slot] > 0.0f;
-	const bool due = std::any_of(recipe.parts.begin(), recipe.parts.end(), [tick](const Part& p) { return tick % p.every == 0; });
+	bool due = false;
+	for (int32_t g = 0; g < n; g++)
+		due = due || std::any_of(groups[g]->parts.begin(), groups[g]->parts.end(), [tick](const Part& p) { return tick % p.every == 0; });
 	if (!due && !burst) return;
 	s.nextEmit[slot] = 0.0f;
 	UnitNow now;
@@ -124,22 +138,25 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 	if (!e.gates.Open(Gate::Damage)) return;
 	const DetailBand detail = e.world.unit != nullptr ? DetailOf(f.config, now.dist, now.icon, e.fullOpen, e.anyOpen) : key.detail;
 	s.pos[slot] = now.pos;
-	const Part* plume = nullptr;
-	for (const Part& p : recipe.parts)
-		if (!p.secondary) { plume = &p; break; }
+	const Part* plume = nullptr;   // at icon detail only the top step's plume shows
+	if (n > 0)
+		for (const Part& p : groups[0]->parts)
+			if (!p.secondary) { plume = &p; break; }
 	Reseed(s, Seed::Damage, unit, f.time.step);
 	const float mul = s.size[slot];
 	Part p;
-	for (const Part& in : recipe.parts) {
-		if (key.submarine && in.pool != Pool::Spark) continue;     // PARITY:DMGFX-SUB: no smoke or fire under water
-		if (!DuePart(f.config, in, plume, tick, detail, p) || !AdmitOrSkip(e, Priority::State)) continue;
-		const Rgb colour = PartColour(f, key.faction, p);
-		for (int32_t i = 0; i < p.count; i++) {
-			const Vec3 at = DamageSpot(s.random, e, unit, now, p.onBody, i);
-			EmitPart(s, f, p, at, colour, mul);
+	for (int32_t g = 0; g < n; g++)
+		for (const Part& in : groups[g]->parts) {
+			if (key.submarine && in.pool != Pool::Spark) continue;     // PARITY:DMGFX-SUB: no smoke or fire under water
+			if (!DuePart(f.config, in, plume, tick, detail, p) || !AdmitOrSkip(e, Priority::State)) continue;
+			const Rgb colour = PartColour(f, key.faction, p);
+			p.count *= std::max(1, s.plays[slot]);     // bigger units play the effect more times
+			for (int32_t i = 0; i < p.count; i++) {
+				const Vec3 at = DamageSpot(s.random, e, unit, now, p.onBody, i);
+				EmitPart(s, f, p, at, colour, mul);
+			}
+			CountDamage(e, p);
 		}
-		CountDamage(e, p);
-	}
 	if (!burst || detail == DetailBand::None || key.submarine) return;
 	for (const Part& b : e.book->burst[static_cast<int>(key.faction)].parts) {
 		const Rgb colour = PartColour(f, key.faction, b);
@@ -233,6 +250,14 @@ float UnitSize(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def) {
 	return SizeFactor(c, def.radius) * (IsStructure(def) ? c.structure_size : 1.0f);
 }
 
+DamageLook DamageLookOf(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def) {
+	if (def.xsize <= 0 || def.zsize <= 0 || def.height <= 0.0f || c.elmos_per_u <= 0.0f) return {1, UnitSize(c, def)};
+	const float volume = static_cast<float>(def.xsize) * static_cast<float>(def.zsize) * def.height / c.elmos_per_u;
+	if (volume > c.damage_volume_big) return {3, c.damage_scale_big};
+	if (volume > c.damage_volume_mid) return {2, c.damage_scale_mid};
+	return {1, 1.0f};
+}
+
 void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units) {
 	const int32_t cap = CapAt(f.config.damage_caps, f.scale);
 	if (!e.gates.Open(Gate::Damage) || cap <= 0) {
@@ -274,10 +299,13 @@ void UnitGone(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const 
 	const EmitterKey key = s.key[slot];
 	const float size = s.size[slot];
 	Forget(s, unit);
-	const Recipe& heavy = e.book->damage[static_cast<int>(key.faction)][1];
-	const bool smoke = std::any_of(heavy.parts.begin(), heavy.parts.end(),
-		[](const Part& p) { return p.role == static_cast<int8_t>(PaletteRole::Smoke); });
-	if (key.health != HealthBand::Heavy || !smoke || key.detail == DetailBand::None || !SeenAt(f, e, pos)) return;
+	bool smoke = false;   // a unit dying past the second step leaves smoke if any step it reached smokes
+	for (int32_t g = 0; g < std::min(static_cast<int32_t>(key.health), 3); g++) {
+		const Recipe& r = e.book->damage[static_cast<int>(key.faction)][g];
+		smoke = smoke || std::any_of(r.parts.begin(), r.parts.end(),
+			[](const Part& p) { return p.role == static_cast<int8_t>(PaletteRole::Smoke); });
+	}
+	if (key.health < HealthBand::Medium || !smoke || key.detail == DetailBand::None || !SeenAt(f, e, pos)) return;
 	if (static_cast<int32_t>(s.lingering.size()) >= f.config.lingering_max) return;
 	const float until = TimeOfStep(f.time.step + Core::Rate::Steps(f.config.lingering_s));
 	s.lingering.push_back({Up(pos, height * Shape::LINGER_HEIGHT), size, until, TimeOfStep(f.time.step), key.faction});

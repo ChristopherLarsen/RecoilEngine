@@ -13,7 +13,7 @@ namespace KT1::UnitFx {
 
 struct UnitFxConfig;
 
-enum class HealthBand : uint8_t { None, Light, Heavy };   // none, smoke, fire
+enum class HealthBand : uint8_t { None, Light, Medium, Heavy };   // PARITY: three 25% steps, each adds its effects
 enum class DetailBand : uint8_t { Full, Half, None };     // near; mid (no secondary parts); icon (only the plume, small)
 
 struct EmitterKey {

@@ -89,6 +89,10 @@ struct Walkers { std::vector<Walker> list; int32_t counted = 0; };           // 
 // ---------------------------------------------------------------- damage, lingering smoke, ambience
 
 float UnitSize(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def);       // SizeFactor, larger for structures
+// the damage effect's plays and size by footprint volume, as the original: over 10 U^3 two at 1.5, over 20 three at 2.0;
+// a def with no footprint keeps one play at UnitSize
+struct DamageLook { int32_t plays = 1; float size = 1.0f; };
+DamageLook DamageLookOf(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def);
 void ClearDamaged(UnitFxState& s);
 void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units);
 void EmitDamage(UnitFxState& s, const Frame& f, const Env& e);
