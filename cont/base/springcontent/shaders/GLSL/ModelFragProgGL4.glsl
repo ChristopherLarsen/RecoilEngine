@@ -127,7 +127,9 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 	vec3 V = normalize(worldCameraDir);
 	vec3 L = normalize(sunDir.xyz);
 
-	vec3 albedo = mix(t1.rgb, teamCol.rgb, t1.a);
+	// KT1 hook: build-teamcolor-fade (TeamColorFade.h): PARITY no team colour until 90% built, then a 10% ramp
+	float kt1TeamFade = kt1Build.x > 0.0 ? clamp(((1.0 - min(kt1Build.x, 1.0)) - 0.9) * 10.0, 0.0, 1.0) : 1.0;
+	vec3 albedo = mix(t1.rgb, teamCol.rgb, t1.a * kt1TeamFade);
 
 	float ndl = max(dot(N, L), 0.0);
 	// Match the model pass for coloured shadows as well as the depth comparison.
