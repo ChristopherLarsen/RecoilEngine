@@ -82,7 +82,7 @@ KT1_CASE("UFXW-TRAILS", "pieces smoke every other step and spark on even ids; wr
 	EmitWreckTrails(rig.s, rig.At(4), e, wrecks);
 	KT1_CHECK_EQ(rig.counters.wreckTrail, 1u);
 	std::vector<Seen> air{Seen(1, 100), Seen(2, 100)};
-	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly, u.view.pos.y = 200;
+	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly, u.def.speed = 0, u.view.pos.y = 200;     // no top speed known: the fixed floor
 	air[0].sample.vel = {3, 0, 0};
 	air[1].sample.vel = {1, 0, 0};     // 30 elmos/s: too slow
 	EmitContrails(rig.s, rig.At(6), e, Views(air));
