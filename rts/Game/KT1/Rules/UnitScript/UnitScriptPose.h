@@ -56,6 +56,22 @@ struct Pose {
 		if (Fx::Active()) Fx::Move(kind, size, float3(x, y, z));
 	}
 
+	// airfx-hover-naval-bones: one event on each bone, at the water (y 0) or the ground under it; none found: one at the centre
+	const std::vector<int>* wakeBones = nullptr;
+	const std::vector<int>* kickBones = nullptr;
+	void BoneEvents(MoveKind kind, const CUnit* u, const std::vector<int>* bones, bool water, const UnitState& U) const {
+		int n = 0;
+		if (bones != nullptr && Fx::Active()) {
+			for (const int b : *bones) {
+				Core::UnitScript::FootPoint w;
+				if (!PiecePos(u, b, w)) continue;
+				Event(kind, w.x, water ? 0.0f : std::max(CGround::GetHeightReal(w.x, w.z, false), 0.0f), w.z);
+				++n;
+			}
+		}
+		if (n == 0) Event(kind, U.px, water ? 0.0f : std::max(U.gh, 0.0f), U.pz);
+	}
+
 	// takeoff, landing, submerging and surfacing each throw up one burst
 	void LayerChange(UnitState& U, int was) const {
 		U.transWant = Transform::WantForLayer(U.layer);   // MOV-009 v9: a layer change re-aims the fold pose from wherever it has reached
@@ -345,7 +361,8 @@ struct Pose {
 			++U.wakeTick;
 			if (U.wakeTick % wakeEvery == 0) {   // loco.lua Trails' fxMove order: dust, spray (and wake), bubbles, silt, downwash
 				if (on & T_DUST) Event(MoveKind::Dust, U.px, U.gh, U.pz);
-				if (on & T_SPRAY) { Event(MoveKind::Spray, U.px, 0, U.pz); Event(MoveKind::Wake, U.px, 0, U.pz); ++U.wakes; }
+				if (on & T_SPRAY) { Event(MoveKind::Spray, U.px, 0, U.pz); BoneEvents(MoveKind::Wake, u, wakeBones, true, U); ++U.wakes; }   // the original: three wakes on named bones
+				if (U.loco == L_HOVER) BoneEvents(U.gh < 0 ? MoveKind::Spray : MoveKind::Downwash, u, kickBones, U.gh < 0, U);   // the original: hover kick-up on the exhaust bones
 				if (on & T_BUBBLES) { Event(MoveKind::Bubbles, U.px, -6, U.pz); ++U.bubbles; }   // DESIGN: bubble depth of scripts/pm/loco.lua
 				if (on & T_SILT) Event(MoveKind::Silt, U.px, U.gh + 3, U.pz);   // DESIGN: silt height of scripts/pm/loco.lua
 				if (U.loco == L_ROTOR && U.inAir && U.agl < U.washAgl) Event(MoveKind::Downwash, U.px, U.gh, U.pz);
@@ -354,7 +371,7 @@ struct Pose {
 			// standing still, a hovering unit still stirs the surface, less often
 			constexpr int IDLE_SLOW = 3;   // DESIGN: idle bursts come this many times slower than moving ones
 			if (++U.wakeTick % (wakeEvery * IDLE_SLOW) == 0)
-				Event(U.gh < 0 ? MoveKind::Spray : MoveKind::Downwash, U.px, std::max(U.gh, 0.0f), U.pz);
+				BoneEvents(U.gh < 0 ? MoveKind::Spray : MoveKind::Downwash, u, (U.loco == L_HOVER) ? kickBones : nullptr, U.gh < 0, U);   // airfx-hover-naval-bones
 		}
 	}
 

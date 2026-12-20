@@ -132,6 +132,7 @@ private:
 		std::vector<float> spinRads;
 		int32_t craneYaw[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1}, craneArm[KT1::Core::UnitAnim::Misc::N_CRANE] = {-1, -1, -1, -1};
 		std::vector<KT1::Core::UnitScript::CrawlerRun> crawlers;   // pm/loco.lua: both belt runs, or none
+		std::vector<int> wakeBones, kickBones;   // airfx-hover-naval-bones: ship wakes and hover kick-up on these pieces; empty: the unit centre
 		KT1::Core::UnitScript::ScrollerDef scroller;               // ANM-001 v4: the texture scroller, or none
 		// pm/death.lua
 		int deathClass = 0, deathVariants = 0;
