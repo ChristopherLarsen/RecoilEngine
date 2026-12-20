@@ -29,6 +29,7 @@
 #include "Game/KT1/Core/Orders/GroundAttack.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
+#include "Game/KT1/Core/Orders/GuardAdmit.h" // KT1 hook: DS-000061
 #include "Game/KT1/Rules/Exp/ExpApi.h"   // KT1 hook: SPC-015 mobile factory products
 #include "Sim/Units/QueuedBuildOverlap.h"
 #include "Sim/Units/UnitDef.h"
@@ -736,6 +737,15 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 		case CMD_GUARD: {
 			if (!ud->canGuard)
 				return false;
+			// KT1 hook: DS-000061, refuse self and reciprocal Guard before the queue is touched.
+			if (c.GetNumParams() == 1) {
+				const CUnit* target = unitHandler.GetUnit(c.GetParam(0));
+				if (target != nullptr && target->commandAI != nullptr &&
+				    !KT1::Core::Orders::GuardAdmits(owner->id, target->id, target->commandAI->commandQue,
+					[](const Command& o) { return (o.GetOpts() & INTERNAL_ORDER) != 0; },
+					[](const Command& o) { return (o.GetID() == CMD_GUARD && o.GetNumParams() >= 1) ? (int)o.GetParam(0) : -1; }))
+					return false;
+			}
 		} break;
 
 		case CMD_PATROL: {
