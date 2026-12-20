@@ -385,6 +385,24 @@ KT1_RATE_CASE("ORDQ-FERRY-REMAINING-ROOM", "13-032: a partial load leaves after 
 	KT1_CHECK(!out.empty() && out.back().kind == K::Load && out.back().unit == 9);
 }
 
+KT1_RATE_CASE("ORDQ-FERRY-PLAN-VIA", "a route with points: the drop flies them first, and back through them after (PARITY: faf-re CUnitFerryTask)") {
+	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
+	const FerryParams p = MakeFerryParams(OrdersConfig{});
+	FerryRoute r;
+	r.via = {500, 0, 0};
+	const std::vector<UnitId> trip = {4};
+	BeginTrip(r, trip, 100);
+	FakeWorld w;
+	std::vector<FerryAction> out;
+	FerryFacts f;
+	f.x = 1000; f.z = 0;
+	PlanFerry(r, f, w, 200, p, out);
+	KT1_CHECK_EQ(out.size(), size_t(2));
+	KT1_CHECK(out[0] == (FerryAction{K::Stop, 4, 0, false}));
+	KT1_CHECK(out[1] == (FerryAction{K::Return, NO_UNIT, 0, false}));
+	KT1_CHECK(!r.onTrip && r.trip.empty());
+}
+
 KT1_RATE_CASE("ORDQ-FERRY-PLAN-DONE", "on mode: stop each trip unit set down, then go back to the marker") {
 	Rate::SetStepsPerSecond(testCase.StepsPerSecond());
 	const FerryParams p = MakeFerryParams(OrdersConfig{});

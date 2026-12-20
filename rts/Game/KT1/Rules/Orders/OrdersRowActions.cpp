@@ -198,7 +198,7 @@ void SetFerryRoute(int transport, std::span<const float> params, int team, int) 
 	state->ferry[slot].active = true;
 	state->ferry[slot].marker = marker->id;
 	state->ferryUnits.Insert(transport);
-	CO::SetFerryDestination(*state, marker->id, params[END_X], params[END_Y], params[END_Z]);
+	CO::SetFerryDestination(*state, marker->id, params[END_X], params[END_Y], params[END_Z], editing);
 	// UI-153 v6 R6: the order is carried out here, so the engine reports no UnitCommand
 	DisplayEvents::Send(CO::OrderAck{transport, CO::CUSTOM_FERRY, params[0], params[1], params[POINT_Z], team});
 	if (!Check::MayWrite()) return;
