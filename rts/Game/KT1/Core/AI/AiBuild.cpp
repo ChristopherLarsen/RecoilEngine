@@ -277,7 +277,7 @@ bool Brain::TaskStore(Team& t, int unit, const Options& o, const Counts& c) {
 
 // AI-020 v3 R6: with no attack, one point defence, one sensor and one anti-air defence once the stores' factory count stands
 bool Brain::TaskDefences(Team& t, int unit, const Options& o, const Counts& c) {
-	if (static_cast<float>(c.fac) < A.store_after_fac) return false;   // DESIGN: after the second factory, with the stores
+	if (!DefencesOpen(c, A.store_after_fac, t.storeOffered)) return false;   // DESIGN: after the second factory, with the stores
 	for (const Kind k : {Kind::Pd, Kind::Radar, Kind::AaDef}) {
 		if (!o.Any(k)) continue;
 		if (c[k] >= 1) {
