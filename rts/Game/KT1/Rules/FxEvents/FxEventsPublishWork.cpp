@@ -78,16 +78,24 @@ void Publisher::PieceNames(const CUnit& u) {
 		pieceNames.emplace_back(piece.original->name);
 }
 
-// where a builder's beam starts: its nano piece by name, else near its top
-CoreFx::Vec3 Publisher::Source(const CUnit& u) {
+// where a builder's beams start: each of its nano pieces by name, else near its top
+void Publisher::Sources(const CUnit& u, CoreFx::BuildSample& out) {
 	UnitPieces& known = pieces[u.unitDef->id];
 	if (!known.nanoKnown) {
 		PieceNames(u);
-		known.nano = CoreFx::NanoPiece(work, pieceNames);
+		known.nanos = static_cast<uint8_t>(CoreFx::NanoPieces(work, pieceNames, known.nano));
 		known.nanoKnown = true;
 	}
-	CoreFx::Vec3 at;
-	return PiecePos(u, known.nano, at) ? at : CoreFx::BuilderTop(ToVec(u.pos), u.height);
+	out.moreSources = 0;
+	bool first = true;
+	for (uint8_t i = 0; i < known.nanos; ++i) {
+		CoreFx::Vec3 at;
+		if (!PiecePos(u, known.nano[i], at)) continue;
+		if (first) out.source = at;
+		else out.more[out.moreSources++] = at;
+		first = false;
+	}
+	if (first) out.source = CoreFx::BuilderTop(ToVec(u.pos), u.height);
 }
 
 // the target's fields; false: it is gone
@@ -126,7 +134,7 @@ void Publisher::Build(const CUnit& u, const CoreFx::UnitNeed& need, int step) {
 	s.targetIsFeature = t.feature;
 	s.target = t.target;
 	s.builderMoving = CoreFx::BuilderMoving(u.speed.x, u.speed.z, Core::Rate::StepSeconds());
-	s.source = Source(u);
+	Sources(u, s);
 	if (CoreFx::WantsTargetPieces(t.kind, t.feature)) {
 		const CUnit& target = *unitHandler.GetUnit(t.target);   // Aim found it
 		std::array<int32_t, CoreFx::BUILD_POINTS> picks{};

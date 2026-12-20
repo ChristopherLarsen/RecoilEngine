@@ -64,6 +64,21 @@ KT1_CASE("FXB-WELD", "building a unit welds it: a halo and a core to one point o
 	KT1_CHECK(core.endPhase[1] <= 22.0f && std::fabs(core.endPhase[1] - 5) <= 3.5f);
 }
 
+KT1_CASE("FXB-NANO-BONES", "a builder with three nano pieces welds and streams from each of them") {
+	Rig rig;
+	Fx::BuildSample w = Work(Fx::BuildWork::Repair);
+	w.moreSources = 2;
+	w.more[0] = {0, 10, 0};
+	w.more[1] = {0, 20, 0};
+	rig.Step({Builder(3, w)}, 10.0f);
+	KT1_CHECK_EQ(rig.s.stats.beams, 3u);
+	KT1_CHECK_EQ(rig.s.stats.welds, 1u);
+	Rig stream;
+	const Fx::BuildSample r = [&] { Fx::BuildSample x = Work(Fx::BuildWork::Reclaim); x.moreSources = 1; x.more[0] = {0, 5, 0}; return x; }();
+	stream.Step({Builder(4, r)}, 10.0f, true);
+	KT1_CHECK_EQ(stream.pairs.size(), size_t(2));
+}
+
 KT1_CASE("FXB-WELD-LIFE", "a zap holds a tenth of a second on its target, fading; a new target gets a new one at once") {
 	Rig rig;
 	Fx::BuildSample w = Work(Fx::BuildWork::Repair);

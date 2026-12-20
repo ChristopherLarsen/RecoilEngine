@@ -41,7 +41,8 @@ private:
 	// piece numbers of a unit def, found at its first unit that needs them
 	struct UnitPieces {
 		std::array<int32_t, Core::Fx::TRACK_FEET> foot{};
-		int32_t nano = -1;
+		std::array<int32_t, Core::Fx::NANO_SOURCES> nano{};
+		uint8_t nanos = 0;
 		uint8_t feet = 0;
 		bool nanoKnown = false, feetKnown = false;
 	};
@@ -58,7 +59,7 @@ private:
 	void Track(const CUnit& unit);
 	void Muzzle(const CUnit& unit);
 	bool Aim(const Core::Fx::BuildTarget& work, Core::Fx::BuildSample& out) const;
-	Core::Fx::Vec3 Source(const CUnit& unit);
+	void Sources(const CUnit& unit, Core::Fx::BuildSample& out);
 	void PieceNames(const CUnit& unit);                                      // into `pieceNames`
 
 	Core::Fx::BuildWorkConfig work;

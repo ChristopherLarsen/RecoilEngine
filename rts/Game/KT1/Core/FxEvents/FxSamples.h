@@ -16,6 +16,7 @@
 namespace KT1::Core::Fx {
 
 constexpr int32_t NAME_LEN = 24;     // DESIGN: longer class and variant names are cut
+constexpr int32_t NANO_SOURCES = 4;  // DESIGN: build-effect bones a builder's beams start from
 constexpr int32_t BUILD_POINTS = 8;  // DESIGN: target piece points a weld zap picks from (gfx_build_fx.lua NewZap)
 constexpr int32_t TRACK_FEET = 8;    // DESIGN: legs whose foot position is published
 constexpr int32_t CHARGE_WEAPONS = 4;   // DESIGN: charged weapons of one unit whose barrel tip is published
@@ -157,7 +158,9 @@ struct BuildSample {                           // keyed by builder unit id: buil
 	uint8_t builderMoving = 0;
 	uint8_t points = 0;                        // entries used of targetPieces
 	int32_t target = -1;
-	Vec3 source;                               // the nano piece, else near the builder's top
+	uint8_t moreSources = 0;                   // entries used of more
+	Vec3 source;                               // the first nano piece, else near the builder's top
+	Vec3 more[NANO_SOURCES - 1];               // the other nano pieces: a beam from each
 	Vec3 targetMid;
 	float targetBase = 0.0f, targetRadius = 0.0f, targetHeight = 0.0f, targetBuild = 1.0f;
 	Vec3 targetPieces[BUILD_POINTS];           // a spread of the target's piece positions

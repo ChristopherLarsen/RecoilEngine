@@ -73,6 +73,19 @@ int32_t NanoPiece(const BuildWorkConfig& c, std::span<const std::string_view> pi
 	return best;
 }
 
+int32_t NanoPieces(const BuildWorkConfig& c, std::span<const std::string_view> pieces, std::span<int32_t> out) {
+	const int32_t first = NanoPiece(c, pieces);
+	if (first < 0 || out.empty()) return 0;
+	const int32_t rank = RankOf(c.nano_names, pieces[first]);
+	std::vector<int32_t> all;
+	for (size_t i = 0; i < pieces.size(); ++i)
+		if (RankOf(c.nano_names, pieces[i]) == rank) all.push_back(static_cast<int32_t>(i));
+	std::stable_sort(all.begin(), all.end(), [&](int32_t a, int32_t b) { return Before(pieces[a], pieces[b]); });
+	const size_t n = std::min(all.size(), out.size());
+	std::copy_n(all.begin(), n, out.begin());
+	return static_cast<int32_t>(n);
+}
+
 void LoopsDue(const BuildWorkConfig& config, std::vector<LoopState>& state,
 	std::span<const WorkingBuilder> working, float now, std::vector<int32_t>& due) {
 	std::vector<WorkingBuilder> heard(working.begin(), working.end());
