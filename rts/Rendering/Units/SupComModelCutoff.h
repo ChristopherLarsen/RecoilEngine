@@ -6,6 +6,7 @@
 #pragma once
 
 class CUnit;
+struct S3DModel;
 
 namespace SupComModelCutoff {
 	bool Enabled();                     // read once per drawn frame by Update
@@ -19,4 +20,10 @@ namespace SupComModelCutoff {
 	// ModelVertProgGL4.glsl), where the GL4 model shaders dither the model out. Per drawn frame, the drawer's update.
 	constexpr int DISSOLVE_SLOT = 8;
 	void WriteDissolve(const CUnit* unit);
+	// PARITY (shlod-lod-meshes): the def's LOD mesh chain (customParams lod_models "a.s3o|b.s3o", meshes 1.., and
+	// lod_cutoffs "100|215", the original's LODCutoff per mesh, map units, against the view's zoom width). The mesh
+	// index buffer the draw and the shadow pass submit for the unit; its own model when it has no chain, the switch
+	// SupComModelLod is 0, or a LOD mesh's piece count differs (the unit's piece matrices drive every mesh).
+	// Worker-thread safe; chains load on the main thread in Update.
+	const S3DModel* LodModel(const CUnit* unit);
 }
