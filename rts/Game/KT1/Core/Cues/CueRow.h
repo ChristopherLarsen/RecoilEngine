@@ -89,6 +89,8 @@ struct CueConfig {
 		PlainRow("Explosion", "impact"),          // DESIGN
 		PlainRow("move_start", "move_start"),     // DESIGN
 		PlainRow("move_stop", "move_stop"),       // DESIGN
+		PlainRow("dive", "dive"),                 // DS-000062 (parity: FAF Unit.lua plays the submerge/surface sounds on a layer change)
+		PlainRow("surface", "surface"),           // DS-000062
 	};
 	template<class S> void Describe(S& s) {
 		s.Field("max_per_step", max_per_step);
