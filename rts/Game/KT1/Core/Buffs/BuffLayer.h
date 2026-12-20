@@ -21,7 +21,7 @@
 namespace KT1::Core::Buffs {
 
 enum class Affect : uint8_t {
-	MaxHealth, Regen, BuildRate, Damage, Range, RateOfFire, Splash, Vision, Radar, Omni, Output, Upkeep, Count
+	MaxHealth, Regen, BuildRate, Damage, Range, RateOfFire, Splash, Vision, Radar, Omni, Output, Upkeep, Sonar, Count
 };
 constexpr size_t AFFECT_COUNT = static_cast<size_t>(Affect::Count);
 
@@ -64,7 +64,7 @@ inline float ApplyReload(float reload, const Sum& s) {
 // the affect named in data (lower case), else Count
 inline Affect AffectNamed(std::string_view n) {
 	constexpr std::string_view NAMES[AFFECT_COUNT] = {"max_health", "regen", "build_rate", "damage", "range", "rate_of_fire",
-		"splash", "vision", "radar", "omni", "output", "upkeep"};   // DESIGN: data keys
+		"splash", "vision", "radar", "omni", "output", "upkeep", "sonar"};   // DESIGN: data keys (sonar: the torpedo upgrade, cmd-torp-field)
 	for (size_t i = 0; i < AFFECT_COUNT; ++i)
 		if (NAMES[i] == n) return static_cast<Affect>(i);
 	return Affect::Count;

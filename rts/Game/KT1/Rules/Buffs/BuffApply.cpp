@@ -119,6 +119,7 @@ void Recompute(CUnit& u, Held& h) {
 	if (Moved(CB::Affect::Vision)) Vision(u, Of(now, CB::Affect::Vision));
 	if (Moved(CB::Affect::Radar)) Intel(u, IC::RADAR, Of(now, CB::Affect::Radar));
 	if (Moved(CB::Affect::Omni)) Intel(u, IC::OMNI, Of(now, CB::Affect::Omni));
+	if (Moved(CB::Affect::Sonar)) Intel(u, IC::SONAR, Of(now, CB::Affect::Sonar));
 	if (Moved(CB::Affect::Splash)) Splash(u, Of(now, CB::Affect::Splash));
 	if (Moved(CB::Affect::RateOfFire)) Reload(u, Of(now, CB::Affect::RateOfFire));
 	const bool dmg = Moved(CB::Affect::Damage), rng = Moved(CB::Affect::Range);
