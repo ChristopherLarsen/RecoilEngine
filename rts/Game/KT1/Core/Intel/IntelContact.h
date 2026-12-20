@@ -44,11 +44,12 @@ struct Target {
 	constexpr bool Sonar(bool inField) const { return sonarLayer && SonarOk(inField, sonarStealth); }
 };
 
-// INT-003 R3 and INT-007 R3: our own omni gives sight. An ally's omni alone gives a contact.
+// INT-003 R3: our own omni gives sight. PARITY:faf-re CAiReconDBImpl.cpp:1580-1595 (every allied army's recon flags are
+// OR-merged into the viewer's, omni included): an ally's omni counts as the viewer's own and gives sight too. This
+// supersedes INT-007 R3 (ally omni = contact only). Contact stays in the enum; the caller reads it.
 enum class Reveal { None, Contact, Sight };
 constexpr Reveal OmniReveal(bool own, bool shared) {
-	if (own) return Reveal::Sight;
-	return shared ? Reveal::Contact : Reveal::None;
+	return (own || shared) ? Reveal::Sight : Reveal::None;
 }
 
 } // namespace KT1::Core::IntelDetect

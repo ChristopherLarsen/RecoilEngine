@@ -99,11 +99,19 @@ KT1_CASE("INTEL-STEALTH-MEMO", "12-022/027/030: adding or removing stealth on a 
 	KT1_CHECK(ship.MemoBits() != plain && !ship.Vision(false) && ship.Radar(false, false, false));
 }
 
-KT1_CASE("INTEL-ALLIED-OMNI", "INT-007 R3: an ally's omni alone shares a contact, own omni still grants sight") {
+// PARITY:faf-re CAiReconDBImpl.cpp:1580-1595: allied recon flags are merged as if they were the viewer's own.
+KT1_CASE("INTEL-ALLIED-OMNI", "an ally's omni counts as own omni: it grants sight, as own omni does") {
 	KT1_CHECK(OmniReveal(false, false) == Reveal::None);
-	KT1_CHECK(OmniReveal(false, true) == Reveal::Contact);
+	KT1_CHECK(OmniReveal(false, true) == Reveal::Sight);
 	KT1_CHECK(OmniReveal(true, false) == Reveal::Sight);
 	KT1_CHECK(OmniReveal(true, true) == Reveal::Sight);
+}
+
+KT1_CASE("INTEL-ALLIED-OMNI-CLOAK", "an ally's omni over a cloaked enemy identifies it for the partner") {
+	const Target cloaked{false, false, true, false, false};
+	KT1_CHECK(!cloaked.Vision(false));                         // the partner's own eyes do not see it
+	KT1_CHECK(OmniReveal(false, true) == Reveal::Sight);       // the ally's omni alone: seen (identified), not a contact
+	KT1_CHECK(OmniReveal(false, false) == Reveal::None);       // no omni at all: nothing
 }
 
 KT1_CASE("INTEL-SELFSTEALTH-SAVE", "12-013 the sonar-stealth flag survives a save and load") {
