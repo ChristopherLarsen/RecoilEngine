@@ -352,6 +352,19 @@ KT1_CASE("INPUT-COPY", "a queue goes whole to every unit, or in turn; only the f
 	KT1_CHECK(!WaypointIn(sameSpot, {30, 0, 30}, -8));
 }
 
+KT1_CASE("INPUT-COPY-BUILDS", "copy-queue.lua BuildMobile: an engineer's build orders go whole, in order, to every unit, each at its own place") {
+	const Queue q = {{-7, 1, {100, 0, 200, 1}}, {10, 2, {5, 0, 5}}, {-9, 3, {300, 0, 400, 0}}};
+	const auto all = CopyPlan(q, {4, 5}, false, false);
+	KT1_CHECK(all.size() == 2);
+	for (const auto& g: all) {
+		KT1_CHECK(g.orders.size() == 3 && g.orders[0].order.id == -7 && g.orders[2].order.id == -9);
+		KT1_CHECK(g.orders[0].order.params == (std::vector<float>{100, 0, 200, 1}) && g.orders[2].order.params[0] == 300);
+		KT1_CHECK(!g.orders[0].shift && g.orders[1].shift && g.orders[2].shift);
+	}
+	const auto queued = CopyPlan(q, {4}, false, true);
+	KT1_CHECK(queued[0].orders[0].shift);                           // Shift: added after the unit's own queue
+}
+
 KT1_CASE("INPUT-DISTRIBUTE", "11-110 each phase spreads across all units, in contiguous batches") {
 	const Queue q = {{10, 1, {}}, {10, 2, {}}, {10, 3, {}}, {-10, 4, {}}, {-11, 5, {}}, {25, 6, {7}}, {25, 7, {7}}};
 	const auto two = CopyPlan(q, {1, 2}, true, false);
