@@ -234,6 +234,52 @@ KT1_CASE("ECOS-OVERFLOW", "a surplus goes to allies with room in equal parts up 
 	KT1_CHECK_EQ(s.Store(3).m, 0.0f);
 }
 
+// PARITY:faf-re src/moho/sim/CEconomy.cpp:483-530
+KT1_CASE("ECOS-OVERFLOW-ORDER", "one ordered pass: ally i of n is offered 1/(n-i) of what is left; the last one's shortfall is lost") {
+	Settlement s;
+	s.Init(3, 1, 0);
+	s.Begin();
+	s.SetStore(0, {100, 0}, {100, 10});
+	s.SetStore(1, {0, 0}, {100, 10});    // plenty of room, first in order
+	s.SetStore(2, {99, 10}, {100, 10});  // room for one mass, last
+	s.AddIncome(0, MASS, 20);
+	for (int team = 1; team < 3; ++team) s.AddIncome(team, ENERGY, 0);
+	std::vector<Request> list;
+	s.AddRequests(list);
+	s.Share();
+	Rules rules(s);
+	rules.pass[0] = 1;
+	DrawAll(s, 0, rules);
+	KT1_CHECK_EQ(s.ArmyOf(1).received.m, 10.0f);   // half of 20
+	KT1_CHECK_EQ(s.ArmyOf(2).received.m, 1.0f);    // all of the 10 left offered, one fits
+	KT1_CHECK_EQ(s.ArmyOf(0).given.m, 11.0f);      // 9 lost: no second round back to army 1
+	KT1_CHECK_EQ(s.Store(0).m, 100.0f);
+	KT1_CHECK_EQ(s.Store(1).m, 10.0f);
+}
+
+KT1_CASE("ECOS-OVERFLOW-EITHER", "an ally with room in either resource is a recipient; full in both it is not") {
+	Settlement s;
+	s.Init(4, 1, 0);
+	s.Begin();
+	s.SetStore(0, {100, 0}, {100, 10});
+	s.SetStore(1, {100, 10}, {100, 10});  // full in both: skipped
+	s.SetStore(2, {100, 0}, {100, 10});   // mass full, energy room: takes a turn, gets no mass
+	s.SetStore(3, {90, 10}, {100, 10});   // room for ten mass
+	s.AddIncome(0, MASS, 20);
+	for (int team = 1; team < 4; ++team) s.AddIncome(team, ENERGY, 0);
+	std::vector<Request> list;
+	s.AddRequests(list);
+	s.Share();
+	Rules rules(s);
+	rules.pass[0] = 1;
+	DrawAll(s, 0, rules);
+	KT1_CHECK_EQ(s.ArmyOf(1).received.m, 0.0f);
+	KT1_CHECK_EQ(s.ArmyOf(2).received.m, 0.0f);    // offered half, no room: all 20 rolls on
+	KT1_CHECK_EQ(s.ArmyOf(3).received.m, 10.0f);   // offered 20, room for 10
+	KT1_CHECK_EQ(s.ArmyOf(0).given.m, 10.0f);
+	KT1_CHECK_EQ(s.Store(3).m, 100.0f);
+}
+
 KT1_CASE("ECOS-ARMY-TOTALS", "count upkeep and requested work before rationing, record excess after refunds and sharing, keep peak capacity while idle") {
 	Settlement s;
 	s.Init(2, 1, 1);
