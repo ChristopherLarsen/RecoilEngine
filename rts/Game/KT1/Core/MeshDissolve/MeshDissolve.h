@@ -23,6 +23,14 @@ namespace KT1::Core::MeshDissolve {
 		return lod + BAND;
 	}
 
+	// PARITY (shlod-per-unit-depth): the original measures each mesh's cut-off by its own camera depth, not one zoom
+	// for the view. Depth: the unit's offset from the eye along the view direction (dir unit length), in elmos;
+	// the result is in map units of view width (8 elmos each). Behind the eye counts as 0.
+	inline float DepthWidth(const float eye[3], const float dir[3], const float pos[3], float elmosPerUnit = 8.0f) {
+		const float d = (pos[0] - eye[0]) * dir[0] + (pos[1] - eye[1]) * dir[1] + (pos[2] - eye[2]) * dir[2];
+		return d > 0.0f ? d / elmosPerUnit : 0.0f;
+	}
+
 	// width: the view's zoom width; cutoff: where the model is gone (the unit's last LOD cutoff plus BAND).
 	// 1 fully drawn .. 0 not drawn.
 	inline float Alpha(float width, float cutoff, float band = BAND, float skipBelow = SKIP_BELOW) {
