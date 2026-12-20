@@ -65,8 +65,12 @@ Screen ToScreen(const CameraFacts& c, const float3& at) {     // Spring.WorldToS
 	return {c.viewW * (clip.x + 1.0f) * 0.5f, c.viewH * (clip.y + 1.0f) * 0.5f, (clip.z + 1.0f) * 0.5f};   // DESIGN: CCamera::CalcViewPortCoordinates
 }
 std::vector<int> Army(const DrawView& view, int most) {
-	std::vector<int> out;
-	view.TeamUnits(M::MyTeam(), out);
+	std::vector<int> out, team;
+	const int me = M::MyTeam();
+	for (const int t: OG::QueueTeams(me, view.TeamCount(), [&](int t) { return view.TeamsAllied(me, t); })) {
+		view.TeamUnits(t, team);
+		out.insert(out.end(), team.begin(), team.end());
+	}
 	const auto& facts = DrawPhases::Facts();
 	const auto& hit = facts.Pointer().hit;
 	OG::LimitArmy(out, most, hit.kind == RayHit::Unit ? hit.unitId : -1, [&](int unit) { return facts.IsSelected(unit); });
