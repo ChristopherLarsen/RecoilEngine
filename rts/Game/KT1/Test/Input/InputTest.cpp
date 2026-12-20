@@ -868,18 +868,21 @@ KT1_CASE("MINIMAP-AUDIT-COLOURS", "audit-minimap: camera outline yellow (red unf
 	KT1_CHECK(u.r == 1.0f && u.g == 0.0f);
 }
 
-KT1_CASE("MINIMAP-TERRAIN", "engine-minimap-terrain: height ramp (abyss, deep, shore, land to white), 20 contour bands shaded 16..255") {
+KT1_CASE("MINIMAP-TERRAIN", "engine-minimap-terrain: the original's ramp from the water and deep lines, 20 contour bands from the deep line, shade 16..255") {
 	namespace T = KT1::Core::MinimapTerrain;
-	const T::Levels lv{-100.0f, 200.0f, 0.0f};
-	KT1_CHECK(T::RampColour(-50.0f, lv).b == 0xFF && T::RampColour(-50.0f, lv).r == T::ABYSS.r);
-	KT1_CHECK(T::RampColour(-10.0f, lv).r == T::DEEP.r && T::RampColour(-1.0f, lv).r == T::SHORE.r);
+	const T::Levels lv{-100.0f, 200.0f, 0.0f, true};
+	KT1_CHECK(T::DeepLine(lv) == -20.0f);
+	KT1_CHECK(T::RampColour(-20.0f, lv).r == T::ABYSS.r && T::RampColour(-50.0f, lv).g == T::ABYSS.g);
+	KT1_CHECK(T::RampColour(-19.0f, lv).r == T::SHORE.r && T::RampColour(0.0f, lv).g == T::SHORE.g);
 	KT1_CHECK(T::RampColour(0.001f, lv).g == T::LOW.g && T::RampColour(200.0f, lv).r == 0xFF && T::RampColour(200.0f, lv).g == 0xFF);
-	KT1_CHECK(T::Band(-1.0f, lv) == -1 && T::Band(1.0f, lv) == 0 && T::Band(200.0f, lv) == T::BANDS - 1);
+	KT1_CHECK(T::Band(-20.0f, lv) == -1 && T::Band(-19.0f, lv) == 0 && T::Band(200.0f, lv) == T::BANDS - 1);   // shallows carry bands
+	const T::Levels dry{10.0f, 110.0f, 0.0f, false};   // no water: the ramp and the bands start at the lowest ground
+	KT1_CHECK(T::RampColour(10.0f, dry).g == T::LOW.g && T::Band(10.0f, dry) == 0 && T::Band(110.0f, dry) == T::BANDS - 1);
 	KT1_CHECK(T::BandShade(-1) == 0 && T::BandShade(T::BANDS - 1) == 255 && T::BandShade(0) == static_cast<int>(239.0f / 20.0f + 16.0f));
-	const float flat[4] = {10.0f, 10.0f, 10.0f, 10.0f};   // 1x1 squares, all land at one height
+	const float flat[4] = {10.0f, 10.0f, 10.0f, 10.0f};   // dry flat land: one colour, no contour edge
 	const auto img = T::BuildImage(flat, 1, 1, 2, 2, 0.0f);
-	KT1_CHECK(img.size() == 16 && img[3] == 255 && img[0] == img[12] && img[1] == img[13]);   // no contour edge on flat land
+	KT1_CHECK(img.size() == 16 && img[3] == 255 && img[0] == img[12] && img[1] == img[13]);
 	const float step[4] = {-50.0f, 100.0f, -50.0f, 100.0f};
 	const auto two = T::BuildImage(step, 1, 1, 2, 1, 0.0f);
-	KT1_CHECK(two[2] == T::ABYSS.b && two[4] == 0xFF);   // water left, the top of the land right
+	KT1_CHECK(two[2] == T::ABYSS.b && two[4] == 0xFF);   // deep water left, the top of the land right
 }

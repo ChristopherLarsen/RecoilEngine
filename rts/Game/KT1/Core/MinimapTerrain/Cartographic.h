@@ -21,11 +21,14 @@ inline constexpr Rgb HIGH{0xFF, 0xFF, 0xFF};
 inline constexpr int BANDS = 20;
 inline constexpr float SHADE_SCALE = 239.0f;
 inline constexpr float SHADE_BIAS = 16.0f;
-inline constexpr float DEEP_DEPTH = 25.0f;     // PLACEHOLDER: elmos below the water line counted as deep water
-inline constexpr float SHORE_DEPTH = 5.0f;     // PLACEHOLDER: elmos below the water line counted as shore
+// The water line is the map's water elevation: our converter puts it at the engine's water plane (0). The original's
+// deep line sits 2.5 map units (20 elmos) below it on nearly every map (scmap water elevations 17.5 / 15). The original
+// builds the picture once and does not redraw it when the ground deforms; nor do we.
+inline constexpr float DEEP_DEPTH = 20.0f;     // elmos: the original's surface minus deep elevation, 2.5 units x 8
 inline constexpr float CONTOUR_DARKEN = 0.7f;  // DESIGN: a band edge's brightness, how the shade reaches the picture
 
-struct Levels { float minH, maxH, water; };
+// minH, maxH: the map's height range; water: the water line; hasWater: some ground lies under it.
+struct Levels { float minH, maxH, water; bool hasWater = true; };
 
 inline Rgb Blend(Rgb a, Rgb b, float t) {
 	t = std::clamp(t, 0.0f, 1.0f);
@@ -33,23 +36,26 @@ inline Rgb Blend(Rgb a, Rgb b, float t) {
 	return {m(a.r, b.r), m(a.g, b.g), m(a.b, b.b)};
 }
 
-// The ramp's colour at a height.
+inline float DeepLine(const Levels& lv) { return lv.hasWater ? lv.water - DEEP_DEPTH : lv.minH; }
+inline float Surface(const Levels& lv) { return lv.hasWater ? lv.water : lv.minH; }
+
+// The ramp's colour at a height, as the original's: at or under the deep line the first colour, up to the water line
+// the third, then the land fades from the fourth to white. The second colour is never reached there either.
 inline Rgb RampColour(float h, const Levels& lv) {
-	if (h <= lv.water - DEEP_DEPTH) return ABYSS;
-	if (h <= lv.water - SHORE_DEPTH) return DEEP;
-	if (h <= lv.water) return SHORE;
-	const float land = std::max(lv.maxH - lv.water, 1e-3f);
-	return Blend(LOW, HIGH, (h - lv.water) / land);
+	if (lv.hasWater && h <= DeepLine(lv)) return ABYSS;
+	if (lv.hasWater && h <= lv.water) return SHORE;
+	const float s = Surface(lv);
+	return Blend(LOW, HIGH, (h - s) / std::max(lv.maxH - s, 1e-3f));
 }
 
-// The contour band of a land height: 0..BANDS-1; -1 under water.
+// The contour band: BANDS equal bands from the deep line to the top; -1 at or under the deep line.
 inline int Band(float h, const Levels& lv) {
-	if (h <= lv.water) return -1;
-	const float land = std::max(lv.maxH - lv.water, 1e-3f);
-	return std::clamp(static_cast<int>((h - lv.water) / land * BANDS), 0, BANDS - 1);
+	const float d = DeepLine(lv);
+	if (lv.hasWater && h <= d) return -1;
+	return std::clamp(static_cast<int>((h - d) / std::max(lv.maxH - d, 1e-3f) * BANDS), 0, BANDS - 1);
 }
 
-// The original's contour shade of a band: its ceiling over the land, mapped into [16, 255].
+// The original's contour shade of a band: its ceiling over the span, mapped into [16, 255].
 inline int BandShade(int band) {
 	if (band < 0) return 0;
 	const float ceiling = static_cast<float>(band + 1) / BANDS;
@@ -63,6 +69,7 @@ inline std::vector<std::uint8_t> BuildImage(const float* heights, int w, int h, 
 	const int cw = w + 1;
 	Levels lv{heights[0], heights[0], water};
 	for (int i = 0; i < cw * (h + 1); ++i) { lv.minH = std::min(lv.minH, heights[i]); lv.maxH = std::max(lv.maxH, heights[i]); }
+	lv.hasWater = lv.minH < water;
 	auto at = [&](int x, int z) {
 		const int sx = std::clamp(x * w / std::max(outW - 1, 1), 0, w), sz = std::clamp(z * h / std::max(outH - 1, 1), 0, h);
 		return heights[sz * cw + sx];

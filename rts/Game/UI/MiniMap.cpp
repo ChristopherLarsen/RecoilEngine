@@ -1931,7 +1931,7 @@ void CMiniMap::DrawBackground() const
 		static GLuint kt1Terrain = 0;
 		if (kt1Terrain == 0) {
 			constexpr int SIZE = 512;   // DESIGN: texels a side
-			const auto img = KT1::Core::MinimapTerrain::BuildImage(readMap->GetCornerHeightMapUnsynced(), mapDims.mapx, mapDims.mapy, SIZE, SIZE, 0.0f);
+			const auto img = KT1::Core::MinimapTerrain::BuildImage(readMap->GetCornerHeightMapUnsynced(), mapDims.mapx, mapDims.mapy, SIZE, SIZE, 0.0f);   // the water line: the converter puts the map's water elevation at the plane
 			glGenTextures(1, &kt1Terrain);
 			glBindTexture(GL_TEXTURE_2D, kt1Terrain);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
