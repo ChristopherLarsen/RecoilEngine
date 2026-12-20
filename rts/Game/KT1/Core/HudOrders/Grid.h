@@ -403,10 +403,18 @@ inline float NextState(const Cmd& c, const Mode& m) {
 // Rules/Exp reads); all on goes off, anything else (off, mixed) goes on
 inline float AutoDeployNext(const Mode& m) { return !m.mixed && m.value.value_or(0.0f) > 0.0f ? 0.0f : 1.0f; }   // DESIGN: off / on
 
-// audit-order-panel op-19: the `[` key (the original's "mode" action, CycleRetaliateStateUp) steps the fire state up and wraps; a
-// mixed selection starts again at the first state (hold fire, the original's return fire)
-inline float NextFire(const Mode& m, int states = 3) {   // DESIGN: hold, free, ground
-	return m.mixed || !m.value ? 0.0f : static_cast<float>((static_cast<int>(*m.value) + 1) % std::max(1, states));
+// audit-order-panel op-19, audit-fire-states: the `[` key (the original's "mode" action, CycleRetaliateStateUp) steps
+// free, hold, ground and wraps, as the engine's no-parameter cycle (NextFireState); the state indices are hold 0, free 1,
+// ground 2. A mixed or unknown selection starts at free (the original's return fire, its first state).
+inline float NextFire(const Mode& m, int states = 3) {
+	constexpr int HOLD = 0, FREE = 1, GROUND = 2;
+	if (states < 3) return 0.0f;
+	if (m.mixed || !m.value) return static_cast<float>(FREE);
+	switch (static_cast<int>(*m.value)) {
+		case FREE: return static_cast<float>(HOLD);
+		case HOLD: return static_cast<float>(GROUND);
+		default: return static_cast<float>(FREE);
+	}
 }
 // op-23: the mode order a right-click on a tile flips (the auto mode behind it); 0: the tile has none
 inline int RightClickMode(int id) {
