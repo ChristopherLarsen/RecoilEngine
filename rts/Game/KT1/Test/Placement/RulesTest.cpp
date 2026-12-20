@@ -449,12 +449,12 @@ KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list,
 }
 
 KT1_CASE("BLD-002-KINDS", "a kind's layers from build_on (seabed is the sea floor), else the engine's flags; variation and surface depth") {
-	PlacementConfig c;                      // min_surface_depth 2, default_ground_variation 4 (map units)
+	PlacementConfig c;                      // min_surface_depth 2, default_ground_variation 1 (map units; PARITY:FLATTEN-4)
 	DefFacts d;
 	d.buildOn = "land,seabed";
 	Kind k = MakeKind(d, c);
 	KT1_CHECK(k.structure && k.layers.land && k.layers.seaFloor && !k.layers.water);
-	KT1_CHECK_EQ(k.variation, 32.0f);       // the default, 4 map units
+	KT1_CHECK_EQ(k.variation, 8.0f);        // the default, 1 map unit (PARITY:FLATTEN-4)
 	KT1_CHECK_EQ(k.surfaceDepth, 16.0f);
 	d.buildOn.clear();
 	d.floatOnWater = true;
