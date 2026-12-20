@@ -90,6 +90,7 @@ void System::Gather(const DrawContext& ctx) {
 	seen.clear();
 	const auto* samples = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
 	const auto* defs = ctx.view.Snapshots<Core::Fx::UnitDefFx>();
+	const auto* contrails = ctx.view.Snapshots<Core::Fx::ContrailSample>();
 	if (samples == nullptr || defs == nullptr) return;
 	const int allyTeam = KT1::FxDraw::View().LocalAllyTeam();
 	const float3 camera = ctx.facts.Camera().pos;
@@ -99,6 +100,7 @@ void System::Gather(const DrawContext& ctx) {
 		SeenUnit s;
 		s.sample = samples->Current(id);
 		s.def = defs->Current(u.defId);
+		s.contrail = contrails != nullptr ? contrails->Current(id) : nullptr;
 		if (s.sample == nullptr || s.def == nullptr) continue;
 		s.unit = id;
 		s.defId = u.defId;

@@ -18,6 +18,7 @@ namespace KT1::Core::Fx {
 constexpr int32_t NAME_LEN = 24;     // DESIGN: longer class and variant names are cut
 constexpr int32_t BUILD_POINTS = 8;  // DESIGN: target piece points a weld zap picks from (gfx_build_fx.lua NewZap)
 constexpr int32_t TRACK_FEET = 8;    // DESIGN: legs whose foot position is published
+constexpr int32_t CONTRAIL_POINTS = 4;  // DESIGN: contrail pieces of one unit whose position is published
 constexpr int32_t CHARGE_WEAPONS = 4;   // DESIGN: charged weapons of one unit whose barrel tip is published
 
 // ---------------------------------------------------------------- def tables
@@ -176,6 +177,11 @@ struct MuzzleSample {                          // keyed by unit id: units with a
 	uint8_t count = 0;                         // entries used
 	uint8_t weapon[CHARGE_WEAPONS] = {};       // the weapon number, from 1
 	Vec3 muzzle[CHARGE_WEAPONS];               // its barrel tip
+};
+
+struct ContrailSample {                        // keyed by unit id: flying units with contrail pieces
+	uint8_t count = 0;                         // entries used
+	Vec3 point[CONTRAIL_POINTS];               // each contrail piece, in the world
 };
 
 } // namespace KT1::Core::Fx

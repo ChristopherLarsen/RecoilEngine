@@ -115,6 +115,8 @@ private:
 	Walkers walkers;
 	std::array<KT1::FxDraw::ParticleRenderer, POOLS> renderers;
 	std::array<bool, POOLS> drawable{};
+	KT1::FxDraw::RibbonRenderer contrailRenderer;
+	bool contrailDrawable = false;
 	std::vector<Ask> asks;
 	std::vector<SeenUnit> seen;               // gathered this drawn frame
 	std::vector<int32_t> pulsing;             // admitted ambient units, ascending id

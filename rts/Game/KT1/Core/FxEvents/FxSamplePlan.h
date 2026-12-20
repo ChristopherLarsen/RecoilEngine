@@ -52,6 +52,7 @@ struct UnitNeed {
 	uint8_t legs = 0;                  // feet to publish, at most TRACK_FEET; 0: no TrackSample
 	bool builder = false;              // may have a BuildSample
 	bool mayCloak = false;             // its rules param int_cloak is asked
+	bool contrail = false;             // flies: may have a ContrailSample
 	bool charged = false;              // has a charged weapon: may have a MuzzleSample (the caller sets it)
 };
 UnitNeed NeedOf(const UnitDefFx& def);
@@ -70,6 +71,8 @@ int32_t SpreadPieces(int32_t pieces, int32_t step, std::array<int32_t, BUILD_POI
 // of the same name wins, as in the Lua's piece map.
 // `out[i]` is leg i + 1. Returns the legs from the first that all have a piece: only those can be published.
 int32_t FootPieces(std::span<const std::string_view> pieces, int32_t legs, std::array<int32_t, TRACK_FEET>& out);
+// the pieces whose names start "contrail" (any case), in model order, at most CONTRAIL_POINTS. Returns the entries used.
+int32_t ContrailPieces(std::span<const std::string_view> pieces, std::array<int32_t, CONTRAIL_POINTS>& out);
 // appends weapon number `index + 1` to the sample; false: the sample is full
 bool AddMuzzle(MuzzleSample& sample, int32_t index, const Vec3& muzzle);
 

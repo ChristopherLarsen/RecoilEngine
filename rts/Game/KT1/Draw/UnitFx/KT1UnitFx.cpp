@@ -77,6 +77,8 @@ void System::Start() {
 
 void System::ConfigReloaded() {
 	for (KT1::FxDraw::ParticleRenderer& r : renderers) r.Kill();
+	contrailRenderer.Kill();
+	contrailDrawable = false;
 	prepared = failed = false;     // the pools are made again, empty
 }
 
@@ -136,6 +138,8 @@ bool System::MakeRenderers() {
 		none.max = 0;
 		KT1::FxDraw::InitPool(pool, none);
 	}
+	// contrails are not needed for the rest: without their renderer they are left out
+	contrailDrawable = !state.contrails.slots.empty() && contrailRenderer.Init("UnitFx.contrails", state.contrails.config);
 	return true;
 }
 
@@ -165,6 +169,7 @@ void System::DrawPools(const DrawContext& ctx) {
 		const int i = static_cast<int>(p);
 		if (drawable[i]) renderers[i].Draw(state.pools[i], ctx.facts, clock.now);
 	}
+	if (contrailDrawable) contrailRenderer.Draw(state.contrails, ctx.facts, clock.now, clock.simNow);
 }
 
 void System::Draw(const DrawContext& ctx) {
@@ -184,6 +189,8 @@ void System::Kill() {
 		if (c.decal > 0) out.removed.push_back(c.decal);
 	Apply(out);
 	for (KT1::FxDraw::ParticleRenderer& r : renderers) r.Kill();
+	contrailRenderer.Kill();
+	contrailDrawable = false;
 	state.craters.clear();     // the next Prepare makes the rest again
 	walkers = {};
 	asks.clear();
