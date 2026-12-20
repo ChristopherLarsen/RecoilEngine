@@ -399,6 +399,12 @@ KT1_CASE("SHD-PERSONAL-OVERKILL", "CMB-011: shield loss scales by absorb else ar
 	}
 }
 
+KT1_CASE("SHD-CARRIED-PERSONAL", "shield-carried-personal: only a personal shield stays on while carried; bubbles and the rest go down") {
+	KT1_CHECK(!OffWhenCarried(Kind::Personal));
+	for (const Kind k : {Kind::Bubble, Kind::PersonalBubble, Kind::Transport, Kind::AntiArtillery, Kind::Czar, Kind::Other})
+		KT1_CHECK(OffWhenCarried(k));
+}
+
 KT1_CASE("SHD-DS53-UP-ON-COMPLETION", "DS-000053: a constructed shield rises on its completion step; a later switch-off still waits drain recharge") {
 	ShieldState s = Make();
 	s.UnitCreated(5, BUBBLE, true);

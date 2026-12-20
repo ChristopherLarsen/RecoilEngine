@@ -334,8 +334,17 @@ void Silo::Missiles(int32_t f) {
 		Missile& m = state.all[id];
 		if (anyRedirect && !m.redirected && m.icpt == 0 && !m.shot && m.Alive() && f >= m.launchFrame) Redirect(id, m, f);   // SPC-011 R6
 		if (m.kind == static_cast<int32_t>(SI::Kind::Tactical) && f >= m.launchFrame) {
+			const float prev[2] = {m.gx, m.gz};
+			const bool had = m.hasG;
 			SI::PositionAt(m, f, state.Of(m.def).zigMu.value_or(0.0f), FPS, MU, EngSin, m.gx, m.gz);
 			m.hasG = true;
+			// silo-tml-bubble: an enemy bubble stops a tactical missile where it enters (the original's shield OnCollisionCheck;
+			// only strategic missiles pass); it is absorbed there and never reaches its target
+			const float at[2] = {m.gx, m.gz};
+			const Def& md = state.Of(m.def);
+			const float amount = m.splitChild ? md.splitDamage.value_or(0) : md.damage;
+			if (had && m.Alive() && ShieldsApi::MissileStop(prev, at, m.ally, Unit(m.owner) != nullptr ? m.owner : -1, amount))
+				m.dead = static_cast<int32_t>(SI::Dead::Hit);
 		}
 		if (m.shot && m.Alive()) ShotStep(m, f);
 		if (m.Alive() && f >= m.hitFrame) {

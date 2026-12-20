@@ -12,6 +12,20 @@ namespace KT1::Core::Shields {
 
 namespace {
 
+// shield-overlap-order: where along prev..at (0..1) the segment first meets the sphere; 0 when prev is already in
+float EntryT(const float (&prev)[3], const float (&at)[3], const float (&c)[3], float r) {
+	float d[3], m[3];
+	for (int i = 0; i < 3; ++i) { d[i] = at[i] - prev[i]; m[i] = prev[i] - c[i]; }
+	const float a = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+	const float b = m[0] * d[0] + m[1] * d[1] + m[2] * d[2];
+	const float k = m[0] * m[0] + m[1] * m[1] + m[2] * m[2] - r * r;
+	if (k <= 0 || !(a > 0)) return 0;
+	const float disc = b * b - a * k;
+	if (disc < 0) return 1;
+	const float t = (-b - std::sqrt(disc)) / a;
+	return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
 float Dist3(const float (&a)[3], const float (&c)[3]) {
 	const float dx = a[0] - c[0], dy = a[1] - c[1], dz = a[2] - c[2];
 	return std::sqrt(dx * dx + dy * dy + dz * dz);
@@ -116,29 +130,58 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 		const int32_t pro = it->first;
 		Flight& p = it->second;
 		++it;
-		float at[3];
+		float at[3], prev[3];
 		if (!shotWorld.ShotPosition(pro, at)) continue;
+		std::copy(p.p, p.p + 3, prev);
 		std::copy(at, at + 3, p.p);   // DESIGN: x, y, z
 		const ShotDef* w = Shot(p.weapon);
 		if (w == nullptr) continue;
+		// shield-overlap-order: of the bubbles entered this step, the first one the path touches (ties: lowest unit id)
+		Shield* hit = nullptr;
+		float hitT = 2;
 		for (const size_t k : stoppers) {
 			Shield& s = state.shields[k];
 			const ShieldDef& d = state.defs[s.def];
 			float c[3];
 			const bool inNow = Centre(state, s, world, c) && Dist3(at, c) < d.radius;
 			const bool stops = (d.kind == Kind::AntiArtillery && w->artillery) || d.kind == Kind::Bubble;   // area shots too (PORT08-2026-12-11, 032)
-			const float amount = (w->area ? w->Blast() : w->damage) + w->shieldDamage;
 			if (inNow && !p.Inside(s.unit) && s.up && Enemy(p.ally, s.unit, world) && stops) {
-				Absorb(state, s, amount, w->dtype, step, true, p.attacker, world, at, p.weapon);   // R2, R3 (CMB-012 R2); 13-025
-				if (d.kind == Kind::Bubble) Spill(state, s, amount, w->dtype, step, p.attacker, world);   // R5
-				p.stopped = true;  // deletion may immediately dispatch Destroyed
-				shotWorld.DeleteShot(pro);
-				flying.erase(pro);
-				break;
+				const float t = EntryT(prev, at, c, d.radius);
+				if (t < hitT) { hit = &s; hitT = t; }
 			}
 			if (inNow) p.inside[s.unit] = true;
 		}
+		if (hit != nullptr) {
+			const float amount = (w->area ? w->Blast() : w->damage) + w->shieldDamage;
+			Absorb(state, *hit, amount, w->dtype, step, true, p.attacker, world, at, p.weapon);   // R2, R3 (CMB-012 R2); 13-025
+			if (state.defs[hit->def].kind == Kind::Bubble) Spill(state, *hit, amount, w->dtype, step, p.attacker, world);   // R5
+			p.stopped = true;  // deletion may immediately dispatch Destroyed
+			shotWorld.DeleteShot(pro);
+			flying.erase(pro);
+		}
 	}
+}
+
+bool ShieldBook::MissileStop(ShieldState& state, const float (&prev)[2], const float (&at)[2], int32_t ally, int32_t attacker,
+		float amount, int32_t step, ShieldWorld& world) {
+	Shield* hit = nullptr;
+	float hitT = 2;
+	const float a3[3] = {at[0], 0, at[1]}, p3[3] = {prev[0], 0, prev[1]};
+	for (Shield& s : state.shields) {
+		const ShieldDef& d = state.defs[s.def];
+		if (d.kind != Kind::Bubble || !s.up || !(d.radius > 0) || !Enemy(ally, s.unit, world)) continue;
+		float c[3];
+		if (!Centre(state, s, world, c)) continue;
+		c[1] = 0;
+		if (!(Dist3(a3, c) < d.radius) || Dist3(p3, c) < d.radius) continue;   // must cross in this step: launched inside never stops
+		const float t = EntryT(p3, a3, c, d.radius);
+		if (t < hitT) { hit = &s; hitT = t; }
+	}
+	if (hit == nullptr) return false;
+	const std::string dtype = ShotDef{}.dtype;
+	Absorb(state, *hit, amount, dtype, step, true, attacker, world, nullptr, NONE);
+	Spill(state, *hit, amount, dtype, step, attacker, world);
+	return true;
 }
 
 // CMB-009 v4 R9: a beam stops at the surface of the nearest up bubble it enters; the shield takes the pulse
@@ -189,12 +232,17 @@ float ShieldBook::PreDamaged(ShieldState& state, const Hit& h, float damage, int
 		if (b != nullptr && !nuclear) damage = Shelter(state, *b, h.unit, damage, world);   // PARITY: a nuke bypasses bubble shelter (08-003)
 		if (damage <= 0) { stopped = true; return 0; }
 	}
-	for (const int32_t v : {h.unit, h.carrier}) {   // CMB-012 R1: the carrier and its cargo
-		const Shield* s = v != NONE ? state.Find(v) : nullptr;
-		if (nuclear && v != h.unit) continue;   // PARITY: a nuke reaches the cargo of a shielded transport (PORT08-2026-12-11)
-		if (s != nullptr && s->up && state.defs[s->def].kind == Kind::Transport) { stopped = true; return 0; }
-	}
 	const std::string dtype = w != nullptr ? w->dtype : ShotDef{}.dtype;
+	for (const int32_t v : {h.unit, h.carrier}) {   // CMB-012 R1: the carrier and its cargo
+		Shield* s = v != NONE ? state.Find(v) : nullptr;
+		if (nuclear && v != h.unit) continue;   // PARITY: a nuke reaches the cargo of a shielded transport (PORT08-2026-12-11)
+		if (s != nullptr && s->up && state.defs[s->def].kind == Kind::Transport) {
+			// shield-transport-health: the original's transport shield is a bubble that takes the hit and can collapse
+			Absorb(state, *s, damage + (w != nullptr ? w->shieldDamage : 0), dtype, step, true, h.attacker, world, nullptr, h.weapon);
+			stopped = true;
+			return 0;
+		}
+	}
 	Shield* s = state.Find(h.unit);
 	if (s != nullptr && s->up && (state.defs[s->def].kind == Kind::Personal || state.defs[s->def].kind == Kind::PersonalBubble || state.defs[s->def].kind == Kind::Czar)) {
 		float mid[3];

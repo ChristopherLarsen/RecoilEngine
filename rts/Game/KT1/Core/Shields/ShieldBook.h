@@ -88,6 +88,10 @@ struct ShieldBook {
 	// CMB-009 v4 R9: the nearest up bubble the beam segment from..from+dir*len enters; its shield takes the pulse
 	bool BeamStop(ShieldState& state, int32_t weaponDefId, const ShotDef& shot, int32_t attacker, bool collideFriendly,
 		const float (&from)[3], const float (&dir)[3], float len, int32_t step, ShieldWorld& world, BeamHit& out);
+	// silo-tml-bubble: a silo tactical missile's ground track prev..at (x, z) crossing into an enemy up bubble (as a cylinder:
+	// the silo flight has no height); the first bubble the track touches takes amount, with spill. True: the missile is stopped
+	bool MissileStop(ShieldState& state, const float (&prev)[2], const float (&at)[2], int32_t ally, int32_t attacker, float amount,
+		int32_t step, ShieldWorld& world);
 	// gadget:UnitPreDamaged: the damage; stopped: the impulse is 0 too
 	float PreDamaged(ShieldState& state, const Hit& h, float damage, int32_t step, bool& stopped, ShieldWorld& world, ShotWorld& shotWorld);
 	float ShelterCalled(const ShieldState& state, int32_t handle, int32_t unit, float damage, ShieldWorld& world) const;
