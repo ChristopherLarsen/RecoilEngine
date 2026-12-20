@@ -138,3 +138,21 @@ KT1_CASE("ABILITIES-GATED-WEAPON", "a weapon gated by an upgrade is on only whil
 	u.installed.erase(4);                  // removal is symmetric
 	KT1_CHECK(!GatedOn(s, u, "GUN"));
 }
+
+KT1_CASE("ABILITIES-UPKEEP-STEALTH-CLOAK", "installed upgrades sum their energy upkeep: stealth 50, cloak on top 2950 gives the original's 3000; removal takes it off") {
+	State s;
+	s.names = {"STEALTH", "CLOAK"};
+	s.sets.resize(1);
+	Upgrade stealth, cloak;
+	stealth.name = 1; stealth.slot = 1; stealth.upkeep = 50;
+	cloak.name = 2; cloak.slot = 1; cloak.upkeep = 2950; cloak.requires_ = 1; cloak.removes = {1, 2};
+	s.sets[0] = {{1, stealth}, {2, cloak}};
+	Upgraded u;
+	KT1_CHECK(UpkeepOf(s, u) == 0.0f);
+	u.installed = {1};
+	KT1_CHECK(UpkeepOf(s, u) == 50.0f);
+	u.installed = {1, 2};
+	KT1_CHECK(UpkeepOf(s, u) == 3000.0f);
+	u.installed.clear();
+	KT1_CHECK(UpkeepOf(s, u) == 0.0f);
+}

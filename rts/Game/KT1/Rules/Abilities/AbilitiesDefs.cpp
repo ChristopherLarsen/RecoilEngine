@@ -72,6 +72,7 @@ AB::Upgrade UpgradeAt(const LuaTable& t) {
 	u.damageAdd = t.GetFloat("damage_add", 0);
 	u.massAdd = t.GetFloat("mass_add", 0);
 	u.energyAdd = t.GetFloat("energy_add", 0);
+	u.upkeep = t.GetFloat("upkeep", 0);
 	u.rate = Maybe(t, "rate");
 	u.rangeUp = Maybe(t, "range_up");
 	u.requires_ = t.GetInt("requires", 0);

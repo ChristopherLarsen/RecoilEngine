@@ -154,6 +154,13 @@ bool GatedOn(const State& s, const Upgraded& u, const std::string& gate) {
 	return false;
 }
 
+float UpkeepOf(const State& s, const Upgraded& u) {
+	float e = 0;
+	for (const int32_t n : u.installed)
+		if (const Upgrade* up = s.Find(u, n)) e += up->upkeep;
+	return e;
+}
+
 Effects EffectsOf(const State& s, const Upgraded& u) {
 	const Values& v = s.values;
 	const auto Has = [&](Role r) -> const Upgrade* {
