@@ -438,7 +438,16 @@ void StrategicRule::Shake(const DrawContext& ctx) {
 	}
 	const NukeConfig& k = large.nuke;
 	for (Blast& b: blasts) {
-		if (!b.plan.pulse || now < b.t0 + k.pulseT0) continue;
+		if (!b.plan.pulse) continue;
+		if (b.plan.shake != nullptr) {          // the warhead's own phases: they add, none replaces another
+			const NukePhase& first = b.plan.shake->front();
+			if (now < b.t0 + first.t0) continue;
+			b.plan.pulse = false;
+			for (const NukePhase& ph: *b.plan.shake)
+				Core::ViewSettings::StartShake(pulse, {b.at, ph.reach * b.scale, ph.amp * b.scale, ph.time, b.t0 + ph.t0, 0.0f, true});
+			continue;
+		}
+		if (now < b.t0 + k.pulseT0) continue;
 		b.plan.pulse = false;
 		Core::ViewSettings::StartShake(pulse, {b.at, k.pulseReach * b.scale, k.pulseAmp * b.scale, k.pulseTime, b.t0 + k.pulseT0, 0.0f, !k.pulseExtra.empty()});
 		for (const NukePhase& ph: k.pulseExtra)     // the original's later phases add to the first, none replaces it
