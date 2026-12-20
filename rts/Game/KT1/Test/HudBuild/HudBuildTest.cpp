@@ -270,6 +270,11 @@ KT1_CASE("HUD-BUILD-CHAINS", "17-017 and 17-227 a later target is reachable only
 	KT1_CHECK(UpgradeChain(extractor, named) == std::vector<const HK::Def*>({&mid, &high}));
 	KT1_CHECK(UpgradeChain(mid, named) == std::vector<const HK::Def*>({&high}));
 	KT1_CHECK(UpgradeChain(radar, named) == std::vector<const HK::Def*>({&sensor}));
+	HK::Def support3, support2, factory3;   // PARITY: the T3 support factory upgrade stays in the queue
+	support3.params["eco_code"] = "T3-SFAC-LAND-X";
+	support2.params["eco_code"] = "T2-SFAC-LAND-X";
+	factory3.params["eco_code"] = "T3-FAC-LAND-X";
+	KT1_CHECK(UpgradeLocked(&support3) && !UpgradeLocked(&support2) && !UpgradeLocked(&factory3) && !UpgradeLocked(nullptr));
 	KT1_CHECK(UpgradeChain(sensor, named).empty());
 	high.params["eco_upgrade_to"] = "mid";
 	KT1_CHECK(UpgradeChain(extractor, named).size() == 2 && UpgradeChain(mid, named).size() == 1);

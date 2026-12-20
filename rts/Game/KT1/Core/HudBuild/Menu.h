@@ -248,6 +248,10 @@ inline bool HiddenOption(bool disabled, std::string_view reason, bool showRestri
 	return disabled && !showRestricted && (reason == "Restricted in this game"
 		|| (reason.starts_with("Needs a tier ") && reason.ends_with(" factory")));
 }
+// PARITY: construction.lua's DecreaseBuildCountInQueue override: the queue never cancels an upgrade into a tech 3 support factory
+inline bool UpgradeLocked(const Def* target) {
+	return target != nullptr && target->Param("eco_code").starts_with("T3-SFAC-");
+}
 // UI-247, UI-248: share the same traversal between display and command routing.
 template<typename Lookup>
 inline std::vector<const Def*> UpgradeChain(const Def& source, Lookup named) {
