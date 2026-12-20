@@ -19,6 +19,7 @@
 #include "Game/KT1/Core/UnitAnim/Stage.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Core/UnitAnim/Work.h"
+#include "Game/KT1/Core/UnitScript/Burster.h"
 #include "Game/KT1/Core/UnitScript/Crawler.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Core/UnitScript/Scroller.h"
@@ -107,6 +108,7 @@ private:
 		std::vector<WeaponDef> weapons;
 		// the animation
 		KT1::Core::UnitAnim::UnitState unit;       // the fixed part and the first state
+		KT1::Core::UnitScript::Burster::Rig burster;
 		bool submarine = false, lands = false, builder = false, landedOnly = false;
 		KT1::Core::Fx::SizeBucket size = KT1::Core::Fx::SizeBucket::M;
 		bool hasWork = false, hasFunc = false, hasMisc = false, hasRam = false, hasRadar = false, hasLink = false, needsOperating = false;
