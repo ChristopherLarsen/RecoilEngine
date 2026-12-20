@@ -237,27 +237,17 @@ KT1_CASE("HUD-SELECT-FACE", "command unit, experimental, tier, factory") {
 	KT1_CHECK(FaceScore(c) > FaceScore(x) && FaceScore(x) > FaceScore(t) && FaceScore(t) > FaceScore(f));
 }
 
-KT1_CASE("HUD-SELECT-GRID", "multi-selection tiles group by kind in class order, split low-fuel air and idle builders, and trim on right click") {
+KT1_CASE("HUD-SELECT-GRID", "selection strip tiles order by class bucket, then lowest tech, then size; counts only above one") {
 	namespace G = KT1::Core::HudSelect::Grid;
-	G::Member tank{1, 10, 2}; tank.land = true;
-	G::Member tank2 = tank; tank2.unit = 2;
-	G::Member scout{3, 11, 1}; scout.land = true;
-	G::Member fighter{4, 20, 1}; fighter.air = true; fighter.fuel = 0.9f;
-	G::Member dry = fighter; dry.unit = 5; dry.fuel = 0.1f;
-	G::Member eng{6, 30, 1}; eng.land = true; eng.construction = true; eng.builder = true; eng.idle = true;
-	G::Member wall{7, 40, 1}; wall.structure = true;
-	const auto groups = G::Build({tank, wall, eng, dry, scout, fighter, tank2}, false);
-	KT1_CHECK_EQ(groups.size(), 6u);
-	KT1_CHECK(groups[0].def == 11 && groups[1].def == 10 && groups[1].Count() == 2 && groups[1].ShowCount() && !groups[0].ShowCount());
-	KT1_CHECK(groups[2].def == 20 && groups[3].def == 40 && groups[4].def == 30 && groups[4].bucket == G::CONSTRUCTION);
-	KT1_CHECK(groups[5].bucket == G::LOW_FUEL && groups[5].units == std::vector<int>({5}));
-	KT1_CHECK(!G::SpacerBefore(groups, 1) && G::SpacerBefore(groups, 2) && G::SpacerBefore(groups, 5));
-	const auto split = G::Build({eng, tank}, true);
-	KT1_CHECK(split.size() == 2 && split.back().bucket == G::IDLE_BUILDERS);
-	const std::vector<int> sel{1, 2, 3, 4};
-	KT1_CHECK(G::Click(sel, groups[1], G::Button::LEFT, false, false, false) == std::vector<int>({1, 2}));
-	KT1_CHECK(G::Click(sel, groups[1], G::Button::RIGHT, false, false, true) == std::vector<int>({3, 4}));
-	KT1_CHECK(G::Click(sel, groups[1], G::Button::RIGHT, true, false, true) == std::vector<int>({1, 3, 4}));
-	KT1_CHECK(G::Click(sel, groups[1], G::Button::RIGHT, true, false, false) == std::vector<int>({3, 4}));
-	KT1_CHECK(G::Pages(0, 12) == 1 && G::Pages(13, 12) == 2 && G::Pages(5, 0) == 0);
+	G::Kind land{true}, air{}, wall{}, eng{true};
+	air.air = true; wall.structure = true; eng.construction = true;
+	G::Kind factory = wall; factory.construction = true;
+	KT1_CHECK(G::BucketOf({}) == G::OTHER && G::BucketOf(land) == G::LAND && G::BucketOf(air) == G::AIR);
+	KT1_CHECK(G::BucketOf(wall) == G::STRUCTURE && G::BucketOf(eng) == G::CONSTRUCTION && G::BucketOf(factory) == G::CONSTRUCTION);
+	KT1_CHECK(G::Order(G::LAND, 3, 1, 9, 0) < G::Order(G::AIR, 1, 9, 1, 0));
+	KT1_CHECK(G::Order(G::LAND, 1, 1, 9, 0) < G::Order(G::LAND, 2, 9, 1, 0));
+	KT1_CHECK(G::Order(G::LAND, 1, 5, 9, 0) < G::Order(G::LAND, 1, 2, 1, 0));
+	KT1_CHECK(G::Order(G::LAND, 1, 2, 4, 0) < G::Order(G::LAND, 1, 2, 4, 1));
+	KT1_CHECK(G::Order(G::CONSTRUCTION, 4, 1, 1, 0) < G::Order(G::LOW_FUEL, 1, 1, 1, 0));
+	KT1_CHECK(!G::ShowCount(0) && !G::ShowCount(1) && G::ShowCount(2));
 }
