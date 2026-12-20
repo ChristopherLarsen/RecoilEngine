@@ -255,7 +255,7 @@ uint32_t EmitLayers(Ctx& c, const std::vector<PoolLayer>& list, const Vec3& pos,
 	Random random;
 	random.SeedFrom(seed, static_cast<uint32_t>(c.in.step));
 	for (const PoolLayer& layer : list) {
-		if (!logOn && layer.cutoff >= 0.0f && depth > layer.cutoff) continue;
+		if (!logOn && layer.cutoff > 0.0f && depth > layer.cutoff) continue;
 		ParticlePool* pool = LayerPoolOf(c.s, layer.code);
 		if (pool == nullptr || pool->slots.empty()) continue;
 		const uint32_t before = pool->added;
