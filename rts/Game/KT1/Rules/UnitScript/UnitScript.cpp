@@ -202,6 +202,7 @@ void CKT1UnitScript::Tick(int f) {
 	pose.spinRate = cfg.spinRate;
 	pose.wakeEvery = std::max(1, cfg.wakeEvery);
 	pose.size = d.size;
+	pose.wakeBones = &d.wakeBones; pose.kickBones = &d.kickBones;   // airfx-hover-naval-bones
 	U.sleeping = false;
 	pose.Sense(U, unit, f);
 	if (!pose.Carry(U, this, unit->GetTransporter() != nullptr)) pose.Loco(U, this, unit, s.lockMotion, d.submarine);
