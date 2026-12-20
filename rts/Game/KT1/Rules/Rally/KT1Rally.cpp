@@ -133,6 +133,21 @@ void Rally::Set(int32_t fac, int32_t cmd, const std::vector<float>& p, bool add)
 	Publish(fac);
 }
 
+void Rally::MovePoint(int32_t fac, int32_t i, float x, float y, float z) {
+	const auto it = state.rally.find(fac);
+	if (it != state.rally.end() && Core::Rally::MoveRallyPoint(it->second, i, x, y, z)) {
+		state.scriptRally.erase(fac);   // the player edited it
+		Publish(fac);
+	}
+}
+void Rally::RemovePoint(int32_t fac, int32_t i) {
+	const auto it = state.rally.find(fac);
+	if (it == state.rally.end() || !Core::Rally::RemoveRallyOrder(it->second, i)) return;
+	if (it->second.empty()) return Clear(fac);
+	state.scriptRally.erase(fac);
+	Publish(fac);
+}
+
 void Rally::Clear(int32_t fac) {
 	state.rally.erase(fac);
 	state.scriptRally.erase(fac);

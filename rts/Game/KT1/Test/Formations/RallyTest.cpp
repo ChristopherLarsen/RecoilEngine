@@ -49,6 +49,25 @@ KT1_CASE("RALLY-CORE-LIST", "ord_rally.lua Set: without Shift replaces, with Shi
 	KT1_CHECK(l.Orders().empty());
 }
 
+KT1_CASE("RALLY-EDIT-MOVE-DELETE", "audit-waypoint-editing W2, W3: a rally node moves in place (point orders only) or is removed; the rest keep their order") {
+	RallyList l;
+	l.Set(Point(Kind::Move, 1, 1), true);
+	l.Set(Point(Kind::Patrol, 2, 2), true);
+	RallyOrder guard;
+	guard.kind = Kind::Guard;
+	guard.point = false;
+	guard.target = 9;
+	l.Set(guard, true);
+	KT1_CHECK(l.Move(1, 5, 0, 6));
+	KT1_CHECK(l.Orders()[1].x == 5 && l.Orders()[1].z == 6 && l.Orders()[1].kind == Kind::Patrol);
+	KT1_CHECK(!l.Move(2, 5, 0, 6));            // a guard on a unit has no point
+	KT1_CHECK(!l.Move(3, 5, 0, 6) && !l.Move(-1, 5, 0, 6));
+	KT1_CHECK(l.Remove(0));
+	KT1_CHECK_EQ(l.Orders().size(), size_t(2));
+	KT1_CHECK(l.Orders()[0].kind == Kind::Patrol && l.Orders()[1].kind == Kind::Guard);
+	KT1_CHECK(!l.Remove(2));
+}
+
 KT1_CASE("RALLY-CORE-ALLOW", "ord_rally.lua AllowCommand: what a factory keeps as rally and what it passes on") {
 	// half footprint = (24, 16) round (100, 100): (124, 100) is inside, (124.5, 100) outside
 	KT1_CHECK(AllowRally(FactoryAt(Kind::Move, 3, 500, 500)) == Allow::Keep);

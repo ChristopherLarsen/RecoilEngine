@@ -49,6 +49,7 @@ struct Waypoint {
 	std::optional<float> target;          // the order's unit or feature
 	int unit = 0;                         // the unit whose marker was grabbed, and the order's place in its queue (Q1-H2)
 	size_t index = 0;
+	bool rally = false;                   // audit-waypoint-editing W2, W3: a factory rally node (index from 0 in its rally list)
 };
 
 class InputQueue final: public InputPanel {
@@ -356,6 +357,18 @@ private:
 				nearest = d;
 				best = Waypoint{*p, c.id, c.params.size() == 1 ? std::optional<float>(c.params[0]) : std::nullopt, u, i};
 			}
+			// audit-waypoint-editing W2, W3: a factory's rally points (KT1Rally rules params), grabbed like waypoints
+			const int n = static_cast<int>(U::Rule(u, "rally_n").value_or(0.0f));
+			for (int i = 1; i <= n; ++i) {
+				const std::string at = "rally_" + std::to_string(i) + "_";
+				if (U::Rule(u, (at + "t").c_str()).value_or(0.0f) != 0.0f) continue;   // a guard rally on a unit stays put
+				const I::Point p{U::Rule(u, (at + "x").c_str()).value_or(0.0f), U::Rule(u, (at + "y").c_str()).value_or(0.0f), U::Rule(u, (at + "z").c_str()).value_or(0.0f)};
+				const auto s = HudSites::OnScreen(p.x, p.y, p.z);
+				const float d = std::max(std::abs(s.x - x), std::abs(s.y - y));
+				if (d > nearest || (best && d >= nearest)) continue;
+				nearest = d;
+				best = Waypoint{p, static_cast<int>(U::Rule(u, (at + "cmd").c_str()).value_or(0.0f)), std::nullopt, u, static_cast<size_t>(i - 1), true};
+			}
 		}
 		return best;
 	}
@@ -522,6 +535,7 @@ private:
 		const auto d = std::exchange(drag, std::nullopt);
 		if (!d) return;
 		auto hit = HitAt(x, y);
+		if (d->w.rally) return DropRally(d->w, hit, d->to);
 		std::optional<I::Point> dest;
 		if (hit && hit->kind == I::Drop::Kind::Ground) dest = hit->at;
 		else if (!d->w.target) dest = d->to;
@@ -600,6 +614,16 @@ private:
 	void Replace(int unit, const I::Order& c, size_t i, const std::vector<float>& params) const {
 		Input::Give(L, {unit}, Input::INSERT, I::InsertAt(i, c, params), Input::ALT);
 		Input::Give(L, {unit}, Input::REMOVE, {static_cast<float>(c.tag)});
+	}
+	// audit-waypoint-editing W2, W3: a rally node moves to the ground dropped on, or off the map is removed
+	void DropRally(const Waypoint& w, const std::optional<I::Drop>& hit, std::optional<I::Point> to) const {
+		const std::string fac = std::to_string(w.unit) + ":" + std::to_string(w.index + 1);
+		std::optional<I::Point> dest = hit && hit->kind == I::Drop::Kind::Ground ? std::optional<I::Point>(hit->at) : to;
+		if (!hit && !to) return RulesMsg("rally_del:" + fac);
+		if (!dest) return;
+		const auto map = Input::MapSize();
+		dest = I::Inside(*dest, map.x, map.z);
+		RulesMsg("rally_move:" + fac + ":" + std::to_string(dest->x) + ":" + std::to_string(dest->y) + ":" + std::to_string(dest->z));
 	}
 	// UI-T13: the shared order is removed from every own unit's queue
 	// the grabbed unit's queue (Q1-H1)

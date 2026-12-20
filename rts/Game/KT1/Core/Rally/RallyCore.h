@@ -32,12 +32,27 @@ struct RallyOrder {
 	bool operator==(const RallyOrder&) const = default;
 };
 
+// audit-waypoint-editing W2, W3 (the original's command graph: a factory's rally nodes drag and delete like a unit's
+// waypoints): place i of a rally list moves to (x, y, z), a point order only; or is removed, the rest keep their order
+template<class T> bool MoveRallyPoint(std::vector<T>& list, int32_t i, Num x, Num y, Num z) {
+	if (i < 0 || i >= static_cast<int32_t>(list.size()) || !list[i].point) return false;
+	list[i].x = x; list[i].y = y; list[i].z = z;
+	return true;
+}
+template<class T> bool RemoveRallyOrder(std::vector<T>& list, int32_t i) {
+	if (i < 0 || i >= static_cast<int32_t>(list.size())) return false;
+	list.erase(list.begin() + i);
+	return true;
+}
+
 // ord_rally.lua rally[fac] with Set and Clear
 class RallyList {
 public:
 	// Set(fac, cmd, params, add): without add the list is replaced; at most MaxOrders kept (later ones dropped)
 	void Set(const RallyOrder& order, bool add);
 	void Clear() { orders.clear(); }
+	bool Move(int32_t i, Num x, Num y, Num z) { return MoveRallyPoint(orders, i, x, y, z); }
+	bool Remove(int32_t i) { return RemoveRallyOrder(orders, i); }
 	std::span<const RallyOrder> Orders() const { return orders; }
 	static int32_t MaxOrders();
 
