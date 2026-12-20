@@ -14,6 +14,7 @@
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/UnitMaterial/ArtTable.h"
+#include "Game/KT1/Draw/WorldLooks/FactionTeamColor.h"
 #include "Game/KT1/Draw/UnitMaterial/UnitMaterialValues.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -34,6 +35,7 @@ namespace UM = Core::UnitMaterial;
 struct State {
 	std::vector<float> modelScales;
 	std::vector<std::string> normalByType;    // by texture type; empty: the stock shading
+	std::vector<int> factionByType;           // by texture type: FactionTeamColor::Faction of its definitions
 	std::vector<int> defs;                    // the definitions of those types
 	std::vector<uint8_t> shadedDef;           // by definition id
 	std::vector<uint8_t> plainBefore;         // their plain-shadow flags before we set them, in the order of defs
@@ -109,6 +111,13 @@ void Make() {
 		s.normalByType[t.textureType] = normal;
 		shaded++;
 	}
+	s.factionByType.assign(s.normalByType.size(), 0);
+	for (const UnitDef& def : unitDefHandler->GetUnitDefsVec()) {   // the definitions of a type share one model
+		if (def.id <= 0) continue;
+		for (const auto& [id, type] : types)
+			if (id == def.id && type >= 0 && static_cast<size_t>(type) < s.factionByType.size())
+				s.factionByType[type] = FactionTeamColor::FromName(def.name);
+	}
 	for (const auto& [id, type] : types) {
 		if (type < 0 || static_cast<size_t>(type) >= s.normalByType.size() || s.normalByType[type].empty()) continue;
 		if (static_cast<size_t>(id) >= s.shadedDef.size()) s.shadedDef.resize(id + 1, 0);
@@ -183,6 +192,7 @@ bool BindType(Shader::IProgramObject* shader, int modelType, int textureType) {
 		return false;
 	shader->SetUniform("kt1ArtEmissive", s.emissive);
 	shader->SetUniform("kt1ArtEnv", s.env);
+	shader->SetUniform("kt1Faction", static_cast<size_t>(textureType) < s.factionByType.size() ? s.factionByType[textureType] : 0);
 	glActiveTexture(GL_TEXTURE0 + NORMAL_UNIT);
 	s.bound = CNamedTextures::Bind(s.normalByType[textureType]) || s.bound;
 	glActiveTexture(GL_TEXTURE0);
