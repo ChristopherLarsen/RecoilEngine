@@ -497,6 +497,7 @@ void RebuildPrims(FollowerState& s, const FollowerConfig& config, float stepFrac
 		if (!Parts::CanDrawPrim(prim)) continue;
 		const PrimSample& sample = t.prim[slot];
 		if (sample.step < 0 || sample.band > Plan::BAND_FAR) continue;
+		if (prim.cutoff > 0.0f && t.depth[slot] > prim.cutoff) continue;   // its own cut-off, scaled by the detail option
 		const float speed = Parts::Length(sample.displacement);
 		if (speed <= MOVING) continue;
 		Vec3 dir = Parts::Mul(sample.displacement, 1.0f / speed);   // fallback: the instant displacement dir

@@ -206,11 +206,13 @@ struct PrimPart : RecipeColour {      // the eight-sided slug (LuaRules/fx_prim.
 	bool on = false;                  // DATA
 	float length = 0.0f;              // DATA
 	float radius = 0.0f;              // DATA
+	float cutoff = -1.0f;             // DATA: view depth (elmos), the projectile mesh's cut-off x 8 (PARITY); <= 0: none
 	template<class S> void Describe(S& s) {
 		RecipeColour::Describe(s);
 		s.Field("on", on);
 		s.Field("length", length);
 		s.Field("radius", radius);
+		s.Field("cutoff", cutoff);
 	}
 };
 
