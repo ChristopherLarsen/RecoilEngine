@@ -94,3 +94,18 @@ KT1_CASE("ANM-WORK-03", "a work block in the saved part reads back the same; ver
 	Saved c5;
 	KT1_CHECK(Load(c5, r5, 100, 5) && r5.AtEnd() && c5.workIds.empty());
 }
+
+KT1_CASE("ANM-HATCHERY-ARC", "Hatchery clamps both axes after the work sweep and preserves tighter stops") {
+	const auto limits = Work::HatcheryLimits();
+	const float stop = Work::ARM_PI / 36.0f;
+	for (float sign: {-1.0f, 1.0f}) {
+		const auto pose = Work::ArmPose(sign * Work::ARM_PI, -sign, sign, -sign, limits);
+		KT1_CHECK(std::fabs(pose.yaw - sign * stop) < 0.000001f);
+		KT1_CHECK(std::fabs(pose.pitch + sign * stop) < 0.000001f);
+	}
+	const auto sweep = Work::ArmPose(0, 0, 0.04f, -0.03f, limits);
+	KT1_CHECK_EQ(sweep.yaw, 0.04f);
+	KT1_CHECK_EQ(sweep.pitch, -0.03f);
+	KT1_CHECK_EQ(Work::HatcheryLimits({0.01f, 0}).yaw, 0.01f);
+	KT1_CHECK_EQ(Work::HatcheryLimits({0.01f, 0}).pitch, 0.0f);
+}

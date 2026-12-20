@@ -76,6 +76,7 @@ public:
 	/// amphibious unit on the sea floor (MOV-009 R8): at the water line, or with a switch depth the kept layer
 	bool OnSeabed() const;
 	float GetContactLift() const override { return contactLift; }
+	void SnapToFactoryDeck(const CUnit* factory); // KT1 hook: use the ground footprint during a scripted exit
 	bool HeadingLocked() const override;
 	void ClipCollisionForce(float3& force) const override;
 	bool WantReverseTurnGo(const float3& wpDir, const float3& ffDir) const;
@@ -158,7 +159,7 @@ protected:
 	void AdjustPosToWaterLine() override;
 	void SnapToLayer();                  ///< the land/water snap without the timed transition (03-070)
 	bool LayerTransitionActive() const;  ///< a timed layer transition is blending (03-070)
-	void AdjustCornersToWaterLine(bool hover);
+	void AdjustCornersToWaterLine(bool hover, const CUnit* factory = nullptr);
 	// exact reuse of the footprint water line step (SupComGroundMoveType.cpp, AdjustPosToWaterLine): every input and output of
 	// the step, bitwise, except the heights, which SupComHeightStamp guards
 	using WaterLineWords = SupComWaterLineWords;

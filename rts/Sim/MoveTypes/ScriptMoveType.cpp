@@ -4,6 +4,7 @@
 #include "ScriptMoveType.h"
 
 #include "Components/MoveTypesComponents.h"
+#include "Game/KT1/Rules/Rally/RallyRule.h" // KT1 hook: driven factory exit
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Sim/Ecs/Registry.h"
@@ -94,6 +95,16 @@ void CScriptMoveType::CheckNotify()
 	}
 }
 
+
+// The disconnected ground mover still computes contact for driven factory
+// exits. Leave all other script-controlled motion at the stock zero lift.
+float CScriptMoveType::GetContactLift() const
+{
+	if (owner == nullptr || owner->exitFactoryId < 0 || owner->prevMoveType == nullptr)
+		return 0.0f;
+	const auto* rally = KT1::Rally::Find();
+	return (rally != nullptr && rally->state.driven.contains(owner->id)) ? owner->prevMoveType->GetContactLift() : 0.0f;
+}
 
 bool CScriptMoveType::Update()
 {

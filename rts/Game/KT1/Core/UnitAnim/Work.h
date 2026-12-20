@@ -78,6 +78,12 @@ namespace Work {
 	constexpr float AIM_TOLERANCE = ARM_PI / 36;   // ANM-003 R2: five degrees
 	constexpr float TRACK_WEAVE_DEG = 4;          // plus half as much lift remains within the cone
 	struct ArmLimits { float yaw = ARM_PI, pitch = ARM_PI * 0.5f; };
+	// DESIGN: both mechanical stops on the Hatchery crane are five degrees
+	// from the authored pose. Keep a tighter configured stop if one is present.
+	inline ArmLimits HatcheryLimits(ArmLimits configured = {}) {
+		constexpr float stop = 5.0f * ARM_PI / 180.0f;
+		return {std::min(configured.yaw, stop), std::min(configured.pitch, stop)};
+	}
 	inline ArmAngles ArmPose(float yaw, float pitch, float sweep, float lift, ArmLimits limit = {}) {
 		const auto turn = [limit](float v) {
 			if (limit.yaw >= ARM_PI) return v;   // continuous rotation across the rear seam

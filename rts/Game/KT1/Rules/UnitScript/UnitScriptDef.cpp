@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/UnitScript/Desc.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
+#include "Game/KT1/Rules/Common/FactoryDeck.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
@@ -475,6 +476,7 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	UA::WorkSaved& W = out.work;
 	out.armLimits.yaw = Rad(std::clamp(Param(def.customParams, "anm_arm_yaw_range", 180.0f), 0.0f, 180.0f));
 	out.armLimits.pitch = Rad(std::clamp(Param(def.customParams, "anm_arm_pitch_range", 90.0f), 0.0f, 90.0f));
+	if (KT1::IsHatchery(def)) out.armLimits = UA::Work::HatcheryLimits(out.armLimits);
 	W.armYaw = in.P("arm_yaw"); W.arm = in.P("arm"); W.act = in.P("act1");
 	if (work == "arm_emit" && in.P("arm_yaw_r") >= 0 && in.P("arm_r") >= 0) {
 		out.secondArmYaw = in.P("arm_yaw_r");
