@@ -209,6 +209,7 @@ struct ShotTracks {                   // by projectile id
 	Core::Column<Plan::OrientSample> orient;   // drawn basis + seeded spin, stepped in Take only
 	Core::Column<Vec3> wake;                // the wake's last point
 	Core::Column<float> wakeTime, wakeU;
+	Core::Column<float> width;              // the core ribbon's width scale: the weapon's own width over the recipe's
 };
 
 struct NamedRibbons {

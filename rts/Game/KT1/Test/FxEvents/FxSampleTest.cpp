@@ -313,6 +313,20 @@ KT1_CASE("FXSM-FEET", "a leg's piece is its sole, else its foot, else its leg") 
 	KT1_CHECK_EQ(FootPieces(views, 12, out), TRACK_FEET);
 }
 
+KT1_CASE("FX-CONTRAIL-PIECES", "a flying def's contrail pieces are those named contrail..., in model order, at most four") {
+	const std::vector<std::string_view> names{"base", "Contrail_Left", "wing", "contrail_right", "cont", "CONTRAIL3",
+		"contrail4", "contrail5"};
+	std::array<int32_t, CONTRAIL_POINTS> out{};
+	KT1_CHECK_EQ(ContrailPieces(names, out), 4);
+	KT1_CHECK(out[0] == 1 && out[1] == 3 && out[2] == 5 && out[3] == 6);
+	const std::vector<std::string_view> none{"base", "exhaust"};
+	KT1_CHECK_EQ(ContrailPieces(none, out), 0);
+	KT1_CHECK_EQ(out[0], -1);
+	UnitDefFx air;
+	air.flags = UnitDefFlag::CanFly;
+	KT1_CHECK(NeedOf(air).contrail && !NeedOf(UnitDefFx{}).contrail);
+}
+
 KT1_CASE("FXSM-MUZZLE", "the first charged weapons of a unit, by their number from 1") {
 	MuzzleSample s;
 	for (int i = 0; i < CHARGE_WEAPONS; ++i)

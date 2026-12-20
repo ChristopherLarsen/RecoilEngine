@@ -9,6 +9,7 @@
 
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsRuntime.h"
+#include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Features/Feature.h"
@@ -80,6 +81,7 @@ void Publisher::Start(const CoreFx::FxDrawDefs& defs, const CoreFx::BuildWorkCon
 	Samples(builds, maxUnits);
 	Samples(tracks, maxUnits);
 	Samples(muzzles, maxUnits);
+	Samples(contrails, maxUnits);
 	Samples(shots, MAX_PROJECTILES);
 	features.SetCarry(true);   // RND-003-A: only changed features are put (FeaturesChanged)
 	Samples(features, MAX_FEATURES);
@@ -168,6 +170,7 @@ CoreFx::UnitFxSample Publisher::SampleOf(const CUnit& u, const CoreFx::UnitNeed&
 	if (u.GetTransporter() != nullptr) s.flags |= CoreFx::UnitFlag::Carried;
 	if (IntelCoverageApi::SonarWorks(u.id)) s.flags |= CoreFx::UnitFlag::SonarWorks;       // 12-053
 	if (IntelCoverageApi::InCloakField(u.id)) s.flags |= CoreFx::UnitFlag::InCloakField;   // 12-006
+	if (float fuel = 0.0f; u.unitDef->canfly && FuelApi::Get(u.id, fuel) && fuel <= 0.0f) s.flags |= CoreFx::UnitFlag::NoFuel;   // empty tank: no contrail
 	s.facing = static_cast<uint8_t>(static_cast<int>(u.buildFacing));
 	return s;
 }
@@ -178,6 +181,7 @@ void Publisher::Units(int step) {
 	builds.Begin(step);
 	tracks.Begin(step);
 	muzzles.Begin(step);
+	contrails.Begin(step);
 	for (const CUnit* u : unitHandler.GetActiveUnits()) {
 		if (Fakes::Is(u)) continue;
 		const size_t def = static_cast<size_t>(u->unitDef->id);
@@ -186,11 +190,13 @@ void Publisher::Units(int step) {
 		if (need.builder) Build(*u, need, step);
 		if (need.legs > 0) Track(*u);
 		if (need.charged) Muzzle(*u);
+		if (need.contrail) Contrail(*u);
 	}
 	units.Commit();
 	builds.Commit();
 	tracks.Commit();
 	muzzles.Commit();
+	contrails.Commit();
 }
 
 // KT1 hot

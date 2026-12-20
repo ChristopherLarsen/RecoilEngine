@@ -42,8 +42,9 @@ private:
 	struct UnitPieces {
 		std::array<int32_t, Core::Fx::TRACK_FEET> foot{};
 		int32_t nano = -1;
-		uint8_t feet = 0;
-		bool nanoKnown = false, feetKnown = false;
+		std::array<int32_t, Core::Fx::CONTRAIL_POINTS> contrail{};
+		uint8_t feet = 0, contrails = 0;
+		bool nanoKnown = false, feetKnown = false, contrailKnown = false;
 	};
 	struct ShotVelocity { Core::Fx::Vec3 velocity; int step = -1; };
 	struct FeatureRot { std::array<float, 9> basis{}; float x = 0.0f, z = 0.0f; };   // DESIGN: a 3 x 3 rotation
@@ -57,6 +58,7 @@ private:
 	void Build(const CUnit& unit, const Core::Fx::UnitNeed& need, int step);   // FxEventsPublishWork.cpp
 	void Track(const CUnit& unit);
 	void Muzzle(const CUnit& unit);
+	void Contrail(const CUnit& unit);
 	bool Aim(const Core::Fx::BuildTarget& work, Core::Fx::BuildSample& out) const;
 	Core::Fx::Vec3 Source(const CUnit& unit);
 	void PieceNames(const CUnit& unit);                                      // into `pieceNames`
@@ -71,6 +73,7 @@ private:
 	Snapshot<Core::Fx::BuildSample> builds;
 	Snapshot<Core::Fx::TrackSample> tracks;
 	Snapshot<Core::Fx::MuzzleSample> muzzles;
+	Snapshot<Core::Fx::ContrailSample> contrails;
 
 	std::vector<Core::Fx::UnitNeed> needs;          // by unit def id
 	std::vector<UnitPieces> pieces;                 // by unit def id

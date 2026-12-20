@@ -168,4 +168,19 @@ void Publisher::Muzzle(const CUnit& u) {
 	if (s.count > 0) muzzles.Put(u.id, unitSerial[u.id], s);
 }
 
+// KT1 hot
+void Publisher::Contrail(const CUnit& u) {
+	UnitPieces& known = pieces[u.unitDef->id];
+	if (!known.contrailKnown) {
+		PieceNames(u);
+		known.contrails = static_cast<uint8_t>(CoreFx::ContrailPieces(pieceNames, known.contrail));
+		known.contrailKnown = true;
+	}
+	if (known.contrails == 0) return;
+	CoreFx::ContrailSample s;
+	for (int32_t i = 0; i < known.contrails; ++i)
+		if (PiecePos(u, known.contrail[i], s.point[s.count])) ++s.count;
+	if (s.count > 0) contrails.Put(u.id, unitSerial[u.id], s);
+}
+
 } // namespace KT1::Fx

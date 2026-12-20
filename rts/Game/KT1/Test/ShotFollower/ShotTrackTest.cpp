@@ -621,3 +621,21 @@ KT1_RATE_CASE("SHOTT-QUIET-END", "a shot a bubble stopped draws no land, unit or
 	rig.End(3);
 	KT1_CHECK(rig.state.stats.pfxLand + rig.state.stats.pfxUnit > 0);
 }
+
+KT1_CASE("SHOTT-WEAPON-WIDTH", "a weapon's own width sets its core ribbon; none keeps the recipe's") {
+	Rig plain(30);
+	plain.Shot(0);
+	for (int i = 0; i < 5; ++i) plain.Step();
+	const NamedRibbons* base = plain.Ribbons("smoke");
+	KT1_CHECK(base != nullptr && base->core.used > 0);
+	Rig wide(30);
+	wide.weapons[0].width = 3.0f;     // the recipe's w0 is 1
+	wide.Shot(0);
+	for (int i = 0; i < 5; ++i) wide.Step();
+	const NamedRibbons* own = wide.Ribbons("smoke");
+	KT1_CHECK(own != nullptr && own->core.used == base->core.used);
+	for (int i = 0; i < own->core.used; ++i) {
+		KT1_CHECK(Near(own->core.slots[i].shape[0], 3.0f * base->core.slots[i].shape[0]));
+		KT1_CHECK(Near(own->core.slots[i].shape[1], 3.0f * base->core.slots[i].shape[1]));
+	}
+}

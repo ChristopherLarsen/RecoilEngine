@@ -18,6 +18,7 @@ namespace KT1::Core::Fx {
 constexpr int32_t NAME_LEN = 24;     // DESIGN: longer class and variant names are cut
 constexpr int32_t BUILD_POINTS = 8;  // DESIGN: target piece points a weld zap picks from (gfx_build_fx.lua NewZap)
 constexpr int32_t TRACK_FEET = 8;    // DESIGN: legs whose foot position is published
+constexpr int32_t CONTRAIL_POINTS = 4;  // DESIGN: contrail pieces of one unit whose position is published
 constexpr int32_t CHARGE_WEAPONS = 4;   // DESIGN: charged weapons of one unit whose barrel tip is published
 
 // ---------------------------------------------------------------- def tables
@@ -60,6 +61,8 @@ struct WeaponFx {
 	// reach 0: none). They stack, as the original's weapon shakes do.
 	float hitShakeReachMu = 0.0f, hitShakeMax = 0.0f, hitShakeMin = 0.0f, hitShakeTimeS = 0.0f;
 	float fireShakeReachMu = 0.0f, fireShakeMax = 0.0f, fireShakeMin = 0.0f, fireShakeTimeS = 0.0f;
+	float width = 0.0f;                       // fx_width: the shot ribbon's own start width, elmos (the original's
+	                                          // per-weapon Thickness); 0: the recipe's class and tier width
 };
 
 namespace UnitDefFlag {
@@ -75,6 +78,7 @@ constexpr uint32_t Giant = 1u << 8;            // eco_tier 4
 constexpr uint32_t TreadMarks = 1u << 9;       // pm_desc a_trail has tread_marks
 constexpr uint32_t AnimatedDeath = 1u << 10;   // fx_criteria.lua ANIMATED
 constexpr uint32_t Submarine = 1u << 11;       // supcom_submarine 1
+constexpr uint32_t Contrail = 1u << 12;        // pm_desc a_trail lists contrail (the original: only units with contrail bones)
 }
 
 enum class Locomotion : uint8_t { Fixed, Treads, Wheels, Legs, Hover, Rotor };
@@ -132,6 +136,7 @@ constexpr uint16_t BeingBuilt = 1u << 2;
 constexpr uint16_t Carried = 1u << 3;
 constexpr uint16_t SonarWorks = 1u << 4;       // a sonar that is on, built and not carried (12-053): it pulses
 constexpr uint16_t InCloakField = 1u << 5;     // inside a live cloak field of its own army (12-006)
+constexpr uint16_t NoFuel = 1u << 6;           // uses fuel and the tank is empty: no contrail
 }
 
 struct UnitFxSample {                          // keyed by unit id: every unit
@@ -172,6 +177,11 @@ struct MuzzleSample {                          // keyed by unit id: units with a
 	uint8_t count = 0;                         // entries used
 	uint8_t weapon[CHARGE_WEAPONS] = {};       // the weapon number, from 1
 	Vec3 muzzle[CHARGE_WEAPONS];               // its barrel tip
+};
+
+struct ContrailSample {                        // keyed by unit id: flying units with contrail pieces
+	uint8_t count = 0;                         // entries used
+	Vec3 point[CONTRAIL_POINTS];               // each contrail piece, in the world
 };
 
 } // namespace KT1::Core::Fx

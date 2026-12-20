@@ -222,6 +222,7 @@ void ReadMoveDesc(std::string_view desc, UnitDefFx& out) {
 	out.descStride = DescNumber(desc, "stride", 0.0f);
 	out.parts = Byte(NumberOr(Match(desc, "nparts=", Digit), 0.0f));
 	Flag(out.flags, UnitDefFlag::TreadMarks, ListHas(DescValue(desc, "a_trail", found), "tread_marks"));
+	Flag(out.flags, UnitDefFlag::Contrail, ListHas(DescValue(desc, "a_trail", found), "contrail"));
 	const std::string_view death = Match(desc, "a_dclass=", Letter);
 	Flag(out.flags, UnitDefFlag::AnimatedDeath, std::find(ANIMATED.begin(), ANIMATED.end(), death) != ANIMATED.end());
 }
@@ -241,6 +242,7 @@ UnitNeed NeedOf(const UnitDefFx& def) {
 	if (def.loco == Locomotion::Legs) need.legs = static_cast<uint8_t>(std::min<int32_t>(def.legs, TRACK_FEET));
 	need.builder = (def.flags & UnitDefFlag::Builder) != 0;
 	need.mayCloak = (def.flags & UnitDefFlag::CanCloak) != 0;
+	need.contrail = (def.flags & UnitDefFlag::CanFly) != 0;
 	return need;
 }
 
@@ -274,6 +276,7 @@ WeaponFx FxDefsPlan::SampleWeapon(const FxWeaponFacts& weapon) const {
 	out.fireShakeMax = NumberOr(Value(p, "kt1_fire_shake_max"), 0.0f);
 	out.fireShakeMin = NumberOr(Value(p, "kt1_fire_shake_min"), 0.0f);
 	out.fireShakeTimeS = NumberOr(Value(p, "kt1_fire_shake_time"), 0.0f);
+	out.width = std::max(0.0f, Number(Find(p, "fx_width")).value_or(0.0f));
 	return out;
 }
 

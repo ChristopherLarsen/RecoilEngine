@@ -35,6 +35,13 @@ Core::Fx::RosterKey RecipeKey(const FollowerConfig& config, std::span<const Core
 	return key < config.recipes.size() ? key : Core::Fx::NO_KEY;
 }
 
+// the weapon's own ribbon width over its recipe's; 1: the recipe's
+float WidthScale(const ShotRecipe& r, std::span<const Core::Fx::WeaponFx* const> weapons, int32_t def) {
+	if (def < 0 || def >= static_cast<int32_t>(weapons.size()) || weapons[def] == nullptr) return 1.0f;
+	const float own = weapons[def]->width;
+	return own > 0.0f && r.ribbon.w0 > 0.0f ? own / r.ribbon.w0 : 1.0f;
+}
+
 // Existing step sample for bodies, puffs, bands and impact extrapolation. Ribbon points use the actual render endpoints.
 Vec3 PointOf(const Core::Fx::ShotSample& m) { return Sub(m.pos, m.vel); }
 
@@ -88,6 +95,7 @@ bool Take(Ctx& c, const ShotIn& shot, std::span<const Core::Fx::WeaponFx* const>
 		if (key == Core::Fx::NO_KEY) return false;
 		slot = Adopt(c, shot, key);
 		if (slot == Core::DenseIndex::NONE) return false;
+		t.width[slot] = WidthScale(c.in.config.recipes[key], weapons, m.weaponDef);
 	}
 	const ShotRecipe& r = c.in.config.recipes[t.recipe[slot]];
 	Look(c, world, slot, m);
@@ -382,7 +390,7 @@ void LayRibbonSpan(FollowerState& s, const Plan::ShotFollowerConfig& plan, Slot 
 		}
 	};
 	if (!Has(t.flags[slot], TrackFlag::CoreOut)) {
-		const float wave = Waver(r.ribbon, head && history[0] != 0 ? from.time : end.time);
+		const float wave = Waver(r.ribbon, head && history[0] != 0 ? from.time : end.time) * t.width[slot];
 		lay(0, r.ribbon, r.ribbon.w0 * wave, r.ribbon.w1 * wave, life);
 	}
 	if (!extras) return;
