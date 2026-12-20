@@ -266,6 +266,14 @@ void CKT1UnitScript::ApplyFunc(const std::vector<UA::FuncCall>& calls) {
 	for (const UA::FuncCall& c : calls) {
 		const int p = state->func.pieces[c.piece];
 		if (p < 0) continue;   // a piece the model does not have
+		if (definition->vtol.Active() && (c.piece == UA::FP_GEAR1 || c.piece == UA::FP_GEAR2)) {
+			// DESIGN: nested landing shoes. Lift only the model so the extended
+			// pads rest on the original plane. Leave the flight controller alone.
+			const auto pose = US::RocketVtol::Gear(state->func.s.gearDown != 0);
+			Move(p, 1, US::RocketVtol::GEAR_RATE, pose.shoe);
+			if (c.piece == UA::FP_GEAR1) Move(definition->base, 1, US::RocketVtol::GEAR_RATE, pose.body);
+			continue;
+		}
 		switch (c.op) {
 			case UA::FUNC_MOVE: Move(p, c.axis, c.speed, c.dest); break;
 			case UA::FUNC_TURN: Turn(p, c.axis, c.speed, c.dest); break;

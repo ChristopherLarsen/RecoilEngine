@@ -222,7 +222,20 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 	}
 	if (d.kind == Base::Combat) ReadWeapons(def, in, d);
 	if (!d.animated) return d;
+	// An older install may still have the rotor model. Bind only the named
+	// R6 joints, never the old rotor pieces or a whole pod.
+	const auto modelName = cp.find("art_model");
+	if (def.name == "t3_air_gun_a" || (modelName != cp.end() && modelName->second == "t3_air_gun_a"))
+		d.vtol = US::RocketVtol::Bind([&](const char* name) { return in.P(name); });
 	if (d.kind == Base::Combat) ReadAimWeapons(def, in, d);
+	if (d.vtol.Active()) {
+		if (!d.vtol.Twin() || d.base < 0 || in.P("gear1") < 0 || in.P("gear2") < 0 ||
+		    d.weapons.empty() || d.weapons[0].yaw < 0 || d.weapons[0].pitch < 0 ||
+		    d.weapons[0].barrelb < 0 || in.P("muzzle1") < 0)
+			throw content_error("incomplete T3-AIR-GUN-A vector rig");
+		if (d.weapons.size() > 1 && (d.weapons[1].yaw < 0 || d.weapons[1].pitch < 0 || in.P("muzzle2") < 0))
+			throw content_error("incomplete T3-AIR-GUN-A rail rig");
+	}
 	ReadAnimation(def, in, d);
 	ReadLooks(def, in, d);
 	return d;
@@ -327,7 +340,9 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		w.shot.unpack = t.unpack;
 		w.unpackLocks = t.unpackLocks;
 		constexpr float SHORT = 0.4f, LONG = 3, UNIT = 8, RETURN_S = 0.3f, FAST = 40, KICK_MS = 60;   // DESIGN: aim.lua travel and Kick
-		const float travel = Band(t.recoil, RECOIL[0], RECOIL[1], RECOIL[2]) * std::max(SHORT, std::min(LONG, length / UNIT));
+		float travel = Band(t.recoil, RECOIL[0], RECOIL[1], RECOIL[2]) * std::max(SHORT, std::min(LONG, length / UNIT));
+		// DESIGN: the R6 internal rail has just 0.06 elmos behind its breech.
+		if (out.vtol.Active() && i == 1) travel = std::min(travel, US::RocketVtol::RECOIL);
 		w.kick = {travel, travel * FAST, travel / RETURN_S, 0, KICK_MS};
 		w.kicks = travel > 0;
 		w.gunKick = kickPiece;

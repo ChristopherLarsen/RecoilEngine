@@ -57,6 +57,8 @@ int CKT1UnitScript::AimFromWeapon(int weapon) {
 int CKT1UnitScript::QueryWeapon(int weapon) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return definition->base;
+	if (weapon == 0 && definition->vtol.Twin())
+		return US::RocketVtol::Tip(w->muzzle, definition->vtol.otherMuzzle, state->shots[weapon].shots);
 	return w->rack ? US::EmissionPiece(w->muzzle, w->muzzles, state->shots[weapon].shots) : w->muzzle;
 }
 
@@ -183,19 +185,50 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	return US::BlockSalvo(w->shot, s, id, f, GAME_SPEED, world);
 }
 
+// The rail breech and its marker live inside the armour. Cast only on fire,
+// in each piece's own frame, so a turned outlet or deployed gear is included.
+// Only move the flash. The simulation still owns the shot origin and timing.
+float CKT1UnitScript::RailFlashOffset(int piece) const {
+	const auto tip = GetPieceTransform(piece);
+	const float3 end = tip * FwdVector;
+	float last = 0;
+	for (const auto* part : pieces) {
+		const auto* mesh = part->original;
+		if (mesh == nullptr || !mesh->HasGeometryData()) continue;
+		const auto inverse = part->GetModelSpaceTransform().InvertAffine();
+		const float3 origin = inverse * tip.t;
+		const float3 dir = inverse * end - origin;
+		const auto& ids = mesh->GetIndicesVec();
+		const auto& vertices = mesh->GetVerticesVec();
+		constexpr size_t TRI = 3;   // DESIGN: S3O indices per triangle
+		for (size_t i = 0; i + TRI <= ids.size(); i += TRI) {
+			const auto a = ids[i], b = ids[i+1], c = ids[i+2];
+			if (a >= vertices.size() || b >= vertices.size() || c >= vertices.size()) continue;
+			last = std::max(last, US::RocketVtol::Exit(origin, dir, vertices[a].pos, vertices[b].pos, vertices[c].pos));
+		}
+	}
+	return last + US::RocketVtol::FLASH_CLEARANCE;
+}
+
 void CKT1UnitScript::MuzzleEffect(const WeaponDef& w, int piece) {
 	float3 pos, dir;
 	if (w.effect.empty() || !GetEmitDirPos(piece, pos, dir)) return;
+	// DESIGN: independent rail on mount 2.
+	if (definition->vtol.Active() && w.mount == 2) pos += dir * RailFlashOffset(piece);
 	SpawnEffect(w.effect, unit->GetObjectSpacePos(pos), unit->GetObjectSpaceVec(dir));
 }
 
 void CKT1UnitScript::FireWeapon(int weapon) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return;
-	MuzzleEffect(*w, QueryWeapon(weapon));
+	// UpdateSalvo queries the piece again after FireWeapon. Both calls must
+	// see this shot's tip. Keep the established rack ordering on other models.
+	const bool cheeks = weapon == 0 && definition->vtol.Twin();
+	if (!cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
 	if (!definition->animated) return;
 	US::ShotState& s = state->shots[weapon];
 	++s.shots;
+	if (cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
 	s.cstart = US::UNSET;
 	state->unit.W[weapon].charging = false;
 	std::vector<int> list;
@@ -216,9 +249,13 @@ void CKT1UnitScript::FireWeapon(int weapon) {
 void CKT1UnitScript::Kick(const WeaponDef& w, int piece, float reload) {
 	if (piece < 0) return;
 	const KickDef& k = w.kick;
-	const float c = math::cos(k.angle), sn = math::sin(k.angle);
+	// DESIGN: the internal rail moves in its yaw parent's frame. Resolve
+	// the recoil along its current elevation instead of sliding horizontally.
+	const bool rail = definition->vtol.Active() && w.mount == 2;   // DESIGN: rail mount
+	const float angle = rail ? -SafeGetPiece(piece)->GetRotation().x : k.angle;
+	const float c = math::cos(angle), sn = math::sin(angle);
 	Move(piece, 2, k.out * c, -k.back * c);   // DESIGN: the z axis
-	if (k.angle != 0) Move(piece, 1, k.out * sn, -k.back * sn);
+	if (angle != 0) Move(piece, 1, k.out * sn, -k.back * sn);
 	// a slow gun is seen reloading: the barrel runs out again over most of the reload instead of snapping home
 	constexpr float SLOW_RELOAD = 2.0f;   // DESIGN: seconds from which a reload is long enough to show
 	constexpr float RUN_OUT = 0.7f;       // DESIGN: share of the reload the run-out takes
@@ -226,5 +263,5 @@ void CKT1UnitScript::Kick(const WeaponDef& w, int piece, float reload) {
 	if (reload >= SLOW_RELOAD && k.back != 0) home = std::min(home, math::fabs(k.back) / (reload * RUN_OUT));
 	// A new animation on this piece supersedes its previous return timer.
 	std::erase_if(state->homes, [piece](const Home& h) { return h.piece == piece; });
-	state->homes.push_back({piece, gs->GetLuaSimFrame() + US::SleepFrames(k.holdMs, GAME_SPEED), home * c, k.angle != 0 ? home * sn : 0.0f});
+	state->homes.push_back({piece, gs->GetLuaSimFrame() + US::SleepFrames(k.holdMs, GAME_SPEED), home * c, angle != 0 ? home * sn : 0.0f});
 }
