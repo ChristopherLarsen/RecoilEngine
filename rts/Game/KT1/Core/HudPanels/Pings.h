@@ -5,6 +5,7 @@
 #define KT1_CORE_HUD_PANELS_PINGS_H
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -35,6 +36,26 @@ inline bool ScreenPing(float target, float minimum, float maximum) {
 	return maximum > minimum && target > (maximum - minimum) * 0.4f;
 }
 
+// PARITY: the original's ring colours: alert yellow, move blue, attack red, marker yellow (launch as alert).
+inline std::array<float, 3> PingColour(std::string_view kind) {
+	if (kind == "move") return {0.2f, 0.45f, 1.0f};
+	if (kind == "attack") return {1.0f, 0.15f, 0.1f};
+	return {1.0f, 0.9f, 0.1f};
+}
+
+// PARITY: seconds a ping is shown: 6 for alert, move and attack, 5 for a new marker, 10 for a launch.
+inline float PingLife(std::string_view kind) {
+	if (kind == "launch") return 10.0f;
+	if (kind == "marker") return 5.0f;
+	return 6.0f;
+}
+
+// PARITY: a non-marker ping from another army marks the sender's score board row. The original announces at the row;
+// ours blinks it twice a second for SCORE_FLASH_S. PLACEHOLDER: the length.
+constexpr float SCORE_FLASH_S = 2.0f;
+inline bool ScoreFlash(std::string_view kind, bool own) { return !own && kind != "marker"; }
+inline bool ScoreFlashOn(float age) { return age >= 0.0f && age < SCORE_FLASH_S && std::fmod(age * 2.0f, 1.0f) < 0.5f; }
+
 // The grab radius is deliberately generous. Only click jitter counts as a deletion.
 inline bool MarkerClick(float dx, float dy) {
 	constexpr float JITTER = 4.0f;   // DESIGN: screen pixels
@@ -42,7 +63,7 @@ inline bool MarkerClick(float dx, float dy) {
 }
 
 inline float PingPulse(float age) {
-	return std::clamp(1.0f - std::fmod(std::max(0.0f, age), 1.0f), 0.0f, 1.0f);   // DESIGN: one pulse a second
+	return std::clamp(1.0f - std::fmod(std::max(0.0f, age) * 2.0f, 1.0f), 0.0f, 1.0f);   // PARITY: two pulses a second
 }
 
 // The ping bar takes one click. A cancelled press is still consumed, so it cannot issue an order.

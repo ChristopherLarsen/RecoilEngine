@@ -92,6 +92,10 @@ KT1_CASE("RELATIONS-PINGS", "one ping a second; launches close in time and place
 	KT1_CHECK(s.AddMarker(1, 0, 0, "reused", 130) == 1 && s.Mark(1, 2) != nullptr);
 	KT1_CHECK(s.AddMarker(2, 0, 0, "ally", 70) == 1);
 	KT1_CHECK(s.Clean("abcd\xc3\xa9" "f") == "abcd\xc3\xa9");
+	KT1_CHECK((s.ClearMarkers(1) == std::vector<int32_t>{1, 2}) && s.Mark(1, 1) == nullptr && s.Mark(2, 1) != nullptr);
+	KT1_CHECK(s.ClearMarkers(1).empty() && s.AddMarker(1, 0, 0, "again", 200) == 1);
+	using R = std::vector<std::pair<int32_t, int32_t>>;
+	KT1_CHECK((s.Renewals(1, 2) == R{{1, 1}, {2, 1}}) && (s.Renewals(2, 2) == R{{2, 1}}) && s.Renewals(3, 4).empty());
 }
 
 KT1_CASE("RELATIONS-CONTROL", "R3: who may order an ally's units") {

@@ -127,7 +127,12 @@ KT1_CASE("HUD-PANELS-PING-ROUTING", "18-088/091/092: only allied pings, a timed 
 	KT1_CHECK(!ReceivesPing(true, true, false, true, true, true));
 	KT1_CHECK(!ReceivesPing(false, true, true, true, true, true));
 	KT1_CHECK(MarkerClick(0, 0) && MarkerClick(2, -2) && !MarkerClick(6, 0) && !MarkerClick(-12, 9));
-	KT1_CHECK(PingPulse(0.0f) == 1.0f && PingPulse(0.75f) == 0.25f && PingPulse(1.0f) == 1.0f);
+	KT1_CHECK(PingPulse(0.0f) == 1.0f && PingPulse(0.375f) == 0.25f && PingPulse(0.5f) == 1.0f && PingPulse(1.0f) == 1.0f);
+	KT1_CHECK(PingLife("alert") == 6.0f && PingLife("attack") == 6.0f && PingLife("marker") == 5.0f && PingLife("launch") == 10.0f);
+	KT1_CHECK(PingColour("move")[2] == 1.0f && PingColour("attack")[0] == 1.0f && PingColour("attack")[2] < 0.2f);
+	KT1_CHECK(PingColour("alert") == PingColour("marker") && PingColour("alert")[1] > 0.8f && PingColour("alert")[2] < 0.2f);
+	KT1_CHECK(ScoreFlash("alert", false) && !ScoreFlash("alert", true) && !ScoreFlash("marker", false));
+	KT1_CHECK(ScoreFlashOn(0.0f) && !ScoreFlashOn(0.25f) && ScoreFlashOn(0.5f) && !ScoreFlashOn(SCORE_FLASH_S) && !ScoreFlashOn(-1.0f));
 }
 KT1_CASE("HUD-PANELS-PINGS", "one ping a place, at most 24, the oldest first out; the arrow at the edge, turned behind the camera") {
 	std::vector<EdgePing> list;

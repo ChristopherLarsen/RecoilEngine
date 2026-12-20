@@ -206,6 +206,7 @@ const char* Relations::Offer(int32_t a, int32_t b, bool& done) {
 		Publish(a, b, false);
 		Publish(b, a, false);
 		SetRelation(a, b, true);
+		for (const auto& [team, id] : state.Renewals(a, b)) MarkRenew(team, id);   // PARITY: the new ally sees the markers
 		LOG("[MCH] armies %d and %d are allied", a, b);
 		LOG("[MCH] %s accepted the alliance with %s", ArmyName(a).c_str(), ArmyName(b).c_str());
 		return "allied";
@@ -543,6 +544,7 @@ void Relations::ClearOffers(int32_t team) {
 
 void Relations::Defeated(int32_t team, int32_t f, const std::string& how) {
 	ClearOffers(team);
+	for (const int32_t id : state.ClearMarkers(team)) Marked("del", team, id, 0, 0, "");   // PARITY: its markers go at the defeat
 	if (how == "keep") {                                        // R5: its walls are destroyed at the defeat, without waiting
 		for (const int32_t id : Doors::TeamUnits(team)) {
 			CUnit* u = Doors::Unit(id);
