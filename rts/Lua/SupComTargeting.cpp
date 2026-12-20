@@ -282,6 +282,12 @@ bool Doomed(int t) {
 bool SeenEver(const CUnit* u, const CUnit* t) { return (t->losStatus[u->allyteam] & (1 | 4)) != 0; }
 
 bool WFlag(const CWeapon* wp, const char* key);
+// a number from the weapon def's customParams (fallback when absent)
+double WNum(const CWeapon* wp, const char* key, double fallback) {
+	const auto& cp = wp->weaponDef->customParams;
+	const auto it = cp.find(key);
+	return it != cp.end() ? std::atof(it->second.c_str()) : fallback;
+}
 
 int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) {
 	stScans++;
@@ -302,6 +308,14 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 	const bool facing = wp != nullptr && (slaved || wp->weaponDef->turret);
 	const bool mobile = u->moveDef != nullptr || u->unitDef->canfly;
 	const float3 fwd = (wp != nullptr)? wp->weaponDir: float3(0.0f, 0.0f, 0.0f);
+	// PARITY TargetSolutionStatusGun: max_height_diff, heading_arc_center / heading_arc_range (degrees; 180: no arc); and
+	// the unit's need_unpack (customParams, the original's AI.NeedUnpack)
+	const double maxHeightGap = (wp != nullptr)? WNum(wp, "max_height_diff", 1.0e30): 1.0e30;
+	const double arcCentre = (wp != nullptr)? WNum(wp, "heading_arc_center", 0.0): 0.0;
+	const double arcRange = (wp != nullptr)? WNum(wp, "heading_arc_range", 180.0): 180.0;
+	const bool needUnpack = [&] { const auto it = u->unitDef->customParams.find("need_unpack");
+		return it != u->unitDef->customParams.end() && (it->second == "1" || it->second == "true"); }();
+	const double unitHeading = std::atan2((double)u->frontdir.x, (double)u->frontdir.z);
 	TG::Candidate best;
 	for (const CUnit* t: *qfq.units) {
 		if (t->midPos.SqDistance2D(float3(fx, 0.0f, fz)) > radSqr)
@@ -318,8 +332,10 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 		if (!(d <= reach))
 			continue;
 		// PARITY solution status: inside the minimum range is kept only for a mobile AutoInitiate or body-slaved weapon
-		const int sol = (d >= w.rangeMin)? TG::SOL_AVAILABLE: TG::SOL_INSIDE_MIN_RANGE;
-		if (!TG::SolutionKept(sol, mobile, autoInit, slaved))
+		const double heading = std::atan2((double)(t->pos.x - u->pos.x), (double)(t->pos.z - u->pos.z));
+		const int sol = TG::GunSolution(d, reach, w.rangeMin, t->pos.y - u->pos.y, maxHeightGap, heading - unitHeading,
+			arcCentre, arcRange);
+		if (!TG::SolutionKept(sol, mobile, autoInit, slaved) || !TG::UnpackKept(sol, needUnpack))
 			continue;
 		if (Skipped(g, t->id, f) || KT1::Core::Targeting::Blacklisted(g.black, t->id))   // port 06-066
 			continue;
@@ -337,7 +353,7 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 		c.solution = sol;
 		c.doomed = doomed;
 		bool failed;
-		if (TG::BetterPick(c, best) && Acceptable(u, w, t->id, false, failed))   // E2: rank, then distance only
+		if (TG::BetterPick(c, best, g.target) && Acceptable(u, w, t->id, false, failed))   // E2: rank, then distance only
 			best = c;
 	}
 	return best.id;

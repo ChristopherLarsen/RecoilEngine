@@ -133,3 +133,35 @@ KT1_CASE("TGT-PICK-SOLUTION-SURCHARGE", "PARITY FindBestEnemy: the x4 and +4 sur
 	KT1_CHECK(NotReadyKey(-0.5, true, false, false) == 3.5);              // facing: +4 for no solution
 	KT1_CHECK(NotReadyKey(-0.5, true, false, true) == -0.5);              // AutoInitiate: none
 }
+
+KT1_CASE("TGT-SOLUTION-GUN", "PARITY TargetSolutionStatusGun: range, min range, height gap and heading arc") {
+	const double PI = 3.14159265358979323846;
+	KT1_CHECK(GunSolution(50, 40, 5, 0, 1e30, 0, 0, 180) == SOL_OUTSIDE_MAX_RANGE);
+	KT1_CHECK(GunSolution(5, 40, 5, 0, 1e30, 0, 0, 180) == SOL_INSIDE_MIN_RANGE);     // inclusive
+	KT1_CHECK(GunSolution(20, 40, 5, 12, 10, 0, 0, 180) == SOL_OUTSIDE_MAX_RANGE);   // height gap
+	KT1_CHECK(GunSolution(20, 40, 5, -12, 10, 0, 0, 180) == SOL_OUTSIDE_MAX_RANGE);
+	KT1_CHECK(GunSolution(20, 40, 5, 0, 1e30, PI, 0, 180) == SOL_AVAILABLE);          // 180: no arc check
+	KT1_CHECK(GunSolution(20, 40, 5, 0, 1e30, PI / 2, 0, 45) == SOL_NO_SOLUTION);     // 90 deg off, arc 45
+	KT1_CHECK(GunSolution(20, 40, 5, 0, 1e30, PI / 6, 0, 45) == SOL_AVAILABLE);
+	KT1_CHECK(GunSolution(20, 40, 5, 0, 1e30, PI, 180, 30) == SOL_AVAILABLE);         // rear arc
+	KT1_CHECK(GunSolution(20, 40, 5, 0, 1e30, 1.9 * PI, 0, 30) == SOL_AVAILABLE);     // wraps to -0.1 pi
+}
+
+KT1_CASE("TGT-UNPACK-SKIP", "PARITY FindBestEnemy: a NeedUnpack unit keeps only available solutions") {
+	KT1_CHECK(UnpackKept(SOL_AVAILABLE, true));
+	KT1_CHECK(!UnpackKept(SOL_INSIDE_MIN_RANGE, true));
+	KT1_CHECK(!UnpackKept(SOL_OUTSIDE_MAX_RANGE, true));
+	KT1_CHECK(UnpackKept(SOL_NO_SOLUTION, false));
+}
+
+KT1_CASE("TGT-PICK-CURRENT", "PARITY FindBestEnemy: the present target holds against a nearer one of its rank, not a better rank") {
+	Candidate cur{5, 1, 400.0, false, SOL_AVAILABLE};
+	Candidate nearer{9, 1, 100.0, false, SOL_AVAILABLE};
+	Candidate better{11, 0, 900.0, false, SOL_AVAILABLE};
+	KT1_CHECK(!BetterPick(nearer, cur, 5));     // the present target, once best, stays
+	KT1_CHECK(BetterPick(cur, nearer, 5));      // and is taken over a nearer one
+	KT1_CHECK(BetterPick(better, cur, 5));      // a better rank still wins
+	KT1_CHECK(BetterPick(nearer, cur, -1));     // no present target: distance
+	Candidate other{12, 1, 50.0, false, SOL_AVAILABLE};
+	KT1_CHECK(BetterPick(other, nearer, 5));    // between two others, distance
+}

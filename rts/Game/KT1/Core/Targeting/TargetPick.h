@@ -69,8 +69,32 @@ inline int PickRank(int rank, bool seenEver) { return (rank == 0)? 0: (seenEver?
 // d2: flat squared distance; ready: the weapon can fire now; autoInitiate: it turns its pick into an attack order
 inline double PickDistanceSq(double d2, bool ready, bool autoInitiate) { return (ready || autoInitiate)? d2: d2 * 4.0; }
 
-// whether c beats best (best.id < 0: none yet)
-inline bool BetterPick(const Candidate& c, const Candidate& best) {
+// PARITY UnitWeapon::TargetSolutionStatusGun: flat distance past max range, or the height gap past max_height_diff, is
+// outside max range; within the minimum range (inclusive) inside it; a weapon with a heading arc under 180 degrees has no
+// solution when the heading to the target, less the arc centre and normalised to (-pi, pi], is further than the arc range
+// (the full range, as the original compares it). headingDelta: heading to the target minus the unit heading, radians.
+inline int GunSolution(double dist, double rangeMax, double rangeMin, double heightGap, double maxHeightGap,
+                       double headingDelta, double arcCentreDeg, double arcRangeDeg) {
+	if (dist > rangeMax) return SOL_OUTSIDE_MAX_RANGE;
+	if (dist <= rangeMin) return SOL_INSIDE_MIN_RANGE;
+	if (std::fabs(heightGap) > maxHeightGap) return SOL_OUTSIDE_MAX_RANGE;
+	if (arcRangeDeg < 180.0) {
+		constexpr double PI = 3.14159265358979323846, DEG = PI / 180.0;
+		double a = std::fmod(headingDelta - arcCentreDeg * DEG, 2.0 * PI);
+		if (a > PI) a -= 2.0 * PI;
+		if (a <= -PI) a += 2.0 * PI;
+		if (std::fabs(a) > arcRangeDeg * DEG) return SOL_NO_SOLUTION;
+	}
+	return SOL_AVAILABLE;
+}
+
+// PARITY FindBestEnemy: a unit that must unpack (NeedUnpack) keeps only candidates with an available solution
+inline bool UnpackKept(int status, bool needUnpack) { return !needUnpack || status == SOL_AVAILABLE; }
+
+// whether c beats best (best.id < 0: none yet). current: the weapon's present target (-1: none). PARITY FindBestEnemy:
+// with a present target, a candidate of the same rank never displaces it once it is the best, and the present target is
+// taken over a nearer one of the same rank; distance decides only between two other candidates
+inline bool BetterPick(const Candidate& c, const Candidate& best, int current = -1) {
 	if (best.id < 0)
 		return true;
 	if (c.doomed != best.doomed)
@@ -79,6 +103,10 @@ inline bool BetterPick(const Candidate& c, const Candidate& best) {
 		return false;
 	if (c.rank != best.rank)
 		return c.rank < best.rank;
+	if (current >= 0) {
+		if (best.id == current) return false;
+		if (c.id == current) return true;
+	}
 	if (c.distSq != best.distSq)
 		return c.distSq < best.distSq;
 	return c.id < best.id;
