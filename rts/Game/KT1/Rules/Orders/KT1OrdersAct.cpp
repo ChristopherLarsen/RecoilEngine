@@ -3,6 +3,7 @@
 
 #include "KT1OrdersAct.h"
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
+#include "Game/KT1/Core/Orders/AutoReclaim.h"
 
 #include <algorithm>
 #include <string>
@@ -164,7 +165,12 @@ bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
 	out.dead = u->isDead;
 	out.holdsFire = HoldsFire(*u);
 	out.airborne = u->unitDef->canfly && u->IsInAir();
-	out.reclaimable = u->unitDef->reclaimable;
+	{
+		// DS-000041: the per-kind RECLAIMABLE flag (eco_reclaimable), not the engine field that is true on every def
+		const auto it = u->unitDef->customParams.find("eco_reclaimable");
+		const char* eco = (it == u->unitDef->customParams.end()) ? nullptr : it->second.c_str();
+		out.reclaimable = KT1::Core::Orders::AutoReclaimable(u->unitDef->reclaimable, eco);
+	}
 	out.neutral = u->IsNeutral();
 	return true;
 }
