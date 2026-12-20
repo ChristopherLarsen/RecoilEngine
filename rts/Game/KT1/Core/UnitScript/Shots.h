@@ -63,6 +63,9 @@ inline int Frames(float seconds, int fps) { return static_cast<int>(std::floor(s
 
 // Use the same nearest-frame rounding for the simulated timer and the
 // script clock. Legacy definitions without a period keep engine truncation.
+// A repack timeout of 0 still holds the weapon open through the tick it aimed in, or it would never deploy.
+inline int RepackFrames(float repackS, float dt, int fps) { return std::max(Frames(repackS, fps), Frames(dt, fps) + 1); }
+
 inline int PeriodFrames(float ticks, bool scripted) {
 	return std::max(1, static_cast<int>(ticks + (scripted ? 0.5f : 0.0f)));
 }

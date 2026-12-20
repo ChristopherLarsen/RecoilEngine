@@ -237,7 +237,7 @@ void CKT1UnitScript::AimPose(int f) {
 		}
 		if (!w.shot.unpack) continue;
 		float& deploy = s.shots[i].deploy;
-		const bool want = f - s.unit.W[i].aimFrame < US::Frames(w.shot.repackS, GAME_SPEED);
+		const bool want = f - s.unit.W[i].aimFrame < US::RepackFrames(w.shot.repackS, s.unit.dt, GAME_SPEED);
 		deploy = US::DeployStep(deploy, want, s.unit.dt, w.shot.unpackS);
 		if (w.lid >= 0) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
 		if (w.unpackLocks && deploy > 0) s.lockMotion = true;   // 06-029: held from unpack start until fully repacked
