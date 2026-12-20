@@ -70,12 +70,13 @@ Vec3 PointOn(KT1::FxDraw::Random& r, const UnitNow& u, bool onBody) {
 	return {u.pos.x + std::cos(angle) * reach, u.pos.y + y, u.pos.z + std::sin(angle) * reach};
 }
 
-// damage smoke and fire come from a few fixed pieces of the model and follow them; without a model, from a point on the body
-Vec3 DamageSpot(KT1::FxDraw::Random& r, const Env& e, int32_t unit, const UnitNow& u, bool onBody, int32_t i) {
-	constexpr int32_t SPOTS = 3;   // DESIGN: pieces a damaged unit smokes from
+// damage smoke and fire come from a random bone of the def's listed damage bones (with offsets), else a random piece of the model,
+// and follow it (the original picks one at random each time); without a model, from a point on the body
+Vec3 DamageSpot(KT1::FxDraw::Random& r, const Env& e, int32_t unit, const UnitNow& u, bool onBody, int32_t) {
+	constexpr int32_t PICKS = 1 << 16;   // DESIGN: range of the random pick the world reduces to its bones
 	const Vec3 scattered = PointOn(r, u, onBody);
 	Vec3 at;
-	if (e.world.bone == nullptr || !e.world.bone(e.world.ctx, unit, i % SPOTS, at)) return scattered;
+	if (e.world.bone == nullptr || !e.world.bone(e.world.ctx, unit, r.Int(0, PICKS - 1), at)) return scattered;
 	return at;
 }
 

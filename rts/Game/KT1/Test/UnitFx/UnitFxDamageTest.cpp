@@ -4,6 +4,8 @@
 
 #include "Game/KT1/Test/UnitFx/UnitFxTestRig.h"
 
+#include <set>
+
 using namespace UnitFxTest;
 
 namespace {
@@ -52,6 +54,19 @@ KT1_CASE("UFXD-PLACE", "a puff starts near the unit's top in its faction's colou
 	KT1_CHECK(p.color[0] >= 0.36f && p.color[0] <= 0.78f);     // faction smoke mixed toward grey
 	KT1_CHECK(p.velLife[3] >= 2.2f * 0.8f && p.velLife[3] <= 2.2f * 1.2f);
 	KT1_CHECK(p.velLife[1] >= 22.0f * 0.7f * std::sqrt(2.0f) - 1e-3f && p.velLife[1] <= 22.0f * 1.3f * std::sqrt(2.0f) + 1e-3f);
+}
+
+KT1_CASE("UFXD-BONES", "each damage puff asks the model for a random bone, so a unit smokes from more than one spot") {
+	Rig rig(testCase, 30);
+	std::vector<Seen> units{Seen(1, 20)};
+	static std::set<int32_t> picks;
+	picks.clear();
+	Env e = rig.Ask();
+	e.world.bone = [](void*, int32_t, int32_t pick, Vec3& out) { picks.insert(pick); out = {1.0f, 2.0f, 3.0f}; return true; };
+	Burn(rig, e, units, 2.0f);
+	KT1_CHECK(picks.size() > 3);
+	const auto& p = rig.P(Pool::Smoke).slots[0];
+	KT1_CHECK(Near(p.posBirth[0], 1.0f) && Near(p.posBirth[1], 2.0f) && Near(p.posBirth[2], 3.0f));
 }
 
 KT1_CASE("UFXD-DETAIL", "half detail drops secondary parts; at icon distance only the plume, one half size puff") {
