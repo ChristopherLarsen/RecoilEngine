@@ -198,6 +198,7 @@ void ScorchAsk(const FxEnv& env, const SynWeapon& w, const ExplosionIn& in) {
 	e.weaponDef = in.weaponDef;
 	e.pos = in.pos;
 	e.source = ScorchSource::Explosion;
+	e.onGroundUnit = in.onGroundUnit;
 	env.out.Raise(e);
 }
 

@@ -236,7 +236,8 @@ void OnScorch(ScorchState& s, const ScorchConfig& c, const Core::Fx::Scorch& e, 
 	const float x = e.pos.x, z = e.pos.z;
 	const float ground = Ground(world, x, z);
 	if (ground < c.min_ground) return;                                    // water and shallows
-	if (e.pos.y - ground > tier.size * c.air_share + c.air_add) return;   // an air burst
+	// an air burst; a hit on a unit standing on land (a structure) still marks, as the original does
+	if (!e.onGroundUnit && e.pos.y - ground > tier.size * c.air_share + c.air_add) return;
 	if (x < c.edge || z < c.edge || x > world.mapSizeX - c.edge || z > world.mapSizeZ - c.edge) return;
 	if (!tier.death) {     // RND-006 R3: the generic scorch; no merge, made_when decides
 		OnImpact(s, c, tier, e, step, now, out, world.hiddenSeconds);

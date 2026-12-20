@@ -46,8 +46,9 @@ struct ScorchRig {
 		state.textures = {"mainscar_1", "mainscar_2"};
 	}
 	void Hit(int def, float x, float z, int step, float y = 10.0f, ScorchSource source = ScorchSource::Explosion,
-		bool criteria = false) {
+		bool criteria = false, bool onGroundUnit = false) {
 		Scorch e;
+		e.onGroundUnit = onGroundUnit;
 		e.weaponDef = def;
 		e.pos = {x, y, z};
 		e.source = source;
@@ -719,4 +720,14 @@ KT1_CASE("DEC-TERRAIN-GROUPS-HIST", "terrain groups in first-seen order and the 
 	KT1_CHECK(Near(thresholds[9], 1600.0f));     // distinct areas 100, 400, 900, 1600: slot 9 is the last of them
 	KT1_CHECK(Near(thresholds[static_cast<size_t>(std::clamp(-3, 0, 9))], thresholds[0]));
 	KT1_CHECK(Near(thresholds[static_cast<size_t>(std::clamp(99, 0, 9))], thresholds[9]));
+}
+
+KT1_CASE("DEC-SCORCH-STRUCTURE", "a high hit on a unit standing on land marks; the same height with no ground unit is an air burst") {
+	ScorchRig rig;
+	rig.Hit(0, 2000.0f, 1000.0f, 1, 100.0f);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 0);
+	rig.Hit(0, 2000.0f, 1000.0f, 1, 100.0f, ScorchSource::Explosion, false, true);
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 1);
+	rig.Hit(0, 100.0f, 1000.0f, 1, 100.0f, ScorchSource::Explosion, false, true);     // water still drops it
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 1);
 }
