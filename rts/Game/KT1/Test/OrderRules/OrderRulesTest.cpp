@@ -6,6 +6,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/OrderRules/GuardLogic.h"
+#include "Game/KT1/Core/Orders/DefFacts.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::OrderRules;
@@ -180,8 +181,14 @@ KT1_CASE("ORDR-DEFACCEPTS", "a def's accepted set refuses only the seven kinds i
 }
 
 KT1_CASE("ORDR-FIRE", "fire states cycle, take a floored parameter and follow an engine order") {
-	KT1_CHECK(NextFireState(FireState::Hold, false, 0) == FireState::Free);
-	KT1_CHECK(NextFireState(FireState::Ground, false, 0) == FireState::Hold);
+	KT1_CHECK(NextFireState(FireState::Free, false, 0) == FireState::Hold);     // the original's cycle: return, hold, ground
+	KT1_CHECK(NextFireState(FireState::Hold, false, 0) == FireState::Ground);
+	KT1_CHECK(NextFireState(FireState::Ground, false, 0) == FireState::Free);
+	{   // a factory's build takes the factory's state; another build keeps its own default
+		const FireState hold = FireState::Hold;
+		KT1_CHECK(KT1::Core::Orders::BuiltFireState(FireState::Free, &hold) == FireState::Hold);
+		KT1_CHECK(KT1::Core::Orders::BuiltFireState(FireState::Ground, nullptr) == FireState::Ground);
+	}
 	KT1_CHECK(NextFireState(FireState::Hold, true, 2.7f) == FireState::Ground);
 	KT1_CHECK(NextFireState(FireState::Hold, true, 4) == FireState::Free);
 	KT1_CHECK(NextFireState(FireState::Hold, true, -1) == FireState::Ground);

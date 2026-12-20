@@ -106,6 +106,8 @@ float GuardScanRadiusMu(const GuardScanFacts& f);
 
 // ORD-010 v6 R1: a new unit's fire state (cannot move; then experimental tier; then command unit; then any other)
 FireState DefaultFireState(const DefFacts& def, const FireConfig& config);
+// a new unit's fire state: the factory's when a factory built it (the original's CFactoryBuildTask), else its own default
+inline FireState BuiltFireState(FireState own, const FireState* factory) { return factory != nullptr ? *factory : own; }
 
 } // namespace KT1::Core::Orders
 
