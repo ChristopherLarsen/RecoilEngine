@@ -4,6 +4,7 @@
 #include "CueState.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "Game/KT1/Core/Common/Rate.h"
 
@@ -18,6 +19,7 @@ template<typename F> void ForColumns(CueState& s, F f) {
 	f(s.fuelValue); f(s.healthValue); f(s.layer); f(s.shieldUp); f(s.shieldHitStep);
 	f(s.captor); f(s.captureProgress); f(s.captureGrew); f(s.captureState);
 	f(s.barrelOn); f(s.chargeOn); f(s.chargeProgress);
+	f(s.air); f(s.opens); f(s.stride); f(s.airMotion); f(s.opened); f(s.footDistance); f(s.footRight);
 }
 
 DenseIndex::Slot Slot(const CueState& s, int32_t id) { return s.units.SlotOf(id); }
@@ -76,6 +78,7 @@ void CueState::Init(int32_t maxUnits, int32_t weaponDefs, const CueConfig& confi
 	units.Init(maxUnits);
 	ForColumns(*this, [this](auto& column) { column.Init(units); });
 	layer.Init(units, -1);
+	airMotion.Init(units, -1);
 	shieldUp.Init(units, SHIELD_UNSEEN);
 	shieldHitStep.Init(units, NEVER);
 	captor.Init(units, NEVER);
@@ -100,6 +103,13 @@ void CueState::AddUnit(int32_t id, const CueUnitKind& kind) {
 	fuelled[i] = kind.fuelled ? 1 : 0;
 	builder[i] = kind.builder ? 1 : 0;
 	active[i] = kind.active ? 1 : 0;
+	air[i] = kind.air ? 1 : 0;
+	opens[i] = kind.opens ? 1 : 0;
+	stride[i] = kind.stride;
+	airMotion[i] = -1;
+	opened[i] = 0;
+	footDistance[i] = 0.0f;
+	footRight[i] = 0;
 }
 
 bool CueState::RemoveUnit(int32_t id) {
@@ -253,6 +263,69 @@ ChargeCue ChargeStep(CueState& state, int32_t id, float progress) {
 	if (on != 0) return ChargeCue::None;
 	on = 1;
 	return ChargeCue::Start;
+}
+
+AirCue AirStep(CueState& state, int32_t id, AirMotion motion) {
+	const DenseIndex::Slot i = Slot(state, id);
+	if (i == DenseIndex::NONE || state.air[i] == 0) return AirCue::None;
+	const int8_t before = state.airMotion[i];
+	const int8_t now = static_cast<int8_t>(motion);
+	state.airMotion[i] = now;
+	if (before < 0 || before == now) return AirCue::None;
+	switch (motion) {
+		case AirMotion::Up: return AirCue::TakeOff;
+		case AirMotion::Top: return before == static_cast<int8_t>(AirMotion::Bottom) ? AirCue::TakeOff : AirCue::None;
+		case AirMotion::Down: return AirCue::Landing;
+		case AirMotion::Bottom: return AirCue::Landed;
+	}
+	return AirCue::None;
+}
+
+OpenCue OpenStep(CueState& state, int32_t id, bool open) {
+	const DenseIndex::Slot i = Slot(state, id);
+	if (i == DenseIndex::NONE || state.opens[i] == 0) return OpenCue::None;
+	if (!Flip(state.opened, i, open)) return OpenCue::None;
+	return open ? OpenCue::Open : OpenCue::Close;
+}
+
+FootCue FootStep(CueState& state, int32_t id, float walked) {
+	const DenseIndex::Slot i = Slot(state, id);
+	if (i == DenseIndex::NONE || state.stride[i] <= 0.0f || walked <= 0.0f) return FootCue::None;
+	float& d = state.footDistance[i];
+	d += walked;
+	if (d < state.stride[i]) return FootCue::None;
+	// DESIGN: one footfall a look at most; a long look keeps only the remainder of a stride
+	d = std::fmod(d, state.stride[i]);
+	const bool right = state.footRight[i] != 0;
+	state.footRight[i] = right ? 0 : 1;
+	return right ? FootCue::Right : FootCue::Left;
+}
+
+WaterCross WaterStep(int8_t& under, bool nowUnder) {
+	const int8_t before = under;
+	under = nowUnder ? 1 : 0;
+	if (before < 0 || before == under) return WaterCross::None;
+	return nowUnder ? WaterCross::Enter : WaterCross::Exit;
+}
+
+std::string_view DeathWaterCue(const DeathFacts& f) {
+	if (f.captured || !f.overWater) return {};
+	if (f.air) return "air_water_impact";
+	if (f.hover) return "death_water";
+	return {};
+}
+
+std::string_view LaneChangeCue(uint8_t laneBit, bool on) {
+	if (laneBit == LANE_RECLAIM) return on ? "reclaim_start" : "reclaim_stop";
+	if (laneBit == LANE_CAPTURE && !on) return "capture_stop";
+	if (laneBit == LANE_BUILD && !on) return "build_stop";
+	return {};
+}
+
+std::string_view TargetCaptureCue(CaptureCue cue, float progress) {
+	if (cue == CaptureCue::Start) return "being_captured_start";
+	if (cue == CaptureCue::Stall) return progress <= 0.0f ? "being_captured_fail" : "being_captured_stop";
+	return {};
 }
 
 std::string WaterVariant(std::string_view base, bool underwater, bool optIn) {

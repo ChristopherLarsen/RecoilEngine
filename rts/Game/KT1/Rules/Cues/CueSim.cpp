@@ -25,7 +25,10 @@
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/AAirMoveType.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -66,7 +69,10 @@ public:
 	void ProjectileCreated(const CProjectile* p) override {
 		if (!p->weapon) return;
 		const WeaponDef* wd = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
-		if (wd != nullptr) sim.Shot(wd->id, static_cast<int>(p->GetOwnerID()), p->pos);
+		if (wd == nullptr) return;
+		sim.Shot(wd->id, static_cast<int>(p->GetOwnerID()), p->pos);
+		const auto it = wd->customParams.find("snd_water_cross");
+		if (it != wd->customParams.end() && (it->second == "1" || it->second == "true")) sim.Track(p->id, wd->id);
 	}
 	bool Explosion(int weaponDefID, const WeaponDef*, const CExplosionParams& params) override {
 		sim.Impact(weaponDefID, params.owner, params.pos, params.hitObject.HasStored<CUnit>());
@@ -198,6 +204,24 @@ uint8_t Capturing(const CUnit* u) {
 	return Cue::LANE_CAPTURE;
 }
 
+// a unit def opt-in or number (customParams snd_open, snd_stride)
+std::string DefText(const UnitDef* d, const char* key) {
+	if (d == nullptr) return {};
+	const auto it = d->customParams.find(key);
+	return it == d->customParams.end() ? std::string() : std::string(it->second.c_str());
+}
+
+// the original's motion event of an aircraft state; crashing keeps what it was
+Cue::AirMotion MotionOf(AAirMoveType::AircraftState s, Cue::AirMotion was) {
+	switch (s) {
+		case AAirMoveType::AIRCRAFT_LANDED: return Cue::AirMotion::Bottom;
+		case AAirMoveType::AIRCRAFT_TAKEOFF: return Cue::AirMotion::Up;
+		case AAirMoveType::AIRCRAFT_LANDING: return Cue::AirMotion::Down;
+		case AAirMoveType::AIRCRAFT_CRASHING: return was;
+		default: return Cue::AirMotion::Top;   // flying, hovering
+	}
+}
+
 constexpr float WATER_SPLASH = 8.0f;   // DESIGN: an impact this close above the sea sounds as a splash
 
 } // namespace
@@ -228,6 +252,7 @@ void CueSim::Init(const Cue::CueConfig& cfg, int maxUnits, int weaponDefs) {
 	ids.reserve(maxUnits);
 	moves.clear();
 	moves.reserve(maxUnits);
+	splashes.clear();
 }
 
 void CueSim::Save(Core::Registry::Writer& out) const {
@@ -254,6 +279,7 @@ bool CueSim::Load(Core::Registry::Reader& in) {
 	state.Init(unitLimit, weaponDefCount, config);   // nothing from before the load stays (units heard since Start included)
 	moves.clear();
 	ids.clear();
+	splashes.clear();
 	Cue::SimSave s;
 	if (!Cue::LoadAll(state, s, in, {unitLimit, params.cuesPerStep})) {
 		state.Init(unitLimit, weaponDefCount, config);
@@ -297,8 +323,10 @@ void CueSim::EndStep() {
 // a unit as the gadget's UnitCreated sorted it, from the call-in, so one made mid-step counts from then on
 void CueSim::Created(const CUnit* u) {
 	const UnitDef* d = u->unitDef;
+	const std::string open = DefText(d, "snd_open");
 	state.AddUnit(u->id, {d->speed > 0.0f && !d->IsBuildingUnit(), false, d->builder && d->buildSpeed > 0.0f,
-	                    DefBool(d, "cues", "entity_loop", true)});   // DESIGN (port 23-001): the def's entity-loop flag
+	                    DefBool(d, "cues", "entity_loop", true),   // DESIGN (port 23-001): the def's entity-loop flag
+	                    d->canfly, open == "1" || open == "true", std::strtof(DefText(d, "snd_stride").c_str(), nullptr)});
 }
 
 // a unit that left: its loop stops in the step it died, as in the gadget's UnitDestroyed
@@ -318,6 +346,18 @@ void CueSim::Forget(int unit) {
 		if (captor >= 0) Lane(captor, Cue::LANE_CAPTURE, false);
 	}
 	const bool barrel = slot != Core::DenseIndex::NONE && state.barrelOn[slot] != 0;
+	// the original's water deaths: an aircraft crashing into the sea, a hover unit killed on the water
+	if (!check && slot != Core::DenseIndex::NONE) {
+		if (const CUnit* u = unitHandler.GetUnit(unit)) {
+			Cue::DeathFacts f;
+			f.air = u->unitDef->canfly;
+			f.hover = u->moveDef != nullptr && u->moveDef->speedModClass == MoveDef::Hover;
+			f.overWater = CGround::GetHeightReal(u->pos.x, u->pos.z) < 0.0f;
+			f.captured = state.captor[slot] >= 0;
+			const std::string_view cue = Cue::DeathWaterCue(f);
+			if (!cue.empty()) Send(cue, Of(u));
+		}
+	}
 	if (state.RemoveUnit(unit)) Loop(unit, false);
 	if (barrel) {   // its tracking sound stops with it, outside the limit as a loop stop does
 		Subject s;
@@ -359,6 +399,16 @@ void CueSim::Moves(int step, const std::vector<int>* order) {   // KT1 hot
 			if (lc != Cue::LayerCue::None && !u->isDead)
 				Trigger(lc == Cue::LayerCue::Dive ? "dive" : "surface", Of(u), ClassOf(u->unitDef), {});
 		}
+		// footfalls of a walker whose def gives a stride, from the distance walked since its last look
+		if (!check && state.stride[slot] > 0.0f && !u->isDead) {
+			const float walked = u->speed.w * static_cast<float>(order != nullptr || movesFromPass ? 1 : params.moveCheckSteps);
+			const Cue::FootCue fc = Cue::FootStep(state, id, walked);
+			if (fc != Cue::FootCue::None) {
+				Subject s = Of(u);
+				s.variant = fc == Cue::FootCue::Left ? "left" : "right";
+				Send("footfall", s);
+			}
+		}
 		// with the unit pass's move step, what it decided after the last move types (the events the gadget read); else the speed now
 		const bool moving = movesFromPass ? u->supcomState->supcomPassMoving : u->speed.w > params.movingSpeed;
 		if (!Cue::MoveChanged(state, id, moving)) continue;
@@ -376,6 +426,10 @@ void CueSim::FlushMoves(const std::vector<int>* order) {   // KT1 hot
 	}
 	moves.clear();
 	Barrels();
+	if (!check) {
+		Airs();
+		Splashes();
+	}
 	if (loopsDue) Loops();             // after the other gadgets' GameFrame, as the gadget read them
 	loopsDue = false;
 }
@@ -423,6 +477,23 @@ void CueSim::Barrels() {   // KT1 hot
 	for (const int id : ids) {
 		const CUnit* u = unitHandler.GetUnit(id);
 		if (u == nullptr || u->isDead) continue;
+		const auto slot = state.units.SlotOf(id);
+		if (!check && slot != Core::DenseIndex::NONE && state.opens[slot] != 0) {
+			// the original's unpack: the unit opens when a weapon takes a target, each weapon that opts in unpacks
+			bool any = false;
+			for (const CWeapon* w : u->weapons) any = any || (w != nullptr && Tracking(w));
+			const Cue::OpenCue oc = Cue::OpenStep(state, id, any);
+			if (oc != Cue::OpenCue::None) {
+				Send(oc == Cue::OpenCue::Open ? "unit_open" : "unit_close", Of(u));
+				for (const CWeapon* w : u->weapons) {
+					if (oc != Cue::OpenCue::Open || w == nullptr || w->weaponDef == nullptr || !Tracking(w)) continue;
+					if (!CustomOn(w->weaponDef, "snd_unpack")) continue;
+					Subject s = Of(u);
+					s.weapon = w->weaponDef->id;
+					Send("weapon_unpack", s);
+				}
+			}
+		}
 		int weapon = -1;
 		bool tracking = false;
 		for (const CWeapon* w : u->weapons) {
@@ -440,6 +511,49 @@ void CueSim::Barrels() {   // KT1 hot
 		// both outside the limit: the state has already flipped, so a cut stop would leave the loop running in the manager, as Loop does
 		Emit(cue == Cue::BarrelCue::Start ? "barrel_start" : "barrel_stop", s);
 	}
+}
+
+void CueSim::Airs() {   // KT1 hot
+	const auto live = state.units.AscendingIds();
+	ids.assign(live.begin(), live.end());
+	for (const int id : ids) {
+		const auto slot = state.units.SlotOf(id);
+		if (slot == Core::DenseIndex::NONE || state.air[slot] == 0) continue;
+		const CUnit* u = unitHandler.GetUnit(id);
+		if (u == nullptr || u->isDead) continue;
+		const auto* am = dynamic_cast<const AAirMoveType*>(u->moveType);
+		if (am == nullptr) continue;
+		const int8_t seen = state.airMotion[slot];
+		const auto was = seen < 0 ? Cue::AirMotion::Top : static_cast<Cue::AirMotion>(seen);
+		const Cue::AirCue ac = Cue::AirStep(state, id, MotionOf(am->aircraftState, was));
+		if (ac == Cue::AirCue::None) continue;
+		Send(ac == Cue::AirCue::TakeOff ? "air_takeoff" : ac == Cue::AirCue::Landing ? "air_landing" : "air_landed", Of(u));
+	}
+}
+
+void CueSim::Track(int projectile, int weaponDef) {
+	if (check || projectile < 0) return;
+	splashes.push_back({projectile, weaponDef, -1});
+}
+
+void CueSim::Splashes() {   // KT1 hot
+	size_t keep = 0;
+	for (Splash& sp : splashes) {
+		const CProjectile* p = projectileHandler.GetProjectileBySyncedID(sp.projectile);
+		if (p == nullptr) continue;   // gone: forgotten
+		const bool under = p->pos.y < 0.0f && CGround::GetHeightReal(p->pos.x, p->pos.z) < 0.0f;
+		const Cue::WaterCross wc = Cue::WaterStep(sp.under, under);
+		if (wc != Cue::WaterCross::None) {
+			Subject s;
+			s.unit = static_cast<int>(p->GetOwnerID());
+			if (const CUnit* owner = s.unit >= 0 ? unitHandler.GetUnit(s.unit) : nullptr) s.team = owner->team;
+			s.weapon = sp.weapon;
+			s.pos = p->pos;
+			Send(wc == Cue::WaterCross::Enter ? "projectile_water_enter" : "projectile_water_exit", s);
+		}
+		splashes[keep++] = sp;
+	}
+	splashes.resize(keep);
 }
 
 void CueSim::Spend() {
@@ -599,8 +713,9 @@ void CueSim::LoopKind(int unit, uint8_t kind, bool on) {
 bool CueSim::ApplyLane(const CUnit* unit, uint8_t laneBit, bool on) {
 	if (unit == nullptr || !Cue::LaneStep(state, unit->id, laneBit, on)) return false;
 	// DESIGN (port 23-001): the gain and loss one-shots of the work lanes, at the bit's own change
-	if (laneBit == Cue::LANE_RECLAIM) Send(on ? "reclaim_start" : "reclaim_stop", Of(unit));
-	else if (laneBit == Cue::LANE_CAPTURE && !on) Send("capture_stop", Of(unit));
+	const std::string_view cue = Cue::LaneChangeCue(laneBit, on);
+	// build_stop is the original's construct stop, new beside the gadget: not in its check answers
+	if (!cue.empty() && !(check && laneBit == Cue::LANE_BUILD)) Send(cue, Of(unit));
 	return true;
 }
 
