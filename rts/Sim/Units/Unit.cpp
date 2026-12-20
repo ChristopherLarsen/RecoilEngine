@@ -3075,6 +3075,7 @@ CR_REG_METADATA(CUnit, (
 	CR_MEMBER(restTime),
 
 	CR_MEMBER(reloadSpeed),
+	CR_MEMBER(kt1WeaponEnergy),
 	CR_MEMBER(maxRange),
 	CR_MEMBER(lastMuzzleFlameSize),
 

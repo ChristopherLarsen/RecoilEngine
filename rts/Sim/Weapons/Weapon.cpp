@@ -536,8 +536,12 @@ void CWeapon::UpdateFire()
 	if (!TryTarget(currentTargetPos, currentTarget, true))
 		return;
 
+	// KT1 hook: ECO-014 adjacency takes a share off each shot's energy
+	SResourcePack shotCost = weaponDef->cost;
+	shotCost.energy *= owner->kt1WeaponEnergy;
+
 	// pre-check if we got enough resources (so CobBlockShot gets only called when really possible to shoot)
-	if (!weaponDef->stockpile && !owner->HaveResources(weaponDef->cost))
+	if (!weaponDef->stockpile && !owner->HaveResources(shotCost))
 		return;
 
 	if (CobBlockShot())
@@ -546,14 +550,14 @@ void CWeapon::UpdateFire()
 	if (!weaponDef->stockpile) {
 		// use resource for shoot
 		CTeam* ownerTeam = teamHandler.Team(owner->team);
-		if (!owner->UseResources(weaponDef->cost)) {
+		if (!owner->UseResources(shotCost)) {
 			// not enough resource, update pull (needs factor cause called each ::Update() and not at reloadtime!)
 			const int minPeriod = std::max(1, int(reloadTime / owner->reloadSpeed));
 			const float averageFactor = 1.0f / minPeriod;
-			ownerTeam->resPull += weaponDef->cost * averageFactor;
+			ownerTeam->resPull += shotCost * averageFactor;
 			return;
 		}
-		ownerTeam->resPull += weaponDef->cost;
+		ownerTeam->resPull += shotCost;
 	} else {
 		const int oldCount = numStockpiled;
 		numStockpiled--;

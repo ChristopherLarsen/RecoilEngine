@@ -404,6 +404,7 @@ public:
 	unsigned int restTime = 0;
 
 	float reloadSpeed = 1.0f;
+	float kt1WeaponEnergy = 1.0f;   // KT1 ECO-014: times each weapon's energy per shot (adjacency)
 	float maxRange = 0.0f;
 
 	// used to determine muzzle flare size
