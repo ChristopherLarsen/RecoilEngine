@@ -767,6 +767,7 @@ void CSMFReadMap::SunChanged()
 void CSMFReadMap::ReloadTextures()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	ConfigureTexAnisotropyLevels();   // KT1: a changed SMFTexAniso applies on reload (options texture row, live)
 	const auto ReloadTextureFunc = [](const std::string& texName, MapTexture& mt, float aniso = 0.0f, float lodBias = 0.0f, bool mipmaps = false) {
 		/// perhaps *mt.GetIDPtr() == 0 should not be reloaded
 

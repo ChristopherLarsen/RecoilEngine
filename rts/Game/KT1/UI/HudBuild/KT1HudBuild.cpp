@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
+#include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/KT1/Core/Registry/Switch.h"
 #include "KT1HudBuild.h"
 
@@ -122,7 +123,7 @@ void HudBuild::PortLeavesTest(float dt) {
 	if (PlOn("17-015")) {   // option buildstrategic swaps a build cell's portrait for the larger strategic icon, and back
 		const auto team = HudUnits::OfTeam(HudMatch::MyTeam());
 		const auto* def = team.empty() ? nullptr : U::Of(L, team.front());
-		const bool before = ProfileIs("buildstrategic", true);
+		const auto before = Profile("buildstrategic");
 		SetProfile("buildstrategic", true);
 		const std::string on = Image(def, 64, true);
 		SetProfile("buildstrategic", false);
@@ -459,11 +460,14 @@ void HudBuild::Pager() {
 // a build option's render (unitpics/), else its icon
 std::string HudBuild::Image(const Def* def, int px, bool option) {
 	if (def == nullptr) return {};
-	// 17-015 (UI-208): option buildstrategic shows the strategic icon, larger, in place of the portrait
-	if (option && ProfileIs("buildstrategic", true)) {
+	// 17-015 (UI-208): option buildstrategic shows the strategic icon, larger, in place of the portrait;
+	// PARITY: level 2 adds the tech marker
+	const int strategic = option ? Core::Front::StrategicLevel(ProfileChoice("buildstrategic")) : 0;
+	if (strategic > 0) {
 		constexpr float BIG = 1.5f;   // DESIGN: the strategic icon's size against a lexicon cell's
 		const auto big = HudIcons::Lexicon(def->id, static_cast<int>(px * BIG));
-		if (!big.empty()) return "<div class=\"bicon strat\">" + big + "</div>";
+		const auto tech = strategic > 1 ? "<span class=\"btech\">T" + std::to_string(B::MenuTier(*def) + 1) + "</span>" : std::string();
+		if (!big.empty()) return "<div class=\"bicon strat\">" + big + tech + "</div>";
 	}
 	if (option) {
 		const std::string path = "unitpics/" + def->name + ".png";

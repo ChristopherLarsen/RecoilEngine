@@ -4,6 +4,7 @@
 
 #include "InputPanel.h"
 
+#include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Input/Cursor.h"
@@ -471,9 +472,11 @@ private:
 		return I::AssistUpgrade(Core::HudBuild::MenuTier(*d), *most, U::Rule(target, bonus).value_or(0) > 0,
 			U::Rule(target, "eco_upgrade_state").value_or(0) > 0);
 	}
-	// port 17-037, off as in the original: with ctrl held, assisting an engineer of mine copies its queue instead
+	// port 17-037, off as in the original: with ctrl held, assisting an engineer of mine copies its queue instead;
+	// PARITY: the third state also adds the assisted engineer to the selection
 	bool CopyAssist(int target, unsigned char options) const {
-		if (!ProfileIs("assistcopy", true) || !U::Keys().ctrl || U::Seen(target).team != M::MyTeam()) return false;
+		const auto copy = Core::Front::CopyChoice(ProfileChoice("assistcopy"));
+		if (copy == Core::Front::CopyQueue::Off || !U::Keys().ctrl || U::Seen(target).team != M::MyTeam()) return false;
 		const auto engineer = [this](int u) {
 			const auto* d = U::Of(L, u);
 			return d != nullptr && I::KindOf(*d, {Input::CanAssist(d->id)}).engineer;
@@ -486,13 +489,16 @@ private:
 		if (!others.empty()) Input::Give(L, others, Input::GUARD, {static_cast<float>(target)}, options);
 		for (const auto& g: I::CopyPlan(queue, units, false, (options & Input::SHIFT) != 0))
 			for (const auto& o: g.orders) Input::Give(L, {g.unit}, o.order.id, o.order.params, o.Options());
+		if (copy == Core::Front::CopyQueue::EngineersAddToSelection) U::Select(L, {target}, true);
 		return true;
 	}
-	// port 17-038, off as in the original: assisting a paused structure of mine lets it work again
+	// port 17-038, off as in the original: assisting a paused structure of mine lets it work again;
+	// PARITY: the middle state unpauses only upgradeable extractors and radars
 	void Unpause(int target, bool startingUpgrade) const {
-		const bool enabled = ProfileIs("assistunpause", true);
-		if (!enabled && !startingUpgrade) return;
 		const auto seen = U::Seen(target);
+		const bool enabled = Core::Front::UnpauseAllowed(Core::Front::UnpauseChoice(ProfileChoice("assistunpause")),
+			Input::GrowsAs(seen.def) != Input::Grows::No);
+		if (!enabled && !startingUpgrade) return;
 		const auto* d = U::Find(seen.def);
 		if (d == nullptr || seen.team != M::MyTeam()) return;
 		const auto queue = d->factory ? U::FactoryOrders(L, target, 1) : U::Orders(L, target, 1);

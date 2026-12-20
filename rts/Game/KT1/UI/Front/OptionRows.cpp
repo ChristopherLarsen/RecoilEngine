@@ -3,6 +3,7 @@
 #include "OptionRows.h"
 
 #include "FrontVideo.h"
+#include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/GameVersion.h"
 #include "Game/KT1/Host/HudKit.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -18,7 +19,7 @@ constexpr Named SCALES[] = {{0.0f, "options.scale.off"}, {0.5f, "options.scale.l
 constexpr Named SHADOWS[] = {{0.0f, "options.shadows.off"}, {1.0f, "options.shadows.medium"}, {2.0f, "options.shadows.high"}};   // DESIGN: the scale's steps
 constexpr Named SHOTS[] = {{0.0f, "options.shots.none"}, {1.0f, "options.shots.short"}, {2.0f, "options.shots.full"}};   // DESIGN: the levels
 constexpr Named GROUND_SHADE[] = {{0.0f, "options.scale.off"}, {1.0f, "options.scale.low"}, {2.0f, "options.groundshade.full"}};   // DESIGN: the levels
-constexpr Named LOD[] = {{30.0f, "options.scale.low"}, {60.0f, "options.scale.medium"}, {120.0f, "options.scale.high"}};   // DESIGN: KT1 lint: allow frame-literal the engine's GroundDetail, not a frame count
+constexpr Named LOD[] = {{30.0f, "options.scale.low"}, {60.0f, "options.scale.medium"}, {120.0f, "options.scale.high"}, {200.0f, "options.scale.extreme"}};   // PARITY: four steps; DESIGN: the engine's GroundDetail values, 200 its top. KT1 lint: allow frame-literal not a frame count
 constexpr Named TEXTURES[] = {{1.0f, "options.scale.low"}, {4.0f, "options.scale.medium"}, {16.0f, "options.scale.high"}};   // DESIGN: anisotropy, RND-002 v3 R9
 constexpr Named WATER[] = {{0.0f, "options.scale.low"}, {1.0f, "options.scale.medium"}, {4.0f, "options.scale.high"}};   // DESIGN: RND-002 v3 R10: the engine's Water
 constexpr Named ZOOM_SWITCH[] = {{100.0f, "options.zoomswitch.normal"}, {50.0f, "options.zoomswitch.half"}, {25.0f, "options.zoomswitch.quarter"}};   // DESIGN: RND-004 v1: percent
@@ -161,6 +162,17 @@ void EngineRows(std::vector<OptionRow>& rows) {
 	shadows.get = [] { return Value(ShadowLevel(Video::Int("Shadows", 1), Video::Int("ShadowMapSize", SHADOW_SIZE[1]))); };
 	shadows.set = [](const Value& v) { Video::Presets().SetShadows(v.Int(0)); };
 	rows.push_back(std::move(shadows));
+	std::vector<Value> resolutions;   // PARITY: shadow resolution 512 to 2048 by 256, live
+	for (const int s: F::ShadowResolutions()) resolutions.emplace_back(s);
+	auto res = Row("v_shadowres", "options.video.shadowres", std::move(resolutions), Value(F::SHADOW_RES_DEFAULT));
+	if (res.label == "options.video.shadowres") res.label = "Shadow resolution";
+	res.show = [](const Value& v) { return v.Text(); };
+	res.get = [] { return Value(Video::Int("ShadowMapSize", F::SHADOW_RES_DEFAULT)); };
+	res.set = [](const Value& v) {
+		Video::SetInt("ShadowMapSize", v.Int(F::SHADOW_RES_DEFAULT));
+		if (Video::Int("Shadows", 1) > 0) Video::Command("shadows 1 " + v.Text());
+	};
+	rows.push_back(std::move(res));
 	auto aa = Engine("v_aa", "options.video.aa", {Value(0), Value(2), Value(4), Value(8)}, 0, "MSAALevel", nullptr);   // DESIGN: samples
 	aa.show = [](const Value& v) { return v.n == 0.0f ? T("options.off") : T("options.times", One(v.Text())); };
 	aa.restart = true;
@@ -191,7 +203,12 @@ void ScaleRows(Host& host, std::vector<OptionRow>& rows) {
 // RND-002 v3 R8 to R10 and v4 R8, RND-004 v1
 void QualityRows(Host& host, std::vector<OptionRow>& rows) {
 	auto lod = Engine("v_lod", "options.video.lod", Steps(LOD), LOD_DEFAULT, "GroundDetail", "grounddetail");
-	lod.show = [](const Value& v) { return T(v.n <= LOD[0].value ? LOD[0].text : v.n >= LOD[2].value ? LOD[2].text : LOD[1].text); };   // DESIGN: the three steps
+	lod.show = [](const Value& v) {   // the nearest step at or below
+		const char* text = LOD[0].text;
+		for (const auto& n: LOD) if (v.n >= n.value) text = n.text;
+		const auto shown = T(text);
+		return shown == "options.scale.extreme" ? std::string("Extreme") : shown;
+	};
 	rows.push_back(std::move(lod));
 	auto texture = Row("v_texture", "options.video.texture", Steps(TEXTURES), Value(ANISOTROPY));
 	texture.show = [](const Value& v) { return T(v.n <= TEXTURES[0].value ? TEXTURES[0].text : v.n >= TEXTURES[2].value ? TEXTURES[2].text : TEXTURES[1].text); };   // DESIGN: the three steps
@@ -199,8 +216,8 @@ void QualityRows(Host& host, std::vector<OptionRow>& rows) {
 	texture.set = [](const Value& v) {
 		HudMatch::SetConfig("SMFTexAniso", v.Text());
 		HudMatch::SetConfig("SSMFTexAniso", v.Text());
+		Video::Command("reloadtextures smf");   // PARITY: applies at once; the map's textures take the new filtering
 	};
-	texture.restart = true;
 	rows.push_back(std::move(texture));
 	auto water = Engine("v_water", "options.video.water", Steps(WATER), WATER_DEFAULT, "Water", "water");
 	water.show = Names(WATER, 2);

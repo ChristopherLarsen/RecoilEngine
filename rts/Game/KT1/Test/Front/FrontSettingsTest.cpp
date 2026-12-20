@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/Front/Boxes.h"
 #include "Game/KT1/Core/Front/Demo.h"
 #include "Game/KT1/Core/Front/Displays.h"
+#include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/KT1/Core/Front/Presets.h"
 #include "Game/KT1/Core/Front/Saves.h"
 #include "Game/KT1/Core/Front/SaveRequest.h"
@@ -328,4 +329,30 @@ KT1_CASE("FRONT-BOXES", "the launch screen: stages, progress, cards") {
 	KT1_CHECK(few.w == 420.0f && few.h == 32.0f && few.more == 0 && few.Y(1) == 798.0f && many.h >= B::Cards::H_MIN && many.shown + many.more == 16);
 	KT1_CHECK(B::UiScale("[\"uiscale\"] = 125,") == 1.25f && B::UiScale("uiscale=300") == 2.0f && B::UiScale("") == 1.0f && B::Chars("a\xc3\xa9").size() == 2);
 	KT1_CHECK(B::Hex("#ff000080", {}).r == 1.0f && B::Hex("#ff0000", {}).a == 1.0f && B::Hex("x", {0.5f}).r == 0.5f);
+}
+
+KT1_CASE("OPTIONS-CHOICE-STATES", "the multi-state option rows read as the original's states, older on/off values included") {
+	KT1_CHECK(UnpauseChoice("On") == Unpause::On && UnpauseChoice("true") == Unpause::On);
+	KT1_CHECK(UnpauseChoice("ExtractorsAndRadars") == Unpause::ExtractorsAndRadars);
+	KT1_CHECK(UnpauseChoice("Off") == Unpause::Off && UnpauseChoice("false") == Unpause::Off && UnpauseChoice("") == Unpause::Off);
+	KT1_CHECK(UnpauseAllowed(Unpause::On, false) && UnpauseAllowed(Unpause::ExtractorsAndRadars, true));
+	KT1_CHECK(!UnpauseAllowed(Unpause::ExtractorsAndRadars, false) && !UnpauseAllowed(Unpause::Off, true));
+	KT1_CHECK(CopyChoice("OnlyEngineers") == CopyQueue::Engineers && CopyChoice("true") == CopyQueue::Engineers);
+	KT1_CHECK(CopyChoice("OnlyEngineersAddToSelection") == CopyQueue::EngineersAddToSelection);
+	KT1_CHECK(CopyChoice("Off") == CopyQueue::Off && CopyChoice("false") == CopyQueue::Off);
+	KT1_CHECK(StrategicLevel("0") == 0 && StrategicLevel("false") == 0 && StrategicLevel("1") == 1 && StrategicLevel("true") == 1 && StrategicLevel("2") == 2);
+}
+
+KT1_CASE("OPTIONS-PLAYER-NAMES", "allies only shows an enemy as Player n; on shows every name") {
+	KT1_CHECK(PlayerName("on", "Ann", true, 3) == std::optional<std::string>("Ann"));
+	KT1_CHECK(PlayerName("true", "Ann", true, 3) == std::optional<std::string>("Ann"));
+	KT1_CHECK(PlayerName("allies-only", "Ann", false, 3) == std::optional<std::string>("Ann"));
+	KT1_CHECK(PlayerName("allies-only", "Bob", true, 3) == std::optional<std::string>("Player 3"));
+	KT1_CHECK(!PlayerName("false", "Ann", false, 1).has_value());
+}
+
+KT1_CASE("OPTIONS-STEPS", "the volume sliders step by 1 and shadow resolution runs 512 to 2048 by 256") {
+	KT1_CHECK(VOLUME_FULL == 100 && VOLUME_STEP == 1);
+	const auto res = ShadowResolutions();
+	KT1_CHECK(res.size() == 7 && res.front() == 512 && res.back() == 2048 && res[2] == SHADOW_RES_DEFAULT);
 }
