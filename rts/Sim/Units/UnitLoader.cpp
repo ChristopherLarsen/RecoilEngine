@@ -389,7 +389,7 @@ void LevelSite(const CUnit& unit)
 		[heights](int x, int z) { return heights[z * mapDims.mapxp1 + x]; },
 		[](int x, int z, float h) { readMap->SetHeight(z * mapDims.mapxp1 + x, h); });
 	if (changed)
-		mapDamage->RecalcArea(site.x0, site.x1, site.z0, site.z1);
+		IMapDamage::RecalcTerrain(site.x0, site.x1, site.z0, site.z1);
 	// The requested build elevation came from the old surface. Seat the structure before its first draw.
 	if (unit.moveType != nullptr)
 		unit.moveType->SlowUpdate();
@@ -402,8 +402,6 @@ void CUnitLoader::FlattenGround(const CUnit* unit)
 	const UnitDef* unitDef = unit->unitDef;
 	// const MoveDef* moveDef = unit->moveDef;
 
-	if (mapDamage->Disabled())
-		return;
 	if (!unitDef->levelGround)
 		return;
 	if (unitDef->IsAirUnit())
@@ -413,8 +411,11 @@ void CUnitLoader::FlattenGround(const CUnit* unit)
 	if (unit->FloatOnWater() && unit->IsInWater())
 		return;
 
+	// PARITY:FLATTEN-3: the original levels a structure's skirt on every map; notDeformable only stops craters
 	if (SupComBuildSnap::Fine(unitDef))
 		return LevelSite(*unit);
+	if (mapDamage->Disabled())
+		return;
 
 	// if we are float-capable, only flatten
 	// if the terrain here is above sea level
