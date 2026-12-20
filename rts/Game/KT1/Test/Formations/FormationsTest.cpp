@@ -1036,6 +1036,14 @@ KT1_CASE("FRM-LANE-ATTACK", "03-036: a capped member that attacks leaves its lan
 	KT1_CHECK(!SameFormationLayer(1, 1, true, false) && SameFormationLayer(1, 1, false, false));
 }
 
+KT1_CASE("FRM-LANE-LEAD", "FRM-A2: a follower leaves for its target only once the lead has one; the lead leaves on its own") {
+	KT1_CHECK(AttackLeavesLane(true, true, true, false));     // the lead: its own target is enough
+	KT1_CHECK(!AttackLeavesLane(true, false, true, false));   // follower, lead has no target: stays in rank
+	KT1_CHECK(AttackLeavesLane(true, false, true, true));     // lead has one: the follower leaves
+	KT1_CHECK(AttackLeavesLane(true, false, false, false));   // lead gone: no wait
+	KT1_CHECK(!AttackLeavesLane(false, false, true, true));   // no target of its own: nothing to leave for
+}
+
 KT1_CASE("FRM-LANE-RESUME", "03-036/041: all travellers can leave and resume, an uncapped click stays uncapped") {
 	HoldRecord m;
 	m.x = 100;
@@ -1122,4 +1130,21 @@ KT1_CASE("FRM-CAT-AA-SHIELD", "03-049: anti-air from the weapons (every one air-
 	a.antiAir = true;
 	KT1_CHECK(CategoryOf(s) == Category::Shield && CategoryOf(a) == Category::AntiAir);
 	KT1_CHECK(CategoryOf(Unit(3, Role::Front, 3)) == Category::Front);
+}
+
+KT1_CASE("FRM-DS49-MERGED-GROUND-PACE", "DS-000049: merged ground and air layers both pace to the merged slowest (the original's one mSpeed)") {
+	// Two ground at 4, one air at 2; merged, so 2 is held on every member. paceFactor 0.85 takes the law branch.
+	SpeedValues speed;
+	speed.paceFactor = Num(0.85);
+	HoldRecord held;
+	held.slowest = 2;
+	const Num groundBase = LayerPaceBase(4, held.slowest);
+	KT1_CHECK_EQ(groundBase, Num(2));
+	KT1_CHECK_EQ(LayerPaceBase(2, held.slowest), Num(2));
+	// at the reference lag both layers want 0.84 x 2, not 0.84 x 4 for the ground
+	KT1_CHECK_EQ(TravelWant(10, 10, groundBase, 4, false, held, speed), LawWant(10, 10, 2, 4, false));
+	KT1_CHECK_EQ(TravelWant(10, 10, LayerPaceBase(2, held.slowest), 2, true, held, speed), LawWant(10, 10, 2, 2, true));
+	// controls: nothing held keeps the member's own speed; a held value above it changes nothing
+	KT1_CHECK_EQ(LayerPaceBase(4, 0), Num(4));
+	KT1_CHECK_EQ(LayerPaceBase(2, 4), Num(2));
 }

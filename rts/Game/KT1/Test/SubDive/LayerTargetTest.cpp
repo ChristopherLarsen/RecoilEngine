@@ -18,6 +18,13 @@ KT1_CASE("SUBDIVE-LAYER-CAT", "a submarine carries surface on the Water layer an
 	KT1_CHECK(SubLayerCategory(SURF | UNDER, SURF, UNDER, false) == SURF);
 }
 
+KT1_CASE("SUBDIVE-SEABED-CAP", "a weapon with the seabed cap cannot fire while its owner is on the seabed; others are unaffected") {
+	KT1_CHECK(SeabedFireBlocked(true, true));
+	KT1_CHECK(!SeabedFireBlocked(true, false));   // on land or in shallows: fires
+	KT1_CHECK(!SeabedFireBlocked(false, true));   // the torpedo has no cap
+	KT1_CHECK(!SeabedFireBlocked(false, false));
+}
+
 KT1_CASE("SUBDIVE-LAYER-ATTACK", "a surface gun attacks a surfaced sub; the attack ends once it dives; a torpedo keeps it") {
 	const unsigned int up = SubLayerCategory(UNDER | MOBILE, SURF, UNDER, false);
 	const unsigned int down = SubLayerCategory(UNDER | MOBILE, SURF, UNDER, true);

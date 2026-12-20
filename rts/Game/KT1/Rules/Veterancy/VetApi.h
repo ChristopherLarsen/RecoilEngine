@@ -18,6 +18,7 @@ bool Xp(int32_t unit, float& xp);                   // false: none set
 void Carry(int32_t unit, bool hasXp, float xp, int32_t level);   // a captured unit's go on to the new one
 void SetBase(int32_t unit, float health);           // the health at level 0
 // REQ ORD-014 R5: before a falling transport's cargo goes
+void PayKill(int32_t victim, int32_t team, int32_t attacker, float mass);   // DS-000021
 void CreditCargo(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam);
 
 namespace Detail {
@@ -26,6 +27,7 @@ struct Answers {
 	virtual bool Live() const = 0;
 	virtual int32_t LevelOf(int32_t unit) const = 0;
 	virtual void CreditUnit(int32_t unit, float mass) = 0;
+	virtual void PayKillOf(int32_t victim, int32_t team, int32_t attacker, float mass) = 0;
 	virtual void CreditCargoOf(int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam) = 0;
 	virtual bool XpOf(int32_t unit, float& xp) const = 0;
 	virtual void CarryUnit(int32_t unit, bool hasXp, float xp, int32_t level) = 0;

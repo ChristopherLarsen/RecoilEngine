@@ -24,7 +24,8 @@ bool Has(uint16_t flags, uint16_t bit) { return (flags & bit) != 0; }
 void Set(uint16_t& flags, uint16_t bit, bool on) { flags = static_cast<uint16_t>(on ? flags | bit : flags & ~bit); }
 
 bool HasLayers(const ShotRecipe& r) {
-	return !r.muzzle.empty() || !r.land.empty() || !r.unit_hit.empty() || !r.fragments.empty();
+	return !r.muzzle.empty() || !r.land.empty() || !r.unit_hit.empty() || !r.fragments.empty()
+		|| !r.water.empty() || !r.underwater.empty();
 }
 
 // the recipe of a shot's weapon; NO_KEY: not followed
@@ -496,6 +497,7 @@ void RebuildPrims(FollowerState& s, const FollowerConfig& config, float stepFrac
 		if (!Parts::CanDrawPrim(prim)) continue;
 		const PrimSample& sample = t.prim[slot];
 		if (sample.step < 0 || sample.band > Plan::BAND_FAR) continue;
+		if (prim.cutoff > 0.0f && t.depth[slot] > prim.cutoff) continue;   // its own cut-off, scaled by the detail option
 		const float speed = Parts::Length(sample.displacement);
 		if (speed <= MOVING) continue;
 		Vec3 dir = Parts::Mul(sample.displacement, 1.0f / speed);   // fallback: the instant displacement dir

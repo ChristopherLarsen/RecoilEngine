@@ -28,6 +28,24 @@ inline float HomingSlackSq(float elmosPerMu) { return HOMING_SLACK_MU2 * elmosPe
 // under this move the original tests a sphere at the start point instead of sweeping the segment
 inline bool ShortMove(float movedElmos) { return movedElmos < SHORT_MOVE_ELMOS; }
 
+// DS-000010: the entity segment of one tick (the original's Projectile::CheckCollision): the move
+// a -> a + d stretched SEGMENT_EXTEND_FRAC at both ends; under ShortMove a segment through the
+// SHORT_SPHERE_ELMOS sphere at a (along d, or up when d is zero) stands in for the sphere test
+inline void EntitySegment(V3 a, V3 d, V3& out0, V3& out1) {
+	const float len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+	if (ShortMove(len)) {
+		V3 u{0.0f, 1.0f, 0.0f};
+		if (len > 0.0f) u = V3{d.x / len, d.y / len, d.z / len};
+		const float r = SHORT_SPHERE_ELMOS;
+		out0 = V3{a.x - u.x * r, a.y - u.y * r, a.z - u.z * r};
+		out1 = V3{a.x + u.x * r, a.y + u.y * r, a.z + u.z * r};
+		return;
+	}
+	const float f = SEGMENT_EXTEND_FRAC;
+	out0 = V3{a.x - d.x * f, a.y - d.y * f, a.z - d.z * f};
+	out1 = V3{a.x + d.x * (1.0f + f), a.y + d.y * (1.0f + f), a.z + d.z * (1.0f + f)};
+}
+
 // the squared distance from c to the segment a -> a + dir * (len along unit dir; dir need not be unit),
 // with fracOut the closest point's fraction along it, clamped to [0, 1] (a NaN fraction stands for 1,
 // the original's impact fraction); elmos^2

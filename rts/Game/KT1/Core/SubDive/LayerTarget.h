@@ -17,4 +17,10 @@ constexpr bool LayerAllows(unsigned int targetCat, unsigned int onlyCat, bool wa
 	return waterWeapon || ownerUnder || !targetUnder;
 }
 
+// shooter-layer cap (original: FireTargetLayerCapsTable): a weapon flagged no-fire-on-seabed cannot attack while its owner is on
+// the Seabed layer (the amphibious tanks' guns; only the torpedo fires from there).
+constexpr bool SeabedFireBlocked(bool noFireOnSeabed, bool ownerOnSeabed) {
+	return noFireOnSeabed && ownerOnSeabed;
+}
+
 } // namespace KT1::Core::SubDive

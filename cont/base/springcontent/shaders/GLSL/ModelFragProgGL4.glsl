@@ -133,7 +133,10 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 	if (kt1Faction == 1) kt1TcK = 0.6;
 	else if (kt1Faction == 3) { kt1TcW = clamp(t1.a * 2.5, 0.0, 1.0); kt1TcK = t1.a * 0.4; }
 	else if (kt1Faction == 4) kt1TcK = clamp(dot(N, V), 0.0, 1.0);
-	vec3 albedo = mix(t1.rgb, teamCol.rgb * kt1TcK, kt1TcW);
+	// KT1 hook: build-teamcolor-fade (TeamColorFade.h): PARITY no team colour until 90% built, then a 10% ramp
+	float kt1TeamFade = kt1Build.x > 0.0 ? clamp(((1.0 - min(kt1Build.x, 1.0)) - 0.9) * 10.0, 0.0, 1.0) : 1.0;
+	vec3 albedo = mix(t1.rgb, teamCol.rgb * kt1TcK, kt1TcW * kt1TeamFade);
+
 
 	float ndl = max(dot(N, L), 0.0);
 	// Match the model pass for coloured shadows as well as the depth comparison.
@@ -155,12 +158,16 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 	float reflectAmount = (1.0 - roughness) * (0.1 + 0.9 * metal) + fres * 0.15 * (1.0 - roughness);
 	color = mix(color, env * specTint * 2.0 + color * 0.3, clamp(reflectAmount, 0.0, 1.0) * kt1ArtEnv);
 
-	color = mix(color, albedo * kt1ArtEmissive, clamp(emissive, 0.0, 1.0));
+	// KT1 hook: unit-emissive-add (UnitEmissive.h): PARITY emissive light is added, not mixed over the lit colour
+	color += albedo * kt1ArtEmissive * clamp(emissive, 0.0, 1.0);
 
 	return mix(fogColor.rgb, color, fogFactor);
 }
 #endif
 // KT1 hook: D06b end
+
+// KT1 hook: TCB-05: an opaque model's frame alpha is its glow (BloomGlow::ModelGlow); the opaque pass does not blend
+float kt1Glow(float emissive) { return clamp(emissive, 0.0, 0.99) + 0.01; }
 
 #define NORM2SNORM(value) (value * 2.0 - 1.0)
 #define SNORM2NORM(value) (value * 0.5 + 0.5)
@@ -201,6 +208,7 @@ void main(void)
 #if (DEFERRED_MODE == 0)
 	if (kt1Art) { // KT1 hook: D06b
 		fragColor = vec4(kt1ArtColor(texColor1, texColor2), 1.0) * colorMult;
+		fragColor.a = kt1Glow(texColor2.r); // KT1 hook: TCB-05 glow mask (BloomGlow.h)
 		if (constructing) fragColor.rgb = constructionSurface(fragColor.rgb, grain);
 		fragColor.rgb *= kt1Tint;
 		return;
@@ -254,5 +262,6 @@ void main(void)
 		fragColor.a   = alpha;
 		fragColor *= colorMult;
 		fragColor.rgb *= kt1Tint; // KT1 hook: model tint: the final colour (after fog), as a multiply pass over the drawn model gives
+		if (shadingMode == 0 && teamCol.a > 0.999 && nanoColor.a == 0.0) fragColor.a = kt1Glow(texColor2.r); // KT1 hook: TCB-05 opaque: self-illum as glow
 	#endif
 }

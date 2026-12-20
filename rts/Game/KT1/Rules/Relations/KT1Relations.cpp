@@ -33,6 +33,7 @@
 #include "Game/KT1/Core/Economy/EconomyStep.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/MatchEnd/MatchEndApi.h"
+#include "Game/KT1/Core/MatchEnd/ComputerArmy.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Game/KT1/Rules/MatchOptions/MatchOptionsApi.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
@@ -196,7 +197,7 @@ const char* Relations::Offer(int32_t a, int32_t b, bool& done) {
 		LOG("[MCH] %s: %s is ignoring your alliance offers", ArmyName(a).c_str(), ArmyName(b).c_str());
 		return "that army refuses offers from you";
 	}
-	if (!MatchEndApi::Human(b) && skirmishAIHandler.HasSkirmishAIsInTeam(b)) return "an AI army accepts no offer";
+	if (MatchEndApi::Computer(b)) return "an AI army accepts no offer";   // DS-000059: a taken-over army too
 	if (Allied(a, b)) return "already allied";
 	done = true;
 	if (state.Offered(b, a)) {                                  // both offer: allied at once
@@ -479,7 +480,7 @@ RL::Recipient Rank(int32_t t, const Core::HudScore::ScoreValues& score) {
 	const auto& keys = team->GetAllValues();
 	const auto rating = keys.find("rating");
 	std::optional<float> rank;
-	if (rating != keys.end() && !skirmishAIHandler.HasSkirmishAIsInTeam(t)) rank = MatchFacts::ToNumber(rating->second);
+	if (rating != keys.end()) rank = Core::MatchEnd::RankRating(MatchFacts::ToNumber(rating->second), MatchEndApi::Computer(t));   // DS-000059
 	const auto& stats = team->GetCurrentStats();
 	const auto value = [t](const char* key) { return UnitCapWorld::ScoreValue(t, key); };
 	const auto current = Core::HudScore::Score(Core::HudScore::Stats{stats.metalUsed, stats.energyUsed, 0, 0},

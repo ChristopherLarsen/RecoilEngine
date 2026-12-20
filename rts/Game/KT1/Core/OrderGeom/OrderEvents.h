@@ -43,6 +43,16 @@ bool LastDestination(const Commands& commands, Resolve resolve) {
 	return false;
 }
 
+// PARITY (audit-command-queue-display): Shift shows the queues of every unit the player can read, allies' too; my team
+// first, then the allied teams in id order
+template<class Allied>
+inline std::vector<int> QueueTeams(int me, int count, Allied allied) {
+	std::vector<int> out;
+	if (me >= 0 && me < count) out.push_back(me);
+	for (int t = 0; t < count; ++t) if (t != me && allied(t)) out.push_back(t);
+	return out;
+}
+
 // Preserve team order within each priority. Only reorder when a draw cap applies.
 template<class Selected>
 inline void LimitArmy(std::vector<int>& units, size_t limit, int hover, Selected selected) {

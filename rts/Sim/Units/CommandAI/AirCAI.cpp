@@ -5,6 +5,7 @@
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol return (ORD-004 R8)
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol return (ORD-004 R8)
 #include "Lua/SupComTargeting.h" // supcom
+#include "Game/KT1/Core/Targeting/TargetPick.h" // KT1 hook: AutoInitiate pick
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -257,7 +258,13 @@ bool CAirCAI::AirAutoGenerateTarget(AAirMoveType* myPlane) {
 	if (SupComTargeting::GunIdle(wpn))
 		return false;
 
-	if (ownerDef->IsFighterAirUnit()) {
+	// KT1 PARITY (AutoInitiateAttackCommand): when the step owns the gun, the order is the gun's own pick (its priority
+	// list, layers and sight), not the nearest unit
+	const int gunTarget = SupComTargeting::GunTarget(wpn);
+	if (gunTarget != -2) {
+		const int pick = KT1::Core::Targeting::AutoAttackPick(true, gunTarget, -1);
+		tgt = (pick >= 0)? unitHandler.GetUnit(pick): nullptr;
+	} else if (ownerDef->IsFighterAirUnit()) {
 		tgt = CGameHelper::GetClosestEnemyAircraft(nullptr, owner->pos + owner->speed * 10.0f, searchRadius, owner->allyteam);
 	} else {
 		tgt = CGameHelper::GetClosestValidTarget(owner->pos + owner->speed * 20.0f, searchRadius, owner->allyteam, this);

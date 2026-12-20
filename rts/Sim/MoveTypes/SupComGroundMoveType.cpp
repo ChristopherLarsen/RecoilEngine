@@ -2125,6 +2125,24 @@ void CSupComGroundMoveType::CoverCrossHold()
 	if (owner->commandAI == nullptr || owner->commandAI->commandQue.size() > 1)
 		return;
 
+	// DS-000002: the hold outlives its crowd no longer. Looked at again every COVER_RECHECK_FRAMES; once the goal is not
+	// covered with an open lane, the move goes on to the goal itself (StartMoving classifies it anew)
+	const bool due = (coverRecheckFrame < 0 || gs->frameNum - coverRecheckFrame >= COVER_RECHECK_FRAMES);
+	if (KT1::Core::Move::CrossHoldRecheck(coverHolding, due)) {
+		coverRecheckFrame = gs->frameNum;
+		const float3 goal = coverFor;
+		ClassifyCoveredGoal(goal);
+		if (KT1::Core::Move::CrossHoldReleases(coveredGoal)) {
+			if (YieldLog())
+				LOG("[SupComSteer] f=%d unit %d: the crowd at its covered goal (%.0f, %.0f) left: the hold ends, on to the goal", gs->frameNum, owner->id, goal.x, goal.z);
+			coveredGoal = COVERED_NONE;
+			coverCrossOk = false;
+			coverHolding = false;
+			StartMoving(goal, COVER_CROSS_RADIUS);
+			return;
+		}
+	}
+
 	pathingArrived = false;
 	if (!coverHolding && YieldLog())
 		LOG("[SupComSteer] f=%d unit %d at its stop beyond the covered goal (%.0f, %.0f): the order held (R4)", gs->frameNum, owner->id, coverFor.x, coverFor.z);
@@ -2277,7 +2295,7 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 	const CUnit* platform = nullptr;
 	bool onDeck = false;
 
-	if (smt != nullptr && !smt->IsSubmarine() && !(owner->FloatOnWater() && !hover) && fx > 0.0f && fz > 0.0f)
+	if (smt != nullptr && !smt->IsSubmarine() && !(smt != nullptr && KT1::Core::Move::LayerTransition::UsesShipSnap(owner->FloatOnWater(), md->speedModClass == MoveDef::Hover, smt->GetHoverHeight(), CGround::GetHeightReal(to.x, to.z), smt->GetLayerChangeOffset())) && fx > 0.0f && fz > 0.0f)
 		platform = CMoveMath::SupComRaisedPlatformAt(owner, to, 0.5f * std::max(fx, fz) * 2.02f + SQUARE_SIZE * 1.02f);
 
 	if (platform != nullptr && platform->unitDef != nullptr && !platform->unitDef->raisedPlatforms.empty()) {
@@ -3570,7 +3588,8 @@ void CSupComGroundMoveType::SnapToLayer()
 
 	const bool hover = (owner->moveDef->speedModClass == MoveDef::Hover && hoverHeight > 0.0f);
 
-	if (owner->FloatOnWater() && !hover) {
+	// DS-000063: a hover-height-0 floater (amphibious) on land takes the corner snap below, not the ship path
+	if (KT1::Core::Move::LayerTransition::UsesShipSnap(owner->FloatOnWater(), owner->moveDef->speedModClass == MoveDef::Hover, hoverHeight, CGround::GetHeightReal(owner->pos.x, owner->pos.z), layerChangeOffset)) {
 		// a ship's ride height comes from the base step (moveDef waterline; Y only). After it, a surface ship
 		// (non-submarine: submarines returned above) steps the recoil wobble once and hangs it on the hull up
 		// normal here, as the water snap's roll did (03-089), so a stopped hull keeps settling. A zero tilt

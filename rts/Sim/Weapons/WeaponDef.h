@@ -204,6 +204,8 @@ public:
 	float cylinderTargeting;
 	/// supcom: customParams.supcom_range_horizontal = "1": range by horizontal distance only (a vertical cylinder of any height)
 	bool supcomRangeHorizontal = false;
+	/// supcom: customParams.supcom_no_fire_seabed = "1": the weapon cannot attack while its owner is on the Seabed layer (shooter-layer cap)
+	bool supcomNoFireSeabed = false;
 	/**
 	 * For beam-lasers only - always hit with some minimum intensity
 	 * (a damage coefficient normally dependent on distance).

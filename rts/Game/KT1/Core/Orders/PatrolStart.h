@@ -16,6 +16,20 @@ inline bool AddsPatrolStart(OrderOrigin origin, bool queueHasPatrol) {
 	return origin == OrderOrigin::Player && !queueHasPatrol;
 }
 
+// DS-000005 (parity: FAF ProcessIssuedUnitCommand / AddCommandToQueue have no near-click cancel): a patrol click never
+// cancels a queued patrol point (its own start, or another point) by the stock COMMAND_CANCEL_DIST test
+inline bool PatrolNearClickCancels(bool newIsPatrol, bool queuedIsPatrol) { return !(newIsPatrol && queuedIsPatrol); }
+
+// DS-000016 (parity: FAF ResolveGroupMoveAnchorOrDetectPatrol is group-wide): with shift, one member already patrolling
+// means no member of the group patrol gets a start; each gets only the clicked point.
+inline bool GroupPatrolAddsStart(bool shift, bool anyMemberHasPatrol, bool memberHasPatrol) {
+	return !(shift && (anyMemberHasPatrol || memberHasPatrol));
+}
+
+// DS-000016 (parity: FAF CWldSession ResolveGroupMoveAnchorOrDetectPatrol reads the last queued order only): a unit
+// counts as already patrolling when its last queued order is a patrol, not when a patrol sits earlier in its queue
+inline bool QueueEndsInPatrol(bool hasTail, bool tailIsPatrol) { return hasTail && tailIsPatrol; }
+
 struct StartPoint { float x = 0, y = 0, z = 0; };
 
 // shift: queued behind the current orders. tail: the last queued order, when there is one.

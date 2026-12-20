@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "Game/KT1/Rules/EcoFrame/EcoFrameApi.h"
+#include "Game/KT1/Core/Orders/FactoryWork.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Factory.h"
 #include "SupComFactoryPad.h" // supcom
@@ -55,6 +56,7 @@ CR_REG_METADATA(CFactory, (
 	CR_MEMBER(lastBuildUpdateFrame),
 	CR_MEMBER(curBuildDef),
 	CR_MEMBER(curBuild),
+	CR_MEMBER(kt1CarryProgress),
 	CR_MEMBER(finishedBuildCommand),
 	CR_MEMBER(nanoPieceCache)
 ))
@@ -85,6 +87,7 @@ CFactory::CFactory()
 	, boPerform(true)
 	, curBuild(nullptr)
 	, curBuildDef(nullptr)
+	, kt1CarryProgress(0.0f)
 	, lastBuildUpdateFrame(-1)
 { }
 
@@ -247,6 +250,12 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 	curBuild = buildee;
 	curBuildDef = nullptr;
 
+	if (kt1CarryProgress > 0.0f) { // PARITY:FAC-PROD-2 a captured factory restarts its unit with the carried progress
+		buildee->buildProgress = std::min(kt1CarryProgress, 1.0f);
+		buildee->health = KT1::Core::Orders::CarriedHealth(buildee->health, buildee->maxHealth, buildee->buildProgress);
+		kt1CarryProgress = 0.0f;
+	}
+
 	if (losStatus[gu->myAllyTeam] & LOS_INLOS) {
 		Channels::General->PlayRandomSample(unitDef->sounds.build, buildPos);
 	}
@@ -255,6 +264,8 @@ void CFactory::StartBuild(const UnitDef* buildeeDef) {
 void CFactory::UpdateBuild(CUnit* buildee) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (IsStunned())
+		return;
+	if (!KT1::Core::Orders::FeedsBuildee(KT1::EcoFrameApi::Upgrading(id))) // PARITY:FAC-PROD-1 one job at a time
 		return;
 
 	// factory not under construction and
@@ -574,11 +585,25 @@ void CFactory::AssignBuildeeOrders(CUnit* unit) {
 bool CFactory::ChangeTeam(int newTeam, ChangeType type)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// PARITY:FAC-PROD-2 an enemy capture keeps one build of the half-built unit, paused; the rest of the queue is lost
+	const bool hostile = !teamHandler.AlliedTeams(team, newTeam);
+	const KT1::Core::Orders::CaptureCarry carry = KT1::Core::Orders::OnFactoryCapture(
+		hostile, curBuild != nullptr && curBuild->beingBuilt, KT1::EcoFrameApi::Upgrading(id));
+	const UnitDef* carryDef = carry.rebuild ? curBuild->unitDef : nullptr;
+	const float carryProgress = carry.rebuild ? curBuild->buildProgress : 0.0f;
+
 	if (!CUnit::ChangeTeam(newTeam, type))
 		return false;
 
 	if (curBuild)
 		curBuild->ChangeTeam(newTeam, type);
+
+	if (carryDef != nullptr && !isDead) {
+		commandAI->GiveCommand(Command(-carryDef->id));
+		kt1CarryProgress = carryProgress;
+		if (carry.pause)
+			commandAI->GiveCommand(Command(CMD_WAIT));
+	}
 
 	return true;
 }
