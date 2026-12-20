@@ -398,3 +398,38 @@ KT1_CASE("SHD-PERSONAL-OVERKILL", "CMB-011: shield loss scales by absorb else ar
 		KT1_CHECK(!s.Find(9)->up && s.Find(9)->collapsed);
 	}
 }
+
+KT1_CASE("SHD-DS53-UP-ON-COMPLETION", "DS-000053: a constructed shield rises on its completion step; a later switch-off still waits drain recharge") {
+	ShieldState s = Make();
+	s.UnitCreated(5, BUBBLE, true);
+	Shield& sh = *s.Find(5);
+	KT1_CHECK(sh.reason == Reason::Building && sh.wantOn);
+	StepInputs in;
+	in.active = false;
+	StepShield(s, sh, 1, in);
+	KT1_CHECK(!sh.up && sh.reason == Reason::Building);
+	in.active = true;
+	KT1_CHECK(StepShield(s, sh, 2, in) & static_cast<uint8_t>(StepEvent::Up));
+	KT1_CHECK(sh.up && sh.health == s.defs[sh.def].max);
+	in.active = false;
+	StepShield(s, sh, 3, in);
+	KT1_CHECK(!sh.up && sh.reason == Reason::Off);
+	in.active = true;
+	StepShield(s, sh, 4, in);
+	KT1_CHECK(!sh.up);
+	KT1_CHECK_EQ(sh.upAt, 4 + 180);
+	// short of power at completion: waits for the return level, then rises at once
+	ShieldState t = Make();
+	t.UnitCreated(6, BUBBLE, true);
+	Shield& th = *t.Find(6);
+	StepInputs low;
+	low.active = true;
+	low.upkeepRequested = true;
+	low.powerFraction = 0;
+	StepShield(t, th, 10, low);
+	KT1_CHECK(!th.up);
+	low.powerFraction = 1;
+	low.returnLevel = true;
+	StepShield(t, th, 20, low);
+	KT1_CHECK(th.up);
+}

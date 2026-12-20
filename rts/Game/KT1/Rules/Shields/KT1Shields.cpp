@@ -102,7 +102,7 @@ const char* ReasonName(SH::Reason r) {
 		case SH::Reason::Collapsed: return "collapsed";
 		case SH::Reason::Carried: return "carried";
 		case SH::Reason::Drained: return "drained";
-		case SH::Reason::None: case SH::Reason::Off: break;
+		case SH::Reason::None: case SH::Reason::Off: case SH::Reason::Building: break;
 	}
 	return "off";
 }
@@ -719,7 +719,7 @@ public:
 	// PORT08-2026-12-11: a raised or switched-off shield is emptied and starts its recharge
 	void Discharge(int32_t unit) {
 		SH::Shield* s = state.Find(unit);
-		if (s == nullptr || !(s->up || s->reason == SH::Reason::Off)) return;
+		if (s == nullptr || !(s->up || s->reason == SH::Reason::Off || s->reason == SH::Reason::Building)) return;
 		SH::Collapse(state, *s, gs->frameNum);
 		Flush();
 	}

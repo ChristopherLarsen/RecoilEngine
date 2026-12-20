@@ -94,7 +94,7 @@ void ShieldState::UnitCreated(int32_t unit, int32_t unitDef, bool building) {
 	s.health = defs[unitDef].max;
 	if (building || defs[unitDef].byUpgrade) {
 		s.up = false;
-		s.reason = Reason::Off;
+		s.reason = Reason::Building;
 		s.wantOn = true;
 	}
 	auto at = std::lower_bound(shields.begin(), shields.end(), unit, [](const Shield& a, int32_t u) { return a.unit < u; });
@@ -455,7 +455,7 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 	}
 	if (!s.up && s.wantOn && !s.shortage) {
 		s.wantOn = false;
-		s.upAt = std::max(s.upAt, f + state.Steps(d.drainRecharge));   // R2, R4, R7
+		s.upAt = std::max(s.upAt, f + (FirstRaise(s.reason) ? 0 : state.Steps(d.drainRecharge)));   // R2, R4, R7; DS-000053
 	}
 	if (!s.up && s.upAt != NONE && f >= s.upAt && !s.shortage) {
 		s.up = true;
