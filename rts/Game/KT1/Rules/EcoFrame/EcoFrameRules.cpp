@@ -144,9 +144,9 @@ int EcoFrame::Replace(int unit, int def) {
 	const UpgradeOrders orders(unit, *u->commandAI);
 	const float loanOwner = Doors::ParamOf(*u, RelationsApi::LOAN_OWNER, 0);
 	// PARITY: the upgraded unit keeps the old one's fire state (as the original's upgrade task)
-	std::optional<Core::Orders::FireState> fire;
-	if (Core::Orders::State* s = Orders::Internal::State(); s != nullptr && s->SlotOf(unit) != Core::DenseIndex::NONE)
-		fire = static_cast<Core::Orders::FireState>(s->fireState[s->SlotOf(unit)]);
+	const Core::Orders::State* orderState = Orders::Internal::State();
+	const std::optional<Core::Orders::FireState> fire =
+		orderState != nullptr ? Core::Orders::CarriedFireState(*orderState, unit) : std::nullopt;
 	Wrecks::NoWreck(Doors::Now(), unit);
 	Abilities* abilities = Abilities::Find();
 	if (abilities != nullptr) abilities->HandOver(unit);   // SPC-016 R5: a station's drones move to the new one
