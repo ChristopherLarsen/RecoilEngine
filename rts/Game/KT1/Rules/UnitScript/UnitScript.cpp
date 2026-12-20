@@ -127,7 +127,30 @@ void CKT1UnitScript::NativeFrame(int f) {
 		if (definition->hasRadar) RadarFrame(f);
 		Scrollers(f);   // every frame, not Tick: its idle back-off would stall manual and ping-pong
 	}
+	if (definition->vtol.Twin()) FollowCheeks();
 	if (!s.aims.empty()) PollAims(f);
+}
+
+// NativeFrame precedes TickAllAnims. Follow the next actual yaw step, including
+// the return to rest and reversals, instead of extending to a distant target.
+void CKT1UnitScript::FollowCheeks() {
+	const auto& rig = definition->vtol;
+	const int yaw = definition->weapons[0].yaw;
+	const auto turn = FindAnim(ATurn, yaw, 1);
+	if (turn == anims.end()) return;
+	float next = SafeGetPiece(yaw)->GetRotation().y;
+	TurnToward(next, turn->dest, turn->speed / float(GAME_SPEED));
+	const float angle = Deg(Wrap(next));
+	Turn(rig.otherYaw, 1, turn->speed, next);
+	const auto guide = [&](int feed, int slide, float outward) {
+		const float travel = US::RocketVtol::Guide(outward);
+		// DESIGN: reach the sampled guide position in this step with interpolation.
+		constexpr int Z = 2;
+		Move(feed, Z, float(GAME_SPEED), travel);
+		Move(slide, Z, float(GAME_SPEED), travel);
+	};
+	guide(rig.feed, rig.slide, angle);
+	guide(rig.feedB, rig.slideB, -angle);
 }
 
 // anim.lua Wake: an idle unit's loop starts again, its first tick now
@@ -182,6 +205,13 @@ void CKT1UnitScript::Tick(int f) {
 	U.sleeping = false;
 	pose.Sense(U, unit, f);
 	if (!pose.Carry(U, this, unit->GetTransporter() != nullptr)) pose.Loco(U, this, unit, s.lockMotion, d.submarine);
+	if (d.vtol.Active()) {
+		const float forward = (unit->speed.x * unit->frontdir.x + unit->speed.z * unit->frontdir.z) * GAME_SPEED;
+		const bool flying = U.inAir && unit->GetTransporter() == nullptr;
+		const float target = US::RocketVtol::Outlet(flying, forward, U.vmax);
+		for (int outlet : {d.vtol.left, d.vtol.right})
+			Turn(outlet, 0, US::RocketVtol::QUARTER, target);
+	}
 	Crawlers();
 	WorkTick(f);
 	AimPose(f);

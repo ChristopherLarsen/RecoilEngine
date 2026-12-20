@@ -21,6 +21,7 @@
 #include "Game/KT1/Core/UnitAnim/Work.h"
 #include "Game/KT1/Core/UnitScript/Crawler.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
+#include "Game/KT1/Core/UnitScript/RocketVtol.h"
 #include "Game/KT1/Core/UnitScript/Scroller.h"
 #include "Game/KT1/Core/UnitScript/Shots.h"
 #include "Sim/Units/Scripts/NullUnitScript.h"
@@ -69,6 +70,8 @@ public:
 	void Probe(lua_State* L) const;   // UnitScriptProbe.cpp: Spring.KT1.UnitScript.Probe, a development read
 
 private:
+	void FollowCheeks();
+	float RailFlashOffset(int piece) const;
 	void BayDoors(bool open);   // turns the paired bay pieces if present
 	// a kicked piece: where its axis goes, how fast, how long it holds (pm/aim.lua Kick, KickGun)
 	struct KickDef { float back = 0, out = 0, home = 0, angle = 0, holdMs = 0; };
@@ -104,6 +107,7 @@ private:
 		int base = -1, nano = -1;
 		std::vector<int> attachPoints;   // attach_point_01..: one carried unit each; empty: piece 0, as before
 		KT1::Core::UnitScript::BayPair bay;   // doors or clamps for loading and unloading
+		KT1::Core::UnitScript::RocketVtol::Rig vtol;
 		std::vector<WeaponDef> weapons;
 		// the animation
 		KT1::Core::UnitAnim::UnitState unit;       // the fixed part and the first state
