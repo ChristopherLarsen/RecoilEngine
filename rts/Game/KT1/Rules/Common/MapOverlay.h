@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/KT1/Data/Schema.h"
+#include "Game/KT1/Draw/WorldLooks/SkyHorizon.h"
 
 namespace KT1::MapOverlay {
 
@@ -77,6 +78,7 @@ struct Row {
 	float ramp_dark[3] = {-1, -1, -1};    // DESIGN: below 0 = the far view keeps its own colours
 	float ramp_light[3] = {-1, -1, -1};   // DESIGN: as above
 	std::string far_texture;
+	SkyHorizon horizon;   // the sky horizon band (SFL-02); off by default
 	void Describe(Data::Schema& s);
 };
 struct Config {

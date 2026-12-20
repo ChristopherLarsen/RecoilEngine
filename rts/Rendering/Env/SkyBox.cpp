@@ -14,6 +14,7 @@
 #include "Rendering/Env/WaterRendering.h"
 #include "Game/Game.h"
 #include "Game/Camera.h"
+#include "Game/KT1/Rules/Common/MapOverlay.h"   // KT1 (SFL-02): the sky horizon band
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
 #include "System/Exceptions.h"
@@ -266,6 +267,13 @@ void CSkyBox::Draw()
 		waterRendering->planeColor.z,
 		static_cast<float>(waterRendering->hasWaterPlane && !globalRendering->drawDebugCubeMap)
 	);
+
+	{	// KT1 (SFL-02): the map's horizon band; strength 0 leaves the sky as it was
+		const KT1::SkyHorizon& h = KT1::MapOverlay::Current().horizon;
+		const bool on = h.On() && !globalRendering->drawDebugCubeMap;
+		shader->SetUniform("kt1Horizon", h.color[0], h.color[1], h.color[2], on ? h.strength : 0.0f);
+		shader->SetUniform("kt1HorizonBand", h.begin, h.end);
+	}
 
 	glDrawArrays(GL_TRIANGLES, 0, 36);
 

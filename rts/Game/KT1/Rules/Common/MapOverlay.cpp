@@ -20,6 +20,7 @@ void Row::Describe(Data::Schema& s) {
 	s.Field("ramp_dark", ramp_dark);
 	s.Field("ramp_light", ramp_light);
 	s.Field("far_texture", far_texture);
+	s.Object("horizon", [this](Data::Schema& c) { horizon.Describe(c); });
 }
 
 void Config::Describe(Data::Schema& s) {
