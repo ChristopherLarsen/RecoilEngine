@@ -557,7 +557,7 @@ private:
 			if (cost <= 0) continue;
 			float drain = Number(wd.customParams, "drain_energy", -1);
 			if (drain <= 0) drain = cost / std::max(wd.reload, 1.0f / static_cast<float>(GAME_SPEED));   // PLACEHOLDER cmb_charge (no drain_energy)
-			defs.charges[wd.id] = {cost, drain};
+			defs.charges[wd.id] = {cost, drain, Number(wd.customParams, "charge_first_shot_free", 0) > 0};
 			chargeDefs += 1;
 		}
 		ClassId("anything");                   // "anything" and "any" pass every unit (cmb_stun Passes)
@@ -584,12 +584,14 @@ private:
 			}
 			TimedUnitDestroyed(state, u->id);
 		});
-		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitCreated), [this](const SimContext& c) {
+		Phases::Add(NAME, Phase::FrameStart, 0, MaskOf(EventType::UnitCreated) | MaskOf(EventType::UnitFinished), [this](const SimContext& c) {
 			const TimedContext cx = Cx();
 			c.events.ForEachRaised([&](const Core::SimHost::Event& e) {
-				if (e.type != EventType::UnitCreated) return;
+				if (e.type != EventType::UnitCreated && e.type != EventType::UnitFinished) return;
 				const CUnit* x = unitHandler.GetUnit(e.id);
-				if (x != nullptr && !x->isDead && x->unitDef != nullptr && x->unitDef->id == e.def) TimedUnitCreated(state, cx, e.id, e.def);   // killed meanwhile: its destroy came first
+				if (x == nullptr || x->isDead || x->unitDef == nullptr || x->unitDef->id != e.def) return;   // killed meanwhile: its destroy came first
+				if (e.type == EventType::UnitCreated) TimedUnitCreated(state, cx, e.id, e.def);
+				if (!x->beingBuilt) ChargeArm(state, cx, e.id, world);                       // R5: charge while idle once finished
 			});
 			if (Driven()) return;                                                      // the gadgets call Run
 			RunDue(state, cx, c.frame, world);
