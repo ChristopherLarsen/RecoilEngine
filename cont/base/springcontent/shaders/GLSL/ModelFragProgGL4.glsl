@@ -156,6 +156,9 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 #endif
 // KT1 hook: D06b end
 
+// KT1 hook: TCB-05: an opaque model's frame alpha is its glow (BloomGlow::ModelGlow); the opaque pass does not blend
+float kt1Glow(float emissive) { return clamp(emissive, 0.0, 0.99) + 0.01; }
+
 #define NORM2SNORM(value) (value * 2.0 - 1.0)
 #define SNORM2NORM(value) (value * 0.5 + 0.5)
 
@@ -195,6 +198,7 @@ void main(void)
 #if (DEFERRED_MODE == 0)
 	if (kt1Art) { // KT1 hook: D06b
 		fragColor = vec4(kt1ArtColor(texColor1, texColor2), 1.0) * colorMult;
+		fragColor.a = kt1Glow(texColor2.r); // KT1 hook: TCB-05 glow mask (BloomGlow.h)
 		if (constructing) fragColor.rgb = constructionSurface(fragColor.rgb, grain);
 		fragColor.rgb *= kt1Tint;
 		return;
@@ -248,5 +252,6 @@ void main(void)
 		fragColor.a   = alpha;
 		fragColor *= colorMult;
 		fragColor.rgb *= kt1Tint; // KT1 hook: model tint: the final colour (after fog), as a multiply pass over the drawn model gives
+		if (shadingMode == 0 && teamCol.a > 0.999 && nanoColor.a == 0.0) fragColor.a = kt1Glow(texColor2.r); // KT1 hook: TCB-05 opaque: self-illum as glow
 	#endif
 }
