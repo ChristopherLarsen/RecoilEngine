@@ -28,7 +28,7 @@ using Core::HudKit::Esc;
 using Core::HudKit::Fmt;
 
 constexpr char NAME[] = "HudInfoCard";
-constexpr float HEALTHY = 0.6f, CRITICAL = 0.3f;   // PLACEHOLDER (UI-SPEC 5.7 names no values)
+constexpr float HEALTHY = 0.75f, CRITICAL = 0.25f; // audit-unit-rollover: the original's health bar colour steps (unitview.lua)
 constexpr const char* SHIELD_COLOUR = "#cdd0d9";   // DESIGN: the HUD bars' shield colour
 constexpr const char* PROGRESS_COLOUR = "#6fbf73"; // DESIGN
 constexpr int ORDERS_READ = 8;            // PLACEHOLDER: orders read for the focus and guards rows
@@ -75,7 +75,7 @@ protected:
 		std::optional<int> over;
 		if (!ArgNil(4) && !hidden && !detail) over = static_cast<int>(ArgNumber(4));   // DESIGN: argument place
 		auto mode = ProfileString("hoverqueue");
-		queue.Update(L, dt, over, mode.empty() ? "always" : mode, single);
+		queue.Update(L, dt, over, mode.empty() ? "spectator" : mode, single);
 		notes.Update(L, dt);
 		Render();
 	}
@@ -192,7 +192,7 @@ private:
 		if (most > 0.0f) {
 			const float part = hp / most;
 			out += Fmt("<div class=\"ic-bar\"><div class=\"ic-bar-fill %s\" style=\"width: %d%%;\"></div></div>",
-				part >= HEALTHY ? "healthy" : part >= CRITICAL ? "damaged" : "critical", PercentDown(part));
+				part > HEALTHY ? "healthy" : part > CRITICAL ? "damaged" : "critical", PercentDown(part));
 			out += "<div class=\"ic-hp\">" + K::Whole(hp) + " / " + K::Whole(most) + "</div>";
 		}
 		if (const auto fill = K::ShieldFill(U::Rule(u, "shield_health"), def.Number("shd_max_health").value_or(0.0f), U::Rule(u, "shield_up") == 1.0f))
