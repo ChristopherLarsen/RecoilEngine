@@ -3,6 +3,7 @@
 #include "../KT1Test.h"
 #include "Game/KT1/Core/Front/Profile.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
+#include "Game/KT1/Core/HudSelect/SelectionGrid.h"
 #include "Game/KT1/Core/HudSelect/UnitLabels.h"
 
 using namespace KT1::Core::HudSelect;
@@ -234,4 +235,29 @@ KT1_CASE("HUD-SELECT-FACE", "command unit, experimental, tier, factory") {
 	t.params["tier"] = "3";
 	f.factory = true;
 	KT1_CHECK(FaceScore(c) > FaceScore(x) && FaceScore(x) > FaceScore(t) && FaceScore(t) > FaceScore(f));
+}
+
+KT1_CASE("HUD-SELECT-GRID", "multi-selection tiles group by kind in class order, split low-fuel air and idle builders, and trim on right click") {
+	namespace G = KT1::Core::HudSelect::Grid;
+	G::Member tank{1, 10, 2}; tank.land = true;
+	G::Member tank2 = tank; tank2.unit = 2;
+	G::Member scout{3, 11, 1}; scout.land = true;
+	G::Member fighter{4, 20, 1}; fighter.air = true; fighter.fuel = 0.9f;
+	G::Member dry = fighter; dry.unit = 5; dry.fuel = 0.1f;
+	G::Member eng{6, 30, 1}; eng.land = true; eng.construction = true; eng.builder = true; eng.idle = true;
+	G::Member wall{7, 40, 1}; wall.structure = true;
+	const auto groups = G::Build({tank, wall, eng, dry, scout, fighter, tank2}, false);
+	KT1_CHECK_EQ(groups.size(), 6u);
+	KT1_CHECK(groups[0].def == 11 && groups[1].def == 10 && groups[1].Count() == 2 && groups[1].ShowCount() && !groups[0].ShowCount());
+	KT1_CHECK(groups[2].def == 20 && groups[3].def == 40 && groups[4].def == 30 && groups[4].bucket == G::CONSTRUCTION);
+	KT1_CHECK(groups[5].bucket == G::LOW_FUEL && groups[5].units == std::vector<int>({5}));
+	KT1_CHECK(!G::SpacerBefore(groups, 1) && G::SpacerBefore(groups, 2) && G::SpacerBefore(groups, 5));
+	const auto split = G::Build({eng, tank}, true);
+	KT1_CHECK(split.size() == 2 && split.back().bucket == G::IDLE_BUILDERS);
+	const std::vector<int> sel{1, 2, 3, 4};
+	KT1_CHECK(G::Click(sel, groups[1], G::Button::LEFT, false, false, false) == std::vector<int>({1, 2}));
+	KT1_CHECK(G::Click(sel, groups[1], G::Button::RIGHT, false, false, true) == std::vector<int>({3, 4}));
+	KT1_CHECK(G::Click(sel, groups[1], G::Button::RIGHT, true, false, true) == std::vector<int>({1, 3, 4}));
+	KT1_CHECK(G::Click(sel, groups[1], G::Button::RIGHT, true, false, false) == std::vector<int>({3, 4}));
+	KT1_CHECK(G::Pages(0, 12) == 1 && G::Pages(13, 12) == 2 && G::Pages(5, 0) == 0);
 }
