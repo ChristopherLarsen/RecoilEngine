@@ -151,7 +151,8 @@ vec3 kt1ArtColor(vec4 t1, vec4 t2) {
 	float reflectAmount = (1.0 - roughness) * (0.1 + 0.9 * metal) + fres * 0.15 * (1.0 - roughness);
 	color = mix(color, env * specTint * 2.0 + color * 0.3, clamp(reflectAmount, 0.0, 1.0) * kt1ArtEnv);
 
-	color = mix(color, albedo * kt1ArtEmissive, clamp(emissive, 0.0, 1.0));
+	// KT1 hook: unit-emissive-add (UnitEmissive.h): PARITY emissive light is added, not mixed over the lit colour
+	color += albedo * kt1ArtEmissive * clamp(emissive, 0.0, 1.0);
 
 	return mix(fogColor.rgb, color, fogFactor);
 }
