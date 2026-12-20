@@ -265,3 +265,40 @@ KT1_RATE_CASE("SHOTT-TRANSPARENT-PARTS", "authored transparent strips and analyt
 	coverage = DescribeRecipeCoverage(rig.state, recipe, false);
 	KT1_CHECK(!coverage.ribbon && !coverage.puffs);
 }
+
+KT1_RATE_CASE("SHOTT-WATER-HITS", "a pooled hit picks its water or underwater set by the surface, a quarter size under it") {
+	using namespace KT1::ShotFollower::Parts;
+	KT1_CHECK(SurfaceAt(10.0f, 0.0f, 0.0f) == HitSurface::Land);
+	KT1_CHECK(SurfaceAt(0.0f, -20.0f, 0.0f) == HitSurface::Water);
+	KT1_CHECK(SurfaceAt(-5.0f, -20.0f, 0.0f) == HitSurface::Underwater);
+
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& r = rig.config.recipes[1];
+	PoolLayer splash = r.land.front();
+	splash.code = "splash";
+	splash.births = {{0.0f, 3}};
+	PoolLayer under = splash;
+	under.code = "under";
+	under.births = {{0.0f, 2}};
+	r.water = {splash};
+	r.underwater = {under};
+	InitFollower(rig.state, rig.config, 1024);
+	rig.Shot(1);
+	rig.Shot(1);
+	rig.Shot(1);
+	rig.Step();
+
+	rig.world.waterLevel = 100.0f;   // the shot ends on the water plane over a lower ground
+	rig.End(1);
+	KT1_CHECK(rig.state.stats.pfxWater == 3 && rig.state.stats.pfxLand == 0 && rig.state.stats.pfxUnderwater == 0);
+	rig.world.waterLevel = 300.0f;   // well under it
+	rig.End(2);
+	KT1_CHECK(rig.state.stats.pfxUnderwater == 2 && rig.state.stats.pfxWater == 3);
+	const auto* pool = rig.Layers("under");
+	KT1_CHECK(pool != nullptr && Near(pool->slots[0].shape[0], splash.size0[0] * UNDERWATER_SCALE));
+	KT1_CHECK(Near(rig.Layers("splash")->slots[0].shape[0], splash.size0[0]));
+
+	r.underwater.clear();   // an empty set falls back to the land set
+	rig.End(3);
+	KT1_CHECK(rig.state.stats.pfxUnderwater == 2 && rig.state.stats.pfxLand > 0);
+}

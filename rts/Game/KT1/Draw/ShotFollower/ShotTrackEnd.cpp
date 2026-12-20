@@ -100,9 +100,11 @@ void Impact(Ctx& c, Slot slot, const ImpactPart& i, const FollowWorld& world) {
 	++c.s.stats.impacts;
 }
 
-// a pooled look's impact: the unit set and fragments where a unit is at the end point, else the ground set
+// a pooled look's impact by what is at the end point: a unit (its set and fragments), under the water (the
+// underwater set at a quarter size), on the water, else the ground; an empty water set falls back to the ground set
 void Hit(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
-	if (r.muzzle.empty() && r.land.empty() && r.unit_hit.empty() && r.fragments.empty()) return;
+	if (r.muzzle.empty() && r.land.empty() && r.unit_hit.empty() && r.fragments.empty() && r.water.empty()
+		&& r.underwater.empty()) return;
 	const ShotTracks& t = c.s.tracks;
 	const int32_t id = t.shots.IdOf(slot);
 	const Vec3 p = t.pos[slot], v = t.vel[slot];
@@ -110,9 +112,18 @@ void Hit(Ctx& c, Slot slot, const ShotRecipe& r, const FollowWorld& world) {
 		[&world](float x, float z) { return Ground(world, x, z); });
 	const Vec3 at{end.x, end.y, end.z};
 	const bool onUnit = world.unitNear != nullptr && world.unitNear(world.ctx, at, c.in.config.track.unit_hit_radius);
-	uint32_t& hits = onUnit ? c.s.stats.pfxUnit : c.s.stats.pfxLand;
+	const HitSurface surface = onUnit ? HitSurface::Unit : SurfaceAt(at.y, Ground(world, at.x, at.z), world.waterLevel);
 	c.logLook = r.name.c_str();
-	hits += EmitLayers(c, onUnit ? r.unit_hit : r.land, at, {0.0f, 1.0f, 0.0f}, SeedOf(id, SALT_HIT), onUnit ? "unit" : "land");
+	const Vec3 up{0.0f, 1.0f, 0.0f};
+	const uint32_t seed = SeedOf(id, SALT_HIT);
+	if (surface == HitSurface::Unit)
+		c.s.stats.pfxUnit += EmitLayers(c, r.unit_hit, at, up, seed, "unit");
+	else if (surface == HitSurface::Underwater && !r.underwater.empty())
+		c.s.stats.pfxUnderwater += EmitLayers(c, r.underwater, at, up, seed, "underwater", UNDERWATER_SCALE);
+	else if (surface != HitSurface::Land && !r.water.empty())
+		c.s.stats.pfxWater += EmitLayers(c, r.water, at, up, seed, "water");
+	else
+		c.s.stats.pfxLand += EmitLayers(c, r.land, at, up, seed, "land");
 	if (onUnit) c.s.stats.pfxFrag += EmitLayers(c, r.fragments, at, Mul(v, -1.0f), SeedOf(id, SALT_FRAGMENT), "frag");
 }
 } // namespace

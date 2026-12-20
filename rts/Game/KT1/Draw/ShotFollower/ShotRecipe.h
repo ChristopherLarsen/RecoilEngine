@@ -299,6 +299,7 @@ struct ShotRecipe {
 	float rotational_range_deg_s = 0.0f;   // DATA: spin spread either side of rotational_deg_s
 	RibbonPart ribbon, dash, thread;
 	std::vector<PoolLayer> muzzle, land, unit_hit, fragments;   // DATA
+	std::vector<PoolLayer> water, underwater;   // DATA: hit sets on and under the water; empty: the land set
 	WakePart wake;
 	PuffStream puffs;                 // pool empty: none
 	std::vector<PuffStream> extra_puffs;   // DATA
@@ -334,6 +335,8 @@ struct ShotRecipe {
 		s.List("muzzle", muzzle, layer);
 		s.List("land", land, layer);
 		s.List("unit_hit", unit_hit, layer);
+		s.List("water", water, layer);
+		s.List("underwater", underwater, layer);
 		s.List("fragments", fragments, layer);
 		s.Object("wake", [&](auto& o) { wake.Describe(o); });
 		s.Object("puffs", [&](auto& o) { puffs.Describe(o); });
