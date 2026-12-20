@@ -25,6 +25,8 @@ struct Nearest {
 	void OfferFirst(UnitId unit, float d);
 };
 
+// a guard hits back at whoever struck its charge within the window (stock MobileCAI's test; AirCAI had it reversed)
+inline bool RecentAttack(int lastAttackFrame, int frame, int window) { return lastAttackFrame + window > frame; }
 // DS-000051: the original's FindBestEnemy for guard and patrol: the lowest target-priority lane wins, distance only breaks
 // ties within a lane. lane < 0: the unit's weapons cannot take it (skipped); 0: no priority known (all equal: nearest).
 inline int32_t TargetLaneOf(int32_t group, int32_t rank) { return group * 256 + rank; }   // weapon 1's lanes first

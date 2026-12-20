@@ -4,6 +4,7 @@
 #include "AirCAI.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol return (ORD-004 R8)
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol return (ORD-004 R8)
+#include "Game/KT1/Core/Orders/GuardRules.h" // KT1 hook: air guard retaliation
 #include "Lua/SupComTargeting.h" // supcom
 #include "Game/KT1/Core/Targeting/TargetPick.h" // KT1 hook: AutoInitiate pick
 #include "Game/GameHelper.h"
@@ -529,7 +530,7 @@ void CAirCAI::ExecuteGuard(Command& c)
 	const bool pushAttackCommand =
 		(owner->maxRange > 0.0f) &&
 		owner->unitDef->canAttack &&
-		((guardee->lastAttackFrame + 40) < gs->frameNum) &&
+		KT1::Core::Orders::RecentAttack(guardee->lastAttackFrame, gs->frameNum, 40) &&   // KT1 hook: was reversed
 		IsValidTarget(guardee->lastAttacker, nullptr);
 
 	if (pushAttackCommand) {
