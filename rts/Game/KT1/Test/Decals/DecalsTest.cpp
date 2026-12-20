@@ -740,3 +740,25 @@ KT1_CASE("DEC-SCORCH-STRUCTURE", "a high hit on a unit standing on land marks; t
 	rig.Hit(0, 100.0f, 1000.0f, 1, 100.0f, ScorchSource::Explosion, false, true);     // water still drops it
 	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 1);
 }
+
+// R2 palette (2026-12-20): a map can turn the scattered dressing off (mapinfo dressingAlpha) and keep its own decals,
+// which hold their decalAlpha when a zoom hides and shows them again
+KT1_CASE("DEC-DRESS-ALPHA", "map-authored decals keep their own alpha when the scattered dressing alpha is 0") {
+	DressingConfig cfg;
+	DressingState state;
+	DecalOutput out;
+	state.cuts.push_back({500.0f, out.nextHandle++});     // a scattered decal: the dressing alpha
+	DecalRequest map;
+	map.cutoff = 600.0f;
+	map.alpha = 0.9f;
+	const uint32_t own = AddCutDecal(state, map, out);
+	ApplyZoom(state, 1000.0f, 0.0f, out, cfg);     // both hidden
+	out.requests.clear();
+	ApplyZoom(state, 100.0f, 0.0f, out, cfg);      // both drawn again; the scattered one at alpha 0
+	KT1_CHECK_EQ(static_cast<int>(out.requests.size()), 2);
+	for (const DecalRequest& r : out.requests)
+		KT1_CHECK(r.handle == own ? Near(r.alpha, 0.9f) : r.alpha == 0.0f);
+	out.requests.clear();
+	ApplyZoom(state, 1000.0f, 0.9f, out, cfg);     // hiding is alpha 0 for both
+	for (const DecalRequest& r : out.requests) KT1_CHECK(r.alpha == 0.0f);
+}

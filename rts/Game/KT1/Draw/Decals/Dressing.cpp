@@ -371,11 +371,12 @@ void ApplyZoom(DressingState& s, float zoomElmos, float alpha, DecalOutput& out,
 	const int32_t hidden = static_cast<int32_t>(first - s.cuts.begin());
 	const auto set = [&](int32_t from, int32_t to, float a) {
 		for (int32_t i = from; i < to; ++i) {
+			const CutDecal& cut = s.cuts[static_cast<size_t>(i)];
 			DecalRequest r;
 			r.op = DecalOp::Alpha;
 			r.kind = MarkKind::Dressing;
-			r.handle = s.cuts[static_cast<size_t>(i)].handle;
-			r.alpha = a;
+			r.handle = cut.handle;
+			r.alpha = a > 0.0f && cut.alpha >= 0.0f ? cut.alpha : a;
 			out.requests.push_back(r);
 		}
 	};
@@ -398,7 +399,7 @@ uint32_t AddCutDecal(DressingState& s, const DecalRequest& create, DecalOutput& 
 		return r.handle;
 	}
 	out.requests.push_back(r);
-	const CutDecal cut{r.cutoff, r.handle};
+	const CutDecal cut{r.cutoff, r.handle, r.alpha};     // a map-authored decal keeps its own alpha
 	const auto at = std::upper_bound(s.cuts.begin(), s.cuts.end(), cut, [](const CutDecal& a, const CutDecal& b) {
 		return a.cutoff != b.cutoff ? a.cutoff < b.cutoff : a.handle < b.handle;
 	});
