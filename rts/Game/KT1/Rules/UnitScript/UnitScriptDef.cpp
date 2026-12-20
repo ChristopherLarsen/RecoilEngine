@@ -511,6 +511,7 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	F.open = open == "none" ? UA::FN_OPEN_NONE : (open == "opens_once" ? UA::FN_OPEN_ONCE : UA::FN_OPEN_FUNCTION);
 	F.actv = D.Is1("a_actv"); F.depl = D.Is1("a_depl"); F.lights = D.Is1("a_lights") || !out.gaugeBars.empty(); F.dock = work == "dock_service"; F.wcyc = W.wcyc;
 	F.carrier = D.Is1("a_carrier"); F.cpose = D.Is1("a_cpose"); F.gear = D.Is1("a_gear"); F.h = h;
+	F.openS = std::max(0.0f, static_cast<float>(D.Num("a_open_s", 0)));   // anim-open-clips: the unit's open clip length
 	static constexpr const char* FUNC[UA::N_FUNC_PIECE] = {"door1", "act1", "dep1", "lamp1", "cdoor", "gear1", "gear2"};
 	for (int k = 0; k < UA::N_FUNC_PIECE; ++k) out.func.pieces[k] = in.P(FUNC[k]);
 	if (out.func.pieces[UA::FP_GEAR1] < 0) out.func.pieces[UA::FP_GEAR2] = -1;   // the Lua list ends at its first missing piece
