@@ -11,6 +11,7 @@
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "Map/Ground.h"
 #include "Map/MapDamage.h"
+#include "Game/KT1/Core/Placement/TerrainHeights.h"
 #include "Map/SupComTerrain.h"
 #include "Game/SupComBuildSnap.h"
 #include "Map/ReadMap.h"
@@ -939,7 +940,7 @@ bool CBuilder::StartBuild(BuildInfo& buildInfo, CFeature*& feature, bool& inWait
 
 	const UnitDef* buildeeDef = buildInfo.def;
 	// The fine-grid skirt is applied once at creation, not by the stock per-step terraform job.
-	const bool allowTerraform = buildeeDef->levelGround && !mapDamage->Disabled();
+	const bool allowTerraform = KT1::Core::Placement::SiteLevels(buildeeDef->levelGround, SupComBuildSnap::Fine(buildeeDef), mapDamage->Disabled());
 	const bool skirt = allowTerraform && SupComBuildSnap::Fine(buildeeDef);
 	const UnitLoadParams buildeeParams = {buildeeDef, this, buildInfo.pos, ZeroVector, -1, team, buildInfo.buildFacing, true, skirt};
 

@@ -229,6 +229,11 @@ void CBasicMapDamage::Explosion(const float3& pos, float strength, float radius,
 
 void CBasicMapDamage::RecalcArea(int x1, int x2, int y1, int y2)
 {
+	RefreshTerrain(x1, x2, y1, y2);
+}
+
+void IMapDamage::RefreshTerrain(int x1, int x2, int y1, int y2)
+{
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!readMap->GetHeightMapUpdated())
 		return;
