@@ -721,3 +721,20 @@ KT1_CASE("DMG-CLUSTER-MIDFLIGHT", "07-019: Time and Water triggers split the par
 	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 8);
 	KT1_CHECK_EQ(static_cast<int>(w.deleted.size()), 2);
 }
+
+KT1_RATE_CASE("DMG-SPLASH-AIR", "a burst at a flying unit's height: the area hit and its pulses damage the flying unit within the radius, as the original's flak (DetonatesAtTargetHeight, DamageArea hits air)") {
+	const int sps = testCase.StepsPerSecond();
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	const DamageParams p = Params(sps);
+	const float burst[3] = {0, 80, 0};                                          // in the air, at the target's height
+	w.units[1] = {}; w.units[1].hp = 1000; w.units[1].pos[0] = 20; w.units[1].pos[1] = 80;   // the aircraft, inside the radius
+	w.units[2] = {}; w.units[2].hp = 1000; w.units[2].pos[0] = 30; w.units[2].pos[1] = 80;   // a wingman beyond the radius
+	KT1_CHECK_EQ(SplashExplosion(s, d, p, BOMB, burst, NONE, w), 1);            // a splash unit's own area hit (6 map units = 48)
+	KT1_CHECK_EQ(w.adds[0].unit, 1);
+	w.adds.clear();
+	ExplosionAt(s, d, ADOT, 9, burst);
+	KT1_CHECK_EQ(Chain(s, d, p, H(1, TANK, 0, 10, ADOT, 9, NONE), 0, w).damage, 40.0f);   // the engine's first hit on the aircraft
+	RunDotPulses(s, d, s.dots[0].atStep, w);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 1);                          // the pulse, centred on the burst, reaches the aircraft
+	KT1_CHECK_EQ(w.adds[0].unit, 1);
+}
