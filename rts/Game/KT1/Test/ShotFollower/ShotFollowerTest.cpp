@@ -156,6 +156,8 @@ KT1_CASE("SHOTF-CUTOFF", "view depth with the detail factor; part, core and stre
 	CHECK(StreamIn(true, 1200, 1200, BAND_BEYOND, false, false) && !StreamIn(true, 1200, 1201, BAND_BEYOND, false, false), "layer cut-off");
 	CHECK(!StreamIn(true, 1200, 1201, BAND_MID, false, false) && !StreamIn(true, 1200, 1201, BAND_NEAR, false, false), "past its cut-off: not drawn in any band (look note 1)");
 	CHECK(StreamIn(true, -1, 1e6f, BAND_BEYOND, false, false), "layer cut-off -1: never cut");
+	CHECK(PartIn(0, true, 1e6f, BAND_BEYOND, true, false) && !CoreOut(0, true, 1e6f) && StreamIn(true, 0, 1e6f, BAND_BEYOND, false, false)
+		&& ExtraStreamIn(true, 0, 1e6f, BAND_BEYOND), "cut-off 0: never cut, as the original");
 	CHECK(StreamIn(false, 0, 0, BAND_MID, false, false) && !StreamIn(false, 0, 0, BAND_FAR, false, false), "band rule: near and mid");
 	CHECK(StreamIn(false, 0, 0, BAND_FAR, true, true) && !StreamIn(false, 0, 0, BAND_FAR, true, false), "a tiered body stream to far");
 	CHECK(ExtraStreamIn(true, 900, 900, BAND_BEYOND) && !ExtraStreamIn(false, 0, 0, BAND_FAR) && ExtraStreamIn(false, 0, 0, BAND_MID), "extras");

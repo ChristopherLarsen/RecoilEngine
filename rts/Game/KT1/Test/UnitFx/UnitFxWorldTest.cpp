@@ -111,6 +111,18 @@ KT1_CASE("UFXW-TRAIL-VIEW", "distant and enemy cloaked aircraft never reveal the
 	KT1_CHECK_EQ(rig.counters.exhaust, 1u);
 }
 
+KT1_CASE("UFXW-CONTRAIL-TOP", "contrails show only near the aircraft's own top speed, as in the original") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	std::vector<Seen> air{Seen(1, 100), Seen(2, 100), Seen(3, 100)};
+	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly, u.view.pos.y = 200, u.view.allied = true;
+	air[0].def.speed = 300, air[0].sample.vel = {5, 0, 0};     // 150 of 300 elmos/s: below 0.8, none
+	air[1].def.speed = 160, air[1].sample.vel = {5, 0, 0};     // 150 of 160: near top speed
+	air[2].sample.vel = {5, 0, 0};                             // no top speed known: the fixed floor (60)
+	EmitContrails(rig.s, rig.At(6), e, Views(air));
+	KT1_CHECK_EQ(rig.counters.contrail, 2u);
+}
+
 KT1_CASE("PORT-03-006-EXHAUST", "flying aircraft draw an exhaust glow behind the hull, larger with speed; landed ones none") {
 	Rig rig(testCase, 30);
 	const Env e = rig.Ask();

@@ -53,8 +53,23 @@ protected:
 				since = REFRESH;
 			});
 		};
+		// OBS-13: the army name opens a list of every army plus Observer (B::ViewChoices); the prev/next ring stays only
+		// behind hudSpecbar.Step for keys. The list is our own element: the bar's RML has no place for it.
 		on("sv-prev", [this] { Step(-1); });
 		on("sv-next", [this] { Step(1); });
+		on("sv-army", [this] { listOpen = M::Spectating() && !listOpen; });
+		if (HudKit::El("sv-list") == nullptr) {
+			auto* doc = HudKit::Document();
+			auto list = doc->CreateElement("div");
+			list->SetId("sv-list");
+			list->SetClass("panel", true);
+			list->SetClass("hidden", true);
+			list->SetAttribute("style", "position: absolute; width: 170dp; max-height: 60%; overflow-y: auto; padding: 4dp;"
+				" pointer-events: auto; z-index: 30; background-color: #101920f5;");   // DESIGN: the list's box
+			doc->AppendChild(std::move(list));
+		}
+		listOpen = false;
+		listDrawn.clear();
 		on("sv-full", [] {
 			if (!M::Spectating()) return;
 			Command(M::FullView() ? "specfullview 0" : "specfullview 1");
@@ -136,6 +151,36 @@ private:
 		return M::Replay() && (demoEnded || (length && stalled >= B::STALL && M::Seconds() >= *length - DEMO_END));
 	}
 
+	void Pick(int target) {
+		listOpen = false;
+		if (!M::Spectating()) return;
+		for (const auto& command: B::ViewCommands(target)) Command(command);
+		M::ClearSelection();
+		since = REFRESH;
+	}
+	void DrawList() {
+		auto* list = HudKit::El("sv-list");
+		if (list == nullptr) return;
+		const bool open = listOpen && M::Spectating() && !hidden;
+		list->SetClass("hidden", !open);
+		if (!open) return;
+		std::vector<std::pair<int, std::string>> armies;
+		for (const auto& army: M::Armies()) if (!army.gaia) armies.emplace_back(army.team, army.name);
+		const auto choices = B::ViewChoices(armies, M::MyTeam(), M::FullView());
+		std::string rml;
+		for (size_t i = 0; i < choices.size(); ++i)
+			rml += Fmt("<div class=\"sbar-btn sv-pick%s\" id=\"sv-pick%d\" style=\"display: block;\">%s</div>", choices[i].current ? " on" : "",
+				static_cast<int>(i), Esc(choices[i].label).c_str());
+		if (const auto at = HudKit::PanelRect("sv-army"); at && HudKit::Document() != nullptr) {   // GL pixels, from the bottom
+			list->SetProperty("left", HudKit::Number(at->x, "%.0f") + "px");
+			list->SetProperty("top", HudKit::Number(HudKit::Document()->GetClientHeight() - at->y, "%.0f") + "px");
+		}
+		if (rml == listDrawn) return;
+		listDrawn = rml;
+		list->SetInnerRML(rml);
+		for (size_t i = 0; i < choices.size(); ++i) OnClick("sv-pick" + std::to_string(i), [this, target = choices[i].target] { Pick(target); });
+	}
+
 	void Step(int d) {
 		if (!M::Spectating()) return;
 		std::vector<int> armies;
@@ -205,10 +250,17 @@ private:
 	void Refresh() {
 		const bool replay = M::Replay();
 		Class("sb-drive", "hidden", !(M::Spectating() || replay));
-		if (!(M::Spectating() || replay) || hidden) return;
+		if (!(M::Spectating() || replay) || hidden) {
+			listOpen = false;
+			DrawList();
+			return;
+		}
 		const auto viewed = M::Army(M::MyTeam());
 		Text("sv-army", M::FullView() ? std::string("Observer") : Esc(viewed ? viewed->name : std::string()));
 		Class("sv-full", "on", M::FullView());
+		Class("sv-prev", "hidden", true);
+		Class("sv-next", "hidden", true);
+		DrawList();
 		const float speed = M::WantedSpeed();
 		const bool paused = IsPaused();
 		const int index = B::StepIndex(speed);
@@ -295,7 +347,8 @@ private:
 	std::optional<int> slide;                 // the speed slider held, its position; the speed is set on release (UI-374)
 	std::optional<size_t> drawnMarks;
 	std::set<int> deadSeen;
-	std::string markFile;
+	std::string markFile, listDrawn;
+	bool listOpen = false;
 	bool seekPause = false, seekSent = false, demoEnded = false;
 	int lastFrame = -1;
 	float stalled = 0.0f, since = REFRESH;

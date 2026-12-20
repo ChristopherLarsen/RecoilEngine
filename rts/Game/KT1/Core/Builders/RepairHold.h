@@ -25,6 +25,10 @@ inline bool RepairWanted(const RepairFacts& f) {
 	return f.damaged || f.fuelShort || f.shieldDamaged;
 }
 
+// DS-000025: the target moved when its position at the previous repair tick is known and differs. That position is part
+// of the save (as the original saves its transform history), so the first tick after a load still refuses a moved target
+inline bool RepairMoved(bool lastSeen, bool posChanged) { return lastSeen && posChanged; }
+
 // an airborne flyer (not being built) is refused; otherwise a target that moved is refused.
 inline bool RepairRefused(const RepairFacts& f) {
 	return (f.flyer && !f.beingBuilt) ? f.airborne : f.moved;

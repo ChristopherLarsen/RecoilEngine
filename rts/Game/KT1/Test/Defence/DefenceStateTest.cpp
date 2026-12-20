@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/Defence/DefenceSave.h"
+#include "Game/KT1/Core/Defence/HoldFire.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -203,4 +204,11 @@ KT1_CASE("DEF-SAVE", "the missiles, guns and shared periods come back; a gun of 
 		DefenceState x = Make();
 		KT1_CHECK(!(LoadDefence(x, rc) && rc.Ok() && rc.AtEnd()));
 	}
+}
+
+KT1_CASE("DEF-HOLD-FIRE-NO-INTERCEPT", "DS-000024: a defence on Hold Fire intercepts nothing on its own, as the original") {
+	using KT1::Core::Defence::AutoIntercepts;
+	KT1_CHECK(!AutoIntercepts(0));   // hold fire
+	KT1_CHECK(AutoIntercepts(1) && AutoIntercepts(2) && AutoIntercepts(3));   // return fire, fire at will, at neutral
+	KT1_CHECK(AutoIntercepts(-1));   // no state set: unchanged
 }

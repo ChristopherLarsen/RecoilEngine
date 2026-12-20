@@ -321,7 +321,7 @@ KT1_CASE("HUD-BUILD-CARD", "the class line, the card's numbers and its modes") {
 	c.key = "q";
 	const auto rml = Card(d, c);
 	KT1_CHECK(rml.find("Tank &lt;x&gt;  (T2)  [Q]") != std::string::npos);
-	KT1_CHECK(rml.find("Material 250 (25.0/s) \xC2\xB7 Power 1000 (100/s)") != std::string::npos && rml.find("Build time 0:10") != std::string::npos);
+	KT1_CHECK(rml.find("Material 250 (25.0/s) \xC2\xB7 Power 1000 (100/s)") != std::string::npos && rml.find("Build time 00:10") != std::string::npos);
 	KT1_CHECK(rml.find("Health 99.5") != std::string::npos && rml.find("speed 2.0") != std::string::npos);
 	KT1_CHECK(rml.find("Omni: 30") != std::string::npos && rml.find("Vision: 20") != std::string::npos && rml.find("Underwater Vision: 20") != std::string::npos);
 	c.mode = "limited";
@@ -341,7 +341,7 @@ KT1_CASE("HUD-BUILD-CARD-DETAIL", "18-144: authored text and builder-only values
 	c.buildSpeed = 20;
 	const auto full = Card(d, c);
 	KT1_CHECK(full.find("Build &lt;test&gt; &amp; repair") != std::string::npos && full.find("fallback") == std::string::npos);
-	KT1_CHECK(full.find("Build time 0:01") != std::string::npos && full.find("Health 200") != std::string::npos);
+	KT1_CHECK(full.find("Build time 00:01") != std::string::npos && full.find("Health 200") != std::string::npos);
 	KT1_CHECK(Abilities(d) == "reclaims");
 	d.weapons.emplace_back().name = "Sample";
 	KT1_CHECK(Card(d, c).find("dc-weapon") != std::string::npos);
@@ -364,7 +364,7 @@ KT1_CASE("HUD-BUILD-UPGRADE-CARD", "18-145: absolute range and build rate, added
 	KT1_CHECK(effects.text == "gun damage +125, gun range 36.0, build rate 52.0, reload time x0.5");
 	Upgrade u{"Example", "left", "Prior", "suite", effects.text, 520, 200, 1200, 90, 52};
 	const auto full = UpgradeCard(u, false, u.rate, "full");
-	KT1_CHECK(full.find("Time 0:10") != std::string::npos && full.find("Shield 90.0") != std::string::npos);
+	KT1_CHECK(full.find("Time 00:10") != std::string::npos && full.find("Shield 90.0") != std::string::npos);
 	KT1_CHECK(full.find("Needs Prior") != std::string::npos && full.find(effects.text) != std::string::npos);
 	KT1_CHECK(UpgradeCard(u, false, 52, "limited").find(effects.text) == std::string::npos);
 	KT1_CHECK(UpgradeCard(u, false, 52, "off").empty());
@@ -384,4 +384,16 @@ KT1_CASE("HUD-BUILD-DEVMODE", "Dev Mode's faction of a definition, from its code
 	KT1_CHECK(D::FactionOf(def("arachnid_command", {})) == 'x' && D::FactionOf(def("hum_command", {})) == 'a' && D::FactionOf(def("hum", {})) == 0 && D::FactionOf(def("h1_x", {})) == 0);
 	KT1_CHECK(D::Allowed(def("probe", {}), 0) && D::Allowed(def("y_cmd", {}), 'y') && !D::Allowed(def("y_cmd", {}), 'a') && !D::Allowed(def("y_cmd", {}), 0));
 	KT1_CHECK(D::TagOf('y').text == "GRY" && D::TagOf(0).text.empty());
+}
+KT1_CASE("HUD-ROLLOVER-TIME", "audit-unit-rollover: build time rounds down to whole seconds, never under 1 s, as mm:ss; the per-second cost uses the clamped time") {
+	KT1_CHECK(MinutesSeconds(0.1f) == "00:01" && MinutesSeconds(119.9f) == "01:59" && MinutesSeconds(600.0f) == "10:00");
+	HK::Def d;
+	d.buildTime = 2;
+	d.metalCost = 50;
+	d.energyCost = 80;
+	CardContext c;
+	c.builder = true;
+	c.buildSpeed = 20;
+	const auto rml = Card(d, c);
+	KT1_CHECK(rml.find("Material 50.0 (50.0/s) \xC2\xB7 Power 80.0 (80.0/s)") != std::string::npos && rml.find("Build time 00:01") != std::string::npos);
 }

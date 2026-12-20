@@ -18,8 +18,10 @@
 #include <cstdlib>
 #include <map>
 #include <string>
+#include <variant>
 #include <vector>
 
+#include "Game/KT1/Core/Orders/DefFacts.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -33,6 +35,7 @@
 #include "Map/MapDamage.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
+#include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
@@ -145,7 +148,8 @@ public:
 	int PassCallIn(const std::string&, const std::string& callin, lua_State* L, int first) override {
 		Take();
 		if (callin == "UnitCreated") {
-			if (CUnit* u = Doors::Unit(luaL_checkint(L, first))) Created(*u);
+			const CUnit* builder = lua_isnumber(L, first + 3) ? Doors::Unit(lua_tointeger(L, first + 3)) : nullptr;   // UnitCreated(unit, def, team, builder)
+			if (CUnit* u = Doors::Unit(luaL_checkint(L, first))) Created(*u, builder);
 			return 0;
 		}
 		if (callin == "UnitFinished") {
@@ -189,9 +193,20 @@ private:
 		return Custom(def, "command_unit") == "1" ? command : other;
 	}
 
-	void Created(CUnit& u) {
+	// a factory's build takes the factory's fire state (the original's CFactoryBuildTask SetFireState after the unit's
+	// own default); an engineer's build keeps its default
+	static bool FactoryFire(const CUnit* builder, CO::FireState& fire) {
+		if (builder == nullptr || builder->unitDef == nullptr || !builder->unitDef->IsFactoryUnit()) return false;
+		const auto it = builder->modParams.find("fire_state");
+		if (it == builder->modParams.end()) return false;
+		const std::string* name = std::get_if<std::string>(&it->second.value);
+		return name != nullptr && CO::ParseFireState(*name, fire);
+	}
+
+	void Created(CUnit& u, const CUnit* builder = nullptr) {
 		const UnitDef& def = *u.unitDef;
-		const CO::FireState fire = Default(def);
+		CO::FireState factory = CO::FireState::Free;
+		const CO::FireState fire = CO::BuiltFireState(Default(def), FactoryFire(builder, factory) ? &factory : nullptr);
 		const bool button = Buttons::Edit(u, CMD_FIRE_STATE, [](SCommandDescription& d) {
 			d.hidden = true;
 			d.action = "firestate_engine";   // renamed: the fire-state key reaches the game's button

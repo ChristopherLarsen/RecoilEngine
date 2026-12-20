@@ -234,3 +234,14 @@ KT1_CASE("UFXD-STRUCTURE", "a burning building uses its own recipe when the book
 	EmitDamage(plain.s, plain.At(0), plain.Ask());
 	KT1_CHECK(plain.Added(Pool::Smoke) < withOwn);
 }
+
+KT1_RATE_CASE("UFXD-SUB", "a damaged submarine only sparks: no smoke, fire or burst") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	std::vector<Seen> units{Seen(1, 20)};
+	units[0].def.flags |= KT1::Core::Fx::UnitDefFlag::Submarine;
+	Burn(rig, rig.Ask(), units, 2.0f);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 0u);
+	KT1_CHECK_EQ(rig.Added(Pool::SpriteFire), 0u);
+	KT1_CHECK_EQ(rig.counters.fire, 0u);
+	KT1_CHECK(rig.Added(Pool::Spark) > 0u);
+}

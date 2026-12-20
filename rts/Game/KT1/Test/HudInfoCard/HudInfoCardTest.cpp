@@ -97,3 +97,8 @@ KT1_CASE("HUD-INFO-04", "commands keep their places and overflow only the contex
 	KT1_CHECK(!HasOverflow(Arrange({"move", "firestate", "repair"})));
 	KT1_CHECK(std::set<int>(slots.begin(), slots.end()).size() == slots.size());
 }
+KT1_CASE("HUD-CARD-ENEMY-ECONOMY", "audit-unit-rollover: the hover card shows economy and kills for any seen unit, none out of sight") {
+	KT1_CHECK(CardShowsEconomy(true, false, false) && CardShowsEconomy(false, true, false) && CardShowsEconomy(false, false, true));
+	KT1_CHECK(!CardShowsEconomy(false, false, false));
+	KT1_CHECK(SignedFigure(-2.5f) == "-2.50" && SignedFigure(12.0f) == "+12.0");
+}

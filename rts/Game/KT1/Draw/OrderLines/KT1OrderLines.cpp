@@ -217,7 +217,12 @@ private:
 		                            : (!hideAll && classicOption && (ctx.facts.Pointer().shift || forceAll));   // GEOM.ShownUnits (UI-150 v2 R1, R2)
 		if (shown) {
 			const DrawView& dv = ctx.view;
-			dv.TeamUnits(dv.Viewer().team, units);
+			units.clear();
+			const int me = dv.Viewer().team;
+			for (const int t: OG::QueueTeams(me, dv.TeamCount(), [&](int t) { return dv.TeamsAllied(me, t); })) {
+				dv.TeamUnits(t, teamUnits);
+				units.insert(units.end(), teamUnits.begin(), teamUnits.end());
+			}
 			const auto& hit = ctx.facts.Pointer().hit;
 			OG::LimitArmy(units, MAX_UNITS, hit.kind == RayHit::Unit ? hit.unitId : -1, [&](int unit) { return ctx.facts.IsSelected(unit); });
 			Entries(dv, units, entries);
@@ -631,7 +636,7 @@ private:
 	int loggedMarks = -1;
 	const OG::LogFn logFn{EngLog};
 	bool optionsRead = false, classicOption = false, hideAll = false, forceAll = false;
-	std::vector<int> units;
+	std::vector<int> units, teamUnits;
 	std::vector<CommandView> cmds;
 	std::vector<OG::Entry> entries;
 	int loggedSegs = -1;

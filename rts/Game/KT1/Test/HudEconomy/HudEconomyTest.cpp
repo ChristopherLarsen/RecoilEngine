@@ -46,7 +46,7 @@ KT1_CASE("HUD-ECO-IDLE", "efficiency follows income up to one per second when th
 	KT1_CHECK_EQ(Read(row, false, Level::Clear).efficiency, 1.0f);
 }
 
-KT1_CASE("HUD-ECO-WARNING", "full Material is wasting above the dead band and an alert survives its exit margin") {
+KT1_CASE("HUD-ECO-WARNING", "full Material is wasting above the dead band; warnings follow the original's percent bands") {
 	// DESIGN: fixtures exercise steady UI-306 warnings with the original Material thresholds.
 	Resource material;
 	material.capacity = 1000.0f;
@@ -57,12 +57,23 @@ KT1_CASE("HUD-ECO-WARNING", "full Material is wasting above the dead band and an
 	const auto full = Read(material, true, Level::Clear);
 	KT1_CHECK(full.word == "WASTING 6/s" && full.status == Level::Alert && !full.showEta);
 	KT1_CHECK(full.eta == "full" && full.rateRole == RateRole::Healthy);
-	material.income = 7.6f;
+	// PARITY economy.lua:339-366: whole-percent efficiency; at exactly 1 % the state is kept; no storage margin.
 	material.store = 780.0f;
-	KT1_CHECK(Read(material, true, Level::Clear).warning == Level::Clear);
-	KT1_CHECK(Read(material, true, Level::Alert).warning == Level::Alert);
-	material.store = 750.0f;
 	KT1_CHECK(Read(material, true, Level::Alert).warning == Level::Clear);
+	material.store = 900.0f;
+	material.income = 0.04f;   // 1 % of 4
+	KT1_CHECK(Read(material, true, Level::Alert).warning == Level::Alert);
+	KT1_CHECK(Read(material, true, Level::Clear).warning == Level::Clear);
+	material.income = 0.0f;
+	KT1_CHECK(Read(material, true, Level::Alert).warning == Level::Clear);
+	Resource power;
+	power.capacity = 1000.0f;
+	power.store = 100.0f;
+	power.request = 4.0f;
+	power.granted = 4.0f;
+	KT1_CHECK(Read(power, false, Level::Clear).warning == Level::Alert);   // 0 %
+	power.income = 4.0f;
+	KT1_CHECK(Read(power, false, Level::Alert).warning == Level::Clear);   // 100 %
 }
 
 KT1_CASE("HUD-ECO-STORAGE", "18-021: fill stays within the available width across debit and capacity changes") {

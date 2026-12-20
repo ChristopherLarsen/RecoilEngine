@@ -67,6 +67,7 @@ public:
 private:
 	const UnitDef* curBuildDef;
 	int lastBuildUpdateFrame;
+	float kt1CarryProgress; // PARITY:FAC-PROD-2 progress carried to the first build after an enemy capture
 
 	Command finishedBuildCommand;
 

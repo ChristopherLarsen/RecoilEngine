@@ -122,8 +122,8 @@ struct IconStyleConfig {
 struct IconViewConfig {
 	// PARITY (icons I-1, I-2): a unit shows its icon when the view's zoom width (visible ground width at the focus, map
 	// units of 8 elmos) times the detail level's scale reaches min(its def's switch zoom, switch_clamp x the widest view)
-	float switch_zoom = 128.0f;               // PARITY (icons I-2): the default switch zoom (def custom parameter icon_switch_zoom)
-	float switch_clamp = 0.88f;               // PARITY (icons I-2): from this share of the widest view every unit is an icon
+	float switch_zoom = 130.0f;               // PARITY (icons I-2): the default switch zoom (def custom parameter icon_switch_zoom)
+	float switch_clamp = 0.89f;               // PARITY (icons I-2): from this share of the widest view every unit is an icon
 	std::string switch_sweep = "icons";       // REQ RND-006 v3 R6a: the detail sweep; its factor f gives the scale 1 / f
 	int priority_default = 200;               // PARITY (icons I-4): a def's draw priority without icon_priority (0 on top .. 255)
 	int priority_split = 64;                  // PARITY (icons I-4): below this a unit draws in the priority run

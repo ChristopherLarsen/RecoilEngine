@@ -389,6 +389,24 @@ KT1_CASE("SHOTT-PRIM-MESH", "the shared slug is an eight-sided hull, pointed nos
 	KT1_CHECK(mesh[3] > mesh[4 * PRIM_VERTICES_PER_SIDE * PRIM_VERTEX_FLOATS + 3]);
 }
 
+KT1_RATE_CASE("SHOTT-PRIM-CUTOFF", "a slug past its mesh cut-off (view depth, elmos) is not drawn; 0 or less never cuts") {
+	Rig rig(testCase.StepsPerSecond());
+	ShotRecipe& recipe = rig.config.recipes[1];
+	recipe.prim.on = true;
+	recipe.prim.length = 3.5f;
+	recipe.prim.radius = 0.625f;
+	InitFollower(rig.state, rig.config, 1024);
+	rig.Shot(1);
+	rig.Step();     // the camera is 400 above the shot, looking down
+	const float cuts[] = {-1.0f, 0.0f, 401.0f, 399.0f};
+	const int drawn[] = {1, 1, 1, 0};
+	for (int i = 0; i < 4; ++i) {
+		rig.config.recipes[1].prim.cutoff = cuts[i];
+		RebuildPrims(rig.state, rig.config, 0.0f);
+		KT1_CHECK_EQ(static_cast<int>(rig.state.prims.items.size()), drawn[i]);
+	}
+}
+
 KT1_RATE_CASE("SHOTT-PRIM-FRAME", "primitive pose uses the Lua forward sample and excludes stationary, collapsed and distant shots") {
 	Rig rig(testCase.StepsPerSecond());
 	ShotRecipe& recipe = rig.config.recipes[1];
@@ -585,4 +603,21 @@ KT1_RATE_CASE("SHOTT-CAPTURE-TRAIL-HISTORY", "capture-off steps retain visible s
 		KT1_CHECK(Near(pool->head.slots[0].p1t[0], threeQuarters));
 	}
 	KT1_CHECK(rig.state.stats.segments == segments);
+}
+
+KT1_RATE_CASE("SHOTT-QUIET-END", "a shot a bubble stopped draws no land, unit or energy hit; a real end still does") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Shot(1);
+	rig.Shot(2).pos.y = 5.0f;
+	rig.Shot(1);
+	rig.world.groundHeight = [](void*, float, float) { return 1.0f; };
+	rig.Step();
+	rig.End(1, true);
+	rig.End(2, true);
+	KT1_CHECK_EQ(rig.state.tracks.shots.Size(), 1);
+	KT1_CHECK(rig.state.stats.pfxLand == 0 && rig.state.stats.pfxUnit == 0 && rig.state.stats.pfxFrag == 0);
+	KT1_CHECK(rig.state.stats.impacts == 0 && rig.state.stains.empty());
+	KT1_CHECK_EQ(static_cast<int>(rig.state.puffs[1].added), 0);
+	rig.End(3);
+	KT1_CHECK(rig.state.stats.pfxLand + rig.state.stats.pfxUnit > 0);
 }

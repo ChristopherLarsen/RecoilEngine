@@ -27,7 +27,6 @@ struct RoomVote {
 };
 
 struct Room {
-	static constexpr int MAX_OBSERVERS = 8;      // PLACEHOLDER (observer slots per room)
 	std::string name, host, map, status = "waiting";   // waiting, countdown, started
 	int max = 0, countdown = 0, gen = 0;         // gen: which countdown
 	std::map<std::string, Value> options;
@@ -62,9 +61,34 @@ struct Room {
 	const char* AddObserver(const std::string& who) {
 		if (Observes(who)) return "lobby.refuse_name";
 		if (!ObserversAllowed()) return "lobby.refuse_observing";
-		if (observers.size() >= MAX_OBSERVERS) return "lobby.refuse_full";
+		// No observer cap. PARITY: faforever.faf lua/ui/lobby/lobby.lua:515,1586-1591 (gameInfo.Observers is an open list,
+		// listed in full) and :2168-2172 (a new observer takes the next free index, no limit); the engine's client limit stays.
 		if (Frozen()) return "lobby.refuse_started";
 		observers.push_back(who);
+		return "";
+	}
+	// a seated player becomes an observer. PARITY: faforever.faf lua/ui/lobby/lobby.lua:444-446 (the host's slot menu
+	// 'remove_to_observer') and :2162-2201 (HostConvertPlayerToObserver: the seat is freed, the player is appended to the
+	// observers). KT1 also refuses it once the room is frozen, and while observers are not allowed (a seated observer
+	// would only block the start, Lobby StartMatch).
+	const char* ToObserver(const std::string& who) {
+		if (Frozen()) return "lobby.refuse_started";
+		if (!ObserversAllowed()) return "lobby.refuse_observing";
+		const auto it = std::find_if(players.begin(), players.end(), [&who](const RoomPlayer& p) { return p.name == who; });
+		if (it == players.end()) return "lobby.refuse_name";
+		players.erase(it);
+		observers.push_back(who);
+		return "";
+	}
+	// an observer takes a free seat. PARITY: lobby.lua:397-410 (an observer's 'occupy' asks the host) and :2204-2234
+	// (HostConvertObserverToPlayer: refused when the seat is taken, else default options and the first free colour).
+	// KT1 seats have no numbers: a free seat is fewer players than the map's maximum.
+	const char* ToPlayer(const std::string& who, const std::string& faction) {
+		if (Frozen()) return "lobby.refuse_started";
+		if (!Observes(who)) return "lobby.refuse_name";
+		if (static_cast<int>(players.size()) >= max) return "lobby.refuse_full";
+		std::erase(observers, who);
+		players.push_back({who, faction, static_cast<int>(players.size()) + 1, FreeColour()});
 		return "";
 	}
 	// the start: players, then observers; each remote one with a password

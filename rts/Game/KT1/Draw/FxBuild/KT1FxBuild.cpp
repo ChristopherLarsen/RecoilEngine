@@ -66,6 +66,7 @@ void System::Start() {
 	DrawPhases::Add(this);
 	DisplaySink::Listen<Core::Fx::CritDeath>([this](const Core::Fx::CritDeath& m) { Push(m); });
 	DisplaySink::Listen<Core::Fx::FogDeath>([this](const Core::Fx::FogDeath& m) { Push(m); });
+	DisplaySink::Listen<Core::Fx::ShotStart>([this](const Core::Fx::ShotStart& m) { Push(FireAsk{m.pos, m.weaponDef}); });
 }
 
 void System::ConfigReloaded() {
