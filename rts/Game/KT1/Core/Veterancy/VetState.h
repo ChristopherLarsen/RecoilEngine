@@ -169,6 +169,12 @@ void VetAllowTransfer(VetState& state, int32_t unit, bool capture);
 void VetUnitGiven(VetState& state, const VetContext& context, int32_t unit, VetWorld& world);
 void RunRegen(VetState& state, const VetContext& context, VetWorld& world);
 
+// DS-000056: a level-up multiplies the live max health by the step ratio, so aura and upgrade adds scale with it
+// (the original multiplies the current max); the Rules side scales the aura's own add by the same ratio
+inline float LevelMax(float liveMax, int oldLevel, int newLevel, float step) {
+	return liveMax * (1 + static_cast<float>(newLevel) * step) / (1 + static_cast<float>(oldLevel) * step);
+}
+
 } // namespace KT1::Core::Veterancy
 
 #endif

@@ -31,6 +31,7 @@
 #include "Game/KT1/Host/Phases.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Host/SimHooks.h"
+#include "Game/KT1/Rules/Abilities/AbilitiesRule.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Common/Doors.h"
@@ -150,6 +151,10 @@ public:
 	void SetMaxHealth(int32_t u, float m) override {
 		CUnit* x = U(u);
 		if (x == nullptr) return;
+		if (KT1::Abilities* ab = KT1::Abilities::Find(); ab != nullptr && x->maxHealth > 0) {   // DS-000056: the aura add scales with the level
+			const auto it = ab->state.auras.find(u);
+			if (it != ab->state.auras.end()) it->second.added *= std::max(0.1f, m) / x->maxHealth;
+		}
 		x->maxHealth = std::max(0.1f, m);                    // KT1 lint: allow direct-write,number-label as Spring.SetUnitMaxHealth (its floor 0.1)
 		x->health = std::min(x->maxHealth, x->health);      // KT1 lint: allow direct-write as Spring.SetUnitMaxHealth
 	}
