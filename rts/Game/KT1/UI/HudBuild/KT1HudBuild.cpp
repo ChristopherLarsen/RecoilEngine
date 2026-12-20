@@ -545,6 +545,25 @@ void HudBuild::HoverCell(int i) {
 		PlaceCard();
 		return;
 	}
+	if (cells[i - 1].kind == Item::Kind::TierUp || cells[i - 1].kind == Item::Kind::Step) {
+		// the structure's upgrade: the target's card, its cost and time less the source's (buildcard-upgrade-cost)
+		const auto& it = cells[i - 1];
+		for (const int u: M::Selection()) {
+			const auto* source = U::Of(L, u);
+			if (source == nullptr || !Upgradable(u)) continue;
+			const Def* target = it.def;
+			if (target == nullptr) target = U::Named(source->Param("eco_upgrade_to"));
+			else {
+				const auto chain = B::UpgradeChain(*source, U::Named);
+				if (std::find(chain.begin(), chain.end(), target) == chain.end()) continue;
+			}
+			if (target == nullptr) continue;
+			ShowDetail(*target, true, it.why, source);
+			PlaceCard();
+			return;
+		}
+		return HideDetail();
+	}
 	if (cells[i - 1].def == nullptr) return HideDetail();
 	const auto it = cells[i - 1];
 	ShowDetail(*it.def, it.builder, it.why);
@@ -564,9 +583,10 @@ float HudBuild::BuilderRate(int unit) const {
 	return d->buildSpeed;
 }
 
-void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why) {
+void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why, const Def* from) {
 	B::CardContext c;
 	c.builder = builder;
+	c.from = from;
 	c.armament = !ProfileIs("armamentbuild", false);
 	c.why = why;
 	c.values = values;
@@ -577,7 +597,8 @@ void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why) 
 		// The grid is a union. A faster selected unit may not offer the hovered build order.
 		for (const int u: M::Selection()) {
 			const float rate = BuilderRate(u);
-			if (rate > c.buildSpeed && U::HasButton(L, u, -def.id)) c.buildSpeed = rate;
+			const bool can = from != nullptr ? U::Of(L, u) == from : U::HasButton(L, u, -def.id);   // an upgrade: the structure's own rate
+			if (rate > c.buildSpeed && can) c.buildSpeed = rate;
 		}
 		if (const auto* key = Ask("key", def.id)) c.key = key->front();
 		if (decorated) {
@@ -594,6 +615,7 @@ void HudBuild::ShowDetail(const Def& def, bool builder, const std::string& why) 
 	if (hidden || rml.empty()) return HideDetail();
 	cardDef = &def;
 	cardBuilder = builder;
+	cardFrom = from;
 	cardWhy = why;
 	if (auto* e = HudKit::El("detail")) e->SetInnerRML(rml);
 	detail = true;

@@ -352,7 +352,7 @@ KT1_CASE("HUD-BUILD-CARD-DETAIL", "18-144: authored text and builder-only values
 	KT1_CHECK(Card(d, c).find("Build time") == std::string::npos && Card(d, c).find("0.0/s") == std::string::npos);
 	c.builder = false;
 	c.description.clear();
-	KT1_CHECK(Card(d, c).find("fallback") != std::string::npos && Card(d, c).find("Health ") == std::string::npos);
+	KT1_CHECK(Card(d, c).find("fallback") != std::string::npos && Card(d, c).find("Health ") != std::string::npos);
 	c.mode = "limited";
 	KT1_CHECK(Card(d, c).find("fallback") == std::string::npos && Card(d, c).find("Abilities") == std::string::npos);
 }

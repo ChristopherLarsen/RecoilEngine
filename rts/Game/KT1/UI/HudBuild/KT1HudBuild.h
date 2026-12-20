@@ -67,7 +67,7 @@ private:
 	const std::vector<std::string>* Ask(const char* kind, int def, int arg = 0);
 
 	// card
-	void ShowDetail(const Def& def, bool builder, const std::string& why);
+	void ShowDetail(const Def& def, bool builder, const std::string& why, const Def* from = nullptr);
 	void HideDetail();
 	void HoverCell(int i);
 	void PlaceCard();
@@ -142,6 +142,7 @@ private:
 	bool detail = false, decorated = false, answered = false;
 	const Def* cardDef = nullptr;
 	bool cardBuilder = false;
+	const Def* cardFrom = nullptr;
 	std::string cardWhy;
 	std::vector<int> lastSelection;
 	bool selectionKnown = false;
