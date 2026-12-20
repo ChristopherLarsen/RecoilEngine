@@ -866,6 +866,8 @@ KT1_CASE("MINIMAP-AUDIT-COLOURS", "audit-minimap: camera outline yellow (red unf
 	const auto o = CameraOutlineColour(), u = CameraOutlineColour(false);
 	KT1_CHECK(o.r == 1.0f && o.g == 1.0f && o.b == 0.0f);
 	KT1_CHECK(u.r == 1.0f && u.g == 0.0f);
+}
+
 KT1_CASE("MINIMAP-TERRAIN", "engine-minimap-terrain: height ramp (abyss, deep, shore, land to white), 20 contour bands shaded 16..255") {
 	namespace T = KT1::Core::MinimapTerrain;
 	const T::Levels lv{-100.0f, 200.0f, 0.0f};
