@@ -120,6 +120,10 @@ bool Allied(int id) {
 	const auto* unit = unitHandler.GetUnit(id);
 	return unit != nullptr && teamHandler.AlliedTeams(unit->team, gu->myTeam);
 }
+bool Own(int id) {
+	const auto* unit = unitHandler.GetUnit(id);
+	return unit != nullptr && unit->team == gu->myTeam;
+}
 bool InCategory(int id, const char* category) {
 	const auto* unit = unitHandler.GetUnit(id);   // the def's own words: the category handler would add an unknown name
 	if (unit == nullptr || unit->unitDef == nullptr) return false;

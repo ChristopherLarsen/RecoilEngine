@@ -37,6 +37,11 @@ KT1_CASE("CARRY-DAMAGED-DOCK-ENEMY", "DS-000011, ORD-004 v14 R9: an enemy in sig
 	KT1_CHECK(!DamagedDocks(false, true, false));   // already fighting: finishes the fight first
 }
 
+KT1_CASE("CARRY-LOAD-OWN", "team-sharing gap 5: a transport loads its own army's units, never an ally's or enemy's") {
+	KT1_CHECK(KT1::Core::Carry::MayLoad(3, 3));
+	KT1_CHECK(!KT1::Core::Carry::MayLoad(2, 3) && !KT1::Core::Carry::MayLoad(4, 3));
+}
+
 KT1_CASE("CARRY-QUEUE", "a freed slot goes by band, then health, then fuel, then id (SPC-012 v13 R1)") {
 	KT1_CHECK(Before({9, 0, 1.0f, 1.0f}, {1, 1, 0.1f, 0.1f}));
 	KT1_CHECK(Before({9, 1, 0.5f, 1.0f}, {1, 1, 0.6f, 0.1f}));

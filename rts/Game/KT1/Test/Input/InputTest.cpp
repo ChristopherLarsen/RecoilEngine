@@ -472,6 +472,15 @@ KT1_CASE("INPUT-MINIMAP-SMART-UNIT", "DS-000177: an unarmed right click on the o
 	KT1_CHECK(!MapSmartOrder(false, std::nullopt));   // no order the selection can take on that unit
 }
 
+KT1_CASE("INPUT-CURSOR-LOAD-OWN", "team-sharing gap 5: the load order takes my own unit, not an ally's") {
+	OrderIds c{20, 105, 130, 90, 40, 75};
+	TargetFacts mine, ally;
+	mine.kind = ally.kind = HoverKind::Unit;
+	mine.allied = ally.allied = mine.hasDef = ally.hasDef = mine.canLoad = ally.canLoad = true;
+	mine.own = true;
+	KT1_CHECK(ValidTarget(c.load, c, mine, true) == true && ValidTarget(c.load, c, ally, true) == false);
+}
+
 KT1_CASE("INPUT-CURSOR", "what an armed order takes and which cursor shows") {
 	OrderIds c{20, 105, 130, 90, 40, 75};
 	TargetFacts ally, enemy, rock;
