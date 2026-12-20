@@ -5,6 +5,8 @@
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Core/ShotFollower/TorpedoWake.h"
+#include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
 #include "Map/Ground.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
@@ -156,13 +158,14 @@ void CTorpedoProjectile::Update()
 		if ((--nextBubble) == 0) {
 			nextBubble = 1 + (int) (gsRNG.NextFloat() * 1.5f);
 
+			const float scale = KT1::Core::ShotFollower::TorpedoBubbleScale(KT1::Fx::Active()); // KT1 hook: torpedo wake
 			projMemPool.alloc<CBubbleProjectile>(
 				owner(),
 				pos + guRNG.NextVector(),
 				guRNG.NextVector() * 0.1f + UpVector * 0.2f,
 				guRNG.NextFloat() * GAME_SPEED + 40.0f,
-				guRNG.NextFloat() * 2.0f + 1.0f,
-				0.01f,
+				(guRNG.NextFloat() * 2.0f + 1.0f) * scale,
+				0.01f * scale,
 				guRNG.NextFloat() * 0.3f + 0.3f
 			);
 		}
