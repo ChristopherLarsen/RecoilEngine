@@ -183,6 +183,8 @@ Decision Decide(const Release& d, std::vector<FormationUnit> units, CanStand can
 
 // cmd-form-attack-unit (the original's FormAttack): a right-press on an enemy unit with a group, nothing armed and
 // Attack as the default command starts a formation attack
+// DS-000052: Alt on a ground move is attack-move on the overview map too (REQ UI-141, as the main view)
+inline int GroundMoveCommand(bool alt, int move, int fight) { return alt ? fight : move; }
 inline bool FormAttackPress(size_t selected, bool armed, bool attackDefault, bool unitHit, bool allied) {
 	return selected >= 2 && !armed && attackDefault && unitHit && !allied;
 }

@@ -170,3 +170,23 @@ KT1_CASE("FXB-MESH-BAND", "20-036: a shaded construction seam has no extra float
 	KT1_CHECK_EQ(rig.s.beams.items.size(), size_t(4));
 	KT1_CHECK(Near3(rig.s.beams.items[0].startW, -8, 2, -8));
 }
+
+KT1_CASE("FXB-START-DELAY", "BFX-02: an Arachnid builder's beam waits 0.2 s from the start of work on a target; others draw at once") {
+	Rig rig;
+	const Fx::BuildSample a = Work(Fx::BuildWork::Repair, 50);
+	const Fx::BuildSample b = Work(Fx::BuildWork::Repair, 60);
+	rig.Step({Builder(1, a, 1.0f, Fx::Faction::Arachnid), Builder(2, a)}, 10.0f);
+	KT1_CHECK_EQ(rig.s.stats.welds, 1u);                 // the Human one only
+	rig.Step({Builder(1, a, 1.0f, Fx::Faction::Arachnid), Builder(2, a)}, 10.15f);
+	KT1_CHECK_EQ(rig.s.stats.welds, 2u);                 // the Human zap renewed; the Arachnid still waits
+	rig.Step({Builder(1, a, 1.0f, Fx::Faction::Arachnid), Builder(2, a)}, 10.21f);
+	KT1_CHECK_EQ(rig.s.stats.welds, 3u);                 // the Arachnid's first; the Human zap still lives
+	rig.Step({Builder(1, b, 1.0f, Fx::Faction::Arachnid)}, 10.3f);   // a new target waits again
+	KT1_CHECK_EQ(rig.s.stats.welds, 3u);
+	rig.Step({}, 10.4f);                                  // it stopped: forgotten
+	KT1_CHECK(rig.s.starts.empty());
+	rig.Step({Builder(1, b, 1.0f, Fx::Faction::Arachnid)}, 10.5f);
+	KT1_CHECK_EQ(rig.s.stats.welds, 3u);
+	rig.Step({Builder(1, b, 1.0f, Fx::Faction::Arachnid)}, 10.71f);
+	KT1_CHECK_EQ(rig.s.stats.welds, 4u);
+}

@@ -125,12 +125,14 @@ bool Cancels::DecayOne(UnitId unit, World& world, int elapsedSteps) {
 	flags[Index(Flag::Abandoned)].insert(unit);
 	// PARITY:02-110 natural decay still removes work. The fast component only removes HP,
 	// compensating for the progress loss already applied by this pass (C-ECO-R8).
-	const float natural = settings.decayPerSecond * settings.decaySteps / settings.stepsPerSecond;
+	const bool perDef = d->buildTime > 0;   // DS-000028
+	const float natural = NaturalPerSecond(d->metal, d->energy, d->buildTime, settings.decayPerSecond) * settings.decaySteps / settings.stepsPerSecond;
 	const float build = std::max(0.0f, h.build - natural);
-	const float base = std::min(h.health + previous, build * h.maxHealth);
+	const float base = perDef ? DecayedHealth(h.health + previous, h.maxHealth, h.build - build, build)
+	                          : std::min(h.health + previous, build * h.maxHealth);
 	// 02-091. A zero-progress frame would be skipped by all later passes.
 	// Keep the abandoned flag visible to destruction and refund callbacks.
-	if (build <= 0.0f) {
+	if (build <= 0.0f || base <= 0.0f) {   // DS-000028: FAF OnDecayed also fires when health reaches 0
 		fastLoss.erase(unit);
 		world.Destroy(unit);
 		return true;

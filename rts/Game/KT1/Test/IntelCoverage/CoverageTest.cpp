@@ -287,4 +287,25 @@ KT1_CASE("INTCOV-STATE", "contact counts over armies, and a save that reads back
 	KT1_CHECK(t.reactOff == s.reactOff && t.reactUntil == s.reactUntil && t.defs[2].react == 3.0f);
 	t.UnitGone(3);
 	KT1_CHECK(t.ArmyOf(0).Of(3) == Seen::Nothing);
+
+KT1_CASE("INTEL-DS35-DEATH-SIGHT", "DS-000035: a killed unit keeps only its sight until removal; one killed while being built keeps none") {
+	Source s;
+	s.Resize(VISION, 300);
+	s.Resize(WATER_VISION, 120);
+	s.Resize(RADAR, 900);
+	s.Resize(OMNI, 200);
+	s.Resize(CLOAK_FIELD, 50);
+	s.landed = 1;
+	s.under = 0;
+	const Source d = DeathSight(s);
+	KT1_CHECK(d.has[VISION] && d.r[VISION] == 300.0f);
+	KT1_CHECK(d.has[WATER_VISION] && d.r[WATER_VISION] == 120.0f);
+	for (Kind k : {RADAR, SONAR, OMNI, STEALTH_RADAR, STEALTH_SONAR, CLOAK_FIELD, JAM_FIELD}) KT1_CHECK(!d.has[k] && d.r[k] == 0.0f);
+	KT1_CHECK(d.landed == 1 && d.under == 0);
+	KT1_CHECK(HoldsDeathSight(false, s));
+	KT1_CHECK(!HoldsDeathSight(true, s));
+	Source blind;
+	blind.Resize(RADAR, 900);
+	KT1_CHECK(!HoldsDeathSight(false, blind));
+}
 }

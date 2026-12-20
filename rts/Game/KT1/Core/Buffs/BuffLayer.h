@@ -116,6 +116,14 @@ inline std::vector<TimedBuff> ParseOnFire(const std::string& text, int stepsPerS
 
 inline bool Neutral(const Sum& s) { return s.add == 0.0f && s.mult == 1.0f; }
 
+// DS-000067: whether a stat the buff layer alone owns (vision, radar, omni, splash, reload) must be written again.
+// The layer's held state is unsaved, so after a load it starts neutral while the unit keeps the saved buffed values;
+// the first recompute of a fresh state therefore re-derives every such stat from the def. PARITY: lua sim/Buff.lua
+// recomputes the value from the blueprint and the remaining buffs on every apply and remove.
+inline bool MustWrite(bool fresh, const Sum& now, const Sum& applied) {
+	return fresh || now.add != applied.add || now.mult != applied.mult;
+}
+
 }
 
 #endif

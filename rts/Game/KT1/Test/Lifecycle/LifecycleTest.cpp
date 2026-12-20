@@ -145,3 +145,16 @@ KT1_CASE("LIFE-WRECK", "02-070 #3: rebuilt only after a death that leaves a wrec
 	KT1_CHECK(LeavesWreck(true, -50.0f, 100.0f, 1.0f) && LeavesWreck(true, -100.0f, 100.0f, 1.0f) && LeavesWreck(true, 0.0f, 100.0f, 1.0f));
 	KT1_CHECK(!LeavesWreck(true, -101.0f, 100.0f, 1.0f) && !LeavesWreck(false, -1.0f, 100.0f, 1.0f) && !LeavesWreck(true, -1.0f, 0.0f, 1.0f));
 }
+
+KT1_CASE("LIFE-DS65-STUN-REGEN", "DS-000065: a stunned finished unit keeps self-regenerating; a unit being built does not") {
+	KT1_CHECK(SelfRegenRuns(false, true));
+	KT1_CHECK(SelfRegenRuns(false, false));
+	KT1_CHECK(!SelfRegenRuns(true, true));
+	// 25 HP/s at a half-second slow update, damaged to 1000 of 2000: six stunned updates (3 s) heal 75.
+	float h = 1000.0f;
+	for (int i = 0; i < 6; ++i) h = RegenStep(h, 2000.0f, 0.0f, SlowRegen(12.5f, {}, 0.5f, false));
+	KT1_CHECK(std::fabs(h - 1075.0f) < 1e-3f);
+	KT1_CHECK_EQ(RegenStep(1995.0f, 2000.0f, 0.0f, 12.5f), 2000.0f);
+	KT1_CHECK_EQ(RegenStep(2000.0f, 2000.0f, 0.0f, 12.5f), 2000.0f);
+	KT1_CHECK_EQ(RegenStep(1000.0f, 2000.0f, 0.0f, SlowRegen(12.5f, 0.0f, 0.5f, false)), 1000.0f);
+}

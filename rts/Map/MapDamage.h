@@ -12,6 +12,8 @@ class IMapDamage
 public:
 	static IMapDamage* InitMapDamage();
 	static void FreeMapDamage(IMapDamage*);
+	/// DS-000046: refresh height-derived state (LOS, paths, features) for an edit even on a non-deformable map
+	static void RefreshTerrain(int x1, int x2, int y1, int y2);
 
 public:
 	virtual ~IMapDamage() {}

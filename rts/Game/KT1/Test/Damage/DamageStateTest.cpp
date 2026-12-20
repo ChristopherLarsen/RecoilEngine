@@ -721,3 +721,24 @@ KT1_CASE("DMG-CLUSTER-MIDFLIGHT", "07-019: Time and Water triggers split the par
 	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 8);
 	KT1_CHECK_EQ(static_cast<int>(w.deleted.size()), 2);
 }
+
+KT1_RATE_CASE("DMG-DS36-PATTERN-3D", "DS-000036: a two-stage second stage and incendiary pulses miss an aircraft overhead, as FAF's 3D DamageArea") {
+	const int sps = testCase.StepsPerSecond();
+	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;
+	DamageConfig c;
+	const DamageParams p = MakeParams(c, sps);
+	w.units[1] = {}; w.units[1].hp = 1000;                                             // at the impact
+	w.units[2] = {}; w.units[2].hp = 1000; w.units[2].pos[0] = 5; w.units[2].pos[1] = 144;   // over it, high above
+	const float at[3] = {0, 0, 0};
+	KT1_CHECK(PatternImpact(s, d, p, TWO, at, NONE, 10));
+	RunPatternPulses(s, d, s.stages[0].atStep, w);
+	KT1_CHECK_EQ(static_cast<int>(w.adds.size()), 1);
+	KT1_CHECK(w.adds[0].unit == 1);
+	w.adds.clear();
+	KT1_CHECK(PatternImpact(s, d, p, FIRE, at, NONE, 10));
+	const size_t pulses = s.stages.size();
+	KT1_CHECK(pulses > 0);
+	for (int32_t st = 10; !s.stages.empty() && st < 10 + 60 * sps; ++st) RunPatternPulses(s, d, st, w);
+	KT1_CHECK_EQ(w.adds.size(), pulses);
+	for (const auto& a : w.adds) KT1_CHECK(a.unit == 1);
+}

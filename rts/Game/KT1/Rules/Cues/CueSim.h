@@ -96,7 +96,9 @@ private:
 	// one lane bit, with its reclaim/capture gain or loss one-shot (the loop event itself is Lane's, or Loops' once
 	// the pass has set every bit); true: the bit changed
 	bool ApplyLane(const CUnit* unit, uint8_t laneBit, bool on);
-	void Barrels();       // the barrel tracking sounds of weapons that opt in (snd_barrel)
+	void Barrels();       // the barrel tracking sounds of weapons that opt in (snd_barrel), and opening and closing
+	void Airs();          // take-off, landing and landed of the air units
+	void Splashes();      // projectiles that opt in (snd_water_cross) entering and leaving the water
 
 	Core::Cues::CueConfig config;
 	Core::Cues::CueParams params;
@@ -104,6 +106,15 @@ private:
 	std::string fireVariant;            // scratch: a shot's variant, read by Trigger as it sends
 	std::vector<int> ids;             // scratch: the tracked units, ascending
 	std::vector<Move> moves;          // this step's movement changes, not yet raised
+	struct Splash {
+		int projectile = -1;
+		int weapon = -1;
+		int8_t under = -1;            // WaterStep's: not seen yet
+	};
+	std::vector<Splash> splashes;     // DESIGN: not saved; a projectile in flight at a load crosses silently
+public:
+	void Track(int projectile, int weaponDef);   // a projectile whose weapon opts in to its water crossings
+private:
 	bool movesDue = false;            // the movement of this step is still to be read
 	bool loopsDue = false;            // the build loops are to be looked at in this step
 	bool check = false;

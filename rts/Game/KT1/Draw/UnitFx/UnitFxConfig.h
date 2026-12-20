@@ -249,7 +249,8 @@ struct TrailRules {
 	float wreck_min_air = 6.0f;       // DESIGN: a wreck this high leaves a trail
 	float contrail_every_s = 0.1f;    // DESIGN
 	float contrail_min_height = 90.0f;    // DESIGN
-	float contrail_min_speed = 60.0f;     // DESIGN: elmos per s (2 a frame)
+	float contrail_min_speed = 60.0f;     // DESIGN: elmos per s (2 a frame); for a def with no top speed
+	float contrail_top_ratio = 0.8f;      // PARITY: contrails show near top speed, at this share of the def's speed
 	int max_pieces = 64;              // DESIGN
 	int max_wrecks = 32;              // DESIGN
 	int max_air = 48;                 // DESIGN
@@ -268,6 +269,7 @@ struct TrailRules {
 		s.Field("contrail_every_s", contrail_every_s);
 		s.Field("contrail_min_height", contrail_min_height);
 		s.Field("contrail_min_speed", contrail_min_speed);
+		s.Field("contrail_top_ratio", contrail_top_ratio);
 		s.Field("max_pieces", max_pieces);
 		s.Field("max_wrecks", max_wrecks);
 		s.Field("max_air", max_air);

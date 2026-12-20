@@ -89,7 +89,7 @@ namespace {
 // ECO-003 R5 c, the original's energy-dependent intel: a stealth whose upkeep got no power is off, as the cloak is
 bool Unpowered(int unit, int f) {
 	static const Core::SimHost::EventBatch* none = new Core::SimHost::EventBatch;   // never freed: no destructor at exit
-	return Economy::UpkeepBlocksWork(SimContext{f, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), *none, false}, unit);
+	return Economy::EnergyIntelOff(SimContext{f, Core::SimHost::Phase::FrameStart, Core::SimHost::IdRange::All(), *none, false}, unit);
 }
 
 // The state it keeps between frames is Core/Intel/IntelDetectState.h's (saved with the game, LUA-FREE H06 part 2).

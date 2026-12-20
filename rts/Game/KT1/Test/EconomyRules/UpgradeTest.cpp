@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <limits>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -108,6 +109,8 @@ public:
 	bool Alive(UnitId u) override { return units.count(u) != 0 && !units[u].dead; }
 	int Def(UnitId u) override { return units.count(u) != 0 ? units[u].def : NONE; }
 	int Team(UnitId u) override { return units.count(u) != 0 ? units[u].team : NONE; }
+	std::set<UnitId> producing;   // DS-000018
+	bool Producing(UnitId u) override { return producing.count(u) != 0; }
 	bool Built(UnitId u, float& progress) override {
 		if (units.count(u) == 0) return false;
 		progress = units[u].built;
@@ -272,6 +275,21 @@ KT1_CASE("ECOR-UP-QUEUE-UNBUILT", "a flagged def queues its upgrade while built;
 	KT1_CHECK(!up.CostOf(1, 2, std::nullopt, w, c));
 	w.units[1].built = 1;
 	KT1_CHECK(up.CostOf(1, 2, std::nullopt, w, c));
+}
+
+KT1_CASE("ECOR-UP-DS18-QUEUED-BEHIND-PRODUCT", "DS-000018: a factory upgrade waits behind the product in progress, as FAF queues it (clear false)") {
+	KT1_CHECK(UpgradeRuns(false) && !UpgradeRuns(true));
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1, 0, 1};
+	w.producing.insert(1);
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	KT1_CHECK(up.Count() == 1);
+	Cost c;
+	KT1_CHECK(!up.CostOf(1, 2, std::nullopt, w, c));    // the product finishes first: no cost, no progress
+	w.producing.clear();
+	KT1_CHECK(up.CostOf(1, 2, std::nullopt, w, c));     // then the upgrade runs
 }
 
 KT1_CASE("ECOR-UP-CHAIN-WANT", "a later step of the chain is kept; the target itself is not") {
@@ -694,4 +712,16 @@ KT1_CASE("ECOR-UP-SONAR-COST", "the ship step's request is the rate's share of t
 	KT1_CHECK(a.allowed && a.refund && a.refund->team == 4 && a.refund->m == 525 && a.refund->e == 6300);
 	KT1_CHECK(w.Take({"store 4 0 535", "store 4 1 6320", "state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
 	KT1_CHECK(up.Count() == 0);
+}
+
+KT1_CASE("UPG-DS19-ALLY-PAYS-OWN-SHARE", "DS-000019: an allied assistant's army pays its own rate's share of an upgrade, as FAF") {
+	std::vector<TeamRate> out;
+	RatesByTeam(0, 20, {{1, 5}}, out);                       // factory on army 0, allied engineer on army 1
+	KT1_CHECK(out.size() == 2 && out[0].team == 0 && out[0].rate == 20 && out[1].team == 1 && out[1].rate == 5);
+	RatesByTeam(0, 20, {{0, 5}}, out);                       // same army: one payer at 25
+	KT1_CHECK(out.size() == 1 && out[0].rate == 25);
+	RatesByTeam(0, 20, {}, out);                             // no assistant
+	KT1_CHECK(out.size() == 1 && out[0].team == 0 && out[0].rate == 20);
+	RatesByTeam(0, 20, {{1, 5}, {2, 5}, {1, 5}}, out);       // two allies, one with two engineers
+	KT1_CHECK(out.size() == 3 && out[1].rate == 10 && out[2].team == 2 && out[2].rate == 5);
 }

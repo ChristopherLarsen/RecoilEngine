@@ -3,7 +3,8 @@
 //   tarmacs:   a darkened pad under each seen structure, tinted by faction, sized by its footprint (REN-062)
 //   clutter:   small stones and tufts on dry, gentle ground near where the camera looks, close zoom only (REN-001)
 //   glow:      an additive glow over the map overlay's lava and glow zones (REN-073)
-//   wall:      a translucent wall on the edges of a playable rectangle smaller than the map (REN-055)
+//   ring:      the strip outside a playable rectangle smaller than the map is darkened, and the units and props out there
+//              are not drawn (original parity)
 //   ghosts:    a seen unit behind terrain, or a selected unit behind a visible obstacle (REN-044)
 //   storage:   a block on each of your stores that rides higher the fuller the army's storage is
 //   upgrading: sparks circling a seen unit while it builds an enhancement
@@ -12,7 +13,7 @@
 // Switch:     mod option kt1_scenedress, family kt1_fam_worlddraw. Unsynced, look only.
 // Player:     config KardashevClutter, KardashevTarmacs, KardashevSilhouettes (each default 1),
 //             KardashevEconOverlay (default 0, read live).
-// Draws:      WorldPreUnit (glow, tarmacs, clutter), World (ghosts), WorldAlpha (wall), Screen (economy)
+// Draws:      WorldPreUnit (glow, tarmacs, clutter), World (ghosts), WorldAlpha (ring), Screen (economy)
 
 #include <algorithm>
 #include <cmath>
@@ -20,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "LookConfig.h"
@@ -35,6 +37,10 @@
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainView.h"
 #include "Rendering/GL/myGL.h"
+#include "Sim/Features/Feature.h"          // KT1 lint: allow draw-sim-include hides the prop itself
+#include "Sim/Features/FeatureHandler.h"   // KT1 lint: allow draw-sim-include the props by id
+#include "Sim/Units/Unit.h"                // KT1 lint: allow draw-sim-include hides the unit itself
+#include "Sim/Units/UnitHandler.h"         // KT1 lint: allow draw-sim-include the units that exist
 
 namespace KT1 {
 namespace {
@@ -56,9 +62,9 @@ constexpr float GLOW_ALPHA = 0.45f;       // DESIGN
 constexpr float GLOW_PULSE = 0.15f;       // DESIGN: share of the alpha that pulses
 constexpr float GLOW_RATE = 1.8f;         // DESIGN: radians per second
 constexpr int GLOW_SIDES = 32;            // DESIGN
-constexpr float WALL_HEIGHT = 220.0f;     // DESIGN: elmos above the ground
-constexpr float WALL_STEP = SQUARE;       // sample every map square along the boundary
-constexpr float WALL_ALPHA = 0.35f;       // DESIGN
+constexpr float RING_STEP = 4.0f * SQUARE;   // DESIGN: grid of the dark ring, elmos
+constexpr float RING_ALPHA = 0.55f;          // DESIGN
+constexpr float RING_LIFT = 0.5f;            // DESIGN: elmos above the ground
 constexpr int RAY_STEPS = 24;             // DESIGN: ground samples between the camera and a unit
 constexpr float RAY_CLEAR = 4.0f;         // DESIGN: elmos of ground above the ray that count as hiding
 constexpr float GHOST_ALPHA = 0.35f;      // DESIGN
@@ -106,12 +112,16 @@ public:
 		if (!Looks::FrontEnd()) DrawPhases::Add(this);
 	}
 	const char* Name() const override { return NAME; }
-	unsigned Phases() const override { return PhaseBit(DrawPhase::WorldPreUnit) | PhaseBit(DrawPhase::World) | PhaseBit(DrawPhase::WorldAlpha) | PhaseBit(DrawPhase::Screen); }
+	unsigned Phases() const override { return PhaseBit(DrawPhase::Update) | PhaseBit(DrawPhase::WorldPreUnit) | PhaseBit(DrawPhase::World) | PhaseBit(DrawPhase::WorldAlpha) | PhaseBit(DrawPhase::Screen); }
 	int Order() const override { return 7460; }   // DESIGN: WORLDDRAW, after MapEdge
 	bool Active() const override { return Enabled() && SwitchMode() == Mode::On; }
 	bool ReadsVisibleUnits() const override { return true; }   // silhouettes, storage, upgrades and the economy overlay
 
 	void Draw(const DrawContext& ctx) override {
+		if (ctx.phase == DrawPhase::Update) {
+			HideOutside();
+			return;
+		}
 		if (ctx.phase == DrawPhase::Screen) {
 			Economy(ctx);
 			return;
@@ -135,11 +145,11 @@ public:
 			Stores(ctx);
 			Upgrading(ctx);
 		} else {
-			Wall(ctx);
+			Ring(ctx);
 		}
 		glPopAttrib();
 	}
-	void Kill() override { pads.clear(); sites.clear(); }
+	void Kill() override { pads.clear(); sites.clear(); hiddenUnits.clear(); hiddenFeatures.clear(); }
 
 private:
 	struct Pad { float halfX = 0, halfZ = 0; Tint tint{}; bool plated = false; };   // halfX 0: no structure
@@ -372,34 +382,62 @@ private:
 		}
 	}
 
-	void Wall(const DrawContext& ctx) {
+	// The original's border look: the strip between the playable rectangle and the terrain edge is darkened.
+	void Ring(const DrawContext& ctx) {
 		const auto& bounds = Core::TerrainTypes::PathBounds();
 		if (!bounds.bounded) return;
 		const auto map = HudMarks::Map();
-		if (!Core::TerrainView::Inset(bounds.x0, bounds.z0, bounds.x1, bounds.z1, map.x, map.z)) return;
-		const float p[] = {bounds.x0, bounds.z0, bounds.x1, bounds.z1};
-		const auto side = [&](float ax, float az, float bx, float bz) {
-			const float length = std::hypot(bx - ax, bz - az);
-			const int n = std::max(static_cast<int>(std::ceil(length / WALL_STEP)), 1);
-			glBegin(GL_QUAD_STRIP);
-			for (int i = 0; i <= n; ++i) {
-				const float x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n;
-				const float y = std::max(ctx.view.GroundHeight(x, z), 0.0f);
-				glColor4f(0.35f, 0.65f, 1.0f, WALL_ALPHA);   // DESIGN: pale blue, solid at the foot
-				glVertex3f(x, y, z);
-				glColor4f(0.35f, 0.65f, 1.0f, 0.0f);         // DESIGN: gone at the top
-				glVertex3f(x, y + WALL_HEIGHT, z);
+		Core::TerrainView::Band band[4];
+		const int n = Core::TerrainView::RingBands(bounds.x0, bounds.z0, bounds.x1, bounds.z1, map.x, map.z, band);
+		for (int i = 0; i < n; ++i) {
+			const auto& r = band[i];
+			const int nx = std::max(static_cast<int>(std::ceil((r.x1 - r.x0) / RING_STEP)), 1);
+			const int nz = std::max(static_cast<int>(std::ceil((r.z1 - r.z0) / RING_STEP)), 1);
+			glColor4f(0.0f, 0.0f, 0.0f, RING_ALPHA);   // DESIGN: black, translucent
+			for (int iz = 0; iz < nz; ++iz) {
+				const float za = r.z0 + (r.z1 - r.z0) * iz / nz, zb = r.z0 + (r.z1 - r.z0) * (iz + 1) / nz;
+				glBegin(GL_QUAD_STRIP);
+				for (int ix = 0; ix <= nx; ++ix) {
+					const float x = r.x0 + (r.x1 - r.x0) * ix / nx;
+					glVertex3f(x, std::max(ctx.view.GroundHeight(x, za), 0.0f) + RING_LIFT, za);
+					glVertex3f(x, std::max(ctx.view.GroundHeight(x, zb), 0.0f) + RING_LIFT, zb);
+				}
+				glEnd();
 			}
-			glEnd();
-		};
-		side(p[0], p[1], p[2], p[1]);   // DESIGN: x0, z0, x1, z1
-		side(p[2], p[1], p[2], p[3]);   // DESIGN
-		side(p[2], p[3], p[0], p[3]);   // DESIGN
-		side(p[0], p[3], p[0], p[1]);   // DESIGN
+		}
+	}
+
+	// Entities outside the playable rectangle are not drawn, model or icon (original parity). Only those hidden here
+	// are shown again; a unit or prop hidden by anything else is left as it is.
+	void HideOutside() {
+		const auto& bounds = Core::TerrainTypes::PathBounds();
+		for (auto it = hiddenUnits.begin(); it != hiddenUnits.end();) {
+			CUnit* u = unitHandler.GetUnit(*it);
+			if (u == nullptr) { it = hiddenUnits.erase(it); continue; }
+			if (bounds.Contains(u->pos.x, u->pos.z)) { u->noDraw = false; it = hiddenUnits.erase(it); } else ++it;
+		}
+		for (auto it = hiddenFeatures.begin(); it != hiddenFeatures.end();) {
+			CFeature* f = featureHandler.GetFeature(*it);
+			if (f == nullptr) { it = hiddenFeatures.erase(it); continue; }
+			if (bounds.Contains(f->pos.x, f->pos.z)) { f->noDraw = false; it = hiddenFeatures.erase(it); } else ++it;
+		}
+		if (!bounds.bounded) return;
+		for (CUnit* u: unitHandler.GetActiveUnits()) {
+			if (u->noDraw || bounds.Contains(u->pos.x, u->pos.z)) continue;
+			u->noDraw = true;
+			hiddenUnits.insert(u->id);
+		}
+		for (const int id: featureHandler.GetActiveFeatureIDs()) {
+			CFeature* f = featureHandler.GetFeature(id);
+			if (f == nullptr || f->noDraw || bounds.Contains(f->pos.x, f->pos.z)) continue;
+			f->noDraw = true;
+			hiddenFeatures.insert(id);
+		}
 	}
 
 	std::unordered_map<int, Pad> pads;
 	std::vector<Core::TerrainView::Site> sites;
+	std::unordered_set<int> hiddenUnits, hiddenFeatures;
 	bool tarmacs = true, clutter = true, ghosts = true, econ = false;
 	int econRead = -1;
 };
