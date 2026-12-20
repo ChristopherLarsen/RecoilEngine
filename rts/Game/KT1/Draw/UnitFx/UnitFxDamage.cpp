@@ -37,6 +37,7 @@ void Forget(UnitFxState& s, int32_t unit) {
 	s.since.Apply(move);
 	s.nextEmit.Apply(move);
 	s.size.Apply(move);
+	s.plays.Apply(move);
 	s.pos.Apply(move);
 }
 
@@ -50,7 +51,9 @@ void Look(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
 		s.since[slot] = TimeOfStep(f.time.step);
 		s.nextEmit[slot] = 0.0f;
 		key.faction = u.def != nullptr ? u.def->faction : Faction::Human;
-		s.size[slot] = u.def != nullptr ? UnitSize(f.config, *u.def) : 1.0f;
+		const DamageLook look = u.def != nullptr ? DamageLookOf(f.config, *u.def) : DamageLook{};
+		s.size[slot] = look.size;
+		s.plays[slot] = look.plays;
 		key.structure = u.def != nullptr && IsStructure(*u.def);
 	} else if (key.health >= HealthBand::Medium && sample.health < s.health[slot]) {
 		s.nextEmit[slot] = 1.0f;     // hit while burning: a burst is due
@@ -147,6 +150,7 @@ void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::
 			if (key.submarine && in.pool != Pool::Spark) continue;     // PARITY:DMGFX-SUB: no smoke or fire under water
 			if (!DuePart(f.config, in, plume, tick, detail, p) || !AdmitOrSkip(e, Priority::State)) continue;
 			const Rgb colour = PartColour(f, key.faction, p);
+			p.count *= std::max(1, s.plays[slot]);     // bigger units play the effect more times
 			for (int32_t i = 0; i < p.count; i++) {
 				const Vec3 at = DamageSpot(s.random, e, unit, now, p.onBody, i);
 				EmitPart(s, f, p, at, colour, mul);
@@ -244,6 +248,14 @@ void ClearDamaged(UnitFxState& s) {
 
 float UnitSize(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def) {
 	return SizeFactor(c, def.radius) * (IsStructure(def) ? c.structure_size : 1.0f);
+}
+
+DamageLook DamageLookOf(const UnitFxConfig& c, const Core::Fx::UnitDefFx& def) {
+	if (def.xsize <= 0 || def.zsize <= 0 || def.height <= 0.0f || c.elmos_per_u <= 0.0f) return {1, UnitSize(c, def)};
+	const float volume = static_cast<float>(def.xsize) * static_cast<float>(def.zsize) * def.height / c.elmos_per_u;
+	if (volume > c.damage_volume_big) return {3, c.damage_scale_big};
+	if (volume > c.damage_volume_mid) return {2, c.damage_scale_mid};
+	return {1, 1.0f};
 }
 
 void PollDamage(UnitFxState& s, const Frame& f, const Env& e, std::span<const SeenUnit> units) {

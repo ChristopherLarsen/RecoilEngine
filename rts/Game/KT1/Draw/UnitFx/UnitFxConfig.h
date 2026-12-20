@@ -309,6 +309,11 @@ struct UnitFxConfig {
 	float size_min = 0.6f;            // DESIGN
 	float size_max = 3.0f;            // DESIGN
 	float structure_size = 1.4f;      // DESIGN: structures emit larger
+	float damage_volume_mid = 10.0f;  // PARITY: a footprint volume (U^3) over this plays the damage effect twice, at 1.5
+	float damage_volume_big = 20.0f;  // PARITY: over this, three times at 2.0
+	float damage_scale_mid = 1.5f;    // PARITY
+	float damage_scale_big = 2.0f;    // PARITY
+	float elmos_per_u = 8.0f;         // DESIGN: height elmos to U for the volume
 	float icon_smoke = 0.5f;          // DESIGN: puff size at icon distance
 	float smoke_grey = 0.78f;         // DESIGN
 	std::vector<CapPoint> damage_caps = {{0.0f, 0}, {0.5f, 0}, {1.0f, 60}, {2.0f, 200}};     // DESIGN
@@ -357,6 +362,11 @@ struct UnitFxConfig {
 		s.Field("size_min", size_min);
 		s.Field("size_max", size_max);
 		s.Field("structure_size", structure_size);
+		s.Field("damage_volume_mid", damage_volume_mid);
+		s.Field("damage_volume_big", damage_volume_big);
+		s.Field("damage_scale_mid", damage_scale_mid);
+		s.Field("damage_scale_big", damage_scale_big);
+		s.Field("elmos_per_u", elmos_per_u);
 		s.Field("icon_smoke", icon_smoke);
 		s.Field("smoke_grey", smoke_grey);
 		const auto cap = [](auto& o, CapPoint& p) { p.Describe(o); };

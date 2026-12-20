@@ -64,6 +64,7 @@ struct UnitFxState {
 	Core::Column<EmitterKey> key;
 	Core::Column<float> health;                        // at the last look: a fall while heavy bursts
 	Core::Column<float> since, nextEmit, size;
+	Core::Column<int32_t> plays;                       // the effect's copies, by footprint volume
 	Core::Column<Vec3> pos;
 	float nextPoll = 0.0f, nextAmbientPoll = 0.0f;
 
