@@ -298,6 +298,11 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 	const CWeapon* wp = (g.n >= 0 && g.n < (int)u->weapons.size())? u->weapons[g.n]: nullptr;
 	const bool ready = wp == nullptr || wp->reloadStatus <= f;
 	const bool autoInit = wp != nullptr && WFlag(wp, "auto_initiate");
+	// PARITY use3DDistance: a turreted or body-slaved weapon ranks by facing, not distance
+	const bool slaved = wp != nullptr && WFlag(wp, "slaved_to_body");
+	const bool facing = wp != nullptr && (slaved || wp->weaponDef->turret);
+	const bool mobile = u->moveDef != nullptr || u->unitDef->canfly;
+	const float3 fwd = (wp != nullptr)? wp->weaponDir: float3(0.0f, 0.0f, 0.0f);
 	TG::Candidate best;
 	for (const CUnit* t: *qfq.units) {
 		if (t->midPos.SqDistance2D(float3(fx, 0.0f, fz)) > radSqr)
@@ -311,7 +316,11 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 		if (r == 0)
 			continue;
 		const double d = HDist(u, t);
-		if (!(d <= reach && d >= w.rangeMin))
+		if (!(d <= reach))
+			continue;
+		// PARITY solution status: inside the minimum range is kept only for a mobile AutoInitiate or body-slaved weapon
+		const int sol = (d >= w.rangeMin)? TG::SOL_AVAILABLE: TG::SOL_INSIDE_MIN_RANGE;
+		if (!TG::SolutionKept(sol, mobile, autoInit, slaved))
 			continue;
 		if (Skipped(g, t->id, f) || KT1::Core::Targeting::Blacklisted(g.black, t->id))   // port 06-066
 			continue;
@@ -320,7 +329,13 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 		TG::Candidate c;
 		c.id = t->id;
 		c.rank = TG::PickRank(r, SeenEver(u, t));   // E3
-		c.distSq = TG::PickDistanceSq(d * d, ready, autoInit);   // E1
+		double key = d * d;
+		if (facing) {
+			const float3 dv = u->pos - t->pos;   // the original's unit minus candidate
+			key = TG::FacingKey(dv.x, dv.y, dv.z, fwd.x, fwd.y, fwd.z);
+		}
+		c.distSq = TG::NotReadyKey(key, facing, ready, autoInit);   // E1
+		c.solution = sol;
 		c.doomed = doomed;
 		bool failed;
 		if (TG::BetterPick(c, best) && Acceptable(u, w, t->id, false, failed))   // E2: rank, then distance only

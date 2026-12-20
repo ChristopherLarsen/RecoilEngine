@@ -94,3 +94,30 @@ KT1_CASE("TGT-AUTO-INITIATE", "PARITY AutoInitiateAttackCommand: an idle aircraf
 	KT1_CHECK(AutoAttackPick(false, -1, 30) == 30);   // stock weapon: the stock search
 	KT1_CHECK(AUTO_INITIATE_IDLE_TICKS == 2);
 }
+
+KT1_CASE("TGT-PICK-FACING", "PARITY FindBestEnemy use3DDistance: the key is the dot of the unit direction and the weapon forward; +4 when it cannot fire") {
+	KT1_CHECK(FacingKey(10.0, 0.0, 0.0, 1.0, 0.0, 0.0) == 1.0);    // dead ahead
+	KT1_CHECK(FacingKey(0.0, 0.0, 5.0, 1.0, 0.0, 0.0) == 0.0);     // abeam
+	KT1_CHECK(FacingKey(-3.0, 0.0, 0.0, 1.0, 0.0, 0.0) == -1.0);   // behind
+	KT1_CHECK(FacingKey(0.0, 0.0, 0.0, 1.0, 0.0, 0.0) == 0.0);     // zero length stays zero
+	KT1_CHECK(FacingKey(0.0, 4.0, 0.0, 0.0, 1.0, 0.0) == 1.0);     // height counts: 3D
+	KT1_CHECK(NotReadyKey(0.5, true, true, false) == 0.5);
+	KT1_CHECK(NotReadyKey(0.5, true, false, false) == 4.5);        // +4, not x4
+	KT1_CHECK(NotReadyKey(0.5, true, false, true) == 0.5);         // AutoInitiate: none
+	KT1_CHECK(NotReadyKey(100.0, false, false, false) == 400.0);   // flat weapon: x4
+	// smaller key wins, as the original's best > used
+	KT1_CHECK(BetterPick(Candidate{2, 1, -1.0, false}, Candidate{1, 1, 1.0, false}));
+}
+
+KT1_CASE("TGT-PICK-SOLUTION", "PARITY FindBestEnemy: a worse solution status than the best is skipped; min range or no solution only for a mobile AutoInitiate or slaved weapon") {
+	const Candidate avail{1, 2, 900.0, false, SOL_AVAILABLE};
+	const Candidate inside{2, 1, 1.0, false, SOL_INSIDE_MIN_RANGE};
+	KT1_CHECK(!BetterPick(inside, avail));    // better rank and nearer, still skipped: worse status
+	KT1_CHECK(!BetterPick(avail, inside));    // a better status is no win by itself: rank 2 still loses to rank 1
+	KT1_CHECK(BetterPick(Candidate{3, 1, 5.0, false, SOL_AVAILABLE}, avail));
+	KT1_CHECK(SolutionKept(SOL_AVAILABLE, false, false, false));
+	KT1_CHECK(!SolutionKept(SOL_INSIDE_MIN_RANGE, false, true, true));   // not mobile
+	KT1_CHECK(!SolutionKept(SOL_INSIDE_MIN_RANGE, true, false, false));
+	KT1_CHECK(SolutionKept(SOL_INSIDE_MIN_RANGE, true, true, false));
+	KT1_CHECK(SolutionKept(SOL_NO_SOLUTION, true, false, true));
+}
