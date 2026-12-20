@@ -186,6 +186,8 @@ void CWeaponLoader::InitWeapon(CUnit* owner, CWeapon* weapon, const UnitDefWeapo
 			weapon->kt1SprayMoving = KT1::Core::Projectiles::SprayFromSpread(math::sin(mdeg * math::DEG_TO_RAD));
 		// KT1 hook: port 06-111 salvo stops when the target is lost
 		weapon->kt1SalvoStopsOnLoss = (num("salvo_stops_on_target_loss") != 0.0f);
+		// KT1 hook: customParams.rack_timeout (seconds) keeps a cut-short rack's shots; PARITY: blueprints state 10 s
+		weapon->kt1RackTimeout = int((cp.find("rack_timeout") != cp.end() ? num("rack_timeout") : 10.0f) * GAME_SPEED);
 		// KT1 hook: port 06-075 customParams.enhancement names the upgrade that fits this weapon: off until installed
 		weapon->kt1Kamikaze = (num("kamikaze") != 0.0f);   // KT1 port 06-044
 		weapon->kt1TargetBeam = (num("target_beam") != 0.0f);   // KT1 port 06-046

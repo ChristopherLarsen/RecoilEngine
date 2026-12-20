@@ -132,6 +132,10 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1SprayMoving),
 	CR_MEMBER(kt1WasMoving),
 	CR_MEMBER(kt1SalvoStopsOnLoss),
+	CR_MEMBER(kt1AimedKey),
+	CR_MEMBER(kt1RackLeft),
+	CR_MEMBER(kt1RackUntil),
+	CR_MEMBER(kt1RackTimeout),
 	CR_MEMBER(kt1GroundShots),
 	CR_MEMBER(kt1GroundX),
 	CR_MEMBER(kt1GroundZ),
@@ -229,6 +233,10 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	kt1SprayMoving(-1.0f),
 	kt1WasMoving(false),
 	kt1SalvoStopsOnLoss(false),
+	kt1AimedKey(-1),
+	kt1RackLeft(0),
+	kt1RackUntil(-1),
+	kt1RackTimeout(0),
 	kt1AimPiece(-1),
 	kt1Off(false),
 	kt1Mode(-1),
@@ -417,6 +425,11 @@ bool CWeapon::CheckAimingAngle() const
 }
 
 
+int CWeapon::KT1AimKey() const {
+	return KT1::Core::Projectiles::AimKey(currentTarget.type == Target_Unit && currentTarget.unit != nullptr,
+		currentTarget.unit != nullptr ? currentTarget.unit->id : -1, currentTarget.type == Target_Pos);
+}
+
 bool CWeapon::CanCallAimingScript(bool validAngle) const {
 	RECOIL_DETAILED_TRACY_ZONE;
 	constexpr float maxAimOffset = 0.93969262078590838405410927732473; // math::cos(20.0f * math::DEG_TO_RAD);
@@ -425,6 +438,8 @@ bool CWeapon::CanCallAimingScript(bool validAngle) const {
 
 	ret |= (wantedDir.dot(lastRequestedDir) <= weaponDef->maxFireAngle);
 	ret |= (wantedDir.dot(lastRequestedDir) <= maxAimOffset);
+	// KT1 hook: a new target is aimed at once (the original's OnGotTarget)
+	ret |= KT1::Core::Projectiles::AimOnTargetChange(kt1AimedKey, KT1AimKey());
 
 	// NOTE: angleGood checks unit/maindir, not the weapon's current dir
 	// ret |= (!validAngle);
@@ -450,6 +465,7 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 
 	lastRequestedDir = wantedDir;
 	lastAimedFrame = gs->frameNum;
+	kt1AimedKey = KT1AimKey();
 
 	// transform wantedDir into unit's local coordinate frame so that
 	// heading and pitch are relative to the unit's current orientation,
@@ -580,7 +596,12 @@ void CWeapon::UpdateFire()
 	KT1::Core::Orders::CountGroundShot(kt1GroundShots, kt1GroundX, kt1GroundZ, currentTarget.type == Target_Pos,
 		currentTarget.groundPos.x, currentTarget.groundPos.z);
 
-	salvoLeft = salvoSize;
+	{	// KT1 hook: a rack cut short within its timeout fires only its kept shots
+		KT1::Core::Projectiles::RackKeep keep{kt1RackLeft, kt1RackUntil};
+		salvoLeft = KT1::Core::Projectiles::ResumeRack(keep, gs->frameNum, salvoSize);
+		kt1RackLeft = keep.left;
+		kt1RackUntil = keep.until;
+	}
 	nextSalvo = gs->frameNum + salvoWindup;
 	// KT1 hook: port 06-108 the spread widens when the unit starts moving and narrows when it stops
 	if (const float s = KT1::Core::Projectiles::MoveSpreadStep(kt1WasMoving, owner->IsMoving(), kt1SprayStill, kt1SprayMoving); s >= 0.0f)
@@ -634,6 +655,12 @@ void CWeapon::UpdateSalvo()
 
 	// KT1 hook: port 06-111 a marked launcher drops the rest of its salvo once its target is lost
 	if (KT1::Core::Projectiles::SalvoStops(kt1SalvoStopsOnLoss, HaveTarget())) {
+		// KT1 hook: the unfired shots stay in the rack until its timeout; the next salvo may start one gap later
+		KT1::Core::Projectiles::RackKeep keep;
+		KT1::Core::Projectiles::KeepRack(keep, salvoLeft + 1, gs->frameNum, kt1RackTimeout);
+		kt1RackLeft = keep.left;
+		kt1RackUntil = keep.until;
+		reloadStatus = std::min(reloadStatus, gs->frameNum + std::max(1, salvoDelay));
 		salvoLeft = 0;
 		owner->script->EndBurst(weaponNum);
 		owner->commandAI->WeaponFired(this, currentTarget == owner->curTarget, false);

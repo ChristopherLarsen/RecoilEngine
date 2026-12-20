@@ -141,6 +141,20 @@ KT1_CASE("UNITSCRIPT-02", "a charge runs once per target, or before every salvo"
 	KT1_CHECK(BlockSalvo(d, s, 8, 114, 10, w));
 }
 
+KT1_CASE("UNITSCRIPT-CHARGE-EVERY-SALVO", "every charged weapon charges again before each salvo; one without a charge never waits") {
+	KT1_CHECK(ChargeEverySalvo(1.5f));
+	KT1_CHECK(ChargeEverySalvo(0.5f));
+	KT1_CHECK(!ChargeEverySalvo(0.0f));
+	ShotDef d; d.charge = 1.5f; d.again = ChargeEverySalvo(d.charge);
+	ShotState s;
+	World w; w.charge = false;
+	KT1_CHECK(BlockSalvo(d, s, 7, 100, 10, w));       // charging: 15 frames
+	KT1_CHECK(!BlockSalvo(d, s, 7, 115, 10, w));      // the salvo goes
+	KT1_CHECK(BlockSalvo(d, s, 7, 230, 10, w));       // after the reload, the same target charges again
+	KT1_CHECK(BlockSalvo(d, s, 7, 244, 10, w));
+	KT1_CHECK(!BlockSalvo(d, s, 7, 245, 10, w));
+}
+
 KT1_CASE("UNITSCRIPT-03", "a shot's energy: the charge rule, or the store; a pulse pays once a period") {
 	ShotDef d; d.cost = 10;
 	ShotState s;

@@ -31,6 +31,27 @@ KT1_CASE("PRJ-SALVOSTOP-LOSS", "06-111: only a marked launcher without a target 
 	KT1_CHECK(!SalvoStops(false, false));
 }
 
+KT1_CASE("PRJ-AIM-NEW-TARGET", "a new target asks the aim script at once; the same target, or none, waits for the re-aim interval") {
+	KT1_CHECK_EQ(AimKey(true, 42, false), 42);
+	KT1_CHECK_EQ(AimKey(false, -1, true), kAimGround);
+	KT1_CHECK_EQ(AimKey(false, -1, false), kAimNone);
+	KT1_CHECK(AimOnTargetChange(kAimNone, 42));       // acquired
+	KT1_CHECK(AimOnTargetChange(41, 42));             // switched
+	KT1_CHECK(AimOnTargetChange(42, kAimGround));     // ordered onto the ground
+	KT1_CHECK(!AimOnTargetChange(42, 42));
+	KT1_CHECK(!AimOnTargetChange(42, kAimNone));      // lost: nothing to aim at
+}
+
+KT1_CASE("PRJ-RACK-TIMEOUT", "a rack cut short keeps its unfired shots until its timeout; after it the salvo is full") {
+	RackKeep k;
+	KT1_CHECK_EQ(ResumeRack(k, 100, 6), 6);           // nothing kept: a full salvo
+	KeepRack(k, 4, 100, 300);
+	KT1_CHECK_EQ(ResumeRack(k, 250, 6), 4);           // inside the timeout: only the kept shots
+	KT1_CHECK_EQ(ResumeRack(k, 260, 6), 6);           // used up
+	KeepRack(k, 2, 100, 300);
+	KT1_CHECK_EQ(ResumeRack(k, 400, 6), 6);           // timed out: reloaded
+}
+
 KT1_CASE("PRJ-MOVESPREAD-SWITCH", "06-108: the spray switches only when moving starts or stops; none without a moving spread") {
 	bool was = false;
 	KT1_CHECK(MoveSpreadStep(was, false, 0.1f, 0.3f) < 0.0f);

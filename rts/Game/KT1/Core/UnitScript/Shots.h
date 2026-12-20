@@ -108,6 +108,11 @@ inline bool Block(const ShotDef& d, ShotState& s, int target, int f, int fps, Sh
 	return !ok;
 }
 
+// PARITY:lua DefaultProjectileWeapon (RackSalvoReloadState and IdleState go back to RackSalvoChargeState): every
+// weapon with a charge charges again before each salvo, not only an experimental's; the rack reload and the
+// rate of fire run first, so a cycle is the reload plus the charge
+inline bool ChargeEverySalvo(float charge) { return charge > 0; }
+
 // m3_unit.lua BlockShot around it: the salvo goes, so the next one charges again
 inline bool BlockSalvo(const ShotDef& d, ShotState& s, int target, int f, int fps, ShotWorld& w) {
 	const bool blocked = Block(d, s, target, f, fps, w);
