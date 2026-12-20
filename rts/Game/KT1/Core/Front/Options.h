@@ -84,7 +84,7 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Named("Team", "auto_teams", "off", true, {{"off", "off"}, {"free for all", "ffa"}, {"me and half", "half"}, {"me against all", "vsall"},
 		{"top vs bottom", "top_bottom"}, {"left vs right", "left_right"}, {"odd vs even", "odd_even"}});   // PARITY:15-055 the original's positional patterns
 	o.Named("Game", "m1_victory", true, {"command", "team_command", "core", "annihilation", "sandbox"});
-	o.Switch("Game", "score", 1, false, {1, 0});
+	o.Switch("Game", "score", 0, false, {0, 1});   // PARITY: the original lobby hides the score during the match by default
 	o.Switch("Game", "start_base", 0, true, {0, 1});
 	o.Numbers("Game", "unit_cap", 2000, {125, 250, 375, 500, 625, 750, 875, 1000, 1250, 1500, 2000});
 	o.Named("Team", "gift_units", true, {"all", "no_builders", "none"});
@@ -98,7 +98,7 @@ inline std::vector<OptionRow> SkirmishOptions(bool development) {
 	o.Named("Game", "pause", "a few", false, {{"none", "none"}, {"a few", "few"}, {"unlimited", "unlimited"}});
 	o.Numbers("Game", "truce", 0, {0, 60, 120, 300});
 	for (auto& c: o.rows.back().choices) c.text = std::string("skirmish.opt.truce.v.") + (c.value.n == 0 ? "none" : "seconds");
-	o.Numbers("Game", "protect_time", 0, {0, 1, 2, 5, 10, 15, 20, 30, 45, 60});   // PARITY: the no-rush times the original offers, minutes
+	o.Numbers("Game", "protect_time", 0, {0, 1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60});   // PARITY: the no-rush times the original offers (NoRushOption), minutes
 	for (auto& c: o.rows.back().choices) c.text = std::string("skirmish.opt.protect_time.v.") + (c.value.n == 0 ? "none" : "minutes");
 	o.Named("Team", "disconnect_share", true, {"same", "keep", "share", "neutral", "until_death", "partial", "defect", "civilian"});
 	o.Named("Team", "disconnect_command", true, {"destroy", "keep", "recall", "delayed", "share"});

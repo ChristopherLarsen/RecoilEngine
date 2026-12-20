@@ -380,6 +380,19 @@ KT1_CASE("FRONT-AI-LEVELS", "the room's AI levels are settings the AI knows, eac
 	KT1_CHECK(Has(MatchScript::Text(s.cfg, {}), "ai_levels=1:level_adaptive,2:level_adaptive;"));
 }
 
+KT1_CASE("FRONT-LOBBY-PARITY-DEFAULTS", "score hidden by default; the no-rush list is the original's 17 choices") {
+	bool sawScore = false, sawRush = false;
+	for (const auto& row : SkirmishOptions(false)) {
+		if (row.key == "score") { sawScore = true; KT1_CHECK(row.def.n == 0); }
+		if (row.key == "protect_time") {
+			sawRush = true;
+			KT1_CHECK(row.choices.size() == 17);
+			KT1_CHECK(row.choices.size() == 17 && row.choices[3].value.n == 3 && row.choices[16].value.n == 60);
+		}
+	}
+	KT1_CHECK(sawScore && sawRush);
+}
+
 KT1_CASE("FRONT-AUTOTEAMS-SIDES", "auto teams split the armies by their start's side of the map's middle, or by odd and even slots") {
 	Catalog c = Maps();
 	Map& four = c.maps[0];                           // starts: north-west, south-east, north-east, south-west
