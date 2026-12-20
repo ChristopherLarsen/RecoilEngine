@@ -257,7 +257,7 @@ void CKT1UnitScript::Scrollers(int f) {
 
 // pm/aim.lua Tick, R7: a weapon that unpacks before it fires
 void CKT1UnitScript::AimPose(int f) {
-	constexpr float DEPLOY_S = 0.4f, PACK_S = 8, LID = 1.4f, LID_SPEED = 4;   // DESIGN: aim.lua DEPLOY_S, PACK_AFTER, the lid's turn
+	constexpr float LID = 1.4f, LID_SPEED = 4;   // DESIGN: the lid's turn; the unpack and repack times are per weapon (ShotDef)
 	State& s = *state;
 	s.lockMotion = false;
 	for (size_t i = 0; i < s.shots.size(); ++i) {
@@ -268,8 +268,8 @@ void CKT1UnitScript::AimPose(int f) {
 		}
 		if (!w.shot.unpack) continue;
 		float& deploy = s.shots[i].deploy;
-		const bool want = f - s.unit.W[i].aimFrame < US::Frames(PACK_S, GAME_SPEED);
-		deploy = want ? std::min(1.0f, deploy + s.unit.dt / DEPLOY_S) : std::max(0.0f, deploy - s.unit.dt / DEPLOY_S);
+		const bool want = f - s.unit.W[i].aimFrame < US::RepackFrames(w.shot.repackS, s.unit.dt, GAME_SPEED);
+		deploy = US::DeployStep(deploy, want, s.unit.dt, w.shot.unpackS);
 		if (w.lid >= 0) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
 		if (w.unpackLocks && deploy > 0) s.lockMotion = true;   // 06-029: held from unpack start until fully repacked
 	}

@@ -25,6 +25,9 @@ struct ShotDef {
 	float period = 0;       // beam_period, seconds
 	bool again = false;     // the charge repeats before every salvo (SPC-015)
 	bool unpack = false;
+	// anim-unpack-times: the original's per-weapon unpack (the unpack clip over its rate) and repack timeout
+	float unpackS = 0.4f;   // DESIGN: aim.lua DEPLOY_S, kept for a weapon without customParams unpack_s
+	float repackS = 8;      // DESIGN: aim.lua PACK_AFTER, kept for a weapon without customParams repack_s
 };
 
 // what it keeps between calls
@@ -49,10 +52,20 @@ struct ShotWorld {
 constexpr float STILL_SPEED = 0.01f;   // PLACEHOLDER: elmos per frame below which a unit counts as standing
 inline bool MoveBlocks(bool needStill, float speed) { return needStill && speed > STILL_SPEED; }   // PARITY:faf-re UnitWeapon::CanFire (unit NeedUnpack and not immobile)
 
+// aim.lua R7: one tick of a weapon's unpack. It opens over unpackS while wanted and closes over the same time once
+// not; an unpack time of 0 opens and closes at once.
+inline float DeployStep(float deploy, bool want, float dt, float unpackS) {
+	if (unpackS <= 0) return want ? 1.0f : 0.0f;
+	return want ? std::min(1.0f, deploy + dt / unpackS) : std::max(0.0f, deploy - dt / unpackS);
+}
+
 inline int Frames(float seconds, int fps) { return static_cast<int>(std::floor(seconds * fps + 0.5f)); }   // DESIGN: rounds half up, as the Lua
 
 // Use the same nearest-frame rounding for the simulated timer and the
 // script clock. Legacy definitions without a period keep engine truncation.
+// A repack timeout of 0 still holds the weapon open through the tick it aimed in, or it would never deploy.
+inline int RepackFrames(float repackS, float dt, int fps) { return std::max(Frames(repackS, fps), Frames(dt, fps) + 1); }
+
 inline int PeriodFrames(float ticks, bool scripted) {
 	return std::max(1, static_cast<int>(ticks + (scripted ? 0.5f : 0.0f)));
 }

@@ -287,6 +287,8 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.shot.cost = Param(cp, "shot_cost_energy", 0);
 		w.shot.pulse = cp.contains("beam_on_time") ? Param(cp, "beam_on_time", 0) : Param(cp, "beam_duration", 0);
 		w.shot.period = Param(cp, "beam_period", 0);
+		w.shot.unpackS = std::max(0.0f, Param(cp, "unpack_s", w.shot.unpackS));   // PARITY: the unpack clip's length over its rate
+		w.shot.repackS = std::max(0.0f, Param(cp, "repack_s", w.shot.repackS));   // PARITY: the weapon's repack timeout
 		const auto again = cp.find("charge_every_salvo");
 		constexpr float TOP_TIER = 4;   // DESIGN: m3_unit.lua, an experimental's charge repeats before every salvo (SPC-015)
 		float tierNumber = 0;
