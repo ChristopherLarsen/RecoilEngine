@@ -222,6 +222,8 @@ private:
 
 	bool needShift = false;
 	bool invertQueueKey = false;
+	bool pressQueueKey = false;    // KT1 (DS-000006): the queue key read at the mouse press
+	bool pressQueueHeld = false;   // KT1: a mouse press is held (MousePress to MouseRelease)
 	bool activeMousePress = false;
 	bool forceLayoutUpdate = false;
 	bool hudCommandPanel = false; // KT1 hook: actual owner at last layout

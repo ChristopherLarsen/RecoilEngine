@@ -33,7 +33,8 @@ struct Gives {
 	BySize buildEnergy;        // adj_build_energy: what it takes off a builder's energy drain
 	BySize buildMass;          // adj_build_mass
 	BySize reload;             // adj_reload: what it takes off a weapon's reload time
-	bool Any() const { return energy.Any() || mass.Any() || upkeep.Any() || buildEnergy.Any() || buildMass.Any() || reload.Any(); }
+	BySize weaponEnergy;       // adj_weapon_energy: what it takes off a weapon's energy per shot (the original's *PowerEnergyWeaponBonus)
+	bool Any() const { return energy.Any() || mass.Any() || upkeep.Any() || buildEnergy.Any() || buildMass.Any() || reload.Any() || weaponEnergy.Any(); }
 };
 
 // what a unit def says, as the gadget reads it at load
@@ -54,7 +55,7 @@ struct DefInput {
 
 // Fractions from one neighbour. The simulation and placement preview use the same eligibility rules.
 struct Contribution {
-	float energy, mass, upkeep, buildEnergy, buildMass, reload;
+	float energy, mass, upkeep, buildEnergy, buildMass, reload, weaponEnergy;
 };
 Contribution Applicable(const Gives& giver, const DefInput& receiver, int size);
 
@@ -75,6 +76,7 @@ struct Factors {
 	float buildEnergy = 1;
 	float buildMass = 1;
 	float reload = 1;          // times the reload time
+	float weaponEnergy = 1;    // times a weapon's energy per shot
 };
 
 BySize ReadSizes(const char* text);

@@ -23,6 +23,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/OrderGeom/FormationCentres.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
+#include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -378,7 +379,7 @@ void Formations::Give(CUnit& u, int32_t cmd, const std::vector<float>& params, i
 // Returns whether a start was given (the patrol point itself is then queued after it).
 bool Formations::PatrolStart(CUnit& u, bool shift) {
 	const CCommandQueue& q = u.commandAI->commandQue;
-	if (shift && std::any_of(q.begin(), q.end(), [](const Command& c) { return c.GetID() == CMD_PATROL; })) return false;
+	if (shift && Core::Orders::QueueEndsInPatrol(!q.empty(), !q.empty() && q.back().GetID() == CMD_PATROL)) return false;   // DS-000016
 	const float3 at = u.commandAI->KT1PatrolAnchor(shift);   // R16, L20179 parity: here, or with shift the queue's tail
 	Give(u, CMD_PATROL, {at.x, at.y, at.z}, shift ? SHIFT_KEY : 0);
 	return true;
@@ -410,14 +411,20 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 	cz /= static_cast<float>(members.size());
 	std::vector<F::Slot> slots;
 	auto& centres = Core::OrderGeom::FormationCentres::Shared();   // UI-153 R27: the group's patrol legs draw as one line
+	const auto endsInPatrol = [](const auto& q) { return Core::Orders::QueueEndsInPatrol(!q.empty(), !q.empty() && q.back().GetID() == CMD_PATROL); };
+	bool anyPatrol = false;   // DS-000016: the original detects a queued patrol over the whole selection
+	for (const F::Member& m : members) {
+		const CUnit* v = Doors::Unit(m.id);
+		if (v != nullptr && endsInPatrol(v->commandAI->commandQue)) anyPatrol = true;
+	}
 	for (const F::Member& m : members) {
 		CUnit* u = Doors::Unit(m.id);
 		if (u == nullptr) continue;
 		EndHold(m.id);   // leaves any earlier formation
 		const CCommandQueue& q = u->commandAI->commandQue;
-		const bool hasPatrol = o.shift && std::any_of(q.begin(), q.end(), [](const Command& c) { return c.GetID() == CMD_PATROL; });
+		const bool addsStart = Core::Orders::GroupPatrolAddsStart(o.shift, anyPatrol, endsInPatrol(q));
 		bool started = false;
-		if (!hasPatrol) {   // R16: the start, here shared by the group
+		if (addsStart) {   // R16: the start, here shared by the group
 			const float3 tail = u->commandAI->KT1PatrolAnchor(o.shift);   // L20179 parity: with shift the queue's tail
 			const bool queued = tail != u->pos;
 			if (!queued) centres.Note(m.id, cx, cz, cx, cz, o.shift);   // UI-153 R27: only a shared start is a centre
@@ -705,7 +712,10 @@ void Formations::Lags() {
 			if (it == state.held.end() || it->second.group != key || u == nullptr) continue;
 			// 03-036: each member may resume independently, even when everyone left to fight.
 			F::HoldRecord& m = it->second;
-			const auto step = F::LaneStepOf(m, u->HaveTarget(), u->pos.x, u->pos.z, u->speed.x, u->speed.z, MU);
+			// FRM-A2: a follower leaves for its target only once the lead has one (the original's HasFormationLeadDesiredTarget)
+			const CUnit* leadUnit = Doors::Unit(g.leader);
+			const bool attacking = F::AttackLeavesLane(u->HaveTarget(), id == g.leader, leadUnit != nullptr, leadUnit != nullptr && leadUnit->HaveTarget());
+			const auto step = F::LaneStepOf(m, attacking, u->pos.x, u->pos.z, u->speed.x, u->speed.z, MU);
 			if (step == F::LaneStep::Out) continue;
 			if (step == F::LaneStep::Leave) {
 				Uncap(id, m);
@@ -764,12 +774,14 @@ void Formations::Lags() {
 				if (InfoOf(*u).fly) {
 					airLags.push_back(lags[i].second);
 					// 03-035: a merged air layer paces to the ground's slower speed, held on its members
-					const Num base = std::min(owns[i], state.held[lags[i].first].slowest > 0 ? state.held[lags[i].first].slowest : owns[i]);
+					const Num base = F::LayerPaceBase(owns[i], state.held[lags[i].first].slowest);
 					if (!airHas || base < airSlowest) airSlowest = base;
 					airHas = true;
 				} else {
 					groundLags.push_back(lags[i].second);
-					if (!groundHas || owns[i] < groundSlowest) groundSlowest = owns[i];
+					// DS-000049: a merged ground layer paces to the air's slower speed too, as in the original
+					const Num base = F::LayerPaceBase(owns[i], state.held[lags[i].first].slowest);
+					if (!groundHas || base < groundSlowest) groundSlowest = base;
 					groundHas = true;
 				}
 			}

@@ -693,6 +693,7 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 	std::erase_if(producers, unavailable);
 	if (button == 1) {                            // only the editable queue may lose a run
 		if (!B::SingleQueue(sel.size())) return;
+		Cue("click");   // PARITY: UI_MFD_Click for a cancel too; the right button sends no click event, so the document cue misses it
 		const int n = forced > 0 ? forced : B::Decrease(mods.ctrl, mods.shift, B::StepOf(M::ModOption("hud_queue_step")));
 		for (const int f: producers) {
 			const auto runs = Runs(f);

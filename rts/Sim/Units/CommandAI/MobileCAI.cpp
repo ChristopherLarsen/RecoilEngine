@@ -4,6 +4,7 @@
 #include "MobileCAI.h"
 #include "Game/KT1/Core/Orders/GroundTries.h"
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
+#include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: cancel-distance cut only before a plain Move (DS-000004)
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8); attack stop (ORD-003 R13)
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h" // KT1 hook: layer approach stop (11-130)
@@ -543,6 +544,13 @@ void CMobileCAI::ExecuteMove(Command& c)
 	// get cancelled like regular user fight-commands)
 	if (sqGoalDist >= cancelDistance || (c.IsInternalOrder() && !c.IsAttackCommand()) || !HasMoreMoveCommands())
 		return;
+
+	// KT1 (DS-000004, FAF parity): no early cut before a Guard/Attack/Reclaim/Patrol..., only before a plain Move
+	{
+		const auto next = std::find_if(commandQue.begin() + 1, commandQue.end(), [](const Command& q) { return q.IsMoveCommand(); });
+		if (!KT1::Core::Orders::CancelDistanceCut(true, next != commandQue.end() && next->GetID() == CMD_MOVE))
+			return;
+	}
 
 	// fallback
 	FinishCommand();

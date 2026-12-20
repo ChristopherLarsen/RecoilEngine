@@ -31,6 +31,22 @@ inline bool Inset(float x0, float z0, float x1, float z1, float width, float dep
 	return x1 > x0 && z1 > z0 && (x0 > 0 || z0 > 0 || x1 < width || z1 < depth);
 }
 
+// The dark ring (original parity): the strip between a playable rectangle and the terrain edge, as four
+// non-overlapping bands (left and right full depth, top and bottom between them). Empty bands are skipped.
+struct Band { float x0, z0, x1, z1; };
+inline int RingBands(float x0, float z0, float x1, float z1, float width, float depth, Band (&out)[4]) {
+	if (!Inset(x0, z0, x1, z1, width, depth)) return 0;
+	int n = 0;
+	const auto add = [&](float ax, float az, float bx, float bz) {
+		if (bx > ax && bz > az) out[n++] = {ax, az, bx, bz};
+	};
+	add(0, 0, x0, depth);
+	add(x1, 0, width, depth);
+	add(x0, 0, x1, z0);
+	add(x0, z1, x1, depth);
+	return n;
+}
+
 // Weather sits above the visible surface, including over deep water.
 inline float WeatherBase(float ground, float lift) {
 	return std::max(ground, 0.0f) + lift;

@@ -116,3 +116,14 @@ KT1_CASE("OFFMAP-BOMBER-CODE", "bombers, heavy bombers and fighter-bombers count
 	KT1_CHECK(!BomberCode("T2-AIR-GUN-A"));
 	KT1_CHECK(!BomberCode(""));
 }
+
+KT1_CASE("OFFMAP-CHOOSE-RECT", "the config rect wins, then the map's playable rect, then the whole map") {
+	const Rect cfg{10.0f, 10.0f, 20.0f, 20.0f}, play{32.0f, 960.0f, 4064.0f, 3168.0f}, whole{0.0f, 0.0f, 4096.0f, 4096.0f};
+	KT1_CHECK(ChooseRect(true, cfg, true, play, whole).x1 == 20.0f);
+	const Rect p = ChooseRect(false, cfg, true, play, whole);
+	KT1_CHECK(p.x0 == 32.0f && p.z0 == 960.0f && p.x1 == 4064.0f && p.z1 == 3168.0f);
+	const Rect w = ChooseRect(false, cfg, false, play, whole);
+	KT1_CHECK(w.x1 == 4096.0f && w.z1 == 4096.0f);
+	// a unit above the playable rect of a map smaller than its heightmap is off the map there, not on it
+	KT1_CHECK(!OnMap(p, 2000.0f, 500.0f) && OnMap(p, 2000.0f, 2000.0f));
+}

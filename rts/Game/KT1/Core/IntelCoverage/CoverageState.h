@@ -113,6 +113,18 @@ struct Source {
 			counter(CLOAK_FIELD), has[JAM_FIELD] ? counter(JAM_FIELD) : fakeRadius};
 	}
 };
+// DS-000035 (parity: the original's kill step turns off only its intel set, which has no vision or water vision;
+// sight stays until the unit is removed). DeathSight keeps the sight kinds of a source and drops every sensor and field.
+inline Source DeathSight(const Source& s) {
+	Source d;
+	d.landed = s.landed;
+	d.under = s.under;
+	for (Kind k : {VISION, WATER_VISION}) { d.has[k] = s.has[k]; d.r[k] = s.r[k]; }
+	return d;
+}
+// A unit killed while still being built has no death hold, so it keeps no sight.
+inline bool HoldsDeathSight(bool beingBuilt, const Source& s) { return !beingBuilt && (s.has[VISION] || s.has[WATER_VISION]); }
+
 
 struct Army {
 	std::vector<Seen> st;                 // by unit

@@ -97,6 +97,7 @@ public:
 	float GetFootprintZ() const { return footprintZ; }
 	/// the hover height above the corner references (elmos; 0 = not a hover unit)
 	float GetHoverHeight() const { return hoverHeight; }
+	float GetLayerChangeOffset() const { return layerChangeOffset; } // DS-000063
 	/// diagnosis (Lua GetUnitMoveTypeData): speed (elmos per frame), phase, braking, frames blocked
 	float GetStepSpeed() const { return scSpeed; }
 	int GetStepPhase() const { return scPhase; }

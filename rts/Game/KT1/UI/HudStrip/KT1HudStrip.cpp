@@ -7,6 +7,7 @@
 // Lua:        WG.hudStrip { Click, Left, Narrow, MaxTiles }
 
 #include "Game/KT1/Core/HudBuild/Menu.h"
+#include "Game/KT1/Core/HudSelect/SelectionGrid.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
 #include "Game/KT1/Host/HudStores.h"
@@ -144,12 +145,26 @@ private:
 			if (fresh) tiles.push_back({{}, def, sub != 2 && Split(u), sub == 1, sub == 2});
 			tiles[at->second].units.push_back(u);
 		}
-		std::sort(tiles.begin(), tiles.end(), [](const Tile& a, const Tile& b) {   // lowest tech first (17-189), then the most
-			const int ta = Tech(a.def), tb = Tech(b.def);
-			if (ta != tb) return ta < tb;
-			if (a.units.size() != b.units.size()) return a.units.size() > b.units.size();
-			return a.def != b.def ? a.def < b.def : a.busy + 2 * a.low < b.busy + 2 * b.low;
-		});
+		// PARITY (audit-selection-panel): class buckets first, then lowest tech (17-189), then the most
+		const auto key = [](const Tile& t) {
+			return Core::HudSelect::Grid::Order(t.low ? Core::HudSelect::Grid::LOW_FUEL : BucketOf(t.def), Tech(t.def), t.units.size(), t.def, t.busy);
+		};
+		std::sort(tiles.begin(), tiles.end(), [&](const Tile& a, const Tile& b) { return key(a) < key(b); });
+	}
+	static Core::HudSelect::Grid::Bucket BucketOf(int def) {
+		const auto* d = U::Find(def);
+		if (d == nullptr) return Core::HudSelect::Grid::OTHER;
+		Core::HudSelect::Grid::Kind k;
+		k.air = d->canFly;
+		k.naval = !d->canFly && d->floats && d->canMove;   // DESIGN: our defs carry no naval category; floating movers stand in
+		k.land = d->canMove && !k.air && !k.naval;
+		k.structure = d->Structure();
+		k.construction = d->builder;
+		return Core::HudSelect::Grid::BucketOf(k);
+	}
+	static void CountText(size_t i, size_t count) {
+		HudKit::Text(Id("ss-n", i), Core::HudSelect::Grid::ShowCount(count) ? std::to_string(count) : std::string());
+		if (auto* e = HudKit::El(Id("ss-n", i))) e->SetProperty("visibility", Core::HudSelect::Grid::ShowCount(count) ? "visible" : "hidden");
 	}
 	static int Tech(int def) {
 		const auto* d = U::Find(def);
@@ -160,7 +175,7 @@ private:
 		for (const int u: units) of[{U::Seen(u).def, Sub(u)}].push_back(u);
 		for (size_t i = 0; i < tiles.size(); ++i) {
 			tiles[i].units = of[{tiles[i].def, tiles[i].low ? 2 : tiles[i].busy ? 1 : 0}];
-			HudKit::Text(Id("ss-n", i), std::to_string(tiles[i].units.size()));
+			CountText(i, tiles[i].units.size());
 		}
 	}
 	static std::string Face(const Tile& t) {
@@ -194,6 +209,7 @@ private:
 		rml += "</div>";
 		if (canSave) rml += "<div class=\"ss-tplrow\"><span class=\"cbtn ss-tpl\" id=\"ss-tpl\" tip=\"Save these structures as a build template\">Save template</span></div>";
 		strip->SetInnerRML(rml);
+		for (size_t i = 0; i < tiles.size(); ++i) CountText(i, tiles[i].units.size());
 		if (canSave) OnClick("ss-tpl", [this] { Call("WG.hudTemplates.Save"); });   // it checks the selection itself
 		for (size_t i = 0; i < tiles.size(); ++i)
 			On(Id("ss-t", i), "mousedown", [this, i](const Rml::Dictionary& event) {

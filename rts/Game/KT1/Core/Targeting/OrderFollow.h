@@ -49,6 +49,20 @@ void ForgetRegistration(Slots& slots, int removed, int nextFrame) {
 	}
 }
 
+// The same, each slot's next scan given by nextOf(slot) (its scheduled scan: no early wake after a kill)
+template<class Slots, class NextOf>
+void ForgetRegistration(Slots& slots, int removed, int nextFrame, NextOf nextOf) {
+	for (auto& slot : slots) {
+		if (slot.reg == removed) slot.reg = -1;
+		if (slot.target != removed) continue;
+		slot.target = -1;
+		slot.misses = 0;
+		slot.noticing = false;
+		slot.nextScan = nextOf(slot);
+	}
+	(void)nextFrame;
+}
+
 enum class OrderRole { Free, Follow, Hold };
 
 // hold: the unit holds fire; order: a player attack or manual-fire order leads; canTake: this weapon can hit its target

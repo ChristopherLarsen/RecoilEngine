@@ -105,7 +105,9 @@ void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out) {
 			Num best = 0;
 			RallyOrder bp;
 			for (const ExitPoint& pt: f.points) {
-				const RallyOrder p = at(pt.side * SQUARE, pt.fwd * SQUARE);
+				// PARITY (DS-000003; FAF FactoryUnit CalculateRollOffPoint): the exit points are added to the factory position on the
+				// map axes, unrotated for every facing, as in the no-rally branch below
+				const RallyOrder p = MoveTo(f.fx + pt.side * SQUARE, f.fz + pt.fwd * SQUARE);
 				const Num d = Sq(p.x - r1.x) + Sq(p.z - r1.z);
 				if (!has || d < best) {
 					has = true;

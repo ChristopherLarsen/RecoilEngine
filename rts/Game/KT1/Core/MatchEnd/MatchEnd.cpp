@@ -384,7 +384,8 @@ void Book::Lost(int32_t f, bool common) {   // R1: evaluated for all armies of t
 	for (const int32_t t : s.inPlay) {
 		if (good.count(t) > 0) continue;
 		const bool helped = (s.mode == "team_command" || common) && std::any_of(good.begin(), good.end(), [this, t](int32_t o) { return w.Allied(t, o); });
-		if (!helped) lost.push_back(t);
+		// DS-000058: a spared army joins the good set in army order, so a later army allied only to it is spared too (FAF DecapitationCondition; MCH-002 v6 R1(b))
+		if (helped) good.insert(t); else lost.push_back(t);
 	}
 	for (const int32_t t : lost) Defeat(t, f, nullptr);
 }

@@ -86,7 +86,7 @@ bool LoadShields(ShieldState& state, ShieldBook& book, int32_t maxUnits, Reader&
 		for (bool* v : {&s.up, &s.collapsed, &s.wantOn, &s.shortage, &s.hasFrac}) *v = r.Bool();
 		for (int32_t* v : {&s.upAt, &s.regenAt, &s.decaying, &s.sentFlick, &s.sentUp, &s.sentStep, &s.sentAt}) *v = r.I32();
 		if (!r.Ok() || id < 0 || id >= maxUnits || !Registry::InRange(s.def, state.hasDef.size()) || !state.hasDef[s.def]) return false;
-		if (reason > static_cast<uint8_t>(Reason::Drained)) return false;
+		if (reason > static_cast<uint8_t>(Reason::Building)) return false;
 		s.reason = static_cast<Reason>(reason);
 		state.shields.push_back(s);
 		return true;

@@ -120,6 +120,7 @@ void System::HandleAsks(const DrawContext& ctx, const CriteriaEnv& env) {
 		else if (const auto* gone = std::get_if<Fx::FogDeath>(&ask)) HandleFogDeath(ctx, *gone);
 		else if (const auto* hit = std::get_if<HitAsk>(&ask)) HandleHit(ctx, *hit, env);
 		else if (const auto* shake = std::get_if<FootShakeAsk>(&ask)) HandleFootShake(*shake, env);
+		else if (const auto* fire = std::get_if<FireAsk>(&ask)) HandleFire(ctx, *fire, env);
 	}
 }
 
@@ -142,7 +143,15 @@ void System::HandleHit(const DrawContext& ctx, const HitAsk& hit, const Criteria
 
 void System::HandleFootShake(const FootShakeAsk& ask, const CriteriaEnv& env) {
 	if (!criteriaOn || !env.Visible(ask.pos)) return;
-	AddShake(criteria, env, ask.pos, ask.reach, ask.strength, ask.time, clock.now);
+	AddShake(criteria, env, ask.pos, ask.reach, ask.strength, ask.time, clock.now, ask.floor, true);
+}
+
+void System::HandleFire(const DrawContext& ctx, const FireAsk& ask, const CriteriaEnv& env) {
+	if (!criteriaOn || ask.weaponDef < 0) return;
+	const auto* weapons = ctx.view.Snapshots<Fx::WeaponFx>();
+	const Fx::WeaponFx* w = weapons != nullptr ? weapons->Current(ask.weaponDef) : nullptr;
+	if (w == nullptr || w->fireShakeReachMu <= 0.0f) return;
+	AddShake(criteria, env, ask.pos, w->fireShakeReachMu, w->fireShakeMax, w->fireShakeTimeS, clock.now, w->fireShakeMin, true);
 }
 
 void System::HandleFogDeath(const DrawContext& ctx, const Fx::FogDeath& e) {

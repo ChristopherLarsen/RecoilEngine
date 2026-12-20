@@ -44,7 +44,9 @@ std::vector<CR::Point> QueuedMoves(const CUnit& u) {
 	size_t read = 0;
 	for (const ::Command& c : queue) {
 		if (read++ >= MOVES_READ) break;
-		if (c.GetID() == CMD_MOVE && c.GetNumParams() >= PLACE) moves.push_back({c.GetParam(0), c.GetParam(2)});   // DESIGN: x, z
+		// DS-000047: a rally of any point kind is the target (the original's GetRallyPoint), not only a Move
+		const int id = c.GetID();
+		if ((id == CMD_MOVE || id == CMD_PATROL || id == CMD_FIGHT) && c.GetNumParams() >= PLACE) moves.push_back({c.GetParam(0), c.GetParam(2)});   // DESIGN: x, z
 	}
 	return moves;
 }
@@ -59,6 +61,7 @@ bool ReadLeaver(int unit, int def, int factory, int factoryDef, CR::T36::Leaver&
 	const CUnit* f = unitHandler.GetUnit(factory);
 	if (built == nullptr || f == nullptr || unitHandler.GetUnit(unit) == nullptr) return false;
 	out.flies = built->canfly;
+	out.land = !built->canfly && built->minWaterDepth <= 0;   // as Rally::FromFactory, which gives it the ground exit
 	out.unitX = built->xsize;
 	out.unitZ = built->zsize;
 	out.factoryX = f->unitDef->xsize;
@@ -231,6 +234,7 @@ void System::Factors(int unit, const CR::Adjacency::Factors& f) {
 		add(f.buildEnergy != 1.0f, "Build Energy cost");
 		add(f.buildMass != 1.0f, "Build Material cost");
 		add(f.reload != 1.0f && !u->weapons.empty(), "Rate of fire");
+		add(f.weaponEnergy != 1.0f && !u->weapons.empty(), "Weapon Energy cost");
 		Doors::Param(*u, "kt1_adjacency", names);
 		// Assist-to-upgrade reads only the relevant bonus, not the translated label.
 		Doors::Param(*u, "kt1_adj_mass_gain", f.mass > 1.0f ? 1.0f : 0.0f, Doors::ALLIED);
@@ -238,6 +242,8 @@ void System::Factors(int unit, const CR::Adjacency::Factors& f) {
 	}
 	if (u != nullptr && !u->weapons.empty() && u->unitDef->IsImmobileUnit() && f.reload > 0)
 		u->reloadSpeed = 1.0f / f.reload;   // KT1 lint: allow direct-write the adjacency reload bonus
+	if (u != nullptr && !u->weapons.empty() && u->unitDef->IsImmobileUnit())
+		u->kt1WeaponEnergy = f.weaponEnergy;   // KT1 lint: allow direct-write the adjacency weapon energy bonus
 }
 
 void System::Add(int unit, int def, float gap) {

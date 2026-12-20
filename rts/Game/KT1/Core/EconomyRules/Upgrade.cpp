@@ -273,6 +273,7 @@ bool Upgrades::CostOf(UnitId unit, float rate, std::optional<float> fixedSeconds
 	if (t == nullptr) return false;
 	float built = 0;
 	if (world.Built(unit, built) && built < 1) return false;     // 11-125: a queued upgrade starts once built
+	if (!UpgradeRuns(world.Producing(unit))) return false;     // DS-000018
 	float part = rate / t->work / settings.stepsPerSecond;       // REQ ECO-011 R1
 	out.team = world.Team(unit);
 	if (fixedSeconds) part = 1.0f / (*fixedSeconds * settings.stepsPerSecond);   // a fixed-time army (development)

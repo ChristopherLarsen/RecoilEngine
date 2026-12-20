@@ -11,6 +11,7 @@
 
 #include "Game/KT1/Core/UnitAnim/Transform.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
+#include "Game/KT1/Core/UnitScript/AimRest.h"
 #include "Game/KT1/Core/UnitScript/FootPlant.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
@@ -358,15 +359,16 @@ struct Pose {
 	}
 
 	// pm/aim.lua Tick: the rest pose (R9)
-	void AimTick(UnitState& U, CUnitScript* S, int f) {
+	void AimTick(UnitState& U, CUnitScript* S, int f, bool stunned) {
 		for (Weapon& w : U.W) {
 			if (w.glow >= 0) S->SetVisibility(w.glow, w.charging);   // R8: the glow shows while charging
-			if (f - w.aimFrame > restDelay && !w.rested && w.aimFrame > -9000) {   // DESIGN: never-aimed sentinel
+			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, restDelay, stunned);
+			if (step == KT1::Core::UnitScript::AimRestStep::Rest) {
 				w.rested = true;
 				if (w.turret >= 0) S->Turn(w.turret, 1, restRate, 0.0f);
 				if (w.barrel >= 0) S->Turn(w.barrel, 0, restRate, 0.0f);
 				if (w.barrelb >= 0) S->Turn(w.barrelb, 0, restRate, 0.0f);
-			} else if (f - w.aimFrame <= restDelay) w.rested = false;
+			} else if (step == KT1::Core::UnitScript::AimRestStep::Clear) w.rested = false;
 		}
 	}
 	static bool AimIdle(const UnitState& U) {

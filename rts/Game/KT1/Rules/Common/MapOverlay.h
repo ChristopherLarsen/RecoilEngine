@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1: what the game says about a map beyond what the map archive holds (game archive data/kt1/map_terrain.json): extra
-// hydrocarbon deposits, a playable rectangle, terrain zones, weather spots, authored decals and far-view colours.
+// hydrocarbon deposits, a playable rectangle, start wrecks, terrain zones, weather spots, authored decals and far-view colours.
 // Port-partial-05. A map with no row gets the defaults: nothing changes.
 
 #ifndef KT1_MAP_OVERLAY_H
@@ -9,7 +9,9 @@
 #include <string>
 #include <vector>
 
+#include "Game/KT1/Core/TerrainTypes/StartWrecks.h"
 #include "Game/KT1/Data/Schema.h"
+#include "Game/KT1/Draw/WorldLooks/SkyHorizon.h"
 
 namespace KT1::MapOverlay {
 
@@ -71,12 +73,14 @@ struct Row {
 	std::string map;   // the archive map filename stem or the map title without its version
 	std::vector<Point> hydrocarbon;
 	float playable[4] = {0, 0, 0, 0};   // x0, z0, x1, z1; all 0 = the whole map
+	std::vector<Core::TerrainTypes::StartWreck> wrecks;   // placed once at game start (MapTerrain)
 	std::vector<Zone> zones;
 	std::vector<Weather> weather;
 	std::vector<Decal> decals;
 	float ramp_dark[3] = {-1, -1, -1};    // DESIGN: below 0 = the far view keeps its own colours
 	float ramp_light[3] = {-1, -1, -1};   // DESIGN: as above
 	std::string far_texture;
+	SkyHorizon horizon;   // the sky horizon band (SFL-02); off by default
 	void Describe(Data::Schema& s);
 };
 struct Config {

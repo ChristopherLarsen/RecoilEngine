@@ -36,8 +36,8 @@ bool CLightningCannon::TestRange(const float3& tgtPos, const SWeaponTarget& trg)
 	if (const auto shapedRange = GetShapedWeaponRange(aimDir, range); targetDist > shapedRange)
 		return false;
 
-	// NOTE: mainDir is in unit-space
-	return (CheckTargetAngleConstraint(aimDir, owner->GetObjectSpaceVec(mainDir)));
+	// NOTE: mainDir is in unit-space; KT1: a slaved weapon keeps a target outside its arc (SlavedAcquire)
+	return Kt1ArcOk(CheckTargetAngleConstraint(aimDir, owner->GetObjectSpaceVec(mainDir)));
 }
 
 void CLightningCannon::FireImpl(const bool scriptCall)

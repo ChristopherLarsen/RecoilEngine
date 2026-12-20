@@ -430,3 +430,27 @@ KT1_CASE("MATCHEND-LEAVE", "recheck 01-019: a player leaves: under union_on_disc
 	b.Frame(30, false, true);
 	KT1_CHECK(In(b.InPlay(), 0) == 1);
 }
+
+KT1_CASE("MATCHEND-DS58-TEAM-COMMAND-CHAIN", "team_command spares an army allied only to an ally spared in the same check") {
+	{
+		State s; s.values = Set(); Fake w;
+		w.friends = {{0, 1}, {1, 2}};
+		w.kinds = {{0, COMMAND}, {1, 0}, {2, 0}};
+		Book b(s, w); b.Begin("team_command"); b.Frame(1, false, false);
+		KT1_CHECK(s.inPlay == std::set<int32_t>({0, 1, 2}));
+	}
+	{
+		State s; s.values = Set(); Fake w;
+		w.friends = {{0, 1}};
+		w.kinds = {{0, COMMAND}, {1, 0}, {2, 0}};
+		Book b(s, w); b.Begin("team_command"); b.Frame(1, false, false);
+		KT1_CHECK(s.inPlay.count(2) == 0 && s.inPlay.count(1) == 1);
+	}
+	{
+		State s; s.values = Set(); Fake w;
+		w.friends = {{1, 2}};
+		w.kinds = {{0, 0}, {1, 0}, {2, COMMAND}};
+		Book b(s, w); b.Begin("team_command"); b.Frame(1, false, false);
+		KT1_CHECK(s.inPlay.count(0) == 0 && s.inPlay.count(1) == 1 && s.inPlay.count(2) == 1);
+	}
+}

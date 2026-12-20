@@ -329,3 +329,13 @@ KT1_CASE("FRONT-BOXES", "the launch screen: stages, progress, cards") {
 	KT1_CHECK(B::UiScale("[\"uiscale\"] = 125,") == 1.25f && B::UiScale("uiscale=300") == 2.0f && B::UiScale("") == 1.0f && B::Chars("a\xc3\xa9").size() == 2);
 	KT1_CHECK(B::Hex("#ff000080", {}).r == 1.0f && B::Hex("#ff0000", {}).a == 1.0f && B::Hex("x", {0.5f}).r == 0.5f);
 }
+
+KT1_CASE("FRONT-SAVE-LOAD-RULES", "save and load are single player only, no replay; no save after the end") {
+	KT1_CHECK(Saves::CanSave(false, false, false));
+	KT1_CHECK(!Saves::CanSave(true, false, false));
+	KT1_CHECK(!Saves::CanSave(false, true, false));
+	KT1_CHECK(!Saves::CanSave(false, false, true));
+	KT1_CHECK(Saves::CanLoad(false, false));
+	KT1_CHECK(!Saves::CanLoad(true, false));
+	KT1_CHECK(!Saves::CanLoad(false, true));
+}

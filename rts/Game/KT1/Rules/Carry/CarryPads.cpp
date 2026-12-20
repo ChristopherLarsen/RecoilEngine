@@ -129,6 +129,7 @@ int32_t Carry::FindPad(int32_t a, CY::PadSearch search) const {
 	CY::PadChoice best;
 	for (const CUnit* p : unitHandler.GetActiveUnits()) {
 		if (p == u || p->team != u->team || !IsPad(p->id)) continue;   // PARITY: own army only
+		if (!CY::PlatformFree(p->commandAI->commandQue.size(), p->IsUnderWater(), true)) continue;   // DS-000043: FindPlatform skips a busy one
 		const bool room = Fits(p->id, a);
 		// Only a staging pad with enough total slots can take a waiting order.
 		if (!room && (search != CY::PadSearch::DockOrder || IsCarrier(p->id) || Size(p->id, a) > Capacity(p->id))) continue;
@@ -252,6 +253,14 @@ void Carry::Fallback(const OrderIn& o, bool& remove) {
 	int32_t pad = o.params.empty() ? state.Destination(o.unit) : static_cast<int32_t>(o.params[0]);
 	if (o.params.empty() && pad < 0) pad = FindPad(o.unit, CY::PadSearch::DockOrder);
 	if (!IsPad(pad) || pad == o.unit || Unit(pad)->team != u->team || u->GetTransporter() != nullptr) return;
+	// DS-000043 (PARITY:CUnitRefuel::Execute): a platform with an order of its own ends the Dock, landing or docked on a
+	// pad included; an aircraft already stored in a carrier stays stored
+	if (const CUnit* p = Unit(pad); !state.carrierOf.count(o.unit)
+		&& !CY::PlatformFree(p->commandAI->commandQue.size(), p->IsUnderWater(), false)) {
+		Leave(o.unit);
+		state.CancelArrival(o.unit);
+		return;
+	}
 	if (const auto l = state.landing.find(o.unit); l != state.landing.end() && l->second == pad) { remove = false; return; }   // flying down
 	const auto at = state.padOf.find(o.unit);
 	if (at != state.padOf.end() && at->second == pad) {                       // SPC-012 R4: held until full, R7 then the next order

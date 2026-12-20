@@ -57,6 +57,7 @@ void SetBlocking(CUnit& u, bool on) {     // Spring.SetUnitBlocking(u, on, on, o
 }
 
 void SetHidden(CUnit& u, bool on) {
+	u.kt1Stored = on;   // DS-000013: storage switches the aircraft's intel off until it leaves
 	u.noDraw = on;
 	u.noSelect = on;
 	if (on && selectedUnitsHandler.selectedUnits.find(u.id) != selectedUnitsHandler.selectedUnits.end()) selectedUnitsHandler.RemoveUnit(&u);

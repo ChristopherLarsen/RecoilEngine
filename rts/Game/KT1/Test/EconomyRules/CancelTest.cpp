@@ -363,3 +363,15 @@ KT1_CASE("ECOR-CANCEL-SITE", "a player's cancel of its own started structure; ne
 	c.Reset(Values(), Inputs());
 	KT1_CHECK(!c.NoRefund(2) && c.Pending() == 0 && c.Unfinished() == 0 && c.TotalOf(2) == nullptr);
 }
+
+KT1_CASE("ECOR-DS28-PER-DEF-DECAY", "DS-000028: abandoned progress falls at 1 / max(energy, mass, build time) a second, health with it") {
+	// t1_wall_a 3/20/15: 0.05 a second; t1_pgen_a 75/750/125: 1/750; t1_fac_land_x 240/2100/300: 1/2100
+	KT1_CHECK(std::fabs(NaturalPerSecond(3, 20, 15, 0.0006f) - 0.05f) < 1e-7f);
+	KT1_CHECK(std::fabs(NaturalPerSecond(75, 750, 125, 0.0006f) - 1.0f / 750) < 1e-9f);
+	KT1_CHECK(std::fabs(NaturalPerSecond(240, 2100, 300, 0.0006f) - 1.0f / 2100) < 1e-9f);
+	KT1_CHECK(NaturalPerSecond(0, 0, 0, 0.0006f) == 0.0006f);   // no def facts: the flat rate
+	// a damaged site loses the same fraction of maximum health
+	KT1_CHECK(std::fabs(DecayedHealth(200, 500, 0.01f, 0.49f) - 195) < 1e-4f);
+	KT1_CHECK(DecayedHealth(500, 500, 0.01f, 0.49f) == 245);   // never above the built fraction
+	KT1_CHECK(DecayedHealth(3, 500, 0.01f, 0.49f) < 0);         // destroyed early, as FAF OnDecayed
+}

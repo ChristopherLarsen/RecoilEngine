@@ -61,6 +61,12 @@ struct DefInput {
 	std::optional<std::string> supportTo = {};
 };
 
+// DS-000018 (parity: FAF issues a factory upgrade as a queued, non-clearing command, construction.lua
+// UNITCOMMAND_Upgrade with clear false, appended behind the build in progress by Sim UNIT_IssueCommand): the upgrade
+// waits, at no cost and no progress, until the factory's current product is finished; the factory starts no new
+// product meanwhile (Tech::Start refuses creation while upgrading)
+constexpr bool UpgradeRuns(bool producing) { return !producing; }
+
 struct DefUpgrade {
 	std::string name;
 	int to = NONE;                            // the def an upgrade makes
@@ -129,6 +135,7 @@ public:
 	virtual int Def(UnitId unit) = 0;                         // NONE: gone
 	virtual int Team(UnitId unit) = 0;                        // NONE: gone
 	virtual bool Built(UnitId unit, float& progress) = 0;     // false: gone
+	virtual bool Producing(UnitId) { return false; }          // DS-000018: a factory with an unfinished product on its pad
 	virtual bool Position(UnitId unit, Point& out) = 0;
 	virtual float Radius(UnitId unit) = 0;
 	// as Spring.GetUnitsInCylinder, in its order
@@ -152,6 +159,24 @@ public:
 };
 
 // the amounts of one step's request
+// DS-000019 (parity: FAF CUnitRepairTask/CBuildTaskHelper, each assisting builder spends from its own army; REQ ECO-006
+// R2/R3): the upgrade's rate split by paying army. The upgraded unit's army comes first with its own rate; each
+// assistant's rate goes to its own army, so an allied engineer's army pays its own share.
+struct TeamRate {
+	int team;
+	float rate;
+};
+inline void RatesByTeam(int owner, float own, const std::vector<TeamRate>& helpers, std::vector<TeamRate>& out) {
+	out.clear();
+	out.push_back({owner, own});
+	for (const TeamRate& h : helpers) {
+		bool merged = false;
+		for (TeamRate& o : out)
+			if (o.team == h.team) { o.rate += h.rate; merged = true; break; }
+		if (!merged) out.push_back(h);
+	}
+}
+
 struct Cost {
 	uint32_t serial = 0;
 	int team = NONE;
