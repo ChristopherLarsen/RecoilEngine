@@ -267,6 +267,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.pitchCentre = Rad(Param(cp, "pitch_center", 0));
 		w.tolerance = Rad(Param(cp, "fire_tolerance", TOLERANCE));
 		w.rangeMin = Param(cp, "range_min", 0) * MU;
+		w.restDelayS = std::max(0.0f, Param(cp, "scan_interval", 0));   // PARITY: the weapon's TargetCheckInterval also times its reset
 		w.shot.aimCharge = out.animated ? Param(cp, "charge_time", 0) : 0.0f;
 		w.shot.charge = Param(cp, "charge_time", 0) + Param(cp, "muzzle_charge_delay", 0);
 		w.shot.cost = Param(cp, "shot_cost_energy", 0);
@@ -455,6 +456,7 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 		UA::Weapon& W = U.W[i];
 		W.yaw = w.yaw; W.pit = w.pitch; W.turret = w.turret; W.barrel = w.barrel; W.barrelb = w.barrelb; W.glow = w.glow;
 		W.rest = w.rest; W.yawRate = w.yawRate; W.pitchRate = w.pitchRate; W.tol = w.tolerance;
+		W.restDelayS = w.restDelayS;
 	}
 }
 

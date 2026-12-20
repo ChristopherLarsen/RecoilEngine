@@ -11,6 +11,7 @@
 
 #include "Game/KT1/Core/UnitAnim/Transform.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
+#include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/UnitScript/AimRest.h"
 #include "Game/KT1/Core/UnitScript/FootPlant.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
@@ -362,7 +363,7 @@ struct Pose {
 	void AimTick(UnitState& U, CUnitScript* S, int f, bool stunned) {
 		for (Weapon& w : U.W) {
 			if (w.glow >= 0) S->SetVisibility(w.glow, w.charging);   // R8: the glow shows while charging
-			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, restDelay, stunned);
+			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, KT1::Core::UnitScript::RestDelayFor(w.restDelayS > 0 ? KT1::Core::Rate::Steps(w.restDelayS) : 0, restDelay), stunned);
 			if (step == KT1::Core::UnitScript::AimRestStep::Rest) {
 				w.rested = true;
 				if (w.turret >= 0) S->Turn(w.turret, 1, restRate, 0.0f);

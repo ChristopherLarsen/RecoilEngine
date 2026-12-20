@@ -42,3 +42,17 @@ KT1_CASE("AIMREST-04", "aim rest: an already rested mount stays put through a st
 	KT1_CHECK_EQ(FirstRest(0, 200, aim, rested, 90, -1, -1), 91);
 	KT1_CHECK_EQ(FirstRest(200, 400, aim, rested, 90, 210, 220), 310);   // last stunned frame 219 + 90 + 1; already at rest, so no visible slew
 }
+
+KT1_CASE("AIMREST-05", "aim rest: a weapon with its own target check interval rests after that, not the unit-wide delay") {
+	KT1_CHECK_EQ(RestDelayFor(6, 30), 6);     // 0.6 s at 10 steps per second
+	KT1_CHECK_EQ(RestDelayFor(0, 30), 30);    // no scan_interval: the unit-wide delay
+	KT1_CHECK_EQ(RestDelayFor(-1, 30), 30);
+	int aim = 100; bool rested = false;
+	KT1_CHECK_EQ(FirstRest(100, 400, aim, rested, RestDelayFor(6, 30), -1, -1), 107);
+}
+
+KT1_CASE("AIMREST-06", "aim rest: two mounts on one unit rest on their own intervals") {
+	int fastAim = 0, slowAim = 0; bool fast = false, slow = false;
+	KT1_CHECK_EQ(FirstRest(0, 100, fastAim, fast, RestDelayFor(2, 30), -1, -1), 3);
+	KT1_CHECK_EQ(FirstRest(0, 100, slowAim, slow, RestDelayFor(10, 30), -1, -1), 11);
+}

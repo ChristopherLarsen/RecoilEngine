@@ -35,6 +35,7 @@ struct Weapon {
 	float rest = 0, yawRate = 0, pitchRate = 0, tol = 0;
 	int aimFrame = -9999;   // DESIGN: never-aimed sentinel
 	bool rested = false;
+	float restDelayS = 0;      // anim-rest-delay: the weapon's target check interval (customParams scan_interval); 0: the unit-wide delay
 	int glow = -1;             // charge glow piece (pm/aim.lua: shown while charging)
 	bool charging = false;     // pm/aim.lua w.cstart set (BlockShot) and not yet cleared (FireWeapon): Lua sends it with Charge
 };

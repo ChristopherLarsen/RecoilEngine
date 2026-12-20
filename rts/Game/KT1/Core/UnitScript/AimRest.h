@@ -3,6 +3,9 @@
 // The original's aim manipulator holds the last heading and pitch while the unit is stunned and returns before any
 // reset (CAimManipulator::ManipulatorUpdate, the mStunTicks branch), so a stun never rests a mount; after the stun the
 // rest delay counts again from the stun's end (DS-000044).
+// PARITY (anim-rest-delay): the original resets a mobile mount once its weapon's TargetCheckInterval passes with no
+// target, not after a fixed delay; RestDelayFor picks that per weapon and keeps the unit-wide delay for a weapon
+// that gives none.
 
 #ifndef KT1_CORE_UNITSCRIPT_AIMREST_H
 #define KT1_CORE_UNITSCRIPT_AIMREST_H
@@ -25,6 +28,10 @@ inline AimRestStep AimRestTick(int f, int& aimFrame, bool rested, int restDelay,
 	if (f - aimFrame > restDelay) return rested ? AimRestStep::Hold : AimRestStep::Rest;
 	return AimRestStep::Clear;
 }
+
+// The steps a mount waits before resting: its weapon's own target check interval (weaponSteps, from customParams
+// scan_interval) when it has one, else the unit-wide fallback.
+inline int RestDelayFor(int weaponSteps, int fallback) { return weaponSteps > 0 ? weaponSteps : fallback; }
 
 } // namespace KT1::Core::UnitScript
 
