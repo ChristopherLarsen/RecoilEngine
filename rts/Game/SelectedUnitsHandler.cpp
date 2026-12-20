@@ -7,6 +7,7 @@
 #include "GlobalUnsynced.h"
 #include "WaitCommandsAI.h"
 #include "Game/Players/Player.h"
+#include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/Players/PlayerHandler.h"
 #include "UI/CommandColors.h"
 #include "UI/GuiHandler.h"
@@ -173,7 +174,7 @@ CSelectedUnitsHandler::AvailableCommandsStruct CSelectedUnitsHandler::GetAvailab
 void CSelectedUnitsHandler::GiveCommand(const Command& c, bool fromUser)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (gu->spectating && gs->godMode == 0)
+	if (!KT1::Core::Relations::ClientMayOrder(gu->spectating, gs->godMode != 0, gu->GetMyPlayer()->ControlsAnyTeam()))   // DS-000064
 		return;
 	if (selectedUnits.empty())
 		return;
@@ -1046,7 +1047,7 @@ bool CSelectedUnitsHandler::SendCommandsToUnits(const std::vector<int>& unitIDs,
 	// by any spectator, but not given orders without
 	// god-mode)
 	// note: clients verify this every NETMSG_SELECT
-	if (gu->spectating && gs->godMode == 0)
+	if (!KT1::Core::Relations::ClientMayOrder(gu->spectating, gs->godMode != 0, gu->GetMyPlayer()->ControlsAnyTeam()))   // DS-000064
 		return false;
 
 	const unsigned unitIDCount  = unitIDs.size();
