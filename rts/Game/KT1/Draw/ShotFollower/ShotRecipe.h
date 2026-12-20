@@ -216,6 +216,17 @@ struct PrimPart : RecipeColour {      // the eight-sided slug (LuaRules/fx_prim.
 	}
 };
 
+struct MeshPart {                     // a projectile model in place of the slug (Core/ShotFollower/ShotMesh.h)
+	std::string model;                // DATA: model file; empty or not loaded: the slug stays
+	float scale = 1.0f;               // DATA: the original's UniformScale
+	float cutoff = -1.0f;             // DATA: view depth (elmos), the mesh's cut-off x 8; <= 0: none
+	template<class S> void Describe(S& s) {
+		s.Field("model", model);
+		s.Field("scale", scale);
+		s.Field("cutoff", cutoff);
+	}
+};
+
 struct BodyPart : RecipeColour {
 	bool on = false;                  // DATA
 	std::string look;                 // DATA: capsule, glow, bomb
@@ -307,6 +318,7 @@ struct ShotRecipe {
 	std::vector<PuffStream> extra_puffs;   // DATA
 	std::vector<Burst> enter_water;   // DATA
 	PrimPart prim;
+	MeshPart mesh;
 	BodyPart body;
 	ArcPart arc;
 	Burst waves;                      // every_s 0: none
@@ -345,6 +357,7 @@ struct ShotRecipe {
 		s.List("extra_puffs", extra_puffs, [](auto& o, PuffStream& p) { p.Describe(o); });
 		s.List("enter_water", enter_water, [](auto& o, Burst& b) { b.Describe(o); });
 		s.Object("prim", [&](auto& o) { prim.Describe(o); });
+		s.Object("mesh", [&](auto& o) { mesh.Describe(o); });
 		s.Object("body", [&](auto& o) { body.Describe(o); });
 		s.Object("arc", [&](auto& o) { arc.Describe(o); });
 		s.Object("waves", [&](auto& o) { waves.Describe(o); });

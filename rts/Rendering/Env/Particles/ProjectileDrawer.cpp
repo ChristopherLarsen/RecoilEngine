@@ -47,6 +47,7 @@
 
 #include "System/Misc/TracyDefs.h"
 #include "Game/KT1/Core/Intel/BeamSight.h"
+#include "Game/KT1/Draw/ShotFollower/ShotMesh.h" // KT1 hook: projectile meshes
 
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
 CONFIG(float, ProjectileReflectionMinRadius).defaultValue(0.0f).minimumValue(0.0f).description("Alpha particles with a draw radius (in elmos) smaller than this are skipped in water reflection passes; 0 draws all of them. Small particles are barely visible in reflections, so culling them there is cheap visually and saves a large part of the reflection pass on effect-heavy frames.");
@@ -1137,6 +1138,12 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 
 			glPushMatrix();
 				glMultMatrixf(wp->GetTransformMatrix(wp->GetProjectileType() == WEAPON_MISSILE_PROJECTILE));
+				if (KT1::ShotFollower::Mesh::Has(wp->GetWeaponDef()->id)) { // KT1 hook: recipe mesh scale and cut-off
+					const float s = KT1::ShotFollower::Mesh::ScaleAt(wp->GetWeaponDef()->id,
+						CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER)->ProjectedDistance(wp->drawPos));
+					if (s <= 0.0f) { glPopMatrix(); return; }
+					glScalef(s, s, s);
+				}
 
 				if (!p->luaDraw || !eventHandler.DrawProjectile(p))
 					wp->model->DrawStatic();
@@ -1413,6 +1420,11 @@ void CProjectileDrawer::RenderProjectileCreated(const CProjectile* p)
 	{
 		const_cast<CProjectile*>(p)->SetRenderIndex(renderProjectiles.size());
 		renderProjectiles.push_back(const_cast<CProjectile*>(p));
+	}
+
+	if (p->model == nullptr && p->weapon) { // KT1 hook: a shot recipe's projectile mesh (presentation only)
+		const auto* wp = static_cast<const CWeaponProjectile*>(p);
+		if (S3DModel* m = KT1::ShotFollower::Mesh::ModelOf(wp->GetWeaponDef()->id)) const_cast<CProjectile*>(p)->model = m;
 	}
 
 	if (p->model != nullptr)

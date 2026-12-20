@@ -4,6 +4,7 @@
 // step: the shots are adopted, those the viewer may see are banded and capped, and each lays its ribbons, puffs, wake,
 // bodies and glow. Every decision is Core/ShotFollower's.
 
+#include "Game/KT1/Draw/ShotFollower/ShotMesh.h"
 #include "Game/KT1/Draw/ShotFollower/ShotTrackParts.h"
 #include "Game/KT1/Draw/FxCommon/FxLog.h"
 
@@ -502,7 +503,7 @@ void RebuildPrims(FollowerState& s, const FollowerConfig& config, float stepFrac
 		const Parts::Slot slot = t.shots.SlotOf(shot.id);
 		if (slot == Core::DenseIndex::NONE || Parts::Has(t.flags[slot], TrackFlag::Collapsed)) continue;
 		const PrimPart& prim = config.recipes[t.recipe[slot]].prim;
-		if (!Parts::CanDrawPrim(prim)) continue;
+		if (!Parts::CanDrawPrim(prim) || Mesh::Has(t.weaponDef[slot])) continue;   // a loaded mesh replaces the slug
 		const PrimSample& sample = t.prim[slot];
 		if (sample.step < 0 || sample.band > Plan::BAND_FAR) continue;
 		if (prim.cutoff > 0.0f && t.depth[slot] > prim.cutoff) continue;   // its own cut-off, scaled by the detail option

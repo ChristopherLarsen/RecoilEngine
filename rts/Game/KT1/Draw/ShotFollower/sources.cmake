@@ -3,6 +3,7 @@
 kt1_system(NAMES ShotFollower FAMILY effects SOURCES KT1ShotFollower.cpp)
 list(APPEND KT1_SOURCES
 	"${CMAKE_CURRENT_LIST_DIR}/PrjDot.cpp"
+	"${CMAKE_CURRENT_LIST_DIR}/ShotMesh.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/ShotFollowerApi.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/ShotFollowerDraw.cpp"
 	"${CMAKE_CURRENT_LIST_DIR}/ShotPrimDraw.cpp"
