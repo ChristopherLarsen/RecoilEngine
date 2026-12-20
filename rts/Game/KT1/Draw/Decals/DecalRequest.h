@@ -72,7 +72,7 @@ struct ScorchConfig {
 	float death_factor = 1.5f;        // DESIGN: a death blast's mark is wider
 	float size_max = 150.0f;          // DESIGN
 	float weapon_size = 0.7f;         // DESIGN: a weapon hit's mark: share of the tier's size
-	float weapon_alpha = 0.5f;        // DESIGN
+	float weapon_alpha = 1.0f;        // PARITY: the original lays a scripted decal at full alpha (CWldTerrainDecal starts at 1, no alpha argument)
 	float alpha = 0.92f;              // DESIGN
 	float life_s = 140.0f;            // DESIGN
 	float life_spread = 0.2f;         // DESIGN: plus or minus
@@ -103,7 +103,7 @@ struct ScorchConfig {
 	float impact_draw = 0.1f;             // PARITY:G0-DRAWZOOM-v4 impact_scorch.made_when (a one-in-ten draw)
 	float elmos_per_mu = 8.0f;            // REQ CAM-001 v5 Units (map units x 8 = elmos)
 	float parity_size_min = 8.0f;     // DESIGN: a look's own mark
-	float parity_alpha = 0.5f;        // DESIGN
+	float parity_alpha = 1.0f;        // PARITY: as weapon_alpha, full
 	int scan_max = 600;               // DESIGN: marks looked at per expiry pass
 	float expire_every_s = 1.0f;      // DESIGN
 	std::string death_prefix = "sp_death";     // DESIGN: weapons whose blast is a death's

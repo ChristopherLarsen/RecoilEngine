@@ -101,7 +101,7 @@ KT1_CASE("DEC-SCORCH", "marks on dry ground only; a step makes its share") {
 	rig.Hit(0, 1000.0f, 1000.0f, 1);
 	KT1_CHECK_EQ(Count(rig.out, DecalOp::Create), 1);
 	const DecalRequest& r = rig.out.requests[0];
-	KT1_CHECK(r.halfX >= 12.0f && r.halfX <= 15.2f && Near(r.alpha, 0.5f) && r.texture[0] != 0);     // a = 4: 4 x 0.75..0.95 mu
+	KT1_CHECK(r.halfX >= 12.0f && r.halfX <= 15.2f && Near(r.alpha, 1.0f) && r.texture[0] != 0);     // a = 4: 4 x 0.75..0.95 mu
 	rig.Hit(0, 100.0f, 1000.0f, 1);               // water
 	rig.Hit(0, 2000.0f, 1000.0f, 1, 100.0f);      // an air burst
 	rig.Hit(0, 4080.0f, 1000.0f, 1);              // the map edge
@@ -179,10 +179,14 @@ KT1_CASE("DEC-RND006-D", "tread cut-offs and lifetimes by tier") {
 	}
 }
 
+KT1_CASE("DEC-SCORCH-ALPHA", "an impact scorch is laid at full alpha, as the original") {
+	KT1_CHECK(Near(ScorchConfig{}.weapon_alpha, 1.0f) && Near(ScorchConfig{}.parity_alpha, 1.0f));
+}
+
 KT1_CASE("DEC-OWNMARK", "a look's own mark is sized by it and silences the weapon's tier mark") {
 	ScorchRig rig;
 	rig.Hit(0, 1000.0f, 1000.0f, 1, 10.0f, ScorchSource::Parity);
-	KT1_CHECK(Near(rig.out.requests[0].halfX, 150.0f) && Near(rig.out.requests[0].alpha, 0.5f));
+	KT1_CHECK(Near(rig.out.requests[0].halfX, 150.0f) && Near(rig.out.requests[0].alpha, 1.0f));
 	rig.Hit(0, 2000.0f, 2000.0f, 2);
 	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 1);
 	KT1_CHECK(DeathMark(rig.state, rig.config, 2000.0f, 2000.0f, 33.0f, 50.0f, 0.7f, 3.0f, rig.world, rig.out));
