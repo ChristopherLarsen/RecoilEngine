@@ -827,14 +827,18 @@ private:
 
 	// pm/aim.lua Tick: the rest pose (R9)
 	void AimTick(Unit& U, CUnitScript* S, int f, bool stunned) {
+		// PARITY:AIM-REST-1: structures hold their last aim; mobile mounts go home at the weapon's own turret rates
+		const bool holds = U.owner->unitDef->IsImmobileUnit();
 		for (Weapon& w : U.W) {
 			if (w.glow >= 0) S->SetVisibility(w.glow, w.charging);   // R8: the glow shows while charging
 			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, restDelay, stunned);
 			if (step == KT1::Core::UnitScript::AimRestStep::Rest) {
-				w.rested = true;
-				if (w.turret >= 0) S->Turn(w.turret, 1, restRate, 0.0f);
-				if (w.barrel >= 0) S->Turn(w.barrel, 0, restRate, 0.0f);
-				if (w.barrelb >= 0) S->Turn(w.barrelb, 0, restRate, 0.0f);
+				w.rested = true;   // a holding structure still counts as rested, so its tick backs off
+				if (holds) continue;
+				const float yr = w.yawRate > 0 ? w.yawRate : restRate, pr = w.pitchRate > 0 ? w.pitchRate : restRate;
+				if (w.turret >= 0) S->Turn(w.turret, 1, yr, 0.0f);
+				if (w.barrel >= 0) S->Turn(w.barrel, 0, pr, 0.0f);
+				if (w.barrelb >= 0) S->Turn(w.barrelb, 0, pr, 0.0f);
 			} else if (step == KT1::Core::UnitScript::AimRestStep::Clear) w.rested = false;
 		}
 	}
