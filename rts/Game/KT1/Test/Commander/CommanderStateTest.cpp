@@ -31,6 +31,18 @@ KT1_CASE("COMMANDER-ARRIVAL-QUEUE", "13-020, 13-095: player zero and the selecti
 	KT1_CHECK(c.AcceptsOrder(0, 10, CO::PlayerOrder(false, 0, false)));
 }
 
+KT1_CASE("COMMANDER-ARRIVAL-ORDER-LOCK", "CMD-001: player orders stay blocked through the hidden time and the arrival") {
+	CO::Arrival v;
+	v.hidden = 90;
+	v.arrival = 63;
+	KT1_CHECK(CO::OrderLock(v) == 153);
+	CO::Unit c;
+	c.SetArrival(0, false);
+	KT1_CHECK(!c.AcceptsOrder(90, CO::OrderLock(v), CO::PlayerOrder(false, 0, false)));
+	KT1_CHECK(!c.AcceptsOrder(152, CO::OrderLock(v), CO::PlayerOrder(false, 0, false)));
+	KT1_CHECK(c.AcceptsOrder(153, CO::OrderLock(v), CO::PlayerOrder(false, 0, false)));
+}
+
 KT1_CASE("COMMANDER-OUT", "the wanted damage leaves sheltered units out") {
 	float best = 0;
 	KT1_CHECK(!CO::LargestWanted({}, best));
