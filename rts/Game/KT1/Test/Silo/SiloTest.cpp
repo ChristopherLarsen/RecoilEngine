@@ -525,3 +525,12 @@ KT1_CASE("SILO-HOLDFIRE", "06-032: a launcher on hold fire keeps a ready launch;
 	KT1_CHECK(!HoldsLaunch(FireAt::Wait, true));
 	KT1_CHECK(!HoldsLaunch(FireAt::Fail, true));
 }
+
+KT1_CASE("SILO-AUTO-START", "a new silo takes its starting stock and auto build from its def; the strategic subs start with auto off") {
+	Def d;
+	d.start = 2;
+	SiloUnit s = NewSilo(d, 7, 3);
+	KT1_CHECK(s.automatic && s.store == 2.0f && s.def == 7 && s.serial == 3 && s.prog == 0.0f);
+	d.autoStart = false;
+	KT1_CHECK(!NewSilo(d, 7, 4).automatic);
+}

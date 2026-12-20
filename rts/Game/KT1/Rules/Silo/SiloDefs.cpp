@@ -108,6 +108,7 @@ void Silo::SiloDef(const UnitDef& ud, SI::Def& d) const {
 	d.max = n("spc_silo_storage_max", 1);
 	d.start = n("spc_silo_storage_start", 0);
 	d.manual = DefParams::Is(ud, "spc_silo_manual", "true");
+	d.autoStart = !DefParams::Is(ud, "spc_silo_auto_start", "false");
 	d.friendly = !DefParams::Is(ud, "spc_silo_friendly_fire", "false");   // REQ SPC-013 R5: the default for missile weapons is true
 	d.rmin = n("spc_silo_range_min", 0);
 	d.rmax = n("spc_silo_range_max", 0);
