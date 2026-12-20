@@ -8,7 +8,7 @@
 #include "Game/KT1/Test/KT1Test.h"
 
 KT1_CASE("MB-KIND", "flagged mobile and flying defs are structure kinds, with the structure layers and variation") {
-	KT1::Core::Placement::PlacementConfig c;	// default_ground_variation 4 map units
+	KT1::Core::Placement::PlacementConfig c;	// default_ground_variation 1 map unit (PARITY:FLATTEN-4)
 	KT1::Core::Placement::DefFacts d;
 	d.canMove = true;
 	d.floatOnWater = true;
@@ -16,7 +16,7 @@ KT1_CASE("MB-KIND", "flagged mobile and flying defs are structure kinds, with th
 	const auto k = KT1::Core::Placement::MakeKind(d, c);
 	KT1_CHECK(k.structure);
 	KT1_CHECK(k.layers.water);
-	KT1_CHECK_EQ(k.variation, 32.0f);
+	KT1_CHECK_EQ(k.variation, 8.0f);
 	d.mobileBuild = false;
 	KT1_CHECK(!KT1::Core::Placement::MakeKind(d, c).structure);
 	d.canMove = false;
