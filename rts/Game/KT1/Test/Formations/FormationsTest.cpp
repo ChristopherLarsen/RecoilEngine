@@ -972,6 +972,27 @@ KT1_CASE("FRM-CORE-CENTREMOVE", "FRM-001 v10: moving the centre re-lays each hel
 	}
 }
 
+KT1_CASE("FRM-CORE-RIGIDTURN", "PARITY:MOVE-ATK-2: a turn under 108 degrees turns the held template about the centre") {
+	State s;
+	const int32_t group = s.NewGroup(0, 0);
+	Group& g = s.groups[group];
+	g.cx = 0; g.cz = 0; g.fx = 0; g.fz = 1; g.rx = 1; g.rz = 0;
+	HoldRecord a; a.across = 2; a.behind = 0; a.group = group; a.fx = 0; a.fz = 1; a.settledSet = true;
+	HoldRecord b; b.across = 0; b.behind = 3; b.group = group; b.fx = 0; b.fz = 1;
+	s.held[1] = a; s.held[2] = b;
+	// a quarter turn to +x keeps the assignment: across now runs along -z, behind along -x
+	KT1_CHECK(s.SetGroupPose(group, 10, 20, 1, 0, 8));
+	KT1_CHECK(s.held[1].x == 10 && s.held[1].z == 20 - 16 && s.held[1].across == 2);
+	KT1_CHECK(s.held[2].x == 10 - 24 && s.held[2].z == 20 && s.held[2].behind == 3);
+	KT1_CHECK(s.held[1].fx == 1 && !s.held[1].settledSet && s.groups[group].rz == -1);
+	// a half turn (180) lays a new plan: refused, nothing changes
+	KT1_CHECK(!s.SetGroupPose(group, 10, 20, -1, 0, 8));
+	KT1_CHECK(s.groups[group].fx == 1);
+	KT1_CHECK(State::RigidTurn(0, 1, 0.95f, -0.31f) == false);   // just over 108
+	KT1_CHECK(State::RigidTurn(0, 1, 0.95f, -0.30f) == true);    // just under
+	KT1_CHECK(!s.SetGroupPose(group, 10, 20, 1, 0, 8));                  // nothing new
+}
+
 KT1_CASE("FRM-CORE-FREESLOT", "FRM-001 v10: the spiral round a blocked slot, ring by ring; PosIsFree strict on both axes, per layer") {
 	// requested (100, 200), mu 8: the first ring-1 probe is (-1, -1) cells out, (92, 192). Reserved at size 1 map
 	// unit (spacing 8 elmos), that probe is taken, the next, (-1, 0) at (92, 200), is free (8 on z is not under 8);
