@@ -47,6 +47,7 @@ bool Dead(int unit);
 bool SameAllyTeam(int unit);                                                // Spring.GetUnitAllyTeam is mine
 bool IsProp(int feature);                                                   // a feature with a prop_class
 bool Allied(int unit);                                                      // Spring.AreTeamsAllied with my team
+bool Own(int unit);                                                         // the unit is on my team
 bool InCategory(int unit, const char* category);                            // the unit def has the category (false when unknown)
 std::vector<int> UnitsNear(lua_State* L, float x, float z, float radius);   // Spring.GetUnitsInCylinder
 std::vector<int> EnemiesNear(lua_State* L, float x, float z, float radius);

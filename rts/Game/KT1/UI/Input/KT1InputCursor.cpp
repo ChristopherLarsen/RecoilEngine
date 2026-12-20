@@ -232,6 +232,7 @@ private:
 			const auto* d = U::Find(def);
 			const auto off = [&](const char* key) { return d != nullptr && d->Param(key) == "0"; };
 			t.allied = Input::Allied(id);
+			t.own = Input::Own(id);
 			t.hasDef = Input::TargetDef(def, t.repairable, t.reclaimable, t.capturable);
 			t.ecoReclaimable = !off("eco_reclaimable");
 			const auto selected = M::Selection();

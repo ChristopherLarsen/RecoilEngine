@@ -40,6 +40,7 @@ struct TargetFacts {
 	bool hasDef = false, repairable = false, reclaimable = false, capturable = false;   // of the unit's definition
 	bool ecoReclaimable = true;           // eco_reclaimable is not "0"
 	bool self = false, canLoad = false;
+	bool own = false;                     // the unit is on my own team, not just allied
 	bool featureReclaimable = false;
 };
 // A mixed selection may put an escort or an unupgraded unit first.
@@ -69,7 +70,8 @@ inline std::optional<bool> ValidTarget(int cmd, const OrderIds& c, const TargetF
 		return !t.self && t.hasDef && t.reclaimable && t.ecoReclaimable;
 	}
 	if (cmd == c.capture) return unit && t.hasDef && !t.allied && t.capturable;
-	if (cmd == c.load) return unit && t.allied && t.canLoad;
+	// PARITY: faf-re CWldSession.cpp:15579-15596 - transport modes need the hovered army to be the focus army; an ally's unit is refused
+	if (cmd == c.load) return unit && t.own && t.canLoad;
 	return unit && unitOrder ? std::optional<bool>(true) : std::nullopt;
 }
 

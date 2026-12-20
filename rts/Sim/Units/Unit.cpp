@@ -2686,6 +2686,7 @@ bool CUnit::CanTransport(const CUnit* unit) const
 
 	if (!eventHandler.AllowUnitTransport(this, unit))
 		return false;
+	if (!KT1::Core::Carry::MayLoad(unit->team, team)) return false; // KT1 hook: own-army loads only (team-sharing gap 5)
 
 	if (!unit->unitDef->transportByEnemy && !teamHandler.AlliedTeams(unit->team, team))
 		return false;
