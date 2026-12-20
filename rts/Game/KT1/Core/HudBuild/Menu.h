@@ -502,7 +502,7 @@ struct CardContext {
 };
 inline std::string MinutesSeconds(float t) {
 	const int s = std::max(1, static_cast<int>(std::floor(t + 0.5f)));   // UI-169: nearest second, never zero
-	return HudKit::Fmt("%d:%02d", s / 60, s % 60);
+	return HudKit::Fmt("%02d:%02d", s / 60, s % 60);   // PARITY: unitviewdetail.lua "%02d:%02d"
 }
 // UI-171: hovering a command-unit upgrade shows its name and slot, cost and time, shield if any, and its effect; a
 // removal entry shows no economy figures. buildSpeed: the command unit's build rate (0: unknown, no time shown).
@@ -565,7 +565,7 @@ inline std::string Card(const Def& def, const CardContext& c) {
 	if (const auto line = HudKit::ClassLine(def); !line.empty()) div("dc-desc", Esc(line));
 	const auto& description = c.description.empty() ? def.tooltip : c.description;
 	if (full && !description.empty()) div("dc-desc", Esc(description));
-	if (c.builder) div("", "Health " + CardNumber(def.health));
+	div("", "Health " + CardNumber(def.health));   // PARITY: unitviewdetail.lua shows health on every card
 	float shield = 0.0f;
 	for (const auto& w: def.weapons) shield += std::max(0.0f, w.shield);
 	if (shield > 0.0f) div("", "Shield " + CardNumber(shield));

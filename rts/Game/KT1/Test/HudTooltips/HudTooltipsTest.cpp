@@ -22,6 +22,9 @@ KT1_CASE("HUD-TOOLTIPS-DELAY", "18-118: disabled and hidden controls, forced hel
 	KT1_CHECK(Allowed(false, false, true) && !Allowed(true, true, true));
 	KT1_CHECK(Ready(0, 0) && !Ready(0.59f, 0.6f) && Ready(0.6f, 0.6f));
 }
+KT1_CASE("HUD-TOOLTIPS-FADE", "tooltip.lua: the tip fades in over 0.25 s and stays at full opacity") {
+	KT1_CHECK(Alpha(0) == 0.0f && Alpha(0.125f) == 0.5f && Alpha(0.25f) == 1.0f && Alpha(3) == 1.0f && Alpha(-1) == 0.0f);
+}
 KT1_CASE("HUD-TOOLTIPS-ACTIONS", "18-119/120: mouse gestures and the live order identifiers have help text") {
 	for (const char* id: {"attack", "manualfire", "dive", "ping_attack"}) KT1_CHECK(Description(id).find("Right-click") != std::string::npos);
 	KT1_CHECK(Description("drone_assist").find("Ctrl-click") != std::string::npos);

@@ -78,7 +78,9 @@ protected:
 			}
 			return;
 		}
+		if (shownTitle.empty()) shownAt = HudKit::Now();
 		Write(*el, ArgNil(0) ? Key(*el) : ArgString(0));
+		Fade(T::Alpha(HudKit::Now() - shownAt));
 		// the size is known a frame after the text changes: place on the next frames
 		if (++placed >= 2) Place(*el);   // DESIGN: argument place or text format
 	}
@@ -99,6 +101,7 @@ protected:
 			placed = 0;
 			forced = true;
 			Write(*el, ArgNil(1) ? Key(*el) : ArgString(1));
+			Fade(1.0f);                            // DESIGN: a forced tip (tests) shows at once
 		} else if (name == "answer") {              // the action's key, when it changed
 			if (known && known->first == ArgString(0) && known->second == ArgString(1)) return 0;
 			known.emplace(ArgString(0), ArgString(1));
@@ -136,6 +139,9 @@ private:
 		shownTitle = title;
 		Class("tooltip", "hidden", false);
 	}
+	void Fade(float alpha) {
+		if (auto* tip = HudKit::El("tooltip")) tip->SetProperty("opacity", Core::HudKit::Fmt("%.3f", alpha));
+	}
 	void Place(Rml::Element& el) {
 		auto* tip = HudKit::El("tooltip");
 		if (tip == nullptr) return;
@@ -156,6 +162,7 @@ private:
 	std::string shownTitle;
 	std::optional<std::pair<std::string, std::string>> known;   // an action and its first key
 	float since = 0.0f;
+	float shownAt = 0.0f;
 	int placed = 0;
 	bool forced = false;
 };

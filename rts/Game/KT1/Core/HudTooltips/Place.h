@@ -12,6 +12,7 @@ namespace KT1::Core::HudTooltips {
 
 constexpr float GAP = 6.0f;           // PLACEHOLDER: dp between control and tooltip
 constexpr int DEPTH = 8;              // DESIGN: parents searched for a tip
+constexpr float FADE_RATE = 4.0f;     // PARITY: tooltip.lua alpha += dt * 4, full in 0.25 s
 
 // placeholder wording (UI-BUILD-NOTES 6), keyed by action id
 inline constexpr std::pair<std::string_view, std::string_view> DESC[]{
@@ -71,6 +72,11 @@ inline bool Allowed(bool hidden, bool enabled, bool forced = false) {
 }
 inline bool Ready(float elapsed, float delay) {
 	return elapsed >= delay;
+}
+
+// the tip's opacity after it has been shown for this many seconds
+inline float Alpha(float shownFor) {
+	return std::max(0.0f, std::min(1.0f, shownFor * FADE_RATE));
 }
 
 inline std::string Title(const std::string& title, const std::string& key) {
