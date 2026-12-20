@@ -95,6 +95,7 @@ private:
 		bool elevation = false;          // elev_min, elev_max, elev_rest
 		float elevMin = 0, elevMax = 0, rest = 0;
 		float rangeMin = 0;              // elmos
+		float restDelayS = 0;            // anim-rest-delay: customParams scan_interval, seconds; 0: the unit-wide rest delay
 		std::string effect;              // the muzzle effect
 	};
 	enum class Base { Combat, Factory, Builder, Static };

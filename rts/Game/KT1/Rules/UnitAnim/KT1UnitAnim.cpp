@@ -831,7 +831,7 @@ private:
 		const bool holds = U.owner->unitDef->IsImmobileUnit();
 		for (Weapon& w : U.W) {
 			if (w.glow >= 0) S->SetVisibility(w.glow, w.charging);   // R8: the glow shows while charging
-			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, restDelay, stunned);
+			const KT1::Core::UnitScript::AimRestStep step = KT1::Core::UnitScript::AimRestTick(f, w.aimFrame, w.rested, KT1::Core::UnitScript::RestDelayFor(w.restDelayS > 0 ? KT1::Core::Rate::Steps(w.restDelayS) : 0, restDelay), stunned);
 			if (step == KT1::Core::UnitScript::AimRestStep::Rest) {
 				w.rested = true;   // a holding structure still counts as rested, so its tick backs off
 				if (holds) continue;
