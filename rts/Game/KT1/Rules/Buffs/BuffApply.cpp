@@ -46,6 +46,7 @@ struct Held {
 	std::map<size_t, Base> strength;
 	std::vector<Timed> timed;
 	CB::Sums applied{};   // what the unit carries now; neutral: untouched
+	bool fresh = true;    // not recomputed yet: the unit may carry values from before a load (DS-000067)
 };
 std::map<int32_t, Held> held;   // by unit id; unsaved (see the header)
 std::map<int32_t, std::vector<CB::TimedBuff>> onFireOf;   // by weapon def id: parsed once
@@ -116,11 +117,13 @@ void Recompute(CUnit& u, Held& h) {
 	for (const auto& [_, list] : h.bySource) all.insert(all.end(), list.begin(), list.end());
 	const CB::Sums now = CB::Total(all);
 	const auto Moved = [&](CB::Affect a) { return Changed(Of(now, a), Of(h.applied, a)); };
-	if (Moved(CB::Affect::Vision)) Vision(u, Of(now, CB::Affect::Vision));
-	if (Moved(CB::Affect::Radar)) Intel(u, IC::RADAR, Of(now, CB::Affect::Radar));
-	if (Moved(CB::Affect::Omni)) Intel(u, IC::OMNI, Of(now, CB::Affect::Omni));
-	if (Moved(CB::Affect::Splash)) Splash(u, Of(now, CB::Affect::Splash));
-	if (Moved(CB::Affect::RateOfFire)) Reload(u, Of(now, CB::Affect::RateOfFire));
+	const auto Owned = [&](CB::Affect a) { return CB::MustWrite(h.fresh, Of(now, a), Of(h.applied, a)); };   // layer-only stats
+	if (Owned(CB::Affect::Vision)) Vision(u, Of(now, CB::Affect::Vision));
+	if (Owned(CB::Affect::Radar)) Intel(u, IC::RADAR, Of(now, CB::Affect::Radar));
+	if (Owned(CB::Affect::Omni)) Intel(u, IC::OMNI, Of(now, CB::Affect::Omni));
+	if (Owned(CB::Affect::Splash)) Splash(u, Of(now, CB::Affect::Splash));
+	if (Owned(CB::Affect::RateOfFire)) Reload(u, Of(now, CB::Affect::RateOfFire));
+	h.fresh = false;
 	const bool dmg = Moved(CB::Affect::Damage), rng = Moved(CB::Affect::Range);
 	for (size_t i = 0; (dmg || rng) && i < u.weapons.size(); ++i) {
 		if (dmg) Damage(*u.weapons[i], BaseOf(h, i), Of(now, CB::Affect::Damage));

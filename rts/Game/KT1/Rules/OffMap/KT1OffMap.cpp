@@ -5,7 +5,7 @@
 // Switch:     mod option kt1_offmap = 1 (default) / 0 / check
 // Config:     data/kt1/offmap.json (OffMapConfig.h): the zone width, the scan and watcher periods, the on-map
 //             limit, the return inset and the allowed-time values, and the optional playable rectangle
-//             (x0, z0, x1, z1 in elmos; unset, the whole map - the engine has no playable rectangle)
+//             (x0, z0, x1, z1 in elmos; unset, the map's own playable rectangle (MapTerrain), else the whole map)
 // Phases:     AfterUnits  runs the watchers that are due, then scans the zone units (a watcher begun by the scan
 //             starts counting at the next watcher step)
 // Events:     none; the scan takes up units that exist already, and a watcher whose unit is gone is dropped
@@ -40,6 +40,7 @@
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/OffMap/OffMapCore.h"
+#include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/Phases.h"
@@ -112,11 +113,10 @@ public:
 		params = {config.zone_width, config.inset, config.on_map_s, config.bomber_divisor, config.transport_s, config.chasing_mult};
 		scanSteps = Core::Rate::Every(config.scan_every_s);
 		watchSteps = Core::Rate::Every(config.watcher_every_s);
-		if (config.x0 >= 0.0f && config.z0 >= 0.0f && config.x1 >= 0.0f && config.z1 >= 0.0f) {
-			rect = {config.x0, config.z0, config.x1, config.z1};
-		} else {
-			rect = {0.0f, 0.0f, float(mapDims.mapx * SQUARE_SIZE), float(mapDims.mapy * SQUARE_SIZE)};
-		}
+		configRect = {config.x0, config.z0, config.x1, config.z1};
+		configSet = config.x0 >= 0.0f && config.z0 >= 0.0f && config.x1 >= 0.0f && config.z1 >= 0.0f;
+		wholeRect = {0.0f, 0.0f, float(mapDims.mapx * SQUARE_SIZE), float(mapDims.mapy * SQUARE_SIZE)};
+		rect = ChosenRect();
 		const auto& uds = unitDefHandler->GetUnitDefsVec();
 		kinds.assign(uds.size(), OM::Kind::Normal);
 		for (size_t id = 1; id < uds.size(); ++id) {
@@ -168,6 +168,7 @@ private:
 
 	// KT1 hot
 	void Step(const SimContext& c) {
+		rect = ChosenRect();
 		if (c.frame % watchSteps == 0) Watch(c);
 		if (c.frame % scanSteps == 0) Scan();
 	}
@@ -201,6 +202,12 @@ private:
 		}
 	}
 
+	// the map's playable rectangle can change in play (MapTerrain::SetPlayable), so it is read again at each use
+	OM::Rect ChosenRect() const {
+		const auto& b = Core::TerrainTypes::PathBounds();
+		return OM::ChooseRect(configSet, configRect, b.bounded, {b.x0, b.z0, b.x1, b.z1}, wholeRect);
+	}
+
 	void Send(const SimContext& c, CUnit& u) {
 		const OM::Point p = OM::NearestPoint(rect, u.pos.x, u.pos.z, params.inset);
 		const float3 at(p.x, CGround::GetHeightReal(p.x, p.z), p.z);
@@ -211,6 +218,8 @@ private:
 	OffMapConfig config;
 	OM::Params params;
 	OM::Rect rect{0.0f, 0.0f, 0.0f, 0.0f};
+	OM::Rect configRect, wholeRect;
+	bool configSet = false;
 	int scanSteps = 1;
 	int watchSteps = 1;
 	std::vector<OM::Kind> kinds;                 // per unit def id

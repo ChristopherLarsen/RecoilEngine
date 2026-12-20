@@ -7,6 +7,7 @@
 #include "GlobalUnsynced.h"
 #include "WaitCommandsAI.h"
 #include "Game/Players/Player.h"
+#include "Game/KT1/Core/Relations/Relations.h"
 #include "Game/Players/PlayerHandler.h"
 #include "UI/CommandColors.h"
 #include "UI/GuiHandler.h"
@@ -45,6 +46,7 @@
 #include <SDL_keycode.h>
 
 #include "System/Misc/TracyDefs.h"
+#include "Game/KT1/Core/Move/GroupOrder.h"
 
 
 
@@ -172,7 +174,7 @@ CSelectedUnitsHandler::AvailableCommandsStruct CSelectedUnitsHandler::GetAvailab
 void CSelectedUnitsHandler::GiveCommand(const Command& c, bool fromUser)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (gu->spectating && gs->godMode == 0)
+	if (!KT1::Core::Relations::ClientMayOrder(gu->spectating, gs->godMode != 0, gu->GetMyPlayer()->ControlsAnyTeam()))   // DS-000064
 		return;
 	if (selectedUnits.empty())
 		return;
@@ -729,7 +731,14 @@ void CSelectedUnitsHandler::NetOrder(Command& c, int playerId)
 	if (netSelected[playerId].empty())
 		return;
 
+	// DS-000029: every command this player order puts in a queue carries the order's id (KT1::Core::Move::IssueId)
+	static int32_t kt1LastFrame = -1;
+	static uint32_t kt1Count = 0;
+	kt1Count = KT1::Core::Move::NextCountInFrame(gs->frameNum, kt1LastFrame, kt1Count);
+	kt1LastFrame = gs->frameNum;
+	Command::kt1IssueScope = KT1::Core::Move::IssueId(gs->frameNum, kt1Count);
 	selectedUnitsAI.GiveCommandNet(c, playerId);
+	Command::kt1IssueScope = 0;
 	eoh->PlayerCommandGiven(netSelected[playerId], c, playerId);
 }
 
@@ -1038,7 +1047,7 @@ bool CSelectedUnitsHandler::SendCommandsToUnits(const std::vector<int>& unitIDs,
 	// by any spectator, but not given orders without
 	// god-mode)
 	// note: clients verify this every NETMSG_SELECT
-	if (gu->spectating && gs->godMode == 0)
+	if (!KT1::Core::Relations::ClientMayOrder(gu->spectating, gs->godMode != 0, gu->GetMyPlayer()->ControlsAnyTeam()))   // DS-000064
 		return false;
 
 	const unsigned unitIDCount  = unitIDs.size();

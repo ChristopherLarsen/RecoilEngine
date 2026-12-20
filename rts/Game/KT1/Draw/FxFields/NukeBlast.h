@@ -59,6 +59,8 @@ struct NukeBody {
 struct NukeMeshScale { float xz = 1.0f, y = 1.0f, rise = 0.0f; };   // shares of r0, never below 0; rise in elmos
 struct NukeBodySet { std::string name; std::vector<NukeBody> bodies; };
 
+struct NukePhase { float t0 = 0.0f, amp = 0.0f, time = 0.0f, reach = 0.0f; };   // one stacked shake of a blast
+
 struct NukeVariant {
 	std::string name, decals, light, bodies;  // sets by name; empty: none
 	std::vector<int> layers;          // into NukeConfig::layers, ascending
@@ -66,6 +68,7 @@ struct NukeVariant {
 	float tierMid = 0.0f, tierFar = 0.0f;   // flash only past mid, nothing past far; 0: no tiers
 	float hitRadius = 0.0f;
 	bool pulse = false;
+	std::vector<NukePhase> shake;     // its own shake phases (all stacked); empty: the config's pulse and extras
 };
 
 struct NukeConfig {
@@ -79,6 +82,7 @@ struct NukeConfig {
 	float reduced = 0.4f;             // DESIGN: count factor while reduced
 	float flashDim = 0.35f;           // DESIGN: flashes under reduce motion
 	float pulseT0 = 0.0f, pulseAmp = 0.0f, pulseTime = 0.0f, pulseReach = 0.0f;
+	std::vector<NukePhase> pulseExtra;   // pulse.extra: the original's later shake phases, stacked on the first
 	const NukeVariant* Find(std::string_view name) const;
 };
 
@@ -100,6 +104,7 @@ struct NukePlan {
 	const NukeDecalSet* decals = nullptr;
 	const NukeLight* light = nullptr;
 	const NukeBodySet* bodies = nullptr;
+	const std::vector<NukePhase>* shake = nullptr;   // the variant's own shake phases, when it has them
 	NukeWave wave;
 	std::vector<NukePlanLayer> layers;
 };

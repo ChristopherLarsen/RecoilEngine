@@ -1,0 +1,31 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 UnitScript: when an aimed weapon mount goes to its rest pose (pm/aim.lua Tick, ANM-002 R9). Engine-free.
+// The original's aim manipulator holds the last heading and pitch while the unit is stunned and returns before any
+// reset (CAimManipulator::ManipulatorUpdate, the mStunTicks branch), so a stun never rests a mount; after the stun the
+// rest delay counts again from the stun's end (DS-000044).
+
+#ifndef KT1_CORE_UNITSCRIPT_AIMREST_H
+#define KT1_CORE_UNITSCRIPT_AIMREST_H
+
+namespace KT1::Core::UnitScript {
+
+constexpr int AIM_NEVER = -9000;   // DESIGN: never-aimed sentinel of pm/aim.lua
+
+enum class AimRestStep { Hold, Rest, Clear };
+
+// Advances one weapon's rest state for frame f. aimFrame is updated in place: while stunned it follows f, so the
+// mount holds and the rest delay restarts when the stun ends. Rest = issue the rest turns now; Clear = the mount aimed
+// again within the delay; Hold = nothing to do.
+inline AimRestStep AimRestTick(int f, int& aimFrame, bool rested, int restDelay, bool stunned) {
+	if (aimFrame <= AIM_NEVER) return AimRestStep::Hold;
+	if (stunned) {
+		aimFrame = f;
+		return AimRestStep::Hold;
+	}
+	if (f - aimFrame > restDelay) return rested ? AimRestStep::Hold : AimRestStep::Rest;
+	return AimRestStep::Clear;
+}
+
+} // namespace KT1::Core::UnitScript
+
+#endif

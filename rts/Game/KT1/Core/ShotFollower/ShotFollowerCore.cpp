@@ -230,6 +230,7 @@ PlanResult Plan(PlanShot* shots, int32_t n, const CapsRow* caps, int32_t* order)
 }
 
 // ---------------------------------------------------------------- cut-offs
+// PARITY: a cut-off of 0 or less never cuts, as the original's emitters and trails
 
 float ViewDepth(float px, float py, float pz, float cx, float cy, float cz, float dx, float dy, float dz, float cutScale)
 {
@@ -240,27 +241,27 @@ float ViewDepth(float px, float py, float pz, float cx, float cy, float cz, floa
 bool PartIn(float cutoffElmos, bool hasCutoff, float depth, Band band, bool tiers, bool layered)
 {
 	if (hasCutoff)
-		return cutoffElmos < 0 || depth <= cutoffElmos;
+		return cutoffElmos <= 0 || depth <= cutoffElmos;
 	if (layered)
 		return true;
 	return !(tiers && band >= BAND_FAR);
 }
 
-bool CoreOut(float cutoffElmos, bool hasCutoff, float depth) { return hasCutoff && cutoffElmos >= 0 && depth > cutoffElmos; }
+bool CoreOut(float cutoffElmos, bool hasCutoff, float depth) { return hasCutoff && cutoffElmos > 0 && depth > cutoffElmos; }
 
 bool StreamIn(bool layerCutoff, float cutoffElmos, float depth, Band band, bool bodyStream, bool tiers)
 {
 	// a layered stream answers only to its own cut-off (WVFX-CMD-001 v8 R8; EFFECTS look note 1: the Lua's `a and b or c` drew it
 	// past the cut-off in the near and mid bands)
 	if (layerCutoff)
-		return cutoffElmos < 0 || depth <= cutoffElmos;
+		return cutoffElmos <= 0 || depth <= cutoffElmos;
 	return band <= BAND_MID || (bodyStream && tiers && band == BAND_FAR);
 }
 
 bool ExtraStreamIn(bool layerCutoff, float cutoffElmos, float depth, Band band)
 {
 	if (layerCutoff)
-		return cutoffElmos < 0 || depth <= cutoffElmos;
+		return cutoffElmos <= 0 || depth <= cutoffElmos;
 	return band <= BAND_MID;
 }
 

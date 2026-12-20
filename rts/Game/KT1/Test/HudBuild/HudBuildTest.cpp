@@ -385,3 +385,15 @@ KT1_CASE("HUD-BUILD-DEVMODE", "Dev Mode's faction of a definition, from its code
 	KT1_CHECK(D::Allowed(def("probe", {}), 0) && D::Allowed(def("y_cmd", {}), 'y') && !D::Allowed(def("y_cmd", {}), 'a') && !D::Allowed(def("y_cmd", {}), 0));
 	KT1_CHECK(D::TagOf('y').text == "GRY" && D::TagOf(0).text.empty());
 }
+KT1_CASE("HUD-ROLLOVER-TIME", "audit-unit-rollover: build time rounds down to whole seconds, never under 1 s, as mm:ss; the per-second cost uses the clamped time") {
+	KT1_CHECK(MinutesSeconds(0.1f) == "00:01" && MinutesSeconds(119.9f) == "01:59" && MinutesSeconds(600.0f) == "10:00");
+	HK::Def d;
+	d.buildTime = 2;
+	d.metalCost = 50;
+	d.energyCost = 80;
+	CardContext c;
+	c.builder = true;
+	c.buildSpeed = 20;
+	const auto rml = Card(d, c);
+	KT1_CHECK(rml.find("Material 50.0 (50.0/s) \xC2\xB7 Power 80.0 (80.0/s)") != std::string::npos && rml.find("Build time 00:01") != std::string::npos);
+}

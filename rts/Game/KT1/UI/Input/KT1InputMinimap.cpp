@@ -6,6 +6,7 @@
 #include "InputPanel.h"
 #include "../HudHost/Glue.h"
 #include "Game/KT1/Core/Input/Minimap.h"
+#include "Game/KT1/Core/Input/Formation.h"
 
 #include "Game/KT1/KT1Register.h"
 #include "Game/UI/SupComMiniMapZoom.h"
@@ -166,7 +167,8 @@ private:
 			Call("WG.hudFormation.AtPoint", args);
 			Log("formation", r->at);
 		} else {
-			Input::Give(L, r->units, Input::MOVE, {r->at.x, r->at.y, r->at.z}, r->options);
+			const bool alt = (r->options & Input::ALT) != 0;   // DS-000052
+			Input::Give(L, r->units, I::GroundMoveCommand(alt, Input::MOVE, Input::FIGHT), {r->at.x, r->at.y, r->at.z}, static_cast<unsigned char>(r->options & ~Input::ALT));
 			Log("smart", r->at);
 		}
 	}

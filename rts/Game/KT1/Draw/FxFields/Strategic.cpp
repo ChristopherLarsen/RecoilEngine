@@ -204,10 +204,10 @@ ImpactLook ShellImpactAt(const StrategicLookConfig& c, float age) {
 	return s;
 }
 
-float ShakeAt(float distance, float age, float amplitude, float reach, float time) {
+float ShakeAt(float distance, float age, float amplitude, float reach, float time, bool linear) {
 	if (age < 0.0f || age >= time || distance >= reach) return 0.0f;
 	const float near = 1.0f - distance / reach;
-	return amplitude * near * near * (1.0f - age / time);
+	return amplitude * (linear ? near : near * near) * (1.0f - age / time);
 }
 
 // Strategic look tables already use world distances. Like ordinary camera
@@ -217,7 +217,7 @@ bool StrategicOffset(const Core::ViewSettings::Shake& event, const Vec3& eye, fl
 	if (ortho || !(strength > 0)) return false;
 	const float dx = event.pos.x - eye.x, dz = event.pos.z - eye.z;
 	const float distance = std::hypot(dx, dz), age = now - event.born;
-	const float amp = ShakeAt(distance, age, event.strength, event.reach, event.time);
+	const float amp = ShakeAt(distance, age, event.strength, event.reach, event.time, event.stack);  // stacked phases fall off linearly, like the original
 	if (!(amp > 0.05f)) return false;  // DESIGN: less is not seen
 	const float w = age * 37.0f, gain = amp * std::min(strength, 2.0f);  // DESIGN: wobble rate and option bound
 	offset = Core::ViewSettings::ShakeOffset(dx, dz, distance,

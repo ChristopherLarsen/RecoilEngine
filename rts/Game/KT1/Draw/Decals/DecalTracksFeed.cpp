@@ -76,6 +76,11 @@ void System::Tint(size_t from) {
 	}
 }
 
+namespace {
+constexpr float STOP_TAIL_SHARE = 0.25f;     // the original: a quarter of the footfall shake ...
+constexpr float STOP_TAIL_TIME_S = 1.0f;     // ... for one second
+}
+
 // KT1 hot
 void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 	const auto* samples = ctx.view.Snapshots<Core::Fx::UnitFxSample>();
@@ -128,9 +133,25 @@ void System::FeedTracks(const DrawContext& ctx, int32_t from, int32_t to) {
 		const int32_t defId = (c.unit >= 0 && c.unit < static_cast<int32_t>(followed.size())) ? followed[c.unit] : -1;
 		if (defId >= 0 && defId < static_cast<int32_t>(unitDefs.size())) {
 			const Core::Fx::UnitDefFx& def = unitDefs[defId];
-			if (def.footShakeReachMu > 0.0f)
-				KT1::FxBuild::FootShake(c.x, c.y, c.z, def.footShakeReachMu, def.footShakeMax, def.footShakeTimeS);
+			if (def.footShakeReachMu > 0.0f) {
+				KT1::FxBuild::FootShake(c.x, c.y, c.z, def.footShakeReachMu, def.footShakeMax, def.footShakeTimeS, def.footShakeMin);
+				steppers[c.unit] = {c.x, c.y, c.z};
+			}
 		}
+	}
+	// the stop tail: a walker that shook the camera and now stands still gives one more shake at a quarter of the step's, for a
+	// second (the original's stop animation, audit-camera-shake-screen-fx)
+	for (auto it = steppers.begin(); it != steppers.end();) {
+		const Core::Fx::UnitFxSample* s = samples->Current(it->first);
+		const int32_t defId = (it->first >= 0 && it->first < static_cast<int32_t>(followed.size())) ? followed[it->first] : -1;
+		if (s == nullptr || defId < 0 || defId >= static_cast<int32_t>(unitDefs.size())) { it = steppers.erase(it); continue; }
+		const bool still = s->vel.x * s->vel.x + s->vel.z * s->vel.z < 1e-4f;
+		const bool fresh = std::any_of(contacts.begin(), contacts.end(), [&](const Contact& c) { return c.unit == it->first; });
+		if (!still || fresh) { ++it; continue; }
+		const Core::Fx::UnitDefFx& def = unitDefs[defId];
+		KT1::FxBuild::FootShake(it->second.x, it->second.y, it->second.z, def.footShakeReachMu, def.footShakeMax * STOP_TAIL_SHARE,
+			STOP_TAIL_TIME_S, def.footShakeMin * STOP_TAIL_SHARE);
+		it = steppers.erase(it);
 	}
 }
 

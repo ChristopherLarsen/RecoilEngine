@@ -35,6 +35,8 @@ struct IconDefFacts {
 	float switchZoom = -1.0f;          // icon_switch_zoom (PARITY icons I-2); below 0: the config's default
 	float priority = -1.0f;            // icon_priority 0..255 (PARITY icons I-4); below 0: from the class
 	bool canFly = false;               // drawn in the air run (PARITY icons I-4)
+	bool extractor = false;            // extracts metal (UnitDefs[].extractsMetal > 0): high-priority run (DS-000026)
+	bool radar = false;                // has a radar radius (radars, omnis): high-priority run (DS-000026)
 };
 
 struct IconClass {

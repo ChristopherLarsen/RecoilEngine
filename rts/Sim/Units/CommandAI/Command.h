@@ -3,6 +3,7 @@
 #ifndef COMMAND_H
 #define COMMAND_H
 
+#include <cstdint>
 #include <string>
 #include <climits> // INT_MAX
 #include <cstring> // memset
@@ -166,6 +167,7 @@ public:
 		memcpy(&id[0], &c.id[0], sizeof(id));
 
 		SetFlags(c.timeOut, c.tag, c.options);
+		kt1Issue = c.kt1Issue;
 		CopyParams(c);
 		return *this;
 	}
@@ -421,6 +423,12 @@ public:
 
 	void CopyParams(const Command& c);
 
+	// KT1 hook DS-000029: the player order this command came from (KT1::Core::Move::IssueId), 0 = none. A command put in
+	// a queue while a player order is being given takes that order's id (KT1StampIssue, from CCommandQueue)
+	uint64_t GetKT1Issue() const { return kt1Issue; }
+	void KT1StampIssue() { if (kt1Issue == 0) kt1Issue = kt1IssueScope; }
+	static uint64_t kt1IssueScope;   // set only while CSelectedUnitsHandler::GiveCommandNet runs
+
 	void Serialize(creg::ISerializer* s);
 
 private:
@@ -448,6 +456,8 @@ private:
 
 	/// option bits (RIGHT_MOUSE_KEY, ...)
 	unsigned char options = 0;
+
+	uint64_t kt1Issue = 0;   // KT1 hook DS-000029
 
 	/// inline command parameters, used if numParams <= MAX_COMMAND_PARAMS
 	float params[MAX_COMMAND_PARAMS];

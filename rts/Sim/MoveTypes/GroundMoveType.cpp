@@ -22,6 +22,7 @@
 #include "Sim/Features/FeatureDef.h"
 #include "Game/KT1/Core/Move/PropPath.h"
 #include "Game/KT1/Core/Move/SteerCaps.h"
+#include "Game/KT1/Core/Move/GroupOrder.h"
 #include "Game/KT1/Core/Carry/CarryState.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GeometricObjects.h"
@@ -2957,6 +2958,15 @@ bool CGroundMoveType::HandleStaticObjectCollision(
 	}
 }
 
+static bool KT1SharedHeadOrder(const CUnit* a, const CUnit* b)
+{
+	if (a->commandAI == nullptr || b->commandAI == nullptr) return false;
+	const CCommandQueue& qa = a->commandAI->commandQue;
+	const CCommandQueue& qb = b->commandAI->commandQue;
+	if (qa.empty() || qb.empty()) return false;
+	return KT1::Core::Move::SharedHeadOrder(qa.front().GetKT1Issue(), qa.front().GetID(), qb.front().GetKT1Issue(), qb.front().GetID());
+}
+
 void CGroundMoveType::HandleUnitCollisions(
 	CUnit* collider,
 	const float3& colliderParams, // .x := speed, .y := radius, .z := fpstretch
@@ -3035,6 +3045,10 @@ void CGroundMoveType::HandleUnitCollisions(
 		// for unloading as well?)
 		if (collider->loadingTransportId == collidee->id) continue;
 		if (collidee->loadingTransportId == collider->id) continue;
+
+		// DS-000029 (parity: faf-re Sim::DoCollisionsFor): two units whose head commands are one shared player order get
+		// no collision push from each other
+		if (KT1SharedHeadOrder(collider, collidee)) continue;
 
 		const float collDist = (collideeMobile) ? collideeMD->CalcFootPrintMaxInteriorRadius() : collidee->CalcFootPrintMaxInteriorRadius();
 		const float2 collideeParams = {collidee->speed.w, collDist};

@@ -209,3 +209,14 @@ KT1_CASE("UFXD-RIPPLE", "a jammer's ripple: sixteen glows on a ring moving outwa
 	KT1_CHECK_EQ(rig.Added(Pool::Glow), 19u);
 	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 0u);
 }
+
+KT1_RATE_CASE("UFXD-SUB", "a damaged submarine only sparks: no smoke, fire or burst") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	std::vector<Seen> units{Seen(1, 20)};
+	units[0].def.flags |= KT1::Core::Fx::UnitDefFlag::Submarine;
+	Burn(rig, rig.Ask(), units, 2.0f);
+	KT1_CHECK_EQ(rig.Added(Pool::Smoke), 0u);
+	KT1_CHECK_EQ(rig.Added(Pool::SpriteFire), 0u);
+	KT1_CHECK_EQ(rig.counters.fire, 0u);
+	KT1_CHECK(rig.Added(Pool::Spark) > 0u);
+}

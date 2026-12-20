@@ -47,6 +47,7 @@ Exit ExitPoint(Point factory, int facing, float length, std::optional<Point> ral
 struct Leaver {
 	Kind factory = Kind::None;
 	bool flies = false;
+	bool land = false;         // DS-000047: a land or hover product; the Rally ground exit is its one exit owner
 	int unitX = 0;             // the unit def's footprint sides, in squares
 	int unitZ = 0;
 	int factoryX = 0;          // the factory def's
