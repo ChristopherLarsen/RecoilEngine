@@ -374,3 +374,16 @@ KT1_CASE("FX-COMBO-GATES", "the contrail ribbon keeps every gate: listed contrai
 	KT1_CHECK_EQ(rig.s.tails[0].unit, 1);
 	KT1_CHECK_EQ(rig.s.contrails.used, 1);
 }
+
+KT1_CASE("UFXW-TRAIL-LOD", "contrails and exhaust stop at their own LOD cutoffs (160 and 128 map units), not the shared detail bands") {
+	Rig rig(testCase, 30);
+	const Env e = rig.Ask();
+	const TrailRules& t = rig.config.trails;
+	KT1_CHECK(t.contrail_lod == 1280.0f && t.exhaust_lod == 1024.0f);
+	std::vector<Seen> air{Seen(1, 100, 1000), Seen(2, 100, 1200), Seen(3, 100, 1300)};
+	for (Seen& u : air) u.def.flags = Fx::UnitDefFlag::CanFly, u.view.pos.y = 200, u.view.allied = true, u.sample.vel = {5, 0, 0};
+	EmitContrails(rig.s, rig.At(6), e, Views(air));
+	EmitExhaust(rig.s, rig.At(6), e, Views(air));
+	KT1_CHECK_EQ(rig.counters.contrail, 2u);     // 1000 and 1200 within 1280
+	KT1_CHECK_EQ(rig.counters.exhaust, 1u);      // only 1000 within 1024
+}
