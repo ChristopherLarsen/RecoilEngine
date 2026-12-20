@@ -145,6 +145,22 @@ KT1_CASE("DEC-IMPACT-GATE", "the generic scorch is made by the draw near the las
 	KT1_CHECK_EQ(static_cast<int>(none.state.stats.created), 0);
 }
 
+KT1_CASE("DEC-IMPACT-GATE-PLAIN", "the gate sets the squared distance against the plain radius") {
+	ScorchRig rig;
+	rig.config.impact_draw = 0.0f;     // no draw: only distance makes a mark
+	rig.state.tiers = {{40.0f, false, 100.0f, 4.0f}};
+	for (int i = 0; i < 10; ++i) rig.Hit(0, 1000.0f + 24.0f * static_cast<float>(i), 1000.0f, i);     // 3 mu apart: 9 > 4, under 16
+	KT1_CHECK_EQ(static_cast<int>(rig.state.stats.created), 10);
+}
+
+KT1_CASE("DEC-DEATH-CUT", "a death scorch's cut-off is 300 to 600 map units") {
+	ScorchRig rig;
+	for (int i = 0; i < 20; ++i) rig.Hit(1, 200.0f + 150.0f * static_cast<float>(i), 1000.0f, i * 100);
+	KT1_CHECK(!rig.state.marks.empty());
+	for (const auto& m : rig.state.marks)
+		KT1_CHECK_MSG(m.cutoff >= 300.0f * 8.0f && m.cutoff <= 600.0f * 8.0f, std::to_string(m.cutoff));
+}
+
 // RND-006-D: an engine tread mark's cut-off and life by tier, [treads]
 KT1_CASE("DEC-RND006-D", "tread cut-offs and lifetimes by tier") {
 	const TrackConfig c;
