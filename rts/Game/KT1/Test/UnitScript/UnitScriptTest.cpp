@@ -277,3 +277,24 @@ KT1_CASE("UNITSCRIPT-08", "port 06-019: a weapon that must unpack does not fire 
 	KT1_CHECK(!MoveBlocks(true, 0));
 	KT1_CHECK(!MoveBlocks(false, 1.5f));
 }
+
+KT1_CASE("US-WALK-TURN-FLOOR", "a turning walker cycles at no less than the original's quarter-scale floor, moving or in place") {
+	using namespace KT1::Core::UnitAnim;
+	UnitState u;
+	bool submarine = false;
+	ReadLocomotion(Parse("a_loco=legs"), u, submarine);
+	u.dt = 0.1f; u.vmax = 4; u.stride = 2;
+	const float floor = KT1::Core::UnitScript::WALK_TURN_FLOOR * 2;
+	StepLandCycle(u, false, true, false, 1);
+	KT1_CHECK(u.rate == floor && u.sl == floor && u.sr == floor);
+	u.speed = u.vs = 0.01f;
+	StepLandCycle(u, true, true, false, 1);
+	KT1_CHECK(u.rate == floor);
+	u.speed = u.vs = 4;
+	StepLandCycle(u, true, true, false, 1);
+	KT1_CHECK(u.rate == 2);
+	StepLandCycle(u, false, false, false, 1);
+	KT1_CHECK(u.rate == 0);
+	StepLandCycle(u, false, true, true, 1);
+	KT1_CHECK(u.rate == 0);
+}

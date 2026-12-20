@@ -4,6 +4,7 @@
 #ifndef KT1_CORE_UNITSCRIPT_LOCOMOTION_H
 #define KT1_CORE_UNITSCRIPT_LOCOMOTION_H
 
+#include <cmath>
 #include "Game/KT1/Core/UnitAnim/Transform.h"
 #include "Game/KT1/Core/UnitScript/Desc.h"
 
@@ -59,6 +60,9 @@ inline bool TransformPending(const UnitAnim::UnitState& u) {
 	return (u.transDeg != 0 || u.loco != u.locoWater) && u.transP != (u.transWant ? 1.0f : 0.0f);
 }
 
+// The original scales the cycle by speed / MaxSpeed * 10, floored at 0.25 while turning.
+constexpr float WALK_TURN_FLOOR = 0.25f / 10.0f;
+
 struct LandCycle {
 	int effective;
 	bool finishUnfold;
@@ -80,6 +84,15 @@ inline LandCycle StepLandCycle(UnitAnim::UnitState& u, bool moving, bool turning
 		} else if (u.spin && turning) {
 			u.rate = u.sr = u.turn > 0 ? spinRate : -spinRate;
 			u.sl = -u.sr;
+		}
+		// While turning, the cycle never runs below a quarter of a tenth-scale step:
+		// 2.5% of its full-speed rate, moving or turning in place.
+		if (turning && !(u.spin && !moving) && u.stride > 0) {
+			const float floor = WALK_TURN_FLOOR * u.vmax / u.stride;
+			if (std::fabs(u.rate) < floor) {
+				u.rate = u.rate < 0 ? -floor : floor;
+				u.sl = u.sr = u.rate;
+			}
 		}
 	}
 	const float weight = u.rate == 0 ? 0.0f : (u.transDeg != 0 ? 1.0f - u.transP : 1.0f);
