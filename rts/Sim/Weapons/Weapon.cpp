@@ -42,6 +42,8 @@
 #include "System/Misc/TracyDefs.h"
 #include <string_view>
 #include "Game/KT1/Core/SubDive/LayerTarget.h"
+#include "Game/KT1/Core/Targeting/PreferPrimary.h"
+#include "Game/KT1/Core/Targeting/SlavedAcquire.h"
 
 //constexpr float SAFE_INTERCEPT_EPS = (1.0 / 65536);
 
@@ -133,7 +135,9 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1Off),
 	CR_MEMBER(kt1Mode),
 	CR_MEMBER(kt1Kamikaze),
-	CR_MEMBER(kt1TargetBeam)
+	CR_MEMBER(kt1TargetBeam),
+	CR_MEMBER(kt1PrefersPrimary),
+	CR_MEMBER(kt1SlavedToBody)
 ))
 
 
@@ -225,7 +229,9 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	kt1Off(false),
 	kt1Mode(-1),
 	kt1Kamikaze(false),
-	kt1TargetBeam(false)
+	kt1TargetBeam(false),
+	kt1PrefersPrimary(false),
+	kt1SlavedToBody(false)
 {
 	assert(weaponMemPool.alloced(this));
 }
@@ -904,8 +910,23 @@ void CWeapon::SlowUpdate()
 		//Try to return fire
 		Attack(owner->lastAttacker);
 	}
-	// AutoTarget: Find new/better Target
-	AutoTarget();
+	// AutoTarget: Find new/better Target (KT1: a weapon that prefers the primary's target takes it first)
+	if (!Kt1TakePrimaryTarget())
+		AutoTarget();
+}
+
+// KT1: the original's PrefersPrimaryWeaponTarget (CAcquireTargetTask): weapon 1's unit target, when this weapon can fire at it
+bool CWeapon::Kt1TakePrimaryTarget()
+{
+	if (!kt1PrefersPrimary || kt1Off || !Kt1ModeOn() || owner->weapons.empty())
+		return false;
+	CWeapon* primary = owner->weapons[0];
+	const bool has = primary != this && primary->currentTarget.type == Target_Unit && primary->currentTarget.unit != nullptr;
+	if (!KT1::Core::Targeting::TakePrimaryTarget(true, primary == this, has, has && TryTarget(SWeaponTarget(primary->currentTarget.unit, false))))
+		return false;
+	if (currentTarget.type != Target_Unit || currentTarget.unit != primary->currentTarget.unit)
+		SetAttackTarget(SWeaponTarget(primary->currentTarget.unit));
+	return true;
 }
 
 
@@ -1225,7 +1246,16 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 		return false;
 
 	// NOTE: mainDir is in unit-space
-	return (CheckTargetAngleConstraint((tgtPos - aimFromPos).SafeNormalize(), owner->GetObjectSpaceVec(mainDir)));
+	const bool inArc = CheckTargetAngleConstraint((tgtPos - aimFromPos).SafeNormalize(), owner->GetObjectSpaceVec(mainDir));
+	// KT1: a weapon slaved to the body keeps a target outside its arc on a mobile unit (the body turns to it); firing still
+	// waits for CheckAimingAngle
+	return Kt1ArcOk(inArc);
+}
+
+// KT1: a weapon slaved to the body keeps a target outside its arc on a mobile unit (SlavedAcquire); every TestRange uses it
+bool CWeapon::Kt1ArcOk(bool inArc) const
+{
+	return KT1::Core::Targeting::AcceptsArc(kt1SlavedToBody && Kt1ModeOn(), owner->unitDef->canmove, inArc);
 }
 
 
