@@ -714,7 +714,7 @@ private:
 	}
 	// audit-waypoint-editing W5: from a factory with a rally, its rally points go to the target factories (rally_set) and,
 	// as orders, to the other units, as the original's copy-queue reissues the factory's queue
-	bool CopyRally(int source, const std::vector<int>& targets, bool append) const {
+	bool CopyRally(int source, const std::vector<int>& targets, bool append) {
 		const auto* d = U::Of(L, source);
 		if (!d || !d->factory) return false;
 		struct Kept { int cmd; float x, y, z; bool point; };
