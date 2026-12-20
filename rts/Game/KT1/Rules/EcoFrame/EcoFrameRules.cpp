@@ -21,6 +21,7 @@
 #include "Game/KT1/Rules/EconomyRules/EconomyRulesSystem.h"
 #include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Game/KT1/Rules/MatchFreeze/MatchFreezeApi.h"
+#include "Game/KT1/Rules/Orders/OrdersInternal.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
 #include "Game/KT1/Rules/Wrecks/WrecksApi.h"
@@ -142,6 +143,10 @@ int EcoFrame::Replace(int unit, int def) {
 	const float health = u->health, maxHealth = u->maxHealth;
 	const UpgradeOrders orders(unit, *u->commandAI);
 	const float loanOwner = Doors::ParamOf(*u, RelationsApi::LOAN_OWNER, 0);
+	// PARITY: the upgraded unit keeps the old one's fire state (as the original's upgrade task)
+	std::optional<Core::Orders::FireState> fire;
+	if (Core::Orders::State* s = Orders::Internal::State(); s != nullptr && s->SlotOf(unit) != Core::DenseIndex::NONE)
+		fire = static_cast<Core::Orders::FireState>(s->fireState[s->SlotOf(unit)]);
 	Wrecks::NoWreck(Doors::Now(), unit);
 	Abilities* abilities = Abilities::Find();
 	if (abilities != nullptr) abilities->HandOver(unit);   // SPC-016 R5: a station's drones move to the new one
@@ -153,6 +158,7 @@ int EcoFrame::Replace(int unit, int def) {
 	if (maxHealth > 0) Doors::Health(*made, made->maxHealth * health / maxHealth);
 	if (loanOwner > 0) Doors::Param(*made, RelationsApi::LOAN_OWNER, loanOwner);
 	MoveGuards(unit, *made);
+	if (fire) Orders::Internal::SetFireState(made->id, *fire);
 	orders.Restore(*made, EconomyRules::Running()->upgrades.Values().upgradeCommand);
 	return made->id;
 }
