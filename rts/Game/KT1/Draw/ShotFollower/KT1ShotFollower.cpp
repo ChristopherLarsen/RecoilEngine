@@ -15,6 +15,7 @@
 // Doc:        game-build docs/engine/rules/shotfollower.md
 
 #include "Game/KT1/Draw/ShotFollower/ShotSystem.h"
+#include "Game/KT1/Draw/ShotFollower/ShotMesh.h"
 #include "Game/KT1/Draw/FxCommon/FxLog.h"
 
 #include <algorithm>
@@ -98,6 +99,7 @@ void System::Start() {
 
 // The next Genesis binds the new rows. Keep the hosted route and any world pass already drawn this frame.
 void System::ConfigReloaded() {
+	Mesh::Clear();
 	if (planReady) DropStains();
 	KillRenderers();
 	planReady = planFailed = prepared = drawFailed = logOnly = false;
@@ -222,6 +224,7 @@ void System::ReadWeapons(const DrawContext& ctx) {
 	weapons.assign(static_cast<size_t>(defs->Capacity()), {});
 	weaponPointers.assign(weapons.size(), nullptr);
 	followedWeapons = 0;
+	Mesh::Clear();
 	for (const int id : defs->Ids()) {
 		const Core::Fx::WeaponFx* def = defs->Current(id);
 		if (def == nullptr || def->fxClass[0] == 0) continue;
@@ -229,6 +232,8 @@ void System::ReadWeapons(const DrawContext& ctx) {
 		weapons[id].look = WeaponRecipeKey(keys, *def);
 		if (weapons[id].look == Core::Fx::NO_KEY) continue;
 		weaponPointers[id] = &weapons[id];
+		if (const MeshPart& mesh = config.recipes[weapons[id].look].mesh; !mesh.model.empty())
+			Mesh::Bind(id, mesh.model, mesh.scale, mesh.cutoff);   // main thread, before any shot of it draws
 		if (std::string_view(def->fxClass) == "cmdbolt") {
 			const size_t kind = std::string_view(def->fxVariant) == "charged" ? 1 : 0;
 			commanderDefs[kind] = id;
