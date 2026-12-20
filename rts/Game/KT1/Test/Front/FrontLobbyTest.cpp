@@ -297,3 +297,10 @@ KT1_CASE("FRONT-LOBBY-REFUSE", "the lobby's failures") {
 	KT1_CHECK(CompareOptionTexts("a=1;b=2", "a=1;b=3")->id == "b" && CompareOptionTexts("a=1", std::nullopt)->player == "nil" && !CompareOptionTexts("x", "x"));
 	KT1_CHECK(LobbyName("a b!_-") == "ab_-");
 }
+
+KT1_CASE("FRONT-ROOM-OBSERVERS-NOCAP", "OBS-05: a room takes any number of observers, as the original's lobby") {
+	Room r;
+	r.max = 2;
+	for (int i = 0; i < 40; ++i) KT1_CHECK(std::string(r.AddObserver("Watcher" + std::to_string(i))).empty());
+	KT1_CHECK(r.observers.size() == 40 && std::string(r.AddObserver("Watcher3")) == "lobby.refuse_name");
+}

@@ -27,7 +27,6 @@ struct RoomVote {
 };
 
 struct Room {
-	static constexpr int MAX_OBSERVERS = 8;      // PLACEHOLDER (observer slots per room)
 	std::string name, host, map, status = "waiting";   // waiting, countdown, started
 	int max = 0, countdown = 0, gen = 0;         // gen: which countdown
 	std::map<std::string, Value> options;
@@ -62,7 +61,8 @@ struct Room {
 	const char* AddObserver(const std::string& who) {
 		if (Observes(who)) return "lobby.refuse_name";
 		if (!ObserversAllowed()) return "lobby.refuse_observing";
-		if (observers.size() >= MAX_OBSERVERS) return "lobby.refuse_full";
+		// No observer cap. PARITY: faforever.faf lua/ui/lobby/lobby.lua:515,1586-1591 (gameInfo.Observers is an open list,
+		// listed in full) and :2168-2172 (a new observer takes the next free index, no limit); the engine's client limit stays.
 		if (Frozen()) return "lobby.refuse_started";
 		observers.push_back(who);
 		return "";
