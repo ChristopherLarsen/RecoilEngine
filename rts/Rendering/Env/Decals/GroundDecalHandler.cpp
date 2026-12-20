@@ -33,6 +33,7 @@
 #include "Rendering/SupComFogMask.h"
 #include "Rendering/Env/Decals/SupComDecalCut.h"
 #include "Game/KT1/Draw/Decals/StructurePlate.h" // KT1 hook: structure pads
+#include "Game/KT1/Core/TerrainTypes/SeabedTreads.h" // KT1 hook: no treads on the seabed
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h" // KT1 hook: explosion scars stay in the scorch range
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Textures/ColorMap.h"
@@ -1349,7 +1350,8 @@ void CGroundDecalHandler::AddTrack(const CUnit* unit, const float3& newPos, bool
 
 	auto& mm = unitMinMaxHeights[unit->id];
 
-	if (!CanReceiveTracks(decalPos) || (unit->IsInWater() && !unit->IsOnGround())) {
+	if (!CanReceiveTracks(decalPos) || (unit->IsInWater() && !unit->IsOnGround())
+	|| !KT1::Core::TerrainTypes::TreadsOnGround(CGround::GetHeightReal(decalPos.x, decalPos.z, false))) { // KT1 hook: tread-seabed, none under water as the original
 		decalOwners.erase(unit); // restart with new decal next time
 		mm = {};
 		return;
