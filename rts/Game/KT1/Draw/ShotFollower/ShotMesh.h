@@ -4,6 +4,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 struct S3DModel;
 
@@ -11,7 +12,11 @@ namespace KT1::ShotFollower::Mesh {
 	void Clear();
 	// loads the model; false (and the slug stays) when it does not load
 	bool Bind(int weaponDefId, const std::string& model, float scale, float cutoff);
-	bool Has(int weaponDefId);
+	// the weapons with a bound mesh, header-only so engine-free code (ShotTrack) can ask
+	inline std::vector<bool> bound;
+	inline bool Has(int weaponDefId) {
+		return weaponDefId >= 0 && static_cast<size_t>(weaponDefId) < bound.size() && bound[weaponDefId];
+	}
 	S3DModel* ModelOf(int weaponDefId);          // nullptr: none bound
 	float ScaleAt(int weaponDefId, float depth); // 0: past the cut-off or none bound
 }

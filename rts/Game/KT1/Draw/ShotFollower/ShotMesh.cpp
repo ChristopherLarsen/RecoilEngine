@@ -21,7 +21,7 @@ namespace {
 	}
 }
 
-void Clear() { rows.clear(); }
+void Clear() { rows.clear(); bound.clear(); }
 
 bool Bind(int weaponDefId, const std::string& model, float scale, float cutoff) {
 	if (weaponDefId < 0 || model.empty()) return false;
@@ -32,10 +32,10 @@ bool Bind(int weaponDefId, const std::string& model, float scale, float cutoff) 
 	}
 	if (static_cast<size_t>(weaponDefId) >= rows.size()) rows.resize(static_cast<size_t>(weaponDefId) + 1);
 	rows[weaponDefId] = {m, {scale, cutoff}};
+	if (static_cast<size_t>(weaponDefId) >= bound.size()) bound.resize(static_cast<size_t>(weaponDefId) + 1, false);
+	bound[weaponDefId] = true;
 	return true;
 }
-
-bool Has(int weaponDefId) { return RowOf(weaponDefId) != nullptr; }
 
 S3DModel* ModelOf(int weaponDefId) {
 	const Row* r = RowOf(weaponDefId);
