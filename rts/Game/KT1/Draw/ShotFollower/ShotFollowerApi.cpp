@@ -66,8 +66,9 @@ int LStats(lua_State* L) {
 		{"bodies", c.bodies}, {"prims", c.prims}, {"primsDrawn", c.primsDrawn}, {"puffsCapped", c.puffsCapped}, {"enemy", c.enemy}, {"fogged", c.fogged},
 		{"collapsed", c.collapsed}, {"enemySeen", c.enemySeen}, {"wake", c.wake}, {"arcs", c.arcs}, {"waves", c.waves},
 		{"implode", c.implode}, {"impacts", c.impacts}, {"stains", static_cast<uint32_t>(s->State().stains.size())},
-		{"pfx", c.pfxMuzzle + c.pfxLand + c.pfxUnit + c.pfxFrag}, {"pfxMuzzle", c.pfxMuzzle}, {"pfxLand", c.pfxLand},
-		{"pfxUnit", c.pfxUnit}, {"pfxFrag", c.pfxFrag}, {"pfxTrail", c.pfxTrail}};
+		{"pfx", c.pfxMuzzle + c.pfxLand + c.pfxUnit + c.pfxWater + c.pfxUnderwater + c.pfxFrag}, {"pfxMuzzle", c.pfxMuzzle}, {"pfxLand", c.pfxLand},
+		{"pfxUnit", c.pfxUnit}, {"pfxWater", c.pfxWater},
+		{"pfxUnderwater", c.pfxUnderwater}, {"pfxFrag", c.pfxFrag}, {"pfxTrail", c.pfxTrail}};
 	lua_newtable(L);
 	for (const auto& row : rows) LuaPushNamedNumber(L, row.name, row.value);
 	return 1;
