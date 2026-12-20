@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <string_view>
 #include <utility>
 
 namespace KT1::Core::Input {
@@ -21,6 +22,18 @@ inline std::pair<float, float> MapFractions(float x, float y, int turns) {
 		case 3: return {1.0f - y, 1.0f - x};
 		default: return {x, 1.0f - y};
 	}
+}
+
+// audit-minimap: the original's colours. The camera outline is yellow for the view that has focus (one view here).
+// Pings: alert and marker yellow, move blue, attack red.
+struct MapColour { float r, g, b; };
+inline constexpr MapColour CameraOutlineColour(bool focused = true) {
+	return focused ? MapColour{1.0f, 1.0f, 0.0f} : MapColour{1.0f, 0.0f, 0.0f};
+}
+inline MapColour PingColour(std::string_view kind) {
+	if (kind == "move") return {0.2f, 0.4f, 1.0f};
+	if (kind == "attack") return {1.0f, 0.15f, 0.1f};
+	return {1.0f, 0.9f, 0.1f};   // alert, marker
 }
 
 class MapGesture {

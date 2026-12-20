@@ -11,6 +11,7 @@
 // Lua:        WG.hudPings { Ping, Marker, Goto, Markers, Pings, Rename, Move, Delete, Renew }
 
 #include "Game/KT1/Core/HudPanels/Pings.h"
+#include "Game/KT1/Core/Input/Minimap.h"
 #include "Game/KT1/Host/InputReads.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -36,9 +37,8 @@ constexpr float PICK = 120.0f;            // PLACEHOLDER: elmos: the marker key 
 constexpr float GRAB = 24.0f;             // DESIGN (2026-12-11): pixels around a marker's foot
 
 S::Rgba Colour(const std::string& kind, float alpha) {   // DESIGN: the three kinds
-	if (kind == "move") return {0.3f, 0.9f, 0.4f, alpha};      // DESIGN
-	if (kind == "attack") return {1.0f, 0.75f, 0.2f, alpha};   // DESIGN
-	return {1.0f, 0.3f, 0.2f, alpha};                          // DESIGN
+	const auto c = Core::Input::PingColour(kind);                   // audit-minimap: the original's colours
+	return {c.r, c.g, c.b, alpha};
 }
 bool Allied(int team, bool launch = false) { // UI-GAP-027-L: an observer sees no army's pings or markers
 	const int me = M::MyTeam();
