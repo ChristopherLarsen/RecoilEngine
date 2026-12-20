@@ -5,7 +5,10 @@
 #include "Game/KT1/Draw/UnitFx/UnitFxSystem.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <string>
+#include <vector>
 
 #include "Game/GameSetup.h"
 #include "Game/KT1/Core/Common/Rate.h"
@@ -127,20 +130,55 @@ bool System::MuzzleAt(void* ctx, int32_t unit, int32_t weapon, Vec3& out) {
 	return false;
 }
 
-// where one of the unit's model pieces is drawn now: `pick` >= 0 chooses a piece with a mesh, the same one each time;
-// below 0 the highest one
+namespace {
+// customParams fx_damage_bones "piece,x,y,z;piece,x,y,z": the blueprint's damage-effect bones with their offsets (elmos, model space)
+struct ListedBone { std::string piece; float3 offset; };
+std::vector<ListedBone> ListedBones(const std::string& text) {
+	std::vector<ListedBone> out;
+	size_t from = 0;
+	while (from < text.size()) {
+		size_t to = text.find(';', from);
+		if (to == std::string::npos) to = text.size();
+		const std::string item = text.substr(from, to - from);
+		from = to + 1;
+		const size_t comma = item.find(',');
+		if (comma == std::string::npos) continue;
+		ListedBone b;
+		b.piece = item.substr(0, comma);
+		if (std::sscanf(item.c_str() + comma + 1, "%f,%f,%f", &b.offset.x, &b.offset.y, &b.offset.z) != 3) b.offset = {};
+		out.push_back(b);
+	}
+	return out;
+}
+} // namespace
+
+// where one of the unit's model pieces is drawn now: `pick` >= 0 chooses at random among the def's listed damage bones (with their
+// offsets) when it lists any, else a piece with a mesh; below 0 the highest one
 bool System::BoneAt(void* ctx, int32_t unit, int32_t pick, Vec3& out) {
 	const DrawContext& draw = *static_cast<const System*>(ctx)->drawing;
 	UnitView seen;
 	const CUnit* u = draw.view.Unit(unit, seen) ? unitHandler.GetUnit(unit) : nullptr;
 	if (u == nullptr) return false;
 	const auto& pieces = u->localModel.pieces;
+	if (pick >= 0) {
+		const auto it = u->unitDef->customParams.find("fx_damage_bones");
+		const std::vector<ListedBone> listed = it != u->unitDef->customParams.end() ? ListedBones(it->second) : std::vector<ListedBone>();
+		if (!listed.empty()) {
+			const ListedBone& b = listed[static_cast<size_t>(pick) % listed.size()];
+			for (const LocalModelPiece& p : pieces) {
+				if (p.original->name != b.piece) continue;
+				const float3 world = u->GetObjectSpacePos(p.GetAbsolutePos() + b.offset) + (seen.drawPos - u->pos);
+				out = {world.x, world.y, world.z};
+				return true;
+			}
+		}
+	}
 	int32_t meshes = 0;
 	for (const LocalModelPiece& p : pieces)
 		meshes += p.original->HasGeometryData() ? 1 : 0;
 	if (meshes == 0) return false;
 	// DESIGN: a stride that spreads neighbouring picks over the model
-	int32_t skip = pick < 0 ? -1 : static_cast<int32_t>((static_cast<uint32_t>(unit) + 7u * static_cast<uint32_t>(pick)) % static_cast<uint32_t>(meshes));
+	int32_t skip = pick < 0 ? -1 : static_cast<int32_t>(static_cast<uint32_t>(pick) % static_cast<uint32_t>(meshes));
 	float3 best;
 	bool found = false;
 	for (const LocalModelPiece& p : pieces) {
