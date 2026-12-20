@@ -230,3 +230,18 @@ KT1_CASE("RELATIONS-SAVE", "a save that reads back to the same bytes; a cut one 
 	broken(u);
 	KT1_CHECK(!broken.Ok());
 }
+
+#include "Game/KT1/Core/MatchEnd/ComputerArmy.h"
+KT1_CASE("REL-DS59-TAKEOVER-IS-AI", "an army the computer took over counts as AI for offers, share rank and the HUD") {
+	using KT1::Core::MatchEnd::ComputerArmy;
+	using KT1::Core::MatchEnd::RankRating;
+	KT1_CHECK(ComputerArmy(false, false));        // taken over: no AI entry, human override false
+	KT1_CHECK(ComputerArmy(std::nullopt, true));  // lobby AI
+	KT1_CHECK(!ComputerArmy(std::nullopt, false));
+	KT1_CHECK(!ComputerArmy(true, false));
+	// a taken-over army keeps no human rating, so a rated human ally outranks it
+	KT1::Core::Relations::Recipient taken{1, RankRating(2000.0f, ComputerArmy(false, false)), 50.0f};
+	KT1::Core::Relations::Recipient human{2, RankRating(1500.0f, ComputerArmy(std::nullopt, false)), 10.0f};
+	KT1_CHECK(!taken.rating.has_value());
+	KT1_CHECK(human.BetterThan(taken) && !taken.BetterThan(human));
+}
