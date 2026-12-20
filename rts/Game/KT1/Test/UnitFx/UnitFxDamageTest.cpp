@@ -21,7 +21,7 @@ void Burn(Rig& rig, const Env& e, std::vector<Seen>& units, float seconds) {
 
 } // namespace
 
-KT1_RATE_CASE("UFXD-COUNTS", "a heavy human unit near: smoke, flames in the fire sprite and sparks at their cadences") {
+KT1_RATE_CASE("UFXD-COUNTS", "a heavy human unit near: every step it reached adds its smoke, flames and sparks at their cadences") {
 	Rig rig(testCase, testCase.StepsPerSecond());
 	std::vector<Seen> units{Seen(1, 20)};
 	Burn(rig, rig.Ask(), units, 2.0f);
@@ -30,6 +30,7 @@ KT1_RATE_CASE("UFXD-COUNTS", "a heavy human unit near: smoke, flames in the fire
 	const float every[3] = {0.26666666f, 0.06666667f, 0.4f};
 	for (int i = 0; i < 3; i++)
 		for (int32_t t = 0; t < steps; t++) want[i] += t % KT1::Core::Rate::Every(every[i]) == 0;
+	for (int32_t t = 0; t < steps; t++) want[0] += t % KT1::Core::Rate::Every(0.4f) == 0;     // the first step's smoke too
 	KT1_CHECK_EQ(rig.Added(Pool::Smoke), want[0]);
 	KT1_CHECK_EQ(rig.Added(Pool::SpriteFire), want[1]);
 	KT1_CHECK_EQ(rig.Added(Pool::Glow), 0u);     // the sprite pool takes the flames
@@ -69,7 +70,7 @@ KT1_CASE("UFXD-BONES", "each damage puff asks the model for a random bone, so a 
 	KT1_CHECK(Near(p.posBirth[0], 1.0f) && Near(p.posBirth[1], 2.0f) && Near(p.posBirth[2], 3.0f));
 }
 
-KT1_CASE("UFXD-DETAIL", "half detail drops secondary parts; at icon distance only the plume, one half size puff") {
+KT1_CASE("UFXD-DETAIL", "half detail drops secondary parts; at icon distance only the top step's plume, one half size puff") {
 	Rig near(testCase, 30), mid(testCase, 30), icon(testCase, 30);
 	std::vector<Seen> a{Seen(1, 20, 100)}, b{Seen(1, 20, 2000)}, c{Seen(1, 20, 5000)};
 	Burn(near, near.Ask(), a, 2.0f);
@@ -78,7 +79,7 @@ KT1_CASE("UFXD-DETAIL", "half detail drops secondary parts; at icon distance onl
 	KT1_CHECK(near.Added(Pool::Spark) > 0);
 	KT1_CHECK_EQ(mid.Added(Pool::Spark), 0u);
 	KT1_CHECK_EQ(mid.Added(Pool::Smoke), near.Added(Pool::Smoke));
-	KT1_CHECK_EQ(icon.Added(Pool::Smoke), near.Added(Pool::Smoke));
+	KT1_CHECK(icon.Added(Pool::Smoke) > 0 && icon.Added(Pool::Smoke) < near.Added(Pool::Smoke));
 	KT1_CHECK_EQ(icon.Total(), icon.Added(Pool::Smoke));
 	KT1_CHECK(Near(icon.P(Pool::Smoke).slots[0].shape[0], 3.5f));
 }

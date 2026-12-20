@@ -86,6 +86,8 @@ Book MakeBook(const UnitFxConfig& c) {
 		const std::string who = FACTION_NAMES[f];
 		Take(c, "damage." + who + ".1", book.damage[f][0], missing);
 		Take(c, "damage." + who + ".2", book.damage[f][1], missing);
+		std::vector<std::string> optional;   // the third step may be empty
+		Take(c, "damage." + who + ".3", book.damage[f][2], optional);
 		Take(c, "hit_burst." + who, book.burst[f], missing);
 	}
 	Take(c, "damage.structure.1", book.structure[0], missing, 0);     // optional
