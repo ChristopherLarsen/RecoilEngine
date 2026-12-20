@@ -395,7 +395,7 @@ void CSupComAirMoveType::UpdateIdle()
 		return;
 
 	const bool queueIdle = QueueIdle(owner);
-	const bool veto = idleStage >= IDLE_LOWER && !KT1::Core::AirMove::MayDescend(idleLandDelay, autoLand, dontLand);
+	const bool veto = idleStage >= IDLE_LOWER && !KT1::Core::AirMove::MayDescend(idleLandDelay, autoLand, dontLand, transportHoverHeight > 0.0f);
 	if (!queueIdle || veto) {
 		// A new order or a change of landing policy cancels lowering immediately.
 		if (idleStage != IDLE_NONE && aircraftState == AIRCRAFT_LANDING)
@@ -717,7 +717,7 @@ void CSupComAirMoveType::UpdateFlight()
 	float newY = pos.y;
 
 	// idle: wait, then lower towards the ground and land
-	if (idle && idleStage == IDLE_WAIT && KT1::Core::AirMove::MayDescend(idleLandDelay, autoLand, dontLand) && QueueIdle(owner)) {
+	if (idle && idleStage == IDLE_WAIT && KT1::Core::AirMove::MayDescend(idleLandDelay, autoLand, dontLand, transportHoverHeight > 0.0f) && QueueIdle(owner)) {
 		if ((gs->frameNum - idleFrame) >= idleLandDelay &&
 		    KT1::Core::AirMove::AtIdlePoint(winged, owner->commandAI->commandQue.empty(), goalDist, startTurnDist)) {
 			if (!CanLandAt(winged? goalPos: pos)) {
