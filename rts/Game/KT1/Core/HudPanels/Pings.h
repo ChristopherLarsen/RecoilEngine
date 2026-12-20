@@ -28,6 +28,14 @@ inline float PingLife(std::string_view kind) {
 	return kind == "marker" ? 5.0f : 6.0f;
 }
 
+// PARITY (ping.lua PingTypes Sound): one cue per kind, our own placeholders; alert and launch play ui_ping, a marker a click.
+inline const char* PingCue(std::string_view kind) {
+	if (kind == "move") return "ui_ping_move";
+	if (kind == "attack") return "ui_ping_attack";
+	if (kind == "marker") return "ui_ping_marker";
+	return "ui_ping";
+}
+
 // UI-GAP-027-L: a live observer has no army feed. A replay follows the viewed army.
 inline bool ReceivesPing(bool spectator, bool replay, bool own, bool fromAlly, bool toAlly, bool launch = false) {
 	if (launch && replay) return false; // UI-184: the automatic target alert belongs to live play only.

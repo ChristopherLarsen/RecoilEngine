@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/OrderGeom/ClassicLines.h"
+#include "Game/KT1/Core/OrderGeom/RibbonGeom.h"
 
 using namespace KT1::Core::OrderGeom;
 
@@ -64,4 +65,12 @@ KT1_CASE("ORDLINE-GROUP", "same orders to the same points share one group at the
 	KT1_CHECK_EQ(g[0].legs[1].z, 1002.0f);
 	KT1_CHECK_EQ(g[0].leader, 0);
 	KT1_CHECK_EQ(g[4].n, 1);
+}
+
+KT1_CASE("ORDLINE-TRANSPORT-654BC2", "transport, ferry and load lines use the original's transport colour 654bc2") {
+	using namespace KT1::Core::OrderGeom;
+	const auto& l = PaletteNew(Fam::Logistics);
+	KT1_CHECK(l[0] == 101.0f / 255.0f && l[1] == 75.0f / 255.0f && l[2] == 194.0f / 255.0f);
+	const auto f = FerryColour(false);
+	KT1_CHECK(f[0] == l[0] && f[1] == l[1] && f[2] == l[2] && f[3] == 0.67f);
 }

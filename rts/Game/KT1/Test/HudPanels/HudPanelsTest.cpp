@@ -236,3 +236,9 @@ KT1_CASE("HUD-PING-PARITY", "ping rings use the original's colours (alert yellow
 	KT1_CHECK(PingLife("alert") == 6.0f && PingLife("move") == 6.0f && PingLife("attack") == 6.0f);
 	KT1_CHECK(PingLife("marker") == 5.0f && PingLife("launch") == 10.0f);
 }
+
+KT1_CASE("HUD-PING-CUES", "each ping kind plays its own cue (overlay-ping-sounds)") {
+	KT1_CHECK(std::string(PingCue("move")) == "ui_ping_move" && std::string(PingCue("attack")) == "ui_ping_attack");
+	KT1_CHECK(std::string(PingCue("marker")) == "ui_ping_marker");
+	KT1_CHECK(std::string(PingCue("alert")) == "ui_ping" && std::string(PingCue("launch")) == "ui_ping");
+}

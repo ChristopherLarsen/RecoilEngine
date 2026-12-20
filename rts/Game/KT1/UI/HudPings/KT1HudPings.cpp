@@ -261,7 +261,9 @@ private:
 		pings.push_back({team, kind, at, HudKit::Now()});
 		if (team != M::MyTeam()) Call("WG.hudOverlays.AddPing", {at.x, at.y, at.z, std::string("Ping: ") + kind, static_cast<float>(team)});   // port 18-078: edge arrow
 		const auto place = std::make_shared<HudKit::Table>(HudKit::Table{{{"x", at.x}, {"y", at.y}, {"z", at.z}}});
-		Call("WG.sound.Play", {std::string("ui_ping"), place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
+		// PARITY: ping.lua one sound per kind (overlay-ping-sounds; HudPanels::PingCue)
+		const std::string cue = Core::HudPanels::PingCue(kind);
+		Call("WG.sound.Play", {cue, place, std::make_shared<HudKit::Table>(HudKit::Table{{{"seen", true}}})});
 	}
 	void Marked(const std::string& op, int team, int id, float x, float z, const std::string& title) {
 		if (M::Replay()) {
