@@ -78,6 +78,8 @@ struct ScorchConfig {
 	float life_spread = 0.2f;         // DESIGN: plus or minus
 	float death_life_s = 200.0f;      // DESIGN: a death mark: this
 	float death_life_random_s = 150.0f;   // DESIGN: plus up to this
+	float death_cut_base = 300.0f;        // PARITY:SCORCH-DEATH-CUT a death mark's cut-off, map units: this
+	float death_cut_rand = 300.0f;        // PARITY:SCORCH-DEATH-CUT plus up to this
 	float fade_s = 25.0f;             // DESIGN
 	float alpha_step = 0.04f;         // DESIGN: the alpha is written when it moved this much
 	int cap = 400;                    // DESIGN: marks at scale 1
@@ -121,6 +123,8 @@ struct ScorchConfig {
 		s.Field("life_spread", life_spread);
 		s.Field("death_life_s", death_life_s);
 		s.Field("death_life_random_s", death_life_random_s);
+		s.Field("death_cut_base", death_cut_base);
+		s.Field("death_cut_rand", death_cut_rand);
 		s.Field("fade_s", fade_s);
 		s.Field("alpha_step", alpha_step);
 		s.Field("cap", cap);
