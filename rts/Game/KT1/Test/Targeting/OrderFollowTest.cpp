@@ -121,3 +121,15 @@ KT1_CASE("TGT-PICK-SOLUTION", "PARITY FindBestEnemy: a worse solution status tha
 	KT1_CHECK(SolutionKept(SOL_INSIDE_MIN_RANGE, true, true, false));
 	KT1_CHECK(SolutionKept(SOL_NO_SOLUTION, true, false, true));
 }
+
+KT1_CASE("TGT-PICK-SOLUTION-SURCHARGE", "PARITY FindBestEnemy: the x4 and +4 surcharge follow the solution status, so a kept min-range candidate loses to an available one") {
+	const double nearIn = NotReadyKey(25.0, false, false, false);      // inside min range, 5 elmos: 100
+	const double farOk = NotReadyKey(81.0, false, true, false);        // available, 9 elmos: 81
+	Candidate inside{1, 1, nearIn, false, SOL_INSIDE_MIN_RANGE};
+	Candidate ok{2, 1, farOk, false, SOL_AVAILABLE};
+	KT1_CHECK(nearIn == 100.0 && farOk == 81.0);
+	KT1_CHECK(BetterPick(ok, inside));          // a better status and a smaller key
+	KT1_CHECK(!BetterPick(inside, ok));         // a worse status than the best so far is skipped
+	KT1_CHECK(NotReadyKey(-0.5, true, false, false) == 3.5);              // facing: +4 for no solution
+	KT1_CHECK(NotReadyKey(-0.5, true, false, true) == -0.5);              // AutoInitiate: none
+}

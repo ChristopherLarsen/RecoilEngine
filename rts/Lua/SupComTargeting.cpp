@@ -296,7 +296,6 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 	quadField.GetUnitsExact(qfq, float3(fx - fr, 0.0f, fz - fr), float3(fx + fr, 0.0f, fz + fr));
 	namespace TG = KT1::Core::Targeting;
 	const CWeapon* wp = (g.n >= 0 && g.n < (int)u->weapons.size())? u->weapons[g.n]: nullptr;
-	const bool ready = wp == nullptr || wp->reloadStatus <= f;
 	const bool autoInit = wp != nullptr && WFlag(wp, "auto_initiate");
 	// PARITY use3DDistance: a turreted or body-slaved weapon ranks by facing, not distance
 	const bool slaved = wp != nullptr && WFlag(wp, "slaved_to_body");
@@ -334,7 +333,7 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 			const float3 dv = u->pos - t->pos;   // the original's unit minus candidate
 			key = TG::FacingKey(dv.x, dv.y, dv.z, fwd.x, fwd.y, fwd.z);
 		}
-		c.distSq = TG::NotReadyKey(key, facing, ready, autoInit);   // E1
+		c.distSq = TG::NotReadyKey(key, facing, sol == TG::SOL_AVAILABLE, autoInit);   // E1: PARITY keyed on the solution status, not the reload
 		c.solution = sol;
 		c.doomed = doomed;
 		bool failed;
