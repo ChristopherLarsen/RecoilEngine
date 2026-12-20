@@ -43,6 +43,14 @@ KT1_CASE("RELATIONS-CARGO-GIFT", "a passenger has to satisfy the same gift polic
 	KT1_CHECK(!GiftAllowed("all", false, false, false, 2, 1));
 }
 
+// PARITY:FAF lua/SimUtils.lua:17 and 259-260
+KT1_CASE("RELATIONS-NO-GIFT", "a def flagged mch_no_gift (the original's insignificant units) is never given, in any mode") {
+	KT1_CHECK(GiftAllowed("all", false, false, false, 1, 1, false, false));
+	KT1_CHECK(!GiftAllowed("all", false, false, false, 1, 1, false, true));
+	KT1_CHECK(!GiftAllowed("no_builders", false, false, false, 1, 1, false, true));
+	KT1_CHECK(!GiftAllowed("all", true, false, false, 1, 1, false, true));
+}
+
 KT1_CASE("RELATIONS-QUEUED-GIFT", "a queued gift still needs the same owner, order and recipient when it executes") {
 	const Arrived reached{10, 2};
 	KT1_CHECK(CurrentGift(reached, CMD_GIVE, 2, 1, 1));

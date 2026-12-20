@@ -171,7 +171,9 @@ inline bool MayShare(bool allied, bool alliedBack, bool neutral, bool giverOut, 
 	return allied && alliedBack && !neutral && !giverOut && !receiverOut;
 }
 std::string CleanName(const std::string& name, int limit, bool marker);
-bool GiftAllowed(const std::string& mode, bool builder, bool commander, bool capturing, int32_t owner, int32_t giver, bool unfinished = false);
+// noGift: the def carries customParams.mch_no_gift = "1", the original's INSIGNIFICANTUNIT (never given, any mode)
+bool GiftAllowed(const std::string& mode, bool builder, bool commander, bool capturing, int32_t owner, int32_t giver, bool unfinished = false,
+	bool noGift = false);
 bool CurrentGift(const Arrived& arrived, int32_t cmd, int32_t receiver, int32_t giver, int32_t owner);
 ResourceGift Gift(float giverStored, float share, float allyStored, float allyMax);
 // R4: record the final settlement, including the first tick and the tick after a gift.
