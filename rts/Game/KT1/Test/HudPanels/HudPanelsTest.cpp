@@ -226,3 +226,13 @@ KT1_CASE("HUD-PANELS-TUTORIAL", "keys in the words, lines of a width, overlappin
 	KT1_CHECK(lines == std::vector<std::string>({"one two", "three"}));
 	KT1_CHECK(Overlap({0, 0, 10, 10}, {9, 9, 5, 5}) && !Overlap({0, 0, 10, 10}, {10, 0, 5, 5}));
 }
+
+KT1_CASE("HUD-PING-PARITY", "ping rings use the original's colours (alert yellow, move blue, attack red) and lifetimes") {
+	const auto alert = PingColour("alert"), move = PingColour("move"), attack = PingColour("attack"), marker = PingColour("marker");
+	KT1_CHECK(alert.r > 0.9f && alert.g > 0.7f && alert.b < 0.4f);
+	KT1_CHECK(move.b > 0.9f && move.r < 0.5f);
+	KT1_CHECK(attack.r > 0.9f && attack.g < 0.4f && attack.b < 0.4f);
+	KT1_CHECK(marker.r == alert.r && marker.g == alert.g && marker.b == alert.b);
+	KT1_CHECK(PingLife("alert") == 6.0f && PingLife("move") == 6.0f && PingLife("attack") == 6.0f);
+	KT1_CHECK(PingLife("marker") == 5.0f && PingLife("launch") == 10.0f);
+}

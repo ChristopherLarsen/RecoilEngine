@@ -14,6 +14,20 @@
 
 namespace KT1::Core::HudPanels {
 
+// PARITY (ping.lua PingTypes): alert yellow, move blue, attack red; a marker flashes yellow. Red, green, blue.
+struct PingRgb { float r, g, b; };
+inline PingRgb PingColour(std::string_view kind) {
+	if (kind == "move") return {0.25f, 0.5f, 1.0f};     // DESIGN shade of the original's blue ring
+	if (kind == "attack") return {1.0f, 0.2f, 0.15f};   // DESIGN shade of the original's red ring
+	return {1.0f, 0.85f, 0.2f};                          // DESIGN shade of the original's yellow ring (alert, marker)
+}
+
+// PARITY (ping.lua PingTypes Lifetime): pings last 6 s, a marker's flash 5 s; the strategic launch ping is ours (10 s).
+inline float PingLife(std::string_view kind) {
+	if (kind == "launch") return 10.0f;   // REQ: Reference follow-up 2026-11-11
+	return kind == "marker" ? 5.0f : 6.0f;
+}
+
 // UI-GAP-027-L: a live observer has no army feed. A replay follows the viewed army.
 inline bool ReceivesPing(bool spectator, bool replay, bool own, bool fromAlly, bool toAlly, bool launch = false) {
 	if (launch && replay) return false; // UI-184: the automatic target alert belongs to live play only.
