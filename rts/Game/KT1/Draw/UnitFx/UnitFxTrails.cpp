@@ -137,7 +137,8 @@ void EmitContrails(UnitFxState& s, const Frame& f, const Env& e, std::span<const
 		const Vec3 v = u.sample->vel;     // elmos per step
 		const float height = u.pos.y - std::max(GroundAt(e, u.pos.x, u.pos.z), 0.0f);
 		const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) * perSecond;
-		if (height < t.contrail_min_height || speed < t.contrail_min_speed) continue;
+		const float need = u.def->speed > 0.0f ? u.def->speed * t.contrail_top_ratio : t.contrail_min_speed;
+		if (height < t.contrail_min_height || speed < need) continue;
 		n++;
 		Reseed(s, Seed::Contrail, u.unit, f.time.step);
 		EmitPart(s, f, recipe.parts[0], {u.pos.x - v.x * back, u.pos.y, u.pos.z - v.z * back},
