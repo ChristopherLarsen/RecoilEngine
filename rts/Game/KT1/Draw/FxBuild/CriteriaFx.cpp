@@ -57,6 +57,8 @@ DeathRec RecordOf(const CriteriaConfig& c, const Fx::CriteriaTimingConfig& timin
 	d.structure = def.speed == 0.0f && (def.flags & Fx::UnitDefFlag::CanFly) == 0;
 	d.smokes = d.medium == DeathMedium::Land && (def.flags & Fx::UnitDefFlag::AnimatedDeath) == 0;
 	d.parts = def.parts > 0 ? def.parts : c.plume_parts;
+	d.xsize = def.xsize;
+	d.zsize = def.zsize;
 	return d;
 }
 
