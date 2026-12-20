@@ -224,7 +224,9 @@ void System::GatherBuilders(const DrawContext& ctx) {
 			if (!ctx.view.Unit(s->target, target) || !target.inLos || target.hidden) continue;
 		}
 		Fx::BuildSample& w = work.emplace_back(*s);
-		Move(w.source, DrawnShift(units, id, fraction));
+		const Vec3 shift = DrawnShift(units, id, fraction);
+		Move(w.source, shift);
+		for (int i = 0; i < w.moreSources && i < Fx::NANO_SOURCES - 1; i++) Move(w.more[i], shift);
 		if (w.targetIsFeature == 0) {
 			const Vec3 by = DrawnShift(units, w.target, fraction);
 			Move(w.targetMid, by);

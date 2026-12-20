@@ -48,6 +48,8 @@ BuildTarget TargetOf(const BuilderOrder& order, int32_t maxUnits);
 bool InReach(const BuildWorkConfig& c, float distance, float buildDistance, float targetRadius);
 // the index of the nano piece among the piece names; -1: none
 int32_t NanoPiece(const BuildWorkConfig& c, std::span<const std::string_view> pieces);
+// every piece of the best nano name, by name, at most out.size(); returns how many
+int32_t NanoPieces(const BuildWorkConfig& c, std::span<const std::string_view> pieces, std::span<int32_t> out);
 
 struct WorkingBuilder { int32_t unit = -1; float distance = 0.0f; };
 struct LoopState { int32_t unit = -1; float due = 0.0f; };

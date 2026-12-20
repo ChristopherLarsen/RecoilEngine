@@ -137,3 +137,14 @@ KT1_CASE("FXREL-BUILDWORK", "a builder's target, reach and nano piece") {
 	KT1_CHECK_EQ(NanoPiece(c, pieces), 3);
 	KT1_CHECK_EQ(NanoPiece(c, std::span<const std::string_view>(pieces).first(1)), -1);
 }
+
+KT1_CASE("FX-NANO-BONES", "every piece of the best nano name is a beam source, by name, capped") {
+	const BuildWorkConfig c;
+	const std::array<std::string_view, 5> pieces = {"base", "flare", "NanoB", "nanoa", "beam"};
+	std::array<int32_t, 4> out{};
+	KT1_CHECK_EQ(NanoPieces(c, pieces, out), 2);
+	KT1_CHECK(out[0] == 3 && out[1] == 2);
+	KT1_CHECK_EQ(NanoPieces(c, pieces, std::span<int32_t>(out).first(1)), 1);
+	KT1_CHECK_EQ(NanoPieces(c, std::span<const std::string_view>(pieces).first(2), out), 1);   // flare alone
+	KT1_CHECK_EQ(NanoPieces(c, std::span<const std::string_view>(pieces).first(1), out), 0);
+}

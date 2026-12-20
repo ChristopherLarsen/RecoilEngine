@@ -65,6 +65,12 @@ void Remember(BeamsMemory* memory, int32_t builder, int32_t target) {
 	memory->targets.push_back({builder, target});
 }
 
+// each point a builder's beams start from: its first nano piece, then the others
+template <class F> void ForEachSource(const BuildSample& w, F&& f) {
+	f(w.source);
+	for (int i = 0; i < w.moreSources && i < Core::Fx::NANO_SOURCES - 1; i++) f(w.more[i]);
+}
+
 // the welding arc: the builder's zap while it lives on this target, else a new one with its sparks
 void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* memory, float now) {
 	const BuildSample& w = *b.work;
@@ -86,10 +92,12 @@ void Weld(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, BeamsMemory* 
 		s.stats.welds++;
 	}
 	const float k = 1.0f - (now - zap->born) / c.weld.life;     // a slight fade through the zap
-	Line(s, w.source, zap->to, c.weld.glow,
-		Colour(c.weld.rgb, c.weld.glow_alpha * (Shape::ZAP_FADE_FLOOR + Shape::ZAP_FADE_SPAN * k)));
-	Line(s, w.source, zap->to, c.weld.core, Colour(c.weld.rgb, c.weld.core_alpha));
-	s.stats.beams++;
+	ForEachSource(w, [&](const Vec3& from) {
+		Line(s, from, zap->to, c.weld.glow,
+			Colour(c.weld.rgb, c.weld.glow_alpha * (Shape::ZAP_FADE_FLOOR + Shape::ZAP_FADE_SPAN * k)));
+		Line(s, from, zap->to, c.weld.core, Colour(c.weld.rgb, c.weld.core_alpha));
+		s.stats.beams++;
+	});
 }
 
 void Stream(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, bool limiting) {
@@ -97,11 +105,13 @@ void Stream(BeamsState& s, const BeamsConfig& c, const BuilderIn& b, bool limiti
 	const BeamLook look = LookOfBeam(c, w.kind, limiting, b.faction);
 	if (!look.on) return;
 	const float phase = static_cast<float>(b.builder % Shape::PHASE_STEPS) / static_cast<float>(Shape::PHASE_STEPS);
-	KT1::FxDraw::AddBeam(s.beams, w.source, SurfaceEnd(c, w.source, w.targetMid, RadiusOf(w)), look.width,
-		{look.colour.r, look.colour.g, look.colour.b, c.beam_alpha}, look.flow, look.orbs ? 1.0f : 0.0f, phase,
-		static_cast<float>(look.form.id));
-	s.stats.beams++;
-	if (look.orbs) s.stats.orbs++;
+	ForEachSource(w, [&](const Vec3& from) {
+		KT1::FxDraw::AddBeam(s.beams, from, SurfaceEnd(c, from, w.targetMid, RadiusOf(w)), look.width,
+			{look.colour.r, look.colour.g, look.colour.b, c.beam_alpha}, look.flow, look.orbs ? 1.0f : 0.0f, phase,
+			static_cast<float>(look.form.id));
+		s.stats.beams++;
+		if (look.orbs) s.stats.orbs++;
+	});
 }
 
 // a builder's work start: kept while it works on the same target, new when it turns to another; the rest are forgotten
@@ -229,7 +239,7 @@ Vec3 SparkAt(const BeamsConfig& c, const Spark& spark, float age) {
 void InitBeamsState(BeamsState& s, const BeamsConfig& c) {
 	const int32_t sparks = std::max(c.weld.max_sparks, 0);
 	// two ribbons a weld, a band round each framed unit, one a spark
-	KT1::FxDraw::InitBeams(s.beams, 2 * c.max_beams + Shape::BAND_EDGES * c.max_frames + sparks);   // DESIGN: halo and core
+	KT1::FxDraw::InitBeams(s.beams, 2 * c.max_beams * Core::Fx::NANO_SOURCES + Shape::BAND_EDGES * c.max_frames + sparks);   // DESIGN: halo and core
 	s.zaps.clear();
 	s.sparks.clear();
 	s.starts.clear();
@@ -252,7 +262,9 @@ void StepBeams(BeamsState& s, const BeamsConfig& c, std::span<const BuilderIn> b
 		const bool reclaim = w.kind == BuildWork::Reclaim;
 		if (reclaim && env.memory != nullptr) env.memory->reclaim++;
 		if (reclaim && env.stream != nullptr)
-			env.stream->push_back({b.builder, w.source, w.targetMid, RadiusOf(w), w.builderMoving != 0});
+			ForEachSource(w, [&](const Vec3& from) {
+				env.stream->push_back({b.builder, from, w.targetMid, RadiusOf(w), w.builderMoving != 0});
+			});
 		else if (Welds(w.kind) && w.targetIsFeature == 0)
 			Weld(s, c, b, env.memory, now);
 		else
