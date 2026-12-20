@@ -139,8 +139,10 @@ std::optional<std::string> CommanderName(const std::string& player, bool ai, int
 }
 
 // MCH-004 R6, ORD-012 R8: the same rules apply to a transport and every passenger.
-bool GiftAllowed(const std::string& mode, bool builder, bool commander, bool capturing, int32_t owner, int32_t giver, bool unfinished) {
-	return owner == giver && !unfinished && !commander && !capturing && (mode == "all" || (mode == "no_builders" && !builder));
+// PARITY:FAF lua/SimUtils.lua:17 and 259-260 (units = ALLUNITS - INSIGNIFICANTUNIT before any transfer): noGift never goes
+bool GiftAllowed(const std::string& mode, bool builder, bool commander, bool capturing, int32_t owner, int32_t giver, bool unfinished,
+	bool noGift) {
+	return owner == giver && !unfinished && !commander && !capturing && !noGift && (mode == "all" || (mode == "no_builders" && !builder));
 }
 
 bool CurrentGift(const Arrived& arrived, int32_t cmd, int32_t receiver, int32_t giver, int32_t owner) {

@@ -77,8 +77,14 @@ bool CommandUnit(const UnitDef& d) {
 	const auto it = d.customParams.find("command_unit");
 	return it != d.customParams.end() && it->second == "1";
 }
+// the original's INSIGNIFICANTUNIT category, as a def flag (game data customParams.mch_no_gift = "1")
+bool NoGift(const UnitDef& d) {
+	const auto it = d.customParams.find("mch_no_gift");
+	return it != d.customParams.end() && it->second == "1";
+}
 bool Eligible(const CUnit& u, int32_t giver, const std::string& mode) {
-	return !u.isDead && RL::GiftAllowed(mode, BuilderKind(*u.unitDef), CommandUnit(*u.unitDef), u.captureProgress > 0, u.team, giver, u.beingBuilt);
+	return !u.isDead && RL::GiftAllowed(mode, BuilderKind(*u.unitDef), CommandUnit(*u.unitDef), u.captureProgress > 0, u.team, giver, u.beingBuilt,
+		NoGift(*u.unitDef));
 }
 // PARITY:15-105 transfer the most valuable units first when space is limited.
 void MostValuableFirst(std::vector<int32_t>& ids) {
@@ -687,6 +693,10 @@ void Relations::Handover(const RL::Pending& p, bool keepCommand, const std::stri
 		CUnit* u = Doors::Unit(id);
 		if (u == nullptr || u->isDead || u->team != p.team) continue;        // moved once only, units under construction included
 		if (keepCommand && CommandUnit(*u->unitDef)) continue;  // MCH-002 v6 R7: destroyed after the grace
+		if (NoGift(*u->unitDef)) {                              // PARITY:FAF lua/SimUtils.lua:259-260: never handed over;
+			Doors::Kill(*u, false, true);                         // it stays with the beaten army, which loses it
+			continue;
+		}
 		const bool wall = std::binary_search(walls.begin(), walls.end(), u->unitDef->id);
 		const bool cmd = CommandUnit(*u->unitDef);
 		const bool keepKind = how == "partial" ? (!cmd && (u->unitDef->IsImmobileUnit() || u->unitDef->builder)) : !wall && !cmd;
