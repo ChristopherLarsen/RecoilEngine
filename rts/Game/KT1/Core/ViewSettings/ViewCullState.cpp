@@ -113,7 +113,12 @@ int ShadowClamp(const ShadowCutConfig& config, float value) {
 
 float ShadowCutZoom(const ShadowCutConfig& config, int setting, bool capOn) {
 	const float own = static_cast<float>(setting);
-	return capOn ? std::min(own, config.unit_cap_elmos / config.elmos_per_map_unit) : own;
+	if (!capOn) return own;
+	// DESIGN (coordinator 2026-12-20, keeping the owner's 60 FPS cap of 2026-11-27): the setting scales under the cap,
+	// so every step moves the cut and the top step is the cap itself
+	const float top = static_cast<float>(std::max(config.setting_max, 1));
+	const float share = static_cast<float>(ShadowClamp(config, own)) / top;
+	return config.unit_cap_elmos / config.elmos_per_map_unit * share;
 }
 
 bool ShadowNext(bool far, float zoom, float cut, float hysteresis) {
