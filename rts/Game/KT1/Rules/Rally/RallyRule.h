@@ -38,6 +38,8 @@ public:
 	void Set(int32_t fac, int32_t cmd, const std::vector<float>& params, bool add);
 	void SetByScript(int32_t fac, int32_t cmd, const std::vector<float>& params, bool add);   // FAC-002 v9 R8e: a rally set by script
 	void Clear(int32_t fac);
+	void MovePoint(int32_t fac, int32_t i, float x, float y, float z);   // audit-waypoint-editing W2: a dragged rally node
+	void RemovePoint(int32_t fac, int32_t i);                             // W3: a rally node dropped off the map
 	void FromFactory(int32_t unit, int32_t fac);
 	void Frame(int32_t f);
 	void Destroyed(int32_t unit);

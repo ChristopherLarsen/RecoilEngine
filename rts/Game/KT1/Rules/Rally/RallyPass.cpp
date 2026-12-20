@@ -36,7 +36,7 @@ constexpr int FACTORY = 3;                           // DESIGN: UnitFromFactory'
 constexpr int USER_ORDERS = 5;                       // DESIGN: UnitFromFactory's final argument
 constexpr float EXIT = 4;                            // DESIGN default (ord_rally.lua), map units; parity: fac_gap_values.lua
 constexpr float ASSIST_S = 0.5f;                     // DESIGN default (fac_guard.lua), seconds
-const std::string SET = "rally_set:", CLEAR = "rally_clear:";
+const std::string SET = "rally_set:", CLEAR = "rally_clear:", MOVE = "rally_move:", DEL = "rally_del:";
 
 // PARITY: 01-095. After a handover the factory keeps its team. Use the same current
 // controller set as ordinary orders, including the ally now commanding the abandoned army.
@@ -146,6 +146,22 @@ int Rally::PassCallIn(const std::string& name, const std::string& callin, lua_St
 }
 
 bool Rally::PlayerMessage(const std::string& msg, int player) {
+	// audit-waypoint-editing W2, W3: rally_move:<fac>:<place from 1>:<x>:<y>:<z>, rally_del:<fac>:<place from 1>
+	const bool move = msg.compare(0, MOVE.size(), MOVE) == 0;
+	if (move || msg.compare(0, DEL.size(), DEL) == 0) {
+		const std::string body = msg.substr(move ? MOVE.size() : DEL.size());
+		if (body.empty() || body.find_first_not_of("0123456789.:-") != std::string::npos) return true;
+		int fac = 0, at = 0, used = 0;
+		float x = 0, y = 0, z = 0;
+		const bool ok = move
+			? std::sscanf(body.c_str(), "%9d:%9d:%f:%f:%f%n", &fac, &at, &x, &y, &z, &used) == 5 && used == static_cast<int>(body.size())   // DESIGN: the message's numbers
+			: std::sscanf(body.c_str(), "%9d:%9d%n", &fac, &at, &used) == 2 && used == static_cast<int>(body.size());
+		const CUnit* u = ok ? ControlledUnit(fac, player) : nullptr;
+		if (u == nullptr || !Factory(*u)) return true;
+		if (move) MovePoint(fac, at - 1, x, y, z);
+		else RemovePoint(fac, at - 1);
+		return true;
+	}
 	const bool set = msg.compare(0, SET.size(), SET) == 0;
 	if (!set && msg.compare(0, CLEAR.size(), CLEAR) != 0) return false;
 	const std::string body = msg.substr(set ? SET.size() : CLEAR.size());
