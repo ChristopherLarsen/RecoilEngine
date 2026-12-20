@@ -284,6 +284,7 @@ UnitDefFx FxDefsPlan::SampleUnit(const FxUnitFacts& unit) const {
 	Flag(out.flags, UnitDefFlag::CanCloak, unit.canCloak || byDef || Value(p, "int_cloak_param") == "1"
 		|| Value(p, "kt1_stillhide_on") == "1");
 	Flag(out.flags, UnitDefFlag::CloakByDef, byDef);
+	Flag(out.flags, UnitDefFlag::Submarine, Value(p, "supcom_submarine") == "1");
 	Flag(out.flags, UnitDefFlag::Giant, Value(p, "eco_tier") == config.blast.giant_tier);
 	out.radius = unit.radius;
 	out.height = unit.height;
