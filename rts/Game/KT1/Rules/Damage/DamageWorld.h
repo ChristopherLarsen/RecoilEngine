@@ -5,6 +5,7 @@
 #ifndef KT1_RULES_DAMAGE_WORLD_H
 #define KT1_RULES_DAMAGE_WORLD_H
 
+#include <cmath>
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Data/Config.h"
@@ -159,6 +160,14 @@ public:
 		const CUnit* u = U(unit);
 		if (u == nullptr) return false;
 		pos[0] = u->pos.x; pos[1] = u->pos.y; pos[2] = u->pos.z;
+		return true;
+	}
+	bool Facing(int32_t unit, float (&dir)[2]) override {
+		const CUnit* u = U(unit);
+		if (u == nullptr) return false;
+		const float len = std::sqrt(u->frontdir.x * u->frontdir.x + u->frontdir.z * u->frontdir.z);
+		if (len <= 0.0f) return false;
+		dir[0] = u->frontdir.x / len; dir[1] = u->frontdir.z / len;
 		return true;
 	}
 	// Spring.GetUnitsInSphere: the quad field's units in the box, by mid position; intel's fakes left out

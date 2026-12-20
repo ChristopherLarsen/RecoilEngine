@@ -129,6 +129,7 @@ inline BlastDefSource BlastSource(const UnitDef& ud, const std::string* code) {
 	s.mass = ud.cost.metal;
 	s.deathBeat = Number(cp, "spc_death_beat", -1);
 	s.deathDelay = Number(cp, "death_delay", -1);
+	s.deathForward = Number(cp, "spc_death_forward", 0);
 	return s;
 }
 

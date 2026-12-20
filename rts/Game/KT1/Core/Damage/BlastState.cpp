@@ -226,6 +226,7 @@ BlastDef MakeBlastDef(const BlastDefSource& src, const DamageConfig& c, const Ar
 	d.mass = src.mass;
 	d.beatS = src.deathBeat;
 	d.delayS = src.deathDelay;
+	d.forward = src.deathForward;
 	const float mu = c.elmos_per_mu;
 	if (src.command) { d.air = d.air && !d.crash; return d; }
 	const bool giant = src.tier == c.giant_tier;
@@ -417,6 +418,8 @@ void BlastUnitDestroyed(BlastState& s, const BlastContext& cx, const UnitDeath& 
 	float p[3];
 	if (!world.Position(u, p)) return;
 	if (!e->crash) {
+		float dir[2];
+		if (e->forward != 0 && world.Facing(u, dir)) { p[0] += e->forward * dir[0]; p[2] += e->forward * dir[1]; }   // DEATH-FORWARD
 		if (e->kind == BlastKind::Death || (e->kind == BlastKind::Ground && e->beatS >= 0))   // 13-022: a giant waits its own beat
 			QueueBlast(s, cx, u, d.unitDef, d.team, p, e->kind, step, world);   // CMB-008 R5
 		else Blast(s, cx, u, d.unitDef, d.team, p, e->kind, step, world);                                   // SPC-014 R2, R5
