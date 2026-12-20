@@ -43,6 +43,9 @@ int32_t RankOf(std::string_view parts, std::string_view name) {
 } // namespace
 
 BuildTarget TargetOf(const BuilderOrder& order, int32_t maxUnits) {
+	// PARITY: Unit.lua OnStartBuild returns before its effects on a paused builder; ConstructionUnit, FactoryUnit and
+	// CommandUnit OnPaused stop them and OnUnpaused starts them again. Paused: no beams, none of its work is shown.
+	if (order.paused) return {};
 	if (order.building >= 0)
 		return {true, order.command == ENGINE_CMD_REPAIR ? BuildWork::Repair : BuildWork::Build, order.building, false};
 	// no command, no target, or an area order (no single target yet)
