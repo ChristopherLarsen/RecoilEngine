@@ -113,6 +113,41 @@ KT1_CASE("INPUT-RETICLE", "20-063: preserve near stroke, keep a screen-space flo
 	KT1_CHECK(ReticleStroke(6.0f, 10.0f) == 1.5f);
 }
 
+KT1_CASE("CUR-HOVER-ORDERS", "an unarmed hover shows the cursor of the order a right-click would give") {
+	KT1_CHECK(HoverOrderCursor(130, false) == "capture" && HoverOrderCursor(40, false) == "repair" && HoverOrderCursor(25, false) == "guard");
+	KT1_CHECK(HoverOrderCursor(75, false) == "load" && HoverOrderCursor(76, false) == "load" && HoverOrderCursor(80, false) == "unload");
+	KT1_CHECK(HoverOrderCursor(90, false) == "Reclaim" && HoverOrderCursor(90, true) == "SpReclaimUnavailable");
+	KT1_CHECK(HoverOrderCursor(10, false).empty() && HoverOrderCursor(20, false).empty() && HoverOrderCursor(0, false).empty());
+	CursorFacts s;
+	s.hover = true;
+	s.hoverOrder = HoverOrderCursor(130, false);
+	KT1_CHECK(PickCursor(s) == "capture");
+	s.hoverOrder = HoverOrderCursor(40, false);
+	KT1_CHECK(PickCursor(s) == "repair");
+	s.hoverOrder = HoverOrderCursor(25, false);
+	KT1_CHECK(PickCursor(s) == "guard");
+	s.hoverOrder = HoverOrderCursor(76, false);
+	KT1_CHECK(PickCursor(s) == "load");
+	s.hoverOrder = HoverOrderCursor(90, true);
+	KT1_CHECK(PickCursor(s) == "SpReclaimUnavailable");
+	s.hoverOrder = HoverOrderCursor(130, false);
+	s.queued = true;
+	KT1_CHECK(PickCursor(s) == "Move");
+	s.queued = false;
+	s.alt = true;
+	s.altFight = true;
+	KT1_CHECK(PickCursor(s) == "Fight");
+	s.alt = s.altFight = false;
+	s.hostile = true;
+	s.valid = true;
+	KT1_CHECK(PickCursor(s) == "Attack");
+	s.hostile = false;
+	s.active = 40;
+	s.valid = true;
+	s.actionKind = "Repair";
+	KT1_CHECK(PickCursor(s) == "Repair");
+}
+
 KT1_CASE("INPUT-RECLAIM-ZOOM", "reclaim becomes unavailable at exactly 150 MU for armed and context orders") {
 	KT1_CHECK(!ReclaimTooFar(149.99f) && ReclaimTooFar(150.0f) && ReclaimTooFar(200.0f));
 	CursorFacts s;
