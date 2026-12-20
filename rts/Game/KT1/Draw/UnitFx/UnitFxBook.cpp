@@ -88,6 +88,8 @@ Book MakeBook(const UnitFxConfig& c) {
 		Take(c, "damage." + who + ".2", book.damage[f][1], missing);
 		Take(c, "hit_burst." + who, book.burst[f], missing);
 	}
+	Take(c, "damage.structure.1", book.structure[0], missing, 0);     // optional
+	Take(c, "damage.structure.2", book.structure[1], missing, 0);
 	Take(c, "dot_tick", book.dotTick, missing);
 	Take(c, "crash_trail", book.crashTrail, missing);
 	Take(c, "foot.dust", book.footDust, missing);

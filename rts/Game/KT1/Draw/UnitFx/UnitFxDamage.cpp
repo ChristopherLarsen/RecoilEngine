@@ -51,6 +51,7 @@ void Look(UnitFxState& s, const Frame& f, const Env& e, const SeenUnit& u) {
 		s.nextEmit[slot] = 0.0f;
 		key.faction = u.def != nullptr ? u.def->faction : Faction::Human;
 		s.size[slot] = u.def != nullptr ? UnitSize(f.config, *u.def) : 1.0f;
+		key.structure = u.def != nullptr && IsStructure(*u.def);
 	} else if (key.health == HealthBand::Heavy && sample.health < s.health[slot]) {
 		s.nextEmit[slot] = 1.0f;     // hit while burning: a burst is due
 	}
@@ -108,7 +109,8 @@ bool DuePart(const UnitFxConfig& c, const Part& in, const Part* plume, int32_t t
 void EmitUnit(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, Core::DenseIndex::Slot slot) {
 	const EmitterKey key = s.key[slot];
 	const int32_t band = key.health == HealthBand::Heavy ? 1 : 0;
-	const Recipe& recipe = e.book->damage[static_cast<int>(key.faction)][band];
+	const Recipe& own = e.book->structure[band];
+	const Recipe& recipe = (key.structure && !own.parts.empty()) ? own : e.book->damage[static_cast<int>(key.faction)][band];
 	const int32_t tick = f.time.step - StepOfTime(s.since[slot]);
 	const bool burst = s.nextEmit[slot] > 0.0f;
 	const bool due = std::any_of(recipe.parts.begin(), recipe.parts.end(), [tick](const Part& p) { return tick % p.every == 0; });
