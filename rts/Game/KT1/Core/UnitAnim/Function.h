@@ -33,6 +33,7 @@ struct FuncSpec {
 	int32_t open = FN_OPEN_NONE;
 	bool actv = false, depl = false, lights = false, dock = false, wcyc = false, carrier = false, cpose = false, gear = false;
 	float h = 0;   // the unit's height (X.h)
+	float openS = 0;   // anim-open-clips: the unit's own seconds to open its door (descriptor a_open_s); 0: DOOR_S
 };
 
 // one tick's inputs
@@ -80,6 +81,11 @@ namespace Function {
 		return {1 + static_cast<int>(fraction * (count - 1)), (fraction - 1.0f) * span};
 	}
 
+	// anim-open-clips: the door opens over the unit's own time (its open clip's length), else the shared default
+	inline float OpenSeconds(const FuncSpec& d) { return d.openS > 0 ? d.openS : DOOR_S; }
+	// the door's move speed: fast enough that the travel keeps up with the open time
+	inline float DoorSpeed(float travel, float secs) { return std::max(DOOR_SPEED, travel / secs); }
+
 	inline float Approach(float v, float target, float dt, float secs) {
 		const float step = dt / secs;
 		if (v < target) return std::min(target, v + step);
@@ -92,8 +98,9 @@ namespace Function {
 			float want = 0;
 			if (d.open == FN_OPEN_ONCE) want = in.built ? 1 : 0;
 			else want = (in.workActive || in.fnParam || in.aimed) ? 1 : 0;
-			s.doorOpen = Approach(s.doorOpen, want, in.dt, DOOR_S);
-			out.push_back({FUNC_MOVE, FP_DOOR, 1, s.doorOpen * std::max(1.0f, d.h * DOOR_LIFT), DOOR_SPEED});
+			const float secs = OpenSeconds(d), travel = std::max(1.0f, d.h * DOOR_LIFT);
+			s.doorOpen = Approach(s.doorOpen, want, in.dt, secs);
+			out.push_back({FUNC_MOVE, FP_DOOR, 1, s.doorOpen * travel, DoorSpeed(travel, secs)});
 		}
 		if (d.actv) {
 			s.actv = Approach(s.actv, in.operating ? 1 : 0, in.dt, ACTV_S);

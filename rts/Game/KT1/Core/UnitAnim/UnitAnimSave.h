@@ -31,7 +31,7 @@
 namespace KT1::Core::UnitAnim {
 
 constexpr uint32_t MIN_REGISTRY_SAVE_VERSION = 6;   // DESIGN: oldest released UnitAnim format covered by the registry migration
-constexpr uint32_t SAVE_VERSION = 10;   // DESIGN: bump when what UnitAnimSave writes changes (2: the ram and radar looks, 3: the link looks, 4: the build stages, 5: the function parts, 6: the work block, 7: ram wake ownership, 8: radar wake ownership, LUA-FREE S36; 9: the foot-plant rolls plantHip/kneeAng, 03-051; 10: the transform pose fields in the unit record, MOV-009)
+constexpr uint32_t SAVE_VERSION = 11;   // DESIGN: bump when what UnitAnimSave writes changes (2: the ram and radar looks, 3: the link looks, 4: the build stages, 5: the function parts, 6: the work block, 7: ram wake ownership, 8: radar wake ownership, LUA-FREE S36; 9: the foot-plant rolls plantHip/kneeAng, 03-051; 10: the transform pose fields in the unit record, MOV-009; 11: each door's own open time, anim-open-clips)
 // the fewest bytes one saved unit takes (its id and a record with every list empty is far more): a bound for Reader::Fits
 constexpr size_t MIN_UNIT_BYTES = 4 + 100 + 2 * 4;   // DESIGN: an I32 id, a lower bound of the record, and the two plant lists' counts
 

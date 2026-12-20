@@ -46,6 +46,20 @@ KT1_CASE("ANM-FUNC-01", "a door that opens once opens over 0.5 s after completio
 	KT1_CHECK_EQ(c[0].dest, 1.0f);   // max(1, h * 0.3)
 }
 
+KT1_CASE("ANM-FUNC-OPEN-S", "anim-open-clips: a door with its own open time opens over it, its move keeping up") {
+	FuncSpec d; d.open = FN_OPEN_ONCE; d.h = 100; d.openS = 2.0f;   // travel 30
+	FuncState s;
+	FuncIn in; in.dt = 0.5f; in.built = true;
+	std::vector<FuncCall> c;
+	Function::Tick(s, d, in, c);
+	KT1_CHECK_EQ(s.doorOpen, 0.25f);
+	KT1_CHECK_EQ(c[0].speed, 15.0f);   // 30 over 2 s, above the default 8
+	for (int k = 0; k < 3; ++k) { c.clear(); Function::Tick(s, d, in, c); }
+	KT1_CHECK_EQ(s.doorOpen, 1.0f);
+	KT1_CHECK_EQ(Function::OpenSeconds(FuncSpec{}), 0.5f);
+	KT1_CHECK_EQ(Function::DoorSpeed(1.0f, 0.5f), 8.0f);
+}
+
 KT1_CASE("ANM-FUNC-02", "a function door opens while working, a param or a recent aim; it closes after") {
 	FuncSpec d; d.open = FN_OPEN_FUNCTION;
 	FuncState s;
@@ -81,7 +95,7 @@ KT1_CASE("ANM-FUNC-03", "activation, deploy, lights, cargo door, carried pose an
 KT1_CASE("ANM-FUNC-04", "function parts in the saved part read back the same; version 4 has none") {
 	Saved a;
 	FuncSaved m;
-	m.pieces[FP_DOOR] = 3; m.d.open = FN_OPEN_ONCE; m.d.lights = true; m.d.h = 7.5f; m.s.doorOpen = 0.25f; m.s.lights = true; m.s.gearDown = 1;
+	m.pieces[FP_DOOR] = 3; m.d.open = FN_OPEN_ONCE; m.d.lights = true; m.d.h = 7.5f; m.d.openS = 1.6f; m.s.doorOpen = 0.25f; m.s.lights = true; m.s.gearDown = 1;
 	a.funcIds = {12};
 	a.funcs = {m};
 	KT1::Core::Registry::Writer w;
@@ -90,6 +104,7 @@ KT1_CASE("ANM-FUNC-04", "function parts in the saved part read back the same; ve
 	Saved b;
 	KT1_CHECK(Load(b, rd, 100, SAVE_VERSION) && rd.AtEnd());
 	KT1_CHECK(b.funcIds == a.funcIds && b.funcs[0].pieces[FP_DOOR] == 3 && b.funcs[0].d.open == FN_OPEN_ONCE && b.funcs[0].d.lights);
+	KT1_CHECK(b.funcs[0].d.openS == 1.6f);
 	KT1_CHECK(b.funcs[0].d.h == 7.5f && b.funcs[0].s.doorOpen == 0.25f && b.funcs[0].s.lights && b.funcs[0].s.gearDown == 1);
 	KT1::Core::Registry::Writer w2;
 	Save(b, w2);

@@ -1323,6 +1323,7 @@ private:
 		d.actv = Flag(L, 3, "actv"); d.depl = Flag(L, 3, "depl"); d.lights = Flag(L, 3, "lights"); d.dock = Flag(L, 3, "dock");
 		d.wcyc = Flag(L, 3, "wcyc"); d.carrier = Flag(L, 3, "carrier"); d.cpose = Flag(L, 3, "cpose"); d.gear = Flag(L, 3, "gear");
 		d.h = Num(L, 3, "h", 0);
+		d.openS = std::max(0.0f, static_cast<float>(Num(L, 3, "open_s", 0)));
 		if (!readLuaOperating && (d.actv || d.lights) && !Economy::Active()) return 0;
 		M.owner = u;
 		r->funcs[id] = M;

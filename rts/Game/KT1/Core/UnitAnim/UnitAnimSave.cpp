@@ -344,6 +344,7 @@ void Save(const Saved& s, Writer& w) {
 	}
 	for (const RamSaved& ram : s.rams) w.Bool(ram.orderedWake);
 	for (const RadarSaved& radar : s.radars) w.Bool(radar.scriptWake);
+	for (const FuncSaved& func : s.funcs) w.F32(func.d.openS);
 }
 
 bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
@@ -386,6 +387,9 @@ bool Load(Saved& s, Reader& r, int32_t idLimit, uint32_t version) {
 	}
 	if (version >= 8) {   // DESIGN: earlier native radars have no Lua wake driver
 		for (RadarSaved& radar : got.radars) radar.scriptWake = r.Bool();
+	}
+	if (version >= 11) {   // DESIGN: earlier doors open over the shared default
+		for (FuncSaved& func : got.funcs) func.d.openS = r.F32();
 	}
 	if (!r.Ok()) return false;
 	s = std::move(got);
