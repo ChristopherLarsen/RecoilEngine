@@ -29,6 +29,7 @@ struct BlastZone {
 	float damage = 0;
 	float radius = 0;              // elmos
 	int32_t damageType = NONE;     // ArmourTable::TypeIndex
+	bool friendly = true;          // DS-000259: false (DamageFriendly=false): the dying unit's own team and its allies take nothing
 };
 
 // per unit def

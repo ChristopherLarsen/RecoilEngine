@@ -78,13 +78,14 @@ bool InFlight(const BlastContext& cx, int32_t u, BlastWorld& world) {
 	return p[1] - std::max(world.GroundHeight(p[0], p[2]), 0.0f) > cx.params.inFlightHeight;
 }
 
-void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, const BlastZone& z, const float (&pos)[3], float spent, BlastWorld& world) {
+void Zone(BlastRecord& entry, const BlastContext& cx, int32_t u, int32_t team, const BlastZone& z, const float (&pos)[3], float spent, BlastWorld& world) {
 	const int32_t shelter = world.ShieldBlast(pos, z.radius, std::max(0.0f, z.damage - spent), z.damageType, u);
 	const int32_t armourType = z.damageType == NO_TYPE ? cx.armour.TypeIndex("") : z.damageType;
 	std::vector<int32_t> list;
 	world.UnitsInCylinder(pos[0], pos[2], z.radius + cx.params.queryPad, list);   // the engine's order, as the Lua's
 	for (int32_t v : list) {
 		if (v == u || world.DeadUnit(v) || world.Transported(v)) continue;
+		if (!z.friendly && world.Allied(team, world.UnitTeam(v))) continue;           // DS-000259: DamageFriendly=false
 		float vp[3];
 		if (!world.Position(v, vp)) continue;                                       // gone in this frame
 		const float dx = vp[0] - pos[0], dy = vp[1] - pos[1], dz = vp[2] - pos[2];
@@ -109,8 +110,8 @@ void Blast(BlastState& s, const BlastContext& cx, int32_t u, int32_t def, int32_
 	for (int i = 0; i < AXES; ++i) entry.pos[i] = pos[i];
 	entry.radius = e->hasAlso ? std::max(e->zone.radius, e->also.radius) : e->zone.radius;
 	entry.damage = std::max(0.0f, e->zone.damage - spent) + (e->hasAlso ? std::max(0.0f, e->also.damage - spent) : 0.0f);
-	Zone(entry, cx, u, e->zone, pos, spent, world);
-	if (e->hasAlso) Zone(entry, cx, u, e->also, pos, spent, world);                        // REQ SPC-014 v4 R6: the second zone adds
+	Zone(entry, cx, u, team, e->zone, pos, spent, world);
+	if (e->hasAlso) Zone(entry, cx, u, team, e->also, pos, spent, world);                        // REQ SPC-014 v4 R6: the second zone adds
 	if (kind != BlastKind::Death && kind != BlastKind::FallImpact) world.LogBlast(entry);   // giant units only
 	if (s.keepLog) s.log.push_back(entry);
 	s.lastBlast = std::move(entry);
@@ -273,7 +274,7 @@ BlastDef MakeBlastDef(const BlastDefSource& src, const DamageConfig& c, const Ar
 				d.present = true;
 				d.kind = k;
 				d.crash = k == BlastKind::Crash;
-				d.zone = {b.damage, b.radius_mu * mu, TypeOf(b.damage_type, armour)};
+				d.zone = {b.damage, b.radius_mu * mu, TypeOf(b.damage_type, armour), b.friendly};
 			}
 			break;
 		}

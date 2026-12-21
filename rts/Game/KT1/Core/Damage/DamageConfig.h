@@ -44,11 +44,13 @@ struct BlastByCode {
 	float damage = 0;                      // DESIGN: unset; the data file gives the pack's death_blast
 	float radius_mu = 0;                   // DESIGN: unset; map units
 	std::string damage_type;               // empty: the default type
+	bool friendly = true;                  // DS-000259: false is the original's DamageFriendly=false: own and allied units take nothing
 	template<class S> void Describe(S& s) {
 		s.Field("code", code);
 		s.Field("damage", damage);
 		s.Field("radius_mu", radius_mu);
 		s.Field("damage_type", damage_type);
+		s.Field("friendly", friendly);
 	}
 };
 

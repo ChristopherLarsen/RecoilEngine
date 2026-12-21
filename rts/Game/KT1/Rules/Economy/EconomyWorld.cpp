@@ -101,6 +101,12 @@ CE::Amounts EngineWorld::Stored(int32_t team) const {
 	return {t->res.metal, t->res.energy};
 }
 
+// DS-000264: what a capacity loss cut off since the last settle
+CE::Amounts EngineWorld::Lost(int32_t team) const {
+	const ::CTeam* t = teamHandler.Team(team);
+	return {t->resCut.metal, t->resCut.energy};
+}
+
 CE::Amounts EngineWorld::Storage(int32_t team) const {
 	const ::CTeam* t = teamHandler.Team(team);
 	return {t->resStorage.metal, t->resStorage.energy};
@@ -123,6 +129,7 @@ void System::WriteStores() {
 	for (int32_t team = 0; team < step.Teams(); ++team) {
 		::CTeam* t = teamHandler.Team(team);
 		AddStats(*t, step.ArmyOf(team));
+		t->resCut = {};   // DS-000264: offered by this settle, or lost
 		if (!step.ArmyOf(team).active) continue;
 		const CE::Amounts store = step.Store(team);
 		t->res.metal = std::min(t->resStorage.metal, store.m);     // KT1 lint: allow direct-write a live system only (Close)
@@ -168,8 +175,10 @@ void System::SetBase(int team, CE::Amounts storage) {
 	}
 	::CTeam* t = teamHandler.Team(team);
 	t->resStorage.metal = std::max(0.0f, storage.m + sum.m);       // KT1 lint: allow direct-write MayWrite is asked above
+	t->resCut.metal += std::max(0.0f, t->res.metal - t->resStorage.metal);   // DS-000264: offered to allies at the next settle
 	t->res.metal = std::min(t->res.metal, t->resStorage.metal);    // KT1 lint: allow direct-write MayWrite is asked above
 	t->resStorage.energy = std::max(0.0f, storage.e + sum.e);      // KT1 lint: allow direct-write MayWrite is asked above
+	t->resCut.energy += std::max(0.0f, t->res.energy - t->resStorage.energy);
 	t->res.energy = std::min(t->res.energy, t->resStorage.energy); // KT1 lint: allow direct-write MayWrite is asked above
 }
 

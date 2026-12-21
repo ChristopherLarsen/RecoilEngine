@@ -1716,7 +1716,11 @@ bool CUnit::ChangeTeam(int newteam, ChangeType type)
 	if (!beingBuilt) {
 		teamHandler.Team(oldteam)->resStorage -= storage;
 		teamHandler.Team(newteam)->resStorage += storage;
-		if (!storage.empty() && KT1::Economy::Active()) teamHandler.Team(oldteam)->res.cap_at(teamHandler.Team(oldteam)->resStorage); // KT1 hook: REQ ECO-001 R6
+		if (!storage.empty() && KT1::Economy::Active()) {   // KT1 hook: REQ ECO-001 R6
+			CTeam* o = teamHandler.Team(oldteam);
+			for (int i = 0; i < SResourcePack::MAX_RESOURCES; ++i) o->resCut[i] += std::max(0.0f, o->res[i] - o->resStorage[i]);   // DS-000264
+			o->res.cap_at(o->resStorage);
+		}
 	}
 
 
@@ -2344,8 +2348,11 @@ void CUnit::SetStorage(const SResourcePack& newStorage)
 	// amount is cut to the new maximum at once, not at the next team slow update. Only a falling maximum cuts: a unit that
 	// adds no storage (the constructor) leaves the start stores as they are.
 	for (int i = 0; i < SResourcePack::MAX_RESOURCES; ++i) {
-		if (storage[i] < old[i])
+		if (storage[i] < old[i]) {
+			// DS-000264: the cut part is offered to allies by the next settle (as FAF's excess is) before it is lost
+			t->resCut[i] += std::max(0.0f, t->res[i] - t->resStorage[i]);
 			t->res[i] = std::min(t->res[i], t->resStorage[i]);
+		}
 	}
 }
 

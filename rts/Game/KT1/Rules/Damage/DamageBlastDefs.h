@@ -171,6 +171,7 @@ inline void LoadBlastConfig(const LuaTable& t, DamageConfig& c) {
 			b.damage = e.GetFloat("damage", b.damage);
 			b.radius_mu = e.GetFloat("radius_mu", b.radius_mu);
 			b.damage_type = e.GetString("damage_type", "");
+			b.friendly = e.GetBool("friendly", b.friendly);
 			c.blasts.push_back(b);
 		}
 	}

@@ -78,6 +78,7 @@ public:
 
 	SResourcePack res;
 	SResourcePack resStorage;
+	SResourcePack resCut;   //< KT1: stored amount cut off by a capacity loss since the last settle (DS-000264); not saved
 
 	SResourcePack resPull,    resPrevPull;
 	SResourcePack resIncome,  resPrevIncome;

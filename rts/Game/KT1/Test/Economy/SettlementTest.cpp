@@ -16,10 +16,12 @@ using namespace KT1::Core::Economy;
 bool Near(float a, float b, float slack = 0.001f) { return std::fabs(a - b) <= slack; }
 
 struct Rules: OverflowRules {
-	explicit Rules(const Settlement& s): opening(s), pass(static_cast<size_t>(s.Teams())), side(pass.size()) {}
+	explicit Rules(const Settlement& s): opening(s), pass(static_cast<size_t>(s.Teams())), side(pass.size()), cut(pass.size()) {}
 	const Settlement& opening;
 	std::vector<int> pass;
 	std::vector<int> side;
+	std::vector<Amounts> cut;   // stored amount a capacity loss cut off (DS-000264)
+	Amounts Lost(int32_t team) const override { return cut[static_cast<size_t>(team)]; }
 	Amounts Storage(int32_t team) const override { return opening.ArmyOf(team).max; }
 	bool Passes(int32_t team) const override { return pass[static_cast<size_t>(team)] != 0; }
 	bool Takes(int32_t from, int32_t to) const override { return side[static_cast<size_t>(from)] == side[static_cast<size_t>(to)]; }
@@ -430,4 +432,52 @@ KT1_CASE("ECO-POOL", "what a slowed consumer of both resources leaves goes to th
 	s.Share();
 	KT1_CHECK_EQ(s.Draw(0), 0.2f);
 	KT1_CHECK_EQ(s.Draw(1), 0.8f);
+}
+
+// PARITY:faf-re src/moho/sim/CEconomy.cpp:483-538: a fall in max storage leaves mStored alone; the amount above the new cap is
+// excess offered to allies with room before the own clamp.
+KT1_CASE("DS-000264", "a capacity loss offers the cut amount to allies with room; with the switch off or no room it is lost") {
+	struct Case { float cutAmount, income, allyStored; bool pass; float allyGets, own; };
+	const Case cases[] = {
+		{500, 0, 0, true, 500, 650},     // the finding's setup: full 1150, store lost, ally empty
+		{500, 100, 0, true, 600, 650},   // plus this settle's income
+		{500, 0, 450, true, 200, 650},   // the ally has 200 room: 300 lost
+		{500, 0, 0, false, 0, 650},      // overflow off: lost
+		{250, 0, 0, true, 250, 650},     // stored 900 before the loss
+		{0, 0, 0, true, 0, 650},         // no loss, nothing to share
+	};
+	for (const Case& c : cases) {
+		Settlement s;
+		s.Init(2, 1, 0);
+		s.Begin();
+		s.SetStore(0, {650, 0}, {650, 10});   // the engine already cut the store to the new cap
+		s.SetStore(1, {c.allyStored, 0}, {650, 10});
+		if (c.income > 0) s.AddIncome(0, MASS, c.income);
+		std::vector<Request> list;
+		s.AddRequests(list);
+		s.Share();
+		Rules rules(s);
+		rules.pass[0] = c.pass ? 1 : 0;
+		rules.cut[0] = {c.cutAmount, 0};
+		DrawAll(s, 0, rules);
+		KT1_CHECK(Near(s.ArmyOf(1).received.m, c.allyGets));
+		KT1_CHECK(Near(s.Store(1).m, c.allyStored + c.allyGets));
+		KT1_CHECK(Near(s.Store(0).m, c.own));
+	}
+	// not allied: the cut amount is lost
+	Settlement s;
+	s.Init(2, 1, 0);
+	s.Begin();
+	s.SetStore(0, {650, 0}, {650, 10});
+	s.SetStore(1, {0, 0}, {650, 10});
+	std::vector<Request> list;
+	s.AddRequests(list);
+	s.Share();
+	Rules rules(s);
+	rules.pass[0] = 1;
+	rules.side[1] = 1;
+	rules.cut[0] = {500, 0};
+	DrawAll(s, 0, rules);
+	KT1_CHECK(Near(s.ArmyOf(1).received.m, 0.0f));
+	KT1_CHECK(Near(s.Store(0).m, 650.0f));
 }

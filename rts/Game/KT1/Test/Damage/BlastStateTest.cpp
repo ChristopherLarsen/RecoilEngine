@@ -270,6 +270,24 @@ KT1_CASE("SPC-014-R6", "a giant structure's two zones go off at once and add; th
 	KT1_CHECK_EQ(static_cast<int>(f.world.logged.size()), 1);
 }
 
+KT1_CASE("DS-000259", "a blast with friendly off (DamageFriendly=false) spares the dying unit's team; the default blast hits every army") {
+	Fixture f(30);
+	f.config.blasts.push_back({"T2-LAND-SUICIDE-X", 100, 3, "", false});
+	BlastDefSource beetle; beetle.code = "T2-LAND-SUICIDE-X"; beetle.mobile = true;
+	f.blasts.units[TANK] = MakeBlastDef(beetle, f.config, f.armour);
+	KT1_CHECK(!f.blasts.units[TANK].zone.friendly);
+	f.Add(1, TANK, 0, 0); f.Add(2, TANK, 0, 10); f.Add(3, TANK, 1, 10);       // the beetle, an own unit, an enemy
+	BlastUnitDestroyed(f.state, f.Cx(), {1, TANK, 0, NONE, false, false}, 5, f.world);
+	KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
+	KT1_CHECK_EQ(f.world.adds[0].unit, 3);
+	KT1_CHECK_EQ(static_cast<int>(f.state.lastBlast.hits.size()), 1);
+	Fixture g(30);                                                               // the tank's own "40, 1.5" blast: every army
+	g.Add(1, TANK, 0, 0); g.Add(2, TANK, 0, 10); g.Add(3, TANK, 1, 10);
+	KT1_CHECK(g.blasts.units[TANK].zone.friendly);
+	BlastUnitDestroyed(g.state, g.Cx(), {1, TANK, 0, NONE, false, false}, 5, g.world);
+	KT1_CHECK_EQ(static_cast<int>(g.world.adds.size()), 2);
+}
+
 KT1_CASE("MOV-014-R1-R7", "an aircraft's killing hit in flight starts its fall: cargo, crash, credit, neutral; contact is its blast; water contact destroys it") {
 	Fixture f(30);
 	f.Add(1, PLANE, 0, 0, 50); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
