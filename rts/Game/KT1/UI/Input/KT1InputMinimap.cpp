@@ -143,7 +143,8 @@ private:
 		const auto units = M::Selection();
 		const auto at = units.empty() || !OnMap(x, y) ? std::nullopt : ToWorld(x, y);
 		if (!at) return false;
-		if (const int armed = U::ActiveId().value_or(0); armed > 0) {
+		const bool forced = Forced();      // DS-000219: neither the armed order nor the unit under the pointer
+		if (const int armed = forced ? 0 : U::ActiveId().value_or(0); armed > 0) {
 			const auto hit = PickUnit(*at);
 			if (hit && I::ArmedTakesUnit(armed, Input::SameAllyTeam(hit->second)))   // DS-000117: the unit, as the main view
 				Input::Give(L, units, armed, {static_cast<float>(hit->second)}, options);
@@ -155,7 +156,7 @@ private:
 		if (button != Input::RIGHT_BUTTON) return false;
 		const auto pick = PickUnit(*at);
 		const bool onlySelf = pick && units.size() == 1 && units.front() == pick->second;
-		const auto smart = pick ? I::MapSmartOrder(onlySelf, Input::DefaultCommandOn(pick->second)) : std::nullopt;   // DS-000177
+		const auto smart = pick && !forced ? I::MapSmartOrder(onlySelf, Input::DefaultCommandOn(pick->second)) : std::nullopt;   // DS-000177
 		if (smart) Input::Give(L, units, *smart, {static_cast<float>(pick->second)}, options);
 		else {                             // a move waits for the release: a drag is a formation move, a click a move
 			right = Right{x, y, *at, units, options};

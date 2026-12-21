@@ -73,6 +73,11 @@ float Income(const SimContext&, int team, CE::Resource resource) {
 	return system != nullptr ? system->Core().Income(team, resource, system->World()) : 0.0f;
 }
 
+CE::Amounts RequestedRate(const SimContext&, int team) {
+	System* system = Live();
+	return system != nullptr ? system->Core().SpendOf(team).requested : CE::Amounts{};
+}
+
 CE::Amounts RequestedDrawn(const SimContext&, int team) {
 	System* system = Live();
 	return system != nullptr ? system->Core().RequestedDrawn(team) : CE::Amounts{};

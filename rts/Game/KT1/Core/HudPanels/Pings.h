@@ -16,7 +16,8 @@
 namespace KT1::Core::HudPanels {
 
 // UI-GAP-027-L: a live observer has no army feed. A replay follows the viewed army.
-inline bool ReceivesPing(bool spectator, bool replay, bool own, bool fromAlly, bool toAlly, bool launch = false) {
+inline bool ReceivesPing(bool spectator, bool replay, bool own, bool fromAlly, bool toAlly, bool launch = false, bool fullView = false) {
+	if (spectator && fullView) return false;   // PARITY:DS-000214 no army is followed: the original clears the pings and markers
 	if (launch && replay) return false; // UI-184: the automatic target alert belongs to live play only.
 	return (!spectator || replay) && (own || (fromAlly && toAlly));
 }
@@ -55,6 +56,9 @@ inline float PingLife(std::string_view kind) {
 constexpr float SCORE_FLASH_S = 2.0f;
 inline bool ScoreFlash(std::string_view kind, bool own) { return !own && kind != "marker"; }
 inline bool ScoreFlashOn(float age) { return age >= 0.0f && age < SCORE_FLASH_S && std::fmod(age * 2.0f, 1.0f) < 0.5f; }
+
+// The army whose pings and markers a viewer has: none in a spectator's full view. A change flushes and renews them.
+inline int PingFocus(int team, bool spectator, bool fullView) { return spectator && fullView ? -1 : team; }
 
 // The grab radius is deliberately generous. Only click jitter counts as a deletion.
 inline bool MarkerClick(float dx, float dy) {

@@ -28,7 +28,7 @@ constexpr int32_t WATCH_F = 60;     // DESIGN (ord_rally.lua): frames after the 
 constexpr int32_t RECHECK_F = 5;    // DESIGN (ord_rally.lua): frames between looks
 constexpr int32_t REBUILD_F = 2;    // DESIGN (ord_rally.lua): frames after the unit leaves
 constexpr size_t EXIT_LOOK = 8;     // DESIGN (ord_rally.lua GroundExit): orders looked at
-constexpr size_t QUEUE_LOOK = 32;   // DESIGN (ord_rally.lua Rebuild): orders looked at
+constexpr size_t QUEUE_LOOK = 32;   // DESIGN (ord_rally.lua Rebuild): orders looked at in front of the inherited ones
 constexpr int32_t WAYPOINT = 39401; // DESIGN: the orders rule's waypoint step
 constexpr size_t POINT = 3;         // DESIGN: a point order's parameters
 
@@ -216,7 +216,7 @@ bool Rally::Rebuild(CUnit& u, RA::Leaving& p) {
 	if (it == state.rally.end() || it->second.empty()) return false;
 	std::vector<RA::QueueEntry> view;
 	const CCommandQueue& q = Doors::Queue(u);
-	if (q.size() > QUEUE_LOOK) return false;   // only the real tail can identify the inherited orders
+	if (q.size() > static_cast<size_t>(std::max(p.given, 0)) + QUEUE_LOOK) return false;   // only the real tail can identify the inherited orders
 	for (size_t i = 0; i < q.size(); ++i) {
 		const Command& c = q.at(i);
 		RA::QueueEntry e;

@@ -162,7 +162,10 @@ bool Relations::Load(Core::Registry::Reader& r, uint32_t version) {
 	state = {};
 	if (version == RL::MIN_SAVE_VERSION) state.WalkV4(a);
 	else a(state);
-	return a.Ok();
+	if (!a.Ok()) return false;
+	// PARITY:DS-000205 the original renews every marker after a load; the panel starts empty and takes these without a cue
+	for (const auto& [team, id] : state.AllMarkers()) MarkRenew(team, id);
+	return true;
 }
 
 bool Relations::Allied(int32_t a, int32_t b) {

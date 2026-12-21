@@ -26,8 +26,16 @@ constexpr bool LayerAllows(unsigned int targetCat, unsigned int onlyCat, bool wa
 
 // DS-000162 (PARITY:faf-re UnitWeapon::CanAttackTarget, a ground target needs the Land or Water layer): a weapon that takes
 // aircraft only cannot fire at a point on the ground
-constexpr bool GroundPointAllowed(unsigned int onlyCat, unsigned int air) {
-	return onlyCat == 0 || (onlyCat & ~air) != 0;
+// PARITY:DS-000198 (UnitWeapon::CanAttackTarget, CannotAttackGround): noGround, the weapon takes no point on the ground whatever
+// its categories are (an anti-air gun that also reaches landed aircraft)
+constexpr bool GroundPointAllowed(unsigned int onlyCat, unsigned int air, bool noGround) {
+	return !noGround && (onlyCat == 0 || (onlyCat & ~air) != 0);
+}
+
+// PARITY:DS-000198 (TargetRestrictOnlyAllow = AIR): such an anti-air gun takes aircraft only, in flight or landed. defCat: the
+// target's own categories, which a landed aircraft keeps. A weapon with no air target (a torpedo) is not meant
+constexpr bool AircraftOnlyAllows(unsigned int defCat, unsigned int onlyCat, unsigned int air, bool noGround) {
+	return !noGround || (onlyCat & air) == 0 || (defCat & air) != 0;
 }
 
 // whether a unit may take an Attack order on a ground point: a weapon the order uses can fire there. A unit with no such

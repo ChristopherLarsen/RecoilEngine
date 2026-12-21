@@ -19,6 +19,7 @@
 #include "Game/KT1/Rules/Pickup/PickupApi.h"
 #include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/Placement/PlacementApi.h"
+#include "Game/KT1/Rules/UnitCap/UnitCapApi.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
@@ -279,21 +280,32 @@ bool EngineWorld::CanStop(int def, const CA::Vec& p) {
 	return md->TestMoveSquare(query, pos, ZeroVector, true, true, false);
 }
 
+// PARITY:DS-000215: the KT1 economy's own rates; it does not fill the engine's income and expense counters
 CA::Store EngineWorld::Mass(int team) {
 	const CTeam* t = teamHandler.Team(team);
-	return {t->res.metal, t->resStorage.metal, t->resPrevIncome.metal, t->resPrevExpense.metal};
+	return {t->res.metal, t->resStorage.metal, Income(team, true), Economy::RequestedRate(Context(), team).m};
 }
 
 CA::Store EngineWorld::Energy(int team) {
 	const CTeam* t = teamHandler.Team(team);
-	return {t->res.energy, t->resStorage.energy, t->resPrevIncome.energy, t->resPrevExpense.energy};
+	return {t->res.energy, t->resStorage.energy, Income(team, false), Economy::RequestedRate(Context(), team).e};
 }
 
 float EngineWorld::Income(int team, bool mass) {
 	return Economy::Income(Context(), team, mass ? Core::Economy::MASS : Core::Economy::ENERGY);
 }
 
-int EngineWorld::UnitLimit(int team) { return teamHandler.Team(team)->GetMaxUnits(); }
+// PARITY:DS-000216: the match's cap for the army (lobby option, shares of the defeated); the engine's own limit is far higher
+int EngineWorld::UnitLimit(int team) {
+	float used = 0, limit = 0;
+	if (UnitCapApi::Use(team, used, limit)) return static_cast<int>(limit);
+	return teamHandler.Team(team)->GetMaxUnits();
+}
+float EngineWorld::UnitsUsed(int team) {
+	float used = 0, limit = 0;
+	if (UnitCapApi::Use(team, used, limit)) return used;
+	return static_cast<float>(unitHandler.GetUnitsByTeam(team).size());
+}
 int EngineWorld::AllyOf(int team) { return teamHandler.AllyTeam(team); }
 bool EngineWorld::Allied(int a, int b) {
 	return teamHandler.IsValidTeam(a) && teamHandler.IsValidTeam(b) && teamHandler.AlliedTeams(b, a);   // the callout's argument order

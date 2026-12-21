@@ -167,6 +167,7 @@ struct State {
 	Marker* Mark(int32_t team, int32_t id);
 	std::vector<int32_t> ClearMarkers(int32_t team);
 	std::vector<std::pair<int32_t, int32_t>> Renewals(int32_t a, int32_t b) const;   // PARITY: (team, id) to resend when a and b ally   // PARITY: a defeated army loses its markers; the ids removed
+	std::vector<std::pair<int32_t, int32_t>> AllMarkers() const;   // (team, id) of every marker, in order
 	std::string Clean(const std::string& name) const;
 };
 

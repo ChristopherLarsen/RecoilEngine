@@ -9,7 +9,7 @@
 // Saved game: Persist::Saved, version 1; an old save seeds shield from activated and leaves the other bits clear
 // ORDER: 4002, with the after-move range (IntelFacts 4000, IntelLos 4001, StillHide 4003).
 //
-// A unit's lane starts at its def's blueprint mask and, for a shield-capable def, bit 0 on, as the Lua scripts did. Reads
+// A unit's lane starts at its def's blueprint mask and Core StartBits: a shield on, a hiding scout's cloak off. Reads
 // of a missing lane answer the def's default; GameFrame makes the lane and prunes the dead ids.
 
 #include <algorithm>
@@ -25,6 +25,7 @@
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/KT1UnitData.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
@@ -54,10 +55,12 @@ public:
 	void Start() override {
 		const int n = unitDefHandler->NumUnitDefs();
 		defCaps.assign(n + 1, 0);
+		defStart.assign(n + 1, 0);
 		for (int d = 1; d <= n; ++d) {
 			const UnitDef* ud = unitDefHandler->GetUnitDefByID(d);
 			if (ud == nullptr) continue;
 			if (const std::string* kinds = DefParams::Find(*ud, "spc_toggles")) defCaps[d] = TC::MaskFromKinds(*kinds);
+			defStart[d] = TC::StartBits(defCaps[d], DefBool(ud, "stillhide", "on", false));
 		}
 		caps.clear();
 		bits.clear();
@@ -202,7 +205,7 @@ private:
 		return def >= 0 && def < static_cast<int>(defCaps.size()) ? defCaps[def] : 0;
 	}
 	uint32_t DefBits(int def) const {
-		return TC::Allowed(DefCaps(def), Cap::Shield) ? TC::Value(Cap::Shield) : 0;
+		return def >= 0 && def < static_cast<int>(defStart.size()) ? defStart[def] : 0;
 	}
 	uint32_t CapsOf(int32_t unit) const {
 		const auto it = caps.find(unit);
@@ -293,6 +296,7 @@ private:
 	}
 
 	std::vector<uint32_t> defCaps;              // by def id
+	std::vector<uint32_t> defStart;             // a new unit's script bits, by def id
 	std::map<int32_t, uint32_t> caps;           // runtime mask, ascending
 	std::map<int32_t, uint32_t> bits;           // script bits, ascending
 	std::map<int32_t, uint32_t> granted;        // caps an upgrade ever granted the unit (not in the def); publish only, not saved

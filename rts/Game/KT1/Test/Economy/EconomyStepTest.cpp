@@ -486,3 +486,23 @@ KT1_CASE("ECOS-ENERGY-RETURN-PARITY", "DS-000009: intel fields come back at FAF'
 	KT1_CHECK(!r.Reached(9999, 100100) && r.Reached(10000, 100100));     // large store: 10000, not 1000
 	KT1_CHECK(!r.Reached(9, 100) && r.Reached(10, 100));                 // no storage: 10 %
 }
+
+KT1_RATE_CASE("ECOS-REQUESTED-RATE", "DS-000215: the requested rate is what consumers and upkeep ask per second, whatever they are granted") {
+	const auto speed = At(testCase.StepsPerSecond());
+	EconomyStep e;
+	e.Init(100, 2, speed);
+	Game game;
+	game.team[7] = game.team[8] = 0;
+	game.stored[0] = {0, 0};                                   // nothing stored: requests are rationed
+	e.Units().Finished(7, Generator());
+	e.Units().AddUpkeep(7, {0, 5});
+	const Amounts ask = {2 / speed.settlesPerSecond, 40 / speed.settlesPerSecond};
+	const int settles = static_cast<int>(speed.settlesPerSecond) * 10;
+	for (int i = 0; i < settles; ++i) {
+		e.Request({0, ask, 8});
+		Settle(e, game, i * speed.stepsPerSettle);
+	}
+	KT1_CHECK(std::abs(e.SpendOf(0).requested.m - 2) < 0.01f);
+	KT1_CHECK(std::abs(e.SpendOf(0).requested.e - 45) < 0.1f);
+	KT1_CHECK(e.SpendOf(0).granted.e < 25);
+}

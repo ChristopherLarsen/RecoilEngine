@@ -56,6 +56,7 @@
 
 #include "Game/KT1/Core/Intel/IntelDetectState.h"
 #include "Game/KT1/Core/Intel/IntelContact.h"
+#include "Game/KT1/Core/StillHide/StillHide.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/Host/SimContext.h"
@@ -64,6 +65,7 @@
 #include "Game/KT1/Rules/Intel/IntelMemoryApi.h"
 #include "Game/KT1/Rules/Intel/Visibility.h"
 #include "Rendering/Units/SupComGhosts.h"   // KT1 lint: allow sim-draw-include clear a hidden structure from the drawer
+#include "Game/KT1/Rules/StillHide/StillHideApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Game/KT1/Rules/Intel/KT1IntelFactsLua.h"
 #include "Lua/LuaHandle.h"
@@ -238,8 +240,11 @@ private:
 		const float x = u->pos.x, z = u->pos.z;   // float sim maths (LUA-FREE-PLAN r7); SupComIntIndex widens them exactly
 		bool fieldsRead = false, vok = false, inJam = false, inCloak = false;
 		const bool sub = IsSub(u);
-		const bool stealth = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Stealth) ?
+		const bool switchedOn = Toggles::Active() && Toggles::Test(u->id, Core::Toggles::Cap::Stealth) ?
 			Toggles::Working(u->id, Core::Toggles::Cap::Stealth) : u->activated;
+		// PARITY:DS-000212 the hiding scout's own stealth comes and goes with its cloak
+		const bool stealth = !(df.radarStealth || df.sonarStealth) ? switchedOn
+			: Core::StillHide::FollowsHiding(StillHideApi::Hides(d), StillHideApi::Hidden(u->id), switchedOn);
 		// 11-115: stealth an installed upgrade granted (the def has none of its own): on while its toggle is on
 		const bool grantStealth = Toggles::Active() && !Toggles::Test(u->id, Core::Toggles::Cap::Stealth)
 			&& Toggles::Allowed(u->id, Core::Toggles::Cap::Stealth) && Toggles::Working(u->id, Core::Toggles::Cap::Stealth);

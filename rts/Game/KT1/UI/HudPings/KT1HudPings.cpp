@@ -40,7 +40,7 @@ S::Rgba Colour(const std::string& kind, float alpha) {   // PARITY: C::PingColou
 }
 bool Allied(int team, bool launch = false) { // UI-GAP-027-L: an observer sees no army's pings or markers
 	const int me = M::MyTeam();
-	return C::ReceivesPing(M::Spectating(), M::Replay(), team == me, M::Allied(me, team), M::Allied(team, me), launch);
+	return C::ReceivesPing(M::Spectating(), M::Replay(), team == me, M::Allied(me, team), M::Allied(team, me), launch, M::FullView());
 }
 bool CanSend() {
 	if (M::Replay() || M::Spectating()) return false;
@@ -140,8 +140,8 @@ private:
 			pingButton.Cancel();
 		}
 		// A replay changes its focus locally, without a new synced marker event.
-		if (M::Replay() && replayFocus != M::MyTeam()) {
-			replayFocus = M::MyTeam();
+		if (const int focus = C::PingFocus(M::MyTeam(), M::Spectating(), M::FullView()); M::Replay() && replayFocus != focus) {
+			replayFocus = focus;
 			markers.clear();
 			for (const auto& [team, list] : replayMarkers)
 				if (Allied(team)) markers[team] = list;

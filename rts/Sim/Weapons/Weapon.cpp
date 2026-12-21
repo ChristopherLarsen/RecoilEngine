@@ -1207,6 +1207,9 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 				return false;
 			if ((trg.unit->category & onlyTargetCategory) == 0)
 				return false;
+			// KT1 hook: DS-000198, an anti-air weapon that reaches landed aircraft takes no other unit on the ground
+			if (weaponDef->kt1NoGroundTarget && !KT1::Core::SubDive::AircraftOnlyAllows(trg.unit->unitDef->category, onlyTargetCategory, CCategoryHandler::Instance()->GetCategory("air"), true))
+				return false;
 			if (trg.unit->isDead && !modInfo.fireAtKilled)
 				return false;
 			if (trg.unit->IsCrashing() && !modInfo.fireAtCrashing)
@@ -1233,7 +1236,7 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 			if (!weaponDef->canAttackGround)
 				return false;
 			// KT1 hook: DS-000162, an anti-air weapon has no ground target
-			if (!KT1::Core::SubDive::GroundPointAllowed(onlyTargetCategory, CCategoryHandler::Instance()->GetCategory("air")))
+			if (!KT1::Core::SubDive::GroundPointAllowed(onlyTargetCategory, CCategoryHandler::Instance()->GetCategory("air"), weaponDef->kt1NoGroundTarget))
 				return false;
 		} break;
 		case Target_Intercept: {

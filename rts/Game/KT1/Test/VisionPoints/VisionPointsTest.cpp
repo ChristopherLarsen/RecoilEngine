@@ -38,6 +38,18 @@ KT1_CASE("VPT-SHORT", "even a positive subframe lifetime grants one coverage ste
 	KT1_CHECK(s.Expire(101) == std::vector<int32_t>{7});
 }
 
+KT1_CASE("VPT-DS206-LOAD-MARKERS", "DS-000206: after a load every point's marker is there to be hidden again, not the ended ones") {
+	State a;
+	a.Add(9, 0, 0.0f, 30); a.Add(5, 0, 2.0f, 30); a.Add(7, 0, 1.0f, 30);
+	KT1_CHECK((a.Expire(30) == std::vector<int32_t>{7}));
+	KT1::Core::Registry::Writer w; a.Save(w);
+	const std::string bytes = w.Bytes();
+	State b;
+	KT1::Core::Registry::Reader r(bytes);
+	KT1_CHECK(b.Markers().empty() && b.Load(r));
+	KT1_CHECK((b.Markers() == std::vector<int32_t>{5, 9}));
+}
+
 KT1_CASE("VPT-SAVE", "the saved points come back and write the same bytes; a cut chunk is refused") {
 	State a;
 	a.Add(5, 0, 2.0f, 30); a.Add(9, 0, 0.0f, 30);

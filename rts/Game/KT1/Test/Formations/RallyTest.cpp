@@ -38,15 +38,23 @@ AllowFacts FactoryAt(Kind k, int32_t params, Num px, Num pz) {
 
 } // namespace
 
-KT1_CASE("RALLY-CORE-LIST", "ord_rally.lua Set: without Shift replaces, with Shift adds, at most 16 kept; Clear empties") {
+KT1_CASE("RALLY-CORE-LIST", "ord_rally.lua Set: without Shift replaces, with Shift adds; Clear empties") {
 	RallyList l;
 	for (int i = 0; i < 20; ++i) l.Set(Point(Kind::Move, static_cast<Num>(i), 0), true);
-	KT1_CHECK_EQ(l.Orders().size(), size_t(16));
-	KT1_CHECK(l.Orders()[15].x == 15);   // later ones dropped
+	KT1_CHECK_EQ(l.Orders().size(), size_t(20));
+	KT1_CHECK(l.Orders()[19].x == 19);
 	l.Set(Point(Kind::Patrol, 7, 8), false);
 	KT1_CHECK(l.Orders().size() == 1 && l.Orders()[0].kind == Kind::Patrol);
 	l.Clear();
 	KT1_CHECK(l.Orders().empty());
+}
+
+KT1_CASE("RALLY-CORE-LONG", "DS-000201: a factory's rally takes orders while it holds 500 or fewer, as the original's queue") {
+	RallyList l;
+	for (int i = 0; i < 510; ++i) l.Set(Point(Kind::Move, static_cast<Num>(i), 0), true);
+	KT1_CHECK_EQ(l.Orders().size(), size_t(501));
+	KT1_CHECK_EQ(RallyList::MaxOrders(), 501);
+	KT1_CHECK(l.Orders()[16].x == 16 && l.Orders()[500].x == 500);
 }
 
 KT1_CASE("RALLY-EDIT-MOVE-DELETE", "audit-waypoint-editing W2, W3: a rally node moves in place (point orders only) or is removed; the rest keep their order") {

@@ -134,6 +134,12 @@ KT1_CASE("HUD-PANELS-PING-ROUTING", "18-088/091/092: only allied pings, a timed 
 	KT1_CHECK(ScoreFlash("alert", false) && !ScoreFlash("alert", true) && !ScoreFlash("marker", false));
 	KT1_CHECK(ScoreFlashOn(0.0f) && !ScoreFlashOn(0.25f) && ScoreFlashOn(0.5f) && !ScoreFlashOn(SCORE_FLASH_S) && !ScoreFlashOn(-1.0f));
 }
+KT1_CASE("HUD-PANELS-PING-FULLVIEW", "DS-000214: a replay's full view follows no army and shows no pings or markers") {
+	KT1_CHECK(!ReceivesPing(true, true, true, true, true, false, true) && !ReceivesPing(true, true, false, true, true, false, true));
+	KT1_CHECK(ReceivesPing(true, true, true, false, false, false, false));
+	KT1_CHECK(ReceivesPing(false, false, true, false, false, false, true));   // a player's own, whatever the view
+	KT1_CHECK(PingFocus(2, true, true) == -1 && PingFocus(2, true, false) == 2 && PingFocus(2, false, true) == 2);
+}
 KT1_CASE("HUD-PANELS-PINGS", "one ping a place, at most 24, the oldest first out; the arrow at the edge, turned behind the camera") {
 	std::vector<EdgePing> list;
 	for (int i = 0; i < 100; ++i) AddEdgePing(list, {500, 0, 500, i * 0.05f, {}});

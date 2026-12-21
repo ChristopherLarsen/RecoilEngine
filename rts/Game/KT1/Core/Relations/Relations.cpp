@@ -115,6 +115,13 @@ std::vector<std::pair<int32_t, int32_t>> State::Renewals(int32_t a, int32_t b) c
 	return out;
 }
 
+std::vector<std::pair<int32_t, int32_t>> State::AllMarkers() const {
+	std::vector<std::pair<int32_t, int32_t>> out;
+	for (const auto& [team, marks] : markers)
+		for (const auto& [id, m] : marks) out.emplace_back(team, id);
+	return out;
+}
+
 std::string State::Clean(const std::string& name) const { return CleanName(name, values.nameMax, true); }
 
 std::string CleanName(const std::string& name, int limit, bool marker) {

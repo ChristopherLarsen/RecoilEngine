@@ -113,6 +113,15 @@ public:
 		for (const int32_t t : Group(w, team)) count[t] = w.recount(t);   // near the cap: count exactly
 		return over();
 	}
+	// What an army has used of its cap, by cap cost, and that cap; false when it has none (PARITY:DS-000216).
+	bool Use(const World& w, int32_t team, N& used, N& limit) const {
+		if (!enforced || team == gaia) return false;
+		const N c = CapOf(w, team);
+		if (std::isinf(c)) return false;
+		used = Count(w, team);
+		limit = c;
+		return true;
+	}
 	void SetCap(const World& w, int32_t team, N n) { cap[Leader(w, team)] = n; }
 
 	// Initialize: caps of every non-gaia team, and the units already in the world.

@@ -33,6 +33,7 @@ void Gain(const SimContext& context, int team, Core::Economy::Amounts amount);  
 
 Core::Economy::Amounts Stored(const SimContext& context, int team);
 float Income(const SimContext& context, int team, Core::Economy::Resource resource);   // per second, as booked
+Core::Economy::Amounts RequestedRate(const SimContext& context, int team);    // per second, averaged: requests and upkeep as asked, before rationing
 Core::Economy::Amounts RequestedDrawn(const SimContext& context, int team);   // the last settle: what requests drew
 Core::Economy::Amounts OverflowGiven(const SimContext& context, int team);    // the last settle's surplus to allies
 bool StoreDepleted(const SimContext& context, int team);          // the army's energy store ran empty and is not yet back at the return level

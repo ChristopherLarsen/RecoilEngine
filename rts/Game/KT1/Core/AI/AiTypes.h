@@ -8,6 +8,7 @@
 #ifndef KT1_CORE_AI_TYPES_H
 #define KT1_CORE_AI_TYPES_H
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <map>
@@ -180,7 +181,22 @@ struct Vec { float x = 0, y = 0, z = 0; };
 struct Salvage { int orderId = NONE; float x = 0, z = 0, mass = 0, energy = 0; };
 struct Order { int id = 0; bool hasParam = false; float param = 0; int tag = 0; };
 struct MemoryRecord { int unit = NONE; float x = 0, z = 0; int def = NONE; bool dead = false; };
-struct Store { float now = 0, size = 0, income = 0, expense = 0; };
+// PARITY:DS-000216 (UnitCapCheckLess): the army's cap cost against its own cap
+inline bool NearCap(float used, float limit, float margin) { return used >= limit - margin; }
+
+// income and expense per second; expense is what was asked for, before any rationing (DS-000215)
+struct Store {
+	float now = 0, size = 0, income = 0, expense = 0;
+
+	// PARITY:DS-000215 (the platoon manager's economy trend, income over requested): a well-filled store counts as the most
+	float Efficiency(float stocked) const {
+		constexpr float MOST = 2.0f;          // DESIGN: the Lua's
+		constexpr float NO_EXPENSE = 0.01f;   // DESIGN: the Lua's
+		if (size > 0 && now >= stocked * size) return MOST;
+		if (expense > NO_EXPENSE) return std::min(MOST, income / expense);
+		return MOST;
+	}
+};
 enum class Sight : uint8_t { NoTable, Other, Seen };            // GG.Int.state[ally]: none, not "seen", "seen"
 
 // the engine as the rules see it: each call is the Lua callout it replaces
@@ -222,6 +238,8 @@ public:
 	virtual Store Energy(int team) = 0;
 	virtual float Income(int team, bool mass) = 0;
 	virtual int UnitLimit(int team) = 0;
+	// what the army has used of that limit; the game counts cap cost, not units (DS-000216)
+	virtual float UnitsUsed(int team) { return static_cast<float>(TeamUnits(team).size()); }
 	virtual int AllyOf(int team) = 0;
 	virtual bool Allied(int a, int b) = 0;                      // as Spring.AreTeamsAllied(a, b)
 	virtual std::vector<int> Teams() = 0;

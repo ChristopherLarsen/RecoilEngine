@@ -473,8 +473,8 @@ private:
 		if (mode != "factories" && mode != "add") {
 			if (recallTaps.Tap(g, HudKit::Now(), ProfileNumber("grouptapdecay", DOUBLE_TAP_MS)))
 				JumpTo(pick, ProfileString("grouptap"));
-			previous = M::Selection();
 		}
+		if (S::KeepsPrevious(mode)) previous = M::Selection();
 		U::Select(L, pick, mode == "add");
 		if (quiet) Call("WG.soundNative.QuietSelection");
 	}

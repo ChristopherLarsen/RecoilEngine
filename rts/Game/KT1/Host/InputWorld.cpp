@@ -55,7 +55,7 @@ float SplashRadius(int def) {
 	const unsigned air = CCategoryHandler::Instance()->GetCategory("air");
 	for (const auto& w: d->weapons)
 		if (w.def != nullptr && !w.def->isShield && !w.def->manualfire && w.def->canAttackGround
-			&& Core::SubDive::GroundPointAllowed(w.onlyTargetCat, air))
+			&& Core::SubDive::GroundPointAllowed(w.onlyTargetCat, air, w.def->kt1NoGroundTarget))
 			most = std::max(most, w.def->damages.damageAreaOfEffect);
 	return most;
 }

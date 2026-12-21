@@ -175,8 +175,7 @@ Brain::Eco Brain::Economy(Team& t) {
 	Eco st;
 	st.mass = stalled[0];
 	st.energy = stalled[1];
-	const int cap = world.UnitLimit(t.team);
-	st.capped = static_cast<float>(world.TeamUnits(t.team).size()) >= static_cast<float>(cap) - A.cap_margin;
+	st.capped = NearCap(world.UnitsUsed(t.team), static_cast<float>(world.UnitLimit(t.team)), A.cap_margin);
 	const std::string key = std::string(st.mass ? "m" : "") + (st.energy ? "e" : "") + (st.capped ? "c" : "");
 	if (t.hasEcoKey && key == t.ecoKey) return st;
 	if ((st.mass || st.energy) && t.ecoKey.find_first_of("me") == std::string::npos) {

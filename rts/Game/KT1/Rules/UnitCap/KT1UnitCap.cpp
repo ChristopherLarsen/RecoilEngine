@@ -388,6 +388,7 @@ public:
 	}
 	bool CanReplace(int from, int to, int team) { return cap.AllowReplacement(world, from, to, team); }
 	bool FitsTransferNow(int from, int to, const std::vector<int32_t>& defs) { return cap.FitsTransfer(world, from, to, defs); }
+	bool UseNow(int team, float& used, float& limit) const { return cap.Use(world, team, used, limit); }
 	bool AtCapNow(int team, int extra) { return cap.AtCap(world, team, extra); }
 	bool AllowNow(int def, int team) { return cap.AllowTransfer(world, def, team); }
 	void SetBypass(bool on) { cap.bypass = on; }
@@ -474,6 +475,11 @@ bool AtCap(int team, int extra) {
 void Bypass(bool on) {
 	if (UnitCap* r = UnitCap::Live()) r->SetBypass(on);
 }
+bool Use(int team, float& used, float& limit) {
+	const UnitCap* r = UnitCap::Live();
+	return r != nullptr && r->UseNow(team, used, limit);
+}
+
 } // namespace UnitCapApi
 
 KT1_REGISTER_SYSTEM(UnitCap, 3300, UnitCap)

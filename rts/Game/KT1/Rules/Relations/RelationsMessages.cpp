@@ -120,10 +120,8 @@ void Relations::Watch() {
 	std::string now;
 	for (int a = 0; a < teamHandler.ActiveTeams(); ++a)
 		for (int b = 0; b < teamHandler.ActiveTeams(); ++b) now += teamHandler.AlliedTeams(a, b) ? '1' : '0';
-	if (!state.signature.empty() && now != state.signature) {
-		for (const auto& [team, marks] : state.markers)
-			for (const auto& [id, m] : marks) MarkRenew(team, id);
-	}
+	if (!state.signature.empty() && now != state.signature)
+		for (const auto& [team, id] : state.AllMarkers()) MarkRenew(team, id);
 	state.signature = now;
 }
 

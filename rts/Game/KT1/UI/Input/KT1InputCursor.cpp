@@ -95,6 +95,7 @@ protected:
 	void Taken() override {
 		size = 0;
 		mark.reset();
+		hold = {};
 		ReadShot();
 		ReadJump();
 	}
@@ -108,6 +109,8 @@ protected:
 		s.forced = ArgString(0);
 		const bool mode = !ArgNil(MODE);
 		s.ping = mode && ArgString(MODE) == "ping";
+		s.forceFight = s.forced.empty() && !mode && Forced();
+		HoldArmed(s.forceFight);
 		if (s.forced.empty() && !mode && HudKit::OverHud()) return;
 		const auto m = Input::Mouse();
 		s.middle = m.middle;
@@ -150,6 +153,13 @@ protected:
 	}
 
 private:
+	void HoldArmed(bool forced) {          // DS-000219: a click while Alt forces attack-move must not give the armed order
+		const auto act = hold.Step(forced, U::ActiveId());
+		if (act == I::ForcedHold::Act::Clear) Input::Disarm();
+		if (act != I::ForcedHold::Act::Restore) return;
+		for (const auto& b: U::ActiveButtons()) if (b.id == *hold.held && !b.disabled) return U::Arm(b.index);
+	}
+
 	struct Mark { int id = 0; bool box = false; };         // box: an icon or a radar blip
 
 	int Wanted() const { return I::CursorSize(HudKit::ViewSize().height, Scale()); }
@@ -488,7 +498,7 @@ private:
 			return d != nullptr && I::KindOf(*d, {Input::CanAssist(d->id)}).engineer;
 		};
 		if (!engineer(target)) return false;
-		const auto queue = Copyable(L, target);
+		const auto queue = I::Reissued(Copyable(L, target));
 		std::vector<int> units, others;
 		for (const int u : M::Selection()) if (u != target) (engineer(u) ? units : others).push_back(u);
 		if (queue.empty() || units.empty()) return false;
@@ -532,6 +542,7 @@ private:
 	std::optional<Mark> mark;
 	Under over;
 	unsigned hoverFrame = ~0u;
+	I::ForcedHold hold;
 	int size = 0;
 	bool hwOn = false, clipOn = false;   // what SyncDevice last applied
 };

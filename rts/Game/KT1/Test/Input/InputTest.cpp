@@ -148,6 +148,27 @@ KT1_CASE("CUR-HOVER-ORDERS", "an unarmed hover shows the cursor of the order a r
 	KT1_CHECK(PickCursor(s) == "Repair");
 }
 
+KT1_CASE("INPUT-DS219-FORCED-FIGHT", "DS-000219: with the option on, Alt is attack-move over units, wrecks and an armed order, which comes back after") {
+	KT1_CHECK(ForcedFight(true, true, false, true));
+	KT1_CHECK(!ForcedFight(false, true, false, true) && !ForcedFight(true, false, false, true));
+	KT1_CHECK(!ForcedFight(true, true, true, true) && !ForcedFight(true, true, false, false));
+	CursorFacts s;
+	s.forceFight = true;
+	s.active = 40;
+	s.valid = false;
+	s.wpHover = s.hover = s.hostile = s.queued = true;
+	KT1_CHECK(PickCursor(s) == "Fight");
+	s.forceFight = false;
+	KT1_CHECK(PickCursor(s) == "notallowed");
+	using Act = ForcedHold::Act;
+	ForcedHold h;
+	KT1_CHECK(h.Step(false, 40) == Act::None && h.Step(true, 40) == Act::Clear);
+	KT1_CHECK(h.Step(true, std::nullopt) == Act::None);
+	KT1_CHECK(h.Step(false, std::nullopt) == Act::Restore && h.held == 40);
+	KT1_CHECK(h.Step(false, std::nullopt) == Act::None);
+	KT1_CHECK(h.Step(true, std::nullopt) == Act::None && h.Step(false, std::nullopt) == Act::None);
+}
+
 KT1_CASE("INPUT-RECLAIM-ZOOM", "reclaim becomes unavailable at exactly 150 MU for armed and context orders") {
 	KT1_CHECK(!ReclaimTooFar(149.99f) && ReclaimTooFar(150.0f) && ReclaimTooFar(200.0f));
 	CursorFacts s;
@@ -428,6 +449,47 @@ KT1_CASE("INPUT-DISTRIBUTE", "11-110 each phase spreads across all units, in con
 	KT1_CHECK(shared[0].orders.size() == 4 && shared[1].orders.size() == 4);
 	KT1_CHECK(shared[0].orders[0].order.tag == 2 && shared[1].orders[0].order.tag == 1);
 	KT1_CHECK(CopyPlan(q, {}, true, false).empty());
+}
+
+KT1_CASE("INPUT-DISTRIBUTE-TURNS", "DS-000200: teleports, unloads and missile orders go one to a unit, in turn") {
+	for (const int cmd: {39260, 39510, 39511, 80}) {
+		const Queue two = {{cmd, 1, {1, 0, 1}}, {cmd, 2, {2, 0, 2}}};
+		const auto wide = CopyPlan(two, {1, 2, 3}, true, false);
+		KT1_CHECK(wide[0].orders.size() == 1 && wide[1].orders.size() == 1 && wide[2].orders.size() == 1);
+		KT1_CHECK(wide[0].orders[0].order.tag == 1 && wide[1].orders[0].order.tag == 2 && wide[2].orders[0].order.tag == 1);
+		const Queue three = {{cmd, 1, {1, 0, 1}}, {cmd, 2, {2, 0, 2}}, {cmd, 3, {3, 0, 3}}};
+		const auto few = CopyPlan(three, {1, 2}, true, false);
+		KT1_CHECK(few[0].orders.size() == 1 && few[1].orders.size() == 1);
+		KT1_CHECK(few[0].orders[0].order.tag == 1 && few[1].orders[0].order.tag == 2);
+	}
+}
+
+KT1_CASE("INPUT-COPY-REISSUED", "DS-000200: a pause, a dive, a dock and a load are not copied; self-destruct and the rest are") {
+	const auto kept = Reissued(Queue{{5, 1, {}}, {10, 2, {}}, {39403, 3, {}}, {39500, 4, {}}, {75, 5, {9}}, {76, 6, {9}}, {65, 7, {}}, {-3, 8, {}}});
+	KT1_CHECK(kept.size() == 3 && kept[0].tag == 2 && kept[1].tag == 7 && kept[2].tag == 8);
+}
+
+KT1_CASE("INPUT-DISTRIBUTE-LOAD", "DS-000200: the last run of load orders is boarded first, only the orders after it are spread") {
+	const auto load = LoadFirst({{76, 1, {4}}, {10, 2, {}}, {76, 3, {7}}, {76, 4, {8}}, {76, 5, {7}}, {10, 6, {}}, {80, 7, {}}});
+	KT1_CHECK(load && load->transports == (std::vector<int>{8, 7}));
+	KT1_CHECK(load && load->rest.size() == 2 && load->rest[0].tag == 6 && load->rest[1].tag == 7);
+	KT1_CHECK(!LoadFirst({{10, 1, {}}, {80, 2, {}}}));
+	KT1_CHECK(LoadFirst({{76, 1, {7}}})->rest.empty());
+}
+
+KT1_CASE("INPUT-RALLY-HOLDERS", "DS-000208: a rally edit reaches every factory and product with that order at that place, wherever it is in its list") {
+	const Point at{100, 0, 200};
+	const std::vector<std::pair<int, Queue>> lists = {
+		{1, {{10, 0, {50, 0, 50}}, {10, 0, {100, 0, 200}}}},           // the other factory of the selection
+		{2, {{10, 7, {101, 5, 199}}, {15, 8, {300, 0, 300}}}},         // a product, its first order done
+		{3, {{15, 9, {100, 0, 200}}}},                                 // another order at the place
+		{4, {{10, 3, {50, 0, 50}}, {10, 4, {400, 0, 200}}}},           // the same order kinds, another place
+		{5, {{25, 0, {12}}}}, {6, {}}};                                // a guard rally, no orders
+	const auto held = OrderHolders(lists, at, 10);
+	KT1_CHECK_EQ(held.size(), size_t(2));
+	KT1_CHECK(held[0].unit == 1 && held[0].index == 1);
+	KT1_CHECK(held[1].unit == 2 && held[1].index == 0);
+	KT1_CHECK(OrderHolders(lists, {0, 0, 0}, 10).empty());
 }
 
 KT1_CASE("INPUT-CAMERA", "limits follow the view and the map; keys and the turn stay in range") {

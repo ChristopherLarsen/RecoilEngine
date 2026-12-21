@@ -9,6 +9,7 @@
 
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Rules/Relations/RelationsApi.h"
+#include "Game/KT1/Rules/StillHide/StillHideApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 #include "Lua/LuaRulesParams.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -76,6 +77,7 @@ void AddStats(CTeam& team, const CE::Army& a) {
 bool EngineWorld::Active(int32_t unit) const {
 	const CUnit* u = unitHandler.GetUnit(unit);
 	if (u == nullptr) return true;
+	if (StillHideApi::Hides(u->unitDef->id)) return StillHideApi::Hidden(unit);   // PARITY:DS-000211 its upkeep runs only while it is hidden
 	if (!Toggles::Active()) return u->activated;
 	return CE::UpkeepActive(unit, u->activated, [](int32_t id, Core::Toggles::Cap cap) {
 		return Toggles::Test(id, cap) || Toggles::Allowed(id, cap);

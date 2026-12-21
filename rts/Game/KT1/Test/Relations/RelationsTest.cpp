@@ -219,6 +219,24 @@ KT1_CASE("RELATIONS-CIVILIAN", "15-012, 15-025: the start script's civilian key;
 	KT1_CHECK(CivilianNeutral("neutral") && !CivilianNeutral("hostile") && !CivilianNeutral(""));
 }
 
+KT1_CASE("RELATIONS-DS205-LOAD-MARKERS", "DS-000205: every army's markers are there to be shown again after a load") {
+	State s;
+	KT1_CHECK(s.AllMarkers().empty());
+	s.markers[2][1] = {5, 6, "b"};
+	s.markers[1][3] = {3, 4, "c"};
+	s.markers[1][2] = {1, 2, "a"};
+	Writer w;
+	WalkOut out(w);
+	out(s);
+	Reader rd(w.Bytes());
+	State t;
+	WalkIn in(rd);
+	in(t);
+	using R = std::vector<std::pair<int32_t, int32_t>>;
+	KT1_CHECK(in.Ok() && (t.AllMarkers() == R{{1, 2}, {1, 3}, {2, 1}}));
+	KT1_CHECK(t.Mark(2, 1) != nullptr && t.Mark(2, 1)->name == "b" && t.Mark(2, 1)->x == 5.0f);
+}
+
 KT1_CASE("RELATIONS-SAVE", "a save that reads back to the same bytes; a cut one is refused") {
 	State s;
 	s.offers[1] = {2};
