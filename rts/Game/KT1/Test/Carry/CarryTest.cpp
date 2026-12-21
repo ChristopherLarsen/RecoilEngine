@@ -290,6 +290,36 @@ KT1_CASE("CARRY-PAD-GLIDE", "airpad: level flight while the pad is far, then a g
 	KT1_CHECK(end.there && end.y == 36 && end.z == 100);
 }
 
+KT1_CASE("CARRY-DECK-LANDING", "DS-000158: an aircraft in reach flies down to the carrier's deck and is stored only there, at its turn") {
+	KT1_CHECK(!DeckStart(161, 160, false, false, 0, 0, 0));    // out of reach
+	KT1_CHECK(DeckStart(160, 160, false, false, 0, 0, 50));    // unpaced: at once
+	KT1_CHECK(!DeckStart(100, 160, true, true, 90, 20, 100));  // a dived carrier's deck is shut
+	KT1_CHECK(!DeckStart(100, 160, false, true, 79, 20, 100) && DeckStart(100, 160, false, true, 80, 20, 100));
+
+	float x = 160, y = 180;
+	int32_t f = 0;
+	for (; f < 1000; ++f) {
+		const ApproachPos at = GlideStep(x, y, 0, 0, 20, 0, 8);
+		const DeckStep turn = DeckTurn(true, false, at.there, f, 0);
+		if (turn == DeckStep::Store) break;
+		KT1_CHECK(turn == DeckStep::Descend);
+		x = at.x; y = at.y;
+	}
+	KT1_CHECK(f > 10 && f < 1000);                             // not at cruise height, not on the first frame
+	KT1_CHECK(std::fabs(x) <= 12 && std::fabs(y - 20) <= 12);  // within one glide step of the deck
+	KT1_CHECK(std::abs(f - GlideFrames(160, 160, 8)) <= 2);
+
+	KT1_CHECK(DeckTurn(true, false, true, 99, 100) == DeckStep::Descend);   // on the deck before its turn
+	KT1_CHECK(DeckTurn(false, false, true, 100, 100) == DeckStep::BreakOff);
+	KT1_CHECK(DeckTurn(true, true, false, 100, 100) == DeckStep::BreakOff);
+
+	State s;
+	s.QueueArrival(5, 20, true, true);
+	KT1_CHECK(s.Inbound(5, 20) && !s.Inbound(6, 20));
+	s.CancelArrival(20);
+	KT1_CHECK(!s.Inbound(5, 20));
+}
+
 KT1_CASE("CARRY-LOAD-STOPS-BUILD", "owner 2026-12-19: a builder picked up by a transport stops building and keeps no queued work") {
 	KT1_CHECK(StopsWorkOnLoad(true, true, false));    // building now
 	KT1_CHECK(StopsWorkOnLoad(true, false, true));    // a queued build would start from the air

@@ -52,6 +52,11 @@ int32_t State::Destination(int32_t aircraft) const {
 	return -1;
 }
 
+bool State::Inbound(int32_t carrier, int32_t aircraft) const {
+	const auto it = pending.find(carrier);
+	return it != pending.end() && std::find(it->second.begin(), it->second.end(), aircraft) != it->second.end();
+}
+
 // One approach per aircraft. Repeated fallbacks must not reset the landing timer.
 bool State::QueueArrival(int32_t platform, int32_t aircraft, bool carrier, bool dock) {
 	if (platform == aircraft || carrierOf.count(aircraft) || padOf.count(aircraft)) return false;
