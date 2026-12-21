@@ -26,3 +26,10 @@ KT1_CASE("PATHPROBE-CROSSING","lazy crossing window preserves strict distance an
 		}
 	}
 }
+
+KT1_CASE("MOVE-LANDED-AIR","DS-000151: a landed aircraft is ignored by ground movers; ground units still meet") {
+	using KT1::Core::Move::AircraftIgnoredByGround;
+	KT1_CHECK(AircraftIgnoredByGround(true, true));
+	KT1_CHECK(!AircraftIgnoredByGround(true, false));   // a ground unit in its place
+	KT1_CHECK(!AircraftIgnoredByGround(false, true));   // aircraft against aircraft: their own rules
+}

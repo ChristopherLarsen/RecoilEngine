@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/Move/FootprintStep.h" // DS-000153
 #include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/ShoreSlope.h" // DS-000027
+#include "Game/KT1/Core/Move/TrafficChecks.h" // DS-000151
 #include "SupComPathFast.h" // supcom
 
 #include "Map/Ground.h"
@@ -303,6 +304,12 @@ bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::Che
 		return true;
 	if (collider->moveDef != nullptr && IgnoresStructure(*collider->moveDef, collidee))
 		return true;
+	// KT1 hook: DS-000151, a landed aircraft neither blocks nor pushes a ground unit
+	if (collidee->moveDef == nullptr && !collidee->immobile) {
+		const CUnit* other = dynamic_cast<const CUnit*>(collidee);
+		if (other != nullptr && KT1::Core::Move::AircraftIgnoredByGround(collider->moveDef != nullptr, other->unitDef->IsAirUnit()))
+			return true;
+	}
 	if (!collidee->HasCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS))
 		return true;
 	// if obstacle is out of map bounds, it cannot block us
