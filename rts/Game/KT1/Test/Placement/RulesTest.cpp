@@ -357,7 +357,7 @@ KT1_CASE("BLD-SKIRT-OCCUPANCY", "a clearance rectangle can miss the hull but ove
 	KT1_CHECK(!Overlap(Site(128, 100, 4), skirt));
 }
 
-KT1_CASE("BLD-006-CLASH", "a site clashes by blocking over the other's skirt or skirt over its blocking; skirts may overlap") {
+KT1_CASE("BLD-006-CLASH", "a site clashes when its blocking or its skirt overlaps the other's skirt; touching edges may") {
 	const Rect block = Site(100, 100, 16), skirt = Site(100, 100, 24);
 	KT1_CHECK(!SiteClash(Site(140, 100, 16), Site(140, 100, 24), block, skirt));      // edges touch both ways
 	KT1_CHECK(SiteClash(Site(145, 100, 16), Site(145, 100, 24), block, skirt));       // PARITY: skirts overlap: a clash

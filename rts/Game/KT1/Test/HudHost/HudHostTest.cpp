@@ -88,7 +88,7 @@ KT1_CASE("HUDHOST-STATUS", "status reports the engine's modes in HUD order") {
 	const auto parts = Status(false, 17, "move & patrol", "free", true);
 	KT1_CHECK_EQ(parts.order, std::string("Order: Move & patrol · right click cancels"));
 	KT1_CHECK_EQ(parts.Line(), std::string("Order: Move & patrol · right click cancels   Free camera   Build keys: press again for the next item"));
-	KT1_CHECK_EQ(Status(false, -4, "", "ov", false).order, std::string("Order: -4 · right click cancels"));
+	KT1_CHECK_EQ(Status(false, -4, "", "ov", false).order, std::string("Order · right click cancels"));   // plan item 14: never a raw command id
 	KT1_CHECK_EQ(Status(false, -4, "T1 power generator", "ov", false).order, std::string("Order: T1 power generator · right click cancels"));   // L20230
 	KT1_CHECK_EQ(Status(false, 0, "", "rot", false).Line(), std::string("Free camera"));
 	KT1_CHECK_EQ(Status(false, 0, "", "fps", false).Line(), std::string("Free camera"));
