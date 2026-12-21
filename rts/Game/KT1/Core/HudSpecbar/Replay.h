@@ -156,6 +156,57 @@ inline std::string Time(std::optional<float> seconds) {
 	return HudKit::Clock(std::max(0, static_cast<int>(std::floor(*seconds))));
 }
 
+// One fast-forward for every jump in a replay (Skip, timeline seek, marker click, /to-tick): the server's own
+// /skip is compiled out (it desyncs), so the replay runs at FAST_SPEED until the target, then the speed the user
+// had comes back and the pause state is applied. A backward jump restarts the replay and hands the same request over.
+constexpr float FAST_SPEED = 20.0f;       // DESIGN: the engine's top replay speed (the console's setmaxspeed 20)
+constexpr float ARRIVE_SLACK = 0.5f;      // DESIGN: seconds; a draw at the top speed passes about a third of a second
+class FastForward {
+public:
+	enum class Act { None, Accelerate, Arrive, Abort };
+	bool Active() const { return target.has_value(); }
+	float Target() const { return target.value_or(0.0f); }
+	bool PauseAtEnd() const { return pause; }
+	float UserSpeed() const { return saved; }
+	// a request while one runs keeps the speed first saved (the running speed is the fast one)
+	void Begin(float to, bool pauseAtEnd, float userSpeed) {
+		if (!Active()) saved = userSpeed;
+		target = to;
+		pause = pauseAtEnd;
+		sent = false;
+	}
+	// the next step at the game time `now`; Accelerate once at the start, Arrive when the target is reached.
+	Act Step(float now, bool demoEnded) {
+		if (!Active()) return Act::None;
+		if (demoEnded) return Finish(sent ? Act::Abort : Act::None);
+		if (now >= *target - ARRIVE_SLACK) return Finish(Act::Arrive);
+		if (sent) return Act::None;
+		sent = true;
+		return Act::Accelerate;
+	}
+	// what the speed and pause commands are for each act (the console commands of the speed slider)
+	static std::vector<std::string> SpeedCommands(float speed) {
+		const auto text = HudKit::Fmt("%.14g", static_cast<double>(speed));   // KT1 lint: allow double (printf argument)
+		return {"setmaxspeed 20", "setminspeed " + text, "setmaxspeed " + text, "setminspeed 0.1", "setmaxspeed 20"};
+	}
+private:
+	Act Finish(Act act) {
+		target.reset();
+		sent = false;
+		return act;
+	}
+	std::optional<float> target;
+	float saved = 1.0f;
+	bool pause = false, sent = false;
+};
+
+// A jump asked for outside the replay bar (the chat's /to-tick), taken by the bar on its next update.
+struct SeekRequest { float seconds = 0.0f; bool pause = false; };
+inline std::optional<SeekRequest>& PendingSeek() {
+	static std::optional<SeekRequest> pending;
+	return pending;
+}
+
 } // namespace KT1::Core::HudSpecbar
 
 #endif

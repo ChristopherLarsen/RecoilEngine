@@ -62,7 +62,7 @@ KT1_CASE("HUD-CHAT-ROUTING", "view links follow the chat audience and observers 
 	ctx.replay = true;
 	ctx.frame = 150;
 	const auto seek = Parse("/to-tick 200", ctx);
-	KT1_CHECK(seek.kind == K::Engine && seek.text == "pause 1" && seek.name == "skip f200");
+	KT1_CHECK(seek.kind == K::Seek && seek.text == "200");   // the replay bar's fast-forward, not the disabled /skip
 	for (const char* line : {"/to-tick", "/to-tick -1", "/to-tick 150", "/to-tick 149", "/to-tick 1.5", "/to-tick 999999999999"})
 		KT1_CHECK(Parse(line, ctx).kind == K::Error);
 }

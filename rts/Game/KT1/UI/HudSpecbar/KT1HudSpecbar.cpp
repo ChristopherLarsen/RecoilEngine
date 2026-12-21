@@ -81,16 +81,21 @@ protected:
 			if (Finished()) Call("WG.feGame.RestartReplay");
 			else Command("pause");
 		});
-		on("sv-skip", [] { Command("skip +" + std::to_string(static_cast<int>(B::SKIP_SECONDS))); });
+		on("sv-skip", [this] { Seek(M::Seconds() + B::SKIP_SECONDS); });
 		if (!M::Replay()) return;
 		markFile = M::LocalReplay();
 		marks.Load(M::Config("KardashevReplayMarks"), markFile);
 		const auto seek = M::Config("KardashevReplaySeek");   // a seek handed over by a restart
 		if (seek.empty()) return;
 		M::SetConfig("KardashevReplaySeek", "");
+		const auto handedSpeed = M::Config("KardashevReplaySpeed");   // the speed the user had before the restart
+		M::SetConfig("KardashevReplaySpeed", "");
 		if (markFile.empty() || M::Config("KardashevReplayPath") != markFile) return;
 		int target = 0, pause = 0;
-		if (std::sscanf(seek.c_str(), "%d;%1d", &target, &pause) == 2) StartSeek(static_cast<float>(target), pause == 1);   // DESIGN: argument place or text format
+		if (std::sscanf(seek.c_str(), "%d;%1d", &target, &pause) == 2) {   // DESIGN: argument place or text format
+			const float speed = std::atof(handedSpeed.c_str());
+			StartSeek(static_cast<float>(target), pause == 1, speed > 0.0f ? speed : M::WantedSpeed());
+		}
 	}
 	void Taken() override {
 		drawnMarks.reset();
@@ -98,7 +103,11 @@ protected:
 	}
 
 	void Update(float dt) override {
-		if (seekTo && M::Frame() > 0) Seeking();
+		if (const auto request = B::PendingSeek(); request && M::Replay() && M::Frame() > 0) {
+			B::PendingSeek().reset();
+			Jump(request->seconds, request->pause);
+		}
+		if (fast.Active() && M::Frame() > 0) Seeking();
 		if (M::Frame() != lastFrame) {
 			lastFrame = M::Frame();
 			stalled = 0.0f;
@@ -190,39 +199,46 @@ private:
 		since = REFRESH;
 	}
 
-	void StartSeek(float target, bool pause) {
-		seekTo = target;
-		seekPause = pause;
-		seekSent = false;
-	}
-	// forward: fast-forward now; backward: restart the replay with the seek handed over
+	void StartSeek(float target, bool pause, float userSpeed) { fast.Begin(target, pause, userSpeed); }
+	// every jump (Skip, timeline, marker, /to-tick): forward fast-forwards now, backward restarts the replay with it handed over
 	void Seek(float to) {
-		if (!length) return;
-		const float target = std::max(0.0f, std::min(*length, std::floor(to)));
+		const float target = std::max(0.0f, length ? std::min(*length, std::floor(to)) : std::floor(to));
+		Jump(target, IsPaused() && !Finished());
+	}
+	void Jump(float target, bool pause) {
+		if (!M::Replay()) return;
 		const float now = M::Seconds();
-		const bool pause = IsPaused() && !Finished();
+		const float speed = fast.Active() ? fast.UserSpeed() : M::WantedSpeed();
 		LOG("[REPLAYBAR] seek from %.1f to %d s (%s)", now, static_cast<int>(target), target >= now ? "forward" : "restart");
 		if (target >= now) {
 			if (IsPaused()) Command("pause");   // the fast-forward runs the game: unpause, pause again there
-			StartSeek(target, pause);
+			StartSeek(target, pause, speed);
 		} else {
+			fast = {};
+			M::SetConfig("KardashevReplaySpeed", HudKit::Number(speed, "%.14g"));
 			Call("WG.feGame.RestartReplay", {target, pause});
 		}
 	}
 	void Seeking() {
-		if (demoEnded) {
-			seekTo.reset();
-			return;
-		}
 		const float now = M::Seconds();
-		if (!seekSent) {
-			seekSent = true;
-			if (*seekTo - now >= 1.0f) Command("skip +" + std::to_string(static_cast<int>(std::floor(*seekTo - now))));
-		} else if (now >= *seekTo - 1.0f) {
-			LOG("[REPLAYBAR] seek reached %.1f s (target %d)%s", now, static_cast<int>(*seekTo), seekPause ? ", pausing" : "");
-			if (seekPause) Command("pause");
-			seekTo.reset();
+		switch (fast.Step(now, demoEnded)) {
+			case B::FastForward::Act::Accelerate:
+				for (const auto& command: B::FastForward::SpeedCommands(B::FAST_SPEED)) Command(command);
+				break;
+			case B::FastForward::Act::Arrive:
+				LOG("[REPLAYBAR] seek reached %.1f s (target %d)%s", now, static_cast<int>(fast.Target()), fast.PauseAtEnd() ? ", pausing" : "");
+				Resume(fast.UserSpeed(), fast.PauseAtEnd());
+				break;
+			case B::FastForward::Act::Abort:
+				Resume(fast.UserSpeed(), false);
+				break;
+			default:
+				break;
 		}
+	}
+	void Resume(float speed, bool pause) {
+		for (const auto& command: B::FastForward::SpeedCommands(speed)) Command(command);
+		if (pause) Command("pause");   // the jump unpaused the game, so this pauses it
 	}
 
 	void ScanMarks() {
@@ -343,13 +359,14 @@ private:
 	B::Slider slider;
 	B::Marks marks;
 	std::optional<float> length;              // seconds
-	std::optional<float> seekTo, drag;        // the fast-forward's target; the timeline knob held, 0..1
+	B::FastForward fast;                      // the running jump: target, pause at the end, the user's speed
+	std::optional<float> drag;                // the timeline knob held, 0..1
 	std::optional<int> slide;                 // the speed slider held, its position; the speed is set on release (UI-374)
 	std::optional<size_t> drawnMarks;
 	std::set<int> deadSeen;
 	std::string markFile, listDrawn;
 	bool listOpen = false;
-	bool seekPause = false, seekSent = false, demoEnded = false;
+	bool demoEnded = false;
 	int lastFrame = -1;
 	float stalled = 0.0f, since = REFRESH;
 };
