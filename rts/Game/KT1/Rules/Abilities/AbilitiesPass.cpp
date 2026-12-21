@@ -117,14 +117,14 @@ void Abilities::RunPass(const std::string& name, int frame) {
 	Flush();
 }
 
-void Abilities::SpecialButtons(CUnit& u) {
+void Abilities::SpecialButtons(CUnit& u) const {
 	const UnitDef& ud = *u.unitDef;
 	if (DefParams::Has(ud, "spc_sacrifice_mass_share")) {
 		SCommandDescription d = Desc(SACRIFICE, CMDTYPE_ICON_UNIT, "Sacrifice", "sacrifice", "Sacrifice into a construction site (SPC-007)");
 		d.mouseicon = "Repair";
 		Doors::InsertDesc(u, std::move(d));
 	}
-	if (DefParams::Has(ud, "spc_drones") && ud.IsBuilderUnit()) {
+	if (state.Of(ud.id).DroneSwitch()) {
 		SCommandDescription d = Desc(ASSIST, CMDTYPE_ICON_MODE, "Drone auto-assist", "drone_assist", "Drones assist construction nearby on their own");
 		d.params = Switch(true, "Auto-assist off", "Auto-assist on");
 		Doors::InsertDesc(u, std::move(d));

@@ -47,6 +47,7 @@ struct Def {
 	bool StationCanAssist(bool canAssist, bool factory) const {
 		return reach.has_value() && (canAssist || (factory && drones > 0));
 	}
+	bool DroneSwitch() const { return reach.has_value() && drones > 0; }   // DS-000144: a station that works itself has no drones to switch
 	template<class A> void Walk(A& a) {
 		a(shareM, shareE, reach, exact, kind, drones, carrier, toggle, removeUpgrade, fixedTime, count, unit, fixed, retask, upgrades, preset);
 	}

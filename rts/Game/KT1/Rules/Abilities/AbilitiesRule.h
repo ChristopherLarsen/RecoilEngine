@@ -89,7 +89,7 @@ private:
 	Core::Abilities::Def DefOf(const UnitDef& ud) const;
 	void Do(const Doors::Note& n);
 	static void DoEffects(CUnit& u, const std::vector<float>& v);
-	static void SpecialButtons(CUnit& u);
+	void SpecialButtons(CUnit& u) const;
 	void Sacrifice(int32_t unit, float site, bool& remove);
 	int SpecialCallIn(const std::string& callin, lua_State* L, int first);
 	void UpgradeButtons(CUnit& u, int32_t set);

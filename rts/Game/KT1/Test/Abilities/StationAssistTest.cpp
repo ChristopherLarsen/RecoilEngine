@@ -34,6 +34,16 @@ KT1_CASE("ABILITIES-STATION-YARD", "a station classified as a factory still assi
 	KT1_CHECK_EQ(AssistScale(0, station.drones), 0.0f);
 }
 
+KT1_CASE("ABILITIES-DS144-OWN-ARMS", "a station with no drones assists at its whole rate and has no drone switch (DS-000144)") {
+	Def station;
+	station.reach = 120;
+	KT1_CHECK(station.StationCanAssist(true, false));
+	KT1_CHECK_EQ(AssistScale(0, station.drones), 1.0f);
+	KT1_CHECK(!station.DroneSwitch());
+	station.drones = 2;
+	KT1_CHECK(station.DroneSwitch());
+}
+
 KT1_CASE("ABILITIES-STATION-NEAREST", "the nearest build or repair in reach wins, a nearer reclaim ignored (SPC-008 R2)") {
 	const std::vector<Fact> facts = {
 		Made(1, 100.0f, true, false, false, true),
