@@ -5,6 +5,8 @@
 #include <map>
 #include "InputWorld.h"
 #include "ViewerRules.h"
+#include "Game/KT1/Core/Builders/RepairHold.h"
+#include "Game/KT1/Core/SubDive/LayerTarget.h"
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
 
@@ -50,8 +52,10 @@ float SplashRadius(int def) {
 	const auto* d = unitDefHandler->GetUnitDefByID(def);
 	float most = 0.0f;
 	if (d == nullptr) return most;
+	const unsigned air = CCategoryHandler::Instance()->GetCategory("air");
 	for (const auto& w: d->weapons)
-		if (w.def != nullptr && !w.def->isShield && !w.def->manualfire && w.def->canAttackGround)
+		if (w.def != nullptr && !w.def->isShield && !w.def->manualfire && w.def->canAttackGround
+			&& Core::SubDive::GroundPointAllowed(w.onlyTargetCat, air))
 			most = std::max(most, w.def->damages.damageAreaOfEffect);
 	return most;
 }
@@ -74,6 +78,11 @@ Grows GrowsAs(int def, bool requireUpgrade) {
 float BomberHeight(int def) {
 	const auto* d = unitDefHandler->GetUnitDefByID(def);
 	return d != nullptr && d->IsBomberAirUnit() ? d->wantedHeight : 0.0f;
+}
+
+bool NoReclaimInAir(int unit) {
+	const CUnit* u = Unit(unit);
+	return InSight(u) && Core::Builders::ReclaimRefused(u->unitDef->canfly && u->IsInAir(), u->beingBuilt);
 }
 
 bool CanAttack(int unit, int target) {

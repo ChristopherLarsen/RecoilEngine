@@ -484,6 +484,9 @@ KT1_CASE("INPUT-CURSOR", "what an armed order takes and which cursor shows") {
 	KT1_CHECK(PickCursor(cursor) == "notallowed");
 	KT1_CHECK(ValidTarget(c.repair, c, ally, true) == true && ValidTarget(c.repair, c, enemy, true) == false);
 	KT1_CHECK(ValidTarget(c.reclaim, c, rock, true) == true && ValidTarget(c.capture, c, enemy, true) == true && ValidTarget(c.capture, c, ally, true) == false);
+	TargetFacts flying = ally;                // DS-000163
+	flying.airborne = true;
+	KT1_CHECK(ValidTarget(c.reclaim, c, ally, true) == true && ValidTarget(c.reclaim, c, flying, true) == false);
 	KT1_CHECK(Classify({.transported = true, .allied = true}) == HoverKind::None && Classify({.radar = true}) == HoverKind::Contact);
 	KT1_CHECK(Classify({.los = true, .cloaked = true}) == HoverKind::None && Classify({.los = true}) == HoverKind::Unit);
 	KT1_CHECK(CursorName("attack_ground_red") == "SpAttackGroundRed");

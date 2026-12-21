@@ -84,6 +84,7 @@ struct Small: World {
 	std::vector<std::pair<UnitId, UnitId>> ended;
 	bool allies = false;
 	bool paused = false;
+	UnitId pausedUnit = NONE;
 	bool deferDeletion = false;
 	Amounts stored;
 	CaptureCargo cargo;
@@ -95,7 +96,7 @@ struct Small: World {
 	UnitFacts Unit(UnitId id) override { return units.count(id) ? units[id] : UnitFacts{}; }
 	Place Where(UnitId) override { return {}; }
 	UnitId Building(UnitId id) override { return building.count(id) ? building[id] : NONE; }
-	bool Paused(UnitId) override { return paused; }
+	bool Paused(UnitId id) override { return paused || id == pausedUnit; }
 	bool Queued(UnitId) override { return false; }
 	bool HasOrders(UnitId) override { return true; }
 	Guards GuardsOf(UnitId id) override { return guards[id]; }
@@ -287,6 +288,30 @@ KT1_CASE("ECOB-FACTORY-ALLIANCE", "a guard stops assisting when the factory chan
 	r.world.asked.clear();
 	r.Step(3);
 	KT1_CHECK(r.world.asked.empty());
+}
+
+KT1_CASE("ECOB-FACTORY-PAUSE", "DS-000164: a paused factory's assistant builds on and pays its own share; each obeys its own pause") {
+	Run r;
+	auto defs = Defs();
+	defs[VICTIM].factory = true;
+	r.walk.Init(16, 2, Active(), defs, {CAPTURE_COMMAND});
+	r.walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+	r.world.Add(3, VICTIM, 0, 1, 100);
+	r.world.building[3] = 2;
+	r.world.guards[1] = {1, {3}};
+	r.world.pausedUnit = 3;                    // the factory: the assistant works on
+	const float before = r.world.units[2].progress;
+	r.Step(0);
+	KT1_CHECK(r.world.asked.size() == 3 && r.world.asked[1] > 0);
+	r.walk.Grant(0, 1, 0, r.world);
+	KT1_CHECK(r.world.units[2].progress > before);
+	r.world.asked.clear();
+	r.world.pausedUnit = 1;                    // the assistant itself: it stops
+	r.Step(3);
+	KT1_CHECK(r.world.asked.empty());
+	r.world.pausedUnit = NONE;
+	r.Step(6);
+	KT1_CHECK(r.world.asked.size() == 3);
 }
 
 KT1_CASE("ECOB-GUARD-REPAIR-FOCUS", "a guard repairs its damaged factory before resuming work on the factory's product") {
@@ -727,6 +752,21 @@ KT1_CASE("BSTEP-REPAIR-NORECLAIM", "a damaged finished unit somebody repairs tak
 	r.Step(3);
 	KT1_CHECK(r.world.gained.m == 0 && r.world.gained.e == 0 && r.world.units.contains(3));
 	r.world.building.erase(4);
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.Step(6);
+	KT1_CHECK(r.world.gained.m > 0 || r.world.gained.e > 0 || !r.world.units.contains(3));
+}
+
+// PARITY:faf-re CUnitReclaimTask: a finished unit in the air is no reclaim target; on the ground, or unfinished, it is.
+KT1_CASE("BSTEP-AIRBORNE-NORECLAIM", "DS-000163: a finished aircraft takes no reclaim in the air, and does once landed") {
+	Run r;
+	r.world.Add(3, SITE, 1, 1.0f, 50);
+	r.world.units[3].airborne = true;
+	r.world.orders[1] = {true, true, false, 1, 3.0f};
+	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+	r.Step(3);
+	KT1_CHECK(r.world.gained.m == 0 && r.world.gained.e == 0 && r.world.units[3].health == 50);
+	r.world.units[3].airborne = false;
 	r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
 	r.Step(6);
 	KT1_CHECK(r.world.gained.m > 0 || r.world.gained.e > 0 || !r.world.units.contains(3));

@@ -97,7 +97,7 @@ C::Adjacent ReadAdjacent(int def) {
 	out.productionMass = n("eco_production_mass", 0.0f);
 	out.upkeepEnergy = n("eco_upkeep_energy", 0.0f);
 	// 09-001: use the simulation's builder flag. Assist stations spend resources with an empty build menu.
-	out.builds = d->builder || d->params.contains("spc_silo_kind");
+	out.builds = d->builder || d->params.contains("spc_silo_kind") || d->params.contains("eco_upgrade_to");
 	out.armed = !d->weapons.empty();
 	out.artillery = out.armed && Core::EconomyRules::Adjacency::IsArtillery(d->Param("target_classes"), d->params.contains("spc_silo_kind"));
 	out.width = n("adj_w", 1.0f);

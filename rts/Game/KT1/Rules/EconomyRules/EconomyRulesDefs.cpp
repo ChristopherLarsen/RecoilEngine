@@ -138,7 +138,8 @@ CR::Adjacency::DefInput AdjacencyOf(const UnitDef& def) {
 	in.gives.weaponEnergy = SizesOf(def, "adj_weapon_energy");
 	const bool fixed = def.IsImmobileUnit();
 	// 09-003: stations spend build power on nearby work without a build menu.
-	in.builds = fixed && (def.IsBuilderUnit() || Text(def, "spc_silo_kind") != nullptr);
+	// DS-000160: a structure pays for its own upgrade (PARITY:FAF EnergyBuildBuffCheck: any structure that builds)
+	in.builds = fixed && (def.IsBuilderUnit() || Text(def, "spc_silo_kind") != nullptr || Text(def, "eco_upgrade_to") != nullptr);
 	in.armed = fixed && !def.weapons.empty();
 	const std::string* classes = Text(def, "target_classes");
 	in.artillery = in.armed && classes != nullptr && CR::Adjacency::IsArtillery(*classes, Text(def, "spc_silo_kind") != nullptr);

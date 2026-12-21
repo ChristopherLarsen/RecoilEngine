@@ -3,6 +3,7 @@
 // game_eco.lua's order of tests and float operations.
 
 #include "Walk.h"
+#include "Game/KT1/Core/Builders/RepairHold.h"
 
 #include <algorithm>
 
@@ -145,7 +146,7 @@ bool Walk::NextUnitReclaim(int32_t now, World& world, Pending& out) {
 // Only while the builder's current order is a reclaim. PROVISIONAL (ECON-questions Q1: the process is open): the
 // player's one-target order takes its unit; another reclaim step, such as a guard's assist, an unfinished one.
 bool Walk::ReclaimAllowed(UnitId builder, UnitId target, const UnitFacts& facts, World& world) {
-	if (world.Paused(builder)) return false;
+	if (world.Paused(builder) || Builders::ReclaimRefused(facts.airborne, facts.beingBuilt)) return false;
 	const CommandFacts c = world.Order(builder);
 	if (!c.any || !c.reclaim || c.params != 1 || c.first != static_cast<float>(target)) return false;
 	// REQ ORD-004 v6 R5: the one-target reclaim a patrol gives counts as the player's

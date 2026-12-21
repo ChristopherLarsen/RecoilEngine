@@ -201,6 +201,8 @@ private:
 
 	void SetHold(UnitId unit, Hold hold);
 	Hold HoldOf(UnitId unit) const { return Valid(unit) ? At(unit).holdNow : FREE; }
+	// the maker's hold as its assistants show it: a pause is the maker's own (DS-000164)
+	Hold SharedHold(UnitId maker) const { return HoldOf(maker) == PAUSED ? FREE : HoldOf(maker); }
 	void StartHealth(World& world);
 	void BeginSettle();
 	// WalkBuild.cpp

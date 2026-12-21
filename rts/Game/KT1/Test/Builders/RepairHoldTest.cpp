@@ -69,3 +69,11 @@ KT1_CASE("BLD-REPAIR-MOVED-AFTER-LOAD", "DS-000025: with the last repair positio
 	RepairFacts f; f.damaged = true; f.moved = RepairMoved(true, true);
 	KT1_CHECK(RepairRefused(f));
 }
+
+KT1_CASE("BLD-RECLAIM-AIRBORNE", "DS-000163: a finished unit in the air takes no reclaim; a landed or unfinished one does") {
+	using namespace KT1::Core::Builders;
+	KT1_CHECK(ReclaimRefused(true, false));
+	KT1_CHECK(!ReclaimRefused(true, true));
+	KT1_CHECK(!ReclaimRefused(false, false));
+	KT1_CHECK(!ReclaimRefused(false, true));
+}

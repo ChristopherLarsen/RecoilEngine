@@ -24,6 +24,25 @@ constexpr bool LayerAllows(unsigned int targetCat, unsigned int onlyCat, bool wa
 	return waterWeapon || ownerUnder || !targetUnder;
 }
 
+// DS-000162 (PARITY:faf-re UnitWeapon::CanAttackTarget, a ground target needs the Land or Water layer): a weapon that takes
+// aircraft only cannot fire at a point on the ground
+constexpr bool GroundPointAllowed(unsigned int onlyCat, unsigned int air) {
+	return onlyCat == 0 || (onlyCat & ~air) != 0;
+}
+
+// whether a unit may take an Attack order on a ground point: a weapon the order uses can fire there. A unit with no such
+// weapon at all (it explodes itself) is judged elsewhere
+template<class Weapons, class Uses, class Takes>
+bool GroundOrderAllowed(const Weapons& weapons, Uses uses, Takes takes) {
+	bool any = false;
+	for (const auto& w : weapons) {
+		if (!uses(w)) continue;
+		if (takes(w)) return true;
+		any = true;
+	}
+	return !any;
+}
+
 // shooter-layer cap (original: FireTargetLayerCapsTable): a weapon flagged no-fire-on-seabed cannot attack while its owner is on
 // the Seabed layer (the amphibious tanks' guns; only the torpedo fires from there).
 constexpr bool SeabedFireBlocked(bool noFireOnSeabed, bool ownerOnSeabed) {

@@ -14,6 +14,7 @@ namespace KT1::Input {
 std::vector<Core::Input::RangeWeapon> RangesOf(int def, int unit = -1); // preview or live allied ranges
 float BuildDistance(int def);                                  // 0: none
 bool CanAttack(int unit, int target);                          // a weapon of the unit takes the seen target's kind; if it cannot move, in reach
+bool NoReclaimInAir(int unit);                                 // a seen finished aircraft in the air (DS-000163)
 float SplashRadius(int def);                                   // the widest damage area of its weapons, elmos
 enum class Grows { No, Extractor, Radar };                     // what its upgrade makes a better one of
 Grows GrowsAs(int def, bool requireUpgrade = true);

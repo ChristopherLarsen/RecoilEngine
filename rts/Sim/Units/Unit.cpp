@@ -24,6 +24,7 @@
 #include "Game/KT1/Core/Projectiles/HitBox.h" // KT1 hook: HIT-BOX
 #include "Game/KT1/Rules/Projectiles/HitLand.h" // KT1 hook: HIT-LAND-BUILD
 #include "Game/KT1/Core/Carry/Attachment.h"
+#include "Game/KT1/Core/Builders/RepairHold.h" // KT1 hook: DS-000163
 #include "Scripts/NullUnitScript.h"
 #include "Scripts/UnitScriptFactory.h"
 #include "UnitTypes/Builder.h"
@@ -2310,6 +2311,9 @@ bool CUnit::AllowedReclaim(CUnit* builder) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!isReclaimable)
+		return false;
+	// KT1 hook: DS-000163, a finished aircraft in the air takes no reclaim
+	if (KT1::Core::Builders::ReclaimRefused(unitDef->canfly && IsInAir(), beingBuilt))
 		return false;
 
 	// Don't allow the reclaim if the unit is finished and we arent allowed to reclaim it
