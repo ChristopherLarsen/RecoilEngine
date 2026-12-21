@@ -138,6 +138,25 @@ inline std::string HoverOrderCursor(int cmd, bool reclaimFar) {
 	}
 }
 
+// PARITY:DS-000219 the option "Hold Alt to force attack move" (alt_to_force_attack_move): with units selected, Alt without Ctrl
+// is attack-move wherever the pointer is, over units, wrecks and an armed order
+inline bool ForcedFight(bool option, bool alt, bool ctrl, bool selection) { return option && alt && !ctrl && selection; }
+// the armed order is put away while it holds and comes back after
+struct ForcedHold {
+	enum class Act { None, Clear, Restore };
+	bool on = false;
+	std::optional<int> held;
+	Act Step(bool forced, std::optional<int> active) {
+		if (forced == on) return Act::None;
+		on = forced;
+		if (on) {
+			held = active;
+			return held ? Act::Clear : Act::None;
+		}
+		return held ? Act::Restore : Act::None;   // held stays for the caller to arm
+	}
+};
+
 struct CursorFacts {
 	std::string forced;
 	std::string hoverOrder;               // HoverOrderCursor of the default order over an unarmed hover
@@ -146,6 +165,7 @@ struct CursorFacts {
 	std::optional<bool> valid;
 	std::string actionKind, shot;
 	bool reclaimFar = false, groundAttack = false, alt = false, ctrl = false, altFight = false, hover = false, hostile = false, reclaim = false;
+	bool forceFight = false;              // ForcedFight
 	bool wpPatrol = false;                // 17-060: show the order the drag will produce
 	bool queued = false;                  // UI-GAP-024 R9: Shift held over a queueable default order: the queued-waypoint cursor
 };
@@ -155,6 +175,7 @@ inline std::string PickCursor(const CursorFacts& s) {
 	if (s.ping) return "ping";
 	if (s.middle) return "grab";
 	if (s.wpDrag) return s.wpPatrol ? "Patrol" : "waypoint_drag";
+	if (s.forceFight) return "Fight";
 	if (s.wpHover && !s.left && !s.active) return "waypoint_hover";
 	if (s.active) {
 		if (*s.active < 0) return {};

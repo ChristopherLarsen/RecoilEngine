@@ -185,7 +185,7 @@ protected:
 		const float x = ArgNumber(0), y = ArgNumber(1);
 		if (name == "press") return Answer(static_cast<int>(ArgNumber(2)) == Input::RIGHT_BUTTON && Press(x, y));   // DESIGN: argument place
 		if (name == "order") return Answer(Order());
-		if (name == "altfight") return Answer(AltMove(x, y));
+		if (name == "altfight") return Answer(AltMove(x, y) || (Forced() && Ground(x, y).has_value()));
 		if (name == "dragging") return Answer(drag.has_value());
 		if (name == "ribboned") return Answer(ribboned);
 		if (name == "strokes" || name == "labelalpha" || name == "pick") {
@@ -404,6 +404,16 @@ private:
 		if (OnMap(x, y) || HudKit::OverHud()) return false;               // the overview map's press is InputMinimap's
 		const auto selected = M::Selection();
 		const auto keys = U::Keys();
+		if (Forced()) {                                     // DS-000219: over an enemy, a wreck or an armed order too
+			const auto p = Ground(x, y);
+			if (!p) return false;
+			drag = Drag{x, y, *p, std::nullopt, Input::FIGHT, selected, false};
+			drag->orient.last = *p;
+			drag->lastTick = HudKit::Now();
+			drag->shift = keys.shift;
+			ClearPreview();
+			return true;
+		}
 		if (const auto id = U::ActiveId() ? std::nullopt : EnemyUnder(x, y, selected)) {    // cmd-form-attack-unit: the original's FormAttack
 			const auto p = Ground(x, y);
 			if (!p) return false;

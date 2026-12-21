@@ -148,6 +148,27 @@ KT1_CASE("CUR-HOVER-ORDERS", "an unarmed hover shows the cursor of the order a r
 	KT1_CHECK(PickCursor(s) == "Repair");
 }
 
+KT1_CASE("INPUT-DS219-FORCED-FIGHT", "DS-000219: with the option on, Alt is attack-move over units, wrecks and an armed order, which comes back after") {
+	KT1_CHECK(ForcedFight(true, true, false, true));
+	KT1_CHECK(!ForcedFight(false, true, false, true) && !ForcedFight(true, false, false, true));
+	KT1_CHECK(!ForcedFight(true, true, true, true) && !ForcedFight(true, true, false, false));
+	CursorFacts s;
+	s.forceFight = true;
+	s.active = 40;
+	s.valid = false;
+	s.wpHover = s.hover = s.hostile = s.queued = true;
+	KT1_CHECK(PickCursor(s) == "Fight");
+	s.forceFight = false;
+	KT1_CHECK(PickCursor(s) == "notallowed");
+	using Act = ForcedHold::Act;
+	ForcedHold h;
+	KT1_CHECK(h.Step(false, 40) == Act::None && h.Step(true, 40) == Act::Clear);
+	KT1_CHECK(h.Step(true, std::nullopt) == Act::None);
+	KT1_CHECK(h.Step(false, std::nullopt) == Act::Restore && h.held == 40);
+	KT1_CHECK(h.Step(false, std::nullopt) == Act::None);
+	KT1_CHECK(h.Step(true, std::nullopt) == Act::None && h.Step(false, std::nullopt) == Act::None);
+}
+
 KT1_CASE("INPUT-RECLAIM-ZOOM", "reclaim becomes unavailable at exactly 150 MU for armed and context orders") {
 	KT1_CHECK(!ReclaimTooFar(149.99f) && ReclaimTooFar(150.0f) && ReclaimTooFar(200.0f));
 	CursorFacts s;

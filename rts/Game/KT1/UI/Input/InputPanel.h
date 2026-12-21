@@ -5,6 +5,7 @@
 #define KT1_UI_INPUT_PANEL_H
 
 #include "Game/KT1/Core/Input/CameraFeel.h"
+#include "Game/KT1/Core/Input/Cursor.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Host/HudSites.h"
@@ -99,6 +100,11 @@ protected:
 	void Steer(const Input::State& state) const {
 		constexpr float KEEP = 0.5f;       // DESIGN (2026-10-30): seconds, config/camera.lua KEEP_GLIDE
 		Input::SetCamera(state, Gliding(HudMatch::CameraState()) ? Glide(KEEP) : 0.0f);
+	}
+	// DS-000219: Alt forces attack-move now (the option, off by default)
+	bool Forced() const {
+		const auto keys = HudUnits::Keys();
+		return Core::Input::ForcedFight(ProfileIs("altattack", true), keys.alt, keys.ctrl, !HudMatch::Spectating() && !HudMatch::Selection().empty());
 	}
 	// a right press here would be Alt's attack-move (REQ UI-141)
 	static bool AltMove(float x, float y) {
