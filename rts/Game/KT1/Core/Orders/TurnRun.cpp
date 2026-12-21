@@ -485,9 +485,24 @@ ActParams MakeActParams(const OrdersConfig& config, int32_t maxUnits, const Trig
 	return p;
 }
 
+// its own step leads the queue, or only the walk round to that step's target stands before it
+bool AtOwnStep(Actor& a, UnitId unit) {
+	const OwnStep own = OwnOf(a, unit);
+	const DenseIndex::Slot slot = SlotOf(a, unit);
+	if (slot == DenseIndex::NONE)
+		return false;
+	a.port.Queue(unit, static_cast<int32_t>(WALK_ORDERS) + 1, a.scratch.queue2);
+	for (const OrderView& c: a.scratch.queue2) {
+		if (IsOwnEntry(own, c))
+			return true;
+		if (!a.state.walk[slot].Has(c.tag))
+			return false;
+	}
+	return false;
+}
+
 void CheckPatrol(Actor& a, UnitId unit) {
-	OrderView front;
-	if (Front(a, unit, front) && IsOwnEntry(OwnOf(a, unit), front))
+	if (AtOwnStep(a, unit))   // PARITY: the original's patrol does not look for work until its present work has ended
 		return;
 	const DefFacts* def = a.state.DefOf(unit);
 	UnitView me;

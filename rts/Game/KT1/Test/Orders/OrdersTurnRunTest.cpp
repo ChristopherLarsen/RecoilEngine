@@ -309,6 +309,32 @@ KT1_RATE_CASE("ORD-ACT-PATROL-RECLAIM", "a patrolling builder reclaims the neare
 	KT1_CHECK(rig.Own(2).kind == OwnKind::Reclaim);
 }
 
+KT1_RATE_CASE("ORD-ACT-PATROL-WALK-ROUND", "a patrolling builder on its walk round to its own reclaim takes no other work; with that step gone it looks again") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(2, DEF_BUILDER, 0, 100, 100);
+	rig.world.queues[2] = {Order(CommandKind::Move, 20, 90, true), Order(CommandKind::Move, 21, 95, true),
+	                       Order(CommandKind::Reclaim, 22, 1009, true), Order(CommandKind::Patrol, 7, 0)};
+	rig.world.features[6] = {140, 100};
+	rig.world.features[9] = {200, 100};
+	rig.world.energyEmpty = true;
+	const DenseIndex::Slot slot = rig.state.SlotOf(2);
+	rig.state.own[slot] = {22, OwnKind::Reclaim, 1009};
+	ReachWalk& walk = rig.state.walk[slot];
+	walk.active = true;
+	walk.count = 2;
+	walk.tags[0] = 20;
+	walk.tags[1] = 21;
+	Actor a = rig.At(0);
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.size(), size_t(0));
+	KT1_CHECK_EQ(rig.Own(2).tag, 22u);
+	rig.world.queues[2] = {Order(CommandKind::Patrol, 7, 0)};
+	rig.state.own[slot] = {};
+	walk = ReachWalk{};
+	CheckPatrol(a, 2);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 2 reclaim 1006"));
+}
+
 KT1_RATE_CASE("ORD-ACT-PATROL-LEG-SET", "DS-000120: a map object chosen on this leg is not chosen again on it; a new leg starts the set again") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(2, DEF_BUILDER, 0, 100, 100);
