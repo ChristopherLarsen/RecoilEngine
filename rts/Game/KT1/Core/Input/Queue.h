@@ -100,7 +100,17 @@ inline Want Target(int id) {
 		default: return Want::None;
 	}
 }
+// DS-000117 (PARITY:faf-re CommandModeData): an armed unit-target order over a picked unit takes the unit, never its point
+inline bool ArmedTakesUnit(int cmd, bool allied) {
+	switch (Target(cmd)) {
+		case Want::Enemy: return !allied;
+		case Want::Friend: return allied;
+		case Want::Any: return true;
+		default: return false;
+	}
+}
 } // namespace QueueDetail
+using QueueDetail::ArmedTakesUnit;
 using QueueDetail::RallyOrder;
 
 inline bool Draggable(int id) { return id < 0 || QueueDetail::AtPoint(id) || QueueDetail::Target(id) != QueueDetail::Want::None; }

@@ -440,6 +440,15 @@ KT1_CASE("INPUT-RIGHTCLICK-CAPTURE", "a right click on a finished capturable ene
 	KT1_CHECK(!RightClickCapture(true, true, true, false) && !RightClickCapture(true, true, false, true));
 }
 
+KT1_CASE("INPUT-MINIMAP-ARMED-UNIT", "an armed unit-target order on the overview map takes the unit under the click, by its side") {
+	constexpr int MOVE = 10, ATTACK = 20, GUARD = 25, REPAIR = 40, RECLAIM = 90, CAPTURE = 130;
+	KT1_CHECK(ArmedTakesUnit(CAPTURE, false) && !ArmedTakesUnit(CAPTURE, true));
+	KT1_CHECK(ArmedTakesUnit(ATTACK, false) && !ArmedTakesUnit(ATTACK, true));
+	KT1_CHECK(ArmedTakesUnit(REPAIR, true) && !ArmedTakesUnit(REPAIR, false));
+	KT1_CHECK(ArmedTakesUnit(GUARD, true) && !ArmedTakesUnit(GUARD, false));
+	KT1_CHECK(ArmedTakesUnit(RECLAIM, true) && ArmedTakesUnit(RECLAIM, false));
+	KT1_CHECK(!ArmedTakesUnit(MOVE, false) && !ArmedTakesUnit(MOVE, true));   // a point order stays a point
+}
 KT1_CASE("INPUT-CURSOR", "what an armed order takes and which cursor shows") {
 	OrderIds c{20, 105, 130, 90, 40, 75};
 	TargetFacts ally, enemy, rock;
