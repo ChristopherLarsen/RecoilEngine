@@ -19,6 +19,8 @@
 #include "Game/KT1/Host/DrawPhases.h" // KT1 hook: DrawPhases
 #include "Game/KT1/UI/HudHost/HudDocument.h" // KT1 hook: HudHost
 #include "Game/KT1/UI/MinimapRings.h" // KT1 hook: MinimapRings
+#include "Game/KT1/Core/Input/Minimap.h" // KT1 hook: audit-minimap
+#include "Game/KT1/Core/MinimapTerrain/Cartographic.h" // KT1 hook: engine-minimap-terrain
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: visible mode
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -191,6 +193,7 @@ CMiniMap::~CMiniMap()
 
 	glDeleteTextures(1, &buttonsTextureID);
 	glDeleteTextures(1, &minimapTex);
+	glDeleteTextures(1, &kt1Terrain);
 
 	configHandler->RemoveObserver(this);
 }
@@ -1550,7 +1553,8 @@ void CMiniMap::DrawCameraFrustumAndMouseSelection()
 		rb.DrawArrays(GL_LINE_LOOP, false);
 
 		glLineWidth(1.5f);
-		sh.SetUniform("ucolor", 1.0f, 1.0f, 1.0f, 0.75f);
+		const auto outline = KT1::Core::Input::CameraOutlineColour(); // KT1 hook: audit-minimap, the original's yellow
+		sh.SetUniform("ucolor", outline.r, outline.g, outline.b, 0.9f);
 		rb.DrawArrays(GL_LINE_LOOP);
 
 		sh.SetUniform("ucolor", 1.0f, 1.0f, 1.0f, 1.0f);
@@ -1924,6 +1928,20 @@ void CMiniMap::DrawBackground() const
 		glDisable(GL_SAMPLE_SHADING);
 
 	readMap->BindMiniMapTextures();
+	{	// KT1 hook: engine-minimap-terrain, the original's height shading replaces the map's own picture (built once a map)
+		glActiveTexture(GL_TEXTURE1);
+		if (kt1Terrain == 0) {
+			constexpr int SIZE = 512;   // DESIGN: texels a side
+			const auto img = KT1::Core::MinimapTerrain::BuildImage(readMap->GetCornerHeightMapUnsynced(), mapDims.mapx, mapDims.mapy, SIZE, SIZE, 0.0f);   // the water line: the converter puts the map's water elevation at the plane
+			glGenTextures(1, &kt1Terrain);
+			glBindTexture(GL_TEXTURE_2D, kt1Terrain);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, img.data());
+		}
+		glBindTexture(GL_TEXTURE_2D, kt1Terrain);
+		glActiveTexture(GL_TEXTURE0);
+	}
 	bgShader->Enable();
 	bgShader->SetUniform("infotexMul", static_cast<float>(infoTextureHandler->IsEnabled()));
 	rb.DrawElements(GL_TRIANGLES);

@@ -199,6 +199,7 @@ protected:
 	FBO fbo;
 	FBO fboResolve;
 	GLuint minimapTex = 0;
+	mutable GLuint kt1Terrain = 0;   // KT1 hook: engine-minimap-terrain, the height-shaded picture of this map
 	int2 minimapTexSize;
 
 	GLuint buttonsTextureID;

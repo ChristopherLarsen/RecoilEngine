@@ -28,8 +28,9 @@ enum class Fam : int { None = -1, Movement = 0, Hostile, Construction, Logistics
 // orderline_geom PALETTE.new, DESIGN (rgb; the 4th value some carry is not read by the classic look)
 inline const std::array<float, 3>& PaletteNew(Fam f) {
 	static const std::array<float, 3> COL[] = {
+		// logistics: PARITY commandgraphparams.lua default_TransportColors 654bc2 (overlay-transport-line-colour; was 0.6, 0.1, 1)
 		// movement: PARITY:G0-ORDLINE move colour_rgb (UI-153 v11 R20: move and patrol one cyan-teal family; was blue 0, 0.58, 1)
-		{2.0f / 255.0f, 242.0f / 255.0f, 241.0f / 255.0f}, {1.0f, 0.16f, 0.12f}, {1.0f, 0.82f, 0.0f}, {0.6f, 0.1f, 1.0f}, {0.1f, 0.9f, 0.3f}, {0.82f, 0.84f, 0.88f},
+		{2.0f / 255.0f, 242.0f / 255.0f, 241.0f / 255.0f}, {1.0f, 0.16f, 0.12f}, {1.0f, 0.82f, 0.0f}, {101.0f / 255.0f, 75.0f / 255.0f, 194.0f / 255.0f}, {0.1f, 0.9f, 0.3f}, {0.82f, 0.84f, 0.88f},
 	};
 	return COL[static_cast<int>(f) < 0 ? static_cast<int>(Fam::Default) : static_cast<int>(f)];
 }
