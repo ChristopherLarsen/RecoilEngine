@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "MoveMath.h"
+#include "Game/KT1/Core/Move/AdjacentSlope.h" // DS-000255
 #include "Game/KT1/Core/Move/FootprintStep.h" // DS-000153
 #include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/ShoreSlope.h" // DS-000027
@@ -30,6 +31,8 @@
 
 bool CMoveMath::noHoverWaterMove = false;
 float CMoveMath::waterDamageCost = 0.0f;
+
+static constexpr float STEEP_MARGIN = 1e-3f; // DESIGN: any value above the limit blocks the square
 
 MoveTypes::CheckCollisionQuery::CheckCollisionQuery(const CSolidObject* ref)
 	: unit(ref)
@@ -92,16 +95,43 @@ float CMoveMath::yLevel(const MoveDef& moveDef, const float3& pos)
 
 
 /* calculate the local speed-modifier for this MoveDef */
-// supcom (MOV-009 v10 R11, DS-000027): the slope a class sees in slope cell (cx, cz). Under water the slope limit holds as
-// on land (v7's shore exemption is superseded): only a class that floats keeps a steep cell, and only where the water over
-// the cell's highest corner meets its floating minimum. The slope is clamped to the limit, so the speed term stays bounded.
-static float ClassSlope(const MoveDef& moveDef, float slope, unsigned cx, unsigned cz)
+// supcom (DS-000255): the slope limit is the rise along a square's edges, as in the original (KT1::Core::Move::AdjacentRise), not
+// the face normals of a 2x2 block, which blocked diagonal slopes the original lets through. Switch SupComAdjacentSlope, default 1
+bool CMoveMath::SupComAdjacentSlopeOn()
 {
+	static const bool on = SupComSimSwitch::Get("SupComAdjacentSlope", true);
+	return on;
+}
+
+// supcom (MOV-009 v10 R11, DS-000027): the slope a class sees in a square. Under water the slope limit holds as
+// on land (v7's shore exemption is superseded): only a class that floats keeps a steep square, and only where the water over
+// its highest corner meets its floating minimum. The slope is clamped to the limit, so the speed term stays bounded.
+float CMoveMath::ClassSlope(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare)
+{
+	const float slope = readMap->GetSlopeMapSynced()[(xSquare >> 1) + (zSquare >> 1) * mapDims.hmapx];
+
+	if (SupComAdjacentSlopeOn() && moveDef.speedModClass != MoveDef::Ship) {
+		const float* top = readMap->GetCornerHeightMapSynced() + xSquare + zSquare * mapDims.mapxp1;
+		const float* bottom = top + mapDims.mapxp1;
+
+		// the slope map only gives the speed term here
+		if (!KT1::Core::Move::TooSteep(KT1::Core::Move::AdjacentRise(top[0], top[1], bottom[0], bottom[1]), SQUARE_SIZE, moveDef.maxSlope))
+			return std::min(slope, moveDef.maxSlope);
+
+		if (moveDef.supcomShoreSlope) {
+			const float highest = std::max(std::max(top[0], top[1]), std::max(bottom[0], bottom[1]));
+			if (KT1::Core::Move::SteepCellPassable(moveDef.speedModClass == MoveDef::Hover, highest))
+				return moveDef.maxSlope;
+		}
+
+		return std::max(slope, moveDef.maxSlope + STEEP_MARGIN);
+	}
+
 	if (!moveDef.supcomShoreSlope || slope <= moveDef.maxSlope)
 		return slope;
 
 	const float* corners = readMap->GetCornerHeightMapSynced();
-	const unsigned x0 = cx * 2, z0 = cz * 2;
+	const unsigned x0 = xSquare & ~1u, z0 = zSquare & ~1u;
 	const unsigned x1 = std::min(x0 + 2, unsigned(mapDims.mapx)), z1 = std::min(z0 + 2, unsigned(mapDims.mapy));
 	float highest = corners[x0 + z0 * mapDims.mapxp1];
 
@@ -110,6 +140,13 @@ static float ClassSlope(const MoveDef& moveDef, float slope, unsigned cx, unsign
 			highest = std::max(highest, corners[x + z * mapDims.mapxp1]);
 
 	return KT1::Core::Move::SteepCellPassable(moveDef.speedModClass == MoveDef::Hover, highest)? moveDef.maxSlope: slope;
+}
+
+float CMoveMath::ClassSlope(const MoveDef& moveDef, const float3& pos)
+{
+	const int x = std::clamp(int(pos.x) / SQUARE_SIZE, 0, mapDims.mapx - 1);
+	const int z = std::clamp(int(pos.z) / SQUARE_SIZE, 0, mapDims.mapy - 1);
+	return ClassSlope(moveDef, unsigned(x), unsigned(z));
 }
 
 float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare)
@@ -123,7 +160,7 @@ float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsign
 	const int squareTerrType = readMap->GetTypeMapSynced()[square];
 
 	const float height = readMap->GetMaxHeightMapSynced()[accurateSquare];
-	const float slope   = ClassSlope(moveDef, readMap->GetSlopeMapSynced()[square], xSquare >> 1, zSquare >> 1);
+	const float slope   = ClassSlope(moveDef, xSquare, zSquare);
 
 	const CMapInfo::TerrainType& tt = mapInfo->terrainTypes[squareTerrType];
 
@@ -157,7 +194,7 @@ float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsign
 	const int squareTerrType = readMap->GetTypeMapSynced()[square];
 
 	const float height = readMap->GetMaxHeightMapSynced()[accurateSquare];
-	const float slope  = ClassSlope(moveDef, readMap->GetSlopeMapSynced()[square], xSquare >> 1, zSquare >> 1);
+	const float slope  = ClassSlope(moveDef, xSquare, zSquare);
 
 	const CMapInfo::TerrainType& tt = mapInfo->terrainTypes[squareTerrType];
 

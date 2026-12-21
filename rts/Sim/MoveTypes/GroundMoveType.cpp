@@ -20,6 +20,7 @@
 #include "Sim/Ecs/Registry.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
+#include "Game/KT1/Core/Move/BoxContact.h" // DS-000253
 #include "Game/KT1/Core/Move/PropPath.h"
 #include "Game/KT1/Core/Move/SteerCaps.h"
 #include "Game/KT1/Core/Move/GroupOrder.h"
@@ -2967,6 +2968,33 @@ static bool KT1SharedHeadOrder(const CUnit* a, const CUnit* b)
 	return KT1::Core::Move::SharedHeadOrder(qa.front().GetKT1Issue(), qa.front().GetID(), qb.front().GetKT1Issue(), qb.front().GetID());
 }
 
+// DS-000253: the def's collision box (the unit's own may be a shield's or a script's), or the unit's where the def has none
+// (commanders). No box, no move class or a ship: the pair keeps the footprint circles.
+static const float3* KT1ContactHalfSize(const CUnit* u)
+{
+	if (u->moveDef == nullptr || u->moveDef->speedModClass == MoveDef::Ship)
+		return nullptr;
+	if (u->unitDef->collisionVolume.GetVolumeType() == CollisionVolume::COLVOL_TYPE_BOX)
+		return &u->unitDef->collisionVolume.GetHScales();
+	if (u->collisionVolume.GetVolumeType() == CollisionVolume::COLVOL_TYPE_BOX)
+		return &u->collisionVolume.GetHScales();
+	return nullptr;
+}
+
+// the box as it stands on the ground. The height is taken over the ground below the unit, and the flat extents shrink with the
+// tilt, so units on one slope meet as they do on the flat
+static KT1::Core::Move::ContactBox KT1ContactBox(const CUnit* u, const float3& half)
+{
+	const float along = u->frontdir.Length2D();
+	const float across = u->rightdir.Length2D();
+	const bool upright = (along > 0.001f);
+	return {
+		u->pos.x, u->midPos.y - CGround::GetHeightReal(u->pos.x, u->pos.z), u->pos.z,
+		upright? u->frontdir.x / along: 0.0f, upright? u->frontdir.z / along: 1.0f,
+		half.x * across, half.y, half.z * along
+	};
+}
+
 void CGroundMoveType::HandleUnitCollisions(
 	CUnit* collider,
 	const float3& colliderParams, // .x := speed, .y := radius, .z := fpstretch
@@ -2992,7 +3020,19 @@ void CGroundMoveType::HandleUnitCollisions(
 
 	// Account for units that are larger than one's self.
 	const float maxCollisionRadius = colliderParams.y + moveDefHandler.GetLargestFootPrintSizeH();
-	const float searchRadius = colliderParams.x + maxCollisionRadius + colliderSeparationDist;
+	float searchRadius = colliderParams.x + maxCollisionRadius + colliderSeparationDist;
+
+	// DS-000253 (PARITY: faf-re Sim::DoCollisionsFor): two surface units touch by their collision boxes and push straight apart
+	// by mass share (KT1::Core::Move::BoxOverlap, BoxPushStep). Switch SupComBoxContact, default 1 (0 = footprint circles)
+	static const bool boxContactOn = SupComSimSwitch::Get("SupComBoxContact", true);
+	constexpr float BOX_STANDING_MARGIN = SQUARE_SIZE * 0.5f; // the half square of SupComStandingMargin
+	const float3* colliderHalf = boxContactOn? KT1ContactHalfSize(collider): nullptr;
+	KT1::Core::Move::ContactBox colliderBox = {};
+	if (colliderHalf != nullptr) {
+		colliderBox = KT1ContactBox(collider, *colliderHalf);
+		// the query adds each collidee's own radius
+		searchRadius = std::max(searchRadius, colliderHalf->x + colliderHalf->z + BOX_STANDING_MARGIN);
+	}
 
 	MoveTypes::CheckCollisionQuery colliderInfo(collider);
 	if ( !colliderMD->overrideUnitWaterline )
@@ -3022,6 +3062,9 @@ void CGroundMoveType::HandleUnitCollisions(
 		const UnitDef* collideeUD = collidee->unitDef;
 		const MoveDef* collideeMD = collidee->moveDef;
 
+		const float3* collideeHalf = (colliderHalf != nullptr)? KT1ContactHalfSize(collidee): nullptr;
+		const bool boxPair = (collideeHalf != nullptr);
+
 		const bool colliderMobile = (colliderMD != nullptr); // always true
 		const bool collideeMobile = (collideeMD != nullptr); // maybe true
 
@@ -3050,12 +3093,22 @@ void CGroundMoveType::HandleUnitCollisions(
 		// no collision push from each other
 		if (KT1SharedHeadOrder(collider, collidee)) continue;
 
+		// DS-000253: too far for box contact and its margin. The far test's reach is over the diagonal, hence the 1.5
+		if (boxPair && colliderSeparationDist <= 0.0f && collideeUD->separationDistance <= 0.0f && KT1::Core::Move::BoxesFar(
+			collider->pos.x - collidee->pos.x, collider->pos.z - collidee->pos.z,
+			colliderHalf->x, colliderHalf->z, collideeHalf->x, collideeHalf->z, BOX_STANDING_MARGIN * 1.5f))
+			continue;
+
+		const float boxOverlap = boxPair? KT1::Core::Move::BoxOverlap(colliderBox, KT1ContactBox(collidee, *collideeHalf)): 0.0f;
+
 		const float collDist = (collideeMobile) ? collideeMD->CalcFootPrintMaxInteriorRadius() : collidee->CalcFootPrintMaxInteriorRadius();
 		const float2 collideeParams = {collidee->speed.w, collDist};
 		const float4 separationVect = {collider->pos - collidee->pos, Square(colliderParams.y + collideeParams.y)};
 
 		const int collisionFunc = (allowSAT && (forceSAT || (collideeMobile && collideeMD->CalcFootPrintAxisStretchFactor() > 0.1f)));
-		const bool isCollision = (checkCollisionFuncs[collisionFunc](separationVect, collider, collidee, colliderMD, collideeMD));
+		const bool isCollision = boxPair?
+			(boxOverlap >= KT1::Core::Move::BOX_CONTACT_MIN_PEN):
+			(checkCollisionFuncs[collisionFunc](separationVect, collider, collidee, colliderMD, collideeMD));
 
 		// supcom: pathing fix 9 (L11611 PTH-002-J, PTH-004-B/F, PTH-006-E: a mover at a standing unit rocked, stepping into contact,
 		// bounced or separated out, stepping in again): a standing unit (not moving, no active move order) within half a square of
@@ -3078,7 +3131,9 @@ void CGroundMoveType::HandleUnitCollisions(
 		const bool outsideGoalCrowd = (goalCrowdNoneOn || GoalCrowdIsObstacle() || collidee->pos.SqDistance2D(goalPos) > Square(12.0f * SQUARE_SIZE));
 		const bool standingAhead = (!standingAheadOn || ((isCollision || toCollidee.dot(flatFrontDir) > 0.5f) && outsideGoalCrowd));
 		const bool standingNear = (collideeMobile && !collidee->IsMoving() && collidee->moveType->progressState != AMoveType::Active && standingAhead
-			&& (isCollision || (standingMarginOn && static_cast<float3>(separationVect).SqLength2D() < Square(colliderParams.y + collideeParams.y + SQUARE_SIZE * 0.5f))));
+			&& (isCollision || (standingMarginOn && (boxPair?
+				(boxOverlap > -BOX_STANDING_MARGIN):
+				(static_cast<float3>(separationVect).SqLength2D() < Square(colliderParams.y + collideeParams.y + SQUARE_SIZE * 0.5f))))));
 		if (standingNear)
 			supcomStandingContact += (collider->pos - collidee->pos).SafeNormalize2D(); // supcom: MOV-007 R1 (SupComGroundMoveType)
 
@@ -3088,6 +3143,9 @@ void CGroundMoveType::HandleUnitCollisions(
 			const bool useCollideeSeparationDistance = !( collidee->moveType->IsPushResistant() && collidee->moveType->IsPushResitanceBlockActive() );
 			const float collideeSeparationDist = (useCollideeSeparationDistance) ? colliderUD->separationDistance : 0.f;
 			separationDist = std::max(colliderSeparationDist, collideeUD->separationDistance);
+			// DS-000253: boxes apart and no separation asked for: overlapping circles alone push nobody
+			if (boxPair && separationDist <= 0.0f)
+				continue;
 			const float separation = colliderParams.y + collideeParams.y + separationDist; 
 			const bool isSeparation = static_cast<float3>(separationVect).SqLength2D() <= Square(separation);
 			if (!isSeparation)
@@ -3200,8 +3258,12 @@ void CGroundMoveType::HandleUnitCollisions(
 			// and can leave them inside stuck each other's footprints
 			const bool allowNewPath = (!atEndOfPath && !atGoal);
 			const bool checkYardMap = ((pushCollider || pushCollidee) || collideeUD->IsFactoryUnit());
+			// DS-000253: the radius that makes the circle response see the boxes' overlap (it adds 0.1 to the distance)
+			const float collideeRadius = boxPair?
+				(static_cast<float3>(separationVect).Length() + 0.1f + boxOverlap - colliderParams.y):
+				collideeParams.y;
 
-			if (HandleStaticObjectCollision(collider, collidee, colliderMD,  colliderParams.y, collideeParams.y,  separationVect, allowNewPath, checkYardMap, false, curThread)) {
+			if (HandleStaticObjectCollision(collider, collidee, colliderMD,  colliderParams.y, collideeRadius,  separationVect, allowNewPath, checkYardMap, false, curThread)) {
 				ReRequestPath(false);
 			}
 
@@ -3217,7 +3279,7 @@ void CGroundMoveType::HandleUnitCollisions(
 				const float radiusSum = colliderParams.y + collideeParams.y;
 				const float mSum = collider->mass + collidee->mass;
 				const float share = (!pushCollidee || mSum <= 0.0f) ? 1.0f : (collidee->mass / mSum);
-				const float step = KT1::Core::Move::SettleStep(radiusSum - dist, share);
+				const float step = KT1::Core::Move::SettleStep(boxPair? boxOverlap: (radiusSum - dist), share);
 				if (step > 0.0f) {
 					// coincident centres: apart along x, opposite for the two (the original picks a random way; this is synced)
 					const float3 dir = (dist > 0.001f) ? (sep / dist) : float3((collider->id > collidee->id) ? 1.0f : -1.0f, 0.0f, 0.0f);
@@ -3227,7 +3289,19 @@ void CGroundMoveType::HandleUnitCollisions(
 			}
 		} else if (moveCollider) {
 			if (isCollision) {
-				const float3 push = CalculatePushVector(colliderParams, collideeParams, allowUCO, separationVect, collider, collidee);
+				float3 push;
+				if (boxPair) {
+					// the original meets each pair once, from the unit its pass reaches first; here the lower id is that owner
+					const CUnit* first = (collider->id < collidee->id)? collider: collidee;
+					const float3& firstHalf = (first == collider)? *colliderHalf: *collideeHalf;
+					constexpr float FRAMES_PER_TICK = GAME_SPEED * 0.1f; // PARITY: the original's 0.1 s tick
+					const float step = KT1::Core::Move::BoxPushStep(boxOverlap, 2.0f * std::max(firstHalf.x, firstHalf.z),
+						first->speed.w, first->moveType->GetMaxSpeed(), collider->mass, collidee->mass, FRAMES_PER_TICK);
+					KT1::Core::Move::PushDirection(separationVect.x, separationVect.z, collider->id > collidee->id, push.x, push.z);
+					push *= step;
+				} else {
+					push = CalculatePushVector(colliderParams, collideeParams, allowUCO, separationVect, collider, collidee);
+				}
 				forceFromMovingCollidees += push;
 				// supcom: AI-005-F (DESIGN, MOV-021 withdrawn; Reference question open): a companion moving the same way (velocity dot > 0) does not
 				// hold the collider in the MOV-021 R4 pushed state; two side-by-side movers held
@@ -3540,7 +3614,8 @@ bool CGroundMoveType::OnSlope(float minSlideTolerance) {
 	// (otherwise the unit could stop on an invalid path location, and be teleported
 	// back)
 	const float slopeMul = mix(ud->slideTolerance, 1.0f, (minSlideTolerance <= 0.0f));
-	const float curSlope = CGround::GetSlope(pos.x, pos.z);
+	// supcom (DS-000255): the path rule's own slope where the limit is the path limit, so a passable square is never "too steep"
+	const float curSlope = (minSlideTolerance <= 0.0f)? CMoveMath::ClassSlope(*md, pos): CGround::GetSlope(pos.x, pos.z);
 	const float maxSlope = md->maxSlope * slopeMul;
 
 	return (curSlope > maxSlope);

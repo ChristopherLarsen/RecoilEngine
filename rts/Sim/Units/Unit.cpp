@@ -67,6 +67,7 @@
 #include "Sim/MoveTypes/GroundMoveType.h"
 #include "Sim/MoveTypes/HoverAirMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h" // KT1: ClassSlope
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/MoveTypes/MoveTypeFactory.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
@@ -2941,7 +2942,8 @@ float CUnit::GetTransporteeWantedHeight(const float3& wantedPos, const CUnit* un
 		// if unit is being transported, set <clampedHeight>
 		// to the altitude at which to UNload the transportee
 		wantedHeight = CGround::GetHeightReal(wantedPos.x, wantedPos.z);
-		wantedSlope = CGround::GetSlope(wantedPos.x, wantedPos.z);
+		// supcom (DS-000255): a mobile unit is set down where its class may drive
+		wantedSlope = (transporteeMoveDef != nullptr)? CMoveMath::ClassSlope(*transporteeMoveDef, wantedPos): CGround::GetSlope(wantedPos.x, wantedPos.z);
 
 		if ((isAllowedTerrain = CGameHelper::CheckTerrainConstraints(transporteeUnitDef, transporteeMoveDef, wantedHeight, wantedHeight, wantedSlope, &clampedHeight))) {
 			if (transporteeMoveDef != nullptr) {
