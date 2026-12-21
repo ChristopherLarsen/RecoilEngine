@@ -631,7 +631,7 @@ private:
 		const float gap = static_cast<float>(configHandler->GetIntSafe("DoubleClickTime", CLICK_MS)) / MS;
 		if (!clicks.Second(button, HudKit::Now(), x, y, gap, CLICK_PX * Scale())) {
 			const auto offer = button == (AttackArmed() ? Input::LEFT_BUTTON : Input::RIGHT_BUTTON) ? Offer(key, x, y) : std::nullopt;
-			if (offer) {
+			if (offer && offer->w.target) {      // PARITY:faf-re CWldSession: a click on the ground itself links nothing
 				clicked = *offer;
 				clicks.First(button, HudKit::Now(), x, y);
 			}
