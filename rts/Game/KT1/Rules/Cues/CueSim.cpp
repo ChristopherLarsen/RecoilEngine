@@ -571,10 +571,10 @@ void CueSim::Shot(int weaponDef, int ownerId, const float3& pos) {   // KT1 hot
 	Subject s = Of(owner);
 	s.weapon = weaponDef;
 	s.pos = pos;
-	// port 23-001: a shot fired from the water sounds underwater, as the original chose FireUnderWater over Fire
-	if (CGround::GetHeightReal(owner->pos.x, owner->pos.z) < 0.0f) { Send("fire_underwater", s); return; }
-	// a shot fired underwater by a weapon that opts in sounds its water fire (the draw side's twin reads the same facts)
-	if (UnderWater(owner) && CustomOn(wd, "snd_fire_underwater")) {
+	// a shot fired underwater by a weapon that opts in sounds its water fire (the draw side's twin reads the same facts).
+	// DS-000105: the shooter's layer decides, as in the original; the ground's height put every ship and aircraft over
+	// water on the torpedo's sound
+	if (Cue::FiresUnderwater(UnderWater(owner), CustomOn(wd, "snd_fire_underwater"))) {
 		const Audio::Rules::WeaponFacts facts{wd->type, CustomText(wd, "fx_class"), CustomText(wd, "fx_variant"), wd->damages.Get(0)};
 		fireVariant = Cue::WaterVariant(Audio::Rules::WeaponVariant(&facts), true, true);
 		s.variant = fireVariant;

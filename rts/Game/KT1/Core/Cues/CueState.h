@@ -192,6 +192,8 @@ std::string_view LaneChangeCue(uint8_t laneBit, bool on);
 // the capture target's own cue from the capture rule (being_captured_start, _stop, _fail), else empty
 std::string_view TargetCaptureCue(CaptureCue cue, float progress);
 // the variant of a shot fired underwater by a weapon that opts in: the base with the water suffix, else the base
+// a shot sounds its water fire: only a shooter in the water layer whose weapon opts in (DS-000105)
+constexpr bool FiresUnderwater(bool waterLayer, bool optIn) { return waterLayer && optIn; }
 std::string WaterVariant(std::string_view base, bool underwater, bool optIn);
 uint8_t FuelStep(CueState& state, const CueParams& params, int32_t id, const FuelFacts& facts);   // FUEL_ bits
 void FuelForget(CueState& state, int32_t id);                      // the unit has no fuel entry any more
