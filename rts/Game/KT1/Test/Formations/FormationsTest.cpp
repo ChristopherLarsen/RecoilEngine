@@ -725,10 +725,9 @@ KT1_CASE("FRM-TYPE-GROWTH-AIR", "FRM-001 v10 growth (Compact): front row first, 
 	}
 }
 
-KT1_CASE("FRM-TYPE-GUARD", "FRM-001 v10 guard rings: the second ring always takes shields, stepped two apart; shield units take exactly those places") {
-	// ring_places 6, squeeze 1.17: 12 places, ring 1 indices 0-5, ring 2 (squeezed) 6-11. Ring 1: 3 shields is under
-	// both pool shares (0.193 / 0.133 of 12 + 6 + 6.1), so none; ring 2 always qualifies for half: min(3, 3) = 3,
-	// stepped every 6/3 = 2 places from index 7: 7, 9, 11.
+KT1_CASE("FRM-TYPE-GUARD", "FRM-005 v1 R4 guard rings: the first ring always takes shields, stepped two apart; shield units take exactly those places") {
+	// ring_places 6, squeeze 1.17: 12 places, ring 1 indices 0-5, ring 2 (squeezed) 6-11. Ring 1 always qualifies for
+	// half (DS-000154): min(3, 3) = 3, stepped every 6/3 = 2 places from index 1: 1, 3, 5; none is left for ring 2.
 	const GuardValues G{1, 6, static_cast<Num>(1.17), 0};
 	std::vector<RingPlace> places;
 	Places(std::vector<Num>(12, 1), G, places);
@@ -736,9 +735,7 @@ KT1_CASE("FRM-TYPE-GUARD", "FRM-001 v10 guard rings: the second ring always take
 	std::vector<int32_t> designated;
 	ShieldIndices(places, 3, G, designated);
 	KT1_CHECK_EQ(designated.size(), size_t(3));
-	bool inRing2 = false;
-	for (const int32_t d: designated) inRing2 = inRing2 || places[static_cast<size_t>(d)].ring == 2;
-	KT1_CHECK(inRing2);
+	for (const int32_t d: designated) KT1_CHECK_EQ(places[static_cast<size_t>(d)].ring, 1);
 	for (size_t i = 1; i < designated.size(); ++i)
 		if (places[static_cast<size_t>(designated[i])].ring == places[static_cast<size_t>(designated[i - 1])].ring)
 			KT1_CHECK(designated[i] - designated[i - 1] >= 2);
@@ -753,6 +750,21 @@ KT1_CASE("FRM-TYPE-GUARD", "FRM-001 v10 guard rings: the second ring always take
 		if (g.unit >= 10) KT1_CHECK(designatedPlace);
 		else KT1_CHECK(!designatedPlace);
 	}
+}
+
+KT1_CASE("FRM-DS154-SHIELDS-INNER", "DS-000154: 15 guards with 2 shields on the default rings put both shields on the inner ring") {
+	// first ring 2 (12 places), then ring 3 (3 places); 2 shields are under both pool shares of 15 + 12 + 6.1
+	const GuardValues G;
+	std::vector<RingPlace> places;
+	Places(std::vector<Num>(15, 1), G, places);
+	KT1_CHECK_EQ(places.size(), size_t(15));
+	KT1_CHECK(places[11].ring == 2 && places[12].ring == 3);
+	std::vector<int32_t> designated;
+	ShieldIndices(places, 2, G, designated);
+	KT1_CHECK_EQ(designated.size(), size_t(2));
+	for (const int32_t d: designated) KT1_CHECK_EQ(places[static_cast<size_t>(d)].ring, 2);
+	ShieldIndices(places, 0, G, designated);
+	KT1_CHECK(designated.empty());
 }
 
 namespace {

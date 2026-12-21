@@ -54,7 +54,7 @@ struct GuardUnit {
 	bool shield = false;   // FRM-001 v10: frm_shield
 };
 // FRM-001 v10 (GuardFormation's shield shares): the place indices designated for shields, stepped evenly
-// through each ring. The second ring (index 1) always qualifies for half its places; later rings qualify at
+// through each ring. The first ring (index 0) always qualifies for half its places; later rings qualify at
 // shieldHalfShare (half) or shieldThirdShare (a third) of the unplaced pool, raised so no shield is left
 // unpackable in the rings that remain.
 void ShieldIndices(std::span<const RingPlace> places, int32_t shieldCount, const GuardValues& P, std::vector<int32_t>& out);
