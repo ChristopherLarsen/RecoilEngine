@@ -14,7 +14,7 @@
 
 namespace KT1::Core::Commander {
 
-constexpr uint32_t SAVE_VERSION = 2;   // DESIGN: the save's format
+constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (3: a def's tier 4 flag and size). Older saves are refused
 constexpr int32_t NONE = -1;           // DESIGN: no unit, no frame, not seen yet
 
 struct Def {                           // a unit def

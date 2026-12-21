@@ -4,6 +4,7 @@
 #include <string>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
+#include "Game/KT1/Core/Registry/SaveBlock.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -257,4 +258,25 @@ KT1_CASE("ABILITIES-SAVE", "a save that reads back to the same bytes; a cut one 
 	WalkIn broken(cut);
 	broken(u);
 	KT1_CHECK(!broken.Ok());
+}
+
+KT1_CASE("ABIL-SAVE-VERSION", "batch 4's upkeep fields come back, and a save from before them is refused unread") {
+	State s = Set(), t;
+	s.sets[0][1].upkeep = 25.0f;
+	s.units[8].upkeep = 25.0f;
+	Writer w;
+	WalkOut out(w);
+	out(s);
+	int reads = 0;
+	const auto read = [&](Reader& r, uint32_t) {
+		++reads;
+		WalkIn in(r);
+		in(t);
+		return in.Ok();
+	};
+	using KT1::Core::Registry::RestoreChunk;
+	KT1_CHECK(RestoreChunk({{"Abilities", 6, w.Bytes()}}, "Abilities", SAVE_VERSION, SAVE_VERSION, read) == "Abilities: save version 6, this engine reads 7");
+	KT1_CHECK(reads == 0 && t.sets.empty() && t.units.empty());
+	KT1_CHECK(RestoreChunk({{"Abilities", SAVE_VERSION, w.Bytes()}}, "Abilities", SAVE_VERSION, SAVE_VERSION, read).empty());
+	KT1_CHECK(reads == 1 && t.sets.size() == 1 && t.sets[0][1].upkeep == 25.0f && t.sets[0][2].healthAdd == 300 && t.units[8].upkeep == 25.0f);
 }

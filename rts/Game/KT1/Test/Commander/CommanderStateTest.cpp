@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 
+#include "Game/KT1/Core/Registry/SaveBlock.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -233,4 +234,25 @@ KT1_CASE("CMD-005-DEPUTY-OVERCHARGE", "a deputy's overcharge takes its own weapo
 	KT1_CHECK(CO::ReadShotStatus(v, 200, CO::NONE, 7499, false, false).manualPaused);
 	KT1_CHECK(!CO::ReadShotStatus(v, 200, CO::NONE, 7500, false, false).manualPaused);
 	KT1_CHECK(CO::ReadShotStatus(v, 200, CO::NONE, 7500, true, false).manualPaused);   // not fitted: given as inactive
+}
+
+KT1_CASE("COMMANDER-SAVE-VERSION", "batch 4's def fields come back, and a save from before them is refused unread") {
+	CO::Def d, e;
+	d.mobile = d.experimental = true;
+	d.size = 96;
+	d.regen = 3;
+	Registry::Writer w;
+	Registry::WalkOut out(w);
+	out(d);
+	int reads = 0;
+	const auto read = [&](Registry::Reader& r, uint32_t) {
+		++reads;
+		Registry::WalkIn in(r);
+		in(e);
+		return in.Ok();
+	};
+	KT1_CHECK(Registry::RestoreChunk({{"Commander", 2, w.Bytes()}}, "Commander", CO::SAVE_VERSION, CO::SAVE_VERSION, read) == "Commander: save version 2, this engine reads 3");
+	KT1_CHECK(reads == 0 && !e.experimental);
+	KT1_CHECK(Registry::RestoreChunk({{"Commander", CO::SAVE_VERSION, w.Bytes()}}, "Commander", CO::SAVE_VERSION, CO::SAVE_VERSION, read).empty());
+	KT1_CHECK(reads == 1 && e.experimental && e.mobile && e.size == 96 && e.regen == 3 && e.ship == CO::NONE);
 }
