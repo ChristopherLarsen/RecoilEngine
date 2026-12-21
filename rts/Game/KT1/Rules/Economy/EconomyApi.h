@@ -35,6 +35,7 @@ Core::Economy::Amounts Stored(const SimContext& context, int team);
 float Income(const SimContext& context, int team, Core::Economy::Resource resource);   // per second, as booked
 Core::Economy::Amounts RequestedDrawn(const SimContext& context, int team);   // the last settle: what requests drew
 Core::Economy::Amounts OverflowGiven(const SimContext& context, int team);    // the last settle's surplus to allies
+bool StoreDepleted(const SimContext& context, int team);          // the army's energy store ran empty and is not yet back at the return level
 float PowerFraction(const SimContext& context, int team);          // REQ ECO-003 R5, CMB-009 R2; 1: army not seen
 
 void SetBuildSpeed(const SimContext& context, int unit, float speed);   // GG's SetUnitBuildSpeed record

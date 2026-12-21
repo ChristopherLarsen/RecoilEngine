@@ -83,6 +83,11 @@ CE::Amounts OverflowGiven(const SimContext&, int team) {
 	return system != nullptr ? system->Core().OverflowGiven(team) : CE::Amounts{};
 }
 
+bool StoreDepleted(const SimContext&, int team) {
+	System* system = Live();
+	return system != nullptr && system->Core().Depleted(team);
+}
+
 float PowerFraction(const SimContext&, int team) {
 	System* system = Live();
 	return system != nullptr ? system->Core().PowerFraction(team) : 1.0f;

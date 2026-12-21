@@ -284,6 +284,36 @@ KT1_CASE("SHD-TOGGLE-COOLDOWN", "08-044/046/057: a toggle or a ride cannot short
 	}
 }
 
+KT1_CASE("SHD-STORE-EMPTY", "eco-shield-stall: an empty energy store starves the shield even with part of its power coming in (original: EnergyDepleted at stored ratio 0)") {
+	ShieldState s = Make();
+	s.UnitCreated(5, BUBBLE);
+	Shield& sh = *s.Find(5);
+	StepInputs in;
+	in.upkeepRequested = true;
+	in.active = false;
+	StepShield(s, sh, 1, in);
+	in.active = true;
+	StepShield(s, sh, 2, in);
+	StepShield(s, sh, 182, in);
+	KT1_CHECK(sh.up);
+	in.powerFraction = 0.9f;               // some income, store at zero
+	in.depleted = true;
+	KT1_CHECK(StepShield(s, sh, 200, in) & static_cast<uint8_t>(StepEvent::DecayStart));
+	for (int32_t f = 201; f <= 350; ++f) StepShield(s, sh, f, in);
+	KT1_CHECK(!sh.up && sh.reason == Reason::Drained && sh.shortage);
+	StepShield(s, sh, 360, in);
+	KT1_CHECK(sh.shortage && sh.upAt == NONE);   // stays down while the store is empty
+	in.depleted = false;                         // the store is back at the return level
+	StepShield(s, sh, 361, in);
+	KT1_CHECK(!sh.shortage && sh.upAt == 361 + 180);
+	// part power with a store left is not a stall
+	in.powerFraction = 0.5f;
+	StepShield(s, sh, 541, in);
+	KT1_CHECK(sh.up);
+	StepShield(s, sh, 542, in);
+	KT1_CHECK(sh.up && sh.decaying == NONE);
+}
+
 KT1_CASE("SHD-RETURN-STORE", "08-038/050: restart the charge when the store recovers and stop flicker while off") {
 	ShieldState s = Make();
 	s.UnitCreated(5, BUBBLE);

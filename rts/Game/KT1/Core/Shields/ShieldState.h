@@ -233,6 +233,7 @@ struct StepInputs {
 	bool upkeepRequested = false;  // the upkeep was requested (upkeep > 0 and the economy is there)
 	float powerFraction = 1;       // GG.Eco.PowerFraction (1 when the economy gives none)
 	bool returnLevel = true;       // ReturnLevel(team), read only when the Lua reads it
+	bool depleted = false;         // the army's energy store is empty (original: EnergyDepleted at stored ratio 0, shield.lua OnEnergyDepleted)
 };
 // the look-only state message (shield_state), after StepShield: when up or the 5 % health step changed, at most every 5 steps
 void SendState(ShieldState& state, Shield& s, int32_t step);

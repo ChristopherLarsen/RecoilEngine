@@ -461,7 +461,8 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 		const float frac = in.powerFraction;
 		s.frac = frac;
 		s.hasFrac = true;
-		if (frac > 0) {
+		// eco-shield-stall: as in the original, an empty store starves the shield even while some power still comes in
+		if (frac > 0 && !in.depleted) {
 			if (s.decaying != NONE) { s.decaying = NONE; state.Log(NoteKind::DecayEnd, s, f); ev |= static_cast<uint8_t>(StepEvent::DecayEnd); }   // R10
 			if (s.shortage || s.wantOn) {
 				s.shortage = !in.returnLevel;

@@ -364,6 +364,7 @@ private:
 		if (in.active && !in.carried && in.upkeepRequested) {
 			if (d.upkeep > 0) Economy::Request(c, u->team, {0.0f, d.upkeep / static_cast<float>(state.stepsPerSecond)}, consumer, s.unit, 0);   // R2, R2b
 			in.powerFraction = Economy::PowerFraction(c, u->team);
+			in.depleted = Economy::StoreDepleted(c, u->team);
 		}
 		if (SH::NeedsReturnLevel(s, in)) in.returnLevel = ReturnLevel(u->team);
 		SH::StepShield(state, s, c.frame, in);
