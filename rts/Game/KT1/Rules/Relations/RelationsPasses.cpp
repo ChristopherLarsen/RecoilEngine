@@ -290,7 +290,7 @@ bool RelationsApi::IsDisconnected(int32_t team) {
 
 bool RelationsApi::Controls(int32_t team, int32_t owner) {
 	const Relations* r = Relations::Find();
-	return r != nullptr && team != owner && Relations::Allied(team, owner) && r->state.HandedOver(owner);
+	return r != nullptr && team != owner && Relations::Allied(team, owner) && r->state.Commands(team, owner);
 }
 
 void RelationsApi::Defeated(int32_t team, int32_t f) {

@@ -274,11 +274,14 @@ const char* Relations::MayOrder(int32_t issuer, int32_t owner) const {
 const char* Relations::Focus(int32_t issuer, int32_t owner) {
 	if (owner < 0) {
 		state.focus.erase(issuer);
+		CPlayer::UpdateControlledTeams();
 		return nullptr;
 	}
 	if (state.control != "focus" && state.control != "union_on_disconnect") return "not available";
 	if (!Allied(issuer, owner)) return "not allied";
+	if (Out(issuer) || Out(owner)) return "defeated";
 	state.focus[issuer] = owner;
+	CPlayer::UpdateControlledTeams();   // R3: the focused army is selectable and takes orders
 	return nullptr;
 }
 
@@ -544,6 +547,8 @@ void Relations::ClearOffers(int32_t team) {
 
 void Relations::Defeated(int32_t team, int32_t f, const std::string& how) {
 	ClearOffers(team);
+	state.DropFocus(team);
+	CPlayer::UpdateControlledTeams();
 	for (const int32_t id : state.ClearMarkers(team)) Marked("del", team, id, 0, 0, "");   // PARITY: its markers go at the defeat
 	if (how == "keep") {                                        // R5: its walls are destroyed at the defeat, without waiting
 		for (const int32_t id : Doors::TeamUnits(team)) {

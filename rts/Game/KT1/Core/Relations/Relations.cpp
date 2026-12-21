@@ -50,6 +50,15 @@ const char* State::MayOrder(int32_t issuer, int32_t owner) const {
 
 bool State::HandedOver(int32_t owner) const { return control == "union_on_disconnect" && disconnected.count(owner) > 0; }   // PARITY: the original adds the allies' command sources to a disconnected army
 
+bool State::Commands(int32_t issuer, int32_t owner) const {   // REQ MCH-004 R3: the focused army under `focus`, else a hand-over
+	return HandedOver(owner) || (control == "focus" && MayOrder(issuer, owner) == nullptr);
+}
+
+void State::DropFocus(int32_t team) {
+	focus.erase(team);
+	for (auto it = focus.begin(); it != focus.end();) it = it->second == team ? focus.erase(it) : std::next(it);
+}
+
 bool State::Ping(int32_t team, int32_t frame) {
 	const auto it = lastPing.find(team);
 	if (it != lastPing.end() && frame - it->second < values.pingRate) return false;
