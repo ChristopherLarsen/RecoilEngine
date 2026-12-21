@@ -28,6 +28,9 @@ inline float ClawStep(float speed, float distance, int fps) { return std::min(sp
 constexpr int CLAW_SLOTS[] = {1, 2};
 constexpr int CLAW_TICK = 3;                    // REQ OUT-0001: frames of one of the original's ticks
 constexpr int CLAW_REST = 5 * CLAW_TICK;        // PARITY:lua ADFTractorClaw OnInvalidTargetThread: an arm that fired at a unit it cannot take
+// PARITY:units ual0401 TractorDamageInterval, 10 ticks between two hits. The script waits for one more than that, and the
+// scheduler counts the tick of the call (faf-re CTaskThread.cpp: a yield of n resumes n - 1 ticks later)
+constexpr int CLAW_HURT_EVERY = 10 * CLAW_TICK;
 
 enum class ClawGrab : int { Wait = 0, Refuse = 1, Take = 2 };
 

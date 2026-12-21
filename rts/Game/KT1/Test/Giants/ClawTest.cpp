@@ -36,21 +36,22 @@ KT1_CASE("GIANTS-CLAW-CRUSH", "a held unit is hurt only at the arm, hidden only 
 	for (int frame = 101; frame < 400 && dropped < 0; ++frame) {
 		const bool pulling = hold.stage == ClawStage::Pull;
 		KT1_CHECK_EQ(hold.Hidden(), pulling);
-		const ClawAct act = hold.Step(frame, 80, 30, health, 241, 33);
+		const ClawAct act = hold.Step(frame, 80, 30, health, 241, CLAW_HURT_EVERY);
 		if (arrived < 0 && hold.stage == ClawStage::Crush) arrived = frame;
 		if (act == ClawAct::Hurt) {
 			KT1_CHECK_EQ(hold.left, 0.0f);
-			if (firstHit < 0) firstHit = frame; else KT1_CHECK_EQ(frame - lastHit, 33);
+			if (firstHit < 0) firstHit = frame; else KT1_CHECK_EQ(frame - lastHit, 30);
 			lastHit = frame;
 			health -= 240;
 			++hits;
 		}
 		if (act == ClawAct::Drop) dropped = frame;
 	}
+	KT1_CHECK_EQ(CLAW_HURT_EVERY, 30);             // 10 of the original's ticks: one hit a second
 	KT1_CHECK(arrived >= 163 && arrived <= 164);   // out for 3 frames, then 160 elmos at 80 a second
 	KT1_CHECK_EQ(firstHit, arrived + 3);
 	KT1_CHECK_EQ(hits, 2);                         // 700, 460, 220: below 241
-	KT1_CHECK_EQ(dropped, lastHit + 33);
+	KT1_CHECK_EQ(dropped, lastHit + 30);
 }
 
 KT1_CASE("GIANTS-CLAW-TWO-ARMS", "each arm holds a unit of its own; the one that fires at a held unit rests 5 ticks, then takes another") {
@@ -64,7 +65,7 @@ KT1_CASE("GIANTS-CLAW-TWO-ARMS", "each arm holds a unit of its own; the one that
 		const bool hidden = (target[0] == 3 && hold[0].Hidden()) || (target[1] == 3 && hold[1].Hidden());
 		const int picked = hidden ? 1 : 3;
 		for (int arm = 0; arm < 2; ++arm) {
-			if (target[arm] >= 0) { hold[arm].Step(frame, 80, 30, 5000, 241, 33); continue; }
+			if (target[arm] >= 0) { hold[arm].Step(frame, 80, 30, 5000, 241, CLAW_HURT_EVERY); continue; }
 			const ClawGrab grab = ClawTry(frame % 3 == 1, held.count(picked) == 0, frame, nextGrab[arm]);
 			if (grab == ClawGrab::Refuse) { ++refused; KT1_CHECK_EQ(nextGrab[arm], frame + 15); }
 			if (grab != ClawGrab::Take) continue;
@@ -84,7 +85,7 @@ KT1_CASE("GIANTS-CLAW-WEAK", "a unit already below the floor is brought in and d
 		ClawHold hold;
 		hold.Start(0, 8);
 		ClawAct act = ClawAct::None;
-		for (int frame = 1; frame < 100 && act == ClawAct::None; ++frame) act = hold.Step(frame, 128, 30, health, 241, 33);
+		for (int frame = 1; frame < 100 && act == ClawAct::None; ++frame) act = hold.Step(frame, 128, 30, health, 241, CLAW_HURT_EVERY);
 		KT1_CHECK(act == (health < 241 ? ClawAct::Drop : ClawAct::Hurt));
 	}
 }
