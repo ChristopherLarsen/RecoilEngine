@@ -65,6 +65,14 @@ struct Job {
 		return pending;
 	}
 };
+// One order of a transport's queue as the load rule sees it.
+struct CargoOrder { int32_t cargo = 0; bool loads = false, unloads = false; };
+// After DS-000178 a queued order is always appended, so the rule itself keeps one pickup per unit and trip: true when the
+// queue still loads `cargo` after its last unload (a load behind an unload is the next trip and stands on its own).
+inline bool LoadStands(const std::vector<CargoOrder>& queue, int32_t cargo) {
+	for (auto o = queue.rbegin(); o != queue.rend() && !o->unloads; ++o) if (o->loads && o->cargo == cargo) return true;
+	return false;
+}
 struct Values {
 	float creepShare = 0, strandSteps = 0;
 	int32_t second = 1, creepEvery = 1;   // steps

@@ -86,6 +86,16 @@ bool LoadOf(const Command& o, int32_t& cargo) {   // a pickup or a load of one u
 	cargo = static_cast<int32_t>(o.GetParam(0));
 	return true;
 }
+std::vector<PK::CargoOrder> CargoOrders(const CUnit& t) {
+	std::vector<PK::CargoOrder> out;
+	for (const Command& o : Doors::Queue(t)) {
+		PK::CargoOrder c;
+		c.loads = LoadOf(o, c.cargo);
+		c.unloads = o.GetID() == CMD_UNLOAD_UNITS || o.GetID() == CMD_UNLOAD_UNIT;
+		out.push_back(c);
+	}
+	return out;
+}
 // Keep the front order and all outstanding pickups. A long rally queue must not
 // orphan a pickup beyond an arbitrary lookahead, or hand it off before its turn.
 std::vector<std::pair<int32_t, Command>> Look(const CUnit& u, bool frontGroup = false) {
@@ -263,7 +273,8 @@ void Pickup::Take(int32_t t, int32_t c, bool shift, bool keepOrders) {
 		job.seq.push_back(m);
 		state.jobOf[c] = t;
 	}
-	if (CUnit* u = Doors::Unit(t)) Give(*u, CMD_PICKUP, {static_cast<float>(c)}, shift ? SHIFT_KEY : 0);
+	// a rider ordered aboard twice keeps its one pickup (DS-000178: a queued order is no longer dropped as a repeat)
+	if (CUnit* u = Doors::Unit(t); u != nullptr && !(shift && PK::LoadStands(CargoOrders(*u), c))) Give(*u, CMD_PICKUP, {static_cast<float>(c)}, shift ? SHIFT_KEY : 0);
 	Replan(t);
 }
 

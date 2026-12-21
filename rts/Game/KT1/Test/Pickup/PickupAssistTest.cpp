@@ -230,3 +230,14 @@ KT1_CASE("FACTORY-FERRY-GOAL", "Q-PORT11D-A/B: the unload goal is the mean of th
 	KT1_CHECK(Pickup::MeanGoal({{100, 200}, {300, 400}}, x, z) && x == 200.0f && z == 300.0f);
 	KT1_CHECK(Pickup::ASSIST_UNLOAD_RADIUS == 8.0f);
 }
+
+KT1_CASE("PICKUP-DS178-ONE-PER-TRIP", "DS-000178: a rider ordered aboard again adds no second pickup; a load behind an unload is a new trip") {
+	const Pickup::CargoOrder seven{7, true, false}, eight{8, true, false}, move{0, false, false}, unload{0, false, true};
+	KT1_CHECK(!Pickup::LoadStands({}, 7));
+	KT1_CHECK(Pickup::LoadStands({seven}, 7));
+	KT1_CHECK(!Pickup::LoadStands({eight}, 7));                    // another rider's pickup is not its own
+	KT1_CHECK(Pickup::LoadStands({seven, eight, move}, 7));         // not only the last order counts
+	KT1_CHECK(!Pickup::LoadStands({seven, unload}, 7));             // set down first: the next load is another trip
+	KT1_CHECK(Pickup::LoadStands({seven, unload, seven}, 7));       // and that one stands once too
+	KT1_CHECK(!Pickup::LoadStands({move}, 0));                      // an order that loads nothing is no pickup of unit 0
+}
