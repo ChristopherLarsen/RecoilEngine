@@ -58,11 +58,10 @@ std::optional<UnitAt> Unit(int id) {
 	const auto* def = !typed ? nullptr : own || unit->unitDef->decoyDef == nullptr ? unit->unitDef : unit->unitDef->decoyDef;
 	// Radar can supply a position inside visible terrain without revealing the unit.
 	const bool inSight = !unit->IsInVoid() && (own || (los & LOS_INLOS) != 0);
-	// on the water or sub layer (the death moments' _water set)
+	// the movement layer picks the move and death sounds
 	const auto* gm = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
 	const char* layer = gm == nullptr ? nullptr : gm->GetLayerName();
-	const bool onWater = layer != nullptr && (std::string_view(layer) == "water" || std::string_view(layer) == "sub");
-	return UnitAt{def == nullptr ? 0 : def->id, unit->team, {at.x, at.y, at.z}, unit->buildProgress, inSight && !unit->isDead, inSight, onWater};
+	return UnitAt{def == nullptr ? 0 : def->id, unit->team, {at.x, at.y, at.z}, unit->buildProgress, inSight && !unit->isDead, inSight, layer == nullptr ? "" : layer};
 }
 
 bool InLos(const At& at) { return DrawSight::PosSeenBy(gu->myAllyTeam, float3(at.x, at.y, at.z)); }
@@ -84,6 +83,7 @@ std::optional<Audio::Rules::UnitFacts> Facts(int id) {
 	f.builder = d->IsBuilderUnit();
 	const auto* move = d->pathType == -1u ? nullptr : moveDefHandler.GetMoveDefByPathType(d->pathType);
 	f.naval = d->floatOnWater || (move != nullptr && move->speedModClass == MoveDef::Ship);
+	f.hover = move != nullptr && move->speedModClass == MoveDef::Hover;
 	f.armed = d->HasWeapons();
 	f.speed = d->speed;
 	f.health = d->health;

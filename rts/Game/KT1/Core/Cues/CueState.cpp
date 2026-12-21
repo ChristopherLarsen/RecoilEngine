@@ -333,9 +333,7 @@ WaterCross WaterStep(int8_t& under, bool nowUnder) {
 
 std::string_view DeathWaterCue(const DeathFacts& f) {
 	if (f.captured || !f.overWater) return {};
-	if (f.air) return "air_water_impact";
-	if (f.hover) return "death_water";
-	return {};
+	return f.air ? std::string_view("air_water_impact") : std::string_view();
 }
 
 std::string_view LaneChangeCue(uint8_t laneBit, bool on) {

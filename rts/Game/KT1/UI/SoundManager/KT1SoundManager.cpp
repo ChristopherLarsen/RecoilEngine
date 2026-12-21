@@ -5,6 +5,7 @@
 #include "Game/KT1/Audio/Cues/CueAudio.h"
 #include "Game/KT1/Audio/Manager/VoicePolicy.h"
 #include "Game/KT1/Audio/Manager/ZoomGate.h"
+#include "Game/KT1/Audio/Sounds/UnitKeys.h"
 #include "Game/KT1/Core/Cues/CueState.h"
 #include "Game/KT1/Core/HudQuick/Strip.h"
 #include "Game/KT1/Core/HudSelect/Select.h"
@@ -71,7 +72,7 @@ public:
 	// CueAudio::Manager: inside the sim step
 	void Cue(const Core::Cues::CueEvent& e) override {
 		player.CueIn();
-		const std::string event = e.cue;
+		std::string event = e.cue;
 		Options o;
 		o.variant = e.variant;
 		const bool weaponCue = event == "fire" || event == "impact" || event == "weapon_charge" || event == "barrel_start"
@@ -86,6 +87,9 @@ public:
 			else if (event == "barrel_start") barrelLoops[e.unit] = {player.Now() + C::LOOP_DELAY, o.variant};   // port 23-007: the tracking loop, its variant remembered for its passes
 			else if (event == "barrel_stop") barrelLoops.erase(e.unit);
 		}
+		// the unit's own sound for its layer, else the plain one, never both (DS-000269)
+		if (e.HasUnit() && (event == "move_start" || event == "move_stop"))
+			event = MoveEventOf(e.unit, event == "move_start" ? "start" : "stop");
 		o.at = At{e.pos[0], e.pos[1], e.pos[2]};   // DESIGN: x, y, z
 		Subject s;
 		// A removed source is not a map point. Player rechecks the viewer's access.
@@ -243,6 +247,7 @@ private:
 		if (const auto* roster = HudData::Table("gamedata/snd_roster")) {
 			shotGap = NodeNumber(roster->Find("shot_gap_s"), shotGap);
 			capGap = NodeNumber(roster->Find("cap_gap_s"), capGap);
+			unitKeys = C::ReadUnitKeys(*roster);
 		}
 		throttle = std::make_unique<Audio::VoiceThrottle>(shotGap, capGap);
 		if (const auto* values = HudData::Table("gamedata/cmd_values"))
@@ -316,21 +321,26 @@ private:
 		const auto* d = U::Find(def);
 		if ((blastOwnsCommanders && d != nullptr && d->CommandUnit()) || Sounds::RemovedWithoutBlast(unit)) return;
 		// (recheck 02-080 #3) PARITY: Unit.lua plays the killed cue for every death, finished or not; only the animation is gated
-		// minor-sounds: the original's three death moments replace the single death cue for units. Killed (health 0) and the
-		// death explosion are this step (the engine blasts right after UnitDestroyed); destroyed is the unit's removal
-		// (RenderUnitDestroyed, after its death animation). A unit that died on the water layer plays the _water set.
-		if (!facts || !facts->inSight) return;
-		const std::string water = facts->onWater ? "_water" : "";
+		// minor-sounds: the original's three death moments replace the single death cue for units. Killed (health 0) and a
+		// structure's explosion are this step (the engine blasts right after UnitDestroyed); destroyed is the unit's removal
+		// (RenderUnitDestroyed, after its death animation). Each sounds only where the unit has it (DS-000270).
+		if (!facts || !facts->inSight || facts->def == 0) return;
+		const auto known = SoundReads::Facts(facts->def);
+		const C::DeathPlace place{facts->layer, known && known->building,
+			known && known->canFly && U::Height(facts->at.x, facts->at.z) < 0.0f};
+		const auto sounds = C::DeathSoundsOf(Keys(facts->def), place);
 		const Subject who{-1, facts->def, facts->team, facts->at};
-		player.Play("death_killed" + water, who);
-		player.Play("death_explosion" + water, who);
-		pendingRemoval[unit] = {who, water};
+		if (!sounds.killed.empty()) player.Play(sounds.killed, who);
+		if (sounds.explosion) player.Play("death_explosion", who);
+		if (sounds.destroyed) pendingRemoval[unit] = {who, !sounds.killed.empty()};
 	}
 	// the unit left the game, its death animation done
 	void Removed(int unit) {
 		const auto it = pendingRemoval.find(unit);
 		if (it == pendingRemoval.end()) return;
-		player.Play("death_destroyed" + it->second.water, it->second.who);
+		Options o;
+		o.mapped = !it->second.heard;          // the family's death sounds once per unit
+		player.Play("death_destroyed", it->second.who, o);
 		pendingRemoval.erase(it);
 	}
 	void Selected() {
@@ -477,12 +487,22 @@ private:
 			next[def] = C::SchedulePass(now, length);
 		}
 	}
+	const C::UnitKeys& Keys(int def) {
+		if (const auto at = keysOf.find(def); at != keysOf.end()) return at->second;
+		const auto facts = SoundReads::Facts(def);
+		const auto row = facts ? unitKeys.find(facts->ecoCode) : unitKeys.end();
+		return keysOf[def] = row != unitKeys.end() ? row->second : C::DefaultUnitKeys(facts.value_or(C::UnitFacts{}));
+	}
+	std::string MoveEventOf(int unit, std::string_view what) {
+		const auto u = SoundReads::Unit(unit);
+		return u && u->def != 0 ? C::MoveEvent(Keys(u->def), what, u->layer) : C::MoveEvent({}, what, {});
+	}
 	// moving units' loops: short passes, each after the last, until they stop
 	void MoveLoops(float now) {
 		std::erase_if(loops, [](const auto& l) { return !U::Valid(l.first); });
-		std::vector<int> moving;
-		for (const auto& [unit, from]: loops) if (now >= from) moving.push_back(unit);
-		Shared(moveNext, moving, "move_loop", now);
+		std::map<std::string, std::vector<int>> moving;   // by event: the layer's own loop or the plain one
+		for (const auto& [unit, from]: loops) if (now >= from) moving[MoveEventOf(unit, "loop")].push_back(unit);
+		for (const auto& [event, units]: moving) Shared(moveNext[event], units, event, now);
 	}
 	// port 23-001: the units sounding one lane (a unit gone from the world leaves its lane here; a late joiner
 	// starts with none, as with the build loops before)
@@ -544,7 +564,9 @@ private:
 	std::map<std::string, std::string> captions;
 	std::vector<std::string> steps;            // the tutorial's
 	std::map<int, float> loops;                // unit -> when its move loop starts
-	std::map<int, C::LoopPass> moveNext;             // definition -> the move loop's next pass
+	std::map<std::string, std::map<int, C::LoopPass>> moveNext;   // event -> definition -> the move loop's next pass
+	std::map<std::string, C::UnitKeys> unitKeys;   // by unit code, gamedata/snd_roster
+	std::map<int, C::UnitKeys> keysOf;         // by definition, as met
 	std::array<std::map<int, C::LoopPass>, 8> laneNext;   // lane kind -> definition -> its next pass
 	std::map<int, uint8_t> laneOf;             // unit -> the lane kind it sounds (the beam has its own set)
 	std::map<int, int> beamUnits;              // unit -> beam loops sounding on it (one per firing beam def)
@@ -552,7 +574,7 @@ private:
 	std::map<int, LoopUnit> barrelLoops;      // port 23-007: tracking units -> when their loop starts, with the variant
 	std::map<int, C::LoopPass> barrelNext;          // definition -> the barrel loop's next pass
 	std::set<int> spotted;                     // enemy experimentals already announced
-	struct Pending { Subject who; std::string water; };   // minor-sounds: a dying unit's destroyed cue, played at its removal
+	struct Pending { Subject who; bool heard = false; };   // minor-sounds: a dying unit's destroyed cue, played at its removal
 	std::map<int, Pending> pendingRemoval;
 	Core::HudSelect::SelectionCue selection;
 	std::map<std::string, float> applied, unmuted;   // by slider; unmuted: before a pause

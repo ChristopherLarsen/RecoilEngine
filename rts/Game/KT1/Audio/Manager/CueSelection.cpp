@@ -48,6 +48,15 @@ constexpr std::array namedCues{
 constexpr std::array aliases{
 	std::pair{"build_tick"sv, "build_loop"sv}, std::pair{"move_start"sv, "engine_start"sv},
 	std::pair{"move_stop"sv, "engine_stop"sv}, std::pair{"move_loop"sv, "fly_loop"sv},
+	// a layer's own sound, else the plain one's
+	std::pair{"move_start_water"sv, "engine_start"sv}, std::pair{"move_start_sub"sv, "engine_start"sv},
+	std::pair{"move_start_land"sv, "engine_start"sv}, std::pair{"move_stop_water"sv, "engine_stop"sv},
+	std::pair{"move_stop_sub"sv, "engine_stop"sv}, std::pair{"move_stop_land"sv, "engine_stop"sv},
+	std::pair{"move_loop_water"sv, "fly_loop"sv}, std::pair{"move_loop_sub"sv, "fly_loop"sv},
+	std::pair{"move_loop_land"sv, "fly_loop"sv},
+	// the death moments sound the family's death; the explosion beside it keeps its own
+	std::pair{"death_killed"sv, "death"sv}, std::pair{"death_killed_hover"sv, "death"sv},
+	std::pair{"death_killed_land"sv, "death"sv}, std::pair{"death_destroyed"sv, "death"sv},
 };
 
 struct FireKind {

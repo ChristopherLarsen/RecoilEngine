@@ -13,7 +13,7 @@ namespace KT1::Audio::Rules {
 struct UnitFacts {
 	std::string name, ecoCode, soundFamily, soundSize;   // eco_code "T<tier>-<CLASS>-<faction letter>"
 	bool command = false, canFly = false, factory = false, plant = false, building = false, builder = false, naval = false;
-	bool defence = false, armed = false;
+	bool defence = false, armed = false, hover = false;
 	float speed = 0.0f, health = 0.0f;
 };
 

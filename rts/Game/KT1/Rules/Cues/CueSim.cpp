@@ -28,7 +28,6 @@
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/AAirMoveType.h"
-#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
@@ -142,15 +141,6 @@ bool UnderWater(const CUnit* u) {
 	const auto* gm = u == nullptr ? nullptr : dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
 	const char* layer = gm == nullptr ? nullptr : gm->GetLayerName();
 	return layer != nullptr && std::string_view(layer) == "water";
-}
-
-// "water" or "sub" for a unit on that movement layer (CSupComGroundMoveType::GetLayerName), else null
-const char* MoveLayerSuffix(const CUnit* u) {
-	const auto* gm = u == nullptr ? nullptr : dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
-	const char* layer = gm == nullptr ? nullptr : gm->GetLayerName();
-	if (layer == nullptr) return nullptr;
-	const std::string_view v(layer);
-	return v == "water" ? "water" : v == "sub" ? "sub" : nullptr;
 }
 
 // the weapon is tracking a target (KT1Drop's WeaponTarget): a live unit, a ground point or an intercept
@@ -375,12 +365,11 @@ void CueSim::Forget(int unit) {
 		if (captor >= 0) Lane(captor, Cue::LANE_CAPTURE, false);
 	}
 	const bool barrel = slot != Core::DenseIndex::NONE && state.barrelOn[slot] != 0;
-	// the original's water deaths: an aircraft crashing into the sea, a hover unit killed on the water
+	// the original's water impact: an aircraft crashing into the sea (the sound manager plays every other death moment, DS-000270)
 	if (!check && slot != Core::DenseIndex::NONE) {
 		if (const CUnit* u = unitHandler.GetUnit(unit)) {
 			Cue::DeathFacts f;
 			f.air = u->unitDef->canfly;
-			f.hover = u->moveDef != nullptr && u->moveDef->speedModClass == MoveDef::Hover;
 			f.overWater = CGround::GetHeightReal(u->pos.x, u->pos.z) < 0.0f;
 			f.captured = state.captor[slot] >= 0;
 			const std::string_view cue = Cue::DeathWaterCue(f);
@@ -451,11 +440,8 @@ void CueSim::FlushMoves(const std::vector<int>* order) {   // KT1 hot
 	for (const Move& m : moves) {
 		const CUnit* u = unitHandler.GetUnit(m.subject.unit);
 		if (u == nullptr || u->isDead) continue;   // killed by an earlier GameFrame handler: the gadget raised nothing
+		// one cue: the sound manager plays the layer's own sound instead of the plain one where the unit has it (DS-000269)
 		Trigger(m.moving ? "move_start" : "move_stop", m.subject, ClassOf(u->unitDef), {});
-		// the original's water and submerged move sounds, one-shots over the plain edge (the loop keeps the plain one)
-		if (const char* layer = MoveLayerSuffix(u)) {
-			Trigger(std::string(m.moving ? "move_start_" : "move_stop_") + layer, m.subject, ClassOf(u->unitDef), {});
-		}
 	}
 	moves.clear();
 	Barrels();

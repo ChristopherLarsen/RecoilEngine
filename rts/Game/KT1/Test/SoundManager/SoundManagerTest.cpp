@@ -8,6 +8,7 @@
 #include "Game/KT1/Audio/Manager/VoicePolicy.h"
 #include "Game/KT1/Audio/Sounds/Classify.h"
 #include "Game/KT1/Audio/Sounds/Policy.h"
+#include "Game/KT1/Audio/Sounds/UnitKeys.h"
 #include "Game/KT1/Data/Json.h"
 
 using namespace KT1::Audio::Rules;
@@ -242,4 +243,83 @@ KT1_CASE("SOUND-VOICE-KINDS", "every requested alert kind has its row") {
 	KT1_CHECK_EQ(d.alerts.kinds.at("shot_ready").event, "alert_shot_ready");
 	KT1_CHECK_EQ(d.alerts.kinds.at("energy_critical").event, "alert_energy_low");
 	KT1_CHECK(d.alerts.kinds.at("commander_health").event.empty() && d.alerts.kinds.at("norush_end").event.empty());
+}
+
+KT1_CASE("SOUND-UNIT-KEYS", "a unit's sound keys come from the table by code, else from its kind") {
+	KT1::Data::Node root;
+	std::string error;
+	KT1_CHECK(KT1::Data::ReadObject(R"({"shot_gap_s":1,"unit_keys":[{"keys":["killed","start_sub"],"units":["S-1","S-2"]},{"keys":["destroyed"],"units":["L-1"]},{"units":["X"]}]})", root, error));
+	const auto keys = ReadUnitKeys(root);
+	KT1_CHECK_EQ(keys.size(), size_t(3));
+	KT1_CHECK(keys.at("S-2").contains("start_sub") && keys.at("S-2").contains("killed") && keys.at("L-1").size() == 1);
+	KT1::Data::Node bare;
+	KT1_CHECK(KT1::Data::ReadObject(R"({"shot_gap_s":1})", bare, error) && ReadUnitKeys(bare).empty());
+	auto f = Tank("hover");
+	KT1_CHECK(DefaultUnitKeys(f) == UnitKeys{"destroyed"});
+	f.hover = true;
+	KT1_CHECK((DefaultUnitKeys(f) == UnitKeys{"destroyed", "killed_hover"}));
+	f.naval = true;
+	KT1_CHECK(DefaultUnitKeys(f) == UnitKeys{"killed"});
+	f.building = true;
+	KT1_CHECK((DefaultUnitKeys(f) == UnitKeys{"destroyed", "explosion"}));
+}
+
+KT1_CASE("SOUND-MOVE-LAYER", "DS-000269: the layer's own move sound in place of the plain one, the plain one without it") {
+	const UnitKeys sub{"killed", "start_sub", "stop_sub", "loop_sub"};
+	KT1_CHECK_EQ(MoveEvent(sub, "start", "sub"), std::string("move_start_sub"));
+	KT1_CHECK_EQ(MoveEvent(sub, "stop", "sub"), std::string("move_stop_sub"));
+	KT1_CHECK_EQ(MoveEvent(sub, "loop", "sub"), std::string("move_loop_sub"));
+	KT1_CHECK_EQ(MoveEvent(sub, "start", "water"), std::string("move_start"));
+	const UnitKeys hover{"destroyed", "loop_water", "loop_land"};
+	KT1_CHECK_EQ(MoveEvent(hover, "start", "water"), std::string("move_start"));
+	KT1_CHECK_EQ(MoveEvent(hover, "loop", "water"), std::string("move_loop_water"));
+	KT1_CHECK_EQ(MoveEvent(hover, "loop", "land"), std::string("move_loop_land"));
+	KT1_CHECK_EQ(MoveEvent({}, "loop", {}), std::string("move_loop"));
+}
+
+KT1_CASE("SOUND-DEATH-MOMENTS", "DS-000270: one killed sound by layer, only the moments the unit has, none twice") {
+	const UnitKeys hover{"killed_hover", "destroyed"};
+	auto s = DeathSoundsOf(hover, {"water"});
+	KT1_CHECK(s.killed == "death_killed_hover" && !s.explosion && !s.destroyed);
+	s = DeathSoundsOf(hover, {"land"});
+	KT1_CHECK(s.killed.empty() && !s.explosion && s.destroyed);
+	const UnitKeys ship{"killed"};                       // on or under water: the plain one
+	for (const char* layer: {"water", "sub"}) {
+		s = DeathSoundsOf(ship, {layer});
+		KT1_CHECK(s.killed == "death_killed" && !s.explosion && !s.destroyed);
+	}
+	const UnitKeys walker{"killed", "killed_land"};      // the ship that walks
+	KT1_CHECK_EQ(DeathSoundsOf(walker, {"land"}).killed, std::string("death_killed_land"));
+	KT1_CHECK_EQ(DeathSoundsOf(walker, {"water"}).killed, std::string("death_killed"));
+	const UnitKeys tank{"destroyed"};
+	s = DeathSoundsOf(tank, {"seabed"});
+	KT1_CHECK(s.killed.empty() && s.destroyed);
+	const UnitKeys plant{"explosion", "destroyed"};
+	s = DeathSoundsOf(plant, {{}, true});
+	KT1_CHECK(s.killed.empty() && s.explosion && s.destroyed);
+	KT1_CHECK(!DeathSoundsOf(plant, {"land"}).explosion);   // structures only
+	const UnitKeys plane{"killed", "destroyed"};
+	s = DeathSoundsOf(plane, {{}, false, false});
+	KT1_CHECK(s.killed == "death_killed" && s.destroyed);
+	s = DeathSoundsOf(plane, {{}, false, true});         // down in the water
+	KT1_CHECK(s.killed == "death_killed" && !s.destroyed);
+	KT1_CHECK(DeathSoundsOf({"killed", "destroyed_sunk"}, {"water"}).destroyed);
+	s = DeathSoundsOf({}, {"water"});
+	KT1_CHECK(s.killed.empty() && !s.explosion && !s.destroyed);
+}
+
+KT1_CASE("SOUND-MOMENT-CUES", "the death moments and layer moves find the family's rows, a row of their own first") {
+	const KT1::Audio::CueMap cues{{"human.land_tank.death.s", {"boom"}}, {"human.sub.engine_start.s", {"plain"}}, {"human.sub.fly_loop.s", {"hum"}},
+		{"human.sub.move_stop_sub.s", {"own"}}, {"human.sub.engine_stop.s", {"halt"}}};
+	const auto pick = [&](const char* event, const char* family) {
+		KT1::Audio::CueQuery query{event, {family, "s", {}}, "human", {}, {}, {}};
+		const auto cue = KT1::Audio::SelectMappedCue(cues, {}, query, [](size_t) { return std::optional<size_t>(0); });
+		return cue && cue->item ? *cue->item : std::string();
+	};
+	for (const char* event: {"death", "death_killed", "death_killed_hover", "death_killed_land", "death_destroyed"})
+		KT1_CHECK_EQ(pick(event, "land_tank"), std::string("boom"));
+	KT1_CHECK_EQ(pick("death_explosion", "land_tank"), std::string());
+	KT1_CHECK_EQ(pick("move_start_sub", "sub"), std::string("plain"));
+	KT1_CHECK_EQ(pick("move_loop_sub", "sub"), std::string("hum"));
+	KT1_CHECK_EQ(pick("move_stop_sub", "sub"), std::string("own"));
 }
