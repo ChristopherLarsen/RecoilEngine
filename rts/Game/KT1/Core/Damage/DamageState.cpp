@@ -378,7 +378,7 @@ static void SpawnClusterChildren(DamageState& state, const WeaponRules& w, const
 	const float (&pos)[3], int32_t step, World& world) {
 	float parentVel[3] = {};
 	if (w.clusterVelMode == ClusterVelMode::Inherit) world.ProjectileVelocity(projectile, parentVel);
-	const ProjectileAim aim = world.Aim(projectile);
+	const ProjectileAim aim = w.clusterTrigger == ClusterTrigger::Killed ? world.GroundAim(projectile) : world.Aim(projectile);
 	const int32_t team = (parent.owner != NONE && world.ValidUnit(parent.owner)) ? world.UnitTeam(parent.owner) : NONE;
 	const size_t rows = w.clusterVelRows.size() / 6;
 	constexpr float TAU = 6.2831855f;
@@ -420,6 +420,19 @@ void ClusterImpact(DamageState& state, const DamageDefs& defs, int32_t projectil
 	const WeaponRules* w = defs.Weapon(parent.weaponDef);
 	if (w == nullptr || w->clusterTrigger != ClusterTrigger::Impact || w->clusterChildWeapon < 0 || w->clusterCount <= 0) return;
 	SpawnClusterChildren(state, *w, parent, projectile, pos, step, world);
+}
+
+// PARITY:projectiles (split damage): killed by damage, a missile leaves its children behind; an impact never does
+bool ClusterKilled(DamageState& state, const DamageDefs& defs, int32_t projectile, const float (&pos)[3], int32_t step, World& world) {
+	SplitParent* pp = Find(state.parents, projectile);
+	if (pp == nullptr) return false;
+	const SplitParent parent = *pp;
+	const WeaponRules* w = defs.Weapon(parent.weaponDef);
+	if (w == nullptr || w->clusterTrigger != ClusterTrigger::Killed || w->clusterChildWeapon < 0 || w->clusterCount <= 0) return false;
+	Erase(state.parents, projectile);
+	SpawnClusterChildren(state, *w, parent, projectile, pos, step, world);
+	state.splits += 1;
+	return true;
 }
 
 // ---- after the move: cmb_damage's GameFrame, then cmb_impact_patterns' (splits, then pulses) ----

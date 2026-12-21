@@ -138,6 +138,7 @@ public:
 	float LandDeathToWreck() const override { return config.land_death_to_wreck_s; }
 	float ShipDeathToWreck() const override { return config.ship_death_to_wreck_s; }
 	float FirstHitAmountOf(int32_t wd, float d) const override { return FirstHitAmount(defs, params, wd, d); }
+	bool SplitShotDown(int32_t projectile, const float (&pos)[3]) override { return ClusterKilled(state, defs, projectile, pos, gs->frameNum, world); }
 	Data::Report ReadConfig(std::string_view text, Data::Strictness strictness) override {
 		return Data::ParseInto(text, strictness, config);
 	}
@@ -274,8 +275,6 @@ private:
 					w.split = true;
 					w.pattern = Pattern::SplitOnWater;
 					w.splitCount = static_cast<int32_t>(std::floor(count));
-					const std::string* weave = Param(cp, "split_weave");
-					w.splitDecaying = weave != nullptr && *weave == "decaying";
 					w.childWeaveMu = Number(cp, "split_child_weave", 0);
 					w.childWeaveFrequency = Number(cp, "split_child_weave_frequency", 0);
 					w.selfDestructS = Number(cp, "split_child_self_destruct", -1);
@@ -307,6 +306,8 @@ private:
 					splitDefs += 1;
 				}
 			}
+			const std::string* weave = Param(cp, "split_weave");   // DS-000222: on a cluster's child def too
+			w.splitDecaying = weave != nullptr && *weave == "decaying";
 			if (const std::string* childName = Param(cp, "cluster_child_weapon")) {   // 07-061: cluster munitions
 				const WeaponDef* childWd = weaponDefHandler->GetWeaponDef(*childName);
 				if (childWd != nullptr) {   // an unresolved name disables the cluster
@@ -315,7 +316,8 @@ private:
 					const std::string* trigger = Param(cp, "cluster_trigger");
 					w.clusterTrigger = trigger != nullptr && *trigger == "impact" ? ClusterTrigger::Impact
 						: trigger != nullptr && *trigger == "water" ? ClusterTrigger::Water
-						: trigger != nullptr && *trigger == "time" ? ClusterTrigger::Time : ClusterTrigger::None;
+						: trigger != nullptr && *trigger == "time" ? ClusterTrigger::Time
+						: trigger != nullptr && *trigger == "killed" ? ClusterTrigger::Killed : ClusterTrigger::None;
 					w.clusterTimeS = Number(cp, "cluster_time_s", -1);   // 07-019: the Time trigger
 					w.clusterDamageShare = Number(cp, "cluster_damage_share", -1);
 					const std::string* mode = Param(cp, "cluster_vel_mode");

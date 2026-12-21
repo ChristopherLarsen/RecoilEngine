@@ -6,10 +6,10 @@
 namespace KT1::Damage {
 
 namespace {
-const Detail::Answers* answers = nullptr;
+Detail::Answers* answers = nullptr;
 }
 
-void Detail::Provide(const Answers* a) { answers = a; }
+void Detail::Provide(Answers* a) { answers = a; }
 
 bool Active() { return answers != nullptr && answers->Live(); }
 
@@ -25,6 +25,7 @@ const Core::Damage::BlastDef* EffectOf(int32_t unitDef) { return Active() ? answ
 
 bool Impact(int32_t, const float (&)[3], int32_t) { return false; }
 int32_t Splits() { return 0; }
+bool ShotDown(int32_t projectile, const float (&pos)[3]) { return Active() && answers->SplitShotDown(projectile, pos); }
 
 float ArmourMult(int32_t unitDef, const char* damageType) { return Active() ? answers->ArmourMultOf(unitDef, damageType) : 1; }
 

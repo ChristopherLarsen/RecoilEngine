@@ -30,7 +30,7 @@ namespace KT1::Core::Damage {
 
 // cluster munitions (07-061): a parent projectile that bursts into children
 // 07-019 (WVFX-CLS-001): Water and Time split the parent mid-flight (RunSplits); Rows gives child k its own ranges
-enum class ClusterTrigger : uint8_t { None, Impact, Water, Time };
+enum class ClusterTrigger : uint8_t { None, Impact, Water, Time, Killed };
 enum class ClusterVelMode : uint8_t { Inherit, Scatter, Rows };
 
 // per weapon def, made at Start from def data
@@ -174,6 +174,7 @@ public:
 	virtual bool ProjectilePosition(int32_t projectile, float (&pos)[3]) = 0;     // false: gone
 	virtual void ProjectileVelocity(int32_t projectile, float (&velocity)[3]) = 0;
 	virtual ProjectileAim Aim(int32_t projectile) = 0;
+	virtual ProjectileAim GroundAim(int32_t projectile) { return Aim(projectile); }   // the place it flies to now, as a ground point
 	// Spring.SpawnProjectile with the parent's weapon, place, velocity, owner and team; NONE: refused
 	virtual int32_t SpawnChild(int32_t weaponDef, const float (&pos)[3], const float (&velocity)[3], int32_t owner, int32_t team) = 0;
 	virtual void SetAim(int32_t projectile, const ProjectileAim& aim) = 0;   // the engine target and the flight's (projectiles)
@@ -252,6 +253,8 @@ void AdoptChild(DamageState& state, int32_t projectile, int32_t weaponDef, int32
 void ProjectileDestroyed(DamageState& state, int32_t projectile);
 // Explosion, a cluster parent's impact: the parent is consumed once, even on an air hit (no children then)
 void ClusterImpact(DamageState& state, const DamageDefs& defs, int32_t projectile, const float (&pos)[3], bool airHit, int32_t step, World& world);
+// DS-000222: a missile shot down by a defence splits where it is (trigger Killed); the caller then deletes it. False: it does not split
+bool ClusterKilled(DamageState& state, const DamageDefs& defs, int32_t projectile, const float (&pos)[3], int32_t step, World& world);
 // Explosion: where an area shot with pulses exploded (before its damage)
 // CMB-010 R8 with CMB-006 R5 and CMB-022 R4: the amount an area hit carries at impact (what a bubble absorbs from), from the
 // engine's damage: the initial damage added, the first stage's share of a two-stage weapon

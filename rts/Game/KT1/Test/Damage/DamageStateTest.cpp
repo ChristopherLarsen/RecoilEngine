@@ -753,6 +753,29 @@ KT1_CASE("DMG-CLUSTER-MIDFLIGHT", "07-019: Time and Water triggers split the par
 	KT1_CHECK_EQ(static_cast<int>(w.deleted.size()), 2);
 }
 
+KT1_CASE("DMG-DS222-SHOT-DOWN-SPLIT", "DS-000222: a missile shot down splits once into its children, with its velocity and owner; they never split; an impact splits nothing") {
+	DamageState s; s.Init(64); DamageDefs d = Defs(); FakeWorld w;
+	w.state = &s; w.defs = &d;
+	w.units[1] = {};
+	WeaponRules& c = d.weapons[CLUSTER];
+	c.clusterTrigger = ClusterTrigger::Killed; c.clusterCount = 3; c.clusterVelMode = ClusterVelMode::Inherit; c.clusterDamageShare = -1;
+	d.weapons[CLUSTER_CHILD].clusterTrigger = ClusterTrigger::Killed;   // even a child that could split does not
+	d.weapons[CLUSTER_CHILD].clusterChildWeapon = CLUSTER_CHILD;
+	d.weapons[CLUSTER_CHILD].clusterCount = 3;
+	const float at[3] = {5, 90, 7};
+	ProjectileCreated(s, d, 50, 1, CLUSTER);
+	KT1_CHECK(ClusterKilled(s, d, 50, at, 9, w));
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 3);
+	KT1_CHECK_EQ(w.spawns[2].vel[0], 1.0f); KT1_CHECK_EQ(w.spawns[2].vel[1], -1.0f);
+	KT1_CHECK(!ClusterKilled(s, d, 50, at, 10, w));
+	for (const int32_t child : std::vector<int32_t>(w.spawned)) KT1_CHECK(!ClusterKilled(s, d, child, at, 10, w));
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 3);
+	ProjectileCreated(s, d, 51, 1, CLUSTER);
+	ClusterImpact(s, d, 51, at, false, 11, w);
+	KT1_CHECK(!ClusterKilled(s, d, 51, at, 11, w));
+	KT1_CHECK_EQ(static_cast<int>(w.spawns.size()), 3);
+}
+
 KT1_RATE_CASE("DMG-DS36-PATTERN-3D", "DS-000036: a two-stage second stage and incendiary pulses miss an aircraft overhead, as FAF's 3D DamageArea") {
 	const int sps = testCase.StepsPerSecond();
 	DamageState s; s.Init(64); const DamageDefs d = Defs(); FakeWorld w;

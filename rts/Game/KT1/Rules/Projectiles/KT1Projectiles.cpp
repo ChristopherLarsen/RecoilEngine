@@ -432,6 +432,19 @@ bool SetAimAt(int32_t projectile, const float (&pos)[3]) {
 	PR::ReplaceTarget(*f, {NONE, PR::V3{pos[0], pos[1], pos[2]}});
 	return true;
 }
+bool AimPoint(int32_t projectile, float (&pos)[3]) {
+	const PR::Flight* f = Of(projectile);
+	if (f == nullptr) return false;
+	if (f->unit >= 0) {
+		const CUnit* u = unitHandler.GetUnit(f->unit);
+		if (u == nullptr) return false;
+		pos[0] = u->pos.x; pos[1] = u->pos.y; pos[2] = u->pos.z;
+		return true;
+	}
+	if (!f->aim) return false;
+	pos[0] = f->aim->x; pos[1] = f->aim->y; pos[2] = f->aim->z;
+	return true;
+}
 bool SetWeave(int32_t projectile, float amplitude, int32_t everySteps) {
 	PR::Flight* f = Of(projectile);
 	if (f == nullptr) return false;

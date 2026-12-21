@@ -35,6 +35,9 @@ const Core::Damage::BlastDef* EffectOf(int32_t unitDef);   // nullptr: the def h
 bool Impact(int32_t weaponDef, const float (&pos)[3], int32_t attacker);
 int32_t Splits();                      // torpedoes that split
 
+// DS-000222: a defence shot this missile down; its split children, if it has any, leave from pos. Call it before the deletion
+bool ShotDown(int32_t projectile, const float (&pos)[3]);
+
 // REQ CMB-007: the multiplier of a damage type ("" or nullptr: the default type) against a unit def's armour
 float ArmourMult(int32_t unitDef, const char* damageType);
 
@@ -62,8 +65,9 @@ struct Answers {
 	virtual float LandDeathToWreck() const = 0;                      // land_death_to_wreck_s
 	virtual float ShipDeathToWreck() const = 0;                      // ship_death_to_wreck_s
 	virtual float FirstHitAmountOf(int32_t weaponDef, float engineDamage) const = 0;
+	virtual bool SplitShotDown(int32_t projectile, const float (&pos)[3]) = 0;
 };
-void Provide(const Answers* answers);
+void Provide(Answers* answers);
 } // namespace Detail
 
 } // namespace KT1::Damage

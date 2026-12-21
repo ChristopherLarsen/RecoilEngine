@@ -272,6 +272,19 @@ public:
 		else a.type = 'p';
 		return a;
 	}
+	ProjectileAim GroundAim(int32_t projectile) override {
+		ProjectileAim a = Aim(projectile);
+		if (ProjectilesApi::AimPoint(projectile, a.pos)) {
+			a.present = true;
+		} else if (a.present && !a.ground) {   // no flight: where the engine's target is
+			const CWorldObject* t = static_cast<const CWeaponProjectile*>(P(projectile))->GetTargetObject();
+			a.pos[0] = t->pos.x; a.pos[1] = t->pos.y; a.pos[2] = t->pos.z;
+		}
+		a.id = NONE;
+		a.type = 'g';
+		a.ground = true;
+		return a;
+	}
 	// Spring.SpawnProjectile(weaponDef, { pos, speed, owner, team }); team nil: Gaia
 	int32_t SpawnChild(int32_t weaponDef, const float (&pos)[3], const float (&v)[3], int32_t owner, int32_t team) override {
 		ProjectileParams params;
