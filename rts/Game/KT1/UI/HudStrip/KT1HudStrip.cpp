@@ -31,7 +31,7 @@ constexpr float LEFT_MIN = 320.0f, WIDTH = 640.0f;   // DESIGN: dp, the strip's 
 constexpr int TILES = 12;                 // DESIGN: first row
 constexpr int FACE_PX = 27;               // DESIGN: strategic fallback for defs without a portrait
 constexpr float EVERY = 0.25f;            // DESIGN: seconds
-constexpr float HEALTHY = 0.6f, CRITICAL = 0.3f;     // PLACEHOLDER (UI-SPEC 5.7 names no values), as the info card
+constexpr float HEALTHY = 0.75f, CRITICAL = 0.25f;     // PARITY ui/game/unitview.lua:529-531 (green above 0.75, red at 0.25 or below), as the info card
 constexpr const char* SHIELD_DIM = "0.4"; // DESIGN (2026-10-30, shields-review): a shield bar whose shields are all down
 int Whole(float v) { return static_cast<int>(std::floor(v + 0.5f)); }   // DESIGN: rounding
 std::string Id(const char* name, size_t i) { return name + std::to_string(i + 1); }
@@ -259,8 +259,8 @@ private:
 		if (e == nullptr) return;
 		e->SetProperty("width", HudKit::Number(part * PERCENT, "%.1f") + "%");
 		if (shield) return;
-		e->SetClass("damaged", part < HEALTHY && part >= CRITICAL);
-		e->SetClass("critical", part < CRITICAL);
+		e->SetClass("damaged", part <= HEALTHY && part > CRITICAL);
+		e->SetClass("critical", part <= CRITICAL);
 	}
 	static void Fills(const Total& t, const std::string& health, const std::string& wrap, const std::string& shield) {
 		Fill(health, Part(t.health, t.most), false);

@@ -8,7 +8,7 @@ using namespace KT1::Core::HudUnitPanel;
 
 KT1_CASE("HUD-UNIT-BANDS", "a selected builder shows critical health, a dimmed shield and the live job") {
 	// DESIGN: fixtures exercise the original layout's 18 segments and the UI-SPEC §5.7 low-health edge.
-	Selection single{1, 1, 29.0f, 100.0f};
+	Selection single{1, 1, 25.0f, 100.0f};   // PARITY unitview.lua:529-531: red at 0.25 or below
 	single.AddShield(72.0f, 100.0f, false);
 	Activity doing;
 	doing.building = "Factory";

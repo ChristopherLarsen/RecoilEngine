@@ -9,7 +9,7 @@
 namespace KT1::Core::HudUnitPanel {
 namespace {
 
-constexpr float CRITICAL = 0.3f; // PLACEHOLDER (UI-SPEC §5.7, retained from hud_unitpanel.lua)
+constexpr float CRITICAL = 0.25f; // PARITY ui/game/unitview.lua:529-531 (green above 0.75, red at 0.25 or below)
 constexpr float MIN_BAND = 0.003f; // DESIGN (hud/d_logic.lua): a band below this fraction has no lit segments
 
 float Fraction(float value, float maximum) {
@@ -81,7 +81,7 @@ Condition Read(const Selection& selection, const Activity& activity, int segment
 	Condition result{
 		{Segments(hp, segments), hasShield ? Segments(Fraction(selection.shield, selection.maxShield), segments) : -1,
 			-1},
-		hp < CRITICAL, hasShield && !selection.anyShieldUp, std::nullopt, State(selection, activity),
+		hp <= CRITICAL, hasShield && !selection.anyShieldUp, std::nullopt, State(selection, activity),
 	};
 	if (selection.count == 1 && activity.job.has_value()) {
 		const float job = Fraction(*activity.job, 1.0f);
