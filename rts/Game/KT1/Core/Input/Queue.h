@@ -259,6 +259,47 @@ struct Given {
 	};
 	std::vector<One> orders;
 };
+// PARITY:DS-000200 (community patch copy-queue, distribute-queue, their command table): a dock, a dive and a load are not
+// given again (they have no reissue), and a pause is no order there: a copied WAIT would switch the new unit's own pause.
+namespace QueueDetail {
+constexpr int WAIT = 5, LOAD_UNITS = 75, LOAD_ONTO = 76, UNLOAD_UNIT = 81, TELEPORT = 39260, DIVE = 39403, DOCK = 39500,
+	TACTICAL = 39510, STRATEGIC = 39511;   // DESIGN: the engine's order ids, and ours
+// spread one to a unit in turn (three for a patrol), however many there are
+inline size_t InTurn(int id) {
+	switch (id) {
+		case PATROL: return 3;   // PARITY: the patrol's redundancy
+		case UNLOAD: case UNLOAD_UNIT: case TELEPORT: case TACTICAL: case STRATEGIC: return 1;
+		default: return 0;
+	}
+}
+}
+inline bool Reissued(int id) {
+	using namespace QueueDetail;
+	return id != WAIT && id != LOAD_UNITS && id != LOAD_ONTO && id != DIVE && id != DOCK;
+}
+inline Queue Reissued(Queue queue) {
+	std::erase_if(queue, [](const Order& o) { return !Reissued(o.id); });
+	return queue;
+}
+// PARITY:DS-000200 a distributed queue with a load order: the units board the transports of its last run of load orders at
+// once, the orders up to it are left out, and only the rest is spread over the units aboard
+struct LoadPhase {
+	std::vector<int> transports;
+	Queue rest;
+};
+inline std::optional<LoadPhase> LoadFirst(const Queue& queue) {
+	size_t end = queue.size();
+	while (end > 0 && queue[end - 1].id != QueueDetail::LOAD_ONTO) --end;
+	if (end == 0) return std::nullopt;
+	LoadPhase out;
+	for (size_t i = end; i-- > 0 && queue[i].id == QueueDetail::LOAD_ONTO;) {
+		if (queue[i].params.size() != 1) continue;
+		const int t = static_cast<int>(queue[i].params[0]);
+		if (std::find(out.transports.begin(), out.transports.end(), t) == out.transports.end()) out.transports.insert(out.transports.begin(), t);
+	}
+	out.rest.assign(queue.begin() + static_cast<std::ptrdiff_t>(end), queue.end());
+	return out;
+}
 inline std::vector<Given> CopyPlan(const Queue& queue, const std::vector<int>& targets, bool distribute, bool append) {
 	using namespace QueueDetail;
 	std::vector<Given> out;
@@ -290,8 +331,8 @@ inline std::vector<Given> CopyPlan(const Queue& queue, const std::vector<int>& t
 
 		const size_t n = group.size();
 		const size_t units = out.size();
-		if (cmd == PATROL || cmd == UNLOAD) {
-			const size_t count = std::min<size_t>(cmd == PATROL ? 3 : 1, n);
+		if (const size_t turns = InTurn(cmd); turns > 0) {
+			const size_t count = std::min(turns, n);
 			size_t offset = 0;
 			for (size_t i = 0; i < units; ++i)
 				for (size_t j = 0; j < count; ++j) give(i, *group[offset++ % n]);

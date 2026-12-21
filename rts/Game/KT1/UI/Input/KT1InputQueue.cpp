@@ -796,10 +796,27 @@ private:
 		std::erase(targets, t.id);
 		if (targets.empty()) return Echo("[HUD] Copy orders: select the units that should get the orders");
 		if (CopyRally(t.id, targets, append)) return;
-		const auto queue = Copyable(L, t.id);
+		const auto queue = I::Reissued(Copyable(L, t.id));
 		if (queue.empty()) return Echo("[HUD] Copy orders: that unit has no orders");
 		GiveAll(I::CopyPlan(queue, targets, false, append));
 		Echo("[HUD] Copied " + std::to_string(queue.size()) + " orders to " + std::to_string(targets.size()) + " units");
+	}
+	// DS-000200: the units that fit board the transports, by room; the ones aboard, in the order given
+	std::vector<int> Board(const std::vector<int>& units, const std::vector<int>& transports, bool append) const {
+		std::vector<int> all;
+		for (const int u: units) if (const auto* d = U::Of(L, u); d && !d->canFly) all.push_back(u);
+		const auto riders = all;
+		all.insert(all.end(), transports.begin(), transports.end());
+		std::map<int, int> aboard;
+		for (const auto& l: HudUnits::Lifts(L, all)) aboard[l.rider] = l.transport;
+		std::vector<int> out;
+		for (const int u: riders) {
+			const auto at = aboard.find(u);
+			if (at == aboard.end()) continue;
+			Input::Give(L, {u}, CMD_LOAD_ONTO, {static_cast<float>(at->second)}, append ? Input::SHIFT : 0);
+			out.push_back(u);
+		}
+		return out;
 	}
 	void Distribute(bool append) {
 		const auto m = Input::Mouse();
@@ -818,8 +835,10 @@ private:
 		}
 		if (!source) return Echo("[HUD] Distribute orders: select units (factories are left out)");
 		const bool pointed = under.kind == Input::Hit::Unit && std::find(units.begin(), units.end(), under.id) != units.end();
-		const auto queue = Copyable(L, pointed ? under.id : source->second);
-		if (queue.empty()) return Echo("[HUD] Distribute orders: the unit nearest the pointer has no orders");
+		auto queue = Copyable(L, pointed ? under.id : source->second);
+		auto load = I::LoadFirst(queue);
+		queue = I::Reissued(load ? std::move(load->rest) : std::move(queue));
+		if (queue.empty() && !load) return Echo("[HUD] Distribute orders: the unit nearest the pointer has no orders");
 		// Nearby units take the first batch. Preserve selection order for ties.
 		for (const auto& o : queue) {
 			if (o.params.size() < 3 || o.params[0] <= 0 || o.params[2] <= 0) continue;
@@ -832,7 +851,9 @@ private:
 			for (size_t i = 0; i < units.size(); ++i) units[i] = byDistance[i].second;
 			break;
 		}
-		GiveAll(I::CopyPlan(queue, units, true, append));
+		if (load && !load->transports.empty()) units = Board(units, load->transports, append);
+		else load.reset();
+		GiveAll(I::CopyPlan(queue, units, true, append || load));
 		Echo("[HUD] Distributed " + std::to_string(queue.size()) + " orders over " + std::to_string(units.size()) + " units");
 	}
 

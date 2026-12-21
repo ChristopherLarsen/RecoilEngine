@@ -430,6 +430,32 @@ KT1_CASE("INPUT-DISTRIBUTE", "11-110 each phase spreads across all units, in con
 	KT1_CHECK(CopyPlan(q, {}, true, false).empty());
 }
 
+KT1_CASE("INPUT-DISTRIBUTE-TURNS", "DS-000200: teleports, unloads and missile orders go one to a unit, in turn") {
+	for (const int cmd: {39260, 39510, 39511, 80}) {
+		const Queue two = {{cmd, 1, {1, 0, 1}}, {cmd, 2, {2, 0, 2}}};
+		const auto wide = CopyPlan(two, {1, 2, 3}, true, false);
+		KT1_CHECK(wide[0].orders.size() == 1 && wide[1].orders.size() == 1 && wide[2].orders.size() == 1);
+		KT1_CHECK(wide[0].orders[0].order.tag == 1 && wide[1].orders[0].order.tag == 2 && wide[2].orders[0].order.tag == 1);
+		const Queue three = {{cmd, 1, {1, 0, 1}}, {cmd, 2, {2, 0, 2}}, {cmd, 3, {3, 0, 3}}};
+		const auto few = CopyPlan(three, {1, 2}, true, false);
+		KT1_CHECK(few[0].orders.size() == 1 && few[1].orders.size() == 1);
+		KT1_CHECK(few[0].orders[0].order.tag == 1 && few[1].orders[0].order.tag == 2);
+	}
+}
+
+KT1_CASE("INPUT-COPY-REISSUED", "DS-000200: a pause, a dive, a dock and a load are not copied; self-destruct and the rest are") {
+	const auto kept = Reissued(Queue{{5, 1, {}}, {10, 2, {}}, {39403, 3, {}}, {39500, 4, {}}, {75, 5, {9}}, {76, 6, {9}}, {65, 7, {}}, {-3, 8, {}}});
+	KT1_CHECK(kept.size() == 3 && kept[0].tag == 2 && kept[1].tag == 7 && kept[2].tag == 8);
+}
+
+KT1_CASE("INPUT-DISTRIBUTE-LOAD", "DS-000200: the last run of load orders is boarded first, only the orders after it are spread") {
+	const auto load = LoadFirst({{76, 1, {4}}, {10, 2, {}}, {76, 3, {7}}, {76, 4, {8}}, {76, 5, {7}}, {10, 6, {}}, {80, 7, {}}});
+	KT1_CHECK(load && load->transports == (std::vector<int>{8, 7}));
+	KT1_CHECK(load && load->rest.size() == 2 && load->rest[0].tag == 6 && load->rest[1].tag == 7);
+	KT1_CHECK(!LoadFirst({{10, 1, {}}, {80, 2, {}}}));
+	KT1_CHECK(LoadFirst({{76, 1, {7}}})->rest.empty());
+}
+
 KT1_CASE("INPUT-RALLY-HOLDERS", "DS-000208: a rally edit reaches every factory and product with that order at that place, wherever it is in its list") {
 	const Point at{100, 0, 200};
 	const std::vector<std::pair<int, Queue>> lists = {

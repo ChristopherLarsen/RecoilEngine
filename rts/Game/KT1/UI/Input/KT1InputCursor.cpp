@@ -488,7 +488,7 @@ private:
 			return d != nullptr && I::KindOf(*d, {Input::CanAssist(d->id)}).engineer;
 		};
 		if (!engineer(target)) return false;
-		const auto queue = Copyable(L, target);
+		const auto queue = I::Reissued(Copyable(L, target));
 		std::vector<int> units, others;
 		for (const int u : M::Selection()) if (u != target) (engineer(u) ? units : others).push_back(u);
 		if (queue.empty() || units.empty()) return false;
