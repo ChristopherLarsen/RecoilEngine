@@ -45,6 +45,8 @@ struct Spec {
 	float vary = 0;                // each shot's speed and heading differ by up to this share
 	float top = 0, accel = 0;      // a shot that starts at `speed` and speeds up to `top` (elmos a step, a step squared)
 	float range = 0;               // DS-000039: the weapon's range (elmos), for a speeding-up shot's lifetime
+	int32_t lostLife = 0;          // steps a steered shot lives on once its target is gone and it has no new one; 0: it flies out its own life
+	bool lostAsks = true;          // it asks its weapon for a new target first (a split torpedo has no weapon to ask)
 };
 
 // DS-000039: steps a shot needs to cover `dist` starting at `v0` and gaining `a` a step up to `top` (elmos, a step).
@@ -116,6 +118,10 @@ struct Flight {
 	std::optional<V3> lastAim;     // map units
 	V3 lastOff;
 	int32_t offsets = 0;
+	// a shot whose target is gone asks its weapon once, a tick later; with no new target it explodes where it is at `endAt`
+	static constexpr int32_t ASKED = -2;
+	int32_t askAt = NONE;          // step; NONE: has its target; ASKED: done
+	int32_t endAt = NONE;          // step; NONE: no such end
 };
 
 struct Pass {
@@ -137,6 +143,7 @@ inline void ReplaceTarget(Flight& f, const ShotTarget& target) {
 	f.lastAim.reset();
 	f.lastOff = {};
 	f.lost = f.unit < 0 && !f.aim;
+	if (target.unit != Flight::DETACHED) f.askAt = f.endAt = NONE;   // a new aim; a lost unit leaving the game changes nothing
 }
 
 class World {
@@ -165,6 +172,7 @@ public:
 	virtual float Ground(float x, float z) = 0;
 	virtual float Random() = 0;                               // the synced math.random()
 	virtual int32_t Retarget(int32_t pro) { return NONE; }    // what the firing weapon aims at now; NONE: nothing
+	virtual bool LauncherGone(int32_t pro) { return false; }  // the unit that fired it is dead
 	virtual void Detonate(int32_t pro) {}                     // it explodes where it is
 };
 
@@ -203,6 +211,7 @@ private:
 	ShellLog HighShell(int32_t pro, Flight& f, const Spec& w, const V3& p, World& world);
 	void HighStep(int32_t pro, Flight& f, int32_t step, World& world);
 	void Steer(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world);
+	void LostTarget(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world);
 	V3 AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir, V3 aim, float speed, bool torp, int32_t step, World& world);
 };
 

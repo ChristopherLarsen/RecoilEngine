@@ -340,6 +340,28 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 	return Rotate(trig, dir, u, turn);
 }
 
+// PARITY: Projectile.lua OnLostTarget (port 07-027): one tick after its target is gone a shot asks its weapon, once, for the
+// target it has now. None: it explodes where it is after `lostLife`. Its launcher dead: it flies on, as nothing answers.
+void ProjectileState::LostTarget(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world) {
+	if (w.lostLife <= 0 || f.askAt == Flight::ASKED) return;
+	if (w.lostAsks) {
+		if (f.askAt == NONE) f.askAt = step + values.stepsPerTick;
+		if (step < f.askAt) return;
+		f.askAt = Flight::ASKED;
+		if (world.LauncherGone(pro)) return;
+		const int32_t next = world.Retarget(pro);
+		if (next != NONE && next != f.unit && world.UnitValid(next) && !world.UnitDead(next)) {
+			f.unit = next;
+			f.askAt = NONE;
+			return;
+		}
+	}
+	f.askAt = Flight::ASKED;
+	f.endAt = step + w.lostLife;
+	const int32_t ttl = world.ShotTtl(pro);
+	if (ttl >= 0 && ttl <= w.lostLife) world.SetShotTtl(pro, w.lostLife + 1);   // the end replaces its own, later or sooner
+}
+
 void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world) {
 	V3 at, v;
 	if (!world.ShotPosition(pro, at) || !world.ShotVelocity(pro, v)) return;
@@ -356,15 +378,11 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 	else if (speed < TINY) speed = w.speed;
 	else if (w.accel > 0 && speed < w.top) speed = std::min(w.top, speed + w.accel);
 	std::optional<V3> aim = TargetPos(f, &at, world);
-	if (!aim && !torp && f.unit != NONE) {   // port 07-027: its target is gone, so it takes the weapon's new one
-		const int32_t next = world.Retarget(pro);
-		if (next != NONE && next != f.unit) {
-			f.unit = next;
-			aim = TargetPos(f, &at, world);
-			if (aim) f.lost = false;
-		}
+	if (!aim && f.unit != NONE) {
+		LostTarget(pro, f, w, step, world);
+		aim = TargetPos(f, &at, world);
 	}
-	if (!aim) f.lost = true;   // R5
+	f.lost = !aim;   // R5
 	if (f.apex && aim) {   // port 07-017: it climbs to the top of its arc before it goes for the target
 		const float ax = f.apex->x - at.x, az = f.apex->z - at.z;
 		const bool past = ax * (aim->x - at.x) + az * (aim->z - at.z) <= 0;
@@ -421,6 +439,12 @@ void ProjectileState::GameFrame(int32_t step, World& world) {
 			}
 		}
 		if (steering) Steer(pro, f, w, step, world);
+		if (f.endAt >= 0 && step >= f.endAt) {
+			f.endAt = NONE;
+			f.burstAt.reset();
+			burst.emplace_back(pro, f.created);
+			continue;
+		}
 		if (f.burstAt && p.y - std::max(world.Ground(p.x, p.z), 0.0f) >= *f.burstAt) {
 			f.burstAt.reset();
 			burst.emplace_back(pro, f.created);
@@ -429,7 +453,7 @@ void ProjectileState::GameFrame(int32_t step, World& world) {
 	for (const auto& [pro, created] : burst) {
 		// An earlier callback may remove another pending object or recycle its ID.
 		const auto it = flights.find(pro);
-		if (it == flights.end() || it->second.created != created || it->second.burstAt) continue;
+		if (it == flights.end() || it->second.created != created || it->second.burstAt || it->second.endAt >= 0) continue;
 		world.Detonate(pro);
 	}
 }

@@ -34,7 +34,13 @@ public:
 	void SetShotGravity(int32_t p, float g) override { shots[p].gravity = g; }
 	ShotTarget TargetOf(int32_t p) override { return shots[p].target; }
 	int32_t replacement = NONE;
-	int32_t Retarget(int32_t) override { return replacement; }
+	int32_t asks = 0;
+	int32_t Retarget(int32_t) override { ++asks; return replacement; }
+	bool launcherGone = false;
+	bool LauncherGone(int32_t) override { return launcherGone; }
+	int32_t ttl = -1;              // what ShotTtl gives
+	int32_t ShotTtl(int32_t) override { return ttl; }
+	void SetShotTtl(int32_t, int32_t steps) override { ttl = steps; }
 	bool UnitValid(int32_t u) override { return units.count(u) != 0; }
 	bool UnitDead(int32_t u) override { return units[u].dead; }
 	bool UnitPosition(int32_t u, V3& v) override { if (!units.count(u)) return false; v = units[u].pos; return true; }
@@ -81,7 +87,7 @@ ProjectileState Make() {
 	s.specs.resize(6);
 	s.specs[DIRECT].direct = true;
 	Spec m;
-	m.flight = m.steer = true; m.turn = 0.1f; m.speed = 4; m.zig = 10; m.zigEvery = 5;
+	m.flight = m.steer = true; m.turn = 0.1f; m.speed = 4; m.zig = 10; m.zigEvery = 5; m.lostLife = 15;
 	s.specs[MISSILE] = m;
 	Spec h;
 	h.flight = h.high = h.lead = true; h.speed = 4; h.gravity = 0.25f;
@@ -278,8 +284,80 @@ KT1_CASE("PRJ-REFERENCE-REUSE", "07-027: losing a unit clears the old reference 
 	KT1_CHECK(f.unit == Flight::DETACHED && f.lost && !f.lastAim && w.drawn == 0);
 	w.units[3] = {{300, 50, 0}, {}, 1};
 	w.replacement = 3;
-	restored.GameFrame(3, w);
-	KT1_CHECK(f.unit == 3 && !f.lost);
+	restored.GameFrame(4, w);
+	KT1_CHECK(f.unit == Flight::DETACHED && w.asks == 0);   // it asks one tick after the loss
+	restored.GameFrame(5, w);
+	KT1_CHECK(f.unit == 3 && !f.lost && w.asks == 1);
+}
+
+KT1_CASE("PRJ-LOST-EXPIRES", "a tracking shot whose target is gone asks its weapon once, a tick later; with no new target it explodes in place 0.5 s after that") {
+	const auto fly = [](int32_t def, bool save, int32_t last, Field& w) {
+		ProjectileState s = Make();
+		w.units[2] = {{4000, def == TORPEDO ? -40.0f : 50.0f, 0}, {}, 1};
+		w.shots[10] = {{0, def == TORPEDO ? -40.0f : 50.0f, 0}, {4, 0, 0}, {2, {}}};
+		s.Created(10, 1, def, 1, w);
+		s.GameFrame(1, w);
+		w.units[2].dead = true;
+		for (int32_t k = 2; k <= last; ++k) {   // lost at 2, asks at 5
+			if (k == 9) s.UnitGone(2);          // the dead unit leaves the game: nothing starts again
+			if (save && (k == 4 || k == 12)) {
+				ProjectileState o = Make();
+				KT1_CHECK(Loads(Bytes(s), o));
+				s = o;
+			}
+			s.GameFrame(k, w);
+		}
+		return s;
+	};
+	for (const int32_t def : {MISSILE, TORPEDO}) for (const bool save : {false, true}) {
+		Field early, late;
+		KT1_CHECK(fly(def, save, 19, early).flights.at(10).lost && early.callbacks.empty() && early.asks == 1);
+		fly(def, save, 60, late);
+		KT1_CHECK(late.callbacks == std::vector<int32_t>{10} && late.asks == 1);
+		Field at;
+		fly(def, save, 20, at);
+		KT1_CHECK(at.callbacks.size() == 1);
+	}
+	Field orphan;   // its launcher is dead: it flies out its own life
+	orphan.launcherGone = true;
+	fly(MISSILE, false, 60, orphan);
+	KT1_CHECK(orphan.callbacks.empty() && orphan.asks == 0);
+	Field again;    // a new target: no end
+	again.units[3] = {{4000, 50, 100}, {}, 1};
+	again.replacement = 3;
+	const ProjectileState s = fly(MISSILE, false, 60, again);
+	KT1_CHECK(again.callbacks.empty() && again.asks == 1 && s.flights.at(10).unit == 3 && !s.flights.at(10).lost);
+	Field ending;   // its own time would run out first: the 0.5 s replaces it
+	ending.ttl = 4;
+	fly(MISSILE, false, 6, ending);
+	KT1_CHECK(ending.ttl == 16);
+}
+
+KT1_CASE("PRJ-LOST-OWN-RULES", "a ground aim never expires; a split torpedo expires without asking; a shot with no such life flies on; a new aim cancels the end") {
+	const auto run = [](int32_t def, bool asks, int32_t life, bool aimAgain, Field& w) {
+		ProjectileState s = Make();
+		s.specs[def].lostAsks = asks;
+		s.specs[def].lostLife = life;
+		w.units[2] = {{4000, -40, 0}, {}, 1};
+		w.shots[10] = {{0, -40, 0}, {4, 0, 0}, {2, {}}};
+		s.Created(10, 1, def, 1, w);
+		w.units[2].dead = true;
+		for (int32_t k = 2; k <= 60; ++k) {
+			if (aimAgain && k == 10) ReplaceTarget(s.flights.at(10), {NONE, V3{4000, -40, 0}});
+			s.GameFrame(k, w);
+			if (k == 16 && !w.callbacks.empty()) KT1_CHECK(false);
+			if (k == 17 && !asks && life > 0) KT1_CHECK(w.callbacks.size() == 1);
+		}
+	};
+	Field ground, split, own, aimed;
+	run(POINT, true, 15, false, ground);
+	KT1_CHECK(ground.callbacks.empty() && ground.asks == 0);
+	run(TORPEDO, false, 15, false, split);
+	KT1_CHECK(split.callbacks.size() == 1 && split.asks == 0);
+	run(TORPEDO, true, 0, false, own);
+	KT1_CHECK(own.callbacks.empty() && own.asks == 0);
+	run(TORPEDO, true, 15, true, aimed);
+	KT1_CHECK(aimed.callbacks.empty() && aimed.asks == 1);
 }
 
 KT1_CASE("PRJ-ZIG-DATA", "zigzag 1.05 mu every 0.42 s: three signed draws, held for 13 steps, then re-rolled") {

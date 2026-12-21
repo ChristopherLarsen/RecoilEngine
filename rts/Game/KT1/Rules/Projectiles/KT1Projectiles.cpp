@@ -202,6 +202,11 @@ private:
 			s.guidedLead = !ParamIs(cp, "guided_lead", "0");   // DS-000165: absent = leads, the original's default
 			s.water = ParamIs(cp, "steer_from", "water_entry");
 			s.ground = ParamIs(cp, "aims_at", "ground_point");
+			// PARITY: OnLostTarget gives a shot without a target 0.5 s unless its projectile names its own time. Ground aims never lose
+			// theirs. A split torpedo asks no weapon, and one with its own self-destruct keeps that.
+			s.lostAsks = !ParamIs(cp, "impact_pattern", "split_on_water");
+			if (s.steer && !s.ground && Param(cp, "split_child_self_destruct") == nullptr)
+				s.lostLife = Core::Rate::Every(ParamNumber(cp, "lost_target_life", 0.5f));
 			s.zig = ParamNumber(cp, "zigzag", 0) * mu;
 			const float zigInterval = ParamNumber(cp, "zigzag_interval", 1);
 			s.zigEvery = PR::ZigIntervalSteps(zigInterval, state.values.stepsPerSecond);

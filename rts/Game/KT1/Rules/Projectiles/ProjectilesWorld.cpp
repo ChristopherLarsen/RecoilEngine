@@ -86,6 +86,11 @@ int32_t EngineWorld::Retarget(int32_t pro) {
 	}
 	return Core::Projectiles::NONE;
 }
+bool EngineWorld::LauncherGone(int32_t pro) {
+	const CProjectile* s = Shot(pro);
+	const CUnit* owner = s != nullptr ? UnitOf(s->GetOwnerID()) : nullptr;
+	return owner == nullptr || owner->isDead;
+}
 bool EngineWorld::UnitValid(int32_t unit) { return UnitOf(unit) != nullptr; }
 bool EngineWorld::UnitDead(int32_t unit) {
 	const CUnit* u = UnitOf(unit);
