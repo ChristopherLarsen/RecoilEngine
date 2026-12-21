@@ -167,7 +167,8 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	cost.energy += added.energy;
 	w.dryMetal = cost.metal * def.massFactor.value_or(values.massFactor) * tierFactor * keep;  // REQ ECO-009 R2
 	w.dryEnergy = cost.energy * def.energyFactor.value_or(values.energyFactor) * keep;         // REQ ECO-009 R3
-	w.health = u.maxHealth * def.healthFactor.value_or(values.healthFactor);                   // REQ ECO-009 R4
+	// REQ ECO-009 R4, DS-000172 PARITY:fa-lua wreckage: from the blueprint's health, not the live maximum a veteran raised
+	w.health = (u.baseHealth > 0 ? u.baseHealth : u.maxHealth) * def.healthFactor.value_or(values.healthFactor);
 	w.overkill = overkill;
 	w.def = death.def;
 	Place(w, u.x, u.y, u.z, world, u.airborne);

@@ -563,6 +563,49 @@ KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR-NEAR", "a repairing guard fixes the nearest 
 	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair);
 }
 
+KT1_RATE_CASE("ORD-ACT-GUARD-REFUEL", "DS-000167: a repairing guard serves its landed aircraft while the tank is short") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_TANK, 0, 120, 100);
+	rig.world.units[2].fuelShort = true;
+	rig.world.units[2].airborne = true;
+	rig.world.queues[1] = {Order(CommandKind::Guard, 7, 2)};
+	Actor a = rig.At(0);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.Own(1).kind != OwnKind::Repair);
+	rig.world.units[2].airborne = false;
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(rig.world.log.back(), std::string("insert 1 repair 2"));
+}
+
+KT1_RATE_CASE("ORD-ACT-GUARD-FOLLOWER", "DS-000168: an engineer's guard with nothing to do ends when an order waits behind it") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.state.defs[DEF_BUILDER].Set(DefFlag::Engineer, true);
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_BUILDER, 0, 900, 100);
+	rig.Put(3, DEF_TANK, 0, 100, 140);
+	rig.Put(4, DEF_TANK, 0, 1500, 100, 40);
+	const OrderView guard = Order(CommandKind::Guard, 7, 2), move = Order(CommandKind::Move, 8, 500);
+	Actor a = rig.At(0);
+	rig.world.queues[1] = {guard};
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Follow);       // nothing behind it: it follows on
+	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
+	rig.world.queues[1].push_back(move);
+	rig.world.queues[2] = {Order(CommandKind::Repair, 9, 4)};
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Assist);       // work first
+	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(3));
+	rig.world.queues[2].clear();
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(1));
+	KT1_CHECK_EQ(rig.world.queues[1][0].tag, 8u);        // its follow or assist step and the guard are gone
+	KT1_CHECK(rig.Own(1).kind == OwnKind::None);
+	rig.world.queues[3] = {guard, move};
+	CheckGuard(a, 3, 2, 7);
+	KT1_CHECK(rig.world.queues[3].size() >= 2);          // not an engineer: it keeps the guard
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-SHIELD", "full health and room in the shield: the guard tops it up") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);

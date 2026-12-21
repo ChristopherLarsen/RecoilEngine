@@ -12,6 +12,7 @@
 #include "OrdersInternal.h"
 
 #include "Game/KT1/Rules/AMove/AMoveApi.h"
+#include "Game/KT1/Rules/Fuel/FuelApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Game/KT1/Rules/Targeting/TargetingApi.h"
 #include "Game/KT1/Core/Orders/GuardRules.h"
@@ -162,6 +163,7 @@ bool EngineActPort::Unit(CO::UnitId unit, CO::UnitView& out) {
 	out.radius = u->radius;
 	out.health = u->health;
 	out.maxHealth = u->maxHealth;
+	out.fuelShort = FuelApi::Short(u->id);
 	out.build = u->buildProgress;
 	out.beingBuilt = u->beingBuilt;
 	out.dead = u->isDead;

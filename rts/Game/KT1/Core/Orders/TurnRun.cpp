@@ -622,6 +622,15 @@ bool CheckAssist(Actor& a, UnitId unit, UnitId guarded) {
 	return a.state.own[slot].kind == OwnKind::Assist;
 }
 
+// DS-000168 PARITY:faf-re CUnitGuardTask: an engineer's guard with nothing to do ends when another order waits behind it
+static bool HasFollower(Actor& a, UnitId unit, uint32_t orderTag) {
+	std::vector<OrderView>& queue = a.scratch.guard;
+	a.port.Queue(unit, GUARD_READ, queue);
+	size_t i = 0;
+	while (i < queue.size() && queue[i].tag != orderTag) ++i;
+	return i + 1 < queue.size() && !queue[i + 1].internal;
+}
+
 void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 	const DefFacts* def = a.state.DefOf(unit);
 	const DenseIndex::Slot slot = SlotOf(a, unit);
@@ -661,7 +670,8 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		}
 	}
 	if (def->Has(DefFlag::Repairs)) {   // R4
-		if (g.health < g.maxHealth && !g.beingBuilt) {
+		// DS-000167 PARITY:faf-re CUnitGuardTask: a landed aircraft short of fuel is work too
+		if ((g.health < g.maxHealth || (g.fuelShort && !g.airborne)) && !g.beingBuilt) {
 			if (frontOwn)
 				RemoveOne(a, unit, front.tag);
 			InsertOnUnit(a, unit, CommandKind::Repair, guarded, OwnKind::Repair, guarded);
@@ -680,8 +690,17 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		const bool shield = WantsShield(g.health, g.maxHealth, g.beingBuilt, a.port.ShieldHasRoom(guarded));
 		SetShield(a, unit, slot, shield ? guarded : NO_UNIT);
 	}
-	if (!CheckAssist(a, unit, guarded))
-		Follow(a, unit, guarded, *def);
+	if (CheckAssist(a, unit, guarded))
+		return;
+	if (def->Has(DefFlag::Engineer) && !g.beingBuilt && a.state.guardShield[slot] == NO_UNIT && HasFollower(a, unit, orderTag)) {
+		if (Front(a, unit, front) && IsOwnEntry(a.state.own[slot], front)) {   // its follow step
+			RemoveOne(a, unit, front.tag);
+			a.state.own[slot] = OwnStep{};
+		}
+		RemoveOne(a, unit, orderTag);
+		return;
+	}
+	Follow(a, unit, guarded, *def);
 }
 
 void CheckReach(Actor& a, UnitId unit, CommandKind kind, float target) {

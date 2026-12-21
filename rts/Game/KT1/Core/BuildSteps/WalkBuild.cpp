@@ -294,11 +294,19 @@ void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, i
 		if (u.health < u.maxHealth) world.SetHealth(target, u.maxHealth);   // a fixed-time army repairs at once, free
 		const ShieldWork shield = world.ShieldOf(target);
 		if (shield.perWork > 0 && shield.room > 0) world.RepairShield(target, shield.room);
+		const FuelWork tank = u.airborne ? FuelWork{} : world.FuelOf(target);
+		if (tank.perSecond > 0 && tank.room > 0) world.Refuel(target, tank.room);
 	} else {
 		// 08-027/039: one work budget for a damaged hull and its raised shield.
 		const ShieldWork shield = world.ShieldOf(target);
 		const float from = std::max(u.health, proposed[target]);
-		float shieldGain = 0, hullRate = rate;
+		// DS-000167 PARITY:faf-re CBuildTaskHelper: a repair also fills the tank of a landed aircraft at the tank's own
+		// speed, whatever the builder's rate. While the hull is damaged both run at half. The cost stays the full rate.
+		const FuelWork tank = u.airborne ? FuelWork{} : world.FuelOf(target);
+		const bool refuels = tank.perSecond > 0 && tank.room > 0;
+		const float split = refuels && u.health < u.maxHealth ? 0.5f : 1.0f;   // DESIGN: the original's even split
+		const float fuelGain = refuels ? tank.perSecond * split / tps : 0.0f;
+		float shieldGain = 0, hullRate = rate * split;
 		if (shield.perWork > 0 && shield.room > 0 && d.buildTime > 0) {
 			float& reserved = shieldAsked[target];
 			const float shieldRate = from < u.maxHealth ? rate * 0.5f : rate;
@@ -306,17 +314,18 @@ void Walk::WorkOn(UnitId builder, UnitId target, WorkKey key, bool viaFactory, i
 			reserved += shieldGain;
 			if (shieldGain > 0) hullRate -= shieldRate;
 		}
-		if (from >= u.maxHealth && !(shieldGain > 0)) return;
-		const Repair r = RepairStep(hullRate, d.buildTime, u.maxHealth, values.repairFactor, tps);
+		if (from >= u.maxHealth && !(shieldGain > 0) && !refuels) return;
+		const Repair r = RepairStep(std::max(0.0f, hullRate), d.buildTime, u.maxHealth, values.repairFactor, tps);
 		const float gain = std::min(r.health, std::max(0.0f, u.maxHealth - from));
-		if (!(gain > 0 || shieldGain > 0)) return;
+		if (!(gain > 0 || shieldGain > 0 || refuels)) return;
 		proposed[target] = from + gain;
 		MarkWorking(builder, now, target, false, world);
 		float part = gain < r.health ? values.repairFactor * gain / u.maxHealth : r.costPart;
 		if (shieldGain > 0) part += values.repairFactor * shieldGain / shield.perWork / d.buildTime;
+		if (refuels) part = RepairStep(rate, d.buildTime, u.maxHealth, values.repairFactor, tps).costPart;
 		const Amounts factors = world.BuildFactors(builder);
 		Ask(team, {d.metal * part * factors.m, d.energy * part * factors.e}, builder,
-			{JobKind::Repair, builder, target, shieldGain, gain, {}}, world);
+			{JobKind::Repair, builder, target, shieldGain, gain, {fuelGain, 0}}, world);
 	}
 }
 
@@ -425,6 +434,7 @@ void Walk::Grant(uint32_t tag, float share, int32_t now, World& world) {
 		const UnitFacts u = world.Unit(job.target);
 		if (!u.exists) return;
 		if (job.part > 0) world.RepairShield(job.target, job.part * share);
+		if (job.cost.m > 0 && share > 0 && !u.airborne) world.Refuel(job.target, job.cost.m);   // whole whatever the share
 		if (job.gain > 0) {
 			const float health = Repaired(u.health, u.maxHealth, job.gain * share);   // full exactly
 			world.Note(Column::Health, job.target, 0, health);

@@ -79,6 +79,7 @@ CW::UnitFacts EngineWorld::Unit(int unit) {
 	f.exists = true;
 	f.health = u->health;
 	f.maxHealth = u->maxHealth;
+	f.baseHealth = u->unitDef->health;
 	f.progress = u->buildProgress;
 	f.x = u->pos.x;
 	f.y = u->pos.y;

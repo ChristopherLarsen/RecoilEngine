@@ -133,7 +133,7 @@ private:
 		UnitId target = NONE;
 		float part = 0;            // build: progress asked. repair: shield gain. capture: the step
 		float gain = 0;            // repair: health asked. capture group: advance to fund
-		Amounts cost;              // build: the target's. capture group: fraction of target energy requested
+		Amounts cost;              // build: the target's. capture group: fraction of target energy requested. repair: m, seconds of fuel
 	};
 	struct Unit {
 		float rate = 0;            // build work per second

@@ -49,6 +49,8 @@ public:
 
 	CB::ShieldWork ShieldOf(CB::UnitId unit) override;
 	void RepairShield(CB::UnitId unit, float amount) override;
+	CB::FuelWork FuelOf(CB::UnitId unit) override;
+	void Refuel(CB::UnitId unit, float seconds) override;
 	void SetHealth(CB::UnitId unit, float health) override;
 	void SetBuild(CB::UnitId unit, float health, float progress) override;
 	void SetMaxHealth(CB::UnitId unit, float health) override;

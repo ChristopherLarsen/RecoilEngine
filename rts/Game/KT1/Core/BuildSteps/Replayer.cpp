@@ -179,6 +179,10 @@ ShieldWork Replayer::ShieldOf(UnitId unit) {
 	return NextRead(Read::ShieldOf) ? Answered<ShieldWork>(Read::ShieldOf, unit) : ShieldWork{};
 }
 void Replayer::RepairShield(UnitId unit, float amount) { Written(Write::RepairShield, unit, amount); }
+FuelWork Replayer::FuelOf(UnitId unit) {
+	return NextRead(Read::FuelOf) ? Answered<FuelWork>(Read::FuelOf, unit) : FuelWork{};
+}
+void Replayer::Refuel(UnitId unit, float seconds) { Written(Write::Refuel, unit, seconds); }
 
 void Replayer::SetHealth(UnitId unit, float health) { Written(Write::Health, unit, health); }
 

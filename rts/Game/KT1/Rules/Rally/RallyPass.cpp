@@ -32,7 +32,7 @@ constexpr const char* RALLY = "Factory rally";
 constexpr const char* GUARD = "Factory guard";
 constexpr int RALLY_LAYER = -200, GUARD_LAYER = 5;   // DESIGN: the gadgets' layers
 constexpr int FROM_LUA = 9;                          // DESIGN: AllowCommand's argument after the unit (..., tag, player, fromSynced, fromLua)
-constexpr int FACTORY = 3;                           // DESIGN: UnitFromFactory's argument after the unit
+constexpr int FACTORY = 3;                           // DESIGN: UnitFromFactory's and UnitCreated's (the builder) argument after the unit
 constexpr int USER_ORDERS = 5;                       // DESIGN: UnitFromFactory's final argument
 constexpr float EXIT = 4;                            // DESIGN default (ord_rally.lua), map units; parity: fac_gap_values.lua
 constexpr float ASSIST_S = 0.5f;                     // DESIGN default (fac_guard.lua), seconds
@@ -56,7 +56,14 @@ void Rally::LoadConfig(const LuaTable& t) {
 	const LuaTable p = t.SubTable("points");
 	for (int i = 1; i <= p.GetLength(); ++i) {
 		const LuaTable one = p.SubTable(i);
-		configPoints[one.GetString("code", "")].push_back({one.GetFloat("side", 0), one.GetFloat("fwd", 0)});
+		const std::string code = one.GetString("code", "");
+		configPoints[code].push_back({one.GetFloat("side", 0), one.GetFloat("fwd", 0)});
+		configSpins[code].push_back(one.GetFloat("spin", 0));
+	}
+	const LuaTable own = t.SubTable("product_spins");
+	for (int i = 1; i <= own.GetLength(); ++i) {
+		const LuaTable one = own.SubTable(i);
+		productSpins[one.GetString("code", "")] = one.GetFloat("spin", 0);
 	}
 }
 
@@ -132,7 +139,10 @@ int Rally::PassCallIn(const std::string& name, const std::string& callin, lua_St
 		return 1;
 	}
 	if (callin == "UnitCreated") {
-		if (CUnit* u = Doors::Unit(unit)) Created(*u, name == GUARD);
+		CUnit* u = Doors::Unit(unit);
+		if (u != nullptr) Created(*u, name == GUARD);
+		CUnit* fac = name == RALLY && lua_isnumber(L, first + FACTORY) ? Doors::Unit(lua_toint(L, first + FACTORY)) : nullptr;
+		if (u != nullptr && u->beingBuilt && fac != nullptr && Factory(*fac)) Spin(*u, *fac);
 	} else if (callin == "UnitFromFactory") {
 		// Factory.cpp records this before adding any launch steps. Preserve a
 		// preassigned task, including a nearby move indistinguishable by distance.

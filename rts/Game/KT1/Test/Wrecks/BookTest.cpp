@@ -222,6 +222,20 @@ KT1_CASE("WRECK-VALUES", "ECO-009 A to D and I: mass, energy and health by tier,
 	}
 }
 
+KT1_CASE("WRECK-VETERAN-HEALTH", "DS-000172: a veteran's raised maximum does not reach its wreck; overkill still reads it") {
+	Game plain, veteran;
+	plain.Spawn(LAND);
+	veteran.Spawn(LAND);
+	plain.world.units[LAND].baseHealth = 600;
+	veteran.world.units[LAND].baseHealth = 600;
+	veteran.world.units[LAND].health = veteran.world.units[LAND].maxHealth = 900;
+	const Wreck a = plain.Kill(LAND, T1, 0, 0.25f).wreck;
+	const Wreck b = veteran.Kill(LAND, T1, 0, 0.25f).wreck;   // 225 below zero, a quarter of the live maximum
+	KT1_CHECK(Near(a.health, 300) && Near(b.health, 300));
+	KT1_CHECK(Near(a.overkill, 0.25f) && Near(b.overkill, 0.25f));
+	KT1_CHECK(Near(a.metal, 60) && Near(b.metal, 60));
+}
+
 KT1_CASE("WRECK-NONE", "ECO-009 E, F, H and R1: each reason for no wreck, in the Lua's order") {
 	Game g;
 	const auto outcome = [&](int def, float over, float built, Death death = {}) {

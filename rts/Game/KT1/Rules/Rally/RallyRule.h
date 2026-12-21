@@ -68,9 +68,12 @@ private:
 	void AssistLook(int32_t a, int32_t f, std::vector<int32_t>& gone);
 	std::vector<Core::Rally::ExitPoint> ExitPoints(const CUnit& fac) const;
 	void Created(CUnit& u, bool guardOnly);
+	void Spin(const CUnit& u, CUnit& fac);                        // DS-000171: fac starts u: its turn on the build point
 	static Core::Rally::RallyOrder CoreOf(const Kept& k);
 	Core::Rally::Values config;
 	std::map<std::string, std::vector<Core::Rally::Point>> configPoints;   // by factory code
+	std::map<std::string, std::vector<Core::Rally::Num>> configSpins;      // by factory code, one per point, degrees
+	std::map<std::string, Core::Rally::Num> productSpins;                  // by product code: its own turn, degrees
 	void Order(CUnit& u, const Kept& k, int32_t options);
 };
 

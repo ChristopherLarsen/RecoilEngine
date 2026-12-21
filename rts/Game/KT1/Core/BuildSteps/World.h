@@ -128,6 +128,12 @@ struct ShieldWork {
 	template<class S> void Visit(S&& s) { s(room); s(perWork); }
 };
 
+// DS-000167: what a repair may still put in the tank, and the tank's own refuelling speed; fuel is counted in seconds
+struct FuelWork {
+	float room = 0, perSecond = 0;
+	template<class S> void Visit(S&& s) { s(room); s(perSecond); }
+};
+
 struct CaptureCargo {
 	std::vector<int32_t> defs;
 	template<class S> void Visit(S&& s) { s.List(defs); }
@@ -246,6 +252,8 @@ public:
 
 	virtual ShieldWork ShieldOf(UnitId) { return {}; }
 	virtual void RepairShield(UnitId, float) {}
+	virtual FuelWork FuelOf(UnitId) { return {}; }
+	virtual void Refuel(UnitId, float /*seconds*/) {}                        // held at a full tank
 	virtual void SetHealth(UnitId unit, float health) = 0;                   // held at the maximum
 	virtual void SetBuild(UnitId unit, float health, float progress) = 0;    // health first; 1 finishes the unit
 	virtual void SetMaxHealth(UnitId unit, float health) = 0;
