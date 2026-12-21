@@ -60,6 +60,12 @@ struct ShieldDef {
 	std::vector<std::pair<std::string, float>> absorb;   // shd_absorb "type:mult", in the string's order (a repeat: the last)
 	std::string armour;            // cmb_armour_class or armour_profile or "unassigned"
 	float assistMult = -1;         // shd_regen_assist_mult: absent uses the legacy build-time formula, zero disables help
+	// commander-shields-rest: a second shield tier an upgrade installs (UAL0001 ShieldHeavy, UAL0301 ShieldHeavy, UEL0301
+	// ShieldGeneratorField): the base def names its tier's def slot (past the unit defs) and the gate upgrade; the tier's slot
+	// names its base. NONE and empty: none.
+	int32_t tier = NONE;
+	int32_t base = NONE;
+	std::string tierGate;          // shd_tier_gate: the upgrade name that switches the shield to its tier
 	float AssistPerWork() const { return assistMult < 0 ? -1.0f : assistMult > 0 ? regen / assistMult : 0.0f; }
 	bool HasAbsorb(const std::string& dtype, float& mult) const;
 };
@@ -208,6 +214,17 @@ float PersonalHit(ShieldState& state, Shield& s, float amount, const std::string
 // a czar shield's impact: the top or bottom mesh when the impact vector's y passes 1 in magnitude, else the side mesh
 enum class CzarImpact : uint8_t { Side, Top, Bottom };
 CzarImpact CzarImpactOf(float dirY);
+
+// commander-shields-rest: run s on its tier's def while tierOn (the gate upgrade installed), else on its base def; health is
+// kept but capped at the new max (the original rebuilds the shield on the enhancement; regeneration fills the rest). true: changed
+bool SetTier(ShieldState& state, Shield& s, bool tierOn);
+// the tier def slot made from the base def at baseId: kind, radius, height, absorb and the rest kept, the given values replaced
+int32_t AddTier(ShieldState& state, int32_t baseId, const std::string& gate, float max, float regen, float regenDelay,
+	float recharge, float drainRecharge, float upkeep, float radius);
+// deputy-enhancements: the same with the tier's own kind and centre height (UEL0301 ShieldGeneratorField: the personal shield
+// becomes a bubble); every shield rule reads the kind of the def the shield is on, so a tier switch switches the kind
+int32_t AddTier(ShieldState& state, int32_t baseId, const std::string& gate, float max, float regen, float regenDelay,
+	float recharge, float drainRecharge, float upkeep, float radius, Kind kind, float height);
 
 // one step of a shield's state (CMB-009 R2, R4, R6, R7, R8, R10), from GameFrame's walk
 struct StepInputs {

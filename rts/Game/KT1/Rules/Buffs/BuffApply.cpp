@@ -121,6 +121,7 @@ void Recompute(CUnit& u, Held& h) {
 	if (Owned(CB::Affect::Vision)) Vision(u, Of(now, CB::Affect::Vision));
 	if (Owned(CB::Affect::Radar)) Intel(u, IC::RADAR, Of(now, CB::Affect::Radar));
 	if (Owned(CB::Affect::Omni)) Intel(u, IC::OMNI, Of(now, CB::Affect::Omni));
+	if (Owned(CB::Affect::Sonar)) Intel(u, IC::SONAR, Of(now, CB::Affect::Sonar));
 	if (Owned(CB::Affect::Splash)) Splash(u, Of(now, CB::Affect::Splash));
 	if (Owned(CB::Affect::RateOfFire)) Reload(u, Of(now, CB::Affect::RateOfFire));
 	h.fresh = false;

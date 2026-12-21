@@ -31,6 +31,13 @@ float ApproachRangeOf(const SimContext&, int32_t unit) {
 	return e.torpedo && CGround::GetHeightReal(u->pos) < 0.0f ? e.torpedoRange : 0.0f;   // 11-130 review: torpedo-governed only, else no exemption
 }
 
+bool Installed(int32_t unit, const std::string& name) {
+	const Abilities* r = Abilities::Find();
+	if (r == nullptr || name.empty()) return false;
+	const auto it = r->state.units.find(unit);
+	return it != r->state.units.end() && AB::GatedOn(r->state, it->second, name);
+}
+
 std::optional<AB::CarriedUpgrades> CaptureUpgrades(int32_t unit) {
 	const Abilities* r = Abilities::Find();
 	if (r == nullptr) return std::nullopt;

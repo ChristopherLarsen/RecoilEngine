@@ -41,6 +41,7 @@ KT1_CASE("BUFFS-ONFIRE-BAD", "an entry that does not read is dropped, the rest k
 }
 KT1_CASE("BUFFS-INTEL", "13-008 / 12-014 vision, radar and omni radius buffs: (base + add) * mult, zero turns the sensor off") {
 	KT1_CHECK(AffectNamed("vision") == Affect::Vision && AffectNamed("radar") == Affect::Radar && AffectNamed("omni") == Affect::Omni);
+	KT1_CHECK(AffectNamed("sonar") == Affect::Sonar);
 	const Buff list[] = {{Affect::Radar, 10.0f, 1.0f}, {Affect::Radar, 0.0f, 1.5f}, {Affect::Vision, 0.0f, 0.0f}};
 	const Sums s = Total(list);
 	KT1_CHECK_EQ(Apply(100.0f, s[size_t(Affect::Radar)]), 165.0f);     // (100 + 10) * 1.5

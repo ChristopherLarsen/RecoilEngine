@@ -439,3 +439,45 @@ KT1_CASE("SHD-DS53-UP-ON-COMPLETION", "DS-000053: a constructed shield rises on 
 	StepShield(t, th, 20, low);
 	KT1_CHECK(th.up);
 }
+
+KT1_CASE("SHD-TIER-HEAVY", "commander-shields-rest: an installed heavy-tier upgrade switches the shield to its tier's values (UAL0001 Shield 8000/30, recharge 75, upkeep 150; ShieldHeavy 25000/32, recharge 160, upkeep 250) and back on removal") {
+	ShieldState s = Make();
+	ShieldDef& p = s.defs[PERSONAL];
+	p.max = 8000; p.regen = 30; p.regenDelay = 1; p.recharge = 75; p.drainRecharge = 5; p.upkeep = 150; p.radius = 3;
+	const int32_t heavy = AddTier(s, PERSONAL, "SHIELD_HEAVY", 25000, 32, 1, 160, 5, 250, 3);
+	KT1_CHECK(heavy == 3);
+	KT1_CHECK(s.hasDef.size() == 4 && s.hasDef[heavy]);
+	KT1_CHECK(s.defs[PERSONAL].tier == heavy && s.defs[PERSONAL].tierGate == "SHIELD_HEAVY");
+	KT1_CHECK(s.defs[heavy].base == PERSONAL && s.defs[heavy].tier == NONE);
+	KT1_CHECK(s.defs[heavy].kind == Kind::Personal);   // kind and the rest kept from the base
+	s.UnitCreated(7, PERSONAL);
+	Shield& sh = *s.Find(7);
+	KT1_CHECK(sh.health == 8000);
+	KT1_CHECK(!SetTier(s, sh, false));                   // not installed: stays on the base
+	KT1_CHECK(SetTier(s, sh, true));
+	KT1_CHECK(sh.def == heavy);
+	KT1_CHECK(s.defs[sh.def].max == 25000 && s.defs[sh.def].regen == 32 && s.defs[sh.def].recharge == 160 && s.defs[sh.def].upkeep == 250);
+	KT1_CHECK(sh.health == 8000);                        // kept; regeneration fills it to the new max
+	KT1_CHECK(!SetTier(s, sh, true));
+	sh.health = 20000;
+	KT1_CHECK(SetTier(s, sh, false));                    // removed: back to the base, health capped at its max
+	KT1_CHECK(sh.def == PERSONAL && sh.health == 8000);
+	Shield bubble; bubble.def = BUBBLE;                  // a def with no tier never switches
+	KT1_CHECK(!SetTier(s, bubble, true) && bubble.def == BUBBLE);
+}
+
+KT1_CASE("SHD-TIER-FIELD", "deputy-enhancements: a tier of another kind (UEL0301 Shield 26000/50, personal, to ShieldGeneratorField 52000/150, a bubble of size 20) switches the shield's kind, so it stops shots for others, and back on removal") {
+	ShieldState s = Make();
+	ShieldDef& p = s.defs[PERSONAL];
+	p.max = 26000; p.regen = 50; p.regenDelay = 1; p.recharge = 170; p.drainRecharge = 5; p.upkeep = 500; p.radius = 3;
+	const int32_t field = AddTier(s, PERSONAL, "SHIELD_FIELD", 52000, 150, 1, 215, 5, 1000, 20, Kind::Bubble, 2);
+	KT1_CHECK(s.defs[field].kind == Kind::Bubble && s.defs[field].radius == 20 && s.defs[field].height == 2);
+	KT1_CHECK(s.defs[PERSONAL].kind == Kind::Personal && s.defs[PERSONAL].tier == field && s.defs[PERSONAL].tierGate == "SHIELD_FIELD");
+	s.UnitCreated(7, PERSONAL);
+	Shield& sh = *s.Find(7);
+	KT1_CHECK(SetTier(s, sh, true));
+	KT1_CHECK(s.defs[sh.def].kind == Kind::Bubble && s.defs[sh.def].max == 52000 && s.defs[sh.def].upkeep == 1000);
+	KT1_CHECK(sh.health == 26000);
+	KT1_CHECK(SetTier(s, sh, false));
+	KT1_CHECK(s.defs[sh.def].kind == Kind::Personal && sh.health == 26000);
+}

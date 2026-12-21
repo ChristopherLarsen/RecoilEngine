@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "Game/KT1/Core/Abilities/AbilitiesState.h"
@@ -24,6 +25,8 @@ std::vector<StationJob> StationJobs();   // SPC-008: automatic work left for the
 // 11-130: the torpedo approach range, elmos, only where the torpedo governs (submerged with it fitted), for the
 // ORD-003 stop exemption; 0 otherwise (on land, no torpedo fitted, system off, a non-commander upgraded unit, no such unit)
 float ApproachRangeOf(const SimContext& context, int32_t unit);
+// commander-shields-rest: whether the unit has the named upgrade installed (false: no such unit, name or rule)
+bool Installed(int32_t unit, const std::string& name);
 std::optional<Core::Abilities::CarriedUpgrades> CaptureUpgrades(int32_t unit);
 void RestoreUpgrades(int32_t unit, const Core::Abilities::CarriedUpgrades& carried);
 } // namespace AbilitiesApi

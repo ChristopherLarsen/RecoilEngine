@@ -102,6 +102,39 @@ void ShieldState::UnitCreated(int32_t unit, int32_t unitDef, bool building) {
 	else shields.insert(at, s);
 }
 
+bool SetTier(ShieldState& state, Shield& s, bool tierOn) {
+	if (s.def < 0 || static_cast<size_t>(s.def) >= state.defs.size()) return false;
+	const int32_t base = state.defs[s.def].base != NONE ? state.defs[s.def].base : s.def;
+	const int32_t tier = state.defs[base].tier;
+	const int32_t want = tierOn && tier != NONE ? tier : base;
+	if (want == s.def) return false;
+	s.def = want;
+	s.health = std::min(s.health, state.defs[want].max);
+	return true;
+}
+
+int32_t AddTier(ShieldState& state, int32_t baseId, const std::string& gate, float max, float regen, float regenDelay,
+	float recharge, float drainRecharge, float upkeep, float radius) {
+	ShieldDef t = state.defs[baseId];
+	t.max = max; t.regen = regen; t.regenDelay = regenDelay; t.recharge = recharge; t.drainRecharge = drainRecharge;
+	t.upkeep = upkeep; t.radius = radius;
+	t.tier = NONE; t.base = baseId; t.tierGate.clear();
+	const int32_t id = static_cast<int32_t>(state.defs.size());
+	state.defs.push_back(t);
+	state.hasDef.push_back(true);
+	state.defs[baseId].tier = id;
+	state.defs[baseId].tierGate = gate;
+	return id;
+}
+
+int32_t AddTier(ShieldState& state, int32_t baseId, const std::string& gate, float max, float regen, float regenDelay,
+	float recharge, float drainRecharge, float upkeep, float radius, Kind kind, float height) {
+	const int32_t id = AddTier(state, baseId, gate, max, regen, regenDelay, recharge, drainRecharge, upkeep, radius);
+	state.defs[id].kind = kind;
+	state.defs[id].height = height;
+	return id;
+}
+
 void ShieldState::Log(NoteKind kind, const Shield& s, int32_t step) {
 	Note n;
 	n.kind = kind;
