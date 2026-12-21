@@ -59,7 +59,7 @@ int CKT1UnitScript::QueryWeapon(int weapon) {
 	if (w == nullptr) return definition->base;
 	if (weapon == 0 && definition->vtol.Twin())
 		return US::RocketVtol::Tip(w->muzzle, definition->vtol.otherMuzzle, state->shots[weapon].shots);
-	return w->rack ? US::EmissionPiece(w->muzzle, w->muzzles, US::ShotSlot(state->shots[weapon], gs->GetLuaSimFrame())) : w->muzzle;
+	return US::EmissionPiece(w->muzzle, w->muzzles, US::ShotSlot(state->shots[weapon], gs->GetLuaSimFrame()));   // no list: the one muzzle
 }
 
 bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind == Base::Combat; }

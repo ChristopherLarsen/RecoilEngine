@@ -172,6 +172,15 @@ inline int EmissionPiece(int fallback, const std::vector<int>& pieces, int compl
 	return piece < 0 ? fallback : piece;
 }
 
+// DS-000152: the muzzles of a weapon with two barrels that fire in turn, in the order of its barrels; empty: the one muzzle.
+// PARITY:units RackBones with RackFireTogether off: each rack has its own barrel and its own muzzle
+inline std::vector<int> DualMuzzles(bool alternate, int barrels, int muzzle, int second, int right, int left) {
+	if (!alternate || barrels != 2) return {};
+	if (muzzle >= 0 && second >= 0) return {muzzle, second};
+	if (right >= 0 && left >= 0) return {right, left};
+	return {};
+}
+
 // DS-000114: the slot of a cycling muzzle at frame f. In the frame a shot leaves, its flash and its projectile share the
 // slot of that shot; at any other time the weapon aims with the barrel that fires next.
 // PARITY:lua DefaultProjectileWeapon: one muzzle bone for a shot's flash and its projectile

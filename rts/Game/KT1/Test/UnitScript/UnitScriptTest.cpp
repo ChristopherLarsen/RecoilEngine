@@ -279,6 +279,23 @@ KT1_CASE("UNITSCRIPT-DS071", "DS-000071: each shot of a salvo is counted once, h
 	KT1_CHECK_EQ(s.shotFrame, 56);
 }
 
+KT1_CASE("UNITSCRIPT-DS152", "DS-000152: two barrels that fire in turn use their own muzzles") {
+	const std::vector<int> pair = DualMuzzles(true, 2, 5, 6, -1, -1);
+	KT1_CHECK(pair == std::vector<int>({5, 6}));
+	KT1_CHECK(DualMuzzles(true, 2, 5, -1, 8, 9) == std::vector<int>({8, 9}));   // named by their side
+	KT1_CHECK(DualMuzzles(true, 2, 5, -1, -1, -1).empty());                     // one muzzle in the model
+	KT1_CHECK(DualMuzzles(false, 2, 5, 6, 8, 9).empty());                       // together, or no pair
+	KT1_CHECK(DualMuzzles(true, 1, 5, 6, 8, 9).empty());
+	ShotState s;
+	std::vector<int> k;
+	for (int shot = 0; shot < 4; ++shot) {
+		CountShot(s, 20 + shot);
+		Kicked(BarrelOrder::Alternate, 2, s.shots, k);
+		KT1_CHECK_EQ(EmissionPiece(5, pair, ShotSlot(s, 20 + shot)), pair[k[0]]);
+	}
+	KT1_CHECK_EQ(EmissionPiece(5, {}, ShotSlot(s, 23)), 5);
+}
+
 KT1_CASE("UNITSCRIPT-06", "the crawler belt advances by the way gone and wraps at one shoe pitch") {
 	const auto near = [](float a, float b) { return a - b < 1e-4f && b - a < 1e-4f; };
 	constexpr float STEP = 0.07f;
