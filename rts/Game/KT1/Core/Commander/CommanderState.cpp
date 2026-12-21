@@ -51,6 +51,21 @@ bool LargestWanted(const std::vector<Wanted>& list, float& best) {
 	return any;
 }
 
+Shot ShotOf(const Shot& base, int32_t weapon, float range, float elmosPerMu, int32_t stepsPerSecond, const std::function<std::optional<float>(const char*)>& number) {
+	Shot v = base;
+	v.weapon = static_cast<float>(weapon);
+	v.range = range;
+	if (const auto n = number("cmd_shot_radius")) v.radius = *n * elmosPerMu;
+	if (const auto n = number("cmd_shot_period")) v.period = *n * static_cast<float>(stepsPerSecond);
+	v.minStored = number("cmd_shot_min_stored").value_or(base.minStored);
+	v.dmgMin = number("cmd_shot_dmg_min").value_or(base.dmgMin);
+	v.dmgMax = number("cmd_shot_dmg_max").value_or(base.dmgMax);
+	v.fraction = number("cmd_shot_fraction").value_or(base.fraction);
+	v.vsStructure = number("cmd_shot_vs_structure").value_or(base.vsStructure);
+	v.vsCommand = number("cmd_shot_vs_command").value_or(base.vsCommand);
+	return v;
+}
+
 Hit HitOf(const Shot& v, float energy, float split, float wanted) {
 	const float affordable = energy * v.fraction / split / v.perDamage;
 	Hit out;

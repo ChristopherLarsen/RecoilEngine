@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace KT1::Core::Commander {
@@ -170,6 +172,9 @@ struct Wanted {                            // F36: one unit near the impact
 	float hp = 0, personal = 0;
 	bool sheltered = false;
 };
+// A deputy's overcharge (its own weapon, behind an upgrade): the Commander's shot with the weapon's own numbers. number: the
+// weapon's customParams, none when absent; range in elmos, the def's; cmd_shot_radius in map units, cmd_shot_period in seconds.
+Shot ShotOf(const Shot& base, int32_t weapon, float range, float elmosPerMu, int32_t stepsPerSecond, const std::function<std::optional<float>(const char*)>& number);
 bool LargestWanted(const std::vector<Wanted>& list, float& best);   // false: none counts
 struct Hit {
 	float wanted = 0, damage = 0, cost = 0;
