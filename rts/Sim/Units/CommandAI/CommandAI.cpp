@@ -31,7 +31,7 @@
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: DS-000148
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
-#include "Game/KT1/Core/Orders/GuardAdmit.h" // KT1 hook: DS-000061
+#include "Game/KT1/Core/Orders/GuardAdmit.h" // KT1 hook: DS-000061, DS-000183
 #include "Game/KT1/Core/Orders/PauseKeep.h" // KT1 hook: DS-000086
 #include "Game/KT1/Core/SubDive/LayerTarget.h" // KT1 hook: DS-000162
 #include "Game/KT1/Rules/Exp/ExpApi.h"   // KT1 hook: SPC-015 mobile factory products
@@ -756,6 +756,13 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 				    !KT1::Core::Orders::GuardAdmits(owner->id, target->id, target->commandAI->commandQue,
 					[](const Command& o) { return (o.GetOpts() & INTERNAL_ORDER) != 0; },
 					[](const Command& o) { return (o.GetID() == CMD_GUARD && o.GetNumParams() >= 1) ? (int)o.GetParam(0) : -1; }))
+					return false;
+				// KT1 hook: DS-000183, a factory guards factories only; the refused order leaves its queue alone.
+				const auto isFactory = [](const UnitDef* def) {
+					const auto it = def->customParams.find("eco_code");
+					return KT1::Core::Orders::GuardFactory(def->IsFactoryUnit(), it != def->customParams.end() ? it->second : def->name);
+				};
+				if (!KT1::Core::Orders::FactoryGuardAdmits(isFactory(ud), target != nullptr, target != nullptr && isFactory(target->unitDef)))
 					return false;
 			}
 		} break;

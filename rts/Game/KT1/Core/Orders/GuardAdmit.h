@@ -1,7 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Guard admission, DS-000061. No engine include.
+// KT1 Guard admission, DS-000061 and DS-000183. No engine include.
 
 #pragma once
+
+#include <string_view>
 
 namespace KT1::Core::Orders {
 
@@ -16,6 +18,25 @@ bool GuardAdmits(int issuer, int target, const Queue& targetQueue, Internal inte
 		return guardOf(order) != issuer;
 	}
 	return true;
+}
+
+// A def counts as a factory for Guard when the engine builds units from it, except an engineering station: it has a
+// yard map too, but the original's stations carry no FACTORY category. A mobile factory carries none either.
+inline bool GuardFactory(bool factoryDef, std::string_view code) {
+	const auto same = [](char c, char want) { return c == want || (want == '-' ? c == '_' : c == want - 'A' + 'a'); };
+	constexpr std::string_view STATION = "-ENGSTN-";   // customParams.eco_code, as Core/EconomyRules/Tech.cpp reads it
+	for (size_t i = 0; i + STATION.size() <= code.size(); ++i) {
+		size_t n = 0;
+		while (n < STATION.size() && same(code[i + n], STATION[n])) ++n;
+		if (n == STATION.size()) return false;
+	}
+	return factoryDef;
+}
+
+// DS-000183, parity: a factory guards another factory only. Any other target, or none, is refused before the queue is
+// touched (faf-re Sim.cpp ProcessIssuedUnitCommand).
+constexpr bool FactoryGuardAdmits(bool issuerFactory, bool hasTarget, bool targetFactory) {
+	return !issuerFactory || (hasTarget && targetFactory);
 }
 
 } // namespace KT1::Core::Orders
