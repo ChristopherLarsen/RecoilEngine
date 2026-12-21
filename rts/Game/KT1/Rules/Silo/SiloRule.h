@@ -98,6 +98,7 @@ private:
 
 public:
 	void DefsRead();   // after the defs are set
+	bool Launching(int32_t unit, float holdS) const;   // Core/Silo/Hatch.h
 };
 
 } // namespace KT1

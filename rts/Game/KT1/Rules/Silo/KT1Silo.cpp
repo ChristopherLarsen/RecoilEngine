@@ -23,6 +23,7 @@
 #include "Game/KT1/Core/Cues/AbilityCue.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Core/Orders/OrderEvents.h"
+#include "Game/KT1/Core/Silo/Hatch.h"
 #include "Game/KT1/Core/Silo/Mandibles.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/Check.h"
@@ -465,6 +466,8 @@ void Silo::Frame(int32_t f) {
 	Fx::ReportSilo(*this, f);
 }
 
+bool Silo::Launching(int32_t unit, float holdS) const { return SI::HatchOpen(state, unit, gs->GetLuaSimFrame(), holdS, FPS); }
+
 namespace SiloApi {
 bool Active() { return Silo::Find() != nullptr; }
 float Store(int unit) {
@@ -478,6 +481,10 @@ float Progress(int unit) {
 	if (r == nullptr) return 0.0f;
 	const auto it = r->state.silos.find(unit);
 	return it != r->state.silos.end() ? it->second.prog : 0.0f;
+}
+bool Launching(int unit, float holdS) {
+	const Silo* r = Silo::Find();
+	return r != nullptr && r->Launching(unit, holdS);
 }
 void Carry(int unit, float store, float progress) {
 	Silo* r = Silo::Find();

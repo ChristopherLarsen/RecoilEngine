@@ -140,6 +140,9 @@ private:
 		bool upgrade = false, sensor = false, sensorSpin = false, spinners = false, dock = false;
 		int upgradePiece = -1, sensorPiece = -1;
 		KT1::Core::UnitAnim::Work::ArmLimits armLimits;
+		float buildS = 0;          // descriptor a_build_s: seconds of one build cycle; 0: the shared rates
+		float holdS = 0;           // descriptor a_hold_s: seconds a silo's door stays open after a launch; 0: the shared hold
+		bool launchDoor = false;   // the function door opens for a missile launch
 		int secondArmYaw = -1, secondArm = -1;   // matched arm_yaw_r and arm_r on dual-arm builders
 		std::vector<int> gaugeBars;     // bottom to top, optional storage indicator
 		float gaugeSpan = 0.0f;

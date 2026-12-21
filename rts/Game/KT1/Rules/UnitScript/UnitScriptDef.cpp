@@ -557,6 +557,7 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 		out.secondArm = in.P("arm_r");
 	}
 	W.kind = (work.empty() || work == "none") ? UA::WKD_NONE : (work == "dock_service" ? UA::WKD_DOCK : (work == "pad_build" ? UA::WKD_PAD : UA::WKD_OTHER));
+	out.buildS = std::max(0.0f, static_cast<float>(D.Num("a_build_s", 0)));   // anim-open-clips: the unit's build clip length
 	W.armfix = D.Is1("a_armfix"); W.prel = D.Is1("a_prel"); W.wcyc = D.Is1("a_wcyc"); W.h = h;
 	// 22-004: CFactory::UpdateBuild aligns the product to its exit. Only animate a
 	// continuous turn when explicitly requested, or it fights that heading every tick.
@@ -567,6 +568,9 @@ void CKT1UnitScript::ReadLooks(const UnitDef& def, const DefReader& in, Definiti
 	F.actv = D.Is1("a_actv"); F.depl = D.Is1("a_depl"); F.lights = D.Is1("a_lights") || !out.gaugeBars.empty(); F.dock = work == "dock_service"; F.wcyc = W.wcyc;
 	F.carrier = D.Is1("a_carrier"); F.cpose = D.Is1("a_cpose"); F.gear = D.Is1("a_gear"); F.h = h;
 	F.openS = std::max(0.0f, static_cast<float>(D.Num("a_open_s", 0)));   // anim-open-clips: the unit's open clip length
+	out.holdS = std::max(0.0f, static_cast<float>(D.Num("a_hold_s", 0)));
+	// a model with a "missile" piece has its door halves moved by the Silo rule, and t2_tml_x turns its own lids
+	out.launchDoor = F.open == UA::FN_OPEN_FUNCTION && in.P("missile") < 0 && def.name != "t2_tml_x";
 	static constexpr const char* FUNC[UA::N_FUNC_PIECE] = {"door1", "act1", "dep1", "lamp1", "cdoor", "gear1", "gear2"};
 	for (int k = 0; k < UA::N_FUNC_PIECE; ++k) out.func.pieces[k] = in.P(FUNC[k]);
 	if (out.func.pieces[UA::FP_GEAR1] < 0) out.func.pieces[UA::FP_GEAR2] = -1;   // the Lua list ends at its first missing piece

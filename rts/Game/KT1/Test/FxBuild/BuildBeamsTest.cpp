@@ -79,6 +79,21 @@ KT1_CASE("FXB-NANO-BONES", "a builder with three nano pieces welds and streams f
 	KT1_CHECK_EQ(stream.pairs.size(), size_t(2));
 }
 
+KT1_CASE("FXB-NANO-SIX", "a factory with six build bones draws six beams, also at the builder cap") {
+	Rig rig;
+	Fx::BuildSample w = Work(Fx::BuildWork::Repair);
+	w.moreSources = 5;
+	for (int i = 0; i < 5; ++i) w.more[i] = {0, 10.0f * (i + 1), 0};
+	rig.Step({Builder(3, w)}, 10.0f);
+	KT1_CHECK_EQ(rig.s.stats.beams, 6u);
+	KT1_CHECK_EQ(rig.s.stats.welds, 1u);
+	std::vector<BuilderIn> full;
+	for (int i = 0; i < rig.c.max_beams; ++i) full.push_back(Builder(100 + i, w));
+	Rig crowd;
+	crowd.Step(full, 10.0f);
+	KT1_CHECK_EQ(crowd.s.stats.beams, static_cast<uint32_t>(6 * crowd.c.max_beams));
+}
+
 KT1_CASE("FXB-WELD-LIFE", "a zap holds a tenth of a second on its target, fading; a new target gets a new one at once") {
 	Rig rig;
 	Fx::BuildSample w = Work(Fx::BuildWork::Repair);

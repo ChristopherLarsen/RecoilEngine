@@ -8,6 +8,7 @@ namespace KT1::SiloApi {
 bool Active();
 float Store(int unit);   // missiles stored; -1: no silo
 float Progress(int unit);                          // the missile under construction, 0..1
+bool Launching(int unit, float holdS);   // from a launch order until holdS after the missile leaves; holdS 0: the shared hold
 void Carry(int unit, float store, float progress);   // a captured silo's stock moves to its successor
 }
 

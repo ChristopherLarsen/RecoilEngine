@@ -102,6 +102,9 @@ namespace Work {
 	constexpr float WEAVE_RATE = 0.05f;     // PARITY: work.lua sin(frame * 0.05)
 	constexpr float WEAVE_DEG = 8, FIX_NEUTRAL_DEG = -45;   // PARITY: work.lua rad(8), rad(-45)
 	constexpr float WCYC_SPEED = 3, WCYC_ACCEL = 4, WCYC_STOP = 3;   // PARITY: work.lua Spin(act, y, 3, 4) / StopSpin(act, y, 3)
+	// anim-open-clips: a unit's own build cycle in seconds (descriptor a_build_s, its build clip's length); 0: the shared rates
+	inline float WeaveRate(float buildS, float fps) { return buildS > 0 ? 2 * ARM_PI / (buildS * fps) : WEAVE_RATE; }   // DESIGN: a full turn
+	inline float CycleSpeed(float buildS) { return buildS > 0 ? 2 * ARM_PI / buildS : WCYC_SPEED; }                      // DESIGN: a full turn
 } // namespace Work
 
 // what the saved game keeps of one unit's work block: its pieces (-1: none), its descriptor parts and the track
