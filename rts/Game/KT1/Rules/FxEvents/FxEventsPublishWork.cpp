@@ -47,6 +47,8 @@ bool PiecePos(const CUnit& u, int32_t piece, CoreFx::Vec3& out) {
 // what the builder is told to do, as gfx_build_fx.lua Collect asks: the unit it builds, and only without one its command
 CoreFx::BuilderOrder OrderOf(const CUnit& u, int32_t idLimit) {
 	CoreFx::BuilderOrder order;
+	// a paused unit (front CMD_WAIT on its own queue), as the cue rule BeamOn
+	order.paused = u.commandAI != nullptr && !u.commandAI->commandQue.empty() && u.commandAI->commandQue.front().GetID() == CMD_WAIT;
 	const CUnit* building = nullptr;
 	if (const CBuilder* builder = dynamic_cast<const CBuilder*>(&u)) building = builder->curBuild;
 	if (building == nullptr) {
