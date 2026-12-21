@@ -567,7 +567,6 @@ private:
 		defs.pulse = {};                       // PARITY:G0-CMD 13-094: the stun pulse takes mobile land units, never giants or commanders
 		defs.pulse.allow = {ClassId("roamer")};
 		defs.pulse.deny = {ClassId("megaunit"), ClassId("chief")};
-		defs.pulseConfig = {};
 	}
 
 	TimedContext Cx() const { return {defs, params}; }

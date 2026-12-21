@@ -13,13 +13,35 @@ namespace KT1::Core::TimedRules {
 
 struct StunPulseConfig {
 	int slices = 10;               // PARITY:G0-CMD StunPulse: 10 slices
-	float sliceRadius = 3.5f;      // PARITY:G0-CMD 3.5 elmos per slice (35 at the last)
+	float sliceRadius = 28;        // elmos per slice: PARITY:G0-CMD 35 map units at the last (PULSE_REACH_MU)
 	float baseSeconds = 3.5f;      // PARITY:G0-CMD stun of the first slice, scaled down by slice
 	float extraSeconds = 0.1f;     // PARITY:G0-CMD added to every slice's stun
-	int32_t sliceFrames = 5;       // PLACEHOLDER: the original steps a slice every 4.5 ticks; we round up (OUTBOX)
-	int32_t protectFrames = 50;    // PARITY:G0-CMD a stunned unit is spared for 5 s
-	int32_t reloadFrames = 50;     // PARITY:G0-CMD the pulse reloads in 5 s
+	int32_t sliceSteps = 3;        // sim steps between slices (PULSE_SLICE_TICKS)
+	int32_t protectSteps = 50;     // sim steps from the firing for which a unit it stunned is spared (PULSE_RELOAD_TICKS)
+	int32_t reloadSteps = 50;      // sim steps from one firing to the next (PULSE_RELOAD_TICKS)
 };
+
+// The original's own units: ticks of a tenth of a second, and map units. Its slice wait is 4.5, which the yield cuts to 4
+// and which resumes 3 ticks later (DS-000191).
+inline constexpr int32_t PULSE_TICK_RATE = 10;       // PARITY:G0-CMD ticks a second
+inline constexpr int32_t PULSE_SLICE_TICKS = 3;      // PARITY:G0-CMD
+inline constexpr int32_t PULSE_RELOAD_TICKS = 50;    // PARITY:G0-CMD 5 s, the protection too
+inline constexpr float PULSE_REACH_MU = 35;          // PARITY:G0-CMD
+
+// the pulse in this game's sim steps and elmos
+inline StunPulseConfig MakeStunPulse(int32_t stepsPerSecond, float elmosPerMu)
+{
+	const auto steps = [stepsPerSecond](int32_t ticks) {
+		const int32_t n = (ticks * stepsPerSecond + PULSE_TICK_RATE / 2) / PULSE_TICK_RATE;
+		return n > 1 ? n : 1;
+	};
+	StunPulseConfig c;
+	c.sliceRadius = PULSE_REACH_MU * elmosPerMu / static_cast<float>(c.slices);
+	c.sliceSteps = steps(PULSE_SLICE_TICKS);
+	c.protectSteps = steps(PULSE_RELOAD_TICKS);
+	c.reloadSteps = steps(PULSE_RELOAD_TICKS);
+	return c;
+}
 
 // the radius slice `i` (1..slices) covers, from the centre
 inline float SliceRadius(const StunPulseConfig& c, int i) { return c.sliceRadius * static_cast<float>(i); }
@@ -33,7 +55,7 @@ inline float SliceSeconds(const StunPulseConfig& c, int i)
 }
 
 // the frame slice `i` runs on, slice 1 on the firing frame
-inline int32_t SliceFrame(const StunPulseConfig& c, int32_t fired, int i) { return fired + c.sliceFrames * (i - 1); }
+inline int32_t SliceFrame(const StunPulseConfig& c, int32_t fired, int i) { return fired + c.sliceSteps * (i - 1); }
 
 // whether slice `i` stuns a unit `dist2` (squared) away that is protected until `protectedUntil`
 inline bool SliceHits(const StunPulseConfig& c, int i, float dist2, int32_t now, int32_t protectedUntil)

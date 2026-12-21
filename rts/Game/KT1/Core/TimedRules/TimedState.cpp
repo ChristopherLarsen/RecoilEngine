@@ -124,6 +124,7 @@ TimedParams MakeTimedParams(const TimedRulesConfig& c, int32_t stepsPerSecond) {
 	p.crushContactPad = c.crush_contact_pad;
 	p.crushQueryPad = c.crush_query_pad;
 	p.crushMoveThreshold = c.crush_move_threshold;
+	p.pulse = MakeStunPulse(p.stepsPerSecond, c.elmos_per_mu);
 	return p;
 }
 
@@ -278,7 +279,7 @@ bool PulseTarget(const TimedContext& cx, int32_t team, int32_t u, TimedWorld& wo
 
 // one slice: every eligible unprotected enemy within its radius of the unit's centre, stunned and then protected
 void PulseSlice(TimedState& state, const TimedContext& cx, const ActivePulse& p, int32_t step, TimedWorld& world) {
-	const StunPulseConfig& c = cx.defs.pulseConfig;
+	const StunPulseConfig& c = cx.params.pulse;
 	float pos[3];
 	if (!world.MidPosition(p.unit, pos)) return;
 	std::vector<int32_t> list;
@@ -295,13 +296,13 @@ void PulseSlice(TimedState& state, const TimedContext& cx, const ActivePulse& p,
 		if (!world.MidPosition(u, m) || !SliceHits(c, p.slice, Dist2(m, pos), step, guard)) continue;
 		if (!PulseTarget(cx, p.team, u, world)) continue;
 		Stun(state, cx, u, e, NONE, step, world);
-		if (us != DenseIndex::NONE) state.pulseProtected[us] = step + c.protectFrames;
+		if (us != DenseIndex::NONE) state.pulseProtected[us] = p.fireStep + c.protectSteps;   // counted from the firing
 	}
 }
 }
 
 void RunPulses(TimedState& state, const TimedContext& cx, int32_t step, TimedWorld& world) {
-	const StunPulseConfig& c = cx.defs.pulseConfig;
+	const StunPulseConfig& c = cx.params.pulse;
 	std::vector<int32_t> list;
 	for (int32_t unit : state.pulsers.Ids()) {   // ascending id
 		const DenseIndex::Slot ps = state.units.index.SlotOf(unit);
@@ -319,7 +320,7 @@ void RunPulses(TimedState& state, const TimedContext& cx, int32_t step, TimedWor
 			if (world.MidPosition(u, m) && Dist2(m, pos) <= r2 && PulseTarget(cx, team, u, world)) { any = true; break; }
 		}
 		if (!any) continue;
-		state.pulseReady[ps] = step + c.reloadFrames;
+		state.pulseReady[ps] = step + c.reloadSteps;
 		state.pulses.push_back({unit, team, step, 1});
 	}
 	for (size_t i = 0; i < state.pulses.size(); ) {

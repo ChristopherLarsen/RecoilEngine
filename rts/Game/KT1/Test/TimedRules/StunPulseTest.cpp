@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 TimedRules core cases, port 13-094: the stun pulse that grows in slices. Fixture positions are invented (DESIGN);
-// the slice values are the config defaults (PARITY:G0-CMD, slice timing PLACEHOLDER).
+// the slice values are the original's (PARITY:G0-CMD), at 10 steps a second where a step is one of its ticks.
 
 #include "../KT1Test.h"
 
@@ -86,7 +86,7 @@ struct FakeWorld : TimedWorld {
 };
 
 struct Fixture {
-	Fixture() : defs(Defs()), params(MakeTimedParams(config, 10)), cx{defs, params} {
+	explicit Fixture(int32_t rate = 10) : defs(Defs()), params(MakeTimedParams(config, rate)), cx{defs, params} {
 		state.Init(64, config);
 		world.state = &state;
 	}
@@ -105,20 +105,20 @@ FakeUnit At(float x, int32_t team) { FakeUnit u; u.pos[0] = x; u.team = team; re
 
 } // namespace
 
-KT1_CASE("TMR-PULSE-1", "slice radii grow 3.5 elmos a slice to a reach of 35; nearer slices stun longer (3.6 s first, 0.45 s last)") {
-	const StunPulseConfig c;
-	KT1_CHECK(std::fabs(SliceRadius(c, 1) - 3.5f) < 1e-5f);
-	KT1_CHECK(std::fabs(PulseReach(c) - 35.0f) < 1e-4f);
+KT1_CASE("TMR-PULSE-1", "slice radii grow 3.5 map units (28 elmos) a slice to a reach of 35 (280); nearer slices stun longer (3.6 s first, 0.45 s last)") {
+	const StunPulseConfig c = MakeStunPulse(10, 8);
+	KT1_CHECK(std::fabs(SliceRadius(c, 1) - 28.0f) < 1e-4f);
+	KT1_CHECK(std::fabs(PulseReach(c) - 280.0f) < 1e-3f);
 	KT1_CHECK(std::fabs(SliceSeconds(c, 1) - 3.6f) < 1e-5f);
 	KT1_CHECK(std::fabs(SliceSeconds(c, 10) - 0.45f) < 1e-5f);
 	KT1_CHECK_EQ(SliceFrame(c, 100, 1), 100);
-	KT1_CHECK_EQ(SliceFrame(c, 100, 3), 110);
+	KT1_CHECK_EQ(SliceFrame(c, 100, 3), 106);
 }
 
 KT1_CASE("TMR-PULSE-2", "a slice hits inside its radius only, and not a protected unit") {
-	const StunPulseConfig c;
-	KT1_CHECK(SliceHits(c, 2, 49.0f, 0, 0));
-	KT1_CHECK(!SliceHits(c, 1, 49.0f, 0, 0));
+	const StunPulseConfig c = MakeStunPulse(10, 8);
+	KT1_CHECK(SliceHits(c, 2, 56.0f * 56.0f, 0, 0));
+	KT1_CHECK(!SliceHits(c, 1, 56.0f * 56.0f, 0, 0));
 	KT1_CHECK(!SliceHits(c, 2, 1.0f, 10, 11));
 	KT1_CHECK(SliceHits(c, 2, 1.0f, 11, 11));
 	KT1_CHECK(!SliceHits(c, 11, 1.0f, 0, 0));
@@ -127,10 +127,10 @@ KT1_CASE("TMR-PULSE-2", "a slice hits inside its radius only, and not a protecte
 KT1_CASE("TMR-PULSE-3", "a pulser fires only with an enemy in reach; each enemy is stunned once per pulse; allies and air are spared; it reloads in 50 steps") {
 	Fixture f;
 	f.Add(1, At(0, 0));
-	f.Add(2, At(5, 2));      // enemy, slice 2
-	f.Add(3, At(30, 2));     // enemy, slice 9
-	f.Add(4, At(3, 1));      // ally
-	FakeUnit air = At(2, 2); air.air = true; f.Add(5, air);
+	f.Add(2, At(40, 2));     // enemy, slice 2
+	f.Add(3, At(240, 2));    // enemy, slice 9
+	f.Add(4, At(24, 1));     // ally
+	FakeUnit air = At(16, 2); air.air = true; f.Add(5, air);
 	SetPulse(f.state, 1, true);
 	for (int32_t s = 0; s < 50; ++s) f.Run(s);
 	KT1_CHECK(f.world.paralyze.count(2) == 1);
@@ -138,13 +138,13 @@ KT1_CASE("TMR-PULSE-3", "a pulser fires only with an enemy in reach; each enemy 
 	KT1_CHECK(f.world.paralyze.count(4) == 0);
 	KT1_CHECK(f.world.paralyze.count(5) == 0);
 	f.world.paralyze.clear();
-	f.world.units[2].pos[0] = 100; f.world.units[3].pos[0] = 100;
+	f.world.units[2].pos[0] = 800; f.world.units[3].pos[0] = 800;
 	for (int32_t s = 50; s < 120; ++s) f.Run(s);
 	KT1_CHECK(f.world.paralyze.empty());       // nobody in reach: no pulse
-	f.world.units[2].pos[0] = 5;
+	f.world.units[2].pos[0] = 40;
 	f.Run(120);
-	KT1_CHECK(f.world.paralyze.count(2) == 0);  // slice 1 covers 3.5 only
-	f.Run(125);
+	KT1_CHECK(f.world.paralyze.count(2) == 0);  // slice 1 covers 28 only
+	f.Run(123);
 	KT1_CHECK(f.world.paralyze.count(2) == 1);
 }
 
@@ -164,14 +164,14 @@ KT1_CASE("TMR-PULSE-DISABLED", "13-056, 13-094: a disabled unit starts no pulse 
 KT1_CASE("TMR-PULSE-4", "a pulse in flight survives a save round trip; switching it off stops firing") {
 	Fixture f;
 	f.Add(1, At(0, 0));
-	f.Add(3, At(30, 2));
+	f.Add(3, At(240, 2));
 	SetPulse(f.state, 1, true);
 	f.Run(0);
 	Writer w;
 	Save(f.state, w);
 	Fixture g;
 	g.Add(1, At(0, 0));
-	g.Add(3, At(30, 2));
+	g.Add(3, At(240, 2));
 	const std::string bytes = w.Bytes();
 	Reader r(bytes);
 	KT1_CHECK(Load(g.state, g.cx, r));
@@ -181,4 +181,43 @@ KT1_CASE("TMR-PULSE-4", "a pulse in flight survives a save round trip; switching
 	g.world.paralyze.clear();
 	for (int32_t s = 50; s < 150; ++s) g.Run(s);
 	KT1_CHECK(g.world.paralyze.empty());
+}
+
+KT1_CASE("TMR-PULSE-RATE", "DS-000191: at 30 steps a second the pulse keeps its seconds: slices 9 steps apart, reload and protection 150 steps") {
+	Fixture f(30);
+	KT1_CHECK_EQ(f.params.pulse.sliceSteps, 9);
+	KT1_CHECK_EQ(f.params.pulse.reloadSteps, 150);
+	f.Add(1, At(0, 0));
+	f.Add(2, At(270, 2));    // enemy, slice 10: 81 steps after the firing
+	SetPulse(f.state, 1, true);
+	std::vector<int32_t> stunnedAt;
+	for (int32_t s = 0; s < 300; ++s) {
+		f.world.paralyze.clear();
+		f.Run(s);
+		if (f.world.paralyze.count(2) != 0) stunnedAt.push_back(s);
+	}
+	KT1_CHECK_EQ(static_cast<int>(stunnedAt.size()), 2);
+	KT1_CHECK(stunnedAt.size() == 2 && stunnedAt[0] == 81 && stunnedAt[1] == 231);
+}
+
+KT1_CASE("TMR-PULSE-PROTECT", "DS-000191: protection counts from the firing, and holds against a second pulser") {
+	Fixture f(30);
+	f.Add(1, At(0, 0));
+	f.Add(2, At(40, 2));     // enemy, slice 2 of either pulser: 9 steps after the firing
+	f.Add(6, At(80, 0));
+	SetPulse(f.state, 1, true);
+	f.Run(0);
+	f.Run(9);
+	KT1_CHECK(f.world.paralyze.count(2) == 1);
+	f.world.paralyze.clear();
+	SetPulse(f.state, 1, false);
+	SetPulse(f.state, 6, true);
+	for (int32_t s = 60; s < 150; ++s) f.Run(s);   // every slice of the second pulse: fired at 60, the last at 141
+	KT1_CHECK(f.world.paralyze.empty());
+	SetPulse(f.state, 6, false);
+	f.state.pulses.push_back({6, 0, 141, 1});       // slice 2 of this one falls on step 150
+	f.Run(149);
+	KT1_CHECK(f.world.paralyze.empty());
+	f.Run(150);
+	KT1_CHECK(f.world.paralyze.count(2) == 1);
 }

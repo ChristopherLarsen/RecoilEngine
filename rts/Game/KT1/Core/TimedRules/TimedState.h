@@ -72,7 +72,6 @@ struct TimedDefs {
 	std::vector<ChargeSpec> charges;        // by weapon def id
 	std::vector<UnitTimed> units;           // by unit def id
 	StunEntry pulse;                        // port 13-094: the stun pulse's classes (allow, deny); its seconds come by slice
-	StunPulseConfig pulseConfig;
 };
 
 // the config in sim units
@@ -85,6 +84,7 @@ struct TimedParams {
 	float stunHitSearch = 0, stunAreaPad = 0, stunHitPad = 0, stunAreaEpsilon = 0;
 	float chargeReadyEpsilon = 0, chargeMinRequest = 0;
 	float crushContactPad = 0, crushQueryPad = 0, crushMoveThreshold = 0;
+	StunPulseConfig pulse;                  // in this rate's steps and in elmos (MakeStunPulse)
 };
 
 TimedParams MakeTimedParams(const TimedRulesConfig& config, int32_t stepsPerSecond);
