@@ -40,6 +40,7 @@ struct Entry { Shield* s = nullptr; float t = 2; float p[3] = {0, 0, 0}; };   //
 // lowest unit id). A bubble the shot was already inside never stops it
 Entry FirstMet(ShieldState& state, const Flight& f, const ShotDef& w, const float (&at)[3], ShieldWorld& world) {
 	Entry e;
+	if (w.beam) return e;   // BeamStop's
 	for (Shield& s : state.shields) {
 		const ShieldDef& d = state.defs[s.def];
 		if (!Stopper(d) || !s.up || f.Inside(s.unit)) continue;
@@ -51,6 +52,25 @@ Entry FirstMet(ShieldState& state, const Flight& f, const ShotDef& w, const floa
 	if (e.s != nullptr)
 		for (int i = 0; i < 3; ++i) e.p[i] = f.p[i] + (at[i] - f.p[i]) * e.t;
 	return e;
+}
+
+// DS-000094 (CMB-010 R5, R8): a bubble stops an area shot and the blast happens at its surface. The point is set just outside
+// the sphere: a blast from outside is taken by the bubble and shelters what stands under it (R4)
+constexpr float SURFACE_GAP = 0.1f;   // DESIGN: elmos; more than the rounding error of a map position
+void ToSurface(const ShieldState& state, const Shield& s, ShieldWorld& world, float (&p)[3]) {
+	float c[3];
+	if (!Centre(state, s, world, c)) return;
+	const float dist = Dist3(p, c);
+	if (!(dist > 0)) return;
+	const float k = (state.defs[s.def].radius + SURFACE_GAP) / dist;
+	for (int i = 0; i < 3; ++i) p[i] = c[i] + (p[i] - c[i]) * k;
+}
+// the same for a shot that bursts at p in the step it enters the bubble (or in its first step): Crossing did not see it yet
+void BurstPoint(ShieldState& state, const Flight& f, const ShotDef& w, ShieldWorld& world, float (&p)[3]) {
+	const Entry e = FirstMet(state, f, w, p, world);
+	if (e.s == nullptr || state.defs[e.s->def].kind != Kind::Bubble) return;
+	std::copy(e.p, e.p + 3, p);   // DESIGN: x, y, z
+	ToSurface(state, *e.s, world, p);
 }
 
 } // namespace
@@ -77,9 +97,10 @@ void ShieldBook::Created(const ShieldState& state, int32_t pro, int32_t owner, i
 
 // NewBlast, then BlastAbsorb, as each of its callers
 Blast& ShieldBook::NewBlast(ShieldState& state, const BlastKey& key, const float (&p)[3], float r, float amount, const std::string& dtype,
-		int32_t ally, int32_t attacker, int32_t step, ShieldWorld& world) {
+		int32_t ally, int32_t attacker, int32_t step, ShieldWorld& world, int32_t weapon) {
 	Blast& b = blasts[key];
 	b = Blast{};
+	b.weapon = weapon;
 	b.x = p[0]; b.y = p[1]; b.z = p[2];
 	b.r = r;
 	b.amount = amount;
@@ -101,7 +122,8 @@ Blast* ShieldBook::ProjectileBlast(ShieldState& state, int32_t pro, int32_t step
 	if (w == nullptr || !w->area) return nullptr;
 	float p[3];
 	if (!shotWorld.ShotPosition(pro, p)) std::copy(fl->second.p, fl->second.p + 3, p);   // DESIGN: x, y, z
-	return &NewBlast(state, key, p, w->radius, w->Blast(), w->dtype, fl->second.ally, fl->second.attacker, step, world);
+	BurstPoint(state, fl->second, *w, world, p);
+	return &NewBlast(state, key, p, w->radius, w->Blast(), w->dtype, fl->second.ally, fl->second.attacker, step, world, fl->second.weapon);
 }
 
 void ShieldBook::Destroyed(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld) {
@@ -123,7 +145,9 @@ void ShieldBook::Exploded(ShieldState& state, int32_t weapon, const float (&p)[3
 		const bool has = fl != flying.end();
 		const int32_t ally = (has && fl->second.ally != NONE) ? fl->second.ally : ownerAlly;   // Lua: p and p.ally or the owner's
 		const BlastKey key = pro >= 0 ? shotKey : BlastKey{BlastKey::Exploded, weapon, owner, step};
-		b = &NewBlast(state, key, p, w->radius, w->Blast(), w->dtype, ally, has ? fl->second.attacker : owner, step, world);
+		float at[3] = {p[0], p[1], p[2]};
+		if (has) BurstPoint(state, fl->second, *w, world, at);
+		b = &NewBlast(state, key, at, w->radius, w->Blast(), w->dtype, ally, has ? fl->second.attacker : owner, step, world, weapon);
 	}
 	byShooter[{weapon, owner}] = *b;
 }
@@ -143,6 +167,8 @@ void ShieldBook::Expire(int32_t step) {
 
 // projectiles crossing into bubbles (one sphere each, 3D): ascending projectile, then ascending unit
 void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, ShotWorld& shotWorld) {
+	struct Stopped { int32_t pro; bool burst; float p[3]; };
+	std::vector<Stopped> stopped;
 	std::vector<size_t> stoppers;
 	for (size_t k = 0; k < state.shields.size(); ++k)
 		if (Stopper(state.defs[state.shields[k].def])) stoppers.push_back(k);
@@ -162,13 +188,29 @@ void ShieldBook::Crossing(ShieldState& state, int32_t step, ShieldWorld& world, 
 			if (Centre(state, s, world, c) && Dist3(at, c) < state.defs[s.def].radius) p.inside[s.unit] = true;
 		}
 		if (hit.s != nullptr) {
-			const float amount = (w->area ? w->Blast() : w->damage) + w->shieldDamage;
-			Absorb(state, *hit.s, amount, w->dtype, step, true, p.attacker, world, hit.p, p.weapon);   // R2, R3 (CMB-012 R2); 13-025
-			if (state.defs[hit.s->def].kind == Kind::Bubble) Spill(state, *hit.s, amount, w->dtype, step, p.attacker, world);   // R5
-			p.stopped = true;  // deletion may immediately dispatch Destroyed
-			shotWorld.DeleteShot(pro);
-			flying.erase(pro);
+			const bool bubble = state.defs[hit.s->def].kind == Kind::Bubble;
+			Stopped out{pro, bubble && w->area, {hit.p[0], hit.p[1], hit.p[2]}};
+			float direct = w->OnShield();
+			if (out.burst) {   // DS-000094: an area shot's blast, met by every bubble it reaches: no spill (R8)
+				ToSurface(state, *hit.s, world, out.p);
+				byShooter[{p.weapon, p.attacker}] = NewBlast(state, BlastKey{BlastKey::Projectile, pro, 0, 0}, out.p, w->radius,
+					w->Blast(), w->dtype, p.ally, p.attacker, step, world, p.weapon);
+				direct = w->shieldDamage;
+			} else if (w->area) {
+				direct = w->Blast() + w->shieldDamage;
+			}
+			if (direct > 0) {
+				Absorb(state, *hit.s, direct, w->dtype, step, true, p.attacker, world, hit.p, p.weapon);   // R2, R3 (CMB-012 R2); 13-025
+				if (bubble) Spill(state, *hit.s, direct, w->dtype, step, p.attacker, world);   // R5
+			}
+			stopped.push_back(out);
+			flying.erase(pro);   // deletion may immediately dispatch Destroyed
 		}
+	}
+	// after the walk: a burst may kill units, and their shields go with them
+	for (const Stopped& s : stopped) {
+		if (s.burst) shotWorld.BurstShot(s.pro, s.p);
+		shotWorld.DeleteShot(s.pro);
 	}
 }
 

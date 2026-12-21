@@ -332,7 +332,7 @@ void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world)
 		const float dist = Dist3(c, b.x, b.y, b.z);
 		if (!(dist < d.radius + b.r)) continue;
 		const float burst[3] = {b.x, b.y, b.z};
-		const AbsorbResult r = Absorb(state, s, b.amount, b.dtype, step, false, b.attacker, world, burst);
+		const AbsorbResult r = Absorb(state, s, b.amount, b.dtype, step, false, b.attacker, world, burst, b.weapon);
 		b.SetGot(s.unit, r.lost);
 		b.hasOutside = true;
 		auto at = std::lower_bound(b.outside.begin(), b.outside.end(), s.unit,

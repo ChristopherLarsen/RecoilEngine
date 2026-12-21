@@ -121,6 +121,7 @@ struct Blast {
 	std::vector<std::pair<int32_t, float>> got;       // bubble unit -> absorbed, ascending unit
 	std::vector<std::pair<int32_t, bool>> outside;    // bubble unit -> reached from outside, ascending unit
 	bool hasOutside = false;
+	int32_t weapon = NONE;         // the look of its hits only; not saved
 	bool Got(int32_t unit, float* value = nullptr) const;
 	void SetGot(int32_t unit, float value);
 };

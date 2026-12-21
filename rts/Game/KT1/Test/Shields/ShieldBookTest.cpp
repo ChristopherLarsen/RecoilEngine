@@ -35,6 +35,8 @@ public:
 	}
 	bool ShotPosition(int32_t p, float (&v)[3]) override { return Get(shots, p, v); }
 	void DeleteShot(int32_t p) override { deleted.push_back(p); }
+	std::map<int32_t, float> bursts;   // projectile -> the burst's x
+	void BurstShot(int32_t p, const float (&v)[3]) override { bursts[p] = v[0]; }
 };
 
 constexpr int32_t BUBBLE = 1, PERSONAL = 2, TRANSPORT = 3, PERSONAL_BUBBLE = 4;
@@ -224,6 +226,48 @@ KT1_CASE("SHD-KINDS", "CMB-012 R2: anti-artillery stops artillery shots only, ar
 	w.shots[10].x = w.shots[13].x = 90;
 	b2.Crossing(s2, 2, w, w);
 	KT1_CHECK((w.deleted == std::vector<int32_t>{10, 13}));
+}
+
+KT1_CASE("SHD-AREA-BURST", "DS-000094: an area shot stopped by a bubble bursts at its surface: the bubble takes the blast without spill, a unit under it is sheltered, one outside is hit") {
+	ShieldState s = Make();
+	s.defs[BUBBLE].spill = 0.5f;
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {90, 0, 0, 0};    // under the bubble, in the blast
+	w.units[8] = {110, 0, 0, 0};   // outside, in the blast
+	w.units[9] = {-150, 0, 0, 0};  // an overlapping bubble out of the blast's reach
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(9, BUBBLE);
+	w.shots[10] = {200, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHELL, w, w);
+	w.shots[10].x = 40;
+	b.Crossing(s, 1, w, w);
+	KT1_CHECK(w.deleted == std::vector<int32_t>{10} && w.bursts.count(10) == 1 && w.bursts[10] >= 100 && w.bursts[10] < 101);
+	KT1_CHECK(s.Find(5)->health == 900 && s.Find(9)->health == 1000);
+	bool stopped = false;
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, 10, 7}, 100, 1, stopped, w, w), 0.0f);
+	KT1_CHECK_EQ(b.PreDamaged(s, {8, NONE, SHELL, 10, 7}, 100, 1, stopped, w, w), 100.0f);
+}
+
+KT1_CASE("SHD-AREA-SAME-STEP", "DS-000094: an area shot that lands under a bubble in the step it enters counts as a blast at the surface; one fired from inside does not") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	Field w;
+	w.units[5] = {0, 0, 0, 0};
+	w.units[6] = {40, 0, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	w.shots[10] = {200, 0, 0, 0};
+	w.shots[11] = {80, 0, 0, 0};
+	b.Created(s, 10, 7, 1, SHELL, w, w);
+	b.Created(s, 11, 7, 1, SHELL, w, w);
+	const float p[3] = {40, 0, 0};
+	bool stopped = false;
+	b.Exploded(s, SHELL, p, 7, 1, 10, 1, w);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, 10, 7}, 100, 1, stopped, w, w), 0.0f);
+	KT1_CHECK(s.Find(5)->health == 900);
+	b.Exploded(s, SHELL, p, 7, 1, 11, 1, w);
+	KT1_CHECK_EQ(b.PreDamaged(s, {6, NONE, SHELL, 11, 7}, 100, 1, stopped, w, w), 100.0f);
 }
 
 KT1_CASE("SHD-BOOK-BLAST", "CMB-010 v6 R8: the blast is absorbed once at the explosion and shelters the unit; kept 30 steps") {
