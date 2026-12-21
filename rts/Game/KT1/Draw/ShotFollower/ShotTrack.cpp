@@ -233,13 +233,22 @@ void Ribbon(Ctx& c, Slot slot, const ShotRecipe& r, bool draw, const Plan::Heavy
 	t.ribbonStep[slot] = c.in.step;
 }
 
-// a shallow torpedo's surface wake (High and up)
-void Wake(Ctx& c, Slot slot, const ShotRecipe& r) {
+// DESIGN: "torpedo_wake" opts into a submerged track. Other wake pools
+// retain the original High-only projection onto the water surface.
+constexpr std::string_view TORPEDO_WAKE = "torpedo_wake";
+
+void Wake(Ctx& c, Slot slot, const ShotRecipe& r, std::span<const Core::Fx::WeaponFx* const> weapons) {
 	const WakePart& w = r.wake;
 	if (!w.on) return;
 	ShotTracks& t = c.s.tracks;
-	const Vec3 pos = t.pos[slot];
-	const bool in = c.caps != nullptr && c.caps->scale >= 2     // DESIGN (shots.lua S.Wake): the top effect row
+	const bool submerged = w.look == TORPEDO_WAKE;
+	// Some of the fallback effect classes also serve guns. Check the
+	// actual weapon, including when a shot uses a recipe override.
+	const int32_t def = t.weaponDef[slot];
+	const bool torpedo = def >= 0 && static_cast<size_t>(def) < weapons.size() && weapons[def] != nullptr
+		&& weapons[def]->type == Core::Fx::WeaponType::TorpedoLauncher;
+	const Vec3 pos = submerged ? t.drawFrom[slot] : t.pos[slot];
+	const bool in = (!submerged || torpedo) && c.caps != nullptr && c.caps->scale >= (submerged ? 1 : 2)
 		&& c.mode.puffs && t.band[slot] <= Plan::BAND_MID && pos.y < 0.0f && pos.y > -w.max_depth;
 	if (!in) {
 		t.wakeTime[slot] = -1.0f;
@@ -255,14 +264,32 @@ void Wake(Ctx& c, Slot slot, const ShotRecipe& r) {
 	const float age = c.in.simNow - t.wakeTime[slot];
 	if (pool == nullptr || age < Core::Rate::Seconds(Core::Rate::Every(track.wake_every_s)) - Core::Rate::StepSeconds() / 2)     // DESIGN: half a step of float slack
 		return;
-	const Vec3 from = t.wake[slot];
-	const float length = std::hypot(pos.x - from.x, pos.z - from.z);
-	KT1::FxDraw::AddSegment(pool->core, {{from.x, track.wake_y, from.z}, t.wakeTime[slot]},
-		{{pos.x, track.wake_y, pos.z}, c.in.simNow}, {w.w0, w.w1, w.life, ColourOf(w.rgba)}, t.wakeU[slot]);
+	Vec3 from = t.wake[slot], to = pos;
+	if (!submerged) from.y = to.y = track.wake_y;
+	const float length = submerged ? Length(Sub(to, from)) : std::hypot(to.x - from.x, to.z - from.z);
+	KT1::FxDraw::AddSegment(pool->core, {from, t.wakeTime[slot]}, {to, c.in.simNow},
+		{w.w0, w.w1, w.life, ColourOf(w.rgba)}, t.wakeU[slot]);
 	++c.s.stats.wake;
 	t.wake[slot] = pos;
 	t.wakeTime[slot] = c.in.simNow;
 	t.wakeU[slot] += length;
+}
+
+// Complete the gap between the last committed wake point and this draw's
+// hull pose. Like the other ribbon heads this has no effect on step state.
+void WakeHead(FollowerState& s, Slot slot, const WakePart& w, float fraction, float now) {
+	const ShotTracks& t = s.tracks;
+	if (t.wakeTime[slot] < 0.0f || w.look != TORPEDO_WAKE) return;
+	NamedRibbons* pool = RibbonsOf(s, w.look);
+	if (pool == nullptr || pool->head.slots.empty()) return;
+	const Vec3 a = t.drawFrom[slot], delta = Sub(t.drawTo[slot], a);
+	// Clip a rising round at the crossing even between simulation samples.
+	if (delta.y > 0.0f) fraction = std::min(fraction, -a.y / delta.y);
+	const Vec3 end = Add(a, Mul(delta, fraction));
+	if (Length(Sub(end, t.wake[slot])) <= HEAD_MIN_LENGTH) return;
+	pool->continuations[pool->head.next] = 0;
+	KT1::FxDraw::AddSegment(pool->head, {t.wake[slot], t.wakeTime[slot]}, {end, now},
+		{w.w0, w.w1, w.life, ColourOf(w.rgba)}, t.wakeU[slot]);
 }
 
 KT1::FxDraw::BodyLook BodyLookOf(std::string_view name) {
@@ -449,8 +476,11 @@ void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> sh
 	s.stats.shots += static_cast<uint32_t>(n);
 	const bool writeBodies = Plan::DueAt(in.step, 0, Core::Rate::Every(in.config.track.body_write_s));
 	if (c.caps == nullptr) {     // effects off: nothing new starts; bodies still draw
-		for (const Plan::PlanShot& p : s.plan)
-			Parts::Set(s.tracks.flags[s.tracks.shots.SlotOf(p.id)], TrackFlag::Ribbon, false);
+		for (const Plan::PlanShot& p : s.plan) {
+			const Parts::Slot slot = s.tracks.shots.SlotOf(p.id);
+			Parts::Set(s.tracks.flags[slot], TrackFlag::Ribbon, false);
+			s.tracks.wakeTime[slot] = -1.0f;
+		}
 		Parts::Present(c, writeBodies);
 		return;
 	}
@@ -463,7 +493,7 @@ void FollowStep(FollowerState& s, const FollowIn& in, std::span<const ShotIn> sh
 		const ShotRecipe& r = in.config.recipes[s.tracks.recipe[slot]];
 		Parts::Ribbon(c, slot, r, p.draw, heavy);
 		Parts::EnterWater(c, slot, r);
-		Parts::Wake(c, slot, r);
+		Parts::Wake(c, slot, r, weapons);
 		if (r.family && c.mode.puffs && s.tracks.band[slot] <= Plan::BAND_MID
 			&& !Parts::Has(s.tracks.flags[slot], TrackFlag::Collapsed))
 			Parts::FamilyStep(c, slot, r);
@@ -482,7 +512,10 @@ void RebuildRibbonHeads(FollowerState& s, const FollowerConfig& config, float st
 	const bool extras = !Plan::HeavyFor(config.plan, static_cast<int32_t>(s.plan.size())).noExtras;
 	for (const Plan::PlanShot& p : s.plan) {
 		const Parts::Slot slot = t.shots.SlotOf(p.id);
-		if (slot == Core::DenseIndex::NONE || !Parts::Has(t.flags[slot], TrackFlag::Ribbon)
+		if (slot == Core::DenseIndex::NONE) continue;
+		if (t.wakeTime[slot] >= 0.0f)
+			Parts::WakeHead(s, slot, config.recipes[t.recipe[slot]].wake, stepFraction, now);
+		if (!Parts::Has(t.flags[slot], TrackFlag::Ribbon)
 			|| Parts::Has(t.flags[slot], TrackFlag::CoreOut))
 			continue;
 		const Vec3 from = t.drawFrom[slot];
