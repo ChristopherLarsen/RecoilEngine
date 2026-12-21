@@ -51,12 +51,22 @@ bool LargestWanted(const std::vector<Wanted>& list, float& best) {
 	return any;
 }
 
-Hit HitOf(const Shot& v, float energy, float split, float wanted) {
+bool ExperimentalCounts(float hp, float best, bool any, float gap, float size, float radius) {
+	return (!any || hp > best) && gap < size + radius;
+}
+
+bool ShieldCounts(float bubbleMax, float best) {
+	return bubbleMax > 0 && bubbleMax > best;
+}
+
+Hit HitOf(const Shot& v, float energy, float split, float wanted, bool ground) {
 	const float affordable = energy * v.fraction / split / v.perDamage;
 	Hit out;
 	out.wanted = wanted;
 	out.damage = std::max(v.dmgMin, std::min(v.dmgMax, std::min(wanted, affordable)));
-	if (energy < v.minStored) out.damage = affordable;   // the requirement's exception
+	// the requirement's exception: below the minimum stored the shot does what the energy buys, but only when it
+	// struck an entity; a ground hit keeps the minimum (PARITY: the original's projectile impact sizes only a struck target)
+	if (energy < v.minStored && !ground) out.damage = affordable;
 	out.cost = out.damage * v.perDamage;
 	return out;
 }

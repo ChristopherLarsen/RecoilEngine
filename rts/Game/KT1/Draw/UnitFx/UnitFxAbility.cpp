@@ -88,10 +88,10 @@ std::vector<Teleporting>::iterator Charge(UnitFxState& s, int32_t unit) {
 	return std::find_if(s.teleports.begin(), s.teleports.end(), [unit](const Teleporting& t) { return t.unit == unit; });
 }
 
-void StartCharge(UnitFxState& s, const Frame& f, const Env& e, const Core::Fx::Teleport& m, bool seenDepart) {
+void StartCharge(UnitFxState& s, const Frame& f, const Env& e, const Core::Fx::Teleport& m, bool seenDepart, bool seenArrive) {
 	if (!seenDepart) return CountSkip(e, Skip::Los);
 	if (static_cast<int32_t>(s.teleports.size()) >= f.config.teleport.max_charging) return CountSkip(e, Skip::Cap);
-	s.teleports.push_back({m.unit, m.from, m.to, f.time.now, std::max(Shape::TELEPORT_MIN_S, m.value), TimeOfStep(f.time.step)});
+	s.teleports.push_back({m.unit, m.from, m.to, f.time.now, std::max(Shape::TELEPORT_MIN_S, m.value), TimeOfStep(f.time.step), seenArrive, 0.0f});
 	Count(e, &Counters::charges);
 }
 
@@ -127,7 +127,7 @@ void OnTeleport(UnitFxState& s, const Frame& f, const Env& e, const Core::Fx::Te
 	const bool own = f.fullView || allied;     // the owner's side sees both ends and the line
 	const bool depart = own || Core::Fx::Sees(m.seenFrom, e.allyTeam, f.fullView);
 	const bool arrive = own || Core::Fx::Sees(m.seenTo, e.allyTeam, f.fullView);
-	if (m.kind == TeleportKind::Start) return StartCharge(s, f, e, m, depart);
+	if (m.kind == TeleportKind::Start) return StartCharge(s, f, e, m, depart, arrive);
 	if (!depart && !arrive) return CountSkip(e, Skip::Los);
 	if (!AdmitOrSkip(e, Priority::State)) return;
 	const Rgb colour = Energy(f, faction);
@@ -152,6 +152,15 @@ void EmitTeleports(UnitFxState& s, const Frame& f, const Env& e) {
 			t.next = TimeOfStep(f.time.step + Core::Rate::Every(f.config.teleport.charge_every_s));
 			Reseed(s, Seed::Teleport, t.unit, f.time.step);
 			ChargePulse(s, f, e, u, (f.time.now - t.start) / t.seconds);
+		}
+		// PARITY (EffectUtilities PlayTeleportChargingEffects): the destination's charge effects start at 0.4 of the total time
+		// (teleport.lua sets teleDelay = 0.4 * time), the source's at once
+		if (t.seeTo && f.time.now >= t.start + Shape::TELEPORT_DEST_AT * t.seconds && f.time.step >= StepOfTime(t.nextTo)) {
+			t.nextTo = TimeOfStep(f.time.step + Core::Rate::Every(f.config.teleport.charge_every_s));
+			Reseed(s, Seed::Teleport, t.unit, f.time.step);
+			UnitNow d = u;
+			d.pos = t.to;
+			ChargePulse(s, f, e, d, (f.time.now - t.start) / t.seconds);
 		}
 		i++;
 	}

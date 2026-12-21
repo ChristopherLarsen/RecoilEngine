@@ -263,6 +263,8 @@ void Commander::BuildDefs() {
 		d.command = param("command_unit") == "1";
 		d.mobile = ud.canmove && ud.speed > 0;
 		d.structure = cls == "structure";
+		d.experimental = d.mobile && param("eco_tier") == "4" && !ud.IsAirUnit() && !ud.floatOnWater;   // PARITY: EXPERIMENTAL * LAND * MOBILE
+		d.size = static_cast<float>(std::min(ud.xsize, ud.zsize)) * 4.0f;   // DESIGN: xsize counts half squares of 8 elmos
 		d.deathScale = scale != deathScale.end() ? scale->second : 1.0f;
 		const std::string own = param("cmd_regen");
 		d.regen = own.empty() ? regen : std::strtof(own.c_str(), nullptr);

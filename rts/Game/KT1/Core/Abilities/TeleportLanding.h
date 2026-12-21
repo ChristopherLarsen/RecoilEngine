@@ -28,7 +28,8 @@ void PriceQueuedTeleport(Cmd& cmd, Iterator first, Iterator at, int move) {
 			|| previous.IsInternalOrder() || previous.GetNumParams() < LEG_DISTANCE) continue;
 		const float dx = cmd.GetParam(0) - previous.GetParam(0);
 		const float dz = cmd.GetParam(2) - previous.GetParam(2);
-		distance = std::sqrt(dx * dx + dz * dz);
+		const float dy = cmd.GetParam(1) - previous.GetParam(1);
+		distance = std::sqrt(dx * dx + dy * dy + dz * dz);   // PARITY: the original prices VDist3, height counts
 		break;
 	}
 	if (cmd.GetNumParams() > LEG_DISTANCE) cmd.SetParam(LEG_DISTANCE, distance);

@@ -50,6 +50,18 @@ KT1_CASE("COMMANDER-OUT", "the wanted damage leaves sheltered units out") {
 	KT1_CHECK(CO::LargestWanted({{900, 0, true}, {100, 50, false}, {120, 0, false}}, best));
 	KT1_CHECK(best == 150);
 }
+KT1_CASE("COMMANDER-EXPERIMENTAL", "an experimental near the shell sizes the shot only when bigger and close") {
+	KT1_CHECK(CO::ExperimentalCounts(9000, 4000, true, 5, 6, 3));
+	KT1_CHECK(!CO::ExperimentalCounts(3000, 4000, true, 5, 6, 3));   // not bigger
+	KT1_CHECK(!CO::ExperimentalCounts(9000, 4000, true, 9, 6, 3));   // not within size + radius
+	KT1_CHECK(CO::ExperimentalCounts(100, 0, false, 1, 6, 3));       // nothing counted before
+	KT1_CHECK(CO::EXPERIMENTAL_REACH > 4.8f && CO::EXPERIMENTAL_REACH < 4.9f);
+}
+KT1_CASE("COMMANDER-EXPERIMENTAL-SHIELD", "a raised experimental bubble sizes the shot at its max health only when bigger") {
+	KT1_CHECK(CO::ShieldCounts(30000, 20000));
+	KT1_CHECK(!CO::ShieldCounts(15000, 20000));   // not bigger
+	KT1_CHECK(!CO::ShieldCounts(0, 0));           // no bubble up
+}
 KT1_CASE("COMMANDER-CLAMPS", "a hit splits the energy and clamps") {
 	CO::Shot v;
 	v.dmgMin = 10; v.dmgMax = 100; v.fraction = 0.5f; v.perDamage = 2; v.minStored = 50;
@@ -58,6 +70,8 @@ KT1_CASE("COMMANDER-CLAMPS", "a hit splits the energy and clamps") {
 	KT1_CHECK(CO::HitOf(v, 400, 1, 1).damage == 10);
 	KT1_CHECK(CO::HitOf(v, 40, 1, 1000).damage == 10);     // below the threshold: what it can pay
 	KT1_CHECK(CO::HitOf(v, 20, 1, 1000).cost == 10);
+	KT1_CHECK(CO::HitOf(v, 40, 1, 1000, true).damage == v.dmgMin);   // a ground hit below the threshold keeps the minimum
+	KT1_CHECK(CO::HitOf(v, 40, 1, 1000, true).cost == v.dmgMin * v.perDamage);
 }
 KT1_CASE("COMMANDER-ONCE", "a shell is released once") {
 	CO::State s;

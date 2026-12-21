@@ -30,7 +30,7 @@ constexpr float AMBIENT_TOP = 0.9f, AMBIENT_BASE = 0.2f, AMBIENT_LIFT = 1.0f, AM
 constexpr int32_t AMBIENT_STAGGER = 7;                   // steps between two unit ids' pulses
 constexpr float CHARGE_LOW = 0.3f, CHARGE_GAIN = 0.7f;   // a teleport charge's strength by progress
 constexpr float CHARGE_LIFT = 4.0f, CHARGE_RISE = 8.0f, CHARGE_END = 0.5f, CHARGE_GLOW_LIFT = 14.0f,
-	CHARGE_GLOW_RISE = 10.0f, CHARGE_GLOW_ALPHA = 0.6f, CHARGE_GLOW_LIVES = 2.0f, TELEPORT_MIN_S = 0.2f, TELEPORT_AFTER_S = 1.0f;
+	CHARGE_GLOW_RISE = 10.0f, CHARGE_GLOW_ALPHA = 0.6f, CHARGE_GLOW_LIVES = 2.0f, TELEPORT_MIN_S = 0.2f, TELEPORT_AFTER_S = 1.0f, TELEPORT_DEST_AT = 0.4f;
 constexpr float DEPART_LIFT = 12.0f, DEPART_NEAR = 0.7f, DEPART_RANGE = 0.3f, DEPART_TILT_LOW = 0.3f, DEPART_TILT = 0.5f,
 	DEPART_END = 0.4f;
 constexpr float COLUMN_RISE = 40.0f, COLUMN_TAPER = 0.5f, COLUMN_END = 0.3f;

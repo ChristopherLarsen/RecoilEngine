@@ -93,7 +93,26 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 			list.push_back({u->health, shields ? ShieldsApi::PersonalHealth(id) : 0.0f, shields && ShieldsApi::Sheltered(id, at)});
 		}
 		float best = 0;
-		if (CO::LargestWanted(list, best)) wanted = best;
+		bool any = CO::LargestWanted(list, best);
+		// PARITY (OverchargeProjectile UnitsDetection): an enemy land experimental within 13.2 of the shell counts when its
+		// health is above the largest so far and it is closer than its smaller side plus the blast radius; the target
+		// itself counts when it is an experimental
+		const CUnit* aimU = s.target != CO::NONE ? Doors::Unit(s.target) : nullptr;
+		for (const int32_t id : Doors::InSphere(p[0], p[1], p[2], v.detect * CO::EXPERIMENTAL_REACH)) {
+			const CUnit* u = Doors::Unit(id);
+			const CO::Def* d = u != nullptr ? state.DefOf(u->unitDef->id) : nullptr;
+			if (d == nullptr || !d->experimental || teamHandler.AlliedTeams(u->team, team)) continue;
+			// PARITY: a raised experimental bubble (the heavy UEF one) counts at its max health when that is the larger
+			const float bubbleMax = shields ? ShieldsApi::BubbleMax(id) : 0.0f;
+			if (CO::ShieldCounts(bubbleMax, best)) { best = bubbleMax; any = true; continue; }
+			const float gap = math::sqrt(Sq(u->pos.x - p[0]) + Sq(u->pos.y - p[1]) + Sq(u->pos.z - p[2]));
+			if (CO::ExperimentalCounts(u->health, best, any, gap, d->size, v.radius)) best = u->health;
+		}
+		if (aimU != nullptr && !teamHandler.AlliedTeams(aimU->team, team)) {
+			const CO::Def* ad = state.DefOf(aimU->unitDef->id);
+			if (ad != nullptr && ad->experimental && (!any || aimU->health > best)) best = aimU->health;
+		}
+		if (any || best > 0) wanted = best;
 	}
 	// 13-092 (CMD-005 parity, original overcharge): a shot at a unit under its own raised bubble is sized to break that
 	// bubble (a structure's: the minimum); 13-097: a unit flagged spc_oc_shield_dies dies, no wreck, when the shot empties it
@@ -107,7 +126,7 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 			dies = d != nullptr && d->mobile && ShieldDies(*aimed->unitDef);
 		}
 	}
-	const CO::Hit hit = CO::HitOf(v, energy, static_cast<float>(split), wanted);
+	const CO::Hit hit = CO::HitOf(v, energy, static_cast<float>(split), wanted, ground);
 	if (teamHandler.IsValidTeam(team)) {
 		CTeam* t = teamHandler.Team(team);
 		t->res.energy = std::min(t->resStorage.energy, std::max(0.0f, energy - hit.cost));
@@ -115,7 +134,7 @@ void Commander::Impact(int32_t projectile, const float (&p)[3], int32_t attacker
 	const int32_t f = gs->GetLuaSimFrame();
 	// 13-092: the blast meets the bubbles first; what each unit takes is what its shelter lets through
 	const int32_t ally = teamHandler.IsValidTeam(team) ? teamHandler.AllyTeam(team) : Doors::NO_UNIT;
-	const int32_t blast = shields ? ShieldsApi::Blast(p, v.radius, hit.damage, ally, attacker, "overcharge") : 0;
+	const int32_t blast = shields ? ShieldsApi::Blast(p, v.radius, hit.damage, ally, attacker, "overcharge", v.vsStructure) : 0;
 	// R7: every enemy the blast sphere reaches, its radius counted; no friendly damage
 	for (const int32_t id : Doors::InSphere(p[0], p[1], p[2], v.radius + v.slack)) {
 		CUnit* u = Doors::Unit(id);

@@ -120,6 +120,7 @@ public:
 struct Blast {
 	float x = 0, y = 0, z = 0, r = 0;   // elmos
 	float amount = 0;
+	float vsStructure = -1;        // >= 0: what a structure's bubble takes instead (the original overcharge's structureDamage)
 	std::string dtype;
 	int32_t ally = NONE;           // NONE: no army (every bubble is "not enemy": Enemy needs an ally)
 	int32_t attacker = NONE;

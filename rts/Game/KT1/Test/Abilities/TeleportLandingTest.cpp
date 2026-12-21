@@ -30,7 +30,7 @@ KT1_CASE("13-061", "a queued teleport uses the last move or jump before it, igno
 	KT1_CHECK(jump.p.size() == 4 && jump.p[LEG_DISTANCE] == 5);
 	jump.p[LEG_DISTANCE] = 0;
 	PriceQueuedTeleport(jump, route.begin(), route.end(), move);
-	KT1_CHECK(jump.p[LEG_DISTANCE] == 10);
+	KT1_CHECK(std::fabs(jump.p[LEG_DISTANCE] - std::sqrt(125.0f)) < 1e-4f);   // 3D: height counts (6, 5, 8)
 	PriceQueuedTeleport(jump, route.begin(), route.begin(), move);
 	KT1_CHECK(jump.p[LEG_DISTANCE] < 0);
 }

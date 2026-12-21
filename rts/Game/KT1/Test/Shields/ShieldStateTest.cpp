@@ -190,6 +190,25 @@ KT1_CASE("SHD-BLAST-EVERY-ARMY", "DS-000012: a death or crash blast (every army)
 	KT1_CHECK_EQ(s.Find(5)->health, 1000.0f);
 }
 
+KT1_CASE("SHD-BLAST-OC", "original shield.lua: an overcharge blast does its structure damage to a structure bubble, its full damage to a mobile one") {
+	ShieldState s = Make();
+	World w;
+	w.units[5] = {0, 0, 0, 0, 0};
+	w.units[6] = {0, 0, 400, 0, 0};
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(6, BUBBLE);
+	s.defs[BUBBLE].structure = true;
+	Blast b;
+	b.x = 150; b.r = 80; b.amount = 900; b.vsStructure = 800; b.dtype = "overcharge"; b.ally = 1; b.attacker = 9;
+	BlastAbsorb(s, b, 40, w);
+	KT1_CHECK_EQ(s.Find(5)->health, 200.0f);
+	s.defs[BUBBLE].structure = false;
+	Blast m;
+	m.x = 150; m.z = 400; m.r = 80; m.amount = 900; m.vsStructure = 800; m.dtype = "overcharge"; m.ally = 1; m.attacker = 9;
+	BlastAbsorb(s, m, 40, w);
+	KT1_CHECK_EQ(s.Find(6)->health, 100.0f);
+}
+
 KT1_CASE("SHD-BLAST-PAIR", "CMB-010 v6 R8 measured case: one unit under exactly two allied bubbles, reached from outside: neither absorbs") {
 	ShieldState s = Make();
 	World w;

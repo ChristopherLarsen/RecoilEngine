@@ -648,9 +648,9 @@ public:
 		const SH::Shield* s = state.Find(unit);
 		return s != nullptr && s->up && state.defs[s->def].kind != SH::Kind::Bubble ? s->health : 0.0f;
 	}
-	int32_t NativeBlast(const float (&p)[3], float radius, float damage, int32_t ally, int32_t owner, const char* kind) {
+	int32_t NativeBlast(const float (&p)[3], float radius, float damage, int32_t ally, int32_t owner, const char* kind, float vsStructure) {
 		const int32_t seq = ++book.blastSeq;
-		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, kind, ally, owner, gs->frameNum, world);
+		book.NewBlast(state, {SH::BlastKey::Called, seq, 0, 0}, p, radius, damage, kind, ally, owner, gs->frameNum, world, vsStructure);
 		return seq;
 	}
 	bool NativeRoom(int32_t unit, float& room, float& max, float* perWork) const {
@@ -902,9 +902,9 @@ void TakeLook(int32_t unit, std::vector<LookEvent>& out) {
 	out.clear();
 	if (Active()) ShieldsRule::Live()->NativeTakeLook(unit, out);
 }
-int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind) {
+int32_t Blast(const float (&pos)[3], float radius, float damage, int32_t allyTeam, int32_t owner, const char* kind, float vsStructure) {
 	ShieldsRule* r = ShieldsRule::Live();
-	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner, kind) : 0;
+	return r != nullptr ? r->NativeBlast(pos, radius, damage, allyTeam, owner, kind, vsStructure) : 0;
 }
 void Nuclear(bool on) { if (Active()) ShieldsRule::Live()->NativeNuclear(on); }
 bool MissileStop(const float (&prev)[2], const float (&at)[2], int32_t allyTeam, int32_t owner, float damage) {

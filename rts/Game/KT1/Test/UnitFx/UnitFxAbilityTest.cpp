@@ -55,6 +55,19 @@ KT1_CASE("UFXA-JUMP-OWN", "the owner's side sees both ends and the line; the rin
 	KT1_CHECK(Near(end.posBirth[0], 900) && Near(end.posBirth[1], 25) && Near(end.color[3], 0.5f));
 }
 
+KT1_RATE_CASE("UFXA-CHARGE-DEST", "the destination's charge begins at 0.4 of the teleport time, the source's at once") {
+	Rig rig(testCase, testCase.StepsPerSecond());
+	rig.scene.units[7] = At(100, 5, 100);
+	const Env e = rig.Ask();
+	OnTeleport(rig.s, rig.At(0), e, Jump(Fx::TeleportKind::Start, 10.0f), Faction::Human, true);   // the owner sees both ends
+	KT1_CHECK_EQ(rig.s.teleports.size(), size_t(1));
+	KT1_CHECK(rig.s.teleports[0].seeTo);
+	EmitTeleports(rig.s, rig.At(KT1::Core::Rate::Steps(3.9f)), e);
+	const uint32_t early = rig.Added(Pool::Glow);
+	KT1_CHECK(early > 0u);                                    // the source pulsed
+	EmitTeleports(rig.s, rig.At(KT1::Core::Rate::Steps(4.05f)), e);
+	KT1_CHECK_EQ(rig.Added(Pool::Glow), early * 3u);          // the source pulsed again and the destination began
+}
 KT1_RATE_CASE("UFXA-CHARGE-PORTAL", "a portal charge pulses every 0.1 s with motes on a tightening ring, until the order ends") {
 	Rig rig(testCase, testCase.StepsPerSecond());
 	rig.scene.units[7] = At(100, 5, 100);

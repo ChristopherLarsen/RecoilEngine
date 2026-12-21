@@ -70,7 +70,7 @@ struct ShieldBook {
 	// gadget:ProjectileCreated; ally: the owner's, NONE without a valid owner
 	void Created(const ShieldState& state, int32_t pro, int32_t owner, int32_t ally, int32_t weapon, ShieldWorld& world, ShotWorld& shotWorld);
 	Blast& NewBlast(ShieldState& state, const BlastKey& key, const float (&p)[3], float r, float amount, const std::string& dtype,
-		int32_t ally, int32_t attacker, int32_t step, ShieldWorld& world);
+		int32_t ally, int32_t attacker, int32_t step, ShieldWorld& world, float vsStructure = -1);
 	Blast* ProjectileBlast(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld);
 	void Destroyed(ShieldState& state, int32_t pro, int32_t step, ShieldWorld& world, ShotWorld& shotWorld);
 	// gadget:Explosion; ownerAlly: the owner's ally team, NONE without a valid owner

@@ -17,9 +17,11 @@ constexpr int32_t NONE = -1;           // DESIGN: no unit, no frame, not seen ye
 
 struct Def {                           // a unit def
 	bool command = false, mobile = false, structure = false;
+	bool experimental = false;             // a land mobile tier 4 unit: the overcharge sizes its shot to it from afar (OverchargeProjectile)
+	float size = 0;                        // the smaller footprint side, elmos
 	float deathScale = 1, regen = 0;
 	int32_t ship = NONE;                   // the faction dropship's def (customParam drop_ship), else NONE: the pod
-	template<class A> void Walk(A& a) { a(command, mobile, structure, deathScale, regen, ship); }
+	template<class A> void Walk(A& a) { a(command, mobile, structure, experimental, size, deathScale, regen, ship); }
 };
 struct Arrival {                       // CMD-001, CMD-003, CMD-009, CMD-010, CMD-011; elmos, steps
 	float hidden = 0, arrival = 0, storesDelay = 0, podDrop = 0, podDef = NONE, boxX = 0, boxY = 0, boxZ = 0;
@@ -175,7 +177,12 @@ struct Hit {
 	float wanted = 0, damage = 0, cost = 0;
 };
 // R5, R6: the shot's damage and cost from the stored energy, shared between split shells
-Hit HitOf(const Shot& v, float energy, float split, float wanted);
+constexpr float EXPERIMENTAL_REACH = 13.2f / 2.7f;   // PARITY: the experimental search reaches 13.2 where the plain one reaches 2.7
+// an experimental at `gap` from the shell sizes the shot when its health beats the best so far and it is nearer than its smaller side plus the blast radius
+bool ExperimentalCounts(float hp, float best, bool any, float gap, float size, float radius);
+// PARITY (OverchargeProjectile UnitsDetection): a raised experimental bubble counts at its max health when above the largest so far
+bool ShieldCounts(float bubbleMax, float best);
+Hit HitOf(const Shot& v, float energy, float split, float wanted, bool ground = false);
 // 13-092: the damage wanted at a unit under its own raised bubble of `bubble` (none: 0) - enough to break it, a structure's
 // the minimum; with no bubble the wanted damage stands
 float BubbleWanted(const Shot& v, float bubble, bool structure, float wanted);
