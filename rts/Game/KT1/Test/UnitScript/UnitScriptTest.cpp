@@ -354,7 +354,7 @@ KT1_CASE("UNITSCRIPT-TOGETHER", "barrels that fire together: each projectile of 
 			const int f = start + 3 * shot, left = SIZE - 1 - shot;
 			KT1_CHECK_EQ(at(pair, f - 1, SIZE, shot == 0 ? 0 : left + 1, 1), 11 + shot % 2);
 			KT1_CHECK(CountShot(s, f));
-			KT1_CHECK(Flashes(true, pair.size(), s));
+			KT1_CHECK(Flashes(pair.size(), s));
 			KT1_CHECK_EQ(at(pair, f, SIZE, left, 1), 11 + shot % 2);
 			Kicked(BarrelOrder::Together, 2, s.shots, k);
 			KT1_CHECK(k == std::vector<int>({0, 1}));   // all barrels kick
@@ -370,16 +370,59 @@ KT1_CASE("UNITSCRIPT-TOGETHER", "barrels that fire together: each projectile of 
 		CountShot(s, f);
 		KT1_CHECK_EQ(at(three, f, 1, 0, 1), 11);
 	}
-	int counted = 0, flashes = 0, inTurn = 0;
+	int counted = 0, flashes = 0;
 	for (int projectile = 0; projectile < 4; ++projectile) {   // four projectiles in one frame: a flash a muzzle, one kick
 		counted += CountShot(s, 500);
-		flashes += Flashes(true, three.size(), s);
-		inTurn += Flashes(false, three.size(), s);
+		flashes += Flashes(three.size(), s);
 		KT1_CHECK_EQ(at(three, 500, 1, 0, 4), 11 + projectile % 3);
 	}
-	KT1_CHECK(counted == 1 && flashes == 3 && inTurn == 1);
+	KT1_CHECK(counted == 1 && flashes == 3);
 	KT1_CHECK_EQ(EmissionPiece(7, {}, SalvoSlot(s, 500, 1, 0, 4)), 7);   // no list: the one muzzle
-	KT1_CHECK(!Flashes(true, 0, s));                                     // and the one flash
+	KT1_CHECK(!Flashes(0, s));                                           // and the one flash
+}
+
+KT1_CASE("UNITSCRIPT-PELLET-BARRELS", "barrels in turn: projectiles leaving in one step each take their own barrel, and the next shot goes on after them") {
+	constexpr int PER_SHOT = 2;
+	const std::vector<int> four{11, 12, 13, 14}, three{11, 12, 13};
+	ShotState s;
+	std::vector<int> k;
+	for (int shot = 0; shot < 4; ++shot) {
+		const int f = 100 + 10 * shot, from = shot % 2 * PER_SHOT;
+		KT1_CHECK_EQ(EmissionPiece(7, four, ShotSlot(s, f - 1, PER_SHOT)), four[from]);   // it aims with the barrel that fires next
+		int flashes = 0;
+		for (int projectile = 0; projectile < PER_SHOT; ++projectile) {
+			KT1_CHECK(CountShot(s, f) == (projectile == 0));
+			flashes += Flashes(four.size(), s);
+			KT1_CHECK_EQ(EmissionPiece(7, four, ShotSlot(s, f, PER_SHOT)), four[from + projectile]);
+		}
+		KT1_CHECK_EQ(flashes, PER_SHOT);
+		Kicked(BarrelOrder::Alternate, 4, s.shots, k, PER_SHOT);
+		KT1_CHECK(k == std::vector<int>({from, from + 1}));   // the barrels that fired
+	}
+	s = {};
+	for (int projectile = 0; projectile < 4; ++projectile) {   // more projectiles than barrels: round again
+		CountShot(s, 200);
+		KT1_CHECK_EQ(EmissionPiece(7, three, ShotSlot(s, 200, 4)), three[projectile % 3]);
+	}
+	Kicked(BarrelOrder::Alternate, 3, s.shots, k, 4);
+	KT1_CHECK(k == std::vector<int>({0, 1, 2}));   // no barrel twice
+	KT1_CHECK_EQ(EmissionPiece(7, three, ShotSlot(s, 201, 4)), three[1]);
+}
+
+KT1_CASE("UNITSCRIPT-PELLET-NO-ORDER", "no barrel order: the projectiles of a step take the barrels from the first in every firing") {
+	const std::vector<int> pair{11, 12};
+	ShotState s;
+	std::vector<int> k;
+	for (int shot = 0; shot < 3; ++shot) {
+		for (int projectile = 0; projectile < 2; ++projectile) {
+			CountShot(s, 50 + shot);
+			KT1_CHECK_EQ(EmissionPiece(7, pair, SalvoSlot(s, 50 + shot, 1, 0, 2)), pair[projectile]);
+		}
+		Kicked(BarrelOrder::Single, 2, s.shots, k, 2);
+		KT1_CHECK(k == std::vector<int>({0, 1}));
+	}
+	Kicked(BarrelOrder::Single, 2, 3, k);
+	KT1_CHECK(k == std::vector<int>({0}));   // one projectile: the first barrel, as before
 }
 
 KT1_CASE("UNITSCRIPT-06", "the crawler belt advances by the way gone and wraps at one shoe pitch") {

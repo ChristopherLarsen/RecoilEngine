@@ -8,6 +8,7 @@
 #include "GameSetup.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Core/Damage/BlastArea.h"
+#include "Game/KT1/Core/Damage/FireRate.h"
 #include "Lua/LuaUI.h"
 #include "Map/Ground.h"
 #include "Map/MapDamage.h"
@@ -611,7 +612,7 @@ size_t CGameHelper::GenerateWeaponTargets(const CWeapon* weapon, const CUnit* av
 	const float minMapHeight = std::max(0.0f, readMap->GetCurrMinHeight());
 
 	// how much damage the weapon deals over 1 second
-	const float secDamage = weaponDmg->GetDefault() * weapon->salvoSize / weapon->reloadTime * GAME_SPEED;
+	const float secDamage = KT1::Core::Damage::DamagePerSecond(weaponDmg->GetDefault(), weapon->salvoSize, weapon->projectilesPerShot, weapon->reloadTime, GAME_SPEED);
 	const float heightMod = weaponDef->heightmod;
 
 	const float3 worldMainDir = weapon->weaponDir;

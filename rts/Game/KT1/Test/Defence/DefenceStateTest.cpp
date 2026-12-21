@@ -235,3 +235,39 @@ KT1_CASE("DEFENCE-LOOK-TAG", "DS-000131: a look tag hides no missile or torpedo 
 	const MissileClass none = of("", "");
 	KT1_CHECK(!none.rocket && !none.torpedo);
 }
+
+KT1_CASE("DEF-SHOTS", "a firing launches all the weapon's interceptors at the one nearest torpedo, for one reload; those left over are spent") {
+	DefenceState s = Make();
+	s.weapons[1] = DefenceWeapon{300, 30, 1, false, MissileKind::Torpedo, 2};
+	World w;
+	w.units[5] = {0, 0, 0};
+	w.ally[5] = 0;
+	s.DefenderCreated(5, {{1, 1}});
+	s.MissileCreated(40, 1, 0, MissileKind::Torpedo);   // no health: the first one kills it
+	s.MissileCreated(41, 1, 0, MissileKind::Torpedo);
+	w.missiles[40] = {200, 0, 0};
+	w.missiles[41] = {100, 0, 0};
+	Step(s, 100, StepValues{0.5f, 0}, w);
+	KT1_CHECK(w.shots == std::vector<int32_t>({41, 41}));   // both at the nearest
+	KT1_CHECK(w.kills == std::vector<int32_t>({41}));       // the spare one does not take the other torpedo
+	KT1_CHECK_EQ(s.defenders[0].guns[0].ready, 130);        // one reload
+	Step(s, 129, StepValues{0.5f, 0}, w);
+	KT1_CHECK_EQ(w.shots.size(), static_cast<size_t>(2));
+	Step(s, 130, StepValues{0.5f, 0}, w);
+	KT1_CHECK(w.shots.size() == 4 && w.kills == std::vector<int32_t>({41, 40}));
+}
+
+KT1_CASE("DEF-SHOTS-DAMAGE", "each interceptor of a firing deals its own damage to the target") {
+	DefenceState s = Make();
+	s.weapons[1] = DefenceWeapon{300, 30, 1, false, MissileKind::Torpedo, 2};
+	World w;
+	w.units[5] = {0, 0, 0};
+	w.ally[5] = 0;
+	s.DefenderCreated(5, {{1, 1}});
+	s.MissileCreated(40, 1, 3, MissileKind::Torpedo);
+	w.missiles[40] = {100, 0, 0};
+	Step(s, 100, StepValues{0.5f, 0}, w);
+	KT1_CHECK(w.kills.empty() && s.missiles[0].health == 1);   // two of its three
+	Step(s, 130, StepValues{0.5f, 0}, w);
+	KT1_CHECK(w.kills.size() == 1 && s.missiles.empty());
+}

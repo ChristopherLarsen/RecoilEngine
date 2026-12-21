@@ -276,6 +276,7 @@ private:
 		w.range = wd.range;
 		w.period = Period(ParamNumber(cp, "fire_period", wd.reload));
 		w.damage = wd.damages.Get(0);
+		w.shots = std::max(1, static_cast<int32_t>(wd.projectilespershot));   // a salvo's later shots leave in later steps: not counted
 		w.roster = roster;
 		w.kind = (torp && !roster && !interceptor) ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket;
 	}

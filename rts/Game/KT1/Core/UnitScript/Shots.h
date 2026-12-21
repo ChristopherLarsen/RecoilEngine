@@ -180,7 +180,7 @@ inline int EmissionPiece(int fallback, const std::vector<int>& pieces, int compl
 }
 
 // DS-000152: the muzzles of a weapon with two barrels, in the order of its barrels; empty: the one muzzle. ordered: the row
-// says how its barrels fire (in turn or together).
+// says how its barrels fire (in turn or together), or several projectiles leave in one step.
 // PARITY:units RackBones: each rack has its own barrel and its own muzzle
 inline std::vector<int> DualMuzzles(bool ordered, int barrels, int muzzle, int second, int right, int left) {
 	if (!ordered || barrels != 2) return {};
@@ -209,7 +209,11 @@ std::vector<int> MountMuzzles(bool ordered, int barrels, int muzzle, More more) 
 // DS-000114: the slot of a cycling muzzle at frame f. In the frame a shot leaves, its flash and its projectile share the
 // slot of that shot; at any other time the weapon aims with the barrel that fires next.
 // PARITY:lua DefaultProjectileWeapon: one muzzle bone for a shot's flash and its projectile
-inline int ShotSlot(const ShotState& s, int f) { return s.shotFrame == f && s.shots > 0 ? s.shots - 1 : s.shots; }
+// perShot: projectiles leaving in one step. Each takes the next barrel, and the next shot goes on after them.
+inline int ShotSlot(const ShotState& s, int f, int perShot = 1) {
+	const int each = std::max(1, perShot);
+	return s.shotFrame == f && s.shots > 0 ? (s.shots - 1) * each + s.pellet : s.shots * each;
+}
 
 // DS-000071: counts a shot as it leaves. False: another projectile of a shot already counted this frame.
 // PARITY:lua DefaultProjectileWeapon: the salvo loop plays the muzzle's effects and the recoil for every shot
@@ -224,7 +228,7 @@ inline bool CountShot(ShotState& s, int f) {
 	return true;
 }
 
-// The slot of a mount whose barrels fire together: its projectiles take the muzzles in turn, from the first in every salvo.
+// The slot of a mount whose barrels fire together, or that names no order and fires several projectiles in one step: its projectiles take the muzzles in turn, from the first in every salvo.
 // size, left: the salvo's shots and those still to come, the one leaving now already taken off; perShot: projectiles a shot.
 // Between shots the weapon aims with the muzzle that fires next, between salvos with the first.
 // PARITY:lua DefaultProjectileWeapon: RackFireTogether fires every rack from its own muzzle bone, from the first rack on
@@ -234,18 +238,20 @@ inline int SalvoSlot(const ShotState& s, int f, int size, int left, int perShot)
 	return left > 0 ? gone * each : 0;
 }
 
-// whether the projectile leaving now has a flash: a shot's first one, and with barrels that fire together one at each muzzle
-inline bool Flashes(bool together, std::size_t muzzles, const ShotState& s) {
-	return s.pellet == 0 || (together && static_cast<std::size_t>(s.pellet) < muzzles);
+// whether the projectile leaving now has a flash: a shot's first one, and with a list of muzzles one at each of them
+inline bool Flashes(std::size_t muzzles, const ShotState& s) {
+	return s.pellet == 0 || static_cast<std::size_t>(s.pellet) < muzzles;
 }
 
-// the barrels a shot kicks (aim.lua FireWeapon), from 0; shots: counted with this one
+// the barrels a shot kicks (aim.lua FireWeapon), from 0; shots: counted with this one; perShot: projectiles leaving in one
+// step, each from its own barrel
 enum class BarrelOrder : uint8_t { Single, Together, Alternate };
-inline void Kicked(BarrelOrder order, int barrels, int shots, std::vector<int>& out) {
+inline void Kicked(BarrelOrder order, int barrels, int shots, std::vector<int>& out, int perShot = 1) {
 	out.clear();
+	const int each = std::max(1, std::min(perShot, barrels));   // no barrel twice in one shot
 	if (order == BarrelOrder::Together) { for (int k = 0; k < barrels; ++k) out.push_back(k); }
-	else if (order == BarrelOrder::Alternate) out.push_back((shots - 1) % barrels);
-	else out.push_back(0);
+	else if (order == BarrelOrder::Alternate) { for (int k = 0; k < each; ++k) out.push_back(((shots - 1) * std::max(1, perShot) + k) % barrels); }
+	else { for (int k = 0; k < each; ++k) out.push_back(k); }
 }
 
 // the tick length in ms for a unit count (pm_tick.lua)

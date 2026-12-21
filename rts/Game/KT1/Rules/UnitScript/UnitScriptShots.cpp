@@ -66,11 +66,12 @@ int CKT1UnitScript::QueryWeapon(int weapon) {
 		return definition->crane.secondMuzzle;
 	const US::ShotState& s = state->shots[weapon];
 	const int f = gs->GetLuaSimFrame();
-	if (w->order == US::BarrelOrder::Together && !w->muzzles.empty() && weapon < static_cast<int>(unit->weapons.size())) {
-		const CWeapon* gun = unit->weapons[weapon];
-		return US::EmissionPiece(w->muzzle, w->muzzles, US::SalvoSlot(s, f, gun->salvoSize, gun->salvoLeft, gun->projectilesPerShot));
+	const CWeapon* gun = weapon < static_cast<int>(unit->weapons.size()) ? unit->weapons[weapon] : nullptr;
+	const int perShot = gun != nullptr ? gun->projectilesPerShot : 1;
+	if (w->order != US::BarrelOrder::Alternate && !w->muzzles.empty() && gun != nullptr) {
+		return US::EmissionPiece(w->muzzle, w->muzzles, US::SalvoSlot(s, f, gun->salvoSize, gun->salvoLeft, perShot));
 	}
-	return US::EmissionPiece(w->muzzle, w->muzzles, US::ShotSlot(s, f));   // no list: the one muzzle
+	return US::EmissionPiece(w->muzzle, w->muzzles, US::ShotSlot(s, f, perShot));   // no list: the one muzzle
 }
 
 bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind == Base::Combat; }
@@ -259,20 +260,20 @@ void CKT1UnitScript::Shot(int weapon) {
 	US::ShotState& s = state->shots[weapon];
 	const bool first = US::CountShot(s, gs->GetLuaSimFrame());
 	// UpdateSalvo queries the piece again after this call; both see this shot's muzzle
-	if (US::Flashes(w->order == US::BarrelOrder::Together, w->muzzles.size(), s)) MuzzleEffect(*w, QueryWeapon(weapon));
+	if (US::Flashes(w->muzzles.size(), s)) MuzzleEffect(*w, QueryWeapon(weapon));
 	if (!first || !definition->animated) return;   // one kick a shot
 	if (weapon == 0 && definition->crane.Active()) {
 		ProbeKicks(weapon, {US::CraneBattery::Tube(s.shots)});
 		return;
 	}
+	const CWeapon* gun = unit->weapons[weapon];
 	std::vector<int> list;
-	US::Kicked(w->order, w->barrelCount, s.shots, list);
+	US::Kicked(w->order, w->barrelCount, s.shots, list, w->muzzles.empty() ? 1 : gun->projectilesPerShot);   // one muzzle: one kick
 	ProbeKicks(weapon, list);
 	if (!w->kicks) return;
 	// The deadline has already been set, including speed modifiers. A buff
 	// triggered by this event may have changed the next cycle's base time.
 	// Within a salvo the barrel is home again for the next shot.
-	const CWeapon* gun = unit->weapons[weapon];
 	const int remaining = gun->salvoLeft > 0 ? 0 : gun->reloadStatus - gs->frameNum;
 	const float reload = static_cast<float>(std::max(0, remaining)) / GAME_SPEED;
 	for (const int k : list) {

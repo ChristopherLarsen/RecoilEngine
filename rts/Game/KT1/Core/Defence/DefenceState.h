@@ -26,6 +26,7 @@ struct DefenceWeapon {             // per weapon def that defends
 	float damage = 0;
 	bool roster = false;           // targets "incoming rocket": shares its period with the silo-missile defence
 	MissileKind kind = MissileKind::Rocket;
+	int32_t shots = 1;             // interceptors leaving in one firing, all at the one target; one reload for them all
 };
 
 struct FlareWeapon {                 // per weapon def that spawns a lure flare

@@ -4,7 +4,7 @@
 //          each time its first weapon fires (reloadStatus moves forward). As the original: a six-barrel drum that steps
 //          to the next barrel per shot (visual only).
 //   13-028 tractor claw: a unit with spc_tractor_range grabs one enemy unit at a time between spc_tractor_min and
-//          spc_tractor_range elmos, every spc_tractor_reload frames. Targets: mobile, not air-immune, not a structure,
+//          spc_tractor_range elmos, every spc_tractor_reload frames (PARITY: the original's 0.5 s). Targets: mobile, not air-immune, not a structure,
 //          not naval, below tier 4, not already held. The target is pulled to the giant at a speed by its tier
 //          (spc_tractor_speed_t1/t2/t3, elmos per second) and takes spc_tractor_damage every spc_tractor_damage_frames
 //          while above spc_tractor_floor health. On arrival, or at the floor, it is destroyed (the original crushes
@@ -210,7 +210,7 @@ private:
 		if (t == nullptr) {
 			if (c.target >= 0) { held.erase(c.target); c.target = -1; }
 			if (frame < c.nextGrab) return;
-			c.nextGrab = frame + static_cast<int>(ParamNumber(cp, "spc_tractor_reload", 5));
+			c.nextGrab = frame + static_cast<int>(ParamNumber(cp, "spc_tractor_reload", 15));
 			const float lo = ParamNumber(cp, "spc_tractor_min", 2), hi = ParamNumber(cp, "spc_tractor_range", 30);
 			float best = hi * hi + 1;
 			for (CUnit* o: unitHandler.GetActiveUnits()) {
@@ -220,11 +220,11 @@ private:
 			}
 			if (t == nullptr) return;
 			c.target = t->id; c.instance = t->GetSyncID(); held.insert(t->id);
-			c.nextHurt = frame + static_cast<int>(ParamNumber(cp, "spc_tractor_damage_frames", 11));
+			c.nextHurt = frame + static_cast<int>(ParamNumber(cp, "spc_tractor_damage_frames", 33));
 		}
 		const float floorHp = ParamNumber(cp, "spc_tractor_floor", 241);
 		if (frame >= c.nextHurt && t->health > floorHp) {
-			c.nextHurt = frame + static_cast<int>(ParamNumber(cp, "spc_tractor_damage_frames", 11));
+			c.nextHurt = frame + static_cast<int>(ParamNumber(cp, "spc_tractor_damage_frames", 33));
 			DamageArray dmg(ParamNumber(cp, "spc_tractor_damage", 240));
 			t->DoDamage(dmg, ZeroVector, g, -1, -1);   // KT1 lint: allow direct-write no check mode
 		}

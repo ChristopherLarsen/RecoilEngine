@@ -383,7 +383,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		}
 		w.barrelCount = std::max(1, static_cast<int>(w.barrels.size()));
 		w.order = t.order == "together" ? US::BarrelOrder::Together : (t.order == "alternate" ? US::BarrelOrder::Alternate : US::BarrelOrder::Single);
-		const bool ordered = w.order != US::BarrelOrder::Single;
+		const bool ordered = w.order != US::BarrelOrder::Single || def.GetWeapon(i).def->projectilespershot > 1;   // several in one step: a barrel each
 		if (t.dual)
 			w.muzzles = US::DualMuzzles(ordered, w.barrelCount, w.muzzle, in.P("muzzle" + p + "b"), in.P("muzzle_right"), in.P("muzzle_left"));
 		else   // DS-000193: as many as the row's barrels; a model may have the muzzles without gun<n>_<k> pieces to kick

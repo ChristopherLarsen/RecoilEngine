@@ -4,6 +4,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/Damage/BlastArea.h"
+#include "Game/KT1/Core/Damage/FireRate.h"
 
 #include <cmath>
 
@@ -65,4 +66,11 @@ KT1_CASE("DMG-BLAST-SHARE", "the edge effect, the cube's rim and a direct hit ke
 	KT1_CHECK(DealBlastHit(120.0f, 100.0f, 0.0f, true, hit) && share < 1e-4f);   // taken by the cube: at the rim
 	KT1_CHECK(DealBlastHit(120.0f, 100.0f, 1.0f, true, hit) && share == 1.0f);
 	KT1_CHECK(DealBlastHit(0.0f, 0.0f, 0.0f, false, hit) && share == 1.0f);      // impact only: no radius
+}
+
+KT1_CASE("DMG-RATE-PROJECTILES", "the auto-targeting estimate counts every projectile of a shot and every shot of a firing") {
+	KT1_CHECK_EQ(DamagePerSecond(10, 1, 1, 60, 30), 5.0f);
+	KT1_CHECK_EQ(DamagePerSecond(10, 1, 4, 60, 30), 20.0f);
+	KT1_CHECK_EQ(DamagePerSecond(10, 3, 1, 60, 30), 15.0f);
+	KT1_CHECK_EQ(DamagePerSecond(10, 3, 4, 60, 30), 60.0f);
 }
