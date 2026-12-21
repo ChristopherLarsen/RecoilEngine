@@ -66,6 +66,10 @@ int SnapSquares(int size, float place) { return std::max(size, static_cast<int>(
 float SnapSquareLine(float v, int squares) { return SnapAxis(v, static_cast<float>(std::max(squares, 1)) * SQUARE, SQUARE, false); }
 
 void SnapKind(float x, float z, int xsize, int zsize, float placeX, float placeZ, int facing, float cell, bool fine, float& outX, float& outZ) {
+	if (fine) {
+		xsize = SnapSquares(xsize, placeX);
+		zsize = SnapSquares(zsize, placeZ);
+	}
 	Snap(x, z, FootprintHalf(xsize, zsize, facing), cell, fine, outX, outZ);
 }
 
