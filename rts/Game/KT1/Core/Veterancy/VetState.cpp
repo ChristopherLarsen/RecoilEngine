@@ -166,9 +166,10 @@ void Pay(VetState& s, const VetContext& cx, int32_t u, int32_t team, int32_t att
 		}
 		if (cx.config.lost_share == REDISTRIBUTE) sum = paidSum;
 		for (const VetShare& sh : paid) Credit(s, cx, sh.attacker, mass * sh.damage / sum, world);   // REQ VET-003 R1
-	} else {
-		Credit(s, cx, attacker, mass, world);                                                          // REQ VET-001 R1
 	}
+	// PARITY (audit-veterancy-gain gap 2): with no damage on record nobody is paid; the original pays only its recorded
+	// damagers and its killer hook passes no experience
+	(void)attacker;
 }
 
 } // namespace

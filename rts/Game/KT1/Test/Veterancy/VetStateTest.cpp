@@ -162,11 +162,23 @@ KT1_CASE("VET-003-R1", "a kill is shared by damage dealt; allies and self do not
 	KT1_CHECK(std::fabs(Xp(g, 1) - 200.0f) < 1e-3f);                             // 400 x 30 / 40 = 300, capped at the band 200
 	KT1_CHECK_EQ(Level(g, 1), 1);
 	KT1_CHECK(std::fabs(Xp(g, 2) - 100.0f) < 1e-3f);
-	Fixture h;                                                                    // no damage on record: all to the killer
+	Fixture h;                                                                    // an unfinished victim pays its built share
 	h.Add(1, TANK, 2); h.Add(9, TANK, 0);
 	h.world.units[9].building = true; h.world.units[9].progress = 0.25f;
+	VetUnitDamaged(h.state, {9, 0, 1, 2, 10, false}, h.world);
 	VetUnitDestroyed(h.state, h.cx, {9, TANK, 0, 1, 2}, 10, h.world);
 	KT1_CHECK_EQ(Xp(h, 1), 25.0f);                                               // VET-001 R1: built share of the mass
+}
+
+KT1_CASE("VET-NO-DAMAGE-KILL", "a kill with no damage on record pays nobody, the killer included (parity)") {
+	Fixture f;
+	f.Add(1, TANK, 2); f.Add(9, HEAVY, 0);
+	VetUnitDestroyed(f.state, f.cx, {9, HEAVY, 0, 1, 2}, 10, f.world);
+	KT1_CHECK_EQ(Xp(f, 1), 0.0f);
+	Fixture g;
+	g.Add(2, TANK, 2); g.Add(9, HEAVY, 0);
+	PayKill(g.state, g.cx, 9, 0, 2, 60.0f, g.world);
+	KT1_CHECK_EQ(Xp(g, 2), 0.0f);
 }
 
 KT1_CASE("VET-CRASH-SHARE", "DS-000021: an aircraft killed in flight pays by damage dealt, killing shot included, not all to the killer") {
@@ -179,8 +191,9 @@ KT1_CASE("VET-CRASH-SHARE", "DS-000021: an aircraft killed in flight pays by dam
 	KT1_CHECK(std::fabs(Xp(f, 2) - 20.0f) < 1e-3f);
 	VetUnitDestroyed(f.state, f.cx, {9, HEAVY, 0, NONE, NONE}, 20, f.world);     // crash contact: no attacker, no second pay
 	KT1_CHECK(std::fabs(Xp(f, 1) - 40.0f) < 1e-3f);
-	Fixture g;                                                                    // control: a lone killer takes it all
+	Fixture g;                                                                    // control: a lone damager takes it all
 	g.Add(2, TANK, 2); g.Add(9, HEAVY, 0);
+	VetUnitDamaged(g.state, {9, 0, 2, 2, 100, false}, g.world);
 	PayKill(g.state, g.cx, 9, 0, 2, 60.0f, g.world);
 	KT1_CHECK(std::fabs(Xp(g, 2) - 60.0f) < 1e-3f);
 }
@@ -236,6 +249,7 @@ KT1_CASE("VET-FACTORY-DEATH", "02-079/091: credit the unfinished job once while 
 	f.Add(6, TANK, 0);
 	f.world.units[6].building = true;
 	f.world.units[6].hp = 40;
+	VetUnitDamaged(f.state, {5, 0, 1, 2, 100, false}, f.world);                 // the factory's damage on record (parity: no record, no pay)
 	struct Job { bool beingBuilt, isDead; } job{true, false};
 	Job* current = &job;
 	const auto settle = [&] {
@@ -264,6 +278,7 @@ KT1_CASE("ORD-014-R5", "a transport killed by an enemy pays its live cargo's sha
 	f.world.units[6].hp = 50;                                                    // half health: half its mass
 	f.world.units[7].carrier = 5;
 	f.world.units[7].hp = 100;
+	VetUnitDamaged(f.state, {5, 0, 1, 2, 100, false}, f.world);                 // the killing hit on record
 	// 7 dies first, killed with its transport (no enemy attacker): its share waits on 5
 	VetUnitDestroyed(f.state, f.cx, {7, TANK, 0, NONE, NONE}, 20, f.world);
 	f.world.units.erase(7);
