@@ -44,7 +44,7 @@
 #include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: exact goals and speed through queued points
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
-#include "Game/KT1/Rules/Common/FactoryDeck.h" // KT1 hook: 03-056 raised platforms
+#include "Game/KT1/Rules/Common/FactoryDeck.h" // KT1 hook: 03-056 raised platforms, Muster Gate R3
 #include "Game/KT1/Core/Move/Priority.h" // KT1 hook: 03-023 unit priority rules
 #include "Game/KT1/Core/Move/LayerTransition.h" // KT1 hook: 03-070 timed layer transition
 #include "System/SpringHash.h"
@@ -2274,12 +2274,11 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 	if (smt != nullptr && !smt->IsSubmarine() && !(owner->FloatOnWater() && !hover) && fx > 0.0f && fz > 0.0f)
 		platform = CMoveMath::SupComRaisedPlatformAt(owner, to, 0.5f * std::max(fx, fz) * 2.02f + SQUARE_SIZE * 1.02f);
 
-	if (platform != nullptr && platform->unitDef != nullptr && !platform->unitDef->raisedPlatforms.empty()) {
+	if (const KT1::FactoryDeck deck(platform, owner); !deck.quads.empty()) {
 		const float3 fDir = GetVectorFromHeading(owner->heading);
 		const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
 		const float3 fOff = fDir * (fz * 0.5f);
 		const float3 rOff = rDir * (fx * 0.5f);
-		const KT1::FactoryDeck deck(platform);
 		const float3 corners[4] = {to + fOff + rOff, to + fOff - rOff, to - fOff + rOff, to - fOff - rOff};
 
 		for (const float3& c : corners) {
@@ -3683,7 +3682,7 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 	// raised platforms (03-056): the nearest immobile owner with quads near the footprint, refound
 	// every snap (no saved state); each corner and the centre sample that one deck only
 	const KT1::FactoryDeck deck(factory != nullptr ? factory :
-		CMoveMath::SupComRaisedPlatformAt(owner, pos, HalfSize() * 2.02f + SQUARE_SIZE * 1.02f));
+		CMoveMath::SupComRaisedPlatformAt(owner, pos, HalfSize() * 2.02f + SQUARE_SIZE * 1.02f), owner);
 
 	float hMean = 0.0f;
 	const float centreGround = CGround::GetHeightReal(pos.x, pos.z);
@@ -3719,11 +3718,20 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* fa
 		height -= KT1::Core::Move::UprightSinkDrop(false, owner->upright, sinkLower, uprightSink, hMin, hMax);   // 03-076/078
 	}
 
+	// KT1 hook: fit the rigid soles to the gate before applying the normal ground contact step.
+	float3 gateNormal;
+	const bool onGate = deck.quads.data() == KT1::Core::MusterGate::QUADS && KT1::MusterGate::Surface(*deck.owner, pos, centreGround, height, gateNormal);
 	owner->Move(UpVector * (height - pos.y), true);
 
 	// the hover height and the footprint's height above the surface under the centre are contact, not flight: an
 	// object the engine thinks is in the air gets no terrain collision response and is not avoided by other units
 	contactLift = KT1::Core::Move::ContactLift(owner->pos.y, centreGround, hover);
+
+	if (onGate) {
+		owner->UpdateDirVectors(gateNormal);
+		owner->UpdateMidAndAimPos();
+		return;
+	}
 
 	if (owner->upright)
 		return;

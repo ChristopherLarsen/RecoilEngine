@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
+#include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: Muster Gate R3
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
@@ -188,7 +189,11 @@ void CKT1UnitScript::Deactivate() {
 }
 
 int CKT1UnitScript::QueryNanoPiece() { return definition->nano; }
-int CKT1UnitScript::QueryBuildInfo() { return definition->kind == Base::Factory ? definition->base : -1; }
+int CKT1UnitScript::QueryBuildInfo() {
+	if (definition->kind != Base::Factory) return -1;
+	const int pad = KT1::MusterGate::Pad(unit);
+	return pad >= 0 ? pad : definition->base;
+}
 
 void CKT1UnitScript::Tick(int f) {
 	const Definition& d = *definition;

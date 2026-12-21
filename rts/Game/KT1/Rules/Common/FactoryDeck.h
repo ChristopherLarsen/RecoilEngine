@@ -4,9 +4,12 @@
 
 #include "Game/KT1/Core/Move/RaisedPlatform.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/Common/MusterGate.h"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+
+#include <span>
 
 namespace KT1 {
 
@@ -15,7 +18,7 @@ inline bool IsHatchery(const UnitDef& def) {
 }
 
 struct FactoryDeck {
-	explicit FactoryDeck(const CUnit* unit): owner(unit) {
+	FactoryDeck(const CUnit* unit, const CUnit* mover): owner(unit), quads(MusterGate::Deck(unit, mover)) {
 		// QueryBuildInfo uses base. Read its bind height so animation cannot
 		// change the contact surface. R1 has a ground pivot and keeps its strips.
 		if (owner == nullptr || owner->unitDef == nullptr || !IsHatchery(*owner->unitDef) || !owner->localModel.Initialized())
@@ -25,12 +28,12 @@ struct FactoryDeck {
 	}
 
 	float Lift(float x, float z) const {
-		if (owner == nullptr || owner->unitDef == nullptr) return 0.0f;
-		const auto& q = owner->unitDef->raisedPlatforms;
-		return Core::Move::Lift(q.data(), int(q.size()), owner->pos.x, owner->pos.z, x, z, owner->buildFacing, platen);
+		if (quads.empty()) return 0.0f;
+		return Core::Move::Lift(quads.data(), int(quads.size()), owner->pos.x, owner->pos.z, x, z, owner->buildFacing, platen);
 	}
 
 	const CUnit* owner;
+	std::span<const float> quads; // the deck this mover uses
 	float platen = 0.0f;
 };
 

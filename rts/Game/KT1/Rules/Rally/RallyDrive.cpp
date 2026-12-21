@@ -83,7 +83,7 @@ void Pose(CUnit& u, const RA::DrivePose& p) {
 	// while the unit is driven, or lift a unit after its factory was destroyed.
 	if (auto* ground = dynamic_cast<CSupComGroundMoveType*>(u.prevMoveType)) {
 		const CUnit* fac = Doors::Living(u.exitFactoryId);
-		const bool onDeck = fac != nullptr && fac->unitDef->IsFactoryUnit() && FactoryDeck(fac).platen > 0.0f;
+		const bool onDeck = fac != nullptr && fac->unitDef->IsFactoryUnit() && FactoryDeck(fac, &u).platen > 0.0f;
 		ground->SnapToFactoryDeck(onDeck ? fac : nullptr);
 	}
 	u.SetVelocityAndSpeed(u.pos - old);
