@@ -498,6 +498,21 @@ KT1_CASE("SHD-TRANSPORT-HEALTH", "shield-transport-health: a hit on the carrier 
 	KT1_CHECK(!stopped);
 }
 
+KT1_CASE("SHD-SAVE-SPHERE", "DS-000104: a loaded game names the units saved with their personal bubble's sphere as hit area: up ones only") {
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(20, PERSONAL_BUBBLE);
+	s.UnitCreated(21, PERSONAL_BUBBLE);
+	s.UnitCreated(22, PERSONAL);
+	Down(s, *s.Find(21), 3, Reason::Off);
+	const std::string bytes = Bytes(s, b);
+	ShieldState s2 = Make();
+	ShieldBook b2 = Book();
+	KT1_CHECK(Loads(bytes, s2, b2));
+	KT1_CHECK(SphereWearers(s2) == std::vector<int32_t>{20});
+}
+
 KT1_CASE("SHD-SAVE", "shields, flights and blasts come back; other defs, ids past the limit and a cut chunk are refused") {
 	ShieldState s = Make();
 	ShieldBook b = Book();

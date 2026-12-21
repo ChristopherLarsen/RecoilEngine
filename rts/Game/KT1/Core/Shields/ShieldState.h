@@ -162,6 +162,10 @@ struct ShieldState {
 	float DecayTime(const ShieldDef& d) const;
 };
 
+// DS-000104: the units whose hit area is their personal bubble's sphere (an up personal bubble with a radius), ascending. The
+// engine saves that sphere as the unit's own volume, so a loaded game must give these units their own volume back first
+std::vector<int32_t> SphereWearers(const ShieldState& state);
+
 // the bubble's sphere centre: the unit's position raised by its height
 bool Centre(const ShieldState& state, const Shield& s, ShieldWorld& world, float (&c)[3]);
 bool Inside(const ShieldState& state, int32_t unit, float x, float y, float z, ShieldWorld& world);

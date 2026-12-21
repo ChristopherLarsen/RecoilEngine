@@ -407,6 +407,15 @@ CzarImpact CzarImpactOf(float dirY) {
 	return CzarImpact::Side;
 }
 
+std::vector<int32_t> SphereWearers(const ShieldState& state) {
+	std::vector<int32_t> out;
+	for (const Shield& s : state.shields) {
+		const ShieldDef& d = state.defs[s.def];
+		if (s.up && d.kind == Kind::PersonalBubble && d.radius > 0) out.push_back(s.unit);
+	}
+	return out;
+}
+
 bool OffWhenCarried(Kind k) { return k != Kind::Personal; }
 
 bool NeedsReturnLevel(const Shield& s, const StepInputs& in) {
