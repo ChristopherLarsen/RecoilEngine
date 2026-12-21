@@ -124,45 +124,37 @@ void ProjectileState::LeadStraight(int32_t pro, World& world) {
 	world.SetShotVelocity(pro, V3{d.x / n * v, d.y / n * v, d.z / n * v});
 }
 
-// the high-arc launch (CMB-014 v2 R2, R3)
+// the high-arc launch (CMB-014 v4 R2, R3): the weapon's speed on the higher arc. Out of reach the shot keeps the engine's launch
+// and draws nothing
 ShellLog ProjectileState::HighShell(int32_t pro, Flight& f, const Spec& w, const V3& p, World& world) {
 	ShellLog log;
 	const std::optional<V3> target = TargetPos(f, nullptr, world);
 	if (!target) return log;
-	V3 a = *target, tv;
-	const float g = values.shellGravity, th = values.highArc;
-	if (f.unit != NONE && w.lead && world.UnitVelocity(f.unit, tv)) {   // CMB-021 v1 R2
-		a = ShellLead(tv, p.x, p.z, a, [&](float R, float& steps) {
-			steps = R / (std::sqrt(R * g / trig.sin(2 * th)) * trig.cos(th));   // DESIGN: the Lua formula's constant
-			return true;
-		});
-	}
-	// DS-000166: firing randomness is the original's error; the ground spread is only for a weapon that gives none
-	if (w.spread > 0 && !(w.randomness > 0)) {
-		const float r1 = world.Random();
-		const float r2 = world.Random();
-		const SpreadResult s = Spread(p.x, p.z, a.x, a.z, w.spread, r1, r2);
-		a.x = s.ax;
-		a.z = s.az;
-		log.spread = true;
-		log.along = s.along;
-		log.across = s.across;
-	}
-	Launch l = HighArc(trig, p.x, p.z, a.x, a.z, g, th);
-	if (w.randomness > 0) {
+	const float g = values.shellGravity;
+	V3 tv;
+	if (f.unit == NONE || !w.lead || !world.UnitVelocity(f.unit, tv)) tv = V3{};
+	const ShellAim aim = AimHighShell(trig, p, *target, tv, w.speed, w.reduceDist, g, static_cast<float>(values.stepsPerTick));
+	if (!aim.ok) return log;
+	// PARITY:BAL-MV: the shot's own speed varies, and its short-shot rule reads the straight distance to where the target is now
+	float v = w.speed;
+	if (w.speedRandom > 0) v = std::max(TINY, v + DrawNormals(trig, [&world] { return world.Random(); }).first * w.speedRandom);
+	v = ShortShotSpeed(v, Length(V3{target->x - p.x, target->y - p.y, target->z - p.z}), w.reduceDist);
+	const float flat = v * trig.cos(aim.pitch);
+	V3 vel{aim.hx * flat, v * trig.sin(aim.pitch), aim.hz * flat};
+	if (w.randomness > 0) {   // DS-000166
 		const NormalPair n = DrawNormals(trig, [&world] { return world.Random(); });
 		const float sigma = w.randomness * trig.pi / 180;   // DESIGN: degrees to radians
-		l.vel = JitterLaunch(trig, l.vel, n.first * sigma, n.second * sigma);
+		vel = JitterLaunch(trig, vel, n.first * sigma, n.second * sigma);
 	}
 	world.SetShotGravity(pro, -g);
 	f.extraG = g - w.gravity;   // the engine moves shells with the weapon's own gravity; the rest is made up each step
-	world.SetShotVelocity(pro, l.vel);
+	world.SetShotVelocity(pro, vel);
 	log.made = true;
-	log.v = l.v;
-	log.R = l.R;
+	log.v = v;
+	log.R = std::sqrt((aim.point.x - p.x) * (aim.point.x - p.x) + (aim.point.z - p.z) * (aim.point.z - p.z));
 	log.from = p;
-	log.aimX = a.x;
-	log.aimZ = a.z;
+	log.aimX = aim.point.x;
+	log.aimZ = aim.point.z;
 	return log;
 }
 

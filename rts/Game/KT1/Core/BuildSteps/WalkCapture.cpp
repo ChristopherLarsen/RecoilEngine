@@ -4,6 +4,8 @@
 
 #include "Walk.h"
 
+#include "Game/KT1/Core/Builders/RepairHold.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -46,7 +48,8 @@ bool Walk::NextCapture(int32_t now, World& world, Pending& out) {
 		if (capture.Resolve(target, now, army, r)) {
 			const UnitFacts u = world.Unit(target);
 			// PARITY:02-086 a script may protect the target after the final grant but before resolution.
-			if (u.noCapture) {
+			// DS-000174: so may the target take off; its captors' orders end at their next step.
+			if (u.noCapture || Builders::CaptureRefused(u.airborne)) {
 				capture.Protect(target);
 				r.end = CaptureEnd::Lost;
 			}
@@ -112,6 +115,7 @@ void Walk::CaptureCarry(int32_t now, World& world) {
 // KT1 hot
 void Walk::CaptureWalk(int32_t now, World& world) {
 	walk.clear();
+	captorList.clear();   // the captors whose order ends
 	for (const UnitId b : captors) {
 		const UnitId target = At(b).captureStep;
 		if (target == NONE) continue;
@@ -121,6 +125,10 @@ void Walk::CaptureWalk(int32_t now, World& world) {
 		const UnitFacts worker = world.Unit(b);
 		if (!u.exists || u.dead || u.beingBuilt || !worker.exists || worker.dead || u.noCapture || !Def(u.def).capturable
 				|| world.Allied(worker.team, u.team)) continue;
+		if (Builders::CaptureRefused(u.airborne)) {   // DS-000174: no progress, no energy, and the order ends
+			captorList.push_back(b);
+			continue;
+		}
 		if (!SetupDone(b, {WorkKind::Capture, target}, false, now, world)) continue;
 		walk.push_back(b);
 	}
@@ -173,6 +181,7 @@ void Walk::CaptureWalk(int32_t now, World& world) {
 		const float energy = TeamAt(team).isFixed ? 0.0f : cost * request;
 		world.Request(team, {0, energy}, NONE, tag);
 	}
+	for (const UnitId b : captorList) world.EndCapture(b, At(b).captureStep);
 	for (const UnitId b : captors) At(b).captureStep = NONE;
 	captors.Clear();
 }

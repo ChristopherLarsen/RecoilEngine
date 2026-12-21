@@ -25,6 +25,7 @@ CR_REG_METADATA(CCannon,(
 	CR_MEMBER(highTrajectory),
 	CR_MEMBER(rangeBoostFactor),
 	CR_MEMBER(gravity),
+	CR_MEMBER(shortShotDist),
 	CR_MEMBER(lastTargetVec),
 	CR_MEMBER(lastLaunchDir)
 ))
@@ -39,7 +40,22 @@ void CCannon::Init()
 	gravity = mix(mapInfo->map.gravity, -weaponDef->myGravity, weaponDef->myGravity != 0.0f);
 	highTrajectory = (weaponDef->highTrajectory == 1);
 
+	// KT1 BAL-MV: MuzzleVelocityReduceDistance, given in map units (8 elmos)
+	constexpr float ELMOS_PER_MAP_UNIT = 8.0f;   // REQ OUT-0001
+	if (const auto it = weaponDef->customParams.find("shot_speed_reduce_distance"); it != weaponDef->customParams.end())
+		shortShotDist = std::max(0.0f, (float)std::atof(it->second.c_str())) * ELMOS_PER_MAP_UNIT;
+
 	CWeapon::Init();
+}
+
+float CCannon::ShotSpeed(float dist) const
+{
+	return KT1::Core::Projectiles::ShortShotSpeed(projectileSpeed, dist, shortShotDist);
+}
+
+float CCannon::GetPredictedImpactTime(const float3& p) const
+{
+	return aimFromPos.distance(p) / ShotSpeed(aimFromPos.distance2D(p));
 }
 
 void CCannon::UpdateRange(const float val)
@@ -85,10 +101,15 @@ bool CCannon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 
 	const float xzTargetDist = targetVec.LengthNormalize();
 
+	// KT1 BAL-MV: a near target gets a slower shot; where that has no arc to it (a steep slope) there is no shot
+	const float shotSpeed = ShotSpeed(xzTargetDist);
+	if (shotSpeed < projectileSpeed && !KT1::Core::Projectiles::ArcReaches(shotSpeed, gravity, xzTargetDist, tgtPos.y - srcPos.y))
+		return false;
+
 	// linear parabolic coefficient is the ratio of vertical velocity to horizontal velocity, with slight adjustment due to acceleration being applied in discrete steps.
 	// quadratic parabolic coefficient is the ratio of gravity to (horizontal velocity)^2
-	const float projectileSpeedHorizontal = std::max(0.001f,projectileSpeed * launchDir.Length2D()); //ensure projectileSpeedHorizontal cannot be zero
-	const float projectileSpeedVertical = projectileSpeed * launchDir.y;
+	const float projectileSpeedHorizontal = std::max(0.001f, shotSpeed * launchDir.Length2D()); //ensure projectileSpeedHorizontal cannot be zero
+	const float projectileSpeedVertical = shotSpeed * launchDir.y;
 	const float linCoeff = (projectileSpeedVertical + (gravity * 0.5f) ) / projectileSpeedHorizontal; //(gravity * 0.5f) is factor due to discrete acceleration steps
 	const float qdrCoeff = (gravity * 0.5f) / (projectileSpeedHorizontal * projectileSpeedHorizontal);
 
@@ -140,10 +161,13 @@ void CCannon::FireImpl(const bool scriptCall)
 	launchDir += (gsRNG.NextVector() * spray + SalvoErrorExperience());
 	launchDir.SafeNormalize();
 
+	// KT1 BAL-MV: the original's launch reads the straight distance here, its aim the horizontal one
+	const float shotSpeed = ShotSpeed(targetVec.Length());
+
 	int myTtl = 0;
-	const float sqSpeed2D = launchDir.SqLength2D() * projectileSpeed * projectileSpeed;
+	const float sqSpeed2D = launchDir.SqLength2D() * shotSpeed * shotSpeed;
 	const int predict = math::ceil((sqSpeed2D == 0.0f) ?
-		(-2.0f * projectileSpeed * launchDir.y / gravity):
+		(-2.0f * shotSpeed * launchDir.y / gravity):
 		math::sqrt(targetVec.SqLength2D() / sqSpeed2D));
 
 	if (ttl > 0) {
@@ -159,7 +183,7 @@ void CCannon::FireImpl(const bool scriptCall)
 	ProjectileParams params = GetProjectileParams();
 	params.pos = weaponMuzzlePos;
 	params.end = currentTargetPos;
-	params.speed = launchDir * projectileSpeed;
+	params.speed = launchDir * shotSpeed;
 	params.ttl = myTtl;
 	params.gravity = gravity;
 
@@ -203,9 +227,9 @@ float3 CCannon::CalcWantedDir(const float3& targetVec) const
 	const float Dsq = targetVec.SqLength();
 	const float DFsq = targetVec.SqLength2D();
 	const float g = gravity;
-	const float v = projectileSpeed;
 	const float dy = targetVec.y;
 	const float dxz = math::sqrt(DFsq);
+	const float v = ShotSpeed(dxz);
 
 	float Vxz = 0.0f;
 	float Vy = 0.0f;

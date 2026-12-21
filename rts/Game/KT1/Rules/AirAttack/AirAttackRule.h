@@ -39,7 +39,7 @@ public:
 
 private:
 	void BuildDefs();                 // the gunships and winged attackers, from the unit defs
-	void TakeNext(CUnit& g, Core::AirAttack::Circle& s);
+	void TakeNext(CUnit& g, Core::AirAttack::Circle& s, int32_t f);
 	void Turn(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, CUnit& centre, Core::AirAttack::CircleMode mode, int32_t f);
 	// RECHECK 03-005: circle a point; id is the centre unit, or FOCUS for a builder's work that is not a unit
 	void TurnAt(CUnit& u, Core::AirAttack::Circle& s, const Core::AirAttack::CircleDef& d, int32_t id, float tx, float tz, bool air,

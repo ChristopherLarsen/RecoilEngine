@@ -75,7 +75,7 @@ ProjectileState Make() {
 		[](float a) { return std::log(a); }};
 	Values& v = s.values;
 	v.elmosPerMu = 8; v.stepsPerSecond = 30; v.stepsPerTick = 3; v.sweepSteps = 30;
-	v.waterLevel = -4; v.groundClearance = 8; v.zeroTurn = 0.01f; v.shellGravity = 0.1f; v.highArc = 1.0f;
+	v.waterLevel = -4; v.groundClearance = 8; v.zeroTurn = 0.01f; v.shellGravity = 0.1f;
 	v.hasTorpDrop = true; v.entryStopTicks = 2; v.sinkDepth = 1; v.runDepth = 2; v.ramp = {{2, 0}, {6, 4}};
 	s.specs.resize(6);
 	s.specs[DIRECT].direct = true;
@@ -83,7 +83,7 @@ ProjectileState Make() {
 	m.flight = m.steer = true; m.turn = 0.1f; m.speed = 4; m.zig = 10; m.zigEvery = 5;
 	s.specs[MISSILE] = m;
 	Spec h;
-	h.flight = h.high = h.lead = true; h.spread = 12; h.speed = 4; h.gravity = 0.25f;
+	h.flight = h.high = h.lead = true; h.speed = 4; h.gravity = 0.25f;
 	s.specs[SHELL] = h;
 	Spec t = m;
 	t.water = t.under = true; t.zig = 0;
@@ -268,43 +268,84 @@ KT1_CASE("PRJ-ZIG-TAPER", "zigzag halved at half the amplitude from the aim poin
 	KT1_CHECK(std::fabs(s.flights[10].lastOff.x - 0.525f) < 1e-5f && std::fabs(s.flights[10].lastOff.y + 0.525f) < 1e-5f && s.flights[10].lastOff.z == 0);
 }
 
-KT1_CASE("PRJ-SHELL", "CMB-014: along then across drawn, the shell gravity set and the rest made up each step") {
+KT1_CASE("PRJ-SHELL", "CMB-014 v4 R1, R2: the weapon's speed on the higher arc, nothing drawn, the shell gravity set and the rest made up each step") {
 	ProjectileState s = Make();
+	Field w;
+	w.units[2] = {{100, 0, 0}, {0, 0, 0}, 1};   // the reach is 4 * 4 / 0.1 = 160
+	w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
+	const ShellLog l = s.Created(10, 1, SHELL, 1, w);
+	const V3 v = w.shots[10].vel;
+	KT1_CHECK(l.made && l.v == 4 && l.R == 100 && l.aimX == 100 && l.aimZ == 0 && w.drawn == 0);
+	KT1_CHECK(std::fabs(std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) - 4) < 1e-4f && v.y > v.x && v.x > 0 && v.z == 0);
+	KT1_CHECK(std::fabs(v.x * (2 * v.y / 0.1f) - 100) < 0.05f);   // back at launch height 100 away
+	KT1_CHECK(w.shots[10].gravity == -0.1f && std::fabs(s.flights[10].extraG + 0.15f) < 1e-6f);
+	s.GameFrame(2, w);
+	KT1_CHECK(std::fabs(w.shots[10].vel.y - v.y - 0.15f) < 1e-5f && *s.flights[10].peak == 0);
+}
+
+KT1_CASE("PRJ-SHELL-OUT", "CMB-014 v4 R2, case K: out of reach there is no arc: nothing is drawn and the shot keeps its launch") {
+	ProjectileState s = Make();
+	s.specs[SHELL].randomness = 1;
+	s.specs[SHELL].speedRandom = 0.1f;
 	Field w;
 	w.units[2] = {{400, 0, 0}, {0, 0, 0}, 1};
 	w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
-	w.draws = {1.0f, 0.5f};
-	const ShellLog l = s.Created(10, 1, SHELL, 1, w);
-	KT1_CHECK(l.made && l.spread && l.along == 12 && l.across == 0 && l.aimX == 412 && w.drawn == 2);
-	KT1_CHECK(w.shots[10].gravity == -0.1f && std::fabs(s.flights[10].extraG + 0.15f) < 1e-6f);
-	const float vy = w.shots[10].vel.y;
-	s.GameFrame(2, w);
-	KT1_CHECK(std::fabs(w.shots[10].vel.y - vy - 0.15f) < 1e-5f && *s.flights[10].peak == 0);
+	KT1_CHECK(!s.Created(10, 1, SHELL, 1, w).made && w.drawn == 0);
+	KT1_CHECK(w.shots[10].vel.x == 0 && w.shots[10].vel.y == 0 && w.shots[10].vel.z == 4 && w.shots[10].gravity == 0);
+	KT1_CHECK(s.flights[10].extraG == 0);
 }
 
-KT1_CASE("PRJ-HIGH-JITTER", "DS-000166, PARITY:BAL-FR: firing randomness turns a high shell's launch by two normal draws, pitch then heading, in the shell's own frame; the speed is kept and the ground spread is not used") {
+KT1_CASE("PRJ-SHELL-SPEED", "PARITY:BAL-MV: the launch speed takes one normal draw, then falls inside the reduce distance") {
+	ProjectileState s = Make();
+	s.specs[SHELL].reduceDist = 400;
+	Field w;
+	w.units[2] = {{100, 0, 0}, {0, 0, 0}, 1};
+	w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
+	KT1_CHECK(!s.Created(10, 1, SHELL, 1, w).made);   // half the speed reaches 40
+	s.specs[SHELL].speed = 10;
+	const ShellLog half = s.Created(10, 1, SHELL, 1, w);
+	KT1_CHECK(half.made && std::fabs(half.v - 5) < 1e-5f && w.drawn == 0);
+	s.specs[SHELL].speedRandom = 0.5f;
+	w.draws = {0.75f, 0.5f};
+	const float n = std::sqrt(-2 * std::log(0.25f) / 0.25f) * 0.5f;   // the polar method on (0.5, 0)
+	const ShellLog drawn = s.Created(10, 1, SHELL, 1, w);
+	KT1_CHECK(drawn.made && w.drawn == 2 && std::fabs(drawn.v - (10 + n * 0.5f) / 2) < 1e-4f);
+}
+
+KT1_CASE("PRJ-SHELL-MOVING", "PARITY:BAL-LEAD: a moving unit is led unless the weapon does not lead") {
 	ProjectileState s = Make();
 	Field w;
-	w.units[2] = {{400, 0, 0}, {0, 0, 0}, 1};
+	w.units[2] = {{100, 0, 0}, {0, 0, 0.5f}, 1};
+	w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
+	const ShellLog led = s.Created(10, 1, SHELL, 1, w);
+	const V3 v = w.shots[10].vel;
+	const float steps = 2 * v.y / 0.1f;
+	KT1_CHECK(led.made && led.aimX == 100 && std::fabs(led.aimZ - 0.5f * steps) < 2 && std::fabs(v.z * steps - led.aimZ) < 0.1f);
+	s.specs[SHELL].lead = false;
+	KT1_CHECK(s.Created(10, 1, SHELL, 1, w).aimZ == 0);
+}
+
+KT1_CASE("PRJ-HIGH-JITTER", "DS-000166, PARITY:BAL-FR: firing randomness turns a high shell's launch by two normal draws, pitch then heading, in the shell's own frame; the speed is kept") {
+	ProjectileState s = Make();
+	Field w;
+	w.units[2] = {{100, 0, 0}, {0, 0, 0}, 1};
 	const auto fire = [&](float randomness, std::vector<float> draws) {
 		s.specs[SHELL].randomness = randomness;
 		w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
 		w.draws = std::move(draws);
 		w.drawn = 0;
 		const ShellLog l = s.Created(10, 1, SHELL, 1, w);
-		KT1_CHECK(l.made && !l.spread && l.aimX == 400 && l.aimZ == 0);
+		KT1_CHECK(l.made && l.aimX == 100 && l.aimZ == 0);
 		return w.shots[10].vel;
 	};
-	s.specs[SHELL].spread = 0;
 	const V3 exact = fire(0, {});
 	KT1_CHECK(w.drawn == 0 && exact.z == 0);
-	s.specs[SHELL].spread = 12;   // given too: the randomness wins
 	const float speed = std::sqrt(exact.x * exact.x + exact.y * exact.y);
 	const float sigma = 2 * 3.14159265f / 180;
 	const float n = std::sqrt(-2 * std::log(0.25f) / 0.25f) * 0.5f;   // the polar method on (0.5, 0)
-	// the first pair lies outside the unit circle and is redrawn; pitch only: the elevation 1.0 rises, the heading stays
+	// the first pair lies outside the unit circle and is redrawn; pitch only: the elevation rises, the heading stays
 	const V3 up = fire(2, {1.0f, 1.0f, 0.75f, 0.5f});
-	KT1_CHECK(w.drawn == 4 && std::fabs(std::atan2(up.y, up.x) - (1.0f + n * sigma)) < 1e-4f && std::fabs(up.z) < 1e-4f);
+	KT1_CHECK(w.drawn == 4 && std::fabs(std::atan2(up.y, up.x) - (std::atan2(exact.y, exact.x) + n * sigma)) < 1e-4f && std::fabs(up.z) < 1e-4f);
 	// heading only: the angle at the shell is n sigma, whatever its elevation
 	const V3 side = fire(2, {0.5f, 0.75f});
 	KT1_CHECK(w.drawn == 2 && std::fabs(std::fabs(side.z) / speed - std::sin(n * sigma)) < 1e-4f);
@@ -314,23 +355,23 @@ KT1_CASE("PRJ-HIGH-JITTER", "DS-000166, PARITY:BAL-FR: firing randomness turns a
 
 KT1_CASE("PRJ-HIGH-JITTER-SIGMA", "DS-000166: over many shells the error on each axis has mean 0 and a standard deviation of firing_randomness degrees") {
 	ProjectileState s = Make();
-	s.specs[SHELL].spread = 0;
 	s.specs[SHELL].randomness = 1.35f;
 	Field w;
-	w.units[2] = {{0, 0, 400}, {0, 0, 0}, 1};
+	w.units[2] = {{0, 0, 100}, {0, 0, 0}, 1};
 	constexpr int N = 4000;
 	uint32_t seed = 1;
 	for (int i = 0; i < 4 * N; ++i) {   // a fixed generator, so the case gives the same result every run
 		seed = seed * 1664525u + 1013904223u;
 		w.draws.push_back(static_cast<float>(seed >> 8) / 16777216.0f);
 	}
+	const double exact = 0.5 * (3.14159265 - std::asin(0.1 * 100 / (4.0 * 4.0)));   // the higher of the two arcs
 	double sp = 0, sh = 0, pp = 0, hh = 0, ph = 0;
 	for (int i = 0; i < N; ++i) {
 		w.shots[10] = {{0, 0, 0}, {0, 0, 4}, {2, {}}};
 		s.Created(10, 1, SHELL, 1, w);
 		const V3 v = w.shots[10].vel;
 		const double speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-		const double h = std::asin(v.x / speed) * 180 / 3.14159265, p = (std::atan2(v.y, v.z) - 1.0) * 180 / 3.14159265;
+		const double h = std::asin(v.x / speed) * 180 / 3.14159265, p = (std::atan2(v.y, v.z) - exact) * 180 / 3.14159265;
 		sp += p; sh += h; pp += p * p; hh += h * h; ph += p * h;
 	}
 	KT1_CHECK(w.drawn < w.draws.size());

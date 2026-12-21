@@ -13,21 +13,71 @@ const Trig T{[](float a) { return std::sin(a); }, [](float a) { return std::cos(
 	[](float a) { return std::atan(a); }, [](float a, float b) { return std::pow(a, b); }, 3.14159265f};
 } // namespace
 
-KT1_CASE("PRJ-HIGHARC", "CMB-014 v2 R2: v = sqrt(R g / sin 2 theta); at 45 degrees the shell lands R away") {
-	const float g = 0.1f, th = 3.14159265f / 4;
-	const Launch l = HighArc(T, 0, 0, 300, 400, g, th);
-	KT1_CHECK(Near(l.R, 500, 1e-3f) && Near(l.v, std::sqrt(500 * g), 1e-4f));
-	const float steps = 2 * l.vel.y / g;   // time of flight
-	KT1_CHECK(Near(std::sqrt(l.vel.x * l.vel.x + l.vel.z * l.vel.z) * steps, 500, 0.05f));
+KT1_CASE("PRJ-ARCPITCH", "CMB-014 v4 R2, PARITY:BAL-ARC: the speed is given and the angle solved: 14/s under 4.9/s^2 at 30 away") {
+	constexpr float DEG = 3.14159265f / 180;
+	const auto high = ArcPitch(T, 14, 4.9f, 30, 0, true), low = ArcPitch(T, 14, 4.9f, 30, 0, false);
+	KT1_CHECK(high && Near(*high / DEG, 65.70f, 0.05f));
+	KT1_CHECK(low && Near(*low / DEG, 24.30f, 0.05f));
+	KT1_CHECK(ArcPitch(T, 14, 4.9f, 39.9f, 0, true) && !ArcPitch(T, 14, 4.9f, 41, 0, true));   // the reach is v^2 / g = 40
+	const auto up = ArcPitch(T, 14, 4.9f, 20, 5, true);   // a target 5 higher: the path passes through it
+	KT1_CHECK(up.has_value());
+	const float t = 20 / (14 * std::cos(*up));
+	KT1_CHECK(Near(14 * std::sin(*up) * t - 4.9f * t * t / 2, 5, 0.01f));
 }
 
-KT1_CASE("PRJ-SPREAD", "CMB-014 v2 R3: one error along, one across the line, never past the spread") {
-	SpreadResult s = Spread(0, 0, 100, 0, 10, 1.0f, 0.5f);   // along +10, across 0
-	KT1_CHECK(Near(s.ax, 110, 1e-4f) && Near(s.az, 0, 1e-4f));
-	s = Spread(0, 0, 0, 100, 10, 0.5f, 1.0f);                // along 0, across +10 (to the left of +z: -x)
-	KT1_CHECK(Near(s.ax, -10, 1e-4f) && Near(s.az, 100, 1e-4f));
-	s = Spread(0, 0, 100, 0, 10, 0.9f, 0.9f);
-	KT1_CHECK(s.along * s.along + s.across * s.across <= 100.001f);
+KT1_CASE("PRJ-SHELL-ARCS", "CMB-014 v4 cases A, B, E, K: 20/s under 6/s^2 at 30, 15 and 45 away; at 80 there is no arc") {
+	struct Row { float d, deg, seconds, peak; };
+	for (const Row& r : {Row{30, 76.6f, 6.49f, 31.6f}, Row{15, 83.5f, 6.62f, 32.9f}, Row{45, 68.8f, 6.21f, 29.0f}}) {
+		const ShellAim a = AimHighShell(T, V3{}, V3{r.d, 0, 0}, V3{}, 20, 0, 6, 0.1f);
+		const float up = 20 * std::sin(a.pitch);
+		KT1_CHECK(a.ok && Near(a.pitch * 180 / 3.14159265f, r.deg, 0.1f) && a.point.x == r.d && a.hx == 1);
+		KT1_CHECK(Near(2 * up / 6, r.seconds, 0.02f) && Near(up * up / 12, r.peak, 0.1f));
+	}
+	KT1_CHECK(!AimHighShell(T, V3{}, V3{80, 0, 0}, V3{}, 20, 0, 6, 0.1f).ok);
+}
+
+KT1_CASE("PRJ-SHORT-SHOT", "PARITY:BAL-MV: closer than the reduce distance the speed falls with the root of the distance over it") {
+	KT1_CHECK(Near(ShortShotSpeed(14, 7, 28), 7, 1e-5f));
+	KT1_CHECK(ShortShotSpeed(14, 30, 28) == 14 && ShortShotSpeed(14, 7, 0) == 14);
+	// at 7 away the slowed shell needs 67.8 degrees where the full speed one would need 85
+	const ShellAim a = AimHighShell(T, V3{}, V3{7, 0, 0}, V3{}, 14, 28, 4.9f, 0.1f);
+	KT1_CHECK(a.ok && Near(std::sin(2 * a.pitch), 4.9f * 7 / 49, 1e-4f) && a.pitch > 3.14159265f / 4);
+}
+
+KT1_CASE("PRJ-SHORT-SHOT-LOW", "PARITY:BAL-MV, CMB-014 v5 R2b: a low shell slows down near too, and still lands on its point") {
+	// the original's T2 artillery: 27.8 a second, reduce distance 115, gravity 4.9 (map units); stepped as CProjectile::Update does
+	constexpr float V = 27.8f, REDUCE = 115, G = 4.9f, DT = 1.0f / 30;
+	KT1_CHECK(Near(ShortShotSpeed(V, 60, REDUCE), 20.08f, 0.01f));
+	KT1_CHECK(ShortShotSpeed(V, 115, REDUCE) == V && ShortShotSpeed(V, 0, REDUCE) == V);
+	for (const float d : {20.0f, 60.0f, 100.0f, 115.0f}) {
+		const float v = ShortShotSpeed(V, d, REDUCE);
+		const auto pitch = ArcPitch(T, v, G, d, 0, false);
+		KT1_CHECK(pitch && Near(*pitch, 0.5f * std::asin(G * REDUCE / (V * V)), 1e-3f));   // the speed's rule keeps one angle near
+		if (!pitch) continue;
+		const float vx = v * std::cos(*pitch);
+		float x = 0, y = 0, vy = SteppedLaunchVy(v * std::sin(*pitch), -G * DT);
+		do { vy -= G * DT; x += vx * DT; y += vy * DT; } while (y > 0);
+		KT1_CHECK(Near(x, d, vx * DT + 0.01f));
+	}
+	// full speed at 60 leaves flatter and gets there sooner than the slowed shell
+	const auto fast = ArcPitch(T, V, G, 60, 0, false), slow = ArcPitch(T, ShortShotSpeed(V, 60, REDUCE), G, 60, 0, false);
+	KT1_CHECK(fast && slow && *fast < *slow);
+	// up a slope of 0.4 the slowed shell has no arc, where the full speed one has
+	KT1_CHECK(ArcReaches(V, -G, 60, 24) && !ArcReaches(ShortShotSpeed(V, 60, REDUCE), -G, 60, 24));
+	KT1_CHECK(ArcReaches(ShortShotSpeed(V, 60, REDUCE), -G, 60, 0));
+}
+
+KT1_CASE("PRJ-SHELL-LEAD", "PARITY:BAL-LEAD: the flight time and the led place are found in turn, height too; a still target is aimed at") {
+	const V3 tv{0, 0.2f, 1};
+	const ShellAim a = AimHighShell(T, V3{}, V3{25, 0, 0}, tv, 14, 0, 4.9f, 0.1f);
+	KT1_CHECK(a.ok && a.point.x == 25 && a.point.y > 0);
+	const float t = std::sqrt(a.point.x * a.point.x + a.point.z * a.point.z) / (14 * std::cos(a.pitch));
+	KT1_CHECK(Near(a.point.z, t, 0.11f) && Near(a.point.y, 0.2f * t, 0.03f));   // where it is when the shell arrives
+	KT1_CHECK(Near(14 * std::sin(a.pitch) * t - 4.9f * t * t / 2, a.point.y, 0.02f));
+	const ShellAim still = AimHighShell(T, V3{}, V3{25, 0, 0}, V3{}, 14, 0, 4.9f, 0.1f);
+	KT1_CHECK(still.ok && still.point.z == 0 && still.hz == 0);
+	// led out of reach: no arc
+	KT1_CHECK(!AimHighShell(T, V3{}, V3{39, 0, 0}, V3{3, 0, 0}, 14, 0, 4.9f, 0.1f).ok);
 }
 
 KT1_CASE("PRJ-LEAD-ARC", "CMB-021 v1: one step of lead by the flight time; a still target is aimed at; low arc in reach") {

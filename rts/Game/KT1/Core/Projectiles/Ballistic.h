@@ -6,15 +6,32 @@
 // tank shell 2 to 5 elmos at 85 to 170 elmos): a ground attack on a structure then strikes the terrain before the
 // structure's box. The original's shell lands on the clicked point (PARITY: faf-re CAiTarget::GetTargetPosGun gives
 // a ground target's point unchanged to the aim). Engine-free: CCannon::CalcWantedDir applies it.
+// Also the short-shot launch speed both arcs use (PARITY:BAL-MV): CCannon for its aim, line of fire, lead time and
+// launch, ProjectileMath.h for a high shell.
 
 #ifndef KT1_CORE_PROJECTILES_BALLISTIC_H
 #define KT1_CORE_PROJECTILES_BALLISTIC_H
+
+#include <cmath>
 
 namespace KT1::Core::Projectiles {
 
 // the vertical launch speed that makes a shell stepped per frame pass through the point the smooth solution aims at:
 // vy is that solution's vertical speed, g the gravity per frame^2 (negative: down); elmos per frame
 inline float SteppedLaunchVy(float vy, float g) { return vy - 0.5f * g; }
+
+// closer than reduceDist the launch speed v falls with the square root of the distance over it (PARITY:BAL-MV: faf-re
+// CAimManipulator.cpp by the horizontal distance, RUnitBlueprint.cpp by the straight one at launch); 0 = no such rule
+inline float ShortShotSpeed(float v, float dist, float reduceDist) {
+	return reduceDist > dist && dist > 0 ? v * std::sqrt(dist / reduceDist) : v;
+}
+
+// does any arc of speed v under gravity g (negative: down) pass through the point dist away and dy up. A slowed shot can
+// fail this up a steep slope inside its range; the original then has no aim and does not fire (PARITY:BAL-ARC)
+inline bool ArcReaches(float v, float g, float dist, float dy) {
+	const float vsq = v * v;
+	return vsq * vsq + 2 * vsq * g * dy - g * g * dist * dist >= 0;
+}
 
 } // namespace KT1::Core::Projectiles
 

@@ -1129,6 +1129,13 @@ void CBuilderCAI::ExecuteCapture(Command& c)
 			return;
 		}
 
+		// KT1 hook (DS-000174): a target in the air ends the order, on the way there too
+		if (KT1::Core::Builders::CaptureRefused(unit->unitDef->canfly && unit->IsInAir())) {
+			ownerBuilder->StopBuild();
+			StopMoveAndFinishCommand();
+			return;
+		}
+
 		if (c.GetNumParams() == 5) {
 			const float3& pos = c.GetPos(1);
 			const float radius = c.GetParam(4) + 100.0f; // do not walk too far outside capture area
@@ -1958,7 +1965,8 @@ bool CBuilderCAI::FindCaptureTargetAndCapture(
 	for (const CUnit* unit: *qfQuery.units) {
 		const bool isAlliedUnit = teamHandler.Ally(owner->allyteam, unit->allyteam);
 		const bool isVisibleUnit = (unit->losStatus[owner->allyteam] & (LOS_INRADAR | LOS_INLOS));
-		const bool isCapturableUnit = !unit->beingBuilt && unit->unitDef->capturable;
+		const bool isCapturableUnit = !unit->beingBuilt && unit->unitDef->capturable
+			&& !KT1::Core::Builders::CaptureRefused(unit->unitDef->canfly && unit->IsInAir());   // KT1 hook (DS-000174)
 
 		const bool isEnemyTarget = ((ctrlOpt && owner->team != unit->team) || !isAlliedUnit);
 		const bool isValidTarget = ((unit != owner) && isVisibleUnit && isCapturableUnit);

@@ -77,3 +77,9 @@ KT1_CASE("BLD-RECLAIM-AIRBORNE", "DS-000163: a finished unit in the air takes no
 	KT1_CHECK(!ReclaimRefused(false, false));
 	KT1_CHECK(!ReclaimRefused(false, true));
 }
+
+KT1_CASE("BLD-CAPTURE-AIRBORNE", "DS-000174: a unit in the air takes no capture; a landed one does") {
+	using namespace KT1::Core::Builders;
+	KT1_CHECK(CaptureRefused(true));
+	KT1_CHECK(!CaptureRefused(false));
+}
