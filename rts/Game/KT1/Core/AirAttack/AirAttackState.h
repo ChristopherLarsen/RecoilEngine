@@ -13,6 +13,17 @@ namespace KT1::Core::AirAttack {
 // orbit bands). Loads of 2 and 3 still read (LoadV2 / LoadV3 below)
 constexpr uint32_t SAVE_VERSION = 4;
 constexpr int32_t NONE = -1;           // DESIGN: no unit, no frame
+constexpr int32_t GROUND = -3;         // DESIGN: the target of a gunship's circle round a point on the ground (DS-000125)
+// what an attack order's parameters name: one a unit, three or more a point
+enum class AttackCentre { None, Unit, Ground };
+constexpr AttackCentre AttackCentreOf(bool attackOrder, int params) {
+	if (!attackOrder) return AttackCentre::None;
+	return params == 1 ? AttackCentre::Unit : params >= 3 ? AttackCentre::Ground : AttackCentre::None;   // DESIGN: x, y, z
+}
+// only a real unit can die and leave its attacker to pick the next target
+constexpr bool DiedInCircle(int32_t target, bool attackMode, bool living) { return attackMode && target >= 0 && !living; }
+// an attack order at the queue's head that no longer has a target; a ground attack always has one
+constexpr bool AttackGone(AttackCentre c, bool unitExists) { return c == AttackCentre::None || (c == AttackCentre::Unit && !unitExists); }
 constexpr int32_t FOCUS = -2;          // DESIGN: the target of a builder's circle round a work that is not a unit (a reclaim of a feature)
 
 struct CircleDef {                     // a gunship or builder def, elmos; below 0: none

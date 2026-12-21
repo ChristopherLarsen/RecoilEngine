@@ -126,6 +126,12 @@ inline void UnitsExact(const float3& mins, const float3& maxs, std::vector<CUnit
 	quadField.GetUnitsExact(q, mins, maxs);
 	out.assign(q.units->begin(), q.units->end());
 }
+// the same by the mid point, for searches that keep units by it (DS-000146)
+inline void UnitsExactMid(const float3& mins, const float3& maxs, std::vector<CUnit*>& out) {
+	QuadFieldQuery q;
+	quadField.GetUnitsExactMid(q, mins, maxs);
+	out.assign(q.units->begin(), q.units->end());
+}
 
 class EngineWorld final : public BlastWorld {
 public:
@@ -174,7 +180,7 @@ public:
 	void UnitsInSphere(const float (&p)[3], float radius, std::vector<int32_t>& out) override {
 		const float3 c(p[0], p[1], p[2]);
 		const float r2 = radius * radius;
-		UnitsExact(float3(p[0] - radius, 0.0f, p[2] - radius), float3(p[0] + radius, 0.0f, p[2] + radius), scratch);
+		UnitsExactMid(float3(p[0] - radius, 0.0f, p[2] - radius), float3(p[0] + radius, 0.0f, p[2] + radius), scratch);
 		for (const CUnit* u : scratch)
 			if (!Fakes::Is(u) && u->midPos.SqDistance(c) <= r2) out.push_back(u->id);
 	}
@@ -192,7 +198,7 @@ public:
 	}
 	void UnitsInCylinder(float x, float z, float radius, std::vector<int32_t>& out) override {
 		const float r2 = radius * radius;
-		UnitsExact(float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius), scratch);
+		UnitsExactMid(float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius), scratch);
 		for (const CUnit* u : scratch)
 			if (!Fakes::Is(u) && u->midPos.SqDistance2D(float3(x, 0.0f, z)) <= r2) out.push_back(u->id);
 	}

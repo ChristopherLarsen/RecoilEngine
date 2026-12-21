@@ -10,6 +10,13 @@ constexpr unsigned int SubLayerCategory(unsigned int cat, unsigned int surface, 
 	return (cat & ~(surface | under)) | (dived ? under : surface);
 }
 
+// the category bits an aircraft carries (DS-000112): surface while it stands landed, its def's own in the air. A def without the
+// air category (a decoy) keeps its bits
+constexpr unsigned int AirLayerCategory(unsigned int cat, unsigned int defCat, unsigned int air, unsigned int surface, bool landed) {
+	if ((defCat & air) == 0) return cat;
+	return (cat & ~(air | surface)) | (landed ? surface : (defCat & (air | surface)));
+}
+
 // whether a weapon can attack the target on its layer now: its target categories, and no under-water target for a
 // weapon above the water that is not a water weapon. LOS, range and aim are judged elsewhere.
 constexpr bool LayerAllows(unsigned int targetCat, unsigned int onlyCat, bool waterWeapon, bool ownerUnder, bool targetUnder) {

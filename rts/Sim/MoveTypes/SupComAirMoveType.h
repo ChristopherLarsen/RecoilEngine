@@ -86,6 +86,8 @@ public:
 	/// the height a transport loads and unloads at over pos: the reference plus the load height, or the
 	/// command AI's own height when no load height is set
 	float TransportHeight(const float3& pos, float engineHeight) const;
+	/// DS-000124: launched from a carrier's deck: airborne at once, at its top speed along its heading
+	void LaunchAt();
 	/// true when a load height is set: the transport docks only once it holds that height
 	bool HoldsLoadHeight() const { return (loadHeight > 0.0f); }
 	/// MOV-014: a falling wreck struck a shield surface: reflect the fall velocity about the surface outward

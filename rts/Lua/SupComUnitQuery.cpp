@@ -124,7 +124,7 @@ namespace {
 		}
 
 		QuadFieldQuery qfQuery;
-		quadField.GetUnitsExact(qfQuery, float3(fx - radius, 0.0f, fz - radius), float3(fx + radius, 0.0f, fz + radius));
+		quadField.GetUnitsExactMid(qfQuery, float3(fx - radius, 0.0f, fz - radius), float3(fx + radius, 0.0f, fz + radius));
 
 		struct Hit { double d; int id; };
 		static std::vector<Hit> hits;

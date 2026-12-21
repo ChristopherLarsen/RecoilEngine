@@ -85,7 +85,7 @@ std::vector<int32_t> TeamUnits(int32_t team) {
 std::vector<int32_t> InSphere(float x, float y, float z, float radius) {
 	std::vector<int32_t> out;
 	QuadFieldQuery q;
-	quadField.GetUnitsExact(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	quadField.GetUnitsExactMid(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *q.units)
 		if (u->midPos.SqDistance(float3(x, y, z)) <= radius * radius && !Fakes::Is(u)) out.push_back(u->id);
 	return out;

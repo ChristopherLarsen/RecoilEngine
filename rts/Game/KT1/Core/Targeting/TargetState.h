@@ -177,6 +177,7 @@ public:
 	virtual float Height(int32_t unit) = 0;
 	virtual float Radius(int32_t unit) = 0;
 	virtual Layer MovementLayer(int32_t unit) = 0;          // the fork's supcomLayer
+	virtual bool Landed(int32_t) { return false; }          // an aircraft standing landed: judged by its movement layer (DS-000112)
 	virtual float GroundHeight(float x, float z) = 0;
 	virtual void UnitsInCylinder(float x, float z, float radius, std::vector<int32_t>& out) = 0;   // fakes left out
 	virtual void UnitsInRectangle(float x1, float z1, float x2, float z2, std::vector<int32_t>& out) = 0;

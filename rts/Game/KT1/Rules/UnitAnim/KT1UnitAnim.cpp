@@ -1200,7 +1200,7 @@ private:
 	static bool LinkNeighbour(const CUnit* u, float cx, float cz, float radius) {
 		const float radSqr = radius * radius;
 		QuadFieldQuery qfQuery;
-		quadField.GetUnitsExact(qfQuery, float3(cx - radius, 0.0f, cz - radius), float3(cx + radius, 0.0f, cz + radius));
+		quadField.GetUnitsExactMid(qfQuery, float3(cx - radius, 0.0f, cz - radius), float3(cx + radius, 0.0f, cz + radius));
 		for (const CUnit* o : *qfQuery.units) {
 			if (o == u || o->unitDef != u->unitDef || o->isDead || o->beingBuilt) continue;
 			if (o->midPos.SqDistance2D(float3(cx, 0.0f, cz)) <= radSqr) return true;

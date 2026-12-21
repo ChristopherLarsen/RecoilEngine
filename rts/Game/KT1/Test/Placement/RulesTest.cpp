@@ -406,6 +406,29 @@ KT1_CASE("WATER-1-G4-FLOAT-SLOPE", "a floating structure ignores the seabed's sl
 	KT1_CHECK(TestTerrain(aa, ramp, Site(100, 100), 8, 8, 4, false, 0) == Terrain::TOO_STEEP);
 }
 
+KT1_CASE("PLACE-SKIRT-EDGE", "DS-000113: a site whose placement skirt leaves the map is refused, its footprint inside or not") {
+	Kind k;                                                 // a T1 land factory: 5x5 squares, a 64-elmo skirt
+	k.structure = k.fine = true;
+	k.layers.land = true;
+	k.variation = 16;
+	k.xsize = k.zsize = 5;
+	k.placeX = k.placeZ = 64;
+	SiteValues v;
+	v.mapX = v.mapZ = 2048;
+	auto flat = [](float, float) { return 10.0f; };
+	auto none = [](float, float) { return false; };
+	auto no = [](DepositKind, float, float, float, float, bool) { return false; };
+	float bx = 0, bz = 0;
+	KT1_CHECK(CheckSite(k, 20, 1004, 0, true, v, flat, none, no, bx, bz) == Reason::OUTSIDE_MAP);     // the skirt reaches x = -12
+	KT1_CHECK(CheckSite(k, 2028, 1004, 0, true, v, flat, none, no, bx, bz) == Reason::OUTSIDE_MAP);
+	KT1_CHECK(CheckSite(k, 1004, 20, 0, true, v, flat, none, no, bx, bz) == Reason::OUTSIDE_MAP);
+	KT1_CHECK(CheckSite(k, 44, 1004, 0, true, v, flat, none, no, bx, bz) == Reason::NONE);
+	k.placeZ = 32;                                          // the skirt turns with the building
+	KT1_CHECK(CheckSite(k, 20, 1004, 1, true, v, flat, none, no, bx, bz) == Reason::NONE);
+	k.placeX = k.placeZ = 0;                                // no skirt: the footprint alone, as before
+	KT1_CHECK(CheckSite(k, 20, 1004, 0, true, v, flat, none, no, bx, bz) == Reason::NONE);
+}
+
 KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list, map, terrain, slope, structure, deposit") {
 	Kind k;
 	k.structure = true;

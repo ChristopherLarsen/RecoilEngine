@@ -3,6 +3,10 @@
 
 namespace KT1::Core::Move {
 
+// DS-000151 (MOV-016 R12): an aircraft, parked or not, never blocks or pushes a ground unit. A landed one has lost its
+// flying state and stands on the blocking map, so the unit's kind decides, not its state
+inline bool AircraftIgnoredByGround(bool groundMover, bool otherIsAircraft) { return groundMover && otherIsAircraft; }
+
 // A crossing outside the existing time window cannot contribute. The
 // distances retain their original order and strict comparisons, including
 // the boundary where a goal lies exactly at the crossing.

@@ -21,7 +21,7 @@
 namespace KT1::Core::Carry {
 
 constexpr uint32_t MIN_SAVE_VERSION = 7;
-constexpr uint32_t SAVE_VERSION = 9;        // DESIGN: the save's format (9: State.landing, patrolSince, lowDue, settle; 2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered; 7: Def.padEach; 8: named carrier launches)
+constexpr uint32_t SAVE_VERSION = 10;       // DESIGN: the save's format (10: State.loadWaits; 9: State.landing, patrolSince, lowDue, settle; 2: cargo speed: Def.transportReduction, State.cargoCap/speedBase/cargoFactor; 3: landed state: Def.airSphere, State.airPhase; 4: transport hover: Def.transportHoverHeight; 5: Def.launchInterval; 6: State.dockOrdered; 7: Def.padEach; 8: named carrier launches)
 constexpr float EPS_HEALTH = 1e-6f;         // DESIGN: the Lua's slack on full health and fuel
 constexpr float EPS_PEND = 1e-9f;           // DESIGN: health asked for below this is none
 constexpr float UNDOCK_FUEL = 0.992f;       // DESIGN near-parity (11-046): the original's 0.99, strictly greater
@@ -124,6 +124,7 @@ struct State {
 	std::map<int32_t, int32_t> landing;      // V9: an aircraft flying down to its reserved pad slot (slotOf), not yet docked
 	std::map<int32_t, int32_t> patrolSince;  // V9: the frame its patrol (re)started: the phase of the low-fuel check
 	std::set<int32_t> lowDue;                // V9: below the low fuel fraction, not yet sent to a pad
+	std::set<int32_t> loadWaits;             // V10 (DS-000091): Shift-loaded aircraft still running their own earlier orders
 	std::map<int32_t, int32_t> settle;       // V9: on the slot, the frame it attaches (and starts refuelling)
 
 	const Def& Of(int32_t def) const;
@@ -134,6 +135,9 @@ struct State {
 	int32_t Destination(int32_t aircraft) const;
 	bool QueueArrival(int32_t platform, int32_t aircraft, bool carrier, bool dock);
 	void CancelArrival(int32_t aircraft);
+	// a load order for an aircraft on its way in: a queued one lets the orders it already has run first
+	void NoteLoad(int32_t carrier, int32_t aircraft, bool queued, bool hasOrders);
+	bool HoldsLoad(int32_t aircraft, bool hasOrders);   // true: its own orders still run; ends the wait once they are done
 	void CancelRepair(int32_t aircraft);
 	// the front stored aircraft a carrier launches at this frame, if the launch is due; -1: none (SPC-015 v11)
 	void QueueLaunch(int32_t carrier, const LaunchRequest& request, bool shift, int32_t frame);
@@ -141,6 +145,7 @@ struct State {
 	std::vector<int32_t> Aboard(int32_t transport) const;   // the size classes aboard, in loading order
 	bool WaitsAt(int32_t pad, int32_t unit) const;
 	void LeaveQueue(int32_t pad, int32_t unit);
+	void BeginLanding(int32_t pad, int32_t aircraft);       // out of every queue, its slot reserved, flying down: not docked yet
 	int32_t FreeSlot(int32_t pad, int32_t aircraft) const;  // the lowest slot no other occupant has
 	void DropStored(int32_t carrier, int32_t aircraft);
 	void DropPending(int32_t carrier);                       // 11-046: an inbound list ends without a store; its Dock markers go too

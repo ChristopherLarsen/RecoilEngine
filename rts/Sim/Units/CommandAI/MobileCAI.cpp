@@ -4,6 +4,7 @@
 #include "MobileCAI.h"
 #include "Game/KT1/Core/Orders/GroundTries.h"
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
+#include "Game/KT1/Core/Orders/ReachFor.h" // KT1 hook: hover range by target layer (DS-000083)
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: cancel-distance cut only before a plain Move (DS-000004)
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8); attack stop (ORD-003 R13)
@@ -1019,8 +1020,14 @@ void CMobileCAI::ExecuteObjectAttack(Command& c)
 		return;
 	}
 
+	// KT1 DS-000083: a hovering aircraft stops by the weapons that can take the target on its layer now, so a gunship whose
+	// lasers outrange its torpedoes comes on to torpedo range of a dived submarine
+	const float closeReach = !owner->unitDef->IsHoveringAirUnit()? owner->maxRange:
+		KT1::Core::Orders::ReachFor(owner->weapons, owner->maxRange,
+			[&](const CWeapon* w) { return w->CanTargetLayer(orderTarget); }, [](const CWeapon* w) { return w->range; });
+
 	// target is probably close enough
-	if (targetMidPosDist2D < (owner->maxRange * ((kt1Ring > 0.0f)? 0.9f: KT1_ATTACK_REACH))) {
+	if (targetMidPosDist2D < (closeReach * ((kt1Ring > 0.0f)? 0.9f: KT1_ATTACK_REACH))) {
 		if (owner->unitDef->IsHoveringAirUnit() || (targetMidPosVec.SqLength2D() < 1024) || tryOwnerRotation) {
 			StopMove();
 			owner->moveType->KeepPointingTo(orderTarget->midPos, minPointingDist, true);

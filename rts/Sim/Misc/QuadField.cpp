@@ -18,6 +18,7 @@
 	#include "Sim/Projectiles/Projectile.h"
 	#include "Sim/Units/Unit.h"
 	#include "Sim/Weapons/PlasmaRepulser.h"
+	#include "Game/KT1/Core/Common/MidRect.h" // KT1 hook: DS-000146
 	#include "Game/KT1/Core/Projectiles/HitBox.h" // KT1 hook: HIT-QUAD
 	#include "Game/KT1/Core/Damage/BlastArea.h" // KT1 hook: HIT-AREA
 #endif
@@ -412,7 +413,8 @@ void CQuadField::GetQuadsOnWideRay(QuadFieldQuery& qfq, const float3& start, con
 static float UnitQuadReach(const CUnit* unit)
 {
 	const float3 c = unit->relMidPos + unit->collisionVolume.GetOffsets();
-	return KT1::Core::Projectiles::QuadReach(unit->radius, unit->collisionVolume.GetBoundingRadius(), c.x, c.y, c.z);
+	const float reach = KT1::Core::Projectiles::QuadReach(unit->radius, unit->collisionVolume.GetBoundingRadius(), c.x, c.y, c.z);
+	return KT1::Core::Common::FiledReach(reach, unit->relMidPos.x, unit->relMidPos.y, unit->relMidPos.z);   // DS-000146
 }
 
 bool CQuadField::InsertUnitIf(CUnit* unit, const float3& wpos)
@@ -789,6 +791,35 @@ void CQuadField::GetUnitsExact(QuadFieldQuery& qfq, const float3& mins, const fl
 			if (pos.x < mins.x || pos.x > maxs.x)
 				continue;
 			if (pos.z < mins.z || pos.z > maxs.z)
+				continue;
+
+			qfq.units->push_back(unit);
+		}
+	}
+
+	return;
+}
+
+// KT1 hook: DS-000146
+void CQuadField::GetUnitsExactMid(QuadFieldQuery& qfq, const float3& mins, const float3& maxs)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	auto curThread = qfq.threadOwner;
+	QuadFieldQuery qfQuery;
+	qfQuery.threadOwner = curThread;
+	GetQuadsRectangle(qfQuery, mins, maxs);
+	const int tempNum = gs->GetMtTempNum(curThread);
+	qfq.units = tempUnits[curThread].ReserveVector();
+
+	for (const int qi: *qfQuery.quads) {
+		for (CUnit* unit: baseQuads[qi].units) {
+
+			if (unit->mtTempNum[curThread] == tempNum)
+				continue;
+
+			unit->mtTempNum[curThread] = tempNum;
+
+			if (!KT1::Core::Common::InRect(unit->midPos.x, unit->midPos.z, mins.x, mins.z, maxs.x, maxs.z))
 				continue;
 
 			qfq.units->push_back(unit);

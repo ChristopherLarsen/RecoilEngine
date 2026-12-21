@@ -113,7 +113,7 @@ std::vector<int> EngineWorld::AllUnits() { return Ids(unitHandler.GetActiveUnits
 std::vector<int> EngineWorld::UnitsIn(float x, float z, float radius, int team) {
 	const float r2 = radius * radius;
 	QuadFieldQuery q;
-	quadField.GetUnitsExact(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	quadField.GetUnitsExactMid(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	std::vector<int> out;
 	for (const CUnit* u : *q.units) {
 		if (team != CA::NONE && u->team != team) continue;

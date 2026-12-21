@@ -86,7 +86,7 @@ bool Held(const CUnit& transport, float x, float z, float query) {
 	float cargoRadius = 0;
 	for (const auto& t : transport.transportedUnits) cargoRadius = std::max(cargoRadius, t.unit->radius);
 	QuadFieldQuery found;
-	quadField.GetUnitsExact(found, float3(x - query, 0, z - query), float3(x + query, 0, z + query));
+	quadField.GetUnitsExactMid(found, float3(x - query, 0, z - query), float3(x + query, 0, z + query));
 	const float3 spot(x, 0, z);
 	for (const CUnit* u : *found.units) {
 		if (u == &transport || u->GetTransporter() != nullptr || u->isDead || u->IsInAir() || u->IsFalling()) continue;

@@ -343,6 +343,7 @@ void CUnit::PreInit(const UnitLoadParams& params)
 	harvestStorage = unitDef->harvestStorage;
 
 	moveType = MoveTypeFactory::GetMoveType(this, unitDef);
+	KT1::HitLand::SyncAirCategory(this, dynamic_cast<const AAirMoveType*>(moveType) != nullptr); // KT1 hook: an aircraft starts landed (DS-000112)
 	script = CUnitScriptFactory::CreateScript(this, unitDef);
 
 	if (unitDef->selfdExpWeaponDef != nullptr)
