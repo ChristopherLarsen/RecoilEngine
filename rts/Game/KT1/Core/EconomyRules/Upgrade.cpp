@@ -46,6 +46,7 @@ void Upgrades::Reset(Settings values, const std::vector<DefInput>& inputs) {
 		d.plant = in.plant;
 		d.immediateUpgrade = in.immediateUpgrade;
 		d.queueUnbuilt = in.queueUnbuilt;
+		d.differential = in.differential;
 		d.enhanceWork = in.enhanceWork;
 		d.enhanceUpkeep = in.enhanceUpkeep;
 		d.extractor = in.extractor;
@@ -127,6 +128,12 @@ void Upgrades::Start(UnitId unit, Kind kind, World& world, bool support) {
 		t.work = to->buildTime;
 		t.m = to->metal;
 		t.e = to->energy;
+		// PARITY (nx2 game.lua GetConstructEconomyModel): a target flagged differential costs its mass and energy less the
+		// source's, not below 0; the work (build time) is the target's whole, never a difference
+		if (to->differential) {
+			t.m = std::max(to->metal - d->metal, 0.0f);
+			t.e = std::max(to->energy - d->energy, 0.0f);
+		}
 	} else {
 		if (!d->enhanceWork) return;
 		t.work = *d->enhanceWork;
@@ -136,20 +143,10 @@ void Upgrades::Start(UnitId unit, Kind kind, World& world, bool support) {
 	State(unit, STATE_RUNNING, world);
 }
 
-// BLD-REFUND: a cancelled upgrade returns what its progress paid; what does not fit the stores is lost
-std::optional<Refund> Upgrades::Return(UnitId unit, const Task& task, World& world) {
-	if (task.progress <= 0) return std::nullopt;
-	const int team = world.Team(unit);
-	if (team == NONE) return std::nullopt;
-	const Refund r{unit, team, task.m * task.progress, task.e * task.progress};
-	const float amount[RESOURCES] = {r.m, r.e};
-	for (int res = MASS; res <= ENERGY; ++res) {
-		float stored = 0;
-		float storage = 0;
-		if (world.Store(team, res, stored, storage) && amount[res] > 0)
-			world.SetStore(team, res, std::min(storage, stored + amount[res]));
-	}
-	return r;
+// PARITY (faf-re CUnitUpgradeTask dtor, owner 2026-12-19): a cancelled upgrade returns nothing; the engine destroys the
+// partly built unit and the resources already drawn stay spent. Replaces BLD-REFUND (progress x cost).
+std::optional<Refund> Upgrades::Return(UnitId, const Task&, World&) {
+	return std::nullopt;
 }
 
 bool Upgrades::Taken(UnitId unit, World& world) {

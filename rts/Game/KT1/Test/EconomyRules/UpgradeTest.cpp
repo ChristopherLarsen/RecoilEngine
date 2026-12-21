@@ -325,8 +325,8 @@ KT1_CASE("ECOR-UP-CANCEL", "a right click or STOP returns the paid share, clippe
 	w.storage[1] = 50;
 	w.did.clear();
 	a = up.Command(1, MEX1, STOP, false, false, std::nullopt, w);
-	KT1_CHECK(a.allowed && a.refund && a.refund->team == 3 && a.refund->m == 20 && a.refund->e == 40);
-	KT1_CHECK(w.Take({"store 3 0 30", "store 3 1 50", "state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
+	KT1_CHECK(a.allowed && !a.refund);   // PARITY: a cancelled upgrade pays nothing back
+	KT1_CHECK(w.Take({"state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
 	KT1_CHECK(up.Command(1, MEX1, STOP, false, false, std::nullopt, w).allowed && w.did.empty());
 	KT1_CHECK(!up.Command(1, MEX1, UP, true, false, std::nullopt, w).allowed && w.did.empty());   // nothing to remove
 	// an enhancement costs nothing: no store is written
@@ -335,7 +335,7 @@ KT1_CASE("ECOR-UP-CANCEL", "a right click or STOP returns the paid share, clippe
 	up.Grant(2, up.Find(2)->serial, 0.5f, 1.0f, w);
 	w.did.clear();
 	a = up.Command(2, TUNE, STOP, false, false, std::nullopt, w);
-	KT1_CHECK(a.refund && a.refund->m == 0 && a.refund->e == 0);
+	KT1_CHECK(!a.refund);
 	KT1_CHECK(w.Take({"state 2 0 0", "suspend 2 0", "state 2 1 0", "state 2 2 0"}));
 }
 
@@ -695,7 +695,7 @@ KT1_CASE("ECOR-UP-SONAR-CHAIN", "a T1 sonar ordered to the ship chains through t
 	KT1_CHECK(!up.After(2, 3, Kind::Upgrade, second.task.chainTo, w) && up.Count() == 0 && w.did.empty());
 }
 
-KT1_CASE("ECOR-UP-SONAR-COST", "the ship step's request is the rate's share of the ship's work; cancelling at half refunds half the ship's cost") {
+KT1_CASE("ECOR-UP-SONAR-COST", "the ship step's request is the rate's share of the ship's work; cancelling at half refunds nothing") {
 	Upgrades up;
 	Fake w;
 	up.Reset(Values(), Inputs());
@@ -712,8 +712,8 @@ KT1_CASE("ECOR-UP-SONAR-COST", "the ship step's request is the rate's share of t
 	w.storage[1] = 20000;
 	w.did.clear();
 	Answer a = up.Command(1, SONAR2, STOP, false, false, std::nullopt, w);
-	KT1_CHECK(a.allowed && a.refund && a.refund->team == 4 && a.refund->m == 525 && a.refund->e == 6300);
-	KT1_CHECK(w.Take({"store 4 0 535", "store 4 1 6320", "state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
+	KT1_CHECK(a.allowed && !a.refund);
+	KT1_CHECK(w.Take({"state 1 0 0", "suspend 1 0", "state 1 1 0", "state 1 2 0"}));
 	KT1_CHECK(up.Count() == 0);
 }
 
@@ -750,4 +750,22 @@ KT1_CASE("UPG-DS19-ALLY-PAYS-OWN-SHARE", "DS-000019: an allied assistant's army 
 	KT1_CHECK(out.size() == 1 && out[0].team == 0 && out[0].rate == 20);
 	RatesByTeam(0, 20, {{1, 5}, {2, 5}, {1, 5}}, out);       // two allies, one with two engineers
 	KT1_CHECK(out.size() == 3 && out[1].rate == 10 && out[2].team == 2 && out[2].rate == 5);
+}
+
+
+KT1_CASE("ECOR-UP-DIFFERENTIAL", "a target flagged differential costs its cost less the source's, not below 0; the work stays whole") {
+	Upgrades up;
+	Fake w;
+	std::vector<DefInput> in = Inputs();
+	in[MEX1].metal = 15;
+	in[MEX1].energy = 100;                                           // above the target's energy: clamps to 0
+	in[MEX2].differential = true;
+	up.Reset(Values(), in);
+	w.units[1] = {MEX1};
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	const Task* t = up.Find(1);
+	KT1_CHECK(t != nullptr && t->work == 8 && t->m == 25 && t->e == 0);
+	w.units[2] = {MEX2};
+	up.Command(2, MEX2, UP, false, false, std::nullopt, w);          // mex3 is not flagged: its whole cost
+	KT1_CHECK(up.Find(2) != nullptr && up.Find(2)->m == 100 && up.Find(2)->e == 200);
 }
