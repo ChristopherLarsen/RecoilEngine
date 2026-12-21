@@ -6,7 +6,7 @@
 //             keeps GG.CmbDrop as a bridge
 // Switch:     mod option kt1_drop = 0 / 1; on by the archive marker; family combat. No check mode: it feeds back into what it reads
 // Config:     gamedata/kt1/drop.lua
-// Unit data:  customParams drop_offsets; per weapon arc "drop", AircraftBomb, drop_fit "1", salvo_delay
+// Unit data:  customParams drop_offsets; per weapon arc "drop", AircraftBomb, drop_fit "1", salvo_delay, drop_carpet "1"
 // Phases:     none: the gadget's call-ins drive it
 // State:      Core/Drop/DropState.h: the salvo per (carrier, weapon def), the falls to set again
 // Saved game: Persist::Saved, Core/Drop/DropState.h
@@ -189,7 +189,7 @@ private:
 			if (wd == nullptr) continue;
 			const auto& cp = wd->customParams;
 			if (!ParamIs(cp, "arc", "drop") || wd->type != "AircraftBomb" || !ParamIs(cp, "drop_fit", "1")) continue;
-			state.bombs[id] = {true, std::max(1, wd->salvosize), ParamNumber(cp, "salvo_delay", wd->salvodelay)};
+			state.bombs[id] = {true, std::max(1, wd->salvosize), ParamNumber(cp, "salvo_delay", wd->salvodelay), ParamIs(cp, "drop_carpet", "1")};
 		}
 		const int nu = unitDefHandler->NumUnitDefs();
 		world.offsets.assign(nu + 1, {});

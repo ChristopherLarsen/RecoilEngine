@@ -21,6 +21,7 @@ struct BombDef {                   // per weapon def that drops fitted bombs
 	bool known = false;
 	int32_t n = 1;                 // the salvo's size
 	float salvoDelay = 0;          // seconds
+	bool carpet = false;           // the bombs after the first fall about the place the first was aimed at, whatever the target does
 };
 
 struct DropValues {

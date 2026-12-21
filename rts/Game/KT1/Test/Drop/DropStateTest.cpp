@@ -69,6 +69,34 @@ KT1_CASE("DROP-SALVO-TARGET", "a target lost within the salvo: the place it was 
 	KT1_CHECK(s.salvos.empty());
 }
 
+KT1_CASE("DROP-CARPET", "a carpet salvo's later bombs fall about the place the first was aimed at; any other salvo follows the unit") {
+	for (const bool carpet : {true, false}) {
+		DropState s = Make();
+		s.bombs[2].carpet = carpet;
+		Sky w;
+		w.target = Target{144, 0, 0, 0.8f, true};   // 18 map units ahead: 3 s away, 3 a second across
+		const DropRecord a = s.Created(7, 1, 2, 100, w);
+		KT1_CHECK(a.k == 1 && a.target.moving);
+		for (int32_t k = 2; k <= 3; ++k) {
+			w.target = Target{144, 200.0f * k, 0, -0.8f, true};   // it turns back
+			const DropRecord b = s.Created(6 + k, 1, 2, 100 + 12 * (k - 1), w);
+			KT1_CHECK(b.k == k && b.hasTarget);
+			KT1_CHECK(b.target.moving == !carpet);
+			if (carpet) KT1_CHECK(b.target.x > 17.99f && b.target.x < 18.01f && b.target.z > 8.99f && b.target.z < 9.01f);
+			else KT1_CHECK(b.target.z > 25.0f * k - 0.01f && b.target.z < 25.0f * k + 0.01f);
+		}
+		w.target = Target{144, 80, 0, 0, true};
+		const DropRecord c = s.Created(20, 1, 2, 400, w);   // the next salvo aims at the unit again
+		KT1_CHECK(c.k == 1 && c.target.moving && c.target.z > 9.9f);
+	}
+	DropState s = Make();   // an attack on the ground: the same place for all
+	s.bombs[2].carpet = true;
+	Sky w;
+	w.target = Target{144, 40, 0, 0, false};
+	s.Created(7, 1, 2, 100, w);
+	KT1_CHECK_EQ(s.Created(8, 1, 2, 112, w).target.z, 5.0f);
+}
+
 KT1_CASE("DROP-SAVE", "the salvos and refits come back; a salvo of another def and a cut chunk are refused") {
 	DropState s = Make();
 	Sky w;

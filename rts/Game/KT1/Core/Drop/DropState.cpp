@@ -28,9 +28,11 @@ DropRecord DropState::Created(int32_t pro, int32_t owner, int32_t weapon, int32_
 	bool moves = world.ShotVelocity(pro, vx, vz) && vx * vx + vz * vz > STILL;
 	if (!moves) moves = world.UnitVelocity(owner, vx, vz);
 	if (moves) carrier = Carrier{vx * rate / mu, vz * rate / mu};
-	// a live unit target is read again for each bomb; else the place the salvo last used
+	// a live unit target is read again for each bomb; else the place the salvo last used.
+	// PARITY:lua TIFCarpetBombWeapon: a carpet salvo turns to that place after its first bomb
 	Target t;
-	bool has = world.TargetOf(owner, weapon, t);
+	const bool carpetPlace = d.carpet && s.k > 1 && s.hasTarget;
+	bool has = !carpetPlace && world.TargetOf(owner, weapon, t);
 	if (has) {
 		t = Target{t.x / mu, t.z / mu, t.vx * rate / mu, t.vz * rate / mu, t.moving};
 		s.hasTarget = true;
@@ -49,8 +51,14 @@ DropRecord DropState::Created(int32_t pro, int32_t owner, int32_t weapon, int32_
 	v.offsets = world.Offsets(owner);
 	FitResult r = Fit(rel, moves ? &carrier : nullptr, has ? &t : nullptr, s.k, d.n, v);
 	if (has && t.moving) {   // where it was predicted
-		s.tx = t.x + t.vx * r.t;
-		s.tz = t.z + t.vz * r.t;
+		float ahead = r.t;
+		if (d.carpet) {   // the middle of the salvo, not this bomb's place in it
+			v.offsets.clear();
+			ahead = Fit(rel, moves ? &carrier : nullptr, &t, 1, 1, v).t;
+			v.offsets = world.Offsets(owner);
+		}
+		s.tx = t.x + t.vx * ahead;
+		s.tz = t.z + t.vz * ahead;
 	}
 	if (r.landing) {   // the height above the ground where it lands
 		rel.h = (p[1] - std::max(world.Ground(r.lx * mu, r.lz * mu), 0.0f)) / mu;
