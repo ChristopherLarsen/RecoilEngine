@@ -340,6 +340,31 @@ KT1_CASE("UNITSCRIPT-DS193", "DS-000193: a mount's own barrels that fire in turn
 	}
 }
 
+KT1_CASE("UNITSCRIPT-SIDES", "DS-000193: a two-sided launcher fires a whole salvo from one side, the next from the other") {
+	const std::vector<float> x{4, -4, 4, -4};   // the T2 and T3 launchers: the numbers go right, left, right, left
+	KT1_CHECK(SideOrder(x, 2) == std::vector<int>({0, 2, 1, 3}));
+	KT1_CHECK(SideOrder(x, 4) == std::vector<int>({0, 2, 0, 2, 1, 3, 1, 3}));             // more shots than barrels on a side
+	KT1_CHECK(SideOrder({9, 1, 9, 1}, 2) == std::vector<int>({0, 2, 1, 3}));              // a mount off the model's middle
+	KT1_CHECK(SideOrder({-4, -4, 4, 4}, 2) == std::vector<int>({0, 1, 2, 3}));
+	KT1_CHECK(SideOrder(x, 1).empty());                                                   // no salvo: in turn as before
+	KT1_CHECK(SideOrder({4, -4}, 2).empty());                                             // one barrel a side
+	KT1_CHECK(SideOrder({0, 0, 0, 0}, 2).empty());                                        // no sides
+	KT1_CHECK(SideOrder({4, 4, 4, -4}, 2).empty());
+	KT1_CHECK(SideOrder({}, 2).empty());
+	const std::vector<int> order = SideOrder(x, 4);
+	const int barrels = static_cast<int>(order.size());
+	ShotState s;
+	std::vector<int> k;
+	for (int shot = 0; shot < 16; ++shot) {
+		const int f = 30 + 12 * shot;
+		KT1_CHECK(CountShot(s, f));
+		const int fired = EmissionPiece(-1, order, ShotSlot(s, f));
+		KT1_CHECK_EQ(x[fired] > 0, shot / 4 % 2 == 0);   // the side changes with the salvo only
+		Kicked(BarrelOrder::Alternate, barrels, s.shots, k);
+		KT1_CHECK(k.size() == 1 && order[k[0]] == fired);
+	}
+}
+
 KT1_CASE("UNITSCRIPT-TOGETHER", "barrels that fire together: each projectile of a salvo leaves from its own muzzle, from the first in every salvo") {
 	constexpr int SIZE = 4;
 	const std::vector<int> pair{11, 12}, three{11, 12, 13};

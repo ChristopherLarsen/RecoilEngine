@@ -50,6 +50,7 @@ std::map<int, bool> selected;   // by unit def id: the def is this class's
 struct DefReader {
 	std::map<std::string, int> pieces;
 	std::map<std::string, float> offsetX;   // a piece's own offset along x
+	std::vector<float> modelX;              // by piece number: its place across the model
 	US::Desc desc;
 	int P(const std::string& name) const {
 		const auto it = pieces.find(name);
@@ -198,6 +199,7 @@ CKT1UnitScript::Definition CKT1UnitScript::ReadDefinition(const UnitDef& def) {
 		const S3DModelPiece* piece = model->pieceObjects[i];
 		in.pieces[piece->name] = static_cast<int>(i);
 		in.offsetX[piece->name] = piece->offset.x;
+		in.modelX.push_back(piece->goffset.x);
 	}
 	Definition d;
 	d.animated = def.scriptName == "scripts/pm_unit.lua";
@@ -388,6 +390,24 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 			w.muzzles = US::DualMuzzles(ordered, w.barrelCount, w.muzzle, in.P("muzzle" + p + "b"), in.P("muzzle_right"), in.P("muzzle_left"));
 		else   // DS-000193: as many as the row's barrels; a model may have the muzzles without gun<n>_<k> pieces to kick
 			w.muzzles = US::MountMuzzles(ordered, t.barrels, in.P("muzzle" + n), [&](int k) { return in.P("muzzle" + n + "_" + std::to_string(k)); });
+		const auto& shots = *def.GetWeapon(i).def;
+		// a salvo that leaves shot by shot; one that leaves at once spans both sides in the original as well (DRLK001)
+		const bool inTurn = shots.salvosize > 1 && shots.salvodelay * GAME_SPEED >= 2 && shots.projectilespershot <= 1;
+		if (!t.dual && w.order == US::BarrelOrder::Alternate && inTurn && (w.barrels.empty() || w.barrels.size() == w.muzzles.size())) {
+			std::vector<float> across;
+			for (const int piece : w.muzzles) across.push_back(in.modelX[piece]);
+			const std::vector<int> order = US::SideOrder(across, shots.salvosize);
+			if (!order.empty()) {
+				std::vector<int> muzzles, barrels;
+				for (const int k : order) {
+					muzzles.push_back(w.muzzles[k]);
+					if (!w.barrels.empty()) barrels.push_back(w.barrels[k]);
+				}
+				w.muzzles = std::move(muzzles);
+				w.barrels = std::move(barrels);
+				w.barrelCount = std::max(1, static_cast<int>(w.barrels.size()));
+			}
+		}
 		w.shot.unpack = t.unpack;
 		w.unpackLocks = t.unpackLocks;
 		constexpr float SHORT = 0.4f, LONG = 3, UNIT = 8, RETURN_S = 0.3f, FAST = 40, KICK_MS = 60;   // DESIGN: aim.lua travel and Kick

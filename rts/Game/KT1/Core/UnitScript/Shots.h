@@ -228,6 +228,25 @@ std::vector<int> MountMuzzles(bool ordered, int barrels, int muzzle, More more) 
 	return out;
 }
 
+// DS-000193: the barrels of a two-sided launcher whose salvo leaves shot after shot, in firing order: one whole salvo from
+// one side, over that side's barrels in turn, the next salvo from the other side. x: each barrel's place across the mount,
+// in the row's order; burst: the shots of a salvo. Empty: no two sides of two or more barrels, the row's order stands.
+// PARITY:lua DefaultProjectileWeapon: one firing uses one rack's muzzle bones, the next firing the next rack
+inline std::vector<int> SideOrder(const std::vector<float>& x, int burst) {
+	constexpr std::size_t PAIR = 2;   // DESIGN: with one barrel a side there is no side to empty
+	if (burst < 2 || x.empty()) return {};
+	float low = x[0], high = x[0];
+	for (const float at : x) { low = std::min(low, at); high = std::max(high, at); }
+	const float middle = (low + high) / 2;
+	std::vector<int> sides[2];
+	for (std::size_t k = 0; k < x.size(); ++k) sides[(x[k] > middle) == (x[0] > middle) ? 0 : 1].push_back(static_cast<int>(k));
+	if (sides[0].size() < PAIR || sides[1].size() != sides[0].size()) return {};
+	std::vector<int> out;
+	for (const std::vector<int>& side : sides)
+		for (int shot = 0; shot < burst; ++shot) out.push_back(side[static_cast<std::size_t>(shot) % side.size()]);
+	return out;
+}
+
 // DS-000114: the slot of a cycling muzzle at frame f. In the frame a shot leaves, its flash and its projectile share the
 // slot of that shot; at any other time the weapon aims with the barrel that fires next.
 // PARITY:lua DefaultProjectileWeapon: one muzzle bone for a shot's flash and its projectile
