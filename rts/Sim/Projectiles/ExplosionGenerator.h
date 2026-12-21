@@ -221,6 +221,11 @@ public:
 		CEG_SPWF_NO_UNIT     = 1 << 7,  // only execute when the explosion doesn't hit a unit (environment)
 		CEG_SPWF_SHIELD      = 1 << 8,  // execute when the explosion hits a shield
 		CEG_SPWF_INTERCEPTED = 1 << 9,  // the weapon projectile was intercepted
+		// KT1 hook: a layer's flags are joined by "or", so these four name the water surface and what was struck together
+		CEG_SPWF_WATER_OPEN        = 1 << 10,  // on the water surface, nothing struck
+		CEG_SPWF_WATER_STRUCK      = 1 << 11,  // on the water surface, a unit, feature or shield struck
+		CEG_SPWF_UNDERWATER_OPEN   = 1 << 12,  // under water, nothing struck
+		CEG_SPWF_UNDERWATER_STRUCK = 1 << 13,  // under water, a unit, feature or shield struck
 		CEG_SPWF_ALWAYS_VISIBLE = 1 << 31,
 	};
 

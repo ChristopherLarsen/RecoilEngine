@@ -6,6 +6,7 @@
 #include <cinttypes>
 
 #include "ExplosionGenerator.h"
+#include "Game/KT1/Core/Projectiles/WaterHit.h"
 #include "Game/KT1/Core/ViewSettings/EffectDepth.h"
 #include "ExpGenSpawner.h" //!!
 #include "ExpGenSpawnable.h"
@@ -92,6 +93,10 @@ unsigned int CCustomExplosionGenerator::GetFlagsFromTable(const LuaTable& table)
 	flags |= (CEG_SPWF_NO_UNIT     * table.GetBool(     "nounit", false));
 	flags |= (CEG_SPWF_SHIELD      * table.GetBool(     "shield", false));
 	flags |= (CEG_SPWF_INTERCEPTED * table.GetBool("intercepted", false));
+	flags |= (CEG_SPWF_WATER_OPEN        * table.GetBool(       "wateropen", false));   // KT1 hook
+	flags |= (CEG_SPWF_WATER_STRUCK      * table.GetBool(     "waterstruck", false));
+	flags |= (CEG_SPWF_UNDERWATER_OPEN   * table.GetBool(  "underwateropen", false));
+	flags |= (CEG_SPWF_UNDERWATER_STRUCK * table.GetBool("underwaterstruck", false));
 	flags |= (CEG_SPWF_ALWAYS_VISIBLE * table.SubTable("properties").GetBool("alwaysvisible", false));
 
 	return flags;
@@ -1122,6 +1127,15 @@ bool CCustomExplosionGenerator::Explosion(
 
 	flags |= CEG_SPWF_SHIELD * shieldCollision;
 	flags |= CEG_SPWF_INTERCEPTED * (hitWeapon && !shieldCollision);
+
+	// KT1 hook: the water hit by what was struck
+	const KT1::Core::Projectiles::WaterHit waterHit = KT1::Core::Projectiles::WaterHitOf(
+		(flags & CEG_SPWF_WATER) != 0, (flags & CEG_SPWF_UNDERWATER) != 0,
+		unitCollision || hitObject.HasStored<CFeature>() || hitWeapon != nullptr);
+	flags |= CEG_SPWF_WATER_OPEN        * waterHit.open;
+	flags |= CEG_SPWF_WATER_STRUCK      * waterHit.struck;
+	flags |= CEG_SPWF_UNDERWATER_OPEN   * waterHit.underOpen;
+	flags |= CEG_SPWF_UNDERWATER_STRUCK * waterHit.underStruck;
 
 	const std::vector<ProjectileSpawnInfo>& spawnInfo = expGenParams.projectiles;
 	const GroundFlashInfo& groundFlash = expGenParams.groundFlash;
