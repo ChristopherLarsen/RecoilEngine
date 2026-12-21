@@ -1413,7 +1413,7 @@ static bool CommandsCancel(const Command& c, const Command& queuedCommand)
 		return false;
 
 	if (c.GetNumParams() == 1)
-		return (queuedCommand.GetParam(0) == c.GetParam(0));
+		return KT1::Core::Orders::SameTargetCancels((c.GetOpts() & SHIFT_KEY) != 0, queuedCommand.GetParam(0) == c.GetParam(0)); // KT1 DS-000135
 
 	if (c.GetNumParams() < 3)
 		return false;
