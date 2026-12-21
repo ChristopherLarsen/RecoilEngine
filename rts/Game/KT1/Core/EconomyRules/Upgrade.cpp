@@ -223,8 +223,9 @@ Answer Upgrades::Command(UnitId unit, int def, int command, bool right, bool int
 		// BLD-MECH-3 (PARITY:FAF FactoryUnit.lua OnStartBuild): a factory's HQ upgrade takes away its own Guard while it
 		// runs, so assisting cannot cancel it; a support-factory upgrade keeps it. Refused silently, as a missing button.
 		a.allowed = false;
-	} else if (command == settings.stopCommand && running && !(internal && task->second.progress >= DONE_AT)) {
-		// PARITY:15-037 owner-change cleanup must not refund/cancel the already completed gift.
+	} else if (command == settings.stopCommand && running && !(internal && task->second.kind == Kind::Upgrade)) {
+		// PARITY:15-037: the owner-change cleanup's own stop (OrderRules ChangedOwner) must not cancel an upgrade that Carried
+		// kept, at whatever progress; a player's stop cancels it.
 		cancel();
 	}
 	return a;
