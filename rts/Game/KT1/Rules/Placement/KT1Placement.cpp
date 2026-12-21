@@ -311,7 +311,7 @@ bool PlacementRule::BuildOrder(const ::Command& c, Site& out) const {
 // ---------------------------------------------------------------------- rectangles
 void PlacementRule::Snap(int def, float x, float z, int facing, float& bx, float& bz) const {
 	const DefRow& d = defs[def];
-	P::Snap(x, z, P::FootprintHalf(d.kind.xsize, d.kind.zsize, facing), config.cell_elmos, d.kind.fine, bx, bz);
+	P::SnapKind(x, z, d.kind.xsize, d.kind.zsize, d.kind.placeX, d.kind.placeZ, facing, config.cell_elmos, d.kind.fine, bx, bz);
 }
 
 float PlacementRule::ConstructionRadius(int def, int facing, float dx, float dz, float dy, float modelRadius) const {

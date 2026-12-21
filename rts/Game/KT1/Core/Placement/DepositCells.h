@@ -32,6 +32,15 @@ Half FootprintHalf(int xsize, int zsize, int facing);            // a kind of xs
 // the build position on the grid: fine is a kind in the 8-elmo unit (customParams.supcom_footprint_squares)
 void Snap(float x, float z, Half half, float cell, bool fine, float& outX, float& outZ);
 
+// PARITY: the original snaps a structure by its skirt (Physics.SkirtSizeX/Z). The whole squares one axis of a fine kind
+// snaps by: its skirt (place_x or place_z, elmos; 0: none), never below its footprint of `size` squares. The engine's
+// Pos2BuildPos (SupComBuildSnap) and the placement rule both use this, so they build at the same centre
+int SnapSquares(int size, float place);
+// the centre on one axis of `squares` squares: their low edge on the nearest square line, a tie to the even line
+float SnapSquareLine(float v, int squares);
+// a kind's build position, equal to the engine's Pos2BuildPos for a fine kind; placeX, placeZ: its skirt at facing 0
+void SnapKind(float x, float z, int xsize, int zsize, float placeX, float placeZ, int facing, float cell, bool fine, float& outX, float& outZ);
+
 Rect DepositRect(const Deposit& deposit, float cell);
 // the first deposit (list order) nested with the footprint rectangle; -1: none
 int Find(std::span<const Deposit> deposits, const Rect& rect, float cell);
