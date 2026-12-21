@@ -64,6 +64,18 @@ KT1_CASE("PRJ-MOVESPREAD-SWITCH", "06-108: the spray switches only when moving s
 	KT1_CHECK(!none);
 }
 
+KT1_CASE("PRJ-REAIM-DRIFT", "DS-000108: a bearing that moves half the firing tolerance is aimed again, not after 20 degrees or 15 frames") {
+	const auto apart = [](float degrees) { const float c = 2.0f * std::sin(degrees * 3.14159265f / 360.0f); return c * c; };
+	const float tank = ReaimStepSq(2.0f, true);
+	KT1_CHECK(!ReaimOnDrift(tank, apart(0.9f)));
+	KT1_CHECK(ReaimOnDrift(tank, apart(1.1f)));                             // still inside the tolerance of 2
+	KT1_CHECK(ReaimOnDrift(tank, apart(15.0f)));
+	KT1_CHECK(!ReaimOnDrift(ReaimStepSq(0.0f, true), 0.0f));                // a still target is not asked for every frame
+	KT1_CHECK(ReaimOnDrift(ReaimStepSq(0.01f, true), apart(0.2f)));
+	KT1_CHECK(!ReaimOnDrift(ReaimStepSq(180.0f, true), apart(19.0f)));      // a loose mount keeps the stock 20 degrees
+	KT1_CHECK(!ReaimOnDrift(ReaimStepSq(2.0f, false), apart(15.0f)));       // no tolerance stated: stock
+}
+
 KT1_CASE("BAL-FR-DIRECT", "audit-weapon-ballistics G1: firing_randomness is the spread of a flat weapon; an explicit spread wins") {
 	KT1_CHECK_EQ(SpreadDegrees(0.0f, 2.5f), 2.5f);
 	KT1_CHECK_EQ(SpreadDegrees(4.0f, 2.5f), 4.0f);

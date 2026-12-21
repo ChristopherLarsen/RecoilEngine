@@ -38,6 +38,22 @@ constexpr int kAimNone = -1, kAimGround = -2;
 inline int AimKey(bool isUnit, int unitId, bool isGround) { return isUnit ? unitId : (isGround ? kAimGround : kAimNone); }
 inline bool AimOnTargetChange(int aimedKey, int currentKey) { return currentKey != kAimNone && aimedKey != currentKey; }
 
+// PARITY:RE CAimManipulator::ManipulatorUpdate / Track (DS-000108): the turret is held against the weapon's firing tolerance
+// every tick, so a shot never leaves with the target further off the bore than that. Here the script holds the pieces against
+// the tolerance when it is asked to aim, so it must be asked again before the target's bearing, seen from the hull, has moved
+// that far: a target that moves and a hull that turns both count.
+// DESIGN: half the tolerance, so a turret that keeps up is still inside it when asked and does not lose a shot; never less than
+// a tenth of a degree, which float directions can still tell apart
+constexpr float kReaimShare = 0.5f, kReaimLeastDegrees = 0.1f, kReaimMostDegrees = 20.0f;
+// the bearing change that asks for a new aim, as the squared distance between two unit directions; -1: no tolerance in the data
+inline float ReaimStepSq(float toleranceDegrees, bool stated) {
+	if (!stated) return -1.0f;
+	const float degrees = std::max(kReaimLeastDegrees, std::min(kReaimMostDegrees, toleranceDegrees * kReaimShare));
+	const float step = degrees * 0.017453293f;   // chord = angle to within half a percent up to 20 degrees
+	return step * step;
+}
+inline bool ReaimOnDrift(float stepSq, float distanceSq) { return stepSq > 0.0f && distanceSq >= stepSq; }
+
 // PARITY:lua DefaultProjectileWeapon IdleState (RackReloadTimeout): a rack cut short keeps its unfired shots; the
 // next salvo fires only those if it starts before the timeout, else the rack has reloaded and the salvo is full
 struct RackKeep {

@@ -133,6 +133,8 @@ CR_REG_METADATA(CWeapon, (
 	CR_MEMBER(kt1WasMoving),
 	CR_MEMBER(kt1SalvoStopsOnLoss),
 	CR_MEMBER(kt1AimedKey),
+	CR_MEMBER(kt1ReaimStepSq),
+	CR_MEMBER(kt1AimedLocal),
 	CR_MEMBER(kt1RackLeft),
 	CR_MEMBER(kt1RackUntil),
 	CR_MEMBER(kt1RackTimeout),
@@ -234,6 +236,8 @@ CWeapon::CWeapon(CUnit* owner, const WeaponDef* def):
 	kt1WasMoving(false),
 	kt1SalvoStopsOnLoss(false),
 	kt1AimedKey(-1),
+	kt1ReaimStepSq(-1.0f),
+	kt1AimedLocal(ZeroVector),
 	kt1RackLeft(0),
 	kt1RackUntil(-1),
 	kt1RackTimeout(0),
@@ -440,6 +444,11 @@ bool CWeapon::CanCallAimingScript(bool validAngle) const {
 	ret |= (wantedDir.dot(lastRequestedDir) <= maxAimOffset);
 	// KT1 hook: a new target is aimed at once (the original's OnGotTarget)
 	ret |= KT1::Core::Projectiles::AimOnTargetChange(kt1AimedKey, KT1AimKey());
+	// KT1 hook: DS-000108 a bearing that has moved a good part of the firing tolerance is aimed at once
+	if (kt1ReaimStepSq > 0.0f) {
+		const float3 local(wantedDir.dot(owner->rightdir), wantedDir.dot(owner->updir), wantedDir.dot(owner->frontdir));
+		ret |= KT1::Core::Projectiles::ReaimOnDrift(kt1ReaimStepSq, local.SqDistance(kt1AimedLocal));
+	}
 
 	// NOTE: angleGood checks unit/maindir, not the weapon's current dir
 	// ret |= (!validAngle);
@@ -473,6 +482,7 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 	const float localX = wantedDir.dot(owner->rightdir);
 	const float localY = wantedDir.dot(owner->updir);
 	const float localZ = wantedDir.dot(owner->frontdir);
+	kt1AimedLocal = float3(localX, localY, localZ);
 
 	const float heading = GetHeadingFromVectorF(localX, localZ);
 	const float pitch = math::asin(std::clamp(localY, -1.0f, 1.0f));
