@@ -108,6 +108,8 @@ std::vector<A::Action> Actions() {
 			for (const auto& a: list->items) parts.table.push_back({TextOf(a, "id"), TextOf(a, "cat"), TextOf(a, "engine"), TextOf(a, "desc"), KeysOf(a.Find("keys"))});
 		if (const auto* keys = root->Find("special_keys"))
 			for (size_t i = 0; i < keys->keys.size(); ++i) parts.specialKeys[keys->keys[i]] = KeysOf(&keys->items[i]);
+		if (const auto* dropped = root->Find("unbound_keys"))
+			for (size_t i = 0; i < dropped->keys.size(); ++i) parts.unboundKeys[dropped->keys[i]] = KeysOf(&dropped->items[i]);
 	} else LOG_L(L_ERROR, "[keys] the build has no action table");
 	if (const auto* root = HudData::Table("design/ui/build_groups"))
 		if (const auto* groups = root->Find("groups"))
