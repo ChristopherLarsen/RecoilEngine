@@ -136,6 +136,18 @@ KT1_CASE("VET-002-R1-R5", "a credit is capped at the band and gives one level at
 	KT1_CHECK_EQ(f.world.params[1].next, 0.0f);
 }
 
+KT1_CASE("VET-HEAL-BASE", "a level-up heals a share of the def's max health, not of a base raised by upgrades (parity)") {
+	Fixture f;
+	f.Add(1, TANK, 0);                                                           // def health 100
+	SetBase(f.state, f.cx, 1, 200, f.world);                                     // an upgrade raised the base
+	f.world.units[1].maxHp = 200;
+	f.world.units[1].hp = 50;
+	Credit(f.state, f.cx, 1, 200, f.world);
+	KT1_CHECK_EQ(Level(f, 1), 1);
+	KT1_CHECK(std::fabs(f.world.units[1].maxHp - 220.0f) < 1e-3f);               // the step scales the live max
+	KT1_CHECK(std::fabs(f.world.units[1].hp - 70.0f) < 1e-3f);                   // + 0.2 x 100, not 0.2 x 200
+}
+
 KT1_CASE("VET-003-R1", "a kill is shared by damage dealt; allies and self do not count; a dead attacker's share is dropped, or redistributed") {
 	Fixture f;
 	f.Add(1, TANK, 2); f.Add(2, TANK, 2); f.Add(3, TANK, 3);
