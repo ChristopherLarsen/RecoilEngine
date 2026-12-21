@@ -11,6 +11,7 @@
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/FileQueryFlags.h"
 #include "System/FileSystem/VFSModes.h"
+#include "Game/KT1/Core/Common/Utf8File.h"
 #include "System/Log/ILog.h"
 
 #include "lib/lua/include/LuaInclude.h"
@@ -124,15 +125,8 @@ void DumpIfAsked(lua_State* L, int index, const std::string& parserFile)
 	}
 	out += '\n';
 
-	std::FILE* f = std::fopen(path.c_str(), "wb");
-	if (f == nullptr) {
+	if (!::KT1::Core::Utf8File::WriteAll(path, out)) {
 		LOG_L(L_ERROR, "[KT1 defs] could not write %s", path.c_str());
-		return;
-	}
-	const size_t written = std::fwrite(out.data(), 1, out.size(), f);
-	std::fclose(f);
-	if (written != out.size()) {
-		LOG_L(L_ERROR, "[KT1 defs] short write to %s", path.c_str());
 		return;
 	}
 	LOG("[KT1 defs] dumped %s to %s (%u bytes)", parserFile.c_str(), path.c_str(), static_cast<unsigned>(out.size()));

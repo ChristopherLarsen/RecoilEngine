@@ -16,6 +16,7 @@
 #include "Game/KT1/KT1Register.h"
 #include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileQueryFlags.h"
+#include "Game/KT1/Core/Common/Utf8File.h"
 #include "System/Log/ILog.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -142,8 +143,10 @@ private:
 		if (rate > 0.0f) Command("setspeed 1");
 		const float covered = std::max(Covered(), LEAST), fps = static_cast<float>(count) / covered;
 		const int w = static_cast<int>(view.width), h = static_cast<int>(view.height);
-		std::ofstream out(dataDirsAccess.LocateFile(folder + "/clip.json", FileQueryFlags::WRITE));
-		if (out) out << Fmt(R"({"frames": %d, "width": %d, "height": %d, "seconds": %.4f, "fps": %.4f, "game_frame_end": %d, "flipped": false, "slowed": %s})",
+		std::ofstream out;
+		const std::string clipPath = dataDirsAccess.LocateFile(folder + "/clip.json", FileQueryFlags::WRITE);
+		if (!::KT1::Core::Utf8File::OpenWrite(out, clipPath)) LOG_L(L_ERROR, "[CLIP] cannot write %s", clipPath.c_str());
+		else out << Fmt(R"({"frames": %d, "width": %d, "height": %d, "seconds": %.4f, "fps": %.4f, "game_frame_end": %d, "flipped": false, "slowed": %s})",
 			count, w, h, covered, fps, M::Frame(), rate > 0.0f ? "true" : "false") << "\n";
 		LOG("[CLIP] done frames=%d drawn=%d seconds=%.2f fps=%.2f %dx%d %s", count, drawn, covered, fps, w, h, folder.c_str());
 		Call("WG.hudAlerts.Raise", {std::string("capture"), std::string("built"), Fmt("Clip recorded: %d frames", count)});

@@ -27,6 +27,7 @@
 #include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/FileQueryFlags.h"
+#include "Game/KT1/Core/Common/Utf8File.h"
 #include "System/Log/ILog.h"
 #include "lib/lua/include/LuaInclude.h"
 
@@ -279,10 +280,8 @@ std::string Tip(int i) {
 	return T("tip." + std::string(number.size() > 1 ? "" : "0") + number);
 }
 void WriteFile(const char* name, const std::string& text) {
-	auto* out = std::fopen(dataDirsAccess.LocateFile(name, FileQueryFlags::WRITE).c_str(), "wb");
-	if (out == nullptr) return;
-	std::fwrite(text.data(), 1, text.size(), out);
-	std::fclose(out);
+	const std::string path = dataDirsAccess.LocateFile(name, FileQueryFlags::WRITE);
+	if (!::KT1::Core::Utf8File::WriteAll(path, text)) LOG_L(L_ERROR, "[KT1 front] cannot write %s", path.c_str());
 }
 
 } // namespace Front::Launch
