@@ -121,6 +121,7 @@ struct FeatureView {
 	float radius = 0.0f;
 	float heading = 0.0f;      // GetFeatureHeading, degrees
 	float3 colVolScales;       // GetFeatureCollisionVolumeData's first three
+	bool hidden = false;       // not to be drawn: noDraw (a prop under a building), or out of the world
 };
 
 } // namespace KT1

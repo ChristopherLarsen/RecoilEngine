@@ -132,6 +132,7 @@ bool DrawView::Feature(int id, FeatureView& out) const {   // KT1 hot
 	constexpr float TURN_DEGREES = 360.0f, TURN_UNITS = 65536.0f;   // DESIGN (stock): a heading is a 16-bit turn
 	out.heading = f->heading * (TURN_DEGREES / TURN_UNITS);
 	out.colVolScales = f->collisionVolume.GetScales();
+	out.hidden = f->noDraw || f->IsInVoid();
 	return true;
 }
 

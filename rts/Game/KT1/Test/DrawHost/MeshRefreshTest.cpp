@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 #include "../KT1Test.h"
 #include "Game/KT1/Core/DrawHost/MeshRefresh.h"
+#include "Game/KT1/Core/DrawHost/MinimapModel.h"
 #include <array>
 #include <limits>
 
@@ -41,4 +42,12 @@ KT1_CASE("ASYNCVIEW-CAMERA", "camera translations preserve inverse projection an
 			KT1_CHECK(cell==float(i==j));
 		}
 	}
+}
+
+KT1_CASE("MINIMAP-MODEL-HIDDEN", "DS-000087: a hidden unit or prop, or a unit kept off the minimap, has no model there") {
+	using namespace KT1::Core::DrawHost;
+	KT1_CHECK(OnMinimap({false, false, true}));
+	KT1_CHECK(!OnMinimap({true, false, true}));    // stored in a carrier, or a prop under a building
+	KT1_CHECK(!OnMinimap({false, true, true}));    // Spring.SetUnitNoMinimap
+	KT1_CHECK(!OnMinimap({false, false, false}));  // an enemy out of sight
 }

@@ -64,6 +64,7 @@ bool DrawView::Unit(int id, UnitView& out) const {   // KT1 hot
 	out.inLos = full || (los & LOS_INLOS) != 0;
 	out.inRadar = full || (los & LOS_INRADAR) != 0;
 	out.hidden = u->noDraw || u->IsInVoid();
+	out.noMinimap = u->noMinimap;
 	out.icon = u->GetIsIcon();
 	return true;
 }
