@@ -7,7 +7,7 @@
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/TraceRay.h"
-#include "Game/KT1/Core/Intel/BeamSight.h"
+#include "Game/KT1/Host/DrawSight.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Core/DrawHost/ViewerSight.h"
 #include "Rendering/GlobalRendering.h"
@@ -88,19 +88,12 @@ const std::vector<int>& DrawView::UnitIds() const {
 
 int DrawView::Step() const { return gs->frameNum; }
 
-// Keep the list gate independent of who fired the shot. Spring.GetVisibleProjectiles uses the
-// object's LOS rule (including air LOS and alwaysVisible), followed by its draw-radius frustum.
+// The shot is in the view and the viewer sees it, as ProjectileDrawer draws it.
 bool DrawView::VisibleWeaponProjectile(int id) const {
 	const CProjectile* p = projectileHandler.GetProjectileBySyncedID(id);
 	if (p == nullptr || !p->weapon || p->piece || !camera->InView(p->pos, p->GetDrawRadius())) return false;
 	if (gu->spectating && gu->spectatingFullView) return true;
-	if (!teamHandler.IsValidAllyTeam(gu->myAllyTeam)) return false;
-	if (!p->hitscan) return losHandler->InLos(p, gu->myAllyTeam);
-	// Match 07-006 in ProjectileDrawer: a visible source alone cannot reveal the far end.
-	const float3 end = p->pos + p->speed;
-	const bool endSeen = p->alwaysVisible || (p->useAirLos ? losHandler->InAirLos(end, gu->myAllyTeam)
-		: losHandler->InLos(end, gu->myAllyTeam));
-	return Core::Intel::ShotSeen(true, false, endSeen);
+	return DrawSight::ProjectileSeenBy(gu->myAllyTeam, *p);
 }
 
 RayHit DrawView::Trace(int x, int y) const {

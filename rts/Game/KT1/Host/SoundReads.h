@@ -14,7 +14,7 @@ namespace KT1::SoundReads {
 struct At { float x = 0.0f, y = 0.0f, z = 0.0f; };
 struct UnitAt { int def = 0, team = -1; At at; float build = 1.0f; bool audible = false, inSight = false, onWater = false; };   // def 0: the viewer does not know it
 std::optional<UnitAt> Unit(int id);                        // a unit the viewer sees or has on radar
-bool InLos(const At& at);                                  // of the viewer's ally team
+bool InLos(const At& at);                                  // of the viewer's ally team; under water by its water vision
 std::optional<Audio::Rules::UnitFacts> Facts(int def);
 std::optional<Audio::Rules::WeaponFacts> Weapon(int def);
 bool Play(const std::string& item, float volume, const std::optional<At>& at, const std::string& channel);   // false: refused

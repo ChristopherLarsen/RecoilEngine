@@ -13,6 +13,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/KT1/Data/Json.h"
 #include "Game/KT1/Data/Number.h"
+#include "Game/KT1/Host/DrawSight.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Lua/LuaParser.h"
 #include "Map/MapParser.h"
@@ -20,7 +21,6 @@
 #include "Map/ReadMap.h"
 #include "Rendering/Env/Decals/GroundDecal.h"
 #include "Rendering/Env/IGroundDecalDrawer.h"
-#include "Sim/Misc/LosHandler.h"     // KT1 lint: allow draw-sim-include 20-008: scorch marks wait for sight
 #include "Sim/Misc/TeamHandler.h"    // KT1 lint: allow draw-sim-include validate the local viewing army
 #include "Sim/Units/UnitHandler.h"     // KT1 lint: allow draw-sim-include the tread switch takes the unit itself
 #include "System/Config/ConfigHandler.h"
@@ -183,7 +183,7 @@ int Observer() {
 
 bool SpotSeen(float x, float y, float z) {
 	const int observer = Observer();
-	return observer == -1 || (observer >= 0 && losHandler != nullptr && losHandler->InLos(float3(x, y, z), observer));
+	return observer == -1 || (observer >= 0 && DrawSight::PosSeenBy(observer, float3(x, y, z)));
 }
 
 bool DecalsOn() { return configHandler == nullptr || !configHandler->IsSet("GroundDecals") || configHandler->GetInt("GroundDecals") != 0; }

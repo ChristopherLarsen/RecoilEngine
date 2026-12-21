@@ -46,7 +46,7 @@
 #include "System/ScopedResource.h"
 
 #include "System/Misc/TracyDefs.h"
-#include "Game/KT1/Core/Intel/BeamSight.h"
+#include "Game/KT1/Host/DrawSight.h" // KT1 hook: who sees a projectile
 #include "Game/KT1/Draw/ShotFollower/ShotMesh.h" // KT1 hook: projectile meshes
 
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
@@ -717,16 +717,10 @@ bool CProjectileDrawer::CanDrawProjectile(const CProjectile* pro, int allyTeam)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	auto& th = teamHandler;
-	auto& lh = losHandler;
 	if (gu->spectatingFullView || (th.IsValidAllyTeam(allyTeam) && th.Ally(allyTeam, gu->myAllyTeam)))
 		return true;
-	if (!pro->hitscan)
-		return lh->InLos(pro, gu->myAllyTeam);
-	// 07-006: a beam is drawn by sight of its far end (pos + speed) only
-	const int a = gu->myAllyTeam;
-	const float3 end = pro->pos + pro->speed;
-	const bool endSeen = pro->alwaysVisible || (pro->useAirLos ? lh->InAirLos(end, a) : lh->InLos(end, a));
-	return KT1::Core::Intel::ShotSeen(true, false, endSeen);
+	// KT1 hook: a beam by its far end (07-006), a projectile under water by water vision (DS-000265)
+	return KT1::DrawSight::ProjectileSeenBy(gu->myAllyTeam, *pro);
 }
 
 bool CProjectileDrawer::ShouldDrawProjectile(const CProjectile* p, uint8_t thisPassMask)

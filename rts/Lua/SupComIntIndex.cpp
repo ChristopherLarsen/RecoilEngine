@@ -294,7 +294,7 @@ bool SupComIntIndex::SeesAny(const char* kind, const int* allyTeams, int n, doub
 {
 	const auto ki = kinds.find(kind);
 	if (ki == kinds.end()) return false;
-	static std::vector<const Team*> ts;
+	static thread_local std::vector<const Team*> ts;   // the projectile drawer asks from several threads (DS-000265)
 	ts.clear();
 	for (int i = 0; i < n; ++i) {
 		const auto ti = ki->second.teams.find(allyTeams[i]);

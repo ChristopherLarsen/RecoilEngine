@@ -34,6 +34,9 @@ std::vector<int32_t> AllUnits();                                          // Get
 std::vector<int32_t> TeamUnits(int32_t team);                             // GetTeamUnits
 std::vector<int32_t> InSphere(float x, float y, float z, float radius);   // GetUnitsInSphere: by mid point
 std::vector<int32_t> InCylinder(float x, float z, float radius, int32_t team = NO_UNIT);   // GetUnitsInCylinder(x, z, radius[, team])
+// what the sphere at the point reaches with its body (CollisionVolume::GetPointSurfaceDistance), the edge inside; ascending ids
+struct Reached { std::vector<int32_t> units, features; };
+Reached InBlast(float x, float y, float z, float radius);
 const CCommandQueue& Queue(const CUnit& u);                               // GetUnitCommands' queue
 bool Paused(const CUnit& u);                                              // GG.Eco.Paused: a wait in front of any builder's queue
 int32_t Building(const CUnit& u);                                         // GetUnitIsBuilding: NO_UNIT: none

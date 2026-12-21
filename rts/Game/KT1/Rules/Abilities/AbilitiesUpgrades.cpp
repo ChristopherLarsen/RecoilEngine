@@ -9,10 +9,14 @@
 #include "Game/GameSetup.h"
 #include "Game/KT1/Audio/Cues/CueApi.h"   // KT1 lint: allow sim-draw-include cue API
 #include "Game/KT1/Core/Abilities/RegenField.h"
+#include "Game/KT1/Core/Abilities/TeleportArrival.h"
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Builders/AssistFocus.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
+#include "Game/KT1/Core/Shields/ShieldState.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
+#include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
+#include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
 #include "Game/KT1/Rules/Toggles/TogglesApi.h"
@@ -22,6 +26,9 @@
 #include "Map/Ground.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Map/ReadMap.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
@@ -432,6 +439,38 @@ bool CanLand(const CUnit& u, float x, float z) {
 	int blocks = 0;
 	return md->TestMoveSquare(query, pos, ZeroVector, true, true, false, nullptr, &blocks) && blocks == CMoveMath::BLOCK_NONE;
 }
+
+// DS-000260: the arrival's blast at the unit's new place, as the silo's split warhead deals its own
+struct Arrival {
+	CUnit& by;
+	const float3 at;
+	const float radius, damage, fell;
+	const Doors::Reached reached;
+
+	Arrival(CUnit& u, float r, float amount, float fellReach)
+		: by(u), at(u.pos), radius(r), damage(amount), fell(fellReach), reached(Doors::InBlast(at.x, at.y, at.z, r)) {}
+
+	int32_t Shield() const {
+		const float pos[3] = {at.x, at.y, at.z};
+		return ShieldsApi::Blast(pos, radius, damage, Core::Shields::EVERY_ARMY, by.id);
+	}
+	const std::vector<int32_t>& Units() const { return reached.units; }
+	const std::vector<int32_t>& Features() const { return reached.features; }
+	float Shelter(int32_t blast, int32_t id) const { return ShieldsApi::Shelter(blast, id, damage); }
+	void Unit(int32_t id, float left) const {
+		CUnit* hit = Doors::Living(id);
+		if (hit == nullptr) return;
+		Doors::Damage(*hit, left, &by);
+		LOG("[M1J] {\"tag\":\"teleport_hit\",\"unit\":%d,\"victim\":%d,\"frame\":%d,\"damage\":%g}", by.id, id, gs->GetLuaSimFrame(), left);
+	}
+	void Feature(int32_t id) const {
+		CFeature* t = featureHandler.GetFeature(id);   // an earlier one's fall may have removed it
+		if (t != nullptr) t->DoDamage(DamageArray(damage), ZeroVector, &by, Doors::NO_UNIT, Doors::NO_UNIT);   // KT1 lint: allow direct-write no check mode
+	}
+	void Fell() const {
+		if (PlantFall* trees = PlantFall::Find()) trees->Push(at.x, at.z, fell, gs->GetLuaSimFrame());
+	}
+};
 }
 
 bool Abilities::Teleport(int32_t id, const TaskNow& t) {
@@ -445,12 +484,7 @@ bool Abilities::Teleport(int32_t id, const TaskNow& t) {
 	Note("teleport_jump", {me, u->pos.x, u->pos.z, lx, lz, v.arrivalRadius});
 	Doors::Place(*u, lx, lz);
 	LOG("[M1] unit %d teleported to %.0f, %.0f, frame %d", id, lx, lz, gs->GetLuaSimFrame());
-	for (const int32_t x : Doors::InCylinder(lx, lz, v.arrivalRadius)) {   // CMD-008 v5 R5: own units included
-		CUnit* hit = Doors::Unit(x);
-		if (x == id || hit == nullptr) continue;
-		Doors::Damage(*hit, v.arrivalDamage, u);
-		LOG("[M1J] {\"tag\":\"teleport_hit\",\"unit\":%d,\"victim\":%d,\"frame\":%d,\"damage\":%g}", id, x, gs->GetLuaSimFrame(), v.arrivalDamage);
-	}
+	AB::Arrive(id, v.arrivalDamage, Arrival(*u, v.arrivalRadius, v.arrivalDamage, AB::ARRIVAL_FELL_MU * MU));   // CMD-008 v5 R5: own units included
 	return true;
 }
 
