@@ -170,6 +170,10 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 		}
 		Toggles::SyncUpgrades(id, managed, installed);
 	}
+	if (const float upkeep = AB::UpkeepOf(state, s); upkeep != s.upkeep) {   // PARITY: stealth/cloak upkeep, paid while a toggle is on
+		Economy::AddUpkeep(Doors::Now(), id, {0.0f, upkeep - s.upkeep});
+		s.upkeep = upkeep;
+	}
 	const AB::Effects e = AB::EffectsOf(state, s);
 	const int32_t pulse = state.extraRoles[AB::PULSE];   // 13-094: the stun pulse runs in TimedRules
 	if (!s.other) TimedRules::SetPulse(id, pulse != 0 && s.installed.count(pulse) != 0);

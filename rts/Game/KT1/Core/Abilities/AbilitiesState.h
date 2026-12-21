@@ -55,12 +55,13 @@ struct Upgrade {
 	int32_t name = 0, slot = 0;            // the name's place in the list, from 1
 	bool drone = false;
 	float work = 0, mass = 0, energy = 0, healthAdd = 0, regenAdd = 0, damageAdd = 0, massAdd = 0, energyAdd = 0;
+	float upkeep = 0;                      // PARITY: energy per second while installed and its toggle is on (stealth, cloak)
 	std::optional<float> rate, rangeUp;
 	int32_t requires_ = 0;                 // a name's place, 0: none
 	std::vector<int32_t> removes;
 	std::vector<std::string> showBones, hideBones;   // CMD-008 v5: the model's enhancement pieces
 	template<class A> void Walk(A& a) {
-		a(name, slot, drone, work, mass, energy, healthAdd, regenAdd, damageAdd, massAdd, energyAdd, rate, rangeUp, requires_, removes, showBones, hideBones);
+		a(name, slot, drone, work, mass, energy, healthAdd, regenAdd, damageAdd, massAdd, energyAdd, upkeep, rate, rangeUp, requires_, removes, showBones, hideBones);
 	}
 };
 enum Role : int32_t { ENG2, ENG3, REPAIR, GUN, RES, TELE, DRONE1, DRONE2, TORP, ROLES };   // DESIGN: the command unit's upgrades by name
@@ -172,6 +173,7 @@ struct Upgraded {
 	std::array<int32_t, SLOTS> slots{};    // a name's place, 0: empty
 	std::set<int32_t> installed;
 	float bonusHealth = 0, baseRate = 0, rate = 0, approachRange = 0;   // 11-130: the cached layer approach, elmos
+	float upkeep = 0;                      // the installed upgrades' upkeep already added to the ledger, energy/s
 	bool other = false, carrier = false;
 	std::optional<TaskNow> task;
 	std::vector<int32_t> presetPending;    // CMD-007 v3: its preset, stashed at UnitFinished for the next frame
@@ -183,7 +185,7 @@ struct Upgraded {
 		if (presetDone.empty() && presetPending.empty()) presetPending = def.preset;
 		return true;
 	}
-	template<class A> void Walk(A& a) { a(team, set, slots, installed, bonusHealth, baseRate, rate, approachRange, other, carrier, task, presetPending, presetDone); }
+	template<class A> void Walk(A& a) { a(team, set, slots, installed, bonusHealth, baseRate, rate, approachRange, upkeep, other, carrier, task, presetPending, presetDone); }
 };
 // ORD-012 R2: capture preserves installed upgrades and which ones were included in the unit price.
 // The successor has its own team, base stats, carrier registration and empty order queue.
@@ -284,6 +286,7 @@ struct Effects {   // CMD-008 R1 to R4 of the installed set
 	int32_t drones = 0;
 };
 Effects EffectsOf(const State& s, const Upgraded& u);
+float UpkeepOf(const State& s, const Upgraded& u);   // the installed upgrades' energy upkeep, per second
 // 06-075: a weapon gated by an upgrade name is on while that upgrade is installed; ungated (empty) always on.
 // PARITY: lua sim/weapon.lua SetWeaponEnabled (Blueprint.EnabledByEnhancement)
 bool GatedOn(const State& s, const Upgraded& u, const std::string& gate);
