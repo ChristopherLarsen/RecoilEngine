@@ -82,6 +82,13 @@ KT1_CASE("AIRATTACK-BOMBER-OFF", "MOV-016 v10: under a move order, with no targe
 	KT1_CHECK(AA::BomberScale(100, 0.67f, AA::BomberOn(true, true, false, true)) == 100);
 	KT1_CHECK(AA::BomberScale(100, 0.67f, AA::BomberOn(true, false, false, false)) == 100);
 }
+KT1_CASE("AIRATTACK-GROUND-CIRCLE", "DS-000125: an attack on the ground is circled like one on a unit, and its point is never taken for a dead unit") {
+	KT1_CHECK(AA::AttackCentreOf(true, 1) == AA::AttackCentre::Unit);
+	KT1_CHECK(AA::AttackCentreOf(true, 3) == AA::AttackCentre::Ground && AA::AttackCentreOf(true, 4) == AA::AttackCentre::Ground);
+	KT1_CHECK(AA::AttackCentreOf(false, 3) == AA::AttackCentre::None);   // a move still parks
+	KT1_CHECK(!AA::DiedInCircle(AA::GROUND, true, false) && AA::DiedInCircle(8, true, false) && !AA::DiedInCircle(8, true, true));
+	KT1_CHECK(!AA::AttackGone(AA::AttackCentre::Ground, false) && AA::AttackGone(AA::AttackCentre::Unit, false));
+}
 KT1_CASE("AIRATTACK-SAVE", "the saved state comes back") {
 	AA::State s, t;
 	s.circleDefs[3] = {50, -1, 4, 9, 41, false, 96, 160};

@@ -105,7 +105,8 @@ void AirAttack::TakeNext(CUnit& g, AA::Circle& s) {
 	const CCommandQueue& q = Doors::Queue(g);
 	if (!q.empty()) {                  // the player's own orders go first
 		const Command& o = q.front();
-		const bool gone = o.GetNumParams() == 0 || Doors::Unit(static_cast<int32_t>(o.GetParam(0))) == nullptr;
+		const AA::AttackCentre c = AA::AttackCentreOf(o.GetID() == CMD_ATTACK, o.GetNumParams());
+		const bool gone = AA::AttackGone(c, c == AA::AttackCentre::Unit && Doors::Unit(static_cast<int32_t>(o.GetParam(0))) != nullptr);
 		if (q.size() != 1 || o.GetID() != CMD_ATTACK || !gone) return;
 	}
 	CUnit* e = CGameHelper::GetClosestEnemyUnit(&g, g.pos, static_cast<float>(g.losRadius), g.allyteam);
@@ -156,7 +157,7 @@ void AirAttack::StopTurn(CUnit& u, AA::Circle& s, const AA::CircleDef& d, int32_
 	if (s.ownGoal) SetMove(u, "supcomLuaAttackGoal", false);
 	if (s.target != AA::NONE) {
 		// MOV-016 v10: only a dead attack target re-acquires; a dead build or repair focus just ends the circle
-		if (s.mode == static_cast<int32_t>(AA::CircleMode::Attack) && Doors::Living(s.target) == nullptr) s.nextAfter = f;
+		if (AA::DiedInCircle(s.target, s.mode == static_cast<int32_t>(AA::CircleMode::Attack), s.target >= 0 && Doors::Living(s.target) != nullptr)) s.nextAfter = f;
 		SetMove(u, "wantedHeight", u.unitDef->wantedHeight);
 	}
 	s.target = AA::NONE;
@@ -182,8 +183,8 @@ void AirAttack::CircleFrame(int32_t f) {
 		const auto d = state.circleDefs.find(u->unitDef->id);
 		if (d == state.circleDefs.end()) continue;
 		const CCommandQueue& q = Doors::Queue(*u);
-		const bool attack = !q.empty() && q.front().GetID() == CMD_ATTACK && q.front().GetNumParams() == 1;
-		CUnit* t = attack ? Doors::Unit(static_cast<int32_t>(q.front().GetParam(0))) : nullptr;
+		const AA::AttackCentre centre = q.empty() ? AA::AttackCentre::None : AA::AttackCentreOf(q.front().GetID() == CMD_ATTACK, q.front().GetNumParams());
+		CUnit* t = centre == AA::AttackCentre::Unit ? Doors::Unit(static_cast<int32_t>(q.front().GetParam(0))) : nullptr;
 		const int32_t b = Doors::Building(*u);
 		CUnit* focus = b != Doors::NO_UNIT ? Doors::Unit(b) : nullptr;
 		if (focus == nullptr && !q.empty() && q.front().GetID() == CMD_REPAIR && q.front().GetNumParams() == 1)
@@ -197,6 +198,9 @@ void AirAttack::CircleFrame(int32_t f) {
 		if (cb != nullptr) w = cb->curCapture != nullptr ? static_cast<const CWorldObject*>(cb->curCapture)
 			: cb->curReclaim != nullptr ? static_cast<const CWorldObject*>(cb->curReclaim) : static_cast<const CWorldObject*>(cb->curResurrect);
 		if (w != nullptr) TurnAt(*u, it->second, d->second, AA::FOCUS, w->pos.x, w->pos.z, false, AA::CircleMode::Work, f);
+		// DS-000125: an attack on the ground is flown like one on a unit there, moving while it fires
+		else if (centre == AA::AttackCentre::Ground && d->second.range > 0)
+			TurnAt(*u, it->second, d->second, AA::GROUND, q.front().GetParam(0), q.front().GetParam(2), false, AA::CircleMode::Attack, f);
 		else StopTurn(*u, it->second, d->second, f);
 	}
 }
