@@ -37,6 +37,7 @@
 #include "Rendering/Textures/Bitmap.h"
 #include "Rendering/Textures/NamedTextures.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
 #include "Sim/Misc/QuadField.h"
 #include "Game/KT1/Core/Input/PropPick.h"
 #include "Sim/Misc/LosHandler.h"
