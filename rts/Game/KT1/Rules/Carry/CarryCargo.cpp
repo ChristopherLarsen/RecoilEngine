@@ -359,7 +359,10 @@ bool Carry::AllowCargoOrder(const OrderIn& o) {
 	if (o.id == CMD_LOAD_UNITS) {                                            // ORD-009 R5: a carrier takes own aircraft
 		const CUnit* a = o.params.size() == 1 ? Unit(static_cast<int32_t>(o.params[0])) : nullptr;
 		if (a != nullptr && a->team == o.team && a->unitDef->canfly) {
+			const bool hasOrders = !a->commandAI->commandQue.empty()
+				&& (state.Destination(a->id) < 0 || state.loadWaits.count(a->id) != 0);   // already flying in: the move is ours
 			Pend(o.unit, a->id);
+			state.NoteLoad(o.unit, a->id, o.shift, hasOrders);
 		}
 		return false;
 	}
@@ -639,6 +642,7 @@ bool Carry::LoadOne(int32_t f, int32_t c, CUnit& carrier, std::vector<int32_t>& 
 	for (size_t i = 0; i < list.size(); ++i) {
 		const int32_t a = list[i];
 		CUnit* u = Unit(a);
+		if (state.HoldsLoad(a, !u->commandAI->commandQue.empty())) continue;   // DS-000091: a queued load
 		const float d2 = Sq(u->pos.x - cx) + Sq(u->pos.z - cz);
 		if (f % every == (static_cast<int32_t>(i) + 1) % every) {
 			if (state.dockOrdered.count(a))

@@ -116,8 +116,8 @@ KT1_CASE("CARRY-NAMED-LAUNCH", "11-071 one selected launch keeps the rest of the
 	KT1_CHECK_EQ(t.StoredCount(5), 2);
 
 	// v7 ended before the single selection and queued count, and always launched in deck order.
-	Writer v9;                                                                   // the V9 tail: four empty containers
-	for (int i = 0; i < 4; ++i) KT1::Core::Registry::PutCount(v9, 0);
+	Writer v9;                                                                   // the V9 and V10 tail: five empty containers
+	for (int i = 0; i < 5; ++i) KT1::Core::Registry::PutCount(v9, 0);
 	const std::string legacy = w.Bytes().substr(0, w.Bytes().size() - v9.Bytes().size() - sizeof(int32_t) - sizeof(uint32_t));
 	Reader old(legacy);
 	State u;
@@ -283,6 +283,29 @@ KT1_CASE("CARRY-PAD-QUEUE-LANDS", "DS-000090: a waiting aircraft called to a fre
 	KT1_CHECK(s.landing.at(8) == 1 && s.slotOf.at(8) == 2);
 	KT1_CHECK_EQ(s.occupants.at(1).size(), 2u);           // the slot is taken while it flies down
 	KT1_CHECK(s.padOf.count(8) == 0 && s.repairDue.count(8) == 0);
+}
+
+KT1_CASE("CARRY-SHIFT-LOAD-WAITS", "DS-000091: a Shift-loaded aircraft runs its earlier orders before it flies to the carrier; a plain load does not wait") {
+	State s;
+	s.QueueArrival(5, 20, true, false);
+	s.NoteLoad(5, 20, true, true);
+	KT1_CHECK(s.HoldsLoad(20, true));
+	Writer w;
+	Save(s, w);
+	Reader r(w.Bytes());
+	State t;
+	KT1_CHECK(Load(t, 100, r) && r.AtEnd() && t.HoldsLoad(20, true));
+	KT1_CHECK(!s.HoldsLoad(20, false));   // its queue ran out: it comes in now
+	KT1_CHECK(!s.HoldsLoad(20, true));    // and the approach order we give it does not hold it again
+	s.NoteLoad(5, 20, false, true);
+	KT1_CHECK(!s.HoldsLoad(20, true));    // a plain load replaces its orders
+	s.NoteLoad(5, 20, true, false);
+	KT1_CHECK(!s.HoldsLoad(20, true));    // nothing queued: it comes at once
+	s.NoteLoad(5, 20, true, true);
+	s.CancelArrival(20);
+	KT1_CHECK(!s.HoldsLoad(20, true));    // no longer on its way
+	s.NoteLoad(6, 20, true, true);
+	KT1_CHECK(!s.HoldsLoad(20, true));    // the carrier did not take it
 }
 
 KT1_CASE("CARRY-LOAD-STOPS-BUILD", "owner 2026-12-19: a builder picked up by a transport stops building and keeps no queued work") {

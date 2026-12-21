@@ -36,6 +36,19 @@ KT1_CASE("PICKUP-RETRY", "13-075: a dropped boarding retries once in reach, unle
 	}
 }
 
+KT1_CASE("PICKUP-SHIFT-WAITS", "DS-000091: a Shift-loaded unit keeps its orders and sets out once they are done") {
+	KT1_CHECK(Pickup::Member::KeepsOrders(true, true, false));
+	KT1_CHECK(!Pickup::Member::KeepsOrders(false, true, false));   // a plain load replaces them
+	KT1_CHECK(!Pickup::Member::KeepsOrders(true, false, false));   // idle: it comes at once
+	KT1_CHECK(!Pickup::Member::KeepsOrders(true, true, true));     // only our own walk is in its queue
+	Pickup::Member m;
+	KT1_CHECK(!m.OrdersDone(true));
+	m.waits = true;
+	KT1_CHECK(!m.OrdersDone(false) && m.waits);
+	KT1_CHECK(m.OrdersDone(true) && !m.waits);
+	KT1_CHECK(!m.OrdersDone(true));                                // once
+}
+
 KT1_CASE("PICKUP-LOAD-ONTO-ANY", "DS-000121: a load order ends the ferry route of any own transport, with or without pickup values") {
 	Pickup::LoadOntoFacts f{true, true, false, true};
 	KT1_CHECK(Pickup::TouchesFerry(f) && Pickup::TakenAsPickup(f));

@@ -210,14 +210,17 @@ void Pickup::Replan(int32_t t) {   // a unit joined: the point by D1, walkers se
 	if (kind == nullptr || state.jobs.count(t) == 0) return;
 	std::vector<std::pair<float, float>> at;
 	for (const PK::Member& m : state.jobs[t].seq) {
+		if (m.waits) continue;   // DS-000091: still busy elsewhere; it joins the plan when its orders are done
 		const CUnit* c = Doors::Unit(m.unit);
 		at.emplace_back(c != nullptr ? c->pos.x : 0.0f, c != nullptr ? c->pos.z : 0.0f);
 	}
+	if (at.empty()) return;
 	const PK::Plan p = PK::PointFor(transport->pos.x, transport->pos.z, at, kind->walk);
 	state.jobs[t].px = p.x;
 	state.jobs[t].pz = p.z;
 	for (size_t i = 0; state.jobs.count(t) > 0 && i < state.jobs[t].seq.size(); ++i) {
 		PK::Member& m = state.jobs[t].seq[i];
+		if (m.waits) continue;
 		m.way = p.way;
 		m.creep = false;
 		CUnit* c = Doors::Unit(m.unit);
@@ -235,7 +238,14 @@ void Pickup::Replan(int32_t t) {   // a unit joined: the point by D1, walkers se
 	}
 }
 
-void Pickup::Take(int32_t t, int32_t c, bool shift) {
+void Pickup::Take(int32_t t, int32_t c, bool shift, bool keepOrders) {
+	bool walked = false;   // its front order is the walk another load gave it
+	if (const auto of = state.jobOf.find(c); of != state.jobOf.end()) {
+		const auto from = state.jobs.find(of->second);
+		const PK::Member* m = from != state.jobs.end() ? from->second.Of(c) : nullptr;
+		const CUnit* u = Doors::Unit(c);
+		walked = m != nullptr && u != nullptr && OurMoveFront(*u, *m);
+	}
 	if (!shift && state.jobs.count(t) > 0) {
 		std::vector<int32_t> old;
 		for (const PK::Member& m : state.jobs[t].seq) old.push_back(m.unit);
@@ -249,6 +259,7 @@ void Pickup::Take(int32_t t, int32_t c, bool shift) {
 	if (job.Of(c) == nullptr) {
 		PK::Member m;
 		m.unit = c;
+		if (const CUnit* u = Doors::Unit(c)) m.waits = PK::Member::KeepsOrders(keepOrders, !Doors::Queue(*u).empty(), walked);
 		job.seq.push_back(m);
 		state.jobOf[c] = t;
 	}
@@ -316,7 +327,7 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		// Replan gives the rider a move before the engine gets to validate the load.
 		if (other != nullptr && other->team != team) return true;
 		if (other == nullptr || other->unitDef->canfly || other->GetTransporter() != nullptr || !Fits(*u, *other)) return true;
-		Take(id, other->id, shift);
+		Take(id, other->id, shift, shift);
 		return false;
 	}
 	// UI-GAP-024 v4 R7: a land unit's load order onto a ferry marker is the order to use it: it walks to the marker and
@@ -425,11 +436,11 @@ void Pickup::Destroyed(int32_t u, bool given) {
 bool Pickup::Goal(CUnit& t, PK::Job& job, float reach, int32_t f) {
 	bool has = false;
 	float gx = 0, gz = 0;
-	for (const PK::Member& m : job.seq) if (m.way == PK::WALK) { has = true; gx = job.px; gz = job.pz; break; }
+	for (const PK::Member& m : job.seq) if (m.way == PK::WALK && !m.waits) { has = true; gx = job.px; gz = job.pz; break; }
 	if (!has) {
 		for (const PK::Member& m : job.seq) {
 			const CUnit* c = Doors::Unit(m.unit);
-			if (m.way == PK::STAY && c != nullptr) { has = true; gx = c->pos.x; gz = c->pos.z; break; }
+			if (m.way == PK::STAY && !m.waits && c != nullptr) { has = true; gx = c->pos.x; gz = c->pos.z; break; }
 		}
 	}
 	if (!has) return false;
@@ -502,6 +513,12 @@ void Pickup::Step(int32_t id, int32_t f) {
 		EndIfEmpty(id);
 		return;
 	}
+	for (PK::Member& m : state.jobs[id].seq) {   // DS-000091: a Shift-loaded unit sets out when its own orders are done
+		const CUnit* c = Doors::Unit(m.unit);
+		if (c == nullptr || !m.OrdersDone(Doors::Queue(*c).empty())) continue;
+		Replan(id);
+		return;   // its order may have changed the job
+	}
 	if (q.empty() || q.front().second.GetID() != CMD_PICKUP) {   // a handed-over load runs in the engine
 		if (q.empty() || !Orders::HasFerry(Doors::Now(), id)) return;
 		// case H: while a ferry loads, the riders still walking keep coming in
@@ -510,7 +527,7 @@ void Pickup::Step(int32_t id, int32_t f) {
 		for (const PK::Member& m : state.jobs[id].seq) {
 			CUnit* c = Doors::Unit(m.unit);
 			// A queued handoff changes the retry phase, not how the rider approaches the ferry.
-			if (m.Travel() != PK::WALK || c == nullptr || c->GetTransporter() != nullptr || OurMoveFront(*c, m)) continue;
+			if (m.waits || m.Travel() != PK::WALK || c == nullptr || c->GetTransporter() != nullptr || OurMoveFront(*c, m)) continue;
 			Doors::Goal(*c, t->pos.x, CGround::GetHeightReal(t->pos.x, t->pos.z), t->pos.z, reach * state.values.creepShare);
 		}
 		return;
@@ -527,7 +544,7 @@ void Pickup::Step(int32_t id, int32_t f) {
 		if (d > handReach) continue;
 		const auto job = state.jobs.find(id);
 		PK::Member* m = job == state.jobs.end() ? nullptr : job->second.Of(c);
-		if (m == nullptr) continue;
+		if (m == nullptr || m->waits) continue;
 		for (const auto& [tag, o] : Look(*t, true)) {
 			if (o.GetID() != CMD_PICKUP || o.GetNumParams() != 1 || static_cast<int32_t>(o.GetParam(0)) != c) continue;
 			m->HandedOver();
@@ -544,7 +561,7 @@ void Pickup::Step(int32_t id, int32_t f) {
 	for (const int32_t c : seq) {
 		const float d = Dist(t, Doors::Unit(c));
 		const PK::Member* m = state.jobs[id].Of(c);
-		if (m == nullptr || m->way != PK::WALK || std::find(handedNow.begin(), handedNow.end(), c) != handedNow.end()) continue;
+		if (m == nullptr || m->waits || m->way != PK::WALK || std::find(handedNow.begin(), handedNow.end(), c) != handedNow.end()) continue;
 		bool ended = false;
 		Walk(*t, c, there, d, reach, f, ended);
 		if (ended) return;

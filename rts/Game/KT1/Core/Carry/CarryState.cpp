@@ -61,7 +61,20 @@ bool State::QueueArrival(int32_t platform, int32_t aircraft, bool carrier, bool 
 	return !queued;
 }
 
+void State::NoteLoad(int32_t carrier, int32_t aircraft, bool queued, bool hasOrders) {
+	if (queued && hasOrders && Destination(aircraft) == carrier) loadWaits.insert(aircraft);
+	else loadWaits.erase(aircraft);
+}
+
+bool State::HoldsLoad(int32_t aircraft, bool hasOrders) {
+	if (loadWaits.count(aircraft) == 0) return false;
+	if (hasOrders) return true;
+	loadWaits.erase(aircraft);
+	return false;
+}
+
 void State::CancelArrival(int32_t aircraft) {
+	loadWaits.erase(aircraft);
 	for (auto it = waiting.begin(); it != waiting.end();) {
 		std::erase(it->second, aircraft);
 		if (it->second.empty()) it = waiting.erase(it);
@@ -194,8 +207,10 @@ void State::DropStored(int32_t carrier, int32_t aircraft) {
 void State::DropPending(int32_t carrier) {
 	const auto it = pending.find(carrier);
 	if (it == pending.end()) return;
-	for (const int32_t a : it->second)
+	for (const int32_t a : it->second) {
+		loadWaits.erase(a);
 		if (carrierOf.count(a) == 0) dockOrdered.erase(a);
+	}
 	pending.erase(it);
 }
 

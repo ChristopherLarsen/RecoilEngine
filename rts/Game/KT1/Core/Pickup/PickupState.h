@@ -16,7 +16,7 @@
 
 namespace KT1::Core::Pickup {
 
-constexpr uint32_t SAVE_VERSION = 3;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A)
+constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (3: the factory ferry, Q-PORT11D-A; 4: Member.waits)
 
 // The two boarding phases keep the original travel plan in the saved way field.
 enum Way : int32_t { NONE = 0, WALK = 1, STAY = 2, BOARD_WALK = 3, BOARD_STAY = 4 };   // DESIGN: pickup phases
@@ -29,7 +29,16 @@ struct Member {
 	int32_t unit = 0, way = NONE, bestAt = 0;
 	bool creep = false, moving = false;   // moving: our move order to (mx, mz)
 	float best = 0, mx = 0, mz = 0;
-	template<class A> void Walk(A& a) { a(unit, way, bestAt, creep, moving, best, mx, mz); }
+	bool waits = false;                   // DS-000091: a Shift load: it runs its own earlier orders first
+	template<class A> void Walk(A& a) { a(unit, way, bestAt, creep, moving, best, mx, mz, waits); }
+	// a queued load leaves the unit's orders alone; the walk we gave it ourselves is not one of them
+	static bool KeepsOrders(bool queued, bool hasOrders, bool ourWalk) { return queued && hasOrders && !ourWalk; }
+	// its own orders have run: true once, when it may start for the transport
+	bool OrdersDone(bool queueEmpty) {
+		if (!waits || !queueEmpty) return false;
+		waits = false;
+		return true;
+	}
 	int32_t Travel() const { return way == BOARD_WALK ? WALK : way == BOARD_STAY ? STAY : way; }
 	void HandedOver() { way = Travel() == WALK ? BOARD_WALK : BOARD_STAY; }
 	void CancelRetry() { way = Travel(); }
