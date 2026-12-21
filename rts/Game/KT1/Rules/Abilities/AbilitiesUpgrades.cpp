@@ -631,7 +631,8 @@ void Abilities::AurasFrame(int32_t f) {
 			const AB::Tech tech = AB::TechOfTier(tier, DefParams::Is(*u->unitDef, "command_unit", "1"));
 			AB::AuraBuff& b = state.auras[t];
 			setMax(*u, AB::AuraHealthDelta(u->maxHealth, b.added, d.healthMult));
-			b.regen = AB::RegenFromField(d, u->unitDef->health, tech);
+			const float baseRegen = u->unitDef->autoHeal / (UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED);   // hp/s the unit already heals
+			b.regen = AB::RegenFromField(d, u->unitDef->health, tech, baseRegen);
 			b.until = f + AB::AuraDuration();
 			if (advanced) Doors::Param(*u, "kt1_advanced_aura_until", static_cast<float>(b.until), privateLos);
 		}

@@ -22,9 +22,12 @@ inline constexpr RegenFieldDef REGEN_AURA{30.0f, 0.02f, 3.0f, {10.0f, 15.0f, 25.
 inline constexpr RegenFieldDef ADVANCED_REGEN_AURA{35.0f, 0.035f, 15.0f, {20.0f, 50.0f, 120.0f, 240.0f, 140.0f}, 1.2f};
 
 // hp/s the aura gives a target: max(min(perSecond * maxHealth, ceiling[tech]), floor).
-inline float RegenFromField(const RegenFieldDef& d, float targetMaxHealth, Tech tech) {
+// PARITY (Buff.lua BuffRegenFieldCalculate): the original sums the unit's own base regen with the capped aura share and
+// floors the TOTAL: max(base + min(raw, ceiling), floor). The engine already heals the base regen, so this returns the
+// extra the aura adds: max(min(raw, ceiling), floor - base). With no base regen it is the plain field value.
+inline float RegenFromField(const RegenFieldDef& d, float targetMaxHealth, Tech tech, float baseRegen = 0.0f) {
 	const float raw = d.perSecond * targetMaxHealth;
-	return std::max(std::min(raw, d.ceiling[(int)tech]), d.floor);
+	return std::max(std::min(raw, d.ceiling[(int)tech]), d.floor - std::max(baseRegen, 0.0f));
 }
 
 // PARITY:G0-CMD the aura's pulse every 51 ticks (frames at 10 Hz), each buff lasting 5 s = 50 frames
