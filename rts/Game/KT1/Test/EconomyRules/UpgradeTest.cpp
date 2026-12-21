@@ -802,13 +802,27 @@ KT1_CASE("UPG-DS19-ALLY-PAYS-OWN-SHARE", "DS-000019: an allied assistant's army 
 KT1_CASE("UPG-DS199-PAUSED-ASSISTANTS", "DS-000199: a paused upgrade goes on at its assistants' rate and only they pay") {
 	std::vector<TeamRate> out;
 	float own = 20;
-	KT1_CHECK(PausedShare(false, 0, 0, own) && own == 20);   // not paused: its own rate
-	KT1_CHECK(PausedShare(true, 0.25f, 5, own) && own == 0);
+	KT1_CHECK(PausedShare(false, false, 0, own) && own == 20);   // not paused: its own rate
+	KT1_CHECK(PausedShare(true, true, 5, own) && own == 0);
 	RatesByTeam(0, own, {{1, 5}}, out);
 	KT1_CHECK(out.size() == 2 && out[0].rate == 0 && out[1].team == 1 && out[1].rate == 5);   // the owner pays nothing
 	own = 20;
-	KT1_CHECK(!PausedShare(true, 0.25f, 0, own));            // paused alone: it stops
-	KT1_CHECK(!PausedShare(true, 0, 5, own));                // paused before it began: nothing to assist
+	KT1_CHECK(!PausedShare(true, true, 0, own));            // paused alone: it stops
+	KT1_CHECK(!PausedShare(true, false, 5, own));                // paused before it began: nothing to assist
+}
+
+KT1_CASE("UPG-DS267-UNPAID-FIRST-STEP", "DS-000267 PARITY:faf-re CUnitUpgradeTask: a first step that got nothing still begins the upgrade, so assistants build on through a pause") {
+	Upgrades up;
+	Fake w;
+	up.Reset(Values(), Inputs());
+	w.units[1] = {MEX1};
+	up.Command(1, MEX1, UP, false, false, std::nullopt, w);
+	float own = 10;
+	KT1_CHECK(!up.Find(1)->Begun() && !PausedShare(true, up.Find(1)->Begun(), 5, own));   // paused before any step
+	KT1_CHECK(up.Grant(1, up.Find(1)->serial, 0.01f, 0.0f, w).live);                      // an empty store
+	KT1_CHECK(up.Find(1)->progress == 0 && up.Find(1)->Begun());
+	own = 10;
+	KT1_CHECK(PausedShare(true, up.Find(1)->Begun(), 5, own) && own == 0);
 }
 
 KT1_CASE("ECOR-UP-DIFFERENTIAL", "a target flagged differential costs its cost less the source's, not below 0; the work stays whole") {
