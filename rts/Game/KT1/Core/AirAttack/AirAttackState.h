@@ -4,8 +4,10 @@
 #ifndef KT1_CORE_AIRATTACK_STATE_H
 #define KT1_CORE_AIRATTACK_STATE_H
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
+#include <vector>
 
 namespace KT1::Core::AirAttack {
 
@@ -24,6 +26,31 @@ constexpr AttackCentre AttackCentreOf(bool attackOrder, int params) {
 constexpr bool DiedInCircle(int32_t target, bool attackMode, bool living) { return attackMode && target >= 0 && !living; }
 // an attack order at the queue's head that no longer has a target; a ground attack always has one
 constexpr bool AttackGone(AttackCentre c, bool unitExists) { return c == AttackCentre::None || (c == AttackCentre::Unit && !unitExists); }
+// DS-000175: what a gunship does about its next target once the last one died, by the order at the head of its queue.
+// Stop: the player's own orders go first; Hold: its idle AI already took the gun's pick, which only gets the re-acquire delay;
+// Pick: it takes the gun's pick itself
+enum class Reacquire { Stop, Hold, Pick };
+constexpr Reacquire ReacquireOf(size_t queued, bool attackOrder, bool internalOrder, bool targetGone) {
+	if (queued == 0) return Reacquire::Pick;
+	if (queued != 1 || !attackOrder) return Reacquire::Stop;
+	return targetGone ? Reacquire::Pick : internalOrder ? Reacquire::Hold : Reacquire::Stop;
+}
+// a gun of the gunship and the target its normal choice holds (below 0: none)
+struct GunPick {
+	bool autoInitiate = false;
+	int32_t target = NONE;
+};
+// DS-000175 (PARITY:faf-re CAiAttackerImpl::FindBestEnemy): the next target is the normal pick of a gun that starts attacks
+// (AutoInitiateAttackCommand), aircraft included, with no sight radius of its own; with no such gun, the first gun's
+inline int32_t NextTarget(const std::vector<GunPick>& guns) {
+	bool flagged = false;
+	for (const GunPick& g : guns) {
+		if (!g.autoInitiate) continue;
+		flagged = true;
+		if (g.target >= 0) return g.target;
+	}
+	return flagged || guns.empty() || guns[0].target < 0 ? NONE : guns[0].target;
+}
 constexpr int32_t FOCUS = -2;          // DESIGN: the target of a builder's circle round a work that is not a unit (a reclaim of a feature)
 
 struct CircleDef {                     // a gunship or builder def, elmos; below 0: none

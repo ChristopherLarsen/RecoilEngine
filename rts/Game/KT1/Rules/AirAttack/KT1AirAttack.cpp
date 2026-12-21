@@ -10,7 +10,8 @@
 // Lua:        Spring.KT1.AirAttack (AirAttackLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
 //
-// Differences from the Lua: none intended. Its log lines are left out.
+// Differences from the Lua: after a kill a gunship takes its gun's own normal pick, not the closest ground unit in sight
+//             (DS-000175). Its log lines are left out.
 // KT1 lint: allow direct-write the gadgets' writes; the rule has no check mode
 #pragma GCC optimize("fp-contract=off")
 
@@ -22,6 +23,8 @@
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
 #include "Game/KT1/Rules/AirAttack/AirAttackRule.h"
+#include "Game/KT1/Rules/Common/DefParams.h"
+#include "Lua/SupComTargeting.h"
 #include "Map/Ground.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -32,6 +35,7 @@
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Weapons/Weapon.h"
+#include "Sim/Weapons/WeaponDef.h"
 #include "System/SpringHash.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
@@ -99,21 +103,57 @@ void AirAttack::CircleDestroyed(int32_t id) {
 	state.circles.erase(id);
 }
 
-void AirAttack::TakeNext(CUnit& g, AA::Circle& s) {
+// DS-000175: the target the gunship's guns chose by the normal rule; owned: the engine's target step does the choosing
+static int32_t GunsPick(const CUnit& g, bool& owned) {
+	std::vector<AA::GunPick> guns;
+	owned = false;
+	for (const CWeapon* w : g.weapons) {
+		const int32_t held = SupComTargeting::GunTarget(w);
+		owned |= held != -2;   // DESIGN: GunTarget's "not the step's gun"
+		guns.push_back({DefParams::Is(*w->weaponDef, "auto_initiate", "1") || DefParams::Is(*w->weaponDef, "auto_initiate", "true"), held});
+	}
+	if (!owned && g.fireState >= FIRESTATE_FIREATWILL) {   // the engine's own choice, best first
+		std::vector<std::pair<float, CUnit*>> found;
+		for (size_t i = 0; i < guns.size(); ++i) {
+			found.clear();
+			CGameHelper::GenerateWeaponTargets(g.weapons[i], nullptr, found);
+			for (const auto& [score, e] : found) {
+				if (Doors::Living(e->id) == nullptr || !g.weapons[i]->TryTarget(SWeaponTarget(e))) continue;
+				guns[i].target = e->id;
+				break;
+			}
+		}
+	}
+	return AA::NextTarget(guns);
+}
+
+void AirAttack::TakeNext(CUnit& g, AA::Circle& s, int32_t f) {
 	const auto d = state.circleDefs.find(g.unitDef->id);
 	if (d == state.circleDefs.end() || d->second.range <= 0) return;   // MOV-016 v10: a builder with no weapon does not re-acquire
 	const CCommandQueue& q = Doors::Queue(g);
-	if (!q.empty()) {                  // the player's own orders go first
+	bool attack = false, internal = false, gone = false;
+	int32_t next = AA::NONE;
+	if (!q.empty()) {
 		const Command& o = q.front();
 		const AA::AttackCentre c = AA::AttackCentreOf(o.GetID() == CMD_ATTACK, o.GetNumParams());
-		const bool gone = AA::AttackGone(c, c == AA::AttackCentre::Unit && Doors::Unit(static_cast<int32_t>(o.GetParam(0))) != nullptr);
-		if (q.size() != 1 || o.GetID() != CMD_ATTACK || !gone) return;
+		attack = o.GetID() == CMD_ATTACK;
+		internal = o.IsInternalOrder();
+		if (c == AA::AttackCentre::Unit) next = static_cast<int32_t>(o.GetParam(0));
+		gone = AA::AttackGone(c, c == AA::AttackCentre::Unit && Doors::Unit(next) != nullptr);
 	}
-	CUnit* e = CGameHelper::GetClosestEnemyUnit(&g, g.pos, static_cast<float>(g.losRadius), g.allyteam);
-	if (e == nullptr || !Grounded(*e)) return;
-	Doors::Order(g, CMD_ATTACK, {static_cast<float>(e->id)});
-	if (d->second.reacquire == 0 || s.diedAt == AA::NONE) return;
-	s.holdTarget = e->id;              // MOV-016 R9: no weapon is ready before the delay is over
+	const AA::Reacquire what = AA::ReacquireOf(q.size(), attack, internal, gone);
+	if (what == AA::Reacquire::Stop) return;
+	if (what == AA::Reacquire::Pick) {
+		bool owned = false;
+		next = GunsPick(g, owned);
+		if (next == AA::NONE || Doors::Living(next) == nullptr) {
+			if (owned) s.nextAfter = f + 1;   // the gun looks again on its own interval
+			return;
+		}
+		Doors::Order(g, CMD_ATTACK, {static_cast<float>(next)});
+	}
+	if (d->second.reacquire == 0 || s.diedAt == AA::NONE || next < 0) return;
+	s.holdTarget = next;               // MOV-016 R9: no weapon is ready before the delay is over
 	s.holdUntil = s.diedAt + d->second.reacquire;
 	for (CWeapon* w : g.weapons) if (w->reloadStatus < s.holdUntil) w->reloadStatus = s.holdUntil;
 }
@@ -173,7 +213,7 @@ void AirAttack::CircleFrame(int32_t f) {
 		const auto it = state.circles.find(id);
 		if (it == state.circles.end() || it->second.nextAfter == AA::NONE || f < it->second.nextAfter) continue;
 		it->second.nextAfter = AA::NONE;
-		if (CUnit* u = Doors::Unit(id)) TakeNext(*u, it->second);
+		if (CUnit* u = Doors::Unit(id)) TakeNext(*u, it->second, f);
 	}
 	if (f % state.values.period != 0) return;
 	for (const int32_t id : keys) {

@@ -105,6 +105,26 @@ KT1_CASE("AIRATTACK-SAVE", "the saved state comes back") {
 	KT1_CHECK(b.Ok() && t.circleDefs[3].reacquire == 9 && t.circleDefs[3].startTurn == 41 && !t.circleDefs[3].dirChange && t.circleDefs[3].orbitHi == 160);
 	KT1_CHECK(t.circles[7].target == 8 && t.circles[7].mode == 2 && t.passDefs[4].hold && t.passes[9].tag == 12);
 }
+KT1_CASE("AIRATTACK-REACQUIRE", "DS-000175: after a kill the player's own orders go first; an idle gunship picks, and its idle AI's order is kept") {
+	using R = AA::Reacquire;
+	KT1_CHECK(AA::ReacquireOf(0, false, false, false) == R::Pick);
+	KT1_CHECK(AA::ReacquireOf(1, true, false, true) == R::Pick);    // the dead target's order is still there
+	KT1_CHECK(AA::ReacquireOf(1, true, true, true) == R::Pick);
+	KT1_CHECK(AA::ReacquireOf(1, true, true, false) == R::Hold);    // its idle AI chose first
+	KT1_CHECK(AA::ReacquireOf(1, true, false, false) == R::Stop);   // the player's next target
+	KT1_CHECK(AA::ReacquireOf(1, false, false, true) == R::Stop);   // a move
+	KT1_CHECK(AA::ReacquireOf(2, true, false, true) == R::Stop);    // more orders wait
+}
+KT1_CASE("AIRATTACK-NEXT-TARGET", "DS-000175: the next target is a gun's own normal pick, by the first gun that starts attacks and has one") {
+	KT1_CHECK(AA::NextTarget({}) == AA::NONE);
+	KT1_CHECK(AA::NextTarget({{true, 5}, {true, 6}}) == 5);
+	KT1_CHECK(AA::NextTarget({{true, -1}, {true, 6}}) == 6);     // only the longer gun reaches one
+	KT1_CHECK(AA::NextTarget({{false, 5}, {true, 6}}) == 6);     // a gun that starts no attacks does not choose
+	KT1_CHECK(AA::NextTarget({{false, 5}, {true, -1}}) == AA::NONE);
+	KT1_CHECK(AA::NextTarget({{false, 5}, {false, 6}}) == 5);    // none marked: the first gun
+	KT1_CHECK(AA::NextTarget({{false, -2}, {false, 6}}) == AA::NONE);
+	KT1_CHECK(AA::NextTarget({{true, 0}}) == 0);                 // unit 0 is a unit
+}
 KT1_CASE("AIRATTACK-SAVE-OLD", "saves 2 and 3 still load: no orbit band, and a save-2 circle is round an attack target") {
 	AA::State s;
 	std::map<int32_t, AA::State::CircleDefV3> d3;
