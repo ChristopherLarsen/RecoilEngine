@@ -8,7 +8,8 @@
 //   Seraphim  w = mask,                k = N.V (the view-facing part of the surface)
 // Our mask is texture 1 alpha. The faction is the unit name's code (a UEF, x Cybran, y Aeon, z Seraphim); any other
 // keeps the plain blend. UnitArtShade.cpp sends it per texture type as kt1Faction, ModelFragProgGL4.glsl kt1ArtColor
-// computes the same.
+// computes the same. The remembered ghosts (VisionOverlay/FogGL.cpp) draw with the game's shaders/art_unit.frag, whose
+// plain blend GhostBlend rewrites.
 
 #ifndef KT1_FACTION_TEAM_COLOR_H
 #define KT1_FACTION_TEAM_COLOR_H
@@ -45,6 +46,23 @@ inline Blend Of(int faction, float mask, float ndotv) {
 		case Seraphim: return {mask, std::clamp(ndotv, 0.0f, 1.0f)};
 		default: return {mask, 1.0f};
 	}
+}
+
+// the plain team colour line of art_unit.frag, and Of in its place (N, V and t1 are that shader's own)
+constexpr const char* PLAIN_BLEND = "vec3 albedo = mix(t1.rgb, teamColor.rgb, t1.a);";
+constexpr const char* FACTION_BLEND = R"(float kt1TcW = t1.a, kt1TcK = 1.0;
+	if (kt1Faction == 1) kt1TcK = 0.6;
+	else if (kt1Faction == 3) { kt1TcW = clamp(t1.a * 2.5, 0.0, 1.0); kt1TcK = t1.a * 0.4; }
+	else if (kt1Faction == 4) kt1TcK = clamp(dot(N, V), 0.0, 1.0);
+	vec3 albedo = mix(t1.rgb, teamColor.rgb * kt1TcK, kt1TcW);)";
+
+// false: the line was not found, and the source is unchanged. The caller declares "uniform int kt1Faction;".
+inline bool GhostBlend(std::string& fragment) {
+	const std::string plain = PLAIN_BLEND;
+	const size_t at = fragment.find(plain);
+	if (at == std::string::npos) return false;
+	fragment.replace(at, plain.size(), FACTION_BLEND);
+	return true;
 }
 
 } // namespace KT1::FactionTeamColor

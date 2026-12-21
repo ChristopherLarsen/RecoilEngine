@@ -16,6 +16,7 @@
 #include "Game/KT1/Core/UnitMaterial/ArtTable.h"
 #include "Game/KT1/Draw/StrategicIcons/IconShaderText.h"
 #include "Game/KT1/Draw/UnitMaterial/NormalTexture.h"
+#include "Game/KT1/Draw/WorldLooks/FactionTeamColor.h"
 #include "Game/KT1/Host/DrawShape.h"
 #include "Lua/LuaOpenGLUtils.h"
 #include "Rendering/Env/ISky.h"
@@ -286,9 +287,10 @@ bool Renderer::GhostProgram() {
 		return false;
 	}
 	Icons::Replace(fragment, line, "gl_FragColor = vec4(color * ghostDim, 1.0);");
+	if (!FactionTeamColor::GhostBlend(fragment)) LOG_L(L_WARNING, "[VISION] ghosts: the unit shader's team colour line was not found, team colour at full strength");
 	ghostShadows = shadowHandler.ShadowsLoaded();
 	const std::string defs = ArtDefines(ghostShadows);
-	ghost = DrawGl::Program(GHOST, defs + vertex, defs + "uniform float ghostDim;\n" + fragment);
+	ghost = DrawGl::Program(GHOST, defs + vertex, defs + "uniform float ghostDim;\nuniform int kt1Faction;\n" + fragment);
 	if (ghost == nullptr) return false;
 	ghost->Enable();
 	constexpr const char* UNITS[] = {"tex1Map", "tex2Map", "normalMap", "shadowMap", "reflectMap"};
@@ -346,6 +348,8 @@ void Renderer::DrawGhosts(const DrawView& view, const std::vector<const Ghost*>&
 		view.TeamColour(g.team, rgba);
 		ghost->SetUniform("teamColor", rgba[0], rgba[1], rgba[2], rgba[3]);   // DESIGN: the channels
 		ghost->SetUniform("ghostDim", dims[i]);
+		UnitDefView def;
+		ghost->SetUniform("kt1Faction", static_cast<int>(view.UnitDefInfo(g.defId, def) ? FactionTeamColor::FromName(std::string(def.name)) : FactionTeamColor::None));
 		const std::string name = "%" + std::to_string(g.defId);
 		Bind(0, name + ":0");
 		Bind(1, name + ":1");

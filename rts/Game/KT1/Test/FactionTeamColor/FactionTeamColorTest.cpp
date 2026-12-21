@@ -34,3 +34,12 @@ KT1_CASE("FTC-BLEND", "per-faction weight and team colour scale, as the original
 	F::Blend n = F::Of(F::None, 0.4f, 0.3f);
 	KT1_CHECK(Near(n.weight, 0.4f) && Near(n.scale, 1.0f));
 }
+
+KT1_CASE("FTC-GHOST", "a remembered ghost's shader takes the per-faction blend in place of the plain one") {
+	std::string shader = std::string("a\n\t") + F::PLAIN_BLEND + "\nb";
+	KT1_CHECK(F::GhostBlend(shader));
+	KT1_CHECK(shader.find(F::PLAIN_BLEND) == std::string::npos && shader.find("teamColor.rgb * kt1TcK, kt1TcW") != std::string::npos);
+	KT1_CHECK(shader.starts_with("a\n\t") && shader.ends_with("\nb"));
+	std::string other = "no blend here";
+	KT1_CHECK(!F::GhostBlend(other) && other == "no blend here");   // older game data keeps its own look
+}
