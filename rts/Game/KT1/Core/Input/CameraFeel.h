@@ -44,6 +44,23 @@ struct CameraShot {
 	}
 };
 
+// The look key's pin. PARITY: FAF pins the pointer only while the space drag may turn the view (spaceDragActive); over the
+// spin gate the pointer moves freely and the anchor goes with it, so the view does not jump when the gate opens.
+struct LookPin {
+	float x = 0, y = 0;                   // the anchor
+	float dx = 0, dy = 0;                 // the last step's motion
+	bool Move(float mouseX, float mouseY, bool allowed) {   // true: put the pointer back on the anchor
+		dx = mouseX - x;
+		dy = mouseY - y;
+		if (dx == 0.0f && dy == 0.0f) return false;
+		if (allowed) return true;
+		x = mouseX;
+		y = mouseY;
+		return false;
+	}
+	bool Moved() const { return dx != 0.0f || dy != 0.0f; }
+};
+
 // config/camera.lua CAM; the widget's own numbers, the build's values replace them
 struct CamValues {
 	float fovLongTan = 0.55f;             // DESIGN (2026-11-10)
