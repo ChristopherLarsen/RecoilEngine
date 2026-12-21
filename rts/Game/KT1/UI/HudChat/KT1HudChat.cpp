@@ -8,6 +8,7 @@
 #include "Game/KT1/Host/MapDrawing.h"
 #include "Game/KT1/Host/PingInbox.h"
 #include "Game/KT1/Core/HudChat/Chat.h"
+#include "Game/KT1/Core/HudSpecbar/Replay.h"
 #include "Game/KT1/Core/HudAlerts/Alerts.h"
 #include "Game/KT1/Core/HudSession/Eject.h"
 #include "Game/KT1/Rules/MatchStats/MatchStatsApi.h"
@@ -483,6 +484,9 @@ private:
 				history.at = -1;
 				System(console ? "Console on: lines run as engine commands. /console ends it." : "Console off.");
 				ShowTarget();
+				break;
+			case K::Seek:
+				Core::HudSpecbar::PendingSeek() = Core::HudSpecbar::SeekRequest{static_cast<float>(std::atoi(a.text.c_str())) / M::FramesPerSecond(), true};
 				break;
 			case K::Engine:
 				if (console) System("> " + a.text);   // port 27-023: the typed command, echoed

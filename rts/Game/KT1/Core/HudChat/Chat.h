@@ -41,7 +41,7 @@ struct Target {
 	bool operator==(const Target&) const = default;
 };
 struct Action {
-	enum class Kind { None, Say, Whisper, GiftUnits, GiftResources, Mute, Unmute, Clear, Taunt, Recall, ToEngineers, Error, Help, Engine, Console, Session, Recipient } kind = Kind::None;
+	enum class Kind { None, Say, Whisper, GiftUnits, GiftResources, Mute, Unmute, Clear, Taunt, Recall, ToEngineers, Error, Help, Engine, Seek, Console, Session, Recipient } kind = Kind::None;
 	std::string text = {}, name = {};
 	bool allies = false;
 	std::optional<float> share = {};
@@ -179,8 +179,8 @@ inline Action Parse(const std::string& typed, const Context& ctx) {
 			if (error != std::errc{} || end != rest.data() + rest.size() || tick < 0)
 				return {K::Error, "Give a replay tick, as /to-tick 1000."};
 			if (tick <= ctx.frame) return {K::Error, "Choose a tick ahead of the current one."};
-			// SkipTo restores the pause state it saw at the beginning of a replay seek.
-			return {K::Engine, "pause 1", "skip f" + std::to_string(tick)};
+			// the replay bar's fast-forward takes it (text: the frame); it pauses there and gives the user's speed back
+			return {K::Seek, std::to_string(tick)};
 		}
 		if (word == "to-engineers") return {K::ToEngineers};
 		// Session actions need the game menu's eligibility, save metadata and confirmation paths.
