@@ -109,3 +109,14 @@ KT1_CASE("ANM-HATCHERY-ARC", "Hatchery clamps both axes after the work sweep and
 	KT1_CHECK_EQ(Work::HatcheryLimits({0.01f, 0}).yaw, 0.01f);
 	KT1_CHECK_EQ(Work::HatcheryLimits({0.01f, 0}).pitch, 0.0f);
 }
+
+KT1_RATE_CASE("ANM-WORK-BUILD-S", "a build cycle lasts the unit's own a_build_s; without one the shared rates stay") {
+	const float fps = testCase.StepsPerSecond();
+	KT1_CHECK_EQ(Work::WeaveRate(0, fps), Work::WEAVE_RATE);
+	KT1_CHECK_EQ(Work::CycleSpeed(0), Work::WCYC_SPEED);
+	for (const float secs : {1.5f, 3.333f, 14.367f}) {
+		// one build clip is one full weave of the arm and one full turn of the spinner
+		KT1_CHECK(std::fabs(Work::WeaveRate(secs, fps) * secs * fps - 2 * Work::ARM_PI) < 0.0001f);
+		KT1_CHECK(std::fabs(Work::CycleSpeed(secs) * secs - 2 * Work::ARM_PI) < 0.0001f);
+	}
+}

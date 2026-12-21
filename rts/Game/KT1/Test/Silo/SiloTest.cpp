@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Game/KT1/Core/Registry/SaveWalk.h"
+#include "Game/KT1/Core/Silo/Hatch.h"
 #include "Game/KT1/Core/Silo/Mandibles.h"
 #include "Game/KT1/Core/Silo/SiloState.h"
 #include "Game/KT1/Test/KT1Test.h"
@@ -584,4 +585,30 @@ KT1_RATE_CASE("SILO-MANDIBLES", "R3 seals at rest, clears before launch and shut
 	KT1_CHECK(pose(4.7f) > 40 && pose(5.2f) == 80);
 	state.ReuseUnit(7);
 	KT1_CHECK(pose(3.6f) == 80);
+}
+
+KT1_RATE_CASE("SILO-HATCH-LAUNCH", "a silo door opens at the launch order, holds for its own time after the missile leaves, then shuts") {
+	const float fps = testCase.StepsPerSecond();
+	State state;
+	state.values.tacticalDelay = 3.0f;
+	state.values.strategicDelay = 5.0f;
+	state.defs.resize(2);
+	const auto open = [&](float t, float hold) { return HatchOpen(state, 7, Frames(t, fps), hold, fps); };
+	KT1_CHECK(!open(1, 0));   // a stored missile alone keeps it shut
+	Missile& m = state.all[1];
+	m.kind = static_cast<int32_t>(Kind::Strategic);
+	m.owner = 7;
+	m.def = 1;
+	m.orderFrame = Frames(1, fps);
+	m.launchFrame = Frames(6, fps);
+	KT1_CHECK(!open(0.5f, 0) && open(1, 0) && open(6, 0));
+	KT1_CHECK(open(8.5f, 0) && !open(9, 0));            // the shared 3 s hold
+	KT1_CHECK(open(22.5f, 17) && !open(23, 17));        // the unit's own hold
+	KT1_CHECK(!HatchOpen(state, 8, Frames(2, fps), 0, fps));   // another silo stays shut
+	m.redirected = true;                                // turned back in flight: launchFrame moves, the door does not
+	m.launchFrame = Frames(20, fps);
+	KT1_CHECK(open(8.5f, 0) && !open(9, 0) && !open(20, 0));
+	m.redirected = false;
+	m.splitChild = true;
+	KT1_CHECK(!open(20, 0));
 }

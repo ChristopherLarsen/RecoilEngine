@@ -16,6 +16,7 @@
 #include "Game/KT1/Rules/Carry/CarryRule.h"
 #include "Game/KT1/Rules/Damage/DamageApi.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
+#include "Game/KT1/Rules/Silo/SiloApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
@@ -102,11 +103,12 @@ void CKT1UnitScript::WorkBlock(int f) {
 	probe.workAim = false;
 	s.workState = st;
 	s.workTarget = tgt != nullptr ? tgt->id : -1;
+	const float weaveRate = UA::Work::WeaveRate(definition->buildS, float(GAME_SPEED));
 	if (M.kind == UA::WKD_DOCK) {
 		// the cranes: MiscTick
 	} else if (M.armfix) {
 		if (M.armYaw >= 0) {
-			const float weave = st == UA::WK_ACTIVE ? Rad(UA::Work::WEAVE_DEG) * math::sin(float(f) * UA::Work::WEAVE_RATE) : 0.0f;
+			const float weave = st == UA::WK_ACTIVE ? Rad(UA::Work::WEAVE_DEG) * math::sin(float(f) * weaveRate) : 0.0f;
 			Turn(M.armYaw, Y, UA::Work::ARM_FIX_SPEED, Rad(UA::Work::FIX_NEUTRAL_DEG) + weave);
 		}
 	} else if (M.armYaw >= 0 && aim != nullptr && st != UA::WK_IDLE) {
@@ -115,7 +117,7 @@ void CKT1UnitScript::WorkBlock(int f) {
 		const float hor = math::sqrt(math::pow(m.x - o.x, 2.0f) + math::pow(m.z - o.z, 2.0f));   // DESIGN: Lua's ^ 2 (pow)
 		// a unit set to a work cycle but with no spinner piece sweeps the arm over the work instead
 		const float weave = (M.wcyc && M.act < 0 && st == UA::WK_ACTIVE) ? Rad(UA::Work::TRACK_WEAVE_DEG) : 0.0f;
-		const float beat = float(f) * UA::Work::WEAVE_RATE;
+		const float beat = float(f) * weaveRate;
 		const float pitch = -math::atan((m.y - (o.y + M.h * UA::Work::ARM_TOP)) / std::max(hor, 1.0f));
 		probe.workAim = true;
 		probe.workYaw = rel;
@@ -164,7 +166,7 @@ void CKT1UnitScript::WorkBlock(int f) {
 		}
 	}
 	if (M.wcyc && M.act >= 0) {
-		if (st == UA::WK_ACTIVE) Spin(M.act, Y, UA::Work::WCYC_SPEED, UA::Work::WCYC_ACCEL);
+		if (st == UA::WK_ACTIVE) Spin(M.act, Y, UA::Work::CycleSpeed(definition->buildS), UA::Work::WCYC_ACCEL);
 		else StopSpin(M.act, Y, UA::Work::WCYC_STOP);
 	}
 }
@@ -254,7 +256,7 @@ void CKT1UnitScript::FuncTick(bool operating) {
 	if (spec.lights) Blink(in);
 	if (spec.open == UA::FN_OPEN_FUNCTION) {
 		in.workActive = s.workState == UA::WK_ACTIVE;
-		in.fnParam = ParamIs1(unit, "anm_function");
+		in.fnParam = ParamIs1(unit, "anm_function") || (d.launchDoor && KT1::SiloApi::Launching(unit->id, d.holdS));
 		in.aimed = std::any_of(s.unit.W.begin(), s.unit.W.end(), [&](const UA::Weapon& w) { return s.unit.lastFrame - w.aimFrame < AIMED; });
 	}
 	if (spec.depl) in.deployed = ParamIs1(unit, "anm_deployed");

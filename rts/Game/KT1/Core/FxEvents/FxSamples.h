@@ -16,7 +16,7 @@
 namespace KT1::Core::Fx {
 
 constexpr int32_t NAME_LEN = 24;     // DESIGN: longer class and variant names are cut
-constexpr int32_t NANO_SOURCES = 4;  // DESIGN: build-effect bones a builder's beams start from
+constexpr int32_t NANO_SOURCES = 6;  // PARITY: build-effect bones a builder's beams start from; the original's builders have at most six
 constexpr int32_t BUILD_POINTS = 8;  // DESIGN: target piece points a weld zap picks from (gfx_build_fx.lua NewZap)
 constexpr int32_t TRACK_FEET = 8;    // DESIGN: legs whose foot position is published
 constexpr int32_t CONTRAIL_POINTS = 4;  // DESIGN: contrail pieces of one unit whose position is published
