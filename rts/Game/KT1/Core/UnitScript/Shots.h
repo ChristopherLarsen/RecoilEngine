@@ -126,18 +126,17 @@ inline bool ChargeExpired(const ShotState& s, int frame) {
 	return s.cseen != UNSET && frame - s.cseen > GAP;
 }
 
-// aim.lua BlockShot: what it does before the combat script's. True: answered, the result in `blocked`
-inline bool BlockAim(const ShotDef& d, ShotState& s, int target, int f, int fps, ShotWorld& w, bool& blocked) {
+// aim.lua BlockShot: what it does before the combat script's. True: blocked, the weapon still unpacks.
+// DS-000149: a ground point goes on to the combat script's gates and pays like a unit target; two ground points
+// share NO_TARGET, so a charge left alone for the gap starts again there too
+inline bool BlockAim(const ShotDef& d, ShotState& s, int target, int f) {
 	if (d.aimCharge > 0) {
-		if (s.cstart == UNSET || s.ctarget != target || ChargeExpired(s, f)) { s.cstart = f; s.ctarget = target; }
+		const bool expired = ChargeExpired(s, f);
+		if (expired && target == NO_TARGET) s.readyAt = UNSET;
+		if (s.cstart == UNSET || s.ctarget != target || expired) { s.cstart = f; s.ctarget = target; }
 		s.cseen = f;
 	}
-	if (d.unpack && s.deploy < 1) { blocked = true; return true; }
-	if (d.aimCharge <= 0 || target != NO_TARGET) return false;
-	const float span = d.aimCharge * fps;
-	if (w.HasCharge()) w.Wind(std::min(1.0f, float(f - s.cstart) / std::max(1.0f, span)));
-	blocked = f < s.cstart + span;
-	return true;
+	return d.unpack && s.deploy < 1;
 }
 
 // port 06-001: an angle in radians brought into [-pi, pi]

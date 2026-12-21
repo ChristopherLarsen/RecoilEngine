@@ -170,12 +170,11 @@ bool CKT1UnitScript::BlockShot(int weapon, const CUnit* target, bool) {
 	US::ShotState& s = state->shots[weapon];
 	World world(unit, weapon);
 	const int f = gs->GetLuaSimFrame(), id = target != nullptr ? target->id : US::NO_TARGET;
+	if (HoldsFire()) return true;   // before the charge: a held gun does not wind up
 	if (definition->animated) {
 		if (w->shot.aimCharge > 0) state->unit.W[weapon].charging = true;   // the glow and the idle test
-		bool blocked = false;
-		if (US::BlockAim(w->shot, s, id, f, GAME_SPEED, world, blocked)) return blocked;
+		if (US::BlockAim(w->shot, s, id, f)) return true;
 	}
-	if (HoldsFire()) return true;
 	if (weapon == 0 && definition->commandUnit && CommandWorking()) return true;   // 13-096 (REQ CMD-006 v4 R8)
 	if (US::MoveBlocks(w->shot.unpack, unit->speed.Length())) return true;   // 06-019: no fire on the move
 	if (w->rangeMin > 0 && target != nullptr) {   // CMB-003 R4: inside the minimum range
