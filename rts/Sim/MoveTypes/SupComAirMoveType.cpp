@@ -389,6 +389,21 @@ void CSupComAirMoveType::StopMoving(bool callScript, bool hardStop, bool cancelR
 	wantToStop = false;
 }
 
+void CSupComAirMoveType::LaunchAt()
+{
+	// by way of the take-off, which unblocks its ground and marks it airborne
+	if (aircraftState == AIRCRAFT_LANDED)
+		SetState(AIRCRAFT_TAKEOFF);
+	SetState(AIRCRAFT_FLYING);
+
+	idleStage = IDLE_NONE;
+	hoverHold = false;
+	liftPhase = -1.0f;
+	horSpeed = maxSpeed;
+	wantedHeading = owner->heading;
+	wantedHeight = EffectiveCruise();
+}
+
 void CSupComAirMoveType::UpdateIdle()
 {
 	if (aircraftState == AIRCRAFT_LANDED || aircraftState == AIRCRAFT_CRASHING)

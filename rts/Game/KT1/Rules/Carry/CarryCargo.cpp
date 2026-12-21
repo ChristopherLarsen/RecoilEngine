@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "Game/KT1/Core/AbortNav/AbortNavState.h"
+#include "Game/KT1/Core/Carry/LaunchPose.h"
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Rules/Carry/CarryRule.h"
@@ -28,6 +29,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/Log/ILog.h"
+#include "System/SpringMath.h"
 #include "Game/KT1/Rules/Common/PortLeavesTest.h"
 
 namespace KT1 {
@@ -74,6 +76,22 @@ void Show(int32_t a) {
 }
 
 float Sq(float x) { return x * x; }
+// DS-000124: the shown aircraft at the launch point, already flying ahead at its top speed
+void Fling(const CUnit& carrier, CUnit& u) {
+	const float3 f = GetVectorFromHeading(carrier.heading);
+	// DESIGN: the front of the carrier's footprint, at half its height; our models name no launch piece
+	const CY::LaunchPose p = CY::LaunchFrom(carrier.pos.x, carrier.pos.z, f.x, f.z,
+		static_cast<float>(carrier.unitDef->zsize * SQUARE_SIZE) * 0.5f, u.moveType->GetMaxSpeed());
+	const float maxX = static_cast<float>(mapDims.mapx * SQUARE_SIZE - 1), maxZ = static_cast<float>(mapDims.mapy * SQUARE_SIZE - 1);
+	u.ForcedMove(float3(std::clamp(p.x, 0.0f, maxX), carrier.midPos.y, std::clamp(p.z, 0.0f, maxZ)));
+	u.SetHeading(carrier.heading, false, false, 0.0f);
+	if (auto* m = dynamic_cast<CSupComAirMoveType*>(u.moveType)) m->LaunchAt();
+	u.SetVelocityAndSpeed(float3(p.vx, 0.0f, p.vz));
+	if (u.commandAI->commandQue.empty()) {   // no order of its own: it still flies clear of the deck
+		const float x = std::clamp(p.gx, 0.0f, maxX), z = std::clamp(p.gz, 0.0f, maxZ);
+		Order(u, CMD_MOVE, {x, CGround::GetHeightReal(x, z), z});
+	}
+}
 // port 13-084: set an unloaded unit down on free, passable ground near the transport (the original searches for room around
 // the transport, then the nearest valid spot). The engine must see the rider still attached to check its terrain.
 std::optional<float3> LandingSpot(const CUnit& c, const CUnit& by) {
@@ -497,7 +515,9 @@ void Carry::Launches(int32_t f) {
 		Show(a);
 		if (dock) FinishDock(c, a);
 		CUnit* u = Unit(a);
-		if (u != nullptr && l.hasZ) Order(*u, CMD_MOVE, {l.x, l.y, l.z});
+		if (u == nullptr) continue;
+		if (l.hasZ) Order(*u, CMD_MOVE, {l.x, l.y, l.z});
+		Fling(*carrier, *u);
 	}
 }
 
@@ -531,6 +551,7 @@ void Carry::CarrierUndocks() {
 			state.Undock(c, a);
 			Show(a);
 			FinishDock(c, a);
+			Fling(*carrier, *u);
 			HoverHold(c);
 		}
 	}
