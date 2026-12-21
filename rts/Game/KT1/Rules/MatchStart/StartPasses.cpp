@@ -105,10 +105,10 @@ std::vector<MS::Place> ListedSpots(size_t armies) {
 	}
 	return {};
 }
-// PARITY:15-060 the map list's no-rush offsets (data/map_list.json "noRushOffsets": one [dx, dz] per start spot): the
-// no-rush circle's centre moved off the start point
-std::vector<MS::Place> ListedOffsets() {
-	std::vector<MS::Place> out;
+// PARITY:15-060 the map list's no-rush circle in map units (data/map_list.json "noRushRadius"; "noRushOffsets": one [dx, dz]
+// per start spot, the circle's centre off the start point), as the original map's NoRushRadius and NoRushOffsetX/Z_ARMY_n
+MS::NoRushMap ListedNoRush() {
+	MS::NoRushMap out;
 	std::string text, error;
 	CFileHandler file("data/map_list.json", SPRING_VFS_ZIP);
 	Data::Node root;
@@ -116,11 +116,13 @@ std::vector<MS::Place> ListedOffsets() {
 	const Data::Node* list = root.Find("list");
 	if (list == nullptr) return out;
 	for (const Data::Node& m : list->items) {
+		if (MatchFacts::Text(&m, "name") != mapInfo->map.name) continue;
+		if (const Data::Node* radius = MatchFacts::At(&m, "noRushRadius")) out.radius = MatchFacts::Number(radius, 0);
 		const Data::Node* offsets = MatchFacts::At(&m, "noRushOffsets");
-		if (MatchFacts::Text(&m, "name") != mapInfo->map.name || offsets == nullptr) continue;
+		if (offsets == nullptr) return out;
 		for (const Data::Node& p : offsets->items) {
 			const bool pair = p.items.size() > 1 && p.kind == Data::Node::Kind::List;
-			out.push_back({MatchFacts::Number(pair ? &p.items[0] : nullptr, 0), 0, MatchFacts::Number(pair ? &p.items[1] : nullptr, 0)});
+			out.offsets.push_back({MatchFacts::Number(pair ? &p.items[0] : nullptr, 0), MatchFacts::Number(pair ? &p.items[1] : nullptr, 0)});
 		}
 		return out;
 	}
@@ -230,8 +232,11 @@ void MatchStart::OptionLayout() {   // mch_start.lua Layout: the options' layout
 	const Data::Node* v = MatchFacts::At(times ? &*times : nullptr, "start");
 	state.revealed = MatchOptionsApi::Yes("start_revealed");
 	state.protectSteps = MatchOptionsApi::Number("protect_time", 0) * MINUTE * static_cast<float>(GAME_SPEED);
-	state.protectRadius = MatchFacts::Number(v, "protect_radius", 0) * ELMOS;
-	protectOffsets = ListedOffsets();
+	noRushMap = ListedNoRush();
+	// DS-000263: the map's own first, then the development roster's default (not on the design data set), then the shipped table's
+	const auto roster = MatchFacts::Design() ? std::nullopt : MatchFacts::Table("gamedata/mch_recall_roster");
+	const float listed = MatchFacts::Number(roster ? &*roster : nullptr, "protect_radius", MatchFacts::Number(v, "protect_radius", 0));
+	state.protectRadius = MS::NoRushRadius(noRushMap, listed);
 	MS::Spec spec;
 	spec.mode = MatchOptionsApi::Text("start_assignment", "fixed");
 	spec.autoTeam = MatchOptionsApi::Text("auto_team", "none");
@@ -359,8 +364,18 @@ bool MatchStartApi::Protection(int32_t team, float& x, float& z, float& radius) 
 	const MatchStart* r = MatchStart::Find();
 	if (r == nullptr || r->state.protectSteps <= 0 || r->state.protectRadius <= 0) return false;
 	if (static_cast<float>(gs->GetLuaSimFrame()) >= r->state.protectSteps) return false;
-	radius = r->state.protectRadius;
-	return r->ProtectCentre(team, x, z);
+	Core::MatchStart::NoRush c;
+	if (!r->Circle(team, c)) return false;
+	x = c.x;
+	z = c.z;
+	radius = c.radius;
+	return true;
+}
+
+Core::MatchStart::NoRush MatchStartApi::NoRushOf(int32_t team) {
+	Core::MatchStart::NoRush c;
+	if (!Protection(team, c.x, c.z, c.radius)) return {};
+	return c;
 }
 
 bool MatchStartApi::Revealed() {

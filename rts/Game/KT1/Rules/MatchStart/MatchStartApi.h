@@ -6,10 +6,13 @@
 
 #include <cstdint>
 
+#include "Game/KT1/Core/MatchStart/NoRush.h"
+
 namespace KT1::MatchStartApi {
 bool PrebuiltBase();    // the lobby's start_base setting, shared with commander arrival
 bool Spawned(int32_t team, float& x, float& y, float& z);   // where the army started (GG.StartPos); false: nowhere
 bool Protection(int32_t team, float& x, float& z, float& radius);   // PARITY:15-060 the no-rush circle of an army, while it runs; false: none
+Core::MatchStart::NoRush NoRushOf(int32_t team);   // the same circle; one that holds everything when none runs. Automatic target choices ask it
 bool Revealed();   // the start positions are public (the start_revealed option); false without the rule
 }
 

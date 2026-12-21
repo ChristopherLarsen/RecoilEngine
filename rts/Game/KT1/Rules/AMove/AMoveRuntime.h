@@ -34,6 +34,7 @@ public:
 
 	void Seen(std::int32_t ally, std::vector<Core::AMove::SeenUnit>& out) override;
 	bool SeesNow(std::int32_t ally, UnitId enemy) override;
+	Core::MatchStart::NoRush PickArea(UnitId unit) override;
 
 	void Friends(UnitId builder, float x, float z, float radius, std::vector<Core::AMove::Friend>& out) override;
 	void Wrecks(float x, float z, float radius, std::vector<Core::AMove::Wreck>& out) override;

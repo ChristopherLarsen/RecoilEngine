@@ -89,6 +89,7 @@ namespace {
 		r.world.Add(1, 0, 0, Soldier(90));
 		r.world.Add(4, 0, 20, Worker());
 		r.world.Add(2, 300, 100, Soldier(), 1);
+		r.world.area = {0, 0, 200};   // DS-000268: the threat comes inside the no-rush circle on the way
 		r.Init();
 		for (const UnitId u : {1, 4}) {
 			Call start = Recording::Of(CallKind::Start, u);

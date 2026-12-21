@@ -296,9 +296,7 @@ float EngineActPort::EnergyShare(CO::UnitId unit) {
 
 CO::PatrolArea EngineActPort::WorkArea(CO::UnitId unit) {
 	const CUnit* u = U(unit);
-	CO::PatrolArea area;
-	if (u == nullptr || !MatchStartApi::Protection(u->team, area.x, area.z, area.radius)) return {};
-	return area;
+	return u != nullptr ? MatchStartApi::NoRushOf(u->team) : CO::PatrolArea{};
 }
 
 bool EngineActPort::BeingReclaimed(CO::UnitId unit) {

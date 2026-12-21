@@ -95,6 +95,17 @@ KT1_CASE("LIFE-REGEN", "02-095: per-second rates persist until reverted and comm
 	KT1_CHECK_EQ(RegenOverride(params).value_or(13.0f), 13.0f);
 }
 
+KT1_CASE("LIFE-UPGRADE-REGEN", "DS-000266: an upgrade's regeneration is read apart from the unit's own rate, and is none once removed") {
+	struct Param { std::variant<bool, float> value; };
+	std::map<std::string, Param> params;
+	KT1_CHECK_EQ(UpgradeRegen(params), 0.0f);
+	params[UPGRADE_REGEN_KEY].value = 283.0f;
+	KT1_CHECK_EQ(UpgradeRegen(params), 283.0f);
+	KT1_CHECK(!RegenOverride(params).has_value());   // the unit's own rate still heals
+	params[UPGRADE_REGEN_KEY].value = 0.0f;
+	KT1_CHECK_EQ(UpgradeRegen(params), 0.0f);
+}
+
 KT1_CASE("LIFE-SITE-SLOPE", "02-120: a single cell samples two edges and larger sites average opposite angles") {
 	const auto angle = [](float rise, float run) { return std::atan2(rise, run); };
 	const auto hollow = [](float x, float z) { return -32.0f + std::abs(x) + std::abs(z) * 0.5f; };

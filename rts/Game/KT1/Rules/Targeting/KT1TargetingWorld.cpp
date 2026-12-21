@@ -66,8 +66,8 @@ bool EngineWorld::TargetExempt(int32_t unit, int32_t target) {
 	return SupComTargeting::TargetExempt(unit, target);
 }
 
-bool EngineWorld::OpenToPick(int32_t target) {
-	return SupComTargeting::OpenToPick(target);
+bool EngineWorld::OpenToPick(int32_t unit, int32_t target) {
+	return SupComTargeting::OpenToPick(unit, target);
 }
 
 // (Spring.GetUnitRulesParam(t, "cmd_arriving") or 0) == 1

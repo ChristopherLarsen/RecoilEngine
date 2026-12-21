@@ -220,7 +220,7 @@ void EcoFrame::UpgradeStep(int unit) {
 		helpers.push_back({bu != nullptr ? bu->team : u->team, rate});
 		Economy::DiscountBuild(b, helpers.back().mass, helpers.back().energy);
 	}
-	if (!CR::Upgrade::PausedShare(paused, task->progress, others, own)) return;   // DS-000199: its assistants go on
+	if (!CR::Upgrade::PausedShare(paused, task->Begun(), others, own)) return;   // DS-000199: its assistants go on
 	std::optional<float> fixed;
 	if (const auto it = state.fixed.find(u->team); it != state.fixed.end()) fixed = it->second;
 	CR::Upgrade::Cost c;

@@ -19,7 +19,7 @@ public:
 	int32_t AllyTeam(int32_t unit) override;
 	bool Allied(int32_t teamA, int32_t teamB) override;
 	bool TargetExempt(int32_t unit, int32_t target) override;
-	bool OpenToPick(int32_t target) override;
+	bool OpenToPick(int32_t unit, int32_t target) override;
 	bool Arriving(int32_t unit) override;
 	bool ScriptAI(int32_t team) override;
 	int32_t LosBits(int32_t unit, int32_t allyTeam) override;

@@ -38,6 +38,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitTypes/Builder.h"
 #include "System/TimeProfiler.h"
+#include "Game/KT1/Rules/MatchStart/MatchStartApi.h"   // KT1 hook: DS-000268, the no-rush circle
 #include "Game/KT1/Rules/Toggles/TogglesApi.h" // KT1 hook: use the HUD mode bit
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
@@ -328,6 +329,7 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 	const bool needUnpack = [&] { const auto it = u->unitDef->customParams.find("need_unpack");
 		return it != u->unitDef->customParams.end() && (it->second == "1" || it->second == "true"); }();
 	const double unitHeading = std::atan2((double)u->frontdir.x, (double)u->frontdir.z);
+	const auto noRush = KT1::MatchStartApi::NoRushOf(u->team);   // KT1 hook: DS-000268, a target already held is kept
 	TG::Candidate best;
 	for (const CUnit* t: *qfq.units) {
 		if (t->midPos.SqDistance2D(float3(fx, 0.0f, fz)) > radSqr)
@@ -335,7 +337,7 @@ int Scan(const CUnit* u, Gun& g, const WDef& w, double range, int f, int avoid) 
 		stCand++;
 		if (t->allyteam == u->allyteam || t->IsNeutral())   // 06-112: a docked drone is neutral, never picked
 			continue;
-		if (!Open(t))
+		if (!Open(t) || !noRush.Contains(t->pos.x, t->pos.z))
 			continue;
 		if (behindOff && (t->pos.x - fx) * u->frontdir.x + (t->pos.z - fz) * u->frontdir.z < 0.0f)
 			continue;   // port 06-109: a moving walker re-picks only ahead
@@ -1017,9 +1019,10 @@ bool SupComTargeting::TargetExempt(int unitID, int targetID) {
 	return u == nullptr || t == nullptr || t->IsNeutral() || Exempt(u, t);
 }
 
-bool SupComTargeting::OpenToPick(int targetID) {
+bool SupComTargeting::OpenToPick(int unitID, int targetID) {
+	const CUnit* u = U(unitID);
 	const CUnit* t = U(targetID);
-	return t != nullptr && Open(t);
+	return u != nullptr && t != nullptr && Open(t) && KT1::MatchStartApi::NoRushOf(u->team).Contains(t->pos.x, t->pos.z);
 }
 
 int SupComTargeting::TargetOf(int u, int n0) { const Gun* g = GunOf(u, n0); return (g != nullptr)? g->target: -1; }

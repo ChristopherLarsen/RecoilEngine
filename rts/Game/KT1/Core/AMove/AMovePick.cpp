@@ -23,12 +23,14 @@ namespace {
 	}
 
 	// scratch.strip: the enemies seen now within g of the route ahead of (ax, az), ascending
-	void StripEnemies(Walker& w, Route& route, float ax, float az, float g, int32_t ally) {
+	void StripEnemies(Walker& w, UnitId unit, Route& route, float ax, float az, float g, int32_t ally) {
 		std::vector<UnitId>& strip = w.scratch.strip;
 		StripCandidates(route, ax, az, ShapeFor(g, w.params), w.state.seen, ally, w.scratch.visited, strip);
+		if (strip.empty()) return;
+		const MatchStart::NoRush area = w.port.PickArea(unit);   // DS-000268
 		const auto out = std::remove_if(strip.begin(), strip.end(), [&](UnitId e) {
 			float ex = 0, ez = 0;
-			return !(w.port.Position(e, ex, ez) && RouteNear(route, ex, ez, ax, az, g) && w.port.SeesNow(ally, e));
+			return !(w.port.Position(e, ex, ez) && area.Contains(ex, ez) && RouteNear(route, ex, ez, ax, az, g) && w.port.SeesNow(ally, e));
 		});
 		strip.erase(out, strip.end());
 		std::sort(strip.begin(), strip.end());
@@ -100,7 +102,7 @@ Choice PickEnemy(Walker& w, UnitId unit, float x, float z) {
 	const float g = GuardRadius(w.port.Facts(unit), w.params);
 	if (w.state.seen.All(ally).empty() || g <= 0) return {};
 	const Resume& resume = w.state.resume[slot];
-	StripEnemies(w, w.state.route[slot], resume.set ? resume.x : x, resume.set ? resume.z : z, g, ally);
+	StripEnemies(w, unit, w.state.route[slot], resume.set ? resume.x : x, resume.set ? resume.z : z, g, ally);
 	Choice choice = PickThreat(w, unit, x, z);
 	if (choice.target == Orders::NO_UNIT) choice.harmless = PickHarmless(w, unit, x, z);
 	return choice;

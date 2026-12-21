@@ -147,6 +147,11 @@ void EnginePort::Seen(int32_t ally, std::vector<CA::SeenUnit>& out) {
 	std::sort(out.begin(), out.end(), [](const CA::SeenUnit& a, const CA::SeenUnit& b) { return a.id < b.id; });
 }
 
+Core::MatchStart::NoRush EnginePort::PickArea(UnitId unit) {
+	const CUnit* u = U(unit);
+	return u != nullptr ? MatchStartApi::NoRushOf(u->team) : Core::MatchStart::NoRush{};
+}
+
 bool EnginePort::SeesNow(int32_t ally, UnitId enemy) {
 	const CUnit* u = U(enemy);
 	return u != nullptr && !u->isDead && Sees(*u, ally);
@@ -156,11 +161,7 @@ bool EnginePort::SeesNow(int32_t ally, UnitId enemy) {
 namespace {
 
 // ORD-004 v6: what the builder's army may pick up now
-CO::PatrolArea WorkArea(const CUnit& u) {
-	CO::PatrolArea area;
-	if (!MatchStartApi::Protection(u.team, area.x, area.z, area.radius)) return {};
-	return area;
-}
+CO::PatrolArea WorkArea(const CUnit& u) { return MatchStartApi::NoRushOf(u.team); }
 
 CO::PatrolWork WorkOf(const CUnit& u) {
 	if (!teamHandler.IsValidTeam(u.team)) return {};

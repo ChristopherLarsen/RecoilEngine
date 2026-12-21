@@ -78,11 +78,12 @@ bool NearRoute(const std::vector<OrderView>& route, float x, float z, float reac
 
 // Filter before ranking so an ineligible contact cannot mask an eligible one.
 UnitId NearestPatrolEnemy(Actor& a, UnitId self, const UnitView& me, float reach) {
+	const PatrolArea area = a.port.WorkArea(self);   // DS-000268: nothing outside the no-rush circle
 	BestEnemy best;   // DS-000051: by the weapon's target priorities, then nearest
 	a.port.InCylinder(me.x, me.z, reach, a.scratch.near);
 	for (const UnitId e: a.scratch.near) {
 		UnitView v;
-		if (!a.port.Unit(e, v) || v.ally == me.ally || v.dead || v.neutral || !a.port.Blip(me.ally, e))
+		if (!a.port.Unit(e, v) || v.ally == me.ally || v.dead || v.neutral || !a.port.Blip(me.ally, e) || !area.Contains(v.x, v.z))
 			continue;
 		if (a.params.pursuitLimit > 0 && !NearRoute(a.scratch.queue, v.x, v.z, a.params.pursuitLimit))
 			continue;
@@ -100,11 +101,12 @@ float GuardScan(const DefFacts& def, const GuardParams& p) {
 }
 
 UnitId EnemyNearGuarded(Actor& a, UnitId self, const UnitView& me, const UnitView& guarded, const DefFacts& def) {
+	const PatrolArea area = a.port.WorkArea(self);   // DS-000268: the guard's own circle
 	BestEnemy best;   // DS-000051: by the weapon's target priorities, then nearest
 	a.port.InCylinder(guarded.x, guarded.z, GuardScan(def, a.params.guard), a.scratch.near);
 	for (const UnitId e: a.scratch.near) {
 		UnitView v;
-		if (!a.port.Unit(e, v) || v.ally == me.ally || v.dead || v.neutral || !a.port.Blip(me.ally, e))
+		if (!a.port.Unit(e, v) || v.ally == me.ally || v.dead || v.neutral || !a.port.Blip(me.ally, e) || !area.Contains(v.x, v.z))
 			continue;
 		best.Offer(e, a.port.TargetLane(self, e), Gap(guarded, v), false);
 	}

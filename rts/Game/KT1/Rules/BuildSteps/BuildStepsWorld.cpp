@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #include "Game/KT1/Core/Builders/AssistFocus.h"
+#include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Common/Doors.h"
 #include "Lua/LuaRulesParams.h"
@@ -75,7 +76,7 @@ CB::UnitFacts EngineWorld::Unit(CB::UnitId unit) {
 	f.maxHealth = u->maxHealth;
 	f.progress = u->buildProgress;
 	f.airborne = u->unitDef->canfly && u->IsInAir();
-	f.regenPerSecond = u->unitDef->autoHeal / (UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED);
+	f.regenPerSecond = u->unitDef->autoHeal / (UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED) + Core::Lifecycle::UpgradeRegen(u->modParams);
 	// Synced scripts can protect a particular unit with a zero rules parameter. Clearing
 	// the flag restores the blueprint policy, including commander exemptions.
 	f.noCapture = Doors::ParamOf(*u, "eco_capturable", 1) == 0;

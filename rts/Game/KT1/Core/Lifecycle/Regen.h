@@ -11,9 +11,13 @@ namespace KT1::Core::Lifecycle {
 // blueprint or enhanced commander rate, while an explicit zero stops healing.
 inline constexpr const char* REGEN_KEY = "kt1_regen_rate";
 
+// DS-000266: health per second a unit's installed upgrades add to its own regeneration. Commanders do not use it: their
+// command tick heals the whole rate.
+inline constexpr const char* UPGRADE_REGEN_KEY = "kt1_upgrade_regen";
+
 template<class Params>
-inline std::optional<float> RegenOverride(const Params& params) {
-	const auto it = params.find(REGEN_KEY);
+inline std::optional<float> RegenOverride(const Params& params, const char* key = REGEN_KEY) {
+	const auto it = params.find(key);
 	if (it == params.end()) return {};
 	const float* n = std::get_if<float>(&it->second.value);
 	if (n == nullptr || !std::isfinite(*n) || *n < 0.0f) return {};
@@ -25,6 +29,9 @@ inline float SlowRegen(float configured, std::optional<float> rate, float second
 	// Commanders apply their rate on the command tick.
 	return commander ? 0.0f : *rate * seconds;
 }
+
+template<class Params>
+inline float UpgradeRegen(const Params& params) { return RegenOverride(params, UPGRADE_REGEN_KEY).value_or(0.0f); }
 
 // DS-000065: self-regeneration runs on every alive, finished unit, stunned or
 // not (the original heals in its motion tick with no stun check). Idle heal is

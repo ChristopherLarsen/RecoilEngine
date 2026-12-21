@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "AMoveState.h"
+#include "Game/KT1/Core/MatchStart/NoRush.h"
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 
 namespace KT1::Core::Orders {
@@ -71,6 +72,7 @@ public:
 	// what an army sees
 	virtual void Seen(int32_t ally, std::vector<SeenUnit>& out) = 0;      // the enemies it sees now, ascending id
 	virtual bool SeesNow(int32_t ally, UnitId enemy) = 0;
+	virtual MatchStart::NoRush PickArea(UnitId /*unit*/) { return {}; }      // DS-000268: its army's no-rush circle while one runs
 
 	// the builder step's search, within `radius` of (x, z)
 	virtual void Friends(UnitId builder, float x, float z, float radius, std::vector<Friend>& out) = 0;

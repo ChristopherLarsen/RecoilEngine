@@ -127,7 +127,8 @@ struct Task {
 	float progress = 0;
 	int start = 0;
 	std::optional<float> chainTo;             // the later step of the chain the order named
-	std::optional<float> share;               // the last grant's
+	std::optional<float> share;               // the last grant's, 0 too; none: no step of it has run yet
+	bool Begun() const { return share.has_value(); }
 	int assistSteps = 0;                      // the three readouts below stand only once a guard was seen
 	int guardSteps = 0;
 	float maxAssistDist = 0;                  // beyond reach
@@ -215,11 +216,12 @@ inline void RatesByTeam(int owner, float own, const std::vector<TeamRate>& helpe
 }
 
 // DS-000199 (PARITY:faf-re CUnitUpgradeTask, CBuildTaskHelper): the pause is the structure's alone. Its own rate stops and its
-// assistants build on at theirs. An upgrade paused before any progress has no product to assist yet. False: nothing works.
-inline bool PausedShare(bool paused, float progress, float others, float& own) {
+// assistants build on at theirs. DS-000267: the product stands from the first unpaused step, whatever that step was paid; an
+// upgrade paused before it has none to assist yet. False: nothing works.
+inline bool PausedShare(bool paused, bool begun, float others, float& own) {
 	if (!paused) return true;
 	own = 0;
-	return progress > 0 && others > 0;
+	return begun && others > 0;
 }
 
 struct Cost {

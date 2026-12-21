@@ -4,7 +4,7 @@
 // Replaces:   LuaRules/Gadgets/mch_start.lua, game_spawn.lua and the layout of gamedata/mch_logic.lua (REQ MCH-005, CMD-001 R1, R2). Two H07
 //             passes keep the gadgets' places (StartPasses.cpp).
 // Switch:     mod option kt1_matchstart (default off)
-// Config:     data table gamedata/match_times (start), the match options, data/map_list.json; the values are saved
+// Config:     data table gamedata/match_times (start), not design: mch_recall_roster (protect_radius), the match options, data/map_list.json; the values are saved
 // Timer:      KT1::MatchStart
 // Lua:        Spring.KT1.MatchStart (MatchStartLua.cpp)
 // Synced:     yes; saved (Persist::Saved)
@@ -128,13 +128,11 @@ int32_t MatchStart::Prebuilt(int32_t team, const std::vector<int32_t>& defs) {
 	return made;
 }
 
-bool MatchStart::ProtectCentre(int32_t team, float& x, float& z) const {
+bool MatchStart::Circle(int32_t team, Core::MatchStart::NoRush& out) const {
 	const auto it = state.positions.find(team);
 	if (it == state.positions.end()) return false;
 	const auto point = state.pointOf.find(team);   // PARITY:15-060 the map's offset for the army's start point moves the centre
-	const size_t k = point != state.pointOf.end() && point->second > 0 ? static_cast<size_t>(point->second - 1) : protectOffsets.size();
-	x = it->second.x + (k < protectOffsets.size() ? protectOffsets[k].x : 0);
-	z = it->second.z + (k < protectOffsets.size() ? protectOffsets[k].z : 0);
+	out = Core::MatchStart::NoRushAt(noRushMap, it->second.x, it->second.z, point != state.pointOf.end() ? point->second : 0, state.protectRadius);
 	return true;
 }
 
@@ -152,12 +150,9 @@ bool MatchStart::Allow(int32_t team, int32_t cmd, const std::vector<float>& para
 	Command order(cmd);
 	if (!order.IsMoveCommand() && cmd != CMD_LOAD_ONTO) return true;
 	for (size_t i = first; i < params.size(); ++i) order.PushParam(params[i]);
-	float cx = 0, cz = 0;
-	if (!ProtectCentre(team, cx, cz)) return true;
-	const auto inside = [&](float x, float z) {
-		const float dx = x - cx, dz = z - cz;
-		return math::sqrt(dx * dx + dz * dz) <= state.protectRadius;
-	};
+	Core::MatchStart::NoRush circle;
+	if (state.protectRadius <= 0 || !Circle(team, circle)) return true;
+	const auto inside = [&](float x, float z) { return circle.Contains(x, z); };
 	int index = 0;
 	// UNLOAD_UNIT has a passenger id in slot four, but its target is the ground.
 	if (cmd != CMD_UNLOAD_UNIT && order.IsObjectCommand(index)) {
