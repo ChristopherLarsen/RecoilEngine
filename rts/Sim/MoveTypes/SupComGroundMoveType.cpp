@@ -44,7 +44,7 @@
 #include "Game/KT1/Core/Move/PathProbe.h"
 #include "Game/KT1/Core/Move/Arrival.h" // KT1 hook: exact goals and speed through queued points
 #include "Game/KT1/Core/Move/WaterPack.h" // KT1 hook: Q-WATERPACK water rules
-#include "Game/KT1/Core/Move/RaisedPlatform.h" // KT1 hook: 03-056 raised platforms
+#include "Game/KT1/Rules/Common/FactoryDeck.h" // KT1 hook: 03-056 raised platforms
 #include "Game/KT1/Core/Move/Priority.h" // KT1 hook: 03-023 unit priority rules
 #include "Game/KT1/Core/Move/LayerTransition.h" // KT1 hook: 03-070 timed layer transition
 #include "System/SpringHash.h"
@@ -2279,12 +2279,11 @@ static bool EntersNewObstacle(const CUnit* owner, const float3& from, const floa
 		const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
 		const float3 fOff = fDir * (fz * 0.5f);
 		const float3 rOff = rDir * (fx * 0.5f);
-		const float* quads = platform->unitDef->raisedPlatforms.data();
-		const int nq = int(platform->unitDef->raisedPlatforms.size());
+		const KT1::FactoryDeck deck(platform);
 		const float3 corners[4] = {to + fOff + rOff, to + fOff - rOff, to - fOff + rOff, to - fOff - rOff};
 
 		for (const float3& c : corners) {
-			if (KT1::Core::Move::Lift(quads, nq, platform->pos.x, platform->pos.z, c.x, c.z, platform->buildFacing) > 0.0f) {
+			if (deck.Lift(c.x, c.z) > 0.0f) {
 				onDeck = true;
 				break;
 			}
@@ -3650,7 +3649,18 @@ void CSupComGroundMoveType::SnapWaterLine(WaterLineWords& w, bool hover) const
 	w[i++] = (owner->upright ? 1u : 0u) | (sinkLower ? 2u : 0u) | (hover ? 4u : 0u);
 }
 
-void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
+// The script mover owns x/z and heading during the drive. Use the disconnected
+// ground mover for the same footprint and contact normal as a player rally.
+void CSupComGroundMoveType::SnapToFactoryDeck(const CUnit* factory)
+{
+	contactLift = 0.0f;
+	if (factory == nullptr || footprintX <= 0.0f || footprintZ <= 0.0f)
+		return;
+	const bool hover = (owner->moveDef->speedModClass == MoveDef::Hover && hoverHeight > 0.0f);
+	AdjustCornersToWaterLine(hover, factory);
+}
+
+void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover, const CUnit* factory)
 {
 	const float3 fDir = GetVectorFromHeading(owner->heading);
 	const float3 rDir = float3{-fDir.z, 0.0f, fDir.x};
@@ -3672,32 +3682,38 @@ void CSupComGroundMoveType::AdjustCornersToWaterLine(bool hover)
 
 	// raised platforms (03-056): the nearest immobile owner with quads near the footprint, refound
 	// every snap (no saved state); each corner and the centre sample that one deck only
-	const CUnit* platform = CMoveMath::SupComRaisedPlatformAt(owner, pos, HalfSize() * 2.02f + SQUARE_SIZE * 1.02f);
-	const bool onPlatform = (platform != nullptr && platform->unitDef != nullptr);
-	const float* platQuads = onPlatform? platform->unitDef->raisedPlatforms.data(): nullptr;
-	const int platN = onPlatform? int(platform->unitDef->raisedPlatforms.size()): 0;
-	const auto platLift = [&](float x, float z) {
-		return (platQuads != nullptr)? KT1::Core::Move::Lift(platQuads, platN, platform->pos.x, platform->pos.z, x, z, platform->buildFacing): 0.0f;
-	};
+	const KT1::FactoryDeck deck(factory != nullptr ? factory :
+		CMoveMath::SupComRaisedPlatformAt(owner, pos, HalfSize() * 2.02f + SQUARE_SIZE * 1.02f));
 
 	float hMean = 0.0f;
 	const float centreGround = CGround::GetHeightReal(pos.x, pos.z);
-	float hMin = (hover? std::max(centreGround, 0.0f): centreGround) + platLift(pos.x, pos.z);
+	const float centreLift = deck.Lift(pos.x, pos.z);
+	const float centreHeight = (hover? std::max(centreGround, 0.0f): centreGround) + centreLift;
+	bool supported = centreLift > 0.0f;
+	float hMin = centreHeight;
 	float hMax = hMin;
 
 	for (float3& c: corners) {
 		// hover units: the higher of the terrain and the water surface (height 0) under each corner
 		c.y = CGround::GetHeightReal(c.x, c.z);
 		c.y = hover? std::max(c.y, 0.0f): c.y;
-		c.y += platLift(c.x, c.z);
+		const float lift = deck.Lift(c.x, c.z);
+		supported |= lift > 0.0f;
+		c.y += lift;
 		hMean += c.y * 0.25f;
 		hMin = std::min(hMin, c.y);
 		hMax = std::max(hMax, c.y);
 	}
 
+	if (factory != nullptr && !supported)
+		return; // the scripted pose already follows terrain beyond the ramp
+
 	float height = hMean;
 
-	if (hover) {
+	if (deck.platen > 0.0f && supported) {
+		height = KT1::Core::Move::DeckSupport(centreHeight, corners[0].y, corners[1].y, corners[2].y, corners[3].y, owner->upright);
+		if (hover) height += hoverHeight;
+	} else if (hover) {
 		height += hoverHeight;
 	} else {
 		height -= KT1::Core::Move::UprightSinkDrop(false, owner->upright, sinkLower, uprightSink, hMin, hMax);   // 03-076/078

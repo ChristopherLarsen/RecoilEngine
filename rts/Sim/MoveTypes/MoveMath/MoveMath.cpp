@@ -16,7 +16,7 @@
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
-#include "Game/KT1/Core/Move/RaisedPlatform.h" // KT1 hook: 03-056 raised platforms
+#include "Game/KT1/Rules/Common/FactoryDeck.h" // KT1 hook: 03-056 raised platforms
 #include "System/Platform/Threading.h"
 #include "System/SpringMath.h"
 
@@ -350,12 +350,11 @@ bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::Che
 				const float3 fOff = fDir * (fz * 0.5f);
 				const float3 rOff = rDir * (fx * 0.5f);
 				const float3& cp = collider->pos;
-				const float* quads = platformUnit->unitDef->raisedPlatforms.data();
-				const int n = int(platformUnit->unitDef->raisedPlatforms.size());
+				const KT1::FactoryDeck deck(platformUnit);
 				const float3 corners[4] = {cp + fOff + rOff, cp + fOff - rOff, cp - fOff + rOff, cp - fOff - rOff};
 
 				for (const float3& c : corners) {
-					if (KT1::Core::Move::Lift(quads, n, platformUnit->pos.x, platformUnit->pos.z, c.x, c.z, platformUnit->buildFacing) > 0.0f)
+					if (deck.Lift(c.x, c.z) > 0.0f)
 						return true;
 				}
 			}
