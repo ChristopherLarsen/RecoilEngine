@@ -76,16 +76,15 @@ std::optional<V3> ProjectileState::GroundPoint(const Spec& w, const Flight& f, W
 	return V3{x, world.Ground(x, z), z};
 }
 
-// TargetPos: with `from` (a steered projectile) a unit target is led (CMB-005 v2 R1)
+// TargetPos: with `from` (a steered projectile) a unit target is led (CMB-005 v2 R1), unless its projectile
+// does not lead: that one flies at where the target is now (DS-000165)
 std::optional<V3> ProjectileState::TargetPos(const Flight& f, const V3* from, World& world) {
 	if (f.unit == NONE) return f.aim;
 	if (f.unit == Flight::DETACHED) return std::nullopt;
 	V3 p, v;
 	if (!world.UnitValid(f.unit) || world.UnitDead(f.unit) || !world.UnitMid(f.unit, p)) return std::nullopt;
-	if (from != nullptr && world.UnitVelocity(f.unit, v) && (v.x != 0 || v.y != 0 || v.z != 0)) {
-		const float t = Length(V3{p.x - from->x, p.y - from->y, p.z - from->z}) / specs[f.def].speed;
-		p = V3{p.x + v.x * t, p.y + v.y * t, p.z + v.z * t};
-	}
+	const Spec& w = specs[f.def];
+	if (from != nullptr && w.guidedLead && world.UnitVelocity(f.unit, v)) p = GuidedLead(*from, p, v, w.top > 0 ? w.top : w.speed);
 	return p;
 }
 

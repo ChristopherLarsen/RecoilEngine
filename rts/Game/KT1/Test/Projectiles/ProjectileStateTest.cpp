@@ -499,3 +499,25 @@ KT1_CASE("PROJ-DS39-ACCEL-TTL", "DS-000039, PARITY:FAF ProjectileLifetime: a sho
 	KT1_CHECK(AccelSteps(10, 0, 0, 0) == 0 && AccelSteps(0, 5, 1, 6) == 0);
 	KT1_CHECK(AccelSteps(12, 2, 1, 4) == 4);   // 3 + 4 + 4 = 11, then 15
 }
+
+KT1_CASE("PRJ-GUIDED-LEAD", "DS-000165: a guided shot leads with two passes at top speed, and not at all when its projectile does not lead") {
+	// the slope (z over x) of the first steered step at a target 300 elmos ahead; the shot turns onto its aim at once
+	const auto slope = [](bool lead, float top, const V3& tvel) {
+		ProjectileState s = Make();
+		Spec& m = s.specs[MISSILE];
+		m.zig = 0; m.turn = 3; m.speed = 4; m.top = top; m.guidedLead = lead;
+		Field w;
+		w.units[2] = {{300, 0, 0}, tvel, 1};
+		w.shots[10] = {{0, 0, 0}, {4, 0, 0}, {2, {}}};
+		s.Created(10, 1, MISSILE, 1, w);
+		s.GameFrame(2, w);
+		return w.shots[10].vel.z / w.shots[10].vel.x;
+	};
+	const V3 crossing{0, 0, 1}, still{0, 0, 0};
+	// launched at 4 elmos a step, tops out at 5: 300 / 5 = 60 steps, then sqrt(300^2 + 60^2) / 5 = 61.188
+	KT1_CHECK(std::fabs(slope(true, 5, crossing) - 61.188f / 300) < 1e-4f);
+	// no speeding up, so its one speed is its top speed: 75 steps, then sqrt(300^2 + 75^2) / 4 = 77.308
+	KT1_CHECK(std::fabs(slope(true, 0, crossing) - 77.308f / 300) < 1e-4f);
+	KT1_CHECK(std::fabs(slope(false, 5, crossing)) < 1e-5f);   // straight at where the target is
+	KT1_CHECK(std::fabs(slope(true, 5, still)) < 1e-5f);
+}

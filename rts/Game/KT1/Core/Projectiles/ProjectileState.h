@@ -22,6 +22,7 @@ constexpr int32_t NONE = -1;
 struct Spec {
 	bool flight = false;           // WD: steered or high arc
 	bool steer = false, high = false, under = false, lead = false;
+	bool guidedLead = true;        // DS-000165: a steered shot leads its target (the original projectile's own LeadTarget; `lead` is the weapon's)
 	bool water = false;            // steers from its water entry
 	bool loft = false;             // port 07-014, 07-017: climbs to a height set by the distance, then dives
 	bool ground = false;           // aims at one ground point

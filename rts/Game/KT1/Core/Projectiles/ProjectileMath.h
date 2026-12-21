@@ -50,6 +50,19 @@ V3 ShellLead(const V3& tvel, float px, float pz, const V3& target, Flight&& flig
 	return a;
 }
 
+// GuidedLead (DS-000165, PARITY): where a guided shot at `from` steers for a moving target. Two passes at its top speed (elmos a
+// step): the second takes the flight time to the first's place; both move the target from where it is now
+inline V3 GuidedLead(const V3& from, const V3& target, const V3& tvel, float topSpeed) {
+	if (!(topSpeed > 0) || (tvel.x == 0 && tvel.y == 0 && tvel.z == 0)) return target;
+	V3 a = target;
+	for (int pass = 0; pass < 2; ++pass) {
+		const float dx = a.x - from.x, dy = a.y - from.y, dz = a.z - from.z;
+		const float t = std::sqrt(dx * dx + dy * dy + dz * dz) / topSpeed;
+		a = V3{target.x + tvel.x * t, target.y + tvel.y * t, target.z + tvel.z * t};
+	}
+	return a;
+}
+
 // LowArc: the low-arc launch at speed v under gravity g from p to a: elevation, horizontal distance, direction
 struct Arc { bool ok = false; float theta = 0, R = 0, hx = 0, hz = 0; };
 Arc LowArc(const Trig& trig, float v, float g, const V3& p, const V3& a);

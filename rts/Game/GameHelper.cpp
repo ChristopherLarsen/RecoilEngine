@@ -7,6 +7,7 @@
 #include "Camera.h"
 #include "GameSetup.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/KT1/Core/Damage/BlastArea.h"
 #include "Lua/LuaUI.h"
 #include "Map/Ground.h"
 #include "Map/MapDamage.h"
@@ -52,40 +53,11 @@ CGameHelper* helper = &gGameHelper;
 void CGameHelper::Init()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	for (auto& wdVec: waitingDamages) {
-		wdVec.clear();
-		wdVec.reserve(32);
-	}
 }
 
 void CGameHelper::Kill()
 {
 }
-
-void CGameHelper::Update()
-{
-	ZoneScopedC(tracy::Color::Goldenrod);
-	const int wdIdx = gs->frameNum & (waitingDamages.size() - 1);
-
-	// need to use explicit indexing because CUnit::DoDamage
-	// can add *new* WaitingDamage's for this frame while we
-	// are still iterating
-	// NOLINTNEXTLINE(modernize-loop-convert)
-	for (size_t n = 0; n < waitingDamages[wdIdx].size(); n++) {
-		const WaitingDamage& wd = waitingDamages[wdIdx][n];
-
-		CUnit* attackee = unitHandler.GetUnit(wd.targetID);
-		CUnit* attacker = unitHandler.GetUnit(wd.attackerID); // null if wd.attacker is -1
-
-		if (attackee == nullptr)
-			continue;
-
-		attackee->DoDamage(wd.damage, wd.impulse, attacker, wd.weaponID, wd.projectileID);
-	}
-
-	waitingDamages[wdIdx].clear();
-}
-
 
 //////////////////////////////////////////////////////////////////////
 // Explosions/Damage
@@ -112,7 +84,6 @@ void CGameHelper::DoExplosionDamage(
 	CUnit* owner,
 	const float3& expPos,
 	const float expRadius,
-	const float expSpeed,
 	const float expEdgeEffect,
 	const bool ignoreOwner,
 	const DamageArray& damages,
@@ -131,31 +102,9 @@ void CGameHelper::DoExplosionDamage(
 	const float3& lhpPos = (lhp != nullptr && vol == lhp->GetCollisionVolume())? lhp->GetAbsolutePos(): ZeroVector;
 	const float3& volPos = vol->GetWorldSpacePos(unit, lhpPos);
 
-	// linear damage falloff with distance
-	float expDist = (expRadius != 0.0f) ? vol->GetPointSurfaceDistance(unit, lhp, expPos) : 0.0f;
-
-	// return early if (distance > radius), unless the blast's cube reaches the unit (DS-000092): then it is at the rim
-	if (expDist > expRadius) {
-		if (!vol->InBlastCube(unit, lhp, expPos, expRadius))
-			return;
-		expDist = expRadius;
-	}
-
-	const float expRim = expDist * expEdgeEffect;
-
-	// expEdgeEffect should be in [0, 1], so expRadius >= expDist >= expDist*expEdgeEffect
-	assert(expRadius >= expRim);
-
-	// expMod will also be in [0, 1], no negatives
-	// TODO: damage attenuation for underwater units from surface explosions?
-
-	// avoid float calculations when not needed, these can introduce
-	// tiny errors where a unit then survives on 0.0001 health
-	const float expDistanceMod = expEdgeEffect == 1.0f || expDist < 1.0f
-		? 1.0f
-		: (expRadius + 0.001f - expDist) / (expRadius + 0.001f - expRim)
-	;
-	const float modImpulseScale = CalcImpulseScale(damages, expDistanceMod);
+	const float expDist = (expRadius != 0.0f) ? vol->GetPointSurfaceDistance(unit, lhp, expPos) : 0.0f;
+	// only asked outside the sphere (DS-000092)
+	const bool inCube = expDist > expRadius && vol->InBlastCube(unit, lhp, expPos, expRadius);
 
 	// NOTE: if an explosion occurs right underneath a
 	// unit's map footprint, it might cause damage even
@@ -164,18 +113,15 @@ void CGameHelper::DoExplosionDamage(
 	// on unit->radius, so the DoDamage() iteration will
 	// include units that should not be touched)
 
-	const float3 impulseDir = (volPos - expPos).SafeNormalize();
-	const float3 expImpulse = impulseDir * modImpulseScale;
+	// TODO: damage attenuation for underwater units from surface explosions?
 
-	DamageArray expDamages = damages * expDistanceMod;
+	// DS-000161: every target takes its hit now, in the frame of the impact, however far out it is
+	KT1::Core::Damage::DealBlastHit(expDist, expRadius, expEdgeEffect, inCube, [&](const float expDistanceMod) {
+		const float3 impulseDir = (volPos - expPos).SafeNormalize();
+		const float3 expImpulse = impulseDir * CalcImpulseScale(damages, expDistanceMod);
 
-	if (expDist < (expSpeed * DIRECT_EXPLOSION_DAMAGE_SPEED_SCALE)) {
-		// damage directly
-		unit->DoDamage(expDamages, expImpulse, owner, weaponDefID, projectileID);
-	} else {
-		// damage later
-		waitingDamages[(gs->frameNum + int(expDist / expSpeed) - (DIRECT_EXPLOSION_DAMAGE_SPEED_SCALE - 1)) & (waitingDamages.size() - 1)].emplace_back(std::move(expDamages), expImpulse, ((owner != nullptr)? owner->id: -1), unit->id, weaponDefID, projectileID);
-	}
+		unit->DoDamage(damages * expDistanceMod, expImpulse, owner, weaponDefID, projectileID);
+	});
 }
 
 void CGameHelper::DoExplosionDamage(
@@ -197,28 +143,15 @@ void CGameHelper::DoExplosionDamage(
 	const float3& lhpPos = (lhp != nullptr && vol == lhp->GetCollisionVolume())? lhp->GetAbsolutePos(): ZeroVector;
 	const float3& volPos = vol->GetWorldSpacePos(feature, lhpPos);
 
-	float expDist = (expRadius != 0.0f) ? vol->GetPointSurfaceDistance(feature, nullptr, expPos) : 0.0f;
+	const float expDist = (expRadius != 0.0f) ? vol->GetPointSurfaceDistance(feature, nullptr, expPos) : 0.0f;
+	const bool inCube = expDist > expRadius && vol->InBlastCube(feature, nullptr, expPos, expRadius); // DS-000092, as for units
 
-	if (expDist > expRadius) {
-		if (!vol->InBlastCube(feature, nullptr, expPos, expRadius)) // DS-000092, as for units
-			return;
-		expDist = expRadius;
-	}
+	KT1::Core::Damage::DealBlastHit(expDist, expRadius, expEdgeEffect, inCube, [&](const float expDistanceMod) {
+		const float3 impulseDir = (volPos - expPos).SafeNormalize();
+		const float3 expImpulse = impulseDir * CalcImpulseScale(damages, expDistanceMod);
 
-	const float expRim = expDist * expEdgeEffect;
-
-	assert(expRadius >= expRim);
-
-	const float expDistanceMod = expEdgeEffect == 1.0f || expDist < 1.0f
-		? 1.0f
-		: (expRadius + 0.001f - expDist) / (expRadius + 0.001f - expRim)
-	;
-	const float modImpulseScale = CalcImpulseScale(damages, expDistanceMod);
-
-	const float3 impulseDir = (volPos - expPos).SafeNormalize();
-	const float3 expImpulse = impulseDir * modImpulseScale;
-
-	feature->DoDamage(damages * expDistanceMod, expImpulse, owner, weaponDefID, projectileID);
+		feature->DoDamage(damages * expDistanceMod, expImpulse, owner, weaponDefID, projectileID);
+	});
 }
 
 
@@ -247,7 +180,7 @@ void CGameHelper::DamageObjectsInExplosionRadius(
 	//   not keep track of end-markers --> certain objects
 	//   would not be damaged AT ALL (!)
 	for (unsigned int n = oldNumUnits; n < newNumUnits; n++)
-		DoExplosionDamage(unitCache[n], params.owner, params.pos, expRad, params.explosionSpeed, params.edgeEffectiveness, params.ignoreOwner, params.damages, weaponDefID, params.projectileID);
+		DoExplosionDamage(unitCache[n], params.owner, params.pos, expRad, params.edgeEffectiveness, params.ignoreOwner, params.damages, weaponDefID, params.projectileID);
 
 	unitCache.resize(oldNumUnits);
 
@@ -288,7 +221,6 @@ void CGameHelper::Explosion(const CExplosionParams& params) {
 				params.owner,
 				params.pos,
 				0.0f,
-				params.explosionSpeed,
 				params.edgeEffectiveness,
 				params.ignoreOwner,
 				params.damages,

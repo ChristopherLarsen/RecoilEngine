@@ -220,7 +220,6 @@ public:
 
 	void Init();
 	void Kill();
-	void Update();
 
 	static float CalcImpulseScale(const DamageArray& damages, const float expDistanceMod);
 
@@ -229,7 +228,6 @@ public:
 		CUnit* owner,
 		const float3& expPos,
 		const float expRadius,
-		const float expSpeed,
 		const float expEdgeEffect,
 		const bool ignoreOwner,
 		const DamageArray& damages,
@@ -249,29 +247,6 @@ public:
 
 	void DamageObjectsInExplosionRadius(const CExplosionParams& params, const float expRad, const int weaponDefID);
 	void Explosion(const CExplosionParams& params);
-
-private:
-	struct WaitingDamage {
-		WaitingDamage(const DamageArray& _damage, const float3& _impulse, int _attackerID, int _targetID, int _weaponID, int _projectileID)
-		: attackerID(_attackerID)
-		, targetID(_targetID)
-		, weaponID(_weaponID)
-		, projectileID(_projectileID)
-		, damage(_damage)
-		, impulse(_impulse)
-		{}
-
-		int attackerID;
-		int targetID;
-		int weaponID;
-		int projectileID;
-
-		DamageArray damage;
-		float3 impulse;
-	};
-	
-	std::array<std::vector<WaitingDamage>, 128> waitingDamages;
-	static_assert (std::has_single_bit(std::tuple_size_v <decltype(waitingDamages)>), "Size is used in bit hax and must be 2^N");
 
 public:
 	std::vector<int> targetUnitIDs; // GetEnemyUnits{NoLosTest}

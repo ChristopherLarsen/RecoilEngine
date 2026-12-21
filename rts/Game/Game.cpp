@@ -1951,7 +1951,6 @@ void CGame::SimFrame() {
 			KT1::StepCosts::Mark(KT1::StepCosts::GameFrame);
 		}
 
-		helper->Update();
 		readMap->Update();
 		smoothGround.UpdateSmoothMesh();
 		mapDamage->Update();

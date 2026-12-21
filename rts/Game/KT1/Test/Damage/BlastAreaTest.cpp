@@ -45,3 +45,24 @@ KT1_CASE("HIT-AREA-UPRIGHT", "a turned box is measured by the upright box around
 	const float s = std::sqrt(0.5f);
 	KT1_CHECK(std::fabs(UprightHalf(s, 0, s, 30, 5, 10) - 40.0f * s) < 1e-3f);
 }
+
+KT1_CASE("DMG-BLAST-SAME-FRAME", "DS-000161: a target at the rim takes its area hit in the impact call, as one at the centre") {
+	const float dist[4] = {5, 30, 47.9f, 48.1f};   // surface distances from a blast of 48 elmos; the last is outside
+	float health[4] = {1000, 1000, 1000, 1000};
+	for (int i = 0; i < 4; ++i)
+		KT1_CHECK(DealBlastHit(dist[i], 48.0f, 1.0f, false, [&](float share) { health[i] -= 450 * share; }) == (i < 3));
+	KT1_CHECK_EQ(health[0], 550.0f);
+	KT1_CHECK_EQ(health[1], 550.0f);
+	KT1_CHECK_EQ(health[2], 550.0f);
+	KT1_CHECK_EQ(health[3], 1000.0f);
+}
+
+KT1_CASE("DMG-BLAST-SHARE", "the edge effect, the cube's rim and a direct hit keep their share") {
+	float share = -1;
+	const auto hit = [&](float s) { share = s; };
+	KT1_CHECK(DealBlastHit(50.0f, 100.0f, 0.0f, false, hit) && std::fabs(share - 0.5f) < 1e-4f);
+	KT1_CHECK(DealBlastHit(0.5f, 100.0f, 0.0f, false, hit) && share == 1.0f);
+	KT1_CHECK(DealBlastHit(120.0f, 100.0f, 0.0f, true, hit) && share < 1e-4f);   // taken by the cube: at the rim
+	KT1_CHECK(DealBlastHit(120.0f, 100.0f, 1.0f, true, hit) && share == 1.0f);
+	KT1_CHECK(DealBlastHit(0.0f, 0.0f, 0.0f, false, hit) && share == 1.0f);      // impact only: no radius
+}
