@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <map>
+#include <utility>
 #include <vector>
 
 using namespace KT1::Core::Veterancy;
@@ -235,6 +236,54 @@ KT1_CASE("VET-CRASH-SHARE", "DS-000021: an aircraft killed in flight pays by dam
 	VetUnitDamaged(g.state, {9, 0, 2, 2, 100, false}, g.world);
 	PayKill(g.state, g.cx, 9, 0, 2, 60.0f, g.world);
 	KT1_CHECK(std::fabs(Xp(g, 2) - 60.0f) < 1e-3f);
+}
+
+KT1_CASE("VET-NONENEMY-DEATH", "DS-000180: a unit that dies to itself, a friend or the terrain pays its enemy damagers; a removed one does not") {
+	const auto die = [](int32_t attacker, int32_t attackerTeam, bool removed, bool damaged) {
+		Fixture f;
+		f.Add(1, TANK, 2); f.Add(2, TANK, 2); f.Add(3, TANK, 1); f.Add(9, TANK, 0);   // 3: an ally of the victim
+		if (damaged) {
+			VetUnitDamaged(f.state, {9, 0, 1, 2, 40, false}, f.world);
+			VetUnitDamaged(f.state, {9, 0, 2, 2, 10, false}, f.world);
+			VetUnitDamaged(f.state, {9, 0, 3, 1, 50, false}, f.world);                 // friendly fire is not on record
+		}
+		VetUnitDestroyed(f.state, f.cx, {9, TANK, 0, attacker, attackerTeam, removed}, 10, f.world);
+		KT1_CHECK_EQ(Xp(f, 3), 0.0f);
+		return std::pair<float, float>(Xp(f, 1), Xp(f, 2));
+	};
+	const auto pays = [](std::pair<float, float> got, float a, float b) {
+		return std::fabs(got.first - a) < 1e-3f && std::fabs(got.second - b) < 1e-3f;
+	};
+	KT1_CHECK(pays(die(NONE, NONE, false, true), 80, 20));                       // terrain, or the engine's self-destruct
+	KT1_CHECK(pays(die(9, 0, false, true), 80, 20));                             // itself
+	KT1_CHECK(pays(die(3, 1, false, true), 80, 20));                             // a friend's last shot
+	KT1_CHECK(pays(die(1, 2, false, true), 80, 20));                             // control: an enemy's
+	KT1_CHECK(pays(die(NONE, NONE, false, false), 0, 0));                        // never hit by an enemy
+	KT1_CHECK(pays(die(NONE, NONE, true, true), 0, 0));                          // reclaimed, upgraded, cancelled
+}
+
+KT1_CASE("VET-NONENEMY-CARGO", "DS-000180: a transport that dies without an enemy killer pays its cargo's worth to its own damagers, once") {
+	Fixture f;
+	f.Add(1, HEAVY, 2);
+	f.defs.units[HEAVY].mass = 100000;                                           // a large band
+	f.Add(5, TANK, 0); f.Add(6, TANK, 0);
+	f.world.units[5].cargo = {6};
+	VetUnitDamaged(f.state, {5, 0, 1, 2, 10, false}, f.world);
+	CreditCargo(f.state, f.cx, 5, 0, NONE, NONE, 20, f.world);                   // its fall starts
+	KT1_CHECK(std::fabs(Xp(f, 1) - 100.0f) < 1e-3f);
+	VetUnitDestroyed(f.state, f.cx, {5, TANK, 0, NONE, NONE}, 20, f.world);
+	KT1_CHECK(std::fabs(Xp(f, 1) - 200.0f) < 1e-3f);                             // itself; the cargo not again
+}
+
+KT1_CASE("VET-REMOVED", "DS-000180: which of the engine's no-wreck deaths are removals and which are kills") {
+	using KT1::Core::Lifecycle::RemovedNotKilled;
+	constexpr int SPENT = -9, SELFD = -10, LUA = -21, WEAPON = 12;               // DESIGN: the engine's codes, as Unit.cpp passes them
+	KT1_CHECK(RemovedNotKilled(true, LUA, SPENT, SELFD));
+	KT1_CHECK(RemovedNotKilled(true, 0, SPENT, SELFD));
+	KT1_CHECK(!RemovedNotKilled(false, LUA, SPENT, SELFD));
+	KT1_CHECK(!RemovedNotKilled(true, SPENT, SPENT, SELFD));
+	KT1_CHECK(!RemovedNotKilled(true, SELFD, SPENT, SELFD));
+	KT1_CHECK(!RemovedNotKilled(true, WEAPON, SPENT, SELFD));
 }
 
 KT1_CASE("VET-SHARE-DYING", "a dead attacker awaiting removal no longer takes a redistributed share") {

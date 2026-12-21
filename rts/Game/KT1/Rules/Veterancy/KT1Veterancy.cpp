@@ -414,6 +414,7 @@ private:
 			e.unit = u->id; e.unitDef = u->unitDef != nullptr ? u->unitDef->id : NONE; e.team = u->team;
 			e.attacker = a != nullptr ? a->id : NONE;
 			e.attackerTeam = a != nullptr ? a->team : NONE;
+			e.removed = u->removedNotKilled;
 			VetUnitDestroyed(state, Cx(), e, gs->frameNum, world);
 		});
 		AddGiven<SimHooks>(0, [this](const CUnit* u, int, int) { VetUnitGiven(state, Cx(), u->id, world); });

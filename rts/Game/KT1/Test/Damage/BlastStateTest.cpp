@@ -296,6 +296,21 @@ KT1_CASE("MOV-014-R1-R7", "an aircraft's killing hit in flight starts its fall: 
 	KT1_CHECK(!g.state.falling.Contains(1));
 }
 
+KT1_CASE("VET-NONENEMY-CRASH", "DS-000180: an aircraft killed in flight by a friend or by nobody pays its damagers once; only an enemy is its killer on record") {
+	for (const int32_t attacker : {NONE, 1, 8, 9}) {                             // nobody, itself, a friend, an enemy
+		Fixture f(30);
+		f.Add(1, PLANE, 0, 0, 50); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
+		f.Add(8, TANK, 0, 100); f.Add(9, TANK, 1, 100);
+		const int32_t team = attacker == NONE ? NONE : (attacker == 9 ? 1 : 0);
+		BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, attacker, team, false}, 10, f.world);
+		KT1_CHECK(f.state.falling.Contains(1));
+		KT1_CHECK_EQ(static_cast<int>(f.world.credited.size()), 1);
+		KT1_CHECK_EQ(f.world.credited[0], attacker == 9 ? 9 : NONE);
+		const auto slot = f.state.marked.SlotOf(1);
+		KT1_CHECK(slot != KT1::Core::DenseIndex::NONE && f.state.crashKill[slot].set == (attacker == 9));
+	}
+}
+
 KT1_CASE("BLAST-CRASH-SHIELD", "a falling aircraft strikes a shield once; its crash blast loses what the shield took") {
 	Fixture f(30);
 	f.Add(1, PLANE, 0, 0, 50); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;

@@ -150,6 +150,7 @@ struct VetDeath {
 	int32_t team = NONE;
 	int32_t attacker = NONE;
 	int32_t attackerTeam = NONE;
+	bool removed = false;          // taken away, not killed (reclaimed, upgraded, cancelled, stored away): nobody is paid
 };
 
 void VetUnitDamaged(VetState& state, const VetDamage& damage, VetWorld& world);
@@ -159,12 +160,16 @@ void VetUnitDamaged(VetState& state, const VetDamage& damage, VetWorld& world);
 // still open. The heldBy/heldStep note (a cargo unit dying later in the step while Carrier() answers NONE is taken as
 // carried by the transport) is a backstop only; it was not seen to fire in the S26 case.
 void VetNoteLethal(VetState& state, int32_t transport, int32_t step, VetWorld& world);
+// DS-000180 (parity: FAF Unit.OnKilled -> VeterancyDispersal): every killed unit pays its worth by the damage shares on
+// record, whoever or whatever killed it (an enemy, a friend, itself, the terrain)
 void VetUnitDestroyed(VetState& state, const VetContext& context, const VetDeath& death, int32_t step, VetWorld& world);
-// REQ ORD-014 R5: a transport killed in flight pays its cargo's shares at the killing hit (GG.Vet.CreditCargo)
+// REQ ORD-014 R5: a transport killed in flight pays its cargo's shares at the killing hit (GG.Vet.CreditCargo),
+// by the transport's own damage shares, whoever killed it (DS-000180)
 void CreditCargo(VetState& state, const VetContext& context, int32_t transport, int32_t team, int32_t attacker, int32_t attackerTeam,
 	int32_t step, VetWorld& world);
 // DS-000021 (parity: FAF AirUnit.OnKilled -> VeterancyDispersal at the killing hit): an aircraft killed in flight pays
-// its worth `mass` by the recorded damage shares, as any enemy kill; with no damage on record nobody is paid (parity)
+// its worth `mass` by the recorded damage shares, as any enemy kill; with no damage on record nobody is paid (parity).
+// The records on it are settled with it, so the crash that follows pays nobody again (DS-000180)
 void PayKill(VetState& state, const VetContext& context, int32_t victim, int32_t team, int32_t attacker, float mass, VetWorld& world);
 void VetAllowTransfer(VetState& state, int32_t unit, bool capture);
 void VetUnitGiven(VetState& state, const VetContext& context, int32_t unit, VetWorld& world);

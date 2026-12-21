@@ -524,10 +524,13 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 	if (isDead)
 		return;
 
+	removedNotKilled = KT1::Core::Lifecycle::RemovedNotKilled(reclaimed, weaponDefID,
+		-CSolidObject::DAMAGE_NEGATIVE_HEALTH, -CSolidObject::DAMAGE_SELFD_EXPIRED); // KT1 hook: DS-000180
+
 	// KT1 hook: ordinary damage and forced kills must settle the same job before STOP clears it.
 	if (auto* fac = dynamic_cast<CFactory*>(this)) {
 		CUnit* buildee = KT1::Core::Lifecycle::DetachFailedJob(fac->curBuild, [&] {
-			if (attacker) KT1::Veterancy::CreditCargo(id, team, attacker->id, attacker->team);
+			if (!removedNotKilled) KT1::Veterancy::CreditCargo(id, team, attacker ? attacker->id : -1, attacker ? attacker->team : -1); // DS-000180
 		});
 		if (buildee) buildee->KillUnit(nullptr, false, true, -CSolidObject::DAMAGE_FACTORY_KILLED);
 	} else if (auto* bld = dynamic_cast<CBuilder*>(this); bld != nullptr) {
@@ -3141,6 +3144,7 @@ CR_REG_METADATA(CUnit, (
 	CR_MEMBER(activated),
 
 	CR_MEMBER(isDead),
+	CR_MEMBER(removedNotKilled),
 	CR_MEMBER(fallSpeed),
 
 	CR_MEMBER(flankingBonusMode),
