@@ -239,7 +239,7 @@ KT1_CASE("VET-CRASH-SHARE", "DS-000021: an aircraft killed in flight pays by dam
 }
 
 KT1_CASE("VET-NONENEMY-DEATH", "DS-000180: a unit that dies to itself, a friend or the terrain pays its enemy damagers; a removed one does not") {
-	const auto die = [](int32_t attacker, int32_t attackerTeam, bool removed, bool damaged) {
+	const auto die = [&testCase](int32_t attacker, int32_t attackerTeam, bool removed, bool damaged) {
 		Fixture f;
 		f.Add(1, TANK, 2); f.Add(2, TANK, 2); f.Add(3, TANK, 1); f.Add(9, TANK, 0);   // 3: an ally of the victim
 		if (damaged) {

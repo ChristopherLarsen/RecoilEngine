@@ -122,7 +122,7 @@ public:
 		Near(s, gap, set);
 		return true;
 	}
-	bool Gives(int def) const;   // a def whose structures give something
+	bool HasGives(int def) const;   // a def whose structures give something
 
 	Factors Bonus(const Structure& s, float gap) const;
 	const std::map<UnitId, Structure>& All() const { return structures; }
