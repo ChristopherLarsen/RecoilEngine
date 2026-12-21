@@ -135,6 +135,7 @@ protected:
 			{"step", "", "", {"hudModal.Top", "tut.Prompt"}},
 			{"callin", "UnitCreated", "created"},
 			{"callin", "UnitFinished", "finished"},
+			{"callin", "RenderUnitDestroyed", "removed"},
 			{"callin", "UnitDestroyed", "destroyed", {"strategic.ownsCommanderCue"}},
 			{"callin", "SelectionChanged", "selected"},
 			{"callin", "UnitCommand", "order", {"~6"}},
@@ -206,6 +207,7 @@ protected:
 		if (name == "created") {
 			if (!ArgNil(3) && ArgNumber(3) > 0.0f) player.Play("build_start", Unit(0));   // DESIGN: argument place
 		} else if (name == "finished") player.Play("build_end", Unit(0));
+		else if (name == "removed") Removed(static_cast<int>(ArgNumber(0)));
 		else if (name == "destroyed") Destroyed(ArgBool(0), static_cast<int>(ArgNumber(1)));
 		else if (name == "selected") Selected();
 		else if (name == "quietselection") selection.Quiet(M::Selection());
@@ -314,7 +316,22 @@ private:
 		const auto* d = U::Find(def);
 		if ((blastOwnsCommanders && d != nullptr && d->CommandUnit()) || Sounds::RemovedWithoutBlast(unit)) return;
 		// (recheck 02-080 #3) PARITY: Unit.lua plays the killed cue for every death, finished or not; only the animation is gated
-		if (facts && facts->inSight) player.Play("death", {-1, facts->def, facts->team, facts->at});
+		// minor-sounds: the original's three death moments replace the single death cue for units. Killed (health 0) and the
+		// death explosion are this step (the engine blasts right after UnitDestroyed); destroyed is the unit's removal
+		// (RenderUnitDestroyed, after its death animation). A unit that died on the water layer plays the _water set.
+		if (!facts || !facts->inSight) return;
+		const std::string water = facts->onWater ? "_water" : "";
+		const Subject who{-1, facts->def, facts->team, facts->at};
+		player.Play("death_killed" + water, who);
+		player.Play("death_explosion" + water, who);
+		pendingRemoval[unit] = {who, water};
+	}
+	// the unit left the game, its death animation done
+	void Removed(int unit) {
+		const auto it = pendingRemoval.find(unit);
+		if (it == pendingRemoval.end()) return;
+		player.Play("death_destroyed" + it->second.water, it->second.who);
+		pendingRemoval.erase(it);
 	}
 	void Selected() {
 		Core::HudSelect::Units own;
@@ -535,6 +552,8 @@ private:
 	std::map<int, LoopUnit> barrelLoops;      // port 23-007: tracking units -> when their loop starts, with the variant
 	std::map<int, C::LoopPass> barrelNext;          // definition -> the barrel loop's next pass
 	std::set<int> spotted;                     // enemy experimentals already announced
+	struct Pending { Subject who; std::string water; };   // minor-sounds: a dying unit's destroyed cue, played at its removal
+	std::map<int, Pending> pendingRemoval;
 	Core::HudSelect::SelectionCue selection;
 	std::map<std::string, float> applied, unmuted;   // by slider; unmuted: before a pause
 	C::Modals modals;

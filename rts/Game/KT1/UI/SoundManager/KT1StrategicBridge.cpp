@@ -77,7 +77,7 @@ private:
 			o.at = at;
 			o.variant = tactical ? "big" : "structure";
 		}
-		Sounds::Current()->Play("death", who, o);
+		Sounds::Current()->Play("death_explosion", who, o);   // minor-sounds: the death moments replace the single cue
 	}
 };
 
