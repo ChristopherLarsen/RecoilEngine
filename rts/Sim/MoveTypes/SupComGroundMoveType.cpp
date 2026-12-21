@@ -183,6 +183,9 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(coverFor),
 	CR_MEMBER(coverCross),
 	CR_MEMBER(coverCrossOk),
+	CR_MEMBER(coverRound),
+	CR_MEMBER(coverRoute),
+	CR_MEMBER(coverRouteAt),
 	CR_MEMBER(coverHolding),
 	CR_MEMBER(coverStopped),
 	CR_MEMBER(coverStopTag),
@@ -386,6 +389,7 @@ static constexpr float COVER_CLEARANCE = 1.0f * SQUARE_SIZE;      // PARITY G0-P
 static constexpr int COVER_RECHECK_FRAMES = 15;   // DESIGN: how often a mover in contact near its goal looks at it again
 static constexpr float COVER_CONTACT_REACH = 8.0f * SQUARE_SIZE;  // DESIGN: a contact this near the goal is the first contact with its crowd
 static constexpr float COVER_CROSS_CLEAR = 0.5f * SQUARE_SIZE;    // DESIGN: the stop beyond the crowd keeps this clear of its footprints
+static constexpr float COVER_ROUTE_START = 2.0f * SQUARE_SIZE;    // DESIGN: the way round a crowd to its clear goal is chosen this near its circle
 static constexpr float COVER_CROSS_RADIUS = 0.5f * SQUARE_SIZE;   // DESIGN: the arrival radius at that stop
 static bool CoverCrossOn() { static const bool on = SupComSimSwitch::Get("SupComCoverCross", true); return on; }
 // DESIGN: the lanes tried through the goal, 22.5 degrees apart (a lane is a line, so 8 cover every direction)
@@ -618,6 +622,7 @@ void CSupComGroundMoveType::ResetForNewOrder()
 {
 	scBraking = false;
 	coverRecheckFrame = -1;
+	coverRoute.clear();
 	coverStopped = false;
 	scStopNow = false;
 	backTurn = false;   // the previous goal's three-point turn cannot veto a new straight reverse
@@ -1777,6 +1782,14 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 
 void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos)
 {
+	// PTH-008 v5 R4e: round a crowd to the way in to its clear goal
+	if (float3 routeAim; CoverRouteAim(opos, routeAim)) {
+		// waypoints left behind on the way round are skipped, as in CrowdDetour's
+		if (earlyCurrWayPoint.y != -1.0f && ((cwp - opos) * XZVector).dot((routeAim - opos) * XZVector) < 0.0f)
+			TriggerSkipWayPoint();
+		CGroundMoveType::SetWaypointDir(routeAim, opos);
+		return;
+	}
 	// PTH-008 v4 R3, R4c: round a crowd of standing units on the way, short of the goal
 	{
 		float3 detourAim;
@@ -1972,25 +1985,9 @@ void CSupComGroundMoveType::HoldEarlyArrival()
 	crowdFrames++;
 }
 
-// PTH-008 v4 R4, R4b, R4c with the R4e default (proposed-design): read once at the order's start. The goal is covered when two
-// or more standing units come within COVER_NEAR of it and it lies inside them (no line through the goal has them all on one
-// side). Covered, it is R4 (cross) when a straight lane through the goal point has at least the crossing clearance to every
-// standing unit near it, else R4b (stop at first contact with the crowd; the order ends). The units are read as a set (counts,
-// minima and side tests only, no order): the same result on every client.
-void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
+// the standing units round a goal, as boxes
+static std::vector<KT1::Core::Move::CoverBox> StandingRound(const CUnit* owner, const float3& g)
 {
-	// the same order given again (a retry, a re-sent move) keeps its crossing: from the far side the way in would point back
-	const bool again = (coverFor.same(g) && coveredGoal == COVERED_CROSS && coverCrossOk);
-	if (!again) {
-		coverCrossOk = false;
-		coverHolding = false;
-	}
-	coverFor = g;
-	coveredGoal = COVERED_NONE;
-	if (!CoveredGoalOn() || owner->moveDef == nullptr)
-		return;
-
-	// the standing units near the goal, classified by Core/Move/CoveredGoal.h (native case COVER-L20192)
 	std::vector<KT1::Core::Move::CoverBox> standing;
 	QuadFieldQuery qf;
 	qf.threadOwner = ThreadPool::GetThreadNum();
@@ -2005,12 +2002,102 @@ void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
 		FootHalf(u, b.hx, b.hz);
 		standing.push_back(b);
 	}
-	const KT1::Core::Move::CoverResult cr = KT1::Core::Move::ClassifyCover(g.x, g.z, standing, {COVER_NEAR, COVER_LANE_REACH, COVER_LANE_SHIFT, COVER_CLEARANCE});
+	return standing;
+}
+
+static float CoverHalf(const CUnit* owner, float half)
+{
+	float hx = 0.0f, hz = 0.0f;
+	FootHalf(owner, hx, hz);
+	return std::max(half, std::max(hx, hz));
+}
+
+// PTH-008 v5 R4e: to a clear goal inside a crowd the unit goes round the crowd, the shorter way, to the nearest gap wider than
+// itself and in by it; the straight line would run through the standing units. Chosen once, when the unit comes to the crowd
+bool CSupComGroundMoveType::CoverRouteAim(const float3& opos, float3& aim)
+{
+	if (coverRound <= 0.0f || progressState != Active || owner->moveDef == nullptr)
+		return false;
+
+	if (coverRoute.empty()) {
+		const float dist = opos.distance2D(goalPos);
+		// not there yet, or already inside the crowd (the ordinary way on to the goal)
+		if (dist > coverRound + COVER_ROUTE_START || dist < coverRound - 1.0f * SQUARE_SIZE)
+			return false;
+
+		std::vector<KT1::Core::Move::CoverBox> lane;
+		for (const KT1::Core::Move::CoverBox& b: StandingRound(owner, goalPos)) {
+			if (Square(b.x - goalPos.x) + Square(b.z - goalPos.z) <= Square(COVER_LANE_REACH))
+				lane.push_back(b);
+		}
+		const float half = CoverHalf(owner, HalfSize());
+		for (const int side: {1, -1}) {
+			std::vector<float3> way;
+			float3 last = opos;
+			for (const KT1::Core::Move::CoverPoint& p: KT1::Core::Move::CoverRoute(goalPos.x, goalPos.z, opos.x, opos.z, lane, half, side)) {
+				const float3 next = {p.x, goalPos.y, p.z};
+				if (!FootprintFitsAt(next) || !LineFits(last, next, true)) {
+					way.clear();
+					break;
+				}
+				way.push_back(next);
+				last = next;
+			}
+			if (!way.empty() && (coverRoute.empty() || way.size() < coverRoute.size()))
+				coverRoute = way;
+		}
+		coverRouteAt = 0;
+		// no way round fits the ground: straight on, as before
+		if (coverRoute.empty()) {
+			coverRound = 0.0f;
+			return false;
+		}
+		if (YieldLog())
+			LOG("[SupComSteer] f=%d unit %d to the clear goal (%.0f, %.0f) inside a crowd: %d points round it (R4e)", gs->frameNum, owner->id, goalPos.x, goalPos.z, int(coverRoute.size()));
+	}
+
+	// held up on the way (a unit came into it): given up for this order
+	if (scBlockedFrames >= GAME_SPEED) {
+		coverRound = 0.0f;
+		return false;
+	}
+	while (coverRouteAt + 1 < int(coverRoute.size()) && opos.SqDistance2D(coverRoute[coverRouteAt]) <= Square(SQUARE_SIZE))
+		coverRouteAt++;
+	aim = coverRoute[coverRouteAt];
+	return true;
+}
+
+// PTH-008 v4 R4, R4b, R4c with the R4e default (v5: only for a goal whose own place is not clear, or with no way in): read once at the order's start. The goal is covered when two
+// or more standing units come within COVER_NEAR of it and it lies inside them (no line through the goal has them all on one
+// side). Covered, it is R4 (cross) when a straight lane through the goal point has at least the crossing clearance to every
+// standing unit near it, else R4b (stop at first contact with the crowd; the order ends). The units are read as a set (counts,
+// minima and side tests only, no order): the same result on every client.
+void CSupComGroundMoveType::ClassifyCoveredGoal(const float3& g)
+{
+	// the same order given again (a retry, a re-sent move) keeps its crossing: from the far side the way in would point back
+	const bool again = (coverFor.same(g) && coveredGoal == COVERED_CROSS && coverCrossOk);
+	if (!again) {
+		coverCrossOk = false;
+		coverHolding = false;
+	}
+	coverFor = g;
+	coveredGoal = COVERED_NONE;
+	coverRound = 0.0f;
+	if (!CoveredGoalOn() || owner->moveDef == nullptr)
+		return;
+
+	// the standing units near the goal, classified by Core/Move/CoveredGoal.h (native case COVER-L20192)
+	const std::vector<KT1::Core::Move::CoverBox> standing = StandingRound(owner, g);
+	const float half = CoverHalf(owner, HalfSize());
+	const KT1::Core::Move::CoverResult cr = KT1::Core::Move::ClassifyCover(g.x, g.z, standing, {COVER_NEAR, COVER_LANE_REACH, COVER_LANE_SHIFT, COVER_CLEARANCE, half});
 	coverOpenLog = cr.open;
 	if (CoverLog())
 		LOG("[SupComCover] f=%d unit %d classify goal (%.2f, %.2f): standing %d, lane %d, cover %d, open lanes 0x%02x -> %s", gs->frameNum, owner->id, g.x, g.z,
-			int(standing.size()), int(cr.lane.size()), int(cr.cover.size()), cr.open, (cr.cls == KT1::Core::Move::COVER_STOP)? "STOP": (cr.cls == KT1::Core::Move::COVER_CROSS)? "CROSS": "NONE");
-	if (cr.cls == KT1::Core::Move::COVER_NONE)
+			int(standing.size()), int(cr.lane.size()), int(cr.cover.size()), cr.open, (cr.cls == KT1::Core::Move::COVER_STOP)? "STOP": (cr.cls == KT1::Core::Move::COVER_CROSS)? "CROSS": (cr.cls == KT1::Core::Move::COVER_ARRIVE)? "ARRIVE": "NONE");
+	// v5 R4e: a clear goal with a way in is an ordinary goal; CoverRouteAim steers round to that way
+	if (cr.cls == KT1::Core::Move::COVER_ARRIVE)
+		coverRound = KT1::Core::Move::CoverRoundRadius(g.x, g.z, cr.lane, half);
+	if (cr.cls == KT1::Core::Move::COVER_NONE || cr.cls == KT1::Core::Move::COVER_ARRIVE)
 		return;
 	// lanes, inside test and shifts: see ClassifyCover (a lane may pass up to COVER_LANE_SHIFT to either side of the goal, the
 	// goal-cell rest point; exact shut intervals, the open offset nearest the goal, the negative one on a tie)

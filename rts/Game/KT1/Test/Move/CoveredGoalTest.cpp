@@ -52,14 +52,67 @@ KT1_CASE("COVER-L20192", "a goal crowd standing after the order is rechecked wit
 	KT1_CHECK(!CoverContactStep(COVER_STOP, true, false, false).stop);
 }
 
-KT1_CASE("COVER-OPEN-LANE", "three tanks round the goal with a lane between them: crossed, no stop at the crowd") {
-	const std::vector<CoverBox> ring = {{1176.0f, 992.0f, 8.0f, 8.0f}, {1224.0f, 992.0f, 8.0f, 8.0f}, {1200.0f, 1024.0f, 8.0f, 8.0f}};
-	const CoverResult r = ClassifyCover(1200.0f, 1000.0f, ring, P);
+KT1_CASE("COVER-OPEN-LANE", "four tanks at the corners round the goal, touching the mover's place there: crossed (R4), no stop at the crowd") {
+	// PTH-008-D's crowd: centres a tank width either side of the goal
+	const std::vector<CoverBox> corners = {{1184.0f, 984.0f, 8.0f, 8.0f}, {1216.0f, 984.0f, 8.0f, 8.0f}, {1184.0f, 1016.0f, 8.0f, 8.0f}, {1216.0f, 1016.0f, 8.0f, 8.0f}};
+	const CoverResult r = ClassifyCover(1200.0f, 1000.0f, corners, P);
 	KT1_CHECK(r.cls == COVER_CROSS);
 	KT1_CHECK(!CoverContactStep(r.cls, true, true, false).stop);
 	// one-sided crowd: not covered
 	const std::vector<CoverBox> side = {{1190.0f, 1010.0f, 8.0f, 8.0f}, {1210.0f, 1010.0f, 8.0f, 8.0f}};
 	KT1_CHECK(ClassifyCover(1200.0f, 1000.0f, side, P).cls == COVER_NONE);
+}
+
+KT1_CASE("COVER-CLEAR-GOAL", "L-0001: a clear goal between three standing tanks is reached by the gap that is wide enough") {
+	const float gx = 1200.0f, gz = 1000.0f;
+	const std::vector<CoverBox> three = {{gx - 22.0f, gz, 8.0f, 8.0f}, {gx + 4.0f, gz + 22.0f, 8.0f, 8.0f}, {gx + 4.0f, gz - 22.0f, 8.0f, 8.0f}};
+	const CoverResult r = ClassifyCover(gx, gz, three, P);
+	KT1_CHECK(r.cls == COVER_ARRIVE);
+	KT1_CHECK(!CoverContactStep(r.cls, true, true, false).stop);
+	KT1_CHECK(CrossHoldReleases(r.cls));
+
+	// from the west, behind the first tank: round the outside to the east, where the gap is 28 elmos, and in to the goal
+	for (const int side: {1, -1}) {
+		const std::vector<CoverPoint> way = CoverRoute(gx, gz, gx - 60.0f, gz, r.lane, 8.0f, side);
+		KT1_CHECK(way.size() >= 3u);
+		KT1_CHECK(way.back().x == gx && way.back().z == gz);
+		// no step of it, the mover's footprint included, meets a standing tank
+		float px = gx - 60.0f, pz = gz;
+		bool clear = true;
+		for (const CoverPoint& p: way) {
+			for (int n = 0; n <= 32; n++) {
+				const float t = n / 32.0f;
+				clear &= GoalPlaceClear(px + (p.x - px) * t, pz + (p.z - pz) * t, r.lane, 7.0f);
+			}
+			px = p.x;
+			pz = p.z;
+		}
+		KT1_CHECK(clear);
+	}
+	// from the east the line is open: straight in
+	KT1_CHECK(CoverRoute(gx, gz, gx + 60.0f, gz, r.lane, 8.0f, 1).size() == 1u);
+	// a mover too wide for every gap does not fit at the goal or between them: as before, not an arrival
+	KT1_CHECK(ClassifyCover(gx, gz, three, {16.0f, 64.0f, 8.0f, 8.0f, 16.0f}).cls != COVER_ARRIVE);
+
+	// R4b: a ring of eight touching tanks, and R4c: its far tank gone, a gap one tank wide: neither is entered
+	std::vector<CoverBox> ring;
+	for (int x = -1; x <= 1; x++) {
+		for (int z = -1; z <= 1; z++) {
+			if (x != 0 || z != 0)
+				ring.push_back({gx + x * 16.0f, gz + z * 16.0f, 8.0f, 8.0f});
+		}
+	}
+	KT1_CHECK(ClassifyCover(gx, gz, ring, P).cls == COVER_STOP);
+	for (size_t i = 0; i < ring.size(); i++) {
+		if (ring[i].x == gx + 16.0f && ring[i].z == gz) {
+			ring.erase(ring.begin() + i);
+			break;
+		}
+	}
+	KT1_CHECK(ring.size() == 7u);
+	KT1_CHECK(ClassifyCover(gx, gz, ring, P).cls == COVER_STOP);
+	KT1_CHECK(!CoverWayOpen(gx, gz, 1.0f, 0.0f, ring, 8.0f));
+	KT1_CHECK(CoverRoute(gx, gz, gx - 60.0f, gz, ring, 8.0f, 1).empty());
 }
 
 KT1_CASE("COVER-PASSING-BLOCK", "a blocker that moves away is not a covered goal: the move goes on to the goal") {
@@ -148,8 +201,8 @@ KT1_CASE("COVER-NEAR-QUEUED-MOVES", "two queued Moves under 8 elmos apart: the s
 
 KT1_CASE("COVER-CROSS-HOLD-RELEASE", "DS-000002: a CROSS hold beyond the crowd ends when the crowd leaves; it stays while the crowd stands") {
 	const float gx = 1200.0f, gz = 1000.0f;
-	const CoverBox a = {1176.0f, 992.0f, 8.0f, 8.0f}, b = {1224.0f, 992.0f, 8.0f, 8.0f}, c = {1200.0f, 1024.0f, 8.0f, 8.0f};
-	const int held = ClassifyCover(gx, gz, {a, b, c}, P).cls;
+	const CoverBox a = {1184.0f, 984.0f, 8.0f, 8.0f}, b = {1216.0f, 984.0f, 8.0f, 8.0f}, c = {1184.0f, 1016.0f, 8.0f, 8.0f}, d = {1216.0f, 1016.0f, 8.0f, 8.0f};
+	const int held = ClassifyCover(gx, gz, {a, b, c, d}, P).cls;
 	KT1_CHECK(held == COVER_CROSS);
 	KT1_CHECK(!CrossHoldReleases(held));                                       // crowd still there: held
 	KT1_CHECK(CrossHoldReleases(ClassifyCover(gx, gz, {}, P).cls));            // all blockers gone: released

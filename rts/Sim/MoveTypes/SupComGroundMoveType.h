@@ -183,6 +183,7 @@ private:
 	void HoldEarlyArrival();
 	// PTH-008 v4 R4, R4b, R4c with the R4e default: the goal's crowd, read at the order's start
 	void ClassifyCoveredGoal(const float3& g);
+	bool CoverRouteAim(const float3& opos, float3& aim);   ///< PTH-008 v5 R4e: round a crowd to the open way to its clear goal
 	void CoveredStopOnContact();
 	void CoverCrossHold();
 	/// SupComGapQueue (serial update): the gap ahead, this unit's place in its queue and the room behind the unit ahead
@@ -338,6 +339,11 @@ private:
 	float3 coverFor;
 	float3 coverCross;
 	bool coverCrossOk = false;
+	// PTH-008 v5 R4e: the goal inside a crowd is clear and has a way in: the radius of the circle round that crowd (0: not so),
+	// the points of the way (empty: none under way) and the one steered for; saved
+	float coverRound = 0.0f;
+	std::vector<float3> coverRoute;
+	int coverRouteAt = 0;
 	bool coverHolding = false;
 	long long coverStopTag = -1;  // L20192: the tag of the command the R4b stop ended
 	bool coverStopped = false;  // L20192: the R4b stop ended the move to coverFor (the command finishes on it, no re-send)
