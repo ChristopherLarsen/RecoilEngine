@@ -69,6 +69,7 @@ struct State {
 	const Def& Of(int32_t def) const;
 	bool QueueProduct(int32_t builderDef, bool shift, bool mobileProduct) const;
 	bool IsRemnant(int32_t unit) const;
+	std::vector<int32_t> RemnantUnits() const;   // the live ones, none of them selectable
 	bool Hatching(int32_t unit) const;
 	std::optional<float> HatchOverkill(int32_t unit) const;   // EGG_OVERKILL while hatching with a spawn standing, else none
 	bool BeginHatch(const Hatch& h);

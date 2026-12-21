@@ -104,7 +104,13 @@ bool Exp::Load(Core::Registry::Reader& r, uint32_t version) {
 	if (version != EX::SAVE_VERSION) return false;
 	Core::Registry::WalkIn a(r);
 	a(state);
-	return a.Ok();
+	if (!a.Ok()) return false;
+	// DS-000145: the engine does not save this flag; the units are already loaded here (CregLoadSaveHandler LoadGame)
+	for (const int32_t id : state.RemnantUnits()) {
+		CUnit* u = Doors::Unit(id);
+		if (u != nullptr) u->noSelect = true;
+	}
+	return true;
 }
 
 static bool NoSlot(int32_t carrier) {

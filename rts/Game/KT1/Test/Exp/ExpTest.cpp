@@ -34,6 +34,22 @@ KT1_CASE("EXP-LIST", "a removed remnant's place is taken by the last; a build's 
 	KT1_CHECK(Steps(0.25f, 30) == 8 && Steps(2, 30) == 60);
 }
 
+KT1_CASE("EXP-DS145-REMNANT-AFTER-LOAD", "a loaded game knows every live remnant to make unselectable again") {
+	State s;
+	for (int32_t u = 1; u <= 3; ++u) { Live r; r.unit = u; s.live.push_back(r); }
+	s.Drop(1);
+	Writer w;
+	WalkOut a(w);
+	a(s);
+	Reader rd(w.Bytes());
+	State t;
+	WalkIn in(rd);
+	in(t);
+	KT1_CHECK(in.Ok() && rd.AtEnd());
+	KT1_CHECK(t.RemnantUnits() == std::vector<int32_t>({1, 3}));
+	KT1_CHECK(State{}.RemnantUnits().empty());
+}
+
 KT1_CASE("EXP-SAVE", "a save that reads back to the same bytes; a cut one is refused") {
 	State s;
 	s.defs.resize(2);
