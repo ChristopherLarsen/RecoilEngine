@@ -121,6 +121,21 @@ bool CueState::RemoveUnit(int32_t id) {
 	return loop;
 }
 
+std::vector<LoopOn> LoopsOn(CueState& state) {
+	std::vector<LoopOn> on;
+	for (const int32_t id : state.units.AscendingIds()) {
+		const DenseIndex::Slot i = state.units.SlotOf(id);
+		if (state.moving[i] != 0) on.push_back({id, LoopOn::Kind::Move});
+		if (const uint8_t top = TopLane(state.lane[i]); top != 0) on.push_back({id, LoopOn::Kind::Lane, top});
+		if (state.barrelOn[i] != 0) on.push_back({id, LoopOn::Kind::Barrel});
+	}
+	for (size_t wd = 0; wd < state.beamOn.size() && wd < state.beamUnit.size(); ++wd) {
+		if (state.beamOn[wd] != 0 && state.beamUnit[wd] >= 0)
+			on.push_back({state.beamUnit[wd], LoopOn::Kind::Beam, 0, static_cast<int32_t>(wd)});
+	}
+	return on;
+}
+
 int32_t CueId(CueState& state, std::string_view name) {
 	for (size_t i = 0; i < state.cueNames.size(); ++i) {
 		if (state.cueNames[i] == name) return static_cast<int32_t>(i);

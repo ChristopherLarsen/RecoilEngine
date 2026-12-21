@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "SupComMiniMapZoom.h"
+#include "SupComMiniMapZoomView.h"
 
 #include "MiniMap.h"
 #include "Lua/LuaUtils.h"
@@ -14,9 +15,7 @@
 CONFIG(bool, SupComMiniMapZoom).defaultValue(true).description("supcom: the game may zoom the minimap into a region (Spring.SetMiniMapZoom); 0 ignores it, as stock Recoil.");
 
 namespace {
-	float centreX = 0.0f;
-	float centreZ = 0.0f;
-	float zoom = 1.0f;
+	SupComMiniMapZoomView view; // of the running match; Reset at its start
 	int setting = -1; // -1: not read yet
 
 	bool SettingOn()
@@ -31,13 +30,13 @@ namespace {
 	float MapZ() { return float(mapDims.mapy * SQUARE_SIZE); }
 
 	// the zoomed region's centre in normalized minimap coordinates (y up)
-	float CentreGX() { return centreX / MapX(); }
-	float CentreGY() { return 1.0f - centreZ / MapZ(); }
+	float CentreGX() { return view.centreX / MapX(); }
+	float CentreGY() { return 1.0f - view.centreZ / MapZ(); }
 }
 
 bool SupComMiniMapZoom::Active()
 {
-	if (zoom <= 1.0001f || !SettingOn())
+	if (!view.Zoomed() || !SettingOn())
 		return false;
 
 	return (minimap == nullptr || minimap->GetRotationOption() == CMiniMap::ROTATION_0);
@@ -45,7 +44,7 @@ bool SupComMiniMapZoom::Active()
 
 float SupComMiniMapZoom::Zoom()
 {
-	return (Active()? zoom: 1.0f);
+	return (Active()? view.zoom: 1.0f);
 }
 
 void SupComMiniMapZoom::ApplyGL()
@@ -54,7 +53,7 @@ void SupComMiniMapZoom::ApplyGL()
 		return;
 
 	glTranslatef(0.5f, 0.5f, 0.0f);
-	glScalef(zoom, zoom, 1.0f);
+	glScalef(view.zoom, view.zoom, 1.0f);
 	glTranslatef(-CentreGX(), -CentreGY(), 0.0f);
 }
 
@@ -65,7 +64,7 @@ void SupComMiniMapZoom::ApplyToViewMat(CMatrix44f& m)
 
 	CMatrix44f z;
 	z.Translate(0.5f, 0.5f, 0.0f);
-	z.Scale({zoom, zoom, 1.0f});
+	z.Scale({view.zoom, view.zoom, 1.0f});
 	z.Translate(-CentreGX(), -CentreGY(), 0.0f);
 	m = z * m;
 }
@@ -75,8 +74,8 @@ void SupComMiniMapZoom::Unzoom(float& gx, float& gy)
 	if (!Active())
 		return;
 
-	gx = (gx - 0.5f) / zoom + CentreGX();
-	gy = (gy - 0.5f) / zoom + CentreGY();
+	gx = (gx - 0.5f) / view.zoom + CentreGX();
+	gy = (gy - 0.5f) / view.zoom + CentreGY();
 }
 
 void SupComMiniMapZoom::ZoomCoords(float& gx, float& gy)
@@ -84,19 +83,13 @@ void SupComMiniMapZoom::ZoomCoords(float& gx, float& gy)
 	if (!Active())
 		return;
 
-	gx = (gx - CentreGX()) * zoom + 0.5f;
-	gy = (gy - CentreGY()) * zoom + 0.5f;
+	gx = (gx - CentreGX()) * view.zoom + 0.5f;
+	gy = (gy - CentreGY()) * view.zoom + 0.5f;
 }
 
 static void SetZoom(float x, float z, float zm)
 {
-	zoom = std::clamp(zm, 1.0f, 4.0f);
-
-	// the region stays on the map
-	const float hx = MapX() * 0.5f / zoom;
-	const float hz = MapZ() * 0.5f / zoom;
-	centreX = std::clamp(x, hx, MapX() - hx);
-	centreZ = std::clamp(z, hz, MapZ() - hz);
+	view.Set(x, z, zm, MapX(), MapZ());
 
 	// Lua's minimap view matrices follow (CMiniMap::UpdateGeometry)
 	if (minimap != nullptr)
@@ -108,10 +101,15 @@ void SupComMiniMapZoom::Set(float x, float z, float zm)
 	SetZoom(x, z, zm);
 }
 
+void SupComMiniMapZoom::Reset()
+{
+	view.Reset();
+}
+
 void SupComMiniMapZoom::Centre(float& x, float& z)
 {
-	x = (zoom > 1.0001f)? centreX: MapX() * 0.5f;
-	z = (zoom > 1.0001f)? centreZ: MapZ() * 0.5f;
+	x = view.CentreX(MapX());
+	z = view.CentreZ(MapZ());
 }
 
 static int SetMiniMapZoom(lua_State* L)
@@ -122,8 +120,8 @@ static int SetMiniMapZoom(lua_State* L)
 
 static int GetMiniMapZoom(lua_State* L)
 {
-	lua_pushnumber(L, (zoom > 1.0001f)? centreX: MapX() * 0.5f);
-	lua_pushnumber(L, (zoom > 1.0001f)? centreZ: MapZ() * 0.5f);
+	lua_pushnumber(L, view.CentreX(MapX()));
+	lua_pushnumber(L, view.CentreZ(MapZ()));
 	lua_pushnumber(L, SupComMiniMapZoom::Zoom());
 	return 3;
 }

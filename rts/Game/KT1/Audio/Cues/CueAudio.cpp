@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <map>
+#include <utility>
 
 #include "Game/Camera.h"
 #include "Game/KT1/Core/Cues/CueEvents.h"
@@ -23,6 +24,7 @@ struct Gate {
 
 std::map<std::string, Gate, std::less<>> gates;
 Manager* native = nullptr;
+std::function<void(Manager&)> loopsOn;
 
 float CameraHeight() {
 	const float3 pos = CCamera::GetActive()->GetPos();
@@ -53,7 +55,11 @@ void Deliver(const Cue::CueAlertEvent& e) {
 	if (native != nullptr) native->Alert(e);
 }
 
-void SetManager(Manager* manager) { native = manager; }
+void SetManager(Manager* manager) {
+	native = manager;
+	if (native != nullptr && loopsOn) loopsOn(*native);
+}
+void SetLoops(std::function<void(Manager&)> loops) { loopsOn = std::move(loops); }
 void ClearManager(const Manager* manager) { if (native == manager) native = nullptr; }
 
 void Install() { gates.clear(); }

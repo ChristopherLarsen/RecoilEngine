@@ -9,6 +9,7 @@
 #include "Game/KT1/Audio/Sounds/Classify.h"   // KT1 lint: allow sim-draw-include weapon variant, the draw side's twin (Host/SoundReads.cpp Weapon)
 #include "Map/Ground.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -147,6 +148,17 @@ bool Tracking(const CWeapon* w) {
 	const SWeaponTarget& t = w->GetCurrentTarget();
 	if (t.type == Target_Unit) return t.unit != nullptr && !t.unit->isDead;
 	return t.type == Target_Pos || t.type == Target_Intercept;
+}
+
+// the weapon def whose barrel sounds: the tracking one that opts in, else the first that does; -1: none
+int BarrelWeapon(const CUnit* u) {
+	int weapon = -1;
+	for (const CWeapon* w : u->weapons) {
+		if (w == nullptr || w->weaponDef == nullptr || !CustomOn(w->weaponDef, "snd_barrel")) continue;
+		if (Tracking(w)) return w->weaponDef->id;
+		if (weapon < 0) weapon = w->weaponDef->id;
+	}
+	return weapon;
 }
 
 // the target of a repair, reclaim or capture order; nullptr: none in the world
@@ -658,6 +670,24 @@ void CueSim::Listen() {
 void CueSim::Unlisten() {
 	delete client;   // ~CEventClient removes it from the event handler
 	client = nullptr;
+}
+
+void CueSim::ResumeLoops(CueAudio::Manager& manager) {
+	if (check) return;   // check mode: nothing is delivered
+	for (Cue::LoopOn loop : Cue::LoopsOn(state)) {
+		const CUnit* u = unitHandler.GetUnit(loop.unit);
+		if (u == nullptr || u->isDead) continue;
+		if (loop.kind == Cue::LoopOn::Kind::Move) {
+			// only a unit whose start raised the cue has the loop
+			const std::string unitClass = ClassOf(u->unitDef);
+			const bool sounds = std::any_of(config.rows.begin(), config.rows.end(), [&unitClass](const Cue::CueRow& row) {
+				return row.cue == "move_start" && Cue::RowFits(row, "move_start", unitClass, {});
+			});
+			if (!sounds) continue;
+		}
+		if (loop.kind == Cue::LoopOn::Kind::Barrel) loop.weapon = std::max(0, BarrelWeapon(u));
+		manager.Resume(loop);
+	}
 }
 
 // Every row that fits raises for every viewer, as the gadget raised every cue: who hears it is the manager's choice

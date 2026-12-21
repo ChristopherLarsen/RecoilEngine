@@ -11,6 +11,7 @@
 #include <string_view>
 
 #include "Game/KT1/Core/Cues/CueEvents.h"
+#include "Game/KT1/Core/Cues/CueState.h"
 
 namespace KT1::CueAudio {
 
@@ -20,8 +21,14 @@ struct Manager {
 	virtual void Cue(const Core::Cues::CueEvent& e) = 0;
 	virtual void Loop(const Core::Cues::CueLoopEvent& e) = 0;
 	virtual void Alert(const Core::Cues::CueAlertEvent& e) = 0;
+	// DS-000184: a loop already on when the manager came: it sounds on, without its start one-shot
+	virtual void Resume(const Core::Cues::LoopOn& loop) = 0;
 };
+// the new manager is given every loop that is on (SetLoops), so it must hold none yet. The interface starts after a load
+// has restored the units and their definitions.
 void SetManager(Manager* manager);
+// the rule's answer to "which loops are on"; empty: none. It runs only from SetManager.
+void SetLoops(std::function<void(Manager&)> loops);
 void ClearManager(const Manager* manager);               // if it is the one set
 
 void Install();                                          // game setup: forgets the gate

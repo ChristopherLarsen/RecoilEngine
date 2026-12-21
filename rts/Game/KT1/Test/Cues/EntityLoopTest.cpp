@@ -126,3 +126,48 @@ KT1_CASE("SND-ENTITY-SAVE", "a lane and its beam loop come back; a chunk that sp
 	ownerless.beamUnit[1] = -1;
 	KT1_CHECK(refused(ownerless, f.params));
 }
+
+KT1_CASE("SND-ENTITY-RESUME", "DS-000184: after a save and load every loop that was on is listed once for the new sound manager, though its start edge never comes again; nothing is listed at rest") {
+	Fixture f(30);
+	f.state.AddUnit(9, {true, false, true, true});
+	f.state.AddUnit(2, {true, false, false, false});
+	KT1_CHECK(LoopsOn(f.state).empty());
+	BeginStep(f.state, f.params, 5);
+	KT1_CHECK(MoveChanged(f.state, 9, true));
+	KT1_CHECK(LaneStep(f.state, 9, LANE_ACTIVE, true));
+	KT1_CHECK(LaneStep(f.state, 9, LANE_BUILD, true));
+	KT1_CHECK(BarrelStep(f.state, 5, true) == BarrelCue::Start);
+	for (const int32_t wd : {1, 3}) {   // two beams of one unit are two loops
+		KT1_CHECK(BeamAdmit(f.state, f.params, wd));
+		KT1_CHECK(BeamLaneStep(f.state, f.params, wd) == BeamCue::Start);
+		f.state.beamUnit[wd] = 5;
+	}
+
+	Writer saved;
+	SaveAll(f.state, SimSave{}, saved);
+	CueState loaded;
+	loaded.Init(64, 8, f.config);
+	SimSave sim;
+	Reader in(saved.Bytes());
+	KT1_CHECK(LoadAll(loaded, sim, in, {64, f.params.cuesPerStep}));
+	KT1_CHECK(!MoveChanged(loaded, 9, true));   // the fault: no start edge after the load
+	KT1_CHECK(!LaneStep(loaded, 9, LANE_BUILD, true));
+	KT1_CHECK(BarrelStep(loaded, 5, true) == BarrelCue::None);
+
+	using Kind = LoopOn::Kind;
+	const auto on = LoopsOn(loaded);
+	KT1_CHECK_EQ(on.size(), size_t(5));
+	if (on.size() == 5) {
+		KT1_CHECK(on[0].unit == 5 && on[0].kind == Kind::Barrel);
+		KT1_CHECK(on[1].unit == 9 && on[1].kind == Kind::Move);
+		KT1_CHECK(on[2].unit == 9 && on[2].kind == Kind::Lane && on[2].lane == static_cast<uint8_t>(Lane::Build));
+		KT1_CHECK(on[3].unit == 5 && on[3].kind == Kind::Beam && on[3].weapon == 1);
+		KT1_CHECK(on[4].unit == 5 && on[4].kind == Kind::Beam && on[4].weapon == 3);
+	}
+
+	KT1_CHECK(MoveChanged(loaded, 9, false));   // the stops still come, and nothing resumes after them
+	KT1_CHECK(LaneStep(loaded, 9, LANE_BUILD, false));
+	KT1_CHECK(LaneStep(loaded, 9, LANE_ACTIVE, false));
+	KT1_CHECK(BarrelStep(loaded, 5, false) == BarrelCue::Stop);
+	KT1_CHECK_EQ(LoopsOn(loaded).size(), size_t(2));
+}

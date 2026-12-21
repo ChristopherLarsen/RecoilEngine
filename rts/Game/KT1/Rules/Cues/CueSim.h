@@ -19,6 +19,8 @@
 
 class CUnit;
 
+namespace KT1::CueAudio { struct Manager; }
+
 namespace KT1::Cues {
 
 constexpr const char* NAME = "Cues";
@@ -75,6 +77,9 @@ public:
 	// one lane bit of a unit on or off, with its gain/loss one-shots; the loop event goes out when the lane that
 	// sounds changes. Outside the limit, like Loop.
 	void Lane(int unit, uint8_t laneBit, bool on);
+	// DS-000184: every loop that is on, to a sound manager that comes after its start edge. It reads unit and weapon
+	// definitions, so never from Load: they are attached only after it
+	void ResumeLoops(CueAudio::Manager& manager);
 	void Trigger(std::string_view on, const Subject& subject, std::string_view unitClass, std::string_view weapon);
 
 	Core::Cues::CueState& State() { return state; }
