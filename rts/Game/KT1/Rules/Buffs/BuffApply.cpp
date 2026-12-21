@@ -4,7 +4,8 @@
 // mult; the weapon's reload is its blueprint reload times the rate-of-fire value; a radius at 0 turns that intel off.
 // Damage is the blueprint damage with the same formula, rounded down, on every weapon but the death weapons; range is
 // the blueprint max radius with it. lua weapon.lua DoOnFireBuffs: a weapon's on-fire buffs go on its unit each time it
-// fires, timed.
+// fires, timed. PARITY: a deputy's gun upgrades (more range, damage or damage radius) change its main gun alone, so a
+// buff may name one weapon.
 
 #include "Game/KT1/Rules/Buffs/BuffApply.h"
 
@@ -46,13 +47,14 @@ struct Held {
 	std::map<size_t, Base> strength;
 	std::vector<Timed> timed;
 	CB::Sums applied{};   // what the unit carries now; neutral: untouched
+	std::vector<CB::Sums> guns;   // the same per weapon: damage, range, splash, rate of fire
 	bool fresh = true;    // not recomputed yet: the unit may carry values from before a load (DS-000067)
+	bool freshGuns = true;   // the same for damage and range, until the upgrades hand their list
 };
 std::map<int32_t, Held> held;   // by unit id; unsaved (see the header)
 std::map<int32_t, std::vector<CB::TimedBuff>> onFireOf;   // by weapon def id: parsed once
 
 const CB::Sum& Of(const CB::Sums& s, CB::Affect a) { return s[static_cast<size_t>(a)]; }
-bool Changed(const CB::Sum& a, const CB::Sum& b) { return a.add != b.add || a.mult != b.mult; }
 
 void Intel(CUnit& u, IC::Kind kind, const CB::Sum& s) {
 	IntelCoverage* cov = IntelCoverage::Find();
@@ -69,19 +71,15 @@ void Vision(CUnit& u, const CB::Sum& s) {
 	u.ChangeLos(u.realLosRadius, u.realAirLosRadius);
 }
 
-void Splash(CUnit& u, const CB::Sum& s) {
-	for (CWeapon* w : u.weapons) {
-		const float base = w->weaponDef->damages.damageAreaOfEffect;
-		DynDamageArray* d = DynDamageArray::GetMutable(w->damages);
-		d->damageAreaOfEffect = CB::Apply(base, s);   // KT1 lint: allow direct-write the buff layer owns splash
-	}
+void Splash(CWeapon& w, const CB::Sum& s) {
+	const float base = w.weaponDef->damages.damageAreaOfEffect;
+	DynDamageArray* d = DynDamageArray::GetMutable(w.damages);
+	d->damageAreaOfEffect = CB::Apply(base, s);   // KT1 lint: allow direct-write the buff layer owns splash
 }
 
-void Reload(CUnit& u, const CB::Sum& s) {
-	for (CWeapon* w : u.weapons) {
-		const float ticks = CB::ApplyReload(w->weaponDef->reload * GAME_SPEED, s);
-		w->reloadTime = KT1::Core::UnitScript::PeriodFrames(ticks, w->weaponDef->customParams.contains("fire_period"));   // KT1 lint: allow direct-write the buff layer owns reload
-	}
+void Reload(CWeapon& w, const CB::Sum& s) {
+	const float ticks = CB::ApplyReload(w.weaponDef->reload * GAME_SPEED, s);
+	w.reloadTime = KT1::Core::UnitScript::PeriodFrames(ticks, w.weaponDef->customParams.contains("fire_period"));   // KT1 lint: allow direct-write the buff layer owns reload
 }
 
 // PARITY: lua sim/Buff.lua skips the weapons labelled DeathWeapon and DeathImpact
@@ -112,28 +110,43 @@ const Base* BaseOf(const Held& h, size_t weapon) {
 
 bool Idle(const Held& h) { return h.bySource.empty() && h.strength.empty() && h.timed.empty(); }
 
-void Recompute(CUnit& u, Held& h) {
+// The unit's reach for its orders (approach, auto-attack) follows its weapons, as the weapon loader sets it. The command
+// upgrades set their own (Abilities::DoEffects).
+void Reach(CUnit& u) {
+	float reach = 0.0f;
+	for (const CWeapon* w : u.weapons) reach = std::max(reach, w->range);
+	u.maxRange = reach;   // KT1 lint: allow direct-write the buff layer moved the ranges
+}
+
+void Recompute(CUnit& u, Held& h, bool upgrades) {
 	std::vector<CB::Buff> all;
 	for (const auto& [_, list] : h.bySource) all.insert(all.end(), list.begin(), list.end());
 	const CB::Sums now = CB::Total(all);
-	const auto Moved = [&](CB::Affect a) { return Changed(Of(now, a), Of(h.applied, a)); };
 	const auto Owned = [&](CB::Affect a) { return CB::MustWrite(h.fresh, Of(now, a), Of(h.applied, a)); };   // layer-only stats
 	if (Owned(CB::Affect::Vision)) Vision(u, Of(now, CB::Affect::Vision));
 	if (Owned(CB::Affect::Radar)) Intel(u, IC::RADAR, Of(now, CB::Affect::Radar));
 	if (Owned(CB::Affect::Omni)) Intel(u, IC::OMNI, Of(now, CB::Affect::Omni));
-	if (Owned(CB::Affect::Splash)) Splash(u, Of(now, CB::Affect::Splash));
-	if (Owned(CB::Affect::RateOfFire)) Reload(u, Of(now, CB::Affect::RateOfFire));
-	h.fresh = false;
-	const bool dmg = Moved(CB::Affect::Damage), rng = Moved(CB::Affect::Range);
-	for (size_t i = 0; (dmg || rng) && i < u.weapons.size(); ++i) {
-		if (dmg) Damage(*u.weapons[i], BaseOf(h, i), Of(now, CB::Affect::Damage));
-		if (rng) Range(*u.weapons[i], BaseOf(h, i), Of(now, CB::Affect::Range));
+	h.guns.resize(u.weapons.size());
+	const bool freshGuns = h.freshGuns && upgrades;
+	bool ranged = false;
+	for (size_t i = 0; i < u.weapons.size(); ++i) {
+		CWeapon& w = *u.weapons[i];
+		const CB::Sums gun = CB::Total(all, static_cast<int32_t>(i) + 1);
+		const auto Moved = [&](CB::Affect a, bool fresh) { return CB::MustWrite(fresh, Of(gun, a), Of(h.guns[i], a)); };
+		if (Moved(CB::Affect::Splash, h.fresh)) Splash(w, Of(gun, CB::Affect::Splash));
+		if (Moved(CB::Affect::RateOfFire, h.fresh)) Reload(w, Of(gun, CB::Affect::RateOfFire));
+		if (Moved(CB::Affect::Damage, freshGuns)) Damage(w, BaseOf(h, i), Of(gun, CB::Affect::Damage));
+		if (Moved(CB::Affect::Range, freshGuns)) { Range(w, BaseOf(h, i), Of(gun, CB::Affect::Range)); ranged = true; }
+		h.guns[i] = gun;
 	}
+	if (ranged && h.strength.empty()) Reach(u);
+	h.fresh = false;
+	if (upgrades) h.freshGuns = false;
 	h.applied = now;
 }
 
-void Finish(CUnit& u, Held& h) {
-	Recompute(u, h);
+void Finish(CUnit& u, Held& h, bool upgrades = false) {
+	Recompute(u, h, upgrades);
 	if (Idle(h)) held.erase(u.id);
 }
 
@@ -154,7 +167,7 @@ void Set(CUnit& u, Source source, std::span<const CB::Buff> buffs) {
 	Held& h = held[u.id];
 	if (buffs.empty()) h.bySource.erase(source);
 	else h.bySource[source].assign(buffs.begin(), buffs.end());
-	Finish(u, h);
+	Finish(u, h, source == UPGRADES);
 }
 
 void Strength(CUnit& u, size_t weapon, float damage, float range) {
@@ -164,8 +177,9 @@ void Strength(CUnit& u, size_t weapon, float damage, float range) {
 	if (damage >= 0.0f) b.damage = damage;
 	b.range = range;
 	CWeapon& w = *u.weapons[weapon];
-	if (damage >= 0.0f) Damage(w, &b, Of(h.applied, CB::Affect::Damage));
-	Range(w, &b, Of(h.applied, CB::Affect::Range));   // the upgrades always set the range, as before the layer
+	const CB::Sums gun = weapon < h.guns.size() ? h.guns[weapon] : CB::Sums{};
+	if (damage >= 0.0f) Damage(w, &b, Of(gun, CB::Affect::Damage));
+	Range(w, &b, Of(gun, CB::Affect::Range));   // the upgrades always set the range, as before the layer
 }
 
 void OnFire(CUnit& u, const CWeapon& w) {

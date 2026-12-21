@@ -133,6 +133,7 @@ void Abilities::LoadConfig(const LuaTable& t) {
 				if (buff.affect == Core::Buffs::Affect::Count) continue;
 				buff.add = e.GetFloat("add", 0.0f);     // DESIGN: no add
 				buff.mult = e.GetFloat("mult", 1.0f);   // DESIGN: no mult
+				buff.weapon = e.GetInt("weapon", 0);   // from 1: that weapon alone (a deputy's main gun)
 				buffs.back()[u.name].push_back(buff);
 			}
 		}
