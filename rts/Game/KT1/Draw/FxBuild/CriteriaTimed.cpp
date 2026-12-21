@@ -70,7 +70,8 @@ void StructureCloud(Step& st, const DeathRec& d) {
 	const float fire = st.c.cloud_fire_s;
 	const float total = Between(st, st.c.cloud_life, st.c.cloud_life_random);
 	const float size = std::max(Crit::MARK_MIN_SIZE, d.radius * st.shake.map_unit);
-	AddPlume(st, d.pos, size, st.now + total - Crit::CLOUD_TAIL_S, {PlumeKind::Cloud, st.now, st.now + fire});
+	AddPlume(st, d.pos, size, st.now + total - Crit::CLOUD_TAIL_S, {PlumeKind::Cloud, st.now, st.now + fire,
+		d.sight.y - d.pos.y});
 }
 
 void WreckPlumes(Step& st, const DeathRec& d) {
@@ -222,7 +223,7 @@ void RunQueue(Step& st) {
 		if (st.now < q.at) continue;
 		st.s.queue.erase(st.s.queue.begin() + i);
 		const DeathRec* d = Find(st.book, q.death);
-		if (d == nullptr || !st.env.Visible(d->pos)) continue;
+		if (d == nullptr || !st.env.Visible(d->sight)) continue;
 		if (q.kind == Timed::Chain) ChainBlast(st, *d, q.at);
 		else MainBlast(st, *d);
 	}
@@ -236,7 +237,7 @@ void RunArcs(Step& st) {
 			st.book.arcs.erase(st.book.arcs.begin() + i);
 		} else if (st.now >= a.next && st.now >= a.from) {
 			a.next = st.now + st.c.arc_every_s;
-			if (st.env.Visible(d->pos)) ArcTick(st, *d);
+			if (st.env.Visible(d->sight)) ArcTick(st, *d);
 		}
 	}
 }
@@ -252,8 +253,8 @@ void RunPlumes(Step& st) {
 		}
 		if (st.now < p.next) continue;
 		p.next = st.now + st.c.plume_every_s;
-		if (!st.env.Visible(p.pos)) continue;
 		const PlumeMore more = st.book.plumes[i];
+		if (!st.env.Visible({p.pos.x, p.pos.y + more.sightLift, p.pos.z})) continue;
 		Seed(st, Draws::Plume, static_cast<int32_t>(i), st.now);
 		if (more.kind == PlumeKind::Cloud) CloudPuff(st, p, more);
 		else if (more.kind == PlumeKind::Foam) FoamPuff(st, p);

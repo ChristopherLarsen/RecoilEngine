@@ -110,7 +110,7 @@ void RaiseDeath(const FxEnv& env, const UnitGoneIn& in) {
 	e.radius = now.radius;
 	e.height = now.height;
 	e.finished = now.beingBuilt ? 0 : 1;
-	e.seen = env.world.seen(env.world.ctx, now.pos);
+	e.seen = env.world.seen(env.world.ctx, SightPos(now));
 	env.out.Raise(e);
 }
 
@@ -121,7 +121,7 @@ void RaiseFogDeath(const FxEnv& env, const UnitNow& now) {
 	e.radius = now.radius;
 	e.height = now.height;
 	e.allyTeam = now.allyTeam;
-	e.seen = env.world.seen(env.world.ctx, now.pos);
+	e.seen = env.world.seen(env.world.ctx, SightPos(now));
 	env.out.Raise(e);
 }
 
@@ -201,7 +201,7 @@ void CriteriaDeath(const FxEnv& env, const UnitGoneIn& in) {
 		e.pos = p;
 		e.medium = medium;
 		e.heading = in.now.heading;
-		e.seen = env.world.seen(env.world.ctx, p);
+		e.seen = env.world.seen(env.world.ctx, SightPos(in.now));
 		env.out.Raise(e);
 	}
 	const SynUnitDef* d = UnitDef(env, in.now.defId);

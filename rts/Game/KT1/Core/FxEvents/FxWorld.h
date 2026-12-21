@@ -22,6 +22,10 @@ struct UnitNow {                      // a live unit, read at the moment of the 
 	bool beingBuilt = false;
 };
 
+// Where a unit is looked at: its top. A ship's position is under the waterline, but it shows above the water; a submerged
+// unit's top is under water too and needs water vision.
+inline Vec3 SightPos(const UnitNow& u) { return {u.pos.x, u.pos.y + u.height, u.pos.z}; }
+
 struct WorldQuery {                   // every function pointer is set by the caller; ctx is passed back
 	void* ctx = nullptr;
 	float (*groundHeight)(void* ctx, float x, float z) = nullptr;

@@ -1,0 +1,39 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// Core/IntelCoverage/PointSight.h, DS-000098: a point under water is seen by water vision, not by ordinary vision.
+
+#include "../KT1Test.h"
+
+#include "Game/KT1/Core/IntelCoverage/FieldReach.h"
+#include "Game/KT1/Core/IntelCoverage/PointSight.h"
+
+using namespace KT1::Core::IntelCoverage;
+
+namespace {
+	// an observer at the origin with its two radii, elmos
+	struct Observer {
+		float vision, water;
+		bool Sees(float x, float y) const {
+			return PointSeen(y, 0.0f, [&] { return InCircle(x, 0.0f, 0.0f, 0.0f, vision); },
+				[&] { return InCircle(x, 0.0f, 0.0f, 0.0f, water) ? WaterSight::Seen : WaterSight::Hidden; });
+		}
+	};
+}
+
+KT1_CASE("INT-DS98-POINT-SIGHT", "DS-000098 a point under water needs water vision, one above it ordinary vision") {
+	const Observer frigate{256.0f, 128.0f}, sub{256.0f, 256.0f}, destroyer{256.0f, 352.0f}, scout{192.0f, 0.0f};
+	KT1_CHECK(!frigate.Sees(200.0f, -20.0f));    // the leak: inside vision, outside water vision
+	KT1_CHECK(frigate.Sees(100.0f, -20.0f));
+	KT1_CHECK(!frigate.Sees(300.0f, -20.0f));
+	KT1_CHECK(frigate.Sees(200.0f, 5.0f));       // above the water
+	KT1_CHECK(frigate.Sees(200.0f, 0.0f));       // on the surface
+	KT1_CHECK(sub.Sees(200.0f, -20.0f));
+	KT1_CHECK(destroyer.Sees(300.0f, -20.0f));   // water vision reaches further than vision
+	KT1_CHECK(!destroyer.Sees(300.0f, 5.0f));
+	KT1_CHECK(!scout.Sees(100.0f, -20.0f));      // no water vision
+}
+
+KT1_CASE("INT-DS98-NO-RULE", "DS-000098 without the coverage rule every point has ordinary sight") {
+	const auto none = [] { return WaterSight::NoRule; };
+	KT1_CHECK(PointSeen(-20.0f, 0.0f, [] { return true; }, none));
+	KT1_CHECK(!PointSeen(-20.0f, 0.0f, [] { return false; }, none));
+}

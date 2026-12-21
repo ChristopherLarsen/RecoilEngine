@@ -9,7 +9,8 @@
 
 namespace KT1::DrawSight {
 
-// the point is in the local ally team's line of sight; true with a full view
+// the point is in the local ally team's line of sight, or its water vision for a point under water; true with a full view.
+// For a place on the ground, not a thing in the water, give a height of 0 or more.
 bool PosSeen(float x, float y, float z);
 // Ground recon for the viewer only: 0 unknown, 1 explored, 2 current vision.
 int ReconAt(float x, float z);

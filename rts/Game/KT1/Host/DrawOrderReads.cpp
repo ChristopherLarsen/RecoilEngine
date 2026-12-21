@@ -19,6 +19,8 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
 
+#include <algorithm>
+
 namespace KT1::DrawOrderReads {
 
 void TeamUnitsOfDef(int team, int defId, std::vector<int>& out) {
@@ -62,7 +64,7 @@ bool EstimatedPath(int unit, std::vector<float3>& out, size_t& fineCount) {
 }
 
 bool GoalBlocked(int defId, const float3& goal) {
-	if (!DrawSight::PosSeen(goal.x, goal.y, goal.z)) return false;
+	if (!DrawSight::PosSeen(goal.x, std::max(goal.y, 0.0f), goal.z)) return false;
 	const UnitDef* def = unitDefHandler->GetUnitDefByID(defId);
 	if (def == nullptr || def->pathType == -1u) return true;
 	const MoveDef* moveDef = moveDefHandler.GetMoveDefByPathType(def->pathType);

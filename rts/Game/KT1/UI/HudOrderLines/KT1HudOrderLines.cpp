@@ -515,7 +515,7 @@ private:
 				marks.clear();
 				OlderMark(m, age / life);
 			} else if (OG::AckFrame f; OG::FrameAt(kind, age, values, f)) {
-				marks.push_back({m.x, m.y, m.z, f.alpha, f.scale, m.dx, m.dz, kind, m.hasDir, !DrawSight::PosSeen(m.x, m.y, m.z)});
+				marks.push_back({m.x, m.y, m.z, f.alpha, f.scale, m.dx, m.dz, kind, m.hasDir, !DrawSight::PosSeen(m.x, std::max(m.y, 0.0f), m.z)});
 			}
 		}
 		port.DrawMarks(marks);

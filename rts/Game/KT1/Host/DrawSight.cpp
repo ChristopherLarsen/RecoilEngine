@@ -7,6 +7,7 @@
 #include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
+#include "Map/Ground.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "System/float3.h"
@@ -22,7 +23,11 @@ int ReconAt(float x, float z) {
 
 bool PosSeen(float x, float y, float z) {
 	if (gu->spectatingFullView) return true;
-	return losHandler != nullptr && teamHandler.IsValidAllyTeam(gu->myAllyTeam) && losHandler->InLos(float3(x, y, z), gu->myAllyTeam);
+	if (losHandler == nullptr || !teamHandler.IsValidAllyTeam(gu->myAllyTeam)) return false;
+	if (losHandler->GetGlobalLOS(gu->myAllyTeam)) return true;
+	return Core::IntelCoverage::PointSeen(y, CGround::GetWaterLevel(x, z, false),
+		[&] { return losHandler->InLos(float3(x, y, z), gu->myAllyTeam); },
+		[&] { return IntelCoverageApi::WaterSightAt(gu->myAllyTeam, x, z); });
 }
 
 bool PosInRadar(float x, float y, float z) {

@@ -110,6 +110,11 @@ int IntelCoverage::ReconAt(int army, float x, float z) const {
 	return IC::ExploredMap::Show(false, known);
 }
 
+IC::WaterSight IntelCoverage::WaterSightAt(int army, float x, float z) const {
+	if (!state.started || army < 0 || static_cast<size_t>(army) >= groups.size() || groups[army].empty()) return IC::WaterSight::NoRule;
+	return Sees(IC::KIND_NAME[IC::WATER_VISION], army, x, z) ? IC::WaterSight::Seen : IC::WaterSight::Hidden;
+}
+
 // F.CppSync: the circle indexes are made anew when a cell size changes
 void IntelCoverage::SyncIndex(bool& made) {
 	const auto one = [&made](const char* kind, float bucket, float have, float want) {

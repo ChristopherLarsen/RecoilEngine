@@ -399,7 +399,7 @@ bool RelaySacrifice(const FxEnv& env, Sacrifice event) {
 		event.sitePos = site.pos;
 		event.siteRadius = site.radius;
 		event.siteHeight = site.height;
-		event.seen |= env.world.seen(env.world.ctx, site.pos);
+		event.seen |= env.world.seen(env.world.ctx, SightPos(site));
 	}
 	env.out.Raise(event);
 	return true;

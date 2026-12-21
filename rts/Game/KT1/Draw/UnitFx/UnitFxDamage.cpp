@@ -305,7 +305,8 @@ void UnitGone(UnitFxState& s, const Frame& f, const Env& e, int32_t unit, const 
 		smoke = smoke || std::any_of(r.parts.begin(), r.parts.end(),
 			[](const Part& p) { return p.role == static_cast<int8_t>(PaletteRole::Smoke); });
 	}
-	if (key.health < HealthBand::Medium || !smoke || key.detail == DetailBand::None || !SeenAt(f, e, pos)) return;
+	if (key.health < HealthBand::Medium || !smoke || key.detail == DetailBand::None ||
+		!SeenAt(f, e, Up(pos, height))) return;
 	if (static_cast<int32_t>(s.lingering.size()) >= f.config.lingering_max) return;
 	const float until = TimeOfStep(f.time.step + Core::Rate::Steps(f.config.lingering_s));
 	s.lingering.push_back({Up(pos, height * Shape::LINGER_HEIGHT), size, until, TimeOfStep(f.time.step), key.faction});

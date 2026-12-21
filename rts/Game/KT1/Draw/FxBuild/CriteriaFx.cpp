@@ -52,6 +52,7 @@ DeathRec RecordOf(const CriteriaConfig& c, const Fx::CriteriaTimingConfig& timin
 	const Fx::UnitDefFx& def) {
 	DeathRec d;
 	d.pos = e.pos;
+	d.sight = {e.pos.x, e.pos.y + def.height, e.pos.z};
 	d.radius = d.bound = def.radius / timing.map_unit;     // the model radius until real footprints exist
 	d.medium = e.medium == DeathMedium::None ? DeathMedium::Land : e.medium;
 	d.structure = def.speed == 0.0f && (def.flags & Fx::UnitDefFlag::CanFly) == 0;
