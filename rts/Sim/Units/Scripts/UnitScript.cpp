@@ -315,6 +315,7 @@ bool CUnitScript::TickTurnAnim(int tickRate, LocalModelPiece& lmp, AnimInfo& ai)
 	const bool ret = TurnToward(rot[ai.axis], ai.dest, ai.speed / tickRate);
 	lmp.SetRotation(rot);
 	lmp.SetRotationNoInterpolation(false);
+	if (ai.axis == 0) PitchUpdated(ai.piece, rot.x); // KT1 hook: linked hydraulic cylinders
 
 	return ret;
 }

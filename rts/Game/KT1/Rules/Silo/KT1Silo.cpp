@@ -23,6 +23,7 @@
 #include "Game/KT1/Core/Cues/AbilityCue.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/Core/Orders/OrderEvents.h"
+#include "Game/KT1/Core/Silo/Mandibles.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Host/Check.h"
 #include "Game/KT1/Host/DisplayEvents.h"
@@ -48,6 +49,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/Log/ILog.h"
+#include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
 
 namespace KT1 {
@@ -78,15 +80,39 @@ void SlideDoors(CUnitScript* S, bool open) {
 	}
 }
 
+// R3 is authored open. Only its paired lids turn. The trim named door1 stays fixed.
+void PoseMandibles(CUnitScript* script, float degrees, bool spawn) {
+	if (script == nullptr) return;
+	int front = -1, rear = -1;
+	for (int p = 0; p < static_cast<int>(script->pieces.size()); ++p) {
+		const LocalModelPiece* piece = script->pieces[p];
+		if (piece == nullptr) continue;
+		if (piece->original->name == "lid1") front = p;
+		if (piece->original->name == "lid2") rear = p;
+	}
+	if (front < 0 || rear < 0 || !Check::MayWrite()) return;
+	// DESIGN: peak speed of the quintic stroke. A missile removed early still gets a smooth return.
+	constexpr float speed = 1.875f * SI::MANDIBLE_DEGREES * math::DEG_TO_RAD / SI::MANDIBLE_SECONDS;
+	for (int p : {front, rear}) {
+		const float goal = ClampRad((p == front ? -degrees : degrees) * math::DEG_TO_RAD);
+		if (spawn) script->TurnNow(p, 0, goal);
+		else if (script->pieces[p]->GetRotation().x != goal) script->Turn(p, 0, speed, goal);   // KT1 lint: allow direct-write this pass uses MayWrite above
+	}
+}
+
 // Frame of each building silo's last strike_build_loop raise (the build start counts as one). Silo::Frame does not run
 // every frame, so the loop fires once 120 or more frames have passed rather than on exact multiples. Cue timing is
 // presentation only: not sim state, not saved; after a load the first loop simply restarts its count.
 std::map<int32_t, int32_t> loopRaisedAt;
 
-void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f) {
+void ShowMissile(int32_t id, const SI::SiloUnit& s, int32_t f, const SI::State& state, float fps) {
 	CUnit* u = Unit(id);
 	if (u == nullptr || u->script == nullptr) return;
 	CUnitScript* S = u->script;
+	if (u->unitDef->name == "t2_tml_x") {
+		PoseMandibles(S, SI::MandibleDegrees(state, id, f, fps), false);
+		return;
+	}
 	for (int p = 0; p < static_cast<int>(S->pieces.size()); ++p) {
 		const LocalModelPiece* piece = S->pieces[p];
 		if (piece == nullptr || piece->original->name != "missile") continue;
@@ -167,6 +193,8 @@ bool Silo::Created(int32_t u, int32_t def) {
 	const Def& d = state.Of(def);
 	if (!d.silo) return false;
 	state.silos[u] = SI::NewSilo(d, def, state.nextSerial++);
+	if (const CUnit* unit = Unit(u); unit != nullptr && unit->unitDef->name == "t2_tml_x")
+		PoseMandibles(unit->script, SI::MANDIBLE_DEGREES, true);
 	return true;
 }
 
@@ -428,7 +456,7 @@ void Silo::Frame(int32_t f) {
 	ended.clear();
 	state.Purge(f);
 	Build(f);
-	for (const auto& [id, s] : state.silos) ShowMissile(id, s, f);
+	for (const auto& [id, s] : state.silos) ShowMissile(id, s, f, state, FPS);
 	Waves(f);
 	if (!state.missiles.empty()) { PickAim(f); Engage(f); }
 	if (!state.interceptors.empty()) Fly(f);

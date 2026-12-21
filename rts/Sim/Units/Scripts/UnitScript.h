@@ -169,6 +169,8 @@ public:
 
 	// callins, called throughout sim
 	virtual void NativeFrame(int frame) {}
+	// KT1 hook: apply dependent local transforms before the model-space pass. Only touch this script's pieces.
+	virtual void PitchUpdated(int piece, float angle) {}
 	virtual void RawCall(int functionId) = 0;
 	virtual void Create() = 0;
 	virtual void Created() {}   // KT1: after the UnitCreated event, where a Lua unit script started

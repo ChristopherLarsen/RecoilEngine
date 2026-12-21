@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/UnitScript/TreadScroll.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
+#include "Game/KT1/Rules/Common/MusterGate.h" // KT1 hook: Muster Gate R3
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
@@ -122,7 +123,12 @@ void CKT1UnitScript::NativeFrame(int f) {
 	if (definition->animated) {
 		// A resting walker can sleep across an entire pickup or drop.
 		const bool changePose = s.func.d.cpose && ((unit->GetTransporter() != nullptr) != (s.func.s.carried != 0));
-		if (f >= s.unit.wakeAt || changePose) Tick(f);
+		// The Burster covers a step in about three sim frames at full speed. A
+		// normal animation sleep can swallow a step, including the start of a pivot.
+		const auto& u = s.unit;
+		const bool striding = definition->burster.active && u.sensed && f > u.lastFrame &&
+			(u.rate != 0 || u.px != unit->pos.x || u.pz != unit->pos.z || u.hd != Pose::Heading(unit));
+		if (f >= s.unit.wakeAt || changePose || striding) Tick(f);
 		if (definition->hasRam) RamFrame(f);
 		if (definition->hasRadar) RadarFrame(f);
 		Scrollers(f);   // every frame, not Tick: its idle back-off would stall manual and ping-pong
@@ -188,7 +194,11 @@ void CKT1UnitScript::Deactivate() {
 }
 
 int CKT1UnitScript::QueryNanoPiece() { return definition->nano; }
-int CKT1UnitScript::QueryBuildInfo() { return definition->kind == Base::Factory ? definition->base : -1; }
+int CKT1UnitScript::QueryBuildInfo() {
+	if (definition->kind != Base::Factory) return -1;
+	const int pad = KT1::MusterGate::Pad(unit);
+	return pad >= 0 ? pad : definition->base;
+}
 
 void CKT1UnitScript::Tick(int f) {
 	const Definition& d = *definition;
@@ -204,6 +214,11 @@ void CKT1UnitScript::Tick(int f) {
 	pose.size = d.size;
 	pose.wakeBones = &d.wakeBones; pose.kickBones = &d.kickBones;   // airfx-hover-naval-bones
 	U.sleeping = false;
+	if (d.burster.active) {
+		pose.burster = &d.burster;
+		// Clear the last stride before the ordinary transport fold takes the hips.
+		if (unit->GetTransporter() != nullptr && U.rate != 0) pose.BursterPose(U, this, {});
+	}
 	pose.Sense(U, unit, f);
 	if (!pose.Carry(U, this, unit->GetTransporter() != nullptr)) pose.Loco(U, this, unit, s.lockMotion, d.submarine);
 	if (d.vtol.Active()) {
@@ -255,6 +270,26 @@ void CKT1UnitScript::Scrollers(int f) {
 	tr.sent = true;
 }
 
+// Called in the same animation step as the pitch turn, including the last step back
+// to rest. The two slides have no queued animations or independent clock.
+void CKT1UnitScript::PitchUpdated(int piece, float angle) {
+	const auto& rig = definition->crane;
+	if (piece != rig.pivot) return;
+	const float elevation = -Wrap(angle);
+	const auto stroke = US::CraneBattery::Hydraulics(math::sin(elevation), math::cos(elevation),
+		[](float v) { return math::sqrt(v); }, [](float y, float z) { return math::atan2(y, z); });
+	for (const auto& arm : rig.arms) {
+		auto* lift = pieces[arm.lift];
+		lift->SetRotation(float3(stroke.rotation, 0, 0));
+		lift->SetRotationNoInterpolation(false);
+		for (const int slide : {arm.stage, arm.rod}) {
+			auto* p = pieces[slide];
+			p->SetPosition(p->original->offset + float3(0, stroke.y, stroke.z));
+			p->SetPositionNoInterpolation(false);
+		}
+	}
+}
+
 // pm/aim.lua Tick, R7: a weapon that unpacks before it fires
 void CKT1UnitScript::AimPose(int f) {
 	constexpr float LID = 1.4f, LID_SPEED = 4;   // DESIGN: the lid's turn; the unpack and repack times are per weapon (ShotDef)
@@ -270,7 +305,12 @@ void CKT1UnitScript::AimPose(int f) {
 		float& deploy = s.shots[i].deploy;
 		const bool want = f - s.unit.W[i].aimFrame < US::RepackFrames(w.shot.repackS, s.unit.dt, GAME_SPEED);
 		deploy = US::DeployStep(deploy, want, s.unit.dt, w.shot.unpackS);
-		if (w.lid >= 0) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
+		const auto& rig = definition->crane;
+		if (rig.Active()) {
+			const float angle = -deploy * US::CraneBattery::LID_OPEN;
+			for (const int lid : {w.lid, rig.secondLid}) Turn(lid, 0, US::CraneBattery::LID_OPEN / std::max(w.shot.unpackS, s.unit.dt), angle);
+			SetVisibility(rig.secondGlow, s.unit.W[i].charging);
+		} else if (w.lid >= 0) Turn(w.lid, 0, LID_SPEED, -deploy * LID);
 		if (w.unpackLocks && deploy > 0) s.lockMotion = true;   // 06-029: held from unpack start until fully repacked
 	}
 	unit->kt1MotionLock = s.lockMotion;   // 06-029: the sim hold; the pose's rate 0 alone left the unit walking

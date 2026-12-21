@@ -17,7 +17,7 @@
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
-#include "Game/KT1/Core/Move/RaisedPlatform.h" // KT1 hook: 03-056 raised platforms
+#include "Game/KT1/Rules/Common/FactoryDeck.h" // KT1 hook: 03-056 raised platforms, Muster Gate R3
 #include "System/Platform/Threading.h"
 #include "System/SpringMath.h"
 
@@ -291,7 +291,7 @@ const CUnit* CMoveMath::SupComRaisedPlatformAt(const CUnit* self, const float3& 
 		c.dz = u->pos.z - pos.z;
 		c.mobile = (u == self || !u->immobile);
 		c.dead = u->isDead;
-		c.hasQuads = (u->unitDef != nullptr && !u->unitDef->raisedPlatforms.empty());
+		c.hasQuads = !c.mobile && !c.dead && !KT1::MusterGate::Deck(u, self).empty();
 	}
 
 	const int pick = KT1::Core::Move::Pick(cands.data(), int(cands.size()));
@@ -339,9 +339,9 @@ bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::Che
 			fz = smt->GetFootprintZ();
 		}
 
-		if (platformUnit != nullptr && smt != nullptr && !smt->IsSubmarine() && !(u->FloatOnWater() && !hover)
+		const KT1::FactoryDeck deck(platformUnit, u);
+		if (!deck.quads.empty() && smt != nullptr && !smt->IsSubmarine() && !(u->FloatOnWater() && !hover)
 		    && fx > 0.0f && fz > 0.0f
-		    && platformUnit->unitDef != nullptr && !platformUnit->unitDef->raisedPlatforms.empty()
 		    && platformUnit->immobile && !platformUnit->isDead) {
 			const float reach = 0.5f * std::max(fx, fz) * 2.02f + SQUARE_SIZE * 1.02f;
 
@@ -351,12 +351,10 @@ bool CMoveMath::IsNonBlocking(const CSolidObject* collidee, const MoveTypes::Che
 				const float3 fOff = fDir * (fz * 0.5f);
 				const float3 rOff = rDir * (fx * 0.5f);
 				const float3& cp = collider->pos;
-				const float* quads = platformUnit->unitDef->raisedPlatforms.data();
-				const int n = int(platformUnit->unitDef->raisedPlatforms.size());
 				const float3 corners[4] = {cp + fOff + rOff, cp + fOff - rOff, cp - fOff + rOff, cp - fOff - rOff};
 
 				for (const float3& c : corners) {
-					if (KT1::Core::Move::Lift(quads, n, platformUnit->pos.x, platformUnit->pos.z, c.x, c.z, platformUnit->buildFacing) > 0.0f)
+					if (deck.Lift(c.x, c.z) > 0.0f)
 						return true;
 				}
 			}

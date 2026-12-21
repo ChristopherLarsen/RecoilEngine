@@ -17,6 +17,7 @@ class CScriptMoveType : public AMoveType
 
 	public:
 		bool Update() override;
+		float GetContactLift() const override; // KT1 hook: driven factory exit
 		void ForceUpdates();
 
 		void SetPhysics(const float3& pos, const float3& vel, const float3& rot);

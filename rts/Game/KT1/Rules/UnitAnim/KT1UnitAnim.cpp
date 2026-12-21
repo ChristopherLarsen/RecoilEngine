@@ -87,6 +87,7 @@
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitAnim/Work.h"
+#include "Game/KT1/Rules/Common/FactoryDeck.h"
 #include "Game/KT1/Data/Config.h"
 #include "Game/KT1/Rules/UnitAnim/UnitAnimConfig.h"
 #include "Lua/LuaHandle.h"
@@ -1701,8 +1702,11 @@ private:
 			const float rel = Wrap(math::atan2(mx - ox, mz - oz) - hd);
 			const float hor = math::sqrt(math::pow(mx - ox, 2.0f) + math::pow(mz - oz, 2.0f));   // DESIGN: Lua's ^ 2 (pow)
 			const float top = oy + M.h * Core::UnitAnim::Work::ARM_TOP;
-			S->Turn(M.armYaw, 1, Core::UnitAnim::Work::ARM_SPEED, rel);
-			if (M.arm >= 0) S->Turn(M.arm, 0, Core::UnitAnim::Work::ARM_SPEED, -math::atan((my - top) / std::max(hor, 1.0f)));
+			const float pitch = M.arm >= 0 ? -math::atan((my - top) / std::max(hor, 1.0f)) : 0.0f;
+			const auto limits = IsHatchery(*u->unitDef) ? Core::UnitAnim::Work::HatcheryLimits() : Core::UnitAnim::Work::ArmLimits{};
+			const auto pose = Core::UnitAnim::Work::ArmPose(rel, pitch, 0, 0, limits);
+			S->Turn(M.armYaw, 1, Core::UnitAnim::Work::ARM_SPEED, pose.yaw);
+			if (M.arm >= 0) S->Turn(M.arm, 0, Core::UnitAnim::Work::ARM_SPEED, pose.pitch);
 		} else if (M.armYaw >= 0 && w.armWas && tgt == nullptr) {
 			S->Turn(M.armYaw, 1, Core::UnitAnim::Work::ARM_REST_SPEED, 0);
 			if (M.arm >= 0) S->Turn(M.arm, 0, Core::UnitAnim::Work::ARM_REST_SPEED, 0);

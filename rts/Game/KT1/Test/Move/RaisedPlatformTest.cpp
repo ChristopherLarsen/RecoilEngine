@@ -54,3 +54,57 @@ KT1_CASE("MOVE-RAISED-PLATFORM", "a flat deck lifts its centre by the deck heigh
 	KT1_CHECK_EQ(Pick(cands, 3), -1);
 	KT1_CHECK_EQ(Pick(nullptr, 0), -1);
 }
+
+KT1_CASE("MOVE-HATCHERY-DECK", "Hatchery follows the raised centre, bridged channels, side exits, clipped corners and both ramps at each facing") {
+	// DESIGN: the three T1-FAC-LAND-X platform strips and R3 build pivot, elmos.
+	const float q[] = {
+		-11,-20,0, 11,-20,0, -11,-16,3.08f, 11,-16,3.08f,
+		-11,-16,3.08f, 11,-16,3.08f, -11,14,3.08f, 11,14,3.08f,
+		-11,14,3.08f, 11,14,3.08f, -11,20,0, 11,20,0,
+	};
+	constexpr float top = 3.20f;
+	for (int facing = 0; facing < 4; ++facing) {
+		const auto deck = [&](float x, float z) {
+			for (int i = 0; i < facing; ++i) {
+				const float prev = x;
+				x = z;
+				z = -prev;
+			}
+			return Lift(q, 36, 128, 64, x + 128, z + 64, facing, top);
+		};
+		KT1_CHECK_EQ(deck(0, 0), top);
+		KT1_CHECK_EQ(deck(4, 4), top);
+		KT1_CHECK_EQ(deck(5, 5), 3.08f);
+		KT1_CHECK(std::fabs(deck(5.175f, 0) - 3.14f) < 0.00001f);
+		KT1_CHECK_EQ(deck(0, -18), 1.54f);
+		KT1_CHECK_EQ(deck(0, 17), 1.54f);
+		KT1_CHECK_EQ(deck(0, 20), 0.0f);
+		KT1_CHECK_EQ(deck(0, -20), 0.0f);
+		for (const float sign: {-1.0f, 1.0f}) {
+			KT1_CHECK_EQ(deck(sign * 8, 0), 3.08f);
+			KT1_CHECK_EQ(deck(sign * 15.5f, 2.8f), 1.54f);
+			KT1_CHECK_EQ(deck(sign * 15.5f, -18), 1.54f);
+			KT1_CHECK_EQ(deck(sign * 17, 17), 0.0f);
+			KT1_CHECK_EQ(deck(sign * 20, 0), 0.0f);
+			KT1_CHECK_EQ(deck(sign * 27.24f, 0), 0.0f);
+			float previous = top;
+			for (int i = 0; i <= 320; ++i) {
+				const float point = sign * i * 0.125f;
+				const float y = deck(point, 0);
+				KT1_CHECK(y <= previous && previous - y < 0.06f);
+				previous = y;
+			}
+		}
+	}
+	KT1_CHECK_EQ(Lift(q, 36, 0, 0, 0, 0), 3.08f);
+	KT1_CHECK_EQ(Lift(q, 36, 0, 0, 15, 0), 0.0f);
+	KT1_CHECK_EQ(Lift(nullptr, 0, 0, 0, 0, 0, 0, top), 0.0f);
+}
+
+KT1_CASE("MOVE-HATCHERY-SUPPORT", "a crest supports the centre and the trailing contact stays on the ramp after the nose is clear") {
+	KT1_CHECK_EQ(DeckSupport(3.2f, 3.08f, 3.08f, 3.08f, 3.08f, false), 3.2f);
+	KT1_CHECK_EQ(DeckSupport(0, 0, 0, 1.5f, 1.5f, false), 0.75f);
+	KT1_CHECK_EQ(DeckSupport(0, 0, 0, 1.5f, 1.5f, true), 1.5f);
+	KT1_CHECK_EQ(DeckSupport(10, 10, 10, 10, 12, false), 11.0f);
+	KT1_CHECK_EQ(DeckSupport(0, 0, 0, 0, 0, false), 0.0f);
+}

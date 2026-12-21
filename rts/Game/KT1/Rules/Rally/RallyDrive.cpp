@@ -17,6 +17,7 @@
 #include <string>
 
 #include "ExternalAI/SkirmishAIHandler.h"
+#include "Game/KT1/Rules/Common/FactoryDeck.h"
 #include "Game/KT1/Rules/Rally/RallyRule.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/QuadField.h"
@@ -25,6 +26,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/MoveType.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandQueue.h"
 #include "Sim/Units/Unit.h"
@@ -77,7 +79,14 @@ void Pose(CUnit& u, const RA::DrivePose& p) {
 	u.Move(at, false);
 	if (p.useHeading) u.SetHeading(static_cast<short>(p.heading), !u.upright, false, 0.0f);
 	else u.SetHeading(GetHeadingFromVector(p.dx, p.dz), !u.upright, false, 0.0f);
-	u.SetVelocityAndSpeed(at - old);
+	// The source id survives a save/load. Never select a neighbouring factory
+	// while the unit is driven, or lift a unit after its factory was destroyed.
+	if (auto* ground = dynamic_cast<CSupComGroundMoveType*>(u.prevMoveType)) {
+		const CUnit* fac = Doors::Living(u.exitFactoryId);
+		const bool onDeck = fac != nullptr && fac->unitDef->IsFactoryUnit() && FactoryDeck(fac, &u).platen > 0.0f;
+		ground->SnapToFactoryDeck(onDeck ? fac : nullptr);
+	}
+	u.SetVelocityAndSpeed(u.pos - old);
 	quadField.MovedUnit(&u);   // the unit lookup follows the pose now, as a load rebuilds it from positions (save/load exact)
 }
 

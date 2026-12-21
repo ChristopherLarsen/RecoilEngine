@@ -19,6 +19,8 @@
 #include "Game/KT1/Core/UnitAnim/Stage.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
 #include "Game/KT1/Core/UnitAnim/Work.h"
+#include "Game/KT1/Core/UnitScript/Burster.h"
+#include "Game/KT1/Core/UnitScript/CraneBattery.h"
 #include "Game/KT1/Core/UnitScript/Crawler.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Core/UnitScript/RocketVtol.h"
@@ -58,6 +60,8 @@ public:
 	void AimWeapon(int weapon, float heading, float pitch) override;
 	bool BlockShot(int weapon, const CUnit* target, bool) override;
 	void FireWeapon(int weapon) override;
+	void Shot(int weapon) override;
+	void PitchUpdated(int piece, float angle) override;
 	void AnimFinished(AnimType type, int piece, int axis) override;
 	void Killed() override;
 	int QueryTransport(const CUnit* unit) override;   // the first free attach_point_NN; -1 without them (piece 0, as before)
@@ -110,8 +114,10 @@ private:
 		KT1::Core::UnitScript::BayPair bay;   // doors or clamps for loading and unloading
 		KT1::Core::UnitScript::RocketVtol::Rig vtol;
 		std::vector<WeaponDef> weapons;
+		KT1::Core::UnitScript::CraneBattery::Rig crane;
 		// the animation
 		KT1::Core::UnitAnim::UnitState unit;       // the fixed part and the first state
+		KT1::Core::UnitScript::Burster::Rig burster;
 		bool submarine = false, lands = false, builder = false, landedOnly = false;
 		KT1::Core::Fx::SizeBucket size = KT1::Core::Fx::SizeBucket::M;
 		bool hasWork = false, hasFunc = false, hasMisc = false, hasRam = false, hasRadar = false, hasLink = false, needsOperating = false;
