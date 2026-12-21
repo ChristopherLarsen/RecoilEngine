@@ -85,6 +85,10 @@ constexpr uint8_t LANE_TELEPORT = 1u << 5;
 constexpr uint8_t LANE_BEAM = 1u << 6;
 constexpr uint8_t LANE_ALL = LANE_ACTIVE | LANE_BUILD | LANE_CAPTURE | LANE_RECLAIM | LANE_ENHANCE | LANE_TELEPORT | LANE_BEAM;
 
+// PARITY: a finished unit whose def has an active loop sounds it until one of its switches is off, as the original's
+// OnScriptBitSet and OnProductionPaused stop ActiveLoop and their opposites restart it
+constexpr bool ActiveLoopOn(bool hasLoop, bool finished, bool switchedOff) { return hasLoop && finished && !switchedOff; }
+
 // DS-000017: a unit paused (CMD_WAIT at its queue front) keeps its build but sounds no build loop, as the original's
 // OnPaused stops ConstructLoop and OnUnpaused restarts it; it also stops ReclaimLoop (and plays StopReclaim), so a paused
 // reclaim is off the reclaim lane too; capture keeps its own rule

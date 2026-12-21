@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Cues/AbilityCue.h"
 #include "Game/KT1/Core/Cues/CueState.h"
+#include "Game/KT1/Core/Toggles/ToggleCaps.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 using namespace KT1::Core::Cues;
@@ -31,6 +32,26 @@ KT1_CASE("CUE-AMBIENT-IDLE", "an idle unit's active lane raises the active_loop 
 	KT1_CHECK(!LaneStep(f.state, 5, LANE_ACTIVE, true));
 	KT1_CHECK_EQ(S(LaneLoopEvent(static_cast<Lane>(TopLane(LANE_ACTIVE)))), std::string("active_loop"));
 	KT1_CHECK(LaneStep(f.state, 5, LANE_ACTIVE, false));
+}
+
+KT1_CASE("CUE-AMBIENT-SWITCH", "the active loop stops when the unit's switch goes off and starts again when it goes on") {
+	namespace TC = KT1::Core::Toggles;
+	for (const TC::Cap cap : {TC::Cap::Shield, TC::Cap::Jamming, TC::Cap::Intel, TC::Cap::Production, TC::Cap::Stealth, TC::Cap::Cloak}) {
+		Fixture f;
+		const uint32_t caps = TC::Value(cap);
+		const uint32_t on = TC::Set(0, cap, !TC::Inverted(cap));
+		const uint32_t off = TC::Flip(on, cap);
+		const auto step = [&](uint32_t bits) { return LaneStep(f.state, 5, LANE_ACTIVE, ActiveLoopOn(true, true, TC::PausedLook(caps, bits))); };
+		KT1_CHECK(step(on));
+		KT1_CHECK(!step(on));
+		KT1_CHECK(step(off));
+		KT1_CHECK(!step(off));
+		KT1_CHECK(step(on));
+	}
+	KT1_CHECK(ActiveLoopOn(true, true, TC::PausedLook(0, 0)));   // no switch: it sounds from the finish on
+	KT1_CHECK(ActiveLoopOn(true, true, TC::PausedLook(TC::Value(TC::Cap::Weapon), 0)));   // a mode is not a pause
+	KT1_CHECK(!ActiveLoopOn(true, false, false));
+	KT1_CHECK(!ActiveLoopOn(false, true, false));
 }
 
 KT1_CASE("CUE-AMBIENT-LANES", "each lane has its loop event, the top lane wins over the idle hum") {
