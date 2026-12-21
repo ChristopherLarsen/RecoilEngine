@@ -112,7 +112,7 @@ public:
 		cover = std::make_unique<Cover>();
 		cover->kind = kind;
 		cover->text = text;
-		if (!HudProfile::Flag("hidetips")) cover->tip = Front::Launch::Tip(0);
+		if (HudProfile::LoadingTips()) cover->tip = Front::Launch::Tip(0);
 		cover->fn = std::move(fn);
 		cover->start = HudKit::Now();
 		// with a document up the backdrop is at full cover from its first frame; with none it fades in

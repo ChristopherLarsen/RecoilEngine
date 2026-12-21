@@ -45,9 +45,15 @@ struct Profile {
 		if (from < 2) IconSteps(out.data);
 		// Lua treats zero and "false" as true. Never skip the quit prompt or hide
 		// loading tips on the strength of a malformed stored preference.
-		for (const char* key: {"quickexit", "hidetips"}) {
+		for (const char* key: {"quickexit", "loadingtips"}) {
 			const auto* value = out.data.Find(key);
 			if (value && value->kind != Value::Kind::Bool) out.data.Set(key, Value());
+		}
+		// DS-000194: a second options row, "hidetips", said the opposite and was the only one read. A player who hid the
+		// tips with it keeps them hidden.
+		if (const auto* old = out.data.Find("hidetips")) {
+			if (old->kind == Value::Kind::Bool && old->b) out.data.Set("loadingtips", Value(false));
+			out.data.Set("hidetips", Value());
 		}
 		// 18-059: an older duplicate options row saved the lower-case spelling, including in v2 files.
 		// The toggle and renderer have always used alwaysIcons, so an explicit setting there wins.
@@ -56,6 +62,11 @@ struct Profile {
 			out.data.Set("alwaysicons", Value());
 		}
 		return out;
+	}
+	// PARITY options.lua loading_tips: shown until switched off
+	bool LoadingTips() const {
+		const auto* value = data.Find("loadingtips");
+		return !value || value->kind != Value::Kind::Bool || value->b;
 	}
 	std::string Write() const {
 		Value all = data;

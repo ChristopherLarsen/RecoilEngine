@@ -106,6 +106,12 @@ bool Flag(const char* key) {
 	return F::Profile::Read(text).data.At(key).Truthy();
 }
 
+bool LoadingTips() {
+	CFileHandler in(File(), SPRING_VFS_RAW);
+	std::string text;
+	return !in.FileExists() || !in.LoadStringData(text) || F::Profile::Read(text).LoadingTips();
+}
+
 Stored Load() {
 	Stored out;
 	loaded.reset();

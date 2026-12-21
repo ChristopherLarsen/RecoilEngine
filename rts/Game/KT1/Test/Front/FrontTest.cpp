@@ -39,10 +39,21 @@ KT1_CASE("FRONT-PROFILE-NAME", "26-045/046 profile folders reject device aliases
 }
 
 KT1_CASE("FRONT-PROFILE-FLAGS", "26-008/019 preserve explicit opt-outs only") {
-	const auto wrong = Profile::Read("return { _v = 2, quickexit = 'false', hidetips = 0 }");
-	KT1_CHECK(wrong.data.At("quickexit").IsNil() && wrong.data.At("hidetips").IsNil());
-	const auto valid = Profile::Read("return { _v = 2, quickexit = true, hidetips = false }");
-	KT1_CHECK(valid.data.At("quickexit").Truthy() && !valid.data.At("hidetips").Truthy());
+	const auto wrong = Profile::Read("return { _v = 2, quickexit = 'false', loadingtips = 0 }");
+	KT1_CHECK(wrong.data.At("quickexit").IsNil() && wrong.data.At("loadingtips").IsNil() && wrong.LoadingTips());
+	const auto valid = Profile::Read("return { _v = 2, quickexit = true, loadingtips = false }");
+	KT1_CHECK(valid.data.At("quickexit").Truthy() && !valid.LoadingTips());
+}
+
+KT1_CASE("FRONT-PROFILE-TIPS", "DS-000194 one loading-tips option, on until switched off; the old hide option carries over") {
+	KT1_CHECK(Profile::Read(std::nullopt).LoadingTips() && Profile::Read("return { _v = 2 }").LoadingTips());
+	KT1_CHECK(Profile::Read("return { _v = 2, loadingtips = true }").LoadingTips());
+	KT1_CHECK(!Profile::Read("return { _v = 2, loadingtips = false }").LoadingTips());
+	const auto hidden = Profile::Read("return { _v = 2, hidetips = true, loadingtips = true }");
+	KT1_CHECK(!hidden.LoadingTips() && hidden.data.At("hidetips").IsNil() && !Profile::Read(hidden.Write()).LoadingTips());
+	KT1_CHECK(Profile::Read("return { _v = 2, hidetips = false }").LoadingTips());
+	KT1_CHECK(!Profile::Read("return { _v = 2, hidetips = false, loadingtips = false }").LoadingTips());
+	KT1_CHECK(Profile::Read("return { _v = 2, hidetips = 0 }").LoadingTips());
 }
 
 KT1_CASE("FRONT-PROFILE", "the profile is read without running it, migrated, and written as the Lua writes it") {

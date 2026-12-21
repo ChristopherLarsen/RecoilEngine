@@ -17,6 +17,7 @@ struct Stored {
 };
 Stored Load();                 // the active player's file
 bool Flag(const char* key);    // a true/false setting as last saved
+bool LoadingTips();            // the loading screen's tips, as last saved: shown until switched off
 // player profiles: each has its own settings folder; the first one, "", is the settings file there always was
 std::string Active();
 std::vector<std::string> Names();             // without the first one
