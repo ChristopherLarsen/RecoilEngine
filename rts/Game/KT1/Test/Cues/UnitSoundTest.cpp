@@ -91,16 +91,14 @@ KT1_CASE("SND-UNIT-CAPTURED", "the capture target hears its own start, stop and 
 	KT1_CHECK(TargetCaptureCue(CaptureCue::None, 0.5f).empty());
 }
 
-KT1_CASE("SND-UNIT-DEATH-WATER", "an aircraft over the sea crashes into water, a hover unit dies on water") {
-	DeathFacts air{true, false, true, false};
+KT1_CASE("SND-UNIT-DEATH-WATER", "an aircraft over the sea crashes into water; no other unit has an extra cue") {
+	DeathFacts air{true, true, false};
 	KT1_CHECK_EQ(S(DeathWaterCue(air)), std::string("air_water_impact"));
-	DeathFacts hover{false, true, true, false};
-	KT1_CHECK_EQ(S(DeathWaterCue(hover)), std::string("death_water"));
-	DeathFacts land{true, true, false, false};
+	DeathFacts land{true, false, false};
 	KT1_CHECK(DeathWaterCue(land).empty());              // over land
-	DeathFacts tank{false, false, true, false};
-	KT1_CHECK(DeathWaterCue(tank).empty());              // neither
-	DeathFacts captured{false, true, true, true};
+	DeathFacts tank{false, true, false};
+	KT1_CHECK(DeathWaterCue(tank).empty());              // no aircraft, hover or not
+	DeathFacts captured{true, true, true};
 	KT1_CHECK(DeathWaterCue(captured).empty());          // a capture is no death
 }
 

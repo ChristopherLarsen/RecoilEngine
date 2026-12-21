@@ -113,7 +113,6 @@ enum class WaterCross : uint8_t { None, Enter, Exit };
 // what a unit's death sounds over beside its own death cue
 struct DeathFacts {
 	bool air = false;                // a flying unit
-	bool hover = false;              // a hover move class
 	bool overWater = false;          // the sea floor is below the water line where it died
 	bool captured = false;           // destroyed by a capture: no death sound
 };
@@ -208,7 +207,7 @@ OpenCue OpenStep(CueState& state, int32_t id, bool open);
 FootCue FootStep(CueState& state, int32_t id, float walked);
 // a projectile's water line: under starts -1 (not seen); the first look is silent
 WaterCross WaterStep(int8_t& under, bool nowUnder);
-// the extra cue a death raises over water (air_water_impact, death_water), else empty
+// the extra cue a death raises over water (air_water_impact), else empty
 std::string_view DeathWaterCue(const DeathFacts& facts);
 // the one-shot a work lane's change raises (reclaim_start/stop, capture_stop, build_stop), else empty
 std::string_view LaneChangeCue(uint8_t laneBit, bool on);

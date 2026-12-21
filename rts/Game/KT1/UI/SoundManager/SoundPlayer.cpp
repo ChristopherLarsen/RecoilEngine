@@ -198,7 +198,7 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 	const auto* kind = HudUnits::Find(def);
 	Audio::CueQuery query{event, {View(cls.cueFamily), View(cls.cueSize), View(cls.voiceKind)}, faction, View(variant), View(o.cueKey), {}};
 	if (kind != nullptr) query.unitName = kind->name;
-	const auto cue = Audio::SelectMappedCue(mapped.cues, mapped.overrides, query, Any);
+	const auto cue = o.mapped ? Audio::SelectMappedCue(mapped.cues, mapped.overrides, query, Any) : std::nullopt;
 	const bool isCue = cue && cue->item;
 	std::optional<Audio::ResolvedSoundItem> item;
 	if (isCue) {
