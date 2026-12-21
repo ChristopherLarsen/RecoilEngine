@@ -1,8 +1,9 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 Core: who has priority between two units (03-023, the original's Unit::IsHigherPriorityThan). No engine
-// include: tested engine-free (Test/Move). The rules fire in the task's order (the formation slot order and distance
-// at rule 8, Moving at rule 9); ComparePriority says which side a rule separates (0: none, so the caller keeps its
-// own tie test) and HigherPriority adds the entity id as the original's last rule.
+// include: tested engine-free (Test/Move). The rules fire in the original's order (audit-unit-push 2026-12-19: a
+// shared formation's lead at rule 8, Moving at rule 9, then the slot order and distance, or the role, at rule 9b);
+// ComparePriority says which side a rule separates (0: none, so the caller keeps its own tie test) and
+// HigherPriority adds the entity id as the original's last rule.
 
 #ifndef KT1_CORE_MOVE_PRIORITY_H
 #define KT1_CORE_MOVE_PRIORITY_H
@@ -89,14 +90,24 @@ inline int ComparePriority(const PriorityFacts& a, const PriorityFacts& b)
 	if (aGuardsB != bGuardsA)
 		return aGuardsB ? -1 : +1;
 
-	// 8: a shared live formation: its lead, then slot order, then the nearer lead; otherwise the role order
-	if (a.formation != 0 && a.formation == b.formation) {
+	// 8: a shared live formation's lead
+	const bool shared = (a.formation != 0 && a.formation == b.formation);
+	if (shared) {
 		// a lead is named by either side's lead field (its own, or the other's pointing at it); both claiming leads
 		// decides nothing here, so the slot order below separates them
 		const bool aLeads = (a.lead == a.id) || (b.lead == a.id);
 		const bool bLeads = (b.lead == b.id) || (a.lead == b.id);
 		if (aLeads != bLeads)
 			return aLeads ? +1 : -1;
+	}
+
+	// 9: the moving unit yields to the one that stands. PARITY (IsHigherPriorityThan): before the formation slot order
+	if (a.moving != b.moving)
+		return a.moving ? -1 : +1;
+
+	// 9b: a shared formation's slot order, then the nearer lead; otherwise the role order (KT1's stand-in for the
+	// original's formation priority order when the pair shares no formation)
+	if (shared) {
 		if (a.order != b.order)
 			return (a.order < b.order) ? +1 : -1;
 		if (a.distance != b.distance)
@@ -104,10 +115,6 @@ inline int ComparePriority(const PriorityFacts& a, const PriorityFacts& b)
 	} else if (a.role != b.role) {
 		return (static_cast<int>(a.role) < static_cast<int>(b.role)) ? +1 : -1;
 	}
-
-	// 9: the moving unit yields to the one that stands
-	if (a.moving != b.moving)
-		return a.moving ? -1 : +1;
 
 	// 10: the larger footprint
 	if (a.footprint != b.footprint)
