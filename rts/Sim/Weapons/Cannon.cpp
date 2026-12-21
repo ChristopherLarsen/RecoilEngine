@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <vector>
 #include "WeaponDef.h"
+#include "Game/KT1/Core/Ballistics/Ballistics.h"
 #include "Game/KT1/Core/Projectiles/Ballistic.h"
 #include "Game/TraceRay.h"
 #include "Map/Ground.h"
@@ -152,6 +153,14 @@ void CCannon::FireImpl(const bool scriptCall)
 	RECOIL_DETAILED_TRACY_ZONE;
 	float3 targetVec = currentTargetPos - weaponMuzzlePos;
 	float3 launchDir = (targetVec.SqLength() > 4.0f) ? GetWantedDir(targetVec) : targetVec; // prevent vertical aim when emit-sfx firing the weapon
+
+	// PARITY:BAL-BARREL: customParams.launch_axis = "barrel" leaves along the muzzle piece as it points now (the turret
+	// may still be slewing), "down" straight down; absent or "solution": the solved aim (stock).
+	if (const auto it = weaponDef->customParams.find("launch_axis"); it != weaponDef->customParams.end()) {
+		using namespace KT1::Core::Ballistics;
+		const Vec a = LaunchAxis(Vec{weaponDir.x, weaponDir.y, weaponDir.z}, Vec{launchDir.x, launchDir.y, launchDir.z}, LaunchModeOf(it->second));
+		launchDir = float3(a.x, a.y, a.z);
+	}
 
 	// KT1 port 06-110: customParams.fixed_spread_radius (elmos) scales the spray with target
 	// distance so shells land within that ground radius at any range.

@@ -2,10 +2,14 @@
 
 #include "SupComBombRelease.h"
 #include "WeaponDef.h"
+#include "Game/KT1/Core/Ballistics/Ballistics.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "System/SpringMath.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 bool SupComBombRelease::Enabled(const WeaponDef* def)
 {
@@ -28,4 +32,22 @@ bool SupComBombRelease::InRange(const CUnit* owner, const float3& dropPos, const
 	const float cross = (rel - fwd * along).Length2D();
 
 	return (along <= 0.0f && along >= -2.0f * step && cross <= std::max(stockWindow, fallTime));
+}
+
+float SupComBombRelease::Threshold(const WeaponDef* def)
+{
+	const auto it = def->customParams.find("bomb_drop_threshold");
+	return (it != def->customParams.end()) ? static_cast<float>(std::atof(it->second.c_str())) : 0.0f;
+}
+
+bool SupComBombRelease::OriginalRelease(const CUnit* owner, const float3& tgtPos, float gravity, float threshold)
+{
+	using namespace KT1::Core::Ballistics;
+	const auto vec = [](const float3& v) { return Vec{v.x, v.y, v.z}; };
+
+	// 0.866 map units ahead; 8 elmos to the map unit
+	constexpr float HEADING_MIN = 0.866f * 8.0f;
+	const float speed = owner->speed.Length() * GAME_SPEED;
+	const auto drop = BombDropPoint(vec(owner->speed), gravity, vec(tgtPos), vec(owner->pos));
+	return BombRelease(speed, owner->unitDef->speed, vec(owner->pos), vec(owner->frontdir), drop, vec(tgtPos), threshold, HEADING_MIN);
 }

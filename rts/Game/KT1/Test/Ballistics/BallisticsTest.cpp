@@ -1,0 +1,48 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Ballistics core cases against values worked from the original's formulas (docs/parity/ballistics.md in the game repo).
+
+#include <cmath>
+#include <optional>
+
+#include "Game/KT1/Core/Ballistics/Ballistics.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+namespace {
+using namespace KT1::Core::Ballistics;
+} // namespace
+
+KT1_CASE("BAL-BARREL", "the shell leaves along the barrel only when the weapon asks for it; without the setting it keeps the solution") {
+	const Vec barrel{0.6f, 0.8f, 0}, solution{0, 0.6f, 0.8f};
+	KT1_CHECK(LaunchModeOf("barrel") == LaunchMode::Barrel && LaunchModeOf("down") == LaunchMode::StraightDown);
+	KT1_CHECK(LaunchModeOf("solution") == LaunchMode::Solution && LaunchModeOf("") == LaunchMode::Solution);
+	const Vec b = LaunchAxis(barrel, solution, LaunchMode::Barrel);
+	KT1_CHECK(b.x == 0.6f && b.y == 0.8f && b.z == 0);
+	const Vec s = LaunchAxis(barrel, solution, LaunchMode::Solution);
+	KT1_CHECK(s.x == 0 && s.y == 0.6f && s.z == 0.8f);
+	KT1_CHECK(LaunchAxis(Vec{}, solution, LaunchMode::Barrel).z == 0.8f);   // no muzzle direction: keep the solution
+	const Vec d = LaunchAxis(barrel, solution, LaunchMode::StraightDown);
+	KT1_CHECK(d.x == 0 && d.y == -1 && d.z == 0);
+}
+
+KT1_CASE("BAL-BOMB", "release point from the fall; inside the threshold release; 1-2x only once the point is passed and the target is >= 0.866 ahead") {
+	// level flight at 2 per step, 20 up, gravity 0.1 per step^2: fall time 20 steps, release 40 short of the target
+	const auto p = BombDropPoint(Vec{2, 0, 0}, 0.1f, Vec{40, 0, 0}, Vec{0, 20, 0});
+	KT1_CHECK(p && std::fabs(p->x) < 1e-3f && std::fabs(p->z) < 1e-6f);
+	KT1_CHECK(!BombDropPoint(Vec{2, 0, 0}, 0, Vec{40, 0, 0}, Vec{0, 20, 0}));   // no gravity: no fall time
+	KT1_CHECK(!BombDropPoint(Vec{2, 0, 0}, 0.1f, Vec{40, 30, 0}, Vec{0, 20, 0}));   // target above, no climb: never reached
+	// vertical speed 1.5: root 2.5, 40 steps; a dive counts as a climb of the same size (the original's rule)
+	const auto up = BombDropPoint(Vec{2, 1.5f, 0}, 0.1f, Vec{80, 0, 0}, Vec{0, 20, 0});
+	const auto down = BombDropPoint(Vec{2, -1.5f, 0}, 0.1f, Vec{80, 0, 0}, Vec{0, 20, 0});
+	KT1_CHECK(up && down && std::fabs(up->x) < 1e-3f && std::fabs(down->x) < 1e-3f);
+
+	const Vec plane{0, 20, 0}, nose{1, 0, 0}, tgt{40, 0, 0};
+	const float H = 0.866f;
+	KT1_CHECK(BombRelease(1, 2, plane, nose, Vec{5, 0, 0}, tgt, 10, H));        // inside the threshold
+	KT1_CHECK(!BombRelease(1, 2, plane, nose, Vec{15, 0, 0}, tgt, 10, H));      // 1-2x, point still ahead
+	KT1_CHECK(BombRelease(1, 2, plane, nose, Vec{-15, 0, 0}, tgt, 10, H));      // 1-2x, passed, target ahead
+	KT1_CHECK(!BombRelease(1, 2, plane, nose, Vec{-15, 0, 0}, Vec{0.8f, 0, 30}, 10, H));   // target 0.8 ahead < 0.866
+	KT1_CHECK(BombRelease(1, 2, plane, nose, Vec{-15, 0, 0}, Vec{0.9f, 0, 30}, 10, H));
+	KT1_CHECK(!BombRelease(1, 2, plane, nose, Vec{-25, 0, 0}, tgt, 10, H));     // 2x or more
+	KT1_CHECK(!BombRelease(0.4f, 2, plane, nose, Vec{5, 0, 0}, tgt, 10, H));    // under a quarter of top speed
+	KT1_CHECK(!BombRelease(1, 2, plane, nose, std::nullopt, tgt, 10, H));       // no drop point
+}

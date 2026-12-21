@@ -1,0 +1,63 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Ballistics core: the launch direction of a shell and the release of a bomb, matched to the community-patched
+// original (docs/parity/ballistics.md in the game repo). Header only, no engine include. Units: distance in elmos, time
+// in sim steps; g is the downward acceleration per step squared (positive).
+
+#ifndef KT1_CORE_BALLISTICS_BALLISTICS_H
+#define KT1_CORE_BALLISTICS_BALLISTICS_H
+
+#include <cmath>
+#include <optional>
+#include <string_view>
+
+namespace KT1::Core::Ballistics {
+
+struct Vec { float x = 0, y = 0, z = 0; };
+
+// ---- launch direction (PARITY:BAL-BARREL) ---------------------------------------------------------------------------
+
+// The shell leaves along the barrel as it points now, not along the solved aim, unless the weapon asks for the solution.
+// Straight-down ordnance leaves along -y. A weapon without the setting keeps the solution (the engine's own rule).
+enum class LaunchMode { Solution, Barrel, StraightDown };
+inline LaunchMode LaunchModeOf(std::string_view setting) {   // customParams.launch_axis
+	return setting == "barrel" ? LaunchMode::Barrel : setting == "down" ? LaunchMode::StraightDown : LaunchMode::Solution;
+}
+inline Vec LaunchAxis(const Vec& barrel, const Vec& solution, LaunchMode mode) {
+	if (mode == LaunchMode::StraightDown) return Vec{0, -1, 0};
+	const bool pointed = barrel.x != 0 || barrel.y != 0 || barrel.z != 0;   // a muzzle with no direction keeps the solution
+	return mode == LaunchMode::Barrel && pointed ? barrel : solution;
+}
+
+// ---- bombs (PARITY:BAL-BOMB) ----------------------------------------------------------------------------------------
+
+// Where to release so that a bomb falling from pos with velocity vel under gravity g lands on target. The fall time
+// t solves the height drop; the release point is the target minus the fall (vel t - g t^2 / 2). Empty with no real,
+// non-negative fall time. As in the original, the vertical speed counts by its size only, so a diving carrier gets the
+// fall time of a climbing one.
+inline std::optional<Vec> BombDropPoint(const Vec& vel, float g, const Vec& target, const Vec& pos) {
+	if (!(g > 0)) return std::nullopt;
+	const float disc = vel.y * vel.y + 2 * g * (pos.y - target.y);
+	if (disc < 0) return std::nullopt;
+	const float up = std::fabs(vel.y), root = std::sqrt(disc);
+	const float t = root > up ? (up + root) / g : (up - root) / g;   // the earliest time that is not negative
+	if (!(t >= 0)) return std::nullopt;
+	return Vec{target.x - vel.x * t, target.y - vel.y * t + 0.5f * g * t * t, target.z - vel.z * t};
+}
+
+// The original's release test. The carrier must fly at a quarter of its top air speed or more. Then the horizontal distance
+// from the carrier to the release point decides: under the threshold, release. From one to two thresholds out, release only
+// if the release point is already behind (its offset along the nose <= 0) and the target lies ahead by at least headingMin
+// along the nose. The nose is a unit vector and the target offset is not normalised, so headingMin is a distance.
+inline bool BombRelease(float speed, float maxAirSpeed, const Vec& plane, const Vec& nose, const std::optional<Vec>& drop,
+		const Vec& target, float threshold, float headingMin) {
+	if (!drop || speed < 0.25f * maxAirSpeed) return false;
+	const float dx = drop->x - plane.x, dz = drop->z - plane.z;
+	const float d = std::sqrt(dx * dx + dz * dz);
+	if (d < threshold) return true;
+	if (d >= 2 * threshold || dx * nose.x + dz * nose.z > 0) return false;
+	return (target.x - plane.x) * nose.x + (target.z - plane.z) * nose.z >= headingMin;
+}
+
+} // namespace KT1::Core::Ballistics
+
+#endif
