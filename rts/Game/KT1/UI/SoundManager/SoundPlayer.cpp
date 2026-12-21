@@ -13,6 +13,11 @@
 namespace KT1::Sounds {
 namespace {
 
+// the unit death cue and its three moments (killed, explosion, destroyed): all take the unit's class variant and race set
+bool IsDeathEvent(const std::string& event) {
+	return event == "death" || event.rfind("death_", 0) == 0;
+}
+
 constexpr float HEARD = 0.02f;             // DESIGN: the quietest ambience gain played
 constexpr float QUIET_RETRY = 0.5f;        // DESIGN: seconds
 constexpr float STAGGER = 1.5f;            // DESIGN: seconds between the layers' starts at most
@@ -178,7 +183,7 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 	}
 	const auto& cls = def != 0 ? Sounds(def) : point;
 	const auto& faction = o.faction.empty() ? cls.faction : o.faction;
-	const auto variant = !o.variant.empty() ? o.variant : event == "death" && def != 0 ? cls.variant : std::string();
+	const auto variant = !o.variant.empty() ? o.variant : IsDeathEvent(event) && def != 0 ? cls.variant : std::string();
 
 	if (ev.ownerOnly && team >= 0 && team != HudMatch::MyTeam()) return Drop(event, "not_owner", ch);
 	if (ev.los && at && !o.seen && !Visible(*at, team)) return Drop(event, "los", ch);
@@ -205,7 +210,7 @@ std::optional<float> Player::Play(const std::string& event, const Subject& subje
 	if (!item) return Drop(event, "no_item", ch);
 	if (!isCue) Fallback("event table (no cue for " + event + ")", def, event);
 	else if (cls.coarse) Fallback("coarse family guess", def, event);
-	else if (cue->key.rfind(faction + ".", 0) != 0 && (event == "fire" || event == "death" || event == "move_start" || event == "move_loop" || event == "build_start"))
+	else if (cue->key.rfind(faction + ".", 0) != 0 && (event == "fire" || IsDeathEvent(event) || event == "move_start" || event == "move_loop" || event == "build_start"))
 		Fallback("race set " + faction + " pending, played " + cue->key.substr(0, cue->key.find('.')), def, event);
 	const auto pitched = Audio::ApplySoundPitch(*item, items.items, items.pitch, faction, query.unitName);
 

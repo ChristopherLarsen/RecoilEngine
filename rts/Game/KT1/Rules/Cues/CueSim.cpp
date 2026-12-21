@@ -143,6 +143,15 @@ bool UnderWater(const CUnit* u) {
 	return layer != nullptr && std::string_view(layer) == "water";
 }
 
+// "water" or "sub" for a unit on that movement layer (CSupComGroundMoveType::GetLayerName), else null
+const char* MoveLayerSuffix(const CUnit* u) {
+	const auto* gm = u == nullptr ? nullptr : dynamic_cast<const CSupComGroundMoveType*>(u->moveType);
+	const char* layer = gm == nullptr ? nullptr : gm->GetLayerName();
+	if (layer == nullptr) return nullptr;
+	const std::string_view v(layer);
+	return v == "water" ? "water" : v == "sub" ? "sub" : nullptr;
+}
+
 // the weapon is tracking a target (KT1Drop's WeaponTarget): a live unit, a ground point or an intercept
 bool Tracking(const CWeapon* w) {
 	const SWeaponTarget& t = w->GetCurrentTarget();
@@ -442,6 +451,10 @@ void CueSim::FlushMoves(const std::vector<int>* order) {   // KT1 hot
 		const CUnit* u = unitHandler.GetUnit(m.subject.unit);
 		if (u == nullptr || u->isDead) continue;   // killed by an earlier GameFrame handler: the gadget raised nothing
 		Trigger(m.moving ? "move_start" : "move_stop", m.subject, ClassOf(u->unitDef), {});
+		// the original's water and submerged move sounds, one-shots over the plain edge (the loop keeps the plain one)
+		if (const char* layer = MoveLayerSuffix(u)) {
+			Trigger(std::string(m.moving ? "move_start_" : "move_stop_") + layer, m.subject, ClassOf(u->unitDef), {});
+		}
 	}
 	moves.clear();
 	Barrels();
@@ -608,11 +621,14 @@ void CueSim::ChargeWind(int unitId, int weapon, float progress) {
 	if (w == nullptr || w->weaponDef == nullptr) return;
 	const WeaponDef* wd = w->weaponDef;
 	// the charge the shot rules read (UnitScriptDef): charge_time is the rack charge, muzzle_charge_delay the muzzle's
-	if (CustomNumber(wd, "charge_time") + CustomNumber(wd, "muzzle_charge_delay") <= 0.0f) return;
+	// muzzleCharge: the original's MuzzleChargeStart weapons also sound their own muzzle charge (weapon_charge_muzzle)
+	const bool muzzle = CustomOn(wd, "muzzleCharge");
+	if (!muzzle && CustomNumber(wd, "charge_time") + CustomNumber(wd, "muzzle_charge_delay") <= 0.0f) return;
 	if (Cue::ChargeStep(state, unitId, progress) != Cue::ChargeCue::Start) return;
 	Subject s = Of(u);
 	s.weapon = wd->id;
 	Send("weapon_charge", s);
+	if (muzzle) Send("weapon_charge_muzzle", s);
 }
 
 void CueSim::Impact(int weaponDef, const CUnit* owner, const float3& pos, bool hitUnit) {   // KT1 hot

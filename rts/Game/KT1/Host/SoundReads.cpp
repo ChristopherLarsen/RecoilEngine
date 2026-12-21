@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "SoundReads.h"
+#include <string_view>
 
 #include "HudMatchReads.h"
 #include "HudUnitReads.h"
@@ -14,6 +15,7 @@
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -55,7 +57,11 @@ std::optional<UnitAt> Unit(int id) {
 	const auto* def = !typed ? nullptr : own || unit->unitDef->decoyDef == nullptr ? unit->unitDef : unit->unitDef->decoyDef;
 	// Radar can supply a position inside visible terrain without revealing the unit.
 	const bool inSight = !unit->IsInVoid() && (own || (los & LOS_INLOS) != 0);
-	return UnitAt{def == nullptr ? 0 : def->id, unit->team, {at.x, at.y, at.z}, unit->buildProgress, inSight && !unit->isDead, inSight};
+	// on the water or sub layer (the death moments' _water set)
+	const auto* gm = dynamic_cast<const CSupComGroundMoveType*>(unit->moveType);
+	const char* layer = gm == nullptr ? nullptr : gm->GetLayerName();
+	const bool onWater = layer != nullptr && (std::string_view(layer) == "water" || std::string_view(layer) == "sub");
+	return UnitAt{def == nullptr ? 0 : def->id, unit->team, {at.x, at.y, at.z}, unit->buildProgress, inSight && !unit->isDead, inSight, onWater};
 }
 
 bool InLos(const At& at) { return losHandler->InLos(float3(at.x, at.y, at.z), gu->myAllyTeam); }
