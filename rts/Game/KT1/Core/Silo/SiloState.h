@@ -13,7 +13,7 @@
 
 namespace KT1::Core::Silo {
 
-constexpr uint32_t SAVE_VERSION = 4;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026)
+constexpr uint32_t SAVE_VERSION = 5;   // DESIGN: the save's format (2: the split fields, 07-078; 3: zigMu, 07-018; 4: projectile health, 07-026; 5: the impact's weapon, DS-000217)
 constexpr float EPS = 1e-6f;           // DESIGN: the Lua's slack on ranges and radii
 
 enum class Kind : int32_t { Tactical = 0, Strategic = 1, Interceptor = 2 };
@@ -54,10 +54,11 @@ struct Def {
 	// a tactical missile that splits when intercepted (07-078)
 	std::optional<float> splitDamage, splitRadius;
 	std::optional<float> zigMu;   // 07-018: the missile's weave in map units; none: no weave
+	int32_t weaponDef = -1;   // DS-000217: the weapon its impact is reported as; DESIGN: -1 none, no report
 	template<class A> void Walk(A& a) {
 		a(silo, kind, max, start, manual, mobile, friendly, rmin, rmax, damage, radius, work, mass, energy, rate, firePeriod, inner, outer,
 			buildTime, charge, icpt, redirectRange, redirectPeriod, redirectOffset, redirectTactical, redirectStrategic, abmRange, abmPeriod, abmSpeed,
-			abmDamage, prjHealth, splitDamage, splitRadius, zigMu, autoStart);
+			abmDamage, prjHealth, splitDamage, splitRadius, zigMu, autoStart, weaponDef);
 	}
 };
 // Both the button and scripted orders use the same capability. In
@@ -212,6 +213,12 @@ bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ
 // DS-000159 (PARITY:faf-re SIM_DoDamageArea): a blast is a sphere at the impact point, the edge inside. dist: the straight-line
 // distance from that point to the unit's collision volume (0 inside it); lo and hi in the same unit, lo -1 for the centre too
 inline bool InBlast(float dist, float lo, float hi) { return dist > lo + EPS && dist <= hi + EPS; }
+// DS-000217: which of a launcher's weapons its silo missile is, so the impact is told as that weapon's: a strategic missile's
+// is the first with nuclear damage, a tactical one's the first that aims at a ground point; -1 none (a gun beside it is not)
+struct WeaponKind { bool nuclear = false, groundPoint = false; };
+int32_t MissileWeapon(const std::vector<WeaponKind>& weapons, int32_t kind);
+// PARITY:faf NukeProjectile.lua ForceThread: a strategic missile fells every tree within this, map units
+constexpr float NUKE_FELL = 45;
 // a missile bursts on the ground, or on the water over it (the water's surface is at 0)
 inline float BurstHeight(float ground) { return ground > 0 ? ground : 0; }
 std::vector<Band> Bands(const Def& d, int32_t start, float fps);   // CMB-010 v6 R10, in delivery order

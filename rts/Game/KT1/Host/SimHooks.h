@@ -61,6 +61,9 @@ public:
 };
 
 namespace SimHookCalls {
+// raised by the engine's explosion (System/EventHandler.h), and by a rule whose impact is not an engine projectile: then the
+// listeners here hear it, and no engine client does (no second effect, sound or damage)
+bool Explosion(int weaponDefID, const WeaponDef* weaponDef, const CExplosionParams& params);
 void RamImpact(const RamImpactEvent& impact, bool fake);
 }
 

@@ -6,11 +6,16 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Game/GameHelper.h"
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/Rules/Defence/DefenceApi.h"
+#include "Game/KT1/Rules/PlantFall/PlantFallRule.h"
 #include "Game/KT1/Rules/Shields/ShieldsApi.h"
 #include "Game/KT1/Rules/Silo/SiloRule.h"
 #include "Map/Ground.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -20,6 +25,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/SpringMath.h"
 
 namespace KT1 {
@@ -51,6 +57,18 @@ std::vector<int32_t> InBlast(const float (&pos)[3], float lo, float hi, float mu
 	std::vector<int32_t> out;
 	for (const CUnit* u : units)
 		if (!Fakes::Is(u) && SI::InBlast(u->collisionVolume.GetPointSurfaceDistance(u, nullptr, at) / mu, lo, hi)) out.push_back(u->id);
+	std::sort(out.begin(), out.end());
+	return out;
+}
+// DS-000221: the wrecks and props the same sphere reaches; ascending ids
+std::vector<int32_t> FeaturesInBlast(const float (&pos)[3], float lo, float hi, float mu) {
+	const float3 at(pos[0], pos[1], pos[2]);
+	std::vector<CUnit*> units;
+	std::vector<CFeature*> features;
+	quadField.GetUnitsAndFeaturesColVol(at, hi * mu + 1, units, features);   // DESIGN: 1 elmo more; InBlast decides the edge
+	std::vector<int32_t> out;
+	for (const CFeature* t : features)
+		if (SI::InBlast(t->collisionVolume.GetPointSurfaceDistance(t, nullptr, at) / mu, lo, hi)) out.push_back(t->id);
 	std::sort(out.begin(), out.end());
 	return out;
 }
@@ -108,6 +126,43 @@ void Silo::Damage(int32_t owner, int32_t ally, bool friendly, int32_t id, float 
 	u->DoDamage(d, ZeroVector, Unit(owner), -1, -1);   // KT1 lint: allow direct-write,number-label as Spring.AddUnitDamage; no weapon
 }
 
+// DS-000217: a silo missile is no engine projectile, so its impact tells the explosion's listeners itself (stuns, felling),
+// before its damage as the engine does. Not the engine's explosion: that would damage the units twice and draw a second blast.
+void Silo::Report(const Missile& m, const Def& d, const float (&pos)[3], float radius) {
+	const WeaponDef* wd = d.weaponDef >= 0 ? weaponDefHandler->GetWeaponDefByID(d.weaponDef) : nullptr;
+	if (wd == nullptr) return;
+	const DamageArray none(0.0f);
+	CExplosionParams p = {
+		.pos = float3(pos[0], pos[1], pos[2]),
+		.dir = -UpVector,
+		.damages = none,
+		.weaponDef = wd,
+		.owner = Unit(m.owner),
+		.hitObject = ExplosionHitObject(),
+		.craterAreaOfEffect = 0.0f,
+		.damageAreaOfEffect = radius * MU,
+		.edgeEffectiveness = 1.0f,   // DESIGN: full damage to the edge
+		.explosionSpeed = 0.0f,
+		.gfxMod = 1.0f,              // DESIGN: unused
+		.maxGroundDeformation = 0.0f,
+		.impactOnly = false,
+		.ignoreOwner = false,
+		.damageGround = false,
+		.projectileID = static_cast<uint32_t>(-1),
+	};
+	SimHookCalls::Explosion(wd->id, wd, p);
+}
+
+// DS-000221 (PARITY:faf DamageArea.lua): every prop and wreck in the blast takes the full damage; no side, no bubble shelters it
+void Silo::DamageFeatures(int32_t owner, const Def& d, const float (&pos)[3], float lo, float hi, float damage) {
+	if (!(damage > 0)) return;
+	const DamageArray all(damage);
+	for (const int32_t id : FeaturesInBlast(pos, lo, hi, MU)) {
+		CFeature* t = featureHandler.GetFeature(id);   // an earlier one's fall may have removed it
+		if (t != nullptr) t->DoDamage(all, ZeroVector, Unit(owner), d.weaponDef, -1);   // KT1 lint: allow direct-write,number-label as the engine's explosion does; no projectile
+	}
+}
+
 // one band: a unit within the inner radius takes both zones (SPC-002 v3 R5); a strategic band bypasses the bubbles; allies only when the def is friendly (08-003, DS-000038)
 void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 	const Def& d = state.Of(w.def);
@@ -122,6 +177,7 @@ void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 		Damage(w.owner, w.ally, d.friendly, id, damage);   // DS-000038: the def's flag, not always
 	}
 	ShieldsApi::Nuclear(false);
+	DamageFeatures(w.owner, d, pos, b.lo, b.hi, base);
 }
 
 bool Silo::Pulse(SI::Wave& w, int32_t f) {
@@ -147,11 +203,15 @@ void Silo::Hit(const Missile& m) {
 		if (m.splitChild) {   // 07-078: split damage through the bubbles, like Deliver's area band; ordinary, no pierce
 			const float radius = d.splitRadius.value_or(0), damage = d.splitDamage.value_or(0);
 			const int32_t owner = Unit(m.owner) != nullptr ? m.owner : -1;   // DESIGN: -1 none
+			Report(m, d, pos, radius);
 			const int32_t blast = ShieldsApi::Blast(pos, radius * MU, damage, m.ally, owner);
 			for (const int32_t id : InBlast(pos, -1, radius, MU)) Damage(m.owner, m.ally, d.friendly, id, ShieldsApi::Shelter(blast, id, damage));   // DESIGN: -1 the centre too
+			DamageFeatures(m.owner, d, pos, -1, radius, damage);   // DESIGN: -1 the centre too
 			return;
 		}
+		Report(m, d, pos, d.radius);
 		for (const int32_t id : InBlast(pos, -1, d.radius, MU)) Damage(m.owner, m.ally, d.friendly, id, d.damage);   // DESIGN: -1 the centre too
+		DamageFeatures(m.owner, d, pos, -1, d.radius, d.damage);   // DESIGN: -1 the centre too
 		return;
 	}
 	const int32_t f = gs->GetLuaSimFrame();
@@ -161,6 +221,9 @@ void Silo::Hit(const Missile& m) {
 	w.owner = m.owner;
 	w.ally = m.ally;
 	w.due = SI::Bands(d, f, FPS);
+	const float pos[3] = {w.x, w.y, w.z};
+	Report(m, d, pos, 0);   // radius 0: a nuclear weapon has no damage radius of its own (PARITY:faf); its force ring fells the trees
+	if (PlantFall* trees = PlantFall::Find()) trees->Impact(w.x, w.z, SI::NUKE_FELL * MU, d.weaponDef, true, f);
 	if (!Pulse(w, f)) state.waves.push_back(std::move(w));
 }
 

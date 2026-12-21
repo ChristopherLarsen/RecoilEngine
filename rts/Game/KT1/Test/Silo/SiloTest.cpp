@@ -290,7 +290,7 @@ KT1_CASE("SILO-SPLIT-EDGE", "07-078: split at the target the children hit at onc
 	KT1_CHECK_EQ(t.all.at(9).hitFrame, 100);
 	KT1_CHECK(t.defs[1].splitDamage && *t.defs[1].splitDamage == 10.5f);
 	KT1_CHECK(t.defs[1].splitRadius && *t.defs[1].splitRadius == 0.11f);
-	KT1_CHECK_EQ(SAVE_VERSION, 4u);
+	KT1_CHECK_EQ(SAVE_VERSION, 5u);
 }
 
 KT1_CASE("SILO-WEAVE", "07-018: a split child's weave decays 10.5, steps, ends 0.52 mu; a parent shrinks to 0.27x in its last 0.26 above 1.08 mu") {
@@ -481,7 +481,7 @@ KT1_CASE("SILO-REDIRECT-SAVE", "07-003: a redirected missile saves and reads bac
 	WalkOut b(again);
 	b(t);
 	KT1_CHECK(again.Bytes() == w.Bytes());
-	KT1_CHECK_EQ(SAVE_VERSION, 4u);
+	KT1_CHECK_EQ(SAVE_VERSION, 5u);
 }
 
 KT1_CASE("SILO-ORDER-CAPABILITIES", "06-045/17-215: manual orders match their button, Stop drops queued timing and the missile in progress, keeps the stock") {
@@ -531,6 +531,19 @@ KT1_CASE("SILO-BLAST-SPHERE", "DS-000159: a missile's blast is a sphere at the b
 	KT1_CHECK(!InBlast(gap(39, 16, 1), -1, 40));
 	KT1_CHECK(InBlast(2, -1, 2) && !InBlast(2, 2, 4) && InBlast(4, 2, 4));   // the edge is inside, once over a spreading zone's bands
 	KT1_CHECK(BurstHeight(50) == 50 && BurstHeight(-200) == 0);   // over water it bursts at the surface
+}
+
+KT1_CASE("SILO-IMPACT-WEAPON", "DS-000217: a missile's impact is told as its own weapon's, so stuns keyed by that weapon and tree felling hear it") {
+	constexpr int32_t TACTICAL = static_cast<int32_t>(Kind::Tactical), STRATEGIC = static_cast<int32_t>(Kind::Strategic);
+	const WeaponKind gun{}, rocket{false, true}, nuke{true, false};
+	KT1_CHECK_EQ(MissileWeapon({rocket}, TACTICAL), 0);
+	KT1_CHECK_EQ(MissileWeapon({gun, gun, gun, rocket}, TACTICAL), 3);    // the deputy: not its gun
+	KT1_CHECK_EQ(MissileWeapon({rocket, gun, nuke}, STRATEGIC), 2);       // the strike sub: not its cruise missiles
+	KT1_CHECK_EQ(MissileWeapon({nuke}, STRATEGIC), 0);
+	KT1_CHECK_EQ(MissileWeapon({gun}, TACTICAL), -1);                     // none: nothing is told
+	KT1_CHECK_EQ(MissileWeapon({}, STRATEGIC), -1);
+	KT1_CHECK_EQ(MissileWeapon({rocket, nuke}, static_cast<int32_t>(Kind::Interceptor)), -1);
+	KT1_CHECK_EQ(Def{}.weaponDef, -1);
 }
 
 KT1_CASE("SILO-HOLDFIRE", "06-032: a launcher on hold fire keeps a ready launch; other steps and free fire go on") {

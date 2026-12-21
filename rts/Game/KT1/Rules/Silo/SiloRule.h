@@ -90,6 +90,8 @@ private:
 	void Deliver(const Core::Silo::Wave& w, const Core::Silo::Band& b);
 	bool Pulse(Core::Silo::Wave& w, int32_t f);
 	void Waves(int32_t f);
+	void Report(const Missile& m, const Def& d, const float (&pos)[3], float radius);   // DS-000217: the impact, to the explosion's listeners
+	void DamageFeatures(int32_t owner, const Def& d, const float (&pos)[3], float lo, float hi, float damage);   // DS-000221
 	void Damage(int32_t owner, int32_t ally, bool friendly, int32_t unit, float damage);
 
 	float MU = 1, FPS = 1;

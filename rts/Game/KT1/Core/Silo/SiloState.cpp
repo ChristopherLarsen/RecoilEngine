@@ -198,6 +198,14 @@ bool RedirectBack(Missile& m, const Def& rd, int32_t f, float turnX, float turnZ
 	return true;
 }
 
+int32_t MissileWeapon(const std::vector<WeaponKind>& weapons, int32_t kind) {
+	const bool strategic = kind == static_cast<int32_t>(Kind::Strategic);
+	if (!strategic && kind != static_cast<int32_t>(Kind::Tactical)) return -1;   // DESIGN: -1 none
+	for (size_t i = 0; i < weapons.size(); ++i)
+		if (strategic ? weapons[i].nuclear : weapons[i].groundPoint) return static_cast<int32_t>(i);
+	return -1;   // DESIGN: -1 none
+}
+
 std::vector<Band> Bands(const Def& d, int32_t start, float fps) {
 	std::vector<Band> out;
 	for (const bool inner : {true, false}) {
