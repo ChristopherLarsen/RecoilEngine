@@ -85,7 +85,6 @@ struct DamageConfig {
 	std::string default_damage_type = "kinetic";   // DESIGN: the type of a blast that states none
 	std::vector<ArmourClass> armour;               // REQ CMB-007 v2; DESIGN: empty, the data file gives the table
 	std::vector<SplashCode> splash_codes;          // REQ WINDOW-2026-11-12-C; DESIGN: empty, the data file names the units
-	float splash_query_pad = 1;                    // DESIGN: elmos added to the area hit's cylinder query
 
 	float wall_spill_fraction = 0.2f;              // PARITY:D23 (2026-12-18; was DESIGN 0.18): the share of a hit on a wall that each wall beside it also takes
 
@@ -127,7 +126,6 @@ struct DamageConfig {
 		s.Field("default_damage_type", default_damage_type);
 		s.List("armour", armour, [](auto& o, ArmourClass& item) { item.Describe(o); });
 		s.List("splash_codes", splash_codes, [](auto& o, SplashCode& item) { item.Describe(o); });
-		s.Field("splash_query_pad", splash_query_pad);
 		s.Field("wall_spill_fraction", wall_spill_fraction);
 		s.Field("death_delay_s", death_delay_s);
 		s.Field("land_death_to_wreck_s", land_death_to_wreck_s);

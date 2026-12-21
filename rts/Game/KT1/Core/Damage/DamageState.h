@@ -99,7 +99,6 @@ struct DamageDefs {
 struct DamageParams {
 	float deathThreshold = 0;
 	float wallSpill = 0;
-	float splashQueryPad = 0;
 	float elmosPerMu = 0;
 	int32_t stepsPerSecond = 1;        // pulse times: step + floor(seconds * stepsPerSecond + 0.5)
 	float twoStageFirst = -1;          // below 0: unset

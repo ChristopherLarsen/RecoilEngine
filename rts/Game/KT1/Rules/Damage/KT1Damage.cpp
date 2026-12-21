@@ -147,7 +147,6 @@ public:
 		DamageConfig& c = config;
 		c.elmos_per_mu = t.GetFloat("elmos_per_mu", c.elmos_per_mu);
 		c.death_threshold = t.GetFloat("death_threshold", c.death_threshold);
-		c.splash_query_pad = t.GetFloat("splash_query_pad", c.splash_query_pad);
 		c.wall_spill_fraction = t.GetFloat("wall_spill_fraction", c.wall_spill_fraction);
 		if (t.KeyExists("splash_codes")) {
 			const LuaTable codes = t.SubTable("splash_codes");

@@ -59,7 +59,6 @@ DamageParams MakeParams(const DamageConfig& c, int32_t stepsPerSecond) {
 	DamageParams p;
 	p.deathThreshold = c.death_threshold;
 	p.wallSpill = c.wall_spill_fraction;
-	p.splashQueryPad = c.splash_query_pad;
 	p.elmosPerMu = c.elmos_per_mu;
 	p.stepsPerSecond = std::max<int32_t>(1, stepsPerSecond);
 	p.twoStageFirst = c.two_stage_first_fraction;
