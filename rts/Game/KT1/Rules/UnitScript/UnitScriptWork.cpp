@@ -8,6 +8,7 @@
 
 #include "Game/KT1/Core/Touches/TouchesState.h"
 #include "Game/KT1/Core/UnitAnim/Death.h"
+#include "Game/KT1/Core/Wrecks/DeathTiming.h"
 #include "Game/KT1/Host/Fakes.h"
 #include "Game/KT1/Host/SimHooks.h"
 #include "Game/KT1/Rules/CargoDeath/CargoDeathRule.h"
@@ -415,42 +416,57 @@ void CKT1UnitScript::Killed() {
 	const bool overWater = CGround::GetHeightReal(unit->pos.x, unit->pos.z) < 0.0f;
 	// (02-077 #2) PARITY: Unit.lua StartSinking, a mobile unit over water with no death animation still sinks, 4 s * clamp(scale, 2, 7)
 	const bool sinks = !d.animated && overWater && !unit->unitDef->IsImmobileUnit();
-	if (!d.animated && d.kind != Base::Combat && !sinks) { unit->KilledScriptFinished(0); return; }
+	namespace WT = KT1::Core::Wrecks::Timing;
+	// death-motion: a scriptless structure with a death animation length stays until its wreck (built-in collapse or sink)
+	const bool holdsStructure = WT::HoldsStructure(d.animated, unit->unitDef->IsImmobileUnit(), d.deathAnimS);
+	if (!d.animated && d.kind != Base::Combat && !sinks && !holdsStructure) { unit->KilledScriptFinished(0); return; }
 	const int32_t cls = UA::Death::ClassNow(d.deathClass, overWater, FloatsOnWater(unit->unitDef));
 	const float delay = d.animated ? UA::Death::Duration(cls, overWater, DeathDelay(), state->unit.h) : DeathDelay();
 	float wait = sinks ? std::max(delay, UA::Death::SinkSeconds(state->unit.h)) : delay;
 	const bool sinksOverWater = overWater && (sinks || (d.animated && cls == UA::DC_SINK));
+	// death-wreck-timing: the hull is held until its wreck is due (the wreck book uses the same times): on land after the death
+	// animation, over water when the sinking hull reaches the sea floor (no longer the ship_death_to_wreck_s placeholder)
+	const float seaS = WT::SeaSeconds(WT::SinkSeconds(WT::SinkScale(unit->unitDef->xsize, unit->unitDef->zsize)), d.deathAnimS, d.ship);
+	const float hold = sinksOverWater ? UA::Death::HoldSeconds(wait, true, seaS) : WT::LandSeconds(wait, d.deathAnimS);
 	probe.deathT0 = f;
 	probe.deathDelay = delay;
 	if (d.animated) {
 		constexpr float LEAST_S = 0.05f;   // DESIGN: death.lua, R1 (all channels stop)
-		const float played = std::max(delay, LEAST_S);
+		// death-motion: the built-in motion is stretched over the hold, not played in the delay and then frozen
+		const float played = std::max(WT::MotionSeconds(delay, hold), LEAST_S);
 		probe.deathDelay = played;
 		DeathPlay(played);
-		if (d.kind != Base::Combat) wait = played;   // R4: the sequence fills the delay
+		wait = std::max(hold, d.kind != Base::Combat ? played : hold);   // R4: the sequence fills the delay
 	} else if (sinks) {
 		// Created registers only animated and combat scripts. A plain builder
 		// otherwise never wakes up to finish the pending underwater death.
 		if (d.kind != Base::Combat) unitScriptEngine->AddNativeInstance(this);
+		wait = hold;
 		if (FloatsOnWater(unit->unitDef)) {
 			probe.deathDelay = wait;
 			DeathPlay(wait);
 		}
+	} else if (holdsStructure) {
+		if (d.kind != Base::Combat) unitScriptEngine->AddNativeInstance(this);
+		wait = WT::MotionSeconds(delay, d.deathAnimS);
+		probe.deathDelay = wait;
+		DeathPlay(wait, overWater ? UA::DC_SINK : UA::DC_COLLAPSE, false);   // stays whole: no pieces thrown or hidden
+	} else {
+		wait = hold;
 	}
-	wait = UA::Death::HoldSeconds(wait, sinksOverWater, KT1::Damage::ShipDeathToWreckSeconds());   // (recheck 02-082 #1)
 	s.deathFrame = f + US::SleepFrames(wait * MS, GAME_SPEED);
 }
 
-void CKT1UnitScript::DeathPlay(float delay) {
+void CKT1UnitScript::DeathPlay(float delay, int32_t clsOverride, bool throwPieces) {
 	const Definition& d = *definition;
 	UA::DeathIn in;
 	const float ground = CGround::GetHeightReal(unit->pos.x, unit->pos.z);
-	in.cls = UA::Death::ClassNow(d.deathClass, ground < 0.0f, FloatsOnWater(unit->unitDef));   // (recheck 02-082 #2)
+	in.cls = clsOverride >= 0 ? clsOverride : UA::Death::ClassNow(d.deathClass, ground < 0.0f, FloatsOnWater(unit->unitDef));   // (recheck 02-082 #2)
 	if (in.cls == UA::DC_SINK && ground < 0.0f) in.depth = std::max(0.0f, unit->pos.y - ground);   // (recheck 02-082 #1) to the sea floor
 	in.variant = d.deathVariants > 0 ? std::min(static_cast<int>(gsRNG.NextFloat() * d.deathVariants), d.deathVariants - 1) : 0;   // math.random's draw
 	in.delay = delay;
 	in.base = d.base;
-	if (in.cls == UA::DC_SINK && in.base < 0 && rootPiece != nullptr) {
+	if ((in.cls == UA::DC_SINK || clsOverride >= 0) && in.base < 0 && rootPiece != nullptr) {   // death-motion: a scriptless structure moves its root
 		const auto root = std::find(pieces.begin(), pieces.end(), rootPiece);
 		if (root != pieces.end()) in.base = static_cast<int>(root - pieces.begin());
 	}
@@ -460,7 +476,7 @@ void CKT1UnitScript::DeathPlay(float delay) {
 	in.attachedFlag = PF_AttachedPose;
 	for (int p = 0; p < static_cast<int>(pieces.size()); ++p) in.pieces.push_back(p);
 	// (02-077/078) a ground unit's pieces are thrown when it falls apart; a sinking one keeps them
-	if (in.cls != UA::DC_SINK && CGround::GetHeightReal(unit->pos.x, unit->pos.z) >= 0.0f) in.thrown = in.pieces;
+	if (throwPieces && in.cls != UA::DC_SINK && CGround::GetHeightReal(unit->pos.x, unit->pos.z) >= 0.0f) in.thrown = in.pieces;
 	// the pose the death ends in, for the wreck
 	const float sign = in.variant % 2 == 0 ? 1.0f : -1.0f;   // even variants turn +, odd -; DESIGN: even and odd
 	const bool aboutZ = in.variant >= UA::Death::Z_VARIANT;

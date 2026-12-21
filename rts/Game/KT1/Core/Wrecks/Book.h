@@ -94,7 +94,7 @@ private:
 	Outcome Decide(const Death& death, World& world, Result& result);
 	void Place(Wreck& wreck, float x, float y, float z, World& world, bool airborne = false) const;
 	int DeathSteps(const DefFacts& def) const;
-	int ShipSteps() const;       // 0: no ship delay
+	int ShipSteps(const DefFacts& def) const;       // 0: no ship delay
 	int CargoSteps() const;
 	void Add(const Wreck& wreck);
 	void Record(int unit, Made kind, int feature = NONE);
