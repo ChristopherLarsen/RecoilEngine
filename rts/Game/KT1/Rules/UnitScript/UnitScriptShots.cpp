@@ -59,6 +59,8 @@ int CKT1UnitScript::QueryWeapon(int weapon) {
 	if (w == nullptr) return definition->base;
 	if (weapon == 0 && definition->vtol.Twin())
 		return US::RocketVtol::Tip(w->muzzle, definition->vtol.otherMuzzle, state->shots[weapon].shots);
+	if (definition->crane.Active() && US::CraneBattery::Tube(state->shots[weapon].shots) == 1)
+		return definition->crane.secondMuzzle;
 	return w->rack ? US::EmissionPiece(w->muzzle, w->muzzles, state->shots[weapon].shots) : w->muzzle;
 }
 
@@ -92,6 +94,9 @@ void CKT1UnitScript::AimWeapon(int weapon, float heading, float pitch) {
 	heading = Wrap(heading);
 	float yaw = 0, pit = 0;
 	const bool reach = Reach(*w, heading, pitch, yaw, pit);
+	// Test the target against the existing arc first. Only the launcher and its
+	// alignment check use the lofted pitch, including subsequent AimPoll calls.
+	if (definition->crane.Active()) pitch = pit = US::CraneBattery::LaunchPitch(pit);
 	const auto drop = [&] { std::erase_if(s.aims, [&](const AimWait& a) { return definition->weapons[a.weapon].mount == w->mount; }); };
 	if (definition->animated) {
 		Wake();
@@ -218,19 +223,30 @@ void CKT1UnitScript::MuzzleEffect(const WeaponDef& w, int piece) {
 	SpawnEffect(w.effect, unit->GetObjectSpacePos(pos), unit->GetObjectSpaceVec(dir));
 }
 
+// FireWeapon is once per salvo. Shot is once per missile, just before CWeapon queries
+// its launch origin. A lost target, an aim probe or a reload cannot advance the tube.
+void CKT1UnitScript::Shot(int weapon) {
+	if (weapon != 0 || !definition->crane.Active()) return;
+	const int fired = ++state->shots[weapon].shots;
+	MuzzleEffect(definition->weapons[weapon], QueryWeapon(weapon));
+	ProbeKicks(weapon, {US::CraneBattery::Tube(fired)});
+}
+
 void CKT1UnitScript::FireWeapon(int weapon) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return;
+	const bool crane = definition->crane.Active();
 	// UpdateSalvo queries the piece again after FireWeapon. Both calls must
 	// see this shot's tip. Keep the established rack ordering on other models.
 	const bool cheeks = weapon == 0 && definition->vtol.Twin();
-	if (!cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
+	if (!crane && !cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
 	if (!definition->animated) return;
 	US::ShotState& s = state->shots[weapon];
-	++s.shots;
-	if (cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
 	s.cstart = US::UNSET;
 	state->unit.W[weapon].charging = false;
+	if (crane) return; // Shot() counts and animates each projectile
+	++s.shots;
+	if (cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
 	std::vector<int> list;
 	US::Kicked(w->order, w->barrelCount, s.shots, list);
 	ProbeKicks(weapon, list);

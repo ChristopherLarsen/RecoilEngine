@@ -299,6 +299,11 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 // pm/aim.lua Init: the aim kind of each weapon row decides which pieces move
 void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Definition& out) {
 	const US::Desc& D = in.desc;
+	// Older Crane models do not have a second launch tube. Keep their descriptor unchanged.
+	if (def.name == "t3_land_msl_a" && out.weapons.size() == 1 && in.P("muzzle1b") >= 0) {
+		out.crane = US::CraneBattery::Bind([&](const char* name) { return in.P(name); });
+		if (!out.crane.Active()) throw content_error("incomplete Crane Battery lift or paired launcher pieces");
+	}
 	std::vector<US::TurretRow> rows;
 	std::map<int, int> first;   // the first weapon of each mount
 	for (size_t i = 0; i < out.weapons.size(); ++i) {
@@ -317,7 +322,8 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		const std::string n = std::to_string(i + 1), p = std::to_string(first[t.mount]);
 		w.mount = first[t.mount];
 		std::string aim = t.aim;
-		if (aim == "hull_fixed" && in.P("traversing_pods" + p) >= 0) aim = "traverse_elevate";
+		if (out.crane.Active()) aim = "elevate_only";   // common pitch axle, hull steering
+		else if (aim == "hull_fixed" && in.P("traversing_pods" + p) >= 0) aim = "traverse_elevate";
 		w.turret = aim != "hull_fixed" ? in.P("turret" + p) : -1;
 		w.barrel = in.P("barrel" + p);
 		w.barrelb = in.P("barrel" + p + "b");
