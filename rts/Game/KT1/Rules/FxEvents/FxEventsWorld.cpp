@@ -219,7 +219,11 @@ public:
 		if (weaponDefID < 0) return false;
 		const CUnit* hit = params.hitObject.GetTyped<CUnit>();
 		const bool onGround = hit != nullptr && hit->IsOnGround() && !hit->IsInWater();
-		const Core::Fx::ExplosionIn in = {weaponDefID, (params.owner != nullptr) ? params.owner->id : -1, ToVec(params.pos), onGround};
+		// a flying shot's pos here is the hit itself; a hitscan one's is the struck object's centre
+		const bool struck = hit != nullptr || params.hitObject.GetTyped<CFeature>() != nullptr;
+		const bool flying = params.weaponDef != nullptr && !params.weaponDef->IsHitScanWeapon();
+		const Core::Fx::ExplosionIn in = {weaponDefID, (params.owner != nullptr) ? params.owner->id : -1, ToVec(params.pos), onGround,
+			(struck && flying) ? static_cast<int32_t>(params.projectileID) : -1};
 		s.Run([&](const FxEnv& env) {
 			Core::Fx::OnExplosion(env, in);
 			s.PushWrecks(env, weaponDefID, params.pos);
