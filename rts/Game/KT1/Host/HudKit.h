@@ -125,6 +125,7 @@ protected:
 	float ProfileNumber(const char* key, float def) const;
 	bool ProfileIs(const char* key, bool value) const;    // hud.profile[key] == value
 	std::string ProfileString(const char* key) const;
+	std::string ProfileChoice(const char* key) const;     // a bool, number or text value as text ("true", "2", "On")
 	float Scale() const;                                  // hud.Scale: the interface scale the player chose
 	void SetProfile(const char* key, const Value& value);
 	Value ProfileField(const char* key, const char* field) const;      // hud.profile[key][field]

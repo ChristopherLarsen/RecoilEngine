@@ -358,6 +358,14 @@ std::string Panel::ProfileString(const char* key) const {
 	return s == nullptr ? std::string() : *s;
 }
 
+std::string Panel::ProfileChoice(const char* key) const {
+	const auto value = Profile(key);
+	if (const auto* b = std::get_if<bool>(&value)) return *b ? "true" : "false";
+	if (const auto* f = std::get_if<float>(&value)) return std::to_string(static_cast<int>(*f));
+	const auto* s = std::get_if<std::string>(&value);
+	return s == nullptr ? std::string() : *s;
+}
+
 void Panel::SetProfile(const char* key, const Value& value) {
 	if (L == nullptr) return;
 	lua_getfield(L, 1, "profile");

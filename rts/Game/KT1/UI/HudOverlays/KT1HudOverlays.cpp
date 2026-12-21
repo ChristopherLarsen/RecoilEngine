@@ -14,6 +14,7 @@
 // Reads:      features in view, team colours, the map marks' call-in
 // Lua:        WG.hudOverlays { SetReclaim, Reclaim, Labels, ReclaimShown, SetRelation, Relation, AddPing, Arrows, Pings }
 
+#include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/KT1/Core/HudPanels/Pings.h"
 #include "Game/KT1/Core/HudEconomy/Panel.h"
 #include "Game/KT1/Core/HudPanels/Reclaim.h"
@@ -220,7 +221,9 @@ private:
 				const auto unit = M::Unit(L, u);
 				const auto at = S::OnScreen({unit.x, unit.y, unit.z});
 				if (!unit.valid || at.z >= 1.0f) continue;
-				if (commander) HudDraw::Text(army.name, at.x, at.y + UL::OVER * scale, UL::PLAYER * scale,
+				const auto shown = commander ? Core::Front::PlayerName(ProfileChoice("playernames"), army.name,
+					!M::Spectating() && !M::Allied(army.team, M::MyTeam()), army.team + 1) : std::nullopt;
+				if (shown) HudDraw::Text(*shown, at.x, at.y + UL::OVER * scale, UL::PLAYER * scale,
 					{static_cast<float>(army.rgb[0]) / FULL, static_cast<float>(army.rgb[1]) / FULL, static_cast<float>(army.rgb[2]) / FULL, 1.0f}, HudDraw::Align::Middle);   // DESIGN: red, green, blue
 				if (!name.empty()) HudDraw::Text(name, at.x, at.y - UL::UNDER * scale, size, colour, HudDraw::Align::Middle);
 			}

@@ -4,6 +4,7 @@
 
 #include "Glue.h"
 
+#include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/KT1/Data/Number.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -45,7 +46,7 @@ int SoundRow(lua_State* L, const char* id, const std::string& label) {
 	return row;
 }
 void SoundRows(lua_State* L, int schema) {         // the volumes, the battle sound density, the debug overlay
-	constexpr int FULL = 100, STEP = 10;           // REQ UI-648: 0 to 100; DESIGN: the steps
+	constexpr int FULL = Core::Front::VOLUME_FULL, STEP = Core::Front::VOLUME_STEP;   // REQ UI-648: 0 to 100; PARITY: steps of 1
 	const auto* sounds = HudData::Table("gamedata/sound_events");
 	if (sounds == nullptr) return;
 	for (const char* id: {"master", "effects", "music", "voice"}) {

@@ -3868,7 +3868,7 @@ public:
 		};
 		auto smfFunc = []() {
 			LOG("Reloading SMF textures");
-			readMap->ReloadTextures();
+			if (readMap != nullptr) readMap->ReloadTextures();   // KT1: the options screen sends this outside a match too
 		};
 		auto cegFunc = []() {
 			LOG("Reloading CEG textures");

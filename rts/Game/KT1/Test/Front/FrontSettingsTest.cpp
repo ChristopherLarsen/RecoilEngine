@@ -4,6 +4,7 @@
 #include "Game/KT1/Core/Front/Boxes.h"
 #include "Game/KT1/Core/Front/Demo.h"
 #include "Game/KT1/Core/Front/Displays.h"
+#include "Game/KT1/Core/Front/OptionChoices.h"
 #include "Game/KT1/Core/Front/Presets.h"
 #include "Game/KT1/Core/Front/Saves.h"
 #include "Game/KT1/Core/Front/SaveRequest.h"
@@ -100,14 +101,14 @@ KT1_CASE("FRONT-VIDEO", "shadow changes resize live maps, terrain presets honour
 	KT1_CHECK(cfg["Shadows"] == "1" && commands.back() == "shadows 1");
 	p.SetShadows(1);
 	KT1_CHECK(cfg["Shadows"] == "26" && commands.back() == "shadows 26");      // models only
-	p.SetShadowSize(2);
+	p.SetShadowSize(2048);
 	KT1_CHECK(cfg["ShadowMapSize"] == "2048" && commands.back() == "shadows 26 2048");
 	p.SetShadows(0);
 	KT1_CHECK(cfg["Shadows"] == "0" && commands.back() == "shadows 0");
-	p.SetShadowSize(0);
+	p.SetShadowSize(512);
 	KT1_CHECK(cfg["ShadowMapSize"] == "512" && commands.back() == "shadows 0");     // off: the size is kept for later
 	KT1_CHECK(Presets::ShadowQualityOf(1) == 3 && Presets::ShadowQualityOf(8) == 2 && Presets::ShadowQualityOf(-1) == 0);
-	KT1_CHECK(Presets::ShadowSizeStep(4096) == 2 && Presets::ShadowSizeStep(1500) == 1 && Presets::ShadowSizeStep(32) == 0);
+	KT1_CHECK(Presets::ShadowSizeOf(4096) == 2048 && Presets::ShadowSizeOf(1500) == 1280 && Presets::ShadowSizeOf(32) == 512);
 	KT1_CHECK(p.Apply("Low", {}) && cfg["GroundDetail"] == "30");
 	KT1_CHECK(p.Apply("Medium", {}) && cfg["Water"] == "1" && commands.back() == "grounddetail 60" && p.Current({}) == "medium");
 	KT1_CHECK(p.Apply("Ultra", {}) && cfg["GroundDetail"] == "150" && commands.back() == "grounddetail 150");
@@ -352,4 +353,41 @@ KT1_CASE("FRONT-FIDELITY", "fidelity has three levels, medium by default, each m
 	KT1_CHECK(FIDELITY[0].water < FIDELITY[1].water && FIDELITY[1].water < FIDELITY[2].water);
 	KT1_CHECK(FIDELITY[0].groundDetail < FIDELITY[1].groundDetail && FIDELITY[1].groundDetail < FIDELITY[2].groundDetail);
 	KT1_CHECK(FidelityOf(4, 30) == -1);
+}
+
+
+KT1_CASE("OPTIONS-CHOICE-STATES", "the multi-state option rows read as the original's states, older on/off values included") {
+	KT1_CHECK(UnpauseChoice("On") == Unpause::On && UnpauseChoice("true") == Unpause::On);
+	KT1_CHECK(UnpauseChoice("ExtractorsAndRadars") == Unpause::ExtractorsAndRadars);
+	KT1_CHECK(UnpauseChoice("Off") == Unpause::Off && UnpauseChoice("false") == Unpause::Off && UnpauseChoice("") == Unpause::Off);
+	KT1_CHECK(UnpauseAllowed(Unpause::On, false) && UnpauseAllowed(Unpause::ExtractorsAndRadars, true));
+	KT1_CHECK(!UnpauseAllowed(Unpause::ExtractorsAndRadars, false) && !UnpauseAllowed(Unpause::Off, true));
+	KT1_CHECK(CopyChoice("OnlyEngineers") == CopyQueue::Engineers && CopyChoice("true") == CopyQueue::Engineers);
+	KT1_CHECK(CopyChoice("OnlyEngineersAddToSelection") == CopyQueue::EngineersAddToSelection);
+	KT1_CHECK(CopyChoice("Off") == CopyQueue::Off && CopyChoice("false") == CopyQueue::Off);
+	KT1_CHECK(StrategicLevel("0") == 0 && StrategicLevel("false") == 0 && StrategicLevel("1") == 1 && StrategicLevel("true") == 1 && StrategicLevel("2") == 2);
+}
+
+KT1_CASE("OPTIONS-PLAYER-NAMES", "allies only shows an enemy as Player n; on shows every name") {
+	KT1_CHECK(PlayerName("on", "Ann", true, 3) == std::optional<std::string>("Ann"));
+	KT1_CHECK(PlayerName("true", "Ann", true, 3) == std::optional<std::string>("Ann"));
+	KT1_CHECK(PlayerName("allies-only", "Ann", false, 3) == std::optional<std::string>("Ann"));
+	KT1_CHECK(PlayerName("allies-only", "Bob", true, 3) == std::optional<std::string>("Player 3"));
+	KT1_CHECK(!PlayerName("false", "Ann", false, 1).has_value());
+}
+
+KT1_CASE("OPTIONS-STEPS", "the volume sliders step by 1 and shadow resolution runs 512 to 2048 by 256") {
+	KT1_CHECK(VOLUME_FULL == 100 && VOLUME_STEP == 1);
+	const auto res = ShadowResolutions();
+	KT1_CHECK(res.size() == 7 && res.front() == 512 && res.back() == 2048 && res[2] == SHADOW_RES_DEFAULT);
+}
+
+KT1_CASE("OPTIONS-HUD-VIDEO", "the in-game options dialog gets the Video tab once, and every video row but the display's") {
+	using Tabs = std::vector<std::string>;
+	KT1_CHECK(TabsWithVideo({"Gameplay", "Interface", "Accessibility", "Camera", "Sound"}) == Tabs({"Gameplay", "Interface", "Accessibility", "Camera", "Video", "Sound"}));
+	KT1_CHECK(TabsWithVideo({"Gameplay", "Accessibility", "Sound"}) == Tabs({"Gameplay", "Accessibility", "Video", "Sound"}));
+	KT1_CHECK(TabsWithVideo({"Gameplay"}) == Tabs({"Gameplay", "Video"}));
+	KT1_CHECK(TabsWithVideo({"Video", "Sound"}) == Tabs({"Video", "Sound"}));
+	for (const char* id: {"v_display", "v_monitor", "v_res", "v_refresh"}) KT1_CHECK(!HudVideoRow(id));
+	for (const char* id: {"v_preset", "v_shadows", "v_shadowres", "v_aa", "v_lod", "v_texture", "fx_bloom"}) KT1_CHECK(HudVideoRow(id));
 }

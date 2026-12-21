@@ -6,6 +6,7 @@
 #define KT1_CORE_FRONT_PRESETS_H
 
 #include "Launch.h"
+#include "OptionChoices.h"
 
 #include <algorithm>
 
@@ -118,8 +119,6 @@ public:
 	// The engine's Shadows value: 0 off, 1 everything, above 1 a mask of the passes left out (map 2, model 4,
 	// projectile 8, tree 16). Low: models only; medium: no projectiles; high: all. DESIGN: the passes per step.
 	static constexpr int SHADOW_QUALITY[] = {0, 2 | 8 | 16, 8, 1};
-	static constexpr int SHADOW_SIZE[] = {512, 1024, 2048};   // the original's resolution range
-	static constexpr int SHADOW_SIZE_DEFAULT = 1024;
 	// the quality step of an engine Shadows value; an unknown mask counts as medium
 	static int ShadowQualityOf(int shadows) {
 		if (shadows <= 0) return 0;
@@ -127,10 +126,9 @@ public:
 		return 2;
 	}
 	// the nearest listed resolution at or below a size (512 for anything smaller)
-	static int ShadowSizeStep(int size) {
-		int i = 0;
-		while (i < 2 && size >= SHADOW_SIZE[i + 1]) ++i;
-		return i;
+	static int ShadowSizeOf(int size) {
+		const int s = std::clamp(size, SHADOW_RES_FROM, SHADOW_RES_TO);
+		return s - (s - SHADOW_RES_FROM) % SHADOW_RES_STEP;
 	}
 	// Reload reads any omitted size from the live shadow handler, not from config.
 	void SetShadows(int level) const {
@@ -138,8 +136,8 @@ public:
 		settings.set("Shadows", std::to_string(shadows));
 		settings.command("shadows " + std::to_string(shadows));
 	}
-	void SetShadowSize(int step) const {
-		const int size = SHADOW_SIZE[std::clamp(step, 0, 2)];
+	void SetShadowSize(int wanted) const {
+		const int size = ShadowSizeOf(wanted);
 		settings.set("ShadowMapSize", std::to_string(size));
 		const std::string now = settings.get("Shadows");
 		if (!now.empty() && now != "0" && now[0] != '-') settings.command("shadows " + now + " " + std::to_string(size));
