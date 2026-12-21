@@ -205,7 +205,8 @@ bool Walk::UnitReclaimOne(UnitId builder, UnitId target, int32_t now, World& wor
 		world.Note(Column::Health, target, 0, health);
 		world.SetBuild(target, health, u.progress - part);
 	} else {                                            // finished: its health goes and pays its cost; no wreck (port 02-114)
-		const float health = u.health - u.maxHealth * step;
+		// DS-000118: the original adds the target's regeneration to the drain, so reclaim time holds against self-heal
+		const float health = u.health - u.maxHealth * step - u.regenPerSecond / values.settlesPerSecond;
 		const float part = u.maxHealth > 0 ? std::max(0.0f, std::min(u.health / u.maxHealth, step)) : 0.0f;
 		const int32_t team = world.Unit(builder).team;
 		AddGain(team, d.metal * part);   // DS-000007: banked in full, as a wreck (settlement spends, shares or clamps it)

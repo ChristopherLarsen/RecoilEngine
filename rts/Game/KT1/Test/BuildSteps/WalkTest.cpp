@@ -527,6 +527,21 @@ KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the 
 	KT1_CHECK(r.world.Did("destroy 3") && r.world.gained.m > before);
 }
 
+KT1_CASE("ECOB-WALK-RECLAIM-REGEN", "reclaiming a finished unit also drains its self-heal") {
+	float left[2] = {0, 0};
+	for (int i = 0; i < 2; i++) {
+		Run r;
+		r.world.Add(3, SITE, 1, 1, 100);
+		r.world.units[3].regenPerSecond = i ? 20.0f : 0.0f;
+		r.world.orders[1] = {true, true, false, 1, 3.0f};
+		r.walk.Apply(Change(Op::ReclaimStep, 1, 3));
+		r.Step(1);
+		left[i] = r.world.units[3].health;
+	}
+	// rate 10 settles a second: 20 a second of regeneration is 2 more health off per settle
+	KT1_CHECK(std::fabs((left[0] - left[1]) - 2.0f) < 1e-3f);
+}
+
 KT1_CASE("ECOB-RECLAIM-HUD", "a short reclaim between whole seconds updates both rates and leaves both totals") {
 	struct Readouts: Small {
 		std::map<Param, float> values;

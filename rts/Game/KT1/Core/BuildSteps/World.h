@@ -110,9 +110,10 @@ struct UnitFacts {
 	float maxHealth = 0;
 	float progress = 0;            // build progress
 	bool noCapture = false, noReclaim = false;   // PARITY:02-086 per-instance script vetoes
+	float regenPerSecond = 0;      // DS-000118: self-heal a reclaim has to out-drain
 
 	template<class S> void Visit(S&& s) {
-		s(exists); s(dead); s(beingBuilt); s(def); s(team); s(facing); s(health); s(maxHealth); s(progress);
+		s(exists); s(dead); s(beingBuilt); s(def); s(team); s(facing); s(health); s(maxHealth); s(progress); s(regenPerSecond);
 	}
 };
 
