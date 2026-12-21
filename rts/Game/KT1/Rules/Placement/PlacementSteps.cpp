@@ -456,7 +456,7 @@ bool PlacementRule::Creation(int def, int builder, int team, float x, float z, i
 	if (kind.deposit != P::DepositKind::NONE) {
 		const P::Half h = P::FootprintHalf(kind.xsize, kind.zsize, facing);
 		const bool on = kind.deposit == P::DepositKind::HYDROCARBON
-			? OnHydro(x, z, h.x, h.z, kind.fine) : OnPoint(x, z, h.x, h.z, kind.fine);
+			? OnHydroSite(kind, x, z, facing) : OnPoint(x, z, h.x, h.z, kind.fine);
 		if (!on) {
 			Refuse(team, builder, def, P::Reason::NO_DEPOSIT, x, z);
 			drop = true;

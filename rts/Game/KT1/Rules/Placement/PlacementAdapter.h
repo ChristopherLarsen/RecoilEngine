@@ -126,6 +126,7 @@ private:
 	const CUnit* Occupant(int def, float x, float z, int facing, int knower, int queuedTeam = -1, const CUnit** assist = nullptr) const;
 	bool OnPoint(float x, float z, float hx, float hz, bool fine) const;
 	bool OnHydro(float x, float z, float hx, float hz, bool fine) const;
+	bool OnHydroSite(const P::Kind& kind, float x, float z, int facing) const;   // DS-000247: by the kind's skirt snap
 	std::vector<P::Deposit> hydroPoints;   // map data, read at Start
 	friend bool SiteRefused(int def, float x, float z, int facing);   // PlacementApi.h
 	friend bool StartBlocked(int def, int builder, int team, float x, float z, int facing);   // PlacementApi.h
