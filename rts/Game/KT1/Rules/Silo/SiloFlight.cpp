@@ -42,6 +42,18 @@ std::vector<int32_t> InCylinder(float x, float z, float radius) {
 		if (u->pos.SqDistance2D(float3(x, 0.0f, z)) <= radius * radius && !Fakes::Is(u)) out.push_back(u->id);
 	return out;
 }
+// DS-000159: the units whose collision volume a sphere of radius hi (map units) at the impact point reaches, beyond lo; ascending ids
+std::vector<int32_t> InBlast(const float (&pos)[3], float lo, float hi, float mu) {
+	const float3 at(pos[0], pos[1], pos[2]);
+	std::vector<CUnit*> units;
+	std::vector<CFeature*> features;
+	quadField.GetUnitsAndFeaturesColVol(at, hi * mu + 1, units, features);   // DESIGN: 1 elmo more; InBlast decides the edge
+	std::vector<int32_t> out;
+	for (const CUnit* u : units)
+		if (!Fakes::Is(u) && SI::InBlast(u->collisionVolume.GetPointSurfaceDistance(u, nullptr, at) / mu, lo, hi)) out.push_back(u->id);
+	std::sort(out.begin(), out.end());
+	return out;
+}
 // PORT08-2026-12-11: experimentals and air superiority fighters survive meeting an interceptor
 bool Sturdy(const UnitDef& d) {
 	const auto code = d.customParams.find("eco_code"), tier = d.customParams.find("eco_tier");
@@ -105,11 +117,7 @@ void Silo::Deliver(const SI::Wave& w, const SI::Band& b) {
 	ShieldsApi::Nuclear(true);
 	const int32_t blast = b.area ? ShieldsApi::Blast(pos, b.hi * MU, *zone.d, w.ally, owner) : 0;
 	const float base = *zone.d;
-	for (const int32_t id : InCylinder(w.x, w.z, b.hi * MU + SLACK)) {
-		const CUnit* u = Unit(id);
-		if (u == nullptr) continue;
-		const float dd = SI::Dist(u->pos.x, u->pos.z, w.x, w.z) / MU;
-		if (!(dd > b.lo + SI::EPS) || !(dd <= b.hi + SI::EPS)) continue;
+	for (const int32_t id : InBlast(pos, b.lo, b.hi, MU)) {
 		const float damage = b.area ? ShieldsApi::Shelter(blast, id, base) : base;
 		Damage(w.owner, w.ally, d.friendly, id, damage);   // DS-000038: the def's flag, not always
 	}
@@ -135,27 +143,20 @@ void Silo::Waves(int32_t f) {
 void Silo::Hit(const Missile& m) {
 	const Def& d = state.Of(m.def);
 	if (m.kind == static_cast<int32_t>(SI::Kind::Tactical)) {
+		const float pos[3] = {m.x, SI::BurstHeight(CGround::GetHeightReal(m.x, m.z)), m.z};
 		if (m.splitChild) {   // 07-078: split damage through the bubbles, like Deliver's area band; ordinary, no pierce
 			const float radius = d.splitRadius.value_or(0), damage = d.splitDamage.value_or(0);
-			const float pos[3] = {m.x, m.y, m.z};
 			const int32_t owner = Unit(m.owner) != nullptr ? m.owner : -1;   // DESIGN: -1 none
 			const int32_t blast = ShieldsApi::Blast(pos, radius * MU, damage, m.ally, owner);
-			for (const int32_t id : InCylinder(m.x, m.z, radius * MU + SLACK)) {
-				const CUnit* u = Unit(id);
-				if (u != nullptr && SI::Dist(u->pos.x, u->pos.z, m.x, m.z) / MU <= radius + SI::EPS)
-					Damage(m.owner, m.ally, d.friendly, id, ShieldsApi::Shelter(blast, id, damage));
-			}
+			for (const int32_t id : InBlast(pos, -1, radius, MU)) Damage(m.owner, m.ally, d.friendly, id, ShieldsApi::Shelter(blast, id, damage));   // DESIGN: -1 the centre too
 			return;
 		}
-		for (const int32_t id : InCylinder(m.x, m.z, d.radius * MU + SLACK)) {
-			const CUnit* u = Unit(id);
-			if (u != nullptr && SI::Dist(u->pos.x, u->pos.z, m.x, m.z) / MU <= d.radius + SI::EPS) Damage(m.owner, m.ally, d.friendly, id, d.damage);
-		}
+		for (const int32_t id : InBlast(pos, -1, d.radius, MU)) Damage(m.owner, m.ally, d.friendly, id, d.damage);   // DESIGN: -1 the centre too
 		return;
 	}
 	const int32_t f = gs->GetLuaSimFrame();
 	SI::Wave w;
-	w.x = m.x; w.y = CGround::GetHeightReal(m.x, m.z); w.z = m.z;
+	w.x = m.x; w.y = SI::BurstHeight(CGround::GetHeightReal(m.x, m.z)); w.z = m.z;
 	w.def = m.def;
 	w.owner = m.owner;
 	w.ally = m.ally;
