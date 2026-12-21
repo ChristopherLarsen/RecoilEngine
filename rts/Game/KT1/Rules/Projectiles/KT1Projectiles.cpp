@@ -206,17 +206,22 @@ private:
 			s.water = ParamIs(cp, "steer_from", "water_entry");
 			s.ground = ParamIs(cp, "aims_at", "ground_point");
 			// PARITY: OnLostTarget gives a shot without a target 0.5 s unless its projectile names its own time. Ground aims never lose
-			// theirs. A split torpedo asks no weapon, and one with its own self-destruct keeps that.
-			s.lostAsks = !ParamIs(cp, "impact_pattern", "split_on_water");
+			// theirs. A split torpedo's children ask the weapon that dropped it; one with its own self-destruct keeps that.
+			s.lostInWater = ParamIs(cp, "impact_pattern", "split_on_water");
 			// PARITY: a few torpedoes and depth charges slow to a stop instead and wait for their own countdown (map units, seconds)
 			if (s.steer && !s.ground) s.lostStop = PR::StepsOf(ParamNumber(cp, "lost_target_stop", 0), rate);
 			s.lostTop = ParamNumber(cp, "lost_target_speed_max", 0) * mu / rate;
 			s.lostAccel = -ParamNumber(cp, "lost_target_accel", 0) * mu / (rate * rate);
 			s.selfDestruct = PR::StepsOf(ParamNumber(cp, "self_destruct_time", 0), rate);
 			// PARITY: a bomber's dropped torpedo has no such end either: without a target it runs on
-			const float lostLife = s.water && arc != nullptr && *arc == "drop" ? 0.0f : 0.5f;   // PARITY:faf-re Projectile UpdateTracking, seconds
-			if (s.steer && !s.ground && s.lostStop <= 0 && Param(cp, "split_child_self_destruct") == nullptr)
-				s.lostLife = Core::Rate::Every(ParamNumber(cp, "lost_target_life", lostLife));
+			PR::LostRule lost;
+			lost.tracks = s.steer && !s.ground;
+			lost.stops = s.lostStop > 0;
+			lost.ownCountdown = Param(cp, "split_child_self_destruct") != nullptr;
+			lost.waterDrop = s.water && arc != nullptr && *arc == "drop";
+			lost.splits = s.lostInWater;
+			lost.named = ParamNumber(cp, "lost_target_life", -1);
+			s.lostLife = PR::LostLifeSteps(lost, rate);
 			s.zig = ParamNumber(cp, "zigzag", 0) * mu;
 			const float zigInterval = ParamNumber(cp, "zigzag_interval", 1);
 			s.zigEvery = PR::ZigIntervalSteps(zigInterval, state.values.stepsPerSecond);

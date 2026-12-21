@@ -129,6 +129,23 @@ float TorpSpeed(float ticks, float airSpeed, float entryStopTicks, const std::ve
 inline int32_t StepsOf(float seconds, float rate) { return seconds > 0 ? static_cast<int32_t>(seconds * rate + 0.5f) : 0; }
 float ZigScale(float zig, float dist);
 
+// PARITY: how long a shot lives on once its target is gone (DS-000247), in steps; 0: it flies out its own life.
+// `named`: the time its def names, in seconds; below 0: none named.
+struct LostRule {
+	bool tracks = false;         // it steers at a unit; an aim at the ground is never lost
+	bool stops = false;          // it slows to a stop instead
+	bool ownCountdown = false;   // it explodes on its own countdown whatever its target does
+	bool waterDrop = false;      // a dropped torpedo does not track in the original, so it never learns of the loss
+	bool splits = false;         // a dropped torpedo that splits: its children do track
+	float named = -1;
+};
+inline int32_t LostLifeSteps(const LostRule& r, float rate) {
+	constexpr float LOST_LIFE = 0.5f;   // PARITY: Projectile.lua RetargetThread, seconds
+	if (!r.tracks || r.stops || r.ownCountdown) return 0;
+	if (r.named >= 0) return std::max(1, StepsOf(r.named, rate));
+	return r.waterDrop && !r.splits ? 0 : StepsOf(LOST_LIFE, rate);
+}
+
 // CMB-016 v2 R1: does unit u at (x, z), radius r, stand on the line from o to t (the pass corridor test)
 bool OnCorridor(float ox, float oz, float tx, float tz, float x, float z, float radius);
 
