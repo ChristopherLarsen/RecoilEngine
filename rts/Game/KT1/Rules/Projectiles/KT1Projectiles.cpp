@@ -1,13 +1,14 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 rule: Projectiles (version 1). Guided flight, high-arc shells, lead and the direct-fire pass corridor (REQ CMB-005 v3,
-// CMB-014 v2, CMB-016 v2 R1, CMB-021 v1, CMB-022 v2 R8, R9). Ported from cmb_projectiles.lua as the Lua has it (LUA-FREE S22).
+// CMB-014 v4, CMB-016 v2 R1, CMB-021 v1, CMB-022 v2 R8, R9). Ported from cmb_projectiles.lua as the Lua has it (LUA-FREE S22).
 //
 // Replaces:   the rules of LuaRules/Gadgets/cmb_projectiles.lua, which hands its call-ins over (same call-in, same
 //             layer 0) and keeps GG.CmbProjectiles as a bridge
 // Switch:     mod option kt1_projectiles = 0 / 1; on by the archive marker; family combat. No check mode: it feeds back into what it reads
 // Config:     gamedata/kt1/projectiles.lua
 // Unit data:  customParams eco_code (walls); per weapon scan_interval, steer, arc, underwater, beam_interval, lead_target,
-//             zigzag, zigzag_interval, zigzag_terminal_fraction, zigzag_terminal_multiplier, turn_rate, spread, speed,
+//             zigzag, zigzag_interval, zigzag_terminal_fraction, zigzag_terminal_multiplier, turn_rate, speed,
+//             firing_randomness, shot_speed_random, shot_speed_reduce_distance (high shells: degrees, mu/s, mu),
 //             steer_from, aims_at, ground_point_spread, ground_point_margin, ground_point_fuzziness, ground_point_offset
 //             (the aliases over the old names), collide_surface, collide_entity, destroy_on_water (07-042, default on)
 // Phases:     none: the gadget's call-ins drive it
@@ -16,14 +17,14 @@
 // Writes:     projectile velocity and gravity (as Spring.SetProjectileVelocity, SetProjectileGravity); a passed unit's
 //             projectile collision bit (as Spring.SetUnitBlocking)
 // Lua (synced handles only), called by cmb_projectiles.lua and cmb_impact_patterns.lua:
-//   ProjectileCreated(pro, owner, wd) -> v, R, x0, y0, z0, aimX, aimZ, along, across of a high-arc shell (nothing otherwise)
+//   ProjectileCreated(pro, owner, wd) -> v, R, x0, y0, z0, aimX, aimZ of a high-arc shell (nothing otherwise)
 //   ProjectileDestroyed(pro) -> peak, backFrame, bx, bz of a high-arc shell; GameFrame(f); Watched() -> the weapon defs
 //   SetAim(pro, unit | nil, x, y, z), SetWeave(pro, zig, every) -> whether it has a flight (a split torpedo's own)
 //   ChangeMaxZigZag(pro, mu), ChangeZigZagFrequency(pro, seconds) -> whether it has a flight; GetMaxZigZag(pro) -> mu,
 //   GetZigZagFrequency(pro) -> seconds (a flight's override, else its weapon def's)
 //   Flight(pro) -> what the tests read of it, as a table; Flights() -> the ids in flight, ascending
 //   SetRules(waterClearance, groundClearance, margin, spreadUnit, spreadGround, zeroTurn, gravity, highArc): a dev fixture's
-//   values, in the config's units
+//   values, in the config's units; highArc is no longer used (CMB-014 v4: the angle is solved)
 // Determinism: flights ascending projectile id; the synced random draws in the Lua's order; the engine's own trig.
 // Doc:        game-build docs/engine/rules/projectiles.md
 
@@ -204,9 +205,10 @@ private:
 			s.termFrac = ParamNumber(cp, "zigzag_terminal_fraction", 0.26f);   // 07-018
 			s.termMult = ParamNumber(cp, "zigzag_terminal_multiplier", 0.27f);
 			s.turn = Rad(ParamNumber(cp, "turn_rate", 0)) / rate;
-			s.spread = ParamNumber(cp, "spread", 0) * mu;
 			s.randomness = ParamNumber(cp, "firing_randomness", 0);
 			s.speed = ParamNumber(cp, "speed", DEFAULT_SPEED) * mu / rate;
+			s.speedRandom = ParamNumber(cp, "shot_speed_random", 0) * mu / rate;
+			s.reduceDist = ParamNumber(cp, "shot_speed_reduce_distance", 0) * mu;
 			s.groundSpread = ParamNumber(cp, "ground_point_fuzziness", ParamNumber(cp, "ground_point_spread", NONE));
 			s.groundMargin = ParamNumber(cp, "ground_point_offset", ParamNumber(cp, "ground_point_margin", NONE));
 			s.gravity = wd->myGravity;
@@ -250,8 +252,6 @@ private:
 		if (!l.made) return 0;
 		int n = 0;
 		for (const float v : {l.v, l.R, l.from.x, l.from.y, l.from.z, l.aimX, l.aimZ}) { lua_pushnumber(L, v); ++n; }
-		if (!l.spread) return n;
-		for (const float v : {l.along, l.across}) { lua_pushnumber(L, v); ++n; }
 		return n;
 	}
 

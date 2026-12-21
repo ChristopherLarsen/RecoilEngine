@@ -36,9 +36,10 @@ struct Spec {
 	float termFrac = 0.26f;        // 07-018: share of the launch distance still to go where the terminal shrink starts
 	float termMult = 0.27f;        // 07-018: the terminal shrink's multiplier on zig
 	float turn = 0;                // radians a step
-	float spread = 0;              // elmos
 	float randomness = 0;          // firing_randomness, degrees: the spread of a high shell's launch angles (DS-000166)
 	float speed = 0;               // elmos a step
+	float speedRandom = 0;         // a high shell: the standard deviation of its launch speed (elmos a step)
+	float reduceDist = 0;          // a high shell: closer than this (elmos) its speed falls (ShortShotSpeed)
 	float groundSpread = NONE, groundMargin = NONE;   // < 0: the values'
 	float gravity = 0;             // the weapon def's own (elmos a step squared)
 	float vary = 0;                // each shot's speed and heading differ by up to this share
@@ -173,8 +174,6 @@ struct ShellLog {
 	float v = 0, R = 0;
 	V3 from;
 	float aimX = 0, aimZ = 0;
-	bool spread = false;
-	float along = 0, across = 0;
 };
 
 class ProjectileState {

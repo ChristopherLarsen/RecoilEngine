@@ -19,26 +19,38 @@ Arc LowArc(const Trig& trig, float v, float g, const V3& p, const V3& a) {
 	return r;
 }
 
-SpreadResult Spread(float px, float pz, float ax, float az, float spread, float r1, float r2) {
-	float lx = ax - px, lz = az - pz;
-	const float ll = std::sqrt(lx * lx + lz * lz);
-	if (ll > 1e-6f) { lx = lx / ll; lz = lz / ll; } else { lx = 0; lz = 1; }   // DESIGN: the Lua's guard; a shot at its own feet
-	SpreadResult s;
-	s.along = (r1 * 2 - 1) * spread;   // DESIGN: the Lua formula's constant
-	s.across = (r2 * 2 - 1) * std::sqrt(std::max(0.0f, spread * spread - s.along * s.along));   // DESIGN: the Lua formula's constant
-	s.ax = ax + lx * s.along - lz * s.across;
-	s.az = az + lz * s.along + lx * s.across;
-	return s;
+std::optional<float> ArcPitch(const Trig& trig, float v, float g, float d, float dy, bool high) {
+	if (!(v > 0)) return std::nullopt;
+	if (!(g > 0) || !(d > 1e-4f)) return trig.atan(dy / std::max(d, 1e-4f));   // DESIGN: no gravity or no distance: straight at it
+	const float k = d * d * g / (2 * v * v);
+	const float disc = d * d - 4 * k * (dy + k);   // DESIGN: of k tan^2 - d tan + (dy + k) = 0
+	if (disc < 0) return std::nullopt;
+	const float root = std::sqrt(disc);
+	return trig.atan((high ? d + root : d - root) / (2 * k));
 }
 
-Launch HighArc(const Trig& trig, float px, float pz, float ax, float az, float g, float theta) {
-	Launch l;
-	const float dx = ax - px, dz = az - pz;
-	l.R = std::sqrt(dx * dx + dz * dz);
-	l.v = std::sqrt(l.R * g / trig.sin(2 * theta));   // DESIGN: the Lua formula's constant
-	const float hx = dx / std::max(l.R, 1e-6f), hz = dz / std::max(l.R, 1e-6f);   // DESIGN: the Lua formula's constant
-	l.vel = V3{hx * l.v * trig.cos(theta), l.v * trig.sin(theta), hz * l.v * trig.cos(theta)};
-	return l;
+ShellAim AimHighShell(const Trig& trig, const V3& from, const V3& target, const V3& tvel, float v, float reduceDist, float g,
+		float tolSteps) {
+	constexpr int32_t ROUNDS = 10;   // PARITY:BAL-LEAD
+	const auto away = [&from](const V3& p) { return std::sqrt((p.x - from.x) * (p.x - from.x) + (p.z - from.z) * (p.z - from.z)); };
+	const float speed = ShortShotSpeed(v, away(target), reduceDist);
+	const bool moving = tvel.x != 0 || tvel.y != 0 || tvel.z != 0;
+	ShellAim a;
+	a.point = target;
+	float steps = 0;
+	for (int32_t round = 0; ; ++round) {
+		const float d = away(a.point);
+		const std::optional<float> pitch = ArcPitch(trig, speed, g, d, a.point.y - from.y, true);
+		if (!pitch) return a;
+		a.pitch = *pitch;
+		if (d > 1e-6f) { a.hx = (a.point.x - from.x) / d; a.hz = (a.point.z - from.z) / d; }   // DESIGN: straight overhead keeps the last
+		const float flight = d / std::max(speed * trig.cos(a.pitch), 1e-6f);
+		if (!moving || round == ROUNDS || (round > 0 && std::fabs(flight - steps) <= tolSteps)) break;
+		steps = flight;
+		a.point = V3{target.x + tvel.x * steps, target.y + tvel.y * steps, target.z + tvel.z * steps};
+	}
+	a.ok = true;
+	return a;
 }
 
 V3 JitterLaunch(const Trig& trig, const V3& v, float pitch, float heading) {
