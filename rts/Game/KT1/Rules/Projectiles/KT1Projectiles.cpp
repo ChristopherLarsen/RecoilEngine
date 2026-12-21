@@ -194,6 +194,7 @@ private:
 			s.flight = s.steer || s.high || s.burst;
 			s.under = ParamIs(cp, "underwater", "1");
 			s.lead = !ParamIs(cp, "lead_target", "0");
+			s.guidedLead = !ParamIs(cp, "guided_lead", "0");   // DS-000165: absent = leads, the original's default
 			s.water = ParamIs(cp, "steer_from", "water_entry");
 			s.ground = ParamIs(cp, "aims_at", "ground_point");
 			s.zig = ParamNumber(cp, "zigzag", 0) * mu;

@@ -367,9 +367,9 @@ void AdoptChild(DamageState& state, int32_t projectile, int32_t weaponDef, int32
 }
 
 void ProjectileDestroyed(DamageState& state, int32_t projectile) {
-	// the shot's memory stays: the engine deals an explosion's damage over the next steps by distance (explosion speed), after the
-	// projectile is gone, and a unit hit then must not get the initial damage or schedule an area shot's pulses again (CMB-006 R5,
-	// R6); a new projectile under this id clears it (ProjectileCreated)
+	// the shot's memory stays: a hit under this id after the projectile is gone must not get the initial damage or schedule an
+	// area shot's pulses again (CMB-006 R5, R6); a new projectile under this id clears it (ProjectileCreated). An explosion's
+	// own hits all land in the impact call (DS-000161)
 	Erase(state.parents, projectile);
 	Erase(state.children, projectile);
 }

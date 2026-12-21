@@ -39,6 +39,22 @@ inline bool BlastCubeTouches(const float (&pos)[3], float radius, const float (&
 	return true;
 }
 
+// DS-000161, PARITY: the original deals an area blast's hits inside the impact call: a target at the rim is hit in the same
+// frame as one at the centre, and the shooter still gets the credit. Calls hit(share) at once for a target whose surface is
+// `dist` from the blast, or that the cube takes from outside the sphere (then it is at the rim); share is the part of the full
+// damage in [0, 1], by the edge effect (1 = the full amount everywhere). Returns whether the target was hit.
+template<class Hit>
+bool DealBlastHit(float dist, float radius, float edge, bool inCube, Hit&& hit) {
+	if (dist > radius) {
+		if (!inCube) return false;
+		dist = radius;
+	}
+	// no float work where it is not needed: it can leave a unit alive on 0.0001 health. 0.001 keeps a zero radius finite
+	const float share = (edge == 1.0f || dist < 1.0f) ? 1.0f : (radius + 0.001f - dist) / (radius + 0.001f - dist * edge);
+	hit(share);
+	return true;
+}
+
 } // namespace KT1::Core::Damage
 
 #endif
