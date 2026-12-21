@@ -217,7 +217,10 @@ private:
 		float x = 0;
 		float z = 0;
 	};
-	bool SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world, const Aim& aim = {});
+	bool SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world, const Aim& aim);
+	bool SetupDone(UnitId builder, WorkKey key, bool anySpeed, int32_t now, World& world) {
+		return SetupDone(builder, key, anySpeed, now, world, Aim{});
+	}
 	void MarkWorking(UnitId builder, int32_t now, int32_t target, bool feature, World& world);
 	void Ask(int32_t team, Amounts amount, UnitId unit, const Job& job, World& world);
 	void Advance(UnitId target, float part, int32_t now, World& world);
