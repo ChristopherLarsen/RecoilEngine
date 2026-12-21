@@ -138,6 +138,14 @@ inline float HealthDelta(const Row& row, float maxHealth, float periodSeconds) {
 	return row.healthPerSecond * maxHealth * periodSeconds;
 }
 
+// PARITY: DS-000147: the ground moves health directly, as the original's health adjustment does: no armour, no shield and
+// no pre-damage step. At 0 the unit dies.
+// KT1 hot
+inline float HealthAfter(float health, float maxHealth, float delta) {
+	const float next = health + delta;
+	return next < 0.0f ? 0.0f : (next > maxHealth ? maxHealth : next);
+}
+
 // The order gate (MapTerrain's AllowCommand check, 05-036): the pure decision, tested engine-free in
 // Test/TerrainTypes. Command ids are the engine's (Sim/Units/CommandAI/Command.h: ids below 0 are build options);
 // MapTerrain static_asserts these values against the engine's, so they cannot drift silently.

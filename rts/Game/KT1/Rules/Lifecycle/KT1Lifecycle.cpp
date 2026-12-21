@@ -48,6 +48,7 @@
 #include "Map/ReadMap.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -461,8 +462,9 @@ private:
 			}
 			if (amount == 0.0f) continue;
 			c.Write([u, amount]() {
-				if (amount > 0.0f) u->health = std::min(u->maxHealth, u->health + amount);   // KT1 lint: allow direct-write inside c.Write
-				else u->DoDamage(DamageArray(-amount), ZeroVector, nullptr, -CSolidObject::DAMAGE_EXTSOURCE_WATER, -1);   // KT1 lint: allow direct-write inside c.Write
+				if (amount < 0.0f && gs->noDamage) return;
+				u->health = Core::TerrainTypes::HealthAfter(u->health, u->maxHealth, amount);   // KT1 lint: allow direct-write inside c.Write
+				if (u->health <= 0.0f) u->KillUnit(nullptr, false, false, -CSolidObject::DAMAGE_EXTSOURCE_WATER);   // KT1 lint: allow direct-write inside c.Write
 			});
 		}
 	}
