@@ -11,6 +11,7 @@
 
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Core/Orders/OrdersConfig.h"
+#include "Game/KT1/Core/Orders/PauseKeep.h"
 #include "Game/KT1/Core/Orders/TurnTrace.h"
 
 using namespace KT1::Core::Orders;
@@ -559,4 +560,13 @@ KT1_CASE("ORD-TURN-QUEUE-FILL", "only the first eight entries of a queue are kep
 	KT1_CHECK(u.numQueue == QUEUE_READ && u.queue[7].tag == 7);
 	SetTurnQueue(u, {});
 	KT1_CHECK(u.numQueue == 0 && u.queue[7].tag == 0);
+}
+
+KT1_CASE("ORD-PAUSE-KEEP", "DS-000086: a non-Shift order on a paused mobile builder keeps its pause") {
+	using KT1::Core::Orders::KeepsPauseOnFlush;
+	constexpr int WAIT = 5, STOP = 0, BUILD = -3;
+	KT1_CHECK(KeepsPauseOnFlush(true, true, BUILD, WAIT, STOP));
+	KT1_CHECK(!KeepsPauseOnFlush(true, false, BUILD, WAIT, STOP));   // not paused: nothing to keep
+	KT1_CHECK(!KeepsPauseOnFlush(false, true, BUILD, WAIT, STOP));   // not a mobile builder
+	KT1_CHECK(!KeepsPauseOnFlush(true, true, WAIT, WAIT, STOP) && !KeepsPauseOnFlush(true, true, STOP, WAIT, STOP));
 }

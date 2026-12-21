@@ -30,6 +30,7 @@
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
 #include "Game/KT1/Core/Orders/GuardAdmit.h" // KT1 hook: DS-000061
+#include "Game/KT1/Core/Orders/PauseKeep.h" // KT1 hook: DS-000086
 #include "Game/KT1/Rules/Exp/ExpApi.h"   // KT1 hook: SPC-015 mobile factory products
 #include "Sim/Units/QueuedBuildOverlap.h"
 #include "Sim/Units/UnitDef.h"
@@ -1063,6 +1064,8 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	if (!(c.GetOpts() & SHIFT_KEY)) {
 		// KT1 10-057: only an accepted replacement should break a builder's
 		// current work. Rejected placements, state changes and tail edits keep it.
+		const bool kt1KeepWait = KT1::Core::Orders::KeepsPauseOnFlush(dynamic_cast<CBuilderCAI*>(this) != nullptr,
+			!commandQue.empty() && commandQue.front().GetID() == CMD_WAIT, c.GetID(), CMD_WAIT, CMD_STOP);   // DS-000086
 		if (auto* builder = dynamic_cast<CBuilderCAI*>(this))
 			builder->InterruptWork();
 		KT1::Orders::QueueReplaced(owner->id);
@@ -1077,6 +1080,7 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 		// at the end of this function)
 		commandQue.clear();
 		assert(commandQue.empty());
+		if (kt1KeepWait) commandQue.push_back(Command(CMD_WAIT, 0));   // DS-000086: the pause outlives the queue edit
 
 		inCommand = CMD_STOP;
 	}
