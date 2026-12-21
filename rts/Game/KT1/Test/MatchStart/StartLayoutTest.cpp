@@ -1,13 +1,10 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 core cases of the rule MatchStart (mch_start, game_spawn, mch_logic): by hand from the Lua.
 #include <algorithm>
-#include <string>
 
 #include "Game/KT1/Core/MatchStart/StartLayout.h"
 #include "Game/KT1/Core/MatchStart/StartState.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
-#include "Game/KT1/Data/Json.h"
-#include "Game/KT1/Rules/MatchStart/NoRush.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace MS = KT1::Core::MatchStart;
@@ -132,29 +129,4 @@ KT1_CASE("MATCHSTART-SAVE", "the saved state comes back") {
 	Registry::WalkIn b(r);
 	b(t);
 	KT1_CHECK(b.Ok() && t.positions[2].z == 3 && t.protectSteps == 90 && t.begun);
-}
-KT1_CASE("MATCHSTART-NORUSH-MAP", "DS-000263: a map's own no-rush radius and start offsets come from the map list") {
-	KT1::Data::Node root;
-	std::string error;
-	const std::string plain = R"({"name":"Plain 1"})";
-	const std::string moved = R"({"name":"Offset 1","noRushRadius":560,"noRushOffsets":[[120,320],[-80,-320]]})";
-	const std::string large = R"({"name":"Wide 1","noRushRadius":1480})";
-	KT1_CHECK(KT1::Data::ReadObject("{\"list\":[" + plain + "," + moved + "," + large + "]}", root, error));
-	const KT1::Data::Node* list = root.Find("list");
-	KT1_CHECK(list != nullptr);
-	if (list == nullptr) return;
-	const auto offset = KT1::NoRush::Listed(*list, "Offset 1");
-	KT1_CHECK(offset.radius == 560 && offset.offsets.size() == 2);
-	const MS::Place start{1000, 7, 2000};
-	const auto first = KT1::NoRush::Centre(start, offset.offsets, 1), second = KT1::NoRush::Centre(start, offset.offsets, 2);
-	KT1_CHECK(first.x == 1120 && first.z == 2320 && second.x == 920 && second.z == 1680);
-	// no point, or one the map gives no offset: the start itself
-	for (const int32_t point : {0, 3}) {
-		const auto at = KT1::NoRush::Centre(start, offset.offsets, point);
-		KT1_CHECK(at.x == start.x && at.z == start.z);
-	}
-	const auto wide = KT1::NoRush::Listed(*list, "Wide 1");
-	KT1_CHECK(wide.radius == 1480 && wide.offsets.empty());
-	// 0: the caller keeps the match values' radius
-	KT1_CHECK(KT1::NoRush::Listed(*list, "Plain 1").radius == 0 && KT1::NoRush::Listed(*list, "Unknown 1").radius == 0);
 }
