@@ -49,6 +49,7 @@ CE::DefEconomy Read(const UnitDef& def) {
 	d.upkeep = {Param(def, "eco_upkeep_mass", 0), Param(def, "eco_upkeep_energy", 0)};
 	d.radar = std::max(0.0f, Param(def, "eco_radar", 0));
 	d.sonar = std::max(0.0f, Param(def, "eco_sonar", 0));
+	d.freeSensors = Param(def, "eco_free_sensors", 0) > 0;
 	d.restartDelay = Param(def, "eco_restart_delay", -1);
 	// REQ CMB-009 R2/R2b, ECO-003 R5: shields and counter fields implement
 	// their own recovery. Keep asking for upkeep throughout that recovery.

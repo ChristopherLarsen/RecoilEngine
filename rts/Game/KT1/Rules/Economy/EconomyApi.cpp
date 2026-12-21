@@ -176,6 +176,12 @@ bool EnergyIntelOff(const SimContext&, int unit) {
 	return Core::Economy::EnergyIntelOff(blocks, u.hasUpkeep && u.upkeep.perSecond.e > 0, system->Core().Depleted(u.team));
 }
 
+bool FreeSensors(const SimContext&, int unit) {
+	System* system = Live();
+	if (system == nullptr || !system->Core().Units().Valid(unit)) return false;
+	return system->Core().Units().At(unit).def.freeSensors;
+}
+
 bool UpkeepOn(const SimContext&, int unit) {
 	System* system = Live();
 	return system != nullptr && system->Core().Units().UpkeepOn(unit);

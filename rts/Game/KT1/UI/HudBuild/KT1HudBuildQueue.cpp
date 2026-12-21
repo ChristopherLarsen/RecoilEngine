@@ -215,7 +215,7 @@ void HudBuild::Controls() {
 	const bool factories = !producers.empty() && producers.size() == sel.size();
 	const bool repeat = factories && All(producers, &HudBuild::RepeatOn);
 	const auto pausable = PausableUnits();
-	const bool pause = All(pausable, &HudBuild::Paused);
+	const bool pause = B::AnyPaused(pausable, [this](int u) { return Paused(u); });   // DS-000250: FAF shows on when any is paused
 	const bool production = !producers.empty() && type == B::BUILD;
 	std::string rml;
 	if (production) rml = std::string("<div class=\"cbtn\" id=\"bk-clear\" tip=\"Stop production and clear the list\">X</div>")
@@ -250,11 +250,11 @@ void HudBuild::RemoveRun(int unit, const std::vector<Run>& runs, int index, int 
 	const auto tags = B::RemoveTags(runs, index, n);
 	if (!tags.empty()) U::Give(L, {unit}, U::CMD_REMOVE_ID, tags, U::CTRL);   // Ctrl selects production, leaving rally orders intact
 }
-// keepActive: the unit a factory is building stays, only what waits behind it goes
+// keepActive: the unit a factory is building stays once it has progress, only what waits behind it goes (DS-000249)
 void HudBuild::ClearProduction(const std::vector<int>& producers, bool keepActive) {
 	constexpr size_t batch = 1024;   // DESIGN: stay below SendCommandsToUnits' 8192-byte packet limit
 	for (const int unit: producers) {
-		const auto tags = B::ClearTags(Runs(unit), keepActive && U::Building(L, unit).has_value());
+		const auto tags = B::ClearTags(Runs(unit), keepActive && B::KeepsActive(U::BuildProgress(L, unit)));
 		for (size_t i = 0; i < tags.size(); i += batch) {
 			const auto end = tags.begin() + std::min(i + batch, tags.size());
 			U::Give(L, {unit}, U::CMD_REMOVE_ID, {tags.begin() + i, end}, U::CTRL);

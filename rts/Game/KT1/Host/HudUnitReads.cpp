@@ -338,6 +338,13 @@ std::optional<int> Building(lua_State* L, int id) {
 	if (const auto* f = dynamic_cast<const CFactory*>(unit); f != nullptr && f->curBuild != nullptr) return f->curBuild->id;
 	return std::nullopt;
 }
+std::optional<float> BuildProgress(lua_State* L, int id) {
+	const auto* unit = Ally(L, id);
+	if (unit == nullptr) return std::nullopt;
+	if (const auto* b = dynamic_cast<const CBuilder*>(unit); b != nullptr && b->curBuild != nullptr) return b->curBuild->buildProgress;
+	if (const auto* f = dynamic_cast<const CFactory*>(unit); f != nullptr && f->curBuild != nullptr) return f->curBuild->buildProgress;
+	return std::nullopt;
+}
 bool Repeating(lua_State* L, int id) {
 	const auto* unit = Ally(L, id);
 	return unit != nullptr && unit->commandAI->repeatOrders;

@@ -38,6 +38,10 @@ bool UpkeepActive(UnitId unit, bool activated, Has has, Working working)
 // upkeep gets nothing, and also while its army's store is depleted (latched at 0 until the return level), whatever the income
 inline bool EnergyIntelOff(bool upkeepBlocks, bool energyUpkeep, bool depleted) { return upkeepBlocks || (energyUpkeep && depleted); }
 
+// DS-000251 (FAF DisableUnitIntel skips AllIntelMaintenanceFree lanes): a unit whose radar and sonar are maintenance-free keeps
+// them at full range while its paid fields (cloak, stealth, jam) go off
+inline float FreeSensorScale(bool freeSensors, float scale) { return freeSensors ? 1.0f : scale; }
+
 struct Upkeep {
 	Amounts perSecond;             // the def's, plus installed enhancements
 	bool on = true;

@@ -24,6 +24,7 @@ struct DefEconomy {
 	Amounts upkeep;                // customParams.eco_upkeep_*, per second
 	float radar = 0;               // the full range of a field (ECO-003 R5 a); 0: none
 	float sonar = 0;
+	bool freeSensors = false;      // customParams.eco_free_sensors: radar and sonar need no upkeep (DS-000251); only paid fields close
 	float restartDelay = -1;       // customParams.eco_restart_delay in seconds; below 0: the shared one
 	bool converter = false;        // turns spare energy into mass: switched off and on by the army's energy
 	bool infinite = false;         // SPC-014: output is reset to the army's demand each settle, up to productionCap
@@ -31,7 +32,7 @@ struct DefEconomy {
 	bool natural = false;          // 09-012: command units keep producing while an unrelated ability lacks power
 	bool Produces() const { return infinite || production.m > 0 || production.e > 0 || engineMake.m != 0 || engineMake.e != 0; }
 	bool Upkeeps() const { return upkeep.m > 0 || upkeep.e > 0; }
-	bool Field() const { return radar > 0 || sonar > 0; }
+	bool Field() const { return !freeSensors && (radar > 0 || sonar > 0); }
 };
 
 struct Factors {                   // ECO-014 adjacency
