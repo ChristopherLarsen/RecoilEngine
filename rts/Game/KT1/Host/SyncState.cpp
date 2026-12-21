@@ -66,7 +66,7 @@ uint32_t HashEngineEconomy() {
 	for (int a = 0; a < teamHandler.ActiveTeams(); ++a) {
 		const CTeam* t = teamHandler.Team(a);
 		Core::SimHost::HashEconomy<SResourcePack>(h, a, {
-			&t->res, &t->resStorage,
+			&t->res, &t->resStorage, &t->resCut,
 			&t->resPull, &t->resPrevPull, &t->resIncome, &t->resPrevIncome, &t->resExpense, &t->resPrevExpense,
 			&t->resShare, &t->resExcessThisFrame, &t->resDelayedShare,
 			&t->resSent, &t->resPrevSent, &t->resReceived, &t->resPrevReceived, &t->resPrevExcess,

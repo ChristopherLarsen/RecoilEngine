@@ -72,6 +72,7 @@ inline DeathSounds DeathSoundsOf(const UnitKeys& keys, const DeathPlace& at) {
 
 // PARITY: Unit.lua OnMotionHorzEventChange: the layer's own sound, else the plain one. what: "start", "stop" or "loop"
 inline std::string MoveEvent(const UnitKeys& keys, std::string_view what, std::string_view layer) {
+	if (what == "loop" && layer == "seabed") layer = "water";   // PARITY: underwater movement uses the water ambience
 	std::string event = "move_";
 	event += what;
 	std::string key(what);

@@ -278,6 +278,8 @@ KT1_CASE("DS-000259", "a blast with friendly off (DamageFriendly=false) spares t
 	KT1_CHECK(!f.blasts.units[TANK].zone.friendly);
 	f.Add(1, TANK, 0, 0); f.Add(2, TANK, 0, 10); f.Add(3, TANK, 1, 10);       // the beetle, an own unit, an enemy
 	BlastUnitDestroyed(f.state, f.Cx(), {1, TANK, 0, NONE, false, false}, 5, f.world);
+	KT1_CHECK(f.world.adds.empty());
+	RunBlasts(f.state, f.Cx(), 5 + f.params.beatSteps, f.world);
 	KT1_CHECK_EQ(static_cast<int>(f.world.adds.size()), 1);
 	KT1_CHECK_EQ(f.world.adds[0].unit, 3);
 	KT1_CHECK_EQ(static_cast<int>(f.state.lastBlast.hits.size()), 1);
@@ -285,6 +287,8 @@ KT1_CASE("DS-000259", "a blast with friendly off (DamageFriendly=false) spares t
 	g.Add(1, TANK, 0, 0); g.Add(2, TANK, 0, 10); g.Add(3, TANK, 1, 10);
 	KT1_CHECK(g.blasts.units[TANK].zone.friendly);
 	BlastUnitDestroyed(g.state, g.Cx(), {1, TANK, 0, NONE, false, false}, 5, g.world);
+	KT1_CHECK(g.world.adds.empty());
+	RunBlasts(g.state, g.Cx(), 5 + g.params.beatSteps, g.world);
 	KT1_CHECK_EQ(static_cast<int>(g.world.adds.size()), 2);
 }
 

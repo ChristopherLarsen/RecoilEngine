@@ -273,6 +273,7 @@ KT1_CASE("SOUND-MOVE-LAYER", "DS-000269: the layer's own move sound in place of 
 	const UnitKeys hover{"destroyed", "loop_water", "loop_land"};
 	KT1_CHECK_EQ(MoveEvent(hover, "start", "water"), std::string("move_start"));
 	KT1_CHECK_EQ(MoveEvent(hover, "loop", "water"), std::string("move_loop_water"));
+	KT1_CHECK_EQ(MoveEvent(hover, "loop", "seabed"), std::string("move_loop_water"));
 	KT1_CHECK_EQ(MoveEvent(hover, "loop", "land"), std::string("move_loop_land"));
 	KT1_CHECK_EQ(MoveEvent({}, "loop", {}), std::string("move_loop"));
 }

@@ -38,6 +38,7 @@ CR_REG_METADATA(CTeam, (
 
 	CR_MEMBER(res),
 	CR_MEMBER(resStorage),
+	CR_MEMBER(resCut),
 	CR_MEMBER(resPull),
 	CR_MEMBER(resPrevPull),
 	CR_MEMBER(resIncome),

@@ -151,6 +151,8 @@ KT1_CASE("ABILITIES-EFFECT-CHAINS", "DS-000266: the later stage of a paid chain 
 	KT1_CHECK_EQ(EffectsOf(s, u).gunRange, 280.0f);
 	KT1_CHECK_EQ(EffectsOf(s, u).shotRange, 280.0f);
 	KT1_CHECK_EQ(EffectsOf(s, u).gunDamage, 105.0f);   // the first stage's damage stays
+	s.sets[0][8].damageAdd = 15.0f;
+	KT1_CHECK_EQ(EffectsOf(s, u).gunDamage, 120.0f);
 	s.Empty(u, gun);
 	KT1_CHECK_EQ(EffectsOf(s, u).gunRange, 180.0f);
 	KT1_CHECK_EQ(EffectsOf(s, u).gunDamage, 0.0f);

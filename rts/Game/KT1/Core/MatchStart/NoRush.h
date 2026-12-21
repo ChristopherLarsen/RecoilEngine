@@ -29,7 +29,11 @@ struct NoRushMap {   // one map's entry in the map list, map units
 };
 
 // elmos
-inline float NoRushRadius(const NoRushMap& map, float defaultUnits) { return map.radius.value_or(defaultUnits) * NO_RUSH_ELMOS; }
+inline float NoRushRadius(const NoRushMap& map, float defaultUnits) {
+	const float units = map.radius.value_or(0);
+	// PARITY: a missing or invalid map entry must not disable an active protection timer.
+	return (units > 0 ? units : (defaultUnits > 0 ? defaultUnits : 100.0f)) * NO_RUSH_ELMOS;
+}
 
 // the circle of an army that starts at (startX, startZ) on the map's start point `point` (from 1; 0: none), radius in elmos
 inline NoRush NoRushAt(const NoRushMap& map, float startX, float startZ, int32_t point, float radius) {

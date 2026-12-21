@@ -18,6 +18,10 @@ KT1_CASE("START-NO-RUSH-MAP", "PARITY:faf-re CArmyImpl: the map's radius before 
 	KT1_CHECK_EQ(NoRushRadius(map, 100), 800.0f);
 	const NoRush plain = NoRushAt(map, 1000, 2000, 1, 800);
 	KT1_CHECK(plain.x == 1000 && plain.z == 2000 && plain.radius == 800);
+	map.radius = 0.0f;
+	KT1_CHECK_EQ(NoRushRadius(map, 80), 640.0f);
+	map.radius = -1.0f;
+	KT1_CHECK_EQ(NoRushRadius(map, 0), 800.0f);
 	map.radius = 70.0f;
 	map.offsets = {{15, 40}, {-10, -40}};
 	KT1_CHECK_EQ(NoRushRadius(map, 100), 560.0f);

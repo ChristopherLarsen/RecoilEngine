@@ -176,7 +176,7 @@ Effects EffectsOf(const State& s, const Upgraded& u) {
 		const int32_t name = s.extraRoles[static_cast<size_t>(r)];
 		return name != 0 && u.installed.count(name) > 0 ? s.Find(u, name) : nullptr;
 	};
-	const Upgrade* gun = Has(GUN);
+
 	// PARITY: DS-000266: every installed upgrade counts by its own row, not only the ones with a fixed role. Health and
 	// regeneration buffs add up along a chain (the original's ALWAYS stacking: both stages of the damage stabilization);
 	// only the engineering suites (R1) and the self part of the regen auras (DS-000136) replace their first stage. Build
@@ -191,7 +191,7 @@ Effects EffectsOf(const State& s, const Upgraded& u) {
 	Effects e;
 	e.regen = v.regen;
 	e.rate = u.baseRate;
-	e.gunDamage = v.gunDamage + (gun != nullptr ? gun->damageAdd : 0.0f);
+	e.gunDamage = v.gunDamage;
 	e.gunRange = v.gunRange;
 	e.shotRange = v.shotRange;
 	for (const int32_t name : u.installed) {
@@ -201,6 +201,7 @@ Effects EffectsOf(const State& s, const Upgraded& u) {
 			e.healthAdd += up->healthAdd;
 			e.regen += up->regenAdd;
 		}
+		e.gunDamage += up->damageAdd;   // Each stage may add damage, including stages without a fixed role.
 		if (up->rate && !Later(name, [](const Upgrade& n) { return n.rate.has_value(); })) e.rate = *up->rate;
 		if (up->rangeUp && !Later(name, [](const Upgrade& n) { return n.rangeUp.has_value(); })) e.gunRange = e.shotRange = *up->rangeUp;
 		if (!Later(name, [](const Upgrade& n) { return n.massAdd != 0 || n.energyAdd != 0; })) {
