@@ -410,6 +410,7 @@ KT1_CASE("ORD-014-R5-STORED-NOTE", "backstop: a stored aircraft whose carrier is
 	SetCost(f.state, 8, 50);
 	f.Add(9, TANK, 0);
 	f.world.units[9].cargo = {8};
+	VetUnitDamaged(f.state, {9, 0, 1, 2, 1000, false}, f.world);                 // only recorded damagers are paid (f0e4ca1ed5)
 	VetNoteLethal(f.state, 9, 356, f.world);
 	VetUnitDestroyed(f.state, f.cx, {8, TANK, 0, NONE, NONE}, 357, f.world);
 	f.world.units.erase(8); f.world.units[9].cargo.clear();

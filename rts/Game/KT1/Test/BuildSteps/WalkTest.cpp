@@ -12,6 +12,7 @@
 
 #include "Game/KT1/Core/BuildSteps/BuildStepsSave.h"
 #include "Game/KT1/Core/BuildSteps/Replay.h"
+#include "Game/KT1/Core/BuildSteps/ReplayFields.h"
 #include "Game/KT1/Core/Builders/AssistFocus.h"
 #include "Game/KT1/Test/KT1Test.h"
 #include "Game/KT1/Test/KT1TraceCase.h"
@@ -949,16 +950,17 @@ KT1_CASE("ECOB-WALK-CAPTURE-EMPTY", "an empty transport's capture boards nothing
 	for (const std::string& d : r.world.done) KT1_CHECK(d.rfind("board", 0) != 0);
 }
 
-KT1_CASE("ECOB-WALK-CAPTURE-UNFINISHED", "an unfinished target is captured in one step for no energy, as in the original") {
+KT1_CASE("ECOB-WALK-CAPTURE-UNFINISHED", "an unfinished target is never captured: no energy is asked and it keeps its army, however often the step is reported") {
 	Run r;
-	r.world.Add(3, SITE, 1, 0.5f, 30);
+	r.world.Add(3, SITE, 1, 0.5f, 30);   // DS-000115 (37f5010e96, PARITY:faf-re Sim.cpp ProcessUnitCommand): a being-built target is refused
 	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
 	r.Step(0);
-	KT1_CHECK(r.world.asked.size() == 3 && r.world.asked[1] == 0.0f && r.world.asked[2] == 0.0f);
+	KT1_CHECK(r.world.asked.empty());
 	r.walk.Grant(0, 1, 0, r.world);
 	r.walk.Apply(Change(Op::CaptureStep, 1, 3));
 	r.Step(3);
-	KT1_CHECK(r.world.Did("destroy 3") && r.world.Did("create 7"));
+	KT1_CHECK(r.world.asked.empty() && !r.world.Did("destroy 3") && !r.world.Did("create 7"));
+	KT1_CHECK(r.world.units[3].team == 1);
 }
 
 KT1_CASE("ECOB-WALK-CAPTURE-MULTI", "unequal captors finish in half the faster unit's time at one target cost") {
@@ -1246,4 +1248,30 @@ KT1_CASE("ECOB-REPLAY", "a recorded run replays with every column the same, chan
 		if (i != rows.size() / 2) cut.Add(rows[i]);
 	cut.Run();
 	KT1_CHECK(cut.Failed() || cut.Computed().size() != notes.size());
+}
+
+KT1_CASE("ECOB-WALK-TRACE-UNIT", "a unit's trace row carries the vetoes and airborne; a row without them keeps its older, shorter form") {
+	size_t plain = 0;
+	for (int bits = 0; bits < 8; ++bits) {
+		UnitFacts in;
+		in.exists = true;
+		in.def = SITE;
+		in.health = 30;
+		in.regenPerSecond = 2;
+		in.noCapture = (bits & 1) != 0;
+		in.noReclaim = (bits & 2) != 0;
+		in.airborne = (bits & 4) != 0;
+		Trace::Bytes bytes;
+		Fields::Put put{bytes};
+		Fields::Each(put, in);
+		if (bits == 0) plain = bytes.Size();
+		KT1_CHECK(bytes.Size() == plain + (in.airborne ? 3 : (bits != 0 ? 2 : 0)));
+		Trace::ByteReader reader(bytes.View());
+		Fields::Get get{reader};
+		UnitFacts out;
+		Fields::Each(get, out);
+		KT1_CHECK(!reader.Failed() && reader.Left() == 0);
+		KT1_CHECK(out.noCapture == in.noCapture && out.noReclaim == in.noReclaim && out.airborne == in.airborne);
+		KT1_CHECK(out.exists && out.def == SITE && out.health == 30 && out.regenPerSecond == 2);
+	}
 }

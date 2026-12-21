@@ -1,6 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 BuildSteps core: the trace form of the walk's plain values, field by field (a struct copy's padding would differ):
-// one definition for the recorder and the replay. Used by Replay.cpp and Replayer.cpp only. No engine include.
+// one definition for the recorder and the replay. Used by Replay.cpp, Replayer.cpp and the walk cases only. No engine include.
 
 #ifndef KT1_CORE_BUILD_STEPS_REPLAY_FIELDS_H
 #define KT1_CORE_BUILD_STEPS_REPLAY_FIELDS_H
@@ -43,14 +43,17 @@ struct Get {
 
 template<class S> void Each(S& s, int32_t& v) { s(v); }
 template<class S, class T> void Each(S& s, T& v) { v.Visit(s); }
-// Unit reads are individual trace rows. Keep the original row when neither veto is present.
+// Unit reads are individual trace rows. Keep the original row when neither veto is present and the unit is not
+// airborne; an older trace's row ends before the vetoes or before airborne, and both read as false.
 inline void Each(Put& s, UnitFacts& v) {
 	v.Visit(s);
-	if (v.noCapture || v.noReclaim) { s(v.noCapture); s(v.noReclaim); }
+	if (v.noCapture || v.noReclaim || v.airborne) { s(v.noCapture); s(v.noReclaim); }
+	if (v.airborne) s(v.airborne);
 }
 inline void Each(Get& s, UnitFacts& v) {
 	v.Visit(s);
 	if (s.bytes.Left() > 0) { s(v.noCapture); s(v.noReclaim); }
+	if (s.bytes.Left() > 0) s(v.airborne);
 }
 template<class S> void Each(S& s, std::pair<int32_t, float>& v) {
 	s(v.first);
