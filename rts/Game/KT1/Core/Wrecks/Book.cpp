@@ -172,6 +172,8 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	w.overkill = overkill;
 	w.def = death.def;
 	Place(w, u.x, u.y, u.z, world, u.airborne);
+	w.y = u.y;
+	w.keepY = build < 1;   // PARITY: a half-built unit's wreck keeps the unit's height, not the ground's
 	// PARITY:02-121 keep the resource factor of the original layer. Only axes strictly outside
 	// move five map units inward. Explicit cargo contact points take precedence.
 	if (const auto b = world.ReturnBounds(death.unit)) {

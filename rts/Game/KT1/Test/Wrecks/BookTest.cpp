@@ -298,6 +298,23 @@ KT1_CASE("WRECK-RETURN", "off-map deaths return to the playable rectangle withou
 	KT1_CHECK(g.Kill(LAND + 2, T1, 3).wreck.x == 1600);
 }
 
+KT1_CASE("WRECK-HALF-BUILT-HEIGHT", "a half-built unit's wreck stays at the unit's height; a finished unit's lands on the ground") {
+	Game g;
+	g.world.ground = 0;
+	g.Spawn(LAND, 0.5f, 40);
+	const Result a = g.Kill(LAND, T1, 1);
+	KT1_CHECK(a.wreck.keepY && a.wreck.y == 40);
+	g.Spawn(LAND + 1, 1, 40);
+	KT1_CHECK(!g.Kill(LAND + 1, T1, 2).wreck.keepY);
+	for (int f = 1; f < 400; ++f) g.Step(f);
+	int half = 0, whole = 0;
+	for (const auto& [id, feature] : g.world.features) {
+		if (feature.y == 40) ++half;
+		else if (feature.y == 0) ++whole;
+	}
+	KT1_CHECK(half == 1 && whole == 1);
+}
+
 KT1_CASE("WRECK-AIR-LAYER", "an aircraft above deep water keeps its dry resources and settles on the seabed") {
 	Game g;
 	g.world.ground = -48;

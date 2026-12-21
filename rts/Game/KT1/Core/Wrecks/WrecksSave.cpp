@@ -47,12 +47,14 @@ bool Get(Reader& r, Values& v) {
 void Put(Writer& w, const Wreck& x) {
 	w.F32(x.dryMetal); w.F32(x.dryEnergy); w.F32(x.health); w.F32(x.metal); w.F32(x.energy); w.F32(x.x); w.F32(x.z);
 	w.F32(x.overkill); w.Bool(x.water); w.I32(x.heading); w.I32(x.def); w.I32(x.unit); w.I32(x.at);
+	w.F32(x.y); w.Bool(x.keepY);
 }
 
 bool Get(Reader& r, Wreck& x, size_t units, size_t defs) {
 	x.dryMetal = r.F32(); x.dryEnergy = r.F32(); x.health = r.F32(); x.metal = r.F32(); x.energy = r.F32(); x.x = r.F32();
 	x.z = r.F32(); x.overkill = r.F32(); x.water = r.Bool(); x.heading = r.I32(); x.def = r.I32(); x.unit = r.I32();
 	x.at = r.I32();
+	x.y = r.F32(); x.keepY = r.Bool();
 	return r.Ok() && InRange(x.unit, units) && InRange(x.def, defs);
 }
 
