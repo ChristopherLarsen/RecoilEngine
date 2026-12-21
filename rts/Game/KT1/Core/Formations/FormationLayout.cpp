@@ -1086,6 +1086,8 @@ BatchKey KeyOf(int32_t team, const FormationParams& p, bool shift) {
 	k.kind = static_cast<int32_t>(KindOf(p.kind));
 	k.travel = Travel(p.hasTravel, p.travel) ? 1 : 0;
 	k.order = DetMath::RoundHalfUp(p.order);
+	k.layX = DetMath::RoundHalfUp(p.LayX());
+	k.layZ = DetMath::RoundHalfUp(p.LayZ());
 	return k;
 }
 

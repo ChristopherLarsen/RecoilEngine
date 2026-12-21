@@ -47,9 +47,10 @@ struct Batch {                         // the units that got the same order in o
 	std::vector<int32_t> units;        // in the order they came, each once
 	template<class A> void Walk(A& a) { a(team, shift, params, units); }
 	FormationParams Params() const {
-		constexpr size_t P_X = 0, P_Z = 2, P_FX = 3, P_FZ = 4, P_KIND = 5, P_TRAVEL = 6, P_ORDER = 7;   // DESIGN: the order's parameters
+		constexpr size_t P_X = 0, P_Z = 2, P_FX = 3, P_FZ = 4, P_KIND = 5, P_TRAVEL = 6, P_ORDER = 7, P_LAY_X = 8, P_LAY_Z = 9;   // DESIGN: the order's parameters
 		const auto at = [this](size_t i) { return i < params.size() ? params[i] : 0.0f; };
-		return {at(P_X), at(P_Z), at(P_FX), at(P_FZ), at(P_KIND), at(P_ORDER), params.size() > P_TRAVEL, at(P_TRAVEL)};
+		return {at(P_X), at(P_Z), at(P_FX), at(P_FZ), at(P_KIND), at(P_ORDER), params.size() > P_TRAVEL, at(P_TRAVEL),
+		        params.size() > P_LAY_Z, at(P_LAY_X), at(P_LAY_Z)};
 	}
 	BatchKey Key() const { return KeyOf(team, Params(), shift); }
 };

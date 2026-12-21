@@ -468,6 +468,7 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 
 std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const MoveOrder& o) {
 	const int32_t order = Positional(o.order) ? o.order : CMD_MOVE;
+	const Num layX = o.hasOrigin ? o.originX : o.x, layZ = o.hasOrigin ? o.originZ : o.z;   // DS-000095
 	std::vector<F::Member> members;
 	for (const int32_t id : units) {
 		const CUnit* u = Doors::Living(id);
@@ -525,12 +526,12 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		F::Facing(o.fx, o.fz, nfx, nfz);
 		// PARITY:MOVE-ATK-2: a turn under 108 degrees keeps the assignment too, the template turned about the centre
 		if (git != state.groups.end() && heldCount == members.size()
-		    && F::KindOf(o.kind) == git->second.kind && !std::isnan(o.x) && !std::isnan(o.z)
-		    && (o.x != git->second.cx || o.z != git->second.cz || nfx != git->second.fx || nfz != git->second.fz)
-		    && state.SetGroupPose(heldGroup, o.x, o.z, nfx, nfz, MU)) {
+		    && F::KindOf(o.kind) == git->second.kind && !std::isnan(layX) && !std::isnan(layZ)
+		    && (layX != git->second.cx || layZ != git->second.cz || nfx != git->second.fx || nfz != git->second.fz)
+		    && state.SetGroupPose(heldGroup, layX, layZ, nfx, nfz, MU)) {
 			F::Group& g = state.groups[heldGroup];
 			Num dx = 0, dz = 0;   // the move itself is new, as on the plan path below
-			F::RouteDirection(members, o.x, o.z, dx, dz);
+			F::RouteDirection(members, layX, layZ, dx, dz);
 			g.dx = dx;
 			g.dz = dz;
 			g.speed = values.values.speed;
@@ -561,14 +562,14 @@ std::vector<F::Slot> Formations::Move(const std::vector<int32_t>& units, const M
 		// 03-035 (CAiFormationInstance, FRM-002 v2): ground and air laid apart, each its own group and leader; on
 		// overlap the air group follows the ground leader at the slower layer's speed
 		F::LayerPlans lp;
-		F::PlanLayers(members, {o.x, o.z, o.fx, o.fz, o.kind, MU}, values.values, rankWidth, lp);
+		F::PlanLayers(members, {layX, layZ, o.fx, o.fz, o.kind, MU}, values.values, rankWidth, lp);
 		Num dx = 0, dz = 0;
-		F::RouteDirection(members, o.x, o.z, dx, dz);
+		F::RouteDirection(members, layX, layZ, dx, dz);
 		const auto addLayer = [&](const F::Plan& plan, const F::LayerInfo& info, F::Layer layer) {
 			const int32_t gid = state.NewGroup(dx, dz, values.values.speed, gs->GetLuaSimFrame(), info.leader, layer);
 			F::Group& g = state.groups[gid];
-			g.cx = o.x;
-			g.cz = o.z;
+			g.cx = layX;
+			g.cz = layZ;
 			g.fx = plan.fx;
 			g.fz = plan.fz;
 			g.rx = plan.rx;
@@ -725,6 +726,9 @@ void Formations::Serve() {
 		o.travel = F::Travel(p.hasTravel, p.travel);
 		o.shift = b.shift;
 		o.order = static_cast<int32_t>(p.order);
+		o.hasOrigin = p.hasOrigin;
+		o.originX = p.originX;
+		o.originZ = p.originZ;
 		Move(b.units, o);
 		++state.served;
 		Doors::GameParam("frm_orders", static_cast<float>(state.served), Doors::PUBLIC);
@@ -933,12 +937,15 @@ void Formations::Replan(F::Group& g, const std::vector<int32_t>& ids) {
 		const auto it = state.held.find(s.id);
 		if (u == nullptr || it == state.held.end()) continue;
 		F::HoldRecord& h = it->second;
+		auto& centres = Core::OrderGeom::FormationCentres::Shared();
+		float cxDrawn = static_cast<float>(g.cx), czDrawn = static_cast<float>(g.cz);
+		centres.Centre(s.id, static_cast<float>(h.x), static_cast<float>(h.z), cxDrawn, czDrawn);   // DS-000095: the point stays the move's
 		h.across = s.across;
 		h.behind = s.behind;
 		h.front = s.behind == 0;
 		h.x = s.x;
 		h.z = s.z;
-		Core::OrderGeom::FormationCentres::Shared().Note(s.id, s.x, s.z, static_cast<float>(g.cx), static_cast<float>(g.cz), false);   // UI-153 R27
+		centres.Note(s.id, s.x, s.z, cxDrawn, czDrawn, false);   // UI-153 R27
 		Give(*u, h.order, {s.x, Height(s.x, s.z), s.z}, 0);
 	}
 }

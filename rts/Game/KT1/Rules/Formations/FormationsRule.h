@@ -27,6 +27,8 @@ public:
 		Num x = 0, z = 0, fx = 0, fz = 0, kind = 0;
 		bool travel = true, shift = false;
 		int32_t order = 0;
+		bool hasOrigin = false;          // DS-000095: the slots are laid from (originX, originZ), not from the point x, z
+		Num originX = 0, originZ = 0;
 	};
 
 	Formations();
