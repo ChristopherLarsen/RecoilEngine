@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Giants core: the reach and the pull of the tractor claw (port 13-028). Engine-free, in elmos.
+// KT1 Giants core: the reach, the pull and the crush of the tractor claw (port 13-028). Engine-free, in elmos.
 
 #ifndef KT1_CORE_GIANTS_CLAW_H
 #define KT1_CORE_GIANTS_CLAW_H
@@ -23,6 +23,43 @@ inline bool ClawReaches(float sqDistance, float lo, float hi) { return sqDistanc
 
 // how far a held unit moves in one frame: speed in elmos a second, never past the giant
 inline float ClawStep(float speed, float distance, int fps) { return std::min(speed / fps, distance); }
+
+// PARITY:units ual0401: the arms are its second and third weapons, and each holds a unit of its own
+constexpr int CLAW_SLOTS[] = {1, 2};
+constexpr int CLAW_TICK = 3;                    // REQ OUT-0001: frames of one of the original's ticks
+constexpr int CLAW_REST = 5 * CLAW_TICK;        // PARITY:lua ADFTractorClaw OnInvalidTargetThread: an arm that fired at a unit it cannot take
+
+enum class ClawStage : int { Reach = 0, Pull = 1, Crush = 2 };   // on its way out; bringing the unit in; at the arm
+enum class ClawAct : int { None = 0, Hurt = 1, Drop = 2 };
+
+// One arm's hold on one unit. As the original: a unit is hurt only once it is at the arm, and no one picks it as a new
+// target while it is pulled in.
+struct ClawHold {
+	ClawStage stage = ClawStage::Reach;
+	float left = 0;   // elmos from the arm's muzzle
+	int next = 0;     // frame of the next step of Reach and Crush
+
+	void Start(int frame, float distance) { stage = ClawStage::Reach; left = distance; next = frame + CLAW_TICK; }
+	bool Hidden() const { return stage == ClawStage::Pull; }     // not to be picked as a target
+	bool Attached() const { return stage != ClawStage::Reach; }  // the arm moves it
+
+	// One frame. floor: at this health and above it is hurt again, below it is dropped. every: frames between two hits.
+	ClawAct Step(int frame, float speed, int fps, float health, float floor, int every) {
+		if (stage == ClawStage::Reach) {
+			if (frame >= next) stage = ClawStage::Pull;
+			return ClawAct::None;
+		}
+		if (stage == ClawStage::Pull) {
+			left -= ClawStep(speed, left, fps);
+			if (left <= 0) { left = 0; stage = ClawStage::Crush; next = frame + CLAW_TICK; }
+			return ClawAct::None;
+		}
+		if (frame < next) return ClawAct::None;
+		if (health < floor) return ClawAct::Drop;
+		next = frame + every;
+		return ClawAct::Hurt;
+	}
+};
 
 } // namespace KT1::Core::Giants
 

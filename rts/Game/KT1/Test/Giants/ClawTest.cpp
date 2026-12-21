@@ -24,3 +24,38 @@ KT1_CASE("GIANTS-CLAW-PULL", "the pull speed is per second, and the last step en
 	KT1_CHECK_EQ(frames, 60.0f);   // 240 elmos at 120 a second: two seconds
 	KT1_CHECK_EQ(ClawStep(120, 1.5f, 30), 1.5f);
 }
+
+KT1_CASE("GIANTS-CLAW-CRUSH", "a held unit is hurt only at the arm, hidden only during the pull, and dropped below the floor") {
+	ClawHold hold;
+	hold.Start(100, 160);
+	float health = 700;
+	int hits = 0, firstHit = -1, lastHit = -1, dropped = -1, arrived = -1;
+	for (int frame = 101; frame < 400 && dropped < 0; ++frame) {
+		const bool pulling = hold.stage == ClawStage::Pull;
+		KT1_CHECK_EQ(hold.Hidden(), pulling);
+		const ClawAct act = hold.Step(frame, 80, 30, health, 241, 33);
+		if (arrived < 0 && hold.stage == ClawStage::Crush) arrived = frame;
+		if (act == ClawAct::Hurt) {
+			KT1_CHECK_EQ(hold.left, 0.0f);
+			if (firstHit < 0) firstHit = frame; else KT1_CHECK_EQ(frame - lastHit, 33);
+			lastHit = frame;
+			health -= 240;
+			++hits;
+		}
+		if (act == ClawAct::Drop) dropped = frame;
+	}
+	KT1_CHECK(arrived >= 163 && arrived <= 164);   // out for 3 frames, then 160 elmos at 80 a second
+	KT1_CHECK_EQ(firstHit, arrived + 3);
+	KT1_CHECK_EQ(hits, 2);                         // 700, 460, 220: below 241
+	KT1_CHECK_EQ(dropped, lastHit + 33);
+}
+
+KT1_CASE("GIANTS-CLAW-WEAK", "a unit already below the floor is brought in and dropped without a hit; one at the floor is hit") {
+	for (const float health : {240.0f, 241.0f}) {
+		ClawHold hold;
+		hold.Start(0, 8);
+		ClawAct act = ClawAct::None;
+		for (int frame = 1; frame < 100 && act == ClawAct::None; ++frame) act = hold.Step(frame, 128, 30, health, 241, 33);
+		KT1_CHECK(act == (health < 241 ? ClawAct::Drop : ClawAct::Hurt));
+	}
+}
