@@ -594,6 +594,67 @@ KT1_CASE("ECOB-WALK-BUILD", "a build asks its cost for the settle; the grant pay
 	KT1_CHECK_EQ(r.pauses.size(), size_t(2));
 }
 
+KT1_CASE("ECOB-COMMAND-ARM", "ORD-006 v4 R2: an open commander arm must still turn before a build, repair or wreck gain") {
+	// A fresh order on a fixed target, changing only the hull direction. Exercise Walk::SetupDone,
+	// including d.command, the world bearing and the difference between an absent arm and explicit zero.
+	enum class Job { Build, Repair, Reclaim };
+	const auto first = [](Job job, float front, bool hasArm) {
+		struct Facing: Small {
+			float fx = 1;
+			Place Where(UnitId id) override {
+				Place p;
+				if (id == 1) p.fx = fx;
+				if (id == 2) p.x = 16;
+				return p;
+			}
+		} world;
+		world.fx = front;
+		auto defs = Defs();
+		defs[BUILDER].command = true;
+		defs[BUILDER].hasArm = hasArm;
+		defs[BUILDER].armUnfold = 0;   // REQ ORD-006 v4 R2
+		auto v = Active();
+		constexpr float RAD = 3.14159265358979f / 180.0f;
+		// PARITY:G0-ORD, T0-LAND-CMD-A (1224 ecoframe, ten settles per second)
+		v.armTurn = 360 * RAD;
+		v.armOnTarget = 15 * RAD;
+		v.armRefTick = 0.1f;
+		v.workLatency = 2 * v.settleSteps;
+		Walk walk;
+		walk.Init(16, 2, v, defs, {CAPTURE_COMMAND});
+		world.changed = [&](const Input& in) { walk.Apply(in); };
+		world.Add(1, BUILDER, 0, 1, 100);
+		walk.Apply(Change(Op::Existing, 1, NONE, BUILDER));
+		if (job == Job::Reclaim) {
+			world.features[5] = {true, false, {100, 0}, {100, 0}, 16, 0};
+		} else {
+			world.Add(2, SITE, 0, job == Job::Build ? 0.5f : 1.0f, 50);
+			world.building[1] = 2;
+		}
+		for (int tick = 1; tick <= 12; ++tick) {
+			const int now = tick * v.settleSteps;
+			if (job == Job::Reclaim) walk.Apply(Change(Op::FeatureStep, 1, 5));
+			Pending pending;
+			while (walk.Step(now, world, pending)) {}
+			if (job == Job::Reclaim) {
+				if (world.gained.m > 0) return tick;
+			} else if (!world.asked.empty()) {
+				walk.Grant(0, 1, now, world);
+				return world.units[2].health > 50 ? tick : 0;
+			}
+		}
+		return 0;
+	};
+	for (const Job job : {Job::Build, Job::Repair, Job::Reclaim}) {
+		const int ahead = first(job, 1, true);
+		const int behind = first(job, -1, true);
+		KT1_CHECK_EQ(ahead, 3);   // REQ ORD-006 v4 R2, first progress after two empty settles
+		KT1_CHECK_EQ(behind - ahead, 5);   // five 36-degree turns to enter the 15-degree tolerance
+		KT1_CHECK_EQ(first(job, 1, false), 1);
+		KT1_CHECK_EQ(first(job, -1, false), 1);
+	}
+}
+
 KT1_CASE("ECOB-WALK-RECLAIM", "a wreck gives its share and its gain goes to the economy; a finished unit pays and goes without a wreck") {
 	Run r;
 	r.world.features[5] = {true, false, {100, 0}, {100, 0}};
