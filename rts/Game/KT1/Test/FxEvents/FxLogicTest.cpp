@@ -277,12 +277,12 @@ KT1_RATE_CASE("FXEV-DS110-HIT-POINT", "DS-000110: a shot that struck a unit or f
 	OnExplosion(r.Env(5), {1, 3, other});                         // ground: no shot is named
 	r.out.Clear();
 	OnProjectileDestroyed(r.Env(5), {42, 1, 3, start, {10.0f, 0.0f, 0.0f}});
-	OnProjectileDestroyed(r.Env(5), {43, 1, 3, start, {10.0f, 0.0f, 0.0f}, false, Projectiles::EndCause::InPlace});
+	OnProjectileDestroyed(r.Env(5), {43, 1, 3, start, {10.0f, 0.0f, 0.0f}, false, EndCause::InPlace});
 	OnProjectileDestroyed(r.Env(6), {44, 1, 3, start, {10.0f, 0.0f, 0.0f}});     // its hit was a step ago: it flew on
 	KT1_CHECK_EQ(r.Get<ShotEnd>(0).pos.x, 16.0f);
 	KT1_CHECK_EQ(r.Get<ShotEnd>(0).vel.x, 10.0f);
 	KT1_CHECK_EQ(r.Get<ShotEnd>(1).pos.x, 10.0f);
-	KT1_CHECK(r.Get<ShotEnd>(0).cause == Projectiles::EndCause::Unknown && r.Get<ShotEnd>(1).cause == Projectiles::EndCause::InPlace);
+	KT1_CHECK(r.Get<ShotEnd>(0).cause == EndCause::Unknown && r.Get<ShotEnd>(1).cause == EndCause::InPlace);
 	KT1_CHECK_EQ(r.Get<ShotEnd>(2).pos.x, 10.0f);
 	OnExplosion(r.Env(7), {1, 3, hit, false, 45});
 	KT1_CHECK_EQ(r.state.objectHits.size(), size_t(1));

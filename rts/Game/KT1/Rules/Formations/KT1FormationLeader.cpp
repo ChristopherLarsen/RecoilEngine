@@ -101,7 +101,7 @@ bool Formations::OnOwnPath(const CUnit& u) {
 
 bool Formations::Follows(const CUnit& u, Num x, Num z) const {
 	if (!leaderOn || u.exitFactoryId >= 0) return false;
-	const auto follower = [&](int32_t group, UnitId leader) {
+	const auto follower = [&](int32_t group, F::UnitId leader) {
 		return state.FormOf(group) != nullptr && leader != -1 && leader != u.id && Living(leader);
 	};
 	if (pending.unit == u.id && AtSlot({x, z}, {.x = pending.x, .z = pending.z})) {

@@ -1,7 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // DS-000186: the overview map's zoom belongs to one match.
 #include "../KT1Test.h"
-#include "Game/UI/SupComMiniMapZoomView.h"
+#include "Game/KT1/Core/Input/SupComMiniMapZoomView.h"
 
 KT1_CASE("INPUT-MINIMAP-ZOOM-RESET", "a zoomed region of a large map is gone after the reset a new match does: the next, smaller map shows whole and centred, and zooms as usual") {
 	constexpr float LARGE = 4096.0f, SMALL = 2048.0f;
