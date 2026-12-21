@@ -483,6 +483,49 @@ KT1_CASE("PLACE-SKIRT-EDGE", "DS-000113: a site whose placement skirt leaves the
 	KT1_CHECK(CheckSite(k, 20, 1004, 0, true, v, flat, none, no, bx, bz) == Reason::NONE);
 }
 
+// Issue 282: the rule gives an order again wherever the engine would build elsewhere, so its own centre must be the engine's.
+// Else the order it gives is again "elsewhere": AllowCommand calls itself until "C stack overflow"
+KT1_CASE("BLD-001-ENGINE-CENTRE", "issue 282: the placement rule and Pos2BuildPos build a kind at one centre, so no order is given again without end") {
+	struct Case { int xsize, zsize; float placeX, placeZ; };
+	// footprint squares, skirt elmos: radar, land factory, naval factory, hydrocarbon plant, torpedo launcher, extractor, wall, fraction
+	constexpr Case CASES[] = {{1, 1, 16, 16}, {5, 5, 64, 64}, {6, 8, 72, 88}, {3, 3, 48, 48}, {2, 2, 24, 24}, {2, 2, 16, 16}, {1, 1, 0, 0}, {1, 2, 20, 11}};
+	constexpr float CELL = 16;
+	for (const Case& c : CASES) {
+		for (int facing = 0; facing < 4; ++facing) {
+			const bool turned = (facing & 1) != 0;
+			const int nx = turned ? SnapSquares(c.zsize, c.placeZ) : SnapSquares(c.xsize, c.placeX);
+			const int nz = turned ? SnapSquares(c.xsize, c.placeX) : SnapSquares(c.zsize, c.placeZ);
+			for (float at = 200; at < 232; at += 1) {
+				const float x = at, z = 431 - at;
+				float bx = 0, bz = 0, again = 0, againZ = 0;
+				SnapKind(x, z, c.xsize, c.zsize, c.placeX, c.placeZ, facing, CELL, true, bx, bz);
+				KT1_CHECK(bx == SnapSquareLine(x, nx) && bz == SnapSquareLine(z, nz));     // no order is given again
+				KT1_CHECK(bx == SnapSquareLine(bx, nx) && bz == SnapSquareLine(bz, nz));   // and one at the centre stays
+				SnapKind(bx, bz, c.xsize, c.zsize, c.placeX, c.placeZ, facing, CELL, true, again, againZ);
+				KT1_CHECK(again == bx && againZ == bz);
+			}
+		}
+	}
+	float bx = 0, bz = 0;
+	SnapKind(203, 203, 5, 5, 64, 64, 0, CELL, true, bx, bz);   // a land factory: its 8-square skirt sits on square lines
+	KT1_CHECK(bx == 200 && bz == 200);
+	SnapKind(203, 203, 5, 5, 64, 64, 0, CELL, false, bx, bz);  // not a fine kind: the footprint on the build grid, as before
+	float cx = 0, cz = 0;
+	Snap(203, 203, FootprintHalf(5, 5, 0), CELL, false, cx, cz);
+	KT1_CHECK(bx == cx && bz == cz);
+	Kind k;                                                    // the check judges, and gives back, the same centre
+	k.structure = k.fine = true;
+	k.layers.land = true;
+	k.variation = 16;
+	k.xsize = k.zsize = 5;
+	k.placeX = k.placeZ = 64;
+	SiteValues v;
+	v.mapX = v.mapZ = 2048;
+	KT1_CHECK(CheckSite(k, 203, 203, 0, true, v, [](float, float) { return 10.0f; }, [](float, float) { return false; },
+		[](DepositKind, float, float, float, float, bool) { return false; }, bx, bz) == Reason::NONE);
+	KT1_CHECK(bx == 200 && bz == 200);
+}
+
 KT1_CASE("BLD-004-ORDER", "the check gives one reason in BLD-004 R6 order: list, map, terrain, slope, structure, deposit") {
 	Kind k;
 	k.structure = true;

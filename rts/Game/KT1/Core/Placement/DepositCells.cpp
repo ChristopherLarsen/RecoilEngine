@@ -61,6 +61,18 @@ void Snap(float x, float z, Half half, float cell, bool fine, float& outX, float
 	outZ = SnapAxis(z, half.z + half.z, grid, up);
 }
 
+int SnapSquares(int size, float place) { return std::max(size, static_cast<int>(place / SQUARE + HALF)); }
+
+float SnapSquareLine(float v, int squares) { return SnapAxis(v, static_cast<float>(std::max(squares, 1)) * SQUARE, SQUARE, false); }
+
+void SnapKind(float x, float z, int xsize, int zsize, float placeX, float placeZ, int facing, float cell, bool fine, float& outX, float& outZ) {
+	if (fine) {
+		xsize = SnapSquares(xsize, placeX);
+		zsize = SnapSquares(zsize, placeZ);
+	}
+	Snap(x, z, FootprintHalf(xsize, zsize, facing), cell, fine, outX, outZ);
+}
+
 Rect DepositRect(const Deposit& d, float cell) {
 	if (d.nx == 0 && d.nz == 0) {
 		const float i = std::floor(d.x / cell), j = std::floor(d.z / cell);

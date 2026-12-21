@@ -52,7 +52,7 @@ Reason CheckSite(const Kind& k, float x, float z, int facing, bool listed, const
 	const Half h = FootprintHalf(k.xsize, k.zsize, facing);
 	auto outside = [&v](const Rect& r) { return r.x1 < 0 || r.z1 < 0 || r.x2 > v.mapX || r.z2 > v.mapZ; };
 	if (outside(Around(x, z, h))) return Reason::OUTSIDE_MAP;                  // BLD-001 R6, as ordered
-	Snap(x, z, h, v.cell, k.fine, bx, bz);
+	SnapKind(x, z, k.xsize, k.zsize, k.placeX, k.placeZ, facing, v.cell, k.fine, bx, bz);
 	const Rect r = Around(bx, bz, h);
 	if (outside(r)) return Reason::OUTSIDE_MAP;
 	// PARITY DS-000113: the original refuses a site whose skirt, not only its footprint, leaves the map

@@ -50,7 +50,7 @@ struct Spec {
 	float lostTop = 0, lostAccel = 0;   // elmos a step; elmos a step squared, above 0 slows
 	int32_t lostStop = 0;          // steps
 	int32_t selfDestruct = 0;      // steps after its creation it explodes where it is; 0: never
-	bool lostAsks = true;          // it asks its weapon for a new target first (a split torpedo has no weapon to ask)
+	bool lostInWater = false;      // it splits in the water: until then it only falls, and its target's death changes nothing
 };
 
 // DS-000039: steps a shot needs to cover `dist` starting at `v0` and gaining `a` a step up to `top` (elmos, a step).

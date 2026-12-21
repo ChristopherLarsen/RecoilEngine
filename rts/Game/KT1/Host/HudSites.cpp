@@ -188,7 +188,6 @@ static int PulledDeposit(const std::vector<C::Deposit>& all, float x, float z, f
 }
 
 Site Snap(int def, float x, float z, int facing) {
-	const auto half = HalfOf(Footprint(def, facing));
 	const float cell = Cell();
 	const bool point = NeedsPoint(def), hydro = NeedsHydrocarbon(def);
 	const bool fine = !point && !hydro && Is(def, "supcom_footprint_squares");
@@ -203,7 +202,11 @@ Site Snap(int def, float x, float z, int facing) {
 			z = (r.z1 + r.z2) * HALF;
 		}
 	}
-	C::Snap(x, z, half, cell, fine, out.x, out.z);
+	const auto* d = Def(def);
+	const auto* k = HudUnits::Find(def);
+	const int xsize = d == nullptr ? 0 : d->xsize, zsize = d == nullptr ? 0 : d->zsize;
+	const P::Size skirt = d == nullptr || k == nullptr ? P::Size{} : P::Place(*k, xsize, zsize, 0);
+	C::SnapKind(x, z, xsize, zsize, skirt.w, skirt.h, facing, cell, fine, out.x, out.z);   // the ghost stands where the rule and the engine build
 	out.y = HudUnits::Height(out.x, out.z);
 	return out;
 }

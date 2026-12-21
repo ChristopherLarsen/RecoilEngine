@@ -349,19 +349,16 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 // target it has now. None: it explodes where it is after `lostLife`. Its launcher dead: it flies on, as nothing answers.
 void ProjectileState::LostTarget(int32_t pro, Flight& f, const Spec& w, int32_t step, World& world) {
 	if (w.lostLife <= 0 || f.askAt == Flight::ASKED) return;
-	if (w.lostAsks) {
-		if (f.askAt == NONE) f.askAt = step + values.stepsPerTick;
-		if (step < f.askAt) return;
-		f.askAt = Flight::ASKED;
-		if (world.LauncherGone(pro)) return;
-		const int32_t next = world.Retarget(pro);
-		if (next != NONE && next != f.unit && world.UnitValid(next) && !world.UnitDead(next)) {
-			f.unit = next;
-			f.askAt = NONE;
-			return;
-		}
-	}
+	if (f.askAt == NONE) f.askAt = step + values.stepsPerTick;
+	if (step < f.askAt) return;
 	f.askAt = Flight::ASKED;
+	if (world.LauncherGone(pro)) return;
+	const int32_t next = world.Retarget(pro);
+	if (next != NONE && next != f.unit && world.UnitValid(next) && !world.UnitDead(next)) {
+		f.unit = next;
+		f.askAt = NONE;
+		return;
+	}
 	f.endAt = step + w.lostLife;
 	const int32_t ttl = world.ShotTtl(pro);
 	if (ttl >= 0 && ttl <= w.lostLife) world.SetShotTtl(pro, w.lostLife + 1);   // the end replaces its own, later or sooner
@@ -387,7 +384,7 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 		else { f.unit = NONE; f.aim = f.point; }
 	}
 	std::optional<V3> aim = TargetPos(f, &at, world);
-	if (!aim && f.unit != NONE) {
+	if (!aim && f.unit != NONE && (!w.lostInWater || at.y < 0)) {
 		LostTarget(pro, f, w, step, world);
 		aim = TargetPos(f, &at, world);
 	}
