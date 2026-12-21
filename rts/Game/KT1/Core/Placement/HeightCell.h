@@ -62,6 +62,18 @@ private:
 	}
 };
 
+// A ray that stays in one row or column of cells: `hit(cell)` for each from `first` to `last`, the one it ends in too, as the
+// original does. The first result that is not negative, else -1.
+template <typename Test>
+float FirstHitAlong(int first, int last, Test&& hit) {
+	const int step = (last >= first) ? 1 : -1;
+	for (int cell = first; ; cell += step) {
+		const float at = hit(cell);
+		if (at >= 0.0f) return at;
+		if (cell == last) return -1.0f;
+	}
+}
+
 } // namespace KT1::Core::Placement
 
 #endif

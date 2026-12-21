@@ -7,6 +7,7 @@
 
 #include <cmath>
 
+using KT1::Core::Placement::FirstHitAlong;
 using KT1::Core::Placement::HeightCell;
 
 namespace {
@@ -78,6 +79,22 @@ KT1_CASE("HIT-TERR-START", "a start on the surface pointing down hits at once; o
 	KT1_CHECK(flat.Hit({0.3f, 4, 0.3f}, {0.6f, 3, 0.6f}) == -1);
 	KT1_CHECK(flat.Hit({0.3f, 4, 0.3f}, {0.6f, 6, 0.6f}) == -1);
 	KT1_CHECK(flat.Hit({0.3f, 5, 0.3f}, {0.6f, 6, 0.6f}) == -1);
+}
+
+KT1_CASE("HIT-TERR-LAST-SQUARE", "a ray along one row of squares is tested against the square it ends in, either way") {
+	const float map[] = {0, 0, 0, 0,  0, 0, 0, 0};   // three flat squares in a row
+	const auto along = [&](HeightCell::Point a, HeightCell::Point b) {
+		return FirstHitAlong(int(a.fx), int(b.fx), [&](int x) {
+			return HeightCell::At(map, x, 4).Hit({a.fx - x, a.y, a.fz}, {b.fx - x, b.y, b.fz});
+		});
+	};
+	KT1_CHECK(Near(along({0.5f, 9, 0.5f}, {2.75f, -1, 0.5f}), 0.9f));      // down in the last of three
+	KT1_CHECK(Near(along({2.5f, 9, 0.5f}, {0.25f, -1, 0.5f}), 0.9f));      // and backwards
+	KT1_CHECK(Near(along({0.5f, 9, 0.2f}, {1.5f, -1, 0.7f}), 0.9f));       // two squares, not quite along the axis
+	KT1_CHECK(Near(along({0.5f, 1, 0.5f}, {2.5f, -9, 0.5f}), 0.1f));       // the first is still the first
+	KT1_CHECK(along({0.5f, 9, 0.5f}, {2.75f, 1, 0.5f}) == -1);             // ends above the ground
+	int visits = 0;
+	KT1_CHECK(FirstHitAlong(4, 4, [&](int) { ++visits; return -2.0f; }) == -1 && visits == 1);
 }
 
 KT1_CASE("HIT-TERR-SEAM", "no ray slips between two cells or between a cell's two triangles") {
