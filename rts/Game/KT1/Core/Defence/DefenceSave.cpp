@@ -15,6 +15,7 @@ void SaveDefence(const DefenceState& state, Registry::Writer& w) {
 		w.Bool(m.redirected);
 		w.I32(m.killAt);
 		w.I32(m.launcher);
+		w.I32(m.lure);
 	}
 	Registry::PutCount(w, state.defenders.size());
 	for (const Defender& d : state.defenders) {
@@ -44,12 +45,26 @@ void SaveDefence(const DefenceState& state, Registry::Writer& w) {
 		w.I32(c.weaponDef);
 		w.I32(c.deflected);
 	}
+	Registry::PutCount(w, state.interceptors.size());
+	for (const Interceptor& i : state.interceptors) {
+		w.I32(i.projectile);
+		w.I32(i.ally);
+		w.I32(i.launcher);
+		w.I32(i.weaponDef);
+		w.I32(i.target);
+		w.I32(i.age);
+		w.Bool(i.wet);
+		w.Bool(i.entered);
+		w.Bool(i.lost);
+		for (const float x : i.last) w.F32(x);
+	}
 }
 
 bool LoadDefence(DefenceState& state, Registry::Reader& r) {
 	state.missiles.clear();
 	state.flares.clear();
 	state.charges.clear();
+	state.interceptors.clear();
 	state.defenders.clear();
 	const bool missiles = Registry::GetIds(r, [&](int32_t id) {
 		Missile m;
@@ -62,7 +77,8 @@ bool LoadDefence(DefenceState& state, Registry::Reader& r) {
 		m.redirected = r.Bool();
 		m.killAt = r.I32();
 		m.launcher = r.I32();
-		if (m.killAt < NONE || m.launcher < NONE) return false;
+		m.lure = r.I32();
+		if (m.killAt < NONE || m.launcher < NONE || m.lure < LURE_LOST) return false;
 		state.missiles.push_back(m);
 		return r.Ok();
 	});
@@ -111,7 +127,25 @@ bool LoadDefence(DefenceState& state, Registry::Reader& r) {
 		state.charges.push_back(c);
 		return r.Ok();
 	});
-	return charges && r.Ok();
+	if (!charges) return false;
+	const bool interceptors = Registry::GetIds(r, [&](int32_t id) {
+		Interceptor i;
+		i.projectile = id;
+		i.ally = r.I32();
+		i.launcher = r.I32();
+		i.weaponDef = r.I32();
+		i.target = r.I32();
+		i.age = r.I32();
+		i.wet = r.Bool();
+		i.entered = r.Bool();
+		i.lost = r.Bool();
+		for (float& x : i.last) x = r.F32();
+		if (id < 0 || i.ally < NONE || i.launcher < NONE || i.target < NONE || i.age < 0) return false;
+		if (!Registry::InRange(i.weaponDef, state.weapons.size()) || !state.weapons[static_cast<size_t>(i.weaponDef)].launches) return false;
+		state.interceptors.push_back(i);
+		return r.Ok();
+	});
+	return interceptors && r.Ok();
 }
 
 } // namespace KT1::Core::Defence

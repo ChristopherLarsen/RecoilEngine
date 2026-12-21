@@ -8,11 +8,14 @@
 // Config:     gamedata/kt1/defence.lua
 // Unit data:  customParams eco_code (the fire period by code); per weapon targetable, fx_design_class, fx_plain_class / fx_class,
 //             below_water_only, prj_health, targets, interceptor, fire_period, flare_lure / flare_radius / flare_damage,
-//             depthcharge_lure / depthcharge_radius / depthcharge_deflect
+//             depthcharge_lure / depthcharge_radius / depthcharge_deflect; range_min (map units: no missile nearer);
+//             a torpedo defence's charge: depthcharge_speed_max, depthcharge_water_speed, depthcharge_sink (elmos/s),
+//             depthcharge_accel (elmos/s2, below 0 falls), depthcharge_accel_delay (s)
 // Phases:     none: the gadget's call-ins drive it
-// State:      Core/Defence/DefenceState.h: missiles, defenders, flares, charges, the periods shared with the silo missile defence
+// State:      Core/Defence/DefenceState.h: missiles, defenders, flares, charges, interceptors in flight, the periods shared with the silo missile defence
 // Saved game: Persist::Saved, Core/Defence/DefenceSave.h
-// Writes:     the deletion of a missile that is shot down or flare-killed; a lured missile's new target and lifetime
+// Writes:     the deletion of a missile that is shot down or flare-killed; a lured missile's new target and lifetime;
+//             a torpedo defence's interceptors: their launch, velocity each step, lifetime and impact
 // Lua (synced handles only), called by cmb_defence.lua and spc_silo.lua:
 //   ProjectileCreated(pro, owner, wd), ProjectileDestroyed(pro), UnitCreated(u, def), UnitDestroyed(u)
 //   Adopt(u, def): a unit made before the gadget (one it has is left alone)
@@ -38,18 +41,26 @@
 #include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Defence/TorpedoDefence.h"
+#include "Game/KT1/Rules/Projectiles/ProjectilesApi.h"
+#include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
 #include "Lua/LuaUtils.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Projectiles/ProjectileParams.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
+#include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/ObjectDependenceTypes.h"
@@ -62,6 +73,8 @@ namespace DF = Core::Defence;
 using Data::Param;
 using Data::ParamIs;
 using Data::ParamNumber;
+using Rules::Defence::DefendsTorpedo;
+using Rules::Defence::LaunchesInterceptor;
 
 constexpr const char* NAME = "Defence";
 constexpr int32_t NONE = DF::NONE;
@@ -97,8 +110,28 @@ Look Classify(const WeaponDef& wd) {
 	return DF::ClassifyMissile(in);
 }
 
+// what a def's projectiles are to the defence. An interceptor may look like a missile: it never is one
+Look MissileLook(const WeaponDef& wd) { return DefendsTorpedo(wd) ? Look{} : Classify(wd); }
+
+CWeaponProjectile* WeaponShot(int32_t projectile) {
+	CProjectile* p = projectileHandler.GetProjectileBySyncedID(projectile);
+	return p != nullptr && p->weapon ? static_cast<CWeaponProjectile*>(p) : nullptr;
+}
+
+// DamageWorld::SetAim: the old target's dependence goes first
+void Aim(CWeaponProjectile& w, CWorldObject* at) {
+	if (CWorldObject* old = w.GetTargetObject()) {
+		w.DeleteDeathDependence(old, TargetDependence(old));
+		w.SetTargetObject(nullptr);
+	}
+	if (at == nullptr) return;
+	w.AddDeathDependence(at, TargetDependence(at));
+	w.SetTargetObject(at);
+}
+
 class EngineWorld final : public DF::DefenceWorld {
 public:
+	const std::vector<DF::DefenceWeapon>* weapons = nullptr;   // the state's table, by weapon def id
 	std::vector<int32_t> periods;   // by unit def id, steps
 	std::vector<Entry> entries;     // not match state: taken after each step
 
@@ -128,17 +161,77 @@ public:
 	}
 	void Shot(int32_t unit, int32_t step, int32_t missile) override { entries.push_back({false, unit, step, missile, false, 0, 0}); }
 	void Lure(int32_t missile, int32_t flare) override {
-		CProjectile* m = projectileHandler.GetProjectileBySyncedID(missile);
+		CWeaponProjectile* w = WeaponShot(missile);
 		CProjectile* f = projectileHandler.GetProjectileBySyncedID(flare);
-		if (m == nullptr || f == nullptr || !m->weapon) return;
-		CWeaponProjectile* w = static_cast<CWeaponProjectile*>(m);
-		if (CWorldObject* old = w->GetTargetObject()) {   // DamageWorld::SetAim: the old target's dependence goes first
-			w->DeleteDeathDependence(old, TargetDependence(old));
-			w->SetTargetObject(nullptr);
-		}
-		w->AddDeathDependence(f, TargetDependence(f));
-		w->SetTargetObject(f);
+		if (w == nullptr || f == nullptr) return;
+		Aim(*w, f);
 		w->SetTimeToLive(Period(3.05f));   // DESIGN: near the original 3 s; Recoil has no per-shot turn-rate setter, the def's turnrate steers it
+	}
+	// from the k-th muzzle of the firing, along it
+	int32_t Launch(int32_t unit, int32_t weapon, int32_t weaponDef, int32_t shot, int32_t missile) override {
+		CUnit* u = unitHandler.GetUnit(unit);
+		const CProjectile* m = projectileHandler.GetProjectileBySyncedID(missile);
+		ProjectileParams params;
+		params.weaponDef = weaponDefHandler->GetWeaponDefByID(weaponDef);
+		if (u == nullptr || u->script == nullptr || m == nullptr || params.weaponDef == nullptr) return NONE;
+		const int num = weapon - 1;   // the engine counts weapons from 0
+		const CKT1UnitScript* us = dynamic_cast<const CKT1UnitScript*>(u->script);
+		const int piece = us != nullptr ? us->MuzzlePiece(num, shot) : u->script->QueryWeapon(num);
+		float3 pos = u->relMidPos, dir = FwdVector;
+		u->script->GetEmitDirPos(piece, pos, dir);
+		const DF::DefenceWeapon& w = (*weapons)[static_cast<size_t>(weaponDef)];
+		float speed = params.weaponDef->startvelocity > 0 ? params.weaponDef->startvelocity : params.weaponDef->projectilespeed;
+		const float cap = w.tracks ? w.speed : w.maxSpeed;   // PARITY:engine: its first move is held to its speed cap already
+		if (cap > 0) speed = std::min(speed, cap);
+		params.pos = u->GetObjectSpacePos(pos);
+		params.speed = u->GetObjectSpaceVec(dir).SafeNormalize() * speed;
+		params.end = m->pos;
+		params.owner = u;
+		params.ownerID = u->id;
+		params.teamID = u->team;
+		params.weaponNum = num;
+		params.ttl = params.weaponDef->flighttime;
+		const unsigned int id = WeaponProjectileFactory::LoadProjectile(params);   // KT1 lint: allow direct-write FrameStart, as the Lua
+		return id == static_cast<unsigned int>(-1) ? NONE : static_cast<int32_t>(id);
+	}
+	bool Motion(int32_t projectile, float (&p)[3], float (&v)[3]) override {
+		const CWeaponProjectile* s = WeaponShot(projectile);
+		if (s == nullptr || s->deleteMe || !s->checkCol) return false;   // a spent laser fades for a while: it hits nothing
+		p[0] = s->pos.x; p[1] = s->pos.y; p[2] = s->pos.z;
+		v[0] = s->speed.x; v[1] = s->speed.y; v[2] = s->speed.z;
+		return true;
+	}
+	void SetVelocity(int32_t projectile, const float (&v)[3]) override {
+		if (CWeaponProjectile* s = WeaponShot(projectile)) s->SetVelocityAndSpeed(float3(v[0], v[1], v[2]));
+	}
+	void SetLife(int32_t projectile, int32_t steps) override {
+		if (CWeaponProjectile* s = WeaponShot(projectile)) s->SetTimeToLive(steps);
+	}
+	void Burst(int32_t projectile) override {
+		if (CWeaponProjectile* s = WeaponShot(projectile)) s->Collision();
+	}
+	void LureTorpedo(int32_t missile, int32_t charge) override {
+		CWeaponProjectile* w = WeaponShot(missile);
+		CWeaponProjectile* c = WeaponShot(charge);
+		if (w != nullptr && c != nullptr) Aim(*w, c);
+	}
+	// a torpedo with a flight steers by the flight, not by the engine's target
+	void LureAim(int32_t missile, const float (&p)[3]) override { ProjectilesApi::SetAimAt(missile, p); }
+	void LureLost(int32_t missile) override {
+		CWeaponProjectile* s = WeaponShot(missile);
+		if (s == nullptr) return;
+		CUnit* at = nullptr;   // what its own weapon aims at now
+		const CUnit* owner = unitHandler.GetUnit(s->GetOwnerID());
+		if (owner != nullptr && !owner->isDead) {
+			for (const CWeapon* w : owner->weapons) {
+				if (w->weaponDef != s->GetWeaponDef()) continue;
+				const SWeaponTarget& t = w->GetCurrentTarget();
+				if (t.type == Target_Unit && t.unit != nullptr && !t.unit->isDead) { at = t.unit; break; }
+			}
+		}
+		Aim(*s, at);
+		if (at != nullptr) ProjectilesApi::SetAim(missile, at->id);
+		else s->SetTimeToLive(Period(DF::LOST_LIFE_S));
 	}
 	float Random() override { return gsRNG.NextFloat(); }
 	void Kill(int32_t unit, int32_t step, int32_t missile) override {
@@ -184,8 +277,8 @@ public:
 		for (int id = 0; id < nw; ++id) {
 			const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id);
 			if (wd == nullptr) continue;
-			const Look look = Classify(*wd);
-			if (look.rocket || look.torpedo || ParamIs(wd->customParams, "flare_lure", "1") || ParamIs(wd->customParams, "depthcharge_lure", "1")) p.shots.push_back(id);
+			const Look look = MissileLook(*wd);
+			if (look.rocket || look.torpedo || LaunchesInterceptor(*wd) || ParamIs(wd->customParams, "flare_lure", "1") || ParamIs(wd->customParams, "depthcharge_lure", "1")) p.shots.push_back(id);
 		}
 		out.push_back(std::move(p));
 	}
@@ -234,6 +327,7 @@ private:
 		state.isFlare.assign(nw + 1, false);
 		state.chargeWeapons.assign(nw + 1, DF::ChargeWeapon{});
 		state.isCharge.assign(nw + 1, false);
+		world.weapons = &state.weapons;
 		for (int id = 0; id < nw; ++id) {
 			const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(id);
 			if (wd != nullptr) ReadWeapon(id, *wd);
@@ -251,7 +345,7 @@ private:
 
 	void ReadWeapon(int id, const WeaponDef& wd) {
 		const auto& cp = wd.customParams;
-		const Look look = Classify(wd);
+		const Look look = MissileLook(wd);
 		if (look.rocket || look.torpedo)
 			missiles[id] = {true, ParamNumber(cp, "prj_health", 0), look.torpedo ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket};   // 07-026: absent prj_health = no health, dies on any hit
 		if (ParamIs(cp, "flare_lure", "1")) {   // DESIGN: the Aeon flare projectile's lure (07-002); a flare need not defend
@@ -279,6 +373,23 @@ private:
 		w.shots = std::max(1, static_cast<int32_t>(wd.projectilespershot));   // a salvo's later shots leave in later steps: not counted
 		w.roster = roster;
 		w.kind = (torp && !roster && !interceptor) ? DF::MissileKind::Torpedo : DF::MissileKind::Rocket;
+		if (w.kind == DF::MissileKind::Torpedo) ReadInterceptor(w, wd);
+	}
+
+	// what its launched interceptors do in flight: given a second, kept a step
+	void ReadInterceptor(DF::DefenceWeapon& w, const WeaponDef& wd) const {
+		const auto& cp = wd.customParams;
+		const float sps = static_cast<float>(Core::Rate::StepsPerSecond());
+		w.minRange = ParamNumber(cp, "range_min", 0) * static_cast<float>(SQUARE_SIZE);   // map units
+		w.launches = LaunchesInterceptor(wd);
+		w.tracks = ParamIs(cp, "steer", "1");
+		w.turn = wd.turnrate;
+		w.speed = wd.projectilespeed;
+		w.maxSpeed = ParamNumber(cp, "depthcharge_speed_max", 0) / sps;
+		w.accelY = ParamNumber(cp, "depthcharge_accel", 0) / (sps * sps);
+		w.accelDelay = static_cast<int32_t>(std::floor(ParamNumber(cp, "depthcharge_accel_delay", 0) * sps + ROUND));
+		w.waterSpeed = ParamNumber(cp, "depthcharge_water_speed", 0) / sps;
+		w.waterSink = ParamNumber(cp, "depthcharge_sink", 0) / sps;
 	}
 
 	static DefenceRule* Self(lua_State* L) {
@@ -307,6 +418,7 @@ private:
 			r->state.MissileGone(luaL_checkint(L, 1));
 			r->state.FlareGone(luaL_checkint(L, 1));
 			r->state.ChargeGone(luaL_checkint(L, 1));
+			r->state.InterceptorGone(luaL_checkint(L, 1));
 		}
 		return 0;
 	}
@@ -380,7 +492,8 @@ private:
 		lua_newtable(L);
 		int at = 0;
 		for (size_t id = 0; id < r->missiles.size(); ++id) {
-			if (!r->missiles[id].known && !(id < r->state.isFlare.size() && r->state.isFlare[id]) && !(id < r->state.isCharge.size() && r->state.isCharge[id])) continue;   // a flare- or charge-only def is watched too
+			if (!r->missiles[id].known && !(id < r->state.isFlare.size() && r->state.isFlare[id]) && !(id < r->state.isCharge.size() && r->state.isCharge[id])
+				&& !(id < r->state.weapons.size() && r->state.weapons[id].launches)) continue;   // a flare-, charge- or interceptor-only def is watched too
 			lua_pushnumber(L, static_cast<float>(id));
 			lua_rawseti(L, -2, ++at);
 		}

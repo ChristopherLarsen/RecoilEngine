@@ -165,6 +165,7 @@ KT1_CASE("DEF-REUSE", "07-001/002: pending callbacks retain their deadline, not 
 	s.FlareCreated(1, 2, 5, 1);
 	s.ChargeCreated(2, 2, 5, 1);
 	s.ChargeCreated(3, 2, 6, 1);
+	s.InterceptorCreated(Interceptor{7, 2, 5, 1, 4});
 	s.MissileCreated(4, 1, 1, MissileKind::Rocket);
 	s.missiles.front().killAt = 12;
 	s.missiles.front().launcher = 5;
@@ -173,6 +174,9 @@ KT1_CASE("DEF-REUSE", "07-001/002: pending callbacks retain their deadline, not 
 	KT1_CHECK(s.SharedReady(5) == 0 && s.defenders.size() == 1);
 	KT1_CHECK(s.missiles.front().killAt == 12 && s.missiles.front().launcher == NONE);
 	KT1_CHECK(s.flares.front().launcher == NONE && s.charges[0].launcher == NONE && s.charges[1].launcher == 6);
+	KT1_CHECK(s.interceptors[0].launcher == NONE && s.interceptors[0].target == 4);
+	s.MissileGone(4);
+	KT1_CHECK_EQ(s.interceptors[0].target, NONE);
 }
 
 KT1_CASE("DEF-SAVE", "the missiles, guns and shared periods come back; a gun of another def and a cut chunk are refused") {
@@ -236,7 +240,7 @@ KT1_CASE("DEFENCE-LOOK-TAG", "DS-000131: a look tag hides no missile or torpedo 
 	KT1_CHECK(!none.rocket && !none.torpedo);
 }
 
-KT1_CASE("DEF-SHOTS", "a firing launches all the weapon's interceptors at the one nearest torpedo, for one reload; those left over are spent") {
+KT1_CASE("DEF-SHOTS", "a defence that hits at once fires all the weapon's shots at the one nearest torpedo, for one reload; those left over are spent") {
 	DefenceState s = Make();
 	s.weapons[1] = DefenceWeapon{300, 30, 1, false, MissileKind::Torpedo, 2};
 	World w;
@@ -257,7 +261,7 @@ KT1_CASE("DEF-SHOTS", "a firing launches all the weapon's interceptors at the on
 	KT1_CHECK(w.shots.size() == 4 && w.kills == std::vector<int32_t>({41, 40}));
 }
 
-KT1_CASE("DEF-SHOTS-DAMAGE", "each interceptor of a firing deals its own damage to the target") {
+KT1_CASE("DEF-SHOTS-DAMAGE", "a defence that hits at once deals each shot's own damage to the target") {
 	DefenceState s = Make();
 	s.weapons[1] = DefenceWeapon{300, 30, 1, false, MissileKind::Torpedo, 2};
 	World w;

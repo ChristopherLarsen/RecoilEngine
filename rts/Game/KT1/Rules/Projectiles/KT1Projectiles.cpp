@@ -44,6 +44,7 @@
 #include "Game/KT1/Host/PassDoors.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
+#include "Game/KT1/Rules/Defence/TorpedoDefence.h"
 #include "Game/KT1/Rules/Projectiles/ProjectilesApi.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaParser.h"
@@ -186,6 +187,7 @@ private:
 			s.collideEntity = !ParamIs(cp, "collide_entity", "0") && !ParamIs(cp, "collide_entity", "false");
 			s.destroyOnWater = !ParamIs(cp, "destroy_on_water", "0") && !ParamIs(cp, "destroy_on_water", "false");
 			if (Param(cp, "scan_interval") == nullptr) continue;
+			if (Rules::Defence::LaunchesInterceptor(*wd)) continue;   // the Defence rule flies these
 			const std::string* arc = Param(cp, "arc");
 			const bool beam = Param(cp, "beam_interval") != nullptr;
 			s.steer = ParamIs(cp, "steer", "1");

@@ -56,6 +56,7 @@ public:
 	int QueryNanoPiece() override;
 	int QueryBuildInfo() override;
 	int QueryWeapon(int weapon) override;
+	int MuzzlePiece(int weapon, int k) const;   // the k-th muzzle of a firing, for a rule that launches its own shots
 	int AimFromWeapon(int weapon) override;
 	bool HasBlockShot(int weapon) const override;
 	void AimWeapon(int weapon, float heading, float pitch) override;

@@ -359,6 +359,9 @@ void CWeaponProjectile::UpdateInterception()
 			}
 		}
 	} else {
+		// KT1 hook: a torpedo lured by a depth charge is no interceptor of it: the Defence rule decides that hit
+		if (po->weaponDef->customParams.find("depthcharge_lure") != po->weaponDef->customParams.end())
+			return;
 		// FIXME: if (pos.SqDistance(po->pos) < Square(weaponDef->collisionSize)) {
 		if (pos.SqDistance(po->pos) < Square(damages->damageAreaOfEffect)) {
 			if (auto* weapon = GetWeapon(po); weapon)

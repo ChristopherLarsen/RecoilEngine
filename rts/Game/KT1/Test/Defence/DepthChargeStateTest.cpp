@@ -1,5 +1,5 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
-// KT1 Defence core cases (07-001): a depth charge projectile lures enemy torpedoes onto itself.
+// KT1 Defence core cases (07-001): a depth charge projectile lures enemy torpedoes onto itself. Its hits: InterceptorStateTest.cpp.
 
 #include <map>
 #include <string>
@@ -18,6 +18,7 @@ public:
 	std::map<int32_t, int32_t> ally;
 	std::vector<int32_t> shots, kills, killUnits;
 	std::vector<std::pair<int32_t, int32_t>> lures;
+	std::vector<int32_t> aims, lost;
 	bool UnitPosition(int32_t u, float (&p)[3]) override { auto& v = units[u]; p[0] = v[0]; p[1] = v[1]; p[2] = v[2]; return true; }
 	int32_t AllyTeam(int32_t u) override { return ally[u]; }
 	bool Inactive(int32_t) override { return false; }
@@ -30,7 +31,10 @@ public:
 	int32_t PeriodOverride(int32_t) override { return NONE; }
 	void Shot(int32_t, int32_t, int32_t m) override { shots.push_back(m); }
 	void Kill(int32_t u, int32_t, int32_t m) override { kills.push_back(m); killUnits.push_back(u); }
-	void Lure(int32_t m, int32_t f) override { lures.emplace_back(m, f); }
+	void Lure(int32_t, int32_t) override {}   // the flare's, for rockets
+	void LureTorpedo(int32_t m, int32_t c) override { lures.emplace_back(m, c); }
+	void LureAim(int32_t m, const float (&)[3]) override { aims.push_back(m); }
+	void LureLost(int32_t m) override { lost.push_back(m); }
 	float Random() override { return 0; }
 };
 
@@ -77,7 +81,7 @@ KT1_CASE("DEPTHCHARGE-LURE", "an enemy torpedo inside the charge's radius is lur
 	KT1_CHECK_EQ(s.charges[0].deflected, 1);
 }
 
-KT1_CASE("DEPTHCHARGE-CAP-CONTACT", "a charge lures three torpedoes and no fourth; any torpedo touching the body dies at once by the launcher, cap or not") {
+KT1_CASE("DEPTHCHARGE-CAP-CONTACT", "a charge lures three torpedoes and no fourth; a torpedo it was not launched at passes through it") {
 	DefenceState s = Make();
 	World w;
 	s.ChargeCreated(100, 0, 5, 2);
@@ -94,16 +98,41 @@ KT1_CASE("DEPTHCHARGE-CAP-CONTACT", "a charge lures three torpedoes and no fourt
 	KT1_CHECK(w.lures.size() == 3 && w.lures[0].first == 40 && w.lures[1].first == 41 && w.lures[2].first == 42);
 	KT1_CHECK_EQ(s.charges[0].deflected, 3);
 	KT1_CHECK(!s.missiles[3].redirected && s.missiles[3].killAt == NONE);
-	w.missiles[43] = {1, 0, 0};   // inside the 1.05 contact radius
+	w.missiles[43] = {1, 0, 0};
 	Step(s, 101, Values(), w);
-	KT1_CHECK(w.kills.size() == 1 && w.kills[0] == 43 && w.killUnits[0] == 5);
+	KT1_CHECK(w.kills.empty());
 	KT1_CHECK_EQ(w.lures.size(), static_cast<size_t>(3));
-	KT1_CHECK_EQ(s.missiles.size(), static_cast<size_t>(3));
+	KT1_CHECK_EQ(s.missiles.size(), static_cast<size_t>(4));
 	KT1_CHECK_EQ(s.charges[0].deflected, 3);
 }
 
-KT1_CASE("DEPTHCHARGE-SAVE", "the charge, its deflected count and the torpedo's redirect survive a save byte-identically (v3); a charge of a def that does not charge and a cut chunk are refused") {
-	KT1_CHECK_EQ(SAVE_VERSION, 3u);
+KT1_CASE("DEPTHCHARGE-LURE-LOST", "a lured torpedo is steered at its charge every step; once the charge is gone it is let go once, and another charge may lure it") {
+	DefenceState s = Make();
+	World w;
+	s.ChargeCreated(100, 0, 5, 2);
+	w.missiles[100] = {0, 0, 0};
+	s.MissileCreated(40, 1, 1, MissileKind::Torpedo);
+	w.missiles[40] = {9, 0, 0};
+	Step(s, 100, Values(), w);
+	w.missiles[40] = {30, 0, 0};   // out of the sphere again: still lured
+	Step(s, 101, Values(), w);
+	KT1_CHECK(w.aims == std::vector<int32_t>({40, 40}));
+	KT1_CHECK_EQ(s.missiles[0].lure, 100);
+	s.ChargeGone(100);
+	KT1_CHECK_EQ(s.missiles[0].lure, LURE_LOST);
+	Step(s, 102, Values(), w);
+	KT1_CHECK(w.lost == std::vector<int32_t>({40}) && w.aims.size() == 2);
+	KT1_CHECK(s.missiles[0].lure == NONE && !s.missiles[0].redirected && w.kills.empty());
+	Step(s, 103, Values(), w);
+	KT1_CHECK_EQ(w.lost.size(), static_cast<size_t>(1));
+	s.ChargeCreated(100, 0, 5, 2);   // the id given to a new charge
+	w.missiles[100] = {30, 0, 5};
+	Step(s, 104, Values(), w);
+	KT1_CHECK(w.lures.size() == 2 && s.missiles[0].lure == 100);
+}
+
+KT1_CASE("DEPTHCHARGE-SAVE", "the charge, its deflected count and the torpedo's redirect survive a save byte-identically (v4); a charge of a def that does not charge and a cut chunk are refused") {
+	KT1_CHECK_EQ(SAVE_VERSION, 4u);
 	DefenceState s = Make();
 	World w;
 	s.ChargeCreated(100, 0, 5, 2);
@@ -119,7 +148,7 @@ KT1_CASE("DEPTHCHARGE-SAVE", "the charge, its deflected count and the torpedo's 
 	KT1::Core::Registry::Reader r(bytes);
 	KT1_CHECK(LoadDefence(o, r) && r.Ok() && r.AtEnd());
 	KT1_CHECK(o.charges.size() == 1 && o.charges[0].projectile == 100 && o.charges[0].ally == 0 && o.charges[0].launcher == 5 && o.charges[0].weaponDef == 2 && o.charges[0].deflected == 1);
-	KT1_CHECK(o.missiles.size() == 1 && o.missiles[0].redirected && o.missiles[0].killAt == NONE);
+	KT1_CHECK(o.missiles.size() == 1 && o.missiles[0].redirected && o.missiles[0].killAt == NONE && o.missiles[0].lure == 100);
 	KT1::Core::Registry::Writer again;
 	SaveDefence(o, again);
 	KT1_CHECK(again.Bytes() == bytes);

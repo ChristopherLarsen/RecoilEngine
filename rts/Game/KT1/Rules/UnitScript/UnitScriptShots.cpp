@@ -57,6 +57,11 @@ int CKT1UnitScript::AimFromWeapon(int weapon) {
 	return w != nullptr ? w->aimFrom : definition->base;
 }
 
+int CKT1UnitScript::MuzzlePiece(int weapon, int k) const {
+	const WeaponDef* w = Weapon(weapon);
+	return w == nullptr ? definition->base : US::EmissionPiece(w->muzzle, w->muzzles, k);
+}
+
 int CKT1UnitScript::QueryWeapon(int weapon) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return definition->base;
