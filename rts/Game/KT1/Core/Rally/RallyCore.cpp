@@ -11,7 +11,7 @@ namespace KT1::Core::Rally {
 
 namespace {
 
-constexpr int32_t MAX_ORDERS = 16;           // PLACEHOLDER (ord_rally.lua MAX_ORDERS; the HUD caps drawn orders too)
+constexpr int32_t MAX_ORDERS = 501;          // PARITY:DS-000201 the original queues while a factory holds 500 orders or fewer
 constexpr Num SQUARE = 8;                    // PARITY:engine SQUARE_SIZE, elmos per map unit (ord_rally.lua `* 8`)
 constexpr Num HALF_SQUARE = 4;               // PARITY:engine SQUARE_SIZE / 2 (ord_rally.lua `* 4`: half a footprint)
 constexpr Num ENGINE_NEAR = 256;             // DESIGN (ord_rally.lua ENGINE_NEAR, pin 6db14bea13: free spots 140-180 out)
