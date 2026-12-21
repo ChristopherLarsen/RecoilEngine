@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // KT1 AI core cases (LUA-FREE family AI): ai_kardashev.lua's rules in a small world.
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <string>
@@ -25,7 +26,8 @@ public:
 	std::vector<Event> events;
 	std::vector<MemoryRecord> memory;
 	std::vector<Salvage> salvage;
-	std::vector<Salvage> SalvageNear(int, float) override { return salvage; }
+	float salvageRadius = 0;
+	std::vector<Salvage> SalvageNear(int, float radius) override { salvageRadius = radius; return salvage; }
 	int paths = 0, draws = 0;
 
 	int Frame() override { return frame; }
@@ -316,6 +318,27 @@ KT1_CASE("AI-SALVAGE", "14-052: choose nearby unclaimed salvage before assistanc
 			KT1_CHECK(w.given[0].cmd == CMD_RECLAIM && t.jobs.at(6).target == (stock == 0 ? 101 : 102));
 			KT1_CHECK(stock == 0 ? w.given[1].cmd == CMD_GUARD : t.jobs.at(7).target == 101);
 		}
+	}
+}
+
+KT1_CASE("AI-DS187-SALVAGE-REACH", "DS-000187, 14-052: the salvage reach is 256 map units (2048 elmos), in the search and in the pick") {
+	for (const bool inside : {true, false}) {
+		Fake w;
+		Brain b(w);
+		b.config = MakeConfig();
+		b.config.defs[4] = MakeDef("T1-ENG-A", true);
+		b.UseConfig();
+		b.state.started = true;
+		auto& t = b.state.teams[0];
+		w.units[6] = {4, 0, {1000, 0, 1000}};
+		w.massStock = 35;
+		w.salvage = {{101, inside ? 3040.0f : 3056.0f, 1000, 80, 60}};   // 2040 and 2056 elmos away
+		t.retask[6] = 0;
+		w.frame = 301;
+		b.GameFrame(w.frame);
+		KT1_CHECK_EQ(w.salvageRadius, 2048.0f);
+		const bool reclaims = std::any_of(w.given.begin(), w.given.end(), [](const Given& g) { return g.cmd == CMD_RECLAIM; });
+		KT1_CHECK(reclaims == inside);
 	}
 }
 

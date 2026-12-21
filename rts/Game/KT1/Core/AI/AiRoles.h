@@ -32,7 +32,7 @@ struct Thing {
 
 struct PlatoonValues {
 	float reclaimMinMass = 10;    // PARITY:14-052 wrecks below this mass are not worth a trip
-	float reclaimReach = 256;     // PARITY:14-052 elmos from the engineer it looks for wrecks
+	float reclaimReach = 256;     // PARITY:14-052 map units (not elmos) from the engineer it looks for wrecks; the original searches 8 or 16 grid cells, up to the whole map (DS-000187)
 	float captureMaxHealth = 0.5f; // DESIGN: capture only half-dead structures, the capture takes longer on healthy ones
 	float missileReach = 1024;    // PARITY:14-052 tactical missile range in elmos
 };
