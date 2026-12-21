@@ -4,7 +4,7 @@
 // Replaces:   LuaRules/Gadgets/mch_start.lua, game_spawn.lua and the layout of gamedata/mch_logic.lua (REQ MCH-005, CMD-001 R1, R2). Two H07
 //             passes keep the gadgets' places (StartPasses.cpp).
 // Switch:     mod option kt1_matchstart (default off)
-// Config:     data table gamedata/match_times (start), the match options, data/map_list.json; the values are saved
+// Config:     data table gamedata/match_times (start), not design: mch_recall_roster (protect_radius), the match options, data/map_list.json; the values are saved
 // Timer:      KT1::MatchStart
 // Lua:        Spring.KT1.MatchStart (MatchStartLua.cpp)
 // Synced:     yes; saved (Persist::Saved)

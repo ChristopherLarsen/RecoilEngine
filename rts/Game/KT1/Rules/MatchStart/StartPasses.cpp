@@ -233,7 +233,10 @@ void MatchStart::OptionLayout() {   // mch_start.lua Layout: the options' layout
 	state.revealed = MatchOptionsApi::Yes("start_revealed");
 	state.protectSteps = MatchOptionsApi::Number("protect_time", 0) * MINUTE * static_cast<float>(GAME_SPEED);
 	noRushMap = ListedNoRush();
-	state.protectRadius = MS::NoRushRadius(noRushMap, MatchFacts::Number(v, "protect_radius", 0));   // DS-000263: the map's own first
+	// DS-000263: the map's own first, then the development roster's default (not on the design data set), then the shipped table's
+	const auto roster = MatchFacts::Design() ? std::nullopt : MatchFacts::Table("gamedata/mch_recall_roster");
+	const float listed = MatchFacts::Number(roster ? &*roster : nullptr, "protect_radius", MatchFacts::Number(v, "protect_radius", 0));
+	state.protectRadius = MS::NoRushRadius(noRushMap, listed);
 	MS::Spec spec;
 	spec.mode = MatchOptionsApi::Text("start_assignment", "fixed");
 	spec.autoTeam = MatchOptionsApi::Text("auto_team", "none");
