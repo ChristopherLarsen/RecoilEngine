@@ -43,6 +43,7 @@ public:
 	UnitId radarOnly = NO_UNIT;
 	PatrolArea WorkArea(UnitId) override { return area; }
 	bool BeingReclaimed(UnitId unit) override { return unit == reclaiming; }
+	bool dropInserts = false;       // simulate an accepted order disappearing immediately
 	bool refuse = false;             // inserts are refused
 	bool energyEmpty = false;
 	float massShare = 1;
@@ -126,7 +127,7 @@ public:
 		v.tag = tag = nextTag++;
 		v.numParams = s.numParams;
 		std::copy_n(s.params, s.numParams, v.params.begin());
-		queues[u].insert(queues[u].begin(), v);
+		if (!dropInserts) queues[u].insert(queues[u].begin(), v);
 		return true;
 	}
 };
