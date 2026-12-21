@@ -7,6 +7,7 @@
 #include "../HudKit/UnitText.h"
 
 #include <algorithm>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -89,6 +90,8 @@ inline std::optional<OrigKey> Original(char ch) {
 // A visible, editable queue belongs to a sole selection, including during a change of selection.
 inline bool SingleQueue(size_t selectionSize) { return selectionSize == 1; }
 // PARITY:26-037. Right-click removes a whole stack unless fine deselection is on.
+// The option "improvedesel" as stored (off until set) and the RmlUi button: only the right one takes part of a stack.
+inline bool FineDrop(std::optional<bool> improved, int button) { return button == 1 && improved.value_or(false); }
 inline size_t StackDrop(size_t count, bool fine, bool shift, bool ctrl) {
 	if (!fine || !(shift || ctrl)) return count;
 	const size_t step = ctrl ? (shift ? 10 : 5) : 1;   // PARITY:26-037

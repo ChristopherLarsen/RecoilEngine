@@ -16,6 +16,7 @@
 #include "lib/lua/include/LuaInclude.h"
 
 #include <algorithm>
+#include <optional>
 #include <set>
 
 namespace KT1 {
@@ -223,7 +224,10 @@ private:
 		if (button == 0) return U::Select(L, gone);
 		if (button != 1 && button != 2) return;
 		const auto mods = U::Keys();
-		auto remaining = Core::HudBuild::StackDrop(gone.size(), button == 1 && ProfileIs("improvedesel", false), mods.shift, mods.ctrl);
+		const auto option = Profile("improvedesel");
+		const auto* improved = std::get_if<bool>(&option);
+		const bool fine = Core::HudBuild::FineDrop(improved ? std::optional(*improved) : std::nullopt, button);
+		auto remaining = Core::HudBuild::StackDrop(gone.size(), fine, mods.shift, mods.ctrl);
 		auto keep = Selection();
 		std::erase_if(keep, [&](int u) {
 			if (!remaining || std::find(gone.begin(), gone.end(), u) == gone.end()) return false;

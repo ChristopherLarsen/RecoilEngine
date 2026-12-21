@@ -116,6 +116,7 @@ KT1_CASE("HUD-BUILD-QUEUE", "adding behind a run, moving a run and the drag's or
 	KT1_CHECK(DragOrder(3, 1, 3) == std::vector<int>({2, 3, 1}));
 	KT1_CHECK(Decrease(false, false) == 1 && Decrease(true, false) == 5 && Decrease(true, true) == 5);
 	KT1_CHECK(Decrease(false, true, 4) == 4 && Decrease(true, true, 4) == 4 && Decrease(false, false, 4) == 1);   // BLD-007 v5 fixture step
+	KT1_CHECK(!FineDrop(std::nullopt, 1) && !FineDrop(false, 1) && FineDrop(true, 1) && !FineDrop(true, 2));   // DS-000196: On is on
 	KT1_CHECK(StackDrop(12, false, true, true) == 12 && StackDrop(12, true, false, false) == 12);
 	KT1_CHECK(StackDrop(12, true, true, false) == 1 && StackDrop(12, true, false, true) == 5);
 	KT1_CHECK(StackDrop(12, true, true, true) == 10 && StackDrop(3, true, true, true) == 3);
