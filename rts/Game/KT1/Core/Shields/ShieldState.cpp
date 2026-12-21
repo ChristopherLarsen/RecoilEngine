@@ -464,6 +464,7 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 		s.reason = Reason::None;
 		if (s.collapsed) { s.health = d.max; s.collapsed = false; }   // R4
 		s.upAt = NONE;
+		s.regenAt = f + state.Steps(d.regenDelay);   // PARITY (DS-000132): every raise waits the regeneration delay first
 		state.Log(NoteKind::Up, s, f);
 		ev |= static_cast<uint8_t>(StepEvent::Up);
 	}
