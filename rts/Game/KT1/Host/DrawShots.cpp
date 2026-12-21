@@ -5,7 +5,7 @@
 
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
-#include "Sim/Misc/LosHandler.h"
+#include "Game/KT1/Host/DrawSight.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
@@ -20,8 +20,8 @@ void Visible(int allyTeam, float fraction, std::vector<Shot>& out) {
 	out.clear();
 	for (const CProjectile* p: projectileHandler.GetActiveProjectiles(true)) {
 		if (p == nullptr || p->piece) continue;
-		if (allyTeam >= 0 && !losHandler->InLos(p, allyTeam)) continue;
-		// Use the same sample as ProjectileDrawer after checking the viewer's LOS.
+		if (allyTeam >= 0 && !DrawSight::ProjectileSeenBy(allyTeam, *p)) continue;
+		// Use the same sample as ProjectileDrawer after checking the viewer's sight.
 		const float3 pos = p->GetDrawPos(fraction);
 		if (!camera->InView(pos, p->GetDrawRadius())) continue;
 		Shot shot;
@@ -39,7 +39,7 @@ void Readable(int allyTeam, std::vector<Flying>& out) {
 	out.clear();
 	for (const CProjectile* p: projectileHandler.GetActiveProjectiles(true)) {
 		if (p == nullptr || p->piece || !p->weapon) continue;
-		if (allyTeam >= 0 && p->GetAllyteamID() != allyTeam && !losHandler->InLos(p->pos, allyTeam)) continue;
+		if (allyTeam >= 0 && !DrawSight::ProjectileSeenBy(allyTeam, *p)) continue;
 		const WeaponDef* def = static_cast<const CWeaponProjectile*>(p)->GetWeaponDef();
 		if (def != nullptr) out.push_back({p->id, def->id, p->pos, p->speed, p->mygravity});
 	}

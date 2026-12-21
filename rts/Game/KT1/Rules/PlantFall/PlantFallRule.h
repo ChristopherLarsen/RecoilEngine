@@ -40,6 +40,7 @@ public:
 	void Frame(int32_t f, const std::vector<int32_t>& contacts);      // contacts: unit, feature, ...
 	bool CanIgnite(int32_t feature) const;
 	void Impact(float x, float z, float radius, int32_t weaponDef, bool death, int32_t f);   // R3b: an explosion; death: a unit's death weapon
+	void Push(float x, float z, float reach, int32_t f);              // R3b: force without a weapon, map units
 
 	Core::PlantFall::State state;
 
@@ -52,6 +53,7 @@ private:
 	bool Roll(float chance) const;
 	bool Ignite(int32_t feature, int32_t f);   // R5a: a roll that passed: the cap, then alight
 	void FellIgnite(int32_t feature, Core::PlantFall::DamageKind kind, int32_t f);   // R5a: the shot's own and the felling damage on a standing plant it fells
+	void FellWithin(float x, float z, float reach, Core::PlantFall::DamageKind kind, int32_t f);
 	Core::PlantFall::DamageKind KindOf(int32_t weaponDef) const;
 	std::map<std::string, Core::PlantFall::DamageKind> kinds;   // damage_type -> kind (config; not saved: the config gives it again)
 };

@@ -5,8 +5,10 @@
 
 #include "../HudKit/UnitText.h"
 
+#include <algorithm>
 #include <array>
 #include <set>
+#include <string>
 
 namespace KT1::Core::Input {
 
@@ -26,6 +28,22 @@ struct Kind {
 };
 struct DefExtra { bool canAssist = false; };   // fields HudKit::Def has not
 
+// whether a dash-separated word of the unit code is exactly this token
+inline bool HasToken(const std::string& code, const char* token) {
+	for (size_t at = 0; at <= code.size();) {
+		const auto end = std::min(code.find('-', at), code.size());
+		if (code.compare(at, end - at, token) == 0 && end - at == std::char_traits<char>::length(token)) return true;
+		at = end + 1;
+	}
+	return false;
+}
+
+// DS-000262: a fighting unit that also builds or repairs is no engineer (PARITY:faf its category list says so). Our roster names
+// the engineers, their drones and the support commanders in the code; a unit without a code goes by its abilities alone
+inline bool EngineerCode(const std::string& code) {
+	return code.empty() || HasToken(code, "ENG") || HasToken(code, "DRONE") || HasToken(code, "DEPUTY");
+}
+
 inline Kind KindOf(const HudKit::Def& d, const DefExtra& extra) {
 	Kind k;
 	k.def = d.id;
@@ -42,7 +60,8 @@ inline Kind KindOf(const HudKit::Def& d, const DefExtra& extra) {
 	if (!tier) if (const auto code = d.Param("eco_code"); code.size() > 1 && code[0] == 'T' && code[1] >= '0' && code[1] <= '9') tier = static_cast<float>(code[1] - '0');
 	if (!tier) tier = d.Number("icon_tier");
 	k.tier = static_cast<int>(tier.value_or(1.0f));
-	k.engineer = (d.builder || extra.canAssist) && !d.factory && !d.MobileFactory() && (d.canMove || d.canFly) && !d.CommandUnit();
+	k.engineer = (d.builder || extra.canAssist) && !d.factory && !d.MobileFactory() && (d.canMove || d.canFly) && !d.CommandUnit()
+		&& EngineerCode(d.Param("eco_code"));
 	k.command = d.CommandUnit();
 	k.field = k.engineer && d.Param("eco_code").find("-ENG-B-") != std::string::npos;   // DESIGN: the code of our field engineer
 	k.faction = HudKit::ClassOf(d).faction;

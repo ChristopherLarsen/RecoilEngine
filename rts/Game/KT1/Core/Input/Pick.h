@@ -34,16 +34,6 @@ struct PickFacts {
 	std::string code;                     // the unit's eco_code, e.g. "T2-AIR-GUN-A"
 };
 
-// whether a dash-separated word of the unit code is exactly this token
-inline bool HasToken(const std::string& code, const char* token) {
-	for (size_t at = 0; at <= code.size();) {
-		const auto end = std::min(code.find('-', at), code.size());
-		if (code.compare(at, end - at, token) == 0 && end - at == std::char_traits<char>::length(token)) return true;
-		at = end + 1;
-	}
-	return false;
-}
-
 inline PickFacts DefinitionPicks(const HudKit::Def& d, const DefExtra& extra) {
 	PickFacts f;
 	f.kind = KindOf(d, extra);

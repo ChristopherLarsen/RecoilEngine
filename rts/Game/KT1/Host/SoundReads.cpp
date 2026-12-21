@@ -3,6 +3,7 @@
 #include "SoundReads.h"
 #include <string_view>
 
+#include "DrawSight.h"
 #include "HudMatchReads.h"
 #include "HudUnitReads.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -64,7 +65,7 @@ std::optional<UnitAt> Unit(int id) {
 	return UnitAt{def == nullptr ? 0 : def->id, unit->team, {at.x, at.y, at.z}, unit->buildProgress, inSight && !unit->isDead, inSight, onWater};
 }
 
-bool InLos(const At& at) { return losHandler->InLos(float3(at.x, at.y, at.z), gu->myAllyTeam); }
+bool InLos(const At& at) { return DrawSight::PosSeenBy(gu->myAllyTeam, float3(at.x, at.y, at.z)); }
 
 std::optional<Audio::Rules::UnitFacts> Facts(int id) {
 	const auto* d = unitDefHandler->GetUnitDefByID(id);

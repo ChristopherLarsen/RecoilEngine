@@ -80,6 +80,34 @@ KT1_CASE("HUD-QUICK-ROSTER", "02-017: category expressions and quick picks read 
 	KT1_CHECK(I::Picked(I::Pick::NavalNoSonar, p) && I::Matches(I::ParseCatExpr("NAVAL -MOBILESONAR -TRANSPORTATION"), p));
 }
 
+KT1_CASE("DS-000262", "a fighting unit that builds or repairs is picked with the army; engineers, drones and support commanders are not") {
+	namespace I = KT1::Core::Input;
+	const auto facts = [](const char* code, const char* outline = "", bool flies = false) {
+		Def d;
+		d.builder = d.canMove = true;
+		d.canFly = flies;
+		d.params = {{"eco_code", code}, {"icon_outline", outline}};
+		return I::DefinitionPicks(d, {true});
+	};
+	for (const char* code: {"T1-LAND-TANK-X", "T3-LAND-ASSAULT-Y", "T4-LAND-MEGA-C-X"}) {
+		const auto u = facts(code);
+		KT1_CHECK(I::Picked(I::Pick::Land, u) && !I::Picked(I::Pick::Engineers, u));
+		KT1_CHECK(!I::Matches(I::ParseCatExpr("ENGINEER"), u));
+	}
+	KT1_CHECK(I::Picked(I::Pick::ExpLand, facts("T4-LAND-MEGA-C-X")) && I::Picked(I::Pick::Direct, facts("T1-LAND-TANK-X")));
+	KT1_CHECK(I::Picked(I::Pick::Battleships, facts("T3-NAV-BATT-Z", "ship")));
+	for (const char* code: {"T3-NAV-STRIKESUB-A", "T3-NAV-STRIKESUB-X", "T3-NAV-STRIKESUB-Y"}) {
+		const auto u = facts(code, "sub");
+		KT1_CHECK(I::Picked(I::Pick::Subs, u) && I::Picked(I::Pick::Naval, u) && !I::Picked(I::Pick::Engineers, u));
+	}
+	for (const char* code: {"T1-ENG-A", "T2-ENG-B-A", "T3-LAND-DEPUTY-X", ""}) {
+		const auto u = facts(code);
+		KT1_CHECK(I::Picked(I::Pick::Engineers, u) && !I::Picked(I::Pick::Land, u));
+	}
+	KT1_CHECK(facts("T2-ENG-B-A").kind.field);
+	KT1_CHECK(I::Picked(I::Pick::Engineers, facts("T3-AIR-DRONE-A", "", true)));
+}
+
 KT1_CASE("HUD-QUICK-CREATION", "cycle past removed entries and put a reused ID after older survivors") {
 	CreationOrder order;
 	for (const int u: {12, 8, 3}) order.Observe(u);

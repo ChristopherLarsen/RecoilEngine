@@ -28,12 +28,12 @@ struct WeaponFacts {
 	float range = 0.0f;
 };
 
-// synced weapon projectiles anywhere on the map that a widget of the ally team may read: its own or in its sight; < 0: all
+// synced weapon projectiles anywhere on the map that a widget of the ally team may read: its side's or in its sight; < 0: all
 void Readable(int allyTeam, std::vector<Flying>& out);
 std::vector<int> UnitWeapons(int unitDefId);                    // the weapon def ids of the unit's mounts
 WeaponFacts Facts(int weaponDefId);
 
-// synced weapon projectiles (no pieces) in the view; allyTeam >= 0: only those it sees
+// synced weapon projectiles (no pieces) in the view; allyTeam >= 0: only its side's and those it sees
 void Visible(int allyTeam, float fraction, std::vector<Shot>& out);
 std::string WeaponName(int weaponDefId);                        // "": none
 std::string WeaponParam(int weaponDefId, const char* key);      // "": unset

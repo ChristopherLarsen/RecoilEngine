@@ -12,6 +12,8 @@
 #include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaUtils.h"
 #include "Map/Ground.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
@@ -96,6 +98,20 @@ std::vector<int32_t> InCylinder(float x, float z, float radius, int32_t team) {
 	quadField.GetUnitsExact(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *q.units)
 		if ((team == NO_UNIT || u->team == team) && u->pos.SqDistance2D(float3(x, 0.0f, z)) <= radius * radius && !Fakes::Is(u)) out.push_back(u->id);
+	return out;
+}
+Reached InBlast(float x, float y, float z, float radius) {
+	const float3 at(x, y, z);
+	std::vector<CUnit*> units;
+	std::vector<CFeature*> features;
+	quadField.GetUnitsAndFeaturesColVol(at, radius + 1, units, features);   // DESIGN: 1 elmo more; the test below decides the edge
+	Reached out;
+	for (const CUnit* u : units)
+		if (!Fakes::Is(u) && u->collisionVolume.GetPointSurfaceDistance(u, nullptr, at) <= radius) out.units.push_back(u->id);
+	for (const CFeature* t : features)
+		if (t->collisionVolume.GetPointSurfaceDistance(t, nullptr, at) <= radius) out.features.push_back(t->id);
+	std::sort(out.units.begin(), out.units.end());
+	std::sort(out.features.begin(), out.features.end());
 	return out;
 }
 

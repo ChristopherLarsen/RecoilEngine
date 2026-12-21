@@ -271,8 +271,14 @@ void PlantFall::Impact(float x, float z, float radius, int32_t weaponDef, bool d
 		state.lastFellZ = z;
 		reach = v.fellFraction * radius;
 	}
+	FellWithin(x, z, reach, KindOf(weaponDef), f);
+}
+
+// the force of a blast that has no weapon: every standing single plant within reach falls (DS-000260)
+void PlantFall::Push(float x, float z, float reach, int32_t f) { FellWithin(x, z, reach, PF::FORCE, f); }
+
+void PlantFall::FellWithin(float x, float z, float reach, PF::DamageKind kind, int32_t f) {
 	if (reach <= 0.0f) return;
-	const PF::DamageKind kind = KindOf(weaponDef);
 	std::vector<int32_t> hit;
 	{
 		QuadFieldQuery q;
