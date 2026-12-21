@@ -116,6 +116,9 @@ struct Prop {
 	float x = 0, z = 0, hx = 0, hz = 0;   // half sizes 0: a prop with no footprint counts by its position
 };
 bool Under(const Rect& site, const Prop& f);
+// audit-placement-rules: the original's engineer reclaims only props that obstruct building (wrecks, rocks) before it
+// starts; a tree is destroyed with the rest when the structure starts, yielding nothing (FAF StructureUnit.lua)
+inline constexpr bool ReclaimBeforeBuild(bool isTree) { return !isTree; }
 void PropsToClear(const Rect& site, const std::vector<Prop>& props, std::vector<int>& out, int onlyFeature = -1);   // DESIGN: -1 for the whole site, ids ascending
 
 // P2: the front two orders of a builder's queue, as SiteClearing reads them (has*: the order exists)

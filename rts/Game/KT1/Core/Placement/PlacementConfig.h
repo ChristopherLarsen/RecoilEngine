@@ -10,8 +10,11 @@
 namespace KT1::Core::Placement {
 
 struct PlacementConfig {
-	float min_surface_depth = 2.0f;                       // PLACEHOLDER (REQ BLD-002 R1), map units
-	float min_sub_depth = 6.0f;                           // PLACEHOLDER (REQ BLD-002 R1), map units
+	// audit-placement-rules (owner ruling 2026-12-19): no global minimum water depth; each kind's own MinWaterDepth
+	// (PlacementKinds.cpp) applies, default 0, as the original's Footprint.MinWaterDepth. These two are read from
+	// placement.json and ignored until the game drops them.
+	float min_surface_depth = 0.0f;                       // unused
+	float min_sub_depth = 0.0f;                           // unused
 	float default_ground_variation = 1.0f;                // PARITY:FLATTEN-4 the original's MaxGroundVariation default, map units
 	float cell_elmos = 16.0f;                             // PLACEHOLDER: the build grid
 	float sample_stride_elmos = 8.0f;                     // DESIGN: terrain samples

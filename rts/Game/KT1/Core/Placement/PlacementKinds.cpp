@@ -33,7 +33,7 @@ Kind MakeKind(const DefFacts& d, const PlacementConfig& c) {
 	k.skirtX = d.skirtX;
 	k.skirtZ = d.skirtZ;
 	k.deposit = d.needsPoint ? DepositKind::MASS : (d.needsHydrocarbon ? DepositKind::HYDROCARBON : DepositKind::NONE);
-	k.surfaceDepth = c.min_surface_depth * MU;
+	k.surfaceDepth = 0;                                   // the original's MinWaterDepth default: any water depth
 	k.variation = std::numeric_limits<float>::infinity();
 	if (!k.structure) return k;
 	// BLD-002 R2: the kind's build_on (the gmatch "[^,]+" pieces, as written); "seabed" names the sea floor
@@ -76,8 +76,6 @@ SiteValues MakeSiteValues(const PlacementConfig& c, float mapX, float mapZ) {
 	SiteValues v;
 	v.cell = c.cell_elmos;
 	v.stride = c.sample_stride_elmos;
-	v.hasSub = true;                                     // the Lua always passes min_sub_depth
-	v.minSubDepth = c.min_sub_depth * MU;
 	v.mapX = mapX;
 	v.mapZ = mapZ;
 	return v;
