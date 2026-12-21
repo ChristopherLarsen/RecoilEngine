@@ -228,6 +228,7 @@ bool DrawView::Status(int id, UnitStatus& out) const {   // KT1 hot
 	out.allyTeam = u->allyteam;
 	out.uniformSlot = static_cast<int>(std::as_const(modelUniformsStorage).GetObjOffset(u));
 	out.readAsAlly = ViewerRules::ReadsAsAlly(*u);
+	out.immobile = u->unitDef->IsImmobileUnit();
 	ReadLos(*u, out);
 
 	const float3 error = out.readAsAlly ? float3() : u->GetLuaErrorVector(gu->myAllyTeam, false);

@@ -45,6 +45,7 @@ struct IconUnitFacts {
 	Relation relation = Relation::Enemy;
 	bool fullView = false;             // the local view reads every unit (ReadsAll): no contacts, no ghosts
 	bool inLos = false, inRadar = false;
+	bool immobile = false;             // a structure, known even of an unidentified contact (its generic shape)
 	bool seenBefore = false;           // sight once had (the previous-LOS bit): a structure keeps a ghost icon
 	bool selected = false;
 	bool cloaked = false;

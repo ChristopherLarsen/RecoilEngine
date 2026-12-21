@@ -16,6 +16,25 @@ KT1_CASE("ICONGEN-SHAPES", "19-049: each layer has its own generic shape; land a
 	KT1_CHECK(GenericShape(GenericLayerOf(false, ContactLayer::Sub)) == Shape::Circle);
 }
 
+KT1_CASE("ICONGEN-CONTACT-STRUCTURE", "DS-000101: an unidentified structure on radar is a grey square, on land and on water") {
+	const IconConfig config;
+	const IconParams params;
+	const Paint paint;
+	IconUnitFacts unit;
+	unit.immobile = true;
+	for (const float ground: {0.0f, -30.0f}) {
+		unit.pos[1] = 1.0f;
+		unit.groundHeight = ground;
+		IconInstance structure, plain;
+		KT1_CHECK(MakeInstance(config, params, nullptr, unit, paint, IconKind::Contact, structure));
+		KT1_CHECK_EQ(structure.shape, static_cast<float>(Shape::Square));
+		unit.immobile = false;
+		KT1_CHECK(MakeInstance(config, params, nullptr, unit, paint, IconKind::Contact, plain));
+		KT1_CHECK(plain.shape != static_cast<float>(Shape::Square));
+		unit.immobile = true;
+	}
+}
+
 KT1_CASE("ICONGEN-CONTACT", "19-049: an unidentified contact is drawn grey in the shape of its layer") {
 	const IconConfig config;
 	const IconParams params;
