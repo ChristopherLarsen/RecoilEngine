@@ -255,8 +255,8 @@ KT1_CASE("ECOR-ADJ-GIVER-OFF", "a giver that is off gives nothing; on again, it 
 	a.Add(11, STORE, 0, 96, 80, 1, log.Set());
 	a.Add(12, STORE, 0, 64, 80, 1, log.Set());
 	log.Take();
-	KT1_CHECK(a.Gives(STORE));
-	KT1_CHECK(!a.Gives(PLAIN));
+	KT1_CHECK(a.HasGives(STORE));
+	KT1_CHECK(!a.HasGives(PLAIN));
 	KT1_CHECK(a.SetGiving(11, false, 1, log.Set()));
 	KT1_CHECK(log.Take() == (std::vector<std::string>{"10 1.125 1 1", "11 1 1 1", "12 1 1 1"}));
 	KT1_CHECK(!a.SetGiving(11, false, 1, log.Set()));    // no change: nothing written
