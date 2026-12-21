@@ -39,6 +39,7 @@ struct ShotState {
 	float deploy = 0;                                                // aim.lua R7: 0 packed, 1 ready
 	int32_t shots = 0;       // fired so far, the one leaving now included
 	int32_t shotFrame = UNSET;   // the frame the last one left; not saved, only that frame reads it
+	int32_t pellet = 0;          // the projectile of that shot leaving now, from 0; as shotFrame, not saved
 };
 
 struct ShotWorld {
@@ -178,22 +179,23 @@ inline int EmissionPiece(int fallback, const std::vector<int>& pieces, int compl
 	return piece < 0 ? fallback : piece;
 }
 
-// DS-000152: the muzzles of a weapon with two barrels that fire in turn, in the order of its barrels; empty: the one muzzle.
-// PARITY:units RackBones with RackFireTogether off: each rack has its own barrel and its own muzzle
-inline std::vector<int> DualMuzzles(bool alternate, int barrels, int muzzle, int second, int right, int left) {
-	if (!alternate || barrels != 2) return {};
+// DS-000152: the muzzles of a weapon with two barrels, in the order of its barrels; empty: the one muzzle. ordered: the row
+// says how its barrels fire (in turn or together).
+// PARITY:units RackBones: each rack has its own barrel and its own muzzle
+inline std::vector<int> DualMuzzles(bool ordered, int barrels, int muzzle, int second, int right, int left) {
+	if (!ordered || barrels != 2) return {};
 	if (muzzle >= 0 && second >= 0) return {muzzle, second};
 	if (right >= 0 && left >= 0) return {right, left};
 	return {};
 }
 
-// DS-000193: the muzzles of a mount whose own barrels (gun<n>_<k>, not a dual pair) fire in turn: muzzle, then the piece
+// DS-000193: the muzzles of a mount with its own barrels (gun<n>_<k>, not a dual pair), in turn or together: muzzle, then the piece
 // more(k) of barrel k from 2, up to the first the model lacks; empty: the one muzzle.
-// PARITY:lua DefaultProjectileWeapon: with RackFireTogether off each shot leaves from its own muzzle bone
+// PARITY:lua DefaultProjectileWeapon: each shot leaves from its own muzzle bone
 template <typename More>
-std::vector<int> AlternateMuzzles(bool alternate, int barrels, int muzzle, More more) {
+std::vector<int> MountMuzzles(bool ordered, int barrels, int muzzle, More more) {
 	std::vector<int> out;
-	if (!alternate || barrels < 2 || muzzle < 0) return out;
+	if (!ordered || barrels < 2 || muzzle < 0) return out;
 	out.push_back(muzzle);
 	for (int k = 2; k <= barrels; ++k) {
 		const int piece = more(k);
@@ -212,10 +214,29 @@ inline int ShotSlot(const ShotState& s, int f) { return s.shotFrame == f && s.sh
 // DS-000071: counts a shot as it leaves. False: another projectile of a shot already counted this frame.
 // PARITY:lua DefaultProjectileWeapon: the salvo loop plays the muzzle's effects and the recoil for every shot
 inline bool CountShot(ShotState& s, int f) {
-	if (s.shotFrame == f) return false;
+	if (s.shotFrame == f) {
+		++s.pellet;
+		return false;
+	}
 	++s.shots;
 	s.shotFrame = f;
+	s.pellet = 0;
 	return true;
+}
+
+// The slot of a mount whose barrels fire together: its projectiles take the muzzles in turn, from the first in every salvo.
+// size, left: the salvo's shots and those still to come, the one leaving now already taken off; perShot: projectiles a shot.
+// Between shots the weapon aims with the muzzle that fires next, between salvos with the first.
+// PARITY:lua DefaultProjectileWeapon: RackFireTogether fires every rack from its own muzzle bone, from the first rack on
+inline int SalvoSlot(const ShotState& s, int f, int size, int left, int perShot) {
+	const int gone = std::max(0, size - left), each = std::max(1, perShot);
+	if (s.shotFrame == f) return std::max(0, gone - 1) * each + s.pellet;
+	return left > 0 ? gone * each : 0;
+}
+
+// whether the projectile leaving now has a flash: a shot's first one, and with barrels that fire together one at each muzzle
+inline bool Flashes(bool together, std::size_t muzzles, const ShotState& s) {
+	return s.pellet == 0 || (together && static_cast<std::size_t>(s.pellet) < muzzles);
 }
 
 // the barrels a shot kicks (aim.lua FireWeapon), from 0; shots: counted with this one

@@ -86,7 +86,7 @@ private:
 		int turret = -1, barrel = -1, barrelb = -1, lid = -1, glow = -1;
 		int yaw = -1, pitch = -1;        // the pieces an aim turns
 		int aimFrom = -1, muzzle = -1;
-		std::vector<int> barrels, muzzles;           // muzzles: one a barrel, for barrels that fire in turn
+		std::vector<int> barrels, muzzles;           // muzzles: one a barrel, for barrels that fire in turn or together
 		int barrelCount = 1;
 		KT1::Core::UnitScript::BarrelOrder order = KT1::Core::UnitScript::BarrelOrder::Single;
 		bool rack = false, unpackLocks = false;
