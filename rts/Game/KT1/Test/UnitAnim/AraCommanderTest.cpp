@@ -1,5 +1,6 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 // S37 Arachnid commander parity and rejection cases from scripts/ara_cmd_x.lua.
+#include "Game/KT1/Core/Registry/SaveChunks.h"
 #include "Game/KT1/Core/UnitAnim/AraCommander.h"
 #include "Game/KT1/Test/KT1Test.h"
 
@@ -42,6 +43,35 @@ KT1_CASE("ANM-ARA-06", "authored travel advances and reverses across the signed 
 	KT1_CHECK(std::abs(gait.turnPhase - (1.2f - advance)) < 1e-5f);
 	step(true, 0.84f, 32444);
 	KT1_CHECK(std::abs(gait.walkPhase - 0.18f) < 1e-5f);
+}
+
+KT1_CASE("ANM-ARA-SAVE", "an armed special shot keeps its remaining launch delay through a save") {
+	namespace Save = KT1::Core::Registry;
+	struct Out { Save::Writer& w; void I(int v) { w.I32(v); } };
+	struct In { Save::Reader& r; void I(int& v) { v = r.I32(); } };
+	const auto reload = [](Ara::Charge from) {
+		Save::Writer w;
+		Out out{w};
+		Ara::Walk(out, from);
+		Save::Reader r(w.Bytes());
+		In in{r};
+		Ara::Charge to{99, 99};
+		Ara::Walk(in, to);
+		KT1_CHECK(r.Ok() && r.AtEnd());
+		return to;
+	};
+	Ara::ShotInput ready;
+	ready.energy = 100;
+	Ara::Charge s;
+	KT1_CHECK(Ara::AimShot(s, ready, 100, 12, 3) && Ara::AimShot(s, ready, 100, 14, 3));
+	Ara::Charge t = reload(s);
+	KT1_CHECK(t.armedAt == 12 && t.lastAim == 14);
+	KT1_CHECK(Ara::BlockShot(t, ready, 100, 17, 6));    // the delay runs from the arming before the save
+	KT1_CHECK(!Ara::BlockShot(t, ready, 100, 18, 6));
+	KT1_CHECK(Ara::AimShot(t, ready, 100, 16, 3) && t.armedAt == 12);    // aiming on does not arm it again
+	KT1_CHECK(!Ara::BlockShot({}, ready, 100, 17, 6));  // a lost charge would let it go at once
+	t = reload({});
+	KT1_CHECK(t.armedAt == -1 && t.lastAim == -1);
 }
 
 KT1_CASE("ANM-ARA-02", "gun tracks work but blocks shots, verifies horizontal range and mechanical elevation") {
