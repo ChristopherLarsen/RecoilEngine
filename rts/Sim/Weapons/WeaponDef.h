@@ -209,6 +209,8 @@ public:
 	float waterEntryRampDelay = 0.0f;
 	/// supcom: customParams.supcom_no_fire_seabed = "1": the weapon cannot attack while its owner is on the Seabed layer (shooter-layer cap)
 	bool supcomNoFireSeabed = false;
+	/// KT1 DS-000198: customParams.no_ground_target = "1": no attack on a ground point; an anti-air weapon takes aircraft only
+	bool kt1NoGroundTarget = false;
 	/**
 	 * For beam-lasers only - always hit with some minimum intensity
 	 * (a damage coefficient normally dependent on distance).

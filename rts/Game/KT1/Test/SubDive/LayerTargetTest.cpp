@@ -52,15 +52,32 @@ KT1_CASE("SUBDIVE-LAYER-ATTACK", "a surface gun attacks a surfaced sub; the atta
 }
 
 KT1_CASE("SUBDIVE-GROUND-POINT-AIR-ONLY", "DS-000162: a weapon that takes aircraft only has no ground point, and a unit with only such weapons no ground attack") {
-	KT1_CHECK(!GroundPointAllowed(AIR, AIR));
-	KT1_CHECK(GroundPointAllowed(SURF, AIR) && GroundPointAllowed(UNDER, AIR) && GroundPointAllowed(AIR | SURF, AIR));
-	KT1_CHECK(GroundPointAllowed(~0u, AIR) && GroundPointAllowed(0, AIR));
-	KT1_CHECK(GroundPointAllowed(AIR, 0));                     // a game with no air category
+	KT1_CHECK(!GroundPointAllowed(AIR, AIR, false));
+	KT1_CHECK(GroundPointAllowed(SURF, AIR, false) && GroundPointAllowed(UNDER, AIR, false) && GroundPointAllowed(AIR | SURF, AIR, false));
+	KT1_CHECK(GroundPointAllowed(~0u, AIR, false) && GroundPointAllowed(0, AIR, false));
+	KT1_CHECK(GroundPointAllowed(AIR, 0, false));                     // a game with no air category
 	const auto uses = [](unsigned int cat) { return cat != UNDER; };   // UNDER stands for a weapon the order does not use
-	const auto takes = [](unsigned int cat) { return GroundPointAllowed(cat, AIR); };
+	const auto takes = [](unsigned int cat) { return GroundPointAllowed(cat, AIR, false); };
 	using Weapons = std::vector<unsigned int>;
 	KT1_CHECK(!GroundOrderAllowed(Weapons{AIR, AIR}, uses, takes));
 	KT1_CHECK(GroundOrderAllowed(Weapons{AIR, SURF}, uses, takes));
 	KT1_CHECK(!GroundOrderAllowed(Weapons{AIR, UNDER}, uses, takes));
 	KT1_CHECK(GroundOrderAllowed(Weapons{}, uses, takes) && GroundOrderAllowed(Weapons{UNDER}, uses, takes));
+}
+
+KT1_CASE("SUBDIVE-NO-GROUND-WEAPON", "DS-000198: a no-ground anti-air gun that reaches landed aircraft takes no ground point and no ground unit") {
+	struct Gun { unsigned int only; bool noGround; };
+	const Gun antiAir = {AIR | SURF, true}, surface = {SURF, false};
+	const auto point = [](const Gun& g) { return GroundPointAllowed(g.only, AIR, g.noGround); };
+	KT1_CHECK(!point(antiAir) && point(surface));
+	KT1_CHECK(point({AIR | SURF, false}));                     // the same categories without the flag
+	// a transport with both still takes the order, for its surface guns; with the anti-air guns alone it does not
+	const auto all = [](const Gun&) { return true; };
+	KT1_CHECK(GroundOrderAllowed(std::vector<Gun>{surface, antiAir}, all, point));
+	KT1_CHECK(!GroundOrderAllowed(std::vector<Gun>{antiAir, antiAir}, all, point));
+	// units: its def's categories say what is an aircraft, landed or not
+	KT1_CHECK(AircraftOnlyAllows(AIR | MOBILE, antiAir.only, AIR, true));
+	KT1_CHECK(!AircraftOnlyAllows(SURF | MOBILE, antiAir.only, AIR, true));
+	KT1_CHECK(AircraftOnlyAllows(SURF | MOBILE, antiAir.only, AIR, false));
+	KT1_CHECK(AircraftOnlyAllows(SURF | MOBILE, SURF | UNDER, AIR, true));   // a torpedo keeps its ships
 }

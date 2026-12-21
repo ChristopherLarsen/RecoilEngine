@@ -731,7 +731,7 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 				if (isGroundTargeted && !ud->canKamikaze && !KT1::Core::SubDive::GroundOrderAllowed(owner->weapons,
 				    [&](const CWeapon* w) { return !w->weaponDef->isShield && w->weaponDef->interceptor == 0
 					&& (!ud->canManualFire || w->weaponDef->manualfire == (cmdID == CMD_MANUALFIRE)); },
-				    [&](const CWeapon* w) { return KT1::Core::SubDive::GroundPointAllowed(w->onlyTargetCategory, air); }))
+				    [&](const CWeapon* w) { return KT1::Core::SubDive::GroundPointAllowed(w->onlyTargetCategory, air, w->weaponDef->kt1NoGroundTarget); }))
 					return false;
 
 				AdjustGroundAttackCommand(c, fromSynced, aiOrder);
