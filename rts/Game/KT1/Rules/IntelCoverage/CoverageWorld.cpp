@@ -11,6 +11,7 @@
 #include "Game/KT1/Host/Patrol.h"
 
 #include "ExternalAI/SkirmishAIHandler.h"
+#include "Game/KT1/Core/Economy/Upkeep.h"
 #include "Game/KT1/Core/Intel/IntelReasons.h"
 #include "Game/KT1/Host/SimContext.h"
 #include "Game/KT1/Rules/Economy/EconomyApi.h"
@@ -306,7 +307,7 @@ void IntelCoverage::Facts(int32_t f, bool all0) {
 			return has[IC::RADAR] || has[IC::SONAR] || has[IC::OMNI] || has[IC::WATER_VISION];
 		};
 		if (KT1::Patrol::Sensors() ? sensorFlags.NeedsAnswers(u, lookup) : lookup())
-			IntelFactsApi::Answers(u, Economy::EnergyIntelOff(c, u), Economy::FieldScale(c, u));
+			IntelFactsApi::Answers(u, Economy::EnergyIntelOff(c, u), Core::Economy::FreeSensorScale(Economy::FreeSensors(c, u), Economy::FieldScale(c, u)));   // DS-000251
 	}
 	IntelFactsApi::Run(cand, !all0, n, f, state.stamp, all0, out);
 	static const bool skipKnown = (configHandler->GetInt("KT1PathProbe") & 4) != 0;

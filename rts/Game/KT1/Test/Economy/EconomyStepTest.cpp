@@ -478,6 +478,13 @@ KT1_CASE("ECOS-DEPLETED-INTEL-OFF", "DS-000008: energy-run intel is off while th
 	KT1_CHECK(EnergyIntelOff(true, true, false));     // no share: off, as before
 	KT1_CHECK(!EnergyIntelOff(false, true, false));   // powered, store above the return level: on
 	KT1_CHECK(!EnergyIntelOff(false, false, true));   // no energy upkeep (maintenance-free): not touched
+	{   // DS-000251: free radar/sonar keep full range when the unit's paid fields go off
+		DefEconomy d; d.radar = 44;
+		KT1_CHECK(d.Field());
+		d.freeSensors = true;
+		KT1_CHECK(!d.Field());
+		KT1_CHECK(FreeSensorScale(true, 0.0f) == 1.0f && FreeSensorScale(false, 0.0f) == 0.0f && FreeSensorScale(false, 1.0f) == 1.0f);
+	}
 }
 
 KT1_CASE("ECOS-ENERGY-RETURN-PARITY", "DS-000009: intel fields come back at FAF's level, 10 % of the store, at most 10000 (store of 100000 or more)") {

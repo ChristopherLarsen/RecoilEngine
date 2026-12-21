@@ -49,6 +49,7 @@ std::vector<Order> Orders(lua_State* L, int unit, int most = -1);          // Sp
 std::vector<Order> ShownOrders(lua_State* L, int unit, int most = -1);     // without an armed builder's hidden steps (hidden_steps.lua)
 std::vector<Order> FactoryOrders(lua_State* L, int unit, int most = -1);   // Spring.GetFactoryCommands
 std::optional<int> Building(lua_State* L, int unit);                       // Spring.GetUnitIsBuilding
+std::optional<float> BuildProgress(lua_State* L, int unit);                // progress of the unit being built, none when idle (DS-000249)
 bool Repeating(lua_State* L, int unit);
 struct Button { int index = 0, id = 0; bool disabled = false; std::string name, tooltip; int type = 0; std::string action; std::vector<std::string> params; };   // index from 1
 std::vector<Button> ActiveButtons(bool visibleOnly = false);                    // Spring.GetActiveCmdDescs

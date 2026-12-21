@@ -135,6 +135,8 @@ KT1_CASE("HUD-BUILD-REPLACE", "DS-000224, DS-000225: Alt replace keeps the unit 
 	KT1_CHECK(ClearTags(last, true).empty());
 	AppendBuild(last, -1, 11);
 	KT1_CHECK(ClearTags(last, true).empty() && ClearTags(last).size() == 1);
+	// DS-000249: a job still at progress 0 is cancelled, one with progress stays
+	KT1_CHECK(!KeepsActive(std::nullopt) && !KeepsActive(0.0f) && KeepsActive(0.25f));
 	const std::vector<int> landAirLand = {7, 8, 9};
 	const auto land = [](int f) { return f != 8; };
 	const auto replace = OptionTargets(landAirLand, true, land);
@@ -198,8 +200,10 @@ KT1_CASE("HUD-BUILD-PAUSE", "17-013: explicit pause and resume are idempotent an
 	const std::vector<int> active{1, 3}, waiting{2}, mixed{1, 2, 3};
 	KT1_CHECK(PauseChanges(mixed, PauseMode::Pause, paused) == active);
 	KT1_CHECK(PauseChanges(mixed, PauseMode::Resume, paused) == waiting);
-	KT1_CHECK(PauseChanges(mixed, PauseMode::Toggle, paused) == active);
+	KT1_CHECK(PauseChanges(mixed, PauseMode::Toggle, paused) == waiting);   // DS-000250: any paused, so toggle resumes
+	KT1_CHECK(PauseChanges(active, PauseMode::Toggle, paused) == active);
 	KT1_CHECK(PauseChanges(waiting, PauseMode::Toggle, paused) == waiting);
+	KT1_CHECK(AnyPaused(mixed, paused) && AnyPaused(waiting, paused) && !AnyPaused(active, paused) && !AnyPaused(std::vector<int>{}, paused));
 	KT1_CHECK(PauseChanges(waiting, PauseMode::Pause, paused).empty());
 	KT1_CHECK(PauseChanges(active, PauseMode::Resume, paused).empty());
 	KT1_CHECK(PauseChanges({}, PauseMode::Toggle, paused).empty());

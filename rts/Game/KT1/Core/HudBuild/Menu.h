@@ -139,8 +139,15 @@ template<class IsPaused>
 std::vector<int> PauseChanges(const std::vector<int>& units, PauseMode mode, IsPaused isPaused) {
 	std::vector<int> active, paused;
 	for (int unit: units) (isPaused(unit) ? paused : active).push_back(unit);
-	if (mode == PauseMode::Resume || (mode == PauseMode::Toggle && active.empty())) return paused;
+	// DS-000250. FAF shows the control on when any unit is paused and applies the opposite state to the whole selection:
+	// from a mixed selection a toggle resumes the paused units and leaves the running ones alone.
+	if (mode == PauseMode::Resume || (mode == PauseMode::Toggle && !paused.empty())) return paused;
 	return active;
+}
+// DS-000250: the pause control shows on when any selected unit is paused
+template<class IsPaused>
+bool AnyPaused(const std::vector<int>& units, IsPaused isPaused) {
+	return std::any_of(units.begin(), units.end(), isPaused);
 }
 inline bool Pausable(const Def& def) {
 	return def.factory || def.builder || def.CommandUnit() || def.MobileFactory() || !def.Param("eco_upgrade_to").empty();
@@ -167,6 +174,9 @@ inline std::vector<float> RemoveTags(const std::vector<TaggedRun>& runs, int ind
 	// Take the tail first so a partial decrement keeps the job in progress.
 	return {tags.rbegin(), tags.rbegin() + std::min(n, static_cast<int>(tags.size()))};
 }
+// DS-000249. FAF ResetOrderQueue spares the front order only when the factory's work progress is above 0;
+// a job still at 0 (waiting for resources) is cancelled with the rest. progress: the buildee's progress, none when idle.
+inline bool KeepsActive(std::optional<float> progress) { return progress.has_value() && *progress > 0.0f; }
 // keepActive: all but the front order, the unit being built
 inline std::vector<float> ClearTags(const std::vector<TaggedRun>& runs, bool keepActive = false) {
 	std::vector<float> tags;
