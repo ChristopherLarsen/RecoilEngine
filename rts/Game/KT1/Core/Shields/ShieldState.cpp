@@ -450,6 +450,13 @@ std::vector<int32_t> SphereWearers(const ShieldState& state) {
 	return out;
 }
 
+void Reannounce(ShieldState& state) {
+	for (Shield& s : state.shields) {
+		s.sentUp = s.sentStep = NONE;
+		s.sentAt = 0;
+	}
+}
+
 bool OffWhenCarried(Kind k) { return k != Kind::Personal; }
 
 bool NeedsReturnLevel(const Shield& s, const StepInputs& in) {
@@ -524,10 +531,10 @@ void SendState(ShieldState& state, Shield& s, int32_t f) {
 	const int32_t step = max > 0 ? static_cast<int32_t>(std::floor(s.health / max * 20 + 0.5f)) : 0;   // DESIGN: the Lua's 5 % steps
 	const int32_t up = s.up ? 1 : 0;
 	if ((s.sentUp == up && s.sentStep == step) || f < s.sentAt + 5) return;   // DESIGN: the Lua's 5 steps
+	if (!state.MaySend(f)) return;   // over the cap: still unsent, so the next step tries again
 	s.sentUp = up;
 	s.sentStep = step;
 	s.sentAt = f;
-	if (!state.MaySend(f)) return;
 	state.Log(NoteKind::MsgState, s, f);
 	state.notes.back().amount = static_cast<float>(step) / 20;   // DESIGN: the Lua's 5 % steps
 	state.notes.back().direct = s.up;

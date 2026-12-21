@@ -189,6 +189,7 @@ public:
 		// DS-000104: a unit saved under its up bubble comes back wearing the sphere: StepOne gives it its own volume first
 		const std::vector<int32_t> worn = SH::SphereWearers(state);
 		loadedSpheres.insert(worn.begin(), worn.end());
+		SH::Reannounce(state);   // DS-000188
 		return true;
 	}
 

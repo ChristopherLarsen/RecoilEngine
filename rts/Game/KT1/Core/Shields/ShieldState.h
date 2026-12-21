@@ -178,6 +178,10 @@ struct ShieldState {
 // engine saves that sphere as the unit's own volume, so a loaded game must give these units their own volume back first
 std::vector<int32_t> SphereWearers(const ShieldState& state);
 
+// DS-000188: the drawn shields are not saved, so after a load every shield is sent again: without it a full, unhurt dome stays
+// unseen until its state changes
+void Reannounce(ShieldState& state);
+
 // the bubble's sphere centre: the unit's position raised by its height
 bool Centre(const ShieldState& state, const Shield& s, ShieldWorld& world, float (&c)[3]);
 bool Inside(const ShieldState& state, int32_t unit, float x, float y, float z, ShieldWorld& world);

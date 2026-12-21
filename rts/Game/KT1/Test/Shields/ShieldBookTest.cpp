@@ -598,6 +598,41 @@ KT1_CASE("SHD-SAVE-SPHERE", "DS-000104: a loaded game names the units saved with
 	KT1_CHECK(SphereWearers(s2) == std::vector<int32_t>{20});
 }
 
+KT1_CASE("SHD-SAVE-SHOWN", "DS-000188: after a load every shield, up or down, is sent to the drawing again, once") {
+	const auto sent = [](ShieldState& s, int32_t f) {
+		s.notes.clear();
+		for (Shield& x : s.shields) SendState(s, x, f);
+		return std::count_if(s.notes.begin(), s.notes.end(), [](const Note& n) { return n.kind == NoteKind::MsgState; });
+	};
+	ShieldState s = Make();
+	ShieldBook b = Book();
+	s.UnitCreated(5, BUBBLE);
+	s.UnitCreated(6, BUBBLE);
+	Down(s, *s.Find(6), 3, Reason::Off);
+	KT1_CHECK(sent(s, 100) == 2);
+	KT1_CHECK(sent(s, 110) == 0);          // nothing changed: nothing sent
+	const std::string bytes = Bytes(s, b);
+	ShieldState s2 = Make();
+	ShieldBook b2 = Book();
+	KT1_CHECK(Loads(bytes, s2, b2));
+	Reannounce(s2);
+	KT1_CHECK(sent(s2, 111) == 2);
+	KT1_CHECK(s2.notes.size() == 2 && s2.notes[0].unit == 5 && s2.notes[0].direct && s2.notes[0].amount == 1 && !s2.notes[1].direct);
+	KT1_CHECK(sent(s2, 120) == 0);
+}
+
+KT1_CASE("SHD-SEND-CAP", "DS-000188: shields over a step's message cap are sent on the next steps, not dropped") {
+	ShieldState s = Make();
+	for (int32_t id = 1; id <= 70; ++id) s.UnitCreated(id, BUBBLE);
+	s.notes.clear();
+	const auto sent = [&](int32_t f) {
+		const size_t before = s.notes.size();
+		for (Shield& x : s.shields) SendState(s, x, f);
+		return s.notes.size() - before;
+	};
+	KT1_CHECK(sent(100) == 60 && sent(101) == 10 && sent(110) == 0);
+}
+
 KT1_CASE("SHD-SAVE", "shields, flights and blasts come back; other defs, ids past the limit and a cut chunk are refused") {
 	ShieldState s = Make();
 	ShieldBook b = Book();
