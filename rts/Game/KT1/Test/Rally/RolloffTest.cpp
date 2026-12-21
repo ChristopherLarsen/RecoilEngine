@@ -146,3 +146,10 @@ KT1_CASE("ROLLOFF-AIR-NAVAL-FAC", "#5: an aircraft from a naval factory (naval c
 	Num x = 0, z = 0;
 	KT1_CHECK(!SidePoint(1000, 1000, 0, NAVAL, At(1000, -3000), c, x, z));
 }
+
+KT1_CASE("RALLY-AI-DRIVE", "AI-020-C: only an AI builder skips the drive out of its factory") {
+	KT1_CHECK(SkipsDrive(true, true));
+	KT1_CHECK(!SkipsDrive(true, false));
+	KT1_CHECK(!SkipsDrive(false, true));
+	KT1_CHECK(!SkipsDrive(false, false));
+}

@@ -43,14 +43,7 @@ void SupComPushCap::Clamp(float3& push, const float3& step, float maxSpeed)
 
 	const float stepLen = std::sqrt(step.x * step.x + step.z * step.z);
 	const float limit = std::max(TotalFrac() * maxSpeed - stepLen, FloorFrac() * maxSpeed);
-	const float len = std::sqrt(push.x * push.x + push.z * push.z);
-
-	if (len <= limit || len <= 0.0f)
-		return;
-
-	const float k = limit / len;
-	push.x *= k;
-	push.z *= k;
+	CapPush(push, step, limit);
 }
 
 float SupComPushCap::PushClearFrac() { static const float v = Opt("supcompushclear", 0.1f); return v; }

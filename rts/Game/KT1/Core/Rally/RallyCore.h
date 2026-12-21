@@ -138,6 +138,9 @@ struct GroundExitFacts {
 };
 // the engine's own steps only (moves near the factory): else the exit is left alone
 bool EngineStepsOnly(std::span<const QueuedView> queue, Num fx, Num fz);
+
+// AI-020-C: only an AI builder skips the drive out of its factory; an AI army unit is driven like a player's.
+inline bool SkipsDrive(bool aiTeam, bool builder) { return aiTeam && builder; }
 // the orders to give, in order (y left 0: the rule reads the ground height)
 void GroundExit(const GroundExitFacts& f, std::vector<ExitOrder>& out);
 

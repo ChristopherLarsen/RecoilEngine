@@ -8,7 +8,40 @@
 
 #include "System/float3.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace SupComPushCap {
+	// the cap itself, free of options: the part of the push that cancels the unit's own step is kept whole (capped, a mover at full
+	// speed crept through an idle or enemy unit: pin-next10 PTH-002-B/D/E, PTH-004-F, MOV-018-F); only the rest (sideways, or beyond
+	// the step) is limited to `limit`
+	inline void CapPush(float3& push, const float3& step, float limit)
+	{
+		const float stepLen = std::sqrt(step.x * step.x + step.z * step.z);
+		const float len = std::sqrt(push.x * push.x + push.z * push.z);
+		if (len <= limit || len <= 0.0f)
+			return;
+
+		float3 keep;
+		if (stepLen > 0.0f) {
+			const float sx = step.x / stepLen, sz = step.z / stepLen;
+			const float along = push.x * sx + push.z * sz;
+			if (along < 0.0f) {
+				const float cancel = std::min(-along, stepLen);
+				keep.x = -sx * cancel;
+				keep.z = -sz * cancel;
+			}
+		}
+		float3 rest(push.x - keep.x, 0.0f, push.z - keep.z);
+		const float restLen = std::sqrt(rest.x * rest.x + rest.z * rest.z);
+		if (restLen > limit && restLen > 0.0f) {
+			const float k = limit / restLen;
+			rest.x *= k;
+			rest.z *= k;
+		}
+		push.x = keep.x + rest.x;
+		push.z = keep.z + rest.z;
+	}
 	// push: this frame collision push (applied after the step); step: this frame own step; maxSpeed: top speed, elmos per frame
 	void Clamp(float3& push, const float3& step, float maxSpeed);
 	// mod option supcompushcap (default 1): 0 leaves the push as the engine computes it
