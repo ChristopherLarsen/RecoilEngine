@@ -536,6 +536,24 @@ KT1_CASE("SHD-TIER-HEAVY", "commander-shields-rest: an installed heavy-tier upgr
 	KT1_CHECK(!SetTier(s, bubble, true) && bubble.def == BUBBLE);
 }
 
+KT1_CASE("SHD-BUBBLE-MID", "DS-000169, PARITY: a personal bubble's hit sphere is centred at half the unit's height (UAL0303: 1.7 map units, so 6.8 elmos), the drawn centre stays; no unit height: the drawn centre") {
+	ShieldState s = Make();
+	ShieldDef& d = s.defs[PERSONAL];
+	d.kind = Kind::PersonalBubble;
+	d.radius = 10;
+	d.height = 0;
+	KT1_CHECK(d.HitHeight() == 0);
+	d.sizeY = 13.6f;
+	KT1_CHECK(d.HitHeight() == 6.8f && d.height == 0);
+	const auto hit = [&](float up, float side) {
+		const float dy = up - s.defs[PERSONAL].HitHeight();
+		return dy * dy + side * side <= 10.0f * 10.0f;
+	};
+	KT1_CHECK(hit(12, 2) && hit(6.8f, 9) && !hit(-4, 0));   // a sphere at the feet misses the first two and takes the last
+	const int32_t tier = AddTier(s, PERSONAL, "HEAVY", 100, 1, 1, 1, 1, 1, 10);
+	KT1_CHECK(s.defs[tier].HitHeight() == 6.8f);
+}
+
 KT1_CASE("SHD-TIER-FIELD", "deputy-enhancements: a tier of another kind (UEL0301 Shield 26000/50, personal, to ShieldGeneratorField 52000/150, a bubble of size 20) switches the shield's kind, so it stops shots for others, and back on removal") {
 	ShieldState s = Make();
 	ShieldDef& p = s.defs[PERSONAL];

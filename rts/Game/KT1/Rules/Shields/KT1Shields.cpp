@@ -235,6 +235,7 @@ private:
 			d.byUpgrade = ParamNumber(cp, "shd_by_upgrade", 0) > 0;
 			d.radius = ParamNumber(cp, "shd_radius", 0) * elmosPerMu;
 			d.height = ParamNumber(cp, "shd_center_height", 0) * elmosPerMu;
+			d.sizeY = ParamNumber(cp, "pm_size_y", 0) * elmosPerMu;
 			d.decay = ParamNumber(cp, "shd_decay_time", NONE);
 			d.regen = ParamNumber(cp, "shd_regen_rate", 0);
 			d.assistMult = ParamNumber(cp, "shd_regen_assist_mult", -1);
@@ -353,11 +354,11 @@ private:
 		saved.radius = u.radius;
 		saved.height = u.height;
 		bubbleOrig[s.unit] = saved;
-		const float3 offset(0.0f, (u.pos.y + d.height) - u.midPos.y, 0.0f);   // DESIGN: centred d.height above the base, wrt midPos
+		const float3 offset(0.0f, (u.pos.y + d.HitHeight()) - u.midPos.y, 0.0f);   // centred HitHeight above the base, wrt midPos
 		quadField.RemoveUnit(&u);
 		u.collisionVolume.InitShape(OnesVector * d.radius * 2.0f, offset, CollisionVolume::COLVOL_TYPE_SPHERE,
 			CollisionVolume::COLVOL_HITTEST_CONT, CollisionVolume::COLVOL_AXIS_Z);
-		u.SetRadiusAndHeight(d.radius, std::max(1.0f, d.height + d.radius));
+		u.SetRadiusAndHeight(d.radius, std::max(1.0f, d.HitHeight() + d.radius));
 		quadField.MovedUnit(&u);
 	}
 

@@ -48,6 +48,7 @@ struct ShieldDef {
 	bool byUpgrade = false;        // shd_by_upgrade: up only while an installed upgrade grants the shield toggle (11-115)
 	float radius = 0;              // elmos (shd_radius x elmos per map unit)
 	float height = 0;              // elmos above the unit's position (shd_center_height)
+	float sizeY = 0;               // elmos: the unit's height (pm_size_y); 0: not given
 	float decay = -1;              // seconds, shd_decay_time or the values' shd.decay_time; < 0: none (DECAY_TIME)
 	float regen = 0;               // per second
 	float regenDelay = 0;          // seconds
@@ -66,6 +67,9 @@ struct ShieldDef {
 	int32_t tier = NONE;
 	int32_t base = NONE;
 	std::string tierGate;          // shd_tier_gate: the upgrade name that switches the shield to its tier
+	// DS-000169 (PARITY): elmos above the unit's position of a personal bubble's hit sphere: half the unit's height, not the
+	// drawn bubble's centre (height), which may sit at the feet. No unit height: the drawn centre
+	float HitHeight() const { return sizeY > 0 ? sizeY * 0.5f : height; }
 	float AssistPerWork() const { return assistMult < 0 ? -1.0f : assistMult > 0 ? regen / assistMult : 0.0f; }
 	bool HasAbsorb(const std::string& dtype, float& mult) const;
 };
