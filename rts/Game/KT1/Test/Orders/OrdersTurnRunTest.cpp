@@ -572,6 +572,29 @@ KT1_RATE_CASE("ORD-ACT-GUARD-REPAIR", "a builder repairs the damaged guarded uni
 	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair);
 }
 
+KT1_RATE_CASE("ORD-ACT-GUARD-NATIVE-REPAIR", "an engine repair of the guarded builder is adopted once, then released for its site") {
+	Rig rig(testCase.StepsPerSecond());
+	rig.Put(1, DEF_BUILDER, 0, 100, 100);
+	rig.Put(2, DEF_BUILDER, 0, 120, 100, 40);
+	rig.Put(3, DEF_TANK, 0, 140, 100);
+	rig.world.queues[1] = {Order(CommandKind::Repair, 8, 2, true), Order(CommandKind::Guard, 7, 2)};
+	Actor a = rig.At(0);
+	const auto slot = rig.state.SlotOf(1);
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Repair && rig.Own(1).tag == 8u);
+	KT1_CHECK_EQ(rig.state.guardRepair[slot], 2);
+	rig.world.units[3].beingBuilt = true;
+	rig.world.units[3].build = 0.25f;
+	rig.world.building[2] = 3;
+	rig.world.queues[2] = {Order(CommandKind::Build, 9, 140)};
+	CheckGuard(a, 1, 2, 7);
+	KT1_CHECK(rig.Own(1).kind == OwnKind::Assist && rig.Own(1).target == 3);
+	KT1_CHECK_EQ(rig.state.guardRepair[slot], NO_UNIT);
+	KT1_CHECK_EQ(rig.world.queues[1].size(), size_t(2));
+	KT1_CHECK_EQ(rig.world.queues[1].back().tag, 7u);
+}
+
 KT1_RATE_CASE("ORD-ACT-GUARD-BUILD-FOCUS", "a guard helps the damaged builder's site, then resumes repair") {
 	Rig rig(testCase.StepsPerSecond());
 	rig.Put(1, DEF_BUILDER, 0, 100, 100);
