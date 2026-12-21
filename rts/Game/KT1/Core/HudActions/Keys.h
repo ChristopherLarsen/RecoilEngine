@@ -16,7 +16,7 @@
 namespace KT1::Core::HudActions {
 
 using Specs = std::vector<std::string>;   // "ctrl+shift+a"
-struct Action { std::string id, cat, engine, desc; Specs keys; };
+struct Action { std::string id, cat, engine, desc; Specs keys; bool appendWithShift = false; };   // appendWithShift: a HUD action that also takes its key with Shift held
 struct Mods {
 	bool ctrl = false, shift = false, alt = false;
 	bool operator==(const Mods&) const = default;
@@ -203,19 +203,25 @@ public:
 		};
 		for (const auto& a: actions) {
 			for (const auto& spec: KeysOf(a)) {
-				const auto p = Parse(spec);
+				auto p = Parse(spec);
 				if (a.engine.empty()) {
 					if (p.code == 0) continue;
 					bound.push_back({p.code, p.mods, a.id});
 					out.push_back("unbindkeyset " + EngineSpec(spec));                       // no engine default on it
-					continue;
+					if (!a.appendWithShift) continue;
+				} else {
+					bind(spec, a.engine);
 				}
-				bind(spec, a.engine);
 				if (p.mods.shift) continue;
 				const auto twin = Twin(spec);
 				const Action* owner = nullptr;
 				for (const auto& b: actions) if (std::ranges::find(KeysOf(b), twin) != KeysOf(b).end()) owner = &b;
-				if (owner == nullptr) bind(twin, a.engine);
+				if (owner == nullptr && a.engine.empty()) {
+					p.mods.shift = true;
+					bound.push_back({p.code, p.mods, a.id});
+					out.push_back("unbindkeyset " + EngineSpec(twin));
+				}
+				else if (owner == nullptr) bind(twin, a.engine);
 				else twins.push_back({twin, a.id, owner->id});                               // UI-GAP-018 R1
 			}
 		}

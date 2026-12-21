@@ -68,10 +68,41 @@ V3 Rotate(const Trig& trig, const V3& v, const V3& t, float maxA) {
 	const float dot = std::max(-1.0f, std::min(1.0f, v.x * t.x + v.y * t.y + v.z * t.z));
 	const float a = trig.acos(dot);
 	if (a <= maxA || a < 1e-6f) return t;   // DESIGN: the Lua formula's constant
-	const float k = maxA / a;
-	const V3 r{v.x + (t.x - v.x) * k, v.y + (t.y - v.y) * k, v.z + (t.z - v.z) * k};
-	const float n = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
+	V3 side{t.x - v.x * dot, t.y - v.y * dot, t.z - v.z * dot};   // the part of t square to v: the turn stays in their plane
+	float n = std::sqrt(side.x * side.x + side.y * side.y + side.z * side.z);
+	if (n < 1e-4f) {   // PARITY:BAL-TRACK t straight behind: no plane, so it turns about the vertical
+		side = V3{v.z, 0, -v.x};
+		n = std::sqrt(side.x * side.x + side.z * side.z);
+		if (n < 1e-4f) { side = V3{1, 0, 0}; n = 1; }   // DESIGN: pointing straight up or down, any side will do
+	}
+	const float c = trig.cos(maxA), s = trig.sin(maxA) / n;
+	const V3 r{v.x * c + side.x * s, v.y * c + side.y * s, v.z * c + side.z * s};
+	n = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
 	return V3{r.x / n, r.y / n, r.z / n};
+}
+
+float TurnKeep(const Trig& trig, const V3& a, const V3& b, int32_t stepsPerTick) {
+	const float dot = std::max(-1.0f, std::min(1.0f, a.x * b.x + a.y * b.y + a.z * b.z));
+	const float ticks = static_cast<float>(std::max(stepsPerTick, 1));
+	const float tickAngle = trig.acos(dot) * ticks;
+	if (tickAngle < 1e-3f) return 1;   // DESIGN: below what acos of a float can tell from straight on
+	if (tickAngle >= trig.pi / 2) return 0;
+	return trig.pow(trig.cos(tickAngle), 1 / ticks);
+}
+
+V3 LevelIfBehind(const V3& dir, const V3& u) {
+	if (dir.x * u.x + dir.y * u.y + dir.z * u.z >= 0) return u;
+	const float h = std::sqrt(u.x * u.x + u.z * u.z);
+	return h > 1e-4f ? V3{u.x / h, 0, u.z / h} : dir;   // DESIGN: straight above or below and behind: it holds its course
+}
+
+V3 FlattenUnderSurface(const V3& dir, float y, float mu) {
+	if (!(dir.y > 0) || !(y < 0) || !(mu > 0)) return dir;
+	const float t = -y / mu / dir.y;   // map units along dir to the surface
+	if (t >= 1) return dir;
+	const V3 r{dir.x, dir.y * t, dir.z};
+	const float n = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
+	return n > 1e-4f ? V3{r.x / n, r.y / n, r.z / n} : dir;
 }
 
 float TorpSpeed(float ticks, float airSpeed, float stop, const std::vector<std::pair<float, float>>& r, float mu,

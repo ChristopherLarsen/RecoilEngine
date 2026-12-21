@@ -115,6 +115,7 @@ protected:
 		clicks = {};
 		upgradePauses.clear();
 		capTaps = {};
+		ringPresses = {};
 	}
 	void Update(float dt) override {
 		PortLeavesTest(dt);
@@ -202,9 +203,9 @@ protected:
 		else if (name == "load") LoadTransports(true);
 		else if (name == "loadselected") LoadTransports(false);   // the transport tile's right-click: never calls a transport from outside the selection
 		else if (name == "engineers") ToEngineers();
-		else if (name == "ringstorage") RingRound("MSTOR", I::Ring::Sides);
-		else if (name == "ringfab") RingRound("MFAB", I::Ring::Second);
-		else if (name == "ringpower") RingRound("PGEN", I::Ring::Perimeter);
+		else if (name == "ringstorage") RingRound(I::RingKind::Storages);
+		else if (name == "ringfab") RingRound(I::RingKind::Fabricators);
+		else if (name == "ringpower") RingRound(I::RingKind::Power);
 		return 0;
 	}
 
@@ -424,10 +425,22 @@ private:
 	}
 	// port 10-013, 10-014: the first selected unit that can build the kind rings the own structure under the pointer; the
 	// other selected builders assist it
-	void RingRound(const char* kind, I::Ring shape) {   // wording PLACEHOLDER
+	// UI-195: a quick second storage press on an extractor gives the eight fabricators. Without Shift it replaces the
+	// storages, with Shift it follows them.
+	I::RingPresses ringPresses;
+	void RingRound(I::RingKind asked) {   // wording PLACEHOLDER
 		const auto m = Input::Mouse();
 		const auto t = Input::TraceAt(m.x, m.y);
-		RingUnit(t.kind == Input::Hit::Unit && Input::Allied(t.id) ? std::optional<int>(t.id) : std::nullopt, kind, shape);
+		std::optional<int> target;
+		if (t.kind == Input::Hit::Unit && Input::Allied(t.id) && Input::StructureBase(t.id)) target = t.id;
+		auto kind = std::optional(asked);
+		if (target) {
+			const bool extractor = Input::GrowsAs(U::Seen(*target).def, false) == Input::Grows::Extractor;
+			kind = ringPresses.Press(*target, asked, extractor, M::Frame(), M::FramesPerSecond());
+		}
+		if (kind == I::RingKind::Storages) RingUnit(target, "MSTOR", I::Ring::Sides);
+		else if (kind == I::RingKind::Fabricators) RingUnit(target, "MFAB", I::Ring::Second);
+		else if (kind == I::RingKind::Power) RingUnit(target, "PGEN", I::Ring::Perimeter);
 	}
 	// port 17-036, off as in the original: an assist order on my extractor, radar or artillery rings it (storages round an
 	// extractor, power round the others)

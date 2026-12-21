@@ -215,7 +215,7 @@ private:
 			s.groundSpread = ParamNumber(cp, "ground_point_fuzziness", ParamNumber(cp, "ground_point_spread", NONE));
 			s.groundMargin = ParamNumber(cp, "ground_point_offset", ParamNumber(cp, "ground_point_margin", NONE));
 			s.gravity = wd->myGravity;
-			if (s.steer && !s.water && wd->weaponacceleration > 0 && s.speed < wd->projectilespeed) {   // port 07-036
+			if (s.steer && !s.water && wd->weaponacceleration > 0 && s.speed <= wd->projectilespeed) {   // port 07-036; at top speed too: a turn costs it speed
 				s.top = wd->projectilespeed;
 				s.accel = wd->weaponacceleration;
 				s.range = wd->range;   // DS-000039

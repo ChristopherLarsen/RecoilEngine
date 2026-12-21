@@ -2,6 +2,8 @@
 // Port 10-013, 10-014: where the pieces of a ring go around a structure. Offsets are from the structure's centre, elmos;
 // a half size is half a footprint's width (x) or depth (z).
 #pragma once
+#include <map>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -32,6 +34,32 @@ struct CapTaps {
 		if (!shift || setting == "off") return false;
 		return (tier == 2 && upgrading && count >= 3) || (tier == 3 && count >= 2);
 	}
+};
+
+// UI-195: the ring shortcuts. A quick second storage press on an extractor asks for the fabricator ring instead; any other
+// quick repeat on the same structure does nothing. An ignored extractor press still restarts its wait.
+enum class RingKind { Storages, Fabricators, Power };
+class RingPresses {
+public:
+	std::optional<RingKind> Press(int target, RingKind asked, bool extractor, int frame, float framesPerSecond) {
+		constexpr int PER_SECOND = 2;      // PARITY: a repeat is a press less than half a second after the last
+		auto& last = at[target];
+		const auto quick = [&](RingKind kind) {
+			const auto it = last.find(kind);
+			return it != last.end() && static_cast<float>((frame - it->second) * PER_SECOND) < framesPerSecond;
+		};
+		auto kind = asked;
+		bool repeat = quick(asked);
+		if (extractor && asked == RingKind::Storages && repeat) {
+			last[asked] = frame;
+			kind = RingKind::Fabricators;
+			repeat = quick(kind);
+		}
+		if (!repeat || extractor) last[kind] = frame;
+		return repeat ? std::nullopt : std::optional(kind);
+	}
+private:
+	std::map<int, std::map<RingKind, int>> at;   // the last press per structure and ring
 };
 
 struct Half { float x = 0, z = 0; };

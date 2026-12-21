@@ -329,7 +329,8 @@ V3 ProjectileState::AimDirection(Flight& f, const Spec& w, const V3& at, V3 dir,
 	const V3 t{p.x - at.x, p.y - at.y, p.z - at.z};
 	const float tn = Length(t);
 	if (!(tn > TINY)) return dir;
-	const V3 u{t.x / tn, t.y / tn, t.z / tn};
+	V3 u{t.x / tn, t.y / tn, t.z / tn};
+	if (w.under && at.y < 0) u = LevelIfBehind(dir, u);
 	float turn = f.turn.value_or(w.turn > 0 ? w.turn : values.zeroTurn);
 	if (w.loft && !f.turn) {   // the turn that lies on the circle through the aim point, so it tightens as the distance closes
 		const V3 c{dir.y * u.z - dir.z * u.y, dir.z * u.x - dir.x * u.z, dir.x * u.y - dir.y * u.x};
@@ -377,9 +378,16 @@ void ProjectileState::Steer(int32_t pro, Flight& f, const Spec& w, int32_t step,
 	const float had = Length(v) > TINY ? Length(v) : speed;
 	V3 dir{v.x / had, v.y / had, v.z / had};
 	if (torp) dir = f.dir.value_or(V3{1, 0, 0});
+	const V3 nose = dir;
+	const bool submerged = w.under && at.y < 0;
 	if (!f.lost) dir = AimDirection(f, w, at, dir, *aim, speed, torp, step, world);
+	if (submerged) dir = FlattenUnderSurface(dir, at.y, values.elmosPerMu);
 	if (torp && f.dirOwn) f.dir = dir;
-	world.SetShotVelocity(pro, V3{dir.x * speed, dir.y * speed, dir.z * speed});
+	// a shot with its own acceleration loses speed in a turn and makes it up again; one without keeps it, as nothing would restore it
+	if (!torp && w.accel > 0) speed = std::min(w.top, had * TurnKeep(trig, nose, dir, values.stepsPerTick) + w.accel);
+	V3 out{dir.x * speed, dir.y * speed, dir.z * speed};
+	if (submerged) out.y = std::min(out.y, -UNDER_HOLD_MU * values.elmosPerMu - at.y);
+	world.SetShotVelocity(pro, out);
 	const float clear = at.y - world.Ground(at.x, at.z);
 	f.minClear = f.minClear ? std::min(*f.minClear, clear) : clear;
 	f.maxDepth = f.maxDepth ? std::max(*f.maxDepth, at.y) : at.y;

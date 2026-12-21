@@ -223,6 +223,45 @@ KT1_CASE("PRJ-OWN-TURN", "a turn rate set on one shot replaces its weapon's, for
 	KT1_CHECK(turned(0.4f, true) == wide && turned(std::nullopt, true) == own);
 }
 
+KT1_CASE("PRJ-TURN-LOSS", "PARITY:BAL-TRACK: a turn costs a shot with acceleration speed, which it makes up again; one without keeps its speed") {
+	const auto fly = [](float accel, int32_t steps) {
+		ProjectileState s = Make();
+		s.specs[MISSILE].zig = 0;
+		s.specs[MISSILE].accel = accel;
+		s.specs[MISSILE].top = accel > 0 ? 4.0f : 0.0f;
+		Field w;
+		w.units[2] = {{4000, 50, 0}, {}, 1};
+		w.shots[10] = {{0, 50, 0}, {0, 0, 4}, {2, {}}};
+		s.Created(10, 1, MISSILE, 1, w);
+		for (int32_t k = 1; k <= steps; ++k) s.GameFrame(k, w);
+		const V3 v = w.shots[10].vel;
+		return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+	};
+	const float one = 4 * std::pow(std::cos(0.3f), 1.0f / 3) + 0.01f;
+	KT1_CHECK(std::fabs(fly(0.01f, 1) - one) < 1e-3f);
+	KT1_CHECK(fly(0.01f, 10) < fly(0.01f, 1) && fly(0.01f, 300) > 3.999f);
+	KT1_CHECK(std::fabs(fly(0, 10) - 4) < 1e-3f);
+}
+
+KT1_CASE("PRJ-UNDER-LIMITS", "PARITY:BAL-WATER: a shot kept under water never comes within 0.01 mu of the surface, whatever it aims at or once it has lost its target") {
+	for (const bool dead : {false, true}) {
+		ProjectileState s = Make();
+		s.values.hasTorpDrop = false;
+		s.specs[TORPEDO].turn = 0.3f;
+		Field w;
+		w.units[2] = {{60, 100, 0}, {}, 1};
+		w.shots[10] = {{0, -20, 0}, {0, 4, 0}, {2, {}}};
+		s.Created(10, 1, TORPEDO, 1, w);
+		w.units[2].dead = dead;
+		for (int32_t k = 1; k <= 40; ++k) {
+			s.GameFrame(k, w);
+			S& shot = w.shots[10];
+			shot.pos = V3{shot.pos.x + shot.vel.x, shot.pos.y + shot.vel.y, shot.pos.z + shot.vel.z};
+			KT1_CHECK(shot.pos.y <= -0.08f + 1e-4f);
+		}
+	}
+}
+
 KT1_CASE("PRJ-REFERENCE-REUSE", "07-027: losing a unit clears the old reference even without a pass list") {
 	ProjectileState s = Make();
 	Field w;
