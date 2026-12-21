@@ -11,6 +11,7 @@
 #include "Game/KT1/Core/AirMove/IdleLanding.h" // KT1 hook: AirMove (03-013)
 #include "Game/KT1/Core/AirMove/PassThrough.h" // KT1 hook: AirMove (KT1-WRAP-1414 air Patrol)
 #include "Game/KT1/Core/AirMove/WingedTakeoff.h" // KT1 hook: AirMove (MOV-013 v4)
+#include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
 #include "Game/KT1/Rules/Tiers/KT1Tiers.h" // KT1 hook: Tiers
 #include "SupComAirMoveType.h"
 #include "SupComAirRest.h" // supcom
@@ -118,6 +119,9 @@ CR_REG_METADATA(CSupComAirMoveType, (
 	CR_MEMBER(bankForward),
 	CR_MEMBER(landAtSpot),
 	CR_MEMBER(landSpot),
+	CR_MEMBER(followOn),
+	CR_MEMBER(followFinal),
+	CR_MEMBER(followAim),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -347,6 +351,11 @@ static bool QueueIdle(const CUnit* u)
 void CSupComAirMoveType::StartMoving(float3 pos, float goalRadius)
 {
 	CHoverAirMoveType::StartMoving(pos, goalRadius);
+
+	// KT1 hook (FRM-006): in a formation move only the leader flies its own way
+	followOn = KT1::FormationMoves::FollowsLeader(owner, pos);
+	followFinal = false;
+	followAim = pos * XZVector;
 
 	// an order in the queue cancels waiting, lowering and holding (UpdateIdle); the command AI also re-issues
 	// the finished goal once after its stop, which must not cancel the idle wait
@@ -656,7 +665,9 @@ void CSupComAirMoveType::UpdateFlight()
 	if (toSpot)
 		goalPos = landSpot;
 
-	const float3 toGoal = (goalPos - pos) * XZVector;
+	// FRM-006: a follower flies to the place that moves with its leader
+	const bool follows = !idle && FollowingLeader() && AttackTarget() == nullptr;
+	const float3 toGoal = ((follows? followAim: static_cast<float3>(goalPos)) - pos) * XZVector;
 	const float goalDist = toGoal.Length2D();
 
 	// supcomOrbitRadius: slow enough that the turning circle fits the orbit (speed <= turn rate x radius)
@@ -671,7 +682,7 @@ void CSupComAirMoveType::UpdateFlight()
 		if (const CUnit* target = AttackTarget())
 			goalPos = target->pos * XZVector;
 
-		const float3 toAim = (goalPos - pos) * XZVector;
+		const float3 toAim = ((follows? followAim: static_cast<float3>(goalPos)) - pos) * XZVector;
 		const float aimDist = toAim.Length2D();
 
 		// MOV-PAR M-5, M-6: engaging a unit or a ground point, the combat states steer (in place of the passes)

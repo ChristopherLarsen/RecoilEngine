@@ -1,0 +1,182 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Formations core cases (FRM-006): who leads, where a follower's place is, and what a leg waits for.
+// Each expected value is worked by hand from the requirement's rule named in the case text.
+
+#include <cmath>
+#include <map>
+#include <set>
+
+#include "Game/KT1/Core/Formations/FormationLeader.h"
+#include "Game/KT1/Core/Formations/FormationState.h"
+#include "Game/KT1/Test/KT1Test.h"
+
+using namespace KT1::Core::Formations;
+
+namespace {
+bool Near(Num a, Num b) { return std::fabs(a - b) < 0.001f; }
+
+struct Alive {
+	std::set<int32_t> dead;
+	bool operator()(int32_t id) const { return dead.count(id) == 0; }
+};
+
+// a formation move of these units (unit -> priority), each held in it
+int32_t Move(State& s, const std::map<int32_t, int32_t>& priority) {
+	const int32_t group = s.NewGroup(1, 0);
+	LeadState& lead = s.leads[group];
+	lead.form = true;
+	lead.priority = priority;
+	for (const auto& [id, p]: priority) {
+		s.groups[group].ids.push_back(id);
+		s.held[id].group = group;
+	}
+	return group;
+}
+}
+
+KT1_CASE("FRM-006-LEADER", "R1: the highest priority leads, a tie goes to the lowest id, and nobody left means no leader") {
+	const std::map<int32_t, int32_t> priority = {{3, 5}, {4, 9}, {6, 9}, {8, 0}};
+	Alive all;
+	KT1_CHECK_EQ(NextLeader(priority, all), 4);
+	KT1_CHECK_EQ(NextLeader(priority, Alive{{4}}), 6);
+	KT1_CHECK_EQ(NextLeader(priority, Alive{{4, 6}}), 3);
+	KT1_CHECK_EQ(NextLeader(priority, Alive{{3, 4, 6}}), 8);   // priority 0 leads when it is alone
+	KT1_CHECK_EQ(NextLeader(priority, Alive{{3, 4, 6, 8}}), -1);
+}
+
+KT1_CASE("FRM-006-HANDOVER", "R2: the leader changes on death or leaving only, never back to a better one") {
+	State s;
+	const int32_t g = Move(s, {{1, 2}, {2, 7}, {3, 4}});
+	Alive living;
+	KT1_CHECK_EQ(s.LeaderNow(g, living), 2);
+	living.dead = {2};
+	KT1_CHECK_EQ(s.LeaderNow(g, living), 3);
+	living.dead.clear();
+	KT1_CHECK_EQ(s.LeaderNow(g, living), 3);     // the one leading stays
+	s.DropHold(3);                               // it got another order
+	KT1_CHECK_EQ(s.LeaderNow(g, living), 2);
+	KT1_CHECK_EQ(s.LeaderOf(g + 1, living), -1);   // no such group
+}
+
+KT1_CASE("FRM-006-LEADER-DONE", "R2, R3: a leader that finished its leg and went on is not replaced; the others finish at their slots") {
+	State s;
+	const int32_t g = Move(s, {{1, 2}, {2, 7}});
+	Alive living;
+	s.LeaderNow(g, living);
+	s.LeftDone(1, g);                            // a follower: the leader has not arrived
+	KT1_CHECK(!s.leads[g].arrived && s.leads[g].Counted(1));
+	s.LeftDone(2, g);
+	KT1_CHECK(s.leads[g].arrived && s.leads[g].Counted(2));
+	s.held.erase(2);
+	KT1_CHECK_EQ(s.LeaderNow(g, living), 2);
+	s.LeftDone(2, g);
+	KT1_CHECK_EQ(s.leads[g].counted.size(), size_t(2));   // counted once
+}
+
+KT1_CASE("FRM-006-LAYERS", "R1: aircraft over a ground group use its leader, and lead themselves once the ground group is gone") {
+	State s;
+	const int32_t ground = Move(s, {{1, 2}, {2, 7}}), air = Move(s, {{5, 9}, {6, 3}});
+	s.leads[air].follows = ground;
+	Alive living;
+	KT1_CHECK_EQ(s.LeaderNow(air, living), 2);
+	living.dead = {2};
+	KT1_CHECK_EQ(s.LeaderNow(air, living), 1);
+	living.dead = {1, 2};
+	KT1_CHECK_EQ(s.LeaderNow(air, living), 5);
+}
+
+KT1_CASE("FRM-006-CLICK", "acceptance F: a move that is not in formation has no follower record and keeps its first leader") {
+	State s;
+	const int32_t g = Move(s, {{1, 2}, {2, 7}});
+	s.leads[g].form = false;
+	s.groups[g].leader = 1;
+	KT1_CHECK(s.FormOf(g) == nullptr);
+	KT1_CHECK_EQ(s.LeaderNow(g, Alive{}), 1);
+	s.LeftDone(1, g);
+	KT1_CHECK(!s.leads[g].arrived && s.leads[g].counted.empty());
+}
+
+KT1_CASE("FRM-006-PLACE", "R3: the first place is the goal, then each step takes a tenth of the new one") {
+	Follower f;
+	f.MovePlace({100, 40});
+	KT1_CHECK(Near(f.x, 100) && Near(f.z, 40));
+	f.MovePlace({200, 0});                       // 200 * 0.1 + 100 * 0.9; 40 * 0.9
+	KT1_CHECK(Near(f.x, 110) && Near(f.z, 36));
+	f.DropPlace();
+	f.MovePlace({5, 6});
+	KT1_CHECK(Near(f.x, 5) && Near(f.z, 6));
+}
+
+KT1_CASE("FRM-006-TURN", "R3: the offset turns with the leader, slower the farther out the member stands") {
+	Follower nearest, farthest;
+	nearest.Turn(1, 0);
+	KT1_CHECK(nearest.heading == 0);             // the first step has no turn
+	nearest.Turn(1, 0);                          // 1 - 0.94
+	farthest.Turn(1, 1);
+	farthest.Turn(1, 1);                         // 1 - 0.99
+	KT1_CHECK(Near(nearest.heading, 0.06f) && Near(farthest.heading, 0.01f));
+	nearest.Turn(1, 0);                          // 0.06 + 0.06 * 0.94
+	KT1_CHECK(Near(nearest.heading, 0.1164f));
+	// a heading is atan2(x, z): a quarter turn takes "ahead" (z) to x, and "right" (x) to -z
+	const Flat ahead = TurnOffset({0, 10}, 1, 0), right = TurnOffset({10, 0}, 1, 0), same = TurnOffset({3, 4}, 0, 1);
+	KT1_CHECK(Near(ahead.x, 10) && Near(ahead.z, 0));
+	KT1_CHECK(Near(right.x, 0) && Near(right.z, -10));
+	KT1_CHECK(Near(same.x, 3) && Near(same.z, 4));
+}
+
+KT1_CASE("FRM-006-CLAMP", "R3: the point the leader steers for is at most the look-ahead away") {
+	const Flat cut = ClampLength({30, 40}, 20), kept = ClampLength({3, 4}, 20), none = ClampLength({0, 0}, 20);
+	KT1_CHECK(Near(cut.x, 12) && Near(cut.z, 16));
+	KT1_CHECK(kept.x == 3 && kept.z == 4);
+	KT1_CHECK(none.x == 0 && none.z == 0);
+}
+
+KT1_CASE("FRM-006-PROBE", "R4: each follower looks ahead once in 13 steps, and 26 followers spread two to a step") {
+	for (int32_t step = 40; step < 40 + PROBE_STEPS; ++step) {
+		int32_t looks = 0;
+		for (int32_t unit = 100; unit < 126; ++unit) looks += ProbeDue(unit, step) ? 1 : 0;
+		KT1_CHECK_EQ(looks, 2);
+	}
+}
+
+KT1_CASE("FRM-006-STILL", "R5: how long a unit has not moved counts from its last real move") {
+	Follower f;
+	const Num mu = 8;
+	KT1_CHECK_EQ(f.Still(100, 100, 30, mu), 0);
+	KT1_CHECK_EQ(f.Still(104, 100, 60, mu), 30);     // half a map unit is no move
+	KT1_CHECK_EQ(f.Still(109, 100, 90, mu), 0);      // over one map unit from where it was noted
+	KT1_CHECK_EQ(f.Still(109, 100, 120, mu), 30);
+}
+
+KT1_CASE("FRM-006-FORMED", "R9: in formation within twice the size, or a quarter second at top speed when that is more") {
+	KT1_CHECK(Near(FormedRadius(8, 40), 16));
+	KT1_CHECK(Near(FormedRadius(8, 200), 50));
+}
+
+KT1_CASE("FRM-006-PATROL-LEG", "R10: a new patrol leg takes the queued hold and queues the old one again") {
+	State s;
+	const int32_t a = Move(s, {{1, 2}, {2, 7}}), b = s.NewGroup(0, 1);
+	s.groups[b].ids = {1, 2};
+	s.leads[b].form = true;
+	s.leads[b].priority = s.leads[a].priority;
+	Alive living;
+	s.LeaderNow(a, living);
+	for (const int32_t id: {1, 2}) {
+		HoldRecord m;
+		m.group = b;
+		s.next[id] = {m};
+		s.follow[id].MovePlace({1, 1});
+	}
+	KT1_CHECK(!s.TakePatrolLeg(1, 1));           // no such leg
+	KT1_CHECK(s.TakePatrolLeg(1, 0) && s.TakePatrolLeg(2, 0));
+	KT1_CHECK(s.held[1].group == b && s.next[1].size() == 1 && s.next[1][0].group == a);
+	KT1_CHECK(s.follow.empty());                 // the new leg's places start afresh
+	KT1_CHECK(s.leads[a].arrived && s.leads[a].Counted(1) && s.leads[a].Counted(2));
+	KT1_CHECK_EQ(s.LeaderNow(b, living), 2);
+	s.DropEmptyGroups();
+	KT1_CHECK_EQ(s.groups.size(), size_t(2));    // both legs stay for the way back
+
+	s.leads[a].NewLeg();
+	KT1_CHECK(!s.leads[a].arrived && !s.leads[a].formed && s.leads[a].counted.empty());
+	KT1_CHECK(s.TakePatrolLeg(1, 0) && s.held[1].group == a);
+}

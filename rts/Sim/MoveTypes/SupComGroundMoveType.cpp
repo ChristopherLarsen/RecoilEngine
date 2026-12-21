@@ -2,6 +2,7 @@
 
 #include "Sim/MoveTypes/SupComMoveTimers.h"
 #include "Game/KT1/Host/StepCosts.h"
+#include "Game/KT1/Rules/Formations/FormationsApi.h" // KT1 hook: FRM-006 formation followers
 #include "Game/KT1/Core/Move/TrafficChecks.h"
 #include "Game/KT1/Core/Move/CoveredGoal.h" // KT1 hook: PTH-008 covered goal (L20192)
 #include <optional>
@@ -250,6 +251,10 @@ CR_REG_METADATA(CSupComGroundMoveType, (
 	CR_MEMBER(layerTransStart),
 	CR_MEMBER(layerTransFromY),
 	CR_MEMBER(layerTransFromUp),
+	CR_MEMBER(followOn),
+	CR_MEMBER(followFinal),
+	CR_IGNORED(followOwn),
+	CR_MEMBER(followAim),
 
 	CR_PREALLOC(GetPreallocContainer)
 ))
@@ -739,10 +744,73 @@ void CSupComGroundMoveType::StartMovingRaw(const float3 moveGoalPos, float moveG
 	ResetForNewOrder();
 	ClassifyCoveredGoal(goalPos);
 	coverCrossOk = false;   // a raw move is not taken through a covered goal
+	followOn = false;
+	followFinal = false;
+}
+
+void CSupComGroundMoveType::StartFollowing(const float3& goal, float radius)
+{
+	// no path of its own: the old one is given back
+	for (unsigned int* id: {&nextPathId, &pathID}) {
+		if (*id != 0)
+			pathManager->DeletePath(*id, true);
+		*id = 0;
+	}
+	StartMovingRaw(goal, radius);
+	yieldMover = -1;
+	yieldReturning = false;
+	followOn = true;
+	followAim = goalPos;
+}
+
+void CSupComGroundMoveType::FollowOwnPath()
+{
+	if (progressState != Active)
+		return;
+	// no new order: the speed goes on, with no dip
+	const float speed = scSpeed;
+	const float cap = dipCap;
+	const int dipUntil = wpDipUntil;
+	followOwn = true;
+	StartMoving(goalPos, goalRadius);
+	followOwn = false;
+	scSpeed = speed;
+	dipCap = cap;
+	wpDipUntil = dipUntil;
+}
+
+void CSupComGroundMoveType::FollowAgain()
+{
+	if (progressState != Active)
+		return;
+	const float speed = scSpeed;
+	const float cap = dipCap;
+	const int dipUntil = wpDipUntil;
+	StartFollowing(goalPos, goalRadius);
+	scSpeed = speed;
+	dipCap = cap;
+	wpDipUntil = dipUntil;
+}
+
+float3 CSupComGroundMoveType::SteerPoint() const
+{
+	if (useRawMovement || GetDirectSteer())
+		return goalPos;
+	if (RouteFollowOn() && rfActive && rfAimIdx >= 0)
+		return rfAim;
+	return ((currWayPoint.y == -1.0f)? goalPos: static_cast<float3>(currWayPoint));
 }
 
 void CSupComGroundMoveType::StartMoving(float3 moveGoalPos, float moveGoalRadius)
 {
+	// KT1 hook (FRM-006): in a formation move only the leader finds a path
+	if (!followOwn && !yieldInternal && KT1::FormationMoves::FollowsLeader(owner, moveGoalPos)) {
+		StartFollowing(moveGoalPos, moveGoalRadius);
+		return;
+	}
+	followOn = false;
+	followFinal = false;
+
 	// MOV-020 R3: an advance moves on from a point the unit has (nearly) reached; a new order from elsewhere is no advance
 	// after a coast (the dip already taken at the soft stop) the next order is no second advance
 	wpFromCoast = wpCoast;
@@ -1782,6 +1850,13 @@ bool CSupComGroundMoveType::CrowdDetour(const float3& opos, float3& aim)
 
 void CSupComGroundMoveType::SetWaypointDir(const float3& cwp, const float3& opos)
 {
+	// FRM-006: a follower steers straight at the place that moves with its leader; on the place it keeps its heading
+	if (FollowingLeader()) {
+		if (followAim.SqDistance2D(opos) > Square(float(SQUARE_SIZE)))
+			CGroundMoveType::SetWaypointDir(TrafficAim(followAim, opos), opos);
+		return;
+	}
+
 	// PTH-008 v5 R4e: round a crowd to the way in to its clear goal
 	if (float3 routeAim; CoverRouteAim(opos, routeAim)) {
 		// waypoints left behind on the way round are skipped, as in CrowdDetour's
@@ -2622,7 +2697,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 			// keeps driving forwards and turns while moving, with no reverse and no back-turn to rest, until the goal is no
 			// longer behind it or it has stopped
 			if (wpThrough) {
-				const float3 toGoal = (goalPos - owner->pos) * XZVector;
+				const float3 toGoal = (SteerGoal() - owner->pos) * XZVector;
 				if (scSpeed <= 0.0f || toGoal.SqLength2D() <= 1e-6f || toGoal.dot(flatFrontDir) >= 0.0f) {
 					wpThrough = false;
 				} else {
@@ -2693,12 +2768,13 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 
 		// the point being driven to is the goal; the next leg runs to the first later queued command with a position
 		// more than a square from it (a game's own waypoint-step command may stand in front of the move it serves)
-		const float3 p0 = goalPos * XZVector;
+		const float3 p0 = SteerGoal() * XZVector;
 		float3 p1;
 		bool haveNext = false;
 		bool seenGoal = false;
 
-		for (size_t k = 0; k < q.size() && k < 8 && !haveNext; k++) {
+		// (a follower's place is no point of its orders: no next leg)
+		for (size_t k = 0; k < q.size() && k < 8 && !haveNext && !FollowingLeader(); k++) {
 			if (!KT1::Core::Move::TravelOrder(q[k].GetID()) || q[k].GetNumParams() < 3)
 				break;
 			const float3 pk(q[k].GetParam(0), 0.0f, q[k].GetParam(2));
@@ -2825,12 +2901,18 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 	// for move orders, the goal radius for orders that only need to come within reach
 	float stopDist = NO_STOP;
 
-	const bool through = wpCoast || SpeedThroughQueued(owner);
+	// FRM-006: a follower brakes for its place, which moves: never through it, and off again as soon as it is far enough on
+	const bool follows = FollowingLeader();
+	const bool through = !follows && (wpCoast || SpeedThroughQueued(owner));
 	if (KT1::Core::Move::ResumeTravel(scBraking, stop || scStopNow, gqHeld, through)) {
 		scBraking = false;
 		scPhase = PHASE_DRIVE;
 	}
-	if (!stop && !through) {
+	if (!stop && follows) {
+		stopDist = followAim.distance2D(owner->pos);
+		if (scBraking && stopDist > StoppingDistance(scSpeed) + GAPQ_RESUME)
+			scBraking = false;
+	} else if (!stop && !through) {
 		const float stopRadius = ((goalRadius > SQUARE_SIZE)? goalRadius: 0.0f) + extraRadius;
 
 		stopDist = goalPos.distance2D(owner->pos) - stopRadius;
@@ -3077,7 +3159,7 @@ void CSupComGroundMoveType::UpdateUnitPosition()
 					// pathing fix 14 (L11698: fix 13 lost PTH-006-E: its sideways steps come from the path line-up, not the terrain make-way):
 					// the test is the goal instead: a step that, its inward part off, moves away from the goal (more than a tenth of its
 					// length) is refused; a slide across the goal line (PTH-002-I round an idle unit) is kept
-					const float3 toGoal = (goalPos - owner->pos) * XZVector;
+					const float3 toGoal = (SteerGoal() - owner->pos) * XZVector;
 					const float goalLen = toGoal.Length2D();
 					if (!blocked && !headOnSlide && StandingKeepHalfOn() && goalLen > 0.0f
 							&& (moveRequest.x * toGoal.x + moveRequest.z * toGoal.z) / goalLen < -0.1f * moveRequest.Length2D())
@@ -3341,7 +3423,7 @@ bool CSupComGroundMoveType::CanBackUp() const
 
 float CSupComGroundMoveType::GoalAlign(float& d) const
 {
-	const float3 toGoal = (goalPos - owner->pos) * XZVector;
+	const float3 toGoal = (SteerGoal() - owner->pos) * XZVector;
 	d = toGoal.Length2D();
 	return ((d > 1e-3f)? (toGoal / d).dot(flatFrontDir): 1.0f);
 }
@@ -3372,7 +3454,7 @@ bool CSupComGroundMoveType::WantReverseTurnGo(const float3& wpDir, const float3&
 	if (owner->unitDef->rSpeed <= 0.0f || maxReverseSpeed <= 0.0f)
 		return false;
 
-	const float3 toGoal = (goalPos - owner->pos) * XZVector;
+	const float3 toGoal = (SteerGoal() - owner->pos) * XZVector;
 	const float d = toGoal.Length2D();
 
 	if (d <= 1e-3f || d > reverseDist)
@@ -3398,7 +3480,7 @@ bool CSupComGroundMoveType::WantReverse(const float3& wpDir, const float3& ffDir
 	if (owner->unitDef->rSpeed <= 0.0f || maxReverseSpeed <= 0.0f)
 		return false;
 
-	const float3 toGoal = (goalPos - owner->pos) * XZVector;
+	const float3 toGoal = (SteerGoal() - owner->pos) * XZVector;
 	const float d = toGoal.Length2D();
 
 	if (d <= 1e-3f || d > reverseDist)
@@ -3425,7 +3507,7 @@ bool CSupComGroundMoveType::WantBackTurn() const
 	if (owner->unitDef->rSpeed <= 0.0f || maxReverseSpeed <= 0.0f)
 		return false;
 
-	const float3 toGoal = (goalPos - owner->pos) * XZVector;
+	const float3 toGoal = (SteerGoal() - owner->pos) * XZVector;
 	const float d = toGoal.Length2D();
 
 	return (d > 1e-3f && (toGoal / d).dot(flatFrontDir) < 0.0f);

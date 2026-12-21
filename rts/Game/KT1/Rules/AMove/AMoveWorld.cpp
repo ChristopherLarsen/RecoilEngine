@@ -4,6 +4,7 @@
 
 #include "AMoveRuntime.h"
 #include "Game/KT1/Core/Orders/PatrolWork.h"
+#include "Game/KT1/Rules/Formations/FormationsApi.h"
 #include "Game/KT1/Rules/MatchStart/MatchStartApi.h"
 #include "Sim/Units/CommandAI/BuilderCaches.h"
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
@@ -220,6 +221,7 @@ void EnginePort::Wrecks(float x, float z, float radius, std::vector<CA::Wreck>& 
 void EnginePort::Path(UnitId unit, const CA::Goal& goal, std::vector<CA::Point>& out) {
 	const CUnit* u = U(unit);
 	if (u == nullptr || u->unitDef->canfly || u->unitDef->pathType == -1u) return;
+	if (FormationMoves::FollowsLeader(u, {goal.x, goal.y, goal.z})) return;   // FRM-006 R4: no path of its own
 	const MoveDef* moveDef = moveDefHandler.GetMoveDefByPathType(u->unitDef->pathType);
 	const float3 start(u->pos.x, CGround::GetHeightReal(u->pos.x, u->pos.z, true), u->pos.z);
 	const float3 end(goal.x, CGround::GetHeightReal(goal.x, goal.z, true), goal.z);
@@ -242,6 +244,8 @@ void EnginePort::DriveTo(UnitId unit, const CA::Goal& goal) {
 }
 
 void EnginePort::RemoveOrder(UnitId unit, uint32_t tag) { Orders::Internal::Remove(unit, tag); }
+
+bool EnginePort::WaitsForFormation(UnitId unit) { return FormationMoves::WaitsForFormation(U(unit)); }
 
 void EnginePort::DropOwnStep(UnitId unit) {
 	CO::State* state = nullptr;

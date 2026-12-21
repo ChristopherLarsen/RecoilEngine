@@ -29,6 +29,7 @@ public:
 		int32_t order = 0;
 		bool hasOrigin = false;          // DS-000095: the slots are laid from (originX, originZ), not from the point x, z
 		Num originX = 0, originZ = 0;
+		bool leg = false;                // FRM-006 R10: a patrol's point whose start is given already
 	};
 
 	Formations();
@@ -48,6 +49,11 @@ public:
 	std::vector<Core::Formations::Slot> Move(const std::vector<int32_t>& units, const MoveOrder& o);
 	void UseFixture(const std::string& name);   // "": the running data set's (tests)
 	bool ShareLane(const CUnit& a, const CUnit& b) const;   // FRM-005 v1: same formation lane (dev reader)
+
+	// FRM-006 (FormationsApi.h; KT1FormationLeader.cpp)
+	bool Follows(const CUnit& u, Num x, Num z) const;
+	bool KeepsLeg(const CUnit& u) const;
+	bool Waits(const CUnit& u) const;
 
 	Core::Formations::State state;
 	Core::Formations::GuardValues guard;
@@ -79,11 +85,27 @@ private:
 	void EndHold(int32_t unit);
 	void Advance(const CUnit& u);   // DS-000128: the next queued move's hold, once the running move is over
 	const Info& InfoOf(const CUnit& u) const;
+	// FRM-006: one leader finds the path, the others steer to places that move with it (KT1FormationLeader.cpp)
+	static bool LeaderOn();
+	void LeadPass(int32_t frame);
+	void LeadGroup(int32_t key, const Core::Formations::Group& g, Core::Formations::LeadState& lead, int32_t frame);
+	void SteerMember(CUnit& u, const Core::Formations::HoldRecord& m, Core::Formations::Follower& f, bool steering, bool arrived, int32_t still, int32_t frame);
+	bool LegReady(int32_t key, const Core::Formations::Group& g, Core::Formations::LeadState& lead, int32_t frame) const;
+	bool InPlace(const CUnit& u, const Core::Formations::HoldRecord& m) const;
+	static bool Engaged(const CUnit& u, const Core::Formations::HoldRecord& m);
+	static bool OnOwnPath(const CUnit& u);   // a ground member that is no follower now
+	void ReleaseFollower(int32_t unit);
+	void NextPatrolLeg(const CUnit& u, Core::Formations::HoldRecord& m);
+	std::vector<Core::Formations::Slot> PatrolInFormation(const std::vector<Core::Formations::Member>& members, const MoveOrder& o);
 
 	std::map<std::string, Layout> layouts;   // "": the running data set's; the rest fixtures
 	std::string layout;
 	std::vector<Info> infos;                 // by def id
 	bool issuing = false;                    // inside its own orders; not kept between calls
+	struct {
+		int32_t unit = -1, group = 0;
+		Num x = 0, z = 0;
+	} pending;                               // FRM-006: the slot order being given, its hold not made yet; not kept between calls
 };
 
 } // namespace KT1

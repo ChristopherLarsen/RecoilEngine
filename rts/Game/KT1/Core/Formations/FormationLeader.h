@@ -1,0 +1,94 @@
+/* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
+// KT1 Core: one leader finds the path of a formation move, the others steer to places that move with it (FRM-006). No engine include.
+
+#ifndef KT1_CORE_FORMATIONS_FORMATION_LEADER_H
+#define KT1_CORE_FORMATIONS_FORMATION_LEADER_H
+
+#include <algorithm>
+#include <cstdint>
+#include <map>
+#include <vector>
+
+#include "FormationHold.h"
+
+namespace KT1::Core::Formations {
+
+constexpr Num LEAD_STEP_S = 0.1f;           // PARITY: the places are laid again every tick of the original
+constexpr Num LEAD_LOOK_AHEAD = 20;         // PARITY: map units, at most, from the leader to the point it steers for (R3)
+constexpr Num LEAD_ARRIVED = 5;             // PARITY: map units from its own slot where the leader has arrived (R3)
+constexpr Num PLACE_SMOOTH = 0.1f;          // PARITY: the new place's share, each step (R3)
+constexpr Num TURN_KEEP = 0.94f;            // PARITY: the kept share of the turn at the leader (R3)
+constexpr Num TURN_KEEP_FAR = 0.05f;        // PARITY: and this much more at the member farthest from it
+constexpr Num TURN_MIN_SPAN = 0.001f;       // PARITY: the least farthest distance, map units
+constexpr Num PROBE_REACH = 10;             // PARITY: map units a follower looks ahead (R4)
+constexpr int32_t PROBE_STEPS = 13;         // PARITY: steps between two looks, 1.3 s (R4)
+constexpr Num OWN_PATH_S = 10;              // PARITY: on its own path before it tries its place again (R5)
+constexpr Num STALL_S = 3;                  // DESIGN: a follower that has not moved this long is blocked
+constexpr Num STALL_MOVED = 1;              // DESIGN: map units that count as moving
+constexpr Num STALL_LAG = 2;                // DESIGN: map units off its place before a stop counts as blocked
+constexpr Num WAIT_GIVE_UP_S = 8;           // DESIGN: a leg does not wait for a member that has not moved this long
+constexpr Num FORMED_SIZES = 2;             // PARITY: in formation within this many of the unit's size (R9)
+constexpr Num FORMED_SPEED_S = 0.25f;       // PARITY: or this many seconds at its top speed (R9)
+
+struct Flat { Num x = 0, z = 0; };
+
+struct LeadState {                          // a formation move's leader, by group
+	bool form = false;                      // moves in formation: a click's units each go their own way
+	std::map<int32_t, int32_t> priority;    // by unit: its leader priority (R1)
+	bool arrived = false;                   // the leader is at its slot: the others finish at their own (R3)
+	int32_t follows = 0;                    // an air group over a ground group: that group, whose leader it uses (R1); 0 none
+	bool formed = false;                    // every member has reached its slot: the leg is over (R10)
+	std::vector<int32_t> counted;           // members this leg no longer waits for: gone on, or aircraft that have been at their places
+	template<class A> void Walk(A& a) { a(form, priority, arrived, follows, formed, counted); }
+	void NewLeg() {
+		arrived = formed = false;
+		counted.clear();
+	}
+	bool Counted(int32_t id) const { return std::find(counted.begin(), counted.end(), id) != counted.end(); }
+};
+struct Follower {                           // by unit
+	bool placeSet = false;
+	Num x = 0, z = 0;                       // its place, smoothed, elmos
+	bool headed = false;
+	Num heading = 0;                        // how far its offset is turned with the leader, radians
+	Num lag = 0;                            // map units to its unsmoothed place (R6)
+	int32_t ownUntil = 0;                   // frame: on its own path until then (R5); 0 not
+	bool stillSet = false;
+	Num stillX = 0, stillZ = 0;             // where it last moved to
+	int32_t stillAt = 0;                    // and when, frame
+	template<class A> void Walk(A& a) { a(placeSet, x, z, headed, heading, lag, ownUntil, stillSet, stillX, stillZ, stillAt); }
+
+	// the place moves on towards `goal`; the first is the goal itself
+	void MovePlace(Flat goal);
+	// `error`: the leader's hull against the formation's facing, radians in [-pi, pi]; `share`: this member's distance from
+	// the leader over the farthest member's. The first step of a move has no turn.
+	void Turn(Num error, Num share);
+	// notes where the unit is; the frames since it last moved
+	int32_t Still(Num ux, Num uz, int32_t frame, Num mu);
+	// the leader has arrived or the unit has left: nothing of the moving place stays
+	void DropPlace() { placeSet = headed = false; heading = 0; lag = 0; }
+};
+
+Num Dist(Flat a, Flat b);
+// `v` cut to at most `len`
+Flat ClampLength(Flat v, Num len);
+// the offset turned by a heading whose sine and cosine these are (a heading is atan2(x, z))
+Flat TurnOffset(Flat offset, Num s, Num c);
+// R1: the highest priority among the units `living` accepts, ties to the lowest id; -1 none
+template<class L> int32_t NextLeader(const std::map<int32_t, int32_t>& priority, const L& living) {
+	int32_t best = -1, bestPriority = 0;
+	for (const auto& [id, p]: priority) {
+		if ((best != -1 && p <= bestPriority) || !living(id)) continue;
+		best = id;
+		bestPriority = p;
+	}
+	return best;
+}
+// R9: how near its slot a unit is in formation; `size` and the result in elmos, `speed` elmos a second
+Num FormedRadius(Num size, Num speed);
+// R4: this unit's turn to look ahead; `step` counts the leader steps
+inline bool ProbeDue(int32_t unit, int32_t step) { return unit % PROBE_STEPS == step % PROBE_STEPS; }
+
+} // namespace KT1::Core::Formations
+
+#endif
