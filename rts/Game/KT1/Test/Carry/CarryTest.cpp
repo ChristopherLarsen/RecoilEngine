@@ -148,6 +148,24 @@ KT1_CASE("CARRY-SHIFT-LAUNCH", "11-071 selected launches keep order, destination
 	KT1_CHECK_EQ(s.LaunchFront(5, 10, 1, 30), 20);
 }
 
+KT1_CASE("CARRY-DS143-HIDDEN-AFTER-LOAD", "a loaded game knows every stored aircraft to hide again, and none that left") {
+	State s;
+	s.stored[5] = {20, 21};
+	s.stored[7] = {30};
+	s.stored[8] = {};
+	for (int32_t a : s.stored[5]) s.carrierOf[a] = 5;
+	s.carrierOf[30] = 7;
+	s.launching[5].aircraft = 20;
+	KT1_CHECK_EQ(s.LaunchFront(5, 10, 1.0f, 30), 20);
+	Writer w;
+	Save(s, w);
+	Reader r(w.Bytes());
+	State t;
+	KT1_CHECK(Load(t, 100, r) && r.AtEnd());
+	KT1_CHECK(t.HiddenUnits() == std::vector<int32_t>({21, 30}));
+	KT1_CHECK(State{}.HiddenUnits().empty());
+}
+
 KT1_CASE("CARRY-SAVE", "a save that reads back to the same bytes; a cut one is refused") {
 	State s;
 	s.defs.resize(3);

@@ -34,6 +34,12 @@ KT1_CASE("CUES-PAUSE-RECLAIM-LOOP", "DS-000017: a paused reclaim sounds no recla
 	KT1_CHECK(PausedWork(LANE_RECLAIM, false) == LANE_RECLAIM);
 }
 
+KT1_CASE("CUES-DS106-CAPTURE-DEAD", "DS-000106: a capture of an already dead target ends before it starts; one under way and a live target go on") {
+	KT1_CHECK(CaptureEnds(true, false));
+	KT1_CHECK(!CaptureEnds(true, true));
+	KT1_CHECK(!CaptureEnds(false, false) && !CaptureEnds(false, true));
+}
+
 namespace {
 
 struct Fixture {

@@ -146,6 +146,7 @@ Outcome Book::Decide(const Death& death, World& world, Result& result) {
 	if (build < values.minBuilt) return Outcome::HalfBuilt;
 	if (build < 1 && def.structure) return Outcome::UnfinishedStructure;
 	if (build < 1 && def.tier >= GIANT_TIER) return Outcome::UnfinishedGiant;
+	if (build < 1 && death.inFactory) return Outcome::UnfinishedStructure;   // ECO-009 R1: a product dies in its factory without a wreck (DS-000099)
 	// the factor of a whole tier the list holds, else 1
 	const float tier = GIANT_TIER < def.tier ? GIANT_TIER : def.tier;
 	float tierFactor = 1;

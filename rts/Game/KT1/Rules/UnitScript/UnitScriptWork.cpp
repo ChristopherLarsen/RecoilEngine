@@ -6,6 +6,7 @@
 #include "streflop_cond.h"
 #include <algorithm>
 
+#include "Game/GameSetup.h"
 #include "Game/KT1/Core/Touches/TouchesState.h"
 #include "Game/KT1/Core/UnitAnim/Death.h"
 #include "Game/KT1/Host/Fakes.h"
@@ -22,6 +23,9 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/LocalModelPiece.hpp"
 #include "Sim/Projectiles/PieceProjectile.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "Sim/Units/UnitDef.h"
@@ -34,6 +38,15 @@ namespace {
 constexpr int MS = 1000;                       // DESIGN: milliseconds per second
 constexpr int FRAME_MS = MS / GAME_SPEED;      // the base framework's Sleep
 constexpr int Y = 1;                           // DESIGN: the engine's y axis
+static_assert(UA::Death::SHATTER == PF_Shatter && UA::Death::FALL == PF_Fall
+	&& UA::Death::NO_TRAIL == PF_NoCEGTrail && UA::Death::NO_HEAT == PF_NoHeatCloud);
+
+// the criteria effects are on unless the match turns them off (mod option crit_fx_off "1")
+bool CriteriaOn() {
+	const auto& options = CGameSetup::GetModOptions();
+	const auto it = options.find("crit_fx_off");
+	return it == options.end() || it->second != "1";
+}
 } // namespace
 
 // ---- pm/work.lua Tick
@@ -459,8 +472,15 @@ void CKT1UnitScript::DeathPlay(float delay) {
 	in.h = state->unit.h;
 	in.attachedFlag = PF_AttachedPose;
 	for (int p = 0; p < static_cast<int>(pieces.size()); ++p) in.pieces.push_back(p);
-	// (02-077/078) a ground unit's pieces are thrown when it falls apart; a sinking one keeps them
-	if (in.cls != UA::DC_SINK && CGround::GetHeightReal(unit->pos.x, unit->pos.z) >= 0.0f) in.thrown = in.pieces;
+	// (02-077/078, DS-000141) a ground unit throws a few of its pieces when it falls apart, turret first
+	in.crit = CriteriaOn();
+	in.shatterFlags = UA::Death::SHATTER_FLAGS;
+	in.throwFlags = UA::Death::THROW_FLAGS;
+	if (CGround::GetHeightReal(unit->pos.x, unit->pos.z) >= 0.0f) {
+		std::vector<std::string> names;
+		for (const LocalModelPiece* piece : pieces) names.emplace_back(piece != nullptr && piece->original != nullptr ? piece->original->name.c_str() : "base");
+		in.thrown = UA::Death::Thrown(in.cls, names, in.base, unit->radius * 2.0f);
+	}
 	// the pose the death ends in, for the wreck
 	const float sign = in.variant % 2 == 0 ? 1.0f : -1.0f;   // even variants turn +, odd -; DESIGN: even and odd
 	const bool aboutZ = in.variant >= UA::Death::Z_VARIANT;

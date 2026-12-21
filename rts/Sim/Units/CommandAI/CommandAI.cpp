@@ -28,6 +28,7 @@
 #include "Game/KT1/Core/Orders/PatrolStart.h"
 #include "Game/KT1/Core/Orders/GroundAttack.h"
 #include "Game/KT1/Rules/Orders/OrdersApi.h"
+#include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: DS-000148
 #include "Game/KT1/Core/Orders/QueueRemoval.h" // KT1 hook: 11-026, 11-028
 #include "Game/KT1/Core/Orders/GuardAdmit.h" // KT1 hook: DS-000061
 #include "Game/KT1/Core/Orders/PauseKeep.h" // KT1 hook: DS-000086
@@ -1059,6 +1060,10 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 		}
 	}
 
+	// KT1 hook: DS-000148 a full queue takes no more queued orders
+	if (!KT1::Core::Orders::QueueTakesOrder((c.GetOpts() & SHIFT_KEY) != 0, commandQue.size()))
+		return;
+
 	// flush the queue for immediate commands
 	// NOTE: CMD_STOP can be a queued order (!)
 	if (!(c.GetOpts() & SHIFT_KEY)) {
@@ -1417,7 +1422,7 @@ static bool CommandsCancel(const Command& c, const Command& queuedCommand)
 		return false;
 
 	if (c.GetNumParams() == 1)
-		return (queuedCommand.GetParam(0) == c.GetParam(0));
+		return KT1::Core::Orders::SameTargetCancels((c.GetOpts() & SHIFT_KEY) != 0, queuedCommand.GetParam(0) == c.GetParam(0)); // KT1 DS-000135
 
 	if (c.GetNumParams() < 3)
 		return false;

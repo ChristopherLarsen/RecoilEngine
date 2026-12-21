@@ -26,6 +26,12 @@ int32_t State::StoredCount(int32_t carrier) const {
 	return it == stored.end() ? 0 : static_cast<int32_t>(it->second.size());
 }
 
+std::vector<int32_t> State::HiddenUnits() const {
+	std::vector<int32_t> out;
+	for (const auto& [carrier, aircraft] : stored) out.insert(out.end(), aircraft.begin(), aircraft.end());
+	return out;
+}
+
 float State::FreePlaces(int32_t carrier, int32_t carrierDef) const {
 	return Of(carrierDef).storage.value_or(0.0f) - static_cast<float>(StoredCount(carrier));
 }

@@ -6,6 +6,7 @@
 #ifndef KT1_CORE_ORDERS_QUEUE_HANDLING_H
 #define KT1_CORE_ORDERS_QUEUE_HANDLING_H
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -21,6 +22,12 @@ struct OrdersConfig;
 // queued Guard, Attack, Reclaim, Patrol... starts only once the move ends at its goal. The cut is kept only when the next
 // move-like command is a plain Move, which the waypoint step (ORD-001 R2) then corrects.
 inline bool CancelDistanceCut(bool moreMoveCommands, bool nextIsPlainMove) { return moreMoveCommands && nextIsPlainMove; }
+
+// ---- the queue's length (DS-000148) -----------------------------------------------------------------------------
+// Parity: a unit whose queue holds more than 500 orders takes no further queued order; an order that replaces the queue is
+// always taken. A factory's production and rally lists have no such limit.
+inline constexpr size_t MAX_QUEUE_BEFORE_APPEND = 500;
+inline bool QueueTakesOrder(bool queued, size_t queueSize) { return !queued || queueSize <= MAX_QUEUE_BEFORE_APPEND; }
 
 // ---- the waypoint step -------------------------------------------------------------------------------------------
 

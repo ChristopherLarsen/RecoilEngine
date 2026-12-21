@@ -22,6 +22,12 @@ bool State::IsRemnant(int32_t unit) const {
 	return std::any_of(live.begin(), live.end(), [unit](const Live& r) { return r.unit == unit; });
 }
 
+std::vector<int32_t> State::RemnantUnits() const {
+	std::vector<int32_t> out;
+	for (const Live& r : live) out.push_back(r.unit);
+	return out;
+}
+
 bool State::Hatching(int32_t unit) const {
 	return std::any_of(hatching.begin(), hatching.end(), [unit](const Hatch& h) { return h.unit == unit; });
 }

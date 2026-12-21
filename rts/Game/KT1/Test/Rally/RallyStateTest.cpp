@@ -47,6 +47,38 @@ KT1_CASE("FACG-ASSIST-CYCLE", "a factory cannot assist itself or create a guard 
 	KT1_CHECK(!s.CanAssist(1, 2) && s.CanAssist(1, 5));
 }
 
+KT1_CASE("FACG-DS133-PRODUCT-NO-ASSIST-GUARD", "DS-000133: a finished unit does not inherit its factory's assist order") {
+	using KT1::Core::Rally::ProductInherits;
+	KT1_CHECK(!ProductInherits(true, 7, 7));    // the guard on the assisted factory
+	KT1_CHECK(ProductInherits(true, 8, 7));     // a guard on another unit is a rally order
+	KT1_CHECK(ProductInherits(true, 7, -1));    // a script's guard: no assist
+	KT1_CHECK(ProductInherits(false, 7, 7));
+	KT1_CHECK(ProductInherits(false, -1, -1));
+}
+
+KT1_CASE("FACG-DS96-UPGRADE-KEEPS-ASSIST", "DS-000096: a factory's upgrade keeps the assists on it and its own") {
+	KT1::Core::Rally::State s;
+	s.assist[1].of = 7;            // helpers 1 and 2 assist 7, which assists 9; 3 assists another
+	s.assist[1].at = 40;
+	s.assist[2].of = 7;
+	s.assist[2].waiting = true;
+	s.assist[7].of = 9;
+	s.assist[3].of = 8;
+	const auto carry = s.CarryAssist(7);
+	s.assist.erase(7);             // the old unit's death, as Rally::Destroyed
+	s.TargetGone(7, [](int32_t) {});
+	KT1_CHECK_EQ(s.assist.size(), static_cast<size_t>(1));
+	s.RestoreAssist(carry, 20);
+	KT1_CHECK_EQ(s.assist.size(), static_cast<size_t>(4));
+	KT1_CHECK(s.assist[1].of == 20 && s.assist[1].at == 40);
+	KT1_CHECK(s.assist[2].of == 20 && !s.assist[2].waiting);
+	KT1_CHECK(s.assist[20].of == 9 && s.assist[3].of == 8);
+	KT1_CHECK_EQ(s.AssistRoot(1, 20), 9);
+	KT1::Core::Rally::State none;
+	none.RestoreAssist(none.CarryAssist(7), 20);
+	KT1_CHECK(none.assist.empty());
+}
+
 KT1_CASE("FACG-RALLY-ROOT", "03-031: long factory chains use the final rally and a cycle falls back to the origin") {
 	KT1::Core::Rally::State s;
 	for (int i = 0; i < 12; ++i) s.assist[i].of = i + 1;

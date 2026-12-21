@@ -66,7 +66,7 @@ void ShieldIndices(std::span<const RingPlace> places, int32_t shieldCount, const
 		const int32_t remainingUnits = static_cast<int32_t>(places.size() - start);
 		const Num pool = static_cast<Num>(remainingUnits + capacity) + P.shieldPoolOffset;
 		Num shieldsInRing = 0;
-		if (ringIndex == 1 || static_cast<Num>(remainingShields) >= pool * P.shieldHalfShare)
+		if (ringIndex == 0 || static_cast<Num>(remainingShields) >= pool * P.shieldHalfShare)
 			shieldsInRing = std::min(static_cast<Num>(capacity) / 2, static_cast<Num>(remainingShields));
 		else if (static_cast<Num>(remainingShields) >= pool * P.shieldThirdShare)
 			shieldsInRing = std::min(static_cast<Num>(capacity) / 3, static_cast<Num>(remainingShields));

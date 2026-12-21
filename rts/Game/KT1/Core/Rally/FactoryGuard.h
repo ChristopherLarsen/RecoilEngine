@@ -53,6 +53,13 @@ int32_t WaitingTag(const Queue& queue, bool building, int32_t command) {
 	return 0;
 }
 
+// DS-000133 (parity: the assist is the factory's own order, never its rally): a finished unit inherits every order the
+// factory keeps for new units except the guard that is the factory's assist (`assistOf`; -1: it assists none). It leaves by
+// the factory's exit and goes to the assisted factory's rally or rest point (FAC-002 v10 R10).
+inline bool ProductInherits(bool guard, int32_t target, int32_t assistOf) {
+	return !(guard && assistOf >= 0 && target == assistOf);
+}
+
 // fac_guard.lua assist[a]
 struct AssistRecord {
 	UnitId of = -1;

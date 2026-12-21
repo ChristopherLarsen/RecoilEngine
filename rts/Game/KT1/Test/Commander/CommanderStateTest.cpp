@@ -102,6 +102,36 @@ KT1_CASE("COMMANDER-BACK", "saved state comes back") {
 	KT1_CHECK_EQ(t.inFlight[4], 0);
 }
 
+KT1_CASE("COMMANDER-HIDDEN-AFTER-LOAD", "a loaded game knows which arriving commanders to hide again, which one walks out, and the pods and ships nobody can click") {
+	CO::State s, t;
+	const auto unit = [&s](int32_t id, bool arriving, int32_t pod, int32_t ship) {
+		CO::Unit& c = s.units[id];
+		c.arriving = arriving;
+		c.pod = pod;
+		c.ship = ship;
+	};
+	unit(1, true, CO::NONE, CO::NONE);   // before its pod
+	unit(2, true, 20, CO::NONE);         // its pod falls: hidden however late
+	unit(3, true, 30, 7);                // its dropship is down
+	unit(4, false, 40, 7);               // arrived, its ship still takes off
+	unit(5, false, CO::NONE, CO::NONE);  // arrived
+	unit(6, true, 60, 7);                // killed: its ship went with it, and the id may be another unit's
+	s.units[6].dead = true;
+	Registry::Writer w;
+	Registry::WalkOut a(w);
+	a(s);
+	Registry::Reader r(w.Bytes());
+	Registry::WalkIn b(r);
+	b(t);
+	KT1_CHECK(b.Ok());
+	const auto out = [](int32_t def) { return def == 7 ? 43 : 0; };
+	const auto before = t.ArrivalLooks(42, out), after = t.ArrivalLooks(43, out);
+	KT1_CHECK(before.size() == 3 && after.size() == 3);
+	KT1_CHECK(before[0].unit == 1 && before[0].hidden && before[1].unit == 2 && before[1].hidden && before[2].unit == 3 && before[2].hidden);
+	KT1_CHECK(after[0].hidden && after[1].hidden && !after[2].hidden);
+	KT1_CHECK(t.Carriers() == std::vector<int32_t>({20, 30, 40}));
+}
+
 KT1_CASE("COMMANDER-BUTTON", "13-040/042/044 manual availability can precede auto, but both wait for energy and activity") {
 	CO::Shot v;
 	v.period = 50;

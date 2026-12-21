@@ -236,10 +236,11 @@ KT1_CASE("WRECK-NONE", "ECO-009 E, F, H and R1: each reason for no wreck, in the
 	Death factory;
 	factory.inFactory = true;
 	KT1_CHECK(outcome(T1, 0, 0.4999f, factory) == Outcome::HalfBuilt);
-	KT1_CHECK(outcome(T1, 0, 0.5f, factory) == Outcome::Pending);
+	KT1_CHECK(outcome(T1, 0, 0.5f, factory) == Outcome::UnfinishedStructure);   // DS-000099
 	KT1_CHECK(outcome(GIANT, 0, 0.5f, factory) == Outcome::UnfinishedGiant);
 	KT1_CHECK(outcome(GIANT, 0, 1, factory) == Outcome::Pending);
-	KT1_CHECK(outcome(T1, 0, 0.9f, factory) == Outcome::Pending);
+	KT1_CHECK(outcome(T1, 0, 0.9f, factory) == Outcome::UnfinishedStructure);
+	KT1_CHECK(outcome(T1, 0, 0.9f) == Outcome::Pending);   // the same unit outside a factory leaves one
 	KT1_CHECK(outcome(T1, 0, 1, factory) == Outcome::Pending);
 	KT1_CHECK(outcome(GIANT, 0, 0.9f) == Outcome::UnfinishedGiant);
 	Death cargo;

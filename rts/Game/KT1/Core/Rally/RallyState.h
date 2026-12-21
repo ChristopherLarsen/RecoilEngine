@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "Game/KT1/Core/Rally/DrivenExit.h"
@@ -68,6 +69,30 @@ struct State {
 	}
 	bool CanAssist(int32_t helper, int32_t lead) const {
 		return AssistRoot(helper, lead) >= 0;
+	}
+	// DS-000096 (parity: guards on a factory move to its upgrade): an upgrade replaces the factory's unit, and the old one's
+	// death drops its assist records. Taken before that death and given back under the new unit's id: those of the factories
+	// that assist it, and its own when it assists another. The clock (`at`) runs on; a hand-off half asked starts again.
+	struct AssistCarry {
+		std::optional<Assist> own;
+		std::vector<std::pair<int32_t, Assist>> helpers;
+	};
+	AssistCarry CarryAssist(int32_t old) const {
+		AssistCarry carry;
+		for (const auto& [helper, record] : assist) {
+			if (helper == old) carry.own = record;
+			else if (record.of == old) carry.helpers.emplace_back(helper, record);
+		}
+		return carry;
+	}
+	void RestoreAssist(const AssistCarry& carry, int32_t made) {
+		const auto put = [this](int32_t helper, Assist record, int32_t of) {
+			record.of = of;
+			record.waiting = false;
+			assist[helper] = record;
+		};
+		if (carry.own) put(made, *carry.own, carry.own->of);
+		for (const auto& [helper, record] : carry.helpers) put(helper, record, made);
 	}
 	std::map<int32_t, DrivePlan> driven;                       // by unit: driven out of its factory (FAC-002 v8 R8d)
 	std::map<int32_t, bool> scriptRally;                       // by factory: its rally was set by script (FAC-002 v9 R8e)

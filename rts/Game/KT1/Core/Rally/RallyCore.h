@@ -116,6 +116,7 @@ struct ExitOrder {
 	RallyOrder order;
 	bool shift = false;
 	bool internal = false;   // the exit legs (CMD.OPT_INTERNAL)
+	bool anchor = false;     // DS-000084: the start of a Patrol-first rally's loop, not one of the rally's own orders
 };
 struct QueuedView {          // a queued order of the new unit
 	bool move = false;

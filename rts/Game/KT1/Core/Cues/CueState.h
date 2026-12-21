@@ -92,6 +92,10 @@ constexpr uint8_t PausedWork(uint8_t work, bool paused) {
 	return paused && (work == LANE_BUILD || work == LANE_RECLAIM) ? uint8_t(0) : work;
 }
 
+// DS-000106: a capture order ends when its target is dead before the capture has started (the original's capture task
+// gives up before it starts its effects and loop); a capture under way keeps its own rule
+constexpr bool CaptureEnds(bool targetDead, bool capturingIt) { return targetDead && !capturingIt; }
+
 enum class Lane : uint8_t { None = 0, Active = 1, Build = 2, Capture = 3, Reclaim = 4, Enhance = 5, Teleport = 6, Beam = 7 };
 enum class BarrelCue : uint8_t { None, Start, Stop };
 enum class ChargeCue : uint8_t { None, Start };
