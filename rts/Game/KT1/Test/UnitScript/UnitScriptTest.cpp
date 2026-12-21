@@ -220,19 +220,41 @@ KT1_CASE("UNITSCRIPT-ENERGY-CYCLE", "06-010: pay once per pulse, without carryin
 KT1_CASE("UNITSCRIPT-04", "pm/aim.lua: an unpacking weapon and a charge at a ground point") {
 	ShotDef d; d.unpack = true;
 	ShotState s;
-	World w;
-	bool blocked = false;
-	KT1_CHECK(BlockAim(d, s, 3, 0, 10, w, blocked) && blocked);
+	KT1_CHECK(BlockAim(d, s, 3, 0));
 	s.deploy = 1;
-	KT1_CHECK(!BlockAim(d, s, 3, 0, 10, w, blocked));
+	KT1_CHECK(!BlockAim(d, s, 3, 0));
 	d.aimCharge = 1;
-	KT1_CHECK(!BlockAim(d, s, 3, 0, 10, w, blocked));                       // a unit: the combat script's charge
-	KT1_CHECK(BlockAim(d, s, NO_TARGET, 5, 10, w, blocked) && blocked);
-	KT1_CHECK(BlockAim(d, s, NO_TARGET, 14, 10, w, blocked) && blocked);
-	KT1_CHECK(BlockAim(d, s, NO_TARGET, 15, 10, w, blocked) && !blocked);
-	KT1_CHECK(!ChargeExpired(s, 30) && ChargeExpired(s, 31));
-	KT1_CHECK(BlockAim(d, s, NO_TARGET, 31, 10, w, blocked) && blocked);    // not asked for 16 frames: again
-	KT1_CHECK(!ChargeExpired(s, 31) && s.cstart == 31);
+	KT1_CHECK(!BlockAim(d, s, 3, 0) && s.cstart == 0);
+	KT1_CHECK(!BlockAim(d, s, NO_TARGET, 5) && s.cstart == 5);    // a ground point too: the combat script's charge
+	KT1_CHECK(!ChargeExpired(s, 20) && ChargeExpired(s, 21));
+	KT1_CHECK(!BlockAim(d, s, NO_TARGET, 21) && s.cstart == 21);   // not asked for 16 frames: again
+	KT1_CHECK(!ChargeExpired(s, 21));
+}
+
+KT1_CASE("UNITSCRIPT-GROUND-CHARGE", "DS-000149: a charged shot at a ground point waits for its charge and pays its energy") {
+	ShotDef d; d.aimCharge = d.charge = 1; d.cost = 50; d.again = true;
+	ShotState s;
+	World w;
+	const auto blocked = [&](int f) { return BlockAim(d, s, NO_TARGET, f) || BlockSalvo(d, s, NO_TARGET, f, 10, w); };
+	KT1_CHECK(blocked(0) && blocked(9) && w.paid == 0);
+	KT1_CHECK(!blocked(10) && w.paid == 50);
+	KT1_CHECK(blocked(11) && blocked(20) && w.paid == 50);   // the next salvo charges again
+	KT1_CHECK(blocked(40) && blocked(49));                   // left alone past the gap: a whole new charge
+	w.rich = false;
+	KT1_CHECK(blocked(50) && w.paid == 50);                  // charged, but the store cannot pay
+	w.rich = true;
+	KT1_CHECK(!blocked(51) && w.paid == 100);
+}
+
+KT1_CASE("UNITSCRIPT-MANUAL-HOLD", "DS-000074: hold fire stops a gun but not a shot fired by its own order") {
+	KT1_CHECK(FireHeld(true, false, false) && !FireHeld(false, false, false));
+	KT1_CHECK(!FireHeld(true, false, true) && !FireHeld(true, true, false));
+}
+
+KT1_CASE("UNITSCRIPT-MIN-RANGE", "DS-000080: the minimum range is horizontal and closed at its edge") {
+	KT1_CHECK(TooClose(40, 24, 31) && TooClose(40, 0, 0));
+	KT1_CHECK(!TooClose(40, 24, 32) && !TooClose(40, -41, 0));
+	KT1_CHECK(!TooClose(0, 0, 0));   // no minimum range
 }
 
 KT1_CASE("UNITSCRIPT-05", "the barrels that kick, the tick length, the sleep") {

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/FxEvents/FxTypes.h"
+#include "Game/KT1/Core/UnitAnim/AraCommander.h"
 #include "Game/KT1/Core/UnitAnim/Function.h"
 #include "Game/KT1/Core/UnitAnim/Link.h"
 #include "Game/KT1/Core/UnitAnim/Misc.h"
@@ -100,6 +101,7 @@ private:
 		float elevMin = 0, elevMax = 0, rest = 0;
 		float rangeMin = 0;              // elmos
 		float restDelayS = 0;            // anim-rest-delay: customParams scan_interval, seconds; 0: the unit-wide rest delay
+		bool manual = false;             // fired by the manual order only (commandFire)
 		std::string effect;              // the muzzle effect
 	};
 	enum class Base { Combat, Factory, Builder, Static };
@@ -108,6 +110,8 @@ private:
 		bool animated = false;           // pm_unit.lua: a descriptor and the animation; else the plain script
 		bool holdExempt = false;         // a combat fixture's gun fires on attack orders under hold fire
 		bool commandUnit = false;        // 13-096: customParams armour_class "command"; its gun waits while it works
+		float shotMinEnergy = 0;         // DS-000074: a command unit's special shot (gamedata/kt1/ara_commander.lua)
+		int shotLaunchDelay = 0;         // frames from the first aim to the launch
 		float ownDeathDelay = -1;        // customParams death_delay; -1: none
 		int base = -1, nano = -1;
 		std::vector<int> attachPoints;   // attach_point_01..: one carried unit each; empty: piece 0, as before
@@ -163,6 +167,7 @@ private:
 		KT1::Core::UnitAnim::ShieldTrack shield;   // the shield look (ANM-004 v2 R5); not saved, as the Lua script kept it
 		KT1::Core::UnitScript::ScrollerTrack scroller;   // ANM-001 v4: the scroller lanes and the last position
 		std::vector<KT1::Core::UnitScript::ShotState> shots;
+		KT1::Core::UnitAnim::AraCommander::Charge special;   // DS-000074: the special shot's arming; not saved, as in CommanderScript
 		std::vector<Home> homes;
 		std::vector<AimWait> aims;
 		int32_t spinState = -1, workState = 0, workTarget = -1, deathFrame = -1;
@@ -172,6 +177,7 @@ private:
 	static const Definition& DefinitionFor(const UnitDef& def);
 	static Definition ReadDefinition(const UnitDef& def);
 	static void ReadWeapons(const UnitDef& def, const struct DefReader& in, Definition& out);
+	static void ReadSpecialShot(Definition& out);
 	static void ReadAimWeapons(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadAnimation(const UnitDef& def, const struct DefReader& in, Definition& out);
 	static void ReadLooks(const UnitDef& def, const struct DefReader& in, Definition& out);
@@ -197,7 +203,9 @@ private:
 	void PollAims(int frame);
 	void MuzzleEffect(const WeaponDef& w, int piece);
 	void Kick(const WeaponDef& w, int piece, float reload);
-	bool HoldsFire() const;
+	bool HoldsFire(const WeaponDef& w) const;
+	bool SpecialShot(const WeaponDef& w) const { return definition->commandUnit && w.manual; }   // DS-000074
+	KT1::Core::UnitAnim::AraCommander::ShotInput ReadShot() const;
 	bool CommandWorking() const;      // 13-096
 	// UnitScriptWork.cpp
 	void WorkTick(int frame);

@@ -332,7 +332,7 @@ void BlastAbsorb(ShieldState& state, Blast& b, int32_t step, ShieldWorld& world)
 		const float dist = Dist3(c, b.x, b.y, b.z);
 		if (!(dist < d.radius + b.r)) continue;
 		const float burst[3] = {b.x, b.y, b.z};
-		const AbsorbResult r = Absorb(state, s, b.amount, b.dtype, step, false, b.attacker, world, burst);
+		const AbsorbResult r = Absorb(state, s, b.amount, b.dtype, step, false, b.attacker, world, burst, b.weapon);
 		b.SetGot(s.unit, r.lost);
 		b.hasOutside = true;
 		auto at = std::lower_bound(b.outside.begin(), b.outside.end(), s.unit,
@@ -407,6 +407,15 @@ CzarImpact CzarImpactOf(float dirY) {
 	return CzarImpact::Side;
 }
 
+std::vector<int32_t> SphereWearers(const ShieldState& state) {
+	std::vector<int32_t> out;
+	for (const Shield& s : state.shields) {
+		const ShieldDef& d = state.defs[s.def];
+		if (s.up && d.kind == Kind::PersonalBubble && d.radius > 0) out.push_back(s.unit);
+	}
+	return out;
+}
+
 bool OffWhenCarried(Kind k) { return k != Kind::Personal; }
 
 bool NeedsReturnLevel(const Shield& s, const StepInputs& in) {
@@ -464,6 +473,7 @@ uint8_t StepShield(ShieldState& state, Shield& s, int32_t f, const StepInputs& i
 		s.reason = Reason::None;
 		if (s.collapsed) { s.health = d.max; s.collapsed = false; }   // R4
 		s.upAt = NONE;
+		s.regenAt = f + state.Steps(d.regenDelay);   // PARITY (DS-000132): every raise waits the regeneration delay first
 		state.Log(NoteKind::Up, s, f);
 		ev |= static_cast<uint8_t>(StepEvent::Up);
 	}

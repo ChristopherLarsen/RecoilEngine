@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "CollisionVolume.h"
+#include "Game/KT1/Core/Damage/BlastArea.h" // KT1 hook: HIT-AREA
 #include "Sim/Units/Unit.h"
 #include "Sim/Features/Feature.h"
 #include "System/Matrix44f.h"
@@ -247,6 +248,29 @@ float CollisionVolume::GetPointSurfaceDistance(const CFeature* f, const LocalMod
 	return (GetPointSurfaceDistance(f, lmp, f->GetTransformMatrixRef(true), pos));
 }
 
+bool CollisionVolume::InBlastCube(const CUnit* u, const LocalModelPiece* lmp, const float3& pos, float radius) const {
+	return (KT1::Core::Damage::BlastHasCube(radius) && InBlastCube(GetVolumeMatrix(u, lmp, u->GetTransformMatrix(true)), pos, radius));
+}
+
+bool CollisionVolume::InBlastCube(const CFeature* f, const LocalModelPiece* lmp, const float3& pos, float radius) const {
+	return (KT1::Core::Damage::BlastHasCube(radius) && InBlastCube(GetVolumeMatrix(f, lmp, f->GetTransformMatrixRef(true)), pos, radius));
+}
+
+bool CollisionVolume::InBlastCube(const CMatrix44f& vm, const float3& pos, float radius) const {
+	const float3 c = vm.GetPos();
+	const float3& h = halfAxisScales;
+	const float at[3] = {pos.x, pos.y, pos.z};
+	const float centre[3] = {c.x, c.y, c.z};
+	float half[3] = {volumeBoundingRadius, volumeBoundingRadius, volumeBoundingRadius};
+
+	if (volumeType != COLVOL_TYPE_SPHERE) {
+		for (int i = 0; i < 3; i++)
+			half[i] = KT1::Core::Damage::UprightHalf(vm[i], vm[4 + i], vm[8 + i], h.x, h.y, h.z);
+	}
+
+	return KT1::Core::Damage::BlastCubeTouches(at, radius, centre, half);
+}
+
 float CollisionVolume::GetPointSurfaceDistance(
 	const CSolidObject* obj,
 	const LocalModelPiece* lmp,
@@ -254,6 +278,14 @@ float CollisionVolume::GetPointSurfaceDistance(
 	const float3& pos
 ) const {
 	RECOIL_DETAILED_TRACY_ZONE;
+	CMatrix44f vm = GetVolumeMatrix(obj, lmp, mat);
+	vm.InvertAffineInPlace();
+
+	return (GetPointSurfaceDistance(vm, pos));
+}
+
+// volume-space to world-space
+CMatrix44f CollisionVolume::GetVolumeMatrix(const CSolidObject* obj, const LocalModelPiece* lmp, const CMatrix44f& mat) const {
 	CMatrix44f vm = mat;
 
 	if (lmp != nullptr && (obj->collisionVolume).DefaultToPieceTree()) {
@@ -269,9 +301,7 @@ float CollisionVolume::GetPointSurfaceDistance(
 	}
 
 	vm.Translate(GetOffsets());
-	vm.InvertAffineInPlace();
-
-	return (GetPointSurfaceDistance(vm, pos));
+	return vm;
 }
 
 

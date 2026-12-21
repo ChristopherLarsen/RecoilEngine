@@ -19,6 +19,7 @@
 	#include "Sim/Units/Unit.h"
 	#include "Sim/Weapons/PlasmaRepulser.h"
 	#include "Game/KT1/Core/Projectiles/HitBox.h" // KT1 hook: HIT-QUAD
+	#include "Game/KT1/Core/Damage/BlastArea.h" // KT1 hook: HIT-AREA
 #endif
 
 #include "System/Misc/TracyDefs.h"
@@ -1045,13 +1046,21 @@ static inline bool SupComColVolFar(const float3& pos, const CSolidObject* o, con
 	return (pos.SqDistance(colvol->GetWorldSpacePos(o)) >= (totRad * totRad));
 }
 
+// DS-000092: a wide blast also takes what touches the cube around it, whose corners stand outside its sphere
+void CQuadField::GetBlastTargets(const float3& pos, float radius, std::vector<CUnit*>& units, std::vector<CFeature*>& features)
+{
+	using namespace KT1::Core::Damage;
+	GetUnitsAndFeaturesColVol(pos, BlastGatherRadius(radius), units, features, nullptr, BlastGatherBounds(radius));
+}
+
 // optimization specifically for projectile collisions
 void CQuadField::GetUnitsAndFeaturesColVol(
 	const float3& pos,
 	const float radius,
 	std::vector<CUnit*>& units,
 	std::vector<CFeature*>& features,
-	std::vector<CPlasmaRepulser*>* repulsers
+	std::vector<CPlasmaRepulser*>* repulsers,
+	const float boundsScale
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const int tempNum = gs->GetTempNum();
@@ -1071,7 +1080,7 @@ void CQuadField::GetUnitsAndFeaturesColVol(
 			u->tempNum = tempNum;
 
 			const auto* colvol = &u->collisionVolume;
-			const float totRad = radius + colvol->GetBoundingRadius();
+			const float totRad = radius + colvol->GetBoundingRadius() * boundsScale;
 
 			if (SupComColVolFar(pos, u, colvol, totRad)) // supcom: same answer, cheaper (above)
 				continue;
@@ -1087,7 +1096,7 @@ void CQuadField::GetUnitsAndFeaturesColVol(
 			f->tempNum = tempNum;
 
 			const auto* colvol = &f->collisionVolume;
-			const float totRad = radius + colvol->GetBoundingRadius();
+			const float totRad = radius + colvol->GetBoundingRadius() * boundsScale;
 
 			if (SupComColVolFar(pos, f, colvol, totRad)) // supcom: same answer, cheaper (above)
 				continue;

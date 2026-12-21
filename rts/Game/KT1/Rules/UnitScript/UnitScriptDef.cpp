@@ -14,14 +14,18 @@
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Core/UnitScript/NamedPieces.h"
 #include "Game/KT1/Rules/Common/FactoryDeck.h"
+#include "Game/KT1/Data/DataEngine.h"
 #include "Game/KT1/Rules/UnitScript/UnitScript.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptApi.h"
 #include "Game/KT1/Rules/UnitScript/UnitScriptPose.h"
+#include "Lua/LuaParser.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Exceptions.h"
+#include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 
 using namespace KT1::UnitScripts;
@@ -301,6 +305,7 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		w.pitchCentre = Rad(Param(cp, "pitch_center", 0));
 		w.tolerance = Rad(Param(cp, "fire_tolerance", TOLERANCE));
 		w.rangeMin = Param(cp, "range_min", 0) * MU;
+		w.manual = def.GetWeapon(i).def->manualfire;
 		w.restDelayS = std::max(0.0f, Param(cp, "scan_interval", 0));   // PARITY: the weapon's TargetCheckInterval also times its reset
 		w.shot.aimCharge = out.animated ? Param(cp, "charge_time", 0) : 0.0f;
 		w.shot.charge = Param(cp, "charge_time", 0) + Param(cp, "muzzle_charge_delay", 0);
@@ -314,6 +319,18 @@ void CKT1UnitScript::ReadWeapons(const UnitDef& def, const DefReader& in, Defini
 		if (fx != cp.end()) w.effect = fx->second;
 		out.weapons.push_back(std::move(w));
 	}
+	if (std::any_of(out.weapons.begin(), out.weapons.end(), [&](const WeaponDef& w) { return out.commandUnit && w.manual; })) ReadSpecialShot(out);
+}
+
+// DS-000074: the launch delay and the stored energy of the command units' special shot, the values CommanderScript reads
+void CKT1UnitScript::ReadSpecialShot(Definition& out) {
+	LuaParser values("gamedata/kt1/ara_commander.lua", SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP, {true}, {true});
+	KT1::Data::AddModOptions(values);
+	if (!values.Execute()) throw content_error(values.GetErrorLog());
+	const LuaTable v = values.GetRoot();
+	out.shotMinEnergy = v.GetFloat("min_energy", 0);
+	constexpr int TICKS = 10, HALF = 5;   // DESIGN: units_helpers.lua ticks_to_frames, 10 ticks a second, rounded
+	out.shotLaunchDelay = static_cast<int>(std::ceil(v.GetFloat("launch_ticks", 0) * std::max(1, (GAME_SPEED + HALF) / TICKS)));
 }
 
 // pm/aim.lua Init: the aim kind of each weapon row decides which pieces move

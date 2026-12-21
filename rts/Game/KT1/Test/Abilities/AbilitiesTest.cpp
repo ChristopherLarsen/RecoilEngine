@@ -42,6 +42,27 @@ KT1_CASE("ABILITIES-UPGRADES", "an extending suite needs the one below, replaces
 	KT1_CHECK(u.installed.empty() && EffectsOf(s, u).rate == 10.0f);
 }
 
+KT1_CASE("ABILITIES-AURA-SELF", "a regen aura gives its own unit health and regeneration; the advanced one replaces the first (DS-000136)") {
+	State s = Set();
+	s.names = {"ENG2", "ENG3", "POD", "AURA", "AURA_ADV"};
+	Upgrade a, b;
+	a.name = 4; a.slot = 1; a.healthAdd = 500; a.regenAdd = 10;
+	b.name = 5; b.slot = 1; b.healthAdd = 1500; b.regenAdd = 20; b.requires_ = 4; b.removes = {4, 5};
+	s.sets[0].emplace(4, a);
+	s.sets[0].emplace(5, b);
+	s.extraRoles[AURA] = 4;
+	s.extraRoles[AURA_ADV] = 5;
+	Upgraded u;
+	u.baseRate = 10;
+	s.Install(u, *s.Find(u, 1));
+	s.Install(u, *s.Find(u, 4));
+	KT1_CHECK(EffectsOf(s, u).healthAdd == 600.0f && EffectsOf(s, u).regen == 15.0f);
+	s.Install(u, *s.Find(u, 5));
+	KT1_CHECK(EffectsOf(s, u).healthAdd == 1600.0f && EffectsOf(s, u).regen == 25.0f);
+	s.Empty(u, *s.Find(u, 5));
+	KT1_CHECK(EffectsOf(s, u).healthAdd == 100.0f && EffectsOf(s, u).regen == 5.0f);
+}
+
 KT1_CASE("ABILITIES-POD-LOSS", "rebuild off removes one pod and restores the previous slot, explicit removal still clears both") {
 	State s = Set();
 	Upgrade a, b;

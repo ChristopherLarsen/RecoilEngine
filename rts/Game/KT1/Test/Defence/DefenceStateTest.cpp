@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/Defence/DefenceSave.h"
 #include "Game/KT1/Core/Defence/HoldFire.h"
+#include "Game/KT1/Core/Defence/MissileClass.h"
 #include "Game/KT1/Test/KT1Test.h"
 
 namespace {
@@ -211,4 +212,26 @@ KT1_CASE("DEF-HOLD-FIRE-NO-INTERCEPT", "DS-000024: a defence on Hold Fire interc
 	KT1_CHECK(!AutoIntercepts(0));   // hold fire
 	KT1_CHECK(AutoIntercepts(1) && AutoIntercepts(2) && AutoIntercepts(3));   // return fire, fire at will, at neutral
 	KT1_CHECK(AutoIntercepts(-1));   // no state set: unchanged
+}
+
+KT1_CASE("DEFENCE-LOOK-TAG", "DS-000131: a look tag hides no missile or torpedo from its defence") {
+	const auto of = [](const char* own, const char* plain, bool below = false, bool targetable = false) {
+		return ClassifyMissile({own, plain, targetable, below});
+	};
+	KT1_CHECK(of("missile", "tms_h").rocket);
+	KT1_CHECK(of("missile", "pls_a").rocket);                 // any look: the weapon's own class counts
+	KT1_CHECK(of("torpedo", "trp_b", true).torpedo);
+	KT1_CHECK(!of("torpedo", "trp_b", true).rocket);
+	KT1_CHECK(!of("shell", "tms_c").rocket);                  // a shell drawn as a missile is no missile
+	KT1_CHECK(!of("plasma", "pls_a").rocket);
+	// unit data with no class of its own
+	KT1_CHECK(of("", "missile").rocket);
+	KT1_CHECK(!of("", "missile", true).rocket);
+	KT1_CHECK(of("", "torpedo", true).torpedo);
+	KT1_CHECK(of("", "tms_h").rocket);
+	KT1_CHECK(of("", "trp_c", true).torpedo);
+	KT1_CHECK(!of("", "pls_a").rocket);
+	KT1_CHECK(of("", "", false, true).rocket);                // targetable
+	const MissileClass none = of("", "");
+	KT1_CHECK(!none.rocket && !none.torpedo);
 }

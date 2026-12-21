@@ -53,6 +53,13 @@ struct ShotWorld {
 constexpr float STILL_SPEED = 0.01f;   // PLACEHOLDER: elmos per frame below which a unit counts as standing
 inline bool MoveBlocks(bool needStill, float speed) { return needStill && speed > STILL_SPEED; }   // PARITY:faf-re UnitWeapon::CanFire (unit NeedUnpack and not immobile)
 
+// ORD-002 R4: hold fire stops a weapon, also on an attack order. DS-000074: a weapon fired by its own order (the command
+// unit's special shot, a launcher's) goes whatever the fire state, as on the other commander scripts
+inline bool FireHeld(bool holdFire, bool exempt, bool manual) { return holdFire && !exempt && !manual; }
+
+// DS-000080, CMB-003 R4: the horizontal offset to the aim point, a unit or a ground point, lies inside the minimum range
+inline bool TooClose(float rangeMin, float dx, float dz) { return rangeMin > 0 && dx * dx + dz * dz < rangeMin * rangeMin; }
+
 // aim.lua R7: one tick of a weapon's unpack. It opens over unpackS while wanted and closes over the same time once
 // not; an unpack time of 0 opens and closes at once.
 inline float DeployStep(float deploy, bool want, float dt, float unpackS) {
@@ -127,18 +134,17 @@ inline bool ChargeExpired(const ShotState& s, int frame) {
 	return s.cseen != UNSET && frame - s.cseen > GAP;
 }
 
-// aim.lua BlockShot: what it does before the combat script's. True: answered, the result in `blocked`
-inline bool BlockAim(const ShotDef& d, ShotState& s, int target, int f, int fps, ShotWorld& w, bool& blocked) {
+// aim.lua BlockShot: what it does before the combat script's. True: blocked, the weapon still unpacks.
+// DS-000149: a ground point goes on to the combat script's gates and pays like a unit target; two ground points
+// share NO_TARGET, so a charge left alone for the gap starts again there too
+inline bool BlockAim(const ShotDef& d, ShotState& s, int target, int f) {
 	if (d.aimCharge > 0) {
-		if (s.cstart == UNSET || s.ctarget != target || ChargeExpired(s, f)) { s.cstart = f; s.ctarget = target; }
+		const bool expired = ChargeExpired(s, f);
+		if (expired && target == NO_TARGET) s.readyAt = UNSET;
+		if (s.cstart == UNSET || s.ctarget != target || expired) { s.cstart = f; s.ctarget = target; }
 		s.cseen = f;
 	}
-	if (d.unpack && s.deploy < 1) { blocked = true; return true; }
-	if (d.aimCharge <= 0 || target != NO_TARGET) return false;
-	const float span = d.aimCharge * fps;
-	if (w.HasCharge()) w.Wind(std::min(1.0f, float(f - s.cstart) / std::max(1.0f, span)));
-	blocked = f < s.cstart + span;
-	return true;
+	return d.unpack && s.deploy < 1;
 }
 
 // port 06-001: an angle in radians brought into [-pi, pi]

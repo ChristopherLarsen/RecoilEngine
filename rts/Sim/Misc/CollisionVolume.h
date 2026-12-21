@@ -128,7 +128,13 @@ public:
 	float GetPointSurfaceDistance(const CUnit* u, const LocalModelPiece* lmp, const float3& pos) const;
 	float GetPointSurfaceDistance(const CFeature* u, const LocalModelPiece* lmp, const float3& pos) const;
 
+	// DS-000092: whether a blast at <pos> reaches this volume through the cube a wide blast has (KT1 Core/Damage/BlastArea.h)
+	bool InBlastCube(const CUnit* u, const LocalModelPiece* lmp, const float3& pos, float radius) const;
+	bool InBlastCube(const CFeature* f, const LocalModelPiece* lmp, const float3& pos, float radius) const;
+
 private:
+	CMatrix44f GetVolumeMatrix(const CSolidObject* obj, const LocalModelPiece* lmp, const CMatrix44f& mat) const;
+	bool InBlastCube(const CMatrix44f& vm, const float3& pos, float radius) const;
 	float GetPointSurfaceDistance(const CSolidObject* obj, const LocalModelPiece* lmp, const CMatrix44f& mat, const float3& pos) const;
 	float GetPointSurfaceDistance(const CMatrix44f& mv, const float3& p) const;
 
