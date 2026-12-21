@@ -187,10 +187,13 @@ KT1_CASE("HUD-SELECT-GROUP-FACTORIES", "a drone station stays with ordinary unit
 	defs[Uplink].params["tier"] = "4";
 	const auto kind = [&](int u) { return &defs[u]; };
 	const Units mixed{Tank, Plant, Uplink, Station};
-	KT1_CHECK(RecallUnits(mixed, true, kind) == Units({Plant, Uplink}));
-	KT1_CHECK(RecallUnits(mixed, false, kind) == Units({Tank, Station}));
-	KT1_CHECK(RecallUnits({Plant, Uplink}, false, kind) == Units({Plant, Uplink}));
-	KT1_CHECK(RecallUnits({Station}, true, kind).empty());
+	KT1_CHECK(RecallUnits(mixed, "factories", kind) == Units({Plant, Uplink}));
+	KT1_CHECK(RecallUnits(mixed, "recall", kind) == Units({Tank, Station}));
+	KT1_CHECK(RecallUnits({Plant, Uplink}, "recall", kind) == Units({Plant, Uplink}));
+	KT1_CHECK(RecallUnits({Station}, "factories", kind).empty());
+	KT1_CHECK(RecallUnits(mixed, "add", kind) == mixed);       // DS-000070: Shift and combine take the factories too
+	KT1_CHECK(RecallUnits(mixed, "combine", kind) == mixed);
+	KT1_CHECK(RecallUnits({Plant}, "add", kind) == Units({Plant}));
 	KT1_CHECK(FaceScore(defs[Station]) > FaceScore(defs[Plant]));
 	KT1_CHECK(FaceScore(defs[Tank]) > FaceScore(defs[Uplink]));
 }

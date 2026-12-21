@@ -152,14 +152,16 @@ inline bool GroupFactory(const HudKit::Def& d) {
 	return d.ProductionFactory() && d.Structure();
 }
 
+// "add" and "combine" take the whole group; a plain recall leaves the factories out unless there is nothing else
 template<class Kind>
-Units RecallUnits(const Units& members, bool factoriesOnly, Kind kind) {
+Units RecallUnits(const Units& members, std::string_view mode, Kind kind) {
+	if (mode == "add" || mode == "combine") return members;
 	Units others, factories;
 	for (const int u: members) {
 		const auto* d = kind(u);
 		(d != nullptr && GroupFactory(*d) ? factories : others).push_back(u);
 	}
-	if (factoriesOnly || others.empty()) return factories;
+	if (mode == "factories" || others.empty()) return factories;
 	return others;
 }
 

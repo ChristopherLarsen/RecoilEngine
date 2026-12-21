@@ -206,7 +206,7 @@ protected:
 			RefreshBar();
 		} else if (name == "append" || name == "combine") {
 			groups.Add(a, M::Selection(), Steal());
-			if (name == "combine") Recall(a, "recall");
+			if (name == "combine") Recall(a, name);
 			RefreshBar();
 		} else if (name == "assign") groups.Assign(a, Listed(1), Steal());
 		else if (name == "add") groups.Add(a, Listed(1), Steal());
@@ -469,7 +469,7 @@ private:
 			groups.Assign(g, {}, false);  // INT-11: an emptied group is cleared
 			return;
 		}
-		const auto pick = S::RecallUnits(units, mode == "factories", [this](int u) { return U::Of(L, u); });
+		const auto pick = S::RecallUnits(units, mode, [this](int u) { return U::Of(L, u); });
 		if (mode != "factories" && mode != "add") {
 			if (recallTaps.Tap(g, HudKit::Now(), ProfileNumber("grouptapdecay", DOUBLE_TAP_MS)))
 				JumpTo(pick, ProfileString("grouptap"));
