@@ -116,6 +116,11 @@ public:
 	 */
 	void GetUnitsExact(QuadFieldQuery& qfq, const float3& mins, const float3& maxs);
 	/**
+	 * KT1 hook: as above, by each unit's mid point instead of its position (DS-000146);
+	 * for callers that then test the mid point
+	 */
+	void GetUnitsExactMid(QuadFieldQuery& qfq, const float3& mins, const float3& maxs);
+	/**
 	 * Returns all features within @c radius of @c pos,
 	 * takes the 3D model radius of each feature into account,
 	 * and performs the search within a sphere or cylinder depending on @c spherical

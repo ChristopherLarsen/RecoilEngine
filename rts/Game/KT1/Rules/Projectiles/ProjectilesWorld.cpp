@@ -129,7 +129,7 @@ bool EngineWorld::Passable(int32_t unit) {
 void EngineWorld::UnitsInCylinder(float x, float z, float r, std::vector<int32_t>& out) {
 	out.clear();
 	QuadFieldQuery q;
-	quadField.GetUnitsExact(q, float3(x - r, 0.0f, z - r), float3(x + r, 0.0f, z + r));
+	quadField.GetUnitsExactMid(q, float3(x - r, 0.0f, z - r), float3(x + r, 0.0f, z + r));
 	const float3 c(x, 0.0f, z);
 	for (const CUnit* u : *q.units)
 		if (!Fakes::Is(u) && u->midPos.SqDistance2D(c) <= r * r) out.push_back(u->id);

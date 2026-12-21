@@ -40,7 +40,7 @@ const CUnit* U(int32_t id) { return (id < 0) ? nullptr : unitHandler.GetUnit(id)
 template<class In> void Query(const float3& mins, const float3& maxs, In inRegion, std::vector<int32_t>& out) {
 	out.clear();
 	QuadFieldQuery q;
-	quadField.GetUnitsExact(q, mins, maxs);
+	quadField.GetUnitsExactMid(q, mins, maxs);
 	for (const CUnit* u : *q.units) {
 		if (Fakes::Is(u) || !inRegion(u->midPos)) continue;
 		out.push_back(u->id);

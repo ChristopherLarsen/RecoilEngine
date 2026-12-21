@@ -180,7 +180,7 @@ void EnginePort::Friends(UnitId builder, float x, float z, float radius, std::ve
 	const float r2 = radius * radius;
 	const float3 centre(x, 0.0f, z);
 	QuadFieldQuery q;
-	quadField.GetUnitsExact(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	quadField.GetUnitsExactMid(q, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *q.units) {
 		if (u->id == builder || u->allyteam != self->allyteam || u->beingBuilt || Fakes::Is(u)) continue;
 		if (!CO::StandsStill(u->speed.x, u->speed.z) || u->midPos.SqDistance2D(centre) > r2) continue;
@@ -205,7 +205,7 @@ void EnginePort::Wrecks(float x, float z, float radius, std::vector<CA::Wreck>& 
 	}
 	if (!may.enemies) return;
 	QuadFieldQuery units;
-	quadField.GetUnitsExact(units, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	quadField.GetUnitsExactMid(units, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* u : *units.units) {
 		if (u->allyteam == self->allyteam || u->IsNeutral() || Fakes::Is(u) || !AutoReclaimableDef(*u->unitDef)) continue;   // DS-000041
 		if (!CO::StandsStill(u->speed.x, u->speed.z) || !(u->losStatus[self->allyteam] & LOS_INLOS)) continue;

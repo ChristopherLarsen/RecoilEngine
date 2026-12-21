@@ -102,7 +102,7 @@ bool UnitsNear(void*, const Vec3& pos, float radius) {
 	const float3 mins(centre.x - radius, 0.0f, centre.z - radius);
 	const float3 maxs(centre.x + radius, 0.0f, centre.z + radius);
 	QuadFieldQuery query;
-	quadField.GetUnitsExact(query, mins, maxs);
+	quadField.GetUnitsExactMid(query, mins, maxs);
 	return std::any_of(query.units->begin(), query.units->end(), [&](const CUnit* u) {
 		return !Fakes::Is(u) && u->midPos.SqDistance(centre) <= radius * radius;
 	});

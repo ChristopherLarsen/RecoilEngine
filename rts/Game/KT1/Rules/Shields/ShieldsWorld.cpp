@@ -90,7 +90,7 @@ bool EngineWorld::TeamsAllied(int32_t a, int32_t b) {
 void EngineWorld::UnitsInSphere(float x, float y, float z, float r, std::vector<int32_t>& out) {
 	out.clear();
 	QuadFieldQuery q;
-	quadField.GetUnitsExact(q, float3(x - r, 0.0f, z - r), float3(x + r, 0.0f, z + r));
+	quadField.GetUnitsExactMid(q, float3(x - r, 0.0f, z - r), float3(x + r, 0.0f, z + r));
 	const float3 c(x, y, z);
 	for (const CUnit* u : *q.units)
 		if (!Fakes::Is(u) && u->midPos.SqDistance(c) <= r * r) out.push_back(u->id);

@@ -128,7 +128,7 @@ std::span<const CO::AheadUnit> EngineTrackPort::Ahead(CO::UnitId unit, float x, 
 	const CUnit* mover = unitHandler.GetUnit(unit);
 	if (mover == nullptr) return ahead;
 	QuadFieldQuery query;
-	quadField.GetUnitsExact(query, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
+	quadField.GetUnitsExactMid(query, float3(x - radius, 0.0f, z - radius), float3(x + radius, 0.0f, z + radius));
 	for (const CUnit* v : *query.units) {
 		if (v == mover || v->midPos.SqDistance2D(float3(x, 0.0f, z)) > radius * radius) continue;
 		if (!teamHandler.AlliedTeams(v->team, mover->team) || !v->unitDef->canmove) continue;
