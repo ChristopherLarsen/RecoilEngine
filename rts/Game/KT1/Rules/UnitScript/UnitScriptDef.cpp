@@ -383,8 +383,11 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		}
 		w.barrelCount = std::max(1, static_cast<int>(w.barrels.size()));
 		w.order = t.order == "together" ? US::BarrelOrder::Together : (t.order == "alternate" ? US::BarrelOrder::Alternate : US::BarrelOrder::Single);
-		w.muzzles = US::DualMuzzles(t.dual && w.order == US::BarrelOrder::Alternate, w.barrelCount, w.muzzle,
-			in.P("muzzle" + p + "b"), in.P("muzzle_right"), in.P("muzzle_left"));
+		const bool alternate = w.order == US::BarrelOrder::Alternate;
+		if (t.dual)
+			w.muzzles = US::DualMuzzles(alternate, w.barrelCount, w.muzzle, in.P("muzzle" + p + "b"), in.P("muzzle_right"), in.P("muzzle_left"));
+		else   // DS-000193: as many as the row's barrels; a model may have the muzzles without gun<n>_<k> pieces to kick
+			w.muzzles = US::AlternateMuzzles(alternate, t.barrels, in.P("muzzle" + n), [&](int k) { return in.P("muzzle" + n + "_" + std::to_string(k)); });
 		w.shot.unpack = t.unpack;
 		w.unpackLocks = t.unpackLocks;
 		constexpr float SHORT = 0.4f, LONG = 3, UNIT = 8, RETURN_S = 0.3f, FAST = 40, KICK_MS = 60;   // DESIGN: aim.lua travel and Kick
