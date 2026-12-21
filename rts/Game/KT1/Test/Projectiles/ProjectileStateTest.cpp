@@ -335,31 +335,62 @@ KT1_CASE("PRJ-LOST-EXPIRES", "a tracking shot whose target is gone asks its weap
 	KT1_CHECK(ending.ttl == 16);
 }
 
-KT1_CASE("PRJ-LOST-OWN-RULES", "a ground aim never expires; a split torpedo expires without asking; a shot with no such life flies on; a new aim cancels the end") {
-	const auto run = [&testCase](int32_t def, bool asks, int32_t life, bool aimAgain, Field& w) {
+KT1_CASE("PRJ-LOST-OWN-RULES", "a ground aim never expires; a split torpedo's child asks and expires, but only in the water; a shot with no such life flies on; a new aim cancels the end") {
+	const auto run = [&testCase](int32_t def, float y, bool splits, int32_t life, bool aimAgain, Field& w) {
 		ProjectileState s = Make();
-		s.specs[def].lostAsks = asks;
+		s.specs[def].lostInWater = splits;
 		s.specs[def].lostLife = life;
-		w.units[2] = {{4000, -40, 0}, {}, 1};
-		w.shots[10] = {{0, -40, 0}, {4, 0, 0}, {2, {}}};
+		w.units[2] = {{4000, y, 0}, {}, 1};
+		w.shots[10] = {{0, y, 0}, {4, 0, 0}, {2, {}}};
 		s.Created(10, 1, def, 1, w);
 		w.units[2].dead = true;
 		for (int32_t k = 2; k <= 60; ++k) {
 			if (aimAgain && k == 10) ReplaceTarget(s.flights.at(10), {NONE, V3{4000, -40, 0}});
 			s.GameFrame(k, w);
-			if (k == 16 && !w.callbacks.empty()) KT1_CHECK(false);
-			if (k == 17 && !asks && life > 0) KT1_CHECK(w.callbacks.size() == 1);
+			if (k == 19) KT1_CHECK(w.callbacks.empty());   // lost at 2, asks at 5
 		}
 	};
-	Field ground, split, own, aimed;
-	run(POINT, true, 15, false, ground);
+	Field ground, split, falling, own, aimed;
+	run(POINT, -40, false, 15, false, ground);
 	KT1_CHECK(ground.callbacks.empty() && ground.asks == 0);
-	run(TORPEDO, false, 15, false, split);
-	KT1_CHECK(split.callbacks.size() == 1 && split.asks == 0);
-	run(TORPEDO, true, 0, false, own);
+	run(MISSILE, -40, true, 15, false, split);
+	KT1_CHECK(split.callbacks.size() == 1 && split.asks == 1);
+	run(MISSILE, 50, true, 15, false, falling);
+	KT1_CHECK(falling.callbacks.empty() && falling.asks == 0);
+	run(TORPEDO, -40, false, 0, false, own);
 	KT1_CHECK(own.callbacks.empty() && own.asks == 0);
-	run(TORPEDO, true, 15, true, aimed);
+	run(TORPEDO, -40, false, 15, true, aimed);
 	KT1_CHECK(aimed.callbacks.empty() && aimed.asks == 1);
+}
+
+KT1_CASE("PRJ-LOST-LIFE", "DS-000247: a dropped torpedo has no end at the loss of its target, and none is 0 steps, not 1; other tracking shots get 0.5 s or their own time") {
+	LostRule r;
+	KT1_CHECK(LostLifeSteps(r, 30) == 0);            // it does not steer at a unit
+	r.tracks = true;
+	KT1_CHECK(LostLifeSteps(r, 30) == 15);
+	r.named = 2;
+	KT1_CHECK(LostLifeSteps(r, 30) == 60);
+	r.named = -1;
+	r.waterDrop = true;
+	KT1_CHECK(LostLifeSteps(r, 30) == 0);
+	r.splits = true;                                 // its children track
+	KT1_CHECK(LostLifeSteps(r, 30) == 15);
+	r.ownCountdown = true;
+	KT1_CHECK(LostLifeSteps(r, 30) == 0);
+	r.ownCountdown = false; r.stops = true;
+	KT1_CHECK(LostLifeSteps(r, 30) == 0);
+
+	LostRule dropped;
+	dropped.tracks = dropped.waterDrop = true;
+	ProjectileState s = Make();
+	s.specs[TORPEDO].lostLife = LostLifeSteps(dropped, 30);
+	Field w;
+	w.units[2] = {{4000, -40, 0}, {}, 1};
+	w.shots[10] = {{0, -40, 0}, {4, 0, 0}, {2, {}}};
+	s.Created(10, 1, TORPEDO, 1, w);
+	w.units[2].dead = true;
+	for (int32_t k = 2; k <= 60; ++k) s.GameFrame(k, w);
+	KT1_CHECK(w.callbacks.empty() && w.asks == 0 && s.flights.at(10).lost);
 }
 
 KT1_CASE("PRJ-LOST-SLOWS", "a shot that slows once its target is gone brakes to a stop on its heading, asks nothing and has no 0.5 s end; a new aim starts it again") {
