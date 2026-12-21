@@ -177,6 +177,15 @@ inline int EmissionPiece(int fallback, const std::vector<int>& pieces, int compl
 // PARITY:lua DefaultProjectileWeapon: one muzzle bone for a shot's flash and its projectile
 inline int ShotSlot(const ShotState& s, int f) { return s.shotFrame == f && s.shots > 0 ? s.shots - 1 : s.shots; }
 
+// DS-000071: counts a shot as it leaves. False: another projectile of a shot already counted this frame.
+// PARITY:lua DefaultProjectileWeapon: the salvo loop plays the muzzle's effects and the recoil for every shot
+inline bool CountShot(ShotState& s, int f) {
+	if (s.shotFrame == f) return false;
+	++s.shots;
+	s.shotFrame = f;
+	return true;
+}
+
 // the barrels a shot kicks (aim.lua FireWeapon), from 0; shots: counted with this one
 enum class BarrelOrder : uint8_t { Single, Together, Alternate };
 inline void Kicked(BarrelOrder order, int barrels, int shots, std::vector<int>& out) {

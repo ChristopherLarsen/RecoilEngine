@@ -258,7 +258,7 @@ KT1_CASE("UNITSCRIPT-DS114", "DS-000114: a rack's flash, kick and projectile use
 	for (int shot = 0; shot < 5; ++shot) {
 		const int f = 100 + 10 * shot, barrel = shot % 4;
 		KT1_CHECK_EQ(EmissionPiece(7, muzzles, ShotSlot(s, f - 1)), muzzles[barrel]);   // it aims with the barrel that fires next
-		++s.shots; s.shotFrame = f;                                                     // the shot leaves
+		KT1_CHECK(CountShot(s, f));                                                     // the shot leaves
 		KT1_CHECK_EQ(EmissionPiece(7, muzzles, ShotSlot(s, f)), muzzles[barrel]);
 		Kicked(BarrelOrder::Alternate, 4, s.shots, k);
 		KT1_CHECK(k.size() == 1 && k[0] == barrel);
@@ -267,6 +267,16 @@ KT1_CASE("UNITSCRIPT-DS114", "DS-000114: a rack's flash, kick and projectile use
 	s = {};
 	s.shotFrame = 3;
 	KT1_CHECK_EQ(ShotSlot(s, 3), 0);
+}
+
+KT1_CASE("UNITSCRIPT-DS071", "DS-000071: each shot of a salvo is counted once, however many projectiles it has") {
+	ShotState s;
+	int flashes = 0;
+	for (int shot = 0; shot < 3; ++shot)
+		for (int projectile = 0; projectile < 2; ++projectile) flashes += CountShot(s, 50 + 3 * shot);
+	KT1_CHECK_EQ(flashes, 3);
+	KT1_CHECK_EQ(s.shots, 3);
+	KT1_CHECK_EQ(s.shotFrame, 56);
 }
 
 KT1_CASE("UNITSCRIPT-06", "the crawler belt advances by the way gone and wraps at one shoe pitch") {

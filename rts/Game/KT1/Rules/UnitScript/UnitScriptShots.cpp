@@ -219,26 +219,29 @@ void CKT1UnitScript::MuzzleEffect(const WeaponDef& w, int piece) {
 }
 
 void CKT1UnitScript::FireWeapon(int weapon) {
+	if (Weapon(weapon) == nullptr || !definition->animated) return;
+	state->shots[weapon].cstart = US::UNSET;
+	state->unit.W[weapon].charging = false;
+}
+
+// DS-000071: every shot of a salvo has its own flash and kick (WVFX-AA-001 R6, WVFX-T1D-001 R3)
+void CKT1UnitScript::Shot(int weapon) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return;
-	// UpdateSalvo queries the piece again after FireWeapon. Both calls must
-	// see this shot's tip. Keep the established rack ordering on other models.
-	const bool cheeks = weapon == 0 && definition->vtol.Twin();
-	if (!cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
-	if (!definition->animated) return;
 	US::ShotState& s = state->shots[weapon];
-	++s.shots;
-	s.shotFrame = gs->GetLuaSimFrame();
-	if (cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
-	s.cstart = US::UNSET;
-	state->unit.W[weapon].charging = false;
+	if (!US::CountShot(s, gs->GetLuaSimFrame())) return;
+	// UpdateSalvo queries the piece again after this call; both see this shot's muzzle
+	MuzzleEffect(*w, QueryWeapon(weapon));
+	if (!definition->animated) return;
 	std::vector<int> list;
 	US::Kicked(w->order, w->barrelCount, s.shots, list);
 	ProbeKicks(weapon, list);
 	if (!w->kicks) return;
 	// The deadline has already been set, including speed modifiers. A buff
 	// triggered by this event may have changed the next cycle's base time.
-	const int remaining = unit->weapons[weapon]->reloadStatus - gs->frameNum;
+	// Within a salvo the barrel is home again for the next shot.
+	const CWeapon* gun = unit->weapons[weapon];
+	const int remaining = gun->salvoLeft > 0 ? 0 : gun->reloadStatus - gs->frameNum;
 	const float reload = static_cast<float>(std::max(0, remaining)) / GAME_SPEED;
 	for (const int k : list) {
 		const int barrel = k < static_cast<int>(w->barrels.size()) ? w->barrels[k] : -1;
