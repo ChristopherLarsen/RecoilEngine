@@ -11,6 +11,7 @@
 
 #include "Game/KT1/Core/UnitAnim/Transform.h"
 #include "Game/KT1/Core/UnitAnim/UnitAnimState.h"
+#include "Game/KT1/Core/UnitScript/Burster.h"
 #include "Game/KT1/Core/UnitScript/FootPlant.h"
 #include "Game/KT1/Core/UnitScript/Locomotion.h"
 #include "Game/KT1/Rules/FxEvents/FxEventsApi.h"
@@ -70,6 +71,10 @@ struct Pose {
 		}
 	}
 
+	static float Heading(const CUnit* u) {
+		return float(u->heading) * TAU / 65536.0f;   // DESIGN: engine heading units per turn
+	}
+
 	void Sense(UnitState& U, CUnit* u, int f) {
 		const float dt = std::max(1, f - U.lastFrame) / float(GAME_SPEED);
 		U.dt = dt;
@@ -79,7 +84,7 @@ struct Pose {
 			return;
 		}
 		const float x = u->pos.x, y = u->pos.y, z = u->pos.z;
-		const float hd = (float)u->heading * TAU / 65536.0f;   // DESIGN: engine heading units per turn
+		const float hd = Heading(u);
 		const bool known = U.sensed;
 		const int was = U.layer;
 		if (!U.sensed) { U.sensed = true; U.px = x; U.py = y; U.pz = z; U.hd = hd; U.vs = 0; }
@@ -159,6 +164,37 @@ struct Pose {
 		return carried;
 	}
 
+	const Core::UnitScript::Burster::Rig* burster = nullptr;
+
+	void BursterPose(const UnitState& U, CUnitScript* S, Core::UnitScript::Burster::Motion motion) const {
+		// Reach each sample in one tick. Turn and Move retain renderer interpolation
+		// and replace pending targets on a pickup, drop or stop.
+		constexpr float angular = PI * GAME_SPEED, linear = 2.0f * GAME_SPEED;
+		const Core::UnitScript::Burster::Trig trig{
+			[](float a) { return math::sin(a); }, [](float a) { return math::cos(a); },
+			[](float a) { return math::asin(a); }, [](float a) { return math::acos(a); },
+			[](float a, float b) { return math::atan2(a, b); }
+		};
+		const auto p = Core::UnitScript::Burster::Sample(trig, motion, U.phase);
+		S->Move(U.base, 0, linear, p.x);
+		S->Move(U.base, 1, linear, p.y);
+		for (int i = 0; i < 2; ++i) {
+			const auto& leg = p.legs[i];
+			const auto& jack = burster->jacks[i];
+			S->Turn(U.legs[i], 0, angular, leg.hip.x);
+			S->Turn(U.legs[i], 1, angular, leg.hip.y);
+			S->Turn(U.legs[i], 2, angular, leg.hip.z);
+			S->Turn(U.knees[i], 0, angular, leg.knee);
+			S->Turn(U.feet[i], 0, angular, leg.ankle.x);
+			S->Turn(U.feet[i], 1, angular, leg.ankle.y);
+			S->Turn(U.feet[i], 2, angular, leg.ankle.z);
+			S->Turn(jack.sleeve, 0, angular, leg.sleeve);
+			S->Turn(jack.ram, 0, angular, leg.ram);
+			S->Move(jack.stage, 1, linear, leg.stageY);
+			S->Move(jack.stage, 2, linear, leg.stageZ);
+		}
+	}
+
 	void Loco(UnitState& U, CUnitScript* S, const CUnit* u, bool lock, bool submarine) {
 		const float dt = U.dt;
 		U.t += dt;
@@ -167,7 +203,21 @@ struct Pose {
 		const bool turning = math::fabs(U.turn) > 0.05f;   // DESIGN: animation tuning of scripts/pm/loco.lua
 		const auto cycle = Core::UnitScript::StepLandCycle(U, moving, turning, lock, spinRate);
 		const bool folding = U.transDeg != 0 && U.transP > 0;
-		if (Core::UnitScript::HasLandCycle(U.loco)) {
+		int touchdown = -1;
+		if (burster != nullptr) {
+			// Use the measured deltas even on the first tick after an idle sleep.
+			const auto motion = lock ? Core::UnitScript::Burster::Motion{} :
+				Core::UnitScript::Burster::Drive(U.vs, U.turn);
+			U.rate = motion.rate;
+			for (int i = 0; i < 2; ++i) {
+				const float contact = 0.25f + 0.5f*i;   // DESIGN: left then right
+				const float distance = LuaMod(contact - U.phase, 1.0f);
+				if (distance > 0 && distance <= U.rate*dt) touchdown = burster->jacks[i].sole;
+			}
+			U.phase = LuaMod(U.phase + U.rate * dt, 1.0f);
+			U.cycle += U.rate * dt;
+			if (U.rate != 0 || cycle.stopped) BursterPose(U, S, motion);
+		} else if (Core::UnitScript::HasLandCycle(U.loco)) {
 			const float rate = U.rate;
 			U.phase = LuaMod(U.phase + rate * dt, 1.0f);
 			U.cycle = U.cycle + rate * dt;
@@ -340,10 +390,14 @@ struct Pose {
 			}
 		}
 		U.trailOn = on;
+		if (burster != nullptr && touchdown >= 0 && (on & T_DUST)) {
+			Core::UnitScript::FootPoint foot;
+			if (PiecePos(u, touchdown, foot)) Event(MoveKind::Dust, foot.x, U.gh, foot.z);
+		}
 		if (moving) {
 			++U.wakeTick;
 			if (U.wakeTick % wakeEvery == 0) {   // loco.lua Trails' fxMove order: dust, spray (and wake), bubbles, silt, downwash
-				if (on & T_DUST) Event(MoveKind::Dust, U.px, U.gh, U.pz);
+				if (burster == nullptr && (on & T_DUST)) Event(MoveKind::Dust, U.px, U.gh, U.pz);
 				if (on & T_SPRAY) { Event(MoveKind::Spray, U.px, 0, U.pz); Event(MoveKind::Wake, U.px, 0, U.pz); ++U.wakes; }
 				if (on & T_BUBBLES) { Event(MoveKind::Bubbles, U.px, -6, U.pz); ++U.bubbles; }   // DESIGN: bubble depth of scripts/pm/loco.lua
 				if (on & T_SILT) Event(MoveKind::Silt, U.px, U.gh + 3, U.pz);   // DESIGN: silt height of scripts/pm/loco.lua

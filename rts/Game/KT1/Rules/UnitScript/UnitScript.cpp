@@ -123,7 +123,12 @@ void CKT1UnitScript::NativeFrame(int f) {
 	if (definition->animated) {
 		// A resting walker can sleep across an entire pickup or drop.
 		const bool changePose = s.func.d.cpose && ((unit->GetTransporter() != nullptr) != (s.func.s.carried != 0));
-		if (f >= s.unit.wakeAt || changePose) Tick(f);
+		// The Burster covers a step in about three sim frames at full speed. A
+		// normal animation sleep can swallow a step, including the start of a pivot.
+		const auto& u = s.unit;
+		const bool striding = definition->burster.active && u.sensed && f > u.lastFrame &&
+			(u.rate != 0 || u.px != unit->pos.x || u.pz != unit->pos.z || u.hd != Pose::Heading(unit));
+		if (f >= s.unit.wakeAt || changePose || striding) Tick(f);
 		if (definition->hasRam) RamFrame(f);
 		if (definition->hasRadar) RadarFrame(f);
 		Scrollers(f);   // every frame, not Tick: its idle back-off would stall manual and ping-pong
@@ -208,6 +213,11 @@ void CKT1UnitScript::Tick(int f) {
 	pose.wakeEvery = std::max(1, cfg.wakeEvery);
 	pose.size = d.size;
 	U.sleeping = false;
+	if (d.burster.active) {
+		pose.burster = &d.burster;
+		// Clear the last stride before the ordinary transport fold takes the hips.
+		if (unit->GetTransporter() != nullptr && U.rate != 0) pose.BursterPose(U, this, {});
+	}
 	pose.Sense(U, unit, f);
 	if (!pose.Carry(U, this, unit->GetTransporter() != nullptr)) pose.Loco(U, this, unit, s.lockMotion, d.submarine);
 	if (d.vtol.Active()) {

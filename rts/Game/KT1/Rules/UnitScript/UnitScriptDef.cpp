@@ -435,6 +435,13 @@ void CKT1UnitScript::ReadAnimation(const UnitDef& def, const DefReader& in, Defi
 	U.wr = D.Num("wr", 1);
 	const bool rolling = U.loco == UA::L_TREADS || U.loco == UA::L_WHEELS;
 	U.stride = D.Num("stride", rolling ? TAU * U.wr : std::max(MIN_STRIDE, U.vmax * D.Num("gait", 1)));
+	// Only the authored biped has both complete jack assemblies and sole markers.
+	const auto code = def.customParams.find("eco_code");
+	if (code != def.customParams.end() && code->second == "T2-LAND-SUICIDE-X" && U.loco == UA::L_LEGS &&
+		U.base >= 0 && legs == 2 && U.knees.size() == 2 && U.feet[0] >= 0 && U.feet[1] >= 0) {
+		out.burster = US::Burster::Bind([&](const std::string& n) { return in.P(n); });
+		if (out.burster.active) U.stride = US::Burster::STRIDE;
+	}
 	U.swing = Rad(D.Num("swing", GaitSwing(D.Str("a_gait", "stride"))));
 	U.bob = D.Num("bob", GaitBob(D.Str("a_gait", "none")));
 	U.lift = Rad(D.Num("lift", 35));                                     // PLACEHOLDER: loco.lua's default lift, degrees
