@@ -1137,7 +1137,8 @@ void CUnit::SlowUpdateRegen()
 	health = KT1::Core::Lifecycle::RegenStep(health, maxHealth,
 		unitDef->idleAutoHeal * (restTime > unitDef->idleTime),
 		KT1::Core::Lifecycle::SlowRegen(unitDef->autoHeal, rate, UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED,
-			rate && modParams.find("cmd_arriving") != modParams.end()));
+			rate && modParams.find("cmd_arriving") != modParams.end())
+			+ KT1::Core::Lifecycle::UpgradeRegen(modParams) * (UNIT_SLOWUPDATE_RATE * INV_GAME_SPEED));
 }
 
 void CUnit::SlowUpdate()

@@ -12,6 +12,7 @@
 #include "Game/KT1/Core/Abilities/TeleportLanding.h"
 #include "Game/KT1/Core/Builders/AssistFocus.h"
 #include "Game/KT1/Core/HudBuild/Menu.h"
+#include "Game/KT1/Core/Lifecycle/Regen.h"
 #include "Game/KT1/Rules/Common/DefParams.h"
 #include "Game/KT1/Rules/TimedRules/TimedRulesApi.h"
 #include "Game/KT1/Rules/Veterancy/VetApi.h"
@@ -206,6 +207,7 @@ void Abilities::Effects(int32_t id, Upgraded& s) {
 	if (const auto own = u->unitDef->customParams.find("cmd_regen"); !s.other && own != u->unitDef->customParams.end() && !own->second.empty())
 		regen += std::strtof(own->second.c_str(), nullptr) - state.values.regen;
 	Doors::Param(*u, "cmd_regen", regen);
+	if (s.other) Doors::Param(*u, Core::Lifecycle::UPGRADE_REGEN_KEY, regen);   // DS-000266: a deputy heals in the unit's own update
 	{   // 13-008: vision, radar, omni, splash and rate of fire from the installed upgrades' buffs
 		std::vector<Core::Buffs::Buff> on;
 		if (s.set >= 0 && static_cast<size_t>(s.set) < buffs.size()) {

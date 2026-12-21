@@ -176,23 +176,38 @@ Effects EffectsOf(const State& s, const Upgraded& u) {
 		const int32_t name = s.extraRoles[static_cast<size_t>(r)];
 		return name != 0 && u.installed.count(name) > 0 ? s.Find(u, name) : nullptr;
 	};
-	// PARITY: DS-000136: a regen aura also gives its own unit health and regeneration; the advanced one replaces the first
-	const Upgrade* aura = HasExtra(AURA_ADV) != nullptr ? HasExtra(AURA_ADV) : HasExtra(AURA);
-	const Upgrade* suite = Has(ENG3) != nullptr ? Has(ENG3) : Has(ENG2);   // R1: an extending suite replaces
-	const Upgrade* repair = Has(REPAIR);
 	const Upgrade* gun = Has(GUN);
-	const Upgrade* res = Has(RES);
+	// PARITY: DS-000266: every installed upgrade counts by its own row, not only the ones with a fixed role. Health and
+	// regeneration buffs add up along a chain (the original's ALWAYS stacking: both stages of the damage stabilization);
+	// only the engineering suites (R1) and the self part of the regen auras (DS-000136) replace their first stage. Build
+	// rate, gun range and production are absolute values in the original, so the later stage of a chain replaces them.
+	const Upgrade* replaced[] = {Has(ENG3) != nullptr ? Has(ENG2) : nullptr, HasExtra(AURA_ADV) != nullptr ? HasExtra(AURA) : nullptr};
+	const auto Later = [&](int32_t name, auto gives) {
+		return std::any_of(u.installed.begin(), u.installed.end(), [&](int32_t n) {
+			const Upgrade* up = s.Find(u, n);
+			return up != nullptr && up->requires_ == name && gives(*up);
+		});
+	};
 	Effects e;
-	e.healthAdd = (suite != nullptr ? suite->healthAdd : 0.0f) + (repair != nullptr ? repair->healthAdd : 0.0f)
-		+ (aura != nullptr ? aura->healthAdd : 0.0f);
-	e.regen = v.regen + (suite != nullptr ? suite->regenAdd : 0.0f) + (repair != nullptr ? repair->regenAdd : 0.0f)
-		+ (aura != nullptr ? aura->regenAdd : 0.0f);
-	e.rate = suite != nullptr && suite->rate ? *suite->rate : u.baseRate;
+	e.regen = v.regen;
+	e.rate = u.baseRate;
 	e.gunDamage = v.gunDamage + (gun != nullptr ? gun->damageAdd : 0.0f);
-	e.gunRange = gun != nullptr && gun->rangeUp ? *gun->rangeUp : v.gunRange;
-	e.shotRange = gun != nullptr && gun->rangeUp ? *gun->rangeUp : v.shotRange;
-	e.mass = res != nullptr ? res->massAdd : 0.0f;
-	e.energy = res != nullptr ? res->energyAdd : 0.0f;
+	e.gunRange = v.gunRange;
+	e.shotRange = v.shotRange;
+	for (const int32_t name : u.installed) {
+		const Upgrade* up = s.Find(u, name);
+		if (up == nullptr) continue;
+		if (up != replaced[0] && up != replaced[1]) {
+			e.healthAdd += up->healthAdd;
+			e.regen += up->regenAdd;
+		}
+		if (up->rate && !Later(name, [](const Upgrade& n) { return n.rate.has_value(); })) e.rate = *up->rate;
+		if (up->rangeUp && !Later(name, [](const Upgrade& n) { return n.rangeUp.has_value(); })) e.gunRange = e.shotRange = *up->rangeUp;
+		if (!Later(name, [](const Upgrade& n) { return n.massAdd != 0 || n.energyAdd != 0; })) {
+			e.mass += up->massAdd;
+			e.energy += up->energyAdd;
+		}
+	}
 	e.teleport = Has(TELE) != nullptr;
 	e.torpedo = Has(TORP) != nullptr;   // 11-130: the torpedo tube, fitted
 	e.torpedoRange = e.torpedo ? v.torpedoRange : 0.0f;

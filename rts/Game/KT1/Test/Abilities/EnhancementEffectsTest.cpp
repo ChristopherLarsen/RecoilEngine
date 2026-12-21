@@ -127,6 +127,64 @@ KT1_CASE("ABILITIES-EFFECT-VALUES", "the audited near values: health, regen, rat
 	KT1_CHECK_EQ(EffectsOf(s, u).mass, 14.7f);
 }
 
+KT1_CASE("ABILITIES-EFFECT-CHAINS", "DS-000266: the later stage of a paid chain takes effect, health and regeneration add to the first stage, the rest replaces it; removal undoes both") {
+	State s = Set();
+	s.names = {"T2", "T3", "NANO", "GUN", "RAS", "POD", "NANO_ADV", "GUN_ADV", "RAS_ADV"};
+	Upgrade nano, gun, ras;
+	nano.name = 7; nano.slot = 0; nano.healthAdd = 20000; nano.regenAdd = 150; nano.requires_ = 3; nano.removes = {3, 7};
+	gun.name = 8; gun.slot = 1; gun.rangeUp = 35.0f * 8.0f; gun.requires_ = 4; gun.removes = {4, 8};
+	ras.name = 9; ras.slot = 1; ras.energyAdd = 4000; ras.massAdd = 32; ras.requires_ = 5; ras.removes = {5, 9};
+	s.sets[0][7] = nano;
+	s.sets[0][8] = gun;
+	s.sets[0][9] = ras;
+	Upgraded u;
+	u.baseRate = 10;
+	s.Install(u, *s.Find(u, 3));
+	s.Install(u, nano);
+	KT1_CHECK_EQ(EffectsOf(s, u).healthAdd, 21575.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).regen, 192.0f);
+	s.Empty(u, nano);
+	KT1_CHECK_EQ(EffectsOf(s, u).healthAdd, 0.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).regen, 0.0f);
+	s.Install(u, *s.Find(u, 4));
+	s.Install(u, gun);
+	KT1_CHECK_EQ(EffectsOf(s, u).gunRange, 280.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).shotRange, 280.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).gunDamage, 105.0f);   // the first stage's damage stays
+	s.Empty(u, gun);
+	KT1_CHECK_EQ(EffectsOf(s, u).gunRange, 180.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).gunDamage, 0.0f);
+	s.Install(u, *s.Find(u, 5));
+	s.Install(u, ras);
+	KT1_CHECK_EQ(EffectsOf(s, u).energy, 4000.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).mass, 32.0f);
+	s.Empty(u, ras);
+	KT1_CHECK_EQ(EffectsOf(s, u).energy, 0.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).mass, 0.0f);
+}
+
+KT1_CASE("ABILITIES-EFFECT-DEPUTY", "DS-000266: an upgrade without a fixed role gives its build rate and regeneration, and removal restores the unit's own") {
+	State s;
+	s.names = {"FOCUS", "INTEGRITY"};
+	s.sets.resize(1);
+	Upgrade focus, integrity;
+	focus.name = 1; focus.slot = 0; focus.rate = 98;
+	integrity.name = 2; integrity.slot = 0; integrity.regenAdd = 283;
+	s.sets[0] = {{1, focus}, {2, integrity}};
+	Upgraded u;
+	u.baseRate = 56;
+	KT1_CHECK_EQ(EffectsOf(s, u).rate, 56.0f);
+	s.Install(u, focus);
+	KT1_CHECK_EQ(EffectsOf(s, u).rate, 98.0f);
+	s.Empty(u, focus);
+	KT1_CHECK_EQ(EffectsOf(s, u).rate, 56.0f);
+	s.Install(u, integrity);
+	KT1_CHECK_EQ(EffectsOf(s, u).regen, 283.0f);
+	KT1_CHECK_EQ(EffectsOf(s, u).rate, 56.0f);
+	s.Empty(u, integrity);
+	KT1_CHECK_EQ(EffectsOf(s, u).regen, 0.0f);
+}
+
 KT1_CASE("ABILITIES-GATED-WEAPON", "a weapon gated by an upgrade is on only while that upgrade is installed; removal turns it off (port 06-075)") {
 	State s = Set();
 	Upgraded u;

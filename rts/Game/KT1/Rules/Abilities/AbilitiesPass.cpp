@@ -62,13 +62,13 @@ void Abilities::DoEffects(CUnit& u, const std::vector<float>& v) {   // rate, gu
 	enum { ID, RATE, DAMAGE, GUN, SHOT, MASS, ENERGY, TELE, APPROACH };
 	float rate = v[RATE], mass = v[MASS], energy = v[ENERGY];
 	if (!u.beingBuilt) AiApi::EnhancementRates(u.team, u.unitDef->id, rate, mass, energy);
-	// Deputies retain their own construction and combat stats.
+	BuildRate(u, rate);   // DS-000266: a deputy's too; without a rate upgrade it is the unit's own
+	// Deputies retain their own combat stats.
 	if (!DefParams::Is(*u.unitDef, "command_unit", "1")) {
 		Economy::SetExtra(Doors::Now(), u.id, {mass, energy});
 		Doors::EditDescDisabled(u, TELEPORT, v[TELE] == 0.0f);
 		return;
 	}
-	BuildRate(u, rate);
 	Strength(u, 0, v[DAMAGE], v[GUN]);
 	Strength(u, 1, -1.0f, v[SHOT]);        // DESIGN: the damage stays
 	const float guns = std::max(v[GUN], v[SHOT]);

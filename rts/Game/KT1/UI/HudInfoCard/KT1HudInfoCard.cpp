@@ -194,7 +194,8 @@ private:
 			const float part = hp / most;
 			out += Fmt("<div class=\"ic-bar\"><div class=\"ic-bar-fill %s\" style=\"width: %d%%;\"></div></div>",
 				part > HEALTHY ? "healthy" : part > CRITICAL ? "damaged" : "critical", PercentDown(part));
-			out += "<div class=\"ic-hp\">" + K::HealthLine(hp, most, def.autoHeal + U::Rule(u, "vet_regen").value_or(0.0f)) + "</div>";
+			out += "<div class=\"ic-hp\">" + K::HealthLine(hp, most, def.autoHeal + U::Rule(u, "vet_regen").value_or(0.0f)
+				+ U::Rule(u, "kt1_upgrade_regen").value_or(0.0f)) + "</div>";
 		}
 		if (const auto fill = K::ShieldFill(U::Rule(u, "shield_health"), def.Number("shd_max_health").value_or(0.0f), U::Rule(u, "shield_up") == 1.0f))
 			out += K::Bar("ic-shield", *fill, SHIELD_COLOUR, 4) + Fmt("<div class=\"ic-hp\" id=\"ic-shield-n\">Shield %d%%</div>", K::Percent(*fill));   // DESIGN: the bar's dp
