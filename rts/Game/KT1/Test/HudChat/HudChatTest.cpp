@@ -206,6 +206,9 @@ KT1_CASE("HUD-CHAT-FEED", "keep developer output in scrollback and leave the HUD
 	KT1_CHECK(OwnArrival("Spectator Player One finished loading and is now ingame", "Player One"));
 	KT1_CHECK(!OwnArrival("Player Ann finished loading and is now ingame", "Owner"));
 	KT1_CHECK(!IsLog("<Ann> Scanning: west"));
+	// plan item 14: loopback teardown and setup echoes are diagnostics; other MCH lines stay
+	KT1_CHECK(IsLog("Kill: client disconnecting...") && IsLog("CloseConnection: client connection closed"));
+	KT1_CHECK(IsLog("[MCH] start layout (fixed): army 0 -> point 1") && IsLog("[MCH] disconnection delay 90 s: a silent player is dropped after 180 s"));
 	for (const auto* tag: {"Scanning: C:/games", "Set \"shadows\" config-parameter to 1", "[GiveUnits] spawned", "[UI139E] note", "[FXGUARD] limiting", "[START-COVER] off",
 	                        "Switching to ROAM Mesh Rendering", "[MCH] options (valid): all defaults", "[MCH] unit cap 2000 per army",
 	                        "GameID: 1234", " -> Version: test", " -> Connection established", "Connection attempt from Owner",

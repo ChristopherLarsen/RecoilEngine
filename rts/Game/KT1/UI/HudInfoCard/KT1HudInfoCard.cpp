@@ -7,6 +7,7 @@
 
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudOrders/Grid.h"
+#include "Game/KT1/Host/HudBuilderQueue.h"
 #include "Game/KT1/Host/HudData.h"
 #include "Game/KT1/Host/HudIcons.h"
 #include "Game/KT1/Host/HudMatchReads.h"
@@ -274,9 +275,14 @@ private:
 			const auto target = U::Seen(*building);
 			const auto job = Core::HudUnitPanel::TargetJob(target.build, target.health, target.maxHealth);
 			if (target.hasBuild) text = Fmt("%s %s  %d%%", job.repairing ? "Repairing" : "Building", name.empty() ? "?" : name.c_str(), PercentDown(job.part));
+			// first-minute 1: the job above counts once; the rest of the build queue waits behind it
+			if (const auto queue = HudBuilderQueue::Read(L, *id); !text.empty() && queue.waiting > 0) text += Fmt("  (%d waiting)", queue.waiting);
 		} else if (!def.factory && !ReadHudUpgrade(*id)) {
 			const auto orders = U::ShownOrders(L, *id, 1);
+			const auto queue = orders.empty() || orders.front().id >= 0 ? Core::HudBuild::BuilderQueue{} : HudBuilderQueue::Read(L, *id);
+			const auto* next = queue.Primary() == nullptr ? nullptr : U::Find(queue.Primary()->def);
 			if (orders.empty()) text = "Idle";
+			else if (next != nullptr) text = Fmt("Next: %s  (%d remaining)", next->title.c_str(), queue.Total());   // first-minute 1: not yet under construction
 			else {
 				const auto& o = orders.front();
 				const auto* target = o.id == U::CMD_GUARD_ID && !o.params.empty() ? U::Of(L, static_cast<int>(o.params.front())) : nullptr;

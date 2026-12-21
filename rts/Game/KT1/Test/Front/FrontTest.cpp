@@ -197,6 +197,11 @@ KT1_CASE("FRONT-CHECK", "why a match cannot start") {
 	KT1_CHECK(Check(s.cfg, c).key == "launch.need_teams");
 	s.cfg.slots[1].kind = "open";
 	KT1_CHECK(Check(s.cfg, c).key == "launch.need_opponent");
+	KT1_CHECK(Check(s.cfg, c, true).key == "launch.need_opponent");   // local, but not Sandbox
+	s.cfg.options["m1_victory"] = Value("sandbox");
+	KT1_CHECK(Check(s.cfg, c, true).ok && SoloSandbox(s.cfg, true));   // 15: local Sandbox alone
+	KT1_CHECK(Check(s.cfg, c).key == "launch.need_opponent" && !SoloSandbox(s.cfg, false));   // a room stays strict
+	s.cfg.options["m1_victory"] = Value("command");
 	s.cfg = s.Fresh("Flat 0.0.3");
 	for (auto& slot: s.cfg.slots) if (slot.kind == "open") slot.kind = "ai";
 	s.cfg.map = "Duel 1.2.3";

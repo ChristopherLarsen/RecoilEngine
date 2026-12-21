@@ -347,7 +347,8 @@ inline bool IsLog(std::string_view msg) {
 		"Scanning: ", "Set \"shadows\" config-parameter to ",
 		"GameID:", "Connection attempt from ", "-> Version:", "-> Connection established",
 		"[EOH::", "Path cache (", "InfoTexture:", "Loaded DecalsDrawer:", "Switching to ROAM Mesh Render",
-		"[MCH] options (", "[MCH] unit cap ",
+		"[MCH] options (", "[MCH] unit cap ", "[MCH] start layout ", "[MCH] disconnection delay ",
+		"Kill: client disconnecting", "CloseConnection: ",   // plan item 14: connection teardown of the local loopback
 		"Set UnitIcon", "Draw unit icons as UI:", "Hide unit icons with UI:",
 		"Reloaded cmdcolors from file:", "EndGame Graph ", "small digital clock is ",
 		"CTextureRenderAtlas::", "Warning: /ScreenShot: quality =",

@@ -206,6 +206,15 @@ public:
 		}
 		if (!visible || cmds.empty()) return false;
 		out = OG::REntry{};
+		// bug-queue-lines: on patrol a unit walks to the point at the queue's back, as the internal fight leading the queue
+		bool patrolNext = false;
+		for (const CommandView& c : cmds) {
+			if ((c.options & INTERNAL_ORDER) == 0) break;
+			if (c.id != CMD_FIGHT || c.nParams < 3) continue;
+			const CommandView& b = cmds.back();
+			patrolNext = b.id == CMD_PATROL && b.nParams >= 3 && b.params[0] == c.params[0] && b.params[2] == c.params[2];
+			break;
+		}
 		for (const CommandView& c : cmds) {
 			// UI-153 v10 R9 (L16437): the orders rule's waypoint step (OrderEvents.h ID_STEP) is the player's move in its rule form: it draws
 			// and is labelled as a move; every other internal step stays undrawn
@@ -240,6 +249,7 @@ public:
 		if (const size_t head = OG::FormationCentres::RouteHead(out.legs, CMD_MOVE); head > 0)
 			out.legs.erase(out.legs.begin(), out.legs.begin() + static_cast<std::ptrdiff_t>(head));
 		if (out.legs.empty()) return false;
+		if (patrolNext) OG::PatrolNext(out.legs);
 		OG::RLeg closing;
 		if (OG::PatrolClosing(out.legs, closing)) out.legs.push_back(closing);
 		UnitDefView d;
@@ -303,6 +313,7 @@ struct Ribbons::Impl {
 	GLuint vao = 0, quad = 0, inst = 0;
 	int lastStep = -1;
 	uint32_t lastProbeDraw = 0;
+	uint32_t lastShotDraw = 0;   // bug-queue-lines: the capture draw last sampled
 	uint32_t lastSel = 0;
 	bool selSeen = false;
 	std::array<int, 4> logged{-1, -1, -1, -1};
@@ -620,6 +631,11 @@ int Ribbons::Draw(const DrawView& view, const FrameFacts& facts, const Inputs& i
 	}
 	const int drawn = any ? book.instances : 0;
 	const std::array<int, 4> counts{drawn, book.lines, any ? book.ferryCount : 0, any ? book.pathLegs : 0};
+	// bug-queue-lines: a proof sample at each capture shot (once per shot, whether or not the counts changed)
+	if (const uint32_t shot = Capture::DueDraw(); shot != 0 && shot == facts.Frame() && shot != m.lastShotDraw) {
+		m.lastShotDraw = shot;
+		LOG("[KT1ORD] shot frame %d ribbons %d lines %d groups %d", facts.Step(), drawn, any ? book.lines : 0, any ? book.groups : 0);
+	}
 	if (counts != m.logged) {   // proof subjects: report changes in drawn instances, lines, ferries or estimated legs
 		m.logged = counts;
 		LOG("[KT1ORD] ribbons %d lines %d ferries %d path legs %d", counts[0], counts[1], counts[2], counts[3]);

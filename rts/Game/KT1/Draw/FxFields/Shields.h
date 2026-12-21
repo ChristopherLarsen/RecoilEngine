@@ -49,7 +49,10 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 	int sectors = 32;            // DESIGN
 	float assemble_s = 0.9f;     // DESIGN
 	float ripple_life_s = 0.6f;  // DESIGN: the combat values' look.shield_impact_life wins (ANM-004 v2 R5)
-	float idle_opacity = 0.1f;   // DESIGN: ANM-004 v2 SF-ANM-4
+	float idle_opacity = 0.1f;   // DESIGN: owner 2026-12-18, faint dome at rest (ANM-004 allows <= 0.1)
+	float shown_full_s = 2.0f;   // PARITY:SHIELD-VFX-GAP R2: after coming up the dome shows fully this long
+	float shown_fade_s = 5.0f;   // PARITY:SHIELD-VFX-GAP R2: then fades to its resting opacity over this long
+	float hit_patch = 0.9f;      // PLACEHOLDER (SHIELD-VFX-GAP R3, pending capture): the hit patch radius, as a chord of the unit sphere
 	float collapse_life_s = 0.7f;      // DESIGN
 	float power_down_life_s = 0.45f;   // DESIGN
 	float flicker_from = 0.5f;   // DESIGN
@@ -75,6 +78,9 @@ struct ShieldConfig {            // game/data/kt1/fxfields.json "shields"
 		s.Field("assemble_s", assemble_s);
 		s.Field("ripple_life_s", ripple_life_s);
 		s.Field("idle_opacity", idle_opacity);
+		s.Field("shown_full_s", shown_full_s);
+		s.Field("shown_fade_s", shown_fade_s);
+		s.Field("hit_patch", hit_patch);
 		s.Field("collapse_life_s", collapse_life_s);
 		s.Field("power_down_life_s", power_down_life_s);
 		s.Field("flicker_from", flicker_from);
@@ -141,6 +147,7 @@ ShieldChange OnShieldState(ShieldState& s, const ShieldConfig& c, const Core::Fx
 int32_t OnShieldHit(ShieldState& s, const ShieldConfig& c, int32_t unit, const Vec3& point, const Vec3& centre, float now);
 const ShieldStyle& StyleOf(const ShieldConfig& c, Core::Fx::Faction faction);
 float ShieldOpacity(const ShieldConfig& c, float fraction);
+float ShownGlow(const ShieldConfig& c, const Shield& shield, float now);   // 1 just after coming up, 0 once rested
 float ShieldFlicker(const ShieldConfig& c, float fraction);
 Rgb ShieldTint(const ShieldConfig& c, Core::Fx::Faction faction, float fraction);
 Rgb ShieldRim(const ShieldConfig& c, const Rgb& fill, const Rgb& team);

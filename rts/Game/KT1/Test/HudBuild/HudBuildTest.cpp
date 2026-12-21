@@ -281,6 +281,21 @@ KT1_CASE("HUD-BUILD-CHAINS", "17-017 and 17-227 a later target is reachable only
 	sensor.params["eco_upgrade_to"] = "missing";
 	KT1_CHECK(UpgradeChain(sensor, named).empty());
 }
+KT1_CASE("HUD-BUILD-ORDER", "CM-05, CM-06 structures group by role, strategic before intel, then ascending sort priority") {
+	HK::Def mex, pgen, arty, radar, plain;
+	for (auto* d: {&mex, &pgen, &arty, &radar, &plain}) d->immobile = true;
+	mex.id = 2; mex.params["ui_role"] = "economy"; mex.params["sort_priority"] = "60";
+	pgen.id = 1; pgen.params["ui_role"] = "economy"; pgen.params["sort_priority"] = "70";
+	arty.id = 3; arty.params["ui_role"] = "strategic";
+	radar.id = 4; radar.params["ui_role"] = "intel";
+	plain.id = 0; plain.params["ui_role"] = "economy";
+	KT1_CHECK(Before(mex, pgen, false));
+	KT1_CHECK(!Before(pgen, mex, false));
+	KT1_CHECK(Before(pgen, plain, false));
+	KT1_CHECK(Before(plain, arty, false));
+	KT1_CHECK(Before(arty, radar, false));
+}
+
 KT1_CASE("HUD-BUILD-SPLIT", "17-221 only factory selections shift builder and factory tabs, with no underflow") {
 	HK::Def d;
 	d.params["tier"] = "3";
@@ -362,6 +377,27 @@ KT1_CASE("HUD-BUILD-CARD-DETAIL", "18-144: authored text and builder-only values
 	c.mode = "limited";
 	KT1_CHECK(Card(d, c).find("fallback") == std::string::npos && Card(d, c).find("Abilities") == std::string::npos);
 }
+KT1_CASE("HUD-BUILD-CARD-PRODUCTION", "first-minute 11: the card shows separate production, upkeep, adjacency and upgrade lines (Percent rounds half up)") {
+	KT1_CHECK(Percent(0.0625f) == "6.3%" && Percent(0.5f) == "50%" && Percent(0.0125f) == "1.3%");
+	HK::Def d;
+	d.title = "Generator";
+	d.buildTime = 125;
+	d.metalCost = 75;
+	d.energyCost = 750;
+	d.params["eco_production_energy"] = "20";
+	d.params["adj_upkeep_energy"] = "0.0625,0.03125,0.0208,0.01563,0.0125";
+	d.params["eco_upgrade_to"] = "t2";
+	CardContext c;
+	c.builder = true;
+	c.buildSpeed = 10;
+	c.upgradeTitle = "Big Generator";
+	const auto rml = Card(d, c);
+	KT1_CHECK(rml.find("Build time 00:12") != std::string::npos);   // audit-unit-rollover: whole seconds, rounded down
+	KT1_CHECK(rml.find("Produces Power +20.0/s") != std::string::npos);
+	KT1_CHECK(rml.find("Neighbours: power upkeep -6.3% - 1.3%") != std::string::npos);
+	KT1_CHECK(rml.find("Upgrades to Big Generator") != std::string::npos);
+	KT1_CHECK(rml.find("Hazard") == std::string::npos && rml.find("Upkeep") == std::string::npos);
+}
 KT1_CASE("HUD-BUILD-UPGRADE-CARD", "18-145: absolute range and build rate, added damage, reload multiplier and removal mode") {
 	UpgradeEffects effects;
 	effects.Change("gun damage", 125);
@@ -402,4 +438,32 @@ KT1_CASE("HUD-ROLLOVER-TIME", "audit-unit-rollover: build time rounds down to wh
 	c.buildSpeed = 20;
 	const auto rml = Card(d, c);
 	KT1_CHECK(rml.find("Material 50.0 (50.0/s) \xC2\xB7 Power 80.0 (80.0/s)") != std::string::npos && rml.find("Build time 00:01") != std::string::npos);
+}
+
+#include "Game/KT1/Core/HudBuild/BuilderQueue.h"
+
+KT1_CASE("HUD-BUILDER-QUEUE", "first-minute 1/2: the job under construction counts once; next before construction, current during it") {
+	const std::vector<QueuedBuild> four{{5, 100, 100}, {5, 200, 100}, {5, 300, 100}, {7, 400, 100}};
+	auto q = OrderBuilds(four, std::nullopt);
+	KT1_CHECK(q.building == 0 && q.waiting == 4 && q.Total() == 4);
+	KT1_CHECK(q.Primary() != nullptr && q.Primary()->state == TargetState::Next && q.Primary()->x == 100);
+	q = OrderBuilds(four, Construction{5, 104, 96});
+	KT1_CHECK(q.building == 1 && q.waiting == 3 && q.Total() == 4);
+	KT1_CHECK(q.Primary()->state == TargetState::Current && q.targets[1].x == 200 && q.targets[1].state == TargetState::Waiting);
+	const std::vector<QueuedBuild> three(four.begin() + 1, four.end());
+	q = OrderBuilds(three, Construction{5, 200, 100});
+	KT1_CHECK(q.building == 1 && q.waiting == 2 && q.Total() == 3);
+	q = OrderBuilds({}, Construction{9, 0, 0});   // repair or assist: no order behind it
+	KT1_CHECK(q.building == 1 && q.waiting == 0);
+	q = OrderBuilds(three, Construction{9, 50, 50});   // assisting elsewhere: the queue still waits
+	KT1_CHECK(q.building == 1 && q.waiting == 3);
+	KT1_CHECK(OrderBuilds({}, std::nullopt).Primary() == nullptr);
+}
+
+KT1_CASE("HUD-MENU-LAND-FIRST", "first-minute 7: the land factory leads the construction structures; the rest keep their order") {
+	auto make = [](int id, const char* code) { HK::Def d; d.id = id; d.params["eco_code"] = code; d.params["ui_role"] = "construction"; return d; };
+	const auto air = make(1, "T1-FAC-AIR-A"), land = make(9, "T1-FAC-LAND-A"), naval = make(5, "T1-FAC-NAV-A"), other = make(2, "T1-ENG-STRUCT-A");
+	KT1_CHECK(Before(land, air, false) && Before(land, naval, false) && Before(land, other, false));
+	KT1_CHECK(Before(air, naval, false) && Before(naval, other, false));
+	KT1_CHECK(!Before(air, land, false));
 }

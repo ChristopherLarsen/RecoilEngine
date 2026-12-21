@@ -3,6 +3,7 @@
 // argument: the bands' segments. The widget answers "key" (an
 // action's first key).
 
+#include <cstdio>
 #include "Game/KT1/Core/HudKit/UnitInfo.h"
 #include "Game/KT1/Core/HudTooltips/Place.h"
 #include "Game/KT1/Host/HudData.h"
@@ -227,8 +228,13 @@ private:
 		std::string numbers = std::string(DOT) + "HP " + Short(facts->selection.hp) + "/" + Short(facts->selection.maxHp);
 		if (c.lit[1] >= 0) numbers += std::string(DOT) + "SH " + Short(facts->selection.shield);
 		if (const auto* d = U::Of(L, *lead); d != nullptr && selection.size() == 1) {   // leaf 18-158: the tank
-			if (const float tank = d->Number("spc_fuel_capacity").value_or(0.0f); tank > 0.0f)
-				numbers += std::string(DOT) + "FUEL " + std::to_string(static_cast<int>(100.0f * std::clamp(U::Rule(*lead, "spc_fuel").value_or(tank) / tank, 0.0f, 1.0f))) + "%";
+			if (const float tank = d->Number("spc_fuel_capacity").value_or(0.0f); tank > 0.0f) {   // seconds (SPC-012)
+				// the original's unitview: FuelUseTime x fuel ratio as mm:ss, floored (FormatTime)
+				const int left = static_cast<int>(std::clamp(U::Rule(*lead, "spc_fuel").value_or(tank), 0.0f, tank));
+				char clock[16];
+				std::snprintf(clock, sizeof(clock), "%02d:%02d", left / 60, left % 60);
+				numbers += std::string(DOT) + "FUEL " + clock;
+			}
 		}
 		if (c.jobPercent) numbers += std::string(DOT) + "JOB " + std::to_string(*c.jobPercent) + "%";
 		Text("uc-nums", numbers);

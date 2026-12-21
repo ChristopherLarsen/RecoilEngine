@@ -103,9 +103,11 @@ void Commander::Save(Core::Registry::Writer& w) const {
 	CO::State copy = state;
 	Core::Registry::WalkOut a(w);
 	a(copy);
+	int32_t control = controlFrame;
+	a(control);
 }
 bool Commander::Load(Core::Registry::Reader& r, uint32_t version) {
-	if (version != CO::SAVE_VERSION) return false;
+	if (version != CO::SAVE_VERSION && version != CO::SAVE_VERSION + 1) return false;
 	Core::Registry::WalkIn a(r);
 	a(state);
 	if (!a.Ok()) return false;
@@ -124,7 +126,39 @@ bool Commander::Load(Core::Registry::Reader& r, uint32_t version) {
 		CUnit* u = Doors::Unit(id);
 		if (u != nullptr) u->noSelect = true;
 	}
+	if (version == CO::SAVE_VERSION + 1) {
+		a(controlFrame);
+	} else {                           // a version 1 save: derive the epoch from the arrival timing
+		controlFrame = CO::NONE;
+		bool any = false, arriving = false;
+		for (const auto& [id, c] : state.units) {
+			if (!c.atStart) continue;
+			any = true;
+			arriving = arriving || c.arriving;
+		}
+		const CO::Arrival& v = state.values.arrival;
+		if (any && !arriving) controlFrame = MatchStartApi::PrebuiltBase() ? 0 : static_cast<int32_t>(std::ceil(v.hidden + v.arrival));
+	}
+	PublishControl();
 	return true;
+}
+
+// Match clock epoch (plan item 5). Synced: the same frame on every client, from the same arrival events.
+void Commander::PublishControl() const {
+	Doors::GameParam("mch_control_frame", controlFrame == CO::NONE ? -1.0f : static_cast<float>(controlFrame), Doors::PUBLIC);
+}
+void Commander::UpdateControl(int32_t f) {
+	if (controlFrame != CO::NONE) return;
+	bool any = false;
+	for (const auto& [id, c] : state.units) {
+		if (!c.atStart || c.dead) continue;
+		if (c.arriving) return;
+		any = true;
+	}
+	if (!any) return;
+	controlFrame = MatchStartApi::PrebuiltBase() ? 0 : f;
+	PublishControl();
+	Log("[M1] match clock starts frame %d", controlFrame);
 }
 
 void Commander::Log(const char* format, ...) {
@@ -151,6 +185,7 @@ void Commander::Created(int32_t id) {
 		Hide(*u, true);
 		u->EnableScriptMoveType();
 	}
+	if (c.atStart && controlFrame == CO::NONE) PublishControl();   // the clock holds 0:00 until the arrival ends
 	Doors::Param(*u, "cmd_arriving", c.arriving ? 1.0f : 0.0f);
 	Doors::Param(*u, "cmd_regen", c.regen);
 	Log("[M1] command unit %d created frame %d team %d", id, f, u->team);
@@ -189,7 +224,10 @@ void Commander::StartPod(int32_t id, CO::Unit& c) {
 	CUnit* pod = Doors::Create(def, at.x, at.y, at.z, 0, c.team);
 	if (pod == nullptr) return;
 	pod->SetNeutral(true);
-	pod->noSelect = true;
+	// Plan item 10: the pod's model m1_droppod.s3o is a placeholder box (m1_boxes texture, 26 tall, radius 15.6). Drawn,
+	// it is the dark rectangle over the commander's spot from the drop until the arrival ends. Keep it in the sim (the
+	// arrival timing reads it) but never draw it, its shadow or its minimap mark, until real arrival art exists.
+	Hide(*pod, true);
 	pod->ClearCollidableStateBit(CSolidObject::CSTATE_BIT_SOLIDOBJECTS);
 	pod->UnBlock();
 	pod->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, false);
@@ -403,6 +441,7 @@ void Commander::Frame(int32_t f, float incomeTick, float extraMass, float extraE
 		if (!c.dead) Step(id, c, f, incomeTick, extraMass, extraEnergy);
 		else if (Doors::Unit(id) == nullptr) state.units.erase(id);
 	}
+	UpdateControl(f);
 }
 
 // ------------------------------------------------------------------ short moves (T51, MOV-019)

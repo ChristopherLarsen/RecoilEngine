@@ -41,6 +41,7 @@ flat in vec4 vFill, vRim, vState, vState2, vHit0, vHit1, vHit2, vHit3;
 flat in float vR;
 uniform float now;
 uniform vec3 camPos;
+uniform float hitPatch;      // the hit patch radius, as a chord of the unit sphere
 out vec4 frag;
 
 float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }   // no sin
@@ -70,6 +71,14 @@ vec2 ripple(vec4 h, vec3 n) {
 	float ds = ang * 2.63;
 	float spot = exp(-ds * ds) * fade * fade;
 	return vec2(ring, spot);
+}
+
+// the broad lit patch facing a hit: flat inside hitPatch, soft edge, full for the first half of its life then fading
+float patchLight(vec4 h, vec3 n) {
+	if (h.w < 0.0) return 0.0;
+	float ang = sqrt(max(2.0 - 2.0 * dot(n, h.xyz), 0.0));
+	float f = 1.0 - smoothstep(0.5, 1.0, h.w);
+	return (1.0 - smoothstep(hitPatch * 0.6, hitPatch, ang)) * f;
 }
 
 void main() {
@@ -184,6 +193,7 @@ void main() {
 		}
 		hitLight = rr * 0.9 + rp.y * 0.8;
 	} else hitLight = rp.y * 1.8 + rp.x * 0.3;                                          // hot air glows brighter
+	if (anyHit) hitLight += 0.45 * (patchLight(vHit0, n) + patchLight(vHit1, n) + patchLight(vHit2, n) + patchLight(vHit3, n));
 
 	vec3 base = mix(vFill.rgb, vRim.rgb, clamp(fres * 1.4, 0.0, 1.0));
 	float a = vFill.a * (body + line) * k + front * 0.8 + hitLight * max(k, 0.3) + flash;

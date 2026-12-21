@@ -36,6 +36,8 @@ KT1_CASE("FXF-SHIELD", "up assembles, a drained shield collapses, a switched off
 	KT1_CHECK(OnShieldState(s, c, State(0, 0.02f), 25.0f) == ShieldChange::Collapse);
 	KT1_CHECK(Near(ShieldOpacity(c, 1.0f), 0.1f) && Near(ShieldOpacity(c, 0.0f), 1.0f) && Near(ShieldFlicker(c, 0.0f), 0.85f)
 		&& ShieldFlicker(c, 0.5f) == 0.0f);
+	OnShieldState(s, c, State(1, 1.0f), 30.0f);
+	KT1_CHECK(Near(ShownGlow(c, sh, 31.0f), 1.0f) && Near(ShownGlow(c, sh, 34.5f), 0.5f) && ShownGlow(c, sh, 37.5f) == 0.0f);
 	OnShieldState(s, c, State(-1, 0.0f), 26.0f);
 	KT1_CHECK_EQ(s.units.Size(), 0);
 }
