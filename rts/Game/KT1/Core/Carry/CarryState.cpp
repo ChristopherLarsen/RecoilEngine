@@ -163,6 +163,13 @@ void State::LeaveQueue(int32_t pad, int32_t unit) {
 	if (it != waiting.end()) std::erase(it->second, unit);
 }
 
+void State::BeginLanding(int32_t pad, int32_t aircraft) {
+	CancelArrival(aircraft);
+	occupants[pad].push_back(aircraft);
+	slotOf[aircraft] = FreeSlot(pad, aircraft);
+	landing[aircraft] = pad;
+}
+
 int32_t State::FreeSlot(int32_t pad, int32_t aircraft) const {
 	std::set<int32_t> taken;
 	const auto it = occupants.find(pad);

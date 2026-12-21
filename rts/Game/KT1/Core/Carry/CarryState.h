@@ -140,6 +140,7 @@ struct State {
 	std::vector<int32_t> Aboard(int32_t transport) const;   // the size classes aboard, in loading order
 	bool WaitsAt(int32_t pad, int32_t unit) const;
 	void LeaveQueue(int32_t pad, int32_t unit);
+	void BeginLanding(int32_t pad, int32_t aircraft);       // out of every queue, its slot reserved, flying down: not docked yet
 	int32_t FreeSlot(int32_t pad, int32_t aircraft) const;  // the lowest slot no other occupant has
 	void DropStored(int32_t carrier, int32_t aircraft);
 	void DropPending(int32_t carrier);                       // 11-046: an inbound list ends without a store; its Dock markers go too

@@ -272,6 +272,19 @@ KT1_CASE("CARRY-PAD-GLIDE", "airpad: level flight while the pad is far, then a g
 	KT1_CHECK(end.there && end.y == 36 && end.z == 100);
 }
 
+KT1_CASE("CARRY-PAD-QUEUE-LANDS", "DS-000090: a waiting aircraft called to a free slot reserves it and flies down; it is not docked yet") {
+	State s;
+	s.occupants[1] = {7};
+	s.slotOf[7] = 1;
+	s.padOf[7] = 1;
+	s.waiting[1] = {8, 9};
+	s.BeginLanding(1, 8);
+	KT1_CHECK(!s.WaitsAt(1, 8) && s.WaitsAt(1, 9));       // the queue moves up
+	KT1_CHECK(s.landing.at(8) == 1 && s.slotOf.at(8) == 2);
+	KT1_CHECK_EQ(s.occupants.at(1).size(), 2u);           // the slot is taken while it flies down
+	KT1_CHECK(s.padOf.count(8) == 0 && s.repairDue.count(8) == 0);
+}
+
 KT1_CASE("CARRY-LOAD-STOPS-BUILD", "owner 2026-12-19: a builder picked up by a transport stops building and keeps no queued work") {
 	KT1_CHECK(StopsWorkOnLoad(true, true, false));    // building now
 	KT1_CHECK(StopsWorkOnLoad(true, false, true));    // a queued build would start from the air

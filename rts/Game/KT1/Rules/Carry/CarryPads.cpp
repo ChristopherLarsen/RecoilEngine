@@ -213,10 +213,7 @@ float3 Carry::SlotPos(const CUnit& p, int32_t k) const {
 void Carry::Land(int32_t pad, int32_t a) {
 	CUnit* u = Unit(a);
 	if (u == nullptr || state.landing.count(a) || state.padOf.count(a) || !Fits(pad, a)) return;
-	state.CancelArrival(a);
-	state.occupants[pad].push_back(a);
-	state.slotOf[a] = state.FreeSlot(pad, a);
-	state.landing[a] = pad;
+	state.BeginLanding(pad, a);
 	u->EnableScriptMoveType();
 }
 
