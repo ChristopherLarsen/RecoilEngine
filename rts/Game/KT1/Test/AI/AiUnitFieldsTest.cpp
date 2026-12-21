@@ -24,3 +24,9 @@ KT1_CASE("AI-FIELD-UNIT", "14-001: defaults change nothing; surfacing and the at
 	f.attackAngle = -30; KT1_CHECK_EQ(ApproachAngle(f), 30);
 	f.attackAngle = 120; KT1_CHECK_EQ(ApproachAngle(f), 90);
 }
+
+KT1_CASE("AI-FIELD-FLEET-DIVE", "MOV-011 v5: submersibles go down with their group, but not the Aeon experimental battleship") {
+	KT1_CHECK(DivesInFleet("T1-NAV-SUB-X", true) && DivesInFleet("T2-NAV-DEST-Z", true) && DivesInFleet("T4-NAV-MEGA-Y", true));
+	KT1_CHECK(!DivesInFleet("T4-NAV-MEGA-A", true));
+	KT1_CHECK(!DivesInFleet("T2-NAV-DEST-X", false));
+}

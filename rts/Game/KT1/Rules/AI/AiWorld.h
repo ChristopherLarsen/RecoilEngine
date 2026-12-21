@@ -24,6 +24,7 @@ public:
 	bool BeingBuilt(int unit) override;
 	float HealthShare(int unit) override;
 	float BuildProgress(int unit) override;
+	bool Submerged(int unit) override;
 	std::vector<int> TeamUnits(int team) override;
 	std::vector<int> AllUnits() override;
 	std::vector<int> UnitsIn(float x, float z, float radius, int team) override;

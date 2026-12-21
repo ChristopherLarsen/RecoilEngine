@@ -260,6 +260,7 @@ void Brain::JoinFleet(Team& t) {
 			f.z = w.r->pts.back().z;
 		}
 	}
+	DiveFleet(fleet);
 	for (const int v : fleet) Fight(v, f.x, 0, f.z);
 	t.fleetOut = true;
 	t.navPool.clear();
@@ -513,6 +514,13 @@ void Brain::PruneFleet(Team& t) {
 	});
 }
 
+// MOV-011 v5: a group sets out with its submersibles down; the order acts at once and leaves the unit's queue alone
+void Brain::DiveFleet(const std::vector<int>& ships) {
+	for (const int v : ships)
+		if (Valid(v) && DefOf(v).fields.divesInFleet && !world.Submerged(v))
+			world.Give(v, Orders::CUSTOM_DIVE, {1.0f}, 0);   // DESIGN: ORD-008's parameter, 1 is down
+}
+
 void Brain::NavalGroup(Team& t) {
 	PruneFleet(t);
 	if (t.navPool.empty() || static_cast<float>(t.navPool.size()) < A.naval_wave) return;
@@ -529,6 +537,7 @@ void Brain::NavalGroup(Team& t) {
 		}
 	}
 	const std::vector<int> ships = t.navPool;
+	DiveFleet(ships);
 	for (const int v : ships)
 		if (Valid(v)) Fight(v, to.x, 0, to.z);
 	t.fleetOut = true;

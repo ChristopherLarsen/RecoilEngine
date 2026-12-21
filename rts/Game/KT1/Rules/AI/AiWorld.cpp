@@ -33,6 +33,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/MoveMath/MoveMath.h"
+#include "Sim/MoveTypes/SupComGroundMoveType.h"
 #include "Sim/Path/IPathManager.h"
 #include "Sim/Units/BuildInfo.h"
 #include "Sim/Units/CommandAI/Command.h"
@@ -107,6 +108,12 @@ float EngineWorld::HealthShare(int unit) {
 float EngineWorld::BuildProgress(int unit) {
 	const CUnit* u = Find(unit);
 	return u != nullptr ? u->buildProgress : 0.0f;
+}
+
+bool EngineWorld::Submerged(int unit) {
+	const CUnit* u = Find(unit);
+	const auto* mt = u != nullptr ? dynamic_cast<const CSupComGroundMoveType*>(u->moveType) : nullptr;
+	return mt != nullptr && mt->IsSubmergedOrdered();
 }
 
 std::vector<int> EngineWorld::TeamUnits(int team) { return Ids(unitHandler.GetUnitsByTeam(team)); }

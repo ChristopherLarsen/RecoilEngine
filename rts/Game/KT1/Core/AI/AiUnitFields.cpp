@@ -18,6 +18,8 @@ Fields Read(std::string_view mode, std::string_view surface, float angle, bool s
 	return f;
 }
 
+bool DivesInFleet(std::string_view code, bool submarine) { return submarine && code != "T4-NAV-MEGA-A"; }
+
 float ApproachAngle(const Fields& f)
 {
 	const float a = f.attackAngle < 0 ? -f.attackAngle : f.attackAngle;

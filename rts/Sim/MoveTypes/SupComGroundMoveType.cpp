@@ -598,9 +598,8 @@ CSupComGroundMoveType::CSupComGroundMoveType(CUnit* owner): CGroundMoveType(owne
 	diveFrames = std::max(1.0f, CustomParam(ud, "supcom_dive_time", 0.0f) * GAME_SPEED);
 	// 03-121: the submerged top-speed fraction (1 for every unit without the key); never zero or negative
 	subSpeedMult = std::max(0.01f, CustomParam(ud, "supcom_sub_speed_mult", 1.0f));
-	subOrdered = submarine && KT1::Core::SubDive::StartSubmerged(
-		CustomParam(ud, "supcom_start_submerged", 0.0f) != 0.0f, owner->beingBuilt,
-		CustomParam(ud, "supcom_dive_on_completion", 0.0f) != 0.0f);
+	// MOV-011 v5: built or spawned, the definition alone sets the start layer; no dive runs, so the depth is full at once
+	subOrdered = submarine && CustomParam(ud, "supcom_start_submerged", 0.0f) != 0.0f;
 	depthFrom = depthTo = (subOrdered? diveDepth: 0.0f);
 	depthStartFrame = gs->frameNum;
 
@@ -3363,9 +3362,7 @@ float CSupComGroundMoveType::CurrentDepth() const
 	if (!IsDiving())
 		return (liftDepth >= 0.0f)? std::min(liftDepth, depthTo): depthTo;
 
-	// PARITY (audit-dive-surface): the original's sine-speed profile over the same total time (8 elmos a map unit)
-	const float u = std::clamp((gs->frameNum - depthStartFrame) / depthFrames, 0.0f, 1.0f);
-	return (depthFrom + (depthTo - depthFrom) * KT1::Core::SubDive::SineFraction(u, std::fabs(depthTo - depthFrom) / 8.0f));
+	return KT1::Core::SubDive::DepthNow(depthFrom, depthTo, gs->frameNum - depthStartFrame, depthFrames);
 }
 
 bool CSupComGroundMoveType::IsDiving() const

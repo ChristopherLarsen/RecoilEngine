@@ -210,6 +210,7 @@ private:
 	void Strikes(Team& t);
 	void NavalGroup(Team& t);
 	void PruneFleet(Team& t);
+	void DiveFleet(const std::vector<int>& ships);
 	void PoolIdle(Team& t, int unit, Kind kind);
 	void ResumeUnit(Team& t, int unit, Kind kind);
 	void ScoutOut(Team& t, int unit);

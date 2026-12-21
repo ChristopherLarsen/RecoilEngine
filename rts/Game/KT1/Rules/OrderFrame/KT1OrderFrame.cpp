@@ -158,10 +158,11 @@ public:
 			CUnit* u = Doors::Unit(luaL_checkint(L, first));
 			const auto* mt = u ? dynamic_cast<const CSupComGroundMoveType*>(u->moveType) : nullptr;
 			if (mt == nullptr) return 0;
-			// 03-122: factory and engineer builds use the normal dive order, including its time and button.
-			if (mt->IsSubmarine() && KT1::Core::SubDive::DiveWhenBuilt(Custom(*u->unitDef, "supcom_dive_on_completion") == "1",
-					mt->IsSubmergedOrdered(), mt->DepthStartFrame(), gs->frameNum))
-				OI::SetDive(u->id, true);
+			// 03-122, MOV-011 v5: a built destroyer comes up and a built mobile sonar goes down, by the normal dive order
+			// (its time and its button).
+			if (mt->IsSubmarine() && KT1::Core::SubDive::TogglesWhenBuilt(Custom(*u->unitDef, "supcom_dive_on_completion") == "1",
+					mt->DepthStartFrame(), gs->frameNum))
+				OI::SetDive(u->id, !mt->IsSubmergedOrdered());
 			// 03-120: only human armies lock by default. Movement refuses the lock on land.
 			if (mt->StayInWaterCapable() && MatchEndApi::Human(u->team))
 				OI::SetStayInWater(u->id, true);
