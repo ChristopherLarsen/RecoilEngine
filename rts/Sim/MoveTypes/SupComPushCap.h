@@ -6,32 +6,12 @@
 #ifndef SUPCOM_PUSH_CAP_H
 #define SUPCOM_PUSH_CAP_H
 
+#include "Game/KT1/Core/Move/PushCap.h"
 #include "System/float3.h"
 
-#include <algorithm>
-#include <cmath>
-
 namespace SupComPushCap {
-	// PARITY: a pushed unit's own movement and the push together are at most twice its top speed (community patched original: 0.2 of
-	// the speed per second in a tick of 0.1 s)
-	constexpr float TOTAL_FRACTION = 2.0f;
-
-	// the limit itself, free of options: step plus push is cut to `limit` in length, its direction kept. A push that cancels the
-	// unit's own step makes the sum smaller, so it is never cut (cut, a mover at full speed crept through an idle or enemy unit:
-	// pin-next10 PTH-002-B/D/E, PTH-004-F, MOV-018-F). A step longer than the limit is the unit's own: only the push is refused.
-	inline void CapPush(float3& push, const float3& step, float limit)
-	{
-		if (push.x == 0.0f && push.z == 0.0f)
-			return;
-		const float stepLen = std::sqrt(step.x * step.x + step.z * step.z);
-		const float most = std::max(limit, stepLen);
-		const float x = step.x + push.x, z = step.z + push.z;
-		const float len = std::sqrt(x * x + z * z);
-		if (len <= most)
-			return;
-		push.x = x * (most / len) - step.x;
-		push.z = z * (most / len) - step.z;
-	}
+	using KT1::Core::Move::PushCap::CapPush;         // the limit itself, free of options
+	using KT1::Core::Move::PushCap::TOTAL_FRACTION;
 	// push: this frame collision push (applied after the step); step: this frame own step; maxSpeed: top speed, elmos per frame
 	void Clamp(float3& push, const float3& step, float maxSpeed);
 	// mod option supcompushcap (default 1): 0 leaves the push as the engine computes it
