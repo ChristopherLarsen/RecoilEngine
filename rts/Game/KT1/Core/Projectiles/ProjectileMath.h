@@ -105,8 +105,20 @@ NormalPair DrawNormals(const Trig& trig, Uniform&& uniform) {
 // shot's own frame: a steep shell's sideways error is an angle at the shell, not a turn of its compass heading. Speed kept
 V3 JitterLaunch(const Trig& trig, const V3& v, float pitch, float heading);
 
-// CMB-005 R4: turn unit vector v towards unit vector t by at most maxA radians
+// CMB-005 R4, PARITY:BAL-TRACK: turn unit vector v towards unit vector t by exactly maxA radians, or onto t when it is nearer
 V3 Rotate(const Trig& trig, const V3& v, const V3& t, float maxA);
+
+// PARITY:BAL-TRACK: the share of its speed a shot that speeds up keeps when a step turns it from a to b (unit vectors). The
+// original keeps only the part of a tick's old velocity along the new nose (the cosine of that tick's turn), so stepsPerTick
+// equal steps multiply to one of its ticks
+float TurnKeep(const Trig& trig, const V3& a, const V3& b, int32_t stepsPerTick);
+
+// PARITY:BAL-WATER, a guided shot kept under water, all unit vectors. LevelIfBehind: an aim direction u behind the nose loses its
+// vertical part, so the shot comes round level. FlattenUnderSurface: at height y (elmos, below 0), a nose that would reach the
+// surface within one map unit (mu elmos) has its rise cut by the share of that unit left
+constexpr float UNDER_HOLD_MU = 0.01f;   // PARITY:BAL-WATER: it is never closer to the surface than this
+V3 LevelIfBehind(const V3& dir, const V3& u);
+V3 FlattenUnderSurface(const V3& dir, float y, float mu);
 
 // CMB-022 v2 R8: a dropped torpedo's speed: the air speed falls to 0 over entryStopTicks, then the ramp
 // ([ticks, map units a second] points, interpolated; the last holds), capped at topSpeed (elmos a step)

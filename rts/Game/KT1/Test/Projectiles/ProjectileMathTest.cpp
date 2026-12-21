@@ -92,13 +92,43 @@ KT1_CASE("PRJ-LEAD-ARC", "CMB-021 v1: one step of lead by the flight time; a sti
 
 KT1_CASE("PRJ-STEER", "CMB-005 R2, R4, R3-ahead: turn rate cap, zigzag scale, terrain raised ahead") {
 	const V3 r = Rotate(T, V3{1, 0, 0}, V3{0, 0, 1}, 0.1f);
-	KT1_CHECK(std::acos(r.x) <= 0.1f && std::acos(r.x) > 0.05f && r.z > 0);   // the Lua interpolates, then normalises: under the cap
+	KT1_CHECK(Near(std::atan2(r.z, r.x), 0.1f, 1e-5f) && r.y == 0);
 	const V3 same = Rotate(T, V3{1, 0, 0}, V3{0.99f, 0, 0.141f}, 0.5f);
 	KT1_CHECK(same.x == 0.99f);
 	KT1_CHECK_EQ(ZigScale(20, 5), 0.25f);
 	KT1_CHECK_EQ(ZigScale(20, 50), 1.0f);
 	const V3 aim = ClearAhead(V3{0, 10, 0}, V3{480, 10, 0}, 480, [](float x, float) { return x > 200 && x < 300 ? 60.0f : 0.0f; });
 	KT1_CHECK(aim.y == 60 && aim.x > 200 && aim.x < 300);
+}
+
+KT1_CASE("PRJ-TURN-EXACT", "PARITY:BAL-TRACK: a guided shot turns by its whole turn rate whatever the angle left, even with its target straight behind") {
+	for (const float away : {0.5f, 1.5f, 2.5f, 3.1f}) {
+		const V3 r = Rotate(T, V3{1, 0, 0}, V3{std::cos(away), 0, std::sin(away)}, 0.3f);
+		KT1_CHECK(Near(std::atan2(r.z, r.x), 0.3f, 1e-4f));
+	}
+	const V3 back = Rotate(T, V3{1, 0, 0}, V3{-1, 0, 0}, 0.3f);
+	KT1_CHECK(Near(back.x, std::cos(0.3f), 1e-5f) && Near(std::fabs(back.z), std::sin(0.3f), 1e-5f) && back.y == 0);
+	const V3 up = Rotate(T, V3{0, 1, 0}, V3{0, -1, 0}, 0.3f);
+	KT1_CHECK(Near(up.y, std::cos(0.3f), 1e-5f));
+}
+
+KT1_CASE("PRJ-TURN-KEEP", "PARITY:BAL-TRACK: three steps' turn keeps what one original tick's does, the cosine of the whole turn") {
+	const V3 a{1, 0, 0}, b{std::cos(0.1f), 0, std::sin(0.1f)};
+	const float k = TurnKeep(T, a, b, 3);
+	KT1_CHECK(Near(k * k * k, std::cos(0.3f), 1e-4f));
+	KT1_CHECK_EQ(TurnKeep(T, a, a, 3), 1.0f);
+	KT1_CHECK_EQ(TurnKeep(T, a, V3{0, 0, 1}, 3), 0.0f);
+}
+
+KT1_CASE("PRJ-UNDER-NOSE", "PARITY:BAL-WATER: an aim behind the nose is taken level; the rise fades over the last map unit below the surface") {
+	const V3 n{1, 0, 0};
+	const V3 behind = LevelIfBehind(n, V3{-0.6f, 0.8f, 0}), ahead = LevelIfBehind(n, V3{0.6f, 0.8f, 0});
+	KT1_CHECK(Near(behind.x, -1, 1e-5f) && behind.y == 0 && ahead.y == 0.8f);
+	const V3 rise{0.6f, 0.8f, 0};
+	KT1_CHECK_EQ(FlattenUnderSurface(rise, -8, 8).y, 0.8f);     // over a map unit along the nose
+	const V3 f = FlattenUnderSurface(rise, -3.2f, 8);           // half a map unit along it: half the rise
+	KT1_CHECK(Near(f.y / f.x, 0.4f / 0.6f, 1e-4f));
+	KT1_CHECK_EQ(FlattenUnderSurface(V3{0.6f, -0.8f, 0}, -1, 8).y, -0.8f);
 }
 
 KT1_CASE("PRJ-TORP-CORRIDOR", "CMB-022 v2 R8 torpedo speed; CMB-016 v2 R1 corridor and collision rule") {
