@@ -154,6 +154,11 @@ bool GatedOn(const State& s, const Upgraded& u, const std::string& gate) {
 	return false;
 }
 
+std::optional<bool> StunGate(const std::set<int32_t>& stunning, const std::set<int32_t>& installed) {
+	if (stunning.empty()) return std::nullopt;
+	return std::any_of(stunning.begin(), stunning.end(), [&](int32_t n) { return installed.count(n) != 0; });
+}
+
 Effects EffectsOf(const State& s, const Upgraded& u) {
 	const Values& v = s.values;
 	const auto Has = [&](Role r) -> const Upgrade* {

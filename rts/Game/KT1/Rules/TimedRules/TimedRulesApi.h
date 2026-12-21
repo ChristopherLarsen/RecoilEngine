@@ -48,6 +48,7 @@ struct Answers {
 	virtual bool OnChargeFire(int32_t unit, int32_t weapon) = 0;
 	virtual void OnChargeWind(int32_t unit, int32_t weapon, float progress) = 0;
 	virtual void OnSetPulse(int32_t, bool) {}
+	virtual void OnSetStunEnabled(int32_t, bool) {}
 };
 void Provide(Answers* answers);
 } // namespace Detail

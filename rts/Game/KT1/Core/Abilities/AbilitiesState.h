@@ -287,6 +287,8 @@ Effects EffectsOf(const State& s, const Upgraded& u);
 // 06-075: a weapon gated by an upgrade name is on while that upgrade is installed; ungated (empty) always on.
 // PARITY: lua sim/weapon.lua SetWeaponEnabled (Blueprint.EnabledByEnhancement)
 bool GatedOn(const State& s, const Upgraded& u, const std::string& gate);
+// CMB-023 R6: whether the unit's gated stun works. `stunning`: the upgrades of its set that switch it on; none: not the set's to say
+std::optional<bool> StunGate(const std::set<int32_t>& stunning, const std::set<int32_t>& installed);
 float ApproachRange(const Effects& e, bool submerged);   // 11-130: the torpedo's reach submerged with it fitted, else the guns'
 // A waiting task can retain progress. An install merely queued behind a
 // wait must not activate effects or interrupt the navigator before its turn.
