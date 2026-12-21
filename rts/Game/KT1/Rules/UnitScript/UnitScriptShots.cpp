@@ -61,7 +61,7 @@ int CKT1UnitScript::QueryWeapon(int weapon) {
 		return US::RocketVtol::Tip(w->muzzle, definition->vtol.otherMuzzle, state->shots[weapon].shots);
 	if (definition->crane.Active() && US::CraneBattery::Tube(state->shots[weapon].shots) == 1)
 		return definition->crane.secondMuzzle;
-	return w->rack ? US::EmissionPiece(w->muzzle, w->muzzles, state->shots[weapon].shots) : w->muzzle;
+	return US::EmissionPiece(w->muzzle, w->muzzles, US::ShotSlot(state->shots[weapon], gs->GetLuaSimFrame()));   // no list: the one muzzle
 }
 
 bool CKT1UnitScript::HasBlockShot(int weapon) const { return definition->kind == Base::Combat; }
@@ -223,37 +223,34 @@ void CKT1UnitScript::MuzzleEffect(const WeaponDef& w, int piece) {
 	SpawnEffect(w.effect, unit->GetObjectSpacePos(pos), unit->GetObjectSpaceVec(dir));
 }
 
-// FireWeapon is once per salvo. Shot is once per missile, just before CWeapon queries
-// its launch origin. A lost target, an aim probe or a reload cannot advance the tube.
-void CKT1UnitScript::Shot(int weapon) {
-	if (weapon != 0 || !definition->crane.Active()) return;
-	const int fired = ++state->shots[weapon].shots;
-	MuzzleEffect(definition->weapons[weapon], QueryWeapon(weapon));
-	ProbeKicks(weapon, {US::CraneBattery::Tube(fired)});
+void CKT1UnitScript::FireWeapon(int weapon) {
+	if (Weapon(weapon) == nullptr || !definition->animated) return;
+	state->shots[weapon].cstart = US::UNSET;
+	state->unit.W[weapon].charging = false;
 }
 
-void CKT1UnitScript::FireWeapon(int weapon) {
+// DS-000071: every shot of a salvo has its own flash and kick (WVFX-AA-001 R6, WVFX-T1D-001 R3)
+void CKT1UnitScript::Shot(int weapon) {
 	const WeaponDef* w = Weapon(weapon);
 	if (w == nullptr) return;
-	const bool crane = definition->crane.Active();
-	// UpdateSalvo queries the piece again after FireWeapon. Both calls must
-	// see this shot's tip. Keep the established rack ordering on other models.
-	const bool cheeks = weapon == 0 && definition->vtol.Twin();
-	if (!crane && !cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
-	if (!definition->animated) return;
 	US::ShotState& s = state->shots[weapon];
-	s.cstart = US::UNSET;
-	state->unit.W[weapon].charging = false;
-	if (crane) return; // Shot() counts and animates each projectile
-	++s.shots;
-	if (cheeks) MuzzleEffect(*w, QueryWeapon(weapon));
+	if (!US::CountShot(s, gs->GetLuaSimFrame())) return;
+	// UpdateSalvo queries the piece again after this call; both see this shot's muzzle
+	MuzzleEffect(*w, QueryWeapon(weapon));
+	if (!definition->animated) return;
+	if (weapon == 0 && definition->crane.Active()) {
+		ProbeKicks(weapon, {US::CraneBattery::Tube(s.shots)});
+		return;
+	}
 	std::vector<int> list;
 	US::Kicked(w->order, w->barrelCount, s.shots, list);
 	ProbeKicks(weapon, list);
 	if (!w->kicks) return;
 	// The deadline has already been set, including speed modifiers. A buff
 	// triggered by this event may have changed the next cycle's base time.
-	const int remaining = unit->weapons[weapon]->reloadStatus - gs->frameNum;
+	// Within a salvo the barrel is home again for the next shot.
+	const CWeapon* gun = unit->weapons[weapon];
+	const int remaining = gun->salvoLeft > 0 ? 0 : gun->reloadStatus - gs->frameNum;
 	const float reload = static_cast<float>(std::max(0, remaining)) / GAME_SPEED;
 	for (const int k : list) {
 		const int barrel = k < static_cast<int>(w->barrels.size()) ? w->barrels[k] : -1;

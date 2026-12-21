@@ -68,6 +68,7 @@ public:
 
 	// a cue under the step's limit; false: cut. check: reported to Host/Check instead of sent.
 	bool Send(std::string_view cue, const Subject& subject);
+	void Deliver(std::string_view cue, const Subject& subject);   // its place is already taken (Core Admitted): logged and sent
 	void Emit(std::string_view cue, const Subject& subject);      // outside the limit (shields, as before)
 	void Loop(int unit, bool on);                                 // a builder's loop: outside the limit
 	void LoopKind(int unit, uint8_t kind, bool on);               // a lane (or the beam's 7) on or off: outside the limit

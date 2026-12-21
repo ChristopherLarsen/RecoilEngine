@@ -286,8 +286,9 @@ void StepBands(BeamsState& s, const BeamsConfig& c, std::span<const FrameIn> fra
 	const Rgba colour = Colour(c.styles[static_cast<int>(BuildWork::Build)].rgb, c.band_alpha);
 	for (const int32_t i : s.order) {
 		const FrameIn& f = frames[i];
-		s.stats.bands++;
 		drawn.push_back(f.unit);
+		if (!f.worked) continue;   // its ghost stays, the band goes
+		s.stats.bands++;
 		if (f.shaded) continue;   // no second, floating box over a model-space band
 		float bandY = 0.0f, left = 0.0f;
 		BandOf(f.progress, f.height, bandY, left);

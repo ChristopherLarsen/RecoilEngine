@@ -36,8 +36,9 @@ int32_t IdOf(StrategicState& s, int32_t key) {
 	return t != nullptr ? t->id : 0;
 }
 
+// the ground or the water over it: a strategic hit shows on the surface
 SeenMask SeenGround(const RelayEnv& env, float x, float z) {
-	return env.world.seen(env.world.ctx, {x, env.world.groundHeight(env.world.ctx, x, z), z});
+	return env.world.seen(env.world.ctx, {x, std::max(env.world.groundHeight(env.world.ctx, x, z), 0.0f), z});
 }
 
 void Launch(const RelayEnv& env, int32_t id, const MissileIn& m) {

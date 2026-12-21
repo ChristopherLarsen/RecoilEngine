@@ -251,6 +251,51 @@ KT1_CASE("UNITSCRIPT-05", "the barrels that kick, the tick length, the sleep") {
 	KT1_CHECK(SleepFrames(1, 10) == 1 && SleepFrames(250, 10) == 2 && SleepFrames(100, 30) == 3);
 }
 
+KT1_CASE("UNITSCRIPT-DS114", "DS-000114: a rack's flash, kick and projectile use the same barrel for each shot") {
+	const std::vector<int> muzzles{11, 12, 13, 14};
+	ShotState s;
+	std::vector<int> k;
+	for (int shot = 0; shot < 5; ++shot) {
+		const int f = 100 + 10 * shot, barrel = shot % 4;
+		KT1_CHECK_EQ(EmissionPiece(7, muzzles, ShotSlot(s, f - 1)), muzzles[barrel]);   // it aims with the barrel that fires next
+		KT1_CHECK(CountShot(s, f));                                                     // the shot leaves
+		KT1_CHECK_EQ(EmissionPiece(7, muzzles, ShotSlot(s, f)), muzzles[barrel]);
+		Kicked(BarrelOrder::Alternate, 4, s.shots, k);
+		KT1_CHECK(k.size() == 1 && k[0] == barrel);
+		KT1_CHECK_EQ(EmissionPiece(7, muzzles, ShotSlot(s, f + 1)), muzzles[(barrel + 1) % 4]);
+	}
+	s = {};
+	s.shotFrame = 3;
+	KT1_CHECK_EQ(ShotSlot(s, 3), 0);
+}
+
+KT1_CASE("UNITSCRIPT-DS071", "DS-000071: each shot of a salvo is counted once, however many projectiles it has") {
+	ShotState s;
+	int flashes = 0;
+	for (int shot = 0; shot < 3; ++shot)
+		for (int projectile = 0; projectile < 2; ++projectile) flashes += CountShot(s, 50 + 3 * shot);
+	KT1_CHECK_EQ(flashes, 3);
+	KT1_CHECK_EQ(s.shots, 3);
+	KT1_CHECK_EQ(s.shotFrame, 56);
+}
+
+KT1_CASE("UNITSCRIPT-DS152", "DS-000152: two barrels that fire in turn use their own muzzles") {
+	const std::vector<int> pair = DualMuzzles(true, 2, 5, 6, -1, -1);
+	KT1_CHECK(pair == std::vector<int>({5, 6}));
+	KT1_CHECK(DualMuzzles(true, 2, 5, -1, 8, 9) == std::vector<int>({8, 9}));   // named by their side
+	KT1_CHECK(DualMuzzles(true, 2, 5, -1, -1, -1).empty());                     // one muzzle in the model
+	KT1_CHECK(DualMuzzles(false, 2, 5, 6, 8, 9).empty());                       // together, or no pair
+	KT1_CHECK(DualMuzzles(true, 1, 5, 6, 8, 9).empty());
+	ShotState s;
+	std::vector<int> k;
+	for (int shot = 0; shot < 4; ++shot) {
+		CountShot(s, 20 + shot);
+		Kicked(BarrelOrder::Alternate, 2, s.shots, k);
+		KT1_CHECK_EQ(EmissionPiece(5, pair, ShotSlot(s, 20 + shot)), pair[k[0]]);
+	}
+	KT1_CHECK_EQ(EmissionPiece(5, {}, ShotSlot(s, 23)), 5);
+}
+
 KT1_CASE("UNITSCRIPT-06", "the crawler belt advances by the way gone and wraps at one shoe pitch") {
 	const auto near = [](float a, float b) { return a - b < 1e-4f && b - a < 1e-4f; };
 	constexpr float STEP = 0.07f;

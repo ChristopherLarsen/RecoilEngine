@@ -340,6 +340,10 @@ int IntelCoverageApi::ReconAt(int allyTeam, float x, float z) {
 	const IntelCoverage* r = IntelCoverage::Find();
 	return r != nullptr ? r->ReconAt(allyTeam, x, z) : 0;
 }
+IC::WaterSight IntelCoverageApi::WaterSightAt(int allyTeam, float x, float z) {
+	const IntelCoverage* r = IntelCoverage::Find();
+	return r != nullptr ? r->WaterSightAt(allyTeam, x, z) : IC::WaterSight::NoRule;
+}
 bool IntelCoverageApi::Cloaked(int unit, bool fallback) {
 	const IntelCoverage* r = IntelCoverage::Find();
 	if (r == nullptr || !r->state.started) return fallback;

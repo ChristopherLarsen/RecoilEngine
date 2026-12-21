@@ -139,6 +139,7 @@ constexpr float SHAKE_Z_PHASE = 2.0f;        // DESIGN
 struct DeathRec {
 	int32_t id = 0;
 	Core::Fx::Vec3 pos;
+	Core::Fx::Vec3 sight;                    // the unit's top: where current sight is asked
 	float radius = 0.0f, bound = 0.0f;       // U
 	Core::Fx::DeathMedium medium = Core::Fx::DeathMedium::Land;
 	bool structure = false;
@@ -148,7 +149,7 @@ struct DeathRec {
 };
 
 enum class PlumeKind : uint8_t { Wisp, Cloud, Foam };
-struct PlumeMore { PlumeKind kind = PlumeKind::Wisp; float from = 0.0f, fireUntil = 0.0f; };
+struct PlumeMore { PlumeKind kind = PlumeKind::Wisp; float from = 0.0f, fireUntil = 0.0f, sightLift = 0.0f; };
 struct Arc { int32_t death = 0; float from = 0.0f, until = 0.0f, next = 0.0f; };
 
 struct CriteriaBook {

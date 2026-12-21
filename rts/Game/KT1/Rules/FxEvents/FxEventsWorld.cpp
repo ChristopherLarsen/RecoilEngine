@@ -9,6 +9,7 @@
 #include "Game/KT1/Core/Common/Rate.h"
 #include "Game/KT1/Host/DisplayEvents.h"
 #include "Game/KT1/Host/Fakes.h"
+#include "Game/KT1/Rules/IntelCoverage/IntelCoverageApi.h"
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
@@ -113,7 +114,9 @@ Core::Fx::SeenMask Seen(void*, const Vec3& pos) {
 	const int32_t teams = std::min(teamHandler.ActiveAllyTeams(), Core::Fx::SEEN_ALLY_TEAMS);
 	Core::Fx::SeenMask mask = 0;
 	for (int32_t t = 0; t < teams; ++t)
-		if (losHandler->InLos(p, t)) mask |= (1u << t);
+		if (losHandler->GetGlobalLOS(t) || Core::IntelCoverage::PointSeen(p.y, CGround::GetWaterLevel(p.x, p.z),
+				[&] { return losHandler->InLos(p, t); }, [&] { return IntelCoverageApi::WaterSightAt(t, p.x, p.z); }))
+			mask |= (1u << t);
 	return mask;
 }
 
@@ -216,7 +219,11 @@ public:
 		if (weaponDefID < 0) return false;
 		const CUnit* hit = params.hitObject.GetTyped<CUnit>();
 		const bool onGround = hit != nullptr && hit->IsOnGround() && !hit->IsInWater();
-		const Core::Fx::ExplosionIn in = {weaponDefID, (params.owner != nullptr) ? params.owner->id : -1, ToVec(params.pos), onGround};
+		// a flying shot's pos here is the hit itself; a hitscan one's is the struck object's centre
+		const bool struck = hit != nullptr || params.hitObject.GetTyped<CFeature>() != nullptr;
+		const bool flying = params.weaponDef != nullptr && !params.weaponDef->IsHitScanWeapon();
+		const Core::Fx::ExplosionIn in = {weaponDefID, (params.owner != nullptr) ? params.owner->id : -1, ToVec(params.pos), onGround,
+			(struck && flying) ? static_cast<int32_t>(params.projectileID) : -1};
 		s.Run([&](const FxEnv& env) {
 			Core::Fx::OnExplosion(env, in);
 			s.PushWrecks(env, weaponDefID, params.pos);

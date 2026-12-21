@@ -364,6 +364,8 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		}
 		w.barrelCount = std::max(1, static_cast<int>(w.barrels.size()));
 		w.order = t.order == "together" ? US::BarrelOrder::Together : (t.order == "alternate" ? US::BarrelOrder::Alternate : US::BarrelOrder::Single);
+		w.muzzles = US::DualMuzzles(t.dual && w.order == US::BarrelOrder::Alternate, w.barrelCount, w.muzzle,
+			in.P("muzzle" + p + "b"), in.P("muzzle_right"), in.P("muzzle_left"));
 		w.shot.unpack = t.unpack;
 		w.unpackLocks = t.unpackLocks;
 		constexpr float SHORT = 0.4f, LONG = 3, UNIT = 8, RETURN_S = 0.3f, FAST = 40, KICK_MS = 60;   // DESIGN: aim.lua travel and Kick
@@ -377,6 +379,7 @@ void CKT1UnitScript::ReadAimWeapons(const UnitDef& def, const DefReader& in, Def
 		if (rack > 1 && t.mount == w.mount) {
 			w.rack = true;
 			w.barrels.clear();
+			w.muzzles.clear();
 			for (int k = 1; k <= rack; ++k) {
 				const std::string at = std::to_string(k);
 				w.barrels.push_back(in.P("gun" + p + "_" + at));

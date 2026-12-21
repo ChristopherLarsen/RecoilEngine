@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "Game/KT1/Core/IntelCoverage/CoverageState.h"
+#include "Game/KT1/Core/IntelCoverage/PointSight.h"
 #include "Game/KT1/Core/IntelCoverage/SensorFlags.h"
 #include "Game/KT1/Core/IntelCoverage/ExploredMap.h"
 #include "Game/KT1/KT1Rule.h"
@@ -60,6 +61,7 @@ public:
 	bool SonarWorks(int32_t unit) const;                     // 12-053: it has a sonar and that sonar is on, built, carried by none, not stunned
 	bool InCloakField(int32_t unit) const;                   // 12-006: same field index as the detection pass
 	int ReconAt(int army, float x, float z) const;
+	Core::IntelCoverage::WaterSight WaterSightAt(int army, float x, float z) const;
 
 	Core::IntelCoverage::State state;
 

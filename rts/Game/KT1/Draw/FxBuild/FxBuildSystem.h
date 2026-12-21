@@ -116,6 +116,7 @@ private:
 	std::vector<BuilderIn> builders;
 	std::vector<FrameIn> frames;
 	std::vector<int32_t> banded;              // the framed units, nearest first
+	std::vector<int32_t> worked;              // scratch: the units a builder works at, ascending
 	std::vector<SiteDraw> sites, framed;      // the ghosts to draw; scratch beside `frames`
 	std::vector<DeathMarkAsk> marks, unplaced;
 	std::vector<ReclaimVertex> triangles, lines;

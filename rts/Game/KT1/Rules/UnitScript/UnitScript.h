@@ -59,8 +59,8 @@ public:
 	bool HasBlockShot(int weapon) const override;
 	void AimWeapon(int weapon, float heading, float pitch) override;
 	bool BlockShot(int weapon, const CUnit* target, bool) override;
-	void FireWeapon(int weapon) override;
-	void Shot(int weapon) override;
+	void FireWeapon(int weapon) override;   // once a salvo
+	void Shot(int weapon) override;         // each of its shots, before the projectile's QueryWeapon
 	void PitchUpdated(int piece, float angle) override;
 	void AnimFinished(AnimType type, int piece, int axis) override;
 	void Killed() override;
