@@ -144,9 +144,8 @@ std::string Book::AlliesOf(const std::vector<int32_t>& set) const {
 const char* Book::Refusal(int32_t team, float f) const {
 	if (!s.inPlay.count(team) || s.endingAt || s.recalling.count(team) || w.Civilian(team)) return "not in play";
 	if (s.values.recallForbidden) return "the scenario forbids it";
-	bool hasTeam = false;
-	for (const int32_t t : w.Teams()) hasTeam = hasTeam || (t != team && w.Allied(team, t) && !w.Civilian(t));
-	if (!hasTeam) return "not a team game";
+	// DS-000185, MCH-020 R2: locked teams make a team game, whether or not this army has an ally
+	if (!w.TeamsLocked()) return "not a team game";
 	if (f < s.values.firstRequest) return "too early";
 	// Dynamic alliances may overlap without being transitive. One army
 	// cannot participate in two ballots or be recalled twice.

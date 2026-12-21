@@ -120,6 +120,7 @@ public:
 		const float* on = std::get_if<float>(&it->second.value);
 		return on != nullptr && *on == 1;
 	}
+	bool TeamsLocked() const override { return MatchOptionsApi::Yes("team_lock"); }
 	bool Civilian(int32_t t) const override {
 		// MatchEnd can initialize before Relations publishes the civilian team parameter.
 		const auto& keys = teamHandler.Team(t)->GetAllValues();

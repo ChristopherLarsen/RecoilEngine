@@ -87,6 +87,7 @@ public:
 	virtual bool Allied(int32_t a, int32_t b) const = 0;                  // both ways
 	virtual bool AlliedVictory(int32_t team) const = 0;                   // this army's own consent, saved with its team
 	virtual bool Civilian(int32_t team) const = 0;
+	virtual bool TeamsLocked() const = 0;                                 // the match option team_lock
 	virtual bool AnyBuilt(int32_t team, int32_t any, int32_t never) const = 0;   // a built unit of any of the kinds (0: any kind) and none of `never`
 	virtual bool WaitingToShare(int32_t) const { return false; }
 	virtual void DestroyAll(int32_t team) = 0;

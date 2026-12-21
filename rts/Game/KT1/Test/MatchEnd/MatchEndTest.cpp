@@ -29,6 +29,8 @@ struct Fake final : World {
 	bool Allied(int32_t a, int32_t b) const override { return a == b || friends.count({a, b}) > 0 || friends.count({b, a}) > 0; }
 	bool AlliedVictory(int32_t t) const override { return nums.at({t, "mch_allied_victory"}) == 1; }
 	bool Civilian(int32_t t) const override { return civilians.count(t) > 0; }
+	bool locked = true;
+	bool TeamsLocked() const override { return locked; }
 	bool AnyBuilt(int32_t t, int32_t any, int32_t never) const override {
 		const int32_t flags = kinds.contains(t) ? kinds.at(t) : COMMAND;
 		return alive.contains(t) && (any == 0 || (flags & any) != 0) && (flags & never) == 0;
@@ -198,7 +200,6 @@ KT1_CASE("MATCHEND-RECALL", "a vote of two needs both; passed, the army is out a
 	w.friends = {{0, 1}};
 	Book b(s, w);
 	b.Begin("command");
-	KT1_CHECK(b.RequestRecall(2, 1) != nullptr);
 	KT1_CHECK(b.RequestRecall(0, 1) == nullptr && s.votes.size() == 1);
 	KT1_CHECK((w.nums[{1, "mch_recall_size"}] == 2 && w.nums[{1, "mch_recall_end"}] == s.votes[0].endFrame && w.nums[{1, "mch_recall_end"}] > 1));   // 15-068
 	KT1_CHECK((w.nums[{1, "mch_recall_yes"}] + w.nums[{1, "mch_recall_no"}] == static_cast<float>(s.votes[0].yes.size() + s.votes[0].no.size())));
@@ -207,6 +208,31 @@ KT1_CASE("MATCHEND-RECALL", "a vote of two needs both; passed, the army is out a
 	b.Frame(3, false, true);
 	KT1_CHECK(s.inPlay == std::set<int32_t>({2}) && s.defeatHow[0] == "recalled");
 	KT1_CHECK(b.EndHow({2}) == "recall");
+}
+
+KT1_CASE("MATCHEND-DS185-RECALL-LOCKED-TEAMS", "DS-000185, MCH-020 R2/R5: recall needs locked teams, not an ally; a lone army leaves at once without a vote") {
+	State s;
+	s.values = Set();
+	s.values.firstRequest = 10;
+	Fake w;
+	w.friends = {{0, 1}};
+	Book b(s, w);
+	b.Begin("command");
+	w.locked = false;
+	for (const int32_t t : {0, 2}) {   // with and without an ally
+		const char* why = b.RequestRecall(t, 10);
+		KT1_CHECK(why != nullptr && std::string(why) == "not a team game");
+	}
+	KT1_CHECK(s.votes.empty() && s.recalling.empty());
+	b.Frame(10, false, true);
+	KT1_CHECK((w.texts[{0, "mch_recall_refused"}] == "not a team game"));
+	w.locked = true;
+	KT1_CHECK(b.RequestRecall(2, 9) != nullptr);   // the opening wait still applies to a lone army
+	b.Frame(11, false, true);
+	KT1_CHECK((w.texts[{0, "mch_recall_refused"}].empty() && w.texts[{2, "mch_recall_refused"}].empty()));
+	KT1_CHECK(b.RequestRecall(0, 11) == nullptr && s.votes.size() == 1 && s.recalling.empty());
+	KT1_CHECK(b.RequestRecall(2, 11) == nullptr && s.votes.size() == 1 && s.recalling == std::set<int32_t>({2}));
+	KT1_CHECK(b.Cast(1, true, 12) == nullptr && s.recalling.size() == 3);
 }
 
 KT1_CASE("MATCHEND-RECALL-DEADLINE", "late ballots cannot extend the window, cooldowns end on their exact frames") {
@@ -236,7 +262,9 @@ KT1_CASE("MATCHEND-RECALL-ELIGIBILITY", "a civilian is not a teammate or voter, 
 	w.civilians = {1};
 	Book b(s, w);
 	b.Begin("command");
-	KT1_CHECK(b.RequestRecall(0, 1) != nullptr && b.RequestRecall(1, 1) != nullptr);
+	KT1_CHECK(b.RequestRecall(1, 1) != nullptr);
+	KT1_CHECK(b.RequestRecall(0, 1) == nullptr && s.votes.empty() && s.recalling == std::set<int32_t>({0}));   // alone: no vote
+	w.alive.insert(0);
 	w.civilians.clear();
 	b.Reset();   // re-open with three participating armies
 	KT1_CHECK(b.RequestRecall(0, 2) == nullptr);
