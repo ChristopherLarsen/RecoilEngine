@@ -381,6 +381,7 @@ private:
 		const auto& cp = wd.customParams;
 		const float sps = static_cast<float>(Core::Rate::StepsPerSecond());
 		w.minRange = ParamNumber(cp, "range_min", 0) * static_cast<float>(SQUARE_SIZE);   // map units
+		w.seabedOnly = ParamIs(cp, "fires_from", "seabed");
 		w.launches = LaunchesInterceptor(wd);
 		w.tracks = ParamIs(cp, "steer", "1");
 		w.turn = wd.turnrate;

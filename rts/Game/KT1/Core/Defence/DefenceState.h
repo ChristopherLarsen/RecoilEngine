@@ -34,6 +34,7 @@ struct DefenceWeapon {             // per weapon def that defends
 	MissileKind kind = MissileKind::Rocket;
 	int32_t shots = 1;             // interceptors leaving in one firing, all at the one target; one reload for them all
 	float minRange = 0;            // elmos: no missile nearer than this is shot at
+	bool seabedOnly = false;       // it fires only while its unit stands below the water
 	// a real interceptor; speeds in elmos a step, accelerations in elmos a step a step
 	bool launches = false;         // false: the shot hits at once
 	bool tracks = false;           // it steers at its target; false: a charge, which sinks and lures

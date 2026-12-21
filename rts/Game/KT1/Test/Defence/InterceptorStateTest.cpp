@@ -25,7 +25,8 @@ public:
 	std::vector<int32_t> bursts, kills, killUnits;
 	std::vector<std::pair<int32_t, int32_t>> lives;      // (projectile, steps)
 	void Fly() { for (auto& [id, b] : bodies) for (int k = 0; k < 3; ++k) b.p[k] += b.v[k]; }
-	bool UnitPosition(int32_t, float (&p)[3]) override { p[0] = p[1] = p[2] = 0; return true; }
+	float unitY = 0;
+	bool UnitPosition(int32_t, float (&p)[3]) override { p[0] = p[2] = 0; p[1] = unitY; return true; }
 	int32_t AllyTeam(int32_t) override { return 0; }
 	bool Inactive(int32_t) override { return false; }
 	bool MissilePosition(int32_t m, float (&p)[3]) override { float v[3]; return Motion(m, p, v); }
@@ -107,6 +108,24 @@ KT1_CASE("INTERCEPT-LAUNCH", "a firing launches one real interceptor from each m
 	KT1_CHECK_EQ(w.launched.size(), static_cast<size_t>(2));
 	Step(s, 130, Values(), w);
 	KT1_CHECK_EQ(w.launched.size(), static_cast<size_t>(4));
+}
+
+KT1_CASE("INTERCEPT-SEABED", "a walker's defence that fires from the seabed only is silent on land and at the waterline, and fires below the water") {
+	DefenceState s = Make();
+	s.weapons[DEF].seabedOnly = true;
+	World w;
+	w.muzzle = Body{{0, -8, 0}, {1, 0, 0}};
+	s.DefenderCreated(5, {{3, DEF}});
+	Torpedo(s, w, 40, Body{{200, -8, 0}});
+	w.unitY = 12;
+	Step(s, 100, Values(), w);
+	w.unitY = 0;
+	Step(s, 101, Values(), w);
+	KT1_CHECK(w.launched.empty());
+	KT1_CHECK_EQ(s.defenders[0].guns[0].ready, 0);   // no reload spent
+	w.unitY = -20;
+	Step(s, 102, Values(), w);
+	KT1_CHECK_EQ(w.launched.size(), static_cast<size_t>(2));
 }
 
 KT1_CASE("INTERCEPT-MIN-RANGE", "a torpedo nearer than the minimum range is not shot at; one beyond it is") {
