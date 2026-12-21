@@ -684,7 +684,7 @@ bool CBuilderCAI::KT1PausedUpdate()
 	SlowUpdate();
 	kt1PauseLifted = false;
 	if (commandQue.empty() || commandQue.front().GetID() != CMD_WAIT)
-		commandQue.push_front(wait);
+		commandQue.KT1PutBack(wait); // the same order still: a click finds it by the tag it read
 	return true;
 }
 

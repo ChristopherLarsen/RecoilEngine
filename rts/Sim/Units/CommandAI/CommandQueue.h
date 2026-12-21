@@ -42,6 +42,8 @@ class CCommandQueue {
 
 		inline void push_back(const Command& cmd);
 		inline void push_front(const Command& cmd);
+		// KT1: back to the front as it was popped: its own tag and issue stamp, no new ones
+		void KT1PutBack(const Command& cmd) { queue.push_front(cmd); }
 
 		void emplace_back(Command&& cmd) {
 			queue.emplace_back(cmd);
