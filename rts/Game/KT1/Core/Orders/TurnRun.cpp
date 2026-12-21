@@ -670,8 +670,27 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 		frontOwn = false;
 		ownKind = OwnKind::None;
 	}
-	if (frontOwn && ownKind != OwnKind::Follow && ownKind != OwnKind::Assist)
+	// ORD-005 R3/R4: the guarded builder's live construction site takes priority over
+	// mending that builder. Never interrupt a player repair or a guard's combat step.
+	const bool mendingLead = frontOwn && ownKind == OwnKind::Repair && a.state.own[slot].target == guarded;
+	if (frontOwn && !mendingLead && ownKind != OwnKind::Follow && ownKind != OwnKind::Assist)
 		return;
+	const DefFacts* leadDef = a.state.Def(g.defId);
+	bool activeSite = false;
+	if (def->Has(DefFlag::Assists) && leadDef != nullptr && leadDef->Has(DefFlag::Assists) && !leadDef->Has(DefFlag::FactoryOrPlant)) {
+		const UnitId site = a.port.Building(guarded);
+		UnitView target;
+		activeSite = site != NO_UNIT && site != unit && site != guarded && a.port.Unit(site, target)
+			&& !target.dead && target.ally == me.ally && target.beingBuilt;
+	}
+	if (mendingLead) {
+		if (!activeSite)
+			return;
+		RemoveOne(a, unit, front.tag);
+		a.state.own[slot] = OwnStep{};
+		a.state.guardRepair[slot] = NO_UNIT;
+		frontOwn = false;
+	}
 	// R2, but not for a pointer-only escort (11-129): its pointer deals no damage, so the guard order itself is
 	// the off-switch and it falls through to Follow, keeping station; the halt is on again once the guard ends
 	// PARITY:faf-re CUnitGuardTask.cpp:551-555: an engineer guarding an engineer never reacts to enemies
@@ -683,6 +702,10 @@ void CheckGuard(Actor& a, UnitId unit, UnitId guarded, uint32_t orderTag) {
 			InsertOnUnit(a, unit, CommandKind::Attack, e, OwnKind::Attack, e);
 			return;
 		}
+	}
+	if (activeSite && CheckAssist(a, unit, guarded)) {
+		SetShield(a, unit, slot, NO_UNIT);
+		return;
 	}
 	if (def->Has(DefFlag::Repairs)) {   // R4
 		// DS-000167 PARITY:faf-re CUnitGuardTask: a landed aircraft short of fuel is work too
