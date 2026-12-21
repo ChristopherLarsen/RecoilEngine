@@ -24,6 +24,10 @@ inline bool PatrolNearClickCancels(bool newIsPatrol, bool queuedIsPatrol) { retu
 // order on a unit that an earlier order already targets keeps that order and joins the queue behind it
 inline bool SameTargetCancels(bool queued, bool sameTarget) { return sameTarget && !queued; }
 
+// DS-000178 (parity: FAF CUnitCommandQueue::AddCommandToQueue appends every queued order): a queued order never cancels an
+// earlier one and is never dropped for lying near one. Build orders keep their footprint test.
+inline bool QueuedOrderJoins(bool queued, bool build) { return queued && !build; }
+
 // DS-000016 (parity: FAF ResolveGroupMoveAnchorOrDetectPatrol is group-wide): with shift, one member already patrolling
 // means no member of the group patrol gets a start; each gets only the clicked point.
 inline bool GroupPatrolAddsStart(bool shift, bool anyMemberHasPatrol, bool memberHasPatrol) {

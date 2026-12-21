@@ -782,6 +782,13 @@ KT1_CASE("ORD-DS135-SHIFT-SAME-TARGET", "DS-000135: Shift+Guard on an ally alrea
 	KT1_CHECK(!SameTargetCancels(false, false));
 }
 
+KT1_CASE("ORD-DS178-SHIFT-SAME-POINT", "DS-000178: a queued order at an earlier order's point is appended and cancels nothing; builds keep their overlap test") {
+	KT1_CHECK(QueuedOrderJoins(true, false));     // Shift + ground attack, attack-move, move, teleport
+	KT1_CHECK(!QueuedOrderJoins(true, true));     // a queued build on a queued site still cancels it
+	KT1_CHECK(!QueuedOrderJoins(false, false));   // a replacement keeps the stock test
+	KT1_CHECK(!QueuedOrderJoins(false, true));
+}
+
 KT1_CASE("ORD-DS148-QUEUE-LIMIT", "DS-000148: a unit with more than 500 queued orders refuses a Shift order, never a replacement") {
 	KT1_CHECK(QueueTakesOrder(true, 0) && QueueTakesOrder(true, 500));
 	KT1_CHECK(!QueueTakesOrder(true, 501) && !QueueTakesOrder(true, 5000));

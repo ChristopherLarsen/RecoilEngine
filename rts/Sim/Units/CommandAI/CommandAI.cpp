@@ -1423,7 +1423,7 @@ static bool CommandsCancel(const Command& c, const Command& queuedCommand)
 	const bool attackAndFight = (cmdID == CMD_ATTACK && queuedCmdID == CMD_FIGHT && queuedCommand.GetNumParams() == 1);
 
 	// The extra distance stored on a queued teleport is not part of
-	// the player's order. Shift-clicking its destination still cancels it.
+	// the player's order.
 	const bool teleportPoint = cmdID == KT1::Core::Abilities::TELEPORT_ORDER && cmdID == queuedCmdID
 		&& c.GetNumParams() >= 3 && queuedCommand.GetNumParams() >= 3;
 	if (!teleportPoint && queuedCommand.GetNumParams() != c.GetNumParams())
@@ -1447,12 +1447,13 @@ static bool CommandsCancel(const Command& c, const Command& queuedCommand)
 		return (CGameHelper::TestQueuedBuildOverlap(queuedBuild, proposedBuild) == QueuedBuildOverlap::Result::CANCEL);
 	}
 
+	// KT1 (DS-000178, FAF parity): a queued order at an earlier order's point is appended, the earlier one stays
+	if (KT1::Core::Orders::QueuedOrderJoins((c.GetOpts() & SHIFT_KEY) != 0, false))
+		return false;
 	if ((c.GetPos(0) - queuedCommand.GetPos(0)).SqLength2D() >= (COMMAND_CANCEL_DIST * COMMAND_CANCEL_DIST))
 		return false;
 	// KT1 (DS-000005, FAF parity): a patrol click near a queued patrol point (its own start included) keeps both
 	if (!KT1::Core::Orders::PatrolNearClickCancels(cmdID == CMD_PATROL, queuedCmdID == CMD_PATROL))
-		return false;
-	if ((c.GetOpts() & SHIFT_KEY) != 0 && c.IsInternalOrder())
 		return false;
 
 	return true;
@@ -1522,6 +1523,10 @@ std::vector<Command> CCommandAI::GetOverlapQueued(const Command& c) const
 std::vector<Command> CCommandAI::GetOverlapQueued(const Command& c, const CCommandQueue& q) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// KT1 (DS-000178, FAF parity): a queued order that is not a build overlaps nothing, or it would be dropped
+	if (KT1::Core::Orders::QueuedOrderJoins((c.GetOpts() & SHIFT_KEY) != 0, c.GetID() < 0))
+		return {};
+
 	CCommandQueue::const_iterator ci = q.end();
 	std::vector<Command> v;
 	BuildInfo cbi(c);
