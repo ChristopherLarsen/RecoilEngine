@@ -203,7 +203,8 @@ private:
 	// every jump (Skip, timeline, marker, /to-tick): forward fast-forwards now, backward restarts the replay with it handed over
 	void Seek(float to) {
 		const float target = std::max(0.0f, length ? std::min(*length, std::floor(to)) : std::floor(to));
-		Jump(target, IsPaused() && !Finished());
+		// a running jump has unpaused the game: keep the pause it was going to restore
+		Jump(target, fast.Active() ? fast.PauseAtEnd() : IsPaused() && !Finished());
 	}
 	void Jump(float target, bool pause) {
 		if (!M::Replay()) return;
@@ -221,12 +222,13 @@ private:
 	}
 	void Seeking() {
 		const float now = M::Seconds();
+		const float target = fast.Target();   // Step forgets it on arrival
 		switch (fast.Step(now, demoEnded)) {
 			case B::FastForward::Act::Accelerate:
 				for (const auto& command: B::FastForward::SpeedCommands(B::FAST_SPEED)) Command(command);
 				break;
 			case B::FastForward::Act::Arrive:
-				LOG("[REPLAYBAR] seek reached %.1f s (target %d)%s", now, static_cast<int>(fast.Target()), fast.PauseAtEnd() ? ", pausing" : "");
+				LOG("[REPLAYBAR] seek reached %.1f s (target %d)%s", now, static_cast<int>(target), fast.PauseAtEnd() ? ", pausing" : "");
 				Resume(fast.UserSpeed(), fast.PauseAtEnd());
 				break;
 			case B::FastForward::Act::Abort:

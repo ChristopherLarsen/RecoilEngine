@@ -27,7 +27,8 @@ KT1_CASE("HUD-SPECBAR-FASTFORWARD", "DS-000243: a jump runs fast, arrives at the
 	KT1_CHECK(f.Step(10.0f, false) == Act::Accelerate && f.Step(40.0f, false) == Act::None);
 	f.Begin(120.0f, false, FAST_SPEED);   // a second jump while it runs keeps the speed first saved
 	KT1_CHECK(f.UserSpeed() == 2.0f && !f.PauseAtEnd() && f.Target() == 120.0f);
-	KT1_CHECK(f.Step(119.2f, false) == Act::Arrive && !f.Active() && f.Step(130.0f, false) == Act::None);
+	KT1_CHECK(f.Step(119.2f, false) == Act::Accelerate && f.Active());   // not yet within ARRIVE_SLACK
+	KT1_CHECK(f.Step(119.6f, false) == Act::Arrive && !f.Active() && f.Step(130.0f, false) == Act::None);
 	// the run ended before the target: the speed returns, nothing pauses
 	f.Begin(500.0f, true, 1.5f);
 	KT1_CHECK(f.Step(1.0f, false) == Act::Accelerate && f.Step(200.0f, true) == Act::Abort && !f.Active());
