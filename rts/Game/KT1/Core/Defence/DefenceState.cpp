@@ -356,6 +356,8 @@ void Step(DefenceState& state, int32_t f, const StepValues& values, DefenceWorld
 			const bool shared = w.roster && state.shares;
 			if (f < g.ready || (shared && f < state.SharedReady(u)) || world.Inactive(u)) continue;
 			if (w.seabedOnly && (!hasPos || up[1] >= 0)) continue;   // PARITY: a walker's charges fire from the Seabed layer only
+			// PARITY: no torpedo defence has Land among the layers it fires from (a walking destroyer drops no charges); no reload is spent
+			if (w.kind == MissileKind::Torpedo && world.OnLand(u)) continue;
 			// R1: the enemy missile nearest the defence, inside its range (ascending id: C-PRJ-1)
 			int32_t best = NONE;
 			float bestD = 0;

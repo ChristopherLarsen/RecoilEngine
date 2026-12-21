@@ -57,4 +57,10 @@ constexpr bool SeabedFireBlocked(bool noFireOnSeabed, bool ownerOnSeabed) {
 	return noFireOnSeabed && ownerOnSeabed;
 }
 
+// PARITY: no torpedo launcher of a ground or naval unit has Land among the layers it fires from: a destroyer that walked ashore
+// and an amphibious tank on the beach hold their torpedoes. Aircraft are not asked.
+constexpr bool LandTorpedoBlocked(bool torpedo, bool ownerOnLand) {
+	return torpedo && ownerOnLand;
+}
+
 } // namespace KT1::Core::SubDive

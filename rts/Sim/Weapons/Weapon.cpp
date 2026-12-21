@@ -1261,6 +1261,13 @@ bool CWeapon::TestTarget(const float3& tgtPos, const SWeaponTarget& trg) const
 			return false;
 	}
 
+	// KT1 hook: shooter-layer cap: no torpedo leaves a surface unit that is on land
+	if (weaponDef->waterweapon && weaponDef->projectileType == WEAPON_TORPEDO_PROJECTILE) {
+		const auto* smt = dynamic_cast<const CSupComGroundMoveType*>(owner->moveType);
+		if (smt != nullptr && KT1::Core::SubDive::LandTorpedoBlocked(true, std::string_view(smt->GetLayerName()) == "land"))
+			return false;
+	}
+
 	// water weapon checks
 	if (!weaponDef->waterweapon) {
 		// we cannot pick targets underwater, check where target is in relation to us

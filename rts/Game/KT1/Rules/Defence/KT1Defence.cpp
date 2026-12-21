@@ -33,6 +33,7 @@
 #include <cmath>
 #include <map>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -53,6 +54,7 @@
 #include "Lua/LuaUtils.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/SupComLayer.h"
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
@@ -157,6 +159,10 @@ public:
 		if (u == nullptr) return false;
 		p[0] = u->pos.x; p[1] = u->pos.y; p[2] = u->pos.z;
 		return true;
+	}
+	bool OnLand(int32_t unit) override {
+		const CUnit* u = unit >= 0 ? unitHandler.GetUnit(unit) : nullptr;
+		return u != nullptr && std::string_view(SupComLayer::Name(*u)) == "land";
 	}
 	int32_t AllyTeam(int32_t unit) override {
 		const CUnit* u = unit >= 0 ? unitHandler.GetUnit(unit) : nullptr;

@@ -40,6 +40,12 @@ KT1_CASE("SUBDIVE-SEABED-CAP", "a weapon with the seabed cap cannot fire while i
 	KT1_CHECK(!SeabedFireBlocked(false, false));
 }
 
+KT1_CASE("SUBDIVE-LAND-TORPEDO", "a torpedo launcher holds its fire while its unit is on land; guns and a unit in the water are unaffected") {
+	KT1_CHECK(LandTorpedoBlocked(true, true));
+	KT1_CHECK(!LandTorpedoBlocked(true, false));
+	KT1_CHECK(!LandTorpedoBlocked(false, true));
+}
+
 KT1_CASE("SUBDIVE-LAYER-ATTACK", "a surface gun attacks a surfaced sub; the attack ends once it dives; a torpedo keeps it") {
 	const unsigned int up = SubLayerCategory(UNDER | MOBILE, SURF, UNDER, false);
 	const unsigned int down = SubLayerCategory(UNDER | MOBILE, SURF, UNDER, true);
