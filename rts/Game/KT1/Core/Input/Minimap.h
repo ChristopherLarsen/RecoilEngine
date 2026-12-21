@@ -8,6 +8,8 @@
 #include <optional>
 #include <utility>
 
+#include "Game/KT1/Core/HudMarks/MarkHeight.h"
+
 namespace KT1::Core::Input {
 
 // Screen fractions are bottom-up. Undo the quarter turns used by IconLexicon::MinimapView before
@@ -22,6 +24,10 @@ inline std::pair<float, float> MapFractions(float x, float y, int turns) {
 		default: return {x, 1.0f - y};
 	}
 }
+
+// PARITY: a point taken from the overview map stands on the water surface, as the same click in the main view does: both
+// views of the original ask STIMap::SurfaceIntersection. ground: the raw terrain height there.
+inline float MapPointHeight(float ground) { return HudMarks::MarkHeight(ground); }
 
 // audit-minimap: the original's colours. The camera outline is yellow for the view that has focus (one view here).
 // Ping colours live in HudPanels::PingColour.

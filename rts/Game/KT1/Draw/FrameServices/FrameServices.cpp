@@ -12,6 +12,7 @@
 #include "Game/CameraHandler.h"
 #include "Game/Camera/CameraController.h"
 #include "Game/KT1/Core/DrawHost/SelectionTracker.h"
+#include "Game/KT1/Core/Input/Minimap.h"
 #include "Game/KT1/Core/ViewSettings/FrameLatch.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/UI/MiniMap.h"
@@ -179,7 +180,7 @@ const FrameState& Pointer() {
 	float3 miniGround;
 	if (onMini) {
 		miniGround = minimap->GetMapPosition(m.x + globalRendering->viewPosX, globalRendering->viewSizeY - 1 - m.y);
-		miniGround.y = CGround::GetHeightReal(miniGround.x, miniGround.z, false);
+		miniGround.y = Core::Input::MapPointHeight(CGround::GetHeightReal(miniGround.x, miniGround.z, false));
 	}
 	const bool differs = !SameHit(hit, h.pointer.hit) || onMini != h.onMiniMapGround ||
 	                     (onMini && !(miniGround == h.miniMapGround));

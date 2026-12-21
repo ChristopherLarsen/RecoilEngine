@@ -991,3 +991,9 @@ KT1_CASE("MINIMAP-TERRAIN", "engine-minimap-terrain: the original's ramp from th
 	const auto two = T::BuildImage(step, 1, 1, 2, 1, 0.0f);
 	KT1_CHECK(two[2] == T::ABYSS.b && two[4] == 0xFF);   // deep water left, the top of the land right
 }
+
+KT1_CASE("INPUT-MINIMAP-WATER-SURFACE", "an overview map point over water stands on the surface, on land on the ground") {
+	KT1_CHECK(MapPointHeight(-180.0f) == 0.0f);
+	KT1_CHECK(MapPointHeight(0.0f) == 0.0f);
+	KT1_CHECK(MapPointHeight(42.5f) == 42.5f);
+}

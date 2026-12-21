@@ -109,7 +109,7 @@ private:
 		SupComMiniMapZoom::Unzoom(gx, gy);       // R7: the map shows its own zoomed region
 		const auto [fx, fz] = I::MapFractions(gx, gy, box->turns);
 		const float wx = fx * size.x, wz = fz * size.z;
-		return U::Spot{wx, U::Height(wx, wz), wz};
+		return U::Spot{wx, I::MapPointHeight(U::Height(wx, wz)), wz};
 	}
 	int World(float x, float y) const {
 		const auto at = ToWorld(x, y);

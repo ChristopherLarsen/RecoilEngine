@@ -6,6 +6,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/UI/MiniMap.h"
 #include "Game/KT1/Core/HudPanels/Reclaim.h"
+#include "Game/KT1/Core/Input/Minimap.h"
 #include "Game/KT1/Core/TerrainTypes/TerrainTypes.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
@@ -106,7 +107,7 @@ std::optional<Spot> Ground(float x, float y) {
 		const int px = minimap->GetPosX() - globalRendering->viewPosX, py = minimap->GetPosY() - globalRendering->viewPosY;
 		if (at >= px && at < px + minimap->GetSizeX() && up >= py && up < py + minimap->GetSizeY()) {
 			const auto p = minimap->GetMapPosition(at + globalRendering->viewPosX, down);
-			return Spot{p.x, CGround::GetHeightReal(p.x, p.z, false), p.z};
+			return Spot{p.x, Core::Input::MapPointHeight(CGround::GetHeightReal(p.x, p.z, false)), p.z};
 		}
 	}
 	return HudUnits::Ground(at, down);

@@ -8,6 +8,7 @@
 #include "HudUnitReads.h"
 #include "MapDrawing.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
+#include "Game/KT1/Core/Input/Minimap.h"
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
 
 #include "Game/Camera.h"
@@ -84,7 +85,7 @@ std::optional<Spot> GroundAt(float x, float y, bool onMinimap) {
 		const int px = minimap->GetPosX() - globalRendering->viewPosX, py = minimap->GetPosY() - globalRendering->viewPosY;
 		if (mx >= px && mx < px + minimap->GetSizeX() && my >= py && my < py + minimap->GetSizeY()) {
 			const float3 at = minimap->GetMapPosition(mx + globalRendering->viewPosX, globalRendering->viewSizeY - 1 - my);
-			return Spot{at.x, CGround::GetHeightReal(at.x, at.z, false), at.z};
+			return Spot{at.x, Core::Input::MapPointHeight(CGround::GetHeightReal(at.x, at.z, false)), at.z};
 		}
 	}
 	const auto t = Cast(x, y, true);
