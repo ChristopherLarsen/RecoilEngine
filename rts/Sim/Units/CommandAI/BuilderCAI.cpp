@@ -6,6 +6,7 @@
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: patrol work (ORD-004 R3, R5)
 #include "Game/KT1/Rules/Placement/PlacementApi.h"  // KT1 hook: start-time refusal (BLD-004 R3, R4)
+#include "Game/KT1/Core/Cues/CueState.h"           // KT1 hook: a capture of a dead target ends (DS-000106)
 #include "Game/KT1/Rules/Builders/RepairFacts.h"   // KT1 hook: repair hold and airborne refusal (port 10-069)
 #include "ExternalAI/EngineOutHandler.h"
 #include "Game/GameHelper.h"
@@ -1120,7 +1121,8 @@ void CBuilderCAI::ExecuteCapture(Command& c)
 		// capture unit
 		CUnit* unit = unitHandler.GetUnit(c.GetParam(0));
 
-		if (unit == nullptr) {
+		// KT1 hook (DS-000106): a target killed before the capture started ends the order, not its later deletion
+		if (unit == nullptr || KT1::Core::Cues::CaptureEnds(unit->isDead, ownerBuilder->curCapture == unit)) {
 			StopMoveAndFinishCommand();
 			return;
 		}

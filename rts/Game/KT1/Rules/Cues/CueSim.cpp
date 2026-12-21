@@ -177,6 +177,13 @@ uint8_t BeamOn(const CUnit* u) {
 	return Cue::PausedWork(BeamOnWork(u), paused);
 }
 
+// DS-000106: the front capture order's target died before this builder started on it: no capture lane
+bool CaptureOver(const CUnit* u, const CSolidObject* target) {
+	const CBuilder* builder = dynamic_cast<const CBuilder*>(u);
+	const CUnit* t = static_cast<const CUnit*>(target);   // a capture's target is a unit
+	return Cue::CaptureEnds(t->isDead, builder != nullptr && builder->curCapture == t);
+}
+
 uint8_t BeamOnWork(const CUnit* u) {
 	const CBuilder* builder = dynamic_cast<const CBuilder*>(u);
 	if (builder != nullptr && builder->curBuild != nullptr) return Cue::LANE_BUILD;
@@ -190,7 +197,7 @@ uint8_t BeamOnWork(const CUnit* u) {
 	if (std::sqrt(dx * dx + dz * dz) > u->unitDef->buildDistance + target->radius + RANGE_SLACK) return 0;
 	const int cmd = queue->front().GetID();
 	if (cmd == CMD_RECLAIM) return Cue::LANE_RECLAIM;
-	if (cmd == CMD_CAPTURE) return Cue::LANE_CAPTURE;
+	if (cmd == CMD_CAPTURE) return CaptureOver(u, target) ? uint8_t(0) : Cue::LANE_CAPTURE;
 	return Cue::LANE_BUILD;   // a repair, like a construction
 }
 
@@ -199,7 +206,7 @@ uint8_t Capturing(const CUnit* u) {
 	const CCommandQueue* queue = CurrentQueue(u);
 	if (queue == nullptr || queue->empty() || queue->front().GetID() != CMD_CAPTURE) return 0;
 	const CSolidObject* target = OrderTarget(queue->front());
-	if (target == nullptr) return 0;
+	if (target == nullptr || CaptureOver(u, target)) return 0;
 	CaptureProgress(target->id, u->id, static_cast<const CUnit*>(target)->captureProgress);
 	return Cue::LANE_CAPTURE;
 }
