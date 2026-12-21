@@ -6,6 +6,7 @@
 #define KT1_CORE_INPUT_FORMATION_H
 
 #include "../Formations/FormationLayout.h"
+#include "../HudMarks/MarkHeight.h"
 #include "Queue.h"
 
 #include <cmath>
@@ -20,9 +21,10 @@ namespace F = Formations;
 inline float GhostYaw(float fx, float fz) {
 	return std::atan2(fx, fz) * (180.0f / std::numbers::pi_v<float>);
 }
-inline float GhostHeight(float ground, bool flying, bool floating) {
+// PARITY: over water every unit's ghost stands on the surface, an amphibious walker's too
+inline float GhostHeight(float ground, bool flying) {
 	constexpr float clearance = 1.0f, airLift = 8.0f; // elmos above the placement plane
-	return (flying || floating ? std::max(0.0f, ground) : ground) + (flying ? airLift : clearance);
+	return HudMarks::MarkHeight(ground) + (flying ? airLift : clearance);
 }
 inline float GhostOpacity(float iconAlpha, float orderOpacity) {
 	constexpr float opacity = 0.42f;

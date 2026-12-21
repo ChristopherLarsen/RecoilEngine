@@ -48,6 +48,7 @@ struct Screen { float x = 0, y = 0; };
 Screen OnScreen(float x, float y, float z);                     // Spring.WorldToScreenCoords
 
 // drawing, inside Lua's world and screen draw call-ins
+float DrawHeight(int def, float x, float z);                    // where the site's model stands: the water surface, or the floor for a sea-bed structure
 void DrawModel(const Site& site, const P::Colour& colour, float scale = 1.0f);
 void DrawOutline(float x, float z, P::Size size, P::Look look);
 void DrawSiteIcon(float x, float y, float z, float size);       // owner 2026-12-19: the queued-site wrench, facing the camera

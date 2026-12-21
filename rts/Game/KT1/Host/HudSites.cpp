@@ -1,6 +1,7 @@
 /* This file is part of the Recoil engine (GPL v2 or later), see LICENSE.html */
 
 #include "HudSites.h"
+#include "Game/KT1/Core/HudMarks/MarkHeight.h"
 #include "Game/KT1/Core/HudPlacement/SiteOrders.h"
 
 #include "Game/KT1/Core/Placement/PlacementRules.h"
@@ -332,6 +333,10 @@ Screen OnScreen(float x, float y, float z) {
 	return {at.x, at.y};
 }
 
+float DrawHeight(int def, float x, float z) {
+	const auto* d = Def(def);
+	return Core::HudMarks::SiteHeight(HudUnits::Height(x, z), d != nullptr && d->floatOnWater);
+}
 void DrawModel(const Site& s, const P::Colour& c, float scale) {
 	const auto* def = Def(s.def);
 	if (def == nullptr) return;
@@ -344,7 +349,7 @@ void DrawModel(const Site& s, const P::Colour& c, float scale) {
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 	glColor4f(c.r, c.g, c.b, c.a);
 	glPushMatrix();
-	glTranslatef(s.x, s.y, s.z);
+	glTranslatef(s.x, DrawHeight(s.def, s.x, s.z), s.z);
 	glRotatef(QUARTER * static_cast<float>(s.facing), 0.0f, 1.0f, 0.0f);
 	if (scale != 1.0f) glScalef(scale, scale, scale);
 	DrawShape::UnitDef(s.def, gu->myTeam, true, false);

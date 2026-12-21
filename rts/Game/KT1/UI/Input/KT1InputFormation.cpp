@@ -646,7 +646,7 @@ private:
 			if (!facts.valid || facts.team != team) continue;
 			const auto* def = U::Find(facts.def);
 			if (!def) continue;
-			const float y = I::GhostHeight(U::Height(slot.x, slot.z), def->canFly, def->floats || def->minWaterDepth > 0);
+			const float y = I::GhostHeight(U::Height(slot.x, slot.z), def->canFly);
 			const auto screen = HudScene::OnScreen({slot.x, y, slot.z});
 			if (screen.z >= 1.0f || screen.x < 0 || screen.x > view.width || screen.y < 0 || screen.y > view.height) continue;
 			glPushMatrix();
@@ -666,7 +666,7 @@ private:
 		const auto zoom = ZoomNow();
 		Ghosts(plan, zoom);
 		if (DrawRibbon(style, plan, p, zoom)) return;
-		const float slot = plan.slot * Core::HudKit::ELMOS_PER_MU, length = slot * ARROW, y = U::Height(p.x, p.z) + LIFT;
+		const float slot = plan.slot * Core::HudKit::ELMOS_PER_MU, length = slot * ARROW, y = Core::HudMarks::MarkHeight(U::Height(p.x, p.z)) + LIFT;
 		const SColor colour(0.95f, 0.9f, 0.6f, 0.8f * I::FadeAlpha(zoom.iconAlpha, zoom.farShare, true));   // PLACEHOLDER
 		glLineWidth(I::LineWidth(LINE, zoom.iconAlpha));
 		for (const auto& s: plan.slots) glSurfaceCircleLua(float3(s.x, U::Height(s.x, s.z), s.z), slot * RING, colour, SIDES);

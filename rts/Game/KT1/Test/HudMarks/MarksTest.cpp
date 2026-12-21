@@ -5,6 +5,7 @@
 #include "../KT1Test.h"
 
 #include "Game/KT1/Core/HudMarks/Contours.h"
+#include "Game/KT1/Core/HudMarks/MarkHeight.h"
 #include "Game/KT1/Core/HudMarks/Marks.h"
 
 using namespace KT1::Core::HudMarks;
@@ -15,6 +16,15 @@ bool Near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
 Structure At(int id, float x, const Adjacent& info, int team = 0) { return {id, team, x, 0.0f, info}; }
 
 } // namespace
+
+KT1_CASE("MARKS-WATER-HEIGHT", "pings, markers, waypoints and previews stand on the water surface, on land on the ground") {
+	KT1_CHECK(MarkHeight(-120.0f) == 0.0f && MarkHeight(0.0f) == 0.0f && MarkHeight(35.0f) == 35.0f);
+}
+
+KT1_CASE("MARKS-SITE-HEIGHT", "a floating structure's site stands on the water surface, a sea-bed structure's on the floor") {
+	KT1_CHECK(SiteHeight(-120.0f, true) == 0.0f && SiteHeight(-120.0f, false) == -120.0f);
+	KT1_CHECK(SiteHeight(35.0f, true) == 35.0f && SiteHeight(35.0f, false) == 35.0f);
+}
 
 KT1_CASE("MARKS-BRACKETS", "20-063: hover stroke respects its pixel floor, rotation and line width cap") {
 	const auto width = [](float x, float y, float height) { return BracketWidth(x, y, height, 3.0f, 0.2f, 0.3f); };
