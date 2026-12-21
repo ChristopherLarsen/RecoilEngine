@@ -4,7 +4,6 @@
 
 #include "InputActions.h"
 
-#include "Game/KT1/Core/HudOrders/Grid.h"
 #include "Game/KT1/Core/Input/ActionList.h"
 #include "Game/KT1/Core/Input/CatExpr.h"
 #include "Game/KT1/Host/HudActions.h"
@@ -118,13 +117,7 @@ std::vector<A::Action> Actions() {
 	if (const auto* values = HudData::Table("gamedata/cmd_values"))
 		if (const auto* table = values->Find("upgrades")) upgrades = table->keys;
 	std::sort(upgrades.begin(), upgrades.end());
-	for (const auto& o: Core::HudOrders::Customs(upgrades)) parts.specials.push_back({o.action, o.label});
-	for (const char* kind: Core::HudOrders::ToggleKindList())   // UI-T3: a toggle per kind is bindable too
-		parts.specials.push_back({std::string("toggle_") + kind, Core::HudOrders::ToggleLabel(kind) + " toggle", true});
-	parts.specials.push_back({"upgradehover_pause", "Upgrade and pause the hovered or selected structures", true});
-	parts.specials.push_back({"toggle_cloakjammingstealth", "Toggle cloak, jamming and stealth", true});
-	parts.specials.push_back({"toggle_intelshield", "Toggle intel and shield", true});
-	parts.specials.push_back({"cycle_firestate", "Cycle the fire state", true});   // audit-order-panel op-19
+	parts.specials = Core::Input::SpecialOrders(upgrades);
 	const auto select = [&](const std::string& id, const std::string& desc) {
 		if (std::none_of(parts.table.begin(), parts.table.end(), [&](const auto& a) { return a.id == id; }))
 			parts.table.push_back({id, "Selection", "", desc, {}});

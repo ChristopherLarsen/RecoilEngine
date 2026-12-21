@@ -21,6 +21,8 @@ struct Kind {
 	std::string role;
 	int tier = 1;
 	bool engineer = false, immobile = false;
+	bool field = false, command = false;   // a field engineer; a command unit
+	std::string faction;                   // HudKit::ClassOf's
 };
 struct DefExtra { bool canAssist = false; };   // fields HudKit::Def has not
 
@@ -41,6 +43,9 @@ inline Kind KindOf(const HudKit::Def& d, const DefExtra& extra) {
 	if (!tier) tier = d.Number("icon_tier");
 	k.tier = static_cast<int>(tier.value_or(1.0f));
 	k.engineer = (d.builder || extra.canAssist) && !d.factory && !d.MobileFactory() && (d.canMove || d.canFly) && !d.CommandUnit();
+	k.command = d.CommandUnit();
+	k.field = k.engineer && d.Param("eco_code").find("-ENG-B-") != std::string::npos;   // DESIGN: the code of our field engineer
+	k.faction = HudKit::ClassOf(d).faction;
 	return k;
 }
 
@@ -51,14 +56,26 @@ struct Member {
 };
 using Members = std::vector<Member>;
 
-// PARITY: the engineer the rest of a selection assists (port 10-015): the highest tier. DESIGN: a tie goes to the lowest id.
-inline std::optional<int> LeadEngineer(const Members& units) {
-	const Member* best = nullptr;
-	for (const auto& u: units) {
-		if (!u.kind.engineer) continue;
-		if (best == nullptr || u.kind.tier > best->kind.tier || (u.kind.tier == best->kind.tier && u.id < best->id)) best = &u;
+// PARITY: assist-highest (port 10-015, UI-194; the original's SelectHighestEngineerAndAssist). keep: the best engineers of their
+// majority faction, which stay selected; assist: every other unit but a command unit, which guards keep's first. No engineer: both empty.
+struct AssistPlan { Units keep, assist; };
+inline AssistPlan FilterEngineers(Members units) {
+	// PARITY: tech 3, tech 2, field engineers, tech 1
+	const auto rank = [](const Kind& k) { return k.field ? 3 : k.tier * 2; };
+	std::sort(units.begin(), units.end(), [](const Member& a, const Member& b) { return a.id < b.id; });   // DESIGN: the lowest id leads
+	int top = 0;
+	for (const auto& u: units) if (u.kind.engineer) top = std::max(top, rank(u.kind));
+	AssistPlan out;
+	if (top == 0) return out;
+	// PARITY: the original's faction order (UEF, Aeon, Cybran, Seraphim) decides a tie; the last: a unit without a faction
+	for (const char* faction: {"Human", "The Grey", "Arachnid", "Hadean", ""}) {
+		Units group;
+		for (const auto& u: units) if (u.kind.engineer && rank(u.kind) == top && u.kind.faction == faction) group.push_back(u.id);
+		if (group.size() > out.keep.size()) out.keep = std::move(group);
 	}
-	return best == nullptr ? std::nullopt : std::optional<int>(best->id);
+	if (out.keep.empty()) return out;
+	for (const auto& u: units) if (!u.kind.command && u.id != out.keep.front()) out.assist.push_back(u.id);
+	return out;
 }
 
 // Mouse: two halves along the line from the group's centre to the pointer (the half nearest the pointer first); Groups: n equal
