@@ -217,6 +217,7 @@ protected:
 		} else if (name == "refresh") RefreshBar();
 		else if (name == "sameall") SameAll();
 		else if (name == "previous") {
+			recallTaps.Clear();
 			if (previous) U::Select(L, *previous);
 		} else if (name == "commander") Commander(ArgString(0), ArgBool(1), ArgBool(2));   // DESIGN: argument place
 		else if (name == "destroyed") {

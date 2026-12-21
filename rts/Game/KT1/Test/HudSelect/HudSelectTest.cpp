@@ -237,6 +237,14 @@ KT1_CASE("HUD-SELECT-RECALL-TAPS", "the configured window is in milliseconds and
 	KT1_CHECK(taps.Tap(0, 1.75f, 1000));
 }
 
+KT1_CASE("HUD-SELECT-RECALL-PREVIOUS", "DS-000069: going back to the previous selection ends the pair, the next press is a first one") {
+	RecallTaps taps;
+	KT1_CHECK(!taps.Tap(1, 0.0f, 500));
+	taps.Clear();
+	KT1_CHECK(!taps.Tap(1, 0.2f, 500));
+	KT1_CHECK(taps.Tap(1, 0.4f, 500));
+}
+
 KT1_CASE("HUD-SELECT-FACE", "command unit, experimental, tier, factory") {
 	KT1::Core::HudKit::Def c, x, t, f;
 	c.params["command_unit"] = "1";

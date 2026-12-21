@@ -246,6 +246,7 @@ public:
 		last = Press{group, now};
 		return false;
 	}
+	void Clear() { last.reset(); }   // the previous selection came back: the next press recalls the group, it does not jump
 
 private:
 	struct Press { int group; float at; };
