@@ -21,6 +21,7 @@
 #include "Game/KT1/Core/Orders/OrderTypes.h"
 #include "Game/KT1/Core/Pickup/AssistMove.h"
 #include "Game/KT1/Core/Pickup/FactoryFerry.h"
+#include "Game/KT1/Core/Pickup/LoadOnto.h"
 #include "Game/KT1/Core/Registry/SaveWalk.h"
 #include "Game/KT1/KT1Register.h"
 #include "Game/KT1/KT1Registry.h"
@@ -261,7 +262,7 @@ const CUnit* Pickup::WaitingFerry(int32_t marker, const CUnit& rider) const {
 	const CUnit* best = nullptr;
 	const Carry* carry = Carry::Find();
 	for (const CUnit* t : unitHandler.GetActiveUnits()) {
-		if (t == nullptr || t->team != rider.team || (best != nullptr && t->id >= best->id) || KindOf(t) == nullptr) continue;
+		if (t == nullptr || t->team != rider.team || (best != nullptr && t->id >= best->id)) continue;
 		if (Orders::FerryMarker(Doors::Now(), t->id) != marker) continue;
 		if (!Orders::FerryBeside(Doors::Now(), t->id)) continue;
 		// already collecting beside the marker: its pickup moves and speed do not send the next rider to the marker (case I)
@@ -269,7 +270,9 @@ const CUnit* Pickup::WaitingFerry(int32_t marker, const CUnit& rider) const {
 		if (job == state.jobs.end()) {
 			const CCommandQueue& q = Doors::Queue(*t);
 			if (!q.empty() && q.front().GetID() != CMD_PICKUP && q.front().GetID() != CMD_LOAD_UNITS) continue;
-			if (t->speed.SqLength2D() > FERRY_STILL * FERRY_STILL) continue;
+			// without pickup values its collecting is the engine's own load at the front of its queue (DS-000121)
+			const bool collecting = KindOf(t) == nullptr && !q.empty() && q.front().GetID() == CMD_LOAD_UNITS;
+			if (!collecting && t->speed.SqLength2D() > FERRY_STILL * FERRY_STILL) continue;
 		}   // still on its way (not yet off the ground, case H): not waiting
 		// A full ferry leaves this rider at the marker for the next trip or another transport.
 		if (!Fits(*t, rider)) continue;
@@ -322,6 +325,10 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 	    && Orders::UseFerry(Doors::Now(), id, other->id)) {
 		// UI-GAP-024 v6 R7 (case I): the transport already waits beside the marker: the unit walks straight to it
 		const CUnit* waiting = shift ? nullptr : WaitingFerry(other->id, *u);
+		if (waiting != nullptr && KindOf(waiting) == nullptr) {
+			Give(*const_cast<CUnit*>(u), CMD_LOAD_ONTO, {static_cast<float>(waiting->id)});   // the engine's own boarding
+			return false;
+		}
 		if (waiting != nullptr) {
 			Take(waiting->id, id, state.jobs.count(waiting->id) > 0);
 			return false;
@@ -363,11 +370,13 @@ bool Pickup::Allow(int32_t id, int32_t team, int32_t cmd, const std::vector<floa
 		assistOrders.push_back(a);
 	}
 	if (cmd == CMD_LOAD_ONTO && p.size() == 1) {               // R1: the cargo's own order
-		if (other == nullptr || KindOf(other) == nullptr || u->unitDef->canfly || other->team != team) return true;
+		const PK::LoadOntoFacts lf{other != nullptr, other != nullptr && other->team == team, u->unitDef->canfly, KindOf(other) != nullptr};
+		if (!PK::TouchesFerry(lf)) return true;
 		// Reserve also rejects a full hold. Falling through to the stock order here sent the rider walking anyway.
 		// UI-GAP-024 v6: a queued load onto a ferrying transport waits behind its ferry order and never runs (R8); a load
 		// that replaces the queue ends the route (R10)
 		if (Orders::FerryLoadHeld(Doors::Now(), other->id, id, shift)) return false;
+		if (!PK::TakenAsPickup(lf)) return true;   // DS-000121: the route is settled; the engine's own order boards the unit
 		// port 13-077: the units already ordered aboard hold their places; one past the room is refused, not sent
 		if (Carry* r = Carry::Find()) {
 			std::vector<int32_t> pending;
