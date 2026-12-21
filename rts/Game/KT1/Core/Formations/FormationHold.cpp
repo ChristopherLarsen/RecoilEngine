@@ -55,6 +55,17 @@ bool OrderEndsHold(bool ends, bool positional, Num px, Num pz, const HoldRecord&
 	return far || player;   // Reference 2026-11-10 item 2: any player order ends it
 }
 
+bool RunsSlot(bool own, Num px, Num pz, const HoldRecord& m, Num mu) {
+	const Num rewrite = REWRITE_MU * mu;
+	return own && (px - m.x) * (px - m.x) + (pz - m.z) * (pz - m.z) <= rewrite * rewrite;
+}
+
+bool QueuedBehind(bool shift, bool runs, bool onSlot) { return shift && runs && !onSlot; }
+
+bool HoldPassed(bool slotInQueue, bool hasQueue, bool firstInternal, bool firstPoint, bool firstIsOwn) {
+	return hasQueue && !slotInQueue && !firstInternal && (firstPoint || !firstIsOwn);
+}
+
 bool FirstIsOwn(int32_t front, int32_t held, int32_t move, int32_t waypoint, int32_t fight, int32_t amove, int32_t attack) {
 	if (front == attack) return true;   // 11-049: a plain attack keeps the hold while the member fights (FormAttack)
 	if (front == held || front == move || front == waypoint) return true;

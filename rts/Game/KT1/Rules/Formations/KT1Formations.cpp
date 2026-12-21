@@ -157,14 +157,27 @@ int32_t Live(const CCommandQueue& q) {   // of the first two: the unit's own ord
 	for (size_t i = 0; i < std::min<size_t>(q.size(), 2); ++i) n += q.at(i).IsInternalOrder() ? 0 : 1;   // DESIGN: two looked at
 	return n;
 }
-// a slot's order in a unit's queue: its command goes to the slot
+bool OwnKind(int32_t cmd, const F::HoldRecord& m) {
+	return F::FirstIsOwn(cmd, static_cast<int32_t>(m.order), CMD_MOVE, Core::Orders::CUSTOM_WAYPOINT, CMD_FIGHT, Core::Orders::CUSTOM_AMOVE, CMD_ATTACK);
+}
+// a slot's order in a unit's queue: its command goes to the slot (a patrol start there is another order)
 bool IsSlotOrder(const Command& c, const F::HoldRecord& m) {
-	return c.GetNumParams() >= 3 && c.GetParam(0) == static_cast<float>(m.x) && c.GetParam(2) == static_cast<float>(m.z);   // DESIGN: x, y, z
+	return c.GetNumParams() >= 3 && c.GetID() != CMD_ATTACK && OwnKind(c.GetID(), m) && c.GetParam(0) == static_cast<float>(m.x) && c.GetParam(2) == static_cast<float>(m.z);   // DESIGN: x, y, z
 }
 auto InQueue(const CUnit& u) {
 	return [&q = Doors::Queue(u)](const F::HoldRecord& m) {
 		return std::any_of(q.begin(), q.end(), [&m](const Command& c) { return IsSlotOrder(c, m); });
 	};
+}
+// the hold's slot order is still to be done, also where the game rewrote its point
+bool OnSlotOrder(int32_t cmd, float x, float z, const F::HoldRecord& m) {
+	return F::RunsSlot(cmd != CMD_ATTACK && OwnKind(cmd, m), x, z, m, MU);
+}
+bool SlotToDo(const CUnit& u, const F::HoldRecord& m) {
+	const CCommandQueue& q = Doors::Queue(u);
+	return std::any_of(q.begin(), q.end(), [&m](const Command& c) {
+		return c.GetNumParams() >= 3 && OnSlotOrder(c.GetID(), c.GetParam(0), c.GetParam(2), m);   // DESIGN: x, y, z
+	});
 }
 void Hold(int32_t unit, bool on) {
 	if (CUnit* u = Doors::Unit(unit)) Doors::Param(*u, "frm_hold", on ? 1.0f : 0.0f, Doors::ALLIED);
@@ -438,7 +451,9 @@ std::vector<F::Slot> Formations::PatrolGroup(const std::vector<F::Member>& membe
 	for (const F::Member& m : members) {
 		CUnit* u = Doors::Unit(m.id);
 		if (u == nullptr) continue;
-		EndHold(m.id);   // leaves any earlier formation
+		if (o.shift) Advance(*u);
+		const auto hold = state.held.find(m.id);   // leaves any earlier formation; a queued patrol only once it is next (Rest)
+		if (hold != state.held.end() && !F::QueuedBehind(o.shift, SlotToDo(*u, hold->second), false)) EndHold(m.id);
 		const CCommandQueue& q = u->commandAI->commandQue;
 		const bool addsStart = Core::Orders::GroupPatrolAddsStart(o.shift, anyPatrol, endsInPatrol(q));
 		bool started = false;
@@ -680,9 +695,13 @@ bool Formations::Allow(const Command& c, const CUnit& u, int32_t team, int32_t p
 		state.QueueFormation(u.id, team, shift, std::move(p));
 		return false;
 	}
+	const bool shift = cmd != CMD_STOP && (c.GetOpts() & SHIFT_KEY) != 0;
+	if (shift && !issuing) Advance(u);   // a hold just due is the one the order queues behind
 	const auto held = state.held.find(u.id);
 	if (held == state.held.end() || issuing) return true;
 	const bool point = Positional(cmd) && p.size() >= 3;   // DESIGN: x, y, z
+	const bool onSlot = point && OnSlotOrder(cmd, p[0], p[2], held->second);   // DESIGN: x, z
+	if (shift && Ends(cmd) && F::QueuedBehind(shift, SlotToDo(u, held->second), onSlot)) return true;   // Rest ends it once passed
 	if (F::OrderEndsHold(Ends(cmd), point, point ? p[0] : 0, point ? p[2] : 0, held->second, MU, player >= 0)) EndHold(u.id);   // DESIGN: x, z
 	return true;
 }
@@ -992,7 +1011,12 @@ void Formations::Rest(int32_t id, F::HoldRecord& m, int32_t f) {
 	const Num off = F::OffSlot(m, u->pos.x, u->pos.z);
 	if (!F::OnSlot(off, MU)) m.settledSet = false;
 	const int32_t front = q.empty() ? 0 : q.front().GetID();
-	const bool own = F::FirstIsOwn(front, static_cast<int32_t>(m.order), CMD_MOVE, Core::Orders::CUSTOM_WAYPOINT, CMD_FIGHT, Core::Orders::CUSTOM_AMOVE, CMD_ATTACK);
+	const bool own = OwnKind(front, m);
+	const bool internal = !q.empty() && q.front().IsInternalOrder();
+	if (F::HoldPassed(SlotToDo(*u, m), !q.empty(), internal, Positional(front), own)) {   // the player's queued order is under way
+		EndHold(id);
+		return;
+	}
 	switch (F::AtRest(m, Live(q) == 0, F::Stopped(u->speed.x, u->speed.z), off, MU, !q.empty(), own)) {
 		case F::RestStep::Retry: Retry(*u, m, off, f); break;
 		case F::RestStep::Turn: Turn(*u, m, f); break;

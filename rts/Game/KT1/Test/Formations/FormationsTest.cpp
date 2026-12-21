@@ -597,6 +597,28 @@ KT1_CASE("FRM-PORT-FORMATTACK", "11-049 FormAttack: an attack keeps the hold whi
 	KT1_CHECK(OrderEndsHold(true, false, 999, 999, h, 8, true));
 }
 
+KT1_CASE("FRM-QUEUED-PLAIN-ORDER", "a plain order queued behind a formation move leaves the hold until it is the unit's front order") {
+	// engine ids: move 10, patrol 15, fight 16, attack 20, area attack 21; the waypoint 50 and amove 39404 literals as FRM-CORE-REST
+	HoldRecord h;
+	h.x = 100;
+	h.z = 100;
+	h.order = 10;
+	const auto own = [&h](int32_t cmd) { return FirstIsOwn(cmd, h.order, 10, 50, 16, 39404, 20); };
+	// the slot's order: at the slot or rewritten 30 off; not 33 off, and not a patrol start at the very point
+	KT1_CHECK(RunsSlot(own(10), 100, 100, h, 8) && RunsSlot(own(10), 130, 100, h, 8) && !RunsSlot(own(10), 133, 100, h, 8));
+	KT1_CHECK(!RunsSlot(own(15), 100, 100, h, 8));
+	// Shift move or patrol while the move runs: kept. At the slot, without Shift or after the move: the older rule decides
+	KT1_CHECK(QueuedBehind(true, true, false));
+	KT1_CHECK(!QueuedBehind(true, true, true) && !QueuedBehind(false, true, false) && !QueuedBehind(true, false, false));
+	KT1_CHECK(!HoldPassed(true, true, false, true, own(10)));    // the slot's order still to do
+	KT1_CHECK(HoldPassed(false, true, false, true, own(10)));    // the queued move is under way (a move is of the hold's kind)
+	KT1_CHECK(HoldPassed(false, true, false, true, own(15)));    // the queued patrol, its start at the slot
+	KT1_CHECK(HoldPassed(false, true, false, false, own(21)));   // a queued area attack
+	KT1_CHECK(!HoldPassed(false, false, false, false, own(0)));  // nothing queued: the turn at the slot
+	KT1_CHECK(!HoldPassed(false, true, true, true, own(10)));    // an internal step
+	KT1_CHECK(!HoldPassed(false, true, false, false, own(20)));  // 11-049: a plain attack keeps it
+}
+
 KT1_CASE("FRM-CORE-RINGS", "FRM-005 v1 R3 on SF-FRM-5 (cases A, B): ring 1 holds 4 at 2, ring 2 4 at 4; 5 units squeeze into ring 1") {
 	// P = { 1, 4, 1.5, 1 }, footprint 1: step 2. 8 units: 8 < 1.5 * 4 no -> take 4 (0, 90, 180, 270 at 2); 4 < 1.5 * 8 -> take 4 at 4
 	const GuardValues P{1, 4, static_cast<Num>(1.5), 1};
