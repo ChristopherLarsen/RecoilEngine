@@ -250,10 +250,11 @@ void HudBuild::RemoveRun(int unit, const std::vector<Run>& runs, int index, int 
 	const auto tags = B::RemoveTags(runs, index, n);
 	if (!tags.empty()) U::Give(L, {unit}, U::CMD_REMOVE_ID, tags, U::CTRL);   // Ctrl selects production, leaving rally orders intact
 }
-void HudBuild::ClearProduction(const std::vector<int>& producers) {
+// keepActive: the unit a factory is building stays, only what waits behind it goes
+void HudBuild::ClearProduction(const std::vector<int>& producers, bool keepActive) {
 	constexpr size_t batch = 1024;   // DESIGN: stay below SendCommandsToUnits' 8192-byte packet limit
 	for (const int unit: producers) {
-		const auto tags = B::ClearTags(Runs(unit));
+		const auto tags = B::ClearTags(Runs(unit), keepActive && U::Building(L, unit).has_value());
 		for (size_t i = 0; i < tags.size(); i += batch) {
 			const auto end = tags.begin() + std::min(i + batch, tags.size());
 			U::Give(L, {unit}, U::CMD_REMOVE_ID, {tags.begin() + i, end}, U::CTRL);

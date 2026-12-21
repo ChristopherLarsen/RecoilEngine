@@ -695,6 +695,7 @@ void HudBuild::ClickItem(const Item& it, int button, int forced) {
 				}
 				structures.push_back(u);
 			}
+			if (button != 1 && U::Keys().alt) ClearProduction(Producers(), true);   // REQ UI-218
 			const bool shift = U::Keys().shift;   // 10-082: Shift queues the upgrade; a plain click on a flagged def clears first
 			const unsigned char opts = static_cast<unsigned char>(option | (shift ? U::SHIFT : U::NONE));
 			if (it.def != nullptr) U::Give(L, structures, UPGRADE_ORDER, {static_cast<float>(it.def->id)}, opts);
@@ -715,13 +716,13 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 	const auto sel = M::Selection();
 	const int id = -it.def->id;
 	// A selected factory does not turn a builder's structure into a queue order.
-	// Only producers offering this item may have their queues edited or cleared.
-	auto producers = Producers();
+	// Only producers offering this item may have their queues edited; Alt clears every selected one.
 	const auto unavailable = [&](int u) {
 		for (const auto& b: U::Buttons(u)) if (b.id == id) return button != 1 && b.disabled;
 		return true;
 	};
-	std::erase_if(producers, unavailable);
+	const auto targets = B::OptionTargets(Producers(), button != 1 && mods.alt, [&](int u) { return !unavailable(u); });
+	const auto& producers = targets.order;
 	if (button == 1) {                            // only the editable queue may lose a run
 		if (!B::SingleQueue(sel.size())) return;
 		Cue("click");   // PARITY: UI_MFD_Click for a cancel too; the right button sends no click event, so the document cue misses it
@@ -734,6 +735,7 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 		// A command refresh can move the item between press and release.
 		for (const auto& b: U::ActiveButtons(true)) {
 			if (b.id != id || b.disabled) continue;
+			ClearProduction(targets.reset, true);
 			U::Arm(b.index);
 			break;
 		}
@@ -742,7 +744,7 @@ void HudBuild::ClickOption(const Item& it, int button, int forced) {
 		auto recipients = producers.empty() ? sel : producers;
 		if (producers.empty()) std::erase_if(recipients, unavailable);
 		if (recipients.empty()) return;
-		if (mods.alt) ClearProduction(producers);   // REQ UI-218: replace
+		ClearProduction(targets.reset, true);   // REQ UI-218: replace
 		U::QueueProducts(L, recipients, std::vector<int>(n, -id));
 	}
 	dirty = true;

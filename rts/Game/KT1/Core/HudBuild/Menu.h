@@ -167,11 +167,23 @@ inline std::vector<float> RemoveTags(const std::vector<TaggedRun>& runs, int ind
 	// Take the tail first so a partial decrement keeps the job in progress.
 	return {tags.rbegin(), tags.rbegin() + std::min(n, static_cast<int>(tags.size()))};
 }
-inline std::vector<float> ClearTags(const std::vector<TaggedRun>& runs) {
+// keepActive: all but the front order, the unit being built
+inline std::vector<float> ClearTags(const std::vector<TaggedRun>& runs, bool keepActive = false) {
 	std::vector<float> tags;
 	for (auto it = runs.rbegin(); it != runs.rend(); ++it)
 		tags.insert(tags.end(), it->tags.rbegin(), it->tags.rend());
+	if (keepActive && !tags.empty()) tags.pop_back();
 	return tags;
+}
+// PARITY: a click with Alt first resets the queue of every selected factory, also of one that cannot build the item (UI-218);
+// only the factories that offer it take the order
+struct OptionClick { std::vector<int> reset, order; };
+template<typename Offers>
+OptionClick OptionTargets(const std::vector<int>& factories, bool replace, Offers offers) {
+	OptionClick out;
+	if (replace) out.reset = factories;
+	for (const int f: factories) if (offers(f)) out.order.push_back(f);
+	return out;
 }
 struct Run { int def = 0, n = 0; };
 struct Plan { std::map<int, int> drop; std::vector<int> requeue; };
