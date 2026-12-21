@@ -10,6 +10,8 @@
 #include "Game/KT1/Core/Input/Formation.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Core/Input/Minimap.h"
+#include "Game/KT1/Core/Input/PropPick.h"
+#include "Game/KT1/Core/Input/GuardDrag.h"
 #include "Game/KT1/Core/Input/Queue.h"
 #include "Game/KT1/Core/Input/Ringing.h"
 #include "Game/KT1/Rules/Wrecks/WreckNames.h"
@@ -884,4 +886,31 @@ KT1_CASE("INPUT-DS52-MINIMAP-ALT-FIGHT", "DS-000052: Alt on an overview-map grou
 	constexpr int MOVE = 10, FIGHT = 16;
 	KT1_CHECK_EQ(GroundMoveCommand(true, MOVE, FIGHT), FIGHT);
 	KT1_CHECK_EQ(GroundMoveCommand(false, MOVE, FIGHT), MOVE);
+}
+
+
+KT1_CASE("INPUT-RECLAIM-PROP-PICK", "C-RECLAIM: an armed Reclaim click near a tree picks it by footprint (original queues a reclaim)") {
+	std::vector<PropSeen> v = {{30, 0, 8}, {5, 5, 4}, {3, 0, 4, false}};
+	KT1_CHECK(PickProp(v.begin(), v.end()) == 1);          // thin tree 7 elmos off: min radius covers it; hidden one skipped
+	v = {{20, 0, 8}};
+	KT1_CHECK(PickProp(v.begin(), v.end()) == -1);         // outside its footprint: ground reclaim
+	v = {{20, 0, 24}, {10, 0, 12}};
+	KT1_CHECK(PickProp(v.begin(), v.end()) == 1);          // nearest wins
+	v.clear();
+	KT1_CHECK(PickProp(v.begin(), v.end()) == -1);
+}
+
+KT1_CASE("INPUT-GUARD-DRAG", "C-GUARD: an armed Guard's right-drag on the ground is a formation move; a press on a unit stays a guard; a ground click gives nothing") {
+	constexpr int GUARD_ID = 25, MOVE_ID = 10;   // engine order ids
+	const bool g = GuardDrag(true, true);
+	KT1_CHECK(g);
+	KT1_CHECK(ArmedDragStarts(false, g, true, true));            // Guard is no ground order, yet the ground drag starts
+	KT1_CHECK(ArmedDragOrder(GUARD_ID, g, MOVE_ID) == MOVE_ID);  // and gives a formation move
+	KT1_CHECK(!GuardDrag(true, false));                          // a press on a unit: no drag, it stays a guard
+	KT1_CHECK(!ArmedDragStarts(false, false, true, true));
+	KT1_CHECK(!GuardDrag(false, true));                          // other orders keep their own drag
+	KT1_CHECK(ArmedDragOrder(GUARD_ID + 1, false, MOVE_ID) == GUARD_ID + 1);
+	KT1_CHECK(!ArmedDragStarts(false, g, false, true));          // no selection: nothing
+	KT1_CHECK(GuardClickKeepsArmed(g, false));                   // released as a click: nothing given, Guard stays armed
+	KT1_CHECK(!GuardClickKeepsArmed(g, true));
 }

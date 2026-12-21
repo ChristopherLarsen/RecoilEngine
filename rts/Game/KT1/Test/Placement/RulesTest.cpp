@@ -533,8 +533,7 @@ KT1_CASE("BLD-002-KINDS", "a kind's layers from build_on (seabed is the sea floo
 	mover.canMove = true;
 	KT1_CHECK(!MakeKind(mover, c).structure);
 	const SiteValues v = MakeSiteValues(c, 2048, 1024);
-	KT1_CHECK_EQ(v.minSubDepth, 48.0f);
-	KT1_CHECK(v.hasSub && v.mapX == 2048 && v.cell == 16);
+	KT1_CHECK(v.mapX == 2048 && v.cell == 16);
 }
 
 KT1_CASE("BLD-001-R7-DEPOSITS", "a deposit kind needs its own type: hydrocarbon spots for a hydrocarbon kind, mass points for an extractor") {

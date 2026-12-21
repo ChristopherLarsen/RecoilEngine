@@ -435,3 +435,23 @@ KT1_RATE_CASE("DEATH-FORWARD", "a def's spc_death_forward moves its death blast 
 	bool hit3 = false; for (auto& a : f.world.adds) hit3 = hit3 || a.unit == 3;
 	KT1_CHECK(hit3);
 }
+
+KT1_CASE("AIR-CRASH-DAMAGE", "air-crash-damage: a bomber with no custom blast takes its roster code's impact (the original's DeathImpact: bomber 100, radius 1) and hits a unit under its contact") {
+	Fixture f(30);
+	f.config.blasts.push_back({"T1-AIR-BOMB-A", 100, 1, ""});
+	BlastDefSource bomber; bomber.code = "T1-AIR-BOMB-A"; bomber.tier = 1; bomber.canFly = true; bomber.aircraft = true; bomber.mobile = true; bomber.mass = 50;
+	f.blasts.units[PLANE] = MakeBlastDef(bomber, f.config, f.armour);
+	const BlastDef& b = f.blasts.units[PLANE];
+	KT1_CHECK(b.present); KT1_CHECK(b.air); KT1_CHECK_EQ(b.zone.damage, 100.0f); KT1_CHECK_EQ(b.zone.radius, 8.0f);
+	f.Add(1, PLANE, 0, 0, 50); f.world.units[1].air = AirState::Flying; f.world.units[1].hp = 0;
+	f.Add(2, TANK, 1, 4);                                                       // under the contact, inside 1 map unit
+	f.Add(3, TANK, 1, 20);                                                      // outside
+	BlastUnitDamaged(f.state, f.Cx(), {1, PLANE, 0, 9, 1, false}, 10, f.world);
+	KT1_CHECK(f.world.adds.empty());                                            // nothing while it falls
+	f.world.units[1].pos[1] = 0; f.world.ground = -5;
+	RunBlasts(f.state, f.Cx(), 40, f.world);
+	KT1_CHECK_EQ(f.state.lastBlast.damage, 100.0f);
+	bool hit2 = false, hit3 = false;
+	for (const auto& a : f.world.adds) { hit2 |= a.unit == 2 && a.amount == 100.0f; hit3 |= a.unit == 3; }
+	KT1_CHECK(hit2); KT1_CHECK(!hit3);
+}

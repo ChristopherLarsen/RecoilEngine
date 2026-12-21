@@ -6,6 +6,7 @@
 #include "InputPanel.h"
 
 #include "Game/KT1/Core/Input/Formation.h"
+#include "Game/KT1/Core/Input/GuardDrag.h"
 #include "Game/KT1/Core/Input/MapDrawing.h"
 #include "Game/KT1/Host/MapDrawing.h"
 #include "Game/KT1/Draw/OrderLines/OrderLinesPort.h"
@@ -415,10 +416,10 @@ private:
 		}
 		if (const auto active = U::ActiveId()) {            // UI-149 v5 R3: a right-drag is the armed order's formation
 			// C-GUARD: the original turns a guard drag whose formation settled into a formation move; a press on a unit stays a guard
-			const bool guard = *active == Input::GUARD && Input::TraceAt(x, y).kind == Input::Hit::Ground;
+			const bool guard = I::GuardDrag(*active == Input::GUARD, Input::TraceAt(x, y).kind == Input::Hit::Ground);
 			const auto p = (GroundOrder(*active) || guard) && !selected.empty() ? Ground(x, y) : std::nullopt;
-			if (!p) return false;
-			drag = Drag{x, y, *p, std::nullopt, guard ? Input::MOVE : *active, selected, true, guard};
+			if (!I::ArmedDragStarts(GroundOrder(*active), guard, !selected.empty(), p.has_value())) return false;
+			drag = Drag{x, y, *p, std::nullopt, I::ArmedDragOrder(*active, guard, Input::MOVE), selected, true, guard};
 			drag->orient.last = *p;
 			drag->lastTick = HudKit::Now();
 			drag->shift = keys.shift;
@@ -482,7 +483,7 @@ private:
 		const bool liveShift = keys.shift;
 		keys.shift = I::QueueKeyFromPress(true, d->shift, liveShift);   // DS-000006: append or replace as at the press
 		if (d->target >= 0) return AttackUnit(*d, to, keys);
-		if (d->guard && !to) return;                        // C-GUARD: a guard click on the ground gives nothing, and the order stays armed
+		if (I::GuardClickKeepsArmed(d->guard, to.has_value())) return;                        // C-GUARD: a guard click on the ground gives nothing, and the order stays armed
 		if (d->armed && !to) return Input::Disarm();        // UI-140: a right-click cancels the armed order
 		Give(hard && !to && d->cmd == Input::MOVE ? Plain(d->units, d->press) : Decide(d->units, d->press, to, d->cmd, keys.ctrl), d->press, keys.shift);
 		if (d->armed && !liveShift) Input::Disarm();   // the armed order stays while Shift is held now

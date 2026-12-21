@@ -5,6 +5,7 @@
 #include "Game/KT1/Core/Orders/GroundTries.h"
 #include "Game/KT1/Core/Cargo/CargoRoom.h"
 #include "Game/KT1/Core/Orders/QueueHandling.h" // KT1 hook: cancel-distance cut only before a plain Move (DS-000004)
+#include "Game/KT1/Core/Carry/Attachment.h"
 #include "Game/KT1/Rules/Common/Doors.h"      // KT1 hook: ferry marker right-click
 #include "Game/KT1/Rules/Orders/OrdersApi.h" // KT1 hook: ferry marker right-click; patrol pursuit (ORD-004 R8); attack stop (ORD-003 R13)
 #include "Game/KT1/Rules/Abilities/AbilitiesApi.h" // KT1 hook: layer approach stop (11-130)
@@ -2393,6 +2394,11 @@ void CMobileCAI::UnloadLand(Command& c)
 			// single-rider order should leave the other passengers aboard.
 			const bool areaChild = c.IsInternalOrder() && commandQue.size() > 1 && commandQue[1].GetID() == CMD_UNLOAD_UNITS;
 			const bool batch = KT1::Core::Cargo::ReleaseBatch(SupComUnloadAll(owner), c.GetNumParams() >= 4, areaChild);
+			// the original's detach waits for ground contact (Attachment.h MayRelease): keep descending, retry next update
+			const float groundHere = CGround::GetHeightAboveWater(owner->pos.x, owner->pos.z);   // the surface: over deep water the sea floor would never be near
+			const float hover = scmt != nullptr ? scmt->TransportHeight(owner->pos, groundHere) - groundHere : 0.0f;
+			if (!KT1::Core::Carry::MayRelease(transportee->unitDef->canfly, transportee->pos.y - CGround::GetHeightAboveWater(transportee->pos.x, transportee->pos.z), hover))
+				return;
 			release(transportee);
 
 			if (batch) {
